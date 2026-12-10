@@ -21,7 +21,9 @@ station:
      slot 0 is Run.act's, the crate (I_MSN0) in the hold; ON MY WAY: the
      STATION menu again, NAV's chunk descriptor as it was;
   3. the log written as WANTED: 1 PIRATE would leave it with its pirate
-     gone - slot 1 at step 2, a DOCK at the giver (this station); LEAVE,
+     gone - slot 1 at step 2, a DOCK at ANY station of its node (ML_TPOI
+     0FFh: 24.4.1.1 claims it where the pirate died; written as this
+     node, so this station is one); LEAVE,
      the re-hail's REQUEST DOCKING: the DOCK step's talk MG3CLAIM opens
      BEFORE the station menu (its node the step's); CLAIM THE BOUNTY: the
      slot freed, DONE 1, the credits + the pay, THE FEDS +1, SCALLYWAGS -1;
@@ -265,7 +267,7 @@ def one(tag, machine, form, lst):
         # 3. the DOCK step's talk before the menu
         pi = names["WANTED: 1 PIRATE"]
         ent = bytearray(MS.ML_SIZE)
-        ent[:8] = bytes([3, pi, (1 if red else 2) | MS.MLS_RES, here, spoi, here, spoi, 5])
+        ent[:8] = bytes([3, pi, (1 if red else 2) | MS.MLS_RES, here, spoi, here, 0xFF, 5])
         struct.pack_into("<H", ent, MS.ML_PAY, 900)
         RG.state_poke(m, p, MLOG + MS.ML_SIZE, bytes(ent))
         lg0 = RG.state_read(m, p, MLOG, MS.MSN_BYTES)

@@ -1,7 +1,12 @@
 # Regulus Run - WORKED MISSION 3 (PROPOSED, NOT BUILT, NOT SHIPPED):
 # THE FEEDERATION, "WANTED: ONE (1) PIRATE" - a BOUNTY: a named ship in a
-# rival's space, completed by its KILL, claimed back at the giver.
+# rival's space, completed by its KILL, claimed at a station of that system.
 # See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
 #
 # THE RECORDS:
 #   H  MISSION  type BOUNTY, BOARD (STATION), THE FEDS' stations, tiers 2-7,
@@ -14,7 +19,8 @@
 #               ship FIGHT, SCALLYWAGS, the ladder's hull for the node's
 #               tier; flag KILL (killed: the next step; escaped, or left
 #               behind: FAILED); talk MG3TAUNT
-#   S2 STEP     DOCK at the giver's own station; talk MG3CLAIM
+#   S2 STEP     DOCK at any station of the kill's system (WHERE here: the
+#               Feederation's treaty desk); talk MG3CLAIM
 #
 # OUTCOMES
 #   the pirate killed, the claim filed   900 CR scaled, FEDS +1, SCW -1 (DONE)
@@ -44,8 +50,9 @@ choice NOT MY LINE -> END
 
 node TAKEN
 who station
-text FORM 12-B ISSUED, IN DUPLICATE. RETURN BOTH COPIES. THE PIRATE NEED
-text NOT SIGN.
+text FORM 12-B ISSUED, IN DUPLICATE. EVERY STATION KEEPS A FEEDERATION
+text DESK, BY TREATY: FILE BOTH COPIES AT ONE THERE. THE PIRATE NEED NOT
+text SIGN.
 choice ON MY WAY -> END
 
 talk MG3TAUNT
@@ -73,8 +80,9 @@ talk MG3CLAIM
 
 node HAIL
 who station
-text {NAME} TOLLHOUSE. FORM 12-B RECEIVED, BOTH COPIES, ONE SINGED. THE
-text PIRATE IS CONFIRMED NO LONGER. THE FEEDERATION THANKS YOU.
+text {NAME}, FEEDERATION DESK, BY TREATY. IT IS A CUPBOARD. FORM 12-B
+text RECEIVED, BOTH COPIES, ONE SINGED. THE PIRATE IS CONFIRMED NO
+text LONGER.
 choice CLAIM THE BOUNTY : mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
 
 node PAID

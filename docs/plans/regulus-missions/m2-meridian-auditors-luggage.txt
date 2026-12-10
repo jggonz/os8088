@@ -1,8 +1,15 @@
 # Regulus Run - WORKED MISSION 2 (PROPOSED, NOT BUILT, NOT SHIPPED):
 # THE MERIDIAN GUILD, "THE AUDITOR'S BAGS" - a CROSS-SYSTEM CHAIN of four
 # steps: a pickup at a MISSION SITE, an INTERCEPT by the giver's rival on
-# the way home, and a BRANCH (by choice, and by the place's chance).
+# the way out, and a BRANCH (by choice, and by the place's chance).
 # See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+# The talks below are the first draft; the shipped words, rewritten
+# for the forward route, are apps/regulus/art/encounters/missions.txt's.
 #
 # THE RECORDS:
 #   H  MISSION  type CHAIN, BOARD (STATION), MERIDIAN's stations, tiers
@@ -13,16 +20,18 @@
 #               model the derelict freighter (51, WRECK); no ship; talk
 #               MG2BARGE
 #   S2 STEP     ARRIVE, ANY (the first arrival at any place of its classes:
-#               the lane's own gate counts), at once; WHERE giver, classes
+#               the lane's own gate counts), at once; WHERE here (the
+#               barge's system), classes
 #               GATE; ship HOLD (the parley's), the giver's RIVAL faction
 #               (SCALLYWAGS for MERIDIAN); flag GONE (its ship gone by any
 #               end: the next step); talk MG2LOCAL; V1 180 (the toll)
-#   S3 STEP     DOCK at the giver's own station; talk MG2HOME
-#   S4 STEP     DOCK at the giver's own station; talk MG2SORRY (the bags lost)
+#   S3 STEP     DOCK at any station of the barge's system (WHERE here: the
+#               guild's desk, by charter); talk MG2HOME
+#   S4 STEP     DOCK the same (WHERE here); talk MG2SORRY (the bags lost)
 #
 # OUTCOMES
-#   bags home (paid the toll, fought, or ran)  600 CR scaled, MER +1 (DONE)
-#   bags home, and the barge's chance, 102/256: + 1 LUXURIES found in it
+#   bags in (paid the toll, fought, or ran)  600 CR scaled, MER +1 (DONE)
+#   bags in, and the barge's chance, 102/256: + 1 LUXURIES found in it
 #   bags handed to the Local                   S4: 250 CR scaled, MER -1 (DONE)
 #   bags dropped at the barge                  FAILED, MER -1
 #   eject / 6 lanes pass                       CANCELLED / LAPSED

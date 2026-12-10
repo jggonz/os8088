@@ -8,12 +8,18 @@
 #                                   1`): a FEDS customs SHORT (GONE), the
 #                                   buyer at ANY place (GONE)
 #   m13 THE KLANG  THE LONG TABLE   cross-system CHAIN of three: a MERIDIAN
-#                                   DOCK, a MISSION SITE (rock2), home by DOCK
+#                                   DOCK, a MISSION SITE (rock2) further on,
+#                                   the wedding at a station there (DOCK) -
+#                                   one of the rare three systems
 #   m14 THE FEDS   FORM 1           cross-system DELIVER: a SCALLYWAGS DOCK,
-#                                   then home by DOCK
+#                                   served and paid there
 #   m15 GORSE CO   THE TREMOR       cross-system SCAN an ENCOUNTER gives at a
 #                                   belt or comet (MG15PITCH, `mission 4`):
-#                                   two MISSION SITES, then any GORSE DOCK
+#                                   two MISSION SITES in the next system, then
+#                                   the GORSE desk at a station there (DOCK)
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1): no route goes back to its giver;
+# the pay is the last step's.
 #
 # FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
 
@@ -118,9 +124,10 @@ choice NOT NOW -> END
 
 node TAKEN
 who station
-text HAH! THE CUP FIRST, THEN THE ICE. DO NOT DRINK FROM THE CUP. IT IS BAD
-text LUCK, AND ALSO WE WILL KNOW.
-choice I'LL BE BACK -> END
+text HAH! THE CUP FIRST, THEN THE ICE. THE WEDDING PARTY WILL MEET YOU
+text WHERE THE ICE IS CUT: KLANG WEDDINGS TRAVEL. DO NOT DRINK FROM THE
+text CUP. WE WILL KNOW.
+choice SEE YOU THERE -> END
 
 talk MG13CUP
 
@@ -194,8 +201,8 @@ talk MG13FEAST
 
 node HAIL
 who station
-text {NAME}! THE CUP! THE ICE! THE BRIDE WEEPS! THE GROOM WEEPS! THE COOK
-text WEEPS, BUT THAT IS THE ONIONS.
+text {NAME}! THE WEDDING HAS DOCKED! THE CUP! THE ICE! THE BRIDE WEEPS!
+text THE COOK WEEPS, BUT THAT IS THE ONIONS.
 choice DELIVER THE GIFTS : need MCARGO 2; mstep done; givecr $0; rep KLANG 2 -> WED
 choice NOT YET : dock -> END
 
@@ -226,7 +233,7 @@ who station
 text {NAME} TOLLHOUSE. THE SCALLYWAGS STATION NEAR {PLACE} HAS FILED NO
 text TAX RETURN IN NINETY YEARS. FORM 1 MUST BE SERVED IN PERSON.
 para
-text SERVE IT AND BRING BACK THE STUB. {0} CR.
+text SERVE IT: THE STUB IS WIRED TO US, AND {0} CR TO YOU, ON THE SPOT.
 choice I'LL SERVE IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
 choice IN PERSON? -> PERSON
 choice NOT MY LINE -> END
@@ -252,7 +259,7 @@ text HERE.
 para
 text SERVE IT AND WE SIGN. WE ALSO CHARGE FEES FOR STRANGE THINGS, AND
 text OUR MECHANICS GET CURIOUS ABOUT FUEL.
-choice SERVE THE NOTICE : has MCARGO 1; mstep 2 -> ROLL
+choice SERVE THE NOTICE : need MCARGO 1; mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> ROLL
 roll 120 -> SIGNED
 roll 80 : takecr $1; rep SPK -1 -> FEE
 roll 56 : lose JFUEL 1; rep SPK -1 -> SIPHON
@@ -261,41 +268,26 @@ choice NOT YET : dock -> END
 
 node SIGNED
 who station
-text THE DOCKMASTER SIGNS THE STUB WITH A FLOURISH AND A KNIFE. "TELL THEM
-text IT'S IN THE POST."
+text THE DOCKMASTER SIGNS THE STUB WITH A FLOURISH AND A KNIFE. THE
+text FEEDERATION WIRES {0} CR ON THE STUB. "TELL THEM IT'S IN THE POST."
 choice REQUEST DOCKING : dock -> END
 
 node FEE
 who station
-text SIGNED. BEING SERVED CARRIES A PROCESSING FEE, PAYABLE BY THE SERVER.
-text UNION RATES.
+text SIGNED, AND THE FEEDERATION WIRES {0} CR. BEING SERVED CARRIES A
+text PROCESSING FEE, PAYABLE BY THE SERVER. UNION RATES.
 choice REQUEST DOCKING : dock -> END
 
 node SIPHON
 who station
-text SIGNED. WHILE YOU WAITED, THE MECHANICS GOT CURIOUS. YOUR TANKS ARE
-text LIGHTER. NOBODY SAW ANYTHING.
+text SIGNED, AND {0} CR WIRED. WHILE YOU WAITED, THE MECHANICS GOT
+text CURIOUS. YOUR TANKS ARE LIGHTER. NOBODY SAW ANYTHING.
 choice REQUEST DOCKING : dock -> END
 
 node TORN
 who station
 text THE DOCKMASTER APPLAUDS. THE BAR BUYS YOU A DRINK. THE FEEDERATION
 text WILL HEAR, IN TRIPLICATE.
-choice REQUEST DOCKING : dock -> END
-
-talk MG14CLAIM
-
-node HAIL
-who station
-text {NAME} TOLLHOUSE. YOU HAVE RETURNED. FROM THERE. WITH THE STUB. THIS
-text OFFICE IS MOVED, WHICH IS FORM 19.
-choice PRESENT THE STUB : need MCARGO 1; mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
-choice NOT YET : dock -> END
-
-node PAID
-who station
-text PAID IN FULL, FILED IN TRIPLICATE. THEY OWE NINETY YEARS OF TAX. YOU
-text HAVE BEGUN IT.
 choice REQUEST DOCKING : dock -> END
 
 # ---- m15-gorse-tremor
@@ -307,8 +299,8 @@ who pilot
 text {NAME}, GORSE CO SURVEY. SOMETHING UNDER THIS SECTOR IS SHAKING. OUR
 text CHARTS SAY THERE IS NOTHING UNDER IT.
 para
-text PLANT TWO SENSORS, REPORT TO ANY GORSE OFFICE: {0} CR. MY HULL
-text RUNS ON OPTIMISM.
+text PLANT TWO SENSORS ONE LANE ON, REPORT TO OUR DESK AT A STATION
+text THERE: {0} CR.
 choice I'LL PLANT THEM : canmsn 4; mission 4 -> SIGNED
 choice WHAT'S SHAKING? -> SHAKE
 choice NO THANKS : leave -> END
@@ -346,21 +338,21 @@ node DEEP
 who none
 title THE SHAKING ROCK
 text THE SENSOR SINKS INTO A CRACK AND STARTS TO TALK. ITS FIRST READINGS
-text ARE ABOARD. THE NEXT SITE IS NEAR {PLACE}.
+text ARE ABOARD. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 node SHRUG
 who none
 title THE SHAKING ROCK
 text THE ROCK SHRUGS. SO DOES YOUR HULL, LESS COMFORTABLY. THE SENSOR IS
-text IN. THE NEXT SITE IS NEAR {PLACE}.
+text IN. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 node SLAM
 who none
 title THE SHAKING ROCK
 text THE ROCK HEAVES AND MEETS YOUR HULL HALFWAY. THE SENSOR IS IN. SO,
-text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS NEAR {PLACE}.
+text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 talk MG15RIG
@@ -383,7 +375,7 @@ node DOWN
 who none
 title A DEAD GORSE RIG
 text THE SENSOR RIDES THE SHAFT DOWN AND REPORTS. THE READINGS ARE ABOARD.
-text ANY GORSE OFFICE WILL TAKE THEM.
+text THE GORSE DESK AT ANY STATION HERE WILL TAKE THEM.
 choice ONWARD -> END
 
 node SURGE
@@ -404,7 +396,7 @@ talk MG15DESK
 
 node HAIL
 who station
-text {NAME} DISPATCH, GORSE CO. THE TREMOR READINGS? DAYS WITHOUT AN
+text {NAME}, GORSE CO DESK. THE TREMOR READINGS? DAYS WITHOUT AN
 text INCIDENT: STILL 0, BUT WE ARE HOPEFUL.
 choice HAND IN THE READINGS : need MCARGO 2; mstep done; givecr $0; rep GORSE 1 -> READ
 choice WHAT I HAVE : need MCARGO 1; mstep done; givecr $1 -> HALF

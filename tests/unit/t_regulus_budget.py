@@ -414,7 +414,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (58277, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58283, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -439,7 +439,10 @@ STN_BYTES = (58277, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "words - 58,069. RR_ABI 150 (MISSION SITES, 24.4.5): +208 "
              "image - ms_snew, ms_sfind and ms_sfree (the site record made "
              "at placement, released at the next step and every ending), "
-             "ms_offer's refusal with the table full - 58,277")
+             "ms_offer's refusal with the table full - 58,277. FORWARD "
+             "ONLY (24.4.1.1, no ABI change): +6 image - ms_cand's giver "
+             "test (cmp bl, [ms_giv]; je), a draw never the giver's node - "
+             "58,283")
 
 
 def shl_map(src, rrgen):

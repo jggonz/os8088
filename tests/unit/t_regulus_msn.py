@@ -19,7 +19,13 @@ Host only:
   * every shipped mission placed from every station of 4 galaxies: step 1
     placed forward unless the draw is under BACK_P, and its pay inside the
     tier's window;
-  * RED ARMS, watched go red: a step talk with an END that passes no mstep
+  * FORWARD ONLY (24.4.1.1): every shipped mission of MISSIONS, B and C
+    accepted at every node of 4 galaxies and advanced through its steps on
+    the model's draws - its systems a path, none left and met again (the
+    giver's included), three at most; RED: the old placement (the giver's
+    node a candidate) sends THE LONG TABLE and CUTTER 9 back;
+  * RED ARMS, watched go red: a `giver dock` after a move is refused, as
+    is a fourth system; a step talk with an END that passes no mstep
     is refused (and accepted with failend); a mission whose step count is 0
     is refused; a draw after a KILL step is refused; a name past 16 cells is
     refused; a pirate's takecargo taking a mission crate would be goods.
@@ -87,6 +93,17 @@ bad = copy.deepcopy(E.MSN_SET)
 bad['msns'][2]['steps'][1]['where'] = 'near 2'
 refused(bad, "a draw after a KILL step")
 bad = copy.deepcopy(E.MSN_SET)
+bad['msns'][2]['steps'][1]['where'] = 'giver dock'
+refused(bad, "WANTED's claim back at the giver after the rival's node (24.4.1.1: forward only)")
+bad = copy.deepcopy(E.MSN_SET3)
+bad['msns'][1]['steps'][2]['where'] = 'near 1'
+import rrtalk as R                                          # noqa: E402
+refused(bad, "THE LONG TABLE's feast a lane on from the ice: a fourth system (24.4.1.1)")
+_lt = E.MSN_SET3['msns'][1]
+eq(M.check_mission(dict(_lt, steps=[dict(x, where=M.where_byte(x['where'])) for x in _lt['steps']]),
+                   R.load(os.path.join(E.ENCDIR, 'missions3.txt'))), [],
+   "...and THE LONG TABLE as shipped passes")
+bad = copy.deepcopy(E.MSN_SET)
 bad['msns'][0]['name'] = 'X' * 17
 refused(bad, "a name past 16 cells")
 bad = copy.deepcopy(E.MSN_SET)
@@ -140,4 +157,75 @@ for seed in (3, 77, 1234, 40001):
                 check(lo <= o['pay'] <= hi, "the pay inside the tier's window", got=o['pay'])
                 check(o['back'] == (dep[o['tnode']] > dep[node]), "backward means deeper")
 check(nall > 500 and nback * 8 < nall, "most offers forward (%d of %d backward)" % (nback, nall))
+
+
+# ---- FORWARD ONLY (24.4.1.1): every shipped mission of the three sets,
+# accepted at every node of 4 galaxies on three draws and advanced through
+# every step on Run.advance's own draws - its systems a PATH (none left and
+# met again, the giver's included) of at most three
+def walk(place=None):
+    """-> (routes walked, [the first few that went back or past three])"""
+    keep = M.place
+    if place is not None:
+        M.place = place
+    try:
+        allp = []
+        for sd in (E.MSN_SET,) + E.MSN_MORE:
+            _r, rs = E.build_set(sd, drafts=True)
+            allp += [dict(set=sd['id'], raw=r['raw'] if 'raw' in r else E.record_bytes(r))
+                     for r in rs]
+        n, bad = 0, []
+        for seed in (3, 77, 1234, 40001):
+            g = G.galaxy(seed)
+            for node in range(len(g['nodes'])):
+                tier = g['nodes'][node]['tier']
+                for pi in [i for i, r in enumerate(allp) if r['raw'][0] & 7 == M.TRIG_MISSION]:
+                    run = M.Run(g, seed, allp)
+                    for poi in range(3):
+                        o = run.offer(pi, node, poi, M.w_board(node, poi, 0, 1), tier)
+                        if o is None:
+                            continue
+                        k = run.accept(o, node, poi)
+                        path = [node, o['tnode']]
+                        for st in range(2, run.header(pi)['steps'] + 1):
+                            run.advance(k, st)
+                            path.append(run.m[k * M.ML_SIZE + M.ML_TNODE])
+                        n += 1
+                        back = [x for i, x in enumerate(path) if x in path[:i] and x != path[i - 1]]
+                        if (back or len(set(path)) > M.MAX_SYSTEMS) and len(bad) < 4:
+                            bad.append((seed, M.name_of(_names[allp[pi]['set']],
+                                                         _hk[pi]), path))
+        return n, bad
+    finally:
+        M.place = keep
+
+
+_names, _hk = {}, {}
+for sd in (E.MSN_SET,) + E.MSN_MORE:
+    _names[sd['id']] = E.build_set(sd, drafts=True)[0]
+_pi = 0
+for sd in (E.MSN_SET,) + E.MSN_MORE:
+    _r, rs = E.build_set(sd, drafts=True)
+    kk = 0
+    for r in rs:
+        if r['trig'] == E.TRIG_MISSION:
+            _hk[_pi] = kk
+            kk += 1
+        _pi += 1
+nw, bad = walk()
+check(nw > 1000 and not bad, "%d routes walked over 4 galaxies, every one a forward path of at "
+      "most %d systems: %r" % (nw, M.MAX_SYSTEMS, bad))
+
+
+# RED ARM: the placement as it was (the giver's node a candidate) - CUTTER 9's
+# `faction FEDS` from a FEDS giver's next system finds the giver's own node
+def _old_place(g, where, origin, giver, gfac, h, d, d2):
+    return _keep_place(g, where, origin, origin, gfac, h, d, d2) if (where >> 5) in M.MOVES \
+        else _keep_place(g, where, origin, giver, gfac, h, d, d2)
+
+
+_keep_place = M.place
+_nw, bad = walk(_old_place)
+print("t_regulus_msn: %d forward routes; the old placement: %r" % (nw, bad[:2]))
+check(bad, "RED ARM: the giver's node a candidate again - a route goes back (%r)" % bad[:1])
 done("t_regulus_msn")

@@ -418,7 +418,10 @@ SETS = (
 # N` is the offer), V0/V1 and its STEPS - each a kind (0 ARRIVE, 1..127
 # SHORT, 0FFh DOCK), places, WHERE (rrmsn.where_byte's words), flags, a
 # site's model, the ship, its faction (0FFh the rival, 0FEh the giver), the
-# talk, V0/V1 (0: the mission's), at once.
+# talk, V0/V1 (0: the mission's), at once. A route only moves FORWARD
+# (24.4.1.1, rrmsn.check_mission): no `giver` after a move, three systems
+# at most, the pay at the final step - so every DOCK that ends a
+# cross-system chain is `here`, a station of the system the work was in.
 _PC = lambda *ks: sum(1 << (k - 1) for k in ks)     # noqa: E731
 _NOSTN = PCM_PLACES & ~(1 << (N.K_STATION - 1))
 MSNS = (
@@ -430,20 +433,20 @@ MSNS = (
          limit=6, scope=1, offer='MG2OFFER', v0=600, v1=250, steps=[
              dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
                   places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these when the site table is full)
-             dict(kind=0, where='giver', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
+             dict(kind=0, where='here', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG2LOCAL', v1=180, atonce=True),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2HOME'),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2SORRY')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG2HOME'),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG2SORRY')]),
     dict(name="WANTED: 1 PIRATE", type='HUNT', givers=8, facs=1 << 3, tlo=2, thi=7, weight=12,
          limit=5, scope=1, offer='MG3OFFER', v0=900, v1=400, steps=[
              dict(kind=STAND_SHORT, where='rival', places=_NOSTN, mflags=4, spawn=SP_FIGHT,
                   sfac=0xFF, talk='MG3TAUNT', atonce=True),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG3CLAIM')]),
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
          limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
              dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
                   places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these when the site table is full)
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG4HALL')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
              dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION), sfac=1,
@@ -472,7 +475,7 @@ MSNS2 = (
          limit=5, scope=1, offer='MG6OFFER', v0=450, v1=150, steps=[
              dict(kind=_SHORT, where='rival', places=_NOSTN, mflags=8, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG6PICKET', atonce=True),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG6DUES')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG6DUES')]),
     dict(name="DEAD AIR", type='SCAN', givers=8, facs=1 << 1, tlo=0, thi=7, weight=14,
          limit=0, scope=0, offer='MG7OFFER', v0=260, v1=120, steps=[
              dict(kind=0, where='here', mflags=1, model=18, talk='MG7BCN', atonce=True,
@@ -487,20 +490,19 @@ MSNS2 = (
          limit=5, scope=1 | 4, offer='MG9OFFER', v0=700, steps=[
              dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
                   sfac=6, talk='MG9DUEL', atonce=True),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG9FEAST')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG9FEAST')]),
     dict(name="REPOSSESSION", type='FETCH', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=480, v1=160, steps=[
              dict(kind=_SHORT, where='faction GORSE', places=_NOSTN, spawn=SP_HOLD, sfac=2,
                   talk='MG10MINER', atonce=True),
-             dict(kind=0xFF, where='faction ORG', places=_PC(N.K_STATION), sfac=5,
-                  talk='MG10BACK')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG10BACK')]),
     dict(name="FUTURES CONTRACT", type='DELIVER', givers=8, facs=1 << 0, tlo=0, thi=7,
          weight=14, limit=5, scope=1, offer='MG11OFFER', v0=420, steps=[
              dict(kind=0xFF, where='faction KLANG', places=_PC(N.K_STATION), sfac=6,
                   talk='MG11HALL')]),
 )
-MSN_ENC2 = (    # m10's giver: an ORG agent in the ORG's own nodes (23.3), so that
-    #             step 2's `faction ORG` always has a node to go to (24.4.1)
+MSN_ENC2 = (    # m10's giver: an ORG agent in the ORG's own nodes (23.3); the
+    #             drill goes to the ORG's desk at a station of the miner's node
     dict(talk='MG10PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=1 << 4, tlo=1, thi=7,
          weight=4, spawn=SP_HOLD, sfac=5),
@@ -519,20 +521,18 @@ MSNS3 = (
                   talk='MG13CUP', v0=100),
              dict(kind=0, where='near 1', mflags=1, model=19, talk='MG13ICE', atonce=True,
                   places=_PC(N.K_COMET, N.K_BELT, N.K_NEBULA)),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG13FEAST')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG13FEAST')]),
     dict(name="FORM 1", type='DELIVER', givers=8, facs=1 << 3, tlo=1, thi=7, weight=10,
          limit=5, scope=1, offer='MG14OFFER', v0=520, v1=90, steps=[
              dict(kind=0xFF, where='faction SCALLYWAGS', places=_PC(N.K_STATION), sfac=3,
-                  talk='MG14SERVE'),
-             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG14CLAIM')]),
+                  talk='MG14SERVE')]),
     dict(name="THE TREMOR", type='SCAN', givers=0, facs=0, tlo=0, thi=7, weight=0,
          limit=4, scope=1, offer=None, v0=600, v1=250, steps=[
              dict(kind=0, where='near 1', mflags=1, model=19, talk='MG15ROCK', atonce=True,
                   places=_PC(N.K_BELT, N.K_COMET, N.K_PLANET)),
-             dict(kind=0, where='near 1', mflags=1, model=50, talk='MG15RIG', atonce=True,
+             dict(kind=0, where='here', mflags=1, model=50, talk='MG15RIG', atonce=True,
                   places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),
-             dict(kind=0xFF, where='faction GORSE', places=_PC(N.K_STATION), sfac=2,
-                  talk='MG15DESK')]),
+             dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG15DESK')]),
 )
 MSN_ENC3 = (    # m12's giver at a wreck, a belt or a SITE; m15's at a belt or comet
     dict(talk='MG12PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
