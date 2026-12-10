@@ -454,9 +454,15 @@ reaches the integration branch as major work.
 - [x] REGULUS-SPEC 3, rule 2 amended to the owner's rule (D1), and the four
       sentences that restated the old one (19.13.2, 19.13.3, 19.18.13's
       "Why not SHL's code", 21.15.5) - done with this revision.
-- [ ] `tools/rrdups.py`: the listing attribution and the identical-run
-      search of section 1, over a build tree; prints this plan's table.
-- [ ] **The held-twice ratchet folded into `t_regulus_budget`** (D6; no new
+- [x] `tools/rrdups.py`: the listing attribution of section 1, over a
+      build tree; prints this plan's table. BUILT (listing half only; the
+      identical-run search, the lower bound, is NOT built). On this tree's
+      base (`8d38fe44a`) it reads **15,677 bytes** in 19 includes - section
+      1's 15,436 plus `rrstcx.inc`'s 251 thunks (counted here: they are
+      held twice), with `rrmsnc.inc` 1,275 and `rrhops.inc` 146 by label
+      rather than 1,295 and 136. Every module's charged total equals its
+      image (the tool refuses otherwise).
+- [x] **The held-twice ratchet folded into `t_regulus_budget`** (D6; no new
       row - it is a host check, and that row already reads the listings): an
       allowance per include of the bytes held twice by co-resident modules,
       turning one way. It catches the regression that is both likely and
@@ -465,6 +471,10 @@ reaches the integration branch as major work.
       into FLT) builds, passes every behaviour row, and spends RAM only a
       KB rung would ever show - which is how 15KB accrued. Red arm: SCR with
       `rrnavm.inc` again after N1 must fail it. Re-measure the row's `secs`.
+      BUILT (REGULUS-SPEC 3.1): `HELD2`, exact per include; red arms SND
+      with `rrgeom.inc` and (Wave 3) SCR with `rrnavm.inc` as source - both
+      seen red. `secs` 3.5 -> 74 (measured 59 s off a built tree; the
+      ratchet is ~1 s of it, the 3.5 was stale).
 - [ ] The source comments that restate the old rule 2, rewritten when their
       files are touched: `rrstc.asm` 10, `rrtlk.asm` 12, `rrintel.inc` 5,
       `rrmsnc.inc` 7, `rrstnc.inc` 8, `rrnavm.inc` 5-6.

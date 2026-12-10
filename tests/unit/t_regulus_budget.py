@@ -68,6 +68,12 @@ caught by something that is not the gate:
     box's buffer - read off a symbol map of rrshl.asm assembled again, and
     refused on a copy with the overlay taken out.
 
+  * THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1, plans/REGULUS-SHARED-RAM-
+    PLAN.md D6): tools/rrdups.py's bytes per include held twice by the
+    co-resident modules, off the build's listings, each at HELD2 exactly -
+    more fails, fewer fails until HELD2 is lowered. Red arms: SND with
+    rrgeom.inc assembled in; SCR with NAV's arithmetic as source again.
+
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
 """
@@ -319,6 +325,80 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                  "at RR_ABI 143 (missions M4R, REGULUS-SPEC 24.10; owner-approved "
                  "build, 2026-12-09): +46, st_srec's price level by the station "
                  "faction's standing x (16 - s/4) / 16 - 7,213 bytes")}
+# THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
+# 3.1): per include, the bytes its labels cost in the second and later of
+# the co-resident modules that assemble them (tools/rrdups.py, off the
+# build's listings). It turns ONE way: more fails (an include newly
+# assembled into a second resident module - the silent way 15KB accrued),
+# fewer fails too until the figure here is lowered to it. An include not
+# named here may be held twice by 0 bytes. Measured at RR_ABI 143
+HELD2 = {
+    "rrstcf.inc": 2255,     # part A's zeros in STN and TLK (19.13.3): S1's
+    "rrstn.inc": 1895,      # the front's station tables in STN and TLK: S1's
+    "rrsim.inc": 1844,      # the presets in FLT and SHL: H1, H2
+    "rrnav.inc": 1609,      # NAV's tables in SCR: N1
+    "rrarms.inc": 1393,     # rrw_rec in FLT, STN, TLK; the fits: S1's, H2
+    "rrmsnc.inc": 1275,     # the missions' shared routines (24)
+    "rrderive.inc": 1141,   # FLT's derived ship, SHL's rd_reprieve: F1
+    "rrnavm.inc": 1086,     # the arithmetic in SCR: N1
+    "rrstncd.inc": 967,     # the core's own tables in STN and TLK: S1's
+    "rrdtab.inc": 494,      # the derivation's tables, four times: S1, F1
+    "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
+    "rrstcx.inc": 251,      # the core's thunks, STN's and TLK's: S1's
+    "rrname.inc": 229,      # rg_name in NAV and SHL
+    "rrstnrec.inc": 212,    # sr_find, sr_make: NAV, SCR, STC
+    "rrfuel.inc": 188,      # jump fuel's stock, NAV and SCR: N1
+    "rrhops.inc": 146,      # in_hops: NAV, SCR, STN, TLK
+    "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
+    "rrintel.inc": 108,     # in_sent: SCR, TLK (left twice)
+    "rrsitet.inc": 94,      # si_iwords: SCR, TLK (left twice)
+}
+
+
+def nasm_lst(src, name, rrgen, tmp):
+    """a doctored module's text assembled with the Makefile's flags into
+    TMP: (its listing, its image), or None if it does not assemble"""
+    a = os.path.join(tmp, name + ".asm")
+    open(a, "w").write(src)
+    lst, out = os.path.join(tmp, name + ".lst"), os.path.join(tmp, name + ".bin")
+    inc = ["-I", os.path.join(ROOT, "apps") + "/",
+           "-I", os.path.join(ROOT, "apps", "regulus") + "/",
+           "-I", rrgen + "/"]
+    r = subprocess.run(["nasm", "-f", "bin", "-w+error"] + inc +
+                       ["-l", lst, "-o", out, a], capture_output=True, text=True)
+    return None if r.returncode else (lst, out)
+
+
+def held2_bad(table):
+    """what is wrong with rrdups' table against HELD2"""
+    bad = []
+    for f in sorted(set(table) | set(HELD2)):
+        got, most = table.get(f, (0, {}))[0], HELD2.get(f, 0)
+        if got > most:
+            bad.append("%s is held twice by %d bytes, at most %d (%s)" % (
+                f, got, most, ", ".join("%s %d" % kv for kv in
+                                        sorted(table[f][1].items()))))
+        elif got < most:
+            bad.append("%s is held twice by %d bytes, under its allowance %d: "
+                       "lower HELD2 to it (the ratchet turns one way)" % (f, got, most))
+    return bad
+
+
+def held2_red(d, rrgen, name, src):
+    """rrdups' table with module NAME assembled from SRC instead (None if it
+    does not assemble)"""
+    import rrdups
+    with tempfile.TemporaryDirectory() as tmp:
+        r = nasm_lst(src, name, rrgen, tmp)
+        if r is None:
+            return None
+        per = {}
+        for m in rrdups.RESIDENT:
+            lst = r[0] if m == name else os.path.join(d, m + ".lst")
+            per[m] = rrdups.attribute(lst, "rrmodule.asm")[0]
+        return rrdups.fold(per)
+
+
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
@@ -1020,6 +1100,21 @@ def main():
         r = subprocess.run(ck + ["--src", rd], capture_output=True, text=True)
         check(r.returncode != 0 and "THE FRONT's" in r.stdout, "rrstcchk's red arm: "
               "STN's FRONT a byte longer than the core's is refused", r.stdout + r.stderr)
+    # THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1): the build's listings, each
+    # module's charged total its image; the red arm is a module assembled
+    # with a shared include it does not need (SND with R3D's geometry)
+    import rrdups
+    h2 = rrdups.held_twice(d)
+    eq(held2_bad(h2), [], "the held-twice ratchet: %d bytes held twice by "
+       "co-resident modules (tools/rrdups.py), each include at its allowance"
+       % sum(v[0] for v in h2.values()), "REGULUS-SPEC 3.1")
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrsnd.asm")).read()
+    i = src.rindex("    RR_MODULE_END")
+    red = held2_red(d, rrgen, "rrsnd", src[:i] + '%include "rrgeom.inc"\n' + src[i:])
+    check(red is not None and any(x.startswith("rrgeom.inc is held twice by")
+                                  and "at most" in x for x in held2_bad(red)),
+          "the held-twice ratchet's red arm: SND with rrgeom.inc assembled in "
+          "is refused", red and "; ".join(held2_bad(red)))
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

@@ -582,6 +582,35 @@ it.
    there: they are per ROW and per action, never per glyph or pixel, and
    19.13.3 counts and prices them.)
 
+### 3.1 What is held twice: the ratchet (2026-12-10)
+
+Two modules that assemble the same source each carry its bytes, and when
+both are resident (rule 2's set: THE MODULE BLOCK, and one occupant each of
+slots V and W2) the second copy is RAM spent for nothing. It builds, it
+passes every behaviour row, and only a KB rung ever shows it - which is how
+~15KB accrued (plans/REGULUS-SHARED-RAM-PLAN.md 1). So it is measured and
+held:
+
+- **`tools/rrdups.py`** reads every resident module's NASM listing (FLT,
+  NAV, SCR, SHL, STN, TLK, STC, SND, and VID and R3D-H as their slots'
+  representatives) and charges each emitted byte to the innermost
+  `%include` it came from (a macro's expansion to the file that invoked
+  it) and to the last global label above it there; `times` and `incbin`
+  count by their counts, a NOBITS section's lines by none, and each
+  module's charged total must equal its image. A label of an include
+  emitted into two of them is held twice; the second and later copies
+  (the sum less the largest) are its cost.
+- **`t_regulus_budget` holds the table** to `HELD2`, an allowance per
+  include in BYTES that turns ONE way: an include held twice by more fails
+  naming the modules, by fewer fails until the allowance is lowered to it,
+  and an include not named may be held twice by nothing. Red arms: SND
+  assembled with `rrgeom.inc`, and (17.21.1) SCR with NAV's arithmetic as
+  source again. No row of its own (the owner, D6: the soak is for what we
+  are likely to break without noticing, and this is that, so it lives in
+  the row that already reads the listings).
+- Measured at `RR_ABI` 143: **15,677 bytes** in 19 includes. What each
+  wave of the plan takes off is quoted from this table, not estimated.
+
 ## 4. A module
 
 ### 4.1 The header (`RRH_*`), at offset 0 of the module's segment
