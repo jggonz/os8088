@@ -397,7 +397,7 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 |---|---|---:|---|---|
 | S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
 | S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
-| N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 144) |
+| N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 145) |
 | F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
 | the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
@@ -544,7 +544,7 @@ reaches the integration branch as major work.
       `RRC_LNAV`, the jump table, the row form; each `rrnavm.inc` routine's
       verdict (exported / stays twice, and why) and its image-only proof
       (SCR's Skirmish scan runs with NAV not loaded). **BUILT** (17.21.1,
-      5.1, 3.1; `RR_ABI` 144).
+      5.1, 3.1; `RR_ABI` 145).
 - [x] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
       top (STC's `stc_bind` is the model); `rr_bindall` writes `RRC_LNAV`
       from residence. **BUILT**: `apps/regulus/rrnavx.inc` (`nvx_bind`,

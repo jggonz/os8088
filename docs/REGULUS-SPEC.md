@@ -563,7 +563,7 @@ it.
    core runs on the caller's DS, and the three modules are held to one
    layout of what it reads there (THE FRONT, `tools/rrstcchk.py`, every
    build). No other module calls STC, and STC calls nobody. **The second:
-   NAV'S EXPORTS** (17.21.1, `RR_ABI` 144): SCR far-calls NAV's
+   NAV'S EXPORTS** (17.21.1, `RR_ABI` 145): SCR far-calls NAV's
    arithmetic through `RRC_LNAV`, NAV resident whenever SCR runs.
    (Until 2026-12-10 the rule was "no module-to-module call", STC its one
    named exception; plans/REGULUS-SHARED-RAM-PLAN.md applies the new one.)
@@ -621,7 +621,7 @@ held:
   1,844 -> 1,440 held twice. SHL names them by label only (`sh_sel` indexes
   `fs_pship0`/`fs_eship0`, never past them), so the assembly is the proof.
   Red arm: the fence taken out. **P1** is data (11.6): the pod's 559 bytes
-  out of the PROPS. **N1** (`RR_ABI` 144, 17.21.1): SCR far-calls NAV's
+  out of the PROPS. **N1** (`RR_ABI` 145, 17.21.1): SCR far-calls NAV's
   arithmetic - `rrnavm.inc` 1,086 -> 167, `rrnav.inc` 1,609 -> 271,
   `rrfuel.inc` 188 -> 0 held twice (**-2,445**); 12,828 bytes remain.
 
@@ -744,7 +744,7 @@ mode set, and first thing inside the bracket.
 | `RRC_SDS` 14 | dw: the spine's data segment |
 | `RRC_GEOM` 16 | `RRG_SIZE` (32) bytes: the adapter geometry record |
 | `RRC_STC` 48 | dd: THE STATION CORE's jump table, verb 4's word of slot M6's occupant and M6's CODE segment, 0:0 while M6 holds no core (19.13.3, `RR_ABI` 124; `RRC_SIZE` 48 -> 52) |
-| `RRC_LNAV` 52 | 3 dw: THE LINK TO NAV, NAV's verb 6 word (its exports' jump table) and slot M2's CODE and DATA segments while M2 holds NAV, 0:0:0 else (17.21.1, `RR_ABI` 144; `RRC_SIZE` 52 -> 58) |
+| `RRC_LNAV` 52 | 3 dw: THE LINK TO NAV, NAV's verb 6 word (its exports' jump table) and slot M2's CODE and DATA segments while M2 holds NAV, 0:0:0 else (17.21.1, `RR_ABI` 145; `RRC_SIZE` 52 -> 58) |
 
 `RRC_SDS` is also how DBG reaches the debug block: `RR_DBG_OFF` in that
 segment.
@@ -15245,7 +15245,7 @@ DS-relative at ten sites), and of `rrnavm.inc` only the six small
 routines 17.21.1 keeps twice. NAV's core includes `rrtexteq.inc`, the TEXT
 part's labels without its bytes (grep'd out of `rrtext.inc` by the
 Makefile, as `rrsimeq.inc` is out of the simulation's). **Shared as a
-CALL** since `RR_ABI` 144: the rest of the arithmetic and the tables only
+CALL** since `RR_ABI` 145: the rest of the arithmetic and the tables only
 it reads - NAV'S EXPORTS, 17.21.1. (Until then all of `rrnavm.inc`,
 `rrfuel.inc` and `rrnav.inc`'s tables were assembled into both images.)
 
@@ -15305,7 +15305,7 @@ form (`sc_frame`'s first lines). `tests/regulusnavkeys.py`
 (`skirmish_scan`) holds it: M3 empty in a Skirmish, S, SCR in M3 and the
 gunship's class in the form, S, the form down - on CGA and VGA.
 
-### 17.21.1 NAV's exports: SCR far-calls NAV's arithmetic (`RR_ABI` 144, 2026-12-10)
+### 17.21.1 NAV's exports: SCR far-calls NAV's arithmetic (`RR_ABI` 145, 2026-12-10)
 
 The shared-RAM plan's N1 (plans/REGULUS-SHARED-RAM-PLAN.md, D3), under
 section 3's rule 2: NAV is RESIDENT whenever SCR runs (THE MODULE BLOCK),

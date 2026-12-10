@@ -4,7 +4,7 @@
 ; and its ease, the zones, a number in decimal. %included by NAV (rrnav.asm,
 ; slot M2), whole; its screens (rrscr.asm, slot M3: the map's range, jump
 ; time and risk, a scan's range and danger) far-call NAV's copy through
-; rrnavx.inc's thunks (REGULUS-SPEC 3 rule 2, 17.21.1, RR_ABI 144) and
+; rrnavx.inc's thunks (REGULUS-SPEC 3 rule 2, 17.21.1, RR_ABI 145) and
 ; assemble here only what a crossing would cost more than (NVM_SCR: nv_poi,
 ; nv_lmdl, nv_isqrt, nv_sq3, nv_sar14, nv_sdec - pure, a few bytes each, and
 ; called with DS and ES as each site has them). DS = STATE and ES = the

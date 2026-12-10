@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrnavx.inc - NAV'S EXPORTS (REGULUS-SPEC 17.21.1, the
-; shared-RAM plan's N1, RR_ABI 144): the arithmetic NAV and its screens
+; shared-RAM plan's N1, RR_ABI 145): the arithmetic NAV and its screens
 ; share, held ONCE - in NAV - and far-called by SCR (rule 2: NAV is resident
 ; whenever SCR runs, in THE MODULE BLOCK; NOT loaded in a Skirmish's scan, so
 ; every export reads only NAV's image and the shared segments and writes

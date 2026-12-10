@@ -18,7 +18,7 @@
 ; NAV and its screens share what they know of STATE as SOURCE (rrnavq.inc's
 ; equates, rrnav.inc's strings, rrnavm.inc's six small routines) and as a
 ; CALL: the rest of the arithmetic is NAV's, far-called through rrnavx.inc's
-; thunks (REGULUS-SPEC 17.21.1, RR_ABI 144; NAV is resident whenever SCR
+; thunks (REGULUS-SPEC 17.21.1, RR_ABI 145; NAV is resident whenever SCR
 ; runs). Otherwise they speak through the LINK in SCENE (rrabi.inc RRSL_*):
 ; the hail for NAV's message line, the map's J and its choice for NAV's next
 ; tick, a viewfinder just closed for NAV's next SYSTEM frame, a viewfinder's
