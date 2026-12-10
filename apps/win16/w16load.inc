@@ -1656,6 +1656,9 @@ w16_bynm:                           ; module, ordinal, the name (pascal)
     db W16M_WIN87EM
     dw 1
     db 8, '__FPMATH'
+    db W16M_GDI                     ; WPCSHAR1.DLL's by name (SPEC.md 124.34.2)
+    dw 45
+    db 12, 'SELECTOBJECT'
     db 0xFF
 
 ; w16_inrange - CF=1 if a WORD at DI is not inside segment [w16_rseg]

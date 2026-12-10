@@ -21234,6 +21234,17 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpgdi", "soak", py("tests/win16wpgdi.py"), 60.0,
+        "SPEC.md 124.34.2: WPGDI.EXE (`make win16fixtures`, "
+        "tests/win16/wpgdi.c) calls the GDI functions WordPerfect 5.2 imports "
+        "that WIN16 lacked - GetRgnBox, OffsetRgn, FrameRgn, InvertRgn, "
+        "CreateRoundRectRgn, CreatePolyPolygonRgn, GetClipRgn, PolyPolygon, "
+        "CreateDIBPatternBrush, GetBkMode, GetMapMode, GetPolyFillMode, "
+        "SetMapperFlags, SetPaletteEntries, ResetDC - and reads the window's "
+        "pixels back through a memory DC; its MessageBox must be WPGDI OK",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16bigbmp", "soak", py("tests/win16bigbmp.py"), 60.0,
         "SPEC.md 124.25.17, WIN16-NEXT-PLAN: BIGBMP.EXE (`make "
         "win16fixtures`, tests/win16/bigbmp.c) makes a 640 x 480 bitmap, "
