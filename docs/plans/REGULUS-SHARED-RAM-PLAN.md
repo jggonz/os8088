@@ -398,7 +398,7 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 | S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
 | S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
 | N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 145) |
-| F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
+| F1 FLT calls the derivation | (b) | 1,479 (FLT image; STN +18, the spine +30) | W1 26 -> 24 | MEASURED, BUILT (`RR_ABI` 147) |
 | the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
 | H1 SHL's dead tables | trim | 404 | M1 (no row; idle 21 -> 425) | MEASURED |
@@ -578,11 +578,30 @@ reaches the integration branch as major work.
 
 ### Wave 4 - F1 (~1.25KB)
 
-- [ ] SPEC: 12.7.13's "one source, assembled into both" becomes "STN's,
+- [x] SPEC: 12.7.13's "one source, assembled into both" becomes "STN's,
       far-called by FLT at the same two points"; STN's export row; the
-      image-only proof.
-- [ ] FLT loses `rrderive.inc` and `rrdtab.inc`; `fl_shipin` and
+      image-only proof. **BUILT** (12.7.13.1, 2, 3, 3.1, 5.1, 19.13.4;
+      `RR_ABI` 147).
+- [x] FLT loses `rrderive.inc` and `rrdtab.inc`; `fl_shipin` and
       `fl_derive` call the thunk; STN's row sets DS from FLT's `RRC_LSTN`.
+      **BUILT**: no thunk - one export, so FLT calls `call far [rr_ctx +
+      RRC_LSTN]`, the link's first two words being the far pointer to row
+      0; STN's verb 6 `stx_jt`, a 10-byte row; `rr_bindall`'s `rr_blink`
+      writes both links from residence. **And `rrw_rec` left FLT too**
+      (`RRARMS_NOREC`): the plan said FLT's enemies read it, but they read
+      `rr_etier`'s own records - only the derivation read it (-228 more).
+      MEASURED (`make regulus`): FLT 25,182 -> **23,703** image
+      (**-1,479**), W1 26 -> **24 KB**; STN +18; every other module +6
+      (`RRC_LSTN`); the spine +24 image, +6 bss; **the launch claim 405 ->
+      403 KB, headroom 31 -> 33 KB**; held twice 5,858 -> **4,371**
+      (-1,487); `REGULUS.O88` 256,580 -> 255,620 (-960).
+- [x] The image-only proof: `t_regulus_save` lays STN beside FLT with
+      its bss NOT zeroed and fails on any write into STN's segment or read
+      of its bss, on every case (360) - red arms: the derivation writing
+      STN's first bss byte, `RRC_LSTN` naming FLT's segment for STN's data,
+      STN's `rd_wup`/`rd_ld` made a `ret`; the ratchet's red arm FLT with
+      the three includes as source again (all three refused). Seen red on
+      the host, the rows NOT run (the final pass).
 - Verify: `t_regulus_save` against `rrship.derive_ship` through the call,
   from a CONTINUE with STN never loaded; a black-box replay byte-identical
   before and after.

@@ -3542,24 +3542,41 @@ rr_munload:
 .x:
     ret
 
+; rr_blink - one LINK (RRC_LNAV, RRC_LSTN): module AL's verb 6 word (its
+; exports' jump table) and slot BL's CODE and DATA segments wherever slot BL
+; holds AL's image - RESIDENT, loaded or not (SCR calls NAV in a Skirmish's
+; scan, FLT calls STN before the first hold) - 0:0:0 else; written at DI,
+; DI advanced past it. BH = 0. Clobbers AX BX CX DX ES
+rr_blink:
+    xor cx, cx
+    xor dx, dx
+    cmp [rr_sres + bx], al
+    mov ax, cx                  ; (keeps the flags)
+    jne .w
+    shl bx, 1
+    mov cx, [rr_segd + bx]
+    mov dx, [rr_segc + bx]
+    mov es, cx
+    mov ax, [es:RRH_VERBS + RRV_NAV_XJT * 2]    ; (RRV_STN_XJT: verb 6 too)
+.w:
+    mov [di], ax
+    mov [di + 2], dx
+    mov [di + 4], cx
+    add di, 6
+    ret
+
 ; rr_bindall - write every loaded module's ds_cell and context block from the
 ; words we hold now. Called after a load, after the mode set, and first thing
 ; in the bracket: "whenever a segment could have changed" (overall plan 4.4).
 ; Then rr_dbgsync - the debug block's copy of the same. Keeps DS.
 rr_bindall:
-    xor ax, ax                  ; THE LINK TO NAV (RRC_LNAV, 17.21.1): NAV's
-    cwd                         ; verb 6 word and slot M2's CODE and DATA
-    xor cx, cx                  ; segments wherever M2 holds NAV's image -
-    cmp byte [rr_sres + RRS_M2], RRM_NAV  ; RESIDENT, loaded or not (SCR
-    jne .l0                     ; calls it in a Skirmish's scan); 0:0:0 else
-    mov cx, [rr_segd + RRS_M2 * 2]
-    mov es, cx
-    mov ax, [es:RRH_VERBS + RRV_NAV_XJT * 2]
-    mov dx, [rr_segc + RRS_M2 * 2]
-.l0:
-    mov [rr_navl], ax
-    mov [rr_navl + 2], dx
-    mov [rr_navl + 4], cx
+    mov di, rr_links            ; THE LINKS (RRC_LNAV, 17.21.1; RRC_LSTN,
+    mov bx, RRS_M2              ; 12.7.13.1): NAV's, then STN's
+    mov al, RRM_NAV
+    call rr_blink
+    mov bl, RRS_M4
+    mov al, RRM_STN
+    call rr_blink
     push ds
     pop es
     xor bx, bx
@@ -3583,10 +3600,9 @@ rr_bindall:
     mov si, rr_geom
     mov cx, RRG_SIZE / 2
     rep movsw                   ; RRC_GEOM
-    mov si, rr_navl             ; RRC_LNAV: the link to NAV
-    movsw
-    movsw
-    movsw
+    mov si, rr_links            ; RRC_LNAV, RRC_LSTN: the links
+    mov cx, 6
+    rep movsw
 .n:
     inc bx
     inc bx
@@ -5896,7 +5912,7 @@ RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
 RRVAR rr_segc, RR_NSLOT * 2     ; the slots' code selectors
 RRVAR rr_slnv, RR_NSLOT * 2     ; per slot: db verbs (0 = empty), db id
 RRVAR rr_slctx, RR_NSLOT * 2    ; ...and its context block's offset
-RRVAR rr_navl, 6                ; RRC_LNAV as rr_bindall writes it (17.21.1)
+RRVAR rr_links, 12              ; RRC_LNAV, RRC_LSTN as rr_bindall writes them
 RRVAR rr_geom, RRG_SIZE         ; the adapter geometry record, the master
 RRVAR rr_gen, 1
 RRVAR rr_cross, 1               ; boundary crossings this frame

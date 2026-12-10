@@ -59,6 +59,8 @@ ST_VER      equ 0x0100
         RR_VERB st_self         ; 3 SELFTEST
         RR_VERB st_tick         ; 4 RRV_M_TICK (no row ticks STN)
         RR_VERB st_frame        ; 5 RRV_M_FRAME
+        RR_VERB stx_jt          ; 6 RRV_STN_XJT (no row calls it: THE
+                                ;   EXPORTS' jump table, RRC_LSTN - 12.7.13.1)
     RR_VERBS_END
 %include "rrstnce.inc"          ; the station core's equates
 %define STN_HASWORDS            ; (the class records' outline words)
@@ -8296,6 +8298,29 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 ; again, called near (19.13.4)
 %include "rrstnc.inc"
 %include "rrderive.inc"
+
+; STN'S EXPORTS (REGULUS-SPEC 12.7.13.1, RR_ABI 147; the shared-RAM plan's
+; F1): THE DERIVED SHIP for FLT, which far-calls it through RRC_LSTN at a
+; CONTINUE's setup and on RRSL_PSTAT 2 - STN RESIDENT then (THE MODULE
+; BLOCK) but loaded only from the first hold, so the routine is image-only:
+; it reads STN's tables (the stock blocks, rrw_rec, stn_upfit, rrdtab.inc's)
+; and writes ES:DI in STATE and the caller's stack, nothing of STN's. A row
+; is entered with DS = the CALLER, whose rr_ctx is at NVX_CTX as STN's
+; (seven verbs each), so it reads STN's data segment out of the caller's
+; link, runs the routine with DS = STN as inside STN, and gives DS back.
+; Row 0 is reached through the link's first two words, a far pointer; an
+; export appended later needs a far pointer of its own (rrnavx.inc's form).
+;   FLT:  call far [rr_ctx + RRC_LSTN]   ; DS = FLT, ES = STATE, DI = block
+;   STN:  push ds / mov ds, [NVX_CTX + RRC_LSTN + 4] / call / pop ds / retf
+    times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX in STN and FLT
+    times NVX_CTX - (rr_ctx - $$) db 0 ; alike: either TIMES is negative, and
+                                ; the build fails, if not)
+stx_jt:
+    push ds                     ; 0: rd_derive (AL = putil; clobbers AX BX CX
+    mov ds, [NVX_CTX + RRC_LSTN + 4]    ; DX SI BP, as near)
+    call rd_derive
+    pop ds
+    retf
 st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
                                 ; dots, CGA's checker, mode 0Dh's flat navy
 st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)

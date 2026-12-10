@@ -606,8 +606,9 @@ fl_pstart:
 ; fl_shipin - fl_setup's fresh ship (ES = STATE) and a CONTINUE's scenario
 ; (RRSNF_SYS | RUN | CONT): the RUN block's SHIP RECORD applied (18.22;
 ; rrgal.ship_derive, then ship_apply) - only a SET record of this flight's
-; class: THE DERIVED SHIP first (rrderive.inc: its weapons, upgrades,
-; parts and the hold's load - RR_ABI 72) with its start values, then each
+; class: THE DERIVED SHIP first (STN's rd_derive, far-called - 12.7.13.1:
+; its weapons, upgrades, parts and the hold's load - RR_ABI 72) with its
+; start values, then each
 ; value the least of the saved and the derived ship's (the file is
 ; hostile), the hull at least 1. Clobbers AX BX CX DX SI DI
 fl_shipin:
@@ -622,7 +623,7 @@ fl_shipin:
     jne .x
     push bp
     mov di, FS_pstat
-    call rd_derive
+    call far [rr_ctx + RRC_LSTN]    ; STN's rd_derive (12.7.13.1: DS = FLT)
     pop bp
     push ax
     call fl_pstart
@@ -1131,8 +1132,9 @@ fl_thnew:
     ret
 
 ; fl_derive - THE FLIGHT'S RE-DERIVE (RR_ABI 73, after SCR's pick-up or a
-; breach: RRSL_PSTAT 2): the docking wave's whole derivation, rd_derive
-; (rrderive.inc: the ship record and the hold - only cargo weighs), into
+; breach: RRSL_PSTAT 2): the docking wave's whole derivation, STN's
+; rd_derive far-called (12.7.13.1: the ship record and the hold - only cargo
+; weighs), into
 ; STATE's RRST_DSTAT, for the link's apply as STN's hands it. DS = STATE,
 ; ES = ours. Clobbers AX BX DX SI DI; keeps CX
 fl_derive:
@@ -1140,10 +1142,10 @@ fl_derive:
     push bp
     push ds
     push es
-    pop ds                          ; (rd_derive: DS = FLT, ES = STATE)
+    pop ds                          ; (STN's rd_derive: DS = FLT, ES = STATE)
     pop es
     mov di, RRST_DSTAT
-    call rd_derive
+    call far [rr_ctx + RRC_LSTN]    ; (12.7.13.1: the link's row 0)
     push es
     push ds
     pop es
@@ -8296,20 +8298,19 @@ fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of th
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------
-; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): a CONTINUE's block out of the
-; ship record - the presets are the stock blocks, the engine records alone
-; out of rrarms.inc
-%define RD_STOCK fs_pship0
-%define RD_WREC rrw_rec
+; THE ARMS FLT reads: the enemies' fits by tier alone (RR_SIMVER 36). THE
+; DERIVED SHIP (rrderive.inc, RR_ABI 72) is STN's since RR_ABI 147 - FLT
+; far-calls it (RRC_LSTN, REGULUS-SPEC 12.7.13.1), so no engine record
+; (rrw_rec), no rrdtab.inc and no rrderive.inc are assembled here
+%define RRARMS_NOREC
 %define RRARMS_RECONLY
 %define RRARMS_ETIER                ; (RR_SIMVER 36: the enemies by tier)
-%define RD_NOREP
 %include "rrarms.inc"
 %if RRW_RECSZ != FSW_SIZE
  %error "rr_etier's records are FLT's mounts"
 %endif
-%include "rrdtab.inc"
-%include "rrderive.inc"
+    times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, as STN's: its
+    times NVX_CTX - (rr_ctx - $$) db 0 ; export row reads our RRC_LSTN there)
 fl_crct     equ rr_image_end + 0    ; 256 words: the CRC table
 fl_sp       equ rr_image_end + 512  ; db player, db enemy (fl_setup)
 fl_sseed    equ rr_image_end + 514

@@ -1,10 +1,14 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrderive.inc - THE DERIVED SHIP (REGULUS-SPEC 12.7.13;
 ; RR_ABI 72): the stat block FLT flies, made from the RUN block's SHIP RECORD
-; and its hold - rrship.derive_ship, NORMATIVE (t_regulus_save holds FLT's
-; copy to it, t_regulus_stn STN's). One source, assembled into both modules
-; that need it: FLT at a CONTINUE's setup (fl_shipin), STN at the dock's
-; LEAVE and after every change to the hold (st_pstat).
+; and its hold - rrship.derive_ship, NORMATIVE (t_regulus_save holds it
+; through FLT's call, t_regulus_stn through STN's). STN's: assembled into STN
+; (the dock's LEAVE and every change to the hold, st_pstat) and FAR-CALLED by
+; FLT through RRC_LSTN at a CONTINUE's setup (fl_shipin) and a re-derive
+; (fl_derive) - REGULUS-SPEC 12.7.13.1, RR_ABI 147 (assembled into FLT too
+; until then). rd_derive is IMAGE-ONLY (rule 2: STN is not loaded at a
+; CONTINUE): it reads this module's tables and writes ES:DI and the stack.
+; SHL assembles rd_reprieve alone (RD_REPONLY).
 ;
 ; The includer supplies: RD_STOCK (class 0's stock STAT block, FSS_SIZE a
 ; class: rrship.derive(class)), RD_WREC (the engine record of every weapon
