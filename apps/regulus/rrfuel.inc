@@ -8,8 +8,9 @@
 ; 17.21.1, rrnavx.inc) and assemble none of it. It
 ; EQUALS tools/rrship.py's station_jamt, fsold_get, record_sold and
 ; sys_stocks (rrstnrec.inc's sr_find: the including module's too); STN's st_srec makes the same draw as the fifth of its station
-; record. DS = STATE (SY: RRST_SYS; the RUN block at RRST_RUN); the tables
-; through CS (each module's own nv_jstock and nv_jamt, rrnav.inc).
+; record. DS = STATE (SY: RRST_SYS; the RUN block at RRST_RUN); ES = NAV,
+; the tables (nv_jstock, nv_jamt, rrnav.inc) through it - NAV's own ES, and
+; the export row's for SCR (rrnavx.inc): never CS (REGULUS-SPEC 3 rule 3).
 ; =============================================================================
 
 ; fu_sys - DL = 1 when the record is the run's HOME node's (its first
@@ -115,7 +116,7 @@ fu_stock:
     mov ch, al                  ; (the state's low byte: bits 6-7)
     mov cl, 6
     shr ch, cl
-    add ch, [cs:nv_jamt + bx]
+    add ch, [es:nv_jamt + bx]
     cmp byte [si + 8], NV_MREFINERY
     jne .o
     add ch, NV_JREF
@@ -123,7 +124,7 @@ fu_stock:
     mov cl, [SY + 15]           ; THE SYSTEM'S ODDS (GENVER 6, 21.10), 0:
     or cl, cl                   ; the tier's
     jnz .od
-    mov cl, [cs:nv_jstock + bx]
+    mov cl, [es:nv_jstock + bx]
 .od:
     cmp ah, cl
     jae .no

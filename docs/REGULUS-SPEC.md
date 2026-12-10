@@ -603,7 +603,10 @@ it.
    kern_mega's protected mode a module's code and data are two selectors.
    No exception since `RR_ABI` 146 (19.13.4): STC's reads of its own code
    segment (`rrderive.inc`'s jump table, `RD_CSEG`, and the core's small
-   tables, 124-145, 19.13.3) are plain DS reads in STN.
+   tables, 124-145, 19.13.3) are plain DS reads in STN; `rrfuel.inc`'s two
+   (NAV's exports, 17.21.1) and `rrfacts.inc`'s two read through ES = NAV
+   since 2026-12-10. Still open: `rrenc.inc`'s (NAV, ES the encounter
+   area) and FLT's `fl_etfit`.
 4. **No banked segment.** A segment is read from the context block at the
    moment of use (`mov es, [rr_ctx + RRC_COMPOSE]`). The spine rewrites
    every loaded module's block whenever a segment could have changed, and a
@@ -15554,8 +15557,8 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   bracket's included.
 - **Image-only** (rule 2: a Skirmish's S scan runs SCR with NAV not
   loaded): no export writes through ES (NAV's segment) or calls a service;
-  each reads NAV's tables through ES or, `rrfuel.inc`'s two, through CS -
-  the NAV row's CS, NAV's code selector - and reads and writes only STATE
+  each reads NAV's tables through ES (`rrfuel.inc`'s two through CS until
+  2026-12-10, rule 3) and reads and writes only STATE
   through DS (the NAV block copy `nv_mcalc` puts back, the `NP_*` scratch).
   `nv_stop`'s scratch is STATE's `NP_*`, never NAV's bss.
 - **The crossings**, counted from the call sites (the plan's emulation

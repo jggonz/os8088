@@ -7,7 +7,7 @@
 ; whose fu_stock and fu_sold it uses. It EQUALS tools/rrship.py's node_facts
 ; and facts_put (t_regulus_galmod at NEW RUN, t_regulus_lanemod at every
 ; arrival; a LAUNCH from a dock calls the same routine). DS = STATE; ES =
-; this module (fa_acc); the tables through CS.
+; this module (fa_acc), the tables through it (never CS: 3 rule 3).
 ; =============================================================================
 
 ; fa_stamp - AL = a node: its facts from RRST_SYS and the run's sold table
@@ -65,7 +65,7 @@ fa_stamp:
     mov cl, 10h
 .d:
     call fa_lcg
-    cmp ah, [cs:fa_odds + di]
+    cmp ah, [es:fa_odds + di]
     jae .dn
     or ch, cl
 .dn:
@@ -312,7 +312,7 @@ fa_yard:
     mov cx, 5
 .c:
     mov al, [di]
-    cmp al, [cs:fa_s_yards + si]
+    cmp al, [es:fa_s_yards + si]
     jne .x
     inc di
     inc si
