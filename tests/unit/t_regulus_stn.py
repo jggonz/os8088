@@ -1598,6 +1598,88 @@ def requirement(s, lst, rnd):
     return n
 
 
+def troll(s, rnd, n=600):
+    """THE ROLL (REGULUS-SPEC 20.14): st_troll on the guest picks what
+    rrtalk.roll picks, byte for byte - over random rolls (2..4 outcomes,
+    bases 0..255, up to two mods each of FITTED, IFCLASS, IFTIER, IFKILLS
+    and IFCR, PLACE or the board's, all-zero weights) and random states (the
+    seed, HERE, its tier, the lanes crossed, kills, credits, the class and
+    its utility slots, stock or fitted): ES:SI returned at the picked
+    outcome's actions, and a fitted utility's help said as rrtalk says it
+    (st_tleft 4, st_s_tlrn NAME HELPED). -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_ES
+    import rrtalk as TK
+    run = K["RRST_RUN"]
+    ship = run + K["RRRN_SHIP"]
+    left_at = (MOD << 4) + s.E["st_tleft"]
+    utils = sorted(TK.UTILS.values())
+    picks, helped, zero = [0] * 4, 0, 0
+
+    def mod():
+        k = rnd.randrange(5)
+        d = rnd.choice((1, 16, 48, 64, 100, 127, -1, -32, -127))
+        if k == 0:
+            return [abs(d) if rnd.random() < 0.7 else d, "fitted", [rnd.choice(utils)]]
+        if k == 1:
+            return [d, "ifclass", [rnd.randrange(RS.CLASS_N)]]
+        if k == 2:
+            return [d, "iftier", [rnd.randrange(8)]]
+        if k == 3:
+            return [d, "ifkills", [rnd.choice((0, 1, 5, 10, 300))]]
+        return [d, "ifcr", [rnd.choice((0, 100, 5000))]]
+    acts = ([], [["greet", []]], [["givecr", [300]]], [["set", [3]], ["leave", []]])
+    for k in range(n):
+        outs = []
+        for i in range(rnd.randrange(2, 5)):
+            w = rnd.choice((0, 0, 1, 48, 64, 102, 128, 192, 255, rnd.randrange(256)))
+            outs.append([w, [mod() for _ in range(rnd.randrange(3))], list(rnd.choice(acts)),
+                         rnd.randrange(1, 40)])
+        place = rnd.random() < 0.3
+        code = TK.op_bytes("roll", [place, outs]) + bytes([0, outs[0][3]])
+        at, starts = 0x500 + 3, []              # each outcome's actions
+        for w, mods, a, nx in outs:
+            at += 2 + sum(1 + len(TK.op_bytes(cn, cv)) for _d, cn, cv in mods)
+            starts.append(at)
+            at += sum(len(TK.op_bytes(an, av)) for an, av in a) + 2
+        cls = rnd.randrange(RS.CLASS_N)
+        util = [rnd.choice((0, 0, RS.U_EMPTY, rnd.choice(utils))) for _ in (0, 1)]
+        here = rnd.randrange(32)
+        tier = rnd.randrange(8)
+        g = dict(gseed=rnd.getrandbits(16), jumps=rnd.choice((0, 1, 7, rnd.getrandbits(16))),
+                 kills=rnd.choice((0, 4, 10, 12, 299, 300)), credits=rnd.choice((0, 99, 100, 7000)))
+        s.mu.mem_write(0x500, code)
+        s.poke(run + K["RRRN_GSEED"], struct.pack("<H", g["gseed"]))
+        s.poke(run + K["RRRN_NODE"], bytes([here]))
+        s.poke(run + K["RRRN_JUMPS"], struct.pack("<H", g["jumps"]))
+        s.poke(run + K["RRRN_KILLS"], struct.pack("<H", g["kills"]))
+        s.poke(run + K["RRRN_CREDITS"], struct.pack("<I", g["credits"]))
+        nb = run + K["RRRN_NODES"] + 8 * here + 2
+        s.poke(nb, bytes([s.state(nb, 1)[0] & 0xF0 | tier]))
+        s.poke(ship + K["RRSH_CLASS"], bytes([cls]))
+        s.poke(ship + K["RRSH_UTIL"], bytes(util))
+        sh = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        c = TK.ctx_new(here=here, tier=tier, cls=cls, ship=sh, **g)
+        i, h = TK.roll(c, [place, outs])
+        s.mu.mem_write(left_at, b"\0")
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.mu.reg_write(UC_X86_REG_ES, 0)
+        s.near("st_troll")
+        what = "roll %r place %d, class %d utils %r HERE %d tier %d %r" % (
+            [(o[0], o[1]) for o in outs], place, cls, util, here, tier, g)
+        eq(s.mu.reg_read(UC_X86_REG_SI), starts[i], "st_troll picks outcome %d: %s" % (i + 1, what))
+        lf = bytes(s.mu.mem_read(left_at, 1))[0]
+        eq(lf & 4, 4 if h else 0, "the help said exactly when a fitted mod raised it: " + what)
+        if h:
+            got = bytes(s.mu.mem_read((MOD << 4) + s.lst.label("st_s_tlrn"), 24)).split(b"\0")[0]
+            eq(got.decode("latin-1"), TK.UTILNAME[h] + TK.HELPED, "the help's words: " + what)
+            helped += 1
+        picks[i] += 1
+        zero += not sum(TK.roll_weights(c, outs)[0])
+    check(min(picks[:2]) >= 60 and picks[2] >= 20 and helped >= 10 and zero >= 5,
+          "the rolls: picks %r, helped %d, all-zero %d" % (picks, helped, zero))
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -1628,6 +1710,7 @@ def main():
             cargo(ts, random.Random(0xCA60))
             nreq = requirement(ts, tlst, random.Random(0x20D3))
             check(nreq == 720, "the requirement's cases")     # (600 + 120 since 19.18.16)
+            check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1749,6 +1832,16 @@ def main():
         lambda b: b"\x90" * len(b), rq)
     red(timg, tlst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
         lambda b: b"\x90" * len(b), rq)
+    # (REGULUS-SPEC 20.14) THE ROLL: each part of the draw doctored away
+    tr = lambda s: troll(s, random.Random(0x3C15), 200)    # noqa: E731
+    for name, pat, after in (
+            ("a board roll not mixed with the lanes crossed", r"xor ax, dx", "st_troll"),
+            ("a mod's delta never added", r"add \[st_rwk\], ax", "st_troll"),
+            ("T = 0 not outcome 1", r"xor bx, bx\s+; \(T = 0", "st_troll"),
+            ("a help unsaid", r"or byte \[st_tleft\], 4", "st_troll"),
+            ("a class's stock utility not fitted", r"mov al, \[rd_cutil \+ bx \+ si\]", "st_tcond"),
+            ("the kills uncounted", r"cmp \[es:RRST_RUN \+ RRRN_KILLS\], ax", "st_tcond")):
+        red(timg, tlst, name, pat, after, lambda b: b"\x90" * len(b), tr)
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves
         for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE

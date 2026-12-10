@@ -328,7 +328,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-TLK_BYTES = (17692, "the station core's own small tables (the hull's "
+TLK_BYTES = (18118, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -373,7 +373,10 @@ TLK_BYTES = (17692, "the station core's own small tables (the hull's "
              "17,661, slot M5 18 KB; +31 at RR_ABI 143 (missions M4R, "
              "REGULUS-SPEC 24.10; owner-approved build, 2026-12-09): UNBAR "
              "(the faction's standing at REP_BAR + 1, the way back the "
-             "station's) - 17,692")
+             "station's) - 17,692; +426 at RR_ABI 144 (talk rolls R1, "
+             "REGULUS-SPEC 20.14): st_troll 302 and its data 23, FITTED / "
+             "IFCLASS / IFTIER / IFKILLS in st_tcond, st_tcone 18, st_topnd's "
+             "L operand, less st_tbranch - 18,118, slot M5 still 18 KB")
 
 
 def shl_map(src, rrgen):

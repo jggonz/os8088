@@ -19,6 +19,12 @@ Host only:
   * the build's STORY part (build/rrgen/rrtopic2.bin, when built) is the
     reference's bytes and rrtopic.inc carries the talks' starts and the op
     codes;
+  * THE ROLL (20.14): every outcome of every roll played (paths() forces
+    each); the draw gives each outcome exactly its ceil share of the 256
+    dice bytes, within one of w x 256 / T; MG2BARGE's and MG5CUSTOMS's
+    PLACE rolls are the retired `branch`'s byte for every HERE, lanes
+    crossed and seed; a board roll's lanes re-roll it; the mods' weights;
+    a fitted utility's HELPED foot - each with its red arm;
   * RED ARMS: an op code shifted in the packed bytes reads as another op (the
     reader is exact, not lenient); a choice's condition dropped lets a
     broke player pay.
@@ -39,10 +45,11 @@ import rrtext as X                                          # noqa: E402
 
 
 def paths(nodes, start, depth=8):
-    """every key sequence from start to an end (choices 1..n, esc), bounded"""
+    """every (key sequence, forced roll outcomes) from start to an end
+    (choices 1..n, esc), bounded - a ROLL (20.14) walks every outcome"""
     out = []
 
-    def walk(cur, keys):
+    def walk(cur, keys, force):
         if len(keys) > depth:
             return
         nd = nodes[cur]
@@ -50,14 +57,157 @@ def paths(nodes, start, depth=8):
             ks = keys + [k]
             ch = nd["choices"][(len(nd["choices"]) if k == "esc" else k) - 1]
             if k == "esc" and nd["esc_end"]:
-                out.append(ks)
+                out.append((ks, force))
                 continue
-            if ch[2] == R.END or any(n in R.ENDS for n, _ in ch[1]):
-                out.append(ks)
+            rl = [v for n, v in ch[1] if n == "roll"]
+            if rl:
+                ways = [(force + [i + 1], o[3], [a for a, _ in o[2]])
+                        for i, o in enumerate(rl[0][1])]
             else:
-                walk(ch[2], ks)
-    walk(start, [])
+                ways = [(force, ch[2], [])]
+            for fo, nxt, acts in ways:
+                if nxt == R.END or any(n in R.ENDS for n, _ in ch[1]) or \
+                        any(a in R.ENDS for a in acts):
+                    out.append((ks, fo))
+                else:
+                    walk(nxt, ks, fo)
+    walk(start, [], [])
     return out
+
+
+def spread(ws):
+    """-> [count]: how many of the 256 dice bytes pick each outcome"""
+    T = sum(ws)
+    n = [0] * len(ws)
+    for h in range(256):
+        n[R.roll_index(h * T >> 8, ws)] += 1
+    return n
+
+
+def exact(ws):
+    """the closed form: an outcome takes ceil(acc*256/T) - ceil(acc'*256/T)
+    of the bytes, acc the weights to it inclusive (T = 0: outcome 1 all)"""
+    T = sum(ws)
+    if not T:
+        return [256] + [0] * (len(ws) - 1)
+    cut, acc = [0], 0
+    for w in ws:
+        acc += w
+        cut.append(min(256, -(-acc * 256 // T)))
+    return [b - a for a, b in zip(cut, cut[1:])]
+
+
+def rolls():
+    """THE ROLL (REGULUS-SPEC 20.14): the draw's spread, PLACE as the old
+    branch's byte, the lanes' mix, a held mod's weight and its HELPED foot"""
+    import random
+    import tempfile
+    import rrenc as E
+    import rrsite
+    rnd = random.Random(144)
+    sets = [[192, 64], [102, 154], [128, 128], [200, 56], [0, 0], [255, 255, 255, 255],
+            [1, 0, 255], [0, 7], [208, 48]] + \
+        [[rnd.randrange(256) for _ in range(rnd.randrange(2, 5))] for _ in range(300)]
+    bad = [ws for ws in sets if spread(ws) != exact(ws)]
+    eq(bad, [], "the draw: each outcome takes exactly its share of the 256 dice bytes")
+    far = [ws for ws in sets if sum(ws) and
+           any(abs(n - w * 256 / sum(ws)) > 1 for n, w in zip(spread(ws), ws))]
+    eq(far, [], "...within one byte of w x 256 / T")
+    keep = R.roll_index
+    R.roll_index = lambda t, ws: next((i for i in range(len(ws)) if t <= sum(ws[:i + 1])), 0)
+    try:
+        check(any(spread(ws) != exact(ws) for ws in sets),
+              "red arm: a draw testing t <= the cumulative weight is seen")
+    finally:
+        R.roll_index = keep
+    # PLACE: the two missions' old `branch P NODE` - hi(in_hash(HERE << 8 |
+    # NODE)) < P to NODE - bit for bit, whatever the lanes crossed
+    ts = E.set_talks(E.MSN_SET)
+    places = 0
+    for ch in E.chunk_talks(ts):
+        ids = E.chunk_ids(ch)
+        for t in ch:
+            if t["name"] not in ("MG2BARGE", "MG5CUSTOMS"):
+                continue
+            for nd in t["nodes"]:
+                rd = R.read_node(bytes(R.node_bytes(t, nd, ids)), 0)
+                for cho in rd["choices"]:
+                    for on, ov in cho[1]:
+                        if on != "roll":
+                            continue
+                        places += 1
+                        check(ov[0] == 1, "%s: a PLACE roll" % t["name"])
+                        p1, n1 = ov[1][0][0], ov[1][0][3]
+                        eq(sum(o[0] for o in ov[1]), 256, "%s: the weights sum to 256"
+                           % t["name"])
+                        grid = [(gs, h, j) for gs in (0, 7, 0x2A17) for h in range(256)
+                                for j in (0, 1, 9, 300)]
+                        want = [0 if rrsite.site_seed(gs, h, n1) >> 8 < p1 else 1
+                                for gs, h, j in grid]
+
+                        def new():
+                            return [R.roll(R.ctx_new(gseed=gs, here=h, jumps=j), ov)[0]
+                                    for gs, h, j in grid]
+                        eq(new(), want, "%s: PLACE is the old branch's byte, every HERE "
+                           "and lanes crossed" % t["name"])
+                        kk = R.roll_key
+                        R.roll_key = lambda c, place, n: kk(c, 0, n)
+                        try:
+                            check(new() != want,
+                                  "red arm: a PLACE roll mixed with the lanes is seen")
+                        finally:
+                            R.roll_key = kk
+    eq(places, 2, "MG2BARGE and MG5CUSTOMS each roll by PLACE")
+    # a board roll (PARSCW's NO DEAL): the lanes crossed move the dice
+    pn = R.topic_nodes("PARLEY")
+    pr = R.START("PARSCW")
+    ov = next(v for n, v in pn[pr]["choices"][2][1] if n == "roll")
+    eq(ov[0], 0, "PARSCW's NO DEAL rolls by the board, not the place")
+    picks = {j: tuple(R.roll(R.ctx_new(gseed=7, here=h, jumps=j), ov)[0] for h in range(256))
+             for j in range(8)}
+    check(len(set(picks.values())) == 8, "the lanes crossed re-roll a board roll")
+    # its mods: tier 4 adds 48 to REFUSED, ten kills 64 and a MASTIFF 32 to BLINKED
+    eq(R.roll_weights(R.ctx_new(), ov[1])[0], [192, 64], "no mod held: the base odds")
+    eq(R.roll_weights(R.ctx_new(tier=4, kills=10, cls=R.CLASSES["MASTIFF"]), ov[1])[0],
+       [240, 160], "every mod held: each its delta")
+    eq(R.roll_weights(R.ctx_new(tier=3, kills=9), ov[1])[0], [192, 64],
+       "tier 3, nine kills: none held")
+    # THE HELPED FOOT: a fitted utility's positive mod, held on the outcome
+    # picked, is said (the KITE's stock COURSER)
+    src = "\n".join(("talk ROLLT", "node A", "text TRY YOUR LUCK.",
+                     "choice TRY -> ROLL", "roll 0 [+100 fitted COURSER] -> WIN",
+                     "roll 100 [-50 ifcr 5] -> LOSE",
+                     "node WIN", "text WON.", "choice BYE -> END",
+                     "node LOSE", "text LOST.", "choice BYE -> END", ""))
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write(src)
+    try:
+        gt = R.load(f.name)
+    finally:
+        os.unlink(f.name)
+    R.check(gt, quiet=True)
+    ids = R.number(gt)
+    gn = {ids[("ROLLT", nd["name"])]: R.read_node(bytes(R.node_bytes(gt[0], nd, ids)), 0)
+          for nd in gt[0]["nodes"]}
+    kite, wren = R.CLASSES["KITE"], R.CLASSES["WREN"]
+    c, tr = R.play(0, [1, 1], R.ctx_new(cls=kite, force=[1]), nodes=gn)
+    eq((c["rolled"], tr[1], tr[3]), ([1], ("take", 1), ("left", "COURSER HELPED")),
+       "a KITE's COURSER raised WIN: COURSER HELPED in its foot")
+    kw = R.roll_weights
+    R.roll_weights = lambda c, outs: (kw(c, outs)[0], [0] * len(outs))
+    try:
+        c, tr = R.play(0, [1, 1], R.ctx_new(cls=kite, force=[1]), nodes=gn)
+    finally:
+        R.roll_weights = kw
+    check(("left", "COURSER HELPED") not in tr, "red arm: a draw that forgets the help says none")
+    c, tr = R.play(0, [1, 1], R.ctx_new(cls=kite, force=[2]), nodes=gn)
+    check(not [x for x in tr if x[0] == "left"], "LOSE picked: nothing helped, nothing said")
+    outs = next(v for n, v in gn[0]["choices"][0][1] if n == "roll")[1]
+    eq(R.roll_weights(R.ctx_new(cls=kite, credits=5), outs)[0], [100, 50],
+       "the mods: +100 fitted, -50 with five credits")
+    got = {R.play(0, [1], R.ctx_new(cls=wren, gseed=3, here=h), nodes=gn)[0]["rolled"][0]
+           for h in range(256)}
+    eq(got, {2}, "a WREN has no COURSER: WIN weighs 0 and is never picked")
 
 
 def main():
@@ -72,11 +222,11 @@ def main():
     for t in talks:
         tp = t.get("topic", "STORY")
         for st in [R.START(t["name"])] + [R.START(t["name"], k) for k in t.get("starts", [])]:
-          for ks in paths(byt[tp], st):
+          for ks, fo in paths(byt[tp], st):
             for cr in (0, 5000):
                 for hold in ([], [(1, 3)], [(3, 2)], [(3, 10)]):
-                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0]),
-                                   topic=tp)
+                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0],
+                                                     force=list(fo) or None), topic=tp)
                     n += 1
                     check(tr[-1][0] in ("end", "grey", "node"), "%s %s ends" % (t["name"], ks))
                     for x in tr:
@@ -86,8 +236,8 @@ def main():
                     if c["outcome"] == "leave" and c["credits"] != cr:
                         eq(abs(cr - c["credits"]), 300, "PAY took V0, or a SALE paid it "
                            "(%s %s)" % (t["name"], ks))
-                    if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PARSCW" and \
-                            c["outcome"] == "leave":
+                    if [x for x in tr if x[0] == "take"][:2] == [("take", 2), ("take", 1)] \
+                            and t["name"] == "PARSCW" and c["outcome"] == "leave":
                         eq(c["hold"], [], "the cargo handed over (%s)" % ks)
     check(n > 40, "%d plays" % n)
     pr = R.START("PARSCW")          # (the pirates' parley: SCALLYWAGS LOCAL 9's)
@@ -95,8 +245,10 @@ def main():
     c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(tr[1], ("grey", 1, "NOT ENOUGH CREDITS"), "a broke player cannot pay")
     eq(c["credits"], 100, "...and nothing was taken")
-    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
-    eq(c["outcome"], "fight", "NO DEAL, WEAPONS FREE: combat engaged")
+    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0], force=[1]), topic="PARLEY")
+    eq(c["outcome"], "fight", "NO DEAL refused (the roll's outcome 1), WEAPONS FREE: combat")
+    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0], force=[2]), topic="PARLEY")
+    eq(c["outcome"], "leave", "NO DEAL, the bluff called (outcome 2): they blink and leave")
     c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "cargo greyed without cargo")
     # THE KLANG's FEAST (REGULUS-SPEC 20.13): a REQUIREMENT - 3 FOOD - greyed
@@ -377,6 +529,7 @@ def main():
     finally:
         RS.first_rack = real
     check(c["hold"][1] != (AR, 1), "red arm: a grant without its rack is seen")
+    rolls()
     done("t_regulus_talk")
 
 

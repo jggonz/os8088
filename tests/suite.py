@@ -4040,7 +4040,7 @@ SOAK = [
         "red arms: a pack keeping `faction`, the spine's `add si, "
         "bx` gone, nv_live one shift short",
         needs=("nasm", "unicorn")),
-    Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 2.0,
+    Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 4.2,
         "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
         "--check (every graph walked, no dead end, every op the guest's, "
         "every page inside both forms) and --selfcheck; every path of every "

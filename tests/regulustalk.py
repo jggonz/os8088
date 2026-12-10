@@ -247,9 +247,12 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
     raised, C: STN's talk PARSCW (KRAG's faction's parley, 21.3), KRAG speaking, V0 the DEMAND by the node's
     tier, the DEMAND node typed equal to rrtalk.page, the greyed choices
     rrtalk's. PAY: the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
-    LEAVE, the pirate jumps away (no enemy). NO DEAL, WEAPONS FREE: the
-    outcome FIGHT, it engages (no longer HOLD) and its fight is counted
-    then (START means combat engaged)"""
+    LEAVE, the pirate jumps away (no enemy). NO DEAL is a ROLL (REGULUS-SPEC
+    20.14): rrtalk.roll's pick off the run's own seed, node, lanes, kills,
+    tier and ship - REFUSED, WEAPONS FREE: the outcome FIGHT, it engages
+    (no longer HOLD) and its fight is counted then (START means combat
+    engaged); BLINKED, CLOSE CHANNEL: LEAVE, the pirate gone, nothing
+    paid"""
     import rrsim as S
     import rrnav as NV
     what = "PAY" if pay else "NO DEAL"
@@ -297,13 +300,24 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
         RA.shot(m, tag, "p1-paid")
         NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
     else:
+        import rrship as RS             # (20.14) the roll's pick, the reference's
+        run = K["RRRN_NODE"]
+        here = rb[run]
+        sh = RS.ship_unpack(bytes(rb[K["RRRN_SHIP"]:K["RRRN_SHIP"] + RS.SHIP_SIZE]))
+        rc = TK.ctx_new(credits=cr0, hold=hold, cls=sh["cls"], ship=sh, here=here,
+                        gseed=struct.unpack_from("<H", rb, K["RRRN_GSEED"])[0],
+                        jumps=struct.unpack_from("<H", rb, K["RRRN_JUMPS"])[0],
+                        kills=struct.unpack_from("<H", rb, K["RRRN_KILLS"])[0],
+                        tier=rb[K["RRRN_NODES"] + 8 * (here & 31) + 2] & 15)
+        rv = next(v for n, v in nd["choices"][2][1] if n == "roll")
+        rolled = TK.roll(rc, rv)[0]
         NK.key(p, "ArrowDown", "Down")
         NK.key(p, "ArrowDown", "Down: NO DEAL")
         p.wait_ticks(4)
         NK.key(p, "Enter", "Enter: NO DEAL")
         p.wait_ticks(30)
-        RA.shot(m, tag, "p3-refused")
-        NK.key(p, "Enter", "Enter: WEAPONS FREE")
+        RA.shot(m, tag, "p3-refused" if rolled == 0 else "p3-blinked")
+        NK.key(p, "Enter", "Enter: WEAPONS FREE" if rolled == 0 else "Enter: CLOSE CHANNEL")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the pirate's talk", 20.0)
     out = RG.state_read(m, p, TALK + 3, 1)[0]
     cr1 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
@@ -314,12 +328,16 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
         check(out == 3 and cr1 == cr0 - v0 and not enemy,
               "%s: PAY: outcome %d, credits %d -> %d, enemy %s (want LEAVE, less %d, gone)"
               % (tag, out, cr0, cr1, bool(enemy), v0))
+    elif rolled:
+        check(out == 3 and cr1 == cr0 and not enemy,
+              "%s: NO DEAL, the bluff called (the roll's outcome 2): outcome %d, credits %d -> "
+              "%d, enemy %s (want LEAVE, the same, gone)" % (tag, out, cr0, cr1, bool(enemy)))
     else:
         check(out == 2 and cr1 == cr0 and enemy and ai != S.AI_HOLD and fights() == f0 + 1,
               "%s: NO DEAL: outcome %d, credits %d -> %d, enemy %s, AI %d, fights %d -> %d "
               "(want FIGHT, the same, there, engaged, one begun)"
               % (tag, out, cr0, cr1, bool(enemy), ai, f0, fights()))
-    RA.shot(m, tag, "p4-after-pay" if pay else "p5-fight")
+    RA.shot(m, tag, "p4-after-pay" if pay else "p5-blinked" if rolled else "p5-fight")
     print("regulustalk: %s: the pirate's hail, %s" % (tag, what), flush=True)
 
 
