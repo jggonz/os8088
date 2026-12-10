@@ -135,10 +135,10 @@ def take(m, p, lst, tag, form, run, cells, nrows, sel, name, shotn):
     """the station's MISSIONS: the board Run.board's (RMI.open_board), {B1}
     the offer `name`, its first choice (the take), ON MY WAY -> the slot"""
     board, c, _echk = RMI.open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn)
-    if not check(board and board[0]["hdr"] == RMI_NAMES[name],
-                 "%s: the board %r (want %s first)" % (tag, c["board_rows"], name)):
+    bi = RMI.offer_at(m, p, board, RMI_NAMES[name])
+    if not check(bi is not None, "%s: the board %r (want %s on it)" % (tag, c["board_rows"], name)):
         return None
-    run.act(c, "board", [1])
+    run.act(c, "board", [bi + 1])
     RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)      # {B1}: the offer
     rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)   # the take
     k = MS.free_slot(run.m)
@@ -152,7 +152,7 @@ def take(m, p, lst, tag, form, run, cells, nrows, sel, name, shotn):
     p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu again", 20.0)
     p.wait_ticks(6)
     print("regulusmsnfly: %s: %s taken off the board: slot %d, pay %d, its step at node %d "
-          "(kind %d)" % (tag, name, k, board[0]["pay"], board[0]["tnode"], st1["kind"]), flush=True)
+          "(kind %d)" % (tag, name, k, board[bi]["pay"], board[bi]["tnode"], st1["kind"]), flush=True)
     return k
 
 

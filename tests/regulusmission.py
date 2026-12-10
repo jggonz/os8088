@@ -95,11 +95,27 @@ def model(g):
     ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
                                    "rb").read(), 49232)
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
-    hs = [pi for pi, r in enumerate(ld["pool"])
-          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]
-    for ms, pi in zip(E.MSNS, hs):
-        pool[pi]["name"] = ms["name"]
-    return MS.Run(g, GSEED, pool), {ms["name"]: pi for ms, pi in zip(E.MSNS, hs)}
+    names = {}
+    for sd in (E.MSN_SET,) + E.MSN_MORE:        # every set with missions (24.14)
+        hs = [pi for pi, r in enumerate(ld["pool"])
+              if r["set"] == sd["id"] and r["trig"] == E.TRIG_MISSION]
+        for ms, pi in zip(sd["msns"], hs):
+            pool[pi]["name"] = ms["name"]
+            names[ms["name"]] = pi
+    return MS.Run(g, GSEED, pool), names
+
+
+def offer_at(m, p, board, hdr):
+    """the board's row offering `hdr` (others may be posted at the same
+    station, ahead of it: MISSIONS B and C) -> its index, the BOARD's
+    selection moved down to it; None when the board does not offer it"""
+    for i, o in enumerate(board):
+        if o["hdr"] == hdr:
+            for _ in range(i):
+                NK.key(p, "ArrowDown", "Down: to the offer")
+                p.wait_ticks(2)
+            return i
+    return None
 
 
 def tlk(m, p, name, n=1):
@@ -203,16 +219,17 @@ def one(tag, machine, form, lst):
         p.wait_ticks(6)
         # 1. MISSIONS: the BOARD
         board, c, echk0 = open_board(m, p, lst, tag, form, run, cells, nrows, sel, "m1")
-        check(board and board[0]["hdr"] == names["THE SPARE PUMP"],
-              "%s: rrmsn's board at %d/%d (faction %d): %r (want THE SPARE PUMP first)"
+        bi = offer_at(m, p, board, names["THE SPARE PUMP"])
+        check(bi is not None,
+              "%s: rrmsn's board at %d/%d (faction %d): %r (want THE SPARE PUMP on it)"
               % (tag, c["here"], c["poi"], c["sfac"], c["board_rows"]))
-        if not board:
+        if bi is None:
             return
         here, spoi = c["here"], c["poi"]
-        # 2. {B1}: the offer, TAKE THE JOB, ON MY WAY (each Enter on a page
-        # whose text is out takes the selected choice: the first)
-        run.act(c, "board", [1])
-        o = board[0]
+        # 2. {B<bi+1>}: the offer, TAKE THE JOB, ON MY WAY (each Enter on a
+        # page whose text is out takes the selected choice)
+        run.act(c, "board", [bi + 1])
+        o = board[bi]
         rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
         hdr = run.header(o["hdr"])
         v0 = struct.unpack("<H", RA.stn(m, p, lst, "st_tv0", 2))[0]
