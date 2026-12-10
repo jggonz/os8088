@@ -254933,12 +254933,12 @@ programs here - renamed `.EXE`, since os8088 associates `.SCR` with nothing
 | `Polygon(hDC, lpPoints, n)` | its edges in the pen, the last point joined to the first, the current point left where it was. Its inside is filled with the brush since S19b, under the DC's fill mode (§124.25.4) |
 | `GetRasterizerCaps(lp, cb)` | no TrueType: `nSize` 6, `wFlags` 0 |
 | `AnimatePalette`, `GetNearestPaletteIndex` | 0 (the palettes of §124.22.13) |
-| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0 |
+| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0. A `WH_MSGFILTER` chain is the calling task's own (since §124.34.4.6) |
 | `UnhookWindowsHook(type, lpfn)` | out of the chain; TRUE when it was in it |
 | `DefHookProc(code, wParam, lParam, lplpfnNext)` | the next hook, `*lplpfnNext`, called with them and its answer the answer; 0 when there is none |
 
 **`WH_MSGFILTER` is called.** The modal dialog loop hands each message to
-the type's front hook before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
+the type's front hook (the current task's, §124.34.4.6) before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
 `lParam` a copy of the `MSG` on the program's stack - and a TRUE answer
 takes the message; FALSE passes the copy, which the hook may have changed,
 on as the message. The savers hook it for F1. **Every other type is kept
@@ -261012,6 +261012,42 @@ as before.
 
 Cost: the image +68 bytes in both arms (kern_mega 38,879 -> 38,947; real mode
 36,745 -> 36,813); bss and every part 0.
+
+##### 124.34.4.6 A WH_MSGFILTER hook is its task's
+
+`SetWindowsHook` kept one chain per hook type for the whole instance
+(§124.22.16). `WPCSHAR1.DLL` is shared by `WPWINFIL.EXE` and `WPCDLL.EXE`,
+and each task sets the DLL's one message-filter procedure. It keeps each
+task's answer, the next hook, in a record of its own and calls it through
+`DefHookProc`. With one chain, the second task was told that the first's
+hook, the same procedure, was its next. The procedure then called itself
+through `DefHookProc` until the task's stack ran out. The C runtime's stack
+check then ended the task (*C RUNTIME ERROR*, `FatalAppExit`), or a #GP at
+`WPCSHAR1` segment 8 closed WIN16.
+
+Windows 3.1 makes `WH_MSGFILTER` the one hook type that `SetWindowsHook`
+installs for the calling task alone (Wine's `SetWindowsHook16`). WIN16 now
+does the same:
+
+- A hook's key in `w16_hooks` is its type, as before. A `WH_MSGFILTER`
+  hook's key also carries its task, the task's owner byte (`w16_cur` + 1)
+  in the high byte (`w16u_hkkey`). `SetWindowsHook` answers the front of
+  the caller's own chain, and `UnhookWindowsHook` finds the hook by that
+  key.
+- The modal dialog loop calls the current task's chain (`w16d_mhook`).
+- A task that ends takes its own `WH_MSGFILTER` hooks with it
+  (`w16t_end`), as well as any hook whose procedure is in its segments.
+  An ended task's index can be reused, so without this a new task would
+  inherit the dead one's chain.
+
+Every other type is still one chain for the instance, as Windows' system
+hooks are, kept and not called. `SetWindowsHook`, `UnhookWindowsHook` and
+`DefHookProc` moved from the dialog part, which is full, to part 9.
+`w16u_hookof`, which the dialog loop also calls, stays in the dialog part.
+
+Cost: part 3 -300 bytes, part 9 +287 and part 10 +9, in both arms (kern_mega
+part 3 64,987 -> 64,687, part 9 42,275 -> 42,562; real mode part 3 64,170
+-> 63,870, part 9 20,692 -> 20,979); the image and bss 0.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

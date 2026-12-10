@@ -2679,7 +2679,9 @@ W16LIB w16g_polyline
 ; =============================================================================
 ; Hooks (SPEC.md 124.22.16): SetWindowsHook keeps a chain, a type's last in
 ; front; WH_MSGFILTER is called by the modal dialog loop with each message
-; (MSGF_DIALOGBOX), and every other type is kept and answered, not called
+; (MSGF_DIALOGBOX), and every other type is kept and answered, not called.
+; SetWindowsHook, UnhookWindowsHook and DefHookProc are part 9's
+; (w16wpwin.inc), and a WH_MSGFILTER chain is its task's (124.34.4.6)
 ; =============================================================================
 W16_HKMAX equ 4                 ; hooks at once: a type, its procedure
 WH_MSGFILTER equ -1
@@ -2687,49 +2689,9 @@ WH_MSGFILTER equ -1
 %error "w16_hooks and w16_hkord are sized for W16_HKMAX in win16.asm"
 %endif
 
-; SetWindowsHook (USER.121) - args: +0 lpfn, +4 nFilterType: in front of
-; its type's chain; the one it is in front of, the program's to call through
-; DefHookProc, is the answer (0 none)
-W16LIB w16u_sethook
-    push si
-    ICALL w16_args
-    mov si, w16_hooks
-    mov cx, W16_HKMAX
-.f:
-    cmp word [si + 2], 0            ; a free entry
-    jne .n
-    cmp word [si + 4], 0
-    je .take
-.n:
-    add si, 6
-    loop .f
-    xor ax, ax                      ; full: not hooked
-    xor dx, dx
-    pop si
-    ret
-.take:
-    mov ax, [es:bx + 4]
-    mov cx, [es:bx]
-    mov dx, [es:bx + 2]
-    push ax
-    call w16u_hookof                ; DX:AX = the type's front one now
-    pop cx
-    mov [si], cx
-    push ax
-    ICALL w16_args
-    mov cx, [es:bx]
-    mov [si + 2], cx
-    mov cx, [es:bx + 2]
-    mov [si + 4], cx
-    inc word [w16_hkseq]
-    mov cx, [w16_hkseq]
-    mov [w16_hkord + si - w16_hooks], cx
-    pop ax
-    pop si
-    ret
-
-; w16u_hookof - AX = a type -> DX:AX = the front of its chain (0 none).
-; Keeps the rest.
+; w16u_hookof - AX = a hook's key (w16u_hkkey, part 9: its type, and a
+; WH_MSGFILTER one's task in the high byte, SPEC.md 124.34.4.6) -> DX:AX =
+; the front of its chain (0 none). Keeps the rest.
 w16u_hookof:
     push bx
     push cx
@@ -2775,85 +2737,6 @@ W16LIB w16u_sethookex
     ICALL w16_args
     mov ax, [es:bx + 4]
     mov dx, [es:bx + 6]
-    ret
-
-; UnhookWindowsHook (USER.234) - args: +0 lpfnHook, +4 nHook: out of the
-; chain. TRUE when it was in it
-W16LIB w16u_unhook
-    push si
-    ICALL w16_args
-    mov ax, [es:bx + 4]
-    mov cx, [es:bx]
-    mov dx, [es:bx + 2]
-    mov si, w16_hooks
-.f:
-    cmp si, w16_hooks + W16_HKMAX * 6
-    jae .no
-    cmp [si], ax
-    jne .n
-    cmp [si + 2], cx
-    jne .n
-    cmp [si + 4], dx
-    je .yes
-.n:
-    add si, 6
-    jmp short .f
-.yes:
-    xor ax, ax
-    mov [si + 2], ax
-    mov [si + 4], ax
-    inc ax
-    jmp short .out
-.no:
-    xor ax, ax
-.out:
-    xor dx, dx
-    pop si
-    ret
-
-; DefHookProc (USER.235) - args: +0 lplpfnNextHook, +4 lParam, +8 wParam,
-; +10 nCode: the next hook in the chain called with them, its answer the
-; answer; none, 0
-W16LIB w16u_defhook
-    push si
-    ICALL w16_args
-    les bx, [es:bx]
-    mov ax, [es:bx]
-    mov dx, [es:bx + 2]
-    mov cx, ax
-    or cx, dx
-    jz .zero
-    push ax
-    push dx
-    ICALL w16_args
-    push word [es:bx + 10]
-    push word [es:bx + 8]
-    push word [es:bx + 6]
-    push word [es:bx + 4]
-    mov si, w16_cont_ret
-    xor ax, ax
-    xor cx, cx
-    ICALL w16_cbopen
-    pop dx                          ; lParam's low word
-    pop cx                          ; ...its high
-    pop bx                          ; wParam
-    pop ax                          ; nCode
-    ICALL w16_ppush
-    mov ax, bx
-    ICALL w16_ppush
-    mov ax, cx
-    ICALL w16_ppush
-    mov ax, dx
-    ICALL w16_ppush
-    pop dx
-    pop ax
-    ICALL w16_cbcall
-    pop si
-    ret
-.zero:
-    xor ax, ax
-    xor dx, dx
-    pop si
     ret
 
 ; --- Paintbrush's (SPEC.md 124.23.9) ----------------------------------------

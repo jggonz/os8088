@@ -132,4 +132,133 @@ W16SYS w16u_findwnd
     pop cx
     ret
 
+; =============================================================================
+; Hooks (SPEC.md 124.22.16, 124.34.4.6): moved out of the dialog part, which
+; is full. A hook's key in w16_hooks is its type, and a WH_MSGFILTER hook's
+; is also its task's - its owner byte in the high byte - for SetWindowsHook
+; makes that type the task's own (Wine's SetWindowsHook16), the one type it
+; does. WordPerfect's shared WPCSHAR1 sets ONE procedure from two tasks;
+; with one chain the second was told the first as its next, and DefHookProc
+; called the procedure into itself until the stack ran out.
+; =============================================================================
+
+; w16u_hkkey - AX = a hook type -> AX = its key. Keeps the rest
+w16u_hkkey:
+    cmp ax, WH_MSGFILTER
+    jne .out
+    mov ah, [w16_cur]               ; (w16d_mhook builds the same key)
+    inc ah
+.out:
+    ret
+
+; SetWindowsHook (USER.121) - args: +0 lpfn, +4 nFilterType: in front of
+; its chain; the one it is in front of, the program's to call through
+; DefHookProc, is the answer (0 none)
+W16SYS w16u_sethook
+    push si
+    ICALL w16_args
+    mov si, w16_hooks
+    mov cx, W16_HKMAX
+.f:
+    mov ax, [si + 2]                ; a free entry
+    or ax, [si + 4]
+    jz .take
+    add si, 6
+    loop .f
+    xor ax, ax                      ; full: not hooked
+    cwd
+    pop si
+    ret
+.take:
+    mov ax, [es:bx + 4]
+    call w16u_hkkey
+    mov [si], ax
+    SLCALL w16u_hookof              ; DX:AX = the chain's front now
+    push ax
+    ICALL w16_args
+    mov cx, [es:bx]
+    mov [si + 2], cx
+    mov cx, [es:bx + 2]
+    mov [si + 4], cx
+    inc word [w16_hkseq]
+    mov cx, [w16_hkseq]
+    mov [w16_hkord + si - w16_hooks], cx
+    pop ax
+    pop si
+    ret
+
+; UnhookWindowsHook (USER.234) - args: +0 lpfnHook, +4 nHook: out of the
+; chain. TRUE when it was in it
+W16SYS w16u_unhook
+    push si
+    ICALL w16_args
+    mov ax, [es:bx + 4]
+    call w16u_hkkey
+    mov cx, [es:bx]
+    mov dx, [es:bx + 2]
+    mov si, w16_hooks
+.f:
+    cmp si, w16_hooks + W16_HKMAX * 6
+    jae .no
+    cmp [si], ax
+    jne .n
+    cmp [si + 2], cx
+    jne .n
+    cmp [si + 4], dx
+    je .yes
+.n:
+    add si, 6
+    jmp short .f
+.yes:
+    xor ax, ax
+    mov [si + 2], ax
+    mov [si + 4], ax
+    inc ax
+    jmp short .out
+.no:
+    xor ax, ax
+.out:
+    xor dx, dx
+    pop si
+    ret
+
+; DefHookProc (USER.235) - args: +0 lplpfnNextHook, +4 lParam, +8 wParam,
+; +10 nCode: the next hook in the chain called with them, its answer the
+; answer; none, 0
+W16SYS w16u_defhook
+    push si
+    ICALL w16_args
+    les bx, [es:bx]
+    mov ax, [es:bx]
+    mov dx, [es:bx + 2]
+    mov cx, ax
+    or cx, dx
+    jz .zero
+    push ax
+    push dx
+    ICALL w16_args
+    push word [es:bx + 4]           ; (popped nCode first)
+    push word [es:bx + 6]
+    push word [es:bx + 8]
+    push word [es:bx + 10]
+    mov si, w16_cont_ret
+    xor ax, ax
+    xor cx, cx
+    ICALL w16_cbopen
+    mov cx, 4                       ; nCode, wParam, lParam's high, its low
+.p:
+    pop ax
+    ICALL w16_ppush
+    loop .p
+    pop dx
+    pop ax
+    ICALL w16_cbcall
+    pop si
+    ret
+.zero:
+    xor ax, ax
+    cwd
+    pop si
+    ret
+
 section .text
