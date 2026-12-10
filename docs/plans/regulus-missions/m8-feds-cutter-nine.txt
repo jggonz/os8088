@@ -1,0 +1,108 @@
+# Regulus Run - MISSION 8 (BUILT, set MISSIONS B, id 20): THE FEDS,
+# "CUTTER 9" - a CROSS-SYSTEM FETCH: a flight recorder out of a dead patrol
+# cutter at a MISSION SITE (the lancer, model 27), handed in at ANY
+# Feederation office (a DOCK at `faction FEDS`, not the giver's).
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD (STATION), THE FEDS' stations, tiers 1-7,
+#               weight 12, limit 5 lanes, cross-system; name "CUTTER 9";
+#               offer MG8OFFER; V0 550 (pay)
+#   S1 STEP     ARRIVE, at once; WHERE near 2; a MISSION SITE, model 27 (the
+#               lancer); classes BELT, WRECK, PLANET; talk MG8WRECK
+#   S2 STEP     DOCK at a FEDS station (WHERE faction FEDS, sfac 4: the
+#               nearest node they hold); talk MG8FILE
+#
+# OUTCOMES (CUT IT FREE: FREE 176 [+48 GLEANER], SPRUNG 60 hurt 15%,
+# HOLED 20 hurt 25%; EASE IT OUT: a certain 4 units of subspace fuel)
+#   handed in              550 CR scaled, FEDS +1                        (DONE)
+#   left in the wreck      FEDS -1                                     (FAILED)
+#   eject / 5 lanes pass   CANCELLED / LAPSED
+
+talk MG8OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. PATROL CUTTER 9 FAILED TO
+text FILE ITS ARRIVAL. IT ALSO FAILED TO ARRIVE.
+para
+text ITS FLIGHT RECORDER IS NEAR {PLACE}. HAND IT IN AT ANY FEEDERATION
+text OFFICE. {0} CR.
+choice I'LL RECOVER IT : canmsn 0; mission 0 -> TAKEN
+choice WHAT HAPPENED? -> WHAT
+choice NOT MY LINE -> END
+
+node WHAT
+who station
+text THAT IS WHAT THE RECORDER IS FOR. THE CREW ARE SAFE. THEY ARE FILLING
+text IN FORM 40 (LOSS OF CUTTER), WHICH IS LONG.
+choice I'LL RECOVER IT : canmsn 0; mission 0 -> TAKEN
+choice NOT MY LINE -> END
+
+node TAKEN
+who station
+text THE WRECK IS IN YOUR LOG. DO NOT OPEN THE RECORDER. IT IS SEALED BY
+text REGULATION, AND BY GLUE.
+choice ON MY WAY -> END
+
+talk MG8WRECK
+
+node WRECK
+who none
+title PATROL CUTTER 9
+text THE CUTTER TUMBLES SLOWLY, ITS HULL SPLIT. THE RECORDER SITS WEDGED IN
+text TWISTED PLATE.
+para
+text CUTTING IT FREE IS QUICK, BUT THE PLATE MAY SPRING INTO THE HULL.
+text EASING IT OUT RUNS YOUR TOOLS OFF THE SUBSPACE TANK.
+choice CUT IT FREE -> ROLL
+roll 176 [+48 fitted GLEANER] -> FREE
+roll 60 : hurt 15 -> SPRUNG
+roll 20 : hurt 25 -> HOLED
+choice EASE IT OUT : lose SFUEL 4 -> FREE
+choice LEAVE IT : mstep fail; rep FEDS -1 -> LEFT
+
+node FREE
+who none
+title PATROL CUTTER 9
+text THE RECORDER COMES AWAY CLEAN. IT IS HEAVIER THAN IT LOOKS. MOST
+text REGULATIONS ARE.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+
+node SPRUNG
+who none
+title PATROL CUTTER 9
+text THE PLATE LETS GO ALL AT ONCE AND RINGS OFF YOUR HULL. THE RECORDER
+text FLOATS FREE, UNBOTHERED.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+
+node HOLED
+who none
+title PATROL CUTTER 9
+text THE PLATE SPRINGS LIKE A TRAP AND PUNCHES THROUGH YOUR OUTER HULL.
+text THE RECORDER, OF COURSE, IS FINE.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+
+node LEFT
+who none
+title PATROL CUTTER 9
+text CUTTER 9 KEEPS ITS LAST WORDS. THE FEEDERATION WILL FILE THAT TOO.
+choice ONWARD -> END
+
+talk MG8FILE
+
+node HAIL
+who station
+text {NAME} OFFICE, FEEDERATION OF WORLDS. A FLIGHT RECORDER? THIS OFFICE
+text ACCEPTS RECORDERS ON ALTERNATE DAYS. TODAY IS ALTERNATE.
+choice HAND IT IN : need MCARGO 1; mstep done; givecr $0; rep FEDS 1 -> FILED
+choice NOT YET : dock -> END
+
+node FILED
+who station
+text RECEIVED. CUTTER 9'S LAST WORDS WERE "HOLD MY FORM." THEY WILL BE
+text FILED. HAVE A REGULATED DAY.
+choice REQUEST DOCKING : dock -> END

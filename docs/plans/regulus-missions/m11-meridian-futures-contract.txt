@@ -1,0 +1,74 @@
+# Regulus Run - MISSION 11 (BUILT, set MISSIONS B, id 20): THE MERIDIAN
+# GUILD, "FUTURES CONTRACT" - a CROSS-SYSTEM DELIVER into another faction's
+# station: a sealed prophecy to the nearest KLANG hall (one DOCK step).
+# Reading it aloud is a ROLL: the hall's cheer, or a tithe of rounds and the
+# hall's standing (`rep SPK`); handing it over sealed is the safe road.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD (STATION), MERIDIAN's stations, tiers
+#               0-7, weight 14, limit 5 lanes, cross-system; name "FUTURES
+#               CONTRACT"; offer MG11OFFER; V0 420 (pay)
+#   S1 STEP     DOCK at a KLANG station (WHERE faction KLANG, sfac 6); talk
+#               MG11HALL
+#
+# OUTCOMES (READ IT ALOUD: CHEERS 160 [+48 at KLANG 4] KLANG +1, GRAVY 96:
+# 10 rounds of the reserve, KLANG -1)
+#   delivered, any way     420 CR scaled                                 (DONE)
+#   eject / 5 lanes pass   CANCELLED / LAPSED
+
+talk MG11OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, FUTURES DESK. THE GUILD HAS FORESEEN A KLANG
+text FEAST, AND SOLD THEM ITS OUTCOME IN ADVANCE.
+para
+text CARRY THE SEALED PROPHECY TO THE HALL NEAR {PLACE}. {0} CR.
+choice DELIVER IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT DOES IT SAY? -> SAYS
+choice NOT FOR ME -> END
+
+node SAYS
+who station
+text IT IS SEALED. THE GUILD KNOWS WHAT IT SAYS. THE GUILD ALSO KNOWS
+text WHETHER YOU WILL OPEN IT. PLEASE DO NOT PROVE THE GUILD RIGHT.
+choice DELIVER IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT FOR ME -> END
+
+node TAKEN
+who station
+text SEALED, STAMPED, PROPHESIED. THE CARGO MUST FLOW.
+choice ON MY WAY -> END
+
+talk MG11HALL
+
+node HAIL
+who station
+text {NAME}! A GUILD PROPHECY? SOME ARE GOOD. SOME ARE ABOUT GRAVY.
+para
+text READ IT ALOUD, STRANGER. IF THE HALL LIKES IT, YOU EAT. IF NOT, THE
+text HALL TAKES A TITHE FROM YOUR RACK.
+choice READ IT ALOUD : need MCARGO 1; mstep done; givecr $0 -> ROLL
+roll 160 [+48 ifrep KLANG 4] : rep KLANG 1 -> CHEERS
+roll 96 : unrack 10; rep SPK -1 -> GRAVY
+choice HAND IT OVER SEALED : need MCARGO 1; mstep done; givecr $0 -> SEALED
+choice NOT YET : dock -> END
+
+node CHEERS
+who station
+text IT FORETELLS A GREAT FEAST AND A SHORT WAR, IN THAT ORDER. THE HALL
+text ROARS! SIT, STRANGER.
+choice REQUEST DOCKING : dock -> END
+
+node GRAVY
+who station
+text IT FORETELLS THIN GRAVY. THE HALL IS SILENT. THE SILENCE TAKES ITS
+text TITHE, AND REMEMBERS YOUR FACE.
+choice REQUEST DOCKING : dock -> END
+
+node SEALED
+who station
+text THE HALL WILL READ IT LATER, WHEN YOU ARE OUT OF REACH. WISE. THE
+text GUILD'S FEE IS PAID.
+choice REQUEST DOCKING : dock -> END

@@ -1,0 +1,144 @@
+# Regulus Run - MISSION 13 (BUILT, set MISSIONS C, id 21): THE KLANG, "THE
+# LONG TABLE" - a CROSS-SYSTEM CHAIN of three: buy a silver cup at a
+# MERIDIAN station (a haggle ROLL that can cost MERIDIAN standing), cut old
+# ice at a MISSION SITE (rock2, model 19) with a graded ROLL or two safe
+# roads (ice from the hold, or subspace fuel), then home. The reward is a
+# choice: a grade of PLANT OUTPUT, or standing.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD (STATION), THE KLANG's stations, tiers
+#               1-7, weight 10, limit 6 lanes, cross-system; name "THE LONG
+#               TABLE"; offer MG13OFFER; V0 650 (pay), V1 200 (the cup)
+#   S1 STEP     DOCK at a MERIDIAN station (WHERE faction MERIDIAN, sfac 1);
+#               talk MG13CUP; its own V0 100 (the haggled price)
+#   S2 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 19
+#               (rock2); classes COMET, BELT, NEBULA; talk MG13ICE
+#   S3 STEP     DOCK at the giver's own station; talk MG13FEAST
+#
+# OUTCOMES (HAGGLE: BARGAIN 72 at 100, FORBIDS 184 MER -1; CUT IT FAST:
+# CUT 168, CHIPPED 64 hurt 10%, SHATTER 24 hurt 20%)
+#   both gifts home        650 CR scaled, KLANG +2, and PLANT OUTPUT +1
+#                          (or KLANG +1 more)                            (DONE)
+#   the ice left           KLANG -1                                    (FAILED)
+#   eject / 6 lanes pass   CANCELLED / LAPSED
+
+talk MG13OFFER
+
+node OFFER
+who station
+text {NAME}! A WEDDING, STRANGER! A KLANG WEDDING WANTS A GUILD SILVER
+text CUP AND ICE A HUNDRED WINTERS OLD.
+para
+text THE GUILD SELLS CUPS NEAR {PLACE}. THE ICE YOU MUST CUT. {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHO PAYS FOR THE CUP? -> CUP
+choice NOT NOW -> END
+
+node CUP
+who station
+text YOU DO. WE PAY YOU BACK, WITH INTEREST AND MEAD. THE INTEREST IS
+text MOSTLY MEAD.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE CUP FIRST, THEN THE ICE. DO NOT DRINK FROM THE CUP. IT IS BAD
+text LUCK, AND ALSO WE WILL KNOW.
+choice I'LL BE BACK -> END
+
+talk MG13CUP
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. A SILVER CUP FOR A KLANG WEDDING? THE GUILD
+text FORESAW IT. {1} CR. THE GUILD FORBIDS HAGGLING.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice HAGGLE ANYWAY -> ROLL
+roll 72 -> BARGAIN
+roll 184 : rep SPK -1 -> FORBIDS
+choice NOT YET : dock -> END
+
+node BARGAIN
+who station
+text ...THE GUILD IS IMPRESSED, AGAINST ITS WILL. {0} CR. TELL NO ONE.
+choice BUY IT, {0} CR : ifcr $0; room MCARGO 1; takecr $0; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node FORBIDS
+who station
+text HAGGLING IS FORBIDDEN. IT HAS BEEN NOTED. THE PRICE IS STILL {1} CR.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node BOUGHT
+who station
+text ONE SILVER CUP, POLISHED AND RECEIPTED. THE ICE IS NEAR {PLACE}. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG13ICE
+
+node ICE
+who none
+title THE OLD ICE
+text A KNOT OF BLUE ICE, OLDER THAN THE LANES, GLITTERS IN THE ROCK.
+para
+text A FAST CUT MAY SHATTER IT INTO THE HULL. A SLOW CUT BURNS SUBSPACE
+text FUEL. ICE FROM YOUR HOLD WILL DO, IF NOBODY LOOKS CLOSELY.
+choice CUT IT FAST -> ROLL
+roll 168 -> CUT
+roll 64 : hurt 10 -> CHIPPED
+roll 24 : hurt 20 -> SHATTER
+choice USE MY ICE : need ICE 2 -> CUT
+choice CUT IT SLOW : lose SFUEL 5 -> CUT
+
+node CUT
+who none
+title THE OLD ICE
+text THE ICE COMES FREE, COLD ENOUGH TO RING WHEN TAPPED.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+node CHIPPED
+who none
+title THE OLD ICE
+text SHARDS RATTLE OFF THE HULL LIKE HAIL. THE HEART OF THE ICE HOLDS.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+node SHATTER
+who none
+title THE OLD ICE
+text THE KNOT BURSTS. A HUNDRED WINTERS HIT THE HULL AT ONCE. ONE CHUNK,
+text STUBBORN AS A KLANG, IS STILL WHOLE.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+talk MG13FEAST
+
+node HAIL
+who station
+text {NAME}! THE CUP! THE ICE! THE BRIDE WEEPS! THE GROOM WEEPS! THE COOK
+text WEEPS, BUT THAT IS THE ONIONS.
+choice DELIVER THE GIFTS : need MCARGO 2; mstep done; givecr $0; rep KLANG 2 -> WED
+choice NOT YET : dock -> END
+
+node WED
+who station
+text THE BRIDE'S FATHER PAYS HIS DEBT: HE TUNES YOUR PLANT WITH HIS OWN
+text HANDS, OR POURS YOU THE GOOD MEAD.
+choice TUNE MY PLANT : canup PLANT_OUTPUT; upgrade PLANT_OUTPUT -> TUNED
+choice POUR THE MEAD : rep KLANG 1 -> MEAD
+
+node TUNED
+who station
+text HE WORKS ALL NIGHT AND SINGS THE WHOLE TIME. THE PLANT RUNS HOTTER.
+text SO DO THE SONGS.
+choice REQUEST DOCKING : dock -> END
+
+node MEAD
+who station
+text THE MEAD IS THICK. NOBODY MENTIONS THIN MEAD AGAIN.
+choice REQUEST DOCKING : dock -> END
