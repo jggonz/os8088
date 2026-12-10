@@ -1623,6 +1623,12 @@ def check(talks=None, quiet=False, drafts=False):
                            % (t["name"], nd["name"]))
             for c0 in nd["choices"]:
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in roll_bad(c0, drafts)]
+                # (20.15) the CHOICE's own ops: a takecr it offers asks ifcr;
+                # a ROLL's outcome's (inside its `roll`) is a FORCED loss
+                if any(n == "takecr" for n, _ in c0["ops"]) and not any(
+                        n == "ifcr" for n, _ in c0["ops"]):
+                    bad.append("%s.%s: %s: takecr without ifcr" % (
+                        t["name"], nd["name"], c0["label"]))
             for c in [v for c0 in nd["choices"] for v in variants(c0)]:
                 # (20.14) a ROLL's choice is checked once an outcome: the
                 # choice's conditions and actions, then the outcome's, to its node
@@ -1636,9 +1642,6 @@ def check(talks=None, quiet=False, drafts=False):
                     bad.append("%s.%s: mission without its canmsn" % (t["name"], nd["name"]))
                 if any(n in ENDS for n, _ in c["ops"]) and c["to"] != "END":
                     bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
-                if [n for n, _ in c0["ops"]].count("takecr") and not any(
-                        n == "ifcr" for n, _ in c0["ops"]):     # (20.15: an outcome's is a
-                    bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))  # FORCED loss)
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
                         for x in negative_bad(c, nd, docks, drafts)]
                 for n, v in c["ops"]:               # (22.16.2) TF_TAKEN is the site's
@@ -1994,6 +1997,14 @@ def selfcheck():
 
     def outs(t):
         return [v for n, v in rolled(t) if n == "roll"][0][1]
+
+    def untaken(t):                     # (20.15) a takecr with no ifcr on a node's
+        nd = next(nd for x in t for nd in x["nodes"] if len(nd["choices"]) > 1)
+        c = nd["choices"][0]            # FIRST choice - never its last, which is
+        c["ops"][:] = [o for o in c["ops"] if o[0] != "ifcr"] + [("takecr", [5])]
+    green = copy.deepcopy(talks)        # ...and a ROLL outcome's takecr: a FORCED
+    outs(green)[1][2].append(("takecr", [5]))   # loss, no ifcr asked
+    check(green, quiet=True)
     for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(to="NOWHERE"), "no such node"),
                      (lambda t: rolled(t).append(("greet", [])), "LAST op"),
                      (lambda t: outs(t)[1][1].__setitem__(0, [8, "leave", []]),
@@ -2003,6 +2014,7 @@ def selfcheck():
                      (lambda t: outs(t)[0].__setitem__(slice(0, 2), [0, []]), "never be picked"),
                      (lambda t: outs(t).__delitem__(slice(1, None)), "outcomes, not 1"),
                      (lambda t: t[0]["nodes"][0]["choices"].clear(), "dead end"),
+                     (untaken, "takecr without ifcr"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("spawn", [1])),
                       "RESERVED"),
                      (lambda t: t[0]["nodes"][0]["paras"].__setitem__(0, b"WORD " * 99), "rows on")):
