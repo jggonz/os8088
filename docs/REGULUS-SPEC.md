@@ -18791,6 +18791,17 @@ which supplies its own `rg_draw`, `rg_chance` and an empty `rg_taken` /
 ENEMY row stays and is inert in a SYSTEM flight (its encounters are the
 system's tables).
 
+**A SETUP flight is not a run, and starts with no RUN block** (2026-12-10).
+SHL's Enter zeroes STATE's `RRST_RUN` (`RRRN_SIZE` bytes, `sh_runz`)
+before it asks for the flight. A run left for the title (LEAVE, F10's
+save, ABANDON's `RRRQ_CONT`) leaves its block in STATE - it is saved, and
+CONTINUE copies it in again - and the cockpit's CREDITS and HOLD fields,
+STN and NAV's run-blind readers read that block whatever the scenario's
+flags say: QUICK SKIRMISH after a run flew REGULUS showing the run's
+CROWNS and cargo at LASTPORT, which the owner took for being put back
+into the run. Zeroed, a SETUP flight after a run is the one a fresh
+launch flies (`regulus-skirmish-after-run`).
+
 #### 18.26.6 Versions, bytes and checks
 
 `GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's

@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""regulusskirmrun.py - QUICK SKIRMISH AFTER A RUN (REGULUS-SPEC 18.26.5; the
+row `regulus-skirmish-after-run`).
+
+    python3 tests/regulusskirmrun.py
+
+The owner, on real images (2026-12-10): "Quick Skirmish in Regulus goes to
+the desktop for a moment, before loading me into regulus at last port (not
+into a skirmish, the station hails me)". SETUP's flight is REGULUS by design
+(18.26.5) and LASTPORT hails there on a fresh launch too; what was wrong is
+that the flight carried the RUN the player had just left - STATE's RUN block
+stays when a run goes to the title (it is saved, and CONTINUE copies it in
+again), and the cockpit's CR and CGO fields, STN and NAV read it whatever
+the scenario's flags say: CR 500 and CGO 2/4 at LASTPORT, the player's run.
+
+One boot, the 5150's CGA, by keys throughout:
+
+  1. NEW RUN (WREN, VANCE, the hub's START RUN): docked; its arrival's pages
+     by Esc, LEAVE (the launch, the run's first save) - SYSTEM;
+  2. Esc, Y: the title. The positive control - STATE's RUN block is the
+     run's ('RN', its CROWNS not 0), so the check below is not vacuous;
+  3. Down, Enter: SETUP; Enter: the SETUP flight (SYSTEM, through the
+     composer's return door when the run's RAM took its home, 13.2.2):
+     the scenario no run (RRSNF_RUN clear) and EVERY byte of the RUN block
+     0 - what a fresh launch's SETUP flight has;
+  4. Esc (SETUP), Esc (the title), CONTINUE: the run again from its save -
+     'RN', the same CROWNS: the flight took nothing from the slot.
+
+Red (by hand, 2026-12-10): SHL's `call sh_runz` in SETUP's Enter taken out -
+step 3 reads the run's block ('RN', 500 CROWNS) in the SETUP flight.
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, HERE)
+os.chdir(REPO)
+import os88ui            # noqa: E402
+import os88marty as M    # noqa: E402
+import rrprobe           # noqa: E402
+
+K = rrprobe.K
+FAILS = []
+CREDITS = K["RRRN_CREDITS"]
+
+
+def check(ok, msg):
+    print(("  ok   " if ok else "  FAIL ") + msg, flush=True)
+    if not ok:
+        FAILS.append(msg)
+    return ok
+
+
+def key(p, k, ticks=10):
+    M.keystroke(p.m, k)
+    p.wait_ticks(ticks)
+
+
+def run_block(m, p):
+    def rd(mm):
+        seg = p.block()["segs"]["STATE"]
+        return bytes(mm.read((seg << 4) + K["RRST_RUN"], K["RRRN_SIZE"]))
+    return M.heap_read(m, rd, "STATE's RUN block")
+
+
+def scen_flags(m, p):
+    def rd(mm):
+        seg = p.block()["segs"]["STATE"]
+        return mm.read((seg << 4) + K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+    return M.heap_read(m, rd, "STATE's scenario")
+
+
+def shl_byte(m, p, sym):
+    import regulusgen as RG
+    off = RG._maps()[1][sym]
+
+    def rd(mm):
+        seg = p.block()["slots"]["M1"][0]
+        return mm.read((seg << 4) + off, 1)[0]
+    return M.heap_read(m, rd, "SHL's " + sym)
+
+
+def magic_credits(rb):
+    return rb[K["RRRN_MAGIC"]:K["RRRN_MAGIC"] + 2], struct.unpack_from("<I", rb, CREDITS)[0]
+
+
+def in_mode(p, mode, what, guest=60.0):
+    try:
+        p.wait(lambda d: d["bracket"] and d["mode"] == mode, what, guest)
+    except M.MartyError:
+        pass
+    return check(p.block()["mode"] == mode and p.block()["bracket"],
+                 "%s (mode %d)" % (what, p.block()["mode"]))
+
+
+def main():
+    with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img",
+                     machine="os8088_5150_cga_gla", quick=True, verbose=False) as ui:
+        m = ui.m
+        w = ui.path("B:/REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_TITLE"], "TITLE", 60.0)
+        p.wait_ticks(20)
+        # 1. a run: NEW RUN as WREN with VANCE, START RUN on the hub
+        for k in ("Enter", "Tab", "Enter", "ArrowDown", "ArrowDown"):
+            key(p, k, 12)
+        M.keystroke(m, "Enter")
+        if not in_mode(p, K["RRMO_STATION"], "1. NEW RUN docked"):
+            return
+        for _ in range(4):              # the arrival's pages, then LEAVE
+            key(p, "Escape", 10)
+            if p.block()["mode"] == K["RRMO_SYSTEM"]:
+                break
+        if not in_mode(p, K["RRMO_SYSTEM"], "1. LEAVE: the run flying"):
+            return
+        p.wait_ticks(30)
+        # 2. the title: the run's block is still STATE's (the control)
+        M.keystroke(m, "Escape")        # LEAVE? Y/N (the flight paused)
+        M.keystroke(m, "KeyY")
+        if not in_mode(p, K["RRMO_TITLE"], "2. Esc, Y: the title"):
+            return
+        p.wait_ticks(20)
+        mg, cr = magic_credits(run_block(m, p))
+        if not check(mg == b"RN" and cr != 0, "2. the control: STATE's RUN block at the title "
+                     "is the run's (magic %r, %d CROWNS)" % (mg, cr)):
+            return
+        # 3. QUICK SKIRMISH: SETUP, and its flight
+        if shl_byte(m, p, "sh_tsel") == 0:
+            key(p, "ArrowDown")
+        M.keystroke(m, "Enter")
+        if not in_mode(p, K["RRMO_SETUP"], "3. QUICK SKIRMISH: SETUP"):
+            return
+        p.wait_ticks(12)
+        M.keystroke(m, "Enter")
+        if not in_mode(p, K["RRMO_SYSTEM"], "3. SETUP's Enter: the flight"):
+            return
+        p.wait_ticks(40)
+        fl = scen_flags(m, p)
+        check(not fl & K["RRSNF_RUN"] and fl & K["RRSNF_SYS"],
+              "3. the SETUP flight is a SYSTEM flight and no run (flags %02X)" % fl)
+        rb = run_block(m, p)
+        mg2, cr2 = magic_credits(rb)
+        nz = sum(1 for b in rb if b)
+        check(nz == 0, "3. the SETUP flight's RUN block is empty, as a fresh launch's: "
+              "%d of %d bytes not 0 (magic %r, %d CROWNS)" % (nz, len(rb), mg2, cr2))
+        # 4. the run is still the slot's: CONTINUE flies it again
+        key(p, "Escape", 12)            # (a SYS flight's Esc: SETUP at once)
+        if not in_mode(p, K["RRMO_SETUP"], "4. Esc: SETUP"):
+            return
+        M.keystroke(m, "Escape")
+        if not in_mode(p, K["RRMO_TITLE"], "4. Esc: the title"):
+            return
+        p.wait_ticks(20)
+        if shl_byte(m, p, "sh_tsel") != 0:
+            key(p, "ArrowUp")
+        M.keystroke(m, "Enter")         # CONTINUE (the slot is live)
+        try:
+            p.wait(lambda d: d["bracket"] and d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_STATION"]),
+                   "CONTINUE flying", 60.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(20)
+        mg3, cr3 = magic_credits(run_block(m, p))
+        check(mg3 == b"RN" and cr3 == cr,
+              "4. CONTINUE: the run again (magic %r, %d CROWNS, was %d)" % (mg3, cr3, cr))
+
+
+if __name__ == "__main__":
+    main()
+    print("regulusskirmrun: %s" % ("OK" if not FAILS else "%d FAILED" % len(FAILS)))
+    sys.exit(1 if FAILS else 0)
