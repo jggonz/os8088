@@ -246,9 +246,11 @@ nv_ksalv:
     or al, [es:RRSL + RRSL_SALV]
     pop es
     jnz .x
-    mov ax, es
     push ds
-    mov ds, ax                  ; (rrnavm.inc: DS = STATE)
+    push ds                     ; (rrnavm.inc: DS = STATE, ES = ours - NAV's
+    push es                     ; exports' thunks read through ES, 17.21.1;
+    pop ds                      ; ES = STATE again at each way out)
+    pop es
     call nv_fsalvq              ; SI -> the field, DL = it + 1
     jnc .fd
     push ax                     ; (AL: why not, 12.10.10.1)
@@ -259,10 +261,14 @@ nv_ksalv:
     jc .no
     cmp byte [si + 12], NV_IA_SALVAGE
     jne .no
+    push ds
+    pop es
     pop cx
     pop ds
     jmp nv_kwork
 .no:
+    push ds
+    pop es
     pop ax
     pop ds
     or al, al                   ; (0: a load's animation runs - nothing)
@@ -270,6 +276,8 @@ nv_ksalv:
 .rf:
     jmp nv_refuse2
 .fd:
+    push ds
+    pop es
     pop ds
     jmp nv_salv
 .x:

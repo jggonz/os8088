@@ -99,7 +99,7 @@ def attribute(lst_path, top=None):
                 nobits = "nobits" in sm.group(2).lower()
             continue
         lm = _LBL.match(text)
-        if lm and not lm.group(1).startswith("."):
+        if lm and live and not lm.group(1).startswith("."):
             label[f] = lm.group(1)
         if addr is None or not hexf or nobits:
             continue

@@ -303,6 +303,10 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
                      "(2026-12-09) for the RESULT scenes (SHL's image)"),
+          "M3": (28, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 144): NAV's "
+                     "arithmetic and its tables, and jump fuel's stock, "
+                     "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
+                     "28,042 bytes"),
           "M4": (39, "the station core ONE copy, far-called: STN's "
                      "share out of its image, its 41 far pointers in its bss "
                      "(REGULUS-SPEC 19.13.3); 38 -> 39 KB at the merge of "
@@ -336,18 +340,17 @@ HELD2 = {
     "rrstcf.inc": 2255,     # part A's zeros in STN and TLK (19.13.3): S1's
     "rrstn.inc": 1895,      # the front's station tables in STN and TLK: S1's
     "rrsim.inc": 1440,      # the presets in FLT and SHL (H1 took 404): H2
-    "rrnav.inc": 1609,      # NAV's tables in SCR: N1
+    "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
     "rrarms.inc": 1393,     # rrw_rec in FLT, STN, TLK; the fits: S1's, H2
     "rrmsnc.inc": 1275,     # the missions' shared routines (24)
     "rrderive.inc": 1141,   # FLT's derived ship, SHL's rd_reprieve: F1
-    "rrnavm.inc": 1086,     # the arithmetic in SCR: N1
+    "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrstncd.inc": 967,     # the core's own tables in STN and TLK: S1's
     "rrdtab.inc": 494,      # the derivation's tables, four times: S1, F1
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrstcx.inc": 251,      # the core's thunks, STN's and TLK's: S1's
     "rrname.inc": 229,      # rg_name in NAV and SHL
     "rrstnrec.inc": 212,    # sr_find, sr_make: NAV, SCR, STC
-    "rrfuel.inc": 188,      # jump fuel's stock, NAV and SCR: N1
     "rrhops.inc": 146,      # in_hops: NAV, SCR, STN, TLK
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, TLK (left twice)
@@ -408,7 +411,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-TLK_BYTES = (17692, "the station core's own small tables (the hull's "
+TLK_BYTES = (17698, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -453,7 +456,8 @@ TLK_BYTES = (17692, "the station core's own small tables (the hull's "
              "17,661, slot M5 18 KB; +31 at RR_ABI 143 (missions M4R, "
              "REGULUS-SPEC 24.10; owner-approved build, 2026-12-09): UNBAR "
              "(the faction's standing at REP_BAR + 1, the way back the "
-             "station's) - 17,692")
+             "station's) - 17,692; +6 at RR_ABI 144 (REGULUS-SPEC 17.21.1): "
+             "the context block's RRC_LNAV, every module's - 17,698")
 
 
 def shl_map(src, rrgen):
@@ -1124,6 +1128,18 @@ def main():
         x.startswith("rrsim.inc is held twice by") and "at most" in x
         for x in held2_bad(red)), "H1's red arm: SHL with all of rrsim.inc "
         "again is refused", red and "; ".join(held2_bad(red)))
+    # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
+    # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
+    doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n', 'NVX_N equ 0\n', 1)
+              .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
+              .replace("    call nvx_bind ", "    ; nvx_bind ")
+              .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
+    red = held2_red(d, rrgen, "rrscr", doc)
+    check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
+                                  x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,
+          "N1's red arm: SCR with NAV's arithmetic, its tables and jump fuel's "
+          "stock as source again is refused, all three", red and "; ".join(held2_bad(red)))
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

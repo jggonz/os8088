@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import rrship as R                                          # noqa: E402
 import rrsim as S                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
+import rrnavx                                               # noqa: E402
 
 try:
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -43,6 +44,9 @@ except ImportError:
 BIN, LST = os.path.join(ROOT, "build", "rrscr.bin"), os.path.join(ROOT, "build", "rrscr.lst")
 GEN = os.path.join(ROOT, "build", "rrgen")
 SEG, STATE, SCENE, STK = 0x1000, 0x3000, 0x5000, 0x9000
+NAVSEG = 0x7000      # NAV beside SCR: SCR far-calls its exports (17.21.1)
+NAVLST = os.path.join(ROOT, "build", "rrnav.lst")
+NAV = {"img": None}  # a red arm's NAV, or None: build/rrnav.bin
 FAILS = []
 
 
@@ -100,6 +104,7 @@ def run(img, at, run_part, thing, speed, contact, place=None, inrun=True, site=N
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
     uc.mem_write(SEG << 4, img)
+    rrnavx.link(uc.mem_write, img, SEG, NAVSEG, os.path.join(ROOT, "build"), LST, NAV["img"])
     ctx = bss("rr_ctx + RRC_SCENE") - 2
     uc.mem_write((SEG << 4) + ctx, struct.pack("<HH", STATE, SCENE))
     st = STATE << 4
@@ -325,15 +330,20 @@ def main():
     bad = reach_sweep(bytes(img), at)
     if bad:
         FAILS.append("the reach differs from rrship.salv_pick: %d cases, the first %r" % (len(bad), bad[:3]))
-    red = bytearray(img)    # `mov cl, FFD_DRIFT` -> 8: the reach without the drift (TF_IN's)
-    lst = open(LST, errors="replace").read().split("\n")
+    # `mov cl, FFD_DRIFT` -> 8: the reach without the drift (TF_IN's) - in
+    # NAV's nv_fsalvq now, which SCR far-calls (17.21.1), so NAV's image
+    red = bytearray(open(os.path.join(ROOT, "build", "rrnav.bin"), "rb").read())
+    lst = open(NAVLST, errors="replace").read().split("\n")
     hit = 0
     for ln in lst:
         m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<\d+>)?\s*mov cl, FFD_DRIFT", ln)
         if m:
             red[int(m.group(1), 16) + 1] = 8
             hit += 1
-    if hit != 1 or not reach_sweep(bytes(red), at):
+    NAV["img"] = bytes(red)
+    parted = hit == 1 and reach_sweep(bytes(img), at)
+    NAV["img"] = None
+    if not parted:
         FAILS.append("red arm: the reach without the pieces' drift must part (%d found)" % hit)
     got, sv, ps, note = run(bytes(img), at, run_, field(12, 0, 0), 0, False, inrun=False)
     if got != run_ or sv or ps or note != N.RF_NOHOLD:

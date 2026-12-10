@@ -397,7 +397,7 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 |---|---|---:|---|---|
 | S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
 | S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
-| N1 NAV for SCR | (b) | ~2,200 | M3 30 -> 28 | ESTIMATED; DECIDED |
+| N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 144) |
 | F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
 | the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
@@ -540,15 +540,25 @@ reaches the integration branch as major work.
 
 ### Wave 3 - N1 (~2.2KB)
 
-- [ ] SPEC: 17.21's "shared source, never a call" becomes NAV's exports;
+- [x] SPEC: 17.21's "shared source, never a call" becomes NAV's exports;
       `RRC_LNAV`, the jump table, the row form; each `rrnavm.inc` routine's
       verdict (exported / stays twice, and why) and its image-only proof
-      (SCR's Skirmish scan runs with NAV not loaded).
-- [ ] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
+      (SCR's Skirmish scan runs with NAV not loaded). **BUILT** (17.21.1,
+      5.1, 3.1; `RR_ABI` 144).
+- [x] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
       top (STC's `stc_bind` is the model); `rr_bindall` writes `RRC_LNAV`
-      from residence.
+      from residence. **BUILT**: `apps/regulus/rrnavx.inc` (`nvx_bind`,
+      also at SCR's host door); nine exports, 11-byte rows. MEASURED
+      (`make regulus`): SCR 28,194 -> 25,866 image (**-2,328**), bss +36,
+      M3 30 -> 28 KB; NAV +107; every module +6 (`RRC_LNAV`); the launch
+      claim 434 -> 432 KB, headroom 20 -> 22 KB; held twice -2,445.
+      Host emulations of SCR lay NAV beside it (`tools/rrnavx.py`).
+      Rows NOT yet run (the final pass).
 - [ ] A crossing counter in SCR's emulation: calls a map redraw and a scan
-      make, priced at ~46 us each, written into the SPEC.
+      make, priced at ~46 us each, written into the SPEC. **NOT BUILT**: the
+      crossings are counted from the call sites in 17.21.1 (one a map row,
+      `1 + 2k` for the range/risk line, one a scan's danger line); no
+      emulation counts them, and `t_regulus_galmap`'s galaxy map makes none.
 - Verify: NAV's image byte-identical in its tick routines (a listing diff of
   `nv_tick`'s cone), SCR -~2.7KB, M3's carve from the build.
 - Rows: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_galmap`,

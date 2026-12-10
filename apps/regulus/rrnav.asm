@@ -50,6 +50,8 @@ NV_VER      equ 0x0400          ; INFO's answer: Wave N4
         RR_VERB nv_test         ; 3 SELFTEST (nothing to test: CF = 0)
         RR_VERB nv_tick         ; 4 RRV_M_TICK
         RR_VERB nv_frame        ; 5 RRV_M_FRAME
+        RR_VERB nvx_jt          ; 6 RRV_NAV_XJT (no row calls it: THE
+                                ;   EXPORTS' jump table, RRC_LNAV - 17.21.1)
     RR_VERBS_END
 
 nv_info:
@@ -4891,6 +4893,8 @@ nv_civil:   NV_CIVIL            ; CIVIL SHIPS (RR_ABI 116, 22.15.5: rrnav.civil_
 %include "rrtopic.inc"           ; (RRTK_*: the encounters' talks, rrenc.inc)
 NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)
 NV_PILOTS                       ; (...and who flies an interceptor)
+%define NVX_NAV                 ; THE EXPORTS (17.21.1): their jump table,
+%include "rrnavx.inc"           ; last, so nothing before it moves
 %if G_OTH + 6 > GW + 512
  %error "rrgalg: the node roll's list passes run_work"
 %endif
