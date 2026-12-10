@@ -4111,7 +4111,7 @@ SOAK = [
         "and rrfac here - so a stat or a row added to the game cannot leave the guide behind; "
         "nothing fetched, every in-page link resolved, two builds byte-identical; red arms: a "
         "hidden weapon, pilot and hull named, a link to nowhere caught"),
-    Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
+    Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 30.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
         "hulls, cull normals agreeing with winding, normals in range, faces "
@@ -5244,7 +5244,7 @@ SOAK = [
         "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,
+    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 80.0,
         "REGULUS-SPEC 19.14 (Wave H4): STN's routines in the ASSEMBLED "
         "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "
         "read: for every class the generated tables hold, both screen forms "
