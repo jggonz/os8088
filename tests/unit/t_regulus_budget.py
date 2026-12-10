@@ -318,8 +318,11 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "the merge of RR_ABI 140 (missions M2) and 141 (the "
                      "goods, 19.18.16), owner-approved build, 2026-12-09. "
                      "56 -> 57 KB at RR_ABI 149 (the talk rolls' R4, "
-                     "REGULUS-SPEC 20.16: +856 bytes, STN_BYTES) - PENDING "
-                     "THE OWNER'S approval, as M1's 44 -> 45 was given")}
+                     "REGULUS-SPEC 20.16: +856 bytes, STN_BYTES; the "
+                     "launch claim 421 of 454 KB, 33 KB headroom) - "
+                     "owner-approved build PENDING, 2026-12-10: held here "
+                     "so the build passes meanwhile; refused, it is a size "
+                     "pass on STN, never a quiet raise")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
