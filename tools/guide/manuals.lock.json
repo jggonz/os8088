@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "9dfb63a12",
-  "strings": "f489ca41ef0daccb",
-  "why": "THE REGULUS SYSTEM (REGULUS-SPEC 18.26): QUICK SKIRMISH flies Regulus or a seeded system by name; a run ends at KEYSTONE"
+  "stamped": "2545efe52",
+  "strings": "1b06363e3192d459",
+  "why": "checked against today's Regulus changes (talk rolls and their outcomes, the tracker/jam hold statuses, the module merges): all below the page's level of detail - no change to starting, keys, the front screen or the save files (still one 1KB slot file each)"
  },
  "RLAPPLY_O88": {
   "sources": [
