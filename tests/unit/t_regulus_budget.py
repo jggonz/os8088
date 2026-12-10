@@ -72,7 +72,8 @@ caught by something that is not the gate:
     PLAN.md D6): tools/rrdups.py's bytes per include held twice by the
     co-resident modules, off the build's listings, each at HELD2 exactly -
     more fails, fewer fails until HELD2 is lowered. Red arms: SND with
-    rrgeom.inc assembled in; SHL with all of rrsim.inc (H1); SCR with
+    rrgeom.inc assembled in; SHL with all of rrsim.inc (H1), with its
+    own presets (H2); SCR with
     NAV's arithmetic as source again (N1); FLT with the derived ship,
     its tables and the engine records as source again (F1).
 
@@ -331,7 +332,8 @@ HELD2 = {
     # (F1, REGULUS-SPEC 12.7.13.1, RR_ABI 147: FLT far-calls STN's
     # rd_derive - rrderive.inc 1,141 -> 72, rrdtab.inc 342 -> 152 and
     # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
-    "rrsim.inc": 1440,      # the presets in FLT and SHL (H1 took 404): H2
+    # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
+    # FLT's image - rrsim.inc 1,440 -> 0)
     "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
     "rrmsnc.inc": 1000,     # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
@@ -1067,6 +1069,14 @@ def main():
         x.startswith("rrsim.inc is held twice by") and "at most" in x
         for x in held2_bad(red)), "H1's red arm: SHL with all of rrsim.inc "
         "again is refused", red and "; ".join(held2_bad(red)))
+    # H2 (3.2): SHL reads FLT's presets out of FLT's image (RRC_LFLT) -
+    # none of its own; the red arm is SHL with its presets again
+    doc = src.replace("%define FSIM_NOPRESETS", "%define FSIM_NOPRESETS_OFF", 1)
+    red = held2_red(d, rrgen, "rrshl", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrsim.inc is held twice by 1440") and "at most 0" in x
+        for x in held2_bad(red)), "H2's red arm: SHL with its own copy of the "
+        "presets again is refused", red and "; ".join(held2_bad(red)))
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()

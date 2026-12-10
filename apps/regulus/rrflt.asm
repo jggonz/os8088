@@ -75,6 +75,10 @@
         RR_VERB fl_frame            ; 5 RRV_W1_FRAME
         RR_VERB fl_opts             ; 6 RRV_W1_OPTS
     RR_VERBS_END
+    dw fs_pship0, fs_eship0         ; RRFLT_PRESETS (REGULUS-SPEC 3.2): SHL
+%if ($ - $$) != RRFLT_PRESETS + 4   ; reads the presets here, out of our image
+ %error "rrflt: the presets' offsets are not at RRFLT_PRESETS"
+%endif
 
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 

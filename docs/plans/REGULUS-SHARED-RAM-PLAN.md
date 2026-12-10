@@ -403,7 +403,7 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
 | H1 SHL's dead tables | trim | 404 | M1 (no row; idle 21 -> 425) | MEASURED |
 | **planned** | | **~12,240** | **carve ~-12 to -13KB: headroom 20 -> ~32KB** | |
-| H2 presets | (a) | ~1,400-1,800 | M1 (and M4) | TAKEN; re-measured after F1 |
+| H2 presets | (a) | 1,374 (SHL need; others +2 each, the spine +16) | M1 45 -> 44 | MEASURED, BUILT (`RR_ABI` 147); STN's 384 not taken |
 | N1's extensions | (b) | ~1,000-1,300 | | optional |
 
 Without S1b the planned total is ~11,480 and the carve ~-12KB.
@@ -612,11 +612,38 @@ reaches the integration branch as major work.
 
 ### Wave 5 - H2 (~1.4-1.8KB), re-measured first
 
-- [ ] Re-measure with `rrdups.py` after Wave 4; the cheap form (SHL reads
+- [x] Re-measure with `rrdups.py` after Wave 4; the cheap form (SHL reads
       FLT's presets through a link) if the sites allow it, STN's
-      `stn_stats` only if the re-measure says so.
+      `stn_stats` only if the re-measure says so. **Re-measured** (F1's
+      tree): `rrsim.inc` 1,440 held twice (FLT, SHL: `fs_pship0-7` 384 +
+      `fs_eship0-21` 1,056), `stn_stats` 384 (the same bytes as
+      `fs_pship0-7`, in `rrstn.inc`, so not in `rrdups`' table), and
+      `rrw_rec` 0 (F1 took FLT's). **SHL's sites**: `sh_sel` alone, read
+      by the model byte and the five stat bars (`sh_svals`) - so `sh_sel`
+      copies the preset into a 48-byte bss buffer and no reader changes.
+      **BUILT, the cheap form** (REGULUS-SPEC 3.2, `RR_ABI` 147): a dw
+      link `RRC_LFLT` (FLT's data segment, from residence) and
+      `RRFLT_PRESETS` (FLT's `dw fs_pship0, fs_eship0` right after its
+      context block - SHL, assembled apart, cannot know FLT's offsets);
+      `rrsim.py emit`'s second fence `FSIM_NOPRESETS`. No carve row, no
+      member, so no carve rounding to pay. MEASURED (`make regulus`): SHL
+      32,748 + 12,915 -> **31,326 + 12,963** (**-1,374** need: -1,422
+      image, +48 bss), M1 **45 -> 44 KB**; FLT +6, every other module +2,
+      the spine +14/+2; **the launch claim 403 -> 402 KB, headroom 33 ->
+      34 KB**; held twice 4,371 -> **2,931**; `REGULUS.O88` 255,620 ->
+      255,220. Red arms: `t_regulus_save`'s `sh_sel` check with
+      `RRC_LFLT` 48 bytes off; the ratchet with SHL's presets back - both
+      seen red on the host.
+- [ ] **STN's `stn_stats` NOT taken** (recorded in REGULUS-SPEC 3.2): ~376
+      bytes net (an override of DS round `rd_derive`'s one `rep movsw`,
+      ~8), no rung, but every host emulation of STN's derivation
+      (`t_regulus_stn`, `_intel`, `_msnmod`, and `_save`'s FLT case) would
+      have to lay FLT beside STN, and `rd_derive` - entered from FLT
+      through F1's row - would read a third module's image. The owner's
+      call: it is worth taking the next time STN's 64KB room is short.
 - Rows: `t_regulus_budget`, `regulus-newrun`, `regulus-title`,
-  `regulusflight`, `t_regulus_save`, `regulusmega`.
+  `regulus-gen-setup` (SETUP's rows, `sh_sel`), `regulusflight`,
+  `t_regulus_save`, `regulusmega`.
 
 ### After the last wave
 

@@ -575,7 +575,10 @@ RR_ABI          equ 147         ; the spine refuses a module built with another
                                 ; RRC_LSTN (the context block 54 -> 60),
                                 ; STN's verb 6 its exports' jump table, FLT
                                 ; without rrderive.inc, rrdtab.inc and
-                                ; rrw_rec - it far-calls STN's rd_derive
+                                ; rrw_rec - it far-calls STN's rd_derive;
+                                ; then THE PRESETS ONCE (3.2, the plan's H2):
+                                ; RRC_LFLT (60 -> 62), RRFLT_PRESETS, SHL
+                                ; without fs_pship0-7/fs_eship0-21
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1547,6 +1550,10 @@ RRV_STN_XJT     equ 6           ; STN (M4): no row calls it - its word is
  %error "rrabi: the spine's rr_blink reads one verb's word for every link"
 %endif
 NVX_CTX         equ RRH_VERBS + 7 * 2   ; (rrnavx.inc checks NAV's and SCR's)
+RRFLT_PRESETS   equ NVX_CTX + RRC_SIZE  ; in FLT's image, right after its
+                                ; context block: dw fs_pship0, dw fs_eship0 -
+                                ; the presets' offsets, each FSS_SIZE a class
+                                ; (REGULUS-SPEC 3.2; rrflt.asm checks it)
 
 ; --- the taps (X1's RRV_X1_TAP, AX) ------------------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
@@ -1669,7 +1676,12 @@ RRC_LSTN        equ RRC_LNAV + 6 ; THE LINK TO STN (RR_ABI 147,
                                 ; FLT derives a CONTINUE's ship before the first
                                 ; hold loads STN. Row 0 is called through the
                                 ; link's first two words, a far pointer
-RRC_SIZE        equ RRC_LSTN + 6
+RRC_LFLT        equ RRC_LSTN + 6 ; dw FLT'S DATA SEGMENT (RR_ABI 147, the
+                                ; plan's H2, REGULUS-SPEC 3.2): slot W1's while
+                                ; it holds FLT's image (RESIDENT), 0 else - SHL
+                                ; reads the class presets out of FLT's image
+                                ; (RRFLT_PRESETS), never a copy of its own
+RRC_SIZE        equ RRC_LFLT + 2
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif

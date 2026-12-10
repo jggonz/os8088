@@ -93,14 +93,17 @@ W1 M2 M3 M1 M4 M5 M6 S, one run since `RR_ABI` 135 - the groups' blocks in
 that order before it; M1 S M4 until `RR_ABI` 117, S M5 until 124), and the spine's `rr_srow` maps a slot to its
 row (`rrbudget.py`'s `CARVE`, `MBLOCK`).
 
-**`RR_ABI` 147** (12.7.13.1: THE DERIVATION FAR-CALLED, the shared-RAM
-plan's F1): FLT 25,182 -> **23,703** bytes of image (516 bss), slot W1
-**26 -> 24KB** (357 idle); STN +18 (its export row, verb 6's word,
-`RRC_LSTN`), every other module +6 (`RRC_LSTN`), the spine 15,671 + 1,826
--> 15,695 + 1,832. MEASURED, `make regulus`, the tree before and after: the
-launch claim **405 -> 403KB**, claim + spine **423 -> 421KB of the 454KB
-ceiling, 31 -> 33KB of headroom**; `REGULUS.O88` 256,580 -> 255,620 bytes
-(251 -> 250 of the 360KB disk's 1KB clusters).
+**`RR_ABI` 147** (the shared-RAM plan's F1 and H2): FLT far-calls STN's
+derivation (12.7.13.1) and SHL reads FLT's class presets (3.2). FLT
+25,182 -> **23,709** bytes of image (516 bss), slot W1 **26 -> 24KB** (351
+idle); SHL 32,742 + 12,915 -> **31,326 + 12,963**, slot M1 **45 -> 44KB**
+(767 idle); STN +20 (its export row, verb 6's word, `RRC_LSTN`,
+`RRC_LFLT`), every other module +8 (the two links), the spine 15,671 +
+1,826 -> 15,709 + 1,834. MEASURED, `make regulus`, the tree before and
+after: the launch claim **405 -> 402KB**, claim + spine **423 -> 420KB of
+the 454KB ceiling, 31 -> 34KB of headroom**; `REGULUS.O88` 256,580 ->
+255,220 bytes (251 -> 250 of the 360KB disk's 1KB clusters). F1 alone was
+403KB, 33KB of headroom.
 
 **`RR_ABI` 146** (19.13.4: THE STATION ONE MODULE): slots M5 and M6
 RETIRED, `RR_NSLOT` 11 -> 9; STN, TLK and STC (39,571 + 18,124 + 7,219 =
@@ -657,6 +660,56 @@ held:
   `rrdtab.inc` 342 -> 152 (SHL's), `rrarms.inc` 228 -> 0 (FLT's `rrw_rec`,
   which only the derivation read) held twice (**-1,487**); **4,371 bytes**
   remain in 13 includes. Red arm: FLT with the three as source again.
+  **H2** (`RR_ABI` 147, 3.2): SHL reads FLT's presets out of FLT's image -
+  `rrsim.inc` 1,440 -> 0 held twice; **2,931 bytes** remain in 12
+  includes. Red arm: SHL with its own presets again (`FSIM_NOPRESETS`
+  off).
+
+### 3.2 The class presets held once: SHL reads FLT's (`RR_ABI` 147, 2026-12-10)
+
+The shared-RAM plan's H2 (D5), the cheap form of mechanism (a): a
+resident module's IMAGE is the shared segment, so no carve row and no
+member. FLT's `fs_pship0-7` and `fs_eship0-21` (1,440 bytes,
+`tools/rrsim.py emit`) were assembled into FLT and SHL; SHL read them at
+one routine, `sh_sel` (SETUP's ship model and stat bars), and now reads
+FLT's.
+
+- **`RRC_LFLT`** (5.1, a dw): FLT's DATA segment, written by `rr_bindall`
+  into every context block while slot W1 holds FLT's image (RESIDENT, the
+  test rule 2 makes) and 0 otherwise; on kern_mega a selector, rewritten
+  at every rebind.
+- **`RRFLT_PRESETS`** = `NVX_CTX + RRC_SIZE`: FLT's first two words after
+  its context block are `dw fs_pship0, fs_eship0` (FLT checks the offset at
+  assembly), so SHL - assembled apart - finds the tables in FLT's image
+  without knowing FLT's layout.
+- **`sh_sel`** loads DS from `RRC_LFLT`, adds the class's `FSS_SIZE`
+  multiple to the right word and copies the 48-byte preset into SHL's bss,
+  `sh_pre`, returning SI -> it - so the model read and the five stat bars'
+  readers (`sh_svals`) stay DS-relative and unchanged. Image-only: FLT
+  never writes its presets (it copies FROM them at a fight's setup and a
+  spawn), FLT is resident whenever SHL runs, and the copy writes only SHL's
+  bss. A SETUP redraw's one or two calls (~100 us each on the 5150,
+  PREDICTED: 24 `movsw` and the segment loads) - never in a frame of
+  flight.
+- **SHL assembles `rrsim.inc` with `FSIM_NOPRESETS`** (the generator's
+  second fence; `FSIM_PRESETS`, H1's, fences everything else): its
+  equates and `FS_PNAMES` alone.
+- **Not taken: STN's `stn_stats`** (`rrstn.inc`, 384 bytes - the same bytes
+  as `fs_pship0-7`). Reading FLT's from `rd_derive` would save ~376 net
+  (an override of DS around its one `rep movsw` costs ~8) and cross no
+  rung, but every host emulation of STN's derivation (`t_regulus_stn`,
+  `t_regulus_intel`, `t_regulus_msnmod`, and `t_regulus_save`'s FLT
+  case) would have to lay FLT beside STN, and `rd_derive` would read a
+  third module's image in a call FLT makes into STN. Left for the owner
+  (the plan's H2 note).
+- **Measured** (`make regulus`, against F1's tree): SHL 32,748 + 12,915
+  -> **31,326 + 12,963 = 44,289** (image -1,422: the presets 1,440, +16
+  `sh_sel`, +2 `RRC_LFLT`; bss +48 `sh_pre`), slot M1 **45 -> 44 KB** (767
+  idle); FLT +6 (the two words, `RRC_LFLT`); every other module +2; the
+  spine +14 image, +2 bss; **the launch claim 403 -> 402 KB, headroom 33
+  -> 34 KB**; `REGULUS.O88` 255,620 -> 255,220. `t_regulus_save` runs
+  `sh_sel` on every YOU class and ENEMY against FLT's image laid beside
+  SHL (red arm: `RRC_LFLT` 48 bytes off).
 
 ## 4. A module
 
@@ -778,6 +831,7 @@ mode set, and first thing inside the bracket.
 | `RRC_GEOM` 16 | `RRG_SIZE` (32) bytes: the adapter geometry record |
 | `RRC_LNAV` 48 | 3 dw: THE LINK TO NAV, NAV's verb 6 word (its exports' jump table) and slot M2's CODE and DATA segments while M2 holds NAV, 0:0:0 else (17.21.1, `RR_ABI` 145 at 52, `RRC_SIZE` 52 -> 58; at 48 since 146, `RRC_SIZE` 54) |
 | `RRC_LSTN` 54 | 3 dw: THE LINK TO STN, STN's verb 6 word (its exports' jump table) and slot M4's CODE and DATA segments while M4 holds STN, 0:0:0 else (12.7.13.1, `RR_ABI` 147, `RRC_SIZE` 54 -> 60). Its first two words are a far pointer to row 0, the derivation |
+| `RRC_LFLT` 60 | dw: FLT's DATA segment while slot W1 holds FLT, 0 else (3.2, `RR_ABI` 147, `RRC_SIZE` 60 -> 62): SHL reads the class presets out of FLT's image |
 | *(`RRC_STC`, 48, `RR_ABI` 124-145)* | *dd: THE STATION CORE's jump table and slot M6's CODE segment (19.13.3; `RRC_SIZE` 48 -> 52). Gone with STC into STN, 19.13.4* |
 
 `RRC_SDS` is also how DBG reaches the debug block: `RR_DBG_OFF` in that
