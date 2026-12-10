@@ -184,8 +184,18 @@ w16_icpart:
     pop ax
     ret
 
-; w16_icend - the icon part, dropped as the program ends. Keeps every register.
+; w16_icend - the icon part, dropped as the program ends, and on the arm the
+; USER heap's store block given back (w16_mheap, SPEC.md 124.34.4.9): the
+; library part that made it is here until w16_freeprog's w16_dlgout, after
+; this. Keeps every register.
 w16_icend:
+%ifdef PKG_MEGA
+    push dx
+    xor dx, dx
+    xchg dx, [w16_mseg]
+    ICALL w16_sfree                 ; (0: none was made)
+    pop dx
+%endif
     cmp word [w16_icseg], 0
     je .out
     push dx

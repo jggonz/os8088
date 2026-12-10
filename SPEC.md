@@ -253004,6 +253004,7 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
 8x8 cell.
 
 - **Storage:** menus live in WIN16's USER heap, an 8 KB fixed global block
+  (on kern_mega a 32 KB block of the store, §124.34.4.9)
   with §124.9's local-heap format, made at the first menu call, as Windows
   kept them in USER's. A menu is a 14-byte record and each item 14 bytes
   more, its label a block of its own. An `HMENU` is the record's offset there
@@ -261201,6 +261202,34 @@ On the arm that is the selector's virtual paragraph, and in real mode no
 code is added. `LoadMenu`'s own template stays a virtual paragraph, as before.
 
 Cost: kern_mega part 3 64,614 -> 64,624 (+10); real mode 0; image and bss 0.
+
+##### 124.34.4.9 kern_mega's USER heap is 32 KB, in the store
+
+WordPerfect's main menu, `WPWPUS.DLL`'s resource `107h`/1, is 336 items in
+42 menus. Its records, items and labels take about 10.4 KB of the USER
+heap, which also holds window texts. The heap was 8 KB, so `LoadMenuIndirect`
+stopped at template offset `0D13h` and answered 0. `MnuSynchronizeMenu`
+was then never reached, and `WPCSHAR1`'s `MnuLoadDefMenu` fell back to type
+`101h`, name 1. No module of WordPerfect's has that resource, so it said
+*Unable to load the keyboard file*, first for the keyboard named in
+`WPWP.INI` and then for `*`, the built-in one.
+
+A 16 KB or 32 KB heap taken from the global heap made WordPerfect fail
+earlier, with *Not enough memory*. Its arenas had no room left for it.
+On kern_mega the heap is now a block of the store, like a library's module
+record (§124.34.1.5). It is outside the map, so it costs the arenas nothing.
+
+- **Size:** `W16_MHEAPB` is 32 KB on the arm. Real mode keeps its 8 KB fixed
+  global block.
+- **Allocation:** `w16_mheap` asks `w16l_tnew` (through `w16_ldcall`), which
+  returns the block's selector, zeroed. The local heap is laid on it as
+  before.
+- **Release:** `w16_icend` gives the block back with `w16_sfree` as the
+  program ends. The library part that holds the menu code stays loaded until
+  `w16_freeprog`'s `w16_dlgout`, which runs after that call, so a heap
+  exists only while that path can free it.
+
+Cost: kern_mega part 3 64,624 -> 64,631 (+7); real mode 0; image and bss 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
