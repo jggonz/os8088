@@ -587,15 +587,9 @@ reaches the integration branch as major work.
 - **D7 - the disk premise corrected**: the duplicates cost 3,018 packed
   bytes; kept in section 4.
 
-## 7. Still open
+## 7. Decided (the owner, 2026-12-10, second round)
 
-- **Q1 - "loaded" read as RESIDENT.** The owner's rule says "always loaded
-  at the same time". In the spine's terms NAV is not LOADED in a Skirmish
-  where SCR runs, and STN not before the first hold where FLT derives - but
-  both are RESIDENT (1.1). The SPEC's rule allows a call into a resident,
-  not-loaded module at image-only routines. N1 and F1 depend on that
-  reading; confirm it.
-- **Q2 - fold STC into STN (S1b)?** 756 bytes and ~6-8 ms a station open,
-  and rule 3's exception and `rrstcchk.py` retired, against ~6.5KB of the
-  merged module's room: ~8KB left under 64KB after the talk rolls, instead
-  of ~14.6KB.
+- **Q1 - "loaded" read as RESIDENT: confirmed** (*"As long as it technically
+  works this sounds fine"*). N1 and F1 go ahead on it.
+- **Q2 - fold STC into STN (S1b): yes** (*"we are close to feature complete
+  so this is fine"*).

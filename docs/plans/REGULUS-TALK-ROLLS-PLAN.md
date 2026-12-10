@@ -467,12 +467,11 @@ turn it red.
 - **T8 (left to this plan, decided by bytes): `branch` folds into the
   roll** as `PLACE` (4.4): ~20 bytes saved.
 
-## 9. Still open for the owner
+## 9. Decided (the owner, 2026-12-10, second round)
 
-1. **Tracker length X = 2 lanes** (6.6): right, or should it drop on
-   leaving the system?
-2. **Jam clears free at the next dock** (6.7), rather than a paid REPAIRS
-   row: is a flight's worth of a lost utility enough cost?
-3. **Debt is collected once, the rest forgiven at `rep -1`** (6.8): is a
-   forgiven remainder acceptable, or should it stay owing (which costs
-   more bytes and risks a BARRED ratchet)?
+1. **The tracker clears on leaving the system** (not after X lanes): *"the
+   locals are tracking you, once you leave, they don't get the signal."*
+   It needs a STATUS line on the hold screen while it is on.
+2. **Jam clears free at the next dock.** It also needs a STATUS line on the
+   hold screen while it is on.
+3. **Debt is collected once, the rest forgiven at `rep -1`.** Accepted.
