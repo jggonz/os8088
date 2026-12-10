@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 144         ; the spine refuses a module built with another
+RR_ABI          equ 145         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -556,6 +556,11 @@ RR_ABI          equ 144         ; the spine refuses a module built with another
                                 ; rolls R1): TLK's ROLL 3Ch (operand kind L,
                                 ; rrtk_olen 0FFh), FITTED 12h, IFCLASS 13h,
                                 ; IFTIER 14h, IFKILLS 15h; BRANCH 34h retired
+                                ; 145: NAV'S EXPORTS (REGULUS-SPEC 17.21.1,
+                                ; the shared-RAM plan's N1): RRC_LNAV (the
+                                ; context block 52 -> 58, STC_F0 80 -> 86),
+                                ; NAV's verb 6 its jump table, SCR seven
+                                ; verbs and far thunks for NAV's arithmetic
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1547,6 +1552,12 @@ RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    service's counts (REGULUS-SPEC 9)
 RRV_M_TICK      equ 4           ; M1, M2: one tick of a mode module. AX = input
 RRV_M_FRAME     equ 5           ; M1, M2: draw
+RRV_NAV_XJT     equ 6           ; NAV (M2): no row calls it - its word is
+                                ; THE EXPORTS' jump table (REGULUS-SPEC
+                                ; 17.21.1), what rr_bindall writes into
+                                ; RRC_LNAV; SCR's verb 6 is a pad, so that
+                                ; both lay rr_ctx at NVX_CTX
+NVX_CTX         equ RRH_VERBS + 7 * 2   ; (rrnavx.inc checks NAV's and SCR's)
 
 ; --- the taps (X1's RRV_X1_TAP, AX) ------------------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
@@ -1655,7 +1666,15 @@ RRC_STC         equ RRC_GEOM + RRG_SIZE ; dd THE STATION CORE's entry (RR_ABI
                                 ; offset and its CODE segment, 0:0 while slot
                                 ; M6 is empty - what STN's and TLK's stc_bind
                                 ; make their far pointers from
-RRC_SIZE        equ RRC_STC + 4
+RRC_LNAV        equ RRC_STC + 4 ; THE LINK TO NAV (RR_ABI 145, REGULUS-SPEC
+                                ; 17.21.1): dw its exports' jump table (NAV's
+                                ; verb 6), dw NAV's CODE segment, dw its DATA
+                                ; segment - written from RESIDENCE (slot M2
+                                ; holding NAV's image, rr_sres), not from the
+                                ; occupant: SCR calls NAV in a Skirmish's
+                                ; scan, where NAV is resident and not loaded.
+                                ; 0:0:0 while M2 holds no NAV
+RRC_SIZE        equ RRC_LNAV + 6
 ; THE FRONT (rrstcf.inc, REGULUS-SPEC 19.13.3): where STN's, TLK's and the
 ; station core's shared tables and bss begin - after a SIX-verb header and the
 ; context block, the same offset in all three

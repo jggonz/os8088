@@ -2,9 +2,10 @@
 ; os8088 - apps/regulus/rrfuel.inc - JUMP FUEL'S STOCK (the fuel wave F1,
 ; REGULUS-SPEC 18.20.1, 19.18.10; the weapons plan 12.2): how much jump fuel
 ; a station of the system record stocks, what the run has bought of it, and
-; whether any station still has some. SHARED SOURCE, %included by NAV
-; (rrnav.asm: the arrival's stamp and the STRANDED test) and by its SCREENS
-; (rrscr.asm: the POI panel's FUEL line) - never a call between them. It
+; whether any station still has some. %included by NAV (rrnav.asm: the
+; arrival's stamp and the STRANDED test); its SCREENS (rrscr.asm: the POI
+; panel's FUEL line) far-call NAV's fu_stock and fu_sold (REGULUS-SPEC
+; 17.21.1, rrnavx.inc) and assemble none of it. It
 ; EQUALS tools/rrship.py's station_jamt, fsold_get, record_sold and
 ; sys_stocks (rrstnrec.inc's sr_find: the including module's too); STN's st_srec makes the same draw as the fifth of its station
 ; record. DS = STATE (SY: RRST_SYS; the RUN block at RRST_RUN); the tables

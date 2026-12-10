@@ -3962,7 +3962,9 @@ SOAK = [
     # (WRITING-TESTS 2.1 rule 1) although docs/plans/REGULUS-COMBAT-PLAN.md
     # 11 named the three host rows `fast`: `soak -k 't_regulus*' -k
     # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
-    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 3.5,
+    # (2026-12-10, the held-twice ratchet: measured 59 s wall on a 4-core
+    # box off a built tree, the ratchet ~1 s of it)
+    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 74.0,
         "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
         "off a private-tree build - rrbudget passes, REFUSES a doctored "
         "module past a 64KB segment / with another ABI / grown past the "
@@ -3977,7 +3979,9 @@ SOAK = [
         "DELTA row rebuilt from its base, 7.5), a PIN slot its own, every "
         "machine's cached set fits the rows by this row's own model, and the "
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
-        "claim over the ceiling. Red arms in the row",
+        "claim over the ceiling; THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1): "
+        "tools/rrdups.py's bytes per include held twice by co-resident "
+        "modules, off the listings, at HELD2 and no other. Red arms in the row",
         needs=("nasm",)),
     # (2026-12-09, the door's one bar: measured 24 s wall on a 4-core box)
     Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 25.0,

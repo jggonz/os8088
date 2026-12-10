@@ -397,7 +397,7 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 |---|---|---:|---|---|
 | S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
 | S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
-| N1 NAV for SCR | (b) | ~2,200 | M3 30 -> 28 | ESTIMATED; DECIDED |
+| N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 144) |
 | F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
 | the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
@@ -454,9 +454,15 @@ reaches the integration branch as major work.
 - [x] REGULUS-SPEC 3, rule 2 amended to the owner's rule (D1), and the four
       sentences that restated the old one (19.13.2, 19.13.3, 19.18.13's
       "Why not SHL's code", 21.15.5) - done with this revision.
-- [ ] `tools/rrdups.py`: the listing attribution and the identical-run
-      search of section 1, over a build tree; prints this plan's table.
-- [ ] **The held-twice ratchet folded into `t_regulus_budget`** (D6; no new
+- [x] `tools/rrdups.py`: the listing attribution of section 1, over a
+      build tree; prints this plan's table. BUILT (listing half only; the
+      identical-run search, the lower bound, is NOT built). On this tree's
+      base (`8d38fe44a`) it reads **15,677 bytes** in 19 includes - section
+      1's 15,436 plus `rrstcx.inc`'s 251 thunks (counted here: they are
+      held twice), with `rrmsnc.inc` 1,275 and `rrhops.inc` 146 by label
+      rather than 1,295 and 136. Every module's charged total equals its
+      image (the tool refuses otherwise).
+- [x] **The held-twice ratchet folded into `t_regulus_budget`** (D6; no new
       row - it is a host check, and that row already reads the listings): an
       allowance per include of the bytes held twice by co-resident modules,
       turning one way. It catches the regression that is both likely and
@@ -465,6 +471,10 @@ reaches the integration branch as major work.
       into FLT) builds, passes every behaviour row, and spends RAM only a
       KB rung would ever show - which is how 15KB accrued. Red arm: SCR with
       `rrnavm.inc` again after N1 must fail it. Re-measure the row's `secs`.
+      BUILT (REGULUS-SPEC 3.1): `HELD2`, exact per include; red arms SND
+      with `rrgeom.inc` and (Wave 3) SCR with `rrnavm.inc` as source - both
+      seen red. `secs` 3.5 -> 74 (measured 59 s off a built tree; the
+      ratchet is ~1 s of it, the 3.5 was stale).
 - [ ] The source comments that restate the old rule 2, rewritten when their
       files are touched: `rrstc.asm` 10, `rrtlk.asm` 12, `rrintel.inc` 5,
       `rrmsnc.inc` 7, `rrstnc.inc` 8, `rrnavm.inc` 5-6.
@@ -473,10 +483,26 @@ reaches the integration branch as major work.
 
 ### Wave 1 - the free ones (~955 bytes, MEASURED)
 
-- [ ] H1: `rrsim.py emit`'s `FSIM_PRESETS` fence; SHL defines it. Prove by a
-      symbol check that SHL's image names no fenced label.
-- [ ] P1: prop 29 an empty directory row; `rrprops.py` refuses a record
-      naming it; `rrexact.py` skips it.
+- [x] H1: `rrsim.py emit`'s `FSIM_PRESETS` fence; SHL defines it. Prove by a
+      symbol check that SHL's image names no fenced label. BUILT and
+      MEASURED: SHL 33,144 -> 32,740 image (**-404**; M1 idle 21 -> 425, no
+      carve row moves); the assembly is the symbol check (a fenced label
+      named would not assemble; `sh_sel` reads by label, no arithmetic past
+      the presets). Red arm in `t_regulus_budget`: the fence out, the
+      held-twice ratchet refuses `rrsim.inc` 1,844 > 1,440.
+- [x] P1: prop 29 an empty directory row; `rrprops.py` refuses a record
+      naming it; `rrexact.py` skips it. BUILT and MEASURED: the PROPS
+      21,991 -> 21,432 (**-559**; MODELS keeps 41KB - `RRP_ROOM` cannot drop
+      a KB, 56 bytes short - so no row moves); the everything part 175,190
+      -> 174,670 packed, `REGULUS.O88` 257,370 -> 256,842 (both with H1).
+      The refusal is `rrmodel.refuse_empty`, called by `rrgal.py --emit`
+      and `rrsite.py --emit` (`rrprops.py` is a viewer, no system record
+      passes it); `rrrender.model_name(29)` is None, as R3D culls it. Red
+      arms in `t_regulus_model`: the part with the pod's blob back, a rule
+      set naming 29.
+- Wave 1 MEASURED together: **963 bytes** (404 + 559); the launch claim
+  unchanged, **434KB of 454, 20KB headroom** - both savings are idle room
+  inside a KB (M1 425 idle, MODELS' PROPS room 968).
 - Rows: `t_regulus_budget` (M1's ratchet text), `t_regulus_model`,
   `regulusprops`, `regulusexact`, `regulus-newrun`, `regulus-title`,
   `regulus-pod`, `regulusmods`.
@@ -514,15 +540,25 @@ reaches the integration branch as major work.
 
 ### Wave 3 - N1 (~2.2KB)
 
-- [ ] SPEC: 17.21's "shared source, never a call" becomes NAV's exports;
+- [x] SPEC: 17.21's "shared source, never a call" becomes NAV's exports;
       `RRC_LNAV`, the jump table, the row form; each `rrnavm.inc` routine's
       verdict (exported / stays twice, and why) and its image-only proof
-      (SCR's Skirmish scan runs with NAV not loaded).
-- [ ] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
+      (SCR's Skirmish scan runs with NAV not loaded). **BUILT** (17.21.1,
+      5.1, 3.1; `RR_ABI` 144).
+- [x] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
       top (STC's `stc_bind` is the model); `rr_bindall` writes `RRC_LNAV`
-      from residence.
+      from residence. **BUILT**: `apps/regulus/rrnavx.inc` (`nvx_bind`,
+      also at SCR's host door); nine exports, 11-byte rows. MEASURED
+      (`make regulus`): SCR 28,194 -> 25,866 image (**-2,328**), bss +36,
+      M3 30 -> 28 KB; NAV +107; every module +6 (`RRC_LNAV`); the launch
+      claim 434 -> 432 KB, headroom 20 -> 22 KB; held twice -2,445.
+      Host emulations of SCR lay NAV beside it (`tools/rrnavx.py`).
+      Rows NOT yet run (the final pass).
 - [ ] A crossing counter in SCR's emulation: calls a map redraw and a scan
-      make, priced at ~46 us each, written into the SPEC.
+      make, priced at ~46 us each, written into the SPEC. **NOT BUILT**: the
+      crossings are counted from the call sites in 17.21.1 (one a map row,
+      `1 + 2k` for the range/risk line, one a scan's danger line); no
+      emulation counts them, and `t_regulus_galmap`'s galaxy map makes none.
 - Verify: NAV's image byte-identical in its tick routines (a listing diff of
   `nv_tick`'s cone), SCR -~2.7KB, M3's carve from the build.
 - Rows: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_galmap`,

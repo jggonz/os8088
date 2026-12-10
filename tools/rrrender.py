@@ -96,6 +96,8 @@ def model_name(mid):
     (rrmodel.PROP_IDS, 16 up: REGULUS-SPEC 11.6), or None (not drawn)."""
     if 0 <= mid < len(MODEL_IDS):
         return MODEL_IDS[mid]
+    if mid in RM.PROP_EMPTY:            # (an empty PROPS row draws nothing:
+        return None                     # R3D's own model, its own id - P1)
     return RM.PROP_IDS.get(mid)
 
 
@@ -2721,6 +2723,9 @@ def selfcheck():
                         np_ += 1
     # 5. the SCENE packet round-trips - a PROP by id and by name too (11.6)
     for i, nm in RM.PROP_IDS.items():
+        if i in RM.PROP_EMPTY:          # (P1: not drawn - R3D's own by name)
+            assert model_name(i) is None and nm in MODEL_IDS
+            continue
         assert model_name(i) == nm and (model_id(nm) == i or nm in MODEL_IDS)
         u = unpack_scene(pack_scene(ship_scene(i, 900, SHEET_POSES[1], 0)))[0]
         assert u["objects"][0]["model"] == nm

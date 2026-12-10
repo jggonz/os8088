@@ -562,7 +562,9 @@ it.
    `RR_ABI` 124): STN and TLK far-call STC (slot M6) through `RRC_STC`; the
    core runs on the caller's DS, and the three modules are held to one
    layout of what it reads there (THE FRONT, `tools/rrstcchk.py`, every
-   build). No other module calls STC, and STC calls nobody.
+   build). No other module calls STC, and STC calls nobody. **The second:
+   NAV'S EXPORTS** (17.21.1, `RR_ABI` 144): SCR far-calls NAV's
+   arithmetic through `RRC_LNAV`, NAV resident whenever SCR runs.
    (Until 2026-12-10 the rule was "no module-to-module call", STC its one
    named exception; plans/REGULUS-SHARED-RAM-PLAN.md applies the new one.)
 3. **Nothing through CS.** No `cs:` override, read or write, anywhere. Under
@@ -581,6 +583,47 @@ it.
    into the station core are not spine crossings and are not counted
    there: they are per ROW and per action, never per glyph or pixel, and
    19.13.3 counts and prices them.)
+
+### 3.1 What is held twice: the ratchet (2026-12-10)
+
+Two modules that assemble the same source each carry its bytes, and when
+both are resident (rule 2's set: THE MODULE BLOCK, and one occupant each of
+slots V and W2) the second copy is RAM spent for nothing. It builds, it
+passes every behaviour row, and only a KB rung ever shows it - which is how
+~15KB accrued (plans/REGULUS-SHARED-RAM-PLAN.md 1). So it is measured and
+held:
+
+- **`tools/rrdups.py`** reads every resident module's NASM listing (FLT,
+  NAV, SCR, SHL, STN, TLK, STC, SND, and VID and R3D-H as their slots'
+  representatives) and charges each emitted byte to the innermost
+  `%include` it came from (a macro's expansion to the file that invoked
+  it) and to the last global label above it there; `times` and `incbin`
+  count by their counts, a NOBITS section's lines by none, and each
+  module's charged total must equal its image. A label of an include
+  emitted into two of them is held twice; the second and later copies
+  (the sum less the largest) are its cost.
+- **`t_regulus_budget` holds the table** to `HELD2`, an allowance per
+  include in BYTES that turns ONE way: an include held twice by more fails
+  naming the modules, by fewer fails until the allowance is lowered to it,
+  and an include not named may be held twice by nothing. Red arms: SND
+  assembled with `rrgeom.inc`, and (17.21.1) SCR with NAV's arithmetic as
+  source again. No row of its own (the owner, D6: the soak is for what we
+  are likely to break without noticing, and this is that, so it lives in
+  the row that already reads the listings).
+- Measured at `RR_ABI` 143: **15,677 bytes** in 19 includes. What each
+  wave of the plan takes off is quoted from this table, not estimated.
+- **Taken** (each MEASURED, `make regulus`): **H1** (2026-12-10, no
+  `RR_ABI` change) - SHL assembles `rrsim.inc` with `FSIM_PRESETS`
+  (`tools/rrsim.py emit`'s fence: the presets alone, `sh_sel`'s), so the
+  tables no SHL line names - `fs_atab`, `fx_dir`, `fs_prof0-2`,
+  `fs_lbump`, `fd_shard`, `fs_putil`, `fs_frad`, `fs_salv`, `fs_cargo` -
+  are FLT's alone: SHL's image 33,144 -> 32,740 (**-404**), `rrsim.inc`
+  1,844 -> 1,440 held twice. SHL names them by label only (`sh_sel` indexes
+  `fs_pship0`/`fs_eship0`, never past them), so the assembly is the proof.
+  Red arm: the fence taken out. **P1** is data (11.6): the pod's 559 bytes
+  out of the PROPS. **N1** (`RR_ABI` 144, 17.21.1): SCR far-calls NAV's
+  arithmetic - `rrnavm.inc` 1,086 -> 167, `rrnav.inc` 1,609 -> 271,
+  `rrfuel.inc` 188 -> 0 held twice (**-2,445**); 12,828 bytes remain.
 
 ## 4. A module
 
@@ -701,6 +744,7 @@ mode set, and first thing inside the bracket.
 | `RRC_SDS` 14 | dw: the spine's data segment |
 | `RRC_GEOM` 16 | `RRG_SIZE` (32) bytes: the adapter geometry record |
 | `RRC_STC` 48 | dd: THE STATION CORE's jump table, verb 4's word of slot M6's occupant and M6's CODE segment, 0:0 while M6 holds no core (19.13.3, `RR_ABI` 124; `RRC_SIZE` 48 -> 52) |
+| `RRC_LNAV` 52 | 3 dw: THE LINK TO NAV, NAV's verb 6 word (its exports' jump table) and slot M2's CODE and DATA segments while M2 holds NAV, 0:0:0 else (17.21.1, `RR_ABI` 144; `RRC_SIZE` 52 -> 58) |
 
 `RRC_SDS` is also how DBG reaches the debug block: `RR_DBG_OFF` in that
 segment.
@@ -4778,6 +4822,24 @@ station-class prop, a prop beside a ship, held, an id past the directory,
 the empty object before a prop, the viewfinder - on all four cores, R3D's
 load count checked per scene (`regulusexact`); `regulusprops` flies to
 KESTREL's props and replays the flight's own packets.
+
+**AN EMPTY ROW: the pod (P1, 2026-12-10, no `RR_ABI` change).** The cargo
+pod is R3D's own model since `RR_ABI` 73 (`RRMDL_POD` 4, in every build's
+image), and the PROPS held its 559 bytes again as id 29, which nothing
+generated names (a pod is `MDL_POD` = 4: `tools/rrsite.py`). Its directory
+row stays - the ids are FIXED and contiguous - with **`RRPD_LEN` 0**
+(`rrmodel.PROP_EMPTY`): R3D's `r3_gload` copies nothing, the 'RM' check
+refuses the slot's stale bytes, and the object is culled (CF=1, the slot
+emptied), as for any refused id. So an id naming it draws nothing, and the
+host's renderer agrees (`rrrender.model_name` answers None). The generator
+and the sites REFUSE a model id that is an empty row
+(`rrmodel.refuse_empty`, in `rrgal.py --emit` and `rrsite.py --emit`), and
+`rrexact.py props` draws R3D's own pod in place of row 29. MEASURED: the
+PROPS 21,991 -> **21,432 bytes**; MODELS keeps its 41KB (`RRP_ROOM` is
+unchanged: 968 bytes idle in the PROPS' room); the packed part is the
+smaller by what the everything part says (2). Rows: `t_regulus_model` (the
+row empty; red arms: the part with the pod's blob back, a rule set naming
+29), `regulusprops`, `regulusexact`.
 
 ### 11.6.1 The ship hulls (`RR_ABI` 58, `RR_SIMVER` 26, 2026-12-07)
 
@@ -15177,14 +15239,15 @@ the markers, the note and the message line, the backdrops, and in `PANEL`
 the viewfinder's planet's DIRECTION (`nv_vpserve`, below), because the
 packet is NAV's.
 
-**Shared as SOURCE, never as a call** (section 3): `rrnavq.inc` NAV's
-equates (the block, the record, the scratch, the report block), `rrnavm.inc`
-the arithmetic both draw with (`nv_poi`, `nv_class`, `nv_isqrt`, `nv_sq3`,
-`nv_dot`, `nv_cos`, `nv_stop`, `nv_jpos`, `nv_zone` and its three shapes,
-`nv_sdec`), `rrnav.inc` (`tools/rrnav.py`'s tables: the generated data is
-in both images). NAV's core includes `rrtexteq.inc`, the TEXT part's
-labels without its bytes (grep'd out of `rrtext.inc` by the Makefile, as
-`rrsimeq.inc` is out of the simulation's).
+**Shared as SOURCE**: `rrnavq.inc` NAV's equates (the block, the record,
+the scratch, the report block), `rrnav.inc`'s strings (SCR reads them
+DS-relative at ten sites), and of `rrnavm.inc` only the six small
+routines 17.21.1 keeps twice. NAV's core includes `rrtexteq.inc`, the TEXT
+part's labels without its bytes (grep'd out of `rrtext.inc` by the
+Makefile, as `rrsimeq.inc` is out of the simulation's). **Shared as a
+CALL** since `RR_ABI` 144: the rest of the arithmetic and the tables only
+it reads - NAV'S EXPORTS, 17.21.1. (Until then all of `rrnavm.inc`,
+`rrfuel.inc` and `rrnav.inc`'s tables were assembled into both images.)
 
 **THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 14 bytes (10 until `RR_ABI` 27, 12 until 31), outside every
 CRC: cosmetic or consumed the next tick):
@@ -15241,6 +15304,76 @@ SCR's FRAME returns after one compare of the mode, `RRSL_SSCAN` and the
 form (`sc_frame`'s first lines). `tests/regulusnavkeys.py`
 (`skirmish_scan`) holds it: M3 empty in a Skirmish, S, SCR in M3 and the
 gunship's class in the form, S, the form down - on CGA and VGA.
+
+### 17.21.1 NAV's exports: SCR far-calls NAV's arithmetic (`RR_ABI` 144, 2026-12-10)
+
+The shared-RAM plan's N1 (plans/REGULUS-SHARED-RAM-PLAN.md, D3), under
+section 3's rule 2: NAV is RESIDENT whenever SCR runs (THE MODULE BLOCK),
+so SCR calls NAV's copy of the arithmetic instead of carrying its own.
+`apps/regulus/rrnavx.inc` is the whole mechanism, %included by both.
+
+- **The exports**, in the jump table's order (an index is the ABI: append
+  only): `nv_stop`, `nv_jpos`, `nv_zodds`, `nv_zone`, `nv_cos`,
+  `nv_fsalvq`, `nv_pworked`, `fu_stock`, `fu_sold`. With them go out of
+  SCR every routine and table only they reach: `nv_class`, `nv_dot`,
+  `nv_zdisc`, `nv_zring`, `nv_zlane`, `fu_sys`, `fu_stamp`, `nv_kclass`,
+  `nv_cosq`, `nv_ease`, `nv_jamt`, `nv_jstock`, `nv_nebt`, `nv_rbody`
+  (`rrnavm.inc`'s `NVM_SCR` fence, `tools/rrnav.py`'s `NV_NOMATH`, and
+  `rrfuel.inc` no longer included by SCR).
+- **Kept twice**, as source: `nv_poi`, `nv_lmdl`, `nv_isqrt`, `nv_sq3`,
+  `nv_sar14`, `nv_sdec` - 167 bytes in all, each a few instructions,
+  pure, and called by SCR with DS and ES as each site has them; a 46 us
+  crossing costs more than it saves.
+- **NAV's verb 6** (`RRV_NAV_XJT`) is no verb: its word is the jump table,
+  `nvx_jt`, one 11-byte row an export: `push es` / `mov es, [es:NVX_CTX +
+  RRC_LNAV + 4]` / `call` / `pop es` / `retf`. The caller's ES is the
+  caller's own segment (`rrnavm.inc`'s contract: DS = STATE, ES = the
+  module whose tables are read), so the row reads the caller's link at
+  `NVX_CTX` - `rr_ctx` sits at the same offset in both modules (seven
+  verbs each; a `times` in `rrnavx.inc` fails the build if not) - and
+  runs the routine with ES = NAV, as it runs inside NAV. NAV's own calls
+  stay NEAR: **NAV's tick runs no row and moved by no instruction** (the
+  listing diff: NAV's code is byte-identical but for its header, its
+  context block and the appended rows).
+- **SCR's side**: a thunk under each export's name (`call far [es:nvx_fp +
+  4n]` / `ret`, 6 bytes), so no call site changed; `nvx_fp` (4 bytes an
+  export, SCR's bss) is made by `nvx_bind` from `RRC_LNAV` whenever its
+  code segment differs from the one held - the first instruction of SCR's
+  FRAME and of its host door, as STC's `stc_bind` (19.13.3). Three sites
+  that entered with DS = SCR swap to the contract first: `nv_xfuel`
+  (`rrnavp.inc`) and `nv_ksalv`'s two calls (`rrpod.inc`).
+- **`RRC_LNAV`** (5.1, 6 bytes: the jump table's offset, NAV's CODE and
+  DATA segments) is written by `rr_bindall` into every context block
+  whenever slot M2's occupant is NAV - RESIDENT, loaded or not - and is
+  0:0:0 otherwise. On kern_mega both are selectors, rewritten with the rest
+  at every rebind (rule 4), a real-mode bracket's included.
+- **Image-only** (rule 2: a Skirmish's S scan runs SCR with NAV not
+  loaded): no export writes through ES (NAV's segment) or calls a service;
+  each reads NAV's tables through ES or, `rrfuel.inc`'s two, through CS -
+  the NAV row's CS, NAV's code selector - and reads and writes only STATE
+  through DS (the NAV block copy `nv_mcalc` puts back, the `NP_*` scratch).
+  `nv_stop`'s scratch is STATE's `NP_*`, never NAV's bss.
+- **The crossings**, counted from the call sites (the plan's emulation
+  counter was not built; `t_regulus_galmap`'s galaxy map makes none): the
+  system map's cost cells one `nv_mcost` (`nv_stop`) a row in a run with
+  fuel, so at most a POI count a full redraw; its range/time/risk line one
+  `nv_mcalc` - `nv_stop`, then `nv_jpos` and `nv_zodds` per decision point
+  (every `NV_SEG_TICKS` of the jump) - and one `nv_mcost`; a scan's
+  danger line one `nv_zone`; the POI panel's FUEL line two (`fu_stock`,
+  `fu_sold`); a salvage take two. At ~46 us each (19.13.3's crossing plus
+  the ES load) a full map redraw's are well under a millisecond against
+  its ~71 ms a line of text. None is in a frame of flight.
+- **Measured** (`make regulus`, against `RR_ABI` 143 with H1 and P1):
+  SCR's image 25,866 + 2,176 bss (**-2,328** image, +36 bss: the far
+  pointers), slot M3 30 -> 28 KB; NAV 31,874 (+107: the rows 99, verb 6's
+  word 2, `RRC_LNAV` 6); every other module +6 (`RRC_LNAV`); the spine
+  15,780 + 1,874 (+44 + 6); **the launch claim 434 -> 432 KB of the 454KB
+  ceiling, 22KB of headroom**. Held twice (3.1): `rrnavm.inc` -919,
+  `rrnav.inc` -1,338, `rrfuel.inc` -188 (gone) - 2,445 bytes. Red arm
+  (`t_regulus_budget`): SCR assembled with the old source - no
+  `rrnavx.inc`, `NV_NOMATH` off, `rrfuel.inc` back - must fail the ratchet
+  on all three includes. Host emulations of SCR (`t_regulus_salv`,
+  `_galmap`, `_genmod`) lay NAV beside it through `tools/rrnavx.py`.
 
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 

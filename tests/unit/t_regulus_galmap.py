@@ -94,6 +94,7 @@ def seedlist(n):
 class Lst(object):
     """Offsets out of rrscr.lst: a label's, and the bss a line names."""
     def __init__(self, path):
+        self.dir = os.path.dirname(path)
         self.L = open(path).read().split("\n")
 
     def label(self, name):
@@ -137,7 +138,7 @@ class Map(T.Scr):
         im = bytearray(img)
         for n in stubs:
             im[self.off[n]] = 0xC3                      # ret
-        T.Scr.__init__(self, bytes(im), text)
+        T.Scr.__init__(self, bytes(im), text, lst.dir)
         self.lines = []
         a = (T.MOD << 4) + self.off["nv_gtext"]
         self.mu.hook_add(UC_HOOK_CODE, self._text, begin=a, end=a)

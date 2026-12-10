@@ -822,6 +822,21 @@ PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps"
                         "regulus", "models", "props")
 SHIP_DIR = os.path.join(os.path.dirname(PROP_DIR), "ships")
 assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
+# THE EMPTY ROWS (plans/REGULUS-SHARED-RAM-PLAN.md P1, REGULUS-SPEC 11.6):
+# an id whose model R3D carries in its own image has a directory row of
+# length 0 in the PROPS - the ids stay fixed and contiguous, the bytes are
+# held once. The pod (29) is RRMDL_POD 4 since RR_ABI 73; nothing generated
+# names 29 (`refuse_empty`), and an id naming it draws nothing
+PROP_EMPTY = (29,)
+
+
+def refuse_empty(ids, who):
+    """ModelError when any model id in IDS is an empty PROPS row (P1): a
+    system record naming one would draw nothing."""
+    bad = sorted(set(ids) & set(PROP_EMPTY))
+    if bad:
+        raise ModelError("%s names prop %s, an empty PROPS row (R3D's own model: "
+                         "name its RRMDL_* id)" % (who, ", ".join(map(str, bad))))
 
 
 # THE LIVERIES (REGULUS-SPEC 11.6.3): one hull, several factions - a
@@ -940,6 +955,8 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
                              % (path, len(b), PROP_GUEST))
         c = PROP_CLASSES.index(prop_class(path))
         bump = bumps[i]
+        if i in PROP_EMPTY:
+            b = b""                     # (P1: R3D's own - the row, no blob)
         rows.append(struct.pack("<HHBBH", off, len(b), c, m["radius"], bump))
         blobs.append(b)
         info.append((i, PROP_IDS[i], PROP_CLASSES[c], m["radius"], bump, len(b), off))
@@ -1139,7 +1156,8 @@ auto hull
         for k, (i, name, c, rad, bump, ln, off) in enumerate(info):
             o, l2, c2, r2, b2 = struct.unpack_from("<HHBBH", part, PROP_HDR + PROP_ROW * k)
             assert (o, l2, PROP_CLASSES[c2], r2) == (off, ln, c, rad), name
-            assert part[o:o + l2] == model_bytes(compile_file(prop_path(name)))
+            assert part[o:o + l2] == (b"" if i in PROP_EMPTY else
+                                      model_bytes(compile_file(prop_path(name))))
         import shutil
         import tempfile
         with tempfile.TemporaryDirectory() as td:       # red arm: an extra file
