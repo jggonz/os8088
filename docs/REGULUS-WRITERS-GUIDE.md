@@ -91,6 +91,8 @@ The tools stop at the **first** error in a file. They name it with
 | `debt where nobody speaks (who none)` / `rep SPK ...` | a debt or a standing change needs a speaker with a faction |
 | `op spawn is RESERVED (no guest code)` | the op is not built. Put the talk in `drafts/` or ask for the op |
 | `set S: record X breaks 23.3's rules` | an encounter record is wrong (part 4.6) |
+| `a MISSION SITE's model 29 is not one of (18, ...)` | a SITE step's `model` must be one of the eight in part 5.6 |
+| `no place classes (a SITE step's are where it waits ...)` | a SITE step still needs `places`: its fallback (part 5.6) |
 | `set S: ... a chunk of N bytes unpacked` | one talk is over 4,608 bytes (about ten pages). Split it |
 
 ## 2. A talk from scratch
@@ -240,9 +242,15 @@ part, weapon and utility by its item name, with `_` for a space:
 | `learn K W` | grants knowledge of the node WHERE names. Said in the foot (`CHART: NAME`); `{PLACE}` is that node | (with `canlearn`) |
 | `site KIND W [known]` | makes a SITE at the node WHERE names; `known` marks it on the map and says so. Always behind its `cansite` | (with `cansite`) |
 
-**Actions: missions and standing** (part 5): `mission N`, `mstep S|done|fail`,
-`board N`, `unbar`, `rep F D` (D signed, standing clamped to -16..15;
-`rep SPK D` is the SPEAKER's faction, D >= -2).
+**Actions: missions and standing** (part 5, REGULUS-SPEC §24.11):
+
+| op | does | example |
+|---|---|---|
+| `mission N` | the lowest free log slot takes mission N (0: the board's pending offer); step 1 is placed and `{PLACE}` names its node. Always behind its `canmsn` | `choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN` |
+| `mstep S` / `mstep done` / `mstep fail` | this talk's mission: step S placed / DONE / FAILED | `choice ONWARD : mstep 2 -> ABOARD` |
+| `board N` | offer N becomes the pending offer, and the talk goes on to its OFFER talk. Write it with its `ifboard` | (with `ifboard`, above) |
+| `unbar` | pays the FINE: the speaking station's faction's standing becomes one above the bar, so it docks you again. No station faction: nothing | `choice PAY THE FINE : ifcr $0; takecr $0; unbar -> PAID` |
+| `rep F D` | standing with faction F + D (D signed), clamped to -16..15. `rep SPK D` is the SPEAKER's faction, D >= -2 | `choice HAND IT OVER : rep MERIDIAN 1 -> G` |
 
 **Not built** (`--check` refuses them in shipped files; put the talk in
 `drafts/`): `ifplace`, `setplace`, `note`, `repair`, `spawn`, `unlock`.
@@ -428,9 +436,12 @@ not `$0`. A `room` for a scaled give must use the same token
 
 `rew=REW_V0` (or `REW_V1`, or both) marks a value as a REWARD from the
 faction. It is raised by the player's positive standing with that
-faction (+23% at +15). Never mark a COST as a reward. *(Today NAV's read
-of standing for this answers 0, so the nudge does nothing yet:
-REGULUS-SPEC §23.17 (23.17.4).)* **Balance is not set**: every shipped value is a
+faction: **v + v x s / 64** after the tier's scale, so +23% at +15
+(REGULUS-SPEC §23.16 (23.16.2)). This nudge is BUILT: NAV reads the run's
+standing for the record's ship faction (`sfac`), else for the node's
+holder. Neutral or negative standing changes nothing, so a reward never
+shrinks. Never mark a COST as a reward: a cost is simply not marked, and
+it is never discounted. **Balance is not set**: every shipped value is a
 placeholder (the catalogue says so).
 
 ### 4.5 Adding an encounter: the worked recipe
@@ -572,24 +583,91 @@ for things, REGULUS-SPEC §20.13.1). Use jump fuel (`give JFUEL 2`) or an
 `upgrade`. Put an install (`fit`) on a DOCK step: in flight it goes to
 the hold.
 
-### 5.6 MISSION SITES - *landing now; confirm against REGULUS-SPEC §22 and REGULUS-SPEC §24 once built*
+### 5.6 MISSION SITES (REGULUS-SPEC §24.4 (24.4.5), REGULUS-SPEC §22.2)
 
-*This section describes REGULUS-MISSIONS-PLAN §8.3, which is being built
-as this guide is written. Today a SITE step (`mflags=1`) waits at ANY
-place of its `places` (REGULUS-SPEC §24.4 (24.4.5)). That is why m2's and m4's
-SITE steps carry place classes.*
+A SITE step (`mflags=1`) does not wait at an existing place. When the
+step is PLACED (the offer is accepted, or the step before it moves on), it
+**makes a place of its own**: a MISSION SITE, a run-time site record of
+kind 12 (`MISSION`) at the step's node. The record holds the giver's
+faction and the mission's log slot, and its POI is drawn as the step's
+`model`. Its position comes from a seed, so the same run makes the same
+site in the same place.
 
-When it lands, a SITE step makes a **mission site**: a run-time site
-record of kind 12 (`SK_MSN`) at the step's node, the giver's faction,
-anchored near a planet or belt like any site. It is drawn as the step's
-`model` (`MS_MODEL`). That field is how unused hulls become content: the
-corvette 28, the lancer 27, the derelicts 50-52. It is **known at once**
-(on the map, with no intel), it takes no part in generation, and it is
-released when its step moves on or the mission ends. With all 8 site
-records full, step 1 greys `NO PLACE FOR IT` at offer time, and a later
-step falls back to an ANY place. For a writer that means: give a SITE
-step a `model` and still give it `places` (its fallback), and write its
-text so it works at a lone derelict or a beacon-like spot.
+What the player sees:
+
+- The site is **known at once**. No intel or scan is needed. The SYSTEM
+  map draws it as a FILLED diamond and marks it `!` in the list.
+- The step **fires there and only there**: at that site's own POI, never
+  at another place of the same class. Write `atonce=True`, so the talk
+  opens at the drop-out.
+- The site is **released** when its step moves on, and when the mission
+  ends for any reason (DONE, FAILED, LAPSED, CANCELLED, ABANDONED). If the
+  player is in that system, its POI turns SPENT on the map at once and
+  can no longer be arrived at.
+- No site is ever generated, scanned, learned or made by the `site` op
+  with this kind. Only a mission's step makes one.
+
+**The fallback.** A run has **8 run-time site records**, shared with the
+sites that talks make (`site`, part 2.5). With all 8 in use, step 1 greys
+`NO PLACE FOR IT` at the offer (on the board and in `canmsn`). A later
+SITE step is placed as ANY place of its `places` instead, and waits there
+like a `mflags=2` step. So a SITE step **must still carry `places`**, and
+its text must also read well at an ordinary planet, belt or wreck.
+
+**The model** is the step's `model` field, one of eight (`rrmsn.SITE_MODELS`):
+
+| model | what it is |
+|---|---|
+| 18 | the beacon |
+| 19 | a rock (rock2) |
+| 21 | the wreck |
+| 27 | the lancer |
+| 28 | the corvette |
+| 50, 51, 52 | the derelict hulks |
+
+These are drawn at or under the built-in station's cost, which is why the
+list is closed (REGULUS-SPEC §18.7). This is how unused hulls become
+content: a dead tanker is the corvette, a lost barge is a derelict.
+
+**The shipped examples** (`tools/rrenc.py`'s `MSNS`, talks in
+`apps/regulus/art/encounters/missions.txt`):
+
+```python
+# THE DRY FEAST (m4), step 1: the Klang's dead tanker, one lane away
+dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
+     places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (ANY of these when the table is full)
+# AUDITOR'S BAGS (m2), step 1: the guild's barge, a derelict hulk
+dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
+     places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),
+```
+
+Their talks are written with `who none` (nobody speaks: the player reads
+the place) and every way to END passes an `mstep`, as part 5.3 requires:
+
+```
+talk MG4TANK
+
+node TANKER
+who none
+title THE TANKER GURGLE
+text THE TANKER DRIFTS, COLD AND QUIET. THREE FUEL CELLS STAND RACKED IN
+text ITS BAY, STILL FULL. ON EACH, IN CHALK: "FEAST".
+para
+text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
+choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
+choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
+```
+
+The OFFER talk names the site's node with `{PLACE}`, which is set once the
+offer is accepted (*"OUR TANKER DIED NEAR {PLACE} WITH THREE FUEL
+CELLS."*).
+
+`rrmsn.check_mission` (run by `rrenc.py pack`, so by `make regulus`)
+refuses a SITE step with a model outside the list, a SITE step with no
+`places`, and a DOCK step marked SITE. `tests/regulusmsite.py` (the row
+`regulus-mission-site`) shows the mark on the glass on CGA, Hercules and
+VGA, and its release at an ABANDON.
 
 ## 6. Budgets a writer must respect
 
@@ -605,9 +683,11 @@ text so it works at a lone derelict or a beacon-like spot.
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
-*REGULUS-SPEC §23.6 (23.6.4) and REGULUS-SPEC §23.12 still quote 17,488 bytes and "3 sets,
-14-18 encounters". That was the budget before wave E3 lent THE RUN'S RAM
-32 KB more (REGULUS-SPEC §23.14 (23.14.1)). The built figure is `RR_RUNRAM_LEAST`.*
+The run-start roll spends THE RUN'S RAM less the 16-byte head and the
+staging room: **44,736 bytes** today, against **23,396** for every set and
+the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
+bytes, 3 sets" is the budget before wave E3, and REGULUS-SPEC keeps it
+only as history.
 
 The 360 KB disk is the long-run limit: about 200 encounters at today's
 talk length does not fit the one disk (REGULUS-SPEC §23.12). Short talks,
