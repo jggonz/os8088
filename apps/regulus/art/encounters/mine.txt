@@ -133,7 +133,7 @@ text THE JOB RAN INTO US FIRST. NOW THE PLATE IS SURPLUS. IT IS A TUSK.
 para
 text {0} CREDITS, OR FOUR CRATES OF MUNITIONS. DEMOLITION IS NOT FUSSY.
 choice BUY IT, {0} CR : ifcr $0; room TUSK 1; takecr $0; give TUSK 1 -> SOLD
-choice SWAP : need MUNITIONS 4; room TUSK 1; take MUNITIONS 4; give TUSK 1 -> SOLD
+choice SWAP : need MUNITIONS 4; room TUSK 1; give TUSK 1 -> SOLD
 choice NO THANKS : leave -> END
 
 node SOLD

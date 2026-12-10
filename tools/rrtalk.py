@@ -1659,6 +1659,15 @@ def check(talks=None, quiet=False, drafts=False):
                             and not (n == "give" and v[0] == R_JFUEL):   # (REGULUS-SPEC 22.10)
                         bad.append("%s.%s: resource %s is RESERVED (no guest code)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
+                # (20.13) `need` already TAKES: a choice that needs RES and then
+                # takes or loses it again (here or in a roll's outcome) spends twice
+                for r in sorted({v[0] for n, v in c["ops"] if n == "has"}):
+                    spends = sum(1 for n, v in c["ops"]
+                                 if (n in ("take", "lose") and v[0] == r)
+                                 or (n == "takecr" and r == R_CR))
+                    if spends > sum(1 for n, v in c["ops"] if n == "has" and v[0] == r):
+                        bad.append("%s.%s: %s spends %s twice (need already takes it)" % (
+                            t["name"], nd["name"], shown(c["label"]), RESNAME[r]))
                 gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_RUN]
                 if gives and (c["to"] == "END" or any(n in ENDS for n, _ in c["ops"])):
                     # (20.13.1) no next node to say LEFT BEHIND on: the room first
@@ -2157,6 +2166,12 @@ def selfcheck():
             raise AssertionError("a red arm passed: " + src)
     for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("take", [F, 2])),
                       "without its has"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         label=b"FEED", ops=parse_ops("need FOOD 2; take FOOD 2", "red")),
+                      "spends FOOD twice"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         label=b"FEED", ops=parse_ops("need FOOD 2; lose FOOD 1", "red")),
+                      "spends FOOD twice"),
                      (lambda t: t[0]["nodes"][0]["choices"][0].update(
                          label=b"A LABEL OF TWENTY CELLS"[:20], ops=[("has", [F, 2]), ("take", [F, 2])]),
                       "(NEED"),

@@ -17,8 +17,8 @@ text {NAME}, SCALLYWAGS LOCAL 9, PICKET LINE. WE'RE ON OUR TEA BREAK. THE
 text TEA BREAK HAS RUN FOUR DAYS. WE HAVE RUN OUT OF BISCUITS.
 para
 text FOOD OR BREW, THE UNION PAYS {0} A CRATE. WE DON'T ASK.
-choice SELL FOOD : need FOOD 1; take FOOD 1; givecr $0 -> SOLD
-choice BREW : need BOOTLEG 1; take BOOTLEG 1; givecr $0 -> BREW
+choice SELL FOOD : need FOOD 1; givecr $0 -> SOLD
+choice BREW : need BOOTLEG 1; givecr $0 -> BREW
 choice NONE TO SPARE -> NONE
 
 node BREW

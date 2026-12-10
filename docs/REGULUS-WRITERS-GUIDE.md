@@ -83,6 +83,7 @@ The tools stop at the **first** error in a file. They name it with
 | `no way to END` / `unreachable` / `-> X, no such node` | a graph error: a loop with no exit, an orphan node, or a typo |
 | `leave ends the talk: -> END` | `dock`, `fight`, `leave` and `fillsub` must go `-> END` |
 | `take ORE without its has (write need)` | write `need ORE 2`, not `take ORE 2` alone |
+| `SELL spends FOOD twice (need already takes it)` | `need FOOD 1` already spends the food: drop the `take FOOD 1` (or `lose`) written after it |
 | `takecr without ifcr` | a choice that spends credits must test them first (`ifcr`) |
 | `give X ends the talk without its room` | an ending choice that gives an item needs `room` for it (part 2.3) |
 | `upgrade ends the talk without its canup` | likewise for `upgrade` |
@@ -498,7 +499,8 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
   the narrow card. A `$` amount counts as five digits.
 - A ship's talks go under `topic PARLEY` (the pilot speaks), after the
   events.
-- `need` is a condition plus a take. Write `take` only after a `has`.
+- `need` is a condition plus a take. Never follow it with a `take` of the
+  same goods (they would go twice); write `take` only after a bare `has`.
 - Name only items and goods that exist (part 2.3's lists).
 - The LIBRARY: write natural words. Use `{@KEY}` stock lines only where
   the meaning is exactly the stock line's; `use` a shared page only where

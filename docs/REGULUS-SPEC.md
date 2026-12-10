@@ -24051,8 +24051,10 @@ of its actions (needs, like conditions, are written before any action):
 `has`, `take` and `give RES N` may be written bare too: `give` is the
 opposite, an outcome that GRANTS (a mission's pay, a trader's goods).
 `--check` refuses a `take` with no `has` of the same resource and amount
-(write `need`), an unknown resource, an amount out of range, a reserved
-resource in a shipped talk, and a label whose grey (below) passes 23 cells.
+(write `need`), a choice spending a resource more times than it `has` it
+(`need X N; take X N` takes twice; a roll's outcome `lose` counts), an
+unknown resource, an amount out of range, a reserved resource in a shipped
+talk, and a label whose grey (below) passes 23 cells.
 
 **THE RESOURCE** is one byte - the id space (`rrtalk.RES`):
 
@@ -28365,7 +28367,11 @@ budget, so a later set only displaces, never overflows.
   `$`-amount counts as five digits.
 - A ship's talks under `topic PARLEY` (the pilot's speaker), the events
   before it - a `topic` line applies to every talk after it.
-- `need` is a condition only: the goods are taken with `take`.
+- `need` is a condition AND a take (20.13): the goods go when the choice is
+  taken, so no `take` (or `lose`) of the same goods follows it. Six of the
+  fifty's choices and one of MINE's did write `need X N; take X N` against
+  this rule's earlier, wrong wording, and spent the goods twice; `--check`
+  refuses the pattern now (`... spends X twice`).
 - Only EXISTING goods are named (`--check` refuses any other). The goods
   wave had not landed when the fifty were written; it has since (19.18.16,
   five goods more, and five of these talks name them - 23.17.1). Items:

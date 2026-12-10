@@ -200,7 +200,7 @@ title A VOICE ON THE COMET
 text A RADIO VOICE: "I LIVE ON THIS COMET. I LIKE IT. IT GOES PLACES."
 para
 text "I WOULD PAY {0} CREDITS FOR FOOD THAT IS NOT ICE."
-choice SELL FOOD : need FOOD 1; take FOOD 1; givecr $0 -> SOLD
+choice SELL FOOD : need FOOD 1; givecr $0 -> SOLD
 choice NONE TO SPARE -> END
 
 node SOLD
