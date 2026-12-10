@@ -725,3 +725,62 @@ w16_i21_off:
     pop es
     pop ax
     jmp w16x_off
+
+; -----------------------------------------------------------------------------
+; w16_modof - AX = an hModule, as GetModuleFileName (w16k_getmodfn) takes it:
+; CF=0 a library's, SI -> its record (w16_libof's); CF=1 DX = the folder,
+; AL = the volume and DI -> the 8.3 name of the task whose handle it is -
+; another task's out of the context it is parked in, the name copied to
+; w16_tname - else the current program's (SPEC.md 124.34.1.4). WordPerfect
+; 5.2's shared code compares WPCDLL.EXE's folder with its own. Keeps BX, CX
+; -----------------------------------------------------------------------------
+w16_modof:
+    call w16_libof
+    jnc .out
+    push bx
+    push cx
+    mov dx, [w16_dir]
+    mov cl, [w16_vol]
+    mov di, w16_name
+    mov si, w16_task
+    mov bx, W16_MAXTASK
+.t:
+    cmp byte [si + W16K_ST], W16KS_FREE
+    je .n
+    cmp ax, [si + W16K_H]
+    jne .n
+    mov si, [si + W16K_CTX]
+    or si, si
+    jz .own                         ; (the current one: its own)
+    push ds
+    push es
+    push ds
+    pop es
+    mov ds, si                      ; its context block
+    mov dx, [w16_name_bo + w16_dir - w16_name]
+    mov cl, [w16_name_bo + w16_vol - w16_name]
+    mov si, w16_name_bo
+    mov di, w16_tname
+    push cx
+    mov cx, 7
+    cld
+    rep movsw
+    pop cx
+    pop es
+    pop ds
+    mov di, w16_tname
+    jmp short .own
+.n:
+    add si, W16K_SIZE
+    dec bx
+    jnz .t
+.own:
+    mov al, cl
+    pop cx
+    pop bx
+    stc
+.out:
+    ret
+%if w16_dir < w16_name || w16_vol >= w16_l1
+  %error "w16_modof: the folder and volume are not in the context's w16_name range"
+%endif

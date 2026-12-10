@@ -1283,6 +1283,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     ; --- S21: tasks (w16task.inc, SPEC.md 124.28)
     W16BSS w16_show, 1          ; nCmdShow XOR SW_SHOWNORMAL (a task's)
     W16BSS w16_task, W16_MAXTASK * W16K_SIZE
+    W16BSS w16_tname, 14        ; another task's 8.3 name (w16_modof)
     W16BSS w16_cur, 1           ; the current task's index
     W16BSS w16_pgblk, 1         ; 1: the segments being loaded are a heap block
 %ifdef PKG_MEGA

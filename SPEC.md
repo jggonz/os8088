@@ -260776,6 +260776,21 @@ the image +1 (the refusal's text says 16). Every walk of the table is bounded by
 `W16_NLIB` and none assumes 8: `w16_libof`, `w16_libfind`,
 `w16l_nextmod`, `w16l_lmfirst` and the loader's own.
 
+##### 124.34.1.4 Another task's module file name
+
+`GetModuleFileName` (KERNEL.49) answered the program's own file for any
+handle that is no library's. WordPerfect's shared code asks it for the
+handle of `WPCDLL.EXE`, the task `WPWINFIL.EXE` starts, and compares that
+file's folder with its own: answered `C:\WPWIN\WPWINFIL.EXE`, it said
+*Shared Code Module Conflict: WPCSHAR1 was loaded from C:\WPC instead of
+C:\WPWIN*. Now the handle is looked up among the tasks (`w16_modof`, the
+image's): a parked task's folder, volume and 8.3 name are read out of the
+context block it is parked in (the `w16_name` range, §124.28.5), the name
+copied to `w16_tname`; the current task, or a handle that is no task's,
+answers the program's own as before. Cost: the image +88 bytes, the bss
++14 and part 3 -10 in both arms (the library lookup moved into
+`w16_modof`).
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
