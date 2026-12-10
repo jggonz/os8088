@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 143         ; the spine refuses a module built with another
+RR_ABI          equ 144         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -552,6 +552,10 @@ RR_ABI          equ 143         ; the spine refuses a module built with another
                                 ; station faction's standing; STN's st_mbar
                                 ; opens HAILS' BARRED in place of the menu
                                 ; at MS_REPBAR, {0} the fine; TLK's UNBAR 3Bh
+                                ; 144: THE ROLL (REGULUS-SPEC 20.14, talk
+                                ; rolls R1): TLK's ROLL 3Ch (operand kind L,
+                                ; rrtk_olen 0FFh), FITTED 12h, IFCLASS 13h,
+                                ; IFTIER 14h, IFKILLS 15h; BRANCH 34h retired
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -54,7 +54,9 @@ para
 text THE FINE IS {0} CREDITS.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
 choice IMPOUND MY CARGO : ifcargo -> IMPOUND
-choice CONTEST IT -> APPEAL
+choice CONTEST IT -> ROLL
+roll 200 -> APPEAL
+roll 56 [+64 ifrep FEDS 2] -> UPHELD
 
 node PAID
 who pilot
@@ -65,7 +67,9 @@ node IMPOUND
 who pilot
 text OPEN YOUR HOLD FOR IMPOUNDING. YOU MAY APPLY FOR ITS RETURN ON FORM 6. FORM 6 IS ALSO IMPOUNDED.
 choice OPEN THE HOLD : ifcargo; takecargo -> TAKEN
-choice CONTEST IT -> APPEAL
+choice CONTEST IT -> ROLL
+roll 200 -> APPEAL
+roll 56 [+64 ifrep FEDS 2] -> UPHELD
 
 node TAKEN
 who pilot
@@ -77,6 +81,11 @@ who pilot
 text APPEAL RECEIVED. APPEAL DENIED. ENFORCEMENT WILL NOW BEGIN.
 choice WEAPONS FREE : fight -> END
 
+node UPHELD
+who pilot
+text APPEAL RECEIVED. APPEAL... UPHELD? THE FORM SAYS UPHELD. THIS HAS NEVER HAPPENED. YOU ARE FREE TO GO.
+choice CLOSE CHANNEL : leave -> END
+
 talk PARSCW
 
 node DEMAND
@@ -86,7 +95,9 @@ para
 text PAY UP OR WE TAKE IT OFF YOUR WRECK. UNION RATES.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
 choice HAND OVER CARGO : ifcargo -> CARGO
-choice NO DEAL -> REFUSED
+choice NO DEAL -> ROLL
+roll 192 [+48 iftier 4] -> REFUSED
+roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> BLINKED
 
 node PAID
 who pilot
@@ -97,7 +108,9 @@ node CARGO
 who pilot
 text OPEN YOUR HOLD AND KEEP YOUR HANDS OFF THE TRIGGER. WE TAKE THE LOT.
 choice OPEN THE HOLD : ifcargo; takecargo -> TAKEN
-choice NO DEAL -> REFUSED
+choice NO DEAL -> ROLL
+roll 192 [+48 iftier 4] -> REFUSED
+roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> BLINKED
 
 node TAKEN
 who pilot
@@ -109,6 +122,11 @@ who pilot
 text YOUR FUNERAL. STRIKE'S OVER, LADS!
 choice WEAPONS FREE : fight -> END
 
+node BLINKED
+who pilot
+text ...YOU KNOW WHAT, THE LADS ARE ON THEIR TEA BREAK. UNION RULES. THIS LANE NEVER SAW YOU.
+choice CLOSE CHANNEL : leave -> END
+
 talk PARGOR
 
 node INSPECT
@@ -118,7 +136,9 @@ para
 text THE INSPECTION FEE IS {0} CREDITS.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PASSED
 choice SHOW THE HOLD : ifcargo -> HOLD
-choice REFUSE -> HAZARD
+choice REFUSE -> ROLL
+roll 192 [+48 iftier 4] -> HAZARD
+roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> WAIVED
 
 node PASSED
 who pilot
@@ -129,7 +149,9 @@ node HOLD
 who pilot
 text THIS CARGO IS A HAZARD. WE WILL CONFISCATE IT FOR YOUR SAFETY.
 choice HAND IT OVER : ifcargo; takecargo -> TAKEN
-choice REFUSE -> HAZARD
+choice REFUSE -> ROLL
+roll 192 [+48 iftier 4] -> HAZARD
+roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> WAIVED
 
 node TAKEN
 who pilot
@@ -141,6 +163,11 @@ who pilot
 text NONCOMPLIANCE NOTED. YOU ARE NOW THE INCIDENT.
 choice WEAPONS FREE : fight -> END
 
+node WAIVED
+who pilot
+text ON REFLECTION YOUR SHIP IS EXEMPT UNDER THE SCARY SHIPS CLAUSE. NO INSPECTION TODAY.
+choice CLOSE CHANNEL : leave -> END
+
 talk PARMER
 
 node ROUTE
@@ -149,7 +176,9 @@ text THE CARGO MUST FLOW, AND YOU ARE IN ITS WAY. I AM {NAME}, GUILD ESCORT.
 para
 text A ROUTING FEE OF {0} CREDITS WILL UNBLOCK YOUR DESTINY.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
-choice I WILL NOT MOVE -> REFUSED
+choice I WILL NOT MOVE -> ROLL
+roll 192 [+48 iftier 4] -> REFUSED
+roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> YIELDED
 
 node PAID
 who pilot
@@ -160,6 +189,11 @@ node REFUSED
 who pilot
 text THEN YOU WILL BE REROUTED. FORCIBLY.
 choice WEAPONS FREE : fight -> END
+
+node YIELDED
+who pilot
+text THE FLOW... BENDS AROUND YOU. THIS TOO WAS FORESEEN. MOSTLY.
+choice CLOSE CHANNEL : leave -> END
 
 talk PARKLA
 

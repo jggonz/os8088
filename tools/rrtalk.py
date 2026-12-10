@@ -60,6 +60,23 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     item, and only behind its room. A label and its "(NEED N RES)"
     together are at most 23 cells.
 
+    THE ROLL (REGULUS-SPEC 20.14): a choice that ends `-> ROLL` (or `-> ROLL
+    PLACE`) is followed by 2..4 OUTCOMES, one picked by the dice when it is
+    taken - the choice's own ops first (its conditions grey it, its actions
+    run whatever the outcome), then the outcome's actions and its node:
+
+        choice SEARCH THE HOLD : takefuel 1 -> ROLL
+        roll 160 -> NOTHING
+        roll 96 [+64 fitted MASTHEAD] [-32 iftier 4] : givecr 200 -> FOUND
+
+    `roll W [MOD]... [: ACTIONS] -> NODE|END`: W the base WEIGHT 0..255; a
+    MOD `[+D COND ARGS]` / `[-D ...]` (D 1..127, at most two) adds D to W
+    while its one CONDITION holds; the weight is clamped 0..255. The dice:
+    rrtalk.roll - HERE and outcome 1's node, mixed with the lanes crossed
+    unless PLACE (a fact of the place: every visit alike). Odds are not
+    shown. Outcome 1 is the one an all-zero roll takes. A `fitted` mod that
+    raised the outcome picked is SAID in its node's foot: HUSH HELPED.
+
     Tokens in a text or a label: {NAME} the speaker's name (8 cells), {0}
     and {1} the opener's two values (V0, V1: an amount, decimal, 5 cells).
     Key names ({THRUST} ...) are rrtext.keys()'.
@@ -78,6 +95,11 @@ node's number; the head is every topic entry's, 19.11.1):
        the LABEL, NUL-ended
        OPs: db op, its operand bytes (OPS[op]) ...; db 0
        db next: a node, or END (0FFh)
+    A ROLL (20.14) is the choice's last op, 3Ch, kind `L`: db len (the body
+    after it, <= 255), db n | 80h PLACE, then per outcome db w, db nmods,
+    per mod (db delta, signed; its condition op and operands), its actions,
+    db 0, db next - the tail a choice has, so the guest runs an outcome as
+    it runs a choice. The choice's own next is outcome 1's.
 
     Tokens in a stored text: T_NAME 01h, T_V0 02h, T_V1 03h (the wrap counts
     each at its widest: 8, 5, 5 cells, so a line never overflows).
@@ -157,6 +179,12 @@ OPS = {
                                         # >= n units (NOT ENOUGH FUEL)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
+    "fitted":   (0x12, "U", True),      # (20.14) the ship flies UTILITY u (by name;
+                                        # the class's stock fits too) (NOT FITTED)
+    "ifclass":  (0x13, "C", True),      # (20.14) the ship is CLASS c (by name)
+                                        # (WRONG SHIP)
+    "iftier":   (0x14, "b", True),      # (20.14) HERE's danger tier >= n (NOT HERE)
+    "ifkills":  (0x15, "v", True),      # (20.14) the run's kills >= v (NOT NOW)
     # actions
     "takecr":   (0x20, "v", True),      # credits - v (floor 0)
     "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
@@ -184,8 +212,6 @@ OPS = {
     "mstep":    (0x32, "m", True),      # (24.11) the talk's mission: step S placed,
                                         # done (0) or fail (0FFh)
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
-    "branch":   (0x34, "bN", True),     # (24.11) P, NODE: hi(in_hash(node << 8 |
-                                        # HERE)) < P goes to NODE (never RRSV_RAND)
     "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
                                         # pilot MET - META's bg_unlocked bit
     "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
@@ -203,6 +229,8 @@ OPS = {
                                         # the talk on to its OFFER talk
     "unbar":    (0x3B, "", True),       # (24.10, M4R) the speaking station's
                                         # faction's standing REP_BAR + 1 (the fine)
+    "roll":     (0x3C, "L", True),      # (20.14) THE ROLL: a choice's LAST op, its
+                                        # outcomes a body of `L` bytes (`-> ROLL`)
 }
 OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
@@ -239,6 +267,18 @@ FIT_THINGS = _RS.ITF_WEAPON | _RS.ITF_UTIL  # what installs: a weapon, a utility
 UPGRADES = dict(_RS.SHIP_UPS)           # (20.13.2) the ship's upgrades by name
 UPNAME = {u: n for n, u in UPGRADES.items()}
 MAXED = "UPGRADE AT ITS MAX"            # (20.13.2) an upgrade at its max, said
+# THE ROLL (REGULUS-SPEC 20.14): `choice LABEL [: OPS] -> ROLL [PLACE]`, then
+# 2..4 `roll W [MOD]... [: ACTIONS] -> NODE|END` lines. Its vals, parsed and
+# read back alike: [place (0/1), [[w, [[delta, cond, vals] ...], [[act,
+# vals] ...], next] ...]] - next a node's NAME as parsed, its number as read
+UTILS = {_RS.UTILITIES[u]["name"]: u for u in range(1, len(_RS.UTILITIES))}  # `fitted`'s
+UTILNAME = {u: n for n, u in UTILS.items()}
+CLASSES = {n: k for k, n in enumerate(_RS.CLASS_NAMES)}                   # `ifclass`'s
+U_ITEM = _RS.util_item(1) - 1           # a utility's ITEM is its id + U_ITEM (its name)
+assert all(_RS.util_item(u) == u + U_ITEM for u in UTILNAME)
+ROLL_PLACE = 0x80                       # the body's count byte: PLACE (no JUMPS)
+ROLL_MIN, ROLL_MAX, ROLL_MODS = 2, 4, 2
+HELPED = " HELPED"                      # a `fitted` mod that raised the pick, said
 
 
 def is_thing(r):
@@ -252,7 +292,9 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "room": "SHIP FULL", "canup": "AT ITS MAX",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT TRUSTED",
           "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE",
-          "canmsn": "LOG FULL", "ifboard": "NOTHING POSTED"}             # (24.11; MSN_GREYS its other two)
+          "canmsn": "LOG FULL", "ifboard": "NOTHING POSTED",             # (24.11; MSN_GREYS its other two)
+          "fitted": "NOT FITTED", "ifclass": "WRONG SHIP", "iftier": "NOT HERE",
+          "ifkills": "NOT NOW"}                                         # (20.14)
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
@@ -386,6 +428,8 @@ def parse_ops(s, where):
     ops = []
     for w in conds + acts:
         name = w[0].lower()
+        if name == "roll":
+            raise SystemExit("%s: a roll is written `-> ROLL` and `roll` lines (20.14)" % where)
         if name not in OPS:
             raise SystemExit("%s: no op %r (%s)" % (where, name, ", ".join(sorted(OPS) + ["need"])))
         code, kinds, _ = OPS[name]
@@ -444,8 +488,15 @@ def parse_ops(s, where):
                     v = int(a)
                 vals.append(v)
                 continue
-            if k == "N":                    # (24.11) a node of this talk, by name
-                vals.append(a)
+            if k == "U":                    # (20.14) a UTILITY, by name
+                if a.upper() not in UTILS:
+                    raise SystemExit("%s: no utility %r (%s)" % (where, a, ", ".join(UTILS)))
+                vals.append(UTILS[a.upper()])
+                continue
+            if k == "C":                    # (20.14) a ship CLASS, by name
+                if a.upper() not in CLASSES:
+                    raise SystemExit("%s: no class %r (%s)" % (where, a, ", ".join(CLASSES)))
+                vals.append(CLASSES[a.upper()])
                 continue
             if k == "u":
                 if a not in UPGRADES:
@@ -490,6 +541,39 @@ def parse_ops(s, where):
     return ops
 
 
+ROLL_RE = re.compile(r"(\d+)\s*((?:\[[^\]]*\]\s*)*)(?::\s*(.*?))?\s*->\s*(\S+)\s*$")
+MOD_RE = re.compile(r"\[\s*([+-]\d+)\s+(.*?)\s*\]")
+
+
+def parse_roll(val, where):
+    """(20.14) a `roll W [MOD]... [: ACTIONS] -> NODE|END` line's value ->
+    [w, [[delta, cond, vals] ...], [[act, vals] ...], NODE]: a MOD is `[+D
+    COND ARGS]` or `[-D COND ARGS]`, D 1..127, its COND one condition op;
+    the ACTIONS are a choice's actions (a condition there is refused)"""
+    m = ROLL_RE.match(val)
+    if not m:
+        raise SystemExit("%s: roll W [+-D COND ARGS]... [: ACTIONS] -> NODE|END" % where)
+    w = int(m.group(1))
+    if w > 255:
+        raise SystemExit("%s: a roll's weight is 0..255" % where)
+    mods = []
+    for d, cnd in MOD_RE.findall(m.group(2)):
+        d = int(d)
+        if not 1 <= abs(d) <= 127:
+            raise SystemExit("%s: a mod's delta is +-1..127" % where)
+        ops = parse_ops(cnd, where)
+        if len(ops) != 1 or OPS[ops[0][0]][0] >= 0x20:
+            raise SystemExit("%s: a mod is ONE condition, not %r" % (where, cnd))
+        mods.append([d, ops[0][0], list(ops[0][1])])
+    if len(MOD_RE.findall(m.group(2))) != m.group(2).count("["):
+        raise SystemExit("%s: a mod is [+D COND ARGS]" % where)
+    acts = [[n, list(v)] for n, v in parse_ops(m.group(3) or "", where)]
+    if any(OPS[n][0] < 0x20 for n, _ in acts):
+        raise SystemExit("%s: an outcome's ops are ACTIONS (a condition goes on the "
+                         "choice, or in a mod)" % where)
+    return [w, mods, acts, m.group(4)]
+
+
 def load(path=None, drafts=False, lines=None):
     """-> [talk dict(name, topic, esc, starts, nodes [dict(name, who, title,
     paras, choices)])] in file order (the files sorted); drafts: the
@@ -500,7 +584,7 @@ def load(path=None, drafts=False, lines=None):
                                        if f.endswith(".txt"))
     talks = []
     for fn in files:
-        cur = node = None
+        cur = node = rolling = None
         topic = "STORY"
         for n, raw in enumerate(open(fn) if lines is None else lines, 1):
             line = raw.rstrip("\n")
@@ -509,6 +593,18 @@ def load(path=None, drafts=False, lines=None):
             key, _, val = line.partition(" ")
             val = val.strip()
             where = "%s:%d" % (os.path.relpath(fn, ROOT), n)
+            if key == "roll":               # (20.14) an outcome of the ROLL above
+                if rolling is None:
+                    raise SystemExit("%s: a roll line follows a `-> ROLL` choice" % where)
+                outs = rolling["ops"][-1][1][1]
+                outs.append(parse_roll(val, where))
+                if len(outs) > ROLL_MAX:
+                    raise SystemExit("%s: a roll has %d..%d outcomes" % (where, ROLL_MIN, ROLL_MAX))
+                rolling["to"] = outs[0][3]  # (the choice's own next: outcome 1's)
+                continue
+            if rolling is not None and len(rolling["ops"][-1][1][1]) < ROLL_MIN:
+                raise SystemExit("%s: a roll has %d..%d outcomes" % (where, ROLL_MIN, ROLL_MAX))
+            rolling = None
             if key == "topic":
                 if val not in TOPIC_IDS:
                     raise SystemExit("%s: topic %s" % (where, "|".join(TOPIC_IDS)))
@@ -535,8 +631,8 @@ def load(path=None, drafts=False, lines=None):
             elif key == "node":
                 node = dict(name=val, who="station", title=None, paras=[b""], choices=[],
                             where=where)
-                if any(x["name"] == val for x in cur["nodes"]) or val == "END":
-                    raise SystemExit("%s: node %s twice (or END)" % (where, val))
+                if any(x["name"] == val for x in cur["nodes"]) or val in ("END", "ROLL"):
+                    raise SystemExit("%s: node %s twice (or END, ROLL)" % (where, val))
                 cur["nodes"].append(node)
             elif node is None:
                 raise SystemExit("%s: %s outside a node" % (where, key))
@@ -561,18 +657,26 @@ def load(path=None, drafts=False, lines=None):
                     node["paras"].append(b"")
                 node["paras"][-1] = bytes([T_SVC])
             elif key == "choice":
-                m = re.match(r"(.*?)\s*(?::\s*(.*?))?\s*->\s*(\S+)\s*$", val)
+                m = re.match(r"(.*?)\s*(?::\s*(.*?))?\s*->\s*(\S+(?:\s+PLACE)?)\s*$", val)
                 if not m:
-                    raise SystemExit("%s: choice LABEL [: OPS] -> NODE|END" % where)
+                    raise SystemExit("%s: choice LABEL [: OPS] -> NODE|END|ROLL [PLACE]" % where)
                 lab = tokens(m.group(1), where)
                 if not lab or len(shown(lab)) > MAXLAB:
                     raise SystemExit("%s: a label is 1..%d cells" % (where, MAXLAB))
-                node["choices"].append(dict(label=lab, ops=parse_ops(m.group(2) or "", where),
-                                            to=m.group(3)))
+                to = m.group(3).split()
+                ch = dict(label=lab, ops=parse_ops(m.group(2) or "", where), to=to[0])
+                if to[0] == "ROLL":         # (20.14) the outcomes follow
+                    ch["ops"].append(("roll", [int(len(to) > 1), []]))
+                    rolling = ch
+                elif len(to) > 1:
+                    raise SystemExit("%s: PLACE is a roll's (-> ROLL PLACE)" % where)
+                node["choices"].append(ch)
                 if len(node["choices"]) > MAXCH:
                     raise SystemExit("%s: more than %d choices" % (where, MAXCH))
             else:
                 raise SystemExit("%s: no key %r" % (where, key))
+        if rolling is not None and len(rolling["ops"][-1][1][1]) < ROLL_MIN:
+            raise SystemExit("%s: a roll has %d..%d outcomes" % (fn, ROLL_MIN, ROLL_MAX))
     return talks
 
 
@@ -607,19 +711,69 @@ def node_bytes(t, nd, ids, widths=WIDTHS):
             b.append(len(ls))
             b += bytes(ls)
     b.append(len(nd["choices"]) | (E_END if t["esc"] == "end" else 0))
+    node = lambda v: END if v == "END" else ids[(t["name"], v)]     # noqa: E731
     for c in nd["choices"]:
         b += c["label"] + b"\0"
         for name, vals in c["ops"]:
-            code, kinds, _ = OPS[name]
-            b.append(code)
-            for k, v in zip(kinds, vals):
-                if k == "N":                # (24.11) branch's node, resolved here
-                    b.append(END if v == "END" else ids[(t["name"], v)])
-                else:
-                    b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
+            b += op_bytes(name, vals, node)
         b.append(0)
-        b.append(END if c["to"] == "END" else ids[(t["name"], c["to"])])
+        b.append(node(c["to"]))
     return bytes(b)
+
+
+def op_bytes(name, vals, node=lambda v: v):
+    """an op's bytes: its code and its operands (`v` a word, the rest a
+    byte; a roll's `L` its body, `node` resolving each outcome's next)"""
+    code, kinds, _ = OPS[name]
+    b = bytearray([code])
+    if kinds == "L":                        # (20.14) THE ROLL'S BODY: db len, db
+        body = bytearray([len(vals[1]) | (ROLL_PLACE if vals[0] else 0)])  # n | PLACE
+        for w, mods, acts, nxt in vals[1]:  # an outcome: db w, db nmods, its mods
+            body += bytes([w, len(mods)])   # (db delta, a condition op), its
+            for d, cn, cv in mods:          # actions, db 0, db next
+                body += bytes([d & 255]) + op_bytes(cn, cv)
+            for an, av in acts:
+                body += op_bytes(an, av, node)
+            body += bytes([0, node(nxt)])
+        if len(body) > 255:
+            raise SystemExit("rrtalk: a roll's body is %d bytes, past 255" % len(body))
+        return bytes(b + bytes([len(body)]) + body)
+    for k, v in zip(kinds, vals):
+        b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
+    return bytes(b)
+
+
+def op_read(b, at):
+    """an op at b[at] -> ((name, vals), at past it) - op_bytes read back"""
+    name, kinds, _ = BYCODE[b[at]]
+    at += 1
+    if kinds == "L":                        # (20.14) the roll's body
+        end = at + 1 + b[at]
+        n, at = b[at + 1], at + 2
+        outs = []
+        for _ in range(n & 7):
+            w, nm, at = b[at], b[at + 1], at + 2
+            mods, acts = [], []
+            for _ in range(nm):
+                d = b[at] - 256 if b[at] > 127 else b[at]
+                (cn, cv), at = op_read(b, at + 1)
+                mods.append([d, cn, cv])
+            while b[at]:
+                (an, av), at = op_read(b, at)
+                acts.append([an, av])
+            outs.append([w, mods, acts, b[at + 1]])
+            at += 2
+        assert at == end, "a roll's body is not its length"
+        return (name, [int(bool(n & ROLL_PLACE)), outs]), at
+    vals = []
+    for k in kinds:
+        if k == "v":
+            vals.append(b[at] | b[at + 1] << 8)
+            at += 2
+        else:
+            vals.append(b[at])
+            at += 1
+    return (name, vals), at
 
 
 def entries(talks=None, topic="STORY"):
@@ -661,17 +815,8 @@ def read_node(b, off):
         lab, at = z(at)
         ops = []
         while b[at]:
-            name, kinds, _ = BYCODE[b[at]]
-            at += 1
-            vals = []
-            for k in kinds:
-                if k == "v":
-                    vals.append(b[at] | b[at + 1] << 8)
-                    at += 2
-                else:
-                    vals.append(b[at])
-                    at += 1
-            ops.append((name, vals))
+            op, at = op_read(b, at)
+            ops.append(op)
         at += 1
         chs.append((lab, ops, b[at]))
         at += 1
@@ -705,18 +850,75 @@ def ctx_new(**kw):
              # (22.14) the RUN block (a bytearray: the sites' table and the
              # node records rrsite reads), when sites are played
              gal=None, gseed=0, here=0, visited=None, intel=None, hidden=None,
-             place="", said=None, pend=False, run=None, linked=False)
+             place="", said=None, pend=False, run=None, linked=False,
+             # (20.14) THE ROLL: the run's lanes crossed (RRRN_JUMPS, the
+             # dice's mix), kills (RRRN_KILLS) and HERE's danger tier, for
+             # ifkills / iftier; `force` outcomes (1..4) the next rolls take
+             # instead of the dice (--play's roll=N, a test's every outcome)
+             jumps=0, kills=0, tier=0, force=None)
     c.update(kw)
     if c["ship"] is None:
         c["ship"] = _RS.ship_fresh(c["cls"])
     return c
 
 
-def branch_hash(gseed, here, node):
-    """(24.11) `branch P NODE`'s byte: hi(in_hash(HERE << 8 | NODE)) - one
-    LCG step of rrgal.mix(gseed, w), as rrsite.site_seed"""
+def in_hash(gseed, k):
+    """the guest's in_hash (rrhops.inc): one LCG step of rrgal.mix(gseed, k)
+    - the word rrsite.site_seed makes of (k >> 8, k & 255)"""
     import rrsite
-    return rrsite.site_seed(gseed, here, node) >> 8
+    return rrsite.site_seed(gseed, k >> 8 & 255, k & 255)
+
+
+# THE ROLL (REGULUS-SPEC 20.14, NORMATIVE: st_troll is held to these byte for
+# byte). Each a function of its own so that a test can doctor one (a red arm)
+
+def roll_weights(c, outs):
+    """-> (the weights, each outcome's base plus the delta of every mod whose
+    condition holds, clamped to 0..255; for each the UTILITY a `fitted` mod
+    with a positive delta and its condition held names - the first - or 0)"""
+    ws, helped = [], []
+    for w, mods, _acts, _nxt in outs:
+        h = 0
+        for d, cn, cv in mods:
+            if cond(c, cn, cv):
+                w += d
+                if d > 0 and cn == "fitted" and not h:
+                    h = cv[0]
+        ws.append(min(255, max(0, w)))
+        helped.append(h)
+    return ws, helped
+
+
+def roll_key(c, place, node1):
+    """the dice's key: HERE << 8 | outcome 1's NODE (the choice's own next),
+    XOR the lanes crossed << 3 unless PLACE (the board's mix)"""
+    k = (c["here"] & 255) << 8 | node1
+    if not place:
+        k ^= (c["jumps"] << 3) & 0xFFFF
+    return k
+
+
+def roll_index(t, ws):
+    """the first outcome i with t < w[0] + .. + w[i]; none (T = 0) outcome 1"""
+    acc = 0
+    for i, w in enumerate(ws):
+        acc += w
+        if t < acc:
+            return i
+    return 0
+
+
+def roll(c, vals):
+    """THE DRAW -> (the outcome picked, 0..n-1; the utility HELPED, or 0):
+    t = (hi(in_hash(key)) x T) >> 8, T the weights' sum (0..1020)"""
+    place, outs = vals
+    ws, helped = roll_weights(c, outs)
+    if c.get("force"):
+        i = c["force"].pop(0) - 1
+    else:
+        x = in_hash(c["gseed"], roll_key(c, place, outs[0][3]))
+        i = roll_index((x >> 8) * sum(ws) >> 8, ws)
+    return i, helped[i]
 
 
 def fitmode(vals):
@@ -770,6 +972,14 @@ def cond(c, name, vals):
         return c.get("sfuel", 0) >= vals[0]
     if name == "ifplace":
         return c.get("place", False)
+    if name == "fitted":                    # (20.14) the record's, a 0 the class's stock
+        return vals[0] in _RS.util_ids(c["ship"]["cls"], c["ship"]["util"])
+    if name == "ifclass":
+        return c["ship"]["cls"] == vals[0]
+    if name == "iftier":                    # HERE's danger tier
+        return c["tier"] >= vals[0]
+    if name == "ifkills":
+        return c["kills"] >= amount(c, vals[0])
     if name in ("canmsn", "ifrep", "ifboard"):  # (24.11) the mission model's
         m = c.get("msn")
         return True if m is None else m.cond(c, name, vals)
@@ -860,9 +1070,18 @@ def act(c, name, vals):
         if name == "dock":
             c["greeted"] = True
         c["outcome"] = name
-    elif name == "branch":                  # (24.11) the place's chance: NODE
-        if branch_hash(c["gseed"], c["here"], vals[1]) < vals[0]:
-            c["goto"] = vals[1]
+    elif name == "roll":                    # (20.14) THE ROLL: an outcome picked,
+        i, h = roll(c, vals)                # the help said, its actions run (an
+        c.setdefault("rolled", []).append(i + 1)    # ending one ends them), its
+        if h:                               # node next unless one of them (a
+            c["said"] = UTILNAME[h] + HELPED    # board) named another
+        _w, _m, acts, nxt = vals[1][i]
+        for an, av in acts:
+            act(c, an, av)
+            if c["outcome"]:
+                break
+        if c.get("goto") is None:
+            c["goto"] = nxt
     elif name in ("mission", "mstep", "rep", "board", "unbar") and c.get("msn") is not None:
         c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own
@@ -986,12 +1205,12 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             continue
         trace.append(("take", key))
         c["said"] = None                    # (21.15.3: a learn's word, this choice's)
-        c["goto"] = None                    # (24.11: a branch's node)
+        c["goto"] = None                    # (20.14: a roll's outcome's node)
         c["left"] = c["maxed"] = 0          # (20.13.1: a give's units left
         for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
                 act(c, name, vals)
-        cur = ch[2] if c["goto"] is None else c["goto"]     # (a branch wins)
+        cur = ch[2] if c["goto"] is None else c["goto"]     # (a roll's wins)
         if c["outcome"] or cur == END:
             trace.append(("end", c["outcome"]))
             return c, trace
@@ -1099,15 +1318,16 @@ def check(talks=None, quiet=False, drafts=False):
             if not any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"]) for c in nd["choices"]):
                 bad.append("%s.%s: every choice has a condition (a dead end when all fail)"
                            % (t["name"], nd["name"]))
-            for c in nd["choices"]:
+            for c0 in nd["choices"]:
+                bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in roll_bad(c0, drafts)]
+            for c in [v for c0 in nd["choices"] for v in variants(c0)]:
+                # (20.14) a ROLL's choice is checked once an outcome: the
+                # choice's conditions and actions, then the outcome's, to its node
                 if c["to"] != "END" and c["to"] not in names:
                     bad.append("%s.%s: -> %s, no such node" % (t["name"], nd["name"], c["to"]))
                 for n, _ in c["ops"]:
                     if not OPS[n][2] and not drafts:
                         bad.append("%s.%s: op %s is RESERVED (no guest code)" % (t["name"], nd["name"], n))
-                for n, v in c["ops"]:               # (24.11) branch's NODE
-                    if n == "branch" and v[1] != "END" and v[1] not in names:
-                        bad.append("%s.%s: branch -> %s, no such node" % (t["name"], nd["name"], v[1]))
                 if any(n == "mission" for n, _ in c["ops"]) and not any(
                         n == "canmsn" for n, _ in c["ops"]):
                     bad.append("%s.%s: mission without its canmsn" % (t["name"], nd["name"]))
@@ -1174,15 +1394,14 @@ def check(talks=None, quiet=False, drafts=False):
             if x in seen or x == "END" or x not in names:
                 continue
             seen.add(x)
-            todo += [c["to"] for c in names[x]["choices"]]
-            todo += [v[1] for c in names[x]["choices"] for n, v in c["ops"] if n == "branch"]
+            todo += [v["to"] for c in names[x]["choices"] for v in variants(c)]
         for nd in t["nodes"]:
             if nd["name"] not in seen:
                 bad.append("%s.%s: unreachable" % (t["name"], nd["name"]))
-        ends = {"END"}                          # a way out from every node
-        for _ in range(len(names) + 1):
+        ends = {"END"}                          # a way out from every node (a
+        for _ in range(len(names) + 1):         # roll's: every outcome's)
             for nd in t["nodes"]:
-                if any(c["to"] in ends for c in nd["choices"]):
+                if any(all(v["to"] in ends for v in variants(c)) for c in nd["choices"]):
                     ends.add(nd["name"])
         for nd in t["nodes"]:
             if nd["name"] not in ends:
@@ -1221,7 +1440,92 @@ def check(talks=None, quiet=False, drafts=False):
             print("  %-10s %2d nodes %5d bytes, %4d words, %3d of structure (%d choices, %d ops)" % (
                 t["name"], len(mine), sum(x[3] for x in mine), sum(x[4] for x in mine),
                 sum(x[3] - x[4] for x in mine), sum(x[5] for x in mine), sum(x[6] for x in mine)))
+        for x in roll_table(talks):             # (20.14) each roll's base odds
+            print(x)
     return rep
+
+
+def variants(c):
+    """(20.14) a choice as --check walks it: itself; a ROLL's, one choice an
+    outcome - the choice's ops before the roll, then the outcome's actions,
+    to the outcome's node"""
+    rl = [v for n, v in c["ops"] if n == "roll"]
+    if not rl or not rl[-1][1]:
+        return [c]
+    pre = [(n, v) for n, v in c["ops"] if n != "roll"]
+    return [dict(label=c["label"], ops=pre + [tuple(a) for a in acts], to=nxt)
+            for _w, _m, acts, nxt in rl[-1][1]]
+
+
+def roll_bad(c, drafts=False):
+    """(20.14) a choice's ROLL refused: not the LAST op, past one, 2..4
+    outcomes, the choice's next not outcome 1's, a mod not ONE condition or
+    past two, an outcome op a condition, outcome 1 never pickable (base 0,
+    no positive mod), an outcome `take` (it cannot be greyed), an action
+    that ENDS the talk before the roll, a body past 255 bytes"""
+    out = []
+    names = [n for n, _ in c["ops"]]
+    if "roll" not in names:
+        return out
+    if names.count("roll") > 1 or names[-1] != "roll":
+        out.append("%s: a roll is the choice's LAST op, and its only one" % shown(c["label"]))
+    place, outs = [v for n, v in c["ops"] if n == "roll"][0]
+    if not ROLL_MIN <= len(outs) <= ROLL_MAX:
+        out.append("%s: a roll has %d..%d outcomes, not %d" % (shown(c["label"]), ROLL_MIN,
+                                                                ROLL_MAX, len(outs)))
+        return out
+    if c["to"] != outs[0][3]:
+        out.append("%s: the choice's next is outcome 1's" % shown(c["label"]))
+    if any(n in ENDS for n in names):
+        out.append("%s: an action ends the talk before the roll" % shown(c["label"]))
+    for k, (w, mods, acts, _nxt) in enumerate(outs, 1):
+        if len(mods) > ROLL_MODS:
+            out.append("%s: outcome %d has %d mods, %d at most" % (shown(c["label"]), k, len(mods),
+                                                                   ROLL_MODS))
+        for d, cn, _cv in mods:
+            if cn not in OPS or OPS[cn][0] >= 0x20:
+                out.append("%s: outcome %d's mod %s is not a condition" % (shown(c["label"]), k, cn))
+            elif not OPS[cn][2] and not drafts:
+                out.append("%s: outcome %d's mod %s is RESERVED (no guest code)" % (
+                    shown(c["label"]), k, cn))
+            if not 1 <= abs(d) <= 127:
+                out.append("%s: outcome %d's delta %d" % (shown(c["label"]), k, d))
+        for an, _av in acts:
+            if OPS[an][0] < 0x20 or an == "roll":
+                out.append("%s: outcome %d's op %s is a condition (or a roll)" % (
+                    shown(c["label"]), k, an))
+            if an == "take":
+                out.append("%s: outcome %d takes (an outcome cannot be greyed: need on the "
+                           "choice)" % (shown(c["label"]), k))
+        if k == 1 and w == 0 and not any(d > 0 for d, _, _ in mods):
+            out.append("%s: outcome 1 can never be picked (base 0, no positive mod)"
+                       % shown(c["label"]))
+    try:
+        if len(op_bytes("roll", [place, outs], lambda v: 0)) > 257:
+            raise SystemExit
+    except SystemExit:
+        out.append("%s: a roll's body past 255 bytes" % shown(c["label"]))
+    return out
+
+
+def roll_table(talks):
+    """(20.14) --check's print: each roll's outcomes and their BASE odds (the
+    mods unapplied) - the share of the 256 dice values each one takes"""
+    out = []
+    for t in talks:
+        for nd in t["nodes"]:
+            for c in nd["choices"]:
+                for n, v in c["ops"]:
+                    if n != "roll":
+                        continue
+                    ws = [o[0] for o in v[1]]
+                    tt = sum(ws) or 1
+                    out.append("  roll %s.%s %-18s %s%s" % (
+                        t["name"], nd["name"], shown(c["label"]),
+                        ", ".join("%s %d%%%s" % (o[3], round(100 * o[0] / tt),
+                                                 "*" * len(o[1])) for o in v[1]),
+                        "  (PLACE)" if v[0] else ""))
+    return out
 
 
 def emit_inc(talks=None):
@@ -1243,6 +1547,8 @@ def emit_inc(talks=None):
          "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
          "RRTK_WCARGO equ %d" % REASONS.index(MCARGO_WHY),
          "RRTK_VFIT equ %d" % V_FIT,            # (20.13.1) an amount's INSTALL mode
+         "RRTK_UITEM equ %d" % U_ITEM,          # (20.14) a utility's item: its id + this
+         "RRTK_RPLACE equ %d" % ROLL_PLACE,     # (20.14) a roll's count byte: PLACE
          "RRTK_WMADE equ 255"]                  # rrtk_why: a requirement's reason, made
     for t in talks:
         L.append("RRTK_%s equ %d" % (t["name"], ids[(t["name"], t["nodes"][0]["name"])]))
@@ -1272,8 +1578,10 @@ def emit_data(talks=None):
     L.append("rrtk_bgtalk:                ; a background's backstory: talk STORY<n>'s start")
     L.append("    db " + ", ".join(str(START("STORY%d" % bg)) for bg in range(rrship.BG_N)))
     L.append("RRTK_NBG equ %d" % rrship.BG_N)
-    L.append("rrtk_olen:                  ; an op's operand bytes, by code 1..%02Xh" % max(BYCODE))
-    L.append("    db " + ", ".join(str(sum(2 if x == "v" else 1 for x in BYCODE[c][1]) if c in BYCODE else 0)
+    L.append("rrtk_olen:                  ; an op's operand bytes, by code 1..%02Xh;" % max(BYCODE))
+    L.append("                            ; 0FFh a LENGTH byte and that many follow (20.14)")
+    L.append("    db " + ", ".join(str(255 if c in BYCODE and BYCODE[c][1] == "L" else
+                                         sum(2 if x == "v" else 1 for x in BYCODE[c][1]) if c in BYCODE else 0)
                                      for c in range(1, max(BYCODE) + 1)))
     conds = sorted(c for c in BYCODE if c < 0x20)
     L.append("rrtk_why:                   ; a condition's reason (rrtk_whys' n), by code 1..%02Xh;"
@@ -1309,8 +1617,10 @@ def selfcheck():
         for nd in t["nodes"]:
             r = nodes[t["topic"]][ids[(t["name"], nd["name"])]]
             assert [c[0] for c in r["choices"]] == [c["label"] for c in nd["choices"]]
-            assert [c[1] for c in r["choices"]] == [[(n, list(v)) for n, v in c["ops"]]
-                                                    for c in nd["choices"]]
+            node = lambda v: END if v == "END" else ids[(t["name"], v)]     # noqa: E731
+            assert [c[1] for c in r["choices"]] == [
+                [(n, [v[0], [[w, m, a, node(x)] for w, m, a, x in v[1]]] if n == "roll" else list(v))
+                 for n, v in c["ops"]] for c in nd["choices"]], (t["name"], nd["name"])
     for b in (b"ABC DEF", bytes([T_V0]) + b" CREDITS NOW OR WE OPEN FIRE", b"X" * 60):
         for w in WIDTHS:
             ls = wrap(b, w)
@@ -1320,7 +1630,21 @@ def selfcheck():
                 pos += n + (1 if pos + n < len(b) and b[pos + n] == 32 else 0)
             assert pos == len(b) and max(cells) <= w, (b, w, ls)
     import copy
+
+    def rolled(t):                      # (20.14) the first ROLL choice's ops
+        return next(c["ops"] for x in t for nd in x["nodes"] for c in nd["choices"]
+                    if any(n == "roll" for n, _ in c["ops"]))
+
+    def outs(t):
+        return [v for n, v in rolled(t) if n == "roll"][0][1]
     for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(to="NOWHERE"), "no such node"),
+                     (lambda t: rolled(t).append(("greet", [])), "LAST op"),
+                     (lambda t: outs(t)[1][1].__setitem__(0, [8, "leave", []]),
+                      "is not a condition"),
+                     (lambda t: outs(t)[1][2].append(("ifcr", [0])), "is a condition"),
+                     (lambda t: outs(t)[1][2].append(("take", [1, 1])), "cannot be greyed"),
+                     (lambda t: outs(t)[0].__setitem__(slice(0, 2), [0, []]), "never be picked"),
+                     (lambda t: outs(t).__delitem__(slice(1, None)), "outcomes, not 1"),
                      (lambda t: t[0]["nodes"][0]["choices"].clear(), "dead end"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("spawn", [1])),
                       "RESERVED"),
@@ -1591,7 +1915,7 @@ def selfcheck():
             raise AssertionError("a red arm passed: " + src)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
-    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms, the "
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms and the roll's six, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
           "the ship's upgrades, the intel (21.15.3), the sites (22.14) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
@@ -1656,8 +1980,10 @@ def main():
                 for row in rows:
                     print("   |%s|" % row.ljust(FORMS[form]["cells"]))
     if a.play:
-        keys = [k if k == "esc" else int(k) for k in a.play[1:]]
-        c, tr = play(a.play[0], keys, ctx_new(credits=1000, v=[300, 0], hold=[(1, 2)]))
+        keys = [k if k == "esc" else int(k) for k in a.play[1:] if not k.startswith("roll=")]
+        force = [int(k[5:]) for k in a.play[1:] if k.startswith("roll=")]   # (20.14)
+        c, tr = play(a.play[0], keys, ctx_new(credits=1000, v=[300, 0], hold=[(1, 2)],
+                                              force=force or None))
         for x in tr:
             print(x)
         print({k: c[k] for k in ("credits", "hold", "flags", "greeted", "outcome")})

@@ -47,8 +47,16 @@ text SYSTEM NEAR HERE BEFORE THE FEDS CAME CALLING. HE WON'T BE BACK FOR
 text IT. NOT FOR TEN YEARS, ANYWAY.
 para
 text THE BEARING'S {0} CREDITS. GOES TO HIS FAMILY. MOSTLY.
-choice BUY THE BEARING : ifcr $0; cansite STASH near 2; takecr $0; site STASH near 2 known -> SOLD
+choice BUY THE BEARING : ifcr $0; cansite STASH near 2; takecr $0 -> ROLL
+roll 208 : site STASH near 2 known -> SOLD
+roll 48 -> STALE
 choice NOT INTERESTED : leave -> END
+
+node STALE
+who pilot
+text AH. THE BEARING'S... A BIT OLD. TURNS OUT HE TOLD HIS COUSIN TOO, AND
+text HIS COUSIN TALKS. NO REFUNDS. UNION RULES.
+choice CLOSE CHANNEL : leave -> END
 
 node SOLD
 who pilot

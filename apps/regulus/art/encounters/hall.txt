@@ -70,7 +70,15 @@ text THIS IS A DISGRACE. WE DUEL NOW!
 para
 text UNLESS YOU HAVE A CRATE OF FOOD. FIGHTING ON A FULL STOMACH IS RUDE.
 choice FEED HIM : need FOOD 1; take FOOD 1 -> FED
-choice WE DUEL : fight -> END
+choice WE DUEL -> ROLL
+roll 208 : fight -> END
+roll 48 [+80 ifkills 12] -> BOAST
+
+node BOAST
+who pilot
+text YOU WISH TO DUEL {NAME}?! HA! SUCH BOLDNESS! THE SAGAS WILL SAY WE
+text FOUGHT AND BOTH WON. NOW GO, BEFORE I CHANGE MY MIND.
+choice GO IN GLORY : leave -> END
 
 node FED
 who pilot

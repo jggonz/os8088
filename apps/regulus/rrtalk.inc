@@ -795,7 +795,8 @@ st_tskops:
     inc si
     ret
 
-; st_topnd - ES:SI at an op -> SI past it and its operands (rrtk_olen)
+; st_topnd - ES:SI at an op -> SI past it and its operands (rrtk_olen; its
+; 0FFh: a LENGTH byte and that many, a ROLL's body - 20.14). Clobbers BX
 st_topnd:
     mov bl, [es:si]
     inc si
@@ -803,6 +804,13 @@ st_topnd:
     ja .x
     xor bh, bh
     mov bl, [rrtk_olen + bx - 1]
+    inc bl                      ; (0FFh: the length, and the byte that
+    jnz .n                      ; holds it)
+    mov bl, [es:si]
+    inc bx
+    inc bx
+.n:
+    dec bx
     add si, bx
 .x:
     ret
@@ -984,7 +992,7 @@ st_ttake:
     mov byte [st_twhy], 1
     ret
 .act:
-    mov byte [st_tgoto], RRTK_END   ; (24.11: a branch's node, none)
+    mov byte [st_tgoto], RRTK_END   ; (24.9: a board's node, none)
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
                                 ; 20.13.2: 2 an upgrade at its max; 21.15.3:
                                 ; 4 a learn's word in st_s_tlrn)
@@ -992,6 +1000,11 @@ st_ttake:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
     jz .nx
+    cmp al, RRTO_ROLL           ; (20.14) THE ROLL, the last: on with the
+    jne .a1                     ; outcome's actions, its 0 and its next
+    call st_troll               ; as the choice's own
+    jmp short .a
+.a1:
     push si
     call st_tact
     pop si
@@ -1000,7 +1013,7 @@ st_ttake:
     call st_topnd
     jmp short .a
 .nx:
-    mov al, [st_tgoto]          ; THE NEXT: a branch's node (24.11), END, or
+    mov al, [st_tgoto]          ; THE NEXT: a board's node (24.9), END, or
     cmp al, RRTK_END            ; the node
     jne .go
     mov al, [es:si + 1]
@@ -1062,14 +1075,7 @@ st_tconds:
     jz .ok
     cmp al, 20h
     jae .ok
-    mov [st_top], al
-    mov bx, [es:si + 1]         ; (the operand, a word or a byte; a
-    call st_tdx                 ; resource's amount after its byte)
-    push si
-    push es
-    call st_tcond
-    pop es                      ; (ES: MODELS again - st_tcond's is STATE)
-    pop si
+    call st_tcone
     jc .f
     call st_topnd
     jmp short .l
@@ -1091,6 +1097,168 @@ st_tconds:
     ret
 .ok:
     clc
+    ret
+
+; st_tcone - ES:SI at a CONDITION (MODELS), AL its code: tested -> CF=1 it
+; fails ([st_top] its code). Keeps SI ES; clobbers the rest but DS
+st_tcone:
+    mov [st_top], al
+    mov bx, [es:si + 1]         ; (the operand, a word or a byte; a
+    call st_tdx                 ; resource's amount after its byte)
+    push si
+    push es
+    call st_tcond
+    pop es                      ; (ES: MODELS again - st_tcond's is STATE)
+    pop si
+    ret
+
+; st_troll - (REGULUS-SPEC 20.14) ES:SI at a ROLL (MODELS): its outcomes
+; WEIGHED - the base and the delta of each mod whose condition holds
+; (st_tcone), clamped 0..255 - the dice drawn and one PICKED, as rrtalk.roll:
+; t = (hi(in_hash(HERE << 8 | outcome 1's node, XOR jumps << 3 unless
+; PLACE)) x T) >> 8, the first outcome whose running sum passes t (T = 0:
+; outcome 1) -> ES:SI at its actions (they, their 0 and its next follow, as
+; a choice's do). A `fitted` mod with a positive delta held on the outcome
+; picked: NAME HELPED, said in the foot (st_s_tlrn, st_tleft 4). Clobbers
+; all but DS ES
+st_troll:
+    mov bl, [es:si + 1]         ; the key's node: the choice's own next,
+    xor bh, bh                  ; past the body and the choice's 0
+    mov al, [es:si + bx + 3]
+    mov [st_rnd], al
+    mov al, [es:si + 2]         ; n | PLACE
+    mov [st_rfl], al
+    and al, 7
+    mov [st_rn], al
+    add si, 3
+    push si                     ; (outcome 1)
+    xor ax, ax
+    mov [st_rT], ax
+    mov di, st_rw
+.o:                             ; THE WEIGHTS: AX the base (AH 0)
+    mov al, [es:si]
+    mov [st_rwk], ax
+    mov byte [di + 4], 0        ; (st_rhl: no help yet)
+    mov cl, [es:si + 1]         ; its mods
+    inc si
+    inc si
+.m:
+    or cl, cl
+    jz .mx
+    inc si                      ; (past the delta: its condition)
+    mov al, [es:si]
+    push cx
+    push di
+    call st_tcone                 ; CF=1 it fails
+    pop di
+    pop cx
+    mov al, [es:si - 1]         ; the delta, added while it holds
+    jc .mn
+    cbw
+    add [st_rwk], ax
+    or al, al
+    jle .mn
+    cmp byte [es:si], RRTO_FITTED   ; a raise by a utility: the first, the
+    jne .mn                     ; help this outcome would say
+    cmp byte [di + 4], 0
+    jne .mn
+    mov al, [es:si + 1]
+    mov [di + 4], al
+.mn:
+    call st_topnd
+    dec cl
+    jmp short .m
+.mx:
+    mov ax, [st_rwk]            ; at 0..255
+    or ax, ax
+    jns .c1
+    xor ax, ax
+.c1:
+    or ah, ah
+    jz .c2
+    mov ax, 255
+.c2:
+    mov [di], al
+    add [st_rT], ax
+    inc di
+    call st_tskops              ; past its actions and their 0...
+    inc si                      ; ...and its next
+    mov ax, di
+    sub ax, st_rw
+    cmp al, [st_rn]
+    jb .o
+    mov es, [rr_ctx + RRC_STATE]    ; THE DICE
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    mov al, [st_rnd]
+    test byte [st_rfl], RRTK_RPLACE
+    jnz .pl
+    mov dx, [es:RRST_RUN + RRRN_JUMPS]  ; (the board's mix: a later visit
+    mov cl, 3                   ; can differ, this one cannot)
+    shl dx, cl
+    xor ax, dx
+.pl:
+    call in_hash
+    mov al, ah
+    xor ah, ah
+    mul word [st_rT]            ; t = hi x T >> 8
+    mov al, ah
+    mov ah, dl
+    xor bx, bx                  ; THE PICK: BX the outcome, CX the sum
+    xor cx, cx
+    xor dh, dh
+.p:
+    mov dl, [st_rw + bx]
+    add cx, dx
+    cmp ax, cx
+    jb .pk
+    inc bx
+    cmp bl, [st_rn]
+    jb .p
+    xor bx, bx                  ; (T = 0: outcome 1)
+.pk:
+    pop si
+    mov es, [rr_ctx + RRC_MODELS]
+    mov dl, bl
+    mov al, [st_rhl + bx]       ; HELPED: the utility's name (its item's),
+    or al, al                   ; said on the next node
+    jz .wk
+    push si
+    push es
+    add al, RRTK_UITEM
+    mov bl, al
+    call st_item                ; (DS:SI its record: the name, 10 cells)
+    push ds
+    pop es
+    mov di, st_s_tlrn
+    mov cx, 10
+    cld
+    call st_tneed.cp1
+    mov si, st_s_thlp
+    mov cx, ST_THLPN
+    rep movsb
+    or byte [st_tleft], 4
+    pop es
+    pop si
+.wk:                            ; ON TO IT: DL outcomes passed, then its
+    call .hd                    ; header and mods
+    or dl, dl
+    jz .x
+    call st_tskops
+    inc si
+    dec dl
+    jmp short .wk
+.hd:                            ; (ES:SI at an outcome -> at its actions)
+    mov cl, [es:si + 1]
+    inc si
+    inc si
+.h:
+    or cl, cl
+    jz .x
+    inc si
+    call st_topnd
+    dec cl
+    jmp short .h
+.x:
     ret
 
 ; st_tcond - AL = a condition, BX = its operand (a word, or BL a byte; a
@@ -1189,14 +1357,14 @@ st_tcond:
     cmc
     ret
 .c7g:
+    mov es, [rr_ctx + RRC_STATE]
     cmp al, RRTO_IFFUEL         ; (23.8, 23.16.3) IFFUEL n: SUBSPACE fuel
     jne .c8                     ; >= n units
-    mov es, [rr_ctx + RRC_STATE]
     cmp [es:RRST_NAV + FNV_SFUEL], bl
     ret                         ; (CF: below)
 .c8:
     cmp al, RRTO_IFSVC
-    jne .ok
+    jne .c7h
     test [st_tsvn], bl
     jnz .no
 .ok:
@@ -1205,6 +1373,46 @@ st_tcond:
 .no:
     stc
     ret
+.c7h:
+    cmp al, RRTO_IFKILLS        ; (20.14) IFKILLS v: the run's kills >= v
+    jne .c7i
+    call st_tval
+    cmp [es:RRST_RUN + RRRN_KILLS], ax
+    ret                         ; (CF: below)
+.c7i:
+    cmp al, RRTO_IFTIER         ; (20.14) IFTIER n: HERE's danger tier >= n
+    jne .c7j
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    call ms_tier
+    cmp cl, bl
+    ret                         ; (CF: below)
+.c7j:
+    cmp al, RRTO_IFCLASS        ; (20.14) IFCLASS c: the ship's class is c
+    jne .c7k
+    cmp [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS], bl
+    jne .no
+    ret                         ; (CF=0: equal)
+.c7k:
+    cmp al, RRTO_FITTED         ; (20.14) FITTED u: a utility slot flies u -
+    jne .ok                     ; the record's, its 0 the class's stock
+    mov dl, bl                  ; (rd_cutil, as derive reads it; 0FFh
+                                ; none). Another (reserved): passes
+    mov bl, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    xor bh, bh
+    shl bx, 1
+    xor si, si
+.fl:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + si]
+    or al, al
+    jnz .fr
+    mov al, [rd_cutil + bx + si]
+.fr:
+    cmp al, dl
+    je .ok
+    inc si
+    cmp si, 2
+    jb .fl
+    jmp short .no
 
 ; st_tdx - ES:SI at an op -> DX = the word at its operand's second byte (a
 ; resource's amount), $0 / $1 resolved (REGULUS-SPEC 23.16.1: a good's or
@@ -1426,8 +1634,6 @@ st_tact:
     je st_tmsn
     cmp al, RRTO_MSTEP
     je st_tmstep
-    cmp al, RRTO_BRANCH
-    je st_tbranch
     cmp al, RRTO_BOARD          ; (24.9) BOARD N
     je st_tbrd
     cmp al, RRTO_REP            ; (24.10) REP F D
@@ -2177,20 +2383,6 @@ st_tmstep:
     call ms_end
     jmp short st_tmsn.x
 
-; st_tbranch - (24.11) BRANCH P NODE, BL = P, BH = NODE: hi(in_hash(HERE <<
-; 8 | NODE)) < P - the talk goes on to NODE (st_tgoto). CF=0
-st_tbranch:
-    mov ah, [es:RRST_RUN + RRRN_NODE]
-    mov al, bh
-    push bx
-    call in_hash
-    pop bx
-    cmp ah, bl
-    jae .x
-    mov [st_tgoto], bh
-.x:
-    clc
-    ret
 
 ; st_tmpend - (24.9) `canmsn 0` / `mission 0`: THE PENDING OFFER (st_bk,
 ; `board N`'s) into the offer's cells as ms_offer leaves them ([ms_pi],
@@ -2581,9 +2773,18 @@ st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
 st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
 st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most
+st_s_thlp:  db ' HELPED', 0     ; (20.14: a utility that raised a roll's pick)
+ST_THLPN    equ $ - st_s_thlp
+st_rw:      times 4 db 0        ; (20.14) THE ROLL: each outcome's weight,
+st_rhl:     times 4 db 0        ;   the utility that raised it (0 none),
+st_rT:      dw 0                ;   their sum, the one being weighed,
+st_rwk:     dw 0
+st_rnd:     db 0                ;   the key's node, the count byte, n
+st_rfl:     db 0
+st_rn:      db 0
 st_tmk:     db 0FFh             ; (24.11) THE TALK'S MISSION: a slot, 0FFh none,
 st_tmst:    db 0                ;   an mstep (or a mission) taken,
-st_tgoto:   db RRTK_END         ;   a branch's node,
+st_tgoto:   db RRTK_END         ;   a board's OFFER node,
 st_tmwhy:   db 0                ;   canmsn's grey
 ST_BELN     equ 16              ; (24.9) eligible headers at most
 ST_BROW     equ RRTK_BCELLS + 2 ; a label's bytes
