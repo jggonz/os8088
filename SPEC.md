@@ -260745,6 +260745,22 @@ the block (`W16LM_RTAB`).
   `W16SEG`'s call). No new claim: the store is the one the thunks already
   held, with 64 rows where it had 32.
 
+##### 124.34.1.2 A library's DGROUP grows by moving
+
+A library's DGROUP is a FIXED block (§124.23.4), and §124.25.19's grow of
+a full local heap asked `GlobalReAlloc` for it with no flags: in place or
+not at all. `WPCSHAR1.DLL`'s heap starts at 26 KB with every block around
+it taken. On the arm, when the heap's selector is the block's own handle
+descriptor - which `w16_pblk` hands every library's DGROUP, and which
+follows the block when it moves - `w16s_lgrow` asks with `GMEM_MOVEABLE`
+(`w16_lkmove` shifted left once: the flag is 2), so the block may move
+like a moveable one, its locks notwithstanding. The library's DS still
+names it afterwards. Seen at WordPerfect's start: `WPCSHAR1.DLL`'s DGROUP
+grew 26 KB -> 27 -> 36 -> 46 -> 60 -> 64 KB, the last grow a move to a
+new handle, and the library went on allocating in the same DS until the
+heap was 64 KB. Real mode is unchanged: there no locked block moves.
+Cost: part 9 +5 bytes.
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
