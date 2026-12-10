@@ -299,9 +299,10 @@ def pickable():
     adapter (or PICK_EXEMPT)."""
     import rrprops as P
     import rrmodel as RM
+    import rrmsn                # (24.4.5) a MISSION SITE's MS_MODEL is picked too
     ids = sorted(set(STATION_MODEL) | {f for f in FACTION_STATION if f} |
                  {v for k in (N.K_BELT, N.K_GATE, N.K_BEACON, N.K_WRECK, N.K_COMET)
-                  for v in KIND_MODEL[k]} | set(DERELICT_MODEL))
+                  for v in KIND_MODEL[k]} | set(DERELICT_MODEL) | set(rrmsn.SITE_MODELS))
 
     def costs(nm):
         return [P.stats(nm, ad)[:2] for ad in ('cga', 'herc', 'planar16')]
@@ -3774,7 +3775,7 @@ def selfcheck(nseeds=200, ngal=64):
     picks, base = pickable()
     bad = [p[1] for p in picks if not p[4]]
     assert not bad, 'a pickable model over the station\'s cost: %s' % bad
-    assert set(p[0] for p in picks) >= {3, 17, 18, 19, 21, 22, 23, 24, 25}
+    assert set(p[0] for p in picks) >= {3, 17, 18, 19, 21, 22, 23, 24, 25, 27, 28}
     import rrprops as _P
     assert any(m > bm or w > bw for (m, w), (bm, bw) in
                zip([_P.stats('rock1', ad)[:2] for ad in ('cga', 'herc', 'planar16')], base)), \

@@ -26190,7 +26190,7 @@ seed and the node's roll, 22.5 - nothing stored but its state) or a
 RUN-TIME site (a record in the run, 22.4, made by a talk's outcome or a
 mission, 22.7).
 
-### 22.2 The kinds (`rrsite.KINDS`; ids are stable, 12-15 reserved)
+### 22.2 The kinds (`rrsite.KINDS`; ids are stable, 13-15 reserved)
 
 | id | kind | list name | scan word | POI kind, model | LOUD | payload on arrival (22.10) |
 |---|---|---|---|---|---|---|
@@ -26205,8 +26205,13 @@ mission, 22.7).
 | 9 | STASH | `STASH` | `SMUGGLERS CACHE` | BEACON, the pod (4) | no | HIGH VALUE: a TALK that gives trade goods; held by SCALLYWAGS |
 | 10 | DEPOT | `STORES` | `FACTION DEPOT` | BEACON, the beacon (18) | yes | HIGH VALUE: a TALK that gives supplies (a faction's) |
 | 11 | RICH ROCK | `RICHVEIN` | `RICH ORE` | BELT, rock2 (19), the rocks form | no | HIGH VALUE: the MINE take, doubled |
+| 12 | MISSION | `MISSION` | `MISSION` | WRECK, the step's `MS_MODEL` (the seed's low byte, 24.4.5) | - | none: a MISSION STEP's place (24.6) |
 
-A kind of 6 or more is HIGH VALUE (`rrsite.HV_FIRST`). LOUD means the site
+Kind 12 (`SK_MSN`, `RR_ABI` 150) is **never generated**: no node's census,
+scan, learning or `site` op makes one (`rrsite.NGEN` 11, the guest's
+`SI_NKIND`); only a mission's placement does (24.4.5), KNOWN at once, and
+its talk, threat and payload are the step's. A kind of 6 or more is HIGH
+VALUE (`rrsite.HV_FIRST`). LOUD means the site
 announces itself: it is KNOWN the moment the ship enters its system
 (22.9). The pod (R3D's own model) stands for a place with no structure -
 a buoy, a crate, an escape capsule - and, being R3D's own, leaves the ONE
@@ -28370,7 +28375,7 @@ record's RUN part is 96..829.)*
 |---|---|---|
 | 0 | `ML_SET` | the header's set id; **0: the slot is free** (the base set, id 0, has no records) |
 | 1 | `ML_HDR` | the header's POOL INDEX (23.14.3); step k's is `ML_HDR` + k. The roll is a pure function of the galaxy seed and the pack, so a CONTINUE finds the same index; the set id is the check - an index whose set's id is not `ML_SET` (the pack changed) drops the entry silently |
-| 2 | `ML_STATE` | bits 0-2 the step (1..6); bit 3 CARGO (crates given); bit 4 SITE (the step owns run-time site record `ML_TPOI`); bit 5 RESOLVED (`ML_TPOI` is the place); bit 6 FIRED (the step's talk has opened); bit 7 ANY (the step fires at the first arrival at any unvisited place of its node) |
+| 2 | `ML_STATE` | bits 0-2 the step (1..6); bit 3 CARGO (crates given); bit 4 SITE (a MISSION SITE step, 24.4.5: with RESOLVED it owns run-time site record `ML_TPOI`, with ANY none was free); bit 5 RESOLVED (`ML_TPOI` is the place); bit 6 FIRED (the step's talk has opened); bit 7 ANY (the step fires at the first arrival at any unvisited place of its node) |
 | 3 | `ML_GNODE` | the giver's node |
 | 4 | `ML_GPOI` | the giver's station POI; 0FFh an encounter's |
 | 5 | `ML_TNODE` | the step's node |
@@ -28440,7 +28445,9 @@ so a step on another node keeps its ordinal.
   encounter's talk), else 0FFh - **any station of the node whose holder is
   the step's `sfac`, or any station when `sfac` is 0** - matched by STN at
   the dock (24.6, M4); never by the visited bit;
-- **SITE** steps: see 24.4.5 (M2: ANY, with SITE marked);
+- **SITE** steps are RESOLVED at placement too: their place is a MISSION
+  SITE (24.4.5), `ML_TPOI` its run-time record; ANY of its classes when
+  the site table was full;
 - **every other step** is resolved by NAV the first time an entry is asked
   for at the step's node (`ne_entry` -> `ne_mfind` -> `ne_mres`, at an
   arrival or a jump's departure): the candidates are the system's POIs
@@ -28449,19 +28456,54 @@ so a step on another node keeps its ordinal.
   `rrmsn.py` has no resolution of its own (it is a function of the visited
   bits at that moment); the rows hold the guest's against 23.5's rules.
 
-**24.4.5 MISSION SITES** (site kind 12, `SK_MSN`): a run-time site record
-(22.4) made by the placement: the step's node, the giver's faction, the
-payload the slot, the seed `MS_MODEL`. Its POI is WRECK-kind (22.3) whose
-MODEL is the seed's low byte - how unused models become content (the
-corvette 28, the lancer 27, the derelicts 50-52 outside a wreck's form).
-It is KNOWN at once (a mission says where) and RELEASED (its record freed)
-when its step moves on or its mission ends. No free record: step 1
-greys NO PLACE FOR IT; a mid-chain SITE step falls back to ANY.
-**NOT BUILT in M2 (a departure, recorded in the plan)**: kind 12 is not a
-site kind yet, so a SITE step is placed `MLS_ANY | MLS_SITE` and waits at
-ANY place of its classes - which is why m2's and m4's SITE steps carry
-places (a belt, a wreck or a planet; a sun, a planet or a nebula). The
-SITE bit is kept so the site wave can find them.
+**24.4.5 MISSION SITES** (BUILT, `RR_ABI` 150; `rrmsn.Run.site_make`,
+`site_release`; the guest's `ms_snew`, `ms_sfree`). A step whose
+`MS_FLAGS` has SITE names a place MADE FOR IT: when `ms_put` places the
+step (an accept, an advance) it takes the site table's first FREE run-time
+record (22.4: kind byte 0) and writes
+
+| byte | |
+|---|---|
+| +0 | the step's node (`ML_TNODE`) |
+| +1 | `SK_MSN` 12, state KNOWN (`4Ch`): a mission says where |
+| +2 | the giver's node's holder (`ms_gfac`) |
+| +3 | the payload: the SLOT |
+| +4..5 | the seed: `in_hash((node << 8 \| step << 3 \| slot) ^ 4000h)`'s high byte (`MS_SSALT`, `rrmsn.msite_seed`), the step's `MS_MODEL` the low |
+
+The entry is `MLS_SITE | MLS_RES`, `ML_TPOI` the record (0-7), and the
+link's `RRSL_SITE` asks `RRSIQ_SHOW`, so a site made at HERE's node is
+appended at once (22.8); elsewhere it is appended at the entry like any
+KNOWN site (22.9). Its POI (22.3) is WRECK-kind with the step's
+`MS_MODEL` as its model - one of `rrmsn.SITE_MODELS` (the beacon 18,
+rock2 19, the wreck 21, the lancer 27, the corvette 28, the derelicts
+50-52), each drawn at or under the built-in station's cost at the dock
+(18.7; `rrmsn.check_mission` refuses any other) - its site byte 12 and its
+id `80h | record`. Deterministic: the same run, mission and draws make the
+same site in the same record at the same place (22.6's anchor and
+placement off its seed).
+
+**It fires there and only there**: `ne_mfind` matches a SITE step against
+a POI only when that POI is a LIVE `SK_MSN` site (`ne_msp`: SPENT clear)
+whose id is `80h | ML_TPOI` - never by class, never by an index. Its WHERE
+YOU HAVE BEEN bit is no answer while the record is KNOWN (the POI's index
+may have been another site's on an earlier visit): `ne_entry` looks past a
+set bit for a live mission site whose record is below VISITED, and obeys
+it once the arrival has made the record VISITED.
+
+**Released** - its record FREED (kind byte 0) - when its step moves on
+(`ms_put` releases the step before's site first) and when its mission
+ends DONE, FAILED, LAPSED, CANCELLED or ABANDONED (`ms_end`, 24.7). If its
+POI is in HERE's record it is SPENT there at once (22.10: the map's
+diamond in `NVC_LAB`, no arrival) and the recording is LOST (22.11): the
+segment's record changed under it. A released site elsewhere simply is not
+appended again.
+
+**No free record**: step 1 greys NO PLACE FOR IT (`ms_offer`, `canmsn`,
+the board); a mid-chain SITE step is placed `MLS_SITE | MLS_ANY` and
+waits at ANY POI of its classes (24.4.4) - which is why a SITE step must
+still carry place classes. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
+derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
+28), both `atonce`.
 
 ### 24.5 THE ENDGAME slot (CONTRACT, M6)
 
@@ -28520,7 +28562,8 @@ a KILL step's ship lives is its ship gone, not killed: FAILED.
 | ABANDONED | the log page's Del, `ABANDON? Y/N` | none | - |
 
 **Every ending** frees the slot, takes every `I_MSN<slot>` out of the hold
-(the SWEEP) and frees the step's site record. NAV's notes go out as the
+(the SWEEP) and RELEASES the step's MISSION SITE (24.4.5: its record
+freed, its POI SPENT if it is in HERE's record). NAV's notes go out as the
 breach's lost line does (`RF_LOST` with the link's `RRSL_LOSS` text): the
 31 numbered notes are all taken.
 
@@ -28692,8 +28735,14 @@ recording LOST) and puts the page again, any other key puts the keys row
 back.
 
 **Marks**: the system map's list shows `!` in its first cell for a POI that
-is a log entry's RESOLVED, non-site `ML_TPOI` in this system (HERE's `+`
-wins); the galaxy map rings each target node (`ML_TNODE`) with the site's
+is a log entry's RESOLVED, non-site `ML_TPOI` in this system, and for every
+LIVE MISSION SITE (24.4.5: site byte `SK_MSN`, SPENT clear - only a log
+entry's step makes one and its release spends it) (HERE's `+` wins); the
+system map draws a mission site's POI as the site's diamond FILLED
+(`nv_g_msite`: five inner points, then `nv_g_site`'s ring) in `NVC_HOT`,
+where an ordinary site is the open ring in its kind's role - so it reads
+on a 1bpp card by SHAPE, not by colour, and a released one (SPENT) is the
+ordinary spent ring in `NVC_LAB`; `RR_ABI` 150; the galaxy map rings each target node (`ML_TNODE`) with the site's
 diamond (`nv_g_site`) at twice its size, in `NVC_HOT`. An unresolved
 place (an ordinal, ANY) and a DOCK's "any station" (`ML_TPOI` 0FFh) mark
 the node only.
@@ -28714,6 +28763,11 @@ fields, the ops), 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
 mission ops built) and 142 (M4: the BOARD talk, `ifboard`/`board`, the
 tokens `{B1}`-`{B3}`, STN's MISSIONS row live and its DOCK steps;
 `RRSL_MOFF` reserved) and 143 (M4R: standing's price level in the
-station core, STN's BARRED refusal, TLK's `unbar` 3Bh); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+station core, STN's BARRED refusal, TLK's `unbar` 3Bh) and 150 (MISSION
+SITES, 24.4.5: site kind 12 `SK_MSN`, `SI_NKIND` the GENERATED kinds 11,
+`MLS_SITE` with `MLS_RES` an entry whose `ML_TPOI` is a run-time site
+record, the map's filled diamond); REGULUS.SAV v14 (v15 at 149; MISSION
+SITES move no byte of the RUN block - the site table and the log were
+both there - so neither `RRRS_V` nor the galaxy's `GENVER` moves). **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.

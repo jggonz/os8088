@@ -17,10 +17,21 @@ NV_LW       equ 40              ; a row's cells: inside the line mask's
 
 ; nv_ltgt - AH = a node, AL = a POI of its system (0FFh: the node alone), ES
 ; = STATE -> CF=1 a log entry's TARGET (24.13: ML_TNODE; in the system the
-; RESOLVED ML_TPOI - a site step's is a site record, no POI). Keeps all
+; RESOLVED ML_TPOI - a MISSION SITE's (24.4.5) a site record, whose POI is
+; the one live SK_MSN POI of it). Keeps all
 nv_ltgt:
     push bx
     push cx
+    cmp al, 0FFh                ; (24.4.5) a live MISSION SITE (SK_MSN, not
+    je .w                       ; SPENT): a step's place - a released one is
+    push ax                     ; SPENT (ms_sfree), so the POI says it
+    mov ah, 16
+    mul ah
+    xchg ax, bx
+    cmp byte [es:SYP + bx + 9], SI_MSN
+    pop ax
+    je .y
+.w:
     mov bx, RRST_RUN + RRRN_MLOG
     mov cx, ML_N
 .l:

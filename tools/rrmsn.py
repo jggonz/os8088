@@ -187,8 +187,16 @@ def check_mission(m, talks):
             continue
         if s['kind'] == MS_DOCK and s.get('places', PC_STATION) != PC_STATION:
             bad.append('%s: step %d: a DOCK is at a STATION' % (nm, k + 1))
-        if s['kind'] != MS_DOCK and not s.get('places') and not s.get('mflags', 0) & MF_SITE:
-            bad.append('%s: step %d: no place classes' % (nm, k + 1))
+        if s['kind'] != MS_DOCK and not s.get('places'):
+            bad.append('%s: step %d: no place classes (a SITE step\'s are where it waits '
+                       'when the site table is full, 24.4.5)' % (nm, k + 1))
+        if s.get('mflags', 0) & MF_SITE:
+            if s['kind'] == MS_DOCK:
+                bad.append('%s: step %d: a DOCK is no MISSION SITE' % (nm, k + 1))
+            if s.get('model', 0) not in SITE_MODELS:
+                bad.append('%s: step %d: a MISSION SITE\'s model %d is not one of %r (drawn at '
+                           'or under the station\'s cost, 18.7)' % (nm, k + 1, s.get('model', 0),
+                                                                     SITE_MODELS))
         if s['kind'] != MS_DOCK and s.get('places', 0) & (1 << 10):
             bad.append('%s: step %d: an OPEN place' % (nm, k + 1))
         if k and st[k - 1].get('mflags', 0) & (MF_KILL | MF_GONE) and rel not in (W_GIVER, W_HERE):
@@ -384,6 +392,34 @@ def lanes_for(g, h, origin, tnode):
     return min(253, hops(g, origin)[tnode] + h['limit'])
 
 
+# ---------------------------------------------------------------- MISSION SITES (24.4.5)
+def rrsite():
+    import rrsite as S
+    return S
+
+
+# the models a MISSION SITE may stand as (MS_MODEL): each drawn at or under
+# the built-in station's cost at the dock (rrgal.pickable holds it, 18.7) -
+# the beacon, rock2, the wreck, the lancer, the corvette and the derelicts
+SITE_MODELS = (18, 19, 21, 27, 28, 50, 51, 52)
+MSITE_SALT = 0x4000
+
+
+def msite_seed(gseed, tnode, s, k, model):
+    """(24.4.5) a MISSION SITE's seed: in_hash((node << 8 | s << 3 | k) ^
+    4000h)'s high byte, MS_MODEL the low (the POI's model, 22.3)"""
+    return (in_hash(gseed, ((tnode << 8) | (s << 3) | k) ^ MSITE_SALT) & 0xFF00) | (model & 0xFF)
+
+
+def site_free(sites):
+    """the first free run-time record of a SITE TABLE (22.4), or None"""
+    S = rrsite()
+    for r in range(S.RT_N):
+        if not sites[S.GEN_BYTES + r * S.RT_BYTES + 1] & 0x3F:
+            return r
+    return None
+
+
 # ---------------------------------------------------------------- the LOG
 class Run:
     """the mission model on a context: the galaxy, the seed, the pool (the
@@ -391,13 +427,19 @@ class Run:
     under 'sbytes' for the names), the RRRN_MSN block, the hold - and the
     talk's mission (the slot rrtalk's mission ops act on)"""
 
-    def __init__(self, g, gseed, pool, block=None):
+    def __init__(self, g, gseed, pool, block=None, sites=None, here=None, rec=None):
         self.g, self.gseed, self.pool = g, gseed, pool
         self.m = block if block is not None else new_block()
         self.talk_slot = None           # RRSL_MSN: the talk's mission
         self.pending = None             # the board's pending offer (RRSL_MOFF)
         self.said = []
-        self.sites = {}                 # slot -> a run-time site id (the reference's)
+        # (24.4.5) the run's SITE TABLE (RRRN_SITES, 80 bytes, 22.4) the
+        # MISSION SITES are made in and freed from; HERE's node (RRRN_NODE)
+        # and HERE's system record (RRST_SYS), whose site POI a release spends
+        self.sites = sites if sites is not None else bytearray(rrsite().TABLE_BYTES)
+        self.here, self.rec = here, rec
+        self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
+        self.lost = False               # the segment's recording LOST (a POI spent)
 
     # -- the pool
     def header(self, pi):
@@ -429,6 +471,8 @@ class Run:
         p = place(self.g, s1['where'], node, node, gfac, h, d, d2)
         if p is None:
             return None
+        if s1['mflags'] & MF_SITE and site_free(self.sites) is None:
+            return None                 # (24.4.5) no record for its MISSION SITE
         tnode, back = p
         return dict(hdr=pi, tnode=tnode, ord=d2 & 15, back=back,
                     pay=pay(h['v0'], self.g['nodes'][node]['tier'], d2 >> 5, back),
@@ -458,18 +502,24 @@ class Run:
 
     def _put_step(self, k, s, st, tnode, ordinal, origin):
         b = k * ML_SIZE
+        self.site_release(k)                # (24.4.5) the step before's site
         h = self.header(self.m[b + ML_HDR])
         state = s
         tpoi = ordinal
+        if st['mflags'] & MF_SITE:          # (24.4.5) A MISSION SITE: a run-time
+            r = self.site_make(k, s, st, tnode)     # site record, the place;
+            if r is None:                   # none free: ANY place of its
+                state |= MLS_SITE | MLS_ANY     # classes
+            else:
+                state |= MLS_SITE | MLS_RES
+                tpoi = r
+        elif st['mflags'] & MF_ANY:
+            state |= MLS_ANY
         if st['kind'] == MS_DOCK:
             state |= MLS_RES                # resolved at placement (24.4.4):
             tpoi = 0xFF                     # a station of its node (sfac's)
             if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
                 tpoi = self.m[b + ML_GPOI]  # ...or the giver's own
-        if st['mflags'] & (MF_ANY | MF_SITE):
-            state |= MLS_ANY                # (a SITE waits at ANY place of
-        if st['mflags'] & MF_SITE:          # its classes until kind-12
-            state |= MLS_SITE               # sites land: 24.4.5)
         self.m[b + ML_STATE] = state
         self.m[b + ML_TNODE] = tnode
         self.m[b + ML_TPOI] = tpoi
@@ -491,6 +541,7 @@ class Run:
     def end(self, k, how, ctx=None):
         """(24.7) an ending: the slot freed, its crates swept"""
         b = k * ML_SIZE
+        self.site_release(k)
         self.m[b:b + ML_SIZE] = bytes(ML_SIZE)
         if how == DONE:
             self.m[O_MDONE] = min(255, self.m[O_MDONE] + 1)
@@ -498,7 +549,41 @@ class Run:
             self.said.append(SAID[how])
         if ctx is not None and 'hold' in ctx:
             ctx['hold'] = [(0, 0) if i == I_MSN0 + k else (i, n) for i, n in ctx['hold']]
-        self.sites.pop(k, None)
+
+    # -- MISSION SITES (24.4.5)
+    def site_make(self, k, s, st, tnode):
+        """step s of slot k's MISSION SITE at tnode: the first free run-time
+        record (22.4) - the node, K_MSN KNOWN, the giver's holder, the slot,
+        msite_seed's - and RRSIQ_SHOW asked -> its index, or None (the table
+        full)"""
+        S = rrsite()
+        r = site_free(self.sites)
+        if r is None:
+            return None
+        gfac = self.g['nodes'][self.m[k * ML_SIZE + ML_GNODE]]['faction']   # (ms_gfac)
+        struct.pack_into('<BBBBH', self.sites, S.GEN_BYTES + r * S.RT_BYTES, tnode,
+                         S.K_MSN | S.ST_KNOWN << 6, gfac, k,
+                         msite_seed(self.gseed, tnode, s, k, st['model']))
+        self.show = True                # (RRSIQ_SHOW: NAV appends it at HERE's node)
+        return r
+
+    def site_release(self, k):
+        """slot k's step's MISSION SITE RELEASED (24.4.5, 24.7): a SITE step
+        (RESOLVED, not ANY): its record ML_TPOI & 7 freed (its kind byte 0)
+        and its live POI in HERE's record, if there, SPENT"""
+        S = rrsite()
+        b = k * ML_SIZE
+        if self.m[b + ML_STATE] & (MLS_SITE | MLS_ANY) != MLS_SITE:
+            return
+        r = self.m[b + ML_TPOI] & 7
+        self.sites[S.GEN_BYTES + r * S.RT_BYTES + 1] = 0     # (22.4: FREE, its kind 0)
+        if self.rec is None:
+            return
+        for i in range(self.rec[3]):
+            o = S.N.SYS_HEAD + i * S.N.POI_BYTES
+            if self.rec[o + 9] == S.K_MSN and self.rec[o + 11] == S.SITE_RUNTIME | r:
+                self.rec[o + 9] |= S.SITEF_SPENT
+                self.lost = True
 
     # -- rrtalk's hooks (24.11)
     def _resolve(self, c, n):
@@ -713,7 +798,7 @@ def emit(out_dir):
          'MS_PAYR      equ %d' % PAY_R,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,
-         'MS_FINE      equ %d' % FINE_CR,
+         'MS_FINE      equ %d' % FINE_CR, 'MS_SSALT     equ 0%04Xh' % MSITE_SALT,
          'MS_DOCK      equ 0%02Xh' % MS_DOCK,
          'MF_SITE      equ %d' % MF_SITE, 'MF_ANY       equ %d' % MF_ANY,
          'MF_KILL      equ %d' % MF_KILL, 'MF_GONE      equ %d' % MF_GONE,
@@ -862,6 +947,53 @@ def selfcheck():
     assert active(run2.m, 0)
     run2.ship_gone(0, killed=False)
     assert not active(run2.m, 0)
+    # (24.4.5) MISSION SITES: made at placement, KNOWN, the place; released
+    # when the step moves on or the mission ends; a full table is NO PLACE
+    # FOR IT at an offer and ANY of its classes mid-chain
+    S = rrsite()
+    msn = [dict(set=3, raw=header_bytes(dict(h, scope=SC_CROSS, limit=4, steps=3))),
+           dict(set=3, raw=step_bytes(dict(kind=0, where=where_byte('near 2'), mflags=MF_SITE,
+                                           model=28, places=2, talk=0))),
+           dict(set=3, raw=step_bytes(dict(kind=0, where=where_byte('giver'), mflags=MF_SITE,
+                                           model=51, places=2))),
+           dict(set=3, raw=step_bytes(dict(kind=MS_DOCK, where=where_byte('giver dock'),
+                                           places=PC_STATION)))]
+    home = g['home']
+    rec = bytearray(512)
+    run3 = Run(g, 7, msn, here=home, rec=rec)
+    o = run3.offer(0, home, 3, 1234, g['nodes'][home]['tier'])
+    k = run3.accept(o, home, 3)
+    e = entry(run3.m, k)
+    assert e['state'] == 1 | MLS_SITE | MLS_RES and e['tpoi'] == 0, e
+    rt = S.GEN_BYTES
+    node, ks, fac, pay_, seed = struct.unpack_from('<BBBBH', run3.sites, rt)
+    assert (node, ks, fac, pay_) == (o['tnode'], S.K_MSN | S.ST_KNOWN << 6,
+                                     g['nodes'][home]['faction'], k) and seed & 255 == 28
+    assert seed == msite_seed(7, o['tnode'], 1, k, 28) and run3.show
+    run3.advance(k, 2)                  # 'giver': HERE, record 0 again
+    e = entry(run3.m, k)
+    assert e['tnode'] == home and e['tpoi'] == 0 and run3.sites[rt] == home
+    assert run3.sites[rt + 4] == 51
+    rec[3] = 1                          # its POI in HERE's record: spent at release
+    rec[S.N.SYS_HEAD + 9], rec[S.N.SYS_HEAD + 11] = S.K_MSN, S.SITE_RUNTIME
+    run3.advance(k, 3)
+    e = entry(run3.m, k)
+    assert e['state'] & MLS_RES and not e['state'] & MLS_SITE and site_free(run3.sites) == 0
+    assert rec[S.N.SYS_HEAD + 9] == S.K_MSN | S.SITEF_SPENT and run3.lost
+    run3.end(k, DONE)
+    for r in range(S.RT_N):             # the table full: no offer, ANY mid-chain
+        run3.sites[rt + r * S.RT_BYTES + 1] = 1
+    assert run3.offer(0, home, 3, 1234, 0) is None, 'an offer with no record for its site'
+    run3.sites[rt + 1] = 0
+    k = run3.accept(run3.offer(0, home, 3, 1234, 0), home, 3)
+    assert entry(run3.m, k)['state'] & MLS_RES and site_free(run3.sites) is None
+    run3.advance(k, 2)                  # (its own record released, then made again)
+    assert entry(run3.m, k)['state'] & MLS_RES and run3.sites[rt + 4] == 51
+    run3.m[k * ML_SIZE + ML_STATE] = 1 | MLS_SITE | MLS_ANY     # (a full table's step 1)
+    run3.advance(k, 2)
+    e = entry(run3.m, k)
+    assert e['state'] & (MLS_SITE | MLS_ANY) == MLS_SITE | MLS_ANY, e
+    assert run3.sites[rt + 1] == S.K_MSN | S.ST_KNOWN << 6, 'an ANY step frees no record'
     # the pack's rules, with red arms
     import rrtalk
     t_ok = rrtalk.load(lines=['talk T', 'node A', 'who pilot', 'text HI',
@@ -887,10 +1019,16 @@ def selfcheck():
                                                    places=PC_STATION, talk='T')]), t_ok) == []
     _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kill, spawn=0)]), t_ok),
                 'KILL without a ship')
+    site = dict(kind=0, where=0, places=2, talk='T', mflags=MF_SITE, model=28)
+    assert check_mission(dict(ms, steps=[site]), t_ok) == []
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(site, model=16)]), t_ok),
+                'a MISSION SITE drawn as rock1 (over the ceiling)')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(site, places=0)]), t_ok),
+                'a MISSION SITE with no classes to fall back on')
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
           'placement over 39 galaxies (forward, %d of %d backward), the log\'s lanes, lapse, '
-          'in-system failure, the sweep, the six and the talk\'s end; %d red arms'
-          % (nb_, nb_ + nf, 10))
+          'in-system failure, the sweep, the six and the talk\'s end, MISSION SITES; %d red arms'
+          % (nb_, nb_ + nf, 12))
 
 
 def main():

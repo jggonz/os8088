@@ -552,6 +552,10 @@ si_append:
     mov al, [es:si_kpoi + bx - 1]
     mov [SI_PB + 5], al
     mov al, [es:si_kmdl + bx - 1]
+    cmp bl, SI_MSN              ; (24.4.5) a MISSION SITE: the seed's low
+    jne .md                     ; byte, the step's MS_MODEL
+    mov al, [SI_SEED]
+.md:
     mov [SI_PB + 8], al
     mov [SI_PB + 9], bl
     mov al, [SI_FAC]
@@ -833,14 +837,16 @@ si_tick:
 .sh1:                           ; AH = an id
     mov [SI_ID], ah
     xor bx, bx
-.sp:                            ; (in the record already: nothing)
-    cmp bl, [SY + 3]
-    jae .sa
+.sp:                            ; (in the record already: nothing - a
+    cmp bl, [SY + 3]            ; SPENT POI is no answer, its record may be
+    jae .sa                     ; a released mission site's made again, 24.4.5)
     call nv_poi
     cmp byte [si + 5], NVK_NEBULA
     jbe .sn
     test byte [si + 9], 15
     jz .sn
+    test byte [si + 9], SIF_SPENT
+    jnz .sn
     cmp [si + 11], ah
     je .sx
 .sn:

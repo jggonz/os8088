@@ -4355,7 +4355,7 @@ SOAK = [
         "value, the key's shift and the restore, each doctored, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 1.3 s wall on a 4-core box, the tree reused)
-    Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 2.0,
+    Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 7.0,
         "REGULUS-SPEC 24 (M2): the MISSIONS' shared code (rrmsnc.inc) as "
         "ASSEMBLED in rrstn.bin and rrnav.bin under unicorn's 8086, THE "
         "RUN'S RAM rrenc.ram_load's image of the shipped pack: ms_scale at "
@@ -4364,8 +4364,14 @@ SOAK = [
         "and ms_adv through every step (the log entry, the lanes); STN's "
         "canmsn greys and mission; ms_end's sweep, count and said line; "
         "NAV's ne_mlane (in-system FAILED, lanes, LAPSED) and ne_mgone "
-        "(KILL killed and not, GONE) - each against tools/rrmsn.py. Red "
-        "arms: BACK_P's compare and ms_lanes' slack doctored must diverge",
+        "(KILL killed and not, GONE) - each against tools/rrmsn.py; 24.4.5's "
+        "MISSION SITES: the site table's run-time records and RRSL_SITE after "
+        "every step, a release spending HERE's live SK_MSN POI (LOST), no "
+        "offer with the table full, NAV's ne_mfind firing at the site's own "
+        "POI only and ne_entry past the bit while it is KNOWN. Red arms: "
+        "BACK_P's compare, ms_lanes' slack, the board's group, ms_snew's "
+        "salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and "
+        "ne_entry's VISITED test doctored must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
         "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
@@ -4902,6 +4908,19 @@ SOAK = [
         "marks the target POI `!` and no other (none once abandoned); L "
         "from the system map. MSNLOGRED=1 is the red arm (a slot left free: "
         "MISSIONS 1/6)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 81.0,
+        "REGULUS-SPEC 24.4.5, 24.13 (MISSION SITES, RR_ABI 150) on CGA, a "
+        "lone Hercules and VGA: from a SYSTEM flight, the RUN block written "
+        "as accepting THE DRY FEAST leaves it (run-time site record 2, "
+        "SK_MSN KNOWN, the corvette; slot 0's step SITE|RES at it; "
+        "RRSL_SITE asked) - NAV appends the WRECK POI (site byte 12, id "
+        "82h, model 28); the system map's list marks it, and only it, `!` "
+        "and draws it as the FILLED diamond; L, Del, Y abandon it - the "
+        "record freed, the POI SPENT - and the map has no `!` and the ring "
+        "open. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
+        "no fill)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
