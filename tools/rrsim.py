@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 54          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 55          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -542,6 +542,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    turns each held axis a half step, pitch, yaw,
                         #    roll; tnext no longer written (RR_SIMVER 6's
                         #    round robin, one turn a tick, retired)
+                        # 55: A TALK'S HURT (REGULUS-SPEC 12.12, 20.15):
+                        #    EVT_HURT (16) db kind, db amount - HURT_HULL
+                        #    takes amount% of hull_max, never the last point
+                        #    (apply_hurt); HURT_SHIELD amount% of shield_max,
+                        #    floor 0; the amount at most 100
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1124,6 +1129,10 @@ PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
 HOLD_HU = 4096          # it stops inside this range of you
 LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
 TALK_ENGAGE, TALK_LEAVE, TALK_FILL = 1, 2, 3  # EVT_TALK's byte (3: RR_SIMVER 53)
+HURT_HULL, HURT_SHIELD = 1, 2   # (RR_SIMVER 55, REGULUS-SPEC 12.12) EVT_HURT's
+                                # kind; 3 TRACK and 4 JAM are the talk rolls' R4
+HURT_MAX = 100                  # an EVT_HURT's amount, a percent, at most this
+HURT_FLOOR = True               # (a red arm's switch: the hull's last point taken)
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
@@ -3969,6 +3978,11 @@ EVT_PODBACK = 15        # 4 bytes (RR_SIMVER 45, REGULUS-SPEC 19.10.5): db tloot
                         # dw tseed, db tsrc - a pod of the system's list put
                         # back in its area as the ship returns (pod_back);
                         # FLT records it from the link's RRSL_PODB (SCR's)
+EVT_HURT = 16           # 2 bytes (RR_SIMVER 55, REGULUS-SPEC 12.12): db kind
+                        # (HURT_HULL, HURT_SHIELD), db amount (a percent) - a
+                        # TALK's damage (apply_hurt); FLT records it from the
+                        # link's RRSL_HURT (STN's: the hull's byte, then the
+                        # shield's), before the same tick's EVT_TALK
 EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
@@ -4155,6 +4169,24 @@ def talk_event(st, v):
         st.ai, st.ai_timer = AI_FLEE, LEAVE_T
 
 
+def apply_hurt(st, kind, amount):
+    """EVT_HURT (RR_SIMVER 55, REGULUS-SPEC 12.12): a TALK's damage, outside
+    the fight (STN's `hurt` and `drain`, 20.15). amount, a percent, at most
+    HURT_MAX. HURT_HULL: phull less amount x hull_max / 100 - but NEVER the
+    last point (at least 1 is left; a hull at 0 or 1 is not touched): a talk
+    is never lethal. HURT_SHIELD: pshield less amount x shield_max / 100, at
+    0 at least. Another kind: nothing (R4's TRACK and JAM, reserved)."""
+    a = min(amount, HURT_MAX)
+    if kind == HURT_HULL:
+        d = a * st.pstat.hull_max // 100
+        if HURT_FLOOR:
+            d = min(d, max(0, st.phull - 1))
+        st.phull = max(0, st.phull - d)
+    elif kind == HURT_SHIELD:
+        d = a * st.pstat.shield_max // 100
+        st.pshield = max(0, st.pshield - d)
+
+
 def apply_stat(st, data):
     """EVT_PSTAT: the player's stat block replaced, then clamped."""
     unpack_into(st.pstat, STAT, bytes(data))
@@ -4196,6 +4228,8 @@ def apply_event(st, eid, data):
         st.pflare = data[2]
     elif eid == EVT_TALK and len(data) == 1:
         talk_event(st, data[0])
+    elif eid == EVT_HURT and len(data) == 2:
+        apply_hurt(st, data[0], data[1])
     elif eid == EVT_POD and len(data) == 1:
         pod_born(st, data[0])
     elif eid == EVT_PODBACK and len(data) == 4:
@@ -4525,7 +4559,7 @@ SYS_SPAWN_T = 640       # system_fight: the interception's tick
 
 
 def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parley=None,
-                 civil=None):
+                 civil=None, hurt=()):
     """A SYSTEM flight (RR_SIMVER 8): no enemy - the bot flies at the
     station and bumps it - then at tick spawn_t a SPAWN event (an enemy of
     `enemy`, its AI profile, where rrnav.intercept_spawn puts a draw of the
@@ -4533,7 +4567,10 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parl
     and no-enemy flight again to `ticks`. -> (state, the inputs).
     civil (RR_SIMVER 49, REGULUS-SPEC 22.15): (fights, fire_t) - the spawn is
     CIVIL (SPAWN_FIGHTS with fights), CIV_X abeam and CIV_Z ahead; the bot
-    cruises past it and opens fire at tick fire_t (None: never)."""
+    cruises past it and opens fire at tick fire_t (None: never).
+    hurt (RR_SIMVER 55, REGULUS-SPEC 12.12): ((t, kind, amount) ...) - an
+    EVT_HURT at spawn_t + t, before that tick's parley EVT_TALK (FLT's link
+    takes RRSL_HURT first: an ambush meets a ship already hurt)."""
     import rrnav
     st = new_system(player, seed)
     start = st.copy()
@@ -4547,8 +4584,11 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parl
     rec = struct.pack(SPAWN_FMT, 1, en, prof, 0,
                       *pos, rrnav.pilot_for(0, 0))
     events = {spawn_t: [(EVT_SPAWN, rec)]}
+    for t, kind, amount in hurt:        # (RR_SIMVER 55) a talk's hurt
+        events.setdefault(spawn_t + t, []).append((EVT_HURT, bytes([kind, amount])))
     if parley and parley[1]:            # (RR_SIMVER 38) the talk's outcome,
-        events[spawn_t + parley[0]] = [(EVT_TALK, bytes([parley[1]]))]  # (t, v)
+        events.setdefault(spawn_t + parley[0], []).append(      # (t, v)
+            (EVT_TALK, bytes([parley[1]])))
     bot = Bot(1)
     inputs = []
     for i in range(ticks):
@@ -4994,6 +5034,8 @@ def selfcheck():
         bad.append(msg)
     for msg in parley_selfcheck():
         check(False, msg)
+    for msg in hurt_selfcheck():
+        check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
 
@@ -5028,6 +5070,43 @@ def _fly(layout, pl, en, seed, n):
         return trail
     finally:
         use_layout(keep)
+
+
+def hurt_selfcheck():
+    """(RR_SIMVER 55, REGULUS-SPEC 12.12) EVT_HURT: a hull hurt by any amount
+    keeps at least 1 (never lethal), a shield drained stops at 0, the amount
+    is held at HURT_MAX, another kind does nothing; RED ARM: with the floor
+    taken out (HURT_FLOOR) a 100% hurt leaves the hull at 0 - the rule
+    bites. -> [what is wrong]"""
+    global HURT_FLOOR
+    bad = []
+    st = new_system('wren', 1)
+    hm, sm = st.pstat.hull_max, st.pstat.shield_max
+    for h0 in (0, 1, 2, hm // 3, hm):
+        for a in (1, 10, 30, 99, 100, 101, 255):
+            st.phull = h0
+            apply_event(st, EVT_HURT, bytes([HURT_HULL, a]))
+            want = h0 - min(min(a, HURT_MAX) * hm // 100, max(0, h0 - 1))
+            if st.phull != want or (h0 and st.phull < 1):
+                bad.append('hurt: hull %d by %d%% -> %d, not %d' % (h0, a, st.phull, want))
+            st.pshield = sm
+            apply_event(st, EVT_HURT, bytes([HURT_SHIELD, a]))
+            if st.pshield != max(0, sm - min(a, HURT_MAX) * sm // 100):
+                bad.append('drain: shield %d by %d%% -> %d' % (sm, a, st.pshield))
+    st.phull, st.pshield = hm, sm
+    apply_event(st, EVT_HURT, bytes([3, 50]))
+    if (st.phull, st.pshield) != (hm, sm):
+        bad.append('hurt: kind 3 moved the ship (R4 reserves it)')
+    keep = HURT_FLOOR
+    HURT_FLOOR = False
+    try:
+        st.phull = hm
+        apply_hurt(st, HURT_HULL, 100)
+        if st.phull != 0:
+            bad.append('hurt red arm: the floor taken out still left %d' % st.phull)
+    finally:
+        HURT_FLOOR = keep
+    return bad
 
 
 def civil_selfcheck():
@@ -6657,7 +6736,8 @@ def emit(outdir):
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
-              'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
+              'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
+              'HURT_MAX'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     assert 0 < POD_SPREAD < 256 and POD_SPREAD > 2 * (POD_RAD << 4)
@@ -6836,6 +6916,11 @@ def ring_events(seg):
             p += 3
             k += 1
             out.setdefault(i, []).append((EVT_RELOAD, bytes([w >> 8, w2 & 0xFF, w2 >> 8])))
+        elif eid == EVT_HURT:           # (RR_SIMVER 55) two records: (0, 16 |
+            w2 = struct.unpack_from('<H', seg, p + 1)[0]    # kind), (0, amount)
+            p += 3
+            k += 1
+            out.setdefault(i, []).append((EVT_HURT, bytes([w >> 8, w2 & 0xFF])))
         elif eid & 0x80:
             out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
         elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL, EVT_POD, EVT_PICK, EVT_SALVAGE):

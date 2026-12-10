@@ -8398,6 +8398,40 @@ about the system's z before `ring_bump` and the frame's basis read them.
 The four `.rrc` recordings were regenerated (`RR_SIMVER` 12 -> 13 and
 KESTREL's REFINERY now model 24).
 
+### 12.12 `RR_SIMVER` 55: a TALK'S HURT (`EVT_HURT`, `RR_ABI` 148)
+
+A talk cannot write FLT's block (23.16.4), so its damage reaches the
+simulation the way its outcome already does (`RRSL_TALK`, 20.8): through
+the link. STN's `hurt N` and `drain N` (20.15) add N to **`RRSL_HURT`**
+(SCENE's link, bytes 53-54: `db` the hull's percent, `db` the shields'),
+saturating at 100; FLT's next tick takes the two bytes (`fl_hlink`, before
+`fl_tlink`, so an ambush meets a ship ALREADY hurt), and for each one not
+zero records **`EVT_HURT`** (id 16, `db kind, db amount`; the ring's two
+records `(0, 16 | kind << 8)` and `(0, amount)`) and applies
+`rrsim.apply_hurt`:
+
+| kind | `rrsim.apply_hurt` (amount at most `HURT_MAX` 100) |
+|---|---|
+| 1 `HURT_HULL` | `phull -= min(amount x hull_max / 100, phull - 1)`: **NEVER LETHAL** - the last point stays, and a hull at 0 is untouched. A hold cell may breach by the existing rule (19.5.1) at the next SYSTEM frame |
+| 2 `HURT_SHIELD` | `pshield -= amount x shield_max / 100`, at 0 at least - only ever with a fight (20.15) |
+| other | nothing: 3 TRACK and 4 JAM are reserved for the plan's R4 |
+
+A ring without room for both records applies without recording, as
+`fl_tlink` does: the FULL segment's next start state carries it. SHL's
+black box (F9, 15.4) writes the event as `(0, 16, 2, kind, amount)`;
+`rrsim.record`/`play` replay it before the tick it precedes.
+
+`RR_SIMVER` 54 -> 55, by the precedent of `EVT_TALK` (38) and
+`EVT_PODBACK` (45): no earlier recording carries id 16, so every `.rrc`
+moved only its version byte, and **`tests/regulus/hurt-wren-s1.rrc`**
+(a raider's hold: 100% of the hull asked 200 ticks before the parley, so
+the floor leaves 1 point, then the shields drained and the ambush in the
+same tick, EVT_HURT before EVT_TALK) pins the new one. Its rows:
+`t_regulus_sim` (the recording, and red arms: the floor gone, the event a
+tick late) and `t_regulus_civil` (`fl_hlink` on the guest against
+`apply_hurt` and `ring_events`, and a red arm: the floor's `dec` made a
+`nop`). FLT +122 bytes, SHL +32 (MEASURED, 2026-12-10).
+
 ## 13. The cockpit and its instruments (VID)
 
 *Amended by the cockpits' part 1 (`RR_ABI` 41, 13.2.1): the art is the picked

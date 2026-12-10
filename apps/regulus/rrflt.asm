@@ -824,6 +824,7 @@ fl_tick:
 fl_link:
     call fl_reload
     call fl_ulink
+    call fl_hlink                   ; (RR_SIMVER 55: a talk's hurt, first)
     call fl_tlink
     call fl_plink
     call fl_pblink                  ; (RR_SIMVER 45: a listed pod put back)
@@ -1184,6 +1185,87 @@ fl_ulink:
     inc bx
     cmp bx, 2
     jb .k
+    ret
+
+; fl_hlink - A TALK'S HURT (RR_SIMVER 55, REGULUS-SPEC 12.12, 20.15): the
+; link's RRSL_HURT (STN's `hurt` and `drain`: db the hull's percent, db the
+; shields') - each one not 0 recorded as EVT_HURT, (0, 16 | kind << 8) and
+; (0, amount), and applied (fl_hurt). Before fl_tlink, so an ambush meets a
+; ship already hurt. A ring without the room: applied, not recorded (the
+; FULL segment's next start state has it, fl_tlink's way). DS = STATE, ES =
+; ours. Clobbers AX BX CX DX SI DI
+fl_hlink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor cx, cx
+    xchg cx, [es:RRSL + RRSL_HURT]
+    pop es
+    mov bl, FHURT_HULL
+    mov al, cl
+    call .one
+    mov bl, FHURT_SHIELD
+    mov al, ch
+.one:                               ; AL the amount, BL the kind; keeps CX
+    or al, al
+    jz fl_hurt.x
+    push cx
+    push ax
+    push bx
+    mov bl, 2
+    call fl_evroom
+    pop bx
+    pop ax
+    jc .ap
+    push ax
+    mov dl, FEVT_HURT
+    mov dh, bl
+    call fl_evput
+    pop dx
+    push dx
+    xor dh, dh
+    call fl_evput
+    pop ax
+.ap:
+    call fl_hurt
+    pop cx
+    ret
+
+; fl_hurt - rrsim apply_hurt: AL = the amount (a percent, at most
+; FHURT_MAX), BL = the kind. HULL: the hull less amount x hull_max / 100,
+; never its last point (a hull at 0 untouched): a talk is never lethal.
+; SHIELD: the shields less amount x shield_max / 100, at 0 at least.
+; Another kind nothing. DS = STATE. Clobbers AX DX SI DI
+fl_hurt:
+    cmp al, FHURT_MAX
+    jbe .a
+    mov al, FHURT_MAX
+.a:
+    xor ah, ah
+    mov si, FS_phull
+    mov di, FS_pstat + FSS_hull_max
+    cmp bl, FHURT_HULL
+    je .k
+    mov si, FS_pshield
+    mov di, FS_pstat + FSS_shield_max
+    cmp bl, FHURT_SHIELD
+    jne .x
+.k:
+    mul word [di]
+    mov di, 100
+    div di                          ; AX = the damage
+    mov dx, [si]
+    cmp bl, FHURT_HULL
+    jne .m
+    or dx, dx                       ; THE FLOOR: at most the hull less 1
+    jz .x
+    dec dx
+.m:
+    cmp ax, dx
+    jbe .s
+    xchg ax, dx
+.s:
+    sub [si], ax
+.x:
     ret
 
 ; fl_tlink - A TALK'S OUTCOME (RR_SIMVER 38, REGULUS-SPEC 20.8): the link's

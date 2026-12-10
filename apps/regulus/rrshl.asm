@@ -3601,6 +3601,8 @@ sh_save:
     je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
     cmp al, FEVT_PODBACK            ; EVT_PODBACK (RR_SIMVER 45): (0, 15 | t),
     je .pb                          ; (0, seed), (0, src) -> (0, 15, 4, ...)
+    cmp al, FEVT_HURT               ; EVT_HURT (RR_SIMVER 55): (0, 16 |
+    je .hu                          ; kind), (0, amount) -> (0, 16, 2, ...)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
     call sh_sysrec
@@ -3614,6 +3616,17 @@ sh_save:
     mov ds, [rr_ctx + RRC_STATE]
     inc si
     movsw
+    inc si
+    movsb
+    pop ds
+    jmp .rec
+.hu:                                ; -> (0, 16, 2, kind, amount)
+    mov al, 2
+    call .rl1
+    mov si, [sh_rp]
+    add word [sh_rp], 3
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
     inc si
     movsb
     pop ds

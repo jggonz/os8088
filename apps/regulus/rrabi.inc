@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 146         ; the spine refuses a module built with another
+RR_ABI          equ 148         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -570,6 +570,13 @@ RR_ABI          equ 146         ; the spine refuses a module built with another
                                 ; slot M6 gone, RRC_STC gone: the context
                                 ; block 58 -> 54 bytes) - RR_NSLOT 9, the debug
                                 ; block's RRDB_SLOTID 50 -> 46
+                                ; (147: F1, FLT's derivation - its own line)
+                                ; 148: THE TALKS' NEGATIVE OUTCOMES (REGULUS-
+                                ; SPEC 20.15, talk rolls R2-R3): TLK's HURT
+                                ; 3Dh, DRAIN 3Eh, LOSE 3Fh, REP's SPK (0FFh),
+                                ; the resource SFUEL (0FCh); the link's
+                                ; RRSL_HURT (53-54) and FLT's EVT_HURT
+                                ; (RR_SIMVER 55)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1097,7 +1104,13 @@ RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; 21.15.5) - rrintel.inc's in_grant writes it,
                                 ; NAV's next safe TICK makes the pending
                                 ; nodes' systems (in_resolve) and writes 0
-                                ; 53..59: SPARE since RR_ABI 146 - the
+RRSL_HURT       equ 53          ; 2: A TALK'S HURT (RR_ABI 148, RR_SIMVER 55,
+                                ; REGULUS-SPEC 12.12, 20.15): db the HULL's
+                                ; percent, db the SHIELDS' - STN's `hurt` and
+                                ; `drain` add to them (at 100 at most), FLT's
+                                ; link takes each (EVT_HURT, before the tick's
+                                ; EVT_TALK) and writes 0
+                                ; 55..59: SPARE since RR_ABI 146 - the
                                 ; pages' protocol between STN and TLK (RR_ABI
                                 ; 117-145: RRSL_PG, RRSL_PGSVC, RRSL_PGSEG,
                                 ; RRSL_PGB, REGULUS-SPEC 19.13.2) is STN's own

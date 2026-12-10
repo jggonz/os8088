@@ -20,7 +20,10 @@ CIVIL spawn (the recordings tests/regulus/civil-*.rrc fly the same):
     FLT's beside a civil ship and beside a hostile one;
   * the instructions a tick (mean, worst) of a civil ship against the same
     hull spawned HOSTILE (22.15.7: a civil ship never costs more), printed;
-  * RED ARMS: the spawn's `mov byte [FS_ai], FAI_CIVIL` doctored to
+  * a TALK'S HURT (RR_SIMVER 55, 12.12): fl_hlink against rrsim.apply_hurt
+    - the link's RRSL_HURT taken, the state and the ring's EVT_HURT equal;
+  * RED ARMS: fl_hurt's floor made a nop must part a hull at its last
+    point; the spawn's `mov byte [FS_ai], FAI_CIVIL` doctored to
     FAI_APPROACH must part a PASS flight; the provocation's `jz` made a
     `jmp` (never provoked) must part a FLEES flight - the row can fail.
 
@@ -172,6 +175,42 @@ def reload_case(img, labels, flags):
     return None
 
 
+# THE TALK'S HURT (RR_SIMVER 55, REGULUS-SPEC 12.12): (hull, shields, the
+# link's hull %, shields %) - the floor, the clamp, a ship at its last point
+HURTS = ((120, 150, 10, 0), (120, 150, 100, 100), (5, 0, 30, 50), (1, 20, 100, 0),
+         (0, 20, 50, 0), (120, 3, 0, 100), (60, 75, 200, 255), (2, 150, 1, 1))
+
+
+def hurt_case(img, labels, case):
+    """fl_hlink against rrsim.apply_hurt: the link's RRSL_HURT taken (0 after),
+    the state equal, the ring's records the EVT_HURT ring_events reads ->
+    what differs or None"""
+    hull, sh, hh, hs = case
+    f = Flt(img, labels)
+    st = S.new_system("fighter", 1)
+    st.phull, st.pshield = hull, sh
+    f.put(st)
+    f.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_HURT"], bytes([hh, hs]))
+    f.near(labels["fl_hlink"])
+    want = []
+    for kind, amt in ((S.HURT_HULL, hh), (S.HURT_SHIELD, hs)):
+        if amt:
+            S.apply_hurt(st, kind, amt)
+            want.append((S.EVT_HURT, bytes([kind, amt])))
+    seg = bytes(f.mu.mem_read(STATE << 4, K["RRST_REC"] + K["RRSR_DATA"] + 64))
+    got = S.ring_events(seg).get(0, [])
+    left = bytes(f.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_HURT"], 2))
+    if f.got(0)[0] != S.pack(st):
+        return "%r: hull %d shields %d, rrsim %d %d" % (case, f.word(S.offs_of("phull")),
+                                                       f.word(S.offs_of("pshield")),
+                                                       st.phull, st.pshield)
+    if got != want:
+        return "%r: the ring %r, rrsim %r" % (case, got, want)
+    if left != b"\0\0":
+        return "%r: RRSL_HURT left %r" % (case, left)
+    return None
+
+
 def main():
     import os88build
     import t_regulus_save as TS
@@ -211,6 +250,22 @@ def main():
                      (S.SF_ENEMY, "beside a hostile"), (0, "with no ship")):
         rb = reload_case(img, L, fl)
         check(rb is None, "fl_reload %s as rrsim.reload (22.15.3: COMBAT)" % what, rb or "")
+    for hc in HURTS:
+        hb = hurt_case(img, L, hc)
+        check(hb is None, "fl_hlink (hull %d, shields %d; hurt %d%%, drain %d%%) as "
+              "rrsim.apply_hurt, the ring's EVT_HURT as ring_events reads it" % hc,
+              "REGULUS-SPEC 12.12: %s" % hb)
+    # RED ARM: the hull's floor (fl_hurt's `dec dx`) made a nop must part the
+    # case that would take the last point
+    at = [i for i in range(L["fl_hurt"], L["fl_tlink"]) if img[i] == 0x4A]
+    if check(len(at) == 1, "fl_hurt's floor (dec dx) found once", "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0]] = 0x90
+        rb = hurt_case(bytes(red), L, (1, 20, 100, 0))
+        check(rb is not None, "RED ARM: fl_hurt with no floor parts a hull at its last point",
+              "if not, a talk's never-lethal floor is checked by nothing")
+        if rb:
+            print("t_regulus_civil: red arm (hurt floor): %s" % rb)
     cm, cw = sum(civ_ins) // max(1, len(civ_ins)), max(civ_ins or [0])
     hm, hw = sum(host_ins) // max(1, len(host_ins)), max(host_ins or [0])
     print("t_regulus_civil: instructions a tick with the ship present: civil mean %d worst %d "
