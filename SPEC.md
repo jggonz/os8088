@@ -258235,7 +258235,7 @@ empty, as Windows' were until a child reached past the client.
 | `WM_MDIACTIVATE` | the child is raised, `WM_MDIACTIVATE` goes to the one leaving (wParam FALSE) and to it (TRUE) with lParam the new and the old, and it takes the focus. Both captions are repainted |
 | `WM_MDINEXT` | the top child below the active one, which goes to the bottom, or the top one when none is below, round the Z order as Wine's `MDI_GetWindow` goes; with lParam not 0 the bottom one |
 | `WM_MDIGETACTIVE` | the active child, and in the high word 1 while a child is maximized, as Windows 3.0 answered |
-| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again; the old frame menu is the answer |
+| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again (taken out of the old Window menu first, §124.34.4.10); the old frame menu is the answer |
 
 **The Z order is `W16W_SEQ`.** A child raised gets the next sequence number.
 Inside an MDI client the pointer finds the higher one where two overlap. A
@@ -261230,6 +261230,29 @@ record (§124.34.1.5). It is outside the map, so it costs the arenas nothing.
   exists only while that path can free it.
 
 Cost: kern_mega part 3 64,624 -> 64,631 (+7); real mode 0; image and bss 0.
+
+##### 124.34.4.10 `WM_MDISETMENU` writes the client's record, not WIN16's data
+
+WordPerfect's main window sends its MDI client `WM_MDISETMENU` with a new
+Window menu. `w16i_setmenu` takes the window list out of the old Window
+menu, then makes it again in the new one. To find the client's record it
+read `w16_hwnd2rec`'s answer from AX, but the routine answers in BX. The
+record pointer was therefore the client's `HWND`, so two words were
+written into WIN16's own data at the `HWND`'s offset (`MC_N` and
+`MC_WMENU`). The new menu was then lost.
+
+The `HWND`s of the first windows fall near `2050h`, so the write landed
+in the image's code at that offset. Which routine was hit depended on the
+build. In the release build it was `w16_libproc`'s entry walk, so a later
+segment load could not find any library export and bound each one as a
+missing import. The trace build faulted at `w16_i2f`'s `iret`.
+
+The handler now keeps the new menu on the stack, takes the record from
+BX, and does nothing when the client is not a window (CF from
+`w16_hwnd2rec`). Its last step, making the list again, does nothing in
+that case too. Both arms had the bug.
+
+Cost: part 10 +5 on each arm; image, bss and the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
