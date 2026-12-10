@@ -18756,7 +18756,7 @@ PROPOSED words; KESTREL's blocks stay in it as the PROTOTYPE's fixture
 `nv_tfind` is `rrgal.entry_for` (`rrgal.authored`, else `expand`), which
 `panel_text`, `hail_text` and `t_regulus_galmap` read.
 
-#### 18.26.4 The ending at the FINAL PLACE (interim, until the endgame mission)
+#### 18.26.4 The ending at the FINAL PLACE (AMENDED by 25.4: the end mission must be DONE too)
 
 SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
 REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
@@ -18764,7 +18764,8 @@ REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
 `RG_FINAL` (3, KEYSTONE; `RG_REGFIN` in `rrgalv.inc`, which SHL includes). Until
 then the run flies the Regulus system like any other: it saves, docks
 (LASTPORT), salvages and fights there. The fallback (the end at entry) is
-that comparison removed.
+that comparison removed. **25.4 adds the term**: the run's END MISSION
+given (`RRRN_MFLAGS` bit 0) and its slot 6 free.
 
 #### 18.26.5 SETUP's two systems (amends 18.10)
 
@@ -24839,9 +24840,12 @@ Eighteen, ids by `rrfac.PILOTS` - 1..12 the ENEMY pilots, two a faction;
 | 4 | QUOTA | THE ORG | | 10 | RUSH | MERIDIAN |
 | 5 | TOLLIVER | THE FEDS | | 11 | THROGG | THE KLANG |
 | 6 | SPORK | THE FEDS | | 12 | OLD MAW | THE KLANG |
-| 13 | VANCE | (the player's own) | | 16 | TALIA | leans THE FEDS |
-| 14 | ODA | leans GORSE CO | | 17 | ISKRA | leans THE ORG |
-| 15 | MOREL | leans MERIDIAN | | 18 | BRAKA | leans THE KLANG |
+| 13 | VANCE | (the player's own) | | 16 | MOREL | leans MERIDIAN |
+| 14 | BRAKA | leans THE KLANG | | 17 | TALIA | leans THE FEDS |
+| 15 | ODA | leans GORSE CO | | 18 | ISKRA | leans THE ORG |
+
+(Renumbered at 25.1: the player pilots' ids are `13 + card`, the NEW RUN
+card order. BRAKA was 18 and the others one lower until then.)
 
 **KRAG is enemy only** (the owner): BRAKA, the Klang exile, takes his NEW
 RUN card and its QUIVER, and its index (card 1), so a save's `bg_unlocked`
@@ -28501,9 +28505,9 @@ byte is the run's already (NEW RUN's seed is 2A17h until typed, so the
 same seed with another pilot known is the common case).
 
 **23.18.4 THE FIRE.** `ER_SPAWN` bit 7 **`ERS_PILOT`** (a record's or a
-STEP's): the ship's pilot is the set's card's - `rrfac` id 18 for card 1
-(BRAKA), 12 + the card for the rest (`ENC_PILOT1`, `ENC_PILOTK`,
-`rrenc.card_pilot`) - written over `si_pilot`'s faction pilot
+STEP's): the ship's pilot is the set's card's - `rrfac` id 13 + the
+card (`ENC_PILOTK`, `rrenc.card_pilot`; 25.1 retired BRAKA's special
+case) - written over `si_pilot`'s faction pilot
 (`NVB_SPAWN + FSPAWN_PILOT`), so the talk's `{NAME}` and portrait are the
 pilot's. A POOL record's fire whose pilot is in `RRRN_PMEET` already **fires
 as nothing** (`rrenc.fire_quiet`): the place resolved, no ship, no talk - a
@@ -28730,7 +28734,9 @@ and then back. The rule, in four parts:
    station counts start at 1) - never by going
    home for it.
 4. **`goal`** is the endgame's (24.5), whose route is its own: no
-   board mission names it.
+   board mission names it. **25.4 is that route**: an end mission's step 1
+   is `goal` (into REGULUS), every later step `here` + `MF_FIXED` at a
+   body of that system - forward is through REGULUS, never out of it.
 
 **How it holds.** A step's node is its ORIGIN's (`here`), the giver's
 (`giver`), or a DRAW (`near`, `faction`, `rival`) that already never picks
@@ -28855,9 +28861,9 @@ derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
 
 ### 24.5 THE ENDGAME slot (CONTRACT, M6)
 
-Slot 6 is reserved: no offer, `mission` or board takes it, and
-`RRRN_MFLAGS` stays 0 until wave M6 builds the pilots' sets (`SF_PILOT`
-08h, reserved). The plan's 14 is not pinned here. (23.18's MEETING sets
+Slot 6 is reserved: no offer, `mission` or board takes it. It holds the
+run's END MISSION, given by SHL (25.4); `RRRN_MFLAGS` bit 0 says it was
+given (`SF_PILOT` 08h marks the pilots' sets). **25 is the contract.** (23.18's MEETING sets
 are not these: they mark a set by bits 5-7, never `SF_PILOT`, and their two
 missions take an ordinary slot.)
 
@@ -29174,3 +29180,150 @@ SITES move no byte of the RUN block - the site table and the log were
 both there - so neither `RRRS_V` nor the galaxy's `GENVER` moves). **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.
+
+## 25. THE PILOTS: six backgrounds, their faces and their END MISSIONS (`RR_ABI` 155; normative `tools/rrship.py` BACKGROUNDS/PILOTS, `tools/rrenc.py` the pilot sets, `tools/rrmsn.py` `check_end`; docs/plans/REGULUS-PILOTS-PLAN.md)
+
+The six player pilots of docs/plans/REGULUS-FACTIONS-PLAN.md 4 were
+playable as one: VANCE was the only background, and the five met through
+23.18 unlocked a card that could not be started. This section finishes
+them: every pilot is a BACKGROUND with its own start, its own face on the
+NEW RUN card, a STORY talk in its own voice, and an END MISSION - the
+run's last job, which travels to REGULUS and plays out across that
+system's bodies in several steps and several hard fights before the run is
+WON at KEYSTONE. It AMENDS 18.26.4 (the win), 21.2 (the pilot ids),
+23.18.6 (the card order), 24.4.1.1 (forward only) and 24.5 (slot 6).
+
+### 25.1 The ids: card = id - 13
+
+`rrfac.PILOTS`' six player rows are numbered in CARD order (`rrship.PILOTS`,
+the NEW RUN cards): VANCE 13, BRAKA 14, ODA 15, MOREL 16, TALIA 17,
+ISKRA 18. Every consumer already assumed `id = RRPL_VANCE + card` (the
+cockpit wells, the station's pilot box, the hail box, `rrguidebook`); only
+BRAKA broke it (id 18, card 1), so every face drawn for a run flown as
+card 1 was ISKRA's. The encounters' `card_pilot` loses its special case
+(`PILOT_CARD1` and NAV's three-instruction patch in `ne_fire`'s `.pk`):
+`ENC_PILOTK` is 13 and the id is `ENC_PILOTK + card`. The comms entries,
+art ids and portrait tables are keyed by NAME and follow the renumbering;
+nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
+
+### 25.2 The backgrounds (`rrship.BACKGROUNDS`, card order)
+
+`BACKGROUNDS[c]` is pilot `c`'s start, so `PILOTS[c]['bg'] == c` and
+`BG_N` is 6. A background is credits, a hold and a KIT:
+
+| card | pilot | credits | hold | kit |
+|---|---|---|---|---|
+| 0 | VANCE | 500 | FOOD 4, EFFECTS 1 | - |
+| 1 | BRAKA | 250 | FOOD 3, EFFECTS 1 | QUIVER (a missile rack, 19.x's UTIL perk) |
+| 2 | ODA | 450 | SCRAP 4, EFFECTS 1 | - (the credits are the kit: a salvager's float) |
+| 3 | MOREL | 250 | EFFECTS 1 | a JUMP TANK level (`perks[3]` + 1) |
+| 4 | TALIA | 250 | FOOD 2, EFFECTS 1 | MANTLE |
+| 5 | ISKRA | 250 | EFFECTS 1 | MASTHEAD |
+
+The figures are `rrship`'s; this table is their summary and the generator
+is the authority. The pilot card's `op`/`arg` stays what the NEW RUN page
+SAYS (`start_words`), and the build asserts it says what the background
+gives. A KIT is one catalogue-shaped row (`RRCE_OP`/`RRCE_ARG`/`RRCE_FIT`)
+per card in SHL's generated `rrshp_pkit`, fitted by `sh_nperk` as a fourth
+pick after the three perks, through the same fit test, so a kit the ship
+cannot take is skipped exactly as a perk would be; `rrshp_pjt` is the
+jump-tank levels a card adds. `rrship.run_start_terms` is the host model
+and `tests/unit/t_regulus_ship.py` holds the two equal.
+
+### 25.3 The faces
+
+The NEW RUN card shows a MET pilot's own face (`rrnewrun.port_pixels`, out
+of `rrface` by name, on all three adapters) and an unmet pilot the shared
+dimmed silhouette (`NR_PORTS` S). The tiles are generated per pilot
+(`rrtitle.nr_tiles`); `nr_port` picks by `nr_met`. `rrtitle.PILOT_NAMES`
+names all six, for the title's last-run line. The STORY talk (`STORY<c>`,
+`art/talks/story.txt`) is one per card, in the pilot's voice, ending on
+why they are going to REGULUS.
+
+### 25.4 The END MISSION: one set per pilot, always loaded
+
+An end mission is an encounter set (23) of flags
+`SF_CORE | SF_MSN | SF_PILOT | ((card + 1) << MEET_SHIFT)`, ids 27..32
+(`ENC_PEND0 + card`, `ENC_PEND0` emitted into `rrencdir.inc`). The
+directory puts the base first and the six pilot sets next, so the one
+taken is always POOL INDEX 0 (the base has no records, so it takes no
+pool slot; the build asserts both).
+
+**Loading.** The run's roll (23.6.2, NAV's `ne_pool`) takes CORE sets
+first; a CORE set carrying a card in bits 5-7 is taken only when that
+card is the run's `RRRN_BG`. So exactly one end set loads, the run's
+pilot's, beside the tutorial (CORE) and the three met pilots' meetings
+(23.18's forced pass): these are the ALWAYS-LOADED content and nothing
+else is. The cache key (`EH_KNOWN`, 23.18.4) must see the card: SHL
+writes `RRST_NMET` = `(BGUNL & 3Eh) | (bg & 1) | ((bg & 6) << 5)`, filling
+the bits of the met mask that no card uses (bit 0 is VANCE, always met;
+bits 6-7 are beyond the six), and `rrship.new_run`/`rrgal` model it.
+`rrenc.roll_sets(..., bg=)` is the host model.
+
+**Giving.** No talk offers it. SHL's per-frame run check, once the
+galaxy exists and `RRRN_MFLAGS` bit 0 is clear, writes LOG SLOT 6
+(24.5): `ML_SET = ENC_PEND0 + RRRN_BG`, `ML_HDR` 0, step 1 with
+`MLS_ANY`, `ML_GNODE = ML_TNODE` = REGULUS's node, `ML_GPOI` FFh,
+`ML_TPOI` 0, `ML_LANES` FFh, `ML_PAY` 0, then sets bit 0. A save from
+before this section gets it on CONTINUE (no `RRRS_V` move).
+
+**The route rule (24.4.1.1 AMENDED).** Missions only go forward; `goal`
+was reserved for this. An end mission's STEP 1 is `where goal` ARRIVE
+`places gate`: the first gate the player comes through INTO REGULUS
+fires it, wherever they entered. Steps 2..n are `where here` with the
+new flag `MF_FIXED` (10h) and `MS_MODEL` = a REGULUS POI index (0..6):
+the step is placed at that BODY of the system the player is already in -
+forward in space is through the system, never back out. The LAST step is
+FIXED at KEYSTONE (3) and its talk ends `mstep done`.
+
+**Placing a FIXED step** (`ms_put`, STN only - TLK's `mstep` is the only
+placer of a pilot set's later steps; NAV places only after KILL/GONE,
+which an end set refuses): `ML_TPOI = MS_MODEL`, `MLS_RES` set, and that
+POI's VISITED bit (`RRRN_VMAP` word of the node) CLEARED, so a body the
+player has already visited fires again (`ne_entry`'s visited test,
+23.7). REGULUS's bodies are not edited: the seven POIs of 18.26.4 are
+enough for six different routes.
+
+**The win (18.26.4 AMENDED).** The run is WON at KEYSTONE in AREA mode,
+nothing resolving (as before) AND the end mission complete: `RRRN_MFLAGS`
+bit 0 set and slot 6 free. So an end mission's last talk at KEYSTONE says
+`mstep done` and the WIN is the next flying frame. Before the end mission
+is done, KEYSTONE is a station like any other.
+
+**The log (24.13 AMENDED).** The log page lists slot 6 last, under the
+player's six, and refuses Delete on it (no abandon: the run's goal is not
+a job to drop). The count `n/6` stays the player's slots.
+
+### 25.5 The pack rules (`rrmsn.check_end`; the build refuses each)
+
+A pilot set has: ONE header, type 0, no givers, weight 0, scope cross,
+limit 0. Step 1 `where goal` ARRIVE GATE. Steps 2..n `here` + FIXED with
+POI < 7, consecutive steps at different bodies, at most 6 steps. No
+SITE, KILL, GONE, `mstep fail`, `failend` or cargo. No ship spawned at
+the beacon (WAYMARK) or at a station (LASTPORT, KEYSTONE) - those are
+talk steps. AT LEAST THREE HARD FIGHTS: a step whose record spawns
+`SP_FIGHT`/`SP_HOLD` a hard hull (gunship, frigate, atlas, bigbox,
+warden, jalopy, talon), scaled by REGULUS's tier 7. The last step is FIXED
+KEYSTONE ending `mstep done`. `goal` and `MF_FIXED` are refused outside a
+pilot set. The set's staging stays under 23's limit at every budget.
+
+### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`)
+
+| pilot | route through REGULUS (after the gate) | the fights |
+|---|---|---|
+| VANCE | LASTPORT (the creditor) - TAILINGS - SPALL - KEYSTONE | warden, frigate, gunship |
+| BRAKA | QUARRY (the duel) - TAILINGS - SPALL - KEYSTONE | talon, gunship, warden |
+| ODA | SPALL (the claim) - TAILINGS - QUARRY - KEYSTONE | jalopy, bigbox, frigate |
+| MOREL | REGULUS (the sun) - QUARRY - TAILINGS - KEYSTONE | talon, frigate, atlas |
+| TALIA | LASTPORT (the warrant) - QUARRY - TAILINGS - KEYSTONE | warden, frigate, gunship |
+| ISKRA | WAYMARK (the chart) - TAILINGS - REGULUS - KEYSTONE | bigbox, atlas, talon |
+
+The routes are the sets' text; this table is their summary.
+
+### 25.7 Interfaces and versions
+
+`RR_ABI` 155: the pilot ids (25.1), `MF_FIXED`, slot 6 given by SHL,
+the win's end-mission term, `ENC_PEND0`, the NEW RUN tiles. REGULUS.SAV
+does not move (slot 6 and `RRRN_MFLAGS` were in the RUN block since 24.3).
+`GENVER` does not move (no body changes). `RR_SIMVER` moves only if a
+recorded tick reads a pilot id (`rrsim.PILOT_NAMES`); the build says.
