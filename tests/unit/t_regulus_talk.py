@@ -167,10 +167,11 @@ def rolls():
              for j in range(8)}
     check(len(set(picks.values())) == 8, "the lanes crossed re-roll a board roll")
     # its mods: tier 4 adds 48 to REFUSED, ten kills 64 and a MASTIFF 32 to BLINKED
-    eq(R.roll_weights(R.ctx_new(), ov[1])[0], [192, 64], "no mod held: the base odds")
+    # (and since RR_ABI 148, 20.15, the third outcome AMBUSHED: 32, +32 at tier 4)
+    eq(R.roll_weights(R.ctx_new(), ov[1])[0], [192, 64, 32], "no mod held: the base odds")
     eq(R.roll_weights(R.ctx_new(tier=4, kills=10, cls=R.CLASSES["MASTIFF"]), ov[1])[0],
-       [240, 160], "every mod held: each its delta")
-    eq(R.roll_weights(R.ctx_new(tier=3, kills=9), ov[1])[0], [192, 64],
+       [240, 160, 64], "every mod held: each its delta")
+    eq(R.roll_weights(R.ctx_new(tier=3, kills=9), ov[1])[0], [192, 64, 32],
        "tier 3, nine kills: none held")
     # THE HELPED FOOT: a fitted utility's positive mod, held on the outcome
     # picked, is said (the KITE's stock COURSER)

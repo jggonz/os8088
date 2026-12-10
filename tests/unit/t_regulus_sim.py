@@ -355,6 +355,7 @@ def main():
             and not WORKNAME.match(os.path.basename(p))
             and not PJUMPNAME.match(os.path.basename(p))
             and not FEVTNAME.match(os.path.basename(p))
+            and not HURTNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
           "A1's weapons are flown by the bot in none else")
