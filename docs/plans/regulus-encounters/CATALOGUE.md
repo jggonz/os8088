@@ -91,5 +91,5 @@ do, read off its ops - *flavour* when none.
 | 71 | LANES | `EVHONEST` | - | ARRIVE (at once) | beacon | NONE | - | 25 / 0 | - | cost: credits, intel, a roll, cost: a tracker |
 | 72 | LANES | `EVTUMBLE` | - | ARRIVE (at once) | belt | NONE | - | 3 / 0 | - | a roll, goods: ORE, cost: hull |
 | 73 | LANES | `EVBLADDER` | - | ARRIVE (at once) | wreck | NONE | - | 1 / 0 | - | a roll, jump fuel, cost: subspace fuel |
-| 74 | LANES | `EVGATEFIX` | - | ARRIVE (at once) | gate | NONE | - | 60 / 0 | - | credits |
+| 74 | LANES | `EVGATEFIX` | - | ARRIVE (at once) | gate | NONE | - | 60 / 0 | - | cost: machines, credits |
 | 75 | LANES | `EVQUEUE` | - | SHORT (at once) | gate | NONE | - | 20 / 0 | - | cost: credits, a roll, cost: subspace fuel |
