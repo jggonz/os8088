@@ -366,8 +366,8 @@ HELD2 = {
     # first hold, so rule 2 (3) refuses that call. RR_ABI 156, REGULUS-SPEC
     # 25.8: ms_put's FIXED arm is NAV's too - NAV places an END MISSION's
     # next body after a won fight and the same body after a lost one, for
-    # the same reason - 1,093 -> 1,129)
-    "rrmsnc.inc": 1129,     # the missions' shared routines (24)
+    # the same reason - 1,093 -> 1,129; 2026-12-11, 24.4.4: ms_put's ANY arms gone - 1,114)
+    "rrmsnc.inc": 1114,     # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 152,      # the derivation's tables, SHL's (F1 took FLT's 190)
