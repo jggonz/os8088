@@ -36,6 +36,7 @@ WHERE EACH THING COMES FROM (nothing is retyped here):
                       in the faction liveries (rrmodel.livery_map)
   tools/rrshipart.py  the hold outline the class's cells sit on
   tools/rricons.py    the item icons; tools/rrnrart.py NEW RUN's silhouettes
+  tools/rrsite.py     the civil kill's standing (CIVK_REP)
 
 Not the OS's guide pages (tools/os88guide.py, tools/guidelock.py): this is a
 design reference for one game, built on demand and never shipped.
@@ -64,6 +65,7 @@ import rricons as IC       # noqa: E402
 import rrnrart as NR       # noqa: E402
 import rrrender as R       # noqa: E402
 import rrtables as T       # noqa: E402
+import rrsite as SITE      # noqa: E402
 import rrshipart as SA     # noqa: E402
 
 DEFAULT_OUT = os.path.join(ROOT, "build", "regulus-guide.html")
@@ -747,10 +749,13 @@ def items_section(hide):
                "GOOD is an item with ITF_GOODS (a flag: what a talk's takecargo takes). The line is the station "
                "panel's (GOOD_DESC; the five goods more say, docked, MADE HERE or WANTED HERE). Markets stock %s, "
                "each by a draw (STN_NUM goods %d/256); a kill's pod holds one of KILL_ITEMS (%s) when it drops no "
-               "weapon. The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
+               "weapon - a CIVIL ship's one of CIVIL_KILL_ITEMS (%s), %d unit(s) more, and its faction's "
+               "standing %d less, never to its stations' bar (REGULUS-SPEC 22.15.8). The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
                "station makes one and %d%% over it where one is wanted.</p>"
                % (", ".join(SH.ITEMS[i]["name"] for i in SH.MKT_GOODS), SH.STN_NUM["goods"],
-                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS), SH.STN_NUM["g2bias"],
+                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS),
+                  ", ".join(SH.ITEMS[i]["name"] for i in SH.CIVIL_KILL_ITEMS), SH.CIVIL_MORE,
+                  SITE.CIVK_REP, SH.STN_NUM["g2bias"],
                   SH.STN_NUM["g2bias"]))
     import rrgal as G_
     kinds = {G_.M_STATION: "HIGHDOCK", G_.M_HUB: "trade hubs", G_.M_SPINDLE: "ports",

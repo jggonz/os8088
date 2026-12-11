@@ -22,6 +22,10 @@ CIVIL spawn (the recordings tests/regulus/civil-*.rrc fly the same):
     hull spawned HOSTILE (22.15.7: a civil ship never costs more), printed;
   * a TALK'S HURT (RR_SIMVER 55, 12.12): fl_hlink against rrsim.apply_hurt
     - the link's RRSL_HURT taken, the state and the ring's EVT_HURT equal;
+  * A CIVIL SHIP KILLED (RR_SIMVER 58, 22.15.8): fl_field against
+    rrsim.field_born over seeds, tiers and dispositions - the kill's pod's
+    tloot LOOT_KILL | the tier, LOOT_CIVIL with SPAWN_CIVIL in edisp; its
+    `or al, FLOOT_CIVIL` made a nop must part it;
   * RED ARMS: fl_hurt's floor made a nop must part a hull at its last
     point; the spawn's `mov byte [FS_ai], FAI_CIVIL` doctored to
     FAI_APPROACH must part a PASS flight; the provocation's `jz` made a
@@ -211,6 +215,31 @@ def hurt_case(img, labels, case):
     return None
 
 
+def kill_fields(img, labels):
+    """fl_field (the kill: the field and its pod) against rrsim.field_born,
+    edisp hostile and civil -> (what differs or None, cases, civil pods)"""
+    n = civ = 0
+    for seed in range(1, 41):
+        for disp in (0, S.SPAWN_CIVIL | 3, S.SPAWN_CIVIL | S.SPAWN_FIGHTS | 6, 5):
+            st = S.new_system("fighter", seed)
+            S.apply_event(st, S.EVT_SPAWN, spawn_rec("liner", seed, seed & 7, None))
+            st.edisp = disp
+            st.etier = (seed * 3) & 7
+            f = Flt(img, labels)
+            f.put(st)
+            S.field_born(st)
+            f.near(labels["fl_field"])
+            a, _b = f.got(len(st.nav))
+            w = S.pack(st)
+            if a[:len(w)] != w:
+                at = next(j for j in range(len(w)) if w[j] != a[j])
+                return ("seed %d edisp %02X: byte %d differs (guest %02X, rrsim %02X)"
+                        % (seed, disp, at, a[at], w[at])), n, civ
+            n += 1
+            civ += any(t.tkind == S.TK_POD and t.tloot & S.LOOT_CIVIL for t in st.thing)
+    return None, n, civ
+
+
 def main():
     import os88build
     import t_regulus_save as TS
@@ -255,6 +284,19 @@ def main():
         check(hb is None, "fl_hlink (hull %d, shields %d; hurt %d%%, drain %d%%) as "
               "rrsim.apply_hurt, the ring's EVT_HURT as ring_events reads it" % hc,
               "REGULUS-SPEC 12.12: %s" % hb)
+    # (22.15.8) A CIVIL SHIP KILLED: the pod's LOOT_CIVIL
+    kb, kn, kc = kill_fields(img, L)
+    check(kb is None and kc, "fl_field as rrsim.field_born: %d kills, %d of them a civil ship's pod "
+          "with LOOT_CIVIL (22.15.8)" % (kn, kc), "REGULUS-SPEC 22.15.8: %s" % kb)
+    print("t_regulus_civil: the kill: %d fields, %d civil pods" % (kn, kc))
+    pat = bytes([0x0C, S.LOOT_CIVIL])                   # or al, FLOOT_CIVIL
+    at = [i for i in range(L["fl_field"], len(img)) if img.startswith(pat, i)][:1]
+    if check(at, "fl_field's `or al, FLOOT_CIVIL` found", "no red arm"):
+        red = bytearray(img)
+        red[at[0]:at[0] + 2] = b"\x90\x90"
+        rb = kill_fields(bytes(red), L)[0]
+        check(rb is not None, "RED ARM: a civil kill's pod with no LOOT_CIVIL parts fl_field",
+              "if not, it is checked by nothing")
     # RED ARM: the hull's floor (fl_hurt's `dec dx`) made a nop must part the
     # case that would take the last point
     at = [i for i in range(L["fl_hurt"], L["fl_tlink"]) if img[i] == 0x4A]

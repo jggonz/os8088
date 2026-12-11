@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 57          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 58          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -559,6 +559,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    hostile not leaving (a hail too) refuses the player's J and stops a spool (DRIVE
                         #    INTERDICTED) - unless the odds byte's bit 6
                         #    (ODDS_SLIP: the PILGRIM) is set
+                        # 58: A CIVIL SHIP'S KILL (REGULUS-SPEC 22.15.8): its
+                        #    pod's tloot carries LOOT_CIVIL (08h) beside
+                        #    LOOT_KILL | the tier when edisp has SPAWN_CIVIL
+                        #    (kill_pod) - rrship.kill_cargo's civil table
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -4008,12 +4012,15 @@ POD_SPREAD = 192        # hu (RR_SIMVER 48, 19.10.5): a pod PUT BACK into thing
                         # past their pick-up reach (trad POD_RAD << 4, 64 hu)
 POD_RAD = 4             # its trad (x16 hu: TF_IN inside 64 hu, 32 m)
 LOOT_KILL = 0x80        # a kill's pod's tloot (an eject's is its GROUP 1..15)
+LOOT_CIVIL = 0x08       # (RR_SIMVER 58, 22.15.8) a CIVIL ship's kill pod:
+                        # LOOT_KILL | LOOT_CIVIL | the tier (bit 3: free)
 LOOT_FUEL = 0x40        # (RR_SIMVER 52, 19.10.7) a FUEL POD's tloot: tseed its
                         # UNITS of sub fuel - bit 6 alone, which neither an
                         # eject's group nor LOOT_KILL | tier can carry
 FUEL_RULE = True        # (a red arm's switch: a fuel pod taken as cargo)
 POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
 POD_RULE = True         # (red arms' switch: no kill pod, a pod an eject)
+CIVIL_LOOT = True       # (a red arm's switch: a civil kill's pod as a raider's)
 
 
 def pod_born(st, group, seed=0):
@@ -4140,6 +4147,8 @@ def kill_pod(st, field):
     th.trad = POD_RAD
     th.tloot = LOOT_KILL | (st.etier & 7 if LAYOUT == 22 else 0)  # (RR_SIMVER 36:
     th.trange = field.trange                                   # the tier, A5)
+    if CIVIL_LOOT and getattr(st, 'edisp', 0) & SPAWN_CIVIL:    # (RR_SIMVER 58, 22.15.8)
+        th.tloot |= LOOT_CIVIL
     th.tmodel = MDL_POD
     st.thing[n] = th
     C(mem=20, alu=4)
@@ -6747,7 +6756,7 @@ def emit(outdir):
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
-              'LOOT_KILL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
+              'LOOT_KILL', 'LOOT_CIVIL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',

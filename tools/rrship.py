@@ -2638,6 +2638,16 @@ def eject_request(run, i, node):
 LOOT_KILL = 0x80
 LOOT_FUEL = S.LOOT_FUEL     # (19.10.7) a FUEL POD: tseed its units of sub fuel
 KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
+# (REGULUS-SPEC 22.15.8, the owner, 2026-12-11) A CIVIL SHIP'S KILL is GOOD
+# loot: its pod's tloot carries LOOT_CIVIL (FLT's kill_pod, the spawn's
+# SPAWN_CIVIL in edisp) and its cargo is out of CIVIL_KILL_ITEMS - a
+# trader's hold, not a raider's - with CIVIL_MORE units more (a stack at
+# most). The knobs: the table and the count. Standing pays for it (rrsite
+# civil_kill).
+LOOT_CIVIL = S.LOOT_CIVIL   # 0x08: a kill tloot's bit 3 (the tier is bits 0-2)
+CIVIL_KILL_ITEMS = (I_MEDICINE, I_LUXURIES, I_MACHINES, I_CIRCUITS,
+                    I_MEDICINE, I_LUXURIES, I_BOOTLEG, I_MACHINES)
+CIVIL_MORE = 1
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
@@ -2692,13 +2702,15 @@ def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
     """A kill's pod's cargo: the thing it drops when it drops one
     (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
     (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
-    3) units (a stack at most)."""
+    3) units (a stack at most); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
+    CIVIL_KILL_ITEMS[tseed & 7] and CIVIL_MORE units more."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
         if w:
             return w, 1
-    it = KILL_ITEMS[tseed & 7]
-    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
+    civ = tloot & LOOT_KILL and tloot & LOOT_CIVIL
+    it = (CIVIL_KILL_ITEMS if civ else KILL_ITEMS)[tseed & 7]
+    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3) + (CIVIL_MORE if civ else 0))
 
 
 def pod_stacks(run, tloot, tseed, tsrc=None):
@@ -5737,7 +5749,8 @@ def emit_load(outdir):
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
          # (17.12.3) a pod scan's value of a unit, by the bare item
          'rl_ival: dw %s' % ', '.join(str(0 if it is None else it['value']) for it in ITEMS),
-         'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
+         'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS + CIVIL_KILL_ITEMS),
+         'RL_LOOTCIV equ %d' % LOOT_CIVIL, 'RL_CIVMORE equ %d' % CIVIL_MORE,   # (22.15.8)
          'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
          'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's

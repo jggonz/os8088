@@ -24,6 +24,10 @@ si_enter; 5 si_tick):
     t_regulus_intel calls it): HERE's record, with its sites shown and one
     SPENT, comes back byte for byte after other nodes are generated -
     si_keep and si_back put the sites back in their order and places;
+  * A CIVIL SHIP KILLED (22.15.8): si_tick with EV_E_DEAD, edisp civil or
+    not and every faction, over standings either side of the floor -
+    RRRN_STAND, RRRN_CIVF, LOST and NAV's line equal rrsite.civil_kill;
+    the standing's write and its floor doctored must part it;
   * the INSTRUCTIONS an entry runs (mean, worst), printed;
   * RED ARMS: si_w (the kinds' weights) doctored in the image must DIFFER
     from the reference; in_resolve's `call si_back` made NOPs must lose
@@ -262,7 +266,8 @@ def main():
           "REGULUS-SPEC 22.15.4: " + "; ".join(pbad))
     pat = bytes([0x08, 0x06]) + struct.pack("<H", RUN + K["RRRN_CIVF"])     # or [RUN+CIVF], al
     at = [i for i in range(len(img)) if img.startswith(pat, i)]
-    if check(len(at) == 1, "si_tick's `or [RN + RRRN_CIVF], al` is in rrnav.bin once",
+    # (22.15.8: the provocation's first, the civil KILL's second)
+    if check(len(at) == 2, "si_tick's `or [RN + RRRN_CIVF], al` is in rrnav.bin twice",
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
         red[at[0]:at[0] + 4] = b"\x90" * 4
@@ -270,6 +275,26 @@ def main():
         rn.call(K["RRV_INIT"])
         rb, _ = provocations(rn, V, seeds[0])
         check(rb, "RED ARM: the fact not written parts THE CIVIL FACT", "if not, it is checked by nothing")
+    # A CIVIL SHIP KILLED (22.15.8, the owner, 2026-12-11): the kill's tick
+    kbad, kn, kmoved = civil_kills(nav, V, seeds[0])
+    check(not kbad and kn and kmoved, "A CIVIL KILL: EV_E_DEAD with SPAWN_CIVIL or not, each "
+          "faction (0..9) and standing - RRRN_STAND, RRRN_CIVF, the segment's LOST and NAV's line "
+          "(RRSL_LOSS) equal rrsite.civil_kill (%d cases, %d with the standing moved)" % (kn, kmoved),
+          "REGULUS-SPEC 22.15.8: " + "; ".join(kbad))
+    nl0 = I.labels(os88build.at("build/rrnav.lst"))
+    for what, pat, sub in (
+            ("the standing never written",
+             bytes([0x88, 0x87]) + struct.pack("<H", RUN + K["RRRN_STAND"]), b"\x90" * 4),
+            ("no floor (a kill that bars the stations)",
+             bytes([0x3C, S.CIVK_FLOOR & 0xFF, 0x7D]), b"\x3C\x80\x7D")):
+        at = [i for i in range(nl0["si_tick"], len(img)) if img.startswith(pat, i)][:1]
+        if check(at, "si_tick's civil kill has %r's site" % what, "no red arm"):
+            red = bytearray(img)
+            red[at[0]:at[0] + len(sub)] = sub
+            rn = T.Nav(bytes(red))
+            rn.call(K["RRV_INIT"])
+            rb, _n, _m = civil_kills(rn, V, seeds[0])
+            check(rb, "RED ARM: %s parts A CIVIL KILL" % what, "if not, it is checked by nothing")
     # WHERE YOU HAVE BEEN (17.12.1.4): the marks at a run's tick
     vb, vn, va = visits(nav, V, seeds[0])
     check(not vb and vn and 10 < va < vn, "WHERE YOU HAVE BEEN: %d ticks - run_vmap equals "
@@ -361,6 +386,52 @@ def provocations(nav, V, gs):
                 return bad, n
             n += 1
     return bad, n
+
+
+def civil_kills(nav, V, gs):
+    """si_tick with EV_E_DEAD (or not), edisp civil (or not) and each
+    faction, over standings either side of the floor -> ([what differs],
+    cases, cases with the standing moved)"""
+    bad, n, moved = [], 0, 0
+    nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
+    blk = bytearray(peek(nav, RUN, KEPT))
+    fo, eo, vo = SIM.offs_of("flags"), SIM.offs_of("edisp"), SIM.offs_of("events")
+    so = G.run_at("run_msn") + 70
+    check(so == K["RRRN_STAND"], "rrsite.civil_kill's standing is not RRRN_STAND")
+    loss = (I.SCENE << 4) + K["RRSL"] + K["RRSL_LOSS"]
+    for f in range(10):
+        for st in (-16, -9, -8, -7, -6, -5, 0, 15):
+            for ev, civ in ((SIM.EV_E_DEAD, SIM.SPAWN_CIVIL), (0, SIM.SPAWN_CIVIL),
+                            (SIM.EV_E_DEAD, 0), (SIM.EV_E_DEAD | SIM.EV_BUMP, SIM.SPAWN_CIVIL | SIM.SPAWN_FIGHTS)):
+                run = bytearray(blk)
+                run[G.run_at("run_civf")] = 0x10
+                for k in range(6):
+                    run[so + k] = (st + k * 3 - 8 if k != (f - 1) else st) & 0xFF
+                nav.poke(RUN, run)
+                here = peek(nav, NAVB + V["NVB_HERE"], 1)[0]
+                nav.poke(SHERE, [here])
+                nav.poke(REC_FLAGS, [0])
+                nav.poke(fo, [SIM.SF_SYS | (SIM.SF_ENEMY if f & 1 else 0)])
+                nav.poke(eo, [f | civ])
+                nav.poke(vo, list(struct.pack("<H", ev)))
+                nav.mu.mem_write(loss, b"\0")
+                nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
+                want, seen, said = S.civil_kill(bytes(run), ev, f | civ)
+                want = S.visited(want, here)
+                got = peek(nav, RUN, KEPT)
+                lost = bool(peek(nav, REC_FLAGS, 1)[0] & K["RRSRF_LOST"])
+                note = bytes(nav.mu.mem_read(loss, 20)).split(b"\0")[0].decode("latin-1")
+                wnote = S.CIVK_NOTE if said else ""
+                if got != want[:KEPT] or lost != seen or note != wnote:
+                    bad.append("faction %d, standing %d, events %04X, edisp %02X: STAND %s (want %s), "
+                               "CIVF %02X (want %02X), LOST %d (want %d), the line %r (want %r)"
+                               % (f, st, ev, f | civ, got[so:so + 6].hex(), want[so:so + 6].hex(),
+                                  got[G.run_at("run_civf")], want[G.run_at("run_civf")],
+                                  lost, seen, note, wnote))
+                    return bad, n, moved
+                n += 1
+                moved += said
+    return bad, n, moved
 
 
 def _vtick(nav, V, run, here):

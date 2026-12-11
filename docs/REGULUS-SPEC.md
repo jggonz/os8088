@@ -20539,7 +20539,9 @@ and the form's 137); R3D +561 in each of its four builds (the pod model
 The weapons plan's 3.3 and the owner's #2 of its section 10: a kill may
 drop one of its weapons, and SCEPTRE is a rare late drop. A kill's pod now
 carries the tier it died at - `tloot` is `LOOT_KILL | etier` (80h..87h; an
-eject's groups are 1..15, so bit 7 still says "a kill") - beside its hull's
+eject's groups are 1..15, so bit 7 still says "a kill"; *since `RR_SIMVER`
+58 a CIVIL ship's pod has bit 3, `LOOT_CIVIL`, too - 88h..8Fh - and its
+cargo is the civil table's, 22.15.8*) - beside its hull's
 model in `tsrc`, and what it holds stays a pure function of the pod, worked
 out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
 (tseed >> 5) & 31`,
@@ -27189,7 +27191,11 @@ or past 8: nothing recorded), and marks the segment's recording LOST
 a rare, player-made moment). In a Skirmish (no run) `SF_PROV` stays set
 and nothing reads it. No reputation is built and nothing reads the byte
 yet; a talk condition reading it (`ifcivf F`) would be its natural first
-reader and is not built.
+reader and is not built. *(2026-12-11: a civil KILL now costs standing,
+22.15.8, and sets the bit too - a ship killed in one blow was never
+provoked. `ifcivf` is still not built: it is a new talk condition code
+with its checker, guest dispatch and red arm, so it is left for the
+contraband and law work that will want it.)*
 
 #### 22.15.5 Placed: the TRAFFIC and the CONTACT sites (`si_civil`, `rrsite.arrive`)
 
@@ -27265,6 +27271,62 @@ view on phase 1, its zero turns, its motion, the envelope, every hit
 test) is a hostile's instruction for instruction, and its phase-2 seeker
 is skipped. So **a civil ship never costs more than a hostile**. The
 rows and the bytes are 22.16.4's.
+
+#### 22.15.8 A CIVIL SHIP KILLED: good loot, standing lost (`RR_SIMVER` 58, `RR_ABI` 161; the owner, 2026-12-11)
+
+The audit of 2026-12-11 found a civil kill indistinguishable from a
+raider's: the same pod, and nothing for its faction to remember. The
+owner: GOOD loot, and LESS standing with that ship's faction, once a kill.
+
+- **The pod** (`rrsim.kill_pod`, FLT): a kill's pod whose ship's `edisp`
+  has `SPAWN_CIVIL` carries **`LOOT_CIVIL` (08h)** in `tloot` beside
+  `LOOT_KILL | tier` (bit 3 was free: the tier is bits 0-2, an eject's
+  group never has bit 7, a fuel pod is 40h alone). `edisp` is the spawn's
+  and stays until the next spawn, so a civil ship killed before it was
+  provoked is still known civil.
+- **Its cargo** (`rrship.kill_cargo`, SCR's `nv_kcargo`, the scan's line
+  too): the drop is unchanged (a weapon or utility it carried, SCEPTRE);
+  else, for a civil pod, **`CIVIL_KILL_ITEMS[tseed & 7]`** - MEDICINE,
+  LUXURIES, MACHINES, CIRCUITS, MEDICINE, LUXURIES, BOOTLEG, MACHINES: a
+  trader's hold - with **`CIVIL_MORE` 1** unit more (a stack at most).
+  The guest's `rl_kitem` is 16 bytes, the raider's row then the civil
+  one. Both lists and the count are the knobs. Over the cargo alone a
+  civil pod is worth about three times a raider's (`t_regulus_drop`
+  holds it at more than twice).
+- **The standing** (NAV's `si_tick`, after the civil fact, 22.15.4;
+  `rrsite.civil_kill`): at a run's tick start with `EV_E_DEAD` in the
+  block's events (the tick it died: once a kill) and `SPAWN_CIVIL` in
+  `edisp`, the faction (`edisp & 15`, 1..6: 0 or past 6 nothing) has its
+  `RRRN_CIVF` bit set (22.15.4's fact - a one-blow kill was never
+  provoked), the segment's recording LOST (22.11), and its standing
+  (`RRRN_STAND`, 24.10) **less `CIVK_REP` 2, never below `CIVK_FLOOR` -7**
+  (`REP_BAR + 1`). **The floor is chosen so that a civil kill ALONE never
+  makes that faction's stations bar you**: 24.10 bars at `REP_BAR` -8 and
+  only `rep` (a talk's) and the fine move standing across that line; a
+  standing already at -7 or under is left where it is (a kill never
+  lifts it either). Repeated kills walk a faction down to -7 - its
+  prices up by 24.10's level (x 18/16 there), its encounters' fire at
+  -5..-7 hostile by the dice (23.16.2.1) - but its docks open.
+- **Where the player sees it**: NAV's message line says **`STANDING
+  DOWN`** (`rrsite.CIVK_NOTE`, the link's `RRSL_LOSS`, the line a breach's
+  loss uses) when the standing moved; the faction's stations then price
+  by it (24.10). Nothing is said when the standing was already at the
+  floor. The pod's cargo shows as any pod's (its scan line, the pick-up).
+- **Knobs**: `rrship.CIVIL_KILL_ITEMS`, `CIVIL_MORE`; `rrsite.CIVK_REP`,
+  `CIVK_FLOOR` (its selfcheck holds it at `REP_BAR + 1`), `CIVK_NOTE`
+  (under 20 bytes). Emitted as `rl_kitem`, `RL_LOOTCIV`, `RL_CIVMORE`
+  (`rrloadt.inc`) and `SI_CIVKREP`, `SI_CIVKFLR`, `si_s_civk`
+  (`rrsitet.inc`).
+- **Versions**: `RR_SIMVER` 58 (the pod's tloot is the tick's), every
+  `tests/regulus/*.rrc` regenerated (none kills a civil ship: one byte,
+  the version, moved in each); `RR_ABI` 161 (tloot's bit 3 between FLT and SCR, NAV's
+  standing write and line). The block's layout and REGULUS.SAV do not
+  move. Bytes: FLT +9 (image 23,831 -> 23,840), SCR +20 (25,865 ->
+  25,885), NAV +101 (33,147 -> 33,248). Tests: `t_regulus_drop` (the
+  guest's civil cargo against the reference, two red arms),
+  `t_regulus_site` (`civil_kills`: every faction, standings either side
+  of the floor, a non-civil kill and no kill; two red arms), `rrsite
+  --selfcheck`.
 
 ### 22.16 A SITE'S CONTENT TAKEN: SPENT at the take, not at the visit (`RR_ABI` 116; normative `rrsite.take_spent`, `rrship.work_take`)
 
@@ -30163,6 +30225,11 @@ shows the same board, so a board cannot be rerolled by docking.
   HOLD fire of a faction at -5..-7 turns HOSTILE by the dice, at <= `REP_BAR`
   always (23.16.2.1);
 - **`ifrep F N`** and the board's TRUSTED headers (`REP_TRUST` 4).
+
+Written, beside `rep F D` and `unbar`, by **a civil ship killed**
+(22.15.8, 2026-12-11: NAV's `si_tick`, `rrsite.civil_kill`): its faction
+less `CIVK_REP` 2, floored at `REP_BAR + 1` - the kill alone never bars
+that faction's stations; a standing already at or under the floor is left.
 `ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
 reader calls; the station core reads the byte itself (it carries no
 `rrmsnc.inc`).

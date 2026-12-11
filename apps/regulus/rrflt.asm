@@ -2780,6 +2780,10 @@ fl_field:
     mov al, [FS_etier]              ; (RR_SIMVER 36) LOOT_KILL | the tier
     and al, 7
     or al, FLOOT_KILL
+    test byte [FS_edisp], FSPAWN_CIVIL  ; (RR_SIMVER 58, 22.15.8) a CIVIL
+    jz .kt                          ; ship's: LOOT_CIVIL too (its pod's
+    or al, FLOOT_CIVIL              ; cargo the civil table, rrship)
+.kt:
     mov [di + FST_tloot], al
     mov byte [di + FST_tmodel], FMDL_POD
 .x:
