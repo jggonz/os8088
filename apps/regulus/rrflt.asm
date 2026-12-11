@@ -5174,7 +5174,7 @@ fd_evade:
     jnz .x
     mov byte [SC_ai], FAI_APPROACH
 .x:
-    jmp short fd_end
+    jmp fd_end                      ; (near since RR_SIMVER 58's flee_held)
 
 fd_hold:                            ; (RR_SIMVER 38) THE PARLEY: at you, to a
     call fd_steerl                  ; stop inside HOLD_HU, nothing fired (not
@@ -5206,6 +5206,20 @@ fd_flee:
     mov [FS_ewant], ax
     test byte [SC_jam], 1           ; (RR_SIMVER 31) jammed: the countdown
     jnz fd_end                      ; paused, not reset
+    cmp word [SC_r], FESCAPE_HU     ; (RR_SIMVER 58, 17.8.4) flee_held: a
+    jae .go                         ; runner FLEEING A FIGHT (below its flee
+    mov cl, [FS_prof + FSP_flee_shift] ; line; not a provoked civil that
+    or cl, cl                       ; does not fight) is held, its countdown
+    jz .go                          ; paused, with you inside ESCAPE_HU
+    mov ax, [FS_estat + FSS_hull_max]
+    shr ax, cl
+    cmp [FS_ehull], ax
+    jae .go
+    test byte [FS_flags], FSF_PROV
+    jz fd_end
+    test byte [FS_edisp], FSPAWN_FIGHTS
+    jnz fd_end
+.go:
     cmp byte [FS_ai_timer], 0
     je .j
     dec byte [FS_ai_timer]

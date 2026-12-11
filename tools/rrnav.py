@@ -2047,6 +2047,7 @@ LOCAL_DRAW_HU = 24000       # 12 km
 DOCK_HU, DOCK_SPEED = 600, 1024     # the offer: inside 300 m and under this speed
 LAUNCH_HU = 2000            # leaving a dock: 1 km off, facing away, half speed
 ESCAPE_HU = 5000            # the drive works with the enemy beyond 2.5 km...
+assert ESCAPE_HU == S.ESCAPE_HU   # (RR_SIMVER 58) FLT holds a fleeing enemy by it
 ESCAPE_SPOOL = 109          # ...after a 3 s spool that any hit restarts
 CHARGE_T = 109              # ticks the drive recharges after a drop-out
 JAM_T = 109                 # ticks after a hit on you the drive is jammed
