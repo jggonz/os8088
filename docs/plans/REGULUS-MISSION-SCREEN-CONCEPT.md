@@ -1,6 +1,6 @@
 # Regulus Run: the mission screen, a concept pass (2026-12-11)
 
-**Status: CONCEPT - the owner chooses; nothing here is built.** The page
+**Status: DECIDED (the owner, 2026-12-11): Concept A now, B only if the page keeps gaining things to show; distance reads `n JUMPS`. A STANDING strip joins A (below). Being built.** The page
 today is REGULUS-SPEC 24.13. This document proposes what it could say
 instead, and nothing in the SPEC changes until the owner picks.
 
@@ -160,7 +160,26 @@ is about +60 bytes on top of B, and nothing on the other three adapters.
    from the page entirely and reap silently. Not proposed, because a
    mission vanishing with no warning is worse than a three-lane notice.
 
-## Open questions for the owner
+## The STANDING strip (added to A, 2026-12-11)
+
+Standing (REGULUS-SPEC 24.10) moves prices, docking, encounters and the
+board, and no screen shows it. Two rows above the keys, three factions a
+row, 13 cells each, the faction word and its band:
+
+```
+MERIDIAN  TRUSTED  GORSE     NEUTRAL
+SCALLYWAGS BARRED  FEDS      WARY
+ORG       NEUTRAL  KLANG     FRIENDLY
+```
+
+(the exact layout is the build's: three rows of two, or two of three,
+whichever fits 40 cells with the longest word, SCALLYWAGS). The bands
+come from the thresholds the game already uses: `REP_TRUST` 4 and up
+TRUSTED, BARRED at `REP_BAR` -8 and under, HOSTILE -5..-7 (the HOLD
+fire's dice, 23.16.2.1), and the words between them the build's. A
+BARRED or HOSTILE band is in the HOT role. About +100 SCR.
+
+## Open questions for the owner (answered 2026-12-11)
 
 1. A, B, or A now and B later?
 2. Distance as `n JUMPS`, or as `n LANES` (the map's own word)? The
