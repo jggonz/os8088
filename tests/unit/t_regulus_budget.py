@@ -438,7 +438,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58548, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58836, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -494,7 +494,14 @@ STN_BYTES = (58548, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "58,514) - st_tcond's room reads the mark on the word as written "
              "and asks st_tmc for the talk's crate, st_troom counts that "
              "crate's cells empty (BH in, SI's high byte in its loop); slot "
-             "M4's 58 KB unchanged - 58,548")
+             "M4's 58 KB unchanged - 58,548. {PLACE} IN-SYSTEM (REGULUS-SPEC "
+             "24.4.4, 24.9, the owner's, 2026-12-11, no ABI change): +288 "
+             "image - ms_res (24.4.4's tiers over HERE's record, NAV's "
+             "ne_mres's rule, in the shared rrmsnc.inc under MS_PLACE: STN "
+             "alone) and ms_put's call (a step on HERE's node RESOLVED at "
+             "placement), st_tpl / st_tmpl (a POI's name out of HERE's "
+             "record), st_tbrd's step-1 place; slot M4's 58 KB unchanged - "
+             "58,836")
 
 
 def shl_map(src, rrgen):

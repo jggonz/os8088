@@ -145,6 +145,7 @@ def take(m, p, lst, tag, form, run, cells, nrows, sel, name, shotn):
     if not check(bi is not None, "%s: the board %r (want %s on it)" % (tag, c["board_rows"], name)):
         return None
     run.act(c, "board", [bi + 1])
+    run.last_ord = board[bi]["ord"]         # (the ordinal as offered, 24.4.3)
     RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)      # {B1}: the offer
     rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)   # the take
     k = MS.free_slot(run.m)
@@ -238,13 +239,13 @@ def fly_m1(m, p, lst, tag, run, k, cells, nrows, red, placed):
     pi = RMI_NAMES["THE SPARE PUMP"]
     st = run.step(pi, 1)
     here = RG.run_block(m, p)[K["RRRN_NODE"]]
-    ordinal, vis = placed                   # (the ordinal as taken, the bits at
-    poi, cands = predict(m, p, st, ordinal, here, vis)     # the first tick in SYSTEM)
+    ordinal, vis = placed                   # (the ordinal as offered, the bits at
+    poi, cands = predict(m, p, st, ordinal, here, vis)     # the accept: STN's ms_res)
     if not check(poi is not None, "%s: m1: no unvisited planet here (%r)" % (tag, cands)):
         return
     lg = mlog(m, p)                         # (24.4.4, 2026-12-11: resolved AT ONCE -
-    check(lg[k * MS.ML_SIZE + MS.ML_TPOI] == poi           # NAV's ne_mhere - on the
-          and lg[k * MS.ML_SIZE + MS.ML_STATE] & MS.MLS_RES,  # first tick back in
+    check(lg[k * MS.ML_SIZE + MS.ML_TPOI] == poi           # STN's ms_res at the
+          and lg[k * MS.ML_SIZE + MS.ML_STATE] & MS.MLS_RES,  # accept; ne_mhere idle
           "%s: m1's place resolved %d (state %02X; 24.4.4 predicts %d: the ordinal %d of %r, "
           "resolved before any jump)" % (tag, lg[k * MS.ML_SIZE + MS.ML_TPOI],
                                          lg[k * MS.ML_SIZE + MS.ML_STATE], poi, ordinal, cands))
@@ -456,13 +457,12 @@ def one(tag, machine, form, lst, red):
         RG.rehail_dock(m, p, tag)
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "docked at GORSE's", 30.0)
         p.wait_ticks(6)
+        vis_t = vmap(m, p, here)            # (24.4.4, 2026-12-11: STN resolves an
         k1 = take(m, p, lst, tag, form, run, cells, nrows, sel, "THE SPARE PUMP", "t1")
-        placed = None                       # (m1's ordinal as taken - log_is held
-        if k1 is not None:                  # it the model's - and the WHERE YOU HAVE
-            placed = run.m[k1 * MS.ML_SIZE + MS.ML_TPOI]   # BEEN bits of the first
-        leave(m, p)                         # SYSTEM tick, where 24.4.4 resolves it)
-        if k1 is not None:
-            placed = (placed, vmap(m, p, here))
+        placed = None                       # in-system step AT THE ACCEPT - the
+        if k1 is not None:                  # ordinal as offered, the bits docked)
+            placed = (run.last_ord, vis_t)
+        leave(m, p)
         # 2. m3 off THE FEDS' board, NOMAR a tier-2 node
         RG.state_poke(m, p, K["RRST_SYS"] + 16 + 16 * spoi + 10, bytes([FEDS]))
         nb = RG.state_read(m, p, NODES + 8 * here + 2, 1)[0]

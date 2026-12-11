@@ -840,6 +840,19 @@ ms_put:
     mov al, [es:bx + ML_GPOI]
     mov [es:bx + ML_TPOI], al
 .p:
+%ifdef MS_PLACE
+    test ch, MLS_RES            ; (24.4.4, 2026-12-11) A STEP ON HERE'S NODE
+    jnz .p1                     ; RESOLVED NOW (STN's placement - NAV's own,
+    push ax                     ; a KILL's next step, is ne_mhere's): the
+    mov cl, [es:bx + ML_TPOI]   ; offer said that POI (24.9), and the log,
+    call ms_res                 ; the map's `!` and {PLACE} agree with it
+    jc .p0
+    mov [es:bx + ML_TPOI], al
+    or ch, MLS_RES
+.p0:
+    pop ax
+.p1:
+%endif
     mov [es:bx + ML_STATE], ch
     mov al, ah
     push bx
@@ -849,6 +862,100 @@ ms_put:
     ret
 
 %ifdef MS_PLACE
+; ms_res - (24.4.4, 2026-12-11) AH = a step's node, CL = its ordinal,
+; [ms_stp] the step, ES = STATE -> CF=0 AL = ITS PLACE NOW: AH HERE's node
+; (RRRN_NODE), the ordinal mod HERE's system's POIs (RRST_SYS) of the first
+; tier that has any - of the step's classes and unvisited (HERE's RRRN_VMAP
+; word; a POI past 15 has no bit), of its classes, any unvisited, any
+; (rrmsn.resolve; NAV's ne_mres, ne_cls's class) - CF=1 another node, or a
+; system of no POI. Keeps all but AX
+ms_res:
+    cmp ah, [es:RRST_RUN + RRRN_NODE]
+    stc
+    jne .r
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    mov di, [es:RRST_RUN + RRRN_VMAP + bx]
+    mov dh, 3                   ; THE TIERS: DH bit 0 unvisited, bit 1 of the
+.t:                             ; step's classes - 3, 2, 1, 0
+    mov ch, 0FFh
+    call .c                     ; DL the count
+    or dl, dl
+    jnz .h
+    dec dh
+    jns .t
+    stc
+    jmp short .x
+.h:
+    mov al, cl
+    xor ah, ah
+    div dl
+    mov ch, ah
+    call .c                     ; BL that POI (CF=0)
+    xchg ax, bx
+.x:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+.r:
+    ret
+; .c - DH the tier, CH = the k-th wanted (0FFh: count), DI the bits -> CF=0
+; BL that POI; CF=1 DL the count. Clobbers AX BX SI
+.c:
+    push cx
+    push bp
+    mov bp, di
+    xor dl, dl
+    xor bx, bx
+    mov si, RRST_SYS + 16
+.l:
+    cmp bl, [es:RRST_SYS + 3]
+    jae .cx
+    shr bp, 1                   ; (CF its WHERE YOU HAVE BEEN bit)
+    jnc .u
+    test dh, 1
+    jnz .n
+.u:
+    test dh, 2
+    jz .y
+    mov al, [es:si + 5]         ; ITS CLASS (ne_cls): the kind - 1, a site's
+    dec ax                      ; PC_SITE
+    cmp byte [es:si + 5], MS_KNEB
+    jbe .k
+    test byte [es:si + 9], 15
+    jz .k
+    mov al, MS_PCSITE
+.k:
+    mov cl, al
+    mov ax, [ms_stp + MS_PLACES]
+    shr ax, cl
+    test al, 1
+    jz .n
+.y:
+    cmp dl, ch
+    je .f                       ; (CF=0)
+    inc dl
+.n:
+    inc bx
+    add si, 16
+    jmp short .l
+.cx:
+    stc
+.f:
+    pop bp
+    pop cx
+    ret
+
 ; ms_offer - AL = a header's pool index, [ms_org] the giver's node, DX the
 ; draw -> THE OFFER (rrmsn.Run.offer): [ms_hdr], [ms_stp] its step 1, step
 ; 1's node [ms_otn], its ordinal, BACKWARD, the PAY (24.8: scaled by the

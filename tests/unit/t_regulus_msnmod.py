@@ -205,6 +205,8 @@ def offer(m, run, gs, pi, node, w):
     """the guest's ms_offer of header pi given at node on draw word w"""
     put(m, "ms_org", [node])
     m.poke(RUN + K["RRRN_NODE"], [node])
+    run.here = node                         # (24.4.4: HERE and its bits, ms_res's)
+    run.vis = struct.unpack("<H", m.st(VMAP_ + 2 * node, 2))[0]
     _, cf = m.near("ms_offer", ax=pi, dx=M.in_hash(gs, w))
     return None if cf else got_offer(m)
 
@@ -503,6 +505,89 @@ def boards(m, seeds, rnd):
         bad.append("no offer of a header at pool index 128 or past it: the board's "
                    "index byte went untested")
     return bad, n, nb, taken, nhi
+
+
+def insystem(m, nav, seeds, rnd, red=False):
+    """(24.4.4, 24.9, 24.11; the owner, 2026-12-11: "instead of 'it's near
+    <system>' can it say 'it's near <poi>'?") IN-SYSTEM {PLACE}: real systems
+    (NAV's generator) in HERE's record on random WHERE YOU HAVE BEEN bits,
+    random stations' boards - `board N` (st_tbrd) names step 1's place as
+    Run.offer_place (an in-system step its POI, resolved NOW by ms_res; a
+    DOCK the giver's station; another node's the node), `mission 0`
+    (st_tmsn) writes the step RESOLVED to that same POI (the log Run.act's)
+    and names it again (st_tmpl), so the offer and the log agree by
+    construction - and NAV's ne_mhere then finds nothing to do. -> bad,
+    named, POIs named"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    bad, n, np_ = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for lab in ("st_tv0", "st_tsid", "st_sfac", "st_svc", "st_tspk"):
+        _addr(m, lab)
+    for gs in seeds:
+        g, run = setup(m, gs, True)
+        setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        m.near("ms_ram")
+        for nd in rnd.sample(range(len(g["nodes"])), min(8, len(g["nodes"]))):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec = nav.st(SYS, 512)
+            m.poke(SYS, rec)
+            run.rec, run.here = bytearray(rec), nd
+            for _ in range(8):
+                vis = rnd.randrange(65536) & rnd.randrange(65536)
+                run.vis = vis
+                m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+                run.m[:] = M.new_block()
+                m.poke(MLOG, bytes(run.m))
+                poi, sfac, jumps = rnd.randrange(rec[3]), rnd.randrange(7), rnd.randrange(400)
+                m.poke(RUN + K["RRRN_NODE"], [nd])
+                m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
+                put(m, "st_tsid", [poi])
+                put(m, "st_sfac", [sfac])
+                put(m, "st_svc", [0])
+                put(m, "st_tspk", [K["RRTS_STN"]])
+                put(m, "st_bok", [0, 0xFF])
+                m.near("st_bget")
+                c = dict(set=3, here=nd, jumps=jumps, poi=poi, sfac=sfac, dry=False)
+                b = run.board_of(c)
+                if not b:
+                    continue
+                ins = [i for i, o in enumerate(b) if o["tnode"] == nd]
+                nn = 1 + (rnd.choice(ins) if ins else rnd.randrange(len(b)))
+                run.act(c, "board", [nn])
+                m.mu.reg_write(UC_X86_REG_BX, nn)
+                m.near("st_tbrd")
+                said = m.mine("in_place", 9).split(b"\0")[0].decode("latin-1")
+                n += 1
+                np_ += c["place"] != g["nodes"][b[nn - 1]["tnode"]]["name"]
+                if said != c["place"]:
+                    bad.append("%04X node %d board %d (header %d to node %d) visited %04X: "
+                               "{PLACE} %r, rrmsn %r" % (gs, nd, nn, b[nn - 1]["hdr"],
+                                                         b[nn - 1]["tnode"], vis, said, c["place"]))
+                    return bad, n, np_
+                if red or not run.cond(c, "canmsn", [0]):
+                    continue
+                offered = c["place"]
+                run.act(c, "mission", [0])
+                m.mu.reg_write(UC_X86_REG_BX, 0)
+                m.near("st_tmsn")
+                said = m.mine("in_place", 9).split(b"\0")[0].decode("latin-1")
+                log = m.st(MLOG, M.MSN_BYTES)
+                nm = bytearray(run.m)
+                struct.pack_into("<H", nm, M.O_PKEY, enc_pkey())    # (23.19.10)
+                nav.poke(MLOG, bytes(nm))
+                nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+                nav.poke(RUN + K["RRRN_NODE"], [nd])
+                nav.poke(SYS, rec)
+                nav.near("ne_mhere", ds_state=True)
+                if log != bytes(run.m) or said != c["place"] or said != offered \
+                        or nav.st(MLOG, len(nm)) != bytes(nm):
+                    bad.append("%04X node %d mission 0: {PLACE} %r (offered %r, rrmsn %r), log "
+                               "guest %s rrmsn %s, after ne_mhere %s" % (
+                                   gs, nd, said, offered, c["place"], log[:20].hex(),
+                                   bytes(run.m)[:20].hex(), nav.st(MLOG, 20).hex()))
+                    return bad, n, np_
+    return bad, n, np_
 
 
 def gone(nav, seeds, rnd):
@@ -985,6 +1070,18 @@ def main():
     check(not bad and n, "%d steps with every POI visited, and with none: NAV resolves each to "
           "rrmsn.resolve's POI (24.4.4's tiers) and ne_entry asked there answers it - no step "
           "strands" % n, "24.4.4: " + "; ".join(bad))
+    bad, n, npl = insystem(tlk, nav, seeds, random.Random(2499))
+    check(not bad and npl >= 20, "%d boards in real systems (%d named a POI): `board N` names an "
+          "in-system step's POI (ms_res, the accept's bits), `mission 0` writes it RESOLVED there "
+          "and names it again, ne_mhere then idle - Run.offer_place / entry_place" % (n, npl),
+          "24.4.4, 24.9: " + "; ".join(bad))
+    img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
+    L0 = I.labels(os88build.at("build/rrstn.lst"))
+    j = img0.index(bytes([0x26, 0x3A, 0x26]), L0["st_tpl"])     # cmp ah, [es:RRRN_NODE]
+    red = mod("rrstn", patch=[("st_tpl", j + 5 - L0["st_tpl"], b"\xEB")])  # jne -> jmp
+    rb = insystem(red, nav, seeds[:1], random.Random(2499), red=True)[0]
+    check(bool(rb), "RED ARM: st_tpl names the node always (the old {PLACE}), the boards differ",
+          "24.9")
     bad, n = shortstep(nav, seeds)
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "

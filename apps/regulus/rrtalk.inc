@@ -96,9 +96,7 @@ st_tmopen:
     jz .x                       ; talk - a C again after an mstep)
     mov [st_tmk], al
     push bx
-    mov bl, [es:bx + ML_TNODE]
-    xor bh, bh
-    call in_name
+    call st_tmpl                ; ({PLACE}: the step's node, or its POI)
     pop bx
     call st_tmld
     cmp byte [st_tnode], RRTK_END   ; (24.6) STN's DOCK step: node 0FFh, the
@@ -2889,7 +2887,7 @@ st_tcanm:
     ret
 
 ; st_tmsn - (24.11) MISSION N, BL = N, ES = STATE: the offer TAKEN into
-; the lowest free slot - the talk's mission, {PLACE} step 1's node, $0 the
+; the lowest free slot - the talk's mission, {PLACE} step 1's place, $0 the
 ; pay, $1 the scaled V1. (No slot or offer: nothing - canmsn greys it.) CF=0
 st_tmsn:
     mov al, 0FFh                ; (the giver's station: the board's, 24.9 -
@@ -2910,16 +2908,15 @@ st_tmsn:
     mov [st_tv0], ax
     mov ax, [ms_ov1]
     mov [st_tv1], ax
-    mov bl, [ms_otn]
 .nm:
-    xor bh, bh
-    call in_name
+    mov al, [st_tmk]
+    call st_tmpl
 .x:
     clc
     ret
 
 ; st_tmstep - (24.11) MSTEP S, BL = S, ES = STATE: the talk's mission's step
-; S placed ({PLACE} its node), 0 DONE, 0FFh FAILED (ms_end). CF=0
+; S placed ({PLACE} its place: st_tmpl), 0 DONE, 0FFh FAILED (ms_end). CF=0
 st_tmstep:
     mov al, [st_tmk]
     cmp al, ML_N
@@ -2932,16 +2929,59 @@ st_tmstep:
     cmp bl, 0FFh
     je .e
     mov cl, bl
-    push ax
     call ms_adv
-    pop ax
-    call ms_ent
-    mov bl, [es:bx + ML_TNODE]
     jmp short st_tmsn.nm
 .e:
     call ms_end
     jmp short st_tmsn.x
 
+; st_tmpl - (24.9, 24.11) AL = a slot, ES = STATE: {PLACE} its step's
+; (st_tpl) - the POI when RESOLVED to one of HERE's (not a SITE's record).
+; Clobbers AX BX CX
+st_tmpl:
+    call ms_ent
+    mov ah, [es:bx + ML_TNODE]
+    mov al, [es:bx + ML_STATE]
+    and al, MLS_RES | MLS_SITE
+    cmp al, MLS_RES
+    mov al, [es:bx + ML_TPOI]
+    je st_tpl
+    mov al, 0FFh
+;   (falls into st_tpl)
+
+; st_tpl - (24.9, 24.11; the owner, 2026-12-11: "it's near <poi>") AH = a
+; step's node, AL = its POI (0FFh none), ES = STATE -> in_place {PLACE}:
+; on HERE's node (RRRN_NODE) a POI of HERE's system names ITS name (17.2:
+; the names after the POIs, zones and tables, 8 bytes each), else the
+; node's (in_name; rrmsn.Run.place_of). Clobbers AX BX CX
+st_tpl:
+    xor bh, bh
+    cmp ah, [es:RRST_RUN + RRRN_NODE]
+    jne .n
+    cmp al, [es:RRST_SYS + 3]
+    jae .n
+    mov bl, [es:RRST_SYS + 3]   ; 16 + 8 x (2 x (POIs + tables) + zones
+    add bl, [es:RRST_SYS + 5]   ; + the POI)
+    shl bx, 1
+    add bl, [es:RRST_SYS + 4]
+    add bl, al
+    mov cl, 3
+    shl bx, cl
+    xor cx, cx
+.c:
+    mov al, [es:RRST_SYS + 16 + bx]
+    xchg bx, cx
+    mov [in_place + bx], al
+    xchg bx, cx
+    inc bx
+    inc cx
+    cmp cl, 8
+    jb .c
+    mov byte [in_place + 8], 0
+    ret
+.n:
+    mov bl, ah
+    jmp in_name
 
 ; st_tmpend - (24.9) `canmsn 0` / `mission 0`: THE PENDING OFFER (st_bk,
 ; `board N`'s) into the offer's cells as ms_offer leaves them ([ms_pi],
@@ -2981,7 +3021,7 @@ st_tmpend:
     ret
 
 ; st_tbrd - (24.9) BOARD N, BL = N, ES = STATE: offer N THE PENDING OFFER -
-; {0} its pay, {1} its V1, {PLACE} step 1's node - and the talk on to its
+; {0} its pay, {1} its V1, {PLACE} step 1's place - and the talk on to its
 ; header's OFFER talk: the missions' chunk (ms_chunk), the station speaking
 ; it (RRTS_ENC). No offer N: nothing (ifboard greys it). CF=0
 st_tbrd:
@@ -3000,13 +3040,30 @@ st_tbrd:
     mov [st_tv0], ax
     mov ax, [si + 3]
     mov [st_tv1], ax
-    push si
-    mov bl, [si + 5]
-    xor bh, bh
-    call in_name
-    pop si
     call ms_ram
     jc .x
+    mov al, [si]                ; {PLACE} (the owner, 2026-12-11): step 1 as
+    inc ax                      ; the accept will place it - a DOCK the
+    mov di, ms_stp              ; giver's station (`giver dock`) or none, a
+    call ms_load                ; SITE none (no record yet), any other on
+    mov ah, [si + 5]            ; HERE's node RESOLVED NOW (ms_res: these
+    mov al, 0FFh                ; bits are the accept's) - its POI's name
+    cmp byte [ms_stp + MS_KIND], MS_DOCK    ; (rrmsn.Run.offer_place)
+    jne .b1
+    cmp byte [ms_stp + MS_WHERE], MW_GIVER << 5 | 1
+    jne .b2
+    mov al, [st_tsid]
+    jmp short .b2
+.b1:
+    test byte [ms_stp + MS_FLAGS], MF_SITE
+    jnz .b2
+    mov cl, [si + 7]            ; (the ordinal)
+    call ms_res
+    jnc .b2
+    mov al, 0FFh
+.b2:
+    mov ah, [si + 5]
+    call st_tpl
     mov al, [si]
     mov di, ms_hdr
     call ms_load
