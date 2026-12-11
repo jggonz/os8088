@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 18 (BUILT, group LEDGER, id 40): THE MERIDIAN GUILD,
+# "THE LOST LEDGER" - a FETCH from a MISSION SITE (a derelict
+# hulk, model 50) two lanes on; a purser's float of coin for the one who cuts in.
+# Talks: apps/regulus/art/encounters/ledger.txt (`# ---- m18-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, MERIDIAN's stations, tiers 1-7, weight 12, limit 5,
+#               cross-system; offer MG18OFFER; V0 520, V1 120 (the purser's float)
+#   S1 STEP     ARRIVE near 2, SITE model 50 (fallback BELT/WRECK/PLANET); MG18HULK
+#   S2 STEP     DOCK here; MG18DESK
+#
+# ROUTE (24.4.1.1, forward only): near 2 (the hulk) -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   CUT IN            the ledger aboard; CUT 224 [+24 MASTHEAD]: + V1;
+#                     SPARK 32 (1 in 8): hull -8%, + V1 all the same
+#   TAKE THE CORRIDOR the ledger, safely: no float, no roll
+#   HAND IT OVER      the pay, MERIDIAN +1                                      (DONE)

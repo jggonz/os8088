@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 34 (BUILT, group REWARDS, id 44): THE ORG,
+# "THE RECALL" - a TRUSTED FETCH from a MISSION SITE (a
+# derelict, model 50) one lane on; a free drive at the desk there.
+# Talks: apps/regulus/art/encounters/rewards.txt (`# ---- m34-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, ORG's stations, TRUSTED (standing 4), tiers 2-7,
+#               weight 10, limit 5, cross-system; offer MG34OFFER; V0 560
+#   S1 STEP     ARRIVE near 1, SITE model 50 (fallback BELT/WRECK/PLANET); MG34HULK
+#   S2 STEP     DOCK here; MG34DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the barge) -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   TAKE A NEW DRIVE   the pay, a QUICK_DRV, ORG +1                           (DONE)
+#   JUST THE FEE       the pay, ORG +1                                        (DONE)
+#   no negative

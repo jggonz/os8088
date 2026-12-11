@@ -22,10 +22,10 @@ around it.
 | draft talks that do not ship (ops still reserved) | `apps/regulus/art/talks/drafts/*.txt` | `rrtalk.py --check` (drafts rules) | 20.10 |
 | ENCOUNTER talks, one file per SET | `apps/regulus/art/encounters/<set>.txt` | `rrenc.py pack`, into `REGULUS.ENC` | 23.6, 23.14 |
 | ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
-| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`; talks in `encounters/missions*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
+| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
 | the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
 | the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
-| the worked missions as designed | `docs/plans/regulus-missions/m1..m15-*.txt` | not built (design record) | 24.14 |
+| the worked missions as designed | `docs/plans/regulus-missions/m1..m40-*.txt` | not built (design record) | 24.14 |
 
 **New content goes in an ENCOUNTER SET, not the topic store.** The topic
 store's talks are resident, and its HAILS topic is already 8,608 bytes of
@@ -587,6 +587,17 @@ kinds:
   | TOLLS | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 (and ENCPATR) |
   | PROGRAMME | THE ORG | PREFERRED CLIENT, REPOSSESSION |
   | HALL | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE |
+  | LEDGER | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN (and its seer MG19PITCH) |
+  | SHAFT | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST (and its inspector MG23PITCH) |
+  | UNION | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER (and its steward MG27PITCH) |
+  | BUREAU | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT (and its clerk MG31PITCH) |
+  | REWARDS | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP (and its concierge MG35PITCH) |
+  | SAGAS | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN (and its skald MG40PITCH) |
+
+  The last six (2026-12-11, m16-m40) are each faction's SECOND group: its
+  newer missions and the one encounter that gives a mission, so a roll
+  that loads the faction's first group and not its second (or the
+  reverse) still has missions and encounters of that faction.
 
   At a run's start the galaxy seed DRAWS groups by their `weight` (only
   groups whose `facs` and tier window the galaxy has), each while it fits
@@ -643,7 +654,8 @@ any roll can load - the pool puts them first, so that a mission header's
 pool index fits STN's board (REGULUS-SPEC §23.19 (23.19.9)). Encounters
 cost no front place, so mix freely. A station's board offers among every
 station-posted header loaded: the build stops when a roll could load more
-than its 16 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG`). And every roll
+than its 32 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG` - 2 bytes of STN
+an entry, 32 today and every one used). And every roll
 on the least machine must still load 2 mission headers and 4 encounters.
 `rrenc.py pack` stops on any of these limits.
 
@@ -659,16 +671,29 @@ changes content costs players their missions in flight, not their run.
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
 where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
 a `DOCK` at a station, with a talk. Headers and steps are written in
-`MSNS`, `MSNS2` and `MSNS3` in `tools/rrenc.py`; each mission ships in
-its faction's MIXED content group (part 4.8), named in that group's
-`msns=_msns(...)`, and its talks open that group's file
+`MSNS`, `MSNS2`, `MSNS3` and `MSNS4` in `tools/rrenc.py`; each mission
+ships in one of its faction's MIXED content groups (part 4.8), named in
+that group's `msns` (`msns=_msns(...)`, or `MSNS4`'s slice for the six
+second groups), and its talks open that group's file
 (`apps/regulus/art/encounters/guild.txt`, `mine.txt`, `local9.txt`,
-`tolls.txt`, `programme.txt`, `hall.txt`). A run whose roll does not load
+`tolls.txt`, `programme.txt`, `hall.txt`; `ledger.txt`, `shaft.txt`,
+`union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`). A run whose roll does not load
 a group offers none of its missions. A talk-given mission's `mission N`
 counts headers in its
-OWN set, so its giving encounter goes in that set. The fifteen missions
+OWN set, so its giving encounter goes in that set. The forty missions
 are the examples to copy (m6-m15 use rolls, MISSION SITES and the
-negative outcomes).
+negative outcomes; m16-m40 are the POSITIVE ones the owner asked for -
+"generally positive, with negatives either rolled for at a low rate or
+not present" - every negative a roll's outcome of 32/256 at most, beside
+a safe road, and most missions with none at all).
+
+**A step talk needs an unconditional choice** (part 1.2's "every choice
+has a condition"): `need MCARGO 1` is a condition, so a step whose every
+choice hands the crate over has none. The crate is aboard for as long as
+the mission is (an eject CANCELS it), and every ending removes it, so the
+default delivery may simply omit the `need` (`HAND IT OVER : mstep done;
+givecr $0 -> PAID`, m16-m40's form) rather than add a choice that fails
+the mission.
 
 ### 5.1 The header
 
@@ -983,19 +1008,19 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 
 | budget | figure today | where to read it |
 |---|---|---|
-| THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and every CONTENT GROUP the galaxy can use: 11 groups, 32,714 bytes, inside the **35,898** the least machine has past the essentials and the staging room, so today every group a galaxy can use loads | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them - and `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)) |
+| THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,046 and staging 5,632 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the six mission groups of REGULUS-SPEC §24 (24.14) the 22 weighted sets charge **49,172** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 41 encounters (`ENC_MINMSN`, `ENC_MINENC`) |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 34,009 bytes for 79 records and 15 missions, about **0.33 KB an encounter** packed (the twenty-five short ones about 0.26 KB); `regulus360.img` 270 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 54,595 bytes for 240 records and 40 missions, about **0.33 KB an encounter** packed (the twenty-five short ones about 0.26 KB); `regulus360.img` 294 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
 The run-start roll spends THE RUN'S RAM less the 16-byte head and the
-staging room: **44,736 bytes** today, against **38,846** for every set and
-the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
+staging room: **44,224 bytes** today, against **60,144**
+for every set and the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
 bytes, 3 sets" is the budget before wave E3, and REGULUS-SPEC keeps it
 only as history.
 

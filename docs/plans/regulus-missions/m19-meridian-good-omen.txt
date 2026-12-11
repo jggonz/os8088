@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 19 (BUILT, group LEDGER, id 40): THE MERIDIAN GUILD,
+# "A GOOD OMEN" - a TALK-GIVEN MEET: a guild seer (MG19PITCH,
+# the group's encounter) sends you to tell a caravan one lane on its omen.
+# Talks: apps/regulus/art/encounters/ledger.txt (`# ---- m19-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG19PITCH: ARRIVE at a SUN/NEBULA/COMET, HOLD, MERIDIAN (a pilgrim),
+#               weight 4; V0 380 (the pitch reads the pay); `mission 4`
+#   H  MISSION  type MEET, no board, tiers 0-7, limit 4, cross-system; V0 380
+#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA/GATE, CIVIL caravan (a bulker,
+#               the giver's faction); MG19CARAV
+#
+# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+#
+# OUTCOMES
+#   FAIR LANES, FULL HOLDS   the pay, jump fuel 2, MERIDIAN +1               (DONE)
+#   no negative

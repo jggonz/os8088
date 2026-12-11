@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 17 (BUILT, group LEDGER, id 40): THE MERIDIAN GUILD,
+# "PRICE OF SALT" - a SCAN at a MISSION SITE (the beacon, model
+# 18) one lane on, filed at the guild's desk in that system.
+# Talks: apps/regulus/art/encounters/ledger.txt (`# ---- m17-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, MERIDIAN's stations, tiers 0-7, weight 12, limit 4,
+#               cross-system; offer MG17OFFER; V0 420
+#   S1 STEP     ARRIVE near 1, SITE model 18 (fallback SUN/PLANET/NEBULA); MG17BCN
+#   S2 STEP     DOCK here; MG17DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the beacon) -> here DOCK (the guild's desk, by charter): 2 systems
+#
+# OUTCOMES
+#   COPY EVERYTHING   (canlearn prices near 2) the tables AND a chart of prices
+#   COPY THE TABLES   the tables
+#   HAND THEM OVER    the pay, MERIDIAN +1                                      (DONE)
+#   4 lanes pass      LAPSED

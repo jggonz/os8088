@@ -1,0 +1,241 @@
+# Regulus Run - CONTENT GROUP 43, THE BUREAU (REGULUS-SPEC 23.19.9, 24.14):
+# THE FEDS' second MIXED group - four missions (m28-m31 of
+# docs/plans/regulus-missions/) and the clerk who gives m31. The voice:
+# the FEEDERATION, a tollhouse bureaucracy - stamped and filed in
+# triplicate, have a regulated day.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m28-feds-census
+
+talk MG28OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. CENSUS BEACON 4 IN THIS
+text SYSTEM HAS NOT FILED ITS COUNT. IT IS ON YOUR MAP.
+para
+text FILE IT FOR US. {0} CR, AND YOU ARE COUNTED.
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice COUNTED FOR WHAT? -> WHAT
+choice NOT TODAY -> END
+
+node WHAT
+who station
+text THE FEEDERATION PAYS A RESIDENT'S ALLOWANCE TO EVERY PERSON COUNTED.
+text ONCE. THE FORM IS VERY CLEAR ABOUT ONCE.
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BEACON IS AT {PLACE}. HAVE A REGULATED DAY.
+choice ON MY WAY -> END
+
+talk MG28BCN
+
+node BEACON
+who none
+title CENSUS BEACON 4
+text THE BEACON'S COUNT STANDS READY TO FILE. ONE FIELD IS BLANK:
+text "PERSONS PRESENT". THE ALLOWANCE IS PAID PER PERSON.
+para
+text YOU ARE ONE PERSON. THE FORM ALLOWS A SECOND ENTRY.
+choice COUNT YOURSELF TWICE : mstep done; givecr $0; givecr $1 -> ROLL
+roll 224 : givecr $1 -> TWICE
+roll 32 : rep FEDS -1 -> AUDITED
+choice COUNT YOURSELF ONCE : mstep done; givecr $0; givecr $1; rep FEDS 1 -> ONCE
+
+node TWICE
+who none
+title CENSUS BEACON 4
+text THE BEACON FILES TWO OF YOU. TWO ALLOWANCES ARRIVE. NEITHER OF YOU
+text MENTIONS IT.
+choice ONWARD -> END
+
+node AUDITED
+who none
+title CENSUS BEACON 4
+text THE BEACON FILES, THEN FLAGS ITSELF FOR AUDIT. ONE ALLOWANCE
+text ARRIVES, AND A NOTE ABOUT THE OTHER.
+choice ONWARD -> END
+
+node ONCE
+who none
+title CENSUS BEACON 4
+text THE BEACON FILES ONE OF YOU, STAMPED AND FILED IN TRIPLICATE. THE
+text ALLOWANCE ARRIVES WITH A SMALL GOLD STAR.
+choice ONWARD -> END
+
+# ---- m29-feds-stamp-duty
+
+talk MG29OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. A TOLLHOUSE NEARBY HAS RUN
+text OUT OF RUBBER STAMPS. NOTHING THERE IS OFFICIAL.
+para
+text CARRY THEM A CRATE. {0} CR, ON RECEIPT, STAMPED.
+choice CARRY THE STAMPS : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice IS IT URGENT? -> URGENT
+choice NOT TODAY -> END
+
+node URGENT
+who station
+text THEY HAVE BEEN SIGNING THINGS BY HAND. TWO CLERKS HAVE RESIGNED,
+text AND THE RESIGNATIONS ARE NOT VALID.
+choice CARRY THE STAMPS : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE TOLLHOUSE IS NEAR {PLACE}. HAVE A REGULATED DAY.
+choice ON MY WAY -> END
+
+talk MG29DESK
+
+node HAIL
+who station
+text {NAME} TOLLHOUSE. IS THAT... STAMPS? THE CLERKS ARE STANDING. ONE IS
+text WEEPING ONTO A FORM, WHICH MAKES IT VOID.
+choice HAND THEM OVER : need MCARGO 1; mstep done; givecr $0; give JFUEL 2; rep FEDS 1 -> STAMPED
+choice NOT YET : dock -> END
+
+node STAMPED
+who station
+text {0} CR, STAMPED. AND A TRANSIT ALLOWANCE IN JUMP FUEL, STAMPED. THE
+text FIRST STAMP IN A WEEK. HAVE A REGULATED DAY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m30-feds-lost-property
+
+talk MG30OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, LOST PROPERTY. TOLL BUOY 31 WAS FOUND DRIFTING ONE
+text LANE ON. ITS LOCKER IS FEEDERATION PROPERTY.
+para
+text BRING THE LOCKER TO OUR DESK THERE. {0} CR.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice WHO LOST A BUOY? -> WHO
+choice NOT TODAY -> END
+
+node WHO
+who station
+text NOBODY LOST IT. IT WAS MISFILED, IN SPACE. THE FORM FOR THAT IS
+text FORM 31. THE BUOY WAS NAMED AFTER THE FORM.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BUOY IS NEAR {PLACE}. DO NOT OPEN THE LOCKER. IF YOU DO, FILE
+text FORM 9-F.
+choice ON MY WAY -> END
+
+talk MG30BUOY
+
+node BUOY
+who none
+title TOLL BUOY 31
+text THE BUOY TUMBLES SLOWLY, ITS LIGHT STILL BLINKING "PAY HERE". THE
+text LOCKER COMES AWAY IN ONE PULL.
+para
+text A FORM IS TAPED TO THE LID: 9-F, THE FINDER'S FEE.
+choice FILE FORM 9-F : give MCARGO 1; mstep 2 -> ROLL
+roll 200 : givecr $1 -> FINDER
+roll 56 -> STAMP
+choice JUST TOW THE LOCKER : give MCARGO 1; mstep 2 -> TOWED
+
+node FINDER
+who none
+title TOLL BUOY 31
+text THE FORM IS IN ORDER. THE FEE IS PAID FROM THE LOCKER, WITH A
+text RECEIPT, INTO THE LOCKER.
+choice ONWARD -> END
+
+node STAMP
+who none
+title TOLL BUOY 31
+text THE FORM NEEDS A STAMP YOU DO NOT HAVE. THE LOCKER WILL GO TO THE
+text DESK UNREWARDED, BUT WITH DIGNITY.
+choice ONWARD -> END
+
+node TOWED
+who none
+title TOLL BUOY 31
+text THE LOCKER RIDES IN YOUR HOLD. IT IS HEAVIER THAN TOLLS SHOULD BE.
+choice ONWARD -> END
+
+talk MG30DESK
+
+node HAIL
+who station
+text {NAME}, FEEDERATION LOST PROPERTY, BY TREATY. IT IS A DRAWER. BUOY
+text 31'S LOCKER? FORM 31 IS CLOSED. THE DRAWER IS GLAD.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep FEDS 1 -> FILED
+choice NOT YET : dock -> END
+
+node FILED
+who station
+text {0} CR, FILED IN TRIPLICATE. THE THIRD COPY IS YOURS. PLEASE LOSE IT
+text ON FORM 31.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m31-feds-safe-conduct
+
+talk MG31PITCH
+
+node PITCH
+who pilot
+text {NAME}, FEEDERATION CLERK, MOBILE. A LINER ONE LANE ON HAS AN
+text EXPIRED TRANSIT FORM. IT IS STOPPED, AND SO ARE ITS PASSENGERS.
+para
+text CARRY THEM A FRESH ONE. {0} CR, PAID BY THE LINER.
+choice CARRY THE FORM : canmsn 4; mission 4 -> SIGNED
+choice WHY NOT YOU? -> WHY
+choice NO THANKS : leave -> END
+
+node WHY
+who pilot
+text MY PERMIT TO LEAVE THIS LANE IS ON THE LINER. IT IS ALSO EXPIRED.
+choice CARRY THE FORM : canmsn 4; mission 4 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE LINER IS NEAR {PLACE}. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG31LINER
+
+node HAIL
+who pilot
+text {NAME}, LINER CAPTAIN. A TRANSIT FORM? THREE HUNDRED PASSENGERS ARE
+text WAVING AT YOU FROM THE PORTHOLES.
+para
+text WAVE BACK, IF YOU LIKE. THEY TIP.
+choice WAVE BACK : mstep done; givecr $0 -> ROLL
+roll 160 : givecr $1 -> TIP
+roll 96 -> WAVED
+choice HAND IT OVER : mstep done; givecr $0; rep FEDS 1 -> MOVING
+
+node TIP
+who pilot
+text THE PASSENGERS PASS A HAT. THE HAT IS HEAVY. WE ARE MOVING AGAIN.
+choice CLOSE CHANNEL : leave -> END
+
+node WAVED
+who pilot
+text THEY WAVE UNTIL YOU ARE OUT OF SIGHT. YOUR FEE IS WIRED.
+choice CLOSE CHANNEL : leave -> END
+
+node MOVING
+who pilot
+text STAMPED AND VALID. YOUR FEE IS WIRED. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END

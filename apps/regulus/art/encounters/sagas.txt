@@ -1,0 +1,300 @@
+# Regulus Run - CONTENT GROUP 45, THE SAGAS (REGULUS-SPEC 23.19.9, 24.14):
+# THE KLANG's second MIXED group - five missions (m36-m40 of
+# docs/plans/regulus-missions/) and the skald who gives m40. The voice: a
+# mead hall - feasts, duels, boasts, go in glory.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m36-klang-boast
+
+talk MG36OFFER
+
+node OFFER
+who station
+text {NAME}! LAST NIGHT YOU BOASTED, STRANGER. YOU SAID YOU COULD BEAT
+text ANY CHAMPION OF OUR RIVALS. THE HALL REMEMBERS.
+para
+text ONE WAITS TWO LANES OUT. BEAT HIM: {0} CR AT OUR HALL THERE.
+choice I SAID IT. I MEANT IT : canmsn 0; mission 0 -> TAKEN
+choice I DON'T REMEMBER THAT -> MEAD
+choice NOT TODAY -> END
+
+node MEAD
+who station
+text NOBODY REMEMBERS. THAT IS WHAT THE MEAD IS FOR. THE HALL REMEMBERS
+text FOR YOU. THE HALL IS VERY CLEAR.
+choice I SAID IT. I MEANT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text HE IS NEAR {PLACE}. GO IN GLORY, OR GO IN A SONG.
+choice ON MY WAY -> END
+
+talk MG36RIVAL
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION. THEY SAY YOU BOASTED YOU COULD BEAT ME. THE
+text KLANG BOAST FOR ANYONE WHO STANDS STILL. DID YOU?
+choice I DID. EN GARDE : fight -> END
+choice THE KLANG EXAGGERATE -> ROLL
+roll 96 [+48 ifrep KLANG 4] : mstep 2 -> LAUGH
+roll 160 -> PROVE
+
+node LAUGH
+who pilot
+text THEY DO! TELL YOUR HALL YOU WON. I WILL TELL MINE I DID. BOTH HALLS
+text WILL DRINK TO IT.
+choice CLOSE CHANNEL : leave -> END
+
+node PROVE
+who pilot
+text EXAGGERATE? THEN PROVE THEM WRONG. OR RIGHT. EITHER WAY, EN GARDE.
+choice EN GARDE : fight -> END
+
+talk MG36HALL
+
+node HAIL
+who station
+text {NAME}! THE HALL HEARD BEFORE YOU LANDED. THE SKALDS ARE ALREADY
+text ARGUING ABOUT THE RHYMES.
+choice TAKE YOUR SEAT : mstep done; givecr $0; rep KLANG 2 -> SAGA
+choice NOT YET : dock -> END
+
+node SAGA
+who station
+text {0} CR, AND A VERSE. THE VERSE RHYMES YOUR NAME WITH "GLORY". IT
+text DOES NOT, BUT THE HALL INSISTS.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m37-klang-honey-run
+
+talk MG37OFFER
+
+node OFFER
+who station
+text {NAME}! A HALL NEARBY HAS NO HONEY, AND SO NO MEAD, AND SO NO
+text FEAST. THIS IS THE WORST THING THAT CAN HAPPEN.
+para
+text CARRY OUR HONEY TO THEM. {0} CR, AND THEIR THANKS.
+choice CARRY THE HONEY : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WORSE THAN A WAR? -> WAR
+choice NOT TODAY -> END
+
+node WAR
+who station
+text A WAR HAS A FEAST AFTER IT. THIS HAS NOTHING AFTER IT. THINK ABOUT
+text THAT, STRANGER.
+choice CARRY THE HONEY : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE HALL IS NEAR {PLACE}. DO NOT TASTE IT. YOU WILL TASTE IT.
+choice ON MY WAY -> END
+
+talk MG37HALL
+
+node HAIL
+who station
+text {NAME}! HONEY! THE MEAD WAS GOING TO BE WATER WITH AMBITIONS. STAY
+text FOR THE FIRST CUP, STRANGER. THE FIRST CUP IS THE CARRIER'S.
+choice STAY FOR THE CUP : need MCARGO 1; mstep done; givecr $0; give LUXURIES 1; rep KLANG 1 -> CUP
+choice UNLOAD IT : need MCARGO 1; mstep done; givecr $0; rep KLANG 1 -> THANKS
+choice NOT YET : dock -> END
+
+node CUP
+who station
+text THE FIRST CUP, AND A CASK FOR THE ROAD. THE HALL SINGS ABOUT BEES.
+text NOBODY KNOWS THE WORDS.
+choice REQUEST DOCKING : dock -> END
+
+node THANKS
+who station
+text {0} CR, AND THE HALL'S THANKS, WHICH ARE LOUD. GO IN GLORY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m38-klang-saga-stone
+
+talk MG38OFFER
+
+node OFFER
+who station
+text {NAME}! A SAGA STONE STANDS IN THIS SYSTEM. NOBODY HAS READ IT
+text ALOUD SINCE THE LAST FEAST BUT ONE. IT IS ON YOUR MAP.
+para
+text READ IT, AND THE HALL PAYS {0} CR.
+choice I'LL READ IT : canmsn 0; mission 0 -> TAKEN
+choice WHAT DOES IT SAY? -> SAY
+choice NOT TODAY -> END
+
+node SAY
+who station
+text THAT IS THE POINT, STRANGER. A SAGA UNREAD SAYS NOTHING. A SAGA READ
+text SAYS EVERYTHING, LOUDLY.
+choice I'LL READ IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE STONE IS AT {PLACE}. READ IT WITH YOUR CHEST.
+choice ON MY WAY -> END
+
+talk MG38STONE
+
+node STONE
+who none
+title THE SAGA STONE
+text RUNES COVER THE STONE, DEEP-CUT AND PATIENT. THEY TELL OF A FEAST, A
+text DUEL, AND THE WAY TO BOTH.
+para
+text COPYING THE RUNES CHARTS THE PLACES THEY NAME.
+choice COPY THE RUNES : canlearn sites near 2; mstep done; givecr $0; learn sites near 2 -> COPIED
+choice READ THEM ALOUD : mstep done; givecr $0; rep KLANG 1 -> READ
+
+node COPIED
+who none
+title THE SAGA STONE
+text THE RUNES NAME OLD PLACES, AND YOUR CHARTS LEARN THEM. THE HALL'S
+text FEE ARRIVES, WITH A NOTE: "LOUDER NEXT TIME."
+choice ONWARD -> END
+
+node READ
+who none
+title THE SAGA STONE
+text YOU READ IT ALOUD TO NOBODY. SOMEWHERE A HALL HEARS OF IT AND
+text CHEERS. THE FEE ARRIVES.
+choice ONWARD -> END
+
+# ---- m39-klang-invitation
+
+talk MG39OFFER
+
+node OFFER
+who station
+text {NAME}! THE HALL HOLDS A FEAST AND HAS INVITED A SKALD-CAPTAIN ONE
+text LANE ON. THE INVITATION IS CARVED. IT IS HEAVY.
+para
+text DELIVER IT. {0} CR, PAID BY THE GUEST, WHO IS RICH IN SONG AND COIN.
+choice CARRY THE INVITATION : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHY CARVED? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text PAPER IS FOR FEEDERATION FORMS. AN INVITATION THAT CANNOT BE
+text DROPPED CANNOT BE IGNORED.
+choice CARRY THE INVITATION : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE SKALD-CAPTAIN IS NEAR {PLACE}. DO NOT DROP IT ON YOUR FOOT.
+choice ON MY WAY -> END
+
+talk MG39GUEST
+
+node HAIL
+who pilot
+text {NAME}, SKALD-CAPTAIN. A CARVED INVITATION? THE KLANG DO KNOW HOW
+text TO ASK.
+para
+text RECITE IT, STRANGER. I LIKE TO HEAR AN INVITATION SAID ALOUD.
+choice RECITE IT : mstep done; givecr $0 -> ROLL
+roll 192 [+48 ifrep KLANG 4] : rep KLANG 2 -> MOVED
+roll 64 -> POLITE
+choice HAND IT OVER : mstep done; givecr $0; rep KLANG 1 -> ACCEPTED
+
+node MOVED
+who pilot
+text BEAUTIFUL. I WILL COME, AND I WILL SING OF THE ONE WHO ASKED ME. THE
+text HALL WILL HEAR YOUR NAME. THE FEE IS YOURS.
+choice CLOSE CHANNEL : leave -> END
+
+node POLITE
+who pilot
+text YOU READ IT LIKE A TOLL NOTICE. I WILL COME ANYWAY. THE FEE IS YOURS.
+choice CLOSE CHANNEL : leave -> END
+
+node ACCEPTED
+who pilot
+text I ACCEPT. TELL THEM TO SAVE ME THE SECOND BENCH. THE FIRST IS
+text ALWAYS STICKY. THE FEE IS YOURS.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m40-klang-lost-horn
+
+talk MG40PITCH
+
+node PITCH
+who pilot
+text {NAME}, SKALD OF THE KLANG. OUR GREAT HORN WENT DOWN WITH A
+text LONGSHIP ONE LANE ON. A HALL WITHOUT ITS HORN DRINKS FROM CUPS.
+para
+text BRING IT TO OUR HALL THERE. {0} CR, AND THE SMITH'S FAVOUR.
+choice I'LL FIND THE HORN : canmsn 5; mission 5 -> SIGNED
+choice CUPS ARE FINE -> CUPS
+choice NO THANKS : leave -> END
+
+node CUPS
+who pilot
+text CUPS ARE FOR THE FEEDERATION. THE KLANG DRINK FROM HORNS, OR FROM
+text NOTHING, AND NOTHING IS WORSE.
+choice I'LL FIND THE HORN : canmsn 5; mission 5 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE LONGSHIP IS NEAR {PLACE}. GO IN GLORY.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG40HULK
+
+node HULK
+who none
+title THE SUNKEN LONGSHIP
+text THE LONGSHIP DRIFTS DARK, ITS SHIELDS STILL RACKED ALONG ITS SIDES.
+text THE GREAT HORN HANGS ABOVE THE HELM.
+para
+text A WORD FOR THE CREW COSTS NOTHING. THE KLANG WILL HEAR OF IT.
+choice SAY A WORD, TAKE IT : give MCARGO 1; mstep 2; rep KLANG 1 -> WORD
+choice TAKE THE HORN : give MCARGO 1; mstep 2 -> TAKEN
+
+node WORD
+who none
+title THE SUNKEN LONGSHIP
+text YOU SAY THEIR SHIP'S NAME ALOUD, THEN LIFT THE HORN DOWN. IT IS
+text LIGHTER THAN IT LOOKS.
+choice ONWARD -> END
+
+node TAKEN
+who none
+title THE SUNKEN LONGSHIP
+text THE HORN COMES DOWN FROM ITS HOOK, HEAVY AND COLD.
+choice ONWARD -> END
+
+talk MG40FEAST
+
+node HAIL
+who station
+text {NAME}! THE GREAT HORN! THE HALL STANDS. THE SMITH STANDS. THE SMITH
+text OFFERS TO TEMPER YOUR SHIELDS FOR IT.
+choice TEMPER MY SHIELDS : canup SHIELD_CAPACITY; need MCARGO 1; mstep done; givecr $0; upgrade SHIELD_CAPACITY -> TEMPERED
+choice JUST THE COIN : need MCARGO 1; mstep done; givecr $0; rep KLANG 1 -> PAID
+choice NOT YET : dock -> END
+
+node TEMPERED
+who station
+text {0} CR, AND YOUR SHIELDS RING LIKE THE HORN. THE HALL DRINKS TO YOU
+text FROM IT FIRST.
+choice REQUEST DOCKING : dock -> END
+
+node PAID
+who station
+text {0} CR. THE HALL DRINKS TO YOU FROM THE HORN. IT HOLDS FAR TOO MUCH.
+text THAT IS THE POINT.
+choice REQUEST DOCKING : dock -> END

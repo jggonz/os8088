@@ -3341,7 +3341,7 @@ st_tmk:     db 0FFh             ; (24.11) THE TALK'S MISSION: a slot, 0FFh none,
 st_tmst:    db 0                ;   an mstep (or a mission) taken,
 st_tgoto:   db RRTK_END         ;   a board's OFFER node,
 st_tmwhy:   db 0                ;   canmsn's grey
-ST_BELN     equ 16              ; (24.9) eligible headers at most
+ST_BELN     equ 32              ; (24.9) eligible headers at most: the pack's ENC_BOARDB (23.19.9)
 ST_BROW     equ RRTK_BCELLS + 2 ; a label's bytes
 st_bok:     db 0                ; (24.9) THE BOARD drawn this talk,
 st_bk:      db 0FFh             ;   the pending offer (0FFh none),

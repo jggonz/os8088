@@ -28839,7 +28839,7 @@ group it can use (23.19.7).
 | set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
 | records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
 | a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load) | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
-| the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
+| the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
 | NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
@@ -28925,6 +28925,17 @@ beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
 | TOLLS (9) | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 | 6 + ENCPATR = 7 | 4,808 |
 | PROGRAMME (10) | THE ORG | PREFERRED CLIENT, REPOSSESSION | 6 + MG5PITCH + MG10PITCH = 8 | 3,320 |
 | HALL (11) | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE | 6 | 4,498 |
+| LEDGER (40) | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN | MG19PITCH = 1 | 2,462 |
+| SHAFT (41) | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST | MG23PITCH = 1 | 2,510 |
+| UNION (42) | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER | MG27PITCH = 1 | 2,108 |
+| BUREAU (43) | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT | MG31PITCH = 1 | 2,236 |
+| REWARDS (44) | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP | MG35PITCH = 1 | 2,238 |
+| SAGAS (45) | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN | MG40PITCH = 1 | 2,950 |
+
+*(2026-12-11, 24.14's twenty-five: the last six rows are each faction's
+SECOND mixed group, ids 40-45 - its newer missions and the encounter that
+gives one of them. Every group still holds a header and an encounter, the
+selfcheck's "every faction group is MIXED".)*
 
 The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
 (12), LANES (13) - are the places' texture and carry encounters alone (no
@@ -28949,7 +28960,12 @@ records are no longer contiguous in the pool - nothing needed them to be:
 (24.2.2, 24.11), and `ne_fire` its chunk by the same. The placement's
 draws follow pool order, as before. `rrenc.py pack` bounds it: the most
 mission records any roll can load (`pool_bound` over mission records,
-`ENC_MSNB`) must be < 128 - **58** today.
+`ENC_MSNB`) must be < 128 - **58** at 23.19.9, **118** since 24.14's
+twenty-five (2026-12-11): ten records of headroom, about three missions.
+The next batch of missions needs the board's list to stop keeping
+`80h CROSS` in the index byte (the CROSS bit beside the weight instead,
+weights held to 127: `st_bget`'s `.l`, `.in`, `.tot`, `.w`, about -2
+bytes of STN), which lifts the bound to the pool's own 255.
 
 **THE BOARD sees every header.** `ST_BELN` (16) was a cap that could
 leave headers unoffered; it is now a bound the build holds:
@@ -28961,6 +28977,13 @@ the selfcheck holds `rrmsn.BOARD_ELIG` equal to it). Today **13** (the
 eleven board missions and the two meeting missions) of 16: the board
 chooses among all of them, and no STN byte moves. A pack that outgrows it
 raises `ST_BELN` (2 bytes of STN an entry) with `BOARD_ELIG`.
+**AMENDED 2026-12-11 (24.14's twenty-five): `ST_BELN` = `BOARD_ELIG` =
+32**, `ENC_BOARDB` 32 (the thirty board missions and the two meeting
+missions - every one a roll could load on the largest machine, so the list
+is full): **STN 58,359 -> 58,391 bytes (+32, `st_bel`'s 16 entries more),
+which crosses its slot: M4 57 -> 58 KB, the launch claim 409 -> 410 KB
+(headroom 27 -> 26 KB)** - the owner's allowance of slot growth for the
+board (*"roll from as many as we load"*).
 
 **THE MINIMUMS.** `rrenc.roll_minimums` bounds what EVERY roll loads on
 the least machine (`RR_RUNRAM_LEAST`, less the head and the staging room),
@@ -28977,6 +29000,15 @@ groups). Every galaxy sampled holds at least four factions (seeds 0-65,535
 step 7), so a real run has far more; the selfcheck rolls galaxies 0-59 at
 the least machine's budget and holds each to the minimums. RED ARM: one
 mission group behind 36,000 bytes of encounter groups is not sure to load.
+*(2026-12-11, 24.14's twenty-five: **6 headers and 41 encounters** - the
+worst faction is THE ORG, PROGRAMME's two headers and REWARDS' four. The
+content groups now charge 47,220 bytes against the least machine's
+35,898 past the essentials, so a galaxy of several factions no longer
+loads every group there - the design: groups are rolled - while every
+ONE faction's groups and the factionless ones still fit. The selfcheck's
+"every set the galaxy can use loads" became "loads WHILE IT FITS" at the
+least machine (a set left out is larger than the room the roll ended
+with) and "every set loads" at a whole segment's budget.)*
 
 **Moving content** is still 23.19.6's data change; the writer's guide's
 part 4.8 says it for mixed groups (missions first in a group's file, a
@@ -29714,6 +29746,60 @@ Ten of fifteen span two systems, two span three, three stay in one. A
 `faction`/`near` move with no candidate left (the giver's node and the
 origin excluded) falls back to `here` (24.4.1): m8's office and m13's ice
 are then in the system before, which is still forward.
+
+**Twenty-five more** (2026-12-11, m16-m40 of docs/plans/regulus-missions/;
+`tools/rrenc.py` `MSNS4`, `MSN_ENC4`, `MSN_SETS4`). The owner: *"Another
+25 missions ... These should generally be positive, with negatives either
+rolled for at a low rate or not present."* Six MIXED groups more, each
+faction's second (23.19.9's table, ids 40-45, `ledger.txt` .. `sagas.txt`):
+nineteen posted on boards, six GIVEN by the group's own encounter (a
+HOLD ship whose record's V0 is the mission's, so its pitch reads the
+pay). Every one pays and most add a positive besides - standing, a
+`give` (PLATING, QUICK_DRV, LUXURIES, MUNITIONS, ORE, jump fuel), a
+`givefuel`, an `upgrade` (SHIELD_CAPACITY, behind `canup`), a `learn`
+(prices, sites) or a `site` (RICH_ROCK). A NEGATIVE is only ever a roll's
+outcome of **32/256 or less, beside a safe road** - m18 (hull -8%), m21
+(hull -6%), m23 (hull -8%), m28 (FEDS -1) - and none is forced: the
+choice that rolls it has a safe choice beside it; the two fights (m26, m36) are KILL (24.6.1) with a peaceful
+roll beside each. Every route forward (24.4.1.1), the pay at the last
+step:
+
+| | mission | type | route (G the giver's system) | systems |
+|---|---|---|---|---|
+| m16 | THE SAMPLE CASE | DELIVER | here | 1 |
+| m17 | PRICE OF SALT | SCAN | near 1 (SITE, the beacon) -> here DOCK | 2 |
+| m18 | THE LOST LEDGER | FETCH | near 2 (SITE, a hulk) -> here DOCK | 2 |
+| m19 | A GOOD OMEN | MEET (given) | near 1 (the caravan) | 2 |
+| m20 | CORE SAMPLES | FETCH | here (SITE, a rock) | 1 |
+| m21 | THE CANARY | DELIVER | near 1 (a rig at a belt) | 2 |
+| m22 | SHIFT CHANGE | CHAIN | near 1 (the belt) -> here DOCK | 2 |
+| m23 | SAFETY FIRST | SCAN (given) | near 1 (SITE, the rig) -> here DOCK | 2 |
+| m24 | THE UNION PICNIC | DELIVER | near 1 (the picnic) | 2 |
+| m25 | THE STRIKE FUND | FETCH | faction SCALLYWAGS DOCK -> here (the treasurer) | 2 |
+| m26 | SCAB WATCH | HUNT | near 2 (KILL) -> here DOCK | 2 |
+| m27 | THE NEW MEMBER | MEET (given) | here | 1 |
+| m28 | THE CENSUS | SCAN | here (SITE, the beacon) | 1 |
+| m29 | STAMP DUTY | DELIVER | faction FEDS DOCK | 2 |
+| m30 | LOST PROPERTY | FETCH | near 1 (SITE, the buoy) -> here DOCK | 2 |
+| m31 | SAFE CONDUCT | MEET (given) | near 1 (the liner) | 2 |
+| m32 | MYSTERY SHOPPER | SCAN | faction MERIDIAN DOCK | 2 |
+| m33 | THE GIFT BASKET | DELIVER | near 1 (the member) | 2 |
+| m34 | THE RECALL | FETCH (TRUSTED) | near 1 (SITE, a hulk) -> here DOCK | 2 |
+| m35 | PLATINUM TOP-UP | REFUEL (given) | near 1 (the member) | 2 |
+| m36 | THE BOAST | HUNT | near 2 (KILL) -> here DOCK | 2 |
+| m37 | THE HONEY RUN | DELIVER | faction KLANG DOCK | 2 |
+| m38 | THE SAGA STONE | SCAN | here (SITE, a rock) | 1 |
+| m39 | THE INVITATION | MEET | near 1 (the guest) | 2 |
+| m40 | THE LOST HORN | FETCH (given) | near 1 (SITE, the longship) -> here DOCK | 2 |
+
+Twenty span two systems and five stay in one; none spans three. Pay is
+on m1-m15's scale: 220-260 in one system, 380-560 across two, 720-760
+for a fight. **Bytes**: `REGULUS.ENC` 40,491 -> 54,595 (+14,104; 29 sets
+and the base for 23); NAV 32,897 -> 32,969 (+72, the directory's six rows);
+STN +32 (23.19.9's board, its slot one KB larger); `ENC_POOLB` 140 -> 206,
+`ENC_MSNB` 58 -> 118, `ENC_BOARDB` 13 -> 32, `ENC_STAGE` 5,632 unchanged
+(the largest group is still TOLLS' 4,710); `regulus360.img` 294 of 354
+clusters (about 280 before). BALANCE IS NOT SET.
 
 ### 24.15 Interfaces and versions
 

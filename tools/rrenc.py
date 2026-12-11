@@ -749,6 +749,159 @@ def msn_group(name):
     """(23.19.9) the content group whose missions hold the mission `name`"""
     return next(sd for sd in MSN_GROUPS if any(m['name'] == name for m in sd['msns']))
 
+
+# THE TWENTY-FIVE MISSIONS (2026-12-11, REGULUS-SPEC 24.14, m16-m40 of
+# docs/plans/regulus-missions/): the owner's "another 25 missions ... these
+# should generally be positive, with negatives either rolled for at a low
+# rate or not present". Six MIXED groups more, a faction's second each
+# (ids 40-45, out of the way of the encounter sets'): its missions - three
+# or four posted on its stations' boards, one GIVEN by the group's own
+# encounter (MSN_ENC4: `mission N` counts the group's `msns`, so the talk-
+# given one is its last) - each group under the staging room's 5,121
+# bytes. Every route FORWARD (24.4.1.1): one system or two, the pay at
+# the last step; the two fights KILL (24.6.1). A negative is a roll's
+# outcome of 32/256 at most (m18, m21, m23, m28), never a mission's only
+# road. BALANCE IS NOT SET - every V0 / V1 a placeholder on m1-m15's scale.
+_PCN = _PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)     # the places with nothing to do
+_PCJ = _PC(N.K_BELT, N.K_WRECK, N.K_PLANET)     # ...and a hulk's (24.4.5's fallback)
+_DOCK = lambda talk, **k: dict(kind=0xFF, where='here', places=_PC(N.K_STATION),  # noqa: E731
+                               talk=talk, **k)
+_SITE = lambda where, model, talk, places: dict(kind=0, where=where, mflags=1,  # noqa: E731
+                                                model=model, talk=talk, atonce=True,
+                                                places=places)
+_MEETS4 = lambda where, places, talk, sfac=0xFE, ship=0: dict(  # noqa: E731
+    kind=0, where=where, mflags=2, places=places, spawn=SP_CIVIL, sfac=sfac, ship=ship,
+    talk=talk, atonce=True)
+MSNS4 = (
+    # LEDGER (MERIDIAN)
+    dict(name="THE SAMPLE CASE", type='DELIVER', givers=8, facs=1 << 0, tlo=0, thi=4,
+         weight=14, limit=0, scope=0, offer='MG16OFFER', v0=240, v1=80, steps=[
+             dict(kind=0, where='here', places=_PC(N.K_PLANET), spawn=SP_CIVIL, sfac=0xFE,
+                  ship=6, talk='MG16BUYER', atonce=True)]),
+    dict(name="PRICE OF SALT", type='SCAN', givers=8, facs=1 << 0, tlo=0, thi=7, weight=12,
+         limit=4, scope=1, offer='MG17OFFER', v0=420, steps=[
+             _SITE('near 1', 18, 'MG17BCN', _PCN), _DOCK('MG17DESK')]),
+    dict(name="THE LOST LEDGER", type='FETCH', givers=8, facs=1 << 0, tlo=1, thi=7,
+         weight=12, limit=5, scope=1, offer='MG18OFFER', v0=520, v1=120, steps=[
+             _SITE('near 2', 50, 'MG18HULK', _PCJ), _DOCK('MG18DESK')]),
+    dict(name="A GOOD OMEN", type='MEET', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=4, scope=1, offer=None, v0=380, steps=[
+             _MEETS4('near 1', _PCN | _PC(N.K_GATE), 'MG19CARAV', ship=21)]),
+    # SHAFT (GORSE CO)
+    dict(name="CORE SAMPLES", type='FETCH', givers=8, facs=1 << 1, tlo=0, thi=5, weight=14,
+         limit=0, scope=0, offer='MG20OFFER', v0=260, v1=3, steps=[
+             _SITE('here', 19, 'MG20ROCK', _PC(N.K_BELT, N.K_COMET, N.K_PLANET))]),
+    dict(name="THE CANARY", type='DELIVER', givers=8, facs=1 << 1, tlo=0, thi=7, weight=14,
+         limit=4, scope=1, offer='MG21OFFER', v0=400, steps=[
+             _MEETS4('near 1', _PC(N.K_BELT), 'MG21RIG', ship=17)]),
+    dict(name="SHIFT CHANGE", type='CHAIN', givers=8, facs=1 << 1, tlo=0, thi=6, weight=12,
+         limit=4, scope=1, offer='MG22OFFER', v0=450, steps=[
+             _MEETS4('near 1', _PC(N.K_BELT), 'MG22SWAP', ship=16), _DOCK('MG22DROP')]),
+    dict(name="SAFETY FIRST", type='SCAN', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=4, scope=1, offer=None, v0=480, steps=[
+             _SITE('near 1', 52, 'MG23RIG', _PCJ), _DOCK('MG23DESK')]),
+    # UNION (SCALLYWAGS)
+    dict(name="THE UNION PICNIC", type='DELIVER', givers=8, facs=1 << 2, tlo=0, thi=7,
+         weight=14, limit=4, scope=1, offer='MG24OFFER', v0=400, steps=[
+             _MEETS4('near 1', _PC(N.K_COMET, N.K_PLANET, N.K_NEBULA), 'MG24HAMP')]),
+    dict(name="THE STRIKE FUND", type='FETCH', givers=8, facs=1 << 2, tlo=1, thi=7,
+         weight=12, limit=5, scope=1, offer='MG25OFFER', v0=480, v1=60, steps=[
+             dict(kind=0xFF, where='faction SCALLYWAGS', places=_PC(N.K_STATION),
+                  sfac=FAC_SCW, talk='MG25BOX'),
+             _MEETS4('here', _PCN, 'MG25TREAS', sfac=FAC_SCW, ship=12)]),
+    dict(name="SCAB WATCH", type='HUNT', givers=8, facs=1 << 2, tlo=2, thi=7, weight=10,
+         limit=5, scope=1, offer='MG26OFFER', v0=720, steps=[
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
+                  sfac=0xFF, talk='MG26SCAB', atonce=True),
+             _DOCK('MG26DROP')]),
+    dict(name="THE NEW MEMBER", type='MEET', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=0, scope=0, offer=None, v0=220, steps=[
+             _MEETS4('here', _PCN, 'MG27NEW', sfac=FAC_SCW, ship=18)]),
+    # BUREAU (THE FEDS)
+    dict(name="THE CENSUS", type='SCAN', givers=8, facs=1 << 3, tlo=0, thi=4, weight=14,
+         limit=0, scope=0, offer='MG28OFFER', v0=230, v1=60, steps=[
+             _SITE('here', 18, 'MG28BCN', _PC(N.K_SUN, N.K_PLANET, N.K_GATE))]),
+    dict(name="STAMP DUTY", type='DELIVER', givers=8, facs=1 << 3, tlo=0, thi=7, weight=14,
+         limit=5, scope=1, offer='MG29OFFER', v0=420, steps=[
+             dict(kind=0xFF, where='faction FEDS', places=_PC(N.K_STATION), sfac=FAC_FEDS,
+                  talk='MG29DESK')]),
+    dict(name="LOST PROPERTY", type='FETCH', givers=8, facs=1 << 3, tlo=1, thi=7, weight=12,
+         limit=4, scope=1, offer='MG30OFFER', v0=450, v1=60, steps=[
+             _SITE('near 1', 21, 'MG30BUOY', _PCJ), _DOCK('MG30DESK')]),
+    dict(name="SAFE CONDUCT", type='MEET', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=4, scope=1, offer=None, v0=400, v1=90, steps=[
+             _MEETS4('near 1', _PC(N.K_GATE, N.K_SUN, N.K_PLANET), 'MG31LINER',
+                     sfac=FAC_FEDS, ship=20)]),
+    # REWARDS (THE ORG)
+    dict(name="MYSTERY SHOPPER", type='SCAN', givers=8, facs=1 << 4, tlo=0, thi=7,
+         weight=14, limit=5, scope=1, offer='MG32OFFER', v0=400, steps=[
+             dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION),
+                  sfac=FAC_MERIDIAN, talk='MG32SHOP')]),
+    dict(name="THE GIFT BASKET", type='DELIVER', givers=8, facs=1 << 4, tlo=0, thi=6,
+         weight=14, limit=4, scope=1, offer='MG33OFFER', v0=380, steps=[
+             _MEETS4('near 1', _PC(N.K_PLANET), 'MG33MEMBER', ship=10)]),
+    dict(name="THE RECALL", type='FETCH', givers=8, facs=1 << 4, tlo=2, thi=7, weight=10,
+         limit=5, scope=1 | 4, offer='MG34OFFER', v0=560, steps=[
+             _SITE('near 1', 50, 'MG34HULK', _PCJ), _DOCK('MG34DESK')]),
+    dict(name="PLATINUM TOP-UP", type='REFUEL', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=4, scope=1, offer=None, v0=360, v1=120, steps=[
+             _MEETS4('near 1', _PCN, 'MG35MEMBER', sfac=FAC_ORG, ship=9)]),
+    # SAGAS (THE KLANG)
+    dict(name="THE BOAST", type='HUNT', givers=8, facs=1 << 5, tlo=2, thi=7, weight=10,
+         limit=5, scope=1, offer='MG36OFFER', v0=760, steps=[
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
+                  sfac=0xFF, talk='MG36RIVAL', atonce=True),
+             _DOCK('MG36HALL')]),
+    dict(name="THE HONEY RUN", type='DELIVER', givers=8, facs=1 << 5, tlo=0, thi=7,
+         weight=14, limit=5, scope=1, offer='MG37OFFER', v0=400, steps=[
+             dict(kind=0xFF, where='faction KLANG', places=_PC(N.K_STATION), sfac=FAC_KLANG,
+                  talk='MG37HALL')]),
+    dict(name="THE SAGA STONE", type='SCAN', givers=8, facs=1 << 5, tlo=0, thi=5, weight=14,
+         limit=0, scope=0, offer='MG38OFFER', v0=240, steps=[
+             _SITE('here', 19, 'MG38STONE', _PC(N.K_COMET, N.K_BELT, N.K_PLANET))]),
+    dict(name="THE INVITATION", type='MEET', givers=8, facs=1 << 5, tlo=0, thi=7, weight=12,
+         limit=4, scope=1, offer='MG39OFFER', v0=420, steps=[
+             _MEETS4('near 1', _PCN | _PC(N.K_GATE), 'MG39GUEST', ship=2)]),
+    dict(name="THE LOST HORN", type='FETCH', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=5, scope=1, offer=None, v0=500, steps=[
+             _SITE('near 1', 51, 'MG40HULK', _PC(N.K_BELT, N.K_WRECK, N.K_COMET)),
+             _DOCK('MG40FEAST')]),
+)
+MSN_ENC4 = (    # the talk-given missions' givers (23.3), each in its group: v0 the
+    #             mission's, so the pitch's {0} reads the pay before `mission N`
+    dict(talk='MG19PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_SUN, N.K_NEBULA, N.K_COMET), facs=1 << (FAC_MERIDIAN - 1), tlo=0,
+         thi=7, weight=4, spawn=SP_HOLD, sfac=FAC_MERIDIAN, ship=7, v0=380),
+    dict(talk='MG23PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_BELT, N.K_PLANET), facs=1 << (FAC_GORSE - 1), tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=FAC_GORSE, ship=13, v0=480),
+    dict(talk='MG27PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_PLANET, N.K_SUN), facs=1 << (FAC_SCW - 1), tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=FAC_SCW, ship=14, v0=220),
+    dict(talk='MG31PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_GATE, N.K_SUN), facs=1 << (FAC_FEDS - 1), tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=FAC_FEDS, ship=3, v0=400),
+    dict(talk='MG35PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_SUN, N.K_PLANET), facs=1 << (FAC_ORG - 1), tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=FAC_ORG, ship=8, v0=360),
+    dict(talk='MG40PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_COMET, N.K_SUN), facs=1 << (FAC_KLANG - 1), tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=FAC_KLANG, ship=2, v0=500),
+)
+MSN_BYNAME.update({m['name']: m for m in MSNS4})
+MSN_SETS4 = tuple(
+    dict(id=sid, name=nm, file=f, flags=0, weight=12, tlo=0, thi=7, facs=1 << (fac - 1),
+         recs=(MSN_ENC4[k],), msns=MSNS4[a:b])
+    for k, (sid, nm, f, fac, a, b) in enumerate((
+        (40, 'LEDGER', 'ledger.txt', FAC_MERIDIAN, 0, 4),
+        (41, 'SHAFT', 'shaft.txt', FAC_GORSE, 4, 8),
+        (42, 'UNION', 'union.txt', FAC_SCW, 8, 12),
+        (43, 'BUREAU', 'bureau.txt', FAC_FEDS, 12, 16),
+        (44, 'REWARDS', 'rewards.txt', FAC_ORG, 16, 20),
+        (45, 'SAGAS', 'sagas.txt', FAC_KLANG, 20, 25))))
+SETS = SETS + MSN_SETS4
+MSN_GROUPS = MSN_GROUPS + MSN_SETS4
+
 # THE MEETINGS (REGULUS-SPEC 23.18, 2026-12-10): the five player pilots a run
 # can MEET (rrship.PILOTS cards 1-5; VANCE, card 0, is known from the first
 # run). A set a pilot - its flags' bits 5-7 the card (`meet`), never CORE -
@@ -2525,15 +2678,15 @@ def selfcheck():
     # the CORE pool (no placed record) and with the synthetic one less its
     # placed records - at every POI, with and without bits, through or not
     core = core_pool()
-    nmsn = len(MSN_ENC + MSN_ENC2 + MSN_ENC3) + sum(1 + len(m['steps'])
-                                                     for m in MSNS + MSNS2 + MSNS3)
+    nmsn = len(MSN_ENC + MSN_ENC2 + MSN_ENC3 + MSN_ENC4) + sum(
+        1 + len(m['steps']) for m in MSNS + MSNS2 + MSNS3 + MSNS4)
     nmeet = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                 for sd in MEET_SETS + PILOT_SETS)       # (and 25.4's END MISSIONS)
     chk(len(core) == sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                          for sd in SETS)
         and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmeet)
         and sorted(m['name'] for sd in MSN_GROUPS for m in sd['msns'])
-        == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3)
+        == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3 + MSNS4)
         and all(rec_ok(r) and held_ok(r) for r in core),
         'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap
@@ -2681,13 +2834,16 @@ def selfcheck():
                                      and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
         meets = [d['id'] for d in ds if meet_card(d['flags'])]
         got = sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
+        byid = {d['id']: d for d in ds}
+        left_a = 49232 - RAM_HEAD - enc_stage(ds) - sum(ds[i]['charge'] for i in a['order'])
         ne = 1 + len(PILOT_SETS[0]['msns'][0]['steps'])     # (25.4: VANCE's, known 0)
         core_rows = [k for k, d in enumerate(ds) if d['flags'] & SF_CORE
                      and end_card(d['flags']) in (None, 0)]
         chk(a['order'][:len(core_rows)] == core_rows and PEND_HDR == 0
             and [r['set'] for r in a['pool']][:ne] == [PEND0] * ne
             and a['pool'][0]['trig'] == TRIG_MISSION
-            and [x for x in got if x not in meets] == sorted(x for x in usable if x not in meets)
+            and all(x in got or byid[x]['charge'] > left_a
+                    for x in usable if x not in meets)
             and set(got) <= set(usable)
             and len([x for x in got if x in meets]) == min(MEET_MAX, len([x for x in usable
                                                                          if x in meets]))
@@ -2695,9 +2851,17 @@ def selfcheck():
                  if not pks['sets'][i]['flags'] & SF_CORE] == sorted(
                 [bool(meet_card(pks['sets'][i]['flags'])) for i in a['order']
                  if not pks['sets'][i]['flags'] & SF_CORE], reverse=True),
-            'every shipped set the galaxy can use loads, the CORE sets first (the END MISSION\'s '
+            'every shipped set the galaxy can use loads WHILE IT FITS (a set left out is larger '
+            'than the room the roll ended with, 23.19), the CORE sets first (the END MISSION\'s '
             'header pool index 0, 23.19.3) - and MEET_MAX of its MEETING sets right after them, '
             'FORCED (23.18.3)')
+        # (23.19, 2026-12-11) the content outgrew the least machine (m16-m40):
+        # a budget of a whole segment still loads every set the galaxy can use
+        wide = sorted(pks['sets'][i]['id'] for i in ram_load(
+            gs, g3, raw_s, 0xFFFF - RAM_BASE)['order'] if pks['sets'][i]['id'])
+        chk([x for x in wide if x not in meets] == sorted(x for x in usable if x not in meets),
+            'galaxy %04X: a segment\'s budget loads every set the galaxy can use (%d of them; '
+            '%d on the least machine\'s)' % (gs, len(wide), len(got)))
         # (23.19.4) CONTINUE: the same pool, so every loaded mission header -
         # a log entry's ML_SET / ML_HDR - names the same record on the reload
         hd = [(k, r['set']) for k, r in enumerate(a['pool']) if r['trig'] == TRIG_MISSION]
@@ -2798,7 +2962,7 @@ def selfcheck():
             % (gs, gh, ge, mm, me))
     # (23.19.5, item 4 of 2026-12-11) THE BOARD sees every header a roll can
     # load: the bound off the pack <= STN's ST_BELN = rrmsn.BOARD_ELIG; RED
-    # ARM: twenty one-header groups pass it
+    # ARM: ST_BELN + 4 one-header groups pass it
     import rrmsn as M_
     top = 0xFFFF - RAM_BASE - RAM_HEAD - enc_stage(ds)
     bb = pool_bound(ds, top, [sum(board_hdr(r) for r in x['recs']) for x in pks['sets']])
@@ -2806,8 +2970,9 @@ def selfcheck():
         1 for sd in SETS for m in sd.get('msns', ()) if m['givers'] & M_.G_STATION and m['weight']),
         'the board\'s list holds every station header a roll can load (%d of ST_BELN %d)'
         % (bb, st_beln()))
-    chk(pool_bound([dict(flags=4, charge=300, bytes=300)] * 20, top, [1] * 20) > st_beln(),
-        'RED ARM: twenty one-header groups pass ST_BELN')
+    nb = st_beln() + 4
+    chk(pool_bound([dict(flags=4, charge=300, bytes=300)] * nb, top, [1] * nb) > st_beln(),
+        'RED ARM: %d one-header groups pass ST_BELN' % nb)
     big = [dict(flags=0, facs=0, charge=4000, bytes=4000) for _ in range(9)] + [
         dict(flags=4, facs=0, charge=9000, bytes=9000)]
     chk(roll_minimums(big, 36000 + essential_charge(big), [0] * 9 + [12], [5] * 10)[0] == 0
@@ -2980,7 +3145,7 @@ def catalogue():
     rows = ['| # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 '
             '(tier 0) | reward | outcomes |', '|---|---|---|---|---|---|---|---|---|---|---|']
     n = 0
-    pitch = MSN_ENC + MSN_ENC2 + MSN_ENC3   # (23.19.9: a mission's giver, not standalone)
+    pitch = MSN_ENC + MSN_ENC2 + MSN_ENC3 + MSN_ENC4   # (23.19.9: a mission's giver, not standalone)
     for sd in SETS:
         oc = talk_outcomes(os.path.join(ENCDIR, sd['file']))
         for r in sd['recs']:

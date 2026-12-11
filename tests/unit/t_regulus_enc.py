@@ -158,7 +158,7 @@ def fifty(sets):
     return recs, facs, bad
 
 
-_PITCH = E.MSN_ENC + E.MSN_ENC2 + E.MSN_ENC3               # (23.19.9: the MIXED groups -
+_PITCH = E.MSN_ENC + E.MSN_ENC2 + E.MSN_ENC3 + E.MSN_ENC4  # (23.19.9: the MIXED groups -
 STANDALONE = [dict(sd, recs=tuple(r for r in sd["recs"]     # a mission's giver is not a
                                   if not any(r is x for x in _PITCH)))     # standalone one,
               for sd in E.SETS if not sd.get("meet")        # nor are 23.18's meetings or
@@ -240,11 +240,12 @@ eq(own_talks(SHIP, STANDALONE), [], "every shipped record's (chunk, node) is its
 # RED ARM 5: one record's ER_NODE moved one on (the next node - another talk's
 # or its own second) is caught; the pack's key re-made so that pack_read takes it
 _bad = bytearray(SHIP)
-_s = next(x for x in E.pack_read(SHIP)["sets"] if x["id"] == STANDALONE[-1]["id"])
+_last = [sd for sd in STANDALONE if sd["recs"]][-1]         # (a set whose records are
+_s = next(x for x in E.pack_read(SHIP)["sets"] if x["id"] == _last["id"])  # all givers has none)
 _at = _s["off"] + E.SET_HEAD + 11                           # (record 0's ER_NODE)
 _bad[_at] = (_bad[_at] + 1) & 0xFF
 struct.pack_into("<H", _bad, 6, E.crc16(bytes(_bad[E.PACK_HEAD:])))
-_r5 = own_talks(bytes(_bad), STANDALONE)
+_r5 = own_talks(bytes(_bad), [_last])
 print("t_regulus_enc: red arm 5: %r" % _r5)
 check(_r5 != [], "RED ARM: a record whose node is not its own "
       "talk's is caught")
@@ -345,8 +346,8 @@ eq(sorted(d["id"] for d in SD2 if d["flags"] & E.SF_CORE),
    [0] + [E.PEND0 + c for c in range(len(E.R_PILOTS))],
    "the always-loaded sets: the base, the six pilot sets (one a run)",
    why="23.19.1, 23.19.9: every other set is a content group - E2's intercepts too")
-MSNIDS = tuple(sd["id"] for sd in E.MSN_GROUPS)     # (23.19.9: the six MIXED groups)
-eq(len(MSNIDS), 6, "six mixed groups, a faction each (23.19.9)")
+MSNIDS = tuple(sd["id"] for sd in E.MSN_GROUPS)     # (23.19.9: the MIXED groups)
+eq(len(MSNIDS), 12, "twelve mixed groups, two a faction (23.19.9, 24.14's twenty-five)")
 check(not any(d["flags"] & E.SF_CORE for d in SD2 if d["id"] in (1,) + MSNIDS),
       "ARRIVALS and the mixed groups are content groups, not SF_CORE")
 _ess = E.essential_charge(SD2)

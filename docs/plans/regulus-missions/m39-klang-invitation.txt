@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 39 (BUILT, group SAGAS, id 45): THE KLANG,
+# "THE INVITATION" - a MEET: a carved feast invitation to a
+# skald-captain one lane on.
+# Talks: apps/regulus/art/encounters/sagas.txt (`# ---- m39-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type MEET, BOARD, KLANG's stations, tiers 0-7, weight 12, limit 4,
+#               cross-system; offer MG39OFFER; V0 420
+#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA/GATE, CIVIL skald-captain; MG39GUEST
+#
+# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+#
+# OUTCOMES
+#   RECITE IT      the pay; MOVED 192 [+48 at KLANG 4]: KLANG +2; POLITE 64     (DONE)
+#   HAND IT OVER   the pay, KLANG +1                                            (DONE)
+#   no negative

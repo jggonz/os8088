@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 37 (BUILT, group SAGAS, id 45): THE KLANG,
+# "THE HONEY RUN" - a CROSS-SYSTEM DELIVER into another KLANG
+# hall (one DOCK step): honey for the mead.
+# Talks: apps/regulus/art/encounters/sagas.txt (`# ---- m37-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, KLANG's stations, tiers 0-7, weight 14, limit 5,
+#               cross-system; offer MG37OFFER; V0 400
+#   S1 STEP     DOCK at a KLANG station (faction KLANG); MG37HALL
+#
+# ROUTE (24.4.1.1, forward only): faction KLANG DOCK: 2 systems
+#
+# OUTCOMES
+#   STAY FOR THE CUP   the pay, a cask of LUXURIES, KLANG +1                  (DONE)
+#   UNLOAD IT          the pay, KLANG +1                                      (DONE)
+#   no negative

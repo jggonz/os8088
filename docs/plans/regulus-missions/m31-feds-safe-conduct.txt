@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 31 (BUILT, group BUREAU, id 43): THE FEDS,
+# "SAFE CONDUCT" - a TALK-GIVEN MEET: a mobile clerk
+# (MG31PITCH) sends a fresh transit form to a stopped liner one lane on.
+# Talks: apps/regulus/art/encounters/bureau.txt (`# ---- m31-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG31PITCH: ARRIVE at a GATE/SUN, HOLD, FEDS (a cutter), weight 4;
+#               V0 400; `mission 4`
+#   H  MISSION  type MEET, no board, tiers 0-7, limit 4, cross-system; V0 400, V1 90
+#   S1 STEP     ARRIVE near 1, ANY GATE/SUN/PLANET, CIVIL liner (FEDS); MG31LINER
+#
+# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+#
+# OUTCOMES
+#   WAVE BACK       the pay; TIP 160: + V1; WAVED 96                            (DONE)
+#   HAND IT OVER    the pay, FEDS +1                                           (DONE)
+#   no negative

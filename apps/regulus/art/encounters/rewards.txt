@@ -1,0 +1,221 @@
+# Regulus Run - CONTENT GROUP 44, THE REWARDS (REGULUS-SPEC 23.19.9,
+# 24.14): THE ORG's second MIXED group - four missions (m32-m35 of
+# docs/plans/regulus-missions/) and the agent who gives m35. The voice: a
+# rewards programme with a dark side - valued members, points, denial is
+# pointless.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m32-org-mystery-shopper
+
+talk MG32OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, MEMBER SERVICES. CONGRATULATIONS: YOU HAVE BEEN
+text SELECTED AS A MYSTERY SHOPPER.
+para
+text DOCK AT A MERIDIAN STATION AND RATE IT. OUR DESK THERE PAYS {0} CR.
+choice I'LL DO IT : canmsn 0; mission 0 -> TAKEN
+choice WHY ME? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text YOU WERE SELECTED. SELECTION IS AN HONOUR. DENIAL IS POINTLESS, BUT
+text IT IS ALSO UNNECESSARY. IT IS A NICE JOB.
+choice I'LL DO IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE STATION IS NEAR {PLACE}. ACT NATURAL. THEY WILL NOT SUSPECT A
+text THING.
+choice ON MY WAY -> END
+
+talk MG32SHOP
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. WELCOME, CUSTOMER. YOU LOOK LIKE SOMEBODY
+text WHO IS NOT RATING US. THE GUILD FORESEES NOTHING UNUSUAL.
+para
+text (THE ORG'S DESK IS BEHIND THE GUILD'S. IT WAVES.)
+choice RATE IT GLOWINGLY : mstep done; givecr $0; rep MERIDIAN 1 -> GLOWING
+choice RATE IT HONESTLY : mstep done; givecr $0; rep ORG 1 -> HONEST
+choice NOT YET : dock -> END
+
+node GLOWING
+who station
+text THE GUILD READS YOUR CARD OVER THE ORG'S SHOULDER AND BLUSHES. {0}
+text CR FROM THE ORG'S DESK. THE GUILD FORESAW IT.
+choice REQUEST DOCKING : dock -> END
+
+node HONEST
+who station
+text THE ORG'S DESK FILES YOUR CARD WITH GREAT INTEREST. {0} CR, AND A
+text NOTE ON YOUR MEMBERSHIP: "RELIABLE".
+choice REQUEST DOCKING : dock -> END
+
+# ---- m33-org-gift-basket
+
+talk MG33OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, MEMBER DELIGHT. A VALUED MEMBER ONE LANE ON HAS
+text REACHED TEN THOUSAND POINTS. THERE IS A BASKET.
+para
+text DELIVER IT IN PERSON. {0} CR, PAID BY THE MEMBER'S DELIGHT.
+choice TAKE THE BASKET : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT'S IN IT? -> IN
+choice NOT TODAY -> END
+
+node IN
+who station
+text FRUIT, A RIBBON, AND A CARD THAT SAYS "WE KNOW WHERE YOU LIVE." IT IS
+text MEANT WARMLY.
+choice TAKE THE BASKET : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE MEMBER IS NEAR {PLACE}. SMILE AS YOU HAND IT OVER. WE WILL KNOW.
+choice ON MY WAY -> END
+
+talk MG33MEMBER
+
+node HAIL
+who pilot
+text {NAME}, VALUED MEMBER. A BASKET? FOR ME? I HAVE NEVER BEEN VALUED
+text IN PERSON.
+para
+text THERE IS FAR TOO MUCH FRUIT. SHARE IT WITH ME?
+choice SHARE THE BASKET : mstep done; givecr $0; give LUXURIES 1 -> SHARED
+choice HAND IT OVER : mstep done; givecr $0; rep ORG 1 -> DELIGHT
+
+node SHARED
+who pilot
+text TAKE A CRATE OF THE GOOD STUFF. THE CARD IS MINE. NOBODY HAS EVER
+text KNOWN WHERE I LIVE BEFORE.
+choice CLOSE CHANNEL : leave -> END
+
+node DELIGHT
+who pilot
+text MY DELIGHT HAS BEEN REGISTERED. YOUR FEE IS WIRED. I FEEL VERY
+text VALUED, AND SLIGHTLY OBSERVED.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m34-org-recall
+
+talk MG34OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, PRODUCT SAFETY. A SHIPMENT OF OUR DRIVES WAS
+text RECALLED, AND ITS BARGE DID NOT ANSWER THE RECALL.
+para
+text BRING THEM TO OUR DESK THERE. {0} CR, TRUSTED MEMBERS ONLY.
+choice PULL THE DRIVES : canmsn 0; mission 0 -> TAKEN
+choice WHAT'S WRONG WITH THEM? -> WRONG
+choice NOT TODAY -> END
+
+node WRONG
+who station
+text NOTHING. THEY ARE PERFECT. THE RECALL IS A PRECAUTION AGAINST
+text PEOPLE NOTICING HOW PERFECT.
+choice PULL THE DRIVES : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE HULK IS NEAR {PLACE}. A REPLACEMENT AWAITS YOU AT THE DESK.
+choice ON MY WAY -> END
+
+talk MG34HULK
+
+node HULK
+who none
+title THE RECALLED BARGE
+text THE BARGE HANGS DARK, ITS HOLD STACKED WITH DRIVES IN ORG GREY. EACH
+text CRATE IS LABELLED "PERFECT".
+choice PULL THE DRIVES : give MCARGO 1; mstep 2 -> PULLED
+
+node PULLED
+who none
+title THE RECALLED BARGE
+text THE CRATES SLIDE ABOARD. ONE HUMS A LITTLE. IT IS PROBABLY PERFECT.
+choice ONWARD -> END
+
+talk MG34DESK
+
+node HAIL
+who station
+text {NAME}, THE ORG, PRODUCT SAFETY DESK. THE RECALLED DRIVES! AS A
+text TRUSTED MEMBER, YOUR REPLACEMENT IS ON US.
+choice TAKE A NEW DRIVE : need MCARGO 1; mstep done; givecr $0; give QUICK_DRV 1; rep ORG 1 -> SWAP
+choice JUST THE FEE : need MCARGO 1; mstep done; givecr $0; rep ORG 1 -> FEE
+choice NOT YET : dock -> END
+
+node SWAP
+who station
+text {0} CR, AND ONE NEW DRIVE, EVEN MORE PERFECT. YOUR POINTS HAVE BEEN
+text ADJUSTED IN YOUR FAVOUR. THIS ONCE.
+choice REQUEST DOCKING : dock -> END
+
+node FEE
+who station
+text {0} CR. A MEMBER WHO NEEDS NOTHING. HOW REFRESHING. HOW RARE.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m35-org-platinum-top-up
+
+talk MG35PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG, PLATINUM CONCIERGE. A PLATINUM MEMBER ONE LANE ON
+text HAS RUN DRY. PLATINUM MEMBERS DO NOT RUN DRY.
+para
+text CARRY THEM FUEL CELLS. {0} CR, AND THE MEMBER'S GRATITUDE.
+choice CARRY THE CELLS : canmsn 4; room MCARGO 1; mission 4; give MCARGO 1 -> SIGNED
+choice WHY NOT A TANKER? -> WHY
+choice NO THANKS : leave -> END
+
+node WHY
+who pilot
+text A TANKER IS A SERVICE. YOU ARE AN EXPERIENCE. PLATINUM MEMBERS ARE
+text OWED AN EXPERIENCE.
+choice CARRY THE CELLS : canmsn 4; room MCARGO 1; mission 4; give MCARGO 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE MEMBER IS NEAR {PLACE}. BE AN EXPERIENCE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG35MEMBER
+
+node HAIL
+who pilot
+text {NAME}, PLATINUM MEMBER. FUEL? THE CONCIERGE SENT YOU? I SAID I WAS
+text DRY. I DID NOT SAY I MINDED.
+para
+text I PAY GENEROUSLY FOR A LANE OF YOUR OWN, IF YOU CAN SPARE ONE.
+choice ONE LANE : need JFUEL 1; mstep done; givecr $0; givecr $1; rep ORG 2 -> GENEROUS
+choice HERE ARE THE CELLS : mstep done; givecr $0; rep ORG 1 -> FUELLED
+
+node GENEROUS
+who pilot
+text YOUR OWN FUEL! AN EXPERIENCE. I SHALL TELL THE CONCIERGE YOU WERE
+text PLATINUM TOO.
+choice CLOSE CHANNEL : leave -> END
+
+node FUELLED
+who pilot
+text THANK YOU. THE CONCIERGE WIRED YOUR FEE. MY GRATITUDE WILL FOLLOW BY
+text POST.
+choice CLOSE CHANNEL : leave -> END

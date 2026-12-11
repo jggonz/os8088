@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 20 (BUILT, group SHAFT, id 41): GORSE CO,
+# "CORE SAMPLES" - an IN-SYSTEM FETCH at a MISSION SITE (a
+# rock, model 19) here: a core, and a rich-rock site or ore besides.
+# Talks: apps/regulus/art/encounters/shaft.txt (`# ---- m20-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, GORSE's stations, tiers 0-5, weight 14, in-system;
+#               offer MG20OFFER; V0 260, V1 3 (the ore)
+#   S1 STEP     ARRIVE here, SITE model 19 (fallback BELT/COMET/PLANET); MG20ROCK
+#
+# ROUTE (24.4.1.1, forward only): here (1 system)
+#
+# OUTCOMES
+#   MARK IT FOR SURVEY  (cansite RICH_ROCK here) the pay, a known RICH_ROCK site (DONE)
+#   DRILL A CORE        the pay, GORSE +1; RICH 200 [+56 MASTHEAD]: ORE x V1;
+#                       PLAIN 56: the pay alone                               (DONE)

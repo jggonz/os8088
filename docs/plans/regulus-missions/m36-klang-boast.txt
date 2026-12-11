@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 36 (BUILT, group SAGAS, id 45): THE KLANG,
+# "THE BOAST" - a HUNT: the hall holds you to last night's
+# boast - a rival champion two lanes on, fought or laughed off.
+# Talks: apps/regulus/art/encounters/sagas.txt (`# ---- m36-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type HUNT, BOARD, KLANG's stations, tiers 2-7, weight 10, limit 5,
+#               cross-system; offer MG36OFFER; V0 760
+#   S1 STEP     SHORT near 2, HOLD, the RIVAL's ship, KILL (24.6.1); MG36RIVAL
+#   S2 STEP     DOCK here; MG36HALL
+#
+# ROUTE (24.4.1.1, forward only): near 2 (KILL) -> here DOCK (a hall): 2 systems
+#
+# OUTCOMES
+#   I DID. EN GARDE        the fight (won: step 2; fled: FAILED)
+#   THE KLANG EXAGGERATE   LAUGH 96 [+48 at KLANG 4]: step 2, no fight; PROVE 160: the fight
+#   TAKE YOUR SEAT         the pay, KLANG +2                                 (DONE)

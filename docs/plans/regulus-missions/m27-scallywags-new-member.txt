@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 27 (BUILT, group UNION, id 42): THE SCALLYWAGS,
+# "THE NEW MEMBER" - a TALK-GIVEN, IN-SYSTEM MEET: a shop
+# steward (MG27PITCH) asks you to welcome a new member here.
+# Talks: apps/regulus/art/encounters/union.txt (`# ---- m27-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG27PITCH: ARRIVE at a PLANET/SUN, HOLD, SCALLYWAGS (a jalopy),
+#               weight 4; V0 220; `mission 4`
+#   H  MISSION  type MEET, no board, tiers 0-7, in-system; V0 220
+#   S1 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL new member (a skip); MG27NEW
+#
+# ROUTE (24.4.1.1, forward only): here (1 system)
+#
+# OUTCOMES
+#   WELCOME TO THE LOCAL  the pay, SCALLYWAGS +1; WELCOMED 192; GIFT 64: 4 MUNITIONS (DONE)
+#   no negative

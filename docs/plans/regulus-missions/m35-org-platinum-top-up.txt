@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 35 (BUILT, group REWARDS, id 44): THE ORG,
+# "PLATINUM TOP-UP" - a TALK-GIVEN REFUEL: the platinum
+# concierge (MG35PITCH) sends fuel cells to a member run dry one lane on.
+# Talks: apps/regulus/art/encounters/rewards.txt (`# ---- m35-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG35PITCH: ARRIVE at a SUN/PLANET, HOLD, ORG (an atlas), weight 4;
+#               V0 360; `mission 4`
+#   H  MISSION  type REFUEL, no board, tiers 0-7, limit 4, cross-system; V0 360, V1 120
+#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA, CIVIL member (a lantern); MG35MEMBER
+#
+# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+#
+# OUTCOMES
+#   ONE LANE (NEED 1 JFUEL)  a lane of your own: the pay + V1, ORG +2       (DONE)
+#   HERE ARE THE CELLS       the pay, ORG +1                                 (DONE)
+#   no negative (the lane is a chosen trade, said on the page)

@@ -1,0 +1,257 @@
+# Regulus Run - CONTENT GROUP 41, THE SHAFT (REGULUS-SPEC 23.19.9, 24.14):
+# GORSE CO's second MIXED group - four missions (m20-m23 of
+# docs/plans/regulus-missions/) and the safety inspector who gives m23.
+# The company's voice: safety-board fatalism, days without an incident.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m20-gorse-core-samples
+
+talk MG20OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. SURVEY WANTS A CORE FROM A ROCK HERE.
+text SURVEY ALWAYS WANTS A CORE. IT IS HOW SURVEY SAYS HELLO.
+para
+text IT IS MARKED ON YOUR MAP. {0} CR FOR ONE CLEAN CORE.
+choice I'LL DRILL IT : canmsn 0; mission 0 -> TAKEN
+choice WHY THAT ROCK? -> ROCK
+choice NOT TODAY -> END
+
+node ROCK
+who station
+text IT IS THE ONE SURVEY CAN SEE FROM THE CANTEEN. DO NOT TELL SURVEY
+text WE TOLD YOU.
+choice I'LL DRILL IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text IT IS AT {PLACE}. DAYS WITHOUT AN INCIDENT: 0. THE BOARD IS VERY
+text EXCITED ABOUT 1.
+choice ON MY WAY -> END
+
+talk MG20ROCK
+
+node ROCK
+who none
+title THE SURVEY ROCK
+text THE ROCK TURNS SLOWLY IN YOUR LIGHTS, VEINED AND PATIENT.
+para
+text A CORE IS A CORE. A SURVEYOR'S MARK ON IT TELLS THE NEXT CREW WHERE
+text TO DIG, AND SURVEY PAYS THE SAME.
+choice MARK IT FOR SURVEY : cansite RICH_ROCK here; mstep done; givecr $0; site RICH_ROCK here known -> MARKED
+choice DRILL A CORE : mstep done; givecr $0; rep GORSE 1 -> ROLL
+roll 200 [+56 fitted MASTHEAD] : give ORE $1 -> RICH
+roll 56 -> PLAIN
+
+node MARKED
+who none
+title THE SURVEY ROCK
+text THE CORE COMES UP CLEAN, AND THE MARK GOES ON YOUR CHARTS AS WELL
+text AS SURVEY'S. DISPATCH WIRES YOUR FEE.
+choice ONWARD -> END
+
+node RICH
+who none
+title THE SURVEY ROCK
+text THE CORE COMES UP RICH, AND SO DO THE CHIPS AROUND IT. SURVEY ONLY
+text WANTED THE CORE.
+choice ONWARD -> END
+
+node PLAIN
+who none
+title THE SURVEY ROCK
+text A CLEAN CORE, NOTHING MORE. SURVEY WILL BE THRILLED. DISPATCH WIRES
+text YOUR FEE.
+choice ONWARD -> END
+
+# ---- m21-gorse-canary
+
+talk MG21OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. A RIG ONE LANE ON HAS NO GAS SENSOR. THE
+text CREW HAVE BEEN SNIFFING THE SEAMS THEMSELVES.
+para
+text RUN THEM THIS ONE. WE CALL IT THE CANARY. {0} CR.
+choice TAKE THE CANARY : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHY "THE CANARY"? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text THE SAFETY BOARD ASKED FOR A NAME THAT INSPIRES CONFIDENCE. THE
+text BOARD IS STILL THINKING.
+choice TAKE THE CANARY : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE RIG IS NEAR {PLACE}. FLY GENTLY. IT IS CALIBRATED.
+choice ON MY WAY -> END
+
+talk MG21RIG
+
+node HAIL
+who pilot
+text {NAME}, GORSE RIG FOREMAN. IS THAT A SENSOR? A REAL ONE? THE CREW
+text WILL WEEP.
+para
+text STAY FOR THE TEST IF YOU LIKE. IT VENTS A SEAM, AND NOW AND THEN THE
+text SEAM VENTS AT WHOEVER IS WATCHING.
+choice STAY FOR THE TEST : mstep done; givecr $0; rep GORSE 1 -> ROLL
+roll 224 : give PLATING 1 -> SPARE
+roll 32 : hurt 6 -> PUFF
+choice HAND IT OVER : mstep done; givecr $0; rep GORSE 1 -> THANKS
+
+node SPARE
+who pilot
+text IT CHIRPS! IT WORKS! TAKE THIS PLATE: NOBODY HAS SIGNED FOR IT, AND
+text NOBODY WILL.
+choice CLOSE CHANNEL : leave -> END
+
+node PUFF
+who pilot
+text IT CHIRPS, AND THE SEAM COUGHS ON YOUR HULL. SORRY. WE WILL PUT IT
+text ON THE BOARD.
+choice CLOSE CHANNEL : leave -> END
+
+node THANKS
+who pilot
+text DISPATCH WIRED YOUR FEE. RESET THE BOARD, BOYS. WE ARE AT 1.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m22-gorse-shift-change
+
+talk MG22OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. THE CREW AT A BELT ONE LANE ON HAVE DONE
+text A DOUBLE SHIFT. THE RELIEF CREW ARE IN OUR BAR.
+para
+text SWAP THEM, AND DROP THE TIRED ONES AT ANY STATION THERE. {0} CR.
+choice TAKE THE RELIEF : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHY A DOUBLE SHIFT? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text THE SHUTTLE HAD AN INCIDENT. THE INCIDENT WAS THAT NOBODY BOOKED IT.
+choice TAKE THE RELIEF : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THEY ARE NEAR {PLACE}. THE RELIEF HAVE THEIR BOOTS ON. MOSTLY.
+choice ON MY WAY -> END
+
+talk MG22SWAP
+
+node HAIL
+who pilot
+text {NAME}, GORSE SHIFT LEAD. RELIEF? REAL RELIEF? I HAD STARTED TO
+text THINK THE COMPANY WAS A RUMOUR.
+para
+text SWAP US OVER AND TAKE US TO A STATION HERE. ANY STATION. A BED.
+choice SWAP THE CREWS : mstep 2 -> ABOARD
+
+node ABOARD
+who pilot
+text THE RELIEF GO OUT, THE TIRED COME IN AND FALL ASLEEP ON YOUR CARGO.
+text THEY SNORE IN SAFETY-BOARD ORANGE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG22DROP
+
+node HAIL
+who station
+text {NAME}, GORSE CO REST STOP. THE DOUBLE SHIFT? SEND THEM IN. THE BEDS
+text ARE WARM AND THE BOARD SAYS 1.
+choice WAKE THEM GENTLY : mstep done; givecr $0; rep GORSE 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, WIRED. THEY ARE ASLEEP AGAIN ALREADY. THAT IS A COMPLIMENT.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m23-gorse-safety-first
+
+talk MG23PITCH
+
+node PITCH
+who pilot
+text {NAME}, GORSE CO SAFETY BOARD, INSPECTOR. A RIG ONE LANE ON WAS
+text CLOSED AFTER AN INCIDENT. NOBODY WROTE UP THE INCIDENT.
+para
+text INSPECT IT. FILE AT OUR DESK THERE: {0} CR.
+choice I'LL INSPECT IT : canmsn 4; mission 4 -> SIGNED
+choice WHAT INCIDENT? -> WHAT
+choice NO THANKS : leave -> END
+
+node WHAT
+who pilot
+text THAT IS WHAT THE REPORT IS FOR. THE BOARD SUSPECTS A LADDER. THE
+text BOARD ALWAYS SUSPECTS A LADDER.
+choice I'LL INSPECT IT : canmsn 4; mission 4 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE RIG IS NEAR {PLACE}. WEAR A HELMET. WEAR TWO.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG23RIG
+
+node RIG
+who none
+title THE CLOSED RIG
+text THE RIG HANGS SHUT, TAPE ACROSS EVERY HATCH.
+para
+text INSIDE, THE REPORT WRITES ITSELF, AND A LOOSE FITTING MAY FIND THE
+text HULL. FROM OUTSIDE IT IS A SHORTER REPORT, AND JUST AS PAID.
+choice INSPECT INSIDE : give MCARGO 1; mstep 2 -> ROLL
+roll 224 [+24 fitted MASTHEAD] -> THOROUGH
+roll 32 : hurt 8 -> BUMP
+choice INSPECT FROM OUTSIDE : give MCARGO 1; mstep 2 -> OUTSIDE
+
+node THOROUGH
+who none
+title THE CLOSED RIG
+text IT WAS A LADDER. YOU WRITE IT UP IN FULL, WITH DIAGRAMS. THE BOARD
+text WILL FRAME IT.
+choice ONWARD -> END
+
+node BUMP
+who none
+title THE CLOSED RIG
+text A HATCH SWINGS LOOSE AND MEETS YOUR HULL. YOU WRITE THAT UP TOO. THE
+text BOARD LOVES A SECOND INCIDENT.
+choice ONWARD -> END
+
+node OUTSIDE
+who none
+title THE CLOSED RIG
+text FROM OUTSIDE IT LOOKS EXACTLY LIKE A LADDER. YOU WRITE THAT DOWN.
+choice ONWARD -> END
+
+talk MG23DESK
+
+node HAIL
+who station
+text {NAME}, GORSE CO SAFETY DESK. A REPORT? A FINISHED REPORT? THE DESK
+text DOES NOT KNOW WHAT TO DO WITH ITS HANDS.
+choice FILE IT : need MCARGO 1; mstep done; givecr $0; rep GORSE 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR. DAYS WITHOUT AN UNWRITTEN INCIDENT: 1. A RECORD.
+choice REQUEST DOCKING : dock -> END

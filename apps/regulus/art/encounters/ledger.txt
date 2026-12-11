@@ -1,0 +1,252 @@
+# Regulus Run - CONTENT GROUP 40, THE LEDGER (REGULUS-SPEC 23.19.9, 24.14):
+# the MERIDIAN GUILD's second MIXED group - four missions (m16-m19 of
+# docs/plans/regulus-missions/) and the seer who gives m19. The guild's
+# voice: the cargo must flow, everything was foreseen, every kindness is
+# invoiced.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m16-meridian-sample-case
+
+talk MG16OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, SALES. A BUYER AT A PLANET HERE WISHES TO
+text TOUCH OUR SILKS BEFORE HE BUYS THEM.
+para
+text CARRY THE SAMPLE CASE TO HIM. {0} CR, PAID ON DELIVERY.
+choice TAKE THE CASE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHY NOT SEND SILKS? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text A SAMPLE IS A PROMISE. A WHOLE BOLT IS A NEGOTIATION, AND THE GUILD
+text FORBIDS HAGGLING.
+choice TAKE THE CASE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text HE WAITS AT {PLACE}. OPEN NOTHING. THE SILKS ARE FORESEEN TO
+text ARRIVE UNCREASED.
+choice ON MY WAY -> END
+
+talk MG16BUYER
+
+node HAIL
+who pilot
+text {NAME}, PRIVATE BUYER. IS THAT THE GUILD'S CASE? I HAVE COME A LONG
+text WAY TO TOUCH A SLEEVE.
+para
+text HAND IT OVER, OR SHOW ME WHY I WANT A HUNDRED BOLTS.
+choice MAKE THE PITCH : need MCARGO 1; mstep done; givecr $0 -> ROLL
+roll 176 [+48 ifrep MERIDIAN 4] : givecr $1; rep MERIDIAN 1 -> ORDER
+roll 80 -> POLITE
+choice HAND IT OVER : mstep done; givecr $0; rep MERIDIAN 1 -> SOLD
+
+node ORDER
+who pilot
+text EXQUISITE. A HUNDRED BOLTS, AND A LITTLE SOMETHING FOR THE PERSON
+text WHO MADE ME WANT THEM.
+choice CLOSE CHANNEL : leave -> END
+
+node POLITE
+who pilot
+text VERY FINE. I SHALL CONSIDER IT. THE GUILD'S FEE IS WIRED ALL THE
+text SAME.
+choice CLOSE CHANNEL : leave -> END
+
+node SOLD
+who pilot
+text THE GUILD'S FEE, WIRED. TELL THEM THE SLEEVE WAS EVERYTHING THEY
+text FORESAW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m17-meridian-price-of-salt
+
+talk MG17OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, PRICES. OUR PRICE BEACON ONE LANE ON HAS
+text NOT REPORTED. THE GUILD CANNOT FORESEE A PRICE IT HAS NOT HEARD.
+para
+text COPY ITS TABLES TO OUR DESK THERE. {0} CR.
+choice I'LL FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice WHY SALT? -> SALT
+choice NOT TODAY -> END
+
+node SALT
+who station
+text SALT IS WHAT EVERY PRICE IS WORTH ITS WEIGHT IN. ALSO ORE, FOOD AND
+text THE REST. THE NAME IS TRADITIONAL.
+choice I'LL FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BEACON IS NEAR {PLACE}. THE CARGO MUST FLOW, AND SO MUST THE
+text NUMBERS.
+choice ON MY WAY -> END
+
+talk MG17BCN
+
+node BEACON
+who none
+title THE PRICE BEACON
+text THE GUILD'S BEACON TURNS SLOWLY, ITS LAMPS LIT, ITS TABLES FULL. IT
+text HAS SIMPLY FORGOTTEN WHOM TO TELL.
+para
+text A FULL COPY ALSO CHARTS THE MARKETS AROUND IT.
+choice COPY EVERYTHING : canlearn prices near 2; give MCARGO 1; learn prices near 2; mstep 2 -> FULL
+choice COPY THE TABLES : give MCARGO 1; mstep 2 -> COPIED
+
+node FULL
+who none
+title THE PRICE BEACON
+text THE TABLES SPOOL INTO YOUR HOLD, AND A FEW PRICES INTO YOUR OWN
+text CHARTS. THE GUILD WOULD CALL THAT A COMMISSION.
+choice ONWARD -> END
+
+node COPIED
+who none
+title THE PRICE BEACON
+text THE TABLES SPOOL INTO YOUR HOLD. THE BEACON BLINKS, AS IF RELIEVED.
+choice ONWARD -> END
+
+talk MG17DESK
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD, BY CHARTER. THE PRICE TABLES? THE GUILD HAS
+text BEEN GUESSING FOR A WEEK, AND GUESSING WELL, BUT STILL.
+choice HAND THEM OVER : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AS FORESEEN. SALT IS UP. IT IS ALWAYS UP.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m18-meridian-lost-ledger
+
+talk MG18OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, ACCOUNTS. A GUILD BARGE WAS LOST WITH ITS
+text LEDGER, AND A LEDGER LOST IS A DEBT FORGOTTEN.
+para
+text THE HULK IS NEAR {PLACE}. BRING THE BOOK TO OUR DESK THERE: {0} CR.
+choice I'LL FIND IT : canmsn 0; mission 0 -> TAKEN
+choice WHO OWES WHOM? -> OWES
+choice NOT TODAY -> END
+
+node OWES
+who station
+text EVERYONE OWES THE GUILD. THE LEDGER ONLY SAYS HOW MUCH. THE GUILD
+text FORESEES IT IS A LOT.
+choice I'LL FIND IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE STRONGROOM IS AFT. TOUCH NOTHING THAT IS NOT WRITTEN DOWN.
+choice ON MY WAY -> END
+
+talk MG18HULK
+
+node HULK
+who none
+title THE GUILD BARGE
+text THE BARGE DRIFTS DARK. THE STRONGROOM IS AFT, BEHIND A DOOR THAT
+text STILL HUMS.
+para
+text CUTTING IN REACHES THE PURSER'S FLOAT AS WELL, AND THE DOOR MAY
+text SPARK AT THE HULL. THE CORRIDOR IS SAFE, AND REACHES ONLY THE BOOK.
+choice CUT IN : give MCARGO 1; mstep 2 -> ROLL
+roll 224 [+24 fitted MASTHEAD] : givecr $1 -> CUT
+roll 32 : givecr $1; hurt 8 -> SPARK
+choice TAKE THE CORRIDOR : give MCARGO 1; mstep 2 -> CORRIDOR
+
+node CUT
+who none
+title THE GUILD BARGE
+text THE DOOR GIVES. THE LEDGER LIES ON THE PURSER'S DESK, BESIDE A FLOAT
+text OF COIN NOBODY WROTE DOWN. NOW SOMEBODY HAS.
+choice ONWARD -> END
+
+node SPARK
+who none
+title THE GUILD BARGE
+text THE DOOR BITES ONCE, THEN GIVES: THE LEDGER, AND THE PURSER'S FLOAT.
+text THE HULL REMEMBERS THE DOOR.
+choice ONWARD -> END
+
+node CORRIDOR
+who none
+title THE GUILD BARGE
+text THE LONG WAY ROUND ENDS AT THE PURSER'S DESK AND THE LEDGER. THE
+text STRONGROOM KEEPS ITS SECRETS.
+choice ONWARD -> END
+
+talk MG18DESK
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD, BY CHARTER. THE BARGE'S LEDGER! EVERY DEBT IN
+text IT IS NOW REMEMBERED AGAIN.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR. THE GUILD FORESAW YOUR HONESTY, AND HAS ENTERED IT IN THE
+text LEDGER, UNDER ASSETS.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m19-meridian-good-omen
+
+talk MG19PITCH
+
+node PITCH
+who pilot
+text {NAME}, MERIDIAN GUILD, SEER. I HAVE FORESEEN A GUILD CARAVAN ONE
+text LANE ON, AND YOU, TELLING IT ITS OMEN.
+para
+text THE OMEN IS GOOD. THE CARAVAN PAYS {0} CR FOR GOOD ONES.
+choice CARRY THE OMEN : canmsn 4; mission 4 -> SIGNED
+choice WHAT IS THE OMEN? -> OMEN
+choice NO THANKS : leave -> END
+
+node OMEN
+who pilot
+text FAIR LANES AND FULL HOLDS. IT IS ALWAYS THAT. THE GUILD HAS NEVER
+text FORESEEN A BAD ONE IT COULD SELL.
+choice CARRY THE OMEN : canmsn 4; mission 4 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE CARAVAN WILL BE NEAR {PLACE}. I FORESEE THAT YOU ARRIVE. THE
+text REST IS UP TO YOU.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG19CARAV
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN CARAVAN. A SEER SENT YOU? THEN TELL US. WE HAVE
+text WAITED THREE DAYS FOR AN OMEN, AND THE CREW GROW SUPERSTITIOUS.
+choice FAIR LANES, FULL HOLDS : mstep done; givecr $0; give JFUEL 2; rep MERIDIAN 1 -> CHEER
+
+node CHEER
+who pilot
+text FULL HOLDS! WE KNEW IT. HERE IS THE FEE, AND FUEL FOR YOUR OWN LANES.
+text THE CARGO MUST FLOW.
+choice CLOSE CHANNEL : leave -> END

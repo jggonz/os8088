@@ -1,0 +1,18 @@
+# Regulus Run - MISSION 29 (BUILT, group BUREAU, id 43): THE FEDS,
+# "STAMP DUTY" - a CROSS-SYSTEM DELIVER into another FEDS
+# tollhouse (one DOCK step): a crate of rubber stamps.
+# Talks: apps/regulus/art/encounters/bureau.txt (`# ---- m29-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, FEDS' stations, tiers 0-7, weight 14, limit 5,
+#               cross-system; offer MG29OFFER; V0 420
+#   S1 STEP     DOCK at a FEDS station (faction FEDS); MG29DESK
+#
+# ROUTE (24.4.1.1, forward only): faction FEDS DOCK: 2 systems
+#
+# OUTCOMES
+#   HAND THEM OVER   the pay, jump fuel 2 (a transit allowance), FEDS +1       (DONE)
+#   no negative

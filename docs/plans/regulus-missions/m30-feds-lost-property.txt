@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 30 (BUILT, group BUREAU, id 43): THE FEDS,
+# "LOST PROPERTY" - a FETCH from a MISSION SITE (toll buoy 31,
+# the wreck model 21) one lane on, to the lost property drawer there.
+# Talks: apps/regulus/art/encounters/bureau.txt (`# ---- m30-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, FEDS' stations, tiers 1-7, weight 12, limit 4,
+#               cross-system; offer MG30OFFER; V0 450, V1 60 (form 9-F's fee)
+#   S1 STEP     ARRIVE near 1, SITE model 21 (fallback BELT/WRECK/PLANET); MG30BUOY
+#   S2 STEP     DOCK here; MG30DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the buoy) -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   FILE FORM 9-F       the locker; FINDER 200: + V1; STAMP 56: nothing more
+#   JUST TOW THE LOCKER the locker
+#   HAND IT OVER        the pay, FEDS +1                                        (DONE)
+#   no negative

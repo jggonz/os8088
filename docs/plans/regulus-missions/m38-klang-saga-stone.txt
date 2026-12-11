@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 38 (BUILT, group SAGAS, id 45): THE KLANG,
+# "THE SAGA STONE" - an IN-SYSTEM SCAN at a MISSION SITE (a rock,
+# model 19): read the runes aloud, or copy the places they name.
+# Talks: apps/regulus/art/encounters/sagas.txt (`# ---- m38-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, KLANG's stations, tiers 0-5, weight 14, in-system;
+#               offer MG38OFFER; V0 240
+#   S1 STEP     ARRIVE here, SITE model 19 (fallback COMET/BELT/PLANET); MG38STONE
+#
+# ROUTE (24.4.1.1, forward only): here (1 system)
+#
+# OUTCOMES
+#   COPY THE RUNES   (canlearn sites near 2) the pay, the SITES near 2 charted (DONE)
+#   READ THEM ALOUD  the pay, KLANG +1                                        (DONE)
+#   no negative

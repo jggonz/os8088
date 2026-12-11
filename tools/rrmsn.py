@@ -39,7 +39,7 @@ TRIG_STEP, TRIG_MISSION = 4, 5
 EF_PLACED, EF_ATONCE = 0x08, 0x10
 REC_BYTES = 16
 NAME_BYTES = 16                 # (24.2.2) a header's name, space-padded, at the set's end
-BOARD_ELIG = 16                 # (24.9, 23.19.5) the board's eligible headers at
+BOARD_ELIG = 32                 # (24.9, 23.19.5) the board's eligible headers at
                                 # most, the first in pool order (STN's ST_BELN)
 SF_MSN = 0x04                   # a set's flags: it holds headers (and the names)
 MAX_STEPS = 6

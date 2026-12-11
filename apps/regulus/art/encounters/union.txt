@@ -1,0 +1,235 @@
+# Regulus Run - CONTENT GROUP 42, THE UNION (REGULUS-SPEC 23.19.9, 24.14):
+# the SCALLYWAGS' second MIXED group - four missions (m24-m27 of
+# docs/plans/regulus-missions/) and the shop steward who gives m27. The
+# voice: pirates organised as a union local - union rates, fly safe, now.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m24-scallywags-union-picnic
+
+talk MG24OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9, ENTERTAINMENTS COMMITTEE. THE ANNUAL
+text PICNIC IS ONE LANE ON, AND THE HAMPER IS HERE.
+para
+text RUN IT OVER. {0} CR, UNION RATES.
+choice TAKE THE HAMPER : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT'S IN IT? -> IN
+choice NOT TODAY -> END
+
+node IN
+who station
+text SANDWICHES, A CAKE AND THE MINUTES OF THE LAST PICNIC. THE CAKE IS
+text THE POPULAR ONE.
+choice TAKE THE HAMPER : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE PICNIC IS NEAR {PLACE}. KEEP IT LEVEL. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG24HAMP
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 PICNIC STEWARD. THE HAMPER! WE HAD STARTED EATING
+text THE MINUTES.
+para
+text STAY FOR A PLATE? THE LADS WILL TOP UP YOUR TANK WHILE YOU EAT.
+choice STAY FOR A PLATE : mstep done; givecr $0; givefuel 4; rep SCALLYWAGS 1 -> PLATE
+choice HAND IT OVER : mstep done; givecr $0; rep SCALLYWAGS 1 -> THANKS
+
+node PLATE
+who pilot
+text THE CAKE IS AS GOOD AS THEY SAY. YOUR TANK IS FULLER THAN IT WAS.
+text MOTION CARRIED.
+choice CLOSE CHANNEL : leave -> END
+
+node THANKS
+who pilot
+text UNION RATES, PAID IN FULL. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m25-scallywags-strike-fund
+
+talk MG25OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. THE STRIKE FUND IS AT ANOTHER BRANCH'S
+text DROP BOX. OUR TREASURER WAITS IN THAT SYSTEM.
+para
+text COLLECT IT AND HAND IT OVER. {0} CR, UNION RATES.
+choice I'LL CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice WHO ARE WE STRIKING? -> WHO
+choice NOT TODAY -> END
+
+node WHO
+who station
+text NOBODY YET. A FUND IS LIKE A FIRST AID KIT. YOU WANT IT FULL BEFORE
+text YOU NEED IT.
+choice I'LL CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BOX IS NEAR {PLACE}. DO NOT COUNT IT. IT IS COUNTED.
+choice ON MY WAY -> END
+
+talk MG25BOX
+
+node HAIL
+who station
+text {NAME}, SCALLYWAGS BRANCH DROP BOX. THE STRIKE FUND, COUNTED TWICE,
+text ONCE HONESTLY. THE TREASURER IS OUT HERE SOMEWHERE.
+choice LOAD THE FUND : room MCARGO 1; give MCARGO 1; mstep 2 -> LOADED
+choice NOT YET : dock -> END
+
+node LOADED
+who station
+text SIGNED FOR. THE TREASURER WILL FIND YOU. TREASURERS ALWAYS DO.
+choice REQUEST DOCKING : dock -> END
+
+talk MG25TREAS
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 TREASURER. THE FUND? GOOD. WE COUNT IT TOGETHER, OR
+text I TAKE YOUR WORD FOR IT. EITHER IS UNION PRACTICE.
+choice COUNT IT TOGETHER : mstep done; givecr $0 -> ROLL
+roll 192 : givecr $1; rep SCALLYWAGS 1 -> OVER
+roll 64 -> EXACT
+choice TAKE MY WORD : mstep done; givecr $0; rep SCALLYWAGS 1 -> TRUST
+
+node OVER
+who pilot
+text IT IS OVER BY A FEW. THE OVER IS YOURS. WE DO NOT KEEP WHAT WE DID
+text NOT COUNT.
+choice CLOSE CHANNEL : leave -> END
+
+node EXACT
+who pilot
+text EXACT TO THE CREDIT. YOUR FEE IS PAID. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node TRUST
+who pilot
+text THEN I TAKE IT. A BROTHER'S WORD IS UNION RATES TOO.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m26-scallywags-scab-watch
+
+talk MG26OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. A FREELANCER IS HAULING FOR A YARD WE ARE
+text STRIKING. HE IS TWO LANES OUT.
+para
+text STOP HIM, ONE WAY OR ANOTHER. {0} CR AT OUR DROP BOX THERE.
+choice I'LL STOP HIM : canmsn 0; mission 0 -> TAKEN
+choice ONE WAY OR ANOTHER? -> WAY
+choice NOT TODAY -> END
+
+node WAY
+who station
+text SOME OF THEM JOIN, IF YOU ASK NICELY. THE REST YOU ASK THE OTHER
+text WAY. EITHER WAY IT'S UNION RATES.
+choice I'LL STOP HIM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text HE IS NEAR {PLACE}. FLY SAFE, NOW. HE WON'T.
+choice ON MY WAY -> END
+
+talk MG26SCAB
+
+node HAIL
+who pilot
+text {NAME}, FREELANCE HAULER. YOU'RE LOCAL 9? NOTHING PERSONAL. THE
+text YARD PAYS DOUBLE WHILE YOUR LOT ARE OUT.
+choice ASK HIM TO JOIN -> ROLL
+roll 112 [+64 ifrep SCALLYWAGS 4] : mstep 2 -> SIGNED
+roll 144 -> NOPE
+choice SHUT HIM DOWN : fight -> END
+
+node SIGNED
+who pilot
+text ...UNION RATES, YOU SAY? AND A PICNIC? FINE. I'M IN. TELL THE BOX I
+text SIGNED.
+choice CLOSE CHANNEL : leave -> END
+
+node NOPE
+who pilot
+text JOIN? I'D SOONER HAUL ROCKS FOR THE FEDS. YOU WANT THE YARD'S
+text CARGO, COME AND TAKE IT.
+choice THE HARD WAY, THEN : fight -> END
+
+talk MG26DROP
+
+node HAIL
+who station
+text {NAME}, LOCAL 9 DROP BOX, THIS BRANCH. THE YARD'S HAULER IS
+text STOPPED. WORD TRAVELS. SO DO WE.
+choice COLLECT THE FEE : mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, UNION RATES. THE STRIKE HOLDS. FLY SAFE, NOW.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m27-scallywags-new-member
+
+talk MG27PITCH
+
+node PITCH
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9, SHOP STEWARD. WE HAVE A NEW MEMBER IN
+text THIS SYSTEM, AND NOBODY HAS WELCOMED THEM.
+para
+text DO IT FOR ME? {0} CR, UNION RATES.
+choice I'LL WELCOME THEM : canmsn 4; mission 4 -> SIGNED
+choice WHAT DO I SAY? -> SAY
+choice NO THANKS : leave -> END
+
+node SAY
+who pilot
+text TELL THEM THE RATES, THE PICNIC AND WHERE THE DROP BOX IS. THEN
+text TELL THEM TO FLY SAFE. THAT IS THE WHOLE RULEBOOK.
+choice I'LL WELCOME THEM : canmsn 4; mission 4 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THEY ARE AT {PLACE}. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG27NEW
+
+node HAIL
+who pilot
+text {NAME}. I JOINED LOCAL 9 LAST WEEK. NOBODY HAS TOLD ME ANYTHING. IS
+text THERE A HANDSHAKE?
+choice WELCOME TO THE LOCAL : mstep done; givecr $0; rep SCALLYWAGS 1 -> ROLL
+roll 192 -> WELCOMED
+roll 64 : give MUNITIONS 4 -> GIFT
+
+node WELCOMED
+who pilot
+text UNION RATES, A PICNIC AND FLY SAFE. I CAN REMEMBER THAT. THANK YOU,
+text BROTHER.
+choice CLOSE CHANNEL : leave -> END
+
+node GIFT
+who pilot
+text THANK YOU, BROTHER. TAKE THESE ROUNDS. MY OLD CREW WON'T MISS THEM.
+text THEY'RE IN PRISON.
+choice CLOSE CHANNEL : leave -> END

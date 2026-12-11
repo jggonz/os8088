@@ -51,10 +51,12 @@ except AssertionError as e:
     ok = str(e)
 eq(ok, True, "rrmsn.py --selfcheck")
 
-# ---- the sets: (23.19.9) the six MIXED groups, a faction's encounters and
-# its missions; every one of the fifteen in exactly one
+# ---- the sets: (23.19.9) the twelve MIXED groups, a faction's encounters and
+# its missions; every one of the forty (24.14: m1-m15 and the twenty-five)
+# in exactly one
 eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
-   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3), "the fifteen, each in one group")
+   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), "the forty, each in one group")
+eq(len(E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), 40, "forty missions (24.14)")
 for sd in E.MSN_GROUPS:
     raw, recs = E.build_set(sd, drafts=True)
     trigs = [r['trig'] for r in recs]
@@ -77,6 +79,51 @@ for sd in E.MSN_GROUPS:
     for r in recs:
         check(not r['flags'] & E.EF_PLACED or r['trig'] < E.TRIG_STEP,
               "no mission record is EF_PLACED")
+
+# ---- (24.14, 2026-12-11) THE TWENTY-FIVE ARE POSITIVE: the owner's "these
+# should generally be positive, with negatives either rolled for at a low
+# rate or not present". In m16-m40's groups' talks a NEGATIVE op (a cost
+# said in the foot, 20.15/20.16, a standing loss, a failure) stands only in
+# a ROLL's outcome whose base weight is at most 32 of 256 and that no mod
+# raises; never on a choice itself
+_NEG = ("hurt", "drain", "lose", "takecr", "track", "jam", "debt", "pinch", "unrack")
+
+
+def neg_ops(ops):
+    return [n for n, v in ops if n in _NEG or (n == "rep" and v[1] < 0)
+            or (n == "mstep" and v[0] == 0xFF)]
+
+
+def positive_bad(sets):
+    import rrtalk as R_
+    bad, nroll = [], 0
+    for sd in sets:
+        for t in E.set_talks(sd):
+            for nd in t["nodes"]:
+                for c in nd["choices"]:
+                    own = [(n, v) for n, v in c["ops"] if n != "roll"]
+                    if neg_ops(own):
+                        bad.append("%s.%s %s: %r" % (t["name"], nd["name"], c["label"], neg_ops(own)))
+                    for n, v in c["ops"]:
+                        if n != "roll":
+                            continue
+                        tot = sum(o[0] for o in v[1])
+                        for w, mods, ops, to in v[1]:
+                            if neg_ops(ops):
+                                nroll += 1
+                                if w * 8 > tot or any(m[0] > 0 for m in mods):
+                                    bad.append("%s.%s -> %s: %d of %d" % (t["name"], nd["name"],
+                                                                           to, w, tot))
+    return bad, nroll
+
+
+_P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 for m in sd["msns"])]
+_pb, _pn = positive_bad(_P4)
+eq((len(_P4), _pb), (6, []), "m16-m40: every negative a roll's outcome of 1 in 8 at most, "
+   "none raised by a mod, none on a choice (%d such outcomes)" % _pn)
+check(positive_bad([E.msn_group("DEAD AIR")])[0],
+      "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
+
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()
 pk = E.pack_build([E.base_set(base), raw])

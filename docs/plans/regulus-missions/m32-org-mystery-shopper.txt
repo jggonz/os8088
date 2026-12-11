@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 32 (BUILT, group REWARDS, id 44): THE ORG,
+# "MYSTERY SHOPPER" - a SCAN into another faction's station: rate
+# a MERIDIAN station; the ORG's desk behind the guild's pays.
+# Talks: apps/regulus/art/encounters/rewards.txt (`# ---- m32-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, ORG's stations, tiers 0-7, weight 14, limit 5,
+#               cross-system; offer MG32OFFER; V0 400
+#   S1 STEP     DOCK at a MERIDIAN station (faction MERIDIAN); MG32SHOP
+#
+# ROUTE (24.4.1.1, forward only): faction MERIDIAN DOCK: 2 systems
+#
+# OUTCOMES
+#   RATE IT GLOWINGLY  the pay, MERIDIAN +1                                   (DONE)
+#   RATE IT HONESTLY   the pay, ORG +1                                        (DONE)
+#   no negative

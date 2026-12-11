@@ -318,7 +318,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
                      "28,042 bytes"),
-          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -329,7 +329,11 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "56 -> 57 KB at RR_ABI 149 (the talk rolls' R4, "
                      "REGULUS-SPEC 20.16: +856 bytes, STN_BYTES; the "
                      "launch claim 421 of 454 KB, 33 KB headroom) - "
-                     "owner-approved build, 2026-12-10")}
+                     "owner-approved build, 2026-12-10. 57 -> 58 KB at "
+                     "the twenty-five more missions (REGULUS-SPEC 24.14, "
+                     "no ABI change): ST_BELN 16 -> 32, +32 image, STN "
+                     "58,391 bytes had 9 idle in 57 KB; the launch claim "
+                     "410 KB, 26 KB headroom")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -429,7 +433,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58359, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58391, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -465,7 +469,11 @@ STN_BYTES = (58359, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "155 (THE PILOTS FINISHED, REGULUS-SPEC 25.4): +41 image - "
              "ms_put's MF_FIXED arm (ML_TPOI the pack's REGULUS POI, RES "
              "set, that POI's VMAP bit cleared); slot M4's 57 KB "
-             "unchanged - 58,359")
+             "unchanged - 58,359. THE TWENTY-FIVE MORE MISSIONS "
+             "(REGULUS-SPEC 24.14, no ABI change): +32 image - st_bel, the "
+             "board's eligible-header table, ST_BELN 16 -> 32 words (the "
+             "pack's ENC_BOARDB is 32 once six more mission groups load); "
+             "slot M4 57 -> 58 KB - 58,391")
 
 
 def shl_map(src, rrgen):

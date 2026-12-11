@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 28 (BUILT, group BUREAU, id 43): THE FEDS,
+# "THE CENSUS" - an IN-SYSTEM SCAN at a MISSION SITE (census
+# beacon 4, model 18): file the count, and count yourself once - or twice.
+# Talks: apps/regulus/art/encounters/bureau.txt (`# ---- m28-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, FEDS' stations, tiers 0-4, weight 14, in-system;
+#               offer MG28OFFER; V0 230, V1 60 (the resident's allowance)
+#   S1 STEP     ARRIVE here, SITE model 18 (fallback SUN/PLANET/GATE); MG28BCN
+#
+# ROUTE (24.4.1.1, forward only): here (1 system)
+#
+# OUTCOMES
+#   COUNT YOURSELF TWICE  the pay + V1; TWICE 224: + V1 again;
+#                         AUDITED 32 (1 in 8): FEDS -1                        (DONE)
+#   COUNT YOURSELF ONCE   the pay + V1, FEDS +1                               (DONE)
