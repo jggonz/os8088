@@ -1,0 +1,187 @@
+# Regulus Run - CONTENT GROUP 52, THE WAYPOST (REGULUS-SPEC 23.19.9, 24.14):
+# GORSE CO's survey line (m54 of docs/plans/regulus-missions/, CROSS-SYSTEM,
+# paid in jump fuel at its end) and six factionless encounters of the
+# lanes between: an armourer, a post box, a glowing cloud, a dead ship's
+# log, a glass comet and a sundiver race. The one negative is the comet's
+# rare scrape, beside a safe skim.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+
+# ---- m54-gorse-survey-line
+
+talk MG54OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. SURVEY IS LAYING A LINE OF MARKER
+text BEACONS. THE NEXT ONE GOES DOWN ONE LANE ON.
+para
+text LIGHT IT, THEN REPORT TO A GORSE DESK THERE. {0} CR AND TWO LANES OF
+text FUEL.
+choice I'LL LIGHT IT : canmsn 0; mission 0 -> TAKEN
+choice WHY A LINE? -> LINE
+choice NOT TODAY -> END
+
+node LINE
+who station
+text SO THE NEXT SURVEY CAN FIND THE LAST ONE. SURVEY HAS LOST THE LAST
+text ONE TWICE.
+choice I'LL LIGHT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BEACON SITE IS NEAR {PLACE}. LIGHT IT AND LEAVE IT.
+choice ON MY WAY -> END
+
+talk MG54BCN
+
+node BEACON
+who none
+title THE SURVEY MARKER
+text THE MARKER BEACON HANGS DARK WHERE SURVEY LEFT IT, A STARTER SWITCH
+text TAPED OVER WITH A NOTE: PRESS. THEN LEAVE.
+para
+text ITS FIRST SWEEP WOULD COPY TO YOUR CHARTS AS WELL.
+choice LIGHT AND COPY : canlearn sites here; learn sites here; mstep 2 -> LIT
+choice JUST LIGHT IT : mstep 2 -> LIT
+
+node LIT
+who none
+title THE SURVEY MARKER
+text THE BEACON BLINKS ON AND STARTS ITS SWEEP. THE LINE IS ONE LONGER.
+choice ONWARD -> END
+
+talk MG54DESK
+
+node HAIL
+who station
+text {NAME}, GORSE CO, SURVEY DESK. THE MARKER IS LIT? WE SAW IT BLINK.
+text WE CHEERED. SURVEY DOES NOT GET OUT MUCH.
+choice REPORT IN : mstep done; givecr $0; give JFUEL 2; rep GORSE 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND TWO LANES FROM OUR TANKS. THE NEXT MARKER IS SOMEBODY
+text ELSE'S. PROBABLY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- THE WAYPOST'S EVENTS
+
+talk EVPOSTBOX
+esc last
+
+node BOX
+who none
+title A LANE POST BOX
+text A POST BOX HANGS AT THE BEACON, FULL. A NOTICE: COURIERS WANTED,
+text PAID PER SACK, ON DELIVERY AT ANY STATION. ONE SACK IS FOR NEAR
+text HERE.
+choice TAKE THE SACK : givecr $0 -> TAKEN
+choice FLY ON -> END
+
+node TAKEN
+who none
+title A LANE POST BOX
+text THE BOX PAYS IN ADVANCE, ON TRUST, AND DROPS THE SACK INTO YOUR
+text HOLD'S MAIL CHUTE. IT WILL GET THERE.
+choice ONWARD -> END
+
+talk EVMOTHS
+esc last
+
+node CLOUD
+who none
+title THE GLOWING CLOUD
+text THE CLOUD GLOWS WHERE YOUR DRIVE TOUCHES IT. YOUR SUBSPACE TANK
+text DRINKS FROM IT, SLOWLY, LIKE A CAT AT A SAUCER.
+choice LET IT DRINK : givefuel 4 -> FULLER
+choice FLY ON -> END
+
+node FULLER
+who none
+title THE GLOWING CLOUD
+text THE TANK IS FULLER. THE GLOW FOLLOWS YOU FOR A WHILE, THEN FORGETS.
+choice ONWARD -> END
+
+talk EVLOGBOOK
+esc last
+
+node LOG
+who none
+title A TRADER'S LOGBOOK
+text A TRADER'S LOGBOOK FLOATS FROM THE WRECK, STILL IN ITS POUCH. THE
+text LAST PAGES ARE PRICES, NEATLY KEPT, NOT LONG OLD.
+choice READ THE PRICES : canlearn prices near 3; learn prices near 3 -> READ
+choice LET IT FLOAT -> END
+
+node READ
+who none
+title A TRADER'S LOGBOOK
+text {PLACE}'S MARKETS, IN A NEAT HAND. THE TRADER KNEW HER BUSINESS.
+choice ONWARD -> END
+
+talk EVGLASS
+esc last
+
+node COMET
+who none
+title A GLASS COMET
+text THE COMET'S HEAD IS CLEAR AS GLASS: OLD, PURE ICE. SKIMMING ITS
+text SURFACE IS EASY. CUTTING DEEP GETS MORE, AND A SHARD MAY CATCH THE
+text HULL.
+choice CUT DEEP -> ROLL
+roll 240 [+16 fitted COURSER] : give ICE $1 -> DEEP
+roll 16 : give ICE $0; hurt 5 -> CHIPPED
+choice SKIM IT : room ICE $0; give ICE $0 -> SKIM
+choice FLY ON -> END
+
+node DEEP
+who none
+title A GLASS COMET
+text THE DEEP ICE COMES UP IN BLOCKS AS CLEAR AS WINDOWS.
+choice ONWARD -> END
+
+node CHIPPED
+who none
+title A GLASS COMET
+text A SHARD SPINS OFF AND RINGS ON THE HULL. THE ICE IS STILL GOOD.
+choice ONWARD -> END
+
+node SKIM
+who none
+title A GLASS COMET
+text THE SURFACE ICE COMES AWAY EASILY. ENOUGH, AND NO SCRATCHES.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk EVSMITH
+
+node HAIL
+who pilot
+text {NAME}, TRAVELLING ARMOURER. HULL PLATE, HAMMERED TRUE, {0} CR. A
+text FAIR PRICE. I CHARGE THE SAME EVERYWHERE, WHICH NOBODY BELIEVES.
+choice BUY PLATE, {0} CR : ifcr $0; room PLATING 1; takecr $0; give PLATING 1 -> SOLD
+choice NOT TODAY : leave -> END
+
+node SOLD
+who pilot
+text STRAP IT DOWN. IT IS HEAVIER THAN IT LOOKS, LIKE MOST GOOD THINGS.
+choice SAFE TRAVELS : leave -> END
+
+talk EVRACERS
+
+node HAIL
+who pilot
+text {NAME}, SUNDIVER RACE MARSHAL. TWO RACERS ARE COMING ROUND THE
+text CORONA. WE NEED A WITNESS AT THE LINE. THE PURSE PAYS WITNESSES.
+choice WITNESS IT : give JFUEL 1 -> WON
+choice NO TIME : leave -> END
+
+node WON
+who pilot
+text A DEAD HEAT! YOU SAW IT. THE PURSE PAYS YOU A LANE OF FUEL FOR
+text SAYING SO. BOTH RACERS ARE FURIOUS, WHICH IS TRADITIONAL.
+choice SAFE TRAVELS : leave -> END

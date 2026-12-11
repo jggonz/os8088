@@ -1,0 +1,333 @@
+# Regulus Run - CONTENT GROUP 49, THE STRATA (REGULUS-SPEC 23.19.9, 24.14):
+# GORSE CO's third MIXED group - three missions (m45-m47 of
+# docs/plans/regulus-missions/), two of them IN-SYSTEM - and seven
+# encounters: five in the company's voice (each record's `facs` Gorse's)
+# and two factionless. The safety board quizzes (GORQUIZ, several pages);
+# a misdirected bonus pays in jump fuel (GORBONUS).
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+
+# ---- m45-gorse-drill-bit
+
+talk MG45OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. A MATTOCK IN THIS SYSTEM SNAPPED ITS
+text DRILL BIT. THE SPARE IS HERE. THE MATTOCK IS NOT.
+para
+text RUN IT OVER. {0} CR.
+choice TAKE THE BIT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice HOW DID IT SNAP? -> SNAP
+choice NOT TODAY -> END
+
+node SNAP
+who station
+text THE INCIDENT REPORT SAYS "ROCK". THE SAFETY BOARD HAS ASKED FOR MORE
+text DETAIL. THE REPORT NOW SAYS "HARD ROCK".
+choice TAKE THE BIT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE MATTOCK IS AT {PLACE}. FLY STEADY. THE BIT IS SHARP.
+choice ON MY WAY -> END
+
+talk MG45RIG
+
+node HAIL
+who pilot
+text {NAME}, GORSE MATTOCK. THE BIT! WE HAVE BEEN SCRATCHING AT THIS ROCK
+text WITH A SPOON.
+para
+text STAY WHILE WE FIT IT? THE FIRST CUT IS ALWAYS THE RICHEST.
+choice STAY FOR THE CUT : mstep done; givecr $0; rep GORSE 1 -> ROLL
+roll 208 [+48 fitted MASTHEAD] : give ORE $1 -> RICH
+roll 48 -> PLAIN
+choice HAND IT OVER : mstep done; givecr $0; rep GORSE 1 -> THANKS
+
+node RICH
+who pilot
+text IT BITES! TAKE A SHARE OF THE FIRST CUT. SAFETY SAYS IT IS NOT A
+text BRIBE IF IT IS ORE.
+choice CLOSE CHANNEL : leave -> END
+
+node PLAIN
+who pilot
+text PLAIN ROCK, CLEAN CUT. DISPATCH WIRED YOUR FEE. DAYS WITHOUT AN
+text INCIDENT: 1.
+choice CLOSE CHANNEL : leave -> END
+
+node THANKS
+who pilot
+text DISPATCH WIRED YOUR FEE. BACK TO WORK, EVERYONE. NOT YOU.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m46-gorse-safety-drill
+
+talk MG46OFFER
+
+node OFFER
+who station
+text {NAME}, GORSE CO, SAFETY BOARD. A RIG IN THIS SYSTEM IS DUE ITS
+text EVACUATION DRILL. WE NEED AN OUTSIDER TO TIME IT.
+para
+text WATCH THE DRILL, THEN FILE THE TIME AT ANY GORSE DESK HERE. {0} CR.
+choice I'LL TIME IT : canmsn 0; mission 0 -> TAKEN
+choice WHY AN OUTSIDER? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text THE LAST DRILL WAS TIMED BY THE FOREMAN. THE CREW FINISHED BEFORE
+text THE ALARM. THE BOARD HAS DOUBTS.
+choice I'LL TIME IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE RIG IS AT {PLACE}. DO NOT HELP THEM. THEY WILL ASK.
+choice ON MY WAY -> END
+
+talk MG46RIG
+
+node HAIL
+who pilot
+text {NAME}, RIG FOREMAN. THE TIMEKEEPER! READY WHEN YOU ARE. WE ARE
+text VERY READY. WE ARE SUITED UP ALREADY.
+choice SOUND THE ALARM : mstep 2 -> DRILL
+
+node DRILL
+who pilot
+text THE CREW POUR OUT OF THE HATCHES, COUNT OFF, AND WAVE. FORTY
+text SECONDS. THE FOREMAN LOOKS AT YOU HOPEFULLY.
+choice FORTY SECONDS : rep GORSE 1 -> FAIR
+choice CALL IT THIRTY -> KIND
+
+node FAIR
+who pilot
+text FORTY IT IS. THE BOARD WILL BELIEVE FORTY. NOBODY BELIEVED NINE.
+choice CLOSE CHANNEL : leave -> END
+
+node KIND
+who pilot
+text THIRTY! THE CREW CHEER. THE BOARD WILL NOT BELIEVE IT EITHER, BUT
+text IT WILL ENJOY READING IT.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG46DESK
+
+node HAIL
+who station
+text {NAME}, GORSE CO, SAFETY BOARD. THE DRILL TIME? THE BOARD HAS
+text CLEARED A WALL FOR THE CHART.
+choice FILE THE TIME : mstep done; givecr $0 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR. FILED, STAMPED AND PINNED. DAYS WITHOUT AN INCIDENT: 1. WE
+text ARE VERY EXCITED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m47-gorse-assay
+
+talk MG47OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. A CORE FOR THE ASSAY OFFICE, AT A GORSE
+text STATION IN ANOTHER SYSTEM. THEY WEIGH IT AND SAY WHAT IT IS WORTH.
+para
+text {0} CR THERE, AND A LANE OF JUMP FUEL FROM THEIR TANKS.
+choice TAKE THE CORE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT IS IT WORTH? -> WORTH
+choice NOT TODAY -> END
+
+node WORTH
+who station
+text THAT IS WHAT THE ASSAY IS FOR. DISPATCH GUESSES A LOT. DISPATCH
+text ALWAYS GUESSES A LOT.
+choice TAKE THE CORE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE ASSAY OFFICE IS AT {PLACE}. DO NOT LICK THE CORE. IT HAS BEEN
+text TRIED.
+choice ON MY WAY -> END
+
+talk MG47DESK
+
+node HAIL
+who station
+text {NAME}, GORSE CO, ASSAY OFFICE. A CORE FROM DISPATCH? THEY ALWAYS
+text GUESS A LOT. LET US SEE.
+choice HAND IT OVER : mstep done; givecr $0; give JFUEL 1; rep GORSE 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text IT IS WORTH A LOT. DISPATCH WILL BE UNBEARABLE. {0} CR, AND A LANE
+text FROM OUR TANKS.
+choice REQUEST DOCKING : dock -> END
+
+# ---- THE STRATA'S EVENTS
+
+talk GORSURVEY
+esc last
+
+node DRONE
+who none
+title A SURVEY DRONE
+text A GORSE SURVEY DRONE PINGS THE BELT, SLOWLY, AS IF NOBODY HAS EVER
+text ASKED IT TO HURRY. ITS LOG IS UNLOCKED. SAFETY FIRST, SECURITY LATER.
+choice READ ITS LOG : canlearn sites near 2; learn sites near 2 -> LOG
+choice MARK THIS ROCK : cansite RICH_ROCK here; site RICH_ROCK here known -> MARK
+choice FLY ON -> END
+
+node LOG
+who none
+title A SURVEY DRONE
+text THE DRONE'S FINDS, NEAR {PLACE}, COPY INTO YOUR CHARTS.
+choice ONWARD -> END
+
+node MARK
+who none
+title A SURVEY DRONE
+text THE DRONE NODS AT THE ROCK IT HAS BEEN PINGING. A RICH SEAM, NOW ON
+text YOUR CHARTS TOO.
+choice ONWARD -> END
+
+talk EVGEODE
+esc last
+
+node GEODE
+who none
+title A CRACKED GEODE
+text A ROCK THE SIZE OF A HOUSE HAS SPLIT ALONG A SEAM. INSIDE, CRYSTAL,
+text AND ALLOYS FUSED IN THE CRACKS.
+choice PRISE OUT THE ALLOYS : room ALLOYS $0; give ALLOYS $0 -> PRISED
+choice JUST LOOK -> LOOK
+
+node PRISED
+who none
+title A CRACKED GEODE
+text THE ALLOYS COME AWAY CLEAN. THE CRYSTAL STAYS, WHICH SEEMS FAIR.
+choice ONWARD -> END
+
+node LOOK
+who none
+title A CRACKED GEODE
+text THE LIGHT GOES IN AND DOES NOT COME OUT FOR A WHILE. IT IS
+text WORTH THE LOOK.
+choice ONWARD -> END
+
+talk EVSOLAR
+esc last
+
+node ARRAY
+who none
+title A COLLECTOR ARRAY
+text AN OLD COLLECTOR ARRAY DRIFTS IN THE SUNLIGHT, STILL CHARGING A FUEL
+text CELL NOBODY CAME BACK FOR. ITS COUPLING FITS A SUBSPACE TANK.
+choice COUPLE UP : givefuel 6 -> FED
+choice FLY ON -> END
+
+node FED
+who none
+title A COLLECTOR ARRAY
+text THE CELL EMPTIES INTO YOUR TANK, AND THE ARRAY STARTS CHARGING
+text ANOTHER. IT HAS ALL THE TIME IN THE WORLD.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk GORCANTEEN
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO, CANTEEN BARGE. THE SHIFT HAS EATEN AND THERE IS
+text STEW LEFT. THERE IS ALWAYS STEW LEFT.
+choice A BOWL, PLEASE : givefuel 4 -> BOWL
+choice A TIN FOR LATER : room FOOD $0; give FOOD $0 -> TIN
+choice NO THANKS : leave -> END
+
+node BOWL
+who pilot
+text WHILE YOU ATE, THE BOYS TOPPED UP YOUR SUBSPACE TANK. IT IS IN THE
+text SAFETY MANUAL, UNDER HOSPITALITY.
+choice SAFE TRAVELS : leave -> END
+
+node TIN
+who pilot
+text STEW, IN TINS. IT KEEPS FOREVER. NOBODY KNOWS WHY.
+choice SAFE TRAVELS : leave -> END
+
+talk GORQUIZ
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO SAFETY BOARD, ROADSHOW. THREE QUESTIONS, ONE PRIZE.
+text EVERYBODY WINS. IT IS IN THE RULES.
+choice ASK AWAY -> Q1
+choice NOT NOW : leave -> END
+
+node Q1
+who pilot
+text QUESTION ONE. A SEAM HISSES. DO YOU: LEAVE, OR LISTEN CLOSER?
+choice LEAVE -> Q2
+choice LISTEN CLOSER -> Q2
+
+node Q2
+who pilot
+text QUESTION TWO. YOUR HELMET IS CRACKED. DO YOU: REPORT IT, OR TAPE IT?
+choice REPORT IT -> Q3
+choice TAPE IT -> Q3
+
+node Q3
+who pilot
+text QUESTION THREE. HOW MANY DAYS WITHOUT AN INCIDENT IS ENOUGH?
+choice ALL OF THEM : rep SPK 1 -> PRIZE
+choice ONE WOULD BE NICE -> PRIZE
+
+node PRIZE
+who pilot
+text YOU WIN! THE PRIZE IS A LANE OF JUMP FUEL AND A PLATE THAT SAYS SAFE.
+text THE FUEL IS THE GOOD PART.
+choice THANK YOU : give JFUEL 1 -> BYE
+
+node BYE
+who pilot
+text THE ROADSHOW MOVES ON. DAYS WITHOUT AN INCIDENT: 1.
+choice SAFE TRAVELS : leave -> END
+
+talk GORSPARE
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO HAULER. WE OVER-ORDERED ALLOYS. AGAIN. ACCOUNTS
+text WILL NOT TAKE THEM BACK. YOU WANT SOME?
+choice YES PLEASE : room ALLOYS $0; give ALLOYS $0 -> GIVEN
+choice NO THANKS : leave -> END
+
+node GIVEN
+who pilot
+text THEY ARE YOURS. IF ACCOUNTS ASKS, THEY FELL OFF THE BACK. EVERYTHING
+text FALLS OFF THE BACK OUT HERE.
+choice SAFE TRAVELS : leave -> END
+
+talk GORBONUS
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO PAYMASTER. YOUR SHIP MATCHES A BONUS IN MY BOOK:
+text A SAFE-WORKING AWARD, UNCLAIMED. CLOSE ENOUGH.
+choice A LANE OF FUEL : give JFUEL 1 -> PAID
+choice THE CASH : givecr $0 -> PAID
+choice NOT MINE : rep SPK 1; leave -> END
+
+node PAID
+who pilot
+text CLAIMED. THE BOOK BALANCES. THAT IS ALL I EVER WANTED FROM LIFE.
+choice SAFE TRAVELS : leave -> END

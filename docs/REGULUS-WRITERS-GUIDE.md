@@ -22,10 +22,10 @@ around it.
 | draft talks that do not ship (ops still reserved) | `apps/regulus/art/talks/drafts/*.txt` | `rrtalk.py --check` (drafts rules) | 20.10 |
 | ENCOUNTER talks, one file per SET | `apps/regulus/art/encounters/<set>.txt` | `rrenc.py pack`, into `REGULUS.ENC` | 23.6, 23.14 |
 | ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
-| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
+| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
 | the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
 | the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
-| the worked missions as designed | `docs/plans/regulus-missions/m1..m40-*.txt` | not built (design record) | 24.14 |
+| the worked missions as designed | `docs/plans/regulus-missions/m1..m54-*.txt` | not built (design record) | 24.14 |
 
 **New content goes in an ENCOUNTER SET, not the topic store.** The topic
 store's talks are resident, and its HAILS topic is already 8,608 bytes of
@@ -499,7 +499,7 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
 ```
 
 3. **A new set** - a new CONTENT GROUP (part 4.8) - is a new file plus a
-   row in `E6_SETS` (a free `id`, 48 and up today; `facs` for a faction
+   row in `E6_SETS` (a free `id`, 53 and up today; `facs` for a faction
    set) and `E6_BUILT` raised to match. The Makefile already picks up
    every `encounters/*.txt`.
 4. Run the checks (part 7), then regenerate the catalogue rows.
@@ -593,13 +593,23 @@ kinds:
   | BUREAU | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT (its clerk MG31PITCH; FEDCLAIM, FEDMEDAL) |
   | REWARDS | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP (its concierge MG35PITCH; ORGSILVER, ORGREFUND) |
   | SAGAS | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN (its skald MG40PITCH; KLADEBT, KLAJUDGE) |
+  | BAZAAR | MERIDIAN | THE SPICE COUNT, THE BRASS SCALES, THE CONSIGNMENT, MARKET DAY (MERTALLY, MERTASTE, MERFUEL, MERAUCT, MERCLERK; EVSTALL, EVBOTTLE) |
+  | STRATA | GORSE CO | THE DRILL BIT, THE SAFETY DRILL, THE ASSAY (GORSURVEY, GORCANTEEN, GORQUIZ, GORSPARE, GORBONUS; EVGEODE, EVSOLAR) |
+  | CHAPEL | SCALLYWAGS | THE RAFFLE PRIZE, THE BALLOT BOX, SOLIDARITY RUN (SCWFUEL, SCWMEET, SCWBANNER, SCWLEAF, SCWRETIRE; EVWELL, EVNUMBERS) |
+  | FAIRWAY | all three | THE FORTUNE (MERIDIAN), THE LOST HELMET (GORSE CO), THE TEA URN (SCALLYWAGS) (EVSALVAGE, EVGARDEN, EVCELL, EVTANKER, EVFERRY) |
+  | WAYPOST | GORSE CO | THE SURVEY LINE (EVPOSTBOX, EVMOTHS, EVLOGBOOK, EVGLASS, EVSMITH, EVRACERS) |
 
   The last six (2026-12-11, m16-m40) are each faction's SECOND group: its
   newer missions, the one encounter that gives a mission and two GOODWILL
   encounters (each RECORD's `facs` its faction, so it fires only in nodes
   that faction holds; REGULUS-SPEC §23.17 (23.17.6)), so a roll
   that loads the faction's first group and not its second (or the
-  reverse) still has missions and encounters of that faction.
+  reverse) still has missions and encounters of that faction. The five
+  after them (2026-12-11, m41-m54, ids 48-52) are a third group for each
+  of MERIDIAN, GORSE CO and the SCALLYWAGS, FAIRWAY (all three: a group
+  rolls where ANY of its `facs` holds a node, and each of its missions is
+  posted by one of them) and WAYPOST; each mixes its missions with
+  faction and factionless encounters (REGULUS-SPEC §23.17 (23.17.7)).
 
   At a run's start the galaxy seed DRAWS groups by their `weight` (only
   groups whose `facs` and tier window the galaxy has), each while it fits
@@ -661,7 +671,7 @@ must fit inside it together (14 records today; the pack stops past 255).
 A station's board offers
 among every station-posted header loaded: the build stops when a roll
 could load more than its 64 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG`
-- 2 bytes of STN an entry, 32 used today). And every roll
+- 2 bytes of STN an entry, 46 used today). And every roll
 on the least machine must still load 2 mission headers and 4 encounters.
 `rrenc.py pack` stops on any of these limits (the last, the minimums, its `minroll` step after the layout).
 
@@ -677,21 +687,23 @@ changes content costs players their missions in flight, not their run.
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
 where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
 a `DOCK` at a station, with a talk. Headers and steps are written in
-`MSNS`, `MSNS2`, `MSNS3` and `MSNS4` in `tools/rrenc.py`; each mission
+`MSNS`, `MSNS2`, `MSNS3`, `MSNS4` and `MSNS5A` in `tools/rrenc.py`; each mission
 ships in one of its faction's MIXED content groups (part 4.8), named in
 that group's `msns` (`msns=_msns(...)`, or `MSNS4`'s slice for the six
 second groups), and its talks open that group's file
 (`apps/regulus/art/encounters/guild.txt`, `mine.txt`, `local9.txt`,
 `tolls.txt`, `programme.txt`, `hall.txt`; `ledger.txt`, `shaft.txt`,
-`union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`). A run whose roll does not load
+`union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`; `bazaar.txt`,
+`strata.txt`, `chapel.txt`, `fairway.txt`, `waypost.txt`). A run whose roll does not load
 a group offers none of its missions. A talk-given mission's `mission N`
 counts headers in its
-OWN set, so its giving encounter goes in that set. The forty missions
+OWN set, so its giving encounter goes in that set. The fifty-four missions
 are the examples to copy (m6-m15 use rolls, MISSION SITES and the
 negative outcomes; m16-m40 are the POSITIVE ones the owner asked for -
 "generally positive, with negatives either rolled for at a low rate or
 not present" - every negative a roll's outcome of 32/256 at most, beside
-a safe road, and most missions with none at all).
+a safe road, and most missions with none at all; m41-m54 are the same, and
+mostly IN-SYSTEM, part 5.2.2).
 
 **A step talk needs an unconditional choice** (part 1.2's "every choice
 has a condition"): `need MCARGO 1` is a condition, so a step whose every
@@ -762,6 +774,22 @@ span 2 systems, or rarely 3)."* A mission's systems are a PATH:
   ovens to the fuel).
 - The packer refuses `giver` after a move, a third move, `goal`, and a
   `givecr $0` without `mstep done` (in a step with no `v0` of its own).
+
+#### 5.2.2 In-system and cross-system (REGULUS-SPEC §24.14 (24.14.2))
+
+A mission's `scope` must say what its route does: **0 IN-SYSTEM** when no
+step moves (every `where` is `here`, a `giver` before any move, or a
+DOCK `here`), **1 CROSS-SYSTEM** when one does. The pack refuses the
+mismatch: an in-system mission that moves would FAIL the moment the
+player left. Write in-system text as such ("IN THIS SYSTEM", "AT
+{PLACE}"), never "ONE LANE ON".
+
+**The build keeps the balance.** Over the regular missions (not the
+meetings', not the end missions) neither side may fall under
+`rrmsn.BALANCE_MIN_PCT` of the whole, and every faction that gives
+missions must give an in-system one (`BALANCE_WAIVED` aside). Today 21
+are in-system and 33 cross-system. A new cross-system mission may need
+an in-system one beside it.
 
 ### 5.3 The talk ops and the failure rules (REGULUS-SPEC §24.6, REGULUS-SPEC §24.7, REGULUS-SPEC §24.11)
 
@@ -1015,17 +1043,17 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,046 and staging 5,632 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the twelve mission groups of REGULUS-SPEC §24 (24.14) and the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) the 24 weighted sets charge **55,720** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | the build (`rrenc.py minroll`, after the pack) stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 56 encounters (`ENC_MINMSN`, `ENC_MINENC` in `build/rrgen/rrencmin.inc`); galaxies 0-59 load 11-14 groups of the 17-19 they can use |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the twelve mission groups of REGULUS-SPEC §24 (24.14) and the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) the 29 weighted sets charge **70,420** bytes (55,720 before m41-m54) against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | the build (`rrenc.py minroll`, after the pack) stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 56 encounters (`ENC_MINMSN`, `ENC_MINENC` in `build/rrgen/rrencmin.inc`); galaxies 0-59 load 11-15 groups of the 20-24 they can use |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 61,003 bytes for 265 records (113 encounters) and 40 missions, about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 301 of 354 clusters (53 free) | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 75,274 bytes for 336 records (145 encounters) and 54 missions (m41-m54 and their thirty-two encounters +14,275), about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 315 of 354 clusters (39 free). The pack's part row is `OP_BIG` since it passed 65,024 bytes (REGULUS-SPEC §23.17 (23.17.7)) | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
 The run-start roll spends THE RUN'S RAM less the 16-byte head and the
-staging room: **44,224 bytes** today, against **66,692**
+staging room: **44,224 bytes** today, against **81,392**
 for every set and the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
 bytes, 3 sets" is the budget before wave E3, and REGULUS-SPEC keeps it
 only as history.
@@ -1047,9 +1075,10 @@ levers.
    bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
 5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
-6. **Counts are pinned by tests.** `t_regulus_enc` expects a hundred
-   standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five and
-   REGULUS-SPEC §23.17 (23.17.6)'s good twenty-five), and the five
+6. **Counts are pinned by tests.** `t_regulus_enc` expects 132
+   standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five,
+   REGULUS-SPEC §23.17 (23.17.6)'s good twenty-five and REGULUS-SPEC §23.17 (23.17.7)'s
+   thirty-two), `t_regulus_msn` fifty-four missions, and the five
    meetings (REGULUS-SPEC §23.18: three encounters, two missions, at most three a galaxy). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per

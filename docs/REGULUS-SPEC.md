@@ -28658,6 +28658,35 @@ staging room (23.19.4), so a galaxy loads FEWER groups than it can use.
 loads, or its charge is past the room the roll left" (and "every set
 loads" at a whole segment's budget, 24.14).
 
+**23.17.7 THE THIRTY-TWO, with m41-m54 (2026-12-11; content only, no new
+code, no `RR_ABI`).** Thirty-two standalone encounters more, written with
+24.14.1's fourteen missions into five MIXED groups of their own (23.19.9's
+table, ids 48-52: `bazaar.txt`, `strata.txt`, `chapel.txt`,
+`fairway.txt`, `waypost.txt`). Fifteen speak for a faction - five each
+for the MERIDIAN GUILD (BAZAAR), GORSE CO (STRATA) and the SCALLYWAGS
+(CHAPEL), each RECORD's `facs` its faction as 23.17.6's GOODWILL - and
+seventeen are factionless. Generally POSITIVE, as 23.17.6: finds, gifts,
+fair trades, charts (`learn`: prices, sites, stats, the route) and a
+`site`; the one negative is EVGLASS' scrape, a roll outcome of 16/256
+beside a safe skim. **Jump fuel** (the coming scarcity, 22.10): four
+encounters GIVE a lane (GORQUIZ's prize, GORBONUS' choice, EVCELL,
+EVRACERS; EVSALVAGE's hold one more) and four SELL one at a premium -
+MERFUEL (160 CR at tier 0), SCWFUEL (170, or 110 at SCALLYWAGS standing 4),
+EVTANKER (180) and MERAUCT's second lot (140). **Four run several pages
+of choices in a row**: MERAUCT (an auction, two lots), GORQUIZ (three
+questions, a prize), SCWMEET (a branch meeting's motions) and EVSALVAGE (a
+freighter searched bridge, hold, galley). BALANCE IS NOT SET.
+
+`REGULUS.ENC` 60,999 -> **75,274** bytes (+14,275 with 24.14.1's
+missions; the five groups 1,785-3,833 bytes, all under the staging
+room's 5,121), which is past the 65,024 a part row describes in a word
+(SPEC.md 20.12.11): THE ENCOUNTER PACK's row in REGULUS's part table
+carries **`OP_BIG`** (SPEC.md 20.12.15) since this section. Nothing reads
+the row's length but the standard's own walks, which already had the 32-bit
+arms (the EVERYTHING and KITS rows are `OP_BIG`); the pack is read a set at
+a time by RRSV_ENCRD's 32-bit offsets (23.14.3), so the guest is unchanged
+but for that flag. `t_regulus_enc` pins **132** standalone encounters.
+
 ### 23.18 THE MEETINGS: unlocking a player pilot (`RR_ABI` 154; normative `tools/rrenc.py`, `tools/rrtalk.py`, `tools/rrship.py`)
 
 The owner (2026-12-10): *"the ability to unlock pilots ... the pilot unlock
@@ -28979,12 +29008,24 @@ beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
 | BUREAU (43) | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT | FEDCLAIM, FEDMEDAL + MG31PITCH = 3 | 2,790 |
 | REWARDS (44) | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP | ORGSILVER, ORGREFUND + MG35PITCH = 3 | 2,770 |
 | SAGAS (45) | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN | KLADEBT, KLAJUDGE + MG40PITCH = 3 | 3,518 |
+| BAZAAR (48) | MERIDIAN | THE SPICE COUNT, THE BRASS SCALES, THE CONSIGNMENT, MARKET DAY | 5 + 2 factionless = 7 | 3,962 |
+| STRATA (49) | GORSE CO | THE DRILL BIT, THE SAFETY DRILL, THE ASSAY | 5 + 2 factionless = 7 | 3,194 |
+| CHAPEL (50) | SCALLYWAGS | THE RAFFLE PRIZE, THE BALLOT BOX, SOLIDARITY RUN | 5 + 2 factionless = 7 | 3,270 |
+| FAIRWAY (51) | MERIDIAN, GORSE CO, SCALLYWAGS | THE FORTUNE, THE LOST HELMET, THE TEA URN (one each) | 5 factionless | 2,430 |
+| WAYPOST (52) | GORSE CO | THE SURVEY LINE | 6 factionless | 1,848 |
 
 *(2026-12-11, 24.14's twenty-five: the last six rows are each faction's
 SECOND mixed group, ids 40-45 - its newer missions, the encounter that
 gives one of them and, since the merge with 23.17.6, that faction's two
 GOODWILL encounters ahead of the giver. Every group still holds a header
 and an encounter, the selfcheck's "every faction group is MIXED".)*
+
+*(2026-12-11, 24.14.1 and 23.17.7: the last five rows, ids 48-52 - a
+third group for MERIDIAN, GORSE CO and the SCALLYWAGS, and two more:
+FAIRWAY, whose `facs` is all three (each of its missions posted by one
+of them: a group rolls where ANY of its factions holds a node), and
+WAYPOST. Each is a group's missions and its encounters; none has a
+talk-given mission. `ENC_BOARDB` 32 -> **46** of `ST_BELN` 64.)*
 
 The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
 (12), LANES (13), and since 23.17.6 FINDS (46) and CROSSINGS (47) - are
@@ -29954,12 +29995,12 @@ step:
 | m16 | THE SAMPLE CASE | DELIVER | here | 1 |
 | m17 | PRICE OF SALT | SCAN | near 1 (SITE, the beacon) -> here DOCK | 2 |
 | m18 | THE LOST LEDGER | FETCH | near 2 (SITE, a hulk) -> here DOCK | 2 |
-| m19 | A GOOD OMEN | MEET (given) | near 1 (the caravan) | 2 |
+| m19 | A GOOD OMEN | MEET (given) | here (the caravan; near 1 until 24.14.2) | 1 |
 | m20 | CORE SAMPLES | FETCH | here (SITE, a rock) | 1 |
-| m21 | THE CANARY | DELIVER | near 1 (a rig at a belt) | 2 |
+| m21 | THE CANARY | DELIVER | here (a rig at a belt; near 1 until 24.14.2) | 1 |
 | m22 | SHIFT CHANGE | CHAIN | near 1 (the belt) -> here DOCK | 2 |
 | m23 | SAFETY FIRST | SCAN (given) | near 1 (SITE, the rig) -> here DOCK | 2 |
-| m24 | THE UNION PICNIC | DELIVER | near 1 (the picnic) | 2 |
+| m24 | THE UNION PICNIC | DELIVER | here (the picnic; near 1 until 24.14.2) | 1 |
 | m25 | THE STRIKE FUND | FETCH | faction SCALLYWAGS DOCK -> here (the treasurer) | 2 |
 | m26 | SCAB WATCH | HUNT | near 2 (KILL) -> here DOCK | 2 |
 | m27 | THE NEW MEMBER | MEET (given) | here | 1 |
@@ -29977,7 +30018,8 @@ step:
 | m39 | THE INVITATION | MEET | near 1 (the guest) | 2 |
 | m40 | THE LOST HORN | FETCH (given) | near 1 (SITE, the longship) -> here DOCK | 2 |
 
-Twenty span two systems and five stay in one; none spans three. Pay is
+Twenty span two systems and five stay in one; none spans three.
+*(Seventeen and eight since 24.14.2 made m19, m21 and m24 in-system.)* Pay is
 on m1-m15's scale: 220-260 in one system, 380-560 across two, 720-760
 for a fight. **Bytes**: `REGULUS.ENC` 40,491 -> 54,595 (+14,104; 29 sets
 and the base for 23); NAV 32,897 -> 32,969 (+72, the directory's six rows);
@@ -29999,6 +30041,68 @@ group a galaxy can use - at a segment's budget galaxies 0-59 load 17-18
 of 17-19 - and the selfcheck's 64KB arm reads "loads WHILE IT FITS" too.
 The givers MG10PITCH and MG15PITCH, whose pitches read `{0}` with no V0,
 carry their missions' pay since this merge (480, 600).)*
+
+### 24.14.1 Fourteen more: m41-m54 (2026-12-11)
+
+`tools/rrenc.py` `MSNS5A`, `GOOD5A`, `MSN_SETS5A`; talks in 23.19.9's
+five groups 48-52 beside 23.17.7's thirty-two encounters; one design note
+each in docs/plans/regulus-missions/. The owner: generally POSITIVE (no
+negative but SOLIDARITY RUN's optional fight, a KILL step 24.6.1 with a
+peaceful roll of 224/256 beside it); **most IN-SYSTEM** (24.14.2: ten of
+the fourteen start and end in the giver's system); **two long** (MARKET
+DAY five steps, SOLIDARITY RUN four); and, jump fuel about to become
+scarce (22.10), a third pay in **JUMP FUEL** besides the coin (m43 2,
+m44 1, m47 1, m50 2, m54 2; m51 offers one). Every one is posted on its
+faction's boards (none talk-given) and pays at its last step (24.4.1.1):
+
+| | mission | type | group | route (G the giver's system) | systems |
+|---|---|---|---|---|---|
+| m41 | THE SPICE COUNT | SCAN | BAZAAR | here (SITE, a hulk) | 1 |
+| m42 | THE BRASS SCALES | DELIVER | BAZAAR | here (a trader) -> here DOCK | 1 |
+| m43 | THE CONSIGNMENT | DELIVER | BAZAAR | faction MERIDIAN DOCK | 2 |
+| m44 | MARKET DAY | CHAIN | BAZAAR | here (farm) -> here (miner) -> here (camp) -> here (crier) -> here DOCK | 1 |
+| m45 | THE DRILL BIT | DELIVER | STRATA | here (a mattock) | 1 |
+| m46 | THE SAFETY DRILL | CHAIN | STRATA | here (a rig) -> here DOCK | 1 |
+| m47 | THE ASSAY | DELIVER | STRATA | faction GORSE DOCK | 2 |
+| m48 | THE RAFFLE PRIZE | DELIVER | CHAPEL | here (the winner) | 1 |
+| m49 | THE BALLOT BOX | FETCH | CHAPEL | here (the voter) -> here DOCK | 1 |
+| m50 | SOLIDARITY RUN | CHAIN | CHAPEL | here (the marshal) -> near 1 (KILL, the yard's muscle) -> here (the crew) -> here DOCK | 2 |
+| m51 | THE FORTUNE | MEET | FAIRWAY (MERIDIAN) | here (a trader) | 1 |
+| m52 | THE LOST HELMET | FETCH | FAIRWAY (GORSE CO) | here (SITE, a rock) | 1 |
+| m53 | THE TEA URN | DELIVER | FAIRWAY (SCALLYWAGS) | here (the picket) | 1 |
+| m54 | THE SURVEY LINE | SCAN | WAYPOST (GORSE CO) | near 1 (SITE, the beacon) -> here DOCK | 2 |
+
+Pay on the earlier scale: 200-300 in one system (MARKET DAY 520 for five
+stops), 420-440 across two, 680 for SOLIDARITY RUN. Bytes: 23.17.7.
+BALANCE IS NOT SET.
+
+### 24.14.2 IN-SYSTEM AND CROSS-SYSTEM: the balance the build keeps (2026-12-11)
+
+The owner: *"a good number [of missions] that start and end within the
+same system"*. Before m41-m54, 8 of the 40 regular missions were
+in-system. Three one-step missions became in-system (scope 0, no lane
+limit, their words no longer "one lane on"): **A GOOD OMEN** (m19),
+**THE CANARY** (m21) and **THE UNION PICNIC** (m24); and ten of m41-m54
+are. The regular missions - the content groups' (23.19.9), not 23.18's
+MEETINGS nor 25.4's END MISSIONS - are now **21 in-system and 33
+cross-system** (MERIDIAN 6 / 5, GORSE CO 7 / 5, SCALLYWAGS 6 / 4, THE
+FEDS 1 / 6, THE ORG 0 / 6, THE KLANG 1 / 7; a mission counts for the
+factions whose stations post it, a talk-given one for its group's).
+
+**The build keeps it** (`rrmsn.scope_balance`, run by `rrenc.ship_pack`,
+so by `make regulus`): it refuses a pack whose regular missions put
+either side under **`BALANCE_MIN_PCT`** of the whole, or in which a
+faction that gives missions gives none in-system (`BALANCE_WAIVED`
+aside). Today `BALANCE_MIN_PCT` is **38** (21 of 54 is 38.9%) and THE ORG
+is waived: the second share of this round (m55-m68, THE FEDS, THE ORG and
+THE KLANG) brings THE ORG its in-system missions, and its integration
+raises the floor to **40** and empties the waiver. **And every scope says
+what its route does** (`rrmsn.check_mission`): an in-system mission has
+no step that moves (`near`, `faction`, `rival` - it would FAIL there,
+24.7), and a cross-system one has at least one. Red arms in
+`rrmsn.py --selfcheck` and `t_regulus_msn` (m41-m54's in-system missions
+flipped to cross-system, a faction's every mission flipped, THE CANARY's
+scope flipped: each refused).
 
 ### 24.15 Interfaces and versions
 

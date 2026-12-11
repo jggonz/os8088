@@ -227,6 +227,7 @@ def check_mission(m, talks):
         bad += _fight_won(nm, k, s, byname.get(s.get('talk')))
     bad += _route(nm, st)
     bad += _paid_at_end(nm, st, byname)
+    bad += _scope_bad(nm, m, st)
     bad += ['%s: step %d: FIXED is the END MISSIONS\' (25.4)' % (nm, k + 1)
             for k, s in enumerate(st) if s.get('mflags', 0) & MF_FIXED]
     return bad
@@ -457,6 +458,70 @@ def _paid_at_end(nm, st, byname):
                     bad.append('%s: step %d: talk %s pays the mission ($0) at %s without '
                                '`mstep done` - the pay is the FINAL step\'s (24.4.1.1)'
                                % (nm, k + 1, t['name'], nd['name']))
+    return bad
+
+
+def _scope_bad(nm, m, st):
+    """(24.14.2) THE SCOPE SAYS WHAT THE ROUTE DOES: an IN-SYSTEM mission
+    (no SC_CROSS) has no step that MOVES (`near`, `faction`, `rival`) - it
+    FAILS the moment the player leaves the system (24.7) - and a CROSS-SYSTEM
+    one has at least one (else it is in-system in all but its lane limit
+    and the board's row) -> [problem]"""
+    moves = sum(1 for s in st if s['where'] >> 5 in MOVES)
+    cross = bool(m.get('scope', 0) & SC_CROSS)
+    if cross and not moves:
+        return ['%s: scope CROSS-SYSTEM but no step leaves the system - scope 0, IN-SYSTEM '
+                '(24.14.2)' % nm]
+    if moves and not cross:
+        return ['%s: scope IN-SYSTEM but %d step(s) leave the system - the mission would FAIL '
+                'there (24.7); scope 1, CROSS-SYSTEM (24.14.2)' % (nm, moves)]
+    return []
+
+
+# ---------------------------------------------------------------- IN-SYSTEM / CROSS-SYSTEM (24.14.2)
+# The owner (2026-12-11): a good number of missions start and end in the
+# same system. Over the REGULAR missions - the content groups' (23.19.9),
+# not the MEETINGS' (23.18) nor the END MISSIONS (25.4) - neither side may
+# fall under BALANCE_MIN_PCT of the whole, and every faction that gives
+# missions gives at least one IN-SYSTEM. The build (rrenc.py pack) refuses
+# a pack that breaks it.
+BALANCE_MIN_PCT = 38            # each side's share at least (the m41-m54 tree: 21 in,
+                                # 33 cross; the integration with m55-m68 raises it to 40)
+BALANCE_WAIVED = ('ORG',)       # factions not yet held to an in-system mission (THE ORG
+                                # has none before m55-m68; the integration empties it)
+
+
+def scope_counts(groups):
+    """groups: the content groups with missions (rrenc's set dicts: `facs`,
+    `msns`) -> (in-system, cross-system, {faction id: [in, cross]}). A
+    mission counts for its own `facs` (the stations that post it), else its
+    group's (a talk-given one)"""
+    tot, per = [0, 0], {}
+    for sd in groups:
+        for m in sd['msns']:
+            x = 1 if m.get('scope', 0) & SC_CROSS else 0
+            tot[x] += 1
+            f = m.get('facs') or sd.get('facs', 0)
+            for k in range(8):
+                if f >> k & 1:
+                    per.setdefault(k + 1, [0, 0])[x] += 1
+    return tot[0], tot[1], per
+
+
+def scope_balance(groups, pct=BALANCE_MIN_PCT, waived=BALANCE_WAIVED):
+    """(24.14.2) -> [problem]: a side under `pct`% of the regular missions, or
+    a faction (not `waived`) with missions and none IN-SYSTEM"""
+    n_in, n_x, per = scope_counts(groups)
+    n, bad = n_in + n_x, []
+    for side, k in (('IN-SYSTEM', n_in), ('CROSS-SYSTEM', n_x)):
+        if n and k * 100 < pct * n:
+            bad.append('%s missions %d of %d (%d%%), under the %d%% each side keeps (24.14.2)'
+                       % (side, k, n, k * 100 // n, pct))
+    names = {v: k for k, v in __import__('rrtalk').FACWORDS.items()}
+    for f, (i, x) in sorted(per.items()):
+        if not i and names.get(f) not in waived:
+            bad.append('%s gives %d mission(s) and none IN-SYSTEM (24.14.2)'
+                       % (names.get(f, f), x))
     return bad
 
 
@@ -1373,24 +1438,41 @@ def selfcheck():
     step = lambda w: dict(kind=0, where=where_byte(w), places=2, talk='T')    # noqa: E731
     dock = lambda w: dict(kind=MS_DOCK, where=where_byte(w), places=PC_STATION,  # noqa: E731
                           talk='T')
+    xs = lambda r: dict(ms, steps=r, scope=SC_CROSS if any(  # noqa: E731  (24.14.2: the
+        x['where'] >> 5 in MOVES for x in r) else 0)            # scope the route says)
     for ok_route in (['here', 'giver dock'], ['near 2', 'here'], ['near 1', 'faction GORSE'],
                      ['giver', 'rival', 'here', 'near 3']):
         r = [dock(w) if w.endswith('dock') else step(w) for w in ok_route]
-        assert check_mission(dict(ms, steps=r), t_ok) == [], (ok_route,
-                                                              check_mission(dict(ms, steps=r), t_ok))
-    _expect_bad(lambda: check_mission(dict(ms, steps=[step('near 2'), dock('giver dock')]), t_ok),
+        assert check_mission(xs(r), t_ok) == [], (ok_route, check_mission(xs(r), t_ok))
+    _expect_bad(lambda: check_mission(xs([step('near 2'), dock('giver dock')]), t_ok),
                 'home to the giver after a move')
-    _expect_bad(lambda: check_mission(dict(ms, steps=[step('rival'), step('here'),
-                                                      step('giver')]), t_ok),
+    _expect_bad(lambda: check_mission(xs([step('rival'), step('here'), step('giver')]), t_ok),
                 'the giver\'s system after a move and a stay')
-    _expect_bad(lambda: check_mission(dict(ms, steps=[step('near 1'), step('near 1'),
-                                                      step('faction GORSE')]), t_ok),
+    _expect_bad(lambda: check_mission(xs([step('near 1'), step('near 1'),
+                                          step('faction GORSE')]), t_ok),
                 'a fourth system')
     _expect_bad(lambda: check_mission(dict(ms, steps=[step('goal')]), t_ok), '`goal` (the endgame\'s)')
     t_pay = rrtalk.load(lines=['talk T', 'node A', 'who pilot', 'text HI',
                                'choice PAY : givecr $0; mstep 2 -> END'], path='/x.txt')
     _expect_bad(lambda: check_mission(dict(ms, steps=[step('here'), step('here')]), t_pay),
                 'the mission\'s pay before its final step')
+    # (24.14.2) THE SCOPE SAYS WHAT THE ROUTE DOES - RED ARMS: an in-system
+    # mission with a move, a cross-system one with none; and THE BALANCE: a
+    # side under BALANCE_MIN_PCT, a faction with no in-system mission
+    _expect_bad(lambda: check_mission(dict(xs([step('near 1')]), scope=0), t_ok),
+                'an IN-SYSTEM mission that leaves the system')
+    _expect_bad(lambda: check_mission(dict(xs([step('here')]), scope=SC_CROSS), t_ok),
+                'a CROSS-SYSTEM mission that never leaves')
+    grp = lambda f, *sc: dict(facs=1 << (f - 1), msns=[dict(scope=x) for x in sc])  # noqa: E731
+    assert scope_balance([grp(1, 0, 1), grp(2, 0, 1)], 40, ()) == []
+    assert scope_counts([grp(1, 0, 1), grp(2, 0, 1, 1)])[:2] == (2, 3)
+    _expect_bad(lambda: scope_balance([grp(1, 0, 1, 1), grp(2, 0, 1, 1)], 40, ()),
+                'IN-SYSTEM missions under the balance')
+    _expect_bad(lambda: scope_balance([grp(1, 0, 0, 1), grp(2, 0, 0, 1)], 40, ()),
+                'CROSS-SYSTEM missions under the balance')
+    _expect_bad(lambda: scope_balance([grp(1, 0, 0), grp(2, 1)], 40, ()),
+                'a faction with no IN-SYSTEM mission')
+    assert scope_balance([grp(1, 0, 0, 1), grp(5, 1)], 40, ('ORG',)) == []
     # (25.5) THE END MISSIONS: every pilot's keeps the rules, on its own path
     # through REGULUS; RED ARMS - each rule broken once on VANCE's
     import rrenc
