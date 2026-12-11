@@ -324,11 +324,11 @@ def one(machine):
         goy = struct.unpack("<H", scr(m, p, r"mov \[nv_goy\], cx", 2))[0]
         nd = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_NODES"] + 8 * far, 2)
         cx, cy = (nd[0] << gk) + gox, (nd[1] << gk) + goy
-        lit = sum(gl.px(cx + (dx << (gk + 1)), cy + (dy << (gk + 1))) != b"\0\0\0"
-                  for dx, dy in ((0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (-1, 1), (1, 1),
+        ring = sum(gl.px(cx + (dx << (gk + 1)), cy + (dy << (gk + 1))) != b"\0\0\0"
+                   for dx, dy in ((0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (-1, 1), (1, 1),
                                  (0, 2)))
-        check(lit == 8, "%s: the target node %d ringed: %d of the diamond's 8 points lit"
-              % (tag, far, lit))
+        check(ring == 8, "%s: the target node %d ringed: %d of the diamond's 8 points lit"
+              % (tag, far, ring))
         # 4. L on the galaxy map; Up; Del; Y
         NK.key(p, "KeyL", "L: the log page from the galaxy map")
         p.wait_ticks(10)
@@ -372,9 +372,12 @@ def one(machine):
         got = marks(m, p, gl, npoi)
         check(got == [tpoi], "%s: the system map marks %r with `!` (want POI %d alone)"
               % (tag, got, tpoi))
-        new = lit(gl) - a
-        cen = sorted({(x - dx, y - dy) for (x, y) in new for dx, dy in TGT
-                      if all((x - dx + ex, y - dy + ey) in new for ex, ey in TGT)})
+        b = lit(gl)                         # (a centre whose 8 points are all lit
+        new = b - a                         # now and most of them NEW: a point can
+        cen = sorted({(x - dx, y - dy) for (x, y) in new for dx, dy in TGT   # fall on a
+                      if all((x - dx + ex, y - dy + ey) in b for ex, ey in TGT)  # neighbour
+                      and sum((x - dx + ex, y - dy + ey) in new                 # lit before -
+                              for ex, ey in TGT) >= 6})     # DUNOS's station beside it)
         check(len(cen) == 1, "%s: the target POI %d drawn with the target diamond: found round "
               "%r (want one centre)" % (tag, tpoi, cen))
         # 6. L on the system map: the in-system hint; Enter: the SYSTEM map at the POI

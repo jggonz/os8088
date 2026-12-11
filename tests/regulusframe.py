@@ -210,7 +210,7 @@ def compare(sc, out, bd=None, seen=None):
 
 
 POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
-                                # a third (it flees, the bot jams it), a
+                                # under its flee line (it flees, the bot jams it), a
                                 # "mantle" fight's shields 0 (the bot's MANTLE)
 ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE",   # (A4's red
         "TRACER_STREAK", "TRACER_INK",  # arms: frame_publish with each rule
@@ -315,8 +315,12 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                 ref.eutil, ref.etier = rrship.enemy_util(row, 6), 6
                 m.write(state << 4, S.pack(ref))
             if mode and mode[0] in ("jam", "mantle") and f == POKE_AT:  # (A4)
-                if mode[0] == "jam":
-                    ref.ehull = ref.estat.hull_max // 3
+                if mode[0] == "jam":    # (under the raider's FLEE LINE,
+                    ref.ehull = (ref.estat.hull_max     # hull_max >> flee_shift -
+                                 >> ref.prof.flee_shift) - 1    # a quarter since
+                                                # RR_SIMVER 58 - so it flees and
+                                                # the bot's PORTCULLIS jams it: a
+                                                # third, the old line, flees no more)
                 else:
                     ref.pshield = 0
                 m.write(state << 4, S.pack(ref))

@@ -101,7 +101,9 @@ def model_of(gs, g, ld):
     names on the headers of every group it loaded -> (Run, {name: header})"""
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
     names = {}
-    for sd in E.MSN_GROUPS:                    # every group with missions (23.19.9)
+    for sd in E.SETS:           # every set with missions: the content groups (23.19.9),
+        if not sd.get("msns"):  # and a MEETING's (23.18: THE DESERTER on a board)
+            continue
         for ms, pi in zip(sd["msns"], E.loaded_headers(ld, sd)):
             pool[pi]["name"] = ms["name"]
             names[ms["name"]] = pi

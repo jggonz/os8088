@@ -90,12 +90,16 @@ def jump_to(m, p, tag, target, npoi):
 def jump1(m, p, tag, target, npoi):
     """M, Down to `target` (the map's list starts at the selection, else
     HERE), J (Enter off the CGA), the jump to its end -> the selection's
-    name the message line showed on the way (`<NAME> KND nK`)"""
+    name the message line showed on the way (`<NAME> KND nK`). The list's
+    length is the system's POI count AS IT STANDS (RRST_SYS byte 3): a talk
+    can add a POI to the system (EVFLARE's beacon), so a caller's `npoi`,
+    read before it, is the length only while nothing grew it"""
     M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0
             and NK.nav_now(mm, p).mode == N.NM_AREA
             and not NK.nav_now(mm, p).flags & N.NVF_CONTACT, "the drive to charge", guest=30.0)
     nv = NK.nav_now(m, p)
     start = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
     NK.key(p, "KeyM", "M: the map")
     p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
     p.wait_ticks(4)

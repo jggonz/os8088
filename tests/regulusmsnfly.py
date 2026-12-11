@@ -19,7 +19,9 @@ with it as the mission model) at each step:
      a tier 2-7 FEDS station; 2A17 has none near home) - the board
      Run.board's with that tier, {B1} WANTED, I'LL FILE IT: slot 1.
   3. m1 FLOWN: LEAVE, the zones calmed; the step's planet PREDICTED by
-     24.4.4 (the ordinal mod the unvisited planets); the map's J there: the
+     24.4.4 (the ordinal as taken mod the planets unvisited at the first
+     SYSTEM tick after the take - NAV's ne_mhere resolves an in-system step
+     there, 2026-12-11 - and held RESOLVED before any jump); the map's J there: the
      step FIRES on the arrival - GORSE's survey crew, its talk MG1CREW at
      once (the step's node, a pilot speaking); HERE'S YOUR PUMP, BREATHE
      EASY: the log (slot 0 freed, DONE 1, GORSE +1), the credits (+ the
@@ -230,28 +232,29 @@ def finish(m, p, lst, tag, cells, nrows, keys, what, mode):
     p.wait_ticks(20)
 
 
-def fly_m1(m, p, lst, tag, run, k, cells, nrows, red):
+def fly_m1(m, p, lst, tag, run, k, cells, nrows, red, placed):
     pi = RMI_NAMES["THE SPARE PUMP"]
     st = run.step(pi, 1)
-    e = run.m[k * MS.ML_SIZE:(k + 1) * MS.ML_SIZE]
     here = RG.run_block(m, p)[K["RRRN_NODE"]]
-    poi, cands = predict(m, p, st, e[MS.ML_TPOI], here)
+    ordinal, vis = placed                   # (the ordinal as taken, the bits at
+    poi, cands = predict(m, p, st, ordinal, here, vis)     # the first tick in SYSTEM)
     if not check(poi is not None, "%s: m1: no unvisited planet here (%r)" % (tag, cands)):
         return
+    lg = mlog(m, p)                         # (24.4.4, 2026-12-11: resolved AT ONCE -
+    check(lg[k * MS.ML_SIZE + MS.ML_TPOI] == poi           # NAV's ne_mhere - on the
+          and lg[k * MS.ML_SIZE + MS.ML_STATE] & MS.MLS_RES,  # first tick back in
+          "%s: m1's place resolved %d (state %02X; 24.4.4 predicts %d: the ordinal %d of %r, "
+          "resolved before any jump)" % (tag, lg[k * MS.ML_SIZE + MS.ML_TPOI],
+                                         lg[k * MS.ML_SIZE + MS.ML_STATE], poi, ordinal, cands))
     go = poi
     if red == "place":
         go = next((c for c in cands if c != poi), None)
         if go is None:                      # (one planet: any other place)
             go = next(i for i in range(sysrec(m, p)[3]) if i != poi and not vmap(m, p, here) >> i & 1)
     print("regulusmsnfly: %s: m1's step: ordinal %d of planets %r -> POI %d; the J to %d"
-          % (tag, e[MS.ML_TPOI], cands, poi, go), flush=True)
+          % (tag, ordinal, cands, poi, go), flush=True)
     npoi = sysrec(m, p)[3]
     HA.jump1(m, p, tag, go, npoi)
-    lg = mlog(m, p)
-    check(lg[k * MS.ML_SIZE + MS.ML_TPOI] == poi
-          and lg[k * MS.ML_SIZE + MS.ML_STATE] & MS.MLS_RES,
-          "%s: m1's place resolved %d (state %02X; 24.4.4 predicts %d)"
-          % (tag, lg[k * MS.ML_SIZE + MS.ML_TPOI], lg[k * MS.ML_SIZE + MS.ML_STATE], poi))
     opened = talk_open(m, p, "MG1CREW at once")
     node, spk = tblock(m, p)
     shot(m, tag, "f1-crew")
@@ -452,7 +455,12 @@ def one(tag, machine, form, lst, red):
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "docked at GORSE's", 30.0)
         p.wait_ticks(6)
         k1 = take(m, p, lst, tag, form, run, cells, nrows, sel, "THE SPARE PUMP", "t1")
-        leave(m, p)
+        placed = None                       # (m1's ordinal as taken - log_is held
+        if k1 is not None:                  # it the model's - and the WHERE YOU HAVE
+            placed = run.m[k1 * MS.ML_SIZE + MS.ML_TPOI]   # BEEN bits of the first
+        leave(m, p)                         # SYSTEM tick, where 24.4.4 resolves it)
+        if k1 is not None:
+            placed = (placed, vmap(m, p, here))
         # 2. m3 off THE FEDS' board, NOMAR a tier-2 node
         RG.state_poke(m, p, K["RRST_SYS"] + 16 + 16 * spoi + 10, bytes([FEDS]))
         nb = RG.state_read(m, p, NODES + 8 * here + 2, 1)[0]
@@ -465,7 +473,7 @@ def one(tag, machine, form, lst, red):
         leave(m, p)
         RG.calm(m, p, None)                 # (no interception, no other encounter:
         if k1 is not None:                  # a step asks the log first, 24.6)
-            fly_m1(m, p, lst, tag, run, k1, cells, nrows, red)
+            fly_m1(m, p, lst, tag, run, k1, cells, nrows, red, placed)
         if k3 is not None and red != "place":
             fly_m3(m, p, lst, tag, g, run, k3, cells, nrows, red)
 
