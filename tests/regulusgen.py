@@ -94,6 +94,15 @@ NK.FAILS = FAILS                # (regulusnavkeys' checks - the fight's music in
 HZ = 4772727.0
 
 
+
+def enc_pkey():
+    """(REGULUS-SPEC 23.19.10) the build's ENC_PKEY, off rrencdir.inc"""
+    for ln in open(os.path.join(ROOT, "build", "rrgen", "rrencdir.inc")):
+        x = re.match(r"ENC_PKEY\s+equ\s+0([0-9A-F]{4})h", ln)
+        if x:
+            return int(x.group(1), 16)
+    raise AssertionError("no ENC_PKEY in rrencdir.inc")
+
 def check(cond, msg):
     if not cond:
         FAILS.append(msg)
@@ -968,6 +977,11 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
     e6 = bytearray(blk)                 # given in a run frame once the galaxy is
     e6[m6:m6 + 80] = wb[m6:m6 + 80]     # made (rrship.end_given) - or no frame yet
     R.end_given(e6)
+    pk = struct.unpack_from("<H", blk, m6 + 78)[0]  # (23.19.10) THE CONTENT
+    check(pk in (0, enc_pkey()), "%s: NEW RUN's content version %04X (want 0 or the "
+          "build's ENC_PKEY %04X)" % (tag, pk, enc_pkey()))     # VERSION: NAV's
+    for b in (wb, e6):                  # ne_pkey writes it at the pool's first read
+        struct.pack_into("<H", b, m6 + 78, pk)
     check(blk[m6:m6 + 80] in (wb[m6:m6 + 80], e6[m6:m6 + 80]),
           "%s: NEW RUN's log %s (want rrship.end_given's %s)"
           % (tag, blk[m6 + 60:m6 + 77].hex(), e6[m6 + 60:m6 + 77].hex()))
