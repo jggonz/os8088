@@ -2,7 +2,8 @@
 """regulusmsnfly - two MISSIONS FLOWN END TO END (REGULUS-SPEC 24.4, 24.6,
 24.7; the missions plan's M2/M4 "a whole chain FLOWN" - the row
 `regulus-mission-flown`) on the emulated 5150's CGA, a lone Hercules and the XT's VGA
-(--only cga|herc|vga: one). A real NEW RUN 2A17 docked at NOMAR's station, every
+(--only cga|herc|vga: one). A real NEW RUN docked at its home station (the
+seed regulusmission.choose's, fly=True: 2A17's NOMAR when written), every
 log byte, credit and hold cell held to tools/rrmsn.py's Run (and rrtalk.play
 with it as the mission model) at each step:
 
@@ -65,6 +66,7 @@ import regulushailarr as HA                                 # noqa: E402
 import regulushold as RH                                    # noqa: E402
 import regulusmission as RMI                                # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import regulusseed as RSD                                   # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrmsn as MS                                          # noqa: E402
@@ -75,7 +77,7 @@ import rrtalk as TK                                         # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-GSEED = 0x2A17
+GSEED = 0x2A17                              # (RMI.choose(fly=True): the model's pick)
 GORSE, FEDS = 2, 4
 MLOG = K["RRST_RUN"] + K["RRRN_MLOG"]
 HOLD = K["RRST_RUN"] + K["RRRN_HOLD"]
@@ -473,6 +475,10 @@ def main():
     need(RG.RF.GAMEIMG)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     red = os.environ.get("MSNFLYRED", "")
+    global GSEED
+    GSEED = RMI.choose(fly=True, tier=TIER).gs
+    if RSD.pick_only():
+        sys.exit(0)
     lst = RH.Lst()
     for tag, machine, form in ADAPTERS:
         if only and tag != only:

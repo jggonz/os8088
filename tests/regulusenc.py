@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """regulusenc - Regulus Run's ENCOUNTERS (REGULUS-SPEC 23, waves E1-E3)
-played in a real run on the emulated XT's VGA (or --machine): NEW RUN 2A17
-docked at LOCKSIDE (node 3, POI 2), LEAVE, the zones calmed (no
-interception's draw falls on the row; RG.calm, which also sets every
-built-in encounter's weight 0), then each leg sets the weights it is about
-(RG.enc_weights) and flies the map's J. Which place holds which encounter
-is rrenc.poi_entry's at this seed - computed here, so a galaxy that moved
-fails the premise rather than the feature.
+played in a real run on the emulated XT's VGA (or --machine): a NEW RUN
+docked at its home station, LEAVE, the zones calmed (no interception's draw
+falls on the row; RG.calm, which also sets every built-in encounter's
+weight 0), then each leg sets the weights it is about (RG.enc_weights) and
+flies the map's J.
+
+THE SEED IS CHOSEN, not remembered (REGULUS-SPEC 23.19, 23.19.12: a galaxy
+loads 17-21 of its content groups, so the pool - and which place holds
+which encounter, rrenc.poi_entry's - is the seed's): each leg's need_*
+says what the leg flies, and tests/regulusseed.py walks the seeds from 2A17
+up for the first whose model holds it - the places with it (choose). NAV's
+own entries at that seed (premise: its SELFTEST under unicorn) are held to
+the model's, so a pick that read another galaxy fails before the boot.
+`--pick-only` prints the pick and stops. The POIs named below are 2A17's
+when the row was written.
 
 --leg event (the row `regulus-event`, E1):
-  1. ENCSUN alone weighted: J to the SUN (POI 0, whose roll hits at 205/256):
+  1. ENCSUN alone weighted: J to the SUN (POI 0, whose roll hits at 205/256;
+     the pick: a sun whose roll hits):
      on the arrival the talk opens AT ONCE - mode HOLD, the talk block's node
      RRTK_ENCSUN, nobody speaking - the place's WHERE YOU HAVE BEEN bit set
      and the live state spent; Enter through COPY THE CHARTS, back in SYSTEM;
-  2. the shipped weights: J to the PLANET (POI 5 since RR_ABI 158, ENCSURV): on the arrival a
+  2. the shipped weights: J to the PLANET (the pick: a planet whose entry is ENCSURV): on the arrival a
      CIVIL ship of the MERIDIAN GUILD in contact, the live state SHIP, the
      bit set; it HOLDS - the player's shield and hull untouched 6 s on; the
      message line through the contact and after it (the LAND offer, 23.13);
@@ -32,7 +41,8 @@ fails the premise rather than the feature.
      live state none (the bit: once a place, 23.5.5).
 
 --leg hail (the row `regulus-intercept-hail`, E2):
-  1. the shipped weights: J to the BEACON (POI 7, ENCTRAD, a SHORT record):
+  1. the shipped weights: J to the BEACON (the pick: a place - a beacon first -
+     whose entry is ENCTRAD, a SHORT record):
      the jump DROPS OUT short of it - open space (HERE 0FFh), the
      destination still the beacon, a CIVIL Meridian free trader in contact,
      the live state SHIP, the beacon's bit already set; the trader HOLDS (the
@@ -46,7 +56,10 @@ fails the premise rather than the feature.
   in the pool, the place's bit cleared: EVFLARE and FEDFORM at the sun,
   EVPROBE and MERCOUR (SHORT, a guild courier) at a planet, GORLOST (a GORSE
   ship) and SCWTIP (SHORT, LOCAL 9) at another, ORGRECALL (an ORG ship) and
-  EVSPILL (SHORT, at once) at a third, KLAPOET and EVLOOP at the beacon.
+  EVSPILL (SHORT, at once) at a third, KLAPOET and EVLOOP at the beacon -
+  2A17's places; the pick's are wherever each, forced, is the entry, and a
+  record this galaxy has no place for is another of ITS group (the same
+  voice) with its trigger and its ship (need_fifty).
   Each opens on ITS record's node (a ship's after its hail and C), the
   window its chunk, Esc ends it, the ship goes, SYSTEM. ENCRED=1 (every
   weight 0) fails every one. ENCONLY=A,B runs those alone.
@@ -80,6 +93,7 @@ import regulusgen as RG                                     # noqa: E402
 import regulushailarr as HA                                 # noqa: E402
 import regulushold as RH                                    # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import regulusseed as RS                                    # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
@@ -88,7 +102,9 @@ import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-GSEED = 0x2A17
+GSEED = 0x2A17                      # (the leg's: choose() picks it off the model)
+SEED = []                           # the picked regulusseed.Seed
+PLACES = {}                         # the leg's places at that seed (choose)
 NE = K["RRST_NAV"] + 132            # (REGULUS-SPEC 23.9 as built: rrnavq.inc's NE)
 NE_STATE = NE + 0
 NES_NONE, NES_SHIP = 0, 3
@@ -219,7 +235,90 @@ def premise(tag):
             out[i] = pool[e]["talk"]
     print("regulusenc: %s: seed %04X node %d: the entries %r" % (tag, GSEED, home, out),
           flush=True)
+    if SEED:                            # (the pick's model is the guest's NAV)
+        sd = SEED[0]
+        host = sd.entries(sd.weighted({c["talk"]: c["weight"] for c in E.CORE}))
+        check(home == sd.home and host == out, "%s: seed %04X: NAV's home %d entries %r, "
+              "the pick's model (regulusseed) %d %r - the pick reads a different galaxy"
+              % (tag, GSEED, home, out, sd.home, host))
     return home, out
+
+
+# THE SEED IS CHOSEN, NOT REMEMBERED (REGULUS-SPEC 23.19, 23.19.12): a
+# galaxy loads 17-21 of its content groups, so which records the pool holds -
+# and which place holds which - is the roll's. Each leg says what it needs
+# and regulusseed walks the seeds from 2A17 up for the first that holds it
+CORE_W = {c["talk"]: c["weight"] for c in E.CORE}
+
+
+def need_event(s):
+    """E1: the SUN's roll hits with ENCSUN alone weighted, and a PLANET's
+    entry is ENCSURV with the shipped weights"""
+    if not s.rolls("ENCSUN", "ENCSURV"):
+        return None
+    sun = [i for i in s.of_kind(E.N.K_SUN)
+           if s.entry(i, s.weighted({"ENCSUN": CORE_W["ENCSUN"]})) == s.index("ENCSUN")]
+    pl = [i for i, t in s.entries(s.weighted(CORE_W)).items()
+          if t == "ENCSURV" and s.kind(i) == E.N.K_PLANET]
+    return sun and pl and dict(sun=sun[0], planet=pl[0])
+
+
+def need_hail(s):
+    """E2: a place whose entry is ENCTRAD (SHORT) with the shipped weights -
+    a BEACON first, as the row was written (any place but a station: a
+    ship comes out short of any)"""
+    if not s.rolls("ENCTRAD"):
+        return None
+    tr = [i for i, t in s.entries(s.weighted(CORE_W)).items() if t == "ENCTRAD"
+          and s.kind(i) != E.N.K_STATION]
+    tr.sort(key=lambda i: s.kind(i) != E.N.K_BEACON)
+    return tr and dict(beacon=tr[0])
+
+
+def ship_of(r):
+    return (r["trig"], bool(r["spawn"] & 7))
+
+
+def need_fifty(s):
+    """E6: each of FIFTY_LOOK's ten FORCED at a home place (RS.Seed.forced) -
+    the record named, or when this galaxy holds no place for it, another of
+    ITS group (the same faction's voice) of the same kind (its trigger, a
+    ship or none) -> [(talk, POI)]; every group of the ten loaded"""
+    if not s.rolls(*[t for t, _p in FIFTY_LOOK]):
+        return None
+    core = set(CORE_W)
+    out, used = [], set()
+    for talk, poi in FIFTY_LOOK:
+        want = ship_of(s.pool[s.index(talk)])
+        got = None
+        for t in [talk] + RS.group_talks(talk):
+            k = s.index(t)
+            if t in used or t in core or k is None or ship_of(s.pool[k]) != want:
+                continue
+            f = s.forced(t)
+            if f:
+                got = (t, poi if poi in f else f[0])
+                break
+        if got is None:
+            return None
+        used.add(got[0])
+        out.append(got)
+    return out
+
+
+def choose(leg):
+    """the leg's seed and places, off the model -> Seed (GSEED set)"""
+    global GSEED
+    sd, PL = RS.pick({"event": need_event, "hail": need_hail, "fifty": need_fifty}[leg],
+                     "regulus-%s" % {"event": "event", "hail": "intercept-hail",
+                                     "fifty": "enc-fifty"}[leg])
+    GSEED = sd.gs
+    SEED[:] = [sd]
+    PLACES.clear()
+    PLACES.update(PL if isinstance(PL, dict) else {"look": PL})
+    PLACES["station"] = sd.station
+    print("regulusenc: %s: the places %r" % (leg, PLACES), flush=True)
+    return sd
 
 
 def ne_state(m, p):
@@ -357,22 +456,46 @@ def lit(units):
     return sum(1 for u in units if (any(u) if isinstance(u, tuple) else u))
 
 
-def no_trails(m, p, tag, what, steps=6, every=8):
+def trails(n):
+    """the samples read as a view drawn with NO ERASE: such a view only ever
+    ADDS lit units, so its count never falls (each sample at least the one
+    before, less a 16th or 8 - a planet's shading drawn over a star) and,
+    the turn moving everything in it, climbs - past the first by 64. A view
+    that erases FALLS as a body turns out of it, and may rise while another
+    crosses it and fall again (the soak of 2026-12-11: [394, 406, 15, 157,
+    27, 27], a body crossing at the fourth sample, read as a trail by the
+    test this replaced - which, on a build with r3_erase a bare `ret`, read
+    [771, 1042, 1112, 1152, 1198, 1258] as no trail: twice its least never
+    came)"""
+    return (len(n) > 1 and n[-1] > n[0] + 64
+            and all(b >= a - max(8, a >> 4) for a, b in zip(n, n[1:])))
+
+
+def no_trails(m, p, tag, what, steps=6, every=8, more=10):
     """NO TRAILS: the flight turning (ArrowLeft held) - every star and mote
     crosses the view; a view drawn with no erase (the owner's report) smears
-    each one into a line, so the view's lit units GROW frame on frame. The
-    first page's lit units sampled every `every` ticks of the turn: no
-    sample may climb past twice the least before it and 64 (a count may FALL
-    - the planet turned out of view - never pile up); and the turn must MOVE
+    each one into a line, so the view's lit units GROW frame on frame and
+    never fall. The first page's lit units sampled every `every` ticks of
+    the turn, read by trails(); while they read as one the turn goes on, up
+    to `more` samples past `steps` (a body turned into the view at the end
+    climbs as well - and is turned out of it again); and the turn must MOVE
     the view, in SYSTEM (a view frozen under a screen nobody closed is the
-    same fault's other face)"""
+    same fault's other face). ENCTRAILRED=1 is the measure's red arm: each
+    sample taken as a view with no erase leaves it (its own lit units and
+    every earlier sample's) - FAIL"""
+    red = os.environ.get("ENCTRAILRED")
     m.key("ArrowLeft", down=True, up=False)
     n, us = [], []
     try:
-        for k in range(steps):
+        for k in range(steps + more):
             p.wait_ticks(every)
             us.append(RH.view_units(m, tag)[0])
+            if red and len(us) > 1:
+                us[-1] = [a if (any(a) if isinstance(a, tuple) else a) else b
+                          for a, b in zip(us[-2], us[-1])]
             n.append(lit(us[-1]))
+            if k + 1 >= steps and not trails(n):
+                break
     finally:
         m.key("ArrowLeft", down=False, up=True)
     p.wait_ticks(4)
@@ -383,9 +506,9 @@ def no_trails(m, p, tag, what, steps=6, every=8):
     check(mv >= 8 and p.block()["mode"] == K["RRMO_SYSTEM"],
           "%s: %s: a turn moved %d of the view's units, mode %d (want the flight, SYSTEM, its "
           "view drawn: the stars cross it)" % (tag, what, mv, p.block()["mode"]))
-    climb = [i for i in range(1, len(n)) if n[i] > 2 * min(n[:i]) + 64]
-    check(not climb, "%s: %s: TRAILS - the view's lit units every %d ticks of "
-          "a turn %r climb (want about level: each frame erases the last)" % (tag, what, every, n))
+    check(not trails(n), "%s: %s: TRAILS - the view's lit units every %d ticks of a turn %r "
+          "climb and never fall (want about level, or falling as a body turns out of view: "
+          "each frame erases the last)" % (tag, what, every, n))
 
 
 def open_by_c(m, p, tag, what):
@@ -409,16 +532,15 @@ def ship_gone(m, p, guest=60.0):
 
 def leg_event(m, p, tag, home, ent, red):
     tk = topic_ids()
-    sun = [0] if 0 in ent else []       # (POI 0 the sun: its roll hit)
-    planet = [i for i, t in ent.items() if t == "ENCSURV"]
+    sun, pl = PLACES["sun"], PLACES["planet"]   # (choose: the model's)
     npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
-    if not check(sun and planet, "%s: seed %04X's home system has no rolled sun (POI 0) and "
-                 "no ENCSURV planet (%r): the row's premise moved" % (tag, GSEED, ent)):
+    if not check(ent.get(pl) == "ENCSURV", "%s: seed %04X's planet %d: NAV's entry %r "
+                 "(want ENCSURV: the pick's model %r)" % (tag, GSEED, pl, ent.get(pl), ent)):
         return
     # 1. AN EVENT AT ONCE: the sun, ENCSUN alone weighted
     if not red:
         RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE if c["talk"] == "ENCSUN"})
-    HA.jump_to(m, p, tag, 0, npoi)
+    HA.jump_to(m, p, tag, sun, npoi)
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the event's talk", 10.0)
     except M.MartyError:
@@ -429,10 +551,10 @@ def leg_event(m, p, tag, home, ent, red):
     window(m, p, tag, "ENCSUN", "the sun's talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == K["RRTS_ENC"]
-          and vbit(m, p, home, 0) and ne_state(m, p) == NES_NONE,
+          and vbit(m, p, home, sun) and ne_state(m, p) == NES_NONE,
           "%s: THE ARRIVAL at the sun: mode %d, the talk's node %d speaker %d, the bit %d, "
           "NE %d (want HOLD, RRTK_ENCSUN %d, nobody 0, set, spent)"
-          % (tag, p.block()["mode"], node, spk, vbit(m, p, home, 0), ne_state(m, p),
+          % (tag, p.block()["mode"], node, spk, vbit(m, p, home, sun), ne_state(m, p),
              tk["RRTK_ENCSUN"]))
     talk_until(m, p, ["Enter"] * 6, "ENCSUN")
     shot(m, tag, "e1-sun-after")
@@ -446,7 +568,6 @@ def leg_event(m, p, tag, home, ent, red):
     # 2. AN EVENT WITH A SHIP: the planet, the shipped weights
     if not red:
         RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE})
-    pl = planet[0]
     HA.jump1(m, p, tag, pl, npoi)
     line = hail_line(m, p)
     p.wait_ticks(20)
@@ -500,7 +621,7 @@ def leg_event(m, p, tag, home, ent, red):
     check(gone and ne_state(m, p) == NES_NONE, "%s: the tender: gone %d, NE %d (want gone, "
           "none)" % (tag, gone, ne_state(m, p)))
     # 3. ONCE A PLACE: home, and back
-    HA.jump_to(m, p, tag, 2, npoi)
+    HA.jump_to(m, p, tag, PLACES["station"], npoi)
     HA.jump1(m, p, tag, pl, npoi)
     p.wait_ticks(60)
     nv = NK.nav_now(m, p)
@@ -514,16 +635,15 @@ def leg_event(m, p, tag, home, ent, red):
 
 def leg_hail(m, p, tag, home, ent, red):
     tk = topic_ids()
-    tr = [i for i, t in ent.items() if t == "ENCTRAD" and i == 7]
+    bc = PLACES["beacon"]               # (choose: the model's)
     npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
-    if not check(tr, "%s: seed %04X's home system has no ENCTRAD at the beacon POI 7 (%r): "
-                 "the row's premise moved" % (tag, GSEED, ent)):
+    if not check(ent.get(bc) == "ENCTRAD", "%s: seed %04X's POI %d: NAV's entry %r (want "
+                 "ENCTRAD: the pick's model %r)" % (tag, GSEED, bc, ent.get(bc), ent)):
         return
     if not red:
         RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE})
     if os.environ.get("ENCBASERED"):
         base_red(m, p)
-    bc = tr[0]
     HA.jump1(m, p, tag, bc, npoi)
     line = hail_line(m, p)
     p.wait_ticks(20)
@@ -595,7 +715,7 @@ def leg_fifty(m, p, tag, home, ent, red):
     npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
     del ent
     only = os.environ.get("ENCONLY")
-    for talk, poi in FIFTY_LOOK:
+    for talk, poi in PLACES["look"]:    # (choose: FIFTY_LOOK at this seed)
         if only and talk not in only.split(","):
             continue
         k = next((i for i, r in enumerate(POOL) if r["talk"] == talk), None)
@@ -605,7 +725,7 @@ def leg_fifty(m, p, tag, home, ent, red):
         r = POOL[k]
         if NK.nav_now(m, p).here == poi:            # (away first, nothing weighed)
             RG.enc_weights(m, p, 0)
-            HA.jump_to(m, p, tag, 2, npoi)
+            HA.jump_to(m, p, tag, PLACES["station"], npoi)
         RG.enc_weights(m, p, 0 if red else [0] * k + [r["weight"]])
         vclear(m, p, home, poi)
         HA.jump1(m, p, tag, poi, npoi)
@@ -650,7 +770,10 @@ def main():
     leg = sys.argv[sys.argv.index("--leg") + 1] if "--leg" in sys.argv else "event"
     tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
     red = bool(os.environ.get("ENCRED"))
+    choose(leg)
     home, ent = premise(tag)
+    if RS.pick_only():
+        sys.exit(1 if FAILS else 0)
     SP, SH = RG._maps()
     with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -665,8 +788,9 @@ def main():
         p.wait_ticks(6)
         RG.intro_past(m, p)
         p.wait_ticks(4)
-        check(RG.run_block(m, p)[9] - 1 == 2, "%s: NEW RUN %04X docked at POI %d, not 2"
-              % (tag, GSEED, RG.run_block(m, p)[9] - 1))
+        check(RG.run_block(m, p)[9] - 1 == PLACES["station"], "%s: NEW RUN %04X docked at "
+              "POI %d, not the home station %d" % (tag, GSEED, RG.run_block(m, p)[9] - 1,
+                                                    PLACES["station"]))
         NK.key(p, "Escape", "LEAVE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
         p.wait_ticks(40)

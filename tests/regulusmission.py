@@ -2,8 +2,10 @@
 """regulusmission - Regulus Run's MISSIONS taken off the STATION'S BOARD and
 a DOCK step's talk before the station menu (REGULUS-SPEC 24.9, 24.6; wave
 M4, the row `regulus-mission`) played on the emulated XT - CGA, Hercules and
-VGA in turn (--only cga|herc|vga: one). NEW RUN 2A17 docked at its home
-station:
+VGA in turn (--only cga|herc|vga: one). A NEW RUN docked at its home
+station, its seed CHOSEN (choose(): the first from 2A17 whose roll loads the
+two missions' groups and whose boards are the premise below, by rrmsn's
+Run.board - tests/regulusseed.py; `--pick-only` prints it):
 
   0. the menu's MISSIONS at the home (MERIDIAN's: nothing a tier-0 station
      of theirs posts) - the BOARD with every {B} `-`, st_bn 0; Esc; LEAVE;
@@ -40,6 +42,7 @@ glass (build/regulus-proto/missions/ when unset).
 
     python3 tests/regulusmission.py [--only cga|herc|vga]
 """
+import copy
 import os
 import struct
 import sys
@@ -54,6 +57,7 @@ import regulusarrival as RA                                 # noqa: E402
 import regulusgen as RG                                     # noqa: E402
 import regulushold as RH                                    # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import regulusseed as RSD                                   # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrmsn as MS                                          # noqa: E402
@@ -63,7 +67,8 @@ import rrtalk as TK                                         # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-GSEED = 0x2A17
+GSEED = 0x2A17                      # (choose(): the model's pick)
+NEEDS = ("THE SPARE PUMP", "WANTED: 1 PIRATE")
 GORSE = 2
 MLOG = K["RRST_RUN"] + K["RRRN_MLOG"]
 HOLD = K["RRST_RUN"] + K["RRRN_HOLD"]
@@ -91,26 +96,67 @@ def shot(m, tag, name):
     M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
 
 
+def model_of(gs, g, ld):
+    """a roll's pool (rrenc.ram_load) as the guest loads it, the missions'
+    names on the headers of every group it loaded -> (Run, {name: header})"""
+    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    names = {}
+    for sd in E.MSN_GROUPS:                    # every group with missions (23.19.9)
+        for ms, pi in zip(sd["msns"], E.loaded_headers(ld, sd)):
+            pool[pi]["name"] = ms["name"]
+            names[ms["name"]] = pi
+    return MS.Run(g, gs, pool), names
+
+
 def model(g):
     """the pool as the guest loads it - at the BUILD's least machine's budget,
     the one every card's roll spends (REGULUS-SPEC 23.19.4) - the missions'
     names on their headers -> Run. The mission sets are CONTENT GROUPS
-    (23.19): the seed must roll every one this row flies, or the premise
-    moved"""
+    (23.19): choose() picked a seed that rolls the ones this row flies"""
     ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
                                    "rb").read(), E.build_least())
-    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
-    names = {}
-    for sd in E.MSN_GROUPS:                    # every group with missions (23.19.9)
-        hs = E.loaded_headers(ld, sd)
-        if not hs:
-            raise SystemExit("regulusmission: seed %04X's roll loads no %s (a content group, "
-                             "REGULUS-SPEC 23.19): the premise moved - pick a seed that rolls it"
-                             % (GSEED, sd["name"]))
-        for ms, pi in zip(sd["msns"], hs):
-            pool[pi]["name"] = ms["name"]
-            names[ms["name"]] = pi
-    return MS.Run(g, GSEED, pool), names
+    run, names = model_of(GSEED, g, ld)
+    if not all(n in names for n in NEEDS):
+        raise SystemExit("regulusmission: seed %04X's roll loads no %s (a content group, "
+                         "REGULUS-SPEC 23.19): the pick and the model disagree"
+                         % (GSEED, [n for n in NEEDS if n not in names]))
+    return run, names
+
+
+def choose(fly=False, tier=2):
+    """THE SEED IS CHOSEN (REGULUS-SPEC 23.19: a galaxy loads 17-21 of its
+    content groups): the first from 2A17 (tests/regulusseed.py) whose roll
+    loads THE SPARE PUMP's and WANTED: 1 PIRATE's groups, whose home system
+    has a planet (m1's place), and whose boards are the row's premise, by
+    rrmsn's Run.board at the home station - its own faction's offering no
+    SPARE PUMP; GORSE CO.'s (the faction byte the row writes) offering it;
+    with `fly` (regulus-mission-flown) THE FEDS' at the home made tier
+    `tier` offering WANTED - each with the station's DRY service either way
+    -> the Seed, GSEED set"""
+    global GSEED
+
+    def need(s):
+        if not s.rolls_msn(*NEEDS) or not s.of_kind(E.N.K_PLANET):
+            return None
+        g = copy.deepcopy(s.g)
+        run, names = model_of(s.gs, g, s.ld)
+        st = s.station
+        hf = s.rec[16 + 16 * st + 10]
+
+        def offers(fac, dry):
+            return [o["hdr"] for o in run.board(s.home, st, fac, dry, 0)]
+        pump, wanted = names[NEEDS[0]], names[NEEDS[1]]
+        for dry in (False, True):
+            if pump in offers(hf, dry) or pump not in offers(GORSE, dry):
+                return None
+        if fly:
+            g["nodes"][s.home]["tier"] = tier
+            if not all(wanted in offers(FEDS, dry) for dry in (False, True)):
+                return None
+        return True
+    sd, _ok = RSD.pick(need, "regulus-mission%s" % ("-flown" if fly else ""))
+    GSEED = sd.gs
+    return sd
 
 
 def offer_at(m, p, board, hdr):
@@ -414,6 +460,9 @@ def main():
     need(RG.RF.SYSIMG)
     need(RG.RF.GAMEIMG)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    choose()
+    if RSD.pick_only():
+        sys.exit(0)
     lst = RH.Lst()
     for tag, machine, form in ADAPTERS:
         if only and tag != only:

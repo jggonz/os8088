@@ -4987,9 +4987,10 @@ SOAK = [
     # (2026-12-10: 270 s wall for the three adapters, 4-core box)
     Row("regulus-mission-flown", "soak", py("tests/regulusmsnfly.py"), 330.0,
         "REGULUS-SPEC 24.4, 24.6, 24.7 (missions M2/M4: a whole chain FLOWN) "
-        "on CGA, a lone Hercules and VGA, a real NEW RUN 2A17: THE SPARE PUMP "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN (its seed "
+        "regulusmission.choose's: regulus-seedpick): THE SPARE PUMP "
         "and WANTED: 1 PIRATE taken off the station's MISSIONS board (its "
-        "faction byte GORSE's, then THE FEDS' with NOMAR at tier 2: staged "
+        "faction byte GORSE's, then THE FEDS' with the home at tier 2: staged "
         "givers), every log byte, credit and hold cell held to rrmsn.Run and "
         "rrtalk.play with it. m1: the step's planet predicted by 24.4.4, the "
         "J there, MG1CREW AT ONCE, HERE'S YOUR PUMP: slot freed, DONE, GORSE "
@@ -5060,8 +5061,9 @@ SOAK = [
     Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 100.0,
         "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E1, ARRIVAL EVENTS; E3: the "
         "talks out of REGULUS.ENC's chunks in THE RUN'S RAM): a real NEW RUN "
-        "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
-        "rrenc.poi_entry's. ENCSUN alone weighted: the map's J to the SUN - "
+        "on the XT's VGA, its seed the first from 2A17 whose model holds a "
+        "sun ENCSUN fires at and an ENCSURV planet (regulus-seedpick), "
+        "LEAVE, the zones calmed; the entries rrenc.poi_entry's, NAV's own. ENCSUN alone weighted: the map's J to the SUN - "
         "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
         "nobody speaking), the place's WHERE YOU HAVE BEEN bit set; the "
         "shipped weights: J to the PLANET - a MERIDIAN survey tender (CIVIL) "
@@ -5080,7 +5082,12 @@ SOAK = [
         "kind 255, back to 255); after the close the view keeps none of the "
         "talk's units (CGA; two-page cards: RRSLH_VIEW and SYSTEM) and a held turn moves it with no trails (red, seen: "
         "ENCPGRED=1 - the way back poked 0FFh - on STN before st_pend's "
-        "fence: the talk's pixels kept, mode HOLD). --machine for CGA and "
+        "fence: the talk's pixels kept, mode HOLD). A TRAIL is a lit count "
+        "that climbs and never falls (a body the turn - a full circle in "
+        "about 3 s - carries across the view rises and falls; the rule "
+        "before 2026-12-11 failed such a crossing and passed a build with "
+        "r3_erase a bare `ret`: red, seen, on that build; ENCTRAILRED=1 the "
+        "measure's own red arm, the samples unioned). --machine for CGA and "
         "Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
@@ -5088,8 +5095,9 @@ SOAK = [
     Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
         "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E2, the SHORT INTERCEPT; E3: "
         "the talk a chunk's): a real NEW "
-        "RUN 2A17 on the XT's VGA, LEAVE, the zones calmed, the shipped "
-        "weights; the map's J to the BEACON (POI 7, ENCTRAD): the jump drops "
+        "RUN on the XT's VGA (its seed the first from 2A17 with a place - a "
+        "beacon first - whose entry is ENCTRAD: regulus-seedpick), LEAVE, "
+        "the zones calmed, the shipped weights; the map's J to that place: the jump drops "
         "out SHORT of it - open space, the destination still the beacon, a "
         "MERIDIAN free trader (CIVIL) there, its bit already set - its "
         "pilot's hail on the line, the player untouched 6 s on, C its talk "
@@ -5103,8 +5111,10 @@ SOAK = [
     # (2026-12-09: about 3 min wall on the XT's VGA, 4-core box, beside a
     # unicorn row)
     Row("regulus-enc-fifty", "soak", py("tests/regulusenc.py", "--leg", "fifty"), 200.0,
-        "REGULUS-SPEC 23.17 (ENCOUNTERS E6, THE FIFTY): a real NEW RUN 2A17 "
-        "on the XT's VGA, LEAVE, the zones calmed; ten of wave E6's records "
+        "REGULUS-SPEC 23.17 (ENCOUNTERS E6, THE FIFTY): a real NEW RUN "
+        "on the XT's VGA (its seed the first from 2A17 whose roll loads the "
+        "ten's groups and whose home has a place for each - or for another "
+        "of its group with its trigger and ship: regulus-seedpick), LEAVE, the zones calmed; ten of wave E6's records "
         "FORCED in turn at the home system - each its weight alone in the "
         "pool, its place's bit cleared, the tanks full: EVFLARE and FEDFORM "
         "at the sun, EVPROBE and MERCOUR (SHORT, a MERIDIAN courier) at a "
@@ -5173,7 +5183,9 @@ SOAK = [
     # (2026-12-10: 126 s wall for the three adapters, 4-core box)
     Row("regulus-roll", "soak", py("tests/regulusroll.py"), 160.0,
         "REGULUS-SPEC 20.14, 20.15 (the talk-rolls plan's R5): A ROLLED TALK "
-        "on CGA, a lone Hercules and VGA, a real NEW RUN 2A17: a FEDS patrol's "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN (its seed the first from "
+        "2A17 whose roll loads EVMINES and whose home has a place it fires "
+        "at: regulus-seedpick): a FEDS patrol's "
         "PARFED, RRRN_JUMPS forced to the lanes count whose draw rrtalk.roll "
         "says takes CONTEST IT to UPHELD - st_tnode rrtalk.play's, the page "
         "every st_tput laid on a canvas equal to rrtalk.page, each cell once "
@@ -5186,6 +5198,18 @@ SOAK = [
         "page, foot and hull fail)",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-seedpick", "soak", py("tests/regulusseed.py"), 2.0,
+        "REGULUS-SPEC 23.19, 23.19.12: the Regulus rows whose premise is a "
+        "galaxy's CONTENT (regulus-event, -intercept-hail, -enc-fifty, "
+        "-roll, -mission, -mission-flown, -mission-log, -mission-site) "
+        "choose their seed off the host model rather than remembering one - "
+        "the first from 2A17 whose roll and home system hold what the row "
+        "flies (tests/regulusseed.py). Host-only: every row's pick made "
+        "within PICK_MAX seeds (a content change no seed answers fails HERE, "
+        "before any boot), and the model's home entries at each encounter "
+        "pick equal NAV's own (its SELFTEST under unicorn). Red: SEEDRED=1 "
+        "reads the next seed's home system - NAV's entries differ, FAIL",
+        needs=("nasm", "unicorn")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """regulusroll - A ROLLED TALK on the glass (REGULUS-SPEC 20.14, 20.15; the
-talk-rolls plan's wave R5, the row `regulus-roll`): a real NEW RUN 2A17 on
-the emulated 5150 with CGA, a lone Hercules (1bpp) and an XT's VGA. LEAVE,
-the zones calmed (RG.calm: no interception, every encounter's weight 0).
+talk-rolls plan's wave R5, the row `regulus-roll`): a real NEW RUN on the
+emulated 5150 with CGA, a lone Hercules (1bpp) and an XT's VGA. LEAVE, the
+zones calmed (RG.calm: no interception, every encounter's weight 0). Its
+seed is CHOSEN (choose(), tests/regulusseed.py): the first from 2A17 whose
+roll loads EVMINES' group (REGULUS-SPEC 23.19) and whose home holds a
+place EVMINES forced is the entry of - `the beacon` below (`--pick-only`
+prints it).
 
   1. PARFED, converted in R1: RRRN_JUMPS FORCED to the lanes-crossed count
      whose draw rrtalk.roll says picks CONTEST IT's SECOND outcome, UPHELD
@@ -51,6 +55,7 @@ import regulusgen as RG                                     # noqa: E402
 import regulushailarr as HA                                 # noqa: E402
 import regulushold as RH                                    # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import regulusseed as RSD                                   # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrnav as NV                                          # noqa: E402
 import rrprobe                                              # noqa: E402
@@ -60,9 +65,10 @@ import rrtalk as TK                                         # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-GSEED = 0x2A17
+GSEED = 0x2A17                              # (choose(): the model's pick)
 FEDS = 4                                    # rrfac: THE FEDS (PARFED)
-BEACON = 7                                  # 2A17's home: the beacon (EVMINES' class)
+BEACON = 7                                  # (choose(): a home place EVMINES forced hits -
+                                            # a gate, belt, wreck or beacon; 2A17's was 7)
 TALK = K["RRST_TALK"]
 JUMPS = K["RRST_RUN"] + K["RRRN_JUMPS"]
 STAND = K["RRST_RUN"] + K["RRRN_STAND"]
@@ -322,6 +328,24 @@ def leg_mines(m, p, lst, tag, form, cells, nrows, red):
     shot(m, tag, "r4-hull")
 
 
+def choose():
+    """the seed (REGULUS-SPEC 23.19: the pool is the roll's): the first from
+    2A17 whose roll loads EVMINES' group and whose home system has a place
+    EVMINES FORCED is the entry of (regulusseed.Seed.forced) - its class,
+    the place's arrival roll hit - set as RE's GSEED too (RE.premise's pool)"""
+    global GSEED, BEACON
+
+    def need(s):
+        return s.rolls("EVMINES") and s.forced("EVMINES")
+    sd, at = RSD.pick(need, "regulus-roll")
+    GSEED = RE.GSEED = sd.gs
+    RE.SEED[:] = [sd]
+    BEACON = at[0]
+    print("regulusroll: seed %04X: EVMINES forced at the home POI %d (kind %d)"
+          % (GSEED, BEACON, sd.kind(BEACON)), flush=True)
+    return sd
+
+
 def one(tag, machine, form, lst, red):
     SP, SH = RG._maps()
     cells, nrows = (56, 26) if form == "herc" else (32, 16)
@@ -355,7 +379,10 @@ def main():
     need(RG.RF.GAMEIMG)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     red = os.environ.get("ROLLRED", "")
+    choose()
     RE.premise("roll")                      # (the pool, as the guest holds it)
+    if RSD.pick_only():
+        sys.exit(1 if RE.FAILS else 0)
     lst = RH.Lst()
     for tag, machine, form in ADAPTERS:
         if only and tag != only:
