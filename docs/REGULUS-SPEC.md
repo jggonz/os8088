@@ -8300,6 +8300,8 @@ levers if the owner wants it cheaper (Q87).
 
 #### 12.10.10 THE SALVAGE KEY, WRECKS SALVAGED AND BELTS MINED (`RR_ABI` 96, `RR_SIMVER` 40, BUILT 2026-12-08)
 
+*Amended by 27.12 (PLANNED, not built): R also SKIMS a gas giant (`R:SKIM <NAME>`), its passes counted in the place record's byte 1 nibble and `RRFS_WORKED` set when dry.*
+
 The owner (2026-12-08): *"Salvage should be a key"*; *"Salvage: Can apply to
 wrecks, with a chance of a pod spawn after salvaging a wreck. Asteroids can
 mine instead of salvage - just means you get some sort of rock cargo to
@@ -12837,6 +12839,8 @@ sessions (the module against the reference, the instruments every frame,
 row `regulus-fuel` (MartyPC, three adapters).
 
 ### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 51, `RR_ABI` 128; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
+
+*Amended by 27.12 (PLANNED, not built): a GAS GIANT is SKIMMED for SUB fuel with R - a third source beside REFUEL and a fuel pod; this section's roll and events are unchanged.*
 
 The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
 2026-12-09: *"The 'you can make it to a station and other places are
@@ -23218,8 +23222,8 @@ save version): what the run remembers of a station it has dealt with,
 
 | byte | bits |
 |---|---|
-| 0 | `RRFS_LIVE` 80h (in use; 0 a free record), `RRFS_GREET` 40h (the station has HAILED the player: the first docking's greeting, the conversation's bit), `RRFS_SPARE` 20h (a PLACE's own once-only bit: `RRFS_WORKED`, a wreck salvaged or a belt mined this run - `RR_ABI` 96, 12.10.10; a station's `setplace`, reserved), the node 0..31 (`RRFS_NODE` 1Fh) |
-| 1 | the POI << 4, the jump-fuel LANES SOLD (0..15; a part lane bought takes a whole lane) |
+| 0 | `RRFS_LIVE` 80h (in use; 0 a free record), `RRFS_GREET` 40h (the station has HAILED the player: the first docking's greeting, the conversation's bit), `RRFS_SPARE` 20h (a PLACE's own once-only bit: `RRFS_WORKED`, a wreck salvaged or a belt mined this run - `RR_ABI` 96, 12.10.10; a station's `setplace`, reserved - *PLANNED, 28.11.3: a station's `RRFS_LOW`, its back room lying low after a sting; 27.12: a gas giant's `RRFS_WORKED`, skimmed dry*), the node 0..31 (`RRFS_NODE` 1Fh) |
+| 1 | the POI << 4, the jump-fuel LANES SOLD (0..15; a part lane bought takes a whole lane) - *PLANNED, 27.12: at a GAS GIANT's record, which sells no fuel, the PASSES SKIMMED (0..15)* |
 
 Full, a new station's record drops the OLDEST (the first, the rest moved
 up): that station has its stock back, and would hail again - twelve
@@ -23935,8 +23939,8 @@ greyed by a requirement also says why IN ITS ROW: `FEED THEM (NEED 3 FOOD)`.
 
 ### 20.5 The ops (normative: `rrtalk.OPS`, `cond`, `act`)
 
-*Amended by 28.11.7 (PLANNED, not built): `ifcontra` 16h, `iflaw` 17h and
-`scan` 45h; `takecargo`, `ifcargo`, `pinch` and `lose` skip the
+*Amended by 28.11.7 (PLANNED, not built): `ifcontra` 16h, `iflaw` 17h,
+`ifback` 18h, `iflot` 19h, `scan` 45h and `backroom` 46h; `takecargo`, `ifcargo`, `pinch` and `lose` skip the
 PRIESTHOLE's hidden cell (28.11.9).*
 
 Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
@@ -26087,7 +26091,7 @@ granted on its own:
 | 1 `IN_PRICES` | PRICES | what its markets ask and pay | `RRRN_MKEY` (21.15.4) |
 | 2 `IN_SITES` | SITE / SITES | ONE hidden site of the node made KNOWN (`site`: the first HIGH-VALUE one in id order, else the first), or EVERY hidden one (`sites`) - through the sites contract's `si_learn` (22.8), whose state is the truth; this bit says only that intel has named a site there | the sites contract's states (22.4) |
 | 3 | (`sites` in a talk's KINDS byte only: all of them, not one) | - | - |
-| 4-6 | - | reserved (a later kind; 21.15.1's learn-time stamp) | - |
+| 4-6 | - | reserved (a later kind; 21.15.1's learn-time stamp) - *PLANNED, 28.11.3: bit 4 `IN_BACK`, the KIND `back` (10h): the node's back rooms known* | - |
 | 7 `IN_PEND` | (not a kind) | NAV owes the node a GENERATION: its facts and market key are not yet stamped (21.15.5) | - |
 
 **The display's rule**: the actual facts are shown for HERE, for a
@@ -27461,7 +27465,9 @@ less 1, or SITE when its byte 9 has a site kind. **SOMETHING TO DO** on a
 first arrival: a STATION (dock), a GATE (the lane), a BELT or a WRECK (the
 salvage key), a BEACON (its read, 21.15), any SITE (its payload).
 **NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET (a scan is had from
-anywhere) - `PCM_NOTHING`. The odds, in 256ths:
+anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
+SETTLED planet and a GAS GIANT are SOMETHING TO DO; every other planet
+stays NOTHING TO DO.* The odds, in 256ths:
 
 | the place | odds | |
 |---|---|---|
@@ -27915,7 +27921,9 @@ again); once the ship has gone the line is `ENTER:LAND DUNOS` alone. C
 answers the ship and Enter the planet, so the two never take one key.
 Left as it is: when LAND is built, it should not be offered while an
 encounter's ship holds there (`NE_STATE` 3), so the player meets the ship
-first - one test in the offer's predicate.
+first - one test in the offer's predicate. *Amended by 28.12.5 (PLANNED,
+not built): LAND is offered only at a SETTLED planet, with that test, and
+opens its SURFACE MARKET.*
 
 **23.13.6 For E3 and E4.**
 
@@ -31308,12 +31316,98 @@ not against fuel alone.
 - **kern_mega**: nothing of its own (STATE, the RUN block, the modules'
   images); `regulusmega` in the final pass.
 
+### 27.12 SKIMMING A GAS GIANT for SUB fuel (PLANNED - the owner's LAND decision of 2026-12-11, (b); nothing here is built; normative when built: `tools/rrship.py` `is_giant`, `skim_take`; `tools/rrsim.py` `work`; `tools/rrnav.py` `offer_text`)
+
+**The owner** (2026-12-11): *gas giants are SKIMMED for SUB fuel* - like
+mining a rock (12.10.10), but the yield goes into the SUBSPACE tank and
+not the hold; each giant holds a LIMITED amount; it never gives JUMP
+fuel. It amends 12.10.10 (R's targets), 17.8.2 (a SUB fuel source) and
+19.18.10 (a giant's record) where marked there. 28.12 is the same
+decision's planets.
+
+- **A GAS GIANT** is a PLANET of the giant class - radius 80 or more,
+  `PLANET_CLASSES`' third row; the generator gives every one `IA_SCAN`
+  (28.12.1) - read off the record (`is_giant`): **no `GENVER`**, and an
+  authored system's big planet (the tutorial's GORSE, r 110) is one too.
+- **The key is R** (12.10.10's SALVAGE key; mining a belt and skimming a
+  giant are the same verb): the offer **`R:SKIM <NAME>`** (NAV's message
+  line, `rrnav.offer_text`) at a giant, under `DOCK_SPEED` inside the
+  planet's offer range (the `IA_LAND` row's), out of contact, not skimmed
+  dry.
+- **A PASS** (SCR's `nv_kwork`, `rrship.skim_take`): the giant's KEY is
+  12.10.10's place key (`mix(sysseed, poi)`, the same every visit);
+  **units `SKIM_U` 6 + the key's bits 8-9 (6-9)**, into the sub tank by
+  19.10.7's rule: `room` = `scap` - `sfuel`; room 0 - nothing, `SUB TANK
+  FULL` (`RF_TFULL`), **no pass spent**; else `min(units, room)` and the
+  pass spent - a pass topped up past the tank's room is lost, so the
+  pilot skims when low.
+- **THE LIMIT**: **`SKIM_PASSES` 2 + the key's bits 10-11 (2-5 passes)**
+  a run - 12 to 45 units a giant (a WREN's tank is 40). **The depletion
+  is SAVED in the place's RUN RECORD** (19.18.10, node and POI: the table
+  mining and salvage already use, 12.10.10): **byte 1's low nibble, the
+  jump-fuel lanes sold at a station, is the PASSES SKIMMED at a giant**
+  (a giant sells no fuel), and the last pass sets **`RRFS_WORKED`** - so
+  the offer's existing worked test (`nv_pworked`) hides a dry giant with
+  no new code path. **Save: 0 bytes.** The record made if none, the
+  oldest dropped when full - a dropped giant's record refills it, as a
+  dropped station's restocks it (accepted).
+- **THE TICK** (the tank is the simulation's, 19.10.7): SCR writes
+  `RRSL_SALV` `SALV_LOCAL | WORK_SKIM` (2) and the units in a link byte
+  `RRSL_SKIM` (SCENE's RRSL, one byte; B2 places it), FLT's
+  `fl_slink` records `EVT_SALVAGE` with both, and `rrsim.work()` with
+  `WORK_SKIM` adds the units to `sfuel` (to `scap`) and starts the
+  `TK_WORK` animation (12.10.9's four pieces, drawn as a plume trailing
+  the ship - the same thing, its flag `SALV_SKIM`). The note **`FUEL
+  SKIMMED`** (a new `RF_` code, 13 cells).
+- **What the screen says**: the offer and the note above; the giant's
+  scan panel (S, 17.12.3) gains one line, **`SKIM 3 PASSES`** (the passes
+  left) or **`SKIMMED DRY`** (SCR ~30); the SUB bar fills as a fuel pod's
+  does.
+- **ADRIFT and the subspace event** (17.8.2, 27.9 - unchanged): a skim is
+  a THIRD source of SUB fuel beside a station's REFUEL and a fuel pod.
+  The drop-out is in open space, never at a giant, so a skim cannot
+  rescue a jump already short; it tops the tank up BEFORE one, so the map's
+  `OUT OF REACH` rows (17.8.2) and the DRIFT roll are met less often in
+  systems with a giant - the subspace event's odds are untouched.
+- **NEVER JUMP FUEL**: the units go to `sfuel` alone; `jfuel`, 27.5's
+  stock and 27.7's STRANDING never read a skim. A giant is a POI like any
+  for 27.7's (P).
+- **Encounters**: a giant is SOMETHING TO DO (28.12.7).
+
+**The host checks** (`rrgal.py fuelcheck`, `rrship`): `skim_take` equals
+the tick's `work()` (`t_regulus_nav`'s replay of a new recording,
+`tests/regulus/skim-wren-*.rrc`: a WREN stopped at a giant, R three
+times, the tank and the record after each); a giant yields at most
+`SKIM_PASSES` + 3 passes a run and then offers nothing (red arm: the
+`RRFS_WORKED` write off - the giant never runs dry); `jfuel` is unchanged
+by every skim (red arm: units added to `jfuel` is caught); `minimal`
+(27.8) skims every giant it passes and reports DRIFT drop-outs with and
+without (a measurement, not an acceptance).
+
+**The knobs** (`rrship.FUEL`): `SKIM_U` 6 (+0..3), `SKIM_PASSES` 2
+(+0..3); the speed gate `DOCK_SPEED` and the planet's offer range,
+unchanged.
+
+**What it costs** (estimates): NAV ~+35 (the giant test in the offer,
+the `R:SKIM` text, the worked test reused); SCR ~+110 (the pass: the
+key's units and limit, the record's nibble, `fuel_take`'s answer, the
+link ~80; the scan panel's line ~30); FLT ~+25 (`work()`'s skim arm:
+`sfuel` + units, clamped; `fl_slink`'s byte); the note's word ~15. **Save:
+0 bytes. Versions: `RR_SIMVER` +1** (the sub tank moves in the tick: every
+recording's CRC that skims - none today - and the event's arm), **`RR_ABI`
++1** (`RRSL_SKIM`, `WORK_SKIM`, the RF code), no `GENVER`, no `GALVER`.
+**Wave B2** (29.2): fuel's, after B1's units, needing nothing of trade.
+kern_mega: nothing of its own.
+
 ## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
 
 **Status: PLANNED (2026-12-11).** Amends 19.18.7, 19.18.16 and 21.15.4
 where marked there. **28.11 adds CONTRABAND, LAW and SCANS** (the owner's
 option A, the same day) and the PRIESTHOLE's hidden cell, marked in the
-hold view. Waves C0-C2 of
+hold view; the owner's answers to its open questions (2026-12-11) make
+the BACK ROOM a ROLL and every back-room sale a gamble (28.11.3).
+**28.12 adds SURFACE MARKETS** on settled planets (the owner's LAND
+decision, the same day). Waves C0-C2 of
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), after jump fuel's
 (both touch the station's market and the save).
 
@@ -31551,21 +31645,42 @@ line once learned.
   `role_prices`, `intel_goods` (`rrintel.inc` under `IN_MARKET`).
 - **kern_mega**: nothing of its own; `regulusmega` in the final pass.
 
-### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A; nothing here is built; normative when built: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `CONTRA`, `FAC_LAW`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`)
+### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A, and the owner's answers the same day; nothing here is built; normative when built: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `back_room`, `backroom_sale`, `CONTRA`, `FAC_LAW`, `BACKROOM`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`, `ifback`, `iflot`, `backroom`)
 
 **Status: PLANNED (2026-12-11).** Part of the trade work: it lands in
 waves C0-C2 beside 28.1-28.10 (29.2). It amends 19.4 (`ITF_CONTRA`),
-19.5 (the breach), 19.18.16 (BOOTLEG), 20.5 (`takecargo`, `ifcargo`,
-`pinch`, `lose`) and 28.3-28.4 (the roles of a contraband good) where
-marked there. Every number below is a STARTING value of a host table
-(28.11.14), the balance pass's to move (27.1.9, 29.1).
+19.5 (the breach), 19.18.10 (a station record's spare bit), 19.18.16
+(BOOTLEG), 20.5 (`takecargo`, `ifcargo`, `pinch`, `lose`), 21.15.1 (the
+intel byte's bit 4) and 28.1.2-28.4 (the roles of a contraband good)
+where marked there. Every number below is a STARTING value of a host
+table (28.11.14), the balance pass's to move (27.1.9, 29.1).
 
-#### 28.11.1 The owner's decision, and what is true today
+#### 28.11.1 The owner's decisions, and what is true today
 
 The owner (2026-12-11, option A): *"Plan out contraband fully for the
 trade work. Make sure in inv they can see where the priesthole is, in
 the hold view."* Binding: contraband is a planned part of trade, and the
 HOLD VIEW shows which cell is the hidden compartment (28.11.10).
+
+**The owner's answers to the open questions** (2026-12-11, binding):
+
+1. **Several contraband goods** - BOOTLEG, GIGGLEGAS, GUN PARTS and HOT
+   GOODS, with the per-faction bans of 28.11.2 - as designed.
+2. **THE BACK ROOM IS ROLLED, AND EVERY SALE IS A GAMBLE** (28.11.3):
+   whether a station HAS a back room is a roll (lower law, likelier),
+   known only once found; each sale there is a roll with a chance of a
+   HIGH payout and a chance of a STING - the fixer an informant, the lot
+   seized, a fine, a standing hit, never run-ending - after which that
+   back room LIES LOW for the run. It is a TALK. This replaces "a banning
+   station always DEMANDS it in the back room at 160% falling to 110%".
+3. **The PRIESTHOLE is sold at SCALLYWAGS stations** (~900, `UF_FENCE`)
+   - confirmed; its credits are the balance pass's.
+4. **STN growing 58 -> 59 KB is accepted** (the 64KB run RAM leaves
+   room); the `H` swap and the words stay.
+
+And from his audit decisions: **killing a CIVIL ship lowers standing with
+its faction** (a separate change, being built) - this section takes that
+standing as an INPUT to the law (28.11.16).
 
 **As built** (verified in the tree at the time of writing):
 
@@ -31623,7 +31738,7 @@ mask rides the row STN and SCR already carry.
 it so no id moves; mass, stack and value in 19.18.16's terms; the tone is
 `tolls.txt`'s):
 
-| id | item | label | mass | stack | value | banned by (the mask) | MAKES it (`FAC_MAKES`, legal there) | WANTS it (`FAC_WANTS`: the back room, 28.11.3) |
+| id | item | label | mass | stack | value | banned by (the mask) | MAKES it (`FAC_MAKES`, legal there) | WANTS it (`FAC_WANTS`: a back room pays `BR_WANT` more, 28.11.3) |
 |---|---|---|---|---|---|---|---|---|
 | 52 | BOOTLEG - unlicensed, untaxed | `BTL` | 1 | 5 | 140 | THE FEDS, MERIDIAN, THE KLANG (the mead halls' monopoly) | SCALLYWAGS, THE ORG | THE FEDS, THE KLANG |
 | 53 | GIGGLEGAS - recreational, canistered | `GIG` | 1 | 5 | 220 | THE FEDS, MERIDIAN, GORSE CO (site safety) | THE KLANG, SCALLYWAGS | GORSE CO |
@@ -31641,33 +31756,127 @@ it, 14 -> 17 rows; `run_trade`'s good index is a nibble, 0..12 fit).
 each) - 96 of THE TABLES' 107 free bytes (`rrbudget: TABLES`, the ART
 7,573): see 28.11.15 for the alternative.
 
-#### 28.11.3 Contraband's roles and prices (amends 28.3, 28.4)
+#### 28.11.3 Contraband's roles, and THE BACK ROOM (amends 28.1.2, 28.3, 28.4; the owner's answer 2)
 
-28.1.2 holds: every station with a market has one of the four roles for
-every good, contraband included. Three rules more, held by
-`tradecheck` (28.11.13):
+28.1.2's four roles hold for contraband at every station whose faction
+does NOT ban it. At a station whose faction BANS it there is **no open
+market for it at all** - no stock, no bid (the market reads `BANNED
+HERE`, 28.11.11): contraband is the one exception to "every station
+buys every good", and the owner's answer 2 is what makes it one. What a
+banning station may have instead is a BACK ROOM, and a back room is a
+TALK, not a row of the market.
+
+**The roles** (`tradecheck`, 28.11.13):
 
 1. **PRODUCES and RESELLS only where LEGAL**: the role's station is the
    first (in key order) whose faction does not ban the good; a node with
    none does not produce or resell it.
-2. **DEMANDS only where BANNED - THE BACK ROOM**: the DEMANDS station is
-   the first whose faction bans the good (then by kind, 28.3); a node
-   with none does not demand it. This is the premium for the risk:
-   *contraband is never legal-and-demanded at a premium in one system.*
-3. **A banning station holds NO STOCK of the good** (it does not sell it
-   openly) and buys it at its role's bid - TRADES' 84 or DEMANDS' - in
-   the back room. A legal TRADES station holds `STOCK_C` (0): contraband
-   is bought where it is made or resold, which also keeps the market's
-   list near today's length.
+2. **No open DEMANDS for contraband anywhere.** A legal station TRADES it
+   (bid 84) or produces or resells it; a banning station does not deal in
+   it openly. The premium is the back room's alone.
+3. **A node whose stations include a back room that buys a good neither
+   PRODUCES nor RESELLS it** (28.3's DEMANDS exclusion, now for the back
+   room), and a legal TRADES station holds `STOCK_C` (0) of contraband -
+   so there is never an in-system source beside a back room, and 28.4's
+   rule 3 holds by construction over the thirteen goods.
 
-**The prices** are 28.4's rows but for one: **DEMANDS pays `BID_DC` 160,
-falling 6 a unit of NEED spent, to 110** (ordinary goods 125, -5, to
-90). PRODUCES stays 70: a cheaper source would break rule 3 against a
-back room's TRADES bid in the same system (84 - 60 = 24 > 14), so
-`tradecheck`'s rule-3 arm runs over the thirteen goods unchanged. Across
-lanes PRODUCES (70) -> the back room (160) is **90 points** - against
-28.4's 55 for a legal good - paid for with fuel, the scans' risk and,
-for the safe version, a utility slot.
+**WHETHER A STATION HAS A BACK ROOM** - a roll, derived, no save byte:
+
+    back_room(node, k) = bans(f_k) != 0 and
+        hi(mix(gseed ^ 4252h ('BR'), node << 2 | k)) < BR_ODDS[law(node)] + BR_FAC[f_k]
+
+`k` the station's place in the market key (0..2), `f_k` its faction
+(the generator's draw by ordinal off the node record, 21.5 - what
+28.11.3's legality rules need off the key anyway; C0 confirms it is
+regenerable there, else the KIND byte's two spare bits carry it),
+`law` 28.11.4's. `BR_ODDS` by law: **LAWLESS 208, LAX 160, POLICED 96,
+STRICT 48** (/256: 81%, 63%, 38%, 19%) - lower law, likelier; `BR_FAC`
+THE ORG +32 (loss prevention has a buyback desk), THE FEDS -16, the rest
+0. A SCALLYWAGS station bans nothing and has none (nothing to sell it
+that its own market will not buy). A pure function of the galaxy seed
+and the node: every module, the host and the INTEL page compute the
+same, and nothing is kept.
+
+**WHAT A BACK ROOM BUYS**: every contraband good its faction bans, at
+**`BR_PAY` 150% of VALUE at the system's LEVEL, falling 6 a unit of NEED
+spent to 100** (the trade record's `net`, 28.5: the same record, the
+same recovery `renew`), **+`BR_WANT` 20 points for a good its faction
+WANTS** (28.11.2's last column) - and never openly: each sale is a ROLL.
+
+**EVERY SALE IS A GAMBLE** (`rrship.backroom_sale`; the `backroom` op,
+28.11.7). The player puts a LOT on the table - `u` units (1..5, one
+stack at most) of ONE good out of ONE cell - and one draw decides it:
+
+    key = (RRRN_NODE << 8 | 0B0h | poi) ^ RRRN_JUMPS << 3 ^ net x 40503
+    t   = hi(in_hash(key))                                  (0..255)
+    S   = clamp(BR_STING[law] + BR_LOT x (u - 1), BR_STING_MIN, BR_STING_MAX)
+    t < S             : THE STING
+    t < S + BR_FLUSH  : FLUSH - the fixer has a buyer waiting: each unit
+                        pays its bid + BR_FLUSH_PCT points
+    else              : THE DEAL - each unit pays its bid
+
+(`net` the trade record's for that station and good before the sale, so
+each successive sale draws afresh and the same sale draws the same:
+CONTINUE, a re-opened talk and a quit before a save cannot re-roll it -
+20.14's rule; `0B0h` keeps it apart from the dock draw's `0C0h`, 28.11.6.)
+**Bigger lots, bigger risk**: `BR_LOT` 6 a unit past the first.
+
+| law | `BR_STING` | a sting at 1 unit / 5 units | the EV a unit, fresh, 1 unit / 5 units (% of VALUE; flush and fine counted) |
+|---|---|---|---|
+| 0 LAWLESS | 16 | 6% / 16% | 149 / 121 |
+| 1 LAX | 24 | 9% / 19% | 143 / 116 |
+| 2 POLICED | 40 | 16% / 25% | 128 / 100 |
+| 3 STRICT | 56 | 22% / 31% | 110 / 81 |
+
+(`BR_FLUSH` 48, `BR_FLUSH_PCT` +60; a WANTED good adds +14..+19 to each EV.
+Against an ordinary good's legal DEMANDS sale at 125: a single unit into
+LAX space pays better than any legal sale, a full stack into STRICT space
+pays worse - the band and the two ends `tradecheck` holds, 28.11.13.)
+
+**THE STING** - the fixer is an informant (the consequence path of a
+failed scan, 28.11.8, shared code with `scan`): **the LOT is seized** (the
+units on the table, nothing else in the hold - the fixer saw only those),
+**the fine** `round_up_10(u x VALUE x FINE_PCT[max(law, 1)] / 100)` paid
+or billed, **the standing** `SCAN_REP[max(law, 1)]` with the station's
+faction floored at `REP_BAR` + 2 - never run-ending, as 28.11.8 - and
+**that back room LIES LOW for the rest of the run**: the station's RUN
+RECORD (19.18.10, keyed by node and POI; the player is docked, so it
+exists) gets its spare bit, `RRFS_SPARE` 20h - for a STATION the bit
+19.18.10 reserved for `setplace`, its first user, written **`RRFS_LOW`**.
+**Save: 0 bytes.** When 36 records later the station's record is dropped
+(19.18.10's rule) the heat has died down and the back room opens again -
+accepted, as a dropped trade record restores a stock. *Rejected: a bit in
+the trade record* - the record is a (station, GOOD)'s and rotates faster;
+*rejected: a closed back room for good* - a save bit a station, for a
+station a run rarely revisits.
+
+**HOW THE PLAYER LEARNS A STATION HAS ONE** - knowledge is a NODE's, a
+reserved bit of the intel byte (21.15.1's bits 4-6, "a later kind"):
+**bit 4 `IN_BACK`**, the KIND **`back`** (10h in `learn`'s and
+`canlearn`'s KINDS byte; a node LACKS it while `IN_BACK` is clear). Set,
+the run knows every station of that node - which have a back room and
+which do not. **Save: 0 bytes** (a reserved bit of a saved byte). It is
+granted three ways, all existing ops:
+
+1. **ASKING AT THE DOCK** - at a station whose faction bans anything,
+   with `IN_BACK` clear for the node, the station's MENU shows the row
+   **`ASK AROUND`** (28.11.11); it opens the back-room talk at its ASK
+   node, whose `learn back here` sets the bit and says so, and whose
+   FOLLOW choice (`ifback`, greyed `NO ONE HERE`) leads on into the back
+   room or tells the player there is none.
+2. **A RUMOUR** - `learn back near 2` in a SCALLYWAGS station's RE-HAIL
+   (`WHO BUYS QUIET?`, 40 CR: the fences know each other) and in the
+   smuggler encounter `ENCSMUG` (28.11.12); the foot strip says `BACK
+   ROOMS: <NAME>` (21.15.3's said result, a fourth word).
+3. **INTEL bought or given** - a CHART may carry `back` (content's
+   choice, `stats+prices+back`).
+
+**Shown only once found**: with `IN_BACK` set, the MENU's row reads
+**`BACK ROOM`** at a station that has one and is not lying low, **`BACK
+ROOM`** greyed with the reason `LYING LOW` at one that stung the player,
+and is absent at one that has none; the market and the INTEL page say
+`BACK ROOM` (28.11.11). Unknown, nothing anywhere says whether one is
+there.
 
 #### 28.11.4 LAW: a level a system, derived (no save byte)
 
@@ -31688,6 +31897,8 @@ a strict start. The words: 0 `LAWLESS`, 1 `LAX`, 2 `POLICED`, 3
 | `DOCK_ODDS` (/256) a docking scan | 0 | 40 (16%) | 96 (38%) | 160 (63%) |
 | `FINE_PCT` (% of the seized units' VALUE) | - | 40 | 60 | 80 |
 | `SCAN_REP` (the scanner's standing) | 0 | -1 | -1 | -2 |
+| `BR_ODDS` (/256) a banning station HAS a back room (28.11.3) | 208 | 160 | 96 | 48 |
+| `BR_STING` (/256) a back-room sale is a sting, one unit (+`BR_LOT` 6 a unit more) | 16 | 24 | 40 | 56 |
 | content (`iflaw N`, a roll's `[+D iflaw N]`) | | | | a patrol's scan odds, a bribe refused |
 
 The BAN LIST is the scanner's faction's (28.11.2); the LAW is the
@@ -31781,12 +31992,35 @@ STN):
 | `iflaw N` | **17h** | b (0..3) | C | this system's law >= N; greyed `NOT HERE`; a roll's modifier as any condition (20.14) |
 | `scan NODE` | **45h** | b (a node, an edge for `--check`'s walk) | E | the FIND for the speaker's faction; every found cell EMPTIED (whole cells), V1 := the units, V0 := the fine, the speaker's standing + `SCAN_REP[law]` **floored at `REP_BAR` + 2** (-6), the hold's weight to FLT (`RRSL_PSTAT` in flight, as `takecargo`'s; docked the record); said `SEIZED 5 BTL` (one cell) or `SEIZED 7 UNITS`; the talk goes on to NODE instead of the choice's next. Nothing found: said `HOLD CLEAN`, V0 = V1 = 0, the choice's own next. No speaker's faction: nothing found |
 
-`scan` writing V0/V1 has a precedent (`mission` sets `{0}` and `{1}`,
-24.11). **`rrtalk.py --check`** refuses `scan` on a `who none` node,
-`iflaw` past 3, and a talk with `scan` whose NODE does not say `{0}`;
-and it holds the ops' codes against `rrabi.inc`.
+**THE BACK ROOM'S OPS** (the owner's answer 2; 28.11.3), three more:
+
+| op | code | operands | kind | does |
+|---|---|---|---|---|
+| `ifback` | **18h** | - | C | the SPEAKING station (a station or its back room, 20.6) has a back room (`back_room`) and it is not lying low (its record's `RRFS_LOW`); greyed `NO ONE HERE` |
+| `iflot N` | **19h** | b (1..5) | C | one cell of the hold - the HIDDEN CELL INCLUDED (the player brings it out: 28.11.9's "the player's own acts see it") - holds at least N units of a good the speaker's faction bans; greyed `NOTHING THEY BUY` (N 1) or `NOT ENOUGH ON YOU` |
+| `backroom N STING FLUSH` | **46h** | b (0..5; 0 the whole cell), b, b (two nodes) | E | the LOT: N units (0: all, at most a stack) out of the FIRST cell `iflot` would accept, in index order with the hidden cell LAST (what is in the open goes first); the draw of 28.11.3. **DEAL**: the units out of the cell, credits + the sum of their bids, the trade record's `net` + u (the NEED spent, 28.5), V0 := the credits, V1 := u, said `SOLD 3 GIG +450 CR`, the choice's own next. **FLUSH**: the same at the flush price, on to FLUSH. **STING**: the lot seized, V0 := the fine, V1 := u, the standing floored at `REP_BAR` + 2, `RRFS_LOW` set, said `SEIZED 3 GIG`, on to STING. The hold's weight to the record (docked only: the op is refused in flight by `--check`, a back room is a dock's) |
+
+A ROLL (20.14) is not used for the sale because its key is the visit's -
+two sales in one visit would share a draw - and its weights are
+authored: the sting's odds are a host table (`BR_STING`, `BR_LOT`) the
+balance pass edits and `tradecheck` measures exactly, not numbers spread
+through six factions' talks. The TALK keeps everything else: the words,
+the lot sizes offered, the pages after.
+
+`scan` and `backroom` writing V0/V1 have a precedent (`mission` sets
+`{0}` and `{1}`, 24.11). **`rrtalk.py --check`** refuses `scan` on a
+`who none` node, `iflaw` past 3, and a talk with `scan` whose NODE does
+not say `{0}`; `ifback`, `iflot` and `backroom` outside the SIDE topic's
+back-room talks (28.11.12), `iflot` outside 1..5, a `backroom` whose
+STING node does not say `{0}` or whose STING and FLUSH nodes are not in
+its talk; and it holds the ops' codes against `rrabi.inc`.
 
 #### 28.11.8 Consequences: seizure, the fine, standing - never run-ending
+
+The same path for a docking scan, a patrol's scan and a back room's
+STING (28.11.3; one routine, `contra_seize`, shared by `scan` and
+`backroom`), with two differences for the sting: it seizes the LOT only,
+and it closes that back room for the run (`RRFS_LOW`).
 
 - **Confiscation**: the found cells, whole; nothing else (a part, a
   weapon, a mission crate, the hidden cell are never touched).
@@ -31840,13 +32074,12 @@ never refused - the cell simply becomes an ordinary one, contents and
 all (no `EMPTY THE BAY FIRST`). No simulation reads it; its cell's mass
 counts as any cell's.
 
-**Sellable** (recommended): it keeps `UF_LOOT` (kills and STASHes still
+**Sellable** (the owner's answer 3, 2026-12-11): it keeps `UF_LOOT` (kills and STASHes still
 drop it) and gains **`UF_FENCE`** (10h, a new utility flag: *in a shop
 only at a SCALLYWAGS station*), so a SCALLYWAGS station's OUTFIT stock may
 draw it (the station core's utility pick admits a `UF_LOOT | UF_FENCE`
 row when the station's faction is 3), at value **900** (`PRH_VALUE`,
-from 600: it now earns its keep). *The alternative*: loot only, as today
-- 0 bytes, and the smuggler's loop then waits on a lucky drop.
+from 600: it now earns its keep; the credits are the balance pass's).
 
 #### 28.11.10 THE HOLD VIEW: where the priesthole is (the owner's ask)
 
@@ -31907,15 +32140,29 @@ in flight; the hold view is one key away).
   (19.18.13; C2's role words, 28.7) reads `CONTRABAND` at the left and
   `LEGAL HERE` or `BANNED HERE` at the right; the popup lists the banning
   factions' words in full (`BANNED BY THE FEDS, MERIDIAN`).
-- **SELL**: the hold's grid with the `*` marks; at a banning station the
-  role word is `BACK ROOM` (its DEMANDS bid as it falls, or the TRADES
-  bid), elsewhere the role's own.
-- **INTEL** (21.15.6, 28.7): `PAYS` names a back room as `PAYS GIGGLEGAS
-  352 BACK ROOM`; the galaxy scan's info line (21.11) gains the node's
-  law word, `LAW STRICT` - the one fact a smuggler plans by.
-- **The scan's results**: the foot's said line (`SEIZED 5 BTL`, `HOLD
-  CLEAN`), the talk's FOUND page (`{1}`, `{0}`), and the dock note `HOLD
-  SCANNED: CLEAN`.
+- **SELL**: the hold's grid with the `*` marks. At a BANNING station a
+  contraband good has no bid: its role word is **`BANNED HERE`** and
+  Enter refuses it (`NOT BOUGHT HERE`); the detail panel's right half
+  says where to go instead - **`TRY THE BACK ROOM`** when the node's back
+  rooms are known (`IN_BACK`) and this one is open, **`BACK ROOM LYING
+  LOW`** when it stung the player, **`NO BACK ROOM`** when known and none,
+  and nothing more when not known (the panel never reveals a back room
+  the player has not found). Where legal, the role's own word and bid.
+- **THE STATION'S MENU** (19.13): at a station whose faction bans
+  anything, one row more, last - **`ASK AROUND`** while the node's
+  `IN_BACK` is clear; then **`BACK ROOM`** (has one, open), **`BACK
+  ROOM`** greyed `LYING LOW` (47: a fact), or no row (none). Either live
+  row opens the back-room talk (`RRTB_SPK` 3, 28.11.12) from 2, the
+  station - `ASK AROUND` at the faction's ASK node, `BACK ROOM` at one of
+  its three GREET nodes by the station's hash (21.3's rule).
+- **INTEL** (21.15.6, 28.7): with `IN_BACK`, `PAYS` names a back room's
+  base bid as `PAYS GIGGLEGAS 300 BACK ROOM` (the word is the risk: the
+  figure is a fresh DEAL's, before the roll); the galaxy scan's info line
+  (21.11) gains the node's law word, `LAW STRICT` - the one fact a
+  smuggler plans by, and the back room's odds with it.
+- **The scan's and the sale's results**: the foot's said line (`SEIZED 5
+  BTL`, `HOLD CLEAN`, `SOLD 3 GIG +450 CR`), the talk's pages (`{1}`,
+  `{0}`), and the dock note `HOLD SCANNED: CLEAN`.
 
 #### 28.11.12 Content hooks (C2; the owner edits the words)
 
@@ -31924,105 +32171,461 @@ in flight; the hold view is one key away).
   LUXURIES (`room HOT 2; give HOT 2` beside the existing choice); a
   SCALLYWAGS CIVIL smuggler encounter (`ENCSMUG`, SHORT, LAWLESS and LAX
   nodes) sells a stack at under PRODUCES (`ifcr $0; takecr $0; room GIG
-  5; give GIG 5`) and buys one (`has HOT 3; take HOT 3; givecr $1`).
+  5; give GIG 5`), buys one (`has HOT 3; take HOT 3; givecr $1`) and
+  sells a tip (`need CR 60; canlearn back near 2; learn back near 2`).
 - **Patrols**: `ENCPATR` re-authored to 28.11.7's flow; `ENCPATM`
   (MERIDIAN guild inspectors, weight 6) and `ENCPATO` (THE ORG's "loss
   prevention", weight 4, its bribe accepted more often: `roll 224`);
   `PARFED`'s IMPOUND keeps `takecargo` (the hidden cell now spared) and
   gains SUBMIT TO SCAN.
 - **CUSTOMS** (the HAILS topic, one talk, `{FACTION}` in its words).
+- **THE BACK ROOMS** - a new TOPIC, **`SIDE`** (the next free topic
+  number in `rrtalk`'s table; the HAILS topic has no room, 21.3's 8,704),
+  spoken by a new speaker kind **`RRTB_SPK` 3, A BACK ROOM** (a station's,
+  id its POI: its name, its faction and `rep SPK` are the station's;
+  `st_ttop[3]` = SIDE). One talk a banning faction - THE FEDS, MERIDIAN,
+  GORSE CO, THE ORG, THE KLANG (SCALLYWAGS have none) - each: ASK, three
+  GREETs, OFFER, DEAL, FLUSH, STING, and a faction table `rrtk_fbak`
+  (`RRTK_FTABLES`, 6 bytes) naming its ASK node. The shape, first draft
+  (THE FEDS'; the owner edits the words):
+
+      node ASK     A LOADER CHIEF WIPES HIS HANDS. 'ASKING WHAT, EXACTLY?'
+      choice WHO BUYS WHAT CAN'T BE SOLD? : canlearn back here; learn back here -> TOLD
+      choice NOTHING. -> END
+      node TOLD    HE LOOKS AT THE CAMERAS, THEN AT YOU.
+      choice FOLLOW HIM : ifback -> GREET1        (greyed NO ONE HERE)
+      choice LEAVE IT -> END
+      node GREET1  A CUSTOMS CLERK WITH A SIDELINE LOCKS THE DOOR. 'QUICKLY.'
+      choice SHOW THE GOODS : iflot 1 -> OFFER    (greyed NOTHING THEY BUY)
+      choice WRONG DOOR -> END
+      node OFFER   'SMALL LOTS ARE QUIET LOTS. THE BIG ONES GET NOTICED.'
+      choice ONE UNIT : backroom 1 STING FLUSH -> DEAL
+      choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+      choice THE LOT : backroom 0 STING FLUSH -> DEAL
+      choice NOT TODAY -> END
+      node DEAL    {1} UNITS. {0} CR, COUNTED TWICE. 'WE NEVER MET.'
+      choice ANOTHER LOT : iflot 1 -> OFFER
+      choice LEAVE -> END
+      node FLUSH   'A BUYER'S BEEN WAITING ON THESE.' {0} CR FOR {1}. MORE THAN FAIR.
+      choice ANOTHER LOT : iflot 1 -> OFFER
+      choice LEAVE -> END
+      node STING   SHE STANDS. TWO OFFICERS IN THE DOORWAY. {1} UNITS, EVIDENCE. THE FINE IS {0} CR.
+      choice PAY {0} CR : ifcr $0; takecr $0 -> END
+      choice BILL ME : debt $0 -> END
+
+  **The voices** (each faction's three GREETs and its STING carry it, and
+  every OFFER hints at the risk - the lot's size and how watched the
+  place is): THE FEDS a customs clerk with a sideline (*"quickly"*);
+  MERIDIAN a guild assessor who "reclassifies" a cargo for a fee
+  (*"paperwork is the risk, not the goods"*); GORSE CO a shift foreman
+  behind the gas lockers (*"site safety walks this deck at the change"*);
+  THE ORG loss prevention's own buyback desk, smooth and receipted
+  (*"we audit our sellers"*: its sting is an audit); THE KLANG the
+  mead-warden's cousin, who buys bootleg to keep it out of the halls
+  (*"if the warden asks, you brought honey"*). A STRICT system's GREETs
+  may add a mod-free line of nerves; nothing in the words changes the
+  odds, which are the table's.
+  **Asking may cost**: a content option, not proposed as code - the ASK
+  node's first choice as a roll `roll 224 -> TOLD` / `roll 32 [+32 iflaw
+  3] : scan TAKEN -> TAKEN` (asking the wrong man at a STRICT dock).
 - **Smuggling missions** carry REAL goods, no new crate kind: step 1
   `give BOOTLEG 5` (`room` first), the DELIVER step to a back-room node
   (`rrmsn` places by faction, as `FUTURES CONTRACT`'s `faction KLANG
-  DOCK`), its talk `has BOOTLEG 5; take BOOTLEG 5` and the pay; seized on
-  the way, the player buys more where legal or takes `I LOST IT` (`mstep
+  DOCK`), its talk `has BOOTLEG 5; take BOOTLEG 5` and the pay - a
+  mission's buyer is a contact, not a back room's roll; seized on the
+  way, the player buys more where legal or takes `I LOST IT` (`mstep
   fail`). A mission crate stays never-lost (20.15).
 - **Bribes**: authored V1 and a roll with `[+D ifrep F N]` and `[-D iflaw
   3]` mods - no op.
 
-**Ops content needs**: `scan`, `ifcontra`, `iflaw` (28.11.7); everything
-else exists (`roll`, `rep`, `track`, `debt`, `fight`, `leave`, `dock`,
-`give`/`take`/`has`/`room`, `fitted PRIESTHOLE`).
+**Ops content needs**: `scan`, `ifcontra`, `iflaw` (28.11.7), `ifback`,
+`iflot`, `backroom` (28.11.7) and the `back` KIND of `learn`/`canlearn`
+(28.11.3); everything else exists (`roll`, `rep`, `track`, `debt`,
+`fight`, `leave`, `dock`, `give`/`take`/`has`/`room`, `fitted
+PRIESTHOLE`).
 
 #### 28.11.13 THE HOST CHECKS (`rrship.py tradecheck`'s contraband arms)
 
-- **The roles** (galaxies 1-2,000): no contraband good DEMANDED at a
-  station whose faction does not ban it; none PRODUCED or RESOLD at one
-  whose faction does; every banning station has stock 0 of it; in a node
-  that demands one, no station has stock of it (28.3, now for
-  contraband by construction). Red arms: the DEMANDS ban test off, the
-  PRODUCES legality test off - each must fail.
-- **Rule 3 over thirteen goods**, the back room's TRADES bid included.
+- **The roles** (galaxies 1-2,000): no open bid and no stock for a
+  contraband good at a station whose faction bans it; none PRODUCED or
+  RESOLD at one whose faction bans it; no back room at a station whose
+  faction bans nothing; in a node with a back room buying a good, no
+  station produces, resells or stocks it (28.11.3's rules). Red arms:
+  the PRODUCES legality test off, and the back room's node exclusion
+  off - each must fail.
+- **Rule 3 over thirteen goods**, every surface market (28.12) counted as
+  a seller.
+- **THE BACK ROOM'S ODDS**: over galaxies 1-2,000 the share of banning
+  stations with a back room, by law, equals `BR_ODDS[law]` (+ `BR_FAC`) /
+  256 within 2/256; over (node, POI, jumps, `net`) the share of STINGS
+  equals S / 256 within 1/256 for every law and lot (20.14's counting).
+- **EVERY SALE A GAMBLE, IN A BAND** (the owner's answer 2): the expected
+  value a unit of a back-room sale (`backroom_ev`: flush, deal and sting
+  weighted, the fine counted, the NEED fresh and after a stack), for
+  every law 0..3, lot 1..5, wanted or not, lies inside **`BR_EV` 75-175%
+  of VALUE** - against an ordinary good's legal DEMANDS sale at 125
+  (`BID_D`, 28.4); **one unit into LAX space pays more than 125, a full
+  stack into STRICT space less**; the EV never rises with the law or the
+  lot (monotone); and **the sting rate is at least `BR_STING_MIN` 16/256
+  (6%) and at most `BR_STING_MAX` 96/256 everywhere** - never a sure
+  thing, never a coin toss. Red arms: `BR_LOT` 0 (the lot's monotonicity
+  fails) and `BR_STING` 0 at LAWLESS (the floor fails).
+- **LYING LOW**: after every sting `ifback` is false at that station for
+  the rest of `rrship`'s simulated run, until its record is dropped (red
+  arm: the `RRFS_LOW` write off).
 - **The SMUGGLER policy** (`economy_table`'s `smuggle`: buy where made,
-  carry to the nearest back room, with and without a PRIESTHOLE, the
-  dock odds and fines as `contra_find` and the dock draw give them):
-  credits a lane inside `SMUGGLE_TARGET` (*proposed* 150-400 CR a lane
-  early, 300-800 late, the fuel included); **unhidden into STRICT space
-  loses on average** (EV < 0) and **hidden pays** - so the PRIESTHOLE is
-  the difference; unhidden into LAX space pays.
+  carry to the nearest KNOWN back room, sell a stack in single units or
+  whole as the policy says, with and without a PRIESTHOLE, the dock odds,
+  the stings and the fines as `contra_find`, the dock draw and
+  `backroom_sale` give them): credits a lane inside `SMUGGLE_TARGET`
+  (*proposed* 150-400 CR a lane early, 300-800 late, the fuel included);
+  **unhidden into STRICT space loses on average** (EV < 0) and **hidden
+  pays** - so the PRIESTHOLE is the difference; unhidden into LAX space
+  pays.
 - **The dock draw**: over (node, POI, jumps) the share scanned equals
-  `DOCK_ODDS[law]` / 256 within 1/256 (the roll's counting, 20.14).
+  `DOCK_ODDS[law]` / 256 within 1/256 (the roll's counting, 20.14) - and
+  with 28.11.16's standing term, `DOCK_ODDS[law] + SCAN_STAND x deficit`.
 - **The hidden cell**: `hidden_cell` is a base-mask cell of every class,
   never a PANNIER cell; `hold_surrender`, `breach_run`, `pinch`, `lose`
-  and `contra_find` never touch it (red arm: each with the skip off).
+  and `contra_find` never touch it (red arm: each with the skip off);
+  `backroom`'s lot takes it LAST.
 - **The talks**: `rrtalk --check` (28.11.7); `--selfcheck` plays `scan`
-  against `scan_apply`; the floor `REP_BAR` + 2 (red arm: no floor bars a
-  faction after three STRICT scans).
-- **The guest equals the host**: `t_regulus_stn` (the three ops, the
-  swap, the cells' `*` and `HID`, the skips), `t_regulus_drop` (the
-  breach), `t_regulus_ship` (the roles), `regulus-hold-exact`.
+  against `scan_apply` and `backroom` against `backroom_sale`; the floor
+  `REP_BAR` + 2 (red arm: no floor bars a faction after three STRICT
+  scans).
+- **The guest equals the host**: `t_regulus_stn` (the six ops, the swap,
+  the cells' `*` and `HID`, the skips, the menu's back-room row in its
+  four states, `RRFS_LOW`), `t_regulus_drop` (the breach),
+  `t_regulus_ship` (the roles, `back_room`), `regulus-hold-exact`.
 
-#### 28.11.14 The knobs (`rrship.CONTRA`, `FAC_LAW`; all host-side)
+#### 28.11.14 The knobs (`rrship.CONTRA`, `FAC_LAW`, `BACKROOM`; all host-side)
 
 | knob | proposed |
 |---|---|
 | the contraband goods, bans, makers, wanters | 28.11.2's table |
 | `FAC_LAW` MER, GOR, SCW, FED, ORG, KLA | 2, 1, 0, 3, 1, 1 (+1 FEDS a secondary, -1 tier <= 1) |
 | `DOCK_ODDS` by law | 0, 40, 96, 160 /256 |
-| `FINE_PCT` by law | -, 40, 60, 80 (% of VALUE, to 10) |
-| `SCAN_REP` by law, its floor | 0, -1, -1, -2; `REP_BAR` + 2 |
-| `BID_DC` (DEMANDS, contraband) | 160, -6 a unit, floor 110 |
+| `SCAN_STAND` (28.11.16) | 12 /256 a point of standing below 0, the sum at most 255 |
+| `FINE_PCT` by law | -, 40, 60, 80 (% of VALUE, to 10; a LAWLESS sting fines at LAX's) |
+| `SCAN_REP` by law, its floor | 0, -1, -1, -2 (a LAWLESS sting at LAX's); `REP_BAR` + 2 |
+| `BR_ODDS` by law; `BR_FAC` | 208, 160, 96, 48 /256; THE ORG +32, THE FEDS -16, else 0 |
+| `BR_PAY`, its fall and floor; `BR_WANT` | 150% of VALUE, -6 a unit of NEED, 100; +20 a wanted good |
+| `BR_STING` by law; `BR_LOT` | 16, 24, 40, 56 /256; +6 a unit past the first |
+| `BR_STING_MIN`, `BR_STING_MAX` | 16, 96 /256 |
+| `BR_FLUSH`; `BR_FLUSH_PCT` | 48 /256; +60 points a unit |
+| `BR_EV` (the check's band) | 75-175% of VALUE a unit |
 | `STOCK_C` (a legal TRADES station's contraband) | 0 |
 | `PRH_VALUE`, `UF_FENCE` | 900; SCALLYWAGS OUTFIT only |
 | `SMUGGLE_TARGET` | 150-400 / 300-800 CR a lane |
+
+`BID_DC` (160, -6, 110: the old "always DEMANDS in the back room") is
+RETIRED by the owner's answer 2; `BR_PAY` and the roll replace it.
 
 #### 28.11.15 What it costs, and where it lands (estimates)
 
 | module (slot, idle today) | what | bytes |
 |---|---|---|
-| SCR (M3, 625; ~750 after C1's KB) | `law_level` (~45), `contra_find` (~70) behind the price engine's export row (one copy, STN far-calls it), the dock gate in `nv_dstn` (~60), the breach's skip (~20), the roles' contraband rules and `BID_DC` (~70), the goods' VALUE/flags/ban bytes the engine already holds (+~12) | **~+280**: inside the KB C1 grows M3 by |
-| STN (M4, 945; ~605 after C1) | `ifcontra`, `iflaw` (~25), `scan` (~120), the hidden cell's skips in `takecargo`/`ifcargo`/`pinch`/`lose` (~35), the dashed frame (~100: the band's wider gap, four puts), `HID` and `*` (~35), `H`'s swap (~70), the detail line's and panel's words (~90), `st_dnote`'s CLEAN (~15), three item rows (60) | **~+550**: about the idle C1 leaves - **the slot may cross 58 -> 59 KB** (`rrbudget: M4` decides; the segment, WATCHED, ~58.8 -> ~59.3 KB of 64) |
+| SCR (M3, 625; ~750 after C1's KB) | `law_level` (~45), `contra_find` (~70) and `back_room` (~50) behind the price engine's export row (one copy, STN far-calls them), the dock gate in `nv_dstn` (~60) and its standing term (~15, 28.11.16), the breach's skip (~20), the roles' contraband rules and the back room's node exclusion (~60), the goods' VALUE/flags/ban bytes the engine already holds (+~12), INTEL's `BACK ROOM` (~25) | **~+360**: inside the KB C1 grows M3 by |
+| STN (M4, 945; ~605 after C1) | `ifcontra`, `iflaw` (~25), `scan` (~120), the hidden cell's skips in `takecargo`/`ifcargo`/`pinch`/`lose` (~35), the dashed frame (~100: the band's wider gap, four puts), `HID` and `*` (~35), `H`'s swap (~70), the detail line's and panel's words (~90), `st_dnote`'s CLEAN (~15), three item rows (60) | **~+550** |
+| STN: THE BACK ROOM'S HOOK (the roll and the sting) | `ifback` (~20), `iflot` (~35), `backroom` (~170: the lot's cell ~35, the bids through the engine ~30, the draw ~25, the deal ~30, the sting through `scan`'s shared seizure ~15, `RRFS_LOW` ~10, the said lines ~25), speaker kind 3 and `st_ttop`'s SIDE (~10), the `back` KIND and its said word (~10), the MENU's row in four states (~50), the SELL panel's four phrases in place of the retired `BACK ROOM` bid (~+30) | **~+325** - the talk itself is CONTENT, not STN code |
+| STN in all | | **~+875: the slot crosses 58 -> 59 KB, as the owner accepted** (`rrbudget: M4`; the segment, WATCHED, ~58.8 -> ~59.6 KB of 64). With 28.12's surface market (~+200) it may cross 59 -> 60 KB: see 28.12.10 |
 | the station core (in STN) | `UF_FENCE`'s pick | ~+15 |
-| NAV, FLT, SHL, SND, R3D | - | 0 |
+| NAV | `IN_BACK` taken as a KIND by `in_resolve` | ~+5 |
+| FLT, SHL, SND, R3D | - | 0 |
 | THE TABLES (the ART) | three icons | +96 of 107 free (11 left) - *or* GUN PARTS and HOT GOODS share existing icons (MUNITIONS', LUXURIES'), +32 |
-| the topic store / `REGULUS.ENC` | CUSTOMS (~+500 packed); `ENCPATR` re-authored, `ENCPATM`, `ENCPATO`, `ENCSMUG`, a smuggling mission or two (~+2 KB) | data, read on demand |
+| the topic store / `REGULUS.ENC` | CUSTOMS (~+500 packed); THE SIDE TOPIC - five back-room talks, ~10 nodes each (~4.5 KB of source, ~+2.5 KB packed; one topic, under the window's 8,704 when opened); `ENCPATR` re-authored, `ENCPATM`, `ENCPATO`, `ENCSMUG`, a smuggling mission or two (~+2 KB) | data, read on demand |
 
 - **Save: 0 bytes.** The law is derived, the hidden cell is the class's,
   the dock draw is a hash of saved state, standing and the debt exist;
-  REGULUS.SAV stays C1's v17. *(A scan cooldown was considered and is
-  not needed: the dock draw's key holds the jump.)*
-- **Run RAM: 0** (STATE unchanged; STN's bss +~6 for the find's result,
-  `STOCK_N`'s three rows more).
-- **Versions**: **`RR_ABI` +1** (the ops 16h, 17h, 45h; `ITF_CONTRA`'s
-  meaning and the ban byte; `UF_FENCE`; `RRSL_SCAN`; the item rows) -
-  one bump with C1's if they land together. **No `RR_SIMVER`**: a
-  seizure in flight is `takecargo`'s `RRSL_PSTAT` / `EVT_PSTAT` path, and
-  the breach's choice is SCR's outside the tick (19.5.1); no recording
-  flies a PRIESTHOLE today (C1 confirms by census; one that did would be
+  **a back room's existence is derived** (`back_room`), **its being KNOWN
+  is the intel byte's reserved bit 4** (`IN_BACK`), **its lying low the
+  station record's spare bit** (`RRFS_LOW`), and a sale's draw keys on
+  the trade record that exists; REGULUS.SAV stays C1's v17. *(A scan
+  cooldown was considered and is not needed: the dock draw's key holds
+  the jump.)*
+- **Run RAM: 0** (STATE unchanged; STN's bss +~8 for the find's result
+  and the lot's cell, `STOCK_N`'s three rows more).
+- **Versions**: **`RR_ABI` +1** (the ops 16h-19h, 45h, 46h; `ITF_CONTRA`'s
+  meaning and the ban byte; `UF_FENCE`; `RRSL_SCAN`; `RRTB_SPK` 3;
+  `IN_BACK`; `RRFS_LOW`; the item rows) - one bump with C1's if they land
+  together. **No `RR_SIMVER`**: a seizure in flight is `takecargo`'s
+  `RRSL_PSTAT` / `EVT_PSTAT` path, a back room is a dock's, and the
+  breach's choice is SCR's outside the tick (19.5.1); no recording flies
+  a PRIESTHOLE today (C1 confirms by census; one that did would be
   re-made). **No `GENVER`, no `GALVER`**: the items are appended and the
-  roles are C1's pure functions (once C1 retires the stock's `goods`
-  draws, 28.9, adding goods moves no station's picks; landed before
-  that, every station's weapon and utility picks move, as 19.18.16's
-  did).
+  roles and back rooms are pure functions (once C1 retires the stock's
+  `goods` draws, 28.9, adding goods moves no station's picks; landed
+  before that, every station's weapon and utility picks move, as
+  19.18.16's did).
 - **kern_mega**: nothing of its own; `regulusmega` in the final pass.
 
 **Where it lands**: C0 the host model (goods, bans, law, the find, the
-roles' rules, the hidden cell's skips in the reference, `tradecheck`'s
-arms); **C1** the guest's engine half (SCR: law, find, dock gate, breach
-skip, roles), STN's three ops and skips, the HOLD VIEW (the dashed frame,
-`HID`, `*`, `H`) - the view lands WITH the hidden cell, never after it;
-**C2** the words (panel, popup, INTEL, `LAW` on the scan line), the
-content (28.11.12) and the balance pass with `SMUGGLE_TARGET`.
+roles' rules, the back room and its sale, the hidden cell's skips in the
+reference, `tradecheck`'s arms); **C1** the guest's engine half (SCR:
+law, find, back room, dock gate, breach skip, roles), STN's six ops and
+skips, the menu's back-room row, the HOLD VIEW (the dashed frame, `HID`,
+`*`, `H`) - the view lands WITH the hidden cell, never after it; **C2**
+the words (panel, popup, INTEL, `LAW` on the scan line), the content
+(28.11.12, the SIDE topic among it) and the balance pass with
+`SMUGGLE_TARGET` and `BR_EV`.
+
+#### 28.11.16 STANDING AS THE LAW'S INPUT (PLANNED; the owner's audit decision)
+
+The owner's audit decision (2026-12-11, being built as a separate
+change - docs/reports/REGULUS-UNWIRED-AUDIT-2026-12-11.md item 5):
+**killing a CIVIL ship lowers standing with its faction** (`RRRN_STAND`,
+24.10). This section does not build that; it takes the standing as an
+INPUT. Today a faction's standing already moves its prices and turns its
+HOLD encounters hostile (23.16.2.1); with the change, a pilot who shoots
+a faction's freighters is a pilot that faction's law watches.
+
+**The hook, proposed**: a LAWFUL faction (`FAC_LAW` of 1 or more) scans
+a pilot it dislikes more often -
+
+    odds = min(255, DOCK_ODDS[law] + SCAN_STAND x max(0, -standing[f]))
+
+at the docking scan (28.11.6's draw, `f` the station's faction;
+`SCAN_STAND` 12 a point: at -5, +60/256), SCR ~+15, a pure function of
+saved state as the draw is. A faction's PATROLS take it through content,
+no code: their talks' rolls already take `[-D ifrep F N]` mods (a bribe
+refused by a faction you have wronged), and a patrol record's encounter
+weight is the content's. *Not proposed*: the back room's sting odds by
+standing (the fixer is not the law); a patrol encounter weight scaled by
+standing in NAV's pick (~+30 NAV, a new record flag) - the content's
+`ifrep` covers it first. The value is the balance pass's, once the CIVIL
+change has landed and its standing deltas are known.
+
+### 28.12 SURFACE MARKETS: landing on a settled planet (PLANNED - the owner's LAND decision of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `settled`, `surface_rec`, `surface_market`; `tools/rrnav.py` `offer_text`; `tools/rrenc.py` `place_class`)
+
+**Status: PLANNED (2026-12-11).** Part of the trade work, waves C1-C2
+(29.2). It amends 23.5.1 (a planet's place class) and 23.13.5 (the LAND
+offer) where marked there, and closes
+docs/reports/REGULUS-UNWIRED-AUDIT-2026-12-11.md item 4. Every number is
+a STARTING value (28.12.9). The gas giant's half of the same decision -
+skimming for SUB fuel - is fuel's, 27.12.
+
+#### 28.12.1 The owner's decision, and what is true today
+
+The owner (2026-12-11), of the LAND offer that leads nowhere: **(a)
+settled planets become SURFACE MARKETS** in the trade rework - landing
+opens a market that sells the goods the planet PRODUCES (28's PRODUCES
+role, the cheapest price), on STN's market screen with the planet
+treated as a station for the market, **but it must not talk like a
+station**: its greetings, labels and notes are a planet-side
+settlement's (a landing field, a colony market, growers and miners), not
+a dockmaster's. **(b)** gas giants are SKIMMED for SUB fuel (27.12).
+**(c)** a planet with nothing else to do still triggers EVENTS; a settled
+planet or a gas giant does not double up with an encounter (28.12.7).
+
+**As built**: `rrgal.generate` gives a planet `IA_SCAN if r >= 80 or
+chance(128) else IA_LAND` - every GIANT (the third `PLANET_CLASSES` row,
+radius 80-120) `IA_SCAN`, about half the ROCKS (10-24) and WORLDS (30-60)
+`IA_LAND`. NAV offers `ENTER:LAND <NAME>` at an `IA_LAND` planet; Enter
+opens mode DOCK's placeholder, `LANDING NOT YET AVAILABLE`
+(`rrnavp3.inc`, `nv_iatext`). 23.13.5 left it standing. A planet is a
+NOTHING TO DO place for the arrival roll (23.5.1: 205/256).
+
+#### 28.12.2 WHICH PLANETS ARE SETTLED: derived, no save byte, no GENVER
+
+    settled(node, poi) = the POI is a PLANET with IA_LAND
+                         and the node has a market (a station with one)
+                         and hi(mix(sysseed, poi ^ 5354h ('ST'))) < SETTLE_ODDS[class]
+
+`SETTLE_ODDS`: a WORLD 192 (75%), a ROCK 96 (38%). The record's `IA_LAND`
+byte is untouched (no `GENVER`): the predicate reads it. A node without
+a market has no economy to sell from (28.3), so its planets are never
+settled. **An `IA_LAND` planet that is not settled offers NOTHING**: the
+LAND offer's predicate (NAV) tests `settled` - the audit's item 4 fixed
+without moving a galaxy byte - and the planet is a NOTHING TO DO place,
+as an `IA_SCAN` one is. How many a system has is C0's to measure
+(28.12.8) - by the halves above, *estimated* around one a system with a
+market. `settled` is SHARED SOURCE (`rrsurf.inc`, %included by
+NAV, SCR and STN as `rrstnrec.inc` is: ~40 bytes held three times, below
+the cost of a far call's plumbing in NAV, which has no export row to
+SCR's engine - 3.1's ratchet is about code that can be shared once, and
+this is a hash and a compare).
+
+#### 28.12.3 WHAT A SURFACE MARKET OFFERS, and what it does not
+
+- **It SELLS the node's PRODUCES goods** (28.3: 1-2 goods from the
+  primary's MAKES), at the PRODUCES ask, **`ASK_P` 70** of VALUE at the
+  system's level with its own `vary_g` (+-3, the planet's own seed), from
+  a smaller stock: **`SURF_STOCK` 8 + 0..3**, restocking **`SURF_RESTOCK`
+  2 a lane**. The planet's KIND picks the WORDS, not the goods (28.12.6):
+  a world's colony selling ORE dug out of its hills, a rock's camp selling
+  FOOD from its domes. *Rejected: goods by planet kind* - a second
+  PRODUCES list a planet would make 28.3's exclusions (no node demands
+  what it produces) per planet, and a planet producing a good its node
+  DEMANDS would break rule 3 at once.
+- **It BUYS NOTHING** (recommended). A seller at `ASK_P` adds no in-system
+  loop - 28.4's bound is `max BID - min ASK`, and its ask is the
+  PRODUCES station's own - whereas a buyer at DEMANDS would double the
+  system's DEMANDS cap and a TRADES buyer adds nothing a station does not
+  already offer; and a growers' market selling its crop off the field is
+  the voice the owner asked for. The SELL side reads `THEY SELL, THEY
+  DON'T BUY` (one line in place of the hold's grid). *The alternative*:
+  buys at the TRADES bid (84) like any station - ~+20 STN, harmless to
+  rule 3, and a second place to unload salvage; not proposed.
+- **No jump fuel** (27's stock is a STATION's, and STRANDING's (A), 27.7,
+  counts stations - a planet selling fuel would move the guarantee 27.6
+  builds per node), **no OUTFIT, no REPAIR, no YARD, no MISSIONS board**
+  (a station's industry and its law), **no back room and no docking scan**
+  (a landing field has no customs: 28.11.6's gate is a STATION's). The
+  record's services are MARKET alone.
+- **Contraband**: only a good the node PRODUCES (so legal at its
+  producing station, 28.11.3 rule 1) AND the PRIMARY does not ban (the
+  settlement lives under the system's holder). A world in SCALLYWAGS space
+  sells BOOTLEG; one in FEDS space never does.
+
+#### 28.12.4 Its place in 28's model
+
+- **A market for rule 3** (28.4): `tradecheck` counts every surface market
+  as a SELLER at its ask; since that ask is `ASK_P` +- `vary_g` and it
+  buys nothing, the bound is unchanged.
+- **Stock and need**: its own TRADE RECORDS (28.5), keyed (node, the
+  planet's POI, good) exactly as a station's - byte 1's POI nibble holds
+  any POI - so `trade_get`/`trade_put`, the recovery and the rotation are
+  the same code. `TR_DROP_MAX`'s check counts them (16 records shared).
+- **Not in the MARKET KEY** (21.15.4: three stations' POIs, no room) and
+  not in `run_mkind`: INTEL's `SELLS` already names the node's PRODUCES
+  goods at the PRODUCES price, and the surface market sells the same goods
+  at the same role price. With `IN_STATS` the system's facts may say
+  `SETTLED 1` (a fact line's word, C2, ~10 SCR); not proposed as more.
+- **The place record**: the planet's RUN RECORD (19.18.10, node and POI)
+  carries `RRFS_GREET` - landed on this run - so the greeting is once a
+  run, as a station's hail; the fuel nibble is unused at a planet.
+
+#### 28.12.5 LANDING: from the offer to STN's market
+
+- **The offer** (NAV, `rrnav.offer_text`): `ENTER:LAND <NAME>` only at a
+  SETTLED planet, under `DOCK_SPEED` inside the planet's offer range (the
+  `IA_LAND` row's, unchanged), out of contact, and **not while an
+  encounter's ship holds there** (`NE_STATE` 3: 23.13.5's note - the ship
+  first).
+- **Enter** (SCR): `nv_dstn`'s path, generalised as `nv_dland` - the
+  link's `RRSL_STN` the planet's POI, a new bit **`RRSL_LAND`** in the
+  station request's byte (beside 28.11.6's `RRSL_SCAN`), mode STATION; no
+  docking scan. Not yet landed this run (`sr_find`'s `RRFS_GREET` clear):
+  the GREETING talk first (28.12.6), whose `dock` lands; else straight to
+  STN.
+- **STN** (`st_dock` with `RRSL_LAND`): a SURFACE RECORD in place of the
+  station record (`st_srec` -> `surface_rec`: the planet's name, the
+  services MARKET alone, the faction the node's primary, the kind COLONY
+  or CAMP by the planet's class) - so the MENU shows `MARKET` and `LIFT
+  OFF` (LEAVE's row, its word), and the market page is 28's, its BUY tab
+  the node's PRODUCES goods and its SELL tab the one line of 28.12.3.
+  LIFT OFF is LEAVE: the station's undock, back to the flight beside the
+  planet.
+
+#### 28.12.6 The words: a settlement's voice, not a station's
+
+**The greeting** - a new speaker kind, **`RRTB_SPK` 4, A SETTLEMENT** (id
+its POI), whose topic is **`SIDE`** (28.11.12's, beside the back rooms;
+`st_ttop[4]`): three greetings a KIND by the planet's hash (21.3's rule),
+each one page, `SEE WHAT THEY HAVE` (`dock`) or `LIFT OFF` (END). First
+drafts, the owner edits the words:
+
+| kind | greetings (first lines) |
+|---|---|
+| COLONY (a world) | *A FIELD MARSHAL WITH TWO ORANGE PADDLES WAVES YOU DOWN BETWEEN THE IRRIGATION LINES.* / *THE CO-OP'S TALLY-WOMAN MEETS YOU AT THE RAMP WITH A SLATE AND MUD TO HER KNEES.* / *KIDS RUN THE LENGTH OF THE STRIP. SOMEONE HAS PAINTED "WELCOME" ON A GRAIN SILO.* |
+| CAMP (a rock) | *THE PIT BOSS DOESN'T LOOK UP FROM THE ASSAY. 'PAD THREE. DON'T PARK ON THE CABLES.'* / *DUST EVERYWHERE. A HAULER CREW STOPS EATING TO WATCH YOU LAND.* / *THE CAMP'S ONE LIGHT IS ON THE SCALES. A HAND-LETTERED SIGN: CASH, NO CREDIT, NO ARGUMENTS.* |
+
+**The labels** (STN's words, a table by KIND, `SURF_WORDS`):
+
+| where | a station says | a COLONY says | a CAMP says |
+|---|---|---|---|
+| the head | the station's name and kind | `<NAME> LANDING FIELD` | `<NAME> MINING CAMP` |
+| the market's title | `MARKET` | `COLONY MARKET` | `CAMP STORES` |
+| the role word (28.7) | `MADE HERE` | `GROWN HERE` | `DUG HERE` |
+| out of stock | `SOLD OUT` | `ALL GONE` | `ALL GONE` |
+| LEAVE | `LEAVE` | `LIFT OFF` | `LIFT OFF` |
+| the dock note | `DOCKED AT <NAME>` | `LANDED: <NAME>` | `LANDED: <NAME>` |
+| the SELL tab | the hold's grid | `THEY SELL, THEY DON'T BUY` | the same |
+
+Every word inside the cells its station counterpart already has on
+Hercules' 64 (the widest, `THEY SELL, THEY DON'T BUY`, 25).
+
+#### 28.12.7 ENCOUNTERS: what has a verb is SOMETHING TO DO (amends 23.5.1)
+
+The owner's rule - *encounters are for places that do not have anything
+else* - already has its mechanism: 23.5.1's place classes. **A SETTLED
+planet and a GAS GIANT (27.12) become SOMETHING TO DO** (`ODDS_SOMETHING`
+26, a station's and a belt's 10.2%) instead of NOTHING TO DO (205,
+80.1%); **an unsettled planet - rock or world, `IA_LAND` or `IA_SCAN` -
+stays NOTHING TO DO**, today's behaviour exactly. `rrenc.place_class`
+(and NAV's) asks `settled` and the giant test (~+25 NAV): a pure function
+as the roll is (23.5.2). So a settled planet or a giant does not double
+up as an event place - its odds fall to the station's - and the LAND
+offer waits while an encounter's ship holds there (28.12.5). *The
+alternative*: odds 0 at those two (never an event there) - one more
+class, ~+10; not proposed, because a station already shows the 10% is
+the project's answer for a place with a verb. `ENCSURV`'s PLANET class
+is unchanged: it meets its ship mostly at unsettled planets.
+
+#### 28.12.8 THE HOST CHECKS (`rrship.py tradecheck`'s surface arms; `rrenc`'s)
+
+- **Settling**: over galaxies 1-2,000 the settled share of `IA_LAND`
+  worlds and rocks in a node with a market equals `SETTLE_ODDS[class]` /
+  256 within 2/256; no settled planet in a node without a market; no
+  giant settled.
+- **The offer**: `rrnav.offer_text` offers LAND at every settled planet
+  and at no other planet (red arm: the predicate off offers LAND at an
+  unsettled `IA_LAND` planet - what the audit found).
+- **The market**: a surface market sells only goods its node PRODUCES,
+  never one the primary bans, at `ASK_P` +- `vary_g`; buys nothing; its
+  services are MARKET alone; rule 3 holds with every surface market
+  counted as a seller (red arm: a surface ask of 50 must fail rule 3).
+- **The classes**: `rrenc.place_class` puts settled planets and giants in
+  SOMETHING TO DO and every other planet in NOTHING TO DO; the arrival
+  share at each equals its odds within 1/256 (`t_regulus_enc`).
+- **The guest equals the host**: `t_regulus_stn` (the surface record, the
+  words by kind, sell-only), `regulus-dock` (a landing on the glass:
+  CGA, Hercules first, EGA, VGA), `regulus-event` (no LAND offer while a
+  ship holds), `regulus-enc-exact`.
+
+#### 28.12.9 The knobs (`rrship.SURF`; all host-side)
+
+| knob | proposed |
+|---|---|
+| `SETTLE_ODDS` WORLD, ROCK | 192, 96 /256 (a GIANT never) |
+| the surface ask | `ASK_P` 70 +- `vary_g` 3 |
+| `SURF_STOCK`, `SURF_RESTOCK` | 8 + 0..3 units; 2 a lane |
+| `SURF_BUY` | none (the alternative: TRADES' 84) |
+| the place class of a settled planet, a giant | SOMETHING TO DO (26 /256) |
+
+#### 28.12.10 What it costs, and where it lands (estimates)
+
+| module (slot) | what | bytes |
+|---|---|---|
+| NAV (M2) | `settled` (shared `rrsurf.inc`, ~40), the LAND offer's predicate with the ship's hold test (~20), `place_class`' two tests (~25) | **~+85** |
+| SCR (M3) | `settled` (~40), `nv_dland` and `RRSL_LAND` (~50), the scan's `SETTLED` fact word (~10) | **~+100** |
+| STN (M4) | `settled` (~40), `surface_rec` (~60), the MENU's LIFT OFF and the services' filter (~15), sell-only (~25), `SURF_WORDS` and the head (~70), speaker kind 4 (~5) | **~+215** |
+| FLT, SHL, SND, R3D, VID | - | 0 |
+| `REGULUS.ENC` (the SIDE topic) | six greetings (~+600 packed) | data |
+
+- **STN in all**: with 28.11's ~+875 (58 -> 59 KB, accepted), 28.12's
+  ~+215 puts the segment at **~59.8 KB of 64** - the slot **may cross 59
+  -> 60 KB**, past what the owner accepted. `rrbudget: M4` decides at C1;
+  if it crosses, it goes to the owner in bytes before it is taken, with
+  the cuts on the table (the SELL line folded into `NOT BUYING` ~-20, the
+  kind's words to one table of COLONY words ~-35, `settled` as an export
+  of SCR's ~-25).
+- **Save: 0 bytes.** Settling is derived; the greeting is the place
+  record's `RRFS_GREET`; stock and need are trade records that exist.
+- **Run RAM: 0.**
+- **Versions**: **`RR_ABI` +1** (`RRSL_LAND`, `RRTB_SPK` 4, the surface
+  record's kind) - one bump with C1's. **No `GENVER`** (the record's
+  `IA_LAND` untouched), no `GALVER`. **`RR_SIMVER`**: the place classes
+  move which arrivals roll an event (23.5's roll is not NAV's
+  simulation draw, so no recorded tick moves; the `enc-` references are
+  re-made); a landing is a mode change as a dock is. C1 confirms by
+  census that no recording's flight is moved, else +1.
+- **kern_mega**: nothing of its own; `regulusmega` in the final pass.
+
+**Where it lands**: C0 the host model (`settled`, the surface market in
+`tradecheck`, `place_class`); **C1** NAV's offer and classes, SCR's
+landing, STN's surface record, market and words; **C2** the greetings,
+the fact word and the balance pass's `SURF_STOCK`.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
@@ -32053,13 +32656,16 @@ content (28.11.12) and the balance pass with `SMUGGLE_TARGET`.
   failure modes (27.1.6), beside the subspace event's existing ADRIFT
   (27.9, unchanged).
 - **Contraband and fuel** (28.11): the smuggler's margin (PRODUCES 70 ->
-  a back room 160, 28.11.3) is the widest in the economy and is paid for
-  in lanes; `SMUGGLE_TARGET` is written net of fuel like `TRADE_TARGET`.
+  a back room's 150, more when flush, 28.11.3) is the widest in the
+  economy, paid for in lanes, in the dock scans and in the back room's own
+  roll; `SMUGGLE_TARGET` is written net of fuel like `TRADE_TARGET`, and
+  finding a back room is itself a cost (asking, a rumour bought).
   **A scan can never strand a run**: its standing floor (`REP_BAR` + 2)
   keeps every station open, a fine is never more than the credits held,
   and nothing seized is fuel (27.7 reads none of it). 27.7's (A+), the
-  hold's sale value, counts a contraband good at the station's own bid -
-  0 at a banning station that does not buy it.
+  hold's sale value, counts a contraband good at the station's own OPEN
+  bid - 0 at a banning station, back room or not (a gamble is not a
+  sale value).
 - **Contraband and combat** (26, 28.11.7): a patrol's RUN FOR IT is a
   fight with a tracker on the hull (20.16.1) - 26's AI tiers decide it,
   and 17.8.3's interdiction is what makes running a choice with a cost.
@@ -32068,7 +32674,22 @@ content (28.11.12) and the balance pass with `SMUGGLE_TARGET`.
 - **Contraband and the hold**: the PRIESTHOLE's hidden cell (28.11.9) is
   one cell, so it caps the safe smuggle at one stack a trip (5 units of
   any of the four) - the per-lane bound 28.5 relies on, for the premium
-  goods.
+  goods. The back room's lot takes the hidden cell LAST, and a sting
+  seizes only the lot on the table.
+- **Contraband and standing** (28.11.16): killing CIVIL ships (the audit
+  decision, built separately) lowers a faction's standing, and a lawful
+  faction's docking scans then come more often (`SCAN_STAND`); its
+  patrols' bribes are refused by content's `ifrep` mods.
+- **Surface markets and trade** (28.12): a settled planet is one more
+  SELLER of its node's PRODUCES goods at the PRODUCES price - more supply
+  where the hauler starts, never a new margin (it buys nothing, rule 3
+  unchanged) - and no fuel, so 27's scarcity and STRANDING are untouched.
+- **Skimming and fuel** (27.12): a gas giant tops up SUB fuel only; jump
+  fuel stays 27's scarce, purchased unit, and the subspace event's odds
+  are unchanged.
+- **Encounters and places with a verb** (28.12.7): settled planets and
+  gas giants join stations and belts at the SOMETHING TO DO odds, so the
+  owner's rule - encounters are for places with nothing else - holds.
 
 ### 29.2 The order and its bytes
 
@@ -32079,11 +32700,12 @@ content (28.11.12) and the balance pass with `SMUGGLE_TARGET`.
 | A2 | `TIER_SCALE` and the first rebalance to the acceptance table | B2 | FLT ~+20 | - | `RR_SIMVER` +1 |
 | B0 | `lane_cost`, the node flags, `fuel_repair`, `fuelcheck`, `lane_label` (host) | A0 | host only | - | - |
 | B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(P)(A) | A1 | NAV ~+485, SCR ~+120, STN ~+15, SHL ~+40 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
-| B2 | the map's digits, the way line, the content's grants re-read in units | A2 | SCR ~+200 | - | `RR_ABI` +1 if a link cell moves |
-| C0 | roles, prices, records, `tradecheck` (host); CONTRABAND's model - the goods and bans, law, the find, the hidden cell, the smuggler policy (28.11) | after B0 | host only | - | - |
-| C1 | the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find and the dock gate in SCR, `scan`/`ifcontra`/`iflaw` and the hidden cell's skips in STN, the HOLD VIEW's dashed cell, `HID`, `*` and `H` | after B1 | SCR ~+900 +~280 (M3 28 -> 29KB), STN ~+340 +~550 (M4 58 -> 59KB likely), NAV ~+30 | v17 (+96 bytes; contraband 0) | `RR_ABI` +1 (one, shared) |
-| C2 | INTEL on roles, the detail panel's words, the balance pass; contraband's words, `LAW` on the scan line, CUSTOMS and the patrols' and smugglers' content | - | SCR ~+50 +~40, STN ~+40 (+ the words, in C1's figure) | - | - |
+| B2 | the map's digits, the way line, the content's grants re-read in units; SKIMMING a gas giant (27.12) | A2 | SCR ~+200 +~110, NAV ~+35, FLT ~+25 | - | `RR_ABI` +1 (`RRSL_SKIM`), `RR_SIMVER` +1 (the skim's tick) |
+| C0 | roles, prices, records, `tradecheck` (host); CONTRABAND's model - the goods and bans, law, the find, the BACK ROOM's roll and its sale, the hidden cell, the smuggler policy (28.11); SURFACE MARKETS' `settled`, the market and the place classes (28.12) | after B0 | host only | - | - |
+| C1 | the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find, the back room's roll and the dock gate in SCR, the six ops and the hidden cell's skips in STN, the MENU's back-room row, the HOLD VIEW's dashed cell, `HID`, `*` and `H`; SURFACE MARKETS - NAV's offer and classes, SCR's landing, STN's surface record and market | after B1 | SCR ~+900 +~360 +~100 (M3 28 -> 29KB), STN ~+340 +~875 +~215 (M4 58 -> 59KB, accepted; 59 -> 60 possible, 28.12.10), NAV ~+30 +~5 +~85 | v17 (+96 bytes; contraband and surface 0) | `RR_ABI` +1 (one, shared) |
+| C2 | INTEL on roles, the detail panel's words, the balance pass; contraband's words, `LAW` on the scan line, CUSTOMS, THE SIDE TOPIC's back rooms, the patrols' and smugglers' content; the settlements' greetings and words | - | SCR ~+50 +~40, STN ~+40 (+ the words, in C1's figure); `REGULUS.ENC` ~+2.5 KB +~0.6 KB packed | - | - |
 
 The slots that grow a KB each cost the launch claim that KB of its 26KB
-headroom (2.3): about **3KB** in all, **4KB** if contraband takes STN
-across 58 -> 59 KB (28.11.15).
+headroom (2.3): about **4KB** in all with contraband taking STN across
+58 -> 59 KB (28.11.15, the owner accepted it), **5KB** if the surface
+market takes it on across 59 -> 60 KB (28.12.10, the owner's to decide).

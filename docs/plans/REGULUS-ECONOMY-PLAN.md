@@ -22,10 +22,23 @@ contraband fully for the trade work. Make sure in inv they can see where
 the priesthole is, in the hold view."* - per-faction bans, a law level a
 system, docking scans and patrol scans, the PRIESTHOLE as a hidden cell
 that scans, pirates and breaches miss, shown in the hold view. It rides
-the trade waves C0-C2.
+the trade waves C0-C2. The owner answered its four open questions the
+same day (binding, 28.11.1): several contraband goods as designed; **the
+BACK ROOM is ROLLED and every sale there a gamble** - a high payout or a
+STING - written as a TALK (28.11.3, 28.11.7, 28.11.12); the PRIESTHOLE
+sold at SCALLYWAGS stations; STN growing 58 -> 59 KB accepted. From the
+audit: killing CIVIL ships lowers standing (built separately), which the
+law takes as an input (28.11.16).
 
-The contract is docs/REGULUS-SPEC.md **26** (combat), **27** (jump fuel),
-**28** (trade, **28.11** contraband) and **29** (how they meet and the
+The owner then decided LAND (2026-12-11): **settled planets become
+SURFACE MARKETS** selling their node's PRODUCES goods in a settlement's
+own voice (28.12, waves C0-C2); **gas giants are SKIMMED for SUB fuel**,
+limited and saved in the place record (27.12, wave B2); and planets with
+nothing else to do keep their encounters (28.12.7).
+
+The contract is docs/REGULUS-SPEC.md **26** (combat), **27** (jump fuel,
+**27.12** skimming), **28** (trade, **28.11** contraband, **28.12**
+surface markets) and **29** (how they meet and the
 order). **Everything
 below is PLANNED: no box is ticked, nothing is built.** The owner reviews
 the contract before any wave starts. This file moves to `completed/` when
@@ -153,8 +166,19 @@ after the last wave, then `test-full` once.
       drawn between the lanes and the names; a step redraws its two.
       Looked at on all three adapters, the lone Hercules (1bpp) first.
 - [ ] The content's JFUEL amounts as B0 re-read them, shipped.
+- **Skimming a gas giant (27.12):**
+- [ ] `rrship.is_giant`, `skim_take` (`SKIM_U`, `SKIM_PASSES`, the place
+      record's nibble and `RRFS_WORKED`), `rrsim.work()`'s `WORK_SKIM`
+      arm (the sub tank only - never `jfuel`), `rrnav.offer_text`'s
+      `R:SKIM <NAME>`; a recording `skim-wren-*.rrc`.
+- [ ] The guest: NAV's offer, SCR's pass (`nv_kwork`, `RRSL_SKIM`) and
+      the scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm,
+      the note `FUEL SKIMMED`; `RR_SIMVER` +1, `RR_ABI` +1.
+- [ ] The checks: `skim_take` equals the tick; a giant runs dry (red arm:
+      the WORKED write off); `jfuel` never moves (red arm).
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
-  `regulus-enc-fifty`, `regulus-talk`.
+  `regulus-enc-fifty`, `regulus-talk`; for the skim `t_regulus_nav` (the
+  replay), `regulus-salvage` (R's other targets unchanged), `regulus-fuel`.
 
 ## Wave C0 - trade on the host
 
@@ -171,20 +195,40 @@ after the last wave, then `test-full` once.
       appended (53-55): `ITF_CONTRA`, the BAN MASK in the `part` byte
       (`rrship` asserts no reader of a good's `part`), `FAC_MAKES` /
       `FAC_WANTS`, `MKT_GOODS` thirteen, `STOCK_N` 17 (28.11.2).
-- [ ] The roles' three contraband rules (PRODUCES/RESELLS where legal,
-      DEMANDS only where banned - THE BACK ROOM -, a banning station's
-      stock 0) and `BID_DC` 160 (28.11.3).
+- [ ] The roles' contraband rules (PRODUCES/RESELLS where legal, no
+      open bid or stock at a banning station, no PRODUCES/RESELLS in a
+      node whose back room buys the good) (28.11.3).
+- [ ] THE BACK ROOM: `back_room` (`BR_ODDS` by law, `BR_FAC`), its sale
+      `backroom_sale` (`BR_PAY`, `BR_WANT`, the need's fall; the draw
+      keyed on the trade record's `net`; `BR_STING` + `BR_LOT`, the
+      floor and ceiling, `BR_FLUSH`), the STING through the scan's
+      seizure, `RRFS_LOW`; the `back` KIND and `IN_BACK` (28.11.3).
 - [ ] `law_level` (`FAC_LAW`, the FEDS-secondary and the tier terms),
       `contra_find`, the fine, `DOCK_ODDS` and the dock draw (28.11.4-6).
 - [ ] `hidden_cell(cls)`; `hold_surrender`, `hold_goods`, `breach_run`,
       `pinch`, `lose` skip it (28.11.9).
-- [ ] `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `scan` 45h in the
-      reference, `--check`'s rules, `--selfcheck` against `scan_apply`
-      and the standing floor `REP_BAR` + 2 (28.11.7-8).
+- [ ] `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
+      `scan` 45h, `backroom` 46h and the KIND `back` in the reference,
+      speaker kind 3 (a back room) and the SIDE topic, `--check`'s rules,
+      `--selfcheck` against `scan_apply` and `backroom_sale`, and the
+      standing floor `REP_BAR` + 2 (28.11.7-8).
 - [ ] `tradecheck`'s contraband arms: the roles (two red arms), rule 3
-      over thirteen goods, the SMUGGLER policy against `SMUGGLE_TARGET`
-      (unhidden into STRICT loses, hidden pays), the dock draw's share,
-      the hidden cell's skips (a red arm each) (28.11.13).
+      over thirteen goods, the back rooms' share by law and the stings'
+      share by law and lot, **the EV band `BR_EV`** (one unit into LAX
+      above 125, a stack into STRICT below; monotone; the sting rate
+      inside 16-96/256 - two red arms), lying low (a red arm), the
+      SMUGGLER policy against `SMUGGLE_TARGET` (unhidden into STRICT
+      loses, hidden pays), the dock draw's share with the standing term,
+      the hidden cell's skips (a red arm each) (28.11.13, 28.11.16).
+- **Surface markets (28.12), on the host:**
+- [ ] `settled` (`SETTLE_ODDS`), `surface_rec`, the market (the node's
+      PRODUCES goods at `ASK_P`, `SURF_STOCK`, sells only), its trade
+      records; `rrnav.offer_text` offers LAND at settled planets alone;
+      `rrenc.place_class` - settled planets and gas giants SOMETHING TO
+      DO.
+- [ ] `tradecheck`'s surface arms: the settled share, the offer (red arm:
+      the predicate off), rule 3 with every surface seller (red arm), the
+      classes' shares (28.12.8).
 - Rows: host only (`t_regulus_ship`, `t_regulus_talk`).
 
 ## Wave C1 - the market on the guest (SCR's engine, STN's page, the save)
@@ -219,15 +263,34 @@ after the last wave, then `test-full` once.
       the `H` swap. **Looked at on the lone Hercules first, then CGA, EGA
       and VGA**, every class's hidden cell, the cursor on it, a breach
       beside it.
+- [ ] THE BACK ROOM on the guest: `back_room` behind SCR's export row;
+      STN's `ifback`, `iflot`, `backroom` (the lot, the draw, the deal,
+      the flush, the sting through `scan`'s seizure, `RRFS_LOW`), speaker
+      kind 3 and the SIDE topic, the `back` KIND; the station MENU's row -
+      `ASK AROUND`, `BACK ROOM`, `BACK ROOM` greyed `LYING LOW`, none; the
+      SELL panel's `BANNED HERE` and its four phrases (28.11.11).
 - [ ] `UF_FENCE`: PRIESTHOLE in SCALLYWAGS stations' OUTFIT at
-      `PRH_VALUE` 900.
+      `PRH_VALUE` 900 (the owner confirmed; credits the balance pass's).
+- [ ] The docking scan's standing term (`SCAN_STAND`, 28.11.16), once
+      the CIVIL-kill standing change has landed.
+- **Surface markets (28.12), on the guest:**
+- [ ] NAV: `rrsurf.inc`'s `settled`, the LAND offer only at a settled
+      planet and not while an encounter's ship holds (`NE_STATE` 3), the
+      place classes.
+- [ ] SCR: `nv_dland`, `RRSL_LAND`, no docking scan; the greeting on the
+      first landing (speaker kind 4, the SIDE topic).
+- [ ] STN: `surface_rec` (MARKET alone), the market selling the node's
+      PRODUCES goods, the SELL tab's one line, `LIFT OFF`, `SURF_WORDS`
+      by kind. **Looked at on the lone Hercules first, then CGA, EGA and
+      VGA.**
 - [ ] The three icons (THE TABLES: 96 of 107 free) or the shared-icon
       fallback (28.11.15).
 - [ ] `RR_ABI` +1 (with C1's if together); no `RR_SIMVER` - the census
       that no recording flies a PRIESTHOLE; REGULUS.SAV unchanged.
-- [ ] `make regulus`: SCR (~+280 more), STN (~+550 more: the slot may
-      cross 58 -> 59 KB - reported to the owner in bytes, with what each
-      part costs, before it is taken).
+- [ ] `make regulus`: SCR (~+360 more, ~+100 for the surface), STN
+      (~+875 more: 58 -> 59 KB, which the owner accepted; the surface's
+      ~+215 more may cross 59 -> 60 KB - reported to the owner in bytes,
+      with the cuts of 28.12.10, before it is taken), NAV (~+90).
 - Rows to name: `t_regulus_ship`, `regulus-dock`, `regulus-hold`,
   `regulus-hold-exact`, `regulus-intel`, `regulus-run-save`,
   `regulus-save-exact`, `regulus-slots`, `t_regulus_budget`,
@@ -235,7 +298,9 @@ after the last wave, then `test-full` once.
   the skips, the cells' marks), `t_regulus_talk`, `t_regulus_drop`
   (the breach's skip), `regulus-pod` (a breach beside the hidden cell),
   `regulus-talk` (CUSTOMS at the approach), `regulus-intercept-hail`
-  (a patrol's scan), `regulus-enc-exact`.
+  (a patrol's scan), `regulus-enc-exact`; for the surface markets also
+  `regulus-event` (no LAND offer while a ship holds), `t_regulus_enc`
+  (the classes).
 
 ## Wave C2 - INTEL and the balance pass
 
@@ -249,10 +314,19 @@ after the last wave, then `test-full` once.
       galaxy scan's `LAW <word>` (28.11.11).
 - [ ] `CUSTOMS` (HAILS); `ENCPATR` re-authored to SUBMIT / OFFER / RUN
       FOR IT; `ENCPATM`, `ENCPATO`; `PARFED` gains SUBMIT TO SCAN;
-      `ENCSMUG`; the STASH's contraband choice; one or two smuggling
-      missions carrying real goods (28.11.12). `rrtalk --check` green.
+      `ENCSMUG` (with its `learn back` tip); the STASH's contraband
+      choice; one or two smuggling missions carrying real goods; a
+      SCALLYWAGS RE-HAIL's `WHO BUYS QUIET?` (28.11.12). `rrtalk --check`
+      green.
+- [ ] THE SIDE TOPIC: the five banning factions' back-room talks - ASK,
+      three GREETs, OFFER, DEAL, FLUSH, STING - each in its voice, the
+      OFFER's words hinting at the lot's and the place's risk (28.11.12).
+- [ ] The settlements' six greetings (COLONY, CAMP) and `SURF_WORDS`; the
+      scan's `SETTLED` fact word (28.12.6).
 - [ ] The balance pass includes `DOCK_ODDS`, `FINE_PCT`, `SCAN_REP`,
-      `BID_DC`, `PRH_VALUE` against `SMUGGLE_TARGET`.
+      `SCAN_STAND`, the `BR_*` table, `PRH_VALUE` against
+      `SMUGGLE_TARGET` and `BR_EV`; `SURF_STOCK`; `SKIM_U` and
+      `SKIM_PASSES` with B's fuel.
 - Rows to name: `regulus-intel`, `regulus-intel-sites`, `regulus-dock`;
   for contraband `regulus-enc-fifty`, `regulus-talk`, `t_regulus_talk`,
   `regulus-gal-map` (the scan line).
@@ -267,20 +341,20 @@ balance pass's), 28.1.2 and 28.4 (TRADES is the default role).
 4. **`HUMAN_K`**: the owner will make recordings (F9) to turn the bot's
    seconds into theirs (26.5).
 
-**Contraband (28.11)** - the recommendations stand unless the owner says
-otherwise:
+Questions 6-9 (contraband) are answered (2026-12-11) and their answers
+are in the contract: 28.11.1 and 28.11.3 (the goods as designed; the back
+room rolled and every sale a gamble, as a talk), 28.11.9 (the PRIESTHOLE
+at SCALLYWAGS stations), 28.11.15 (STN 58 -> 59 KB accepted).
 
-6. **The three new goods** (GIGGLEGAS, GUN PARTS, HOT GOODS) and the ban
-   lists (THE KLANG banning BOOTLEG for its mead halls): keep, rename, or
-   ship BOOTLEG alone as contraband (then no icons and no `STOCK_N`
-   growth)?
-7. **DEMANDS only where banned (the back room)** makes a banning station
-   BUY contraband it would seize at its own dock unless hidden - the
-   smuggler's loop. Keep, or let banning stations refuse contraband
-   outright (a fifth, "no role" state that 28.1.2 ruled out for
-   ordinary goods)?
-8. **The PRIESTHOLE sold at SCALLYWAGS stations** at 900 (`UF_FENCE`), or
-   loot only as today?
-9. **STN may cross 58 -> 59 KB** (~+550 for contraband on top of C1's
-   ~+340): accept the KB, or cut the swap key `H` (~70) and the words
-   (~90) first and see where the slot lands?
+**New, from those answers and the LAND decision** - the recommendations
+stand unless the owner says otherwise:
+
+10. **STN may cross 59 -> 60 KB**: contraband with its back room (~+875)
+    and the surface market (~+215) put the segment near 59.8 KB of 64
+    (28.12.10). Accept the second KB, or take the cuts listed there
+    first?
+11. **A surface market BUYS NOTHING** (recommended: a growers' market
+    sells; rule 3 untouched), or buys at the TRADES bid like any station
+    (~+20 STN, a second place to unload salvage)?
+12. **Settled planets and gas giants roll events at a station's 10%**
+    (SOMETHING TO DO, recommended), or never (odds 0)?
