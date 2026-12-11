@@ -4359,6 +4359,16 @@ SOAK = [
         "fight jumping at once, one that fought held. Red arm: fd_flee's "
         "ESCAPE_HU compare made against 0 must part a chase",
         needs=("nasm", "unicorn")),
+    # (2026-12-11, wave A0: measured 34 s wall / 103 CPU s on a 4-core box -
+    # the red arm's 396 fights run on four processes)
+    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 34.0,
+        "REGULUS-SPEC 26.5: tools/rrsim.py's TIME TO KILL measure (`ttk`) "
+        "measures what it says: new_state from a SHIP RECORD flies "
+        "rrship.derive_ship's stat block and utilities for every band's "
+        "fit, a fight is a function of its arguments, PARK holds the "
+        "player at 0, JOUST at its top speed, PASSIVE never fires; and the "
+        "check's red arm - under today's AI the exploit rule FAILS at MID, "
+        "LATE and END, so the check can see parking"),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
         "modules' own code called by label: STN's in_pick, in_grant and "

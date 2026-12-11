@@ -31312,10 +31312,10 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 
 ---
 
-## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (PLANNED - the owner's review first; nothing here is built; normative when built: `tools/rrsim.py` `decide`, the new `AIT` table and `ttk`)
+## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (wave A0 BUILT - the measure, `ttk`; A1-A2 PLANNED; normative: `tools/rrsim.py` `ttk`, and when built `decide` and the new `AIT` table)
 
-**Status: PLANNED (2026-12-11).** A contract for the owner to review before
-any wave builds it. Every claim about TODAY cites where it is true; every
+**Status: A0 BUILT (2026-12-11): the measure (26.5) and its baseline
+(26.1.1). A1-A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31367,7 +31367,8 @@ is killed in about half the bot's fights (17.8.4's numbers).*
 - **A first probe** (host, a scratch script over `rrsim.fight`'s loop, NOT
   a row; the `fighter` preset, 8 seeds, the enemy at tier 0 / 4 / 7;
   ENGAGE is `bot_input`, PARK the same bot with its throttle held to 0) -
-  median seconds to a result, and who won:
+  median seconds to a result, and who won (SUPERSEDED by A0's baseline,
+  26.1.1, which flies the run's classes and fits; kept for the shape):
 
   | enemy | t0 ENGAGE | t0 PARK | t4 ENGAGE | t4 PARK | t7 ENGAGE | t7 PARK |
   |---|---|---|---|---|---|---|
@@ -31381,6 +31382,45 @@ is killed in about half the bot's fights (17.8.4's numbers).*
   else at every tier - the owner's finding, on the host - while profile 1's
   leading bolts kill a parked ship in seconds. The bot is not a person
   (26.5's `HUMAN_K`), and A0 re-measures with the RUN's classes and fits.
+
+#### 26.1.1 THE BASELINE (wave A0, `RR_SIMVER` 60, measured 2026-12-11)
+
+`python3 tools/rrsim.py ttk` (24 seeds a cell, 26.5's bands, classes, fits
+and policies; 7.6 minutes on four cores, 13,632 fights). The band table,
+the bot's seconds, `h-` the human seconds at the PROVISIONAL `HUMAN_K` 1.6;
+PASSIVE's 445 is the cap (most passive players are never killed):
+
+| band | policy | median | 90th | h-median | h-90th | won % | lost % | fights |
+|---|---|---|---|---|---|---|---|---|
+| EARLY | ENGAGE | 98.8 | 154.9 | 158 | 248 | 73 | 0 | 960 |
+| EARLY | PARK | 93.6 | 125.9 | 150 | 201 | 56 | 9 | 960 |
+| EARLY | JOUST | 80.3 | 141.7 | 128 | 227 | 97 | 0 | 960 |
+| EARLY | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 45 | 960 |
+| MID | ENGAGE | 138.6 | 255.1 | 222 | 408 | 71 | 4 | 1056 |
+| MID | PARK | 148.9 | 288.9 | 238 | 462 | 36 | 46 | 1056 |
+| MID | JOUST | 122.1 | 218.0 | 195 | 349 | 76 | 0 | 1056 |
+| MID | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 36 | 1056 |
+| LATE | ENGAGE | 57.8 | 168.1 | 92 | 269 | 78 | 0 | 1056 |
+| LATE | PARK | 57.6 | 151.1 | 92 | 242 | 62 | 11 | 1056 |
+| LATE | JOUST | 48.8 | 143.0 | 78 | 229 | 100 | 0 | 1056 |
+| LATE | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 22 | 1056 |
+| END | ENGAGE | 155.8 | 200.9 | 249 | 321 | 100 | 0 | 336 |
+| END | PARK | 178.9 | 219.0 | 286 | 350 | 96 | 4 | 336 |
+| END | JOUST | 140.1 | 178.0 | 224 | 285 | 100 | 0 | 336 |
+| END | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 15 | 336 |
+
+What it says. **EARLY** fights are 158 human seconds, inside the owner's
+own 1:45-3:30 - so the provisional `HUMAN_K` is at least the right size -
+and three times the "about a minute" target. **MID** (VIGIL, grade 1) is
+about today's, a touch long (222 s). **LATE** is SHORTER than MID: the
+tier-5 weapon the fit takes, SCEPTRE, aims itself all round, and its fights
+are 92 human seconds. **END** sits just over its floor (249 s). **The
+exploit is there in every band from MID**: PARK takes no longer than ENGAGE
+against profile 0 and 2 (the band's pooled LOST share hides it at MID,
+where the gunship's leading bolts kill a parked ship - 46% lost - so 26.5's
+rule is judged per class too), and at END the parked player wins 96% in 15%
+more time. **No band meets its target** (26.5's check fails all four); the
+enemy kills a PASSIVE player in under 445 s in only 15-45% of fights.
 
 ### 26.2 THE AI TIER TABLE (`AIT`, PLANNED)
 
@@ -31443,7 +31483,7 @@ CIVIL and a jammer's turn are untouched):
 A wave may find one mode enough; the table is how the owner keeps the
 early tiers forgiving (mode 0) and the late ones not.
 
-### 26.5 MEASURING IT: `rrsim.py ttk` and the acceptance table (PLANNED, wave A0)
+### 26.5 MEASURING IT: `rrsim.py ttk` and the acceptance table (BUILT, wave A0)
 
 **The command**: `python3 tools/rrsim.py ttk [--seeds 24]` - for each BAND
 (EARLY tiers 0-2, MID 3-4, LATE 5-7: `rrnav.LADDER_BANDS`' cut, which is
@@ -31470,6 +31510,32 @@ against the owner's 105-210 s - so targets are written in human seconds
 and divided by `HUMAN_K` (*proposed* 1.6, a placeholder): A0 calibrates it
 once from recordings the owner makes (F9; the plan's open question 4) and
 the bot flies on the same matchups and seeds.
+
+**As built (A0).** `rrsim.ttk_fits()` is `TTK_FITS`, SHIP RECORDS (rrship's
+dict - class, parts, upgrades, utilities - which `new_state` now flies
+through `player_stat`: `rrship.ship_clean`, then `derive_fields`): EARLY a
+WREN and a CORSAIR as NEW RUN fits them (stock); MID VIGIL on the gun (the
+best of a tier-3 shop's), the CORSAIR STARLING on its alt (the tier-3
+weapon; the WREN's light alt takes none), RATE and POWER 1, the shield's
+CAPACITY 1 and the plant's STORE 1; LATE and END SCEPTRE (the tier-5
+weapon), grade 2, the plant's OUTPUT 2. `ttk_classes` is every faction's
+ladder for the band (`rrnav.LADDER`, profile = the slot), END the six end
+missions' KILL steps (`rrenc.PILOT_SETS`: their hull, their step's profile
+- 0 in all six) at tier 7. A seed flies the band's tier seed mod n. A
+fight runs to `TTK_CAP` (16,200 ticks, 445 s; counted a TIMEOUT). The
+exploit rule is judged on the band POOLED and on every class alone: a
+pooled LOST share lets one class that kills a parked ship (the gunship's
+leading bolts) pay for one that never turns to face it. `ttk --check`
+flies `TTK_CHECK_SEEDS` (6) a cell and ENGAGE, PARK, PASSIVE alone, rc 1
+on any failure; `--band`, `--seeds`, `--jobs`, `--k` narrow it.
+
+**`HUMAN_K` is PROVISIONAL: 1.6** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED`
+False) until the owner's recordings arrive. The hook is built: `rrsim.py
+ttk --human DIR` replays every Skirmish `.RRC` in DIR (F9's file) to its
+fight's result, flies the bot (ENGAGE) from the same start state and seed,
+and prints each ratio and their median - the value for `HUMAN_K`. A SYSTEM
+flight's file is skipped (record the calibration in SETUP's Skirmish).
+The row `regulus-ttk` (`tests/unit/t_regulus_ttk.py`) holds the instrument.
 
 **THE ACCEPTANCE TABLE** (`TTK_TARGET`, human seconds; *proposed*):
 

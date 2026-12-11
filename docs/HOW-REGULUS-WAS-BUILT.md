@@ -7820,6 +7820,46 @@ TABLE and CUTTER 9 going back. `t_regulus_msnmod` holds the guest's
 placement to the model. The emulator rows were left for the final pass.
 
 
+## Combat by tier, wave A0: a ruler before the rebalance (2026-12-11)
+
+**The story.** The owner, after flying a run: *the way to win is to stop
+dead and pelt the enemy with small damage - it keeps running and never
+turns to face you.* Fights ran 1:45 to 3:30 whatever the stage of the run;
+they should be about a minute early, about today's mid-game, and harder
+for the last systems and the end fights. REGULUS-SPEC 26 is the contract
+(waves A0-A3 of docs/plans/REGULUS-ECONOMY-PLAN.md); A0 builds nothing on
+the guest. It builds the ruler.
+
+**Decisions.** `rrsim.py ttk` flies the RUN's ships, not the three host
+presets the sweep had always used: `new_state` learned to take a SHIP
+RECORD (rrship's dict), so the measure flies exactly what a docked ship's
+PARTS tab derives. The bands are the ladders' own cut (tiers 0-2, 3-4,
+5-7) plus END, the six pilots' end-mission fights at tier 7, each band
+with its own player fit - stock early, a tier-3 shop's VIGIL and grade 1
+mid, the tier-5 SCEPTRE and grade 2 late. Four policies: ENGAGE (the bot),
+PARK (the bot with the throttle held at 0 - the owner's exploit), JOUST and
+PASSIVE (never firing: how long the enemy takes to kill you).
+
+**A discovery about the rule itself.** 26.5 judged the exploit on a band's
+pooled numbers. At MID the pooled numbers say parking LOSES (46% lost) -
+because the gunship's leading bolts kill a parked ship in seconds - while
+against nine other classes parking is as quick as fighting. Pooling let
+one class pay for the rest, so the rule is judged per class as well.
+
+**Measured** (24 seeds a cell, 13,632 fights, 7.6 minutes on four cores;
+REGULUS-SPEC 26.1.1 has the table): EARLY 158 human seconds against a
+45-75 target, MID 222 against 105-210, LATE 92 (SCEPTRE aims itself all
+round) against 180-300, END 249 against 240-360. Parking is never punished
+from MID on. The human seconds stand on `HUMAN_K` 1.6, a PROVISIONAL
+placeholder; the hook that fits it from the owner's F9 recordings
+(`ttk --human DIR`) is built and waits for them.
+
+**Tested**: `regulus-ttk` (host, 34 s): the record flies rrship's stat
+block, a fight is a function of its seed, the policies do what they say,
+and today's AI fails the exploit rule at MID, LATE and END - the red arm
+that proves the check can see what it is for.
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

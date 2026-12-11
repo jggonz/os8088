@@ -59,22 +59,26 @@ verifies on the host (`make`, `make regulus`, the `rrbudget:` lines, the
 host checks named) and NAMES its rows; the deduplicated union runs once
 after the last wave, then `test-full` once.
 
-## Wave A0 - the measure (host only)
+## Wave A0 - the measure (host only) - BUILT 2026-12-11
 
-- [ ] `rrsim.new_state` from a SHIP RECORD (`rrship.derive`): a run class
-      and fit, not only the three host presets.
-- [ ] `rrsim.py ttk`: bands EARLY (tiers 0-2), MID (3-4), LATE (5-7), END
+- [x] `rrsim.new_state` from a SHIP RECORD (`rrship.derive`): a run class
+      and fit, not only the three host presets. (`player_stat` takes
+      rrship's record dict: `ship_clean`, then `derive_fields`.)
+- [x] `rrsim.py ttk`: bands EARLY (tiers 0-2), MID (3-4), LATE (5-7), END
       (25.8's fights); every ladder class of the band; `TTK_FITS`; the
       policies ENGAGE, PARK, JOUST, PASSIVE; median, 10th and 90th
       percentile, WON/LOST/ESCAPED, damage taken, AI states (26.5).
-- [ ] The BASELINE table at `RR_SIMVER` 57, written into 26.1 in place of
-      the scratch probe.
+- [x] The BASELINE table at `RR_SIMVER` 60 (the tree's, three versions on
+      from the plan's 57), written into 26.1.1 beside the scratch probe.
 - [ ] `HUMAN_K` calibrated from the owner's recordings (F9; the owner
       makes them - open question 4) and the bot's on the same matchups
-      and seeds.
-- [ ] `ttk --check` against `TTK_TARGET`, with `AIT_RULE` off as its red
-      arm - which must FAIL at MID and up (the exploit, today).
-- Rows: `t_regulus_sim` (host). Moves no guest byte.
+      and seeds. **The hook is built** (`rrsim.py ttk --human DIR`) and
+      `HUMAN_K` is a PROVISIONAL 1.6 until the recordings arrive.
+- [x] `ttk --check` against `TTK_TARGET`, with today's AI as its red arm -
+      which FAILS at MID and up (the exploit, today): the row
+      `regulus-ttk` holds it (and, from A1, `AIT_RULE` off).
+- Rows: `regulus-ttk` (new, host), `t_regulus_sim` (host). Moves no guest
+  byte. Diary: docs/HOW-REGULUS-WAS-BUILT.md, *Combat by tier*.
 
 ## Wave A1 - the AI tier table (FLT)
 

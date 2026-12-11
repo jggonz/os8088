@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""t_regulus_ttk - Regulus Run's TIME TO KILL measure (docs/REGULUS-SPEC.md
+26.5, wave A0) measures what it says, on the host (the row `regulus-ttk`).
+
+Host only, no build, no emulator. `rrsim.py ttk` is the instrument every
+combat balance is read off, so this row holds the instrument itself:
+
+  * `new_state` from a SHIP RECORD (rrship's dict: class, parts, upgrades,
+    utilities) flies exactly the stat block rrship.derive_ship makes of the
+    record, and the record's utilities' tick kinds (ship_putil) - for every
+    band's fit in rrsim.ttk_fits;
+  * a fight is a function of its arguments: the same matchup and seed twice
+    gives the same ticks, result and damage; another seed does not;
+  * the POLICIES do what they say: PARK holds the player's speed at 0
+    (after the brake), JOUST at its top speed, PASSIVE never fires (the
+    enemy's hull and shield untouched);
+  * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
+    tier table, or with it AIT_RULE off) the exploit rule FAILS at MID, LATE
+    and END: parking is not punished, and the check can see it.
+
+    python3 tests/unit/t_regulus_ttk.py
+"""
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, eq, done                         # noqa: E402
+import rrship as R                                          # noqa: E402
+import rrsim as S                                           # noqa: E402
+
+SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
+LATE_BANDS = ["MID", "LATE", "END"]
+
+
+def fly(fit, row, prof, tier, seed, policy, n):
+    """`n` ticks of a ttk fight -> the state (rrsim.ttk_fight's loop, the
+    state kept)."""
+    st = S._new_player(fit, seed)
+    d = S.draw(st)
+    S.spawn_record(st, row, prof, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
+    S.take_spawn(st)
+    bot = S.Bot(1)
+    hist = []
+    st.fired = 0
+    for _ in range(n):
+        if st.result:
+            break
+        S.tick(st, S.ttk_input(st, policy, bot))
+        hist.append(st.pspeed)
+        if st.events & (S.EV_P_BEAM | S.EV_P_BOLT) or st.events2 & S.EV2_P_MSL:
+            st.fired += 1
+    return st, hist
+
+
+def exploit_fails(out, band):
+    """-> whether the band's exploit rule fails (any line of ttk_exploit)."""
+    return bool(S.ttk_exploit(band, out))
+
+
+def main():
+    t0 = time.time()
+    fits = S.ttk_fits()
+    # --- new_state from a ship record ---------------------------------------
+    for band, fl in sorted(fits.items()):
+        for fit in fl:
+            st = S._new_player(fit, 1)
+            want = R.derive_ship(fit)
+            buf = bytearray()
+            S._pack_into(buf, st.pstat, S.STAT)
+            eq(bytes(buf), want, "%s %s: the stat block flown is rrship.derive_ship's of the "
+               "record" % (band, fit["name"]),
+               "REGULUS-SPEC 26.5: ttk measures the RUN's ships - a record's class, fit, "
+               "upgrades and utilities, not a host preset")
+            eq(st.putil, R.ship_putil(fit), "%s %s: its utilities' tick kinds" % (band, fit["name"]))
+    w, c = fits["MID"][0], fits["MID"][1]
+    check(S._new_player(w, 1).pstat.w[0].kind != S._new_player(fits["EARLY"][0], 1).pstat.w[0].kind
+          or S._new_player(w, 1).pstat.w[0].cool != S._new_player(fits["EARLY"][0], 1).pstat.w[0].cool,
+          "the MID fit's gun is not the EARLY fit's (the record's part is read)",
+          "the control: a record whose parts were ignored would fly the stock gun everywhere")
+    # --- determinism ---------------------------------------------------------
+    a = S.ttk_fight(c, S.SHIP_NAMES.index("talon"), 0, 3, 5, "ENGAGE")
+    b = S.ttk_fight(c, S.SHIP_NAMES.index("talon"), 0, 3, 5, "ENGAGE")
+    d = S.ttk_fight(c, S.SHIP_NAMES.index("talon"), 0, 3, 6, "ENGAGE")
+    eq(a, b, "a ttk fight twice from the same arguments is the same fight")
+    check(a != d, "another seed is another fight", "the control for the line above")
+    # --- the policies --------------------------------------------------------
+    fighter = S.SHIP_NAMES.index("fighter")
+    st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "PARK", 900)
+    check(h[-1] == 0 and all(v == 0 for v in h[200:]),
+          "PARK: the player's speed held at 0 from the brake on (%d ticks, last %d)"
+          % (len(h), h[-1]), "26.5: PARK is the bot with its throttle held to 0")
+    st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "JOUST", 900)
+    check(max(h) == st.pstat.speed_max and h.count(st.pstat.speed_max) > len(h) // 2,
+          "JOUST: the player at its top speed (%d) most of the fight" % st.pstat.speed_max)
+    st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "PASSIVE", 1500)
+    check(st.fired == 0, "PASSIVE: never fires (%d ticks, %d with a shot)" % (len(h), st.fired),
+          "26.5: PASSIVE measures the enemy's time to kill the player (TTD)")
+    st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "ENGAGE", 1500)
+    check(st.fired > 0, "the control: ENGAGE fires (%d ticks with a shot)" % st.fired)
+    # --- THE RED ARM: today's AI fails the exploit rule at MID and up -------
+    keep = getattr(S, "AIT_RULE", None)
+    if keep is not None:
+        S.AIT_RULE = False
+    try:
+        out = S.ttk_run(SEEDS, LATE_BANDS, ("ENGAGE", "PARK"))
+    finally:
+        if keep is not None:
+            S.AIT_RULE = keep
+    for band in LATE_BANDS:
+        check(exploit_fails(out, band),
+              "RED ARM: today's AI%s - parking is not punished at %s: %s" % (
+                  " (AIT_RULE off)" if keep is not None else "", band,
+                  (S.ttk_exploit(band, out) or ["nothing"])[0]),
+              "26.5: the check must FAIL on the exploit it was written for, or it measures "
+              "nothing")
+    print("t_regulus_ttk: %.0f s" % (time.time() - t0))
+    done("t_regulus_ttk")
+
+
+if __name__ == "__main__":
+    main()
