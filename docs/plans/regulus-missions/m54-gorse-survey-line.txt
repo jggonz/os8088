@@ -10,8 +10,8 @@
 # THE RECORDS:
 #   H  MISSION  type SCAN, BOARD, GORSE's stations, tiers 0-7, weight 12,
 #               limit 4, cross-system; offer MG54OFFER; V0 440
-#   S1 STEP     ARRIVE near 1, a MISSION SITE (model 18, the beacon; ANY SUN/PLANET/
-#               NEBULA when the table is full); MG54BCN
+#   S1 STEP     ARRIVE near 1, a MISSION SITE (model 18, the beacon; ANY BEACON/GATE/
+#               PLANET when the table is full); MG54BCN
 #   S2 STEP     DOCK here; MG54DESK
 #
 # ROUTE (24.4.1.1, forward only): near 1 (SITE) -> here DOCK: 2 systems

@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type SCAN, BOARD, FEDS' stations, tiers 0-7, weight 14,
 #               in-system; offer MG55OFFER; V0 240
-#   S1 STEP     SITE here (the beacon, 18), SUN/PLANET/GATE; MG55CAM
+#   S1 STEP     SITE here (the beacon, 18), BEACON/GATE/PLANET; MG55CAM
 #
 # ROUTE (24.4.1.1, forward only): here: 1 system
 #

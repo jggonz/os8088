@@ -10,9 +10,9 @@
 # THE RECORDS:
 #   H  MISSION  type CHAIN, BOARD, SCALLYWAGS' stations, tiers 1-7, weight 10,
 #               limit 5, cross-system; offer MG50OFFER; V0 680
-#   S1 STEP     ARRIVE here, a GATE/SUN, CIVIL convoy marshal (a skip); MG50MARSHAL (MCARGO)
+#   S1 STEP     ARRIVE here, a GATE/PLANET, CIVIL convoy marshal (a skip); MG50MARSHAL (MCARGO)
 #   S2 STEP     SHORT near 1, KILL, HOLD the mission's RIVAL (the yard's muscle); MG50MUSCLE
-#   S3 STEP     ARRIVE here, a PLANET/SUN, CIVIL crew (a jalopy); MG50CAMP
+#   S3 STEP     ARRIVE here, a PLANET/BELT/WRECK, CIVIL crew (a jalopy); MG50CAMP
 #   S4 STEP     DOCK here; MG50BRANCH
 #
 # ROUTE (24.4.1.1, forward only): here -> near 1 (KILL) -> here -> here DOCK:

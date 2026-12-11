@@ -10,7 +10,7 @@
 #   H  MISSION  type FETCH, BOARD, SCALLYWAGS' stations, tiers 1-7, weight 12,
 #               limit 5, cross-system; offer MG25OFFER; V0 480, V1 60 (the over-count)
 #   S1 STEP     DOCK at a SCALLYWAGS station (faction SCALLYWAGS); MG25BOX
-#   S2 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL treasurer (a prowler); MG25TREAS
+#   S2 STEP     ARRIVE here, ANY PLANET/NEBULA/GATE, CIVIL treasurer (a prowler); MG25TREAS
 #
 # ROUTE (24.4.1.1, forward only): faction SCALLYWAGS DOCK -> here: 2 systems
 #

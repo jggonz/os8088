@@ -759,7 +759,7 @@ dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG3CLAIM')
 |---|---|
 | `kind` | 0 ARRIVE; 1..127 SHORT (its stand-off x 64 su); 0xFF DOCK (the talk opens as the station's hail, before its menu) |
 | `where` | `here`, `near N`, `faction F`, `rival`, `giver`, `giver dock` (`goal` is the endgame's). Counted from the previous step's node (the giver's for step 1). `near`, `faction` and `rival` MOVE to another system - never back to the giver's, never staying; `here` stays; a DOCK `here` is any station of that system. Part 5.2.1 is the rule they must keep |
-| `places` | POI classes the step may land on; a DOCK's is STATION |
+| `places` | POI classes the step may land on; a DOCK's is STATION. **Not SUN** unless the text is about the star (part 5.2.3) |
 | `mflags` | 1 SITE (part 5.6), 2 ANY place of the classes, 4 KILL (done when its ship dies; FAILED when it leaves alive), 8 GONE (done when its ship leaves). **A talk that can `fight` makes the step KILL** |
 | `spawn`, `ship`, `sfac` | as an encounter's. `sfac` 0xFF is the mission's RIVAL, 0xFE the GIVER's faction |
 | `v0`, `v1` | the step's own values (0: the mission's) |
@@ -802,6 +802,37 @@ meetings', not the end missions) neither side may fall under
 missions must give an in-system one (`BALANCE_WAIVED`, empty). The floor
 is 40%, and 34 of the 68 are in-system, 34 cross-system. A new
 cross-system mission may need an in-system one beside it.
+
+#### 5.2.3 Choosing `places` (REGULUS-SPEC §24.4 (24.4.4), REGULUS-SPEC §24.14 (24.14.4))
+
+A step that is not a DOCK and not a SITE goes to one of the system's
+places of its classes **that the player has not visited yet**, picked
+when the player first arrives somewhere in that system. Every system has
+exactly one sun and players rarely fly to it, so a mask that holds SUN
+gets the sun more often the longer the player has been there - and once
+they have come through the gate and docked it can be the only choice.
+That is what the owner met in play: *"a lot of missions are sending me
+to the sun."*
+
+- **Leave SUN out by default.** Put it in only when the step's text is
+  about the star (m67's "THE SUN'S BLESSING" is the one shipped). A step
+  whose classes are the SUN alone must also be named in
+  `rrmsn.SUN_MEANT`, and the build refuses a pack where more than
+  `rrmsn.SUN_MAX_PCT` (5%) of the steps can resolve to the sun.
+- **Choose classes the job names**, several of them, and lean on the ones
+  most systems have: PLANET (every system, three on average), GATE
+  (nearly three), BELT (four systems in five), WRECK (one in two); NEBULA,
+  BEACON and COMET are in fewer. A mask of only rare classes falls back
+  to ANY of its classes - and ANY waits for an unvisited place of them,
+  which a small system may no longer have.
+- **The shared masks** in `tools/rrenc.py`: `_PCN` PLANET/NEBULA/GATE (a
+  ship waiting for you), `_PCG` BEACON/GATE/PLANET (a beacon SITE's
+  fallback), `_PCJ` BELT/WRECK/PLANET (a hulk's), `_NOSTN` every place
+  but a station and the star (a SHORT step's interception). Salvage and
+  mining want WRECK/BELT, a delivery to a settlement PLANET, a survey
+  BEACON/GATE, science COMET/NEBULA, a picket or a patrol GATE.
+- The text should not name a class the mask does not hold ("the star",
+  "the belt"); `{PLACE}` names the SYSTEM, not the place.
 
 ### 5.3 The talk ops and the failure rules (REGULUS-SPEC §24.6, REGULUS-SPEC §24.7, REGULUS-SPEC §24.11)
 
@@ -914,7 +945,7 @@ content: a dead tanker is the corvette, a lost barge is a derelict.
 ```python
 # THE DRY FEAST (m4), step 1: the Klang's dead tanker, one lane away
 dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
-     places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (ANY of these when the table is full)
+     places=_PC(N.K_WRECK, N.K_GATE, N.K_PLANET)),   # (ANY of these when the table is full)
 # AUDITOR'S BAGS (m2), step 1: the guild's barge, a derelict hulk
 dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
      places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),

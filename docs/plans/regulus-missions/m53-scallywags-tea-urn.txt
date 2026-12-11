@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 12,
 #               IN-SYSTEM; offer MG53OFFER (MCARGO); V0 220
-#   S1 STEP     ARRIVE here, a PLANET/SUN/GATE, CIVIL picket captain (a jalopy); MG53PICKET
+#   S1 STEP     ARRIVE here, a PLANET/GATE, CIVIL picket captain (a jalopy); MG53PICKET
 #
 # ROUTE: here: 1 system
 #

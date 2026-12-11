@@ -12,10 +12,10 @@
 #   G  ENCOUNTER MG63PITCH, ARRIVE at a SUN/PLANET, HOLD ORG ship, ORG's nodes,
 #               weight 4; V0 540 (the pay, for the pitch's {0})
 #   H  MISSION  type CHAIN, GIVEN (`mission 1`), limit 5, cross-system; V0 540
-#   S1 STEP     SITE here (the prize drum, the beacon 18), SUN/PLANET/GATE; MG63DRAW
+#   S1 STEP     SITE here (the prize drum, the beacon 18), BEACON/GATE/PLANET; MG63DRAW
 #   S2 STEP     ARRIVE near 1, ANY PLANET/NEBULA, CIVIL ORG magpie; MG63WINNER
 #   S3 STEP     SITE here (the yacht, the lancer 27), BELT/WRECK/PLANET; MG63YACHT
-#   S4 STEP     ARRIVE here, ANY SUN/GATE, CIVIL ORG ship; MG63PHOTO
+#   S4 STEP     ARRIVE here, ANY PLANET/NEBULA/GATE, CIVIL ORG ship; MG63PHOTO
 #   S5 STEP     DOCK here; MG63DESK
 #
 # ROUTE (24.4.1.1, forward only): here -> near 1 -> here -> here -> here DOCK: 2 systems

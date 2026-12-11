@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 14,
 #               IN-SYSTEM; offer MG48OFFER (MCARGO); V0 220
-#   S1 STEP     ARRIVE here, a PLANET/SUN, CIVIL winner (a jalopy, SCALLYWAGS); MG48WINNER
+#   S1 STEP     ARRIVE here, a PLANET/NEBULA/GATE, CIVIL winner (a jalopy, SCALLYWAGS); MG48WINNER
 #
 # ROUTE: here: 1 system
 #

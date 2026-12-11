@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD, KLANG's stations, tiers 0-7, weight 12, limit 4,
 #               cross-system; offer MG68OFFER; V0 440
-#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA, CIVIL KLANG cook; MG68COOK
+#   S1 STEP     ARRIVE near 1, ANY PLANET/NEBULA/GATE, CIVIL KLANG cook; MG68COOK
 #   S2 STEP     DOCK here; MG68HALL
 #
 # ROUTE (24.4.1.1, forward only): near 1 -> here DOCK: 2 systems

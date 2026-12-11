@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type MEET, BOARD, MERIDIAN's stations, tiers 0-7, weight 12,
 #               IN-SYSTEM; offer MG51OFFER; V0 200
-#   S1 STEP     ARRIVE here, a PLANET/SUN/NEBULA, CIVIL free trader (a wren); MG51PILOT
+#   S1 STEP     ARRIVE here, a PLANET/NEBULA/GATE, CIVIL free trader (a wren); MG51PILOT
 #
 # ROUTE: here: 1 system
 #

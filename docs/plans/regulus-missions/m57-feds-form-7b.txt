@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD, FEDS' stations, tiers 0-7, weight 14,
 #               in-system; offer MG57OFFER; V0 220
-#   S1 STEP     ARRIVE here, ANY PLANET/SUN, CIVIL FEDS cutter; MG57CUTTER
+#   S1 STEP     ARRIVE here, ANY GATE/PLANET, CIVIL FEDS cutter; MG57CUTTER
 #
 # ROUTE (24.4.1.1, forward only): here: 1 system
 #

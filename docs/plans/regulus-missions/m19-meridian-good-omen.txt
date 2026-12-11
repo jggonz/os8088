@@ -14,7 +14,7 @@
 #   E  ENCOUNTER MG19PITCH: ARRIVE at a SUN/NEBULA/COMET, HOLD, MERIDIAN (a pilgrim),
 #               weight 4; V0 380 (the pitch reads the pay); `mission 4`
 #   H  MISSION  type MEET, no board, tiers 0-7, IN-SYSTEM; V0 380
-#   S1 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA/GATE, CIVIL caravan (a bulker,
+#   S1 STEP     ARRIVE here, ANY PLANET/NEBULA/GATE, CIVIL caravan (a bulker,
 #               the giver's faction); MG19CARAV
 #
 # ROUTE: here: 1 system

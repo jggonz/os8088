@@ -10,7 +10,7 @@
 #   E  ENCOUNTER MG35PITCH: ARRIVE at a SUN/PLANET, HOLD, ORG (an atlas), weight 4;
 #               V0 360; `mission 4`
 #   H  MISSION  type REFUEL, no board, tiers 0-7, limit 4, cross-system; V0 360, V1 120
-#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA, CIVIL member (a lantern); MG35MEMBER
+#   S1 STEP     ARRIVE near 1, ANY PLANET/NEBULA/GATE, CIVIL member (a lantern); MG35MEMBER
 #
 # ROUTE (24.4.1.1, forward only): near 1: 2 systems
 #

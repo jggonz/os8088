@@ -13,7 +13,7 @@
 #               V0 380 (pay), V1 120 (the "donation")
 #   S1 STEP     SHORT, at once; WHERE here; every place but a station; ship
 #               HOLD, THE FEDS (4); flag GONE; talk MG12CUST
-#   S2 STEP     ARRIVE, ANY, at once; WHERE here; classes SUN, PLANET,
+#   S2 STEP     ARRIVE, ANY, at once; WHERE here; classes PLANET,
 #               NEBULA, GATE; ship HOLD, SCALLYWAGS (3); flag GONE; talk
 #               MG12BUYER
 #

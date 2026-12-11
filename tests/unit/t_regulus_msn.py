@@ -28,7 +28,10 @@ Host only:
     is a fourth system; a step talk with an END that passes no mstep
     is refused (and accepted with failend); a mission whose step count is 0
     is refused; a draw after a KILL step is refused; a name past 16 cells is
-    refused; a pirate's takecargo taking a mission crate would be goods.
+    refused; a pirate's takecargo taking a mission crate would be goods;
+  * THE STAR (24.14.4): at most rrmsn.SUN_MAX_PCT of the class-placed
+    steps may resolve to the sun, a SUN-only step only where SUN_MEANT
+    names it; RED: SUN back on the 48 old masks fails the build.
 """
 import copy
 import os
@@ -187,6 +190,55 @@ check(any("scope" in b for b in M.check_mission(
     dict(_m, scope=M.SC_CROSS, steps=[dict(x, where=M.where_byte(x["where"])) for x in _m["steps"]]),
     E.set_talks(E.msn_group("THE CANARY")))),
     "RED ARM: THE CANARY (in-system) marked cross-system is refused")
+
+# ---- (24.14.4, 2026-12-11) THE STAR: "a lot of missions are sending me to
+# the sun". Of the steps placed by class (no DOCK, no END MISSION's FIXED
+# body) at most rrmsn.SUN_MAX_PCT carry SUN, and a SUN-only step is named in
+# SUN_MEANT. Shipped: m67's blessing alone. RED ARMS: SUN put back on the
+# 48 other masks that carried it before (by mission and step) is refused by
+# the build; m67's step unnamed is refused
+_SUN_WAS = (("DEAD AIR", 1), ("THE PICKET LINE", 1), ("HOT CARGO", 1), ("HOT CARGO", 2),
+            ("WANTED: 1 PIRATE", 1), ("PREFERRED CLIENT", 2), ("REPOSSESSION", 1),
+            ("THE DRY FEAST", 1), ("THE THIN MEAD", 1), ("PRICE OF SALT", 1), ("A GOOD OMEN", 1),
+            ("THE STRIKE FUND", 2), ("SCAB WATCH", 1), ("THE NEW MEMBER", 1), ("THE CENSUS", 1),
+            ("SAFE CONDUCT", 1), ("PLATINUM TOP-UP", 1), ("THE BOAST", 1), ("THE INVITATION", 1),
+            ("THE BRASS SCALES", 1), ("MARKET DAY", 1), ("MARKET DAY", 3), ("MARKET DAY", 4),
+            ("THE SAFETY DRILL", 1), ("THE RAFFLE PRIZE", 1), ("THE BALLOT BOX", 1),
+            ("SOLIDARITY RUN", 1), ("SOLIDARITY RUN", 2), ("SOLIDARITY RUN", 3), ("THE FORTUNE", 1),
+            ("THE TEA URN", 1), ("THE SURVEY LINE", 1), ("THE SPEED TRAP", 1),
+            ("THE AUDIT TRAIL", 1), ("THE AUDIT TRAIL", 2), ("FORM 7B", 1), ("THE MANIFEST", 1),
+            ("LOYALTY SURVEY", 2), ("THE WELCOME PACK", 1), ("THE GRAND PRIZE", 1),
+            ("THE GRAND PRIZE", 4), ("DUEL OF SONGS", 1), ("THE CHALLENGE", 1),
+            ("THE FEAST ROAD", 1), ("THE DESERTER", 1), ("THE DESERTER", 2), ("EXIT INTERVIEW", 1),
+            ("EXIT INTERVIEW", 2))
+_PG = E.placed_groups()
+_sn, _ss = M.sun_steps(_PG)
+eq((_sn, _ss, M.sun_bad(_PG)), (81, [("THE LONGSHIP", 3, 1)], []),
+   "81 class-placed steps, one at the SUN (m67's blessing, SUN_MEANT), the cap kept",
+   why="before 2026-12-11: 49 of the 81 carried SUN")
+eq((M.SUN_MAX_PCT, M.SUN_MEANT), (5, (("THE LONGSHIP", 3),)), "the cap 5%, one step meant")
+
+
+def _sunback(sets, which):
+    return [dict(sd, msns=tuple(dict(m, steps=[dict(s, places=s["places"] | 1)
+                                               if (m["name"], k + 1) in which else s
+                                               for k, s in enumerate(m["steps"])])
+                                for m in sd["msns"]))
+            if sd.get("msns") and "endcard" not in sd else sd for sd in sets]
+
+
+_back = _sunback(E.SETS, set(_SUN_WAS))
+check(len(M.sun_steps(E.placed_groups(_back))[1]) == 49 and M.sun_bad(E.placed_groups(_back)),
+      "RED ARM: SUN back on the 48 old masks - 49 of 81 at the star, over the cap")
+try:
+    E.ship_pack(_back)
+    _red = False
+except ValueError as e:
+    _red = "places" in str(e)
+check(_red, "RED ARM: the build (ship_pack) refuses the pack with SUN back on the old masks")
+check(M.sun_bad(E.placed_groups(_sunback(E.SETS, set(_SUN_WAS[:4])))),
+      "RED ARM: SUN back on four of them (5 of 81, 6%) is over the 5% cap")
+check(M.sun_bad(_PG, meant=()), "RED ARM: m67's SUN-only step not named in SUN_MEANT is refused")
 
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()

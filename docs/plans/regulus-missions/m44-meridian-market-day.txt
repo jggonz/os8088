@@ -10,10 +10,10 @@
 # THE RECORDS:
 #   H  MISSION  type CHAIN, BOARD, MERIDIAN's stations, tiers 0-6, weight 12,
 #               IN-SYSTEM; offer MG44OFFER; V0 520
-#   S1 STEP     ARRIVE here, a PLANET/SUN, CIVIL farmer (a pilgrim); MG44FARM (MCARGO)
+#   S1 STEP     ARRIVE here, a PLANET/GATE, CIVIL farmer (a pilgrim); MG44FARM (MCARGO)
 #   S2 STEP     ARRIVE here, a BELT/PLANET/COMET, CIVIL Gorse miner (a mattock); MG44MINER
-#   S3 STEP     ARRIVE here, a COMET/NEBULA/SUN, CIVIL lampmaker (a skip); MG44CAMP
-#   S4 STEP     ARRIVE here, a GATE/SUN/PLANET, CIVIL Guild crier (a lantern); MG44CRIER
+#   S3 STEP     ARRIVE here, a COMET/NEBULA/PLANET/WRECK, CIVIL lampmaker (a skip); MG44CAMP
+#   S4 STEP     ARRIVE here, a GATE/PLANET, CIVIL Guild crier (a lantern); MG44CRIER
 #   S5 STEP     DOCK here; MG44STALL
 #
 # ROUTE: here -> here -> here -> here -> here DOCK: 1 system
