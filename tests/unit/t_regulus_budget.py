@@ -282,26 +282,31 @@ def block_bad(bt, blk_kb, need_of, store, ck):
             bad.append("machine %d: the home's bytes are not to the block's "
                        "end" % rid)
         top = max(top, h + para(ck[letter]))
-    # THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1): past the largest machine's
-    # pieces, the KB that keep the largest home one segment (0FFFFh bytes)
+    # THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1, 2026-12-11): past the
+    # largest machine's pieces, the KB until EVERY machine's home - the
+    # least's too - holds a whole segment (0FFFFh bytes), and no KB more
     base = -(-top // 64)
     homes = [r[4] for r in bt if r[0] in r3]
-    runx = max(0, (0xFFFF - max([(base * 64 - h) * 16 for h in homes] or [0])) // 1024)
+    runx = max(0, -(-max([h * 16 + 0xFFFF for h in homes] or [0]) // 1024) - base)
     if blk_kb != base + runx:
         bad.append("the block is %d KB and the largest machine needs %d "
                    "paragraphs, the run's headroom %d KB" % (blk_kb, top, runx))
-    if homes and max((blk_kb * 64 - h) * 16 for h in homes) > 0xFFFF:
-        bad.append("a home past one segment (23.14.1)")
+    if homes and min((blk_kb * 64 - h) * 16 for h in homes) < 0xFFFF:
+        bad.append("a home short of one segment (23.14.1)")
     return bad
 
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (140, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (156, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
-              "deliberately out of the ceiling's headroom, not a saving undone")
+              "deliberately out of the ceiling's headroom, not a saving undone; "
+              "140 -> 156 KB (2026-12-11, owner-approved, no RR_ABI change): "
+              "THE RUN'S RAM a whole segment on EVERY machine (rrbudget."
+              "RUNRAM_TARGET), RR_RUNRAM_LEAST 49,872 -> 65,519 on VGA/EGA, "
+              "the least; the launch claim 428 -> 444 of 454 KB, 10 KB headroom")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "

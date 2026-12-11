@@ -488,7 +488,10 @@ table per machine (`MACHINES`, with each one's composing R3D and composer
 letter) and writes it into `rrlayout.inc` as `RR_BTAB`: a row per machine,
 keyed by its R3D id (`rr_r3id`: one R3D build per machine, and VID follows
 from it), the pieces' paragraphs and the V, W2 and home capacities. The block
-is the largest machine's sum rounded up to a KB. The table is DERIVED like
+is the largest machine's sum rounded up to a KB - **AMENDED (23.14.1,
+23.19.12)**: and THE RUN'S HEADROOM past it, the KB until EVERY machine's home
+holds a whole segment (`rrbudget.RUNRAM_TARGET`, 0FFFFh): 156 KB on the
+shipped tree. The table is DERIVED like
 every slot (2.1): a bigger R3D grows its own machine's piece and, when that
 machine binds, the block. `make regulus` prints every machine's pieces and its
 SLACK (the block less its sum: what its home gets beyond the composer).
@@ -900,7 +903,7 @@ calls neither, so the nesting is one deep.
 | 25-27 | `RRSV_TOPIC`, `RRSV_TENTRY`, `RRSV_PAUSE` | | 19.11.2, 19.12.2 |
 | 28 | `RRSV_FLUSH` | - | a write `RRSV_FWRITE` kept for the bracket's exit (`RRSV_DEFER`) is wanted NOW: CF=0 none is kept; CF=1 THE RETURN DOOR after this frame, which writes it (`rr_dwrite`) before the bracket is entered again. SHL's NEW RUN, whose bss is the black box's buffer (15.4.1). `RR_ABI` 118 |
 | 29 | `RRSV_UNLZB` | DS:SI = an LZB stream of CX bytes, ES:DI = the room | 19.11.6: unpacked by the spine's `rr_unlzb`, DI past the last byte. `RR_ABI` 122 |
-| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123; BX = the least machine's bytes of it, `RR_ABI` 134 (23.14.1) |
+| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123; BX = the least machine's bytes of it, `RR_ABI` 134 (23.14.1) - 65,519, a whole segment, on every build since 23.19.12 |
 | 31 | `RRSV_ENCRD` | ES:DI = THE RUN'S RAM's head, CX = its read list's rows, BX = the staging room | THE ENCOUNTER SETS read into their places out of `REGULUS.ENC`, the head's state `RRES_READ` (`RRES_BAD` a refused read); a real-mode bracket: `RRSV_DEFER`, the return door reads. `RR_ABI` 134 (23.14.3). `RRSV_TOPIC` with AL = `RRK_ENC` 0FEh is the encounter's chunk (23.14.4) |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
@@ -27677,7 +27680,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
 | NAV block 132..171 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`; **at 24.6**: 40, `NE_MPEND` and `NE_MPI`; **at 23.16.2.1** (`RR_ABI` 153): its free byte 37 `NE_HOST`) | 40 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
-| THE RUN'S RAM | 49,872 (`RR_RUNRAM_LEAST`; 17,488 before E3) | 23.6.4, 23.14.1 | no: rebuilt |
+| THE RUN'S RAM | 49,872 (`RR_RUNRAM_LEAST`; 17,488 before E3; **65,519 since 23.19.12**) | 23.6.4, 23.14.1 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
 
@@ -27720,7 +27723,7 @@ same on every kernel. The plan names kern_mega's rows beside kern_big's.
 | an encounter at 2.5 dialogs, packed, sets included | about 965 bytes | MEASURED (synthetic, the shipped talks) |
 | LZB ratio by chunk cap | 2 KB 0.620, 4 KB 0.547, 6 KB 0.521, 8,704 0.502 | MEASURED |
 | a set (6 records, about 2 chunks) | about 5.6 KB | MEASURED |
-| THE RUN'S RAM's budget | 49,872 bytes (`RR_RUNRAM_LEAST`, 23.14.1), the roll's 44,736 of it: every shipped set (11-12 a galaxy, 23,396 bytes charged at most); before E3 17,488 bytes, 3 sets, 14-18 encounters | MEASURED |
+| THE RUN'S RAM's budget | 49,872 bytes (`RR_RUNRAM_LEAST`, 23.14.1; **65,519 since 23.19.12**), the roll's 44,736 of it: every shipped set (11-12 a galaxy, 23,396 bytes charged at most); before E3 17,488 bytes, 3 sets, 14-18 encounters | MEASURED |
 | the run-start read | about 2.0-3.2 s (kern_big), + 2.8-4.1 s door (kern_mega) | PREDICTED |
 | a chunk's decode | 232-277 ms at most | DERIVED |
 | NAV | +1.1-1.4 KB: the table, the roll, the pick, the fire, the hold, the placement, the CORE records, the directory (1.6 KB at 200 sets is extra) | ESTIMATED |
@@ -27922,7 +27925,15 @@ one segment would need a second ES in every reader. The block is
 the 454 KB ceiling, 33 KB headroom left** (65 before E3; MEASURED, this
 tree's `rrbudget`). The headroom follows the largest home: R3D's tables
 made at INIT (11.4.1) took 192 bytes off every home, and the lone
-Hercules' then fitted a 32nd KB (31 on the tree E3 was built on). The
+Hercules' then fitted a 32nd KB (31 on the tree E3 was built on).
+**AMENDED 2026-12-11 (23.19.12, the owner: "give every run a full 64KB
+segment of run RAM")**: `runx` now grows the block until the LEAST home -
+the machine with the MOST pieces - holds a whole segment
+(`rrbudget.RUNRAM_TARGET` 0FFFFh), so every machine's THE RUN'S RAM is
+**65,519** bytes (`RR_RUNRAM_LEAST`, the target less `RRCK_LHEAD`), a
+constant of the design rather than a figure that moves with every module;
+the block is 140 -> **156 KB** and the launch claim + spine 428 -> **444 KB
+of 454, 10 KB headroom**. The figures below are E3's. The
 homes, MEASURED on the merged tree:
 
 | machine | home before E3 | home since (THE RUN'S RAM + 16) |
@@ -27946,7 +27957,9 @@ the VGA/EGA one measured 17,504 on the same tree. Both are now history:
 
 The other 33 KB stay headroom. Taking them for sets needs a second
 segment in THE RUN'S RAM (a far pointer in every reader, a set never
-straddling) - not worth it while the shipped pack is 2.3 KB.
+straddling) - not worth it while the shipped pack is 2.3 KB. *(AMENDED
+2026-12-11, 23.19.12: 16 of them taken so that the least machine's run's
+RAM is that one segment whole; a second segment is still not built.)*
 
 **23.14.2 The pack is a PART, not a file** (23.6.1 AMENDED). `REGULUS.ENC`
 is `REGULUS.O88`'s **last part** (`RR_ROW_ENC`, `OP_ASSET, OP_LAZY |
@@ -28094,7 +28107,7 @@ merge base 921294d43):
 | TLK (M5) image + bss | 14,266 | 14,254 | -12 (23.14.4, and F2's FILLSUB +9 paid back) |
 | the spine | 14,484 + 1,855 | 14,815 + 1,873 | +331 + 18: `RRSV_ENCRD`, the door's read, `RRK_ENC`, the part row |
 | the topic store | 15,840 (16 KB) | 14,176 (14 KB) | -1,664: the seven talks out |
-| THE ADAPTER'S BLOCK | 108 KB | 140 KB | +32 (23.14.1; +31 before R3D's INIT tables freed 192 bytes of every home) |
+| THE ADAPTER'S BLOCK | 108 KB | 140 KB | +32 (23.14.1; +31 before R3D's INIT tables freed 192 bytes of every home; 156 KB since 23.19.12) |
 | the launch claim + spine | 389 KB | 421 KB | of 454; headroom 65 -> 33 KB |
 | group 1, the flight half | 65,604, 2 reads | 66,542, 2 reads | +938 packed (NAV) |
 | `regulus360.img` | 283 of 354 | 285 of 354 | 69 clusters free |
@@ -28173,6 +28186,9 @@ every card loads it**, at the same offset: the layout is the least
 machine's on every adapter (23.14.1). The physical home is the adapter's
 composer home (13.2.2): VGA/EGA 49,904 bytes, CGA 57,600, Hercules +
 colour 51,184, lone Hercules 65,424 - the base the same 4,096 of each.
+*(Since 23.19.12 every home is a segment or more - VGA/EGA 66,272, Hercules
++ colour 67,552, CGA 73,984, lone Hercules 81,776 - and each is used to
+0FFFFh: the base's 6,046 are 9% of the 65,519.)*
 
 *Its unpack: once a run.* The SPINE's read (`rr_encrd`, `RRSV_ENCRD` 31)
 ends, after the last set is in and before the state `RRES_READ`, by
@@ -28877,13 +28893,21 @@ galaxies 0-39 spends 41,226 - so today every galaxy still loads every
 group it can use (23.19.7). **AMENDED (23.17.6, 2026-12-11)**: the good
 twenty-five took the groups past the room - fourteen groups, 39,250 bytes
 against 35,898 - and a galaxy now loads 12-13 of them (galaxies 0-59).
+**AMENDED 2026-12-11 (23.19.12)**: `RR_RUNRAM_LEAST` is **65,519** - a whole
+segment on every machine - so the roll spends **59,871** (less the head
+and the 5,632-byte staging room); the essentials charge **8,326**
+(`ENC_ESSN`) and the groups' room is **51,545**, against nineteen content
+groups charging 53,776: a galaxy of 0-59 loads 17-18 of the 17-19 it can
+use (most often 18; 11-14 at 49,872). The budget is still ONE constant of
+the build, and since 23.19.12 it is also in THE CONTENT VERSION
+(23.19.10), so a save rolled at another budget is fenced, not misread.
 
 **23.19.5 The limits** (each enforced where it is named):
 
 | limit | value | why, and where it is enforced |
 |---|---|---|
 | sets in the DIRECTORY (`ENC_NSETS`) | **128** (rows 0-127; 27 today) | a candidate's directory row carries the meeting MARK in bit 7 (`ne_dirp`), so a row is < 128 (it was 64: the candidates' 64 bytes of scratch, now behind the taken list, `ES_ORD` then `ES_CAND`, both still a byte's displacement - no byte of code moved). `rrenc.inc`'s `%error`, `rrenc.DIR_MAX` in `pack_build` |
-| sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
+| sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39; **23** at most since 23.19.12, galaxies 0-59) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
 | set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
 | records in THE POOL (**AMENDED 2026-12-11: a RUN-TIME cap**, 23.19.11) | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). **Since 2026-12-11 the ROLL holds it**: NAV's `.take` skips a set whose records would pass 255 (its draw spent, the draw goes on), as it skips one past the RAM budget - so the pool limits what a run LOADS, never what the pack holds. The build holds only THE ESSENTIALS' records to it (`rrenc.essential_records`, `ENC_POOLE`: the CORE sets, the record-richest pilot set and the `MEET_MAX` record-richest meetings - what every roll takes before the cap can bind) - **14** on the shipped tree. Before it: the build bounded the WORST roll (`rrenc.pool_bound` <= 255, `ENC_POOLB`, **223** at the last), so the pool limited the content on the disk |
 | a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounded it (`rrenc.pool_bound` over the FRONT sets <= 128, `ENC_FRONTB`; then over mission records, `ENC_MSNB` - **118** at the last); **since 2026-12-11 (23.19.11) THE POOL's run-time cap bounds it**: every index is below the pool's 255, and nothing more is checked or emitted |
@@ -29137,7 +29161,15 @@ encounter read as a header.
 **The key.** `ENC_PKEY` (`rrencdir.inc`) is the pack's own key - the
 CRC-16 of the pack's body that `rrenc.pack_build` already stamps
 (`ENC_KEY`), or 1 when that is 0. Any change to the pack moves it: a
-record, a set, a group, a talk's words. It is a word in the RUN block,
+record, a set, a group, a talk's words. **AMENDED 2026-12-11 (23.19.12)**:
+the pool is a function of THE BUDGET as well (23.19.4), so the key is
+`rrenc.content_key`: `ENC_KEY` XOR the budget, `rrenc.RUN_BUDGET`
+(65,519), or 1 when that is 0 - a permutation of the CRC, so every pack
+change still moves it, and a change of the budget moves it too. The
+build holds the budget the key was folded with to the one the spine
+hands NAV: `rrenc.py minroll` stops unless `RR_RUNRAM_LEAST` is
+`RUN_BUDGET`. A save keyed before this amendment (the bare CRC) reads as
+another pack's. It is a word in the RUN block,
 `RRRN_PKEY` = `RRRN_MSN` + 78, in the log's two spare bytes - inside the
 saved part (23.19.10's word is RUN offset 728, under `RRR3_SAVED`'s 734),
 so **REGULUS.SAV does not move**: those bytes have been 0 in every save
@@ -29277,6 +29309,109 @@ move. **NAV 32,993 -> 33,015 (+22: the room's init 6, `.take` +16 -
 the rows' sum 12, the sign test and its jump 6, the room's store 4, the
 `push`/`pop` and the charge's second read gone; slot M2 idle 644 ->
 622)**; STN, SHL, SCR and the spine do not move.
+
+### 23.19.12 THE RUN'S RAM a whole segment on every machine (no `RR_ABI` change; normative `tools/rrbudget.py` `RUNRAM_TARGET`, `runx`; `tools/rrenc.py` `RUN_BUDGET`, `content_key`)
+
+The owner (2026-12-11): *"give every run a full 64KB segment of run RAM"*.
+Until now THE ADAPTER'S BLOCK (2.4) grew past its largest machine's pieces
+only until the LARGEST home (the lone Hercules', whose pieces are the
+fewest) was one segment (23.14.1), so the least machine's run's RAM - VGA
+and EGA, whose pieces are the most - was whatever was left: **49,872**
+bytes on the tree before, and a different figure after every module that
+grew. THE RUN'S RAM is the budget every card's roll spends (23.19.4), so
+that figure was what bounded the content a run loads.
+
+**The derivation.** `rrbudget.RUNRAM_TARGET` (0FFFFh, one ES's whole
+reach) is what the LEAST home must hold. `runx` grows the block, a KB at
+a time past the largest machine's pieces, until the machine whose home
+starts highest holds it: the block is the KB that hold `home paragraph x
+16 + RUNRAM_TARGET` on every machine. `runram_least` is unchanged - each
+home capped at 0FFFFh, less the lender's head (16) - so
+**`RR_RUNRAM_LEAST` = 65,519 on every build whose claim fits the ceiling**:
+a constant of the design, not of the modules. 65,519 is the true limit:
+`RRSV_RUNRAM`'s DI is 16 past the home's paragraph (`RRCK_LHEAD`) and its
+CX the home less that, so the run's RAM ends at offset 0FFFEh; it is
+`rrenc`'s "any card's budget: one segment" (`top`, `0xFFFF - RAM_BASE`)
+already. A larger home is no use and none is made larger on purpose: the
+other machines' homes pass a segment only because the block is one size
+for all, and each is used to 0FFFFh (`RR_BTAB`'s capacity is capped
+there, as it always was). `rrbudget` prints every machine's run's RAM and
+FAILS when the least is not the target; the launch claim's ceiling check
+is the real limit, as before.
+
+| machine | its pieces | home | THE RUN'S RAM |
+|---|---|---|---|
+| lone Hercules | 77,968 | 81,776 | 65,519 |
+| Hercules + colour | 92,192 | 67,552 | 65,519 |
+| CGA | 85,760 | 73,984 | 65,519 |
+| **VGA, EGA** | **93,472** | **66,272** | **65,519** (49,872 before: the least) |
+
+(MEASURED, this tree's `rrbudget`; "its pieces" is TABLES, V, W2 and
+COMPOSE, where the home starts.) **The block 140 -> 156 KB; the launch
+claim 410 -> 426 KB + the spine 18 = 444 KB of the 454 KB ceiling,
+headroom 26 -> 10 KB.** Under `RRCGAD=1` (21.8.2, off as shipped) the
+CGA's TABLES piece is larger, so the block grows further for it and the
+run's RAM is still 65,519. Nothing else keys off the block's size: the
+spine's carve row (`RR_ROW_BLK`, `OP_ZERO`, `RR_BLK_KB`) and `rr_btab`
+(`RR_BTAB`) are generated, the home's capacity word was already capped at
+0FFFFh, every NAV and spine test of the run's RAM is unsigned (`.take`'s
+`ja`, the staging room at `BX + EH - ENC_STAGE`), and the kit run and
+section A only gain room. The spine's image and every module keep
+their sizes: the spine moves by the part table's KB word and `rr_btab`'s
+numbers, NAV by `ENC_PKEY`'s value (below).
+
+**What a run loads now** (MEASURED, `rrenc.ram_load`, galaxies 0-59,
+nobody known): the roll spends **59,871** (65,519 less the head and the
+5,632-byte staging room; 44,224 before); the essentials 8,326, the
+groups' room **51,545** (35,898 before) against nineteen groups charging
+53,776.
+
+| | at 49,872 (before) | at 65,519 |
+|---|---|---|
+| sets loaded (CORE, meetings and groups) | 16-19, mean 18.2 | **22-23**, mean 22.9 |
+| content groups loaded / usable | 11-14 (most often 13) / 17-19 | **17-18 (most often 18)** / 17-19 |
+| THE POOL's records | 145-162, mean 154.7 | **199-218**, mean 212.4 |
+| mission headers / encounters, the least galaxy | 6 / 65 | **13 / 97** |
+| galaxies where the RAM leaves a usable group out | 60 | 56 (one group, the room left 133-5,579) |
+| galaxies where THE POOL's cap (255, 23.19.11) binds | 0 | **0** - 37 records to spare at the most |
+
+The worst-order minimums (`rrenc.py minroll`, 23.19.9) stay **6 headers
+and 56 encounters**: every one faction's groups and the factionless ones
+already fitted. THE POOL's cap does not bind on the shipped pack, so the
+next 37 records of content per run are free of it; past that the roll
+skips sets for the pool as 23.19.11 built it.
+
+**The fence: THE CONTENT VERSION carries the budget.** The roll's budget
+moved, so the same seed rolls another pool - on every one of galaxies
+0-59 - and a save's log (`ML_HDR`, a pool index) would name other
+records. `ENC_PKEY` (23.19.10) fenced only the PACK; `RR_SIMVER`, `GENVER`
+and the save's version fence the simulation, the galaxy and the file, not
+the pool. The cheapest correct fence is the one already built: the key
+is now `rrenc.content_key` - `ENC_KEY` XOR `RUN_BUDGET`, 1 for 0 - so NAV's
+`ne_pkey` is unchanged, byte for byte, and a save written before reads
+as another pack's: its log is ended ABANDONED and the END MISSION given
+again (23.19.10's four steps), once, at its first `ne_pool`. Because
+`RR_RUNRAM_LEAST` is now a constant of the design, the key moves only when
+the TARGET does - and `rrenc.py minroll` stops the build if the spine's
+`RR_RUNRAM_LEAST` is not the `RUN_BUDGET` the key was folded with, so the
+two cannot drift apart. *(Folding the build's `RR_RUNRAM_LEAST` itself
+into the pack's key was refused: it is measured off the built modules,
+NAV among them, and NAV includes the key - 23.19.9's circle.)*
+
+**Host checks.** `rrbudget` (every build): the run's RAM per machine, a
+FAIL when the least is not the target. `t_regulus_budget`'s block check:
+the block is the largest machine's KB plus the headroom that makes the
+least home a segment, and no KB more; RED ARMS a block a KB larger, and
+`BLK_KB`'s ratchet 140 -> 156. `rrenc --selfcheck`: the build's least is
+`RUN_BUDGET` and `rrbudget`'s target; the key is never 0 and is not a
+save's bare CRC; RED ARM: 49,872 rolls another pool on two galaxies.
+
+**Interfaces and versions.** No `RR_ABI` change (it stays **160**): no
+module sees the block's size (2.1), `RRSV_RUNRAM` answers as it did (BX
+the least machine's bytes - a larger number), and `rrabi.inc` does not
+move. `REGULUS.SAV` (`RRRS_V` 15), `GENVER` and `RR_SIMVER` do not move;
+`ENC_PKEY` does, which is the fence. No module's bytes move but by the
+key's value in NAV's `ne_pkey`.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
