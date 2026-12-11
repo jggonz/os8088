@@ -83,6 +83,7 @@ import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
+SH_ARGEN = S.FA_NPUBLIC + 1   # SHL: SETUP's generated system (18.26.5)
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
             ("vga", "os8088_xt_vga"))
 SEED = 0x1F8D           # (GENVER 9: tier 1's five-attempt seed, t_regulus_genmod)
@@ -302,7 +303,7 @@ def fly(m, p, tag, seed, cyc):
 
 def one(tag, machine):
     rng_shl = bss_off("build/rrshl.lst", r"mov word \[sh_gseed\], 1234h")
-    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
+    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], FA_DEFAULT")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -319,13 +320,14 @@ def one(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         p.wait_ticks(2)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd0 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == 1 and sd0 == 0x1234,
+        check(ar == SH_ARGEN and sd0 == 0x1234,
               "%s: SETUP's SYSTEM row after Right from REGULUS: value %d, "
-              "seed %04X (want the generated system, 1, and 1234h - 18.26.5)"
+              "seed %04X (want the generated system, 6, and 1234h - 18.26.5)"
               % (tag, ar, sd0))
         RF.shot(m, tag, "g0-setup-sys")
         # the first flight: 1234h as SETUP starts it (KATAKOS since GENVER 9)
@@ -364,7 +366,7 @@ def one(tag, machine):
         p.wait_ticks(3)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd3 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == 1 and sd3 == SEED, "%s: back in SETUP the row "
+        check(ar == SH_ARGEN and sd3 == SEED, "%s: back in SETUP the row "
               "is %d, the seed %04X (want the generated system and 1F8D kept)" % (tag, ar, sd3))
         NK.key(p, "Escape", "SETUP -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
@@ -461,6 +463,7 @@ def use(tag, machine, seed=0x1234):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         if seed != 0x1234:
             for c in "%04X" % seed:
@@ -607,6 +610,7 @@ def forms_one(tag, machine, seed=FORMSEED):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         for c in "%04X" % seed:
             NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
@@ -2155,6 +2159,7 @@ def map_one(tag, machine, full=False):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         NK.key(p, "Enter", "SETUP -> fly SYS 1234")
         p.wait(lambda d: d["mode"] == SYSM and d["slots"]["M2"][1] == K["RRM_NAV"],

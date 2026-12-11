@@ -379,7 +379,7 @@ def cue_guest(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key("ArrowDown", "the ENEMY row")
         key("ArrowDown", "the SYSTEM row")
-        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
+        key("ArrowRight", "the SYSTEM row: REGULUS")   # (its default a fight: 18.26.5)
         key("Enter", "SETUP -> fly")
         d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
                    and d["bracket"], "the flight to start", 40.0)

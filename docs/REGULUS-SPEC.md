@@ -19058,11 +19058,11 @@ free.
 
 #### 18.26.5 SETUP's two systems (amends 18.10)
 
-The AREA row is the **SYSTEM** row and has two values:
+The AREA row is the **SYSTEM** row and had two values (seven since 2026-12-11, below):
 
 | value | shows | Enter |
 |---|---|---|
-| 0 (the default) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
+| 0 (the default until 2026-12-11, below) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
 | 1 | the generated system's NAME | as 18.10: `\| RRSNF_GEN`, `RRSN_SYSSEED` = the seed |
 
 The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
@@ -19080,6 +19080,32 @@ which supplies its own `rg_draw`, `rg_chance` and an empty `rg_taken` /
 `SEED 1234  |0-F R| SEED  |ENTER| FLY`. The row's label is `SYSTEM`; the
 ENEMY row stays and is inert in a SYSTEM flight (its encounters are the
 system's tables).
+
+**AMENDED 2026-12-11: the fight areas are values again, and a FIGHT is
+the default.** The owner, on a brand-new `regulus360` with no save, the
+title's first action QUICK SKIRMISH, KITE against PICKET: *"I'm spawned at
+LASTPORT - no skirmish"*. No defect in a path: the row above offered no
+fight at all, so every QUICK SKIRMISH was a SYSTEM flight from LASTPORT and
+the ENEMY row did nothing - REGULUS-SYSTEM-PLAN 4's PROPOSED reading of
+*"take out the other skirmish systems"*, and its *"what the owner may
+flip"* is what this takes. The row (its label stays `SYSTEM`) has seven
+values, in this order:
+
+| value | shows | Enter |
+|---|---|---|
+| 0 .. 4 (`FA_NPUBLIC` of them; **4, `FA_DEFAULT`, the default**) | the area's name, rrsim `AREAS` (`EMPTY PLANET STATION SUN+NEB SYSTEM`) | THE FIGHT, as before `GENVER` 9: `RRSNF_SET \| RRSNF_NEW`, `RRSN_AREA` the value, the YOU and ENEMY rows' ships (the enemy in its livery), mode FLIGHT |
+| 5 (`SH_ARREG`) | `REGULUS` | the table above's 0 |
+| 6 (`SH_ARGEN`) | the generated system's name | the table above's 1 |
+
+The names are `FA_PNAMES`, a define rrsim's `area_emit` writes (the
+`AREAS` names, 7 each), laid down by SHL as `fa_names` directly before
+`sh_s_regul`, so value 5 reads REGULUS out of the same table. SHL +45
+bytes (35,649 -> 35,694; 35 of them the names). No `RR_SIMVER`, `RR_ABI`
+or save version moves (`sh_ar` is SHL's bss, never saved). Rows that fly
+REGULUS from SETUP press Right once on the row, the generated system's
+twice (`regulusnavkeys`, `regulussong`, `regulushold`, `regulusmods`,
+`regulusgen`, `regulussys`); `regulus-skirmish-after-run` flies the
+owner's path first (step 0: cold, KITE v PICKET, mode FLIGHT).
 
 **A SETUP flight is not a run, and starts with no RUN block** (2026-12-10).
 SHL's Enter zeroes STATE's `RRST_RUN` (`RRRN_SIZE` bytes, `sh_runz`)

@@ -58,6 +58,8 @@
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
+SH_ARREG    equ FA_NPUBLIC          ; SETUP's SYSTEM row (18.26.5): the fight
+SH_ARGEN    equ FA_NPUBLIC + 1      ; areas, REGULUS, the generated system
 SH_IDLE     equ 728                 ; ticks on the title before the demo: 20 s
 SH_TREST    equ 12                  ; ticks a slot is rested on before its file is read: 0.33 s (19.7.4)
 SH_RESWAIT  equ 55                  ; ticks from a result to its screen: 1.5 s
@@ -119,7 +121,7 @@ sh_init:
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
     mov byte [sh_liv], 0            ; ...as authored (11.6.3)...
-    mov byte [sh_ar], 0             ; ...at REGULUS (18.26.5)
+    mov byte [sh_ar], FA_DEFAULT    ; ...a FIGHT in the default area (18.26.5)
     mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
     mov word [sh_rsq], 0            ; (and sh_rsx: no run's save pending)
@@ -1191,7 +1193,7 @@ sh_fbar:
 
 sh_f_shint:                         ; (15.8.5) the hints as foot bars
     mov si, sh_s_shint
-    cmp byte [sh_ar], 1             ; (the generated system: its SEED, and
+    cmp byte [sh_ar], SH_ARGEN      ; (the generated system: its SEED, and
     jne sh_fbar                     ; the keys that change it - 18.26.5)
     push es                         ; (the row's DI, CX and DX are the
     push di                         ; bar's: kept)
@@ -1482,7 +1484,7 @@ sh_setup:
 .k2a:
     cmp byte [sh_row], 2            ; the SYSTEM row on the generated one: a
     jne .k2b                        ; typed hex digit or R (18.10, 18.26.5)
-    cmp byte [sh_ar], 1
+    cmp byte [sh_ar], SH_ARGEN
     jne .k2b
     push ax
     mov al, [sh_key]                ; (AL is the row here: the typed key)
@@ -1499,7 +1501,8 @@ sh_setup:
     mov cl, FS_NENEMY               ; (RR_SIMVER 26: six; civil rows not)
     cmp bl, 2
     jb .nc
-    mov cl, 2                       ; ...or the two systems (18.26.5)
+    mov cl, SH_ARGEN + 1            ; ...or the fight areas and the two
+                                    ; systems (18.26.5)
 .nc:
     mov al, [sh_pl + bx]
     cmp ah, S_LEFT
@@ -1533,10 +1536,16 @@ sh_setup:
 .sl:
     jmp sh_scenel
 .fly:                               ; THE FLIGHT: the scenario, a fresh seed
-    call sh_scen0                   ; off the tick counter, and NAV's next
-    call sh_runz                    ; (no run: no RUN block - 18.26.5)
-    cmp byte [sh_ar], 0             ; tick sets it up (RRSNF_NEW): a SYSTEM
-    jne .gen                        ; flight (17.7) at its first station
+    call sh_scen0                   ; off the tick counter, and FLT's or
+    call sh_runz                    ; NAV's next tick sets it up (RRSNF_NEW;
+    mov al, [sh_ar]                 ; no run: no RUN block - 18.26.5)
+    cmp al, SH_ARREG                ; a FIGHT AREA: the skirmish, the enemy
+    jae .sys                        ; the ENEMY row's, FLT's (18.26.5)
+    mov [es:RRST_SCEN + RRSN_AREA], al
+    mov al, RRMO_FLIGHT
+    jmp sh_mode_go
+.sys:                               ; REGULUS or the generated system: a
+    ja .gen                         ; SYSTEM flight (17.7) at its first station
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS
     mov byte [es:RRST_SCEN + RRSN_AREA], 0  ; (FLT's area EMPTY: NAV's sky)
     mov al, RRMO_SYSTEM
@@ -1682,10 +1691,9 @@ sh_f_ship:
     mov si, sh_names
     cmp bl, 2
     jb .nm
-    mov si, sh_s_regul              ; (the SYSTEM row, 18.26.5: REGULUS...
-    xor ax, ax
-    cmp byte [sh_ar], al
-    je .nm
+    mov si, fa_names                ; (the SYSTEM row, 18.26.5: a fight
+    cmp byte [sh_ar], SH_ARREG      ; area, REGULUS - sh_s_regul follows
+    jbe .nm                         ; fa_names - ...
     call sh_sysname                 ; ...or the generated system's name)
     jmp short .n8
 .nm:
@@ -4661,7 +4669,8 @@ sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
 sh_s_adrift: db 'ADRIFT', 0         ; (F2, 17.8.2)
 sh_s_nojf:  db 'NO JUMP FUEL AT ', 0
 sh_s_lost:  db 'LOST IN SUBSPACE', 0    ; (F2, 17.8.2)
-sh_s_regul: db 'REGULUS', 0
+fa_names:   db FA_PNAMES            ; SETUP's fight areas (rrsim AREAS), and
+sh_s_regul: db 'REGULUS', 0         ; REGULUS the next value (sh_f_ship)
 sh_s_rrhint: db '|ENTER| TITLE  |F9| SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
