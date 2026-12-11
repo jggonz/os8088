@@ -607,7 +607,7 @@ kinds:
   among what loaded. Because every faction group carries both, any roll
   that loads a faction's group has missions and encounters: the build
   holds every roll on the least machine to at least 2 mission headers and
-  4 encounters (`rrenc.py pack` stops under them).
+  4 encounters (`rrenc.py minroll`, the build step after the pack, stops under them).
 
 So **write every group to stand alone**: a run may load it without any
 other group, or not load it. An encounter that gives a mission
@@ -659,7 +659,7 @@ station-posted header loaded: the build stops when a roll could load more
 than its 32 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG` - 2 bytes of STN
 an entry, 32 today and every one used). And every roll
 on the least machine must still load 2 mission headers and 4 encounters.
-`rrenc.py pack` stops on any of these limits.
+`rrenc.py pack` stops on any of these limits (the last, the minimums, its `minroll` step after the layout).
 
 **Any change to the pack is a new CONTENT VERSION** (REGULUS-SPEC §23.19
 (23.19.10)): a saved run CONTINUEd on a build whose `REGULUS.ENC` moved
@@ -1011,7 +1011,7 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,046 and staging 5,632 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the twelve mission groups of REGULUS-SPEC §24 (24.14) and the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) the 24 weighted sets charge **55,720** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 56 encounters (`ENC_MINMSN`, `ENC_MINENC`); galaxies 0-59 load 11-14 groups of the 17-19 they can use |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the twelve mission groups of REGULUS-SPEC §24 (24.14) and the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) the 24 weighted sets charge **55,720** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | the build (`rrenc.py minroll`, after the pack) stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 56 encounters (`ENC_MINMSN`, `ENC_MINENC` in `build/rrgen/rrencmin.inc`); galaxies 0-59 load 11-14 groups of the 17-19 they can use |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |

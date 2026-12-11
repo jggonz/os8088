@@ -23813,7 +23813,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc $(RRGEN)/rrcgadsw.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrencmin.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23983,6 +23983,14 @@ $(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal
 	@mkdir -p $(RRGEN)
 	python3 tools/rrenc.py pack $@
 $(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
+# THE ROLL'S MINIMUMS (REGULUS-SPEC 23.19.9): the worst roll on the least
+# machine must load 2 mission headers and 4 encounters. A step of its own,
+# AFTER the layout: RR_RUNRAM_LEAST is measured off the built slots, NAV's
+# among them, and NAV includes rrencdir.inc - read by the pack, it was a
+# circle a fresh tree could not build. regulus.bin waits on it, so a pack
+# that breaks the minimums still stops the build
+$(RRGEN)/rrencmin.inc: $(RRGEN)/regulus.enc $(RRGEN)/rrlayout.inc tools/rrenc.py
+	python3 tools/rrenc.py minroll $@ --enc $(RRGEN)/regulus.enc --layout $(RRGEN)/rrlayout.inc
 # THE MISSIONS' EQUATES (REGULUS-SPEC 24): the log's layout, the rules'
 # constants and the rivals' table, out of the reference (tools/rrmsn.py)
 $(RRGEN)/rrmsngen.inc: tools/rrmsn.py tools/rrfac.py | $(BUILD)

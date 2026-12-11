@@ -29039,7 +29039,7 @@ in ANY draw order, for a galaxy that holds at least one faction: the room
 left past THE ESSENTIALS is spent first, in the worst order, on the groups
 without missions; one mission group is sure to load when that room still
 holds the largest of them, every group when it holds them all. Per
-faction alone (the worst galaxy), the build stops (`rrenc.py pack`) under
+faction alone (the worst galaxy), the build stops (`rrenc.py minroll`, the pack's step after `rrlayout.inc`) under
 **`ROLL_MIN_MSN` = 2 mission headers and `ROLL_MIN_ENC` = 4 encounter
 records**; the shipped pack guarantees **2 headers and 40 encounters**
 (`ENC_MINMSN`, `ENC_MINENC`: every group fits the least machine today, so
@@ -29062,7 +29062,9 @@ with) and "every set loads" at a whole segment's budget.)*
 content groups charge **53,780** bytes against the 35,898; over galaxies
 0-59 a run loads 11-14 of the 17-19 it can use (most often 13), at least
 6 mission headers and 65 encounters; MINE is the group skipped most (30
-galaxies of 60), ARRIVALS the least (3).)*
+galaxies of 60), ARRIVALS the least (3). Since this merge the check is
+its own build step, `rrenc.py minroll` writing `rrencmin.inc` after
+`rrlayout.inc` (23.19.9's interfaces).)*
 
 **Moving content** is still 23.19.6's data change; the writer's guide's
 part 4.8 says it for mixed groups (missions first in a group's file, a
