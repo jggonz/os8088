@@ -1562,6 +1562,58 @@ def requirement(s, lst, rnd):
     check(nthing >= 150, "a thing the resource %d times of %d" % (nthing, n))
     check(ninst >= 10 and nfit >= 20, "a bare one beside an instance %d times, an install %d times"
           % (ninst, nfit))
+    # (20.13.1, 24.7) THE SWEEP MARK: a room in a choice that ends the talk's
+    # mission (V_SWEEP, the packer's) counts the talk's slot's crates free
+    # cells - st_tconds as rrtalk.cond over holds of crates (the talk's
+    # slot, another's, none: st_tmk 0FFh), goods and things, fit or not.
+    # THE RED ARM: the same hold unmarked greys (the old rule, MG67LAUNCH)
+    tmk_at = (MOD << 4) + lst.label("st_tmk")
+    nsw = nred = 0
+
+    class _M:
+        talk_slot = None
+    for k in range(300):
+        cls = rnd.randrange(RS.CLASS_N)
+        mask = RS.CLASSES[cls]["mask"]
+        hdmg = rnd.choice((0, 0, 0, rnd.getrandbits(32) & mask))
+        slot = rnd.choice((0, 2, 5, None))
+        r = rnd.choice(goods + things)
+        h = RS.hold_empty()
+        for c in range(RS.CELLS):
+            if mask >> c & 1:
+                x = rnd.random()
+                it = (RS.I_MSN0 + (slot if slot is not None and x < 0.6 else rnd.randrange(6))
+                      if x < 0.8 else rnd.choice(goods + [r]))
+                h[c] = (it, rnd.randrange(1, RS.ITEMS[it]["stack"] + 1) if it < RS.I_MSN0 else 1)
+        amt = rnd.randrange(1, 12) if r in goods else rnd.randrange(1, 4)
+        if r in fitting and rnd.random() < 0.4:
+            amt |= TK.V_FIT
+        s.poke(hold, RS.hold_bytes(h))
+        s.poke(armo, RS.armoury_bytes([RS.ARM_EMPTY] * RS.ARMOURY_N))
+        s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
+        s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
+        s.poke(ship + K["RRSH_UTIL"], bytes([0, 0]))
+        s.poke(dock, bytes([1]))
+        s.mu.mem_write(tmk_at, bytes([0xFF if slot is None else slot]))
+        sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        m = _M()
+        m.talk_slot = slot
+        ctx = TK.ctx_new(hold=list(h), mask=RS.hold_mask(cls, sh0["util"]), hdmg=hdmg,
+                         arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=sh0, docked=True, msn=m)
+        what = "%s %x in %r, slot %r" % (TK.RESNAME[r], amt, h, slot)
+        old = run("room", r, amt)
+        eq(old, not TK.cond(ctx, "room", [r, amt]), "room unmarked %s" % what)
+        new = run("room", r, amt | TK.V_SWEEP)
+        eq(new, not TK.cond(ctx, "room", [r, amt | TK.V_SWEEP]), "room SWEPT %s" % what)
+        if new:
+            eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, why_room, "a swept room's reason: SHIP FULL")
+        check(not (old and not new) or slot is not None, "no mission: the mark frees nothing")
+        nsw += not new
+        nred += old and not new
+        n += 1
+    check(nred >= 30 and nsw >= 100, "the sweep made room %d times the unmarked greyed (red arm), "
+          "passed %d of 300" % (nred, nsw))
+    s.mu.mem_write(tmk_at, b"\xff")
     nmax = 0
     for k in range(120):                        # (20.13.2) THE SHIP UPGRADES
         upg = bytes(rnd.choice((0, 0x11, 0x13, 0x13, 0x22, 0x23, 0x23, 0x93)) for _ in range(8))
@@ -1985,7 +2037,7 @@ def main():
             ts = Stn(timg, tlst, form)
             cargo(ts, random.Random(0xCA60))
             nreq = requirement(ts, tlst, random.Random(0x20D3))
-            check(nreq == 720, "the requirement's cases")     # (600 + 120 since 19.18.16)
+            check(nreq == 1020, "the requirement's cases")    # (600 + 300 swept (20.13.1) + 120)
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")

@@ -24191,7 +24191,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109) |
+| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; in a choice ending the talk's mission the packer's SWEEP mark 4000h, its crates free; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109; the sweep 162) |
 | `iffuel` | 08h | n | n units of SUBSPACE fuel (`sfuel` >= n, `NOT ENOUGH FUEL`; re-pinned from jump fuel by 23.8) | built (`RR_ABI` 139, 23.16.3) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
@@ -24732,7 +24732,32 @@ names an item only (`--check` refuses `room CR`).
 **The bytes of a mode**: the amount word's top bit, 8000h, is INSTALL
 (`RRTK_VFIT`): a thing's amount is 1 .. 8 and only CR's amounts are the
 `$0`/`$1` codes, so the bit is free. The guest masks it off before
-`st_tval`. So a mission's pay reads:
+`st_tval`. 
+**THE SWEEP MARK** (`RR_ABI` 164; the owner's report, 2026-12-11: a full
+hold could not take MG67LAUNCH's plate though the mission's end empties
+it): a choice that ENDS THE TALK'S MISSION - an `mstep done` or `mstep
+fail` among its ops - sweeps every `I_MSN<slot>` crate of that mission out
+of the hold (24.7) when the mstep runs, before a `give` after it lands. So
+the PACKER (`rrtalk.mark_sweep`) marks each `room` of such a choice: the
+amount word's 4000h (`RRTK_VSWP`), never written by an author. A marked
+room counts the cells holding the TALK'S mission's crates (`st_tmk`'s
+slot, `RRSL_MSN`'s; none with no mission) as EMPTY cells, in both modes;
+another mission's crates still fill theirs. The mark rides a LITERAL
+amount (an item's is at most 999, so 4000h is free): the guest tests it
+on the word as written (`[es:si+3]`, `st_tcone`'s op - `$0`/`$1`'s
+0FFFFh/0FFFEh carry 2000h too and are never marked) and clears it before
+the compare. `rrtalk --check` refuses a `room ... $0`/`$1` in such a
+choice, and a `give` of the room's item BEFORE the mstep (the hold is not
+swept yet when it lands). Shipped choices it marks: MG67LAUNCH's `TAKE
+THE PLATE` (shipwright), and the two `PAY THE FEE`s of the programme
+(`room GOVERNOR 1; ...; mstep done; give GOVERNOR 1`). NOT covered, by
+decision: a `need`/`take` of another resource before the `give` (a swap
+such as `need FOOD 2; room MEDICINE 2; give MEDICINE 2`) - its room is
+still the hold before the take, which greys a swap a hold full of the
+very goods offered could make; modelling a take's freed cells exactly
+(stacks, instances) is a second `hold_take` in the guest, not a mark.
+
+So a mission's pay reads:
 
     choice FIT THE LURCHER : room LURCHER 1 fit; give LURCHER 1 fit; leave -> END
     choice LEAVE IT -> END
@@ -30231,8 +30256,16 @@ so a step on another node keeps its ordinal.
   `RR_SIMVER` and the save unchanged). `t_regulus_msnmod`'s `mhere` holds
   it to this rule on missions taken in-system over random bits (red: the
   call doctored).
-  `rrmsn.py` has no resolution of its own (it is a function of the visited
-  bits at that moment); the rows hold the guest's against 23.5's rules.
+  **STN's own placements resolve AT ONCE** (2026-12-11, `{PLACE}`
+  IN-SYSTEM, 24.11): `ms_put` (the shared `rrmsnc.inc` under `MS_PLACE`:
+  STN's accept and `mstep S`) resolves a step on HERE's node that nothing
+  else resolved, by the same tiers (`ms_res`: HERE's record and HERE's
+  `RRRN_VMAP` word at that moment; `rrmsn.Run.here_poi`), so the offer named
+  that POI and the entry already holds it. `ne_mhere` remains for NAV's own
+  placements (a KILL step's next: `Run.advance(..., res=False)`) and a
+  save's entries. STN +288 bytes with the names; `ms_res` is NAV's
+  `ne_mres` again in STN's segment conventions - one rule, and
+  `t_regulus_msnmod` holds both to `rrmsn.resolve`.
   **ANY**, since 2026-12-11, is SLOT 6's alone: the END MISSION's first
   step, given by SHL "through any gate into REGULUS" (25.4), which must
   fire at whichever gate the lane arrives through - its ANY arm tests the
@@ -30412,7 +30445,9 @@ only has to go away), and no shipped step uses it now.
 
 **Every ending** frees the slot, takes every `I_MSN<slot>` out of the hold
 (the SWEEP) and RELEASES the step's MISSION SITE (24.4.5: its record
-freed, its POI SPENT if it is in HERE's record). NAV's notes go out as the
+freed, its POI SPENT if it is in HERE's record). A talk's `room` in the
+choice that ends it counts those crates' cells free (20.13.1's SWEEP
+MARK): the sweep runs at the `mstep`, before a `give` after it. NAV's notes go out as the
 breach's lost line does (`RF_LOST` with the link's `RRSL_LOSS` text): the
 31 numbered notes are all taken.
 
@@ -30451,7 +30486,8 @@ form, a page of rows in STN with the offer handed over in the link's
 its header's OFFER talk: the header's chunk (`ms_chunk`: NAV's chunk
 descriptor `RRNV_ECHK` written, the one it held saved and put back when
 the talk ends), the speaker `RRTS_STN | RRTS_ENC`, the header's node,
-`{0}` the pay, `{1}` the scaled V1, `{PLACE}` step 1's node. There
+`{0}` the pay, `{1}` the scaled V1, `{PLACE}` step 1's place (24.11's
+{PLACE} rule: on HERE's node its POI). There
 `canmsn 0` and `mission 0` act on the pending offer (24.11); the entry's
 `ML_GPOI` is the station's POI, so `giver dock` steps come back here.
 
@@ -30520,8 +30556,8 @@ reader calls; the station core reads the byte itself (it carries no
 | `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); its step 1 placeable (`NO PLACE FOR IT`, 10h's); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh) - in that order. N 0 the pending offer (M4); N >= 1 the Nth header, in pool order, of the set the talk's encounter came out of (NE_REC's) |
 | `ifrep F N` | 0Ah | b, b | C | standing F >= N, signed (`NOT TRUSTED`; M4R) |
 | `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
-| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
-| `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
+| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its place (below), `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
+| `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its place, below); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) - either sweeps the crates at once, so the choice's `room` is SWEEP-marked (20.13.1) |
 | `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
 | `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `unbar` | 3Bh | | E | (M4R) the speaking station's faction's standing set to `REP_BAR + 1` - the FINE's clearing (24.10); no station faction (0, past 6): nothing |
@@ -30540,6 +30576,25 @@ codes after this: 12h-1Fh and 3Ch on (since `RR_ABI` 144, 20.14: 12h-15h
 the roll's conditions and 3Ch `roll` taken, 34h free again - 16h-1Fh, 34h
 and 3Dh on). **Tokens** (M4): `{B1}` `{B2}`
 `{B3}` (6, 7, 8) the board's offers (24.9), 22 cells.
+
+**`{PLACE}` IN-SYSTEM** (the owner, 2026-12-11: *"When taking in-system
+missions, instead of 'it's near <system>' can it say 'it's near
+<poi>'?"*; no `RR_ABI` move): `{PLACE}` is a step's NODE's name unless the
+step is on HERE's node (`RRRN_NODE`) and RESOLVED to one of HERE's POIs -
+not a SITE's run-time record, not a DOCK's 0FFh (any station) - when it is
+that POI's name out of HERE's record (17.2's names: 8 cells, as a node's,
+so no text's wrap or `--check`'s width moves). STN's `st_tpl`
+(`rrmsn.Run.place_of`) is the rule for `board N` (step 1 as the accept
+will place it: 24.4.4's `ms_res`, a `giver dock` the giver's station, a
+SITE none - `Run.offer_place`), `mission N`, `mstep S` and a step's own
+talk (the entry's: `st_tmpl`, `Run.entry_place`). The offer and the log
+cannot disagree: STN's placement RESOLVES a step on HERE's node at once
+(24.4.4) with the same bits the offer was named with, so the board's
+`{PLACE}`, the log's place, the map's `!` and NAV's `ne_mhere` (which then
+finds it RESOLVED and does nothing) are one POI. A SITE step (its record's
+POI is appended by NAV after the talk) and a cross-system step keep the
+node's name. `t_regulus_msnmod`'s `insystem` holds STN to the model over
+real systems and random bits (red: `st_tpl` doctored to name the node).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 

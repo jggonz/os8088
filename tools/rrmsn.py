@@ -781,6 +781,29 @@ def resolve(ordinal, places, classes, vis):
     return None
 
 
+def _N():
+    import rrnav
+    return rrnav
+
+
+def _E():
+    import rrenc
+    return rrenc
+
+
+def poi_classes(rec):
+    """the place classes of a system record's POIs (rrenc.place_class: NAV's
+    ne_cls, STN's ms_res) - as the guest's byte: a kind 0's -1 is 255, no class)"""
+    return [_E().place_class(bytes(rec[16 + 16 * i:32 + 16 * i])) & 255 for i in range(rec[3])]
+
+
+def poi_name(rec, i):
+    """(17.2) POI i's name out of a system record: the names after the POIs,
+    zones and tables, 8 bytes each, NUL-padded"""
+    o = 16 + 16 * rec[3] + 8 * rec[4] + 16 * rec[5] + 8 * i
+    return bytes(rec[o:o + 8]).split(b'\0')[0].decode('latin-1')
+
+
 def lanes_for(g, h, origin, tnode):
     """(24.7) a placed step's lanes"""
     if not h['scope'] & SC_CROSS:
@@ -836,6 +859,10 @@ class Run:
         # and HERE's system record (RRST_SYS), whose site POI a release spends
         self.sites = sites if sites is not None else bytearray(rrsite().TABLE_BYTES)
         self.here, self.rec = here, rec
+        # (24.4.4, 24.9, 2026-12-11) HERE's WHERE YOU HAVE BEEN word (RRRN_VMAP's
+        # for RRRN_NODE): STN resolves a step on HERE's node AT ITS PLACEMENT
+        # (ms_res) against HERE's record and these bits
+        self.vis = 0
         self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
         self.lost = False               # the segment's recording LOST (a POI spent)
 
@@ -898,7 +925,43 @@ class Run:
         self._put_step(k, 1, s1, o['tnode'], o['ord'], node)
         return k
 
-    def _put_step(self, k, s, st, tnode, ordinal, origin):
+    def here_poi(self, tnode, ordinal, st):
+        """(24.4.4, 24.9) STN's ms_res: a step on HERE's node resolved NOW by
+        the tiers (resolve) over HERE's record and its bits -> the POI; None
+        for another node, no record, or a system of no POI"""
+        if self.rec is None or tnode != self.here:
+            return None
+        return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis)
+
+    def place_of(self, tnode, tpoi, state):
+        """(24.9, 24.11) {PLACE}: a step on HERE's node RESOLVED to one of
+        HERE's POIs (not a SITE's record, not a DOCK's 0FFh) names the POI;
+        any other the node (STN's st_tpl)"""
+        if (self.rec is not None and tnode == self.here
+                and state & (MLS_RES | MLS_SITE) == MLS_RES and tpoi < self.rec[3]):
+            return poi_name(self.rec, tpoi)
+        return self.g['nodes'][tnode]['name']
+
+    def entry_place(self, k):
+        """{PLACE} of slot k's step (STN's st_tmpl)"""
+        b = k * ML_SIZE
+        return self.place_of(self.m[b + ML_TNODE], self.m[b + ML_TPOI], self.m[b + ML_STATE])
+
+    def offer_place(self, o, gpoi):
+        """{PLACE} of an offer not yet taken (`board N`, STN's st_tbrd): its
+        step 1 placed as acceptance will place it - a DOCK the giver's station
+        (`giver dock`, gpoi) or none, a SITE none (its record is not made yet),
+        any other resolved now"""
+        st = self.step(o['hdr'], 1)
+        if st['kind'] == MS_DOCK:
+            p = gpoi if (st['where'] >> 5) == W_GIVER and st['where'] & 1 else 0xFF
+        elif st['mflags'] & MF_SITE:
+            p = None
+        else:
+            p = self.here_poi(o['tnode'], o['ord'], st)
+        return self.place_of(o['tnode'], 0xFF if p is None else p, MLS_RES)
+
+    def _put_step(self, k, s, st, tnode, ordinal, origin, res=True):
         b = k * ML_SIZE
         self.site_release(k)                # (24.4.5) the step before's site
         h = self.header(self.m[b + ML_HDR])
@@ -919,13 +982,18 @@ class Run:
             tpoi = 0xFF                     # a station of its node (sfac's)
             if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
                 tpoi = self.m[b + ML_GPOI]  # ...or the giver's own
+        if res and not state & MLS_RES:     # (24.4.4, 2026-12-11) HERE's: resolved
+            p = self.here_poi(tnode, tpoi, st)  # NOW (STN's ms_res; NAV's own
+            if p is not None:               # placement, res False, leaves it to
+                tpoi, state = p, state | MLS_RES    # ne_mhere)
         self.m[b + ML_STATE] = state
         self.m[b + ML_TNODE] = tnode
         self.m[b + ML_TPOI] = tpoi
         self.m[b + ML_LANES] = lanes_for(self.g, h, origin, tnode)
 
-    def advance(self, k, s):
-        """`mstep S`: step S placed from the previous step's node"""
+    def advance(self, k, s, res=True):
+        """`mstep S`: step S placed from the previous step's node (res: STN's
+        placement, resolved at HERE; False NAV's, ms_adv without MS_PLACE)"""
         b = k * ML_SIZE
         pi = self.m[b + ML_HDR]
         h = self.header(pi)
@@ -935,7 +1003,7 @@ class Run:
         gnode = self.m[b + ML_GNODE]
         p = place(self.g, st['where'], origin, gnode, self.g['nodes'][gnode]['faction'], h,
                   x >> 8, x & 255) or (origin, False)
-        self._put_step(k, s, st, p[0], x & 15, origin)
+        self._put_step(k, s, st, p[0], x & 15, origin, res)
 
     def end(self, k, how, ctx=None):
         """(24.7) an ending: the slot freed, its crates swept"""
@@ -1045,13 +1113,15 @@ class Run:
         return True
 
     def act(self, c, name, vals):
+        if 'here' in c:                     # (HERE: RRRN_NODE, ms_res's and st_tpl's)
+            self.here = c['here']
         if name == 'board':                 # (24.9) offer N pending, on to its talk
             b = self.board_of(c)
             if not 1 <= vals[0] <= len(b):
                 return
             o = self.pending = b[vals[0] - 1]
             c['v'] = [o['pay'], o['v1']]
-            c['place'] = self.g['nodes'][o['tnode']]['name']
+            c['place'] = self.offer_place(o, c.get('poi', 0xFF))
             c['board_go'] = o['hdr']
         elif name == 'rep':
             rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
@@ -1064,7 +1134,7 @@ class Run:
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
             c['stepped'] = True             # (a mission begun: not a step's end)
             c['v'] = [o['pay'], o['v1']]
-            c['place'] = self.g['nodes'][o['tnode']]['name']
+            c['place'] = self.entry_place(self.talk_slot)
         elif name == 'mstep':
             k = self.talk_slot
             if k is None:
@@ -1076,7 +1146,7 @@ class Run:
                 self.end(k, FAILED, c)
             else:
                 self.advance(k, vals[0])
-                c['place'] = self.g['nodes'][self.m[k * ML_SIZE + ML_TNODE]]['name']
+                c['place'] = self.entry_place(k)
 
     def have_cargo(self, c):
         k = self.talk_slot
@@ -1123,13 +1193,13 @@ class Run:
         st = self.step(e['hdr'], e['step'])
         if st['mflags'] & MF_KILL and not killed:
             if k == END_SLOT:
-                self.advance(k, e['step'])
+                self.advance(k, e['step'], False)
             else:
                 self.end(k, FAILED)
         elif e['step'] >= h['steps']:
             self.end(k, DONE)
         else:
-            self.advance(k, e['step'] + 1)
+            self.advance(k, e['step'] + 1, False)
 
     # -- the lanes (24.7)
     def depart(self):
@@ -1313,6 +1383,7 @@ def emit(out_dir):
          'MF_SITE      equ %d' % MF_SITE, 'MF_ANY       equ %d' % MF_ANY,
          'MF_KILL      equ %d' % MF_KILL, 'MF_GONE      equ %d' % MF_GONE,
          'MF_FIXED     equ %d' % MF_FIXED,
+         'MS_KNEB      equ %d' % _N().K_NEBULA, 'MS_PCSITE    equ %d' % _E().PC_SITE,
          'MS_SFRIVAL   equ 0%02Xh' % SFAC_RIVAL, 'MS_SFGIVER   equ 0%02Xh' % SFAC_GIVER,
          'MSC_CROSS    equ %d' % SC_CROSS, 'MSC_DRY      equ %d' % SC_DRY,
          'MSC_TRUSTED  equ %d' % SC_TRUSTED, 'MS_GSTATION  equ %d' % G_STATION,
@@ -1543,9 +1614,19 @@ def selfcheck():
     run3.advance(k, 2)                  # (its own record released, then made again)
     assert entry(run3.m, k)['state'] & MLS_RES and run3.sites[rt + 4] == 51
     run3.m[k * ML_SIZE + ML_STATE] = 1 | MLS_SITE | MLS_ANY     # (a full table's step 1)
-    run3.advance(k, 2)
+    run3.advance(k, 2, False)           # (NAV's placement: an ordinal, ne_mhere's)
     e = entry(run3.m, k)
-    assert not e['state'] & (MLS_SITE | MLS_ANY | MLS_RES), e  # (an ordinal: NAV's)
+    assert not e['state'] & (MLS_SITE | MLS_ANY | MLS_RES), e
+    ordn = e['tpoi']
+    run3.m[k * ML_SIZE + ML_STATE] = 1 | MLS_SITE | MLS_ANY
+    run3.advance(k, 2)                  # (24.4.4, 2026-12-11) STN's: on HERE's node
+    e = entry(run3.m, k)                # RESOLVED at once (ms_res), by the tiers
+    assert e['state'] & (MLS_SITE | MLS_ANY | MLS_RES) == MLS_RES and e['tpoi'] == resolve(
+        ordn, run3.step(0, 2)['places'], poi_classes(rec), run3.vis), e
+    assert run3.entry_place(k) == poi_name(rec, e['tpoi']), 'its {PLACE} the POI\'s name'
+    run3.here = (home + 1) % len(g['nodes'])    # (elsewhere: the node's name, RED)
+    assert run3.entry_place(k) == g['nodes'][home]['name']
+    run3.here = home
     assert run3.sites[rt + 1] == S.K_MSN | S.ST_KNOWN << 6, 'an ANY step frees no record'
     # the pack's rules, with red arms
     import rrtalk

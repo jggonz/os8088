@@ -208,8 +208,11 @@ def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
     rb = RG.run_block(m, p)
     st = lambda nm: bytes(m.read((seg4 << 4) + lst.bss(nm), 1))[0]     # noqa: E731
     run.m[:] = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
+    here = rb[K["RRRN_NODE"]]               # (24.4.4, 24.9: STN resolves a step on
+    run.here, run.rec = here, bytearray(RG.state_read(m, p, K["RRST_SYS"], 512))  # HERE's
+    run.vis = struct.unpack_from("<H", rb, K["RRRN_VMAP"] + 2 * here)[0]   # node at once)
     c = TK.ctx_new()
-    c.update(set=3, here=rb[K["RRRN_NODE"]], poi=rb[G.run_at("run_flags") + 1] - 1,
+    c.update(set=3, here=here, poi=rb[G.run_at("run_flags") + 1] - 1,
              sfac=st("st_sfac"), dry=bool(st("st_svc") & K["RRSS_JFUEL"]),
              jumps=struct.unpack_from("<H", rb, K["RRRN_JUMPS"])[0])
     board = run.board_of(c)

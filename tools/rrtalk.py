@@ -310,6 +310,10 @@ SAID_HULL, SAID_JF, SAID_SF, SAID_REP = "HULL", "JUMP FUEL", "SUB FUEL", "STANDI
 LEFT = "SHIP FULL: SOME LEFT"           # (20.13.1) a give that did not fit, said
 V_FIT = 0x8000                          # (20.13.1) an amount's INSTALL mode: `give
                                         # THING n fit`, `room THING n fit`
+V_SWEEP = 0x4000                        # (20.13.1, 24.7) a room's SWEEP mark: the
+                                        # choice ends the talk's mission (`mstep
+                                        # done` / `fail`), so its crates are free
+                                        # cells - the packer's, never written
 FIT_THINGS = _RS.ITF_WEAPON | _RS.ITF_UTIL  # what installs: a weapon, a utility
 UPGRADES = dict(_RS.SHIP_UPS)           # (20.13.2) the ship's upgrades by name
 UPNAME = {u: n for n, u in UPGRADES.items()}
@@ -747,7 +751,8 @@ def load(path=None, drafts=False, lines=None):
                 if not lab or len(shown(lab)) > MAXLAB:
                     raise SystemExit("%s: a label is 1..%d cells" % (where, MAXLAB))
                 to = m.group(3).split()
-                ch = dict(label=lab, ops=parse_ops(m.group(2) or "", where), to=to[0])
+                ch = dict(label=lab, ops=mark_sweep(parse_ops(m.group(2) or "", where), where),
+                          to=to[0])
                 if to[0] == "ROLL":         # (20.14) the outcomes follow
                     ch["ops"].append(("roll", [int(len(to) > 1), []]))
                     rolling = ch
@@ -1211,10 +1216,44 @@ def roll(c, vals):
 
 def fitmode(vals):
     """(20.13.1) a give's or room's (units, INSTALL?): the mode in the amount's
-    8000h (a thing's amount is 1..8, never $0/$1)"""
-    if vals[0] < R_RUN and is_thing(vals[0]) and vals[1] & V_FIT:
-        return vals[1] & ~V_FIT, True
-    return vals[1], False
+    8000h (a thing's amount is 1..8, never $0/$1), a room's SWEEP mark
+    (4000h, a literal's alone) dropped"""
+    v = vals[1]
+    if v >= V_V1:
+        return v, False
+    if vals[0] >= R_RUN:                    # (MCARGO's room: the mark alone)
+        return v & ~V_SWEEP, False
+    return v & ~(V_FIT | V_SWEEP), bool(v & V_FIT and is_thing(vals[0]))
+
+
+def swept(vals):
+    """(20.13.1, 24.7) a room's SWEEP mark: on the word as written - a
+    literal's 4000h ($0 / $1, 0FFFFh / 0FFFEh, carry none)"""
+    return vals[1] < V_V1 and bool(vals[1] & V_SWEEP)
+
+
+def mark_sweep(ops, where):
+    """(20.13.1, 24.7) THE SWEEP MARK, the packer's: a choice that ends the
+    talk's mission (`mstep done` / `mstep fail`) sweeps its I_MSN<slot>
+    crates out of the hold before a give after it lands, so each `room` of
+    the choice is marked (V_SWEEP) and counts those cells free. The mark
+    rides a literal amount (a room's $0 / $1 cannot carry it), and the give
+    it promises room for comes after the mstep -> ops (marked in place)"""
+    ends = [i for i, (n, v) in enumerate(ops) if n == "mstep" and v[0] in (0, 255)]
+    if not ends:
+        return ops
+    for i, (n, v) in enumerate(ops):
+        if n != "room":
+            continue
+        if v[1] >= V_V1:
+            raise SystemExit("%s: a room in a choice that ends the mission takes a literal "
+                             "amount (its crates swept first: 20.13.1)" % where)
+        v[1] |= V_SWEEP
+        for j, (m, w) in enumerate(ops):
+            if m == "give" and w[0] == v[0] and j < ends[0]:
+                raise SystemExit("%s: give %s before the mstep that frees its room (the "
+                                 "crates are swept at the mstep: 20.13.1)" % (where, RESNAME[w[0]]))
+    return ops
 
 
 def _view(c):
@@ -1244,12 +1283,18 @@ def cond(c, name, vals):
     if name == "room":                      # (20.13.1) the ship takes them now
         n, fit = fitmode(vals)
         n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
+        cells = _cells(c)
+        m = c.get("msn")
+        if swept(vals) and m is not None and m.talk_slot is not None:
+            k = _RS.I_MSN0 + m.talk_slot    # (24.7) the mission's crates: swept
+            cells = [(0, 0) if i == k else (i, u) for i, u in cells]    # first
         if fit:
-            return _RS.give_room(_view(c), vals[0], c["mask"], c["hdmg"], c["docked"]) >= n
+            return _RS.give_room(dict(_view(c), hold=cells), vals[0], c["mask"], c["hdmg"],
+                                 c["docked"]) >= n
         r = vals[0]
         if r == R_MCARGO:                   # (24.11) a crate: CRATE's row (I_MSN0 ..)
             r = _RS.I_MSN0
-        return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], r) >= n
+        return _RS.hold_room(cells, c["arm"], c["mask"], c["hdmg"], r) >= n
     if name == "canup":                     # (20.13.2)
         return _RS.up_can(_view(c), vals[0] >> 4, vals[0] & 15)
     if name == "canlearn":                  # (21.15.3)
@@ -2009,6 +2054,7 @@ def emit_inc(talks=None):
          "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
          "RRTK_WCARGO equ %d" % REASONS.index(MCARGO_WHY),
          "RRTK_VFIT equ %d" % V_FIT,            # (20.13.1) an amount's INSTALL mode
+         "RRTK_VSWP equ %d" % V_SWEEP,          # (20.13.1, 24.7) a room's SWEEP mark
          "RRTK_UITEM equ %d" % U_ITEM,          # (20.14) a utility's item: its id + this
          "RRTK_RPLACE equ %d" % ROLL_PLACE,     # (20.14) a roll's count byte: PLACE
          "RRTK_WMADE equ 255"]                  # rrtk_why: a requirement's reason, made
@@ -2157,6 +2203,33 @@ def selfcheck():
     act(c, "give", [R_CR, 100])
     act(c, "give", [F, 15])
     assert c["credits"] == CR_MAX and [x for x in c["hold"] if x[1]] == [(F, 10), (F, 10)], c
+    # (20.13.1, 24.7) THE SWEEP MARK: a choice that ends the talk's mission
+    # sweeps its crates before the give, so its room counts them free - a
+    # hold full of the mission's crates takes the plate (MG67LAUNCH). The RED
+    # ARM: the same room unmarked (the old rule) greys SHIP FULL
+    PT = RES["PLATING"][0]
+    ops = mark_sweep(parse_ops("room PLATING 1; mstep done; givecr $0; give PLATING 1", "t"), "t")
+    assert ops[0] == ("room", [PT, 1 | V_SWEEP]) and ops[3] == ("give", [PT, 1]), ops
+    assert mark_sweep(parse_ops("room PLATING 1; mstep 2; give PLATING 1", "t"), "t")[0] == \
+        ("room", [PT, 1]), "a step placed sweeps nothing: no mark"
+    assert mark_sweep(parse_ops("room FOOD 2 ; mstep fail; give FOOD 2", "t"), "t")[0][1][1] & V_SWEEP
+    for src, why in (("room ICE $0; mstep done; give ICE $0", "literal"),
+                     ("room PLATING 1; give PLATING 1; mstep done", "before the mstep")):
+        try:
+            mark_sweep(parse_ops(src, "red"), "red")
+            raise AssertionError(src)
+        except SystemExit as e:
+            assert why in str(e), (src, e)
+
+    class _M:                               # the talk's mission: slot 2
+        talk_slot = 2
+    full = [(_RS.I_MSN0 + 2, 1)] * 3 + [(_RS.I_MSN0 + 1, 1)]
+    c = ctx_new(hold=list(full), mask=15, msn=_M())
+    assert not cond(c, "room", [PT, 1]), "THE RED ARM: unmarked, the crates fill the hold"
+    assert cond(c, "room", [PT, 1 | V_SWEEP]) and cond(c, "room", [PT, 3 | V_SWEEP])
+    assert not cond(c, "room", [PT, 4 | V_SWEEP]), "another slot's crate stays"
+    c = ctx_new(hold=list(full), mask=15)   # no mission: nothing swept
+    assert not cond(c, "room", [PT, 1 | V_SWEEP])
     # (20.13.1) THINGS: a grant lands as a purchase does - a rack weapon an
     # INSTANCE with its first rack, a part bare - and what does not fit is
     # LEFT (said on the next node); counted and taken unfitted, the instance
