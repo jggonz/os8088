@@ -1,17 +1,20 @@
 # Regulus Run - MISSION 24 (BUILT, group UNION, id 42): THE SCALLYWAGS,
-# "THE UNION PICNIC" - a CROSS-SYSTEM DELIVER: the Local's
-# picnic hamper to its steward one lane on.
+# "THE UNION PICNIC" - an IN-SYSTEM DELIVER: the Local's
+# picnic hamper to its steward in this system.
 # Talks: apps/regulus/art/encounters/union.txt (`# ---- m24-...`); records:
 # tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
 # conventions. The owner (2026-12-11): "generally positive, with negatives
 # either rolled for at a low rate or not present". BALANCE IS NOT SET.
 #
+# IN-SYSTEM since 2026-12-11 (REGULUS-SPEC 24.14.2, the owner's "a good number
+# that start and end within the same system"): scope 0, no lane limit.
+#
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 14,
-#               limit 4, cross-system; offer MG24OFFER; V0 400
-#   S1 STEP     ARRIVE near 1, ANY COMET/PLANET/NEBULA, CIVIL steward; MG24HAMP
+#               IN-SYSTEM; offer MG24OFFER; V0 400
+#   S1 STEP     ARRIVE here, ANY COMET/PLANET/NEBULA, CIVIL steward; MG24HAMP
 #
-# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+# ROUTE: here: 1 system
 #
 # OUTCOMES
 #   STAY FOR A PLATE   the pay, subspace fuel +4, SCALLYWAGS +1               (DONE)

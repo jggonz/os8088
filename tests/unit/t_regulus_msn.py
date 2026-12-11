@@ -51,12 +51,13 @@ except AssertionError as e:
     ok = str(e)
 eq(ok, True, "rrmsn.py --selfcheck")
 
-# ---- the sets: (23.19.9) the twelve MIXED groups, a faction's encounters and
-# its missions; every one of the forty (24.14: m1-m15 and the twenty-five)
-# in exactly one
+# ---- the sets: (23.19.9) the seventeen MIXED groups, a faction's encounters
+# and its missions; every one of the fifty-four (24.14: m1-m15, the
+# twenty-five and m41-m54) in exactly one
+ALL_MSNS = E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5A
 eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
-   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), "the forty, each in one group")
-eq(len(E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), 40, "forty missions (24.14)")
+   sorted(m['name'] for m in ALL_MSNS), "the fifty-four, each in one group")
+eq(len(ALL_MSNS), 54, "fifty-four missions (24.14)")
 for sd in E.MSN_GROUPS:
     raw, recs = E.build_set(sd, drafts=True)
     trigs = [r['trig'] for r in recs]
@@ -122,14 +123,54 @@ def positive_bad(sets):
     return bad, nroll
 
 
-_P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 for m in sd["msns"])]
+_P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 + E.MSNS5A for m in sd["msns"])]
 _pb, _pn = positive_bad(_P4)
-eq((len(_P4), _pb), (6, []), "m16-m40: every negative a roll's outcome of 1 in 8 at most, "
+eq((len(_P4), _pb), (11, []), "m16-m54: every negative a roll's outcome of 1 in 8 at most, "
    "none raised by a mod, none on a choice (%d such outcomes)" % _pn)
 check(positive_bad([E.msn_group("DEAD AIR")])[0],
       "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
 check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None), ("give", None)]),
       "RED ARM: a bare `takecr` on a choice is a negative; one that buys goods is a trade")
+
+# ---- (24.14.2, 2026-12-11) IN-SYSTEM AND CROSS-SYSTEM: the owner's "a good
+# number that start and end within the same system". The regular missions
+# (not the meetings', not the end missions) keep each side at
+# rrmsn.BALANCE_MIN_PCT at least, and every faction that gives missions
+# gives an in-system one (BALANCE_WAIVED aside) - the build's rule
+# (rrenc.ship_pack). Every scope says what its route does. RED ARMS: the
+# shipped missions with the in-system ones of the m41-m54 groups flipped to
+# cross-system fall under the floor; a faction's every in-system mission
+# flipped leaves it with none; one mission's scope flipped is refused
+_RG = E.regular_groups()
+_ni, _nx, _per = M.scope_counts(_RG)
+eq((_ni, _nx, M.scope_balance(_RG)), (21, 33, []),
+   "the regular missions: 21 in-system, 33 cross-system, the balance kept")
+check(all(_per[f][0] for f in (1, 2, 3, 4, 6)), "MERIDIAN, GORSE, SCALLYWAGS, FEDS and KLANG "
+      "each give an in-system mission")
+
+
+def _flip(groups, pick):
+    return [dict(sd, msns=tuple(dict(m, scope=m["scope"] | M.SC_CROSS) if pick(sd, m) else m
+                                for m in sd["msns"])) for sd in groups]
+
+
+_new = {sd["id"] for sd in E.MSN_SETS5A}
+check(M.scope_balance(_flip(_RG, lambda sd, m: sd["id"] in _new)),
+      "RED ARM: m41-m54's in-system missions flipped to cross-system fall under the floor")
+check(M.scope_balance(_flip(_RG, lambda sd, m: (m.get("facs") or sd["facs"]) == 1 << 2)),
+      "RED ARM: every SCALLYWAGS mission cross-system leaves a faction with no in-system one")
+try:
+    E.ship_pack([dict(sd, msns=_flip([sd], lambda sd, m: sd["id"] in _new)[0]["msns"])
+                 if sd in _RG else sd for sd in E.SETS])
+    _red = False
+except ValueError as e:
+    _red = "balance" in str(e) or "scope" in str(e)
+check(_red, "RED ARM: the build (ship_pack) refuses the flipped pack")
+_m = E.MSN_BYNAME["THE CANARY"]
+check(any("scope" in b for b in M.check_mission(
+    dict(_m, scope=M.SC_CROSS, steps=[dict(x, where=M.where_byte(x["where"])) for x in _m["steps"]]),
+    E.set_talks(E.msn_group("THE CANARY")))),
+    "RED ARM: THE CANARY (in-system) marked cross-system is refused")
 
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()

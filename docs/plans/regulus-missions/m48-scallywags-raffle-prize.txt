@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 48 (BUILT, group CHAPEL, id 50): THE SCALLYWAGS,
+# "THE RAFFLE PRIZE" - an IN-SYSTEM DELIVER: the
+# Local's raffle prize to its winner, a retired member in the system.
+# Talks: apps/regulus/art/encounters/chapel.txt (`# ---- m48-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 14,
+#               IN-SYSTEM; offer MG48OFFER (MCARGO); V0 220
+#   S1 STEP     ARRIVE here, a PLANET/SUN, CIVIL winner (a jalopy, SCALLYWAGS); MG48WINNER
+#
+# ROUTE: here: 1 system
+#
+# OUTCOMES
+#   HAND IT OVER       the pay, SCALLYWAGS +1                                 (DONE)
+#   STAY FOR TEA       the pay, SCALLYWAGS +1, then FOOD 3 if there is room   (DONE)
+#   no negative

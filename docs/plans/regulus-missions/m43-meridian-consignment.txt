@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 43 (BUILT, group BAZAAR, id 48): THE MERIDIAN GUILD,
+# "THE CONSIGNMENT" - a CROSS-SYSTEM DELIVER: a sealed
+# crate to a Guild station in another system, paid there in coin and jump fuel.
+# Talks: apps/regulus/art/encounters/bazaar.txt (`# ---- m43-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, MERIDIAN's stations, tiers 0-7, weight 12,
+#               limit 5, cross-system; offer MG43OFFER (MCARGO); V0 440
+#   S1 STEP     DOCK faction MERIDIAN; MG43DESK
+#
+# ROUTE (24.4.1.1, forward only): faction MERIDIAN DOCK: 2 systems
+#
+# OUTCOMES
+#   HAND IT OVER       the pay, JUMP FUEL 2, MERIDIAN +1                      (DONE)
+#   no negative

@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 47 (BUILT, group STRATA, id 49): GORSE CO,
+# "THE ASSAY" - a CROSS-SYSTEM DELIVER: a core
+# to the assay office at a Gorse station in another system.
+# Talks: apps/regulus/art/encounters/strata.txt (`# ---- m47-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, GORSE's stations, tiers 0-7, weight 12,
+#               limit 5, cross-system; offer MG47OFFER (MCARGO); V0 420
+#   S1 STEP     DOCK faction GORSE; MG47DESK
+#
+# ROUTE (24.4.1.1, forward only): faction GORSE DOCK: 2 systems
+#
+# OUTCOMES
+#   HAND IT OVER       the pay, JUMP FUEL 1, GORSE +1                         (DONE)
+#   no negative

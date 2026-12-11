@@ -1,0 +1,19 @@
+# Regulus Run - MISSION 51 (BUILT, group FAIRWAY, id 51): THE MERIDIAN GUILD,
+# "THE FORTUNE" - an IN-SYSTEM MEET: carry a paid
+# fortune to the pilot who flew off before it was read.
+# Talks: apps/regulus/art/encounters/fairway.txt (`# ---- m51-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type MEET, BOARD, MERIDIAN's stations, tiers 0-7, weight 12,
+#               IN-SYSTEM; offer MG51OFFER; V0 200
+#   S1 STEP     ARRIVE here, a PLANET/SUN/NEBULA, CIVIL free trader (a wren); MG51PILOT
+#
+# ROUTE: here: 1 system
+#
+# OUTCOMES
+#   READ IT TO HER     the pay, MERIDIAN +1; then JUMP FUEL 1 or MERIDIAN +1  (DONE)
+#   no negative

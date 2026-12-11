@@ -1,0 +1,417 @@
+# Regulus Run - CONTENT GROUP 48, THE BAZAAR (REGULUS-SPEC 23.19.9, 24.14):
+# the MERIDIAN GUILD's third MIXED group - four missions (m41-m44 of
+# docs/plans/regulus-missions/), three of them IN-SYSTEM and one, MARKET
+# DAY, five steps long - and seven encounters: five in the Guild's voice
+# (each record's `facs` the Guild's) and two factionless. The Guild sells
+# a lane of jump fuel dear (MERFUEL) and auctions one (MERAUCT).
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own), then
+# the events, then `topic PARLEY` and the ships' talks.
+
+# ---- m41-meridian-spice-count
+
+talk MG41OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, STORES. OUR SPICE BARGE IS MOORED IN THIS
+text SYSTEM, AND ITS TALLY IS HALF DONE. THE CLERK WENT ASHORE.
+para
+text FINISH THE COUNT. {0} CR.
+choice I'LL COUNT IT : canmsn 0; mission 0 -> TAKEN
+choice HALF DONE? -> HALF
+choice NOT TODAY -> END
+
+node HALF
+who station
+text HE COUNTED TO NINE HUNDRED AND FORESAW LUNCH. THE GUILD RESPECTS A
+text PROPHECY.
+choice I'LL COUNT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BARGE IS MARKED ON YOUR MAP. COUNT TWICE. THE GUILD COUNTS THRICE.
+choice ON MY WAY -> END
+
+talk MG41BARGE
+
+node BARGE
+who none
+title THE SPICE BARGE
+text THE BARGE RIDES AT ANCHOR, JARS STACKED TO THE CEILING, A TALLY
+text SLATE HANGING BY THE HATCH.
+para
+text A CAREFUL COUNT FINDS WHAT THE CLERK MISSED. A QUICK ONE IS STILL A
+text COUNT.
+choice COUNT EVERY JAR : mstep done; givecr $0; rep MERIDIAN 1 -> ROLL
+roll 192 [+64 fitted MASTHEAD] : give LUXURIES $1 -> SPARE
+roll 64 -> EXACT
+choice A QUICK COUNT : mstep done; givecr $0 -> QUICK
+
+node SPARE
+who none
+title THE SPICE BARGE
+text THE SLATE IS SHORT BY A FEW JARS THAT NOBODY WROTE DOWN. THE GUILD'S
+text NOTE SAYS: FINDER'S FEE. YOUR FEE IS WIRED.
+choice ONWARD -> END
+
+node EXACT
+who none
+title THE SPICE BARGE
+text EVERY JAR WHERE THE SLATE SAYS. THE GUILD WIRES YOUR FEE, AND A NOTE:
+text AS FORESEEN.
+choice ONWARD -> END
+
+node QUICK
+who none
+title THE SPICE BARGE
+text NINE HUNDRED AND SOMETHING. CLOSE ENOUGH, SAYS THE GUILD, WIRING YOUR
+text FEE. IT SOUNDS PAINED.
+choice ONWARD -> END
+
+# ---- m42-meridian-brass-scales
+
+talk MG42OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, WEIGHTS AND MEASURES. A TRADER IN THIS
+text SYSTEM HAS BEEN WEIGHING SALT BY EYE.
+para
+text LEND HER THE GUILD'S BRASS SCALES, THEN BRING THEM BACK TO ANY
+text GUILD DESK HERE. {0} CR.
+choice TAKE THE SCALES : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice BY EYE? -> EYE
+choice NOT TODAY -> END
+
+node EYE
+who station
+text SHE IS USUALLY RIGHT. THE GUILD CANNOT FORGIVE THAT.
+choice TAKE THE SCALES : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS AT {PLACE}. THE SCALES ARE OLDER THAN THE GUILD. DO NOT TELL
+text THE GUILD.
+choice ON MY WAY -> END
+
+talk MG42TRADER
+
+node HAIL
+who pilot
+text {NAME}, FREE TRADER. THE GUILD'S SCALES? I HAVE BEEN RIGHT BY EYE
+text FOR A MONTH, BUT NOBODY BELIEVES AN EYE.
+choice LET HER WEIGH : mstep 2 -> WEIGHED
+choice HELP HER LOAD : mstep 2; give FOOD 2 -> HELPED
+
+node WEIGHED
+who pilot
+text TWO GRAMS LIGHT IN A TON. I WILL TAKE IT. TAKE THEM BACK TO THE GUILD
+text WITH MY COMPLIMENTS.
+choice CLOSE CHANNEL : leave -> END
+
+node HELPED
+who pilot
+text WEIGHED AND STOWED IN HALF THE TIME. HAVE A SACK OF WHAT WAS OVER.
+text THE SCALES SAY IT WAS OVER.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG42DESK
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD, WEIGHTS AND MEASURES. THE BRASS SCALES CAME
+text HOME. THE GUILD FORESAW IT, AND IS PLEASED ALL THE SAME.
+choice HAND THEM IN : mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, WEIGHED TWICE. THE TRADER WAS RIGHT, WHICH WE SHALL NOT
+text MENTION.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m43-meridian-consignment
+
+talk MG43OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, FREIGHT. A SEALED CONSIGNMENT FOR A GUILD
+text STATION IN ANOTHER SYSTEM. THE CARGO MUST FLOW.
+para
+text {0} CR THERE, AND THEY TOP UP YOUR JUMP TANK FOR THE TROUBLE.
+choice TAKE THE CRATE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT IS IN IT? -> IN
+choice NOT TODAY -> END
+
+node IN
+who station
+text A SEALED CONSIGNMENT. IF THE GUILD WANTED YOU TO KNOW, IT WOULD BE A
+text LABELLED ONE.
+choice TAKE THE CRATE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE STATION IS AT {PLACE}. FAIR LANES. THE CRATE HAS BEEN FORESEEN TO
+text ARRIVE.
+choice ON MY WAY -> END
+
+talk MG43DESK
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD, RECEIVING. THE CONSIGNMENT, SEALS UNBROKEN.
+text THE GUILD NOTICES SEALS.
+choice HAND IT OVER : mstep done; givecr $0; give JFUEL 2; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND YOUR JUMP TANK TOPPED UP ON THE GUILD'S ACCOUNT. THE
+text CARGO MUST FLOW, AND SO MUST YOU.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m44-meridian-market-day
+
+talk MG44OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, MARKETS. IT IS MARKET DAY IN THIS SYSTEM.
+text CARRY THE GOODS ROUND.
+para
+text FIVE STOPS, ALL HERE. {0} CR
+text AND A LANE OF JUMP FUEL AT THE END.
+choice I'LL RUN IT : canmsn 0; mission 0 -> TAKEN
+choice FIVE STOPS? -> FIVE
+choice NOT TODAY -> END
+
+node FIVE
+who station
+text ALL IN THIS SYSTEM. THE GUILD FORESAW YOU WOULD ASK. IT ALSO
+text FORESAW YOU WOULD SAY YES.
+choice I'LL RUN IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE FARM IS FIRST, AT {PLACE}. EACH STALL WILL TELL YOU THE NEXT.
+choice ON MY WAY -> END
+
+talk MG44FARM
+
+node HAIL
+who pilot
+text {NAME}, FARMER. MARKET DAY ALREADY? HERE IS THE PRODUCE: BEANS,
+text MOSTLY. THE MINER IN THE BELT TRADES ORE FOR BEANS.
+choice LOAD THE PRODUCE : give MCARGO 1; mstep 2 -> LOADED
+
+node LOADED
+who pilot
+text TELL HIM THE BEANS ARE GOOD THIS YEAR. TELL HIM EVERY YEAR.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG44MINER
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO, OFF SHIFT. BEANS! THE CANTEEN HAS SERVED THE SAME
+text STEW SINCE THE LAST INCIDENT.
+para
+text THE ORE GOES TO THE COMET CAMP. THEY MAKE LAMPS OF IT.
+choice SWAP THE CRATES : mstep 3 -> SWAPPED
+choice STAY FOR STEW : mstep 3; givefuel 3 -> STEW
+
+node SWAPPED
+who pilot
+text ORE FOR BEANS, AS EVERY YEAR. NOBODY HAS EVER CHECKED WHO WINS.
+choice CLOSE CHANNEL : leave -> END
+
+node STEW
+who pilot
+text THE STEW IS STEW. WHILE YOU ATE, THE LADS TOPPED UP YOUR SUBSPACE
+text TANK. DON'T TELL SAFETY.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG44CAMP
+
+node HAIL
+who pilot
+text {NAME}, LAMPMAKER. ORE FROM THE BELT? GOOD. WE MELT IT, WE POUR IT,
+text WE SELL THE LAMPS TO THE CRIER.
+choice TRADE FOR LAMPS : mstep 4 -> LAMPS
+
+node LAMPS
+who pilot
+text A CRATE OF LAMPS. THE CRIER IS OUT BY THE BIG LIGHTS. YOU WILL HEAR
+text HIM BEFORE YOU SEE HIM.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG44CRIER
+
+node HAIL
+who pilot
+text {NAME}, GUILD CRIER. LAMPS! NOW THE MARKET CAN BE OPENED, AND I CAN
+text CRY IT.
+para
+text OYEZ. THE MARKET IS OPEN. TAKE THE TAKINGS TO A GUILD DESK HERE.
+choice OYEZ : mstep 5 -> OPEN
+
+node OPEN
+who pilot
+text MAGNIFICENT. I HAVE BEEN PRACTISING THAT ALL YEAR.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG44STALL
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD, MARKETS. BEANS TO ORE TO LAMPS TO COIN. THE
+text GUILD CALLS THAT A SUPPLY CHAIN, AND YOU THE CHAIN.
+choice HAND IN THE TAKINGS : mstep done; givecr $0; give JFUEL 1; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND A LANE OF JUMP FUEL. THE SAME AGAIN NEXT MARKET DAY,
+text WHICH THE GUILD HAS ALREADY FORESEEN.
+choice REQUEST DOCKING : dock -> END
+
+# ---- THE BAZAAR'S EVENTS
+
+talk MERTALLY
+esc last
+
+node BUOY
+who none
+title A TALLY BUOY
+text A GUILD TALLY BUOY READS OUT TODAY'S PRICES TO ANYONE PASSING. NOBODY
+text EVER PASSES, SO IT HAS STARTED READING THEM SLOWLY.
+choice COPY THE PRICES : canlearn prices near 2; learn prices near 2 -> COPIED
+choice FLY ON -> END
+
+node COPIED
+who none
+title A TALLY BUOY
+text {PLACE}'S PRICES, WITH A FOOTNOTE: SUBJECT TO PROPHECY.
+choice ONWARD -> END
+
+talk EVSTALL
+esc last
+
+node STALL
+who none
+title A DRIFTING STALL
+text A MARKET STALL DRIFTS HERE, AWNING AND ALL, AN HONESTY TIN BOLTED TO
+text THE COUNTER. A SIGN: ANY FOOD FOR MEDICINE. FAIR IS FAIR.
+choice SWAP : need FOOD 2; room MEDICINE 2; give MEDICINE 2 -> SWAPPED
+choice TAKE NOTHING -> END
+
+node SWAPPED
+who none
+title A DRIFTING STALL
+text THE CRATES CHANGE PLACES. THE TIN RATTLES, PLEASED.
+choice ONWARD -> END
+
+talk EVBOTTLE
+esc last
+
+node BOTTLE
+who none
+title A SEALED CANISTER
+text A MESSAGE CANISTER TUMBLES IN THE CLOUD, ITS SEAL STILL GOOD. INSIDE,
+text A PROSPECTOR'S NOTE: RICH ROCK, NEAR. TELL NOBODY.
+choice READ THE CHART : canlearn site near 2; learn site near 2 -> READ
+choice LEAVE IT -> END
+
+node READ
+who none
+title A SEALED CANISTER
+text NOBODY TOLD. THE MARK IS ON YOUR CHARTS NOW, NEAR {PLACE}.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk MERTASTE
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD, TEA TASTER. THE GUILD WANTS AN OPINION FROM
+text A STRANGER. YOU ARE STRANGE ENOUGH.
+choice TASTE IT : room LUXURIES $0; give LUXURIES $0 -> TASTED
+choice NO THANKS : leave -> END
+
+node TASTED
+who pilot
+text YOUR FACE SAYS EVERYTHING. KEEP THE TIN. THE GUILD FORESAW THE FACE.
+choice SAFE TRAVELS : leave -> END
+
+talk MERFUEL
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD, FUEL TENDER. ONE LANE OF JUMP FUEL, {0} CR.
+text THE GUILD FORBIDS HAGGLING.
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> SOLD
+choice THAT IS STEEP -> STEEP
+choice CLOSE CHANNEL : leave -> END
+
+node STEEP
+who pilot
+text STATIONS RUN DRY, AND STAY DRY. A LANE IN YOUR TANK IS WORTH MORE
+text THAN COIN IN YOUR HOLD. IT WAS FORESEEN.
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> SOLD
+choice CLOSE CHANNEL : leave -> END
+
+node SOLD
+who pilot
+text ONE LANE, METERED TRUE. THE CARGO MUST FLOW, AND THE FUEL WITH IT.
+choice SAFE TRAVELS : leave -> END
+
+talk MERAUCT
+
+node HAIL
+who pilot
+text {NAME}, GUILD AUCTIONEER. TWO LOTS TODAY, AND YOU ARE THE ONLY
+text BIDDER IN RANGE. THE GUILD FORESAW A QUIET SALE.
+choice SEE THE LOTS -> LOT1
+choice CLOSE CHANNEL : leave -> END
+
+node LOT1
+who pilot
+text LOT ONE: A TRADER'S PRICE CHARTS, RECENT. RESERVE {0} CR.
+choice BID {0} CR : ifcr $0; canlearn prices near 3; takecr $0; learn prices near 3 -> LOT2
+choice PASS -> LOT2
+
+node LOT2
+who pilot
+text LOT TWO: ONE LANE OF JUMP FUEL, SEALED. RESERVE {1} CR. THE BIDDING
+text IS BRISK, BECAUSE THERE IS NONE.
+choice BID {1} CR : ifcr $1; takecr $1; give JFUEL 1 -> SOLD
+choice PASS -> SOLD
+
+node SOLD
+who pilot
+text THE SALE IS CLOSED. THE GUILD THANKS ITS BIDDER, AND ITS BIDDER'S
+text PATIENCE.
+choice SAFE TRAVELS : leave -> END
+
+talk MERCLERK
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD, JUNIOR CLERK. I AM LOST. THE GUILD FORESAW
+text MY POSTING, BUT NOT THE WAY THERE.
+choice SHOW HIM THE WAY : givecr $0; rep SPK 1 -> SHOWN
+choice GOOD LUCK : leave -> END
+
+node SHOWN
+who pilot
+text THAT WAY? OF COURSE. TAKE THIS FOR YOUR TROUBLE. I SHALL ENTER IT
+text UNDER PROPHECY.
+choice SAFE TRAVELS : leave -> END

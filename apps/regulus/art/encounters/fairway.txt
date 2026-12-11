@@ -1,0 +1,244 @@
+# Regulus Run - CONTENT GROUP 51, THE FAIRWAY (REGULUS-SPEC 23.19.9, 24.14):
+# a MIXED group of three factions - one short IN-SYSTEM job each from the
+# MERIDIAN GUILD, GORSE CO and the SCALLYWAGS (m51-m53 of docs/plans/
+# regulus-missions/), so a galaxy holding any of the three has small work
+# close to home - and five factionless encounters: an independent tanker
+# that sells a lane dear (EVTANKER), a wreck searched room by room over
+# several pages (EVSALVAGE), a garden, a ferry pilot and a drifting cell.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+
+# ---- m51-meridian-fortune
+
+talk MG51OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, PROPHECY. A PILOT IN THIS SYSTEM PAID FOR A
+text FORTUNE AND FLEW OFF BEFORE IT WAS READ.
+para
+text CARRY IT TO HER. {0} CR. THE GUILD DOES NOT REFUND FORTUNES.
+choice CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice WHAT DOES IT SAY? -> SAYS
+choice NOT TODAY -> END
+
+node SAYS
+who station
+text IT IS SEALED. IT SAYS SOMETHING GOOD. THE GUILD ONLY SELLS GOOD
+text ONES. THE BAD ONES DO NOT MOVE.
+choice CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS AT {PLACE}. IF YOU READ IT, IT WILL COME TRUE FOR YOU
+text INSTEAD. THAT IS EXTRA.
+choice ON MY WAY -> END
+
+talk MG51PILOT
+
+node HAIL
+who pilot
+text {NAME}, FREE TRADER. MY FORTUNE? I THOUGHT I HAD BEEN ROBBED. WELL,
+text I WAS, BUT POLITELY.
+choice READ IT TO HER : mstep done; givecr $0; rep MERIDIAN 1 -> READ
+
+node READ
+who pilot
+text "A STRANGER BRINGS GOOD NEWS." THAT IS YOU. THE GUILD IS GOOD. HAVE
+text A LANE OF MY FUEL. THE FORTUNE SAYS I CAN SPARE IT.
+choice THANK YOU : give JFUEL 1 -> BYE
+choice KEEP IT : rep MERIDIAN 1 -> BYE
+
+node BYE
+who pilot
+text FAIR LANES. I FORESEE THEM NOW TOO.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m52-gorse-lost-helmet
+
+talk MG52OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. A MINER LOST HIS HELMET IN THIS SYSTEM.
+text ITS BEACON STILL CHIRPS. SAFETY WANTS IT BACK.
+para
+text FIND IT. {0} CR, AND SAFETY WILL STOP CALLING.
+choice I'LL FIND IT : canmsn 0; mission 0 -> TAKEN
+choice ONE HELMET? -> ONE
+choice NOT TODAY -> END
+
+node ONE
+who station
+text A HELMET WITH A BEACON IS A HELMET WITH A SERIAL NUMBER. A SERIAL
+text NUMBER WITH NO HELMET IS AN INCIDENT.
+choice I'LL FIND IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE CHIRP IS MARKED ON YOUR MAP. IT IS VERY CHIRPY.
+choice ON MY WAY -> END
+
+talk MG52HAT
+
+node HAT
+who none
+title THE CHIRPING HELMET
+text A GORSE HARDHAT TURNS SLOWLY AGAINST THE ROCK, ITS BEACON CHIRPING.
+text INSIDE THE BRIM: A LUCKY COIN, AND A NOTE: IF FOUND, KEEP THE COIN.
+choice RECOVER IT : mstep done; givecr $0; rep GORSE 1 -> FOUND
+
+node FOUND
+who none
+title THE CHIRPING HELMET
+text THE CHIRP STOPS. DISPATCH WIRES YOUR FEE AND RESETS A BOARD
+text SOMEWHERE. THE COIN IS SMALL, BUT LUCKY.
+choice ONWARD -> END
+
+# ---- m53-scallywags-tea-urn
+
+talk MG53OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9, CATERING. THE PICKET IN THIS SYSTEM HAS
+text NO TEA URN. A PICKET WITHOUT TEA IS JUST STANDING.
+para
+text RUN THE URN OUT. {0} CR, UNION RATES.
+choice TAKE THE URN : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice JUST STANDING? -> STAND
+choice NOT TODAY -> END
+
+node STAND
+who station
+text STANDING IS NOT A PROTEST. STANDING WITH TEA IS A MOVEMENT.
+choice TAKE THE URN : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE PICKET IS AT {PLACE}. KEEP IT UPRIGHT. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG53PICKET
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 PICKET CAPTAIN. THE URN! THE LINE IS SAVED. STAY
+text FOR A CUP? THE FIRST ONE IS THE BEST, AND IT IS YOURS.
+choice STAY FOR A CUP : mstep done; givecr $0; givefuel 3; rep SCALLYWAGS 1 -> CUP
+choice HAND IT OVER : mstep done; givecr $0; rep SCALLYWAGS 1 -> THANKS
+
+node CUP
+who pilot
+text THE TEA IS STRONG. WHILE YOU DRANK, THE LADS TOPPED UP YOUR SUBSPACE
+text TANK. SOLIDARITY.
+choice CLOSE CHANNEL : leave -> END
+
+node THANKS
+who pilot
+text UNION RATES, PAID. THE LINE THANKS YOU. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- THE FAIRWAY'S EVENTS
+
+talk EVSALVAGE
+esc last
+
+node HATCH
+who none
+title A QUIET FREIGHTER
+text A FREIGHTER DRIFTS HERE, HATCHES OPEN, CREW LONG GONE IN ITS
+text LIFEBOATS. ITS LOG SAYS: ABANDONED, ALL SAFE. HELP YOURSELF.
+choice TRY THE BRIDGE -> BRIDGE
+choice FLY ON -> END
+
+node BRIDGE
+who none
+title A QUIET FREIGHTER
+text THE BRIDGE IS TIDY. THE NAV CORE STILL HOLDS ITS CHARTS.
+choice COPY THE CHARTS : canlearn stats+prices near 2; learn stats+prices near 2 -> HOLD
+choice ON TO THE HOLD -> HOLD
+
+node HOLD
+who none
+title A QUIET FREIGHTER
+text THE HOLD IS MOSTLY EMPTY. MOSTLY: MACHINES, STRAPPED DOWN, AND A
+text SPARE JUMP CELL.
+choice TAKE THE CELL : give JFUEL 1 -> GALLEY
+choice TAKE THE MACHINES : room MACHINES $0; give MACHINES $0 -> GALLEY
+choice ON TO THE GALLEY -> GALLEY
+
+node GALLEY
+who none
+title A QUIET FREIGHTER
+text THE GALLEY HAS A NOTE ON THE KETTLE: WHOEVER YOU ARE, GOOD LUCK. YOU
+text TAKE THE LUCK AND LEAVE THE KETTLE.
+choice ONWARD -> END
+
+talk EVGARDEN
+esc last
+
+node GARDEN
+who none
+title A TERRACE GARDEN
+text TERRACES CLIMB THE PLANET'S DAY SIDE, TENDED BY A CREW OF ROBOTS
+text THAT WAVE. A BOARD READS: TAKE WHAT YOU NEED. WE GROW MORE.
+choice TAKE FOOD : room FOOD $0; give FOOD $0 -> TAKEN
+choice TAKE HERBS : room MEDICINE 2; give MEDICINE 2 -> TAKEN
+choice WAVE BACK -> END
+
+node TAKEN
+who none
+title A TERRACE GARDEN
+text THE ROBOTS PACK IT NEATLY AND WAVE YOU OFF. THE TERRACES GROW MORE.
+choice ONWARD -> END
+
+talk EVCELL
+esc last
+
+node CELL
+who none
+title A DRIFTING JUMP CELL
+text A JUMP FUEL CELL TUMBLES AMONG THE WRECKAGE, ITS GAUGE STILL GREEN.
+text SOMEBODY LOST IT. NOW SOMEBODY HAS FOUND IT.
+choice HAUL IT IN : give JFUEL 1 -> HAULED
+choice LEAVE IT -> END
+
+node HAULED
+who none
+title A DRIFTING JUMP CELL
+text THE CELL COUPLES TO YOUR TANK WITH A SATISFYING CLUNK. ONE LANE.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk EVTANKER
+
+node HAIL
+who pilot
+text {NAME}, INDEPENDENT TANKER. STATIONS ARE DRY THIS WAY, SO MY PRICE
+text IS WET. ONE LANE OF JUMP FUEL, {0} CR. NO CREDIT, NO HARD FEELINGS.
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> SOLD
+choice NOT AT THAT PRICE : leave -> END
+
+node SOLD
+who pilot
+text PLEASURE. MIND HOW YOU SPEND IT. I WILL NOT BE HERE TWICE.
+choice SAFE TRAVELS : leave -> END
+
+talk EVFERRY
+
+node HAIL
+who pilot
+text {NAME}, GATE FERRY. I FLY THIS GATE TWICE A DAY. YOU LOOK LIKE A
+text PILOT WHO HAS NOT, SO HERE IS WHAT LIES BEYOND IT.
+choice TELL ME : canlearn stats route; learn stats route -> TOLD
+choice I KNOW THE WAY : leave -> END
+
+node TOLD
+who pilot
+text {PLACE}. QUIET, MOSTLY. TELL THEM THE FERRY SENT YOU.
+choice SAFE TRAVELS : leave -> END
