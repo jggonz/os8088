@@ -319,10 +319,14 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "the launch claim 427 of 454 KB, 27 KB headroom - "
                      "RAISED for the owner's request, AWAITING the owner's "
                      "approval"),
-          "M3": (28, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
+          "M3": (29, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
-                     "28,042 bytes"),
+                     "28,042 bytes; 28 -> 29 KB for the mission log's "
+                     "Concept A and STANDING strip (REGULUS-SPEC 24.13.1-2, "
+                     "no ABI change): +631 bytes, SCR 28,332 (340 idle) -> "
+                     "28,963; the launch claim 427 of 454 KB - "
+                     "owner-approved, 2026-12-11"),
           "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
