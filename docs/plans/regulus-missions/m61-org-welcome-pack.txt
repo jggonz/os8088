@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 61 (BUILT, group CONCOURSE, id 58): THE ORG,
+# "THE WELCOME PACK" - an IN-SYSTEM DELIVER: a new
+# member's welcome pack.
+# Talks: apps/regulus/art/encounters/concourse.txt (`# ---- m61-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, ORG's stations, tiers 0-7, weight 14,
+#               in-system; offer MG61OFFER; V0 240
+#   S1 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL ORG wren; MG61NEW
+#
+# ROUTE (24.4.1.1, forward only): here: 1 system
+#
+# OUTCOMES
+#   SPLIT THE FUEL   the pay, subspace fuel 6                                (DONE)
+#   IT'S ALL YOURS   the pay, ORG +1                                         (DONE)
+#   no negative

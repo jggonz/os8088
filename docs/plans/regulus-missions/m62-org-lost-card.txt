@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 62 (BUILT, group LOUNGE, id 59): THE ORG,
+# "THE LOST CARD" - an IN-SYSTEM FETCH: a platinum
+# card in a cold hulk.
+# Talks: apps/regulus/art/encounters/lounge.txt (`# ---- m62-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, ORG's stations, tiers 0-7, weight 12,
+#               in-system; offer MG62OFFER; V0 260
+#   S1 STEP     SITE here (a derelict hulk, 52), BELT/WRECK/PLANET; MG62HULK
+#   S2 STEP     DOCK here; MG62DESK
+#
+# ROUTE (24.4.1.1, forward only): here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   TUNE MY PLANT   the pay, PLANT_STORE +1 grade (behind canup)           (DONE)
+#   JUST THE FEE    the pay, ORG +1                                          (DONE)
+#   no negative

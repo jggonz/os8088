@@ -485,10 +485,10 @@ def _scope_bad(nm, m, st):
 # fall under BALANCE_MIN_PCT of the whole, and every faction that gives
 # missions gives at least one IN-SYSTEM. The build (rrenc.py pack) refuses
 # a pack that breaks it.
-BALANCE_MIN_PCT = 38            # each side's share at least (the m41-m54 tree: 21 in,
-                                # 33 cross; the integration with m55-m68 raises it to 40)
-BALANCE_WAIVED = ('ORG',)       # factions not yet held to an in-system mission (THE ORG
-                                # has none before m55-m68; the integration empties it)
+BALANCE_MIN_PCT = 40            # each side's share at least (m1-m68: 34 in, 34 cross;
+                                # 38 in the m41-m54 tree, 21 in of 54)
+BALANCE_WAIVED = ()             # factions not yet held to an in-system mission (THE ORG
+                                # was, before m55-m68 brought it four; now none)
 
 
 def scope_counts(groups):

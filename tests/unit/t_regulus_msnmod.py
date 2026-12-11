@@ -264,6 +264,8 @@ def chains(m, seeds, rnd, spend=False):
                     continue
                 offer(m, run, gs, pi, node, w)
                 k = M.free_slot(run.m)
+                run.show = False                # (RRSIQ_SHOW is NAV's to clear, as
+                m.mu.mem_write(SHOW, b"\0")    # at every step: not the last header's)
                 run.accept(o, node, 0xFF)
                 put(m, "ms_gpoi", [0xFF])
                 m.near("ms_accept", ax=k)

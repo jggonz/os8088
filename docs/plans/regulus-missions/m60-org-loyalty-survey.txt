@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 60 (BUILT, group CONCOURSE, id 58): THE ORG,
+# "LOYALTY SURVEY" - an IN-SYSTEM SCAN of THREE
+# steps: two members who never answered the survey, then the desk.
+# Talks: apps/regulus/art/encounters/concourse.txt (`# ---- m60-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, ORG's stations, tiers 0-7, weight 14,
+#               in-system; offer MG60OFFER; V0 280
+#   S1 STEP     ARRIVE here, ANY PLANET, CIVIL ORG magpie; MG60ASK1
+#   S2 STEP     ARRIVE here, ANY SUN/NEBULA/GATE, CIVIL ORG lantern; MG60ASK2
+#   S3 STEP     DOCK here; MG60DESK
+#
+# ROUTE (24.4.1.1, forward only): here -> here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   TAKE THE SHEET   the pay, CHART: prices near 2 (behind canlearn)         (DONE)
+#   JUST THE FEE     the pay, ORG +1                                          (DONE)
+#   no negative

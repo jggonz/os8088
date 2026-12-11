@@ -1,17 +1,17 @@
 # Regulus Run - MISSION 33 (BUILT, group REWARDS, id 44): THE ORG,
-# "THE GIFT BASKET" - a CROSS-SYSTEM DELIVER: a valued member's
-# gift basket, one lane on.
+# "THE GIFT BASKET" - an IN-SYSTEM DELIVER (since m55-m68,
+# 2026-12-11: it was one lane on): a valued member's gift basket.
 # Talks: apps/regulus/art/encounters/rewards.txt (`# ---- m33-...`); records:
 # tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
 # conventions. The owner (2026-12-11): "generally positive, with negatives
 # either rolled for at a low rate or not present". BALANCE IS NOT SET.
 #
 # THE RECORDS:
-#   H  MISSION  type DELIVER, BOARD, ORG's stations, tiers 0-6, weight 14, limit 4,
-#               cross-system; offer MG33OFFER; V0 380
-#   S1 STEP     ARRIVE near 1, ANY PLANET, CIVIL member (a magpie); MG33MEMBER
+#   H  MISSION  type DELIVER, BOARD, ORG's stations, tiers 0-6, weight 14,
+#               in-system; offer MG33OFFER; V0 240 (380 while cross-system)
+#   S1 STEP     ARRIVE here, ANY PLANET, CIVIL member (a magpie); MG33MEMBER
 #
-# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+# ROUTE (24.4.1.1, forward only): here: 1 system
 #
 # OUTCOMES
 #   SHARE THE BASKET   the pay, a crate of LUXURIES                           (DONE)

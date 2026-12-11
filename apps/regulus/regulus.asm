@@ -5888,7 +5888,7 @@ rr_rlist_bank:
                                                     ; already LZB within, so not
                                                     ; OP_COMP; read a set at a time
                                                     ; by its own 32-bit offsets -
-                                                    ; OP_BIG since m41-m54 took it
+                                                    ; OP_BIG since m41-m68 took it
                                                     ; past 65,024 bytes, 23.17.7)
     OS88_PARTS_END
 
