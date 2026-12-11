@@ -801,13 +801,19 @@ ODDS_TRACK = 0x80       # (RR_SIMVER 56, REGULUS-SPEC 20.16.1) the odds byte's
                         # bit 7: A TRACKER on the hull (x5/4), set at a run's
                         # reinit from RRRN_TALKX (or by the talk, in flight)
                         # and cleared at a lane's ARRIVAL (lane_arrive)
+ODDS_SLIP = 0x40        # (RR_SIMVER 57, REGULUS-SPEC 17.8.3) bit 6: the class's
+                        # drive JUMPS THROUGH AN INTERDICTION (rrship `slip`:
+                        # the PILGRIM), set with a run's tanks (fuel_set) -
+                        # no factor: odds_danger's fraction is bits 0-5
+ODDS_FRAC = 0x3F        # (the fit's sixteenths: 9..25)
 
 
 def odds_danger(danger, m):
     """A zone's danger (odds of 256 a roll) under the odds byte `m`: danger
-    x (m & 7Fh) / 16, at most 255, a 0 leaving it; then (RR_SIMVER 56) bit
-    7, a TRACKER, x5/4, at most 255 (the guest's nv_zodds)."""
-    f = m & 0x7F
+    x (m & 3Fh) / 16, at most 255, a 0 leaving it; then (RR_SIMVER 56) bit
+    7, a TRACKER, x5/4, at most 255 (the guest's nv_zodds). Bit 6 (57,
+    ODDS_SLIP) is no factor."""
+    f = m & ODDS_FRAC
     if f:
         danger = min(255, danger * f >> 4)
     if m & ODDS_TRACK:
@@ -2253,6 +2259,12 @@ def emit(outdir):
     lines.append('NV_UWARHORN         equ %d        ; (12.7.12) the odds\' utilities: '
                  'x5/4, x3/4 (odds_byte)' % _SH.U_WARHORN)
     lines.append('NV_UHUSH            equ %d' % _SH.U_HUSH)
+    slips = [k for k, c in enumerate(_SH.CLASSES) if c['slip']]
+    assert len(slips) == 1, "nv_tanks compares the ONE class that slips (17.8.3)"
+    lines.append('NV_CSLIP            equ %d        ; (17.8.3) the class whose drive slips '
+                 'an interdiction (%s)' % (slips[0], _SH.CLASS_NAMES[slips[0]]))
+    lines.append('NV_OSLIP            equ %d       ; ...the odds byte\'s bit (ODDS_SLIP)' % ODDS_SLIP)
+    assert ODDS_FRAC == 0x3F and ODDS_TRACK == 0x80, "nv_zodds masks 3Fh, tests 80h"
     assert [_SH.UTILITIES[u]['terms']['odds'] for u in (_SH.U_WARHORN, _SH.U_HUSH)] == [(5, 4), (3, 4)], \
         "nv_tanks multiplies by 5 and 3 and shifts by 2"
     assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(256))
@@ -2680,6 +2692,40 @@ def nav_resume(sy, here, P):
     return nv.b
 
 
+# INTERDICTION (RR_SIMVER 57, REGULUS-SPEC 17.8.3; the owner, 2026-12-11:
+# "if they are intercepted, and choose to fight or are not hailed, they need
+# to be jammed from jumping until they are in engagement range (where the
+# natural jam takes over)"). A HOSTILE ship present (combat) that has not yet
+# been inside ESCAPE_HU (rrsim SF_CLOSE, set by step 5 below, cleared by every
+# spawn and despawn) and is not LEAVING (AI_FLEE: paid, told to go, or
+# running) refuses J and stops a spool, DRIVE INTERDICTED - unless the run's
+# class SLIPS (ODDS_SLIP: the PILGRIM). A HAILING ship (AI_HOLD) interdicts
+# too (the owner, 2026-12-11: "a ship who interdicts them and hails them they
+# shouldn't just be able to jump away from either") - its hold stops inside
+# HOLD_HU < ESCAPE_HU, so it closes, or its talk ends in leave (AI_FLEE).
+INTD_RULE = True                # (the red arms' switch: no interdiction)
+INTD_TEXT = 'DRIVE INTERDICTED' # RF_JAMMED's words while it is the cause (its
+#                                 tone the jam's: no RF number is free under
+#                                 INTERCEPTED's 20h, and it IS a jammed drive)
+
+
+assert len(INTD_TEXT) <= RF_TEXT_MAX
+
+
+def interdicted(st):
+    """True: the player's drive is INTERDICTED (17.8.3) - NAV's nv_intd."""
+    return (INTD_RULE and combat(st) and not st.flags & S.SF_CLOSE
+            and st.ai != S.AI_FLEE and not NavView(st.nav).odds & ODDS_SLIP)
+
+
+def drive_jammed(st):
+    """True: J is refused, and a spool stopped, DRIVE JAMMED or (17.8.3)
+    DRIVE INTERDICTED: your own PORTCULLIS on, a hostile inside ESCAPE_HU,
+    or the interdiction - nv_djam (the hit's `jam` timer is J's alone)"""
+    return (S.jammer_on(st) or (combat(st) and st.range < ESCAPE_HU)
+            or interdicted(st))
+
+
 def depart(st):
     """A jump begins: the encounter is left behind (rrsim.despawn: no enemy,
     none of its slots) and so is the local object."""
@@ -2703,6 +2749,7 @@ class NavEv:
         self.dry = False        # F1: the subspace tank ran dry in a jump (sub_dry)
         self.strand = False     # F1: the arrival STRANDED the run (18.20.1)
         self.fuel = None        # F2 (17.8.2): the roll's outcome, or the beacon's
+        self.intd = False       # (17.8.3) the RF_JAMMED is the INTERDICTION's
 
 
 def zs_refresh(nv, dirs, W, i):
@@ -2729,13 +2776,15 @@ def nav_tick(st, sy, inp):
       4  A HIT on the player in FLT's last tick (events: EV_P_SHIELD |
          EV_P_HULL; events2: EV2_MSL_P): jam = JAM_T, and a LONG spool
          restarts (timer = ESCAPE_SPOOL)
-      5  CONTACT = an enemy is present (SF_ENEMY): NVF_CONTACT follows it
+      5  CONTACT = an enemy is present (SF_ENEMY): NVF_CONTACT follows it;
+         in contact inside ESCAPE_HU, SF_CLOSE (RR_SIMVER 57, 17.8.3)
       6  NVF_START (the flight's first tick): W rebased so the nose is on
          here's parent (else the light) as displayed; the flag cleared
       7  BY MODE:
          AREA   N rose: NAV OFFLINE in contact, else the overlay flips.
                 J rose: ENGAGE - refused NO DESTINATION (no selection),
-                DRIVE JAMMED (jam, or an enemy inside ESCAPE_HU), DRIVE
+                DRIVE JAMMED (jam, or an enemy inside ESCAPE_HU, or 57's
+                INTERDICTION: DRIVE INTERDICTED, 17.8.3), DRIVE
                 CHARGING (charge), ALREADY THERE (sel = here); else SPOOL:
                 dest = sel, P0 = P, (Ps, jn) = stop_point, jt = 0, timer =
                 JT_SPOOL, or ESCAPE_SPOOL and NVF_LONG in contact.
@@ -2744,7 +2793,8 @@ def nav_tick(st, sy, inp):
                 the selection has the message line and Enter takes no
                 offer); Enter rose with it: the mode row DOCK
          SPOOL  J rose: back to AREA (the spool given up). In contact with
-                the enemy inside ESCAPE_HU: AREA, DRIVE JAMMED. Else the
+                the enemy inside ESCAPE_HU, or INTERDICTED (57): AREA, DRIVE
+                JAMMED (INTERDICTED). Else the
                 timer counts down, the AUTOPILOT (ap_bits toward the line
                 P0 -> Ps) substitutes bits 0-3, and at timer 0 with the
                 nose on the line: DEPART - W rebased onto the line, the
@@ -2800,6 +2850,9 @@ def nav_tick(st, sy, inp):
     # 5 contact
     contact = combat(st)                # (RR_SIMVER 49: a civil ship is none)
     flags = (flags | NVF_CONTACT) if contact else (flags & ~NVF_CONTACT)
+    if contact and st.range < ESCAPE_HU and INTD_RULE:
+        st.flags |= S.SF_CLOSE          # (RR_SIMVER 57, 17.8.3) it has closed:
+        #                                 the interdiction is over, ESCAPE_HU's own
     P = nv.P
     dirs = poi_dirs(sy, P, nv.items())
     # 6 the first tick
@@ -2843,8 +2896,9 @@ def nav_tick(st, sy, inp):
                 ev.refuse = RF_ADRIFT       # beat before the end)
             elif sel is None:
                 ev.refuse = RF_NODEST
-            elif nv.jam or (contact and st.range < ESCAPE_HU) or S.jammer_on(st):
-                ev.refuse = RF_JAMMED       # (RR_SIMVER 31: your own PORTCULLIS too)
+            elif nv.jam or drive_jammed(st):
+                ev.refuse = RF_JAMMED       # (RR_SIMVER 31: your own PORTCULLIS too;
+                ev.intd = interdicted(st)   # 57: the INTERDICTION, 17.8.3)
             elif nv.charge:
                 ev.refuse = RF_CHARGING
             elif sel == opt(nv.here):
@@ -2902,10 +2956,11 @@ def nav_tick(st, sy, inp):
         if rose & K_JUMP:
             nv.mode = NM_AREA
             nv.flags = nv.flags & ~NVF_LONG
-        elif (contact and st.range < ESCAPE_HU) or S.jammer_on(st):
-            nv.mode = NM_AREA
+        elif drive_jammed(st):          # (57: and the INTERDICTION, 17.8.3 -
+            nv.mode = NM_AREA           # a hold turned to a fight stops a spool)
             nv.flags = nv.flags & ~NVF_LONG
             ev.refuse = RF_JAMMED
+            ev.intd = interdicted(st)
         else:
             if nv.timer:
                 nv.timer -= 1
@@ -3030,6 +3085,8 @@ def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF, utils=None, tr
     And the record's utilities' interception ODDS (odds_byte, 12.7.12)."""
     nv = NavView(st.nav)
     nv.odds = odds_byte(cls, utils) | (ODDS_TRACK if track else 0)  # (20.16.1)
+    if _SH.util_terms(cls, utils)['slip']:
+        nv.odds |= ODDS_SLIP            # (RR_SIMVER 57, 17.8.3) the PILGRIM's drive
     nv.jcap, nv.scap = _SH.jtank_of(cls, level), _SH.stank_of(cls, level)
     nv.jfuel = nv.jcap if jfuel is None else min(jfuel, nv.jcap)
     nv.sfuel = nv.scap if sfuel is None else min(sfuel, nv.scap)
@@ -4317,6 +4374,10 @@ def selfcheck():
     #     every event, each with its red arm - fevent_proofs
     fevent_proofs()
     n += 1
+    # 19. THE INTERDICTION (RR_SIMVER 57, 17.8.3): who interdicts, the slip,
+    #     SF_CLOSE's set and clears, and the red arm - intd_proofs
+    intd_proofs()
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
           'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace; %d views, '
@@ -4384,6 +4445,69 @@ def _fe_ticks(st, sy, n, word=0, first=None, stop=None):
         if stop and stop(ev):
             break
     return evs
+
+
+def intd_proofs():
+    """THE INTERDICTION (RR_SIMVER 57, REGULUS-SPEC 17.8.3): a fighter spawned
+    10 km out (ENEMY_HU) straight to the fight refuses J, DRIVE INTERDICTED,
+    and so does one HOLDING (a hail); one LEAVING does not, nor the
+    PILGRIM's slip (ODDS_SLIP), nor
+    a hostile that has CLOSED and opened the range again (the long spool);
+    inside ESCAPE_HU step 5 sets SF_CLOSE; a spawn and a despawn clear it.
+    RED ARM: INTD_RULE off - the first refusal is gone."""
+    sy = KESTREL
+    base = new_flight(sy, seed=11)
+    for _ in range(4):
+        system_tick(base, sy, 0)
+    nv = NavView(base.nav)
+    nv.sel = next(i for i in range(len(sy['pois'])) if i != opt(nv.here))
+    base.flags |= S.SF_CLOSE            # (the spawn below must clear it)
+    S.spawn_record(base, 0, 0, (0, 0, ENEMY_HU), 3, 0, 1)
+    system_tick(base, sy, 0)
+    assert base.flags & S.SF_ENEMY and not base.flags & S.SF_CLOSE, 'a spawn clears SF_CLOSE'
+    assert base.range >= ESCAPE_HU and base.ai not in (S.AI_HOLD, S.AI_FLEE)
+
+    def j(ai=None, odds=None, close=False, rng=None):
+        st = S.unpack_start(S.pack_start(base))
+        v = NavView(st.nav)
+        v.charge = v.jam = 0
+        v.keys = 0
+        if ai is not None:
+            st.ai = ai
+        if odds is not None:
+            v.odds = odds
+        if close:
+            st.flags |= S.SF_CLOSE
+        if rng is not None:
+            st.range = rng
+        _, ev = nav_tick(st, sy, 0x2000)
+        return st, ev
+    st, ev = j()
+    assert ev.refuse == RF_JAMMED and ev.intd and NavView(st.nav).mode == NM_AREA, \
+        'a fresh interceptor INTERDICTS'
+    st, ev = j(ai=S.AI_HOLD)
+    assert ev.refuse == RF_JAMMED and ev.intd, 'a HAILING interceptor interdicts too'
+    for kw in (dict(ai=S.AI_FLEE), dict(odds=ODDS_SLIP), dict(close=True)):
+        st, ev = j(**kw)
+        nv = NavView(st.nav)
+        assert not ev.refuse and nv.mode == NM_SPOOL and nv.flags & NVF_LONG, kw
+    st, ev = j(rng=ESCAPE_HU - 1)
+    assert ev.refuse == RF_JAMMED and not ev.intd and st.flags & S.SF_CLOSE, \
+        'inside ESCAPE_HU: the natural jam, and SF_CLOSE set'
+    st, ev = j(odds=ODDS_SLIP, rng=ESCAPE_HU - 1)
+    assert ev.refuse == RF_JAMMED, 'the slip is no way through the natural jam'
+    st = S.unpack_start(S.pack_start(base))
+    st.flags |= S.SF_CLOSE
+    S.despawn(st)
+    assert not st.flags & S.SF_CLOSE, 'a despawn clears SF_CLOSE'
+    global INTD_RULE
+    keep = INTD_RULE
+    INTD_RULE = False
+    try:
+        st, ev = j()
+    finally:
+        INTD_RULE = keep
+    assert ev.refuse != RF_JAMMED, 'RED ARM: with no interdiction J spools'
 
 
 def fevent_proofs():

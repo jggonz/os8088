@@ -27,10 +27,12 @@ the option's otherwise) equals rrnav.nav_packet:
      ARRIVES - every jump in REGULUS crosses a zone, 18.26.1);
   4. Tab to TAILINGS with the generator's seed poked so a decision point
      INTERCEPTS (rrnav decides which seed): the drop-out, the enemy, N
-     refused, thrust away, J's LONG spool, the jump RESUMED, the arrival;
+     refused, thrust away, J refused DRIVE INTERDICTED (17.8.3: the line
+     read), the PILGRIM's slip poked (ODDS_SLIP), J's LONG spool, the jump
+     RESUMED, the arrival;
   5. Tab to LANEGATE, J, J again mid-jump: an ABORT into open space;
-  6. the guest's recorder ring from the seed poke on (the last state poked
-     by hand) as an .RRC FORMAT 2 with the system record
+  6. the guest's recorder ring from the slip's poke on (the last state
+     poked by hand) as an .RRC FORMAT 2 with the system record
      (rrnav.record_system): its final state is the guest's, it REPLAYS
      (rrnav.play_system) - and every checkpoint the GUEST's recorder took
      (RRST_RCK, one every 256 ticks of its segment) is the reference's
@@ -378,6 +380,29 @@ def session(s, tag, shot):
     shot("5-intercepted")
     s.step(IN_NAV, 1, "N in contact (refused: NAV OFFLINE)")
     s.step(IN_THR, 60, "run: thrust")
+    # THE INTERDICTION (RR_SIMVER 57, REGULUS-SPEC 17.8.3): the interceptor
+    # not yet inside ESCAPE_HU, J is refused - DRIVE INTERDICTED on the line
+    s.step(IN_THR, N.CHARGE_T, "the drive charging")
+    if s.ref.flags & S.SF_CLOSE:
+        raise Fail("the interceptor closed before the J (range %d)" % s.ref.range)
+    s.step(IN_THR | IN_JUMP, 1, "J: INTERDICTED")
+    sc = RF.scene(s.m, s.p)
+    nt = bytes(sc[K["RRSI"] + K["RRSI_NOTET"]:K["RRSI"] + K["RRSI_NOTET"] + K["RRSI_NOTEN"]])
+    nt = nt.split(b"\0")[0].decode("ascii", "replace")
+    if s.nv().mode != N.NM_AREA or nt != N.INTD_TEXT:
+        raise Fail("J at a fresh interceptor %d hu out: NAV mode %d, the line %r (want "
+                   "AREA and %r)" % (s.ref.range, s.nv().mode, nt, N.INTD_TEXT))
+    shot("5b-interdicted")
+    say(tag, "INTERDICTED at %d hu: J refused, the line %r" % (s.ref.range, nt))
+    s.step(IN_THR, 1, "J up")
+    # ...and THE PILGRIM'S SLIP (the odds byte's ODDS_SLIP, poked in both):
+    # J's long spool through it. The recording is cut again here, the
+    # poke in its start state
+    o = K["RRST_NAV"] + S.nvb()["ODDS"]
+    s.ref.nav[S.nvb()["ODDS"]] |= N.ODDS_SLIP
+    s.poke(o, bytes([s.ref.nav[S.nvb()["ODDS"]]]))
+    s.check("the slip poked")
+    s.cut = (s.ring()[1], S.unpack_start(S.pack_start(s.ref)))
     s.step(IN_THR | IN_JUMP, 1, "J: the long spool")
     if s.nv().mode != N.NM_SPOOL or not s.nv().flags & N.NVF_LONG:
         s.step(IN_THR, N.CHARGE_T, "the drive charging")
@@ -429,7 +454,7 @@ def session(s, tag, shot):
         raise Fail("the guest recorder's %d checkpoints against the reference's "
                    "checksums: %s" % (len(cks), bad or "none taken"))
     say(tag, "%d steps equal, %d packets equal; the ring's %d ticks from the "
-        "seed poke as an .RRC format 2 (%d bytes): %s; the guest's %d "
+        "slip poke as an .RRC format 2 (%d bytes): %s; the guest's %d "
         "checkpoints are the reference's" % (s.nchk, s.npk, len(words) - at,
                                               len(data), msg, len(cks)))
 

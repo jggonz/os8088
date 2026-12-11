@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 159         ; the spine refuses a module built with another
+RR_ABI          equ 160         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -646,6 +646,11 @@ RR_ABI          equ 159         ; the spine refuses a module built with another
                                 ; 23.19.10): RRRN_PKEY, the pack's key in
                                 ; the log's spare word; NAV's ne_pool fences
                                 ; a log written against another pack
+                                ; 160: INTERDICTION (REGULUS-SPEC 17.8.3,
+                                ; RR_SIMVER 57): FLT's flags bit FSF_CLOSE
+                                ; (20h, NAV sets it, a spawn and a despawn
+                                ; clear it); the NAV block's odds byte bit 6
+                                ; NV_OSLIP (the PILGRIM), its fraction 3Fh
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

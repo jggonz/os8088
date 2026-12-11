@@ -365,6 +365,12 @@ SENSOR_STD = 0          # `sensor`: the LANES the galaxy map's scan reaches
                         # the LANTERN 1, MASTHEAD +1 - the scout 2 lanes, the
                         # scout with a MASTHEAD 3 (until 21.11 the LANTERN's
                         # was 2, meaning a planned "two lanes out")
+SLIP_STD = 0            # `slip` (RR_SIMVER 57, REGULUS-SPEC 17.8.3): 1, the
+                        # class's drive JUMPS THROUGH AN INTERDICTION - the
+                        # PILGRIM, the cargo RUNNER, alone: it spools the
+                        # long escape spool (a hit restarts it) where any
+                        # other hull is refused DRIVE INTERDICTED. NAV reads
+                        # it as the odds byte's ODDS_SLIP (rrnav.fuel_set)
 SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
                         # +50%): a field's load and a wreck's SCRAP (12.10.9,
                         # 12.10.10), not a belt's ROCK
@@ -400,7 +406,8 @@ CLASSES = [
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=350),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=350,
+         slip=1),
     dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
@@ -430,6 +437,7 @@ CLASSES = [
 for _c in CLASSES:
     _c.setdefault('sensor', SENSOR_STD)
     _c.setdefault('salvage', SALVAGE_STD)
+    _c.setdefault('slip', SLIP_STD)
     _c.setdefault('large', 0)
     _c['w'] = [fit_rec(f) for f in _c['fit']]       # the stock mounts' records
 CLASS_NAMES = [c['name'] for c in CLASSES]
@@ -1262,7 +1270,8 @@ def util_terms(cls, utils=None):
     SQUIRE) are derive's."""
     c = CLASSES[cls]
     us = util_ids(cls, utils)
-    t = dict(cells=0, salvage=c['salvage'], odds=(1, 1), priesthole=False, sensor=c['sensor'])
+    t = dict(cells=0, salvage=c['salvage'], odds=(1, 1), priesthole=False, sensor=c['sensor'],
+             slip=bool(c['slip']))      # (17.8.3: the class's, no utility yet)
     for u in us:
         if not u:
             continue
