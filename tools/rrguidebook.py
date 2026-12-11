@@ -724,7 +724,9 @@ def utils_section(hide):
         out.append(util_card(uid, hide))
     out.append('<h3 class="group" id="parts">3.2 Parts (%d)</h3>' % (SH.PART_N - 1))
     out.append("<p>A part fills one of the PLANT, DRIVE, ARMOUR and SHIELD slots (rrship.PARTS); 0 is the "
-               "class's stock. No station stocks parts (rrship.station_rec: goods, weapons, utilities). "
+               "class's stock. No station stocks parts (rrship.station_rec: goods, weapons, utilities); "
+               "talks give and sell them, and a station's OUTFIT FITS one from the hold into its own slot "
+               "(REGULUS-SPEC 19.18.5.1), the part it replaces to the hold. "
                "The game has no description text for parts.</p>")
     rows = []
     for pid in range(1, SH.PART_N):

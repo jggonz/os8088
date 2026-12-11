@@ -504,6 +504,8 @@ st_plast:
     call st_dcat
     jmp short .cr
 .cu:
+    test byte [si + 15], ITF_PART   ; (2026-12-11: a part, its name alone)
+    jnz .cr
     mov al, [si + 17]           ; (a utility: its mode's word)
     call st_umode
     call st_dcat

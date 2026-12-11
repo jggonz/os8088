@@ -3398,9 +3398,10 @@ def ship_detail(v, form='lo'):
 
 # THE SLOTS (REGULUS-SPEC 19.18.5): the PARTS tab's rows and OUTFIT's, a
 # code each - the two mounts, the utility slots the class has, the SHIELD
-# and the PLANT (the two parts that take upgrades), and in flight the DRIVE
-# and the ARMOUR (OUTFIT has nothing to do with them yet: parts are not
-# swapped in this wave)
+# and the PLANT (the two parts that take upgrades), the DRIVE and the
+# ARMOUR. (2026-12-11, the owner: parts are FITTED at OUTFIT - PLATING and
+# QUICK DRV were handed out and sold with no slot to go in - so the DRIVE
+# and the ARMOUR are OUTFIT's rows too, not the flight's alone)
 SL_GUN, SL_ALT, SL_UT1, SL_UT2, SL_SHIELD, SL_PLANT, SL_DRIVE, SL_ARMOUR = range(8)
 SL_LABEL = ('GUN', 'ALT', 'UTIL1', 'UTIL2', 'SHIELD', 'PLANT', 'DRIVE', 'ARMOUR')
 SL_PART = {SL_SHIELD: PS_SHIELD, SL_PLANT: PS_PLANT, SL_DRIVE: PS_DRIVE, SL_ARMOUR: PS_ARMOUR}
@@ -3410,9 +3411,11 @@ SL_N = 8
 
 
 def slot_list(v, station=False):
+    """The slots by code; `station` is kept for its callers - OUTFIT has the
+    flight's eight since parts are fitted (2026-12-11)."""
     c = CLASSES[v['cls']]
-    L = [SL_GUN, SL_ALT] + [SL_UT1 + k for k in range(c['uslots'])] + [SL_SHIELD, SL_PLANT]
-    return L if station else L + [SL_DRIVE, SL_ARMOUR]
+    return ([SL_GUN, SL_ALT] + [SL_UT1 + k for k in range(c['uslots'])]
+            + [SL_SHIELD, SL_PLANT, SL_DRIVE, SL_ARMOUR])
 
 
 def up_clean(sl, ups):
@@ -4496,8 +4499,9 @@ def _grade(ups, stat):
 
 def fit_cands(v, sl):
     """The hold's cells holding what fits a slot's KIND (a weapon for a
-    mount, a utility for a utility slot), index order; an instance a weapon
-    or a part by its entry."""
+    mount, a utility for a utility slot, a PART whose own slot this is for
+    a part slot - 2026-12-11), index order; an instance a weapon or a part
+    by its entry."""
     out = []
     for i, (it, n) in enumerate(v['hold']):
         if not it:
@@ -4506,6 +4510,8 @@ def fit_cands(v, sl):
         if sl in (SL_GUN, SL_ALT) and x['flags'] & ITF_WEAPON:
             out.append(i)
         elif sl in (SL_UT1, SL_UT2) and x['flags'] & ITF_UTIL:
+            out.append(i)
+        elif sl in SL_PART and x['flags'] & ITF_PART and PARTS[x['part']]['slot'] == SL_PART[sl]:
             out.append(i)
     return out
 
@@ -4520,9 +4526,8 @@ def outfit_rows(v, st, sl):
     stats, _ = _ups_of(v, sl)
     if stats:
         L += [(O_HEADUP, 0)] + [(O_UP, x) for x in stats]
-    if sl in (SL_GUN, SL_ALT, SL_UT1, SL_UT2):
-        c = fit_cands(v, sl)
-        L += [(O_HEADFIT, 0)] + ([(O_FIT, i) for i in c] or [(O_NONE, 0)])
+    c = fit_cands(v, sl)                # (every slot: a part slot its parts, 2026-12-11)
+    L += [(O_HEADFIT, 0)] + ([(O_FIT, i) for i in c] or [(O_NONE, 0)])
     return L
 
 
@@ -4560,7 +4565,8 @@ def slot_thing(v, sl):
     if sl in (SL_UT1, SL_UT2):
         u = util_now(v, sl - SL_UT1)
         return (util_item(u), (0, 0), 0) if u else None
-    return None
+    pid = v['ship']['parts'][SL_PART[sl]]  # (2026-12-11) a PART slot: its part,
+    return (part_item(pid), (0, 0), 0) if 0 < pid < PART_N else None    # STOCK nothing
 
 
 def thing_price(st, th):
@@ -4596,12 +4602,15 @@ def thing_put(v, th):
 
 def slot_clear(sh, sl):
     """A slot emptied: a mount's weapon, upgrades, rack and reserve; a
-    utility slot's utility."""
+    utility slot's utility; a part slot back to its STOCK part (2026-12-11:
+    a hull is never without armour or a drive)."""
     if sl in (SL_GUN, SL_ALT):
         sh['parts'][sl] = W_EMPTY
         sh['upg'][2 * sl:2 * sl + 2] = [0, 0]
         sh['ammo'][sl] = 0
         sh['rsv'][sl] = 0
+    elif sl in SL_PART:
+        sh['parts'][SL_PART[sl]] = 0
     else:
         sh['util'][sl - SL_UT1] = U_EMPTY
 
@@ -4624,6 +4633,8 @@ def fit_why(v, sl, it):
         if not gauge_ok(k, [(wid, (0, 0), None), mount_now(v, 1 - sl)]):
             return 'ONE GAUGE WEAPON ONLY'
         return None
+    if sl in SL_PART:                   # (2026-12-11) a part: its own slot's
+        return None                     # (fit_cands), no other rule
     if UTILITIES[x['part']]['flags'] & UF_LARGE and not CLASSES[k]['large']:
         return 'LARGE HULLS ONLY'
     if x['part'] == U_PANNIER and not PANNIER_PMASK[k]:
@@ -4643,6 +4654,8 @@ def slot_fit(v, sl, part, ups, rounds):
         f = mount_now(v, sl)
         sh['ammo'][sl] = min(rounds, f[2])     # (the rack first, the rest
         sh['rsv'][sl] = rounds - sh['ammo'][sl]     # its reserve)
+    elif sl in SL_PART:                 # (2026-12-11) a part slot's part
+        sh['parts'][SL_PART[sl]] = part
     else:
         sh['util'][sl - SL_UT1] = part
 
@@ -4803,10 +4816,10 @@ def outfit_entry(v, st, sl, row):
         th = slot_thing(v, sl)
         need_arm = old is not None and (any(th[1]) or th[2])    # (its rounds too: 85)
         oldname = WEAPONS[old[0]]['name'] if old else None
-    else:
-        old = util_now(v, sl - SL_UT1)
+    else:                               # (a utility; a part - 2026-12-11: STOCK
+        th = slot_thing(v, sl)          # is no thing, so nothing goes to the hold)
         need_arm = False
-        oldname = UTILITIES[old]['name'] if old else None
+        oldname = ITEMS[th[0]]['name'] if th else None
     fee = fit_fee(v, st, it)
     if cr < fee:
         return False, 'NEED %dCR' % fee, None
@@ -5240,6 +5253,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             if nx['flags'] & ITF_WEAPON:
                 d, rt, _, _, _ = wstats(nx['part'], now[1])
                 rgt = 'DMG %d %s/S' % (d, _tenths(rt))
+            elif nx['flags'] & ITF_PART:    # (2026-12-11) a part fitted: its name alone
+                rgt = ''
             else:
                 rgt = UM_NAMES[UTILITIES[nx['part']]['mode']]
             nm = nx['name'] if len(nx['name']) + len(rgt) + 5 <= w else nx['label']

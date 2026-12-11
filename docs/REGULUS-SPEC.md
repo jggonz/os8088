@@ -19221,6 +19221,9 @@ names its slot and its effect - a mount (`w`), `plant +n`, `armour +n`,
 part sits in the hold. Swapping parts is the station's **PARTS** screen (a
 tab, 19.14), read-only in this phase and live in Phase 4b; buying is 4b's
 MARKET. Six starter parts are in the table (proposed).
+*(2026-12-11, built: FOUR parts are in the table - PLANT MK2, QUICK DRV,
+PLATING and SHIELD MK2, `rrship.PARTS` 1..4 - and the swap is OUTFIT's,
+on every part slot, 19.18.5.1.)*
 
 *As built (H2):* `derive` makes the 46-byte block. *(H2's note said the
 guest's derivation was not built; it is, since `9fc080b6f` (RR_ABI 66):)*
@@ -22938,7 +22941,8 @@ its capacity, recorded as `EVT_REFIT`'s bytes 11 and 12 (17.8.1).
 
 **The slots** (`rrship.slot_list`): GUN, ALT, a row a UTILITY slot the
 class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
-upgrades, 11.2) and, in flight only, DRIVE and ARMOUR. A slot's row
+upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
+since 2026-12-11, 19.18.5.1)*. A slot's row
 (`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
 UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
@@ -22997,7 +23001,7 @@ n, 12.7.5); an instance fitted frees its entry; *since `RR_ABI` 88
 (19.18.11) the ROUNDS travel with the weapon: an instance brings them,
 the one swapped off keeps its own, and SELL and REMOVE head the form.* Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
 hold's load (`RRSL_PSTAT`). Parts (PLANT, DRIVE, ARMOUR, SHIELD) are not
-swapped in this wave.
+swapped in this wave. *(Superseded 2026-12-11: they are, 19.18.5.1.)*
 
 **Instances everywhere**: an UPGRADED INSTANCE in the hold is its bare
 item's row (`rrship.item`; STN's `st_item` copies it to `st_irec`), stack
@@ -23006,6 +23010,43 @@ entry); the spine's FENCE (19.7.2) admits item 240 + n with a count of 1
 whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
 (`80h` + its id). An instance EJECTED keeps its entry in its loot record's
 pod (H6's to resolve).
+
+##### 19.18.5.1 A PART fitted at OUTFIT (BUILT 2026-12-11, the owner's decision)
+
+The audit of 2026-12-11 (`docs/reports/REGULUS-UNWIRED-AUDIT-2026-12-11.md`)
+found PLATING and QUICK DRV shipped as items with no way onto a ship: the
+docked slot list stopped at SHIELD and PLANT, and OUTFIT's FIT section was
+built for mounts and utility slots only. The owner: they must be fittable.
+So, at a station as in flight, **`slot_list` is every slot** - GUN, ALT,
+the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - and the FORM of each of
+the four PART slots carries `FIT FROM THE HOLD` with a row a hold cell
+holding a part (`ITF_PART`) whose own slot is that one (`fit_cands`; STN's
+`st_ppok` against `st_slpart`). SHIELD and PLANT keep their UPGRADES rows
+above it; DRIVE and ARMOUR have none.
+
+- **The thing in a part slot** (`slot_thing`) is the fitted part's item
+  (`part_item`); a STOCK part (0) is nothing - no SELL or REMOVE row, and
+  the panel's comparison reads `NOW: NOTHING FITTED`.
+- **FIT** is the mount's rule: the fee (10% of the part's value, at least
+  25 CR), the part written into the slot (`RRSH_PARTS`), and **what was
+  there into THAT cell** - a non-stock part as its item; a STOCK part
+  leaves the cell empty. **REMOVE** puts the part in the hold, **SELL**
+  sells it at the station's price; either returns the slot to STOCK.
+- **The effect** is the derivation's (19.3): `rd_derive` already reads
+  slots 2..5 of the record, and STN re-derives after every take
+  (`RRSL_PSTAT`), so a fitted PLATING's armour and QUICK DRV's drive are
+  the flight's at the next leave. Nothing new reads them.
+- **The SHIP, PARTS and hold screens** show it through the paths they had:
+  the slot's row names the part, the hold's popup its item, the PARTS
+  pane its effects.
+- **The talk's `fit` stays weapons and utilities** (20.13.1): no talk
+  installs a part, and the checker still refuses `give <part> n fit`.
+
+No layout moved (the record had the slots), so no `RR_ABI` or save
+version. STN +78 bytes of image (48185 -> 48263). `t_regulus_stn` takes
+FIT, REMOVE and SELL on the part slots against `rrship.outfit_take` and
+carries two red arms (the slot never written; every part offered to
+every part slot).
 
 #### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 72)
 
@@ -24433,7 +24474,10 @@ source; the player is never asked:
   goes the HOLD way. A PART has no slot OUTFIT fits it into from the hold
   (19.18.6: SHIELD and PLANT take upgrades, not fits), so `--check`
   refuses `fit` on a part or a trade good, and on anything but `give` and
-  `room`.
+  `room`. *(2026-12-11: OUTFIT fits a part from the hold now, 19.18.5.1;
+  INSTALL is deliberately NOT extended to parts - a part slot always holds
+  something, STOCK at least, so an install would be a displacement, which
+  this rule exists to forbid - and the refusal stands.)*
 - **WHEN AN INSTALL TAKES EFFECT**: only DOCKED (`RRRN_DOCK` non-zero: the
   talk runs over the station screen - a background's story, a station's
   own talk). There the SHIP RECORD is ahead of the flight already, and an
