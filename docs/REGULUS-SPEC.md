@@ -28614,6 +28614,47 @@ encounter); the run-start roll's largest charge over galaxies 0-39 is
 `regulus360.img` **261 of 354** clusters (255 before). `t_regulus_enc`
 pins seventy-five standalone encounters.
 
+**23.17.6 THE GOOD TWENTY-FIVE (2026-12-11; content only, no new code, no
+`RR_ABI`).** The owner: *"These should generally be positive, with
+negatives either rolled for at a low rate or not present."* Twenty-five
+standalone encounters whose outcomes are finds, fair trades, help given
+and repaid, standing, gifts, charts and sites. A cost is only ever a price
+the player chooses (`need`, `ifcr`/`takecr`, `takefuel`) or ONE roll
+outcome at **an eighth or less** - `hurt 6` (EVRACE 12%, EVARMOUR 9%) or
+`jam ANY` (EVCHOIR 12%); FEDCLAIM's and EVPODS' lesser outcomes are a
+let-down (blank forms, an empty gap), not a loss. No `drain`, `pinch`,
+`track`, `debt`, `lose`, `unrack`, `fight` or negative `rep`. Records in
+`tools/rrenc.py` (`GOOD`), three factionless CONTENT GROUPS (23.19) of
+their own, `GOOD_SETS` after `E6_SETS`:
+
+| id | group | file | records | packed bytes |
+|---|---|---|---|---|
+| 40 | FINDS | `finds.txt` | 7 events at the places with nothing to do (sun 1, planet 2, nebula 2, comet 2) | 1,815 |
+| 41 | CROSSINGS | `crossings.txt` | 6 events: wreck 2, beacon, belt, gate, and a SHORT drop-out at a gate with no ship | 1,543 |
+| 42 | GOODWILL | `goodwill.txt` | 12, two a faction in its voice: 9 SHORT hails, 2 ARRIVE hails (a belt held, 23.16.5; a planet), an event with the Feds' `sfac` | 3,000 |
+
+GOODWILL is factionless as a GROUP, so 23.19.9's MIXED rule (every faction
+group carries missions and encounters) does not bind it; each RECORD
+carries its faction in `facs`, so it fires only in nodes that faction
+holds (23.3), and each faction's talks are one section of `goodwill.txt`,
+so a faction's pair moves whole into that faction's mixed group when one
+has room (23.19's moving rules). The conditions the rolls and greys use:
+`fitted` (COURSER, MASTHEAD, GLEANER), `ifclass MAGPIE`, `ifrep GORSE 3`,
+`canup`, `cansite`, `canlearn` (`route` included).
+
+REGULUS.ENC is **46,873 bytes** (40,491 before, about 255 bytes an
+encounter); `regulus360.img` **287 of 354** clusters. This is the content
+that first OUTGROWS the least machine: the fourteen groups charge 39,250
+against the 35,898 left past the essentials and the staging room
+(23.19.4), so a galaxy now loads FEWER groups than it can use. Over
+galaxies 0-59 a run loads 12-13 of them, skips a group in about one galaxy
+in ten (GUILD the most, 12 of 60), and loads at least 13 mission headers
+and 88 encounters; the build's worst-order bound (`ENC_MINMSN`,
+`ENC_MINENC`) is 2 and 65. Every card loads what the least machine does
+(23.19.4). `t_regulus_enc` pins a hundred standalone encounters, and the
+selfcheck's "every usable set loads" reads, since this section, "every
+usable set loads, or its charge is past the room the roll left".
+
 ### 23.18 THE MEETINGS: unlocking a player pilot (`RR_ABI` 154; normative `tools/rrenc.py`, `tools/rrtalk.py`, `tools/rrship.py`)
 
 The owner (2026-12-10): *"the ability to unlock pilots ... the pilot unlock
@@ -28828,7 +28869,9 @@ spends on the least machine (`RR_RUNRAM_LEAST` 49,872 less the head and
 the 5,632-byte staging room); the other **34,742** are the groups' room.
 The fourteen groups shipped charge 31,744 together, and the fullest of
 galaxies 0-39 spends 41,226 - so today every galaxy still loads every
-group it can use (23.19.7).
+group it can use (23.19.7). **AMENDED (23.17.6, 2026-12-11)**: the good
+twenty-five took the groups past the room - fourteen groups, 39,250 bytes
+against 35,898 - and a galaxy now loads 12-13 of them (galaxies 0-59).
 
 **23.19.5 The limits** (each enforced where it is named):
 

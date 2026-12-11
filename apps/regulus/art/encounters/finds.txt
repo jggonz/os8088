@@ -1,0 +1,189 @@
+# Regulus Run - ENCOUNTER SET 40, FINDS (REGULUS-SPEC 23.6, 23.16, 23.17,
+# 23.19): factionless ARRIVAL events at the places with NOTHING TO DO -
+# suns, planets, nebulae, comets, where 80% of an explorer's events fall
+# (23.10). The GOOD finds: a gift, a fair trade, a chart, a free tune. A
+# cost is only ever a rare roll outcome (an eighth at most) or a price the
+# player chooses. Nobody speaks; a radio is quoted. {0} / {1} are the
+# record's V0 / V1, SCALED by the place's tier (23.16.1).
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET:
+# every amount is a placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+
+talk EVRACE
+esc last
+
+node RACE
+who none
+title A FINISH BUOY
+text A SUNDIVER RACE WAS FLOWN HERE YEARS AGO. THE FINISH BUOY STILL HOLDS
+text THE PURSE FOR THE LAST LAP, WHICH NOBODY FINISHED. THE LAP SKIMS THE
+text CORONA. IT IS HOT IN THERE.
+choice FLY THE LAST LAP -> ROLL
+roll 224 [+24 fitted COURSER] : givecr $0 -> WON
+roll 32 : hurt 6 -> SINGED
+choice FLY ON -> END
+
+node WON
+who none
+title A FINISH BUOY
+text THE BUOY PLAYS A FANFARE, PAYS OUT AND RESETS ITSELF FOR THE NEXT RACE.
+text THERE WILL NOT BE ONE.
+choice ONWARD -> END
+
+node SINGED
+who none
+title A FINISH BUOY
+text THE CORONA FLICKS THE HULL ON THE LAST TURN. THE BUOY RULES IT A
+text FOUL, AND KEEPS THE PURSE.
+choice ONWARD -> END
+
+talk EVORCHARD
+esc last
+
+node ORCHARD
+who none
+title AN ORBITAL GARDEN
+text A GREENHOUSE SATELLITE CIRCLES THE PLANET, STILL GROWING. A SIGN ON
+text THE HATCH: "TAKE WHAT YOU NEED. FIX WHAT YOU CAN." ONE OF ITS FANS HAS
+text STOPPED.
+choice PICK SOME : room FOOD $0; give FOOD $0 -> PICKED
+choice MEND : need MACHINES 1; room FOOD $1; give FOOD $1 -> FIXED
+choice LEAVE IT GROWING -> END
+
+node PICKED
+who none
+title AN ORBITAL GARDEN
+text FRESH FOOD, WHICH THE GALLEY HAS NOT SEEN IN SOME TIME.
+choice ONWARD -> END
+
+node FIXED
+who none
+title AN ORBITAL GARDEN
+text THE FAN SPINS UP AND THE WHOLE GARDEN SEEMS TO BREATHE OUT. IT SENDS
+text YOU OFF WITH A FULL CRATE.
+choice ONWARD -> END
+
+talk EVCOLONY
+esc last
+
+node COLONY
+who none
+title A FARM COLONY
+text A RADIO VOICE FROM THE SURFACE: "WE GREW TOO MUCH MEDICINE AGAIN.
+text THREE CRATES FOR {0} CREDITS. AND IF YOU HAVE A SPARE MACHINE, THE
+text TRACTOR WOULD LOVE ONE. WE PAY {1}."
+choice BUY MEDICINE, {0} CR : ifcr $0; room MEDICINE 3; takecr $0; give MEDICINE 3 -> BOUGHT
+choice SELL : need MACHINES 1; givecr $1 -> SOLD
+choice FLY ON -> END
+
+node BOUGHT
+who none
+title A FARM COLONY
+text "SAFE TRAVELS. TAKE YOUR VITAMINS." A SHUTTLE BRINGS THE CRATES UP.
+choice ONWARD -> END
+
+node SOLD
+who none
+title A FARM COLONY
+text THE SHUTTLE TAKES THE CRATE DOWN. SOMEWHERE BELOW, A TRACTOR STARTS.
+choice ONWARD -> END
+
+talk EVLAMP
+esc last
+
+node LAMP
+who none
+title A NEBULA LIGHT
+text A LIGHTHOUSE BUOY BURNS INSIDE THE GAS, SET BY PILGRIMS. ITS KEEPER'S
+text LOG LISTS THE SAFE POCKETS, AND ONE MORE LINE: "SPARES LEFT FOR THE
+text NEXT KEEPER." NOBODY CAME.
+choice READ THE LOG : cansite STASH near 2; site STASH near 2 known -> MARKED
+choice COPY THE POCKETS : canlearn stats near 2; learn stats near 2 -> COPIED
+choice LEAVE IT BURNING -> END
+
+node MARKED
+who none
+title A NEBULA LIGHT
+text THE KEEPER'S SPARES ARE ON THE CHART NOW. YOU ARE, IN A WAY, THE NEXT
+text KEEPER.
+choice ONWARD -> END
+
+node COPIED
+who none
+title A NEBULA LIGHT
+text THE POCKETS COPY ACROSS. THE LAMP KEEPS BURNING FOR THE NEXT SHIP.
+choice ONWARD -> END
+
+talk EVCHOIR
+esc last
+
+node CHOIR
+who none
+title A SINGING CLOUD
+text THE GAS RINGS ON THE SCANNER LIKE A STRUCK GLASS. OLD PILOTS SAY A
+text SHIELD TUNED TO THE NOTE HOLDS BETTER AFTER. NOW AND THEN THE NOTE
+text GETS INTO SOMETHING ELSE.
+choice TUNE THE SHIELDS : canup SHIELD_REGULATOR -> ROLL
+roll 224 [+24 fitted MASTHEAD] : upgrade SHIELD_REGULATOR -> TUNED
+roll 32 : jam ANY -> RINGING
+choice JUST LISTEN -> END
+
+node TUNED
+who none
+title A SINGING CLOUD
+text THE SHIELDS CATCH THE NOTE AND KEEP IT. THEY HUM A LITTLE NOW.
+choice ONWARD -> END
+
+node RINGING
+who none
+title A SINGING CLOUD
+text THE NOTE GETS INTO THE UTILITY RACK INSTEAD, AND ONE OF THEM WILL NOT
+text STOP RINGING UNTIL A DOCK.
+choice ONWARD -> END
+
+talk EVPILGRIM
+esc last
+
+node CAMP
+who none
+title COMET PILGRIMS
+text A WHOLE CONGREGATION RIDES THIS COMET IN A TENT DOME, GOING WHERE IT
+text GOES. THEY WAVE YOU IN. A TRAVELLER WHO SHARES A MEAL, OR TENDS THE
+text SICK, IS SENT ON WITH FUEL.
+choice SHARE : need FOOD 1; give JFUEL 1 -> FED
+choice TEND : need MEDICINE 1; give JFUEL 2 -> TENDED
+choice WAVE BACK -> END
+
+node FED
+who none
+title COMET PILGRIMS
+text THE STEW IS MOSTLY ICE AND THE COMPANY IS GOOD. THEY TOP UP THE
+text TANK AS YOU LEAVE.
+choice ONWARD -> END
+
+node TENDED
+who none
+title COMET PILGRIMS
+text THE COUGHING STOPS BY MORNING. THEY INSIST ON THE FUEL, AND ON A
+text SONG YOU WILL HEAR ALL THE WAY TO THE NEXT GATE.
+choice ONWARD -> END
+
+talk EVASTRO
+esc last
+
+node ASTRO
+who none
+title A COMET CAMP
+text A RADIO: "ASTRONOMER HERE, CAMPING ON THE ICE. MY SCOPE CANNOT SEE THE
+text LANES YOU CAME BY. I PAY {0} FOR YOUR SENSOR LOGS, {1} IF A MASTHEAD
+text TOOK THEM."
+choice SEND THE LOGS : givecr $0 -> SENT
+choice SEND THE MASTHEAD LOG : fitted MASTHEAD; givecr $1 -> SENT
+choice KEEP THEM -> END
+
+node SENT
+who none
+title A COMET CAMP
+text "WONDERFUL. TERRIBLE FOCUS, BUT WONDERFUL." THE CREDITS ARRIVE BEFORE
+text THE THANKS DO.
+choice ONWARD -> END

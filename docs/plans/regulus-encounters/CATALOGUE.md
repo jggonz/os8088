@@ -1,4 +1,4 @@
-# Regulus Run - the encounter CATALOGUE (wave E6 and the twenty-five, REGULUS-SPEC 23.17)
+# Regulus Run - the encounter CATALOGUE (wave E6, the twenty-five and the good twenty-five, REGULUS-SPEC 23.17)
 
 **GENERATED** by `python3 tools/rrenc.py catalogue` out of `tools/rrenc.py`'s
 records and the talks in `apps/regulus/art/encounters/`: regenerate the table, do
@@ -7,7 +7,8 @@ holds - the four of ARRIVALS (`CORE` before REGULUS-SPEC 23.19), the three
 SHORT intercepts that were HAILS until REGULUS-SPEC 23.19.9 (ENCTRAD in
 GUILD, ENCPROS in MINE, ENCPATR in TOLLS), wave E6's forty-three and the
 twenty-five short ones of 23.17.5 (WAYSIDE, LANES, and two more in each
-faction set) - seventy-five standalone encounters - and the three MEETINGS
+faction set) and the good twenty-five of 23.17.6 (FINDS, CROSSINGS and
+GOODWILL) - a hundred standalone encounters - and the three MEETINGS
 that are rare encounters (23.18: MEET ODA, MOREL and BRAKA, the last rows;
 a galaxy PICKS up to three meeting sets, loaded after the always-loaded
 sets, none whose pilot the slot has met). Every set but the meetings and
@@ -105,6 +106,31 @@ do, read off its ops - *flavour* when none.
 | 73 | LANES | `EVBLADDER` | - | ARRIVE (at once) | wreck | NONE | - | 1 / 0 | - | a roll, jump fuel, cost: subspace fuel |
 | 74 | LANES | `EVGATEFIX` | - | ARRIVE (at once) | gate | NONE | - | 60 / 0 | - | cost: machines, credits |
 | 75 | LANES | `EVQUEUE` | - | SHORT (at once) | gate | NONE | - | 20 / 0 | - | cost: credits, a roll, cost: subspace fuel |
-| 76 | MEET ODA | `METODA` | GORSE CO | ARRIVE (at once) | belt, wreck | CIVIL | the faction's, flown by ODA | 0 / 0 | - | a pilot |
-| 77 | MEET MOREL | `METMOREL` | MERIDIAN | ARRIVE (at once) | gate | CIVIL | the faction's, flown by MOREL | 0 / 0 | - | a pilot |
-| 78 | MEET BRAKA | `METBRAKA` | THE KLANG | ARRIVE (at once) | planet, nebula | CIVIL | the faction's, flown by BRAKA | 0 / 0 | - | a pilot |
+| 76 | FINDS | `EVRACE` | - | ARRIVE (at once) | sun | NONE | - | 80 / 0 | - | a roll, credits, cost: hull |
+| 77 | FINDS | `EVORCHARD` | - | ARRIVE (at once) | planet | NONE | - | 2 / 6 | - | goods: FOOD, cost: machines |
+| 78 | FINDS | `EVCOLONY` | - | ARRIVE (at once) | planet | NONE | - | 180 / 130 | - | cost: credits, goods: MEDICINE, cost: machines, credits |
+| 79 | FINDS | `EVLAMP` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a site, intel |
+| 80 | FINDS | `EVCHOIR` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a roll, an upgrade, cost: a jam |
+| 81 | FINDS | `EVPILGRIM` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | cost: food, jump fuel, cost: medicine |
+| 82 | FINDS | `EVASTRO` | - | ARRIVE (at once) | comet | NONE | - | 40 / 120 | - | credits |
+| 83 | CROSSINGS | `EVCASTAWAY` | - | ARRIVE (at once) | wreck | NONE | - | 60 / 0 | - | credits, intel |
+| 84 | CROSSINGS | `EVSWAP` | - | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | cost: scrap, goods: MACHINES, cost: ore, goods: MEDICINE |
+| 85 | CROSSINGS | `EVPODS` | - | ARRIVE (at once) | belt | NONE | - | 2 / 0 | - | a roll, goods: CIRCUITS |
+| 86 | CROSSINGS | `EVKEEPER` | - | ARRIVE (at once) | gate | NONE | - | 0 / 0 | - | intel, cost: food, jump fuel |
+| 87 | CROSSINGS | `EVARMOUR` | - | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | a roll, item: HAUBERK, cost: hull |
+| 88 | CROSSINGS | `EVCONVOY` | - | SHORT (at once) | gate | NONE | - | 3 / 0 | - | goods: FOOD |
+| 89 | GOODWILL | `MERFAIR` | MERIDIAN | SHORT | any | CIVIL | bulker | 300 / 280 | V1 | cost: credits, goods: MEDICINE, cost: luxuries, credits |
+| 90 | GOODWILL | `MERAPPR` | MERIDIAN | SHORT | any | HOLD | pilgrim | 60 / 0 | V0 | credits |
+| 91 | GOODWILL | `GORPINNED` | GORSE CO | ARRIVE | belt | HOLD | mattock | 120 / 0 | V0 | cost: subspace fuel, credits |
+| 92 | GOODWILL | `GORISSUE` | GORSE CO | SHORT | any | CIVIL | dropvan | 0 / 0 | - | item: PLATING, item: HAUBERK |
+| 93 | GOODWILL | `SCWFUND` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 180 / 0 | V0 | cost: medicine, credits |
+| 94 | GOODWILL | `SCWDO` | SCALLYWAGS | SHORT | any | HOLD | the faction's | 0 / 0 | - | item: QUIVER, cost: bootleg |
+| 95 | GOODWILL | `FEDCLAIM` | THE FEDS | ARRIVE (at once) | gate | NONE | - | 2 / 90 | V1 | a roll, goods: MUNITIONS, credits |
+| 96 | GOODWILL | `FEDMEDAL` | THE FEDS | SHORT | any | HOLD | picket | 75 / 0 | V0 | credits |
+| 97 | GOODWILL | `ORGSILVER` | THE ORG | SHORT | any | HOLD | the faction's | 0 / 0 | - | subspace fuel, intel |
+| 98 | GOODWILL | `ORGREFUND` | THE ORG | SHORT | any | HOLD | the faction's | 250 / 0 | - | item: FETCH, credits |
+| 99 | GOODWILL | `KLADEBT` | THE KLANG | SHORT | any | HOLD | raider | 0 / 0 | - | jump fuel |
+| 100 | GOODWILL | `KLAJUDGE` | THE KLANG | ARRIVE | planet | HOLD | talon | 2 / 0 | - | a roll, goods: MUNITIONS, a site |
+| 101 | MEET ODA | `METODA` | GORSE CO | ARRIVE (at once) | belt, wreck | CIVIL | the faction's, flown by ODA | 0 / 0 | - | a pilot |
+| 102 | MEET MOREL | `METMOREL` | MERIDIAN | ARRIVE (at once) | gate | CIVIL | the faction's, flown by MOREL | 0 / 0 | - | a pilot |
+| 103 | MEET BRAKA | `METBRAKA` | THE KLANG | ARRIVE (at once) | planet, nebula | CIVIL | the faction's, flown by BRAKA | 0 / 0 | - | a pilot |

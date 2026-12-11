@@ -575,7 +575,9 @@ kinds:
   station greetings.
 - **CONTENT GROUPS**: everything else - `ARRIVALS` (set 1, the events at
   suns, nebulas, comets and planets; it was called CORE), the factionless
-  SKIES, DEBRIS, WAYSIDE and LANES, and the six FACTION groups, which are
+  SKIES, DEBRIS, WAYSIDE, LANES, FINDS, CROSSINGS and GOODWILL (two good
+  encounters a faction, each RECORD's `facs` its faction,
+  REGULUS-SPEC §23.17 (23.17.6)), and the six FACTION groups, which are
   **MIXED**: each holds its faction's encounters AND its missions
   (REGULUS-SPEC §23.19 (23.19.9)):
 
@@ -984,12 +986,12 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and every CONTENT GROUP the galaxy can use: 11 groups, 32,714 bytes, inside the **35,898** the least machine has past the essentials and the staging room, so today every group a galaxy can use loads | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them - and `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)) |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the roll draws: 14 groups, 39,250 bytes, against the **35,898** the least machine has past the essentials and the staging room, so since the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) a galaxy loads 12-13 of them (galaxies 0-59) | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them - and `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)) |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 34,009 bytes for 79 records and 15 missions, about **0.33 KB an encounter** packed (the twenty-five short ones about 0.26 KB); `regulus360.img` 270 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 46,873 bytes for 107 records and 15 missions, about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 287 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
@@ -1016,8 +1018,9 @@ levers.
    bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
 5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
-6. **Counts are pinned by tests.** `t_regulus_enc` expects seventy-five
-   standalone encounters (the fifty and REGULUS-SPEC §23.17 (23.17.5)'s twenty-five), and the five
+6. **Counts are pinned by tests.** `t_regulus_enc` expects a hundred
+   standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five and
+   REGULUS-SPEC §23.17 (23.17.6)'s good twenty-five), and the five
    meetings (REGULUS-SPEC §23.18: three encounters, two missions, at most three a galaxy). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per

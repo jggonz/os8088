@@ -737,12 +737,60 @@ E6_SETS = (
 )
 E6_BUILT = 10     # (wave E6's batches and the twenty-five's two sets: the sets shipped)
 SETS = SETS + E6_SETS[:E6_BUILT]
+# THE GOOD TWENTY-FIVE (2026-12-11, REGULUS-SPEC 23.17.6): encounters that are
+# generally POSITIVE - finds, fair trades, help given and repaid, standing,
+# gifts, charts and sites - whose only costs are a price the player chooses
+# or a rare roll outcome (an eighth at most). Three content groups of their
+# own (23.19), all factionless: FINDS at the places with nothing to do,
+# CROSSINGS at the places with something to do, and GOODWILL - two for each
+# faction, each RECORD's `facs` its faction (it fires only in nodes that
+# faction holds), its talks a section of goodwill.txt ready to move whole
+# into a faction's MIXED group (23.19.9) beside that faction's missions.
+# BALANCE IS NOT SET - every value a placeholder, as the fifty's.
+
+
+def _fx(f):
+    return 1 << (f - 1)
+
+
+GOOD = dict(
+    FINDS=(
+        _ev('EVRACE', _SUN, v0=80), _ev('EVORCHARD', _PLA, v0=2, v1=6),
+        _ev('EVCOLONY', _PLA, v0=180, v1=130), _ev('EVLAMP', _NEB, w=5),
+        _ev('EVCHOIR', _NEB, w=3), _ev('EVPILGRIM', _COM),
+        _ev('EVASTRO', _COM, v0=40, v1=120)),
+    CROSSINGS=(
+        _ev('EVCASTAWAY', _WRK, v0=60), _ev('EVSWAP', _BCN), _ev('EVPODS', _BELT, v0=2),
+        _ev('EVKEEPER', _GATE), _ev('EVARMOUR', _WRK, w=3, tlo=2),
+        dict(talk='EVCONVOY', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_GATE), weight=5, v0=3)),
+    GOODWILL=(
+        _hail('MERFAIR', SP_CIVIL, FAC_MERIDIAN, 21, v0=300, v1=280, rew=REW_V1,
+              facs=_fx(FAC_MERIDIAN)),
+        _hail('MERAPPR', SP_HOLD, FAC_MERIDIAN, 7, v0=60, rew=REW_V0, facs=_fx(FAC_MERIDIAN)),
+        _hail('GORPINNED', SP_HOLD, FAC_GORSE, 17, places=_pl(_BELT), v0=120, rew=REW_V0,
+              facs=_fx(FAC_GORSE)),
+        _hail('GORISSUE', SP_CIVIL, FAC_GORSE, 16, w=4, facs=_fx(FAC_GORSE)),
+        _hail('SCWFUND', SP_HOLD, FAC_SCW, 14, v0=180, rew=REW_V0, facs=_fx(FAC_SCW)),
+        _hail('SCWDO', SP_HOLD, FAC_SCW, 0, w=4, tlo=1, facs=_fx(FAC_SCW)),
+        _ev('FEDCLAIM', _GATE, sfac=FAC_FEDS, v0=2, v1=90, rew=REW_V1, facs=_fx(FAC_FEDS)),
+        _hail('FEDMEDAL', SP_HOLD, FAC_FEDS, 4, v0=75, rew=REW_V0, thi=4, facs=_fx(FAC_FEDS)),
+        _hail('ORGSILVER', SP_HOLD, FAC_ORG, 0, facs=_fx(FAC_ORG)),
+        _hail('ORGREFUND', SP_HOLD, FAC_ORG, 0, w=3, v0=250, facs=_fx(FAC_ORG)),
+        _hail('KLADEBT', SP_HOLD, FAC_KLANG, 2, tlo=1, facs=_fx(FAC_KLANG)),
+        _hail('KLAJUDGE', SP_HOLD, FAC_KLANG, 15, places=_pl(_PLA), v0=2,
+              facs=_fx(FAC_KLANG))),
+)
+GOOD_SETS = tuple(
+    dict(id=sid, name=nm, file=nm.lower() + '.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=GOOD[nm]) for sid, nm in ((40, 'FINDS'), (41, 'CROSSINGS'), (42, 'GOODWILL')))
+SETS = SETS + GOOD_SETS
 # (23.19.9) THE MIXED GROUPS: the content groups with missions - each a
 # faction's, its encounters and the missions its stations post (or its
 # encounters give) together, so a run that loads a faction's group has
 # both. The factionless groups (ARRIVALS, SKIES, DEBRIS, WAYSIDE, LANES)
 # are the places' texture and carry encounters alone.
-MSN_GROUPS = tuple(sd for sd in E6_SETS[:E6_BUILT] if sd.get('msns'))
+MSN_GROUPS = tuple(sd for sd in E6_SETS[:E6_BUILT] + GOOD_SETS if sd.get('msns'))
 
 
 def msn_group(name):
@@ -2531,7 +2579,7 @@ def selfcheck():
                 for sd in MEET_SETS + PILOT_SETS)       # (and 25.4's END MISSIONS)
     chk(len(core) == sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                          for sd in SETS)
-        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmeet)
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + 25 + nmsn + nmeet)
         and sorted(m['name'] for sd in MSN_GROUPS for m in sd['msns'])
         == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3)
         and all(rec_ok(r) and held_ok(r) for r in core),
@@ -2681,13 +2729,19 @@ def selfcheck():
                                      and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
         meets = [d['id'] for d in ds if meet_card(d['flags'])]
         got = sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
+        # (23.19.4) every usable set loads - or, once the groups outgrow the
+        # budget (23.17.6), was SKIPPED because its charge did not fit: the
+        # room only shrinks, so a skipped set's charge is past what is left
+        ds_ch = {d['id']: d.get('charge', d['bytes']) for d in ds}
+        left3 = 49232 - RAM_HEAD - enc_stage(ds) - sum(
+            ds[i].get('charge', ds[i]['bytes']) for i in a['order'])
         ne = 1 + len(PILOT_SETS[0]['msns'][0]['steps'])     # (25.4: VANCE's, known 0)
         core_rows = [k for k, d in enumerate(ds) if d['flags'] & SF_CORE
                      and end_card(d['flags']) in (None, 0)]
         chk(a['order'][:len(core_rows)] == core_rows and PEND_HDR == 0
             and [r['set'] for r in a['pool']][:ne] == [PEND0] * ne
             and a['pool'][0]['trig'] == TRIG_MISSION
-            and [x for x in got if x not in meets] == sorted(x for x in usable if x not in meets)
+            and all(x in got or ds_ch[x] > left3 for x in usable if x not in meets)
             and set(got) <= set(usable)
             and len([x for x in got if x in meets]) == min(MEET_MAX, len([x for x in usable
                                                                          if x in meets]))
