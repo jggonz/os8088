@@ -101,7 +101,7 @@ def model(g):
                                    "rb").read(), E.build_least())
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
     names = {}
-    for sd in (E.MSN_SET,) + E.MSN_MORE:        # every set with missions (24.14)
+    for sd in E.MSN_GROUPS:                    # every group with missions (23.19.9)
         hs = E.loaded_headers(ld, sd)
         if not hs:
             raise SystemExit("regulusmission: seed %04X's roll loads no %s (a content group, "

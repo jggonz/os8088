@@ -51,27 +51,33 @@ except AssertionError as e:
     ok = str(e)
 eq(ok, True, "rrmsn.py --selfcheck")
 
-# ---- the set
-raw, recs = E.build_set(E.MSN_SET, drafts=True)
-trigs = [r['trig'] for r in recs]
-k = 0
-hdrs = []
-while k < len(recs):
-    if trigs[k] == E.TRIG_MISSION:
-        n = recs[k]['msn']['steps']
-        hdrs.append(k)
-        eq(trigs[k + 1:k + 1 + n], [E.TRIG_STEP] * n, "a header's %d steps follow it" % n)
-        k += 1 + n
-    else:
-        check(trigs[k] < E.TRIG_STEP, "a step lies after a header")
-        k += 1
-eq(len(hdrs), 5, "five missions in the set")
-eq([M.name_of(raw, i) for i in range(5)],
-   ["THE SPARE PUMP", "AUDITOR'S BAGS", "WANTED: 1 PIRATE", "THE DRY FEAST", "PREFERRED CLIENT"],
-   "the names, at the set's end, reversed (24.2.2)")
-check(raw[7] & M.SF_MSN, "the set carries SF_MSN")
-for r in recs:
-    check(not r['flags'] & E.EF_PLACED, "no mission record is EF_PLACED")
+# ---- the sets: (23.19.9) the six MIXED groups, a faction's encounters and
+# its missions; every one of the fifteen in exactly one
+eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
+   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3), "the fifteen, each in one group")
+for sd in E.MSN_GROUPS:
+    raw, recs = E.build_set(sd, drafts=True)
+    trigs = [r['trig'] for r in recs]
+    k = 0
+    hdrs = []
+    while k < len(recs):
+        if trigs[k] == E.TRIG_MISSION:
+            n = recs[k]['msn']['steps']
+            hdrs.append(k)
+            eq(trigs[k + 1:k + 1 + n], [E.TRIG_STEP] * n, "a header's %d steps follow it" % n)
+            k += 1 + n
+        else:
+            check(trigs[k] < E.TRIG_STEP and not hdrs, "a step lies after a header, the "
+                  "encounters before the missions")
+            k += 1
+    eq([M.name_of(raw, i) for i in range(len(hdrs))], [m['name'] for m in sd['msns']],
+       "%s: the names, at the set's end, reversed (24.2.2)" % sd['name'])
+    check(raw[7] & M.SF_MSN and len(hdrs) == len(sd['msns']) and len(sd['recs']),
+          "%s carries SF_MSN, its missions and encounters" % sd['name'])
+    for r in recs:
+        check(not r['flags'] & E.EF_PLACED or r['trig'] < E.TRIG_STEP,
+              "no mission record is EF_PLACED")
+raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()
 pk = E.pack_build([E.base_set(base), raw])
 rd = E.pack_read(pk)
@@ -86,31 +92,38 @@ def refused(sd, what):
     check(False, "RED ARM passed: " + what)
 
 
-bad = copy.deepcopy(E.MSN_SET)
-bad['msns'][0]['steps'] = []
+def grp(name):
+    """(23.19.9) a deep copy of the mixed group holding mission `name`, and
+    that mission's dict in it"""
+    sd = copy.deepcopy(E.msn_group(name))
+    return sd, next(m for m in sd['msns'] if m['name'] == name)
+
+
+bad, m_ = grp("THE SPARE PUMP")
+m_['steps'] = []
 refused(bad, "a mission of 0 steps")
-bad = copy.deepcopy(E.MSN_SET)
-bad['msns'][2]['steps'][1]['where'] = 'near 2'
+bad, m_ = grp("WANTED: 1 PIRATE")
+m_['steps'][1]['where'] = 'near 2'
 refused(bad, "a draw after a KILL step")
-bad = copy.deepcopy(E.MSN_SET)
-bad['msns'][2]['steps'][1]['where'] = 'giver dock'
+bad, m_ = grp("WANTED: 1 PIRATE")
+m_['steps'][1]['where'] = 'giver dock'
 refused(bad, "WANTED's claim back at the giver after the rival's node (24.4.1.1: forward only)")
-bad = copy.deepcopy(E.MSN_SET3)
-bad['msns'][1]['steps'][2]['where'] = 'near 1'
+bad, m_ = grp("THE LONG TABLE")
+m_['steps'][2]['where'] = 'near 1'
 import rrtalk as R                                          # noqa: E402
 refused(bad, "THE LONG TABLE's feast a lane on from the ice: a fourth system (24.4.1.1)")
-_lt = E.MSN_SET3['msns'][1]
+_lt = E.MSN_BYNAME["THE LONG TABLE"]
 eq(M.check_mission(dict(_lt, steps=[dict(x, where=M.where_byte(x['where'])) for x in _lt['steps']]),
-                   R.load(os.path.join(E.ENCDIR, 'missions3.txt'))), [],
+                   R.load(os.path.join(E.ENCDIR, E.msn_group("THE LONG TABLE")['file']))), [],
    "...and THE LONG TABLE as shipped passes")
-bad = copy.deepcopy(E.MSN_SET)
-bad['msns'][0]['name'] = 'X' * 17
+bad, m_ = grp("THE SPARE PUMP")
+m_['name'] = 'X' * 17
 refused(bad, "a name past 16 cells")
-bad = copy.deepcopy(E.MSN_SET)
-bad['msns'][0]['steps'][0]['talk'] = 'MG1OFFER'
+bad, m_ = grp("THE SPARE PUMP")
+m_['steps'][0]['talk'] = 'MG1OFFER'
 refused(bad, "a step talk with an END that passes no mstep (MG1OFFER's NOT TODAY)")
 import rrtalk as R                                          # noqa: E402
-ts = R.load(os.path.join(E.ENCDIR, 'missions.txt'))
+ts = R.load(os.path.join(E.ENCDIR, E.msn_group("THE SPARE PUMP")['file']))
 t = [x for x in ts if x['name'] == 'MG1OFFER'][0]
 check(M._talk_covers(t) is not None, "MG1OFFER reaches END with no mstep")
 t['failend'] = True
@@ -134,8 +147,8 @@ eq(G.run_at('run_talkx') - G.run_at('run_msn'), 80, "...80 bytes")
 eq(S.SL_VER, 15, "REGULUS.SAV v15 (RR_ABI 149: the talks' lasting costs)")
 
 # ---- every shipped mission from every station of 4 galaxies
-pool = [dict(set=3, raw=r['raw'] if 'raw' in r else E.record_bytes(r), name=r.get('name'))
-        for r in recs]
+pool = [dict(set=sd['id'], raw=r['raw'] if 'raw' in r else E.record_bytes(r), name=r.get('name'))
+        for sd in E.MSN_GROUPS for r in E.build_set(sd, drafts=True)[1]]
 nback = nall = 0
 for seed in (3, 77, 1234, 40001):
     g = G.galaxy(seed)
@@ -170,7 +183,7 @@ def walk(place=None):
         M.place = place
     try:
         allp = []
-        for sd in (E.MSN_SET,) + E.MSN_MORE:
+        for sd in E.MSN_GROUPS:
             _r, rs = E.build_set(sd, drafts=True)
             allp += [dict(set=sd['id'], raw=r['raw'] if 'raw' in r else E.record_bytes(r))
                      for r in rs]
@@ -201,10 +214,10 @@ def walk(place=None):
 
 
 _names, _hk = {}, {}
-for sd in (E.MSN_SET,) + E.MSN_MORE:
+for sd in E.MSN_GROUPS:
     _names[sd['id']] = E.build_set(sd, drafts=True)[0]
 _pi = 0
-for sd in (E.MSN_SET,) + E.MSN_MORE:
+for sd in E.MSN_GROUPS:
     _r, rs = E.build_set(sd, drafts=True)
     kk = 0
     for r in rs:

@@ -86,11 +86,13 @@ def premise():
     g = G.galaxy(GSEED)
     ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
                                    "rb").read(), E.build_least())
-    hs = E.loaded_headers(ld, E.MSN_SET)
-    if not hs:
-        raise SystemExit("regulusmsnlog: seed %04X's roll loads no MISSIONS (a content group, "
-                         "REGULUS-SPEC 23.19): the premise moved" % GSEED)
-    return g, {m["name"]: pi for m, pi in zip(E.MSNS, hs)}
+    out = {}
+    for sd in E.MSN_GROUPS:                 # (23.19.9: the mixed groups)
+        out.update({m["name"]: pi for m, pi in zip(sd["msns"], E.loaded_headers(ld, sd))})
+    if not all(m["name"] in out for m in E.MSNS):
+        raise SystemExit("regulusmsnlog: seed %04X's roll does not load every group with m1-m5 "
+                         "(content groups, REGULUS-SPEC 23.19): the premise moved" % GSEED)
+    return g, out
 
 
 def log_bytes(entries):
@@ -252,7 +254,7 @@ def one(machine):
                   gpoi=2, tnode=far, tpoi=3, lanes=5, pay=900)
         ents = {0: e0, 2: e2}
         poke_log(m, p, ents, crate=True)
-        types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSNS}
+        types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSN_BYNAME.values()}
         gl = Glass(m, p)
         # 1. L in flight
         NK.key(p, "KeyL", "L: the log page")

@@ -34,6 +34,11 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     table is full; NAV's ne_mfind fires a SITE step at its record's own live
     POI only, and ne_entry looks past the WHERE YOU HAVE BEEN bit while the
     record is KNOWN, not once it is VISITED;
+  * (23.19.10) THE CONTENT VERSION: NAV's ne_pkey is Run.content_fence
+    on random logs, holds and keys - another pack's key (or 0, a save
+    from before RR_ABI 159) ends every slot ABANDONED, clears
+    RRMG_EGIVEN, writes ENC_PKEY and says MISSION LOG RESET when a
+    player's slot was in use; this pack's key moves nothing;
   * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
     ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
     ne_entry's VISITED test doctored in the image must part the guest from
@@ -134,7 +139,21 @@ def setup(m, gs, open_facs=False):
             pool[pi]["name"] = ms["name"]
     sites = bytearray(blk[K["RRRN_SITES"]:K["RRRN_SITES"] + SITES_N])
     m.poke(SYS + 3, [0])                # (HERE's record empty: no POI to spend)
-    return g, M.Run(g, gs, pool, sites=sites)
+    run = M.Run(g, gs, pool, sites=sites)
+    run.roffs = [r["roff"] for r in ld["pool"]]     # (where each record is in RAM)
+    return g, run
+
+
+def as_gone(m, run, pi):
+    """(24.6.1) pool record `pi`, a KILL step, made GONE in the guest's RAM
+    and the model's pool alike: no shipped step is GONE any more (a fight
+    must be won), and ne_mgone's GONE arm is still the guest's to prove"""
+    raw = bytearray(run.pool[pi]["raw"])
+    raw[5] = raw[5] & ~M.MF_KILL | M.MF_GONE                # (MS_FLAGS, 24.2.1)
+    if M.read_step(bytes(raw))["mflags"] & (M.MF_KILL | M.MF_GONE) != M.MF_GONE:
+        raise AssertionError("24.2.1's step moved: MS_FLAGS")
+    run.pool[pi]["raw"] = bytes(raw)
+    m.mu.mem_write((RAMSEG << 4) + run.roffs[pi], bytes(raw))
 
 
 def _addr(m, lab):
@@ -333,17 +352,19 @@ def talks(m, seeds, rnd):
     for gs in seeds:
         g, run = setup(m, gs)
         m.near("ms_ram")
-        enc = next(i for i, r in enumerate(run.pool) if r["set"] == 3 and r["raw"][0] & 7 != 4
+        sid = next(sd["id"] for sd in E.MSN_GROUPS       # (23.19.9: a MIXED group's
+                   if any(r["set"] == sd["id"] for r in run.pool))  # encounter, loaded)
+        enc = next(i for i, r in enumerate(run.pool) if r["set"] == sid and r["raw"][0] & 7 != 4
                    and r["raw"][0] & 7 != 5)
         m.poke(NE + 1, [enc])                                       # NE_REC
-        nh = sum(1 for pi in run.headers() if run.pool[pi]["set"] == 3)
+        nh = sum(1 for pi in run.headers() if run.pool[pi]["set"] == sid)
         for _ in range(24):
             node = rnd.randrange(len(g["nodes"]))
             jumps = rnd.randrange(300)
             m.poke(RUN + K["RRRN_NODE"], [node])
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             nn = rnd.randrange(1, nh + 2)
-            c = dict(set=3, here=node, jumps=jumps, poi=0xFF)
+            c = dict(set=sid, here=node, jumps=jumps, poi=0xFF)
             want = run.cond(c, "canmsn", [nn])
             why = None if want else c["msn_why"]
             m.mu.reg_write(UC_X86_REG_BX, nn)
@@ -386,8 +407,9 @@ def boards(m, seeds, rnd):
             run.m[:] = bytes(M.MSN_BYTES)
             for k in range(rnd.randrange(3)):          # some already taken
                 if hs:
-                    run.m[k * M.ML_SIZE + M.ML_SET] = 3
-                    run.m[k * M.ML_SIZE + M.ML_HDR] = rnd.choice(hs)
+                    h_ = rnd.choice(hs)
+                    run.m[k * M.ML_SIZE + M.ML_SET] = run.pool[h_]["set"]
+                    run.m[k * M.ML_SIZE + M.ML_HDR] = h_
             for f in range(6):
                 run.m[M.O_STAND + f] = rnd.randrange(-16, 16) & 255
             m.poke(MLOG, bytes(run.m))
@@ -460,7 +482,7 @@ def gone(nav, seeds, rnd):
     """a FIRED KILL or GONE step's ship gone (NAV's ne_mgone): killed and
     not, against Run.ship_gone"""
     bad, n = [], 0
-    for gs in seeds:
+    for gs, gone_arm in [(x, False) for x in seeds] + [(seeds[0], True)]:
         g, run = setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
         for pi in run.headers():
@@ -468,6 +490,8 @@ def gone(nav, seeds, rnd):
             for s in range(1, h["steps"] + 1):
                 if not run.step(pi, s)["mflags"] & (M.MF_KILL | M.MF_GONE):
                     continue
+                if gone_arm:                    # (the second pass: KILL as GONE)
+                    as_gone(nav, run, pi + s)
                 for killed in (False, True):
                     node = rnd.randrange(len(g["nodes"]))
                     o = run.offer(pi, node, 0, rnd.randrange(65536), g["nodes"][node]["tier"])
@@ -491,6 +515,68 @@ def gone(nav, seeds, rnd):
                             gs, pi, s, killed, nav.st(MLOG, 10).hex(), bytes(run.m)[:10].hex()))
                         return bad, n
     return bad, n
+
+
+def enc_pkey():
+    """(23.19.10) the build's ENC_PKEY, off rrencdir.inc"""
+    import re
+    for ln in open(os88build.at("build/rrgen/rrencdir.inc")):
+        x = re.match(r"ENC_PKEY\s+equ\s+0([0-9A-F]{4})h", ln)
+        if x:
+            return int(x.group(1), 16)
+    raise AssertionError("no ENC_PKEY in rrencdir.inc")
+
+
+def fence(nav, seeds, rnd):
+    """(23.19.10) NAV's ne_pkey against Run.content_fence -> (bad, fired,
+    held): random logs (slot 6 among them), crates in the hold, MLOG's
+    flags, and the key this pack's, 0 or another"""
+    bad, fired, held = [], 0, 0
+    pk = enc_pkey()
+    scene = (I.SCENE << 4) + K["RRSL"]
+    if (K["RRRN_PKEY"] - K["RRRN_MLOG"], K["RRRN_MFLAGS"] - K["RRRN_MLOG"],
+            K["RRMG_EGIVEN"]) != (M.O_PKEY, M.O_MFLAGS, M.MG_EGIVEN) or pk == 0:
+        return ["rrabi.inc's RRRN_PKEY / RRRN_MFLAGS / RRMG_EGIVEN are not rrmsn's, or "
+                "ENC_PKEY is 0"], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        for it in range(28):        # (the first four fixed: slot 6 alone - no
+            #                            word said - an empty log, every slot,
+            #                            slot 0; then random)
+            blk = bytearray(rnd.randrange(256) for _ in range(M.MSN_BYTES))
+            use = (0x40, 0, 0x7F, 0x01)[it] if it < 4 else None
+            for k in range(M.LOG_N):
+                b = k * M.ML_SIZE
+                if (use is not None and not use >> k & 1) or (use is None and rnd.random() < 0.5):
+                    blk[b:b + M.ML_SIZE] = bytes(M.ML_SIZE)
+                else:
+                    blk[b] = blk[b] or 1
+                    blk[b + M.ML_STATE] &= ~M.MLS_SITE & 255     # (24.4.5's rows hold
+                    #                                                SITE steps)
+            key = rnd.choice((pk, 0, rnd.randrange(65536))) if it >= 4 else it & 1 and pk ^ 1
+            struct.pack_into("<H", blk, M.O_PKEY, key)
+            hold = [(rnd.choice((M.I_MSN0 + rnd.randrange(M.LOG_N), 5, 0)), rnd.randrange(1, 4))
+                    for _ in range(32)]
+            run.m[:] = blk
+            run.said = []
+            ctx = dict(hold=list(hold))
+            nav.poke(MLOG, bytes(blk))
+            nav.poke(HOLD, b"".join(bytes(c) for c in hold))
+            nav.mu.mem_write(scene, bytes(K["RRSL_SIZE"]))
+            f = run.content_fence(pk, ctx)
+            nav.near("ne_pkey", ds_state=True)
+            fired += f
+            held += not f
+            said = bytes(nav.mu.mem_read(scene + K["RRSL_LOSS"], 20)).split(b"\0")[0].decode()
+            wh = b"".join(bytes(c) for c in ctx["hold"])
+            if nav.st(MLOG, 80) != bytes(run.m) or nav.st(HOLD, 64) != wh \
+                    or said != "".join(run.said):
+                bad.append("%04X key %04X: log %s, hold %s, said %r / %r" % (
+                    gs, key, nav.st(MLOG, 80) == bytes(run.m), nav.st(HOLD, 64) == wh, said,
+                    run.said))
+                return bad, fired, held
+    return bad, fired, held
 
 
 def endgone(nav, seeds):
@@ -610,7 +696,8 @@ def msnav(nav, seeds):
         blk[M.ML_SET], blk[M.ML_HDR] = 3, pi
         blk[M.ML_STATE] = 1 | M.MLS_SITE | M.MLS_RES
         blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, 2, nd
-        nav.poke(MLOG, bytes(blk))
+        struct.pack_into("<H", blk, M.O_PKEY, enc_pkey())     # (23.19.10: this
+        nav.poke(MLOG, bytes(blk))                              # pack's log)
         for st, vb in ((S.ST_KNOWN, False), (S.ST_KNOWN, True), (S.ST_VISITED, True)):
             nav.poke(SITES + 32 + 2 * S.RT_BYTES, bytes([nd, S.K_MSN | st << 6, fac, 0, 0, 0]))
             for i in range(rec[3]):
@@ -679,7 +766,12 @@ def main():
           "24.7: " + "; ".join(bad))
     bad, n = gone(nav, seeds, random.Random(246))
     check(not bad and n, "%d ships gone: NAV's ne_mgone is Run.ship_gone (KILL killed and not, "
-          "GONE), NES_NONE and NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
+          "GONE - every shipped step KILL since 24.6.1, so each made GONE too), NES_NONE and "
+          "NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
+    bad, nf, nh = fence(nav, seeds[:2], random.Random(2319))
+    check(not bad and nf and nh, "%d logs of another pack fenced (every slot ABANDONED, slot 6 "
+          "given again, MISSION LOG RESET said for a player's), %d of this pack left alone: "
+          "NAV's ne_pkey is Run.content_fence" % (nf, nh), "23.19.10: " + "; ".join(bad))
     bad, n = endgone(nav, seeds[:2])
     check(not bad and n, "%d END MISSION fights over: NAV's ne_mgone in slot 6 is Run.ship_gone - "
           "not won, the step again at its body, its VISITED bit clear; won, the next body "

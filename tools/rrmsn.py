@@ -148,9 +148,10 @@ def name_of(set_bytes, k):
 
 
 # ---------------------------------------------------------------- the pack's rules
-def _talk_covers(t):
+def _talk_covers(t, ends=('mstep',)):
     """(decision 7) every way from the talk's start to END passes an
-    `mstep`: -> None, or the first node an uncovered END is reached from.
+    `mstep` (or any op in `ends`: 24.6.1's KILL step lets a `fight` end a
+    way too): -> None, or the first node an uncovered END is reached from.
     Every choice, and a ROLL's every outcome (rrtalk.variants: the choice's
     ops then that outcome's, to that outcome's node) - not outcome 1 alone"""
     import rrtalk
@@ -162,7 +163,7 @@ def _talk_covers(t):
             continue
         seen.add(x)
         for c in [v for c0 in names[x]['choices'] for v in rrtalk.variants(c0)]:
-            if any(n == 'mstep' for n, _ in c['ops']):
+            if any(n in ends for n, _ in c['ops']):
                 continue
             if c['to'] == 'END':
                 return x
@@ -217,11 +218,42 @@ def check_mission(m, talks):
                            '(write failend to mean it)' % (nm, k + 1, t['name'], x))
         if s.get('mflags', 0) & (MF_KILL | MF_GONE) and not s.get('spawn'):
             bad.append('%s: step %d: KILL/GONE needs a ship' % (nm, k + 1))
+        bad += _fight_won(nm, k, s, byname.get(s.get('talk')))
     bad += _route(nm, st)
     bad += _paid_at_end(nm, st, byname)
     bad += ['%s: step %d: FIXED is the END MISSIONS\' (25.4)' % (nm, k + 1)
             for k, s in enumerate(st) if s.get('mflags', 0) & MF_FIXED]
     return bad
+
+
+def _fight_won(nm, k, s, t):
+    """(24.6.1) A FIGHT MUST BE WON TO MOVE ON: a step whose talk can reach
+    a `fight` (any choice, any ROLL outcome) is KILL, never GONE - a GONE
+    step moved on when its ship merely left; no choice of a KILL step's
+    talk both steps and fights; every way through a KILL step's talk to END
+    passes an `mstep` or a `fight`, unless the talk says `failend` (a
+    peaceful ending left waiting for a ship that leaves is a FAILURE)"""
+    import rrtalk
+    if t is None or s['kind'] == MS_DOCK:
+        return []
+    out = []
+    cs = [c for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)]
+    fights = [c for c in cs if any(n == 'fight' for n, _ in c['ops'])]
+    fl = s.get('mflags', 0)
+    if fights and not fl & MF_KILL:
+        out.append('%s: step %d: talk %s can end in a fight that moves the mission on unwon '
+                   '- a fight must be WON: KILL, not %s (24.6.1)'
+                   % (nm, k + 1, t['name'], 'GONE' if fl & MF_GONE else 'no ship flag'))
+    if fl & MF_KILL:
+        if any(any(n == 'mstep' for n, _ in c['ops']) for c in fights):
+            out.append('%s: step %d: talk %s steps the mission on AND fights in one choice '
+                       '(24.6.1)' % (nm, k + 1, t['name']))
+        x = _talk_covers(t, ('mstep', 'fight'))
+        if x is not None and not t.get('failend'):
+            out.append('%s: step %d: talk %s ends in peace from %s without an mstep - the KILL '
+                       'step then FAILS when the ship leaves (an mstep, or failend to mean it, '
+                       '24.6.1)' % (nm, k + 1, t['name'], x))
+    return out
 
 
 # ---------------------------------------------------------------- THE END MISSIONS (25.4, 25.5, 25.8)
@@ -427,6 +459,9 @@ MSN_BYTES = 80
 LOG_N, ML_SIZE, PLAYER_N = 7, 10, 6
 END_SLOT = 6                    # (24.5) the endgame's
 O_STAND, O_MFLAGS, O_MDONE = 70, 76, 77
+O_PKEY = 78                     # (23.19.10) dw THE CONTENT VERSION: RRRN_PKEY
+PKEY_SAID = 'MISSION LOG RESET'
+MG_EGIVEN = 1                   # (25.4) RRMG_EGIVEN
 ML_SET, ML_HDR, ML_STATE, ML_GNODE, ML_GPOI, ML_TNODE, ML_TPOI, ML_LANES, ML_PAY = \
     0, 1, 2, 3, 4, 5, 6, 7, 8
 MLS_STEP, MLS_CARGO, MLS_SITE, MLS_RES, MLS_FIRED, MLS_ANY = 7, 8, 0x10, 0x20, 0x40, 0x80
@@ -765,6 +800,26 @@ class Run:
             self.said.append(SAID[how])
         if ctx is not None and 'hold' in ctx:
             ctx['hold'] = [(0, 0) if i == I_MSN0 + k else (i, n) for i, n in ctx['hold']]
+
+    def content_fence(self, pkey, ctx=None):
+        """(23.19.10) THE CONTENT VERSION - NAV's ne_pkey: a log written
+        against another pack (O_PKEY not `pkey`, the build's ENC_PKEY; 0 a
+        save from before RR_ABI 159) - every slot in use ended ABANDONED,
+        slot 6's END MISSION to be given again (MG_EGIVEN cleared), the key
+        written, MISSION LOG RESET said when a player's slot was in use ->
+        True when it fired"""
+        if struct.unpack_from('<H', self.m, O_PKEY)[0] == pkey:
+            return False
+        struct.pack_into('<H', self.m, O_PKEY, pkey)
+        self.m[O_MFLAGS] &= ~MG_EGIVEN & 255
+        player = False
+        for k in range(LOG_N):
+            if active(self.m, k):
+                player |= k != END_SLOT
+                self.end(k, ABANDONED, ctx)
+        if player:
+            self.said.append(PKEY_SAID)
+        return True
 
     # -- MISSION SITES (24.4.5)
     def site_make(self, k, s, st, tnode):
@@ -1271,6 +1326,31 @@ def selfcheck():
                                                    places=PC_STATION, talk='T')]), t_ok) == []
     _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kill, spawn=0)]), t_ok),
                 'KILL without a ship')
+    # (24.6.1) A FIGHT MUST BE WON TO MOVE ON: a talk that can fight is
+    # KILL, not GONE (in a ROLL outcome too); no mstep with the fight; a
+    # peaceful end of a KILL step's talk steps, or says failend
+    fl = ['talk F', 'node A', 'who pilot', 'text HI', 'choice PAY : mstep done -> END',
+          'choice NO : fight -> END']
+    t_f = rrtalk.load(lines=fl, path='/x.txt')
+    gone = dict(kill, mflags=MF_GONE, talk='F')
+    assert check_mission(dict(ms, steps=[dict(kill, talk='F')]), t_f) == []
+    _expect_bad(lambda: check_mission(dict(ms, steps=[gone]), t_f),
+                'a GONE step whose talk fights (moves on unwon)')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(gone, mflags=0)]), t_f),
+                'a ship step with no flag whose talk fights')
+    t_fr = rrtalk.load(lines=fl[:5] + ['choice NO -> ROLL', 'roll 128 : mstep done -> END',
+                                       'roll 128 : fight -> END'], path='/x.txt')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[gone]), t_fr),
+                'a GONE step whose talk fights in a ROLL outcome')
+    assert check_mission(dict(ms, steps=[dict(kill, talk='F')]), t_fr) == []
+    t_fm = rrtalk.load(lines=fl[:5] + ['choice NO : mstep done; fight -> END'], path='/x.txt')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kill, talk='F')]), t_fm),
+                'a KILL step that steps on and fights in one choice')
+    t_fp = rrtalk.load(lines=fl + ['choice GO ROUND : leave -> END'], path='/x.txt')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kill, talk='F')]), t_fp),
+                'a KILL step whose talk ends in peace with no mstep')
+    t_fp[0]['failend'] = True
+    assert check_mission(dict(ms, steps=[dict(kill, talk='F')]), t_fp) == []
     site = dict(kind=0, where=0, places=2, talk='T', mflags=MF_SITE, model=28)
     assert check_mission(dict(ms, steps=[site]), t_ok) == []
     _expect_bad(lambda: check_mission(dict(ms, steps=[dict(site, model=16)]), t_ok),

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 157         ; the spine refuses a module built with another
+RR_ABI          equ 159         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -635,6 +635,17 @@ RR_ABI          equ 157         ; the spine refuses a module built with another
                                 ; read list in two passes, the base and the
                                 ; mission sets first (a header's pool index
                                 ; < 128, STN's board: 23.19.5)
+                                ; 158: MIXED GROUPS (REGULUS-SPEC 23.19.9):
+                                ; HAILS and MISSIONS A/B/C gone - a faction's
+                                ; missions and encounters one group; the read
+                                ; list the roll's order and THE POOL in two
+                                ; passes over it, every MISSION record (a
+                                ; header, a step) first; the board's bound
+                                ; off the pack (ENC_BOARDB <= ST_BELN)
+                                ; 159: THE CONTENT VERSION (REGULUS-SPEC
+                                ; 23.19.10): RRRN_PKEY, the pack's key in
+                                ; the log's spare word; NAV's ne_pool fences
+                                ; a log written against another pack
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2590,6 +2601,11 @@ RRE_PEND0       equ 27          ; (25.4) the END MISSIONS' set ids: 27 + the
 RRE_PENDH       equ 0           ;   ...and the header's POOL INDEX: the pilot
                                 ;   sets follow THE BASE (no records), 23.19.3
 RRRN_MDONE      equ RRRN_MSN + 77   ; db missions DONE this run
+RRRN_PKEY       equ RRRN_MSN + 78   ; dw THE CONTENT VERSION (RR_ABI 159,
+                                ; REGULUS-SPEC 23.19.10): the ENC_PKEY of the
+                                ; pack the log was written against - 0 (a
+                                ; save before 159) never a pack's; NAV's
+                                ; ne_pkey ends the log on a mismatch
 ML_SET          equ 0           ; A LOG ENTRY: db the header's set id (0 FREE)
 ML_HDR          equ 1           ; db the header's POOL INDEX (23.14.3)
 ML_STATE        equ 2           ; db MLS_*: the step in bits 0-2, flags

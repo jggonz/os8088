@@ -94,10 +94,6 @@ SF_CORE     equ 1                   ; a set's flags: ALWAYS LOADED, first (23.19
 MEET_SHIFT  equ 5                   ; (23.18) its bits 5-7: a MEETING's card
 SF_PILOT    equ 8                   ; (25.4) an END MISSION: bits 5-7 its CARD
 SF_MEET     equ 0E0h                ; (the card field, SF_PILOT or a meeting)
-SF_FRONT    equ 6                   ; (23.19.5) SF_MSN 4 | SF_BASE 2: the read
-                                    ; list's FIRST pass - the base, then every
-                                    ; set with missions, so the headers' pool
-                                    ; indices are < 128 (STN's board list: 80h)
 MAX_LOAD    equ 64                  ; sets a run loads at most (23.19.5)
 ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
 ES_FACS     equ 2                   ; (the read overwrites it after): dw the
@@ -425,6 +421,55 @@ ne_rec:
     mov bx, [es:bx + 2]
     ret
 
+; ne_pkey - (23.19.10) THE CONTENT VERSION, rrmsn.content_fence: a log
+; written against another pack (RRRN_PKEY not ENC_PKEY; 0 a save from
+; before RR_ABI 159) - every slot in use ended ABANDONED (ms_end: freed,
+; crates swept, its site released), RRMG_EGIVEN cleared (SHL writes slot 6
+; again from this pack), the key written, and MISSION LOG RESET said when a
+; player's slot (0-5) was in use. DS = STATE. Keeps BX ES; clobbers AX CX
+; SI DI
+ne_pkey:
+    cmp word [RN + RRRN_PKEY], ENC_PKEY
+    je .x
+    mov word [RN + RRRN_PKEY], ENC_PKEY
+    and byte [RN + RRRN_MFLAGS], ~RRMG_EGIVEN
+    push bx
+    push es
+    xor bx, bx                      ; BL the slot, BH the player's ended
+    xor di, di
+.l:
+    cmp byte [RN + RRRN_MLOG + di + ML_SET], 0
+    je .n
+    cmp bl, ML_N - 1                ; (CF: a player's slot, 0-5)
+    adc bh, 0
+    mov al, bl
+    mov ah, MSX_ABANDON
+    MSCALL ms_end
+.n:
+    add di, ML_SIZE
+    inc bx
+    cmp bl, ML_N
+    jb .l
+    or bh, bh
+    jz .q
+    push ds                         ; MISSION LOG RESET on NAV's line, the
+    mov ds, [NP_OWN]                ; link's RRSL_LOSS (24.7's FAILED is said
+    mov es, [rr_ctx + RRC_SCENE]    ; there too)
+    mov si, ne_s_pkey
+    mov di, RRSL + RRSL_LOSS
+    mov cx, NE_S_PKEYN
+    cld
+    rep movsb
+    pop ds
+.q:
+    pop es
+    pop bx
+.x:
+    ret
+
+ne_s_pkey: db 'MISSION LOG RESET', 0
+NE_S_PKEYN equ $ - ne_s_pkey
+
 ; ne_pool - THE POOL (23.14.3, rrenc.ram_load): RRSV_RUNRAM's segment in
 ; NE_ESEG and the sets the galaxy seed rolls there with their pool table ->
 ; CF=0; CF=1 none (no run's RAM - a recording playing, the cockpit not
@@ -441,6 +486,7 @@ ne_pool:
     mov [NE_ESEG], es
     lea ax, [bx + EH - ENC_STAGE]   ; THE STAGING ROOM: at the least's end
     mov [NE_PP], ax
+    call ne_pkey                    ; (23.19.10) a log of another pack
     mov ax, [RN + RRRN_GSEED]
     cmp word [es:EH], 'EN'
     jne .new
@@ -622,16 +668,15 @@ ne_pool:
     dec byte [es:di + ES_NMEET]     ; draw begins at ES_NMEET 0), or - below
     jns .dr                         ; 0 - the draw does
 .list:                              ; --- THE HEAD AND THE READ LIST ---
-    mov cl, [es:di + ES_NORD]       ; (23.19.5: in TWO passes over the taken,
-    mov [es:EH_NSETS], cl           ; CH - SF_FRONT's sets, then the rest -
-    xor ch, ch                      ; so the pool puts every mission header
-    mov dx, cx                      ; first; rrenc.ram_load's `rows`)
+    mov cl, [es:di + ES_NORD]       ; (the roll's order, 23.19.9)
+    mov [es:EH_NSETS], cl
+    xor ch, ch
+    mov dx, cx
     shl dx, 1
     shl dx, 1
     shl dx, 1
     add dx, EL                      ; DX = the first set's place
     mov bx, EL
-.lr0:
     xor ax, ax
 .lr:
     cmp al, cl
@@ -643,15 +688,6 @@ ne_pool:
     mov al, [es:di + ES_ORD + bx]
     pop bx
     call ne_dirp
-    test byte [cs:si + ND_FL], SF_FRONT
-    jz .lf
-    or ch, ch                       ; a FRONT set: the first pass's
-    jnz .ln
-    jmp short .lt
-.lf:
-    or ch, ch                       ; any other: the second's
-    jz .ln
-.lt:
     mov [es:bx], dx
     mov ax, [cs:si + ND_BYTES]
     mov [es:bx + 2], ax
@@ -664,14 +700,10 @@ ne_pool:
     xor ah, ah
     mov [es:bx + 6], ax
     add bx, 8
-.ln:
     pop ax
     inc ax
     jmp short .lr
 .le:
-    inc ch
-    cmp ch, 2
-    jb .lr0
 %if ENC_BASE
     mov [es:EH + RRE_HBASE], dx     ; THE BASE (23.15.2): its room behind the
     add dx, ENC_BASE                ; sets, the spine's read unpacks it there
@@ -693,34 +725,45 @@ ne_pool:
     cmp byte [es:EH_STATE], RRES_READ
     jne .no
 .tab:                               ; --- THE POOL TABLE ---
-    mov di, [es:EH_PTAB]
-    mov word [es:EH_NPOOL], 0
-    mov bx, EL
-    mov cl, [es:EH_NSETS]
+    mov di, [es:EH_PTAB]            ; (23.19.9: TWO PASSES over the read
+    mov word [es:EH_NPOOL], 0       ; list, AH - every set's MISSION records,
+    mov ah, 4                       ; a trigger of 4 or 5, first; then the
+.tp:                                ; rest - so every mission header's pool
+    mov bx, EL                      ; index is below 128, STN's board list's;
+    mov cl, [es:EH_NSETS]           ; rrenc.ram_load's)
 .ts:
     or cl, cl
-    jz .pl0
+    jz .tq
     mov si, [es:bx]
     mov byte [es:EH_STATE], RRES_BAD
     cmp byte [es:si], 'E'
     jne .no
+    mov dx, si                      ; DX the set, SI its record
     mov ch, [es:si + 2]
-    lea dx, [si + 8]
+    add si, 8
 .tr:
     or ch, ch
     jz .tn
-    mov [es:di], dx
-    mov [es:di + 2], si
+    mov al, [es:si + ER_TRIG]       ; (a STEP 4 or a HEADER 5: bit 2)
+    and al, 4
+    cmp al, ah
+    jne .tt
+    mov [es:di], si
+    mov [es:di + 2], dx
     mov word [es:di + 4], 0FFFFh
     add di, 6
-    add dx, ER_SIZE
     inc word [es:EH_NPOOL]
+.tt:
+    add si, ER_SIZE
     dec ch
     jmp short .tr
 .tn:
     add bx, 8
     dec cl
     jmp short .ts
+.tq:
+    sub ah, 4
+    jz .tp
 .pl0:
     mov [es:EH_END], di
     mov ax, [RN + RRRN_GSEED]       ; THE PLACEMENT (rrenc.place_records):

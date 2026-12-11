@@ -555,16 +555,32 @@ the run, even a run that ends in death a minute later.
 The disk holds more content than a run's RAM. Every set is one of two
 kinds:
 
-- **ALWAYS LOADED**: THE BASE (generated), `HAILS` (the three SHORT
-  intercepts, set 2), the run's pilot's END MISSION (part 5.7) and three
-  MEETINGS (part 4.7). The TUTORIAL is not a set at all: it is the topic
-  store's `TUTOR` topic, resident, and so are the station greetings.
+- **ALWAYS LOADED**: THE BASE (generated), the run's pilot's END MISSION
+  (part 5.7) and three MEETINGS (part 4.7). The TUTORIAL is not a set at
+  all: it is the topic store's `TUTOR` topic, resident, and so are the
+  station greetings.
 - **CONTENT GROUPS**: everything else - `ARRIVALS` (set 1, the events at
-  suns, nebulas, comets and planets; it was called CORE), the three
-  mission sets and the faction and wayside sets. At a run's start the
-  galaxy seed DRAWS groups by their `weight` (only groups whose `facs`
-  and tier window the galaxy has), each while it fits the run's RAM, and
-  then the arrivals, placements and boards pick only among what loaded.
+  suns, nebulas, comets and planets; it was called CORE), the factionless
+  SKIES, DEBRIS, WAYSIDE and LANES, and the six FACTION groups, which are
+  **MIXED**: each holds its faction's encounters AND its missions
+  (REGULUS-SPEC §23.19 (23.19.9)):
+
+  | group | faction | missions |
+  |---|---|---|
+  | GUILD | MERIDIAN | AUDITOR'S BAGS, FUTURES CONTRACT (and the trader ENCTRAD) |
+  | MINE | GORSE CO | THE SPARE PUMP, DEAD AIR, THE TREMOR (and ENCPROS) |
+  | LOCAL9 | SCALLYWAGS | THE PICKET LINE, HOT CARGO |
+  | TOLLS | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 (and ENCPATR) |
+  | PROGRAMME | THE ORG | PREFERRED CLIENT, REPOSSESSION |
+  | HALL | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE |
+
+  At a run's start the galaxy seed DRAWS groups by their `weight` (only
+  groups whose `facs` and tier window the galaxy has), each while it fits
+  the run's RAM, and then the arrivals, placements and boards pick only
+  among what loaded. Because every faction group carries both, any roll
+  that loads a faction's group has missions and encounters: the build
+  holds every roll on the least machine to at least 2 mission headers and
+  4 encounters (`rrenc.py pack` stops under them).
 
 So **write every group to stand alone**: a run may load it without any
 other group, or not load it. An encounter that gives a mission
@@ -575,15 +591,19 @@ is the Nth mission header of the talk's own set.
 room, the pool bound and the always-loaded check are recomputed by
 `rrenc.py pack` on every build; no number is kept by hand.
 
-1. **An encounter**: move its record dict from one set's tuple to the
-   other's in `tools/rrenc.py` (`CORE`, `FIFTY`, `MSN_ENC*`), and move its
-   `talk NAME ... ` block (every node) from one `encounters/*.txt` file to
-   the other. A ship's talk goes under that file's `topic PARLEY`.
-2. **A mission**: move its dict between `MSNS`, `MSNS2`, `MSNS3` (or a new
-   set's `msns`), move its OFFER and step talks with it, and if a talk
-   GIVES it (`givers=0`), move that giving encounter too and renumber the
-   `canmsn N; mission N` of the talks in BOTH sets: N counts headers in
-   order. The pack refuses an `N` past its set's headers (REGULUS-SPEC §23.19 (23.19.6)).
+1. **An encounter**: move its record dict from one set's `recs` to the
+   other's in `tools/rrenc.py` (`CORE`, `FIFTY`, `SHORTS`, `MSN_ENC*`), and
+   move its `talk NAME ... ` block (every node) from one `encounters/*.txt`
+   file to the other. A ship's talk goes under that file's `topic PARLEY`.
+2. **A mission**: the missions are written once, in `MSNS`, `MSNS2` and
+   `MSNS3`; a group names the ones it carries in its `msns=_msns(...)`, by
+   NAME, in order. Move the name between two groups' `_msns`, move its
+   `# ---- mN-...` section (its OFFER and step talks) to the top of the
+   other group's file - a group's file is its MISSIONS first (no topic
+   line), then its encounters - and if a talk GIVES it (`givers=0`), move
+   that giving encounter too and renumber the `canmsn N; mission N` of the
+   talks in BOTH groups: N counts the group's `_msns` in order. The pack
+   refuses an `N` past its set's headers (REGULUS-SPEC §23.19 (23.19.6)).
 3. **A new group**: a new file and a set row (`id`, `name`, `file`,
    `flags=0`, `weight`, `tlo`/`thi`, `facs`, `recs`, and `msns` if it has
    missions). Ids are bytes: 1-255, each once (0 is the base, 22-26 the
@@ -604,24 +624,34 @@ Smaller groups make the roll finer but each LOADED group is one disk read
 at NEW RUN and CONTINUE (about half a second on the XT); larger groups
 are coarser and the largest one sizes the staging room. The limits a
 re-split must stay inside: 128 sets in the directory, 64 loaded a run,
-255 records in a run's pool, and 128 records in the pool's FRONT - the
-base and every set with missions, which the read list puts first so that
-a mission header's pool index fits STN's board (REGULUS-SPEC §23.19
-(23.19.5)). So keep missions in mission groups and the encounters out of
-them: an encounter in a mission group takes a front place. A station's
-board considers the first 16 eligible headers at most. `rrenc.py pack`
-stops on any of these limits.
+255 records in a run's pool, and 128 MISSION records (headers and steps)
+any roll can load - the pool puts them first, so that a mission header's
+pool index fits STN's board (REGULUS-SPEC §23.19 (23.19.9)). Encounters
+cost no front place, so mix freely. A station's board offers among every
+station-posted header loaded: the build stops when a roll could load more
+than its 16 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG`). And every roll
+on the least machine must still load 2 mission headers and 4 encounters.
+`rrenc.py pack` stops on any of these limits.
+
+**Any change to the pack is a new CONTENT VERSION** (REGULUS-SPEC §23.19
+(23.19.10)): a saved run CONTINUEd on a build whose `REGULUS.ENC` moved
+has its mission log emptied (the END MISSION given again) and says
+MISSION LOG RESET, because the log's entries name records of the old
+pack. The ship, standing and everything else are kept. So a release that
+changes content costs players their missions in flight, not their run.
 
 ## 5. Missions (REGULUS-SPEC §24)
 
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
 where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
-a `DOCK` at a station, with a talk. Missions live in the three mission
-sets, MISSIONS, MISSIONS B and MISSIONS C (ids 3, 20, 21): headers and
-steps in `MSNS`, `MSNS2` and `MSNS3` in `tools/rrenc.py`, talks in
-`apps/regulus/art/encounters/missions.txt`, `missions2.txt` and
-`missions3.txt`. The mission sets are CONTENT GROUPS (part 4.8): a run
-whose roll does not load one offers none of its missions. A talk-given mission's `mission N` counts headers in its
+a `DOCK` at a station, with a talk. Headers and steps are written in
+`MSNS`, `MSNS2` and `MSNS3` in `tools/rrenc.py`; each mission ships in
+its faction's MIXED content group (part 4.8), named in that group's
+`msns=_msns(...)`, and its talks open that group's file
+(`apps/regulus/art/encounters/guild.txt`, `mine.txt`, `local9.txt`,
+`tolls.txt`, `programme.txt`, `hall.txt`). A run whose roll does not load
+a group offers none of its missions. A talk-given mission's `mission N`
+counts headers in its
 OWN set, so its giving encounter goes in that set. The fifteen missions
 are the examples to copy (m6-m15 use rolls, MISSION SITES and the
 negative outcomes).
@@ -661,7 +691,7 @@ dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG3CLAIM')
 | `kind` | 0 ARRIVE; 1..127 SHORT (its stand-off x 64 su); 0xFF DOCK (the talk opens as the station's hail, before its menu) |
 | `where` | `here`, `near N`, `faction F`, `rival`, `giver`, `giver dock` (`goal` is the endgame's). Counted from the previous step's node (the giver's for step 1). `near`, `faction` and `rival` MOVE to another system - never back to the giver's, never staying; `here` stays; a DOCK `here` is any station of that system. Part 5.2.1 is the rule they must keep |
 | `places` | POI classes the step may land on; a DOCK's is STATION |
-| `mflags` | 1 SITE (part 5.6), 2 ANY place of the classes, 4 KILL (done when its ship dies), 8 GONE (done when its ship leaves) |
+| `mflags` | 1 SITE (part 5.6), 2 ANY place of the classes, 4 KILL (done when its ship dies; FAILED when it leaves alive), 8 GONE (done when its ship leaves). **A talk that can `fight` makes the step KILL** |
 | `spawn`, `ship`, `sfac` | as an encounter's. `sfac` 0xFF is the mission's RIVAL, 0xFE the GIVER's faction |
 | `v0`, `v1` | the step's own values (0: the mission's) |
 | `atonce` | the talk opens at the drop-out |
@@ -708,6 +738,14 @@ span 2 systems, or rarely 3)."* A mission's systems are a PATH:
   twice, so an end without one would strand the mission. If ending
   without a step is meant as a failure, say so with `failend` in the
   talk.
+- **A fight must be WON to move on** (REGULUS-SPEC §24.6 (24.6.1)): a
+  step whose talk can end in `fight` - in any choice or any roll outcome
+  - is KILL, never GONE, and fleeing it FAILS the mission (the END
+  MISSION's fight is fought again instead, 5.7). In a KILL step's talk,
+  every peaceful way to END says where the mission goes with an `mstep`
+  (`PAY THE TOLL : ...; mstep 3`), no choice both steps and fights, and a
+  peaceful end that should fail says `failend`. GONE is for a ship that
+  only has to go away, with no fight in its talk.
 - A step after a KILL or GONE step must be `where='giver'` or `'here'`
   (and, by 5.2.1, `'here'` once the mission has moved).
 - A DOCK step's talk that ends without an `mstep` leaves the step open; it
@@ -786,7 +824,7 @@ list is closed (REGULUS-SPEC §18.7). This is how unused hulls become
 content: a dead tanker is the corvette, a lost barge is a derelict.
 
 **The shipped examples** (`tools/rrenc.py`'s `MSNS`, talks in
-`apps/regulus/art/encounters/missions.txt`):
+`apps/regulus/art/encounters/hall.txt`):
 
 ```python
 # THE DRY FEAST (m4), step 1: the Klang's dead tanker, one lane away
@@ -932,8 +970,8 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**9,348 bytes** at their worst: the base, HAILS, an end mission, three meetings - `ENC_ESSN`) and every CONTENT GROUP the galaxy can use: 14 groups, 31,744 bytes; at most **41,092** of the 44,224 (galaxies 0-39) | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them (REGULUS-SPEC §23.19) |
-| a set | shipped 4-10 records, 0.9-2.1 KB packed (the three mission sets 4.1-4.6 KB: keep each under 4,609, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and every CONTENT GROUP the galaxy can use: 11 groups, 32,714 bytes, inside the **35,898** the least machine has past the essentials and the staging room, so today every group a galaxy can use loads | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them - and `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)) |
+| a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |

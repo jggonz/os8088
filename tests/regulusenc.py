@@ -13,7 +13,7 @@ fails the premise rather than the feature.
      on the arrival the talk opens AT ONCE - mode HOLD, the talk block's node
      RRTK_ENCSUN, nobody speaking - the place's WHERE YOU HAVE BEEN bit set
      and the live state spent; Enter through COPY THE CHARTS, back in SYSTEM;
-  2. the shipped weights: J to the PLANET (POI 1, ENCSURV): on the arrival a
+  2. the shipped weights: J to the PLANET (POI 5 since RR_ABI 158, ENCSURV): on the arrival a
      CIVIL ship of the MERIDIAN GUILD in contact, the live state SHIP, the
      bit set; it HOLDS - the player's shield and hull untouched 6 s on; the
      message line through the contact and after it (the LAND offer, 23.13);

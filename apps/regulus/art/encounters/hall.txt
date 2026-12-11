@@ -6,6 +6,281 @@
 # standing with the Klang (23.16.2).
 #
 # FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m4-klang-dry-feast
+
+talk MG4OFFER
+
+node OFFER
+who station
+text {NAME}! STRANGER, OUR TANKS ARE DRY, AND THE OVENS RUN ON THE
+text TANKS. NO FUEL, NO FEAST.
+para
+text OUR TANKER DIED NEAR {PLACE}. WE TOW THE OVENS THERE. ITS
+text CELLS TO THE FEAST: {1} LANES OF FUEL, {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHY NOT GO YOURSELVES? -> WHY
+choice NOT NOW -> END
+
+node WHY
+who station
+text OUR SHIPS ARE ALSO DRY. ALSO THE CREW ARE ALREADY SEATED. YOU DO
+text NOT ASK A KLANG TO STAND UP BEFORE A FEAST.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE TANKER IS IN YOUR LOG. THE FEAST WILL BE AT A STATION
+text THERE. THREE CELLS, STRANGER. WE CAN COUNT TO THREE. MOSTLY.
+choice SEE YOU THERE -> END
+
+talk MG4TANK
+
+node TANKER
+who none
+title THE TANKER GURGLE
+text THE TANKER DRIFTS, COLD AND QUIET. THREE FUEL CELLS STAND RACKED IN
+text ITS BAY, STILL FULL. ON EACH, IN CHALK: "FEAST".
+para
+text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
+choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
+choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
+
+node LOADED
+who none
+title THE TANKER GURGLE
+text THREE CELLS ABOARD, HEAVY AS A PROMISE. THE SHIP SITS LOWER.
+choice ONWARD -> END
+
+node BURNED
+who none
+title THE TANKER GURGLE
+text YOUR TANKS DRINK THEM DRY. SOMEWHERE A HALL OF HUNGRY KLANG WILL
+text KNOW. THEY ALWAYS KNOW. IT IS THE GRAVY THAT TELLS THEM.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE TANKER GURGLE
+text YOU LEAVE THE CELLS WHERE THEY STAND. THE CHALK SAYS "FEAST" AT
+text NOBODY.
+choice ONWARD -> END
+
+talk MG4HALL
+
+node HAIL
+who station
+text {NAME}! THE STRANGER, LOW IN THE WATER! THE OVENS ARE TOWED, THE
+text TABLES ARE BOLTED DOWN. DO WE SMELL FUEL? WE SMELL FUEL.
+choice UNLOAD THE CELLS : need MCARGO 3; mstep done; give JFUEL 2; givecr $0; rep KLANG 2 -> FEAST
+choice NOT YET : dock -> END
+
+node FEAST
+who station
+text THE OVENS ROAR! YOUR TANKS ARE FILLED FROM OUR FIRST CELL, AS
+text PROMISED. THE OTHER TWO ARE FOR THE MEAT. DO NOT ASK WHAT KIND.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m9-klang-thin-mead
+
+talk MG9OFFER
+
+node OFFER
+who station
+text {NAME}! YOU ARE TRUSTED HERE, STRANGER, SO HEAR IT: THE CHAMPION OF A
+text LESSER HALL HAS BOASTED THAT OUR MEAD IS THIN.
+para
+text FIND THEM NEAR {PLACE}. ANSWER THE BOAST. {0} CR AND A PLACE AT THE
+text TABLE.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice IS THE MEAD THIN? -> THIN
+choice NOT MY QUARREL -> END
+
+node THIN
+who station
+text ...IT IS A LITTLE THIN. THAT IS NOT THE POINT. THE POINT IS WHO SAID
+text IT.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice NOT MY QUARREL -> END
+
+node TAKEN
+who station
+text HAH! GO IN GLORY. THE HALL'S FEAST FOLLOWS THE QUARREL: DOCK AT A
+text STATION THERE AND YOUR SEAT WILL BE WAITING.
+choice IN GLORY -> END
+
+talk MG9DUEL
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION OF THE LESSER HALL. YOU CARRY THE GREAT HALL'S
+text QUARREL. IT SMELLS OF THIN MEAD.
+para
+text STEEL, OR OUT-BOAST ME. A POOR BOAST IS AN INSULT, AND THE HALL
+text TAKES TRIBUTE FOR INSULTS.
+choice STEEL, THEN : fight -> END
+choice HEAR MY BOAST -> ROLL
+roll 120 [+64 ifkills 10] [+40 ifrep KLANG 6] -> BESTED
+roll 136 : unrack 12 -> MOCKED
+choice WALK AWAY : mstep fail; rep KLANG -1; leave -> END
+
+node BESTED
+who pilot
+text THAT IS... A GOOD BOAST. A VERY GOOD ONE. I WITHDRAW THE THIN. MY
+text HALL WILL HEAR I WAS OUT-TALKED, WHICH IS WORSE THAN DEATH.
+choice GO IN GLORY : mstep 2; leave -> END
+
+node MOCKED
+who pilot
+text HAH! A THIN BOAST, FOR THIN MEAD. THE HALL TAKES ITS TRIBUTE FROM YOUR
+text RACK. NOW: STEEL.
+choice STEEL, THEN : fight -> END
+choice YIELD : mstep fail; rep KLANG -1; leave -> END
+
+talk MG9FEAST
+
+node HAIL
+who station
+text {NAME}! THE QUARREL IS ANSWERED! THE GREAT HALL'S TABLE HAS COME
+text TO YOU! THE MEAD IS THICK AGAIN, BY DECREE!
+choice TAKE YOUR SEAT : mstep done; givecr $0; give TUSK 1; rep KLANG 2 -> SEAT
+choice NOT YET : dock -> END
+
+node SEAT
+who station
+text A TUSK FROM THE HALL'S OWN PROW, FOR YOUR HOLD. RAM SOMETHING WORTHY
+text WITH IT.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m13-klang-long-table
+
+talk MG13OFFER
+
+node OFFER
+who station
+text {NAME}! A WEDDING, STRANGER! A KLANG WEDDING WANTS A GUILD SILVER
+text CUP AND ICE A HUNDRED WINTERS OLD.
+para
+text THE GUILD SELLS CUPS NEAR {PLACE}. THE ICE YOU MUST CUT. {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHO PAYS FOR THE CUP? -> CUP
+choice NOT NOW -> END
+
+node CUP
+who station
+text YOU DO. WE PAY YOU BACK, WITH INTEREST AND MEAD. THE INTEREST IS
+text MOSTLY MEAD.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE CUP FIRST, THEN THE ICE. THE WEDDING PARTY WILL MEET YOU
+text WHERE THE ICE IS CUT: KLANG WEDDINGS TRAVEL. DO NOT DRINK FROM THE
+text CUP. WE WILL KNOW.
+choice SEE YOU THERE -> END
+
+talk MG13CUP
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. A SILVER CUP FOR A KLANG WEDDING? THE GUILD
+text FORESAW IT. {1} CR. THE GUILD FORBIDS HAGGLING.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice HAGGLE ANYWAY -> ROLL
+roll 72 -> BARGAIN
+roll 184 : rep SPK -1 -> FORBIDS
+choice NOT YET : dock -> END
+
+node BARGAIN
+who station
+text ...THE GUILD IS IMPRESSED, AGAINST ITS WILL. {0} CR. TELL NO ONE.
+choice BUY IT, {0} CR : ifcr $0; room MCARGO 1; takecr $0; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node FORBIDS
+who station
+text HAGGLING IS FORBIDDEN. IT HAS BEEN NOTED. THE PRICE IS STILL {1} CR.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node BOUGHT
+who station
+text ONE SILVER CUP, POLISHED AND RECEIPTED. THE ICE IS NEAR {PLACE}. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG13ICE
+
+node ICE
+who none
+title THE OLD ICE
+text A KNOT OF BLUE ICE, OLDER THAN THE LANES, GLITTERS IN THE ROCK.
+para
+text A FAST CUT MAY SHATTER IT INTO THE HULL. A SLOW CUT BURNS SUBSPACE
+text FUEL. ICE FROM YOUR HOLD WILL DO, IF NOBODY LOOKS CLOSELY.
+choice CUT IT FAST -> ROLL
+roll 168 -> CUT
+roll 64 : hurt 10 -> CHIPPED
+roll 24 : hurt 20 -> SHATTER
+choice USE MY ICE : need ICE 2 -> CUT
+choice CUT IT SLOW : lose SFUEL 5 -> CUT
+
+node CUT
+who none
+title THE OLD ICE
+text THE ICE COMES FREE, COLD ENOUGH TO RING WHEN TAPPED.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+node CHIPPED
+who none
+title THE OLD ICE
+text SHARDS RATTLE OFF THE HULL LIKE HAIL. THE HEART OF THE ICE HOLDS.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+node SHATTER
+who none
+title THE OLD ICE
+text THE KNOT BURSTS. A HUNDRED WINTERS HIT THE HULL AT ONCE. ONE CHUNK,
+text STUBBORN AS A KLANG, IS STILL WHOLE.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+
+talk MG13FEAST
+
+node HAIL
+who station
+text {NAME}! THE WEDDING HAS DOCKED! THE CUP! THE ICE! THE BRIDE WEEPS!
+text THE COOK WEEPS, BUT THAT IS THE ONIONS.
+choice DELIVER THE GIFTS : need MCARGO 2; mstep done; givecr $0; rep KLANG 2 -> WED
+choice NOT YET : dock -> END
+
+node WED
+who station
+text THE BRIDE'S FATHER PAYS HIS DEBT: HE TUNES YOUR PLANT WITH HIS OWN
+text HANDS, OR POURS YOU THE GOOD MEAD.
+choice TUNE MY PLANT : canup PLANT_OUTPUT; upgrade PLANT_OUTPUT -> TUNED
+choice POUR THE MEAD : rep KLANG 1 -> MEAD
+
+node TUNED
+who station
+text HE WORKS ALL NIGHT AND SINGS THE WHOLE TIME. THE PLANT RUNS HOTTER.
+text SO DO THE SONGS.
+choice REQUEST DOCKING : dock -> END
+
+node MEAD
+who station
+text THE MEAD IS THICK. NOBODY MENTIONS THIN MEAD AGAIN.
+choice REQUEST DOCKING : dock -> END
 
 talk KLAPOET
 esc last

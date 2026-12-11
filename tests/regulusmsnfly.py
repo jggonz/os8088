@@ -105,9 +105,10 @@ def shot(m, tag, name):
 
 
 def chunk_nodes(talk):
-    """the MISSIONS set's chunk holding `talk`, as REGULUS.ENC packs it ->
-    ({chunk node id: node}, {node name: id} of the talk)"""
-    ch = next(c for c in E.chunk_talks(E.set_talks(E.MSN_SET)) if any(t["name"] == talk for t in c))
+    """the mixed group's chunk holding `talk` (23.19.9), as REGULUS.ENC packs
+    it -> ({chunk node id: node}, {node name: id} of the talk)"""
+    ch = next(c for sd in E.MSN_GROUPS for c in E.chunk_talks(E.set_talks(sd))
+              if any(t["name"] == talk for t in c))
     ids = E.chunk_ids(ch)
     nodes = {ids[(t["name"], nd["name"])]: TK.read_node(TK.node_bytes(t, nd, ids), 0)
              for t in ch for nd in t["nodes"]}

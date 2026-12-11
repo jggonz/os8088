@@ -6,6 +6,167 @@
 # with the union (23.16.2).
 #
 # FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m6-scallywags-picket-line
+
+talk MG6OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. THE GUILD HAS NOT PAID ITS LANE DUES.
+text UNION RATES, SAME AS EVERYONE.
+para
+text STAND A PICKET NEAR {PLACE} AND COLLECT. {0} CR FOR THE SHIFT.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice AND IF THEY WON'T PAY? -> WONT
+choice NOT MY UNION -> END
+
+node WONT
+who station
+text THEN THEY WON'T. THE LOCAL KEEPS A BOX AT EVERY STATION: PAY IN THE
+text DUES THERE, OR NEWS OF A STRIKE. STRIKE RATES EITHER WAY. MOSTLY.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice NOT MY UNION -> END
+
+node TAKEN
+who station
+text YOU'RE ON THE ROTA. THE ARMBAND IS IN THE POST. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG6PICKET
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD. YOU ARE BLOCKING A LANE. THE GUILD FORESAW A
+text BLOCKAGE. IT DID NOT FORESEE AN ARMBAND.
+para
+text MY ESCORT'S GUNS ARE WARM. IF THIS GOES BADLY, THEIR FIRST VOLLEY
+text WILL TAKE YOUR SHIELDS.
+choice READ THE DEMANDS -> ROLL
+roll 140 [+48 ifkills 10] -> PAYS
+roll 84 -> REFUSES
+roll 32 : drain 60; fight -> END
+choice SCAB FOR {1} CR : mstep fail; givecr $1; rep SCALLYWAGS -2; rep MERIDIAN 1; leave -> END
+choice WAVE THEM THROUGH : mstep fail; rep SCALLYWAGS -1; leave -> END
+
+node PAYS
+who pilot
+text THE GUILD PAYS UNDER PROTEST. THE PROTEST IS ENCLOSED, IN TRIPLICATE.
+text THE CARGO MUST FLOW.
+choice TAKE THE DUES : room MCARGO 1; give MCARGO 1; mstep 2; rep MERIDIAN -1; leave -> END
+choice WAVE THEM ON : mstep 2; leave -> END
+
+node REFUSES
+who pilot
+text NO. THE GUILD DOES NOT PAY DUES. THE GUILD COLLECTS THEM. WE WILL BE
+text GOING ROUND YOU NOW.
+choice THEN WE STRIKE : rep MERIDIAN -1; fight -> END
+choice LET THEM GO ROUND : mstep 2; leave -> END
+
+talk MG6DUES
+
+node HAIL
+who station
+text {NAME}, LOCAL 9 DROP BOX. IT TALKS. THE PICKET REPORTS. DID THE
+text GUILD SEE SENSE, OR DID IT SEE STARS?
+choice HAND OVER THE DUES : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice THEY WOULDN'T PAY : mstep done; givecr $1 -> STRIKE
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text COUNTED, STAMPED, SPLIT NINE WAYS. YOUR SHARE IS THE BIG ONE.
+text SOLIDARITY.
+choice REQUEST DOCKING : dock -> END
+
+node STRIKE
+who station
+text STRIKE PAY, THEN, AND THE LOCAL'S GRATITUDE, WHICH IS NOT LEGAL
+text TENDER. WE'LL BE BACK ON THE LINE TOMORROW.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m12-scallywags-hot-cargo
+
+talk MG12PITCH
+
+node PITCH
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9, IMPORTS. GOT A CRATE OF BOOTLEG THAT
+text WANTS TO BE ACROSS THIS SYSTEM BY TEATIME.
+para
+text THERE'S A FEEDERATION CUTTER ON THE WAY. {0} CR, UNION RATES. DON'T
+text LEAVE THE SYSTEM.
+choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
+choice AND THE CUTTER? -> CUTTER
+choice NOT ME : leave -> END
+
+node CUTTER
+who pilot
+text THEY SCAN, YOU SMILE. WITH A PRIESTHOLE THEY SCAN NOTHING. WITHOUT
+text ONE, SMILE HARDER.
+choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
+choice NOT ME : leave -> END
+
+node RUNNING
+who pilot
+text LOVELY. THE CUTTER SITS NEAR {PLACE}. THE BUYER FINDS YOU AFTER.
+text FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12CUST
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION CUSTOMS. ROUTINE SCAN. ROUTINE MEANS WE DO IT
+text TO EVERYONE, NOT THAT IT IS QUICK.
+para
+text DECLARE IT NOW AND IT GOES EASIER. LYING TO A SCAN IS FORM 6, AND
+text FORM 6 FOLLOWS YOU.
+choice NOTHING TO DECLARE -> ROLL PLACE
+roll 120 [+96 fitted PRIESTHOLE] -> CLEAR
+roll 136 -> FOUND
+choice DONATE {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+choice DECLARE THE CRATE : need MCARGO 1; mstep fail; rep FEDS 1; rep SCALLYWAGS -2; leave -> END
+
+node CLEAR
+who pilot
+text SCAN CLEAN. HAVE A REGULATED DAY, CITIZEN.
+choice ONWARD : mstep 2; leave -> END
+
+node FOUND
+who pilot
+text THE SCAN FINDS A CRATE NOT ON YOUR MANIFEST. IT IS SINGING. THAT IS
+text FORM 6.
+para
+text RUN, AND WE TAG YOUR HULL. ARGUE, AND WE ARGUE BACK.
+choice SURRENDER IT : need MCARGO 1; mstep fail; rep SCALLYWAGS -1 -> TAKEN
+choice RUN FOR IT : track; mstep 2; rep FEDS -1; leave -> END
+choice ARGUE : fight -> END
+
+node TAKEN
+who pilot
+text CONFISCATED. IT WILL BE FILED UNDER EVIDENCE, WHERE IT WILL SING FOR
+text YEARS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12BUYER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, RECEIVING. IS THAT MY CRATE? IT'S SINGING. IT'S MY
+text CRATE.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice WHAT CRATE? : mstep fail; rep SCALLYWAGS -2; leave -> END
+
+node PAID
+who pilot
+text UNION RATES, IN FULL. NO RECEIPT, OBVIOUSLY. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
 
 topic PARLEY
 

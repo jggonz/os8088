@@ -5,6 +5,171 @@
 # a REWARD nudged by the run's standing with the Org (23.16.2).
 #
 # FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m5-org-preferred-customer
+
+talk MG5PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG. CONGRATULATIONS! YOU ARE A PREFERRED CUSTOMER.
+text NOBODY ELSE WAS NEAR.
+para
+text CARRY ONE LOYALTY PACKAGE TO A MERIDIAN STATION: {0} CR ON
+text DELIVERY, PLUS POINTS.
+choice SIGN ME UP : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> SIGNED
+choice WHAT'S IN IT? -> WHAT
+choice NO THANKS : leave -> END
+
+node WHAT
+who pilot
+text LOYALTY. COMPRESSED. THE GUILD WILL LOVE IT. DO NOT LET THEM SCAN
+text IT, THEY WILL LOVE IT TOO MUCH.
+choice SIGN ME UP : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text WELCOME ABOARD! YOUR NEAREST MERIDIAN STATION IS AT {PLACE}. YOUR
+text POINTS WILL BE CREDITED IN THE ORDER IN WHICH THEY EXPIRE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG5CUSTOMS
+
+node SCAN
+who station
+text {NAME}, MERIDIAN GUILD. A PACKAGE FROM THE ORG. THE GUILD FORESAW
+text IT. THE GUILD WILL NOW SCAN IT, AS IT FORESAW.
+choice WAIT FOR THE SCAN -> ROLL PLACE
+roll 128 -> CARD
+roll 128 -> TRACKER
+
+node CARD
+who station
+text A LOYALTY CARD. FOUR THOUSAND OF THEM, ALL EXPIRED. HARMLESS. THE
+text GUILD ACCEPTS IT, AND WILL BILL THE ORG FOR THE DISPOSAL.
+choice HAND IT OVER : need MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+
+node TRACKER
+who station
+text A TRACKING BEACON KEYED TO OUR VAULT. HOW... THOUGHTFUL. YOU MAY
+text TURN IT IN, WITH THE GUILD'S THANKS, OR WE MAY NOT HAVE SEEN IT.
+choice TURN IT IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
+choice YOU SAW NOTHING, {1} : ifcr $1; has MCARGO 1; takecr $1; take MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1; track -> END
+
+node THANKS
+who station
+text RECEIVED. THE GUILD THANKS YOU AND HAS OPENED A FILE ON THE ORG.
+text IT WAS ALREADY OPEN. IT IS NOW THICKER.
+choice REQUEST DOCKING : dock -> END
+
+node GONE
+who station
+text PACKAGE ACCEPTED. HAVE A PROSPEROUS DAY. THE GUILD WILL.
+choice REQUEST DOCKING : dock -> END
+
+talk MG5COLLECT
+
+node HAIL
+who pilot
+text {NAME}, THE ORG, ACCOUNTS. YOUR DELIVERY IS CONFIRMED! YOUR PAY HAS
+text BEEN CREDITED AS POINTS. YOUR POINTS HAVE EXPIRED.
+para
+text TO RENEW YOUR MEMBERSHIP, A FEE OF {0} CREDITS IS DUE. NOW.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice WHERE'S MY PAY? -> PAY
+choice NO : fight -> END
+
+node PAY
+who pilot
+text IT EXPIRED. EVERYTHING EXPIRES. THAT IS WHAT MAKES IT PRECIOUS. THE
+text FEE, OR WE CANCEL YOU. WE MEAN THE OTHER KIND OF CANCEL.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice NO : fight -> END
+
+node GOLD
+who pilot
+text WELCOME TO GOLD TIER! GOLD TIER INCLUDES A POWER GOVERNOR, FITTED
+text TO NOTHING, IN YOUR HOLD. ENJOY YOUR NEW LIFESTYLE.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m10-org-repossession
+
+talk MG10PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG. A GORSE MINER NEARBY HAS LET HIS MEMBERSHIP LAPSE.
+text HIS DRILL WAS A MEMBER BENEFIT.
+para
+text HAND IT IN AT OUR DESK ON ANY STATION THERE. {0} CR. HE WILL
+text UNDERSTAND.
+choice SIGN ME UP : canmsn 2; mission 2 -> SIGNED
+choice AND IF HE WON'T? -> WONT
+choice NO THANKS : leave -> END
+
+node WONT
+who pilot
+text DENIAL IS POINTLESS. WE HAVE FOUND THAT IT IS ALSO EXPENSIVE. FOR
+text HIM.
+choice SIGN ME UP : canmsn 2; mission 2 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text WONDERFUL. HE IS NEAR {PLACE}. YOUR REPOSSESSOR POINTS ACCRUE FROM
+text NOW, AND EXPIRE SHORTLY AFTER.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG10MINER
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO, INDEPENDENT. ALMOST INDEPENDENT. YOU ARE FROM THE
+text ORG. NOBODY ELSE FLIES THAT POLITELY.
+para
+text THAT DRILL IS MY LIVING. I AM {1} CR BEHIND. I WAS GOING TO PAY.
+choice TAKE THE DRILL : room MCARGO 1; give MCARGO 1; mstep 2; rep GORSE -1 -> TAKEN
+choice PAY HIS {1} CR : ifcr $1; room MCARGO 1; takecr $1; give MCARGO 1; mstep 2; rep GORSE 2 -> PAID
+choice LET HIM KEEP IT : mstep fail; rep GORSE 1; rep ORG -1 -> KEPT
+
+node TAKEN
+who pilot
+text ...TAKE IT. TELL THEM IT WAS THE BEST MEMBER I EVER HAD.
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text YOU PAID IT? FOR ME? HERE: THE RENEWAL SLIP. TAKE IT TO THEM. MAY
+text YOUR DAYS WITHOUT AN INCIDENT BE MANY.
+choice CLOSE CHANNEL : leave -> END
+
+node KEPT
+who pilot
+text YOU'LL HEAR FROM THEM. EVERYONE HEARS FROM THEM. THANK YOU ALL THE
+text SAME.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG10BACK
+
+node HAIL
+who station
+text {NAME}, THE ORG, DESK 1 OF MANY. YOUR REPOSSESSION IS...
+text CONFIRMED! DENIAL WAS POINTLESS, AND YOU WERE THE POINT.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep ORG 1 -> DONE
+choice NOT YET : dock -> END
+
+node DONE
+who station
+text {0} CR CREDITED. NOT POINTS: CREDITS. WE ARE AS SURPRISED AS YOU ARE.
+choice REQUEST DOCKING : dock -> END
 
 topic PARLEY
 

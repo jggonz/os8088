@@ -4,6 +4,266 @@
 # nudged by the run's standing with GORSE CO (23.16.2).
 #
 # FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m1-gorse-spare-pump
+
+talk MG1OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. DAYS WITHOUT AN INCIDENT: 0. TODAY'S
+text INCIDENT IS A SURVEY CREW ON A PLANET HERE WHOSE PUMP HAS STOPPED.
+para
+text WE HAVE A SPARE. WE DO NOT HAVE A PILOT. {0} CREDITS TO RUN IT OUT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT KIND OF PUMP? -> PUMP
+choice NOT TODAY -> END
+
+node PUMP
+who station
+text THE KIND THAT KEEPS THE AIR IN. THE CREW ARE FOND OF THE AIR. THEY
+text HAVE ASKED TWICE, POLITELY, AND ONCE NOT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text CRATE'S ABOARD. THE CREW ARE AT {PLACE}. DO NOT DROP IT, DO NOT
+text SIT ON IT, AND IF IT HISSES, FLY FASTER.
+choice ON MY WAY -> END
+
+talk MG1CREW
+
+node HAIL
+who pilot
+text {NAME}, GORSE SURVEY. IS THAT OUR PUMP? TELL ME THAT IS OUR PUMP.
+text WE HAVE BEEN BREATHING IN SHIFTS.
+choice HERE'S YOUR PUMP : need MCARGO 1; mstep done; givecr $0; rep GORSE 1 -> PAID
+choice IT'LL COST YOU EXTRA : need MCARGO 1; mstep done; givecr $0; givecr 60; rep GORSE -1 -> GOUGED
+choice WHAT PUMP? : mstep fail; rep GORSE -1 -> KEPT
+
+node PAID
+who pilot
+text AIR! GLORIOUS, UNSHARED AIR. DISPATCH WIRED YOUR FEE. RESET THE
+text BOARD, SOMEBODY: DAYS WITHOUT AN INCIDENT, 1.
+choice BREATHE EASY : leave -> END
+
+node GOUGED
+who pilot
+text FINE. FINE! TAKE IT. I AM WRITING YOUR NAME ON THE INCIDENT BOARD,
+text WHICH IS ALSO THE COMPLAINTS BOARD.
+choice PLEASURE : leave -> END
+
+node KEPT
+who pilot
+text ...RIGHT. WELL. WE'LL HOLD OUR BREATH, THEN. WE'RE GOOD AT IT NOW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m7-gorse-dead-air
+
+talk MG7OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. OUR SURVEY BEACON HAS GONE QUIET. A
+text QUIET BEACON IS BROKEN OR LISTENING. WE LIKE NEITHER.
+para
+text IT IS ON YOUR MAP. {0} CR TO GET IT TALKING.
+choice I'LL FIX IT : canmsn 0; mission 0 -> TAKEN
+choice IS IT DANGEROUS? -> DANGER
+choice NOT TODAY -> END
+
+node DANGER
+who station
+text THE DISH HOLDS A CHARGE. THE SAFETY BOARD SAYS DO NOT TOUCH IT. THE
+text SAFETY BOARD HAS NEVER HAD A QUOTA.
+choice I'LL FIX IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text GOOD. IT IS AT {PLACE}. DAYS WITHOUT AN INCIDENT: 0. LET'S KEEP
+text IT A ROUND NUMBER.
+choice ON MY WAY -> END
+
+talk MG7BCN
+
+node BEACON
+who none
+title THE QUIET BEACON
+text THE BEACON HANGS DARK, ITS DISH OUT OF TRUE.
+para
+text ALIGNING THE DISH WILL WAKE IT, BUT THE CHARGE MAY FIND THE HULL
+text OR FRY A UTILITY. COPYING THE LOG IS SAFE, AND PAYS LESS.
+choice ALIGN THE DISH -> ROLL
+roll 156 [+60 fitted MASTHEAD] -> AWAKE
+roll 64 : hurt 12 -> ARC
+roll 36 : jam ANY -> FRIED
+choice COPY THE LOG -> COPIED
+choice LEAVE IT DARK : mstep fail; rep GORSE -1 -> DARK
+
+node AWAKE
+who none
+title THE QUIET BEACON
+text THE DISH SWINGS TRUE AND THE BEACON SINGS. DISPATCH WIRES YOUR FEE,
+text AND A NEW NUMBER FOR THE BOARD: 1.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node ARC
+who none
+title THE QUIET BEACON
+text A BLUE ARC LEAPS THE GAP. THE HULL WILL REMEMBER IT. THE DISH,
+text HOWEVER, IS TRUE, AND THE BEACON SINGS.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node FRIED
+who none
+title THE QUIET BEACON
+text THE CHARGE GROUNDS ITSELF THROUGH YOUR SHIP. SOMETHING ABOARD GOES
+text QUIET. THE BEACON, AT LEAST, IS TALKING.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node COPIED
+who none
+title THE QUIET BEACON
+text THE LOG COPIES CLEAN. THE BEACON STAYS DARK, BUT GORSE HAS ITS
+text NUMBERS. GORSE PAYS FOR NUMBERS. LESS.
+choice ONWARD : mstep done; givecr $1 -> END
+
+node DARK
+who none
+title THE QUIET BEACON
+text YOU LEAVE IT LISTENING. WHATEVER IT HEARS, IT WILL HEAR ALONE.
+choice ONWARD -> END
+
+# ---- m15-gorse-tremor
+
+talk MG15PITCH
+
+node PITCH
+who pilot
+text {NAME}, GORSE CO SURVEY. SOMETHING UNDER THIS SECTOR IS SHAKING. OUR
+text CHARTS SAY THERE IS NOTHING UNDER IT.
+para
+text PLANT TWO SENSORS ONE LANE ON, REPORT TO OUR DESK AT A STATION
+text THERE: {0} CR.
+choice I'LL PLANT THEM : canmsn 3; mission 3 -> SIGNED
+choice WHAT'S SHAKING? -> SHAKE
+choice NO THANKS : leave -> END
+
+node SHAKE
+who pilot
+text IF WE KNEW, WE WOULD NOT NEED SENSORS. THE SAFETY BOARD SAYS IT IS
+text PROBABLY FINE. THE SAFETY BOARD IS A SIGN.
+choice I'LL PLANT THEM : canmsn 3; mission 3 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE FIRST SITE IS MARKED NEAR {PLACE}. DAYS WITHOUT AN INCIDENT: 0.
+text LET'S NOT MAKE IT NEGATIVE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG15ROCK
+
+node ROCK
+who none
+title THE SHAKING ROCK
+text THE ROCK SHIVERS UNDER YOUR LIGHTS, SHEDDING DUST IN SHEETS.
+para
+text GOING IN CLOSE PLANTS THE SENSOR DEEP, BUT THE ROCK MAY SHRUG INTO
+text THE HULL. LOWERING IT ON A LINE BURNS SUBSPACE FUEL.
+choice GO IN CLOSE : give MCARGO 1; mstep 2 -> ROLL
+roll 160 [+60 fitted MASTHEAD] -> DEEP
+roll 72 : hurt 10 -> SHRUG
+roll 24 : hurt 20 -> SLAM
+choice LOWER IT ON A LINE : lose SFUEL 4; give MCARGO 1; mstep 2 -> DEEP
+choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+
+node DEEP
+who none
+title THE SHAKING ROCK
+text THE SENSOR SINKS INTO A CRACK AND STARTS TO TALK. ITS FIRST READINGS
+text ARE ABOARD. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
+choice ONWARD -> END
+
+node SHRUG
+who none
+title THE SHAKING ROCK
+text THE ROCK SHRUGS. SO DOES YOUR HULL, LESS COMFORTABLY. THE SENSOR IS
+text IN. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
+choice ONWARD -> END
+
+node SLAM
+who none
+title THE SHAKING ROCK
+text THE ROCK HEAVES AND MEETS YOUR HULL HALFWAY. THE SENSOR IS IN. SO,
+text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
+choice ONWARD -> END
+
+talk MG15RIG
+
+node RIG
+who none
+title A DEAD GORSE RIG
+text AN OLD RIG, LEFT MID-SHIFT. ITS DRILL STILL POINTS DOWN.
+para
+text THE SENSOR CAN RIDE THE SHAFT IF THE DRILL TURNS, BUT ITS OLD WIRING
+text MAY SURGE INTO YOUR SHIP. LOWERING IT BY HAND BURNS SUBSPACE FUEL.
+choice START THE DRILL : give MCARGO 1; mstep 3 -> ROLL
+roll 160 [+60 fitted MASTHEAD] -> DOWN
+roll 64 : jam ANY -> SURGE
+roll 32 : hurt 15 -> KICK
+choice LOWER IT BY HAND : lose SFUEL 4; give MCARGO 1; mstep 3 -> DOWN
+choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+
+node DOWN
+who none
+title A DEAD GORSE RIG
+text THE SENSOR RIDES THE SHAFT DOWN AND REPORTS. THE READINGS ARE ABOARD.
+text THE GORSE DESK AT ANY STATION HERE WILL TAKE THEM.
+choice ONWARD -> END
+
+node SURGE
+who none
+title A DEAD GORSE RIG
+text THE RIG'S WIRING WAKES ANGRY AND FINDS YOUR SHIP. SOMETHING ABOARD
+text GOES DARK. THE SENSOR, AT LEAST, IS DOWN.
+choice ONWARD -> END
+
+node KICK
+who none
+title A DEAD GORSE RIG
+text THE DRILL KICKS LIKE A MULE AND THE HULL TAKES IT. THE SENSOR IS
+text DOWN. GORSE WILL CALL THIS A NEAR MISS.
+choice ONWARD -> END
+
+talk MG15DESK
+
+node HAIL
+who station
+text {NAME}, GORSE CO DESK. THE TREMOR READINGS? DAYS WITHOUT AN
+text INCIDENT: STILL 0, BUT WE ARE HOPEFUL.
+choice HAND IN THE READINGS : need MCARGO 2; mstep done; givecr $0; rep GORSE 1 -> READ
+choice WHAT I HAVE : need MCARGO 1; mstep done; givecr $1 -> HALF
+choice NOT YET : dock -> END
+
+node READ
+who station
+text THE SECTOR IS HOLLOW, AND SOMETHING IN IT IS SNORING. GORSE THANKS
+text YOU. GORSE WILL NOT BE DRILLING HERE.
+choice REQUEST DOCKING : dock -> END
+
+node HALF
+who station
+text HALF A SURVEY. GORSE PAYS HALF A FEE, AND WILL GUESS THE REST. GORSE
+text GUESSES OFTEN.
+choice REQUEST DOCKING : dock -> END
 
 talk GORDRILL
 esc last
@@ -170,3 +430,32 @@ node NONE
 who pilot
 text NOTED ON THE INCIDENT BOARD. YOU ARE NOW A NEAR MISS.
 choice CLOSE CHANNEL : leave -> END
+
+talk ENCPROS
+
+node ASK
+who pilot
+text {NAME} HERE, GORSE CO PROSPECTING. DAYS WITHOUT AN INCIDENT: 60.
+text DAYS WITHOUT A RADIO: ALSO 60. WHAT'S THE NEWS? WHO WON? WON WHAT?
+para
+text I CAN PAY {0} CREDITS FOR ANY FOOD THAT IS NOT ROCK.
+choice TELL THE NEWS -> TIP
+choice SELL FOOD : has FOOD 1; take FOOD 1; givecr $0 -> FED
+choice NO TIME : leave -> END
+
+node TIP
+who pilot
+text HUH. NONE OF THAT HAPPENED WHILE I WAS LOOKING. HERE, FOR YOUR
+text TROUBLE: A FUEL DUMP NOBODY HAS CLAIMED. I'D CLAIM IT, BUT, ROCKS.
+choice WHERE? : cansite FUEL_CACHE near 2; site FUEL_CACHE near 2 known -> BYE
+choice KEEP IT -> BYE
+
+node FED
+who pilot
+text REAL FOOD. NOT ROCK. YOU HAVE NO IDEA. TAKE THE CREDITS.
+choice ENJOY IT : leave -> END
+
+node BYE
+who pilot
+text BACK TO THE ROCKS. IF YOU SEE GORSE CO, TELL THEM I'M STILL HERE.
+choice WILL DO : leave -> END

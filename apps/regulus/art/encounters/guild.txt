@@ -5,6 +5,188 @@
 # with the guild (23.16.2).
 #
 # FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m2-meridian-auditors-luggage
+
+talk MG2OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD. A GUILD BARGE BROKE DOWN NEAR {PLACE}
+text WITH AN AUDITOR'S BAGS ABOARD. THE AUDITOR GOT HOME. THE BAGS DID
+text NOT. {0} CREDITS FOR THE BAGS.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice WHAT'S IN THEM? -> BAGS
+choice NOT FOR ME -> END
+
+node BAGS
+who station
+text RECEIPTS. EVERY RECEIPT THE GUILD HAS EVER ISSUED, IN ORDER. SOME
+text PEOPLE WOULD PAY A GREAT DEAL TO LOSE ONE. DO NOT LET THEM.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT FOR ME -> END
+
+node TAKEN
+who station
+text THE BARGE IS IN YOUR LOG. THE GUILD KEEPS A DESK AT EVERY STATION,
+text BY CHARTER: HAND THE BAGS IN AT ONE THERE. THE CARGO MUST FLOW.
+choice ON MY WAY -> END
+
+talk MG2BARGE
+
+node BARGE
+who none
+title THE BARGE ASTERISK
+text THE BARGE TURNS SLOWLY, LIGHTS OUT, HATCH OPEN. THE BAGS ARE STRAPPED
+text IN THE HOLD: SIX OF THEM, ALL LABELLED "NOT THIS ONE".
+choice HAUL THEM ABOARD : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice SEARCH THE HOLD -> ROLL PLACE
+roll 102 -> FOUND
+roll 154 -> EMPTY
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node EMPTY
+who none
+title THE BARGE ASTERISK
+text NOTHING ELSE ABOARD BUT A NOTE: "GONE FOR HELP. DO NOT AUDIT."
+choice HAUL THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node FOUND
+who none
+title THE BARGE ASTERISK
+text BEHIND A PANEL: A CASE OF FINE GOODS, NO RECEIPT. THE ONLY THING
+text ON THIS BARGE WITHOUT ONE.
+choice TAKE BOTH : room MCARGO 1; room LUXURIES 1; give MCARGO 1; give LUXURIES 1; mstep 2 -> ABOARD
+choice JUST THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node ABOARD
+who none
+title THE BARGE ASTERISK
+text STOWED. SOMEWHERE A GUILD LEDGER TICKS A BOX. SOMEWHERE ELSE, A
+text RADIO CRACKLES WITH INTEREST.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE BARGE ASTERISK
+text THE BAGS STAY. THE GUILD WILL FORESEE YOUR EXCUSE.
+choice ONWARD -> END
+
+talk MG2LOCAL
+
+node HAIL
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9. YOU'RE CARRYING SOMEBODY'S RECEIPTS.
+text RECEIPTS ARE EVIDENCE. EVIDENCE IS OUR BUSINESS. HAND THEM OVER.
+choice HAND THEM OVER : need MCARGO 1; mstep 4 -> GIVEN
+choice PAY THE TOLL, {1} CR : ifcr $1; takecr $1; mstep 3 -> PAID
+choice NO DEAL : fight -> END
+
+node GIVEN
+who pilot
+text LOVELY. THE GUILD CAN AUDIT OUR BACKSIDES. MIND HOW YOU GO.
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text CREDITS. NO RECEIPT, OBVIOUSLY. KEEP YOUR BAGS AND FLY CAREFUL.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG2HOME
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD DESK, BY CHARTER. THE GUILD FORESAW YOU,
+text WITHIN A WINDOW OF EIGHT DAYS TO NEVER. YOU ARE INSIDE IT.
+choice DELIVER THE BAGS : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text RECEIVED. YOUR FEE IS PAID, LESS THE FEE FOR PAYING YOUR FEE. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG2SORRY
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD DESK. THE GUILD FORESAW THAT YOU WOULD
+text ARRIVE WITHOUT THE BAGS. THE GUILD FORESEES MOST THINGS. IT IS TIRING.
+para
+text A FEE OF {1} CREDITS FOR THE ATTEMPT. THE AUDITOR SENDS NO REGARDS.
+choice ACCEPT IT : mstep done; givecr $1; rep MERIDIAN -1 -> DONE
+choice NOT YET : dock -> END
+
+node DONE
+who station
+text NOTED. THE NOTE HAS BEEN NOTED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m11-meridian-futures-contract
+
+talk MG11OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD, FUTURES DESK. THE GUILD HAS FORESEEN A KLANG
+text FEAST, AND SOLD THEM ITS OUTCOME IN ADVANCE.
+para
+text CARRY THE SEALED PROPHECY TO THE HALL NEAR {PLACE}. {0} CR.
+choice DELIVER IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT DOES IT SAY? -> SAYS
+choice NOT FOR ME -> END
+
+node SAYS
+who station
+text IT IS SEALED. THE GUILD KNOWS WHAT IT SAYS. THE GUILD ALSO KNOWS
+text WHETHER YOU WILL OPEN IT. PLEASE DO NOT PROVE THE GUILD RIGHT.
+choice DELIVER IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT FOR ME -> END
+
+node TAKEN
+who station
+text SEALED, STAMPED, PROPHESIED. THE CARGO MUST FLOW.
+choice ON MY WAY -> END
+
+talk MG11HALL
+
+node HAIL
+who station
+text {NAME}! A GUILD PROPHECY? SOME ARE GOOD. SOME ARE ABOUT GRAVY.
+para
+text READ IT ALOUD, STRANGER. IF THE HALL LIKES IT, YOU EAT. IF NOT, THE
+text HALL TAKES A TITHE FROM YOUR RACK.
+choice READ IT ALOUD : need MCARGO 1; mstep done; givecr $0 -> ROLL
+roll 160 [+48 ifrep KLANG 4] : rep KLANG 1 -> CHEERS
+roll 96 : unrack 10; rep SPK -1 -> GRAVY
+choice HAND IT OVER SEALED : need MCARGO 1; mstep done; givecr $0 -> SEALED
+choice NOT YET : dock -> END
+
+node CHEERS
+who station
+text IT FORETELLS A GREAT FEAST AND A SHORT WAR, IN THAT ORDER. THE HALL
+text ROARS! SIT, STRANGER.
+choice REQUEST DOCKING : dock -> END
+
+node GRAVY
+who station
+text IT FORETELLS THIN GRAVY. THE HALL IS SILENT. THE SILENCE TAKES ITS
+text TITHE, AND REMEMBERS YOUR FACE.
+choice REQUEST DOCKING : dock -> END
+
+node SEALED
+who station
+text THE HALL WILL READ IT LATER, WHEN YOU ARE OUT OF REACH. WISE. THE
+text GUILD'S FEE IS PAID.
+choice REQUEST DOCKING : dock -> END
 
 topic PARLEY
 
@@ -165,4 +347,33 @@ choice CLOSE CHANNEL : leave -> END
 node REFUSED
 who pilot
 text THE SCALES ARE NOT OFFENDED. THE GUILD IS A LITTLE OFFENDED.
+choice CLOSE CHANNEL : leave -> END
+
+talk ENCTRAD
+
+node OFFER
+who pilot
+text {NAME}, MERIDIAN GUILD, FREE TRADER. SAW YOUR DRIVE GLOW AND THOUGHT:
+text THERE GOES SOMEBODY WHO WILL WANT FUEL BEFORE THE NEXT GATE.
+para
+text A LANE'S WORTH FOR {0} CREDITS. THE GUILD FORBIDS HAGGLING.
+choice BUY FUEL, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> DONE
+choice HAGGLE -> HAGGLE
+choice NO THANKS -> BYE
+
+node HAGGLE
+who pilot
+text THE GUILD FORBIDS IT. THE GUILD IS ALSO SIX LANES AWAY. {1} CREDITS,
+text AND YOU NEVER SAW ME.
+choice BUY FOR {1} CR : ifcr $1; takecr $1; give JFUEL 1 -> DONE
+choice STILL NO -> BYE
+
+node DONE
+who pilot
+text FUEL'S IN. MAY YOUR GATES BE OPEN AND YOUR AUDITORS ASLEEP.
+choice SAFE TRAVELS : leave -> END
+
+node BYE
+who pilot
+text YOUR LOSS. LITERALLY, IF YOU RUN DRY.
 choice CLOSE CHANNEL : leave -> END

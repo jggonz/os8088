@@ -158,9 +158,12 @@ def fifty(sets):
     return recs, facs, bad
 
 
-STANDALONE = [sd for sd in E.SETS if not sd.get("msns")    # (the MISSIONS set's
-              and not sd.get("meet")]                       # and 23.18's meetings
-n, facs, bad = fifty(STANDALONE)                            # own encounter is not one)
+_PITCH = E.MSN_ENC + E.MSN_ENC2 + E.MSN_ENC3               # (23.19.9: the MIXED groups -
+STANDALONE = [dict(sd, recs=tuple(r for r in sd["recs"]     # a mission's giver is not a
+                                  if not any(r is x for x in _PITCH)))     # standalone one,
+              for sd in E.SETS if not sd.get("meet")        # nor are 23.18's meetings or
+              and "endcard" not in sd]                      # 25.4's end missions)
+n, facs, bad = fifty(STANDALONE)
 eq(n, 75, "the shipped pool: seventy-five standalone encounters",
    why="wave E6's fifty (23.17) and the twenty-five short ones (23.17.5)")
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
@@ -332,19 +335,20 @@ finally:
 # 'always loaded' are the tutorial, whatever 3 pilots get chosen, and the
 # character's end game mission. For the rest ... first roll for 'content
 # groups', then roll within those"). THE ALWAYS-LOADED SETS are THE BASE,
-# HAILS and the pilot sets; ARRIVALS and the three mission sets are groups.
+# the pilot sets; ARRIVALS and the six mixed groups are groups (23.19.9).
 # Under a budget that cannot hold every group, the GROUP ROLL is felt: a
 # mission set loads in some galaxies and not in others, and where it is not
 # loaded no header of it is in the pool - so no board offers it and no talk
 # gives it (the within-roll walks the pool alone) - while the CORE sets and
 # the meetings load in every one. CONTINUE rolls the same pool.
 eq(sorted(d["id"] for d in SD2 if d["flags"] & E.SF_CORE),
-   [0, 2] + [E.PEND0 + c for c in range(len(E.R_PILOTS))],
-   "the always-loaded sets: the base, HAILS, the six pilot sets (one a run)",
-   why="23.19.1: every other set is a content group")
-MSNIDS = (3, 20, 21)
+   [0] + [E.PEND0 + c for c in range(len(E.R_PILOTS))],
+   "the always-loaded sets: the base, the six pilot sets (one a run)",
+   why="23.19.1, 23.19.9: every other set is a content group - E2's intercepts too")
+MSNIDS = tuple(sd["id"] for sd in E.MSN_GROUPS)     # (23.19.9: the six MIXED groups)
+eq(len(MSNIDS), 6, "six mixed groups, a faction each (23.19.9)")
 check(not any(d["flags"] & E.SF_CORE for d in SD2 if d["id"] in (1,) + MSNIDS),
-      "ARRIVALS and MISSIONS A/B/C are content groups, not SF_CORE")
+      "ARRIVALS and the mixed groups are content groups, not SF_CORE")
 _ess = E.essential_charge(SD2)
 _half = _ess + (_ram - _ess) // 3
 
@@ -372,9 +376,9 @@ eq(sorted(inn & out_), list(MSNIDS), "at %d bytes every mission group loads in s
    "and not in others" % _half, why="the group roll is felt (23.19.2)")
 # RED ARM 8: MISSIONS back to SF_CORE - it loads in every galaxy, the group
 # roll no longer decides it
-_sd3 = [dict(d, flags=d["flags"] | E.SF_CORE) if d["id"] == 3 else d for d in SD2]
-check(all(3 in groups(_sd3, gs, _half)[0] for gs in range(40)),
-      "RED ARM: MISSIONS as SF_CORE loads in every galaxy (not a group)")
+_sd3 = [dict(d, flags=d["flags"] | E.SF_CORE) if d["id"] == MSNIDS[0] else d for d in SD2]
+check(all(MSNIDS[0] in groups(_sd3, gs, _half)[0] for gs in range(40)),
+      "RED ARM: the GUILD's group as SF_CORE loads in every galaxy (not a group)")
 # THE ESSENTIALS fit the least machine with room for groups; less RAM loads
 # fewer groups (summed over the galaxies), never fewer CORE sets
 

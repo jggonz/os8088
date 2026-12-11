@@ -28584,8 +28584,8 @@ holds a node:
 | 22 | MEET ODA | `meetoda.txt` | 2 | RARE ENCOUNTER: ARRIVE, weight 3, her tug (CIVIL, GORSE CO) | a wreck or a belt; GORSE CO in the galaxy |
 | 23 | MEET MOREL | `meetmorel.txt` | 3 | RARE ENCOUNTER: ARRIVE, weight 3, his skiff (CIVIL, MERIDIAN) | a gate; MERIDIAN in the galaxy |
 | 24 | MEET BRAKA | `meetbraka.txt` | 1 | RARE ENCOUNTER: ARRIVE, weight 3, her ship (CIVIL, THE KLANG) | a planet or a nebula; THE KLANG in the galaxy |
-| 25 | MEET TALIA | `meettalia.txt` | 4 | MISSION `THE DESERTER` (MEET): a SCALLYWAGS board; a FEDS cutter SHORT `near 2` (GONE), then TALIA `here` (ANY), `unlock TALIA; mstep done` | SCALLYWAGS in the galaxy |
-| 26 | MEET ISKRA | `meetiskra.txt` | 5 | MISSION `EXIT INTERVIEW` (MEET): a MERIDIAN board; ORG agents SHORT `near 2` (GONE), then ISKRA `here` (ANY), `unlock ISKRA; mstep done` | MERIDIAN in the galaxy |
+| 25 | MEET TALIA | `meettalia.txt` | 4 | MISSION `THE DESERTER` (MEET): a SCALLYWAGS board; a FEDS cutter SHORT `near 2` (KILL, 24.6.1), then TALIA `here` (ANY), `unlock TALIA; mstep done` | SCALLYWAGS in the galaxy |
+| 26 | MEET ISKRA | `meetiskra.txt` | 5 | MISSION `EXIT INTERVIEW` (MEET): a MERIDIAN board; ORG agents SHORT `near 2` (KILL, 24.6.1), then ISKRA `here` (ANY), `unlock ISKRA; mstep done` | MERIDIAN in the galaxy |
 
 Every meeting talk reaches its `unlock` on every path but a fight
 (a mission's first step's ship; the meeting itself offers no fight).
@@ -28628,9 +28628,9 @@ two classes:
 
 | class | sets (ids) | how it loads |
 |---|---|---|
-| **ALWAYS LOADED** (system, `SF_CORE`) | THE BASE (0, 23.15); HAILS (2); the run's pilot's END MISSION (one of 27-32, 25.4) | in directory order, before anything is drawn |
+| **ALWAYS LOADED** (system, `SF_CORE`) | THE BASE (0, 23.15); the run's pilot's END MISSION (one of 27-32, 25.4) (**AMENDED 23.19.9**: HAILS, set 2, was here - its three intercepts are in their factions' groups) | in directory order, before anything is drawn |
 | **ALWAYS LOADED** (forced) | three MEETINGS (22-26, 23.18.3), pilots the slot has not met | picked right after the CORE sets |
-| **CONTENT GROUPS** (rolled) | everything else: ARRIVALS (1, the E1 events - **AMENDED**: was `CORE`, `SF_CORE`), MISSIONS A, B, C (3, 20, 21 - **AMENDED**: were `SF_CORE`), and the E6 sets 4-13 | the weighted draw (23.6.2), each while its charge fits |
+| **CONTENT GROUPS** (rolled) | everything else: ARRIVALS (1, the E1 events - **AMENDED**: was `CORE`, `SF_CORE`), and the E6 sets 4-13 - six of them MIXED since 23.19.9, a faction's encounters and its missions (MISSIONS A, B, C, sets 3, 20, 21, are gone into them) | the weighted draw (23.6.2), each while its charge fits |
 
 **THE TUTORIAL IS NOT A SET.** It is topic `TUTOR` of the TOPIC STORE
 (19.11, 19.12; `rrtext.py`), resident in the module images, so it is
@@ -28638,7 +28638,10 @@ always loaded by construction and costs THE RUN'S RAM nothing. The same
 holds for the station greetings, re-hails and parleys (topics `HAILS`,
 `PARLEY`, `STATION` of the store): system dialogue, never in a group.
 
-**HAILS (set 2) stays `SF_CORE`** on the owner's word. Its records are the
+**HAILS (set 2) stays `SF_CORE`** on the owner's word (**SUPERSEDED by
+23.19.9**: the owner, 2026-12-11, *"These sound like encounters (maybe early
+test ones?). If they are up to quality they can go into groups."* - the set
+is gone, its three records in the GUILD, MINE and TOLLS groups). Its records are the
 three SHORT INTERCEPTS of E2 (23.13: a MERIDIAN free trader selling jump
 fuel, a FEEDERATION patrol, a GORSE CO prospector) - talks a ship opens
 short of a place, not station greetings (those are the store's `HAILS`
@@ -28711,8 +28714,8 @@ group it can use (23.19.7).
 | sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
 | set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
 | records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
-| a mission HEADER's pool index | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
-| the board's eligible headers | **16** (`ST_BELN`) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
+| a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load) | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
+| the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
 | NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
@@ -28741,7 +28744,8 @@ CONTINUEd on a build whose pack moved (a group added, a record moved)
 rolls another pool, and its log entries' `ML_HDR` name other records.
 This was already true of every pack change since E3 (23.14) and is not
 made worse by this section; a fence (the pack's KEY in the RUN block, a
-log emptied on a mismatch) is a decision for the owner. (3) **The
+log emptied on a mismatch) is a decision for the owner. *(BUILT: 23.19.10,
+the CONTENT VERSION.)* (3) **The
 odds.** Every group today fits every galaxy's budget at once, so every
 run loads every group it can use and the group roll's odds are not yet
 felt; the weights (16 / 12) are placeholders - BALANCE IS NOT SET.
@@ -28761,6 +28765,178 @@ pack`), a talk's `mission N` inside its
 own set (`rrenc.build_set`). REGULUS.SAV does not move; a save taken at
 156 mid-run CONTINUEs into another pool (its log's `ML_HDR` were 156's
 indices: 23.19.7 (2)). `GENVER` and `RR_SIMVER` do not move.
+
+### 23.19.9 MIXED GROUPS: a faction's missions and encounters together, the intercepts rolled, the board over every header (`RR_ABI` 158; normative `tools/rrenc.py` `MSN_GROUPS`, `ram_load`, `roll_minimums`, `board_hdr`)
+
+The owner (2026-12-11), on the three intercepts: *"These sound like
+encounters (maybe early test ones?). If they are up to quality they can
+go into groups."* On missions: *"Do missions need to be in their own
+'group'? Each group could have a mix of missions and encounters."* On
+the board: *"It should roll from as many as we load (within reason, we
+won't have more than we can fit in ram)."*
+
+**The intercepts.** ENCTRAD (a MERIDIAN free trader), ENCPATR (a
+FEEDERATION patrol) and ENCPROS (a GORSE CO prospector) were reviewed
+against the writer's guide (part 4.6, part 8) beside the twenty-five
+short encounters. They are in voice and in size; two risks were not
+signalled, and the patrol's and the prospector's first pages now say
+them: the patrol's random search of the hold (the `pinch` roll) and that
+refusing it is answered with guns (both `fight` choices), and GORSE CO's
+safety-board voice (*"DAYS WITHOUT AN INCIDENT: 60."*). Nothing they
+need is always loaded: each is an ordinary SHORT record of its faction's
+group (ENCTRAD the GUILD's, ENCPROS the MINE's, ENCPATR the TOLLS'), the
+talks moved to those files. Set id 2 and `hails.txt` are gone; the
+resident store's `HAILS` topic (the stations' greetings) is unrelated and
+unchanged.
+
+**The groups.** Every faction's E6 group carries that faction's MISSIONS
+(the ones its stations post - `MD_FACS` its bit - or its encounters give)
+beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
+
+| group (id) | faction | missions | encounters (records) | charge |
+|---|---|---|---|---|
+| GUILD (6) | MERIDIAN | AUDITOR'S BAGS, FUTURES CONTRACT | 7 + ENCTRAD = 8 | 3,774 |
+| MINE (7) | GORSE CO | THE SPARE PUMP, DEAD AIR, THE TREMOR | 7 + ENCPROS + MG15PITCH = 9 | 4,810 |
+| LOCAL9 (8) | SCALLYWAGS | THE PICKET LINE, HOT CARGO | 6 + MG12PITCH = 7 | 3,254 |
+| TOLLS (9) | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 | 6 + ENCPATR = 7 | 4,808 |
+| PROGRAMME (10) | THE ORG | PREFERRED CLIENT, REPOSSESSION | 6 + MG5PITCH + MG10PITCH = 8 | 3,320 |
+| HALL (11) | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE | 6 | 4,498 |
+
+The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
+(12), LANES (13) - are the places' texture and carry encounters alone (no
+mission is factionless: every board is a faction's). A group with missions
+now holds only where its faction holds a node (its `facs`), which narrows
+nothing a board offered: a mission's board was already its faction's
+stations, and a talk-given mission's giver its faction's encounter. The
+largest set is still under the staging room's 5,121 (TOLLS 4,710 bytes):
+`ENC_STAGE` stays 5,632.
+
+**THE POOL in two passes over RECORDS** (replacing 23.19.5's two passes
+over sets, which a mixed group would defeat: an encounter in a mission set
+takes a front place). The READ LIST is the roll's order again; NAV's pool
+table (`ne_pool`'s `.tab`, `rrenc.ram_load`) walks it twice - first every
+set's MISSION records (a trigger of 4 or 5: the headers and their steps,
+in the set's order, so a header's steps still follow it), then every other
+record. So THE END MISSION's header is still POOL INDEX 0 (the base has no
+records; the pilot set is the read list's second row), every header's
+pool index is below the mission records any roll can load, and a set's
+records are no longer contiguous in the pool - nothing needed them to be:
+`ms_name` and `mission N` find a header's set by the pool row's set word
+(24.2.2, 24.11), and `ne_fire` its chunk by the same. The placement's
+draws follow pool order, as before. `rrenc.py pack` bounds it: the most
+mission records any roll can load (`pool_bound` over mission records,
+`ENC_MSNB`) must be < 128 - **58** today.
+
+**THE BOARD sees every header.** `ST_BELN` (16) was a cap that could
+leave headers unoffered; it is now a bound the build holds:
+`rrenc.py pack` computes the most STATION-offered headers (`board_hdr`:
+`MS_GSTATION` among the givers, a weight - `st_bget`'s test) any roll can
+load on any machine (`pool_bound`, a segment's budget), emits it as
+`ENC_BOARDB`, and stops when it passes `ST_BELN` (read from `rrtalk.inc`;
+the selfcheck holds `rrmsn.BOARD_ELIG` equal to it). Today **13** (the
+eleven board missions and the two meeting missions) of 16: the board
+chooses among all of them, and no STN byte moves. A pack that outgrows it
+raises `ST_BELN` (2 bytes of STN an entry) with `BOARD_ELIG`.
+
+**THE MINIMUMS.** `rrenc.roll_minimums` bounds what EVERY roll loads on
+the least machine (`RR_RUNRAM_LEAST`, less the head and the staging room),
+in ANY draw order, for a galaxy that holds at least one faction: the room
+left past THE ESSENTIALS is spent first, in the worst order, on the groups
+without missions; one mission group is sure to load when that room still
+holds the largest of them, every group when it holds them all. Per
+faction alone (the worst galaxy), the build stops (`rrenc.py pack`) under
+**`ROLL_MIN_MSN` = 2 mission headers and `ROLL_MIN_ENC` = 4 encounter
+records**; the shipped pack guarantees **2 headers and 40 encounters**
+(`ENC_MINMSN`, `ENC_MINENC`: every group fits the least machine today, so
+the worst galaxy is one faction's mixed group and the five factionless
+groups). Every galaxy sampled holds at least four factions (seeds 0-65,535
+step 7), so a real run has far more; the selfcheck rolls galaxies 0-59 at
+the least machine's budget and holds each to the minimums. RED ARM: one
+mission group behind 36,000 bytes of encounter groups is not sure to load.
+
+**Moving content** is still 23.19.6's data change; the writer's guide's
+part 4.8 says it for mixed groups (missions first in a group's file, a
+talk's `mission N` counting that group's headers).
+
+**Interfaces and versions.** `RR_ABI` **158** (THE POOL's order: the
+mission records first). **NAV 32,761 -> 32,707 (-54)**: the directory four
+rows (48 bytes) shorter, the read list's set-level second pass (24 bytes)
+replaced by the pool table's record-level one (18). STN, SHL, SCR and the
+spine do not move. `REGULUS.ENC` 40,673 -> 40,488 bytes (23 sets for 27;
+40,491 after 24.6.1's three `mstep`s);
+`ENC_ESSN` 9,482 -> 8,326 (HAILS' 1,156 no longer always loaded).
+REGULUS.SAV, `GENVER` and `RR_SIMVER` do not move.
+
+### 23.19.10 THE CONTENT VERSION: a save from another pack (`RR_ABI` 159; normative `rrmsn.content_fence`, NAV's `ne_pkey`)
+
+The owner (2026-12-11), on 23.19.7 (2): *"Not a huge issue for now,
+though it could be one we release. If we can do a content ver that would
+be good."* THE POOL is a function of the PACK as well as the galaxy seed,
+so a save CONTINUEd on a build whose `REGULUS.ENC` moved rolls another
+pool, and every log entry's `ML_HDR` (a pool index, 24.3) names some
+other record - a mission turned into another mission's step, or an
+encounter read as a header.
+
+**The key.** `ENC_PKEY` (`rrencdir.inc`) is the pack's own key - the
+CRC-16 of the pack's body that `rrenc.pack_build` already stamps
+(`ENC_KEY`), or 1 when that is 0. Any change to the pack moves it: a
+record, a set, a group, a talk's words. It is a word in the RUN block,
+`RRRN_PKEY` = `RRRN_MSN` + 78, in the log's two spare bytes - inside the
+saved part (23.19.10's word is RUN offset 728, under `RRR3_SAVED`'s 734),
+so **REGULUS.SAV does not move**: those bytes have been 0 in every save
+since `RRRS_V` 14, and **0 is never a pack's key**, so a save from before
+this section reads as one from another pack.
+
+**The fence** (NAV's `ne_pkey`, the head of `ne_pool`, after
+`RRSV_RUNRAM` answers a run's RAM - so before any pool is read or rolled,
+at NEW RUN, CONTINUE, a door and a fresh bracket alike): `RRRN_PKEY` is
+`ENC_PKEY` -> nothing. Otherwise:
+
+1. every log slot in use, 0 to 6, is ended ABANDONED through the shared
+   `ms_end` (24.7: the slot freed, its `I_MSN<k>` crates swept from the
+   hold, its MISSION SITE released; no standing moves, nothing counted);
+2. `RRMG_EGIVEN` is cleared, so SHL's `sh_runtk` gives slot 6 its END
+   MISSION again, written from this pack (25.4) - the endgame starts over
+   at its gate, which is the honest reading of a pack whose END MISSION
+   may have new steps;
+3. `RRRN_PKEY` = `ENC_PKEY`;
+4. if a PLAYER slot (0-5) was in use, `MISSION LOG RESET` on NAV's line
+   (the link's `RRSL_LOSS`, as a FAILED mission is said, 24.7) - slot 6
+   alone, which a NEW RUN may already have been given, says nothing.
+
+STANDING (`RRRN_STAND`), missions DONE (`RRRN_MDONE`) and everything
+outside the log are kept: they name factions and counts, not pool
+indices. THE ENCOUNTERS need no fence: the pool is rolled from this
+pack's directory at the first `ne_pool` of a program's life (the head in
+THE RUN'S RAM is not a save's), and a placed record's state lives in that
+pool, so the run's encounters are this pack's from the first arrival. A
+NEW RUN meets the fence once, with an empty log: it only writes the key.
+
+**Host model and checks.** `rrmsn.content_fence(m, key, pkey)` is the
+fence on a RUN block's 80-byte mission part; `t_regulus_msnmod`
+(`regulus-msn-exact`) runs NAV's `ne_pkey` against it on random logs
+(slots in use, crates in the hold, the flags), with this pack's key
+(nothing moves), 0 and another, and four fixed logs first: slot 6 alone
+(fenced, nothing said), an empty log, every slot, slot 0. RED ARM: the
+player-slot test widened to slot 6 says MISSION LOG RESET for slot 6
+alone and parts the guest from the model. `rrship` models the word as
+part of `run_msn`'s 80 bytes, as before; the rows that set up a log for
+NAV's `ne_entry` write this pack's key with it.
+
+**What it does not fence.** STN's board and SCR's log page read THE POOL
+only once a head is READY (`ms_ram`), and only NAV's `ne_pool` - the
+fence's caller - makes one, so a fresh program's CONTINUE is fenced
+before anything reads the log. The one gap: within ONE program session,
+a save from ANOTHER build whose galaxy seed and pilots known are those of
+the head already READY in THE RUN'S RAM, CONTINUEd while DOCKED, shows
+its old log on STN's board until NAV next runs `ne_pool` (the undock).
+Closing it is a READY test in `ms_ram` against `RRRN_PKEY` - bytes in
+STN, which has 9 left; not built.
+
+**Interfaces and versions.** `RR_ABI` **159** (`RRRN_PKEY`; NAV's pool
+fences the log). **NAV 32,707 -> 32,822 (+115: `ne_pkey` 112, its 18-byte
+message counted, and `ne_pool`'s call 3; slot M2 idle 930 -> 815)**; STN, SHL, SCR and the spine do not move; `REGULUS.SAV` (`RRRS_V` 15),
+`GENVER` and `RR_SIMVER` do not move.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
@@ -28841,7 +29017,11 @@ after a KILL or GONE step has `MS_WHERE` `giver` or `here`** (NAV advances
 it with no draw, 24.6); **an ARRIVE or SHORT step with neither KILL nor
 GONE has a talk in which every way to END passes an `mstep`**, unless the
 talk says `failend` (decision 7: such an end is FAILED at run time, 24.6 -
-the packer makes it an authoring error); a header has a NAME (24.2.2); **a route only moves FORWARD** (24.4.1.1: no `giver` after a move, three systems at most, the pay at the final step, no `goal`).
+the packer makes it an authoring error); **A FIGHT MUST BE WON TO
+MOVE ON** (24.6.1): a step whose talk can end in `fight` (any choice, any
+ROLL outcome) is KILL, never GONE; no choice of a KILL step's talk both
+steps the mission on and fights; and every way through a KILL step's talk
+to END passes an `mstep` or a `fight`, unless it says `failend`; a header has a NAME (24.2.2); **a route only moves FORWARD** (24.4.1.1: no `giver` after a move, three systems at most, the pay at the final step, no `goal`).
 
 **24.2.2 THE NAMES.** A set with headers carries `SF_MSN` 04h and, at its
 END, 16 bytes a header - the name, space-padded - in REVERSE order: the
@@ -29125,6 +29305,38 @@ down FAILED its KILL step. `ne_check` reads `FS_events` itself each tick,
 and a `FEV_E_DEAD` there moves `NE_KILLS` off the count (a `dec`; the test
 is inequality), so the kill holds whichever ticks the frame took.
 
+#### 24.6.1 A fight must be won to move on (the owner, 2026-12-11)
+
+*"Fight must be won to progress"* - and a mission that loses its fight
+FAILS. Before this, four steps were GONE although their talk could end in
+`fight`: AUDITOR'S BAGS step 2 (`MG2LOCAL`), PREFERRED CLIENT step 2
+(`MG5COLLECT`), THE PICKET LINE step 1 (`MG6PICKET`) and HOT CARGO step 1
+(`MG12CUST`), and the two meetings' cut-offs (`MTALCUT`, `MISKAGENT`,
+23.18) - so starting the fight and jumping away moved the mission on as
+surely as winning it.
+
+**The mechanism is the pack's, and costs the guest nothing.** Each of the
+six is KILL now, so 24.6's ship-gone rule decides it: killed, the next step
+(DONE if the last); fled, jumped away from or not killed, FAILED (slot 6
+keeps its retry, 25.8 - it is the END MISSION's and never was GONE). A
+talk that ends PEACEFULLY moves the step on itself with an `mstep`, before
+the ship is gone, so 24.6's "only while the entry is still FIRED" leaves
+it alone: where a peaceful choice used to rely on GONE to advance it says
+so now - `MG2LOCAL`'s PAY THE TOLL `mstep 3` (the guild's desk, as GONE
+gave it), `MG6PICKET`'s WAVE THEM ON and LET THEM GO ROUND `mstep 2` (the
+drop box, where THEY WOULDN'T PAY is the strike's ending). The other four
+talks already stepped every peaceful choice.
+
+**The pack's rule** (24.2.1, `rrmsn.check_mission`; red arms in its
+selfcheck): a step whose talk can reach a `fight` - a choice's ops or a
+ROLL outcome's (`rrtalk.variants`) - is KILL; a KILL step's talk has no
+choice with both an `mstep` and a `fight` (the mission moved on before the
+fight was won); and every way through a KILL step's talk to END passes an
+`mstep` or a `fight`, or the talk says `failend` - a peaceful ending that
+leaves the step waiting for a ship that will leave is a FAILURE the writer
+must mean. GONE stays for a step with no fight in its talk (a ship that
+only has to go away), and no shipped step uses it now.
+
 ### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
 
 | ending | by | standing | said |
@@ -29330,11 +29542,14 @@ the node only.
 The five worked missions of the plan (docs/plans/regulus-missions/), as
 the set MISSIONS (id 3, `apps/regulus/art/encounters/missions.txt`) with
 m5's giving encounter in it, packed against THE BASE (23.15). The
-decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE and its
+decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE (KILL since 24.6.1) and its
 last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 `MD_LIMIT` a slack (24.7). *(24.4.1.1, 2026-12-10: every DOCK that went
 back to the giver is now a DOCK at a station of the system the work was
-in - `here`.)*
+in - `here`.)* *(23.19.9, `RR_ABI` 158: the sets MISSIONS, MISSIONS B
+and MISSIONS C are gone - each mission ships in its faction's MIXED group
+and its talks open that group's file, `guild.txt` .. `hall.txt`; 24.6.1:
+the GONE steps below whose talk could fight are KILL.)*
 
 **Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
 more CORE sets with missions (**AMENDED 23.19**: all three mission sets are
@@ -29356,11 +29571,11 @@ left; every one now moves forward and pays at its last step:
 | | mission | route (G the giver's system) | systems |
 |---|---|---|---|
 | m1 | THE SPARE PUMP | here | 1 |
-| m2 | AUDITOR'S BAGS | near 2 (the barge) -> here (the toll, GONE) -> here DOCK (the guild's desk) -> here DOCK (the sorry desk) | 2 |
+| m2 | AUDITOR'S BAGS | near 2 (the barge) -> here (the toll, KILL 24.6.1) -> here DOCK (the guild's desk) -> here DOCK (the sorry desk) | 2 |
 | m3 | WANTED: 1 PIRATE | rival (KILL) -> here DOCK (the Feds' treaty desk) | 2 |
 | m4 | THE DRY FEAST | near 1 (the tanker) -> here DOCK (the ovens towed there) | 2 |
-| m5 | PREFERRED CLIENT | faction MERIDIAN DOCK -> here (the collector, GONE) | 2 |
-| m6 | THE PICKET LINE | rival (GONE) -> here DOCK (the Local's drop box) | 2 |
+| m5 | PREFERRED CLIENT | faction MERIDIAN DOCK -> here (the collector, KILL 24.6.1) | 2 |
+| m6 | THE PICKET LINE | rival (KILL 24.6.1) -> here DOCK (the Local's drop box) | 2 |
 | m7 | DEAD AIR | here | 1 |
 | m8 | CUTTER 9 | near 2 (the lancer) -> faction FEDS DOCK (further on) | **3** |
 | m9 | THE THIN MEAD | near 2 (KILL) -> here DOCK (the feast comes to you) | 2 |

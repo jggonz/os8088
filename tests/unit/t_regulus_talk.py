@@ -122,7 +122,7 @@ def rolls():
         R.roll_index = keep
     # PLACE: the two missions' old `branch P NODE` - hi(in_hash(HERE << 8 |
     # NODE)) < P to NODE - bit for bit, whatever the lanes crossed
-    ts = E.set_talks(E.MSN_SET)
+    ts = E.set_talks(E.msn_group("AUDITOR'S BAGS")) + E.set_talks(E.msn_group("PREFERRED CLIENT"))
     places = 0
     for ch in E.chunk_talks(ts):
         ids = E.chunk_ids(ch)
