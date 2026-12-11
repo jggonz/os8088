@@ -32645,15 +32645,22 @@ this is a hash and a compare).
   PRODUCES list a planet would make 28.3's exclusions (no node demands
   what it produces) per planet, and a planet producing a good its node
   DEMANDS would break rule 3 at once.
-- **It BUYS NOTHING** (recommended). A seller at `ASK_P` adds no in-system
-  loop - 28.4's bound is `max BID - min ASK`, and its ask is the
-  PRODUCES station's own - whereas a buyer at DEMANDS would double the
-  system's DEMANDS cap and a TRADES buyer adds nothing a station does not
-  already offer; and a growers' market selling its crop off the field is
-  the voice the owner asked for. The SELL side reads `THEY SELL, THEY
-  DON'T BUY` (one line in place of the hold's grid). *The alternative*:
-  buys at the TRADES bid (84) like any station - ~+20 STN, harmless to
-  rule 3, and a second place to unload salvage; not proposed.
+- **It WANTS ONE GOOD** (the owner, 2026-12-11: *"they produce, and they
+  also want one thing; as long as the in-system trade balance rules can
+  fit with this"*). The wanted good is picked by the planet's own hash
+  from the goods its node neither PRODUCES nor DEMANDS (so never one it
+  sells, and never a second DEMANDS buyer doubling 28.4's DEMANDS cap),
+  and none the primary bans. It is BOUGHT at the **TRADES bid, `BID_T`
+  84** +- `vary_g`, up to **`SURF_CAP` 6** units, after which it reads
+  `NOT BUYING`; the need renews as a station's does (28.5's `renew`, 2 a
+  lane) in the planet's own trade record. **Rule 3 holds by
+  construction**: the surface bid is no higher than `BID_T`, so `max BID
+  - min ASK` over the system is at most `BID_T - ASK_P + 2 vary_g`, the
+  bound 28.4 already allows - it adds a second place to sell that good,
+  never a better in-system loop. The SELL tab lists that one good (the
+  hold's grid filtered to it); every other row reads `THEY DON'T WANT
+  IT`. *Rejected*: buying everything at the TRADES bid (no flavour, a
+  station by another name), and buying nothing (the first proposal).
 - **No jump fuel** (27's stock is a STATION's, and STRANDING's (A), 27.7,
   counts stations - a planet selling fuel would move the guarantee 27.6
   builds per node), **no OUTFIT, no REPAIR, no YARD, no MISSIONS board**
@@ -32668,8 +32675,9 @@ this is a hash and a compare).
 #### 28.12.4 Its place in 28's model
 
 - **A market for rule 3** (28.4): `tradecheck` counts every surface market
-  as a SELLER at its ask; since that ask is `ASK_P` +- `vary_g` and it
-  buys nothing, the bound is unchanged.
+  as a SELLER at its ask and a BUYER of its one wanted good at its bid;
+  since the ask is `ASK_P` +- `vary_g` and the bid at most `BID_T` +-
+  `vary_g`, the bound is unchanged.
 - **Stock and need**: its own TRADE RECORDS (28.5), keyed (node, the
   planet's POI, good) exactly as a station's - byte 1's POI nibble holds
   any POI - so `trade_get`/`trade_put`, the recovery and the rotation are
@@ -32728,10 +32736,12 @@ drafts, the owner edits the words:
 | out of stock | `SOLD OUT` | `ALL GONE` | `ALL GONE` |
 | LEAVE | `LEAVE` | `LIFT OFF` | `LIFT OFF` |
 | the dock note | `DOCKED AT <NAME>` | `LANDED: <NAME>` | `LANDED: <NAME>` |
-| the SELL tab | the hold's grid | `THEY SELL, THEY DON'T BUY` | the same |
+| the SELL tab | the hold's grid | the wanted good alone | the same |
+| a good it does not want | `NOT BUYING` | `THEY DON'T WANT IT` | the same |
 
 Every word inside the cells its station counterpart already has on
-Hercules' 64 (the widest, `THEY SELL, THEY DON'T BUY`, 25).
+Hercules' 64 (the widest, `<NAME> LANDING FIELD`, 23 with a ten-letter
+name).
 
 #### 28.12.7 ENCOUNTERS: what has a verb is SOMETHING TO DO (amends 23.5.1)
 
@@ -32747,7 +32757,8 @@ up as an event place - its odds fall to the station's - and the LAND
 offer waits while an encounter's ship holds there (28.12.5). *The
 alternative*: odds 0 at those two (never an event there) - one more
 class, ~+10; not proposed, because a station already shows the 10% is
-the project's answer for a place with a verb. `ENCSURV`'s PLANET class
+the project's answer for a place with a verb. **Decided** (the owner,
+2026-12-11): settled planets and giants still roll at the 10%. `ENCSURV`'s PLANET class
 is unchanged: it meets its ship mostly at unsettled planets.
 
 #### 28.12.8 THE HOST CHECKS (`rrship.py tradecheck`'s surface arms; `rrenc`'s)
@@ -32760,9 +32771,11 @@ is unchanged: it meets its ship mostly at unsettled planets.
   and at no other planet (red arm: the predicate off offers LAND at an
   unsettled `IA_LAND` planet - what the audit found).
 - **The market**: a surface market sells only goods its node PRODUCES,
-  never one the primary bans, at `ASK_P` +- `vary_g`; buys nothing; its
-  services are MARKET alone; rule 3 holds with every surface market
-  counted as a seller (red arm: a surface ask of 50 must fail rule 3).
+  never one the primary bans, at `ASK_P` +- `vary_g`; buys exactly one
+  good, one its node neither PRODUCES nor DEMANDS nor bans, at `BID_T` +-
+  `vary_g` up to `SURF_CAP`; its services are MARKET alone; rule 3 holds
+  with every surface market counted as a seller and a buyer (red arms: a
+  surface ask of 50, and a surface bid of 125, must each fail rule 3).
 - **The classes**: `rrenc.place_class` puts settled planets and giants in
   SOMETHING TO DO and every other planet in NOTHING TO DO; the arrival
   share at each equals its odds within 1/256 (`t_regulus_enc`).
@@ -32778,7 +32791,7 @@ is unchanged: it meets its ship mostly at unsettled planets.
 | `SETTLE_ODDS` WORLD, ROCK | 192, 96 /256 (a GIANT never) |
 | the surface ask | `ASK_P` 70 +- `vary_g` 3 |
 | `SURF_STOCK`, `SURF_RESTOCK` | 8 + 0..3 units; 2 a lane |
-| `SURF_BUY` | none (the alternative: TRADES' 84) |
+| the wanted good, `SURF_CAP` | one good, not PRODUCED, DEMANDED or banned in the node; `BID_T` 84 +- `vary_g`; 6 units, renewing 2 a lane |
 | the place class of a settled planet, a giant | SOMETHING TO DO (26 /256) |
 
 #### 28.12.10 What it costs, and where it lands (estimates)
@@ -32787,17 +32800,16 @@ is unchanged: it meets its ship mostly at unsettled planets.
 |---|---|---|
 | NAV (M2) | `settled` (shared `rrsurf.inc`, ~40), the LAND offer's predicate with the ship's hold test (~20), `place_class`' two tests (~25) | **~+85** |
 | SCR (M3) | `settled` (~40), `nv_dland` and `RRSL_LAND` (~50), the scan's `SETTLED` fact word (~10) | **~+100** |
-| STN (M4) | `settled` (~40), `surface_rec` (~60), the MENU's LIFT OFF and the services' filter (~15), sell-only (~25), `SURF_WORDS` and the head (~70), speaker kind 4 (~5) | **~+215** |
+| STN (M4) | `settled` (~40), `surface_rec` (~60), the MENU's LIFT OFF and the services' filter (~15), the one wanted good - its pick, the SELL filter and the cap (~45), `SURF_WORDS` and the head (~70), speaker kind 4 (~5) | **~+235** |
 | FLT, SHL, SND, R3D, VID | - | 0 |
 | `REGULUS.ENC` (the SIDE topic) | six greetings (~+600 packed) | data |
 
 - **STN in all**: with 28.11's ~+875 (58 -> 59 KB, accepted), 28.12's
-  ~+215 puts the segment at **~59.8 KB of 64** - the slot **may cross 59
-  -> 60 KB**, past what the owner accepted. `rrbudget: M4` decides at C1;
-  if it crosses, it goes to the owner in bytes before it is taken, with
-  the cuts on the table (the SELL line folded into `NOT BUYING` ~-20, the
-  kind's words to one table of COLONY words ~-35, `settled` as an export
-  of SCR's ~-25).
+  ~+235 puts the segment at **~59.8 KB of 64** - the slot may cross 59
+  -> 60 KB. **Accepted** (the owner, 2026-12-11: *"it's fine, we'll do a
+  memory pass in a bit"*); the cuts once on the table (the kind's words
+  to one table of COLONY words ~-35, `settled` as an export of SCR's
+  ~-25) go to that pass.
 - **Save: 0 bytes.** Settling is derived; the greeting is the place
   record's `RRFS_GREET`; stock and need are trade records that exist.
 - **Run RAM: 0.**
@@ -32870,8 +32882,8 @@ the fact word and the balance pass's `SURF_STOCK`.
   patrols' bribes are refused by content's `ifrep` mods.
 - **Surface markets and trade** (28.12): a settled planet is one more
   SELLER of its node's PRODUCES goods at the PRODUCES price - more supply
-  where the hauler starts, never a new margin (it buys nothing, rule 3
-  unchanged) - and no fuel, so 27's scarcity and STRANDING are untouched.
+  where the hauler starts, never a new margin (its one wanted good is
+  bought at no more than the TRADES bid, rule 3 unchanged) - and no fuel, so 27's scarcity and STRANDING are untouched.
 - **Skimming and fuel** (27.12): a gas giant tops up SUB fuel only; jump
   fuel stays 27's scarce, purchased unit, and the subspace event's odds
   are unchanged.

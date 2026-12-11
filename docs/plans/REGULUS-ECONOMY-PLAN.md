@@ -349,12 +349,11 @@ at SCALLYWAGS stations), 28.11.15 (STN 58 -> 59 KB accepted).
 **New, from those answers and the LAND decision** - the recommendations
 stand unless the owner says otherwise:
 
-10. **STN may cross 59 -> 60 KB**: contraband with its back room (~+875)
-    and the surface market (~+215) put the segment near 59.8 KB of 64
-    (28.12.10). Accept the second KB, or take the cuts listed there
-    first?
-11. **A surface market BUYS NOTHING** (recommended: a growers' market
-    sells; rule 3 untouched), or buys at the TRADES bid like any station
-    (~+20 STN, a second place to unload salvage)?
-12. **Settled planets and gas giants roll events at a station's 10%**
-    (SOMETHING TO DO, recommended), or never (odds 0)?
+10. **STN may cross 59 -> 60 KB** - **DECIDED (2026-12-11): accepted**;
+    the cuts go to the coming memory pass.
+11. **A surface market** - **DECIDED (2026-12-11): it sells its node's
+    PRODUCES goods and WANTS ONE good** (not produced, demanded or banned
+    in the node), bought at the TRADES bid up to 6 units - rule 3 holds
+    because that bid is no higher than `BID_T` (28.12.3).
+12. **Settled planets and gas giants roll events at a station's 10%** -
+    **DECIDED (2026-12-11): yes**.
