@@ -200,6 +200,10 @@ area is still how a test starts a deterministic Skirmish (it pokes the
 scenario, as `regulusframe` and `regulusckart` already do). **What the
 owner may flip**: if "skirmish systems" meant systems only, the five fight
 areas come back as values 0-4 of the row (SHL's `cl` and two compares).
+**Flipped 2026-12-11** (the owner, a cold QUICK SKIRMISH: *"spawned at
+LASTPORT - no skirmish"*): the areas are values 0-4 again, a fight in
+`FA_DEFAULT` the default, REGULUS 5 and the generated system 6
+(REGULUS-SPEC 18.26.5).
 
 The page (`SKIRMISH SETUP`):
 

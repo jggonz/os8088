@@ -307,7 +307,7 @@ def one(tag, machine, label):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "Enter", "SETUP -> SYSTEM")
         d = p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1]
                    == K["RRM_NAV"], "SYSTEM with NAV in M2", 40.0)

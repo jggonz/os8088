@@ -13,13 +13,26 @@ stays when a run goes to the title (it is saved, and CONTINUE copies it in
 again), and the cockpit's CR and CGO fields, STN and NAV read it whatever
 the scenario's flags say: CR 500 and CGO 2/4 at LASTPORT, the player's run.
 
+And the owner again (2026-12-11, a brand-new regulus360, no save): "I just
+tried to start a skirmish, and I'm spawned at LASTPORT - no skirmish" - the
+title's FIRST action QUICK SKIRMISH, KITE against PICKET. Not a path at
+all: since GENVER 9 SETUP had no fight to offer - its SYSTEM row was
+REGULUS and the generated system, the ENEMY row inert - so every QUICK
+SKIRMISH flew a SYSTEM flight from LASTPORT. The fight areas are values of
+the row again and a FIGHT is its default (REGULUS-SPEC 18.26.5, 2026-12-11).
+
 One boot, the 5150's CGA, by keys throughout:
 
+  0. THE OWNER'S PATH, cold: QUICK SKIRMISH first, YOU Left (KITE), ENEMY
+     Right x3 (PICKET), Enter: mode FLIGHT - the FIGHT, FLT's - with the
+     scenario KITE (1) against PICKET (4) in the default area (rrsim
+     FA_DEFAULT), no SYSTEM flag; Esc: SETUP, Esc: the title;
   1. NEW RUN (WREN, VANCE, the hub's START RUN): docked; its arrival's pages
      by Esc, LEAVE (the launch, the run's first save) - SYSTEM;
   2. Esc, Y: the title. The positive control - STATE's RUN block is the
      run's ('RN', its CROWNS not 0), so the check below is not vacuous;
-  3. Down, Enter: SETUP; Enter: the SETUP flight (SYSTEM): the scenario
+  3. Down, Enter: SETUP; Down to the SYSTEM row, Right (REGULUS), Enter: the SETUP
+     flight (SYSTEM): the scenario
      no run (RRSNF_RUN clear) and EVERY byte of the RUN block 0 - what a
      fresh launch's SETUP flight has. And NO RETURN DOOR on the way (the
      owner, 2026-12-10: the desktop for 2.8-4.1 s): the run lent the
@@ -30,6 +43,8 @@ One boot, the 5150's CGA, by keys throughout:
   4. Esc (SETUP), Esc (the title), CONTINUE: the run again from its save -
      'RN', the same CROWNS: the flight took nothing from the slot.
 
+Red (by hand, 2026-12-11): SHL's SETUP as it was (the row REGULUS and
+the generated system, REGULUS the default) - step 0 reads mode SYSTEM.
 Red (by hand, 2026-12-10): SHL's `call sh_runz` in SETUP's Enter taken out -
 step 3 reads the run's block ('RN', 500 CROWNS) in the SETUP flight. And
 `rr_ckpose`'s `call rr_sinrm` made `stc` (every kernel takes the old return
@@ -47,6 +62,7 @@ os.chdir(REPO)
 import os88ui            # noqa: E402
 import os88marty as M    # noqa: E402
 import rrprobe           # noqa: E402
+import rrsim as S        # noqa: E402
 
 K = rrprobe.K
 FAILS = []
@@ -102,6 +118,13 @@ def ck_head(m, p):
         m.run()
 
 
+def scen(m, p):
+    def rd(mm):
+        seg = p.block()["segs"]["STATE"]
+        return bytes(mm.read((seg << 4) + K["RRST_SCEN"], 6))
+    return M.heap_read(m, rd, "STATE's scenario")
+
+
 def magic_credits(rb):
     return rb[K["RRRN_MAGIC"]:K["RRRN_MAGIC"] + 2], struct.unpack_from("<I", rb, CREDITS)[0]
 
@@ -125,6 +148,43 @@ def main():
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_TITLE"], "TITLE", 60.0)
         p.wait_ticks(20)
+        # 0. the owner's path: QUICK SKIRMISH first, KITE against PICKET
+        if shl_byte(m, p, "sh_tsel") == 0:
+            key(p, "ArrowDown")
+        M.keystroke(m, "Enter")
+        if not in_mode(p, K["RRMO_SETUP"], "0. QUICK SKIRMISH, cold: SETUP"):
+            return
+        p.wait_ticks(12)
+        key(p, "ArrowLeft", 8)          # YOU: CORSAIR -> KITE
+        key(p, "ArrowDown", 8)          # ENEMY: GUNSHIP -> PICKET
+        for _ in range(3):
+            key(p, "ArrowRight", 8)
+        M.keystroke(m, "Enter")
+        try:
+            p.wait(lambda d: d["bracket"] and d["mode"] in (K["RRMO_FLIGHT"], K["RRMO_SYSTEM"]),
+                   "0. the skirmish", 60.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(20)
+        sc = scen(m, p)
+        md = p.block()["mode"]
+        check(md == K["RRMO_FLIGHT"] and sc[K["RRSN_PLAYER"]] == 1
+              and sc[K["RRSN_ENEMY"]] & 0x1F == 4 and not sc[K["RRSN_FLAGS"]] & K["RRSNF_SYS"]
+              and sc[K["RRSN_AREA"]] == S.FA_DEFAULT,
+              "0. QUICK SKIRMISH from a cold start is a FIGHT: mode %d (want FLIGHT %d), "
+              "KITE v PICKET (player %d, enemy %d: want 1, 4), flags %02X (no SYS), area %d "
+              "(want %d) - not a SYSTEM flight from LASTPORT"
+              % (md, K["RRMO_FLIGHT"], sc[K["RRSN_PLAYER"]], sc[K["RRSN_ENEMY"]] & 0x1F,
+                 sc[K["RRSN_FLAGS"]], sc[K["RRSN_AREA"]], S.FA_DEFAULT))
+        M.keystroke(m, "Escape")        # (a Skirmish's Esc: SETUP)
+        if not in_mode(p, K["RRMO_SETUP"], "0. Esc: SETUP"):
+            return
+        M.keystroke(m, "Escape")
+        if not in_mode(p, K["RRMO_TITLE"], "0. Esc: the title"):
+            return
+        p.wait_ticks(20)
+        if shl_byte(m, p, "sh_tsel") != 0:
+            key(p, "ArrowUp")
         # 1. a run: NEW RUN as WREN with VANCE, START RUN on the hub
         for k in ("Enter", "Tab", "Enter", "ArrowDown", "ArrowDown"):
             key(p, k, 12)
@@ -159,6 +219,12 @@ def main():
         if not in_mode(p, K["RRMO_SETUP"], "3. QUICK SKIRMISH: SETUP"):
             return
         p.wait_ticks(12)
+        for _ in range(3):              # the SYSTEM row (SETUP keeps its row)...
+            if shl_byte(m, p, "sh_row") == 2:
+                break
+            key(p, "ArrowDown", 8)
+        key(p, "ArrowRight", 8)         # ...REGULUS (a fight is its default)
+        check(shl_byte(m, p, "sh_ar") == S.FA_NPUBLIC, "3. SETUP's SYSTEM row on REGULUS")
         doors0 = p.cache()["doors"]
         M.keystroke(m, "Enter")
         if not in_mode(p, K["RRMO_SYSTEM"], "3. SETUP's Enter: the flight"):

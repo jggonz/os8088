@@ -7,11 +7,12 @@ For each machine: boot, open B:/REGULUS.O88, and from then on keys - with
 one poke where named -
 
   1. SETUP (the title's QUICK SKIRMISH), Down, Down: the SYSTEM row is on
-     REGULUS (SHL's sh_ar 0) by default; Right: the GENERATED system, its
+     a FIGHT AREA by default (SHL's sh_ar FA_DEFAULT, 2026-12-11); Right:
+     REGULUS; Right: the GENERATED system, its
      name SHL's rg_name made for seed 1234h - `rrgal.setup_name`, KATAKOS,
-     read out of SHL's bss - and Right again is REGULUS: the row has TWO
-     values and no other (18.26.5: KESTREL and the fight areas are gone);
-     Left from REGULUS is the generated one;
+     read out of SHL's bss - and Right again is the first fight area (the
+     row's seven values: rrsim's FA_NPUBLIC areas, REGULUS, the generated
+     one - 18.26.5); Left, Left back to REGULUS;
   2. Enter on REGULUS: mode SYSTEM, RRST_SYS is `rrnav.REGULUS` byte for
      byte (the authored body round LANEGATE, seed 5247h, tier 7, THE ORG),
      NAV at LASTPORT (the first local POI), the local object a station;
@@ -31,8 +32,8 @@ one poke where named -
      not over - KEYSTONE is a waypoint now, the RED ARM of 25.8; HERE the
      sphere's again: RESULT, SHL's sh_rend 2 (REGULUS, the run won).
 
-RED without the work: the SETUP row has seven values and its default is
-not REGULUS (1); INIT with RRSNF_GEN clear copies KESTREL (2); a GENVER-0
+RED without the work: the SETUP row's values are not the fight areas,
+REGULUS and the generated system with a fight the default (1); INIT with RRSNF_GEN clear copies KESTREL (2); a GENVER-0
 star with no DYSON (2, 4); the run ends at the first frame (5).
 RFSHOTS=dir keeps the glass (the sphere far, mid and near; SETUP on both
 values).
@@ -81,36 +82,37 @@ def authored(name):
 
 
 def setup_row(m, p, tag, ar_shl, nm_shl):
-    """1: SETUP's SYSTEM row, its two values"""
+    """1: SETUP's SYSTEM row: the five fight areas, REGULUS, the generated
+    system - a FIGHT (the area FA_DEFAULT) by default (18.26.5, 2026-12-11)"""
     NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")
     NK.key(p, "Enter", "TITLE -> SETUP")
     p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
     NK.key(p, "ArrowDown", "the ENEMY row")
     NK.key(p, "ArrowDown", "the SYSTEM row")
     p.wait_ticks(2)
-    ar0 = RG.shl_read(m, p, ar_shl, 1)[0]
+    ar = [RG.shl_read(m, p, ar_shl, 1)[0]]
+    RF.shot(m, tag, "s0-setup-fight")
+    NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")
+    p.wait_ticks(2)
+    ar.append(RG.shl_read(m, p, ar_shl, 1)[0])
     RF.shot(m, tag, "s0-setup-regulus")
     NK.key(p, "ArrowRight", "the SYSTEM row: the generated one")
     p.wait_ticks(3)
-    ar1 = RG.shl_read(m, p, ar_shl, 1)[0]
+    ar.append(RG.shl_read(m, p, ar_shl, 1)[0])
     nm = RG.shl_read(m, p, nm_shl, 16).split(b"\0")[0].decode("ascii", "replace")
     RF.shot(m, tag, "s1-setup-generated")
-    NK.key(p, "ArrowRight", "the SYSTEM row: round again")
-    p.wait_ticks(2)
-    ar2 = RG.shl_read(m, p, ar_shl, 1)[0]
-    NK.key(p, "ArrowLeft", "the SYSTEM row: Left from REGULUS")
-    p.wait_ticks(2)
-    ar3 = RG.shl_read(m, p, ar_shl, 1)[0]
-    NK.key(p, "ArrowLeft", "the SYSTEM row: back to REGULUS")
-    p.wait_ticks(2)
-    ar4 = RG.shl_read(m, p, ar_shl, 1)[0]
+    for k in ("ArrowRight", "ArrowLeft", "ArrowLeft"):     # round and back to REGULUS
+        NK.key(p, k, "the SYSTEM row: " + k)
+        p.wait_ticks(2)
+        ar.append(RG.shl_read(m, p, ar_shl, 1)[0])
     want = G.setup_name(0x1234)
-    check((ar0, ar1, ar2, ar3, ar4) == (0, 1, 0, 1, 0) and nm == want,
-          "%s: SETUP's SYSTEM row: values %r by default, Right, Right, Left, Left (want "
-          "0 1 0 1 0: REGULUS and the generated system, nothing else), the generated "
-          "one named %r (want %r, rrgal.setup_name(1234h))"
-          % (tag, (ar0, ar1, ar2, ar3, ar4), nm, want))
-    say(tag, "SETUP: REGULUS by default, then %s (seed 1234h), and round: two values" % nm)
+    fd, n = S.FA_DEFAULT, S.FA_NPUBLIC
+    check(tuple(ar) == (fd, n, n + 1, 0, n + 1, n) and nm == want,
+          "%s: SETUP's SYSTEM row: values %r by default, Right x3, Left x2 (want "
+          "%r: the fight areas 0-%d, a fight by default, REGULUS, the generated "
+          "system, round), the generated one named %r (want %r, rrgal.setup_name(1234h))"
+          % (tag, tuple(ar), (fd, n, n + 1, 0, n + 1, n), n - 1, nm, want))
+    say(tag, "SETUP: a fight by default, then REGULUS, then %s (seed 1234h), and round" % nm)
 
 
 def fly_regulus(m, p, tag):
@@ -303,7 +305,7 @@ def the_end(m, p, tag, rend_shl):
 
 
 def one(tag, machine):
-    ar_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
+    ar_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], FA_DEFAULT")
     nm_shl = RG.bss_off("build/rrshl.lst", r"mov \[RG_SEED\], ax") - 16    # (SV RG_NM, 16
     rend_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_rend\], 2")  # just before it)
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,

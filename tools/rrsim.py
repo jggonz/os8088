@@ -5610,7 +5610,8 @@ AREAS = [
     ("DYSON  ", 2, [_tpl(a, "dyson") for a in (4, 0, 5, 1)]),
 ]
 FA_NPUBLIC = 5
-FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM
+FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM;
+                                # SETUP's default too (18.26.5, 2026-12-11)
 
 
 def _w16(v):
@@ -5861,8 +5862,12 @@ def area_emit():
     """FLT's area table (fa_tab, FA_SIZE bytes an area) and the nebula
     templates (fa_neb, 5 bytes a blob). SHL wants neither: its SETUP has no
     area row since GENVER 9 (REGULUS-SPEC 18.26.5), so the names it showed
-    (fa_names) are not emitted."""
+    (fa_names) are not emitted - but SETUP's SYSTEM row offers the
+    FA_NPUBLIC fight areas again (18.26.5, 2026-12-11), so their names are
+    FA_PNAMES, a define (7 characters each, in order) that costs nothing
+    where it is not used: SHL lays it down as `fa_names`."""
     L = ['FA_N equ %d' % len(AREAS), 'FA_NPUBLIC equ %d' % FA_NPUBLIC,
+         "%%define FA_PNAMES '%s'" % ''.join(a[0] for a in AREAS[:FA_NPUBLIC]),
          'FA_DEFAULT equ %d' % FA_DEFAULT, 'FA_SIZE equ %d' % FA_SIZE,
          'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
          'FA_SUN equ %d' % FA_SUN, 'FA_PLANET equ %d' % FA_PLANET,

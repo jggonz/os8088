@@ -323,7 +323,7 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
+        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "Enter", "SETUP -> SYSTEM")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 40.0)
         p.wait_ticks(30)
