@@ -24191,7 +24191,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; in a choice ending the talk's mission the packer's SWEEP mark 4000h, its crates free; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109; the sweep 162) |
+| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; in a choice ending the talk's mission the packer's SWEEP mark 4000h, its crates free; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109; the sweep 164) |
 | `iffuel` | 08h | n | n units of SUBSPACE fuel (`sfuel` >= n, `NOT ENOUGH FUEL`; re-pinned from jump fuel by 23.8) | built (`RR_ABI` 139, 23.16.3) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
