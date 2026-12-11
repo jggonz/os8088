@@ -980,7 +980,8 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
     pk = struct.unpack_from("<H", blk, m6 + 78)[0]  # (23.19.10) THE CONTENT
     check(pk in (0, enc_pkey()), "%s: NEW RUN's content version %04X (want 0 or the "
           "build's ENC_PKEY %04X)" % (tag, pk, enc_pkey()))     # VERSION: NAV's
-    for b in (wb, e6):                  # ne_pkey writes it at the pool's first read
+    wb = bytearray(wb)                  # ne_pkey writes it at the pool's first read
+    for b in (wb, e6):
         struct.pack_into("<H", b, m6 + 78, pk)
     check(blk[m6:m6 + 80] in (wb[m6:m6 + 80], e6[m6:m6 + 80]),
           "%s: NEW RUN's log %s (want rrship.end_given's %s)"
