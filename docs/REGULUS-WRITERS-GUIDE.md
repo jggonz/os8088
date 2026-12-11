@@ -651,13 +651,13 @@ Smaller groups make the roll finer but each LOADED group is one disk read
 at NEW RUN and CONTINUE (about half a second on the XT); larger groups
 are coarser and the largest one sizes the staging room. The limits a
 re-split must stay inside: 128 sets in the directory, 64 loaded a run,
-255 records in a run's pool, and 128 MISSION records (headers and steps)
-any roll can load - the pool puts them first, so that a mission header's
-pool index fits STN's board (REGULUS-SPEC §23.19 (23.19.9)). Encounters
-cost no front place, so mix freely. A station's board offers among every
-station-posted header loaded: the build stops when a roll could load more
-than its 32 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG` - 2 bytes of STN
-an entry, 32 today and every one used). And every roll
+255 records in a run's pool - the MISSION records (headers and steps)
+among them too: the pool puts them first, and since 2026-12-11 STN's
+board keeps a header's pool index as a whole byte, so the pool's 255 is
+the only bound (REGULUS-SPEC §23.19 (23.19.9)). A station's board offers
+among every station-posted header loaded: the build stops when a roll
+could load more than its 64 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG`
+- 2 bytes of STN an entry, 32 used today). And every roll
 on the least machine must still load 2 mission headers and 4 encounters.
 `rrenc.py pack` stops on any of these limits (the last, the minimums, its `minroll` step after the layout).
 
@@ -710,7 +710,7 @@ dict(name="THE SPARE PUMP", type='DELIVER', givers=8, facs=1 << 1, tlo=0, thi=7,
 | `type` | DELIVER, FETCH, HUNT, MEET, REFUEL, CHAIN, SCAN (the log's verb, the board's letter) |
 | `givers` | 8 = offered on station BOARDS; 0 = only a talk's `mission N` gives it |
 | `facs` | the giving factions, a bit each (`1 << (f - 1)`); 0 any |
-| `tlo`, `thi`, `weight` | the tiers it is offered at, and its board weight (0 = never on a board) |
+| `tlo`, `thi`, `weight` | the tiers it is offered at, and its board weight (0 = never on a board; at most 127 - the board keeps its CROSS flag beside it) |
 | `scope` | 0 IN-SYSTEM (FAILS if the player leaves the system); 1 CROSS-SYSTEM; +2 DRY (offered only where jump fuel is not sold); +4 TRUSTED (only at standing >= 4) |
 | `limit` | cross-system: lanes of SLACK past the shortest way to each target, else LAPSED |
 | `rival` | the faction `rival` means (0: the giver's own rival) |

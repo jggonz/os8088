@@ -433,7 +433,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58391, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58447, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -473,7 +473,12 @@ STN_BYTES = (58391, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "(REGULUS-SPEC 24.14, no ABI change): +32 image - st_bel, the "
              "board's eligible-header table, ST_BELN 16 -> 32 words (the "
              "pack's ENC_BOARDB is 32 once six more mission groups load); "
-             "slot M4 57 -> 58 KB - 58,391")
+             "slot M4 57 -> 58 KB - 58,391. ROOM FOR THE NEXT ~30 "
+             "MISSIONS (REGULUS-SPEC 23.19.9, the owner's, no ABI "
+             "change): +56 image - st_bel ST_BELN 32 -> 64 words (+64), "
+             "less 8 of st_bget's code (the pool index a whole byte, CROSS "
+             "beside the weight: .in keeps AX, .wp and the weight reads "
+             "shorter); slot M4's 58 KB unchanged - 58,447")
 
 
 def shl_map(src, rrgen):

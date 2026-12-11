@@ -39,8 +39,11 @@ TRIG_STEP, TRIG_MISSION = 4, 5
 EF_PLACED, EF_ATONCE = 0x08, 0x10
 REC_BYTES = 16
 NAME_BYTES = 16                 # (24.2.2) a header's name, space-padded, at the set's end
-BOARD_ELIG = 32                 # (24.9, 23.19.5) the board's eligible headers at
+BOARD_ELIG = 64                 # (24.9, 23.19.5) the board's eligible headers at
                                 # most, the first in pool order (STN's ST_BELN)
+WEIGHT_MAX = 127                # (24.9, 23.19.9) a header's MD_WEIGHT at most: STN's
+                                # board list keeps it in a byte beside 80h CROSS
+                                # (rrtalk.inc st_bel), the pool index a byte of its own
 SF_MSN = 0x04                   # a set's flags: it holds headers (and the names)
 MAX_STEPS = 6
 G_STATION = 1 << 3              # MD_GIVERS: offered on a BOARD (the STATION class bit)
@@ -187,6 +190,9 @@ def check_mission(m, talks):
         bad.append('%s: 1..%d steps' % (nm, MAX_STEPS))
     if m.get('flags', 0) & EF_PLACED:
         bad.append('%s: EF_PLACED is the endgame\'s (M6)' % nm)
+    if not 0 <= m.get('weight', 0) <= WEIGHT_MAX:
+        bad.append('%s: a weight of 0..%d (the board keeps CROSS in its bit 7, 23.19.9)'
+                   % (nm, WEIGHT_MAX))
     if m.get('offer') and m['offer'] not in byname:
         bad.append('%s: no offer talk %s' % (nm, m['offer']))
     for k, s in enumerate(st):
@@ -1302,6 +1308,10 @@ def selfcheck():
     _expect_bad(lambda: check_mission(ms, t_bad), 'an END without an mstep')
     t_bad[0]['failend'] = True
     assert check_mission(ms, t_bad) == []
+    # (23.19.9) RED ARM: a weight past WEIGHT_MAX would read as CROSS on the board
+    assert check_mission(dict(ms, weight=WEIGHT_MAX), t_ok) == []
+    _expect_bad(lambda: check_mission(dict(ms, weight=WEIGHT_MAX + 1), t_ok),
+                'a weight past the board\'s 7 bits')
     # a ROLL is walked outcome by outcome: the SECOND reaching END bare is
     # an uncovered end, and an mstep in every outcome covers the choice
     roll = ['talk T', 'node A', 'who pilot', 'text HI', 'choice GO -> ROLL',

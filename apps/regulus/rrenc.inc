@@ -729,8 +729,8 @@ ne_pool:
     mov word [es:EH_NPOOL], 0       ; list, AH - every set's MISSION records,
     mov ah, 4                       ; a trigger of 4 or 5, first; then the
 .tp:                                ; rest - so every mission header's pool
-    mov bx, EL                      ; index is below 128, STN's board list's;
-    mov cl, [es:EH_NSETS]           ; rrenc.ram_load's)
+    mov bx, EL                      ; index at the pool's front - a byte, STN's
+    mov cl, [es:EH_NSETS]           ; board list's whole; rrenc.ram_load's)
 .ts:
     or cl, cl
     jz .tq

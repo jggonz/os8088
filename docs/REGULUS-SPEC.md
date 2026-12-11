@@ -28884,8 +28884,8 @@ against 35,898 - and a galaxy now loads 12-13 of them (galaxies 0-59).
 | sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
 | set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
 | records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
-| a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load) | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
-| the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
+| a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
+| the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five; **64** since 2026-12-11, 23.19.9) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
 | NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
@@ -29010,10 +29010,31 @@ draws follow pool order, as before. `rrenc.py pack` bounds it: the most
 mission records any roll can load (`pool_bound` over mission records,
 `ENC_MSNB`) must be < 128 - **58** at 23.19.9, **118** since 24.14's
 twenty-five (2026-12-11): ten records of headroom, about three missions.
-The next batch of missions needs the board's list to stop keeping
-`80h CROSS` in the index byte (the CROSS bit beside the weight instead,
-weights held to 127: `st_bget`'s `.l`, `.in`, `.tot`, `.w`, about -2
-bytes of STN), which lifts the bound to the pool's own 255.
+**AMENDED 2026-12-11 (room for the next ~30 missions): the board's list
+keeps the INDEX A WHOLE BYTE.** An `st_bel` entry is `db 80h CROSS | the
+weight, db the pool index` (it was `db the pool index | 80h CROSS, db the
+weight`): `st_bget`'s `.l` builds it, `.in` tests the group on byte 0's
+bit 7 and the chosen offers on byte 1, `.w` and `.tot` take the weight as
+`AX & 7Fh`, `.wp` reads the index whole. So a mission header's pool index
+is bounded by THE POOL's own 255 (`rrenc.MSN_IDX_MAX` = `POOL_MAX`; the
+pack still stops past it, `ENC_MSNB` still emitted), and a header's
+`MD_WEIGHT` by **127** (`rrmsn.WEIGHT_MAX`, `check_mission` - the pack
+refuses a heavier header, which would read as CROSS; the shipped weights
+are 1-24). NAV's two passes stay: they cost nothing and keep the headers
+at the pool's front. Of the three ways weighed - a third byte an entry
+(+`ST_BELN` bytes), the CROSS bit re-read from the header when it is
+needed (an `ms_load` per entry per test), CROSS beside the weight - the
+last is the cheapest: **STN -8 bytes of code** (`.in` keeps AX whole: no
+second `push ax` / `pop ax`, no `and al, 7Fh`; `.wp` and the two weight
+reads shorter). NAV, SCR, SHL and the spine are unchanged (NAV's image
+moves only with the pack's key, 23.19.10). Nothing saved or shared
+moves - `st_bel` is STN's own scratch, drawn afresh each talk, and every
+other keeper of a pool index (`ML_HDR`, the event entry, the walk's `CL`)
+already held a whole byte - so `RR_ABI` (160) and the save's version stay.
+`tests/unit/t_regulus_msnmod.py` proves it: its board pass is run again
+on THE POOL with the two passes reversed (every mission header at pool
+index 128 or past it), the guest equal to `rrmsn.Run.board` (the old
+code offered other records there: header 131 read as 3).
 
 **THE BOARD sees every header.** `ST_BELN` (16) was a cap that could
 leave headers unoffered; it is now a bound the build holds:
@@ -29032,6 +29053,21 @@ is full): **STN 58,359 -> 58,391 bytes (+32, `st_bel`'s 16 entries more),
 which crosses its slot: M4 57 -> 58 KB, the launch claim 409 -> 410 KB
 (headroom 27 -> 26 KB)** - the owner's allowance of slot growth for the
 board (*"roll from as many as we load"*).
+**AMENDED 2026-12-11 again (room for the next ~30 missions, the
+owner's): `ST_BELN` = `BOARD_ELIG` = 64.** The pack is about to grow
+from 42 missions to some 69; if every new one is offered on a board,
+`ENC_BOARDB` reaches about 59, so 64 holds them with a few to spare -
+and 64 is also `MAX_LOAD`, the most sets a roll loads, so a pack of
+one-header groups could not pass it either (the selfcheck's red arm is
+two-header groups for that reason). The pick's arithmetic holds: 64
+entries of weight <= 127 total 8,128, inside `st_bwt`'s word. **STN
+58,391 -> 58,447 bytes (+56: `st_bel`'s 32 entries more, +64 image,
+less the -8 of the whole-byte index above), slot M4's 58 KB unchanged
+(945 bytes idle).** `ENC_BOARDB` is **32 of 64** on today's pack.
+What binds next is THE POOL itself: `ENC_POOLB` is 223 of 255 and a
+mission is a header and one to six steps (~2.8 records on average), so
+some ten more missions loadable together reach it - the pack stops
+(`rrenc.py pack`, 23.19.5) before any roll could load past it.
 
 **THE MINIMUMS.** `rrenc.roll_minimums` bounds what EVERY roll loads on
 the least machine (`RR_RUNRAM_LEAST`, less the head and the staging room),
@@ -29194,7 +29230,7 @@ alone) and the run-start placement (23.6.3) refuses them (the pack refuses
 | 2 | `MD_GIVERS` (dw) | bit 3 (STATION): offered on a BOARD; 0: only a talk's `mission N` gives it |
 | 4 | `MD_FACS` | the giving factions (a bit a faction; 0 any) |
 | 5 | `MD_TIERS` | the tiers it is offered at (lo \| hi << 4) |
-| 6 | `MD_WEIGHT` | the board's weight (0: never on a board) |
+| 6 | `MD_WEIGHT` | the board's weight (0: never on a board; at most 127, `rrmsn.WEIGHT_MAX` - the board's list keeps CROSS in its bit 7, 23.19.9) |
 | 7 | `MD_LIMIT` | CROSS-SYSTEM: the lanes of SLACK past the shortest way to each target (24.7); 0 none |
 | 8 | `MD_SCOPE` | bit 0 CROSS-SYSTEM; bit 1 DRY (offered only where the station sells no jump fuel); bit 2 TRUSTED (offered only at standing >= `REP_TRUST`, M4R); bits 4-7 RESERVED (the endgame's pilot) |
 | 9 | `MD_RIVAL` | the faction a step's `rival` means; 0 the giver's own rival (24.4.2) |
@@ -29605,7 +29641,8 @@ the talk ends), the speaker `RRTS_STN | RRTS_ENC`, the header's node,
 `ML_GPOI` is the station's POI, so `giver dock` steps come back here.
 
 **Eligible**: `MD_GIVERS`' STATION bit; `MD_FACS` holds the station's
-faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0; DRY
+faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0 (and
+<= 127, 23.19.9); DRY
 only where the station sells no jump fuel (`RRSS_JFUEL`); TRUSTED only at
 standing >= `REP_TRUST` with the station's faction (M4R); not in the log.
 

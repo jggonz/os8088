@@ -3084,11 +3084,11 @@ st_bget:
     mov al, bl
     call ms_inlog
     jc .en
-    mov al, [ms_hdr + 8]
-    ror al, 1
-    and al, 80h
-    or al, bl
-    mov ah, [ms_hdr + 6]
+    mov al, [ms_hdr + 8]        ; (23.19.9) db 80h CROSS | the weight (MD_WEIGHT
+    ror al, 1                   ; 1..127, rrmsn.WEIGHT_MAX), db the pool index
+    and al, 80h                 ; - a whole byte, the pool's own 0..254
+    or al, [ms_hdr + 6]
+    mov ah, bl
     mov [di], ax
     inc di
     inc di
@@ -3135,8 +3135,7 @@ st_bget:
     mov ax, [st_bel + si]
     call .in
     jnz .wn
-    mov al, ah
-    xor ah, ah
+    and ax, 7Fh                 ; (the weight)
     cmp dx, ax
     jb .wp
     sub dx, ax
@@ -3145,8 +3144,7 @@ st_bget:
     inc si
     jmp short .w
 .wp:
-    mov al, [st_bel + si]
-    and al, 7Fh
+    mov al, [st_bel + si + 1]   ; (the pool index)
     pop dx
     push ax
     xchg ax, dx
@@ -3217,8 +3215,7 @@ st_bget:
     mov ax, [st_bel + si]
     call .in
     jnz .tn
-    mov al, ah
-    xor ah, ah
+    and ax, 7Fh
     add dx, ax
 .tn:
     pop ax
@@ -3233,14 +3230,12 @@ st_bget:
     cmp word [st_bwt], 0
     ret
 .in:                            ; AX a list's row, CH the group -> ZF its
-    push ax                     ; member, not chosen
+    push ax                     ; member, not chosen. Keeps all
     and al, 80h
     cmp al, ch
     pop ax
     jne .ix
-    push ax
     push bx
-    and al, 7Fh
     mov bl, [st_bn]
     xor bh, bh
     shl bx, 1
@@ -3250,12 +3245,11 @@ st_bget:
     or bx, bx
     jz .iy
     sub bx, 8
-    cmp al, [st_bo + bx]
+    cmp ah, [st_bo + bx]
     jne .ic
     or sp, sp                   ; (ZF clear: chosen)
 .iy:
     pop bx
-    pop ax
 .ix:
     ret
 
@@ -3341,7 +3335,7 @@ st_tmk:     db 0FFh             ; (24.11) THE TALK'S MISSION: a slot, 0FFh none,
 st_tmst:    db 0                ;   an mstep (or a mission) taken,
 st_tgoto:   db RRTK_END         ;   a board's OFFER node,
 st_tmwhy:   db 0                ;   canmsn's grey
-ST_BELN     equ 32              ; (24.9) eligible headers at most: the pack's ENC_BOARDB (23.19.9)
+ST_BELN     equ 64              ; (24.9) eligible headers at most: the pack's ENC_BOARDB (23.19.9)
 ST_BROW     equ RRTK_BCELLS + 2 ; a label's bytes
 st_bok:     db 0                ; (24.9) THE BOARD drawn this talk,
 st_bk:      db 0FFh             ;   the pending offer (0FFh none),
@@ -3349,7 +3343,7 @@ st_bn:      db 0                ;   its offers,
 st_br:      db 0                ;   (st_bget: the row, the eligible,
 st_beln:    dw 0                ;   their count, a group's weight)
 st_bwt:     dw 0
-st_bel:     times 2 * ST_BELN db 0  ;   db the pool index | 80h CROSS, db its weight
+st_bel:     times 2 * ST_BELN db 0  ;   db 80h CROSS | its weight, db the pool index
 st_bo:      times 3 * 8 db 0    ;   db the pool index, ms_opay..ms_oord a row
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0

@@ -34,6 +34,11 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     table is full; NAV's ne_mfind fires a SITE step at its record's own live
     POI only, and ne_entry looks past the WHERE YOU HAVE BEEN bit while the
     record is KNOWN, not once it is VISITED;
+  * STN's BOARD (st_bget, st_tbrd) is Run.board on random stations - and
+    (23.19.9) on THE POOL with its two passes reversed, every mission
+    header at pool index 128 or past it, so the board's whole-byte index
+    is proved (before 23.19.9's amendment it offered other records in
+    their place: header 131 read as 3);
   * (23.19.10) THE CONTENT VERSION: NAV's ne_pkey is Run.content_fence
     on random logs, holds and keys - another pack's key (or 0, a save
     from before RR_ABI 159) ends every slot ABANDONED, clears
@@ -98,16 +103,27 @@ def mod(name, patch=None):
     return m
 
 
-def setup(m, gs, open_facs=False):
+def setup(m, gs, open_facs=False, back=False):
     """NEW RUN on gs into STATE, THE RUN'S RAM loaded -> (galaxy, model Run).
     open_facs: every MISSIONS header's MD_FACS 0 in the guest's RAM and the
     model's pool alike - the shipped content gives each faction ONE mission,
-    so a board is never more than a row and its groups go untested"""
+    so a board is never more than a row and its groups go untested. back:
+    (23.19.9's bound) THE POOL's two passes the other way round - every
+    other record first, then the MISSION records - in the guest's pool
+    table and the model's pool alike, so mission headers sit at pool index
+    128 and past it, as more missions will put them"""
     g, blk, _ = G.new_run(gs)
     m.poke(RUN, blk)
     m.poke(MLOG, bytes(M.MSN_BYTES))
     ld = E.ram_load(gs, g, RAW, least())
     img = bytearray(ld["image"])
+    if back:
+        pt = struct.unpack_from("<H", img, 10)[0] - E.RAM_BASE      # (the head's
+        nw = ([k for k, r in enumerate(ld["pool"]) if not E.msn_rec(r)]   # pool
+              + [k for k, r in enumerate(ld["pool"]) if E.msn_rec(r)])    # table)
+        rows = [bytes(img[pt + E.POOL_ROW * k:pt + E.POOL_ROW * (k + 1)]) for k in nw]
+        img[pt:pt + E.POOL_ROW * len(nw)] = b"".join(rows)
+        ld = dict(ld, pool=[ld["pool"][k] for k in nw])
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
     moved = False                       # (and one CROSS-SYSTEM header made
     for pi, r in enumerate(ld["pool"]):  # IN-SYSTEM: two in each group)
@@ -395,12 +411,13 @@ def boards(m, seeds, rnd):
     it into the log as Run.act, the giver's station the POI; the talk's end
     (st_tmend) puts NAV's descriptor back"""
     from unicorn.x86_const import UC_X86_REG_BX
-    bad, n, nb, taken, n3 = [], 0, 0, 0, 0
+    bad, n, nb, taken, n3, nhi = [], 0, 0, 0, 0, 0
     echk = RUN - K["RRST_RUN"] + K["RRST_NAV"] + K["RRNV_ECHK"]
     for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
         _addr(m, lab)
-    for gs, op in [(gs, op) for gs in seeds for op in (False, True)]:
-        g, run = setup(m, gs, op)
+    for gs, op, bk in [(gs, op, bk) for gs in seeds for op in (False, True)
+                       for bk in (False, True)]:
+        g, run = setup(m, gs, op, bk)
         m.near("ms_ram")
         hs = [pi for pi in run.headers() if run.header(pi)['givers'] & M.G_STATION]
         for _ in range(40):
@@ -432,16 +449,17 @@ def boards(m, seeds, rnd):
                 b = m.mine("st_bo", 24)[8 * r:8 * r + 8]
                 pay, v1 = struct.unpack("<HH", b[1:5])
                 got.append(dict(hdr=b[0], pay=pay, v1=v1, tnode=b[5], back=bool(b[6]), ord=b[7]))
-            rows = [m.mine("st_brow", 72)[24 * r:24 * r + 24].split(b"\0")[0].decode()
+            rows = [m.mine("st_brow", 72)[24 * r:24 * r + 24].split(b"\0")[0].decode("latin-1")
                     for r in range(nn)]
             wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in want]
             n += 1
             nb += len(want)
             n3 += len(want) == 3
+            nhi += sum(o["hdr"] >= 128 for o in want)
             if got != wk or rows != c["board_rows"]:
                 bad.append("%04X node %d poi %d fac %d dry %d jumps %d: guest %r %r rrmsn %r %r"
                            % (gs, node, poi, sfac, dry, jumps, got, rows, wk, c["board_rows"]))
-                return bad, n, nb, taken
+                return bad, n, nb, taken, nhi
             if not want:
                 continue
             nn = rnd.randrange(1, len(want) + 1)
@@ -458,7 +476,7 @@ def boards(m, seeds, rnd):
                 bad.append("%04X board %d: st_bk %d, V %d %d (%r), goto %d (%d), the chunk %s"
                            % (gs, nn, m.mine("st_bk", 1)[0], v0, v1, c["v"],
                               m.mine("st_tgoto", 1)[0], hdr["node"], m.st(echk, 6).hex()))
-                return bad, n, nb, taken
+                return bad, n, nb, taken, nhi
             if run.cond(c, "canmsn", [0]):
                 run.act(c, "mission", [0])
                 m.mu.reg_write(UC_X86_REG_BX, 0)
@@ -467,15 +485,18 @@ def boards(m, seeds, rnd):
                 if m.st(MLOG, 80) != bytes(run.m):
                     bad.append("%04X mission 0: guest %s rrmsn %s" % (
                         gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
-                    return bad, n, nb, taken
+                    return bad, n, nb, taken, nhi
             put(m, "st_tmst", [1])
             m.near("st_tmend")
             if m.st(echk, 6) != b"\x11\x22\x33\x44\x55\x66":
                 bad.append("%04X: the talk's end left NAV's chunk %s" % (gs, m.st(echk, 6).hex()))
-                return bad, n, nb, taken
+                return bad, n, nb, taken, nhi
     if not n3:                                  # (the groups need a full board)
         bad.append("no board of three rows: the groups went untested")
-    return bad, n, nb, taken
+    if not nhi:                                 # (23.19.9: a full byte's index)
+        bad.append("no offer of a header at pool index 128 or past it: the board's "
+                   "index byte went untested")
+    return bad, n, nb, taken, nhi
 
 
 def gone(nav, seeds, rnd):
@@ -749,10 +770,11 @@ def main():
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
     check(not bad and nt, "%d canmsn, %d missions taken: STN's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
-    bad, n, nb, nt = boards(tlk, seeds, random.Random(249))
-    check(not bad and nb and nt, "%d boards, %d offers, %d taken: STN's st_bget is Run.board (the "
-          "rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
-          "st_tmend the chunk back" % (n, nb, nt), "24.9: " + "; ".join(bad))
+    bad, n, nb, nt, nhi = boards(tlk, seeds, random.Random(249))
+    check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
+          "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "
+          "(the rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
+          "st_tmend the chunk back" % (n, nb, nhi, nt), "24.9: " + "; ".join(bad))
     bad, n = fulls(tlk, seeds)
     check(not bad and n, "%d MISSION SITE offers: none with the site table full (NO PLACE FOR "
           "IT), as Run.offer" % n, "24.4.5: " + "; ".join(bad))
@@ -797,7 +819,7 @@ def main():
           "the lanes are not tested - the row cannot fail")
     j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
     red = mod("rrstn", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
-    rb, _, _, _ = boards(red, seeds[:2], random.Random(249))
+    rb = boards(red, seeds[:2], random.Random(249))[0]
     check(bool(rb), "RED ARM: the board's rows 1-2 drawn from the IN-SYSTEM group, the boards differ",
           "the board's groups are not tested - the row cannot fail")
     # (24.4.5) the MISSION SITES' red arms
