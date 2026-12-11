@@ -5,9 +5,17 @@ being beaten by a parked ship and fights must run about a minute early,
 today's length mid-game and longer at the end; jump fuel becomes scarce
 units, a lane costing 1-3, ships starting empty, stations selling 1-2 that
 never restock, the first system always a source, and STRANDING (with
-DEATH) the only failure; trade goods get a ROLE at each station with
+DEATH) jump fuel's only failure; trade goods get a ROLE at each station with
 quantities and a need that recovers, and no in-system loop beats
 PRODUCES -> TRADES.
+
+The owner answered four of the five open questions the same day
+(binding, in 27.1.7-27.1.9 and 28.1.2): STRANDING is *"jump fuel for sale
+in the system and an unvisited POI, or not yet stranded"* and fuel is
+never sold on credit; ADRIFT (17.8.2) stays as built - running out of
+SUBSPACE fuel is not stranding; the price scale is the balance pass's;
+and a station that neither produces, resells nor demands a good TRADES
+it (no "no role"). Question 4 stays open.
 
 The contract is docs/REGULUS-SPEC.md **26** (combat), **27** (jump fuel),
 **28** (trade) and **29** (how they meet and the order). **Everything
@@ -40,8 +48,9 @@ after the last wave, then `test-full` once.
       percentile, WON/LOST/ESCAPED, damage taken, AI states (26.5).
 - [ ] The BASELINE table at `RR_SIMVER` 57, written into 26.1 in place of
       the scratch probe.
-- [ ] `HUMAN_K` calibrated from two fights the owner times (or flies with
-      F9 recording) and the bot's on the same matchups and seeds.
+- [ ] `HUMAN_K` calibrated from the owner's recordings (F9; the owner
+      makes them - open question 4) and the bot's on the same matchups
+      and seeds.
 - [ ] `ttk --check` against `TTK_TARGET`, with `AIT_RULE` off as its red
       arm - which must FAIL at MID and up (the exploit, today).
 - Rows: `t_regulus_sim` (host). Moves no guest byte.
@@ -107,15 +116,18 @@ after the last wave, then `test-full` once.
       nothing sold.
 - [ ] The generator's flags and REPAIR in NAV's `rrgalg.inc`; the forced
       FUEL CACHE in `rrsite`; GEN's byte 15 from the flags.
-- [ ] STRANDED = (F) and (S) and (K), tested at the arrival and after a
-      DOCK or a TALK; the arrival NOTE `BUY FUEL HERE: TANK LOW`; SOLD ON
-      CREDIT as a debt (27.7 - after the owner's answer to question 1).
+- [ ] STRANDED = (F) AND NOT ((S AND P) OR A) - the tank short of every
+      lane out, and not both fuel for sale here and an unvisited POI
+      (`RRRN_VMAP`'s BEEN-AT word against the POI count), nor enough
+      buyable here now (27.7); tested at the arrival, after a DOCK or a
+      TALK, and when `si_tick` sets the last clear BEEN-AT bit; the
+      arrival NOTE `BUY FUEL HERE: TANK LOW`. No sale on credit.
 - [ ] The gate page's `IT TAKES c JUMP FUEL OF YOUR n.`; the map's top
       line `JUMP FUEL n`; the WAY line's cheapest-fuel route.
 - [ ] REGULUS.SAV v16; `RR_SIMVER`, `RR_ABI`, `GENVER`, `GALVER` +1;
       every `gen-`, `lane-`, `fuel-` recording re-made.
 - [ ] `make regulus`: NAV, SCR, STN, SHL growth in bytes against their
-      idle (estimates: NAV ~+530 of 622, SCR ~+120, STN ~+95, SHL ~0).
+      idle (estimates: NAV ~+485 of 622, SCR ~+120, STN ~+15, SHL ~+40).
 - Rows to name: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_gal`,
   `t_regulus_ship`, `t_regulus_talk`, `regulus-site-exact`,
   `regulus-gen-exact`, `regulus-hold-exact` (STN's REFUEL), `regulus-gal-exact`,
@@ -125,17 +137,14 @@ after the last wave, then `test-full` once.
   `regulus-slots`, `regulus-result-scene`, `regulus-enc-exact`,
   `t_regulus_budget`, `regulusmega`.
 
-## Wave B2 - the map's digits, TOWED, the content
+## Wave B2 - the map's digits, the content
 
 - [ ] The digits on the galaxy map: small font (CGA, mode 0Dh), 8x8
       (Hercules), opaque, the lane's ink, the warning ink past the tank,
       drawn between the lanes and the names; a step redraws its two.
       Looked at on all three adapters, the lone Hercules (1bpp) first.
-- [ ] TOWED in place of ADRIFT (27.9 - after the owner's answer to
-      question 2); `sh_rend` 4 retired.
 - [ ] The content's JFUEL amounts as B0 re-read them, shipped.
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
-  `regulus-gal-mapx`, `regulus-fuel-events`, `regulus-result-scene`,
   `regulus-enc-fifty`, `regulus-talk`.
 
 ## Wave C0 - trade on the host
@@ -155,11 +164,13 @@ after the last wave, then `test-full` once.
 - [ ] The price engine in SCR behind an export row STN far-calls; rule 2
       confirmed (SCR resident whenever STN runs).
 - [ ] STN's market: stock left, the cap's `NOT BUYING`, the role's words,
-      the DEMANDS bid falling as it is sold to; the records written.
+      the DEMANDS bid falling as it is sold to; every good in one of the
+      four roles at every market (TRADES the default, 28.1.2); the
+      records written.
 - [ ] `run_trade` (64) and `run_mkind` (32) in the RUN block's saved part
       (734 -> 830); NAV stamps the kinds with the key; REGULUS.SAV v17;
       `RR_ABI` +1.
-- [ ] `make regulus`: SCR (estimate ~+920: M3 28 -> 29KB), STN (~+340, its
+- [ ] `make regulus`: SCR (estimate ~+900: M3 28 -> 29KB), STN (~+340, its
       segment 57.1 -> ~57.5KB of 64), NAV (~+30) in bytes.
 - Rows to name: `t_regulus_ship`, `regulus-dock`, `regulus-hold`,
   `regulus-hold-exact`, `regulus-intel`, `regulus-run-save`,
@@ -176,20 +187,10 @@ after the last wave, then `test-full` once.
 
 ## Open questions for the owner
 
-1. **A poor player at a stocked station**: credits stay out of the
-   STRANDED test (27.7). Accept SOLD ON CREDIT - the units for the
-   cheapest lane sold as a debt to the station's faction (20.16's debt) -
-   or count "cannot pay" as stranded?
-2. **ADRIFT**: "the only two failures" retires the subspace DRIFT's
-   ending (17.8.2). TOWED to the nearest station for a fee (27.9), or
-   another outcome?
-3. **The scale of scarcity**: with lanes at 1-3 the cheapest way to
-   REGULUS is ~16.6 units over ~9 lanes, and a selling station holds 1-2 -
-   so a run buys at nearly every system on its way (~1,500 CR at 90 CR a
-   unit). Is "a fuel stop in most systems, at a price" the intended
-   scarcity, or should lanes lean cheaper (`LCOST_L1` up) or content grant
-   more?
-4. **`HUMAN_K`**: two timed fights (or F9 recordings) to turn the bot's
-   seconds into yours (26.5).
-5. **A trade good with no role at a station**: bought at 50% (proposed) or
-   not bought at all?
+Questions 1, 2, 3 and 5 are answered (2026-12-11) and their answers are in
+the contract: 27.1.7-27.1.8 and 27.7 (STRANDING, no debt for fuel), 27.1.6
+and 27.9 (ADRIFT unchanged), 27.1.9 and 29.1 (the price scale is the
+balance pass's), 28.1.2 and 28.4 (TRADES is the default role).
+
+4. **`HUMAN_K`**: the owner will make recordings (F9) to turn the bot's
+   seconds into theirs (26.5).

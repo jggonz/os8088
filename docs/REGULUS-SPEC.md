@@ -12838,8 +12838,6 @@ row `regulus-fuel` (MartyPC, three adapters).
 
 ### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 51, `RR_ABI` 128; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
 
-*Amended by 27.9 (PLANNED, not built): DRIFT no longer ends the run - TOWED to the nearest station; ADRIFT is never written.*
-
 The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
 2026-12-09: *"The 'you can make it to a station and other places are
 refused' was a stopgap until we got the 4 fuel events in (places should
@@ -17583,7 +17581,7 @@ the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
 
 ### 18.20.1 Jump fuel: the lane's cost, the refusal and STRANDED (the fuel wave F1, `RR_ABI` 77; normative: `rrnav.nav_tick`'s lane, `stranded`, `rrship.sys_stocks`, `rrgal.node_info`, `gate_dock_text`)
 
-*Amended by 27.3 and 27.7 (PLANNED, not built): a lane costs `lane_cost` 1-3, and STRANDED is three conditions - the tank short of every lane out, no stock left, no content source left - tested at the arrival and after a dock or a talk.*
+*Amended by 27.3 and 27.7 (PLANNED, not built): a lane costs `lane_cost` 1-3, and STRANDED is the owner's rule - the tank short of every lane out, and not both jump fuel for sale in the system and an unvisited POI, nor enough fuel buyable here now - tested at the arrival, after a dock or a talk, and when the last unvisited POI is reached. No fuel is sold on credit.*
 
 **A lane costs `LANE_FUEL` (10) of the jump tank, at its entry**: NAV's tick
 that takes the request (`nv_t_lane0`) - with the tanks counting (17.8.1) -
@@ -30566,7 +30564,7 @@ hull and shield points lost, and the AI states' shares. **Human seconds**:
 the bot is faster than a person - the probe's tier-0 fights are 47-107 s
 against the owner's 105-210 s - so targets are written in human seconds
 and divided by `HUMAN_K` (*proposed* 1.6, a placeholder): A0 calibrates it
-once from two fights the owner times (or flies with F9 recording on) and
+once from recordings the owner makes (F9; the plan's open question 4) and
 the bot flies on the same matchups and seeds.
 
 **THE ACCEPTANCE TABLE** (`TTK_TARGET`, human seconds; *proposed*):
@@ -30664,9 +30662,11 @@ Each is already a field somewhere, so each is a number, not a wave:
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_check`; `rrnav.stranded`; `rrship.FUEL`)
 
 **Status: PLANNED (2026-12-11).** The owner's decisions are BINDING and
-listed first (27.1); the rest is a proposal for review. It amends 13.3.2,
-17.8.1, 17.8.2, 18.20.1, 19.18.10 and 21.10 where marked there. Waves
-B0-B3 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
+listed first (27.1), with the owner's answers to the plan's questions of
+the same day; the rest is a proposal for review. It amends 13.3.2,
+17.8.1, 18.20.1, 19.18.10 and 21.10 where marked there (17.8.2, ADRIFT,
+is unchanged: 27.9). Waves
+B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
 
 ### 27.1 The owner's decisions (binding)
 
@@ -30677,9 +30677,25 @@ B0-B3 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
 4. A station that sells jump fuel stocks **1, at most 2**, at a much higher
    price, and **never restocks**.
 5. The FIRST system ALWAYS has a jump-fuel source.
-6. A run is completable, and failure is allowed: the ONLY two failures are
-   **DEATH** and **STRANDING** - no jump fuel and no way to get any (jump
-   fuel only, never subspace fuel). Stranding ENDS the run.
+6. A run is completable, and failure is allowed: JUMP fuel's two failure
+   modes are **DEATH** and **STRANDING** - no jump fuel and no way to get
+   any. Stranding ENDS the run. Running out of SUBSPACE fuel is not
+   stranding: it starts the subspace event (17.8.2), one outcome of which
+   is ADRIFT - the existing outcome, kept exactly as designed and built
+   (27.9).
+7. **STRANDING's rule** (the owner's answer, 2026-12-11): *if there is
+   jump fuel for sale in the system and any unvisited POI, the player is
+   not yet stranded; otherwise they are* - given the tank is short of
+   every lane out. 27.7 is its exact form.
+8. **No debt for fuel** (the owner's answer, 2026-12-11): fuel is never
+   sold on credit. The run's existing debt (20.16.3) is "pay credits at
+   station x" - in effect "do not go to x" - and no new interface is
+   added for fuel.
+9. **The price scale is the balance pass's** (the owner's answer,
+   2026-12-11): ~1,500 CR of fuel over a route is *"one good encounter
+   that gives a 2,000 CR utility you sell at 75%"*; even 90 CR a unit is
+   trivially cheap. Every starting value below is a placeholder, set in
+   the balance pass against the whole credit economy.
 
 ### 27.2 What is true today (as built)
 
@@ -30704,9 +30720,10 @@ B0-B3 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
   `rrfuel.inc`'s `fu_sys`): at a lane's ARRIVAL, the tank short of a lane
   and no station of the system with stock left - credits do not enter it;
   SHL ends the run (`sh_rend` 3, slot state STRANDED 6, paid as a death).
-- **A third failure exists**: ADRIFT (17.8.2) - the subspace roll's DRIFT
-  ends the run (`sh_rend` 4, slot state 7). It is SUBSPACE fuel's, which
-  27.1.6 rules out (27.9).
+- **ADRIFT exists** (17.8.2) - the subspace roll's DRIFT ends the run
+  (`sh_rend` 4, slot state 7). It is SUBSPACE fuel's, not jump fuel's, so
+  it is neither of 27.1.6's two jump-fuel failures: it is the subspace
+  event's existing outcome, and it is kept (27.9).
 - **Content grants jump fuel - confirmed**: `rrtalk`'s resource `JFUEL`
   (`R_JFUEL` 0FEh) with `give`, `need`/`has`, `take` and `lose`, counted in
   LANES (`JF_LANE` 10: `give JFUEL 2` adds 20 units); `givefuel` /
@@ -30815,6 +30832,10 @@ cells.
   low nibble is UNITS SOLD (0..15: room to spare).
 - **The price**: `price_j` *proposed* **90 CR a unit** at the level (today
   5) - a 2-unit lane 180 CR against today's 50; REFUEL's step a unit.
+  **A placeholder** (27.1.9): the balance pass sets fuel's price against
+  the whole credit economy - kills, pods, salvage, missions and the 75%
+  resale of items (one good encounter's 2,000 CR utility sold is ~1,500
+  CR, about a whole route's fuel at 90).
 - **Never restocks - and the rotation**: a station's sold count lives in
   its run record; a 37th station dealt with drops the OLDEST record
   (19.18.10), giving that station its stock back. *Proposed rule*: the
@@ -30849,7 +30870,7 @@ for it - a system's generation is 71-205 ms on the 8088,
 **The node's two flags**, in the galaxy cache's spare bits (the node
 record's byte 2 is `tier | sec2 << 4`; bits 3 and 7 are unused today):
 `NF_JFUEL` (bit 3) - a FUEL NODE: its first station stocks, at least 1;
-`NF_JCACHE` (bit 7) - the node has a FUEL CACHE site (`K_FUEL`, 22) whose
+`NF_JCACHE` (bit 7) - the node has a GUARANTEED FUEL CACHE site (`K_FUEL`, 22) whose
 take is `jcache` (*proposed* 2) units, placed by `rrsite.node_sites` as its
 first site. The cache is regenerated at CONTINUE with the galaxy: **no
 save bytes**.
@@ -30861,56 +30882,71 @@ search over at most 32 nodes, ties by fewer lanes, then by lower node
 index); walk it with a tank `t` = 0 counting only GUARANTEED units (a fuel
 node's 1, the home's 2, a cache's `jcache`); before each lane of cost `c`
 short by `k = c - t > 0`: `k` = 1 sets `NF_JFUEL` on that node, `k` = 2
-`NF_JCACHE`, `k` = 3 both (a node already flagged counts what it gives);
-`t` then less `c`, at most the WREN's 4. One pass; the flags only ever go
+or 3 sets both (1 + `jcache` 2 = 3; a node already flagged counts what it
+gives); `t` then less `c`, at most the WREN's 4. **A guaranteed cache
+never stands alone**: 27.7 strands an empty tank in a node with no fuel
+for sale whatever its POIs hold, so the repair puts a seller beside every
+cache it places. One pass; the flags only ever go
 up. **Its price on the guest**: NAV's galaxy generator (`rrgalg.inc`)
 ~250 bytes (the search, the walk, the flags), at NEW RUN and CONTINUE
 only.
 
 **Credits are not part of the guarantee** - the fuel a path needs costs
 about 16.6 x 90 CR (27.3) and a run earns it on its way or does not
-(27.1.6: failure is allowed). 27.8's host check measures the economic
-half.
+(27.1.6: failure is allowed); the owner reads that sum as about one good
+encounter's resale (27.1.9), and the balance pass sets it. 27.8's host
+check measures the economic half.
 
 ### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
 
-**A run is STRANDED at node `n`** when all three hold:
+**The owner's rule** (27.1.7): *if there is jump fuel for sale in the
+system and any unvisited POI, the player is not yet stranded; otherwise
+they are* - given the tank is short of every lane out. Exactly:
+
+**A run is STRANDED at node `n`** when **(F) AND NOT ((S AND P) OR A)**:
 
 - **(F) the tank is short of every lane out**: `jfuel < cmin(n)`, the
   least `lane_cost` of `n`'s lanes (with `LCOST_BH` if adopted);
-- **(S) no station of `n` has stock left**: every station's stock (27.5)
-  at most its units sold - today's `fu_sys`, unchanged in shape;
-- **(K) no CONTENT SOURCE is left in `n`**: no FUEL CACHE site of `n` in a
-  state other than WORKED (`run_sites`' 2-bit states, the digest
-  `run_sdig`'s kinds - NAV has both), and no MISSION in the log (24.3)
-  whose CURRENT step is at `n` and pays `JFUEL` (a step flag the mission
-  compiler sets from its talk's `give JFUEL`: `rrmsn`, ~0 guest bytes if a
-  bit is spare in the step record, else the slot's flags). Arrival
-  ENCOUNTERS are a roll, not a source, and are not counted.
+- **(S) some station of `n` still has jump-fuel stock**: a station's
+  stock (27.5) above its units sold - today's `fu_sys`, unchanged in
+  shape;
+- **(P) some POI of `n` is unvisited**: `n`'s word in `RRRN_VMAP`
+  (17.12.1.4's BEEN-AT bits, a bit a POI, written by NAV's `si_tick` and
+  saved) is not `(1 << npoi) - 1`, `npoi` the system record's POI count
+  (17.2's head) - one load, one mask, one compare; nothing new is kept;
+- **(A) the player can buy enough here, now**: `u = cmin(n) - jfuel`
+  (1 to 3) units are left at one station of `n` and the bank holds `u x
+  price_j`. This is the natural reading of the rule rather than an
+  addition to it: a player who can pay for the lane at a station they are
+  at is not stranded, they buy and jump. (A) implies (S), so the test is
+  also **(F) AND NOT (S AND (P OR A))**.
 
-**Credits do not enter it** (today's rule, kept): a station with stock is
-a source while the player can earn - interceptions leave loot and pods,
-belts and wrecks salvage, the hold and the fitted arms sell (75%). The one
-case that would otherwise be a dead end - stock here, a tank short, and
-nothing left to sell - is closed by **SOLD ON CREDIT** (*proposed*):
-under (F) with stock here and the bank short of the units the cheapest
-lane needs, REFUEL sells those units as a DEBT to the station's faction
-(the run's existing debt, `run_talkx`, 20.16), refused only when a debt is
-already owed. *(Open question 1.)*
+**Credits enter only through (A).** An unvisited POI is where a run can
+still earn (a site, a wreck, a station's board, a sale) or be given fuel;
+once every POI of the system has been BEEN AT and the bank cannot pay,
+stock left in the system no longer keeps the run alive. **No fuel is sold
+on credit** (27.1.8): the run's debt (20.16.3) is a station's bill, not a
+way to buy. **Content is not a condition**: a FUEL CACHE, a mission's
+`give JFUEL` or an encounter is a way to fill the tank, not a reason the
+run is not stranded - so an unvisited cache in a node with NO fuel for
+sale does not hold off (F) (27.6's repair therefore never places a
+guaranteed cache without a seller), and an arrival ENCOUNTER is a roll.
 
-**When it is tested** - each time a source can have gone: at a lane's
-ARRIVAL (today's place, after `fu_stamp`), and on the first SYSTEM tick
-after a DOCK or a TALK (where a station sold its last unit or a cache was
-taken) - NAV's `nv_strand` called from both (`NVF_RETEST`, set by the mode
-change; ~30 bytes). Stranded: today's ending stands - `NVF_STRAND`, SHL's
-`sh_rend` 3, RESULT's head `STRANDED`, the line `NO JUMP FUEL AT <node>
-JUMPS n`, slot state STRANDED (6), paid as a death; the DARK GATE scene
-(18.22.2).
+**When it is tested** - each time (S), (P) or (A) can have changed: at a
+lane's ARRIVAL (today's place, after `fu_stamp` and the arrival's
+`si_tick`, so the arrival POI is already BEEN AT); on the first SYSTEM
+tick after a DOCK or a TALK (a unit or the last unit sold, credits spent
+or earned); and on the tick `si_tick` sets a BEEN-AT bit that was clear
+(the last unvisited POI reached) - NAV's `nv_strand` called from each
+(`NVF_RETEST`, set by the mode change and by `si_tick`'s new bit; ~40
+bytes). Stranded: today's ending stands - `NVF_STRAND`, SHL's `sh_rend`
+3, RESULT's head `STRANDED`, the line `NO JUMP FUEL AT <node> JUMPS n`,
+slot state STRANDED (6), paid as a death; the DARK GATE scene (18.22.2).
 
 **What warns before it**: the galaxy map's digits in the warning ink
 (27.4); the gate's page; `RRFU_JLOW`; and a NOTE at the arrival when (F)
-holds but (S) or (K) does not: `BUY FUEL HERE: TANK LOW` (19 cells at
-most, `RF_TEXT_MAX`).
+holds and (S) does: `BUY FUEL HERE: TANK LOW` (19 cells at most,
+`RF_TEXT_MAX`).
 
 ### 27.8 THE HOST CHECKS (PLANNED; `rrgal.py fuelcheck`)
 
@@ -30921,8 +30957,9 @@ most, `RF_TEXT_MAX`).
   on a counted share of galaxies.
 - **Economic (a measured rate, the owner's to set)**: `economy_table`
   gains the policy `minimal` - the starter credits of each background,
-  the fuel-cheapest way, buys every unit it passes (on credit by 27.7's
-  rule), sells every pod and kill drop, takes a board mission in a system
+  the fuel-cheapest way, buys every unit it passes and can pay for (no
+  credit, 27.1.8), visits a system's POIs before it is stranded there
+  (27.7's (P)), sells every pod and kill drop, takes a board mission in a system
   when its pay covers a lane's fuel - and reports per class: REGULUS
   reached, STRANDED, DEAD (a fight's odds from 26's tables by band), the
   credits spent on fuel, and how often a rotated-out station was met
@@ -30932,16 +30969,14 @@ most, `RF_TEXT_MAX`).
 - **Content**: `rrtalk`'s `--check` holds every `give JFUEL n` to `n <=
   JF_GRANT_MAX` (*proposed* 3).
 
-### 27.9 ADRIFT and the subspace roll (PLANNED; amends 17.8.2)
+### 27.9 ADRIFT and the subspace roll (UNCHANGED)
 
-27.1.6 makes subspace fuel never a failure, so ADRIFT stops ending a run:
-**DRIFT becomes TOWED** (*proposed*): the same beat (`LOST IN SUBSPACE`),
-then the run is placed DOCKED at the system's nearest station (the
-record's first station when none is nearer), charged `tow_fee`
-(*proposed* 100 CR at the level, a debt when the bank is short), the
-subspace tank filled to `tow_fill` (a quarter). The slot state ADRIFT (7)
-stays in the fence for old slots and is never written; `sh_rend` 4 and
-`RRRNF_ADRIFT` retire. *(Open question 2.)*
+**17.8.2 stands exactly as designed and built** (the owner's answer,
+2026-12-11). Running out of SUBSPACE fuel is not stranding: it starts the
+subspace event, and one of its outcomes is ADRIFT, which ends the run as
+it does today (`sh_rend` 4, slot state ADRIFT 7, `RRRNF_ADRIFT`). 27.1.6's
+two failure modes are JUMP fuel's; ADRIFT is the subspace event's existing
+outcome, kept. No knob, byte or version of this section's.
 
 ### 27.10 The knobs (`rrship.FUEL`, `rrgal`; all host-side)
 
@@ -30958,20 +30993,24 @@ stays in the fence for old slots and is never written; `sh_rend` 4 and
 | `jstock2` (a fuel node's other stations) | (system odds 64..204, 21.10) | 96 |
 | `jnode_odds[class]` | - | 48 64 80 96 112 128 144 160 |
 | `jcache` (a FUEL CACHE's units) | `give JFUEL 2` = 20 units | 2 |
-| `price_j` CR a unit | 5 | 90 |
-| `tow_fee`, `tow_fill` | (ADRIFT ends the run) | 100 CR, 1/4 |
+| `price_j` CR a unit | 5 | 90 (placeholder: the balance pass, 27.1.9) |
 | `GF_MIN` (the economic check) | - | 85% |
 | `LABEL_MIN` (digits placed) | - | 98% |
 | `JF_GRANT_MAX` | - | 3 |
+
+**Every proposed value is a starting value** (27.1.9): the balance pass
+sets `price_j`, the stock and the tanks against the whole credit economy -
+kills, pods, salvage, missions, trade (28) and the 75% resale of items -
+not against fuel alone.
 
 ### 27.11 What it costs, and what stays in lockstep (estimates)
 
 | module (slot, idle today) | what | bytes |
 |---|---|---|
-| NAV (M2, 622) | `lane_cost` at the lane's entry and for (F) ~60; `cmin` over the node's lanes ~50; (K) ~70; the retest ~30; `fuel_inst` and JLOW without `LANE_FUEL` ~-20; `fu_stock`'s new amounts ~0; the repair and the flags in `rrgalg.inc` ~250; `rrsite`'s forced cache ~30; TOWED in place of ADRIFT ~+40; `sr_make`'s drop ~25 | **~+530** - inside 622, barely; over it, M2 grows a KB. If it is tight, the repair's search can reuse `rrhops.inc`'s breadth-first walk with a three-bucket queue rather than a new search |
+| NAV (M2, 622) | `lane_cost` at the lane's entry and for (F) ~60; `cmin` over the node's lanes ~50; (P) the BEEN-AT word against the POI count's mask ~20 (in place of the retired (K)'s ~70); (A) the units short, a station's stock left and `u x price_j` against the bank ~30; the retest ~40 (the mode change's ~30 and `si_tick`'s new bit ~10); `fuel_inst` and JLOW without `LANE_FUEL` ~-20; `fu_stock`'s new amounts ~0; the repair and the flags in `rrgalg.inc` ~250; `rrsite`'s forced cache ~30; `sr_make`'s drop ~25 | **~+485** - inside 622 with ~135 to spare; over it, M2 grows a KB. If it is tight, the repair's search can reuse `rrhops.inc`'s breadth-first walk with a three-bucket queue rather than a new search |
 | SCR (M3, 625) | the digits and `lane_label` ~200; the WAY line's cheapest-cost route ~90; the top line and gate page words ~10; `sr_make` ~25 | **~+325** |
-| STN (M4, 945; its segment WATCHED at 57.1KB) | REFUEL in units (the step, `STN_LANEF` 1) ~0; SOLD ON CREDIT ~80; `rrtalk.inc`'s `JF_LANE` 1 (MULs gone) ~-10; `sr_make` ~25 | **~+95** |
-| SHL (M1, 540) | the empty start ~10; RESERVE CAN's `OP_JFUEL` ~30; ADRIFT's ending gone ~-40 | **~0** |
+| STN (M4, 945; its segment WATCHED at 57.1KB) | REFUEL in units (the step, `STN_LANEF` 1) ~0; `rrtalk.inc`'s `JF_LANE` 1 (MULs gone) ~-10; `sr_make` ~25 (no sale on credit, 27.1.8) | **~+15** |
+| SHL (M1, 540) | the empty start ~10; RESERVE CAN's `OP_JFUEL` ~30 (ADRIFT's ending stays, 27.9) | **~+40** |
 | FLT, VID | nothing (the pips' cells keep their meaning: a count against a count) | 0 |
 
 - **Save**: no new bytes; the ship record's `jfuel` and the station
@@ -31006,9 +31045,13 @@ where marked there. Waves C0-C2 of
    the flat buy-back (`STN_NUM['sell']` 75% of the station's own price).
 2. A TRADE GOOD (`ITF_GOODS`, the market's ten, `MKT_GOODS`) has a ROLE at
    each station: **PRODUCES** (the best price to buy, a larger stock),
-   **RESELLS** (produced nearby; the second-best to buy), **TRADES** (buys
-   slightly below market: a small profit from PRODUCES, break-even from
-   RESELLS), **DEMANDS** (the best price to sell to).
+   **RESELLS** (produced nearby; the second-best to buy), **TRADES** (sells
+   at market and buys slightly below: a small profit from PRODUCES,
+   break-even from RESELLS), **DEMANDS** (the best price to sell to).
+   **TRADES is the default** (the owner's answer, 2026-12-11: there is no
+   "no role"): a station that neither produces, resells nor demands a
+   good TRADES it - every station with a market has one of the four roles
+   for every good.
 3. **In-system profit never exceeds PRODUCES -> TRADES**: the generator
    never puts PRODUCES and DEMANDS (nor RESELLS and DEMANDS where that
    would exceed it) for one good in one system.
@@ -31061,10 +31104,12 @@ place in the market key, 0..2): for a good the node PRODUCES, RESELLS or
 DEMANDS, ONE station carries that role - the first (in key order) whose
 KIND fits (the PRODUCES role a WORKS or a FORT by the good's 19.18.16
 made-at set, DEMANDS a PORT; 28.6's `run_mkind`), else station `mix(sysseed,
-good) mod n`; every other station of the node is **TRADES** for that good
-under `t_odds` (*proposed* 160 /256) - EXCEPT in a node that DEMANDS it,
-where the others do not deal in it at all (rule 3, below). A good with no
-node role: each station TRADES it under `t_odds`, else none. **19.18.16's
+good) mod n`; every other station of the node is **TRADES** for that good,
+the default (28.1.2). A good with no node role: every station TRADES it.
+**In a node that DEMANDS a good**, its other stations still TRADE it (they
+buy at the TRADES bid) but hold **no stock** of it - a TRADES seller (ask
+100) beside a DEMANDS bid (125) would be 25 points in one system, past
+rule 3 (28.4). **19.18.16's
 `g2bias` retires into this** (its made-at and wanted-at sets become the
 KIND fits and `FAC_MAKES`/`FAC_WANTS`).
 
@@ -31078,17 +31123,20 @@ as today's, so the per-station spread stays and is small):
 |---|---|---|---|---|
 | PRODUCES | **70** | 45 | 20 + 0..7 (the draw's low bits) | none (it pays little) |
 | RESELLS | **85** | 55 | 10 | none |
-| TRADES | 100 | **84** | 4 | 12 |
+| TRADES (the default) | 100 | **84** | `STOCK_T` 4 (0 in a node that DEMANDS the good) | 12 |
 | DEMANDS | (not sold) | **125**, falling 5 a unit of NEED spent, to 90 | 0 | 10 |
-| no role | (not sold) | 50 | 0 | 6 |
+
+There is no fifth row: every station with a market holds every good in
+one of the four roles (28.1.2), so every good has a price to sell at
+everywhere and a price to buy at wherever its stock is above 0.
 
 **Rule 3, as arithmetic.** In one system the best in-system round trip is
 the greatest `BID(s2) - ASK(s1)` over its stations, s1 selling the good
 and s2 buying it. With the table, PRODUCES -> TRADES is 84 - 70 = **14
 points**; RESELLS -> TRADES 84 - 85 = -1 (break-even); TRADES -> TRADES
 -16; any SELLER -> DEMANDS 125 - 70..100 = 25-55 - which is why a DEMANDS
-node has no PRODUCES, no RESELLS and no other station SELLING the good
-(28.3). So the rule the generator keeps and the check holds is: **for
+node has no PRODUCES, no RESELLS and its TRADES stations hold no stock of
+the good (28.3): they buy it, at 84, and sell none. So the rule the generator keeps and the check holds is: **for
 every system and good, `max BID - min ASK` <= `BID_T - ASK_P` + `2 x
 vary_g`** (14 + 6 points at the variation's worst), computed on the
 actual prices, the level included (a system has one tier, so one level).
@@ -31102,7 +31150,8 @@ is 55 points at one level, more where the far system's tier is higher
 `net` > 0 the units SOLD to the station (its NEED spent, the cap's count),
 < 0 the units BOUGHT from it (its stock spent). Both RECOVER towards 0 by
 jumps: `eff = net` moved towards 0 by `renew` (*proposed* 2 a lane) for a
-sale and `restock` (PRODUCES 4, RESELLS 2, TRADES 1 a lane) for a buy,
+sale and `restock` (PRODUCES 4, RESELLS 2, TRADES 1 a lane, up to its
+`STOCK`; a TRADES station of a DEMANDS node, `STOCK` 0, has none) for a buy,
 times `run_jumps - stamp`. Stock left = `STOCK + min(0, eff)`; a DEMANDS
 bid = `125 - 5 x max(0, eff)` (to 90); a cap reached reads `NOT BUYING`.
 Jump fuel is NOT in this table - it never restocks (27.5).
@@ -31162,8 +31211,11 @@ refinery makes ALLOYS) is lost. The proposal keeps the flavour.
 
 - **Rule 3, exact**: over galaxies 1-2,000, every node with a market,
   every good: `max BID - min ASK` over its stations at most `BID_T - ASK_P
-  + 2 vary_g`; no node DEMANDS a good it PRODUCES or RESELLS. Red arm: a
-  generator without the exclusion must fail.
+  + 2 vary_g`; no node DEMANDS a good it PRODUCES or RESELLS; no station
+  of a DEMANDS node has stock of that good; every station with a market
+  has one of the four roles for every one of the ten goods. Red arms: a
+  generator without the exclusion, and one giving a DEMANDS node's TRADES
+  stations `STOCK_T`, must each fail.
 - **No loop pays**: the TRADER policy (`economy_table`'s `trade`: buy the
   best-margin good the INTEL it holds names, haul it, sell, never revisit
   within a jump) - its credits per lane, by band, inside
@@ -31182,13 +31234,13 @@ refinery makes ALLOYS) is lost. The proposal keeps the flavour.
 | knob | today | proposed |
 |---|---|---|
 | `sell` (not a trade good) | 75% | 75% (binding) |
-| `ROLE_PCT` ask / bid: P, R, T, D, none | (one ask, bid 75% of it) | 70/45, 85/55, 100/84, -/125 (floor 90, -5 a unit), -/50 |
+| `ROLE_PCT` ask / bid: P, R, T, D | (one ask, bid 75% of it) | 70/45, 85/55, 100/84, -/125 (floor 90, -5 a unit) |
 | `vary_g` | 12 (all items) | 3 (trade goods; 12 kept for the rest) |
-| `STOCK` P, R, T | unlimited | 20+0..7, 10, 4 |
-| `CAP` T, D, none | none | 12, 10, 6 |
+| `STOCK` P, R, T (`STOCK_T`) | unlimited | 20+0..7, 10, 4 (T: 0 in a node that DEMANDS the good) |
+| `CAP` T, D | none | 12, 10 |
 | `restock` P, R, T / `renew` (a lane) | - | 4, 2, 1 / 2 |
 | node PRODUCES / DEMANDS goods | (g2 sets) | 1-2 / 1-2 |
-| `t_odds` | (`goods` 176: stocked) | 160 |
+| `t_odds` (whether a station deals in a trade good) | (`goods` 176: stocked) | retired - every station TRADES by default (28.1.2); `goods` no longer decides a trade good |
 | `TR_N` | - | 16 |
 | `g2bias` | 20 | retired |
 | `TRADE_TARGET`, `TR_DROP_MAX` | - | 80-250 / 200-600 CR a lane, 5% |
@@ -31203,7 +31255,7 @@ line once learned.
 
 | module (slot, idle today) | what | bytes |
 |---|---|---|
-| SCR (M3, 625) | THE PRICE ENGINE - `node_econ`, `good_role`, the role prices, the record's effect (~800) - held ONCE, here, behind an export row STN far-calls (17.21.1's pattern), since SCR is in THE MODULE BLOCK whenever STN runs (C1 confirms rule 2); the intel page on ten goods and the roles' words ~120 | **~+920**: M3 grows a KB (28 -> 29KB) |
+| SCR (M3, 625) | THE PRICE ENGINE - `node_econ`, `good_role`, the role prices, the record's effect (~780: no "no role" row and no `t_odds` draw, ~-20) - held ONCE, here, behind an export row STN far-calls (17.21.1's pattern), since SCR is in THE MODULE BLOCK whenever STN runs (C1 confirms rule 2); the intel page on ten goods and the roles' words ~120 | **~+900**: M3 grows a KB (28 -> 29KB) |
 | STN (M4, 945; segment WATCHED at 57.1KB) | the market page: stock, cap, `NOT BUYING`, the role's words, the DEMANDS bid's redraw, the record's write ~400; `item_price`'s goods path through the engine ~-60 | **~+340**: inside its idle, 57.5KB of 64 |
 | NAV (M2) | `run_mkind`'s stamp ~30 | ~+30 |
 | (the alternative) | the engine as SHARED SOURCE in STN and SCR | +800 held twice (3.1's ratchet refuses the direction) - not proposed |
@@ -31228,20 +31280,27 @@ line once learned.
 - **A trade run costs jump fuel**: a lane is 1-3 units at 90 CR (27), so
   a haul pays only past `cost x price_j` a lane - `TRADE_TARGET` (28.8) is
   written net of it, and `economy_table` measures both together.
+- **Every price is the balance pass's** (27.1.9): the owner reads ~1,500
+  CR of fuel over a route as one good encounter's 2,000 CR utility sold
+  at 75%, so 90 CR a unit is cheap against the rest of the economy. The
+  pass sets fuel, the roles' prices (28.9) and item resale against one
+  another; no starting value in 26.6, 27.10 or 28.9 is a commitment.
 - **In-system work matters more when fuel is scarce**: a board mission, a
   salvage, a FUEL CACHE (27.6) are what keeps a poor run moving;
   `minimal` (27.8) takes them.
 - **The content batch may grant `JFUEL`** (27.2): every grant is in UNITS
-  after B1, at most `JF_GRANT_MAX`; a mission step that pays it is a
-  stranding source (27.7's K).
+  after B1, at most `JF_GRANT_MAX`. A grant fills the tank; it is not a
+  stranding condition (27.7 reads the stock, the unvisited POIs and the
+  bank, never content).
 - **Hooks left room for**: a PERK (`OP_JFUEL`: start with `perk_jfuel`);
   the CROWNS tank upgrade (`jcrown` a level, `run_perks`' fourth byte, the
   jump tank level - 0 until the meta-store); a HOLD upgrade (the PANNIER
   utility and WIDE HOLD perk exist: more cells is more per lane); a
   FACTION's standing on prices (28.9).
 - **Combat and fuel**: 26's harder late fights are where the fuel is
-  dearest (`level` 130%) - a death and a stranding stay the only two ends
-  (27.1.6).
+  dearest (`level` 130%) - a death and a stranding stay jump fuel's two
+  failure modes (27.1.6), beside the subspace event's existing ADRIFT
+  (27.9, unchanged).
 
 ### 29.2 The order and its bytes
 
@@ -31251,10 +31310,10 @@ line once learned.
 | A1 | `AIT`, pressure, commitment, turn-back, the park answers | B1 | FLT ~+550-600 (W1 24 -> 25KB) | - | `RR_SIMVER` +1, `RR_ABI` +1 |
 | A2 | `TIER_SCALE` and the first rebalance to the acceptance table | B2 | FLT ~+20 | - | `RR_SIMVER` +1 |
 | B0 | `lane_cost`, the node flags, `fuel_repair`, `fuelcheck`, `lane_label` (host) | A0 | host only | - | - |
-| B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(K) and SOLD ON CREDIT | A1 | NAV ~+530, SCR ~+120, STN ~+95, SHL ~0 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
-| B2 | the map's digits, the way line, TOWED in place of ADRIFT, the content's grants re-read in units | A2 | SCR ~+200, NAV ~+40 | - | `RR_ABI` +1 if a link cell moves |
+| B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(P)(A) | A1 | NAV ~+485, SCR ~+120, STN ~+15, SHL ~+40 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
+| B2 | the map's digits, the way line, the content's grants re-read in units | A2 | SCR ~+200 | - | `RR_ABI` +1 if a link cell moves |
 | C0 | roles, prices, records, `tradecheck` (host) | after B0 | host only | - | - |
-| C1 | the engine in SCR, the market page, the records, `run_mkind` | after B1 | SCR ~+920 (M3 28 -> 29KB), STN ~+340, NAV ~+30 | v17 (+96 bytes) | `RR_ABI` +1 |
+| C1 | the engine in SCR, the market page, the records, `run_mkind` | after B1 | SCR ~+900 (M3 28 -> 29KB), STN ~+340, NAV ~+30 | v17 (+96 bytes) | `RR_ABI` +1 |
 | C2 | INTEL on roles, the detail panel's words, the balance pass | - | SCR ~+50, STN ~+40 | - | - |
 
 The slots that grow a KB each cost the launch claim that KB of its 26KB
