@@ -374,7 +374,11 @@ def walk(place=None):
                             path.append(run.m[k * M.ML_SIZE + M.ML_TNODE])
                         n += 1
                         back = [x for i, x in enumerate(path) if x in path[:i] and x != path[i - 1]]
-                        if (back or len(set(path)) > M.MAX_SYSTEMS) and len(bad) < 4:
+                        # (24.4.1.2) a MOVE never to REGULUS, never past MOVE_MAX lanes
+                        # (a giver AT REGULUS - every node is walked - stays `here`)
+                        far = [x for i, x in enumerate(path[1:]) if x != path[i] and (
+                               x == g['regulus'] or M.hops(g, path[i])[x] > M.MOVE_MAX)]
+                        if (back or far or len(set(path)) > M.MAX_SYSTEMS) and len(bad) < 4:
                             bad.append((seed, M.name_of(_names[allp[pi]['set']],
                                                          _hk[pi]), path))
         return n, bad
@@ -392,7 +396,8 @@ for _pi, (sid, r) in enumerate(_front()):
         _kk[sid] = _hk[_pi] + 1
 nw, bad = walk()
 check(nw > 1000 and not bad, "%d routes walked over 4 galaxies, every one a forward path of at "
-      "most %d systems: %r" % (nw, M.MAX_SYSTEMS, bad))
+      "most %d systems, never REGULUS, no move past %d lanes: %r"
+      % (nw, M.MAX_SYSTEMS, M.MOVE_MAX, bad))
 
 
 # RED ARM: the placement as it was (the giver's node a candidate) - CUTTER 9's
@@ -406,4 +411,37 @@ _keep_place = M.place
 _nw, bad = walk(_old_place)
 print("t_regulus_msn: %d forward routes; the old placement: %r" % (nw, bad[:2]))
 check(bad, "RED ARM: the giver's node a candidate again - a route goes back (%r)" % bad[:1])
+
+
+# RED ARM (24.4.1.2): the candidates as they were before 2026-12-11 - REGULUS
+# and any distance a candidate - and the owner's report comes back: a board
+# mission's `faction`/`rival`/`near` step on REGULUS, or many lanes ahead
+def _far_place(g, where, origin, giver, gfac, h, d, d2):
+    rel, arg = where >> 5, where & 31
+    if rel not in M.MOVES:
+        return _keep_place(g, where, origin, giver, gfac, h, d, d2)
+    dist, dep, n = M.hops(g, origin), M.depth(g), len(g['nodes'])
+    if rel == M.W_NEAR:
+        cand = [i for i in range(n) if 1 <= dist[i] <= arg]
+    else:
+        f = arg if rel == M.W_FACTION else M.rival_of(h, gfac)
+        cand = [i for i in range(n) if i != origin and g['nodes'][i]['faction'] == f]
+    cand = [i for i in cand if i != giver]
+    if not cand:
+        return None
+    back = [i for i in cand if dep[i] > dep[origin]]
+    fwd = [i for i in cand if dep[i] <= dep[origin]]
+    pick, isback = (back, True) if (d < M.BACK_P and back) or not fwd else (fwd, False)
+    if rel == M.W_NEAR:
+        return pick[(d2 * len(pick)) >> 8], isback
+    return min(pick, key=lambda i: (dist[i], i)), isback
+
+
+_nw, bad = walk(_far_place)
+print("t_regulus_msn: the old candidates: %r" % bad[:2])
+check(bad, "RED ARM: REGULUS and any distance candidates again - a route lands on REGULUS "
+      "or runs far ahead (%r)" % bad[:1])
+# ...and the pack refuses a `near` past the cap
+check(any('24.4.1.2' in b for b in M._route('X', [dict(where=M.W_NEAR << 5 | (M.MOVE_MAX + 1))])),
+      "a `near %d` refused by the pack" % (M.MOVE_MAX + 1))
 done("t_regulus_msn")

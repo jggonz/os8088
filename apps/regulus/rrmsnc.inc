@@ -543,14 +543,16 @@ ms_inlog:
 ; lanes from the origin; FACTION and RIVAL: held by [ms_arg], not the
 ; origin) and never the giver's node [ms_giv] (24.4.1 FORWARD ONLY: a
 ; mission's systems are a path, so a draw is never one it has been in -
-; the origin and the giver's are the two it can have), AH = 1 BACKWARD
-; (deeper than the origin: 24.4.1). Keeps all but AX
+; the origin and the giver's are the two it can have), never REGULUS
+; (depth 0) and never past MS_MOVEMAX lanes (24.4.1.2: 0FFh, no way, is
+; past it too), AH = 1 BACKWARD (deeper than the origin: 24.4.1). Keeps
+; all but AX
 ms_cand:
     cmp bl, [ms_giv]
     je .no
     mov al, [in_dist + bx]
-    cmp al, 0FFh
-    je .no
+    cmp al, MS_MOVEMAX
+    ja .no
     cmp byte [ms_rel], MW_NEAR
     jne .f
     or al, al
@@ -568,8 +570,10 @@ ms_cand:
     cmp al, [ms_arg]
     jne .no
 .y:
-    push bx
     mov al, [ms_dep + bx]
+    or al, al                   ; REGULUS: the END MISSION's (25.4), no move's
+    jz .no
+    push bx
     mov bl, [ms_org]
     cmp al, [ms_dep + bx]
     pop bx
