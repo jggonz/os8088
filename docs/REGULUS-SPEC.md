@@ -28658,6 +28658,41 @@ staging room (23.19.4), so a galaxy loads FEWER groups than it can use.
 loads, or its charge is past the room the roll left" (and "every set
 loads" at a whole segment's budget, 24.14).
 
+**23.17.7 THE FEDS', THE ORG's AND THE KLANG's THIRTY-TWO (2026-12-11;
+content only, no new code, no `RR_ABI`).** Written with 24.14's m55-m68
+and shipped in the same six MIXED groups (23.19.9, ids 56-61, two a
+faction): nine encounters in each faction's voice (each RECORD's `facs`
+its faction, as GOODWILL's) and five FACTIONLESS ones (`facs` 0: they fire
+in any node of a galaxy that loaded the group). The same rule as 23.17.6:
+generally POSITIVE - and here with no negative at all: a cost is only a
+price the player chooses, and the lesser outcome of every roll (EVSHRINE,
+KLAWAGER, KLABARD) is a smaller gain, never a loss. Records in
+`tools/rrenc.py` (`ENC5B`):
+
+| group (id) | the faction's | factionless |
+|---|---|---|
+| PERMITS (56) | FEDFUEL (a ration buoy, an event), FEDREBATE (a rebate buoy, an event), FEDCHART, FEDEXAM | EVBOWSER |
+| CHECKPOINT (57) | FEDDETOUR (an event), FEDTOPUP, FEDWITNESS, FEDSURPLUS, FEDTRAIN | EVOLDNAV |
+| CONCOURSE (58) | ORGFUEL, ORGQUIZ, ORGTASTE, ORGCACHE | EVCELL |
+| LOUNGE (59) | ORGGOLD, ORGREDEEM, ORGBIRTH, ORGAUCTION, ORGTOUR | EVMEDDROP |
+| LONGHOUSE (60) | KLARIDDLE, KLAFUEL, KLAGIFT, KLATALE | EVSHRINE |
+| SHIPWRIGHT (61) | KLASMITH, KLAWAKE, KLATOAST, KLAWAGER, KLABARD | - |
+
+**Jump fuel**, about to be scarce, is their main theme: nine of the
+thirty-two put a lane in the tank - four SELL one at a premium
+(FEDFUEL, EVBOWSER, ORGFUEL at a price; KLAFUEL for three FOOD or a
+price), three GIVE one (FEDTOPUP, EVCELL, ORGREDEEM), one is the prize of
+a riddle contest (KLARIDDLE) and one a quarter of a roll (EVSHRINE).
+**Information**: six `learn` a chart (FEDCHART stats+sites, FEDDETOUR
+stats+prices on the `route`, EVOLDNAV and KLATALE sites, ORGTOUR
+stats+prices) and ORGCACHE makes a known STASH. Four are **MULTI-PAGE**
+(several choices in a row, every road to the same reward): FEDEXAM and
+ORGQUIZ (three questions), FEDWITNESS (sign, date, witness) and
+KLARIDDLE (three riddles). The rest: credits (rebates, vouchers, a
+wager), goods (LUXURIES, MEDICINE, FOOD, MUNITIONS), things bought
+(GOVERNOR, COURSER, MUNITIONS), upgrades (SHIELD_REGULATOR free,
+PLANT_OUTPUT bought) and standing.
+
 ### 23.18 THE MEETINGS: unlocking a player pilot (`RR_ABI` 154; normative `tools/rrenc.py`, `tools/rrtalk.py`, `tools/rrship.py`)
 
 The owner (2026-12-10): *"the ability to unlock pilots ... the pilot unlock
@@ -28979,12 +29014,27 @@ beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
 | BUREAU (43) | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT | FEDCLAIM, FEDMEDAL + MG31PITCH = 3 | 2,790 |
 | REWARDS (44) | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP | ORGSILVER, ORGREFUND + MG35PITCH = 3 | 2,770 |
 | SAGAS (45) | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN | KLADEBT, KLAJUDGE + MG40PITCH = 3 | 3,518 |
+| PERMITS (56) | THE FEDS | THE SPEED TRAP, THE AUDIT TRAIL, FORM 7B | 4 + EVBOWSER = 5 | 2,900 |
+| CHECKPOINT (57) | THE FEDS | DIPLOMATIC BAG, THE MANIFEST | 5 + EVOLDNAV + MG59PITCH = 7 | 2,256 |
+| CONCOURSE (58) | THE ORG | LOYALTY SURVEY, THE WELCOME PACK | 4 + EVCELL = 5 | 2,030 |
+| LOUNGE (59) | THE ORG | THE LOST CARD, THE GRAND PRIZE | 5 + EVMEDDROP + MG63PITCH = 7 | 2,644 |
+| LONGHOUSE (60) | THE KLANG | CHILL THE MEAD, DUEL OF SONGS, THE CHALLENGE | 4 + EVSHRINE = 5 | 2,618 |
+| SHIPWRIGHT (61) | THE KLANG | THE LONGSHIP, THE FEAST ROAD | 5 | 2,328 |
 
 *(2026-12-11, 24.14's twenty-five: the last six rows are each faction's
 SECOND mixed group, ids 40-45 - its newer missions, the encounter that
 gives one of them and, since the merge with 23.17.6, that faction's two
 GOODWILL encounters ahead of the giver. Every group still holds a header
 and an encounter, the selfcheck's "every faction group is MIXED".)*
+*(2026-12-11 again, 24.14's m55-m68 and 23.17.7's thirty-two: the last
+six rows are THE FEDS', THE ORG's and THE KLANG's third and fourth groups,
+each two or three missions beside five to seven encounters, one of them
+FACTIONLESS (a record `facs` 0 rides a faction's group: it fires in any
+node of a galaxy that loaded it). The selfcheck's galaxy rolls count a
+mission header in every set but the END MISSIONS' (ids 27-32): they
+counted only sets below id 27, so the second groups' headers (40-45) and
+these (56-61) were never in "at least N headers" - the new groups, taking
+room from the first ones, are what showed it.)*
 
 The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
 (12), LANES (13), and since 23.17.6 FINDS (46) and CROSSINGS (47) - are
@@ -29999,6 +30049,63 @@ group a galaxy can use - at a segment's budget galaxies 0-59 load 17-18
 of 17-19 - and the selfcheck's 64KB arm reads "loads WHILE IT FITS" too.
 The givers MG10PITCH and MG15PITCH, whose pitches read `{0}` with no V0,
 carry their missions' pay since this merge (480, 600).)*
+
+**Fourteen more: THE FEDS, THE ORG, THE KLANG** (2026-12-11, m55-m68 of
+docs/plans/regulus-missions/; `tools/rrenc.py` `MSNS5B`, `MSN_ENC5B`,
+`MSN_SETS5B`, beside 23.17.7's thirty-two encounters in the same six MIXED
+groups, ids 56-61, 23.19.9's table). The owner's asks: generally
+POSITIVE; a good number that START AND END IN ONE SYSTEM - of the
+forty-two regular missions (23.18's two meeting missions among them) only
+eight were in-system (`scope` 0); a few LONGER
+ones; and, jump fuel being about to become scarce (lanes cost 1-3, ships
+start with none, stations stock 1-2 and never restock), content as a
+main SOURCE of it. So **ten of the fourteen are in-system**, the four
+cross-system ones forward-only over two systems (24.4.1.1), and **every
+cross-system mission refunds its lane in jump fuel** (one, the five-step
+prize run two), as does m56's audit trail (two): five of fourteen grant
+`JFUEL`. Twelve are posted on boards, two GIVEN by their group's own
+encounter (MG59PITCH, MG63PITCH; each its group's last `msns`). The one
+negative is m64's: a roll's 32/256 (hull -5%) beside the safe cut. The
+two fights (m59, m66) are KILL steps with a peaceful roll beside each
+(24.6.1); m59's runner is a SCALLYWAGS ship (`sfac` 3), m66's champion the
+mission's rival.
+
+| | mission | type | route (G the giver's system) | systems |
+|---|---|---|---|---|
+| m55 | THE SPEED TRAP | SCAN | here (SITE, the beacon) | 1 |
+| m56 | THE AUDIT TRAIL | CHAIN | here (SITE, a buoy) -> here (the clerk) -> here (SITE, a barge) -> here DOCK | 1 |
+| m57 | FORM 7B | DELIVER | here (the cutter) | 1 |
+| m58 | DIPLOMATIC BAG | DELIVER | near 1 (the envoy) -> here DOCK | 2 |
+| m59 | THE MANIFEST | HUNT (given) | here (KILL) -> here DOCK | 1 |
+| m60 | LOYALTY SURVEY | SCAN | here (a member) -> here (a member) -> here DOCK | 1 |
+| m61 | THE WELCOME PACK | DELIVER | here (the new member) | 1 |
+| m62 | THE LOST CARD | FETCH | here (SITE, a hulk) -> here DOCK | 1 |
+| m63 | THE GRAND PRIZE | CHAIN (given) | here (SITE, the drum) -> near 1 (the winner) -> here (SITE, the yacht) -> here (the photographer) -> here DOCK | 2 |
+| m64 | CHILL THE MEAD | FETCH | here (the ice, nobody there) -> here DOCK | 1 |
+| m65 | DUEL OF SONGS | MEET | near 1 (the skald) | 2 |
+| m66 | THE CHALLENGE | HUNT | here (KILL) -> here DOCK | 1 |
+| m67 | THE LONGSHIP | CHAIN | here (SITE, a keel) -> here (the smith) -> here (the sun, nobody there) -> here DOCK | 1 |
+| m68 | THE FEAST ROAD | DELIVER | near 1 (the cook) -> here DOCK | 2 |
+
+**Three one-step missions move in-system** with them: STAMP DUTY (its
+DOCK `here`, at the Feds' treaty desk any station of the system keeps),
+THE GIFT BASKET and THE INVITATION (their member and guest `here`), the
+words that sent the player a lane on reworded and the pay on the
+in-system scale (260, 240, 260). The fifty-six regular missions are then
+**21 in-system and 35 cross-system** (8 and 34 before). Pay: 220-340 in one
+system, 420-540 across two, 600-640 for a fight.
+
+**Bytes**: `REGULUS.ENC` 60,999 -> **75,345** (+14,346 for fourteen
+missions and thirty-four encounter records; 36 sets and the base); NAV
+33,015 -> 33,087 (+72, the directory's six rows); STN unchanged;
+`ENC_BOARDB` 32 -> **44** of `ST_BELN` 64; `ENC_STAGE` 5,632 unchanged
+(the new groups 2,030-2,900); `ENC_POOLE` 14; `ENC_MINMSN` / `ENC_MINENC`
+6 / 57; `regulus360.img` 301 -> **315 of 354** clusters. **The pack's
+part row is `OP_BIG` since** (SPEC.md 20.12.15): it passed the 65,024
+bytes a row's word lengths allow. The guest reads the pack a set at a
+time by the row's paragraph offset and the directory's 24-bit set offset
+(`rr_encrd`), so nothing but the row's flag moves; NAV's directory always
+carried the offset's third byte. BALANCE IS NOT SET.
 
 ### 24.15 Interfaces and versions
 

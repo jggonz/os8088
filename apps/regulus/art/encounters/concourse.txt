@@ -1,0 +1,212 @@
+# Regulus Run - CONTENT GROUP 58, THE CONCOURSE (REGULUS-SPEC 23.19.9,
+# 24.14): THE ORG's third MIXED group - two IN-SYSTEM missions (m60-m61 of
+# docs/plans/regulus-missions/) - and five encounters (23.17.7): four in
+# the ORG's voice and one factionless. The voice: a rewards programme with
+# a dark side - valued members, points, denial is pointless.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m60-org-loyalty-survey
+
+talk MG60OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, MEMBER INSIGHT. TWO MEMBERS IN THIS SYSTEM HAVE NOT
+text ANSWERED OUR SURVEY. WE WOULD LIKE TO KNOW WHY. WARMLY.
+para
+text ASK THEM IN PERSON, THEN DOCK. {0} CR.
+choice ASK THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE FIRST IS NEAR {PLACE}. SMILE. WE WILL KNOW IF YOU DO NOT.
+choice ON MY WAY -> END
+
+talk MG60ASK1
+
+node HAIL
+who pilot
+text {NAME}, MEMBER. A SURVEY? IN PERSON? NOBODY HAS ASKED ME ANYTHING IN
+text PERSON IN YEARS. TEN OUT OF TEN. THE OTHER ONE IS NEAR HERE TOO.
+choice THANK YOU : mstep 2 -> DONE
+
+node DONE
+who pilot
+text TELL THEM I WAS POLITE. TELL THEM I HAVE ALWAYS BEEN POLITE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG60ASK2
+
+node HAIL
+who pilot
+text {NAME}, MEMBER. I DID NOT ANSWER BECAUSE THE SURVEY ASKED MY
+text FAVOURITE COLOUR, AND I KNEW THEY KNEW. FINE. GREY. TEN OUT OF TEN.
+choice THANK YOU : mstep 3 -> DONE
+
+node DONE
+who pilot
+text GO AND DOCK. THEY WILL WANT TO HEAR. THEY ALREADY HAVE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG60DESK
+
+node HAIL
+who station
+text {NAME}, MEMBER INSIGHT. TWO TENS! THE PROGRAMME IS DELIGHTED. AS A
+text THANK-YOU, OUR PRICE SHEET FOR THE NEARBY STATIONS, IF YOU LIKE.
+choice TAKE THE SHEET : canlearn prices near 2; mstep done; givecr $0; learn prices near 2 -> SHEET
+choice JUST THE FEE : mstep done; givecr $0; rep ORG 1 -> PAID
+choice NOT YET : dock -> END
+
+node SHEET
+who station
+text {0} CR, AND THE PRICES. SHOP WITH OUR PARTNERS. WE WILL SEE YOU THERE.
+choice REQUEST DOCKING : dock -> END
+
+node PAID
+who station
+text {0} CR. YOUR OWN SURVEY WILL FOLLOW. YOU WILL GIVE US TEN.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m61-org-welcome-pack
+
+talk MG61OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, NEW MEMBERS. A PILOT IN THIS SYSTEM HAS JUST JOINED.
+text THEY HAVE NOT YET BEEN WELCOMED, WHICH IS A FAILURE OF OURS.
+para
+text CARRY THE WELCOME PACK. {0} CR.
+choice CARRY THE PACK : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE NEW MEMBER IS NEAR {PLACE}. BE WELCOMING. THE PACK IS WATCHING.
+choice ON MY WAY -> END
+
+talk MG61NEW
+
+node HAIL
+who pilot
+text {NAME}. I JOINED FOR THE FREE MUG. A WHOLE PACK? A MUG, A BADGE,
+text SUBSPACE FUEL, AND A CARD THAT SAYS "WE ALREADY KNOW YOU." SPLIT IT?
+choice SPLIT THE FUEL : mstep done; givecr $0; givefuel 6 -> SPLIT
+choice IT'S ALL YOURS : mstep done; givecr $0; rep ORG 1 -> WELCOME
+
+node SPLIT
+who pilot
+text HALF THE FUEL IS YOURS. THE MUG IS MINE. THE CARD IS... ALSO MINE, I
+text SUPPOSE. YOUR FEE IS WIRED.
+choice CLOSE CHANNEL : leave -> END
+
+node WELCOME
+who pilot
+text I FEEL VERY WELCOMED. ALSO KNOWN. YOUR FEE IS WIRED.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- the encounters (23.17.7): a factionless courier's fuel cell (an
+# event: nobody speaks), then THE ORG's premium fuel, a satisfaction call
+# (a multi-page talk), a tasting and a members' cache
+
+talk EVCELL
+esc last
+
+node RACK
+who none
+title A DEAD COURIER
+text A COURIER DRIFTS DEAD, ITS PILOT LONG RESCUED, ITS FUEL RACK UNTOUCHED.
+text ONE JUMP CELL STILL READS FULL. A LABEL SAYS "FOR WHOEVER NEEDS IT".
+choice TAKE THE CELL : give JFUEL 1 -> TAKEN
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title A DEAD COURIER
+text THE CELL CLICKS INTO YOUR TANK. SOMEBODY THOUGHT AHEAD.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk ORGFUEL
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, PREMIUM FUEL PARTNER. JUMP FUEL, VALUED MEMBER,
+text DELIVERED TO YOUR TANK. ONE LANE: {0} CR. THE PREMIUM IS THE POINT.
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> BOUGHT
+choice CLOSE CHANNEL : leave -> END
+
+node BOUGHT
+who pilot
+text DELIVERED. THE POINTS ARE ON YOUR CARD. WE KNOW WHICH CARD.
+choice THANK YOU : leave -> END
+
+talk ORGQUIZ
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, MEMBER SATISFACTION. THREE QUESTIONS, VALUED
+text MEMBER. A VOUCHER AWAITS EVERY HONEST ANSWER.
+para
+text ONE: HOW SATISFIED ARE YOU?
+choice VERY -> Q2
+choice FAIRLY -> Q2
+choice CLOSE CHANNEL : leave -> END
+
+node Q2
+who pilot
+text WE HAVE RECORDED "VERY". TWO: WOULD YOU RECOMMEND US TO A FRIEND?
+choice YES -> Q3
+choice I HAVE NO FRIENDS -> Q3
+
+node Q3
+who pilot
+text WE HAVE RECORDED YOUR FRIENDS. THREE: MAY WE CALL YOU AGAIN?
+choice YES -> DONE
+choice CAN I SAY NO? -> DONE
+
+node DONE
+who pilot
+text WE HAVE RECORDED "YES". THANK YOU, VALUED MEMBER. YOUR VOUCHER.
+choice THANK YOU : givecr $0; rep SPK 1 -> BYE
+
+node BYE
+who pilot
+text WE WILL CALL AGAIN. DENIAL IS POINTLESS.
+choice CLOSE CHANNEL : leave -> END
+
+talk ORGTASTE
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, TASTINGS. A NEW LINE OF LUXURIES, VALUED MEMBER,
+text AND YOUR OPINION IS VALUED. THE SAMPLE IS YOURS TO KEEP.
+choice TASTE IT : room LUXURIES $0; give LUXURIES $0 -> TASTED
+choice CLOSE CHANNEL : leave -> END
+
+node TASTED
+who pilot
+text YOUR FACE HAS BEEN RECORDED AS DELIGHT. THE SAMPLE IS IN YOUR HOLD.
+choice THANK YOU : leave -> END
+
+talk ORGCACHE
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, MEMBER BENEFITS. YOUR TIER UNLOCKS A MEMBERS'
+text CACHE ONE LANE ON. WE WILL MARK IT. NOBODY ELSE MAY USE IT. NOBODY
+text ELSE KNOWS.
+choice MARK IT : cansite STASH near 1; site STASH near 1 known -> MARKED
+choice CLOSE CHANNEL : leave -> END
+
+node MARKED
+who pilot
+text MARKED ON YOUR MAP. ENJOY YOUR BENEFIT. WE ENJOY KNOWING YOU DID.
+choice THANK YOU : leave -> END

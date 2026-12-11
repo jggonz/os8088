@@ -1,0 +1,25 @@
+# Regulus Run - MISSION 67 (BUILT, group SHIPWRIGHT, id 61): THE KLANG,
+# "THE LONGSHIP" - an IN-SYSTEM CHAIN of FOUR
+# steps: a keel from a dead ship, nails from a living smith, the sun's
+# blessing, then the launch.
+# Talks: apps/regulus/art/encounters/shipwright.txt (`# ---- m67-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD, KLANG's stations, tiers 0-7, weight 12,
+#               in-system; offer MG67OFFER; V0 340
+#   S1 STEP     SITE here (the old keel, the derelict 51), BELT/WRECK/PLANET; MG67KEEL
+#   S2 STEP     ARRIVE here, ANY BELT/PLANET, CIVIL KLANG smith; MG67SMITH
+#   S3 STEP     ARRIVE here, ANY SUN, nobody there; MG67BLESS
+#   S4 STEP     DOCK here; MG67LAUNCH
+#
+# ROUTE (24.4.1.1, forward only): here -> here -> here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   S3 SAY THE OLD WORDS   KLANG +1                                       (step 4)
+#   S4 TAKE THE PLATE      the pay, PLATING 1 (behind room)                (DONE)
+#   S4 JUST THE COIN       the pay, KLANG +1                               (DONE)
+#   no negative

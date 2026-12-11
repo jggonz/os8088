@@ -22,10 +22,10 @@ around it.
 | draft talks that do not ship (ops still reserved) | `apps/regulus/art/talks/drafts/*.txt` | `rrtalk.py --check` (drafts rules) | 20.10 |
 | ENCOUNTER talks, one file per SET | `apps/regulus/art/encounters/<set>.txt` | `rrenc.py pack`, into `REGULUS.ENC` | 23.6, 23.14 |
 | ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
-| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
+| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5B`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
 | the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
 | the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
-| the worked missions as designed | `docs/plans/regulus-missions/m1..m40-*.txt` | not built (design record) | 24.14 |
+| the worked missions as designed | `docs/plans/regulus-missions/m1..m68-*.txt` | not built (design record) | 24.14 |
 
 **New content goes in an ENCOUNTER SET, not the topic store.** The topic
 store's talks are resident, and its HAILS topic is already 8,608 bytes of
@@ -499,7 +499,7 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
 ```
 
 3. **A new set** - a new CONTENT GROUP (part 4.8) - is a new file plus a
-   row in `E6_SETS` (a free `id`, 48 and up today; `facs` for a faction
+   row in `E6_SETS` (a free `id`, 62 and up today; `facs` for a faction
    set) and `E6_BUILT` raised to match. The Makefile already picks up
    every `encounters/*.txt`.
 4. Run the checks (part 7), then regenerate the catalogue rows.
@@ -575,8 +575,9 @@ kinds:
   station greetings.
 - **CONTENT GROUPS**: everything else - `ARRIVALS` (set 1, the events at
   suns, nebulas, comets and planets; it was called CORE), the factionless
-  SKIES, DEBRIS, WAYSIDE, LANES, FINDS and CROSSINGS, and the twelve
-  FACTION groups (two a faction), which are **MIXED**: each holds its faction's encounters AND its missions
+  SKIES, DEBRIS, WAYSIDE, LANES, FINDS and CROSSINGS, and the FACTION
+  groups (two a faction, four for THE FEDS, THE ORG and THE KLANG), which
+  are **MIXED**: each holds its faction's encounters AND its missions
   (REGULUS-SPEC §23.19 (23.19.9)):
 
   | group | faction | missions |
@@ -593,8 +594,14 @@ kinds:
   | BUREAU | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT (its clerk MG31PITCH; FEDCLAIM, FEDMEDAL) |
   | REWARDS | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP (its concierge MG35PITCH; ORGSILVER, ORGREFUND) |
   | SAGAS | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN (its skald MG40PITCH; KLADEBT, KLAJUDGE) |
+  | PERMITS | THE FEDS | THE SPEED TRAP, THE AUDIT TRAIL, FORM 7B (FEDFUEL, FEDREBATE, FEDCHART, FEDEXAM; EVBOWSER) |
+  | CHECKPOINT | THE FEDS | DIPLOMATIC BAG, THE MANIFEST (its patrol MG59PITCH; FEDDETOUR, FEDTOPUP, FEDWITNESS, FEDSURPLUS, FEDTRAIN; EVOLDNAV) |
+  | CONCOURSE | THE ORG | LOYALTY SURVEY, THE WELCOME PACK (ORGFUEL, ORGQUIZ, ORGTASTE, ORGCACHE; EVCELL) |
+  | LOUNGE | THE ORG | THE LOST CARD, THE GRAND PRIZE (its concierge MG63PITCH; ORGGOLD, ORGREDEEM, ORGBIRTH, ORGAUCTION, ORGTOUR; EVMEDDROP) |
+  | LONGHOUSE | THE KLANG | CHILL THE MEAD, DUEL OF SONGS, THE CHALLENGE (KLARIDDLE, KLAFUEL, KLAGIFT, KLATALE; EVSHRINE) |
+  | SHIPWRIGHT | THE KLANG | THE LONGSHIP, THE FEAST ROAD (KLASMITH, KLAWAKE, KLATOAST, KLAWAGER, KLABARD) |
 
-  The last six (2026-12-11, m16-m40) are each faction's SECOND group: its
+  The six after the first six (2026-12-11, m16-m40) are each faction's SECOND group: its
   newer missions, the one encounter that gives a mission and two GOODWILL
   encounters (each RECORD's `facs` its faction, so it fires only in nodes
   that faction holds; REGULUS-SPEC §23.17 (23.17.6)), so a roll
@@ -677,13 +684,15 @@ changes content costs players their missions in flight, not their run.
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
 where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
 a `DOCK` at a station, with a talk. Headers and steps are written in
-`MSNS`, `MSNS2`, `MSNS3` and `MSNS4` in `tools/rrenc.py`; each mission
+`MSNS`, `MSNS2`, `MSNS3`, `MSNS4` and `MSNS5B` in `tools/rrenc.py`; each mission
 ships in one of its faction's MIXED content groups (part 4.8), named in
-that group's `msns` (`msns=_msns(...)`, or `MSNS4`'s slice for the six
-second groups), and its talks open that group's file
+that group's `msns` (`msns=_msns(...)`, or `MSNS4`'s and `MSNS5B`'s
+slices for the later groups), and its talks open that group's file
 (`apps/regulus/art/encounters/guild.txt`, `mine.txt`, `local9.txt`,
 `tolls.txt`, `programme.txt`, `hall.txt`; `ledger.txt`, `shaft.txt`,
-`union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`). A run whose roll does not load
+`union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`; `permits.txt`,
+`checkpoint.txt`, `concourse.txt`, `lounge.txt`, `longhouse.txt`,
+`shipwright.txt`). A run whose roll does not load
 a group offers none of its missions. A talk-given mission's `mission N`
 counts headers in its
 OWN set, so its giving encounter goes in that set. The forty missions
@@ -691,7 +700,9 @@ are the examples to copy (m6-m15 use rolls, MISSION SITES and the
 negative outcomes; m16-m40 are the POSITIVE ones the owner asked for -
 "generally positive, with negatives either rolled for at a low rate or
 not present" - every negative a roll's outcome of 32/256 at most, beside
-a safe road, and most missions with none at all).
+a safe road, and most missions with none at all; m55-m68 add ten that
+start and end in ONE system - every step `here`, `scope` 0 - and show
+how a cross-system mission refunds its lane in jump fuel).
 
 **A step talk needs an unconditional choice** (part 1.2's "every choice
 has a condition"): `need MCARGO 1` is a condition, so a step whose every
@@ -1020,7 +1031,7 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 61,003 bytes for 265 records (113 encounters) and 40 missions, about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 301 of 354 clusters (53 free) | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 75,345 bytes (61,003 before m55-m68 and 23.17.7's thirty-two; its part row `OP_BIG` since it passed 65,024) for 147 encounter records and 54 missions, about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 315 of 354 clusters (39 free) | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 

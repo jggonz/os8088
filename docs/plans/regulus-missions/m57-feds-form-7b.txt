@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 57 (BUILT, group PERMITS, id 56): THE FEDS,
+# "FORM 7B" - an IN-SYSTEM DELIVER: a pad of
+# forms to a patrol cutter that cannot stop anybody without them.
+# Talks: apps/regulus/art/encounters/permits.txt (`# ---- m57-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, FEDS' stations, tiers 0-7, weight 14,
+#               in-system; offer MG57OFFER; V0 220
+#   S1 STEP     ARRIVE here, ANY PLANET/SUN, CIVIL FEDS cutter; MG57CUTTER
+#
+# ROUTE (24.4.1.1, forward only): here: 1 system
+#
+# OUTCOMES
+#   TAKE THE SURVEY   the pay, CHART: stats+prices near 2 (behind canlearn)  (DONE)
+#   JUST THE FEE      the pay, FEDS +1                                       (DONE)
+#   no negative

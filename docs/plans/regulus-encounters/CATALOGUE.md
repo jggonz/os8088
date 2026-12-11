@@ -1,4 +1,4 @@
-# Regulus Run - the encounter CATALOGUE (wave E6, the twenty-five and the good twenty-five, REGULUS-SPEC 23.17)
+# Regulus Run - the encounter CATALOGUE (wave E6, the twenty-five, the good twenty-five and 23.17.7's thirty-two, REGULUS-SPEC 23.17)
 
 **GENERATED** by `python3 tools/rrenc.py catalogue` out of `tools/rrenc.py`'s
 records and the talks in `apps/regulus/art/encounters/`: regenerate the table, do
@@ -8,13 +8,15 @@ SHORT intercepts that were HAILS until REGULUS-SPEC 23.19.9 (ENCTRAD in
 GUILD, ENCPROS in MINE, ENCPATR in TOLLS), wave E6's forty-three and the
 twenty-five short ones of 23.17.5 (WAYSIDE, LANES, and two more in each
 faction set) and the good twenty-five of 23.17.6 (FINDS, CROSSINGS, and
-two GOODWILL encounters in each faction's second group, LEDGER to SAGAS) -
-a hundred standalone encounters - and the three MEETINGS
+two GOODWILL encounters in each faction's second group, LEDGER to SAGAS)
+and THE FEDS', THE ORG's and THE KLANG's thirty-two of 23.17.7 (in their
+third and fourth groups, PERMITS to SHIPWRIGHT, five of them factionless)
+- a hundred and thirty-two standalone encounters - and the three MEETINGS
 that are rare encounters (23.18: MEET ODA, MOREL and BRAKA, the last rows;
 a galaxy PICKS up to three meeting sets, loaded after the always-loaded
 sets, none whose pilot the slot has met). Every set but the meetings and
 the end missions is a CONTENT GROUP a run may or may not load
-(REGULUS-SPEC 23.19); the twelve faction groups are MIXED and carry their
+(REGULUS-SPEC 23.19); the eighteen faction groups are MIXED and carry their
 faction's missions too (23.19.9). The mission records (headers and steps,
 REGULUS-SPEC 24.14), the missions' giving encounters, the two meeting
 MISSIONS (MEET TALIA, MEET ISKRA) and the six pilots' END MISSIONS (sets
@@ -132,6 +134,38 @@ do, read off its ops - *flavour* when none.
 | 98 | CROSSINGS | `EVKEEPER` | - | ARRIVE (at once) | gate | NONE | - | 0 / 0 | - | intel, cost: food, jump fuel |
 | 99 | CROSSINGS | `EVARMOUR` | - | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | a roll, item: HAUBERK, cost: hull |
 | 100 | CROSSINGS | `EVCONVOY` | - | SHORT (at once) | gate | NONE | - | 3 / 0 | - | goods: FOOD |
-| 101 | MEET ODA | `METODA` | GORSE CO | ARRIVE (at once) | belt, wreck | CIVIL | the faction's, flown by ODA | 0 / 0 | - | a pilot |
-| 102 | MEET MOREL | `METMOREL` | MERIDIAN | ARRIVE (at once) | gate | CIVIL | the faction's, flown by MOREL | 0 / 0 | - | a pilot |
-| 103 | MEET BRAKA | `METBRAKA` | THE KLANG | ARRIVE (at once) | planet, nebula | CIVIL | the faction's, flown by BRAKA | 0 / 0 | - | a pilot |
+| 101 | PERMITS | `FEDFUEL` | THE FEDS | ARRIVE (at once) | gate | NONE | - | 90 / 0 | - | cost: credits, jump fuel |
+| 102 | PERMITS | `FEDCHART` | THE FEDS | SHORT | any | HOLD | picket | 0 / 0 | - | intel |
+| 103 | PERMITS | `FEDEXAM` | THE FEDS | SHORT | any | HOLD | cutter | 60 / 0 | V0 | credits |
+| 104 | PERMITS | `FEDREBATE` | THE FEDS | ARRIVE (at once) | beacon | NONE | - | 70 / 0 | V0 | credits |
+| 105 | PERMITS | `EVBOWSER` | THE FEDS | ARRIVE (at once) | nebula, comet | NONE | - | 110 / 0 | - | cost: credits, jump fuel |
+| 106 | CHECKPOINT | `FEDTOPUP` | THE FEDS | SHORT | any | HOLD | cutter | 0 / 0 | - | jump fuel |
+| 107 | CHECKPOINT | `FEDWITNESS` | THE FEDS | SHORT | any | HOLD | picket | 50 / 0 | V0 | credits |
+| 108 | CHECKPOINT | `FEDDETOUR` | THE FEDS | ARRIVE (at once) | gate | NONE | - | 0 / 0 | - | intel |
+| 109 | CHECKPOINT | `FEDSURPLUS` | THE FEDS | SHORT | any | CIVIL | frigate | 140 / 60 | - | cost: credits, item: GOVERNOR, goods: MUNITIONS |
+| 110 | CHECKPOINT | `FEDTRAIN` | THE FEDS | SHORT | any | HOLD | cutter | 40 / 0 | V0 | credits |
+| 111 | CHECKPOINT | `EVOLDNAV` | THE FEDS | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
+| 112 | CONCOURSE | `ORGFUEL` | THE ORG | SHORT | any | HOLD | the faction's | 120 / 0 | - | cost: credits, jump fuel |
+| 113 | CONCOURSE | `ORGQUIZ` | THE ORG | SHORT | any | HOLD | the faction's | 60 / 0 | V0 | credits |
+| 114 | CONCOURSE | `ORGTASTE` | THE ORG | ARRIVE | planet | CIVIL | magpie | 2 / 0 | - | goods: LUXURIES |
+| 115 | CONCOURSE | `ORGCACHE` | THE ORG | SHORT | any | HOLD | the faction's | 0 / 0 | - | a site |
+| 116 | CONCOURSE | `EVCELL` | THE ORG | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | jump fuel |
+| 117 | LOUNGE | `ORGGOLD` | THE ORG | SHORT | any | HOLD | the faction's | 0 / 0 | - | an upgrade |
+| 118 | LOUNGE | `ORGREDEEM` | THE ORG | SHORT | any | HOLD | the faction's | 0 / 0 | - | jump fuel |
+| 119 | LOUNGE | `ORGBIRTH` | THE ORG | SHORT | any | HOLD | the faction's | 80 / 0 | V0 | credits, goods: MUNITIONS |
+| 120 | LOUNGE | `ORGAUCTION` | THE ORG | SHORT | any | CIVIL | bigbox | 160 / 0 | - | cost: credits, item: COURSER |
+| 121 | LOUNGE | `ORGTOUR` | THE ORG | ARRIVE | planet, gate | CIVIL | liner | 0 / 0 | - | intel |
+| 122 | LOUNGE | `EVMEDDROP` | THE ORG | ARRIVE (at once) | planet | NONE | - | 2 / 0 | - | goods: MEDICINE |
+| 123 | LONGHOUSE | `KLARIDDLE` | THE KLANG | SHORT | any | HOLD | the faction's | 0 / 0 | - | jump fuel |
+| 124 | LONGHOUSE | `KLAFUEL` | THE KLANG | SHORT | any | HOLD | raider | 100 / 0 | - | cost: food, jump fuel, cost: credits |
+| 125 | LONGHOUSE | `KLAGIFT` | THE KLANG | SHORT | any | HOLD | the faction's | 3 / 0 | - | goods: FOOD |
+| 126 | LONGHOUSE | `KLATALE` | THE KLANG | ARRIVE | planet, comet | CIVIL | raider | 0 / 0 | - | intel |
+| 127 | LONGHOUSE | `EVSHRINE` | THE KLANG | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | a roll, jump fuel |
+| 128 | SHIPWRIGHT | `KLASMITH` | THE KLANG | SHORT | any | HOLD | the faction's | 150 / 0 | - | cost: credits, an upgrade |
+| 129 | SHIPWRIGHT | `KLAWAKE` | THE KLANG | ARRIVE | nebula, wreck | CIVIL | raider | 2 / 0 | - | goods: MUNITIONS |
+| 130 | SHIPWRIGHT | `KLATOAST` | THE KLANG | SHORT | any | HOLD | the faction's | 0 / 0 | - | flavour |
+| 131 | SHIPWRIGHT | `KLAWAGER` | THE KLANG | SHORT | any | HOLD | talon | 60 / 0 | V0 | a roll, credits |
+| 132 | SHIPWRIGHT | `KLABARD` | THE KLANG | SHORT | any | HOLD | the faction's | 0 / 0 | - | a roll |
+| 133 | MEET ODA | `METODA` | GORSE CO | ARRIVE (at once) | belt, wreck | CIVIL | the faction's, flown by ODA | 0 / 0 | - | a pilot |
+| 134 | MEET MOREL | `METMOREL` | MERIDIAN | ARRIVE (at once) | gate | CIVIL | the faction's, flown by MOREL | 0 / 0 | - | a pilot |
+| 135 | MEET BRAKA | `METBRAKA` | THE KLANG | ARRIVE (at once) | planet, nebula | CIVIL | the faction's, flown by BRAKA | 0 / 0 | - | a pilot |

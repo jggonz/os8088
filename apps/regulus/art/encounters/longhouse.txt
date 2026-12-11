@@ -1,0 +1,289 @@
+# Regulus Run - CONTENT GROUP 60, THE LONGHOUSE (REGULUS-SPEC 23.19.9,
+# 24.14): THE KLANG's third MIXED group - three missions (m64-m66 of
+# docs/plans/regulus-missions/: two in-system, one of them a fight, and
+# one across two systems) - and five encounters (23.17.7): four in the
+# KLANG's voice and one factionless. The voice: a mead hall - feasts,
+# duels, boasts, go in glory.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m64-klang-chill-the-mead
+
+talk MG64OFFER
+
+node OFFER
+who station
+text {NAME}! THE MEAD IS WARM, STRANGER. WARM MEAD IS A CRIME IN THIS
+text HALL. THERE IS GOOD ICE IN THIS SYSTEM.
+para
+text CUT US A BLOCK AND BRING IT HERE. {0} CR.
+choice I'LL CUT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE ICE IS NEAR {PLACE}. HURRY. THE MEAD IS NOT GETTING COLDER.
+choice ON MY WAY -> END
+
+talk MG64ICE
+
+node ICE
+who none
+title GOOD ICE
+text CLEAR ICE, BLUE AT THE CORE. A BLOCK FROM THE EDGE IS EASY. A DEEP
+text CUT GIVES MORE, BUT THE ICE MAY SHIFT AGAINST THE HULL.
+choice CUT DEEP : room ICE $1; give MCARGO 1; mstep 2 -> ROLL
+roll 224 : give ICE $1 -> DEEP
+roll 32 : hurt 5 -> SHIFTED
+choice CUT FROM THE EDGE : give MCARGO 1; mstep 2 -> EDGE
+
+node DEEP
+who none
+title GOOD ICE
+text THE BLOCK COMES FREE, AND A SPARE LOAD OF ICE WITH IT. THE HALL WILL
+text NOT NEED IT ALL.
+choice ONWARD -> END
+
+node SHIFTED
+who none
+title GOOD ICE
+text THE ICE SHIFTS AND KNOCKS THE HULL. THE BLOCK COMES FREE ANYWAY.
+choice ONWARD -> END
+
+node EDGE
+who none
+title GOOD ICE
+text A NEAT BLOCK, CLEAN AND COLD. THE HALL WILL APPROVE.
+choice ONWARD -> END
+
+talk MG64HALL
+
+node HAIL
+who station
+text {NAME}! ICE! THE MEAD SHALL BE COLD AND THE HALL SHALL BE LOUD.
+choice HAND IT OVER : mstep done; givecr $0; rep KLANG 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE FIRST COLD CUP. GO IN GLORY, STRANGER.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m65-klang-duel-of-songs
+
+talk MG65OFFER
+
+node OFFER
+who station
+text {NAME}! A SKALD ONE LANE ON SAYS NO STRANGER CAN OUTSING HIM. THE
+text HALL WOULD LIKE A STRANGER TO TRY.
+para
+text SING HIM A VERSE. {0} CR, AND A LANE OF FUEL FOR THE ROAD.
+choice I'LL SING : canmsn 0; mission 0 -> TAKEN
+choice I CAN'T SING -> SING
+choice NOT TODAY -> END
+
+node SING
+who station
+text NOBODY CAN. THAT HAS NEVER STOPPED THE KLANG.
+choice I'LL SING : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE SKALD IS NEAR {PLACE}. SING WITH YOUR CHEST.
+choice ON MY WAY -> END
+
+talk MG65SKALD
+
+node HAIL
+who pilot
+text {NAME}, SKALD OF THE KLANG. A STRANGER COMES TO SING AT ME? THE
+text HALL'S FEE IS YOURS WHATEVER HAPPENS. THE GLORY IS NOT.
+choice SING YOUR VERSE : mstep done; givecr $0; give JFUEL 1 -> ROLL
+roll 176 [+48 ifrep KLANG 4] : rep KLANG 2 -> WON
+roll 80 -> LOST
+choice LET HIM SING FIRST : mstep done; givecr $0; give JFUEL 1; rep KLANG 1 -> HEARD
+
+node WON
+who pilot
+text A TERRIBLE VOICE AND A GREAT VERSE. I YIELD. EVERY HALL WILL HEAR IT.
+choice GO IN GLORY : leave -> END
+
+node LOST
+who pilot
+text BRAVE, AND FLAT. I WIN, BUT YOU SANG. THE HALL LOVES A TRIER.
+choice GO IN GLORY : leave -> END
+
+node HEARD
+who pilot
+text HE SINGS FOR AN HOUR. IT IS VERY GOOD. YOU APPLAUD, WHICH IS ALSO AN
+text ART.
+choice GO IN GLORY : leave -> END
+
+# ---- m66-klang-challenge
+
+talk MG66OFFER
+
+node OFFER
+who station
+text {NAME}! A CHAMPION OF OUR RIVALS SITS IN THIS SYSTEM AND CALLS OUR
+text HALL A SHED. THE HALL IS NOT A SHED.
+para
+text ANSWER HIM, AND THE HALL PAYS {0} CR.
+choice I'LL ANSWER HIM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text HE IS NEAR {PLACE}. A DUEL OR A DRINKING CONTEST: HE WILL CHOOSE.
+choice ON MY WAY -> END
+
+talk MG66CHAMP
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION. THE SHED SENDS A STRANGER? GOOD. STEEL, OR A
+text DRINKING CONTEST? I AM GOOD AT BOTH.
+choice STEEL. EN GARDE : fight -> END
+choice A DRINKING CONTEST -> ROLL
+roll 112 [+48 ifrep KLANG 4] : mstep 2 -> DRUNK
+roll 144 -> STEEL
+
+node DRUNK
+who pilot
+text I... YIELD. THE SHED IS A HALL. IT IS A FINE HALL. TELL THEM. I MUST
+text LIE DOWN.
+choice CLOSE CHANNEL : leave -> END
+
+node STEEL
+who pilot
+text YOU HOLD YOUR MEAD. NOW HOLD YOUR GROUND.
+choice EN GARDE : fight -> END
+
+talk MG66HALL
+
+node HAIL
+who station
+text {NAME}! THE CHAMPION ANSWERED! THE HALL IS A HALL AGAIN. IT WAS
+text ALWAYS A HALL. IT FEELS MORE LIKE ONE NOW.
+choice TAKE YOUR SEAT : mstep done; givecr $0; rep KLANG 2 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE BENCH NEAREST THE FIRE. GO IN GLORY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- the encounters (23.17.7): a factionless shrine (an event: nobody
+# speaks), then THE KLANG's riddles (a multi-page talk), a fuel trade, a
+# guest-gift and a skald's tale
+
+talk EVSHRINE
+esc last
+
+node SHRINE
+who none
+title A SPACERS' SHRINE
+text A LITTLE SHRINE ORBITS THE SUN, HUNG WITH LAMPS AND OLD HULL TAGS.
+text PILOTS LEAVE THINGS HERE FOR PILOTS WHO NEED THEM.
+choice LIGHT A LAMP -> ROLL
+roll 192 -> CALM
+roll 64 : give JFUEL 1 -> GIFT
+choice FLY ON -> END
+
+node CALM
+who none
+title A SPACERS' SHRINE
+text THE LAMP BURNS. NOTHING HAPPENS, AND IT IS QUIETLY GOOD.
+choice ONWARD -> END
+
+node GIFT
+who none
+title A SPACERS' SHRINE
+text BEHIND THE LAMPS, A FUEL CELL AND A NOTE: "FOR THE NEXT ONE." YOU ARE
+text THE NEXT ONE.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk KLARIDDLE
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! THREE RIDDLES, STRANGER. ANSWER, AND WIN A
+text SKALD'S RANSOM: A LANE OF JUMP FUEL.
+para
+text ONE: WHAT IS FULL AT A FEAST AND EMPTY AFTER?
+choice THE HORN -> R2
+choice THE HALL -> R2
+choice NO RIDDLES : leave -> END
+
+node R2
+who pilot
+text CLOSE ENOUGH! TWO: WHAT GROWS LOUDER THE MORE OF IT YOU DRINK?
+choice THE SINGING -> R3
+choice THE KLANG -> R3
+
+node R3
+who pilot
+text TRUE! THREE, THE HARD ONE: WHAT DOES A KLANG NEVER REFUSE?
+choice A FEAST -> WIN
+choice A DUEL -> WIN
+choice A RIDDLE -> WIN
+
+node WIN
+who pilot
+text ALL THREE! THERE WERE NO WRONG ANSWERS. THERE NEVER ARE. YOUR RANSOM.
+choice TAKE THE FUEL : give JFUEL 1; rep SPK 1 -> PAID
+
+node PAID
+who pilot
+text GO IN GLORY, RIDDLER.
+choice GO IN GLORY : leave -> END
+
+talk KLAFUEL
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! MY TANKS ARE FULL AND MY LARDER IS EMPTY.
+text A LANE OF JUMP FUEL FOR THREE FOOD, OR FOR {0} CREDITS, IF YOU MUST.
+choice FOR FOOD : need FOOD 3; give JFUEL 1 -> TRADED
+choice PAY {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> TRADED
+choice GO IN GLORY : leave -> END
+
+node TRADED
+who pilot
+text A FAIR TRADE! MY CREW WILL EAT TONIGHT, AND YOU WILL FLY.
+choice GO IN GLORY : leave -> END
+
+talk KLAGIFT
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! WE HAVE ROASTED TOO MUCH, WHICH IS THE
+text RIGHT AMOUNT. A GUEST-GIFT FOR THE STRANGER: TAKE A SIDE OF THE BOAR.
+choice ACCEPT THE GIFT : room FOOD $0; give FOOD $0; rep SPK 1 -> FED
+choice GO IN GLORY : leave -> END
+
+node FED
+who pilot
+text EAT WELL, STRANGER. A GUEST WHO EATS IS A GUEST WHO RETURNS.
+choice GO IN GLORY : leave -> END
+
+talk KLATALE
+
+node HAIL
+who pilot
+text I AM {NAME}, SKALD OF THE KLANG. I SING THE SAGA OF THE DROWNED
+text LONGSHIP. IT NAMES THE PLACES WHERE ITS GOLD WENT DOWN.
+choice HEAR THE SAGA : canlearn sites near 2; learn sites near 2 -> HEARD
+choice GO IN GLORY : leave -> END
+
+node HEARD
+who pilot
+text YOU KNOW THE PLACES NOW. NOBODY HAS EVER FOUND THE GOLD. MAYBE YOU.
+choice GO IN GLORY : leave -> END

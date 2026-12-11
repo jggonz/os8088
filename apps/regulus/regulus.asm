@@ -5884,9 +5884,11 @@ rr_rlist_bank:
                                                     ; the window's (rr_wtget)
       OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
                                                     ; rrbudget: rrtopic.inc's RRK_STORE)
-      OS88_PART OP_ASSET, OP_LAZY | OP_SELF         ; THE ENCOUNTER PACK (23.14.2:
+      OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG ; THE ENCOUNTER PACK (23.14.2:
                                                     ; already LZB within, so not
-                                                    ; OP_COMP; read a set at a time)
+                                                    ; OP_COMP; read a set at a time
+                                                    ; by its 32-bit offset - OP_BIG
+                                                    ; since it passed 65,024, 24.14)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------

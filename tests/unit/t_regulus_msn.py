@@ -55,8 +55,10 @@ eq(ok, True, "rrmsn.py --selfcheck")
 # its missions; every one of the forty (24.14: m1-m15 and the twenty-five)
 # in exactly one
 eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
-   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), "the forty, each in one group")
-eq(len(E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), 40, "forty missions (24.14)")
+   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5B),
+   "the fifty-four, each in one group")
+eq(len(E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5B), 54,
+   "fifty-four missions (24.14: m1-m40, and m55-m68 of THE FEDS, THE ORG, THE KLANG)")
 for sd in E.MSN_GROUPS:
     raw, recs = E.build_set(sd, drafts=True)
     trigs = [r['trig'] for r in recs]
@@ -126,6 +128,12 @@ _P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 for m in sd["msns"])]
 _pb, _pn = positive_bad(_P4)
 eq((len(_P4), _pb), (6, []), "m16-m40: every negative a roll's outcome of 1 in 8 at most, "
    "none raised by a mod, none on a choice (%d such outcomes)" % _pn)
+# (24.14, m55-m68) THE FEDS', THE ORG's and THE KLANG's six groups of
+# 2026-12-11 (56-61) are held to the same rule
+_P5B = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS5B for m in sd["msns"])]
+_pb5, _pn5 = positive_bad(_P5B)
+eq((len(_P5B), _pb5), (6, []), "m55-m68: every negative a roll's outcome of 1 in 8 at most, "
+   "none raised by a mod, none on a choice (%d such outcomes)" % _pn5)
 check(positive_bad([E.msn_group("DEAD AIR")])[0],
       "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
 check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None), ("give", None)]),

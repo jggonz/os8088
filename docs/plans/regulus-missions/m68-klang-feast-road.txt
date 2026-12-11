@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 68 (BUILT, group SHIPWRIGHT, id 61): THE KLANG,
+# "THE FEAST ROAD" - a CROSS-SYSTEM DELIVER: a lost
+# cook with a feast, led into a hall one lane on.
+# Talks: apps/regulus/art/encounters/shipwright.txt (`# ---- m68-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, KLANG's stations, tiers 0-7, weight 12, limit 4,
+#               cross-system; offer MG68OFFER; V0 440
+#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA, CIVIL KLANG cook; MG68COOK
+#   S2 STEP     DOCK here; MG68HALL
+#
+# ROUTE (24.4.1.1, forward only): near 1 -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   SIT AND EAT   the pay, JUMP FUEL 1 (the lane refunded), KLANG +1         (DONE)
+#   no negative
