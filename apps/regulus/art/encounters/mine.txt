@@ -154,19 +154,25 @@ text PLANT TWO SENSORS ONE LANE ON, REPORT TO OUR DESK AT A STATION
 text THERE: {0} CR.
 choice I'LL PLANT THEM : canmsn 3; mission 3 -> SIGNED
 choice WHAT'S SHAKING? -> SHAKE
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SHAKE
 who pilot
 text IF WE KNEW, WE WOULD NOT NEED SENSORS. THE SAFETY BOARD SAYS IT IS
 text PROBABLY FINE. THE SAFETY BOARD IS A SIGN.
 choice I'LL PLANT THEM : canmsn 3; mission 3 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE FIRST SITE IS MARKED NEAR {PLACE}. DAYS WITHOUT AN INCIDENT: 0.
 text LET'S NOT MAKE IT NEGATIVE.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text THEN WE PLANT THEM OURSELVES, AND FILE A LONGER INCIDENT REPORT.
+text DAYS WITHOUT AN INCIDENT: STILL 0.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG15ROCK
@@ -360,11 +366,17 @@ text IS ORE. WE HAVE A LOT OF ORE.
 para
 text {1} TONNES FOR {0} CREDITS. DON'T TELL DISPATCH.
 choice BUY THE ORE, {0} : ifcr $0; room ORE $1; takecr $0; give ORE $1 -> SOLD
-choice SOLIDARITY, BUT NO : leave -> END
+choice SOLIDARITY, BUT NO -> NOSALE
 
 node SOLD
 who pilot
 text SOLIDARITY! AND CREDITS! MOSTLY CREDITS. BACK TO THE PICKET.
+choice GOOD LUCK : leave -> END
+
+node NOSALE
+who pilot
+text FAIR ENOUGH. SOLIDARITY'S FREE, ORE ISN'T. BACK TO THE PICKET, THEN.
+text DON'T CROSS IT.
 choice GOOD LUCK : leave -> END
 
 talk GORLOST
@@ -394,11 +406,17 @@ para
 text {0} CREDITS, OR FOUR CRATES OF MUNITIONS. DEMOLITION IS NOT FUSSY.
 choice BUY IT, {0} CR : ifcr $0; room TUSK 1; takecr $0; give TUSK 1 -> SOLD
 choice SWAP : need MUNITIONS 4; room TUSK 1; give TUSK 1 -> SOLD
-choice NO THANKS : leave -> END
+choice NO THANKS -> NOSALE
 
 node SOLD
 who pilot
 text IT'S YOURS. MIND THE FRONT END. EVERYTHING ELSE WILL HAVE TO.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text SUIT YOURSELF. IT GOES BACK IN THE SHED UNTIL SOMEONE NEEDS TO HIT
+text SOMETHING. SOMEONE ALWAYS DOES.
 choice CLOSE CHANNEL : leave -> END
 
 # (2026-12-10, the twenty-five: a SHORT talk, one page and a quick choice)
@@ -441,7 +459,7 @@ para
 text I CAN PAY {0} CREDITS FOR ANY FOOD THAT IS NOT ROCK.
 choice TELL THE NEWS -> TIP
 choice SELL FOOD : has FOOD 1; take FOOD 1; givecr $0 -> FED
-choice NO TIME : leave -> END
+choice NO TIME -> BYE
 
 node TIP
 who pilot

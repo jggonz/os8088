@@ -159,12 +159,18 @@ who pilot
 text I AM {NAME}, SMITH OF THE KLANG! MY FORGE SHIP IS HOT AND IDLE. FOR
 text {0} CREDITS I WILL MAKE YOUR PLANT ROAR LIKE A HALL AT MIDNIGHT.
 choice ROAR, {0} CR : ifcr $0; canup PLANT_OUTPUT; takecr $0; upgrade PLANT_OUTPUT -> FORGED
-choice GO IN GLORY : leave -> END
+choice GO IN GLORY -> NOSALE
 
 node FORGED
 who pilot
 text HEAR IT ROAR! A FINE PLANT NOW. TELL THEM WHO FORGED IT.
 choice GO IN GLORY : leave -> END
+
+node NOSALE
+who pilot
+text THEN MY FORGE COOLS, AND I SAIL ON TO A HALL THAT WANTS A ROAR. GO
+text IN GLORY!
+choice FAREWELL : leave -> END
 
 talk KLAWAKE
 

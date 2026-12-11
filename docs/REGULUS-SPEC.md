@@ -24181,6 +24181,19 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    so no missile flies while one is open; the viewfinder's hail that
    ANNOUNCES it in flight is SCR's (17.12) and a missile warning owns the
    message line over it while one is true (the tracers wave's rule).
+8. **A refusal is answered** (the owner, 2026-12-11: *"Told them
+   'goodbye' and they just ran? If it took credits, it didn't tell me. If
+   they are going to just leave, add some text as to why."*). On a node
+   where the speaker ASKS for something - a sibling choice spends or takes
+   credits, fuel, cargo or an item, or takes on a mission (`rrtalk.DEAL_OPS`)
+   - a choice that is `leave -> END` and nothing else is refused by
+   `--check`: the decline goes to a page of its own where the speaker says
+   why they go (and anything the refusal cost, said in the words), and
+   THAT page's choice leaves. A neutral sign-off after a finished exchange
+   is not on such a node and is untouched; a draft is held to it when it
+   ships. `rrtalk.SILENT_OK` is the
+   allow-list for a deliberate silent exit, each with its reason; it is
+   empty, and an entry is an argument to win.
 
 ### 20.11 As built: the engine and the backstory (`RR_ABI` 90, built as 85)
 

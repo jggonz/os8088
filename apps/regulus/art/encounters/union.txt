@@ -199,18 +199,24 @@ para
 text DO IT FOR ME? {0} CR, UNION RATES.
 choice I'LL WELCOME THEM : canmsn 4; mission 4 -> SIGNED
 choice WHAT DO I SAY? -> SAY
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SAY
 who pilot
 text TELL THEM THE RATES, THE PICNIC AND WHERE THE DROP BOX IS. THEN
 text TELL THEM TO FLY SAFE. THAT IS THE WHOLE RULEBOOK.
 choice I'LL WELCOME THEM : canmsn 4; mission 4 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THEY ARE AT {PLACE}. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text NO BOTHER. I'LL ASK DOWN THE LANE. SOMEBODY ALWAYS KNOWS THE RATES.
+text FLY SAFE, NOW.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG27NEW
@@ -247,12 +253,18 @@ text {NAME}, LOCAL 9 HARDSHIP FUND. A MEMBER'S KID HAS THE SPACE COUGH AND
 text THE NEAREST CLINIC IS FED. WE BUY MEDICINE AT UNION RATES: {0} A
 text CRATE, AND THE LOCAL REMEMBERS WHO SOLD.
 choice SELL : need MEDICINE 1; givecr $0; rep SPK 1 -> SOLD
-choice NONE ABOARD : leave -> END
+choice NONE ABOARD -> NONE
 
 node SOLD
 who pilot
 text THE KID SAYS THANK YOU. THE KID ALSO SAYS YOUR SHIP IS UGLY. KIDS.
 text FLY SAFE, NOW.
+choice FLY SAFE : leave -> END
+
+node NONE
+who pilot
+text AH WELL. WE'LL ASK DOWN THE LANE. IF YOU FIND A CRATE, THE FUND'S
+text ALWAYS OPEN. FLY SAFE, NOW.
 choice FLY SAFE : leave -> END
 
 talk SCWDO
@@ -266,10 +278,16 @@ para
 text BRING A BOTTLE AND SHE WILL SAY A WORD FOR YOU.
 choice RAISE A GLASS : room QUIVER 1; give QUIVER 1 -> TOAST
 choice BOTTLE : need BOOTLEG 1; room QUIVER 1; give QUIVER 1; rep SPK 1 -> TOAST
-choice MISS THE DO : leave -> END
+choice MISS THE DO -> MISS
 
 node TOAST
 who pilot
 text MAGS SAYS THE RACK NEVER MISSED. MAGS SAYS A LOT OF THINGS AFTER A
 text GLASS. FLY SAFE, NOW.
+choice FLY SAFE : leave -> END
+
+node MISS
+who pilot
+text SHAME. MAGS WILL TELL THE STORY WITHOUT YOU IN IT, AND THE RACK GOES
+text TO THE NEXT STRANGER. FLY SAFE, NOW.
 choice FLY SAFE : leave -> END

@@ -222,19 +222,25 @@ para
 text THE OMEN IS GOOD. THE CARAVAN PAYS {0} CR FOR GOOD ONES.
 choice CARRY THE OMEN : canmsn 4; mission 4 -> SIGNED
 choice WHAT IS THE OMEN? -> OMEN
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node OMEN
 who pilot
 text FAIR LANES AND FULL HOLDS. IT IS ALWAYS THAT. THE GUILD HAS NEVER
 text FORESEEN A BAD ONE IT COULD SELL.
 choice CARRY THE OMEN : canmsn 4; mission 4 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE CARAVAN WILL BE AT {PLACE}. I FORESEE THAT YOU ARRIVE. THE
 text REST IS UP TO YOU.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text I FORESAW THAT TOO. THE CARAVAN WILL HAVE TO TELL ITS OWN OMEN. IT
+text WILL BE A GOOD ONE.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG19CARAV
@@ -265,11 +271,17 @@ para
 text FOUR CRATES FOR {0} CR. {1} FOR LUXURIES.
 choice BUY MEDICINE, {0} CR : ifcr $0; room MEDICINE 4; takecr $0; give MEDICINE 4 -> DONE
 choice SELL : need LUXURIES 1; givecr $1 -> DONE
-choice CLOSE CHANNEL : leave -> END
+choice CLOSE CHANNEL -> NOSALE
 
 node DONE
 who pilot
 text A FAIR TRADE. THE GUILD WILL DENY IT NEXT WEEK. THE CARGO MUST FLOW.
+choice SAFE TRAVELS : leave -> END
+
+node NOSALE
+who pilot
+text NO TRADE TODAY. THE FAIR MOVES ON TO THE NEXT SHIP. THE PRICES WILL
+text NOT BE THIS FAIR AGAIN. IT WAS FORESEEN.
 choice SAFE TRAVELS : leave -> END
 
 talk MERAPPR

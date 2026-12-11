@@ -183,18 +183,24 @@ para
 text CARRY THEM FUEL CELLS. {0} CR, AND THE MEMBER'S GRATITUDE.
 choice CARRY THE CELLS : canmsn 4; room MCARGO 1; mission 4; give MCARGO 1 -> SIGNED
 choice WHY NOT A TANKER? -> WHY
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node WHY
 who pilot
 text A TANKER IS A SERVICE. YOU ARE AN EXPERIENCE. PLATINUM MEMBERS ARE
 text OWED AN EXPERIENCE.
 choice CARRY THE CELLS : canmsn 4; room MCARGO 1; mission 4; give MCARGO 1 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE MEMBER IS NEAR {PLACE}. BE AN EXPERIENCE.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text THE MEMBER WILL BE TOLD YOU WERE UNAVAILABLE. PLATINUM MEMBERS DO
+text NOT LIKE THAT WORD.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG35MEMBER

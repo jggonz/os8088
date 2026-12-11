@@ -84,6 +84,7 @@ The tools stop at the **first** error in a file. They name it with
 | `leave ends the talk: -> END` | `dock`, `fight`, `leave` and `fillsub` must go `-> END` |
 | `take ORE without its has (write need)` | write `need ORE 2`, not `take ORE 2` alone |
 | `SELL spends FOOD twice (need already takes it)` | `need FOOD 1` already spends the food: drop the `take FOOD 1` (or `lose`) written after it |
+| `NO THANKS leaves with no reply to an offer or a demand` | a node that ASKS (a sibling spends, takes or offers a mission) ends on a bare `leave`: send the decline to a page where the speaker says why they go (REGULUS-SPEC §20.10 point 8) |
 | `takecr without ifcr` | a choice that spends credits must test them first (`ifcr`) |
 | `give X ends the talk without its room` | an ending choice that gives an item needs `room` for it (part 2.3) |
 | `upgrade ends the talk without its canup` | likewise for `upgrade` |
@@ -1139,6 +1140,12 @@ MERIDIAN GUILD, FREE TRADER."*).
 `HAND OVER CARGO`, `NONE OF YOURS`, `I'LL RISK IT`. Put the price in a
 paying label: `PAY {0} CR`, `BUY IT, {0} CR`. The decline is the LAST
 choice, so Esc takes it (`NOT TODAY`, `CLOSE CHANNEL`, `FLY ON`).
+**A decline is answered**: where the speaker asked for something (a price,
+a fee, goods, a job), the decline goes to a short page of its own - one
+to three lines in the speaker's voice saying why they go, and naming any
+cost - whose one choice leaves. `--check` refuses a bare `leave -> END`
+there (REGULUS-SPEC §20.10 point 8). A sign-off after a finished deal
+(`SAFE TRAVELS` on the PAID page) stays a bare `leave`.
 
 **Signalling risk when the odds are hidden.** The text says what CAN
 happen and what the safe road costs. The player weighs words, not
