@@ -804,6 +804,65 @@ def mhere(nav, seeds, rnd):
     return bad, n, na
 
 
+def shortstep(nav, seeds):
+    """(23.5.5, 2026-12-11) A SHORT STEP'S FIRE IS NOT BEING THERE: a log
+    entry's step resolved to POI i of HERE's system, its kind a SHORT (MS_KIND
+    1..127, the stand-off x 64 su) - NAV's ne_arm arms it at the departure to
+    i, ne_stand fires it inside the stand-off (FIRED, NE_MSN the slot) and the
+    place's WHERE YOU HAVE BEEN bit stays as rrenc.fire_sets_bit says for a
+    STEP: clear - the owner's "an interdiction on the way somewhere is not
+    'got to that somewhere'". -> bad, fires"""
+    import t_regulus_encmod as T
+    V, NAV = T.V, K["RRST_NAV"]
+    bad, n = [], 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nd = g["home"]
+        nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+        nav.poke(RUN + K["RRRN_NODE"], [nd])
+        nav.poke(RUN + K["RRRN_FLAGS"], [nav.st(RUN + K["RRRN_FLAGS"], 1)[0] | 1])
+        npoi = nav.st(SYS, 4)[3]
+        for pi in run.headers():
+            for s_ in range(1, run.header(pi)["steps"] + 1):
+                st = run.step(pi, s_)
+                if not 1 <= st["kind"] <= 127:
+                    continue
+                i = (pi + s_) % npoi
+                blk = M.new_block()
+                blk[M.ML_SET], blk[M.ML_HDR] = run.pool[pi]["set"], pi
+                blk[M.ML_STATE] = s_ | M.MLS_RES
+                blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, i, nd
+                struct.pack_into("<H", blk, M.O_PKEY, enc_pkey())
+                nav.poke(MLOG, bytes(blk))
+                nav.poke(VMAP_ + 2 * nd, b"\0\0")
+                nav.poke(NE, bytes(22))
+                nav.poke(NE + 38, [0xFF])                           # NE_MPEND
+                nav.poke(NAV + V["NVB_DEST"], [i])
+                nav.poke(NAV + V["NVB_SPAWN"], bytes(11))
+                nav.near("ne_arm", ds_state=True)
+                if nav.st(NE, 1)[0] != T.NES_ARMED:
+                    bad.append("%04X header %d step %d (SHORT %d) at POI %d: not armed (NE %d)"
+                               % (gs, pi, s_, st["kind"], i, nav.st(NE, 1)[0]))
+                    return bad, n
+                ps = (4000, -3000, 0)
+                nav.poke(NAV + V["NVB_PS"], struct.pack("<3h", *ps))
+                nav.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - st["kind"] * E.STAND_UNIT
+                                                       + 8, ps[1], 0))
+                _, cf = nav.near("ne_stand", ds_state=True)
+                vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
+                n += 1
+                if not cf or not nav.st(MLOG, 3)[2] & M.MLS_FIRED or nav.st(NE + 27, 1)[0] != 0 \
+                        or (vis >> i) & 1 != E.fire_sets_bit(True):
+                    bad.append("%04X header %d step %d (SHORT %d) at POI %d: fired %d, the entry %s, "
+                               "NE_MSN %d, the bits %04X (want FIRED, slot 0, the bit %d)"
+                               % (gs, pi, s_, st["kind"], i, cf, nav.st(MLOG, 10).hex(),
+                                  nav.st(NE + 27, 1)[0], vis, E.fire_sets_bit(True)))
+                    return bad, n
+    return bad, n
+
+
 def main():
     nseeds = 4
     if "--seeds" in sys.argv:
@@ -871,6 +930,10 @@ def main():
     check(not bad and n, "%d in-system steps resolved at once (%d ANY): NAV's ne_mhere resolves "
           "a step at HERE's node by 24.4.4's rule - another node's left alone, NE_MPEND kept"
           % (n, na), "24.4.4: " + "; ".join(bad))
+    bad, n = shortstep(nav, seeds)
+    check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
+          "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
+          "no `.`" % n, "23.5.5, 17.12.1.4: " + "; ".join(bad))
     # RED ARMS
     L = I.labels(os88build.at("build/rrstn.lst"))
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
@@ -940,6 +1003,12 @@ def main():
     rb = mhere(red, seeds[:2], random.Random(2444))[0]
     check(bool(rb), "RED ARM: ne_mhere resolves nothing, the log differs",
           "the in-system resolution is not tested - the row cannot fail")
+    j = nimg.index(bytes([0xEB, 0x07, 0x58, 0x50]), LN["ne_fire"])   # jmp short .l (a STEP)
+    red = mod("rrnav", patch=[("ne_fire", j - LN["ne_fire"], b"\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rb = shortstep(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ne_fire sets a STEP's bit, a SHORT step's stand-off marks its "
+          "place BEEN AT", "23.5.5's step rule is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-msn-exact")
 

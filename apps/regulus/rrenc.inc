@@ -989,7 +989,9 @@ ne_lane:
 ;   (falls into ne_fire)
 
 ; ne_fire - AL = a record, BL = its place: THE FIRE (23.5.5) - the place's
-; bit set (resolved: nothing brings it back), the segment's recording LOST
+; bit set (resolved: nothing brings it back) - a record's: a mission STEP's
+; fire sets none (23.5.5, 2026-12-11: the log's FIRED resolves it, and a SHORT
+; step's stand-off is not BEEN AT, 17.12.1.4), the segment's recording LOST
 ; (22.11), the talk's node and values for SCR, and the ship placed as a
 ; site's is (si_civil, si_fight: the record's faction, 0 the holder's; HOLD
 ; the parley's profile, so it holds and hails). Clobbers all but DS ES BP
@@ -1007,11 +1009,13 @@ ne_fire:
     or byte [RN + RRRN_MLOG + di + ML_STATE], MLS_FIRED
     mov ax, [RN + RRRN_KILLS]
     mov [NE_KILLS], ax
+    jmp short .l                    ; (no bit: the arrival's own is si_tick's)
 .m:
     pop ax
     push ax
     call ne_vbit
     or [si], ax
+.l:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
     pop ax
     push es

@@ -509,7 +509,8 @@ def shorts(m, seeds):
                 # once, out in the open): the TALK state, no spawn
                 ship = pool[want]["spawn"] & 7
                 if not cf or m.st(NE_STATE, 1)[0] != (NES_SHIP if ship else NES_TALK) or \
-                        not (vis >> i) & 1 or m.st(NAV + V["NVB_SPAWN"], 1)[0] != (1 if ship else 0):
+                        (vis >> i) & 1 != E.fire_sets_bit(False) or \
+                        m.st(NAV + V["NVB_SPAWN"], 1)[0] != (1 if ship else 0):
                     bad.append("seed %04X node %d POI %d: inside the stand-off: CF %d NE %d bits %04X"
                                % (gs, nd, i, cf, m.st(NE_STATE, 1)[0], vis))
                     return bad, n

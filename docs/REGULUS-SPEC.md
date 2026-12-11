@@ -15077,7 +15077,9 @@ cell nothing else uses.
 **BEEN AT** is HERE: a POI was HERE at some tick of this visit - the
 system's entry place, an arrival (a jump's), a launch's station, a
 CONTINUE's place. A scan, a selection, the map's choice or flying past
-is not being there.
+is not being there. (The one other writer is an encounter RECORD's fire,
+23.5.5, whose bit is its resolution - a SHORT's sets it while the place is
+ahead; a mission STEP's fire sets none, 24.6, 2026-12-11.)
 
 **The glyph.** Neither font has one: the kernel's 8 x 8 glyphs (TABLES,
 13.4) and the small font (`rrpanel.SFONT`) are 32..95, and `.` is a dot on
@@ -27757,7 +27759,9 @@ rebuilt at every entry and never saved: a pure function of saved state.
   that tick the encounter is RESOLVED: leaving, failing, dying in it,
   saving, a CONTINUE - none of them brings it back (the owner's rule). An
   `ARRIVE` sets the bit the arrival would have set anyway; a `SHORT` sets
-  it early, while the place is still ahead.
+  it early, while the place is still ahead. **A mission STEP's fire sets
+  no bit** (2026-12-11, 24.6; `rrenc.fire_sets_bit`): the log's FIRED
+  resolves the step, and a SHORT step's stand-off is not BEEN AT.
 - **An abort before the fire resolves nothing**: a jump turned away (a J
   elsewhere, an interception, a fuel drop-out) before the stand-off point
   leaves the bit clear and the entry waiting.
@@ -30180,9 +30184,19 @@ classes - in slot order) and answers the STEP's pool index, its slot in
 `NE_MPEND` (NE+30) - so the fire, the stand-off, the ship and the talk are
 23.13's, unchanged. A step takes precedence over a PLACED record and the
 roll; one encounter an arrival, as before. A SHORT step is `MS_KIND`
-1..127 (`ne_arm` reads it as a SHORT's stand-off). The fire sets the
-place's bit as every fire does, `NE_MSN`, `NE_KILLS` and the entry's
-FIRED. The ship's faction is the record's `ER_SFAC`, 0FFh/0FEh resolved
+1..127 (`ne_arm` reads it as a SHORT's stand-off). The fire sets
+`NE_MSN`, `NE_KILLS` and the entry's FIRED - and, **since 2026-12-11, NOT
+the place's WHERE YOU HAVE BEEN bit** (23.5.5, `rrenc.fire_sets_bit`): the
+entry's FIRED is what resolves a step, and the owner, interdicted by a
+SHORT step's cutter on the way to the planet his log's `!` named and
+finding a `.` beside it: *"An interdiction on the way somewhere is not 'got
+to that somewhere'."* So a SHORT step's stand-off leaves its place
+unvisited (no `.`, 17.12.1.4; a candidate again for the next step's
+placement, 24.4.4; its own place's roll still to come), and an ARRIVE
+step's place is marked by the arrival itself (`si_tick`, the same tick).
+NAV's `ne_fire` skips the bit for a step (+2 bytes);
+`t_regulus_msnmod`'s `shortstep` fires every shipped SHORT step at its
+stand-off and holds the bit clear (red arm: the skip NOPped). The ship's faction is the record's `ER_SFAC`, 0FFh/0FEh resolved
 (`ne_msfac`). SCR opens the step's talk with the link's `RRSL_MSN` the
 slot + 1; TLK takes it (`st_tmopen`) only while the entry is FIRED - a C
 again after the talk moved the step on opens it as a plain encounter's.

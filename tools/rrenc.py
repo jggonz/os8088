@@ -195,6 +195,18 @@ def scale_value(v, tier, reward=False, standing=0):
     return min(x, V_TOP)
 
 
+def fire_sets_bit(step):
+    """(23.5.5) whether THE FIRE sets its place's WHERE YOU HAVE BEEN bit
+    (RRRN_VMAP, 17.12.1.4; NAV's ne_fire): a pool RECORD's, yes - from that
+    tick the place is resolved, a SHORT's while the place is still ahead; a
+    mission STEP's (`step`: a log slot's, NE_MSN < ML_N), never (2026-12-11,
+    the owner: "an interdiction on the way somewhere is not 'got to that
+    somewhere'") - the log's FIRED resolves the step, a SHORT step's
+    stand-off is not BEEN AT, and an ARRIVE step's place gets the arrival's
+    own bit (si_tick, the same tick)"""
+    return not step
+
+
 def fire_values(r, tier, holder, standing=lambda f: 0):
     """the FIRE's V0 and V1 (NE_V0, NE_V1) of record `r` at a node of `tier`
     held by `holder`; `standing(f)` the run's standing with faction f"""
