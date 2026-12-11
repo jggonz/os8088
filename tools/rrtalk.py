@@ -1640,6 +1640,8 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
             if not any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"]) for c in nd["choices"]):
                 bad.append("%s.%s: every choice has a condition (a dead end when all fail)"
                            % (t["name"], nd["name"]))
+            if not drafts:                      # (the silent exit: shipped talks)
+                bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in silent_bad(t, nd)]
             for c0 in nd["choices"]:
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in roll_bad(c0, drafts)]
                 # (20.15) the CHOICE's own ops: a takecr it offers asks ifcr;
@@ -1786,6 +1788,74 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
         for x in roll_table(talks):             # (20.14) each roll's base odds
             print(x)
     return rep
+
+
+# THE SILENT EXIT (the owner, 2026-12-11: "Told them 'goodbye' and they just
+# ran? If it took credits, it didn't tell me. If they are going to just
+# leave, add some text as to why."). On a node where the speaker ASKS for
+# something - a sibling choice spends or takes credits, fuel, cargo or an
+# item, or takes on a mission - the player's refusal may not be a bare
+# `leave -> END`: the speaker answers it on a node of its own (why they go,
+# and anything the refusal cost, said), and THAT node's choice leaves.
+DEAL_OPS = frozenset(("ifcr", "ifcargo", "iffuel", "has", "takecr", "take", "takecargo",
+                      "takefuel", "canmsn", "mission", "board", "debt"))
+# A draft (never shipped, and the prototype corpora of host rows) is not held
+# to it; it is when it ships.
+# (TALK, NODE): the deliberate silent exits, each with its reason. Empty: none
+# has yet been one (a new entry is an argument to win, not a queue to join)
+SILENT_OK = {}
+SILENT_WHY = "leaves with no reply to an offer or a demand (answer it on a node)"
+
+
+def silent_bad(t, nd):
+    """(the silent exit, above) a node that asks something of the player,
+    and a choice of it that is `leave -> END` alone -> the refusals"""
+    asks = any(n in DEAL_OPS for c0 in nd["choices"] for v in variants(c0) for n, _ in v["ops"])
+    if not asks or (t["name"], nd["name"]) in SILENT_OK:
+        return []
+    return ["%s %s" % (shown(c0["label"]), SILENT_WHY) for c0 in nd["choices"]
+            if c0["to"] == "END" and [n for n, _ in c0["ops"]] == ["leave"]]
+
+
+def silent_selfcheck():
+    """THE SILENT EXIT's arms, on the talk the owner met: MERAUDIT as it
+    shipped (GOODBYE `leave -> END` beside a PAY) refused; a free gift's
+    NO THANKS (no sibling asks) and an allow-listed node passed"""
+    import copy
+    import io
+    import contextlib
+    import rrenc
+    path = os.path.join(rrenc.ENCDIR, "guild.txt")
+    talks = [t for t in load(path, lines=rrenc.expand(path)[0]) if t["name"] == "MERAUDIT"]
+    check(talks, quiet=True)                                    # green: as shipped
+    nd = next(n for n in talks[0]["nodes"] if n["name"] == "ARGUE")
+    assert silent_bad(talks[0], nd) == []
+
+    def old(ts):                                                # the shipped bug
+        n = next(n for n in ts[0]["nodes"] if n["name"] == "ARGUE")
+        c = next(c for c in n["choices"] if shown(c["label"]) == "GOODBYE")
+        c.update(ops=[("leave", [])], to="END")
+        return n
+    red = copy.deepcopy(talks)
+    old(red)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            check(red, quiet=True)
+    except SystemExit:
+        assert "MERAUDIT.ARGUE: GOODBYE " + SILENT_WHY in out.getvalue(), out.getvalue()
+    else:
+        raise AssertionError("a red arm passed: MERAUDIT's silent GOODBYE")
+    gift = copy.deepcopy(red)                   # no sibling ASKS: a gift's decline
+    n = old(gift)
+    for c in n["choices"]:
+        c["ops"] = [o for o in c["ops"] if o[0] not in DEAL_OPS]
+    assert silent_bad(gift[0], n) == []
+    SILENT_OK[("MERAUDIT", "ARGUE")] = "selfcheck"                # the allow-list
+    try:
+        assert silent_bad(red[0], old(red)) == []
+    finally:
+        del SILENT_OK[("MERAUDIT", "ARGUE")]
 
 
 def negative_bad(c, nd, docks, drafts=False):
@@ -2065,6 +2135,7 @@ def selfcheck():
             assert why in out.getvalue(), (why, out.getvalue())
         else:
             raise AssertionError("a red arm passed: " + why)
+    silent_selfcheck()
     # the player's laws: a greyed choice is refused and the node stays
     c, tr = play("PARSCW", [1], ctx_new(credits=0, v=[300, 0]))
     assert tr[1][0] == "grey" and tr[1][2] == "NOT ENOUGH CREDITS", tr

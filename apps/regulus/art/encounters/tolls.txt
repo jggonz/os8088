@@ -386,11 +386,17 @@ text SENT TWELVE. THE SURPLUS MUST BE DISPOSED OF BY REGULATION 61.
 para
 text REGULATION 61 SAYS "SOLD". {0} CREDITS.
 choice BUY ONE, {0} CR : ifcr $0; room REPRIEVE 1; takecr $0; give REPRIEVE 1 -> SOLD
-choice NO THANKS : leave -> END
+choice NO THANKS -> NOSALE
 
 node SOLD
 who pilot
 text DISPOSED OF. ELEVEN TO GO. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text NOTED. TWELVE TO GO, THEN. REGULATION 61 SAYS I MUST NOW ASK THE
+text NEXT SHIP. HAVE A REGULATED DAY.
 choice CLOSE CHANNEL : leave -> END
 
 # (2026-12-10, the twenty-five: a SHORT talk, one page and a quick choice)

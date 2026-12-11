@@ -239,18 +239,24 @@ para
 text BRING IT TO OUR HALL THERE. {0} CR, AND THE SMITH'S FAVOUR.
 choice I'LL FIND THE HORN : canmsn 5; mission 5 -> SIGNED
 choice CUPS ARE FINE -> CUPS
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node CUPS
 who pilot
 text CUPS ARE FOR THE FEEDERATION. THE KLANG DRINK FROM HORNS, OR FROM
 text NOTHING, AND NOTHING IS WORSE.
 choice I'LL FIND THE HORN : canmsn 5; mission 5 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE LONGSHIP IS NEAR {PLACE}. GO IN GLORY.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text THEN I SAIL ON TO FIND A BOLDER PILOT, AND THE HALL DRINKS FROM CUPS
+text A LITTLE LONGER. GO IN GLORY.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG40HULK

@@ -195,18 +195,24 @@ para
 text INSPECT IT. FILE AT OUR DESK THERE: {0} CR.
 choice I'LL INSPECT IT : canmsn 4; mission 4 -> SIGNED
 choice WHAT INCIDENT? -> WHAT
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node WHAT
 who pilot
 text THAT IS WHAT THE REPORT IS FOR. THE BOARD SUSPECTS A LADDER. THE
 text BOARD ALWAYS SUSPECTS A LADDER.
 choice I'LL INSPECT IT : canmsn 4; mission 4 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE RIG IS NEAR {PLACE}. WEAR A HELMET. WEAR TWO.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text THEN THE INCIDENT STAYS UNWRITTEN UNTIL SOMEBODY ELSE FILES IT. THE
+text BOARD IS PATIENT. THE LADDER IS NOT.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG23RIG
@@ -271,12 +277,18 @@ text OFF. A TOW WOULD BURN SOME OF YOUR SUBSPACE FUEL.
 para
 text GORSE CO PAYS {0} FOR A TOW. IT IS IN THE MANUAL.
 choice TOW HIM FREE : iffuel 3; takefuel 3; givecr $0; rep SPK 1 -> FREED
-choice CALL IT IN : leave -> END
+choice CALL IT IN -> CALLED
 
 node FREED
 who pilot
 text FREE. THE MANUAL SAYS I MUST NOW FILL IN FORM 7 ABOUT YOU. IT WILL
 text SAY NICE THINGS. NICE THINGS ARE RARE ON FORM 7.
+choice FLY SAFE : leave -> END
+
+node CALLED
+who pilot
+text ROGER. I'LL RADIO DISPATCH. THEY'LL COME, EVENTUALLY. THE MANUAL
+text SAYS TO WAIT, AND I AM GOOD AT WAITING.
 choice FLY SAFE : leave -> END
 
 talk GORISSUE

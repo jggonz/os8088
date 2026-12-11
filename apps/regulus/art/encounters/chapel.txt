@@ -253,12 +253,18 @@ text {NAME}, LOCAL 9 FUEL CO-OP. ONE LANE OF JUMP FUEL, {0} CR. MEMBERS
 text AND FRIENDS OF THE LOCAL PAY {1}. UNION RATES.
 choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> SOLD
 choice FRIEND RATE, {1} CR : ifrep SCALLYWAGS 4; ifcr $1; takecr $1; give JFUEL 1 -> SOLD
-choice CLOSE CHANNEL : leave -> END
+choice CLOSE CHANNEL -> NOSALE
 
 node SOLD
 who pilot
 text ONE LANE. THE CO-OP THANKS YOU. FLY SAFE, NOW.
 choice SAFE TRAVELS : leave -> END
+
+node NOSALE
+who pilot
+text SUIT YOURSELF. THE CO-OP'S GOT OTHER TANKS TO FILL. THE RATE'S THE
+text RATE IF YOU COME BACK. FLY SAFE, NOW.
+choice FLY SAFE : leave -> END
 
 talk SCWMEET
 

@@ -103,19 +103,25 @@ text THERE'S A FEEDERATION CUTTER ON THE WAY. {0} CR, UNION RATES. DON'T
 text LEAVE THE SYSTEM.
 choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
 choice AND THE CUTTER? -> CUTTER
-choice NOT ME : leave -> END
+choice NOT ME -> NO
 
 node CUTTER
 who pilot
 text THEY SCAN, YOU SMILE. WITH A PRIESTHOLE THEY SCAN NOTHING. WITHOUT
 text ONE, SMILE HARDER.
 choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
-choice NOT ME : leave -> END
+choice NOT ME -> NO
 
 node RUNNING
 who pilot
 text LOVELY. THE CUTTER SITS NEAR {PLACE}. THE BUYER FINDS YOU AFTER.
 text FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text NO BOTHER. I'VE GOT A COUSIN WITH A FAST SHIP AND NO SENSE. FLY
+text SAFE, NOW.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG12CUST
@@ -211,7 +217,7 @@ text THE BEARING'S {0} CREDITS. GOES TO HIS FAMILY. MOSTLY.
 choice BUY THE BEARING : ifcr $0; cansite STASH near 2; takecr $0 -> ROLL
 roll 208 : site STASH near 2 known -> SOLD
 roll 48 -> STALE
-choice NOT INTERESTED : leave -> END
+choice NOT INTERESTED -> NOSALE
 
 node STALE
 who pilot
@@ -223,6 +229,12 @@ node SOLD
 who pilot
 text IT'S ON YOUR CHART. IF ANYONE ASKS, YOU FOUND IT. NOBODY FINDS
 text ANYTHING ROUND HERE WITHOUT THE LOCAL KNOWING.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text YOUR LOSS. SOMEONE ELSE WILL BUY IT, AND HIS FAMILY STILL EATS. FLY
+text SAFE, NOW.
 choice CLOSE CHANNEL : leave -> END
 
 talk SCWDUES
@@ -259,11 +271,16 @@ text PRIESTHOLE: A HIDDEN CELL THE CUSTOMS SCANNERS SLIDE RIGHT PAST.
 para
 text {0} CREDITS. NO RECEIPT. THAT IS THE POINT.
 choice BUY IT, {0} CR : ifcr $0; room PRIESTHOLE 1; takecr $0; give PRIESTHOLE 1 -> SOLD
-choice NO THANKS : leave -> END
+choice NO THANKS -> NOSALE
 
 node SOLD
 who pilot
 text FITTED, OR IT WILL BE. YOU NEVER SAW US, AND WE NEVER SAW YOUR HOLD.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text NO HARM ASKING. WE'LL FIND A SHIP WITH MORE TO HIDE. WE ALWAYS DO.
 choice CLOSE CHANNEL : leave -> END
 
 # (2026-12-10, the twenty-five: two SHORT talks, one page and a quick choice)

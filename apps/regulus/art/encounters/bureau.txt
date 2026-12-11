@@ -200,17 +200,23 @@ para
 text CARRY THEM A FRESH ONE. {0} CR, PAID BY THE LINER.
 choice CARRY THE FORM : canmsn 4; mission 4 -> SIGNED
 choice WHY NOT YOU? -> WHY
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node WHY
 who pilot
 text MY PERMIT TO LEAVE THIS LANE IS ON THE LINER. IT IS ALSO EXPIRED.
 choice CARRY THE FORM : canmsn 4; mission 4 -> SIGNED
-choice NO THANKS : leave -> END
+choice NO THANKS -> NO
 
 node SIGNED
 who pilot
 text THE LINER IS NEAR {PLACE}. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text THEN THE LINER WAITS FOR A CLERK WITH A VALID PERMIT. THERE IS NOT
+text ONE. HAVE A REGULATED DAY.
 choice CLOSE CHANNEL : leave -> END
 
 talk MG31LINER
