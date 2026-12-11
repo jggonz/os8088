@@ -319,6 +319,36 @@ def main():
           "with RRSNF_GEN clear INIT makes THE REGULUS SYSTEM (seed %04X, tier 7, THE ORG: "
           "the body round its gates) byte for byte" % N.REG_SEED,
           "REGULUS-SPEC 18.26.5: SETUP's REGULUS")
+    # SETUP's SKIRMISH (RR_ABI 162, REGULUS-SPEC 18.26.5): RRSNF_SKIRM - INIT
+    # places the player in OPEN SPACE at rrnav.skirm_place(record, the
+    # scenario's seed), in REGULUS and in the generated system, the NAV block
+    # rrnav.nav_skirm's byte for byte
+    nvo, nvn = K["RRST_NAV"], N.nav_block_layout()[1]
+    sk_bad, sk_ps = [], set()
+    for gen in (0, 1):
+        sy = G.generate(G.context(0x1234) if gen else G.regulus_context())
+        for seed in (1, 2, 0x55AA, 0x8000, 0xBEEF, 0xFFFF, 0x1234, 0x0F0F):
+            nav = Nav(img)
+            nav.poke(sc + K["RRSN_FLAGS"], [fl | K["RRSNF_SKIRM"] | (K["RRSNF_GEN"] if gen else 0)])
+            nav.poke(sc + K["RRSN_SYSSEED"], struct.pack("<H", 0x1234))
+            nav.poke(sc + K["RRSN_SEED"], struct.pack("<H", seed))
+            nav.call(K["RRV_INIT"])
+            got = bytes(nav.mu.mem_read((STATE << 4) + nvo, nvn))
+            wsk = bytes(N.nav_skirm(sy, seed))
+            P = N.skirm_place(sy, seed)
+            sk_ps.add((gen, P))
+            inbody = any(N.is_body(b) and abs(P[0] - b['x']) <= 2 * b['r'] + N.SKIRM_MARGIN
+                         and abs(P[1] - b['y']) <= 2 * b['r'] + N.SKIRM_MARGIN for b in sy['pois'])
+            if got != wsk or inbody or P in [N.ppos(q) for q in sy['pois']]:
+                sk_bad.append("%s seed %04X: P %r%s%s" % ("GEN" if gen else "REGULUS", seed, P,
+                              "" if got == wsk else " (the block differs at %d)"
+                              % next(i for i in range(nvn) if got[i] != wsk[i]),
+                              " IN A BODY" if inbody else ""))
+    check(not sk_bad and len(sk_ps) == 16,
+          "RRSNF_SKIRM: INIT places the player in open space at rrnav.skirm_place - "
+          "16 seeds over REGULUS and the generated system, 16 places, none at a POI or in a "
+          "body's box, the NAV block rrnav.nav_skirm's byte for byte",
+          "REGULUS-SPEC 18.26.5: " + "; ".join(sk_bad))
     # RED ARM: tier 1's planet count (TIERS row 1, 'pl' lo) doctored in the image
     row = bytes([3, 5, 2, 3, 192, 128, 160, 64, 18, 90, 48, 0, 6, 1])
     at = img.find(row)

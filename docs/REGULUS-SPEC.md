@@ -19058,11 +19058,11 @@ free.
 
 #### 18.26.5 SETUP's two systems (amends 18.10)
 
-The AREA row is the **SYSTEM** row and had two values (seven since 2026-12-11, below):
+The AREA row is the **SYSTEM** row and has two values:
 
 | value | shows | Enter |
 |---|---|---|
-| 0 (the default until 2026-12-11, below) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
+| 0 (the default) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
 | 1 | the generated system's NAME | as 18.10: `\| RRSNF_GEN`, `RRSN_SYSSEED` = the seed |
 
 The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
@@ -19077,35 +19077,59 @@ hands the generator, so SETUP and the flight agree by construction (1234h:
 which supplies its own `rg_draw`, `rg_chance` and an empty `rg_taken` /
 `rg_keep`) and the name tables `rrgal.py --emit` writes
 (`build/rrgen/rrnamet.inc`). On that value the hint line shows the seed:
-`SEED 1234  |0-F R| SEED  |ENTER| FLY`. The row's label is `SYSTEM`; the
-ENEMY row stays and is inert in a SYSTEM flight (its encounters are the
-system's tables).
+`SEED 1234  |0-F R| SEED  |ENTER| FLY`. The row's label is `SYSTEM`. *(Until
+2026-12-11 the ENEMY row was inert and Enter flew a SYSTEM flight from the
+system's first station - superseded by the ruling below.)*
 
-**AMENDED 2026-12-11: the fight areas are values again, and a FIGHT is
-the default.** The owner, on a brand-new `regulus360` with no save, the
-title's first action QUICK SKIRMISH, KITE against PICKET: *"I'm spawned at
-LASTPORT - no skirmish"*. No defect in a path: the row above offered no
-fight at all, so every QUICK SKIRMISH was a SYSTEM flight from LASTPORT and
-the ENEMY row did nothing - REGULUS-SYSTEM-PLAN 4's PROPOSED reading of
-*"take out the other skirmish systems"*, and its *"what the owner may
-flip"* is what this takes. The row (its label stays `SYSTEM`) has seven
-values, in this order:
+**THE OWNER'S RULING, 2026-12-11: QUICK SKIRMISH is a FIGHT in a random
+place of REGULUS or of the generated system** - *"That is wrong, we should
+have taken those out of the game. Those were prototype areas used to test
+the engine before anything else was built. The current, final state should
+be a fight in a random position inside either REGULUS, or a generated
+system."* It supersedes both the station start above (the owner's *"spawned
+at LASTPORT - no skirmish"*) and 40779d21e's seven-value row, which put the
+five prototype fight AREAS back ahead of the two systems: **the row has the
+two values above and no others, and the guest offers no fight area**
+(FLT's `AREAS` stay for the demo, the benchmark, the recordings and a
+test's poked Skirmish). `RR_ABI` 162, `RR_SIMVER` 60.
 
-| value | shows | Enter |
-|---|---|---|
-| 0 .. 4 (`FA_NPUBLIC` of them; **4, `FA_DEFAULT`, the default**) | the area's name, rrsim `AREAS` (`EMPTY PLANET STATION SUN+NEB SYSTEM`) | THE FIGHT, as before `GENVER` 9: `RRSNF_SET \| RRSNF_NEW`, `RRSN_AREA` the value, the YOU and ENEMY rows' ships (the enemy in its livery), mode FLIGHT |
-| 5 (`SH_ARREG`) | `REGULUS` | the table above's 0 |
-| 6 (`SH_ARGEN`) | the generated system's name | the table above's 1 |
+Enter on either value adds **`RRSNF_SKIRM`** (80h) to the flags in the
+table, `RRSN_ENEMY` the ENEMY row's ship in its livery (`sh_scen0`, as a
+Skirmish always had it), `RRSN_SEED` the tick counter's:
 
-The names are `FA_PNAMES`, a define rrsim's `area_emit` writes (the
-`AREAS` names, 7 each), laid down by SHL as `fa_names` directly before
-`sh_s_regul`, so value 5 reads REGULUS out of the same table. SHL +45
-bytes (35,649 -> 35,694; 35 of them the names). No `RR_SIMVER`, `RR_ABI`
-or save version moves (`sh_ar` is SHL's bss, never saved). Rows that fly
-REGULUS from SETUP press Right once on the row, the generated system's
-twice (`regulusnavkeys`, `regulussong`, `regulushold`, `regulusmods`,
-`regulusgen`, `regulussys`); `regulus-skirmish-after-run` flies the
-owner's path first (step 0: cold, KITE v PICKET, mode FLIGHT).
+1. **NAV places the player** (`nv_skpos`; normative `rrnav.skirm_place`,
+   the block `rrnav.nav_skirm`) in OPEN SPACE - HERE 0FFh, nothing pinned,
+   no local object, as a CONTINUE saved in open space resumes (18.22.1) -
+   at a point drawn by rrsim's generator on a COPY of `RRSN_SEED`, so a
+   recording (whose head carries the seed and whose start state carries
+   the place) replays it. Per try: one draw picks a POI, `(draw x npoi) >>
+   8`, then on, cyclically, to the first `CL_LOCAL` one; one draw each
+   moves its x and its y TOWARD THE SUN by `512 + 4 x draw` su (512 to
+   1,532 - so the place never leaves +-16,000), z the POI's. A place inside
+   a body's BOX (`abs(dx)` and `abs(dy)` both at most `2 r + 64` su of any
+   `CL_BODY` POI) is drawn again; the eighth try is kept whatever it is.
+   Never docked, never at a POI, never inside a body (checked over 16 seeds
+   of both systems, `t_regulus_genmod`).
+2. **FLT spawns the ENEMY row's ship there** (`fl_setup`, `rrsim.new_system`
+   with `enemy`): the SYSTEM set-up (17.7), then exactly a Skirmish's spawn
+   - draw 0 of the flight's seed, the enemy 2 km ahead offset by it, its
+   preset's AI profile, `PILOT_SKIRMISH`, taken at once (the spawn path an
+   interception's enemy takes, 17.8) - so a fight is BEGUN, hostile, at the
+   first tick. The recorder's head keeps enemy 0FFh (a SYSTEM flight's, so
+   F9 writes the system record: 17.14).
+3. **No run**: the RUN block zeroed (`sh_runz`, below) - no CROWNS, no
+   cargo, no fuel counted, no missions.
+4. **The fight's end is a Skirmish's**: FLT's flags carry **`FSF_SKIRM`**
+   (40h, `rrsim.SF_SKIRM`), and a result in a flight with it is FROZEN, not
+   dissolved (`fl_dissolves`, `rrsim.tick` step 0) - so SHL's RESULT shows it
+   ~1.5 s on as it did for the fight areas (WON, DESTROYED, ENEMY ESCAPED,
+   CONTACT LOST), and RESULT's Enter or Esc returns to SETUP. Esc in the
+   flight is the SYSTEM flight's (SETUP, as before). A jump away during the
+   fight is 17.8's escape and interdiction, unchanged.
+
+Costs: NAV +206 bytes (33,353 -> 33,559: `nv_skpos` and its door), FLT +46
+(23,882 -> 23,928), SHL -50 (35,694 -> 35,644: 40779d21e's names and arm
+gone, the flag set in one place).
 
 **A SETUP flight is not a run, and starts with no RUN block** (2026-12-10).
 SHL's Enter zeroes STATE's `RRST_RUN` (`RRRN_SIZE` bytes, `sh_runz`)
@@ -19122,7 +19146,11 @@ launch flies (`regulus-skirmish-after-run`).
 
 `GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's
 rules), no `RR_ABI` (no shared layout moves), no save version (a save holds
-the node, not the record). As built: 18.26.7.
+the node, not the record). As built: 18.26.7. **AMENDED 2026-12-11** (18.26.5's
+ruling): `RR_ABI` 162 (`RRSNF_SKIRM`, `FSF_SKIRM`), `RR_SIMVER` 60 (a flight
+with `SF_SKIRM` freezes at its fight's end; every `tests/regulus` recording
+regenerated for the version byte); still no save version (`sh_ar` is SHL's
+bss, the scenario is never saved).
 
 #### 18.26.7 As built (2026-12-09)
 

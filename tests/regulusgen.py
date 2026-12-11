@@ -15,8 +15,12 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      deepest refusal seeds under GENVER 9, five attempts, so the guest's generation runs its
      costliest path here;
   3. Enter: mode SYSTEM, NAV in M2; RRST_SYS read at a frame's end is
-     `rrgal.py emit 1F8D` byte for byte, NAV here = the home station (the
-     first local POI), the local object a station, no enemy;
+     `rrgal.py emit 1F8D` byte for byte, and the flight is SETUP's SKIRMISH
+     (REGULUS-SPEC 18.26.5, 2026-12-11): RRSNF_SKIRM, NAV in open space
+     (here FFh) at `rrnav.skirm_place` of the scenario's seed, no local
+     object, the ENEMY row's ship present (FSF_SYS | FSF_SKIRM | FSF_ENEMY);
+     `use`, `forms` and `map` poke the station flight instead
+     (regulusnavkeys.station_flight: the home station, no enemy);
   4. the GENERATION'S CYCLES at the door: MartyPC's cycle counter at NAV's
      rg_gen and at its return, every time it runs on the way in (INIT; the
      first TICK finds the record made and does not make it again) - printed
@@ -83,7 +87,6 @@ import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-SH_ARGEN = S.FA_NPUBLIC + 1   # SHL: SETUP's generated system (18.26.5)
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
             ("vga", "os8088_xt_vga"))
 SEED = 0x1F8D           # (GENVER 9: tier 1's five-attempt seed, t_regulus_genmod)
@@ -256,9 +259,13 @@ def to_title(p):
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
 
 
-def fly(m, p, tag, seed, cyc):
-    """After SETUP's Enter on SYS `seed`: the flight's start checked against
-    rrgal -> NAV's slot segment, or None when there is no flight."""
+def fly(m, p, tag, seed, cyc, skirm=False):
+    """After SETUP's Enter on SYS `seed` (`skirm`: REGULUS-SPEC 18.26.5's
+    SKIRMISH - the player in open space at rrnav.skirm_place of the
+    scenario's seed, the ENEMY row's ship present, FSF_SKIRM) or the station
+    flight NK.station_flight poked (at the home station, no enemy): the
+    flight's start checked against rrgal -> NAV's slot segment, or None when
+    there is no flight."""
     d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
                and d["bracket"], "the flight to start", 40.0)
     if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: Enter on SYS %04X gave mode "
@@ -277,15 +284,29 @@ def fly(m, p, tag, seed, cyc):
           "%s: RRST_SYS after SYS %04X differs from rrgal emit at byte %s "
           "(guest %s, rrgal %s)" % (tag, seed, k, got[k:k + 8].hex() if k is not None
                                     else "", want[k:k + 8].hex() if k is not None else ""))
-    check(scen & K["RRSNF_GEN"] and scen & K["RRSNF_SYS"] and sseed == seed
-          and nv.here == hi and nv.mode == N.NM_AREA
-          and st.lkind == N.K_STATION and not st.flags & S.SF_ENEMY,
-          "%s: the generated flight's start: scenario %02X seed %04X, NAV here %d "
-          "mode %d, the local object kind %d, flags %02X (want GEN|SYS, %04X, "
-          "the home station %d (%s), AREA, a station, no enemy)"
-          % (tag, scen, sseed, nv.here, nv.mode, st.lkind, st.flags, seed, hi,
-             sy["pois"][hi]["name"]))
-    RF.shot(m, tag, "g2-home-%04x" % seed)
+    if skirm:
+        fseed = struct.unpack_from("<H", raw, K["RRST_SCEN"] + K["RRSN_SEED"])[0]
+        want_p = list(N.skirm_place(sy, fseed))
+        check(scen & K["RRSNF_GEN"] and scen & K["RRSNF_SYS"] and scen & K["RRSNF_SKIRM"]
+              and sseed == seed and nv.here == 0xFF and list(nv.P) == want_p
+              and st.flags & (S.SF_SYS | S.SF_SKIRM | S.SF_ENEMY) == S.SF_SYS | S.SF_SKIRM
+              | S.SF_ENEMY and not st.flags & S.SF_CIVIL and not st.lkind,
+              "%s: the generated system's SKIRMISH: scenario %02X seed %04X, NAV here %d "
+              "P %r, flags %02X, the local object kind %d (want GEN|SYS|SKIRM, %04X, "
+              "open space FFh at rrnav.skirm_place %r, SYS|SKIRM|ENEMY, none - "
+              "REGULUS-SPEC 18.26.5)" % (tag, scen, sseed, nv.here, list(nv.P), st.flags,
+                                        st.lkind, seed, want_p))
+        RF.shot(m, tag, "g2-skirm-%04x" % seed)
+    else:
+        check(scen & K["RRSNF_GEN"] and scen & K["RRSNF_SYS"] and sseed == seed
+              and nv.here == hi and nv.mode == N.NM_AREA
+              and st.lkind == N.K_STATION and not st.flags & S.SF_ENEMY,
+              "%s: the generated flight's start: scenario %02X seed %04X, NAV here %d "
+              "mode %d, the local object kind %d, flags %02X (want GEN|SYS, %04X, "
+              "the home station %d (%s), AREA, a station, no enemy)"
+              % (tag, scen, sseed, nv.here, nv.mode, st.lkind, st.flags, seed, hi,
+                 sy["pois"][hi]["name"]))
+        RF.shot(m, tag, "g2-home-%04x" % seed)
     if cyc is not None:
         check(len(cyc) == 1, "%s: the way in generated %d times (want once: "
               "INIT; the first TICK finds the record made)" % (tag, len(cyc)))
@@ -303,7 +324,7 @@ def fly(m, p, tag, seed, cyc):
 
 def one(tag, machine):
     rng_shl = bss_off("build/rrshl.lst", r"mov word \[sh_gseed\], 1234h")
-    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], FA_DEFAULT")
+    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -320,19 +341,18 @@ def one(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         p.wait_ticks(2)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd0 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == SH_ARGEN and sd0 == 0x1234,
+        check(ar == 1 and sd0 == 0x1234,
               "%s: SETUP's SYSTEM row after Right from REGULUS: value %d, "
-              "seed %04X (want the generated system, 6, and 1234h - 18.26.5)"
+              "seed %04X (want the generated system, 1, and 1234h - 18.26.5)"
               % (tag, ar, sd0))
         RF.shot(m, tag, "g0-setup-sys")
         # the first flight: 1234h as SETUP starts it (KATAKOS since GENVER 9)
-        NK.key(p, "Enter", "SETUP -> fly SYS 1234")
-        nav_seg = fly(m, p, tag, 0x1234, None)
+        NK.key(p, "Enter", "SETUP -> fly SYS 1234")     # (a skirmish: 18.26.5)
+        nav_seg = fly(m, p, tag, 0x1234, None, skirm=True)
         if nav_seg is None:
             return
         to_setup(p)
@@ -350,7 +370,7 @@ def one(tag, machine):
         # the second: 1F8Dh, its generation's cycles measured (NAV's slot is
         # where the first flight loaded it)
         cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"))
-        if fly(m, p, tag, SEED, cyc) is None:
+        if fly(m, p, tag, SEED, cyc, skirm=True) is None:
             return
         to_setup(p)
         # the third: 1234h typed back (a typical seed's generation measured)
@@ -358,7 +378,7 @@ def one(tag, machine):
             NK.key(p, k, "a hex digit")
         p.wait_ticks(2)
         cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"))
-        if fly(m, p, tag, 0x1234, cyc) is None:
+        if fly(m, p, tag, 0x1234, cyc, skirm=True) is None:
             return
         to_setup(p)
         for k in TYPED:
@@ -366,7 +386,7 @@ def one(tag, machine):
         p.wait_ticks(3)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd3 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == SH_ARGEN and sd3 == SEED, "%s: back in SETUP the row "
+        check(ar == 1 and sd3 == SEED, "%s: back in SETUP the row "
               "is %d, the seed %04X (want the generated system and 1F8D kept)" % (tag, ar, sd3))
         NK.key(p, "Escape", "SETUP -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
@@ -463,12 +483,11 @@ def use(tag, machine, seed=0x1234):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         if seed != 0x1234:
             for c in "%04X" % seed:
                 NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
-        NK.key(p, "Enter", "SETUP -> fly SYS %04X" % seed)
+        NK.station_flight(m, p, seed)   # (SETUP's Enter is a skirmish: 18.26.5)
         if fly(m, p, tag, seed, None) is None:
             return
         # THE HAIL (C) and the DOCK
@@ -610,11 +629,10 @@ def forms_one(tag, machine, seed=FORMSEED):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         for c in "%04X" % seed:
             NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
-        NK.key(p, "Enter", "SETUP -> fly SYS %04X" % seed)
+        NK.station_flight(m, p, seed)   # (SETUP's Enter is a skirmish: 18.26.5)
         if fly(m, p, tag, seed, None) is None:
             return
         RF.shot(m, tag, "f0-home")
@@ -2159,11 +2177,8 @@ def map_one(tag, machine, full=False):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
         NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
-        NK.key(p, "Enter", "SETUP -> fly SYS 1234")
-        p.wait(lambda d: d["mode"] == SYSM and d["slots"]["M2"][1] == K["RRM_NAV"],
-               "SYS 1234's flight", 40.0)
+        NK.station_flight(m, p, 0x1234)     # (SETUP's Enter is a skirmish: 18.26.5)
         # (after a RUN this flight's cockpit, another class's, reclaims the
         # composer's home from THE RUN'S RAM - read inside the bracket since
         # 2026-12-10, REGULUS-SPEC 13.2.2; on kern_mega's real-mode bracket

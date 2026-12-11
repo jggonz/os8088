@@ -2693,6 +2693,54 @@ def nav_resume(sy, here, P):
     return nv.b
 
 
+SKIRM_TRIES = 8                 # (18.26.5) places drawn before the last is kept
+SKIRM_OFF = 512                 # su: the offset off a local POI, 512 + 4 x a draw
+SKIRM_MARGIN = 64               # su: a body's box is 2 r + this each way
+
+
+def skirm_place(sy, seed):
+    """SETUP's SKIRMISH (RR_ABI 162, REGULUS-SPEC 18.26.5; NAV's nv_skpos):
+    the player's place, su - a random OPEN-SPACE point near a random
+    CL_LOCAL POI, a deterministic function of the scenario's seed (the
+    recording's head carries it, and the start state the result). The
+    generator is rrsim's on a copy of the seed: per try one draw picks a
+    POI ((draw x npoi) >> 8, then on to the next CL_LOCAL one, cyclic), one
+    each moves its x and y TOWARD the sun by 512 + 4 x draw su (so the place
+    stays inside +-16,000), z the POI's; kept unless it lies in a body's box
+    (|dx| and |dy| <= 2 r + 64 of any CL_BODY POI), else another try - the
+    eighth kept whatever it is."""
+    s = seed & 0xFFFF
+    pois = sy['pois']
+    n = len(pois)
+
+    def draw():
+        nonlocal s
+        s = (s * 25173 + 13849) & 0xFFFF
+        return s >> 8
+
+    def off(v):
+        m = SKIRM_OFF + 4 * draw()
+        return v - m if v >= 0 else v + m
+    for _ in range(SKIRM_TRIES):
+        i = draw() * n >> 8
+        for _ in range(n):
+            if not is_body(pois[i]):
+                break
+            i = (i + 1) % n
+        p = pois[i]
+        P = (off(p['x']), off(p['y']), p['z'] << ZSH)
+        if not any(is_body(b) and abs(P[0] - b['x']) <= 2 * b['r'] + SKIRM_MARGIN
+                   and abs(P[1] - b['y']) <= 2 * b['r'] + SKIRM_MARGIN for b in pois):
+            break
+    return P
+
+
+def nav_skirm(sy, seed):
+    """SETUP's SKIRMISH's NAV block (18.26.5): nav_resume's OPEN SPACE at
+    skirm_place(sy, seed) - here 0FFh, nothing pinned. -> bytearray"""
+    return nav_resume(sy, None, skirm_place(sy, seed))
+
+
 # INTERDICTION (RR_SIMVER 57, REGULUS-SPEC 17.8.3; the owner, 2026-12-11:
 # "if they are intercepted, and choose to fight or are not hailed, they need
 # to be jammed from jumping until they are in engagement range (where the

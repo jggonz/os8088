@@ -4591,16 +4591,22 @@ SOAK = [
         "rest and CONTINUE",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-skirmish-after-run", "soak", py("tests/regulusskirmrun.py"), 35.0,
+    Row("regulus-skirmish-after-run", "soak", py("tests/regulusskirmrun.py"), 50.0,
         "REGULUS-SPEC 18.26.5, the owner's report of 2026-12-10 (QUICK "
         "SKIRMISH after a run 'loading me into regulus at last port'), and "
-        "of 2026-12-11 (a cold QUICK SKIRMISH, KITE v PICKET, 'spawned at "
-        "LASTPORT - no skirmish'): on the 5150's CGA by keys, step 0 the "
-        "owner's path - QUICK SKIRMISH first, KITE v PICKET, Enter: mode "
-        "FLIGHT, the scenario KITE v PICKET in FA_DEFAULT, no SYS flag (red "
-        "with SHL's SETUP as it was: mode SYSTEM, flags 09); then a NEW RUN docked and LEAVEs, Esc Y to the "
+        "the owner's ruling of 2026-12-11 (a cold QUICK SKIRMISH, KITE v "
+        "PICKET, 'spawned at LASTPORT - no skirmish'; the prototype fight "
+        "areas stay OUT: 'a fight in a random position inside either "
+        "REGULUS, or a generated system'): on the 5150's CGA by keys, step 0 "
+        "the owner's path cold - SETUP KITE v PICKET, Enter: mode SYSTEM in "
+        "REGULUS with RRSNF_SKIRM, NAV in open space at rrnav.skirm_place of "
+        "the scenario's seed (not LASTPORT), FLT's flags SYS|SKIRM|ENEMY, the "
+        "enemy a PICKET inside 3 km, no RUN block; FS_result poked WON: "
+        "RESULT (frozen, FSF_SKIRM), Enter: SETUP, Enter: a skirmish at "
+        "another place (red with the tree before 40779d21e: LASTPORT, no "
+        "enemy); then a NEW RUN docked and LEAVEs, Esc Y to the "
         "title (the control: STATE's RUN block is the run's, 'RN' and 500 "
-        "CROWNS), QUICK SKIRMISH, REGULUS on the row, SETUP's Enter: the flight no run and "
+        "CROWNS), QUICK SKIRMISH, SETUP's Enter: the flight no run and "
         "EVERY byte of the RUN block 0 - the cockpit's CR and CGO, STN and "
         "NAV read that block whatever the flags say, so the flight showed "
         "the run's CROWNS and hold at LASTPORT; then Esc, Esc, CONTINUE "

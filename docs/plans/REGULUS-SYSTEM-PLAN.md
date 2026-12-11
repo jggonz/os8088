@@ -200,10 +200,14 @@ area is still how a test starts a deterministic Skirmish (it pokes the
 scenario, as `regulusframe` and `regulusckart` already do). **What the
 owner may flip**: if "skirmish systems" meant systems only, the five fight
 areas come back as values 0-4 of the row (SHL's `cl` and two compares).
-**Flipped 2026-12-11** (the owner, a cold QUICK SKIRMISH: *"spawned at
-LASTPORT - no skirmish"*): the areas are values 0-4 again, a fight in
-`FA_DEFAULT` the default, REGULUS 5 and the generated system 6
-(REGULUS-SPEC 18.26.5).
+**Ruled 2026-12-11** (the owner: *"we should have taken those out of the
+game. Those were prototype areas used to test the engine ... The current,
+final state should be a fight in a random position inside either REGULUS,
+or a generated system"*): the fight areas stay OUT (40779d21e, which put
+them back as values 0-4, is reverted), the row keeps its two systems, and
+Enter on either is a SKIRMISH - the player at a random open-space place of
+that system, the ENEMY row's ship spawned hostile there, no run, the
+fight's end to RESULT (REGULUS-SPEC 18.26.5, `RRSNF_SKIRM`).
 
 The page (`SKIRMISH SETUP`):
 
@@ -261,7 +265,7 @@ The owner expects about size neutral; 18.26.6 has the figures as built.
 | `pjump-fight-s7.rrc`, `pjump-parley-s13.rrc` (KESTREL's record inside) | replay from the record they carry (GENVER 0 plays as it always did); unchanged |
 | `gen-1234-s11.rrc` and the other generated recordings | re-recorded under the new GENVER where a row regenerates them |
 | `regulusnav`, `regulusnavkeys`, `regulusprops`, `reguluscockpit`, `regulussong`, `regulusmega` (MartyPC; KESTREL by pokes or by SETUP's row) | to REGULUS: the standalone record from `rrnav.REGULUS`, its POIs by name (LASTPORT for HIGHDOCK, KEYSTONE for REFINERY, TAILINGS for SHOALS, LANEGATE kept, WAYMARK for BEACON 7) |
-| `regulusflight`, `regulusroute`, `regulustopic`, `regulusmega` step 4, `regulusnavkeys` (a Skirmish FIGHT started by SETUP's Enter) | the fight is started by poking the scenario (an area, `RRSNF_SET | RRSNF_NEW`) and `RRMB_MODE` FLIGHT - the `regulusframe` way; SETUP's own Enter is checked to start a SYSTEM flight |
+| `regulusflight`, `regulusroute`, `regulustopic`, `regulusmega` step 4, `regulusnavkeys` (a Skirmish FIGHT started by SETUP's Enter) | the fight is started by poking the scenario (an area, `RRSNF_SET | RRSNF_NEW`) and `RRMB_MODE` FLIGHT - the `regulusframe` way; SETUP's own Enter is checked to start the SKIRMISH (2026-12-11, `regulus-skirmish-after-run`), and a row that wants the station start pokes it (`regulusnavkeys.station_flight`) |
 | `regulusgen` (SETUP's row to SYS: Right x2 from the default; the run's REGULUS step) | the row: Right x1 from REGULUS; the run's end: after the lane to REGULUS, a jump to KEYSTONE, then RESULT |
 | `regulushold`, `regulusmods` (SETUP's Enter into a SYSTEM flight) | unchanged in shape: the default is REGULUS |
 | docs: plans (GALAXY, NAV, PLAN, SHIPS, PROPS, ENCOUNTERS) | history; left as written (they are plans and logs) except where they state the current behaviour |

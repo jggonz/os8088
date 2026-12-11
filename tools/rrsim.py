@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 59          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 60          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -572,6 +572,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    pod's tloot carries LOOT_CIVIL (08h) beside
                         #    LOOT_KILL | the tier when edisp has SPAWN_CIVIL
                         #    (kill_pod) - rrship.kill_cargo's civil table
+                        # 60: THE SKIRMISH IN A SYSTEM (REGULUS-SPEC 18.26.5,
+                        #    the owner's, 2026-12-11): flags bit SF_SKIRM
+                        #    (40h) - a SYSTEM flight begun as SETUP's
+                        #    skirmish (new_system's `enemy`) - FREEZES at its
+                        #    fight's end like a Skirmish, never dissolves
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1200,6 +1205,9 @@ SF_CIVIL, SF_PROV = 0x08, 0x10
 # inside ESCAPE_HU (NAV sets it; every spawn and despawn clears it) - until
 # then its INTERDICTION holds the player's drive
 SF_CLOSE = 0x20
+# (RR_SIMVER 60, REGULUS-SPEC 18.26.5) SF_SKIRM: a SYSTEM flight that is
+# SETUP's skirmish - its enemy spawned at the setup; its fight's end FREEZES
+SF_SKIRM = 0x40
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -1904,6 +1912,13 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     flying toward the player - written as a spawn record and taken (the
     path an interception's enemy takes, RR_SIMVER 8)."""
     st = _new_player(player, seed)
+    _skirm_spawn(st, enemy)
+    return st
+
+
+def _skirm_spawn(st, enemy):
+    """A Skirmish's enemy (new_state; RR_SIMVER 60 new_system's too): draw
+    0, the spawn record of SETUP's choices, taken at once."""
     d = draw(st)                              # draw 0: the lateral offset
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
     tier = liv = 0
@@ -1917,15 +1932,17 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     spawn_record(st, en | (SPAWN_LIV if liv else 0), ENEMY_SHIPS[enemy]['profile'], pos,
                  liv, tier)
     take_spawn(st)
-    return st
 
 
 def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
-               dist=ARRIVE_HU, nav=None):
+               dist=ARRIVE_HU, nav=None, enemy=None):
     """A SYSTEM flight's start (RR_SIMVER 8): no enemy, the local object of
     POI kind `kind` (0: none - open space) dead ahead at `dist` hu, flags
     SF_SYS. `nav`: the NAV block as NAV left it (FLT does not touch it
-    here); zeros by default."""
+    here); zeros by default. `enemy` (RR_SIMVER 60, REGULUS-SPEC 18.26.5:
+    SETUP's SKIRMISH, the scenario's RRSNF_SKIRM): flags SF_SYS | SF_SKIRM
+    and that enemy spawned exactly as new_state spawns it (draw 0, 2 km
+    ahead) - the NAV block's spawn record written over."""
     st = _new_player(player, seed)
     st.flags = SF_SYS
     if nav is not None:
@@ -1935,6 +1952,9 @@ def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
         st.lbump = local_bump(kind, model)
         st.L = [0, 0, dist << 8]
         st.lrange = rlen(0, 0, dist)
+    if enemy is not None:
+        st.flags |= SF_SKIRM
+        _skirm_spawn(st, enemy)
     return st
 
 
@@ -2889,7 +2909,7 @@ def tick(st, inp):
         # ended any way but the player's death DISSOLVES (RR_SIMVER 8).
         # The things still age (RR_SIMVER 10: an explosion plays on)
         things_tick(st, -1)
-        if st.flags & SF_SYS and st.result != RES_LOST:
+        if st.flags & (SF_SYS | SF_SKIRM) == SF_SYS and st.result != RES_LOST:
             despawn(st)
             st.result = RES_NONE
         st.tick = (st.tick + 1) & 0xFFFF
@@ -5610,8 +5630,7 @@ AREAS = [
     ("DYSON  ", 2, [_tpl(a, "dyson") for a in (4, 0, 5, 1)]),
 ]
 FA_NPUBLIC = 5
-FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM;
-                                # SETUP's default too (18.26.5, 2026-12-11)
+FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM
 
 
 def _w16(v):
@@ -5862,12 +5881,8 @@ def area_emit():
     """FLT's area table (fa_tab, FA_SIZE bytes an area) and the nebula
     templates (fa_neb, 5 bytes a blob). SHL wants neither: its SETUP has no
     area row since GENVER 9 (REGULUS-SPEC 18.26.5), so the names it showed
-    (fa_names) are not emitted - but SETUP's SYSTEM row offers the
-    FA_NPUBLIC fight areas again (18.26.5, 2026-12-11), so their names are
-    FA_PNAMES, a define (7 characters each, in order) that costs nothing
-    where it is not used: SHL lays it down as `fa_names`."""
+    (fa_names) are not emitted."""
     L = ['FA_N equ %d' % len(AREAS), 'FA_NPUBLIC equ %d' % FA_NPUBLIC,
-         "%%define FA_PNAMES '%s'" % ''.join(a[0] for a in AREAS[:FA_NPUBLIC]),
          'FA_DEFAULT equ %d' % FA_DEFAULT, 'FA_SIZE equ %d' % FA_SIZE,
          'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
          'FA_SUN equ %d' % FA_SUN, 'FA_PLANET equ %d' % FA_PLANET,

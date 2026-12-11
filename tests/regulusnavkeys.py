@@ -14,9 +14,10 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      (title_redraw, Wave H1);
   2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows and whose
      bars, 45 cells each (setup_redraw); Down, Down to the SYSTEM row, at
-     REGULUS (its default, REGULUS-SPEC 18.26.5; the Skirmish SETUP's Enter
-     used to start, and this row's S in it, left with the skirmish
-     systems); Enter: the spine in mode SYSTEM with NAV in slot M2, the
+     REGULUS (its default, REGULUS-SPEC 18.26.5); SETUP's Enter is a
+     SKIRMISH since 2026-12-11 (`regulus-skirmish-after-run`), so the
+     station flight is POKED (station_flight: the scenario RRSNF_SET | NEW |
+     SYS, mode SYSTEM): the spine in mode SYSTEM with NAV in slot M2, the
      scenario RRSNF_SYS, NAV at LASTPORT (here 1) with the station as the
      local object, no enemy; RRST_SYS's dangers poked to 0 (calm: every
      jump in REGULUS crosses a zone, so no arrival is certain otherwise),
@@ -904,6 +905,28 @@ def key(p, name, what):
                 % (name, what))
 
 
+def station_flight(m, p, gen=None):
+    """From SETUP: a SYSTEM flight from the system's FIRST STATION with no
+    enemy - what SETUP's Enter started until 2026-12-11. SETUP's Enter is a
+    SKIRMISH now (REGULUS-SPEC 18.26.5: a random place of the system, the
+    ENEMY row's ship a fight - `regulus-skirmish-after-run`), so a row about
+    the station, the jump or the hold pokes this scenario (SETUP's default
+    ships, CORSAIR v gunship; RRSNF_SET | NEW | SYS, REGULUS, or the
+    generated system of seed `gen`) and asks for mode SYSTEM, as a fight's
+    row pokes a Skirmish (regulusframe). -> the probe's block"""
+    state = p.block()["segs"]["STATE"]
+    fl = K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"] | (K["RRSNF_GEN"] if gen is not None else 0)
+    m.pause()
+    try:
+        m.write((state << 4) + K["RRST_SCEN"],
+                struct.pack("<BBHBBH", 2, 1, 1, fl, 0, gen or 0))
+    finally:
+        m.run()
+    p.mode("SYSTEM")
+    return p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["bracket"]
+                  and d["slots"]["M2"][1] == K["RRM_NAV"], "SYSTEM with NAV in M2", 40.0)
+
+
 def one(tag, machine):
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -932,14 +955,10 @@ def one(tag, machine):
         p.wait_ticks(8)
         setup_redraw(m, p, tag)
         key(p, "ArrowDown", "the ENEMY row")
-        key(p, "ArrowDown", "the SYSTEM row (a fight area, its default: 18.26.5)")
-        key(p, "ArrowRight", "the SYSTEM row: REGULUS")
-        key(p, "Enter", "SETUP -> fly")
-        d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
-                   and d["bracket"], "the flight to start", 40.0)
-        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's SYSTEM row at "
-                     "REGULUS and Enter gave mode %d, not SYSTEM - "
-                     "the row or the choice moved" % (tag, d["mode"])):
+        key(p, "ArrowDown", "the SYSTEM row (REGULUS, its default: 18.26.5)")
+        d = station_flight(m, p)        # (SETUP's Enter is a skirmish: 18.26.5)
+        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: the station flight gave "
+                     "mode %d, not SYSTEM" % (tag, d["mode"])):
             return
         p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
         p.wait_ticks(4)

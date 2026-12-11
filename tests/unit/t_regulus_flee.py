@@ -124,6 +124,50 @@ def chase(img, labels, case):
     return None, st, held, jr
 
 
+def skirm(img, labels, frozen=True, seed=5, n=300):
+    """SETUP's SKIRMISH in a system (RR_SIMVER 60, REGULUS-SPEC 18.26.5):
+    FLT's own set-up (fl_tick on a scenario RRSNF_SET | NEW | SYS | SKIRM,
+    KITE v PICKET) against rrsim.new_system(enemy=...), then `n` ticks, then
+    the result WON poked on both and three ticks more: a flight with
+    SF_SKIRM FREEZES (the enemy stays, the result stands), one without it
+    (`frozen` False: the flag cleared on both after the set-up) dissolves.
+    -> what differs or None, the ref state"""
+    f = Flt(img, labels)
+    nav = bytearray(S.nvb()["SIZE"])
+    nav[1] = 0x5A                   # (NAV's: the set-up leaves it alone)
+    f.mu.mem_write((STATE << 4) + NAVB, bytes(nav))
+    fl = K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"] | K["RRSNF_SKIRM"]
+    f.mu.mem_write((STATE << 4) + K["RRST_SCEN"],
+                   struct.pack("<BBHBB", S.player_class("kite"), S.enemy_byte("picket"),
+                               seed, fl, 0))
+    mu = f.mu
+    mu.reg_write(UC_X86_REG_SS, STK)
+    mu.reg_write(UC_X86_REG_SP, 0xFF00 - 4)
+    mu.mem_write((STK << 4) + 0xFF00 - 4, struct.pack("<HH", RET, MOD))
+    for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_AX, 0)):
+        mu.reg_write(r, v)
+    mu.emu_start((MOD << 4) + labels["fl_tick"], (MOD << 4) + RET, count=2000000)
+    st = S.new_system("kite", seed, nav=nav, enemy="picket")
+    bad = f.differs(st, -1)
+    if bad or not st.flags & S.SF_ENEMY:
+        return bad or "rrsim's set-up spawned nothing", st
+    if not frozen:
+        st.flags &= ~S.SF_SKIRM & 0xFF
+        f.put(st)
+    bot = S.Bot(1)
+    for i in range(n + 3):
+        if i == n:
+            st.result = S.RES_WON
+            f.put(st)
+        inp = bot(st) if st.flags & S.SF_ENEMY and not st.result else 0
+        S.tick(st, inp)
+        f.tick(inp)
+        bad = f.differs(st, i)
+        if bad:
+            return bad, st
+    return None, st
+
+
 def by_hand(img, labels, flags, disp, n=1500):
     """A Skirmish block as rrsim.flee_selfcheck's _runner: a raider below
     its line, AI_FLEE, its drive charged, 1 km dead ahead; the player
@@ -168,6 +212,28 @@ def main():
         if jr is not None:
             check(jr >= S.ESCAPE_HU, "%s v %s s%d: the runner jumped at %d hu, beyond ESCAPE_HU"
                   % (case[0], case[1], case[2], jr), "REGULUS-SPEC 17.8.4: inside 2.5 km")
+    b, st = skirm(img, L)
+    check(b is None and st.result == S.RES_WON and st.flags & S.SF_ENEMY
+          and st.flags & S.SF_SKIRM,
+          "SETUP's SKIRMISH: FLT's set-up of SYS | SKIRM (KITE v PICKET) is "
+          "rrsim.new_system(enemy=)'s, 300 ticks equal, and the fight's end FROZEN "
+          "(the result stands, the enemy stays: flags %02X)" % st.flags,
+          "REGULUS-SPEC 18.26.5: %s" % (b or "result %d flags %02X" % (st.result, st.flags)))
+    b, st = skirm(img, L, frozen=False)
+    check(b is None and st.result == S.RES_NONE and not st.flags & S.SF_ENEMY,
+          "the control: the same flight without SF_SKIRM DISSOLVES at its end on both sides",
+          "REGULUS-SPEC 12.8: %s" % (b or "result %d flags %02X" % (st.result, st.flags)))
+    # RED ARM: fl_dissolves' FSF_SKIRM test made against 0 - the guest
+    # dissolves a skirmish rrsim freezes
+    pat = b"\xF6\x06" + struct.pack("<H", S.offs_of("flags")) + bytes([S.SF_SKIRM])
+    at = [i for i in range(L["fl_dissolves"], L["fl_dissolves"] + 16) if img.startswith(pat, i)]
+    if check(len(at) == 1, "fl_dissolves' test byte [FS_flags], FSF_SKIRM found once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 4] = 0
+        check(skirm(bytes(red), L)[0] is not None,
+              "RED ARM: FLT dissolving a skirmish's end parts from rrsim",
+              "if not, the freeze is checked by nothing")
     for flags, disp, want, what in (
             (S.SF_ENEMY, 2, "out", "a hostile runner at 1 km"),
             (S.SF_ENEMY | S.SF_PROV, S.SPAWN_CIVIL | 2, "now", "a provoked civil that does not fight"),
