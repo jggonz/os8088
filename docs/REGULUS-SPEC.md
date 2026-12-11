@@ -6995,7 +6995,7 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 | utility | rule (the tick's step) |
 |---|---|
 | MANTLE (U or V) | `EVT_UTIL` (10, 1 byte: the slot), applied at the end of a tick as `EVT_ROUTE`: ready (`utim` 0) and 160 energy - the shield + 40 to its max, `pdelay` 0, `utim` 182 (546 ticks) |
-| PORTCULLIS (U or V, toggle) | `EVT_UTIL` toggles `UT_ON`; ON it drains 2 energy a phase-2 tick (OFF without them). In `decide`, the enemy inside 8,000 hu (4 km) is JAMMED: one whose `speed_max x 8 <= yours x 9` TURNS - it does not enter FLEE, and a fleeing one goes back to APPROACH; a faster one keeps fleeing with its jump countdown PAUSED (not reset) while inside. NAV refuses your own J and stops a spool while it is ON (`DRIVE JAMMED`; `rrnav`, `nv_jammer`) |
+| PORTCULLIS (U or V, toggle) | `EVT_UTIL` toggles `UT_ON`; ON it drains 2 energy a phase-2 tick (OFF without them). In `decide`, the enemy inside 8,000 hu (4 km) is JAMMED: one whose `speed_max x 8 <= yours x 9` TURNS - it does not enter FLEE, and a fleeing one goes back to APPROACH; a faster one keeps fleeing with its jump countdown PAUSED (not reset) while inside (and, since `RR_SIMVER` 58, inside `ESCAPE_HU` whatever the jammer: 17.8.4). NAV refuses your own J and stops a spool while it is ON (`DRIVE JAMMED`; `rrnav`, `nv_jammer`) |
 | COURSER (B held: input bit 15, `IN_BURN`) | step 3: with 3 energy it BURNS - the energy spent, the speed + accel up to `speed_max x 3 / 2`, the thrust latch cleared, the thrust keys not read and NO mount touched (nothing fires, a draw is held; a flare still drops); not burning, a speed above `speed_max` falls by accel to it |
 | FETCH (auto) | your flare lives `FLARE_LIFE x 2` and decoys a chasing missile on a draw under 255 (`DECOY_CH` 160); a TRUE missile still takes none |
 | THISTLE (auto; PILGRIM, ATLAS) | step 10b, phase 0, with an enemy: ready and with 6 energy, a BURST when an enemy missile chasing you (not decoyed) is inside 1,024 hu on every axis or the enemy inside 800 hu - the energy, `utim` 6 (18 ticks), the first such missile killed on a draw under 208, and 1 damage to the enemy inside 800 hu |
@@ -7031,8 +7031,9 @@ with a quarter of its store, and routes a GOVERNOR's ship to SHD at the
 start - as events and input bits in the recording.
 
 **Recordings**: `wren.x.x.mnt-gunship-s1`, `kite.x.x.prt-raider-s2` (the
-raider turns: won), `corsair.x.x.prt-raider-s2` (it outranges: escaped at
-143 s, 60 s without), `kite-raider-s3` (COURSER), `lantern-fighter-s3`
+raider turns: won), `corsair.x.x.prt-raider-s2` (it outranged: escaped at
+143 s, 60 s without - until `RR_SIMVER` 58 held a runner inside 2.5 km and
+moved the flee line to a quarter, 17.8.4: now won at 62 s), `kite-raider-s3` (COURSER), `lantern-fighter-s3`
 (FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1`,
 `magpie.x.x.x.gov-fighter-s4`, `wren.x.x.rpv-gunship-s2-passive`,
 `corsair.x.x.sqr-fighter-s1`; the stock classes' recordings regenerated
@@ -12764,7 +12765,9 @@ contact-lost rule still ends an encounter on its own. The numbers are
 tunables on purpose: ships and AI will be tuned so that escape is possible
 in some situations and not in others. **Since `RR_SIMVER` 57 the long
 spool is refused too until the hostile has CLOSED to `ESCAPE_HU` once:
-THE INTERDICTION, 17.8.3.**
+THE INTERDICTION, 17.8.3.** **Since `RR_SIMVER` 58 the rule is the
+enemy's too: a ship fleeing a fight cannot complete its jump with the
+player inside `ESCAPE_HU` - THE RUNNER IS HELD, 17.8.4.**
 
 ### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
 
@@ -13151,6 +13154,78 @@ the slip passes, `SF_CLOSE` cleared by a spawn and a despawn).
   `util_terms`' `slip` when the owner wants the id work.
 - **The PILGRIM, not the LANTERN.** The RUNNER by role; the LANTERN
   ("an avoidance Kite") is the other candidate - a different `slip=1`.
+
+### 17.8.4 THE RUNNER IS HELD: an enemy fleeing a fight jumps only from beyond `ESCAPE_HU` (`RR_SIMVER` 58; normative: `rrsim.decide`, `flee_held`, the raider profile; FLT's `fl_decide`, `fd_flee`)
+
+The owner (2026-12-11): ships that flee did so too early to be killed, and
+a fleeing raider jumped out at 0.88 km while the player chased it in a ship
+nearly as fast - the owner expected an enemy not to be able to jump until
+it was well away. Two rules, both the simulation's (FLT and `rrsim`, in
+lockstep):
+
+1. **The flee line is a QUARTER of the hull.** The raider profile
+   (`rrsim.PROFILES[2]`, the only one that flees: the fighter's and the
+   gunship's `flee_shift` are 0) has `flee_shift` **2** (was 1, half):
+   `decide` sends it to `AI_FLEE` when `ehull < hull_max >> 2`. Every row
+   that flies profile 2 moves with it - RAIDER, LANTERN, MAGPIE, JALOPY and
+   the CIVIL rows (`rrsim._civil`), whose flight after they FIGHT BACK
+   (`SPAWN_FIGHTS`, 22.15.2) is this rule. A provoked civil that does not
+   fight flees at once (`LEAVE_T`) by its own rule, untouched. A finer line
+   than a power of two is section 26's knob (a field in `AIT` or the
+   profile), not this rule's: no field was added.
+2. **A runner's jump waits for `ESCAPE_HU`.** In `AI_FLEE` the drive's
+   countdown (`ai_timer`, `jump_t` = 96 decisions, ~7.9 s) is **PAUSED -
+   not reset -** while the player is inside **`ESCAPE_HU`** (5,000 hu,
+   2.5 km; `rrnav.ESCAPE_HU`, the player's own escape rule, 17.8 - the
+   owner recalled about 3 km; 2.5 km is the existing constant and makes
+   the rule symmetric), exactly as PORTCULLIS's jam pauses it (12.7.12);
+   the jump (`RES_E_ESCAPED`) completes only at a decision with the player
+   at or beyond it. `rrsim.flee_held(st, r)`: `r < ESCAPE_HU`, the profile
+   flees, `ehull < hull_max >> flee_shift` (the line that sent it), and
+   not (`SF_PROV` and not `SPAWN_FIGHTS`). So **only a ship fleeing a
+   FIGHT is held**: a pirate paid off or told to leave (`TALK_LEAVE`,
+   `LEAVE_T`, 20.8) is not below its line and jumps where it is, and a
+   provoked civil that does not fight back leaves as before.
+
+**What it does not change.** The contact-lost rule (`far_timer`, beyond
+`R_BREAK` 12 km for `BREAK_TICKS`) still ends a runner's fight as its
+escape - it already needs the distance. No hit resets the countdown, and
+the held countdown never runs backwards, so a runner is held only while the
+player keeps the range: one faster than you opens 2.5 km and then spends
+what is left of its countdown; one no faster than you (the same hull, a
+COURSER burn) is held as long as you chase it - the chase is the player's
+to break off. PORTCULLIS keeps its own reach (8,000 hu) and its TURN rule
+(12.7.12) on top: inside 2.5 km the two pauses are one. NAV's interdiction
+(17.8.3) treats a runner (`AI_FLEE`) as LEAVING as before.
+
+**Measured** (host, `rrsim.py sweep`, 20 seeds, 6,000 ticks; the four
+profile-2 rows against the three host presets, 240 fights): won **10 ->
+128**, escaped **216 -> 67**, lost 2 -> 3, unfinished at 6,000 ticks 12 ->
+42 (a chase held at one speed); mean fight 69.4 -> 95.4 s. Every other
+row is unchanged, byte for byte. By tier (a scratch script over
+`rrsim.fight`, 10 seeds, the same 4 rows x 3 presets, 120 fights a tier):
+killed t0 **4 -> 61**, t2 1 -> 36, t4 0 -> 29; escaped 110 -> 37, 103 ->
+32, 94 -> 33; mean fight 69 -> 95, 83 -> 122, 99 -> 134 s; **the range at
+the jump** min / mean 1,465 / 2,517 hu (0.73 / 1.26 km) before, **5,402 /
+5,666** after (no runner jumps inside 2.5 km).
+
+**Versions and bytes.** `RR_SIMVER` 58 (a rule of the checksummed
+simulation; the profile is in the block). `RR_ABI` unchanged: no shared
+layout moved (`FESCAPE_HU` is one more `rrsim.inc` equate, FLT's alone).
+Every `.rrc` remade by its generator (`t_regulus_sim`'s `regenerate`):
+most moved only the version byte (or the block's profile byte); the
+raider-profile fights changed course - `corsair.x.x.prt-raider-s2`,
+`kite-raider-s3` and `lantern-raider-s8` are now won. FLT **+42** bytes (23,831 -> 23,873: `fd_flee`'s test, and
+`fd_evade`'s `jmp short` to `fd_end` made near).
+
+**Checks.** `rrsim --selfcheck`'s `flee_selfcheck`: the raider flees below
+a quarter (not at it, not just under half), a charged runner chased at a
+fixed 1 km for 600 decisions does not jump, its countdown paused at 7, at
+`ESCAPE_HU` it jumps after those 7, `TALK_LEAVE` and a provoked civil that
+does not fight are not held, one that fights is - and a **red arm**
+(`FLEE_HOLD` off: the 1 km runner jumps). `t_regulus_flee` (row
+`regulus-flee-exact`): FLT's tick against `rrsim.tick` byte for byte over
+held chases, no jump inside `ESCAPE_HU`, and red arms on the guest.
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
@@ -20025,7 +20100,8 @@ gunship, raider; **3 CUTTER, 4 PICKET, 5 FRIGATE**, the enemies on the
 art's three enemy hulls (`rrsim.ENEMY_N` 6: SETUP's ENEMY row offers the
 six, `FS_NENEMY`); then **6-10 the CIVIL rows** - `wren`, `pilgrim`,
 `atlas`, `lantern`, `magpie` on the player classes' hulls (`rrsim._civil`:
-a trader's beam, the raider's AI profile, which flees below half hull).
+a trader's beam, the raider's AI profile, which flees below half hull -
+a quarter since `RR_SIMVER` 58, 17.8.4).
 No table spawns a civil row yet (REGULUS-SHIPS-PLAN has no trader NPC); a
 spawn record CAN name one, and a Skirmish's FLT flies it if poked. KITE,
 CORSAIR and MASTIFF's hulls are rows 2, 0 and 1. Tier 0 numbers (the tier
@@ -20194,7 +20270,8 @@ already rows 2, 0 and 1.
 The mounts are FLINT, SAKER and LURCHER again, tuned as rows 0-5's are
 (`rrship.ENEMY_FITS`; `rrsim.EWEAPON` gains `fbeam`, `gbolt`, `rbolt`,
 `bolt18`, `bolt20` and `dbeam`, held equal by rrship's selfcheck). A civil
-row is `rrsim._civil`: the raider's AI profile (it flees below half hull),
+row is `rrsim._civil`: the raider's AI profile (it flees below a quarter
+of its hull since `RR_SIMVER` 58, 17.8.4; half before),
 a trader's beam and a light bolt. The plan's unarmed civilians ("- / -")
 keep that pair, because the engine has no empty mount. **By tier**
 (`ENEMY_TIERS`, 19.9.2's style):
@@ -30689,7 +30766,13 @@ turning to shoot you even while being shot. A human's time-to-kill is 1:45 to
 middle of the game, and harder for the last systems before REGULUS and the
 REGULUS end fights.*
 
-### 26.1 What the enemy does today (as built, `RR_SIMVER` 57)
+### 26.1 What the enemy does today (as built, `RR_SIMVER` 57; amended by 58)
+
+*Amended by `RR_SIMVER` 58 (17.8.4, built): the raider profile flees below
+a QUARTER of its hull (`flee_shift` 2), and a runner cannot complete its
+jump with the player inside `ESCAPE_HU` (its countdown paused). The probe's
+raider row below is 57's ("esc 8" everywhere); under 58 a fleeing raider
+is killed in about half the bot's fights (17.8.4's numbers).*
 
 - **One state machine, three profiles.** `rrsim.decide` (FLT's
   `fl_decide`, phase-2 ticks, 12.14 Hz) moves an enemy through `AI_APPROACH`,
@@ -30699,7 +30782,8 @@ REGULUS end fights.*
   the four timers, `evade_ch`, `circle_ch`, `flee_shift`, `fire_tol`,
   `cruise_shift`, `hit_mem`, `jump_t`, `extend_t`, `msl_ch`), and there are
   three (`rrsim.PROFILES`: 0 the fighter's passes, 1 the gunship's standoff,
-  2 the raider's jinks and its flight below half hull). The spawn record's
+  2 the raider's jinks and its flight below half hull - a quarter, and held
+  inside 2.5 km, since 58). The spawn record's
   profile byte (`SPAWN_PMASK` 1Fh) names one; every encounter table authors
   profile = its LADDER slot (`rrnav.LADDER`'s comment: light 0, heavy 1,
   fast 2). **Nothing in `decide` reads the tier**: a tier-7 fighter flies
@@ -30766,7 +30850,9 @@ hold's countdown) and `ppark` (the player's parked count).
   `PRESS_DECAY` (*proposed* 1) off it every decision. Chip damage is
   pressure that DECAYS - a hit no longer re-arms a decision by itself.
 - **The flee rule reads resolve**: `flee_shift`'s test (`ehull < hull_max
-  >> flee_shift`) is taken only when `epress >= resolve` too; so a raider
+  >> flee_shift`; a quarter since `RR_SIMVER` 58, 17.8.4 - a finer line
+  than a power of two would be a field here) is taken only when `epress >=
+  resolve` too; so a raider
   at a high tier does not leave because the player parked and pelted it.
 - **EVADE's draw needs** `epress >= resolve` AND `ecommit == 0` (today:
   `nosed` and `hit_age < hit_mem` alone). Every change of state sets

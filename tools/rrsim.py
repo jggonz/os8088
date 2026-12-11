@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 57          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 58          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -559,6 +559,15 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    hostile not leaving (a hail too) refuses the player's J and stops a spool (DRIVE
                         #    INTERDICTED) - unless the odds byte's bit 6
                         #    (ODDS_SLIP: the PILGRIM) is set
+                        # 58: THE RUNNER IS HELD (REGULUS-SPEC 17.8.4, the
+                        #    owner's): the raider profile flees at a QUARTER
+                        #    of its hull (flee_shift 1 -> 2), and a ship
+                        #    fleeing a FIGHT (hull-low under a profile that
+                        #    flees; not a provoked civil that does not fight)
+                        #    cannot complete its jump with the player inside
+                        #    ESCAPE_HU: its countdown PAUSES there, as under
+                        #    PORTCULLIS (flee_held). A peaceful leave (LEAVE_T)
+                        #    is not held
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1139,12 +1148,16 @@ SPAWN_FIGHTS = 0x20     # ...which, provoked, FIGHTS BACK (clear: it flees)
 SPAWN_PMASK = 0x1F      # ...its AI profile
 PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
 HOLD_HU = 4096          # it stops inside this range of you
+ESCAPE_HU = 5000        # rrnav ESCAPE_HU (2.5 km): no jump out of a fight with
+                        # the other ship inside it - yours (NAV) and, since
+                        # RR_SIMVER 58, a fleeing enemy's (flee_held)
 LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
 TALK_ENGAGE, TALK_LEAVE, TALK_FILL = 1, 2, 3  # EVT_TALK's byte (3: RR_SIMVER 53)
 HURT_HULL, HURT_SHIELD = 1, 2   # (RR_SIMVER 55, REGULUS-SPEC 12.12) EVT_HURT's
                                 # kind; 3 TRACK and 4 JAM are the talk rolls' R4
 HURT_MAX = 100                  # an EVT_HURT's amount, a percent, at most this
 HURT_FLOOR = True               # (a red arm's switch: the hull's last point taken)
+FLEE_HOLD = True                # (a red arm's switch: RR_SIMVER 58's flee_held off)
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
@@ -1529,7 +1542,8 @@ def _row(base, model, speed, accel, duty, shield, hull, armour, hit, flares, pro
 
 def _civil(model, speed, accel, duty, shield, hull, armour, hit, flares, gun=None):
     """A CIVIL row: traffic, never an interceptor (19.9.3): the raider's AI
-    profile (it flees below half hull), a trader's beam and a light bolt."""
+    profile (it flees below a quarter of its hull, RR_SIMVER 58), a trader's
+    beam and a light bolt."""
     return _row('raider', model, speed, accel, duty, shield, hull, armour, hit, flares, 2,
                 [gun or EWEAPON['tbeam'], EWEAPON['bolt']])
 
@@ -1587,10 +1601,12 @@ PROFILES = [
     dict(attack_r=48, break_r=60, hold_r=30, recall_r=64, attack_t=40,
          break_t=8, circle_t=40, evade_t=5, evade_ch=24, circle_ch=210,
          flee_shift=0, fire_tol=2, cruise_shift=1, hit_mem=36, jump_t=0, extend_t=16, msl_ch=40),
-    # raider: jinks a lot, flees below half hull
+    # raider: jinks a lot, flees below a QUARTER of its hull (RR_SIMVER 58,
+    # the owner's: at half it was never killed; a finer line than a power
+    # of two is REGULUS-SPEC 26's knob)
     dict(attack_r=36, break_r=50, hold_r=40, recall_r=70, attack_t=28,
          break_t=12, circle_t=12, evade_t=9, evade_ch=150, circle_ch=30,
-         flee_shift=1, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96, extend_t=16, msl_ch=16),
+         flee_shift=2, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96, extend_t=16, msl_ch=16),
 ]
 
 
@@ -2646,6 +2662,21 @@ def take_view(st):
     C(mem=9, alu=6)
 
 
+def flee_held(st, r):
+    """(RR_SIMVER 58, REGULUS-SPEC 17.8.4) THE RUNNER IS HELD: an enemy
+    FLEEING A FIGHT - below its profile's flee line (ehull < hull_max >>
+    flee_shift, the rule that sent it), and not a provoked civil that does
+    not fight back (its flight is a departure, LEAVE_T) - cannot complete
+    its jump with the player inside ESCAPE_HU, the player's own rule: its
+    countdown pauses there (not reset). A peaceful leave (TALK_LEAVE, a
+    civil's) is not hurt below the line, so it is not held."""
+    pr, es = st.prof, st.estat
+    C(alu=8, mem=5)
+    return bool(FLEE_HOLD and r < ESCAPE_HU and pr.flee_shift
+                and st.ehull < (es.hull_max >> pr.flee_shift)
+                and not (st.flags & SF_PROV and not st.edisp & SPAWN_FIGHTS))
+
+
 def decide(st):
     """The enemy's state machine, on every phase-2 tick (12.14 Hz).
     LCG draws, in order, only where marked DRAW. It steers by st.T, the
@@ -2768,8 +2799,9 @@ def decide(st):
         steer(st, -lx, -ly, -lz)
         st.ewant = es.speed_max
         C(alu=6, mem=2)
-        if jam:
-            pass                        # (RR_SIMVER 31: paused, not reset)
+        if jam or flee_held(st, r):
+            pass                        # (RR_SIMVER 31: paused, not reset;
+                                        # 58: held inside ESCAPE_HU too)
         elif st.ai_timer:
             st.ai_timer -= 1
         else:
@@ -5052,6 +5084,8 @@ def selfcheck():
         check(False, msg)
     for msg in hurt_selfcheck():
         check(False, msg)
+    for msg in flee_selfcheck():
+        check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
 
@@ -5122,6 +5156,83 @@ def hurt_selfcheck():
             bad.append('hurt red arm: the floor taken out still left %d' % st.phull)
     finally:
         HURT_FLOOR = keep
+    return bad
+
+
+def _runner(r, hull, ai=AI_FLEE, timer=0, flags=SF_ENEMY, disp=2):
+    """A raider (the profile that flees) dead ahead of a fighter at `r` hu,
+    its hull `hull`, its AI `ai` with `timer` - decide's inputs, by hand."""
+    st = new_state('fighter', 'raider', 1)
+    st.P = [0, 0, r << 8]
+    st.range = r
+    st.ehull, st.ai, st.ai_timer = hull, ai, timer
+    st.flags, st.edisp = flags, disp
+    return st
+
+
+def flee_selfcheck():
+    """(RR_SIMVER 58, REGULUS-SPEC 17.8.4) THE RUNNER: the raider profile
+    flees below a QUARTER of its hull (not at it, not at half); a runner
+    whose drive is charged (ai_timer 0) does NOT jump while the player is
+    inside ESCAPE_HU - a chase at a fixed 1 km for 600 decisions - and its
+    countdown is PAUSED there, not reset; at ESCAPE_HU it jumps; a PEACEFUL
+    leave (TALK_LEAVE) and a provoked civil that does not fight are not
+    held, a provoked civil that fights is; RED ARM: with the hold off
+    (FLEE_HOLD) the 1 km chase ends in a jump - the rule bites. -> [what is
+    wrong]"""
+    global FLEE_HOLD
+    bad = []
+    pr = PROFILES[2]
+    flees = [i for i, p in enumerate(PROFILES) if p['flee_shift']]
+    if flees != [2] or pr['flee_shift'] != 2:
+        bad.append('flee: the profiles that flee %r, the raider\'s flee_shift %d (want [2], 2: '
+                   'a quarter)' % (flees, pr['flee_shift']))
+    hm = ENEMY_SHIPS['raider']['hull_max']
+    for hull, want in ((hm >> 1, False), ((hm >> 1) - 1, False), (hm >> 2, False),
+                       ((hm >> 2) - 1, True), (1, True)):
+        st = _runner(9000, hull, AI_APPROACH)     # (outside: its first decision counts)
+        decide(st)
+        if (st.ai == AI_FLEE) != want or (want and st.ai_timer != pr['jump_t'] - 1):
+            bad.append('flee: the raider at hull %d of %d -> AI %s timer %d (want %s)'
+                       % (hull, hm, AI_NAMES[st.ai], st.ai_timer, 'FLEE' if want else 'no FLEE'))
+    low = (hm >> 2) - 1
+
+    def chase(st, n, r=2000):
+        for i in range(n):
+            st.P, st.range = [0, 0, r << 8], r
+            decide(st)
+            if st.result:
+                return i
+        return None
+    st = _runner(2000, low)
+    j = chase(st, 600)
+    if j is not None:
+        bad.append('flee: a charged runner jumped at 1 km (decision %d) - inside ESCAPE_HU' % j)
+    st = _runner(2000, low, timer=7)
+    chase(st, 300)
+    if st.ai_timer != 7 or st.result:
+        bad.append('flee: held at 1 km the countdown went 7 -> %d (paused, not reset)' % st.ai_timer)
+    j = chase(st, 20, ESCAPE_HU)
+    if j != 7:
+        bad.append('flee: at ESCAPE_HU the held runner (7 to go) jumped at decision %r, not 7' % (j,))
+    if chase(_runner(2000, low), 1, ESCAPE_HU - 1) is not None:
+        bad.append('flee: a runner jumped at ESCAPE_HU - 1')
+    st = _runner(2000, hm, AI_HOLD, PARLEY_T)
+    talk_event(st, TALK_LEAVE)
+    if chase(st, LEAVE_T + 2) != LEAVE_T:
+        bad.append('flee: a pirate told to LEAVE is held at 1 km (a peaceful leave is not)')
+    st = _runner(2000, low, flags=SF_ENEMY | SF_PROV, disp=SPAWN_CIVIL | 2)
+    if chase(st, 2) != 0:
+        bad.append('flee: a provoked civil that does not fight is held at 1 km')
+    st = _runner(2000, low, flags=SF_ENEMY | SF_PROV, disp=SPAWN_CIVIL | SPAWN_FIGHTS)
+    if chase(st, 600) is not None:
+        bad.append('flee: a provoked civil that fought, now running, jumped at 1 km')
+    FLEE_HOLD = False
+    try:
+        if chase(_runner(2000, low), 600) is None:
+            bad.append('flee red arm: with the hold off the 1 km runner still did not jump')
+    finally:
+        FLEE_HOLD = True
     return bad
 
 
@@ -6750,7 +6861,7 @@ def emit(outdir):
               'LOOT_KILL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
-              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
+              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'ESCAPE_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
               'HURT_MAX'):

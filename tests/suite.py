@@ -4348,6 +4348,17 @@ SOAK = [
         "spawn's FAI_CIVIL doctored and the provocation never taken must "
         "part a flight",
         needs=("nasm", "unicorn")),
+    Row("regulus-flee-exact", "soak", py("tests/unit/t_regulus_flee.py"), 5.0,
+        "REGULUS-SPEC 17.8.4 (RR_SIMVER 58): THE RUNNER IS HELD in the "
+        "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
+        "rrsim.tick, both blocks after every tick: rrsim's flee_selfcheck "
+        "(the quarter line, a 1 km chase that never jumps, its red arm); "
+        "three bot chases of the raider profile (held inside 2.5 km, then "
+        "escaped beyond it, or killed while held); by hand a runner at "
+        "1 km held until past ESCAPE_HU, a provoked civil that does not "
+        "fight jumping at once, one that fought held. Red arm: fd_flee's "
+        "ESCAPE_HU compare made against 0 must part a chase",
+        needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
         "modules' own code called by label: STN's in_pick, in_grant and "
