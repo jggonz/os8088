@@ -179,8 +179,9 @@ def to_continue(m, p, tag):
 def topic_ids():
     """{RRTK_<talk>: node} - since E3 (REGULUS-SPEC 23.14) a talk's first node
     is its CHUNK's, the record's ER_NODE (rrenc.build_set), not the store's"""
-    return {"RRTK_" + c["talk"]: r["node"] for sid in (1, 2)
-            for c, r in zip(E.set_by(sid)["recs"], E.build_set(E.set_by(sid))[1])}
+    return {"RRTK_" + c["talk"]: r["node"] for sd in E.SETS if sd.get("recs")
+            for c, r in zip(sd["recs"], E.build_set(sd)[1])}   # (23.19.9: a talk
+                                                # is in whichever group holds it)
 
 
 POOL = []
