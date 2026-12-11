@@ -438,7 +438,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58525, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58548, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -488,7 +488,13 @@ STN_BYTES = (58525, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "no ABI change): +78 image - the docked slot list's DRIVE and "
              "ARMOUR, st_frows' part candidates (st_ppok), st_thing, "
              "st_slclr and st_fit1's part-slot arms (st_pslot), st_flegal's "
-             "and st_plast's part tests; slot M4's 58 KB unchanged - 58,525")
+             "and st_plast's part tests; slot M4's 58 KB unchanged - 58,525. "
+             "RR_ABI 162 (THE SWEEP MARK, REGULUS-SPEC 20.13.1, the owner's "
+             "report): +23 over the ratchet (+34 image over the tree's "
+             "58,514) - st_tcond's room reads the mark on the word as written "
+             "and asks st_tmc for the talk's crate, st_troom counts that "
+             "crate's cells empty (BH in, SI's high byte in its loop); slot "
+             "M4's 58 KB unchanged - 58,548")
 
 
 def shl_map(src, rrgen):

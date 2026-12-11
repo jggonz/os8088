@@ -1290,6 +1290,17 @@ st_tcond:
 .c2:
     cmp al, RRTO_ROOM           ; (20.13.1) ROOM: the hold takes DX of item
     jne .c2a                    ; BL now (MCARGO: a crate, 24.11)
+    mov bh, bl
+    xor bl, bl                  ; BL the crate SWEPT first: none - unless
+    mov al, [es:si + 3]         ; the word as written (ES:SI st_tcone's op)
+    and al, (RRTK_VSWP | 2000h) >> 8    ; carries RRTK_VSWP, a literal's
+    cmp al, RRTK_VSWP >> 8      ; ($0 / $1, 0FFFFh / 0FFFEh, have 2000h):
+    jne .rw                     ; the choice ends the talk's mission (24.7)
+    and dh, 0FFh - (RRTK_VSWP >> 8)
+    mov bl, RRTK_RMCARGO
+    call st_tmc                 ; (its I_MSN<slot>, 0 none)
+.rw:
+    xchg bl, bh
     cmp bl, RRTK_RMCARGO
     jne .rm
     mov bl, MS_IMSN0
@@ -2516,20 +2527,28 @@ st_thave:
 ; cells (st_hfind's), an empty cell's stack and a cell of it its room to
 ; its stack; a weapon with a rack at most the free armoury entries - and,
 ; DX's RRTK_VFIT an INSTALL, the free slots (st_tslots; rrship.give_room).
-; Clobbers all but DS
+; BH an item SWEPT first (24.7: the mission's crate, 0 none) - its cells
+; counted empty. Clobbers all but DS
 st_troom:
     push dx
     mov [st_fitem], bl
+    push bx
     call st_tmask
     mov bl, [st_fitem]
     call st_item
     mov dl, [si + 14]           ; (its stack)
     mov dh, bl
+    pop si                      ; (SI's high byte the swept)
     xor di, di
     xor cx, cx
 .l:
     call st_hfind.use           ; CF=1 not usable; AL, AH the cell's
     jc .n
+    mov bx, si
+    cmp al, bh
+    jne .k
+    xor al, al                  ; (swept: an empty cell)
+.k:
     mov bl, dl
     or al, al
     jz .a

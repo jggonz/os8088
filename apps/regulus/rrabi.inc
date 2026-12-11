@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 161         ; the spine refuses a module built with another
+RR_ABI          equ 162         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -657,6 +657,12 @@ RR_ABI          equ 161         ; the spine refuses a module built with another
                                 ; nv_kcargo reads rl_kitem's second row);
                                 ; NAV's si_tick moves RRRN_STAND and says
                                 ; it in RRSL_LOSS
+                                ; 162: THE SWEEP MARK (REGULUS-SPEC
+                                ; 20.13.1, 24.7): a `room`'s amount word
+                                ; 4000h (RRTK_VSWP, the packer's, a literal's
+                                ; alone) - the choice ends the talk's
+                                ; mission, its I_MSN<slot> crates counted
+                                ; free cells (STN's st_troom)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
