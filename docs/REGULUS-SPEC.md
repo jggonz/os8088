@@ -23845,6 +23845,22 @@ and TLK's two cargo loops became one (`st_tcgo`). The ART gains five icons
 (160 bytes); `REGULUS.O88` +432 bytes packed, the same 236 of 354 clusters
 on `regulus360.img`.
 
+#### 19.18.16.1 A station never buys at what it sells (the owner, 2026-12-11)
+
+The owner's rule: at one STATION, what it pays for an item is never what it
+asks for it. It holds by construction and nothing was changed to make it:
+a station's price for a unit is `item_price` (the value x the level and
+the item's variation, at least 1) and what it pays is `sell_price`, that
+price x 75 / 100 (`STN_NUM['sell']`; a TANKER's 50%), so a priced unit
+sells for at most three quarters of its price, and a price of 1 sells for
+0. Standing (24.10) moves the level both use, never one alone. The one
+multiplier above 100% is a RECYCLING YARD's 150% on SCRAP (19.18.12), and
+SCRAP is in no market's stock (`MKT_GOODS`), so no station both sells it
+and pays that for it. An encounter's below-price trade (a PRIESTHOLE's
+sale) is a talk's, not a station's, and is unchanged. `rrship.py
+--selfcheck` now compares the two over every tier, a yard, three standings
+and a seed sweep (a red arm: `sell` at 100 fails it 31,100 times).
+
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching

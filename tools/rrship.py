@@ -6414,6 +6414,25 @@ def selfcheck():
         b[a] = 0
         check(not run_ok(bytes(b), m_, SS_LIVE), 'the fence admits an instance with no entry')
         check(up_price(dict(level=100), 3) == 1000, 'an upgrade grade 3 is not 1000 CR at level 100')
+    # (REGULUS-SPEC 19.18.16.1, 2026-12-11) A STATION NEVER BUYS AN ITEM AT
+    # WHAT IT SELLS IT FOR: over many stations - every tier, a yard, every
+    # standing's price level - each stocked item's sell_price is below its
+    # item_price (the 75% rule; a yard's 150% is SCRAP's, never stocked)
+    import rrmsn as M_
+    check(I_SCRAP not in MKT_GOODS, 'a market stocks SCRAP: a yard would buy it at or above its price')
+    npr = 0
+    for seed in range(0, 0x10000, 997):
+        for tier in range(TIER_MAX + 1):
+            for nm in ('STATION', YARD_WORD.decode('latin-1') + ' X'):
+                st0 = station_rec(seed, seed % 7, tier, name=nm)
+                for sv in (-7, 0, 15):
+                    st = dict(st0, level=M_.price_level(st0['level'], sv))
+                    for it in st['stock']:
+                        b_, s_ = item_price(st, it), sell_price(st, it)
+                        npr += 1
+                        check(s_ < b_, '%s at %s (seed %d, tier %d, standing %d): sells %d, buys %d'
+                              % (ITEMS[it]['name'], nm, seed, tier, sv, b_, s_))
+    check(npr > 1000, 'too few prices compared to say anything about the 75%% rule (%d)' % npr)
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '
