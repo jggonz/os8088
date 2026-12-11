@@ -1,8 +1,8 @@
-# Regulus Run - CONTENT GROUP 44, THE REWARDS (REGULUS-SPEC 23.19.9,
-# 24.14): THE ORG's second MIXED group - four missions (m32-m35 of
-# docs/plans/regulus-missions/) and the agent who gives m35. The voice: a
-# rewards programme with a dark side - valued members, points, denial is
-# pointless.
+# Regulus Run - CONTENT GROUP 44, THE REWARDS (REGULUS-SPEC 23.19.9, 24.14):
+# THE ORG's second MIXED group - four missions (m32-m35 of
+# docs/plans/regulus-missions/) and the agent who gives m35 - and two
+# GOODWILL encounters (23.17.6). The voice: a rewards programme with a dark
+# side - valued members, points, denial is pointless.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -219,3 +219,55 @@ who pilot
 text THANK YOU. THE CONCIERGE WIRED YOUR FEE. MY GRATITUDE WILL FOLLOW BY
 text POST.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- GOODWILL (23.17.6): THE ORG: a status upgrade and a refund in kind
+
+topic PARLEY
+
+talk ORGSILVER
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, MEMBER SERVICES! VALUED MEMBER, YOU HAVE BEEN
+text UPGRADED TO SILVER. SILVER MEMBERS ENJOY A COMPLIMENTARY TOP-UP OF
+text SUBSPACE FUEL, AND A CHART.
+para
+text DENIAL IS POINTLESS. YOU ARE ALREADY SILVER.
+choice ENJOY THE TOP-UP : givefuel 8; rep SPK 1 -> SILVER
+choice OPT OUT -> OPTOUT
+
+node OPTOUT
+who pilot
+text OPTING OUT IS A GOLD FEATURE. AS A SILVER MEMBER, YOU MAY ENJOY THE
+text TOP-UP.
+choice ENJOY THE TOP-UP : givefuel 8; rep SPK 1 -> SILVER
+choice CLOSE CHANNEL : leave -> END
+
+node SILVER
+who pilot
+text YOUR TANK HAS BEEN ENRICHED. YOUR CHART TOO, WHERE WE HAD ROOM.
+choice SEE THE CHART : canlearn prices near 2; learn prices near 2 -> CHART
+choice THANK YOU : leave -> END
+
+node CHART
+who pilot
+text OUR PARTNER STATIONS, AND THEIR PRICES. WE HOPE TO SEE YOU AT ONE.
+text WE WILL SEE YOU AT ONE.
+choice THANK YOU : leave -> END
+
+talk ORGREFUND
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, RETURNS. OUR RECORDS SHOW A REFUND DUE TO YOU FOR
+text A PRODUCT YOU NEVER BOUGHT. POLICY SAYS REFUNDS ARE PAID IN KIND: ONE
+text FETCH DECOY. OR {0} CREDITS, IF YOU MUST.
+choice TAKE THE FETCH : room FETCH 1; give FETCH 1 -> PAID
+choice TAKE THE CREDITS : givecr $0 -> PAID
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text YOUR REFUND IS COMPLETE. PLEASE RATE YOUR REFUND. YOU HAVE RATED IT
+text FIVE STARS. THANK YOU.
+choice THANK YOU : leave -> END

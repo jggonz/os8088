@@ -1,7 +1,8 @@
 # Regulus Run - CONTENT GROUP 45, THE SAGAS (REGULUS-SPEC 23.19.9, 24.14):
 # THE KLANG's second MIXED group - five missions (m36-m40 of
-# docs/plans/regulus-missions/) and the skald who gives m40. The voice: a
-# mead hall - feasts, duels, boasts, go in glory.
+# docs/plans/regulus-missions/) and the skald who gives m40 - and two
+# GOODWILL encounters (23.17.6). The voice: a mead hall - feasts, duels,
+# boasts, go in glory.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -298,3 +299,60 @@ who station
 text {0} CR. THE HALL DRINKS TO YOU FROM THE HORN. IT HOLDS FAR TOO MUCH.
 text THAT IS THE POINT.
 choice REQUEST DOCKING : dock -> END
+
+# ---- GOODWILL (23.17.6): THE KLANG: a life-debt paid forward and a duel to be judged
+
+topic PARLEY
+
+talk KLADEBT
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! A STRANGER ONCE GAVE MY MOTHER FUEL WHEN
+text HER TANKS RAN DRY. SHE SWORE THE DEBT ON ME. THE STRANGER IS LONG
+text GONE. ANY STRANGER WILL DO. YOU WILL DO.
+choice ACCEPT THE DEBT : give JFUEL 2 -> PAID
+choice THERE IS NO DEBT -> NODEBT
+
+node NODEBT
+who pilot
+text THEN IT PASSES TO THE NEXT STRANGER, AND I MUST FIND ONE. THAT IS
+text WORSE FOR ME. TAKE IT.
+choice VERY WELL : give JFUEL 2 -> PAID
+choice GO IN GLORY : leave -> END
+
+node PAID
+who pilot
+text IT IS PAID! MY MOTHER WILL SING TONIGHT. SHE SINGS BADLY. GO IN
+text GLORY, STRANGER.
+choice GO IN GLORY : leave -> END
+
+talk KLAJUDGE
+
+node HAIL
+who pilot
+text {NAME} OF THE KLANG! TWO OF OUR YOUNG ONES DUEL ON THIS MOON, AND
+text NEITHER WILL ADMIT THE OTHER WON. A STRANGER MUST JUDGE. THE WINNER
+text GIVES THE JUDGE A GIFT. THE LOSER GIVES A MAP.
+choice JUDGE THE DUEL : room MUNITIONS $0 -> ROLL
+roll 160 : give MUNITIONS $0 -> WINNER
+roll 96 -> LOSER
+choice NOT MY QUARREL : leave -> END
+
+node WINNER
+who pilot
+text A CLEAN WIN, AND YOU SAID SO. THE WINNER SENDS OVER HER SPARE
+text ROUNDS, AND A BOAST.
+choice GO IN GLORY : leave -> END
+
+node LOSER
+who pilot
+text YOU CALLED IT FAIR, AND THE LOSER ACCEPTS IT. HE IS SULKING, BUT HE
+text HAS A MAP OF THE RICH ROCKS NEAR HERE.
+choice TAKE THE MAP : cansite RICH_ROCK near 1; site RICH_ROCK near 1 known -> MAP
+choice GO IN GLORY : leave -> END
+
+node MAP
+who pilot
+text MARKED. HE SAYS HE WILL WIN NEXT TIME. HE WILL NOT.
+choice GO IN GLORY : leave -> END

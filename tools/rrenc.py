@@ -514,7 +514,7 @@ MSN_ENC2 = (    # m10's giver: an ORG agent in the ORG's own nodes (23.3); the
     #             drill goes to the ORG's desk at a station of the miner's node
     dict(talk='MG10PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=1 << 4, tlo=1, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=5),
+         weight=4, spawn=SP_HOLD, sfac=5, v0=480),   # (the pitch's {0}: REPOSSESSION's pay)
 )
 MSNS3 = (
     dict(name="HOT CARGO", type='DELIVER', givers=0, facs=0, tlo=0, thi=7, weight=0,
@@ -549,7 +549,7 @@ MSN_ENC3 = (    # m12's giver at a wreck, a belt or a SITE; m15's at a belt or c
          thi=7, weight=4, spawn=SP_HOLD, sfac=3),
     dict(talk='MG15PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_BELT, N.K_COMET), facs=1 << 1, tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=2),
+         weight=4, spawn=SP_HOLD, sfac=2, v0=600),   # (the pitch's {0}: THE TREMOR's pay)
 )
 MSN_BYNAME = {m['name']: m for m in MSNS + MSNS2 + MSNS3}
 
@@ -737,6 +737,62 @@ E6_SETS = (
 )
 E6_BUILT = 10     # (wave E6's batches and the twenty-five's two sets: the sets shipped)
 SETS = SETS + E6_SETS[:E6_BUILT]
+# THE GOOD TWENTY-FIVE (2026-12-11, REGULUS-SPEC 23.17.6): encounters that are
+# generally POSITIVE - finds, fair trades, help given and repaid, standing,
+# gifts, charts and sites - whose only costs are a price the player chooses
+# or a rare roll outcome (an eighth at most). Three content groups of their
+# own (23.19), factionless: FINDS (46) at the places with nothing to do and
+# CROSSINGS (47) at the places with something to do - and GOODWILL, two for
+# each faction, which ride the faction's mission group (below).
+# BALANCE IS NOT SET - every value a placeholder, as the fifty's.
+
+
+def _fx(f):
+    return 1 << (f - 1)
+
+
+GOOD = dict(
+    FINDS=(
+        _ev('EVRACE', _SUN, v0=80), _ev('EVORCHARD', _PLA, v0=2, v1=6),
+        _ev('EVCOLONY', _PLA, v0=180, v1=130), _ev('EVLAMP', _NEB, w=5),
+        _ev('EVCHOIR', _NEB, w=3), _ev('EVPILGRIM', _COM),
+        _ev('EVASTRO', _COM, v0=40, v1=120)),
+    CROSSINGS=(
+        _ev('EVCASTAWAY', _WRK, v0=60), _ev('EVSWAP', _BCN), _ev('EVPODS', _BELT, v0=2),
+        _ev('EVKEEPER', _GATE), _ev('EVARMOUR', _WRK, w=3, tlo=2),
+        dict(talk='EVCONVOY', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_GATE), weight=5, v0=3)),
+)
+# GOODWILL: two for each faction in its voice, each RECORD's `facs` its
+# faction (it fires only in nodes that faction holds). Each pair rides its
+# faction's second MIXED group (23.19.9, LEDGER-SAGAS below) beside that
+# faction's m16-m40 missions, its talks a section of that group's file.
+GOODWILL = {
+    FAC_MERIDIAN: (
+        _hail('MERFAIR', SP_CIVIL, FAC_MERIDIAN, 21, v0=300, v1=280, rew=REW_V1,
+              facs=_fx(FAC_MERIDIAN)),
+        _hail('MERAPPR', SP_HOLD, FAC_MERIDIAN, 7, v0=60, rew=REW_V0, facs=_fx(FAC_MERIDIAN))),
+    FAC_GORSE: (
+        _hail('GORPINNED', SP_HOLD, FAC_GORSE, 17, places=_pl(_BELT), v0=120, rew=REW_V0,
+              facs=_fx(FAC_GORSE)),
+        _hail('GORISSUE', SP_CIVIL, FAC_GORSE, 16, w=4, facs=_fx(FAC_GORSE))),
+    FAC_SCW: (
+        _hail('SCWFUND', SP_HOLD, FAC_SCW, 14, v0=180, rew=REW_V0, facs=_fx(FAC_SCW)),
+        _hail('SCWDO', SP_HOLD, FAC_SCW, 0, w=4, tlo=1, facs=_fx(FAC_SCW))),
+    FAC_FEDS: (
+        _ev('FEDCLAIM', _GATE, sfac=FAC_FEDS, v0=2, v1=90, rew=REW_V1, facs=_fx(FAC_FEDS)),
+        _hail('FEDMEDAL', SP_HOLD, FAC_FEDS, 4, v0=75, rew=REW_V0, thi=4, facs=_fx(FAC_FEDS))),
+    FAC_ORG: (
+        _hail('ORGSILVER', SP_HOLD, FAC_ORG, 0, facs=_fx(FAC_ORG)),
+        _hail('ORGREFUND', SP_HOLD, FAC_ORG, 0, w=3, v0=250, facs=_fx(FAC_ORG))),
+    FAC_KLANG: (
+        _hail('KLADEBT', SP_HOLD, FAC_KLANG, 2, tlo=1, facs=_fx(FAC_KLANG)),
+        _hail('KLAJUDGE', SP_HOLD, FAC_KLANG, 15, places=_pl(_PLA), v0=2,
+              facs=_fx(FAC_KLANG))),
+}
+GOOD_SETS = tuple(   # (ids 46-47: 40-45 are the mission groups, below)
+    dict(id=sid, name=nm, file=nm.lower() + '.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=GOOD[nm]) for sid, nm in ((46, 'FINDS'), (47, 'CROSSINGS')))
 # (23.19.9) THE MIXED GROUPS: the content groups with missions - each a
 # faction's, its encounters and the missions its stations post (or its
 # encounters give) together, so a run that loads a faction's group has
@@ -891,7 +947,7 @@ MSN_ENC4 = (    # the talk-given missions' givers (23.3), each in its group: v0 
 MSN_BYNAME.update({m['name']: m for m in MSNS4})
 MSN_SETS4 = tuple(
     dict(id=sid, name=nm, file=f, flags=0, weight=12, tlo=0, thi=7, facs=1 << (fac - 1),
-         recs=(MSN_ENC4[k],), msns=MSNS4[a:b])
+         recs=GOODWILL[fac] + (MSN_ENC4[k],), msns=MSNS4[a:b])
     for k, (sid, nm, f, fac, a, b) in enumerate((
         (40, 'LEDGER', 'ledger.txt', FAC_MERIDIAN, 0, 4),
         (41, 'SHAFT', 'shaft.txt', FAC_GORSE, 4, 8),
@@ -899,7 +955,7 @@ MSN_SETS4 = tuple(
         (43, 'BUREAU', 'bureau.txt', FAC_FEDS, 12, 16),
         (44, 'REWARDS', 'rewards.txt', FAC_ORG, 16, 20),
         (45, 'SAGAS', 'sagas.txt', FAC_KLANG, 20, 25))))
-SETS = SETS + MSN_SETS4
+SETS = SETS + MSN_SETS4 + GOOD_SETS
 MSN_GROUPS = MSN_GROUPS + MSN_SETS4
 
 # THE MEETINGS (REGULUS-SPEC 23.18, 2026-12-10): the five player pilots a run
@@ -2684,7 +2740,7 @@ def selfcheck():
                 for sd in MEET_SETS + PILOT_SETS)       # (and 25.4's END MISSIONS)
     chk(len(core) == sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                          for sd in SETS)
-        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmeet)
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + 25 + nmsn + nmeet)
         and sorted(m['name'] for sd in MSN_GROUPS for m in sd['msns'])
         == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3 + MSNS4)
         and all(rec_ok(r) and held_ok(r) for r in core),
@@ -2855,13 +2911,18 @@ def selfcheck():
             'than the room the roll ended with, 23.19), the CORE sets first (the END MISSION\'s '
             'header pool index 0, 23.19.3) - and MEET_MAX of its MEETING sets right after them, '
             'FORCED (23.18.3)')
-        # (23.19, 2026-12-11) the content outgrew the least machine (m16-m40):
-        # a budget of a whole segment still loads every set the galaxy can use
-        wide = sorted(pks['sets'][i]['id'] for i in ram_load(
-            gs, g3, raw_s, 0xFFFF - RAM_BASE)['order'] if pks['sets'][i]['id'])
-        chk([x for x in wide if x not in meets] == sorted(x for x in usable if x not in meets),
-            'galaxy %04X: a segment\'s budget loads every set the galaxy can use (%d of them; '
-            '%d on the least machine\'s)' % (gs, len(wide), len(got)))
+        # (23.19, 2026-12-11) the content outgrew the least machine (m16-m40)
+        # and, with 23.17.6's good twenty-five beside it, a whole segment too:
+        # a segment's budget loads at least what the least machine does, and
+        # leaves a usable set out only when it is past the room left there
+        wl = ram_load(gs, g3, raw_s, 0xFFFF - RAM_BASE)
+        wide = sorted(pks['sets'][i]['id'] for i in wl['order'] if pks['sets'][i]['id'])
+        left_w = 0xFFFF - RAM_BASE - RAM_HEAD - enc_stage(ds) - sum(
+            ds[i]['charge'] for i in wl['order'])
+        chk(len(wide) >= len(got) and all(x in wide or byid[x]['charge'] > left_w
+                                          for x in usable if x not in meets),
+            'galaxy %04X: a segment\'s budget loads every set the galaxy can use WHILE IT FITS '
+            '(%d of %d; %d on the least machine\'s)' % (gs, len(wide), len(usable), len(got)))
         # (23.19.4) CONTINUE: the same pool, so every loaded mission header -
         # a log entry's ML_SET / ML_HDR - names the same record on the reload
         hd = [(k, r['set']) for k, r in enumerate(a['pool']) if r['trig'] == TRIG_MISSION]

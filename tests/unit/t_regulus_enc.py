@@ -22,7 +22,7 @@ Host only:
     between calls (the run's own) re-rolls a place; a pack with a byte
     changed is refused; a record placing an ITEM at a place is refused;
   * (E6, 23.17) THE FIFTY (seventy-five since 23.17.5's twenty-five short
-    ones): the shipped pool is that many records over every
+    ones, a hundred since 23.17.6's good twenty-five): the shipped pool is that many records over every
     faction and the factionless, the set roll on the real pack fits and
     loads the core sets, and every page of every talk renders inside the
     card in both forms at the narrowest and widest amounts - red arms: a
@@ -164,8 +164,9 @@ STANDALONE = [dict(sd, recs=tuple(r for r in sd["recs"]     # a mission's giver 
               for sd in E.SETS if not sd.get("meet")        # nor are 23.18's meetings or
               and "endcard" not in sd]                      # 25.4's end missions)
 n, facs, bad = fifty(STANDALONE)
-eq(n, 75, "the shipped pool: seventy-five standalone encounters",
-   why="wave E6's fifty (23.17) and the twenty-five short ones (23.17.5)")
+eq(n, 100, "the shipped pool: a hundred standalone encounters",
+   why="wave E6's fifty (23.17), the twenty-five short ones (23.17.5) and the good "
+       "twenty-five (23.17.6)")
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
 eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
 SPK, SD = E.pack_dir(E.ship_pack())
@@ -181,7 +182,7 @@ for gs in (3, 11, 29, 40):
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
 short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
-check(fifty(short)[0] != 75, "RED ARM: a set one record short is not the seventy-five")
+check(fifty(short)[0] != 100, "RED ARM: a set one record short is not the hundred")
 _page = R.page
 R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]
 try:

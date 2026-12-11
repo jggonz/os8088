@@ -85,13 +85,18 @@ for sd in E.MSN_GROUPS:
 # rate or not present". In m16-m40's groups' talks a NEGATIVE op (a cost
 # said in the foot, 20.15/20.16, a standing loss, a failure) stands only in
 # a ROLL's outcome whose base weight is at most 32 of 256 and that no mod
-# raises; never on a choice itself
+# raises; never on a choice itself. A PRICE the player chooses is not one:
+# a `takecr` on a choice that buys something with it (`give`, `upgrade`,
+# fuel, intel, a site) is a trade - 23.17.6's GOODWILL pairs, which share
+# these groups since the merge, sell (MERFAIR's medicine)
 _NEG = ("hurt", "drain", "lose", "takecr", "track", "jam", "debt", "pinch", "unrack")
+_BUYS = ("give", "upgrade", "givefuel", "learn", "site")
 
 
 def neg_ops(ops):
-    return [n for n, v in ops if n in _NEG or (n == "rep" and v[1] < 0)
-            or (n == "mstep" and v[0] == 0xFF)]
+    trade = any(n in _BUYS for n, v in ops)
+    return [n for n, v in ops if (n in _NEG and not (n == "takecr" and trade))
+            or (n == "rep" and v[1] < 0) or (n == "mstep" and v[0] == 0xFF)]
 
 
 def positive_bad(sets):
@@ -123,6 +128,8 @@ eq((len(_P4), _pb), (6, []), "m16-m40: every negative a roll's outcome of 1 in 8
    "none raised by a mod, none on a choice (%d such outcomes)" % _pn)
 check(positive_bad([E.msn_group("DEAD AIR")])[0],
       "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
+check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None), ("give", None)]),
+      "RED ARM: a bare `takecr` on a choice is a negative; one that buys goods is a trade")
 
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()

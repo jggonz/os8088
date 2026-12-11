@@ -499,7 +499,7 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
 ```
 
 3. **A new set** - a new CONTENT GROUP (part 4.8) - is a new file plus a
-   row in `E6_SETS` (a free `id`, 33 and up today; `facs` for a faction
+   row in `E6_SETS` (a free `id`, 48 and up today; `facs` for a faction
    set) and `E6_BUILT` raised to match. The Makefile already picks up
    every `encounters/*.txt`.
 4. Run the checks (part 7), then regenerate the catalogue rows.
@@ -575,8 +575,8 @@ kinds:
   station greetings.
 - **CONTENT GROUPS**: everything else - `ARRIVALS` (set 1, the events at
   suns, nebulas, comets and planets; it was called CORE), the factionless
-  SKIES, DEBRIS, WAYSIDE and LANES, and the six FACTION groups, which are
-  **MIXED**: each holds its faction's encounters AND its missions
+  SKIES, DEBRIS, WAYSIDE, LANES, FINDS and CROSSINGS, and the twelve
+  FACTION groups (two a faction), which are **MIXED**: each holds its faction's encounters AND its missions
   (REGULUS-SPEC §23.19 (23.19.9)):
 
   | group | faction | missions |
@@ -587,15 +587,17 @@ kinds:
   | TOLLS | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 (and ENCPATR) |
   | PROGRAMME | THE ORG | PREFERRED CLIENT, REPOSSESSION |
   | HALL | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE |
-  | LEDGER | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN (and its seer MG19PITCH) |
-  | SHAFT | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST (and its inspector MG23PITCH) |
-  | UNION | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER (and its steward MG27PITCH) |
-  | BUREAU | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT (and its clerk MG31PITCH) |
-  | REWARDS | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP (and its concierge MG35PITCH) |
-  | SAGAS | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN (and its skald MG40PITCH) |
+  | LEDGER | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN (its seer MG19PITCH; MERFAIR, MERAPPR) |
+  | SHAFT | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST (its inspector MG23PITCH; GORPINNED, GORISSUE) |
+  | UNION | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER (its steward MG27PITCH; SCWFUND, SCWDO) |
+  | BUREAU | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT (its clerk MG31PITCH; FEDCLAIM, FEDMEDAL) |
+  | REWARDS | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP (its concierge MG35PITCH; ORGSILVER, ORGREFUND) |
+  | SAGAS | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN (its skald MG40PITCH; KLADEBT, KLAJUDGE) |
 
   The last six (2026-12-11, m16-m40) are each faction's SECOND group: its
-  newer missions and the one encounter that gives a mission, so a roll
+  newer missions, the one encounter that gives a mission and two GOODWILL
+  encounters (each RECORD's `facs` its faction, so it fires only in nodes
+  that faction holds; REGULUS-SPEC §23.17 (23.17.6)), so a roll
   that loads the faction's first group and not its second (or the
   reverse) still has missions and encounters of that faction.
 
@@ -1009,17 +1011,17 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,046 and staging 5,632 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the six mission groups of REGULUS-SPEC §24 (24.14) the 22 weighted sets charge **49,172** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 41 encounters (`ENC_MINMSN`, `ENC_MINENC`) |
+| what a run loads today | the always-loaded sets (**8,326 bytes** at their worst: the base, an end mission, three meetings - `ENC_ESSN`) and the CONTENT GROUPS the galaxy can use, as many as fit: since the twelve mission groups of REGULUS-SPEC §24 (24.14) and the good twenty-five (REGULUS-SPEC §23.17 (23.17.6)) the 24 weighted sets charge **55,720** bytes against the **35,898** the least machine has past the essentials and the staging room, so the run-start roll now CHOOSES among them (a group over budget is SKIPPED, never overflows) | `rrenc.py pack` stops if the worst roll would load fewer than 2 mission headers or 4 encounters (REGULUS-SPEC §23.19 (23.19.9)); today's worst roll keeps 6 headers and 56 encounters (`ENC_MINMSN`, `ENC_MINENC`); galaxies 0-59 load 11-14 groups of the 17-19 they can use |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the six mixed faction groups 3.2-4.7 KB: keep each under 5,121, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 54,595 bytes for 240 records and 40 missions, about **0.33 KB an encounter** packed (the twenty-five short ones about 0.26 KB); `regulus360.img` 294 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 61,003 bytes for 265 records (113 encounters) and 40 missions, about **0.33 KB an encounter** packed (the two twenty-fives about 0.26 KB); `regulus360.img` 301 of 354 clusters (53 free) | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
 The run-start roll spends THE RUN'S RAM less the 16-byte head and the
-staging room: **44,224 bytes** today, against **60,144**
+staging room: **44,224 bytes** today, against **66,692**
 for every set and the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
 bytes, 3 sets" is the budget before wave E3, and REGULUS-SPEC keeps it
 only as history.
@@ -1041,8 +1043,9 @@ levers.
    bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
 5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
-6. **Counts are pinned by tests.** `t_regulus_enc` expects seventy-five
-   standalone encounters (the fifty and REGULUS-SPEC §23.17 (23.17.5)'s twenty-five), and the five
+6. **Counts are pinned by tests.** `t_regulus_enc` expects a hundred
+   standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five and
+   REGULUS-SPEC §23.17 (23.17.6)'s good twenty-five), and the five
    meetings (REGULUS-SPEC §23.18: three encounters, two missions, at most three a galaxy). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per

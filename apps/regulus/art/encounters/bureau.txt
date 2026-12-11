@@ -1,8 +1,8 @@
 # Regulus Run - CONTENT GROUP 43, THE BUREAU (REGULUS-SPEC 23.19.9, 24.14):
 # THE FEDS' second MIXED group - four missions (m28-m31 of
-# docs/plans/regulus-missions/) and the clerk who gives m31. The voice:
-# the FEEDERATION, a tollhouse bureaucracy - stamped and filed in
-# triplicate, have a regulated day.
+# docs/plans/regulus-missions/) and the clerk who gives m31 - and two
+# GOODWILL encounters (23.17.6). The voice: the FEEDERATION, a tollhouse
+# bureaucracy - stamped and filed in triplicate, have a regulated day.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -239,3 +239,62 @@ node MOVING
 who pilot
 text STAMPED AND VALID. YOUR FEE IS WIRED. HAVE A REGULATED DAY.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- GOODWILL (23.17.6): THE FEDS: a lost-property buoy (an event: nobody speaks) and a lane safety commendation
+
+talk FEDCLAIM
+esc last
+
+node BUOY
+who none
+title LOST PROPERTY
+text A FEEDERATION BUOY BY THE GATE: "UNCLAIMED PROPERTY, REGULATION 70.
+text GOODS SEIZED AND NOT CLAIMED IN NINETY DAYS ARE RELEASED TO ANY
+text CITIZEN WHO FILES FORM 3." IT IS DAY NINETY-ONE.
+choice FILE FORM 3 : room MUNITIONS $0 -> ROLL PLACE
+roll 128 : give MUNITIONS $0 -> CRATE
+roll 96 : givecr $1 -> CASH
+roll 32 -> FORMS
+choice FLY ON -> END
+
+node CRATE
+who none
+title LOST PROPERTY
+text A HATCH OPENS. ONE CRATE OF MUNITIONS, STAMPED "RELEASED" THREE TIMES.
+choice ONWARD -> END
+
+node CASH
+who none
+title LOST PROPERTY
+text A HATCH OPENS. A PURSE OF CREDITS, WITH A RECEIPT FOR THE PURSE.
+choice ONWARD -> END
+
+node FORMS
+who none
+title LOST PROPERTY
+text A HATCH OPENS. A BOX OF BLANK FORM 3S, UNCLAIMED. YOU HAVE FILED FOR
+text THE FORMS. IT IS STILL A WIN, TECHNICALLY.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk FEDMEDAL
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION LANE SAFETY. YOU WERE CLOCKED AT EXACTLY THE
+text POSTED SPEED. THIS HAS NOT HAPPENED SINCE THE SPEED WAS POSTED.
+para
+text A COMMENDATION AND A PRIZE OF {0} CREDITS ARE ISSUED.
+choice ACCEPT : givecr $0; rep SPK 1 -> FILED
+choice IT WAS AN ACCIDENT -> HONEST
+
+node HONEST
+who pilot
+text HONESTY IS ALSO COMMENDED, ON A SEPARATE FORM. BOTH ARE ISSUED.
+choice ACCEPT BOTH : givecr $0; rep SPK 1 -> FILED
+
+node FILED
+who pilot
+text STAMPED AND FILED IN TRIPLICATE. HAVE A REGULATED DAY.
+choice THANK YOU : leave -> END

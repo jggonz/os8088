@@ -1,7 +1,8 @@
 # Regulus Run - CONTENT GROUP 41, THE SHAFT (REGULUS-SPEC 23.19.9, 24.14):
 # GORSE CO's second MIXED group - four missions (m20-m23 of
-# docs/plans/regulus-missions/) and the safety inspector who gives m23.
-# The company's voice: safety-board fatalism, days without an incident.
+# docs/plans/regulus-missions/) and the safety inspector who gives m23 - and
+# two GOODWILL encounters (23.17.6). The company's voice: safety-board
+# fatalism, days without an incident.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -255,3 +256,44 @@ node PAID
 who station
 text {0} CR. DAYS WITHOUT AN UNWRITTEN INCIDENT: 1. A RECORD.
 choice REQUEST DOCKING : dock -> END
+
+# ---- GOODWILL (23.17.6): GORSE CO: a miner pinned in a slide and the safety board's issue day
+
+topic PARLEY
+
+talk GORPINNED
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO, SHIFT FOUR. DAYS WITHOUT AN INCIDENT: 0. THE
+text INCIDENT IS ME. A ROCK SLID ONTO THE MATTOCK AND I CANNOT PUSH IT
+text OFF. A TOW WOULD BURN SOME OF YOUR SUBSPACE FUEL.
+para
+text GORSE CO PAYS {0} FOR A TOW. IT IS IN THE MANUAL.
+choice TOW HIM FREE : iffuel 3; takefuel 3; givecr $0; rep SPK 1 -> FREED
+choice CALL IT IN : leave -> END
+
+node FREED
+who pilot
+text FREE. THE MANUAL SAYS I MUST NOW FILL IN FORM 7 ABOUT YOU. IT WILL
+text SAY NICE THINGS. NICE THINGS ARE RARE ON FORM 7.
+choice FLY SAFE : leave -> END
+
+talk GORISSUE
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO STORES. IT IS ISSUE DAY. THE SAFETY BOARD ORDERED
+text TOO MUCH ARMOUR, AND STORES MUST BE EMPTY BY THE AUDIT. EVERY HULL
+text THAT PASSES GETS A PLATE.
+para
+text FRIENDS OF THE COMPANY GET THE GOOD ONE.
+choice TAKE THE PLATING : room PLATING 1; give PLATING 1 -> ISSUED
+choice ASK FOR THE GOOD ONE : ifrep GORSE 3; room HAUBERK 1; give HAUBERK 1 -> ISSUED
+choice NO THANKS : leave -> END
+
+node ISSUED
+who pilot
+text SIGN HERE. YOU ARE NOW SAFER, ON PAPER. ON PAPER IS WHERE GORSE CO
+text KEEPS ITS SAFETY.
+choice FLY SAFE : leave -> END

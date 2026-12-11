@@ -1,0 +1,157 @@
+# Regulus Run - ENCOUNTER SET 47, CROSSINGS (REGULUS-SPEC 23.6, 23.16,
+# 23.17, 23.19): factionless events at the places with SOMETHING TO DO -
+# wrecks, belts, beacons, gates - and one SHORT drop-out with no ship (a
+# convoy crossing the lane; never at a station, the selfcheck's rule).
+# The GOOD crossings: somebody helped and the help repaid, a fair swap, a
+# find. A cost is only ever a rare roll outcome (an eighth at most). Nobody
+# speaks; a voice is quoted. {0} / {1} are the record's V0 / V1, scaled by
+# the place's tier (23.16.1).
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+
+talk EVCASTAWAY
+esc last
+
+node SIGNAL
+who none
+title A LIFEBOAT
+text ONE LIFEBOAT IS STILL DOCKED TO THE WRECK, AND SOMEBODY IN IT IS
+text KNOCKING. A SURVEYOR, ALIVE, CROSS AND VERY KEEN TO LEAVE. SHE OFFERS
+text TO PAY HER FARE.
+choice TAKE HER ABOARD : givecr $0 -> ABOARD
+choice FLY ON -> END
+
+node ABOARD
+who none
+title A LIFEBOAT
+text SHE PAYS IN CHITS AND COUNTS THEM TWICE. HER CHARTS SURVIVED TOO, AND
+text SHE IS PROUD OF THEM.
+choice ASK FOR HER CHARTS : canlearn stats near 2; learn stats near 2 -> CHARTS
+choice DROP HER AT THE GATE -> END
+
+node CHARTS
+who none
+title A LIFEBOAT
+text SHE COPIES THEM OVER, WITH NOTES IN THE MARGINS ABOUT EVERY SURVEYOR
+text SHE HAS EVER MET.
+choice ONWARD -> END
+
+talk EVSWAP
+esc last
+
+node SWAP
+who none
+title A SWAP BEACON
+text THE BEACON HAS A LOCKER AND A RULE PAINTED ON IT: "LEAVE ONE, TAKE
+text ONE." SOMEBODY HAS BEEN LEAVING GOOD THINGS. THE LOCKER HOLDS PARTS
+text AND MEDICINE.
+choice PARTS : need SCRAP 2; room MACHINES 1; give MACHINES 1 -> SWAPPED
+choice MEDICINE : need ORE 2; room MEDICINE 1; give MEDICINE 1 -> SWAPPED
+choice FLY ON -> END
+
+node SWAPPED
+who none
+title A SWAP BEACON
+text THE LOCKER CLICKS SHUT ON YOUR SIDE OF THE BARGAIN. THE NEXT SHIP WILL
+text DO BETTER OR WORSE. THAT IS THE RULE.
+choice ONWARD -> END
+
+talk EVPODS
+esc last
+
+node PODS
+who none
+title LOST PODS
+text A FREIGHTER LOST A STRING OF CARGO PODS IN THIS BELT. MOST ARE CRUSHED.
+text SOME HAVE ROLLED INTO THE GAPS BETWEEN THE ROCKS, WHERE A PATIENT
+text SEARCH MIGHT FIND ONE.
+choice SEARCH THE GAPS : room CIRCUITS $0 -> ROLL
+roll 176 [+48 fitted GLEANER] [+32 ifclass MAGPIE] : give CIRCUITS $0 -> FOUND
+roll 80 -> EMPTY
+choice FLY ON -> END
+
+node FOUND
+who none
+title LOST PODS
+text ONE POD, WEDGED AND WHOLE. CIRCUITS, STILL IN THEIR FOAM.
+choice ONWARD -> END
+
+node EMPTY
+who none
+title LOST PODS
+text EVERY GAP HOLDS A CRUSHED POD AND A SMELL OF HOT PLASTIC. THE ROCKS
+text KEEP THE REST.
+choice ONWARD -> END
+
+talk EVKEEPER
+esc last
+
+node KEEPER
+who none
+title THE GATE HUT
+text AN OLD GATE ENGINEER LIVES IN THE SERVICE HUT ON THE RING. HE CALLS
+text OVER: "TEA? I KNOW EVERY LANE FROM HERE TO THE SWARM. NOBODY ASKS ANY
+text MORE."
+choice SIT AND LISTEN : canlearn stats+prices route; learn stats+prices route -> ADVICE
+choice SUPPLIES : need FOOD 2; give JFUEL 2 -> STOCKED
+choice WAVE AND FLY ON -> END
+
+node ADVICE
+who none
+title THE GATE HUT
+text HE TALKS FOR AN HOUR. ABOUT TEN MINUTES OF IT IS THE WAY ON, AND THOSE
+text TEN MINUTES ARE VERY GOOD.
+choice ONWARD -> END
+
+node STOCKED
+who none
+title THE GATE HUT
+text HE TRADES THE FOOD FOR FUEL HE HAS BEEN SKIMMING OFF THE RING FOR
+text YEARS. "DO NOT TELL THE GATE."
+choice ONWARD -> END
+
+talk EVARMOUR
+esc last
+
+node PLATE
+who none
+title AN ARMOURED HULK
+text THE WRECK WAS A BRAWLER, AND ONE PANEL OF ITS ARMOUR CAME THROUGH
+text WHATEVER KILLED IT: A HAUBERK, STILL BOLTED ON. CUTTING IT FREE MEANS
+text WORKING NEAR LIVE CABLES.
+choice CUT IT FREE : room HAUBERK 1 -> ROLL
+roll 232 : give HAUBERK 1 -> FREED
+roll 24 : hurt 6 -> SPARKED
+choice LEAVE IT -> END
+
+node FREED
+who none
+title AN ARMOURED HULK
+text THE PLATE COMES AWAY CLEAN. WHOEVER FLEW THIS SHIP KNEW WHAT TO BUY.
+choice ONWARD -> END
+
+node SPARKED
+who none
+title AN ARMOURED HULK
+text A CABLE IS LIVE AFTER ALL. IT THROWS THE CUTTER, AND THE PLATE,
+text INTO THE DARK.
+choice ONWARD -> END
+
+talk EVCONVOY
+esc last
+
+node CONVOY
+who none
+title A PILGRIM CONVOY
+text THE DRIVE DROPS YOU SHORT: A HUNDRED LITTLE SHIPS ARE CROSSING THE
+text LANE TO THE GATE, NOSE TO TAIL. THE LAST ONE BLINKS: "THANK YOU FOR
+text WAITING. A GIFT FOR THE ROAD."
+choice WAIT FOR THEM : room FOOD $0; give FOOD $0 -> GIFT
+choice WAVE THEM ON -> END
+
+node GIFT
+who none
+title A PILGRIM CONVOY
+text A CRATE DRIFTS OVER ON A LITTLE TETHER. IT SMELLS OF BREAD. THE
+text CONVOY IS STILL GOING PAST.
+choice ONWARD -> END

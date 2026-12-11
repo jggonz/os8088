@@ -1,8 +1,8 @@
 # Regulus Run - CONTENT GROUP 40, THE LEDGER (REGULUS-SPEC 23.19.9, 24.14):
 # the MERIDIAN GUILD's second MIXED group - four missions (m16-m19 of
-# docs/plans/regulus-missions/) and the seer who gives m19. The guild's
-# voice: the cargo must flow, everything was foreseen, every kindness is
-# invoiced.
+# docs/plans/regulus-missions/) and the seer who gives m19 - and two
+# GOODWILL encounters (23.17.6). The guild's voice: the cargo must flow,
+# everything was foreseen, every kindness is invoiced.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -250,3 +250,47 @@ who pilot
 text FULL HOLDS! WE KNEW IT. HERE IS THE FEE, AND FUEL FOR YOUR OWN LANES.
 text THE CARGO MUST FLOW.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- GOODWILL (23.17.6): MERIDIAN: the Guild's fair and an apprentice seer
+
+topic PARLEY
+
+talk MERFAIR
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD FAIR. IT IS FAIR PRICE WEEK: MEDICINE SOLD
+text CHEAP, LUXURIES BOUGHT DEAR. IT WAS FORESEEN.
+para
+text FOUR CRATES FOR {0} CR. {1} FOR LUXURIES.
+choice BUY MEDICINE, {0} CR : ifcr $0; room MEDICINE 4; takecr $0; give MEDICINE 4 -> DONE
+choice SELL : need LUXURIES 1; givecr $1 -> DONE
+choice CLOSE CHANNEL : leave -> END
+
+node DONE
+who pilot
+text A FAIR TRADE. THE GUILD WILL DENY IT NEXT WEEK. THE CARGO MUST FLOW.
+choice SAFE TRAVELS : leave -> END
+
+talk MERAPPR
+
+node HAIL
+who pilot
+text {NAME}, APPRENTICE SEER OF THE GUILD. MY EXAM IS ONE PROPHECY, AND
+text IT MUST COME TRUE. I FORESAW THAT A STRANGER WOULD ACCEPT A GIFT OF
+text {0} CREDITS FROM ME. PLEASE.
+choice ACCEPT THE GIFT : givecr $0; rep SPK 1 -> TRUE
+choice I CANNOT TAKE IT -> PLEAD
+
+node PLEAD
+who pilot
+text THEN I FAIL, AND I AM A PURSER FOR TEN MORE YEARS. THE GUILD DOES NOT
+text FORGIVE A WRONG PROPHECY. IT BARELY FORGIVES A RIGHT ONE.
+choice FINE. I ACCEPT : givecr $0; rep SPK 1 -> TRUE
+choice GOOD LUCK : leave -> END
+
+node TRUE
+who pilot
+text IT CAME TRUE! THE GUILD WILL HEAR OF YOUR PART IN IT. THE GUILD HEARS
+text OF EVERYTHING, BUT THIS TIME IT IS GOOD.
+choice SAFE TRAVELS : leave -> END

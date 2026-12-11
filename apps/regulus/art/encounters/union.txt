@@ -1,7 +1,8 @@
 # Regulus Run - CONTENT GROUP 42, THE UNION (REGULUS-SPEC 23.19.9, 24.14):
 # the SCALLYWAGS' second MIXED group - four missions (m24-m27 of
-# docs/plans/regulus-missions/) and the shop steward who gives m27. The
-# voice: pirates organised as a union local - union rates, fly safe, now.
+# docs/plans/regulus-missions/) and the shop steward who gives m27 - and two
+# GOODWILL encounters (23.17.6). The voice: pirates organised as a union
+# local - union rates, fly safe, now.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
 # The missions come first (no topic: their talks are the steps' own); a
@@ -233,3 +234,42 @@ who pilot
 text THANK YOU, BROTHER. TAKE THESE ROUNDS. MY OLD CREW WON'T MISS THEM.
 text THEY'RE IN PRISON.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- GOODWILL (23.17.6): SCALLYWAGS: the hardship fund and a retirement do
+
+topic PARLEY
+
+talk SCWFUND
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 HARDSHIP FUND. A MEMBER'S KID HAS THE SPACE COUGH AND
+text THE NEAREST CLINIC IS FED. WE BUY MEDICINE AT UNION RATES: {0} A
+text CRATE, AND THE LOCAL REMEMBERS WHO SOLD.
+choice SELL : need MEDICINE 1; givecr $0; rep SPK 1 -> SOLD
+choice NONE ABOARD : leave -> END
+
+node SOLD
+who pilot
+text THE KID SAYS THANK YOU. THE KID ALSO SAYS YOUR SHIP IS UGLY. KIDS.
+text FLY SAFE, NOW.
+choice FLY SAFE : leave -> END
+
+talk SCWDO
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9. OLD MAGS IS HANGING UP HER GUNS AND WE ARE HAVING A
+text DO. UNION RULE: THE FIRST STRANGER AT A RETIREMENT GETS HER LUCKY
+text RACK. YOU ARE THE FIRST STRANGER.
+para
+text BRING A BOTTLE AND SHE WILL SAY A WORD FOR YOU.
+choice RAISE A GLASS : room QUIVER 1; give QUIVER 1 -> TOAST
+choice BOTTLE : need BOOTLEG 1; room QUIVER 1; give QUIVER 1; rep SPK 1 -> TOAST
+choice MISS THE DO : leave -> END
+
+node TOAST
+who pilot
+text MAGS SAYS THE RACK NEVER MISSED. MAGS SAYS A LOT OF THINGS AFTER A
+text GLASS. FLY SAFE, NOW.
+choice FLY SAFE : leave -> END

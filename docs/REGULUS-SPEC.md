@@ -28614,6 +28614,50 @@ encounter); the run-start roll's largest charge over galaxies 0-39 is
 `regulus360.img` **261 of 354** clusters (255 before). `t_regulus_enc`
 pins seventy-five standalone encounters.
 
+**23.17.6 THE GOOD TWENTY-FIVE (2026-12-11; content only, no new code, no
+`RR_ABI`).** The owner: *"These should generally be positive, with
+negatives either rolled for at a low rate or not present."* Twenty-five
+standalone encounters whose outcomes are finds, fair trades, help given
+and repaid, standing, gifts, charts and sites. A cost is only ever a price
+the player chooses (`need`, `ifcr`/`takecr`, `takefuel`) or ONE roll
+outcome at **an eighth or less** - `hurt 6` (EVRACE 12%, EVARMOUR 9%) or
+`jam ANY` (EVCHOIR 12%); FEDCLAIM's and EVPODS' lesser outcomes are a
+let-down (blank forms, an empty gap), not a loss. No `drain`, `pinch`,
+`track`, `debt`, `lose`, `unrack`, `fight` or negative `rep`. Records in
+`tools/rrenc.py` (`GOOD`, `GOODWILL`): two factionless CONTENT GROUPS
+(23.19) of their own, `GOOD_SETS`, and two a faction in its faction's
+second MIXED group (23.19.9):
+
+| id | group | file | records | packed bytes |
+|---|---|---|---|---|
+| 46 | FINDS | `finds.txt` | 7 events at the places with nothing to do (sun 1, planet 2, nebula 2, comet 2) | 1,815 |
+| 47 | CROSSINGS | `crossings.txt` | 6 events: wreck 2, beacon, belt, gate, and a SHORT drop-out at a gate with no ship | 1,543 |
+| 40-45 | LEDGER .. SAGAS | `ledger.txt` .. `sagas.txt` | GOODWILL, 12, two a faction in its voice: 9 SHORT hails, 2 ARRIVE hails (a belt held, 23.16.5; a planet), an event with the Feds' `sfac` | about 3,000 in all |
+
+GOODWILL was written as a factionless group of its own (id 42) beside
+24.14's six mission groups, and joined them at the merge (2026-12-11, the
+owner's preference for MIXED groups): each faction's pair is a section of
+its faction's second group's file (`# ---- GOODWILL`, after its missions,
+the events before `topic PARLEY`), its records ahead of the group's giver
+(`MSN_SETS4`: `GOODWILL[fac] + (MSN_ENC4[k],)`). Each RECORD still
+carries its faction in `facs`, so it fires only in nodes that faction
+holds (23.3), which the group's `facs` alone would not say. FINDS and
+CROSSINGS took ids 46 and 47, 40-45 being the mission groups'. The
+conditions the rolls and greys use: `fitted` (COURSER, MASTHEAD,
+GLEANER), `ifclass MAGPIE`, `ifrep GORSE 3`, `canup`, `cansite`,
+`canlearn` (`route` included).
+
+REGULUS.ENC was **46,873 bytes** with these alone (40,491 before, about
+255 bytes an encounter); with 24.14's twenty-five missions beside them it
+is **61,003** (23.19.9's table and 24.14 carry the combined figures).
+This is the content that first OUTGROWS the least machine: the content
+groups charge more than the 35,898 left past the essentials and the
+staging room (23.19.4), so a galaxy loads FEWER groups than it can use.
+`t_regulus_enc` pins a hundred standalone encounters, and the selfcheck's
+"every usable set loads" reads, since this section, "every usable set
+loads, or its charge is past the room the roll left" (and "every set
+loads" at a whole segment's budget, 24.14).
+
 ### 23.18 THE MEETINGS: unlocking a player pilot (`RR_ABI` 154; normative `tools/rrenc.py`, `tools/rrtalk.py`, `tools/rrship.py`)
 
 The owner (2026-12-10): *"the ability to unlock pilots ... the pilot unlock
@@ -28828,7 +28872,9 @@ spends on the least machine (`RR_RUNRAM_LEAST` 49,872 less the head and
 the 5,632-byte staging room); the other **34,742** are the groups' room.
 The fourteen groups shipped charge 31,744 together, and the fullest of
 galaxies 0-39 spends 41,226 - so today every galaxy still loads every
-group it can use (23.19.7).
+group it can use (23.19.7). **AMENDED (23.17.6, 2026-12-11)**: the good
+twenty-five took the groups past the room - fourteen groups, 39,250 bytes
+against 35,898 - and a galaxy now loads 12-13 of them (galaxies 0-59).
 
 **23.19.5 The limits** (each enforced where it is named):
 
@@ -28925,20 +28971,22 @@ beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
 | TOLLS (9) | THE FEDS | WANTED: 1 PIRATE, CUTTER 9, FORM 1 | 6 + ENCPATR = 7 | 4,808 |
 | PROGRAMME (10) | THE ORG | PREFERRED CLIENT, REPOSSESSION | 6 + MG5PITCH + MG10PITCH = 8 | 3,320 |
 | HALL (11) | THE KLANG | THE DRY FEAST, THE THIN MEAD, THE LONG TABLE | 6 | 4,498 |
-| LEDGER (40) | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN | MG19PITCH = 1 | 2,462 |
-| SHAFT (41) | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST | MG23PITCH = 1 | 2,510 |
-| UNION (42) | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER | MG27PITCH = 1 | 2,108 |
-| BUREAU (43) | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT | MG31PITCH = 1 | 2,236 |
-| REWARDS (44) | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP | MG35PITCH = 1 | 2,238 |
-| SAGAS (45) | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN | MG40PITCH = 1 | 2,950 |
+| LEDGER (40) | MERIDIAN | THE SAMPLE CASE, PRICE OF SALT, THE LOST LEDGER, A GOOD OMEN | MERFAIR, MERAPPR + MG19PITCH = 3 | 2,964 |
+| SHAFT (41) | GORSE CO | CORE SAMPLES, THE CANARY, SHIFT CHANGE, SAFETY FIRST | GORPINNED, GORISSUE + MG23PITCH = 3 | 3,000 |
+| UNION (42) | SCALLYWAGS | THE UNION PICNIC, THE STRIKE FUND, SCAB WATCH, THE NEW MEMBER | SCWFUND, SCWDO + MG27PITCH = 3 | 2,568 |
+| BUREAU (43) | THE FEDS | THE CENSUS, STAMP DUTY, LOST PROPERTY, SAFE CONDUCT | FEDCLAIM, FEDMEDAL + MG31PITCH = 3 | 2,790 |
+| REWARDS (44) | THE ORG | MYSTERY SHOPPER, THE GIFT BASKET, THE RECALL, PLATINUM TOP-UP | ORGSILVER, ORGREFUND + MG35PITCH = 3 | 2,770 |
+| SAGAS (45) | THE KLANG | THE BOAST, THE HONEY RUN, THE SAGA STONE, THE INVITATION, THE LOST HORN | KLADEBT, KLAJUDGE + MG40PITCH = 3 | 3,518 |
 
 *(2026-12-11, 24.14's twenty-five: the last six rows are each faction's
-SECOND mixed group, ids 40-45 - its newer missions and the encounter that
-gives one of them. Every group still holds a header and an encounter, the
-selfcheck's "every faction group is MIXED".)*
+SECOND mixed group, ids 40-45 - its newer missions, the encounter that
+gives one of them and, since the merge with 23.17.6, that faction's two
+GOODWILL encounters ahead of the giver. Every group still holds a header
+and an encounter, the selfcheck's "every faction group is MIXED".)*
 
 The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
-(12), LANES (13) - are the places' texture and carry encounters alone (no
+(12), LANES (13), and since 23.17.6 FINDS (46) and CROSSINGS (47) - are
+the places' texture and carry encounters alone (no
 mission is factionless: every board is a faction's). A group with missions
 now holds only where its faction holds a node (its `facs`), which narrows
 nothing a board offered: a mission's board was already its faction's
@@ -29009,6 +29057,12 @@ ONE faction's groups and the factionless ones still fit. The selfcheck's
 "every set the galaxy can use loads" became "loads WHILE IT FITS" at the
 least machine (a set left out is larger than the room the roll ended
 with) and "every set loads" at a whole segment's budget.)*
+*(The same day, with 23.17.6's good twenty-five merged in: **6 headers and
+56 encounters** - THE ORG still the worst faction for headers. Nineteen
+content groups charge **53,780** bytes against the 35,898; over galaxies
+0-59 a run loads 11-14 of the 17-19 it can use (most often 13), at least
+6 mission headers and 65 encounters; MINE is the group skipped most (30
+galaxies of 60), ARRIVALS the least (3).)*
 
 **Moving content** is still 23.19.6's data change; the writer's guide's
 part 4.8 says it for mixed groups (missions first in a group's file, a
@@ -29800,6 +29854,20 @@ STN +32 (23.19.9's board, its slot one KB larger); `ENC_POOLB` 140 -> 206,
 `ENC_MSNB` 58 -> 118, `ENC_BOARDB` 13 -> 32, `ENC_STAGE` 5,632 unchanged
 (the largest group is still TOLLS' 4,710); `regulus360.img` 294 of 354
 clusters (about 280 before). BALANCE IS NOT SET.
+*(The same day, merged with 23.17.6's good twenty-five, whose GOODWILL
+pairs joined these six groups - two a faction, ahead of the giver - and
+whose FINDS and CROSSINGS took ids 46 and 47: `REGULUS.ENC` **61,003**
+bytes (265 records, 113 of them encounters); NAV **32,993** (+96 over
+32,897, eight directory rows; M2 644 bytes idle); STN 58,391 as above;
+`ENC_POOLB` **223** of 255, `ENC_MSNB` 118 of 128, `ENC_BOARDB` 32 of
+`ST_BELN` 32, `ENC_STAGE` 5,632 (TOLLS' 4,710 still the largest set; the
+mission groups 2,482-3,419); `ENC_MINMSN` / `ENC_MINENC` 6 / 56;
+`regulus360.img` **301 of 354** clusters. The content groups' 53,780
+bytes now pass even a whole segment's run RAM, so no card loads every
+group a galaxy can use - at a segment's budget galaxies 0-59 load 17-18
+of 17-19 - and the selfcheck's 64KB arm reads "loads WHILE IT FITS" too.
+The givers MG10PITCH and MG15PITCH, whose pitches read `{0}` with no V0,
+carry their missions' pay since this merge (480, 600).)*
 
 ### 24.15 Interfaces and versions
 
