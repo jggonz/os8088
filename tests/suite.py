@@ -4384,10 +4384,12 @@ SOAK = [
         "MISSION SITES: the site table's run-time records and RRSL_SITE after "
         "every step, a release spending HERE's live SK_MSN POI (LOST), no "
         "offer with the table full, NAV's ne_mfind firing at the site's own "
-        "POI only and ne_entry past the bit while it is KNOWN. Red arms: "
+        "POI only and ne_entry past the bit while it is KNOWN; (24.4.4, "
+        "2026-12-11) NAV's ne_mhere resolving a step on HERE's node at once "
+        "by 24.4.4's rule on random visited bits. Red arms: "
         "BACK_P's compare, ms_lanes' slack, the board's group, ms_snew's "
-        "salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and "
-        "ne_entry's VISITED test doctored must diverge",
+        "salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id, "
+        "ne_entry's VISITED test and ne_mhere's call doctored must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
         "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
@@ -4930,7 +4932,7 @@ SOAK = [
         "the return door RESIDENT in X1 with its built image (PIN)",
         needs=("marty", "nasm"),
         wants=("build/os8088-360.img",)),
-    Row("regulus-mission-log", "soak", py("tests/regulusmsnlog.py"), 90.0,
+    Row("regulus-mission-log", "soak", py("tests/regulusmsnlog.py"), 100.0,
         "REGULUS-SPEC 24.13 (missions wave M3): THE LOG PAGE and the MARKS "
         "on CGA, a lone Hercules and VGA, from a SYSTEM flight with two "
         "accepted missions' log entries poked (one in-system with its "
@@ -4940,9 +4942,13 @@ SOAK = [
         "moves the inverse; Enter opens the galaxy map at the target with "
         "the diamond round it; Del asks ABANDON? Y/N, Y frees the slot and "
         "sweeps its crate; Esc returns where L came from; the system map "
-        "marks the target POI `!` and no other (none once abandoned); L "
-        "from the system map. MSNLOGRED=1 is the red arm (a slot left free: "
-        "MISSIONS 1/6)",
+        "marks the target POI `!` and no other (none once abandoned) and "
+        "draws the target diamond round it (2026-12-11); L from the system "
+        "map: the in-system entry reads `> VERB NODE: POI`, and its Enter "
+        "opens the SYSTEM map with the choice on that POI (2026-12-11). "
+        "MSNLOGRED=1 is the red arm (a slot left free: MISSIONS 1/6). secs: "
+        "90 measured before the 2026-12-11 steps, +10 estimated for them "
+        "(two keys, 50 guest ticks, three whole-glass reads)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 81.0,

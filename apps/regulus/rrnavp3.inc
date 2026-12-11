@@ -515,6 +515,7 @@ nv_g_pln:   db -1,-1, 0,-1, 1,-1, -1,0, 0,0, 1,0, -1,1, 0,1, 1,1, 80h
 nv_g_loc:   db -1,-1, 0,-1, 1,-1, -1,0, 1,0, -1,1, 0,1, 1,1, 80h
 nv_g_neb:   db -3,0, 3,0, 0,-3, 0,3, -2,-2, 2,-2, -2,2, 2,2, 80h
 nv_g_you:   db -4,0, -3,0, 3,0, 4,0, 0,-4, 0,-3, 0,3, 0,4, 80h
+nv_g_tgt:   db 0,-4, -2,-2, 2,-2, -4,0, 4,0, -2,2, 2,2, 0,4, 80h  ; (nv_g_site x 2)
 nv_g_sel:   db -4,-4, -3,-4, 3,-4, 4,-4, -4,-3, 4,-3, -4,3, 4,3, -4,4, -3,4, 3,4, 4,4, 80h
 
 ; nv_mcirc - a dotted circle: AX, BX = its centre (su), CX = its radius (su)
@@ -1148,6 +1149,11 @@ nv_fmap:
     jmp nv_gopen
 .sy:
     mov es, [rr_ctx + RRC_STATE]
+    xor al, al                  ; (24.13) the LOG's target POI first (its
+    xchg al, [nv_mwant]         ; Enter in its system, 2026-12-11)...
+    dec ax
+    cmp al, [es:SY + 3]
+    jb .s
     mov al, [es:NV + NVB_SEL]   ; the choice starts at the selection, or here
     cmp al, 0FFh
     jne .s
@@ -1336,6 +1342,9 @@ nv_fmap:
     call nv_mdots
     pop bx
     push bx
+    call nv_mtgt                ; (24.13) a log target's diamond
+    pop bx
+    push bx
     mov al, bl
     call nv_mrow
     pop bx
@@ -1354,6 +1363,28 @@ nv_fmap:
     call nv_mscan
     call nv_mover
     jmp nv_gcoff
+.x:
+    ret
+
+; nv_mtgt - BL = a POI: (24.13, 2026-12-11) A LOG TARGET here, a run's - the
+; galaxy map's target diamond (nv_g_tgt: nv_g_site twice its size, radius 4)
+; round it in HOT, a SHAPE, so a 1bpp card reads it as every other one does.
+; Clobbers all but DS BP
+nv_mtgt:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    jz .x
+    mov al, bl
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    call nv_ltgt
+    jnc .x
+    push bx
+    mov al, NVC_HOT
+    call nv_mcol
+    pop bx
+    call nv_mpoi
+    mov si, nv_g_tgt
+    jmp nv_mdots
 .x:
     ret
 

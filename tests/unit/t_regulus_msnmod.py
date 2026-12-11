@@ -44,10 +44,14 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     from before RR_ABI 159) ends every slot ABANDONED, clears
     RRMG_EGIVEN, writes ENC_PKEY and says MISSION LOG RESET when a
     player's slot was in use; this pack's key moves nothing;
+  * (24.4.4, 2026-12-11) NAV's ne_mhere - every run tick - resolves a step
+    placed IN THIS SYSTEM at once by 24.4.4's rule (the ordinal mod the
+    unvisited POIs of its classes; none ANY), leaves another node's alone
+    and keeps NE_MPEND;
   * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
     ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
-    ne_entry's VISITED test doctored in the image must part the guest from
-    the model.
+    ne_entry's VISITED test and ne_mhere's call doctored in the image must
+    part the guest from the model.
 
     python3 tests/unit/t_regulus_msnmod.py [--seeds N]
 """
@@ -741,6 +745,65 @@ def msnav(nav, seeds):
     return bad, n
 
 
+def mhere(nav, seeds, rnd):
+    """(24.4.4, 2026-12-11) A STEP HERE RESOLVED AT ONCE: missions taken at
+    HERE's node (Run.offer + Run.accept, and the next step of each placed
+    there too) whose step lands IN THIS SYSTEM, on random WHERE YOU HAVE
+    BEEN bits - NAV's ne_mhere (every run tick, ne_check) resolves each by
+    24.4.4's rule (the ordinal mod the system's unvisited POIs of the step's
+    classes; none: ANY), leaves another node's and a resolved one alone, and
+    keeps NE_MPEND (an armed step's slot). -> bad, resolved, any"""
+    bad, n, na = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        for nd in rnd.sample(range(len(g["nodes"])), 6):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            nav.poke(RUN + K["RRRN_NODE"], [nd])
+            rec = nav.st(SYS, 512)
+            for pi in run.headers():
+                o = run.offer(pi, nd, 0, rnd.randrange(65536), g["nodes"][nd]["tier"])
+                if o is None or o["tnode"] != nd:
+                    continue
+                run.m[:] = M.new_block()
+                k = run.accept(o, nd, 0xFF)
+                if not isinstance(k, int):
+                    continue
+                b = k * M.ML_SIZE
+                st = run.step(pi, run.m[b + M.ML_STATE] & M.MLS_STEP)
+                other = rnd.randrange(len(g["nodes"]))      # (a step elsewhere:
+                if other != nd:                             # left unresolved)
+                    j = ((k + 1) % M.LOG_N) * M.ML_SIZE
+                    run.m[j:j + M.ML_SIZE] = run.m[b:b + M.ML_SIZE]
+                    run.m[j + M.ML_TNODE] = other
+                    run.m[j + M.ML_STATE] &= ~(M.MLS_RES | M.MLS_ANY) & 0xFF
+                struct.pack_into("<H", run.m, M.O_PKEY, enc_pkey())
+                vis = rnd.randrange(65536) & rnd.randrange(65536)
+                nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+                nav.poke(MLOG, bytes(run.m))
+                nav.poke(NE + 38, [0x55])                           # NE_MPEND
+                want = bytearray(run.m)
+                if not want[b + M.ML_STATE] & (M.MLS_RES | M.MLS_ANY):
+                    cand = [i for i in range(rec[3]) if not vis >> i & 1
+                            and st["places"] >> E.place_class(rec[16 + 16 * i:32 + 16 * i]) & 1]
+                    if cand:
+                        want[b + M.ML_TPOI] = cand[want[b + M.ML_TPOI] % len(cand)]
+                        want[b + M.ML_STATE] |= M.MLS_RES
+                        n += 1
+                    else:
+                        want[b + M.ML_STATE] |= M.MLS_ANY
+                        na += 1
+                nav.near("ne_mhere", ds_state=True)
+                got = nav.st(MLOG, len(want))
+                if got != bytes(want) or nav.st(NE + 38, 1)[0] != 0x55:
+                    bad.append("%04X node %d header %d visited %04X: guest %s want %s NE_MPEND "
+                               "%02X" % (gs, nd, pi, vis, got[:2 * M.ML_SIZE * 7].hex(),
+                                         bytes(want).hex(), nav.st(NE + 38, 1)[0]))
+                    return bad, n, na
+    return bad, n, na
+
+
 def main():
     nseeds = 4
     if "--seeds" in sys.argv:
@@ -804,6 +867,10 @@ def main():
     check(not bad and n, "%d arrivals: NAV's ne_mfind fires a MISSION SITE step at its own live "
           "SK_MSN POI only, ne_entry past the bit while it is KNOWN" % n,
           "24.4.5: " + "; ".join(bad))
+    bad, n, na = mhere(nav, seeds, random.Random(2444))
+    check(not bad and n, "%d in-system steps resolved at once (%d ANY): NAV's ne_mhere resolves "
+          "a step at HERE's node by 24.4.4's rule - another node's left alone, NE_MPEND kept"
+          % (n, na), "24.4.4: " + "; ".join(bad))
     # RED ARMS
     L = I.labels(os88build.at("build/rrstn.lst"))
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
@@ -865,6 +932,14 @@ def main():
     rb = endgone(red, seeds[:1])[0]
     check(bool(rb), "RED ARM: ne_mgone's slot-6 test doctored, a lost END MISSION fight FAILS "
           "and the log differs", "25.8's retry is not tested - the row cannot fail")
+    j = nimg.index(bytes([0xE8]), LN["ne_mhere"])
+    while struct.unpack("<h", nimg[j + 1:j + 3])[0] + j + 3 != LN["ne_mfind"]:
+        j = nimg.index(bytes([0xE8]), j + 1)                # call ne_mfind
+    red = mod("rrnav", patch=[("ne_mhere", j - LN["ne_mhere"], b"\x90\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rb = mhere(red, seeds[:2], random.Random(2444))[0]
+    check(bool(rb), "RED ARM: ne_mhere resolves nothing, the log differs",
+          "the in-system resolution is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-msn-exact")
 
