@@ -795,9 +795,9 @@ si_tick:
     test al, FSPAWN_CIVIL           ; CIVF bit (a one-blow kill was never
     jz .nk                          ; provoked), the recording LOST, and
     and ax, 15                      ; its STANDING less SI_CIVKREP, never
-    dec ax                          ; under SI_CIVKFLR (REP_BAR + 1: the
-    cmp al, 6                       ; kill alone never bars its stations; at
-    jae .nk                         ; or under it, unchanged) - said on
+    dec ax                          ; under SI_CIVKFLR (REP_MIN: enough
+    cmp al, 6                       ; kills BAR its stations; at or under
+    jae .nk                         ; it, unchanged) - said on
     xchg bx, ax                     ; NAV's line (RRSL_LOSS). rrsite
     mov cl, bl                      ; civil_kill
     mov al, 1

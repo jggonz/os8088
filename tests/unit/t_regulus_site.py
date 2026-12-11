@@ -400,7 +400,7 @@ def civil_kills(nav, V, gs):
     check(so == K["RRRN_STAND"], "rrsite.civil_kill's standing is not RRRN_STAND")
     loss = (I.SCENE << 4) + K["RRSL"] + K["RRSL_LOSS"]
     for f in range(10):
-        for st in (-16, -9, -8, -7, -6, -5, 0, 15):
+        for st in (-16, -15, -14, -9, -8, -7, -6, -5, 0, 15):
             for ev, civ in ((SIM.EV_E_DEAD, SIM.SPAWN_CIVIL), (0, SIM.SPAWN_CIVIL),
                             (SIM.EV_E_DEAD, 0), (SIM.EV_E_DEAD | SIM.EV_BUMP, SIM.SPAWN_CIVIL | SIM.SPAWN_FIGHTS)):
                 run = bytearray(blk)

@@ -553,11 +553,12 @@ def provoked(run, flags, edisp):
 
 
 # (REGULUS-SPEC 22.15.8, the owner, 2026-12-11) A CIVIL SHIP KILLED costs
-# STANDING with its faction: CIVK_REP once a kill, never taking it to
-# where its stations bar you - a standing at CIVK_FLOOR (REP_BAR + 1) or
-# under is left where it is, one above goes no lower than it. The knobs.
+# STANDING with its faction: CIVK_REP once a kill, down to the scale's
+# own floor (REP_MIN) - so enough kills BAR you at its stations (the
+# owner, 2026-12-11: killing its ships is a direct action against it).
+# The knobs.
 CIVK_REP = 2
-CIVK_FLOOR = -7                 # rrmsn.REP_BAR + 1 (asserted in selfcheck)
+CIVK_FLOOR = -16                # rrmsn.REP_MIN (asserted in selfcheck)
 CIVK_NOTE = 'STANDING DOWN'     # NAV's line (the link's RRSL_LOSS, < 20)
 
 
@@ -739,8 +740,8 @@ def selfcheck():
 
     # (22.15.8) the civil kill's floor is the bar's, its note fits the line
     import rrmsn as M_
-    check(CIVK_FLOOR == M_.REP_BAR + 1 and 0 < CIVK_REP and len(CIVK_NOTE) < 20,
-          'the civil kill: its floor not REP_BAR + 1, or its note past RRSL_LOSS')
+    check(CIVK_FLOOR == M_.REP_MIN and 0 < CIVK_REP and len(CIVK_NOTE) < 20,
+          'the civil kill: its floor not REP_MIN, or its note past RRSL_LOSS')
     # the run block has the table, and a fresh run's is all HIDDEN and free
     g, blk, rec = G.new_run(0x2A17)
     run = bytearray(G.run_at(G.RUN_KEPT))

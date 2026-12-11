@@ -750,7 +750,7 @@ def items_section(hide):
                "panel's (GOOD_DESC; the five goods more say, docked, MADE HERE or WANTED HERE). Markets stock %s, "
                "each by a draw (STN_NUM goods %d/256); a kill's pod holds one of KILL_ITEMS (%s) when it drops no "
                "weapon - a CIVIL ship's one of CIVIL_KILL_ITEMS (%s), %d unit(s) more, and its faction's "
-               "standing %d less, never to its stations' bar (REGULUS-SPEC 22.15.8). The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
+               "standing %d less - enough kills and its stations bar you (REGULUS-SPEC 22.15.8). The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
                "station makes one and %d%% over it where one is wanted.</p>"
                % (", ".join(SH.ITEMS[i]["name"] for i in SH.MKT_GOODS), SH.STN_NUM["goods"],
                   ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS),

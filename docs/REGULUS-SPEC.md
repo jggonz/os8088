@@ -27393,21 +27393,24 @@ owner: GOOD loot, and LESS standing with that ship's faction, once a kill.
   `edisp`, the faction (`edisp & 15`, 1..6: 0 or past 6 nothing) has its
   `RRRN_CIVF` bit set (22.15.4's fact - a one-blow kill was never
   provoked), the segment's recording LOST (22.11), and its standing
-  (`RRRN_STAND`, 24.10) **less `CIVK_REP` 2, never below `CIVK_FLOOR` -7**
-  (`REP_BAR + 1`). **The floor is chosen so that a civil kill ALONE never
-  makes that faction's stations bar you**: 24.10 bars at `REP_BAR` -8 and
-  only `rep` (a talk's) and the fine move standing across that line; a
-  standing already at -7 or under is left where it is (a kill never
-  lifts it either). Repeated kills walk a faction down to -7 - its
-  prices up by 24.10's level (x 18/16 there), its encounters' fire at
-  -5..-7 hostile by the dice (23.16.2.1) - but its docks open.
+  (`RRRN_STAND`, 24.10) **less `CIVK_REP` 2, never below `CIVK_FLOOR` -16**
+  (`REP_MIN`, the scale's own floor). **Enough civil kills BAR you** (the
+  owner, 2026-12-11: *"if you kill enough civ ships, they should ban you;
+  that is a direct action against them"*): from a neutral 0, the fourth
+  kill reaches 24.10's `REP_BAR` -8 and that faction's stations refuse
+  you, exactly as a talk's `rep` or a fine would; `unbar` and 24.10's
+  ways back are unchanged. On the way down its prices rise by 24.10's
+  level and its encounters turn hostile by the dice (23.16.2.1). A
+  standing already at -16 is left where it is (a kill never lifts it).
+  *Superseded*: the first build floored a kill at `REP_BAR + 1` -7, so
+  that kills alone never barred.
 - **Where the player sees it**: NAV's message line says **`STANDING
   DOWN`** (`rrsite.CIVK_NOTE`, the link's `RRSL_LOSS`, the line a breach's
   loss uses) when the standing moved; the faction's stations then price
   by it (24.10). Nothing is said when the standing was already at the
   floor. The pod's cargo shows as any pod's (its scan line, the pick-up).
 - **Knobs**: `rrship.CIVIL_KILL_ITEMS`, `CIVIL_MORE`; `rrsite.CIVK_REP`,
-  `CIVK_FLOOR` (its selfcheck holds it at `REP_BAR + 1`), `CIVK_NOTE`
+  `CIVK_FLOOR` (its selfcheck holds it at `REP_MIN`), `CIVK_NOTE`
   (under 20 bytes). Emitted as `rl_kitem`, `RL_LOOTCIV`, `RL_CIVMORE`
   (`rrloadt.inc`) and `SI_CIVKREP`, `SI_CIVKFLR`, `si_s_civk`
   (`rrsitet.inc`).
@@ -30359,8 +30362,8 @@ shows the same board, so a board cannot be rerolled by docking.
 
 Written, beside `rep F D` and `unbar`, by **a civil ship killed**
 (22.15.8, 2026-12-11: NAV's `si_tick`, `rrsite.civil_kill`): its faction
-less `CIVK_REP` 2, floored at `REP_BAR + 1` - the kill alone never bars
-that faction's stations; a standing already at or under the floor is left.
+less `CIVK_REP` 2, floored at `REP_MIN` - so enough kills bar that
+faction's stations; a standing already at the floor is left.
 `ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
 reader calls; the station core reads the byte itself (it carries no
 `rrmsnc.inc`).
