@@ -650,11 +650,15 @@ of it is taken from the groups' room on the least machine.
 Smaller groups make the roll finer but each LOADED group is one disk read
 at NEW RUN and CONTINUE (about half a second on the XT); larger groups
 are coarser and the largest one sizes the staging room. The limits a
-re-split must stay inside: 128 sets in the directory, 64 loaded a run,
-255 records in a run's pool - the MISSION records (headers and steps)
-among them too: the pool puts them first, and since 2026-12-11 STN's
-board keeps a header's pool index as a whole byte, so the pool's 255 is
-the only bound (REGULUS-SPEC §23.19 (23.19.9)). A station's board offers
+re-split must stay inside: 128 sets in the directory and 64 loaded a
+run. A run's pool holds 255 records at most (headers, steps and
+encounters alike), but since 2026-12-11 that is the ROLL's limit, not
+the pack's: a group whose records would pass it is skipped like one that
+does not fit the RAM, so it limits how much a run LOADS, never how much
+you can write (REGULUS-SPEC §23.19 (23.19.11)). Only the always-loaded
+sets - the base, the largest end mission, the three largest meetings -
+must fit inside it together (14 records today; the pack stops past 255).
+A station's board offers
 among every station-posted header loaded: the build stops when a roll
 could load more than its 64 (`ST_BELN`; raise it with `rrmsn.BOARD_ELIG`
 - 2 bytes of STN an entry, 32 used today). And every roll

@@ -100,9 +100,18 @@ ES_FACS     equ 2                   ; (the read overwrites it after): dw the
 ES_NMEET    equ 3                   ; (23.18.3: db the MEETINGS left to PICK; <= 0 the draw)
 ES_TIERS    equ 4                   ; RAM left, db the galaxy's factions, dw
 ES_NCAND    equ 6                   ; its tiers, db the candidates, db the
-ES_NORD     equ 7                   ; sets taken, the taken's and the
-ES_ORD      equ 8                   ; candidates' directory rows (the taken
-ES_CAND     equ ES_ORD + MAX_LOAD   ; first: both bytes' disp8, 23.19.5)
+ES_NORD     equ 7                   ; sets taken, dw THE POOL's room left, the
+ES_PLEFT    equ 8                   ; taken's and the candidates' directory
+ES_ORD      equ 10                  ; rows (the taken first: both bytes'
+ES_CAND     equ ES_ORD + MAX_LOAD   ; disp8, 23.19.5)
+; (23.19.5) THE POOL's room is kept in POOL TABLE BYTES, 6 a record: a set's
+; are its CHARGE less its even bytes and its read list row (rrenc.charge), so
+; the directory needs no record count - and THE BASE's unpacked bytes, in its
+; charge, are on top of the cap (ENC_BASE: the base set is row 0, taken first)
+ES_PROOM    equ 6 * ENC_PCAP + ENC_BASE
+%if ENC_PCAP > 255 || ENC_POOLE > ENC_PCAP || ES_PROOM > 7FFFh
+ %error "rrenc: THE POOL's cap past a byte's index, the essentials' records past it, or the room past .take's sign test"
+%endif
 %if ENC_NSETS > 128 || ES_CAND + ENC_NSETS > ENC_STAGE
  %error "rrenc: the directory passes 128 rows (23.18's mark, bit 7) or the roll's scratch the staging room"
 %endif
@@ -517,6 +526,7 @@ ne_pool:
     sub bx, RRE_HLIST + ENC_STAGE
     jb .no
     mov [es:di + ES_LEFT], bx
+    mov word [es:di + ES_PLEFT], ES_PROOM
     mov word [es:EH], 'EN'
     mov word [es:EH + 2], 1
     mov [es:EH_SEED], ax
@@ -820,24 +830,29 @@ ne_pool:
     xor ah, ah
     ret
 
-; .take - AL = a directory row: taken when its CHARGE fits what is left and
-; the list has room - and (23.18.3) a MEETING's (80h) counts down the
-; picks. ES:DI the scratch. Clobbers AX BX SI
+; .take - AL = a directory row: taken when its CHARGE fits what is left,
+; its records THE POOL's room (23.19.5: a set loads whole or not at all - a
+; pool index is a byte) and the list has room - and (23.18.3) a MEETING's
+; (80h) counts down the picks. ES:DI the scratch. Clobbers BX DX SI
 .take:
-    push ax
     call ne_dirp
-    mov ax, [cs:si + ND_CHARGE]
-    cmp ax, [es:di + ES_LEFT]
-    pop ax
+    mov dx, [cs:si + ND_CHARGE]
+    cmp dx, [es:di + ES_LEFT]
     ja .tx
+    mov bx, [cs:si + ND_BYTES]      ; BX = its even bytes and its list row,
+    add bx, 8 + 1                   ; less the charge: - its pool rows
+    and bl, 0FEh                    ; (and the base's bytes)
+    sub bx, dx
+    add bx, [es:di + ES_PLEFT]
+    js .tx                          ; (past the room: the draw spent)
     cmp byte [es:di + ES_NORD], MAX_LOAD
     jae .tx
+    mov [es:di + ES_PLEFT], bx
+    sub [es:di + ES_LEFT], dx
     test al, al                     ; (the mark stays: ne_dirp masks it)
     jns .tk
     dec byte [es:di + ES_NMEET]
 .tk:
-    mov bx, [cs:si + ND_CHARGE]
-    sub [es:di + ES_LEFT], bx
     mov bl, [es:di + ES_NORD]
     xor bh, bh
     mov [es:di + ES_ORD + bx], al

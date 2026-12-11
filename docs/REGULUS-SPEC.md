@@ -28777,7 +28777,7 @@ after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
 meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
 count without a save change.
 
-### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `pool_bound`)
+### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `essential_records`, `pool_take`, `pool_bound`)
 
 The owner (2026-12-10): *"The plan here was always to have more content
 on the disk than ram to hold said content. We will group
@@ -28821,7 +28821,9 @@ galaxy loads - is `rrenc.roll_sets` (23.6.2, 23.18.3), NAV's `ne_pool`:
 the CORE sets, the forced picks, then a weighted draw WITHOUT replacement
 among the groups the galaxy can use (a faction of the group's `facs` holds
 a node, a tier of its window is present), each taken while its CHARGE
-fits the budget and the list has room, skipped when it does not. A
+fits the budget, its RECORDS fit THE POOL's cap (23.19.5, amended
+2026-12-11: a set loads whole or not at all) and the list has room,
+skipped when it does not. A
 group's `weight` is its odds in that draw. (2) **THE ROLL WITHIN** - which
 of the loaded groups' content the galaxy meets, and where - is three
 draws that all walk the LOADED POOL and nothing else: the PLACEMENT of
@@ -28883,8 +28885,8 @@ against 35,898 - and a galaxy now loads 12-13 of them (galaxies 0-59).
 | sets in the DIRECTORY (`ENC_NSETS`) | **128** (rows 0-127; 27 today) | a candidate's directory row carries the meeting MARK in bit 7 (`ne_dirp`), so a row is < 128 (it was 64: the candidates' 64 bytes of scratch, now behind the taken list, `ES_ORD` then `ES_CAND`, both still a byte's displacement - no byte of code moved). `rrenc.inc`'s `%error`, `rrenc.DIR_MAX` in `pack_build` |
 | sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
 | set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
-| records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
-| a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
+| records in THE POOL (**AMENDED 2026-12-11: a RUN-TIME cap**, 23.19.11) | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). **Since 2026-12-11 the ROLL holds it**: NAV's `.take` skips a set whose records would pass 255 (its draw spent, the draw goes on), as it skips one past the RAM budget - so the pool limits what a run LOADS, never what the pack holds. The build holds only THE ESSENTIALS' records to it (`rrenc.essential_records`, `ENC_POOLE`: the CORE sets, the record-richest pilot set and the `MEET_MAX` record-richest meetings - what every roll takes before the cap can bind) - **14** on the shipped tree. Before it: the build bounded the WORST roll (`rrenc.pool_bound` <= 255, `ENC_POOLB`, **223** at the last), so the pool limited the content on the disk |
+| a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounded it (`rrenc.pool_bound` over the FRONT sets <= 128, `ENC_FRONTB`; then over mission records, `ENC_MSNB` - **118** at the last); **since 2026-12-11 (23.19.11) THE POOL's run-time cap bounds it**: every index is below the pool's 255, and nothing more is checked or emitted |
 | the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five; **64** since 2026-12-11, 23.19.9) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
 | NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
@@ -29006,7 +29008,9 @@ pool index is below the mission records any roll can load, and a set's
 records are no longer contiguous in the pool - nothing needed them to be:
 `ms_name` and `mission N` find a header's set by the pool row's set word
 (24.2.2, 24.11), and `ne_fire` its chunk by the same. The placement's
-draws follow pool order, as before. `rrenc.py pack` bounds it: the most
+draws follow pool order, as before. `rrenc.py pack` bounded it (*until
+23.19.11, which makes THE POOL's cap the run's: `ENC_MSNB` and its stop
+are gone*): the most
 mission records any roll can load (`pool_bound` over mission records,
 `ENC_MSNB`) must be < 128 - **58** at 23.19.9, **118** since 24.14's
 twenty-five (2026-12-11): ten records of headroom, about three missions.
@@ -29068,13 +29072,18 @@ What binds next is THE POOL itself: `ENC_POOLB` is 223 of 255 and a
 mission is a header and one to six steps (~2.8 records on average), so
 some ten more missions loadable together reach it - the pack stops
 (`rrenc.py pack`, 23.19.5) before any roll could load past it.
+*(**SUPERSEDED by 23.19.11** the same day: the cap is the roll's, so the
+pack no longer stops there - a roll that reaches it skips the set.)*
 
 **THE MINIMUMS.** `rrenc.roll_minimums` bounds what EVERY roll loads on
 the least machine (`RR_RUNRAM_LEAST`, less the head and the staging room),
 in ANY draw order, for a galaxy that holds at least one faction: the room
 left past THE ESSENTIALS is spent first, in the worst order, on the groups
 without missions; one mission group is sure to load when that room still
-holds the largest of them, every group when it holds them all. Per
+holds the largest of them, every group when it holds them all.
+**AMENDED 2026-12-11 (23.19.11)**: THE POOL's cap is a second room, in
+records (255 less the essentials' worst, `essential_records`), spent in
+the same worst order, and each "holds" holds in both rooms. Per
 faction alone (the worst galaxy), the build stops (`rrenc.py minroll`, the pack's step after `rrlayout.inc`) under
 **`ROLL_MIN_MSN` = 2 mission headers and `ROLL_MIN_ENC` = 4 encounter
 records**; the shipped pack guarantees **2 headers and 40 encounters**
@@ -29185,6 +29194,89 @@ STN, which has 9 left; not built.
 fences the log). **NAV 32,707 -> 32,822 (+115: `ne_pkey` 112, its 18-byte
 message counted, and `ne_pool`'s call 3; slot M2 idle 930 -> 815)**; STN, SHL, SCR and the spine do not move; `REGULUS.SAV` (`RRRS_V` 15),
 `GENVER` and `RR_SIMVER` do not move.
+
+### 23.19.11 THE POOL's cap is the RUN's: the content on the disk is not bounded by it (no `RR_ABI` change; normative `tools/rrenc.py` `roll_sets`, `pool_room`, `pool_take`, `essential_records`, NAV's `.take`)
+
+The owner (2026-12-11): the pack is about to take some 27 missions and 70
+encounters more - a few hundred records - and the build's bound on THE
+POOL (23.19.5: the most records ANY roll could load, `pool_bound` <= 255,
+**223** on the tree before this section) would stop the pack some ten
+missions in. That made a run's 255 pool indices a limit on what could
+EXIST on the disk, which was never meant: the disk holds more than a run
+loads (23.19), and the roll already chooses.
+
+**The rule.** THE RUN-START ROLL (23.19.2) takes a set only when its
+CHARGE fits the RAM left, its RECORDS fit THE POOL's room left, and the
+taken list has room; otherwise the set is skipped, its draw spent, and
+the draw goes on - exactly as a set past the RAM budget always was. So a
+set loads WHOLE or not at all: its mission records (the pool's first
+pass, 23.19.9) and its encounters go in together, and every pool index
+stays a byte. THE ESSENTIALS are taken first - the CORE sets in
+directory order, then the forced meetings - and the build proves they
+always fit (below), so only content groups are ever skipped for the pool.
+
+**NAV keeps the room in POOL TABLE bytes, with no record count.** A set's
+charge is its even bytes, its read list row (8) and 6 a record
+(`rrenc.charge`), so its pool rows are `charge - ((bytes + 9) & ~1)` -
+from the two words the directory already has (`ND_CHARGE`, `ND_BYTES`);
+the directory does not grow. THE BASE's charge carries its 4,096 unpacked
+bytes too, so the room starts at **`ES_PROOM` = 6 x `ENC_PCAP` (255) +
+`ENC_BASE`** (5,626 on the shipped tree), a word of the roll's scratch,
+`ES_PLEFT` (8; `ES_ORD` moves 8 -> 10, `ES_CAND` 72 -> 74, both still a
+byte's displacement). `.take` computes the set's rows into BX, adds the
+room, and refuses on the SIGN (`js`): the room and a set's rows are both
+under 8000h (`rrenc.inc`'s `%error` on `ES_PROOM`; a set's records are a
+byte), so the sign is the test. The room and the RAM are written only
+when the set is taken (the taken list's own room checked last).
+`rrenc.pool_room` and `rrenc.pool_take` are that arithmetic, 16-bit as
+the guest does it, and `roll_sets` (with `ram_load`) take a `cap`
+argument for a test's doctored guest alone.
+
+**What the build checks now.** `rrenc.py pack` (`emit_dir`):
+`essential_records` - the CORE sets but the pilot sets, the
+record-richest pilot set, the `MEET_MAX` record-richest of each FORCED
+class - must be <= 255, emitted as **`ENC_POOLE`** (**14** today), and
+`ES_PROOM` under 8000h; `rrencdir.inc` emits **`ENC_PCAP`** (255,
+`rrenc.POOL_MAX`) for NAV, and `rrenc.inc` refuses `ENC_PCAP` past a
+byte or `ENC_POOLE` past it. **Gone**: `ENC_POOLB` and `ENC_MSNB` and
+their two stops (the worst roll's records, and its mission records, <=
+255) - the cap bounds both at run time. `pool_bound` stays, for
+`ENC_BOARDB` (STN's board list, `ST_BELN` 64 - which is NOT the pool and
+is still a bound on the content: the next limit a much larger pack will
+meet, 32 of 64 today). `rrenc.py minroll` applies the cap
+(`roll_minimums`, 23.19.9's amendment): the shipped pack's minimums are
+unchanged, 6 headers and 56 encounters.
+
+**Host model and checks.** `rrenc --selfcheck`: the shipped tree's checks
+read "loads WHILE IT FITS" as fitting both rooms; a pack of the shipped
+sets and forty record-rich groups (twenty encounter records each), whose
+worst roll could load 957 records - the old build refused it (*a roll
+could load 957 records into THE POOL, past 255*) - now packs, and its
+rolls on six galaxies at the least machine's budget and a segment's load
+252-254 records, every set whole, the mission records first and the
+forced meetings in; at a cap no roll reaches every one of them loads
+past 255 (the cap binds). RED ARMS: a CORE set of 250 records behind the
+pilot sets is refused (the essentials 264); one mission group behind 270
+encounter records is not sure to load by `roll_minimums`, behind 180 it
+is. `t_regulus_encmod` (`regulus-enc-exact`): no shipped roll reaches
+255, so the guest's `ES_PROOM` is doctored to a cap of 100 records,
+which every least-machine roll passes - THE RUN'S RAM is `ram_load`'s at
+that cap byte for byte (with nobody known and every pilot known); RED
+ARMS: the same guest against the model at 255, and `.take`'s `js` made a
+no-op, each part it.
+
+**Interfaces and versions.** No `RR_ABI` change (it stays **160**): the
+roll's scratch is NAV's own, in the staging room the read then
+overwrites; the head, the read list, the pool table and every pool index
+another module reads keep their layout and their byte; and every module
+already relied on THE POOL holding at most 255 records - only who
+guarantees it moved. The shipped pack rolls the SAME pool on every
+galaxy (no roll of it reaches the cap), so `REGULUS.SAV` (`RRRS_V` 15),
+the pack's key and content version, `GENVER` and `RR_SIMVER` do not
+move. **NAV 32,993 -> 33,015 (+22: the room's init 6, `.take` +16 -
+the rows' sum 12, the sign test and its jump 6, the room's store 4, the
+`push`/`pop` and the charge's second read gone; slot M2 idle 644 ->
+622)**; STN, SHL, SCR and the spine do not move.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 

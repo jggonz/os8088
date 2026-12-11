@@ -13,7 +13,9 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     spine's RRSV_ENCRD played here off build/rrgen/regulus.enc - builds the
     pool table: THE RUN'S RAM is rrenc.ram_load's image byte for byte, at
     the least machine's budget and at one for the CORE set alone; a head of
-    the same seed is not rolled again;
+    the same seed is not rolled again; THE POOL's run-time cap (23.19.11)
+    with the guest's ES_PROOM doctored to 100 records, ram_load's at that
+    cap (red arms: the model at 255, .take's sign test a no-op);
   * ne_entry - the WHERE YOU HAVE BEEN bit, the roll, the pick - equals
     rrenc.poi_entry at every POI of every node of SEEDS galaxies, with no
     bits, with a pattern of bits, and arrived THROUGH;
@@ -218,6 +220,8 @@ def ram(m, n):
 
 POOLS = {}
 KNOWN = [0]                     # (23.18) the pilots known: STATE's RRST_NMET at NEW RUN
+CAP = [E.POOL_MAX]              # (23.19.5) THE POOL's cap the model rolls with (a doctored
+                                # guest's ES_PROOM another)
 SFL = {s["id"]: s["flags"] for s in E.pack_read(RAW)["sets"]}  # a set's flags (its card)
 MEETF = [0, 0]                  # (23.18) meeting fires seen: [flown by the pilot, quiet]
 
@@ -225,9 +229,9 @@ MEETF = [0, 0]                  # (23.18) meeting fires seen: [flown by the pilo
 def pool_of(gs, g, ram_bytes=None):
     """the run's pool as rrenc.ram_load leaves it (the least machine's), the
     pilots KNOWN[0] known"""
-    k = (gs, ram_bytes, KNOWN[0])
+    k = (gs, ram_bytes, KNOWN[0], CAP[0])
     if k not in POOLS:
-        POOLS[k] = E.ram_load(gs, g, RAW, ram_bytes or least(), KNOWN[0])
+        POOLS[k] = E.ram_load(gs, g, RAW, ram_bytes or least(), KNOWN[0], CAP[0])
     return POOLS[k]
 
 
@@ -780,13 +784,13 @@ def main():
         check(images(red, seeds, lst), "RED ARM: the CORE sets not loaded first parts THE RUN'S "
               "RAM from ram_load", "if not, the sets' roll is checked by nothing")
     # RED ARMS (23.18): .take's count-down of the picks, `dec byte [es:di +
-    # ES_NMEET]` before .tk's `mov bx, [cs:...]` (26 FE 4D 03 2E), made
+    # ES_NMEET]` before .tk's `mov bl, [es:di + ES_NORD]` (26 FE 4D 03 26), made
     # nothing (the cap lifted: every locked meeting forced); .wt's `xor ah,
     # al` after `dec ah` (FE CC 30 C4) made nothing (the picks not FORCED:
     # the meetings drawn among the rest, 23.18.3); and the known test's `jnz
     # .cn` after `test al, [RN + RRRN_PKNOWN]` never taken - each parts THE
     # RUN'S RAM from ram_load's
-    for what, pat, k, to in (("the cap lifted", bytes([0x26, 0xFE, 0x4D, 0x03, 0x2E]), 0,
+    for what, pat, k, to in (("the cap lifted", bytes([0x26, 0xFE, 0x4D, 0x03, 0x26]), 0,
                               b"\x90" * 4),
                              ("the picks not forced", bytes([0xFE, 0xCC, 0x30, 0xC4]), 2,
                               b"\x90" * 2),
@@ -801,6 +805,47 @@ def main():
             red.verb(K["RRV_INIT"])
             check(images(red, seeds, lst, KN), "RED ARM: %s parts THE RUN'S RAM from ram_load"
                   % what, "if not, the meetings' roll is checked by nothing")
+    # (23.19.5, 2026-12-11) THE POOL's cap is the RUN's: no shipped roll
+    # reaches 255 records, so the guest's room (`mov word [es:di +
+    # ES_PLEFT], ES_PROOM`: 26 C7 45 08, 6 x 255 + ENC_BASE) is doctored to
+    # a cap of PCAP records, which the least machine's rolls pass - and THE
+    # RUN'S RAM is ram_load's at that cap, byte for byte (the sets skipped
+    # whole, the rest drawn on). RED ARMS: the same guest against the model
+    # at 255 (the cap binds), and .take's `js .tx` after `add bx, [es:di +
+    # ES_PLEFT]` (26 03 5D 08 78) made a no-op (the room never refuses)
+    PCAP = 100
+    room = 6 * E.POOL_MAX + E.BASE_BYTES
+    pat = bytes([0x26, 0xC7, 0x45, 0x08]) + struct.pack("<H", room)
+    at = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"]) if img.startswith(pat, i)]
+    jat = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"])
+           if img.startswith(bytes([0x26, 0x03, 0x5D, 0x08, 0x78]), i)]
+    if check(len(at) == 1 and len(jat) == 1, "ne_pool's ES_PROOM (%d) and .take's sign test are "
+             "in rrnav.bin once" % room, "no red arm (%d, %d)" % (len(at), len(jat))):
+        doc = ("ne_pool", at[0] - m.L["ne_pool"] + 4, struct.pack("<H", 6 * PCAP + E.BASE_BYTES))
+        capd = I.Mod("rrnav", patch=(doc,))
+        spine(capd, lst)
+        capd.verb(K["RRV_INIT"])
+        CAP[0] = PCAP
+        try:
+            bad = images(capd, seeds, lst, (0, 0x3F))
+            sizes = [len(pool_of(gs, G.galaxy(gs), lst)["pool"]) for gs in seeds]
+            skipped = sum(pool_of(gs, G.galaxy(gs), lst)["order"] != E.ram_load(
+                gs, G.galaxy(gs), RAW, lst)["order"] for gs in seeds)
+            check(not bad and max(sizes) <= PCAP and skipped,
+                  "THE POOL's CAP: a guest doctored to %d records rolls ram_load's image at that "
+                  "cap byte for byte (pools %r, %d of %d rolls another set list than at 255)"
+                  % (PCAP, sizes, skipped, len(seeds)), "REGULUS-SPEC 23.19.5: " + "; ".join(bad))
+            CAP[0] = E.POOL_MAX
+            check(images(capd, seeds, lst), "RED ARM: the doctored cap parts THE RUN'S RAM from "
+                  "the model's at 255", "if not, the cap is checked by nothing")
+            CAP[0] = PCAP
+            red = I.Mod("rrnav", patch=(doc, ("ne_pool", jat[0] - m.L["ne_pool"] + 5, b"\x00")))
+            spine(red, lst)
+            red.verb(K["RRV_INIT"])
+            check(images(red, seeds, lst), "RED ARM: .take's room test a no-op parts THE RUN'S "
+                  "RAM from ram_load's at the cap", "if not, the room test is checked by nothing")
+        finally:
+            CAP[0] = E.POOL_MAX
     # RED ARM 4 (E5, THE BASE, 23.15.2): NAV's room for the base doctored away
     # (add dx, ENC_BASE: 81 C2 00 10, its 4096 a 0) - the pool table lands on
     # the base: THE RUN'S RAM parts from ram_load's
