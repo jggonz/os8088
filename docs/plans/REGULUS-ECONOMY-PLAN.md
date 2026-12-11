@@ -116,12 +116,13 @@ after the last wave, then `test-full` once.
       nothing sold.
 - [ ] The generator's flags and REPAIR in NAV's `rrgalg.inc`; the forced
       FUEL CACHE in `rrsite`; GEN's byte 15 from the flags.
-- [ ] STRANDED = (F) AND NOT ((S AND P) OR A) - the tank short of every
-      lane out, and not both fuel for sale here and an unvisited POI
-      (`RRRN_VMAP`'s BEEN-AT word against the POI count), nor enough
-      buyable here now (27.7); tested at the arrival, after a DOCK or a
-      TALK, and when `si_tick` sets the last clear BEEN-AT bit; the
-      arrival NOTE `BUY FUEL HERE: TANK LOW`. No sale on credit.
+- [ ] STRANDED = (F) AND NOT P AND NOT A - the tank short of every lane
+      out, no unvisited POI (`RRRN_VMAP`'s BEEN-AT word against the POI
+      count), and not enough buyable here now (27.7); tested at the
+      arrival, after a DOCK or a TALK, and when `si_tick` sets the last
+      clear BEEN-AT bit; the arrival NOTE `BUY FUEL HERE: TANK LOW`. No
+      sale on credit. (A+), the sale value of the hold counted in (A),
+      lands with C1's price engine if the owner keeps it.
 - [ ] The gate page's `IT TAKES c JUMP FUEL OF YOUR n.`; the map's top
       line `JUMP FUEL n`; the WAY line's cheapest-fuel route.
 - [ ] REGULUS.SAV v16; `RR_SIMVER`, `RR_ABI`, `GENVER`, `GALVER` +1;

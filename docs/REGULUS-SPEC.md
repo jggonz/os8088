@@ -30683,10 +30683,12 @@ B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
    stranding: it starts the subspace event (17.8.2), one outcome of which
    is ADRIFT - the existing outcome, kept exactly as designed and built
    (27.9).
-7. **STRANDING's rule** (the owner's answer, 2026-12-11): *if there is
-   jump fuel for sale in the system and any unvisited POI, the player is
-   not yet stranded; otherwise they are* - given the tank is short of
-   every lane out. 27.7 is its exact form.
+7. **STRANDING's rule** (the owner's answer, 2026-12-11, restated the
+   same day): with the tank short of every lane out, the run is STRANDED
+   when there is *no fuel for sale and no unvisited POI*, or *fuel for
+   sale the player cannot afford and no unvisited POI*. "No unvisited POI"
+   stands in for "no way left to earn credits"; trading counts too only if
+   it is cheap to check (27.7's optional (A+)).
 8. **No debt for fuel** (the owner's answer, 2026-12-11): fuel is never
    sold on credit. The run's existing debt (20.16.3) is "pay credits at
    station x" - in effect "do not go to x" - and no new interface is
@@ -30883,10 +30885,10 @@ index); walk it with a tank `t` = 0 counting only GUARANTEED units (a fuel
 node's 1, the home's 2, a cache's `jcache`); before each lane of cost `c`
 short by `k = c - t > 0`: `k` = 1 sets `NF_JFUEL` on that node, `k` = 2
 or 3 sets both (1 + `jcache` 2 = 3; a node already flagged counts what it
-gives); `t` then less `c`, at most the WREN's 4. **A guaranteed cache
-never stands alone**: 27.7 strands an empty tank in a node with no fuel
-for sale whatever its POIs hold, so the repair puts a seller beside every
-cache it places. One pass; the flags only ever go
+gives); `t` then less `c`, at most the WREN's 4. A cache is a POI, so
+while it is unvisited it holds off STRANDED (27.7's (P)) with or without a
+seller beside it; the repair still sets both flags at a shortfall of 2-3
+so the guaranteed path's fuel is all in one node. One pass; the flags only ever go
 up. **Its price on the guest**: NAV's galaxy generator (`rrgalg.inc`)
 ~250 bytes (the search, the walk, the flags), at NEW RUN and CONTINUE
 only.
@@ -30899,38 +30901,44 @@ check measures the economic half.
 
 ### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
 
-**The owner's rule** (27.1.7): *if there is jump fuel for sale in the
-system and any unvisited POI, the player is not yet stranded; otherwise
-they are* - given the tank is short of every lane out. Exactly:
+**The owner's rule** (27.1.7, restated 2026-12-11): with the tank short of
+every lane out, the run is STRANDED when *there is no fuel for sale and no
+unvisited POI*, or *there is fuel for sale that the player cannot afford
+and no unvisited POI*. "No unvisited POI" stands in for "no way left to
+earn credits". Exactly:
 
-**A run is STRANDED at node `n`** when **(F) AND NOT ((S AND P) OR A)**:
+**A run is STRANDED at node `n`** when **(F) AND NOT P AND NOT A**:
 
 - **(F) the tank is short of every lane out**: `jfuel < cmin(n)`, the
   least `lane_cost` of `n`'s lanes (with `LCOST_BH` if adopted);
-- **(S) some station of `n` still has jump-fuel stock**: a station's
-  stock (27.5) above its units sold - today's `fu_sys`, unchanged in
-  shape;
 - **(P) some POI of `n` is unvisited**: `n`'s word in `RRRN_VMAP`
   (17.12.1.4's BEEN-AT bits, a bit a POI, written by NAV's `si_tick` and
   saved) is not `(1 << npoi) - 1`, `npoi` the system record's POI count
-  (17.2's head) - one load, one mask, one compare; nothing new is kept;
+  (17.2's head) - one load, one mask, one compare; nothing new is kept.
+  While any POI is unvisited the run is NOT stranded, whether or not fuel
+  is for sale here: the POI may pay, sell or give fuel;
 - **(A) the player can buy enough here, now**: `u = cmin(n) - jfuel`
-  (1 to 3) units are left at one station of `n` and the bank holds `u x
-  price_j`. This is the natural reading of the rule rather than an
-  addition to it: a player who can pay for the lane at a station they are
-  at is not stranded, they buy and jump. (A) implies (S), so the test is
-  also **(F) AND NOT (S AND (P OR A))**.
+  (1 to 3) units are left at one station of `n` (its stock, 27.5, above
+  its units sold - today's `fu_sys`) and the bank holds `u x price_j`.
 
-**Credits enter only through (A).** An unvisited POI is where a run can
-still earn (a site, a wreck, a station's board, a sale) or be given fuel;
-once every POI of the system has been BEEN AT and the bank cannot pay,
-stock left in the system no longer keeps the run alive. **No fuel is sold
-on credit** (27.1.8): the run's debt (20.16.3) is a station's bill, not a
-way to buy. **Content is not a condition**: a FUEL CACHE, a mission's
-`give JFUEL` or an encounter is a way to fill the tank, not a reason the
-run is not stranded - so an unvisited cache in a node with NO fuel for
-sale does not hold off (F) (27.6's repair therefore never places a
-guaranteed cache without a seller), and an arrival ENCOUNTER is a roll.
+So fuel for sale with no unvisited POI keeps the run alive only while it
+can be paid for, and no fuel for sale with no unvisited POI strands.
+
+**(A+) what the player could raise by SELLING here** (*optional, the
+owner's "unless you can easily check for that case"*): (A) with the bank
+plus the sale value, at that station, of what the player carries (trade
+goods at the station's 28.4 bid, items at the 75% resale). It is cheap
+only once 28's price engine exists (SCR holds it, 28.10; NAV would far-call
+it, ~+40 NAV beside ~+30 for the walk of the hold): build (A) in wave B1
+and add (A+) in wave C1 with the price engine, or leave it out. A run that
+could trade its way out across a lane is not modelled: the tank cannot
+reach the lane.
+
+**No fuel is sold on credit** (27.1.8): the run's debt (20.16.3) is a
+station's bill, not a way to buy. **Content counts through (P)**: a FUEL
+CACHE, a mission's `give JFUEL` or an encounter is reached at a POI, so an
+unvisited one holds off STRANDED; once every POI of the system is BEEN AT,
+an arrival ENCOUNTER is a roll and not a condition.
 
 **When it is tested** - each time (S), (P) or (A) can have changed: at a
 lane's ARRIVAL (today's place, after `fu_stamp` and the arrival's
