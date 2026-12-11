@@ -76,8 +76,9 @@ REHAIL = {
     F_KLA: '{NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.',
 }
 
-# RELATIONS (the plan's section 1; `rep` and the contested zones read them,
-# F4 and Phase 4b - nothing reads them yet): 2 allied, 1 friendly, 0
+# RELATIONS (the plan's section 1; `rep` and the contested zones were to
+# read them, F4 and Phase 4b; as built only the missions' RIVAL pick reads
+# them - rrmsn, rrmsngen.inc - and `rep` does not spread through them): 2 allied, 1 friendly, 0
 # indifferent, -1 rivals, -2 war. Symmetric.
 _REL = {
     (F_ORG, F_FED): -1, (F_ORG, F_SCW): 1, (F_ORG, F_GOR): -1, (F_ORG, F_MER): -2, (F_ORG, F_KLA): -2,

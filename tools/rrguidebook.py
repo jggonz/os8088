@@ -671,7 +671,7 @@ def util_card(uid, hide):
     d = SH.UTIL_DESC.get(uid)
     if d:
         out.append(gametext(" / ".join(x for x in d if x)))
-    notes = [n for b, n in ((SH.UF_LARGE, "LARGE hulls only"), (SH.UF_LATER, "LATER: not sold, inert when fitted"),
+    notes = [n for b, n in ((SH.UF_LARGE, "LARGE hulls only"), (SH.UF_LATER, "LATER: not sold"),
                             (SH.UF_ONCE, "ONCE: spent by its use"), (SH.UF_LOOT, "LOOT: never in a shop"))
              if u["flags"] & b]
     if notes:

@@ -292,10 +292,11 @@ UM_NAMES = ('PASSIVE', 'AUTO', 'ACTIVE', 'TOGGLE', 'HELD')
 (UT_NONE, UT_MANTLE, UT_PORTCULLIS, UT_COURSER, UT_FETCH, UT_THISTLE, UT_TUSK, UT_GOVERNOR,
  UT_REPRIEVE) = range(9)
 UF_LARGE = 0x01         # the large hulls only (THISTLE: PILGRIM and ATLAS)
-UF_LATER = 0x02         # not sold until its phase lands (MASTHEAD; GLEANER's,
-                        # salvage, landed at RR_SIMVER 39). Only the SALE is
-                        # withheld: MASTHEAD's sensor IS read once fitted (the
-                        # galaxy map's scan reach, REGULUS-SPEC 21.11)
+UF_LATER = 0x02         # not sold until its phase lands (none now: GLEANER's,
+                        # salvage, landed at RR_SIMVER 39; MASTHEAD's, the
+                        # galaxy map's scan reach (REGULUS-SPEC 21.11), was
+                        # lifted 2026-12-11, the owner's - its sensor was
+                        # read all along and fifteen talk lines reward it)
 UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
 UF_LOOT = 0x08          # never in a shop
 
@@ -323,7 +324,7 @@ UTILITIES = [
     _u('TUSK', 'TSK', UM_PASSIVE, UT_TUSK, SZ_M, 8, 1100, flags=UF_LOOT, ram=30),
     _u('SQUIRE', 'SQR', UM_PASSIVE, UT_NONE, SZ_M, 2, 1100, area=12),
     _u('REPRIEVE', 'RPV', UM_AUTO, UT_REPRIEVE, SZ_M, 3, 2000, flags=UF_ONCE | UF_LOOT),
-    _u('MASTHEAD', 'MST', UM_PASSIVE, UT_NONE, SZ_L, 1, 700, flags=UF_LATER, sensor=1),
+    _u('MASTHEAD', 'MST', UM_PASSIVE, UT_NONE, SZ_L, 1, 700, tier=1, sensor=1),
 ]
 U_N = len(UTILITIES)
 (U_MANTLE, U_PORTCULLIS, U_GLEANER, U_PANNIER, U_PRIESTHOLE, U_WARHORN, U_HUSH, U_HAUBERK,
@@ -1266,7 +1267,7 @@ def util_terms(cls, utils=None):
     SALVAGE bonus /256 (the class's + GLEANER's 64, to 255: the salvage
     wave's), NAV's interception ODDS (WARHORN x5/4, HUSH x3/4: a fraction),
     PRIESTHOLE (a cell breach and scan skip: STN, SCR), the galaxy SENSOR
-    (+ MASTHEAD, the map's later phase). The STAT terms (HAUBERK, QUIVER,
+    (+ MASTHEAD: the galaxy map's scan reach, 21.11). The STAT terms (HAUBERK, QUIVER,
     SQUIRE) are derive's."""
     c = CLASSES[cls]
     us = util_ids(cls, utils)
@@ -1455,7 +1456,8 @@ assert not any(u in (U_HAUBERK, U_QUIVER, U_SQUIRE) for c in CLASSES for u in c[
 
 
 def utils_fitted(sh):
-    """The fitted UTILITIES' presence (their EFFECTS are a later wave): the
+    """The fitted UTILITIES' presence (their effects are util_terms' and the
+    derivation's - 12.7.12; this is only which are fitted): the
     class's slots, each its id - 0 (stock) the class's own, U_EMPTY none (0
     here), else the record's id - and 0 past the class's slots."""
     c = CLASSES[sh['cls']]

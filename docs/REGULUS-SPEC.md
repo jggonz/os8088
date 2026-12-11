@@ -6462,7 +6462,8 @@ One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
 will key on: 1 MANTLE, 2 PORTCULLIS, 3 COURSER, 4 FETCH, 5 THISTLE, 6 TUSK,
 7 GOVERNOR, 8 REPRIEVE; 0 a derive or out-of-tick term), size, mass, value,
 flags (`UF_LARGE` 1, `UF_LATER` 2 not sold until its phase - GLEANER,
-MASTHEAD; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
+MASTHEAD *(MASTHEAD's lifted 2026-12-11: sold from tier 1, 700 CR, and
+given by three encounters, 12.7.6.1)*; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
@@ -6472,6 +6473,26 @@ x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
 `putil`/`utim` (8.2) and an enemy's active (+2) are A3u's bytes: the
 re-laid block has the room (12.3).
+
+#### 12.7.6.1 MASTHEAD sold and given (the owner, 2026-12-11)
+
+MASTHEAD's sensor has had a reader since the galaxy map's scan reach
+(21.11: +1 lane, `rrgal.scan_reach`) while the item stayed `UF_LATER` -
+the audit of 2026-12-11 found it unreachable. The owner lifted it:
+`UF_LATER` is off its row, its tier is 1 (`shop_utils(tier)` offers it
+from the first danger tier up; value 700), and three encounters give
+one (`room MASTHEAD 1; give MASTHEAD 1`, into the hold):
+
+- **EVCASTAWAY** (`crossings.txt`, A LIFEBOAT), the CHARTS node: `AND
+  THE LIFEBOAT?` - the surveyor unbolts its masthead for you;
+- **EVLOOP** (`debris.txt`, A STUCK BEACON): `STRIP ITS MASTHEAD`;
+- **EVSALVAGE** (`fairway.txt`, A QUIET FREIGHTER), the BRIDGE node:
+  `UNBOLT THE MASTHEAD`, beside COPY THE CHARTS.
+
+Each is a choice beside the node's others, so the talk's other endings
+are unchanged. The texts that called it inert or unsold were made true
+(`rrguidebook`'s LATER note, the SHIPS topic's LANTERN entry). GLEANER
+stays `UF_LATER`.
 
 ### 12.7.7 The guest's table (`rrarms.inc`, generated)
 
@@ -7016,6 +7037,7 @@ two have readers outside the tick:* GLEANER's salvage (the salvage wave,
 `RR_SIMVER` 39, 12.10.9: SCR's `rrpod.inc`) and MASTHEAD's sensor (the
 galaxy map's scan reach, 21.11: SCR's `rrgmap.inc`, `rrgal.scan_reach`) -
 MASTHEAD is still `UF_LATER`, never sold, so only its sale is withheld.
+*(2026-12-11: no longer - it is sold, 12.7.6.1.)*
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
@@ -30540,7 +30562,7 @@ nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
 | 2 | ODA | SALVAGER | 450 | SCRAP 4, EFFECTS 1 | - (the credits are her kit) |
 | 3 | MOREL | LANE PILOT | 300 | EFFECTS 1 | the jump tank a level up |
 | 4 | TALIA | DESERTER | 250 | FOOD 2, EFFECTS 1 | MANTLE fitted |
-| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD is `UF_LATER`, inert: the owner's call) |
+| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD was `UF_LATER` when this was set; sold since 2026-12-11, 12.7.6.1, and her kit is unchanged) |
 
 The figures are `rrship`'s, invented for the play test; this table is
 their summary and the generator is the authority. The pilot card's
