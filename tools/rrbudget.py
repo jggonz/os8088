@@ -336,21 +336,34 @@ def block(lay, k, gen):
     return kb + runx(kb, rows), rows
 
 
+# THE RUN'S RAM TARGET (REGULUS-SPEC 23.14.1, the owner, 2026-12-11: "give
+# every run a full 64KB segment of run RAM"): the bytes THE LEAST machine's
+# home must hold - one ES's whole reach, 0FFFFh. The block grows past its
+# largest machine's pieces until EVERY machine's home holds it, so
+# RR_RUNRAM_LEAST is RUNRAM_TARGET less the lender's head (16), 65,519, on
+# every build whose claim fits the ceiling - a CONSTANT of the design, not a
+# figure that moves with every module's size (rrenc.RUN_BUDGET is the same
+# number, folded into the content key, 23.19.10). A larger home is no use: it
+# is addressed from one segment, its capacity capped at 0FFFFh (btab)
+RUNRAM_TARGET = 0xFFFF
+RUNRAM_HEAD = 16                # RRCK_LHEAD: the lender's head, not the run's
+
+
 def runx(kb, rows):
     """THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1): the KB the block grows past
     its largest machine's pieces so that THE RUN'S RAM (13.2.2, the
-    composer's home lent in a run) holds the encounter sets. As much as the
-    home that is ALREADY the largest (the machine with the least pieces)
-    still addresses from one segment: the home is one ES, 0FFFFh at most"""
-    top = max((kb * 64 - pcs[-1][1]) * 16 for _l, _i, pcs, _a in rows)
-    return max(0, (0xFFFF - top) // 1024)
+    composer's home lent in a run) is a whole segment on EVERY machine: the
+    home of the machine with the MOST pieces (the least home) reaches
+    RUNRAM_TARGET, 0FFFFh - the most one ES addresses"""
+    need = max(pcs[-1][1] * 16 + RUNRAM_TARGET for _l, _i, pcs, _a in rows)
+    return max(0, (need + 1023) // 1024 - kb)
 
 
 def runram_least(kb, rows):
     """RRSV_RUNRAM's BX: the least machine's bytes of THE RUN'S RAM past the
     lender's head (RRCK_LHEAD 16) - every card loads the same sets (23.14.1)"""
     return min(min(0xFFFF, (kb * 64 - pcs[-1][1]) * 16)
-               for _l, _i, pcs, _a in rows) - 16
+               for _l, _i, pcs, _a in rows) - RUNRAM_HEAD
 
 
 def btab(kb, rows):
@@ -358,7 +371,7 @@ def btab(kb, rows):
     db its R3D id, 0; dw the paragraphs of V, W2, COMPOSE and the home; dw
     the bytes of V, W2 and the home (the home's: to the block's end)."""
     out = ["RR_BLK_KB equ %d ; THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4): the "
-           "largest machine's pieces" % kb,
+           "largest machine's pieces and THE RUN'S RAM's segment (23.14.1)" % kb,
            "RRB_N equ %d" % len(rows),
            "RR_RUNRAM_LEAST equ %d ; RRSV_RUNRAM's BX: the least machine's run's RAM "
            "(REGULUS-SPEC 23.14.1)" % runram_least(kb, rows),
@@ -1125,8 +1138,18 @@ def main():
                            "a pilot store this machine needs)" % (label, n))
         if at * 16 > SEG64 * 4:
             bad.append("block, %s: %d bytes" % (label, at * 16))
+    least = runram_least(bkb, brows)
+    print("rrbudget: THE RUN'S RAM (23.14.1): %s; RR_RUNRAM_LEAST %d of the "
+          "target %d (one segment less the lender's head)" % (", ".join(
+              "%s %d" % (label, min(0xFFFF, (bkb * 64 - pcs[-1][1]) * 16)
+                         - RUNRAM_HEAD) for label, _r, pcs, _a in brows),
+              least, RUNRAM_TARGET - RUNRAM_HEAD))
+    if brows and least != RUNRAM_TARGET - RUNRAM_HEAD:
+        bad.append("THE RUN'S RAM on the least machine is %d bytes, not the "
+                   "target's %d (REGULUS-SPEC 23.14.1)"
+                   % (least, RUNRAM_TARGET - RUNRAM_HEAD))
     tkb, tbytes = topics_kb(gen)
-    spkb = (sum(sp) + 1023) // 1024 if sp else 0
+    spkb =(sum(sp) + 1023) // 1024 if sp else 0
     tot = kb + skb + tkb + bkb + spkb
     print("rrbudget: launch claim %d KB (THE ADAPTER'S BLOCK %d, slots %d, "
           "shared segments %d, topic store %d) + the spine %d = %d KB of "
