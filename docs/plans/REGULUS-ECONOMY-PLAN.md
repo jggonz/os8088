@@ -17,8 +17,16 @@ SUBSPACE fuel is not stranding; the price scale is the balance pass's;
 and a station that neither produces, resells nor demands a good TRADES
 it (no "no role"). Question 4 stays open.
 
+The owner then chose option A for CONTRABAND (2026-12-11): *"Plan out
+contraband fully for the trade work. Make sure in inv they can see where
+the priesthole is, in the hold view."* - per-faction bans, a law level a
+system, docking scans and patrol scans, the PRIESTHOLE as a hidden cell
+that scans, pirates and breaches miss, shown in the hold view. It rides
+the trade waves C0-C2.
+
 The contract is docs/REGULUS-SPEC.md **26** (combat), **27** (jump fuel),
-**28** (trade) and **29** (how they meet and the order). **Everything
+**28** (trade, **28.11** contraband) and **29** (how they meet and the
+order). **Everything
 below is PLANNED: no box is ticked, nothing is built.** The owner reviews
 the contract before any wave starts. This file moves to `completed/` when
 every box is ticked.
@@ -158,7 +166,26 @@ after the last wave, then `test-full` once.
       `TRADE_TARGET`, the unrecovered drops under `TR_DROP_MAX` (28.8).
 - [ ] `role_prices` for the INTEL page; the economy measured together
       with B's fuel (29.1).
-- Rows: host only (`t_regulus_ship`).
+- **Contraband (28.11), on the host:**
+- [ ] BOOTLEG made contraband and GIGGLEGAS, GUN PARTS, HOT GOODS
+      appended (53-55): `ITF_CONTRA`, the BAN MASK in the `part` byte
+      (`rrship` asserts no reader of a good's `part`), `FAC_MAKES` /
+      `FAC_WANTS`, `MKT_GOODS` thirteen, `STOCK_N` 17 (28.11.2).
+- [ ] The roles' three contraband rules (PRODUCES/RESELLS where legal,
+      DEMANDS only where banned - THE BACK ROOM -, a banning station's
+      stock 0) and `BID_DC` 160 (28.11.3).
+- [ ] `law_level` (`FAC_LAW`, the FEDS-secondary and the tier terms),
+      `contra_find`, the fine, `DOCK_ODDS` and the dock draw (28.11.4-6).
+- [ ] `hidden_cell(cls)`; `hold_surrender`, `hold_goods`, `breach_run`,
+      `pinch`, `lose` skip it (28.11.9).
+- [ ] `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `scan` 45h in the
+      reference, `--check`'s rules, `--selfcheck` against `scan_apply`
+      and the standing floor `REP_BAR` + 2 (28.11.7-8).
+- [ ] `tradecheck`'s contraband arms: the roles (two red arms), rule 3
+      over thirteen goods, the SMUGGLER policy against `SMUGGLE_TARGET`
+      (unhidden into STRICT loses, hidden pays), the dock draw's share,
+      the hidden cell's skips (a red arm each) (28.11.13).
+- Rows: host only (`t_regulus_ship`, `t_regulus_talk`).
 
 ## Wave C1 - the market on the guest (SCR's engine, STN's page, the save)
 
@@ -173,10 +200,42 @@ after the last wave, then `test-full` once.
       `RR_ABI` +1.
 - [ ] `make regulus`: SCR (estimate ~+900: M3 28 -> 29KB), STN (~+340, its
       segment 57.1 -> ~57.5KB of 64), NAV (~+30) in bytes.
+- **Contraband (28.11), on the guest - the hold view lands WITH the
+  hidden cell:**
+- [ ] SCR: `law_level` and `contra_find` behind the engine's export row
+      (one copy, STN far-calls); the DOCK GATE in `nv_dstn` before the
+      greet test - the draw, `CUSTOMS` through `nv_tkopen` with V0 the
+      fine and V1 the units, else `RRSL_SCAN` for STN's `HOLD SCANNED:
+      CLEAN`; the breach's skip of the hidden cell (`nv_breach`); the
+      roles' contraband rules in the engine.
+- [ ] STN: `ifcontra`, `iflaw`, `scan` (the seizure, the fine, the
+      standing floored at `REP_BAR` + 2, the said line, `RRSL_PSTAT` in
+      flight); the hidden cell skipped by `takecargo`, `ifcargo`,
+      `pinch`, `lose`.
+- [ ] THE HOLD VIEW (28.11.10): the hidden cell's frame DASHED (the hull
+      rows' gap one pixel wider on CGA and Hercules, dashed puts on mode
+      0Dh - every pixel once), `HID` when empty, `*` on contraband a
+      faction of this system bans, the detail line's `HIDDEN` / `H:HIDE`,
+      the `H` swap. **Looked at on the lone Hercules first, then CGA, EGA
+      and VGA**, every class's hidden cell, the cursor on it, a breach
+      beside it.
+- [ ] `UF_FENCE`: PRIESTHOLE in SCALLYWAGS stations' OUTFIT at
+      `PRH_VALUE` 900.
+- [ ] The three icons (THE TABLES: 96 of 107 free) or the shared-icon
+      fallback (28.11.15).
+- [ ] `RR_ABI` +1 (with C1's if together); no `RR_SIMVER` - the census
+      that no recording flies a PRIESTHOLE; REGULUS.SAV unchanged.
+- [ ] `make regulus`: SCR (~+280 more), STN (~+550 more: the slot may
+      cross 58 -> 59 KB - reported to the owner in bytes, with what each
+      part costs, before it is taken).
 - Rows to name: `t_regulus_ship`, `regulus-dock`, `regulus-hold`,
   `regulus-hold-exact`, `regulus-intel`, `regulus-run-save`,
   `regulus-save-exact`, `regulus-slots`, `t_regulus_budget`,
-  `regulusmega`.
+  `regulusmega`; for contraband also `t_regulus_stn` (the ops, the swap,
+  the skips, the cells' marks), `t_regulus_talk`, `t_regulus_drop`
+  (the breach's skip), `regulus-pod` (a breach beside the hidden cell),
+  `regulus-talk` (CUSTOMS at the approach), `regulus-intercept-hail`
+  (a patrol's scan), `regulus-enc-exact`.
 
 ## Wave C2 - INTEL and the balance pass
 
@@ -184,7 +243,19 @@ after the last wave, then `test-full` once.
       panel's `MADE HERE` / `FROM NEARBY` / `TRADED` / `WANTED`.
 - [ ] The final rebalance across A, B and C: the knobs edited, the three
       host checks green, the numbers reported to the owner.
-- Rows to name: `regulus-intel`, `regulus-intel-sites`, `regulus-dock`.
+- **Contraband (28.11), the words and the content:**
+- [ ] The panel's `CONTRABAND` - `LEGAL HERE` / `BANNED HERE`, the
+      popup's banning factions, `BACK ROOM` on SELL and INTEL's PAYS, the
+      galaxy scan's `LAW <word>` (28.11.11).
+- [ ] `CUSTOMS` (HAILS); `ENCPATR` re-authored to SUBMIT / OFFER / RUN
+      FOR IT; `ENCPATM`, `ENCPATO`; `PARFED` gains SUBMIT TO SCAN;
+      `ENCSMUG`; the STASH's contraband choice; one or two smuggling
+      missions carrying real goods (28.11.12). `rrtalk --check` green.
+- [ ] The balance pass includes `DOCK_ODDS`, `FINE_PCT`, `SCAN_REP`,
+      `BID_DC`, `PRH_VALUE` against `SMUGGLE_TARGET`.
+- Rows to name: `regulus-intel`, `regulus-intel-sites`, `regulus-dock`;
+  for contraband `regulus-enc-fifty`, `regulus-talk`, `t_regulus_talk`,
+  `regulus-gal-map` (the scan line).
 
 ## Open questions for the owner
 
@@ -195,3 +266,21 @@ balance pass's), 28.1.2 and 28.4 (TRADES is the default role).
 
 4. **`HUMAN_K`**: the owner will make recordings (F9) to turn the bot's
    seconds into theirs (26.5).
+
+**Contraband (28.11)** - the recommendations stand unless the owner says
+otherwise:
+
+6. **The three new goods** (GIGGLEGAS, GUN PARTS, HOT GOODS) and the ban
+   lists (THE KLANG banning BOOTLEG for its mead halls): keep, rename, or
+   ship BOOTLEG alone as contraband (then no icons and no `STOCK_N`
+   growth)?
+7. **DEMANDS only where banned (the back room)** makes a banning station
+   BUY contraband it would seize at its own dock unless hidden - the
+   smuggler's loop. Keep, or let banning stations refuse contraband
+   outright (a fifth, "no role" state that 28.1.2 ruled out for
+   ordinary goods)?
+8. **The PRIESTHOLE sold at SCALLYWAGS stations** at 900 (`UF_FENCE`), or
+   loot only as today?
+9. **STN may cross 58 -> 59 KB** (~+550 for contraband on top of C1's
+   ~+340): accept the KB, or cut the swap key `H` (~70) and the words
+   (~90) first and see where the slot lands?
