@@ -795,10 +795,12 @@ nv_ptake:
 ; one thing the dead row carries at its tier - its two weapons and, from
 ; its tier, its utility (rl_kutil, 19.10.3.1) - candidate (tseed >> 10) mod
 ; their number), else KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) (a
-; stack at most). Clobbers BX CX
+; stack at most) - a CIVIL kill's (BL's LOOT_CIVIL, 22.15.8) out of
+; rl_kitem's second row, RL_CIVMORE more. Clobbers BX CX
 nv_kcargo:
     push ax
     push dx
+    push bx                     ; (22.15.8) the tloot, for .c
     mov dx, ax                  ; DX = tseed
     mov cl, 5
     shr ax, cl
@@ -856,20 +858,26 @@ nv_kcargo:
 .i:
     mov ah, 1
     pop dx
+    pop dx
     pop cx
     ret
 .c:
+    pop bx                      ; BL = the tloot
     pop dx
     pop ax
-    mov bx, ax
-    and bx, 7
-    mov bl, [rl_kitem + bx]
     mov cl, 3
-    shr al, cl
-    and al, 3
-    inc al
     mov ah, al
-    mov al, bl
+    shr ah, cl
+    and ah, 3
+    inc ah                      ; AH = the count
+    and ax, 0FF07h              ; AL = KILL_ITEMS' index
+    test bl, RL_LOOTCIV         ; (22.15.8) a CIVIL kill: the second row,
+    jz .c1                      ; RL_CIVMORE units more
+    add ax, (RL_CIVMORE << 8) | 8
+.c1:
+    mov bl, al
+    xor bh, bh
+    mov al, [rl_kitem + bx]
     push ax
     call nv_istack
     pop ax

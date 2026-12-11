@@ -552,6 +552,39 @@ def provoked(run, flags, edisp):
     return bytes(run), flags & ~S.SF_PROV & 0xFF, True
 
 
+# (REGULUS-SPEC 22.15.8, the owner, 2026-12-11) A CIVIL SHIP KILLED costs
+# STANDING with its faction: CIVK_REP once a kill, never taking it to
+# where its stations bar you - a standing at CIVK_FLOOR (REP_BAR + 1) or
+# under is left where it is, one above goes no lower than it. The knobs.
+CIVK_REP = 2
+CIVK_FLOOR = -7                 # rrmsn.REP_BAR + 1 (asserted in selfcheck)
+CIVK_NOTE = 'STANDING DOWN'     # NAV's line (the link's RRSL_LOSS, < 20)
+
+
+def civil_kill(run, events, edisp):
+    """22.15.8: NAV's si_tick at a run's tick start, after the civil fact -
+    with the block's events holding EV_E_DEAD (the kill, the tick it
+    happened: once) and edisp's SPAWN_CIVIL, the dead ship's faction
+    (edisp's low four bits) 1..6 has its STANDING less CIVK_REP, floored
+    at CIVK_FLOOR (a standing already there or under: unchanged), and its
+    bit in RRRN_CIVF (a ship killed in one blow was never PROVOKED), and
+    the segment's recording LOST -> (run, seen?, said?): said when the
+    standing moved (NAV's line, CIVK_NOTE, the link's RRSL_LOSS)."""
+    import rrsim as S
+    G = _gal()
+    f = edisp & 15
+    if not (events & S.EV_E_DEAD and edisp & S.SPAWN_CIVIL and 1 <= f <= 6):
+        return bytes(run), False, False
+    run = bytearray(run)
+    run[G.run_at('run_civf')] |= 1 << (f - 1)
+    at = G.run_at('run_msn') + 70 + f - 1
+    v = run[at] - 256 if run[at] & 0x80 else run[at]
+    if v <= CIVK_FLOOR:
+        return bytes(run), True, False
+    run[at] = max(CIVK_FLOOR, v - CIVK_REP) & 0xFF
+    return bytes(run), True, True
+
+
 def visited(run, here):
     """17.12.1.4: NAV's si_tick's WHERE YOU HAVE BEEN at a run's tick (after
     the civil fact) - rrnav.visit_tick on the run's node's word of run_vmap
@@ -648,9 +681,12 @@ def emit(d):
                  ('SI_FDER', N.FORM_DERELICT), ('SI_FROCK', N.FORM_ROCKS),
                  ('SI_MDER', DERELICT_MODEL[0]), ('SI_MROCK', MDL_ROCK),
                  ('SI_HIDDEN', ST_HIDDEN), ('SI_KNOWN', ST_KNOWN), ('SI_VISITED', ST_VISITED),
-                 ('SI_SPENT', ST_SPENT)):
+                 ('SI_SPENT', ST_SPENT), ('SI_CIVKREP', CIVK_REP)):
         L.append('%-11s equ %d' % (k, v))
+    L.append('SI_CIVKFLR  equ %d' % CIVK_FLOOR)          # (22.15.8: signed)
     L.append('%ifdef SI_NAV')
+    L.append("si_s_civk:  db '%s', 0" % CIVK_NOTE)
+    L.append('SI_S_CIVKN  equ $ - si_s_civk')
     L.append(_db('si_bandt', BAND_OF_TIER))
     L.append(_db('si_ncum', [c for row in SITE_N for c in row]))
     L.append(_db('si_w', [c for row in SITE_W for c in row]))
@@ -701,6 +737,10 @@ def selfcheck():
         if not c:
             bad.append(what)
 
+    # (22.15.8) the civil kill's floor is the bar's, its note fits the line
+    import rrmsn as M_
+    check(CIVK_FLOOR == M_.REP_BAR + 1 and 0 < CIVK_REP and len(CIVK_NOTE) < 20,
+          'the civil kill: its floor not REP_BAR + 1, or its note past RRSL_LOSS')
     # the run block has the table, and a fresh run's is all HIDDEN and free
     g, blk, rec = G.new_run(0x2A17)
     run = bytearray(G.run_at(G.RUN_KEPT))

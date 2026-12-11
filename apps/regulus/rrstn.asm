@@ -2774,7 +2774,8 @@ st_ishrc:
     ret
 
 ; st_slots - the slot list (rrship.slot_list): the mounts, the class's
-; utility slots, SHIELD, PLANT, and in flight DRIVE and ARMOUR
+; utility slots, SHIELD, PLANT, DRIVE and ARMOUR - docked too since parts
+; are FITTED (2026-12-11, REGULUS-SPEC 19.18.5.1)
 st_slots:
     mov di, st_slt
     xor al, al
@@ -2797,13 +2798,10 @@ st_slots:
     call .a
     inc ax
     call .a
-    cmp byte [st_scr], 0
-    jne .x
     inc ax
     call .a
     inc ax
     call .a
-.x:
     sub di, st_slt
     mov ax, di
     mov [st_nsl], al
@@ -3140,9 +3138,7 @@ st_frows:
     mov ax, si
     cmp al, [st_usn]
     jb .u
-.f:
-    cmp byte [st_fcode], SL_UT2 ; a mount or a utility slot: what fits its
-    ja .x                       ; kind, from the hold
+.f:                             ; what fits the slot's kind, from the hold
     mov ax, O_HEADFIT
     call .add
     mov dl, [st_frn]
@@ -3160,9 +3156,18 @@ st_frows:
     cmp byte [st_fcode], SL_ALT
     jbe .k
     mov ah, STN_NITFU
+    cmp byte [st_fcode], SL_UT2
+    jbe .k
+    test al, ITF_PART           ; (2026-12-11, 19.18.5.1) a PART slot: a part
+    jz .cn                      ; whose own slot it is
+    mov al, [si + 17]
+    call st_ppok
+    jne .cn
+    jmp short .fa
 .k:
     test al, ah
     jz .cn
+.fa:
     mov al, O_FIT
     mov ah, cl
     call .add
@@ -3246,7 +3251,8 @@ st_fee10:                       ; AX = a value -> its fit's fee: 10%, 25 at leas
     ret
 
 ; st_slclr - AL = a slot: emptied (rrship.slot_clear) - a mount's weapon,
-; upgrades, rack and reserve; a utility slot's utility. ES = STATE
+; upgrades, rack and reserve; a utility slot's utility; a part slot's part,
+; back to STOCK (2026-12-11). ES = STATE
 st_slclr:
     xor ah, ah
     mov bx, ax
@@ -3260,7 +3266,34 @@ st_slclr:
     mov [es:SHIP + RRSH_RSV + bx], ax
     ret
 .u:
+    cmp al, SL_UT2
+    ja .p
     mov byte [es:SHIP + RRSH_UTIL + bx - SL_UT1], 0FFh
+    ret
+.p:
+    call st_pslot
+    mov byte [es:SHIP + RRSH_PARTS + bx], 0
+    ret
+
+; st_pslot - AL = a part slot (SL_SHIELD..SL_ARMOUR) -> BX = its index in
+; the record's RRSH_PARTS (PS_*), ES = STATE
+st_pslot:
+    mov bl, al
+    xor bh, bh
+    mov bl, [st_slpart + bx - SL_SHIELD]
+    mov es, [rr_ctx + RRC_STATE]
+    ret
+
+; st_ppok - AL = a part id, [st_fcode] a part slot -> ZF=1 the part's own
+; slot is that one (rrship.fit_cands). Clobbers AX BX ES
+st_ppok:
+    mov ah, STNP_SIZE
+    mul ah
+    xchg bx, ax
+    mov ah, [stn_parts + bx + STNP_SLOT]
+    mov al, [st_fcode]
+    call st_pslot
+    cmp ah, bl
     ret
 
 ; st_hempty -> CF=1 the hold has no usable empty cell
@@ -3565,25 +3598,14 @@ st_fentry:
     jnc .f3
     jmp .tw
 .f3:
-    cmp byte [st_fcode], SL_ALT
-    ja .u2
-.m3:
-    mov al, [st_fcode]          ; the old one: its name, an entry if it
-    call st_thing               ; has upgrades or rounds (RR_ABI 88)
-    jc .free
+    mov al, [st_fcode]          ; the old one (a weapon, a utility, a part:
+    call st_thing               ; STOCK none): its name, an entry if it has
+    jc .free                    ; upgrades or rounds (RR_ABI 88)
     mov ax, [st_thup]
     or ax, [st_thrnd]
     jz .m4
     mov byte [st_t2], 1
 .m4:
-    mov al, [st_fcode]
-    jmp short .old
-.u2:
-    mov al, [st_fcode]
-    sub al, SL_UT1
-    call st_ufit
-    or al, al
-    jz .free
     mov al, [st_fcode]
 .old:
     call st_slname              ; (st_db: the old one's name)

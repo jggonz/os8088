@@ -6462,7 +6462,8 @@ One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
 will key on: 1 MANTLE, 2 PORTCULLIS, 3 COURSER, 4 FETCH, 5 THISTLE, 6 TUSK,
 7 GOVERNOR, 8 REPRIEVE; 0 a derive or out-of-tick term), size, mass, value,
 flags (`UF_LARGE` 1, `UF_LATER` 2 not sold until its phase - GLEANER,
-MASTHEAD; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
+MASTHEAD *(MASTHEAD's lifted 2026-12-11: sold from tier 1, 700 CR, and
+given by three encounters, 12.7.6.1)*; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
@@ -6472,6 +6473,26 @@ x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
 `putil`/`utim` (8.2) and an enemy's active (+2) are A3u's bytes: the
 re-laid block has the room (12.3).
+
+#### 12.7.6.1 MASTHEAD sold and given (the owner, 2026-12-11)
+
+MASTHEAD's sensor has had a reader since the galaxy map's scan reach
+(21.11: +1 lane, `rrgal.scan_reach`) while the item stayed `UF_LATER` -
+the audit of 2026-12-11 found it unreachable. The owner lifted it:
+`UF_LATER` is off its row, its tier is 1 (`shop_utils(tier)` offers it
+from the first danger tier up; value 700), and three encounters give
+one (`room MASTHEAD 1; give MASTHEAD 1`, into the hold):
+
+- **EVCASTAWAY** (`crossings.txt`, A LIFEBOAT), the CHARTS node: `AND
+  THE LIFEBOAT?` - the surveyor unbolts its masthead for you;
+- **EVLOOP** (`debris.txt`, A STUCK BEACON): `STRIP ITS MASTHEAD`;
+- **EVSALVAGE** (`fairway.txt`, A QUIET FREIGHTER), the BRIDGE node:
+  `UNBOLT THE MASTHEAD`, beside COPY THE CHARTS.
+
+Each is a choice beside the node's others, so the talk's other endings
+are unchanged. The texts that called it inert or unsold were made true
+(`rrguidebook`'s LATER note, the SHIPS topic's LANTERN entry). GLEANER
+stays `UF_LATER`.
 
 ### 12.7.7 The guest's table (`rrarms.inc`, generated)
 
@@ -7016,6 +7037,7 @@ two have readers outside the tick:* GLEANER's salvage (the salvage wave,
 `RR_SIMVER` 39, 12.10.9: SCR's `rrpod.inc`) and MASTHEAD's sensor (the
 galaxy map's scan reach, 21.11: SCR's `rrgmap.inc`, `rrgal.scan_reach`) -
 MASTHEAD is still `UF_LATER`, never sold, so only its sale is withheld.
+*(2026-12-11: no longer - it is sold, 12.7.6.1.)*
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
@@ -19300,6 +19322,9 @@ names its slot and its effect - a mount (`w`), `plant +n`, `armour +n`,
 part sits in the hold. Swapping parts is the station's **PARTS** screen (a
 tab, 19.14), read-only in this phase and live in Phase 4b; buying is 4b's
 MARKET. Six starter parts are in the table (proposed).
+*(2026-12-11, built: FOUR parts are in the table - PLANT MK2, QUICK DRV,
+PLATING and SHIELD MK2, `rrship.PARTS` 1..4 - and the swap is OUTFIT's,
+on every part slot, 19.18.5.1.)*
 
 *As built (H2):* `derive` makes the 46-byte block. *(H2's note said the
 guest's derivation was not built; it is, since `9fc080b6f` (RR_ABI 66):)*
@@ -20595,7 +20620,9 @@ and the form's 137); R3D +561 in each of its four builds (the pod model
 The weapons plan's 3.3 and the owner's #2 of its section 10: a kill may
 drop one of its weapons, and SCEPTRE is a rare late drop. A kill's pod now
 carries the tier it died at - `tloot` is `LOOT_KILL | etier` (80h..87h; an
-eject's groups are 1..15, so bit 7 still says "a kill") - beside its hull's
+eject's groups are 1..15, so bit 7 still says "a kill"; *since `RR_SIMVER`
+58 a CIVIL ship's pod has bit 3, `LOOT_CIVIL`, too - 88h..8Fh - and its
+cargo is the civil table's, 22.15.8*) - beside its hull's
 model in `tsrc`, and what it holds stays a pure function of the pod, worked
 out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
 (tseed >> 5) & 31`,
@@ -23019,7 +23046,8 @@ its capacity, recorded as `EVT_REFIT`'s bytes 11 and 12 (17.8.1).
 
 **The slots** (`rrship.slot_list`): GUN, ALT, a row a UTILITY slot the
 class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
-upgrades, 11.2) and, in flight only, DRIVE and ARMOUR. A slot's row
+upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
+since 2026-12-11, 19.18.5.1)*. A slot's row
 (`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
 UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
@@ -23078,7 +23106,7 @@ n, 12.7.5); an instance fitted frees its entry; *since `RR_ABI` 88
 (19.18.11) the ROUNDS travel with the weapon: an instance brings them,
 the one swapped off keeps its own, and SELL and REMOVE head the form.* Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
 hold's load (`RRSL_PSTAT`). Parts (PLANT, DRIVE, ARMOUR, SHIELD) are not
-swapped in this wave.
+swapped in this wave. *(Superseded 2026-12-11: they are, 19.18.5.1.)*
 
 **Instances everywhere**: an UPGRADED INSTANCE in the hold is its bare
 item's row (`rrship.item`; STN's `st_item` copies it to `st_irec`), stack
@@ -23087,6 +23115,43 @@ entry); the spine's FENCE (19.7.2) admits item 240 + n with a count of 1
 whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
 (`80h` + its id). An instance EJECTED keeps its entry in its loot record's
 pod (H6's to resolve).
+
+##### 19.18.5.1 A PART fitted at OUTFIT (BUILT 2026-12-11, the owner's decision)
+
+The audit of 2026-12-11 (`docs/reports/REGULUS-UNWIRED-AUDIT-2026-12-11.md`)
+found PLATING and QUICK DRV shipped as items with no way onto a ship: the
+docked slot list stopped at SHIELD and PLANT, and OUTFIT's FIT section was
+built for mounts and utility slots only. The owner: they must be fittable.
+So, at a station as in flight, **`slot_list` is every slot** - GUN, ALT,
+the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - and the FORM of each of
+the four PART slots carries `FIT FROM THE HOLD` with a row a hold cell
+holding a part (`ITF_PART`) whose own slot is that one (`fit_cands`; STN's
+`st_ppok` against `st_slpart`). SHIELD and PLANT keep their UPGRADES rows
+above it; DRIVE and ARMOUR have none.
+
+- **The thing in a part slot** (`slot_thing`) is the fitted part's item
+  (`part_item`); a STOCK part (0) is nothing - no SELL or REMOVE row, and
+  the panel's comparison reads `NOW: NOTHING FITTED`.
+- **FIT** is the mount's rule: the fee (10% of the part's value, at least
+  25 CR), the part written into the slot (`RRSH_PARTS`), and **what was
+  there into THAT cell** - a non-stock part as its item; a STOCK part
+  leaves the cell empty. **REMOVE** puts the part in the hold, **SELL**
+  sells it at the station's price; either returns the slot to STOCK.
+- **The effect** is the derivation's (19.3): `rd_derive` already reads
+  slots 2..5 of the record, and STN re-derives after every take
+  (`RRSL_PSTAT`), so a fitted PLATING's armour and QUICK DRV's drive are
+  the flight's at the next leave. Nothing new reads them.
+- **The SHIP, PARTS and hold screens** show it through the paths they had:
+  the slot's row names the part, the hold's popup its item, the PARTS
+  pane its effects.
+- **The talk's `fit` stays weapons and utilities** (20.13.1): no talk
+  installs a part, and the checker still refuses `give <part> n fit`.
+
+No layout moved (the record had the slots), so no `RR_ABI` or save
+version. STN +78 bytes of image (48185 -> 48263). `t_regulus_stn` takes
+FIT, REMOVE and SELL on the part slots against `rrship.outfit_take` and
+carries two red arms (the slot never written; every part offered to
+every part slot).
 
 #### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 72)
 
@@ -23885,6 +23950,22 @@ and TLK's two cargo loops became one (`st_tcgo`). The ART gains five icons
 (160 bytes); `REGULUS.O88` +432 bytes packed, the same 236 of 354 clusters
 on `regulus360.img`.
 
+#### 19.18.16.1 A station never buys at what it sells (the owner, 2026-12-11)
+
+The owner's rule: at one STATION, what it pays for an item is never what it
+asks for it. It holds by construction and nothing was changed to make it:
+a station's price for a unit is `item_price` (the value x the level and
+the item's variation, at least 1) and what it pays is `sell_price`, that
+price x 75 / 100 (`STN_NUM['sell']`; a TANKER's 50%), so a priced unit
+sells for at most three quarters of its price, and a price of 1 sells for
+0. Standing (24.10) moves the level both use, never one alone. The one
+multiplier above 100% is a RECYCLING YARD's 150% on SCRAP (19.18.12), and
+SCRAP is in no market's stock (`MKT_GOODS`), so no station both sells it
+and pays that for it. An encounter's below-price trade (a PRIESTHOLE's
+sale) is a talk's, not a station's, and is unchanged. `rrship.py
+--selfcheck` now compares the two over every tier, a yard, three standings
+and a seed sweep (a red arm: `sell` at 100 fails it 31,100 times).
+
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
@@ -24527,7 +24608,10 @@ source; the player is never asked:
   goes the HOLD way. A PART has no slot OUTFIT fits it into from the hold
   (19.18.6: SHIELD and PLANT take upgrades, not fits), so `--check`
   refuses `fit` on a part or a trade good, and on anything but `give` and
-  `room`.
+  `room`. *(2026-12-11: OUTFIT fits a part from the hold now, 19.18.5.1;
+  INSTALL is deliberately NOT extended to parts - a part slot always holds
+  something, STOCK at least, so an install would be a displacement, which
+  this rule exists to forbid - and the refusal stands.)*
 - **WHEN AN INSTALL TAKES EFFECT**: only DOCKED (`RRRN_DOCK` non-zero: the
   talk runs over the station screen - a background's story, a station's
   own talk). There the SHIP RECORD is ahead of the flight already, and an
@@ -27201,7 +27285,11 @@ or past 8: nothing recorded), and marks the segment's recording LOST
 a rare, player-made moment). In a Skirmish (no run) `SF_PROV` stays set
 and nothing reads it. No reputation is built and nothing reads the byte
 yet; a talk condition reading it (`ifcivf F`) would be its natural first
-reader and is not built.
+reader and is not built. *(2026-12-11: a civil KILL now costs standing,
+22.15.8, and sets the bit too - a ship killed in one blow was never
+provoked. `ifcivf` is still not built: it is a new talk condition code
+with its checker, guest dispatch and red arm, so it is left for the
+contraband and law work that will want it.)*
 
 #### 22.15.5 Placed: the TRAFFIC and the CONTACT sites (`si_civil`, `rrsite.arrive`)
 
@@ -27277,6 +27365,62 @@ view on phase 1, its zero turns, its motion, the envelope, every hit
 test) is a hostile's instruction for instruction, and its phase-2 seeker
 is skipped. So **a civil ship never costs more than a hostile**. The
 rows and the bytes are 22.16.4's.
+
+#### 22.15.8 A CIVIL SHIP KILLED: good loot, standing lost (`RR_SIMVER` 59, `RR_ABI` 161; the owner, 2026-12-11)
+
+The audit of 2026-12-11 found a civil kill indistinguishable from a
+raider's: the same pod, and nothing for its faction to remember. The
+owner: GOOD loot, and LESS standing with that ship's faction, once a kill.
+
+- **The pod** (`rrsim.kill_pod`, FLT): a kill's pod whose ship's `edisp`
+  has `SPAWN_CIVIL` carries **`LOOT_CIVIL` (08h)** in `tloot` beside
+  `LOOT_KILL | tier` (bit 3 was free: the tier is bits 0-2, an eject's
+  group never has bit 7, a fuel pod is 40h alone). `edisp` is the spawn's
+  and stays until the next spawn, so a civil ship killed before it was
+  provoked is still known civil.
+- **Its cargo** (`rrship.kill_cargo`, SCR's `nv_kcargo`, the scan's line
+  too): the drop is unchanged (a weapon or utility it carried, SCEPTRE);
+  else, for a civil pod, **`CIVIL_KILL_ITEMS[tseed & 7]`** - MEDICINE,
+  LUXURIES, MACHINES, CIRCUITS, MEDICINE, LUXURIES, BOOTLEG, MACHINES: a
+  trader's hold - with **`CIVIL_MORE` 1** unit more (a stack at most).
+  The guest's `rl_kitem` is 16 bytes, the raider's row then the civil
+  one. Both lists and the count are the knobs. Over the cargo alone a
+  civil pod is worth about three times a raider's (`t_regulus_drop`
+  holds it at more than twice).
+- **The standing** (NAV's `si_tick`, after the civil fact, 22.15.4;
+  `rrsite.civil_kill`): at a run's tick start with `EV_E_DEAD` in the
+  block's events (the tick it died: once a kill) and `SPAWN_CIVIL` in
+  `edisp`, the faction (`edisp & 15`, 1..6: 0 or past 6 nothing) has its
+  `RRRN_CIVF` bit set (22.15.4's fact - a one-blow kill was never
+  provoked), the segment's recording LOST (22.11), and its standing
+  (`RRRN_STAND`, 24.10) **less `CIVK_REP` 2, never below `CIVK_FLOOR` -7**
+  (`REP_BAR + 1`). **The floor is chosen so that a civil kill ALONE never
+  makes that faction's stations bar you**: 24.10 bars at `REP_BAR` -8 and
+  only `rep` (a talk's) and the fine move standing across that line; a
+  standing already at -7 or under is left where it is (a kill never
+  lifts it either). Repeated kills walk a faction down to -7 - its
+  prices up by 24.10's level (x 18/16 there), its encounters' fire at
+  -5..-7 hostile by the dice (23.16.2.1) - but its docks open.
+- **Where the player sees it**: NAV's message line says **`STANDING
+  DOWN`** (`rrsite.CIVK_NOTE`, the link's `RRSL_LOSS`, the line a breach's
+  loss uses) when the standing moved; the faction's stations then price
+  by it (24.10). Nothing is said when the standing was already at the
+  floor. The pod's cargo shows as any pod's (its scan line, the pick-up).
+- **Knobs**: `rrship.CIVIL_KILL_ITEMS`, `CIVIL_MORE`; `rrsite.CIVK_REP`,
+  `CIVK_FLOOR` (its selfcheck holds it at `REP_BAR + 1`), `CIVK_NOTE`
+  (under 20 bytes). Emitted as `rl_kitem`, `RL_LOOTCIV`, `RL_CIVMORE`
+  (`rrloadt.inc`) and `SI_CIVKREP`, `SI_CIVKFLR`, `si_s_civk`
+  (`rrsitet.inc`).
+- **Versions**: `RR_SIMVER` 59 (the pod's tloot is the tick's), every
+  `tests/regulus/*.rrc` regenerated (none kills a civil ship: one byte,
+  the version, moved in each); `RR_ABI` 161 (tloot's bit 3 between FLT and SCR, NAV's
+  standing write and line). The block's layout and REGULUS.SAV do not
+  move. Bytes: FLT +9 (image 23,831 -> 23,840), SCR +20 (25,865 ->
+  25,885), NAV +101 (33,147 -> 33,248). Tests: `t_regulus_drop` (the
+  guest's civil cargo against the reference, two red arms),
+  `t_regulus_site` (`civil_kills`: every faction, standings either side
+  of the floor, a non-civil kill and no kill; two red arms), `rrsite
+  --selfcheck`.
 
 ### 22.16 A SITE'S CONTENT TAKEN: SPENT at the take, not at the visit (`RR_ABI` 116; normative `rrsite.take_spent`, `rrship.work_take`)
 
@@ -30212,6 +30356,11 @@ shows the same board, so a board cannot be rerolled by docking.
   HOLD fire of a faction at -5..-7 turns HOSTILE by the dice, at <= `REP_BAR`
   always (23.16.2.1);
 - **`ifrep F N`** and the board's TRUSTED headers (`REP_TRUST` 4).
+
+Written, beside `rep F D` and `unbar`, by **a civil ship killed**
+(22.15.8, 2026-12-11: NAV's `si_tick`, `rrsite.civil_kill`): its faction
+less `CIVK_REP` 2, floored at `REP_BAR + 1` - the kill alone never bars
+that faction's stations; a standing already at or under the floor is left.
 `ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
 reader calls; the station core reads the byte itself (it carries no
 `rrmsnc.inc`).
@@ -30680,7 +30829,7 @@ nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
 | 2 | ODA | SALVAGER | 450 | SCRAP 4, EFFECTS 1 | - (the credits are her kit) |
 | 3 | MOREL | LANE PILOT | 300 | EFFECTS 1 | the jump tank a level up |
 | 4 | TALIA | DESERTER | 250 | FOOD 2, EFFECTS 1 | MANTLE fitted |
-| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD is `UF_LATER`, inert: the owner's call) |
+| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD was `UF_LATER` when this was set; sold since 2026-12-11, 12.7.6.1, and her kit is unchanged) |
 
 The figures are `rrship`'s, invented for the play test; this table is
 their summary and the generator is the authority. The pilot card's

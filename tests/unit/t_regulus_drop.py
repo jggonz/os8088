@@ -209,18 +209,23 @@ def fields(img, at, Q, quick=False):
     return bad
 
 
-def sweep(img, at):
+def sweep(img, at, civs=(0, R.LOOT_CIVIL)):
+    """(22.15.8: a CIVIL kill's pod, tloot's LOOT_CIVIL, too)"""
     bad = []
     models = sorted(R._MODEL_ROW) + [7]             # (7: no hull's model - the cargo)
     for m in models:
         for tier in range(8):
-            for ts in list(range(0, 2048, 23)) + list(range(2048, 65536, 251)) \
-                    + [31 << 5, (31 << 5) | 1024, 5 << 5, (2 << 10) | (1 << 5)]:   # (19.10.3.1: bits
-                # 10 up, the candidate - mod 3 where a utility is one)
-                it, n = R.kill_cargo(ts, R.LOOT_KILL | tier, m)
-                ax = run(img, at, ts, (m << 8) | R.LOOT_KILL | tier)
-                if (ax & 0xFF, ax >> 8) != (it, n):
-                    bad.append((m, tier, ts, (ax & 0xFF, ax >> 8), (it, n)))
+            for civ in civs:
+                if civ and m not in models[:2] + [7]:   # (the civil row is the
+                    continue                            # cargo's: three hulls)
+                for ts in list(range(0, 2048, 23)) + list(range(2048, 65536, 251)) \
+                        + [31 << 5, (31 << 5) | 1024, 5 << 5, (2 << 10) | (1 << 5)]:   # (19.10.3.1:
+                    # bits 10 up, the candidate - mod 3 where a utility is one)
+                    tl = R.LOOT_KILL | civ | tier
+                    it, n = R.kill_cargo(ts, tl, m)
+                    ax = run(img, at, ts, (m << 8) | tl)
+                    if (ax & 0xFF, ax >> 8) != (it, n):
+                        bad.append((m, tier, civ, ts, (ax & 0xFF, ax >> 8), (it, n)))
     return bad
 
 
@@ -234,6 +239,25 @@ def main():
     if bad:
         FAILS.append("SCR's drop differs from rrship.kill_cargo: %d cases, the first %r"
                      % (len(bad), bad[:3]))
+    # (22.15.8) A CIVIL KILL's cargo is GOOD loot: worth more on the mean
+    # than a raider's, and the guest's civil row blinded parts the sweep
+    def worth(tl):
+        return sum(R.ITEMS[i]['value'] * n for i, n in (R.kill_cargo(ts, tl, 7) for ts in range(2048)))
+    if not worth(R.LOOT_KILL | R.LOOT_CIVIL) > 2 * worth(R.LOOT_KILL):
+        FAILS.append("a civil kill's cargo is not worth twice a raider's (%d, %d)"
+                     % (worth(R.LOOT_KILL | R.LOOT_CIVIL), worth(R.LOOT_KILL)))
+    red = bytearray(img)
+    ki = label("rl_kitem")
+    red[ki + 8:ki + 16] = red[ki:ki + 8]             # RED ARM: the civil row the raider's
+    if not sweep(bytes(red), at, (R.LOOT_CIVIL,)):
+        FAILS.append("red arm: with rl_kitem's civil row the raider's the guest still equals the reference")
+    keep = R.CIVIL_MORE
+    R.CIVIL_MORE = 0                                # RED ARM: the reference's count
+    try:
+        if not sweep(bytes(img), at, (R.LOOT_CIVIL,)):
+            FAILS.append("red arm: the reference with CIVIL_MORE 0 still equals the guest")
+    finally:
+        R.CIVIL_MORE = keep
     drops = sum(1 for ts in range(2048) if R.kill_drop(R._MODEL_ROW and 1, 5, ts))
     if not drops:
         FAILS.append("no pod drops a weapon: the sweep proves nothing")
@@ -330,7 +354,7 @@ def main():
     if FAILS:
         sys.exit(1)
     print("t_regulus_drop: ok - SCR's nv_kcargo equals rrship.kill_cargo for %d hulls x 8 "
-          "tiers, nv_pline equals rrship.pod_lines for every item and count, nv_flive "
+          "tiers, raider and civil (22.15.8), nv_pline equals rrship.pod_lines for every item and count, nv_flive "
           "rrship.field_lines, a fuel pod's nv_plive rrship.pod_lines, nv_hrng "
           "rrnav.here_range and nv_brnote rrship.breach_note; the red arms part"
           % len(R._MODEL_ROW))

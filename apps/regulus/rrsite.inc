@@ -789,6 +789,43 @@ si_tick:
 .pl:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
 .np:
+    test word [FS_events], FEV_E_DEAD   ; (22.15.8, the owner, 2026-12-11)
+    jz .nk                          ; A CIVIL SHIP KILLED, the tick it died
+    mov al, [FS_edisp]              ; (once): its faction (1..6) has its
+    test al, FSPAWN_CIVIL           ; CIVF bit (a one-blow kill was never
+    jz .nk                          ; provoked), the recording LOST, and
+    and ax, 15                      ; its STANDING less SI_CIVKREP, never
+    dec ax                          ; under SI_CIVKFLR (REP_BAR + 1: the
+    cmp al, 6                       ; kill alone never bars its stations; at
+    jae .nk                         ; or under it, unchanged) - said on
+    xchg bx, ax                     ; NAV's line (RRSL_LOSS). rrsite
+    mov cl, bl                      ; civil_kill
+    mov al, 1
+    shl al, cl
+    or [RN + RRRN_CIVF], al
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+    mov al, [RN + RRRN_STAND + bx]
+    cmp al, SI_CIVKFLR
+    jle .nk
+    sub al, SI_CIVKREP
+    cmp al, SI_CIVKFLR
+    jge .ks
+    mov al, SI_CIVKFLR
+.ks:
+    mov [RN + RRRN_STAND + bx], al
+    push ds
+    push es
+    push es
+    pop ds
+    mov es, [rr_ctx + RRC_SCENE]
+    mov si, si_s_civk
+    mov di, RRSL + RRSL_LOSS
+    mov cx, SI_S_CIVKN
+    cld
+    rep movsb
+    pop es
+    pop ds
+.nk:
     call .show
     mov bl, [RN + RRRN_NODE]        ; (17.12.1.4, RR_ABI 130) WHERE YOU HAVE
     xor bh, bh                      ; BEEN: HERE's bit in the run's node's

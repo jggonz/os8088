@@ -36,6 +36,7 @@ WHERE EACH THING COMES FROM (nothing is retyped here):
                       in the faction liveries (rrmodel.livery_map)
   tools/rrshipart.py  the hold outline the class's cells sit on
   tools/rricons.py    the item icons; tools/rrnrart.py NEW RUN's silhouettes
+  tools/rrsite.py     the civil kill's standing (CIVK_REP)
 
 Not the OS's guide pages (tools/os88guide.py, tools/guidelock.py): this is a
 design reference for one game, built on demand and never shipped.
@@ -64,6 +65,7 @@ import rricons as IC       # noqa: E402
 import rrnrart as NR       # noqa: E402
 import rrrender as R       # noqa: E402
 import rrtables as T       # noqa: E402
+import rrsite as SITE      # noqa: E402
 import rrshipart as SA     # noqa: E402
 
 DEFAULT_OUT = os.path.join(ROOT, "build", "regulus-guide.html")
@@ -671,7 +673,7 @@ def util_card(uid, hide):
     d = SH.UTIL_DESC.get(uid)
     if d:
         out.append(gametext(" / ".join(x for x in d if x)))
-    notes = [n for b, n in ((SH.UF_LARGE, "LARGE hulls only"), (SH.UF_LATER, "LATER: not sold, inert when fitted"),
+    notes = [n for b, n in ((SH.UF_LARGE, "LARGE hulls only"), (SH.UF_LATER, "LATER: not sold"),
                             (SH.UF_ONCE, "ONCE: spent by its use"), (SH.UF_LOOT, "LOOT: never in a shop"))
              if u["flags"] & b]
     if notes:
@@ -724,7 +726,9 @@ def utils_section(hide):
         out.append(util_card(uid, hide))
     out.append('<h3 class="group" id="parts">3.2 Parts (%d)</h3>' % (SH.PART_N - 1))
     out.append("<p>A part fills one of the PLANT, DRIVE, ARMOUR and SHIELD slots (rrship.PARTS); 0 is the "
-               "class's stock. No station stocks parts (rrship.station_rec: goods, weapons, utilities). "
+               "class's stock. No station stocks parts (rrship.station_rec: goods, weapons, utilities); "
+               "talks give and sell them, and a station's OUTFIT FITS one from the hold into its own slot "
+               "(REGULUS-SPEC 19.18.5.1), the part it replaces to the hold. "
                "The game has no description text for parts.</p>")
     rows = []
     for pid in range(1, SH.PART_N):
@@ -745,10 +749,13 @@ def items_section(hide):
                "GOOD is an item with ITF_GOODS (a flag: what a talk's takecargo takes). The line is the station "
                "panel's (GOOD_DESC; the five goods more say, docked, MADE HERE or WANTED HERE). Markets stock %s, "
                "each by a draw (STN_NUM goods %d/256); a kill's pod holds one of KILL_ITEMS (%s) when it drops no "
-               "weapon. The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
+               "weapon - a CIVIL ship's one of CIVIL_KILL_ITEMS (%s), %d unit(s) more, and its faction's "
+               "standing %d less, never to its stations' bar (REGULUS-SPEC 22.15.8). The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
                "station makes one and %d%% over it where one is wanted.</p>"
                % (", ".join(SH.ITEMS[i]["name"] for i in SH.MKT_GOODS), SH.STN_NUM["goods"],
-                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS), SH.STN_NUM["g2bias"],
+                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS),
+                  ", ".join(SH.ITEMS[i]["name"] for i in SH.CIVIL_KILL_ITEMS), SH.CIVIL_MORE,
+                  SITE.CIVK_REP, SH.STN_NUM["g2bias"],
                   SH.STN_NUM["g2bias"]))
     import rrgal as G_
     kinds = {G_.M_STATION: "HIGHDOCK", G_.M_HUB: "trade hubs", G_.M_SPINDLE: "ports",

@@ -417,6 +417,8 @@ def fitted_case(rnd, k, parts, h, hd):
         arm[e] = (w, 0x11, 0x81 if RS.up_fits(w, 8) else 0,     # (and ROUNDS:
                   rnd.choice((0, 1, RS.WEAPONS[w]['rack'], 3 * RS.WEAPONS[w]['rack'] + 1)))   # RR_ABI 88)
         h[:], _ = RS.hold_put(h, mask, hd, RS.I_ARMOURY + e, 1)
+    if rnd.random() < 0.7:          # (19.18.5.1, 2026-12-11) a PART in the
+        h[:], _ = RS.hold_put(h, mask, hd, RS.part_item(rnd.randrange(1, RS.PART_N)), 1)   # hold: FIT
     f = Fit(parts)
     f.upg, f.util, f.arm = tuple(upg), tuple(util), tuple(arm)
     # (REGULUS-SPEC 20.16) THE TALKS' LASTING COSTS on some: a tracker, a
@@ -1120,6 +1122,8 @@ def outfit(s, c, form, rnd):
             s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
             row = RS.outfit_sel(v, st, sl, f)
             KINDS[row[0]] = KINDS.get(row[0], 0) + 1
+            if sl in RS.SL_PART and row[0] in (RS.O_FIT, RS.O_REMOVE, RS.O_SELL):
+                PARTK[row[0]] = PARTK.get(row[0], 0) + 1    # (19.18.5.1: a PART slot)
             if row[0] == RS.O_FIT and RS.item(v['hold'][row[1]][0], v.get('arm')).get('rounds'):
                 KINDS['rounds'] = KINDS.get('rounds', 0) + 1
             s.key("enter")
@@ -1155,6 +1159,7 @@ def outfit(s, c, form, rnd):
 OUTFITS = [0]
 BOUGHT = [0]
 KINDS = {}
+PARTK = {}           # a part slot's FIT, REMOVE and SELL takes (19.18.5.1)
 
 
 def market(s, c, form, rnd):
@@ -2028,6 +2033,10 @@ def main():
              KINDS.get('rounds', 0), KINDS.get(RS.O_UP, 0)))
     check(KINDS.get(RS.O_SELL, 0) > 10 and KINDS.get(RS.O_REMOVE, 0) > 10 and KINDS.get('rounds', 0) > 5,
           "OUTFIT's SELL, REMOVE and a fit with rounds too rarely taken to say anything")
+    print("t_regulus_stn: OUTFIT's PART slots (19.18.5.1): %d FIT, %d REMOVE, %d SELL"
+          % (PARTK.get(RS.O_FIT, 0), PARTK.get(RS.O_REMOVE, 0), PARTK.get(RS.O_SELL, 0)))
+    check(PARTK.get(RS.O_FIT, 0) > 5 and PARTK.get(RS.O_REMOVE, 0) + PARTK.get(RS.O_SELL, 0) > 5,
+          "a part fitted, removed or sold at OUTFIT too rarely to say anything")
     print("t_regulus_stn: REFUEL's page %d times, %d purchases, %d with jump fuel's stock taken"
           % tuple(REFUELS))
     print("t_regulus_stn: the inventory's popup %d times, %d closes put back every byte" % tuple(POPUPS))
@@ -2084,6 +2093,14 @@ def main():
         lambda s: [refuel(s, c, "lo", random.Random(11 + i)) for i, c in enumerate(cs * 3)])
     red(img, lst, "a fit that mints rounds (the rack's kept in the reserve too)", r"sub dx, ax", "st_ftake",
         lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    # (19.18.5.1, 2026-12-11) a PART fitted at OUTFIT: the slot never
+    # written, and every part offered to every part slot
+    red(img, lst, "a part fitted that never reaches its slot", r"mov \[es:SHIP \+ RRSH_PARTS \+ bx\], cl",
+        "st_fit1", lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "a part offered to another slot's part", r"call st_ppok", "st_frows",
+        lambda b: b"\x38\xC0\x90",       # cmp al, al: ZF, every part a candidate
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
     red(img, lst, "a weapon bought without its first rack", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si \+ RRARM_ROUNDS\], ax",
         "st_hput1", lambda b: b"\x90" * len(b),

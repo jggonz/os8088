@@ -1299,8 +1299,8 @@ st_slups:
     clc
     ret
 
-; st_thing - AL = a slot: CF=1 nothing fitted (or not a mount or utility
-; slot); else its THING as an item would be in the hold (rrship.slot_thing):
+; st_thing - AL = a slot: CF=1 nothing fitted (a STOCK part included);
+; else its THING as an item would be in the hold (rrship.slot_thing):
 ; [st_thit] the bare item, [st_thup] the upgrades, [st_thrnd] the rounds (a
 ; mount's rack and its reserve). Clobbers AX BX CX DX SI ES
 st_thing:
@@ -1328,16 +1328,26 @@ st_thing:
     ret
 .u:
     cmp al, SL_UT2
-    ja .no
+    ja .p
     sub al, SL_UT1
     call st_ufit
     or al, al
     jz .no
     add al, STN_NIU0
+.t:
     mov [st_thit], al
     mov word [st_thup], 0
     clc
     ret
+.p:                             ; (2026-12-11, 19.18.5.1) a PART slot: its
+    call st_pslot               ; part, bare (STOCK is no thing)
+    mov al, [es:SHIP + RRSH_PARTS + bx]
+    or al, al
+    jz .no
+    cmp al, STN_NPART
+    jae .no
+    add al, STN_NIP0
+    jmp short .t
 .no:
     stc
 .x:
@@ -1437,6 +1447,8 @@ st_flegal:
     stc
     ret
 .fu:
+    cmp byte [st_fcode], SL_UT2 ; (2026-12-11) a PART: its own slot's
+    ja .ok                      ; (st_ppok), no rule
     mov bl, [st_fwid]           ; a UTILITY: a PANNIER's room in the hull
     cmp bl, STN_NUPANNIER       ; (19.4.1: STNC_PMASK 0 - the WREN, PILGRIM,
     jne .fl                     ; ATLAS),
@@ -1587,7 +1599,8 @@ st_fup1:
 ; (rrship.slot_fit): an instance's entry freed; the slot's old thing as it
 ; goes into a cell (st_thput: an instance with its upgrades or rounds, else
 ; bare; AX 0 for none); a mount's weapon, upgrades and ROUNDS - the rack
-; first, to the fit's, the rest its reserve - or a utility slot's utility
+; first, to the fit's, the rest its reserve - a utility slot's utility, or
+; a part slot's part (2026-12-11)
 ; -> AX the old one's cell word. OUTFIT's FIT (st_ftake) and a talk's
 ; INSTALL (st_tinst, REGULUS-SPEC 20.13.1). ES = STATE, clobbers BX CX DX SI
 st_fit1:
@@ -1629,7 +1642,14 @@ st_fit1:
     mov [es:SHIP + RRSH_RSV + bx], dx
     jmp short .f3
 .fu:
+    cmp bl, SL_UT2
+    ja .fp
     mov [es:SHIP + RRSH_UTIL + bx - SL_UT1], cl
+    jmp short .f3
+.fp:                            ; (2026-12-11) a PART slot's part
+    mov al, bl
+    call st_pslot
+    mov [es:SHIP + RRSH_PARTS + bx], cl
 .f3:
     pop ax
     ret

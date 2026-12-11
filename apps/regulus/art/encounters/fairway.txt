@@ -160,6 +160,7 @@ who none
 title A QUIET FREIGHTER
 text THE BRIDGE IS TIDY. THE NAV CORE STILL HOLDS ITS CHARTS.
 choice COPY THE CHARTS : canlearn stats+prices near 2; learn stats+prices near 2 -> HOLD
+choice UNBOLT THE MASTHEAD : room MASTHEAD 1; give MASTHEAD 1 -> HOLD
 choice ON TO THE HOLD -> HOLD
 
 node HOLD

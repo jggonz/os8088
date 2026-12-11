@@ -292,10 +292,11 @@ UM_NAMES = ('PASSIVE', 'AUTO', 'ACTIVE', 'TOGGLE', 'HELD')
 (UT_NONE, UT_MANTLE, UT_PORTCULLIS, UT_COURSER, UT_FETCH, UT_THISTLE, UT_TUSK, UT_GOVERNOR,
  UT_REPRIEVE) = range(9)
 UF_LARGE = 0x01         # the large hulls only (THISTLE: PILGRIM and ATLAS)
-UF_LATER = 0x02         # not sold until its phase lands (MASTHEAD; GLEANER's,
-                        # salvage, landed at RR_SIMVER 39). Only the SALE is
-                        # withheld: MASTHEAD's sensor IS read once fitted (the
-                        # galaxy map's scan reach, REGULUS-SPEC 21.11)
+UF_LATER = 0x02         # not sold until its phase lands (none now: GLEANER's,
+                        # salvage, landed at RR_SIMVER 39; MASTHEAD's, the
+                        # galaxy map's scan reach (REGULUS-SPEC 21.11), was
+                        # lifted 2026-12-11, the owner's - its sensor was
+                        # read all along and fifteen talk lines reward it)
 UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
 UF_LOOT = 0x08          # never in a shop
 
@@ -323,7 +324,7 @@ UTILITIES = [
     _u('TUSK', 'TSK', UM_PASSIVE, UT_TUSK, SZ_M, 8, 1100, flags=UF_LOOT, ram=30),
     _u('SQUIRE', 'SQR', UM_PASSIVE, UT_NONE, SZ_M, 2, 1100, area=12),
     _u('REPRIEVE', 'RPV', UM_AUTO, UT_REPRIEVE, SZ_M, 3, 2000, flags=UF_ONCE | UF_LOOT),
-    _u('MASTHEAD', 'MST', UM_PASSIVE, UT_NONE, SZ_L, 1, 700, flags=UF_LATER, sensor=1),
+    _u('MASTHEAD', 'MST', UM_PASSIVE, UT_NONE, SZ_L, 1, 700, tier=1, sensor=1),
 ]
 U_N = len(UTILITIES)
 (U_MANTLE, U_PORTCULLIS, U_GLEANER, U_PANNIER, U_PRIESTHOLE, U_WARHORN, U_HUSH, U_HAUBERK,
@@ -1266,7 +1267,7 @@ def util_terms(cls, utils=None):
     SALVAGE bonus /256 (the class's + GLEANER's 64, to 255: the salvage
     wave's), NAV's interception ODDS (WARHORN x5/4, HUSH x3/4: a fraction),
     PRIESTHOLE (a cell breach and scan skip: STN, SCR), the galaxy SENSOR
-    (+ MASTHEAD, the map's later phase). The STAT terms (HAUBERK, QUIVER,
+    (+ MASTHEAD: the galaxy map's scan reach, 21.11). The STAT terms (HAUBERK, QUIVER,
     SQUIRE) are derive's."""
     c = CLASSES[cls]
     us = util_ids(cls, utils)
@@ -1455,7 +1456,8 @@ assert not any(u in (U_HAUBERK, U_QUIVER, U_SQUIRE) for c in CLASSES for u in c[
 
 
 def utils_fitted(sh):
-    """The fitted UTILITIES' presence (their EFFECTS are a later wave): the
+    """The fitted UTILITIES' presence (their effects are util_terms' and the
+    derivation's - 12.7.12; this is only which are fitted): the
     class's slots, each its id - 0 (stock) the class's own, U_EMPTY none (0
     here), else the record's id - and 0 past the class's slots."""
     c = CLASSES[sh['cls']]
@@ -2636,6 +2638,16 @@ def eject_request(run, i, node):
 LOOT_KILL = 0x80
 LOOT_FUEL = S.LOOT_FUEL     # (19.10.7) a FUEL POD: tseed its units of sub fuel
 KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
+# (REGULUS-SPEC 22.15.8, the owner, 2026-12-11) A CIVIL SHIP'S KILL is GOOD
+# loot: its pod's tloot carries LOOT_CIVIL (FLT's kill_pod, the spawn's
+# SPAWN_CIVIL in edisp) and its cargo is out of CIVIL_KILL_ITEMS - a
+# trader's hold, not a raider's - with CIVIL_MORE units more (a stack at
+# most). The knobs: the table and the count. Standing pays for it (rrsite
+# civil_kill).
+LOOT_CIVIL = S.LOOT_CIVIL   # 0x08: a kill tloot's bit 3 (the tier is bits 0-2)
+CIVIL_KILL_ITEMS = (I_MEDICINE, I_LUXURIES, I_MACHINES, I_CIRCUITS,
+                    I_MEDICINE, I_LUXURIES, I_BOOTLEG, I_MACHINES)
+CIVIL_MORE = 1
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
@@ -2690,13 +2702,15 @@ def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
     """A kill's pod's cargo: the thing it drops when it drops one
     (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
     (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
-    3) units (a stack at most)."""
+    3) units (a stack at most); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
+    CIVIL_KILL_ITEMS[tseed & 7] and CIVIL_MORE units more."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
         if w:
             return w, 1
-    it = KILL_ITEMS[tseed & 7]
-    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
+    civ = tloot & LOOT_KILL and tloot & LOOT_CIVIL
+    it = (CIVIL_KILL_ITEMS if civ else KILL_ITEMS)[tseed & 7]
+    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3) + (CIVIL_MORE if civ else 0))
 
 
 def pod_stacks(run, tloot, tseed, tsrc=None):
@@ -3398,9 +3412,10 @@ def ship_detail(v, form='lo'):
 
 # THE SLOTS (REGULUS-SPEC 19.18.5): the PARTS tab's rows and OUTFIT's, a
 # code each - the two mounts, the utility slots the class has, the SHIELD
-# and the PLANT (the two parts that take upgrades), and in flight the DRIVE
-# and the ARMOUR (OUTFIT has nothing to do with them yet: parts are not
-# swapped in this wave)
+# and the PLANT (the two parts that take upgrades), the DRIVE and the
+# ARMOUR. (2026-12-11, the owner: parts are FITTED at OUTFIT - PLATING and
+# QUICK DRV were handed out and sold with no slot to go in - so the DRIVE
+# and the ARMOUR are OUTFIT's rows too, not the flight's alone)
 SL_GUN, SL_ALT, SL_UT1, SL_UT2, SL_SHIELD, SL_PLANT, SL_DRIVE, SL_ARMOUR = range(8)
 SL_LABEL = ('GUN', 'ALT', 'UTIL1', 'UTIL2', 'SHIELD', 'PLANT', 'DRIVE', 'ARMOUR')
 SL_PART = {SL_SHIELD: PS_SHIELD, SL_PLANT: PS_PLANT, SL_DRIVE: PS_DRIVE, SL_ARMOUR: PS_ARMOUR}
@@ -3410,9 +3425,11 @@ SL_N = 8
 
 
 def slot_list(v, station=False):
+    """The slots by code; `station` is kept for its callers - OUTFIT has the
+    flight's eight since parts are fitted (2026-12-11)."""
     c = CLASSES[v['cls']]
-    L = [SL_GUN, SL_ALT] + [SL_UT1 + k for k in range(c['uslots'])] + [SL_SHIELD, SL_PLANT]
-    return L if station else L + [SL_DRIVE, SL_ARMOUR]
+    return ([SL_GUN, SL_ALT] + [SL_UT1 + k for k in range(c['uslots'])]
+            + [SL_SHIELD, SL_PLANT, SL_DRIVE, SL_ARMOUR])
 
 
 def up_clean(sl, ups):
@@ -4496,8 +4513,9 @@ def _grade(ups, stat):
 
 def fit_cands(v, sl):
     """The hold's cells holding what fits a slot's KIND (a weapon for a
-    mount, a utility for a utility slot), index order; an instance a weapon
-    or a part by its entry."""
+    mount, a utility for a utility slot, a PART whose own slot this is for
+    a part slot - 2026-12-11), index order; an instance a weapon or a part
+    by its entry."""
     out = []
     for i, (it, n) in enumerate(v['hold']):
         if not it:
@@ -4506,6 +4524,8 @@ def fit_cands(v, sl):
         if sl in (SL_GUN, SL_ALT) and x['flags'] & ITF_WEAPON:
             out.append(i)
         elif sl in (SL_UT1, SL_UT2) and x['flags'] & ITF_UTIL:
+            out.append(i)
+        elif sl in SL_PART and x['flags'] & ITF_PART and PARTS[x['part']]['slot'] == SL_PART[sl]:
             out.append(i)
     return out
 
@@ -4520,9 +4540,8 @@ def outfit_rows(v, st, sl):
     stats, _ = _ups_of(v, sl)
     if stats:
         L += [(O_HEADUP, 0)] + [(O_UP, x) for x in stats]
-    if sl in (SL_GUN, SL_ALT, SL_UT1, SL_UT2):
-        c = fit_cands(v, sl)
-        L += [(O_HEADFIT, 0)] + ([(O_FIT, i) for i in c] or [(O_NONE, 0)])
+    c = fit_cands(v, sl)                # (every slot: a part slot its parts, 2026-12-11)
+    L += [(O_HEADFIT, 0)] + ([(O_FIT, i) for i in c] or [(O_NONE, 0)])
     return L
 
 
@@ -4560,7 +4579,8 @@ def slot_thing(v, sl):
     if sl in (SL_UT1, SL_UT2):
         u = util_now(v, sl - SL_UT1)
         return (util_item(u), (0, 0), 0) if u else None
-    return None
+    pid = v['ship']['parts'][SL_PART[sl]]  # (2026-12-11) a PART slot: its part,
+    return (part_item(pid), (0, 0), 0) if 0 < pid < PART_N else None    # STOCK nothing
 
 
 def thing_price(st, th):
@@ -4596,12 +4616,15 @@ def thing_put(v, th):
 
 def slot_clear(sh, sl):
     """A slot emptied: a mount's weapon, upgrades, rack and reserve; a
-    utility slot's utility."""
+    utility slot's utility; a part slot back to its STOCK part (2026-12-11:
+    a hull is never without armour or a drive)."""
     if sl in (SL_GUN, SL_ALT):
         sh['parts'][sl] = W_EMPTY
         sh['upg'][2 * sl:2 * sl + 2] = [0, 0]
         sh['ammo'][sl] = 0
         sh['rsv'][sl] = 0
+    elif sl in SL_PART:
+        sh['parts'][SL_PART[sl]] = 0
     else:
         sh['util'][sl - SL_UT1] = U_EMPTY
 
@@ -4624,6 +4647,8 @@ def fit_why(v, sl, it):
         if not gauge_ok(k, [(wid, (0, 0), None), mount_now(v, 1 - sl)]):
             return 'ONE GAUGE WEAPON ONLY'
         return None
+    if sl in SL_PART:                   # (2026-12-11) a part: its own slot's
+        return None                     # (fit_cands), no other rule
     if UTILITIES[x['part']]['flags'] & UF_LARGE and not CLASSES[k]['large']:
         return 'LARGE HULLS ONLY'
     if x['part'] == U_PANNIER and not PANNIER_PMASK[k]:
@@ -4643,6 +4668,8 @@ def slot_fit(v, sl, part, ups, rounds):
         f = mount_now(v, sl)
         sh['ammo'][sl] = min(rounds, f[2])     # (the rack first, the rest
         sh['rsv'][sl] = rounds - sh['ammo'][sl]     # its reserve)
+    elif sl in SL_PART:                 # (2026-12-11) a part slot's part
+        sh['parts'][SL_PART[sl]] = part
     else:
         sh['util'][sl - SL_UT1] = part
 
@@ -4803,10 +4830,10 @@ def outfit_entry(v, st, sl, row):
         th = slot_thing(v, sl)
         need_arm = old is not None and (any(th[1]) or th[2])    # (its rounds too: 85)
         oldname = WEAPONS[old[0]]['name'] if old else None
-    else:
-        old = util_now(v, sl - SL_UT1)
+    else:                               # (a utility; a part - 2026-12-11: STOCK
+        th = slot_thing(v, sl)          # is no thing, so nothing goes to the hold)
         need_arm = False
-        oldname = UTILITIES[old]['name'] if old else None
+        oldname = ITEMS[th[0]]['name'] if th else None
     fee = fit_fee(v, st, it)
     if cr < fee:
         return False, 'NEED %dCR' % fee, None
@@ -5240,6 +5267,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             if nx['flags'] & ITF_WEAPON:
                 d, rt, _, _, _ = wstats(nx['part'], now[1])
                 rgt = 'DMG %d %s/S' % (d, _tenths(rt))
+            elif nx['flags'] & ITF_PART:    # (2026-12-11) a part fitted: its name alone
+                rgt = ''
             else:
                 rgt = UM_NAMES[UTILITIES[nx['part']]['mode']]
             nm = nx['name'] if len(nx['name']) + len(rgt) + 5 <= w else nx['label']
@@ -5720,7 +5749,8 @@ def emit_load(outdir):
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
          # (17.12.3) a pod scan's value of a unit, by the bare item
          'rl_ival: dw %s' % ', '.join(str(0 if it is None else it['value']) for it in ITEMS),
-         'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
+         'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS + CIVIL_KILL_ITEMS),
+         'RL_LOOTCIV equ %d' % LOOT_CIVIL, 'RL_CIVMORE equ %d' % CIVIL_MORE,   # (22.15.8)
          'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
          'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's
@@ -6399,6 +6429,25 @@ def selfcheck():
         b[a] = 0
         check(not run_ok(bytes(b), m_, SS_LIVE), 'the fence admits an instance with no entry')
         check(up_price(dict(level=100), 3) == 1000, 'an upgrade grade 3 is not 1000 CR at level 100')
+    # (REGULUS-SPEC 19.18.16.1, 2026-12-11) A STATION NEVER BUYS AN ITEM AT
+    # WHAT IT SELLS IT FOR: over many stations - every tier, a yard, every
+    # standing's price level - each stocked item's sell_price is below its
+    # item_price (the 75% rule; a yard's 150% is SCRAP's, never stocked)
+    import rrmsn as M_
+    check(I_SCRAP not in MKT_GOODS, 'a market stocks SCRAP: a yard would buy it at or above its price')
+    npr = 0
+    for seed in range(0, 0x10000, 997):
+        for tier in range(TIER_MAX + 1):
+            for nm in ('STATION', YARD_WORD.decode('latin-1') + ' X'):
+                st0 = station_rec(seed, seed % 7, tier, name=nm)
+                for sv in (-7, 0, 15):
+                    st = dict(st0, level=M_.price_level(st0['level'], sv))
+                    for it in st['stock']:
+                        b_, s_ = item_price(st, it), sell_price(st, it)
+                        npr += 1
+                        check(s_ < b_, '%s at %s (seed %d, tier %d, standing %d): sells %d, buys %d'
+                              % (ITEMS[it]['name'], nm, seed, tier, sv, b_, s_))
+    check(npr > 1000, 'too few prices compared to say anything about the 75%% rule (%d)' % npr)
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '
