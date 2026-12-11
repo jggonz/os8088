@@ -10,7 +10,7 @@
 # THE RECORDS:
 #   H  MISSION  type FETCH, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 14,
 #               IN-SYSTEM; offer MG49OFFER; V0 260
-#   S1 STEP     ARRIVE here, a PLANET/NEBULA/SUN, CIVIL member (a skip); MG49VOTER (MCARGO)
+#   S1 STEP     ARRIVE here, a PLANET/NEBULA/GATE, CIVIL member (a skip); MG49VOTER (MCARGO)
 #   S2 STEP     DOCK here; MG49COUNT
 #
 # ROUTE: here -> here DOCK: 1 system

@@ -9,7 +9,7 @@
 # THE RECORDS:
 #   H  MISSION  type SCAN, BOARD, FEDS' stations, tiers 0-4, weight 14, in-system;
 #               offer MG28OFFER; V0 230, V1 60 (the resident's allowance)
-#   S1 STEP     ARRIVE here, SITE model 18 (fallback SUN/PLANET/GATE); MG28BCN
+#   S1 STEP     ARRIVE here, SITE model 18 (fallback BEACON/GATE/PLANET); MG28BCN
 #
 # ROUTE (24.4.1.1, forward only): here (1 system)
 #

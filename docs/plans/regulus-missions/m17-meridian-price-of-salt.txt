@@ -9,7 +9,7 @@
 # THE RECORDS:
 #   H  MISSION  type SCAN, BOARD, MERIDIAN's stations, tiers 0-7, weight 12, limit 4,
 #               cross-system; offer MG17OFFER; V0 420
-#   S1 STEP     ARRIVE near 1, SITE model 18 (fallback SUN/PLANET/NEBULA); MG17BCN
+#   S1 STEP     ARRIVE near 1, SITE model 18 (fallback BEACON/GATE/PLANET); MG17BCN
 #   S2 STEP     DOCK here; MG17DESK
 #
 # ROUTE (24.4.1.1, forward only): near 1 (the beacon) -> here DOCK (the guild's desk, by charter): 2 systems

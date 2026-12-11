@@ -29824,6 +29824,18 @@ so a step on another node keeps its ordinal.
   candidate there (the step may wait at it).
   `rrmsn.py` has no resolution of its own (it is a function of the visited
   bits at that moment); the rows hold the guest's against 23.5's rules.
+  **ANY** (the fallback, a `mflags` 2 step, and a SITE step placed when
+  the table was full) is ANY POI **of the step's classes**, and only an
+  UNVISITED one: `ne_mfind` is asked only by `ne_entry` at a POI whose
+  bit is clear, and its ANY arm tests the POI's class against the step's
+  `ER_PLACES` - never another class, so a mask without SUN never fires at
+  the sun. A step resolved ANY because none of its classes was unvisited
+  then waits for an unvisited POI of them that the system no longer has
+  (a mission site, class SITE, only if its mask holds bit 9): it does not
+  fire in that system. *(2026-12-11, 24.14.4: the STAR is no default
+  class - every system has exactly one and a player rarely flies to it, so
+  a broad mask with SUN was resolved to the sun whenever the player had
+  been everywhere else.)*
 
 **24.4.5 MISSION SITES** (BUILT, `RR_ABI` 150; `rrmsn.Run.site_make`,
 `site_release`; the guest's `ms_snew`, `ms_sfree`). A step whose
@@ -30413,6 +30425,57 @@ unchanged (the eleven groups 1,785-3,833); `ENC_POOLE` 14; `ENC_MINMSN` /
 `ENC_MINENC` **10 / 66** (23.19.9's amended bound); `regulus360.img` 301
 -> **329 of 354** clusters (25 KB free; this share alone 315). The pack's
 part row is `OP_BIG` (23.17.7). BALANCE IS NOT SET.
+
+### 24.14.4 THE STAR IS NO DEFAULT PLACE (2026-12-11)
+
+The owner, in play: *"a lot of missions are sending me to the sun."* A
+step that is neither a DOCK nor a SITE resolves (24.4.4) to the system's
+UNVISITED POIs of its classes, `ML_TPOI` mod their count. Every system
+has exactly one sun (a census of 10,822 generated systems, 400 galaxies:
+planets 3.1 on average and at least one, gates 2.8, stations
+1.8, belts in 79%, nebulae 61%, wrecks 48%, beacons 39%, comets 27%), and
+a player rarely flies to it, so the longer the player had been in a
+system the likelier the sun became the pick - and when everything else
+was visited it was the only one. **49 of the 81 steps placed by class**
+(the regular missions' and 23.18's meeting missions'; no DOCK, no 25.4
+FIXED body) carried SUN, mostly in broad masks (SUN/PLANET/NEBULA, every
+place but a station) on text that never mentions the star.
+
+**Content only, no `RR_ABI` move.** Every such mask was re-read against
+its talk: SUN came off all but one, and each step took classes its job
+names - `rrenc._PCN` PLANET/NEBULA/GATE for a ship's rendezvous,
+`_PCG` BEACON/GATE/PLANET for a beacon site's fallback, `_PCJ`
+BELT/WRECK/PLANET for a hulk's, `_NOSTN` every place but a station and
+the star for a SHORT step's interception; a rig BELT/PLANET/COMET, a
+dead tanker WRECK/GATE/PLANET, a convoy marshal, a picket, a lane
+cutter, a crier GATE/PLANET. The one left is m67's blessing (THE
+LONGSHIP step 3, the SUN alone, "THE SUN'S BLESSING"). MG44CAMP's "THE
+BIG LIGHTS" became "WHERE THE SHIPS PASS". No route, scope, fight rule
+or reward moved, and no step became a MISSION SITE (24.4.5's eight
+records are shared with the talks' sites; none of the jobs needed a
+place of its own).
+
+**What a pick now finds** (a host estimate, the generator's own
+systems: the 10,822 systems, the player having visited the arrival gate and one
+station): every new mask has an unvisited candidate in 98.9-100% of
+systems (LOYALTY SURVEY step 2's GATE/NEBULA/BELT the lowest), and in
+97.5-100% with two planets visited as well; the old masks put the pick on
+the sun 12-42% of the time (63% for MARKET DAY's lampmaker, SUN/NEBULA/
+COMET), 16-63% with the two planets visited.
+
+**The build keeps it** (`rrmsn.sun_bad`, run by `rrenc.ship_pack`): of
+the class-placed steps at most `SUN_MAX_PCT` **5%** may carry SUN (1 of
+81 ships), and a step whose classes are the SUN ALONE must be named in
+`SUN_MEANT` (mission, step). `tests/unit/t_regulus_msn.py` puts SUN back
+on the 48 old masks and watches the pack refused.
+
+**Seen, not changed** (an engine matter, 24.4.4): an ANY step fires only
+at an UNVISITED POI of its classes, so m67's blessing does not fire in a
+system whose sun the player has already visited, and a step whose
+classes have no unvisited POI left when it resolves waits for good. The
+second was rare with SUN in the mask (the sun is almost never visited);
+with PLANET in nearly every mask it stays
+rare - 0-2.5% of systems in the estimate above.
 
 ### 24.15 Interfaces and versions
 

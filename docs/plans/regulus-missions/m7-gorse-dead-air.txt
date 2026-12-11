@@ -10,7 +10,7 @@
 #               weight 14, in-system; name "DEAD AIR"; offer MG7OFFER;
 #               V0 260 (pay), V1 120 (the log's copy)
 #   S1 STEP     ARRIVE, at once; WHERE here; a MISSION SITE, model 18 (the
-#               beacon); classes SUN, PLANET, BELT (24.4.5's fallback when
+#               beacon); classes BEACON, PLANET, BELT (24.4.5's fallback when
 #               the site table is full); talk MG7BCN
 #
 # OUTCOMES (ALIGN THE DISH: AWAKE 156 [+60 MASTHEAD], ARC 64 hurt 12%,

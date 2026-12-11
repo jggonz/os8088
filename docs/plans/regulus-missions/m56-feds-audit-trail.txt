@@ -11,7 +11,7 @@
 #   H  MISSION  type CHAIN, BOARD, FEDS' stations, tiers 0-7, weight 12,
 #               in-system; offer MG56OFFER; V0 320, V1 60
 #   S1 STEP     SITE here (a filing buoy, the beacon 18); MG56BUOY (the crate)
-#   S2 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL FEDS picket; MG56CLERK
+#   S2 STEP     ARRIVE here, ANY PLANET/NEBULA/GATE, CIVIL FEDS picket; MG56CLERK
 #   S3 STEP     SITE here (a filing barge, the wreck 21), BELT/WRECK/PLANET; MG56BARGE
 #   S4 STEP     DOCK here; MG56DESK
 #

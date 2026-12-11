@@ -435,7 +435,15 @@ ENC_TRAD, ENC_PATR, ENC_PROS = CORE[4:]
 # at most, the pay at the final step - so every DOCK that ends a
 # cross-system chain is `here`, a station of the system the work was in.
 _PC = lambda *ks: sum(1 << (k - 1) for k in ks)     # noqa: E731
-_NOSTN = PCM_PLACES & ~(1 << (N.K_STATION - 1))
+# THE PLACES A STEP MAY RESOLVE TO (24.4.4; 24.14.4, 2026-12-11): never the
+# STAR unless the step's text is about it. Every system has exactly one sun
+# and a player rarely flies to it, so once the arrival gate and a station
+# are visited the sun is often a broad mask's only unvisited candidate -
+# "a lot of missions are sending me to the sun". rrmsn.sun_bad caps the
+# share (SUN_MAX_PCT) and names the steps that mean it (SUN_MEANT).
+_NOSTN = PCM_PLACES & ~_PC(N.K_STATION, N.K_SUN)    # a SHORT step's: no station, no star
+_PCN = _PC(N.K_PLANET, N.K_NEBULA, N.K_GATE)        # a ship's rendezvous, nothing else there
+_PCG = _PC(N.K_BEACON, N.K_GATE, N.K_PLANET)        # a beacon's places (a SITE's fallback)
 MSNS = (
     dict(name="THE SPARE PUMP", type='DELIVER', givers=8, facs=1 << 1, tlo=0, thi=7, weight=16,
          limit=0, scope=0, offer='MG1OFFER', v0=220, steps=[
@@ -457,14 +465,13 @@ MSNS = (
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
          limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
              dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these when the site table is full)
+                  places=_PC(N.K_WRECK, N.K_GATE, N.K_PLANET)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
              dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION), sfac=1,
                   talk='MG5CUSTOMS'),
-             dict(kind=0, where='here', mflags=2 | 4,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_HOLD,
+             dict(kind=0, where='here', mflags=2 | 4, places=_PCN, spawn=SP_HOLD,
                   sfac=5, talk='MG5COLLECT', v0=150, atonce=True)]),
 )
 MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
@@ -488,7 +495,7 @@ MSNS2 = (
     dict(name="DEAD AIR", type='SCAN', givers=8, facs=1 << 1, tlo=0, thi=7, weight=14,
          limit=0, scope=0, offer='MG7OFFER', v0=260, v1=120, steps=[
              dict(kind=0, where='here', mflags=1, model=18, talk='MG7BCN', atonce=True,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_BELT))]),
+                  places=_PC(N.K_BEACON, N.K_PLANET, N.K_BELT))]),
     dict(name="CUTTER 9", type='FETCH', givers=8, facs=1 << 3, tlo=1, thi=7, weight=12,
          limit=5, scope=1, offer='MG8OFFER', v0=550, steps=[
              dict(kind=0, where='near 2', mflags=1, model=27, talk='MG8WRECK', atonce=True,
@@ -521,8 +528,7 @@ MSNS3 = (
          limit=0, scope=0, offer=None, v0=380, v1=120, steps=[
              dict(kind=_SHORT, where='here', places=_NOSTN, mflags=4, spawn=SP_HOLD, sfac=4,
                   talk='MG12CUST', atonce=True),
-             dict(kind=0, where='here', mflags=2 | 8,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_HOLD,
+             dict(kind=0, where='here', mflags=2 | 8, places=_PCN, spawn=SP_HOLD,
                   sfac=3, talk='MG12BUYER', atonce=True)]),
     dict(name="THE LONG TABLE", type='CHAIN', givers=8, facs=1 << 5, tlo=1, thi=7, weight=10,
          limit=6, scope=1, offer='MG13OFFER', v0=650, v1=200, steps=[
@@ -818,8 +824,7 @@ def msn_group(name):
 # the last step; the two fights KILL (24.6.1). A negative is a roll's
 # outcome of 32/256 at most (m18, m21, m23, m28), never a mission's only
 # road. BALANCE IS NOT SET - every V0 / V1 a placeholder on m1-m15's scale.
-_PCN = _PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)     # the places with nothing to do
-_PCJ = _PC(N.K_BELT, N.K_WRECK, N.K_PLANET)     # ...and a hulk's (24.4.5's fallback)
+_PCJ = _PC(N.K_BELT, N.K_WRECK, N.K_PLANET)     # a hulk's places (24.4.5's fallback)
 _DOCK = lambda talk, **k: dict(kind=0xFF, where='here', places=_PC(N.K_STATION),  # noqa: E731
                                talk=talk, **k)
 _SITE = lambda where, model, talk, places: dict(kind=0, where=where, mflags=1,  # noqa: E731
@@ -836,13 +841,13 @@ MSNS4 = (
                   ship=6, talk='MG16BUYER', atonce=True)]),
     dict(name="PRICE OF SALT", type='SCAN', givers=8, facs=1 << 0, tlo=0, thi=7, weight=12,
          limit=4, scope=1, offer='MG17OFFER', v0=420, steps=[
-             _SITE('near 1', 18, 'MG17BCN', _PCN), _DOCK('MG17DESK')]),
+             _SITE('near 1', 18, 'MG17BCN', _PCG), _DOCK('MG17DESK')]),
     dict(name="THE LOST LEDGER", type='FETCH', givers=8, facs=1 << 0, tlo=1, thi=7,
          weight=12, limit=5, scope=1, offer='MG18OFFER', v0=520, v1=120, steps=[
              _SITE('near 2', 50, 'MG18HULK', _PCJ), _DOCK('MG18DESK')]),
     dict(name="A GOOD OMEN", type='MEET', givers=0, facs=0, tlo=0, thi=7, weight=0,
          limit=0, scope=0, offer=None, v0=380, steps=[
-             _MEETS4('here', _PCN | _PC(N.K_GATE), 'MG19CARAV', ship=21)]),
+             _MEETS4('here', _PCN, 'MG19CARAV', ship=21)]),
     # SHAFT (GORSE CO)
     dict(name="CORE SAMPLES", type='FETCH', givers=8, facs=1 << 1, tlo=0, thi=5, weight=14,
          limit=0, scope=0, offer='MG20OFFER', v0=260, v1=3, steps=[
@@ -876,7 +881,7 @@ MSNS4 = (
     # BUREAU (THE FEDS)
     dict(name="THE CENSUS", type='SCAN', givers=8, facs=1 << 3, tlo=0, thi=4, weight=14,
          limit=0, scope=0, offer='MG28OFFER', v0=230, v1=60, steps=[
-             _SITE('here', 18, 'MG28BCN', _PC(N.K_SUN, N.K_PLANET, N.K_GATE))]),
+             _SITE('here', 18, 'MG28BCN', _PCG)]),
     dict(name="STAMP DUTY", type='DELIVER', givers=8, facs=1 << 3, tlo=0, thi=7, weight=14,
          limit=0, scope=0, offer='MG29OFFER', v0=260, steps=[    # (in-system since m55-m68)
              _DOCK('MG29DESK')]),
@@ -885,7 +890,7 @@ MSNS4 = (
              _SITE('near 1', 21, 'MG30BUOY', _PCJ), _DOCK('MG30DESK')]),
     dict(name="SAFE CONDUCT", type='MEET', givers=0, facs=0, tlo=0, thi=7, weight=0,
          limit=4, scope=1, offer=None, v0=400, v1=90, steps=[
-             _MEETS4('near 1', _PC(N.K_GATE, N.K_SUN, N.K_PLANET), 'MG31LINER',
+             _MEETS4('near 1', _PCN, 'MG31LINER',
                      sfac=FAC_FEDS, ship=20)]),
     # REWARDS (THE ORG)
     dict(name="MYSTERY SHOPPER", type='SCAN', givers=8, facs=1 << 4, tlo=0, thi=7,
@@ -916,7 +921,7 @@ MSNS4 = (
              _SITE('here', 19, 'MG38STONE', _PC(N.K_COMET, N.K_BELT, N.K_PLANET))]),
     dict(name="THE INVITATION", type='MEET', givers=8, facs=1 << 5, tlo=0, thi=7, weight=12,
          limit=0, scope=0, offer='MG39OFFER', v0=260, steps=[    # (in-system since m55-m68)
-             _MEETS4('here', _PCN | _PC(N.K_GATE), 'MG39GUEST', ship=2)]),
+             _MEETS4('here', _PCN, 'MG39GUEST', ship=2)]),
     dict(name="THE LOST HORN", type='FETCH', givers=0, facs=0, tlo=0, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, steps=[
              _SITE('near 1', 51, 'MG40HULK', _PC(N.K_BELT, N.K_WRECK, N.K_COMET)),
@@ -977,17 +982,18 @@ MSNS5A = (
              _SITE('here', 51, 'MG41BARGE', _PCJ)]),
     dict(name="THE BRASS SCALES", type='DELIVER', givers=8, facs=_MER, tlo=0, thi=7,
          weight=14, limit=0, scope=0, offer='MG42OFFER', v0=280, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_SUN), 'MG42TRADER', 6), _DOCK('MG42DESK')]),
+             _MEETH(_PC(N.K_PLANET, N.K_GATE), 'MG42TRADER', 6), _DOCK('MG42DESK')]),
     dict(name="THE CONSIGNMENT", type='DELIVER', givers=8, facs=_MER, tlo=0, thi=7,
          weight=12, limit=5, scope=1, offer='MG43OFFER', v0=440, steps=[
              dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION),
                   sfac=FAC_MERIDIAN, talk='MG43DESK')]),
     dict(name="MARKET DAY", type='CHAIN', givers=8, facs=_MER, tlo=0, thi=6, weight=12,
          limit=0, scope=0, offer='MG44OFFER', v0=520, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_SUN), 'MG44FARM', 7),
+             _MEETH(_PC(N.K_PLANET, N.K_GATE), 'MG44FARM', 7),
              _MEETH(_PC(N.K_BELT, N.K_PLANET, N.K_COMET), 'MG44MINER', 17, sfac=FAC_GORSE),
-             _MEETH(_PC(N.K_COMET, N.K_NEBULA, N.K_SUN), 'MG44CAMP', 18, sfac=0),
-             _MEETH(_PC(N.K_GATE, N.K_SUN, N.K_PLANET), 'MG44CRIER', 9),
+             _MEETH(_PC(N.K_COMET, N.K_NEBULA, N.K_PLANET, N.K_WRECK), 'MG44CAMP', 18,
+                    sfac=0),
+             _MEETH(_PC(N.K_GATE, N.K_PLANET), 'MG44CRIER', 9),
              _DOCK('MG44STALL')]),
     # STRATA (GORSE CO)
     dict(name="THE DRILL BIT", type='DELIVER', givers=8, facs=_GOR, tlo=0, thi=7, weight=14,
@@ -995,7 +1001,7 @@ MSNS5A = (
              _MEETH(_PC(N.K_BELT, N.K_PLANET, N.K_COMET), 'MG45RIG', 17)]),
     dict(name="THE SAFETY DRILL", type='CHAIN', givers=8, facs=_GOR, tlo=0, thi=7,
          weight=14, limit=0, scope=0, offer='MG46OFFER', v0=300, steps=[
-             _MEETH(_PC(N.K_BELT, N.K_PLANET, N.K_SUN), 'MG46RIG', 17), _DOCK('MG46DESK')]),
+             _MEETH(_PC(N.K_BELT, N.K_PLANET, N.K_COMET), 'MG46RIG', 17), _DOCK('MG46DESK')]),
     dict(name="THE ASSAY", type='DELIVER', givers=8, facs=_GOR, tlo=0, thi=7, weight=12,
          limit=5, scope=1, offer='MG47OFFER', v0=420, steps=[
              dict(kind=0xFF, where='faction GORSE', places=_PC(N.K_STATION), sfac=FAC_GORSE,
@@ -1003,32 +1009,32 @@ MSNS5A = (
     # CHAPEL (SCALLYWAGS)
     dict(name="THE RAFFLE PRIZE", type='DELIVER', givers=8, facs=_SCW, tlo=0, thi=7,
          weight=14, limit=0, scope=0, offer='MG48OFFER', v0=220, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_SUN), 'MG48WINNER', 14, sfac=FAC_SCW)]),
+             _MEETH(_PCN, 'MG48WINNER', 14, sfac=FAC_SCW)]),
     dict(name="THE BALLOT BOX", type='FETCH', givers=8, facs=_SCW, tlo=0, thi=7, weight=14,
          limit=0, scope=0, offer='MG49OFFER', v0=260, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_NEBULA, N.K_SUN), 'MG49VOTER', 18, sfac=FAC_SCW),
+             _MEETH(_PCN, 'MG49VOTER', 18, sfac=FAC_SCW),
              _DOCK('MG49COUNT')]),
     dict(name="SOLIDARITY RUN", type='CHAIN', givers=8, facs=_SCW, tlo=1, thi=7, weight=10,
          limit=5, scope=1, offer='MG50OFFER', v0=680, steps=[
-             _MEETH(_PC(N.K_GATE, N.K_SUN), 'MG50MARSHAL', 18, sfac=FAC_SCW),
+             _MEETH(_PC(N.K_GATE, N.K_PLANET), 'MG50MARSHAL', 18, sfac=FAC_SCW),
              dict(kind=_SHORT, where='near 1', places=_NOSTN, mflags=4, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG50MUSCLE', atonce=True),
-             _MEETH(_PC(N.K_PLANET, N.K_SUN), 'MG50CAMP', 14, sfac=FAC_SCW),
+             _MEETH(_PC(N.K_PLANET, N.K_BELT, N.K_WRECK), 'MG50CAMP', 14, sfac=FAC_SCW),
              _DOCK('MG50BRANCH')]),
     # FAIRWAY (all three: one short in-system job each)
     dict(name="THE FORTUNE", type='MEET', givers=8, facs=_MER, tlo=0, thi=7, weight=12,
          limit=0, scope=0, offer='MG51OFFER', v0=200, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_SUN, N.K_NEBULA), 'MG51PILOT', 6)]),
+             _MEETH(_PCN, 'MG51PILOT', 6)]),
     dict(name="THE LOST HELMET", type='FETCH', givers=8, facs=_GOR, tlo=0, thi=7, weight=12,
          limit=0, scope=0, offer='MG52OFFER', v0=200, steps=[
              _SITE('here', 19, 'MG52HAT', _PC(N.K_BELT, N.K_COMET, N.K_PLANET))]),
     dict(name="THE TEA URN", type='DELIVER', givers=8, facs=_SCW, tlo=0, thi=7, weight=12,
          limit=0, scope=0, offer='MG53OFFER', v0=220, steps=[
-             _MEETH(_PC(N.K_PLANET, N.K_SUN, N.K_GATE), 'MG53PICKET', 14, sfac=FAC_SCW)]),
+             _MEETH(_PC(N.K_PLANET, N.K_GATE), 'MG53PICKET', 14, sfac=FAC_SCW)]),
     # WAYPOST (GORSE CO)
     dict(name="THE SURVEY LINE", type='SCAN', givers=8, facs=_GOR, tlo=0, thi=7, weight=12,
          limit=4, scope=1, offer='MG54OFFER', v0=440, steps=[
-             _SITE('near 1', 18, 'MG54BCN', _PCN), _DOCK('MG54DESK')]),
+             _SITE('near 1', 18, 'MG54BCN', _PCG), _DOCK('MG54DESK')]),
 )
 GOOD5A = {
     'BAZAAR': (
@@ -1091,7 +1097,6 @@ MSN_GROUPS = MSN_GROUPS + MSN_SETS5A
 # the group's `msns`, so each is its group's last). The two fights (m59,
 # m66) are KILL steps (24.6.1) with a peaceful roll beside each. BALANCE IS
 # NOT SET - every V0 / V1 a placeholder.
-_PCG = _PC(N.K_SUN, N.K_PLANET, N.K_GATE)       # a beacon's places
 _ANYAT = lambda places, talk: dict(kind=0, where='here', mflags=2, places=places,  # noqa: E731
                                    talk=talk, atonce=True)      # an ARRIVE, nobody there
 MSNS5B = (
@@ -1107,7 +1112,7 @@ MSNS5B = (
              _DOCK('MG56DESK')]),
     dict(name="FORM 7B", type='DELIVER', givers=8, facs=1 << 3, tlo=0, thi=7, weight=14,
          limit=0, scope=0, offer='MG57OFFER', v0=220, steps=[
-             _MEETS4('here', _PC(N.K_PLANET, N.K_SUN), 'MG57CUTTER', sfac=FAC_FEDS, ship=3)]),
+             _MEETS4('here', _PC(N.K_GATE, N.K_PLANET), 'MG57CUTTER', sfac=FAC_FEDS, ship=3)]),
     # CHECKPOINT (THE FEDS)
     dict(name="DIPLOMATIC BAG", type='DELIVER', givers=8, facs=1 << 3, tlo=0, thi=7,
          weight=12, limit=4, scope=1, offer='MG58OFFER', v0=440, steps=[
@@ -1122,7 +1127,7 @@ MSNS5B = (
     dict(name="LOYALTY SURVEY", type='SCAN', givers=8, facs=1 << 4, tlo=0, thi=7,
          weight=14, limit=0, scope=0, offer='MG60OFFER', v0=280, steps=[
              _MEETS4('here', _PC(N.K_PLANET), 'MG60ASK1', sfac=FAC_ORG, ship=10),
-             _MEETS4('here', _PC(N.K_SUN, N.K_NEBULA, N.K_GATE), 'MG60ASK2', sfac=FAC_ORG,
+             _MEETS4('here', _PC(N.K_GATE, N.K_NEBULA, N.K_BELT), 'MG60ASK2', sfac=FAC_ORG,
                      ship=9),
              _DOCK('MG60DESK')]),
     dict(name="THE WELCOME PACK", type='DELIVER', givers=8, facs=1 << 4, tlo=0, thi=7,
@@ -1138,7 +1143,7 @@ MSNS5B = (
              _MEETS4('near 1', _PC(N.K_PLANET, N.K_NEBULA), 'MG63WINNER', sfac=FAC_ORG,
                      ship=10),
              _SITE('here', 27, 'MG63YACHT', _PCJ),
-             _MEETS4('here', _PC(N.K_SUN, N.K_GATE), 'MG63PHOTO', sfac=FAC_ORG, ship=8),
+             _MEETS4('here', _PCN, 'MG63PHOTO', sfac=FAC_ORG, ship=8),
              _DOCK('MG63DESK')]),
     # LONGHOUSE (THE KLANG)
     dict(name="CHILL THE MEAD", type='FETCH', givers=8, facs=1 << 5, tlo=0, thi=7, weight=14,
@@ -1146,7 +1151,7 @@ MSNS5B = (
              _ANYAT(_PC(N.K_COMET, N.K_BELT), 'MG64ICE'), _DOCK('MG64HALL')]),
     dict(name="DUEL OF SONGS", type='MEET', givers=8, facs=1 << 5, tlo=0, thi=7, weight=12,
          limit=4, scope=1, offer='MG65OFFER', v0=420, steps=[
-             _MEETS4('near 1', _PCN | _PC(N.K_GATE), 'MG65SKALD', sfac=FAC_KLANG, ship=2)]),
+             _MEETS4('near 1', _PCN, 'MG65SKALD', sfac=FAC_KLANG, ship=2)]),
     dict(name="THE CHALLENGE", type='HUNT', givers=8, facs=1 << 5, tlo=1, thi=7, weight=10,
          limit=0, scope=0, offer='MG66OFFER', v0=640, steps=[
              dict(kind=_SHORT, where='here', places=_NOSTN, mflags=4, spawn=SP_HOLD,
@@ -1252,8 +1257,7 @@ MSNS_TALIA = (
          weight=12, limit=5, scope=1, offer='MTALOFFER', v0=300, v1=120, steps=[
              dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
                   sfac=FAC_FEDS, talk='MTALCUT', atonce=True),
-             dict(kind=0, where='here', mflags=2,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_CIVIL,
+             dict(kind=0, where='here', mflags=2, places=_PCN, spawn=SP_CIVIL,
                   sfac=FAC_FEDS, talk='MTALIA', atonce=True, pilot=1)]),
 )
 MSNS_ISKRA = (
@@ -1261,8 +1265,7 @@ MSNS_ISKRA = (
          thi=7, weight=12, limit=5, scope=1, offer='MISKOFFER', v0=300, v1=120, steps=[
              dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
                   sfac=FAC_ORG, talk='MISKAGENT', atonce=True),
-             dict(kind=0, where='here', mflags=2,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_CIVIL,
+             dict(kind=0, where='here', mflags=2, places=_PCN, spawn=SP_CIVIL,
                   sfac=FAC_ORG, talk='MISKRA', atonce=True, pilot=1)]),
 )
 MEET_SETS = tuple(
@@ -1550,17 +1553,27 @@ def regular_groups(sets=SETS):
     return [sd for sd in sets if sd.get('msns') and not sd.get('meet') and 'endcard' not in sd]
 
 
+def placed_groups(sets=SETS):
+    """(24.14.4) the sets whose missions' steps are placed by CLASS: every
+    set with missions but 25.4's END MISSIONS (FIXED at REGULUS' bodies)"""
+    return [sd for sd in sets if sd.get('msns') and 'endcard' not in sd]
+
+
 def ship_pack(sets=SETS):
     """REGULUS.ENC as the build ships it: THE BASE SET first (23.15.1), then
     SETS, every chunk packed against the base. Deterministic: the same
     library, store talks and sets make the same bytes - and (20.16.4) no
     more than two talks of the corpus `pinch` - and (24.14.2) the regular
-    missions keep their IN-SYSTEM / CROSS-SYSTEM balance"""
+    missions keep their IN-SYSTEM / CROSS-SYSTEM balance - and (24.14.4) few
+    steps may resolve to the star"""
     corpus_pinch(sets)
     import rrmsn as M
     bad = M.scope_balance(regular_groups(sets))
     if bad:
         raise ValueError('the missions\' balance: %s' % '; '.join(bad))
+    bad = M.sun_bad(placed_groups(sets))
+    if bad:
+        raise ValueError('the missions\' places: %s' % '; '.join(bad))
     base = base_build()
     return pack_build([base_set(base)] + [build_set(sd, base=base)[0] for sd in sets])
 

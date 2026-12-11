@@ -525,6 +525,57 @@ def scope_balance(groups, pct=BALANCE_MIN_PCT, waived=BALANCE_WAIVED):
     return bad
 
 
+# ---------------------------------------------------------------- THE STAR IN A STEP'S PLACES (24.14.4)
+# The owner (2026-12-11): "a lot of missions are sending me to the sun". A
+# step that is neither a DOCK nor a SITE resolves (24.4.4) to the system's
+# UNVISITED POIs of its classes; every system has exactly one sun and a
+# player rarely flies to it, so once the arrival gate and a station are
+# visited the sun was often the only candidate of a broad mask - 49 of the
+# 81 non-DOCK steps of the regular and meeting missions carried SUN, on
+# text that never mentioned the star. Over every mission step that is not a
+# DOCK and not an END MISSION's FIXED body (25.4: those name REGULUS' own
+# bodies, the sphere among them), at most SUN_MAX_PCT may carry SUN, and a
+# step whose classes are the SUN ALONE must be named in SUN_MEANT (mission
+# name, step 1..6) - its text is about the star. The build (rrenc.py pack)
+# refuses a pack that breaks either.
+PC_SUN = 1 << 0                 # the SUN's place-class bit (rrnav.K_SUN - 1)
+PCM_CLASSES = (1 << 10) - 1     # every place class, open space excepted (rrenc.PCM_PLACES)
+SUN_MAX_PCT = 5                 # of those steps, carrying SUN at most (1 of 81 shipped)
+SUN_MEANT = (('THE LONGSHIP', 3),)  # m67's MG67BLESS: "THE SUN'S BLESSING"
+
+
+def sun_steps(groups):
+    """groups: the sets with missions (rrenc's set dicts, `msns`) -> (n, [(mission, step,
+    places)]): the steps placed by class (no DOCK, no FIXED) and those that carry SUN"""
+    n, sun, seen = 0, [], set()
+    for sd in groups:
+        for m in sd.get('msns', ()):
+            if id(m) in seen:
+                continue
+            seen.add(id(m))
+            for k, s in enumerate(m.get('steps', ())):
+                if s['kind'] == MS_DOCK or s.get('mflags', 0) & MF_FIXED:
+                    continue
+                n += 1
+                if s.get('places', 0) & PC_SUN:
+                    sun.append((m['name'], k + 1, s['places']))
+    return n, sun
+
+
+def sun_bad(groups, pct=SUN_MAX_PCT, meant=SUN_MEANT):
+    """(24.14.4) -> [problem]: more than `pct`% of the steps carry SUN, or a
+    step's classes are the SUN alone and it is not in `meant`"""
+    n, sun = sun_steps(groups)
+    bad = []
+    if n and len(sun) * 100 > pct * n:
+        bad.append('%d of %d steps may resolve to the SUN (%d%%), over the %d%% cap (24.14.4): %s'
+                   % (len(sun), n, len(sun) * 100 // n, pct,
+                      ', '.join('%s %d' % (nm, k) for nm, k, _ in sun)))
+    bad += ['%s: step %d: the SUN alone, not in SUN_MEANT (24.14.4)' % (nm, k)
+            for nm, k, p in sun if (p & PCM_CLASSES) == PC_SUN and (nm, k) not in meant]
+    return bad
+
+
 # ---------------------------------------------------------------- the RUN'S STATE (24.3)
 MSN_BYTES = 80
 LOG_N, ML_SIZE, PLAYER_N = 7, 10, 6
@@ -1473,6 +1524,21 @@ def selfcheck():
     _expect_bad(lambda: scope_balance([grp(1, 0, 0), grp(2, 1)], 40, ()),
                 'a faction with no IN-SYSTEM mission')
     assert scope_balance([grp(1, 0, 0, 1), grp(5, 1)], 40, ('ORG',)) == []
+    # (24.14.4) THE STAR: at most SUN_MAX_PCT of the class-placed steps carry
+    # SUN; the SUN alone only where SUN_MEANT says so. DOCKs and FIXED steps
+    # are not counted. RED ARMS: a broad mask with SUN on too many steps, an
+    # unnamed SUN-only step
+    sg = lambda *pl, nm='A': [dict(msns=[dict(name=nm, steps=[  # noqa: E731
+        dict(kind=0, places=p) for p in pl])])]
+    assert sun_steps(sg(2, 0x23, 2) + [dict(msns=[dict(name='B', steps=[
+        dict(kind=MS_DOCK, places=PC_STATION), dict(kind=0, places=1, mflags=MF_FIXED)])])]) \
+        == (3, [('A', 2, 0x23)])
+    assert sun_bad(sg(*([2] * 19 + [0x23])), 5, ()) == []
+    _expect_bad(lambda: sun_bad(sg(*([2] * 18 + [0x23, 0x17])), 5, ()),
+                'two steps of twenty carrying SUN, over a 5% cap')
+    assert sun_bad(sg(*([2] * 19 + [1])), 5, (('A', 20),)) == []
+    _expect_bad(lambda: sun_bad(sg(*([2] * 19 + [1])), 5, ()),
+                'a step at the SUN alone, not in SUN_MEANT')
     # (25.5) THE END MISSIONS: every pilot's keeps the rules, on its own path
     # through REGULUS; RED ARMS - each rule broken once on VANCE's
     import rrenc
@@ -1546,8 +1612,8 @@ def selfcheck():
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
           'placement over 39 galaxies (forward, %d of %d backward; %d draws one lane from the '
           'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '
-          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the six END MISSIONS (ending at the sphere, every fight won, 25.8); %d red '
-          'arms' % (nb_, nb_ + nf, nfw, 17 + nred))
+          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the star\'s cap (24.14.4), the six END MISSIONS (ending at the sphere, every fight won, 25.8); %d red '
+          'arms' % (nb_, nb_ + nf, nfw, 19 + nred))
 
 
 def main():

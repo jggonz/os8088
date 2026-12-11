@@ -10,7 +10,7 @@
 #   E  ENCOUNTER MG27PITCH: ARRIVE at a PLANET/SUN, HOLD, SCALLYWAGS (a jalopy),
 #               weight 4; V0 220; `mission 4`
 #   H  MISSION  type MEET, no board, tiers 0-7, in-system; V0 220
-#   S1 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL new member (a skip); MG27NEW
+#   S1 STEP     ARRIVE here, ANY PLANET/NEBULA/GATE, CIVIL new member (a skip); MG27NEW
 #
 # ROUTE (24.4.1.1, forward only): here (1 system)
 #
