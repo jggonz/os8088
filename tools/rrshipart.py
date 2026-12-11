@@ -383,11 +383,20 @@ def prove_mask(cls, cells, adapter):
 # None where no CENTRE holds two (the class refuses a PANNIER: util_ok).
 #   class: (CENTRE lattice, the two cells (col, row))
 PANNIER = {
-    "WREN": None, "KITE": ((4, 2), ((2, 0), (1, 1))), "CORSAIR": ((4, 2), ((2, 0), (2, 1))),
+    "WREN": ((4, 2), ((3, 0), (3, 1))), "KITE": ((4, 2), ((2, 0), (1, 1))), "CORSAIR": ((4, 2), ((2, 0), (2, 1))),
     "MASTIFF": ((4, 2), ((3, 0), (3, 1))), "PILGRIM": None, "ATLAS": None,
     "LANTERN": ((4, 2), ((2, 0), (2, 1))), "MAGPIE": ((5, 3), ((4, 0), (4, 1))),
 }
 PANNIER_N = 2
+# The one exception to COVER_PICK for the two NEW cells, by class, with its
+# reason. The WREN's hull tapers aft of its 3x2 hold: the best pair, a fourth
+# column beside the hold, is 0.79/0.75 inside on CGA and planar16 (0.78/0.76
+# on Hercules) - a side pack slung against the hull, its corner over the
+# outline by a quarter - and the owner wants the starter to take a PANNIER.
+# The class's OWN cells keep COVER_PICK (0.86 and better at that placement).
+# PILGRIM and ATLAS have no exception: the ATLAS refuses (the owner), and the
+# PILGRIM's best pair is far outside its hull.
+PANNIER_COVER = {"WREN": 0.75}
 
 
 _LAY = {}
@@ -413,6 +422,8 @@ def pannier_cover(cls, cells, centre, extra, adapter):
     g = grid(adapter, centre, mr, pitch)
     if any(c not in g for c in list(cells) + list(extra)):
         return None
+    if min(coverage(mr, g[c]) for c in cells) < COVER_PICK:
+        return 0.0                          # the class's own cells keep the rule
     return min(coverage(mr, g[c]) for c in list(cells) + list(extra))
 
 
@@ -428,7 +439,7 @@ def pannier_search(cls, cells):
                 free = [(i, j) for j in range(R) for i in range(C) if (i, j) not in cells]
                 for pr in itertools.combinations(free, PANNIER_N):
                     cov = [pannier_cover(cls, cells, (C, R), pr, ad) for ad in AREA]
-                    if any(c is None or c < COVER_PICK for c in cov):
+                    if any(c is None or c < PANNIER_COVER.get(cls[0], COVER_PICK) for c in cov):
                         continue
                     key = (-min(cov), sorted(j * 8 + i for i, j in pr))
                     if best is None or key < best[0]:
@@ -743,6 +754,16 @@ def selfcheck():
     kite = ALL_CLASSES[1]
     if pannier_cover(kite, pick_mask(kite)[0], (4, 2), ((3, 1), (2, 1)), "cga") >= COVER_PICK:
         fails.append("red arm: a PANNIER cell off the KITE's hull was not refused")
+    # red arm: the WREN's PANNIER stands on its exception alone - at
+    # COVER_PICK the search refuses it, as it did before the exception
+    if set(PANNIER_COVER) != {"WREN"}:
+        fails.append("PANNIER_COVER is the WREN's exception alone: %s" % sorted(PANNIER_COVER))
+    saved = PANNIER_COVER.pop("WREN")
+    try:
+        if pannier_search(ALL_CLASSES[0], pick_mask(ALL_CLASSES[0])[0]) is not None:
+            fails.append("red arm: the WREN's PANNIER fits without its exception")
+    finally:
+        PANNIER_COVER["WREN"] = saved
     # red arm: a cell far outside the hull must be refused
     full = [(i, j) for j in range(4) for i in range(7)]
     if prove_mask(("KITE", "raider", (7, 4), 28, ""), full, "cga") is not None:

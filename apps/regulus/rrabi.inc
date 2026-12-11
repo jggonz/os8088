@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 161         ; the spine refuses a module built with another
+RR_ABI          equ 162         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -657,6 +657,10 @@ RR_ABI          equ 161         ; the spine refuses a module built with another
                                 ; nv_kcargo reads rl_kitem's second row);
                                 ; NAV's si_tick moves RRRN_STAND and says
                                 ; it in RRSL_LOSS
+                                ; 162: THE WREN'S PANNIER (REGULUS-SPEC
+                                ; 19.4.1): its two cells (3, 11) in STC's
+                                ; st_pnmask, SCR's rl_cpmask and the
+                                ; fence's mask; its hold grid 4 x 2
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

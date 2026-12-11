@@ -6467,7 +6467,7 @@ given by three encounters, 12.7.6.1)*; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
-cells (19.4.1: none on the WREN, PILGRIM and ATLAS; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
+cells (19.4.1: none on the PILGRIM and ATLAS; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
 hull; GOVERNOR; COURSER x3/2 speed, 3 energy a tick; FETCH decoy 255, life
 x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
@@ -7028,7 +7028,7 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
 weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 (`derive_fields(utils=)`); PANNIER's cells (+2, none on the
-WREN, PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
+PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds (NAV's rolls since
 `RR_SIMVER` 50, 17.8), PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
@@ -19422,7 +19422,7 @@ cells. The **cargo mass** is the sum of count x item mass. A breached cell
 second time; **ejecting mission cargo CANCELS its mission** (the owner),
 which Phase 5 applies to the mission record in `run_hooks`.
 
-#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09)
+#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11)
 
 *Until 2026-12-09 PANNIER was sold and fitted and changed no cell: the
 mask above was the hold's whole truth, and `rrship.util_terms` priced a
@@ -19435,7 +19435,7 @@ re-found by its selfcheck's search):
 
 | class | base mask | PANNIER's cells | hold with one |
 |---|---|---|---|
-| WREN | `00000707h` (6) | none - refused | 6 |
+| WREN | `00000707h` (6) | `00000808h`: cells 3, 11 (a side pack, below) | 8 |
 | KITE | `00000103h` (3) | `00000204h`: cells 2, 9 | 5 |
 | CORSAIR | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
 | MASTIFF | `00000707h` (6) | `00000808h`: cells 3, 11 | 8 |
@@ -19449,13 +19449,30 @@ cells are drawn at the class's OWN zoom and pitch, on the one grid that
 is centred on the base cells and the PANNIER's together, and each must
 lie inside the hull's outline at `COVER_PICK` (0.8) on CGA, the planar
 16-colour adapters and Hercules. One placement whether a PANNIER is
-fitted or not, so the base cells never move when one is. **WREN, PILGRIM
-and ATLAS have no two such cells** - ATLAS by the owner's word and by
-the art, WREN and PILGRIM by the art alone - so a PANNIER is refused on
-them: OUTFIT greys it `HULL HAS NO ROOM` (`st_flegal`, `rrship.fit_why`),
-`rrship.util_ok` says no, and NEW RUN's WIDE HOLD perk is untakeable on
-those three as on any class whose slots refuse its utility (15.10's
-`NO SLOT FITS IT` / `ON <CLASS>`). **The MAGPIE gets two, not the plan's
+fitted or not, so the base cells never move when one is.
+
+**The WREN's exception** (the owner, 2026-12-11: the starter takes a
+PANNIER). Its hull tapers aft of the 3 x 2 hold and no pair clears 0.8;
+the best, a fourth column beside the hold (cells 3 and 11), is 0.79 and
+0.75 inside on CGA and planar16, 0.78 and 0.76 on Hercules - a side pack
+slung against the hull, its corner over the outline by a quarter. So the
+two NEW cells take `PANNIER_COVER` 0.75 on the WREN alone
+(`tools/rrshipart.py`, with its reason; the selfcheck holds that it is the
+WREN's alone and that without it the search refuses the WREN, as it did
+before); the WREN's own cells keep `COVER_PICK` (0.86 and better at the
+one placement, which is now its 4 x 2 grid, a half pitch left of the old
+3 x 2 one). The WREN's fence grows by those two bits, so every record
+written before is still inside it: no save version moves.
+
+**PILGRIM and ATLAS have no two such cells** - ATLAS by the owner's word
+and by the art, PILGRIM by the art alone (its one free pair inside its
+6 x 3 grid, cells 5 and 21, is 0.2 inside on CGA and planar16, 0.39 on
+Hercules, and a 7th column does not fit its area at its pitch) - so a
+PANNIER is refused on them: OUTFIT greys it `HULL HAS NO ROOM`
+(`st_flegal`, `rrship.fit_why`), `rrship.util_ok` says no, and NEW RUN's
+WIDE HOLD perk is untakeable on those two as on any class whose slots
+refuse its utility (15.10's `NO SLOT FITS IT` / `ON <CLASS>`); on the
+WREN it is takeable. **The MAGPIE gets two, not the plan's
 four** (REGULUS-SHIPS-PLAN 8.3): its picture has two more cells inside
 the hull at its pitch and not four.
 

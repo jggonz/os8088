@@ -311,7 +311,7 @@ def pannier_cases(rnd):
     PANNIER fitted with its bay FULL (taking it off refused, `EMPTY THE BAY
     FIRST`), with its bay empty and a second PANNIER in the hold, and two
     fitted where the class has two slots that take one (either may go); on
-    the WREN, PILGRIM and ATLAS a PANNIER in the hold and a free slot (the
+    the PILGRIM and ATLAS a PANNIER in the hold and a free slot (the
     fit refused, `HULL HAS NO ROOM`)."""
     out = []
     pi = RS.util_item(RS.U_PANNIER)
