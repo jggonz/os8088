@@ -1198,20 +1198,104 @@ def board_row(run, o):
 
 
 # ---------------------------------------------------------------- the log page (24.13)
-def log_rows(run):
-    """-> [(name, faction word, verb, target node name, lanes, pay)] a slot
-    - the END MISSION's slot 6 last (REGULUS-SPEC 25.4; SCR's nv_llist)"""
+# (24.13.1, Concept A, 2026-12-11) THE PAGE'S WORDS: fixed columns, a right
+# field ending at cell LOG_W - 1. The PREPOSITION by verb type: TO for GO,
+# DELIVER and a CHAIN's GO; otherwise AT once the PLACE is known (resolved,
+# in HERE's system: SCR's nv_ltpoi), else IN - and REFUEL is AT either way
+LOG_W = 40
+PREP_TO = (0, 1, 6)
+# STANDING's BANDS (24.13.2): the words for a standing s, by the thresholds
+# below - TRUSTED s >= REP_TRUST, FRIENDLY 1..3, NEUTRAL 0, WARY -1..-4,
+# HOSTILE -5..-7 (the HOLD fire's dice), BARRED s <= REP_BAR. HOSTILE and
+# BARRED are HOT. SCR's nv_lbt holds BAND_T
+BAND_T = (REP_TRUST, 1, 0, -4, REP_BAR + 1)
+BANDS = ('TRUSTED', 'FRIENDLY', 'NEUTRAL', 'WARY', 'HOSTILE', 'BARRED')
+BAND_HOT = 4                    # bands from it on: HOT
+
+
+def prep(t, known):
+    """a verb type, the place known? -> 'TO', 'AT' or 'IN'"""
+    if t in PREP_TO:
+        return 'TO'
+    return 'AT' if known or t == 5 else 'IN'
+
+
+def band(s):
+    """a signed standing -> its band's index (BANDS)"""
+    k = 0
+    while k < len(BAND_T) and s < BAND_T[k]:
+        k += 1
+    return k
+
+
+def _right(left, right):
+    """a row: left, at least a space, right ending at cell LOG_W - 1"""
+    return left + ' ' * max(1, LOG_W - len(left) - len(right)) + right
+
+
+def entry_rows(e, name, t, steps, fac, place, known, d):
+    """(24.13.1) one entry's rows: e (entry()), its NAME, its type and step
+    count, the giver's faction word, the PLACE's name (the POI's when known,
+    else the target system's), the hops to it from HERE (None: unreached) ->
+    (row1, row2, row3, hot): hot True when row 3's STAY IN SYSTEM (cells
+    2..15) is HOT"""
+    r1 = _right(name, fac)
+    r2 = '> %s %s %s' % (TYPES[t][0], prep(t, known), place)
+    if d is not None:
+        r2 = _right(r2, 'HERE' if d == 0 else '1 JUMP' if d == 1 else '%d JUMPS' % d)
+    items = []
+    if e['lanes'] == ML_INSYS:
+        items.append('STAY IN SYSTEM')
+    if e['state'] & MLS_CARGO:
+        items.append('CARGO ABOARD')
+    if steps > 1:
+        items.append('STEP %d OF %d' % (e['state'] & MLS_STEP, steps))
+    if 1 <= e['lanes'] <= 3:
+        items.append('EXPIRES IN %d' % e['lanes'])
+    r3 = _right('  ' + '  '.join(items[:2]), '%d CR' % e['pay'])
+    return r1, r2, r3, e['lanes'] == ML_INSYS
+
+
+def log_rows(run, here=None, poi=None):
+    """-> each busy slot's rows as SCR's page puts them (entry_rows; the END
+    MISSION's slot 6 last: 25.4, nv_llist). here: HERE's node (run.here by
+    default); poi {slot: the place's name} for an entry whose place is
+    known in HERE's system (nv_ltpoi's POI's name)"""
+    import rrgal
+    here = run.here if here is None else here
+    poi = poi or {}
+    lanes = rrgal.hops(run.g, here) if here is not None else {}
     out = []
     for k in range(LOG_N):
         if not active(run.m, k):
             continue
         e = entry(run.m, k)
-        p = run.pool[e['hdr']]
         h = run.header(e['hdr'])
-        out.append((p.get('name', '?'), rrfac.FACTIONS[run.g['nodes'][e['gnode']]['faction']]['word'],
-                    TYPES[h['type']][0], run.g['nodes'][e['tnode']]['name'],
-                    {ML_INSYS: 'IN SYSTEM', ML_NOLIM: '-'}.get(e['lanes'], '%d LANES' % e['lanes']),
-                    e['pay']))
+        known = k in poi and e['tnode'] == here
+        out.append(entry_rows(
+            e, run.pool[e['hdr']].get('name', '?'), h['type'], h['steps'],
+            rrfac.FACTIONS[run.g['nodes'][e['gnode']]['faction']]['word'],
+            poi[k] if known else run.g['nodes'][e['tnode']]['name'], known,
+            lanes.get(e['tnode'])))
+    return out
+
+
+def standing_rows(m):
+    """(24.13.2) the STANDING strip: three rows of two factions (1..6), each
+    20 cells - the word (nv_fname's), the band at cell 11 -> [(row, [hot
+    spans (first cell, end cell)])]"""
+    out = []
+    for r in range(3):
+        row, hot = '', []
+        for f in (2 * r + 1, 2 * r + 2):
+            c = 20 * (f - 2 * r - 1)
+            row = row.ljust(c) + rrfac.WORDS[f]
+            row = row.ljust(c + 11)
+            b = band(stand(m, f))
+            if b >= BAND_HOT:
+                hot.append((len(row), len(row) + len(BANDS[b])))
+            row += BANDS[b]
+        out.append((row, hot))
     return out
 
 
@@ -1253,6 +1337,12 @@ def emit(out_dir):
          '%macro MS_VERBS 0',
          'ms_verbs:    db ' + ", 0, ".join("'%s'" % TYPES[t][0] for t in range(8))
          + ", 0  ; (24.13) a type's verb, the log page's",
+         '%endmacro',
+         '%macro MS_BANDS 0',
+         'ms_bandt:    db ' + ', '.join(str(x) for x in BAND_T)
+         + '  ; (24.13.2) STANDING\'s bands: the thresholds',
+         'ms_bands:    db ' + ", 0, ".join("'%s'" % w for w in BANDS) + ', 0',
+         'MS_BANDN     equ %d' % len(BAND_T), 'MS_BANDHOT   equ %d' % BAND_HOT,
          '%endmacro']
     p = os.path.join(out_dir, 'rrmsngen.inc')
     open(p, 'w').write('\n'.join(L) + '\n')
@@ -1272,6 +1362,23 @@ def _expect_bad(fn, what):
 
 def selfcheck():
     import rrgal
+    # (24.13.1, 24.13.2) the log page's words: the prepositions, the bands
+    assert [prep(t, True) for t in range(8)] == ['TO', 'TO', 'AT', 'AT', 'AT', 'AT', 'TO', 'AT']
+    assert [prep(t, False) for t in range(8)] == ['TO', 'TO', 'IN', 'IN', 'IN', 'AT', 'TO', 'IN']
+    assert [BANDS[band(s)] for s in (15, 4, 3, 1, 0, -1, -4, -5, -7, -8, -16)] == \
+        ['TRUSTED', 'TRUSTED', 'FRIENDLY', 'FRIENDLY', 'NEUTRAL', 'WARY', 'WARY', 'HOSTILE',
+         'HOSTILE', 'BARRED', 'BARRED'], 'the bands'
+    _m = new_block()
+    _m[O_STAND + 2] = (REP_BAR) & 0xFF
+    _sr = standing_rows(_m)
+    assert all(len(r) <= LOG_W for r, _ in _sr) and _sr[1][1] == [(11, 17)], _sr
+    _e = dict(lanes=ML_INSYS, state=2 | MLS_CARGO, pay=220)
+    assert entry_rows(_e, 'THE SPARE PUMP', 1, 2, 'MERIDIAN', 'DUNOS', True, 0) == (
+        'THE SPARE PUMP' + ' ' * 18 + 'MERIDIAN', '> DELIVER TO DUNOS' + ' ' * 18 + 'HERE',
+        '  STAY IN SYSTEM  CARGO ABOARD' + ' ' * 4 + '220 CR', True), 'entry_rows'
+    _e = dict(lanes=2, state=1, pay=300)
+    assert entry_rows(_e, 'X', 4, 1, 'THE ORG', 'ZANA', False, 1)[1:3] == (
+        '> MEET IN ZANA' + ' ' * 20 + '1 JUMP', '  EXPIRES IN 2' + ' ' * 20 + '300 CR'), 'IN'
     # the records round-trip
     h = dict(steps=3, type=6, givers=G_STATION, facs=1, tlo=1, thi=7, weight=12, limit=6,
              scope=SC_CROSS, rival=0, chunk=2, node=9, v0=600, v1=250)

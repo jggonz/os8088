@@ -565,6 +565,9 @@ nv_lpn      equ nv_lslot + ML_N     ; REGULUS-SPEC 25.4) db the player's own
 nv_gwant    equ nv_lpn + 1          ; db the galaxy map's START + 1 (0: here)
 nv_mwant    equ nv_gwant + 1        ; db the system map's first CHOICE + 1 (0: its
                                     ; own - 24.13, the log's Enter, 2026-12-11)
-nvx_fp      equ nv_mwant + 1        ; NVX_N dd: NAV's exports (rrnavx.inc)
+nv_lstp     equ nv_mwant + 1        ; db (24.13.1) the entry's header's steps
+nv_lk       equ nv_lstp + 1         ; db the state row's items left; the
+                                    ; standing strip's faction
+nvx_fp      equ nv_lk + 1           ; NVX_N dd: NAV's exports (rrnavx.inc)
 SC_BSS      equ nvx_fp + 4 * NVX_N - rr_image_end
     RR_MODULE_END SC_BSS

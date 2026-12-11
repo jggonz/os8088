@@ -1,6 +1,6 @@
 # Regulus Run: the mission screen, a concept pass (2026-12-11)
 
-**Status: DECIDED (the owner, 2026-12-11): Concept A now, B only if the page keeps gaining things to show; distance reads `n JUMPS`. A STANDING strip joins A (below). Being built.** The page
+**Status: DECIDED (the owner, 2026-12-11): Concept A now, B only if the page keeps gaining things to show; distance reads `n JUMPS`. A STANDING strip joins A (below). Concept A and the strip are BUILT (2026-12-11): REGULUS-SPEC 24.13.1 and 24.13.2 are the contract now, and this document stays in `docs/plans/` for Concept B and C, which are still open.** The build cost SCR +629 bytes (not the ~250 estimated below), so SCR's slot grew to 29 KB with the owner's leave. The page
 today is REGULUS-SPEC 24.13. This document proposes what it could say
 instead, and nothing in the SPEC changes until the owner picks.
 

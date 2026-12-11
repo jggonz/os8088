@@ -198,14 +198,85 @@ nv_lopen:
     jmp short .e
 .ke:
     or al, al
-    jnz nv_lkeys
+    jnz .st
     mov di, nv_gtb
     mov si, nv_s_lnone
     call nv_gcats
     mov ax, 2
     call nv_lrow
-; nv_lkeys - the keys row (the screen's last): ENTER MAP  DEL ABANDON  ESC,
-; or the question
+.st:                            ; THE STANDING STRIP (24.13.2): the three
+    mov al, [nv_ln]             ; rows over the keys, two factions a row -
+    mov ah, 3                   ; when the entries leave a row above it
+    mul ah                      ; (seven on a 25-row screen do not)
+    add al, 5
+    mov bx, [G(RRG_SH)]
+    mov cl, 3
+    shr bx, cl
+    dec bx
+    cmp ax, bx
+    jae nv_lkeys
+    sub bl, 3
+    mov [nv_lr], bl
+    mov byte [nv_lk], 1
+.sr:
+    mov di, nv_gtb
+    mov si, nv_lhs
+    call .half
+    mov ax, nv_gtb + 20
+    call nv_lpad
+    mov si, nv_lhs + 2
+    call .half
+    mov al, [nv_lr]
+    xor ah, ah
+    call nv_lrow
+    inc byte [nv_lr]
+    cmp byte [nv_lk], 7
+    jb .sr
+    jmp short nv_lkeys
+.half:                          ; [nv_lk] a faction, DI the cursor, SI its
+    push si                     ; hot span: its word, its BAND at cell 11
+    mov al, [nv_lk]
+    push ax
+    mov si, nv_fname
+    call nv_gnth
+    lea ax, [di + 11]
+    push ax
+    call nv_gcats
+    pop ax
+    call nv_lpad
+    pop ax
+    mov es, [rr_ctx + RRC_STATE]
+    xchg ax, bx                 ; (ms_stand's read: AL its standing)
+    xor bh, bh
+    mov al, [es:RRST_RUN + RRRN_STAND - 1 + bx]
+    mov si, ms_bandt            ; AH = the band: thresholds passed
+    xor ah, ah
+.b:
+    cmp al, [si]
+    jge .bd
+    inc ah
+    inc si
+    cmp si, ms_bandt + MS_BANDN
+    jb .b
+.bd:
+    mov al, ah
+    mov si, ms_bands
+    call nv_gnth
+    mov dx, di
+    call nv_gcats
+    pop si
+    cmp ah, MS_BANDHOT
+    jb .bn
+    sub dx, nv_gtb              ; (HOSTILE, BARRED: HOT)
+    mov [si], dl
+    mov ax, di
+    sub ax, nv_gtb
+    mov [si + 1], al
+.bn:
+    inc byte [nv_lk]
+    ret
+; nv_lkeys - the keys row (the screen's last): ENTER MAP  DEL ABANDON  ESC
+; BACK, or the question
 nv_lkeys:
     push ds
     pop es
@@ -223,8 +294,12 @@ nv_lkeys:
     dec ax
     xor ah, ah
 ; nv_lrow - nv_gtb (NUL-ended) as the screen's text row AL (8 x 8 cells),
-; NV_LW cells from the left edge, one put: AH 1 INVERSE (the selection: the choice's roles,
-; nv_mrow's - reversed on a 1bpp card too). Clobbers all but DS
+; NV_LW cells from the left edge, AH 1 INVERSE (the selection: the choice's
+; roles, nv_mrow's - reversed on a 1bpp card too). nv_lhs's HOT SPANS (two:
+; first cell, end cell; end 0 none, in order) put in the opposite of the
+; row - SINK on HOT, in an inverse row HOT on BG - so a 1bpp card, whose
+; HOT is its VAL, shows them reversed; nv_lhs cleared. One opaque put a run
+; (24.13.1). Clobbers all but DS
 nv_lrow:
     push ax
     mov cx, NV_LW
@@ -232,26 +307,114 @@ nv_lrow:
     push ds
     pop es
     mov si, nv_gtb
-    mov cx, [nv_lw]
+    mov cx, NV_LW
     xor dx, dx
     call nv_gstr
-    mov word [nv_lpt], 8
     pop ax
+    xor bx, bx
+    xchg bl, al
+    mov cl, 3
+    shl bx, cl
+    mov [nv_py], bx
+    mov word [nv_ph], 8
+    mov word [nv_psst], NV_LW
+    mov dx, NVC_BG << 8 | NVC_VAL       ; DL ink, DH paper: the row's
+    mov bx, NVC_HOT << 8 | NVC_SINK     ; BX: a hot span's
     or ah, ah
     jz .p
-    mov byte [nv_lpap], NVC_SPAP
-    mov byte [nv_link2], NVC_SINK
+    mov dx, NVC_SPAP << 8 | NVC_SINK
+    mov bx, NVC_BG << 8 | NVC_HOT
 .p:
-    xor ah, ah
-    mov cl, 3
-    shl ax, cl
-    xchg ax, bx
-    xor ax, ax
-    jmp nv_tline
+    xor ax, ax                  ; AX the cell
+    mov si, nv_lhs
+.s:
+    xor ch, ch
+    mov cl, [si + 1]
+    jcxz .n
+    mov cl, [si]
+    sub cx, ax
+    call .put
+    xchg dx, bx
+    mov cl, [si + 1]
+    sub cx, ax
+    call .put
+    xchg dx, bx
+    mov [si + 1], ch            ; (cleared)
+.n:
+    inc si
+    inc si
+    cmp si, nv_lhs + 4
+    jb .s
+    mov cx, NV_LW
+    sub cx, ax
+.put:                           ; AX a cell, CX cells, DX the roles -> AX
+    jcxz .x                     ; past them. Keeps BX DX SI
+    push bx
+    push dx
+    push si
+    push cx
+    push ax
+    mov [nv_px], ax
+    add ax, nv_lmask
+    mov [nv_psrc], ax
+    mov [nv_pw], cx
+    mov [nv_pink], dx
+    call nv_put
+    pop ax
+    pop cx
+    pop si
+    pop dx
+    pop bx
+    add ax, cx
+.x:
+    ret
 
-; nv_lent - AL = an entry of the page: its three rows (2 + 3 x AL) - NAME and
-; the giver's faction; > VERB and the target node; the lanes left and the
-; pay - inverse when it is the selection. Keeps AX
+; nv_lpad - AX an offset in nv_gtb: spaces from DI up to it
+nv_lpad:
+    cmp di, ax
+    jae .x
+    mov byte [di], ' '
+    inc di
+    jmp short nv_lpad
+.x:
+    ret
+
+; nv_lrt - SI -> a NUL-ended string of ours: appended so that it ends at
+; cell NV_LW - 1, a space at least before it (24.13.1's right field)
+nv_lrt:
+    mov byte [di], ' '
+    inc di
+    push di
+    push ds
+    pop es
+    mov di, si
+    mov cx, 0FFFFh
+    xor al, al
+    repne scasb                 ; CX = -2 - its length
+    pop di
+    mov ax, nv_gtb + NV_LW + 2
+    add ax, cx
+    call nv_lpad
+    jmp nv_gcats
+
+; nv_lnum - AX a number, SI -> its word of ours: "n WORD" in nv_tb, SI ->
+; it (for nv_lrt). Keeps DI
+nv_lnum:
+    push di
+    push si
+    mov di, nv_tb
+    call nv_sdec
+    pop si
+    call nv_gcats
+    pop di
+    mov si, nv_tb
+    ret
+
+; nv_lent - AL = an entry of the page: its three rows (2 + 3 x AL), Concept
+; A (24.13.1): NAME and the giver's faction flush right; > VERB PREP PLACE
+; and HERE or n JUMPS; the state (STAY IN SYSTEM HOT, CARGO ABOARD, STEP k
+; OF n, EXPIRES IN n: two at most) and the pay - inverse when it is the
+; selection. Keeps AX
 nv_lent:
     push ax
     xor ah, ah
@@ -277,74 +440,145 @@ nv_lent:
     mov byte [di], '?'
     inc di
 .n1:
-    mov byte [di], ' '
-    inc di
-    mov es, [rr_ctx + RRC_STATE]
-    mov bx, [nv_le]
+    call .ent
     mov al, [es:bx + ML_GNODE]
     call ms_nfac
     mov si, nv_fname
     call nv_gnth
-    call nv_gcats
+    call nv_lrt
     mov al, [nv_lr]
     call .row
-    mov di, nv_gtb              ; > VERB NODE
+    mov di, nv_gtb              ; > VERB PREP PLACE
     mov si, nv_s_lgt
     call nv_gcats
     mov al, [nv_ltyp]
     mov si, ms_verbs
     call nv_gnth
     call nv_gcats
-    mov byte [di], ' '
-    inc di
-    mov es, [rr_ctx + RRC_STATE]
-    mov bx, [nv_le]
-    mov al, [es:bx + ML_TNODE]
-    call nv_gcatn
-    mov es, [rr_ctx + RRC_STATE] ; (2026-12-11) IN THIS SYSTEM: its POI
-    mov bx, [nv_le]
+    call .ent
     mov al, [es:bx + ML_TNODE]
     cmp al, [es:RRST_RUN + RRRN_NODE]
-    jne .nh
-    call nv_ltpoi
+    mov al, 0FFh
+    jne .np
+    call nv_ltpoi               ; (in this system: its POI, if known)
+.np:
+    mov ah, [nv_ltyp]           ; the preposition (rrmsn.prep): 0 TO, 1 AT,
+    mov cl, ah                  ; 2 IN
+    mov dx, 1
+    shl dx, cl
+    test dl, 43h                ; (GO, DELIVER, a CHAIN's GO: TO)
+    mov dl, 0
+    jnz .pp
+    inc dx
     cmp al, 0FFh
-    je .nh
+    jne .pp
+    cmp ah, 5                   ; (REFUEL: AT)
+    je .pp
+    inc dx
+.pp:
+    push ax
+    xchg ax, dx
+    mov si, nv_s_lprep
+    call nv_gnth
+    call nv_gcats
+    pop ax
+    cmp al, 0FFh
+    je .sy
     push di
     mov bl, al
     call nv_poiname
     pop di
-    mov si, nv_s_lat
-    call nv_gcats
     mov si, nv_nbuf
     call nv_gcats
-.nh:
+    jmp short .rt
+.sy:
+    call .ent
+    mov al, [es:bx + ML_TNODE]
+    call nv_gcatn
+.rt:
+    push di                     ; the right field: HERE, n JUMPS (nv_ghops:
+    call .ent                   ; the lanes from HERE, the galaxy map's own
+    mov al, [es:RRST_RUN + RRRN_NODE]   ; nv_gdat)
+    mov di, nv_gdat
+    call nv_ghops
+    call .ent
+    mov bl, [es:bx + ML_TNODE]
+    and bx, 1Fh
+    mov al, [nv_gdat + bx]
+    pop di
+    mov si, nv_s_lhere
+    or al, al
+    jz .r2
+    cmp al, 0FFh
+    je .r3
+    xor ah, ah
+    push ax
+    mov si, nv_s_ljmp
+    call nv_lnum
+    pop ax
+    dec ax
+    jnz .r2
+    mov byte [nv_tb + 6], 0     ; ("1 JUMP")
+.r2:
+    call nv_lrt
+.r3:
     mov al, [nv_lr]
     inc ax
     call .row
-    mov di, nv_gtb              ;   LANES  PAY CR
+    mov di, nv_gtb              ;   STATE  PAY CR
     mov si, nv_s_l2
     call nv_gcats
-    mov es, [rr_ctx + RRC_STATE]
-    mov bx, [nv_le]
-    push word [es:bx + ML_PAY]
-    mov al, [es:bx + ML_LANES]
-    mov si, nv_s_lin
-    cmp al, ML_INSYS
-    je .ls
-    mov si, nv_s_lnol
-    cmp al, ML_NOLIM
-    je .ls
+    mov byte [nv_lk], 2         ; (two at most)
+    call .ent
+    cmp byte [es:bx + ML_LANES], ML_INSYS
+    jne .c
+    mov word [nv_lhs], 16 << 8 | 2  ; (STAY IN SYSTEM: HOT, cells 2..15)
+    mov si, nv_s_lstay
+    call .it
+.c:
+    call .ent
+    test byte [es:bx + ML_STATE], MLS_CARGO
+    jz .s
+    mov si, nv_s_lcargo
+    call .it
+.s:
+    mov al, [nv_lstp]
+    cmp al, 1
+    jbe .e
+    mov si, nv_s_lstep
+    call .it
+    jc .e
+    call .ent
+    mov al, [es:bx + ML_STATE]
+    and ax, MLS_STEP
+    call nv_sdec
+    mov si, nv_s_lof
+    call nv_gcats
+    mov al, [nv_lstp]
     xor ah, ah
     call nv_sdec
-    mov si, nv_s_lanes
-.ls:
-    call nv_gcats
     mov si, nv_s_l2
     call nv_gcats
+.e:
+    call .ent
+    mov al, [es:bx + ML_LANES]
+    dec ax
+    cmp al, 3
+    jae .p
+    inc ax
+    push ax
+    mov si, nv_s_lexp
+    call .it
     pop ax
-    call nv_sdec
+    jc .p
+    xor ah, ah
+    call nv_gcatd
+.p:
+    call .ent
+    mov ax, [es:bx + ML_PAY]
     mov si, nv_s_lcr
-    call nv_gcats
+    call nv_lnum
+    call nv_lrt
     mov al, [nv_lr]
     add al, 2
     call .row
@@ -353,13 +587,28 @@ nv_lent:
 .row:
     mov ah, [nv_linv]
     jmp nv_lrow
+.ent:                           ; ES:BX the entry
+    mov es, [rr_ctx + RRC_STATE]
+    mov bx, [nv_le]
+    ret
+.it:                            ; SI an item: appended if there is room
+    cmp byte [nv_lk], 1         ; (CF=1 none)
+    jb .ix
+    dec byte [nv_lk]
+    call nv_gcats
+    clc
+.ix:
+    ret
 
 ; nv_lname - AL = a header's pool index, DI -> 16 bytes of ours: its NAME
-; (ms_name), DI past it; nv_ltyp its type. CF=1 none. Clobbers AX BX CX DX SI
+; (ms_name), DI past it; nv_ltyp its type, nv_lstp its steps. CF=1 none. Clobbers AX BX CX DX SI
 nv_lname:
     mov byte [nv_ltyp], 0
+    mov byte [nv_lstp], 0
     call ms_name
     jc .x
+    mov [nv_lstp], al
+    and byte [nv_lstp], 7       ; (its steps: STEP k OF n)
     mov cl, 4
     shr al, cl
     and al, 7
@@ -475,12 +724,18 @@ MS_VERBS                        ; ms_verbs (rrmsngen.inc: rrmsn.TYPES)
 nv_s_lmsn:  db 'MISSIONS ', 0
 nv_s_ldone: db '/6   DONE ', 0
 nv_s_lnone: db 'NO MISSIONS', 0
-nv_s_lkeys: db 'ENTER MAP  DEL ABANDON  ESC', 0
+nv_s_lkeys: db 'ENTER MAP   DEL ABANDON   ESC BACK', 0
 nv_s_lask:  db 'ABANDON? Y/N', 0
 nv_s_lgt:   db '> ', 0
 nv_s_l2:    db '  ', 0
-nv_s_lin:   db 'IN SYSTEM', 0
-nv_s_lnol:  db '-', 0
-nv_s_lanes: db ' LANES', 0
+nv_s_lprep: db ' TO ', 0, ' AT ', 0, ' IN ', 0  ; (rrmsn.prep: 0 1 2)
+nv_s_lhere: db 'HERE', 0
+nv_s_ljmp:  db ' JUMPS', 0
+nv_s_lstay: db 'STAY IN SYSTEM  ', 0
+nv_s_lcargo: db 'CARGO ABOARD  ', 0
+nv_s_lstep: db 'STEP ', 0
+nv_s_lof:   db ' OF ', 0
+nv_s_lexp:  db 'EXPIRES IN ', 0
 nv_s_lcr:   db ' CR', 0
-nv_s_lat:   db ': ', 0
+nv_lhs:     db 0, 0, 0, 0       ; nv_lrow's HOT SPANS: first cell, end cell
+MS_BANDS                        ; ms_bandt, ms_bands (rrmsngen.inc: rrmsn.BANDS)

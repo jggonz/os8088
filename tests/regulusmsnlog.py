@@ -5,21 +5,25 @@ CGA, Hercules and VGA in turn (--machine: one). A NEW RUN (its seed premise()'s
 pick, tests/regulusseed.py; `--pick-only` prints it) docked at home, LEAVE,
 the zones calmed; then the RUN block's log written as two accepted missions
 would leave it - slot 0 THE SPARE PUMP in this system (IN SYSTEM, its POI
-RESOLVED, a crate in the hold), slot 2 WANTED: 1 PIRATE two nodes on (5
-lanes, its place an ordinal). The glass is READ BACK: every 8 x 8 cell the
+RESOLVED, a crate in the hold), slot 2 WANTED: 1 PIRATE two nodes on (3
+lanes, its place an ordinal); STANDING poked to one faction a band. The glass is READ BACK: every 8 x 8 cell the
 page puts decoded against TABLES' own glyphs, its ground the row's commonest
 colour (the selection's inverse row reads the same), and compared with
-tools/rrmsn.py's log_rows:
+tools/rrmsn.py's entry_rows and standing_rows (Concept A, 24.13.1-2):
 
   1. L in flight: mode MAP, the page - `MISSIONS 2/6   DONE 0`, each
-     entry's three rows (the NAME and the giver's faction; `> VERB` and the
-     target node; the lanes and the pay), the first selected (inverse), the
-     keys row;
+     entry's three rows (the NAME, the faction flush right; `> DELIVER TO
+     <POI>` with `HERE`, `> HUNT IN <SYSTEM>` with `2 JUMPS`; `STAY IN
+     SYSTEM` - its cells HOT, read as their own ground - `CARGO ABOARD`,
+     `STEP 1 OF 2  EXPIRES IN 3` and the pay), the first selected
+     (inverse), the STANDING strip (every band, HOSTILE and BARRED HOT),
+     the keys row `ENTER MAP   DEL ABANDON   ESC BACK`;
   2. Down: the selection on the second entry - its rows inverse, the
      first's not;
   3. Enter: the GALAXY map, its selection the entry's target node, the
      target ringed by the site's diamond (HOT pixels at its points);
-  4. L on the galaxy map: the page again; Up; Del: the keys row reads
+  4. MERIDIAN's standing poked BARRED; L on the galaxy map: the page
+     again, the strip's band changed (after Y); Up; Del: the keys row reads
      `ABANDON? Y/N`; Y: slot 0 freed, its crate swept out of the hold, the
      page `MISSIONS 1/6`;
   5. Esc: back to the galaxy map (where L came from); Esc: SYSTEM; M: the
@@ -28,15 +32,18 @@ tools/rrmsn.py's log_rows:
      (2026-12-11) and DRAWS the galaxy map's target diamond round it: the
      glass with the target and without it differ by those 8 points round
      exactly one centre (nv_mtgt, nv_g_tgt);
-  6. L on the system map: slot 0 (in THIS system) reads `> VERB NODE: POI`
-     (its resolved POI's name, off STATE's own name table); Enter: the
+  6. slot 2 moved into THIS system, its place resolved; L on the system
+     map: slot 0 reads `> DELIVER TO <POI>`, slot 2 `> HUNT AT <POI>` with
+     `HERE` (the POIs' names off STATE's own name table); Enter: the
      SYSTEM map, not the galaxy map, its choice on that POI (nv_mwant ->
      nv_mcho); L, Esc: the system map again.
 
 BREAK IT ON PURPOSE (2026-12-11's parts; a rebuilt SCR, no switch): nv_mtgt's
 `call nv_ltgt` made `stc`-less (no diamond) fails 5's ring; nv_klog's
 `cmp al, [es:RRST_RUN + RRRN_NODE]` against any other byte sends Enter to
-the galaxy map and fails 6; nv_lent's hint dropped fails 1's row.
+the galaxy map and fails 6; nv_lent's hint dropped fails 1's row; (Concept A) the strip's HOT test
+(`cmp ah, MS_BANDHOT`) made `MS_BANDHOT + 1` fails 1's strip (HOSTILE not
+HOT).
 
 MSNLOGRED=1 is the red arm: slot 2's entry written with ML_SET 0 (free) -
 the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
@@ -121,21 +128,22 @@ def log_bytes(entries):
     return bytes(b)
 
 
-def want_rows(g, names, entries, hdr_type, hint=None):
-    """rrmsn.log_rows' words for the entries, as the page puts them; hint
-    {slot: POI name}: an entry IN THIS SYSTEM whose POI is known reads
-    `> VERB NODE: POI` (24.13, 2026-12-11)"""
+def want_rows(g, names, entries, hdr_type, here, hint=None):
+    """rrmsn.entry_rows (24.13.1, Concept A) for the entries, as the page
+    puts them - (row1, row2, row3, hot); hint {slot: POI name}: an entry in
+    HERE's system whose place is known reads `> VERB AT|TO POI`, else
+    `> VERB IN|TO SYSTEM`; the right field HERE or n JUMPS (rrgal.hops)"""
+    hops = G.hops(g, here)
     out = []
     for k in sorted(entries):
         e = entries[k]
         nm = next(n for n, pi in names.items() if pi == e["hdr"])
-        fac = rrfac.FACTIONS[g["nodes"][e["gnode"]]["faction"]]["word"]
-        lanes = {MS.ML_INSYS: "IN SYSTEM", MS.ML_NOLIM: "-"}.get(e["lanes"], "%d LANES"
-                                                                  % e["lanes"])
-        out.append(["%-16s %s" % (nm, fac),
-                    "> %s %s" % (MS.TYPES[hdr_type[nm]][0], g["nodes"][e["tnode"]]["name"])
-                    + (": %s" % hint[k] if hint and k in hint else ""),
-                    "  %s  %d CR" % (lanes, e["pay"])])
+        t, steps = hdr_type[nm]
+        known = bool(hint and k in hint and e["tnode"] == here)
+        out.append(MS.entry_rows(e, nm, t, steps,
+                                 rrfac.FACTIONS[g["nodes"][e["gnode"]]["faction"]]["word"],
+                                 hint[k] if known else g["nodes"][e["tnode"]]["name"], known,
+                                 hops.get(e["tnode"])))
     return out
 
 
@@ -172,17 +180,31 @@ class Glass(object):
         o = 3 * ((y * self.ky) * self.w + x * self.kx)
         return bytes(self.data[o:o + 3])
 
-    def row(self, r, y0=None, cols=None):
-        """the text of screen row r (pixel row y0 if given) -> (text, inverse)"""
+    def row(self, r, y0=None, cols=None, hot=False):
+        """the text of screen row r (pixel row y0 if given) -> (text,
+        inverse); hot: (text, inverse, the cells whose OWN ground is not
+        the row's - nv_lrow's HOT spans, 24.13.1)"""
         y0 = 8 * r if y0 is None else y0
         cols = cols or LW
         paper = Counter(self.px(x, y) for y in range(y0, y0 + 8)
                         for x in range(0, 8 * cols)).most_common(1)[0][0]
-        s = ""
+        s, hc = "", []
         for c in range(cols):
-            g = bytes(sum(0x80 >> i for i in range(8) if self.px(8 * c + i, y0 + j) != paper)
-                      for j in range(8))
-            s += self.glyph.get(g, "#")
+            # the cell's ground: the row's if a glyph reads on it, else the
+            # cell's other colour (a HOT span's reversed cell)
+            cols_ = Counter(self.px(8 * c + i, y0 + j) for i in range(8) for j in range(8))
+            ch = "#"
+            for cp in [paper] + [k for k, _n in cols_.most_common() if k != paper]:
+                g = bytes(sum(0x80 >> i for i in range(8)
+                              if self.px(8 * c + i, y0 + j) != cp) for j in range(8))
+                if g in self.glyph:
+                    ch = self.glyph[g]
+                    if cp != paper:
+                        hc.append(c)
+                    break
+            s += ch
+        if hot:
+            return s.rstrip(), paper != b"\0\0\0", hc
         return s.rstrip(), paper != b"\0\0\0"
 
 
@@ -204,21 +226,50 @@ def poke_log(m, p, entries, crate):
         m.run()
 
 
-def page(gl, tag, what, nwant, rows, sel):
+def stand_block(m, p):
+    return RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_MSN"], MS.MSN_BYTES)
+
+
+def page(gl, tag, what, nwant, rows, sel, strip=None):
+    """the page read back: the title, each entry's three rows (row 3's HOT
+    cells: STAY IN SYSTEM's 2..15, 24.13.1), the keys row - and (24.13.2)
+    the STANDING strip over the keys equal to rrmsn.standing_rows(strip),
+    its HOSTILE and BARRED bands the HOT cells"""
     gl.grab()
     title = gl.row(0)[0]
     check(title == "MISSIONS %d/6   DONE 0" % nwant, "%s: %s: the title %r" % (tag, what, title))
     for k, wr in enumerate(rows):
-        for j, want in enumerate(wr):
-            got, inv = gl.row(2 + 3 * k + j)
-            check(got == want and inv == (k == sel), "%s: %s: entry %d row %d reads %r%s "
-                  "(want %r%s)" % (tag, what, k, j, got, " INVERSE" if inv else "", want,
-                                   " INVERSE" if k == sel else ""))
-    keys = gl.row(gl.sh // 8 - 1)[0]
-    print("regulusmsnlog: %s: %s: %r / %s / %r" % (tag, what, title,
-                                                   [gl.row(2 + i)[0] for i in range(3 * len(rows))],
-                                                   keys), flush=True)
+        for j, want in enumerate(wr[:3]):
+            got, inv, hc = gl.row(2 + 3 * k + j, hot=True)
+            hw = list(range(2, 16)) if j == 2 and wr[3] else []
+            check(got == want.rstrip() and inv == (k == sel) and hc == hw,
+                  "%s: %s: entry %d row %d reads %r%s hot %r (want %r%s hot %r)"
+                  % (tag, what, k, j, got, " INVERSE" if inv else "", hc, want,
+                     " INVERSE" if k == sel else "", hw))
+    kr = gl.sh // 8 - 1
+    keys = gl.row(kr)[0]
+    if strip is not None:
+        for i, (want, spans) in enumerate(MS.standing_rows(strip)):
+            got, inv, hc = gl.row(kr - 3 + i, hot=True)
+            hw = [c for a, b in spans for c in range(a, b)]
+            check(got == want and not inv and hc == hw,
+                  "%s: %s: standing row %d reads %r hot %r (want %r hot %r)"
+                  % (tag, what, i, got, hc, want, hw))
+    print("regulusmsnlog: %s: %s: %r / %s / %s / %r" % (
+        tag, what, title, [gl.row(2 + i)[0] for i in range(3 * len(rows))],
+        [gl.row(kr - 3 + i)[0] for i in range(3)], keys), flush=True)
     return keys
+
+
+def poke_stand(m, p, st):
+    """STANDING (RRRN_STAND, 24.10) written: {faction 1..6: signed}"""
+    seg = p.block()["segs"]["STATE"]
+    m.pause()
+    try:
+        for f, v in st.items():
+            m.write((seg << 4) + K["RRST_RUN"] + K["RRRN_STAND"] + f - 1, bytes([v & 0xFF]))
+    finally:
+        m.run()
 
 
 def marks(m, p, gl, npoi):
@@ -292,10 +343,14 @@ def one(machine):
         e0 = dict(set=3, hdr=names["THE SPARE PUMP"], state=1 | MS.MLS_RES | MS.MLS_CARGO,
                   gnode=home, gpoi=gpoi, tnode=home, tpoi=tpoi, lanes=MS.ML_INSYS, pay=220)
         e2 = dict(set=0 if red else 3, hdr=names["WANTED: 1 PIRATE"], state=1, gnode=home,
-                  gpoi=gpoi, tnode=far, tpoi=3, lanes=5, pay=900)
+                  gpoi=gpoi, tnode=far, tpoi=3, lanes=3, pay=900)
         ents = {0: e0, 2: e2}
         poke_log(m, p, ents, crate=True)
-        types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSN_BYNAME.values()}
+        types = {mm["name"]: (MS.TYPE_IDS.get(mm["type"], 0), len(mm["steps"]))
+                 for mm in E.MSN_BYNAME.values()}
+        # (24.13.2) the strip's bands: TRUSTED, FRIENDLY, NEUTRAL, WARY,
+        # HOSTILE (HOT), BARRED (HOT)
+        poke_stand(m, p, {1: 5, 2: 2, 3: MS.REP_BAR, 4: -6, 5: 0, 6: -2})
         gl = Glass(m, p)
         hint = {0: poiname(m, p, tpoi)}
         # 1. L in flight
@@ -303,14 +358,16 @@ def one(machine):
         p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the log page", 20.0)
         p.wait_ticks(10)
         shot(m, tag, "log-1")
-        keys = page(gl, tag, "L in flight", 2, want_rows(g, names, {0: e0, 2: e2}, types, hint),
-                    0)
-        check(keys == "ENTER MAP  DEL ABANDON  ESC", "%s: the keys row %r" % (tag, keys))
+        rows = want_rows(g, names, {0: e0, 2: e2}, types, home, hint)
+        check(rows[0][1].endswith("HERE") and rows[1][1].endswith("2 JUMPS")
+              and " IN " in rows[1][1], "%s: the model's rows %r" % (tag, rows))
+        keys = page(gl, tag, "L in flight", 2, rows, 0, stand_block(m, p))
+        check(keys == "ENTER MAP   DEL ABANDON   ESC BACK", "%s: the keys row %r" % (tag, keys))
         # 2. Down
         NK.key(p, "ArrowDown", "Down")
         p.wait_ticks(6)
         shot(m, tag, "log-2-down")
-        page(gl, tag, "Down", 2, want_rows(g, names, {0: e0, 2: e2}, types, hint), 1)
+        page(gl, tag, "Down", 2, want_rows(g, names, {0: e0, 2: e2}, types, home, hint), 1)
         # 3. Enter: the galaxy map at the target, ringed
         NK.key(p, "Enter", "Enter: the galaxy map")
         p.wait_ticks(30)
@@ -329,7 +386,9 @@ def one(machine):
                                  (0, 2)))
         check(ring == 8, "%s: the target node %d ringed: %d of the diamond's 8 points lit"
               % (tag, far, ring))
-        # 4. L on the galaxy map; Up; Del; Y
+        # 4. L on the galaxy map (MERIDIAN now BARRED: the strip's band
+        # changes, HOT); Up; Del; Y
+        poke_stand(m, p, {1: MS.REP_BAR - 2})
         NK.key(p, "KeyL", "L: the log page from the galaxy map")
         p.wait_ticks(10)
         NK.key(p, "ArrowUp", "Up")
@@ -343,7 +402,10 @@ def one(machine):
         NK.key(p, "KeyY", "Y: abandon")
         p.wait_ticks(10)
         shot(m, tag, "log-5-abandoned")
-        page(gl, tag, "abandoned", 1, want_rows(g, names, {2: e2}, types), 0)
+        sb = stand_block(m, p)
+        check(MS.standing_rows(sb)[0][1] == [(11, 17)], "%s: MERIDIAN poked BARRED: %r"
+              % (tag, MS.standing_rows(sb)[0]))
+        page(gl, tag, "abandoned", 1, want_rows(g, names, {2: e2}, types, home), 0, sb)
         lg = RG.state_read(m, p, MLOG, MS.ML_SIZE)
         hold = RG.state_read(m, p, HOLD, 64)
         check(lg == bytes(MS.ML_SIZE) and MS.I_MSN0 not in hold[0::2],
@@ -380,12 +442,21 @@ def one(machine):
                               for ex, ey in TGT) >= 6})     # DUNOS's station beside it)
         check(len(cen) == 1, "%s: the target POI %d drawn with the target diamond: found round "
               "%r (want one centre)" % (tag, tpoi, cen))
-        # 6. L on the system map: the in-system hint; Enter: the SYSTEM map at the POI
+        # 6. L on the system map: the in-system hint; slot 2 moved into THIS
+        # system, its place resolved: `HUNT AT <POI>` and HERE (24.13.1);
+        # Enter on slot 0: the SYSTEM map at the POI
+        e2h = dict(e2, tnode=home, tpoi=2, state=1 | MS.MLS_RES)
+        ents = {0: e0, 2: e2h}
+        poke_log(m, p, ents, crate=False)
+        hint[2] = poiname(m, p, 2)
         NK.key(p, "KeyL", "L: the log page from the system map")
         p.wait_ticks(10)
         gl.grab()
         check(gl.row(0)[0].startswith("MISSIONS"), "%s: L on the system map: the page" % tag)
-        page(gl, tag, "L on the system map", 2, want_rows(g, names, ents, types, hint), 0)
+        rows = want_rows(g, names, ents, types, home, hint)
+        check(rows[1][1].startswith("> HUNT AT ") and rows[1][1].endswith("HERE"),
+              "%s: the model's in-system HUNT %r" % (tag, rows[1][1]))
+        page(gl, tag, "L on the system map", 2, rows, 0, stand_block(m, p))
         NK.key(p, "Enter", "Enter: in this system, the system map")
         p.wait_ticks(30)
         shot(m, tag, "log-7-enter-here")

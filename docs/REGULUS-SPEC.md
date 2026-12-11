@@ -30495,17 +30495,19 @@ system map, the galaxy map). No run: NO GALAXY CHART, as G.
 
 **The page** is the 8 x 8 text grid on every adapter (40 x 25 on CGA, EGA
 and VGA, 90 x 43 on Hercules - the same rows, the wider card's columns
-unused; the plan's two-row Hercules layout and its standing block are NOT
-BUILT):
+unused; the plan's two-row Hercules layout is NOT BUILT; the STANDING
+strip is, 24.13.2). *(2026-12-11, Concept A: 24.13.1 - the rows below are
+its)*:
 
 | row | text |
 |---|---|
 | 0 | `MISSIONS n/6   DONE d` (`RRRN_MDONE`) |
 | 1 | blank |
-| 2 + 3k | the NAME (24.2.2, 16 cells) and the giver's faction word (`nv_fname`; `-` none) |
-| 3 + 3k | `> VERB NODE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`) and the target node's name |
-| 4 + 3k | two spaces, `IN SYSTEM` / `-` (no limit) / `n LANES`, two spaces, `n CR` (`ML_PAY`) |
-| last | `ENTER MAP  DEL ABANDON  ESC`, or `ABANDON? Y/N` |
+| 2 + 3k | the NAME (24.2.2) left, the giver's faction word (`nv_fname`; `-` none) flush right |
+| 3 + 3k | `> VERB PREP PLACE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`), its preposition and the place (24.13.1); flush right `HERE`, `1 JUMP` or `n JUMPS` |
+| 4 + 3k | two spaces and at most two of `STAY IN SYSTEM` (HOT), `CARGO ABOARD`, `STEP k OF n`, `EXPIRES IN n`; flush right `n CR` (`ML_PAY`) |
+| last - 3 .. last - 1 | the STANDING strip (24.13.2) |
+| last | `ENTER MAP   DEL ABANDON   ESC BACK`, or `ABANDON? Y/N` |
 
 `NO MISSIONS` on row 2 for an empty log. The entries are the player's busy
 slots 0..5 in slot order (the endgame's slot 6 is M6's). The NAME is read
@@ -30522,9 +30524,9 @@ when that node is HERE's, the **SYSTEM map** with its choice on the
 target's POI (`nv_mwant`, read once by `nv_fmap`; `nv_ltpoi`: the
 RESOLVED `ML_TPOI`, a MISSION SITE's record's live `SK_MSN` POI, a DOCK's
 "any station" the system's first STATION; not known yet - ANY - the map's
-own first choice). Such an entry's `> VERB NODE` row reads
-`> VERB NODE: POI` (the same POI's name, `nv_poiname`; at most 2 + 7 + 1 +
-12 + 2 + 8 = 32 of the row's 40 cells); **Del** puts the
+own first choice). Such an entry's row names that POI (`nv_poiname`):
+`> VERB AT POI` (24.13.1; until 2026-12-11's Concept A it read
+`> VERB NODE: POI`); **Del** puts the
 keys row's question, **Y** ABANDONS (24.7: `ms_end`, the sweep, the
 recording LOST) and puts the page again, any other key puts the keys row
 back.
@@ -30552,6 +30554,79 @@ ANY (or before the pool is read). SCR: 264 bytes (`nv_ltpoi` 86,
 `nv_ltgt`'s station test 19, `nv_mtgt` 41 and its table 17, `nv_fmap`'s
 call of it and `nv_mwant`'s read 19, the log's Enter 34 and its POI hint
 48 with its string) and a bss byte.
+
+### 24.13.1 Concept A: clearer words, fixed columns (BUILT 2026-12-11; `rrmsn.entry_rows`)
+
+The owner's pick of docs/plans/REGULUS-MISSION-SCREEN-CONCEPT.md: the same
+three rows an entry and the same keys, with fixed columns - text on the
+left, a RIGHT FIELD ending at cell 39 (`NV_LW` - 1; `nv_lrt` pads with
+spaces, a space at least before it).
+
+- **Row 1**: the NAME, the giver's faction word flush right.
+- **Row 2**: `> VERB PREP PLACE`. The PLACE is the POI's name when it is
+  KNOWN - the target node is HERE's and `nv_ltpoi` names its POI (24.13's
+  Enter rule) - else the target SYSTEM's name. The preposition
+  (`rrmsn.prep`) by the header's type: `TO` for GO, DELIVER and a CHAIN's
+  GO; otherwise `AT` when the place is known, `IN` when only the system is
+  - and REFUEL is `AT` either way. So `MEET IN ZANA` out of the system,
+  `MEET AT KOVA II` once 24.4.4 has resolved the place. The right field is
+  `HERE` when the target node is HERE's, else `n JUMPS` (`1 JUMP`): the
+  lanes on the shortest way from HERE (`nv_ghops`, the galaxy map's own
+  breadth-first walk, into its `nv_gdat`, which the galaxy map rewrites on
+  opening); an unreachable node shows no right field.
+- **Row 3**: two spaces and at most TWO items, in this order: `STAY IN
+  SYSTEM` (`ML_LANES` = `ML_INSYS`: a lane departure fails it, the one
+  warning the page must carry), `CARGO ABOARD` (`MLS_CARGO`), `STEP k OF n`
+  (k the entry's step, n the header's step count, shown when n > 1),
+  `EXPIRES IN n` (only when `ML_LANES` is 1..3: the reaper, 24.7, stays
+  invisible otherwise). The pay flush right. `n LANES` and `-` are gone.
+- **STAY IN SYSTEM is HOT** - cells 2..15 put in the opposite of their row
+  (`nv_lrow`'s hot spans): `NVC_SINK` ink on `NVC_HOT` paper, and in the
+  selection's inverse row `NVC_HOT` ink on `NVC_BG`. A 1bpp card's HOT is
+  its VAL (`nv_colh`), so it reads there as a REVERSED span, not a colour;
+  CGA's and the 16-colour cards' HOT paper is their warning colour.
+- **Keys**: `ENTER MAP   DEL ABANDON   ESC BACK`.
+
+A row is still put opaque and once a pixel: `nv_lrow` builds the 40-cell
+mask, then puts it as RUNS - the row's roles, a hot span's, the row's
+again (`nv_put` a run; one run when there is no span). Up/Down still puts
+the two entries' six rows and nothing else; Enter, Del and Y are as 24.13.
+No save byte, no `RR_ABI` move: everything is read from the log entry, the
+header's byte 1 (`ms_name`'s AL), the galaxy's lanes and HERE.
+
+### 24.13.2 The STANDING strip (BUILT 2026-12-11; `rrmsn.standing_rows`, `rrmsn.band`)
+
+Standing (24.10) moves prices, docking, encounters and the board, and
+before this no screen showed it. The page's three rows over the keys row
+carry the six factions, two a row, 20 cells each: the faction's word
+(`nv_fname`'s, SCALLYWAGS the longest at 10) and at cell 11 of its half its
+BAND, read straight from `RRRN_STAND` (`ms_stand`'s read). The bands
+(`rrmsn.BAND_T`, emitted as `MS_BANDS`):
+
+| standing | band |
+|---|---|
+| >= `REP_TRUST` (4) | `TRUSTED` |
+| 1..3 | `FRIENDLY` |
+| 0 | `NEUTRAL` |
+| -1..-4 | `WARY` |
+| -5..-7 | `HOSTILE` (the HOLD fire's dice, 23.16.2.1) - HOT |
+| <= `REP_BAR` (-8) | `BARRED` - HOT |
+
+A HOT band is a hot span of `nv_lrow` (as STAY IN SYSTEM: reversed on a
+1bpp card). The strip is put when the page opens (and again after Y), never
+on Up/Down. It needs a blank row between the last entry and itself: with
+six entries a 25-row screen is title, blank, 18, blank, strip 21..23, keys
+24; with SEVEN (the player's six and the END MISSION's slot 6, 25.4) a
+25-row screen has no room and leaves the strip out (Hercules' 43 rows
+always have it).
+
+**Cost (SCR, measured against 12f947c81)**: +629 bytes of image and 2 of
+bss - the strip 170 (with `NO MISSIONS`' re-route), `nv_lrow`'s runs +89,
+`nv_lpad` 11, `nv_lrt` 28, `nv_lnum` 17, `nv_lent` +180, `nv_lname`'s step
+count +13, the words +121 (the band table and words 50, `nv_lhs` 4). Past
+SCR's 340 idle bytes, so its slot grows from 28 to 29 KB (the owner's
+leave, 2026-12-11; the launch claim 427 KB of the ceiling 454). `RR_ABI`
+unchanged.
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 
