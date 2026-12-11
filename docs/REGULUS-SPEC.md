@@ -29972,11 +29972,11 @@ the previous step's node after it. `MS_WHERE`'s relations:
 | rel | name | the node |
 |---|---|---|
 | 0 | `here` | the origin |
-| 1 | `near N` | a node 1..N lanes from the origin, never the giver's (24.4.1.1) |
-| 2 | `faction F` | the nearest node held by faction F (arg: its id), never the origin nor the giver's |
+| 1 | `near N` | a node 1..N lanes from the origin, never the giver's (24.4.1.1), N at most `MOVE_MAX` (24.4.1.2) |
+| 2 | `faction F` | the nearest node held by faction F (arg: its id), never the origin nor the giver's, within `MOVE_MAX` lanes (24.4.1.2) |
 | 3 | `goal` | REGULUS |
 | 6 | `giver` | the giver's node; arg 1: a DOCK at the giver's station (`ML_GPOI`) |
-| 7 | `rival` | the nearest node held by the mission's RIVAL (24.4.2), never the origin nor the giver's |
+| 7 | `rival` | the nearest node held by the mission's RIVAL (24.4.2), never the origin nor the giver's, within `MOVE_MAX` lanes (24.4.1.2) |
 
 **FORWARD, and the rare BACKWARD target** (decision 1). A node's DEPTH is
 its lanes to REGULUS. A candidate is BACKWARD when its depth is greater
@@ -30047,6 +30047,45 @@ shipped mission from every node of 4 galaxies through every step on the
 model's draws and holds each route to the path (RED: the old placement
 sends THE LONG TABLE and CUTTER 9 back), and `t_regulus_msnmod` holds the
 guest's `ms_place` to the model's draw for draw.
+
+#### 24.4.1.2 NEVER REGULUS, NEVER FAR (BUILT, no `RR_ABI` move)
+
+The owner, 2026-12-11: *"Had a mission try to send me to Regulus (not the
+end mission; another mission). Regulus is the end mission's home, so
+anything else sending anyone there is pointless, and I was in like the
+second or third system when I got it, so that is quite a bit too far
+ahead."* The cause: a MOVE's candidates were every node the relation
+named - REGULUS's node included (it is held by a faction like any other,
+and lies within a `near`'s lanes of its neighbours), and for `faction`
+and `rival` the nearest holder at ANY distance. Swept over every move
+step of every shipped mission, placed from every node of 8 galaxies on
+16 draws each (130,752 placements): **3,602 landed on REGULUS** (`near`
+2,237, `faction` 1,095, `rival` 270; 1 to 4 lanes out) and **12,480 went
+more than 3 lanes** (up to 11). The rule:
+
+1. **No MOVE is ever placed on REGULUS.** REGULUS is the END MISSION's
+   (25.4), reached by its `goal` and nothing else; the pack already
+   refuses `goal` in a board mission (24.4.1.1 part 4).
+2. **A MOVE goes at most `MOVE_MAX` = 3 lanes** from its origin. `near N`
+   is bounded by N, and the pack refuses N past 3 (`check_mission`); a
+   `faction` or `rival` whose nearest holder is further, or is REGULUS,
+   takes the next nearest inside the cap, and with none it is **no
+   candidate**, exactly as before: step 1 cannot be placed (`canmsn`: NO
+   PLACE FOR IT, the board skips the row), a later step falls back to
+   `here`.
+
+**How it holds**: two tests at `ms_cand` (STN; `rrmsn.place`'s candidate
+filter), which every move's count and pick already pass through - the
+lanes test that refused 0FFh (no way) now refuses past `MS_MOVEMAX`
+(0FFh is past it too: no byte), and REGULUS is depth 0 in `ms_dep`
+(`or al, al` / `jz`: **+4 bytes of STN**, image 48,248 -> 48,252, image
++ bss 58,510 -> 58,514; NAV and SCR
+byte-identical - NAV places no draw, 24.6). No layout, record or
+operand moved: **`RR_ABI` does not move**, nor `RR_SIMVER`. After: the
+same sweep places 122,512 moves, none on REGULUS, none past 3 lanes.
+`t_regulus_msn`'s route walk holds every shipped mission from every node
+of 4 galaxies to it (RED: the old candidates send THE PICKET LINE 4 lanes
+out), and `t_regulus_msnmod` holds `ms_place` to the model draw for draw.
 
 **24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
 faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a
