@@ -23,6 +23,11 @@ What is NOT pinned yet, and is reserved for the agents that own it: the
 interiors of TABLES and MODELS (SCENE is section 11, STATE and the input word
 section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .RRC (section 15.4).
 
+**Planned, not built (2026-12-11, for the owner's review)**: sections 26
+(combat by tier and time-to-kill), 27 (jump fuel in units, the guarantee
+and STRANDING), 28 (trade by role) and 29 (how the three meet, and their
+order) - the story list is docs/plans/REGULUS-ECONOMY-PLAN.md.
+
 ---
 
 ## 1. The pieces
@@ -9334,6 +9339,8 @@ recharge after the arrival, then went blank.
 
 ### 13.3.2 The fuel instruments (`RR_ABI` 50)
 
+*Amended by 27.5 (PLANNED, not built): the pips count jump fuel in the new UNITS against the tank (`LANE_FUEL` retired, no division); `RRFU_JLOW` is the tank under `jlow`.*
+
 The weapons plan's 12.2 gives a run TWO tanks - JUMP fuel, spent by the
 lane, and SUBSPACE fuel, spent by the in-system jump - and the owner placed
 their instruments (2026-12-07, the mock-ups' placement C): *"C, but then we
@@ -12758,6 +12765,8 @@ THE INTERDICTION, 17.8.3.**
 
 ### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
 
+*Amended by 27 (PLANNED, not built): the jump tank in the new UNITS (`jtank` 4-8), a run starts with it EMPTY, a lane costs 1-3 by its length (27.3).*
+
 The owner's design (the weapons plan 12.2): TWO fuels in two tanks, no hold
 space and no mass ("weight is cargo only"). JUMP fuel is spent by lanes
 (18.20.1); SUBSPACE fuel by the distance flown in subspace inside a
@@ -12825,6 +12834,8 @@ sessions (the module against the reference, the instruments every frame,
 row `regulus-fuel` (MartyPC, three adapters).
 
 ### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 51, `RR_ABI` 128; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
+
+*Amended by 27.9 (PLANNED, not built): DRIFT no longer ends the run - TOWED to the nearest station; ADRIFT is never written.*
 
 The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
 2026-12-09: *"The 'you can make it to a station and other places are
@@ -17569,6 +17580,8 @@ the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
 
 ### 18.20.1 Jump fuel: the lane's cost, the refusal and STRANDED (the fuel wave F1, `RR_ABI` 77; normative: `rrnav.nav_tick`'s lane, `stranded`, `rrship.sys_stocks`, `rrgal.node_info`, `gate_dock_text`)
 
+*Amended by 27.3 and 27.7 (PLANNED, not built): a lane costs `lane_cost` 1-3, and STRANDED is three conditions - the tank short of every lane out, no stock left, no content source left - tested at the arrival and after a dock or a talk.*
+
 **A lane costs `LANE_FUEL` (10) of the jump tank, at its entry**: NAV's tick
 that takes the request (`nv_t_lane0`) - with the tanks counting (17.8.1) -
 subtracts it; **short of it the request is REFUSED, `NO JUMP FUEL`** (the
@@ -19957,6 +19970,8 @@ replays `EVT_LAUNCH`, and its red arm (the station put ahead) closes on
 the station.
 
 ### 19.9 The enemy table and the danger tier
+
+*Amended by 26 (PLANNED, not built): `TIER_SCALE` replaces the tier rule's formula, and the AI TIER TABLE (`AIT`) gives each tier its resolve, commitment, turn-back and answer to a parked player.*
 
 **The ENEMY table** (`rrship.ENEMIES`, `RRSN_ENEMY` order) is its own and
 will be the larger: its first rows are today's enemy fighter, gunship and
@@ -23034,6 +23049,8 @@ the worn hull). The contract, as built:
 
 #### 19.18.7 The market: BUY and SELL
 
+*Amended by 28 (PLANNED, not built): a TRADE GOOD is priced by its ROLE at the station (PRODUCES, RESELLS, TRADES, DEMANDS), with a stock, a cap and a NEED kept in `run_trade`; everything else keeps the flat 75%.*
+
 No supply or demand (the owner's "keep the model small"): an item's price
 at a station is its VALUE (the item table's, 19.4) at the station's level
 and its own variation (19.18.1, `item_price`), and what the station pays
@@ -23147,6 +23164,8 @@ table 16; slot M4 crosses to 35KB), VIDH +128, VP +115, VIDC +40, the
 spine +2, VID's bss +1.
 
 #### 19.18.10 REFUEL's page, jump fuel's STOCK and the stations' run records (`RR_ABI` 83, `RR_SIMVER` 37)
+
+*Amended by 27.5 (PLANNED, not built): a selling station stocks 1-2 UNITS at 90 CR a unit, only at a FUEL NODE; the record's nibble is units sold; a full table drops the oldest record with nothing sold first.*
 
 The owner (2026-12-07): *"Refuel: We'll need the ability to select how
 much of each fuel; that can be a sub screen of Refuel. Also, stock -
@@ -23691,6 +23710,8 @@ idle; the shell half's group (STN and SHL) packs to 47,250, **+438**, still
 one read with 17,263 to a second. STC, TLK and the flight half: nothing.
 
 #### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 141, 2026-12-09)
+
+*Amended by 28.3 (PLANNED, not built): `g2bias` retires - the made-at and wanted-at sets become the ROLES' station kinds and the factions' MAKES and WANTS.*
 
 The owner: *"Maybe a few more trade goods so the 'items in the game' is set
 before we start [authoring encounters]. So, first add another ~5 trade good
@@ -25563,6 +25584,8 @@ assembled NAV), `t_regulus_sim` (the recordings remade at 40),
 
 ### 21.10 A system's FEATURES: what they do, and JUMP FUEL's odds (`GENVER` 6)
 
+*Amended by 27.6 (PLANNED, not built): who sells jump fuel becomes a NODE's flag (`NF_JFUEL`, its first station always), placed by the generator's REPAIR so a way to REGULUS always exists; byte 15 carries it to the stations.*
+
 Until `GENVER` 6 a star's or a planet's FORM (17.1.1: binary, pulsar,
 black hole, ringed, moons, shattered), a ROCK FIELD, a DERELICT, a COMET
 and a NEBULA changed the picture, the panel's text and a local thing's
@@ -26155,6 +26178,8 @@ refuses a `learn` in a choice that ENDS the talk (there is no next node to
 say it on), a kind or place it does not know, and `near` outside 1..7.
 
 #### 21.15.4 TRADE PRICES: what varies, and the MARKET KEY
+
+*Amended by 28.6 and 28.7 (PLANNED, not built): the key gains the stations' KINDS (`run_mkind`) and `key_prices` becomes `role_prices`, the base prices by role for all ten goods.*
 
 **What a market's prices are** (19.18.1, 19.18.7): an item's ask at a
 station is its value x (the LEVEL of the system's tier, 100..130%, + the
@@ -30256,3 +30281,846 @@ the way in from inside the stand; `rrmsn --selfcheck`'s slot-6 retry;
 `Run.ship_gone` for every pilot's KILL steps, killed and not, the body's
 bit cleared (red: the slot test doctored); `regulus-system`: the win at
 the sphere, none at KEYSTONE with the mission done (the red arm).
+
+---
+
+## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (PLANNED - the owner's review first; nothing here is built; normative when built: `tools/rrsim.py` `decide`, the new `AIT` table and `ttk`)
+
+**Status: PLANNED (2026-12-11).** A contract for the owner to review before
+any wave builds it. Every claim about TODAY cites where it is true; every
+number marked *proposed* is a starting value in a host table (26.6), the
+owner's to tune. The story list is
+[REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
+
+The owner (2026-12-11, paraphrased by the coordinator): *today the way to win
+is to stop dead and pelt the enemy with small damage - it keeps running and
+never turns to face you. Higher-tier ships need different patterns, chiefly
+turning to shoot you even while being shot. A human's time-to-kill is 1:45 to
+3:30 by matchup; it should be about a minute early, about today's in the
+middle of the game, and harder for the last systems before REGULUS and the
+REGULUS end fights.*
+
+### 26.1 What the enemy does today (as built, `RR_SIMVER` 57)
+
+- **One state machine, three profiles.** `rrsim.decide` (FLT's
+  `fl_decide`, phase-2 ticks, 12.14 Hz) moves an enemy through `AI_APPROACH`,
+  `AI_ATTACK`, `AI_BREAK`, `AI_CIRCLE`, `AI_EVADE`, `AI_FLEE` (and `AI_HOLD`
+  for a parley, 20.8; `AI_CIVIL`, 22.15). Its numbers are a PROFILE
+  (`rrsim.PROFILE`, 17 bytes: `attack_r`, `break_r`, `hold_r`, `recall_r`,
+  the four timers, `evade_ch`, `circle_ch`, `flee_shift`, `fire_tol`,
+  `cruise_shift`, `hit_mem`, `jump_t`, `extend_t`, `msl_ch`), and there are
+  three (`rrsim.PROFILES`: 0 the fighter's passes, 1 the gunship's standoff,
+  2 the raider's jinks and its flight below half hull). The spawn record's
+  profile byte (`SPAWN_PMASK` 1Fh) names one; every encounter table authors
+  profile = its LADDER slot (`rrnav.LADDER`'s comment: light 0, heavy 1,
+  fast 2). **Nothing in `decide` reads the tier**: a tier-7 fighter flies
+  exactly as a tier-0 one.
+- **What the tier does** is stats alone (`rrsim.enemy_tier`, 19.9): hull
+  and shield `v + (v x tier) >> 3` (+12.5% a tier), a mount's damage `+ (d
+  x tier) >> 4` (+6.25%), armour `+ 8 x tier`; and since A5 the fit by
+  tier, a utility, `etier` kept (12.7.14).
+- **Why parking works.** A hit's only effect on the decision is `hit_age`:
+  inside `hit_mem` an ATTACK whose nose is on the player (`nosed`) may draw
+  EVADE (`evade_ch`). BREAK - entered after every head-on pass, when tailed
+  and close, or when `attack_t` runs out - flies straight out for
+  `extend_t` decisions whatever is hitting it, then CIRCLE or APPROACH
+  again; and every hit re-arms EVADE's draw. So a ship that does not move
+  is a target the enemy passes, breaks from and comes back to, with its
+  tail towards the guns for most of the fight. The sweep shows the shape:
+  `rrsim.py sweep` (`fighter` preset, two seeds) has the enemy in BREAK
+  for **31-89%** of the fight by enemy row (the AI column's B).
+- **A first probe** (host, a scratch script over `rrsim.fight`'s loop, NOT
+  a row; the `fighter` preset, 8 seeds, the enemy at tier 0 / 4 / 7;
+  ENGAGE is `bot_input`, PARK the same bot with its throttle held to 0) -
+  median seconds to a result, and who won:
+
+  | enemy | t0 ENGAGE | t0 PARK | t4 ENGAGE | t4 PARK | t7 ENGAGE | t7 PARK |
+  |---|---|---|---|---|---|---|
+  | fighter (profile 0) | 65 won 8 | 70 won 8 | 100 won 8 | 112 won 8 | 127 won 8 | 135 won 8 |
+  | talon (profile 0) | 74 won 8 | 84 won 8 | 119 won 8 | 131 won 8 | 153 won 8 | 164 won 8 |
+  | raider (profile 2) | 47 esc 8 | 68 esc 8 | 75 esc 8 | 97 esc 8 | 90 esc 8 | 123 esc 8 |
+  | gunship (profile 1) | 80 won 8 | 25 lost 7 | 189 won 8 | 16 lost 8 | 235 won 8 | 16 lost 8 |
+  | frigate (profile 1) | 107 won 8 | 16 lost 8 | 258 won 8 | 14 lost 8 | 315 won 8 | 401 won 8 |
+
+  So against profile 0 parking costs about **10%** of the time and nothing
+  else at every tier - the owner's finding, on the host - while profile 1's
+  leading bolts kill a parked ship in seconds. The bot is not a person
+  (26.5's `HUMAN_K`), and A0 re-measures with the RUN's classes and fits.
+
+### 26.2 THE AI TIER TABLE (`AIT`, PLANNED)
+
+**One record per danger TIER, 0..7, read beside the profile** - the profile
+stays the SHAPE of a ship's flying (passes, standoff, jinks), the tier
+record is its RESOLVE and its craft. `rrsim.AIT` (a host table, emitted
+into `rrsim.inc` as `fs_ait`, 8 bytes x 8 = **64 bytes** of FLT) - fields,
+each a byte, *proposed* starting values in 26.6:
+
+| field | meaning |
+|---|---|
+| `resolve` | PRESSURE (26.3) the enemy takes before a hit may send it to EVADE or a flee rule may fire; 255 never |
+| `commit_t` | phase-2 ticks a chosen state is HELD before a hit may change it (hysteresis) |
+| `turnback` | /256: in BREAK or EVADE, hit within `hit_mem` and under its resolve, the chance a decision turns it back to ATTACK (TURN AND FIGHT) |
+| `park_t` | phase-2 ticks the player must be PARKED (26.4) before the enemy answers it; 0 never |
+| `park_mode` | the answer: 0 none (today), 1 BORESIGHT, 2 STRAFE, 3 STANDOFF (26.4) |
+| `aim_sh` | replaces the profile's `fire_tol` when smaller: a wider cone, more shots |
+| `lead` | 0 a bolt leads on the player's speed along z (today's `lead`); 1 also on the player's turn (the lateral term) |
+| `msl_add` | added to the profile's `msl_ch`: missiles more often |
+
+**The sim block grows three bytes** (387 -> 390 of `RRST_SIM`'s 768; no
+STATE growth): `epress` (the pressure, saturating 255), `ecommit` (the
+hold's countdown) and `ppark` (the player's parked count).
+
+### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (PLANNED)
+
+- **Pressure.** `damage()` adds `(shield + hull points taken) >> 2`
+  (saturating) to `epress` as it resets `hit_age`; phase 2 takes
+  `PRESS_DECAY` (*proposed* 1) off it every decision. Chip damage is
+  pressure that DECAYS - a hit no longer re-arms a decision by itself.
+- **The flee rule reads resolve**: `flee_shift`'s test (`ehull < hull_max
+  >> flee_shift`) is taken only when `epress >= resolve` too; so a raider
+  at a high tier does not leave because the player parked and pelted it.
+- **EVADE's draw needs** `epress >= resolve` AND `ecommit == 0` (today:
+  `nosed` and `hit_age < hit_mem` alone). Every change of state sets
+  `ecommit = commit_t`; phase 2 counts it down.
+- **TURN AND FIGHT.** In BREAK (its turning-away and extend parts) and in
+  EVADE, with `hit_age < hit_mem`, `epress < resolve` and `ecommit == 0`, a
+  draw under `turnback` sends it to ATTACK (`attack_t`) - it turns to shoot
+  the ship that is shooting it. One DRAW (the LCG, in the recording), so a
+  replay holds it. Below its resolve a high-tier ship comes back round;
+  above it, it breaks and evades as today.
+
+### 26.4 THE PARKED PLAYER (PLANNED)
+
+**Parked**: `pspeed < ps.speed_max >> PARK_SH` (*proposed* 3: under an
+eighth of top speed). Phase 2 counts `ppark` up (to 255) while parked and
+clears it otherwise; at `ppark >= park_t` (> 0) the tier's `park_mode`
+replaces APPROACH, ATTACK and CIRCLE's speed and break rules (FLEE, HOLD,
+CIVIL and a jammer's turn are untouched):
+
+| mode | the answer | why it beats parking |
+|---|---|---|
+| 1 BORESIGHT | ATTACK at `slow` (a quarter of top speed) straight down the nose, BREAK only inside `break_r x 4` (not `x 8` after a pass) | the firing window lasts the whole run in, both ships nose to nose: the parked player trades hits instead of chipping a tail |
+| 2 STRAFE | a CIRCLE at `hold_r` whose steer is the player itself whenever the turn is inside the cone (the CIRCLE's offset only outside it), cruising | a moving target that keeps its guns on a still one |
+| 3 STANDOFF | hold at `attack_r x 64`, missiles under `msl_ch + msl_add` whenever locked, bolts at range | a still target is the easiest lock and the easiest lead |
+
+A wave may find one mode enough; the table is how the owner keeps the
+early tiers forgiving (mode 0) and the late ones not.
+
+### 26.5 MEASURING IT: `rrsim.py ttk` and the acceptance table (PLANNED, wave A0)
+
+**The command**: `python3 tools/rrsim.py ttk [--seeds 24]` - for each BAND
+(EARLY tiers 0-2, MID 3-4, LATE 5-7: `rrnav.LADDER_BANDS`' cut, which is
+where the ladder's classes change; and END, the REGULUS end fights of 25.8
+at the REGULUS node's tier), each class the ladder flies there (every
+faction's three slots, two candidates), the band's PLAYER FIT (`TTK_FITS`:
+EARLY a WREN and a CORSAIR as NEW RUN fits them; MID with a tier-3 shop
+weapon and grade-1 upgrades; LATE and END a tier-5 weapon and grade 2 -
+a ship record through `rrship.derive`, so A0 adds `new_state` from a
+SHIP RECORD, not only the three host presets), and each POLICY:
+
+| policy | the input |
+|---|---|
+| ENGAGE | `bot_input`: pursue, half speed inside 2,600 hu, fire in the cone |
+| PARK | the same aim and fire, the throttle held to 0 (the exploit) |
+| JOUST | full speed, passes, fire in the cone |
+| PASSIVE | flies as ENGAGE, never fires: how long the ENEMY takes to kill you (TTD) |
+
+It prints, per (band, class, policy): the median and the 10th/90th
+percentile TIME TO A RESULT in seconds, WON / LOST / ESCAPED, the player's
+hull and shield points lost, and the AI states' shares. **Human seconds**:
+the bot is faster than a person - the probe's tier-0 fights are 47-107 s
+against the owner's 105-210 s - so targets are written in human seconds
+and divided by `HUMAN_K` (*proposed* 1.6, a placeholder): A0 calibrates it
+once from two fights the owner times (or flies with F9 recording on) and
+the bot flies on the same matchups and seeds.
+
+**THE ACCEPTANCE TABLE** (`TTK_TARGET`, human seconds; *proposed*):
+
+| band | ENGAGE median | ENGAGE 90th | ENGAGE TTD floor | the exploit (PARK) |
+|---|---|---|---|---|
+| EARLY (0-2) | 45-75 | <= 110 | >= 2x the median TTK | free (no rule) |
+| MID (3-4) | 105-210 | <= 280 | >= 1.5x | PARK's median >= ENGAGE's x `EXPLOIT_K`, or PARK loses more |
+| LATE (5-7) | 180-300 | <= 380 | >= 1.2x | as MID |
+| END | 240-360 | <= 450 | >= 1.0x | as MID, and PARK must not win more often |
+
+`EXPLOIT_K` *proposed* 1.25; "loses more" is PARK's LOST share above
+ENGAGE's by 20 points or more. **The red arm**: `ttk --check` with
+`AIT_RULE` off (26.2's table read as today's - no pressure, no commitment,
+no turn-back, no park answer) must FAIL at MID and up - which the probe
+says it does today - so the check is proved to measure the exploit, and
+an `AIT` row zeroed for one band must fail that band alone. It is a
+HOST check (`t_regulus_sim`'s group, seconds of host time), not an
+emulator row.
+
+### 26.6 The knobs (`rrsim.AIT`, `TIER_SCALE`; all host-side)
+
+`AIT`, *proposed* starting values (tier 0..7):
+
+| field | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | today |
+|---|---|---|---|---|---|---|---|---|---|
+| `resolve` | 24 | 32 | 40 | 56 | 72 | 96 | 128 | 160 | (none: every hit counts) |
+| `commit_t` | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 0 |
+| `turnback` /256 | 0 | 16 | 32 | 64 | 96 | 128 | 176 | 224 | 0 |
+| `park_t` | 0 | 0 | 36 | 30 | 24 | 18 | 12 | 12 | 0 (never) |
+| `park_mode` | 0 | 0 | 1 | 1 | 2 | 2 | 2 | 3 | 0 |
+| `aim_sh` | 2 | 2 | 2 | 2 | 2 | 1 | 1 | 1 | the profile's `fire_tol` 2 |
+| `lead` | 0 | 0 | 0 | 0 | 1 | 1 | 1 | 1 | 0 |
+| `msl_add` | 0 | 0 | 0 | 8 | 8 | 16 | 24 | 32 | 0 |
+
+`PRESS_DECAY` 1, `PARK_SH` 3. **`TIER_SCALE`** replaces `enemy_tier`'s
+formula with a table (8 x 4 bytes, **32 bytes** of FLT): hull and shield
+%, damage %, armour - today's and *proposed*:
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| hull/shield %, today | 100 | 112 | 125 | 137 | 150 | 162 | 175 | 187 |
+| hull/shield %, proposed | 60 | 70 | 85 | 110 | 130 | 150 | 175 | 200 |
+| damage %, today = proposed | 100 | 106 | 112 | 118 | 125 | 131 | 137 | 143 |
+| armour, today = proposed | 0 | 8 | 16 | 24 | 32 | 40 | 48 | 56 |
+
+The early cut (60-85%) is what buys "about a minute"; the late rise is
+the "harder". Both are numbers to move after A0's first table.
+
+### 26.7 Other levers for balancing a fight (recommended, not proposed as code)
+
+Each is already a field somewhere, so each is a number, not a wave:
+
+1. **The player's starting weapon** (`rrship` classes' stock fits): the
+   EARLY band's TTK moves most with it.
+2. **Shields: the recharge's delay and its rate** (`shield_delay`, the
+   plant's routing, 19.2): a longer enemy delay at the early tiers makes
+   chip damage stick; a shorter one at the late tiers makes a parked
+   player's chip damage regenerate - the exploit punished by arithmetic.
+3. **Damage falloff** (`beam_damage`: a point per 1,024 hu, never under
+   half): a steeper falloff punishes a STANDOFF parked player.
+4. **Hit radius** by class (`hit_radius`): small is hard to chip.
+5. **The enemy's energy** (`energy_max`, the plant): how long it can keep
+   firing while it turns back.
+6. **`hit_mem`** by profile: how long "recently hit" lasts.
+7. **Loot by tier** (`kill_drop`): a longer late fight that pays more.
+
+### 26.8 What it costs, and what stays in lockstep (estimates)
+
+- **FLT (slot W1, idle 229 of 24KB)**: `fs_ait` 64 + `TIER_SCALE` 32
+  bytes, pressure and commitment ~120, turn-back ~60, the park count and
+  three answers ~250, `aim_sh` and the lateral lead ~60 - **~550-600
+  bytes**. W1 grows a KB (24 -> 25KB; the launch claim's headroom is 26KB,
+  2.3); FLT's image (23,831) is far from its 64KB segment, so no split.
+  `fl_decide` through `fl_steer` is 1,066 bytes today (the listing's
+  3A74h-3E9Eh) - the growth is about half of it again.
+- **The tick**: phase 2 only (the decision); `rrsim`'s cost counters `C()`
+  price it and 12.5's worst tick is re-taken in the final pass (`rrsim.py
+  extremes`; `regulusframe`).
+- **STATE**: +3 bytes in the sim block (inside its 768); no save bytes (the
+  sim block is not in REGULUS.SAV).
+- **Versions**: `RR_SIMVER` +1 (the block and the decision; every
+  recording re-made, as A5's were); `RR_ABI` +1 (the block's layout in
+  `rrsim.inc`, which SHL also assembles for FLT's presets, 3.2); no
+  `GENVER`, `GALVER` or save version.
+- **Lockstep** (12.2): FLT's `fl_decide`, `fl_steer`, `fl_efire` and
+  `fl_tspawn` are `rrsim.decide`, `steer`, `enemy_try_fire` and
+  `spawn_enemy` step for step; the tables are emitted by `rrsim.py emit`
+  (never committed); `t_regulus_sim` replays every `tests/regulus/*.rrc` to
+  its CRC checkpoints, and `regulusflight` flies the module against the
+  reference on MartyPC. A0's `ttk` is host-only and moves no guest byte.
+- **kern_mega**: nothing (the block and the tables are STATE's and FLT's;
+  `regulusmega` confirms in the final pass).
+
+## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_check`; `rrnav.stranded`; `rrship.FUEL`)
+
+**Status: PLANNED (2026-12-11).** The owner's decisions are BINDING and
+listed first (27.1); the rest is a proposal for review. It amends 13.3.2,
+17.8.1, 17.8.2, 18.20.1, 19.18.10 and 21.10 where marked there. Waves
+B0-B3 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
+
+### 27.1 The owner's decisions (binding)
+
+1. A LANE costs **1 to 3** jump fuel, derived from the galaxy seed; a
+   small-font digit by each lane on the galaxy map shows it.
+2. The jump tank holds fuel UNITS, not lanes.
+3. A ship STARTS WITH NO JUMP FUEL (a perk may give 1).
+4. A station that sells jump fuel stocks **1, at most 2**, at a much higher
+   price, and **never restocks**.
+5. The FIRST system ALWAYS has a jump-fuel source.
+6. A run is completable, and failure is allowed: the ONLY two failures are
+   **DEATH** and **STRANDING** - no jump fuel and no way to get any (jump
+   fuel only, never subspace fuel). Stranding ENDS the run.
+
+### 27.2 What is true today (as built)
+
+- **The tank is already in units**: `rrship.FUEL['lane']` = 10 units a
+  lane, charged at the lane's entry (NAV's `nv_t_lane0`, 18.20.1); the
+  tanks `jtank` 30, 30, 40, 40, 60, 80, 50, 50 units (WREN, KITE, CORSAIR,
+  MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE: 3 to 8 lanes); the pips show
+  `jfuel / LANE_FUEL` (13.3.2, `rrnav.fuel_inst`). Every lane costs the
+  same.
+- **A run starts FULL** (`nv_tanks`, 17.8.1: the ship record's fuel, else
+  full; `rrship` NEW RUN's record `jfuel=JTANK[cls]`).
+- **Stock**: a stocking station holds `jamt[tier]` + 0..3 LANES (2-8), a
+  refinery 6 more, the home's first station `jhome` 15 (19.18.10); what
+  is sold is the run's - each station's run record's low nibble, LANES
+  SOLD (`run_stns`, 36 records of 2 bytes, the oldest dropped when full:
+  "that station has its stock back"). Nothing restocks while a record
+  lives. Whether a station stocks is its fifth draw under the SYSTEM's
+  odds, the record's byte 15 (21.10; `FUEL_ODDS` by fuel class, `GENVER`
+  7): 58% of systems have a seller on average.
+- **The price**: `price_j` 5 CR a unit at the level - 50 CR a lane.
+- **STRANDED exists** (18.20.1, `rrnav.stranded`, NAV's `nv_strand` and
+  `rrfuel.inc`'s `fu_sys`): at a lane's ARRIVAL, the tank short of a lane
+  and no station of the system with stock left - credits do not enter it;
+  SHL ends the run (`sh_rend` 3, slot state STRANDED 6, paid as a death).
+- **A third failure exists**: ADRIFT (17.8.2) - the subspace roll's DRIFT
+  ends the run (`sh_rend` 4, slot state 7). It is SUBSPACE fuel's, which
+  27.1.6 rules out (27.9).
+- **Content grants jump fuel - confirmed**: `rrtalk`'s resource `JFUEL`
+  (`R_JFUEL` 0FEh) with `give`, `need`/`has`, `take` and `lose`, counted in
+  LANES (`JF_LANE` 10: `give JFUEL 2` adds 20 units); `givefuel` /
+  `takefuel` are SUBSPACE fuel (`sfuel`, to its cap). Nineteen lines of
+  shipped content name `JFUEL` (`apps/regulus/art/encounters/*.txt`,
+  `talks/sites.txt`); the FUEL CACHE site (`rrsite.K_FUEL`, talk
+  `SITEFUE`: `give JFUEL 2`) is weighted up where fuel is scarce
+  (`rrsite.FUEL_TILT` by fuel class).
+- **A lane's length is already everywhere it is needed**: `rrgal.lane_len`
+  (the map units' isqrt), NAV's block `llen` at a lane's entry, SCR's
+  `nv_glen` (rrgmap.inc). Over galaxies 1-300 (11,829 lanes) a lane is 11
+  to 71 units, deciles 11 / 21 / 25 / 28 / 30 / 32 / 35 / 38 / 41 / 47.
+
+### 27.3 A LANE'S COST (PLANNED)
+
+**`rrgal.lane_cost(L)` = 1 under `LCOST_L1`, 2 under `LCOST_L2`, else 3**,
+`L` the lane's map length (`lane_len`); *proposed* `LCOST_L1` 28,
+`LCOST_L2` 41. Tested on the SQUARED length (`d2 < L1^2`, `< L2^2`: exactly
+`isqrt`'s bands, two 32-bit compares, no isqrt where a caller has none).
+Measured on the host (galaxies 1-2,000): **29% of lanes cost 1, 49% 2, 22%
+3**; the fuel-cheapest way from home to REGULUS costs **16.6 units on
+average** (median 16, 90th percentile 19, worst 25) over 8.9 lanes; home's
+cheapest lane out costs 1 in 51% of galaxies, 2 in 44%, 3 in 5%.
+
+- **No save bytes and no new state**: a pure function of the galaxy, which
+  is regenerated from `run_gseed` at CONTINUE (the node cache is past
+  `RUN_SAVED`). **No `GALVER` for the cost alone** (no node byte changes);
+  27.6's guarantee is what moves `GALVER`.
+- **Optional, reserved**: 21.10's BLACK HOLE proposal becomes "+`LCOST_BH`
+  (1) on every lane out of a black-hole system, at most 3" - a knob, off
+  (0) until the owner wants it.
+- **Charged** where it is today (`nv_t_lane0`: `jfuel -= lane_cost(llen)`,
+  refused `NO JUMP FUEL` short of it).
+
+### 27.4 THE GALAXY MAP'S DIGIT (PLANNED; SCR, `rrgmap.inc`; normative `rrgal.lane_label`, `galaxy_map`)
+
+**The glyph**: the cost's digit `1`, `2` or `3` - on CGA and mode 0Dh the
+SMALL FONT (13.4: `rrpanel.SFONT`, a 3 x 5 glyph in a 4 x 6 cell; SCR's
+copy `nv_sfont` in `rrnavp.inc`), on Hercules the kernel's 8 x 8 glyphs at
+`RR_GLYPH_OFF` (13.4), as every other map text there.
+
+**Where** (`rrgal.lane_label(g, a, b)` -> the cell's top-left, or none):
+candidates along the lane at 1/2, then 3/8, then 5/8 of the way from the
+lower-numbered node; each snapped to the text grid (x to the cell column -
+4 pixels on CGA and mode 0Dh, a byte on Hercules - y to the pixel row) so
+the digit's centre is nearest the point; the first whose cell, grown by 1
+pixel, meets no NODE's box (the 9 x 9 selection square round every node,
+the largest symbol, doubled on Hercules) and no label already placed. A
+pure function of the galaxy, worked out once when the map opens (no step
+recomputes it). None free: no digit for that lane (the way line, below,
+still says the cost).
+
+**Drawn** in the order of 18.19 between the lanes and the names: lanes,
+DIGITS, names, nodes, the selection - a name or a node drawn later may
+cover a digit, never the reverse, so nothing that identifies a system is
+lost. Each digit is OPAQUE (the ground and the glyph in one pass, SPEC.md
+§6.1's `font_run` rule): its black cell cuts the lane's line, so
+the figure is read against black whatever the lane's dotting. **The ink**:
+the lane's own - bright for a lane from HERE, dim for the rest - and for
+a lane from HERE that costs more than the tank, the warning ink
+(`NVC_HOT`). **1bpp** (a lone Hercules): there is no dim ink, so every
+digit is the one white on its black cell; the dotted lane is broken by the
+cell, which is what makes it read. CGA's 4-colour map keeps the three
+inks. **A step** recolours at most two lanes (the old and the new hot
+lane) and redraws their two digits after them.
+
+**Its host check** (`tests/unit/t_regulus_galmap.py`, the row
+`regulus-gal-mapx`): over 2,000 galaxies, every
+digit's cell inside the map, none on a node's box, none on another digit;
+the share of lanes with a digit at least `LABEL_MIN` (*proposed* 98%);
+and the guest's cells equal `lane_label`'s on the rows' galaxies. Red arm:
+the node box test removed must fail.
+
+**The words that change with it**: the map's top line `FUEL FOR n LANES`
+becomes `JUMP FUEL n` (units); the WAY line's cost is the
+FUEL-CHEAPEST way's units (`rrgal.route_fuel` becomes a cheapest-cost
+search, ties by fewer lanes; today it is hops x 10) and ends `SHORT OF
+FUEL` when the tank is short of its FIRST lane; the gate's page reads `IT
+TAKES c JUMP FUEL OF YOUR n.` (c the gate's lane's cost; today `10`).
+**Cost**: up to ~45 digits a map open at ~1,400 cycles a cell on CGA
+(`rrgal.MAP_GLYPH`) - ~63,000 cycles, **~13 ms** of a map open; a step +2
+cells.
+
+### 27.5 THE TANK, THE START, THE STOCK AND THE PRICE (PLANNED)
+
+- **Units, one byte**: `jfuel` and `jcap` (the NAV block's bytes 121-127,
+  17.7) and `RRSH_JFUEL` (the ship record's byte 19) hold UNITS of the new
+  scale; `LANE_FUEL` is retired - the pips are `jfuel` against `jcap`
+  directly (13.3.2's 12-pip field), `fuel_inst` divides by nothing.
+- **The tanks** (`FUEL['jtank']`, *proposed*): WREN **4**, KITE **4**,
+  CORSAIR **5**, MASTIFF **5**, PILGRIM **7**, ATLAS **8**, LANTERN **6**,
+  MAGPIE **6** - every tank holds the dearest lane (3) and one more; the
+  CROWNS upgrade `jcrown` +1 a level, four levels (ATLAS 12: the pip
+  field's 12, `JPIPS_MAX`, holds).
+- **The start**: `jstart` 0 - NEW RUN's record and `nv_tanks` start the
+  jump tank EMPTY (subspace stays full). A perk **RESERVE CAN** (a new
+  catalogue entry, op `OP_JFUEL`, *proposed* 150 CROWNS) starts it at
+  `perk_jfuel` 1.
+- **`RRFU_JLOW`** (the pips' `!`): the tank under `jlow` (*proposed* 3,
+  the dearest lane) - today "one lane or none".
+- **Who sells (27.6's node flags)**: a FUEL NODE's first station always
+  stocks, its other stations under `jstock2` (*proposed* 96 /256); a
+  station of any other node never. **How much**: `jamt_lo` 1 + the draw's
+  bit 6 (so 1 or 2, at most `jamt_hi` 2), the home's first station
+  `jhome` **2**; `jref` (the refinery's bonus) 0. The station run record's
+  low nibble is UNITS SOLD (0..15: room to spare).
+- **The price**: `price_j` *proposed* **90 CR a unit** at the level (today
+  5) - a 2-unit lane 180 CR against today's 50; REFUEL's step a unit.
+- **Never restocks - and the rotation**: a station's sold count lives in
+  its run record; a 37th station dealt with drops the OLDEST record
+  (19.18.10), giving that station its stock back. *Proposed rule*: the
+  drop takes the oldest record with **nothing sold** (a record that only
+  greeted, or a worked place's), and only if every one of the 36 has sold
+  fuel, the oldest - at 1-2 units a station that is 36 fuel stations
+  dealt with, about two full runs, so the consequence (a forgotten
+  station's stock reset to its seed value) is acceptable; the host check
+  (27.8) counts how often a run meets it. Cost: `sr_make`'s drop becomes a
+  search (~25 bytes in each module that assembles it: NAV, SCR, STN; the
+  shared `rrstnrec.inc`).
+- **The fuel odds' byte** (the system record's byte 15, 21.10) keeps its
+  place and changes meaning: GEN writes 255 for a fuel node's FIRST
+  station's draw (always) and `jstock2` for the rest; 0 elsewhere (never).
+
+### 27.6 THE GUARANTEE: the generator's fuel nodes and its REPAIR (PLANNED; `GALVER` +1, `GENVER` +1)
+
+**The rules** (G-F1 to G-F3), each a property of the GALAXY alone, so the
+guest decides it at NEW RUN from the node cache (no system is generated
+for it - a system's generation is 71-205 ms on the 8088,
+18.16, and a galaxy has ~28 of them):
+
+- **G-F1, the home**: the home node is a FUEL NODE and its first station
+  stocks `jhome` (2) - 27.1.5's "first system always has a source".
+- **G-F2, a way exists**: there is a path from home to REGULUS on which a
+  WREN (the least tank, 4) starting EMPTY, taking every GUARANTEED unit in
+  each system it passes, is never short of the next lane.
+- **G-F3, fuel is scarce elsewhere**: off that path, a node is a fuel node
+  under `jnode_odds[fuel class]` (21.10's class: tier, faction, `froll`) -
+  *proposed* 48, 64, 80, 96, 112, 128, 144, 160 of 256.
+
+**The node's two flags**, in the galaxy cache's spare bits (the node
+record's byte 2 is `tier | sec2 << 4`; bits 3 and 7 are unused today):
+`NF_JFUEL` (bit 3) - a FUEL NODE: its first station stocks, at least 1;
+`NF_JCACHE` (bit 7) - the node has a FUEL CACHE site (`K_FUEL`, 22) whose
+take is `jcache` (*proposed* 2) units, placed by `rrsite.node_sites` as its
+first site. The cache is regenerated at CONTINUE with the galaxy: **no
+save bytes**.
+
+**THE REPAIR** (`rrgal.fuel_repair`, by construction - no refused galaxy,
+so no time is spent re-rolling at NEW RUN): after the galaxy and G-F3's
+draws, take the FUEL-CHEAPEST path home -> REGULUS (costs 1-3, a bucketed
+search over at most 32 nodes, ties by fewer lanes, then by lower node
+index); walk it with a tank `t` = 0 counting only GUARANTEED units (a fuel
+node's 1, the home's 2, a cache's `jcache`); before each lane of cost `c`
+short by `k = c - t > 0`: `k` = 1 sets `NF_JFUEL` on that node, `k` = 2
+`NF_JCACHE`, `k` = 3 both (a node already flagged counts what it gives);
+`t` then less `c`, at most the WREN's 4. One pass; the flags only ever go
+up. **Its price on the guest**: NAV's galaxy generator (`rrgalg.inc`)
+~250 bytes (the search, the walk, the flags), at NEW RUN and CONTINUE
+only.
+
+**Credits are not part of the guarantee** - the fuel a path needs costs
+about 16.6 x 90 CR (27.3) and a run earns it on its way or does not
+(27.1.6: failure is allowed). 27.8's host check measures the economic
+half.
+
+### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
+
+**A run is STRANDED at node `n`** when all three hold:
+
+- **(F) the tank is short of every lane out**: `jfuel < cmin(n)`, the
+  least `lane_cost` of `n`'s lanes (with `LCOST_BH` if adopted);
+- **(S) no station of `n` has stock left**: every station's stock (27.5)
+  at most its units sold - today's `fu_sys`, unchanged in shape;
+- **(K) no CONTENT SOURCE is left in `n`**: no FUEL CACHE site of `n` in a
+  state other than WORKED (`run_sites`' 2-bit states, the digest
+  `run_sdig`'s kinds - NAV has both), and no MISSION in the log (24.3)
+  whose CURRENT step is at `n` and pays `JFUEL` (a step flag the mission
+  compiler sets from its talk's `give JFUEL`: `rrmsn`, ~0 guest bytes if a
+  bit is spare in the step record, else the slot's flags). Arrival
+  ENCOUNTERS are a roll, not a source, and are not counted.
+
+**Credits do not enter it** (today's rule, kept): a station with stock is
+a source while the player can earn - interceptions leave loot and pods,
+belts and wrecks salvage, the hold and the fitted arms sell (75%). The one
+case that would otherwise be a dead end - stock here, a tank short, and
+nothing left to sell - is closed by **SOLD ON CREDIT** (*proposed*):
+under (F) with stock here and the bank short of the units the cheapest
+lane needs, REFUEL sells those units as a DEBT to the station's faction
+(the run's existing debt, `run_talkx`, 20.16), refused only when a debt is
+already owed. *(Open question 1.)*
+
+**When it is tested** - each time a source can have gone: at a lane's
+ARRIVAL (today's place, after `fu_stamp`), and on the first SYSTEM tick
+after a DOCK or a TALK (where a station sold its last unit or a cache was
+taken) - NAV's `nv_strand` called from both (`NVF_RETEST`, set by the mode
+change; ~30 bytes). Stranded: today's ending stands - `NVF_STRAND`, SHL's
+`sh_rend` 3, RESULT's head `STRANDED`, the line `NO JUMP FUEL AT <node>
+JUMPS n`, slot state STRANDED (6), paid as a death; the DARK GATE scene
+(18.22.2).
+
+**What warns before it**: the galaxy map's digits in the warning ink
+(27.4); the gate's page; `RRFU_JLOW`; and a NOTE at the arrival when (F)
+holds but (S) or (K) does not: `BUY FUEL HERE: TANK LOW` (19 cells at
+most, `RF_TEXT_MAX`).
+
+### 27.8 THE HOST CHECKS (PLANNED; `rrgal.py fuelcheck`)
+
+- **Structural (must be 100%)**: over galaxies 1-5,000, `fuel_repair`'s
+  path walked by `fuel_walk` with only guaranteed units, a WREN from
+  empty: never short; G-F1 holds; and the guest's flags equal the host's
+  on the rows' galaxies (`t_regulus_gal`). Red arm: the repair off fails
+  on a counted share of galaxies.
+- **Economic (a measured rate, the owner's to set)**: `economy_table`
+  gains the policy `minimal` - the starter credits of each background,
+  the fuel-cheapest way, buys every unit it passes (on credit by 27.7's
+  rule), sells every pod and kill drop, takes a board mission in a system
+  when its pay covers a lane's fuel - and reports per class: REGULUS
+  reached, STRANDED, DEAD (a fight's odds from 26's tables by band), the
+  credits spent on fuel, and how often a rotated-out station was met
+  again. Acceptance *proposed*: a WREN reaches REGULUS in at least
+  `GF_MIN` 85% of 2,000 galaxies, and is never stranded on the repaired
+  path when it follows `minimal`.
+- **Content**: `rrtalk`'s `--check` holds every `give JFUEL n` to `n <=
+  JF_GRANT_MAX` (*proposed* 3).
+
+### 27.9 ADRIFT and the subspace roll (PLANNED; amends 17.8.2)
+
+27.1.6 makes subspace fuel never a failure, so ADRIFT stops ending a run:
+**DRIFT becomes TOWED** (*proposed*): the same beat (`LOST IN SUBSPACE`),
+then the run is placed DOCKED at the system's nearest station (the
+record's first station when none is nearer), charged `tow_fee`
+(*proposed* 100 CR at the level, a debt when the bank is short), the
+subspace tank filled to `tow_fill` (a quarter). The slot state ADRIFT (7)
+stays in the fence for old slots and is never written; `sh_rend` 4 and
+`RRRNF_ADRIFT` retire. *(Open question 2.)*
+
+### 27.10 The knobs (`rrship.FUEL`, `rrgal`; all host-side)
+
+| knob | today | proposed |
+|---|---|---|
+| `LCOST_L1`, `LCOST_L2` (map units) | (every lane 10 units) | 28, 41 |
+| `LCOST_BH` (black hole) | - | 0 (off) |
+| `jtank` by class, units | 30 30 40 40 60 80 50 50 (10 a lane) | 4 4 5 5 7 8 6 6 |
+| `jcrown` a level / `jlevels` | 10 / 4 | 1 / 4 |
+| `jstart` / `perk_jfuel` | full / - | 0 / 1 |
+| `jlow` (the `!`) | under 20 (two lanes) | under 3 |
+| `jamt_lo`..`jamt_hi` a station | `jamt[tier]` + 0..3 lanes (2-8) | 1..2 units |
+| `jhome` / `jref` | 15 lanes / +6 lanes | 2 / 0 |
+| `jstock2` (a fuel node's other stations) | (system odds 64..204, 21.10) | 96 |
+| `jnode_odds[class]` | - | 48 64 80 96 112 128 144 160 |
+| `jcache` (a FUEL CACHE's units) | `give JFUEL 2` = 20 units | 2 |
+| `price_j` CR a unit | 5 | 90 |
+| `tow_fee`, `tow_fill` | (ADRIFT ends the run) | 100 CR, 1/4 |
+| `GF_MIN` (the economic check) | - | 85% |
+| `LABEL_MIN` (digits placed) | - | 98% |
+| `JF_GRANT_MAX` | - | 3 |
+
+### 27.11 What it costs, and what stays in lockstep (estimates)
+
+| module (slot, idle today) | what | bytes |
+|---|---|---|
+| NAV (M2, 622) | `lane_cost` at the lane's entry and for (F) ~60; `cmin` over the node's lanes ~50; (K) ~70; the retest ~30; `fuel_inst` and JLOW without `LANE_FUEL` ~-20; `fu_stock`'s new amounts ~0; the repair and the flags in `rrgalg.inc` ~250; `rrsite`'s forced cache ~30; TOWED in place of ADRIFT ~+40; `sr_make`'s drop ~25 | **~+530** - inside 622, barely; over it, M2 grows a KB. If it is tight, the repair's search can reuse `rrhops.inc`'s breadth-first walk with a three-bucket queue rather than a new search |
+| SCR (M3, 625) | the digits and `lane_label` ~200; the WAY line's cheapest-cost route ~90; the top line and gate page words ~10; `sr_make` ~25 | **~+325** |
+| STN (M4, 945; its segment WATCHED at 57.1KB) | REFUEL in units (the step, `STN_LANEF` 1) ~0; SOLD ON CREDIT ~80; `rrtalk.inc`'s `JF_LANE` 1 (MULs gone) ~-10; `sr_make` ~25 | **~+95** |
+| SHL (M1, 540) | the empty start ~10; RESERVE CAN's `OP_JFUEL` ~30; ADRIFT's ending gone ~-40 | **~0** |
+| FLT, VID | nothing (the pips' cells keep their meaning: a count against a count) | 0 |
+
+- **Save**: no new bytes; the ship record's `jfuel` and the station
+  records' nibble change UNITS, so REGULUS.SAV **v16** (`SL_VER` +1; an old
+  slot is refused by the fence as every version bump has been).
+- **Versions**: `RR_SIMVER` +1 (the NAV block's units and the lane's
+  charge are in every run recording's CRC); `RR_ABI` +1; `GENVER` +1 (GEN's
+  byte 15 and the forced cache); `GALVER` +1 (the node flags). Every
+  recording and the `gen-`, `lane-` and `fuel-` references are re-made.
+- **Lockstep**: NAV's tick (`nv_t_lane0`, `nv_strand`, `nv_fuel`) is
+  `rrnav.nav_tick`, `stranded`, `fuel_inst` (`t_regulus_nav`'s replays);
+  `rrfuel.inc` is `rrship.station_jamt`, `fsold_get`, `sys_stocks` (NAV's
+  source, SCR far-calls it, 17.21.1); NAV's `rrgalg.inc` and `rrgen.inc`
+  are `rrgal.galaxy`, `fuel_repair`, `generate` (`t_regulus_gal`,
+  `regulus-gal-exact`, `regulus-gen-exact`); SCR's `rrgmap.inc` is
+  `rrgal.galaxy_map`, `lane_label`, `node_info`, `gmap_top`
+  (`regulus-gal-mapx`, which is `t_regulus_galmap.py`, and `regulus-gal-map`); STN's
+  REFUEL page is `rrship.refuel_*`; `rrtalk.inc`'s `JFUEL` is `rrtalk.act`.
+- **kern_mega**: nothing of its own (STATE, the RUN block, the modules'
+  images); `regulusmega` in the final pass.
+
+## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
+
+**Status: PLANNED (2026-12-11).** Amends 19.18.7, 19.18.16 and 21.15.4
+where marked there. Waves C0-C2 of
+[REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), after jump fuel's
+(both touch the station's market and the save).
+
+### 28.1 The owner's decisions (binding)
+
+1. Weapons, utilities, parts and everything that is not a TRADE GOOD keep
+   the flat buy-back (`STN_NUM['sell']` 75% of the station's own price).
+2. A TRADE GOOD (`ITF_GOODS`, the market's ten, `MKT_GOODS`) has a ROLE at
+   each station: **PRODUCES** (the best price to buy, a larger stock),
+   **RESELLS** (produced nearby; the second-best to buy), **TRADES** (buys
+   slightly below market: a small profit from PRODUCES, break-even from
+   RESELLS), **DEMANDS** (the best price to sell to).
+3. **In-system profit never exceeds PRODUCES -> TRADES**: the generator
+   never puts PRODUCES and DEMANDS (nor RESELLS and DEMANDS where that
+   would exceed it) for one good in one system.
+4. MAXIMUM QUANTITIES - a stock to buy, a demand cap to sell - and a NEED
+   LEVEL that falls with each unit sold to a station and recovers over
+   jumps, so no trade loops for ever; the state may rotate oldest-out.
+5. The prices stay LEARNABLE ahead (the `learn` op's PRICES, 21.15).
+
+### 28.2 What is true today (as built)
+
+- **No supply or demand** (19.18.7): an item's ASK at a station is its
+  VALUE x (the tier's LEVEL 100..130% + its own variation -12..+12%, one
+  LCG step of `seed ^ item x 40503`) / 100 (`rrship.item_price`); the BID
+  is `sell`% (75) of the ask (`sell_price`); a RECYCLING YARD 150% of that
+  for SCRAP. A market STOCKS a good when its draw is under `goods` (176,
+  69%), in unlimited quantity. Since 19.18.16 the five goods more are
+  priced `g2bias` (20) points under the level where the station MAKES one
+  and over where it WANTS one (`g2_kind`, by the station's model and
+  faction).
+- **Hauling barely pays** (21.15.4, measured over 837 nodes): 10% of
+  ordered node pairs have any good with a profit, at most 18% of its
+  value; within two lanes 1%, the best 6%.
+- **What prices the guest from where**: STN's market (`st_srec`'s record,
+  `market_page`, BUY and SELL with the QUANTITY, 19.18.15); SCR's INTEL
+  page prices a node from its MARKET KEY alone (`rrintel.inc` under
+  `IN_MARKET`: `in_gval`, `in_level`, the five original goods only), the
+  key being `run_mkey`'s word a node - three stations' POIs, three YARD
+  bits, VALID (21.15.4) - so no system is generated to price one, and no
+  station MODEL is known there.
+
+### 28.3 THE ROLES: from the node to the station (PLANNED)
+
+**Two levels, both pure functions of seeds already held** - no record is
+generated for them and no generator's stream moves (no `GENVER`, no
+`GALVER`):
+
+**1. The NODE's economy** (`rrship.node_econ(gseed, node, primary)`, a
+stream of its own, `rrgal.mix(gseed ^ 'TR', node)`): **PRODUCES** - 1 or 2
+goods drawn from the primary faction's MAKES list (`FAC_MAKES`, a host
+table: GORSE CO ORE / ALLOYS / ICE, MERIDIAN MACHINES / CIRCUITS / FOOD,
+THE ORG CIRCUITS / LUXURIES, THE FEDS MUNITIONS / MEDICINE, SCALLYWAGS
+BOOTLEG / LUXURIES, THE KLANG ALLOYS / MUNITIONS - *proposed*,
+from 19.18.16's made-at sets); **DEMANDS** - 1 or 2 from its WANTS list,
+never a good the node PRODUCES or RESELLS (rule 3; RESELLS is computed
+first). **RESELLS** - every good a NEIGHBOUR (one lane) produces and this
+node does not: "produced nearby", read off the galaxy cache's neighbours.
+
+**2. The STATION's role** (`good_role(node, k, good)`, `k` the station's
+place in the market key, 0..2): for a good the node PRODUCES, RESELLS or
+DEMANDS, ONE station carries that role - the first (in key order) whose
+KIND fits (the PRODUCES role a WORKS or a FORT by the good's 19.18.16
+made-at set, DEMANDS a PORT; 28.6's `run_mkind`), else station `mix(sysseed,
+good) mod n`; every other station of the node is **TRADES** for that good
+under `t_odds` (*proposed* 160 /256) - EXCEPT in a node that DEMANDS it,
+where the others do not deal in it at all (rule 3, below). A good with no
+node role: each station TRADES it under `t_odds`, else none. **19.18.16's
+`g2bias` retires into this** (its made-at and wanted-at sets become the
+KIND fits and `FAC_MAKES`/`FAC_WANTS`).
+
+### 28.4 THE PRICES BY ROLE (PLANNED; `ROLE_PCT`)
+
+A role's ask and bid are % of the good's VALUE at the station's LEVEL
+(19.18.1), with a variation `vary_g` (*proposed* +-3%, the same LCG step
+as today's, so the per-station spread stays and is small):
+
+| role | ASK (you buy) | BID (you sell) | STOCK (units, most) | CAP (units it takes before `NOT BUYING`) |
+|---|---|---|---|---|
+| PRODUCES | **70** | 45 | 20 + 0..7 (the draw's low bits) | none (it pays little) |
+| RESELLS | **85** | 55 | 10 | none |
+| TRADES | 100 | **84** | 4 | 12 |
+| DEMANDS | (not sold) | **125**, falling 5 a unit of NEED spent, to 90 | 0 | 10 |
+| no role | (not sold) | 50 | 0 | 6 |
+
+**Rule 3, as arithmetic.** In one system the best in-system round trip is
+the greatest `BID(s2) - ASK(s1)` over its stations, s1 selling the good
+and s2 buying it. With the table, PRODUCES -> TRADES is 84 - 70 = **14
+points**; RESELLS -> TRADES 84 - 85 = -1 (break-even); TRADES -> TRADES
+-16; any SELLER -> DEMANDS 125 - 70..100 = 25-55 - which is why a DEMANDS
+node has no PRODUCES, no RESELLS and no other station SELLING the good
+(28.3). So the rule the generator keeps and the check holds is: **for
+every system and good, `max BID - min ASK` <= `BID_T - ASK_P` + `2 x
+vary_g`** (14 + 6 points at the variation's worst), computed on the
+actual prices, the level included (a system has one tier, so one level).
+**Across lanes** it is the trade there is: PRODUCES (70) -> DEMANDS (125)
+is 55 points at one level, more where the far system's tier is higher
+(its level up to 130%) - paid for with jump fuel (27).
+
+### 28.5 QUANTITIES and the NEED (PLANNED; the state)
+
+**One signed counter per (station, good) the player has dealt in**:
+`net` > 0 the units SOLD to the station (its NEED spent, the cap's count),
+< 0 the units BOUGHT from it (its stock spent). Both RECOVER towards 0 by
+jumps: `eff = net` moved towards 0 by `renew` (*proposed* 2 a lane) for a
+sale and `restock` (PRODUCES 4, RESELLS 2, TRADES 1 a lane) for a buy,
+times `run_jumps - stamp`. Stock left = `STOCK + min(0, eff)`; a DEMANDS
+bid = `125 - 5 x max(0, eff)` (to 90); a cap reached reads `NOT BUYING`.
+Jump fuel is NOT in this table - it never restocks (27.5).
+
+**THE TRADE RECORDS** (`run_trade`, saved): `TR_N` (*proposed* 16)
+records of 4 bytes - 64 bytes:
+
+| byte | |
+|---|---|
+| 0 | `TRF_LIVE` 80h, the node 0..31 (1Fh) |
+| 1 | the station's POI << 4, the good's index in `MKT_GOODS` (0..9) |
+| 2 | `net`, signed (-128..127) |
+| 3 | the `run_jumps` low byte when `net` last moved (the stamp) |
+
+Filled from the first; a new (station, good) when full drops the OLDEST,
+as the stations' run records do (19.18.10). **The consequence**: a
+dropped record's station has that good's stock and need BACK - the same
+thing recovery does, early. It is acceptable when a record is dropped
+only after its counter would have recovered anyway; the host check
+(28.8) measures it with the trader policy and holds the share of drops of
+an unrecovered record under `TR_DROP_MAX` (*proposed* 5%). 16 records is
+about four stations' worth of three goods each between recoveries.
+
+**The hold is the per-lane cap** (recommended, already true): a WREN's
+cells and a good's stack (ORE 10, LUXURIES 5) bound what one lane can
+carry, and the DEMANDS cap bounds what one system takes; together they
+keep a trade run's profit per lane a number the owner sets through
+`STOCK`, `CAP` and the hold, not an unbounded loop.
+
+### 28.6 The market key's station KINDS (PLANNED; the save)
+
+The roles need a station's KIND (28.3) where only the market key is known
+(the INTEL page, 21.15.4). **`run_mkind`**: a byte a node, 32 bytes -
+three 2-bit kinds in key order (0 a plain STATION, 1 a WORKS - refinery,
+2 a PORT - hub or spindle, 3 a FORT - bastion), stamped by NAV with the
+key (`fa_stamp`, 21.15.5: ~30 bytes). *The cheaper alternative*: roles by
+station INDEX alone, no kind - 0 save bytes, and the 19.18.16 flavour (a
+refinery makes ALLOYS) is lost. The proposal keeps the flavour.
+
+### 28.7 LEARNING PRICES, and what the screens say (PLANNED)
+
+- **`learn PRICES`** (21.15.3) works as today: it sets the node's
+  `IN_PRICES` bit and its key; `key_prices` becomes `role_prices` - the
+  BASE prices by role (no trade record applied: the player learned of the
+  market, not of their own effect on it), now for all ten goods.
+- **The INTEL page** (21.15.6): `PAYS` lists the node's DEMANDS goods
+  first (`PAYS LUXURIES 250 WANTED`), then its best bids; `SELLS` its
+  PRODUCES goods first.
+- **STN's market** (19.18.7, 19.18.15): each good's row names its role in
+  the detail panel (`MADE HERE`, `FROM NEARBY`, `TRADED`, `WANTED`), the
+  stock left (`STOCK 12`), the cap (`NOT BUYING`), and a DEMANDS bid as it
+  falls (the page redraws the row after each sale). 21.15.4's reserved
+  `BETTER AT <node> <bid>` line is the cheap addition the key already
+  makes possible.
+
+### 28.8 THE HOST CHECKS (PLANNED; `rrship.py tradecheck`)
+
+- **Rule 3, exact**: over galaxies 1-2,000, every node with a market,
+  every good: `max BID - min ASK` over its stations at most `BID_T - ASK_P
+  + 2 vary_g`; no node DEMANDS a good it PRODUCES or RESELLS. Red arm: a
+  generator without the exclusion must fail.
+- **No loop pays**: the TRADER policy (`economy_table`'s `trade`: buy the
+  best-margin good the INTEL it holds names, haul it, sell, never revisit
+  within a jump) - its credits per lane, by band, inside
+  `TRADE_TARGET` (*proposed* 80-250 CR a lane early, 200-600 late, the
+  fuel included); and a STAY policy (trade inside one system for 50
+  docks) earns no more than `STOCK_P x (BID_T - ASK_P)` of value.
+- **The rotation**: the share of dropped unrecovered records under
+  `TR_DROP_MAX`.
+- **The guest equals the host**: STN's role, ask, bid, stock and cap equal
+  `rrship`'s for the rows' stations (`regulus-hold-exact`, which is
+  `t_regulus_stn.py`, and `t_regulus_ship`);
+  SCR's intel prices equal `role_prices` (`regulus-intel`).
+
+### 28.9 The knobs (`rrship.STN_NUM`, `ROLE_PCT`, `FAC_MAKES`, `FAC_WANTS`; all host-side)
+
+| knob | today | proposed |
+|---|---|---|
+| `sell` (not a trade good) | 75% | 75% (binding) |
+| `ROLE_PCT` ask / bid: P, R, T, D, none | (one ask, bid 75% of it) | 70/45, 85/55, 100/84, -/125 (floor 90, -5 a unit), -/50 |
+| `vary_g` | 12 (all items) | 3 (trade goods; 12 kept for the rest) |
+| `STOCK` P, R, T | unlimited | 20+0..7, 10, 4 |
+| `CAP` T, D, none | none | 12, 10, 6 |
+| `restock` P, R, T / `renew` (a lane) | - | 4, 2, 1 / 2 |
+| node PRODUCES / DEMANDS goods | (g2 sets) | 1-2 / 1-2 |
+| `t_odds` | (`goods` 176: stocked) | 160 |
+| `TR_N` | - | 16 |
+| `g2bias` | 20 | retired |
+| `TRADE_TARGET`, `TR_DROP_MAX` | - | 80-250 / 200-600 CR a lane, 5% |
+
+**Suggested additions that make balancing easy** (not proposed as code
+yet): a PRICE TIP encounter (a `learn PRICES` for a node with a DEMANDS
+good, as a reward); a FACTION's standing (24.10) moving its stations'
+bids a few points; a DEMANDS good's bid shown on the galaxy map's info
+line once learned.
+
+### 28.10 What it costs, and what stays in lockstep (estimates)
+
+| module (slot, idle today) | what | bytes |
+|---|---|---|
+| SCR (M3, 625) | THE PRICE ENGINE - `node_econ`, `good_role`, the role prices, the record's effect (~800) - held ONCE, here, behind an export row STN far-calls (17.21.1's pattern), since SCR is in THE MODULE BLOCK whenever STN runs (C1 confirms rule 2); the intel page on ten goods and the roles' words ~120 | **~+920**: M3 grows a KB (28 -> 29KB) |
+| STN (M4, 945; segment WATCHED at 57.1KB) | the market page: stock, cap, `NOT BUYING`, the role's words, the DEMANDS bid's redraw, the record's write ~400; `item_price`'s goods path through the engine ~-60 | **~+340**: inside its idle, 57.5KB of 64 |
+| NAV (M2) | `run_mkind`'s stamp ~30 | ~+30 |
+| (the alternative) | the engine as SHARED SOURCE in STN and SCR | +800 held twice (3.1's ratchet refuses the direction) - not proposed |
+
+- **Save**: `run_trade` 64 + `run_mkind` 32 = **96 bytes** of the slot
+  record's 192 free (REGULUS.SAV's 1,024-byte record: the RUN part 734 at
+  96, the sum at 1,022); the RUN part 734 -> 830. REGULUS.SAV **v17**.
+- **Run RAM**: the RUN block +96 (STATE used 10,320 -> 10,416 of 11,264;
+  no KB moves).
+- **Versions**: `RR_ABI` +1 (the RUN block's fields, `rrabi.inc`'s
+  `RRRN_*`); no `RR_SIMVER` (no tick reads a price), no `GENVER`, no
+  `GALVER`.
+- **Lockstep**: STN's market is `rrship.station_rec`, `role_price`,
+  `trade_get`/`trade_put`, `market_entry`, `sell`; SCR's intel is
+  `role_prices`, `intel_goods` (`rrintel.inc` under `IN_MARKET`).
+- **kern_mega**: nothing of its own; `regulusmega` in the final pass.
+
+## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
+
+### 29.1 Interactions
+
+- **A trade run costs jump fuel**: a lane is 1-3 units at 90 CR (27), so
+  a haul pays only past `cost x price_j` a lane - `TRADE_TARGET` (28.8) is
+  written net of it, and `economy_table` measures both together.
+- **In-system work matters more when fuel is scarce**: a board mission, a
+  salvage, a FUEL CACHE (27.6) are what keeps a poor run moving;
+  `minimal` (27.8) takes them.
+- **The content batch may grant `JFUEL`** (27.2): every grant is in UNITS
+  after B1, at most `JF_GRANT_MAX`; a mission step that pays it is a
+  stranding source (27.7's K).
+- **Hooks left room for**: a PERK (`OP_JFUEL`: start with `perk_jfuel`);
+  the CROWNS tank upgrade (`jcrown` a level, `run_perks`' fourth byte, the
+  jump tank level - 0 until the meta-store); a HOLD upgrade (the PANNIER
+  utility and WIDE HOLD perk exist: more cells is more per lane); a
+  FACTION's standing on prices (28.9).
+- **Combat and fuel**: 26's harder late fights are where the fuel is
+  dearest (`level` 130%) - a death and a stranding stay the only two ends
+  (27.1.6).
+
+### 29.2 The order and its bytes
+
+| wave | builds | parallel with | bytes (estimate; module, slot) | save | versions |
+|---|---|---|---|---|---|
+| A0 | `rrsim.py ttk`, the policies, `new_state` from a ship record, the baseline, `HUMAN_K` | B0 | host only | - | - |
+| A1 | `AIT`, pressure, commitment, turn-back, the park answers | B1 | FLT ~+550-600 (W1 24 -> 25KB) | - | `RR_SIMVER` +1, `RR_ABI` +1 |
+| A2 | `TIER_SCALE` and the first rebalance to the acceptance table | B2 | FLT ~+20 | - | `RR_SIMVER` +1 |
+| B0 | `lane_cost`, the node flags, `fuel_repair`, `fuelcheck`, `lane_label` (host) | A0 | host only | - | - |
+| B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(K) and SOLD ON CREDIT | A1 | NAV ~+530, SCR ~+120, STN ~+95, SHL ~0 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
+| B2 | the map's digits, the way line, TOWED in place of ADRIFT, the content's grants re-read in units | A2 | SCR ~+200, NAV ~+40 | - | `RR_ABI` +1 if a link cell moves |
+| C0 | roles, prices, records, `tradecheck` (host) | after B0 | host only | - | - |
+| C1 | the engine in SCR, the market page, the records, `run_mkind` | after B1 | SCR ~+920 (M3 28 -> 29KB), STN ~+340, NAV ~+30 | v17 (+96 bytes) | `RR_ABI` +1 |
+| C2 | INTEL on roles, the detail panel's words, the balance pass | - | SCR ~+50, STN ~+40 | - | - |
+
+The slots that grow a KB each cost the launch claim that KB of its 26KB
+headroom (2.3): about **3KB** in all.
