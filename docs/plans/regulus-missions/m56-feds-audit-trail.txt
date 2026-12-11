@@ -1,0 +1,24 @@
+# Regulus Run - MISSION 56 (BUILT, group PERMITS, id 56): THE FEDS,
+# "THE AUDIT TRAIL" - an IN-SYSTEM CHAIN of FOUR
+# steps: a form filed in three parts at three places.
+# Talks: apps/regulus/art/encounters/permits.txt (`# ---- m56-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD, FEDS' stations, tiers 0-7, weight 12,
+#               in-system; offer MG56OFFER; V0 320, V1 60
+#   S1 STEP     SITE here (a filing buoy, the beacon 18); MG56BUOY (the crate)
+#   S2 STEP     ARRIVE here, ANY SUN/PLANET/NEBULA, CIVIL FEDS picket; MG56CLERK
+#   S3 STEP     SITE here (a filing barge, the wreck 21), BELT/WRECK/PLANET; MG56BARGE
+#   S4 STEP     DOCK here; MG56DESK
+#
+# ROUTE (24.4.1.1, forward only): here -> here -> here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   S3 TAKE BOTH        V1 (a finder's envelope)                            (step 4)
+#   S3 TAKE PART THREE  FEDS +1                                             (step 4)
+#   S4 HAND THEM OVER   the pay, JUMP FUEL 2 (the travel allowance)        (DONE)
+#   no negative

@@ -51,12 +51,14 @@ except AssertionError as e:
     ok = str(e)
 eq(ok, True, "rrmsn.py --selfcheck")
 
-# ---- the sets: (23.19.9) the twelve MIXED groups, a faction's encounters and
-# its missions; every one of the forty (24.14: m1-m15 and the twenty-five)
-# in exactly one
+# ---- the sets: (23.19.9) the twenty-three MIXED groups, a faction's encounters
+# and its missions; every one of the sixty-eight (24.14: m1-m15, the
+# twenty-five, m41-m54 and m55-m68) in exactly one
+ALL_MSNS = E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5A + E.MSNS5B
 eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
-   sorted(m['name'] for m in E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), "the forty, each in one group")
-eq(len(E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4), 40, "forty missions (24.14)")
+   sorted(m['name'] for m in ALL_MSNS), "the sixty-eight, each in one group")
+eq(len(ALL_MSNS), 68, "sixty-eight missions (24.14: m1-m40, m41-m54 of MERIDIAN, GORSE CO "
+   "and the SCALLYWAGS, m55-m68 of THE FEDS, THE ORG, THE KLANG)")
 for sd in E.MSN_GROUPS:
     raw, recs = E.build_set(sd, drafts=True)
     trigs = [r['trig'] for r in recs]
@@ -122,14 +124,69 @@ def positive_bad(sets):
     return bad, nroll
 
 
-_P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 for m in sd["msns"])]
+_P4 = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS4 + E.MSNS5A for m in sd["msns"])]
 _pb, _pn = positive_bad(_P4)
-eq((len(_P4), _pb), (6, []), "m16-m40: every negative a roll's outcome of 1 in 8 at most, "
+eq((len(_P4), _pb), (11, []), "m16-m54: every negative a roll's outcome of 1 in 8 at most, "
    "none raised by a mod, none on a choice (%d such outcomes)" % _pn)
+# (24.14, m55-m68) THE FEDS', THE ORG's and THE KLANG's six groups of
+# 2026-12-11 (56-61) are held to the same rule
+_P5B = [sd for sd in E.MSN_GROUPS if any(m in E.MSNS5B for m in sd["msns"])]
+_pb5, _pn5 = positive_bad(_P5B)
+eq((len(_P5B), _pb5), (6, []), "m55-m68: every negative a roll's outcome of 1 in 8 at most, "
+   "none raised by a mod, none on a choice (%d such outcomes)" % _pn5)
 check(positive_bad([E.msn_group("DEAD AIR")])[0],
       "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
 check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None), ("give", None)]),
       "RED ARM: a bare `takecr` on a choice is a negative; one that buys goods is a trade")
+
+# ---- (24.14.2, 2026-12-11) IN-SYSTEM AND CROSS-SYSTEM: the owner's "a good
+# number that start and end within the same system". The regular missions
+# (not the meetings', not the end missions) keep each side at
+# rrmsn.BALANCE_MIN_PCT at least, and every faction that gives missions
+# gives an in-system one (BALANCE_WAIVED, empty since m55-m68) - the build's rule
+# (rrenc.ship_pack). Every scope says what its route does. RED ARMS: the
+# shipped missions with the in-system ones of the m41-m54 (or the m55-m68)
+# groups flipped to cross-system fall under the floor; a faction's every in-system mission
+# flipped leaves it with none; one mission's scope flipped is refused
+_RG = E.regular_groups()
+_ni, _nx, _per = M.scope_counts(_RG)
+eq((_ni, _nx, M.scope_balance(_RG)), (34, 34, []),
+   "the regular missions: 34 in-system, 34 cross-system, the balance kept",
+   why="m1-m68: m41-m54 and m55-m68 each ten in-system, and m19/m21/m24 and "
+       "STAMP DUTY/THE GIFT BASKET/THE INVITATION converted (24.14.2)")
+eq((M.BALANCE_MIN_PCT, M.BALANCE_WAIVED), (40, ()),
+   "the floor 40%, no faction waived (24.14.2: m55-m68 brought THE ORG its in-system missions)")
+check(all(_per[f][0] for f in range(1, 7)), "every faction (MERIDIAN, GORSE, SCALLYWAGS, FEDS, "
+      "ORG, KLANG) gives an in-system mission")
+
+
+def _flip(groups, pick):
+    return [dict(sd, msns=tuple(dict(m, scope=m["scope"] | M.SC_CROSS) if pick(sd, m) else m
+                                for m in sd["msns"])) for sd in groups]
+
+
+_new = {sd["id"] for sd in E.MSN_SETS5A}
+check(M.scope_balance(_flip(_RG, lambda sd, m: sd["id"] in _new)),
+      "RED ARM: m41-m54's in-system missions flipped to cross-system fall under the floor")
+check(M.scope_balance(_flip(_RG, lambda sd, m: (m.get("facs") or sd["facs"]) == 1 << 2)),
+      "RED ARM: every SCALLYWAGS mission cross-system leaves a faction with no in-system one")
+_new5b = {sd["id"] for sd in E.MSN_SETS5B}
+check(M.scope_balance(_flip(_RG, lambda sd, m: sd["id"] in _new5b)),
+      "RED ARM: m55-m68's in-system missions flipped to cross-system fall under the floor")
+check(M.scope_balance(_flip(_RG, lambda sd, m: (m.get("facs") or sd["facs"]) == 1 << 4)),
+      "RED ARM: every ORG mission cross-system is refused - THE ORG is waived no longer")
+try:
+    E.ship_pack([dict(sd, msns=_flip([sd], lambda sd, m: sd["id"] in _new)[0]["msns"])
+                 if sd in _RG else sd for sd in E.SETS])
+    _red = False
+except ValueError as e:
+    _red = "balance" in str(e) or "scope" in str(e)
+check(_red, "RED ARM: the build (ship_pack) refuses the flipped pack")
+_m = E.MSN_BYNAME["THE CANARY"]
+check(any("scope" in b for b in M.check_mission(
+    dict(_m, scope=M.SC_CROSS, steps=[dict(x, where=M.where_byte(x["where"])) for x in _m["steps"]]),
+    E.set_talks(E.msn_group("THE CANARY")))),
+    "RED ARM: THE CANARY (in-system) marked cross-system is refused")
 
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
 base = E.base_build()
@@ -230,17 +287,23 @@ check(nall > 500 and nback * 8 < nall, "most offers forward (%d of %d backward)"
 # accepted at every node of 4 galaxies on three draws and advanced through
 # every step on Run.advance's own draws - its systems a PATH (none left and
 # met again, the giver's included) of at most three
+def _front():
+    """[(set id, record)] of every mixed group, as the pool orders them
+    (23.19.9): every set's MISSION records first, then every other record -
+    so a header's index stays a byte now the groups' records pass 255"""
+    rs = [(sd['id'], E.build_set(sd, drafts=True)[1]) for sd in E.MSN_GROUPS]
+    return ([(sid, r) for sid, x in rs for r in x if E.msn_rec(r)]
+            + [(sid, r) for sid, x in rs for r in x if not E.msn_rec(r)])
+
+
 def walk(place=None):
     """-> (routes walked, [the first few that went back or past three])"""
     keep = M.place
     if place is not None:
         M.place = place
     try:
-        allp = []
-        for sd in E.MSN_GROUPS:
-            _r, rs = E.build_set(sd, drafts=True)
-            allp += [dict(set=sd['id'], raw=r['raw'] if 'raw' in r else E.record_bytes(r))
-                     for r in rs]
+        allp = [dict(set=sid, raw=r['raw'] if 'raw' in r else E.record_bytes(r))
+                for sid, r in _front()]
         n, bad = 0, []
         for seed in (3, 77, 1234, 40001):
             g = G.galaxy(seed)
@@ -270,15 +333,11 @@ def walk(place=None):
 _names, _hk = {}, {}
 for sd in E.MSN_GROUPS:
     _names[sd['id']] = E.build_set(sd, drafts=True)[0]
-_pi = 0
-for sd in E.MSN_GROUPS:
-    _r, rs = E.build_set(sd, drafts=True)
-    kk = 0
-    for r in rs:
-        if r['trig'] == E.TRIG_MISSION:
-            _hk[_pi] = kk
-            kk += 1
-        _pi += 1
+_kk = {}
+for _pi, (sid, r) in enumerate(_front()):
+    if r['trig'] == E.TRIG_MISSION:
+        _hk[_pi] = _kk.get(sid, 0)
+        _kk[sid] = _hk[_pi] + 1
 nw, bad = walk()
 check(nw > 1000 and not bad, "%d routes walked over 4 galaxies, every one a forward path of at "
       "most %d systems: %r" % (nw, M.MAX_SYSTEMS, bad))

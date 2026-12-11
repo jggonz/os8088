@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 55 (BUILT, group PERMITS, id 56): THE FEDS,
+# "THE SPEED TRAP" - an IN-SYSTEM SCAN: recalibrate
+# a speed camera that reads every ship as parked.
+# Talks: apps/regulus/art/encounters/permits.txt (`# ---- m55-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, FEDS' stations, tiers 0-7, weight 14,
+#               in-system; offer MG55OFFER; V0 240
+#   S1 STEP     SITE here (the beacon, 18), SUN/PLANET/GATE; MG55CAM
+#
+# ROUTE (24.4.1.1, forward only): here: 1 system
+#
+# OUTCOMES
+#   SET IT, COPY THE LOG   the pay, CHART: stats near 1 (behind canlearn)   (DONE)
+#   SET IT TO THE LETTER   the pay, FEDS +1                                  (DONE)
+#   no negative

@@ -1,0 +1,338 @@
+# Regulus Run - CONTENT GROUP 50, THE CHAPEL (REGULUS-SPEC 23.19.9, 24.14):
+# the SCALLYWAGS' third MIXED group - three missions (m48-m50 of
+# docs/plans/regulus-missions/), two IN-SYSTEM and one, SOLIDARITY RUN,
+# four steps across two systems with the group's one fight (a KILL step,
+# 24.6.1) - and seven encounters: five in Local 9's voice (each record's
+# `facs` the Scallywags') and two factionless. The Local sells a lane of
+# jump fuel at union rates, cheaper to members (SCWFUEL); a branch meeting
+# runs several pages of motions (SCWMEET).
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+
+# ---- m48-scallywags-raffle-prize
+
+talk MG48OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9, RAFFLE COMMITTEE. THE WINNER LIVES IN
+text THIS SYSTEM, AND THE PRIZE IS HERE.
+para
+text DELIVER IT. {0} CR, UNION RATES.
+choice TAKE THE PRIZE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT IS THE PRIZE? -> PRIZE
+choice NOT TODAY -> END
+
+node PRIZE
+who station
+text A MEAT HAMPER AND A SIGNED PHOTOGRAPH OF THE COMMITTEE. THE HAMPER
+text IS THE POPULAR HALF.
+choice TAKE THE PRIZE : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE WINNER IS AT {PLACE}. SHE DOES NOT KNOW YET. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG48WINNER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, RETIRED. A PRIZE? FOR ME? I BOUGHT ONE TICKET IN
+text FORTY YEARS. IT WAS A GOOD TICKET.
+choice HAND IT OVER : mstep done; givecr $0; rep SCALLYWAGS 1 -> GLAD
+choice STAY FOR TEA : mstep done; givecr $0; rep SCALLYWAGS 1 -> TEA
+
+node GLAD
+who pilot
+text TELL THE COMMITTEE THE PHOTOGRAPH IS GOING ON THE WALL. FACING IT.
+choice CLOSE CHANNEL : leave -> END
+
+node TEA
+who pilot
+text SIT. HAVE HALF THE HAMPER. I CANNOT EAT A WHOLE HAMPER, AND NEITHER
+text CAN THE COMMITTEE, WHATEVER THEY SAY.
+choice THANK YOU : room FOOD 3; give FOOD 3 -> FED
+choice CLOSE CHANNEL : leave -> END
+
+node FED
+who pilot
+text TAKE IT. FLY SAFE, NOW. AND BUY A TICKET.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m49-scallywags-ballot-box
+
+talk MG49OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9, RETURNING OFFICER. ONE MEMBER IN THIS
+text SYSTEM HAS NOT VOTED. EVERY VOTE COUNTS. HERS DECIDES IT.
+para
+text FETCH HER BALLOT TO ANY LOCAL 9 DESK HERE. {0} CR.
+choice FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice DECIDES WHAT? -> WHAT
+choice NOT TODAY -> END
+
+node WHAT
+who station
+text WHETHER THE PICNIC IS ON A TUESDAY. IT IS ALWAYS ON A TUESDAY. WE
+text VOTE ON IT ANYWAY. THAT IS DEMOCRACY.
+choice FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS AT {PLACE}. DO NOT TELL HER HOW TO VOTE. SHE KNOWS.
+choice ON MY WAY -> END
+
+talk MG49VOTER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9. MY BALLOT? I FILLED IT IN A WEEK AGO. NOBODY CAME
+text FOR IT. I WAS STARTING TO THINK IT WAS A TEST.
+choice TAKE THE BALLOT : give MCARGO 1; mstep 2 -> TAKEN
+
+node TAKEN
+who pilot
+text TUESDAY. OBVIOUSLY. TELL THE RETURNING OFFICER I SAID SO. HE KNOWS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG49COUNT
+
+node HAIL
+who station
+text {NAME}, LOCAL 9, RETURNING OFFICER. THE LAST BALLOT! THE COUNT CAN
+text BEGIN. IT WILL NOT TAKE LONG.
+choice HAND IT IN : mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text TUESDAY, CARRIED UNANIMOUSLY. {0} CR, UNION RATES. DEMOCRACY HAS
+text BEEN SERVED, ALSO SANDWICHES.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m50-scallywags-solidarity-run
+
+talk MG50OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. A YARD ONE LANE OUT LOCKED ITS CREW
+text OUT. THE CREW ARE CAMPED AT A PLANET, HUNGRY.
+para
+text CARRY OUR RELIEF CRATE. {0} CR AND TWO LANES OF FUEL, PAID BY OUR
+text BRANCH THERE.
+choice I'LL CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice A YARD? -> YARD
+choice NOT TODAY -> END
+
+node YARD
+who station
+text THE YARD HIRES MUSCLE. THE MUSCLE IS USUALLY REASONABLE. USUALLY.
+text A FRIENDLY WORD MOVES MOST OF THEM.
+choice I'LL CARRY IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE CONVOY MARSHAL IS AT {PLACE}, LOADING THE CRATE. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG50MARSHAL
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 CONVOY MARSHAL. YOU ARE THE CONVOY. CONGRATULATIONS.
+text THE CRATE IS FOOD, BLANKETS AND A BANNER.
+choice LOAD IT : give MCARGO 1; mstep 2 -> LOADED
+
+node LOADED
+who pilot
+text THE YARD'S MUSCLE WILL MEET YOU ON THE WAY IN. TALK FIRST. IT
+text USUALLY WORKS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG50MUSCLE
+
+node HAIL
+who pilot
+text {NAME}, YARD SECURITY. THAT IS A LOCAL 9 CRATE. THE YARD SAYS NO
+text CRATES. I SAY THE YARD PAYS BY THE HOUR.
+choice A FRIENDLY WORD -> ROLL
+roll 224 [+32 ifrep SCALLYWAGS 4] : mstep 3 -> ASIDE
+roll 32 -> NOPE
+choice OUT OF MY WAY : fight -> END
+
+node ASIDE
+who pilot
+text ...BLANKETS? FINE. I DID NOT SEE YOU. TELL THEM I HAVE A COUSIN IN
+text THE LOCAL.
+choice CLOSE CHANNEL : leave -> END
+
+node NOPE
+who pilot
+text NOT TODAY, FRIEND. THE YARD SAYS NO, AND TODAY I LISTEN TO THE YARD.
+choice THEN WE FIGHT : fight -> END
+
+talk MG50CAMP
+
+node HAIL
+who pilot
+text {NAME}, LOCKED-OUT CREW. IS THAT LOCAL 9? IS THAT FOOD? IS THAT A
+text BANNER? WE HAVE BEEN WAVING A SHEET.
+choice HAND IT OVER : mstep 4 -> GLAD
+
+node GLAD
+who pilot
+text THE BANNER GOES UP FIRST. THEN THE FOOD. PRIORITIES. TELL THE BRANCH
+text DESK HERE WE ARE HOLDING.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG50BRANCH
+
+node HAIL
+who station
+text {NAME}, LOCAL 9, THIS BRANCH. THE CRATE GOT THROUGH. THE CREW HOLD,
+text THE BANNER FLIES. SOLIDARITY.
+choice COLLECT THE FEE : mstep done; givecr $0; give JFUEL 2; rep SCALLYWAGS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR AND TWO LANES OF FUEL, UNION RATES. FLY SAFE, NOW.
+choice REQUEST DOCKING : dock -> END
+
+# ---- THE CHAPEL'S EVENTS
+
+talk EVWELL
+esc last
+
+node WELL
+who none
+title AN ICE WELL
+text AN OLD WELLHEAD STANDS ON THE PLANET'S POLE, STILL PUMPING CLEAN ICE
+text INTO A HOPPER. A PAINTED SIGN: HELP YOURSELF. LEAVE THE BUCKET.
+choice FILL UP : room ICE $0; give ICE $0 -> FILLED
+choice FLY ON -> END
+
+node FILLED
+who none
+title AN ICE WELL
+text THE HOPPER EMPTIES INTO YOUR HOLD. YOU LEAVE THE BUCKET.
+choice ONWARD -> END
+
+talk EVNUMBERS
+esc last
+
+node VOICE
+who none
+title A NUMBERS STATION
+text A VOICE IN THE CLOUD READS NUMBERS, CALMLY, OVER AND OVER. YOUR NAV
+text COMPUTER RECOGNISES THEM: COORDINATES, OF PLACES WORTH A VISIT.
+choice WRITE THEM DOWN : canlearn sites near 3; learn sites near 3 -> NOTED
+choice LET IT READ -> END
+
+node NOTED
+who none
+title A NUMBERS STATION
+text THE PLACES NEAR {PLACE} GO ON YOUR CHARTS. THE VOICE STARTS AGAIN
+text FROM THE TOP.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk SCWFUEL
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 FUEL CO-OP. ONE LANE OF JUMP FUEL, {0} CR. MEMBERS
+text AND FRIENDS OF THE LOCAL PAY {1}. UNION RATES.
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> SOLD
+choice FRIEND RATE, {1} CR : ifrep SCALLYWAGS 4; ifcr $1; takecr $1; give JFUEL 1 -> SOLD
+choice CLOSE CHANNEL : leave -> END
+
+node SOLD
+who pilot
+text ONE LANE. THE CO-OP THANKS YOU. FLY SAFE, NOW.
+choice SAFE TRAVELS : leave -> END
+
+talk SCWMEET
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 BRANCH CHAIR. YOU HAVE FLOWN INTO A BRANCH MEETING.
+text QUORUM WAS ONE SHORT. YOU WILL DO.
+choice I'LL SIT IN -> M1
+choice NOT TODAY : leave -> END
+
+node M1
+who pilot
+text MOTION ONE: THAT THE BRANCH BUYS A KETTLE. ALL IN FAVOUR?
+choice AYE -> M2
+choice ABSTAIN -> M2
+
+node M2
+who pilot
+text CARRIED. MOTION TWO: THAT VISITORS BE THANKED IN FOOD, NOT
+text SPEECHES. ALL IN FAVOUR?
+choice AYE : room FOOD 2; give FOOD 2 -> M3
+choice A SPEECH, PLEASE -> M3
+
+node M3
+who pilot
+text ANY OTHER BUSINESS? THE BRANCH WOULD LIKE IT MINUTED THAT YOU WERE
+text HERE, AND A GOOD SORT.
+choice SECONDED : rep SPK 1 -> CLOSE
+choice NONE FROM ME -> CLOSE
+
+node CLOSE
+who pilot
+text MEETING CLOSED. THE KETTLE IS ON ORDER. FLY SAFE, NOW.
+choice SAFE TRAVELS : leave -> END
+
+talk SCWBANNER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 BANNER PAINTER. I NEED A STEADY HULL TO HANG THIS
+text BANNER FROM WHILE THE GOLD LEAF DRIES. YOURS IS STEADY.
+choice HOLD STEADY : givecr $0; rep SPK 1 -> DRY
+choice NO TIME : leave -> END
+
+node DRY
+who pilot
+text DRY, AND STRAIGHT. TAKE THIS FOR YOUR TIME. UNION RATES FOR HOLDING
+text STILL.
+choice SAFE TRAVELS : leave -> END
+
+talk SCWLEAF
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 PICKET. NOT YOU, FRIEND, YOU ARE FINE. HAVE A
+text LEAFLET. IT HAS A MAP. THE MAP IS GOOD.
+choice TAKE THE LEAFLET : canlearn stats near 1; learn stats near 1 -> READ
+choice FLY ON : leave -> END
+
+node READ
+who pilot
+text {PLACE}, ALL ON ONE PAGE. THE OTHER SIDE IS THE PICNIC DATE.
+choice SAFE TRAVELS : leave -> END
+
+talk SCWRETIRE
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, RETIRING. FORTY YEARS OF UNION RATES, AND NOW A
+text BEACH. MY OLD HULL PLATE NEEDS A GOOD HOME.
+choice I'LL TAKE IT : room PLATING 1; give PLATING 1 -> GIVEN
+choice ENJOY THE BEACH : rep SPK 1; leave -> END
+
+node GIVEN
+who pilot
+text LOOK AFTER IT. IT STOPPED A FED TORPEDO ONCE. THE FED APOLOGISED.
+choice SAFE TRAVELS : leave -> END

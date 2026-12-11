@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 64 (BUILT, group LONGHOUSE, id 60): THE KLANG,
+# "CHILL THE MEAD" - an IN-SYSTEM FETCH: a block of
+# good ice for the hall's warm mead.
+# Talks: apps/regulus/art/encounters/longhouse.txt (`# ---- m64-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type FETCH, BOARD, KLANG's stations, tiers 0-7, weight 14,
+#               in-system; offer MG64OFFER; V0 240, V1 2
+#   S1 STEP     ARRIVE here, ANY COMET/BELT, nobody there; MG64ICE
+#   S2 STEP     DOCK here; MG64HALL
+#
+# ROUTE (24.4.1.1, forward only): here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   S1 CUT DEEP           DEEP 224: ICE V1 / SHIFTED 32: hull -5%          (step 2)
+#   S1 CUT FROM THE EDGE  nothing more - the safe road                     (step 2)
+#   S2 HAND IT OVER       the pay, KLANG +1                                (DONE)
+#   one negative, a roll's 32/256 beside a safe road

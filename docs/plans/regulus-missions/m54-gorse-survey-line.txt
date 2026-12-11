@@ -1,0 +1,23 @@
+# Regulus Run - MISSION 54 (BUILT, group WAYPOST, id 52): GORSE CO,
+# "THE SURVEY LINE" - a CROSS-SYSTEM SCAN: light the
+# next marker of Survey's line one lane on, report at a Gorse desk there.
+# Talks: apps/regulus/art/encounters/waypost.txt (`# ---- m54-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, GORSE's stations, tiers 0-7, weight 12,
+#               limit 4, cross-system; offer MG54OFFER; V0 440
+#   S1 STEP     ARRIVE near 1, a MISSION SITE (model 18, the beacon; ANY SUN/PLANET/
+#               NEBULA when the table is full); MG54BCN
+#   S2 STEP     DOCK here; MG54DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 (SITE) -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   LIGHT AND COPY     step 2, the system's sites learned (when there are any)
+#   JUST LIGHT IT      step 2
+#   REPORT IN          the pay, JUMP FUEL 2, GORSE +1                         (DONE)
+#   no negative

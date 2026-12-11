@@ -1,0 +1,235 @@
+# Regulus Run - CONTENT GROUP 57, THE CHECKPOINT (REGULUS-SPEC 23.19.9,
+# 24.14): THE FEDS' fourth MIXED group - two missions (m58-m59 of
+# docs/plans/regulus-missions/: one across two systems, one in-system with
+# a fight) and the patrol that gives m59 - and six encounters (23.17.7):
+# five in the FEEDERATION's voice and one factionless. The voice: a
+# tollhouse bureaucracy - stamped and filed in triplicate.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m58-feds-diplomatic-bag
+
+talk MG58OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, PROTOCOL. A FEEDERATION ENVOY ONE LANE ON NEEDS
+text HER DIPLOMATIC BAG. SHE IS NOT ALLOWED TO SAY WHY.
+para
+text CARRY IT. {0} CR AT OUR DESK THERE, AND THE LANE REFUNDED IN FUEL.
+choice CARRY THE BAG : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT IS IN IT? -> IN
+choice NOT TODAY -> END
+
+node IN
+who station
+text DIPLOMACY. ALSO HER SPARE BOOTS. THE BOOTS ARE CLASSIFIED.
+choice CARRY THE BAG : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE ENVOY IS NEAR {PLACE}. HAVE A REGULATED DAY.
+choice ON MY WAY -> END
+
+talk MG58ENVOY
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION ENVOY. MY BAG! I HAVE BEEN NEGOTIATING IN
+text SLIPPERS. SIGN HERE, THEN TAKE THE RECEIPT TO OUR DESK IN THIS
+text SYSTEM.
+choice SIGN FOR IT : mstep 2 -> SIGNED
+
+node SIGNED
+who pilot
+text SIGNED. THE TREATY MAY NOW PROCEED, AND SO MAY I.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG58DESK
+
+node HAIL
+who station
+text {NAME}, FEEDERATION PROTOCOL, BY TREATY. A RECEIPT FROM THE ENVOY?
+text SIGNED IN BOOTS. THE TREATY IS SAVED.
+choice HAND IT OVER : mstep done; givecr $0; give JFUEL 1; rep FEDS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND YOUR LANE REFUNDED IN JUMP FUEL. THE FEEDERATION IS
+text GRATEFUL, IN WRITING.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m59-feds-manifest
+
+talk MG59PITCH
+
+node PITCH
+who pilot
+text {NAME}, LANE PATROL. A SMUGGLER IS LOOSE IN THIS SYSTEM WITH A FALSE
+text MANIFEST. MY CUTTER IS TOO SLOW TO CATCH HIM. YOURS IS NOT.
+para
+text STOP HIM. {0} CR AT ANY TOLLHOUSE HERE.
+choice I'LL STOP HIM : canmsn 1; mission 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text HE IS NEAR {PLACE}. SHOW HIM THE WARRANT FIRST. IT IS POLITE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG59RUNNER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, IMPORT-EXPORT. A WARRANT? MY MANIFEST SAYS SOUP.
+text IT IS NOT SOUP. FINE. WHAT DO YOU WANT?
+choice SHOW THE WARRANT -> ROLL
+roll 144 [+48 ifrep FEDS 4] : mstep 2 -> YIELDS
+roll 112 -> DRAWS
+choice EN GARDE : fight -> END
+
+node YIELDS
+who pilot
+text THE WARRANT IS REAL? IT HAS THREE STAMPS. TAKE THE MANIFEST. UNION
+text RATES SAY I GO QUIETLY.
+choice CLOSE CHANNEL : leave -> END
+
+node DRAWS
+who pilot
+text A WARRANT IS A PIECE OF PAPER. MY GUNS ARE NOT.
+choice EN GARDE : fight -> END
+
+talk MG59DESK
+
+node HAIL
+who station
+text {NAME} TOLLHOUSE. THE SMUGGLER, STOPPED! THE MANIFEST SAYS SOUP. WE
+text WILL BE FILING THAT FOR SOME TIME.
+choice CLAIM THE BOUNTY : mstep done; givecr $0; rep FEDS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, STAMPED. THE PATROL SENDS ITS THANKS, AND A COPY OF THE
+text MANIFEST, WHICH SAYS SOUP.
+choice REQUEST DOCKING : dock -> END
+
+# ---- the encounters (23.17.7): THE FEDS' detour notice and a factionless
+# nav beacon (events: nobody speaks), then a fuel top-up, a witness (a
+# multi-page talk), a surplus sale and a trainee
+
+talk FEDDETOUR
+esc last
+
+node NOTICE
+who none
+title A DETOUR NOTICE
+text A NOTICE HANGS BY THE GATE: "LANE CLOSED FOR PAPERWORK. AN OFFICIAL
+text DETOUR IS CHARTED BELOW, WITH PRICES, FOR YOUR CONVENIENCE."
+choice COPY THE DETOUR : canlearn stats+prices route; learn stats+prices route -> COPIED
+choice FLY ON -> END
+
+node COPIED
+who none
+title A DETOUR NOTICE
+text THE DETOUR GOES THE WAY YOU WERE GOING ANYWAY. IT IS STILL OFFICIAL.
+choice ONWARD -> END
+
+talk EVOLDNAV
+esc last
+
+node BEACON
+who none
+title AN OLD NAV BEACON
+text AN OLD NAV BEACON STILL TICKS, ITS CHART CACHE NEVER WIPED. SOMEBODY
+text ONCE MARKED THE PLACES WORTH A DETOUR.
+choice READ THE CACHE : canlearn sites near 2; learn sites near 2 -> READ
+choice FLY ON -> END
+
+node READ
+who none
+title AN OLD NAV BEACON
+text THE MARKS COPY ACROSS. THE BEACON TICKS ON, PLEASED TO BE USEFUL.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk FEDTOPUP
+
+node HAIL
+who pilot
+text {NAME}, LANE PATROL. REGULATION 88: NO CITIZEN IS STRANDED ON MY
+text LANE. I CARRY ONE LANE OF JUMP FUEL FOR THE PURPOSE. NOBODY HAS
+text EVER CLAIMED IT.
+choice CLAIM IT : give JFUEL 1; rep SPK 1 -> GIVEN
+choice I'M FINE : leave -> END
+
+node GIVEN
+who pilot
+text TRANSFERRED. REGULATION 88 IS SATISFIED. SO AM I, FRANKLY.
+choice THANK YOU : leave -> END
+
+talk FEDWITNESS
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION NOTARY. A FORM NEEDS A WITNESS, AND YOU ARE THE
+text ONLY CITIZEN FOR A LANE. IT PAYS A WITNESS FEE.
+choice I'LL WITNESS -> SIGN
+choice CLOSE CHANNEL : leave -> END
+
+node SIGN
+who pilot
+text SIGN HERE, PLEASE. AND HERE. AND INITIAL HERE, WHERE YOU SIGNED.
+choice SIGN, SIGN, INITIAL -> DATE
+
+node DATE
+who pilot
+text NOW THE DATE. NOT TODAY'S. THE DATE THE FORM WAS DUE.
+choice WHEN WAS IT DUE? -> DUE
+choice WRITE TODAY'S -> DUE
+
+node DUE
+who pilot
+text A GOOD QUESTION. I WILL WRITE "PROMPTLY". WITNESSED! YOUR FEE.
+choice THANK YOU : givecr $0; rep SPK 1 -> DONE
+
+node DONE
+who pilot
+text STAMPED AND FILED IN TRIPLICATE. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+talk FEDSURPLUS
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION SURPLUS. THE AUDIT FOUND A GOVERNOR WE NEVER
+text FITTED, AND A CRATE OF ROUNDS WE NEVER FIRED. BOTH MUST GO.
+choice GOVERNOR, {0} CR : ifcr $0; room GOVERNOR 1; takecr $0; give GOVERNOR 1 -> SOLD
+choice ROUNDS, {1} CR : ifcr $1; room MUNITIONS 2; takecr $1; give MUNITIONS 2 -> SOLD
+choice NOT TODAY : leave -> END
+
+node SOLD
+who pilot
+text SOLD, WITH A RECEIPT. THE AUDIT WILL BE DELIGHTED.
+choice THANK YOU : leave -> END
+
+talk FEDTRAIN
+
+node HAIL
+who pilot
+text {NAME}, LANE PATROL, CADET. THIS IS A STOP. I THINK. MAY I PRACTISE
+text ON YOU? IT IS MY FIRST.
+choice PRACTISE AWAY : givecr $0; rep SPK 1 -> DONE
+choice CLOSE CHANNEL : leave -> END
+
+node DONE
+who pilot
+text HAVE A REGULATED DAY! I SAID IT! TAKE THIS VOUCHER. THEY GAVE US
+text TEN, FOR THE NICE ONES.
+choice THANK YOU : leave -> END

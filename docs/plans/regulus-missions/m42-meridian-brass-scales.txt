@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 42 (BUILT, group BAZAAR, id 48): THE MERIDIAN GUILD,
+# "THE BRASS SCALES" - an IN-SYSTEM DELIVER: lend the
+# Guild's scales to a trader in the system, bring them to a Guild desk there.
+# Talks: apps/regulus/art/encounters/bazaar.txt (`# ---- m42-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, MERIDIAN's stations, tiers 0-7, weight 14,
+#               IN-SYSTEM; offer MG42OFFER (the scales aboard: MCARGO); V0 280
+#   S1 STEP     ARRIVE here, a PLANET/SUN, CIVIL free trader (a wren); MG42TRADER
+#   S2 STEP     DOCK here; MG42DESK
+#
+# ROUTE: here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   LET HER WEIGH      step 2
+#   HELP HER LOAD      step 2, FOOD 2
+#   HAND THEM IN       the pay, MERIDIAN +1                                   (DONE)
+#   no negative

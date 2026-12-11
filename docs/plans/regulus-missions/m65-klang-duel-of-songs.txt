@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 65 (BUILT, group LONGHOUSE, id 60): THE KLANG,
+# "DUEL OF SONGS" - a CROSS-SYSTEM MEET: a skald
+# one lane on who says no stranger can outsing him.
+# Talks: apps/regulus/art/encounters/longhouse.txt (`# ---- m65-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type MEET, BOARD, KLANG's stations, tiers 0-7, weight 12, limit 4,
+#               cross-system; offer MG65OFFER; V0 420
+#   S1 STEP     ARRIVE near 1, ANY SUN/PLANET/NEBULA/GATE, CIVIL KLANG skald; MG65SKALD
+#
+# ROUTE (24.4.1.1, forward only): near 1: 2 systems
+#
+# OUTCOMES
+#   SING YOUR VERSE     the pay, JUMP FUEL 1; WON 176 [+48 at KLANG 4]: KLANG +2;
+#                       LOST 80: nothing more                            (DONE)
+#   LET HIM SING FIRST  the pay, JUMP FUEL 1, KLANG +1                    (DONE)
+#   no negative

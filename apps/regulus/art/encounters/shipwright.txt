@@ -1,0 +1,241 @@
+# Regulus Run - CONTENT GROUP 61, THE SHIPWRIGHT (REGULUS-SPEC 23.19.9,
+# 24.14): THE KLANG's fourth MIXED group - two missions (m67-m68 of
+# docs/plans/regulus-missions/: a four-step longship built in one system,
+# and a feast led across two) - and five encounters (23.17.7) in the
+# KLANG's voice. The voice: a mead hall - feasts, duels, boasts, go in
+# glory.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m67-klang-longship
+
+talk MG67OFFER
+
+node OFFER
+who station
+text {NAME}! THE HALL BUILDS A LONGSHIP, STRANGER, THE OLD WAY: A KEEL
+text FROM A DEAD SHIP, NAILS FROM A LIVING SMITH, AND THE SUN'S BLESSING.
+text ALL OF IT IN THIS SYSTEM. {0} CR WHEN SHE SAILS.
+choice I'LL BUILD HER : canmsn 0; mission 0 -> TAKEN
+choice WHY A DEAD SHIP? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text SO THE NEW SHIP REMEMBERS THE OLD. SHIPS ARE LIKE THE KLANG. THEY
+text DO NOT FORGET A FEAST.
+choice I'LL BUILD HER : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE DEAD SHIP IS AT {PLACE}. GO IN GLORY, SHIPWRIGHT.
+choice ON MY WAY -> END
+
+talk MG67KEEL
+
+node KEEL
+who none
+title THE OLD KEEL
+text AN OLD HULK, ITS KEEL STILL SOUND. RUNES ALONG IT NAME EVERY FEAST
+text IT EVER CARRIED. THE KEEL COMES FREE IN ONE PIECE.
+choice TAKE THE KEEL : give MCARGO 1; mstep 2 -> TAKEN
+
+node TAKEN
+who none
+title THE OLD KEEL
+text THE KEEL RIDES IN YOUR HOLD. NOW THE SMITH: SHE IS IN THIS SYSTEM.
+choice ONWARD -> END
+
+talk MG67SMITH
+
+node HAIL
+who pilot
+text {NAME}, SMITH OF THE KLANG. A GOOD KEEL! I FORGE THE NAILS AS WE
+text SPEAK. NOW TAKE HER TO THE SUN. THE SUN MUST SEE A SHIP BEFORE IT
+text SAILS.
+choice TO THE SUN : mstep 3 -> GO
+
+node GO
+who pilot
+text GO IN GLORY. TELL THE SUN SHE IS MINE TOO.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG67BLESS
+
+node SUN
+who none
+title THE SUN'S BLESSING
+text THE KEEL CATCHES THE LIGHT AND ITS RUNES BURN GOLD FOR A MOMENT. THE
+text OLD WORDS FOR THIS ARE SHORT. NOBODY WILL HEAR YOU SAY THEM.
+choice SAY THE OLD WORDS : mstep 4; rep KLANG 1 -> BLESSED
+choice HOLD IT TO THE LIGHT : mstep 4 -> BLESSED
+
+node BLESSED
+who none
+title THE SUN'S BLESSING
+text BLESSED. NOW SHE MAY BE BUILT. DOCK, AND THE HALL WILL BUILD HER.
+choice ONWARD -> END
+
+talk MG67LAUNCH
+
+node HAIL
+who station
+text {NAME}! THE KEEL, THE NAILS, THE BLESSING! SHE IS BUILT BY NIGHTFALL.
+text THE HALL OFFERS YOU A PLATE FROM HER OWN RACK, SHIPWRIGHT.
+choice TAKE THE PLATE : room PLATING 1; mstep done; givecr $0; give PLATING 1 -> PLATE
+choice JUST THE COIN : mstep done; givecr $0; rep KLANG 1 -> COIN
+choice NOT YET : dock -> END
+
+node PLATE
+who station
+text {0} CR, AND A PLATE OFF THE NEW SHIP. SHE WILL NOT MISS IT. SHE HAS
+text MANY.
+choice REQUEST DOCKING : dock -> END
+
+node COIN
+who station
+text {0} CR. SHE SAILS AT DAWN, AND THE HALL SINGS YOUR NAME BADLY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m68-klang-feast-road
+
+talk MG68OFFER
+
+node OFFER
+who station
+text {NAME}! OUR COOK SET OUT WITH A FEAST FOR A HALL ONE LANE ON, AND IS
+text LOST. A COOK WHO IS LOST IS A FEAST THAT IS COLD.
+para
+text FIND HIM AND LEAD HIM IN. {0} CR, AND YOUR LANE REFUNDED.
+choice I'LL FIND HIM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE COOK IS NEAR {PLACE}. FOLLOW THE SMELL OF ROAST.
+choice ON MY WAY -> END
+
+talk MG68COOK
+
+node HAIL
+who pilot
+text {NAME}, COOK OF THE KLANG. I AM NOT LOST. I AM EXPLORING. WITH A
+text FEAST. WHICH IS COOLING. LEAD ME TO A HALL IN THIS SYSTEM, QUICKLY.
+choice FOLLOW ME : mstep 2 -> LEAD
+
+node LEAD
+who pilot
+text LEAD ON. DOCK FIRST AND TELL THEM TO HEAT THE OVENS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG68HALL
+
+node HAIL
+who station
+text {NAME}! THE COOK! THE FEAST! IT IS WARM ENOUGH, AND WE ARE HUNGRY
+text ENOUGH. SIT, STRANGER. THE GUIDE EATS FIRST.
+choice SIT AND EAT : mstep done; givecr $0; give JFUEL 1; rep KLANG 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, YOUR LANE REFUNDED IN FUEL, AND MORE ROAST THAN A PERSON
+text SHOULD EAT. GO IN GLORY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- the encounters (23.17.7): THE KLANG's smith, a wake, a toast, a
+# wager and a bard
+
+topic PARLEY
+
+talk KLASMITH
+
+node HAIL
+who pilot
+text I AM {NAME}, SMITH OF THE KLANG! MY FORGE SHIP IS HOT AND IDLE. FOR
+text {0} CREDITS I WILL MAKE YOUR PLANT ROAR LIKE A HALL AT MIDNIGHT.
+choice ROAR, {0} CR : ifcr $0; canup PLANT_OUTPUT; takecr $0; upgrade PLANT_OUTPUT -> FORGED
+choice GO IN GLORY : leave -> END
+
+node FORGED
+who pilot
+text HEAR IT ROAR! A FINE PLANT NOW. TELL THEM WHO FORGED IT.
+choice GO IN GLORY : leave -> END
+
+talk KLAWAKE
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG. WE SEND A CAPTAIN OFF IN FIRE TODAY. A
+text STRANGER WHO SALUTES SHARES THE DEAD MAN'S ROUNDS. IT IS THE CUSTOM.
+choice SALUTE : room MUNITIONS $0; give MUNITIONS $0; rep SPK 1 -> SALUTED
+choice FLY ON QUIETLY : leave -> END
+
+node SALUTED
+who pilot
+text HE WOULD HAVE LIKED YOU. HE LIKED EVERYBODY WHO SALUTED. GO IN GLORY.
+choice GO IN GLORY : leave -> END
+
+talk KLATOAST
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! WE ARE DRINKING A TOAST, AND A TOAST NEEDS
+text A STRANGER. RAISE A CUP WITH US. TO WHAT? YOU CHOOSE.
+choice TO THE KLANG! : rep SPK 1 -> CHEERS
+choice TO THE ROAD! : rep SPK 1 -> CHEERS
+choice GO IN GLORY : leave -> END
+
+node CHEERS
+who pilot
+text THE WHOLE SHIP ROARS IT BACK. A GOOD TOAST. THEY ARE ALL GOOD TOASTS.
+choice GO IN GLORY : leave -> END
+
+talk KLAWAGER
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! A WAGER, STRANGER: WHOSE SHIP TURNS
+text TIGHTER ROUND THAT ROCK? THE LOSER BUYS THE MEAD. I ALWAYS BUY THE
+text MEAD. WIN, AND I ALSO PAY {0} CREDITS.
+choice I'LL TAKE IT -> ROLL
+roll 160 : givecr $0 -> WON
+roll 96 -> LOST
+choice GO IN GLORY : leave -> END
+
+node WON
+who pilot
+text TIGHTER! FAR TIGHTER! YOUR PURSE, AND I BUY THE MEAD. GO IN GLORY.
+choice GO IN GLORY : leave -> END
+
+node LOST
+who pilot
+text I WIN! AND I BUY THE MEAD, AS ALWAYS. A FINE TURN. GO IN GLORY.
+choice GO IN GLORY : leave -> END
+
+talk KLABARD
+
+node HAIL
+who pilot
+text I AM {NAME}, BARD OF THE KLANG! TELL ME A TALE OF YOUR ROAD,
+text STRANGER, AND I WILL SING IT IN EVERY HALL. TRUE OR TALL, I DO NOT
+text MIND.
+choice A TRUE TALE : rep SPK 1 -> SUNG
+choice A TALL TALE -> ROLL
+roll 192 : rep SPK 2 -> SUNG
+roll 64 -> LAUGHED
+choice GO IN GLORY : leave -> END
+
+node SUNG
+who pilot
+text A SAGA! THE HALLS WILL HEAR YOUR NAME BEFORE YOU DO.
+choice GO IN GLORY : leave -> END
+
+node LAUGHED
+who pilot
+text NOBODY WILL BELIEVE IT. I WILL SING IT ANYWAY. GO IN GLORY.
+choice GO IN GLORY : leave -> END

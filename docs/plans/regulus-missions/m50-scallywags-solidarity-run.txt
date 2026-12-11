@@ -1,0 +1,27 @@
+# Regulus Run - MISSION 50 (BUILT, group CHAPEL, id 50): THE SCALLYWAGS,
+# "SOLIDARITY RUN" - a LONG CROSS-SYSTEM CHAIN (four
+# steps): the Local's relief crate past a yard's muscle to a locked-out crew.
+# Talks: apps/regulus/art/encounters/chapel.txt (`# ---- m50-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD, SCALLYWAGS' stations, tiers 1-7, weight 10,
+#               limit 5, cross-system; offer MG50OFFER; V0 680
+#   S1 STEP     ARRIVE here, a GATE/SUN, CIVIL convoy marshal (a skip); MG50MARSHAL (MCARGO)
+#   S2 STEP     SHORT near 1, KILL, HOLD the mission's RIVAL (the yard's muscle); MG50MUSCLE
+#   S3 STEP     ARRIVE here, a PLANET/SUN, CIVIL crew (a jalopy); MG50CAMP
+#   S4 STEP     DOCK here; MG50BRANCH
+#
+# ROUTE (24.4.1.1, forward only): here -> near 1 (KILL) -> here -> here DOCK:
+# 2 systems. The fight is won to move on (24.6.1)
+#
+# OUTCOMES
+#   LOAD IT            step 2
+#   A FRIENDLY WORD    ASIDE 224 (+32 SCALLYWAGS >= 4): step 3; NOPE 32: a fight
+#   OUT OF MY WAY      a fight (KILL: the kill places step 3)
+#   HAND IT OVER       step 4
+#   COLLECT THE FEE    the pay, JUMP FUEL 2, SCALLYWAGS +1                    (DONE)
+#   no negative but the optional fight

@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 53 (BUILT, group FAIRWAY, id 51): THE SCALLYWAGS,
+# "THE TEA URN" - an IN-SYSTEM DELIVER: a tea urn
+# to the Local's picket in the same system.
+# Talks: apps/regulus/art/encounters/fairway.txt (`# ---- m53-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, SCALLYWAGS' stations, tiers 0-7, weight 12,
+#               IN-SYSTEM; offer MG53OFFER (MCARGO); V0 220
+#   S1 STEP     ARRIVE here, a PLANET/SUN/GATE, CIVIL picket captain (a jalopy); MG53PICKET
+#
+# ROUTE: here: 1 system
+#
+# OUTCOMES
+#   STAY FOR A CUP     the pay, subspace fuel +3, SCALLYWAGS +1               (DONE)
+#   HAND IT OVER       the pay, SCALLYWAGS +1                                 (DONE)
+#   no negative

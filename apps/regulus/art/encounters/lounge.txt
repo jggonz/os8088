@@ -1,0 +1,256 @@
+# Regulus Run - CONTENT GROUP 59, THE LOUNGE (REGULUS-SPEC 23.19.9, 24.14):
+# THE ORG's fourth MIXED group - two missions (m62-m63 of
+# docs/plans/regulus-missions/: one in-system, one a five-step prize run
+# across two systems) and the concierge who gives m63 - and six
+# encounters (23.17.7): five in the ORG's voice and one factionless. The
+# voice: a rewards programme with a dark side - valued members, points.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m62-org-lost-card
+
+talk MG62OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, CARD SERVICES. A PLATINUM CARD WENT DOWN WITH A
+text HULK IN THIS SYSTEM. A CARD IS FOREVER. THE HULK WAS NOT.
+para
+text BRING IT BACK TO ANY OF OUR DESKS HERE. {0} CR.
+choice I'LL FIND IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE HULK IS AT {PLACE}. THE CARD WILL BE GLAD TO SEE YOU.
+choice ON MY WAY -> END
+
+talk MG62HULK
+
+node HULK
+who none
+title A COLD HULK
+text THE HULK IS COLD AND EMPTY BUT FOR ONE THING, STILL LIT: A PLATINUM
+text CARD, FLOATING IN THE COCKPIT, WAITING TO BE USED.
+choice TAKE THE CARD : give MCARGO 1; mstep 2 -> TAKEN
+
+node TAKEN
+who none
+title A COLD HULK
+text THE CARD BLINKS "WELCOME BACK". IT DOES NOT MEAN YOU. IT MIGHT.
+choice ONWARD -> END
+
+talk MG62DESK
+
+node HAIL
+who station
+text {NAME}, CARD SERVICES. THE CARD! ITS POINTS ARE UNCLAIMED. AS A
+text FINDER'S REWARD, A TUNE OF YOUR PLANT'S STORE, ON THE CARD.
+choice TUNE MY PLANT : canup PLANT_STORE; mstep done; givecr $0; upgrade PLANT_STORE -> TUNED
+choice JUST THE FEE : mstep done; givecr $0; rep ORG 1 -> PAID
+choice NOT YET : dock -> END
+
+node TUNED
+who station
+text {0} CR, AND YOUR PLANT HOLDS MORE. THE CARD'S OWNER WILL NEVER KNOW.
+text WE WILL.
+choice REQUEST DOCKING : dock -> END
+
+node PAID
+who station
+text {0} CR. THE CARD GOES BACK INTO THE VAULT, VERY PLEASED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m63-org-grand-prize
+
+talk MG63PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG, PRIZE DRAWS. THE GRAND PRIZE DRAW IS TODAY, AND OUR
+text DRAWER HAS GONE MISSING. YOU WILL DO. DRAW THE TICKET, FIND THE
+text WINNER, DELIVER THE PRIZE. {0} CR, AND YOUR FUEL REFUNDED.
+choice RUN THE DRAW : canmsn 1; mission 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE DRAW BEACON IS AT {PLACE}. DO NOT DRAW YOURSELF. WE CHECK.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG63DRAW
+
+node DRUM
+who none
+title THE PRIZE DRUM
+text A BEACON WITH A GLASS DRUM, FULL OF TICKETS. YOURS IS NOT IN IT. THE
+text DRUM TURNS. ONE TICKET DROPS: A MEMBER ONE LANE ON.
+choice DRAW THE TICKET : mstep 2 -> DRAWN
+
+node DRAWN
+who none
+title THE PRIZE DRUM
+text THE WINNER IS ON YOUR MAP. THE DRUM PLAYS A SHORT TUNE.
+choice ONWARD -> END
+
+talk MG63WINNER
+
+node HAIL
+who pilot
+text {NAME}, MEMBER. I WON? I HAVE NEVER WON ANYTHING. WHAT IS IT? A
+text YACHT? IT IS PARKED SOMEWHERE IN THIS SYSTEM. OF COURSE IT IS.
+choice I'LL FETCH IT : mstep 3 -> GO
+
+node GO
+who pilot
+text BRING ITS KEY-BOX BACK TO THE PHOTOGRAPHER. THERE IS ALWAYS A
+text PHOTOGRAPHER.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG63YACHT
+
+node YACHT
+who none
+title THE PRIZE YACHT
+text THE PRIZE YACHT SITS AMONG THE WRECKS, RIBBON STILL ON. ITS KEY-BOX IS
+text TAPED TO THE HATCH, BESIDE A SPARE CASE OF ROUNDS.
+choice KEY-BOX AND ROUNDS : room MUNITIONS 2; give MCARGO 1; give MUNITIONS 2; mstep 4 -> TAKEN
+choice JUST THE KEY-BOX : give MCARGO 1; mstep 4 -> TAKEN
+
+node TAKEN
+who none
+title THE PRIZE YACHT
+text THE KEY-BOX RIDES WITH YOU. THE RIBBON STAYS. IT IS PART OF THE YACHT.
+choice ONWARD -> END
+
+talk MG63PHOTO
+
+node HAIL
+who pilot
+text {NAME}, THE ORG, PHOTOGRAPHY. THE KEY-BOX! HOLD IT UP. SMILE. NO,
+text THE OTHER SMILE. THERE. YOU WILL BE IN THE BROCHURE.
+choice SMILE : mstep 5 -> SNAP
+choice HOLD IT UP : mstep 5; rep ORG 1 -> SNAP
+
+node SNAP
+who pilot
+text PERFECT. DOCK ANYWHERE HERE AND OUR DESK WILL SETTLE UP.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG63DESK
+
+node HAIL
+who station
+text {NAME}, THE ORG, PRIZE DRAWS. THE BROCHURE IS PRINTING. YOU LOOK
+text DELIGHTED. THE WINNER LOOKS ASTONISHED. EVERYBODY WINS.
+choice SETTLE UP : mstep done; givecr $0; give JFUEL 2 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND YOUR FUEL REFUNDED, TWO LANES. YOU ARE A WINNER TOO, IN
+text A SENSE WE HAVE TRADEMARKED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- the encounters (23.17.7): a factionless medical drop (an event:
+# nobody speaks), then THE ORG's gold tier, points for fuel, an
+# anniversary, a silent auction and a partner tour
+
+talk EVMEDDROP
+esc last
+
+node POD
+who none
+title A MEDICAL DROP
+text A RELIEF POD CIRCLES THE PLANET, ITS COLONY LONG SUPPLIED. A LABEL:
+text "SURPLUS. TAKE WHAT YOU NEED. SOMEBODY ALWAYS DOES."
+choice TAKE THE MEDICINE : room MEDICINE $0; give MEDICINE $0 -> TAKEN
+choice FLY ON -> END
+
+node TAKEN
+who none
+title A MEDICAL DROP
+text THE CRATES SLIDE ABOARD. SOMEWHERE THEY WILL BE NEEDED.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk ORGGOLD
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, MEMBER SERVICES! VALUED MEMBER, YOU ARE NOW
+text GOLD. GOLD MEMBERS ENJOY A COMPLIMENTARY SHIELD TUNE. IT IS ALREADY
+text SCHEDULED. IT IS ALREADY HAPPENING.
+choice ENJOY THE TUNE : canup SHIELD_REGULATOR; upgrade SHIELD_REGULATOR -> TUNED
+choice CLOSE CHANNEL : leave -> END
+
+node TUNED
+who pilot
+text YOUR SHIELDS RECOVER FASTER NOW. YOU ARE WELCOME. WE KNOW YOU ARE.
+choice THANK YOU : leave -> END
+
+talk ORGREDEEM
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, REDEMPTIONS. YOUR POINTS ARE ENOUGH FOR ONE LANE
+text OF JUMP FUEL, OR A HEARTFELT CERTIFICATE. MOST CHOOSE THE FUEL.
+choice REDEEM FOR FUEL : give JFUEL 1 -> FUEL
+choice THE CERTIFICATE : rep SPK 1 -> CERT
+
+node FUEL
+who pilot
+text REDEEMED. YOUR POINTS ARE ZERO, WHICH IS A FRESH START.
+choice THANK YOU : leave -> END
+
+node CERT
+who pilot
+text A BOLD CHOICE. THE CERTIFICATE IS FRAMED IN YOUR NAME, IN OUR VAULT.
+choice THANK YOU : leave -> END
+
+talk ORGBIRTH
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG! HAPPY MEMBERSHIP ANNIVERSARY. YOU DID NOT KNOW YOU
+text WERE A MEMBER. THAT IS THE ANNIVERSARY. A GIFT, OF YOUR CHOOSING.
+choice CREDITS : givecr $0 -> GIFT
+choice A CRATE OF ROUNDS : room MUNITIONS 2; give MUNITIONS 2 -> GIFT
+choice CLOSE CHANNEL : leave -> END
+
+node GIFT
+who pilot
+text HAPPY ANNIVERSARY. SEE YOU NEXT YEAR. WE WILL KNOW WHERE.
+choice THANK YOU : leave -> END
+
+talk ORGAUCTION
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, MEMBER AUCTIONS. ONE LOT LEFT: A COURSER, BARELY
+text USED. THE RESERVE IS {0} CR. NOBODY ELSE IS BIDDING. WE CHECKED.
+choice BID {0} CR : ifcr $0; room COURSER 1; takecr $0; give COURSER 1 -> SOLD
+choice CLOSE CHANNEL : leave -> END
+
+node SOLD
+who pilot
+text SOLD, TO THE VALUED MEMBER IN THE COCKPIT. IT IS IN YOUR HOLD.
+choice THANK YOU : leave -> END
+
+talk ORGTOUR
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, PARTNER TOURS. A FREE TOUR OF OUR PARTNER LANES,
+text BY CHART. EVERY STOP IS A STATION. EVERY STATION IS A PARTNER.
+choice TAKE THE TOUR : canlearn stats+prices near 1; learn stats+prices near 1 -> TOUR
+choice CLOSE CHANNEL : leave -> END
+
+node TOUR
+who pilot
+text YOUR CHART IS FULLER. THE TOUR ENDS HERE. THE PARTNERSHIP DOES NOT.
+choice THANK YOU : leave -> END

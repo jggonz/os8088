@@ -1,0 +1,294 @@
+# Regulus Run - CONTENT GROUP 56, THE PERMITS (REGULUS-SPEC 23.19.9, 24.14):
+# THE FEDS' third MIXED group - three IN-SYSTEM missions (m55-m57 of
+# docs/plans/regulus-missions/) - and five encounters (23.17.7): four in
+# the FEEDERATION's voice and one factionless. The voice: a tollhouse
+# bureaucracy - stamped and filed in triplicate, have a regulated day.
+#
+# FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
+# The missions come first (no topic: their talks are the steps' own); a
+# talk's `mission N` counts THIS file's headers (rrenc.py's set: its
+# `msns` in order).
+
+# ---- m55-feds-speed-trap
+
+talk MG55OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. SPEED CAMERA 12 IN THIS
+text SYSTEM READS EVERY SHIP AS PARKED. IT IS ON YOUR MAP.
+para
+text RECALIBRATE IT. {0} CR, AND NO FINE FOR THE TRIP.
+choice I'LL FIX IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE CAMERA IS AT {PLACE}. OBSERVE THE POSTED SPEED ON THE WAY. IT IS
+text BEING OBSERVED.
+choice ON MY WAY -> END
+
+talk MG55CAM
+
+node CAMERA
+who none
+title SPEED CAMERA 12
+text THE CAMERA BLINKS AT YOU: "PARKED. PARKED. PARKED." ITS DIAL TURNS
+text EASILY. ITS LOG OF EVERY LANE IN THE SYSTEM COPIES EASILY TOO.
+choice SET IT, COPY THE LOG : canlearn stats near 1; mstep done; givecr $0; learn stats near 1 -> LOG
+choice SET IT TO THE LETTER : mstep done; givecr $0; rep FEDS 1 -> SET
+
+node LOG
+who none
+title SPEED CAMERA 12
+text THE LOG CHARTS THE LANE TRAFFIC ONE JUMP OUT. THE FEE ARRIVES,
+text STAMPED "PROMPT".
+choice ONWARD -> END
+
+node SET
+who none
+title SPEED CAMERA 12
+text "MOVING," SAYS THE CAMERA, WITH WHAT SOUNDS LIKE RELIEF. THE FEE
+text ARRIVES, WITH A COMMENDATION.
+choice ONWARD -> END
+
+# ---- m56-feds-audit-trail
+
+talk MG56OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, AUDIT OFFICE. A FORM WAS FILED IN THIS SYSTEM IN
+text THREE PARTS, AT THREE PLACES. WE NEED ALL THREE BY CLOSE OF YEAR.
+para
+text FOLLOW THE TRAIL. {0} CR, AND A TRAVEL ALLOWANCE.
+choice FOLLOW IT : canmsn 0; mission 0 -> TAKEN
+choice WHY THREE PLACES? -> WHY
+choice NOT TODAY -> END
+
+node WHY
+who station
+text SECURITY. NOBODY CAN STEAL A FORM THAT IS IN THREE PLACES. NOBODY CAN
+text READ IT EITHER. THAT IS ALSO SECURITY.
+choice FOLLOW IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text PART ONE IS IN A FILING BUOY AT {PLACE}. HAVE A REGULATED DAY.
+choice ON MY WAY -> END
+
+talk MG56BUOY
+
+node BUOY
+who none
+title A FILING BUOY
+text THE BUOY OPENS ON THE THIRD KNOCK. INSIDE: PART ONE, AND A NOTE.
+text "PART TWO IS WITH THE CLERK ON DUTY. THE CLERK IS NEARBY."
+choice TAKE PART ONE : give MCARGO 1; mstep 2 -> TAKEN
+
+node TAKEN
+who none
+title A FILING BUOY
+text PART ONE RIDES IN YOUR HOLD. IT IS MOSTLY SIGNATURES.
+choice ONWARD -> END
+
+talk MG56CLERK
+
+node HAIL
+who pilot
+text {NAME}, CLERK ON DUTY. PART TWO? I HAVE IT. I HAVE HAD IT FOR A
+text YEAR. NOBODY ASKED. I COUNTERSIGN PART ONE, AND PART THREE IS IN AN
+text OLD FILING BARGE.
+choice COUNTERSIGN IT : mstep 3 -> SIGNED
+
+node SIGNED
+who pilot
+text SIGNED, DATED, AND MILDLY MOVED. THANK YOU FOR ASKING.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG56BARGE
+
+node BARGE
+who none
+title A FILING BARGE
+text THE BARGE IS DARK AND FULL OF CABINETS. PART THREE IS IN THE LAST
+text ONE. SO, IN AN ENVELOPE MARKED "FOUND", IS SOMEBODY'S FEE.
+choice TAKE BOTH : givecr $1; mstep 4 -> BOTH
+choice TAKE PART THREE : mstep 4; rep FEDS 1 -> PART
+
+node BOTH
+who none
+title A FILING BARGE
+text THE ENVELOPE HOLDS A RECEIPT FOR ITSELF. FINDERS, IT SAYS, KEEPERS.
+choice ONWARD -> END
+
+node PART
+who none
+title A FILING BARGE
+text YOU LEAVE THE ENVELOPE FOR ITS OWNER. SOMEWHERE A CLERK NOTICES.
+choice ONWARD -> END
+
+talk MG56DESK
+
+node HAIL
+who station
+text {NAME}, AUDIT OFFICE. ALL THREE PARTS! THE FORM IS WHOLE. IT SAYS
+text "APPROVED". NOBODY REMEMBERS WHAT.
+choice HAND THEM OVER : mstep done; givecr $0; give JFUEL 2 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE ALLOWANCE IN JUMP FUEL. FILED IN TRIPLICATE, AT
+text LAST. HAVE A REGULATED DAY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m57-feds-form-7b
+
+talk MG57OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, DISPATCH. A CUTTER ON PATROL IN THIS SYSTEM HAS
+text RUN OUT OF FORM 7B. WITHOUT IT, IT CANNOT STOP ANYBODY.
+para
+text CARRY IT A PAD. {0} CR.
+choice CARRY THE PAD : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE CUTTER IS NEAR {PLACE}. DO NOT SPEED. IT CANNOT STOP YOU, BUT IT
+text WILL BE HURT.
+choice ON MY WAY -> END
+
+talk MG57CUTTER
+
+node HAIL
+who pilot
+text {NAME}, LANE PATROL. FORM 7B! WE HAVE WAVED THROUGH FORTY SHIPS.
+text WE WAVED BADLY. TAKE OUR SURVEY OF THE NEXT LANES FOR YOUR TROUBLE.
+choice TAKE THE SURVEY : canlearn stats+prices near 2; mstep done; givecr $0; learn stats+prices near 2 -> SURVEY
+choice JUST THE FEE : mstep done; givecr $0; rep FEDS 1 -> FEE
+
+node SURVEY
+who pilot
+text CHARTED AND PRICED. YOUR FEE IS WIRED. NOW, IF YOU WOULD STOP FOR US?
+text THANK YOU. PRACTICE.
+choice CLOSE CHANNEL : leave -> END
+
+node FEE
+who pilot
+text YOUR FEE IS WIRED, WITH OUR THANKS ON FORM 7B. IT IS THE ONLY FORM
+text WE HAVE.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- the encounters (23.17.7): THE FEDS' fuel ration, a rebate buoy and a
+# factionless fuel bowser (events: nobody speaks), then a survey cutter and
+# the licence exam (a multi-page talk)
+
+talk FEDFUEL
+esc last
+
+node DESK
+who none
+title A RATION BUOY
+text A FEEDERATION BUOY BY THE GATE: "EMERGENCY JUMP FUEL. ONE LANE PER
+text CITIZEN. FEE {0} CR, WHICH INCLUDES THE FORM, WHICH IS WAIVED."
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> BOUGHT
+choice FLY ON -> END
+
+node BOUGHT
+who none
+title A RATION BUOY
+text A HOSE EXTENDS, POLITELY. THE TANK FILLS BY ONE LANE. A RECEIPT
+text PRINTS, THEN A RECEIPT FOR THE RECEIPT.
+choice ONWARD -> END
+
+talk FEDREBATE
+esc last
+
+node BUOY
+who none
+title A REBATE BUOY
+text A TOLL BUOY HAILS YOU BY YOUR HULL NUMBER: "OVERPAYMENT DETECTED. A
+text REBATE IS DUE. REBATES MUST BE CLAIMED IN PERSON. YOU ARE IN PERSON."
+choice CLAIM IT : givecr $0 -> PAID
+choice FLY ON -> END
+
+node PAID
+who none
+title A REBATE BUOY
+text THE REBATE ARRIVES. THE BUOY THANKS YOU FOR YOUR PATIENCE, WHICH IT
+text HAS LOGGED.
+choice ONWARD -> END
+
+talk EVBOWSER
+esc last
+
+node TANK
+who none
+title A FUEL BOWSER
+text A FUEL BOWSER HANGS HERE, FAR FROM ANY STATION, WITH A CARD SLOT AND
+text A HAND-PAINTED SIGN: "JUMP FUEL. ONE LANE. {0} CR. YES, REALLY."
+choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> BOUGHT
+choice FLY ON -> END
+
+node BOUGHT
+who none
+title A FUEL BOWSER
+text THE BOWSER GURGLES AND THE TANK FILLS BY ONE LANE. WHOEVER OWNS IT
+text KNOWS WHERE IT IS NEEDED.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk FEDCHART
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION SURVEY. WE HAVE CHARTED THE NEXT LANES TO THE
+text LAST ROCK. THE CHARTS ARE PUBLIC. NOBODY HAS EVER ASKED FOR THEM.
+choice MAY I HAVE THEM? : canlearn stats+sites near 2; learn stats+sites near 2 -> CHART
+choice CLOSE CHANNEL : leave -> END
+
+node CHART
+who pilot
+text YOU ASKED! THEY ARE SENT. WE WILL FRAME THIS DAY.
+choice THANK YOU : leave -> END
+
+talk FEDEXAM
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION LICENSING. YOUR PILOT'S LICENCE IS DUE FOR
+text RENEWAL. THE EXAM IS THREE QUESTIONS, BY RADIO, NOW.
+para
+text QUESTION ONE: WHAT IS THE POSTED SPEED?
+choice THE POSTED SPEED -> Q2
+choice WHATEVER IS POSTED -> Q2
+choice CLOSE CHANNEL : leave -> END
+
+node Q2
+who pilot
+text CORRECT. QUESTION TWO: A TOLL BUOY HAILS YOU. YOU...
+choice PAY THE TOLL -> Q3
+choice FILE FORM 3 FIRST -> Q3
+
+node Q3
+who pilot
+text ALSO CORRECT. QUESTION THREE, THE HARD ONE: HOW MANY COPIES?
+choice THREE -> PASS
+choice IN TRIPLICATE -> PASS
+
+node PASS
+who pilot
+text FULL MARKS. NOBODY HAS EVER FAILED. YOUR LICENCE IS RENEWED, WITH
+text THE EXAMINER'S PRIZE.
+choice THANK YOU : givecr $0; rep SPK 1 -> FILED
+
+node FILED
+who pilot
+text STAMPED AND FILED IN TRIPLICATE. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END

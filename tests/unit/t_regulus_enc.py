@@ -22,7 +22,8 @@ Host only:
     between calls (the run's own) re-rolls a place; a pack with a byte
     changed is refused; a record placing an ITEM at a place is refused;
   * (E6, 23.17) THE FIFTY (seventy-five since 23.17.5's twenty-five short
-    ones, a hundred since 23.17.6's good twenty-five): the shipped pool is that many records over every
+    ones, a hundred since 23.17.6's good twenty-five, 164 with 23.17.7's
+    sixty-four): the shipped pool is that many records over every
     faction and the factionless, the set roll on the real pack fits and
     loads the core sets, and every page of every talk renders inside the
     card in both forms at the narrowest and widest amounts - red arms: a
@@ -158,15 +159,16 @@ def fifty(sets):
     return recs, facs, bad
 
 
-_PITCH = E.MSN_ENC + E.MSN_ENC2 + E.MSN_ENC3 + E.MSN_ENC4  # (23.19.9: the MIXED groups -
+_PITCH = E.MSN_ENC + E.MSN_ENC2 + E.MSN_ENC3 + E.MSN_ENC4 + E.MSN_ENC5B  # (23.19.9: MIXED -
 STANDALONE = [dict(sd, recs=tuple(r for r in sd["recs"]     # a mission's giver is not a
                                   if not any(r is x for x in _PITCH)))     # standalone one,
               for sd in E.SETS if not sd.get("meet")        # nor are 23.18's meetings or
               and "endcard" not in sd]                      # 25.4's end missions)
 n, facs, bad = fifty(STANDALONE)
-eq(n, 100, "the shipped pool: a hundred standalone encounters",
-   why="wave E6's fifty (23.17), the twenty-five short ones (23.17.5) and the good "
-       "twenty-five (23.17.6)")
+eq(n, 164, "the shipped pool: 164 standalone encounters",
+   why="wave E6's fifty (23.17), the twenty-five short ones (23.17.5), the good "
+       "twenty-five (23.17.6), m41-m54's thirty-two and THE FEDS', THE ORG's and "
+       "THE KLANG's thirty-two (23.17.7)")
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
 eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
 SPK, SD = E.pack_dir(E.ship_pack())
@@ -182,7 +184,7 @@ for gs in (3, 11, 29, 40):
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
 short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
-check(fifty(short)[0] != 100, "RED ARM: a set one record short is not the hundred")
+check(fifty(short)[0] != 164, "RED ARM: a set one record short is not the 164")
 _page = R.page
 R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]
 try:
@@ -348,7 +350,8 @@ eq(sorted(d["id"] for d in SD2 if d["flags"] & E.SF_CORE),
    "the always-loaded sets: the base, the six pilot sets (one a run)",
    why="23.19.1, 23.19.9: every other set is a content group - E2's intercepts too")
 MSNIDS = tuple(sd["id"] for sd in E.MSN_GROUPS)     # (23.19.9: the MIXED groups)
-eq(len(MSNIDS), 12, "twelve mixed groups, two a faction (23.19.9, 24.14's twenty-five)")
+eq(len(MSNIDS), 23, "twenty-three mixed groups: two a faction (23.19.9, 24.14's twenty-five), "
+   "m41-m54's five, and two more each for THE FEDS, THE ORG and THE KLANG (m55-m68)")
 check(not any(d["flags"] & E.SF_CORE for d in SD2 if d["id"] in (1,) + MSNIDS),
       "ARRIVALS and the mixed groups are content groups, not SF_CORE")
 _ess = E.essential_charge(SD2)

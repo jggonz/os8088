@@ -1,0 +1,27 @@
+# Regulus Run - MISSION 44 (BUILT, group BAZAAR, id 48): THE MERIDIAN GUILD,
+# "MARKET DAY" - a LONG IN-SYSTEM CHAIN (five
+# steps): the market day's goods round the system - beans to ore to lamps to coin.
+# Talks: apps/regulus/art/encounters/bazaar.txt (`# ---- m44-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD, MERIDIAN's stations, tiers 0-6, weight 12,
+#               IN-SYSTEM; offer MG44OFFER; V0 520
+#   S1 STEP     ARRIVE here, a PLANET/SUN, CIVIL farmer (a pilgrim); MG44FARM (MCARGO)
+#   S2 STEP     ARRIVE here, a BELT/PLANET/COMET, CIVIL Gorse miner (a mattock); MG44MINER
+#   S3 STEP     ARRIVE here, a COMET/NEBULA/SUN, CIVIL lampmaker (a skip); MG44CAMP
+#   S4 STEP     ARRIVE here, a GATE/SUN/PLANET, CIVIL Guild crier (a lantern); MG44CRIER
+#   S5 STEP     DOCK here; MG44STALL
+#
+# ROUTE: here -> here -> here -> here -> here DOCK: 1 system
+#
+# OUTCOMES
+#   LOAD THE PRODUCE   step 2
+#   SWAP THE CRATES    step 3  |  STAY FOR STEW: step 3, subspace fuel +3
+#   TRADE FOR LAMPS    step 4
+#   OYEZ               step 5
+#   HAND IN THE TAKINGS the pay, JUMP FUEL 1, MERIDIAN +1                     (DONE)
+#   no negative
