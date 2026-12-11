@@ -30079,7 +30079,24 @@ so a step on another node keeps its ordinal.
   for at the step's node (`ne_entry` -> `ne_mfind` -> `ne_mres`, at an
   arrival or a jump's departure): the candidates are the system's POIs
   whose class is in the step's classes and whose WHERE YOU HAVE BEEN bit is
-  clear; `ML_TPOI` mod their count is the place, RESOLVED set; none: ANY.
+  clear; `ML_TPOI` mod their count is the place, RESOLVED set. **None
+  there (2026-12-11, the owner's EXIT INTERVIEW - "the mission is stuck"):
+  the next TIER that has any** - the POIs of the step's classes, visited
+  or not; then any unvisited POI; then any POI - so a step ALWAYS resolves
+  to a real place, with its `!` on the map and the log's Enter at it
+  (`rrmsn.resolve` is the rule, NAV's `ne_mres` the guest's: DH the tier).
+  The owner's ruling on the fallback: the chosen place is "UNVISITED FOR
+  THE MISSION TARGET ONLY" - its BEEN-AT bit is NOT cleared, so its `.`
+  stays and no ordinary encounter rolls there again; `ne_entry` at a
+  visited POI asks the LOG alone (`ne_mfind`: the step fires there) and
+  never the PLACED records or the roll. `rrmsn.selfcheck` proves every
+  shipped step resolves in every system of eight galaxies with every POI
+  visited and with none (202 of 27,572 resolutions fall outside the step's
+  classes: systems with none of them - before, each such step was ANY and
+  could never fire); `t_regulus_msnmod`'s `stranded` holds NAV to it,
+  red arms: the tiers cut to the first, and the visited POI's log ask
+  NOPped. NAV +32 bytes net over the three changes of 2026-12-11 (33,321 ->
+  33,353), STN -15 (`ms_put`'s ANY arms gone).
   The bits are those AT THE ASK: a lane's arrival asks (`ne_lane`) before
   `si_tick` sets HERE's bit, so the gate arrived through is still a
   candidate there (the step may wait at it).
@@ -30106,15 +30123,18 @@ so a step on another node keeps its ordinal.
   call doctored).
   `rrmsn.py` has no resolution of its own (it is a function of the visited
   bits at that moment); the rows hold the guest's against 23.5's rules.
-  **ANY** (the fallback, a `mflags` 2 step, and a SITE step placed when
-  the table was full) is ANY POI **of the step's classes**, and only an
-  UNVISITED one: `ne_mfind` is asked only by `ne_entry` at a POI whose
-  bit is clear, and its ANY arm tests the POI's class against the step's
-  `ER_PLACES` - never another class, so a mask without SUN never fires at
-  the sun. A step resolved ANY because none of its classes was unvisited
-  then waits for an unvisited POI of them that the system no longer has
-  (a mission site, class SITE, only if its mask holds bit 9): it does not
-  fire in that system. *(2026-12-11, 24.14.4: the STAR is no default
+  **ANY**, since 2026-12-11, is SLOT 6's alone: the END MISSION's first
+  step, given by SHL "through any gate into REGULUS" (25.4), which must
+  fire at whichever gate the lane arrives through - its ANY arm tests the
+  POI's class against the step's `ER_PLACES`, at a visited gate too. A
+  `mflags` 2 (MF_ANY) step and a SITE step placed with the site table full
+  are ORDINALS like any other (`ms_put` marks no ANY), resolved by the
+  tiers above to one place; an ANY entry in a SAVE from before (either
+  kind, slots 0-5) is resolved the same way on the first tick in its
+  system (`ne_mhere`, `ne_mfind`; `ne_mres` clears ANY and SITE, the
+  ordinal still in `ML_TPOI`). *(Before: ANY waited for an UNVISITED POI
+  of its classes, showed no `!`, and in a system flown already, or with
+  none of its classes, never fired.)* *(2026-12-11, 24.14.4: the STAR is no default
   class - every system has exactly one and a player rarely flies to it, so
   a broad mask with SUN was resolved to the sun whenever the player had
   been everywhere else.)*
@@ -30162,9 +30182,10 @@ segment's record changed under it. A released site elsewhere simply is not
 appended again.
 
 **No free record**: step 1 greys NO PLACE FOR IT (`ms_offer`, `canmsn`,
-the board); a mid-chain SITE step is placed `MLS_SITE | MLS_ANY` and
-waits at ANY POI of its classes (24.4.4) - which is why a SITE step must
-still carry place classes. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
+the board); a mid-chain SITE step is placed as a plain ORDINAL (since
+2026-12-11; before, `MLS_SITE | MLS_ANY`) and resolved by 24.4.4's tiers
+to a POI of its classes - which is why a SITE step must still carry place
+classes. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
 derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
 28), both `atonce`.
 

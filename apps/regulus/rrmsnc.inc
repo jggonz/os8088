@@ -793,30 +793,23 @@ ms_snew:
 ; ms_put - ES:BX an entry, AL = a step number, AH = its node, CL = the
 ; ordinal; [ms_stp] the step: the step before's MISSION SITE released, the
 ; step PLACED (24.4.4) - a SITE step's MISSION SITE made, its record the
-; place (24.4.5; no record free: ANY place of its classes), a DOCK resolved
+; place (24.4.5; no record free: the ordinal, as any step), a DOCK resolved
 ; at once (`giver dock` the giver's station; else 0FFh: a station of its
-; node whose holder is the step's faction, or any), ANY marked; its lanes.
+; node whose holder is the step's faction, or any); its lanes. (MF_ANY marks
+; nothing since 2026-12-11: NAV resolves every step to a place, 24.4.4.)
 ; Clobbers AX CX DX
 ms_put:
     call ms_sfree
     mov [es:bx + ML_TNODE], ah
     mov [es:bx + ML_TPOI], cl
     mov ch, al
-    mov dl, [ms_stp + MS_FLAGS]
-    test dl, MF_SITE
-    jz .na
-    call ms_snew
-    mov ah, [es:bx + ML_TNODE]
-    jc .fb
+    test byte [ms_stp + MS_FLAGS], MF_SITE
+    jz .d                       ; (2026-12-11: MF_ANY, and a SITE with no
+    call ms_snew                ; record free, are an ORDINAL like any other
+    mov ah, [es:bx + ML_TNODE]  ; step, resolved by NAV to a real place, 24.4.4)
+    jc .d
     mov [es:bx + ML_TPOI], al
     or ch, MLS_SITE | MLS_RES
-    jmp short .d
-.fb:
-    or ch, MLS_SITE | MLS_ANY   ; (DL is ms_snew's: ANY is set either way)
-.na:
-    test dl, MF_ANY
-    jz .d
-    or ch, MLS_ANY
 .d:
     mov al, [ms_stp + MS_FLAGS] ; (25.4) an END MISSION: the BODY
     test al, MF_FIXED

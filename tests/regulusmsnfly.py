@@ -179,8 +179,9 @@ def vmap(m, p, node):
 
 
 def predict(m, p, step, ordinal, node, vis=None):
-    """24.4.4: the ordinal mod the system's POIs of the step's classes whose
-    WHERE YOU HAVE BEEN bit is clear (ne_mres) -> (that POI, the candidates).
+    """24.4.4: rrmsn.resolve - the ordinal mod the system's POIs of the step's
+    classes whose WHERE YOU HAVE BEEN bit is clear, then of a wider tier
+    (ne_mres) -> (that POI, the first tier's candidates).
     The bits are those AT THE ASK: `vis` the node's word as it stood then
     (None: as it stands now). A lane arrival asks (ne_lane -> ne_entry)
     BEFORE si_tick sets the arrived-through gate's bit, so that gate is
@@ -188,9 +189,10 @@ def predict(m, p, step, ordinal, node, vis=None):
     sy = sysrec(m, p)
     if vis is None:
         vis = vmap(m, p, node)
-    cands = [i for i in range(sy[3]) if not vis >> i & 1
-             and step["places"] >> E.place_class(sy[16 + 16 * i:32 + 16 * i]) & 1]
-    return (cands[ordinal % len(cands)] if cands else None), cands
+    classes = [E.place_class(sy[16 + 16 * i:32 + 16 * i]) for i in range(sy[3])]
+    cands = [i for i in range(sy[3]) if not vis >> i & 1 and step["places"] >> classes[i] & 1]
+    return MS.resolve(ordinal, step["places"], classes, vis), cands   # (the tiers:
+                                                    # rrmsn.resolve, 2026-12-11)
 
 
 def talk_open(m, p, what, guest=20.0):

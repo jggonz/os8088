@@ -753,6 +753,27 @@ def place(g, where, origin, giver, gfac, h, d, d2):
     return min(pick, key=lambda i: (dist[i], i)), isback
 
 
+RESOLVE_TIERS = ((True, True), (False, True), (True, False), (False, False))
+
+
+def resolve(ordinal, places, classes, vis):
+    """(24.4.4, 2026-12-11) A STEP'S PLACE RESOLVED - NAV's ne_mres: the
+    ordinal mod the system's POIs of the FIRST TIER that has any - of the
+    step's classes (`places`, a mask over place classes) and unvisited (bit
+    i of the node's WHERE YOU HAVE BEEN word `vis` clear; a POI past 15 has
+    no bit), then of its classes, then any unvisited, then any. `classes`
+    the system's POIs' place classes (rrenc.place_class). -> the POI; None
+    only for a system of no POI (none is made: every system has its star),
+    so a step never strands - the owner's EXIT INTERVIEW, whose ISKRA waited
+    at ANY planet, comet or nebula of a system he had flown all of"""
+    for unv, cls in RESOLVE_TIERS:
+        c = [i for i, k in enumerate(classes)
+             if (not unv or i >= 16 or not vis >> i & 1) and (not cls or places >> k & 1)]
+        if c:
+            return c[ordinal % len(c)]
+    return None
+
+
 def lanes_for(g, h, origin, tnode):
     """(24.7) a placed step's lanes"""
     if not h['scope'] & SC_CROSS:
@@ -878,13 +899,11 @@ class Run:
         tpoi = ordinal
         if st['mflags'] & MF_SITE:          # (24.4.5) A MISSION SITE: a run-time
             r = self.site_make(k, s, st, tnode)     # site record, the place;
-            if r is None:                   # none free: ANY place of its
-                state |= MLS_SITE | MLS_ANY     # classes
-            else:
+            if r is not None:               # none free: the ordinal, as any step
                 state |= MLS_SITE | MLS_RES
                 tpoi = r
-        elif st['mflags'] & MF_ANY:
-            state |= MLS_ANY
+        # (2026-12-11) MF_ANY marks nothing: NAV resolves every step to a
+        # PLACE (24.4.4, resolve), so the log and the map always show one
         if st['mflags'] & MF_FIXED:         # (25.4) an END MISSION's step: the
             state |= MLS_RES                # REGULUS POI MS_MODEL, resolved (STN
             tpoi = st['model']              # also clears its VMAP bit: ms_put)
@@ -1411,7 +1430,7 @@ def selfcheck():
     run3.m[k * ML_SIZE + ML_STATE] = 1 | MLS_SITE | MLS_ANY     # (a full table's step 1)
     run3.advance(k, 2)
     e = entry(run3.m, k)
-    assert e['state'] & (MLS_SITE | MLS_ANY) == MLS_SITE | MLS_ANY, e
+    assert not e['state'] & (MLS_SITE | MLS_ANY | MLS_RES), e  # (an ordinal: NAV's)
     assert run3.sites[rt + 1] == S.K_MSN | S.ST_KNOWN << 6, 'an ANY step frees no record'
     # the pack's rules, with red arms
     import rrtalk
@@ -1609,6 +1628,38 @@ def selfcheck():
                     assert p is None or p[0] not in (gv, o), (seed, w, o, p)
                     nfw += p is not None
     assert nfw > 1000, nfw
+    # (24.4.4, 2026-12-11) NO STEP STRANDS: every shipped step's classes, in
+    # every system of eight galaxies, with every POI visited and with none,
+    # resolve to a POI (resolve's last tier is every POI, and a system always
+    # has its star) - of the step's classes whenever the system has one. Red
+    # arm: the first tier alone strands steps
+    import rrenc
+    import rrnav as N
+    nres, nwide = 0, 0
+    steps = [st for sd in rrenc.SETS for ms in sd.get('msns', ()) for st in ms['steps']
+             if st['kind'] != MS_DOCK and not st.get('mflags', 0) & (MF_SITE | MF_FIXED)]
+    tiers = RESOLVE_TIERS
+    globals()['RESOLVE_TIERS'] = tiers[:1]
+    assert any(resolve(0, st['places'], [rrenc.place_class(b'\0' * 5 + bytes([N.K_SUN]) + b'\0' * 10)],
+                       1) is None for st in steps), 'red arm: the first tier alone strands none'
+    globals()['RESOLVE_TIERS'] = tiers
+    for seed in range(0x2A17, 0x2A1F):
+        g = rrgal.galaxy(seed)
+        for nd in range(len(g['nodes'])):
+            rec = rrgal.system_bytes(rrgal.generate(rrgal.node_context(g, nd)))
+            cls = [rrenc.place_class(rec[16 + 16 * i:32 + 16 * i]) for i in range(rec[3])]
+            assert cls, (seed, nd, 'a system of no POI')
+            for st in steps:
+                for vis in (0, 0xFFFF):
+                    i = resolve(nres & 15, st['places'], cls, vis)
+                    assert i is not None, (seed, nd, st)
+                    if st['places'] >> cls[i] & 1 == 0:
+                        assert not any(st['places'] >> k & 1 for k in cls), (seed, nd, st)
+                        nwide += 1
+                    nres += 1
+    print('rrmsn selfcheck: %d resolutions (%d steps x the systems of 8 galaxies, every POI '
+          'visited and none): every one a POI, %d outside the step\'s classes where the system '
+          'has none of them' % (nres, len(steps), nwide))
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
           'placement over 39 galaxies (forward, %d of %d backward; %d draws one lane from the '
           'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '

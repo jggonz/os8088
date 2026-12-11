@@ -690,8 +690,9 @@ def msnav(nav, seeds):
     """(24.4.5) NAV at a MISSION SITE: a step whose place is run-time record
     2 fires at the SK_MSN POI with the id 82h and nowhere else - not the
     record's own POI SPENT, not another record's, not a body; its WHERE YOU
-    HAVE BEEN bit is no answer while the record is KNOWN (an index another
-    site held), and is once it is VISITED. -> bad, asks"""
+    HAVE BEEN bit is no answer (2026-12-11, 24.4.4: a set bit asks the log
+    alone - an index another site held, a step resolved to a visited POI).
+    -> bad, asks"""
     from unicorn.x86_const import UC_X86_REG_BX
     S = M.rrsite()
     bad, n = [], 0
@@ -733,9 +734,8 @@ def msnav(nav, seeds):
                 nav.mu.reg_write(UC_X86_REG_BX, i)
                 nav.near("ne_entry", ax=0, ds_state=True)
                 got = nav.st(NE + 38, 1)[0]
-                w = 0 if i in live else 0xFF            # (record 3 free: < VISITED)
-                if vb and not (i in other or (i in live and st < S.ST_VISITED)):
-                    w = 0x77                            # (BEEN HERE: no entry)
+                w = 0 if i in live else 0xFF            # (2026-12-11: the log is
+                                                        # asked whatever the bit)
                 n += 1
                 if got != w:
                     bad.append("%04X POI %d (site byte %02X id %02X) state %d bit %d: NE_MPEND "
@@ -785,15 +785,13 @@ def mhere(nav, seeds, rnd):
                 nav.poke(NE + 38, [0x55])                           # NE_MPEND
                 want = bytearray(run.m)
                 if not want[b + M.ML_STATE] & (M.MLS_RES | M.MLS_ANY):
+                    cls = [E.place_class(rec[16 + 16 * i:32 + 16 * i]) for i in range(rec[3])]
                     cand = [i for i in range(rec[3]) if not vis >> i & 1
-                            and st["places"] >> E.place_class(rec[16 + 16 * i:32 + 16 * i]) & 1]
-                    if cand:
-                        want[b + M.ML_TPOI] = cand[want[b + M.ML_TPOI] % len(cand)]
-                        want[b + M.ML_STATE] |= M.MLS_RES
-                        n += 1
-                    else:
-                        want[b + M.ML_STATE] |= M.MLS_ANY
-                        na += 1
+                            and st["places"] >> cls[i] & 1]
+                    want[b + M.ML_TPOI] = M.resolve(want[b + M.ML_TPOI], st["places"], cls, vis)
+                    want[b + M.ML_STATE] |= M.MLS_RES   # (24.4.4's tiers: never ANY)
+                    n += 1
+                    na += not cand                      # (resolved past the first tier)
                 nav.near("ne_mhere", ds_state=True)
                 got = nav.st(MLOG, len(want))
                 if got != bytes(want) or nav.st(NE + 38, 1)[0] != 0x55:
@@ -802,6 +800,58 @@ def mhere(nav, seeds, rnd):
                                          bytes(want).hex(), nav.st(NE + 38, 1)[0]))
                     return bad, n, na
     return bad, n, na
+
+
+def stranded(nav, seeds):
+    """(24.4.4, 2026-12-11) NO STEP STRANDS - the owner's EXIT INTERVIEW: every
+    shipped step that is not a DOCK, a SITE or FIXED, placed at the home node
+    with EVERY POI visited (and with none): NAV's ne_mhere resolves it to
+    rrmsn.resolve's POI (a visited one of its classes, else any), RESOLVED
+    and never ANY - and ne_entry ASKED AT THAT VISITED POI answers the step
+    (NE_MPEND its slot): a place that was flown already still fires it. A
+    SAVE's ANY entry (MF_ANY, a full table's SITE) is resolved the same way.
+    -> bad, steps"""
+    bad, n = [], 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    from unicorn.x86_const import UC_X86_REG_BX
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nd = g["home"]
+        nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+        nav.poke(RUN + K["RRRN_NODE"], [nd])
+        rec = nav.st(SYS, 512)
+        cls = [E.place_class(rec[16 + 16 * i:32 + 16 * i]) for i in range(rec[3])]
+        for pi in run.headers():
+            for s_ in range(1, run.header(pi)["steps"] + 1):
+                st = run.step(pi, s_)
+                if st["kind"] == M.MS_DOCK or st["mflags"] & (M.MF_SITE | M.MF_FIXED):
+                    continue
+                for vis, legacy in ((0xFFFF, 0), (0, 0), (0xFFFF, M.MLS_ANY),
+                                    (0x5555, M.MLS_SITE | M.MLS_ANY)):
+                    ordn = (pi * 7 + s_) & 15       # (legacy: a save's ANY - MF_ANY
+                    blk = M.new_block()             # or a full table's SITE - before
+                    blk[M.ML_SET], blk[M.ML_HDR] = run.pool[pi]["set"], pi    # 2026-12-11)
+                    blk[M.ML_STATE] = s_ | legacy
+                    blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, ordn, nd
+                    struct.pack_into("<H", blk, M.O_PKEY, enc_pkey())
+                    nav.poke(MLOG, bytes(blk))
+                    nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+                    nav.near("ne_mhere", ds_state=True)
+                    want = M.resolve(ordn, st["places"], cls, vis)
+                    e = nav.st(MLOG, M.ML_SIZE)
+                    nav.poke(NE + 38, [0x77])                       # NE_MPEND
+                    nav.mu.reg_write(UC_X86_REG_BX, want)
+                    nav.near("ne_entry", ax=0, ds_state=True)
+                    n += 1
+                    if e[M.ML_STATE] != s_ | M.MLS_RES or e[M.ML_TPOI] != want \
+                            or nav.st(NE + 38, 1)[0] != 0:
+                        bad.append("%04X header %d step %d (classes %03X) visited %04X: the entry "
+                                   "%s, NE_MPEND %02X (want RESOLVED at POI %d, asked there: "
+                                   "slot 0)" % (gs, pi, s_, st["places"], vis, e.hex(),
+                                                nav.st(NE + 38, 1)[0], want))
+                        return bad, n
+    return bad, n
 
 
 def shortstep(nav, seeds):
@@ -927,9 +977,14 @@ def main():
           "SK_MSN POI only, ne_entry past the bit while it is KNOWN" % n,
           "24.4.5: " + "; ".join(bad))
     bad, n, na = mhere(nav, seeds, random.Random(2444))
-    check(not bad and n, "%d in-system steps resolved at once (%d ANY): NAV's ne_mhere resolves "
-          "a step at HERE's node by 24.4.4's rule - another node's left alone, NE_MPEND kept"
+    check(not bad and n and na, "%d in-system steps resolved at once (%d past the first tier - "
+          "none of its classes unvisited): NAV's ne_mhere resolves a step at HERE's node by "
+          "24.4.4's rule (rrmsn.resolve) - another node's left alone, NE_MPEND kept"
           % (n, na), "24.4.4: " + "; ".join(bad))
+    bad, n = stranded(nav, seeds)
+    check(not bad and n, "%d steps with every POI visited, and with none: NAV resolves each to "
+          "rrmsn.resolve's POI (24.4.4's tiers) and ne_entry asked there answers it - no step "
+          "strands" % n, "24.4.4: " + "; ".join(bad))
     bad, n = shortstep(nav, seeds)
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
@@ -980,15 +1035,24 @@ def main():
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_mfind's site id doctored, the arrivals differ",
           "the MISSION SITE's POI is not tested - the row cannot fail")
-    j = nimg.index(bytes([0x80, 0x7F, 0x01, M.rrsite().ST_VISITED << 6, 0x5B, 0x73]),
-                   LN["ne_entry"])                    # cmp byte [bx + 1], ..; pop bx; jae .no0
-    red = mod("rrnav", patch=[("ne_entry", j + 5 - LN["ne_entry"], b"\x90\x90")])   # (the jae,
-    # not the pop: NOPping `pop bx; jae` left the jae's displacement an opcode and
-    # BX on the stack, and the arm crashed unicorn instead of going red)
+    j = nimg.index(bytes([0xE8]), LN["ne_entry"])  # .vis: call ne_mfind; jnc .hit; jmp .no
+    while not (struct.unpack("<h", nimg[j + 1:j + 3])[0] + j + 3 == LN["ne_mfind"]
+               and nimg[j + 3] == 0x73 and nimg[j + 5] == 0xEB):
+        j = nimg.index(bytes([0xE8]), j + 1)
+    red = mod("rrnav", patch=[("ne_entry", j - LN["ne_entry"], b"\x90\x90\x90")])  # (the call)
     red.verb(K["RRV_INIT"])
     rb = msnav(red, seeds[:2])[0]
-    check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",
-          "the bit's exception is not tested - the row cannot fail")
+    check(bool(rb), "RED ARM: ne_entry's BEEN HERE arm answers no step, the arrivals differ",
+          "the visited POI's log ask is not tested - the row cannot fail")
+    rb = stranded(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ...and a step resolved to a visited POI never fires",
+          "a stranded step is not tested - the row cannot fail")
+    j = nimg.index(bytes([0xFE, 0xCE, 0x79]), LN["ne_mres"])  # dec dh; jns .t
+    red = mod("rrnav", patch=[("ne_mres", j - LN["ne_mres"], b"\xB6\xFF")])  # mov dh, 0FFh
+    red.verb(K["RRV_INIT"])
+    rb = stranded(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ne_mres's tiers cut to the first, a step with every POI visited "
+          "strands", "the tiers are not tested - the row cannot fail")
     j = nimg.index(bytes([0x80, 0xFB, K["ML_PLAYER"]]), LN["ne_mgone"])  # cmp bl, ML_PLAYER
     red = mod("rrnav", patch=[("ne_mgone", j + 2 - LN["ne_mgone"], bytes([M.LOG_N]))])
     red.verb(K["RRV_INIT"])

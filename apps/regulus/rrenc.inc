@@ -181,7 +181,8 @@ ne_draw:
 
 ; ne_entry - BL = a POI of RRST_SYS, AL = 1 when it is arrived THROUGH (a
 ; lane's gate) -> CF=0 AL = the record waiting there (the pool's index); CF=1
-; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3).
+; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3; a
+; mission STEP's place answers whatever the bit, 24.4.4).
 ; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 ne_entry:
     mov [NE_THRU], al
@@ -249,15 +250,14 @@ ne_entry:
 .no0:
     stc
     ret
-.vis:                               ; (24.4.5) BEEN HERE - but a MISSION SITE
-    call ne_msp                     ; not yet arrived at (KNOWN) is new: its
-    jne .no0                        ; POI's index was another site's on
-    push bx                         ; another visit, so its bit is no answer
-    call si_rta
-    cmp byte [bx + 1], SI_VISITED << 6
-    pop bx
-    jae .no0
-    jmp .nv
+.vis:                               ; BEEN HERE: no roll, no PLACED record -
+    call ne_pool                    ; but the LOG is asked (24.4.4, 2026-12-11:
+    jc .no0                         ; a step resolves to a visited POI when its
+    push es                         ; classes have no other, and a MISSION
+    mov es, [NE_ESEG]               ; SITE's index may have been another
+    call ne_mfind                   ; site's on another visit, 24.4.5)
+    jnc .hit
+    jmp short .no
 ; .walk - DI = 0: the sum of the eligible weights -> DI; DI = x + 1 > 0: the
 ; record where the running weight first reaches DI -> CL its index (the
 ; last eligible when none: rrenc.pick's). Clobbers AX BX CX DX SI
@@ -1322,8 +1322,13 @@ ne_mfind:
     mov si, [es:bx]                 ; ES:SI the step
     cmp byte [es:si + MS_KIND], MS_DOCK
     je .n
-    test byte [di + ML_STATE], MLS_ANY | MLS_RES
+    test byte [di + ML_STATE], MLS_RES
     jnz .r
+    test byte [di + ML_STATE], MLS_ANY  ; (2026-12-11) an ANY is resolved too - a
+    jz .rs                          ; save's MF_ANY step, which stranded - but
+    cmp cl, ML_PLAYER               ; slot 6's: THROUGH ANY GATE (25.4)
+    je .r
+.rs:
     push cx
     call ne_mres
     pop cx
@@ -1369,7 +1374,8 @@ ne_mfind:
     ret
 
 ; ne_mhere - EVERY RUN TICK (ne_check, before si_tick sets HERE's bit): a
-; log entry whose step is on THIS node and not yet RESOLVED (24.4.4,
+; log entry whose step is on THIS node and not yet RESOLVED - an ANY too but
+; slot 6's (24.4.4,
 ; 2026-12-11) - an in-system mission taken here, the step after one done here
 ; - resolved NOW by ne_mfind's own rule (ne_mres: the WHERE YOU HAVE BEEN bits
 ; of this moment), so the log page and the system map know its POI while the
@@ -1386,8 +1392,12 @@ ne_mhere:
     mov al, [di + ML_TNODE]
     cmp al, [RN + RRRN_NODE]
     jne .n
-    test byte [di + ML_STATE], MLS_FIRED | MLS_ANY | MLS_RES
+    test byte [di + ML_STATE], MLS_FIRED | MLS_RES
+    jnz .n
+    test byte [di + ML_STATE], MLS_ANY  ; (slot 6's ANY kept: ne_mfind's rule)
     jz .r
+    cmp cx, ML_N - ML_PLAYER
+    jne .r
 .n:
     add di, ML_SIZE
     loop .l
@@ -1422,16 +1432,24 @@ ne_msp:
     ret
 
 ; ne_mres - DS:DI an entry, ES:SI its step: ITS PLACE RESOLVED (24.4.4) -
-; the ordinal mod the system's POIs of its classes whose WHERE YOU HAVE
-; BEEN bit is clear, that POI and RESOLVED; none: ANY. Clobbers AX BX CX
-; DX
+; the ordinal mod the system's POIs of the first tier that has any: of its
+; classes and unvisited (WHERE YOU HAVE BEEN clear), of its classes, any
+; unvisited, any (2026-12-11: a step never strands; rrmsn.resolve) - that
+; POI and RESOLVED. Clobbers AX BX CX DX
 ne_mres:
+    mov dh, 3                       ; THE TIERS (2026-12-11): DH bit 0 unvisited,
+.t:                                 ; bit 1 of the step's classes - 3, 2, 1, 0
     push si
     mov ah, 0FFh
     call .c                         ; DL the count
     pop si
     or dl, dl
-    jz .any
+    jnz .h
+    dec dh
+    jns .t
+    or byte [di + ML_STATE], MLS_ANY    ; (a system of no POI: none ships)
+    ret
+.h:
     mov al, [di + ML_TPOI]
     xor ah, ah
     div dl
@@ -1439,15 +1457,13 @@ ne_mres:
     call .c                         ; BL that POI
     pop si
     mov [di + ML_TPOI], bl
-    or byte [di + ML_STATE], MLS_RES
+    and byte [di + ML_STATE], ~(MLS_ANY | MLS_SITE) & 0FFh  ; (a save's ANY, its
+    or byte [di + ML_STATE], MLS_RES    ; full table's SITE: TPOI the ordinal)
     ret
-.any:
-    or byte [di + ML_STATE], MLS_ANY
-    ret
-; .c - ES:SI a step, AH = the k-th wanted (0FFh: count) -> CF=0 BL that
-; POI; CF=1 DL the count. Clobbers AX BX CX SI
+; .c - ES:SI a step, DH the tier, AH = the k-th wanted (0FFh: count) -> CF=0
+; BL that POI; CF=1 DL the count. Clobbers AX BX CX DL SI
 .c:
-    xor dx, dx
+    mov dl, 0
     xor bx, bx
 .cl:
     cmp bl, [SY + 3]
@@ -1455,8 +1471,13 @@ ne_mres:
     push ax
     push bx
     push si
+    test dh, 1
+    jz .cc
     call ne_vbit                    ; (visited: not a candidate)
     jnz .cv
+.cc:
+    test dh, 2
+    jz .cy
     call ne_cls
     pop si
     push si
@@ -1464,6 +1485,9 @@ ne_mres:
     mov ax, [es:si + ER_PLACES]
     shr ax, cl
     and al, 1
+    jmp short .ct
+.cy:
+    or sp, sp                       ; (ZF=0: any class a candidate)
     jmp short .ct
 .cv:
     xor al, al
