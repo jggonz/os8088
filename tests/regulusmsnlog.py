@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """regulusmsnlog - Regulus Run's MISSIONS LOG PAGE and MARKS (REGULUS-SPEC
 24.13, wave M3; the row `regulus-mission-log`) played on the emulated XT -
-CGA, Hercules and VGA in turn (--machine: one). NEW RUN 2A17 docked at LOCKSIDE, LEAVE,
+CGA, Hercules and VGA in turn (--machine: one). A NEW RUN (its seed premise()'s
+pick, tests/regulusseed.py; `--pick-only` prints it) docked at home, LEAVE,
 the zones calmed; then the RUN block's log written as two accepted missions
 would leave it - slot 0 THE SPARE PUMP in this system (IN SYSTEM, its POI
 RESOLVED, a crate in the hold), slot 2 WANTED: 1 PIRATE two nodes on (5
@@ -50,6 +51,7 @@ import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import regulusgen as RG                                     # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import regulusseed as RSD                                   # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrmsn as MS                                          # noqa: E402
@@ -58,7 +60,7 @@ import rrfac                                                # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-GSEED = 0x2A17
+GSEED = 0x2A17                      # (premise(): the model's pick)
 MLOG = K["RRST_RUN"] + K["RRRN_MLOG"]
 HOLD = K["RRST_RUN"] + K["RRRN_HOLD"]
 FAILS = []
@@ -79,20 +81,23 @@ def shot(m, tag, name):
     M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
 
 
-def premise():
+def premise(need=("THE SPARE PUMP", "WANTED: 1 PIRATE")):
     """the pool's MISSIONS headers - at the BUILD's least machine's budget,
-    every card's (REGULUS-SPEC 23.19.4); MISSIONS is a content group, so the
-    seed must roll it (23.19) -> {name: pool index}; the galaxy"""
-    g = G.galaxy(GSEED)
-    ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
-                                   "rb").read(), E.build_least())
-    out = {}
-    for sd in E.MSN_GROUPS:                 # (23.19.9: the mixed groups)
-        out.update({m["name"]: pi for m, pi in zip(sd["msns"], E.loaded_headers(ld, sd))})
-    if not all(m["name"] in out for m in E.MSNS):
-        raise SystemExit("regulusmsnlog: seed %04X's roll does not load every group with m1-m5 "
-                         "(content groups, REGULUS-SPEC 23.19): the premise moved" % GSEED)
-    return g, out
+    every card's (REGULUS-SPEC 23.19.4). The missions' sets are content
+    groups (23.19), so the SEED IS CHOSEN: the first from 2A17
+    (tests/regulusseed.py) whose roll loads every group holding `need` (the
+    missions the row writes into the log), whose home system has a POI 1
+    and a node two lanes from home (slot 2's target) -> the galaxy,
+    {name: pool index}; GSEED set"""
+    global GSEED
+
+    def ok(s):
+        return (s.rolls_msn(*need) and len(s.pois) > 2
+                and 2 in G.hops(s.g, s.home).values()) and s.headers()
+    sd, out = RSD.pick(ok, "regulus-mission-%s" % ("site" if "THE DRY FEAST" in need
+                                                    else "log"))
+    GSEED = sd.gs
+    return sd.g, out
 
 
 def log_bytes(entries):
@@ -225,6 +230,7 @@ def one(machine):
     red = bool(os.environ.get("MSNLOGRED"))
     g, names = premise()
     SP, SH = RG._maps()
+    gpoi = RSD.Seed(GSEED).station          # (the giver's POI: the home station)
     with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -249,9 +255,9 @@ def one(machine):
             hops is None or hops[n] == 2))
         tpoi = 1
         e0 = dict(set=3, hdr=names["THE SPARE PUMP"], state=1 | MS.MLS_RES | MS.MLS_CARGO,
-                  gnode=home, gpoi=2, tnode=home, tpoi=tpoi, lanes=MS.ML_INSYS, pay=220)
+                  gnode=home, gpoi=gpoi, tnode=home, tpoi=tpoi, lanes=MS.ML_INSYS, pay=220)
         e2 = dict(set=0 if red else 3, hdr=names["WANTED: 1 PIRATE"], state=1, gnode=home,
-                  gpoi=2, tnode=far, tpoi=3, lanes=5, pay=900)
+                  gpoi=gpoi, tnode=far, tpoi=3, lanes=5, pay=900)
         ents = {0: e0, 2: e2}
         poke_log(m, p, ents, crate=True)
         types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSN_BYNAME.values()}
@@ -344,6 +350,9 @@ def main():
     need(RG.RF.GAMEIMG)
     machines = ([sys.argv[sys.argv.index("--machine") + 1]] if "--machine" in sys.argv
                 else ADAPTERS)
+    if RSD.pick_only():
+        premise()
+        sys.exit(0)
     for machine in machines:
         one(machine)
     if FAILS:

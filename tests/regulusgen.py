@@ -3125,6 +3125,27 @@ def slot_key(m, p, SH, tag, n, rest=None):
     box_is(m, p, SH, tag, "slot %d selected" % n)
 
 
+def seed_set(m, p, SH, gseed, tag="seed"):
+    """NEW RUN's galaxy seed: SHL's sh_rseed (2A17h from its INIT), which
+    DEBUG mode's NEW RUN keeps as it is (nr_pages turns DEBUG on; 18.17 -
+    the seed a player types there, sh_hexkey's) - written `gseed` when it
+    is another, read back. A row whose premise is a galaxy's content picks
+    its seed from the model (tests/regulusseed.py) and NEW RUN takes it
+    here"""
+    if struct.unpack("<H", shl_read(m, p, SH["sh_rseed"], 2))[0] == gseed:
+        return
+
+    def wr(mm):
+        seg, mid = p.block()["slots"]["M1"]
+        if mid != K["RRM_SHL"]:
+            return None
+        mm.write((seg << 4) + SH["sh_rseed"], struct.pack("<H", gseed))
+        return True
+    M.heap_read(m, wr, "SHL's sh_rseed")
+    got = struct.unpack("<H", shl_read(m, p, SH["sh_rseed"], 2))[0]
+    check(got == gseed, "%s: NEW RUN's seed written %04X, read back %04X" % (tag, gseed, got))
+
+
 def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
     """NEW RUN in the selected (empty) slot by keys: Enter on the first choice,
     Enter on the seed page; the run's flight -> True. Since RR_ABI 104
@@ -3134,6 +3155,7 @@ def new_run_here(m, p, SH, tag, gseed=0x2A17, timed_as=None, docked=False):
     undocked, the selected slot's record a LIVE run of `gseed`. `timed_as`
     (the spine's map, the cost's label): that first write - LEAVE's - timed"""
     title_new(m, p, SH, tag, "before NEW RUN")
+    seed_set(m, p, SH, gseed, tag)
     nr_pages(m, p, "NEW RUN (the first choice)")
     p.wait_ticks(2)
     n = selected(p)

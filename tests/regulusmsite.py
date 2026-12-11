@@ -3,7 +3,8 @@
 24.4.5 and 24.13, `RR_ABI` 150; the row `regulus-mission-site`) on the
 emulated XT - CGA, Hercules and VGA in turn (--machine: one).
 
-NEW RUN 2A17 docked at LOCKSIDE, LEAVE, the zones calmed; then the RUN block
+A NEW RUN (its seed regulusmsnlog.premise's pick: THE DRY FEAST's group
+rolled) docked at home, LEAVE, the zones calmed; then the RUN block
 written as accepting THE DRY FEAST here would leave it (rrmsn.Run.site_make):
 run-time site record 2 - HERE's node, SK_MSN KNOWN, the holder, slot 0, the
 corvette (28) as its model - slot 0's step 1 `MLS_SITE | MLS_RES` with
@@ -64,7 +65,8 @@ def poke(m, p, red, home, fac, pi):
     seed = MS.msite_seed(L.GSEED, home, 1, 0, 28)
     kind = S.K_RICH if red else S.K_MSN
     rec = struct.pack("<BBBBH", home, kind | S.ST_KNOWN << 6, fac, 0, seed)
-    ent = dict(set=3, hdr=pi, state=1 | MS.MLS_SITE | MS.MLS_RES, gnode=home, gpoi=2,
+    ent = dict(set=3, hdr=pi, state=1 | MS.MLS_SITE | MS.MLS_RES, gnode=home,
+               gpoi=L.RSD.Seed(L.GSEED).station,
                tnode=home, tpoi=r, lanes=5, pay=150)
     m.pause()
     try:
@@ -85,7 +87,7 @@ def sysmap(p, tag, what):
 def one(machine):
     tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
     red = bool(os.environ.get("MSITERED"))
-    g, names = L.premise()
+    g, names = L.premise(("THE DRY FEAST",))
     SP, SH = RG._maps()
     with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -164,6 +166,9 @@ def main():
     need(RG.RF.GAMEIMG)
     machines = ([sys.argv[sys.argv.index("--machine") + 1]] if "--machine" in sys.argv
                 else L.ADAPTERS)
+    if L.RSD.pick_only():
+        L.premise(("THE DRY FEAST",))
+        sys.exit(0)
     for machine in machines:
         one(machine)
     if FAILS:
