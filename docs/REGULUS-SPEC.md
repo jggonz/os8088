@@ -19276,6 +19276,11 @@ whose flags hold `ITF_GOODS`** (SCRAP, ORE, FOOD, MEDICINE, MACHINES,
 LUXURIES, ROCK and the five), never an id range: EFFECTS and CRATE are not
 goods (`rrship.is_goods`).
 
+*Amended by 28.11 (PLANNED, not built): `ITF_CONTRA` means BANNED BY A
+FACTION - BOOTLEG and three goods appended at 53-55 carry it - and a
+contraband good's `part` byte is its BAN MASK (bit f, faction f); with a
+PRIESTHOLE fitted the class's last base cell is HIDDEN (28.11.9).*
+
 **The rules** (`rrship`): `hold_put(item, n)` is the ONE way anything
 enters the hold - it tops up usable cells of that item in index order to
 the stack, then fills the first usable empty cells; what does not fit is
@@ -19340,6 +19345,9 @@ Empty, the cells simply go; a second PANNIER in the other slot keeps
 them. A breached PANNIER cell is unusable like any other (19.5).
 
 ### 19.5 Hull breach and repair
+
+*Amended by 28.11.9 (PLANNED, not built): with a PRIESTHOLE fitted the
+breach chooses among the usable unbroken cells LESS the hidden cell.*
 
 **Breach** (`rrship.breach_*`). `BREACH_AT` = (171, 85) /256: each time the
 hull falls below `(hull_max x t) >> 8` for one more of them, ONE hold
@@ -23712,7 +23720,7 @@ one read with 17,263 to a second. STC, TLK and the flight half: nothing.
 
 #### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 141, 2026-12-09)
 
-*Amended by 28.3 (PLANNED, not built): `g2bias` retires - the made-at and wanted-at sets become the ROLES' station kinds and the factions' MAKES and WANTS.*
+*Amended by 28.3 (PLANNED, not built): `g2bias` retires - the made-at and wanted-at sets become the ROLES' station kinds and the factions' MAKES and WANTS. Amended by 28.11 (PLANNED): BOOTLEG becomes CONTRABAND (`ITF_CONTRA`, banned by THE FEDS, MERIDIAN and THE KLANG) beside three goods more.*
 
 The owner: *"Maybe a few more trade goods so the 'items in the game' is set
 before we start [authoring encounters]. So, first add another ~5 trade good
@@ -23926,6 +23934,10 @@ requirement's is MADE, `NEED 3 FOOD`, 20.13) until the next key. A choice
 greyed by a requirement also says why IN ITS ROW: `FEED THEM (NEED 3 FOOD)`.
 
 ### 20.5 The ops (normative: `rrtalk.OPS`, `cond`, `act`)
+
+*Amended by 28.11.7 (PLANNED, not built): `ifcontra` 16h, `iflaw` 17h and
+`scan` 45h; `takecargo`, `ifcargo`, `pinch` and `lose` skip the
+PRIESTHOLE's hidden cell (28.11.9).*
 
 Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
 `f` a talk flag (0..15), `s` a service mask (`RRSS_*`), `b` a byte, `r` a
@@ -31299,7 +31311,9 @@ not against fuel alone.
 ## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
 
 **Status: PLANNED (2026-12-11).** Amends 19.18.7, 19.18.16 and 21.15.4
-where marked there. Waves C0-C2 of
+where marked there. **28.11 adds CONTRABAND, LAW and SCANS** (the owner's
+option A, the same day) and the PRIESTHOLE's hidden cell, marked in the
+hold view. Waves C0-C2 of
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), after jump fuel's
 (both touch the station's market and the save).
 
@@ -31537,6 +31551,479 @@ line once learned.
   `role_prices`, `intel_goods` (`rrintel.inc` under `IN_MARKET`).
 - **kern_mega**: nothing of its own; `regulusmega` in the final pass.
 
+### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A; nothing here is built; normative when built: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `CONTRA`, `FAC_LAW`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`)
+
+**Status: PLANNED (2026-12-11).** Part of the trade work: it lands in
+waves C0-C2 beside 28.1-28.10 (29.2). It amends 19.4 (`ITF_CONTRA`),
+19.5 (the breach), 19.18.16 (BOOTLEG), 20.5 (`takecargo`, `ifcargo`,
+`pinch`, `lose`) and 28.3-28.4 (the roles of a contraband good) where
+marked there. Every number below is a STARTING value of a host table
+(28.11.14), the balance pass's to move (27.1.9, 29.1).
+
+#### 28.11.1 The owner's decision, and what is true today
+
+The owner (2026-12-11, option A): *"Plan out contraband fully for the
+trade work. Make sure in inv they can see where the priesthole is, in
+the hold view."* Binding: contraband is a planned part of trade, and the
+HOLD VIEW shows which cell is the hidden compartment (28.11.10).
+
+**As built** (verified in the tree at the time of writing):
+
+- **`ITF_CONTRA` 4 is reserved and read by nothing** - the item flags
+  byte (19.4's table, byte 15; `rrship.ITF_CONTRA`, commented *"reserved
+  (Phase 4b: a scan finds it)"*). No item carries it.
+- **BOOTLEG** (item 52, `BTL`, mass 1, stack 5, value 140, `ITF_GOODS`
+  alone) is a plain trade good: 19.18.16 says *"no contraband system is
+  built ... and no station refuses it"*; it is MADE at SCALLYWAGS and the
+  ports and WANTED at THE KLANG and THE ORG (`rrship.STN_GOODS2`).
+- **PRIESTHOLE** is a utility that does nothing: `UM_PASSIVE`, size
+  `SZ_L` (any hull), mass 1, value 600, `UF_LOOT` (never in a shop)
+  (`rrship.UTILITIES`); `util_terms` sets `t['priesthole'] = True` and
+  nothing reads it (its comment names the plan: *"a cell breach and scan
+  skip: STN, SCR"*); its words are `A HIDDEN COMPARTMENT`
+  (`UTIL_DESC`). It is not JAMMABLE (20.16.2). Every class has a utility
+  slot (WREN, KITE, CORSAIR and MASTIFF one; PILGRIM, ATLAS, LANTERN and
+  MAGPIE two), so every class can fit one.
+- **Cargo leaves the hold, unasked**, by a talk's `takecargo` (20.5:
+  every `ITF_GOODS` cell, `rrship.hold_surrender`), `pinch` (20.16.4),
+  `lose` (20.15) and a HULL BREACH (19.5, 19.5.1: the `(key mod n)`th
+  usable unbroken cell, SCR's `nv_breach`). The hold is 2-byte cells on
+  the 8 x 4 lattice, a class's mask (19.4), PANNIER's two more (19.4.1).
+- **What a scan would reuse**: the FEDERATION patrol `ENCPATR` (23.13.3,
+  `tolls.txt`: *"HOLDS ARE SEARCHED AT RANDOM"*, a roll with a `pinch`),
+  the parleys (`PARFED`'s IMPOUND is a `takecargo`), STANDING
+  (`RRRN_STAND`, 24.10: `rep`, `ifrep`, `REP_BAR` -8, the BARRED dock and
+  its fine `FINE_CR` x (tier + 1)), the DEBT (20.16.3: `debt V`,
+  collected once at the creditor's next fresh dock, the shortfall
+  forgiven at standing -1), the TRACKER (20.16.1), the dock offer's
+  `nv_dstn` and the station's hail (20.7), and the station's dock note
+  (`st_dnote`, `DEBT PAID n CR`).
+- **Free talk-op codes**: conditions 16h-1Fh (0Fh and 10h are
+  `canmsn`'s greys, 24.11), actions 34h and 45h on (`rrtalk.OPS`).
+
+#### 28.11.2 The contraband goods: PER-FACTION LAW (recommended)
+
+**Recommended: a good is contraband to a FACTION, not everywhere.** Each
+faction has its own BAN list; the same good is legal at one station and
+seized at the next, and SCALLYWAGS ban nothing. *Rejected: GLOBAL
+contraband* (one flag, banned everywhere) - simpler by one byte a good,
+but it leaves nowhere to buy the good openly and nothing to learn about
+who cares. *Rejected: per-SYSTEM law alone* (the primary's ban list
+applied by everyone in the system) - a SCALLYWAGS station inside FEDS
+space would seize goods its own faction sells.
+
+**The good's flags carry `ITF_CONTRA`** (the reserved bit, now meant:
+*banned by at least one faction*), and **its BAN MASK is the item row's
+`part` byte** (byte 17: a trade good's is 0 today and nothing reads it -
+`rrship` asserts that only `ITF_PART`/`ITF_WEAPON`/`ITF_UTIL` rows read
+it), bit `f` set when faction `f` (1..6) bans it. No table grows: the
+mask rides the row STN and SCR already carry.
+
+**The goods** (BOOTLEG made contraband, three APPENDED at ids 53-55 past
+it so no id moves; mass, stack and value in 19.18.16's terms; the tone is
+`tolls.txt`'s):
+
+| id | item | label | mass | stack | value | banned by (the mask) | MAKES it (`FAC_MAKES`, legal there) | WANTS it (`FAC_WANTS`: the back room, 28.11.3) |
+|---|---|---|---|---|---|---|---|---|
+| 52 | BOOTLEG - unlicensed, untaxed | `BTL` | 1 | 5 | 140 | THE FEDS, MERIDIAN, THE KLANG (the mead halls' monopoly) | SCALLYWAGS, THE ORG | THE FEDS, THE KLANG |
+| 53 | GIGGLEGAS - recreational, canistered | `GIG` | 1 | 5 | 220 | THE FEDS, MERIDIAN, GORSE CO (site safety) | THE KLANG, SCALLYWAGS | GORSE CO |
+| 54 | GUN PARTS - unregistered receivers | `GNP` | 2 | 5 | 300 | THE FEDS, MERIDIAN, THE ORG | THE KLANG, SCALLYWAGS | THE ORG |
+| 55 | HOT GOODS - fell off a freighter | `HOT` | 1 | 5 | 260 | THE FEDS, MERIDIAN, GORSE CO, THE ORG | SCALLYWAGS | THE ORG, MERIDIAN |
+
+So THE FEDS and MERIDIAN ban all four, GORSE CO two, THE ORG two, THE
+KLANG one and SCALLYWAGS none; every good is legal at SCALLYWAGS and THE
+KLANG (but BOOTLEG at THE KLANG). MUNITIONS stays a plain good. A
+mission crate, EFFECTS and every non-good are never contraband (a
+mission that smuggles carries real goods, 28.11.12). **Market**: the ten
+goods of `MKT_GOODS` become **thirteen** (`STOCK_N` = goods + 4 follows
+it, 14 -> 17 rows; `run_trade`'s good index is a nibble, 0..12 fit).
+**Icons**: three new 16 x 16 icons (`tools/rricons.py` 27-29, 32 bytes
+each) - 96 of THE TABLES' 107 free bytes (`rrbudget: TABLES`, the ART
+7,573): see 28.11.15 for the alternative.
+
+#### 28.11.3 Contraband's roles and prices (amends 28.3, 28.4)
+
+28.1.2 holds: every station with a market has one of the four roles for
+every good, contraband included. Three rules more, held by
+`tradecheck` (28.11.13):
+
+1. **PRODUCES and RESELLS only where LEGAL**: the role's station is the
+   first (in key order) whose faction does not ban the good; a node with
+   none does not produce or resell it.
+2. **DEMANDS only where BANNED - THE BACK ROOM**: the DEMANDS station is
+   the first whose faction bans the good (then by kind, 28.3); a node
+   with none does not demand it. This is the premium for the risk:
+   *contraband is never legal-and-demanded at a premium in one system.*
+3. **A banning station holds NO STOCK of the good** (it does not sell it
+   openly) and buys it at its role's bid - TRADES' 84 or DEMANDS' - in
+   the back room. A legal TRADES station holds `STOCK_C` (0): contraband
+   is bought where it is made or resold, which also keeps the market's
+   list near today's length.
+
+**The prices** are 28.4's rows but for one: **DEMANDS pays `BID_DC` 160,
+falling 6 a unit of NEED spent, to 110** (ordinary goods 125, -5, to
+90). PRODUCES stays 70: a cheaper source would break rule 3 against a
+back room's TRADES bid in the same system (84 - 60 = 24 > 14), so
+`tradecheck`'s rule-3 arm runs over the thirteen goods unchanged. Across
+lanes PRODUCES (70) -> the back room (160) is **90 points** - against
+28.4's 55 for a legal good - paid for with fuel, the scans' risk and,
+for the safe version, a utility slot.
+
+#### 28.11.4 LAW: a level a system, derived (no save byte)
+
+    law(node) = clamp(FAC_LAW[primary] + (THE FEDS a secondary ? 1 : 0)
+                      - (tier <= 1 ? 1 : 0), 0, 3)
+
+off the node record (21.5: `run_nodes`' byte 2 the tier and sec2, byte 3
+the primary and sec1 - regenerated, never saved). `FAC_LAW`: MERIDIAN 2,
+GORSE CO 1, SCALLYWAGS 0, THE FEDS 3, THE ORG 1 (bribes work), THE KLANG
+1. The tier term spares home and its neighbours (`TIER_NOUP`'s columns)
+a strict start. The words: 0 `LAWLESS`, 1 `LAX`, 2 `POLICED`, 3
+`STRICT`.
+
+**What LAW changes** - the system's, whoever scans:
+
+| | 0 LAWLESS | 1 LAX | 2 POLICED | 3 STRICT |
+|---|---|---|---|---|
+| `DOCK_ODDS` (/256) a docking scan | 0 | 40 (16%) | 96 (38%) | 160 (63%) |
+| `FINE_PCT` (% of the seized units' VALUE) | - | 40 | 60 | 80 |
+| `SCAN_REP` (the scanner's standing) | 0 | -1 | -1 | -2 |
+| content (`iflaw N`, a roll's `[+D iflaw N]`) | | | | a patrol's scan odds, a bribe refused |
+
+The BAN LIST is the scanner's faction's (28.11.2); the LAW is the
+system's. A SCALLYWAGS station in STRICT space scans and finds nothing;
+a FEDS station in LAWLESS space does not scan. **Patrol FREQUENCY is
+content** (recommended): the patrols are encounter records filtered by
+faction (`ENCPATR` already on THE FEDS' nodes, weight 12; 28.11.12 adds
+MERIDIAN's and THE ORG's at lower weights), and a faction's records are
+its law's, so no NAV byte. *The alternative*: the encounter pick's weight
+x (1 + law) / 2 for records flagged PATROL - NAV ~+30, `GENVER`-free but
+a new record flag; not proposed.
+
+#### 28.11.5 THE FIND: what a scan sees
+
+`contra_find(hold, cls, utils, fac)` - the one routine every scan, the
+`ifcontra` condition and the dock gate share: every cell of the hold's
+mask (19.4.1, PANNIER's included) holding an item with `ITF_CONTRA` and
+`fac`'s bit in its ban mask (an instance or a mission crate never: they
+are not goods), **except the HIDDEN CELL while a PRIESTHOLE flies**
+(28.11.9) -> the cells, the units (`V1`), and the FINE (`V0`):
+
+    fine = round_up_10(sum(units x VALUE) x FINE_PCT[law] / 100)
+
+VALUE the item table's (19.4: not the station's price, so a fine is the
+same at every station of a system). Nothing found: all three empty.
+
+#### 28.11.6 THE DOCKING SCAN: CUSTOMS at the approach
+
+**Where**: SCR's `nv_dstn` - the dock offer's Enter, which today decides
+GREETED -> the STATION screen, else the station's hail (20.7). **Before
+that decision**, at every approach in a run (greeted or not; never at a
+CONTINUE, NEW RUN's home or any dock that is not an approach): when the
+station's faction bans anything, its standing is above `REP_BAR` (a
+barred station refuses anyway, 24.10) and
+
+    hi(in_hash(RRRN_NODE << 8 | 0C0h | poi) ^ RRRN_JUMPS << 3) < DOCK_ODDS[law]
+
+(`in_hash`, the board's and the roll's mix, 20.14: a pure function of
+saved state - **the same approach in the same jump draws the same**, so
+no cooldown byte and nothing to gain by re-approaching), the FIND runs
+for the station's faction:
+
+- **something found**: the HAILS talk **`CUSTOMS`** opens in place of the
+  dock (mode HOLD, the talk block, `nv_tkopen` - the hail's own path) with
+  V0 the fine and V1 the units. Its choices (first draft, the owner edits
+  the words): **SUBMIT** `scan SEIZED` -> the fine's node (PAY `ifcr $0;
+  takecr $0; dock`, BILL ME `debt $0; dock`); **SLIP THEM {0} CR** `ifcr
+  $0; takecr $0 -> ROLL` (`roll 176 [-96 iflaw 3] : dock -> END`, `roll
+  80 : scan TAKEN -> TAKEN` - the bribe kept AND the goods seized);
+  **TURN AWAY** `-> END` (back to the flight, the goods kept, not docked,
+  nothing lost). `dock` greets (20.7), so a first approach's CUSTOMS
+  stands in for the hail.
+- **nothing found** (a clean hold, or everything in the hidden cell): the
+  dock goes on as today, and the station's dock note says **`HOLD
+  SCANNED: CLEAN`** (SCR sets `RRSL_SCAN`, a spare bit of the station
+  request's byte; STN's `st_dnote`; a DEBT note at the same dock wins).
+
+**TURN AWAY is the whole of "refusing"** at a station: in the same jump
+the next approach scans again and finds the same, so the player either
+deals with it, hides the goods (the hold view in flight, 28.11.10: `H`)
+and comes back, or docks elsewhere. That is the PRIESTHOLE's whole point
+and it needs no new interface.
+
+#### 28.11.7 PATROLS, and the talk ops
+
+**Lawful patrols hail and scan** in flight: `ENCPATR` (THE FEDS, re-authored),
+and two more records in C2 (28.11.12), all HOLD parleys (20.8: the
+ship holds, its patience runs, a hit engages). The flow, first draft:
+
+    node STOP     (the hail: HOLDS ARE SEARCHED)
+    choice SUBMIT TO SCAN : scan FOUND -> CLEAR
+    choice OFFER {1} CR : ifcr $1; takecr $1 -> ROLL
+    roll 176 [+48 ifrep FEDS 2] [-80 iflaw 3] : leave -> END
+    roll 80 : scan FOUND -> CLEAR
+    choice RUN FOR IT : rep FEDS -2; track; fight -> END
+    node FOUND    ({1} UNITS RETAINED. THE FINE IS {0} CR.)
+    choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
+    choice BILL ME : debt $0; leave -> END
+
+(V1 is the record's authored bribe, scaled by tier as today, until a
+`scan` writes it.) RUN FOR IT is a fight, the tracker and a standing
+hit - 26's combat and 17.8.3's interdiction decide whether the run gets
+away; nothing about it can end the run that a fight could not.
+
+**THE OPS** (20.5's table gains three; `rrtalk.OPS`, TLK's dispatch in
+STN):
+
+| op | code | operands | kind | does |
+|---|---|---|---|---|
+| `ifcontra` | **16h** | - | C | the FIND for the SPEAKER's faction (`st_tspkf`, 20.15's `rep SPK` rule) finds something; greyed `NOTHING TO FIND`; no speaker's faction: false |
+| `iflaw N` | **17h** | b (0..3) | C | this system's law >= N; greyed `NOT HERE`; a roll's modifier as any condition (20.14) |
+| `scan NODE` | **45h** | b (a node, an edge for `--check`'s walk) | E | the FIND for the speaker's faction; every found cell EMPTIED (whole cells), V1 := the units, V0 := the fine, the speaker's standing + `SCAN_REP[law]` **floored at `REP_BAR` + 2** (-6), the hold's weight to FLT (`RRSL_PSTAT` in flight, as `takecargo`'s; docked the record); said `SEIZED 5 BTL` (one cell) or `SEIZED 7 UNITS`; the talk goes on to NODE instead of the choice's next. Nothing found: said `HOLD CLEAN`, V0 = V1 = 0, the choice's own next. No speaker's faction: nothing found |
+
+`scan` writing V0/V1 has a precedent (`mission` sets `{0}` and `{1}`,
+24.11). **`rrtalk.py --check`** refuses `scan` on a `who none` node,
+`iflaw` past 3, and a talk with `scan` whose NODE does not say `{0}`;
+and it holds the ops' codes against `rrabi.inc`.
+
+#### 28.11.8 Consequences: seizure, the fine, standing - never run-ending
+
+- **Confiscation**: the found cells, whole; nothing else (a part, a
+  weapon, a mission crate, the hidden cell are never touched).
+- **The fine**: `FINE_PCT[law]` of the seized VALUE, to 10. Paid now
+  (`ifcr $0; takecr $0`) or **BILLED** (`debt $0`, 20.16.3 unchanged:
+  collected once at that faction's next fresh dock, a shortfall forgiven
+  at standing -1). *No new debt interface* (the owner's preference): the
+  one debt word and its creditor, as today.
+- **Standing**: `SCAN_REP[law]` with the scanner's faction, applied by
+  `scan` itself and **floored at `REP_BAR` + 2 (-6)** - so a scan, and a
+  billed fine forgiven after it (-1), can never by themselves bar a
+  faction's stations (-8, 24.10). **Repeat offences need no counter**:
+  standing IS the record - it falls with each, reaches 23.16.2.1's range
+  where that faction's HOLD encounters turn hostile (-5..-7), and moves
+  prices (24.10's level x (16 - s) / 16). Only the player's own choices
+  (RUN FOR IT, a fight, other content's `rep`) can go further, as today.
+- **Never run-ending**: nothing here touches the hull, fuel, a mission's
+  crate or a fitted part; a fine is never more than the credits held
+  (`takecr` floors at 0, the debt forgives); the floor keeps the stations
+  open, so STRANDING (27.7) cannot be caused by a scan.
+
+#### 28.11.9 THE PRIESTHOLE: the hidden cell
+
+**Which cell: FIXED by class** (recommended) - **the highest set bit of
+the class's BASE mask** (`hidden_cell(cls)`; never a PANNIER cell, so
+fitting or removing a PANNIER never moves it): WREN cell 10, KITE 8,
+CORSAIR 9, MASTIFF 10, PILGRIM 20, ATLAS 30, LANTERN 9, MAGPIE 19.
+`hold_put` (19.4) fills cells in index order, so the hidden cell is the
+LAST base cell it fills: a normal haul rarely lands there by accident.
+*Rejected: a cell the player CHOOSES* - a save byte in the ship record, a
+fence rule and a selection UI, for nothing the swap key (28.11.10) does
+not already give. **Any class can mount it** (it converts one existing
+cell; on a one-slot hull it costs the only utility slot - that is its
+price). Two fitted count as one.
+
+**While a PRIESTHOLE flies, the hidden cell's contents are**:
+
+1. **skipped by every scan** (`contra_find`);
+2. **not taken by `takecargo`**, not counted by `ifcargo` (a pirate
+   cannot see it either), not `pinch`ed, not `lose`t (20.5, 20.15,
+   20.16.4 amended: `rrship.hold_surrender`, `hold_goods`, STN's
+   `st_tcargo`, `st_tcgo`, `st_tpinch`, `st_tlose`);
+3. **never BREACHED** (19.5 amended: the breach chooses among the usable
+   unbroken cells LESS the hidden cell - `rrship.breach_run`, SCR's
+   `nv_breach`; with every other cell broken a breach takes nothing and
+   still counts in `brk`).
+
+The player's own acts see it like any cell: SELL, EJECT, `has`, `take`
+(a mission handing goods over), a `need`. Taking the PRIESTHOLE off is
+never refused - the cell simply becomes an ordinary one, contents and
+all (no `EMPTY THE BAY FIRST`). No simulation reads it; its cell's mass
+counts as any cell's.
+
+**Sellable** (recommended): it keeps `UF_LOOT` (kills and STASHes still
+drop it) and gains **`UF_FENCE`** (10h, a new utility flag: *in a shop
+only at a SCALLYWAGS station*), so a SCALLYWAGS station's OUTFIT stock may
+draw it (the station core's utility pick admits a `UF_LOOT | UF_FENCE`
+row when the station's faction is 3), at value **900** (`PRH_VALUE`,
+from 600: it now earns its keep). *The alternative*: loot only, as today
+- 0 bytes, and the smuggler's loop then waits on a lucky drop.
+
+#### 28.11.10 THE HOLD VIEW: where the priesthole is (the owner's ask)
+
+The view is STN's (19.14, `apps/regulus/rrstn.asm`): `st_grid` draws the
+grid, **`st_cell`** each cell's interior as ONE opaque 1-bit put
+(`st_blit`) of a canvas (`st_cv`) with an ink and a paper - the label
+over the count (`st_cvg`, 8 x 8 glyphs), `-` empty, a BREACH a checker
+hatch with `DMG`, the cursor inverted on the hot paper. Cells are 24 x 18
+inside a shared one-pixel frame on the tightest hull (ATLAS's 25 x 19
+pitch), three glyphs wide, so a mark INSIDE a cell has no room that a
+glyph does not use; an underline was tried and withdrawn on 1bpp (the
+owner, 19.14.4), a checker is the breach's, inversion is the cursor's,
+and colour alone vanishes on Hercules. So:
+
+1. **THE HIDDEN CELL'S FRAME IS DASHED.** Its four frame lines are put as
+   a 2-on/2-off dash in the frame's ink on black (corners on), where every
+   other cell's frame is solid - a box of dashes around one cell, the same
+   one-bit drawing on all four adapters (VGA/EGA mode 0Dh: the frame's
+   ink; CGA: the hull's ink; Hercules: white). **Every pixel once**: on
+   CGA and Hercules the frames are drawn inside the hull's rows
+   (`st_hrow`, `st_band`), which leave that cell's rectangle unwritten
+   **one pixel wider** (its frame) for the lattice row it sits in; on mode
+   0Dh the frames are puts of their own and that cell's four become dashed
+   puts. The cursor and the contents redraw the interior only, so the
+   frame is drawn once at the open and never again.
+2. **Empty, it reads `HID`** in the label ink (an empty cell reads `-`).
+3. **The detail line** (the cursor's cell, 19.14) ends `HIDDEN` on the
+   hidden cell; on any other cell holding something, with a PRIESTHOLE
+   fitted, it ends **`H:HIDE`** (dropped by `_pl`'s rule when the name
+   leaves no room). The popup (Enter, 19.18.14) for the hidden cell adds
+   `HIDDEN COMPARTMENT: SCANS, PIRATES AND BREACHES MISS IT`.
+4. **CONTRABAND ELSEWHERE IS MARKED `*`**: a cell whose item is banned by
+   any faction holding THIS system (the primary or a secondary - who could
+   scan here; docked, the station's faction too) draws `*` in the first
+   column of its count line (the count is at most 10: two digits right-
+   aligned in three, so that column is always free) - one glyph, legible
+   on every adapter. The hidden cell marks its contraband too; its dashed
+   frame says it is safe.
+5. **THE SWAP, `H`** (HOLD tab, in flight or docked, a PRIESTHOLE
+   fitted): the cursor's cell and the hidden cell exchange contents,
+   whole (either may be empty; a breached cell refuses, `SECTION
+   BREACHED`). No drag, no assign: it is the one move the hold has. Mass
+   is unchanged, so no `RRSL_PSTAT`; two cells and the detail line
+   redraw - a cursor move's cost (19.14: 28-89 ms). *The alternative*:
+   contraband BOUGHT goes to the hidden cell first when it is empty -
+   one test, but in STN's buy only, which breaks `hold_put` being the one
+   way in (19.4); not proposed.
+
+Look at it on the lone Hercules first (CLAUDE.md's 1bpp rule), then CGA
+and VGA: the dashed box must read at a glance against the solid ones.
+**Not proposed**: the cockpit's CARGO well (13.2) marking the cell (VID,
+in flight; the hold view is one key away).
+
+#### 28.11.11 The market, INTEL, and the words
+
+- **BUY**: a banning station lists no contraband (no stock, 28.11.3);
+  where legal it is listed as any good. **The detail panel's line 2**
+  (19.18.13; C2's role words, 28.7) reads `CONTRABAND` at the left and
+  `LEGAL HERE` or `BANNED HERE` at the right; the popup lists the banning
+  factions' words in full (`BANNED BY THE FEDS, MERIDIAN`).
+- **SELL**: the hold's grid with the `*` marks; at a banning station the
+  role word is `BACK ROOM` (its DEMANDS bid as it falls, or the TRADES
+  bid), elsewhere the role's own.
+- **INTEL** (21.15.6, 28.7): `PAYS` names a back room as `PAYS GIGGLEGAS
+  352 BACK ROOM`; the galaxy scan's info line (21.11) gains the node's
+  law word, `LAW STRICT` - the one fact a smuggler plans by.
+- **The scan's results**: the foot's said line (`SEIZED 5 BTL`, `HOLD
+  CLEAN`), the talk's FOUND page (`{1}`, `{0}`), and the dock note `HOLD
+  SCANNED: CLEAN`.
+
+#### 28.11.12 Content hooks (C2; the owner edits the words)
+
+- **Sources**: SCALLYWAGS (and THE KLANG's) stations PRODUCE them
+  (28.11.2); the STASH site (22, `SITESTA`) gives contraband as well as
+  LUXURIES (`room HOT 2; give HOT 2` beside the existing choice); a
+  SCALLYWAGS CIVIL smuggler encounter (`ENCSMUG`, SHORT, LAWLESS and LAX
+  nodes) sells a stack at under PRODUCES (`ifcr $0; takecr $0; room GIG
+  5; give GIG 5`) and buys one (`has HOT 3; take HOT 3; givecr $1`).
+- **Patrols**: `ENCPATR` re-authored to 28.11.7's flow; `ENCPATM`
+  (MERIDIAN guild inspectors, weight 6) and `ENCPATO` (THE ORG's "loss
+  prevention", weight 4, its bribe accepted more often: `roll 224`);
+  `PARFED`'s IMPOUND keeps `takecargo` (the hidden cell now spared) and
+  gains SUBMIT TO SCAN.
+- **CUSTOMS** (the HAILS topic, one talk, `{FACTION}` in its words).
+- **Smuggling missions** carry REAL goods, no new crate kind: step 1
+  `give BOOTLEG 5` (`room` first), the DELIVER step to a back-room node
+  (`rrmsn` places by faction, as `FUTURES CONTRACT`'s `faction KLANG
+  DOCK`), its talk `has BOOTLEG 5; take BOOTLEG 5` and the pay; seized on
+  the way, the player buys more where legal or takes `I LOST IT` (`mstep
+  fail`). A mission crate stays never-lost (20.15).
+- **Bribes**: authored V1 and a roll with `[+D ifrep F N]` and `[-D iflaw
+  3]` mods - no op.
+
+**Ops content needs**: `scan`, `ifcontra`, `iflaw` (28.11.7); everything
+else exists (`roll`, `rep`, `track`, `debt`, `fight`, `leave`, `dock`,
+`give`/`take`/`has`/`room`, `fitted PRIESTHOLE`).
+
+#### 28.11.13 THE HOST CHECKS (`rrship.py tradecheck`'s contraband arms)
+
+- **The roles** (galaxies 1-2,000): no contraband good DEMANDED at a
+  station whose faction does not ban it; none PRODUCED or RESOLD at one
+  whose faction does; every banning station has stock 0 of it; in a node
+  that demands one, no station has stock of it (28.3, now for
+  contraband by construction). Red arms: the DEMANDS ban test off, the
+  PRODUCES legality test off - each must fail.
+- **Rule 3 over thirteen goods**, the back room's TRADES bid included.
+- **The SMUGGLER policy** (`economy_table`'s `smuggle`: buy where made,
+  carry to the nearest back room, with and without a PRIESTHOLE, the
+  dock odds and fines as `contra_find` and the dock draw give them):
+  credits a lane inside `SMUGGLE_TARGET` (*proposed* 150-400 CR a lane
+  early, 300-800 late, the fuel included); **unhidden into STRICT space
+  loses on average** (EV < 0) and **hidden pays** - so the PRIESTHOLE is
+  the difference; unhidden into LAX space pays.
+- **The dock draw**: over (node, POI, jumps) the share scanned equals
+  `DOCK_ODDS[law]` / 256 within 1/256 (the roll's counting, 20.14).
+- **The hidden cell**: `hidden_cell` is a base-mask cell of every class,
+  never a PANNIER cell; `hold_surrender`, `breach_run`, `pinch`, `lose`
+  and `contra_find` never touch it (red arm: each with the skip off).
+- **The talks**: `rrtalk --check` (28.11.7); `--selfcheck` plays `scan`
+  against `scan_apply`; the floor `REP_BAR` + 2 (red arm: no floor bars a
+  faction after three STRICT scans).
+- **The guest equals the host**: `t_regulus_stn` (the three ops, the
+  swap, the cells' `*` and `HID`, the skips), `t_regulus_drop` (the
+  breach), `t_regulus_ship` (the roles), `regulus-hold-exact`.
+
+#### 28.11.14 The knobs (`rrship.CONTRA`, `FAC_LAW`; all host-side)
+
+| knob | proposed |
+|---|---|
+| the contraband goods, bans, makers, wanters | 28.11.2's table |
+| `FAC_LAW` MER, GOR, SCW, FED, ORG, KLA | 2, 1, 0, 3, 1, 1 (+1 FEDS a secondary, -1 tier <= 1) |
+| `DOCK_ODDS` by law | 0, 40, 96, 160 /256 |
+| `FINE_PCT` by law | -, 40, 60, 80 (% of VALUE, to 10) |
+| `SCAN_REP` by law, its floor | 0, -1, -1, -2; `REP_BAR` + 2 |
+| `BID_DC` (DEMANDS, contraband) | 160, -6 a unit, floor 110 |
+| `STOCK_C` (a legal TRADES station's contraband) | 0 |
+| `PRH_VALUE`, `UF_FENCE` | 900; SCALLYWAGS OUTFIT only |
+| `SMUGGLE_TARGET` | 150-400 / 300-800 CR a lane |
+
+#### 28.11.15 What it costs, and where it lands (estimates)
+
+| module (slot, idle today) | what | bytes |
+|---|---|---|
+| SCR (M3, 625; ~750 after C1's KB) | `law_level` (~45), `contra_find` (~70) behind the price engine's export row (one copy, STN far-calls it), the dock gate in `nv_dstn` (~60), the breach's skip (~20), the roles' contraband rules and `BID_DC` (~70), the goods' VALUE/flags/ban bytes the engine already holds (+~12) | **~+280**: inside the KB C1 grows M3 by |
+| STN (M4, 945; ~605 after C1) | `ifcontra`, `iflaw` (~25), `scan` (~120), the hidden cell's skips in `takecargo`/`ifcargo`/`pinch`/`lose` (~35), the dashed frame (~100: the band's wider gap, four puts), `HID` and `*` (~35), `H`'s swap (~70), the detail line's and panel's words (~90), `st_dnote`'s CLEAN (~15), three item rows (60) | **~+550**: about the idle C1 leaves - **the slot may cross 58 -> 59 KB** (`rrbudget: M4` decides; the segment, WATCHED, ~58.8 -> ~59.3 KB of 64) |
+| the station core (in STN) | `UF_FENCE`'s pick | ~+15 |
+| NAV, FLT, SHL, SND, R3D | - | 0 |
+| THE TABLES (the ART) | three icons | +96 of 107 free (11 left) - *or* GUN PARTS and HOT GOODS share existing icons (MUNITIONS', LUXURIES'), +32 |
+| the topic store / `REGULUS.ENC` | CUSTOMS (~+500 packed); `ENCPATR` re-authored, `ENCPATM`, `ENCPATO`, `ENCSMUG`, a smuggling mission or two (~+2 KB) | data, read on demand |
+
+- **Save: 0 bytes.** The law is derived, the hidden cell is the class's,
+  the dock draw is a hash of saved state, standing and the debt exist;
+  REGULUS.SAV stays C1's v17. *(A scan cooldown was considered and is
+  not needed: the dock draw's key holds the jump.)*
+- **Run RAM: 0** (STATE unchanged; STN's bss +~6 for the find's result,
+  `STOCK_N`'s three rows more).
+- **Versions**: **`RR_ABI` +1** (the ops 16h, 17h, 45h; `ITF_CONTRA`'s
+  meaning and the ban byte; `UF_FENCE`; `RRSL_SCAN`; the item rows) -
+  one bump with C1's if they land together. **No `RR_SIMVER`**: a
+  seizure in flight is `takecargo`'s `RRSL_PSTAT` / `EVT_PSTAT` path, and
+  the breach's choice is SCR's outside the tick (19.5.1); no recording
+  flies a PRIESTHOLE today (C1 confirms by census; one that did would be
+  re-made). **No `GENVER`, no `GALVER`**: the items are appended and the
+  roles are C1's pure functions (once C1 retires the stock's `goods`
+  draws, 28.9, adding goods moves no station's picks; landed before
+  that, every station's weapon and utility picks move, as 19.18.16's
+  did).
+- **kern_mega**: nothing of its own; `regulusmega` in the final pass.
+
+**Where it lands**: C0 the host model (goods, bans, law, the find, the
+roles' rules, the hidden cell's skips in the reference, `tradecheck`'s
+arms); **C1** the guest's engine half (SCR: law, find, dock gate, breach
+skip, roles), STN's three ops and skips, the HOLD VIEW (the dashed frame,
+`HID`, `*`, `H`) - the view lands WITH the hidden cell, never after it;
+**C2** the words (panel, popup, INTEL, `LAW` on the scan line), the
+content (28.11.12) and the balance pass with `SMUGGLE_TARGET`.
+
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
 ### 29.1 Interactions
@@ -31565,6 +32052,23 @@ line once learned.
   dearest (`level` 130%) - a death and a stranding stay jump fuel's two
   failure modes (27.1.6), beside the subspace event's existing ADRIFT
   (27.9, unchanged).
+- **Contraband and fuel** (28.11): the smuggler's margin (PRODUCES 70 ->
+  a back room 160, 28.11.3) is the widest in the economy and is paid for
+  in lanes; `SMUGGLE_TARGET` is written net of fuel like `TRADE_TARGET`.
+  **A scan can never strand a run**: its standing floor (`REP_BAR` + 2)
+  keeps every station open, a fine is never more than the credits held,
+  and nothing seized is fuel (27.7 reads none of it). 27.7's (A+), the
+  hold's sale value, counts a contraband good at the station's own bid -
+  0 at a banning station that does not buy it.
+- **Contraband and combat** (26, 28.11.7): a patrol's RUN FOR IT is a
+  fight with a tracker on the hull (20.16.1) - 26's AI tiers decide it,
+  and 17.8.3's interdiction is what makes running a choice with a cost.
+  Standing lost to scans moves a faction's HOLD encounters towards
+  hostile (23.16.2.1).
+- **Contraband and the hold**: the PRIESTHOLE's hidden cell (28.11.9) is
+  one cell, so it caps the safe smuggle at one stack a trip (5 units of
+  any of the four) - the per-lane bound 28.5 relies on, for the premium
+  goods.
 
 ### 29.2 The order and its bytes
 
@@ -31576,9 +32080,10 @@ line once learned.
 | B0 | `lane_cost`, the node flags, `fuel_repair`, `fuelcheck`, `lane_label` (host) | A0 | host only | - | - |
 | B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(P)(A) | A1 | NAV ~+485, SCR ~+120, STN ~+15, SHL ~+40 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
 | B2 | the map's digits, the way line, the content's grants re-read in units | A2 | SCR ~+200 | - | `RR_ABI` +1 if a link cell moves |
-| C0 | roles, prices, records, `tradecheck` (host) | after B0 | host only | - | - |
-| C1 | the engine in SCR, the market page, the records, `run_mkind` | after B1 | SCR ~+900 (M3 28 -> 29KB), STN ~+340, NAV ~+30 | v17 (+96 bytes) | `RR_ABI` +1 |
-| C2 | INTEL on roles, the detail panel's words, the balance pass | - | SCR ~+50, STN ~+40 | - | - |
+| C0 | roles, prices, records, `tradecheck` (host); CONTRABAND's model - the goods and bans, law, the find, the hidden cell, the smuggler policy (28.11) | after B0 | host only | - | - |
+| C1 | the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find and the dock gate in SCR, `scan`/`ifcontra`/`iflaw` and the hidden cell's skips in STN, the HOLD VIEW's dashed cell, `HID`, `*` and `H` | after B1 | SCR ~+900 +~280 (M3 28 -> 29KB), STN ~+340 +~550 (M4 58 -> 59KB likely), NAV ~+30 | v17 (+96 bytes; contraband 0) | `RR_ABI` +1 (one, shared) |
+| C2 | INTEL on roles, the detail panel's words, the balance pass; contraband's words, `LAW` on the scan line, CUSTOMS and the patrols' and smugglers' content | - | SCR ~+50 +~40, STN ~+40 (+ the words, in C1's figure) | - | - |
 
 The slots that grow a KB each cost the launch claim that KB of its 26KB
-headroom (2.3): about **3KB** in all.
+headroom (2.3): about **3KB** in all, **4KB** if contraband takes STN
+across 58 -> 59 KB (28.11.15).
