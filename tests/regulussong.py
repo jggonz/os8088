@@ -40,7 +40,8 @@ register pair for register pair, on an AdLib and on the speaker
     in its loop bar, still keying notes) in E minor. RED ARM: SND's
     selection offset moved by one is refused;
   * NAV'S TONES, GUEST, BY KEYS, on the CGA 5150 (the speaker) and the
-    Hercules 5150 with its AdLib (the chip): SETUP's SYSTEM row at REGULUS (dangers poked to 0),
+    Hercules 5150 with its AdLib (the chip): SETUP's SYSTEM row at REGULUS, the
+    station flight poked (SETUP's Enter is a skirmish: 18.26.5; dangers poked to 0),
     then J with nothing selected (NO DESTINATION's effect), N (the
     selection's tick), Tab to QUARRY, J (the spool) and the jump - its
     departure the drive's whoosh on the speaker, the `jump` song on the
@@ -379,17 +380,13 @@ def cue_guest(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key("ArrowDown", "the ENEMY row")
         key("ArrowDown", "the SYSTEM row")
-        key("ArrowRight", "the SYSTEM row: REGULUS")   # (its default a fight: 18.26.5)
-        key("Enter", "SETUP -> fly")
-        d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
-                   and d["bracket"], "the flight to start", 40.0)
-        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's SYSTEM row gave "
-                     "mode %d, not SYSTEM" % (tag, d["mode"])):
-            return
-        p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
+        # (SETUP's Enter is a skirmish, REGULUS-SPEC 18.26.5: the station
+        # flight poked)
+        import regulusnavkeys as NK
+        NK.station_flight(m, p)
         p.wait_ticks(4)
-        import regulusnavkeys as NK     # (every jump in REGULUS crosses a
-        NK.calm(m, p)                   # zone: dangers 0, so the arrival is certain)
+        NK.calm(m, p)                   # (every jump in REGULUS crosses a zone:
+                                        # dangers 0, so the arrival is certain)
         p.wait_ticks(8)
         st = snd()
         log("REGULUS, at LASTPORT", st)

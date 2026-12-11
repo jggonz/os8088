@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 162         ; the spine refuses a module built with another
+RR_ABI          equ 163         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -661,6 +661,11 @@ RR_ABI          equ 162         ; the spine refuses a module built with another
                                 ; 19.4.1): its two cells (3, 11) in STC's
                                 ; st_pnmask, SCR's rl_cpmask and the
                                 ; fence's mask; its hold grid 4 x 2
+                                ; 163: THE SKIRMISH IN A SYSTEM (REGULUS-SPEC
+                                ; 18.26.5, RR_SIMVER 60): the scenario's
+                                ; RRSNF_SKIRM (80h; SHL sets it, NAV places
+                                ; the player, FLT spawns RRSN_ENEMY) and
+                                ; FLT's flags bit FSF_SKIRM (40h)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2351,6 +2356,12 @@ RRSNF_CONT      equ 0x40        ;   with RUN: CONTINUE - the block's saved
 RRSNF_RUN       equ 0x20        ;   with SYS: NEW RUN - the galaxy of
                                 ;   RRSN_SYSSEED into the RUN block and its
                                 ;   home node's system (REGULUS-SPEC 18.17)
+RRSNF_SKIRM     equ 0x80        ;   with SYS: a SKIRMISH in the system (RR_ABI
+                                ;   162, REGULUS-SPEC 18.26.5): NAV places the
+                                ;   player at a random open-space point
+                                ;   (nv_skpos), FLT spawns RRSN_ENEMY there as
+                                ;   a Skirmish does, the fight FROZEN at its
+                                ;   end (FSF_SKIRM) - SHL's RESULT
 RRST_CKTICK     equ 1032        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 1034        ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 1036        ; dw checkpoints since INIT (every 256 ticks)

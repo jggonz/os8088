@@ -779,9 +779,9 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
         key(p, "Enter", K["RRMO_SETUP"])
         key(p, "ArrowDown")
         key(p, "ArrowDown")
-        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
-        key(p, "Enter", K["RRMO_SYSTEM"])
-        p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
+        # (SETUP's Enter is a skirmish, REGULUS-SPEC 18.26.5: the station
+        # flight poked)
+        NK.station_flight(m, p)
         p.wait_ticks(4)
         NK.calm(m, p)                   # (the leg to the star REGULUS wants open space)
         p.wait_ticks(16)

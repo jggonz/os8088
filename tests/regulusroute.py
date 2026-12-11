@@ -127,8 +127,8 @@ def one(tag, machine, adapter, sw, sh):
         key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
-        key(p, "Enter", "SETUP -> fly REGULUS")
-        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the Skirmish's SYSTEM (18.26.5)", 20.0)
+        import regulusnavkeys as NK     # (SETUP's Enter is a skirmish, 18.26.5:
+        NK.station_flight(m, p)         # the station flight poked)
         p.wait_ticks(40)
         # the flight starts beside LASTPORT, and the station's HAIL is raised
         # NVP_HDELAY after (17.21: 'LASTPORT C:ANSWER' on the message line) -

@@ -323,9 +323,9 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        NK.key(p, "ArrowRight", "the SYSTEM row: REGULUS")  # (its default a fight: 18.26.5)
-        NK.key(p, "Enter", "SETUP -> SYSTEM")
-        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 40.0)
+        # (SETUP's Enter is a skirmish, REGULUS-SPEC 18.26.5: the station
+        # flight poked)
+        NK.station_flight(m, p)
         p.wait_ticks(30)
         st = Stn(m, p, lst, form)
         open_e, open_r = lst.label("st_oprep"), lst.after_call("st_odraw", "st_frame")

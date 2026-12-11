@@ -214,13 +214,20 @@ nv_reinit:
     loop .h
     xor bx, bx
 .hl:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_SKIRM ; SETUP's SKIRMISH (RR_ABI
+    jz .hk                      ; 162, 18.26.5; rrnav.nav_skirm): OPEN SPACE
+    call nv_skpos               ; at a random place
+    mov si, NP_U
+    jmp short .os
+.hk:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_CONT  ; CONTINUE (RR_ABI 104,
     jz .hp                      ; 18.22.1; rrnav.nav_resume): where the last
     mov bl, [RRST_RUN + RRRN_PLACE] ; save was made - its HERE when that is a
     cmp bl, [SY + 3]            ; POI of the record, at the POI's own place;
     jb .hp                      ; else OPEN SPACE at its P, nothing pinned
-    mov byte [NV + NVB_HERE], 0FFh
     mov si, RRST_RUN + RRRN_PLACE + 2
+.os:
+    mov byte [NV + NVB_HERE], 0FFh
     mov cl, 0FFh
     jmp short .pc
 .hp:
@@ -259,6 +266,103 @@ nv_reinit:
     call nv_bstart
     call nv_bfinish
     jmp ne_reset                ; (23.5.4) no encounter live; HERE no arrival
+
+; nv_skpos - SETUP's SKIRMISH (RR_ABI 162, REGULUS-SPEC 18.26.5; normative
+; rrnav.skirm_place): NP_U = the player's place, su - an OPEN-SPACE point
+; near a random CL_LOCAL POI, toward the sun by 512 + 4 x a draw on x and on
+; y, out of every body's box (2 r + 64), up to 8 tries; the generator rrsim's
+; on a copy of the scenario's seed (NP_W1; NP_W2 the tries). DS = STATE,
+; ES = ours. Clobbers AX BX CX DX SI
+nv_skpos:
+    mov ax, [RRST_SCEN + RRSN_SEED]
+    mov [NP_W1], ax
+    mov byte [NP_W2], 8
+.try:
+    call .dr                    ; the POI: (draw x n) >> 8, on to a local one
+    mul byte [SY + 3]
+    mov bl, ah
+    xor bh, bh
+    mov cl, [SY + 3]
+    xor ch, ch
+.f:
+    call nv_poi
+    mov al, [si + 5]
+    call nv_class
+    jnz .lo
+    inc bx
+    cmp bl, [SY + 3]
+    jb .f1
+    xor bx, bx
+.f1:
+    loop .f
+    call nv_poi
+.lo:
+    mov ax, [si]                ; x and y toward the sun, z its own
+    call .off
+    mov [NP_U], ax
+    mov ax, [si + 2]
+    call .off
+    mov [NP_U + 2], ax
+    mov al, [si + 4]
+    cbw
+    mov cl, NV_ZSH
+    shl ax, cl
+    mov [NP_U + 4], ax
+    xor bx, bx                  ; out of every body's box
+.b:
+    call nv_poi
+    mov al, [si + 5]
+    call nv_class
+    jnz .bn
+    mov cx, [si + 6]
+    shl cx, 1
+    add cx, 64
+    mov ax, [NP_U]
+    sub ax, [si]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, cx
+    ja .bn
+    mov ax, [NP_U + 2]
+    sub ax, [si + 2]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, cx
+    jbe .in
+.bn:
+    inc bx
+    cmp bl, [SY + 3]
+    jb .b
+    ret
+.in:
+    dec byte [NP_W2]
+    jnz .try
+    ret
+.off:                           ; AX = a coordinate, 512 + 4 x draw nearer 0
+    push ax
+    call .dr
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ah, 2
+    mov dx, ax
+    pop ax
+    or ax, ax
+    js .op
+    sub ax, dx
+    ret
+.op:
+    add ax, dx
+    ret
+.dr:                            ; AL = rrsim's draw on NP_W1. Clobbers DX
+    mov ax, 25173
+    mul word [NP_W1]
+    add ax, 13849
+    mov [NP_W1], ax
+    mov al, ah
+    ret
 
 ; nv_tanks - A RUN'S FLIGHT (RRSNF_RUN, the block's 'RN'; rrnav.fuel_set, the
 ; fuel wave F1, REGULUS-SPEC 17.8.1): the tanks COUNT (NVF_FUEL), their

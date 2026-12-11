@@ -446,7 +446,14 @@ fl_setup:
     mov cx, FARRIVE_HU
     call fl_rlen
     mov [es:FS_lrange], ax
-    jmp .ar0
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SKIRM
+    jnz .sks                        ; (RR_SIMVER 60, 18.26.5) SETUP's
+    jmp .ar0                        ; SKIRMISH in a system: its enemy as a
+.sks:                               ; Skirmish's (the NAV block NAV's: P
+    or byte [es:FS_flags], FSF_SKIRM    ; and HERE), its end FROZEN
+    mov al, [es:RRST_SCEN + RRSN_ENEMY]
+    mov [fl_sp + 1], al
+    jmp short .sk1
 .sk:                                ; a Skirmish: the NAV block zeroed, then
     mov di, FSIM_NAV                ; the enemy through the SPAWN PATH - a
     xor ax, ax                      ; spawn record of SETUP's choices and
@@ -455,6 +462,7 @@ fl_setup:
 %if FSIM_NVB & 1
     stosb
 %endif
+.sk1:
     cmp byte [fl_sp + 1], 0FFh      ; (EMPTY: the block zeroed, nobody there)
     je .ar0
     mov ax, 25173                   ; draw 0: the lateral offset
@@ -503,6 +511,9 @@ fl_setup:
     call fl_tspawn
     pop es
     pop ds
+    test byte [es:FS_flags], FSF_SKIRM
+    jz .ar0
+    mov byte [fl_sp + 1], 0FFh      ; (a SYSTEM flight's ring head: 17.14)
 .ar0:
     ; the area (COSMETIC, outside the block: REGULUS-SPEC 12.6): the
     ; scenario's area and the nebula template copied into the scratch
@@ -1491,6 +1502,8 @@ fl_evput:
 ; 0), so no restart is counted; CF = 1 when it stands (a Skirmish's, or
 ; RES_LOST). Keeps everything but the flags.
 fl_dissolves:
+    test byte [FS_flags], FSF_SKIRM ; (RR_SIMVER 60: a SYSTEM flight that is
+    jnz .st                         ; SETUP's skirmish freezes - 18.26.5)
     test byte [FS_flags], FSF_SYS
     jz .st
     cmp byte [FS_result], FRES_LOST

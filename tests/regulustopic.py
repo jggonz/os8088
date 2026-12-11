@@ -112,8 +112,8 @@ def main():
         key(p, "ArrowDown")
         key(p, "Enter")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
-        key(p, "Enter")
-        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the Skirmish's SYSTEM (18.26.5)", 30.0)
+        import regulusnavkeys as NK     # (SETUP's Enter is a skirmish, 18.26.5:
+        NK.station_flight(p.m, p)       # the station flight poked)
         p.wait_ticks(20)
         i2 = info(p)
         check(i2["topic"] == 0, "a SYSTEM flight (a CLOB row) holds no topic (%d)" % i2["topic"])
