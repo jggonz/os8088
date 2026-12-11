@@ -427,6 +427,20 @@ until the ship is gone.
 the player's C, as a parley's does. `_ev` sets it. `_hail` does not: the
 ship hails and holds.
 
+**What interdicts (REGULUS-SPEC §17.8 (17.8.3)).** A hostile ship that
+has not yet come within 2.5 km of the player stops the player's jump drive
+(`DRIVE INTERDICTED`). This applies to an `SP_FIGHT`, an `SP_HOLD` turned
+hostile, every `SP_HOLD` while it hails (answered or not), and a provoked
+`SP_CIVFIGHT`. A hail does not free the player: ignoring it does not
+either. A ship whose talk ends in `leave` stops interdicting at once: it
+is flying away. Once the ship has closed to 2.5 km, the ordinary jam
+takes over. So a hail's only peaceful way out is a choice that ends in
+`leave`, and a `fight` outcome is a fight the player cannot jump away
+from at the start. Only a PILGRIM can jump through the interdiction. Do
+not write a `fight` choice whose text promises that the player can run.
+If you want an escape, give the player a choice that ends in `leave`. Lines such as *"BREAK OFF AND
+JUMP"* are fine when the pilot answers by letting the player go (`leave`).
+
 ### 4.4 V0, V1, tier scaling, rewards and standing (REGULUS-SPEC §23.16)
 
 `v0` and `v1` are written **for a tier-0 place**. The fire scales both:

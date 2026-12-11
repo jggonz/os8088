@@ -322,6 +322,10 @@ nv_tanks:
     jne .o
     xor al, al
 .o:
+    cmp byte [RRST_SCEN + RRSN_PLAYER], NV_CSLIP
+    jne .o0                     ; (RR_SIMVER 57, 17.8.3) THE PILGRIM: its
+    or al, NV_OSLIP             ; drive slips an interdiction (bit 6)
+.o0:
     test byte [RN + RRRN_TALKX], RRTX_TRACK
     jz .o1
     or al, 80h                  ; (20.16.1) A TRACKER on the hull: bit 7
@@ -1375,6 +1379,9 @@ nv_tick:
     cmp al, FSF_ENEMY               ; no contact
     jne .c1
     or byte [NV + NVB_FLAGS], NVF_CONTACT
+    cmp word [FS_range], NV_ESCAPE_HU   ; (RR_SIMVER 57, 17.8.3) inside the
+    jae .c1                         ; escape range: CLOSED - its interdiction
+    or byte [FS_flags], FSF_CLOSE   ; over (every spawn, despawn clears it)
 .c1:
     ; 6 the flight's first tick: the nose on here's parent, else the light
     test byte [NV + NVB_FLAGS], NVF_START
@@ -1746,13 +1753,8 @@ nv_t_area:
     mov al, NVRF_JAMMED
     cmp byte [NV + NVB_JAM], 0
     jne .rf
-    call nv_jammer                  ; (RR_SIMVER 31) your own PORTCULLIS ON
-    jc .rf
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jz .a3
-    cmp word [FS_range], NV_ESCAPE_HU
-    jb .rf
-.a3:
+    call nv_djam                    ; (RR_SIMVER 31) your own PORTCULLIS ON,
+    jc .rf                          ; inside ESCAPE_HU, (57) INTERDICTED
     mov al, NVRF_CHARGING
     cmp byte [NV + NVB_CHARGE], 0
     jne .rf
@@ -1978,17 +1980,45 @@ nv_jammer:
     stc
     ret
 
+; nv_djam - CF=1: the drive is JAMMED for J and a spool (rrnav.drive_jammed):
+; your own PORTCULLIS on, a hostile in contact inside ESCAPE_HU, or (RR_SIMVER
+; 57, REGULUS-SPEC 17.8.3) INTERDICTED. DS = STATE. Keeps all but flags
+nv_djam:
+    call nv_jammer
+    jc .x
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jz .x                       ; (CF=0)
+    cmp word [FS_range], NV_ESCAPE_HU
+    jae nv_intd                 ; (below: CF=1)
+.x:
+    ret
+
+; nv_intd - CF=1: INTERDICTED (RR_SIMVER 57, 17.8.3; rrnav.interdicted): in
+; contact, the hostile never yet inside ESCAPE_HU (FSF_CLOSE clear), not
+; LEAVING (FAI_FLEE: a HAIL interdicts too), and the run's class not the
+; one that slips (the odds byte's NV_OSLIP, nv_tanks). DS =
+; STATE. Keeps all but flags
+nv_intd:
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jz .n
+    test byte [FS_flags], FSF_CLOSE
+    jnz .n
+    test byte [NV + NVB_ODDS], NV_OSLIP
+    jnz .n
+    cmp byte [FS_ai], FAI_FLEE
+    je .n
+    stc
+    ret
+.n:
+    clc
+    ret
+
 ; --- SPOOL ----------------------------------------------------------------
 nv_t_spool:
     test byte [NP_ROSE], NVKY_JUMP
     jnz .off                    ; J again: the spool given up
-    call nv_jammer              ; (RR_SIMVER 31) your own jammer: stopped
-    jc .jm
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jz .go
-    cmp word [FS_range], NV_ESCAPE_HU
-    jae .go
-.jm:
+    call nv_djam                ; (RR_SIMVER 31) your own jammer: stopped;
+    jnc .go                     ; (57, 17.8.3) and INTERDICTED
     mov byte [NP_RF], NVRF_JAMMED
 .off:
     mov byte [NV + NVB_MODE], NM_AREA
@@ -2101,7 +2131,7 @@ nv_ap:
 
 ; nv_depart - the encounter (rrsim.despawn) and the local object left behind
 nv_depart:
-    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL) & 0FFh
+    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL | FSF_CLOSE) & 0FFh
     xor ax, ax
     mov [NV + NVB_FSTATE], al   ; (F2, 17.8.2: the beacon, the tanker left)
     mov [FS_plock], al
@@ -4638,6 +4668,12 @@ nv_ntext:
     mov byte [es:RRSL + RRSL_LOSS], 0
     ret
 .rn:
+    cmp al, NVRF_JAMMED         ; (RR_SIMVER 57, 17.8.3) DRIVE INTERDICTED:
+    jne .rn1                    ; the jam's number and tone, its own words
+    mov si, nv_s_intd
+    call nv_intd
+    jc .rc
+.rn1:
     mov si, nv_rftext           ; RF_* n: the n'th of the list
     call nv_snth
     jmp nv_scopy
@@ -4867,6 +4903,7 @@ nv_nclr:
 
 nv_s_icpt:  db 'INTERCEPTED', 0
 nv_s_host:  db 'HOSTILE', 0           ; (23.16.2.1: NE_HOST's)
+nv_s_intd:  db 'DRIVE INTERDICTED', 0 ; (17.8.3: rrnav.INTD_TEXT)
 nv_s_answ:  db ' C:ANSWER', 0
 nv_s_enter: db 'ENTER:', 0
 nv_s_xkey:  db 'X:', 0          ; (17.10: rrkeys RRKY_SCAN, rrnav.offer_text)

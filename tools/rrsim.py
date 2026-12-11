@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 56          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 57          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -552,6 +552,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    an interception's danger x5/4 after the fit's
                         #    (rrnav.odds_danger), set at a run's reinit from
                         #    RRRN_TALKX, cleared at a lane's ARRIVAL
+                        # 57: INTERDICTION (REGULUS-SPEC 17.8.3): the block's
+                        #    flags bit SF_CLOSE (20h), set by NAV's tick when
+                        #    a HOSTILE ship is inside ESCAPE_HU, cleared by
+                        #    every spawn and despawn; until it is set a
+                        #    hostile not leaving (a hail too) refuses the player's J and stops a spool (DRIVE
+                        #    INTERDICTED) - unless the odds byte's bit 6
+                        #    (ODDS_SLIP: the PILGRIM) is set
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1172,6 +1179,10 @@ SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
 # and unprovoked; SF_PROV: a civil ship was provoked (NAV records the fact,
 # RRRN_CIVF, and clears it)
 SF_CIVIL, SF_PROV = 0x08, 0x10
+# (RR_SIMVER 57, REGULUS-SPEC 17.8.3) SF_CLOSE: the hostile present has been
+# inside ESCAPE_HU (NAV sets it; every spawn and despawn clears it) - until
+# then its INTERDICTION holds the player's drive
+SF_CLOSE = 0x20
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -1816,7 +1827,7 @@ def take_spawn(st):
                 prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
                 pilot, liv)
     st.edisp = disp
-    st.flags &= ~SF_CIVIL & 0xFF
+    st.flags &= ~(SF_CIVIL | SF_CLOSE) & 0xFF   # (RR_SIMVER 57: not yet close)
     C(mem=4, alu=6)
     if civil:                           # A CIVIL SHIP (REGULUS-SPEC 22.15):
         st.ai = AI_CIVIL                # it cruises and never fires first
@@ -1831,7 +1842,7 @@ def take_spawn(st):
 def despawn(st):
     """The encounter is over (a SYSTEM flight, step 0): no enemy, and none
     of its slots - a player missile that chased it flies straight on."""
-    st.flags &= ~(SF_ENEMY | SF_CIVIL) & 0xFF   # (RR_SIMVER 49: no civil ship)
+    st.flags &= ~(SF_ENEMY | SF_CIVIL | SF_CLOSE) & 0xFF   # (49: no civil ship; 57)
     st.epilot = PILOT_NONE              # (RR_SIMVER 24) nobody in the TGT well
     st.plock = st.elock = 0
     st.far_timer = st.range = 0

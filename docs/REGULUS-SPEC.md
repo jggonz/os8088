@@ -12752,7 +12752,9 @@ jump from here: its time is the remaining distance's.
 spool); inside it, or within `JAM_T` of a hit, `DRIVE JAMMED`. Section 12's
 contact-lost rule still ends an encounter on its own. The numbers are
 tunables on purpose: ships and AI will be tuned so that escape is possible
-in some situations and not in others.
+in some situations and not in others. **Since `RR_SIMVER` 57 the long
+spool is refused too until the hostile has CLOSED to `ESCAPE_HU` once:
+THE INTERDICTION, 17.8.3.**
 
 ### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
 
@@ -13015,6 +13017,128 @@ end on a real run - the GAS CLOUD's drop-out, its talk and the tank
 filled by its answer, the TANKER docked and refuelled at 3x,
 the PIRATE killed for its fuel, DRIFT to RESULT and the slot ADRIFT - red
 with `nv_sdry` made `clc; ret`).
+
+### 17.8.3 THE INTERDICTION: no jumping away from a fight before it closes (`RR_SIMVER` 57, `RR_ABI` 158; normative: `rrnav.interdicted`, `drive_jammed`, `nav_tick`'s step 5, `fuel_set`; NAV's `nv_intd`, `nv_djam`)
+
+The owner (2026-12-11): *"If they are intercepted, and choose to fight
+or are not hailed, they need to be jammed from jumping until they are in
+engagement range (where the natural jam takes over). Otherwise they can
+just jump away from any engagement. If we have a ship or utility it would
+make sense to add the ability to jump through this jam."* And, asked
+whether a hail pins the player too: *"they should be jammed until
+engagement pre-fight too. Aka, a ship who interdicts them and hails them
+they shouldn't just be able to jump away from either. They either have to
+get in range then fly away (and thus be able to escape) or resolve the
+hail peacefully."* Until now an
+interceptor dropped the player about 10 km out (`ENEMY_HU`), and the
+escape rule above let the player spool the long spool (3 s) and leave
+before it was ever in range - every fight was optional.
+
+**The rule.** The player's drive is **INTERDICTED** while all of these
+hold:
+
+1. a HOSTILE ship is present - COMBAT, `SF_ENEMY` and not `SF_CIVIL`
+   (22.15.3), NAV's `NVF_CONTACT`;
+2. it has **never yet been inside `ESCAPE_HU`** (2.5 km) - the block's
+   flag **`SF_CLOSE`** (FLT's `flags` bit 20h, `FSF_CLOSE`) is clear;
+3. it is not **LEAVING** (`AI_FLEE`: paid off, cargo handed over, told
+   to go by `EVT_TALK` 2, or a runner). A **HOLDING** ship (`AI_HOLD`, a
+   hail) interdicts like any other: a hail left open or ignored frees
+   nobody;
+4. the run's class does not **SLIP** (below).
+
+Interdicted, J is refused with the jam's number and tone (`RF_JAMMED`,
+the grinding semitone) and its own words on the message line, **`DRIVE
+INTERDICTED`** (`rrnav.INTD_TEXT`; every refusal number under
+INTERCEPTED's note key 20h is taken, and it IS a jammed drive), and a
+spool under way is stopped the same way (a hail that turns into a fight
+while the player spools). The test is one with the jam's own
+(`rrnav.drive_jammed`, `nv_djam`): your PORTCULLIS on, the hostile inside
+`ESCAPE_HU`, or interdicted; the hit's `jam` timer stays J's alone, as
+before. The map's J (`RRSL_MJUMP`) is the cockpit's J and meets the same
+test.
+
+**`SF_CLOSE`** is set by NAV's tick, step 5, whenever it is in contact
+with the hostile inside `ESCAPE_HU` (FLT's `range` from its last tick),
+and is cleared by **every spawn** (`take_spawn`, `fl_spawn`: the newcomer
+has not closed) and **every despawn** (`despawn`, `fl_despawn`, NAV's
+`nv_depart`). Nothing else touches it. So the interdiction lifts for good,
+for that ship, the first tick it is in range - **where the natural jam
+takes over**: inside `ESCAPE_HU` the drive is `DRIVE JAMMED` as it always
+was, and if the player later opens the range past `ESCAPE_HU` again the
+long spool is theirs (the escape of 17.8, unchanged). It lifts too when
+the ship is destroyed or leaves (the despawn), turns to `AI_FLEE` (a hail
+resolved peacefully), or the
+player breaks contact by speed (section 12's contact-lost rule,
+`R_BREAK` for `BREAK_TICKS`: a sub-light escape, not a jump).
+
+**What it covers** - every hostile engagement, by one test on the AI
+state and the flag, never on where the ship came from:
+
+| spawn | interdicted? |
+|---|---|
+| a lane interception, no hail (`PARLEY` row not parleying, or a row that cannot) | yes, from the drop-out until it closes |
+| a lane interception that HAILS (`SPAWN_PARLEY`, `AI_HOLD`) | **yes, from the drop-out**, hail answered or not, until it closes - its hold stops inside `HOLD_HU` (2 km), so it closes as it comes to a stop, and from then the natural jam holds the talk; answered `fight`, or its patience out, before it arrived: still yes until it closes. Resolved peacefully - `leave` (paid, cargo handed over): lifted at once (`AI_FLEE`) |
+| the beacon's PIRATE (17.8.2) | as an interception (it is one) |
+| an ENCOUNTER's `SP_FIGHT`, and an `SP_HOLD` turned HOSTILE by standing (23.16.2.1) | yes |
+| an ENCOUNTER's `SP_HOLD` | as a hailing interceptor: yes until it closes or its talk ends in `leave` |
+| a mission step's fight (a KILL step's ship, an END MISSION's) | yes - it is one of the above spawns |
+| a CIVIL ship (`SP_CIVIL`, TRAFFIC, CONTACT) | never while civil (no COMBAT). **PROVOKED** into fighting (`SP_CIVFIGHT`, `SPAWN_FIGHTS`): yes until it closes; one that flees when provoked: no (`AI_FLEE`) |
+| a Skirmish | no NAV, no J: nothing to interdict |
+
+**A lane** is not an escape: it is taken from a GATE's dock, and the dock
+is offered only out of contact (17.10), so NAV's lane request needs no
+test of its own and has none.
+
+**THE BYPASS: the PILGRIM's runner's drive.** The class field **`slip`**
+(`rrship.CLASSES`, `SLIP_STD` 0; 1 on the **PILGRIM**, the cargo RUNNER,
+alone - `util_terms(...)['slip']` so a utility can join it later) lets the
+drive **jump through an interdiction**: J spools the LONG escape spool as
+any J in contact does (`ESCAPE_SPOOL` by the drive stat: 3 s on the
+PILGRIM), and any hit on the player restarts it (17.8's rule), so the cost
+is three seconds under fire with the interceptor closing - and inside
+`ESCAPE_HU` the natural jam still holds the PILGRIM as any hull. NAV knows
+the class through the NAV block's **`odds` byte, bit 6, `ODDS_SLIP`**
+(`NV_OSLIP` 40h), set with a run's tanks (`rrnav.fuel_set`, `nv_tanks`:
+`[RRST_SCEN + RRSN_PLAYER]` = `NV_CSLIP`, generated, the build asserting
+ONE class slips); the odds' fraction is bits 0-5 since (`ODDS_FRAC` 3Fh,
+`nv_zodds`' mask), the TRACKER bit 7 as before. Outside a run (SETUP's
+SYSTEM flights) no class slips. No utility does this yet: a new utility
+would append an item id past the five goods of 19.18.16, which moves no
+id but breaks `util_item(u) == STN_IU0 + u` (the station's and the
+guest's arithmetic) - the owner's call (17.8.3.1). No NEW RUN background
+starts in a PILGRIM, so none gains it; MOREL's kit is unchanged.
+
+**The PILGRIM's words** (SHIPS topic, `CLASS 4`): *"... ITS DRIVE JUMPS
+THROUGH AN INTERDICTION."* on the store's description.
+
+**Versions and bytes.** `RR_SIMVER` 57 (the flag is in the checksummed
+block; one recording moved, `pjump-fight-s7`, regenerated - its fight
+closes); `RR_ABI` 158 (`FSF_CLOSE`, the odds byte's bit 6 and mask). NAV
+(M2) **+75** bytes (`nv_djam`, `nv_intd`, step 5's set, `nv_tanks`' bit,
+the text and its 18-byte string; idle 876 -> 801); FLT, SCR and STN 0
+(FLT's and SCR's changes are constants in instructions they had).
+
+**Checks.** `t_regulus_navmod` (the module in unicorn against
+`rrnav.nav_tick`, every tick's blocks equal): an interception straight to
+the fight on both adapters, J at its drop-out refused INTERDICTED and the
+guest's line `DRIVE INTERDICTED`, flown to until it closes and J then the
+natural jam's; with `ODDS_SLIP` the long spool starting - **red arms**:
+the reference with `INTD_RULE` off, and the module with `nv_intd` made
+`clc; ret`, each part. `rrnav --selfcheck`'s INTERDICTION group (the rule
+in the model: a hostile at 10 km interdicts, a holder too, a leaver not,
+the slip passes, `SF_CLOSE` cleared by a spawn and a despawn).
+
+#### 17.8.3.1 Open, the owner's
+
+- **A hailer interdicts** (settled by the owner, 2026-12-11, quoted
+  above): first built with an `AI_HOLD` exemption - the request's literal
+  "choose to fight or are not hailed" - and withdrawn the same day.
+- **The bypass is a class trait, not a utility**, for the item-id reason
+  above; a utility (an "interdiction-proof drive", say) can be added as
+  `util_terms`' `slip` when the owner wants the id work.
+- **The PILGRIM, not the LANTERN.** The RUNNER by role; the LANTERN
+  ("an avoidance Kite") is the other candidate - a different `slip=1`.
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
@@ -26901,7 +27025,7 @@ reserved `spawn` (20.10), owed with its first mission.
 | the racks' refill | FLT `fl_reload`, `rrsim.reload` | **COMBAT** (was OBJECT) | refills beside a civil ship |
 | NAV's CONTACT, `NVF_CONTACT` | NAV `nv_tick` step 5, `rrnav.nav_tick` | **COMBAT** (was OBJECT) | no contact: every row below that reads it |
 | the interception's sting and the PIRATE HAIL raised | SCR `nv_hupd` (`NVF_CONTACT` rising) | COMBAT | none; a provocation raises them |
-| the escape spool and the drive's `ESCAPE_HU` refusal (J, the spool) | NAV `nv_t_area`, `nv_t_spool`, `nv_engage` | COMBAT | the short spool: you may jump past traffic |
+| the escape spool and the drive's `ESCAPE_HU` refusal (J, the spool), and the INTERDICTION (17.8.3, `nv_djam`) | NAV `nv_t_area`, `nv_t_spool`, `nv_engage` | COMBAT | the short spool: you may jump past traffic |
 | the overlay (NAV OFFLINE, `nv_eff`, its markers), the offer of here's action (dock, salvage) | NAV | COMBAT | the overlay and the offers work |
 | the selection's line | NAV FRAME | COMBAT | shown |
 | the map and the galaxy map (NAV OFFLINE in a fight) | SCR `nv_kmode` | COMBAT | open |

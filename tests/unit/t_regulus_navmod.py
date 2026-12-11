@@ -397,8 +397,49 @@ class Part(Exception):
     """The guest and the reference parted: (tick, what)."""
 
 
+def intd_probe(step, nv, h, ref, stats, box):
+    """(RR_SIMVER 57, REGULUS-SPEC 17.8.3) THE INTERDICTION, at the drop-out
+    of an interception straight to the fight: the drive charged, J - refused
+    DRIVE INTERDICTED (the guest's message line says so) unless the odds
+    byte's ODDS_SLIP (the PILGRIM) lets the long spool start; then the
+    interceptor flown to until it CLOSES (SF_CLOSE) and J again - the natural
+    jam's DRIVE JAMMED now, the interdiction over. Both sides tick through
+    `step`, so every block is compared as well."""
+    def has_hostile():
+        return S.SF_ENEMY & ref.flags and not ref.flags & S.SF_CIVIL
+    if not has_hostile() or ref.flags & S.SF_CLOSE or ref.ai in (S.AI_HOLD, S.AI_FLEE):
+        stats["intd unmet"] = stats.get("intd unmet", 0) + 1
+        return
+    step(0, N.CHARGE_T)
+    if ref.flags & S.SF_CLOSE or not has_hostile():
+        stats["intd unmet"] = stats.get("intd unmet", 0) + 1
+        return
+    slip = N.NavView(ref.nav).odds & N.ODDS_SLIP
+    step(0x2000, 1)
+    ev = box["ev"]
+    note = bytes(h.scene()[K["RRSI"] + K["RRSI_NOTET"]:K["RRSI"] + K["RRSI_NOTET"] + 20])
+    note = note.split(b"\0")[0].decode("ascii", "replace")
+    if slip:
+        if nv().mode == N.NM_SPOOL and nv().flags & N.NVF_LONG and not ev.refuse:
+            stats["slipped"] = stats.get("slipped", 0) + 1
+        return
+    if ev.refuse == N.RF_JAMMED and ev.intd and nv().mode == N.NM_AREA:
+        stats["interdicted"] = stats.get("interdicted", 0) + 1
+        if note == N.INTD_TEXT:
+            stats["intd note"] = stats.get("intd note", 0) + 1
+    n = 0
+    while n < 3000 and has_hostile() and not ref.flags & S.SF_CLOSE:
+        step(0x0001 if n & 64 else 0, 8)            # (a turn now and then: the
+        n += 8                                      # interceptor flies to us)
+    if has_hostile() and ref.flags & S.SF_CLOSE:
+        step(0x2000, 1)
+        ev = box["ev"]
+        if ev.refuse == N.RF_JAMMED and not ev.intd:
+            stats["closed, jammed"] = stats.get("closed, jammed", 0) + 1
+
+
 def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, odds=0,
-            odecide=False):
+            odecide=False, intd=False):
     """A fuzzed session, then a directed tail (Tab to a planet and a
     station, J, the arrival uninterrupted) -> None, or (tick, what
     differed). `fuel`: (jump, subspace) - the tanks counting (F1), so the
@@ -417,6 +458,7 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, 
             w = h.inp if h.inp is not None else inp
             gst = get_sim(h)
             out, ev = N.nav_tick(ref, SY, inp)
+            box["ev"] = ev
             if w != out:
                 raise Part(tick, "input %04X: NAV flies FLT by %04X, rrnav %04X"
                            % (inp, w, out))
@@ -532,6 +574,9 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, 
         while n < 1600 and not (nv().mode == N.NM_AREA and n > 8):
             step(0, 8)
             n += 8
+        if intd:                        # (RR_SIMVER 57, 17.8.3)
+            intd_probe(step, nv, h, ref, stats, box)
+            return None
         step(0, 40)
         if fuel is not None:            # (F2) a tank of 1 unit to the REFINERY
             for dest in (5, 3):         # (or HIGHDOCK): it runs dry on the way,
@@ -554,7 +599,15 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, 
                 step(0, 40)
         # THE HELD PLACE (23.4.3): last, so nothing above is moved - SHOALS
         # (a belt) arrived at, tried until the reference gets there (an
-        # interception on the way is the reference's too)
+        # interception on the way is the reference's too). Since RR_SIMVER
+        # 57 (17.8.3) a fight's interceptor INTERDICTS until it closes, so
+        # the ship is given the PILGRIM's drive (ODDS_SLIP, in both
+        # records) to spool out of one, as every ship could before
+        gst = get_sim(h)
+        for o in (ref.nav, gst.nav):
+            v = N.NavView(o)
+            v.odds = v.odds | N.ODDS_SLIP
+        put_sim(h, gst)
         for _ in range(4):
             if nv().here == 6 or nv().mode != N.NM_AREA:
                 break
@@ -766,7 +819,7 @@ def main():
     # RED ARM (12.7.12): the module ignoring the odds byte (nv_zodds' `jz .x`
     # made a jmp) must part from the reference at the odds' interception
     zo = bytes([0x8A, 0x0E]) + struct.pack("<H", K["RRST_NAV"] + S.nvb()["ODDS"]) \
-        + bytes([0x80, 0xE1, 0x7F, 0x74])
+        + bytes([0x80, 0xE1, 0x3F, 0x74])     # (and cl, 3Fh: RR_SIMVER 57)
     at = img.find(zo)
     check(at > 0 and img.count(zo) == 1, "nv_zodds' odds test is in rrnav.bin once",
           "the odds' red arm below would patch nothing")
@@ -788,6 +841,49 @@ def main():
         r = session(bytes(bad), "cga", 5, 600, dict(os_), odds=N.ODDS_TRACK, odecide=True)
         check(r is not None, "RED ARM: a module blind to a TRACKER parts from the reference",
               "20.16.1's tracker is untested")
+    # INTERDICTION (RR_SIMVER 57, REGULUS-SPEC 17.8.3): an interception
+    # straight to the fight, J at the drop-out - refused DRIVE INTERDICTED
+    # on both sides and on the guest's message line; the interceptor flown
+    # to until it CLOSES, and J then the natural jam's; and with the odds
+    # byte's ODDS_SLIP (the PILGRIM) the long spool starts instead. RED
+    # ARMS: the reference with no interdiction (INTD_RULE off) and the
+    # module with nv_intd made `clc; ret` must each part
+    ns = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    for m in (0, N.ODDS_SLIP):
+        for adapter in GEO:
+            r = session(img, adapter, 5, 300, ns, pwant=False, odds=m, intd=True)
+            check(r is None, "%s, odds %02Xh: the interdiction's session equal to rrnav "
+                  "(17.8.3)" % (adapter, m),
+                  "REGULUS-SPEC 17.8.3: parted at tick %s: %s" % r if r else "")
+    check(ns.get("interdicted", 0) == 2 and ns.get("intd note", 0) == 2
+          and ns.get("closed, jammed", 0) == 2 and ns.get("slipped", 0) == 2,
+          "17.8.3: J at an interception's drop-out INTERDICTED (the line DRIVE "
+          "INTERDICTED), J once it closed the natural jam, and the PILGRIM's slip "
+          "spooling (%r)" % {k: ns.get(k, 0) for k in ("interdicted", "intd note",
+                                                        "closed, jammed", "slipped",
+                                                        "intd unmet")},
+          "the interdiction was compared by none")
+    keep = N.INTD_RULE
+    N.INTD_RULE = False
+    try:
+        r = session(img, "cga", 5, 300, dict(ns), pwant=False, intd=True)
+    finally:
+        N.INTD_RULE = keep
+    check(r is not None, "RED ARM: the reference with no interdiction parts from the module",
+          "17.8.3's interdiction is untested")
+    ct = bytes([0xF6, 0x06]) + struct.pack("<H", K["RRST_NAV"] + S.nvb()["FLAGS"]) \
+        + bytes([N.NVF_CONTACT, 0x74])
+    cl = bytes([0xF6, 0x06]) + struct.pack("<H", S.offs_of("flags")) + bytes([S.SF_CLOSE, 0x75])
+    it = img.find(cl) - 7
+    check(it > 0 and img[it:it + 6] == ct and img.count(cl) == 1,
+          "nv_intd (its contact and FSF_CLOSE tests) is in rrnav.bin once",
+          "the interdiction's red arm below would patch nothing")
+    if it > 0:
+        bad = bytearray(img)
+        bad[it:it + 2] = b"\xF8\xC3"              # clc; ret
+        r = session(bytes(bad), "cga", 5, 300, dict(ns), pwant=False, intd=True)
+        check(r is not None, "RED ARM: a module that never interdicts parts from the reference",
+              "17.8.3's guest half is untested")
     # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
     # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
     # body FULL in contact - must part from the reference

@@ -421,15 +421,16 @@ nv_zone:
     ret
 
 ; nv_zodds - nv_zone, the danger under the fit's ODDS (RR_SIMVER 50,
-; REGULUS-SPEC 12.7.12; rrnav.odds_danger): AL x ([NVB_ODDS] & 7Fh) / 16,
+; REGULUS-SPEC 12.7.12; rrnav.odds_danger): AL x ([NVB_ODDS] & 3Fh) / 16,
 ; at most 255, a 0 there leaving it (no WARHORN, no HUSH); then (RR_SIMVER
 ; 56, 20.16.1) the byte's bit 7, A TRACKER on the hull: x5/4, at most 255.
+; (Bit 6, RR_SIMVER 57, is the PILGRIM's slip, 17.8.3: no factor.)
 ; AH, DL as nv_zone's. DS = STATE. Clobbers CX
 nv_zodds:
     call nv_zone
     mov ch, ah
     mov cl, [NV + NVB_ODDS]
-    and cl, 7Fh
+    and cl, 3Fh
     jz .t
     mul cl                      ; AX = the danger x m
     mov cl, 4

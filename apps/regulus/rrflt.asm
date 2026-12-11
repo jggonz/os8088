@@ -4678,7 +4678,7 @@ fl_tspawn:
     mov [FS_side], al
     mov [FS_ai], al                 ; FAI_APPROACH
     mov [FS_far_timer], ax
-    and byte [FS_flags], ~FSF_CIVIL & 0FFh
+    and byte [FS_flags], ~(FSF_CIVIL | FSF_CLOSE) & 0FFh ; (RR_SIMVER 57: not close)
     test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_CIVIL ; A CIVIL SHIP (RR_SIMVER
     jz .nv                          ; 49, REGULUS-SPEC 22.15): it cruises and
     mov byte [FS_ai], FAI_CIVIL     ; never fires first - no fight begun
@@ -4744,7 +4744,7 @@ fl_tspawn:
 
 ; fl_despawn - rrsim despawn(): no enemy and none of its slots. DS = STATE
 fl_despawn:
-    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL) & 0xFF
+    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL | FSF_CLOSE) & 0xFF
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
