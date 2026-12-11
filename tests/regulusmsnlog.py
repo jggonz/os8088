@@ -24,7 +24,18 @@ tools/rrmsn.py's log_rows:
   5. Esc: back to the galaxy map (where L came from); Esc: SYSTEM; M: the
      SYSTEM map - no POI marked `!` (slot 0's target abandoned); the log
      written again: M - its target POI's row starts with `!`, no other;
-  6. L on the system map, Esc: the system map again.
+     (2026-12-11) and DRAWS the galaxy map's target diamond round it: the
+     glass with the target and without it differ by those 8 points round
+     exactly one centre (nv_mtgt, nv_g_tgt);
+  6. L on the system map: slot 0 (in THIS system) reads `> VERB NODE: POI`
+     (its resolved POI's name, off STATE's own name table); Enter: the
+     SYSTEM map, not the galaxy map, its choice on that POI (nv_mwant ->
+     nv_mcho); L, Esc: the system map again.
+
+BREAK IT ON PURPOSE (2026-12-11's parts; a rebuilt SCR, no switch): nv_mtgt's
+`call nv_ltgt` made `stc`-less (no diamond) fails 5's ring; nv_klog's
+`cmp al, [es:RRST_RUN + RRRN_NODE]` against any other byte sends Enter to
+the galaxy map and fails 6; nv_lent's hint dropped fails 1's row.
 
 MSNLOGRED=1 is the red arm: slot 2's entry written with ML_SET 0 (free) -
 the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
@@ -105,8 +116,10 @@ def log_bytes(entries):
     return bytes(b)
 
 
-def want_rows(g, names, entries, hdr_type):
-    """rrmsn.log_rows' words for the entries, as the page puts them"""
+def want_rows(g, names, entries, hdr_type, hint=None):
+    """rrmsn.log_rows' words for the entries, as the page puts them; hint
+    {slot: POI name}: an entry IN THIS SYSTEM whose POI is known reads
+    `> VERB NODE: POI` (24.13, 2026-12-11)"""
     out = []
     for k in sorted(entries):
         e = entries[k]
@@ -115,7 +128,8 @@ def want_rows(g, names, entries, hdr_type):
         lanes = {MS.ML_INSYS: "IN SYSTEM", MS.ML_NOLIM: "-"}.get(e["lanes"], "%d LANES"
                                                                   % e["lanes"])
         out.append(["%-16s %s" % (nm, fac),
-                    "> %s %s" % (MS.TYPES[hdr_type[nm]][0], g["nodes"][e["tnode"]]["name"]),
+                    "> %s %s" % (MS.TYPES[hdr_type[nm]][0], g["nodes"][e["tnode"]]["name"])
+                    + (": %s" % hint[k] if hint and k in hint else ""),
                     "  %s  %d CR" % (lanes, e["pay"])])
     return out
 
@@ -217,6 +231,27 @@ def marks(m, p, gl, npoi):
     return out
 
 
+TGT = ((0, -4), (-2, -2), (2, -2), (-4, 0), (4, 0), (-2, 2), (2, 2), (0, 4))
+
+
+def lit(gl):
+    """the glass's lit pixels (any colour but black; Hercules off page 0)"""
+    gl.grab()
+    if gl.vram is not None:
+        return {(x, y) for y in range(gl.sh) for x in range(gl.sw)
+                if gl.vram[(y & 3) * 0x2000 + (y >> 2) * 90 + (x >> 3)] & (0x80 >> (x & 7))}
+    return {(x, y) for y in range(gl.sh) for x in range(gl.sw) if gl.px(x, y) != b"\0\0\0"}
+
+
+def poiname(m, p, i):
+    """POI i's name as nv_poiname reads it out of STATE's system record"""
+    sy = RG.state_read(m, p, K["RRST_SYS"], 16)
+    o = 16 + 16 * sy[3] + 8 * sy[4] + 16 * sy[5]
+    idx = RG.state_read(m, p, K["RRST_SYS"] + 16 + 16 * i + 14, 1)[0]
+    return bytes(RG.state_read(m, p, K["RRST_SYS"] + o + 8 * idx, 8)).split(b"\0")[0] \
+        .decode("latin-1").rstrip()
+
+
 ADAPTERS = ("os8088_5150_cga_gla", "os8088_5150_herc_gla", "os8088_xt_vga")
 
 
@@ -256,18 +291,20 @@ def one(machine):
         poke_log(m, p, ents, crate=True)
         types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSN_BYNAME.values()}
         gl = Glass(m, p)
+        hint = {0: poiname(m, p, tpoi)}
         # 1. L in flight
         NK.key(p, "KeyL", "L: the log page")
         p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the log page", 20.0)
         p.wait_ticks(10)
         shot(m, tag, "log-1")
-        keys = page(gl, tag, "L in flight", 2, want_rows(g, names, {0: e0, 2: e2}, types), 0)
+        keys = page(gl, tag, "L in flight", 2, want_rows(g, names, {0: e0, 2: e2}, types, hint),
+                    0)
         check(keys == "ENTER MAP  DEL ABANDON  ESC", "%s: the keys row %r" % (tag, keys))
         # 2. Down
         NK.key(p, "ArrowDown", "Down")
         p.wait_ticks(6)
         shot(m, tag, "log-2-down")
-        page(gl, tag, "Down", 2, want_rows(g, names, {0: e0, 2: e2}, types), 1)
+        page(gl, tag, "Down", 2, want_rows(g, names, {0: e0, 2: e2}, types, hint), 1)
         # 3. Enter: the galaxy map at the target, ringed
         NK.key(p, "Enter", "Enter: the galaxy map")
         p.wait_ticks(30)
@@ -318,6 +355,7 @@ def one(machine):
         p.wait_ticks(20)
         got = marks(m, p, gl, npoi)
         check(got == [], "%s: no target in this system: marked %r" % (tag, got))
+        a = lit(gl)
         NK.key(p, "Escape", "Esc: SYSTEM")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         poke_log(m, p, ents, crate=False)
@@ -328,11 +366,27 @@ def one(machine):
         got = marks(m, p, gl, npoi)
         check(got == [tpoi], "%s: the system map marks %r with `!` (want POI %d alone)"
               % (tag, got, tpoi))
-        # 6. L on the system map, Esc back
+        new = lit(gl) - a
+        cen = sorted({(x - dx, y - dy) for (x, y) in new for dx, dy in TGT
+                      if all((x - dx + ex, y - dy + ey) in new for ex, ey in TGT)})
+        check(len(cen) == 1, "%s: the target POI %d drawn with the target diamond: found round "
+              "%r (want one centre)" % (tag, tpoi, cen))
+        # 6. L on the system map: the in-system hint; Enter: the SYSTEM map at the POI
         NK.key(p, "KeyL", "L: the log page from the system map")
         p.wait_ticks(10)
         gl.grab()
         check(gl.row(0)[0].startswith("MISSIONS"), "%s: L on the system map: the page" % tag)
+        page(gl, tag, "L on the system map", 2, want_rows(g, names, ents, types, hint), 0)
+        NK.key(p, "Enter", "Enter: in this system, the system map")
+        p.wait_ticks(30)
+        shot(m, tag, "log-7-enter-here")
+        check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 0 and p.block()["mode"] == K["RRMO_MAP"]
+              and scr(m, p, r"mov \[nv_mcho\], al")[0] == tpoi,
+              "%s: Enter on an entry in this system: nv_gal %d, the choice %d (want the SYSTEM "
+              "map, 0, at POI %d)" % (tag, scr(m, p, r"mov byte \[nv_gal\], 1")[0],
+                                      scr(m, p, r"mov \[nv_mcho\], al")[0], tpoi))
+        NK.key(p, "KeyL", "L: the log page again")
+        p.wait_ticks(10)
         NK.key(p, "Escape", "Esc: back to the system map")
         p.wait_ticks(20)
         check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 0 and p.block()["mode"] == K["RRMO_MAP"],
@@ -350,8 +404,9 @@ def main():
         print("regulusmsnlog: %d FAILED" % len(FAILS))
         sys.exit(1)
     print("regulusmsnlog: OK - %s: the log page read back as rrmsn.log_rows, the selection "
-          "inverse, Enter at the target ringed, Del/Y abandoned and swept, `!` on the system "
-          "map" % ", ".join(m.split("_")[2] for m in machines))
+          "inverse, Enter at the target ringed, Del/Y abandoned and swept, `!` and the target "
+          "diamond on the system map, Enter in this system the system map at the POI"
+          % ", ".join(m.split("_")[2] for m in machines))
 
 
 if __name__ == "__main__":

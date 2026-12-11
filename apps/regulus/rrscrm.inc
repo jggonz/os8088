@@ -1,9 +1,10 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrscrm.inc - SCR's MISSIONS (REGULUS-SPEC 24.13, wave
 ; M3): THE LOG PAGE (mode MAP, nv_gal 2) - L from flight, the system map and
-; the galaxy map; Up/Down the selection, Enter the galaxy map at its target,
-; Del ABANDON? Y/N, Esc (L) back - and the MARKS: the system map's `!` on a
-; target POI (nv_mrow), the galaxy map's diamond round a target node
+; the galaxy map; Up/Down the selection, Enter the galaxy map at its target
+; (in its system the system map at its POI), Del ABANDON? Y/N, Esc (L) back -
+; and the MARKS: the system map's `!` on a target POI (nv_mrow) and its
+; diamond round it (nv_mtgt), the galaxy map's round a target node
 ; (nv_gnodes). tools/rrmsn.py's log_rows is the page's model. Included by
 ; rrscr.asm after rrmsnc.inc (MS_RAM: the names out of THE RUN'S RAM).
 ; Every row is one opaque put (nv_tline: ground and glyph in one pass, no
@@ -18,16 +19,19 @@ NV_LW       equ 40              ; a row's cells: inside the line mask's
 ; nv_ltgt - AH = a node, AL = a POI of its system (0FFh: the node alone), ES
 ; = STATE -> CF=1 a log entry's TARGET (24.13: ML_TNODE; in the system the
 ; RESOLVED ML_TPOI - a MISSION SITE's (24.4.5) a site record, whose POI is
-; the one live SK_MSN POI of it). Keeps all
+; the one live SK_MSN POI of it; a DOCK's "any station" (0FFh) every
+; STATION of it, 2026-12-11). Keeps all
 nv_ltgt:
     push bx
     push cx
+    push dx
     cmp al, 0FFh                ; (24.4.5) a live MISSION SITE (SK_MSN, not
     je .w                       ; SPENT): a step's place - a released one is
     push ax                     ; SPENT (ms_sfree), so the POI says it
     mov ah, 16
     mul ah
     xchg ax, bx
+    mov dl, [es:SYP + bx + 5]   ; (DL its kind: a station is any station's)
     cmp byte [es:SYP + bx + 9], SI_MSN
     pop ax
     je .y
@@ -45,7 +49,12 @@ nv_ltgt:
     jz .n
     test byte [es:bx + ML_STATE], MLS_SITE
     jnz .n
-    cmp [es:bx + ML_TPOI], al
+    mov dh, [es:bx + ML_TPOI]
+    cmp dh, al
+    je .y
+    cmp dh, 0FFh                ; (a DOCK at any station: a station is it)
+    jne .n
+    cmp dl, NVK_STATION
     je .y
 .n:
     add bx, ML_SIZE
@@ -55,8 +64,54 @@ nv_ltgt:
 .y:
     stc
 .x:
+    pop dx
     pop cx
     pop bx
+    ret
+
+; nv_ltpoi - ES:BX a log entry whose ML_TNODE is HERE's node (ES = STATE) ->
+; AL its place's POI (2026-12-11): the RESOLVED ML_TPOI; a MISSION SITE's
+; record's live SK_MSN POI; a DOCK's "any station" the system's first
+; STATION; 0FFh none (not resolved, ANY, no such POI). Clobbers AH CX DX SI
+nv_ltpoi:
+    mov al, 0FFh
+    mov dh, [es:bx + ML_STATE]
+    test dh, MLS_RES
+    jz .x
+    mov dl, [es:bx + ML_TPOI]
+    test dh, MLS_SITE
+    jnz .s
+    cmp dl, al
+    jne .r                      ; (a POI itself)
+.s:
+    xor cx, cx
+    mov si, SYP
+.l:
+    cmp cl, [es:SY + 3]
+    jae .x
+    test dh, MLS_SITE
+    jnz .ts
+    cmp byte [es:si + 5], NVK_STATION
+    je .h
+    jmp short .n
+.ts:
+    cmp byte [es:si + 5], NVK_NEBULA
+    jbe .n
+    cmp byte [es:si + 9], SI_MSN
+    jne .n
+    mov ah, [es:si + 11]
+    xor ah, SI_RT
+    cmp ah, dl
+    je .h
+.n:
+    add si, 16
+    inc cx
+    jmp short .l
+.h:
+    mov dl, cl
+.r:
+    mov al, dl
+.x:
     ret
 
 ; nv_lgo - AL = where Esc goes back to (0 the system map, 1 the galaxy's,
@@ -246,6 +301,23 @@ nv_lent:
     mov bx, [nv_le]
     mov al, [es:bx + ML_TNODE]
     call nv_gcatn
+    mov es, [rr_ctx + RRC_STATE] ; (2026-12-11) IN THIS SYSTEM: its POI
+    mov bx, [nv_le]
+    mov al, [es:bx + ML_TNODE]
+    cmp al, [es:RRST_RUN + RRRN_NODE]
+    jne .nh
+    call nv_ltpoi
+    cmp al, 0FFh
+    je .nh
+    push di
+    mov bl, al
+    call nv_poiname
+    pop di
+    mov si, nv_s_lat
+    call nv_gcats
+    mov si, nv_nbuf
+    call nv_gcats
+.nh:
     mov al, [nv_lr]
     inc ax
     call .row
@@ -328,11 +400,20 @@ nv_klog:
     mov byte [nv_lask], 1
     jmp nv_lkeys
 .ne:
-    cmp al, 13                  ; Enter: the galaxy map at the target
-    jne .mv
-    call .slot
-    call ms_ent
+    cmp al, 13                  ; Enter: the galaxy map at the target - in
+    jne .mv                     ; its system the SYSTEM map at its POI
+    call .slot                  ; (2026-12-11; unknown yet: the map's own
+    call ms_ent                 ; first choice)
     mov al, [es:bx + ML_TNODE]
+    cmp al, [es:RRST_RUN + RRRN_NODE]
+    jne .ng
+    call nv_ltpoi
+    inc ax
+    mov [nv_mwant], al
+    mov byte [nv_gal], 0
+    mov byte [nv_mst], 0
+    ret
+.ng:
     inc ax
     mov [nv_gwant], al
     mov byte [nv_gal], 1
@@ -402,3 +483,4 @@ nv_s_lin:   db 'IN SYSTEM', 0
 nv_s_lnol:  db '-', 0
 nv_s_lanes: db ' LANES', 0
 nv_s_lcr:   db ' CR', 0
+nv_s_lat:   db ': ', 0

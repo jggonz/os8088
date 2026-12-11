@@ -29834,6 +29834,27 @@ so a step on another node keeps its ordinal.
   The bits are those AT THE ASK: a lane's arrival asks (`ne_lane`) before
   `si_tick` sets HERE's bit, so the gate arrived through is still a
   candidate there (the step may wait at it).
+  *(2026-12-11, the owner: an in-system mission showed no `!` and its log
+  Enter went to the galaxy map.)* **A step on HERE's node is resolved AT
+  ONCE**: every run tick NAV's `ne_check` (before `si_tick` sets HERE's
+  bit) runs `ne_mhere`, which finds a log entry on `RRRN_NODE` neither
+  RESOLVED nor ANY nor FIRED - an in-system mission taken at a station,
+  the step after one done here, a step placed by NAV's own `ms_adv` - and
+  resolves it through `ne_mfind`/`ne_mres` with NO POI asked (`NE_I`
+  0FFh: it resolves and matches none; `NE_MPEND`, an armed step's slot,
+  kept), by the rule above and the bits of THAT tick. So the place is known
+  the first tick after the placement (STN's accept: the launch's tick)
+  rather than at the system's next arrival or departure - before, a step
+  placed in the system the player was in stayed an ordinal until they
+  jumped somewhere unvisited, which is when the `!` the owner once saw
+  appeared. The gate's exception stands: a lane's arrival sets the node and
+  asks in one routine (`ne_lane`), before any tick of the new node; with no
+  pool yet (`ne_pool` refusing) the next tick that has one resolves. Costs
+  NAV 71 bytes (`ne_mhere` 60, `ne_mfind`'s 0FFh test 5, the call and a
+  jump grown 6); no layout, record or tick of FLT moves (`RR_ABI`,
+  `RR_SIMVER` and the save unchanged). `t_regulus_msnmod`'s `mhere` holds
+  it to this rule on missions taken in-system over random bits (red: the
+  call doctored).
   `rrmsn.py` has no resolution of its own (it is a function of the visited
   bits at that moment); the rows hold the guest's against 23.5's rules.
 
@@ -30160,13 +30181,22 @@ page's opening clear) (`nv_tline`: no transparent text, no fill before it); the
 selection's three rows in the choice's roles (`NVC_SPAP` paper, `NVC_SINK`
 ink - the system map's, reversed on a 1bpp card too). **Up/Down** puts the
 two entries' six rows and nothing else; **Enter** opens the galaxy map with
-its selection on the entry's target node (`nv_gwant`); **Del** puts the
+its selection on the entry's target node (`nv_gwant`) - *(2026-12-11)* or,
+when that node is HERE's, the **SYSTEM map** with its choice on the
+target's POI (`nv_mwant`, read once by `nv_fmap`; `nv_ltpoi`: the
+RESOLVED `ML_TPOI`, a MISSION SITE's record's live `SK_MSN` POI, a DOCK's
+"any station" the system's first STATION; not known yet - ANY - the map's
+own first choice). Such an entry's `> VERB NODE` row reads
+`> VERB NODE: POI` (the same POI's name, `nv_poiname`; at most 2 + 7 + 1 +
+12 + 2 + 8 = 32 of the row's 40 cells); **Del** puts the
 keys row's question, **Y** ABANDONS (24.7: `ms_end`, the sweep, the
 recording LOST) and puts the page again, any other key puts the keys row
 back.
 
 **Marks**: the system map's list shows `!` in its first cell for a POI that
-is a log entry's RESOLVED, non-site `ML_TPOI` in this system, and for every
+is a log entry's RESOLVED, non-site `ML_TPOI` in this system, for every
+STATION of this system when an entry's DOCK is "any station" (`ML_TPOI`
+0FFh: STN's `st_mdock` takes any station of the node - 2026-12-11), and for every
 LIVE MISSION SITE (24.4.5: site byte `SK_MSN`, SPENT clear - only a log
 entry's step makes one and its release spends it) (HERE's `+` wins); the
 system map draws a mission site's POI as the site's diamond FILLED
@@ -30174,9 +30204,18 @@ system map draws a mission site's POI as the site's diamond FILLED
 where an ordinary site is the open ring in its kind's role - so it reads
 on a 1bpp card by SHAPE, not by colour, and a released one (SPENT) is the
 ordinary spent ring in `NVC_LAB`; `RR_ABI` 150; the galaxy map rings each target node (`ML_TNODE`) with the site's
-diamond (`nv_g_site`) at twice its size, in `NVC_HOT`. An unresolved
-place (an ordinal, ANY) and a DOCK's "any station" (`ML_TPOI` 0FFh) mark
-the node only.
+diamond (`nv_g_site`) at twice its size, in `NVC_HOT`. *(2026-12-11)* The
+system map DRAWS every POI the list marks `!` the same way: that diamond
+at twice its size (`nv_g_tgt`, radius 4: outside every POI marker, inside
+the choice's bracket, `nv_mtgt`) round the POI's own marker in
+`NVC_HOT` - a SHAPE, so it reads on all four adapters (a 1bpp card's one
+ink included), and a mission site keeps its filled diamond inside it. An
+unresolved place (an ordinal, ANY) marks the node only - and since
+24.4.4's amendment a place in HERE's system is unresolved only while it is
+ANY (or before the pool is read). SCR: 264 bytes (`nv_ltpoi` 86,
+`nv_ltgt`'s station test 19, `nv_mtgt` 41 and its table 17, `nv_fmap`'s
+call of it and `nv_mwant`'s read 19, the log's Enter 34 and its POI hint
+48 with its string) and a bss byte.
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 

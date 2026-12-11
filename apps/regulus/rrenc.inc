@@ -959,6 +959,7 @@ ne_check:
     mov word [FS_L + 7], NV_ARRIVE_HU
     mov word [FS_lrange], NV_LRANGE0
 .a:
+    call ne_mhere                   ; (24.4.4) a step HERE resolved at once
     mov bl, [NV + NVB_HERE]
     cmp bl, [NE_LAST]
     je .x
@@ -1324,6 +1325,8 @@ ne_mfind:
     pop cx
 .r:
     mov bl, [NE_I]
+    cmp bl, 0FFh                    ; (ne_mhere: resolving only, no POI asked)
+    je .n
     test byte [di + ML_STATE], MLS_ANY
     jnz .any
     test byte [di + ML_STATE], MLS_SITE
@@ -1359,6 +1362,43 @@ ne_mfind:
     cmp cl, ML_N
     jb .l
     stc
+    ret
+
+; ne_mhere - EVERY RUN TICK (ne_check, before si_tick sets HERE's bit): a
+; log entry whose step is on THIS node and not yet RESOLVED (24.4.4,
+; 2026-12-11) - an in-system mission taken here, the step after one done here
+; - resolved NOW by ne_mfind's own rule (ne_mres: the WHERE YOU HAVE BEEN bits
+; of this moment), so the log page and the system map know its POI while the
+; player is still in the system. A lane's arrival has asked already (ne_lane,
+; the node set and asked in one routine), so the gate arrived through is still
+; a candidate as before. NE_MPEND (an armed step's slot) kept. Clobbers AX BX
+; CX DX SI DI
+ne_mhere:
+    mov di, RN + RRRN_MLOG
+    mov cx, ML_N
+.l:
+    cmp byte [di + ML_SET], 0
+    je .n
+    mov al, [di + ML_TNODE]
+    cmp al, [RN + RRRN_NODE]
+    jne .n
+    test byte [di + ML_STATE], MLS_FIRED | MLS_ANY | MLS_RES
+    jz .r
+.n:
+    add di, ML_SIZE
+    loop .l
+    ret
+.r:
+    call ne_pool                    ; (none yet: the next tick asks again)
+    jc .x
+    push word [NE_MPEND]            ; (and NE_MPI)
+    mov byte [NE_I], 0FFh           ; (no POI: ne_mfind resolves, matches none)
+    push es
+    mov es, [NE_ESEG]
+    call ne_mfind
+    pop es
+    pop word [NE_MPEND]
+.x:
     ret
 
 ; ne_msp - BL = a POI of RRST_SYS -> ZF=1 a live MISSION SITE (24.4.5: a
