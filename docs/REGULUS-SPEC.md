@@ -15888,9 +15888,9 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
 ### 17.21.2 The size pass: NAV and SCR (2026-12-12)
 
 The Regulus size pass (RAM first; formats free to break). MEASURED
-(`make regulus`, image + bss): NAV 35,115 + 167 -> **33,785 + 167**
-(-1,330), SCR 31,151 + 2,825 -> **30,358 + 2,709** (-909); slots M2 35
--> 34 KB and M3 34 -> 33 KB. Interfaces and formats that changed:
+(`make regulus`, image + bss): NAV 35,115 + 167 -> **33,622 + 167**
+(-1,493), SCR 31,151 + 2,825 -> **30,295 + 2,709** (-972); slots M2 35
+-> 33 KB and M3 34 -> 33 KB. Interfaces and formats that changed:
 
 - **THE STATE ROWS** (`rrnavx.inc`): a second class of NAV export for a
   routine that reads and writes STATE alone, through ES, and nothing of
