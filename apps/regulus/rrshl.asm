@@ -2339,7 +2339,8 @@ SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
 ; save did before it, and no write: RRRNF_SAVE stands until the run's first
 ; save, the launch's, writes the slot. THE FLIGHT IS BEHIND IT (18.22.1):
 ; FLT and NAV set up before this frame, from no record - so NAV's jump tank
-; is made the record's (its CROWNS level: capacity and fuel, in the block
+; is made the record's (the class's tank at its CROWNS level, the record's
+; fuel - 27.5: EMPTY at the start, RESERVE CAN's 1 - in the block
 ; and in the segment's start state RRST_RSTART, no tick having moved it),
 ; and the link's RRSL_REFIT says the record is ahead of FLT: st_dock keeps
 ; it, LEAVE applies it (the perks' utilities, hull and flares, as a
@@ -2351,10 +2352,14 @@ sh_nset:
     call sh_mload
     call sh_nrun3
     mov es, [rr_ctx + RRC_STATE]
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL]  ; (sh_nperk's: full)
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]    ; (27.5) the capacity: the class's
+    and bx, 7                       ; tank at the CROWNS level (the fuel is
+    mov al, [nr_jcap + bx]          ; no longer the tank's: a run starts
+    RR_JTANK [es:RRST_RUN + RRRN_PERKS + 3] ; EMPTY)
     mov [es:RRST_NAV + FNV_JCAP], al
-    mov [es:RRST_NAV + FNV_JFUEL], al
     mov [es:RRST_RSTART + RRST_NAV + FNV_JCAP], al
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL]  ; (sh_nperk's: jstart)
+    mov [es:RRST_NAV + FNV_JFUEL], al
     mov [es:RRST_RSTART + RRST_NAV + FNV_JFUEL], al
     push es
     mov es, [rr_ctx + RRC_SCENE]
@@ -3930,6 +3935,7 @@ sh_sysrec:
     push ds
     pop es
     mov dx, [rr_ctx + RRC_STATE]
+    push di                         ; (27.7: the first part's record's byte 2)
     xor bl, bl                      ; the part
 .p:
     jcxz .x
@@ -3959,6 +3965,15 @@ sh_sysrec:
     pop cx
     jmp short .p
 .x:
+    pop bx                          ; (REGULUS-SPEC 27.7) the record's head
+    push es                         ; byte 2 the arrival's STRANDING facts
+    mov es, dx                      ; (NAV's RRLN_SFACT; RRST_SYS keeps the
+    mov al, [es:RRST_RUN + RRRN_LANE + RRLN_SFACT]  ; generator's 1)
+    pop es
+    or al, al                       ; (none made: the generator's)
+    jz .y
+    mov [bx + 4 + 2], al
+.y:
     ret
 
 ; sh_free - from sh_nn on, the first FLIGHTnn.RRC that is not there (a read

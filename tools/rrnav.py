@@ -252,10 +252,11 @@ FACTIONS = ['-'] + _F.WORDS[1:]
 
 def system_bytes(sy):
     """The record as the guest holds it -> bytes. Layout (plan 3.3):
-    head 16: 'RS', ver (STRANDING's facts byte in a run: rrship.strand_facts), npoi, nzone, nenc, light, danger, enc, 0, dw seed, name idx, 0...
+    head 16: 'RS', ver (1; an arrival's EVT_SYSREC carries STRANDING's facts
+    there instead - rrship.strand_facts, sy['sfacts']), npoi, nzone, nenc, light, danger, enc, 0, dw seed, name idx, 0...
     then POIs of 16, zones of 8, encounter tables of 16, names of 8."""
     import struct
-    b = bytearray(struct.pack('<2sBBBBBBBBHB3x', b'RS', sy.get('sfacts', 1), len(sy['pois']), len(sy['zones']),
+    b = bytearray(struct.pack('<2sBBBBBBBBHB3x', b'RS', 1, len(sy['pois']), len(sy['zones']),
                               len(sy['encs']), sy['light'], sy['danger'], sy['enc'], 0,
                               sy['seed'], 0))
     assert len(b) == SYS_HEAD

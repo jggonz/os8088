@@ -32073,13 +32073,17 @@ kern_mega: nothing of its own.
   `SF_UNVIS` 4 (a POI of the record not BEEN AT), and bits 4-7 the most
   units ONE station still has AND the bank buys at its price (the tier's
   level moved by the station's faction's standing; a station that would not
-  dock the player none), at most 15. It rides in the system record's head
-  byte 2 (written 1 by the generator and read by nothing before), so the
-  arrival's EVT_SYSREC carries the guest's facts to a replay exactly as
-  the stations' sold units in their byte 15 already did. `rrnav.stranded(nv,
-  facts)` is (F) and not (P) and not (A); `strand_test` restamps the byte
-  from the run when the host flight carries one (`rrgal.Run`'s `st.strand`)
-  and reads the record's otherwise (a replay).
+  dock the player none), at most 15. NAV keeps the ARRIVAL's in the lane
+  block's `RRLN_SFACT` (15, unsaved) and SHL's `sh_sysrec` writes it as the
+  arrival's EVT_SYSREC record's head byte 2 (written 1 by the generator and
+  read by nothing before): a replay reads what the guest did, as the
+  stations' sold units in their byte 15 already let it, while RRST_SYS
+  itself keeps the generator's 1 (so every row that compares RRST_SYS to a
+  generated record still may). `rrnav.stranded(nv, facts)` is (F) and not
+  (P) and not (A); `strand_test` makes the facts from the run when the host
+  flight carries one (`rrgal.Run`'s `st.strand`) and reads the arrived
+  record's (`sy['sfacts']`) otherwise (a replay); `rrnav.system_bytes`
+  writes 1 there whatever `sfacts` holds.
 - **The retest** (27.7's three triggers, folded into one): `nv_watch`, every
   tick after `si_tick`, tests again when the credits, the jump tank or the
   node's BEEN-AT word moved since the last tick - a DOCK's purchase, a
@@ -32114,10 +32118,10 @@ kern_mega: nothing of its own.
 
 | module (slot) | what | bytes |
 |---|---|---|
-| NAV (M2 33 -> **34 KB**) | `nv_t_lane0`'s cost by `llen` (NV_LCOST1/2); `nv_strand`, `nv_sfacts` (CMIN by `g_cost`, (P), (A) with the price and standing), `nv_watch`; `fu_stock`'s rule (DL bit 0 the first station, bit 1 home; `fu_sys` gone); `nv_fuel` in units; `rrgalg.inc`'s seventh draw, `g_frep` (G-F1, the relaxation, the path, the walk), `g_give`, `g_cost`, byte 15 from the flag; `rrsite.inc`'s forced cache; `sr_make`'s drop; `RR_JTANK` +1 a level | image 33,559 -> 34,525 (+966), bss +11 (`nv_wch`, `nv_sf*`) |
+| NAV (M2 33 -> **34 KB**) | `nv_t_lane0`'s cost by `llen` (NV_LCOST1/2); `nv_strand`, `nv_sfacts` (CMIN by `g_cost`, (P), (A) with the price and standing), `nv_watch`; `fu_stock`'s rule (DL bit 0 the first station, bit 1 home; `fu_sys` gone); `nv_fuel` in units; `rrgalg.inc`'s seventh draw, `g_frep` (G-F1, the relaxation, the path, the walk), `g_give`, `g_cost`, byte 15 from the flag; `rrsite.inc`'s forced cache; `sr_make`'s drop; `RR_JTANK` +1 a level | image 33,559 -> 34,530 (+971), bss +11 (`nv_wch`, `nv_sf*`) |
 | SCR (M3 29 KB, idle 733 -> 205) | `nv_gfuel` (each lane's cost, the fuel-cheapest keys from here, at the map's opening), `nv_gwayc` (the way line's first lane), `nv_gcost`, the top line, the gate page's cost (`nv_xlc`), `fu_stock`'s call, `sr_make` | image 26,778 -> 27,113 (+335), bss +193 (`nv_gcst` 128, `nv_gkey` 64, `nv_xlc`) |
 | STN (M4 58 KB) | `st_srec`'s stock (no tables), `st_shome` 1 first / 3 home's first, no jump fuel at no station, `st_hud`'s JLOW, `RR_JTANK`, `sr_make` | 58,836 -> 58,814 (-22) |
-| SHL (M1 48 KB) | the empty start (`RRSHP_JSTART`), RESERVE CAN's `RROP_JFUEL`; `nr_jcap` gone | image 35,644 -> 35,722 (+78) |
+| SHL (M1 48 KB) | the empty start (`RRSHP_JSTART`), RESERVE CAN's `RROP_JFUEL`; `sh_nset`'s NAV capacity the class's tank at the CROWNS level (`nr_jcap`, `RR_JTANK` - no longer the record's fuel, which is 0 now); `sh_sysrec`'s byte 2 the arrival's facts | image 35,644 -> 35,773 (+129) |
 | FLT | `FS_PJCAP` in units (emitted) | 0 |
 
 The launch claim 427 -> 428 KB (headroom 26 KB). **Versions**: `RR_SIMVER`

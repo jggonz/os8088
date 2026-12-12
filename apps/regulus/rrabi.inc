@@ -2709,6 +2709,11 @@ RRLN_SANCH      equ 8           ;   3 x (db a hidden site's id, 0FFh none; db
                                 ;   by them (si_tick)
 RRLN_SHERE      equ 14          ;   db HERE as si_tick last saw it (22.9: a
                                 ;   change is an arrival)
+RRLN_SFACT      equ 15          ;   db (RR_ABI 165, REGULUS-SPEC 27.7) the last
+                                ;   ARRIVAL's STRANDING facts (nv_sfacts):
+                                ;   SHL's EVT_SYSREC writes them as the
+                                ;   record's head byte 2, so a replay reads
+                                ;   what the guest did (RRST_SYS keeps 1)
 RRRN_STAGE      equ 1262        ; 512: the next system's record (G6)
 RRRN_WORK       equ 1774        ; 512: the galaxy generator's scratch
 RRRN_DSTAT      equ 2286        ; 48: a DERIVED stat block (RR_ABI 38,

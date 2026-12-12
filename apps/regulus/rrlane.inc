@@ -333,7 +333,8 @@ nv_larrive:
 .nr:
     mov al, [NV + NVB_LANE]     ; (27.7) STRANDED? the node arrived at, its
     mov ah, [NV + NVB_HERE]     ; gate counted as BEEN AT (HERE: si_tick
-    call nv_strand              ; marks it next tick)
+    call nv_strand              ; marks it next tick) - its facts kept for
+    mov [RN_LANE + RRLN_SFACT], al  ; F9's EVT_SYSREC (SHL's sh_sysrec)
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
@@ -393,22 +394,23 @@ nv_larrive:
 ; nv_strand - THE STRANDED TEST (REGULUS-SPEC 27.7; rrnav.stranded), a
 ; run's with the tanks counting: AL = the node, AH = a POI to count as BEEN
 ; AT (0FFh none) - the record STAMPED with the units the run has bought at
-; each station (fu_stamp, 19.18.10), STRANDING's facts byte made (nv_sfacts)
-; into the record's head byte 2 (so F9's EVT_SYSREC carries it and a replay
-; reads what the guest did), then (F) the tank short of the least lane out
-; AND NOT (P) a POI unvisited AND NOT (A) the units short buyable here now:
-; NVF_STRAND, by which SHL's next frame ends the run. Tested at a lane's
-; ARRIVAL and by nv_watch. Clobbers AX BX CX DX SI DI
+; each station (fu_stamp, 19.18.10), STRANDING's facts byte made (nv_sfacts:
+; AL on the way out - the arrival keeps it for F9's EVT_SYSREC, RRLN_SFACT,
+; so a replay reads what the guest did), then (F) the tank short of the
+; least lane out AND NOT (P) a POI unvisited AND NOT (A) the units short
+; buyable here now: NVF_STRAND, by which SHL's next frame ends the run.
+; Tested at a lane's ARRIVAL and by nv_watch. -> AL the facts (1 out of a
+; run's: the generator's byte). Clobbers AH BX CX DX SI DI
 nv_strand:
     test byte [NV + NVB_FLAGS], NVF_FUEL
-    jz .x
+    jz .o
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .x
+    jz .o
     push ax
     call fu_stamp
     pop ax
     call nv_sfacts
-    mov [SY + 2], al
+    push ax
     mov ah, al                  ; (F): jfuel < cmin
     and ah, 3
     sub ah, [NV + NVB_JFUEL]
@@ -421,6 +423,10 @@ nv_strand:
     jae .x
     or byte [NV + NVB_FLAGS], NVF_STRAND
 .x:
+    pop ax
+    ret
+.o:
+    mov al, 1
     ret
 
 ; nv_watch - THE RETEST (27.7), every tick after si_tick: a run's flight

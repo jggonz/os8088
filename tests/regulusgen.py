@@ -924,6 +924,28 @@ def intro_past(m, p):
     return n
 
 
+def run_tank(m, p, level=4):
+    """(REGULUS-SPEC 27.5) A run starts with the jump tank EMPTY and these
+    rows are about lanes, not fuel (regulus-fuel is): docked, before the
+    first flight, the CROWNS level `level` (run_perks[3]) and the tank full
+    at it - the record's RRSH_JFUEL, NAV's block and the segment's start
+    state's copy alike (sh_nset's places), so the black box's start holds
+    it and no lane of the run is refused for fuel"""
+    m.pause()
+    try:
+        sa = p.block()["segs"]["STATE"] << 4
+        run, o = sa + K["RRST_RUN"], S.nvb()
+        cls = m.read(sa + K["RRST_SCEN"] + K["RRSN_PLAYER"], 1)[0] & 7
+        cap = R.jtank_of(cls, level)
+        m.write(run + R.run3_at("run_perks") + 3, bytes([level]))
+        m.write(run + R.run3_at("run_ship") + K["RRSH_JFUEL"], bytes([cap]))
+        for nv in (sa + K["RRST_NAV"], sa + K["RRST_RSTART"] + K["RRST_NAV"]):
+            m.write(nv + o["JFUEL"], bytes([cap]))
+            m.write(nv + o["JCAP"], bytes([cap]))
+    finally:
+        m.run()
+
+
 def undock(m, p, tag):
     """NEW RUN starts DOCKED (RR_ABI 72): once its set-up is made, the
     STATION screen - Esc LEAVEs (the launch, the save on the way out: the
@@ -937,6 +959,7 @@ def undock(m, p, tag):
         return
     p.wait_ticks(4)
     intro_past(m, p)
+    run_tank(m, p)
     NK.key(p, "Escape", "LEAVE the home station")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
     try:
@@ -1104,7 +1127,9 @@ def f9_replay(m, p, tag, nn, want_rec, nv_now):
                                "lane's entry or arrival tick (18.25.4; %s: %s)"
                                % (type(e).__name__, e)), None
     parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
-    lanes = [e for e in evs if e[1] == S.EVT_LANE]
+    if len(parts) > 2 and len(want_rec) > 2:    # (REGULUS-SPEC 27.7) the event's
+        parts = parts[:2] + want_rec[2:3] + parts[3:]   # head byte 2 is the arrival's
+    lanes = [e for e in evs if e[1] == S.EVT_LANE]      # STRANDING facts, not the record's
     fnv = N.NavView(fin.nav) if fin else None
     hs = bytes(h["sysrec"] or b"")      # (a segment begun AFTER the arrival - the
     if not parts and hs[:len(want_rec)] == want_rec and not any(hs[len(want_rec):]):

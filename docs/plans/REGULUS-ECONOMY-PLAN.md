@@ -153,8 +153,8 @@ after the last wave, then `test-full` once.
       on its first lane: built here, not in B2).
 - [x] REGULUS.SAV v16; `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10,
       `GALVER` 4; every recording re-made.
-- [x] `make regulus`: NAV +966 image +11 bss (M2 33 -> 34 KB), SCR +335
-      +193 (M3 29 KB, idle 205), STN -22, SHL +78 (27.13's table).
+- [x] `make regulus`: NAV +971 image +11 bss (M2 33 -> 34 KB), SCR +335
+      +193 (M3 29 KB, idle 205), STN -22, SHL +129 (27.13's table).
 - Rows to name: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_gal`,
   `t_regulus_ship`, `t_regulus_talk`, `regulus-site-exact`,
   `regulus-gen-exact`, `regulus-hold-exact` (STN's REFUEL), `regulus-gal-exact`,

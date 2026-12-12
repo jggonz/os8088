@@ -1061,6 +1061,7 @@ def emit(outdir):
     L.append("nr_pstart: dw " + ", ".join(sref(start_words(k)) for k in range(S.PILOT_N)))
     L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
     L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
+    L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0: sh_nset's capacity)
     nf = []                             # (nofit: a perk's classes with no
     for i in S.PERK_IDS:                # free utility slot for it, a bit each)
         nf.append(sum(1 << c for c in range(S.CLASS_N)

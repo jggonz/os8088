@@ -3990,10 +3990,11 @@ def sys_stocks(sysb, home=False):
 
 
 # STRANDING'S FACTS (REGULUS-SPEC 27.7): what the STRANDED test reads of
-# the run beside the NAV block's tank, folded into ONE BYTE - the system
-# record's head byte 2 (`sfacts`; 1 as generated, read by nothing else) -
-# so a replay reads what the guest did, as the stations' sold units in
-# their POIs' byte 15 (record_sold) let it: bits 0-1 CMIN, the least lane
+# the run beside the NAV block's tank, folded into ONE BYTE - an arrival's
+# EVT_SYSREC carries it as the record's head byte 2 (`sfacts`; 1 as
+# generated; RRST_SYS itself keeps the 1, NAV's RRLN_SFACT the byte) - so
+# a replay reads what the guest did, as the stations' sold units in their
+# POIs' byte 15 (record_sold) let it: bits 0-1 CMIN, the least lane
 # cost out of the node (F); bit 2 SF_UNVIS, some POI of the system not BEEN
 # AT (P); bits 4-7 the most units ONE station still has AND the bank pays
 # for at its price (A), at most 15. NAV's nv_sfacts writes it at every test.
