@@ -7894,6 +7894,36 @@ and each of five table fields zeroed in the image parting a flight;
 their old fights no longer landed the hit their red arms need).
 
 
+## Combat by tier, wave A2: the tier scale and a first balance (`RR_SIMVER` 62, 2026-12-12)
+
+**The story.** About a minute early, about today's mid-game, harder at the
+end. The tier rule - a formula since RR_SIMVER 23 - became a table, first
+holding the formula's own numbers (nothing replayed differently) and then
+the measured rows: enemies at 40-62% of their hull in the first three
+tiers, 110-130% mid, 300-340% in the last columns before REGULUS and 240%
+at tier 7, where the end fights' giant hulls already live.
+
+**Measured, against the targets** (human seconds at the provisional
+`HUMAN_K`): early fights 158 -> **60** (target 45-75); mid 222 -> **174**
+(105-210); late 92 -> **151** (180-300, a miss); the end 249 -> **325**
+(240-360). Parking now loses: 37% early, all of them mid, 81% late, and at
+the end the parked ship wins 14% where the fighting one wins 92%.
+
+**What the table cannot do, and why it was reported rather than forced.**
+One row a tier scales every class alike, and a band's long tail is its
+heavy hulls - a frigate is a five-minute fight where a lantern is one -
+so MID's and LATE's 90th percentiles stay over. Halving the gap would take
+the heavy hulls' own rows (measured: at 75% the tails come inside), which
+is a change to the ship table and the owner's to make. LATE's median is
+held down by the self-aiming SCEPTRE in the measuring fit and by runners
+that escape on a clock the hull does not set. And one runner (a MAGPIE)
+is never killed and never gets away. All four are in REGULUS-SPEC 26.10.
+
+**Tested**: `regulus-ttk` (the medians and tails that meet, a red arm with
+the old formula), `regulus-ait-exact` (FLT's `fs_tscale` and a red arm),
+the recordings re-made and three re-seeded.
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

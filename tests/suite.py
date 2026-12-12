@@ -4359,9 +4359,9 @@ SOAK = [
         "fight jumping at once, one that fought held. Red arm: fd_flee's "
         "ESCAPE_HU compare made against 0 must part a chase",
         needs=("nasm", "unicorn")),
-    # (2026-12-11, wave A1: measured 82 s wall / 240 CPU s on a 4-core box -
+    # (2026-12-12, wave A2: measured 106 s wall on a 4-core box at load ~1 -
     # the arms' fights run on four processes; A0's alone was 34 s)
-    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 82.0,
+    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 106.0,
         "REGULUS-SPEC 26.5: tools/rrsim.py's TIME TO KILL measure (`ttk`) "
         "measures what it says: new_state from a SHIP RECORD flies "
         "rrship.derive_ship's stat block and utilities for every band's "
@@ -4369,8 +4369,11 @@ SOAK = [
         "player at 0, JOUST at its top speed, PASSIVE never fires; and the "
         "check's red arm - under today's AI (AIT_RULE off) the exploit rule "
         "FAILS at MID, LATE and END, so the check can see parking; with the "
-        "AI tier table on (RR_SIMVER 61) it HOLDS at MID and END, and the MID "
-        "tiers' rows read as today's fail MID alone"),
+        "AI tier table on (RR_SIMVER 61) it HOLDS at MID, LATE and END, and "
+        "the MID tiers' rows read as today's fail MID alone; the TIER SCALE "
+        "(RR_SIMVER 62) puts EARLY's and END's median and 90th and MID's "
+        "median inside the acceptance table, and the old formula's rows "
+        "fail EARLY"),
     Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 10.0,
         "REGULUS-SPEC 26.2-26.4 (RR_SIMVER 61): COMBAT BY TIER in the "
         "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
@@ -4380,9 +4383,10 @@ SOAK = [
         "and its leak, the commitment, TURN AND FIGHT, the flee line and "
         "EVADE behind the resolve, BORESIGHT, STRAFE and STANDOFF, the "
         "lateral lead, the tier's cone and missile chance, each seen in the "
-        "reference; fs_ait is rrsim.AIT. Red arms: fs_ait's resolve, "
-        "commit_t, turnback, park_t and lead zeroed in the image each part "
-        "a flight",
+        "reference; fs_ait is rrsim.AIT and fs_tscale rrsim.TIER_SCALE. Red "
+        "arms: fs_ait's resolve, commit_t, turnback, park_t and lead zeroed "
+        "in the image each part a flight, and fs_tscale's hull rows made the "
+        "old formula's part them",
         needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "

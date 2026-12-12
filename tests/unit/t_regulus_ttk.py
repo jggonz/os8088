@@ -14,8 +14,10 @@ combat balance is read off, so this row holds the instrument itself:
   * the POLICIES do what they say: PARK holds the player's speed at 0
     (after the brake), JOUST at its top speed, PASSIVE never fires (the
     enemy's hull and shield untouched);
-  * THE GREEN ARM (wave A1, RR_SIMVER 61): with the AI tier table on,
-    the exploit rule HOLDS at MID and END, pooled and class by class; and
+  * THE GREEN ARM (wave A1, RR_SIMVER 61; A2, 62): with the AI tier table
+    on, the exploit rule HOLDS at MID, LATE and END, pooled and class by
+    class; the tier scale puts EARLY's and END's median and 90th and MID's
+    median inside the acceptance table (at the provisional HUMAN_K); and
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
@@ -38,8 +40,12 @@ import rrsim as S                                           # noqa: E402
 
 SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
-GREEN_BANDS = ["MID", "END"]        # (A1: LATE's SCEPTRE ends a fight before
-                                    # the park answer can - A2's tier scale)
+GREEN_BANDS = ["MID", "LATE", "END"]     # (A1 held MID and END; A2's tier
+                                    # scale lengthened LATE's fights enough)
+# (wave A2, RR_SIMVER 62) the time targets each band MEETS today, in human
+# seconds (26.10): EARLY's and END's median and 90th, MID's median - MID's
+# 90th and LATE's are the misses reported to the owner (26.10)
+MEETS = {"EARLY": ("med", "p90"), "MID": ("med",), "END": ("med", "p90")}
 
 
 def fly(fit, row, prof, tier, seed, policy, n):
@@ -125,12 +131,36 @@ def main():
               "nothing")
     # --- THE GREEN ARM (wave A1, RR_SIMVER 61): with the AI tier table on,
     # parking no longer beats engaging - pooled and class by class
-    green = S.ttk_run(SEEDS, GREEN_BANDS, ("ENGAGE", "PARK"))
+    green = S.ttk_run(SEEDS, ["EARLY"] + GREEN_BANDS, ("ENGAGE", "PARK"))
+    g = S._ttk_key_band(green)
+    for band, what in sorted(MEETS.items()):
+        e = S.ttk_summary(g[(band, "ENGAGE")])
+        tg = S.TTK_TARGET[band]
+        med, p90 = e["med"] * S.HUMAN_K, e["p90"] * S.HUMAN_K
+        if "med" in what:
+            check(tg["med"][0] <= med <= tg["med"][1], "%s: the ENGAGE median %.0f human s is in "
+                  "%d-%d (the tier scale, 26.10)" % (band, med, tg["med"][0], tg["med"][1]),
+                  "REGULUS-SPEC 26.5's acceptance table: a minute early, today's mid, harder late")
+        if "p90" in what:
+            check(p90 <= tg["p90"], "%s: the ENGAGE 90th %.0f human s within %d" % (
+                band, p90, tg["p90"]))
     for band in GREEN_BANDS:
         fails = S.ttk_exploit(band, green)
         check(not fails, "the AI tier table on: parking does not beat engaging at %s (%s)" % (
             band, fails[0] if fails else "every class"),
             "REGULUS-SPEC 26.3-26.4: a higher tier turns to fight and answers a parked ship")
+    # RED ARM (A2): the tier rule's old formula in place of the table - the
+    # early fights are long again and EARLY's median leaves its range
+    keep_ts = S.TIER_SCALE
+    S.TIER_SCALE = S.TIER_SCALE_FORMULA
+    try:
+        old = S.ttk_run(SEEDS, ["EARLY"], ("ENGAGE",))
+    finally:
+        S.TIER_SCALE = keep_ts
+    med = S.ttk_summary(S._ttk_key_band(old)[("EARLY", "ENGAGE")])["med"] * S.HUMAN_K
+    check(med > S.TTK_TARGET["EARLY"]["med"][1], "RED ARM: the old tier formula's EARLY median "
+          "%.0f human s is over %d" % (med, S.TTK_TARGET["EARLY"]["med"][1]),
+          "if not, the time targets are met by something other than the table")
     # --- and a row zeroed for ONE band fails that band alone (26.5)
     S.AIT_OFF = (3, 4)
     try:

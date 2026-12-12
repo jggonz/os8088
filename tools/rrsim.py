@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 61          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 62          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -587,6 +587,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    answers (BORESIGHT, STRAFE, STANDOFF), the
                         #    tier's fire cone, missile chance and the
                         #    bolt's LATERAL lead on the player's held turn
+                        # 62: THE TIER SCALE (REGULUS-SPEC 26.6, 26.10, wave
+                        #    A2): enemy_tier is TIER_SCALE's row (FLT's
+                        #    fs_tscale), tier 0 a row too; hull and shield
+                        #    40/50/62/110/130/300/340/240% by tier
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1400,8 +1404,16 @@ SPAWN_FMASK = (1 << SPAWN_TSH) - 1
 # These first rows ARE the formula RR_SIMVER 23-61 computed - v + (v x
 # tier) >> 3 is v x (64 + 8 tier) >> 6, d + (d x tier) >> 4 is d x (64 +
 # 4 tier) >> 6, armour + 8 tier - byte for byte.
+# RR_SIMVER 62 (wave A2, the first rebalance, measured by `ttk`, 26.10): the
+# hull and shield percentages 40 50 62 | 110 130 | 300 340 240 - the early
+# cut buys the minute, the last columns before REGULUS the hardest fights
+# (tier 7 shared with the END fights' big hulls, so it is held lower); the
+# damage and armour rows are the formula's, unchanged.
 TS_FIELDS = ('hull', 'shield', 'dmg', 'armour')
-TIER_SCALE = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
+TIER_SCALE_FORMULA = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
+TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
+TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, 64 + 4 * t, 8 * t)
+              for t, p in enumerate(TS_HULL_PCT)]
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
 
@@ -1866,9 +1878,10 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         d = dict(d)                             # ENEMY_TIERS replace, before
         d['w'] = rrship.enemy_trecs(ship, tier)     # the tier rule
         C(mem=30, alu=20)
-    if LAYOUT == 22:                    # THE TIER RULE (RR_SIMVER 23, 19.9;
-        d = enemy_tier(d, tier)         # 62: a table, tier 0 a row too)
-        C(mem=12, alu=16, mul=6)
+    d = enemy_tier(d, tier)             # THE TIER RULE (RR_SIMVER 23, 19.9;
+                                        # 62: a table, tier 0 a row too, in
+                                        # either layout)
+    C(mem=12, alu=16, mul=6)
     set_stat(st.estat, d)
     set_prof(st.prof, PROFILES[profile])
     es = st.estat
@@ -5422,7 +5435,7 @@ def flee_selfcheck():
     if flees != [2] or pr['flee_shift'] != 2:
         bad.append('flee: the profiles that flee %r, the raider\'s flee_shift %d (want [2], 2: '
                    'a quarter)' % (flees, pr['flee_shift']))
-    hm = ENEMY_SHIPS['raider']['hull_max']
+    hm = _runner(9000, 1).estat.hull_max    # (62: the tier-0 row's hull)
     for hull, want in ((hm >> 1, False), ((hm >> 1) - 1, False), (hm >> 2, False),
                        ((hm >> 2) - 1, True), (1, True)):
         st = _runner(9000, hull, AI_APPROACH)     # (outside: its first decision counts)
@@ -5634,9 +5647,10 @@ def layout_selfcheck(n=1200):
                                                     want['armour'], want['hull_max'],
                                                     [w['dmg'] for w in want['w']]):
                 bad.append('the tier rule at tier %d' % tier)
-            if tier == 0 and t.estat.hull_max != ENEMY_SHIPS['gunship']['hull_max']:
-                bad.append('tier 0 is not the table')
-            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (487, 56):
+            if tier == 0 and t.estat.hull_max != (ENEMY_SHIPS['gunship']['hull_max']
+                                                  * TIER_SCALE[0][0]) >> 6:
+                bad.append('tier 0 is not TIER_SCALE\'s row 0')    # (62: a row too)
+            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (625, 56):
                 bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
         # THE PLAYER IS A CLASS (RR_SIMVER 23): CORSAIR is today's fighter
         # but its armour; WREN its own
@@ -5715,8 +5729,8 @@ def layout_selfcheck(n=1200):
             bad.append('the kill pod displaced a standing pod')
         # RED ARM: a fight with WEAPONS routing from tick 5 parts from the
         # same inputs at BALANCED (the routing reaches the tick)
-        f0 = new_state('fighter', 'gunship', 5)
-        fw, f = [], f0.copy()
+        f0 = new_state('fighter', 'gunship.t4', 5)     # (62: tier 0's gunship is
+        fw, f = [], f0.copy()                           # dead before it tells)
         for _ in range(1500):
             if f.result:
                 break

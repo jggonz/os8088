@@ -128,6 +128,9 @@ def main():
     check(img[L["fs_ait"]:L["fs_ait"] + 8 * len(S.AIT)] == bytes(v for r in S.AIT for v in r),
           "FLT's fs_ait is rrsim.AIT, %d bytes" % (8 * len(S.AIT)),
           "REGULUS-SPEC 26.2: the table is emitted, never typed twice")
+    check(img[L["fs_tscale"]:L["fs_tscale"] + 4 * len(S.TIER_SCALE)]
+          == bytes(v for r in S.TIER_SCALE for v in r),
+          "FLT's fs_tscale is rrsim.TIER_SCALE (wave A2, 26.6)")
     seen = Seen()
     for case in CASES:
         b, st = flight(img, L, case, seen)
@@ -160,6 +163,15 @@ def main():
         check(parted, "RED ARM: fs_ait's %s zeroed in the image parts %d of %d flights (%s)"
               % (field, len(parted), len(cases), what),
               "if not, %s is checked by nothing" % what)
+    # RED ARM (A2): fs_tscale's hull scale of every tier made the formula's -
+    # the spawn's hull is the table's, so the flights part
+    red = bytearray(img)
+    for t, row in enumerate(S.TIER_SCALE_FORMULA):
+        red[L["fs_tscale"] + 4 * t] = row[0]
+    parted = [c for c in CASES if flight(bytes(red), L, c)[0] is not None]
+    check(len(parted) >= len(CASES) - 2, "RED ARM: fs_tscale's hull rows doctored to the old "
+          "formula part %d of %d flights (the TIER SCALE)" % (len(parted), len(CASES)),
+          "if not, the tier scale is checked by nothing")
     print("t_regulus_ait: %.0f s" % (time.time() - t0))
     done("t_regulus_ait")
 

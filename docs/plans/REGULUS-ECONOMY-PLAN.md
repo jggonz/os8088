@@ -105,16 +105,20 @@ after the last wave, then `test-full` once.
   `regulus-mission-flown` (the end fights), `t_regulus_budget`,
   `regulusmega`.
 
-## Wave A2 - the tier scale and the first balance
+## Wave A2 - the tier scale and the first balance - BUILT 2026-12-12 (`RR_SIMVER` 62)
 
-- [ ] `TIER_SCALE` (8 x 4 bytes) replaces `enemy_tier`'s formula; the
+- [x] `TIER_SCALE` (8 x 4 bytes) replaces `enemy_tier`'s formula; the
       formula's numbers are its first rows (a no-change commit), then the
-      proposed rows (26.6).
-- [ ] `ttk --check` meets `TTK_TARGET` in every band (EARLY 45-75 s
-      human, MID 105-210, LATE 180-300, END 240-360), or the numbers that
-      cannot are reported to the owner with the table.
-- [ ] 26.7's other levers tried on the host only where a band misses.
-- Rows to name: `t_regulus_sim`, `regulusflight`.
+      measured rows (26.10: hull and shield 40/50/62/110/130/300/340/240%).
+- [ ] `ttk --check` meets `TTK_TARGET` in every band - **EARLY and END
+      meet it; MID's median does; MID's 90th and LATE do not**, and those
+      numbers are reported to the owner with the table (26.10).
+- [x] 26.7's other levers tried on the host only where a band misses: the
+      heavy hulls at 75% (MID's 90th 303, LATE's 323); more hull at LATE
+      (the 90th outruns the median) - 26.10.
+- Rows to name: `t_regulus_sim`, `regulus-ttk`, `regulus-ait-exact`,
+  `regulus-flee-exact`, `regulusflight`, `regulusframe`,
+  `regulus-mission-flown`, `t_regulus_budget`, `regulusmega`.
 
 ## Wave B0 - the fuel model on the host
 

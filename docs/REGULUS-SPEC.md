@@ -31312,11 +31312,14 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 
 ---
 
-## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (waves A0 and A1 BUILT - the measure and the AI tier table, `RR_SIMVER` 61, `RR_ABI` 165; A2 PLANNED; normative: `tools/rrsim.py` `ttk`, `decide`, `AIT`)
+## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (waves A0-A2 BUILT - the measure, the AI tier table and the tier scale, `RR_SIMVER` 62, `RR_ABI` 165; normative: `tools/rrsim.py` `ttk`, `decide`, `AIT`, `TIER_SCALE`)
 
 **Status: A0 BUILT (2026-12-11): the measure (26.5) and its baseline
 (26.1.1). A1 BUILT (2026-12-12): the AI tier table, pressure, commitment,
-turn-and-fight and the park answers (26.2-26.4, 26.9). A2-A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
+turn-and-fight and the park answers (26.2-26.4, 26.9). A2 BUILT
+(2026-12-12): the tier scale and the first rebalance (26.6, 26.10) - EARLY
+and END meet the acceptance table, MID's median does, MID's 90th and LATE
+do not (reported, 26.10). A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31571,7 +31574,9 @@ emulator row.
 | `lead` | 0 | 0 | 0 | 0 | 1 | 1 | 1 | 1 | 0 |
 | `msl_add` | 0 | 0 | 0 | 8 | 8 | 16 | 24 | 32 | 0 |
 
-`PRESS_DECAY` 1, `PARK_SH` 3. **`TIER_SCALE`** replaces `enemy_tier`'s
+`PRESS_DECAY` 1, `PARK_SH` 3 (as built: `PRESS_DECAY` 1 every fourth
+decision, 26.9). **`TIER_SCALE`** (BUILT, wave A2: 26.10's rows)
+replaces `enemy_tier`'s
 formula with a table (8 x 4 bytes, **32 bytes** of FLT): hull and shield
 %, damage %, armour - today's and *proposed*:
 
@@ -31714,6 +31719,87 @@ WREN dies in its first fight now); `regulusframe`'s `jam` poke presses the
 raider past its tier's resolve too. New rows: `regulus-ait-exact` (FLT
 equal to rrsim every tick over fourteen ttk fights, five red arms in
 `fs_ait`) and `regulus-ttk`'s green arm.
+
+### 26.10 AS BUILT: wave A2 - the tier scale and the first rebalance (`RR_SIMVER` 62, 2026-12-12)
+
+**The table.** `rrsim.TIER_SCALE`, a row a tier: hull's and shield's scale
+/64, a mount's damage scale /64, the armour added (`TS_FIELDS`), emitted as
+FLT's `fs_tscale` (32 bytes); `fl_tier` applies the row at EVERY spawn,
+tier 0 too (in either layout). It landed in two commits: first the rows
+equal to the formula (`TIER_SCALE_FORMULA`: v x (64 + 8t) >> 6 is v + (v x
+t) >> 3; d x (64 + 4t) >> 6 is d + (d x t) >> 4) - every recording
+replayed unchanged, `RR_SIMVER` 61 kept, FLT +28 bytes - then the
+rebalance. FLT `rrflt.bin` **24,623** (A1 24,595; A0 23,928: +695 over the
+two waves), slot W1 25 KB (idle 461).
+
+**The rows** (`TS_HULL_PCT`, hull and shield alike; damage and armour the
+formula's, unchanged):
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| hull/shield %, RR_SIMVER 61 | 100 | 112 | 125 | 137 | 150 | 162 | 175 | 187 |
+| hull/shield %, 26.6's proposal | 60 | 70 | 85 | 110 | 130 | 150 | 175 | 200 |
+| **hull/shield %, as built** | **40** | **50** | **62** | **110** | **130** | **300** | **340** | **240** |
+| the scale byte /64 | 26 | 32 | 40 | 70 | 83 | 192 | 218 | 154 |
+
+Why they moved from the proposal (each measured, `ttk` 6 seeds a cell):
+the proposal's early rows left EARLY at 86 human seconds (target 45-75);
+40/50/62% put it at 58. The proposal's late rows barely moved LATE (87 s;
+RR_SIMVER 61 already flew 162-187% there) - the SCEPTRE fit ends a light
+ship in under a minute; 300/340% doubles it. Tier 7 is shared with the END
+fights, whose hulls are the biggest flying (warden, frigate, bigbox): 250%
+put END at 337 s and its 90th at 432, so 240%.
+
+**Measured** (`rrsim.py ttk --seeds 12`, the band table, ENGAGE's median /
+90th in HUMAN seconds at the provisional `HUMAN_K` 1.6, then PARK's and
+ENGAGE's LOST share):
+
+| band | target median / 90th | A0 (RR_SIMVER 60) | A1 (61) | **A2 (62)** | PARK lost % (60 / 61 / 62) | ENGAGE lost % (60 / 61 / 62) |
+|---|---|---|---|---|---|---|
+| EARLY | 45-75 / 110 | 158 / 248 | 151 / 254 | **60 / 107 MEETS** | 9 / 49 / 37 | 0 / 8 / 2 |
+| MID | 105-210 / 280 | 222 / 408 | 209 / 408 | **174 / 347** (median meets) | 46 / 100 / 100 | 4 / 15 / 12 |
+| LATE | 180-300 / 380 | 92 / 269 | 84 / 269 | **151 / 430** | 11 / 60 / 81 | 0 / 7 / 15 |
+| END | 240-360 / 450 | 249 / 321 | 248 / 319 | **325 / 413 MEETS** | 4 / 43 / 43 | 0 / 7 / 8 |
+
+The TTD floors hold everywhere (a PASSIVE player is killed inside 445 s in
+14-45% of fights; the median is the cap). **The exploit rule holds at MID,
+LATE and END**, pooled and class by class.
+
+**What cannot be met by this table, reported to the owner** (26.5: "or
+the numbers that cannot are reported"):
+
+1. **MID's and LATE's 90th percentile.** A band's spread is its CLASS
+   mix, which one row a tier scales alike: the heavy hulls (gunship,
+   frigate, atlas, bigbox, warden: profile 1) take 300-500 human seconds
+   where the light ones take 60-150. Measured lever (host only, not
+   built): those five hulls' hull and shield at 75% put MID's 90th at 303
+   and LATE's at 323 (inside 380), with END's median 241 (just inside) -
+   a change to `rrsim.ENEMY_SHIPS` / `rrship.ENEMY_FITS`, for the owner.
+2. **LATE's median** (151 against 180-300): the light classes die to the
+   self-aiming SCEPTRE, and the runners (profile 2) escape at a time the
+   hull does not set; more hull past 340% buys the 90th faster than the
+   median (at 340/390/250: median 166, 90th 470). Levers: the LATE fit
+   (a SCEPTRE is a wreck's prize, not every late ship's), the runners'
+   jump time (`jump_t`), or the light classes' rows.
+3. **A runner nothing ends**: `magpie` flown by profile 2 against the
+   CORSAIR at MID and LATE never dies and never jumps (6 of 6 TIMEOUTS) -
+   held inside ESCAPE_HU by 17.8.4 and out-turning the bot. A play-test
+   question for the owner (the bot is not a person).
+4. **`HUMAN_K` is still the provisional 1.6**: every human column above
+   moves with it; the fit waits for the owner's F9 recordings.
+
+**Versions, recordings, rows.** `RR_SIMVER` 62 (no `RR_ABI`: the block
+does not move). Every recording re-made; re-seeded again so their red arms
+bite: `atlas.x.rok-fighter-s13`, `corsair.fwl-raider-s1`,
+`corsair.x.lod-raider.t3-s1` (a tier-0 raider at 40% died before a
+checkpoint). `t_regulus_flee`'s escaping chase is the GUNSHIP v raider s5
+(the fighter kills the tier-0 raider now); `t_regulus_sim`'s determinism
+flight is raider v gunship.t4. `rrsim --selfcheck` and `rrship
+--selfcheck` read the table, not the formula. `regulus-ait-exact` holds
+`fs_tscale` and a red arm (the old formula's hull rows in the image part
+the flights); `regulus-ttk` holds EARLY's and END's medians and 90ths and
+MID's median inside the table, with a red arm (the old formula fails
+EARLY).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_check`; `rrnav.stranded`; `rrship.FUEL`)
 
