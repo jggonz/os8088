@@ -764,13 +764,25 @@ VVARF vid_back, 2               ; ...less a row
 VVARF vid_ct, 2                 ; CGA: the nibble table
 VVARF vid_p1, 1                 ; PICK: the kernel flips to page 1 here
 VVARF vid_flip, 1               ; SETUP: this mode presents by flipping
+%ifdef VIDB_HERC
+    ; ONE PLACE FOR TWO MACHINES (REGULUS-SPEC 8.4.1): the row tables are the
+    ; COMPOSING present's alone (a Hercules beside a colour card) and the
+    ; other page's caches the FLIPPING mode's alone (a lone Hercules), which
+    ; never presents COMPOSE (vid_vpresent: NOMODE's vid_present leaves at
+    ; once). SETUP makes the tables before vid_pgcache fills the caches over
+    ; them, and every setup makes them again
+    VFMT
+VVARF vid_rows, VID_VH_MAX * 2  ; card offset of each view row's first byte
+VVARF vid_crow, VID_VH_MAX * 2  ; each view row's first byte in COMPOSE
+ %if RP_MAXINST * RP_CACHE > VID_VH_MAX * 4
+VVARF vid_ic2x, RP_MAXINST * RP_CACHE - VID_VH_MAX * 4
+ %endif
+vid_ic2     equ vid_rows        ; the other page's caches (a lone Hercules)
+%else
     VFMT                        ; (a group each: vid_crow is reached as
 VVARF vid_rows, VID_VH_MAX * 2  ; vid_rows + a constant, a disp16 either way)
     VFMT
 VVARF vid_crow, VID_VH_MAX * 2  ; each view row's first byte in COMPOSE
-%ifdef VIDB_HERC
-    VFMT
-VVARF vid_ic2, RP_MAXINST * RP_CACHE ; the other page's caches (a lone Hercules)
 %endif
     VFMT
 VVARF vid_scan, RP_SCANB        ; the scanner's background: this adapter's box

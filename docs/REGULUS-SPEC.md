@@ -3744,6 +3744,24 @@ loads R3D and VID copies COMPOSE to the card, as before.
   card holds it - byte for byte, interlaced scenes included, and fails if
   either page went undrawn.
 
+### 8.4.1 One place for the two Hercules machines' own tables (the size pass, 2026-12-12)
+
+VIDH (`rrvid`) serves both Hercules machines, and each used a table of its
+bss the other never touches: the row tables `vid_rows` and `vid_crow` (416
+bytes each) are the COMPOSING present's alone (a Hercules beside a colour
+card), the other page's caches `vid_ic2` (896) the FLIPPING mode's alone (a
+lone Hercules, whose PRESENT is `vid_fpresent`: `vid_vpresent` sends it to
+`vid_present` only under `RRG_NOMODE`, which leaves at once). They are now one
+place (`vid_ic2 equ vid_rows`, the group padded to the caches' 896): SETUP
+makes the row tables, then on a flipping mode `vid_pgcache` fills the caches
+over them, and every SETUP makes them again. VIDC and VP are unchanged.
+No cycle moves at a frame.
+
+Measured (`make regulus`): VIDH's bss 4,537 -> 3,705 (-832), V on both
+Hercules machines 14,288 -> 13,456; Hercules + colour's sum 86,656 ->
+85,824 (it still binds); **THE ADAPTER'S BLOCK 144 -> 143 KB, the launch
+claim 413 -> 412 KB**.
+
 ## 9. The debug block, the taps and the mailbox
 
 **80 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
