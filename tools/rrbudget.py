@@ -293,6 +293,9 @@ def layout(paths, k, cockpits=(), dparts=None):
         b = open(p, "rb").read()
         if len(b) > 2:
             ckl[chr(b[2])] = len(b) + max(CK_BSS, k["RR_LOAD_ROOM"])
+            if chr(b[2]) == "L":        # (its RAM canvas in the home, past
+                ckl["L"] = max(ckl["L"], (len(b) + CK_BSS + 15) // 16 * 16
+                               + CK_CANVAS)     # its bss: 13.2.1.1)
     out["_ck"] = ckl
     return out
 
@@ -322,8 +325,6 @@ def block(lay, k, gen):
         cmp_ = COMP_HEAD
         if comp:
             cmp_ = max(cmp_, k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4)
-        if letter == "L":
-            cmp_ = max(cmp_, k["RR_COMP_PIX"] + CK_CANVAS)
         need = [("TABLES", tab), ("V", ids.get(k[vn], 0)),
                 ("W2", ids.get(k[rn], 0)), ("COMPOSE", cmp_),
                 ("home", ckl.get(letter, 0))]
@@ -1152,9 +1153,14 @@ def main():
                                                       k["RR_LOAD_ROOM"]))
         if b[:2] != b"RR" or b[3] != 1 or b[4] | b[5] << 8 != len(b):
             bad.append("%s: not a cockpit composer ('RR', letter, 1, its size)" % ck)
-        if len(b) + max(k["RR_LOAD_ROOM"], CK_BSS) > room:
-            bad.append("%s: %d bytes and the loader's room or its bss pass its home's %d"
-                       % (ck, len(b), room))
+        nd = len(b) + max(k["RR_LOAD_ROOM"], CK_BSS)
+        if chr(b[2]) == "L":            # (its RAM canvas past its bss, 13.2.1.1)
+            nd = max(nd, (len(b) + CK_BSS + 15) // 16 * 16 + CK_CANVAS)
+        if nd > room:
+            bad.append("%s: %d bytes and the loader's room, its bss or its canvas pass "
+                       "its home's %d" % (ck, len(b), room))
+    if k.get("RRCK_BSS") != CK_BSS:
+        bad.append("rrabi.inc's RRCK_BSS %s is not CK_BSS %d" % (k.get("RRCK_BSS"), CK_BSS))
     pkb, pbytes = pstore_kb(gen)
     print("rrbudget: THE PILOT STORE %d bytes (the largest adapter's; each "
           "adapter's own in its TABLES piece) past RRF_OFF %d (REGULUS-SPEC "

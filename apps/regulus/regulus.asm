@@ -3142,10 +3142,11 @@ rr_ckpose:
     xor dx, dx
     cmp ah, RRF_1BPP
     je .cv
-    mov bx, [rr_segd + (RR_ROW_SEG + RRSEG_COMPOSE) * 2]
-    mov dx, RR_COMP_PIX         ; the CGA's, mode 0Dh's: a RAM canvas in
-.cv:                            ; COMPOSE's frame, idle before a mode's
-                                ; first frame (rrckp.asm, 13.2.1)
+    mov bx, es                  ; the CGA's, mode 0Dh's: a RAM canvas IN
+    mov dx, [es:4]              ; THE HOME, past the composer's bytes and
+    add dx, RRCK_BSS + 15       ; its bss (13.2.1.1, the size pass: in
+    and dl, 0F0h                ; COMPOSE's idle frame until) - DX never 0
+.cv:
     push ax                     ; (AH, the format: the message off after)
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)

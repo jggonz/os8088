@@ -1381,6 +1381,11 @@ RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
 RRCK_LENT       equ 5852h           ; ('RX') the home's first word while it is THE
                                     ; RUN'S RAM (13.2.2); 'RR' the composer
 RRCK_LHEAD      equ 16              ; ...and the header the lender is kept off
+RRCK_BSS        equ 2304            ; ...the composer's bss past its image at
+                                    ; most (rrckp.asm's %error, rrbudget's
+                                    ; CK_BSS); an 'L' composer's RAM canvas,
+                                    ; CK_CANVAS 16,000, past it in the home
+                                    ; (13.2.1.1)
 RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
                                     ; spine before every call: dw the sound-
                                     ; due word's offset, dw its segment (the

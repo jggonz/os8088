@@ -73,9 +73,10 @@ def compose(part, adapter, ship, cap=8192):
     if adapter == "herc":
         uc.reg_write(UC_X86_REG_BX, card)
         uc.reg_write(UC_X86_REG_DX, 0)
-    else:                       # the CGA's and mode 0Dh's RAM canvas (COMPOSE)
-        uc.reg_write(UC_X86_REG_BX, 0x5000)
-        uc.reg_write(UC_X86_REG_DX, 256)
+    else:                       # the CGA's and mode 0Dh's RAM canvas: IN THE
+        uc.reg_write(UC_X86_REG_BX, PART_SEG)   # HOME past the part's bytes and
+        uc.reg_write(UC_X86_REG_DX, (len(part) + 2304 + 15) & ~15)  # its bss
+                                # (REGULUS-SPEC 13.2.1.1: COMPOSE's frame until)
     uc.reg_write(UC_X86_REG_CX, cap)
     uc.reg_write(UC_X86_REG_DI, 0)
     uc.reg_write(UC_X86_REG_ES, BUF_SEG)

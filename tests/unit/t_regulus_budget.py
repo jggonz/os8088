@@ -302,8 +302,9 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
         if rid not in r3:
             continue
         vid, comp, letter, st = r3[rid]
-        cmp_ = max(256, K["RRD_LRECT"] + K["RRD_MAXLRECT"] * 4 if comp else 0,
-                   K["RR_COMP_PIX"] + 16000 if letter == "L" else 0)
+        cmp_ = max(256, K["RRD_LRECT"] + K["RRD_MAXLRECT"] * 4 if comp else 0)
+                                        # (the 'L' composer's canvas is in
+                                        # its home since the size pass, 13.2.1.1)
         want = [("TABLES", 0, K["RRF_OFF"] + store[st]), ("V", v, need_of[vid]),
                 ("W2", w, need_of[rid]), ("COMPOSE", c, cmp_), ("home", h, ck[letter])]
         for (n1, a1, b1), (n2, a2, _b2) in zip(want, want[1:]):
@@ -333,7 +334,11 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (150, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+              "composer's home one row cut per machine (REGULUS-SPEC 2.4); 151 -> "
+              "150 KB at the size pass (2.5: paragraphs, no KB; 13.2.1.1: the 'L' "
+              "composer's canvas in its home, not COMPOSE - 153,904 -> 152,672 "
+              "bytes, the Hercules beside colour binding); "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -891,6 +896,8 @@ def main():
     ck = {chr(open(os.path.join(d, f), "rb").read()[2]):
           os.path.getsize(os.path.join(d, f)) + max(2304, K["RR_LOAD_ROOM"])
           for f in ("rrckl.bin", "rrckh.bin")}
+    ck["L"] = max(ck["L"], para(os.path.getsize(os.path.join(d, "rrckl.bin")) + 2304)
+                  * 16 + 16000)       # (its RAM canvas past its bss: 13.2.1.1)
     bt = btab(lst, spine, 4)
     # the block's paragraphs: from its paragraph (the module block's end) to
     # STATE's, the next piece (2.5)

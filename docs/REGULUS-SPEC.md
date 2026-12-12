@@ -489,7 +489,7 @@ alternates' pick). The order is fixed:
 | TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
 | slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
 | slot W2 | after it | this machine's R3D build's need, the same way |
-| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D), or `RR_COMP_PIX` + 16,000 where the 'L' composer draws its canvas there (CGA, mode 0Dh) - the largest that applies |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D) - the largest that applies (the 'L' composer's canvas, `RR_COMP_PIX` + 16,000 here until the size pass, is in its home: 13.2.1.1) |
 | the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
 
 Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
@@ -9156,6 +9156,25 @@ portrait (26 x 4 at row 51, 50 x 4 at row 166; it was 2 rows, which read as
 the frame's edge, and the gauges gave it the two more), and the READOUT where the target block's warning stripes were
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
+
+#### 13.2.1.1 The 'L' composer's canvas IN ITS HOME (the size pass, 2026-12-12)
+
+The CGA's and mode 0Dh's composer draws into a RAM canvas of 16,000 bytes
+(`CK_CANVAS`), and that canvas was COMPOSE's frame past `RR_COMP_PIX` - so
+THE ADAPTER'S BLOCK's COMPOSE piece was 16,256 bytes on a VGA or an EGA,
+whose R3DP composes nothing there in play. The canvas is live only while the
+composer runs, and the composer runs in ITS HOME, which holds at least THE
+RUN'S RAM's target (23.14.1) and is never lent while a composition can run
+(13.2.2). So `rr_ckpose` hands it **BX = the home, DX = past the composer's
+bytes and its bss** (`RRCK_BSS`, 2,304: rrckp.asm's `%error`) rounded to a
+paragraph - never 0, the composer's "a canvas in RAM" test - and nothing in
+rrckp.asm changed (`tools/rrckemu.py` lays it there too, and holds all 24
+streams). `rrbudget` counts the canvas in the 'L' home's need, not in
+COMPOSE: VGA/EGA's COMPOSE 16,256 -> 256, CGA's 16,256 -> 15,360 (R3DC's
+frame). MEASURED, `make regulus`: THE ADAPTER'S BLOCK 153,968 -> 152,672
+bytes - now bound by the Hercules beside a colour card (92,208 of pieces;
+VGA/EGA 77,552) - and the launch claim 421 -> 420 KB (430,464 -> 429,168);
+the spine +7 bytes.
 
 #### 13.2.2 The run's RAM: the composer's home lent in a run (`RR_ABI` 123)
 
