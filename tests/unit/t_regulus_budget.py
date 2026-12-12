@@ -333,7 +333,7 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (149, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (147, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -351,7 +351,9 @@ BLK_KB = (149, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "COMPOSE's pixels; 147 -> 144 KB: R3D's by-x tables bytes alone (11.4.2); "
               "144 -> 149 KB (2026-12-12, the owner): THE RUN'S RAM a whole "
               "segment again, RR_RUNRAM_LEAST 60,399 -> 65,519 - given back "
-              "by the size pass")
+              "by the size pass; 149 -> 147 KB (the size pass's cross-module "
+              "pass, 17.21.3): R3D's guest slot RRP_GUEST 1024 -> 720 - the "
+              "block 150,704 -> 150,400 bytes (148 KB measured at 641a9532)")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
