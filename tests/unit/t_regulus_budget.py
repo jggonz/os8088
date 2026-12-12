@@ -455,7 +455,8 @@ HELD2 = {
     # 0, rrhops.inc 136 -> 110)
     "rrhops.inc": 110,      # in_hops: NAV, STN (it fills its caller's in_dist)
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
-    "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
+    # (size pass, cross-module: STN far-calls SCR's in_sent through its row 4,
+    # rrtrade.inc, IN_NOSENT - rrintel.inc 108 -> 0)
     "rrsitet.inc": 94,      # si_iwords: SCR, STN (left twice)
 }
 

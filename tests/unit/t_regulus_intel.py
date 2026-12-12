@@ -50,6 +50,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 K = rrprobe.K
 MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
 NAVSEG = 0x9000                         # (NAV beside SCR: rrnavx.link)
+SCRSEG = 0xA000                         # (SCR beside STN: its row 4, in_sent)
 RET = 0xFFF0
 RUN = K["RRST_RUN"]
 SYS = K["RRST_SYS"]
@@ -128,6 +129,11 @@ class Mod(object):
                 nav[self.NL[lab] + delta:self.NL[lab] + delta + len(pb)] = pb
             rrnavx.link(mu.mem_write, bytes(img), MOD, NAVSEG, b, nav=bytes(nav), peer=True,
                         navctx=struct.pack("<HHHHHHHH", STATE, SCENE, 0, 0, 0, 0, SPINE, SPINE))
+            scr = open(os.path.join(b, "rrscr.bin"), "rb").read()    # ...and SCR: STN
+            sb = struct.unpack_from("<H", scr, K["RRH_BSS"])[0]      # far-calls its in_sent
+            mu.mem_write(SCRSEG << 4, scr + bytes(sb + 64))          # (rrtrade.inc's row 4)
+            jt = struct.unpack_from("<H", scr, K["RRH_VERBS"] + 2 * K["RRV_SCR_XJT"])[0]
+            mu.mem_write(c + K["RRC_LSCR"], struct.pack("<HHH", jt, SCRSEG, SCRSEG))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
         mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: uc.reg_write(UC_X86_REG_AX, 0))
