@@ -755,12 +755,13 @@ RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
-; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
-; table, rows 0..RR_NSLOT-1 in this order). Its SIZE IS DERIVED, not kept
-; (RR_ABI 34, REGULUS-SPEC 2): tools/rrbudget.py --emit writes RRS_*_KB into
-; build/rrgen/rrlayout.inc from the modules' own headers - its largest
-; occupant's image + bss (or image + RR_LOAD_ROOM) rounded up to a KB - and
-; only the spine includes it. No module may depend on its slot's size.
+; A slot is a fixed region of the launch claim (THE CARVE, the spine's one
+; OP_ZERO row cut at paragraphs, REGULUS-SPEC 2.5). Its SIZE IS DERIVED, not
+; kept (RR_ABI 34, REGULUS-SPEC 2): tools/rrbudget.py --emit writes RRS_*_N
+; and RRS_*_AT into build/rrgen/rrlayout.inc from the modules' own headers -
+; its largest occupant's image + bss (or image + RR_LOAD_ROOM) in whole
+; paragraphs - and only the spine includes it. No module may depend on its
+; slot's size.
 RRS_V           equ 0
 RRS_W1          equ 1
 RRS_W2          equ 2
@@ -787,8 +788,10 @@ RR_NSLOT        equ 9
 RR_LOAD_ROOM    equ 1536
 
 ; --- shared data segments: no code, layouts below ----------------------------
-; OP_ZERO parts of the spine's table, rows RR_NSLOT.. in this order, zeroed at
-; launch. A module reaches one through its context block (RRC_*).
+; Pieces of THE CARVE (REGULUS-SPEC 2.5), zeroed at launch, each its contents'
+; bytes in whole paragraphs. A module reaches one through its context block
+; (RRC_*), and reaches nothing past its last placed byte: STATE's is FLT's
+; scratch end, SCENE's RR_SCENE_USED, MODELS' RR_MODELS_KB.
 RRSEG_STATE     equ 0           ; the run and the meta
 RRSEG_SCENE     equ 1           ; simulation -> renderer packet
 RRSEG_COMPOSE   equ 2           ; the dirty list and the frame buffer
@@ -796,12 +799,12 @@ RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
 RRSEG_MODELS    equ 4           ; meshes
 RR_NSEG         equ 5
 
-                                ; STATE's KB is DERIVED (RR_ABI 53, REGULUS-
-                                ; SPEC 2.1): tools/rrbudget.py --emit writes
-                                ; RR_STATE_KB into the spine's rrlayout.inc -
-                                ; FLT's scratch end rounded up to a KB. No
+                                ; STATE's size is DERIVED (RR_ABI 53, REGULUS-
+                                ; SPEC 2.1, 2.5): FLT's scratch end, in
+                                ; paragraphs (rrbudget.py's state_used). No
                                 ; module may depend on it.
-RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
+RR_SCENE_KB     equ 2           ; the most SCENE's regions may plan (its
+                                ; carve piece is RR_SCENE_USED, 2.5). INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
 RR_MODELS_KB    equ 41          ; agents that own those modules (45 until RR_ABI 120, 11.6.4). (SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
@@ -1273,10 +1276,10 @@ RRMO_V1         equ 6           ;   dw the scaled V1
 RRSL_SIZE       equ 70
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
-%if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
+%if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_USED
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif
-%if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_KB * 1024
+%if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_USED
  %error "rrabi: the NAV extension or the panel record leaves SCENE"
 %endif
 RRSF_NAVX       equ 4           ; the packet carries the NAV extension (RRSNX):
@@ -1615,7 +1618,7 @@ RRSA_SIZE       equ RRSA_THING + RRSA_MAX * RRSAT_SIZE
 RRSAF_SALV      equ 1           ; (rrsim TF_SALV, TF_CARGO, TF_IN)
 RRSAF_CARGO     equ 2
 RRSAF_IN        equ 4
-%if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_KB * 1024
+%if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_USED || RRSA + RRSA_SIZE > RR_SCENE_USED
  %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
 %endif
 %if RRSA + RRSA_SIZE > RRSNX

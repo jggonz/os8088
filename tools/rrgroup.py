@@ -122,10 +122,11 @@ def topic_offs(gen):
 
 
 def slot_kb(layout):
-    """{slot name: KB} out of rrlayout.inc."""
+    """{slot name: bytes} out of rrlayout.inc (RRS_*_N: THE CARVE is cut at
+    paragraphs since the size pass, 2026-12-12, REGULUS-SPEC 2.5)."""
     out = {}
     for line in open(layout, encoding="utf-8"):
-        m = re.match(r"^RRS_(\w+?)_KB\s+equ (\d+)", line)
+        m = re.match(r"^RRS_(\w+?)_N\s+equ (\d+)", line)
         if m:
             out[m.group(1)] = int(m.group(2))
     return out
@@ -136,7 +137,7 @@ def block_offs(kb):
     at, out = 0, {}
     for s in BLOCK:
         out[s] = at
-        at += kb[s] * 1024
+        at += kb[s]
     return out, at
 
 

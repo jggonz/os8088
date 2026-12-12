@@ -88,6 +88,10 @@ launch the game asks the kernel for no memory. Rows, in order:
 | next | **THE KITS** (7.6.1), `OP_ASSET, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: each machine's R3D delta, VID delta, pilot store and cockpit composer, lying together - one read a door. (Until `RR_ABI` 134: seven ALTERNATE rows - the first the MODULE CACHE's until `RR_ABI` 70, 7.4 - and two composer rows) | - | - |
 | last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
+**Since 2.5 (the size pass) the scratch rows of this table are PIECES of ONE
+`OP_ZERO` row, THE CARVE, cut at paragraphs** - the order and the contents
+above stand; the rows, their KB and `rr_srow` do not.
+
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
@@ -565,6 +569,49 @@ before) and the shell half again. The tree before was not timed on that
 machine (its run did not reach the desktop in the harness), so the ~2 s the
 re-read adds is PREDICTED from the two groups' sizes, not measured against
 it.
+
+### 2.5 THE CARVE: one row cut at paragraphs (the size pass, 2026-12-12)
+
+Every slot and shared segment was its own `OP_ZERO` row, and a row is whole
+KB: eleven roundings of up to 1,023 bytes each, about 5KB of the claim no
+byte of which was ever used (slot W1 428 idle, M2 558, M3 840, M1 655, M4
+590, S 624, STATE 846, SCENE 442, ...). THE ADAPTER'S BLOCK already cut its
+pieces at paragraphs inside one row (2.4). **Now everything is: THE CARVE is
+ONE `OP_ZERO` row** (row 0, `RR_CARVE_KB`), and the spine cuts it at the door
+by paragraphs `rrbudget.py --emit` writes into `rrlayout.inc`:
+
+| piece | at (paragraphs) | size |
+|---|---|---|
+| THE MODULE BLOCK: W1 M2 M3 M1 M4 S (`RRS_*_AT`) | 0 | each slot its largest occupant's need in whole paragraphs (`RRS_*_N`); the block (`RR_MBLK`) rounded up to a SECTOR |
+| THE ADAPTER'S BLOCK (2.4, `RR_BLK_AT`) | the module block's end | `RR_BLK_P`: the largest machine's pieces, or THE RUN'S RAM target past the least home (23.14.1) - paragraphs, no KB |
+| STATE, SCENE, MODELS (`RR_*_AT`) | one after another | STATE FLT's scratch end (2.1), SCENE `RR_SCENE_USED`, MODELS `RR_MODELS_KB` - each in paragraphs |
+| THE TOPIC STORE (19.11.2, `RR_TOPICS_AT`) | after MODELS | `RRK_STORE` |
+| slot X1 (a debug package's alone, 2.1.2) | last | DBG's need |
+
+Only the row's total is rounded up to a KB. `rr_segs` takes every word as a
+`SEG_SUB` of the carve at its paragraph (`rr_spara`, `rr_bsub`: exactly what
+`op_seg` answered for a row, on every kernel - a SUB selector on kern_mega,
+6.3, freed with the carve; a move re-asks them at the next door, 66), a slot's
+code half through `rr_bpair` as the pieces' (so `op_cseg` is not assembled);
+`rr_ldcap` takes a slot's BYTES from `rr_slotn`. Why the order is safe:
+THE MODULE BLOCK begins the carve (512-aligned, SPEC.md 20.12.2.1) and is
+whole sectors, so its reads still lie on its bottom or end at its top in
+whole sectors and every 64KB DMA page they cross falls on a sector (7.6.2);
+nothing reads a disk straight into anything after it but `op_into`'s rows
+(the composer alone, DBG), which never needed alignment. Modules see the
+same segments: no module changed, and none may reach past its piece's last
+placed byte (`rrabi.inc` holds every SCENE region to `RR_SCENE_USED`).
+`t_regulus_budget` reads `rr_spara` and `rr_slotn` against its own
+derivation; `t_regulus_delta`'s door lays the carve as `rr_segs` does.
+
+MEASURED (`make regulus`, the tree before and after): **the launch claim 436
+-> 432 KB** (441,360 bytes, 1,008 short of 431), claim + spine 454 -> 450 KB
+of the 454KB ceiling; the slots 212 KB -> 213,648 bytes (214,016 to the
+sector), THE ADAPTER'S BLOCK 154,624 -> 153,904, STATE 11,264 -> 10,432,
+SCENE 2,048 -> 1,616, the topic store 19,456 -> 19,408; the spine's image
+15,748 -> 15,629 bytes (-119: ten part-table rows, `op_cseg` and
+`rr_segs`' row walk; `rr_slotn` and `rr_spara` 46 bytes of tables against
+`rr_slotkb` and `rr_srow`'s 23), its bss unchanged. A debug package: 435 KB.
 
 ## 3. The five rules a module lives by
 

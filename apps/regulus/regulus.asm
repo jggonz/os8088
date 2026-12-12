@@ -23,8 +23,8 @@
 ; =============================================================================
 %include "os88api.inc"
     OS88_HEADER 'Regulus Run', rr_entry, OS88_F_ICON | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
-%define OP_WANT_CSEG            ; a slot's code is far-called through its
-%include "os88parts.inc"        ; CODE selector (op_cseg, SPEC.md 20.12.13)
+%include "os88parts.inc"        ; (a slot's CODE selector: rr_bpair's pair,
+                                ; as op_cseg's - SPEC.md 20.12.13)
     OS88_ICON16                 ; a ship, nose up, on a white tile
     dw 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff
     dw 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff
@@ -34,7 +34,7 @@
 %include "rrabi.inc"
 %include "rrpstore.inc"         ; RR_PSTORE_KB: THE PILOT STORE (rrface.py --store,
                                 ; REGULUS-SPEC 21.8), TABLES past RRF_OFF
-%include "rrlayout.inc"         ; RRS_*_KB: the DERIVED slot table (rrbudget.py
+%include "rrlayout.inc"         ; RRS_*_N/_AT: the DERIVED carve (rrbudget.py
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrencdir.inc"         ; REGULUS.ENC's directory (rrenc.py): THE BASE
 %if ENC_BASE && ENC_BCHG > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE
@@ -90,20 +90,15 @@ rr_sdir:                        ; THE SAVE DIRECTORY (REGULUS-SPEC 19.7.4):
 %endif
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
-RR_ROW_BLK      equ 0                       ; THE ADAPTER'S BLOCK (REGULUS-SPEC
-                                            ; 2.4, RR_ABI 125): TABLES, slots V
-                                            ; and W2, COMPOSE and the composer's
-                                            ; home, cut at the door (rr_bcut)
-RR_ROW_SLOT     equ 1                       ; RR_NSROW slots' rows (V and W2 the
-%ifdef RR_DEBUG                             ; block's)... (slot X1 has a row in
-RR_NSROW        equ RR_NSLOT - 2            ; a DEBUG package alone: DBG's. A
-%else                                       ; release package's X1 has no row,
-RR_NSROW        equ RR_NSLOT - 3            ; its words slot V's - REGULUS-SPEC
-%endif                                      ; 2.1.2, RR_ABI 121)
-RR_CROW_SEG     equ RR_ROW_SLOT + RR_NSROW  ; ...the shared segments' rows -
-RR_NCROW        equ RR_NSEG - 2             ; STATE, SCENE, MODELS (COMPOSE and
-                                            ; TABLES the block's, 2.4)...
-RR_ROW_MOD      equ RR_CROW_SEG + RR_NCROW  ; ...then the lazy parts: DBG's
+RR_ROW_BLK      equ 0                       ; THE CARVE (REGULUS-SPEC 2.5, RR_ABI
+                                            ; 171): ONE OP_ZERO row cut at
+                                            ; paragraphs (rrlayout.inc's *_AT) -
+                                            ; THE MODULE BLOCK, THE ADAPTER'S
+                                            ; BLOCK (2.4: cut at the door,
+                                            ; rr_bcut), STATE, SCENE, MODELS,
+                                            ; THE TOPIC STORE (and a debug
+                                            ; package's X1)
+RR_ROW_MOD      equ 1                       ; ...then the lazy parts: DBG's
                                             ; (a debug package's alone)...
 RR_ROW_SEG      equ RR_NSLOT                ; rr_segd's WORDS: a slot's by its
 RR_NWORD        equ RR_NSLOT + RR_NSEG      ; number, then the shared segments'
@@ -117,10 +112,7 @@ RR_ROW_KIT      equ RR_ROW_EV + 1           ; KITS (7.6, RR_ABI 135: rr_gread)..
 RR_ROW_WT       equ RR_ROW_KIT + 1          ; ...THE WINDOW'S PICTURE, three
 RR_NWT          equ 3                       ; (colour, mono tall, mono short:
                                             ; REGULUS-SPEC 15.11, rrwintitle.py)
-RR_ROW_TSTORE   equ RR_ROW_WT + RR_NWT      ; ...THE TOPIC STORE, scratch
-                                            ; (the composer's home its own row
-                                            ; until RR_ABI 125: the block's, 2.4)
-RR_ROW_ENC      equ RR_ROW_TSTORE + 1       ; ...and THE ENCOUNTER PACK, REGULUS.ENC
+RR_ROW_ENC      equ RR_ROW_WT + RR_NWT      ; ...and THE ENCOUNTER PACK, REGULUS.ENC
                                             ; (23.14.2): read by RRSV_ENCRD only
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
@@ -1534,34 +1526,32 @@ rr_video:
 ; =============================================================================
 
 ; rr_segs - at the door: every slot's and shared segment's word, and every
-; slot's code selector, asked of the parts standard - but the pieces of THE
-; ADAPTER'S BLOCK (rr_srow's 0FFh: rr_bcut's, once the adapter is known,
-; REGULUS-SPEC 2.4). CF=1 = one is missing.
+; slot's code selector, cut out of THE CARVE at its paragraph (rr_spara,
+; REGULUS-SPEC 2.5) - but the pieces of THE ADAPTER'S BLOCK (0FFFFh:
+; rr_bcut's, once the adapter is known, 2.4) - and THE TOPIC STORE's.
+; CF=1 = one is refused (kern_mega: no LDT entry). Clobbers AX BX DI
 rr_segs:
-    xor bx, bx
+    xor di, di
 .l:
-    mov si, bx
-    shr si, 1
-    mov al, [rr_srow + si]      ; its carve row (rr_srow - the groups' blocks
-    cmp al, 0FFh                ; lie together, 7.6), 0FFh a piece of the
-    je .n                       ; block's
-    call op_seg
-    or ax, ax
+    mov ax, [rr_spara + di]
+    cmp ax, 0FFFFh              ; (a piece of the block's)
+    je .n
+    cmp di, RR_NSLOT * 2
+    jae .d
+    call rr_bpair               ; a slot: its data and code words
+    jc .bad
+    jmp short .n
+.d:
+    call rr_bsub0               ; a shared segment: its data word
     jz .bad
-    mov [rr_segd + bx], ax
-    cmp bx, RR_NSLOT * 2
-    jae .n
-    mov al, [rr_srow + si]
-    call op_cseg
-    mov [rr_segc + bx], ax
+    mov [rr_segd + di], ax
 .n:
-    inc bx
-    inc bx
-    cmp bx, RR_NWORD * 2
+    inc di
+    inc di
+    cmp di, RR_NWORD * 2
     jb .l
-    mov al, RR_ROW_TSTORE       ; (and THE TOPIC STORE's, the last row)
-    call op_seg
-    or ax, ax
+    mov ax, RR_TOPICS_AT        ; THE TOPIC STORE (19.11.2)
+    call rr_bsub0
     jz .bad
     mov [rr_tsseg], ax
     mov [rr_info + RRI_TSSEG], ax
@@ -1599,13 +1589,12 @@ rr_bcut:
     mov [rr_bcapw], ax
     mov ax, [si + RRB_KCAP]
     mov [rr_bcapk], ax
-    xor ax, ax                  ; TABLES: the block's own paragraph
-    xor bl, bl
-    call rr_bsub
+    mov ax, RR_BLK_AT           ; TABLES: the block's own paragraph
+    call rr_bsub0
     jz .bad
     mov [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2], ax
     mov ax, [si + RRB_C]
-    call rr_bsub
+    call rr_bsub0
     jz .bad
     mov [rr_segd + (RR_ROW_SEG + RRSEG_COMPOSE) * 2], ax
     mov ax, [si + RRB_V]
@@ -1654,13 +1643,12 @@ rr_bcut:
     stc
     ret
 
-; rr_bpair - AX = paragraphs into the block, DI = a word's offset from
+; rr_bpair - AX = paragraphs into THE CARVE, DI = a word's offset from
 ; rr_segd: its data segment there, AX = its code selector (for rr_segc at
 ; the same offset, or rr_ckcs). CF=1 refused. Keeps SI
 rr_bpair:
     push ax
-    xor bl, bl
-    call rr_bsub
+    call rr_bsub0
     pop bx
     jz .no
     mov [rr_segd + di], ax
@@ -1682,9 +1670,12 @@ rr_bpair:
     stc
     ret
 
-; rr_bsub - AX = paragraphs into THE BLOCK, BL = 0 or OP_SUBV_C: AX = that
-; paragraph's segment (op_sub: SEG_SUB, or SEG_SUBC's data half, on
-; kern_mega), ZF=1 refused. Keeps BX CX DX SI DI
+; rr_bsub - AX = paragraphs into THE CARVE (REGULUS-SPEC 2.5), BL = 0 or
+; OP_SUBV_C: AX = that paragraph's segment (op_sub: SEG_SUB, or SEG_SUBC's
+; data half, on kern_mega), ZF=1 refused. Keeps BX CX DX SI DI (rr_bsub0:
+; BL = 0, and BL zeroed)
+rr_bsub0:
+    xor bl, bl
 rr_bsub:
     push dx
     xchg ax, dx
@@ -2058,24 +2049,16 @@ rr_mload:
 ; Clobbers BX
 rr_ldcap:
     xor bh, bh
-    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10 (a 64KB
-    cmp dh, 0FFh                ; slot, the derived table's limit, is
-    je .b                       ; 0FFFFh: rrbudget allows it)
-    shl dh, 1
-    shl dh, 1
-    xor dl, dl
+    shl bx, 1
+    mov dx, [rr_slotn + bx]     ; the slot's bytes (2.5: paragraph cuts)
     or dx, dx
     jnz .c
-    dec dx
-    jmp short .c
-.b:                             ; (V or W2: a piece of THE ADAPTER'S BLOCK,
-    mov dx, [rr_bcapv]          ; this machine's cut, 2.4)
-    cmp bl, RRS_V
+    mov dx, [rr_bcapv]          ; (0: V or W2, a piece of THE ADAPTER'S
+    cmp bl, RRS_V * 2           ; BLOCK, this machine's cut, 2.4)
     je .c
     mov dx, [rr_bcapw]
 .c:
     mov [rr_ld_cap], dx
-    shl bx, 1
     mov es, [rr_segd + bx]
     ret
 
@@ -2122,7 +2105,7 @@ rr_cfill:
 ; 2026-12-08: "we always load everything except the individual renderer
 ; type and the cockpit art, so we can store the rest as one 'part' on
 ; disk"). Two plain parts (tools/rrgroup.py), read into THE MODULE BLOCK -
-; the carve's rows W1..S, which lie together (rr_srow) - at a door:
+; THE CARVE's first paragraphs (2.5: W1..S cut together) - at a door:
 ;
 ;   THIS MACHINE'S KIT (rr_ktab, rr_krun: rrkits.inc) - its R3D delta, its
 ;   VID delta, its pilot store and its composer, ONE run of the KITS part -
@@ -2164,9 +2147,9 @@ RRGE_SIZE   equ 12
 RRGE_FE8    equ 1               ; a module's flag: near-call filtered
 RR_GCHUNK   equ 0FE00h          ; a READ_AT's most: whole sectors in a word
 RR_GMAX     equ RREV_NI         ; THE IMAGE's entry and its modules' (rr_gtab)
-RR_MBLK     equ (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB + RRS_M1_KB + RRS_M4_KB + RRS_S_KB) * 64
-                                ; THE MODULE BLOCK's paragraphs (rrbudget's
-                                ; MBLOCK: the carve lays its rows together)
+%if RRS_W1_AT != 0
+ %error "THE MODULE BLOCK begins THE CARVE (2.5: its reads in whole sectors)"
+%endif
 RRKT_SIZE   equ 8               ; a kit member (RR_KTAB): db kind ('D' 'F'
 RRKT_ID     equ 1               ; 'C'), db its id (a delta's module, a
 RRKT_LEN    equ 2               ; store's VID, a composer's letter), dw its
@@ -5524,26 +5507,26 @@ rr_rdue:    db 0                ; ...CUR's save a real-mode bracket kept
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
-rr_slotkb:                      ; (0FFh: a piece of THE ADAPTER'S BLOCK, 2.4)
-    db 0FFh, RRS_W1_KB, 0FFh, RRS_M1_KB, RRS_S_KB, RRS_X1_KB
-    db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB
-%if ($ - rr_slotkb) != RR_NSLOT
- %error "rr_slotkb: a size per slot"
+rr_slotn:                       ; a slot's BYTES (0: a piece of THE ADAPTER'S
+    dw 0, RRS_W1_N, 0, RRS_M1_N, RRS_S_N, RRS_X1_N   ; BLOCK, 2.4; REGULUS-SPEC
+    dw RRS_M2_N, RRS_M3_N, RRS_M4_N                  ; 2.5, the size pass, 2026-12-12)
+%if ($ - rr_slotn) != RR_NSLOT * 2
+ %error "rr_slotn: a size per slot"
 %endif
-rr_srow:                        ; by rr_segd's WORD: its CARVE ROW (7.6: the
-%ifdef RR_DEBUG                 ; flight half's W1 M2 M3, the shell half's M1
-    db 0FFh, 2, 0FFh, 5, 7, 1, 3, 4, 6 ; M4, S - each a block of
-%else                           ; block of rows that lie together; 0FFh a piece of
-    db 0FFh, 1, 0FFh, 4, 6, 0FFh, 2, 3, 5 ; rows that lie together; 0FFh a
-                                ; piece of THE ADAPTER'S BLOCK, rr_bcut's:
-%endif                          ; V, W2 and a release package's X1 - V's words, 2.1.2)
-    db RR_CROW_SEG, RR_CROW_SEG + 1, 0FFh, 0FFh, RR_CROW_SEG + 2 ; STATE SCENE
-                                ; (COMPOSE TABLES the block's) MODELS
-%if ($ - rr_srow) != RR_NWORD
- %error "rr_srow: a row per word"
+rr_spara:                       ; by rr_segd's WORD: its paragraph in THE CARVE
+    dw 0FFFFh, RRS_W1_AT, 0FFFFh, RRS_M1_AT, RRS_S_AT   ; (2.5); 0FFFFh a piece
+%ifdef RR_DEBUG                                         ; of THE ADAPTER'S BLOCK,
+    dw RRS_X1_AT                                        ; rr_bcut's: V, W2 and a
+%else                                                   ; release package's X1 -
+    dw 0FFFFh                                           ; V's words, 2.1.2)
+%endif
+    dw RRS_M2_AT, RRS_M3_AT, RRS_M4_AT
+    dw RR_STATE_AT, RR_SCENE_AT, 0FFFFh, 0FFFFh, RR_MODELS_AT ; (COMPOSE TABLES
+%if ($ - rr_spara) != RR_NWORD * 2                            ; the block's)
+ %error "rr_spara: a paragraph per word"
 %endif
 %if RRSEG_STATE != 0 || RRSEG_SCENE != 1 || RRSEG_COMPOSE != 2 || RRSEG_TABLES != 3 || RRSEG_MODELS != 4
- %error "rr_srow: the shared words in RRSEG_* order"
+ %error "rr_spara: the shared words in RRSEG_* order"
 %endif
 RRB_ID      equ 0               ; rr_btab (rrlayout.inc's RR_BTAB, rrbudget.py
 RRB_V       equ 2               ; btab): db the machine's R3D id, 0; dw the
@@ -5862,21 +5845,12 @@ rr_rlist_bank:
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
     OS88_PARTS_BEGIN RR_ROW_ENC + 1
-      OS88_PART OP_SEG, OP_ZERO, RR_BLK_KB          ; 0  THE ADAPTER'S BLOCK
-                                                    ;    (2.4): TABLES, V, W2,
-                                                    ;    COMPOSE, the home
-%ifdef RR_DEBUG
-      OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 1  slot X1 (DBG's: a debug
-%endif                                              ;    package's alone, 2.1.2)
-      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 2  slot W1 - THE MODULE
-      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 3  slot M2   BLOCK (7.6):
-      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 4  slot M3   THE IMAGE's
-      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 5  slot M1   destination,
-      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 6  slot M4   its rows
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 7  slot S    together
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 8  STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 9  SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 10 MODELS
+      OS88_PART OP_SEG, OP_ZERO, RR_CARVE_KB        ; 0  THE CARVE (2.5): THE
+                                                    ;    MODULE BLOCK, THE
+                                                    ;    ADAPTER'S BLOCK, STATE,
+                                                    ;    SCENE, MODELS, THE
+                                                    ;    TOPIC STORE, cut at
+                                                    ;    paragraphs
 %ifdef RR_DEBUG
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; build/rrdbg.bin (DEBUG)
 %endif
@@ -5887,8 +5861,6 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; colour, mono tall, mono
 %endrep                                             ; short, read into a claim of
                                                     ; the window's (rr_wtget)
-      OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
-                                                    ; rrbudget: rrtopic.inc's RRK_STORE)
       OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG ; THE ENCOUNTER PACK (23.14.2:
                                                     ; already LZB within, so not
                                                     ; OP_COMP; read a set at a time
