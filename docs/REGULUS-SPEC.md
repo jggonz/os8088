@@ -3791,6 +3791,24 @@ loads R3D and VID copies COMPOSE to the card, as before.
   card holds it - byte for byte, interlaced scenes included, and fails if
   either page went undrawn.
 
+### 8.4.1 One place for the two Hercules machines' own tables (the size pass, 2026-12-12)
+
+VIDH (`rrvid`) serves both Hercules machines, and each used a table of its
+bss the other never touches: the row tables `vid_rows` and `vid_crow` (416
+bytes each) are the COMPOSING present's alone (a Hercules beside a colour
+card), the other page's caches `vid_ic2` (896) the FLIPPING mode's alone (a
+lone Hercules, whose PRESENT is `vid_fpresent`: `vid_vpresent` sends it to
+`vid_present` only under `RRG_NOMODE`, which leaves at once). They are now one
+place (`vid_ic2 equ vid_rows`, the group padded to the caches' 896): SETUP
+makes the row tables, then on a flipping mode `vid_pgcache` fills the caches
+over them, and every SETUP makes them again. VIDC and VP are unchanged.
+No cycle moves at a frame.
+
+Measured (`make regulus`): VIDH's bss 4,537 -> 3,705 (-832), V on both
+Hercules machines 14,288 -> 13,456; Hercules + colour's sum 86,656 ->
+85,824 (it still binds); **THE ADAPTER'S BLOCK 144 -> 143 KB, the launch
+claim 413 -> 412 KB**.
+
 ## 9. The debug block, the taps and the mailbox
 
 **80 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
@@ -4896,6 +4914,39 @@ byte scribbled, `r3_exit` run, the image byte for byte as assembled.
 
 Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
 31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
+
+#### 11.4.4 The format's constants are the build's (the size pass, 2026-12-12)
+
+A build draws ONE format (11.5), yet `r3_setgeom` still worked the format's
+facts out at every mode set into bss: `r3_sh`, `r3_bpp`, `r3_pm` out of the
+format row, the phase masks `r3_tlm`, `r3_tpix`, `r3_trm` by a `MUL` loop,
+and `r3_dsol` (each ink's dot colour as a solid byte) by copying the dot
+table through a `NEG` / `MUL`. Now `R3_SH` and `R3_PM` are immediates at
+every read (`mov cl, R3_SH`: two bytes and ~16 cycles less each, at the
+lines', markers' and boxes' set-ups), the phase masks are assembled into
+the image (`%rep`, 8 or 4 bytes each), and `tools/rrtables.py` emits
+`rr_dot_herc` / `rr_dot_cga` already solid (0 / FFh, c x 55h), so
+`r3_dsol` is the build's dot table itself (planar: `rr_ink_p16`) and the
+format row loses its dots word (`FR_SIZE` 6). Checked under unicorn on all
+four builds: `r3_setgeom` leaves every by-x table and its margins, the
+phase masks, the row table and `r3_dsol` byte for byte as before.
+
+Measured (`make regulus`): R3DH image 31,094 -> 30,976, bss 10,365 ->
+10,242 (-241); R3DC -132 / -85, R3DK -122 / -119, R3DP -85 / -132.
+No per-frame cost: every read that changed got shorter.
+
+**The 1bpp and 2bpp inks are two bytes**, rows 0 and 1: an ink's rows 2
+and 3 are its rows 0 and 1 (`tools/rrtables.py` refuses another), and the
+cores' patcher (`%1_patch`) only ever read the first two of its four. So
+`rr_ink_herc` / `rr_ink_cga` are 192 bytes, not 384; `R3KINK` indexes ink x
+2 off the build's table as an immediate (`R3_INKT`: one `SHL` and a memory
+operand less, a face whose ink changes) and the disc's "not black" test is
+one `CMP` of a word. R3DP keeps its byte inks. Measured: R3DH, R3DC and
+R3DK images -202 each (R3DH 31,035 -> 30,833); the block's machine sums
+Hercules + colour -192 (W2 41,280 -> 41,088), THE ADAPTER'S BLOCK 146,048
+-> 145,856. R3DP's image is unchanged but its bss +86 (9,881 -> 9,967): its
+own groups fit less of the gap under the base's shorter image (7.5.1) -
+VGA is ~8.6KB from binding.
 
 ### 11.5 One source, four builds (the W2 split)
 
