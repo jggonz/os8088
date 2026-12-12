@@ -34616,7 +34616,8 @@ full (8,608 of 8,704).
 four adapters' frame puts), the detail line's `HIDDEN` / `H:HIDE` and the
 popup's line, the SELL panel's three back-room phrases (`TRY THE BACK ROOM`,
 `BACK ROOM LYING LOW`, `NO BACK ROOM`), the market title by kind (`COLONY
-MARKET`), the patrols and the smuggler encounter (C2 content).
+MARKET`), the patrols and the smuggler encounter (C2 content). **All
+built since: 28.16.**
 
 **Bytes and RAM** (the merged tree with wave B's skimming): NAV 35,194 (slot
 35 KB), SCR 33,976 (34 KB), STN 61,780 (61 KB, the 64KB segment WATCHED);
@@ -34630,6 +34631,71 @@ is rolled again). Over galaxies 1-200: sets loaded 21-26 (mean 23.4) ->
 94-128 (110.1) -> 84-117 (99.9); the worst roll (`minroll`) 10 headers and
 66 encounters -> 10 and 56, against the floors 2 and 4. The size pass is
 expected to give it back.
+
+### 28.16 C1 FINISHED, C2 BEGUN: the hold view's frame, the words, INTEL by role, LAW (BUILT 2026-12-12; `RR_ABI` 172, REGULUS.SAV v17 unchanged, no `RR_SIMVER`)
+
+**STN** (rrstnk.inc): **THE DASHED FRAME** - `st_kdash`, after `st_grid`'s
+frames and before the cells, puts the hidden cell's four frame lines again
+between their corners (kept solid) as a 2-on/2-off dash in `R_FRM` on black,
+one opaque 1-bit put a line (`st_blit`), so every adapter draws the same
+pixels; the frames are drawn over the filled rows as before (19.14.2), so the
+frame's pixels are written twice at the open - the "every pixel once" of
+28.11.10 holds for the cells, not the frames. **THE DETAIL LINE** ends
+`HIDDEN` on the hidden cell and `H:HIDE` on another cell holding something,
+a PRIESTHOLE flying (`st_khd`, `st_drt`; `rrship.inv_detail`, `_pl`'s rule:
+dropped with no room). **THE POPUP**'s last line on the hidden cell reads
+`HIDDEN: SCANS MISS IT` (28.11.10's longer sentence does not fit a 23-cell
+line). **THE BACK ROOM'S STATE** is made once at the open (`st_kbh`,
+`rrship.back_hint`: 0 nothing, 1 not known, 2 open, 3 lying low, 4 none) and
+read by B (`st_mback`), by **THE FOOT'S HINT** (the owner's ruling,
+2026-12-12: B stays the key, not a menu row; the station menu's foot reads
+`B:ASK AROUND` or `B:BACK ROOM` in the selection's inverse, `rrship.foot`'s
+`broom`) and by **SELL's PHRASES** on a banned good (`st_kbsay`,
+`rrship.banned_line`: `BANNED HERE` with `TRY THE BACK ROOM`, `BACK ROOM
+LYING LOW` or `NO BACK ROOM` right-aligned - on the 'lo' form, where the two
+do not fit, the phrase alone). **THE SURFACE MARKET's page** heads `COLONY
+MARKET` / `CAMP STORES` (28.12.6). **THE DETAIL PANEL** of a contraband good
+reads `CONTRABAND` with `LEGAL HERE` / `BANNED HERE` in place of the role's
+word (28.11.11); the popup's list of the banning factions is NOT built (a
+four-faction list does not fit 23 cells).
+
+**SCR**: **INTEL BY ROLE** (28.7). The engine gains `tr_key` - a KEYED
+node's economy from its market key and KINDS byte alone (station k the
+key's nibble k, its faction `station_faction`'s off the cache record, its
+seed, market and level `station_rec`'s, sseed `mix(gseed, node)`) feeding
+`tr_here`'s tail - and `tr_kprices`, the base prices by role (no trade
+record applied: `tr_norec`) at the tier's level. `in_market` is that:
+thirteen goods, `PAYS` the node's DEMANDS first, `SELLS` its PRODUCES first
+(`in_top`'s `in_first`), then by price against value (now 32-bit). Host:
+`rrship.key_trade`, `role_prices`, `intel_goods(prices, first_pays,
+first_sells)`, `rrgal.intel_lines`. `key_trade` equals `gal_trade`'s role
+prices at every node except REGULUS (its authored stations' factions are
+not in the cache: contraband reads differently there). The old flat model
+(`key_prices`: the draw's ask, a bid 75% of it) is retired from the INTEL
+page - it was the last place a trade good was priced at the flat 75%.
+**LAW**: the galaxy scan's third line ends `LAW <WORD>` (`rrgal.scan_values`'
+twelfth value `FACT_LAW0` + law, `nv_gsv`'s twelfth byte, `tr_nlaw` shared
+with the engine). Not built: `PAYS ... WANTED` / `BACK ROOM` words on the
+INTEL page and 21.15.4's `BETTER AT <node> <bid>`.
+
+**Content** (first drafts; the owner edits the words): `ENCPATR`
+re-authored to 28.11.7's flow (SUBMIT TO SCAN, OFFER {1} CR with the roll,
+RUN FOR IT), `ENCPATM` (MERIDIAN's guild inspectors, GUILD, weight 6),
+`ENCPATO` (THE ORG's loss prevention, PROGRAMME, weight 4, its bribe roll
+224), `ENCSMUG` (SCALLYWAGS, LOCAL9: five GIGGLEGAS for {0}, buys three HOT
+GOODS for {1}, sells the `learn back near 2` tip for 60) - `rrenc.C2_RECS`;
+`PARFED` gains SUBMIT TO SCAN; the STASH a HOT GOODS crate. Not built: a
+SCALLYWAGS RE-HAIL's `WHO BUYS QUIET?` (HAILS is full; the smuggler carries
+the tip) and the smuggling missions.
+
+**Not built**: the swap talk's room counting the cells its own `take`/`need`
+frees (20.13.1's known gap; skipped - goods stack, so it rarely bites).
+
+**Bytes** (the merged tree): STN 58,662 -> 59,372 (+710; slot M4 58 KB
+unchanged, the 64KB segment WATCHED at 58.0 KB); SCR 33,070 -> 33,351 (+281:
+the engine's key path, the LAW word, less the old draw-priced market);
+the topic store 16,192 -> 16,352 (PARFED, the STASH; under its 16 KB);
+the launch claim 416 -> 417 KB of 454 with the spine.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

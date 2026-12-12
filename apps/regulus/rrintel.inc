@@ -589,21 +589,14 @@ in_snew:
 
 %ifdef IN_MARKET
 ; =============================================================================
-; THE MARKETS of a keyed node (21.15.4, rrship.key_prices): the five goods'
-; lowest ASK among the markets that stock it and highest BID among the
-; markets, from the node's MARKET KEY - a station's record made again from
-; its seed (rrship.station_rec's draws), no system generated
+; THE MARKETS of a keyed node (21.15.4; 28.7, C2: rrship.key_trade,
+; role_prices): every trade good's lowest ASK among the node's market
+; stations with stock and highest BID, BY ROLE - the PRICE ENGINE's
+; (rrtrade.inc tr_kprices: the node's economy from its MARKET KEY and KINDS
+; byte, no system generated, no trade record applied)
 ; =============================================================================
 
-IN_NGOODS       equ 5
-IN_IG0          equ 2           ; ORE's item id (rrship.STN_GOODS 2..6)
-IN_LVSELL       equ 75          ; STN_NSELL (asserted against rrship: t_regulus_intel)
-IN_VARY         equ 12          ; STN_NVARY
-IN_ODMKT        equ 224         ; STN_NODMKT: a market offered under this
-IN_ODGOODS      equ 176         ; STN_NGOODS: a good stocked under this
-in_gval:    dw 30, 25, 120, 90, 200        ; ORE FOOD MEDICINE MACHINES LUXURIES
-in_level:   db 100, 104, 108, 112, 116, 120, 125, 130
-in_gnames:  db 'ORE', 0, 'FOOD', 0, 'MEDICINE', 0, 'MACHINES', 0, 'LUXURIES', 0
+IN_NGOODS       equ TR_NG
 
 ; in_lcg - AX = a state -> its next (25173 x + 13849). Keeps all else
 in_lcg:
@@ -631,125 +624,22 @@ in_mix:
     pop cx
     ret
 
-; in_market - AL = a node -> CF=0 in_ask / in_bid the five goods' (0: none
-; stocked / no market) and in_mkt 1 a market priced; CF=1 no valid key.
-; Clobbers AX BX CX DX SI DI
+; in_market - AL = a node -> CF=0 in_ask / in_bid the goods' (0: none
+; stocked / not bought) and in_mkt 1 a market priced; [tr_dem], [tr_prod]
+; its DEMANDS and PRODUCES; CF=1 no valid key. Clobbers AX BX CX DX SI DI
 in_market:
     mov bl, al
     xor bh, bh
-    mov [in_node], bl
-    mov si, bx
-    shl si, 1
-    mov dx, [es:RRST_RUN + RRRN_MKEY + si]
-    test dx, RRMK_VALID
+    shl bx, 1
+    test word [es:RRST_RUN + RRRN_MKEY + bx], RRMK_VALID
     jnz .v
     stc
     ret
 .v:
-    mov [in_key], dx
-    xor ax, ax
-    mov [in_mkt], al
-    push es
-    push ds
-    pop es
     mov di, in_ask
-    mov cx, 2 * IN_NGOODS * 2 / 2
-    rep stosw
-    pop es
-    shl bx, 1                   ; THE TIER: the node record's byte 2, at most 7
-    shl bx, 1
-    shl bx, 1
-    mov al, [es:RRST_RUN + RRRN_NODES + 2 + bx]
-    and al, 7                   ; (GALVER 4: bits 3, 7 the fuel flags)
-    cmp al, 7
-    jbe .t
-    mov al, 7
-.t:
-    xor ah, ah
-    mov bx, ax
-    mov al, [in_level + bx]
-    mov [in_lvl], ax
-    mov ax, [es:RRST_RUN + RRRN_GSEED]   ; THE SYSTEM SEED: mix(gseed, node)
-    mov bl, [in_node]
-    xor bh, bh
-    call in_mix
-    mov [in_sseed], ax
-    xor cx, cx                  ; CL = the station k (0..2)
-.st:
-    mov bx, [in_key]
-    push cx
-    shl cl, 1
-    shl cl, 1
-    shr bx, cl
-    pop cx
-    and bx, 0Fh
-    jz .sn
-    mov ax, [in_sseed]
-    call in_mix                 ; its seed: mix(sysseed, poi)
-    mov [in_stseed], ax
-    call in_lcg                 ; REPAIR, REARM, OUTFIT: drawn, not ours
-    call in_lcg
-    call in_lcg
-    call in_lcg                 ; MARKET
-    mov dh, ah                  ; DH = its draw
-    mov dl, 0                   ; DL = 1: a market
-    cmp dh, IN_ODMKT
-    jae .h
-    inc dx
-.h:
-    or cl, cl                   ; the home's first station: everything
-    jnz .y
-    push ax
-    mov al, [in_node]
-    cmp al, [es:RRST_RUN + RRRN_GAL + 1]
-    pop ax
-    jne .y
-    mov dl, 1
-.y:
-    mov bx, 1000h               ; a YARD always buys (19.18.12)
-    shl bx, cl
-    test [in_key], bx
-    jz .y1
-    mov dl, 1
-.y1:
-    or dl, dl
-    jz .sn
-    mov byte [in_mkt], 1
-    call in_lcg                 ; JUMP FUEL: drawn
-    xor di, di                  ; THE GOODS
-.g:
-    call in_lcg                 ; (AX: the draw, kept through in_gprice)
-    call in_gprice              ; DX = its ask here
-    mov bx, di
-    shl bx, 1
-    cmp ah, IN_ODGOODS          ; STOCKED: the lowest ask
-    jae .b
-    mov si, [in_ask + bx]
-    or si, si
-    jz .a
-    cmp dx, si
-    jae .b
-.a:
-    mov [in_ask + bx], dx
-.b:
-    push ax                     ; THE BID: 75% of its ask, the highest
-    mov ax, dx
-    mov si, IN_LVSELL
-    mul si
-    mov si, 100
-    div si
-    cmp ax, [in_bid + bx]
-    jbe .b1
-    mov [in_bid + bx], ax
-.b1:
-    pop ax
-    inc di
-    cmp di, IN_NGOODS
-    jb .g
-.sn:
-    inc cx
-    cmp cl, 3
-    jb .st
+    call tr_kprices
+    mov [in_mkt], al
+    mov es, [rr_ctx + RRC_STATE]
     clc
     ret
 
@@ -873,44 +763,11 @@ in_bcn:
 in_s_chart: db 'CHART: ', 0
 %endif
 
-; in_gprice - DI = a good (0..4), [in_stseed], [in_lvl] -> DX = its ask:
-; value x (level + var) / 100, at least 1 (rrship.item_price). Keeps AX
-; BX CX SI DI
-in_gprice:
-    push ax
-    push bx
-    push cx
-    lea ax, [di + IN_IG0]
-    mov dx, 40503
-    mul dx
-    xor ax, [in_stseed]
-    call in_lcg
-    mov al, ah                  ; var = (d x 25) >> 8 - 12
-    mov ah, 2 * IN_VARY + 1
-    mul ah
-    mov al, ah
-    xor ah, ah
-    sub ax, IN_VARY
-    add ax, [in_lvl]
-    mov bx, di
-    shl bx, 1
-    mul word [in_gval + bx]
-    mov cx, 100
-    div cx
-    or ax, ax
-    jnz .x
-    inc ax
-.x:
-    mov dx, ax
-    pop cx
-    pop bx
-    pop ax
-    ret
-
 ; in_top - SI = in_ask or in_bid, AL = 1: the GREATEST against value first
-; (PAYS), 0: the LEAST (SELLS) -> in_t0, in_t1 the two goods (0FFh none)
-; in rrship.intel_goods' order (equal: the lower id first). Clobbers AX
-; BX CX DX DI
+; (PAYS), 0: the LEAST (SELLS), [in_first] the goods that go before every
+; other (28.7: PAYS the node's DEMANDS, SELLS its PRODUCES) -> in_t0, in_t1
+; the two goods (0FFh none) in rrship.intel_goods' order (equal: the lower
+; index first). Clobbers AX BX CX DX DI
 in_top:
     mov [in_gt], al
     mov word [in_t0], 0FFFFh
@@ -941,32 +798,59 @@ in_top:
     ret
 
 ; in_better - DI = a good, AL = a kept one (0FFh: none), SI its prices ->
-; CF=1 DI's price against its value beats AL's (strictly). Clobbers AX BX
-; CX DX
+; CF=1 DI goes before AL: one of [in_first] before one not, else its price
+; against its value beats AL's (strictly). Clobbers AX BX CX DX
 in_better:
     cmp al, 0FFh
     je .y
     xor ah, ah
-    shl ax, 1
-    mov bx, ax                  ; BX = j x 2
+    mov cx, ax                  ; CX = j
+    push cx
+    mov ax, 1
+    shl ax, cl
+    mov cx, di
+    mov dx, 1
+    shl dx, cl
+    mov cx, [in_first]
+    and ax, cx                  ; AX: j first, DX: i first
+    and dx, cx
+    pop cx
+    or dx, dx
+    jz .f0
+    or ax, ax
+    jz .y                       ; (DI first, AL not)
+    jmp short .r
+.f0:
+    or ax, ax
+    jnz .no                     ; (AL first, DI not)
+.r:
+    mov bx, cx
+    shl bx, 1                   ; BX = j x 2
     mov cx, di
     shl cx, 1                   ; CX = i x 2
     push bx
     mov bx, cx
-    mov ax, [si + bx]           ; A = price i x value j
+    mov ax, [si + bx]           ; A = price i x value j (32 bits)
     pop bx
-    mul word [in_gval + bx]
+    mul word [tr_val + bx]
+    push dx
     push ax
     mov ax, [si + bx]           ; B = price j x value i
     mov bx, cx
-    mul word [in_gval + bx]
+    mul word [tr_val + bx]
     pop cx
+    pop bx                      ; BX:CX = A, DX:AX = B
     cmp byte [in_gt], 0
     je .lt
-    cmp ax, cx                  ; PAYS: A > B
+    sub ax, cx                  ; PAYS: A > B (B - A borrows)
+    sbb dx, bx
     ret
 .lt:
-    cmp cx, ax                  ; SELLS: A < B
+    sub cx, ax                  ; SELLS: A < B (A - B borrows)
+    sbb bx, dx
+    ret
+.no:
+    clc
     ret
 .y:
     stc
@@ -993,10 +877,7 @@ in_mkt:     db 0
 in_gt:      db 0
 in_t0:      db 0
 in_t1:      db 0
-in_key:     dw 0
-in_lvl:     dw 0
-in_sseed:   dw 0
-in_stseed:  dw 0
+in_first:   dw 0                ; (28.7) the goods in_top puts first
 in_ask:     times IN_NGOODS dw 0
 in_bid:     times IN_NGOODS dw 0
 in_scnt:    times 12 db 0       ; (22.14) the INTEL page's sites by kind; the

@@ -532,6 +532,300 @@ tr_bit:
     shl ax, cl
     ret
 
+; tr_hd - AL = a node: its node, primary and LAW (tr_nlaw), no stations yet
+tr_hd:
+    mov [tr_node], al
+    call tr_nrec                ; DL = b2, DH = b3
+    mov bl, dh
+    and bl, 7
+    mov [tr_prim], bl
+    call tr_nlaw
+    mov [tr_lw], cl
+    xor ax, ax
+    mov [tr_nst], al
+    mov [tr_smkt], ax           ; (and tr_sbk)
+    ret
+
+; tr_bk - DI = a station k: (28.11.3) its BACK ROOM's bit in tr_sbk - a
+; faction that bans something, hi(mix(gseed ^ 'BR', node << 2 | k)) under
+; BR_ODDS[law] + BR_FAC. Keeps BX DI
+tr_bk:
+    mov al, [tr_sfac + di]      ; its BACK ROOM (28.11.3): a faction that
+    call tr_fban                ; bans something, hi(mix(gseed ^ 'BR', node
+    or ax, ax                   ; << 2 | k)) under BR_ODDS[law] + BR_FAC
+    jz .x
+    push bx
+    mov dl, [tr_node]
+    xor dh, dh
+    shl dx, 1
+    shl dx, 1
+    or dx, di
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    xor ax, TR_BRSALT
+    call tr_mix
+    mov cl, ah
+    xor ch, ch                  ; CX = the draw
+    mov bl, [tr_lw]
+    xor bh, bh
+    mov dl, [tr_bro + bx]
+    xor dh, dh
+    mov bl, [tr_sfac + di]
+    and bl, 7
+    mov al, [tr_brf + bx]
+    cbw
+    add ax, dx                  ; AX = the odds
+    pop bx
+    cmp cx, ax
+    jge .x
+    mov cx, di
+    mov al, 1
+    shl al, cl
+    or [tr_sbk], al
+.x:
+    ret
+
+; tr_key - (28.7, C2) a KEYED node's ECONOMY (rrship.key_trade), AL = the
+; node, its market key valid: tr_here's from the MARKET KEY and the KINDS
+; byte alone (21.15.4, 28.6) - station k's POI the key's nibble k (the
+; first 0 ends them), its faction the primary's or (k > 0) the secondary
+; sec[k - 1]'s when mix(sseed, 5300h + k - 1) & SEC_STATION (rrship.
+; station_faction), its kind run_mkind's, its seed mix(sseed, POI), its
+; market station_rec's draw, the home's first, a YARD's key bit; sseed
+; mix(gseed, node). ES = STATE. Clobbers AX BX CX DX SI DI
+tr_key:
+    push ax
+    call tr_hd
+    pop bx
+    xor bh, bh
+    mov dx, bx
+    shl bx, 1
+    mov ax, [es:RRST_RUN + RRRN_MKEY + bx]
+    mov [tr_kkey], ax
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    call tr_mix
+    mov [tr_sys], ax
+    xor di, di                  ; DI = k
+.s:
+    mov cx, di
+    shl cl, 1
+    shl cl, 1
+    mov bx, [tr_kkey]
+    shr bx, cl
+    and bx, 0Fh
+    jz .se
+    mov [tr_spoi + di], bl
+    mov al, [tr_node]           ; ITS FACTION
+    call tr_nrec
+    mov al, dh
+    and al, 7                   ; (the primary's)
+    or di, di
+    jz .f
+    mov cl, dh                  ; the secondaries: sec1, sec2 (those not 0)
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    and cl, 7
+    mov ch, dl
+    shr ch, 1
+    shr ch, 1
+    shr ch, 1
+    shr ch, 1
+    and ch, 7
+    or cl, cl
+    jnz .s2
+    mov cl, ch
+    mov ch, 0
+.s2:
+    cmp di, 1                   ; sec[k - 1]
+    je .s1
+    mov cl, ch
+.s1:
+    or cl, cl
+    jz .f
+    push ax
+    push cx
+    lea dx, [di + TR_SECSALT - 1]
+    mov ax, [tr_sys]
+    call tr_mix
+    test ax, TR_SECST
+    pop cx
+    pop ax
+    jz .f
+    mov al, cl
+.f:
+    mov [tr_sfac + di], al
+    mov bl, [tr_node]           ; ITS KIND (run_mkind's two bits)
+    xor bh, bh
+    mov al, [es:RRST_RUN + RRRN_MKIND + bx]
+    mov cx, di
+    shl cl, 1
+    shr al, cl
+    and al, 3
+    mov [tr_skind + di], al
+    mov dl, [tr_spoi + di]      ; ITS SEED and MARKET
+    xor dh, dh
+    mov ax, [tr_sys]
+    call tr_mix
+    shl di, 1
+    mov [tr_sseed + di], ax
+    shr di, 1
+    mov cx, 4
+.dr:
+    push cx
+    call tr_lcg
+    pop cx
+    loop .dr
+    cmp ah, TR_ODMKT
+    jb .mk
+    mov al, [tr_node]
+    or di, di
+    jnz .y
+    cmp al, [es:RRST_RUN + RRRN_GAL + 1]
+    je .mk
+.y:
+    mov ax, 1000h               ; (a YARD's key bit)
+    mov cx, di
+    shl ax, cl
+    test [tr_kkey], ax
+    jz .bk
+.mk:
+    mov cx, di
+    mov al, 1
+    shl al, cl
+    or [tr_smkt], al
+.bk:
+    call tr_bk
+    inc byte [tr_nst]
+    inc di
+    cmp di, 3
+    jb .s
+.se:
+    jmp tr_tail
+
+; tr_kprices - (28.7's role_prices, C2) AL = a node with a valid market key
+; -> its BASE prices by role, no trade record applied (the run learned of
+; the market, not of its own effect on it): DS:DI TR_NG words the lowest
+; ask among its market stations with stock, then TR_NG the highest bid (0:
+; none), each at the tier's level; AL 1 a market priced. ES = STATE.
+; Clobbers AX BX CX DX SI DI
+tr_kprices:
+    push di
+    call tr_key
+    pop di
+    push ds
+    pop es
+    push di
+    xor ax, ax
+    mov cx, TR_NG * 2
+    cld
+    rep stosw
+    pop di
+    mov es, [rr_ctx + RRC_STATE]
+    mov byte [tr_norec], 1
+    mov al, [tr_node]           ; THE LEVEL: the tier's
+    call tr_nrec
+    and dl, 7
+    mov bl, dl
+    xor bh, bh
+    mov al, [tr_tlvl + bx]
+    xor ah, ah
+    mov [tr_lvl], ax
+    xor bx, bx                  ; BX = k
+    xor cl, cl                  ; CL = 1: a market
+.k:
+    cmp bl, [tr_nst]
+    jae .x
+    push cx
+    mov cl, bl
+    mov al, 1
+    shl al, cl
+    pop cx
+    test [tr_smkt], al
+    jz .n
+    mov cl, 1
+    push bx
+    push cx
+    push di
+    mov al, [tr_spoi + bx]
+    call tr_mkt
+    pop di
+    pop cx
+    mov si, tr_out
+    xor bx, bx                  ; BX = the good x 2
+.g:
+    mov ax, [si + 4]            ; an ASK with stock: the lowest
+    or ax, ax
+    jz .b
+    cmp byte [si + 1], 0
+    je .b
+    mov dx, [di + bx]
+    or dx, dx
+    jz .a
+    cmp ax, dx
+    jae .b
+.a:
+    mov [di + bx], ax
+.b:
+    mov ax, [si + 6]            ; a BID: the highest
+    cmp ax, [di + bx + TR_NG * 2]
+    jbe .c
+    mov [di + bx + TR_NG * 2], ax
+.c:
+    add si, TR_REC
+    inc bx
+    inc bx
+    cmp bx, TR_NG * 2
+    jb .g
+    pop bx
+.n:
+    inc bx
+    jmp short .k
+.x:
+    mov byte [tr_norec], 0
+    mov al, cl
+    ret
+
+; tr_nlaw - (28.11.4, rrship.law_level) DL = a node record's byte 2, DH its
+; byte 3 -> CL its LAW 0..3: FAC_LAW[primary], + 1 with THE FEDS a
+; secondary, - 1 at tier <= 1 (HERE's, and the galaxy scan's LAW word).
+; Clobbers AX BX
+tr_nlaw:
+    mov bl, dh
+    and bl, 7
+    xor bh, bh
+    mov cl, [tr_law + bx]       ; LAW (28.11.4): FAC_LAW[primary], + 1 with
+    mov al, dh                  ; THE FEDS a secondary, - 1 at tier <= 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    and al, 7
+    cmp al, TR_FED
+    je .fd
+    mov al, dl
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    and al, 7
+    cmp al, TR_FED
+    jne .nf
+.fd:
+    inc cx
+.nf:
+    mov al, dl
+    and al, 7
+    cmp al, 1
+    ja .t
+    dec cl
+    jns .t
+    xor cl, cl
+.t:
+    cmp cl, 3
+    jbe .lw
+    mov cl, 3
+.lw:
+    ret
+
 ; tr_nrec - AL = a node -> SI its cache record's offset in STATE, DL its
 ; byte 2 (tier | sec2 << 4), DH its byte 3 (primary | sec1 << 3)
 tr_nrec:
@@ -597,48 +891,10 @@ tr_yard:
 ; =============================================================================
 tr_here:
     mov al, [es:RRST_RUN + RRRN_NODE]
-    mov [tr_node], al
-    call tr_nrec                ; DL = b2, DH = b3
-    mov bl, dh
-    and bl, 7
-    mov [tr_prim], bl
-    xor bh, bh
-    mov cl, [tr_law + bx]       ; LAW (28.11.4): FAC_LAW[primary], + 1 with
-    mov al, dh                  ; THE FEDS a secondary, - 1 at tier <= 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    and al, 7
-    cmp al, TR_FED
-    je .fd
-    mov al, dl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    and al, 7
-    cmp al, TR_FED
-    jne .nf
-.fd:
-    inc cx
-.nf:
-    mov al, dl
-    and al, 7
-    cmp al, 1
-    ja .t
-    dec cl
-    jns .t
-    xor cl, cl
-.t:
-    cmp cl, 3
-    jbe .lw
-    mov cl, 3
-.lw:
-    mov [tr_lw], cl
-    xor ax, ax                  ; THE STATIONS: the record's first three
-    mov [tr_nst], al
-    mov [tr_smkt], ax           ; (and tr_sbk)
-    xor bx, bx
+    call tr_hd
+    mov ax, [es:RRST_SYS + 10]  ; (the system's seed)
+    mov [tr_sys], ax
+    xor bx, bx                  ; THE STATIONS: the record's first three
 .s:
     cmp bl, [es:RRST_SYS + 3]
     jb .s1
@@ -676,7 +932,7 @@ tr_here:
     mov [tr_skind + di], ah
     push bx
     mov dx, bx                  ; its SEED: mix(sysseed, poi)
-    mov ax, [es:RRST_SYS + 10]
+    mov ax, [tr_sys]
     call tr_mix
     shl di, 1
     mov [tr_sseed + di], ax
@@ -704,43 +960,14 @@ tr_here:
     shl al, cl
     or [tr_smkt], al
 .bk:
-    mov al, [tr_sfac + di]      ; its BACK ROOM (28.11.3): a faction that
-    call tr_fban                ; bans something, hi(mix(gseed ^ 'BR', node
-    or ax, ax                   ; << 2 | k)) under BR_ODDS[law] + BR_FAC
-    jz .nb
-    push bx
-    mov dl, [tr_node]
-    xor dh, dh
-    shl dx, 1
-    shl dx, 1
-    or dx, di
-    mov ax, [es:RRST_RUN + RRRN_GSEED]
-    xor ax, TR_BRSALT
-    call tr_mix
-    mov cl, ah
-    xor ch, ch                  ; CX = the draw
-    mov bl, [tr_lw]
-    xor bh, bh
-    mov dl, [tr_bro + bx]
-    xor dh, dh
-    mov bl, [tr_sfac + di]
-    and bl, 7
-    mov al, [tr_brf + bx]
-    cbw
-    add ax, dx                  ; AX = the odds
-    pop bx
-    cmp cx, ax
-    jge .nb
-    mov cx, di
-    mov al, 1
-    shl al, cl
-    or [tr_sbk], al
+    call tr_bk
 .nb:
     inc byte [tr_nst]
 .sn:
     inc bx
     jmp .s
 .se:
+tr_tail:                        ; (tr_key's too: the economy from the stations)
     xor dx, dx                  ; WHAT IT MAY SELL OPENLY (_legal_here): a
     xor di, di                  ; legal market station; no back room buying
     xor bx, bx                  ; it (28.11.3 rules 1, 3)
@@ -983,7 +1210,7 @@ tr_good:
     xor bh, bh
     mov dl, [tr_item + bx]
     xor dh, dh
-    mov ax, [es:RRST_SYS + 10]
+    mov ax, [tr_sys]
     call tr_mix
     xor dx, dx
     mov bl, [tr_nlg]
@@ -1108,6 +1335,9 @@ tr_gout:
 ; the restock (bought) a lane since its stamp. Clobbers AX BX CX DX SI
 tr_eff:
     mov [tr_rsr], ah
+    xor ax, ax                  ; (tr_kprices: no record applied)
+    cmp [tr_norec], al
+    jne .x
     call tr_find
     mov ax, 0
     jc .x

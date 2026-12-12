@@ -351,20 +351,22 @@ binding question).
 
 ## Wave C2 - INTEL and the balance pass
 
-- [ ] The INTEL page's PAYS / SELLS by role for ten goods; the detail
-      panel's `MADE HERE` / `FROM NEARBY` / `TRADED` / `WANTED`.
+- [x] The INTEL page's PAYS / SELLS by role (thirteen goods, DEMANDS /
+      PRODUCES first; REGULUS-SPEC 28.16); the detail panel's `MADE HERE`
+      / `FROM NEARBY` / `TRADED` / `WANTED` (C1, 28.14). Not yet: `WANTED`
+      / `BACK ROOM` words on PAYS, `BETTER AT <node> <bid>`.
 - [ ] The final rebalance across A, B and C: the knobs edited, the three
       host checks green, the numbers reported to the owner.
 - **Contraband (28.11), the words and the content:**
-- [ ] The panel's `CONTRABAND` - `LEGAL HERE` / `BANNED HERE`, the
-      popup's banning factions, `BACK ROOM` on SELL and INTEL's PAYS, the
-      galaxy scan's `LAW <word>` (28.11.11).
-- [ ] `CUSTOMS` (HAILS); `ENCPATR` re-authored to SUBMIT / OFFER / RUN
+- [x] The panel's `CONTRABAND` - `LEGAL HERE` / `BANNED HERE`, SELL's
+      back-room phrases, the galaxy scan's `LAW <word>` (28.11.11; 28.16).
+      Not yet: the popup's banning factions (no room in 23 cells), `BACK
+      ROOM` on INTEL's PAYS.
+- [x] `CUSTOMS` (SIDE, C1); `ENCPATR` re-authored to SUBMIT / OFFER / RUN
       FOR IT; `ENCPATM`, `ENCPATO`; `PARFED` gains SUBMIT TO SCAN;
       `ENCSMUG` (with its `learn back` tip); the STASH's contraband
-      choice; one or two smuggling missions carrying real goods; a
-      SCALLYWAGS RE-HAIL's `WHO BUYS QUIET?` (28.11.12). `rrtalk --check`
-      green.
+      choice (28.16, first drafts). `rrtalk --check` green. Not yet: the
+      smuggling missions; the RE-HAIL's `WHO BUYS QUIET?` (HAILS is full).
 - [ ] THE SIDE TOPIC: the five banning factions' back-room talks - ASK,
       three GREETs, OFFER, DEAL, FLUSH, STING - each in its voice, the
       OFFER's words hinting at the lot's and the place's risk (28.11.12).

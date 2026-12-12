@@ -4165,6 +4165,7 @@ def emit_tick():
     L.append('%endif')
     L.append('%ifdef NV_GSCAN')
     L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
+    L.append('NV_GWORD           equ %d' % _G.FACT_LAW0)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GCOL            equ %d' % _G.SCAN_COL)

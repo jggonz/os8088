@@ -520,7 +520,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59305, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59372, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -610,7 +610,8 @@ STN_BYTES = (59305, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "cell's dashed frame), st_khd and st_drt (HIDDEN, H:HIDE right-aligned), the "
              "popup's hidden line, st_kbh (the back room's state at the open; st_mback on "
              "it), B's hint on the foot, SELL's three back-room phrases (st_kbsay), the "
-             "surface market's title, their eleven words - 59,305; slot M4's 58 KB unchanged")
+             "surface market's title, their eleven words - 59,305; the detail panel's "
+             "CONTRABAND / LEGAL HERE / BANNED HERE (28.11.11, +67) - 59,372; slot M4's 58 KB unchanged")
 
 
 def shl_map(src, rrgen):

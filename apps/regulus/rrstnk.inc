@@ -897,6 +897,8 @@ st_s_khh:   db 'H:HIDE', 0
 st_s_ktry:  db 'TRY THE BACK ROOM', 0   ; (28.11.11) SELL's, on a banned good
 st_s_klowb: db 'BACK ROOM LYING LOW', 0
 st_s_knob:  db 'NO BACK ROOM', 0
+st_s_kcon:  db 'CONTRABAND', 0     ; (28.11.11) the detail panel's
+st_s_klgl:  db 'LEGAL HERE', 0
 st_s_fbk:   db 'B:BACK ROOM', 0 ; (the owner, 2026-12-12) the foot's hint
 st_s_fbask: db 'B:ASK AROUND', 0
 st_s_khidc: db 'HIDDEN: SCANS MISS IT', 0   ; (28.11.10) the popup's last line

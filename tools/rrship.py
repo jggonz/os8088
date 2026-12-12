@@ -4329,15 +4329,16 @@ def key_prices(gseed, node, tier, key, home):
     return out
 
 
-def intel_goods(prices):
+def intel_goods(prices, first_pays=(), first_sells=()):
     """THE INTEL PAGE's two lines (21.15.6): -> (pays, sells), each up to
     two (good, CR): the goods it PAYS most for against their value (bid x
     the other's value, the greater first; equal: the lower id first) and
     the goods it SELLS cheapest against their value (stocked ones, the
     lesser first)."""
-    val = {it: ITEMS[it]['value'] for it in STN_GOODS}
-    bids = [(it, b) for it, (a, b) in sorted(prices.items()) if b is not None]
-    asks = [(it, a) for it, (a, b) in sorted(prices.items()) if a is not None]
+    val = {it: ITEMS[it]['value'] for it in prices}
+    order = TRADE_GOODS if all(it in TRADE_GOODS for it in prices) else sorted(prices)
+    bids = [(it, prices[it][1]) for it in order if it in prices and prices[it][1]]
+    asks = [(it, prices[it][0]) for it in order if it in prices and prices[it][0]]
 
     def top(lst, better):
         out = []
@@ -4348,8 +4349,10 @@ def intel_goods(prices):
             out.insert(k, (it, v))
             del out[2:]
         return out
-    pays = top(bids, lambda i, v, j, w: v * val[j] > w * val[i])
-    sells = top(asks, lambda i, v, j, w: v * val[j] < w * val[i])
+    def first(f, cmp):                  # (28.7, C2) DEMANDS / PRODUCES first
+        return lambda i, v, j, w: (i in f and j not in f) or ((i in f) == (j in f) and cmp(i, v, j, w))
+    pays = top(bids, first(first_pays, lambda i, v, j, w: v * val[j] > w * val[i]))
+    sells = top(asks, first(first_sells, lambda i, v, j, w: v * val[j] < w * val[i]))
     return pays, sells
 
 
@@ -5593,7 +5596,11 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         L.append(_pl(pad + x['name'], kw, w))
         L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
         tr = st.get('trade') if st else None
-        L.append(ROLE_SAY[tr[it]['role']] if tr and it in tr else GOOD_DESC.get(it, ''))
+        if it in CONTRA:                # (28.11.11) CONTRABAND, LEGAL / BANNED HERE
+            L.append(_pl('CONTRABAND', ('LEGAL HERE' if tr[it]['role'] else 'BANNED HERE')
+                         if tr and it in tr else '', w))
+        else:
+            L.append(ROLE_SAY[tr[it]['role']] if tr and it in tr else GOOD_DESC.get(it, ''))
         ask = item_price(st, it) if st else 0
         L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % ask if ask else '', w))
         bid = sell_price(st, it) if st else 0
@@ -6758,6 +6765,47 @@ def role_price(s, it, role, side, need=0, pct=None):
     return max(1, good_value(it) * p * (s['level'] + _tvar(s['seed'], it)) // 10000)
 
 
+def key_trade(run, node, key=None):
+    """(28.7, C2; SCR's tr_key) a KEYED node's economy from what the guest
+    holds: its MARKET KEY (21.15.4; `key`, else the run's run_mkey) and its
+    KINDS byte (run_mkind, 28.6), the galaxy cache - no system generated.
+    Station k: the key's nibble k (the first 0 ends them), its faction
+    station_faction's off the cache record (sseed = mix(gseed, node)), its
+    seed, market and level station_rec's (the home's first, a YARD's key
+    bit). -> here_trade's t, or None (no valid key). (REGULUS's authored
+    stations read the primary's draw: 18.26.1's body is not in the cache.)"""
+    import rrgal as G_
+    gseed = struct.unpack_from('<H', run, 4)[0]
+    if key is None:
+        key = struct.unpack_from('<H', run, G_.run_at('run_mkey') + 2 * node)[0]
+    if not key & MK_VALID:
+        return None
+    nd = dict(cache_node(run, node), sseed=G_.mix(gseed, node))
+    law = law_level(nd)
+    tier = min(nd['tier'], TIER_MAX)
+    home = node == run[23]
+    mk = run[G_.run_at('run_mkind') + node]
+    sts = []
+    for k in range(3):
+        p = (key >> (4 * k)) & 15
+        if not p:
+            break
+        st = station_rec(nd['sseed'], p, tier, home=home and not k, draws=True,
+                         name='YARDS' if key & (0x1000 << k) else 'STATION')
+        fac = station_faction(nd, k)
+        sts.append(dict(k=k, poi=p, faction=fac, kind=(mk >> (2 * k)) & 3,
+                        market=not st['svc'] & SVC_MARKET, level=st['level'], seed=st['seed'],
+                        name=st['name'], back=back_room(gseed, node, k, fac, law)))
+    t = dict(node=node, nd=nd, law=law, gseed=gseed, stations=sts, sy=dict(seed=nd['sseed']),
+             level=STN_NUM['level'][tier])
+    t['cand'], t['dd'] = node_econ(gseed, node, nd['faction'])
+    nbs = []
+    for j in nd['nb']:
+        nj = cache_node(run, j)
+        nbs.append((node_econ(gseed, j, nj['faction'])[0], nj['faction']))
+    return _econ(t, nbs)
+
+
 def role_prices(t):
     """28.7's `role_prices`: the node's BASE prices by role (no record) ->
     {good: (lowest ask among stocked sellers or None, highest bid or None)}"""
@@ -7591,6 +7639,11 @@ POLICY_CLS = (0, 5)     # the policies fly a WREN (6 cells) and an ATLAS (28)
 POLICY_CR = 2000        # ...with a mid-run purse (500, NEW RUN's, is spent on fuel in three lanes)
 
 
+def _G_SEC_STATION():
+    import rrgal as G_
+    return G_.SEC_STATION
+
+
 def emit_trade(outdir):
     """(C1) rrtrtab.inc - SCR's PRICE ENGINE's tables (REGULUS-SPEC 28.14;
     rrtrade.inc): the thirteen goods by index (item, value, ban mask), each
@@ -7614,12 +7667,15 @@ def emit_trade(outdir):
          'TR_DFALL equ %d' % T['d_fall'], 'TR_DFLOOR equ %d' % T['d_floor'],
          'TR_RENEW equ %d' % T['renew'], 'TR_NOCAP equ %d' % TR_NOCAP, 'TR_RECN equ %d' % T['tr_n'],
          'TR_REC equ 8', 'TR_CMASK equ %d' % gmask(CONTRA_ITEMS), 'TR_BIDD equ %d' % BID_D,
+         'TR_SECSALT equ %d' % 0x5300, 'TR_SECST equ %d' % _G_SEC_STATION(),
          'R_NONE equ %d' % R_NONE, 'R_P equ %d' % R_P, 'R_R equ %d' % R_R, 'R_T equ %d' % R_T, 'R_D equ %d' % R_D]
     assert T['stock_px'] == 7 and K_PORT == 2
     assert (R_NONE, R_P, R_R, R_T, R_D) == (0, 1, 2, 3, 4)
     L.append('%macro TR_TABLES 0')
     L.append('tr_item: db %s' % ', '.join(str(it) for it in TRADE_GOODS))
     L.append('tr_val: dw %s' % ', '.join(str(good_value(it)) for it in TRADE_GOODS))
+    L.append('tr_gnames: db %s' % ', '.join("'%s', 0" % ITEMS[it]['name'] for it in TRADE_GOODS))  # (C2: INTEL)
+    L.append('tr_tlvl: db %s' % ', '.join(str(STN_NUM['level'][min(t, TIER_MAX)]) for t in range(8)))  # (C2)
     L.append('tr_fbmk: dw %s' % ', '.join(str(m) for m in fban))
     L.append('tr_kmk: dw %s' % ', '.join(str(gmask(KIND_MAKES.get(k, ()))) for k in range(4)))
     L.append('tr_law: db %s' % ', '.join(str(FAC_LAW.get(f, 0)) for f in range(8)))
