@@ -290,6 +290,7 @@ nv_live:
     mov si, nv_s_high
 .d:
     call .cp
+    call nv_lskim               ; (27.12) a GAS GIANT's passes left
     jmp short .x
 .sh:
     cmp byte [nv_pkind], RRT_TK_SHIP
@@ -364,6 +365,49 @@ nv_live:
     or al, al
     jnz .cp
     ret
+
+; nv_lskim - (REGULUS-SPEC 27.12) a run's GAS GIANT's LIVE line, nv_live's:
+; FUEL  SKIM n PASSES (the passes left, nv_pskim's - rrship.skim_line; SKIM
+; 1 PASS) or SKIMMED DRY; nothing for any other POI. DI -> nv_lvb's next (DS
+; = ES = ours). Clobbers AX BX CX DX SI; DI advanced
+nv_lskim:
+    mov al, [nv_ppoi]
+    push di
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    call nv_pskim               ; (the export: ES = ours)
+    pop ds
+    pop di
+    jnc .x
+    mov byte [di], RRT_F_FUEL
+    inc di
+    mov si, nv_s_sdry
+    or ah, ah
+    jz .c
+    push ax
+    mov si, nv_s_skim1
+    call nv_live.cp
+    dec di
+    pop ax
+    push ax
+    mov al, ah
+    xor ah, ah
+    call nv_sdec
+    mov si, nv_s_skim2
+    call nv_live.cp
+    pop ax
+    dec ah                      ; (1 PASS)
+    jz .x
+    dec di
+    mov si, nv_s_skim3
+.c:
+    jmp nv_live.cp
+.x:
+    ret
+nv_s_sdry:  db 'SKIMMED DRY', 0
+nv_s_skim1: db 'SKIM ', 0
+nv_s_skim2: db ' PASS', 0
+nv_s_skim3: db 'ES', 0
 
 ; nv_spil - a ship's PILOT, LIVE (19.11.4): ES = STATE, DI -> nv_lvb's next
 ; field (DS = ours) -> the PILOT field of FS_epilot's name (NV_PNAMES; an id

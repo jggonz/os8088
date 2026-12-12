@@ -31801,7 +31801,7 @@ the flights); `regulus-ttk` holds EARLY's and END's medians and 90ths and
 MID's median inside the table, with a red arm (the old formula fails
 EARLY).
 
-## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 - 27.13, skimming's guest not; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
+## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
 **Status: BUILT (2026-12-12): B0 (the host model), B1 (the guest: NAV,
 SCR, STN, SHL) - `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10, `GALVER` 4,
@@ -32186,7 +32186,7 @@ not against fuel alone.
 - **kern_mega**: nothing of its own (STATE, the RUN block, the modules'
   images); `regulusmega` in the final pass.
 
-### 27.12 SKIMMING A GAS GIANT for SUB fuel (HOST MODEL BUILT 2026-12-12, the guest not - 27.13; the owner's LAND decision of 2026-12-11, (b); normative when built: `tools/rrship.py` `is_giant`, `skim_take`; `tools/rrsim.py` `work`; `tools/rrnav.py` `offer_text`)
+### 27.12 SKIMMING A GAS GIANT for SUB fuel (BUILT 2026-12-12 - 27.13, `RR_SIMVER` 64, `RR_ABI` 168; the owner's LAND decision of 2026-12-11, (b); normative: `tools/rrship.py` `is_giant`, `skim_take`, `skim_line`; `tools/rrsim.py` `work`; `tools/rrnav.py` `offer_text`)
 
 **The owner** (2026-12-11): *gas giants are SKIMMED for SUB fuel* - like
 mining a rock (12.10.10), but the yield goes into the SUBSPACE tank and
@@ -32228,7 +32228,9 @@ decision's planets.
   `WORK_SKIM` adds the units to `sfuel` (to `scap`) and starts the
   `TK_WORK` animation (12.10.9's four pieces, drawn as a plume trailing
   the ship - the same thing, its flag `SALV_SKIM`). The note **`FUEL
-  SKIMMED`** (a new `RF_` code, 13 cells).
+  SKIMMED`** (a new `RF_` code, 13 cells) - *as built (27.13): `FUEL
+  RECOVERED`, `RF_TEXT` being full, and no `RRSL_SKIM`: the units ride in
+  `RRSL_SALV`'s byte.*
 - **What the screen says**: the offer and the note above; the giant's
   scan panel (S, 17.12.3) gains one line, **`SKIM 3 PASSES`** (the passes
   left) or **`SKIMMED DRY`** (SCR ~30); the SUB bar fills as a fuel pod's
@@ -32407,16 +32409,66 @@ no version moves - SCR's digits are cosmetic, the content is
   byte FLT already records), the SUB tank to its capacity, never the jump
   tank; `rrnav.offer_text(p, skim)`'s `R:SKIM <NAME>`. `rrship --selfcheck`
   holds a giant to its passes then dry (red arm: the WORKED write off never
-  runs dry) and WORK_SKIM to the sub tank alone. **NOT BUILT: the guest**
-  (NAV's offer, SCR's pass in `nv_ksalv`, FLT's tick arm, the scan panel's
-  `SKIM n PASSES` / `SKIMMED DRY`), the recording `skim-wren-*.rrc` and its
-  versions (`RR_SIMVER` +1, `RR_ABI` +1) - and the note `FUEL SKIMMED`
-  cannot be an RF code as 27.12 has it: `RF_TEXT` is full at 32 (NAV's
-  note keys stop under INTERCEPTED's 0020h), so it needs a note of its own
-  or a retired code.
+  runs dry) and WORK_SKIM to the sub tank alone. The guest followed the
+  same day (below).
+
+**Skimming's guest** (2026-12-12; `RR_SIMVER` 64, `RR_ABI` 168, no
+`GENVER`, no `GALVER`, no save layout):
+
+- **NAV** (`rrnavm.inc` `nv_pskim`, an EXPORT - NVX row 11, appended; the
+  offer in `nv_note`): AL = a POI -> CF=1 for a run's giant (`NVK_PLANET`,
+  radius `NV_GIANTR` 80 or more) with AH = the PASSES LEFT (`SKIM_PASSES` +
+  the place key's bits 10-11 less the run record's low nibble; 0 = DRY,
+  `RRFS_WORKED`) and DL = a pass's units (`SKIM_U` + bits 8-9) - the key is
+  `g_mix(seed, poi)`, `rrship.work_key`'s. The offer: at here, out of
+  contact and the overlay (the `IA_SCAN` row's `IC_ALWAYS`), a giant with
+  passes left and the speed under `DOCK_SPEED` is the message line's key
+  (3, here): **`R:SKIM <NAME>`** (`rrnav.offer_text(p, skim=True)`); dry or
+  fast it is `X:SCAN <NAME>` again (key (2, here)), so the line changes
+  without a new code path. NAV +159 image (34,582 -> 34,741): slot M2 34
+  -> **35 KB**.
+- **SCR** (`rrpod.inc` `nv_kskim`, `nv_ksalv`'s new branch; `rrnavp2.inc`
+  `nv_lskim`): R, no debris field deciding, here on offer and not
+  `IA_SALVAGE`: `nv_pskim`, then THE PASS - at or over `DOCK_SPEED` `TOO
+  FAST TO SALVAGE`; no room `SUB TANK FULL` (no pass spent); else min(the
+  units, the room), the place's run record (`sr_make`, node and POI) byte
+  1's low nibble + 1 and `RRFS_WORKED` with the last; `RRSL_SALV`
+  `SALV_LOCAL | WORK_SKIM | units` (no `RRSL_PSTAT`: no cargo moved). A dry
+  giant's R says `NOTHING TO TAKE` (the field search's reason). **The note
+  is `FUEL RECOVERED`** (`RF_PFUEL` 29, the fuel pod's): `RF_TEXT` is full
+  at 32 (NAV's note keys - and SND's cues by RF code - stop under
+  INTERCEPTED's 0020h), and those words are true of a skim, so no 33rd
+  key was made. **The scan panel** (S, 17.12.3): a giant's LIVE field
+  after RANGE and DANGER, under the label `FUEL` (`RRT_F_FUEL`, key 21, a
+  station's FUEL label - no new text key): `SKIM n PASSES` (`SKIM 1 PASS`)
+  or `SKIMMED DRY` (`rrship.skim_line`). SCR +195 image (29,757 ->
+  29,952): slot M3 stays 32 KB, 13 bytes idle.
+- **FLT** (`fl_slink`'s `.wk` arm): `FWORK_SKIM` (emitted) - the byte's
+  low six bits added to `FNV_SFUEL`, clamped to `FNV_SCAP`, no pod; the
+  `TK_WORK` animation as a wreck's. FLT +27 (24,629 -> 24,656, W1 idle
+  428). `fl_jcap`'s comment says UNITS.
+- **The launch claim** 451 -> **452 KB** of the 454 ceiling (NAV's slot
+  +1 KB); `RR_RUNRAM_LEAST` 65,519 unchanged.
+- **The recording** `tests/regulus/skim-wren-s3.rrc` (`rrship.skim_flight`:
+  a WREN, sub tank 4 of 40, `SKIM_SEED` 2A17's POI 7 - limit 2, 7 units -
+  R three times 140 ticks apart: 11, 18, then DRY), held by
+  `t_regulus_sim` (the tank, the jump tank untouched; RED ARM: the units
+  into the jump tank part the reference). Every recording re-made for
+  `RR_SIMVER` 64.
+- **Host == guest** (`t_regulus_salv`, unicorn): SCR's R at a giant against
+  `skim_take` over every class, five seeds, four POIs and five tanks,
+  pressed until dry (2,464 presses: each pass's run part, `RRSL_SALV` and
+  note; FULL; DRY); too fast; a planet of radius 79 never skimmed;
+  `nv_lskim` against `skim_line` through every pass; FLT's `fl_slink`
+  against `rrsim.work`. RED ARMS: the last pass's `RRFS_WORKED` nop'd (never
+  dry), FLT's `test dh, FWORK_SKIM` emptied.
 
 **Left, deliberately**: the arrival's NOTE `BUY FUEL HERE: TANK LOW` (23
-cells, past `RF_TEXT_MAX` 19 - the words are the owner's to shorten); (A+)
+cells, past `RF_TEXT_MAX` 19). **Proposed wording: `TANK LOW: FUEL HERE`**
+(19 cells; `FUEL SOLD HERE` 14 the shorter). Not wired: it is a timed note
+with a tone, which is an RF code, and `RF_TEXT` is full (above) - it needs
+NAV's timed-note and re-say tests widened past 0020h and SND's cue table, or
+a retired code; the owner's call; (A+)
 (C1's, with the price engine); the galaxy scan's FUEL forecast still reads
 `FUEL_ODDS` by class, not the node's flag (showing the flag would tell the
 player where the guaranteed path's fuel is - the owner's call); the

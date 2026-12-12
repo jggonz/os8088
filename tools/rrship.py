@@ -3003,8 +3003,9 @@ def work_take(run, kind, sysseed, poi):
 # SKIM_PASSES + its bits 10-11 passes a run. The passes skimmed are the
 # place's run record's low nibble (a giant sells no jump fuel) and the last
 # sets RRFS_WORKED - the offer's worked test then hides a dry giant. A tank
-# with no room: SUB TANK FULL, no pass spent. HOST MODEL (B2): the guest's
-# offer, SCR's pass and FLT's tick arm are not built yet (27.13).
+# with no room: SUB TANK FULL, no pass spent. The guest (RR_ABI 168,
+# RR_SIMVER 64): NAV's offer, SCR's pass (nv_kskim) and line (nv_lskim),
+# FLT's tick arm (fl_slink) - 27.13.
 N_K_PLANET = 2          # rrnav K_PLANET
 SKIM_U, SKIM_PASSES = 6, 2
 GIANT_R = 80            # rrgal.PLANET_CLASSES' giant row's least radius
@@ -3049,6 +3050,53 @@ def skim_take(run, sysseed, poi, sfuel, scap):
     fl |= RRFS_WORKED if passes >= skim_limit(key) else 0
     b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes)
     return bytes(b), SK_TAKEN, n
+
+
+def skim_line(run, sysseed, poi):
+    """The giant's scan line (27.12; SCR's nv_lskim, a LIVE field under the
+    label FUEL): 'SKIM n PASSES' (the passes left this run; 'SKIM 1 PASS'),
+    'SKIMMED DRY' once RRFS_WORKED."""
+    node = run[run3_at('run_node')]
+    at = run3_at('run_stns')
+    fl, passes = stnrec_get(bytes(run[at:at + STNREC_BYTES]), node, poi)
+    if fl & RRFS_WORKED:
+        return 'SKIMMED DRY'
+    n = skim_limit(work_key(sysseed, poi)) - passes
+    return 'SKIM %d PASS%s' % (n, '' if n == 1 else 'ES')
+
+
+# THE SKIM RECORDING (RR_SIMVER 64, tests/regulus/skim-CLASS-sN.rrc): a run's
+# ship stopped at a gas giant (SKIM_SEED's system, POI SKIM_POI: its key's
+# limit 2 passes), its sub tank SKIM_SFUEL of SKIM_SCAP, R pressed three times
+# SKIM_GAP ticks apart: two passes, the second the last (RRFS_WORKED), the
+# third DRY - nothing
+SKIM_SEED, SKIM_POI, SKIM_SFUEL, SKIM_SCAP, SKIM_GAP = 0x2A17, 7, 4, 40, 140
+
+
+def skim_flight(cls_name, seed, ticks=600, out=None):
+    """THE SKIM RECORDING: rrship.skim_take at each press, EVT_SALVAGE
+    SALV_LOCAL | WORK_SKIM | the units for a pass taken (rrsim.work: the sub
+    tank, the TK_WORK animation), nothing for DRY. -> (data, the final state,
+    the run, [(how, units, sfuel after)] a press)."""
+    cls = CLASS_NAMES.index(cls_name.upper())
+    _, run, _ = new_run(cls, 0, 0x2A17)
+    st = S.new_system(cls_name.upper(), seed)
+    o = S.nvb()
+    st.nav[o['SFUEL']], st.nav[o['SCAP']] = SKIM_SFUEL, SKIM_SCAP
+    start = st.copy()
+    inputs = (SALV_SEQ + [0] * ticks)[:ticks]
+    events, presses, sf = {}, [], SKIM_SFUEL
+    for k in range(3):
+        run, how, n = skim_take(run, SKIM_SEED, SKIM_POI, sf, SKIM_SCAP)
+        if how == SK_TAKEN:
+            events[60 + SKIM_GAP * k] = [(S.EVT_SALVAGE, bytes([S.SALV_LOCAL | S.WORK_SKIM | n]))]
+            sf = min(SKIM_SCAP, sf + n)
+        presses.append((how, n, sf))
+    data, fin = S.record(start, inputs, S.player_index(cls_name.upper()) << 8 | 0xFF, events=events)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, run, presses
 
 
 def work_flight(cls_name, seed, ticks=600, out=None):
@@ -6012,6 +6060,8 @@ def emit_load(outdir):
          'RL_WKWRECK equ %d' % WORK_BASE[N_K_WRECK], 'RL_WKBELT equ %d' % WORK_BASE[N_K_BELT],
          'RL_IROCK equ %d' % I_ROCK, 'RL_SLOCAL equ %d' % S.SALV_LOCAL, 'RL_WPOD equ %d' % S.WORK_POD,
          'RL_WPODM equ %d' % (WORK_POD_MASK << (WORK_POD_SH - 8)),
+         # (RR_ABI 168, 27.12) SKIMMING: the link's WORK_SKIM bit (SCR's nv_kskim)
+         'RL_WSKIM equ %d' % S.WORK_SKIM,
          'rl_ilab: db %s' % ', '.join(', '.join(str(c) for c in ('   ' if it is None else it['label']).encode())
                                      for it in ITEMS)]
     assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)

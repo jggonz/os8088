@@ -118,6 +118,62 @@ nv_pworked:
     clc
     ret
 
+; nv_pskim - AL = a POI: CF=1 when it is a GAS GIANT (REGULUS-SPEC 27.12;
+; rrship.is_giant: a planet of radius NV_GIANTR or more) and a run is flown -
+; AH = the PASSES LEFT there this run (SKIM_PASSES + the place key's bits
+; 10-11, less its run record's low nibble), 0 when it is skimmed DRY
+; (RRFS_WORKED); DL = a pass's units (SKIM_U + the key's bits 8-9) - the key
+; rrgal.mix(the system's seed, the POI), rrship.work_key's; CF=0 else. NAV's
+; offer (R:SKIM <name>), SCR's pass (nv_kskim) and the scan's line
+; (nv_lskim) - an export (rrnavx.inc). DS = STATE. Keeps AL; clobbers BX CX
+; DX SI DI
+nv_pskim:
+    cmp al, 0FFh
+    je .no
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    mov bl, al
+    xor bh, bh
+    call nv_poi
+    cmp byte [si + 5], NVK_PLANET
+    jne .no
+    cmp word [si + 6], NV_GIANTR
+    jb .no
+    push es
+    push ax
+    mov ax, [SY + 10]
+    call g_mix                  ; AX = the key
+    mov dl, ah                  ; DL = the units
+    and dl, 3
+    add dl, NV_SKIMU
+    mov dh, ah                  ; DH = the limit
+    shr dh, 1
+    shr dh, 1
+    and dh, 3
+    add dh, NV_SKIMP
+    pop ax
+    push ds
+    pop es
+    mov ah, al
+    mov al, [RRST_RUN + RRRN_NODE]
+    call sr_find                ; (keeps AX DX)
+    mov al, ah
+    mov ah, dh                  ; (no record: none skimmed)
+    jc .y
+    mov ch, [es:di + 1]
+    and ch, 15
+    sub ah, ch
+    test byte [es:di], RRFS_WORKED
+    jz .y
+    mov ah, 0
+.y:
+    pop es
+    stc
+    ret
+.no:
+    clc
+    ret
+
 %endif
 ; nv_lmdl - AL = a POI's model -> AL = the model drawn (rrnav.local_model): a
 ; prop of 16..NV_MDLMAX or NV_MDLLATE..NV_MDLLAST (17.1.2), else the

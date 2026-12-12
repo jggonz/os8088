@@ -260,12 +260,19 @@ nv_ksalv:
     call nv_pworked             ; (SI -> here's record)
     jc .no
     cmp byte [si + 12], NV_IA_SALVAGE
-    jne .no
+    mov bx, nv_kwork
+    je .go
+    call nv_pskim               ; (27.12) a GAS GIANT not skimmed dry: a
+    jnc .no                     ; PASS (nv_kskim)
+    or ah, ah
+    jz .no
+    mov bx, nv_kskim
+.go:
     push ds
     pop es
     pop cx
     pop ds
-    jmp nv_kwork
+    jmp bx
 .no:
     push ds
     pop es
@@ -387,6 +394,51 @@ nv_slink:
     jmp nv_refuse2
 nv_sfull:
     mov al, NVRF_HOLDFULL
+    jmp nv_refuse2
+
+; nv_kskim - AL = here, a run's GAS GIANT not skimmed dry, AH its passes
+; left, DL a pass's units (nv_pskim), ES = STATE: A PASS (REGULUS-SPEC 27.12;
+; rrship.skim_take) - at or over the docking speed TOO FAST TO SALVAGE; no
+; room in the SUB tank SUB TANK FULL and no pass spent; else min(the units,
+; the room), the place's run record's passes + 1 (sr_make: byte 1's low
+; nibble, a giant selling no jump fuel) and RRFS_WORKED with the last;
+; RRSL_SALV SALV_LOCAL | WORK_SKIM | the units - FLT's tick puts them in the
+; tank (rrsim.work) - and the note FUEL RECOVERED (RF_TEXT is full: the fuel
+; pod's words, as true of a skim). No RRSL_PSTAT: no cargo moved
+nv_kskim:
+    mov bx, ax                  ; BL = the POI, BH = the passes left
+    mov ah, NVRF_SFAST
+    mov cx, [es:FS_pspeed]
+    or cx, cx
+    jns .sp
+    neg cx
+.sp:
+    cmp cx, NV_DOCK_SPEED
+    jae .rf
+    mov ah, NVRF_TFULL
+    mov al, [es:NV + NVB_SCAP]
+    sub al, [es:NV + NVB_SFUEL]
+    jbe .rf                     ; AL = the room
+    cmp dl, al
+    jbe .u
+    mov dl, al
+.u:
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov ah, bl
+    call sr_make                ; ES:DI -> its record (keeps BX DX)
+    inc byte [es:di + 1]        ; (at most 5 passes: no carry out)
+    dec bh
+    jnz .k
+    or byte [es:di], RRFS_WORKED
+.k:
+    or dl, RL_SLOCAL | RL_WSKIM
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_SALV], dl
+    pop es
+    mov ah, NVRF_PFUEL
+.rf:
+    mov al, ah
     jmp nv_refuse2
 
 ; nv_sload - a FIELD's load k (rrship.salvage_units): ES:SI -> the field,

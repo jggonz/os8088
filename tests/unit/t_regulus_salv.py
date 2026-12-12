@@ -36,7 +36,8 @@ import rrnavx                                               # noqa: E402
 try:
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
-                                   UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
+                                   UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS,
+                                   UC_X86_REG_DI)
 except ImportError:
     print("t_regulus_salv: SKIP (no unicorn)")
     sys.exit(0)
@@ -63,6 +64,7 @@ def equs(*files):
 import rrprobe                                              # noqa: E402
 Q = dict(rrprobe.K)
 Q.update(equs(os.path.join(GEN, "rrsimeq.inc"), os.path.join(GEN, "rrnav.inc"),
+              os.path.join(GEN, "rrtexteq.inc"),
               os.path.join(ROOT, "apps", "regulus", "rrnavq.inc")))
 
 
@@ -70,8 +72,8 @@ NP_RF = Q["RRST_NPRIV"] + int(re.search(r"^NP_RF\s+equ NP \+ (\d+)", open(os.pat
     ROOT, "apps", "regulus", "rrnavq.inc")).read(), re.M).group(1))
 
 
-def label(name):
-    L = open(LST, errors="replace").read().split("\n")
+def label(name, lst=None):
+    L = open(lst or LST, errors="replace").read().split("\n")
     for i, ln in enumerate(L):
         if re.search(r"(^|\s)%s:" % re.escape(name), ln):
             for l2 in L[i:]:
@@ -96,7 +98,8 @@ def bss(name):
 LAST = {}
 
 
-def run(img, at, run_part, thing, speed, contact, place=None, inrun=True, site=None):
+def run(img, at, run_part, thing, speed, contact, place=None, inrun=True, site=None,
+        giant=None):
     """nv_ksalv (R) with STATE holding the RUN block's saved part, thing 0 and
     the speed, and `place` (kind, system seed, POI): here, on offer, its
     record in the system record; -> (the run part after, RRSL_SALV,
@@ -116,6 +119,13 @@ def run(img, at, run_part, thing, speed, contact, place=None, inrun=True, site=N
         uc.mem_write(st + sy + 10, struct.pack("<H", seed))
         uc.mem_write(st + sy + 16 + 16 * poi + 5, bytes([kind]))
         uc.mem_write(st + sy + 16 + 16 * poi + 12, bytes([N.IA_SALVAGE]))
+        if giant is not None:           # (27.12) a GAS GIANT (radius r): IA_SCAN,
+            r, sfuel, scap = giant      # the sub tank sfuel of scap
+            uc.mem_write(st + sy + 16 + 16 * poi + 5, bytes([N.K_PLANET]))
+            uc.mem_write(st + sy + 16 + 16 * poi + 6, struct.pack("<H", r))
+            uc.mem_write(st + sy + 16 + 16 * poi + 12, bytes([N.IA_SCAN]))
+            uc.mem_write(st + Q["RRST_NAV"] + Q["NVB_SFUEL"], bytes([sfuel]))
+            uc.mem_write(st + Q["RRST_NAV"] + Q["NVB_SCAP"], bytes([scap]))
         uc.mem_write(st + Q["RRST_NAV"] + Q["NVB_HERE"], bytes([poi]))
         if site is not None:            # (22.16) a SITE there: byte 9 its kind, 11 its id
             uc.mem_write(st + sy + 16 + 16 * poi + 9, bytes([site[0]]))
@@ -284,6 +294,127 @@ def sweep_site(img, at, quick=False):
     return bad, n
 
 
+SKIM_SEEDS = (0, 0x0102, 0x2A17, 0x8001, 0xFFFF)
+
+
+def sweep_skim(img, at, quick=False):
+    """(RR_ABI 168, REGULUS-SPEC 27.12) R at a GAS GIANT, against
+    rrship.skim_take: classes (quick: two), a sweep of system seeds and POIs
+    and of the sub tank (empty, part, a unit short, full), pressed until the
+    giant is DRY - each pass the run part, RRSL_SALV SALV_LOCAL | WORK_SKIM |
+    the units, no RRSL_PSTAT, FUEL RECOVERED; a full tank SUB TANK FULL and
+    nothing; DRY: NOTHING TO TAKE and nothing. The tank moves as FLT's tick
+    would (rrsim.work's clamp). -> (bad, n)"""
+    bad, n = [], 0
+    for cls in ((0, 7) if quick else range(R.CLASS_N)):
+        for seed in SKIM_SEEDS:
+            for poi in (1, 7, 9, 15):
+                for sf, cap in ((0, 40), (20, 40), (39, 40), (40, 40), (3, 70)):
+                    run_ = a_run(cls)
+                    for k in range(7):
+                        want, how, u = R.skim_take(run_, seed, poi, sf, cap)
+                        got, sv, ps, note = run(img, at, run_, None, 0, False, (N.K_PLANET, seed, poi),
+                                                giant=(R.GIANT_R + 20 * (k & 1), sf, cap))
+                        n += 1
+                        if how == R.SK_TAKEN:
+                            ok = (got == want and sv == S.SALV_LOCAL | S.WORK_SKIM | u and ps == 0
+                                  and note == N.RF_PFUEL)
+                        else:
+                            ok = got == run_ and sv == 0 and ps == 0 and \
+                                note == (N.RF_TFULL if how == R.SK_FULL else N.RF_NOSALV)
+                        if not ok:
+                            bad.append((R.CLASSES[cls]["name"], hex(seed), poi, sf, cap, k, how, u,
+                                        hex(sv), note))
+                            break
+                        if how != R.SK_TAKEN:
+                            break
+                        run_ = want
+                        sf = min(cap, sf + u)
+    return bad, n
+
+
+def skim_lines(img):
+    """SCR's nv_lskim (the giant's LIVE scan line) against rrship.skim_line
+    over a giant's passes: RRT_F_FUEL, then the text. -> the misses"""
+    at = label("nv_lskim")
+    ppoi = bss("nv_ppoi")
+    buf = 0xE000
+    bad = []
+    for seed in SKIM_SEEDS:
+        for poi in (2, 7, 9, 12):
+            run_ = a_run(3)
+            sf = 0
+            for _k in range(7):
+                uc = Uc(UC_ARCH_X86, UC_MODE_16)
+                uc.mem_map(0, 0x100000)
+                uc.mem_write(SEG << 4, img)
+                rrnavx.link(uc.mem_write, img, SEG, NAVSEG, os.path.join(ROOT, "build"), LST, NAV["img"])
+                ctx = bss("rr_ctx + RRC_SCENE") - 2
+                uc.mem_write((SEG << 4) + ctx, struct.pack("<HH", STATE, SCENE))
+                st = STATE << 4
+                uc.mem_write(st + Q["RRST_RUN"], run_)
+                uc.mem_write(st + Q["RRST_SCEN"] + Q["RRSN_FLAGS"], bytes([Q["RRSNF_RUN"]]))
+                sy = Q["RRST_SYS"]
+                uc.mem_write(st + sy + 10, struct.pack("<H", seed))
+                uc.mem_write(st + sy + 16 + 16 * poi + 5, bytes([N.K_PLANET]))
+                uc.mem_write(st + sy + 16 + 16 * poi + 6, struct.pack("<H", 110))
+                uc.mem_write((SEG << 4) + ppoi, bytes([poi]))
+                uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
+                for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
+                             (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_DI, buf)):
+                    uc.reg_write(r, v)
+                uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=200000)
+                di = uc.reg_read(UC_X86_REG_DI)
+                got = bytes(uc.mem_read((SEG << 4) + buf, di - buf))
+                want = bytes([Q["RRT_F_FUEL"]]) + R.skim_line(run_, seed, poi).encode() + b"\0"
+                if got != want:
+                    bad.append((hex(seed), poi, got, want))
+                    break
+                run2, how, u = R.skim_take(run_, seed, poi, sf, 40)
+                if how != R.SK_TAKEN:
+                    break
+                run_ = run2
+    return bad
+
+
+FLT_BIN, FLT_LST = os.path.join(ROOT, "build", "rrflt.bin"), os.path.join(ROOT, "build", "rrflt.lst")
+
+
+def flt_skims(img):
+    """(RR_SIMVER 64) FLT's fl_slink with RRSL_SALV SALV_LOCAL | WORK_SKIM |
+    units against rrsim.work: the sub tank (to its capacity), the jump tank
+    untouched, the TK_WORK thing, the link 0 after. -> the misses"""
+    bad = []
+    lab = label("fl_slink", FLT_LST)
+    hb = struct.unpack_from("<H", img, Q["RRH_BSS"])[0]
+    o = S.nvb()
+    for sf, cap, u in ((0, 40, 6), (30, 40, 9), (38, 40, 9), (40, 40, 7), (10, 70, 8)):
+        st = S.new_system("WREN", 3)
+        st.nav[o["SFUEL"]], st.nav[o["SCAP"]], st.nav[o["JFUEL"]] = sf, cap, 2
+        uc = Uc(UC_ARCH_X86, UC_MODE_16)
+        uc.mem_map(0, 0x100000)
+        uc.mem_write(SEG << 4, img + bytes(hb + 64))
+        ctx = struct.unpack_from("<H", img, Q["RRH_CTX"])[0]
+        uc.mem_write((SEG << 4) + ctx, struct.pack("<HH", STATE, SCENE))
+        uc.mem_write(STATE << 4, S.pack(st))
+        uc.mem_write((STATE << 4) + Q["RRST_NAV"], bytes(st.nav))
+        b = S.SALV_LOCAL | S.WORK_SKIM | u
+        uc.mem_write((SCENE << 4) + Q["RRSL"] + Q["RRSL_SALV"], bytes([b]))
+        uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
+        uc.mem_write((SEG << 4) + 0xFFF0, b"\x90")
+        for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, STATE), (UC_X86_REG_ES, SEG),
+                     (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2)):
+            uc.reg_write(r, v)
+        uc.emu_start((SEG << 4) + lab, (SEG << 4) + 0xFFF0, count=200000)
+        S.work(st, b)
+        got = bytes(uc.mem_read(STATE << 4, len(S.pack(st))))
+        nav = bytes(uc.mem_read((STATE << 4) + Q["RRST_NAV"], len(st.nav)))
+        left = uc.mem_read((SCENE << 4) + Q["RRSL"] + Q["RRSL_SALV"], 1)[0]
+        if got != S.pack(st) or nav != bytes(st.nav) or left:
+            bad.append((sf, cap, u, nav[o["SFUEL"]], st.nav[o["SFUEL"]], nav[o["JFUEL"]], left))
+    return bad
+
+
 def main():
     if not os.path.exists(BIN):
         print("t_regulus_salv: SKIP (no build/rrscr.bin)")
@@ -403,6 +534,46 @@ def main():
             hit += 1
     if hit != 1 or not sweep_work(bytes(red), at, True)[0]:
         FAILS.append("red arm: a wreck's base made the belt's must part (%d found)" % hit)
+    # (RR_ABI 168, 27.12) SKIMMING: R at a giant, its scan line, FLT's tick
+    bad, nk = sweep_skim(bytes(img), at)
+    if bad:
+        FAILS.append("SCR's skim differs from rrship.skim_take: %d of %d, the first %r"
+                     % (len(bad), nk, bad[:3]))
+    got, sv, ps, note = run(bytes(img), at, a_run(0), None, N.DOCK_SPEED, False,
+                            (N.K_PLANET, 0x2A17, 7), giant=(110, 0, 40))
+    if got != a_run(0) or sv or note != N.RF_SFAST:
+        FAILS.append("a skim too fast: want TOO FAST TO SALVAGE and nothing (note %d)" % note)
+    got, sv, ps, note = run(bytes(img), at, a_run(0), None, 0, False,
+                            (N.K_PLANET, 0x2A17, 7), giant=(R.GIANT_R - 1, 0, 40))
+    if got != a_run(0) or sv:
+        FAILS.append("a planet under the giant's radius was skimmed (note %d)" % note)
+    red = bytearray(img)    # RED ARM: the last pass's RRFS_WORKED never written
+    hit = 0
+    lst = open(LST, errors="replace").read().split("\n")
+    for i, ln in enumerate(lst):
+        if "dec bh" in ln and i + 2 < len(lst) and "or byte [es:di], RRFS_WORKED" in lst[i + 2]:
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)", lst[i + 2])
+            red[int(m.group(1), 16):int(m.group(1), 16) + len(m.group(2)) // 2] = \
+                b"\x90" * (len(m.group(2)) // 2)
+            hit += 1
+    if hit != 1 or not sweep_skim(bytes(red), at, True)[0]:
+        FAILS.append("red arm: a giant that never runs dry must part (%d found)" % hit)
+    bl = skim_lines(bytes(img))
+    if bl:
+        FAILS.append("SCR's skim line differs from rrship.skim_line: %r" % bl[:3])
+    fimg = open(FLT_BIN, "rb").read()
+    bf = flt_skims(fimg)
+    if bf:
+        FAILS.append("FLT's skim tick differs from rrsim.work: %r" % bf[:3])
+    red = bytearray(fimg)   # RED ARM: `test dh, FWORK_SKIM` -> 0: the arm never taken
+    hit = 0
+    for ln in open(FLT_LST, errors="replace").read().split("\n"):
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<\d+>)?\s*test dh, FWORK_SKIM", ln)
+        if m:
+            red[int(m.group(1), 16) + len(m.group(2)) // 2 - 1] = 0
+            hit += 1
+    if hit != 1 or not flt_skims(bytes(red)):
+        FAILS.append("red arm: FLT's skim arm skipped must part (%d found)" % hit)
     for f in FAILS:
         print("t_regulus_salv: FAIL " + f)
     if FAILS:
@@ -411,8 +582,9 @@ def main():
           "(8 classes, five fits, three radii, three loads, seven seeds) and rrship.work_take "
           "at a wreck and a belt in %d (then NOTHING TO TAKE); the refusals and a full "
           "hold change nothing, each with its reason; the reach at its edge; at a SITE (22.16) "
-          "the take SPENT and no run record in %d (then NOTHING TO TAKE); the six red arms "
-          "part" % (n, nw, ns))
+          "the take SPENT and no run record in %d (then NOTHING TO TAKE); a GAS GIANT "
+          "skimmed as rrship.skim_take in %d (27.12: FULL, DRY, too fast), its scan line "
+          "and FLT's tick; the eight red arms part" % (n, nw, ns, nk))
 
 
 if __name__ == "__main__":

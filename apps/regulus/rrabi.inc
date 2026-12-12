@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 167         ; the spine refuses a module built with another
+RR_ABI          equ 168         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -693,6 +693,11 @@ RR_ABI          equ 167         ; the spine refuses a module built with another
                                 ; v17), the link to SCR (RRC_LSCR), the six
                                 ; talk ops, speaker kinds 3 and 4, RRSL_SCAN
                                 ; and RRSL_LAND, RRFS_LOW
+                                ; 168: SKIMMING A GAS GIANT (REGULUS-SPEC
+                                ; 27.12, 27.13): RRSL_SALV's SALV_LOCAL |
+                                ; WORK_SKIM | units (FLT's tick: the sub
+                                ; tank), a giant's run record's low nibble
+                                ; its passes, NAV's export nv_pskim (row 11)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1195,7 +1200,10 @@ RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9)
                                 ; from into the hold - SCR's (rrpod.inc) sets,
                                 ; FLT's link takes it (EVT_SALVAGE) and writes 0;
                                 ; RR_ABI 96 (12.10.10): 80h the LOCAL OBJECT
-                                ; worked (a wreck, a belt), | 1 with a pod
+                                ; worked (a wreck, a belt), | 1 with a pod;
+                                ; RR_ABI 168 (27.12): 80h | 40h | units, a
+                                ; GAS GIANT skimmed (the units into the
+                                ; sub tank - no link byte of its own)
 RRSL_PODB       equ 26          ; 4: A LISTED POD PUT BACK (RR_ABI 104, REGULUS-
                                 ; SPEC 19.10.5): db tloot (0 none), dw tseed,
                                 ; db tsrc - SCR's nv_plist writes it as the
