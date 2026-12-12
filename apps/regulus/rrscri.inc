@@ -19,7 +19,7 @@ nv_kinv:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     ret
 
 ; nv_khelp - H in SYSTEM: THE TUTORIAL (19.12, 19.13.1; Wave H7) - STN's
@@ -47,5 +47,5 @@ nv_khelp:
     mov es, [rr_ctx + RRC_SCENE] ; does not)
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     ret

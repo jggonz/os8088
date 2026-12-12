@@ -703,7 +703,7 @@ nv_klog:
     ret
 .fl:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     ret
 .slot:                          ; -> AL the selection's slot, ES = STATE
     mov bl, [nv_lsel]

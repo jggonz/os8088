@@ -219,7 +219,7 @@ nv_fdock:
     mov byte [es:RRSL + RRSL_STN], RRSL_TANKER
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     ret
 .nth:                           ; AL = n: the n'th string of DS:SI at ES:DI
     or al, al
@@ -266,7 +266,7 @@ nv_dstn:
     mov [es:RRSL + RRSL_STN], al
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     clc
 .x:
     ret
@@ -334,7 +334,7 @@ nv_kdock:
     jne .x
 .go:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret
 
@@ -1465,6 +1465,6 @@ nv_kmap:
     mov byte [es:RRSL + RRSL_MJUMP], 1  ; 17.14, 17.21)
 .back:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret

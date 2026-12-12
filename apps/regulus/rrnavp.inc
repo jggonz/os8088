@@ -321,7 +321,7 @@ nv_put:
     sub bx, ax                  ; BX = the banks after this row's in its line
     cld
 .row:
-    RR_SNDPOLL
+    call nv_poll
     push si
     push di
     push bx
@@ -435,7 +435,7 @@ nv_rcopyp:
     sbb al, al
     cld
 .r:
-    RR_SNDPOLL
+    call nv_poll
     push di
     mov si, di
     mov cx, dx

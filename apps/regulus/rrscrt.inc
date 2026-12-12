@@ -22,7 +22,7 @@ nv_tkopen:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     ret
 PGREQ_TALK  equ 2               ; (STN's PGK_TALK)
 
@@ -445,7 +445,7 @@ nv_dland:
     mov [es:RRSL + RRSL_STN], al
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     clc
 .x:
     ret

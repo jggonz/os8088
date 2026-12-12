@@ -460,7 +460,7 @@ nv_gdigs:
     jb .l1
     ret
 .l1:
-    RR_SNDPOLL
+    call nv_poll
     mov cl, [nv_gcst + di]
     or cl, cl
     jz .ln
@@ -1169,7 +1169,7 @@ nv_glanes:
     jae .x
     mov byte [nv_gj], 0
 .b:
-    RR_SNDPOLL
+    call nv_poll
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gi]
     call nv_grec
@@ -1280,7 +1280,7 @@ nv_gnodes:
     mov al, [nv_gi]
     cmp al, [nv_gn]
     jae .x
-    RR_SNDPOLL
+    call nv_poll
     mov es, [rr_ctx + RRC_STATE]
     mov si, nv_g_star
     mov dl, NVC_HOT
@@ -2250,7 +2250,7 @@ nv_kgal:
     jmp nv_ginfo
 .stay:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret
 

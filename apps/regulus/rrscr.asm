@@ -57,6 +57,29 @@ sc_info:
 sc_test:
     clc
     retf
+
+; nv_mreq - AL = a mode: RRSV_MODEREQ. nv_svc - AH = a service: RR_SVC's
+; call (the spine's answer in the registers and the flags). nv_poll -
+; RR_SNDPOLL (keeps every register; the flags are lost). DS = ours. Each
+; once, not inline at its 15 and 7 sites (size pass: SCR -222)
+nv_mreq:
+    mov ah, RRSV_MODEREQ
+nv_svc:
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+    ret
+nv_poll:
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    cmp word [es:RR_SDUE_OFF], 0
+    pop es
+    je .no
+    push ax
+    mov ah, RRSV_SNDPOLL
+    call nv_svc
+    pop ax
+.no:
+    ret
 ; sc_door - SELFTEST, the EXPANDER's door for a host (18.9; the spine never
 ; calls it): BL = RRT_TK_POI or RRT_TK_HAIL, BH = a POI of the record in
 ; STATE -> nv_tfind's answer, AX = the entry's offset in MODELS
@@ -158,7 +181,8 @@ sc_frame:
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_PAUSE ; ours - the one
     jnz .kx                     ; that resumes is SHL's, and does nothing
 .k:
-    RR_SVC RRSV_KEY             ; the keys that are not simulation (17.5)
+    mov ah, RRSV_KEY            ; the keys that are not simulation (17.5)
+    call nv_svc
     or ax, ax
     jz .kx
     mov byte [nv_kany], 1
@@ -177,7 +201,7 @@ sc_frame:
     jmp short .k
 .sv:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     jmp short .k
 .k0b:
     cmp bl, RRMO_SYSTEM
