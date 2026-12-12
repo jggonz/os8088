@@ -210,8 +210,8 @@ who pilot
 text {NAME}, PLATINUM MEMBER. FUEL? THE CONCIERGE SENT YOU? I SAID I WAS
 text DRY. I DID NOT SAY I MINDED.
 para
-text I PAY GENEROUSLY FOR A LANE OF YOUR OWN, IF YOU CAN SPARE ONE.
-choice ONE LANE : need JFUEL 1; mstep done; givecr $0; givecr $1; rep ORG 2 -> GENEROUS
+text I PAY GENEROUSLY FOR A UNIT OF YOUR OWN, IF YOU CAN SPARE ONE.
+choice ONE UNIT : need JFUEL 1; mstep done; givecr $0; givecr $1; rep ORG 2 -> GENEROUS
 choice HERE ARE THE CELLS : mstep done; givecr $0; rep ORG 1 -> FUELLED
 
 node GENEROUS

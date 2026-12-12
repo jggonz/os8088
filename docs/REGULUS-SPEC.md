@@ -8323,7 +8323,7 @@ levers if the owner wants it cheaper (Q87).
 
 #### 12.10.10 THE SALVAGE KEY, WRECKS SALVAGED AND BELTS MINED (`RR_ABI` 96, `RR_SIMVER` 40, BUILT 2026-12-08)
 
-*Amended by 27.12 (PLANNED, not built): R also SKIMS a gas giant (`R:SKIM <NAME>`), its passes counted in the place record's byte 1 nibble and `RRFS_WORKED` set when dry.*
+*Amended by 27.12 (HOST MODEL BUILT, the guest not - 27.13): R also SKIMS a gas giant (`R:SKIM <NAME>`), its passes counted in the place record's byte 1 nibble and `RRFS_WORKED` set when dry.*
 
 The owner (2026-12-08): *"Salvage should be a key"*; *"Salvage: Can apply to
 wrecks, with a chance of a pod spawn after salvaging a wreck. Asteroids can
@@ -31563,12 +31563,13 @@ Each is already a field somewhere, so each is a number, not a wave:
 - **kern_mega**: nothing (the block and the tables are STATE's and FLT's;
   `regulusmega` confirms in the final pass).
 
-## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0 and B1 - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
+## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 - 27.13, skimming's guest not; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
-**Status: BUILT (2026-12-12): B0 (the host model) and B1 (the guest: NAV,
+**Status: BUILT (2026-12-12): B0 (the host model), B1 (the guest: NAV,
 SCR, STN, SHL) - `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10, `GALVER` 4,
-REGULUS.SAV v16; what was built and measured, and where it parts from the
-proposal below, is 27.13.** The owner's decisions are BINDING and
+REGULUS.SAV v16 - and B2 (the map's digits, the content's words; 27.12's
+skimming as a HOST MODEL only, its guest not built); what was built and
+measured, and where it parts from the proposal below, is 27.13.** The owner's decisions are BINDING and
 listed first (27.1), with the owner's answers to the plan's questions of
 the same day; the rest was the proposal, kept as written. It amends 13.3.2,
 17.8.1, 18.20.1, 19.18.10 and 21.10 where marked there (17.8.2, ADRIFT,
@@ -31667,7 +31668,7 @@ cheapest lane out costs 1 in 51% of galaxies, 2 in 44%, 3 in 5%.
 - **Charged** where it is today (`nv_t_lane0`: `jfuel -= lane_cost(llen)`,
   refused `NO JUMP FUEL` short of it).
 
-### 27.4 THE GALAXY MAP'S DIGIT (PLANNED; SCR, `rrgmap.inc`; normative `rrgal.lane_label`, `galaxy_map`)
+### 27.4 THE GALAXY MAP'S DIGIT (BUILT 2026-12-12, wave B2 - 27.13; SCR, `rrgmap.inc`; normative `rrgal.lane_labels`, `lane_label`)
 
 **The glyph**: the cost's digit `1`, `2` or `3` - on CGA and mode 0Dh the
 SMALL FONT (13.4: `rrpanel.SFONT`, a 3 x 5 glyph in a 4 x 6 cell; SCR's
@@ -31947,7 +31948,7 @@ not against fuel alone.
 - **kern_mega**: nothing of its own (STATE, the RUN block, the modules'
   images); `regulusmega` in the final pass.
 
-### 27.12 SKIMMING A GAS GIANT for SUB fuel (PLANNED - the owner's LAND decision of 2026-12-11, (b); nothing here is built; normative when built: `tools/rrship.py` `is_giant`, `skim_take`; `tools/rrsim.py` `work`; `tools/rrnav.py` `offer_text`)
+### 27.12 SKIMMING A GAS GIANT for SUB fuel (HOST MODEL BUILT 2026-12-12, the guest not - 27.13; the owner's LAND decision of 2026-12-11, (b); normative when built: `tools/rrship.py` `is_giant`, `skim_take`; `tools/rrsim.py` `work`; `tools/rrnav.py` `offer_text`)
 
 **The owner** (2026-12-11): *gas giants are SKIMMED for SUB fuel* - like
 mining a rock (12.10.10), but the yield goes into the SUBSPACE tank and
@@ -32030,7 +32031,7 @@ recording's CRC that skims - none today - and the event's arm), **`RR_ABI`
 **Wave B2** (29.2): fuel's, after B1's units, needing nothing of trade.
 kern_mega: nothing of its own.
 
-### 27.13 AS BUILT (waves B0 and B1, 2026-12-12)
+### 27.13 AS BUILT (waves B0, B1 and B2, 2026-12-12)
 
 **B0, the host model** (`tools/rrgal.py`, `rrship.py`, `rrnav.py`,
 `rrsite.py`, `rrtalk.py`; `rrplay.py`, `rrsim.py` follow):
@@ -32124,6 +32125,53 @@ The launch claim 427 -> 428 KB (headroom 26 KB). **Versions**: `RR_SIMVER`
 `SL_VER`). Every recording re-made (`t_regulus_sim`'s `regenerate`;
 `run_lanes` flies a CROWNS level 4 tank, `run_fuel` pokes the destination's
 BEEN-AT word full).
+
+**B2, the map's digits, the content, skimming's host model** (2026-12-12;
+no version moves - SCR's digits are cosmetic, the content is
+`REGULUS.ENC`'s, the skim's tick arm is the host's alone):
+
+- **The lanes' digits** (SCR `nv_gdigs`, `nv_gdfree`, `nv_gdput` in
+  `rrgmap.inc`, `rrgal.lane_labels`): worked out and drawn once when the map
+  opens, between the lanes and the names, in the guest's lane order; each
+  digit a one-byte mask put OPAQUE at the cell's byte column (`nv_tline`) -
+  on CGA and mode 0Dh the small font's 4 x 6 cell is one half of an 8-pixel
+  mask byte, so the paper also blacks the byte's other half (lane pixels
+  only: the names and nodes are drawn after it; 27.4's 4-pixel cell is
+  still the placement's, and the check's). The ink: a lane from here
+  `NVC_VAL`, `NVC_HOT` when it costs more than a run's tank, the rest
+  `NVC_LAB`; no step recolours a lane today, so no step redraws a digit.
+  `t_regulus_galmap` holds the guest's cells (`nv_gdc`, `nv_gdn`) equal to
+  `lane_labels` on every map it opens (the CGA layout's harness), with a red
+  arm (a reference that ignores the nodes' boxes). SCR +518 image, +257 bss
+  (`nv_gdn`, `nv_gdc` 64 x 4): slot M3 29 -> **30 KB**, the launch claim 429
+  of 454 KB.
+- **The content's grants re-read in UNITS**: every `give`/`need`/`take`/
+  `lose JFUEL n` is 1 or 2 units (at most `JF_GRANT_MAX`), unchanged; the
+  words that priced or counted a "LANE" of jump fuel (`BUY A LANE`, `ONE
+  LANE OF JUMP FUEL`, `TWO LANES OF FUEL`, `A LANE'S WORTH` - 41 lines in 16
+  files) now say UNIT(S), the same length so no line rewraps; the ones that
+  speak of a lane flown (`YOUR LANE REFUNDED`, `FUEL FOR YOUR OWN LANES`)
+  stand. `givefuel` / `takefuel` / `iffuel` are SUBSPACE fuel (units as
+  ever): untouched. The mission log's `n JUMPS` (24.13.1) stays: a lane's
+  count is still what a mission's way costs in time; whether it should
+  later read in jump FUEL (the fuel-cheapest way's units, now that lanes
+  differ) is the owner's call.
+- **Skimming (27.12), the HOST MODEL only**: `rrship.is_giant`,
+  `skim_units` (`SKIM_U` 6 + key bits 8-9), `skim_limit` (`SKIM_PASSES` 2
+  + key bits 10-11), `skim_take` (DRY on `RRFS_WORKED`, FULL spends no
+  pass, TAKEN: the record's nibble the passes, WORKED at the limit);
+  `rrsim.work`'s `WORK_SKIM` (40h) arm - EVT_SALVAGE's one byte `SALV_LOCAL
+  | WORK_SKIM | units` (no link byte `RRSL_SKIM`: the units ride in the
+  byte FLT already records), the SUB tank to its capacity, never the jump
+  tank; `rrnav.offer_text(p, skim)`'s `R:SKIM <NAME>`. `rrship --selfcheck`
+  holds a giant to its passes then dry (red arm: the WORKED write off never
+  runs dry) and WORK_SKIM to the sub tank alone. **NOT BUILT: the guest**
+  (NAV's offer, SCR's pass in `nv_ksalv`, FLT's tick arm, the scan panel's
+  `SKIM n PASSES` / `SKIMMED DRY`), the recording `skim-wren-*.rrc` and its
+  versions (`RR_SIMVER` +1, `RR_ABI` +1) - and the note `FUEL SKIMMED`
+  cannot be an RF code as 27.12 has it: `RF_TEXT` is full at 32 (NAV's
+  note keys stop under INTERCEPTED's 0020h), so it needs a note of its own
+  or a retired code.
 
 **Left, deliberately**: the arrival's NOTE `BUY FUEL HERE: TANK LOW` (23
 cells, past `RF_TEXT_MAX` 19 - the words are the owner's to shorten); (A+)

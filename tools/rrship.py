@@ -2970,6 +2970,61 @@ def work_take(run, kind, sysseed, poi):
     return bytes(b), SV_TAKEN, n, work_pod(kind, key)
 
 
+# SKIMMING A GAS GIANT (REGULUS-SPEC 27.12; the owner's LAND decision of
+# 2026-12-11, (b)): R at a GIANT (a planet of the giant class, radius 80 or
+# more - rrgal's IA_SCAN rows, no GENVER) takes SUB fuel - never jump fuel -
+# into the subspace tank: SKIM_U + the place key's bits 8-9 units a PASS,
+# SKIM_PASSES + its bits 10-11 passes a run. The passes skimmed are the
+# place's run record's low nibble (a giant sells no jump fuel) and the last
+# sets RRFS_WORKED - the offer's worked test then hides a dry giant. A tank
+# with no room: SUB TANK FULL, no pass spent. HOST MODEL (B2): the guest's
+# offer, SCR's pass and FLT's tick arm are not built yet (27.13).
+N_K_PLANET = 2          # rrnav K_PLANET
+SKIM_U, SKIM_PASSES = 6, 2
+GIANT_R = 80            # rrgal.PLANET_CLASSES' giant row's least radius
+SK_TAKEN, SK_FULL, SK_DRY = 0, 1, 2     # a pass's answer
+
+
+def is_giant(p):
+    """Is POI p (rrnav's dict) a GAS GIANT (27.12)?"""
+    return p['kind'] == N_K_PLANET and p['r'] >= GIANT_R
+
+
+def skim_units(key):
+    """A pass's units: SKIM_U + the place key's bits 8-9 (6-9)."""
+    return SKIM_U + ((key >> 8) & 3)
+
+
+def skim_limit(key):
+    """A giant's passes a run: SKIM_PASSES + the key's bits 10-11 (2-5)."""
+    return SKIM_PASSES + ((key >> 10) & 3)
+
+
+def skim_take(run, sysseed, poi, sfuel, scap):
+    """THE PASS (27.12; SCR's, outside the tick): -> (the new saved part,
+    SK_TAKEN | SK_FULL | SK_DRY, the units into the sub tank). DRY: the
+    record WORKED (nothing); FULL: the tank has no room (no pass spent);
+    TAKEN: min(units, room) units, the record's passes + 1 (made if it had
+    none), RRFS_WORKED at the limit. The sub tank itself is the tick's
+    (rrsim.work's WORK_SKIM arm)."""
+    b = bytearray(run)
+    node = b[run3_at('run_node')]
+    at = run3_at('run_stns')
+    tbl = bytes(b[at:at + STNREC_BYTES])
+    fl, passes = stnrec_get(tbl, node, poi)
+    if fl & RRFS_WORKED:
+        return bytes(run), SK_DRY, 0
+    room = max(0, scap - sfuel)
+    if not room:
+        return bytes(run), SK_FULL, 0
+    key = work_key(sysseed, poi)
+    n = min(skim_units(key), room)
+    passes += 1
+    fl |= RRFS_WORKED if passes >= skim_limit(key) else 0
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes)
+    return bytes(b), SK_TAKEN, n
+
+
 def work_flight(cls_name, seed, ticks=600, out=None):
     """THE WORK RECORDING (RR_SIMVER 40, tests/regulus/work-CLASS-sN.rrc): a
     run's ship slows to a stop beside a WRECK (the local object, as SCR
@@ -6527,6 +6582,47 @@ def selfcheck():
                         check(s_ < b_, '%s at %s (seed %d, tier %d, standing %d): sells %d, buys %d'
                               % (ITEMS[it]['name'], nm, seed, tier, sv, b_, s_))
     check(npr > 1000, 'too few prices compared to say anything about the 75%% rule (%d)' % npr)
+    # (REGULUS-SPEC 27.12, host model) SKIMMING: a giant yields its
+    # skim_limit passes a run and then nothing (RRFS_WORKED), a full tank
+    # spends no pass, and the tick's WORK_SKIM fills the SUB tank alone -
+    # red arms: the WORKED write off never runs dry; units into jfuel caught
+    global stnrec_put
+    _, run0, _ = new_run(WREN, 0, 0x2A17)
+    gal = G_.galaxy(0x2A17)
+    giant = next((i, s_y, k) for i in range(len(gal['nodes'])) for s_y in [G_.generate(G_.node_context(gal, i))]
+                 for k, p_ in enumerate(s_y['pois']) if is_giant(p_))
+    gi, gsy, gk = giant
+    rb = bytearray(run0)
+    rb[run3_at('run_node')] = gi
+    gkey = work_key(gsy['seed'], gk)
+    for red in (False, True):
+        keep = stnrec_put
+        if red:
+            stnrec_put = lambda t, n, p_, flags=None, sold=None: keep(t, n, p_, None, sold)  # noqa: E731
+        try:
+            r_, passes, units = bytes(rb), 0, 0
+            r2, how, n_ = skim_take(r_, gsy['seed'], gk, 40, 40)     # (a full tank first:
+            full_free = how == SK_FULL and r2 == r_                  # no pass spent)
+            for _ in range(12):
+                r2, how, n_ = skim_take(r_, gsy['seed'], gk, 0, 40)
+                if how == SK_DRY:
+                    break
+                r_, passes, units = r2, passes + 1, units + n_
+        finally:
+            stnrec_put = keep
+        dry = passes == skim_limit(gkey) and units == passes * skim_units(gkey)
+        check(dry != red and full_free, 'a giant (%s, key %04X): %d passes of %d units, %s - want %d '
+              'then dry, a full tank no pass%s' % (gsy['pois'][gk]['name'], gkey, passes, units,
+                                                     'dry' if dry else 'never dry', skim_limit(gkey),
+                                                     ' (the red arm: never dry)' if red else ''))
+    st_ = S.new_system('WREN', 1)
+    o_ = S.nvb()
+    st_.nav[o_['JFUEL']], st_.nav[o_['SFUEL']], st_.nav[o_['JCAP']], st_.nav[o_['SCAP']] = 1, 30, 4, 40
+    S.work(st_, S.SALV_LOCAL | S.WORK_SKIM | 8)
+    check((st_.nav[o_['SFUEL']], st_.nav[o_['JFUEL']]) == (38, 1), 'WORK_SKIM: the sub tank 30 + 8, the jump tank untouched')
+    S.work(st_, S.SALV_LOCAL | S.WORK_SKIM | 9)
+    check(st_.nav[o_['SFUEL']] == 40 and not any(t_.tkind == S.TK_POD for t_ in st_.thing),
+          'WORK_SKIM: the sub tank to its capacity, no pod')
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '

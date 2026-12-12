@@ -2452,13 +2452,16 @@ NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, round(1 * TICK_HZ), round(4 * TICK_HZ)
 OFFER_FIELD = 'R:SALVAGE DEBRIS'
 
 
-def offer_text(p):
+def offer_text(p, skim=False):
     """The message line's OFFER for POI p (17.10; 12.10.10): a wreck's
     'R:SALVAGE NAME', a belt's 'R:MINE NAME', a body's or a beacon's
     'X:SCAN NAME' (IA_SCAN has no handler: Enter takes nothing there, the
     SCAN key does - 2026-12-09, the owner's "Enter does nothing; X does"),
-    else 'ENTER:PROMPT NAME' - 20 cells at most."""
-    if p['ia'] == IA_SALVAGE:
+    else 'ENTER:PROMPT NAME' - 20 cells at most. `skim` (REGULUS-SPEC 27.12,
+    host model: a run's GAS GIANT not skimmed dry): 'R:SKIM NAME'."""
+    if skim and _SH.is_giant(p):
+        t = 'R:SKIM %s' % p['name']
+    elif p['ia'] == IA_SALVAGE:
         t = 'R:%s %s' % ('MINE' if p['kind'] == K_BELT else 'SALVAGE', p['name'])
     elif p['ia'] == IA_SCAN:
         t = 'X:%s %s' % (IA_PROMPT[IA_SCAN], p['name'])

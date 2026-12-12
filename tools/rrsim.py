@@ -1269,6 +1269,8 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
 TK_WORK = 4                     # (RR_SIMVER 40, 12.10.10) the local object WORKED:
                                 # a thing that is only a salvage's animation
+WORK_SKIM = 0x40        # (REGULUS-SPEC 27.12, host model) a GIANT SKIMMED: the byte's
+#                         low six bits the units into the SUB tank (no pod)
 SALV_LOCAL, WORK_POD = 0x80, 0x01   # EVT_SALVAGE's byte for it (a field's is its
                                 # index), and its bit: a cargo pod too
 TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
@@ -3267,7 +3269,10 @@ def work(st, b):
     th.tseed = st.seed
     st.thing[n] = th
     C(mem=14, alu=8)
-    if b & WORK_POD:
+    if b & WORK_SKIM:                   # (27.12) the sub tank, to its capacity -
+        o = nvb()                       # never the jump tank
+        st.nav[o['SFUEL']] = min(st.nav[o['SCAP']], st.nav[o['SFUEL']] + (b & 0x3F))
+    elif b & WORK_POD:
         pod_born(st, LOOT_KILL, st.seed)
 
 

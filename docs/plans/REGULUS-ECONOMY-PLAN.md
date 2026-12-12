@@ -164,26 +164,37 @@ after the last wave, then `test-full` once.
   `regulus-slots`, `regulus-result-scene`, `regulus-enc-exact`,
   `t_regulus_budget`, `regulusmega`.
 
-## Wave B2 - the map's digits, the content
+## Wave B2 - the map's digits, the content (BUILT 2026-12-12, REGULUS-SPEC 27.13; skimming's guest NOT built)
 
-- [ ] The digits on the galaxy map: small font (CGA, mode 0Dh), 8x8
+- [x] The digits on the galaxy map: small font (CGA, mode 0Dh), 8x8
       (Hercules), opaque, the lane's ink, the warning ink past the tank,
-      drawn between the lanes and the names; a step redraws its two.
-      Looked at on all three adapters, the lone Hercules (1bpp) first.
-- [ ] The content's JFUEL amounts as B0 re-read them, shipped.
+      drawn between the lanes and the names (`nv_gdigs`; the guest's cells
+      equal `rrgal.lane_labels` in `t_regulus_galmap`). No step recolours a
+      lane today, so none redraws a digit. Looking at all three adapters
+      (the lone Hercules first) is the final pass's `regulus-gal-map`.
+      SCR +518 +257 bss: M3 29 -> 30 KB.
+- [x] The content's JFUEL amounts as B0 re-read them (1-2 units, none
+      moved), shipped; 41 lines' words LANE -> UNIT where a lane of jump fuel
+      was priced or counted.
+- [x] The way line's cheapest-fuel route (built in B1).
 - **Skimming a gas giant (27.12):**
-- [ ] `rrship.is_giant`, `skim_take` (`SKIM_U`, `SKIM_PASSES`, the place
+- [x] `rrship.is_giant`, `skim_take` (`SKIM_U`, `SKIM_PASSES`, the place
       record's nibble and `RRFS_WORKED`), `rrsim.work()`'s `WORK_SKIM`
       arm (the sub tank only - never `jfuel`), `rrnav.offer_text`'s
-      `R:SKIM <NAME>`; a recording `skim-wren-*.rrc`.
-- [ ] The guest: NAV's offer, SCR's pass (`nv_kwork`, `RRSL_SKIM`) and
-      the scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm,
-      the note `FUEL SKIMMED`; `RR_SIMVER` +1, `RR_ABI` +1.
-- [ ] The checks: `skim_take` equals the tick; a giant runs dry (red arm:
-      the WORKED write off); `jfuel` never moves (red arm).
+      `R:SKIM <NAME>` - the HOST MODEL, held by `rrship --selfcheck` (a giant
+      runs dry, red arm the WORKED write off; WORK_SKIM never moves jfuel).
+- [ ] A recording `skim-wren-*.rrc` (needs the guest).
+- [ ] The guest: NAV's offer, SCR's pass (`nv_ksalv` -> a skim beside
+      `nv_kwork`; the units in EVT_SALVAGE's byte, no `RRSL_SKIM`) and the
+      scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm, the
+      note `FUEL SKIMMED` (RF_TEXT is full at 32: a note of its own or a
+      retired code); `RR_SIMVER` +1, `RR_ABI` +1.
+- [ ] The checks on the guest: `skim_take` equals the tick; a giant runs
+      dry; `jfuel` never moves.
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
-  `regulus-enc-fifty`, `regulus-talk`; for the skim `t_regulus_nav` (the
-  replay), `regulus-salvage` (R's other targets unchanged), `regulus-fuel`.
+  `regulus-enc-fifty`, `regulus-talk`; for the skim (when its guest lands)
+  `t_regulus_nav` (the replay), `regulus-salvage` (R's other targets
+  unchanged), `regulus-fuel`.
 
 ## Wave C0 - trade on the host
 

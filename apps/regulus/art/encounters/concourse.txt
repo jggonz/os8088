@@ -140,7 +140,7 @@ node HAIL
 who pilot
 text {NAME} OF THE ORG, PREMIUM FUEL PARTNER. JUMP FUEL, VALUED MEMBER,
 text DELIVERED TO YOUR TANK. ONE LANE: {0} CR. THE PREMIUM IS THE POINT.
-choice BUY A LANE, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> BOUGHT
+choice BUY A UNIT, {0} CR : ifcr $0; takecr $0; give JFUEL 1 -> BOUGHT
 choice CLOSE CHANNEL -> NOSALE
 
 node BOUGHT
