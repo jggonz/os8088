@@ -485,7 +485,7 @@ alternates' pick). The order is fixed:
 | TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
 | slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
 | slot W2 | after it | this machine's R3D build's need, the same way |
-| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D), or `RR_COMP_PIX` + 16,000 where the 'L' composer draws its canvas there (CGA, mode 0Dh) - the largest that applies |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RR_COMP_PIX` + the format's frame where R3D composes (CGA's R3DC, a Hercules beside colour's R3D: 8.2.1) |
 | the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
 
 Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
@@ -3508,9 +3508,9 @@ card too, and reads `RRG_VSTRIDE` (56) only as the row's check.
 +1       db ndust                 RRD_NDUST, 0..80
 +2       22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
 +90      80 x (db xb, y)          RRD_DUST: single bytes
-+250     db nlrect                RRD_NLRECT, 0..136
-+256     the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
-+0x3800  136 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces, after the pixels
++250     db nlrect                RRD_NLRECT, 0..255
++256     255 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces (8.2.1)
++1276    the pixels               RR_COMP_PIX: row y at 1276 + y * RRG_VSTRIDE
 ```
 
 The renderer **rewrites** the list every frame. VID copies each listed
@@ -3542,6 +3542,33 @@ Nothing else in the list is interlaced. The interlaced rectangles are listed
 LAST, after every other one (R3D keeps them aside, `r3_ilr`), and a line's
 piece inside one is still listed (`r3_lput` looks at the first `r3_nfull`
 rectangles alone): its odd rows are not in that copy.
+
+### 8.2.1 COMPOSE holds a frame and nothing else (the size pass, 2026-12-12)
+
+Two things in COMPOSE were not the frame. **The lines' pieces** sat at
+0x3800, after the pixels, so COMPOSE was 15,356 bytes wherever R3D composes
+while the frame ends at 11,904 (Hercules, 448 x 208) or 8,448 (the CGA, 256
+x 128): they are now BEFORE the pixels (`RRD_LRECT` 256, `RR_COMP_PIX`
+1,276), and COMPOSE is `RR_COMP_PIX` + `RRD_FRAME1` / `RRD_FRAME2` (the
+format's largest view, R3D's `R3_WMAX` x `R3_HMAX`, and a word erase's odd
+byte; R3D refuses a view past it, as it refused one reaching the pieces).
+**The 'L' composer's canvas** (13.2.1: 16,000 bytes at `RR_COMP_PIX`) made
+COMPOSE 16,256 bytes on the CGA and on mode 0Dh - where R3DP draws on the
+card and COMPOSE is otherwise its 256-byte header. The canvas is now in the
+composer's OWN HOME, past its bss (`rrckp.asm` `ck_canvas`, its image end +
+2,304): the home holds THE RUN'S RAM's segment (23.14.1), far more than the
+composer, and a composition only ever happens with the home RECLAIMED
+(13.2.2: a lent home is read back first, so its lend restarts fresh). The
+'L' part reads neither BX nor DX any more, and no longer clears a frame of
+COMPOSE after it (16,000 bytes of `REP STOSW` less at a composition).
+
+Measured (`make regulus`): COMPOSE Hercules + colour 15,360 -> 12,928, CGA
+16,256 -> 9,472, VGA/EGA 16,256 -> 256; the machines' sums (TABLES + V + W2
++ COMPOSE) VGA/EGA 93,488 -> 77,488, Hercules + colour 92,208 -> 89,776
+(now the binding machine), CGA 85,792 -> 79,008; **THE ADAPTER'S BLOCK 151
+-> 147 KB, the launch claim 436 -> 432 KB**. The composers 13,370 -> 13,359
+and 15,876 -> 15,863 bytes. No image of R3D or VID changed size; no format
+on disk changed.
 
 ### 8.3 The planar present (VP, mode 0Dh)
 
@@ -8859,7 +8886,7 @@ buffer key (80h | the format << 3 | the ship) with the ship flown
 demo's recording); a different one has the composer (far-called through
 slot M4's own code segment, the pointer on the stack: CS is never read)
 draw the ship - on the card (Hercules) or in a RAM canvas a plane at a time
-(the CGA and mode 0Dh: COMPOSE's frame, idle before a mode's first frame,
+(the CGA and mode 0Dh: past its bss in its own home since 8.2.1 - until then COMPOSE's frame,
 left black) - and encode it into the buffer, the key written last. VID's
 SETUP then expands it as at any mode set. It is far-called through the
 home's own code segment (`rr_ckcs`, the home's data `rr_ckds`: `op_cseg` /

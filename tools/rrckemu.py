@@ -73,7 +73,7 @@ def compose(part, adapter, ship, cap=8192):
     if adapter == "herc":
         uc.reg_write(UC_X86_REG_BX, card)
         uc.reg_write(UC_X86_REG_DX, 0)
-    else:                       # the CGA's and mode 0Dh's RAM canvas (COMPOSE)
+    else:                       # (unread: the L part draws its canvas in its own home, 8.2.1)
         uc.reg_write(UC_X86_REG_BX, 0x5000)
         uc.reg_write(UC_X86_REG_DX, 256)
     uc.reg_write(UC_X86_REG_CX, cap)

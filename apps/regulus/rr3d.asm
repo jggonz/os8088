@@ -6925,10 +6925,14 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     shl ax, 1
     mov [r3_w64], ax
 %if R3_PG == 0                     ; (a page: the card, not COMPOSE)
-    mov ax, [r3_h]                  ; the pixels end before the lines'
-    mul word [r3_stride]            ; pieces (and a word erase's odd byte)
+    mov ax, [r3_h]                  ; the pixels end inside COMPOSE (8.2.1:
+    mul word [r3_stride]            ; its RRD_FRAME, a word erase's odd byte)
     add ax, RR_COMP_PIX
-    cmp ax, RRD_LRECT - 2
+ %if R3_FMT == RRF_1BPP
+    cmp ax, RR_COMP_PIX + RRD_FRAME1 - 2
+ %else
+    cmp ax, RR_COMP_PIX + RRD_FRAME2 - 2
+ %endif
     ja .no
 %endif
     mov ax, [r3_h]
