@@ -24304,7 +24304,7 @@ says is the one the derivation makes, so every grade it lists now moves
 the number it names - a FLINT with POWER 1 says `DAMAGE 3`, where it said
 `DAMAGE 2` with or without it; the comparison and DPS follow. No panel
 code moved: `rd_wup` is the derive's own; the HOLD's PLANT line is
-`st_fit`'s, whose OUTPUT is + g too. STN 50,171 -> 50,227 bytes of image,
+`st_fit`'s, whose OUTPUT is + g too. STN 50,184 -> 50,240 bytes of image,
 +56: `rd_mup`/`rd_mdn` and the grades' calls, OUTPUT's + g (-3 in
 `st_fit`), the breaker's cap, STORE's step; slot M4's 58 KB unchanged, with 0 bytes left in it.)*
 The
