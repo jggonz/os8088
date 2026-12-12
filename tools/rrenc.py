@@ -430,7 +430,7 @@ CORE = (
     dict(talk='ENCTRAD', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
          weight=6, spawn=SP_CIVIL, sfac=FAC_MERIDIAN, v0=150, v1=110),
     dict(talk='ENCPATR', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
-         facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40),
+         facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40, v1=40),
     dict(talk='ENCPROS', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT,
          places=(1 << (N.K_BELT - 1)) | (1 << (N.K_COMET - 1)) | (1 << (N.K_WRECK - 1)),
          weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60, rew=REW_V0),
@@ -738,27 +738,37 @@ SHORTS = dict(
         _ev('KLAMEAD', _SUN, sfac=FAC_KLANG, v0=2),
         _hail('KLABOAST', SP_HOLD, FAC_KLANG, 0)),
 )
+# (28.11.12, wave C2) CONTRABAND'S ENCOUNTERS: two more LAWFUL PATROLS that
+# hail and scan (MERIDIAN's guild inspectors, THE ORG's loss prevention, whose
+# bribes take more often - ENCPATR, THE FEDS', in TOLLS since E2) and the
+# SCALLYWAGS SMUGGLER (sells a stack, buys one, sells the back rooms' tip).
+# FIRST DRAFTS: the owner edits the words; BALANCE IS NOT SET
+C2_RECS = dict(
+    GUILD=(_hail('ENCPATM', SP_HOLD, FAC_MERIDIAN, 9, v0=40, v1=40),),
+    PROGRAMME=(_hail('ENCPATO', SP_HOLD, FAC_ORG, 8, w=4, v0=40, v1=30),),
+    LOCAL9=(_hail('ENCSMUG', SP_CIVIL, FAC_SCW, 10, v0=600, v1=600),),
+)
 E6_SETS = (
     dict(id=4, name='SKIES', file='skies.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
          recs=FIFTY['SKIES']),
     dict(id=5, name='DEBRIS', file='debris.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
          recs=FIFTY['DEBRIS']),
     dict(id=6, name='GUILD', file='guild.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_MERIDIAN - 1), recs=FIFTY['GUILD'] + SHORTS['GUILD'] + (ENC_TRAD,),
+         facs=1 << (FAC_MERIDIAN - 1), recs=FIFTY['GUILD'] + SHORTS['GUILD'] + (ENC_TRAD,) + C2_RECS['GUILD'],
          msns=_msns("AUDITOR'S BAGS", 'FUTURES CONTRACT')),
     dict(id=7, name='MINE', file='mine.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_GORSE - 1),
          recs=FIFTY['MINE'] + SHORTS['MINE'] + (ENC_PROS, MSN_ENC3[1]),
          msns=_msns('THE SPARE PUMP', 'DEAD AIR', 'THE TREMOR')),
     dict(id=8, name='LOCAL9', file='local9.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_SCW - 1), recs=FIFTY['LOCAL9'] + SHORTS['LOCAL9'] + MSN_ENC3[:1],
+         facs=1 << (FAC_SCW - 1), recs=FIFTY['LOCAL9'] + SHORTS['LOCAL9'] + MSN_ENC3[:1] + C2_RECS['LOCAL9'],
          msns=_msns('THE PICKET LINE', 'HOT CARGO')),
     dict(id=9, name='TOLLS', file='tolls.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_FEDS - 1), recs=FIFTY['TOLLS'] + SHORTS['TOLLS'] + (ENC_PATR,),
          msns=_msns('WANTED: 1 PIRATE', 'CUTTER 9', 'FORM 1')),
     dict(id=10, name='PROGRAMME', file='programme.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_ORG - 1),
-         recs=FIFTY['PROGRAMME'] + SHORTS['PROGRAMME'] + MSN_ENC + MSN_ENC2,
+         recs=FIFTY['PROGRAMME'] + SHORTS['PROGRAMME'] + MSN_ENC + MSN_ENC2 + C2_RECS['PROGRAMME'],
          msns=_msns('PREFERRED CLIENT', 'REPOSSESSION')),
     dict(id=11, name='HALL', file='hall.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL'] + SHORTS['HALL'],
@@ -3189,7 +3199,8 @@ def selfcheck():
     chk(len(core) == sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                          for sd in SETS)
         and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + 25 + nmsn + nmeet
-             + sum(len(r) for r in GOOD5A.values()) + sum(len(v) for v in ENC5B.values()))
+             + sum(len(r) for r in GOOD5A.values()) + sum(len(v) for v in ENC5B.values())
+             + sum(len(v) for v in C2_RECS.values()))
         and sorted(m['name'] for sd in MSN_GROUPS for m in sd['msns'])
         == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3 + MSNS4 + MSNS5A + MSNS5B)
         and all(rec_ok(r) and held_ok(r) for r in core),

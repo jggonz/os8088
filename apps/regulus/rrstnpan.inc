@@ -432,6 +432,18 @@ st_plast:
     je .cmp
     cmp byte [st_pctx], PX_FIT
     je .fit
+    cmp byte [st_pctx], PX_INV  ; (28.11.10) the hidden cell's popup
+    jne .ih
+    push es
+    call st_ess
+    call st_thc
+    pop es
+    cmp al, [st_cur]
+    jne .ih
+    mov si, st_s_khidc
+    call st_dcat
+    jmp st_pl0
+.ih:
     mov si, st_s_inh
     call st_dcat
     call st_pl0

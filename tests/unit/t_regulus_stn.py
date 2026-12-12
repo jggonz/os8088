@@ -122,9 +122,22 @@ def equs(img, lst):
         src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"  # PX_*)
     src += open(SRC).read() + "\n"
     src += open(os.path.join(ROOT, "apps", "regulus", "rrstnb.inc")).read()
-    for ln in src.split("\n"):
-        m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
-        if m:
+    live = [True]                       # (a %if over two equs: rrstnb.inc's
+    for ln in src.split("\n"):         # union, ST_UNSZ - the branch taken)
+        c = re.match(r"^%(if|else|endif)\b\s*([^;]*)", ln)
+        if c:
+            if c.group(1) == "if":
+                try:
+                    live.append(live[-1] and bool(eval(c.group(2), {"__builtins__": {}}, env)))
+                except (NameError, SyntaxError):
+                    live.append(live[-1])
+            elif c.group(1) == "else" and len(live) > 1:
+                live[-1] = live[-2] and not live[-1]
+            elif len(live) > 1:
+                live.pop()
+            continue
+        m = re.match(r"^\s*(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
+        if m and live[-1]:
             try:
                 env[m.group(1)] = int(eval(m.group(2), {"__builtins__": {}}, env))
             except (NameError, SyntaxError):
@@ -744,7 +757,9 @@ def dock(s, sysb, spoi, node, home, svc, stands=None):
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_STN"], bytes([spoi]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], bytes([svc]))
     run = s.state(K["RRST_RUN"], K["RRRN_SIZE"])      # (28.14: HERE's trade)
-    return RS.with_link(RS.sys_station(sysb, spoi, node, home, stands, run=run), svc)
+    st = RS.with_link(RS.sys_station(sysb, spoi, node, home, stands, run=run), svc)
+    inrun = bool(s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0] & K["RRSNF_RUN"])
+    return dict(st, broom=RS.back_hint(st, run, sysb, inrun))    # (28.11.3: st_kbh's)
 
 
 TRADED = [0, 0]         # (28.5) buys and sales of a trade good, their records held
@@ -841,7 +856,7 @@ def station(s, c, form, svc=0, rnd=None):
     v = view(r3)
     tag = "%s %s station %r svc %02X" % (form, RS.CLASS_NAMES[k], st['name'], st['svc'])
     s.open(K["RRMO_STATION"])
-    ok = check(s.foot() == RS.foot(station=True), "%s: the foot %r" % (tag, s.foot()))
+    ok = check(s.foot() == RS.foot(station=True, broom=st['broom']), "%s: the foot %r" % (tag, s.foot()))
     ok &= check(s.title() == RS.stn_title(v, st, form), "%s: the title %r, rrship %r"
                 % (tag, s.title(), RS.stn_title(v, st, form)))
     for sel in range(len(RS.STN_MENU)):
@@ -854,7 +869,7 @@ def station(s, c, form, svc=0, rnd=None):
                     "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(),
                                                          RS.stn_detail(v, st, sel, None, form)))
         s.near("st_foot")                   # (19.18.15: a live REARM's keys)
-        want = RS.foot(station=True, arm=sel == RS.M_REARM and RS.stn_entry(v, st, sel)[0])
+        want = RS.foot(station=True, arm=sel == RS.M_REARM and RS.stn_entry(v, st, sel)[0], broom=st['broom'])
         ok &= check(s.foot() == want, "%s: entry %d's foot %r, rrship %r" % (tag, sel, s.foot(), want))
     # (19.18.14) THE POPUP on SELL's grid: the goods' prices are this station's
     s.setb("st_foc", 1)
@@ -1452,6 +1467,9 @@ def nm_hold_diff(diff):
     return any(d[0] == "hold" for d in diff)
 
 
+BHINT = [0] * 5
+
+
 def contraband(s, rnd, n=400):
     """CONTRABAND ON THE GUEST (REGULUS-SPEC 28.11, C1): over NEW RUNs of
     random galaxies, docked at a station of HERE (its back room's talk
@@ -1509,6 +1527,8 @@ def contraband(s, rnd, n=400):
         hc = RS.hidden_of(cls, util)
         if hc is not None and rnd.random() < 0.5:
             hold[hc] = (rnd.choice(RS.CONTRA_ITEMS), rnd.randint(1, 5))
+        if rnd.random() < 0.6:          # (28.11.3) the node's back rooms known
+            b[G.run_at("run_intel") + node] |= G.IN_BACK
         stands = [rnd.randrange(-7, 10) for _ in range(6)]
         b[K["RRRN_STAND"]:K["RRRN_STAND"] + 6] = bytes(x & 255 for x in stands)
         cr = rnd.choice((0, 50, 5000))
@@ -1522,6 +1542,27 @@ def contraband(s, rnd, n=400):
         s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], b"\0")
         s.near("st_srec")
         fac = s.b("st_sfac", 1)[0]
+        # (28.11.3, the owner's ruling of 2026-12-12) THE BACK ROOM'S STATE at
+        # the open - B's hint on the foot, SELL's words on a banned good
+        s.near("st_kbh")
+        run = s.state(RUN, K["RRRN_SIZE"])
+        bh = RS.back_hint(dict(poi=poi, faction=fac, tanker=bool(s.b("st_tnk", 1)[0])), run, sysb)
+        check(s.b("st_kbhv", 1)[0] == bh, "back_hint: st_kbhv %d, rrship %d (fac %d)"
+                    % (s.b("st_kbhv", 1)[0], bh, fac))
+        BHINT[bh] += 1
+        s.near("st_geo")                # (the form's layout: the detail's width)
+        s.setb("st_foc", 0)
+        s.setb("st_sel", RS.M_SELL)
+        s.setb("st_popu", 0)
+        s.setb("st_dnote", 0)
+        s.near("st_foot")
+        check(s.foot() == RS.foot(station=True, broom=bh), "back_hint %d: the foot %r" % (bh, s.foot()))
+        w = RS.VIEW_TEXT[s.form]['detail']
+        s.mu.mem_write((MOD << 4) + s.at("st_db"), b" BANNED HERE\0")
+        s.near("st_kbsay")
+        got = bytes(s.b("st_db", 64)).split(b"\0")[0].decode("latin-1")
+        check(got.ljust(w) == RS.banned_line(bh, w).ljust(w), "back_hint %d: SELL's line %r, rrship %r"
+                     % (bh, got, RS.banned_line(bh, w)))
         s.setb("st_tspk", K["RRTS_BACK"])
         s.setb("st_tsid", poi)
         run = s.state(RUN, K["RRRN_SIZE"])
@@ -2269,6 +2310,7 @@ def main():
                   and any(k[0] == "backroom" and k[1] is None for k in sn if isinstance(k, tuple))
                   and any(k[0] == "scan" and k[1] == 0x37 for k in sn if isinstance(k, tuple)),
                   "(28.11.7) the contraband cases met every op's outcomes: %r" % sorted(map(str, sn)))
+            check(min(BHINT) >= 5, "(28.11.3) the back room's states at the open met: %r" % BHINT)
             # RED ARMS (28.11): the back room's sting odds doctored (BR_STING
             # 200 at every law), the hidden cell's skip in ifcargo/takecargo
             # off (st_thcz answering never), the back room's cap ignored

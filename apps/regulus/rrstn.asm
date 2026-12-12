@@ -387,38 +387,25 @@ st_mboard:
     mov dl, RRPG_STATE
     jmp st_pgask
 
-; st_mback - (28.11.3, 28.11.11) B at the station menu: at a station in a
-; run whose faction bans something (rrtk_fbak names its back-room talk)
-; ASK AROUND while the node's back rooms are not known (RRIN_BACK clear) -
-; the talk's ASK node; known, THE BACK ROOM when the station has one and it
-; is not lying low - one of its three GREETs by the station's hash, mix(seed,
-; poi + 1) >> 8 mod 3 - else the foot says why (BACK ROOM: LYING LOW, NO
-; BACK ROOM). Speaker RRTS_BACK, the way back the station
+; st_mback - (28.11.3, 28.11.11) B at the station menu, by st_kbh's answer at
+; the open ([st_kbhv]): ASK AROUND while the node's back rooms are not known
+; (RRIN_BACK clear) - the talk's ASK node; known, THE BACK ROOM when the
+; station has one and it is not lying low - one of its three GREETs by the
+; station's hash, mix(seed, poi + 1) >> 8 mod 3 - else the foot says why
+; (BACK ROOM: LYING LOW, NO BACK ROOM). Speaker RRTS_BACK, the way back the
+; station
 st_mback:
-    cmp byte [st_tnk], 0
-    jne .x
-    cmp byte [st_surf], 0
-    jne .x
-    mov al, [st_spoi]
-    cmp al, STN_NNOPOI
-    je .x
-    call st_erun
+    mov al, [st_kbhv]
+    or al, al
     jz .x
     mov bl, [st_sfac]
     and bx, 7
-    mov al, [rrtk_fbak + bx]
-    cmp al, RRTK_END
-    je .x
-    mov [st_kgo], al
-    mov bl, [es:RRST_RUN + RRRN_NODE]
-    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BACK
-    jz .op                      ; (not known: ASK AROUND)
-    mov byte [st_tspk], RRTS_STN    ; (the find for the station: its back room)
-    mov al, [st_spoi]
-    mov [st_tsid], al
-    call st_tfspk
-    call st_kback
-    jc .no
+    mov ah, [rrtk_fbak + bx]
+    mov [st_kgo], ah
+    cmp al, 2
+    jb .op                      ; (not known: ASK AROUND)
+    ja .no
+    call st_ess
     mov al, [st_spoi]           ; a GREET by the hash
     xor ah, ah
     inc ax
@@ -444,12 +431,14 @@ st_mback:
     mov ch, 2
     jmp st_mboard.op
 .no:
+    push ax
     mov di, st_s_tlrn           ; why not: BACK ROOM: LYING LOW / NO BACK ROOM
     mov si, st_s_kbr
     call st_tsword.cp
+    pop ax
     mov si, st_s_klow
-    call st_kback.has
-    jnc .w
+    cmp al, 3
+    je .w
     mov si, st_s_knone
 .w:
     call st_tsword.cp
@@ -729,6 +718,7 @@ st_oprep:
     cmp byte [st_scr], 0
     je .ns
     call st_dock                ; DOCKED: the record brought up to the flight
+    call st_kbh                 ; (28.11.3) the back room's state, for B
 .ns:
     ret
 st_odraw:
@@ -5201,7 +5191,14 @@ st_mline:
     mov ax, [st_t3]
     or ax, ax
     jnz .r
-    mov si, st_s_forsale
+    mov si, st_s_forsale        ; (28.12.6) a settlement's: COLONY MARKET,
+    cmp byte [st_surf], 0       ; CAMP STORES
+    je .t0
+    mov si, st_s_kcst
+    cmp byte [st_skind], 0
+    je .t0
+    mov si, st_s_kcmk
+.t0:
     call st_dcat
     call st_lput
     mov si, st_s_cr2
@@ -5874,6 +5871,7 @@ st_detail:
     or al, al
     jnz .ask
     call st_dcell
+    call st_khd                 ; (28.11.10) HIDDEN, H:HIDE
     jmp .put
 .ask:
     cmp al, 3
@@ -6084,8 +6082,9 @@ st_dsell:
     mov si, st_s_nbuy
     or bl, bl                   ; (28.11.11) no role at a market: contraband
     jnz st_dcat                 ; the station's faction bans - BANNED HERE
-    mov si, st_s_kban
-    jmp st_dcat
+    mov si, st_s_kban           ; (and where to go instead)
+    call st_dcat
+    jmp st_kbsay
 .ns:
     mov si, st_s_knwnt          ; (28.12.6: a settlement buys its one good)
     cmp byte [st_surf], 0
@@ -6256,14 +6255,13 @@ st_foot:
     cmp byte [st_foc], 0
     jne .s1
     cmp byte [st_sel], M_REARM  ; (19.18.15) the cursor on a live REARM:
-    jne .f                      ; its quantity's keys
+    jne .b                      ; its quantity's keys
     mov al, M_REARM
     call st_ent
-    mov si, st_s_fstn
-    cmp byte [st_eok], 0
-    je .f
     mov si, st_s_frearm
-    jmp short .f
+    cmp byte [st_eok], 0
+    jne .f
+    jmp short .b
 .s1:
     mov si, st_s_fsell
     cmp byte [st_foc], FOC_SLOT
@@ -6290,6 +6288,19 @@ st_foot:
     mov si, st_s_ftake
 .f:
     jmp st_foot1                ; (the keys' line: the core's, rrstnc.inc)
+.b:
+    mov si, st_s_fbask          ; (the owner, 2026-12-12) B's HINT where a
+    mov al, [st_kbhv]           ; back room may be asked after or is open:
+    cmp al, 1                   ; B:ASK AROUND, B:BACK ROOM - inverted, not
+    je .bh                      ; a menu row
+    mov si, st_s_fbk
+    cmp al, 2
+    je .bh
+    mov si, st_s_fstn
+    jmp short .f
+.bh:
+    mov al, AT_SEL
+    jmp st_foota
 
 ; =============================================================================
 ; THE RIGHT THREE QUARTERS: the hold (the outline, its cells) or a tab's page
@@ -7353,6 +7364,7 @@ st_grid:
     cmp cl, [si + STNC_LATR]
     jb .vj
 .vx:
+    call st_kdash               ; (28.11.10) the hidden cell's frame dashed
     xor al, al                  ; THE CELLS
 .c:
     call st_inmask
@@ -8570,6 +8582,8 @@ st_s_klift: db 'LIFT OFF', 0        ; COLONY's), the dock's notes
 st_s_kdug:  db 'DUG HERE', 0
 st_s_kgrw:  db 'GROWN HERE', 0
 st_s_kland: db 'LANDED: ', 0
+st_s_kcmk:  db 'COLONY MARKET', 0
+st_s_kcst:  db 'CAMP STORES', 0
 st_s_kscn:  db 'HOLD SCANNED: CLEAN', 0
 st_s_kbr:   db 'BACK ROOM: ', 0
 st_s_khid:  db 'HID', 0

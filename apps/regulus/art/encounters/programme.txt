@@ -332,3 +332,31 @@ who pilot
 text YOUR WARRANTY IS VOID. IT WAS NOT A VERY GOOD WARRANTY. THIS HAS
 text BEEN NOTED ANYWAY.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- (28.11.12, C2) a LAWFUL PATROL: loss prevention, whose bribes take
+
+talk ENCPATO
+
+node STOP
+who pilot
+text {NAME}, ORGANISATION LOSS PREVENTION. A ROUTINE AUDIT OF YOUR HOLD,
+text CUSTOMER. WE AUDIT EVERYONE. WE AUDIT OUR AUDITORS. IT IS VERY
+text RELAXING.
+choice OPEN THE HOLD : scan FOUND -> CLEAR
+choice A SERVICE FEE, {1} CR : ifcr $1; takecr $1 -> ROLL
+roll 224 [-80 iflaw 3] : leave -> END
+roll 32 : scan FOUND -> CLEAR
+choice RUN FOR IT : rep ORG -2; track; fight -> END
+
+node FOUND
+who pilot
+text {1} UNITS FLAGGED AND RECOVERED. YOUR ACCOUNT IS DEBITED {0} CR,
+text OR WE CAN ADD IT TO YOUR STATEMENT. THE STATEMENT HAS INTEREST.
+choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
+choice ADD IT TO MY STATEMENT : debt $0; leave -> END
+
+node CLEAR
+who pilot
+text AUDIT CLOSED. NO FINDINGS. THANK YOU FOR BEING A VALUED,
+text MONITORED CUSTOMER.
+choice ANY TIME : leave -> END

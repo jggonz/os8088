@@ -2397,12 +2397,17 @@ ARM_FOOT = '<>:QTY ENTER:REARM'         # the menu's cursor on a live REARM (19.
 FOOT_W = 20
 
 
-def foot(station=False, focus=False, tab=0, pop=False, arm=False):
+BACK_FOOT = (None, 'B:ASK AROUND', 'B:BACK ROOM')    # (the owner, 2026-12-12) B's hint
+
+
+def foot(station=False, focus=False, tab=0, pop=False, arm=False, broom=0):
     """The cockpit's foot strip while STN is up: its key line, centred in
     FOOT_W cells - E:EJECT on the inventory's HOLD tab only; the popup's
     own while it is up (19.18.14); the menu's on a live REARM (`arm`,
-    19.18.15)."""
-    t = (SELL_FOOT if focus else (ARM_FOOT if arm else STN_FOOT)) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
+    19.18.15); else at the menu B's HINT (`broom`, back_hint: 1 ASK AROUND,
+    2 an open BACK ROOM - the owner's ruling of 2026-12-12, put inverted)."""
+    t = (SELL_FOOT if focus else (ARM_FOOT if arm else (BACK_FOOT[broom] if broom in (1, 2) else STN_FOOT))) \
+        if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     if pop:
         t = POP_SELL_FOOT if station else POP_FOOT
     a = (FOOT_W - len(t)) // 2
@@ -2585,17 +2590,22 @@ def inv_detail(v, i, form='lo'):
     cell in from the panel's edge."""
     w = VIEW_TEXT[form]['detail']
     kind = inv_cell(v, i)[2]
+    right = ''
     if kind == 'dmg':
         t = 'BREACHED: REPAIR IT'
-    elif kind == 'empty':
-        t = 'EMPTY'
     else:
-        it, n = v['hold'][i]
-        x = item(it, v.get('arm'))
-        tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
-                else '%dCR' % (n * x['value']))
-        t = '%d %s %dT %s' % (n, x['name'], n * x['mass'], tail)
-    return (' ' + t)[:w].ljust(w)
+        hid = hidden_of(v['cls'], v['ship']['util'])    # (28.11.10) HIDDEN on the
+        if hid is not None:                             # hidden cell, H:HIDE on any
+            right = 'HIDDEN' if i == hid else '' if kind == 'empty' else 'H:HIDE'   # other holding
+        if kind == 'empty':
+            t = 'EMPTY'
+        else:
+            it, n = v['hold'][i]
+            x = item(it, v.get('arm'))
+            tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
+                    else '%dCR' % (n * x['value']))
+            t = '%d %s %dT %s' % (n, x['name'], n * x['mass'], tail)
+    return _pl((' ' + t)[:w], right, w).ljust(w)
 
 
 def inv_eject_ask(v, i, second=False, form='lo'):
@@ -4720,7 +4730,46 @@ def stn_detail(v, st, sel, cell=None, form='lo', qty=None):
     """The detail line at a station: the entry under the cursor's line
     (stn_entry: a greyed one's fact, a service's whole price, SELL's)."""
     w = VIEW_TEXT[form]['detail']
-    return (' ' + stn_entry(v, st, sel, cell, qty)[1])[:w].ljust(w)
+    t = (' ' + stn_entry(v, st, sel, cell, qty)[1])[:w]
+    if sel == M_SELL and t == ' BANNED HERE':
+        t = banned_line(st.get('broom', 0), w)
+    return t.ljust(w)
+
+
+def banned_line(broom, w):
+    """(28.11.11) SELL's line on contraband the station bans: BANNED HERE and
+    where to go instead (back_hint 2-4: BACK_SAY) right-aligned - or the
+    phrase alone where the two leave no room (the 'lo' form)"""
+    t = ' BANNED HERE'
+    if broom >= 2:
+        ph = BACK_SAY[broom - 2]
+        t = _pl(t, ph, w) if len(t) + len(ph) < w else ' ' + ph
+    return t
+
+
+BACK_SAY = ('TRY THE BACK ROOM', 'BACK ROOM LYING LOW', 'NO BACK ROOM')  # (28.11.11)
+
+
+def back_hint(st, run, sysb, inrun=True):
+    """(28.11.3; STN's st_kbh at the open) the docked station's BACK ROOM as
+    the player may know it: 0 nothing to say (no run, the tanker, a
+    settlement, no station, a faction with no back-room talk), 1 the node's
+    back rooms not known (ASK AROUND), 2 known and this one open, 3 lying
+    low, 4 none here"""
+    import rrtalk as TK
+    import rrgal as G_
+    if not inrun or st.get('tanker') or st.get('surf') or st['poi'] == NO_POI:
+        return 0
+    if TK.BACK_FAC.get(st.get('faction', 0) & 7) is None:
+        return 0
+    node = run[6]
+    if not run[G_.run_at('run_intel') + node] & G_.IN_BACK:
+        return 1
+    s_ = next((x for x in here_trade(run, sysb)['stations'] if x['poi'] == st['poi']), None)
+    if not s_ or not s_['back']:
+        return 4
+    at = run3_at('run_stns')
+    return 2 if ifback(bytes(run[at:at + STNREC_BYTES]), node, st['poi'], True) else 3
 
 
 def stn_take(v, st, sel, cell=None, qty=None):
@@ -5343,7 +5392,7 @@ def market_page(v, st, form='lo', cur=0):
     name and its price here - the cursor's marked '>' and its name
     inverted. -> [(text, inv)]."""
     w = body_w(form)
-    out = [(_lr('FOR SALE', 'CR', w), None)]
+    out = [(_lr(st['words']['title'] if st.get('words') else 'FOR SALE', 'CR', w), None)]    # (28.12.6)
     R = LIST_ROWS[form] - 1             # (19.18.13: the list over the panel,
     o = max(0, cur - (R - 1))           # scrolled so the cursor's row shows)
     for k, it in enumerate(st['stock'][o:o + R], o):
@@ -5485,7 +5534,7 @@ def _ups_tag(ups):
     return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in ups if u and 0 < u >> 4 < 13)
 
 
-def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None):
+def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None, hidden=False):
     """THE PANEL for item `it` (bare; an instance as its bare item with
     `ups` and `rnd` its rounds) -> (icon, PANEL_ROWS lines). ctx: 'market'
     (a unit for sale: its FIRST RACK free), 'hold' (a cell OUTFIT can fit:
@@ -5499,6 +5548,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
     pad = ' ' * ICON_CELLS
     L = []
     last = _pl('IN THE HOLD', '%d' % hold_count(v, it), w)
+    if hidden:                          # (28.11.10) the hidden cell's popup
+        last = 'HIDDEN: SCANS MISS IT'
     if x['flags'] & ITF_WEAPON:
         wid = x['part']
         r = WEAPONS[wid]
@@ -5647,7 +5698,8 @@ def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
         x = item(it, v.get('arm'))
         if it >= I_ARMOURY and 'base' not in x:
             return None
-        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0))
+        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0),
+                          hidden=cell == hidden_of(v['cls'], v['ship']['util']))
     if tab == 2:
         return thing_panel(v, st, slot_list(v)[cur], form)
     return None
