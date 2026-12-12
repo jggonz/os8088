@@ -117,8 +117,9 @@ RR_ROW_ENC      equ RR_ROW_WT + RR_NWT      ; ...and THE ENCOUNTER PACK, REGULUS
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
-RR_TEXT_MAX     equ 7168                    ; MODELS' bytes the TEXT may use (with
-                                            ; the loader's room: rrtext.py's MAXSIZE)
+RR_TEXT_MAX     equ 3840                    ; MODELS' bytes the TEXT may use
+                                            ; (rrtext.py's MAXSIZE; rrbudget
+                                            ; holds the two the same)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG

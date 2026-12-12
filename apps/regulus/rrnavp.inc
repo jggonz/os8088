@@ -22,7 +22,7 @@
 ; its live fields first, and drawn from there, wrapped to whatever box.
 ; =============================================================================
 
-NVP_SAVE    equ 7168            ; (6144 until RR_ABI 58) MODELS: the console form's save-under (and,
+NVP_SAVE    equ RRT_SHIPBUF + 1536 ; (7168 until the size pass, 6144 until RR_ABI 58: laid from the TEXT's end, rrtext.py) MODELS: the console form's save-under (and,
                                 ; the viewfinder's, its message slot's)
 NVP_SAVEMAX equ RRP_OFF - NVP_SAVE   ; (up to the PROPS, RR_ABI 23)
 NVP_CMAX    equ 5632            ; the compact scan's save at most: Hercules'

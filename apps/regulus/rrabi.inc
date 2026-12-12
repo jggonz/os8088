@@ -806,7 +806,7 @@ RR_NSEG         equ 5
 RR_SCENE_KB     equ 2           ; the most SCENE's regions may plan (its
                                 ; carve piece is RR_SCENE_USED, 2.5). INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 41          ; agents that own those modules (45 until RR_ABI 120, 11.6.4). (SCENE is
+                                ; agents that own those modules. (MODELS: RR_MODELS_SIZE, below - 11.6.4, 2.5. SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -1361,9 +1361,9 @@ RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
 ; arrive as a GROUP member (7.6), no loader's room. rrbudget FAILS a PROPS
 ; part past RRP_ROOM and VID an art stream past RR_ARTB_SIZE: the author
 ; grows the one that binds, by the paragraphs it needs, and MODELS with it
-RRP_OFF         equ 14848       ; (17408 until RR_ABI 120) MODELS: the part's first byte
-RRP_ROOM        equ 22400       ; ...its bytes (RRP_KB 23 until RR_ABI 120:
-                                ; 21,991 used at RR_ABI 120)
+RRP_OFF         equ 13056       ; (14848 until the size pass, 17408 until RR_ABI 120) MODELS: the part's first byte - rrtext.py's TOPIC_WIN + TOPIC_MAX
+RRP_ROOM        equ 21440       ; ...its bytes, in paragraphs (22400 until the
+                                ; size pass, RRP_KB 23 until RR_ABI 120: 21,432 used)
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
 ; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
@@ -1384,8 +1384,12 @@ RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
                                     ; spine before every call: dw the sound-
                                     ; due word's offset, dw its segment (the
                                     ; spine's; 0: no poll), dd RRSV's entry
-%if RR_ARTB_OFF + RR_ARTB_SIZE != RR_MODELS_KB * 1024
- %error "the PROPS' room, then the art buffer, to MODELS' end"
+RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
+                                ; CARVE in paragraphs, REGULUS-SPEC 2.5; RR_MODELS_KB
+                                ; 41 until the size pass): the TEXT, the window, the
+                                ; PROPS' room, then the art buffer, to its end
+%if RR_MODELS_SIZE & 15
+ %error "MODELS is a whole number of paragraphs"
 %endif
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"

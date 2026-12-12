@@ -1752,7 +1752,7 @@ BASE_BYTES = 4096       # the base, unpacked (the report: the return falls off p
 SF_BASE = 2             # a set's flags: THE BASE SET (23.15.1) - no records, one chunk
 BASE_ID = 0             # its id (no other set has it)
 CHUNK_MAX = RRK_MAX - BASE_BYTES    # 4,608: a chunk's UNPACKED bytes at most behind the base
-RRK_WIN = 6144          # MODELS' topic window (rrtext.TOPIC_WIN; the selfcheck holds it)
+RRK_WIN = 4352          # MODELS' topic window (rrtext.TOPIC_WIN; the selfcheck holds it)
 PH_RE = re.compile(r'\{@([A-Z0-9.]+)\}')
 
 

@@ -129,15 +129,18 @@ LIVE_MAX = 128                  # SCR's nv_lvb: the live fields' bytes at most
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
-MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 58) less the loader's room (rr_artld;
-                        # regulus.asm RR_TEXT_MAX); the console form's
-                        # save-under lies above it (rrnavp.inc NVP_SAVE), and
-                        # NAV's expansion buffer (18.9) in the loader's room's
-                        # last 192 bytes, free once the door has read the part
-EXPBUF = 7168 - 192     # MODELS: where a generated POI's entry is expanded
+MAXSIZE = 3840          # MODELS' first bytes, the TEXT's: SIZED TO WHAT IT HOLDS
+                        # (REGULUS-SPEC 11.6.4, 2.5; the size pass: 5,632 until,
+                        # 1,792 of them never written). Everything above is laid
+                        # from it - the ship scan's copy, NAV's expansion buffer,
+                        # the topic window and NAV's save-under (rrnavp.inc
+                        # NVP_SAVE: RRT_SHIPBUF + 1536) - so a TEXT that grows
+                        # grows this, and rrabi.inc's RRP_OFF by the same
+                        # (regulus.asm fails the assembly until it does)
 SHIPBUF = MAXSIZE       # MODELS: where a ship's scan is copied out of the
-SHIPROOM = EXPBUF - SHIPBUF     # store (RR_ABI 102, 19.11.3): the loader's
-                                # room up to the expander's buffer
+SHIPROOM = 1344         # store (RR_ABI 102, 19.11.3), up to the expander's buffer
+EXPBUF = SHIPBUF + SHIPROOM     # MODELS: where a generated POI's entry is
+                                # expanded (192 bytes, to NVP_SAVE)
 
 # --- THE TOPICS (REGULUS-SPEC 19.11) ----------------------------------------
 TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
@@ -158,9 +161,9 @@ TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's  
 TALK_TOPICS = ("STORY", "HAILS", "PARLEY", "SIDE")      # the topics whose entries are talks' NODES
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
-TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
+TOPIC_WIN = MAXSIZE + 512   # MODELS: the window's first byte (the console form's
 TOPIC_MAX = 8704        # save-under's region): a topic's bytes at most - the
-TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (14,848: REGULUS-SPEC 11.6.4, RR_ABI
+TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (13,056; 14,848 until the size pass: REGULUS-SPEC 11.6.4, RR_ABI
                         # 120; it was 16,384 less op_into's 1,536 of room, when
                         # a topic was read into the window as a part)
 # THE PACKED STORE (REGULUS-SPEC 19.11.5, RR_ABI 119): every topic is kept in

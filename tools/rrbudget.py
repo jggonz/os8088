@@ -467,7 +467,7 @@ def plan(lay, k, gen):
     at += bp
     st, why = state_used(k, gen)
     sizes = {"STATE": st or 0, "SCENE": k["RR_SCENE_USED"],
-             "MODELS": k["RR_MODELS_KB"] * 1024, "TOPICS": topics_kb(gen)[1]}
+             "MODELS": k["RR_MODELS_SIZE"], "TOPICS": topics_kb(gen)[1]}
     for x in CARVE_ROWS:
         p[x] = (at, para(sizes[x]))
         at += para(sizes[x])
@@ -1129,7 +1129,7 @@ def main():
                        "length, or the first id is not RRP_FIRST)" % a.props)
         if len(pr) > cap:
             bad.append("the PROPS: %d bytes pass RRP_ROOM's %d above RRP_OFF - "
-                       "grow RRP_ROOM and RR_MODELS_KB by the paragraphs it "
+                       "grow RRP_ROOM (and so MODELS) by the paragraphs it "
                        "needs (REGULUS-SPEC 11.6.4)" % (len(pr), cap))
         if big > k["RRP_GUEST"]:
             bad.append("the PROPS: a %d-byte model, over R3D's %d-byte guest "
@@ -1214,6 +1214,14 @@ def main():
         watch.append("the topic store is %d bytes, past three quarters of its "
                      "segment: build a store not all resident (REGULUS-SPEC "
                      "19.11.5)" % tbytes)
+    import rrtext
+    if k.get("RR_TEXT_MAX") != rrtext.MAXSIZE or \
+            rrtext.TOPIC_WIN + rrtext.TOPIC_MAX != k["RRP_OFF"]:
+        bad.append("MODELS' layout (11.6.4, 2.5): the spine's RR_TEXT_MAX %s is "
+                   "not rrtext.py's MAXSIZE %d, or the topic window's end %d not "
+                   "rrabi.inc's RRP_OFF %d" % (k.get("RR_TEXT_MAX"), rrtext.MAXSIZE,
+                                               rrtext.TOPIC_WIN + rrtext.TOPIC_MAX,
+                                               k["RRP_OFF"]))
     if "RR_RAHW" in k and k["RR_RAHW"] != RAH_CHUNKS:
         bad.append("the spine commands %d read-ahead chunks at its door "
                    "(RR_RAHW) and the ceiling keeps room for %d (RAH_CHUNKS, "

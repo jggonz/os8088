@@ -341,7 +341,7 @@ def main():
         check(True, "P1's red arm: a system record naming prop 29 is refused")
     check(len(part) <= K["RRP_ROOM"]     # (a group member: no loader's room)
           and K["RRP_OFF"] + K["RRP_ROOM"] + K["RR_ARTB_SIZE"]
-          == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)
+          == __import__("rrbudget").equs()["RR_MODELS_SIZE"],  # (then the art buffer, 13.2.1; 2.5)
           "the PROPS part (%d bytes) fits MODELS' RRP_ROOM %d above RRP_OFF "
           "(REGULUS-SPEC 11.6.4)" % (len(part), K["RRP_ROOM"]))
     # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): the trailer read the

@@ -495,7 +495,9 @@ def held2_red(d, rrgen, name, src):
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
-MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
+MODELS_BYTES = (39232, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
+                "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
+                "region its 3,840 bytes (5,632), the PROPS' room 21,440 (22,400)")
 STORE_KB = (19,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
@@ -871,7 +873,7 @@ def main():
     check(tsp is not None, "rr_segs' THE TOPIC STORE's paragraph read off the listing")
     tbytes = RB.topics_kb(os.path.join(d, "rrgen"))[1]
     segs = [("STATE", para(sused or 0)), ("SCENE", para(K["RR_SCENE_USED"])),
-            ("MODELS", K["RR_MODELS_KB"] * 64)]
+            ("MODELS", para(K["RR_MODELS_SIZE"]))]
     # --- THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125): in THE CARVE --
     need_of = {}
     for mid, pb in image_of.items():
@@ -1029,9 +1031,9 @@ def main():
           "the PIN module would be overwritten at a mode change")
     with tempfile.TemporaryDirectory() as tmp:
         src = open(ABI_INC, encoding="utf-8").read()
-        txt, n = re.subn(r"^(RR_MODELS_KB\s+equ\s+)\d+",
-                         lambda m: m.group(1) + "400", src, flags=re.M)
-        check(n == 1, "doctoring rrabi.inc: RR_MODELS_KB found once")
+        txt, n = re.subn(r"^(RRP_ROOM\s+equ\s+)\d+",
+                         lambda m: m.group(1) + "400000", src, flags=re.M)
+        check(n == 1, "doctoring rrabi.inc: RRP_ROOM found once (MODELS follows it)")
         pth = os.path.join(tmp, "rrabi.inc")
         open(pth, "w", encoding="utf-8").write(txt)
         rc, out = run_gate(spine_p, mods, abi=pth)
@@ -1323,10 +1325,10 @@ def main():
           "over the ratchet's %d KB" % (whole, STORE_KB[0]))
     # B4: MODELS sized to what it holds (11.6.4) - the KB, the regions laid
     # end to end, and the fence: a region grown alone fails rrabi.inc's sum
-    check(K["RR_MODELS_KB"] <= MODELS_KB[0], "MODELS is %d KB, at most %d"
-          % (K["RR_MODELS_KB"], MODELS_KB[0]), "a RAM saving came undone - " + MODELS_KB[1])
+    check(K["RR_MODELS_SIZE"] <= MODELS_BYTES[0], "MODELS is %d bytes, at most %d"
+          % (K["RR_MODELS_SIZE"], MODELS_BYTES[0]), "a RAM saving came undone - " + MODELS_BYTES[1])
     eq((K["RRP_OFF"], K["RR_ARTB_OFF"], K["RR_ARTB_OFF"] + K["RR_ARTB_SIZE"]),
-       (X.TOPIC_WIN + X.TOPIC_ROOM, K["RRP_OFF"] + K["RRP_ROOM"], K["RR_MODELS_KB"] * 1024),
+       (X.TOPIC_WIN + X.TOPIC_ROOM, K["RRP_OFF"] + K["RRP_ROOM"], K["RR_MODELS_SIZE"]),
        "B4: the window to RRP_OFF, the PROPS' room, the art buffer to MODELS' end")
     abi = open(ABI_INC).read()
 
@@ -1338,9 +1340,17 @@ def main():
                                    os.path.join(tmp, "t.bin"), os.path.join(tmp, "t.asm")],
                                   capture_output=True).returncode == 0
     red = re.sub(r"^RRP_ROOM(\s+)equ \d+", lambda mm: "RRP_ROOM%sequ %d" % (
-        mm.group(1), K["RRP_ROOM"] + 1024), abi, count=1, flags=re.M)
+        mm.group(1), K["RRP_ROOM"] + 8), abi, count=1, flags=re.M)
     check(abi_ok(abi) and red != abi and not abi_ok(red), "B4's red arm: RRP_ROOM grown "
-          "by 1KB alone fails rrabi.inc's sum (MODELS must grow with it)")
+          "by less than a paragraph fails rrabi.inc (MODELS is paragraphs, 2.5)")
+    import rrbudget as RB2
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "rrabi.inc")
+        open(p, "w").write(re.sub(r"^RRP_ROOM(\s+)equ \d+", lambda mm: "RRP_ROOM%sequ %d"
+                                  % (mm.group(1), K["RRP_ROOM"] + 1024), abi, count=1,
+                                  flags=re.M))
+        check(RB2.equs(p)["RR_MODELS_SIZE"] > MODELS_BYTES[0], "B4's ratchet's red arm: "
+              "RRP_ROOM grown by 1KB grows MODELS past it")
     done("t_regulus_budget")
 
 

@@ -5267,6 +5267,22 @@ before `RRK_MAX` (19.11.5): the window grows only for a reason that is not
 one topic's. `t_regulus_budget` holds MODELS at 41 KB (its red arm: the old
 layout's 45).
 
+**The size pass (2.5): MODELS in paragraphs, the TEXT's region its bytes.**
+MODELS is a piece of THE CARVE now, so it is `RR_MODELS_SIZE` BYTES
+(`RR_ARTB_OFF` + `RR_ARTB_SIZE`; `RR_MODELS_KB` is gone) and no region pads
+it to a KB. The TEXT's region was 5,632 bytes for a TEXT of 3,840: it is
+`rrtext.MAXSIZE` = 3,840 now, and everything above it is LAID FROM it -
+the scan buffer `RRT_SHIPBUF` (+0), NAV's expander `RRT_EXPBUF` (+1,344),
+the window `RRK_WIN` (+512), NAV's save-under `NVP_SAVE` (+1,536,
+`rrnavp.inc`: `RRT_SHIPBUF + 1536`) - every overlap as it was, 1,792 bytes
+lower; `RRP_OFF` 14,848 -> **13,056** (`rrbudget` holds it to the window's
+end and the spine's `RR_TEXT_MAX` to `MAXSIZE`). `RRP_ROOM` 22,400 ->
+**21,440** (the PROPS' 21,432 in paragraphs). MODELS 41,984 -> **39,232**
+bytes; MEASURED, `make regulus`: the launch claim 432 -> 429 KB (441,360 ->
+438,608 bytes). A TEXT that grows now fails `rrtext` at `MAXSIZE`: grow it
+and `RRP_OFF` by the same paragraphs. `t_regulus_budget` holds MODELS at
+39,232 bytes.
+
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
 The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,
