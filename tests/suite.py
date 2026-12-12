@@ -4034,11 +4034,14 @@ SOAK = [
         "REGULUS-SPEC 28.14, 28.15 (wave C1): SCR's PRICE ENGINE (rrtrade.inc) in "
         "the assembled rrscr.bin under unicorn equals rrship.here_market, "
         "here_deal and here_sale at every station of galaxies 1-12 (random "
-        "trade records, levels, deals and sales; every role met); THE FIND "
+        "trade records, levels, deals and sales; every role met; 28.18: the "
+        "other nodes stamped, a quarter not - each producer's own good, the "
+        "backward neighbours read off their stamps); THE FIND "
         "(tr_hcell, tr_cfind) rrship.contra_find for random holds; sf_settled "
         "rrship.settled at every POI and each SURFACE MARKET here_surface, "
         "surface_deal and surface_sale; red arms: a PRODUCES ask of 69, the "
-        "back room's odds, the node economy off, the fine's %, the hidden "
+        "back room's odds, the DEMANDS draws off, a producer's pick salt, the "
+        "backward neighbours unread, the fine's %, the hidden "
         "cell unskipped, a surface stock of 9, a world's odds 250",
         needs=("nasm", "unicorn"), wants=("build/rrscr.bin",)),
     Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
@@ -4433,11 +4436,15 @@ SOAK = [
         "modules' own code called by label: STN's in_pick, in_grant and "
         "st_tlearn's word equal rrgal.intel_pick, intel_grant and rrtalk's "
         "said for every WHERE and KINDS at random places, visited sets and "
-        "intel bytes (6 galaxies); NAV's fa_stamp writes rrship.market_key "
-        "for every node; SCR's in_market and in_top equal key_prices and "
-        "intel_goods; NAV's in_resolve stamps the pending nodes and restores "
-        "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
-        "value, the key's shift and the restore, each doctored, must diverge",
+        "intel bytes (6 galaxies); NAV's fa_stamp writes rrship.market_key, "
+        "market_kinds, market_near and (28.18.4) market_plan for every node; "
+        "SCR's in_market and the economy it leaves (PRODUCES, DEMANDS, NEEDED "
+        "- the INTEL page's MAKES / WANTS / NEEDS) equal key_trade and "
+        "role_prices with random stamps and withheld keys; NAV's in_resolve "
+        "stamps the pending nodes and (28.18.5, fa_back) their backward "
+        "neighbours, and restores HERE's record byte for byte. Red arms: the "
+        "draw's LCG, a good's value, the key's shift, the restore, fa_plan's "
+        "salt and fa_back gone, each doctored, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 1.3 s wall on a 4-core box, the tree reused)
     Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 7.0,

@@ -6515,7 +6515,7 @@ def planet_make(cls, pseed):
 # wanted good no BACKWARD neighbour makes)
 R_NONE, R_P, R_R, R_T, R_D, R_N = range(6)
 ROLE_WORDS = ('BANNED', 'PRODUCES', 'RESELLS', 'TRADES', 'DEMANDS', 'NEEDS')
-ROLE_PCT = {R_P: (70, 45), R_R: (85, 55), R_T: (100, 84), R_D: (None, 125), R_N: (None, 150)}
+ROLE_PCT = {R_P: (70, 45), R_R: (85, 55), R_T: (100, 84), R_D: (None, 125), R_N: (None, 155)}   # (28.18.7: NEEDED 150 -> 155)
 TRADE = dict(
     vary_g=3,               # +- % a trade good's price at one station
     stock_p=20, stock_px=7, # PRODUCES: 20 + 0..7 (the stock draw's low bits)
@@ -6523,7 +6523,7 @@ TRADE = dict(
     stock_c=0,              # (28.11.3) a legal TRADES station's contraband
     cap_t=12, cap_d=10,     # units taken before NOT BUYING
     d_fall=5, d_floor=90,   # a DEMANDS bid: -5 a unit of NEED spent, to 90
-    cap_n=10, n_fall=5, n_floor=105,    # (28.17.4) a NEEDED bid: 150, -5 a unit, to 105 (the cap's last)
+    cap_n=10, n_fall=5, n_floor=110,    # (28.17.4, 28.18.7) a NEEDED bid: 155, -5 a unit, to 110 (the cap's last)
     restock={R_P: 4, R_R: 2, R_T: 1}, renew=2,     # a lane
     node_p=2, node_d=2,     # a node PRODUCES / DEMANDS 1..this goods
     tr_n=16,                # the trade records (run_trade, 4 bytes each)

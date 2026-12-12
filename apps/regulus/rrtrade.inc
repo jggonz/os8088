@@ -10,9 +10,11 @@
 ; here_deal (t_regulus_stn: the docked market of every station of generated
 ; galaxies). HERE's economy is read off what the guest holds: the RUN block
 ; (the galaxy seed, HERE, home, the galaxy cache, the trade records) and the
-; system record RRST_SYS - no other system is generated (28.17: NEEDED reads
-; a BACKWARD neighbour's production off the cache, rrship.nb_produces; MADE
-; NEARBY the stations beside a settlement off RRRN_MNEAR, NAV's stamp).
+; system record RRST_SYS - no other system is generated (28.18: each market
+; station and each settled planet makes ITS OWN good - tr_smake, tr_ppick;
+; the settled planets' goods off RRRN_MPLAN, the stations beside one off
+; RRRN_MNEAR, a BACKWARD neighbour's goods off its stamps - tr_back; NAV
+; stamps them all, rrfacts.inc).
 ;
 ; THE ROWS (SCR's verb 6 word, trx_jt; a row TR_ROW bytes), entered with DS
 ; = the CALLER (its rr_ctx at NVX_CTX, as SCR's), ES = STATE; the row sets
@@ -36,7 +38,7 @@
 ;              cell (0FFh none), db the (POI, good)'s record's effective
 ;              net (a back room's need)
 ; (28.12.3, C1) A POI | 80h in rows 0-2 is a SETTLED PLANET's: its SURFACE
-; MARKET (rrship.here_surface) - the node's PRODUCES it may sell, the one
+; MARKET (rrship.here_surface) - its own good when made (28.18), the one
 ; good it wants - its records keyed by the planet's POI.
 ; Every row clobbers AX BX CX DX SI DI; keeps BP, DS, ES.
 ;   4 in_sent  (size pass) rrintel.inc's, for STN: at trx_jt + 4 TR_ROW, a

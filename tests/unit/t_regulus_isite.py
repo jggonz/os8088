@@ -43,6 +43,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, done                             # noqa: E402
 import os88build                                            # noqa: E402
 import rrgal as G                                           # noqa: E402
+import rrship as R                                           # noqa: E402
 import rrsite as S                                          # noqa: E402
 import rrtalk as T                                          # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
@@ -336,14 +337,19 @@ def pages(sc, made, rnd):
     bad, n, said = [], 0, 0
     for gs, (g, blk, ks) in made.items():
         nn = len(g["nodes"])
+        sbs = [I.node_sys(g, i) for i in range(nn)]
         for _ in range(3):
-            run = mixed(blk, g, rnd)
+            run = bytearray(mixed(blk, g, rnd))
+            for i, k in enumerate(ks):          # (every node STAMPED, as NAV's
+                struct.pack_into("<H", run, G.run_at("run_mkey") + 2 * i, k)    # fa_stamp
+                run[G.run_at("run_mkind") + i] = R.market_kinds(sbs[i])         # leaves it:
+                run[G.run_at("run_mnear") + i] = R.market_near(sbs[i])          # 28.18.4)
+                run[G.run_at("run_mplan") + i] = R.market_plan(sbs[i])
+            run = bytes(run)
             here = rnd.randrange(nn)
             visited = {here} | {i for i in range(nn) if rnd.random() < 0.25}
             intel = [rnd.choice((0, 0, 1, 2, 3)) for _ in range(32)]
             put(sc.m, run, here, visited, intel)
-            for i, k in enumerate(ks):
-                sc.m.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k))
             for sel in range(nn):
                 got = sc.lines(sel, here)
                 want = [x.rstrip() for x in G.intel_lines(g, gs, visited, here, sel, intel,
