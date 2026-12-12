@@ -720,8 +720,10 @@ def in_hash(gseed, w):
     return (_mix(gseed, w) * 25173 + 13849) & 0xFFFF
 
 
-def w_board(node, poi, jumps, row):
-    return ((node << 8 | poi) ^ (jumps << 3) ^ row) & 0xFFFF
+def w_board(node, poi, row):
+    """(24.9, 24.9.1) a board row's draw word: THE STATION's - rolled once a
+    run, never by RRRN_JUMPS (the owner's correction, 2026-12-12)"""
+    return ((node << 8 | poi) ^ row) & 0xFFFF
 
 
 def w_talk(node, here_poi, jumps):
@@ -913,10 +915,14 @@ class Run:
         # (ms_res) against HERE's record and these bits
         self.vis = 0
         self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
-        # (24.9.1, 2026-12-12: NO FARMING) THE BOARD TAKEN - RRRN_BTAKE, the
-        # RUN block's word: RRRN_JUMPS + 1 when a board offer was taken, 0
-        # none; while it is JUMPS + 1 the boards offer nothing
-        self.btake = 0
+        # (24.9.1, the owner's correction of 2026-12-12) THE BOARDS' TAKEN
+        # ROWS: the stations' run records (RRRN_STNS, rrship.stnrec_*) and
+        # each record's nibble (RRRN_BMASK) - a row taken from a station's
+        # board is off it for the rest of the run, the record rotated out
+        # (oldest-out) the board full again
+        import rrship
+        self.stns = bytes(rrship.STNREC_BYTES)
+        self.bmask = bytearray(rrship.BMASK_BYTES)
         self.lost = False               # the segment's recording LOST (a POI spent)
 
     # -- the pool
@@ -1175,7 +1181,7 @@ class Run:
         the PAY)"""
         if 'board' not in c:
             c['board'] = self.board(c['here'], c.get('poi', 0), c.get('sfac', 0),
-                                    c.get('dry', False), c.get('jumps', 0))
+                                    c.get('dry', False))
             c['board_rows'] = [board_row(self, o) for o in c['board']]
             c['board_dest'] = [board_dest(self, o, c['here']) for o in c['board']]
         return c['board']
@@ -1218,8 +1224,10 @@ class Run:
         elif name == 'mission':
             o = self._resolve(c, vals[0])
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
-            if vals[0] == 0:                # (24.9.1) a BOARD offer taken: this
-                self.btake = (c.get('jumps', 0) + 1) & 0xFFFF   # visit's boards spent
+            if vals[0] == 0:                # (24.9.1) a BOARD offer taken: its draw
+                import rrship               # row off the station's board for the run
+                self.stns = rrship.board_take(self.stns, self.bmask, c['here'], c.get('poi', 0xFF),
+                                              o['row'])
             c['stepped'] = True             # (a mission begun: not a step's end)
             c['v'] = [o['pay'], o['v1']]
             c['place'] = self.entry_place(self.talk_slot)
@@ -1318,13 +1326,18 @@ class Run:
             return False
         if h['scope'] & SC_TRUSTED and (not sfac or stand(self.m, sfac) < REP_TRUST):
             return False
-        return not self.in_log(pi)
+        return True
 
-    def board(self, node, poi, sfac, dry, jumps):
-        """-> up to 3 offers (dict as offer(), 'row'); none while a board
-        offer taken this visit (24.9.1: btake JUMPS + 1) - NO FARMING"""
-        if self.btake == (jumps + 1) & 0xFFFF:
-            return []
+    def board(self, node, poi, sfac, dry):
+        """-> up to 3 offers (dict as offer(), 'row' its DRAW row 0..2). THE
+        STATION's board, rolled once a run (24.9.1, the owner's correction of
+        2026-12-12: w_board has no RRRN_JUMPS): the rows drawn from the
+        eligible headers whatever the log holds, so coming back - after any
+        lanes - draws the same three; then a row is SHOWN unless the
+        station's run record has it TAKEN (rrship.board_taken) or its header
+        is in the log (held)"""
+        import rrship
+        taken = rrship.board_taken(self.stns, self.bmask, node, poi)
         tier = self.g['nodes'][node]['tier']
         cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)][:BOARD_ELIG]
         ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]
@@ -1337,7 +1350,7 @@ class Run:
                 grp = [pi for pi in cand if pi not in [o['hdr'] for o in out]]
             if not grp:
                 break
-            w = w_board(node, poi, jumps, r)
+            w = w_board(node, poi, r)
             x = in_hash(self.gseed, w)
             tot = sum(self.header(pi)['weight'] for pi in grp)
             y = ((x >> 8) * tot) >> 8
@@ -1349,7 +1362,7 @@ class Run:
             if o is not None:
                 o['row'] = r
                 out.append(o)
-        return out
+        return [o for o in out if not taken >> o['row'] & 1 and not self.in_log(o['hdr'])]
 
 
 def board_dest(run, o, here):
@@ -1615,7 +1628,7 @@ def selfcheck():
             dict(set=3, raw=step_bytes(dict(kind=MS_DOCK, where=where_byte('giver dock'),
                                             places=PC_STATION)))]
     run = Run(g, 7, pool)
-    o = run.offer(0, g['home'], 3, w_board(g['home'], 3, 0, 0), g['nodes'][g['home']]['tier'])
+    o = run.offer(0, g['home'], 3, w_board(g['home'], 3, 0), g['nodes'][g['home']]['tier'])
     assert o is not None
     k = run.accept(o, g['home'], 3)
     assert k == 0 and count(run.m) == 1 and run.can(0) == 'ALREADY TAKEN'

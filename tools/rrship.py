@@ -1907,14 +1907,14 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 17                     # 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 18                     # 18: RR_ABI 179 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 848, REGULUS-SPEC 24.9.1); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
 TX_TRACK, TX_JAMSH = 1, 2         # (RR_ABI 149, REGULUS-SPEC 20.16) RRRN_TALKX's
                                   # flags: the tracker, the jammed slots' shift
-RUN_SAVED = 830                 # the RUN block's saved part (734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 848                 # the RUN block's saved part (830 before RR_ABI 179, 734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -3003,7 +3003,10 @@ def work_take(run, kind, sysseed, poi):
     if left:
         return bytes(run), SV_FULL, n, False
     b[hb:hb + 2 * CELLS] = hold_bytes(h2)
-    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl | RRFS_WORKED)
+    bm = run3_at('run_bmask')       # (24.9.1: the taken rows rotate with it)
+    masks = bytearray(b[bm:bm + BMASK_BYTES])
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl | RRFS_WORKED, masks=masks)
+    b[bm:bm + BMASK_BYTES] = masks
     return bytes(b), SV_TAKEN, n, work_pod(kind, key)
 
 
@@ -3059,7 +3062,10 @@ def skim_take(run, sysseed, poi, sfuel, scap):
     n = min(skim_units(key), room)
     passes += 1
     fl |= RRFS_WORKED if passes >= skim_limit(key) else 0
-    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes)
+    bm = run3_at('run_bmask')       # (24.9.1: the taken rows rotate with it)
+    masks = bytearray(b[bm:bm + BMASK_BYTES])
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes, masks=masks)
+    b[bm:bm + BMASK_BYTES] = masks
     return bytes(b), SK_TAKEN, n
 
 
@@ -4024,10 +4030,14 @@ def stnrec_get(tbl, node, poi):
     return tbl[2 * k] & ~RRFS_NODE & 0xFF, tbl[2 * k + 1] & 15
 
 
-def stnrec_put(tbl, node, poi, flags=None, sold=None):
+def stnrec_put(tbl, node, poi, flags=None, sold=None, masks=None):
     """The table with the station's record made (if new: LIVE, nothing sold;
     full, the oldest with nothing sold dropped - else the oldest: 27.5) and `flags` (RRFS_GREET, RRFS_SPARE: LIVE is
-    kept) and `sold` (lanes, at most 15) set where given -> bytes."""
+    kept) and `sold` (lanes, at most 15) set where given -> bytes. `masks`
+    (RR_ABI 179, 24.9.1: run_bmask's 18 bytes, a bytearray changed in
+    place): each record's BOARD'S TAKEN ROWS nibble - a dropped record's
+    dropped with it, the rest moved down one; a record made, its nibble 0
+    (NAV's sr_make)."""
     t = bytearray(tbl)
     k = _stnrec_at(t, node, poi)
     if k is None:
@@ -4036,12 +4046,43 @@ def stnrec_put(tbl, node, poi, flags=None, sold=None):
             d = next((j for j in range(STNREC_N) if not t[2 * j + 1] & 15), 0)  # nothing sold
             t = t[:2 * d] + t[2 * d + 2:] + bytes(2)
             k = STNREC_N - 1
+            if masks is not None:
+                nib = [bmask_get(masks, j) for j in range(STNREC_N)]
+                nib = nib[:d] + nib[d + 1:] + [0]
+                masks[:] = bytes(nib[2 * i] | nib[2 * i + 1] << 4 for i in range(STNREC_N // 2))
         t[2 * k], t[2 * k + 1] = RRFS_LIVE | node, poi << 4
+        if masks is not None:
+            masks[k >> 1] &= 0xF0 if not k & 1 else 0x0F
     if flags is not None:
         t[2 * k] = RRFS_LIVE | (flags & (RRFS_GREET | RRFS_SPARE)) | node
     if sold is not None:
         t[2 * k + 1] = poi << 4 | min(15, sold)
     return bytes(t)
+
+
+BMASK_BYTES = STNREC_N // 2     # (RR_ABI 179, 24.9.1) run_bmask: a nibble a record
+
+
+def bmask_get(masks, k):
+    """record k's BOARD'S TAKEN ROWS (24.9.1): run_bmask's nibble k"""
+    return masks[k >> 1] >> (4 * (k & 1)) & 15
+
+
+def board_taken(tbl, masks, node, poi):
+    """(24.9.1) the station's board's TAKEN ROWS (bit r: draw row r) - its run
+    record's nibble, 0 with no record (STN's st_bget)"""
+    k = _stnrec_at(tbl, node, poi)
+    return 0 if k is None else bmask_get(masks, k)
+
+
+def board_take(tbl, masks, node, poi, row):
+    """(24.9.1) draw row `row` of the station's board TAKEN: its record made
+    (stnrec_put, masks rotated with it) and the nibble's bit set (STN's
+    st_tmsn) -> the table; masks changed in place"""
+    t = stnrec_put(tbl, node, poi, masks=masks)
+    k = _stnrec_at(t, node, poi)
+    masks[k >> 1] |= 1 << (row + 4 * (k & 1))
+    return t
 
 
 def fsold_get(tbl, node, poi):
@@ -8405,9 +8446,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 830 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 848 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 830 (RR_ABI 167)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 848 (RR_ABI 179)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
@@ -8525,6 +8566,20 @@ def selfcheck():
     check(fsold_get(t, 0, 0) == 0 and fsold_get(t, *sp_(STNREC_N + 2)) == 3
           and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
           and len(t) == STNREC_BYTES, 'the stations\' run records')
+    # (24.9.1, RR_ABI 179) the TAKEN ROWS ride with their records through a
+    # rotation: every station's nibble read back after ten more are made
+    import random as _r
+    rr_ = _r.Random(179)
+    t, bm, want = bytes(STNREC_BYTES), bytearray(BMASK_BYTES), {}
+    for n in range(STNREC_N + 10):
+        st_ = sp_(n)
+        t = globals()['stnrec_put'](t, *st_, sold=rr_.randrange(2), masks=bm)   # (a global below)
+        row = rr_.randrange(3)
+        t = board_take(t, bm, *st_, row)
+        want[st_] = 1 << row
+        live = {(t[2 * k] & RRFS_NODE, t[2 * k + 1] >> 4) for k in range(STNREC_N)}
+        check(all(board_taken(t, bm, *s_) == (want[s_] if s_ in live else 0) for s_ in want),
+              'a station\'s taken rows moved to another (stnrec_put\'s masks)')
     for sd in range(0, 0x10000, 997):     # (REGULUS-SPEC 27.5) 1..2 units on a fuel
         for tr in range(8):                 # node, none off one, the home's jhome
             for first in (False, True):
@@ -8635,7 +8690,7 @@ def selfcheck():
     for red in (False, True):
         keep = stnrec_put
         if red:
-            stnrec_put = lambda t, n, p_, flags=None, sold=None: keep(t, n, p_, None, sold)  # noqa: E731
+            stnrec_put = lambda t, n, p_, flags=None, sold=None, masks=None: keep(t, n, p_, None, sold, masks)  # noqa: E731
         try:
             r_, passes, units = bytes(rb), 0, 0
             r2, how, n_ = skim_take(r_, gsy['seed'], gk, 40, 40)     # (a full tank first:

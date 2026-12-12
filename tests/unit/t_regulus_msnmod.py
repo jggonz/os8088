@@ -446,9 +446,9 @@ def boards(m, seeds, rnd):
             node = rnd.randrange(len(g["nodes"]))
             poi, sfac, dry = rnd.randrange(12), rnd.randrange(7), rnd.random() < 0.4
             jumps = rnd.randrange(400)
-            # (24.9.1) THE BOARD TAKEN: a quarter of the boards this visit's
-            run.btake = rnd.choice((jumps + 1, 0, jumps, jumps + 2)) & 0xFFFF   # taken
-            m.poke(RUN + K["RRRN_BTAKE"], struct.pack("<H", run.btake))
+            # (24.9.1) THE TAKEN ROWS: some other stations' records, most
+            # boards this station's own, random nibbles
+            stations(m, run, rnd, node, poi)
             m.poke(RUN + K["RRRN_NODE"], [node])
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             put(m, "st_tsid", [poi])
@@ -515,10 +515,9 @@ def boards(m, seeds, rnd):
                 m.mu.reg_write(UC_X86_REG_BX, 0)
                 m.near("st_tmsn")
                 taken += 1
-                bt = struct.unpack("<H", m.st(RUN + K["RRRN_BTAKE"], 2))[0]
-                if m.st(MLOG, 80) != bytes(run.m) or bt != run.btake or bt != jumps + 1:
-                    bad.append("%04X mission 0: guest %s rrmsn %s, BTAKE %d (rrmsn %d)" % (
-                        gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex(), bt, run.btake))
+                if m.st(MLOG, 80) != bytes(run.m) or stn_bad(m, run):
+                    bad.append("%04X mission 0: guest %s rrmsn %s, %s" % (
+                        gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex(), stn_bad(m, run)))
                     return bad, n, nb, taken, nhi
             put(m, "st_tmst", [1])
             m.near("st_tmend")
@@ -556,29 +555,106 @@ def surfmenu(m):
     return bad
 
 
-def farm(m, seeds, rnd):
-    """(24.9.1; the owner's report, 2026-12-12: "I got THE GIFT BASKET twice
-    in a row") NO FARMING: at a station, `board N` / `mission 0` takes an
-    offer; the mission ends DONE at once (ms_end, the slot free again - an
-    IN-SYSTEM one is done without a lane); the board drawn again at the same
-    station, the same RRRN_JUMPS, offers NOTHING (st_bn 0, Run.board []),
-    nor any other station's in the system; one lane later it offers again.
-    -> bad, takes, boards offering again after a lane"""
+STNS = RUN + K["RRRN_STNS"]
+BMASK = RUN + K["RRRN_BMASK"]
+
+
+def stations(m, run, rnd, node, poi, full=False):
+    """(24.9.1) the run's station records and their TAKEN ROWS, random, into
+    the guest and the model alike: some other places' records (full: all
+    36, so a new record ROTATES one out), most often this station's own,
+    every nibble random (bits 0-2)"""
+    import rrship as RS
+    tbl = bytes(RS.STNREC_BYTES)
+    for _ in range(RS.STNREC_N if full else rnd.randrange(5)):
+        n_, p_ = rnd.randrange(32), rnd.randrange(16)
+        if full and (n_, p_) == (node, poi):
+            continue
+        tbl = RS.stnrec_put(tbl, n_, p_, sold=rnd.randrange(3))
+    if not full and rnd.random() < 0.7:
+        tbl = RS.stnrec_put(tbl, node, poi)
+    bm = bytearray(rnd.randrange(8) | rnd.randrange(8) << 4 for _ in range(RS.BMASK_BYTES))
+    run.stns, run.bmask = tbl, bm
+    m.poke(STNS, tbl)
+    m.poke(BMASK, bytes(bm))
+
+
+def stn_bad(m, run):
+    """the guest's station records and taken rows against the model's: '' or
+    what differs"""
+    t, b = m.st(STNS, 72), m.st(BMASK, 18)
+    if t != bytes(run.stns) or b != bytes(run.bmask):
+        return "records %s / %s, taken rows %s / %s" % (t.hex(), bytes(run.stns).hex(),
+                                                        b.hex(), bytes(run.bmask).hex())
+    return ""
+
+
+def owner_case(draw, take, rnd, node, poi, poi2, j0):
+    """(24.9.1, the owner 2026-12-12: "If a station rolls up 3 missions, then
+    they take 1 and do it - when they come back it should have 2, not 3 like
+    before, and for sure not let them repeat the same mission over and over.
+    I don't want 'one mission per system' though.") draw(poi, jumps) -> the
+    board's headers; take(poi, jumps, n) takes offer n and ends it DONE at
+    once. A board of three: each offer taken and done in turn, coming back a
+    random number of lanes later each time - the board is the first one
+    less what was taken, in its order, never a taken one again, till none
+    is left; another station of the system, drawn in the same visit and
+    after, offers its own board unchanged -> what is wrong, or None"""
+    b0 = draw(poi, j0)
+    other = draw(poi2, j0)
+    left, j = list(b0), j0
+    while left:
+        k = rnd.randrange(len(left))
+        gone = left.pop(k)
+        take(poi, j, k + 1)
+        o1 = draw(poi2, j)
+        if o1 != other:
+            return ("node %d: header %d taken at POI %d, POI %d's board %r in the same visit, "
+                    "%r before - a system lock" % (node, gone, poi, poi2, o1, other))
+        j += rnd.randrange(1, 40)
+        b1 = draw(poi, j)
+        if b1 != left:
+            return ("node %d POI %d: board %r, header %d taken and done, back %d lanes later: "
+                    "%r, wanted %r" % (node, poi, b0, gone, j - j0, b1, left))
+        if draw(poi2, j) != other:
+            return "node %d: POI %d's board moved when POI %d's was taken" % (node, poi2, poi)
+    return None
+
+
+def farm(m, seeds, rnd, model=None):
+    """(24.9.1; the owner's correction, 2026-12-12) A BOARD ROLLED ONCE: at a
+    station of a three-offer board, owner_case - every offer taken and done
+    in turn - on the GUEST (st_bget, st_tbrd, st_tmsn, ms_end; each board
+    also Run.board's and the records and taken rows rrmsn's), or (model) on
+    a model alone (its red arms: the old draw keyed by RRRN_JUMPS, the old
+    system lock). Then, on the guest, a take at a station with no record
+    and all 36 in use - NAV's sr_make ROTATES the oldest out, its taken-rows
+    nibble with it, the nibbles after moved down (rrship.stnrec_put's masks).
+    -> bad, three-offer boards worked through, rotations"""
     from unicorn.x86_const import UC_X86_REG_BX
-    bad, n, again = [], 0, 0
+    bad, n, nrot = [], 0, 0
     for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
         _addr(m, lab)
     for gs in seeds:
         g, run = setup(m, gs, True)
+        if model is not None:
+            run = model(run)
         m.near("ms_ram")
         for _ in range(12):
             run.m[:] = bytes(M.MSN_BYTES)
             m.poke(MLOG, bytes(run.m))
-            run.btake = 0
-            m.poke(RUN + K["RRRN_BTAKE"], bytes(2))
-            node, poi, jumps = rnd.randrange(len(g["nodes"])), rnd.randrange(12), rnd.randrange(400)
+            node = rnd.randrange(len(g["nodes"]))
+            poi = rnd.randrange(12)
+            poi2 = (poi + 1 + rnd.randrange(11)) % 12
+            run.stns, run.bmask = bytes(72), bytearray(18)
+            m.poke(STNS, bytes(72))
+            m.poke(BMASK, bytes(18))
+            why = []
 
-            def draw(p, j):
+            def board(p, j):
+                c = dict(set=3, here=node, jumps=j, poi=p, sfac=0, dry=False)
+                if model is not None:
+                    return c, run.board_of(c)
                 m.poke(RUN + K["RRRN_NODE"], [node])
                 m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", j))
                 put(m, "st_tsid", [p])
@@ -587,45 +663,103 @@ def farm(m, seeds, rnd):
                 put(m, "st_tspk", [K["RRTS_STN"]])
                 put(m, "st_bok", [0, 0xFF])
                 m.near("st_bget")
-                c = dict(set=3, here=node, jumps=j, poi=p, sfac=0, dry=False)
-                return c, run.board_of(c), m.mine("st_bn", 1)[0]
-            c, want, nn = draw(poi, jumps)
-            if nn != len(want):
-                bad.append("%04X node %d: the board %d offers, rrmsn %d" % (gs, node, nn, len(want)))
-                return bad, n, again
-            if not want:
+                want = run.board_of(c)
+                got = [m.mine("st_bo", 24)[8 * r] for r in range(m.mine("st_bn", 1)[0])]
+                if got != [o["hdr"] for o in want] and not why:
+                    why.append("%04X node %d POI %d jumps %d: st_bget %r, Run.board %r"
+                               % (gs, node, p, j, got, [o["hdr"] for o in want]))
+                return c, want
+
+            def draw(p, j):
+                return [o["hdr"] for o in board(p, j)[1]]
+
+            def take(p, j, nn):
+                c, want = board(p, j)
+                run.act(c, "board", [nn])
+                if model is None:
+                    m.mu.reg_write(UC_X86_REG_BX, nn)
+                    m.near("st_tbrd")
+                if not run.cond(c, "canmsn", [0]):
+                    why.append("%04X: canmsn 0 refused (%s)" % (gs, c.get("msn_why")))
+                    return
+                run.act(c, "mission", [0])
+                slot = run.talk_slot
+                run.end(slot, M.DONE)               # (done at once, no lane)
+                if model is None:
+                    m.mu.reg_write(UC_X86_REG_BX, 0)
+                    m.near("st_tmsn")
+                    m.near("ms_end", ax=slot)       # (AH 0: MSX_DONE)
+                    if (m.st(MLOG, 80) != bytes(run.m) or stn_bad(m, run)) and not why:
+                        why.append("%04X: taken and DONE: the log %s / %s, %s" % (
+                            gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex(), stn_bad(m, run)))
+            j0 = rnd.randrange(400)
+            if len(draw(poi, j0)) < 3 or not draw(poi2, j0):
                 continue
-            k = min(range(len(want)), key=lambda i: want[i]["tnode"] != node)   # (in-system first)
-            run.act(c, "board", [k + 1])
-            m.mu.reg_write(UC_X86_REG_BX, k + 1)
-            m.near("st_tbrd")
-            if not run.cond(c, "canmsn", [0]):
-                continue
-            run.act(c, "mission", [0])
-            m.mu.reg_write(UC_X86_REG_BX, 0)
-            m.near("st_tmsn")
-            slot = run.talk_slot
-            run.end(slot, M.DONE)                   # (done at once, no lane)
-            m.near("ms_end", ax=slot)               # (AH 0: MSX_DONE)
-            if m.st(MLOG, 80) != bytes(run.m):
-                bad.append("%04X: DONE at once: guest %s rrmsn %s" % (
-                    gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
-                return bad, n, again
+            w = owner_case(draw, take, rnd, node, poi, poi2, j0)
+            if why or w:
+                bad.append("%04X %s" % (gs, why[0] if why else w))
+                return bad, n, nrot
             n += 1
-            for p in (poi, (poi + 1) % 12):         # (this station, another one)
-                c2, w2, nn2 = draw(p, jumps)
-                if nn2 or w2:
-                    bad.append("%04X node %d: header %d taken and DONE, the board at POI %d "
-                               "offers %d again (rrmsn %d) - farmable" % (
-                                   gs, node, want[k]["hdr"], p, nn2, len(w2)))
-                    return bad, n, again
-            c3, w3, nn3 = draw(poi, jumps + 1)      # (a lane crossed)
-            if nn3 != len(w3):
-                bad.append("%04X node %d: a lane on, the board %d offers, rrmsn %d"
-                           % (gs, node, nn3, len(w3)))
-                return bad, n, again
-            again += bool(w3)
-    return bad, n, again
+            if model is not None:
+                continue
+            # (19.18.10's rotation) all 36 records in use, a take at a
+            # station with none: the oldest with nothing sold dropped, its
+            # nibble with it
+            stations(m, run, rnd, node, poi, full=True)
+            run.m[:] = bytes(M.MSN_BYTES)
+            m.poke(MLOG, bytes(run.m))
+            b = draw(poi, j0)
+            if b:
+                take(poi, j0, 1 + rnd.randrange(len(b)))
+                nrot += 1
+                if why:
+                    bad.append("%04X rotation: %s" % (gs, why[0]))
+                    return bad, n, nrot
+    return bad, n, nrot
+
+
+class OldJumps:
+    """RED: the board keyed by RRRN_JUMPS (24.9's draw before the owner's
+    correction), the taken rows as now"""
+    def __init__(self, run):
+        self.__dict__["r"] = run
+
+    def __getattr__(self, a):
+        return getattr(self.r, a)
+
+    def __setattr__(self, a, v):
+        setattr(self.r, a, v)
+
+    def board_of(self, c):
+        keep = M.w_board
+        M.w_board = lambda n_, p_, r: ((n_ << 8 | p_) ^ (c["jumps"] << 3) ^ r) & 0xFFFF
+        try:
+            return self.r.board_of(c)
+        finally:
+            M.w_board = keep
+
+
+class OldLock(OldJumps):
+    """RED: 24.9.1 as first built - one board mission a system a visit
+    (RRRN_BTAKE), the draw keyed by RRRN_JUMPS, no taken rows"""
+    def __init__(self, run):
+        super().__init__(run)
+        self.__dict__["lock"] = None
+
+    def board_of(self, c):
+        self.r.bmask[:] = bytes(len(self.r.bmask))
+        if self.lock == c["jumps"] + 1:
+            c["board"] = []
+            return []
+        return OldJumps.board_of(self, c)
+
+    def act(self, c, name, vals):
+        self.r.act(c, name, vals)
+        if name == "mission" and vals[0] == 0:
+            self.__dict__["lock"] = c["jumps"] + 1
+
+    def cond(self, c, name, vals):
+        return self.r.cond(c, name, vals)
 
 
 def twotargets(m, nav, seeds, rnd):
@@ -819,8 +953,9 @@ def insystem(m, nav, seeds, rnd, red=False):
                 m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
                 run.m[:] = M.new_block()
                 m.poke(MLOG, bytes(run.m))
-                run.btake = 0                       # (24.9.1: no board taken yet)
-                m.poke(RUN + K["RRRN_BTAKE"], bytes(2))
+                run.stns, run.bmask = bytes(72), bytearray(18)   # (24.9.1: none taken)
+                m.poke(STNS, bytes(72))
+                m.poke(BMASK, bytes(18))
                 run.sites[32:] = bytes(48)          # (24.4.5: a record for a SITE)
                 m.poke(SITES + 32, bytes(48))
                 poi, sfac, jumps = rnd.randrange(rec[3]), rnd.randrange(7), rnd.randrange(400)
@@ -1420,17 +1555,35 @@ def main():
     redm = mod("rrstn", patch=[("st_ent", js + 5 - Ls["st_ent"], b"\x90\x90")])
     check(bool(surfmenu(redm)), "RED ARM: st_ent's surface test NOPped - a planet's MISSIONS "
           "row live again (the owner's 'planets are giving missions')", "24.9.3")
-    bad, n, again = farm(tlk, seeds, random.Random(2512))
-    check(not bad and n >= 10 and again, "%d board missions taken and DONE at once: the board "
-          "then offers nothing at that station or another of the system till a lane is crossed "
-          "(%d offering again a lane on) - RRRN_BTAKE, NO FARMING" % (n, again),
-          "24.9.1: " + "; ".join(bad))
+    bad, n, nrot = farm(tlk, seeds, random.Random(2512))
+    check(not bad and n >= 6 and nrot, "%d three-offer boards worked through (the owner's case: "
+          "take one, do it, come back lanes later - the other two, never the done one again; "
+          "another station of the system keeps its own board), %d takes rotating a station run "
+          "record out with its taken rows: st_bget, st_tmsn and NAV's sr_make are Run.board "
+          "and rrship.board_take" % (n, nrot), "24.9.1: " + "; ".join(bad))
+    for red_, why_ in ((OldJumps, "the old draw keyed by RRRN_JUMPS - coming back lanes later, "
+                        "a different board"),
+                       (OldLock, "the old system lock (RRRN_BTAKE) - another station of the "
+                        "system offers nothing")):
+        check(bool(farm(tlk, seeds[:2], random.Random(2512), model=red_)[0]),
+              "RED ARM: %s - owner_case refuses it" % why_, "24.9.1")
     img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
     L0 = I.labels(os88build.at("build/rrstn.lst"))
-    j = img0.index(bytes([0x26, 0x3B, 0x06]), L0["st_bget"])  # cmp ax, [es:RRRN_BTAKE]
-    red = mod("rrstn", patch=[("st_bget", j + 5 - L0["st_bget"], b"\x90\x90")])  # je .r: none
-    check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: st_bget ignores RRRN_BTAKE - "
-          "the mission just DONE is offered again (the owner's THE GIFT BASKET twice)", "24.9.1")
+    j = img0.index(b"\x26\x08\x05", L0["st_tmsn"])        # or [es:di], al
+    red = mod("rrstn", patch=[("st_tmsn", j - L0["st_tmsn"], b"\x90\x90\x90")])
+    check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: st_tmsn never marks the "
+          "row TAKEN - the board comes back with 3 and the done mission again (the owner's "
+          "report)", "24.9.1")
+    j = img0.index(b"\xF6\xC4\x01\x75", L0["st_bget"])    # test ah, 1; jnz .nx
+    red = mod("rrstn", patch=[("st_bget", j + 3 - L0["st_bget"], b"\x90\x90")])
+    check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: st_bget ignores the "
+          "TAKEN ROWS - the done mission offered again", "24.9.1")
+    NL0 = I.labels(os88build.at("build/rrnav.lst"))
+    nimg = open(os88build.at("build/rrnav.bin"), "rb").read()
+    j = nimg.index(b"\x88\x87" + struct.pack("<H", RUN + K["RRRN_BMASK"]), NL0["sr_make"])
+    red = mod("rrstn", navpatch=[("sr_make", j - NL0["sr_make"], b"\x90" * 4)])
+    check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: NAV's sr_make drops a "
+          "record but not its taken-rows nibble - the rows stay on the wrong stations", "24.9.1")
     j = img0.index(bytes([0x26, 0x3A, 0x26]), L0["st_tpl"])     # cmp ah, [es:RRRN_NODE]
     red = mod("rrstn", patch=[("st_tpl", j + 5 - L0["st_tpl"], b"\xEB")])  # jne -> jmp
     rb = insystem(red, nav, seeds[:1], random.Random(2499), red=True)[0]

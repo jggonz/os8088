@@ -23967,6 +23967,13 @@ spine +2, VID's bss +1.
 
 *Amended by 27.5 (BUILT, `RR_ABI` 165, REGULUS.SAV v16): a selling station stocks 1-2 UNITS at 90 CR a unit (a placeholder), only at a FUEL NODE; the record's nibble is units sold; a full table drops the oldest record with nothing sold first.*
 
+*Amended by 24.9.1 (BUILT, `RR_ABI` 179, REGULUS.SAV v18; the owner,
+2026-12-12): each record has a fifth NIBBLE, its station's BOARD'S TAKEN
+ROWS, kept beside the table in `RRRN_BMASK` (18 bytes; record k: byte
+k >> 1, the low nibble k even) because the record's sixteen bits are all
+spoken for; `sr_make` drops a record's nibble with it and clears a new
+one's.*
+
 The owner (2026-12-07): *"Refuel: We'll need the ability to select how
 much of each fuel; that can be a sub screen of Refuel. Also, stock -
 stations will need to sell out of jump fuel, and spawn with limited stock
@@ -30535,7 +30542,7 @@ is held to it by `t_regulus_msn` (host) and `regulus-msn-exact`.
 | **MISSION** | a chain of 1-6 STEPS a giver hands out: one 16-byte HEADER record and its STEP records, in a SET of REGULUS.ENC (23.6) |
 | **STEP** | one encounter of the chain: an ARRIVE or a SHORT at a place (an EVENT or an INTERCEPT, 23.1), or a DOCK at a station |
 | **LOG** | the run's open missions: 6 slots, and a 7th RESERVED for the endgame (24.5) |
-| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9); one taken a system a visit (24.9.1) |
+| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rolled ONCE a run per station, an offer taken off that board for good (24.9, 24.9.1) |
 | **IN-SYSTEM** / **CROSS-SYSTEM** | the header's SCOPE: the first FAILS when the player leaves the system (decision 2), the second LAPSES by lanes (24.7) |
 | **STANDING** | a signed byte a faction (24.10), moved by `rep`; read by prices, docking and TRUSTED offers (wave M4R) |
 
@@ -31182,57 +31189,106 @@ the talk ends), the speaker `RRTS_STN | RRTS_ENC`, the header's node,
 faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0 (and
 <= 127, 23.19.9); DRY
 only where the station sells no jump fuel (`RRSS_JFUEL`); TRUSTED only at
-standing >= `REP_TRUST` with the station's faction (M4R); not in the log.
+standing >= `REP_TRUST` with the station's faction (M4R). (*Not in the log*
+was an eligibility test until `RR_ABI` 179; it is now a SHOWN test, so a
+held mission keeps its row and the other rows do not move, 24.9.1.)
 
 **The draw, a station VISIT at a time** (decision 1): row 1 from the
 IN-SYSTEM headers, rows 2-3 from the CROSS-SYSTEM ones (each falling back
 to the other group when its own has none left), weighted by `MD_WEIGHT`,
 without repeats: `x = in_hash(w_board)`, `w_board = (node << 8 | poi) XOR
-jumps << 3 XOR row`, the pick `((x >> 8) x total) >> 8` down the group in
-pool order, the offer drawn on `in_hash(x)` (24.4.3). A header whose step
-1 has no place gives no offer that row (and may be picked again). The
-loaded mission TYPES stay the run's rolled sets (23.6.2); which are offered
-and WHERE they go is rerolled every time a lane has been crossed
-(`RRRN_JUMPS`, saved: 0 bytes of state). Docking again without a jump
-shows the same board, so a board cannot be rerolled by docking. And once one
-of its offers is taken, no board of the system offers anything till a
-lane is crossed (24.9.1, NO FARMING).
+row` (*amended 24.9.1: until `RR_ABI` 179 `XOR jumps << 3` too*), the pick
+`((x >> 8) x total) >> 8` down the group in pool order, the offer drawn on
+`in_hash(x)` (24.4.3). A header whose step 1 has no place gives no offer
+that row (and may be picked again). The loaded mission TYPES stay the
+run's rolled sets (23.6.2); which are offered and WHERE they go is THE
+STATION's, **rolled once a run** (24.9.1): docking again, after any number
+of lanes, draws the same three rows. The draw ignores the log; a row is
+SHOWN unless its header is in the log (held) or the station has had that
+row TAKEN (24.9.1).
 
-#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 177)
+#### 24.9.1 A BOARD ROLLED ONCE: what is taken stays taken (BUILT 2026-12-12, `RR_ABI` 179, REGULUS.SAV v18)
 
 The owner's report (2026-12-12, real play): *"The local-system mission is
 regenerating at a station after I already did it (I got THE GIFT BASKET
-twice in a row)."* The cause: the board is a pure function of the station
-and `RRRN_JUMPS` (above), and nothing else removed a mission from it but
-the log - so an IN-SYSTEM mission, taken and completed without crossing a
-lane, left the log, and the next dock drew the same board with the same
-offer: a mission farmable for ever at one station. No record of a board's
-use existed (the stations' run records, 19.18.10, carry fuel sold, the
-greeting and the place's once-only bit, none of them a mission). The
-owner's rule: **a player must not be able to sit at one station, or in one
-system, taking missions endlessly; they must be pressed to move on.**
+twice in a row)."* The cause: the board was a pure function of the station
+and `RRRN_JUMPS` (24.9 before this section), and nothing removed a mission
+from it but the log - so an IN-SYSTEM mission, taken and completed without
+crossing a lane, left the log, and the next dock drew the same board with
+the same offer.
 
-**The rule**: once a BOARD offer is TAKEN (`mission 0` on the pending
-offer, 24.11), **no board in that system offers anything until a lane is
-crossed** - the station's and every other station's of the node, whether
-the mission is still held, done, failed or abandoned. **`RRRN_BTAKE`** (a
-word at 281, the reserved `run_hooks`' first two bytes - no layout moved,
-saved with the run, 0 in a run begun before) is written `RRRN_JUMPS + 1`
-when STN's `st_tmsn` takes a board offer (`ms_gpoi` a station's POI, not
-an encounter's 0FFh); `st_bget` offers NOTHING while it equals `RRRN_JUMPS
-+ 1` (every row `NOTHING POSTED`, `ifboard`'s grey). A lane crossed moves
-`RRRN_JUMPS`, so the next system's boards - and this one's after a lane
-out and back, rerolled as ever - offer again. Encounter-given missions
-(`mission N`, N >= 1) are not the board's and are not counted. One word of
-state rather than a done-list: it costs 2 saved bytes and stops the farm
-whatever the content, where excluding only the mission just done would
-still let a station with several offers be emptied in turn.
-`rrmsn.Run.btake`, `Run.board` (none while it holds); STN +31 bytes
-(49,558 -> 49,589). `t_regulus_msnmod`'s `farm` takes a board mission,
-ends it DONE at once, and draws the board again at that station and at
-another of the node - nothing - then a lane on - offers again (RED:
-`st_bget`'s test NOPped, the mission just done offered again, the owner's
-report).
+**The owner's correction (2026-12-12), binding**, of the rule first built
+here (`RR_ABI` 177: once a board offer was taken, no board in the system
+offered anything until a lane was crossed - `RRRN_BTAKE`): *"Sorry, this was
+not at all what I asked for. I just don't want them to keep repopulating. If
+a station rolls up 3 missions, then they take 1 and do it - when they come
+back it should have 2, not 3 like before, and for sure not let them repeat
+the same mission over and over. I don't want 'one mission per system'
+though."* And on where the memory lives: the EXISTING rotating list of
+per-station records (19.18.10), never state for every station in the game;
+a station rotated out comes back with a full board.
+
+**The rule** (`RR_ABI` 179):
+
+1. **No system lock.** `RRRN_BTAKE` is gone (281-283 are `RRRN_HOOKS`,
+   reserved, again); every station keeps its own board whatever is taken at
+   another.
+2. **A station's board is rolled ONCE a run.** The draw word is the
+   station's, `(node << 8 | poi) XOR row` (24.9) - no `RRRN_JUMPS` - and the
+   eligible headers are drawn whatever the log holds, so leaving and coming
+   back, after any number of lanes, draws the same three rows in the same
+   places. (A standing that crosses `REP_TRUST`, or a site table full for a
+   SITE offer, can still change a row: both are facts of the run, not of
+   the visit.)
+3. **What is taken stays taken.** `mission 0` on a board offer (STN's
+   `st_tmsn`, `ms_gpoi` a station POI) sets the offer's DRAW ROW (0..2:
+   `st_bor`, the row it was drawn in, not its place in the shown list) in
+   the station's **TAKEN ROWS**: a nibble in **`RRRN_BMASK`** (18 bytes at
+   830 of the RUN block, saved) beside the station's run record (19.18.10;
+   record k: byte k >> 1, the low nibble for k even; bits 0-2 the rows, bit
+   3 spare). The record is made if the station had none (`sr_make`).
+   `st_bget` reads the nibble (`sr_find`, `st_bmref`) and shows a row only
+   while its bit is clear and its header is not in the log - so the owner's
+   case: three rolled, one taken and done, back two; another taken, back
+   one; the third, `NOTHING POSTED` on every row (`ifboard`'s grey), and
+   never a taken mission again.
+4. **Rotation.** The record list is the 36 records of 19.18.10, rotated
+   oldest-out (the oldest with no fuel sold first, 27.5): NAV's `sr_make`
+   drops the dropped record's nibble with it and moves the nibbles after it
+   down one (byte i = word i >> 4, d odd keeping byte d >> 1's low nibble),
+   and a record made has its nibble cleared. **A station rotated out comes
+   back with its board FULL again** - accepted by the owner. Wrecks, belts
+   and giants share the list (19.18.10's places), so on a long run the
+   list holds fewer than 36 stations.
+5. **Kept**: the mission is not offered while held (the log test, now a
+   SHOWN test); no missions on planets (24.9.3); destinations shown before
+   acceptance (24.9.2); the offer's place is the accepted place (24.11);
+   two missions, two targets (24.4.4.1). Encounter-given missions
+   (`mission N`, N >= 1) are not a board's and mark nothing.
+
+**Bytes**: STN +84 (59,300 -> 59,384, slot M4's 58 KB unchanged, 8 idle:
+`RRRN_BTAKE`'s test and write -31, the draw's jumps term and the log test
+in eligibility -17; the taken rows' read, `st_bmref`, `st_bpk` (the headers
+drawn, shown or not: none twice) and `st_bor`, the hidden-row test, the
+take's mark); NAV +76 (34,154 -> 34,230 image: `sr_make`'s nibble rotation
+and clear - shared `rrstnrec.inc`, NAV's alone since the size pass); the
+RUN block +18 (`RRRN_BMASK`; `RRRN_NODES` on up 18, `RRRN_SIZE` 2,544), the
+saved part 830 -> 848 (the slot record's 96-byte reserve: 78 left),
+**REGULUS.SAV v18**: a v17 save is refused (`SLOT DAMAGED`), as every
+layout change before it. Model: `rrmsn.w_board(node, poi, row)`,
+`Run.board` (the draw, then the SHOWN filter), `Run.stns` / `Run.bmask`;
+`rrship.board_taken`, `board_take`, `bmask_get`, `stnrec_put(masks=)`.
+`t_regulus_msnmod`'s `farm` is the owner's case on the guest
+(`owner_case`: a three-offer board, every offer taken and done in turn,
+coming back 1-39 lanes later each time - the first board less what was
+taken, in order; another station of the node, drawn in the same visit and
+after, unchanged), then a take with all 36 records in use (the rotation,
+the records and nibbles against `stnrec_put`'s); `boards` random records
+and nibbles under every board and take. RED: the old draw keyed by
+`RRRN_JUMPS` (a model arm: another board lanes later); the old system lock
+(a model arm: the other station empty); `st_tmsn`'s mark NOPped (3 again,
+the done mission again); `st_bget`'s taken test NOPped; NAV's nibble
+rotation NOPped.
 
 #### 24.9.2 WHERE EACH OFFER GOES, BEFORE IT IS TAKEN (BUILT 2026-12-12, no `RR_ABI` move)
 
@@ -31279,9 +31335,9 @@ surface market** (`NO MISSIONS YET`, the tanker's grey): STN's `st_ent`
 tests `st_surf`, `rrship.stn_entry` the record's `surface` (`surface_rec`
 sets it). The surface record offers no NEWS or INTEL either: its greeting
 talks (COLONY, CAMP) are `dock` and `LIFT OFF` alone, and its back room is
-refused (`st_mback`'s `st_surf` test, 28.11). 24.9.1's rule is keyed by the
-SYSTEM's visit (`RRRN_BTAKE`), so no POI - station or planet - can take a
-second board mission in a visit. STN +7 bytes (49,278 -> 49,285).
+refused (`st_mback`'s `st_surf` test, 28.11). (24.9.1's first rule, a
+system's visit keyed by `RRRN_BTAKE`, was replaced at `RR_ABI` 179 by each
+station's board rolled once a run, its taken rows kept.) STN +7 bytes (49,278 -> 49,285).
 `t_regulus_msnmod`'s `surfmenu` holds `st_ent` to `stn_entry` at a station,
 a surface market and the tanker (RED: the surface test NOPped, the row live
 again). **Not covered**: a pool ENCOUNTER rolled at a planet POI (a hail,
