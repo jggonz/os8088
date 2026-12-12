@@ -452,6 +452,8 @@ nv_tanks:
 %define MS_OWNDIST                      ; its advance and its endings (MSCALL)
 %include "rrmsnc.inc"
 %include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E3)
+%include "rrsurft.inc"             ; (28.12.2) settled()'s numbers...
+%include "rrsurf.inc"              ; ...and settled() (NAV's, SCR's, STN's)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1886,6 +1888,21 @@ nv_t_area:
     xor bh, bh
     call nv_poi
     mov al, [si + 12]
+    cmp al, SF_IALAND           ; (28.12.5, C1) LAND: in a run only at a
+    jne .ol                     ; SETTLED planet, and not while an
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN   ; encounter's ship holds
+    jz .ol                      ; there (rrnav.offer_text)
+    cmp word [RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .ol
+    cmp byte [NE_STATE], NES_SHIP
+    je .ox
+    push es
+    push ds
+    pop es
+    call sf_settled
+    pop es
+    jnc .ox
+.ol:
     mov ah, 6
     mul ah
     mov di, ax                  ; DI -> its row of nv_ia

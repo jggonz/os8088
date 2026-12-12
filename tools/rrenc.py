@@ -369,7 +369,7 @@ def entry_table(gseed, node, pois, holder, tier, pool, placed, vis, entry=None, 
     return tab
 
 
-def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=None):
+def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=None, verb=None):
     """ONE POI's entry of the EVENT TABLE, computed when it is asked (23.5.4
     as built: NAV's ne_entry). It is exactly entry_table(...)[i] for a POI
     the ship did not enter AT - the selfcheck holds that - so NAV keeps no
@@ -385,7 +385,7 @@ def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=
                 idx = [j for j, p in enumerate(pois) if (r['places'] >> place_class(p)) & 1]
                 if idx and idx[r['pord'] % len(idx)] == i:
                     return k
-    hit, st = arrival_roll(gseed, node, i, poi, through)
+    hit, st = arrival_roll(gseed, node, i, poi, through, verb)
     if not hit:
         return None
     return pick(pool, st, place_class(poi), holder, tier)

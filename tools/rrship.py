@@ -6834,6 +6834,34 @@ def settled(t, i, red=()):
     return G_.mix(t['sy']['seed'], i ^ ST_SALT) >> 8 < SURF['settle_odds'][planet_class(p)]
 
 
+def settled_sys(run, sysb, i):
+    """settled() off what the guest holds (rrsurf.inc's sf_settled): the
+    system record RRST_SYS's POI i and its first three stations' markets,
+    HERE and home off the RUN block"""
+    import rrgal as G_
+    import rrnav as N_
+    if i >= sysb[3]:
+        return False
+    q = 16 + 16 * i
+    if sysb[q + 5] != N_.K_PLANET or sysb[q + 12] != N_.IA_LAND:
+        return False
+    r = struct.unpack_from('<H', sysb, q + 6)[0]
+    if not any(s['market'] for s in sys_stations(sysb, run[6], run[23])):
+        return False
+    seed = struct.unpack_from('<H', sysb, 10)[0]
+    return G_.mix(seed, i ^ ST_SALT) >> 8 < SURF['settle_odds'][planet_class(dict(r=r))]
+
+
+def place_verb_sys(run, sysb, i):
+    """(28.12.7) rrenc.place_verb off the guest's bytes: a GAS GIANT or a
+    SETTLED planet"""
+    import rrnav as N_
+    q = 16 + 16 * i
+    if i >= sysb[3] or sysb[q + 5] != N_.K_PLANET:
+        return False
+    return struct.unpack_from('<H', sysb, q + 6)[0] >= GIANT_R or settled_sys(run, sysb, i)
+
+
 def surface_rec(t, i):
     """28.12.5: the SURFACE RECORD STN opens in place of a station's: the
     planet's name, MARKET alone, the node's primary, COLONY or CAMP"""

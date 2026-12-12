@@ -213,6 +213,23 @@ ne_entry:
     shl dx, cl
     test dx, PCM_NOTHING
     jz .o
+    cmp al, NVK_PLANET - 1          ; (28.12.7, C1) a planet with a verb - a
+    jne .on                         ; GAS GIANT (27.12) or a SETTLED planet
+    mov bl, [NE_I]                  ; (28.12.2) - is SOMETHING TO DO
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    cmp word [RRST_SYS + 16 + bx + 6], SF_RGIANT
+    jae .o
+    mov bl, [NE_I]
+    xor bh, bh
+    push es
+    push ds
+    pop es
+    call sf_settled
+    pop es
+    jc .o
+.on:
     mov ah, ODDS_NOTHING
 .o:
     mov [NE_ODDS], ah

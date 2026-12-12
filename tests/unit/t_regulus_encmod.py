@@ -235,6 +235,13 @@ def pool_of(gs, g, ram_bytes=None):
     return POOLS[k]
 
 
+def verb_of(m, sy, i):
+    """(28.12.7, C1) a planet with a verb - a GAS GIANT or a SETTLED planet
+    (rrship.place_verb_sys off the RUN block and RRST_SYS as NAV holds them)"""
+    import rrship
+    return rrship.place_verb_sys(m.st(RUN, 1024), bytes(sy), i)
+
+
 def entry(m, bl, al):
     m.mu.reg_write(UC_X86_REG_BX, bl)
     ax, cf = m.near("ne_entry", ax=al, ds_state=True)
@@ -251,7 +258,9 @@ def run_up(m, gs, nd):
     m.poke(VMAP, bytes(64))
     m.poke(RUN + K["RRRN_FLAGS"], [m.st(RUN + K["RRRN_FLAGS"], 1)[0] | 1])
     sy = m.st(SYS, 512)
-    return sy, [sy[16 + 16 * i:32 + 16 * i] for i in range(sy[3])]
+    import rrship                   # (fa_stamp's market key, as an arrival
+    m.poke(RUN + K["RRRN_MKEY"] + 2 * nd, struct.pack("<H", rrship.market_key(bytes(sy))))  # leaves it:
+    return sy, [sy[16 + 16 * i:32 + 16 * i] for i in range(sy[3])]   # 28.12.2's yards)
 
 
 def entries(m, seeds):
@@ -267,7 +276,7 @@ def entries(m, seeds):
                     for thru in (0, 1):
                         got = entry(m, i, thru)
                         want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, vis, bool(thru),
-                                           pois=pois)
+                                           pois=pois, verb=verb_of(m, sy, i))
                         n += 1
                         hits += want is not None
                         if got != want:
@@ -304,7 +313,8 @@ def fires(m, seeds, standing=None, stand=bytes(6), jumps=0):
             m.poke(RUN + K["RRRN_STAND"], bytes(stand))
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             for i, p in enumerate(pois):
-                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois,
+                                   verb=verb_of(m, sy, i))
                 m.poke(VMAP + 2 * nd, b"\0\0")
                 m.poke(NE, bytes(22))
                 m.poke(NE_LAST, [0xFF])
@@ -422,7 +432,8 @@ def helds(m, seeds, red=False):
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             for i, p in enumerate(pois):
-                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois,
+                                   verb=verb_of(m, sy, i))
                 if want is None or not pool[want]["spawn"] or N.KIND_CLASS[p[5]] != N.CL_LOCAL:
                     continue
                 where = "seed %04X node %d POI %d (kind %d)" % (gs, nd, i, p[5])
@@ -481,7 +492,8 @@ def shorts(m, seeds):
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             for i, p in enumerate(pois):
-                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois,
+                                   verb=verb_of(m, sy, i))
                 m.poke(VMAP + 2 * nd, b"\0\0")
                 m.poke(NE, bytes(22))
                 m.poke(NAV + V["NVB_DEST"], [i])
