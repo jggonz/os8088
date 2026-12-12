@@ -108,6 +108,12 @@ nv_lreq:
     inc ax
 .l:
     mov [NV + NVB_LLEN], al
+    push ax                         ; (RR_SIMVER 66, 27.3.1) the lane's JUMP
+    mov al, [RN + RRRN_NODE]        ; FUEL, the galaxy's (RRRN_LCOST): the
+    mov ah, [NV + NVB_LANE]         ; block's lcost and EVT_LANE's node
+    call g_lc                       ; byte's bits 5-6
+    mov [NV + NVB_LCOST], al
+    pop ax
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
     jnz .x
     mov bx, [RRST_REC + RRSR_N]
@@ -118,8 +124,11 @@ nv_lreq:
     shl si, 1
     add si, bx
     mov byte [si + RRST_REC + RRSR_DATA], 0
-    or al, 80h                      ; EVT_LANE: (80h | llen) | lane << 8
-    mov ah, [NV + NVB_LANE]
+    or al, 80h                      ; EVT_LANE: (80h | llen) | (lane |
+    mov ah, [NV + NVB_LCOST]        ; lcost << 5) << 8
+    mov cl, 5
+    shl ah, cl
+    or ah, [NV + NVB_LANE]
     mov [si + RRST_REC + RRSR_DATA + 1], ax
 .x:
     ret
@@ -145,17 +154,9 @@ nv_ring0:
 nv_t_lane0:
     test byte [NV + NVB_FLAGS], NVF_FUEL    ; (F1, 18.20.1) a run's: the
     jz .go                      ; lane's jump fuel at its entry - its COST
-    mov al, [NV + NVB_LLEN]     ; (27.3: 1 under NV_LCOST1 map units, 2
-    mov ah, 1                   ; under NV_LCOST2, else 3) - short of it the
-    cmp al, NV_LCOST1           ; request REFUSED and nothing else this tick
-    jb .c
-    inc ah
-    cmp al, NV_LCOST2
-    jb .c
-    inc ah
-.c:
-    sub [NV + NVB_JFUEL], ah
-    jae .go
+    mov ah, [NV + NVB_LCOST]    ; (27.3.1: the request's lcost, a draw of
+    sub [NV + NVB_JFUEL], ah    ; the galaxy's) - short of it the request
+    jae .go                     ; REFUSED and nothing else this tick
     add [NV + NVB_JFUEL], ah
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
@@ -468,7 +469,7 @@ nv_watch:
 
 ; nv_sfacts - STRANDING's FACTS byte (27.7; rrship.strand_facts): AL = the
 ; node, AH = a POI to count as BEEN AT (0FFh none), the record stamped
-; (fu_stamp) -> AL = CMIN (the least lane_cost of the node's lanes, g_cost)
+; (fu_stamp) -> AL = CMIN (the least cost (g_cost, RRRN_LCOST) of the node's lanes)
 ; | NV_SFUNVIS (some POI of RRST_SYS not BEEN AT: RRRN_VMAP's word) | the
 ; most units ONE station still has (fu_stock past its byte 15) AND the bank
 ; buys at its price (price_j at the tier's level moved by its faction's

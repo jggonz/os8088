@@ -53,7 +53,7 @@ MSE_STATE   equ RRCK_LHEAD + RRE_HSTATE
 MSE_NPOOL   equ RRCK_LHEAD + 8
 MSE_PTAB    equ RRCK_LHEAD + 10
 MSE_END     equ RRCK_LHEAD + 14
-MS_NEREC    equ RRST_NAV + 132 + 1  ; (NE_REC: rrnavq.inc, asserted there)
+MS_NEREC    equ RRST_NAV + 134 + 1  ; (NE_REC: rrnavq.inc, asserted there)
 MS_RT       equ RRST_RUN + RRRN_SITES + SI_GENB ; the run-time site records (22.4)
 
 %macro MSCALL 1                 ; NAV: DS = STATE, ES = ours -> the shared

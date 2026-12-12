@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 177         ; the spine refuses a module built with another
+RR_ABI          equ 178         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -736,15 +736,21 @@ RR_ABI          equ 177         ; the spine refuses a module built with another
                                 ; galaxy scan's LAW word (nv_gsv's twelfth),
                                 ; STN's hidden-cell frame and words, B's hint,
                                 ; the encounters ENCPATM, ENCPATO, ENCSMUG
-                                ; 175: THE PILGRIM'S PANNIER (19.4.1): its
+                                ; 175: A LANE'S COST A DRAW (REGULUS-SPEC
+                                ; 27.3.1, GALVER 5): the RUN block's
+                                ; RRRN_LCOST (32, unsaved: a byte a node, its
+                                ; lane slots' costs), so RRRN_SIZE and
+                                ; RRST_PRIV move; the NAV block's NVB_LCOST;
+                                ; EVT_LANE's node byte bits 5-6 the cost
+                                ; 176: THE PILGRIM'S PANNIER (19.4.1): its
                                 ; PANNIER_PMASK 00200020h (cells 5, 21 - outside
                                 ; the hull, the owner's), STNC_PMASK and
                                 ; rl_cpmask with it, the fence one wider
-                                ; 176: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
+                                ; 177: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
                                 ; (run_hooks' first two bytes) - one board
                                 ; mission a system a visit (STN's st_tmsn
                                 ; writes it, st_bget reads it)
-                                ; 177: THE ALARM NOTE (15.5.1): RRSI_NALARM,
+                                ; 178: THE ALARM NOTE (15.5.1): RRSI_NALARM,
                                 ; SHL's note serials 41h..7Fh for its save
                                 ; failures - VID's message slot draws them
                                 ; red (reversed on Hercules)
@@ -1515,7 +1521,7 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
-RRSI_NALARM     equ 40h         ; (RR_ABI 177, 15.5.1) RRSI_NOTE's serial with
+RRSI_NALARM     equ 40h         ; (RR_ABI 178, 15.5.1) RRSI_NOTE's serial with
                                 ; bit 6 set and bit 7 clear: an ALARM note
                                 ; (SHL's SAVE FAILED, RUN SAVE FAILED, NO
                                 ; SYSTEM\APPDATA) - VID draws it in its alarm
@@ -2081,7 +2087,7 @@ RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
                                 ;   THE BASE, then moved down to RRK_WIN (23.15.3) - and
                                 ;   RRI_TOPIC while it holds one. No read, any
                                 ;   bracket; CF=1 no run's RAM
-RRNV_ECHK       equ 148         ; NAV block: the chunk descriptor (NE + 16)
+RRNV_ECHK       equ 150         ; NAV block: the chunk descriptor (NE + 16; 148 until RR_ABI 175)
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -2695,7 +2701,7 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_BTAKE      equ 281         ; dw (RR_ABI 176, REGULUS-SPEC 24.9.1) THE
+RRRN_BTAKE      equ 281         ; dw (RR_ABI 177, REGULUS-SPEC 24.9.1) THE
                                 ;   BOARD TAKEN: RRRN_JUMPS + 1 when a board
                                 ;   offer was taken (`mission 0`), 0 none -
                                 ;   while it is JUMPS + 1 no board offers
@@ -2875,7 +2881,13 @@ RRRN_SDIG       equ 2430        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_SIZE       equ 2494
+RRRN_LCOST      equ 2494        ; 32: THE LANES' JUMP FUEL (RR_ABI 175,
+                                ; REGULUS-SPEC 27.3.1; rrgal.lcost_bytes): a
+                                ; byte a node, its lane slot k's cost (1-3)
+                                ; in bits 2k..2k+1. NAV's g_lcost writes it
+                                ; at NEW RUN and CONTINUE (with the galaxy);
+                                ; NAV charges and SCR draws from it. Unsaved
+RRRN_SIZE       equ 2526
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block

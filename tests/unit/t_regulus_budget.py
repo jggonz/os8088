@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59219, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59248, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -629,15 +629,15 @@ STN_BYTES = (59219, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "(HIDDEN, H:HIDE right-aligned), the popup's hidden line, st_kbh (the back "
              "room's state at the open; st_mback on it), B's hint on the foot, SELL's "
              "three back-room phrases (st_kbsay), the surface market's title, the detail "
-             "panel's CONTRABAND / LEGAL HERE / BANNED HERE, their words - 58,915. The owner's 2026-12-12 items "
-             "(no ABI change but RR_ABI 176's board taken): THE BOARD'S MISSION SITE ANCHOR "
+             "panel's CONTRABAND / LEGAL HERE / BANNED HERE, their words - 58,915. A TALK'S FUEL SHOWN DOCKED (27.13): "
+             "+29 - st_htank and st_tjfuel's call - 58,944. The owner's 2026-12-12 items "
+             "(no ABI change but RR_ABI 177's board taken): THE BOARD'S MISSION SITE ANCHOR "
              "(24.11) +23 - st_tbrd's SITE arm; ONE LANE BACK (24.4.1.3) +4 - ms_cand; THE "
              "BOARD TAKEN (24.9.1, NO FARMING) +31 - st_tmsn writes RRRN_BTAKE, st_bget "
              "offers nothing while it is RRRN_JUMPS + 1; WHERE EACH OFFER GOES (24.9.2) "
              "+127 - st_ttok's {D1}..{D3}; THE AUDIT TRAIL (24.4.5) +23 - no MISSION SITE "
-             "on a full HERE; NO MISSIONS AT A SURFACE MARKET (24.9.3) +7 - 59,130. "
-             "TWO MISSIONS, TWO TARGETS (24.4.4.1) +89 - ms_tkn and ms_res's avoiding "
-             "tiers - 59,219")
+             "on a full HERE; NO MISSIONS AT A SURFACE MARKET (24.9.3) +7; TWO MISSIONS, "
+             "TWO TARGETS (24.4.4.1) +89 - ms_tkn and ms_res's avoiding tiers - 59,248")
 
 
 def shl_map(src, rrgen):

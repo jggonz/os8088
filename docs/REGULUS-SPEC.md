@@ -11149,7 +11149,7 @@ VID's message slot shows the text over every message it derives (13.1); a
 new serial redraws it. SHL clears it after 110 ticks and at every mode
 change.
 
-#### 15.5.1 THE ALARM NOTE: a save's failure in RED (BUILT 2026-12-12, `RR_ABI` 177)
+#### 15.5.1 THE ALARM NOTE: a save's failure in RED (BUILT 2026-12-12, `RR_ABI` 178)
 
 The owner (2026-12-12; the F9 recorder's disk filled during play and a
 fight did not save): *"'SAVE FAILED' drawn in RED instead of white so a
@@ -13181,7 +13181,7 @@ player inside `ESCAPE_HU` - THE RUNNER IS HELD, 17.8.4.**
 
 ### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
 
-*Amended by 27 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): the jump tank in UNITS (`jtank` 4-8), a run starts with it EMPTY (RESERVE CAN: 1), a lane costs 1-3 by its length (27.3).*
+*Amended by 27 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): the jump tank in UNITS (`jtank` 4-8), a run starts with it EMPTY (RESERVE CAN: 1), a lane costs 1-3 by its length (27.3) - since 27.3.1 a draw by its depth and route.*
 
 The owner's design (the weapons plan 12.2): TWO fuels in two tanks, no hold
 space and no mass ("weight is cargo only"). JUMP fuel is spent by lanes
@@ -18148,7 +18148,7 @@ the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
 
 ### 18.20.1 Jump fuel: the lane's cost, the refusal and STRANDED (the fuel wave F1, `RR_ABI` 77; normative: `rrnav.nav_tick`'s lane, `stranded`, `rrship.sys_stocks`, `rrgal.node_info`, `gate_dock_text`)
 
-*Amended by 27.3 and 27.7 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): a lane costs `lane_cost` 1-3, and STRANDED is the owner's rule - the tank short of every lane out, no POI of the system unvisited, and not enough fuel buyable here now - tested at the arrival and at every retest (`nv_watch`: the credits, the tank or the node's BEEN-AT word moved - a dock, a talk, a POI reached the first time). No fuel is sold on credit.*
+*Amended by 27.3 and 27.7 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): a lane costs `lane_cost` 1-3 (27.3.1: a draw by depth, `lane_costs`), and STRANDED is the owner's rule - the tank short of every lane out, no POI of the system unvisited, and not enough fuel buyable here now - tested at the arrival and at every retest (`nv_watch`: the credits, the tank or the node's BEEN-AT word moved - a dock, a talk, a POI reached the first time). No fuel is sold on credit.*
 
 **A lane costs `LANE_FUEL` (10) of the jump tank, at its entry**: NAV's tick
 that takes the request (`nv_t_lane0`) - with the tanks counting (17.8.1) -
@@ -19914,7 +19914,7 @@ cells. The **cargo mass** is the sum of count x item mass. A breached cell
 second time; **ejecting mission cargo CANCELS its mission** (the owner),
 which Phase 5 applies to the mission record in `run_hooks`.
 
-#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11; the PILGRIM's, `RR_ABI` 175, 2026-12-12)
+#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11; the PILGRIM's, `RR_ABI` 176, 2026-12-12)
 
 *Until 2026-12-09 PANNIER was sold and fitted and changed no cell: the
 mask above was the hold's whole truth, and `rrship.util_terms` priced a
@@ -19961,7 +19961,7 @@ physics model"*). The art has no pair inside its hull - its one free pair
 inside its own 6 x 3 grid, cells 5 and 21 (the grid's right-hand corners,
 where the hull narrows), is 0.2 inside on CGA and planar16, 0.39 on
 Hercules, and a 7th column does not fit its area at its pitch - and until
-`RR_ABI` 175 a PANNIER was refused on it. The owner allows the two cells
+`RR_ABI` 176 a PANNIER was refused on it. The owner allows the two cells
 OUTSIDE the hull, so those two take `PANNIER_COVER` 0 on the PILGRIM
 (`tools/rrshipart.py`, with its reason; `pannier_search` now tries a
 class's own grid first, which only the PILGRIM's has two free cells of,
@@ -31151,7 +31151,7 @@ shows the same board, so a board cannot be rerolled by docking. And once one
 of its offers is taken, no board of the system offers anything till a
 lane is crossed (24.9.1, NO FARMING).
 
-#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 176)
+#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 177)
 
 The owner's report (2026-12-12, real play): *"The local-system mission is
 regenerating at a station after I already did it (I got THE GIFT BASKET
@@ -32958,7 +32958,10 @@ acceptable (it gives the AI something to do cheaply); levers if not: the
 enemy rows at the player's `turn_k` (halves every k=3 row's rate), a
 duty with fewer bits, or a higher turning speed (`slow`).
 
-## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
+## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
+
+**27.3.1 (2026-12-12, `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 175): a lane's
+cost is now a DRAW weighted by its depth and route, not its length.**
 
 **Status: BUILT (2026-12-12): B0 (the host model), B1 (the guest: NAV,
 SCR, STN, SHL) - `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10, `GALVER` 4,
@@ -33042,7 +33045,7 @@ B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
   `nv_glen` (rrgmap.inc). Over galaxies 1-300 (11,829 lanes) a lane is 11
   to 71 units, deciles 11 / 21 / 25 / 28 / 30 / 32 / 35 / 38 / 41 / 47.
 
-### 27.3 A LANE'S COST (PLANNED)
+### 27.3 A LANE'S COST (BUILT, then SUPERSEDED by 27.3.1 on 2026-12-12: the cost is a draw by depth; the length bands below are its secondary nudge)
 
 **`rrgal.lane_cost(L)` = 1 under `LCOST_L1`, 2 under `LCOST_L2`, else 3**,
 `L` the lane's map length (`lane_len`); *proposed* `LCOST_L1` 28,
@@ -33062,6 +33065,99 @@ cheapest lane out costs 1 in 51% of galaxies, 2 in 44%, 3 in 5%.
   (0) until the owner wants it.
 - **Charged** where it is today (`nv_t_lane0`: `jfuel -= lane_cost(llen)`,
   refused `NO JUMP FUEL` short of it).
+
+### 27.3.1 A LANE'S COST BY DEPTH (BUILT 2026-12-12; the owner's decision of 2026-12-12; `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 175; normative `rrgal.lane_costs`, `hop_tree`, `lane_odds`, `lane_draw`, `lcost_bytes`, `route_tradeoff`)
+
+**Supersedes 27.3's rule** (a lane's cost was its length band: `LCOST_L1`
+28 / `LCOST_L2` 41 -> 1 / 2 / 3, 29% / 49% / 22% of lanes at every depth).
+The owner, from a galaxy map (2026-12-12): *"scale the percentages with
+tier/closeness to REGULUS. So more 1s at first, more 3s later (but still
+some 2s early on, and still some 1s later on). If possible, routes that are
+longer should roll a bit lower fuel odds, to give the player a reason to
+make 4 hops instead of 3."*
+
+**The rule** (`rrgal.lane_costs`, every lane once, both ways the same): a
+lane `a`-`b` costs `1` if `r < c1`, `2` if `r < c2`, else `3`, where
+
+- **the draw** `r` = (`mix(gseed, LCOST_SALT ^ (lo << 5 | hi))` >> 8) x 100
+  >> 8, 0..99 (`lo`, `hi` the lane's two node indices; `LCOST_SALT` 4C43h,
+  'LC') - a pure function of the galaxy seed, no save byte;
+- **the depth band** by the lane's NEARER end's hops to REGULUS (breadth
+  first, `hops(g, regulus)`): **EARLY** at `LCOST_D0` 6 or more, **MID** at
+  `LCOST_D1` 3 or more, **LATE** under (home is 7 to 14 hops out, 8-9 in
+  most galaxies);
+- **the route** - a lane of **THE HOP TREE** (`hop_tree`: each node's lane
+  to its LOWEST-INDEXED neighbour one hop nearer REGULUS - the obvious way
+  in) rolls its band's character; every other lane (a side lane, a loop's,
+  a second way one hop nearer) is a **DETOUR** and rolls lower odds, so a
+  way with a hop more can be the cheaper one;
+- **the length**, a secondary nudge (`lane_class`: `LCOST_L1` / `LCOST_L2`,
+  27.3's bands kept as SHORT / MID / LONG): a short lane 8 points more
+  likely 1 (taken from 3), a long lane 8 points more likely 3 (taken from 1).
+
+**The odds** (`LCOST_ODDS`, cumulative percent `(c1, c2)`; the cost 1 / 2 /
+3 shares of a MID-length lane in brackets):
+
+| row | SHORT | MID | LONG |
+|---|---|---|---|
+| tree, EARLY | 58, 98 | 50, 90 (50/40/10) | 42, 82 |
+| tree, MID | 22, 80 | 14, 72 (14/58/28) | 6, 64 |
+| tree, LATE | 12, 42 | 4, 34 (4/30/66) | 0, 26 |
+| detour, EARLY | 100, 100 | 95, 100 (95/5/0) | 87, 92 |
+| detour, MID | 90, 100 | 82, 98 (82/16/2) | 74, 90 |
+| detour, LATE | 58, 96 | 50, 88 (50/38/12) | 42, 80 |
+
+**Measured** (`rrgal.py fuelcheck`, galaxies 1-5,000; before -> after):
+
+- **by band**, every lane: EARLY 30/49/21 -> **67/26/6**, MID 29/49/22 ->
+  **37/44/19**, LATE 28/49/23 -> **15/31/54** (cost 1/2/3 %); all lanes
+  29/49/22 -> 42/34/24.
+- **THE ROUTE TRADE-OFF** (`route_tradeoff`): nodes whose fuel-cheapest way
+  to REGULUS is LONGER than their fewest hops and strictly cheaper **7.7% ->
+  17.1%**; nodes where some longer way costs no more **34.8% -> 44.2%**;
+  galaxies whose fuel-cheapest way home -> REGULUS takes more lanes than
+  home's hops **16.2% -> 33.3%**. RED ARM: a detour rolling the tree's odds
+  gives 6.3% (`LONGER_MIN` 12% is the check's floor). Why not more: a longer
+  way must still cross every band, so it wins only where it skips a dear
+  tree lane - with detours always 1 and tree lanes always 3 the ceiling is
+  29% of nodes; a 20% share cost the bands their shape (MID no longer
+  mostly 2), and the owner asked for "a bit lower".
+- **the fuel-cheapest way home -> REGULUS**: 16.6 -> **16.8 units on
+  average** (median 16 -> 17, p90 19 -> 20, worst 28 -> 31) over 8.9 -> 9.1
+  lanes - the same ballpark, so `price_j`, the tanks and the guarantee
+  stand.
+- **THE GUARANTEE** (27.6, G-F1 / G-F2): the repair runs on these costs and
+  holds on all 5,000 galaxies; red arm (the repair off) 1,000 of 1,000 fail;
+  53% of nodes fuel nodes, 4.0 guaranteed caches a galaxy (unchanged).
+
+**On the guest**: the costs are worked out ONCE, when the galaxy is made
+(NEW RUN and CONTINUE: NAV's `rrgalg.inc` `g_lcost`, after `g_fin` and
+before the repair `g_frep`, which now reads them) into the RUN block's
+**`RRRN_LCOST`** (2494, 32 bytes, unsaved: a byte a node, its lane slot
+`k`'s cost in bits `2k..2k+1` - `rrgal.lcost_bytes`). `g_hops` (the
+breadth-first count `g_chk` already had) runs from REGULUS into `G_KEEP`;
+the hop tree in `G_VIA`; the odds table `rg_lcodds` (36 bytes, emitted).
+Every reader reads the table: NAV's `g_cost` / `g_lc` (the repair, CMIN for
+STRANDING), NAV's request `nv_lreq` (the block's new **`lcost`**, NVB 132 -
+the NAV block 133 bytes, so NE moves to 134 and `RRNV_ECHK` to 150 - and
+EVT_LANE's node byte bits 5-6: `(80h | llen) | (lane | lcost << 5) << 8`),
+the lane's entry `nv_t_lane0` (charges `lcost`), SCR's map `nv_gfuel`
+(each slot's digit and the fuel-cheapest keys) and its gate page's cost
+`nv_glc`. The host replay takes the cost from EVT_LANE
+(`rrsim.apply_event`), so a recording carries it; `rrnav.lane_jcost(nv)` is
+the block's `lcost`. **Bytes**: NAV image 33,704 -> 34,092 (+388: `g_lcost`
+~250, `g_lc` 32, the table 36, the request ~20), SCR 30,299 -> 30,322 (+23),
+FLT +1, STATE +32 (`RRRN_LCOST`); the launch claim 417 -> **418 KB** of the
+454 ceiling. A NEW RUN's instructions: 293,577 on average over 16 seeds
+(`t_regulus_galmod`).
+
+**Held by**: `rrgal.py fuelcheck` (27.8, above: the bands' shape, the
+trade-off at least `LONGER_MIN`, the guarantee, two red arms);
+`t_regulus_galmod` (`regulus-gal-exact`: the guest's `RRRN_LCOST` equal to
+`lcost_bytes` on 28 galaxies, and the block's flags after the repair; RED
+ARM: `rg_lcodds`' detour rows made the tree's must part); the lane rows
+(`regulus-lane`, `regulus-fuel`: the charge and the refusal replayed from
+EVT_LANE's cost); `t_regulus_galmap` (the digits).
 
 ### 27.4 THE GALAXY MAP'S DIGIT (BUILT 2026-12-12, wave B2 - 27.13; SCR, `rrgmap.inc`; normative `rrgal.lane_labels`, `lane_label`)
 
@@ -33293,7 +33389,9 @@ outcome, kept. No knob, byte or version of this section's.
 
 | knob | today | proposed |
 |---|---|---|
-| `LCOST_L1`, `LCOST_L2` (map units) | (every lane 10 units) | 28, 41 |
+| `LCOST_L1`, `LCOST_L2` (map units) | (every lane 10 units) | 28, 41 (27.3.1: the length NUDGE's bands) |
+| `LCOST_D0`, `LCOST_D1` (hops to REGULUS: EARLY, MID) | - | 6, 3 (27.3.1) |
+| `LCOST_ODDS` (tree / detour x band x length) | - | 27.3.1's table |
 | `LCOST_BH` (black hole) | - | 0 (off) |
 | `jtank` by class, units | 30 30 40 40 60 80 50 50 (10 a lane) | 4 4 5 5 7 8 6 6 |
 | `jcrown` a level / `jlevels` | 10 / 4 | 1 / 4 |
@@ -33553,11 +33651,35 @@ no version moves - SCR's digits are cosmetic, the content is
   LANE OF JUMP FUEL`, `TWO LANES OF FUEL`, `A LANE'S WORTH` - 41 lines in 16
   files) now say UNIT(S), the same length so no line rewraps; the ones that
   speak of a lane flown (`YOUR LANE REFUNDED`, `FUEL FOR YOUR OWN LANES`)
-  stand. `givefuel` / `takefuel` / `iffuel` are SUBSPACE fuel (units as
+  stood - *amended 2026-12-12 (the owner's report, real play: `{0} CR, AND
+  YOUR LANE REFUNDED IN JUMP FUEL`): a refund paid in UNITS is not a lane,
+  so every such line now says the amount the choice gives* - `ONE UNIT OF
+  JUMP FUEL`, `TWO UNITS OF JUMP FUEL`, in each speaker's voice, the
+  mission pitches that promised it as well (checkpoint, shipwright, strata,
+  waypost, lounge, concourse, bazaar, ledger, bureau, permits, lanes: 21
+  lines in 11 files; `EVBLADDER`'s `$0` says `THE JUMP TANK CLIMBS BY {0}`).
+  `rrtalk --check` holds it (`jfuel_words_bad`, shipped talks): beside a
+  `give` / `take` / `has` / `lose JFUEL n` - the choice's label, its node's
+  text and its target's - no fuel LANE (`LANE REFUNDED`, `TWO LANES FROM OUR
+  TANKS`, `A LANE IN YOUR TANK`, `FUEL REFUNDED`; a lane as a place, `ONE
+  LANE ON`, `LANE PATROL`, `FAIR LANES`, passes), and a count of units in
+  words in the label or the target equal to a literal n; two red arms in
+  `--selfcheck`. `givefuel` / `takefuel` / `iffuel` are SUBSPACE fuel (units as
   ever): untouched. The mission log's `n JUMPS` (24.13.1) stays: a lane's
   count is still what a mission's way costs in time; whether it should
   later read in jump FUEL (the fuel-cheapest way's units, now that lanes
   differ) is the owner's call.
+- **A talk's fuel shows while docked** (the owner's report, 2026-12-12: a
+  mission's `give JFUEL 1` showed only after LEAVE): STN's `st_tjfuel` (and
+  `st_tsub`, and so `lose` through them) calls `st_htank` - `st_hud`'s TANKS
+  alone (`st_hud.tk`), the record's units, the capacity, the subspace bar,
+  JLOW and SLOW as it stood written to SCENE's RRSX - so VID's held pass
+  draws the fuel instruments that moved and nothing else of the cockpit;
+  docked (`st_live`) alone, in flight NAV's FRAME writes them each tick.
+  No version moves (a redraw: no layout, no event). STN's image +29 bytes
+  (`st_htank` 26, the call 3; 49,070 -> 49,099). `t_regulus_stn`'s `talktanks` (300 random
+  docked and in-flight states, every op: the tanks st_hud's, the rest of
+  the cockpit untouched; RED ARM: the call nop'd).
 - **Skimming (27.12), the HOST MODEL only**: `rrship.is_giant`,
   `skim_units` (`SKIM_U` 6 + key bits 8-9), `skim_limit` (`SKIM_PASSES` 2
   + key bits 10-11), `skim_take` (DRY on `RRFS_WORKED`, FULL spends no

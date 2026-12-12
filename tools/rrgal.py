@@ -1099,13 +1099,16 @@ def panel_text(sy, i, dest=None, secs=None):
 # THE GALAXY (stage 2): a seeded graph of nodes, each a system's context
 # =====================================================================
 
-GALVER = 4              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
+GALVER = 5              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
 #                         3 (21.5, 21.10): no sectors - each node rolls a
 #                         PRIMARY and 0..2 SECONDARY factions, its DANGER
 #                         TIER round its column, its JUMP FUEL class
 #                         4 (27.6): the node's seventh draw (a FUEL NODE,
 #                         G-F3), the home a fuel node (G-F1) and THE REPAIR
 #                         (G-F2) - NF_JFUEL, NF_JCACHE in the cache's byte 2
+#                         5 (27.3.1): a lane's cost a DRAW by its depth, the
+#                         hop tree and its length (lane_costs, RRRN_LCOST) -
+#                         so the repair's flags move
 G_COLS, G_ROWS, G_CELL = 8, 4, 32      # map units: 256 x 128
 G_LANE_MAX = 60                         # map units: the longest extra lane
 G_EXTRA = 96                            # odds of 256 an extra lane is tried
@@ -1197,6 +1200,7 @@ def galaxy(gseed, stats=None, repair=True):
         assert tries < 64, why
     g['tries'] = tries
     g['draws'] = st.draws
+    g['lcost'] = lane_costs(g)          # (GALVER 5, 27.3.1) every lane's cost
     if repair:
         fuel_repair(g)                  # (GALVER 4, 27.6) G-F1, G-F2
     return g
@@ -1322,9 +1326,33 @@ def fuel_class(tier, primary, froll):
 # FUEL flags and the REPAIR that guarantees a way. Pure functions of the
 # galaxy - regenerated from run_gseed at CONTINUE, so no save byte
 # =====================================================================
-LCOST_L1, LCOST_L2 = 28, 41     # (27.3) a lane under L1 map units costs 1,
-#                                 under L2 2, else 3 - isqrt's bands, so the
-#                                 squared length's compares say the same
+LCOST_L1, LCOST_L2 = 28, 41     # (27.3) a lane's LENGTH CLASS: under L1 map
+#                                 units SHORT (0), under L2 MID (1), else LONG
+#                                 (2) - isqrt's bands, so the squared length's
+#                                 compares say the same. Until GALVER 5 the
+#                                 class WAS the cost (1, 2, 3)
+# (27.3.1, GALVER 5, the owner's decision of 2026-12-12) A LANE'S COST is a
+# DRAW weighted by its DEPTH - the lanes to REGULUS of its NEARER end (hops
+# from REGULUS, breadth first): EARLY at LCOST_D0 or more, MID at LCOST_D1 or
+# more, LATE under - by whether it is a lane of THE HOP TREE (each node's
+# lane to its LOWEST-INDEXED neighbour one hop nearer REGULUS) or a DETOUR
+# (every other lane: a side lane, a loop's), and by its length class. The
+# odds are CUMULATIVE PERCENT (c1, c2): the draw r = 0..99 costs 1 under c1, 2
+# under c2, else 3. A tree lane's odds are the band's character (early mostly
+# 1, mid mostly 2, late mostly 3); a detour's are lower, so a longer way can
+# be the cheaper one; a short lane is a little cheaper, a long one dearer
+LCOST_D0, LCOST_D1 = 6, 3       # (27.3.1) the depth bands: EARLY, MID, LATE
+LCOST_SALT = 0x4C43             # 'LC': the lane's draw, mix(gseed, SALT ^ lo << 5 | hi)
+LCOST_ODDS = (
+    # THE HOP TREE: (SHORT, MID, LONG) - mid-length odds 50/40/10, 14/58/28, 4/30/66
+    ((58, 98), (50, 90), (42, 82)),     # EARLY
+    ((22, 80), (14, 72), (6, 64)),      # MID
+    ((12, 42), (4, 34), (0, 26)),       # LATE
+    # A DETOUR: mid-length 95/5/0, 82/16/2, 50/38/12
+    ((100, 100), (95, 100), (87, 92)),  # EARLY
+    ((90, 100), (82, 98), (74, 90)),    # MID
+    ((58, 96), (50, 88), (42, 80)),     # LATE
+)
 LCOST_BH = 0                    # (27.3, reserved) + on a black hole's lanes: off
 NF_JFUEL, NF_JCACHE = 0x08, 0x80   # (27.6) the node record's byte 2, bits 3 and 7
 # G-F3 (27.6): a node off the repaired path is a FUEL NODE under this, by its
@@ -1335,24 +1363,80 @@ JSTOCK2 = 96            # (27.5) a fuel node's other stations stock under this
 RP_TANK = 4             # (27.6 G-F2) the least tank - a WREN's - the walk holds
 
 
-def lane_cost(L):
-    """(27.3) A lane's JUMP FUEL from its map length L (lane_len): 1 under
-    LCOST_L1, 2 under LCOST_L2, else 3."""
-    return 1 if L < LCOST_L1 else 2 if L < LCOST_L2 else 3
+def lane_class(L):
+    """(27.3.1) A lane's LENGTH CLASS from its map length L (lane_len): 0
+    under LCOST_L1, 1 under LCOST_L2, else 2."""
+    return 0 if L < LCOST_L1 else 1 if L < LCOST_L2 else 2
 
 
-def lane_cost2(d2):
+def lane_class2(d2):
     """...from the SQUARED length (no isqrt): the same bands."""
-    return 1 if d2 < LCOST_L1 * LCOST_L1 else 2 if d2 < LCOST_L2 * LCOST_L2 else 3
+    return 0 if d2 < LCOST_L1 * LCOST_L1 else 1 if d2 < LCOST_L2 * LCOST_L2 else 2
+
+
+def hop_tree(g):
+    """(27.3.1) -> (depth, parent): each node's hops to REGULUS (breadth
+    first) and its lane of THE HOP TREE - its LOWEST-INDEXED neighbour one
+    hop nearer (REGULUS none)."""
+    d = hops(g, g['regulus'])
+    par = {i: min(j for j in nd['nb'] if d[j] == d[i] - 1)
+           for i, nd in enumerate(g['nodes']) if i != g['regulus']}
+    return d, par
+
+
+def lane_draw(gseed, a, b):
+    """(27.3.1) The lane a-b's draw, 0..99: mix(gseed, LCOST_SALT ^ (lo << 5
+    | hi))'s high byte x 100 >> 8 (one MUL more)."""
+    lo, hi = min(a, b), max(a, b)
+    return ((mix(gseed, LCOST_SALT ^ (lo << 5 | hi)) >> 8) * 100) >> 8
+
+
+def lane_odds(g, a, b, tree=None):
+    """(27.3.1) The lane a-b's odds row: -> (c1, c2, band, detour, class)."""
+    d, par = tree or hop_tree(g)
+    dm = min(d[a], d[b])
+    band = 0 if dm >= LCOST_D0 else 1 if dm >= LCOST_D1 else 2
+    det = not (par.get(a) == b or par.get(b) == a)
+    lc = lane_class(lane_len(g, a, b))
+    c1, c2 = LCOST_ODDS[3 * det + band][lc]
+    return c1, c2, band, det, lc
+
+
+def lane_costs(g):
+    """(27.3.1) EVERY LANE'S COST -> {(a, b): 1..3}, both ways: the draw
+    against the lane's odds row (lane_odds) - a pure function of the galaxy
+    (the seed, the nodes, the lanes), no save byte. NAV's g_lcost writes it
+    as RRRN_LCOST (lcost_bytes) at NEW RUN and CONTINUE."""
+    tree = hop_tree(g)
+    out = {}
+    for a, b, L in g['lanes']:
+        c1, c2 = lane_odds(g, a, b, tree)[:2]
+        r = lane_draw(g['seed'], a, b)
+        c = 1 if r < c1 else 2 if r < c2 else 3
+        out[(a, b)] = out[(b, a)] = c
+    return out
+
+
+def lcost_bytes(g):
+    """(27.3.1) RRRN_LCOST: a byte a node, its lane slot k's cost in bits
+    2k..2k+1 (0: no lane), 32 bytes."""
+    lc = g['lcost'] if 'lcost' in g else lane_costs(g)
+    b = bytearray(32)
+    for i, nd in enumerate(g['nodes']):
+        for k, j in enumerate(nd['nb']):
+            b[i] |= lc[(i, j)] << (2 * k)
+    return bytes(b)
 
 
 def cost_ab(g, a, b):
-    """The lane a-b's jump fuel (lane_cost of lane_len)."""
-    return lane_cost(lane_len(g, a, b))
+    """The lane a-b's jump fuel (27.3.1: lane_costs, kept in g['lcost'])."""
+    if 'lcost' not in g:
+        g['lcost'] = lane_costs(g)
+    return g['lcost'][(a, b)]
 
 
 def cmin(g, n):
-    """(27.7 (F)) the least lane_cost of node n's lanes."""
+    """(27.7 (F)) the least lane cost of node n's lanes."""
     return min(cost_ab(g, n, j) for j in g['nodes'][n]['nb'])
 
 
@@ -1621,10 +1705,10 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
     ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
                       'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
-    ('run_btake', 2, 'THE BOARD TAKEN (RR_ABI 176, REGULUS-SPEC 24.9.1): run_jumps + 1 when a board '
+    ('run_btake', 2, 'THE BOARD TAKEN (RR_ABI 177, REGULUS-SPEC 24.9.1): run_jumps + 1 when a board '
                      'offer was taken, 0 none - while it is run_jumps + 1 no board offers (rrmsn.Run.btake)'),
     ('run_hooks', 1, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
-                     'meetings 279-280 since RR_ABI 154, the board taken 281-282 since 176)'),
+                     'meetings 279-280 since RR_ABI 154, the board taken 281-282 since 177)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1658,6 +1742,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
                      'kinds (site k in bits 4k..4k+3) - rrsite.digest; NAV writes it at NEW RUN and CONTINUE, '
                      'unsaved'),
+    ('run_lcost', 32, 'THE LANES\' JUMP FUEL (RR_ABI 175, REGULUS-SPEC 27.3.1): a byte a node, its lane '
+                      'slot k\'s cost in bits 2k..2k+1 - lcost_bytes; NAV\'s g_lcost writes it at NEW RUN '
+                      'and CONTINUE, unsaved'),
 ]
 RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
                                 # 2: the G7 block, kept for the selfcheck's history
@@ -2257,7 +2344,8 @@ class Run(object):
         ln = lane_len(self.g, self.node, node)
         self.rec = system_bytes(generate(node_context(self.g, node)))
         self.rec, self.blk, self.anchors = site_enter(self.blk, self.rec, node)   # (22.9)
-        self.event([(S.EVT_LANE, bytes([node, ln]))])
+        # (RR_SIMVER 66, 27.3.1) the node byte's bits 5-6 the lane's jump fuel
+        self.event([(S.EVT_LANE, bytes([node | cost_ab(self.g, self.node, node) << 5, ln]))])
         self.lanes.append((self.node, node, ln, len(self.words)))
         self.dest = node
         return True
@@ -2348,7 +2436,7 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limite
     balance question): a ship of class `cls` with `credits` (and cargo it
     could sell for `cargo_cr`) leaves home and flies toward REGULUS by the
     shortest way (policy 'regulus'; 'wander': the first unvisited
-    neighbour), every lane its lane_cost (27.3). In each system it flies arrival gate
+    neighbour), every lane its cost_ab (27.3.1). In each system it flies arrival gate
     -> (a station that stocks jump fuel, when the tank is short of full
     and one does) -> the next lane's gate, each leg's subspace cost
     rrship.sub_cost of the line (no detours, no fights, no income: a BOT,
@@ -2466,33 +2554,84 @@ GF_MIN = 85             # (27.8) the economic check's acceptance, % of galaxies 
 #                         to set; reported, not enforced, until the balance pass
 
 
-def fuel_check(n=5000, red=False):
+def route_tradeoff(g):
+    """(27.3.1) THE ROUTE TRADE-OFF of galaxy g: for each node but REGULUS,
+    the fuel-cheapest way to REGULUS (fuel_keys from REGULUS: costs are both
+    ways) against the cheapest over the MINIMUM-HOP ways (forward lanes
+    only) and over every longer walk up to 6 hops more. -> (nodes, nodes
+    whose cheapest way is LONGER and strictly cheaper, nodes where a longer
+    way costs no more, home's cheapest way to REGULUS longer than its hops)"""
+    R = g['regulus']
+    n = len(g['nodes'])
+    d = hops(g, R)
+    key = fuel_keys(g, R)
+    INF = 1 << 20
+    best = [[INF] * n for _ in range(20)]     # best[k][v]: k hops exactly
+    best[0][R] = 0
+    for k in range(1, 20):
+        for v in range(n):
+            best[k][v] = min([best[k - 1][j] + cost_ab(g, v, j) for j in g['nodes'][v]['nb']] + [INF])
+    lt = le = 0
+    for v in range(n):
+        if v == R:
+            continue
+        mh = best[d[v]][v]
+        alt = min(best[k][v] for k in range(d[v] + 1, min(20, d[v] + 7)))
+        lt += (key[v] >> 5) < mh
+        le += alt <= mh
+    return n - 1, lt, le, route_cost(g, g['home'], R)[1] > d[g['home']]
+
+
+LONGER_MIN = 12         # (27.3.1) fuelcheck: at least this % of nodes have a
+#                         LONGER way home that is strictly cheaper (17 built)
+
+
+def fuel_check(n=5000, red=False, red_odds=False):
     """THE STRUCTURAL CHECK (REGULUS-SPEC 27.8; `rrgal.py fuelcheck`): over
     galaxies 1..n, G-F1 (the home a fuel node, its first station jhome) and
     G-F2 (fuel_walk: the repaired fuel-cheapest path walked by a WREN from
     empty with only guaranteed units is never short). `red`: the repair off
-    (galaxy(repair=False)) - it must fail on a counted share. -> (bad
-    galaxies, n, stats)"""
+    (galaxy(repair=False)) - it must fail on a counted share. And 27.3.1's
+    lane costs: by depth band, and the route trade-off (route_tradeoff);
+    `red_odds`: a detour rolls the hop tree's odds - the trade-off must fall
+    under LONGER_MIN. -> (bad galaxies, n, stats)"""
+    global LCOST_ODDS
+    keep = LCOST_ODDS
+    if red_odds:
+        LCOST_ODDS = keep[:3] + keep[:3]
     bad = []
-    st = dict(lanes=[0, 0, 0], caches=0, fnodes=0, nodes=0, cost=[], hops=[])
-    for gs in range(1, n + 1):
-        g = galaxy(gs, repair=not red)
-        why = ''
-        if not g['nodes'][g['home']]['jfuel']:
-            why = 'G-F1: the home is no fuel node'
-        u = fuel_walk(g)
-        if u is not None:
-            why = why or 'G-F2: short of the lane out of node %d' % u
-        if why:
-            bad.append((gs, why))
-        for a, b, L in g['lanes']:
-            st['lanes'][lane_cost(L) - 1] += 1
-        st['caches'] += sum(nd['jcache'] for nd in g['nodes'])
-        st['fnodes'] += sum(nd['jfuel'] for nd in g['nodes'])
-        st['nodes'] += len(g['nodes'])
-        c, h = route_cost(g, g['home'], g['regulus'])
-        st['cost'].append(c)
-        st['hops'].append(h)
+    st = dict(lanes=[0, 0, 0], bands=[[0, 0, 0] for _ in range(3)], caches=0, fnodes=0, nodes=0,
+              cost=[], hops=[], tnodes=0, longer=0, noworse=0, hlonger=0)
+    try:
+        for gs in range(1, n + 1):
+            g = galaxy(gs, repair=not red)
+            why = ''
+            if not g['nodes'][g['home']]['jfuel']:
+                why = 'G-F1: the home is no fuel node'
+            u = fuel_walk(g)
+            if u is not None:
+                why = why or 'G-F2: short of the lane out of node %d' % u
+            if why:
+                bad.append((gs, why))
+            tree = hop_tree(g)
+            for a, b, L in g['lanes']:
+                c = cost_ab(g, a, b)
+                st['lanes'][c - 1] += 1
+                st['bands'][lane_odds(g, a, b, tree)[2]][c - 1] += 1
+            st['caches'] += sum(nd['jcache'] for nd in g['nodes'])
+            st['fnodes'] += sum(nd['jfuel'] for nd in g['nodes'])
+            st['nodes'] += len(g['nodes'])
+            c, h = route_cost(g, g['home'], g['regulus'])
+            st['cost'].append(c)
+            st['hops'].append(h)
+            if not red:
+                k, lt, le, hl = route_tradeoff(g)
+                st['tnodes'] += k
+                st['longer'] += lt
+                st['noworse'] += le
+                st['hlonger'] += hl
+    finally:
+        LCOST_ODDS = keep
     return bad, n, st
 
 
@@ -2555,7 +2694,7 @@ def economy_minimal_table(n=2000, income=0):
 def run_fuel(gseed=3, seed=1, quiet=True, red=None):
     """THE FUEL RUN (F1 and F2, REGULUS-SPEC 17.8.1, 17.8.2, 18.20.1) - the
     tanks' rules in one recording (tests/regulus/fuel-SEED-sN.rrc): a run
-    that starts with its first lane's jump fuel (lane_cost, 27.3), no
+    that starts with its first lane's jump fuel (cost_ab, 27.3.1), no
     credits and 3 units of subspace fuel; the lane taken (its fuel spent at
     the entry) to a system whose every POI the run has BEEN AT (its
     run_vmap word poked full: a system come back to, exhausted - 27.7's
@@ -2788,8 +2927,8 @@ class BlackBox(object):
             if N.NavView(st.nav).mode != N.NM_LANE:
                 self.hdr = 0
         if lane_to is not None and r.lane(lane_to):
-            node, ln = r.lanes[-1][1], r.lanes[-1][2]
-            self.ring0(('e', S.EVT_LANE, bytes([node, ln])))
+            fr, node, ln = r.lanes[-1][:3]
+            self.ring0(('e', S.EVT_LANE, bytes([node | cost_ab(r.g, fr, node) << 5, ln])))
             self.stage = system_bytes(r.sy)     # run_stage: the system LEFT
             if self.hdr:                        # (nv_t_lane0) a second lane
                 self.full = self.lost = True    # in the segment
@@ -3626,7 +3765,7 @@ def galaxy_map(g, ad, visited, at, sel):
 
 
 # THE LANE'S DIGIT (REGULUS-SPEC 27.4; SCR's rrgmap.inc): each lane's
-# lane_cost drawn by it on the galaxy map - the small font's 4 x 6 cell on
+# cost_ab drawn by it on the galaxy map - the small font's 4 x 6 cell on
 # CGA and mode 0Dh, the kernel's 8 x 8 on Hercules - at the first of 1/2,
 # 3/8, 5/8 of the way from the lower-numbered node whose cell, snapped to
 # the text grid and grown by a pixel, meets no node's box and no digit
@@ -4310,18 +4449,20 @@ def selfcheck(nseeds=200, ngal=64):
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
     # the sites 80, the intel 32, the market keys 64 - the saved part 586;
     # RR_ABI 130: the BEEN-AT words 64 - 650)
-    assert run_layout(3)[1] == 2494 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
-    #                                                167: the trade records 64, the stations' kinds 32)
+    assert run_layout(3)[1] == 2526 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
+    #                                                167: the trade records 64, the stations' kinds 32;
+    #                                                173: the lanes' jump fuel, 32)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_btake', 'run_hooks')] == [22, 26, 66, 70, 71, 72, 136, 140, 204,
-                                                                  276, 284, 324, 332, 362, 410, 490, 522,
-                                                                  586, 650, 730, 734, 798, 830, 1342, 2382,
-                                                                  2430, 279, 280, 281, 283]
+                                   'run_btake', 'run_hooks', 'run_lcost')] == [22, 26, 66, 70, 71, 72, 136,
+                                                                               140, 204, 276, 284, 324, 332,
+                                                                               362, 410, 490, 522, 586, 650,
+                                                                               730, 734, 798, 830, 1342, 2382,
+                                                                               2430, 279, 280, 281, 283, 2494]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1342 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
@@ -4520,8 +4661,12 @@ def emit_tables(outdir):
     eq('RG_NFJFUEL', NF_JFUEL)
     eq('RG_NFJCACHE', NF_JCACHE)
     eq('RG_RPTANK', RP_TANK, 'the repair\'s tank: a WREN\'s')
-    eq('RG_LC1', LCOST_L1 * LCOST_L1, 'a lane under this squared length costs 1')
-    eq('RG_LC2', LCOST_L2 * LCOST_L2, '...under this 2, else 3')
+    eq('RG_LC1', LCOST_L1 * LCOST_L1, 'a lane under this squared length is SHORT (27.3.1)')
+    eq('RG_LC2', LCOST_L2 * LCOST_L2, '...under this MID, else LONG')
+    eq('RG_LCD0', LCOST_D0, '(27.3.1) a lane whose nearer end is this many hops from REGULUS is EARLY')
+    eq('RG_LCD1', LCOST_D1, '...this many MID, else LATE')
+    eq('RG_LCSALT', LCOST_SALT, 'the lane\'s draw: mix(gseed, this ^ lo << 5 | hi)')
+    db('rg_lcodds', [c for row in LCOST_ODDS for pair in row for c in pair], 18)   # (27.3.1)
     import rrship as SH_
     eq('RG_JHOME', SH_.FUEL['jhome'])
     eq('RG_JLO', SH_.FUEL['jamt_lo'])
@@ -4613,14 +4758,31 @@ def main():
                  sum(cs) / n, cs[n // 2], cs[n * 9 // 10], cs[-1], sum(st['hops']) / n))
         print('  fuel nodes %.0f%% of nodes, %.1f guaranteed caches a galaxy'
               % (100.0 * st['fnodes'] / st['nodes'], st['caches'] / n))
-        rbad, _, _ = fuel_check(min(n, 1000), red=True)
-        print('  RED ARM (the repair off): %d of %d galaxies fail' % (len(rbad), min(n, 1000)))
+        shape = []
+        for k, nm in enumerate(('EARLY', 'MID', 'LATE')):
+            b = st['bands'][k]
+            print('  %-5s lanes (%d): cost 1 / 2 / 3 %.0f%% / %.0f%% / %.0f%%' % (
+                nm, sum(b), 100.0 * b[0] / sum(b), 100.0 * b[1] / sum(b), 100.0 * b[2] / sum(b)))
+            shape.append(b.index(max(b)) == k)          # early mostly 1, mid 2, late 3
+        lp = 100.0 * st['longer'] / st['tnodes']
+        print('  ROUTE TRADE-OFF: %.1f%% of nodes have a LONGER way to REGULUS strictly cheaper '
+              '(at least %d%%), %.1f%% one no dearer; home\'s cheapest way longer than its hops '
+              'in %.1f%% of galaxies' % (lp, LONGER_MIN, 100.0 * st['noworse'] / st['tnodes'],
+                                         100.0 * st['hlonger'] / n))
+        rn = min(n, 1000)
+        _, _, rst = fuel_check(rn, red_odds=True)
+        rlp = 100.0 * rst['longer'] / rst['tnodes']
+        print('  RED ARM (a detour rolls the hop tree\'s odds): %.1f%% of nodes - %s' % (
+            rlp, 'under %d%%, as it must' % LONGER_MIN if rlp < LONGER_MIN else 'NOT under %d%%' % LONGER_MIN))
+        rbad, _, _ = fuel_check(rn, red=True)
+        print('  RED ARM (the repair off): %d of %d galaxies fail' % (len(rbad), rn))
+        ok = not bad and rbad and all(shape) and lp >= LONGER_MIN and rlp < LONGER_MIN
         en = min(n, 500)              # (the economy: a system generated a lane - slow)
         for inc in (0, int(a.arg or '300')):
             for r in economy_minimal_table(en, inc):
                 print('  minimal %-8s %d CR, +%d CR a system: REGULUS %5.1f%%  STRANDED %5.1f%%  %4.0f CR on fuel'
                       % (r['cls'], r['credits'], r['income'], r['regulus'], r['stranded'], r['spent']))
-        sys.exit(1 if bad or not rbad else 0)
+        sys.exit(0 if ok else 1)
     elif a.cmd == 'labelcheck':     # (REGULUS-SPEC 27.4) the lanes' digits, -n galaxies
         bad, pct = label_check(a.n)
         print('labelcheck: galaxies 1-%d: %s; digits placed %s' % (

@@ -1901,6 +1901,7 @@ st_hud:
     mov dl, [RRST_DSTAT + FSS_flares]
     call .m
     mov [es:RRSX + RRSX_PFLARE], al
+.tk:                            ; (st_htank's way in: THE TANKS alone)
     test byte [RRST_NAV + FNV_FLAGS], RRNVF_FUEL
     jz .x
     mov bl, [es:RRSX + RRSX_FUELF]  ; THE TANKS (rrnav.fuel_inst)
@@ -1969,6 +1970,26 @@ st_hud:
     mov al, dl
 .m1:
     ret
+
+; st_htank - THE DOCKED COCKPIT'S TANKS after a TALK moved one (REGULUS-SPEC
+; 27.13: `give`, `take`, `lose JFUEL`, `givefuel`, `takefuel` - st_tjfuel,
+; st_tsub): st_hud's tanks written again, the record's as they now stand, so
+; VID's held pass draws the fuel instruments that moved - and nothing else
+; of the cockpit - while the talk is still up (a talk's grant used to show
+; only after LEAVE). Docked alone (st_live): in flight NAV's FRAME writes
+; them each tick. ES = STATE (as it came). Clobbers AX BX CX DX SI
+st_htank:
+    cmp byte [st_live], 0
+    je st_hud.x0                ; (a ret)
+    call .t
+    jmp st_ess
+.t:
+    push ds                     ; (st_hud's own frame: .x pops it)
+    call st_esc
+    mov ds, [rr_ctx + RRC_STATE]
+    mov si, RRST_RUN + RRRN_SHIP
+    jmp st_hud.tk
+
 st_foot1:                       ; (SI: the keys' line, centred)
     mov al, AT_VAL
 st_foota:                       ; (...in attribute AL)
