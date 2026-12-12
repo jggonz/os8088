@@ -189,11 +189,15 @@ class Stn(object):
         mu.reg_write(UC_X86_REG_IP, off)
         mu.emu_start((MOD << 4) + off, (MOD << 4) + RET, count=20000000)
 
+    def at(self, name):
+        """a bss equate's offset, or (a db in the image) a label's"""
+        return self.E[name] if name in self.E else self.lst.label(name)
+
     def b(self, name, n):
-        return bytes(self.mu.mem_read((MOD << 4) + self.E[name], n))
+        return bytes(self.mu.mem_read((MOD << 4) + self.at(name), n))
 
     def setb(self, name, v):
-        self.mu.mem_write((MOD << 4) + self.E[name], bytes([v]))
+        self.mu.mem_write((MOD << 4) + self.at(name), bytes([v]))
 
     def setw(self, name, v):
         self.mu.mem_write((MOD << 4) + self.E[name], struct.pack("<H", v))
@@ -1441,6 +1445,183 @@ def cargo(s, rnd):
     return n
 
 
+CONTRA_SEEN = {}        # (28.11.7) what the contraband cases met
+
+
+def nm_hold_diff(diff):
+    return any(d[0] == "hold" for d in diff)
+
+
+def contraband(s, rnd, n=400):
+    """CONTRABAND ON THE GUEST (REGULUS-SPEC 28.11, C1): over NEW RUNs of
+    random galaxies, docked at a station of HERE (its back room's talk
+    speaking, RRTS_BACK) with random holds of contraband (a PRIESTHOLE now
+    and then), trade records, run records (RRFS_LOW) and standing - the six
+    ops on the guest (st_tcond: ifcontra, iflaw, ifback, iflot and its
+    greys; st_tact: scan, backroom) equal tools/rrtalk.py's cond / scan /
+    backroom (rrship's contra_find, scan_rep, backroom_sale, br_capleft,
+    lie_low): the hold, V0 and V1, the credits, the trade records, the
+    standing, RRFS_LOW, the node next and the foot's words; and the
+    hidden cell's skips in `ifcargo`, `takecargo` and `pinch`"""
+    import rrgal as G
+    import rrtalk as T
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_BX, UC_X86_REG_EFLAGS
+    RUN, SYS = K["RRST_RUN"], K["RRST_SYS"]
+    seen = CONTRA_SEEN
+    cnt = 0
+    fl0 = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+    s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl0 | K["RRSNF_RUN"]])
+    s.setb("st_scr", 1)
+    while cnt < n:
+        gs = rnd.randint(1, 3000)
+        g, blk, _ = G.new_run(gs)
+        node = rnd.randrange(len(g["nodes"]))
+        sy = G.generate(G.node_context(g, node))
+        sysb = G.system_bytes(sy)
+        sts = [i for i, p in enumerate(sy["pois"]) if p["kind"] == RS.N_K_STATION][:3]
+        if not sts:
+            continue
+        b = bytearray(blk)
+        b[6] = node
+        jumps = rnd.randint(0, 900)
+        struct.pack_into("<H", b, 16, jumps)
+        poi = rnd.choice(sts)
+        trade = bytearray(64)
+        for k in range(rnd.randint(0, 6)):
+            trade[4 * k] = RS.TRF_LIVE | node
+            trade[4 * k + 1] = poi << 4 | rnd.choice((9, 10, 11, 12, 0))
+            trade[4 * k + 2] = rnd.randint(0, 12)
+            trade[4 * k + 3] = (jumps - rnd.choice((0, 1, 3))) & 255
+        b[G.run_at("run_trade"):G.run_at("run_trade") + 64] = trade
+        stn = bytes(RS.STNREC_BYTES)
+        if rnd.random() < 0.3:
+            stn = RS.lie_low(stn, node, poi)
+        b[G.run_at("run_stns"):G.run_at("run_stns") + RS.STNREC_BYTES] = stn
+        cls = rnd.randrange(RS.CLASS_N)
+        util = [rnd.choice((0, RS.U_PRIESTHOLE, 0)), rnd.choice((0, RS.U_PRIESTHOLE, RS.U_EMPTY))]
+        hold = [(0, 0)] * RS.CELLS
+        for c in range(RS.CELLS):
+            x = rnd.random()
+            if x < 0.2:
+                hold[c] = (rnd.choice(RS.CONTRA_ITEMS), rnd.randint(1, 5))
+            elif x < 0.3:
+                hold[c] = (rnd.choice(RS.TRADE_GOODS[:9]), rnd.randint(1, 5))
+        hc = RS.hidden_of(cls, util)
+        if hc is not None and rnd.random() < 0.5:
+            hold[hc] = (rnd.choice(RS.CONTRA_ITEMS), rnd.randint(1, 5))
+        stands = [rnd.randrange(-7, 10) for _ in range(6)]
+        b[K["RRRN_STAND"]:K["RRRN_STAND"] + 6] = bytes(x & 255 for x in stands)
+        cr = rnd.choice((0, 50, 5000))
+        struct.pack_into("<I", b, K["RRRN_CREDITS"], cr)
+        s.poke(RUN, bytes(b))
+        s.poke(RUN + K["RRRN_SHIP"] + K["RRSH_CLASS"], [cls])
+        s.poke(RUN + K["RRRN_SHIP"] + K["RRSH_UTIL"], bytes(util))
+        s.poke(RUN + K["RRRN_HOLD"], RS.hold_bytes(hold))
+        s.poke(SYS, bytes(sysb).ljust(512, b"\0"))
+        s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_STN"], bytes([poi + 1]))
+        s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], b"\0")
+        s.near("st_srec")
+        fac = s.b("st_sfac", 1)[0]
+        s.setb("st_tspk", K["RRTS_BACK"])
+        s.setb("st_tsid", poi)
+        run = s.state(RUN, K["RRRN_SIZE"])
+        t = RS.here_trade(run, sysb)
+        st_ = next(x for x in t["stations"] if x["poi"] == poi)
+        tier = min(sysb[13], RS.TIER_MAX)
+        ship = RS.ship_fresh(cls)
+        ship["util"] = list(util)
+
+        def ctx():
+            return T.ctx_new(cls=cls, ship=dict(ship), hold=list(hold), spk=K["RRTS_BACK"], sfac=fac,
+                             sid=poi, here=node, jumps=jumps, gseed=struct.unpack_from("<H", b, 4)[0],
+                             law=t["law"], back=st_["back"], low=bool(RS.stnrec_get(stn, node, poi)[0]
+                                                                     & RS.RRFS_LOW),
+                             level=RS.STN_NUM["level"][tier], trade=bytes(trade), credits=cr)
+        tag = "%04X node %d POI %d %s law %d" % (gs, node, poi, RS.CLASS_NAMES[cls], t["law"])
+        # THE CONDITIONS
+        for nm, code, arg in (("ifcontra", 0x16, 0), ("iflaw", 0x17, rnd.randint(0, 3)), ("ifback", 0x18, 0),
+                              ("iflot", 0x19, rnd.choice((1, 1, 3, 5)))):
+            c = ctx()
+            want = T.cond(c, nm, [arg])
+            s.mu.reg_write(UC_X86_REG_BX, arg)
+            s.setb("st_tmwhy", 0xEE)
+            s.near("st_tcond", code)
+            got = not (s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+            check(got == want, "%s: %s %d: %r, rrtalk %r%s" % (
+                tag, nm, arg, got, want, "" if nm != "iflot" else " (rrtalk's lot %r cap %r; the guest's "
+                "cell %d need %d hidden %d)" % (T.lot(c, arg), T.br_capleft(c, T._cells(c)[T.lot(c, arg)][0])
+                                                if T.lot(c, arg) is not None else None,
+                                                s.b("st_klc", 1)[0], s.b("st_kneed", 1)[0],
+                                                s.b("st_tcon", 16)[14])))
+            seen[(nm, want)] = seen.get((nm, want), 0) + 1
+            if nm == "iflot" and not want:
+                why = T.REASONS[s.b("st_tmwhy", 1)[0]] if s.b("st_tmwhy", 1)[0] < len(T.REASONS) else None
+                check(why == T.lot_why(c, arg), "%s: iflot %d's grey %r, rrtalk %r"
+                      % (tag, arg, why, T.lot_why(c, arg)))
+                seen[("why", why)] = 1
+        # THE ACTIONS: scan, or a sale (iflot passing, as its choice asks)
+        c = ctx()
+        if rnd.random() < 0.5:
+            s.mu.mem_write(0x500, bytes([0x45, 0x37]))
+            s.setb("st_tgoto", 0xFF)
+            s.setb("st_tleft", 0)
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tact")
+            T.scan(c, 0x37)
+            what = "scan"
+        else:
+            nn = rnd.choice((0, 1, 3))
+            if T.lot_why(c, max(1, nn)) is not None:
+                continue
+            s.mu.mem_write(0x500, bytes([0x46, nn, 0x41, 0x42]))
+            s.setb("st_tgoto", 0xFF)
+            s.setb("st_tleft", 0)
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tact")
+            T.backroom(c, [nn, 0x41, 0x42])
+            what = "backroom %d" % nn
+        gh = RS.hold_of(s.state(RUN + K["RRRN_HOLD"], 2 * RS.CELLS))
+        gv = struct.unpack("<HH", s.b("st_tv0", 2) + s.b("st_tv1", 2))
+        gcr = struct.unpack("<I", s.state(RUN + K["RRRN_CREDITS"], 4))[0]
+        gtr = s.state(RUN + K["RRRN_TRADE"], 64)
+        gst = list(struct.unpack("<6b", s.state(RUN + K["RRRN_STAND"], 6)))
+        glow = bool(RS.stnrec_get(s.state(RUN + K["RRRN_STNS"], RS.STNREC_BYTES), node, poi)[0]
+                    & RS.RRFS_LOW)
+        ggo = s.b("st_tgoto", 1)[0]
+        gsaid = s.b("st_s_tlrn", 24).split(b"\0")[0].decode("latin-1") if s.b("st_tleft", 1)[0] & 4 else None
+        wst = list(stands)
+        if c.get("goto") is not None and (what == "scan" or c["goto"] == 0x41) and 1 <= fac <= 6:
+            wst[fac - 1] = max(-16, min(15, RS.scan_rep(stands[fac - 1], t["law"])))
+        want = (c["hold"] if what != "scan" or c["hold"] != hold else hold, list(c["v"]), c["credits"],
+                bytes(c["trade"]), wst, bool(c.get("low")), 0xFF if c.get("goto") is None else c["goto"],
+                c.get("said"))
+        got = (gh, list(gv), gcr, gtr, gst, glow, ggo, gsaid)
+        if what == "scan" and not c.get("goto"):
+            want = (hold, [0, 0], cr, bytes(trade), list(stands), want[5], 0xFF, "HOLD CLEAN")
+        names = ("hold", "v", "credits", "trade", "standing", "low", "next", "said")
+        diff = [(nm, g_, w_) for nm, g_, w_ in zip(names, got, want) if g_ != w_]
+        if nm_hold_diff(diff):
+            diff = [(d[0], [(k, x, y) for k, (x, y) in enumerate(zip(d[1], d[2])) if x != y])
+                    if d[0] == "hold" else d for d in diff]
+        if check(not diff, "%s: %s: %r" % (tag, what, diff)):
+            seen[(what.split()[0], c.get("goto"))] = seen.get((what.split()[0], c.get("goto")), 0) + 1
+        # THE HIDDEN CELL'S SKIPS: ifcargo, takecargo, pinch never see it
+        if hc is not None:
+            s.poke(RUN + K["RRRN_HOLD"], RS.hold_bytes(hold))
+            s.near("st_tcargo")
+            gcg = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+            check(gcg == RS.hold_goods(hold, hc), "%s: ifcargo skips the hidden cell" % tag)
+            s.mu.mem_write(0x500, bytes([0x22, 0, 0]))
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tact")
+            check(RS.hold_of(s.state(RUN + K["RRRN_HOLD"], 2 * RS.CELLS)) == RS.hold_surrender(hold, hc),
+                  "%s: takecargo keeps the hidden cell" % tag)
+            seen["skips"] = seen.get("skips", 0) + 1
+        cnt += 1
+    s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl0])
+    return cnt
+
+
 def requirement(s, lst, rnd):
     """A TALK'S REQUIREMENT (REGULUS-SPEC 20.13, 20.13.1): `has`, `take`,
     `give` and `room` on the guest (st_tconds, st_tact) equal rrtalk's has
@@ -2079,6 +2260,29 @@ def main():
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
             check(docks(ts, random.Random(0x4D0C)) == 300, "the fresh docks' cases")
+            ncon = contraband(ts, random.Random(0xC0DA))
+            sn = CONTRA_SEEN
+            check(ncon == 400 and all(sn.get(k) for k in (("ifcontra", True), ("ifcontra", False),
+                                                          ("ifback", True), ("ifback", False),
+                                                          ("iflot", True), ("iflot", False), "skips"))
+                  and any(k[0] == "backroom" and k[1] == 0x41 for k in sn if isinstance(k, tuple))
+                  and any(k[0] == "backroom" and k[1] is None for k in sn if isinstance(k, tuple))
+                  and any(k[0] == "scan" and k[1] == 0x37 for k in sn if isinstance(k, tuple)),
+                  "(28.11.7) the contraband cases met every op's outcomes: %r" % sorted(map(str, sn)))
+            # RED ARMS (28.11): the back room's sting odds doctored (BR_STING
+            # 200 at every law), the hidden cell's skip in ifcargo/takecargo
+            # off (st_thcz answering never), the back room's cap ignored
+            import harness
+            for nm, pa in (("BR_STING 200", [(tlst.label("stn_brst"), bytes([200] * 4))]),
+                           ("the hidden cell not skipped",
+                            [(tlst.label("st_thcz"), bytes([0x0C, 0x01, 0xC3]))]),    # or al, 1; ret
+                           ("the back room's cap ignored",
+                            [(tlst.label("st_kcap"), bytes([0xB0, 0x63, 0xC3]))])):   # mov al, 99; ret
+                n0 = len(harness._FAILED)
+                contraband(Stn(timg, tlst, "lo", patch=pa), random.Random(0xC0DA), 120)
+                caught = len(harness._FAILED) > n0
+                del harness._FAILED[n0:]
+                check(caught, "RED ARM %s: the doctored image still agrees with rrtalk" % nm)
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)

@@ -44,7 +44,8 @@ st_tbg:
     ret
 
 st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
-%if RRTS_NONE != 0 || RRTS_STN != 1 || RRTS_PILOT != 2  ; speaker (st_tdraw)
+            db RRK_SIDE, RRK_SIDE       ; speaker (28.11.12, 28.12.6: a back room, a settlement)
+%if RRTS_NONE != 0 || RRTS_STN != 1 || RRTS_PILOT != 2 || RRTS_BACK != 3 || RRTS_SETL != 4
 %error "st_ttop: the speakers' order"
 %endif
 %if RRTO_TAKE - RRTO_TAKECR != RRTO_GIVE - RRTO_GIVECR   ; (st_tact: TAKE CR
@@ -151,8 +152,13 @@ st_topen:
     mov [st_tsvn], al
     mov al, [st_tspk]
     and al, 7Fh                 ; (24.6: a station's mission talk, RRTS_ENC)
-    cmp al, RRTS_STN
+    cmp al, RRTS_STN            ; (28.11.12, 28.12.6: its back room, a
+    je .st                      ; settlement - the planet's surface record)
+    cmp al, RRTS_BACK
+    je .st
+    cmp al, RRTS_SETL
     jne .p
+.st:
     mov es, [rr_ctx + RRC_SCENE] ; A STATION: its record, from its POI
     mov al, [st_tsid]
     inc ax
@@ -216,9 +222,9 @@ st_tdraw:
     mov [st_pwide], ah
     xor ah, ah
     mov [st_pind], ax
-    mov bl, [st_tspk]           ; THE TOPIC: the speaker's - past a pilot
-    mov al, RRK_ENC             ; (RRTS_ENC) THE ENCOUNTER'S CHUNK (REGULUS-
-    cmp bl, RRTS_PILOT          ; SPEC 23.14.4, RRSV_TOPIC's RRK_ENC)
+    mov bl, [st_tspk]           ; THE TOPIC: the speaker's - past a
+    mov al, RRK_ENC             ; settlement (RRTS_ENC) THE ENCOUNTER'S CHUNK
+    cmp bl, RRTS_SETL           ; (REGULUS-SPEC 23.14.4, RRSV_TOPIC's RRK_ENC)
     ja .tg
     xor bh, bh
     mov al, [st_ttop + bx]
@@ -1080,8 +1086,10 @@ st_tconds:
     jmp short .l
 .f:
     mov bl, [st_top]
-    mov al, [st_tmwhy]          ; (24.11) canmsn's grey, by its test
-    cmp bl, RRTO_CANMSN
+    mov al, [st_tmwhy]          ; (24.11) canmsn's grey, by its test;
+    cmp bl, RRTO_CANMSN         ; (28.11.7) iflot's
+    je .fx
+    cmp bl, RRTO_IFLOT
     je .fx
     mov al, RRTK_WCARGO         ; has MCARGO: CARGO NOT ABOARD, never NEED
     cmp bl, RRTO_HAS
@@ -1264,6 +1272,12 @@ st_troll:
 ; resource's amount in DX) -> CF=1 it fails. A reserved one passes
 ; (rrtalk.py --check refuses it)
 st_tcond:
+    cmp al, RRTO_IFCONTRA       ; (28.11.7) IFCONTRA, IFLAW, IFBACK, IFLOT
+    jb .c0
+    cmp al, RRTO_IFLOT
+    ja .c0
+    jmp st_tkcond
+.c0:
     cmp al, RRTO_IFCR
     jne .c1
     mov dx, bx                  ; (ifcr v: has CR v)
@@ -1491,6 +1505,8 @@ st_tcgo:
     xor bx, bx
     xor dx, dx                  ; DX = the cells of goods
 .l:
+    call st_thcz                ; (28.11.9) never the hidden cell
+    je .n
     push bx
     mov bl, [es:RRST_RUN + RRRN_HOLD + bx]
     call st_item
@@ -1632,6 +1648,13 @@ st_tact:
 .a9:
     cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
     je st_tlearn
+    cmp al, RRTO_SCAN           ; (28.11.7) SCAN NODE, BACKROOM N S F
+    je .k
+    cmp al, RRTO_BACKROOM
+    jne .k1
+.k:
+    jmp st_tkact
+.k1:
     cmp al, RRTO_SITE           ; (22.14) SITE S W
     je st_tsite
     cmp al, RRTO_MISSION        ; (24.11) the missions' ops
@@ -1806,7 +1829,7 @@ st_tlose:
     call st_tsub
     pop ax
     mov si, st_s_tsub
-    jmp short st_tsayn
+    jmp st_tsayn
 .j:
     cmp bl, RRTK_RJFUEL
     jne .i
@@ -1832,6 +1855,9 @@ st_tlose:
     jnz .no
     push si
     push cx
+    call st_thc                 ; (28.11.9) the hidden cell skipped: what
+    inc al                      ; it holds cannot be lost
+    mov [st_tskh], al
     call st_thave               ; (keeps BX)
     pop cx
     pop si
@@ -1857,6 +1883,7 @@ st_tlose:
     mov dx, ax
     mov al, RRTO_TAKE
     call st_tgood
+    mov byte [st_tskh], 0
     pop ax
     pop si
     jmp short st_tsayn
@@ -2063,6 +2090,10 @@ st_tpinch:
     xor dx, dx
     xor di, di
 .l:
+    xchg bx, di                 ; (28.11.9) never the hidden cell
+    call st_thcz
+    xchg bx, di
+    je .n
     mov bl, [es:RRST_RUN + RRRN_HOLD + di]
     or bl, bl
     jz .n
@@ -2176,6 +2207,10 @@ st_tspkf:
     mov bl, [st_sfac]
     and al, 7Fh
     cmp al, RRTS_STN
+    je .x
+    cmp al, RRTS_BACK           ; (28.11.12, 28.12.6) a back room's, a
+    je .x                       ; settlement's: the record's
+    cmp al, RRTS_SETL
     je .x
     test al, RRTS_PILOT
     mov bl, 0
@@ -2349,6 +2384,17 @@ st_tsword:
 .r:
     ret
 
+; st_tskz - BX = a cell x 2 -> ZF=1 it is the cell [st_tskh] - 1 a take
+; skips (28.11.9: a `lose`, the hidden cell). Keeps all
+st_tskz:
+    push ax
+    mov ax, bx
+    shr ax, 1
+    inc ax
+    cmp al, [st_tskh]
+    pop ax
+    ret
+
 ; st_tgood - (20.13) AL = TAKE or GIVE, BL = an item, DX = units, ES =
 ; STATE. TAKE (rrship.hold_take): a cell at a time, counted by its bare
 ; item (st_tbase: an instance as its armoury entry's, 20.13.1) - the
@@ -2373,6 +2419,8 @@ st_tgood:
     xor bx, bx
 .c:
     cmp byte [es:RRST_RUN + RRRN_HOLD + bx + 1], 0
+    je .cn
+    call st_tskz                ; (28.11.9: a lose's skipped cell)
     je .cn
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
     call st_tbase
@@ -2507,6 +2555,8 @@ st_thave:
     xor di, di
     xor bx, bx
 .l:
+    call st_tskz                ; (28.11.9: a lose's skipped cell)
+    je .n
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
     call st_tbase
     cmp al, cl

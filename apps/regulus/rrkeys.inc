@@ -42,5 +42,9 @@ RRKY_LIVERY     equ 26h         ; L   SETUP's enemy row: the livery
 RRKY_LOG        equ 26h         ; L   a run's MISSIONS log (24.13; L again: back)
 RRKY_ENGAGE     equ 24h         ; J   the system map: engage the choice
 RRKY_YES        equ 15h         ; Y   a question's YES (Enter too; N, Esc: no)
+RRKY_BACK       equ 30h         ; B   the station menu: ASK AROUND / the BACK ROOM
+                                ;     (28.11.11; the lo panel's 14 lines are full)
+RRKY_HIDE       equ RRKY_HELP_2 ; H   the hold, a PRIESTHOLE fitted: the swap
+                                ;     with the hidden cell (28.11.10)
 
 %endif

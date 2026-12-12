@@ -623,6 +623,7 @@ tr_hc       equ tr_sell + 2         ; db the hidden cell (0FFh none)
 tr_spl      equ tr_hc + 1           ; db the settled planet's POI
 tr_want     equ tr_spl + 1          ; db the good it wants (0FFh none)
 tr_rsr      equ tr_want + 1         ; db tr_eff's restock
-nv_sfac     equ tr_rsr + 1          ; db (28.11.6) the docking scan's faction
+tr_ceff     equ tr_rsr + 1          ; db tr_xcon's record's effective net
+nv_sfac     equ tr_ceff + 1         ; db (28.11.6) the docking scan's faction
 SC_BSS      equ nv_sfac + 1 - rr_image_end
     RR_MODULE_END SC_BSS

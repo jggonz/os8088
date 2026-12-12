@@ -278,7 +278,7 @@ def block_bad(bt, blk_kb, need_of, store, ck):
             bad.append("machine %d: the home past the block" % rid)
         if vcap < need_of[vid] or wcap < need_of[rid] or hcap < ck[letter]:
             bad.append("machine %d: a capacity under its need" % rid)
-        if hcap != min(0xFFFF, (blk_kb * 64 - h) * 16):
+        if hcap != min(0xFFFF, (blk_kb * 64 - h) * 16):   # (the home's bytes, to the block's end)
             bad.append("machine %d: the home's bytes are not to the block's "
                        "end" % rid)
         top = max(top, h + para(ck[letter]))
@@ -287,12 +287,12 @@ def block_bad(bt, blk_kb, need_of, store, ck):
     # least's too - holds a whole segment (0FFFFh bytes), and no KB more
     base = -(-top // 64)
     homes = [r[4] for r in bt if r[0] in r3]
-    runx = max(0, -(-max([h * 16 + 0xFFFF for h in homes] or [0]) // 1024) - base)
+    runx = max(0, -(-max([h * 16 + rrbudget.RUNRAM_TARGET for h in homes] or [0]) // 1024) - base)
     if blk_kb != base + runx:
         bad.append("the block is %d KB and the largest machine needs %d "
                    "paragraphs, the run's headroom %d KB" % (blk_kb, top, runx))
-    if homes and min((blk_kb * 64 - h) * 16 for h in homes) < 0xFFFF:
-        bad.append("a home short of one segment (23.14.1)")
+    if homes and min((blk_kb * 64 - h) * 16 for h in homes) < rrbudget.RUNRAM_TARGET:
+        bad.append("a home short of THE RUN'S RAM's target (23.14.1)")
     return bad
 
 
@@ -969,10 +969,10 @@ def main():
         check(rc != 0 and "launch claim" in out, "rrbudget refuses a launch "
               "claim over the ceiling (rc %d)" % rc,
               "a gate that passes this would let it ship:\n" + out)
-        # STN grown 16KB: the spine's slot table is stale
+        # STN grown 8KB: the spine's slot table is stale
         nav = [pth for pth in mods if open(pth, "rb").read()[4]
                == K["RRM_STN"]][0]
-        nb = bytearray(open(nav, "rb").read()) + bytes(16384)
+        nb = bytearray(open(nav, "rb").read()) + bytes(8192)   # (8KB: 16 passed the 64KB image word at C1)
         struct.pack_into("<H", nb, 8, len(nb))
         p2 = os.path.join(tmp, os.path.basename(nav))
         open(p2, "wb").write(nb)

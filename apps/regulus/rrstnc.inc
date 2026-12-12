@@ -733,6 +733,7 @@ st_d16:                         ; AX -> the same
 st_srec:
     mov word [st_lvl], 100
     mov byte [st_tnk], 0        ; (F2) not the tanker
+    mov byte [st_surf], 0       ; (28.12.5) not a settled planet
     mov byte [st_yard], 0       ; (no station, no yard: 19.18.12)
     cmp byte [st_scr], 0
     jne .stn
@@ -786,6 +787,15 @@ st_srec:
     mov ah, [es:bx + 5]
     cmp ah, STN_NKSTATION
     je .p
+    cmp ah, STN_NKPLANET        ; (28.12.5) A PLANET: a landing's - its
+    jne .gt                     ; SURFACE RECORD (rrship.surface_rec)
+    mov byte [st_surf], 1
+    mov byte [st_skind], 0      ; (a ROCK a CAMP, a WORLD a COLONY)
+    cmp word [es:bx + 6], SF_RWORLD
+    jb .p
+    inc byte [st_skind]
+    jmp short .p
+.gt:
     cmp ah, STN_NKGATE          ; (17.12.7) a GATE speaks too: the gate
     jne .none                   ; controller's talk
 .p:
@@ -969,6 +979,15 @@ st_srec:
     mov [st_yard], al
     mov byte [st_rsvc], STN_NNTKSVC
 .m1:
+    cmp byte [st_surf], 0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
+    je .m2                      ; no stock but the trade goods, no fuel, no
+    xor al, al                  ; yard
+    mov [st_stkn], al
+    mov [st_jamt], al
+    mov [st_jrem], al
+    mov [st_yard], al
+    mov byte [st_rsvc], RRSS_REPAIR | RRSS_REARM | RRSS_REFUEL | RRSS_JFUEL | RRSS_OUTFIT
+.m2:
     mov al, [st_rsvc]
     or [st_lsvc], al
     mov al, [st_tier]
@@ -976,6 +995,8 @@ st_srec:
     mov si, ax
     mov al, [stn_level + si]
     mov [st_lvl], ax
+    cmp byte [st_surf], 0       ; (28.12.3: a settlement's level is the
+    jne .units                  ; system's - no faction's standing)
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .units                   ; (24.10, M4R) STANDING in a run: the level
     mov bl, [st_sfac]           ; x (16 - s) / 16, s the station's faction's

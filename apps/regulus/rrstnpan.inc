@@ -871,6 +871,18 @@ st_pgood:
     call st_trgi                ; (MADE HERE ... WANTED: the words after
     jc .l2a                     ; the first STN_NGDESC items'); else what it
     mov bl, [st_tr + si]        ; is (the first STN_NGDESC items')
+    cmp byte [st_surf], 0       ; (28.12.6) a settlement's PRODUCES: GROWN
+    je .l2c                     ; HERE (a colony's), DUG HERE (a camp's)
+    cmp bl, 1
+    jne .l2c
+    mov si, st_s_kdug
+    cmp byte [st_skind], 0
+    je .l2d
+    mov si, st_s_kgrw
+.l2d:
+    call st_dcat
+    jmp st_pl0
+.l2c:
     add bl, STN_NGDESC
     jmp short .l2b
 .l2a:

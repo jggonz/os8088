@@ -25,13 +25,15 @@
 ;              station, - bought from it): the record moved and stamped
 ;   2 tr_xsale AL = the POI, AH = the good's index, CL = units, BX = the
 ;              level -> AX = what they fetch, CL = the units it takes of them
-;   3 tr_xcon  (28.11.5, C1) AL = a faction (the scanner's; 0 none), DI = a
-;              buffer of TRC_SIZE in the caller's segment -> THE FIND (its
+;   3 tr_xcon  (28.11.5, C1) AL = a faction (the scanner's; 0 none), AH = a
+;              good's index (0FFh none), DL = a POI, DI = a buffer of 16
+;              bytes in the caller's segment -> THE FIND (its
 ;              hidden cell the ship's PRIESTHOLE's, skipped) and HERE's law
 ;              and back rooms: dd the cells found (bit c), dw the units, dw
 ;              the fine, db the LAW, db the back rooms (bit k), db the
 ;              stations (0..3), 3 db their POIs (k order), db the hidden
-;              cell (0FFh none)
+;              cell (0FFh none), db the (POI, good)'s record's effective
+;              net (a back room's need)
 ; (28.12.3, C1) A POI | 80h in rows 0-2 is a SETTLED PLANET's: its SURFACE
 ; MARKET (rrship.here_surface) - the node's PRODUCES it may sell, the one
 ; good it wants - its records keyed by the planet's POI.
@@ -83,12 +85,26 @@ tr_xmkt:
 tr_xcon:
     push di
     push ax
+    push dx
     call tr_here
     call tr_hcell
     mov ah, al
+    pop dx
     pop bx
+    push bx
+    push dx
     mov al, bl
     call tr_cfind
+    pop dx
+    pop ax
+    mov byte [tr_ceff], 0       ; THE RECORD of (POI DL, good AH): its
+    cmp ah, 0FFh                ; effective net (a back room's NEED: its
+    je .nr                      ; renew, no restock)
+    mov [tr_gi], ah
+    xor ah, ah
+    call tr_eff
+    mov [tr_ceff], al
+.nr:
     pop di
     push es
     mov es, [tr_cds]
@@ -104,6 +120,8 @@ tr_xcon:
     movsw
     movsw
     mov al, [tr_hc]
+    stosb
+    mov al, [tr_ceff]
     stosb
     pop es
     ret
@@ -311,7 +329,17 @@ tr_xdeal:
     shl bx, 1
     shl bx, 1
     shl bx, 1
-    mov al, [tr_out + bx + 3]   ; the effective net
+    mov bl, [tr_out + bx]       ; THE EFFECTIVE NET (tr_eff: a back room's
+    mov ah, [tr_rst + bx]       ; banned good's too, which the market leaves
+    test al, 80h                ; 0), the role's restock - a settled
+    jz .rr                      ; planet's TR_SFRS
+    mov ah, TR_SFRS
+.rr:
+    push cx
+    push dx
+    call tr_eff
+    pop dx
+    pop cx
     cbw
     add ax, cx
     cmp ax, 127

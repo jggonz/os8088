@@ -369,4 +369,22 @@ st_tr       equ st_trfp + 4     ; STN_NTRG x 8: each trade good's role, stock
                                 ;   left, units it takes, net, ask, bid
 st_dnote    equ st_tr + STN_NTRG * 8 ; db (20.16.3) 1: the foot shows the
                                 ;   dock's NOTE (st_s_tlrn) until a key
-ST_BSS      equ st_dnote + 1 - rr_image_end ; (STN's bss)
+; (28.11, 28.12, C1) CONTRABAND (rrstnk.inc) and THE SURFACE RECORD
+st_tcon     equ st_dnote + 1    ; 16: SCR's find (tr_xcon, st_tfind)
+st_surf     equ st_tcon + 16    ; db 1: the record is a SETTLED PLANET's
+st_kN0      equ st_surf + 1     ; db a backroom's / iflot's N
+st_kn       equ st_kN0 + 1      ; db the lot's least units
+st_kfm      equ st_kn + 1       ; db the faction's bit
+st_klc      equ st_kfm + 1      ; db the lot's cell
+st_kit      equ st_klc + 1      ; dw its item, units (a scan's last cell)
+st_kneed    equ st_kit + 2      ; db the record's need
+st_ku       equ st_kneed + 1    ; db the lot's units
+st_kt       equ st_ku + 1       ; db the draw
+st_kfp      equ st_kt + 1       ; db a flush's points
+st_kgo      equ st_kfp + 1      ; db the node found / STING
+st_kfl      equ st_kgo + 1      ; db FLUSH
+st_kcr      equ st_kfl + 1      ; dw the sale's credits
+st_tskh     equ st_kcr + 2      ; db (28.11.9) the cell a take skips + 1 (0 none)
+st_skind    equ st_tskh + 1     ; db (28.12.6) a settlement's kind: 0 CAMP, 1 COLONY
+st_kmk      equ st_skind + 1    ; db (28.11.10) a cell's count's first column
+ST_BSS      equ st_kmk + 1 - rr_image_end ; (STN's bss)

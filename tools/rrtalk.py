@@ -2284,6 +2284,9 @@ def emit_inc(talks=None):
          "RRTK_WTAKEN equ %d" % REASONS.index(MSN_GREYS[0x0F]),    # greys, and has
          "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
          "RRTK_WCARGO equ %d" % REASONS.index(MCARGO_WHY),
+         "RRTK_WLOT1 equ %d" % REASONS.index(REASON["iflot"]),   # (28.11.7) iflot's
+         "RRTK_WLOTN equ %d" % REASONS.index(LOT_GREYS[0]),      # three greys
+         "RRTK_WNOBUY equ %d" % REASONS.index(LOT_GREYS[1]),
          "RRTK_VFIT equ %d" % V_FIT,            # (20.13.1) an amount's INSTALL mode
          "RRTK_VSWP equ %d" % V_SWEEP,          # (20.13.1, 24.7) a room's SWEEP mark
          "RRTK_UITEM equ %d" % U_ITEM,          # (20.14) a utility's item: its id + this

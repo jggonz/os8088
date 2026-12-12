@@ -2109,7 +2109,9 @@ NDIR_ROW = 12       # NAV's generated DIRECTORY (rrencdir.inc): dw the set's off
                     # the pack's bits 0-15, db 16-23, db its id, dw bytes, dw the
                     # CHARGE, db tiers, db factions, db weight, db flags
 RAM_BASE = 16       # RRSV_RUNRAM's DI: THE RUN'S RAM past the lender's head
-RUN_BUDGET = 0xFFFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11):
+RUN_BUDGET = 0xEFFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11;
+                    # 4KB under the segment since wave C1, 2026-12-12 - rrbudget's
+                    # RUNRAM_TARGET):
                     # the block grows until the least machine's home is a whole
                     # segment (rrbudget.RUNRAM_TARGET), so RR_RUNRAM_LEAST is this
                     # CONSTANT; folded into ENC_PKEY (23.19.10) - the roll spends it,

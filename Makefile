@@ -24018,7 +24018,7 @@ $(BUILD)/rrscr.bin: apps/regulus/rrkeys.inc apps/regulus/rrtrade.inc apps/regulu
 # the talks (TLK, slot M5, RR_ABI 117-145) and the station core (STC, slot M6,
 # RR_ABI 124-145) are STN's source again - one module, one copy of the core,
 # its tables and its bss
-$(BUILD)/rrstn.bin: apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstnb.inc apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+$(BUILD)/rrstn.bin: apps/regulus/rrstnk.inc apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstnb.inc apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
 $(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrship.py stn $(RRGEN)

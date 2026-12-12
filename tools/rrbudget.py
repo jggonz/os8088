@@ -345,7 +345,14 @@ def block(lay, k, gen):
 # figure that moves with every module's size (rrenc.RUN_BUDGET is the same
 # number, folded into the content key, 23.19.10). A larger home is no use: it
 # is addressed from one segment, its capacity capped at 0FFFFh (btab)
-RUNRAM_TARGET = 0xFFFF
+RUNRAM_TARGET = 0xFFFF - 4 * 1024  # (the coordinator, 2026-12-12, by the owner's
+                                # standing rule - the run's RAM gets "whatever
+                                # RAM we have left up to the limit after
+                                # everything else", 64KB its CAP, not a floor:
+                                # wave C1's contraband and surface markets took
+                                # the last 4KB - the SIDE topic 3.6KB packed, NAV
+                                # 34 -> 35, SCR 32 -> 33, STN 59 -> 61 KB; the
+                                # coming size pass gives it back)
 RUNRAM_HEAD = 16                # RRCK_LHEAD: the lender's head, not the run's
 
 
@@ -362,7 +369,7 @@ def runx(kb, rows):
 def runram_least(kb, rows):
     """RRSV_RUNRAM's BX: the least machine's bytes of THE RUN'S RAM past the
     lender's head (RRCK_LHEAD 16) - every card loads the same sets (23.14.1)"""
-    return min(min(0xFFFF, (kb * 64 - pcs[-1][1]) * 16)
+    return min(min(RUNRAM_TARGET, (kb * 64 - pcs[-1][1]) * 16)
                for _l, _i, pcs, _a in rows) - RUNRAM_HEAD
 
 

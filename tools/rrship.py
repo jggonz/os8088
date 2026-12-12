@@ -5741,7 +5741,7 @@ def emit_stn(outdir):
                     ('ODOUT', STN_NUM['odds_outfit']), ('ODMKT', STN_NUM['odds_market']),
                     ('VARY', STN_NUM['vary']), ('SELL', STN_NUM['sell']), ('GOODS', STN_NUM['goods']),
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0), ('SCALLY', F_SCALLY),
-                    ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION), ('KGATE', N_.K_GATE),
+                    ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION), ('KGATE', N_.K_GATE), ('KPLANET', N_.K_PLANET),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
                     ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER),
                     ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),
@@ -5760,6 +5760,27 @@ def emit_stn(outdir):
     # (19.18.16) THE FIVE GOODS MORE: items STN_IG2.., where each is made and
     # wanted (g2_bits), the bias - the tables STN's alone (st_g2s), in W
     L += ['STN_NMGOODS equ %d' % len(DRAW_GOODS), 'STN_NTRG equ %d' % len(TRADE_GOODS), 'STN_NTRROW equ 17']
+    # (28.11, C1) CONTRABAND in STN: the back room's numbers (its sale, its
+    # sting, its cap), the hidden cell by class, the contraband goods'
+    # wanters (a faction mask, by good from STN_ICON0), the fine's % by law
+    B_ = BACKROOM
+    assert list(CONTRA_ITEMS) == list(range(CONTRA_ITEMS[0], CONTRA_ITEMS[0] + len(CONTRA_ITEMS)))
+    L += ['STN_NICON0 equ %d' % CONTRA_ITEMS[0], 'STN_NICONN equ %d' % len(CONTRA_ITEMS),
+          'STN_NGICON0 equ %d' % TRADE_GOODS.index(CONTRA_ITEMS[0]),
+          'STN_NBRPAY equ %d' % B_['br_pay'], 'STN_NBRFALL equ %d' % B_['br_fall'],
+          'STN_NBRFLOOR equ %d' % B_['br_floor'], 'STN_NBRWANT equ %d' % B_['br_want'],
+          'STN_NBRCAP equ %d' % B_['br_cap'], 'STN_NBRLOT equ %d' % B_['br_lot'],
+          'STN_NSTMIN equ %d' % B_['sting_min'], 'STN_NSTMAX equ %d' % B_['sting_max'],
+          'STN_NBRFL equ %d' % B_['br_flush'], 'STN_NFLPCT equ %d' % B_['flush_pct'],
+          'STN_NSCFLOOR equ %d' % SCAN_FLOOR, 'STN_NUPRH equ %d' % U_PRIESTHOLE,
+          'STN_NTRCON equ 3', 'STN_NTRC equ 16']
+    L.append('%macro STN_KTABLES 0')
+    L.append('stn_hid: db %s' % ', '.join(str(hidden_cell(k)) for k in range(8)))
+    L.append('stn_brst: db %s' % ', '.join(str(x) for x in B_['br_sting']))
+    L.append('stn_fine: db %s' % ', '.join(str(B_['fine_pct'][max(l, 1)]) for l in range(4)))
+    L.append('stn_srep: db %s' % ', '.join(str(B_['scan_rep'][max(l, 1)] & 255) for l in range(4)))
+    L.append('stn_brw: db %s' % ', '.join(str(sum(1 << f for f in CONTRA[it]['wants'])) for it in CONTRA_ITEMS))
+    L.append('%endmacro')
     # OUTFIT (19.18.5): the upgrades' words, the stats each weapon takes
     for nm, val in (('UPG', STN_NUM['upg']), ('SWPCT', STN_NUM['swap_pct']), ('SWMIN', STN_NUM['swap_min']),
                     ('UPMAX', 12), ('FOCUS', UP_FOCUS), ('FOCUSCAP', UP_CAP[UP_FOCUS]),

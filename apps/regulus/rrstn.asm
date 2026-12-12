@@ -63,6 +63,7 @@ ST_VER      equ 0x0100
                                 ;   EXPORTS' jump table, RRC_LSTN - 12.7.13.1)
     RR_VERBS_END
 %include "rrstnce.inc"          ; the station core's equates
+%include "rrsurft.inc"          ; (28.12) the planets' classes (SF_RWORLD)
 %define STN_HASWORDS            ; (the class records' outline words)
 ; THE TABLES the station core reads (THE FRONT of REGULUS-SPEC 19.13.3 until
 ; RR_ABI 146, laid at one offset in STN, TLK and STC; plain STN data now,
@@ -387,6 +388,79 @@ st_mboard:
     mov dl, RRPG_STATE
     jmp st_pgask
 
+; st_mback - (28.11.3, 28.11.11) B at the station menu: at a station in a
+; run whose faction bans something (rrtk_fbak names its back-room talk)
+; ASK AROUND while the node's back rooms are not known (RRIN_BACK clear) -
+; the talk's ASK node; known, THE BACK ROOM when the station has one and it
+; is not lying low - one of its three GREETs by the station's hash, mix(seed,
+; poi + 1) >> 8 mod 3 - else the foot says why (BACK ROOM: LYING LOW, NO
+; BACK ROOM). Speaker RRTS_BACK, the way back the station
+st_mback:
+    cmp byte [st_tnk], 0
+    jne .x
+    cmp byte [st_surf], 0
+    jne .x
+    mov al, [st_spoi]
+    cmp al, STN_NNOPOI
+    je .x
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov bl, [st_sfac]
+    and bx, 7
+    mov al, [rrtk_fbak + bx]
+    cmp al, RRTK_END
+    je .x
+    mov [st_kgo], al
+    mov bl, [es:RRST_RUN + RRRN_NODE]
+    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BACK
+    jz .op                      ; (not known: ASK AROUND)
+    mov byte [st_tspk], RRTS_STN    ; (the find for the station: its back room)
+    mov al, [st_spoi]
+    mov [st_tsid], al
+    call st_tfspk
+    call st_kback
+    jc .no
+    mov al, [st_spoi]           ; a GREET by the hash
+    xor ah, ah
+    inc ax
+    mov dx, 40503
+    mul dx
+    xor ax, [es:RRST_SYS + 10]
+    mov cx, 3
+.h:
+    mov dx, 25173
+    mul dx
+    add ax, 13849
+    loop .h
+    mov al, ah
+    xor ah, ah
+    mov cl, 3
+    div cl
+    add ah, RRTK_BGREET
+    add [st_kgo], ah
+.op:
+    mov al, [st_kgo]
+    mov ah, RRTS_BACK
+    xor dx, dx
+    mov ch, 2
+    jmp st_mboard.op
+.no:
+    mov di, st_s_tlrn           ; why not: BACK ROOM: LYING LOW / NO BACK ROOM
+    mov si, st_s_kbr
+    call st_tsword.cp
+    mov si, st_s_klow
+    call st_kback.has
+    jnc .w
+    mov si, st_s_knone
+.w:
+    call st_tsword.cp
+    mov byte [di], 0
+    mov byte [st_dnote], 1
+    jmp st_foot
+.x:
+    ret
+
 ; st_mbar - (24.10, M4R) DOCKING REFUSED: a station in a run (not the
 ; tanker) whose faction (1..6) stands at MS_REPBAR or under opens HAILS'
 ; BARRED talk in place of the menu, {0} the FINE (MS_FINE x (tier + 1)),
@@ -506,7 +580,7 @@ st_trstk:
     jne .x
     test byte [st_rsvc], RRSS_MARKET
     jnz .x
-    mov al, [st_spoi]
+    call st_tpoi
     mov bx, [st_lvl]
     mov di, st_tr
     xor si, si                  ; (row 0)
@@ -567,9 +641,11 @@ st_trstk:
 ; tr_xsale: rrtrade.inc), far through RRC_LSCR, ES = STATE. Keeps BP
 st_trcall:
     push ax
+    push dx                     ; (28.11: row 3's DL)
     mov ax, si
     mov si, STN_NTRROW
     mul si
+    pop dx
     add ax, [rr_ctx + RRC_LSCR]
     mov [st_trfp], ax
     mov ax, [rr_ctx + RRC_LSCR + 2]
@@ -581,6 +657,16 @@ st_trcall:
     call far [st_trfp]
     pop es
     pop bp
+    ret
+
+; st_tpoi - -> AL the record's POI for SCR's engine: a settled planet's |
+; 80h (28.12.3: its SURFACE MARKET). Keeps all but AL
+st_tpoi:
+    mov al, [st_spoi]
+    cmp byte [st_surf], 0
+    je .x
+    or al, 80h
+.x:
     ret
 
 ; st_trgi - AL = an item -> CF=0 BX its index among the trade goods (st_tr's
@@ -614,7 +700,7 @@ st_trdeal:
     call st_trgi
     jc .x
     mov ah, bl
-    mov al, [st_spoi]
+    call st_tpoi
     mov si, 1
     call st_trcall
     call st_trstk
@@ -777,6 +863,7 @@ st_dock:
     jne .d1                     ; cleared, a debt collected (st_tdock)
     call st_tdock
 .d1:
+    call st_knote               ; (28.11.6, 28.12.6) the landing's, the scan's
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
     mov [es:RRST_RUN + RRRN_DOCK], al
@@ -786,6 +873,37 @@ st_dock:
     mov al, [es:RRST_RUN + RRRN_NODE] ; home, a CONTINUE's - hails no more
     call sr_make
     or byte [es:di], RRFS_GREET
+.x:
+    ret
+
+; st_knote - (28.11.6, 28.12.6) THE DOCK'S NOTE, unless a DEBT's is up
+; (st_tdock's): a settlement LANDED: <NAME>; a docking scan that found
+; nothing HOLD SCANNED: CLEAN (SCR's RRSQ_SCAN) - the link's RRSL_SREQ
+; taken. ES = STATE, kept
+st_knote:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_SREQ]
+    pop es
+    cmp byte [st_dnote], 0
+    jne .x
+    mov di, st_s_tlrn
+    mov si, st_s_kland
+    cmp byte [st_surf], 0
+    jne .l
+    test al, RRSQ_SCAN
+    jz .x
+    mov si, st_s_kscn
+    call st_tsword.cp
+    jmp short .n
+.l:
+    call st_tsword.cp
+    mov si, st_sname + 1
+    call st_tsword.cp
+.n:
+    mov byte [di], 0
+    mov byte [st_dnote], 1
 .x:
     ret
 
@@ -904,8 +1022,10 @@ st_leave:
     pop ds
 .ln:
     mov al, [st_spoi]           ; THE LAUNCH: from the station STN opened on
-    cmp al, STN_NNOPOI
-    je .nl
+    cmp al, STN_NNOPOI          ; (28.12.5: LIFT OFF - the flight beside the
+    je .nl                      ; planet, as it was, no launch)
+    cmp byte [st_surf], 0
+    jne .nl
     inc ax
     mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_LAUNCH], al
@@ -1214,6 +1334,13 @@ st_qclamp:
 st_kinv:
     cmp al, 27
     je .cl
+    cmp ah, RRKY_HIDE           ; (28.11.10) H, the HOLD tab, a PRIESTHOLE
+    jne .nw                     ; flying: THE SWAP with the hidden cell
+    cmp byte [st_tab], 0
+    jne .nw
+    call st_kswap
+    jnc .x
+.nw:
     cmp ah, RRKY_HELP_2          ; H (F1): the tutorial, back to the hold
     jne .nh
     mov ax, 1 << 8 | PGK_HELP
@@ -1275,6 +1402,47 @@ st_kinv:
     jmp st_slmove
 .cl:
     jmp st_close
+.x:
+    ret
+
+; st_kswap - (28.11.10) THE SWAP: the cursor's cell and the hidden cell
+; exchange contents, whole (either may be empty; the hidden cell itself,
+; or a breached one, does nothing) - the two cells and the detail line
+; drawn again. CF=1 no PRIESTHOLE flies (H is the tutorial's). Mass is
+; unchanged: no RRSL_PSTAT
+st_kswap:
+    mov es, [rr_ctx + RRC_STATE]
+    call st_thc
+    cmp al, 0FFh
+    stc
+    je .x
+    mov ah, [st_cur]
+    cmp al, ah
+    je .ok
+    mov bl, al
+    call st_brk
+    jc .ok
+    mov bl, ah
+    call st_brk
+    jc .ok
+    push ax
+    xor bh, bh
+    mov bl, al
+    shl bx, 1
+    mov si, bx
+    mov bl, ah
+    shl bx, 1
+    mov dx, [es:RRST_RUN + RRRN_HOLD + bx]
+    xchg dx, [es:RRST_RUN + RRRN_HOLD + si]
+    mov [es:RRST_RUN + RRRN_HOLD + bx], dx
+    pop ax
+    call st_cell                ; (AL the hidden cell)
+    mov al, [st_cur]
+    call st_cell
+    call st_detail
+    call st_copyall
+.ok:
+    clc
 .x:
     ret
 
@@ -1501,7 +1669,11 @@ st_kstn:
     je .pg
     mov ah, PGK_TALK            ; (the run's backstory)
     cmp al, RRKY_TALK
+    je .pg
+    cmp al, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
     jne .np
+    pop ax
+    jmp st_mback
 .pg:
     pop bx
     mov al, ah
@@ -2326,6 +2498,12 @@ st_m:                           ; AL = the entry: greyed when it is not live
     xor bh, bh
     shl bx, 1
     mov dx, [st_mnames + bx]
+    cmp al, M_LEAVE             ; (28.12.6) a settlement's LEAVE: LIFT OFF
+    jne .lb
+    cmp byte [st_surf], 0
+    je .lb
+    mov dx, st_s_klift
+.lb:
     mov [st_lab], dx
     push ax
     call st_ent
@@ -5472,7 +5650,7 @@ st_sval:
 .tq:
     push cx
     mov ah, bl
-    mov al, [st_spoi]
+    call st_tpoi
     mov bx, [st_lvl]
     mov si, 2
     call st_trcall
@@ -5480,6 +5658,8 @@ st_sval:
     xor dx, dx
     jmp short .sum
 .ord:
+    cmp byte [st_surf], 0       ; (28.12.3) a settlement buys its one good
+    jne .no                     ; alone: THEY DON'T WANT IT
     mov bl, al                  ; (st_trgi's BX: the item again)
     mov al, ah                  ; its QUANTITY (19.18.15: 1..the stack) at
     xor ah, ah                  ; what THIS station pays a unit
@@ -5689,9 +5869,16 @@ st_title:
     call st_tat
     cmp byte [st_scr], 0        ; a RECYCLING YARD says so (19.18.12)
     je .ty
-    cmp byte [st_yard], 0
-    je .ty
     mov si, st_s_recy
+    cmp byte [st_yard], 0
+    jne .tw
+    mov si, st_s_kcmp           ; (28.12.6) a settlement: <NAME> MINING CAMP,
+    cmp byte [st_surf], 0       ; <NAME> LANDING FIELD
+    je .ty
+    cmp byte [st_skind], 0
+    je .tw
+    mov si, st_s_kfld
+.tw:
     mov al, AT_LAB
     call st_tat
 .ty:
@@ -6026,11 +6213,25 @@ st_dsell:
     mov al, [st_t3]             ; bid), else held to the units it takes
     call st_trgi
     pop ax
-    jc .o
+    jc .ns
     cmp word [st_tr + si + 6], 0
     mov ah, [st_tr + si + 2]
+    jne .bd
+    mov bl, [st_tr + si]
+    mov si, st_s_knwnt          ; (28.12.6) a settlement: THEY DON'T WANT IT
+    cmp byte [st_surf], 0
+    jne st_dcat
     mov si, st_s_nbuy
-    je st_dcat
+    or bl, bl                   ; (28.11.11) no role at a market: contraband
+    jnz st_dcat                 ; the station's faction bans - BANNED HERE
+    mov si, st_s_kban
+    jmp st_dcat
+.ns:
+    mov si, st_s_knwnt          ; (28.12.6: a settlement buys its one good)
+    cmp byte [st_surf], 0
+    jne st_dcat
+    jmp short .o
+.bd:
     cmp al, ah
     jbe .o
     mov [st_t3 + 1], ah
@@ -6057,7 +6258,7 @@ st_dsval:                       ; ...SELL's: what this station pays for it
     call st_trgi                ; of the units' bids)
     jc .o
     mov ah, bl
-    mov al, [st_spoi]
+    call st_tpoi
     mov bx, [st_lvl]
     mov cl, [st_t3 + 1]
     mov si, 2
@@ -8118,18 +8319,32 @@ st_cell:
     jb .hr
     mov si, st_s_dmg
     call .t1
-    jmp short .cur
+    jmp .cur
 .nb:
     or al, al
     jnz .it
-    mov byte [st_ink], R_LAB    ; empty: a dash
-    mov si, st_s_dash
+    mov byte [st_ink], R_LAB    ; empty: a dash - (28.11.10) the hidden
+    mov si, st_s_dash           ; cell HID
+    call .hid
+    jne .e1
+    mov si, st_s_khid
+.e1:
     call .t1
     jmp short .cur
 .it:
     mov bl, al
     mov [st_t3], ax
     call st_item
+    mov byte [st_kmk], ' '      ; (28.11.10) CONTRABAND a faction holding
+    call st_kfmsk               ; this system bans (docked: the station's
+    and al, [si + 17]           ; too): '*' in the count's first column
+    jz .i0
+    cmp bl, STN_NICON0
+    jb .i0
+    cmp bl, STN_NICON0 + STN_NICONN
+    jae .i0
+    mov byte [st_kmk], '*'
+.i0:
     test byte [si + 15], ITF_MISSION
     jz .i1
     mov byte [st_ink], R_MSN
@@ -8158,6 +8373,8 @@ st_cell:
     jmp short .i2
 .i3:
     mov byte [st_vb + 3], 0
+    mov al, [st_kmk]
+    mov [st_vb], al
     mov si, st_vb
 .t2x:
     call .t2
@@ -8232,6 +8449,13 @@ st_cell:
     pop word [st_ink]
     pop word [st_bss]
     pop word [st_by]
+    ret
+.hid:                           ; ZF=1: [st_ccell] the hidden cell (28.11.10)
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    call st_thc
+    pop es
+    cmp al, [st_ccell]
     ret
 .t1:                            ; SI: three characters on the first line
     mov ax, [st_bh]
@@ -8441,6 +8665,20 @@ st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
 st_s_nbuy:  db 'NOT BUYING', 0  ; (28.5: a trade good it takes no more of)
+st_s_kban:  db 'BANNED HERE', 0 ; (28.11.11: contraband its faction bans)
+st_s_kcmp:  db ' MINING CAMP', 0    ; (28.12.6) A SETTLEMENT'S WORDS: the head,
+st_s_kfld:  db ' LANDING FIELD', 0  ; LEAVE, the role word (a CAMP's, a
+st_s_klift: db 'LIFT OFF', 0        ; COLONY's), the dock's notes
+st_s_kdug:  db 'DUG HERE', 0
+st_s_kgrw:  db 'GROWN HERE', 0
+st_s_kland: db 'LANDED: ', 0
+st_s_kscn:  db 'HOLD SCANNED: CLEAN', 0
+st_s_kbr:   db 'BACK ROOM: ', 0
+st_s_khid:  db 'HID', 0
+st_s_klow:  db 'LYING LOW', 0
+st_s_knone: db 'NONE', 0
+RRTK_SIDETAB                    ; (28.11.12: a faction's back room's ASK)
+st_s_knwnt: db "THEY DON'T WANT IT", 0  ; (28.12.6: a settlement's)
 st_s_finv:  db 'ENTER:INFO E:EJECT', 0     ; (19.12.2: D is gone, Enter's
 st_s_fpar:  db 'ENTER:INFO '                ; the popup's - and on SELL's
 st_s_ftab:  db 'TAB I:OUT', 0               ; grid its own Enter sells)
@@ -8550,6 +8788,7 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define MS_RAM                  ; names)
 %include "rrmsnc.inc"
 %include "rrtalk.inc"
+%include "rrstnk.inc"           ; (28.11, C1) contraband: the hidden cell, the six ops
 
 ; THE STATION CORE (REGULUS-SPEC 19.13.3; STC, slot M6, RR_ABI 124-145: one
 ; copy STN and TLK far-called): the view's drawing, the items, the hold and
