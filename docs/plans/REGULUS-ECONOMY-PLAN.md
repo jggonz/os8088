@@ -359,6 +359,11 @@ binding question).
       PRODUCES first; REGULUS-SPEC 28.16); the detail panel's `MADE HERE`
       / `FROM NEARBY` / `TRADED` / `WANTED` (C1, 28.14). Not yet: `WANTED`
       / `BACK ROOM` words on PAYS, `BETTER AT <node> <bid>`.
+- [x] THE ROLES BY DISTANCE (the owner's redesign, 2026-12-12; REGULUS-SPEC
+      28.17): MADE HERE / MADE NEARBY (a station beside a settlement) /
+      TRADED (a lane away included) / WANTED / NEEDED (no backward
+      neighbour makes it: bid 150 falling to 105); `run_mnear`; RR_ABI
+      176, REGULUS.SAV v18; `tradecheck`'s haul table and holding trader.
 - [ ] The final rebalance across A, B and C: the knobs edited, the three
       host checks green, the numbers reported to the owner.
 - **Contraband (28.11), the words and the content:**

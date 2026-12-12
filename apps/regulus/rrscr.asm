@@ -617,8 +617,8 @@ tr_lvl      equ tr_cds + 2          ; dw the station's price level
 tr_seed     equ tr_lvl + 2          ; dw its seed
 tr_sum      equ tr_seed + 2         ; dw a sale's sum
 tr_legal    equ tr_sum + 2          ; dw x 4: the goods HERE may sell openly,
-tr_prod     equ tr_legal + 2        ; PRODUCES, RESELLS, DEMANDS (bits of the
-tr_res      equ tr_prod + 2         ; thirteen)
+tr_prod     equ tr_legal + 2        ; PRODUCES, MADE NEARBY's goods (28.17),
+tr_res      equ tr_prod + 2         ; DEMANDS (bits of the thirteen)
 tr_dem      equ tr_res + 2
 tr_sseed    equ tr_dem + 2          ; 3 dw: the stations' seeds
 tr_smkt     equ tr_sseed + 6        ; db the stations with a market (bit k),
@@ -649,8 +649,9 @@ tr_cfu      equ tr_cfc + 4          ; dw the units, dw the fine, dd the VALUE
 tr_cff      equ tr_cfu + 2          ; summed - contiguous (cleared as one)
 tr_csum     equ tr_cff + 2
 tr_cbm      equ tr_csum + 4         ; dw the scanner's bans (goods' bits)
-tr_sell     equ tr_cbm + 2          ; dw what a surface market sells
-tr_hc       equ tr_sell + 2         ; db the hidden cell (0FFh none)
+tr_ndd      equ tr_cbm + 2          ; dw (28.17.4) NEEDED: the DEMANDS no
+                                    ; backward neighbour makes (bits)
+tr_hc       equ tr_ndd + 2          ; db the hidden cell (0FFh none)
 tr_spl      equ tr_hc + 1           ; db the settled planet's POI
 tr_want     equ tr_spl + 1          ; db the good it wants (0FFh none)
 tr_rsr      equ tr_want + 1         ; db tr_eff's restock
@@ -659,5 +660,6 @@ nv_sfac     equ tr_ceff + 1         ; db (28.11.6) the docking scan's faction
 tr_sys      equ nv_sfac + 1         ; dw (C2) the economy's system seed
 tr_kkey     equ tr_sys + 2          ; dw ...a keyed node's market key (tr_key)
 tr_norec    equ tr_kkey + 2         ; db 1: no trade record applied (tr_kprices)
-SC_BSS      equ tr_norec + 1 - rr_image_end
+tr_snear    equ tr_norec + 1        ; db (28.17.5) the stations beside a settlement
+SC_BSS      equ tr_snear + 1 - rr_image_end
     RR_MODULE_END SC_BSS

@@ -35187,7 +35187,7 @@ headroom); THE RUN'S RAM 65,519 on every machine (the size pass's).
 
 ### 28.17 THE ROLES BY DISTANCE: MADE HERE, MADE NEARBY, TRADED, WANTED, NEEDED (the owner's redesign of 2026-12-12; `RR_ABI` 176, REGULUS.SAV v18; normative: `tools/rrship.py` `gal_trade`, `_econ`, `_roles`, `near_bits`, `market_near`, `key_trade`, `haul_table`; `apps/regulus/rrtrade.inc` `tr_tail`, `tr_good`, `tr_bidp`)
 
-**Status: DESIGNED 2026-12-12 (this section, first); built on the host and
+**Status: DESIGNED 2026-12-12 (this section, first); BUILT on the host and
 the guest the same day (28.17.9).** It AMENDS 28.1.2 (the four roles become
 five, and RESELLS changes meaning), 28.3 (the node's RESELLS is retired;
 DEMANDS no longer excludes the neighbours' production; NEEDED is new),
@@ -35218,7 +35218,7 @@ good is not made within 1 lane (looking backwards only)."*
 | `R_R` **MADE NEARBY** (was RESELLS, `FROM NEARBY`) | IN THE SYSTEM: a market station that ORBITS a settled planet selling the good, unless it is that good's producing station | 85 | 55 | 10 | none |
 | `R_T` **TRADED** (the default) | every other market station - the rest of the system, and every station a lane or more from the producer | 100 | 84 | 4 (0 of a good the node WANTS or NEEDS; contraband 0) | 12 |
 | `R_D` **WANTED** (DEMANDS) | the node's PORT (else hashed) station, for a good its primary WANTS and it does not make | - | 125, -5 a unit of NEED to 90 | 0 | 10 |
-| `R_N` **NEEDED** (new) | as WANTED, for a WANTED good **no BACKWARD neighbour makes** (28.17.4) | - | **145, -5 a unit of NEED to 100** | 0 | 10 |
+| `R_N` **NEEDED** (new) | as WANTED, for a WANTED good **no BACKWARD neighbour makes** (28.17.4) | - | **150, -5 a unit of NEED to 105** | 0 | 10 |
 
 - **"Nearby" is the planet a station orbits** (the owner's "the PLANET
   makes it - the nearby STATION says 'made nearby'"). The generator puts
@@ -35275,12 +35275,22 @@ is two lanes or more back, so **carrying goods forward over several jumps
 pays most**. NEEDED is a TEST on the WANTED goods, not a draw: no stream
 moves, and a node NEEDS at most the 1-2 goods it wants.
 
-**The bid**: `BID_N` 145, falling `n_fall` 5 a unit of NEED spent, floor
-`n_floor` 100; `CAP_N` 10 - so all ten units pay at least 100% of VALUE
-(145 .. 100) and a NEEDED node takes a hold's stack and no more until it
-renews (`renew` 2 a lane, 28.5). Against WANTED's 125 .. 90 the ten units
-are worth 1,225 points against 1,040 - **bounded**: the cap and the fall
-keep a NEEDED node from being a loop, as 28.5 meant.
+**The bid**: `BID_N` 150, falling `n_fall` 5 a unit of NEED spent, floor
+`n_floor` 105 (the cap's last unit); `CAP_N` 10 - so all ten units pay
+at least 105% of VALUE (150 .. 105) and a NEEDED node takes a hold's stack
+and no more until it renews (`renew` 2 a lane, 28.5). Against WANTED's
+125 .. 90 the ten units are worth 1,275 points against 1,040 - **bounded**:
+the cap and the fall keep a NEEDED node from being a loop, as 28.5 meant.
+*Why 150 and not 145*: measured (28.17.9), the holding trader's CR a lane
+rises from one lane held to two at 150; the owner's "~140-150" is the
+range, the balance pass moves it.
+
+**"Backwards" is strict** (a LOWER column; a same-column neighbour does
+not count) - the owner's words read literally. *The alternative, "not
+ahead"* (a same-column neighbour counts as a source too, so a sideways
+lane can never reach a NEEDED bid from a producer): measured within a few
+CR a lane of the strict rule for the holding trader (28.17.9) - the
+owner's call, one comparison in `_econ` and `tr_tail`.
 
 **NEEDED and the back rooms: none.** A back room is a TALK that buys
 contraband at `BR_PAY` (28.11.3); NEEDED is an open DEMANDS tier, and
@@ -35340,15 +35350,22 @@ haul already pays the back room's 150%.
   exactly 0, 1, 2 or 3 lanes away (the shortest path's fuel paid,
   `absorb`'s base bids, a WREN's hold) - its CR a lane (0 lanes: CR a haul,
   inside the system); the mean of each node's best by distance, and the
-  share of nodes with a paying one. **The rule held: the mean CR a lane
-  rises from 1 lane to 2 and from 2 to 3** (red arm: NEEDED off).
-- **THE TRADER by lanes held** (`trader_run(..., reach=3)`): the policy
-  buys the best haul it can see within three lanes and holds it; its
-  sales are grouped by the lanes the load was held (reported).
+  share of nodes with a paying one (REPORTED: the best haul at exactly h
+  lanes is a max over every seller, TRADED stations' 4 units included, so
+  it does not isolate holding - the trader below does).
+- **THE TRADER WHO HOLDS** (`trader_hold_run`, `reach` 3): at each node it
+  trades inside the system first (one IN-SYSTEM haul a visit, 0 lanes),
+  then buys the haul of the best CR a lane it can see within three lanes
+  (the base bids, the path's fuel) and HOLDS it along the path, selling at
+  the real bids. Its hauls are grouped by the lanes held. **The rule held:
+  its CR a lane rises from 1 lane held to 2**; 3 is reported (the policy
+  rarely picks one).
 - The share of market (station, good) pairs in each role (reported).
 - Red arms (`TRADE_REDS`, added): `needback` (NEEDED without the backward
   test) and `nearany` (MADE NEARBY at every non-producing station) must
-  each fail; `noexclude` now means DEMANDS not excluding PRODUCES.
+  each fail. `noexclude` is RETIRED: DEMANDS excludes PRODUCES alone,
+  and the tables already keep a faction's WANTS off its own MAKES
+  (asserted at `FAC_WANTS`), so breaking it changes nothing to catch.
 
 #### 28.17.8 Versions, bytes, memory (the estimate)
 
@@ -35363,6 +35380,68 @@ haul already pays the back room's 150%.
   SCR's engine ~+60 (M3 has 0 idle: +1 KB, 33 -> 34 KB, the launch claim's
   35 KB headroom pays it); STN 0 (the word is a table row emitted by
   `rrship.emit_stn`).
+
+#### 28.17.9 AS BUILT (2026-12-12): the numbers, the bytes
+
+**Host** (`rrship`): `_econ` (`nsell`, `back`, DEMANDS less PRODUCES,
+`needed`), `_roles` (WANTED or NEEDED at the PORT, MADE NEARBY at an
+orbiting legal station), `role_pct`'s NEEDED fall, `near_planet`,
+`market_near`, `cache_nbs`, `key_trade` reading `run_mnear`;
+`haul_table`, `trader_hold_run`; `TRADE_REDS` gains `needback` and `nearany`
+and loses `noexclude`. **Guest**: NAV's `fa_near` (in `fa_kput`, `fa_mnear`
+written beside the kinds); SCR's engine - `tr_tail` reads `RRRN_MNEAR`,
+keeps the backward neighbours' production (`TR_GCMASK` 0E0h: a column
+compare on the cache's x) for `tr_ndd`, `tr_res` is MADE NEARBY's goods
+(and the surface market's sells: `tr_sell` gone), `tr_good`'s R_N and R_R,
+`tr_bidp` on `tr_dflr`; STN's `stn_gdesc` gains `NEEDED`. `t_regulus_tradeg`
+holds the engine to `here_market` / `here_deal` / `here_sale` at every
+station of galaxies 1-12 with every role met (NONE P R T D N) - red arms
+added: a NEEDED bid of 149, every station beside a settlement;
+`t_regulus_intel` holds NAV's stamp to `market_near` and `in_market` to
+`key_trade` with random `run_mnear` bytes.
+
+**Measured** (`rrship.py tradecheck 2000 200 --reds`: galaxies 1-2,000,
+the policies over 1-200; every red arm fails as it must):
+
+| what | measured |
+|---|---|
+| rule 3, the worst `max BID - min ASK` in a system | **18.5 points** (the bound 20 at level 100): unchanged |
+| the roles' share of market (station, good) pairs | MADE HERE **8.09%**, MADE NEARBY **0.89%**, TRADED **82.50%**, WANTED **0.86%**, NEEDED **7.67%** |
+| THE TRADER WHO HOLDS, CR a lane by lanes held (a WREN, 2,000 CR, 40 lanes; the path's fuel paid) | **0 lanes: 117 CR a visit** (3,531 in-system hauls); **1: 206** (6,688 hauls); **2: 231** (451); **3: 195** (64) - all lanes flown, empty ones included: **250 CR a lane** |
+| the haul table (the best haul at exactly h lanes, a node's best; mean CR a lane / % of nodes with a paying one) | 0: 91 a haul / 34%; 1: 347 / 91%; 2: 134 / 73%; 3: 43 / 54% |
+| the one-lane TRADER (28.8's, unchanged policy) | early **243**, mid 276, late 179 CR a lane (C0's starting values: +16, -15, -49): `TRADE_TARGET` early met, late not |
+| the rotation | 816 unrecovered drops of 169,450 records written (0.48%) |
+
+**What the numbers say.** (1) **NEEDED is nine in ten of the demanded
+goods**: a backward neighbour rarely makes the very good a node wants
+(one of 13, 1-2 made a node), so WANTED survives mostly next to a backward
+producer - the owner's rule read literally. If WANTED should be the
+common tier, NEEDED wants a stricter test (e.g. "not made within TWO
+lanes back") - the owner's call. (2) **Holding pays per lane from one lane
+to two** (206 -> 231 CR a lane), and per HAUL far more (206 -> 462); three
+lanes is rarely worth it to the trader (64 hauls of 7,203) because NEEDED
+is common enough to find within two. (3) **The haul table falls with
+distance** because "the best haul at exactly h lanes" is a max over every
+seller - a TRADED station's 4 units at 100 sold to a NEEDED bid at 150 one
+lane sideways included - so it measures how near a NEEDED bid usually is,
+not what holding is worth. (4) Hauling now PAYS: the one-lane trader went
+from C0's +16 CR a lane early to +243, inside `TRADE_TARGET`'s early band.
+*Not ahead* (28.17.4's alternative), measured over 40 galaxies: 1 lane
+207, 2 lanes 236 CR a lane (strict: 195, 249).
+
+**Versions**: `RR_ABI` 176, REGULUS.SAV v18 (`RRRS_V`, `SL_VER`; the RUN
+part 862: `RRRN_MNEAR` 830, `RRRN_NODES` 862 ... `RRRN_SIZE` 2,558). No
+`GENVER`, no `GALVER`, no `RR_SIMVER`.
+
+**Bytes** (`make regulus`, `rrbudget`): NAV image 34,060 -> 34,167 (+107:
+`fa_near` and its two writes), bss +1 - slot M2 34,240 -> 34,336; SCR
+image 30,645 -> 30,711 (+66: the column compare, MADE NEARBY, R_N, the
+falling bid's floor table; less `tr_surf`'s own sell mask), bss +1 - slot
+M3 33,360 -> 33,440 (it had 0 idle: +80, inside the derived slot, no KB
+of the owner's asked); STN +7 (the word) - M4 58,944 -> 58,960 (the 64KB
+segment still WATCHED at 57.6 KB). STATE 10,464 -> 10,496 (+32). **The
+launch claim 401 -> 402 KB** (410,256 -> 410,800 bytes) + the spine 18 =
+420 KB of 454: **34 KB of headroom**.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
