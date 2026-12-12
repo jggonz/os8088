@@ -170,9 +170,8 @@ ne_vbit:
 ; ne_draw - AL = the roll stream's next draw (rrgal.Stream: the LCG's high
 ; byte). Clobbers DX
 ne_draw:
-    mov ax, 25173
-    mul word [NE_SEED]
-    add ax, 13849
+    mov ax, [NE_SEED]              ; (25173 x + 13849: sf_lcg's)
+    call sf_lcg
     mov [NE_SEED], ax
     mov al, ah
     ret

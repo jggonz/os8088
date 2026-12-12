@@ -305,9 +305,7 @@ in_resolve:
 ; fa_lcg - AX = an LCG state: its next (25173 x + 13849). Keeps all else
 fa_lcg:
     push dx
-    mov dx, 25173
-    mul dx
-    add ax, 13849
+    call sf_lcg
     pop dx
     ret
 

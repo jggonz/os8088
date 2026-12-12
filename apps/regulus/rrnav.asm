@@ -364,9 +364,8 @@ nv_skpos:
     add ax, dx
     ret
 .dr:                            ; AL = rrsim's draw on NP_W1. Clobbers DX
-    mov ax, 25173
-    mul word [NP_W1]
-    add ax, 13849
+    mov ax, [NP_W1]              ; (25173 x + 13849: sf_lcg's)
+    call sf_lcg
     mov [NP_W1], ax
     mov al, ah
     ret
@@ -2982,9 +2981,8 @@ nv_fcost:
 ; nv_draw - the simulation's generator (rrsim draw): AL = the draw. Keeps
 ; all but AX, DX
 nv_draw:
-    mov ax, 25173
-    mul word [FS_seed]
-    add ax, 13849
+    mov ax, [FS_seed]              ; (25173 x + 13849: sf_lcg's)
+    call sf_lcg
     mov [FS_seed], ax
     mov al, ah
     xor ah, ah
