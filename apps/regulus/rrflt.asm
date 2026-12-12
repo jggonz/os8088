@@ -2952,6 +2952,9 @@ fl_tier:
     mov al, FARMOUR_MAX
 .ak:
     mov [FS_estat + FSS_armour], al
+    call fl_tsk                     ; (RR_SIMVER 67, 26.13) the tier's SKILL:
+    mov al, [es:bx + FTSK_duty]     ; its duty mask trims the row's turn
+    and [FS_estat + FSS_turn_duty], al
     ret
 .v:                                 ; [BX] = ([BX] x the next scale) >> 6
     mov al, [es:si]
@@ -5317,6 +5320,102 @@ fl_ait:
     add bx, fs_ait
     ret
 
+; fl_tsk - (RR_SIMVER 67, REGULUS-SPEC 26.13) ES:BX -> the enemy's
+; fs_tskill row (its etier's, 4 bytes, FTSK_*). Keeps everything else
+fl_tsk:
+    mov bl, [FS_etier]
+    and bx, 7
+    shl bx, 1
+    shl bx, 1
+    add bx, fs_tskill
+    ret
+
+; fl_miss - (RR_SIMVER 67, REGULUS-SPEC 26.13; rrsim evaded, evade_ch) a
+; beam that would hit: m = the tier's miss + (the player's EVASION >>
+; ev_sh), at most ev_max; the evasion |pspeed| x k >> 2, k 1..4 the
+; bearing's sine in quarters (l = max + min / 2 of |Px|, |Py| against
+; |Pz|), + (|pspeed| x turn_rate) >> (turn_k + EV_JK) while a pitch or a
+; yaw is held. m > 0: ONE DRAW; CF = 1 it MISSED. Keeps SI DI
+fl_miss:
+    call fl_tsk
+    mov ax, [FS_P + 1]              ; |Px|, |Py|, |Pz| (hu)
+    call .abs
+    xchg ax, cx
+    mov ax, [FS_P + 4]
+    call .abs
+    cmp ax, cx                      ; AX = max, CX = min
+    jae .m
+    xchg ax, cx
+.m:
+    shr cx, 1
+    add cx, ax                      ; l (unsigned: < 48K)
+    mov ax, [FS_P + 7]
+    call .abs                       ; z
+    mov dx, ax
+    shr dx, 1
+    cmp cx, dx                      ; l < z >> 1: k 1
+    mov dx, 1
+    jb .k
+    inc dx
+    cmp cx, ax                      ; l < z: 2
+    jb .k
+    inc dx
+    shr cx, 1
+    cmp cx, ax                      ; l >> 1 < z: 3, else 4
+    jb .k
+    inc dx
+.k:
+    mov ax, [FS_pspeed]
+    call .abs
+    push ax                         ; |pspeed|
+    mul dx
+    shr ax, 1
+    shr ax, 1                       ; e = (|pspeed| x k) >> 2
+    xchg ax, cx
+    pop ax
+    test byte [SC_inp], FIN_PITCH_UP | FIN_PITCH_DN | FIN_YAW_L | FIN_YAW_R
+    jz .nj
+    mov dl, [FS_pstat + FSS_turn_rate]
+    xor dh, dh
+    mul dx                          ; DX:AX = |pspeed| x turn_rate
+    push cx
+    mov cl, [FS_pstat + FSS_turn_k]
+    add cl, FEV_JK
+    xor ch, ch
+.j:
+    shr dx, 1
+    rcr ax, 1
+    loop .j
+    pop cx
+    add cx, ax                      ; + the jink (< 64K: 4,200 x 255 >> 8)
+.nj:
+    mov ax, cx
+    mov cl, [es:bx + FTSK_ev_sh]
+    shr ax, cl
+    mov cl, [es:bx + FTSK_miss]
+    xor ch, ch
+    add ax, cx
+    mov cl, [es:bx + FTSK_ev_max]
+    cmp ax, cx
+    jbe .c
+    mov ax, cx
+.c:
+    or ax, ax                       ; 0: no draw, a hit
+    jz .x
+    xchg ax, cx
+    call fl_draw                    ; DRAW
+    cmp ax, cx                      ; CF = draw < m: it missed
+    ret
+.x:
+    clc
+    ret
+.abs:
+    or ax, ax
+    jns .a
+    neg ax
+.a:
+    ret
+
 ; fl_tol - AL = its fire cone's shift: the profile's fire_tol, or its tier's
 ; aim_sh when smaller (RR_SIMVER 61). Clobbers BX
 fl_tol:
@@ -5747,6 +5846,9 @@ fl_efire:
     mov ax, FEV_E_BEAM
     jnc .bx
 .bhit:
+    call fl_miss                    ; (RR_SIMVER 67, 26.13) it may miss
+    mov ax, FEV_E_BEAM
+    jc .bx
     mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
     mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg

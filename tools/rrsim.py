@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 66          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 67          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -611,6 +611,14 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    set with lane and llen by EVT_LANE, whose node
                         #    byte carries it in bits 5-6; the lane's entry
                         #    charges it (no longer lane_cost(llen))
+                        # 67: EVASION AND THE TIER'S SKILL (REGULUS-SPEC
+                        #    26.13, the owner's report: hitscan beams no one
+                        #    could avoid): an enemy beam that would hit
+                        #    MISSES under evade_ch (the tier's miss plus the
+                        #    player's speed across the line of sight and
+                        #    jink; one draw), and TIER_SKILL's duty trims
+                        #    the early tiers' turn_duty at the spawn (FLT's
+                        #    fs_tskill, fl_tsk, fl_miss)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1445,6 +1453,41 @@ TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
 
+# THE TIER'S SKILL (RR_SIMVER 67, REGULUS-SPEC 26.13; the owner's play report
+# of 2026-12-12: an early PICKET still turned and hit too much, and a beam is
+# hitscan - nothing the player did could make one miss). Four bytes a tier,
+# TS_SKILL's order, emitted as FLT's fs_tskill:
+#   duty    ANDed into the row's turn_duty at the spawn (fl_tier): the early
+#           tiers turn on fewer phases (0xEE trims the PICKET's and the
+#           PROWLER's every-cycle 0xFF to the fighter's six bits in eight)
+#   miss    /256: an enemy BEAM that would hit misses under this - a worse
+#           gunner at the early tiers - ...
+#   ev_sh   ...plus the player's EVASION >> this (evade_ch): its speed across
+#           the enemy's line of sight and, a turn key held, its jink
+#   ev_max  ...the sum at most this
+TS_SKILL = ('duty', 'miss', 'ev_sh', 'ev_max')
+TIER_SKILL = [
+    (0xF6, 80, 4, 208),
+    (0xFE, 64, 4, 208),
+    (0xFE, 48, 4, 192),
+    (0xFF, 24, 5, 160),
+    (0xFF, 12, 5, 144),
+    (0xFF, 0, 5, 128),
+    (0xFF, 0, 6, 112),
+    (0xFF, 0, 6, 96),
+]
+TIER_SKILL_TODAY = (0xFF, 0, 15, 0)     # RR_SIMVER 66: no trim, every beam that hits
+SKILL_RULE = True       # (the red arm's switch: every tier reads TIER_SKILL_TODAY)
+EVADE_RULE = True       # (...the miss's evasion term off: the base alone)
+EV_JK = 5               # the jink: (|pspeed| x turn_rate) >> (turn_k + this)
+assert len(TIER_SKILL) == TIER_MAX + 1 and all(len(r) == len(TS_SKILL) for r in TIER_SKILL)
+assert all(0 <= v < 256 for r in TIER_SKILL for v in r)
+
+
+def tier_skill(t):
+    return TIER_SKILL[t & 7] if SKILL_RULE else TIER_SKILL_TODAY
+
+
 def enemy_tier(d, tier):
     """An enemy preset (a dict set_stat takes) at danger tier `tier`, by
     TIER_SCALE's row: hull_max and shield_max x its scale >> 6, each
@@ -1459,6 +1502,7 @@ def enemy_tier(d, tier):
     for w in d['w']:
         w['dmg'] = min(255, (w['dmg'] * ds) >> 6)
     d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
+    d['turn_duty'] = d.get('turn_duty', 0) & tier_skill(tier)[0]     # (RR_SIMVER 67)
     return d
 
 
@@ -2822,13 +2866,50 @@ def enemy_try_fire(st, T, inp=0):
             st.eheat[n] = 255 if h >= HEAT_MAX else h
             C(alu=4, mem=2)
         C(mem=4, alu=4)
-        if arc or beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
-                            w.area):
+        if ((arc or beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
+                              w.area)) and not evaded(st, inp)):
             return (EV_E_BEAM | EV_E_BEAM_HIT
                     | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0),
                              getattr(w, 'split', 0))), 0
         return EV_E_BEAM, 0
     return 0, 0
+
+
+def evade_ch(st, inp):
+    """(RR_SIMVER 67, REGULUS-SPEC 26.13) THE MISS: the chance /256 that an
+    enemy beam whose crosshair test passed misses all the same - its
+    tier's base `miss` (a worse gunner early) plus the player's EVASION >>
+    `ev_sh`, at most `ev_max`. The evasion is what moves the player across
+    the gunner's line of sight: |pspeed| x the bearing's sine in quarters,
+    a quarter at the least (k 1..4, below: the enemy's offset from the
+    player's own axis, l = max + min / 2 of |Px|, |Py| against |Pz|: no
+    division - so a ship flying straight at the gun still counts a quarter
+    of its speed), and while a pitch or a yaw is held its JINK, (|pspeed| x
+    turn_rate) >> (turn_k + EV_JK). A parked ship has neither. No
+    range term: the gunner's error and the target's size both shrink with
+    range alike."""
+    m, sh, mx = tier_skill(st.etier)[1:]
+    C(mem=3, alu=3)
+    if EVADE_RULE:
+        v = iabs(st.pspeed)
+        x, y, z = iabs(st.P[0] >> 8), iabs(st.P[1] >> 8), iabs(st.P[2] >> 8)
+        l = max(x, y) + (min(x, y) >> 1)
+        k = 1 if l < z >> 1 else 2 if l < z else 3 if l >> 1 < z else 4
+        e = (v * k) >> 2
+        C(mem=4, alu=20, shi=4, shb=6, mul=1)
+        if inp & (IN_PITCH_UP | IN_PITCH_DN | IN_YAW_L | IN_YAW_R):
+            e += (v * st.pstat.turn_rate) >> (st.pstat.turn_k + EV_JK)
+            C(mem=2, alu=4, mul=1, shi=1, shb=st.pstat.turn_k + EV_JK)
+        m += e >> sh
+        C(alu=2, shi=1, shb=sh)
+    return min(m, mx)
+
+
+def evaded(st, inp):
+    """A beam that would hit: ONE DRAW under evade_ch, when it is not 0."""
+    m = evade_ch(st, inp)
+    C(alu=2)
+    return bool(m) and draw(st) < m                     # DRAW
 
 
 FIRING = (AI_APPROACH, AI_ATTACK, AI_CIRCLE)    # the states whose mounts fire
@@ -5396,8 +5477,10 @@ def selfcheck():
         check(good, 'replay %s/%s/%d: %s' % (pl, en, seed, msg))
         # flip one input mid-way: playback must name the window
         bad = list(ins)
-        if len(bad) > 700:
-            for k in range(600, 624):     # eight cycles: every duty bit
+        if len(bad) > 700:              # (RR_SIMVER 67: ticks 300-323, a
+            # checkpoint at 512 behind them - the gunship's fight ends at 727,
+            # before the 768 that a flip at 600 needed)
+            for k in range(300, 324):     # eight cycles: every duty bit
                 bad[k] ^= IN_PITCH_UP | IN_YAW_R | IN_ROLL_R
             data2, _ = record(st0, bad)
             # graft the original's checkpoints onto the altered stream
@@ -5416,7 +5499,7 @@ def selfcheck():
                     k += 1
             mixed = data2[:h2['head']] + bytes(s)
             good2, msg2, _ = play(mixed)
-            check(not good2 and '512..767' in msg2,
+            check(not good2 and '256..511' in msg2,
                   'divergence window reported: %s' % msg2)
     # RR_SIMVER 8: a system flight - no enemy, the station bumped, a spawn
     # by EVENT, the fight, the encounter dissolved - records and replays,
@@ -7412,6 +7495,13 @@ def emit(outdir):
     # (REGULUS-SPEC 26.6, wave A2) THE TIER SCALE: fs_tscale, 4 bytes a tier
     assert len(TS_FIELDS) == 4, 'fl_tier: a row is tier << 2'
     flt('fs_tscale: db %s' % ', '.join(str(v) for r in TIER_SCALE for v in r))
+    # (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
+    # bytes a tier (FTSK_*: fl_tsk's row is etier << 2), and the jink's shift
+    assert len(TS_SKILL) == 4, 'fl_tsk: a row is etier << 2'
+    for i, f in enumerate(TS_SKILL):
+        L.append('FTSK_%s equ %d' % (f, i))
+    L.append('FEV_JK equ %d' % EV_JK)
+    flt('fs_tskill: db %s' % ', '.join(str(v) for r in TIER_SKILL for v in r))
     # (RR_SIMVER 61, REGULUS-SPEC 26.2) THE AI TIER TABLE: fs_ait, a row a
     # tier in AIT_FIELDS' order (FAIT_*), and the pressure's and the park's
     # constants
