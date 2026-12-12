@@ -114,8 +114,7 @@ st_tvc      equ st_hv + 4       ; dw mode 0Dh's text run: its ink, its paper
 st_bsv      equ st_tvc + 2      ; dw x 3 st_bsol's (CGA): the other row's
 st_bml      equ st_bsv + 2      ;   value, the end columns' masks
 st_bmr      equ st_bml + 2
-st_hl       equ st_bmr + 2      ; 16 x 4: the hull's spans (st_hint)
-st_nb       equ st_hl + 64      ; 12: a number's digits
+st_nb       equ st_bmr + 2           ; 12: a number's digits
 st_vb       equ st_nb + 12      ; 16: a value made
 st_db       equ st_vb + 16      ; 64: the detail line made
 st_tb       equ st_db + 64      ; 64: a line's characters
@@ -147,12 +146,9 @@ st_t6       equ st_t5 + 2
 st_enx      equ st_t6 + 2       ; dw THE ACTIVE EDGES: the next to join, the
 st_ene      equ st_enx + 2      ;   list's end, the active's bytes, their
 st_aen      equ st_ene + 2      ;   offsets (ST_NEDGE), a record moved
-st_ael      equ st_aen + 2
-st_etmp     equ st_ael + 2 * ST_NEDGE
-st_hbk      equ st_etmp + ST_ESZ ; dw the row's banks left in its line
-st_obuf     equ st_hbk + 2      ; 3 x ST_OBSZ: their spans (st_orow)
-ST_OBSZ     equ 44
-st_tla      equ st_obuf + 3 * ST_OBSZ ; db the attribute st_tatt made, its grey
+st_hbk      equ st_aen + 2      ; dw the row's banks left in its line
+ST_OBSZ     equ 44              ; (st_obuf: THE UNION, below)
+st_tla      equ st_hbk + 2      ; db the attribute st_tatt made, its grey
 st_tgr      equ st_tla + 1      ;   (the checker)
 st_cln      equ st_tgr + 1      ; dw st_cell's canvas rows of text (0FFh all)
 st_ob       equ st_cln + 2      ; dw x 6 st_oedge's: the spans' places in
@@ -349,15 +345,30 @@ st_xw       equ st_xc + 2       ;   covers on CGA (one page: 57 rows of the
 st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
 st_xb       equ st_xh + 2
 st_fsv      equ st_xb + 2       ; 640: the foot strip's pixels (st_fxfer)
-st_pts      equ st_fsv + 640      ; THE OUTLINE'S POINTS: dw polygons; each dw
+st_cpop     equ st_fsv + 640    ; STN_PANR x 41 x 2: the popup's rows' cache
+; THE UNION (the size pass, 2026-12): the outline's scratch - its points,
+; edges, active edges, span rows and hull spans, live only inside one
+; st_grid or st_outl - and st_psv, the popup's save (CGA), live only while
+; the popup is up: no outline is drawn under a popup (any key closes it
+; first, st_key; a new geometry or an ask opens the screen afresh, st_frame)
+st_pts      equ st_cpop + STN_PANR * 41 * 2 ; THE OUTLINE'S POINTS: dw polygons; each dw
 ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
 st_np       equ st_pts + ST_PTSZ ; dw the polygons
 st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
 st_edg      equ st_ne + 2       ;   ST_ESZ bytes each
-st_cpop     equ st_edg + ST_NEDGE * ST_ESZ
+st_ael      equ st_edg + ST_NEDGE * ST_ESZ ; dw x ST_NEDGE: the active edges
+st_etmp     equ st_ael + 2 * ST_NEDGE ; a record moved
+st_obuf     equ st_etmp + ST_ESZ ; 3 x ST_OBSZ: their spans (st_orow)
+st_hl       equ st_obuf + 3 * ST_OBSZ ; 16 x 4: the hull's spans (st_hint)
+ST_OUTSZ    equ st_hl + 64 - st_pts
 ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
-st_psv      equ st_cpop + STN_PANR * 41 * 2
-st_sofs     equ st_psv + ST_PSVSZ ; db OUTFIT's slots' window (19.14.5)
+st_psv      equ st_pts          ; (THE UNION's other tenant)
+%if ST_PSVSZ > ST_OUTSZ
+ ST_UNSZ    equ ST_PSVSZ
+%else
+ ST_UNSZ    equ ST_OUTSZ
+%endif
+st_sofs     equ st_pts + ST_UNSZ ; db OUTFIT's slots' window (19.14.5)
 st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
 st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
 st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX

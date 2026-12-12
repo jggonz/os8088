@@ -79,9 +79,7 @@ nv_ggate:
     mov bl, [es:NV + NVB_HERE]
     cmp bl, 0FFh
     je .no
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 12], GM_IAGATE
     je .x                       ; (CF=0 from the compare's equality)
 .no:
@@ -460,7 +458,7 @@ nv_gdigs:
     jb .l1
     ret
 .l1:
-    RR_SNDPOLL
+    call nv_poll
     mov cl, [nv_gcst + di]
     or cl, cl
     jz .ln
@@ -1169,7 +1167,7 @@ nv_glanes:
     jae .x
     mov byte [nv_gj], 0
 .b:
-    RR_SNDPOLL
+    call nv_poll
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gi]
     call nv_grec
@@ -1280,7 +1278,7 @@ nv_gnodes:
     mov al, [nv_gi]
     cmp al, [nv_gn]
     jae .x
-    RR_SNDPOLL
+    call nv_poll
     mov es, [rr_ctx + RRC_STATE]
     mov si, nv_g_star
     mov dl, NVC_HOT
@@ -1837,8 +1835,7 @@ nv_ginfo:
     call nv_gcats
 .il:
     mov ax, (NVC_VAL << 8) | 3
-    call nv_gln
-    ret
+    jmp nv_gln
 .ipg:                           ; SI = in_bid / in_ask, AL = PAYS 1: the two
     push si                     ; goods (in_top), each name and price a value
     push di
@@ -2082,14 +2079,7 @@ nv_gopen:
 .w:
     mov [nv_gsel], al
     mov byte [nv_p1x], 1        ; PAGE 0 ALONE, then copied (N8's pattern)
-    xor ax, ax
-    xor bx, bx
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [G(RRG_SH)]
-    call nv_fill
+    call nv_fsall
     call nv_gtop
     call nv_glanes
     call nv_gdigs               ; (27.4) the lanes' digits: over the lanes,
@@ -2250,7 +2240,7 @@ nv_kgal:
     jmp nv_ginfo
 .stay:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret
 

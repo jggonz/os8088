@@ -332,6 +332,34 @@ def unit14(v):
 COS_Q = [T.rnd(16384 * math.cos(2 * math.pi * i / 1024)) for i in range(257)]   # a quarter turn
 
 
+def cos_runs():
+    """nv_cosq's rows: COS_Q packed as runs (emit; nv_cos walks them)."""
+    d = [COS_Q[i] - COS_Q[i + 1] for i in range(256)] + [0]
+    out = []
+    for k in range(32):
+        w = 0
+        for j in range(8):
+            i = 8 * k + j
+            dd = d[i + 1] - d[i] if i < 255 else 0
+            assert -1 <= dd <= 2 and 0 <= d[i] < 256
+            w |= (dd + 1) << (2 * j)
+        out.append('    dw %d' % COS_Q[8 * k])
+        out.append('    db %d' % d[8 * k])
+        out.append('    dw %d' % w)
+    out.append('    dw %d' % COS_Q[256])
+    # the walk, as nv_cos makes it, against the table
+    for a in range(257):
+        k, n = a >> 3, a & 7
+        v, dk = COS_Q[8 * k], d[8 * k]
+        w = int(out[3 * k + 2].split()[1]) if k < 32 else 0
+        for _ in range(n):
+            v -= dk
+            dk += (w & 3) - 1
+            w >>= 2
+        assert v == COS_Q[a], a
+    return out
+
+
 def cos10(a):
     """cos of an angle in 1/1024 turn, 0..512, s2.14: the quarter table."""
     C(mem=1, alu=4)
@@ -4067,14 +4095,23 @@ def emit_tick():
     # nv_kclass, nv_nebt, nv_rbody
     L.append('%ifndef NV_NOMATH')
     rows('nv_slevel', list(_SH.STN_NUM['level']), 'db', 8)     # (27.7 (A)) a station's price level by tier
-    rows('nv_cosq', COS_Q)
+    # (size pass) the quarter cosine as 32 runs of eight: each run its first
+    # value (dw), its first step down (db) and the eight steps' changes, 2
+    # bits each biased by one (dw, -1..2), and the value at 256 - 162 bytes
+    # for 514; nv_cos (rrnavm.inc) walks at most seven steps
+    L.append('nv_cosq:')
+    L.extend(cos_runs())
     L.append('%endif')
     L.append('%ifndef NV_GSCAN')
     rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
     rows('nv_atan', ATAN_T, 'db', 16)
     L.append('%endif')
+    # (size pass) the ease is odd about its middle - EASE[256 - i] is
+    # min(65535, 65536 - EASE[i]) - so only its first half is held, and
+    # nv_easef (rrnavm.inc) reflects the rest: 256 bytes
+    assert all(EASE[256 - i] == min(65535, 65536 - EASE[i]) for i in range(129))
     L.append('%ifndef NV_NOMATH')
-    rows('nv_ease', EASE)
+    rows('nv_ease', EASE[:129])
     L.append('%endif')
     L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
     L.append('%ifndef NV_GSCAN')
@@ -4102,6 +4139,9 @@ def emit_tick():
     for t in IA_PROMPT:
         L.append("    db %s" % ("'%s', 0" % t if t else '0'))
     L.append('%endif')
+    # (size pass) the texts NAV's own code never names - SCR's alone: 235
+    # bytes out of NAV (nv_sit below too)
+    L.append('%ifdef NV_GSCAN')
     L.append('nv_iatext:')
     for t in IA_TEXT:
         L.append("    db %s" % ("'%s', 0" % t if t else '0'))
@@ -4111,6 +4151,7 @@ def emit_tick():
     L.append('nv_fname:')
     for t in FACTIONS:
         L.append("    db '%s', 0" % t)
+    L.append('%endif')
     # (21.11) THE GALAXY SCAN's tables - SCR's alone (rrscr.asm defines
     # NV_GSCAN): rrgal's scan_tier by tier, scan_fuel by tier and fuel class,
     # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
@@ -4145,9 +4186,11 @@ def emit_tick():
     L.append('%ifndef NV_NOMATH')
     rows('nv_nebt', nb, 'db', 5)
     L.append('%endif')
+    L.append('%ifdef NV_GSCAN')
     L.append('nv_sit:                 ; THE SITUATION TABLE (17.12): a form an RRPS_*')
     for name, form, flags, secs in SITUATIONS:
         L.append('    db %d    ; %s' % (form, name))
+    L.append('%endif')
     # THE REGULUS BODY (REGULUS-SPEC 18.26.1): its record as system_bytes
     # writes it - rg_rbody copies its POIs and names, and its zones, tables
     # and danger, round the gates the node draws (rrgal.regulus_attempt)

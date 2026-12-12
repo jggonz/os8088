@@ -57,6 +57,29 @@ sc_info:
 sc_test:
     clc
     retf
+
+; nv_mreq - AL = a mode: RRSV_MODEREQ. nv_svc - AH = a service: RR_SVC's
+; call (the spine's answer in the registers and the flags). nv_poll -
+; RR_SNDPOLL (keeps every register; the flags are lost). DS = ours. Each
+; once, not inline at its 15 and 7 sites (size pass: SCR -222)
+nv_mreq:
+    mov ah, RRSV_MODEREQ
+nv_svc:
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+    ret
+nv_poll:
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    cmp word [es:RR_SDUE_OFF], 0
+    pop es
+    je .no
+    push ax
+    mov ah, RRSV_SNDPOLL
+    call nv_svc
+    pop ax
+.no:
+    ret
 ; sc_door - SELFTEST, the EXPANDER's door for a host (18.9; the spine never
 ; calls it): BL = RRT_TK_POI or RRT_TK_HAIL, BH = a POI of the record in
 ; STATE -> nv_tfind's answer, AX = the entry's offset in MODELS
@@ -158,7 +181,8 @@ sc_frame:
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_PAUSE ; ours - the one
     jnz .kx                     ; that resumes is SHL's, and does nothing
 .k:
-    RR_SVC RRSV_KEY             ; the keys that are not simulation (17.5)
+    mov ah, RRSV_KEY            ; the keys that are not simulation (17.5)
+    call nv_svc
     or ax, ax
     jz .kx
     mov byte [nv_kany], 1
@@ -177,7 +201,7 @@ sc_frame:
     jmp short .k
 .sv:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     jmp short .k
 .k0b:
     cmp bl, RRMO_SYSTEM
@@ -290,7 +314,7 @@ sc_frame:
 %include "rrpod.inc"
                                    ; (jump fuel's stock, rrfuel.inc: NAV's
                                    ; export, 17.21.1)
-%include "rrstnrec.inc"            ; the stations' run records (19.18.10)
+; (rrstnrec.inc's sr_find, sr_make: NAV's, through its state rows - rrnavx.inc)
 SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
 %define MS_RAM                      ; (the log page's names: THE RUN'S RAM)
@@ -300,7 +324,7 @@ SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrmsnc.inc"               ; the missions' shared code (24)
 %include "rrscrm.inc"               ; the LOG page and the marks (24.13)
 %include "rrsurft.inc"              ; (28.12.2) settled()'s numbers...
-%include "rrsurf.inc"               ; ...and settled() (NAV's, SCR's, STN's)
+; (rrsurf.inc's sf_settled: NAV's, through its state rows - rrnavx.inc)
 %include "rrtrtab.inc"              ; (28.14) the price engine's tables...
 %include "rrtrade.inc"              ; ...and the engine, STN's through RRC_LSCR
 
@@ -443,9 +467,8 @@ nv_tb       equ nv_cgat + 16
 nv_nbuf     equ nv_tb + 34
 nv_dbuf     equ nv_nbuf + 10
 nv_lvb      equ nv_dbuf + 32
-nv_mblk     equ nv_lvb + RRT_LIVEMAX ; (nv_lvb: a pod's four value lines, 17.12.3;
+nv_zero     equ nv_lvb + RRT_LIVEMAX ; (nv_lvb: a pod's four value lines, 17.12.3;
                                     ; a ship's six, 19.11.4: 128)
-nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
 nv_ppid     equ nv_ppic + 1
 nv_cgak     equ nv_lmask + 768       ; dw nv_cgat's colours (nv_ik, nv_pp)
@@ -519,6 +542,13 @@ nv_gcst     equ nv_xlc + 1          ; 128: (27.4) each node's lane slots' jump f
 nv_gkey     equ nv_gcst + 128       ; 32 dw: ...the fuel-cheapest keys from here
 nv_gdn      equ nv_gkey + 64        ; db (27.4) the lanes' digits placed (nv_gdigs)
 nv_gdc      equ nv_gdn + 1          ; 64 x (dw x, dw y): ...their cells
+nv_mblk     equ nv_gdc              ; 128: the NAV block aside (nv_msave): only
+                                    ; inside nv_mcost and nv_mcalc (the system
+                                    ; map), and nv_gdc only inside nv_gopen (the
+                                    ; galaxy map's opening) - never live together
+%if NVB_SIZE > 256
+ %error "rrscr: the NAV block past nv_gdc's room"
+%endif
 ; THE COMPACT SCAN (17.12, the cockpit's part 2)
 nv_pfull    equ nv_gdc + 256        ; db 1: the next nv_popen is the FULL scan
 nv_chold    equ nv_pfull + 1        ; db 1: a compact scan stands under it
@@ -579,9 +609,9 @@ nv_mwant    equ nv_gwant + 1        ; db the system map's first CHOICE + 1 (0: i
 nv_lstp     equ nv_mwant + 1        ; db (24.13.1) the entry's header's steps
 nv_lk       equ nv_lstp + 1         ; db the state row's items left; the
                                     ; standing strip's faction
-nvx_fp      equ nv_lk + 1           ; NVX_N dd: NAV's exports (rrnavx.inc)
+nvx_fp      equ nv_lk + 1           ; NVX_NT dd: NAV's exports (rrnavx.inc)
 ; THE PRICE ENGINE's (rrtrade.inc, 28.14)
-tr_cds      equ nvx_fp + 4 * NVX_N  ; dw the calling module's DS (a row's)
+tr_cds      equ nvx_fp + 4 * NVX_NT ; dw the calling module's DS (a row's)
 tr_lvl      equ tr_cds + 2          ; dw the station's price level
 tr_seed     equ tr_lvl + 2          ; dw its seed
 tr_sum      equ tr_seed + 2         ; dw a sale's sum

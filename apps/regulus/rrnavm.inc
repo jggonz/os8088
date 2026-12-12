@@ -12,7 +12,19 @@
 ; NAV or through an export's row) unless a routine says else
 ; =============================================================================
 
-; nv_poi - BX = a POI index -> SI -> its record (STATE). Keeps all but SI
+; nv_poi - BX = a POI index -> SI -> its record (STATE). Keeps all but SI.
+; nv_poib: BL's (BH zeroed); nv_poik: and AL = its kind; nv_poibk: both -
+; NAV's, for its 26 callers' xor bh, bh and mov al, [si + 5] (size pass)
+%ifndef NVM_SCR
+nv_poibk:
+    xor bh, bh
+nv_poik:
+    call nv_poi
+    mov al, [si + 5]
+    ret
+nv_poib:
+    xor bh, bh
+%endif
 nv_poi:
     push cx
     mov si, bx
@@ -85,8 +97,7 @@ nv_fsalvq:
 ; clobbers BX SI DI
 nv_pworked:
     mov bl, al
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     cmp byte [si + 12], NV_IA_SALVAGE
     jne .no
     test byte [si + 9], 15      ; (RR_ABI 116, 22.16.2) A SITE: worked when
@@ -133,8 +144,7 @@ nv_pskim:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .no
     mov bl, al
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     cmp byte [si + 5], NVK_PLANET
     jne .no
     cmp word [si + 6], NV_GIANTR
@@ -300,39 +310,120 @@ nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     ret
 
 %ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
+; nv_pdv / nv_pdu / nv_pdr - SI -> a POI, BX -> a P (3 dw): NP_V / NP_U / NP_R = the POI's
+; place less it (z << NV_ZSH). Clobbers AX CL. Once, for its four callers
+; (size pass)
+nv_pdr:
+    push di
+    mov di, NP_R
+    jmp short nv_pdv.go
+nv_pdu:
+    push di
+    mov di, NP_U
+    jmp short nv_pdv.go
+nv_pdv:
+    push di
+    mov di, NP_V
+.go:
+    mov ax, [si]
+    sub ax, [bx]
+    mov [di], ax
+    mov ax, [si + 2]
+    sub ax, [bx + 2]
+    mov [di + 2], ax
+    mov al, [si + 4]
+    cbw
+    mov cl, NV_ZSH
+    shl ax, cl
+    sub ax, [bx + 4]
+    mov [di + 4], ax
+    pop di
+    ret
+
+; nv_easef - AX = an index (above 256 taken as 256) -> AX = EASE[AX]. ES =
+; ours. Clobbers BX. nv_ease holds the first half (0..128); the rest is
+; min(65535, 65536 - EASE[256 - i]), the table being odd about its middle.
+; nv_easet: AX = t -> EASE[min((t << 8) / jn, 256)] (clobbers DX too)
+nv_easet:
+    mov dl, ah
+    xor dh, dh
+    mov ah, al
+    xor al, al
+    div word [NV + NVB_JN]
+nv_easef:
+    cmp ax, 256
+    jbe .c
+    mov ax, 256
+.c:
+    cmp ax, 128
+    jbe .l
+    neg ax
+    add ax, 256
+    call .l
+    neg ax                      ; 65536 - e, and 65535 where e is 0
+    jnz .r
+    dec ax
+.r:
+    ret
+.l:
+    mov bx, ax
+    shl bx, 1
+    mov ax, [es:nv_ease + bx]
+    ret
+
 ; nv_cos - AX = an angle 0..512 in 1/1024 turn -> AX = cos10, s2.14. ES =
 ; ours. Clobbers BX
 nv_cos:
     cmp ax, 256
-    ja .h
-    mov bx, ax
-    shl bx, 1
-    mov ax, [es:nv_cosq + bx]
-    ret
-.h:
-    mov bx, 512
-    sub bx, ax
-    shl bx, 1
-    mov ax, [es:nv_cosq + bx]
+    jbe .q
     neg ax
+    add ax, 512
+    call .q
+    neg ax
+    ret
+; .q - AX = 0..256: nv_cosq's run AX >> 3 (5 bytes: its first value, its
+; first step down, the steps' changes 2 bits each biased by one), walked
+; AX & 7 steps (rrnav.cos_runs) - at most seven, ~50 cycles a step
+.q:
+    push cx
+    push dx
+    push si
+    mov si, ax
+    mov cl, 3
+    shr si, cl
+    mov bx, si
+    shl si, 1
+    shl si, 1
+    add si, bx                  ; 5k
+    and ax, 7
+    xchg cx, ax                 ; CX = the steps
+    mov dx, [es:nv_cosq + si]   ; v
+    mov al, [es:nv_cosq + si + 2]
+    cbw                         ; d (under 128)
+    mov si, [es:nv_cosq + si + 3]
+    jcxz .x
+.l:
+    sub dx, ax                  ; v -= d; d += change
+    mov bx, si
+    and bx, 3
+    dec bx
+    add ax, bx
+    shr si, 1
+    shr si, 1
+    loop .l
+.x:
+    xchg ax, dx
+    pop si
+    pop dx
+    pop cx
     ret
 
 ; nv_stop - BX = the destination: the block's Ps and jn from P0 (stop_point)
 nv_stop:
     call nv_poi
     push si
-    mov ax, [si]                ; v = B - P0
-    sub ax, [NV + NVB_P0]
-    mov [NP_V], ax
-    mov ax, [si + 2]
-    sub ax, [NV + NVB_P0 + 2]
-    mov [NP_V + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [NV + NVB_P0 + 4]
-    mov [NP_V + 4], ax
+    mov bx, NV + NVB_P0         ; v = B - P0
+    call nv_pdv
     mov si, NP_V
     call nv_sq3
     call nv_isqrt
@@ -401,18 +492,7 @@ nv_stop:
 ; nv_jpos - the block's P at jt of jn along the ease (jump_pos)
 nv_jpos:
     mov ax, [NV + NVB_JT]       ; f = EASE[min((t << 8) / n, 256)]
-    mov dl, ah
-    xor dh, dh
-    mov ah, al
-    xor al, al
-    div word [NV + NVB_JN]
-    cmp ax, 256
-    jbe .q
-    mov ax, 256
-.q:
-    mov bx, ax
-    shl bx, 1
-    mov ax, [es:nv_ease + bx]
+    call nv_easet
     shr ax, 1
     mov [NP_W1], ax             ; f >> 1
     xor si, si
@@ -587,8 +667,7 @@ nv_zring:
 nv_zlane:
     push si                     ; between POIs a and b: 0 <= along <= ll and
     mov bl, [si + 1]            ; across <= half width, as products (no
-    xor bh, bh                  ; divide: floor(S / ll) <= ll is S < ll (ll
-    call nv_poi                 ; + 1))
+    call nv_poib             ; divide: floor(S / ll) <= ll is S < ll (ll ; + 1))
     mov ax, [NP_R]
     sub ax, [si]
     mov [NP_V], ax              ; px

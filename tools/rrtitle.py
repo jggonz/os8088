@@ -423,6 +423,112 @@ def nr_tiles(ad):
     return first, out
 
 
+def port_geom(ad):
+    """A portrait tile's geometry (sh_tport, REGULUS-SPEC 15.9.8): the
+    title's portrait cells across (pc) and its face's first row (oyt); NEW
+    RUN's first portrait tile (nb, a tile id less 80h), the card of its first
+    portrait (nf), its face's first row (oyn); the silhouette's first tile
+    (sil, 0: none - the glyphs SIL0..)"""
+    import rrnewrun as N
+    L, NL = ad_lay(ad), N.lay(ad)
+    first = nr_tiles(ad)[0]
+    nr = sorted((v, int(k)) for k, v in first.items() if k != "S" and v > 0x81)
+    nb = 1 + 4 * L["pcells"]
+    assert nr[0][0] - 0x80 == nb
+    for i, (v, k) in enumerate(nr):
+        assert (v - 0x80 - nb) == 12 * i and k == nr[0][1] + i, (ad, nr)
+    import rrface as F
+    H = F.SIZE["herc" if ad == "herc" else "lo"][1]
+    sil = first["S"] - 0x80 if first["S"] else 0
+    assert not sil or sil == nb + 12 * len(nr)
+    return dict(pc=L["pcells"], oyt=L["prow0"], nb=nb, nf=nr[0][1],
+                oyn=(4 * NL["ch"] - H) // 2, sil=sil)
+
+
+def port_compose(asset, planes, cols, idx, oy, wb, ch):
+    """sh_tport, bit for bit: a portrait's tile made out of its RFA (the
+    store's, rrface.art_asset at offset 0) - the base, its NEUTRAL frame's
+    eyes and mouth over it, cell idx of cols across, the face from row oy;
+    mode 0Dh's base sits at phase 4, so a tile byte is two nibbles"""
+    nb, H = asset[0], asset[1]
+    base = struct.unpack_from("<H", asset, 4)[0]
+    ovs = [struct.unpack_from("<BBBBH", asset, 22 + 6 * asset[6 + k]) for k in (0, 1)]
+
+    def raw(p, y, b):
+        if y < 0 or y >= H or b >= nb:
+            return 0
+        for b0, y0, obn, h, off in ovs:
+            if b0 <= b < b0 + obn and y0 <= y < y0 + h:
+                return asset[off + (p * h + y - y0) * obn + b - b0]
+        return asset[base + (p * H + y) * nb + b]
+    c, r = idx % cols, idx // cols
+    out = bytearray()
+    for j in range(ch):
+        y = r * ch + j - oy
+        for p in range(planes):
+            for k in range(wb):
+                b = c * wb + k
+                out.append((raw(p, y, b) << 4 | raw(p, y, b + 1) >> 4) & 255 if planes == 4
+                           else raw(p, y, b))
+    return bytes(out)
+
+
+def port_tiles_check(ad, ts):
+    """Every portrait tile of tiles(ad) is port_compose's out of its pilot's
+    RFA (the title's VANCE, NEW RUN's cards by id), and the Hercules'
+    silhouette sil_tile's"""
+    import rrface as F
+    import rrfac
+    g = port_geom(ad)
+    adp = {"vga": "p16", "cga": "cga", "herc": "herc"}[ad]
+    planes = 4 if ad == "vga" else 1
+    ids, rfa = F.by_id(), {}
+    assert F.ADP[adp]["at"][0][0] % F.ADP[adp]["ppb"] == (4 if planes == 4 else 0)
+    assert F.ADP[adp]["at"][1][0] % F.ADP[adp]["ppb"] == (4 if planes == 4 else 0)
+
+    def check(t, pid, cols, idx, oy):
+        px = ts[t]
+        wb = len(px[0]) * (2 if ad == "cga" else 1) // 8
+        if pid not in rfa:
+            rfa[pid] = F.art_asset(ids[pid], adp, 0)
+        got = port_compose(rfa[pid], planes, cols, idx, oy, wb, len(px))
+        assert got == tile_bytes(px, ad), "sh_tport: %s tile %d is not its RFA's" % (ad, t)
+    for i in range(4 * g["pc"]):
+        check(1 + i, rrfac.P_VANCE, g["pc"], i, g["oyt"])
+    end = g["sil"] or len(ts)
+    for t in range(g["nb"], end):
+        i = t - g["nb"]
+        check(t, rrfac.P_VANCE + g["nf"] + i // 12, 3, i % 12, g["oyn"])
+    if g["sil"]:
+        assert len(ts) == g["sil"] + 12 and ad == "herc"
+        for i in range(12):
+            assert sil_tile(i) == tile_bytes(ts[g["sil"] + i], ad), \
+                "sh_tport: the Hercules' silhouette tile %d is not SHL's glyphs'" % i
+    else:
+        assert len(ts) == end
+
+
+def sil_tile(cell):
+    """sh_tport's Hercules silhouette, bit for bit: tile cell (3 x 4 of 16 x
+    13) out of SHL's glyphs SIL0.. (the 24 x 32 bitmap, three glyphs a row),
+    a pixel twice across, row y the bitmap's (8 y) // 13, and the not-met
+    checker (x + y even lit)"""
+    own = [(n, bytes(g)) for n, g in OWN + nr_own()]
+    i0 = [n for n, _g in own].index("SIL0")
+    gl = b"".join(g for _n, g in own)
+    dbl = [((n >> 3) & 1) * 0xC0 | ((n >> 2) & 1) * 0x30 | ((n >> 1) & 1) * 0x0C | (n & 1) * 3
+           for n in range(16)]
+    c, r = cell % 3, cell // 3
+    out = bytearray()
+    for j in range(13):
+        y = r * 13 + j
+        sy = y * 8 // 13
+        b = gl[(i0 + (sy >> 3) * 3 + c) * 8 + (sy & 7)]
+        m = 0xAA if y % 2 == 0 else 0x55
+        out += bytes([dbl[b >> 4] & m, dbl[b & 15] & m])
+    return bytes(out)
+
+
 def class_bars(cls):
     b = SHIP.bars(cls)
     return [b[k] for _, k in STAT_BARS]
@@ -443,6 +549,10 @@ def emit(outdir):
     L.append('    db ' + ', '.join('NRT_%1_' + k for k in NR_PORTS))
     L.append('%endmacro')
     assert nr_tiles("cga")[0] == nr_tiles("vga")[0]
+    for ad, tag in (("cga", "LO"), ("herc", "HE")):
+        g = port_geom(ad)
+        for k in ("pc", "oyt", "nb", "nf", "oyn", "sil"):
+            L.append('SHT_%s_%s equ %d' % (tag, k.upper(), g[k]))
     L.append('TT_CROWN equ 80h')
     L.append('TT_PORT equ 81h')
     L.append('SHT_NCLASS equ %d' % SHIP.CLASS_N)
@@ -496,12 +606,13 @@ def emit(outdir):
         fb = R.pack_scene({"fields": [[cx, cy, rx, ry, seed, n, 0, 3 * 8 + 0, 0 * 8 + 4, hot, 0]
                                       for cx, cy, rx, ry, seed, n, hot in FIELDS[ad]]})
         db('sh_rfd%s' % tag, fb[K["RRSC_FIELD"]:K["RRSC_FIELD"] + 2 * K["RRSFD_SIZE"]])
+    # THE TILES (15.9.8): the crown's alone, by card, and the Hercules'
+    # silhouette; every PORTRAIT tile is made at its draw out of the pilot
+    # store's RFA (sh_tport), proved here byte for byte against the tile
     for ad, tag in (("cga", "c"), ("herc", "h"), ("vga", "p")):
         ts = tiles(ad)
-        L.append('sh_t%s:' % tag)
-        L.append('    dw ' + ', '.join('sh_t%s%d' % (tag, i) for i in range(len(ts))))
-        for i, px in enumerate(ts):
-            db('sh_t%s%d' % (tag, i), tile_bytes(px, ad))
+        db('sh_t%s0' % tag, tile_bytes(ts[0], ad))
+        port_tiles_check(ad, ts)
     L.append('%endmacro')
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, "rrtitle.inc")

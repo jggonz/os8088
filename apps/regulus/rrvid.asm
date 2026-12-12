@@ -773,5 +773,6 @@ VVARF vid_crow, VID_VH_MAX * 2  ; each view row's first byte in COMPOSE
 VVARF vid_ic2, RP_MAXINST * RP_CACHE ; the other page's caches (a lone Hercules)
 %endif
     VFMT
-VVARF vid_scan, 1408            ; the scanner's background (rrpanel SCAN_SAVE)
+VVARF vid_scan, RP_SCANB        ; the scanner's background: this adapter's box
+                                ; (rrpanel.py RP_SCANB; SCAN_SAVE its cap)
     VID_BSSEND

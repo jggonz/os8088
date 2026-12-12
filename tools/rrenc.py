@@ -2105,9 +2105,11 @@ LIST_ROW = 8        # THE READ LIST (23.14.3): dw the set's place in THE RUN'S R
                     # its bytes, dd its offset in the pack
 POOL_ROW = 6        # THE POOL TABLE: dw the record, dw its set, db the node it is
                     # PLACED at (0FFh not placed), db its ordinal
-NDIR_ROW = 12       # NAV's generated DIRECTORY (rrencdir.inc): dw the set's offset in
-                    # the pack's bits 0-15, db 16-23, db its id, dw bytes, dw the
-                    # CHARGE, db tiers, db factions, db weight, db flags
+NDIR_ROW = 8        # NAV's generated DIRECTORY (rrencdir.inc): dw bytes, dw the
+                    # CHARGE, db tiers, db factions, db weight, db flags - a set's
+                    # offset in the pack is ENC_DOFF and the bytes of the rows
+                    # before it (the sets lie in row order; NAV's ne_pool sums
+                    # them), and the id is not read (size pass: 12 -> 8)
 RAM_BASE = 16       # RRSV_RUNRAM's DI: THE RUN'S RAM past the lender's head
 RUN_BUDGET = 0xEBFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11;
                     # 5KB under the segment since wave C1, 2026-12-12 - rrbudget's
@@ -2594,11 +2596,17 @@ def emit_dir(raw):
            'ENC_POOLE   equ %d' % pe,
            'ENC_BOARDB  equ %d' % bb,
            'ENC_PILOTK  equ %d' % PILOT_CARDK,
+           'ENC_DOFF    equ %d' % (d[0]['off'] if d else 0),
            '%macro ENC_DIR 0']
+    at = d[0]['off'] if d else 0
+    if at > 0xFFFF:
+        raise SystemExit('rrenc: the first set past 64KB of the pack: ENC_DOFF is a word')
     for s in d:
-        out.append('    dw 0%04Xh' % (s['off'] & 0xFFFF))
-        out.append('    db %d, %d ; set %d' % (s['off'] >> 16, s['id'], s['id']))
-        out.append('    dw %d, %d' % (s['bytes'], s['charge']))
+        if s['off'] != at:                  # (NAV sums the rows' bytes: ne_pool .lr)
+            raise SystemExit('rrenc: set %d is not where the rows before it end - NAV\'s '
+                             'directory carries no offset (NDIR_ROW)' % s['id'])
+        at += s['bytes']
+        out.append('    dw %d, %d ; set %d' % (s['bytes'], s['charge'], s['id']))
         out.append('    db %d, %d, %d, %d' % (s['tlo'] | (s['thi'] << 4), s['facs'], s['weight'],
                                                s['flags']))
     out.append('%endmacro')

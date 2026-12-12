@@ -38,6 +38,15 @@
 ; the exports, in the jump table's order (append only: an index is the ABI)
 %define NVX_LIST nv_stop, nv_jpos, nv_zodds, nv_zone, nv_cos, nv_fsalvq, nv_pworked, fu_stock, fu_sold, nvx_mend, nv_pskim
 NVX_ROW     equ 11
+; (size pass) THE STATE ROWS, after them: routines that read and write
+; STATE alone, through ES, and nothing of NAV's image - so the row keeps
+; the caller's ES (STATE) and DS (the caller: its thunk reads the far
+; pointer DS-relative), and is `call / retf`, 4 bytes; SCR's thunk 5
+;   SCR   sf_settled: call far [nvx_fp + 4 * n]       ; DS = SCR, ES = STATE
+;                     ret
+;   NAV   row:        call sf_settled / retf
+%define NVX_SLIST sf_settled, sr_find, sr_make
+NVX_SROW    equ 4
 
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
     times NVX_CTX - (rr_ctx - $$) db 0 ; SCR alike - NAV's rows read the caller's
@@ -56,11 +65,24 @@ NVX_ROW     equ 11
   %rotate 1
  %endrep
 %endmacro
+%macro NVX_SROWS 1-*
+ %rep %0
+    call %1
+    retf
+  %rotate 1
+ %endrep
+%endmacro
 nvx_jt:
     NVX_ROWS NVX_LIST
 NVX_N       equ ($ - nvx_jt) / NVX_ROW
 %if ($ - nvx_jt) != NVX_N * NVX_ROW
  %error "rrnavx: a row is not NVX_ROW bytes"
+%endif
+nvx_jts:
+    NVX_SROWS NVX_SLIST
+NVX_NS      equ ($ - nvx_jts) / NVX_SROW
+%if ($ - nvx_jts) != NVX_NS * NVX_SROW
+ %error "rrnavx: a state row is not NVX_SROW bytes"
 %endif
 
 ; nvx_mend - the tenth row's (RR_ABI 152): AL = a slot, AH = MSX_CANCEL or
@@ -83,6 +105,19 @@ nvx_mend:
 %endmacro
     NVX_THUNKS NVX_LIST
 NVX_N       equ nvx_i
+%macro NVX_STHUNKS 1-*
+ %assign nvx_i NVX_N
+ %rep %0
+%1:
+    call far [nvx_fp + 4 * nvx_i]
+    ret
+  %assign nvx_i nvx_i + 1
+  %rotate 1
+ %endrep
+%endmacro
+    NVX_STHUNKS NVX_SLIST
+NVX_NS      equ nvx_i - NVX_N
+NVX_NT      equ nvx_i           ; nvx_fp's dds
 
 ; nvx_bind - nvx_fp made afresh if RRC_LNAV's code segment is not the one it
 ; holds (a door, a mode set, a real-mode bracket on kern_mega: rule 4); the
@@ -96,13 +131,17 @@ nvx_bind:
     push bx
     push cx
     push dx
-    mov dx, [rr_ctx + RRC_LNAV] ; (the jump table: a row NVX_ROW bytes)
-    mov bx, nvx_fp
-    mov cx, NVX_N
+    mov dx, [rr_ctx + RRC_LNAV] ; (the jump table: a row NVX_ROW bytes,
+    mov bx, nvx_fp              ; then the state rows NVX_SROW)
+    mov cx, NVX_NT
 .l:
     mov [bx], dx
     mov [bx + 2], ax
     add dx, NVX_ROW
+    cmp bx, nvx_fp + 4 * NVX_N
+    jb .n
+    sub dx, NVX_ROW - NVX_SROW
+.n:
     add bx, 4
     loop .l
     pop dx

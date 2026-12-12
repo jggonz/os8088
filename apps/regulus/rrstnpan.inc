@@ -462,22 +462,7 @@ st_plast:
     push ax
     call st_dsp
     pop ax
-    mov ah, al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    push ax
-    mov al, SL_GUN
-    call st_uwords
-    mov al, [di]
-    call st_dch
-    mov al, [di + 1]
-    call st_dch
-    pop ax
-    and al, 3
-    add al, '0'
-    jmp st_dch
+    jmp st_utag
 .cmp:
     mov bl, [st_pnow]           ; NOW <name> | DMG d r.r/S (a weapon), its
     or bl, bl                   ; mode (a utility); NOW: NOTHING FITTED
@@ -689,13 +674,11 @@ st_pwpn:
     call st_dcat
     cmp byte [st_pctx], PX_FIT
     jne .l4b
-    mov es, [rr_ctx + RRC_STATE] ; RACK a/b | RSV c
+    call st_ess ; RACK a/b | RSV c
     mov bl, [st_psl]
     xor bh, bh
     mov al, [es:SHIP + RRSH_AMMO + bx]
-    call st_dnum
-    mov al, '/'
-    call st_dch
+    call st_dnsl
     mov al, [st_prack]
     call st_dnum
     call st_pl0
@@ -704,7 +687,7 @@ st_pwpn:
     mov bl, [st_psl]
     xor bh, bh
     shl bx, 1
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnumw
     jmp st_plr
@@ -736,11 +719,9 @@ st_pwpn:
     jne .l5a
     add al, 8
 .l5a:
-    xor ah, ah
-    mov bx, ax
-    shl bx, 1
-    mov si, [stn_fxw + bx]
-    or si, si
+    mov bl, al
+    mov si, stn_fxw
+    call st_strn
     jnz .l5w
     mov si, st_s_large
     test byte [di + RRWR_FLAGS], RRWF_LARGE
@@ -807,10 +788,9 @@ st_putl:
 .l2:
 .l3:
     mov bl, [st_pwid]
-    xor bh, bh
-    shl bx, 1
-    mov si, [stn_udesc + bx]
-    or si, si
+    shl bl, 1
+    mov si, stn_udesc
+    call st_strn
     jz .lx
     cmp word [st_t3], 2
     je .d
@@ -891,9 +871,8 @@ st_pgood:
     cmp bl, STN_NGDESC
     jae .lx
 .l2b:
-    shl bx, 1
-    mov si, [stn_gdesc + bx]
-    or si, si
+    mov si, stn_gdesc
+    call st_strn
     jz .lx
     call st_dcat
     jmp st_pl0
@@ -1135,13 +1114,9 @@ st_popopen:
     call st_rxfer
     mov byte [st_popu], 1
     mov byte [st_picon], 0FFh
-    push ds
-    pop es
     mov di, st_cpop
     mov cx, STN_PANR * 41
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov si, [st_ly]             ; THE FRAME: a line over the panel and down
     mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
     add ax, [si + LT_RW]
@@ -1218,11 +1193,7 @@ st_popopen:
 ; 7 pixel rows (the rule under it is the page's)
 st_poprow:
     push cx
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
-    dec cx
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrd
     call st_dclr
     pop cx
     push cx

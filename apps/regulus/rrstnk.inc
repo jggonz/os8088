@@ -52,7 +52,7 @@ st_kfmsk:
     push cx
     push dx
     push es
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov bl, [es:RRST_RUN + RRRN_NODE]
     xor bh, bh
     shl bx, 1
@@ -103,7 +103,7 @@ st_tfind:
     mov di, st_tcon
     mov si, STN_NTRCON
     call st_trcall
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     ret
 
 ; st_tfspk - THE FIND for the SPEAKER's faction (st_tspkf; none: nothing
@@ -572,7 +572,7 @@ st_kroom:
     xor ch, ch
     mov si, 1
     call st_trcall
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     pop bx
     mov al, [st_ku]
     xor ah, ah

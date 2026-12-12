@@ -124,15 +124,13 @@ ES_PROOM    equ 6 * ENC_PCAP + ENC_BASE
 %if ENC_BASE && ENC_BASE != RRE_BASE
  %error "rrenc: the base is not RRE_BASE bytes"
 %endif
-ND_OFF      equ 0                   ; NAV's DIRECTORY (rrencdir.inc): dw, db the
-ND_ID       equ 3                   ; set's offset in the pack, db its id, dw
-ND_BYTES    equ 4                   ; bytes, dw its CHARGE, db tiers, db
-ND_CHARGE   equ 6                   ; factions, db weight, db flags
-ND_TIERS    equ 8
-ND_FACS     equ 9
-ND_W        equ 10
-ND_FL       equ 11
-ND_SIZE     equ 12
+ND_BYTES    equ 0                   ; NAV's DIRECTORY (rrencdir.inc): dw bytes,
+ND_CHARGE   equ 2                   ; dw its CHARGE, db tiers, db factions, db
+ND_TIERS    equ 4                   ; weight, db flags. A set's offset in the
+ND_FACS     equ 5                   ; pack is ENC_DOFF and the bytes of the rows
+ND_W        equ 6                   ; before it (rrenc.NDIR_ROW: the sets lie in
+ND_FL       equ 7                   ; row order - .lr sums them)
+ND_SIZE     equ 8
 ne_dir:
     ENC_DIR
 
@@ -172,9 +170,8 @@ ne_vbit:
 ; ne_draw - AL = the roll stream's next draw (rrgal.Stream: the LCG's high
 ; byte). Clobbers DX
 ne_draw:
-    mov ax, 25173
-    mul word [NE_SEED]
-    add ax, 13849
+    mov ax, [NE_SEED]              ; (25173 x + 13849: sf_lcg's)
+    call sf_lcg
     mov [NE_SEED], ax
     mov al, ah
     ret
@@ -352,9 +349,7 @@ ne_entry:
 ; ne_cls - BL = a POI -> AL = its PLACE CLASS (23.3: the kind - 1, or a
 ; SITE). Clobbers BX SI
 ne_cls:
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     dec ax
     cmp byte [si + 5], NVK_NEBULA
     jbe .c
@@ -506,7 +501,8 @@ ne_pool:
     push es
     push ds
     mov ds, [NP_OWN]
-    RR_SVC RRSV_RUNRAM              ; ES:DI = the head, BX the least's bytes
+    mov ah, RRSV_RUNRAM              ; ES:DI = the head, BX the least's bytes
+    call nv_svc
     pop ds
     jc .no
     mov [NE_ESEG], es
@@ -721,11 +717,23 @@ ne_pool:
     inc ax
     and al, 0FEh
     add dx, ax
-    mov ax, [cs:si + ND_OFF]
+    push dx                         ; its offset in the pack: ENC_DOFF and
+    push di                         ; the bytes of the rows before it
+    xor dx, dx
+    mov ax, ENC_DOFF
+    mov di, ne_dir
+.lo:
+    cmp di, si
+    jae .lf
+    add ax, [cs:di + ND_BYTES]
+    adc dx, 0
+    add di, ND_SIZE
+    jmp short .lo
+.lf:
     mov [es:bx + 4], ax
-    mov al, [cs:si + ND_OFF + 2]
-    xor ah, ah
-    mov [es:bx + 6], ax
+    mov [es:bx + 6], dx
+    pop di
+    pop dx
     add bx, 8
     pop ax
     inc ax
@@ -747,7 +755,8 @@ ne_pool:
     mov bx, [NE_PP]
     push ds
     mov ds, [NP_OWN]
-    RR_SVC RRSV_ENCRD               ; (a real-mode bracket: the return door's)
+    mov ah, RRSV_ENCRD               ; (a real-mode bracket: the return door's)
+    call nv_svc
     pop ds
     cmp byte [es:EH_STATE], RRES_READ
     jne .no
@@ -965,15 +974,9 @@ ne_check:
     dec bl                          ; local object placed as an arrival
     js .a                           ; with no line places it - ARRIVE_HU dead
     mov byte [NE_HOLD], 0           ; ahead - and the guest slot loads it
-    xor bh, bh
-    call nv_poi
-    call nv_lobj
-    xor ax, ax
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
-    mov [FS_L + 6], al
-    mov word [FS_L + 7], NV_ARRIVE_HU
+    call nv_poib
+    mov ax, NV_ARRIVE_HU
+    call nv_lobjz
     mov word [FS_lrange], NV_LRANGE0
 .a:
     call ne_mhere                   ; (24.4.4) a step HERE resolved at once

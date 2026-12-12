@@ -2435,11 +2435,11 @@ sh_nedge:
     push ax
     mov cx, si                      ; the cache holds them now
     sub cx, dx
-    mov bx, [sh_ce]
+    mov bx, [sh_cb]
     mov di, dx
 .c:
-    mov byte [bx + SHC_C + di], TG_NH
-    mov [bx + SHC_A + di], al
+    mov byte [bx + SHB_C + di], TG_NH
+    mov [bx + SHB_A + di], al
     inc di
     loop .c
     call sh_fink
@@ -2468,24 +2468,24 @@ sh_nedge:
 .ok:                                ; CF=1: cell SI is an NH to draw - new
     push ax                         ; NH, changed, and the old a blank or NH
     push bx
-    mov bx, [sh_ce]
+    mov bx, [sh_cb]
     cmp byte [sh_lc + si], TG_NH
     jne .n
     mov al, [sh_la + si]
     test al, SHA_OWN
     jz .n
-    mov ah, [bx + SHC_C + si]
+    mov ah, [bx + SHB_C + si]
     cmp ah, TG_NH
     jne .b
-    test byte [bx + SHC_A + si], SHA_OWN
+    test byte [bx + SHB_A + si], SHA_OWN
     jz .n
-    cmp al, [bx + SHC_A + si]
+    cmp al, [bx + SHB_A + si]
     je .n                           ; (unchanged)
     jmp short .y
 .b:
     cmp ah, ' '
     jne .n
-    cmp byte [bx + SHC_A + si], 0
+    cmp byte [bx + SHB_A + si], 0
     jne .n
 .y:
     stc

@@ -302,9 +302,8 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
         if rid not in r3:
             continue
         vid, comp, letter, st = r3[rid]
-        cmp_ = max(256, K["RRD_LRECT"] + K["RRD_MAXLRECT"] * 4 if comp else 0)
-                                        # (the 'L' composer's canvas is in
-                                        # its home since the size pass, 13.2.1.1)
+        cmp_ = max(256, K["RR_COMP_PIX"] + K["RRD_FRAME1" if letter == "H"
+                                             else "RRD_FRAME2"] if comp else 0)
         want = [("TABLES", 0, K["RRF_OFF"] + store[st]), ("V", v, need_of[vid]),
                 ("W2", w, need_of[rid]), ("COMPOSE", c, cmp_), ("home", h, ck[letter])]
         for (n1, a1, b1), (n2, a2, _b2) in zip(want, want[1:]):
@@ -334,11 +333,7 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (150, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
-              "composer's home one row cut per machine (REGULUS-SPEC 2.4); 151 -> "
-              "150 KB at the size pass (2.5: paragraphs, no KB; 13.2.1.1: the 'L' "
-              "composer's canvas in its home, not COMPOSE - 153,904 -> 152,672 "
-              "bytes, the Hercules beside colour binding); "
+BLK_KB = (144, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -351,7 +346,9 @@ BLK_KB = (150, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "standing rule: THE RUN'S RAM gets what is left, 64 KB its cap): "
               "wave C1's contraband and surface markets with wave B's "
               "skimming, RR_RUNRAM_LEAST 65,519 -> 60,399 - the size pass "
-              "gives it back")
+              "gives it back; 151 -> 147 KB (the size pass, REGULUS-SPEC "
+              "8.2.1): the 'L' canvas in its home, the lines' pieces before "
+              "COMPOSE's pixels; 147 -> 144 KB: R3D's by-x tables bytes alone (11.4.2)")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
@@ -386,7 +383,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (61, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -408,7 +405,9 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "59 -> 61 KB at RR_ABI 169 (C1's contraband and surface "
                      "markets: rrstnk.inc's six ops, the skips, the surface "
                      "record - 59,440 -> 61,780; REPORTED, past the owner's "
-                     "60)")}
+                     "60); 61 -> 58 KB at the size pass (2026-12, REGULUS-SPEC "
+                     "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
+                     "58,662)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -426,7 +425,8 @@ HELD2 = {
     # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
     # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
     # FLT's image - rrsim.inc 1,440 -> 0)
-    "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
+    "rrnav.inc": 36,        # nv_ia, NAV's and SCR's (N1 took 1,338: 17.21.1; the size
+                            # pass took SCR's texts out of NAV, nv_iatext nv_kname nv_fname nv_sit: 235)
     # (MISSION SITES, REGULUS-SPEC 24.4.5, RR_ABI 150: ms_sfree in NAV, SCR
     # and STN, ms_snew and ms_sfind in NAV and STN - 1,000 -> 1,277; RR_ABI
     # 152, 17.21.1: SCR ends through NAV's ms_end, nvx_mend - its ms_end and
@@ -444,8 +444,9 @@ HELD2 = {
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
-    "rrsurf.inc": 200,      # (28.12.2, C1) settled(): NAV's and SCR's - a hash and a compare, shared as source by design
-    "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
+    # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
+    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125)
+    "rrstnrec.inc": 125,    # sr_find, sr_make: NAV, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
     "rrhops.inc": 136,      # in_hops: NAV, STN
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
@@ -519,7 +520,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (61874, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58662, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -599,7 +600,12 @@ STN_BYTES = (61874, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "iflot, scan, backroom), the hidden cell's skips, B's back "
              "room, H's swap, HID and *, the surface record and words, the "
              "dock's notes - 61,780: slot M4 59 -> 61 KB. RR_ABI 170 (A MISSION SITE'S "
-             "{PLACE} ITS ANCHOR, a released one HELD, 24.4.5): +94 - 61,874")
+             "{PLACE} ITS ANCHOR, a released one HELD, 24.4.5): +94 - 61,874. "
+             "THE SIZE PASS (2026-12, REGULUS-SPEC 19.13.4.1): THE UNION (the "
+             "outline's scratch and st_psv, bss -1,272), the arms rows' and "
+             "parts' words their items', st_e4, the word lists, one cell loop, "
+             "the talk's actions by table and the merge's repeated sequences "
+             "as near calls (image -1,940) - 58,662")
 
 
 def shl_map(src, rrgen):
@@ -895,11 +901,9 @@ def main():
                                                       K["RR_LOAD_ROOM"]))
     store = [os.path.getsize(os.path.join(d, "rrgen", "rrfst%d.bin" % i))
              for i in range(3)]
-    ck = {chr(open(os.path.join(d, f), "rb").read()[2]):
-          os.path.getsize(os.path.join(d, f)) + max(2304, K["RR_LOAD_ROOM"])
-          for f in ("rrckl.bin", "rrckh.bin")}
-    ck["L"] = max(ck["L"], para(os.path.getsize(os.path.join(d, "rrckl.bin")) + 2304)
-                  * 16 + 16000)       # (its RAM canvas past its bss: 13.2.1.1)
+    ck = {chr(open(os.path.join(d, f), "rb").read()[2]):    # ('L': its canvas
+          os.path.getsize(os.path.join(d, f)) + max(2304 + c, K["RR_LOAD_ROOM"])
+          for f, c in (("rrckl.bin", 16000), ("rrckh.bin", 0))}  # past its bss)
     bt = btab(lst, spine, 4)
     # the block's paragraphs: from its paragraph (the module block's end) to
     # STATE's, the next piece (2.5)
@@ -1286,12 +1290,15 @@ def main():
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
+    # (size pass: the state rows' sf_settled, sr_find, sr_make come back as
+    # source with the rest - rrsurf.inc and rrstnrec.inc where their notes are)
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
-                       'NVX_N equ 0\ng_mix:\n    ret\n', 1)      # g_mix is NAV's rrgalg.inc)
+                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
-              .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
+              .replace("; (rrstnrec.inc's sr_find, sr_make:", '%include "rrfuel.inc"\n%include "rrstnrec.inc"\n;', 1)
+              .replace("; (rrsurf.inc's sf_settled:", '%include "rrsurf.inc"\n;', 1))
     red = held2_red(d, rrgen, "rrscr", doc)
     check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,

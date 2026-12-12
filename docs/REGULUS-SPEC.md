@@ -489,7 +489,7 @@ alternates' pick). The order is fixed:
 | TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
 | slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
 | slot W2 | after it | this machine's R3D build's need, the same way |
-| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D) - the largest that applies (the 'L' composer's canvas, `RR_COMP_PIX` + 16,000 here until the size pass, is in its home: 13.2.1.1) |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RR_COMP_PIX` + the format's frame where R3D composes (CGA's R3DC, a Hercules beside colour's R3D: 8.2.1) |
 | the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
 
 Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
@@ -3555,9 +3555,9 @@ card too, and reads `RRG_VSTRIDE` (56) only as the row's check.
 +1       db ndust                 RRD_NDUST, 0..80
 +2       22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
 +90      80 x (db xb, y)          RRD_DUST: single bytes
-+250     db nlrect                RRD_NLRECT, 0..136
-+256     the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
-+0x3800  136 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces, after the pixels
++250     db nlrect                RRD_NLRECT, 0..255
++256     255 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces (8.2.1)
++1276    the pixels               RR_COMP_PIX: row y at 1276 + y * RRG_VSTRIDE
 ```
 
 The renderer **rewrites** the list every frame. VID copies each listed
@@ -3589,6 +3589,33 @@ Nothing else in the list is interlaced. The interlaced rectangles are listed
 LAST, after every other one (R3D keeps them aside, `r3_ilr`), and a line's
 piece inside one is still listed (`r3_lput` looks at the first `r3_nfull`
 rectangles alone): its odd rows are not in that copy.
+
+### 8.2.1 COMPOSE holds a frame and nothing else (the size pass, 2026-12-12)
+
+Two things in COMPOSE were not the frame. **The lines' pieces** sat at
+0x3800, after the pixels, so COMPOSE was 15,356 bytes wherever R3D composes
+while the frame ends at 11,904 (Hercules, 448 x 208) or 8,448 (the CGA, 256
+x 128): they are now BEFORE the pixels (`RRD_LRECT` 256, `RR_COMP_PIX`
+1,276), and COMPOSE is `RR_COMP_PIX` + `RRD_FRAME1` / `RRD_FRAME2` (the
+format's largest view, R3D's `R3_WMAX` x `R3_HMAX`, and a word erase's odd
+byte; R3D refuses a view past it, as it refused one reaching the pieces).
+**The 'L' composer's canvas** (13.2.1: 16,000 bytes at `RR_COMP_PIX`) made
+COMPOSE 16,256 bytes on the CGA and on mode 0Dh - where R3DP draws on the
+card and COMPOSE is otherwise its 256-byte header. The canvas is now in the
+composer's OWN HOME, past its bss (`rrckp.asm` `ck_canvas`, its image end +
+2,304): the home holds THE RUN'S RAM's segment (23.14.1), far more than the
+composer, and a composition only ever happens with the home RECLAIMED
+(13.2.2: a lent home is read back first, so its lend restarts fresh). The
+'L' part reads neither BX nor DX any more, and no longer clears a frame of
+COMPOSE after it (16,000 bytes of `REP STOSW` less at a composition).
+
+Measured (`make regulus`): COMPOSE Hercules + colour 15,360 -> 12,928, CGA
+16,256 -> 9,472, VGA/EGA 16,256 -> 256; the machines' sums (TABLES + V + W2
++ COMPOSE) VGA/EGA 93,488 -> 77,488, Hercules + colour 92,208 -> 89,776
+(now the binding machine), CGA 85,792 -> 79,008; **THE ADAPTER'S BLOCK 151
+-> 147 KB, the launch claim 436 -> 432 KB**. The composers 13,370 -> 13,359
+and 15,876 -> 15,863 bytes. No image of R3D or VID changed size; no format
+on disk changed.
 
 ### 8.3 The planar present (VP, mode 0Dh)
 
@@ -4825,6 +4852,50 @@ ASSEMBLED builds under unicorn's 8086 and compares all four tables with the
 host's, byte for byte (red arms: a stream byte, the formula's rounding).
 Nothing at draw time changes: the tables are where they were, read as
 before.
+
+#### 11.4.2 The by-x tables are BYTES on the composing and paged 1bpp/2bpp builds (the size pass, 2026-12-12)
+
+`r3_setgeom` made the same facts twice on R3D, R3DC and R3DH: WORD tables by
+x (`r3_lb` the first byte, `r3_lm` its kept bits and the pixel's in its odd
+bytes, `r3_rt` the last byte and its kept bits, each read with x * 2) and
+the cores' BYTE tables by x (`r3_lbB`, `r3_lmB`, `r3_rbB`, `r3_rmB` and the
+WHITE cores' `r3_lmN`, `r3_rmN`). The word tables are gone there: the dust,
+the lines, the markers and the streaks read the byte tables by x, and the
+pixel's own bits by x & `R3_PM` out of `r3_tpix` (the phase's eight bytes
+`r3_setgeom` already made: every such x is in the view); the byte tables'
+margins (11.3.3.2) are made directly, not copied out of the word tables.
+R3DP keeps its word tables (it has no byte tables; `R3_XLB` names the right
+table at the sites every build shares). Every table byte the
+cores read is what it was, `r3_setgeom` run under unicorn on the builds
+before and after, the full views and two SUB-WINDOWS (17.9) - but x0 = w +
+`R3_XM`, one past the margins, which was left as the word table's
+neighbour held and is now the margin's value. Per frame: a clamped row is
+two instructions shorter (no word read by x0 x 2: AL zero-extended); a dust
+point, a line's, marker's or streak's set-up an `AND` or a `CBW` longer
+(estimated 4-8 cycles each, ~0.1 ms a frame at the dust's 40 points).
+
+Measured (`make regulus`): bss R3DH 13,103 -> 10,365, R3DK (`rr3dk`)
+14,014 -> 11,275 (-2,738 each), R3DC 10,813 -> 9,227 (-1,586); images
+-33 bytes each (R3DP's bss -33, its shared vars following the base's image
+end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 144 KB (Hercules + colour binds).
+
+#### 11.4.3 EXIT's sites as runs (the size pass, 2026-12-12)
+
+`r3_exit` puts back every site R3D patches in its own image (7.4;
+`tools/rrsites.py`). Its table was a `dw site, dw value` pair a site, 4
+bytes, with a capacity of 212 (168 on R3DP): 850 bytes, though two thirds of
+the values are 0 and many sites overlap (a door is a run of byte and word
+stores over the same few bytes). It is now the sites' BYTES as RUNS: `db`
+the run's length (1..127) | 80h for a run of zeros (no bytes follow), `db`
+its address less the last run's end (0FFh: a `dw` address follows), then
+its bytes; a 0 length ends it. R3DH's and R3DC's 207 sites are 185 runs in
+529 bytes, R3DK's 195 are 504, R3DP's 147 are 384; the capacity is BYTES
+now (`R3_NSITEB` 544, R3DP 400). The walk is `REP MOVSB` / `REP STOSB` a
+run, at EXIT alone. Checked under unicorn on all four builds: every site
+byte scribbled, `r3_exit` run, the image byte for byte as assembled.
+
+Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
+31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
 
 ### 11.5 One source, four builds (the W2 split)
 
@@ -6193,6 +6264,19 @@ guest's, swept free-running on all three adapters with interrupts in the
 span, ~23k -> 25-31k (three held, or two with the slots live). The
 targets above are history; the owner chose the look and the aim over them.
 
+### 12.5.4 The turns' axes in a loop (the size pass, 2026-12-12)
+
+`fl_turn_ij` (six, one a turn and direction) rotated the enemy's X, Y and Z
+with three inline `FL_ROTM`s each, and W's three axes in a loop; the enemy's
+three now run through that same loop (`%%v3`: BX the first axis, three axes
+6 bytes apart, CH the count - the callers keep CX). `fl_eturn_AB` (four)
+loops its three components the same way, the four still one size (fl_sim
+adds `fl_eturn_ZY - fl_eturn_YZ`). The same rotations in the same order:
+the ten routines run under unicorn on the builds before and after, 400
+random STATEs and k, gave the same STATE byte for byte. Cost, estimated: a
+call and a three-pass loop, ~100 cycles a turn with an enemy, ~60 an enemy
+turn. FLT's image 24,656 -> 23,672 (-984): slot W1 25 -> 24 KB.
+
 ### 12.6 Areas and their backdrops
 
 An AREA (COMBAT-PLAN 4.11) holds up to four backdrops at fixed directions on
@@ -6590,15 +6674,21 @@ stays `UF_LATER`.
 `rrshipf.inc` from the same tables, never committed: the ids and enums
 (`RRW_*`, `RRU_*`, `RRUP_*`, `RRFX_*`, `RRWT_*`, `RRWF_*`, `RRUF_*`,
 `RRUM_*`, `RRUT_*`, `RRSZ_*`), and four tables - `rrw_rec` (the engine
-record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (23 bytes: db
-kind, form, size, flags, tier, racks, mass, a round's price; dw value; 3
-label; 10 name - `RRWR_*`), `rru_row` (22: db mode, tick, size, flags,
-tier, weapon, mass; dw value; 3 label; 10 name - `RRUR_*`), `rrc_fit` (13
+record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (8 bytes: db
+kind, form, size, flags, tier, racks, a round's price, item - `RRWR_*`),
+`rru_row` (4: db mode, flags, tier, item - `RRUR_*`), `rrc_fit` (13
 bytes a class: GUN id, its two upgrades, its rack; the ALT's four; two
 utilities; the two mount sizes; db slots | large << 7). No module includes
 it at A0 (the PARTS wave does); `t_regulus_ship` assembles it and holds it
 to `rrship.arms_bytes()`. FLT's presets (`fs_pship`, `fs_eship`) are
-derived from the same rows by `rrsim.py emit`. The spine's fence gets
+derived from the same rows by `rrsim.py emit`. *(The size pass, 2026-12:
+a row's `item` is the `stn_items` row whose NAME (10 bytes at 0) and LABEL
+(3 at 10) it shows - `rrship.arms_item`: the weapon's or utility's own
+item, an AUTO weapon's the utility that fires it - where each row carried
+its own 3 + 10 bytes, the same words as its item's: STN's image 50,970 ->
+50,534; and only the fields STN reads - a weapon's mass and value are its
+item's, a utility's tick, size and weapon FLT's tables' - 50,534 ->
+50,369.)* The spine's fence gets
 `rrshp_fwfit`/`rrshp_fufit` (a word a weapon and a utility: the bit
 `class x 2 + k` where it fits) and SHL `rrshp_rsv` in `rrshipf.inc`.
 
@@ -8949,7 +9039,7 @@ buffer key (80h | the format << 3 | the ship) with the ship flown
 demo's recording); a different one has the composer (far-called through
 slot M4's own code segment, the pointer on the stack: CS is never read)
 draw the ship - on the card (Hercules) or in a RAM canvas a plane at a time
-(the CGA and mode 0Dh: COMPOSE's frame, idle before a mode's first frame,
+(the CGA and mode 0Dh: past its bss in its own home since 8.2.1 - until then COMPOSE's frame,
 left black) - and encode it into the buffer, the key written last. VID's
 SETUP then expands it as at any mode set. It is far-called through the
 home's own code segment (`rr_ckcs`, the home's data `rr_ckds`: `op_cseg` /
@@ -9157,24 +9247,13 @@ the frame's edge, and the gauges gave it the two more), and the READOUT where th
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
 
-#### 13.2.1.1 The 'L' composer's canvas IN ITS HOME (the size pass, 2026-12-12)
+#### 13.2.1.1 (merged into 8.2.1)
 
-The CGA's and mode 0Dh's composer draws into a RAM canvas of 16,000 bytes
-(`CK_CANVAS`), and that canvas was COMPOSE's frame past `RR_COMP_PIX` - so
-THE ADAPTER'S BLOCK's COMPOSE piece was 16,256 bytes on a VGA or an EGA,
-whose R3DP composes nothing there in play. The canvas is live only while the
-composer runs, and the composer runs in ITS HOME, which holds at least THE
-RUN'S RAM's target (23.14.1) and is never lent while a composition can run
-(13.2.2). So `rr_ckpose` hands it **BX = the home, DX = past the composer's
-bytes and its bss** (`RRCK_BSS`, 2,304: rrckp.asm's `%error`) rounded to a
-paragraph - never 0, the composer's "a canvas in RAM" test - and nothing in
-rrckp.asm changed (`tools/rrckemu.py` lays it there too, and holds all 24
-streams). `rrbudget` counts the canvas in the 'L' home's need, not in
-COMPOSE: VGA/EGA's COMPOSE 16,256 -> 256, CGA's 16,256 -> 15,360 (R3DC's
-frame). MEASURED, `make regulus`: THE ADAPTER'S BLOCK 153,968 -> 152,672
-bytes - now bound by the Hercules beside a colour card (92,208 of pieces;
-VGA/EGA 77,552) - and the launch claim 421 -> 420 KB (430,464 -> 429,168);
-the spine +7 bytes.
+The size pass's spine round moved the 'L' composer's canvas into its home
+through `rr_ckpose`'s BX:DX; the flight round did the same inside rrckp.asm
+(`ck_canvas`, 8.2.1) and went further on COMPOSE. At the merge the flight
+round's mechanism is the one kept: `rr_ckpose` hands BX = the card, DX = 0
+on every machine and the 'L' part reads neither.
 
 #### 13.2.2 The run's RAM: the composer's home lent in a run (`RR_ABI` 123)
 
@@ -10532,14 +10611,28 @@ The source, a line at a time (`#` comments):
 - `key NAME PCS...` (the pitch classes the song's notes keep to) and `meter UNITS BEAT` (units a bar, units a beat) - for `rrsong.py check` alone, no byte;
 - a token is a note (`c4`, `f#3`, `bb2`, `/D` its duration in units, sticky), `~note` slurred, `r` a rest, `-` a hold, `vN` a volume, `p:NAME` a patch; `( ... )xN` repeats.
 
-Compiled: a patch is 11 bytes (modulator 20h 40h 60h 80h E0h, carrier the
-same, C0h); an effect `db prio, group, patch, 0 / dw fm, spk`, an FM step
-`db ticks, n, n x {code, value}` (a code is a channel register A0h/B0h/C0h
-or an operator's, +1 the carrier), a speaker step `db ticks / dw Hz`; a song
-`db spk, spk2, sting, 0 / db 5 patches, 0 / dw order, patterns`, a pattern `dw
-ticks, 5 x track`, a track `{note, ticks}`, `{60h rest | 61h hold, ticks}`,
-`{62h, patch}`, `{63h, level}`, `{64h}` before a slurred note, `0FFh` the end.
-The order list is `db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting.
+Compiled (**the size pass, 2026-12-12**: the forms after it): a patch is
+10 bytes (modulator 20h 40h 60h 80h, carrier 20h 40h 60h 80h E0h, C0h -
+the modulator's E0h is 0 in every patch, `rrsong.py` refuses one that is
+not, and `fm_patch` writes it 0); an effect `db prio, group, patch / dw
+fm, spk` (7 bytes, `SNDG_FXSZ`), an FM step `db ticks, count | mask << 3,
+the values` - the mask's bits are which of `FX_REGS` (41h, 40h, a key-off
+B0h, A0h, B0h: the order `compile_sfx` writes them) the step writes, in
+that order (`fx_step`; until then `db ticks, n, n x {code, value}`); a
+speaker step `db ticks / dw Hz`; a song `db spk, spk2, sting / db 5
+patches / dw order, patterns`, a pattern `db ticks, 5 x dw track`, a track
+`{note, ticks}`, `{60h rest | 61h hold, ticks}`, `{62h, patch}`, `{63h,
+level}`, `{64h}` before a slurred note, `0FFh` the end. The order list is
+`db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting. THE NOTE TABLES are
+computed from what they repeat: `sndg_ftab` holds notes 0 to `SNDG_FLO` +
+11 (block 0) and a note past it is entry `SNDG_FLO` + (n - `SNDG_FLO`) mod
+12 with block (n - `SNDG_FLO`) / 12 (`ftab_lo`: 38 bytes for 192);
+`sndg_htab` the top octave's Hz x 16, a note's shifted down by its octave
+and rounded, at least 19 (`htab_top`: 24 bytes for 192). `rrsong.py emit`
+refuses a tree where either is not every note's value, so every register
+write and every tone is the one it was. MEASURED (`make regulus`): **SND
+image 8,263 -> 7,677, need 8,592 -> 8,006; slot S (the module block's
+last: image + 512 binds) 9 -> 8 KB.**
 
 **Every song loops or is a sting that hands over to one.** A song with no
 `|` loops to its top; `rrsong.py` refuses an order list whose `|` has no
@@ -11367,6 +11460,31 @@ on Hercules it is padded like the rest. RRSHL +127 bytes of image (the
 pad in `sh_run`, `sh_lrow`'s default, the two layout fields) and +128 of
 bss (`sh_padb`, the paper's line); `tools/rrtitle.py` draws the same (`PAD9`, `render_page`).
 
+#### 15.8.7 The row cache's BODIES: a NEW RUN page's in NEW RUN's block (the size pass, 2026-12-12)
+
+The row cache (`sh_cache`) was 26 rows of 137 bytes - a row's HEAD (glyphs,
+drawn, place, scale, band: 9 bytes) and its BODY (the characters and the
+attributes, `SH_LMAX` each) - sized for NEW RUN's page (24 grid rows, its
+heading, its foot bar), though every other page has at most 15 rows (the
+title's; `SH_NLRES`, checked by `SHEND`). Now the heads stay together, all
+26, in SHL's bss (`sh_pgone`, `sh_pplace` and `sh_band` read heads only),
+and the bodies are apart: a page's own 15 in `sh_cbod`, a FULL page's (NEW
+RUN's: `SHPF_FULL`) 26 at the end of NEW RUN's block over the black box's
+buffer (`sh_ncbod`, 15.4.1). `sh_pdraw` picks the bodies by the page's flag
+and walks them beside the heads (`sh_cb`, which `sh_line` and `sh_nedge`
+read). Sound for 15.4.1's reason: a NEW RUN page's bodies are compared only
+while that page is up (no F9 there, no demo, its open flushes a kept
+write first), and any page's opening marks every row not drawn
+(`sh_pplace`), so a body a save overwrote is never compared. Every pixel
+and every cell drawn is unchanged; `sh_line` now copies the line's buffer
+whole up to the attributes (the characters past the line's length, never
+compared). MEASURED: **SHL bss 13,008 -> 11,602, image 29,803 -> 29,812;
+need 42,811 -> 41,414; slot M1 42 -> 41 KB; the launch claim 430 -> 429 KB.**
+`sh_free`'s probe buffer (`sh_pbuf`, 128 bytes, 16-aligned) is the LAST
+page body since: only the title's 15th row has it, the title saves nothing,
+and the RESULT pages (which do) are held under 15 rows at assembly; bss
+11,602 -> 11,485.
+
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
 **Why.** The owner, of the front screen on VGA: *"we can use a color for
@@ -11679,6 +11797,32 @@ one, and the cut stayed through every later state (each key redraws only
 what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
+
+#### 15.9.8 The portraits are made out of the pilot store (the size pass, 2026-12-12)
+
+SHL carried every portrait tile three times - CGA's, the Hercules' and mode
+0Dh's (`sh_tc`, `sh_th`, `sh_tp`: the title card's VANCE and NEW RUN's six
+cards, 6,100 bytes with their tables) - although each is a NEUTRAL frame of
+a face THE PILOT STORE (21.8) already holds in THIS adapter's format in
+TABLES. Now the image keeps each card's CROWN tile (`sh_tc0`, `sh_th0`,
+`sh_tp0`) and nothing else: `sh_tile` hands any other
+tile id to **`sh_tport`**, which makes the tile in `sh_qt` (32 bytes of bss)
+out of the pilot's RFA - the base, frame 0's eyes and mouth over it, mode
+0Dh's base read at its phase 4 as two nibbles a byte; the Hercules' NEW
+RUN silhouette (12 tiles of 16 x 13; on 320 x 200 it is SHL's glyphs
+themselves) is made out of those glyphs, `SIL0`.., a pixel twice across
+(`sh_dbl`), row y the bitmap's (8 y) / 13, checkered (`rrtitle.sil_tile`,
+checked the same way). The tile ids, the
+pages and every pixel are unchanged: `rrtitle.py --emit` refuses the build
+unless `port_compose` (the guest's algorithm step for step) gives every
+portrait tile `tiles()` holds, byte for byte, on all three cards
+(`port_tiles_check`), and emits the geometry (`port_geom`: `SHT_LO_*`,
+`SHT_HE_*`). Cost: a portrait tile is about 16-32 RFA reads (estimated
+~3-6K cycles, 1-1.3 ms on the XT) where it was a copy - a NEW RUN page of
+six portraits ~50-90 ms more when it opens; no frame path draws a tile.
+MEASURED (`make regulus`): **SHL image 35,534 -> 29,803, bss 12,963 ->
+13,008, need 48,497 -> 42,811; slot M1 48 -> 42 KB, the launch claim 436
+-> 430 KB**; the silhouette made too, image 29,610 -> 29,381.
 
 ### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 
@@ -15993,6 +16137,44 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   `rrnavx.inc`, `NV_NOMATH` off, `rrfuel.inc` back - must fail the ratchet
   on all three includes. Host emulations of SCR (`t_regulus_salv`,
   `_galmap`, `_genmod`) lay NAV beside it through `tools/rrnavx.py`.
+
+### 17.21.2 The size pass: NAV and SCR (2026-12-12)
+
+The Regulus size pass (RAM first; formats free to break). MEASURED
+(`make regulus`, image + bss): NAV 35,115 + 167 -> **33,622 + 167**
+(-1,493), SCR 31,151 + 2,825 -> **30,295 + 2,709** (-972); slots M2 35
+-> 33 KB and M3 34 -> 33 KB. Interfaces and formats that changed:
+
+- **THE STATE ROWS** (`rrnavx.inc`): a second class of NAV export for a
+  routine that reads and writes STATE alone, through ES, and nothing of
+  NAV's image - `sf_settled`, `sr_find`, `sr_make` (`NVX_SLIST`). The row
+  keeps the caller's ES (STATE) and DS and is `call` / `retf` (4 bytes,
+  after the jump table's 11-byte rows); SCR's thunk reads its far pointer
+  DS-relative (DS = SCR at every call site), 5 bytes. `nvx_bind` and
+  `tools/rrnavx.py` make both kinds of pointer (`NVX_NT` in all).
+  `rrsurf.inc` and `rrstnrec.inc` are no longer SCR's source.
+- **`nv_ease`** holds EASE[0..128]: the table is odd about its middle
+  (EASE[256 - i] = min(65535, 65536 - EASE[i]), which `rrnav.py emit`
+  asserts); `nv_easet` / `nv_easef` (`rrnavm.inc`) reflect the rest.
+- **`nv_cosq`** is 32 runs of eight (`rrnav.cos_runs`): each run's first
+  value (dw), first step down (db) and the eight steps' changes, 2 bits
+  each biased by one (dw); then COS_Q[256]. `nv_cos` walks at most seven
+  steps (~50 cycles a step, ESTIMATED; ~280 cycles a call more than the
+  word table on average). Its callers are the area's build, the
+  generator's polar, `nv_gal`'s items (a frame's decoration, worst
+  ~0.5 ms a frame, ESTIMATED) and the galaxy.
+- **NAV's directory** (23.14.2): 8 bytes a row; the offset is summed.
+- **`rl_kdrop`** (`rrloadt.inc`, `rrship.py`): a row's tier one byte, the
+  mounts' weapons as nibbles.
+- NAV's copy of SCR's texts (`nv_iatext`, `nv_kname`, `nv_fname`,
+  `nv_sit`) is gone (`NV_GSCAN` emits them).
+- SCR's `nv_mblk` (the NAV block aside while `nv_mcost` / `nv_mcalc`
+  price a jump) lies in `nv_gdc` (the galaxy map's lane-digit cells, live
+  only inside `nv_gopen`): the two never call each other.
+- No `RR_ABI` bump made here (the integrator's): the state rows move
+  SCR's far pointers and NAV's jump table (NAV and SCR are built
+  together); `GENVER` and `RR_SIMVER` unchanged - every generated byte and
+  every reference model's answer is the same.
 
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 
@@ -20818,8 +21000,8 @@ out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
 A weapon is one item (`weapon_item`, `RL_IW0 + id`) in the hold, fitted at a
 station's OUTFIT like any. These odds are on top of the field's cargo draw
 (only a field that rolled cargo leaves a pod). SCR's tables are `rrloadt.inc`'s
-`rl_kmodel` (a model's row, 38 bytes) and `rl_kdrop` (row x tier x mount,
-176 bytes). `t_regulus_drop` runs the assembled `nv_kcargo` under unicorn
+`rl_kmodel` (a model's row, 38 bytes) and `rl_kdrop` (row x tier, the two
+mounts' weapons a nibble each, mount 0 low - 17.21.2). `t_regulus_drop` runs the assembled `nv_kcargo` under unicorn
 against `rrship.kill_cargo` for every hull row and tier, with a red arm
 (`rl_kdrop` zeroed); `t_regulus_sim` checks the odds and `DROP_RULE`.
 
@@ -22517,6 +22699,30 @@ listing for what was TLK's), `regulus-hold`, `regulus-arrival`,
 M5; the talk's puts break in STN), `regulusmods` (no part A to excuse),
 `regulusmega`, `regulusflight` (the debug block, read by name).
 
+#### 19.13.4.1 STN's size pass (2026-12)
+
+STN's need 61,874 -> 58,662 bytes (image 51,471 -> 49,531, bss 10,403 ->
+9,131; slot 61 -> 58 KB), behaviour unchanged:
+
+- **THE UNION** (`rrstnb.inc`): the outline's scratch - its points, edges,
+  active edges, span rows and hull spans (`st_pts` .. `st_hl`, 1,272
+  bytes), live only inside one `st_grid` or `st_outl` - and `st_psv`
+  (19.18.14's CGA save, 2,784), live only while the popup is up, share one
+  region: no outline is drawn under a popup (any key closes it first; a
+  new geometry or an ask opens the screen afresh). bss -1,272.
+- **Data once**: an arms row's label and name are its item's (12.7.7,
+  `rrship.arms_item`; rows 23 -> 8 and 22 -> 4 bytes with the fields no
+  module read), a part's name its item's (`stn_parts` 17 -> 6), CGA's
+  second expansion byte a 16-byte `st_e4` by the low nibble (`st_e16h`'s
+  256 gone), the word tables (`stn_upn`, `stn_udesc`, `stn_gdesc`,
+  `stn_fxw`) NUL-ended lists found by `st_strn`.
+- **Code once**: one cell loop for both formats (`st_tc`), a talk's
+  actions by table (`st_tacts`), and the sequences the merge left
+  repeated as near calls (`st_ess`/`st_esc` for ES, `st_snd`, `st_erun`,
+  `st_erfx`, `st_dfee`, `st_ecr`/`st_efee`, `st_utag`, `st_scpy`,
+  `st_bsol.nx` at every row step, ...). The per-cell and per-row costs
+  are estimated at under 1% of a cell's 900 us.
+
 ### 19.14 The view screens: inventory, station, tabs
 
 *A GREYED line SELECTED* (2026-12-08: a checker on an inverse bar could
@@ -23270,7 +23476,7 @@ class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
 upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
 since 2026-12-11, 19.18.5.1)*. A slot's row
 (`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
-UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
+UTILITY's name, its `rrw_row` / `rru_row` row's item's, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
 class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
 screens a short word and the grade (`RT2PW1`), on Hercules, which has the
@@ -23960,7 +24166,8 @@ is drawn and PUT BACK when it closes (`st_rxfer`, the foot strip's save
 made general). On a card with two pages (Hercules, mode 0Dh) it is saved
 to the OTHER page at the same offsets - the view there is R3D's to make
 afresh at the close anyway (19.14.3), so it costs no RAM; on CGA (one page)
-to `st_psv`, 2,736 bytes of STN's bss. Every pixel is written once each
+to `st_psv`, 2,736 bytes of STN's bss *(since the size pass sharing THE
+UNION with the outline's scratch, 19.13.4.1)*. Every pixel is written once each
 way. The screenshots after a close are pixel-identical to the ones before
 the open on all three adapters.
 
@@ -28501,9 +28708,11 @@ download - with no file to forget. Lazy, it is never read with the
 package: the spine reads a set at a time out of it with
 `OSAPI_FILE_READ_AT` on the package's own name, as the groups are (7.6).
 Its format is 23.6.1's byte for byte. NAV keeps a generated copy of the
-**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 12 bytes a
-set - dw, db the set's offset, db its id, dw its bytes, dw its CHARGE, db
-tiers, db factions, db weight, db flags), so the roll reads nothing. The
+**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 8 bytes a
+set - dw its bytes, dw its CHARGE, db tiers, db factions, db weight, db
+flags; a set's offset in the pack is `ENC_DOFF` and the bytes of the rows
+before it, the sets lying in row order, which `emit_dir` asserts - 17.21.2),
+so the roll reads nothing. The
 build (`make`, the rule `$(RRGEN)/regulus.enc`) runs `rrenc.py pack`,
 which REFUSES a pack that breaks the record rules (`rec_ok`), names a talk
 that is not in the set's file, or places a ship-bearing ARRIVE record at a
@@ -29516,7 +29725,7 @@ the build, and since 23.19.12 it is also in THE CONTENT VERSION
 | records in THE POOL (**AMENDED 2026-12-11: a RUN-TIME cap**, 23.19.11) | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). **Since 2026-12-11 the ROLL holds it**: NAV's `.take` skips a set whose records would pass 255 (its draw spent, the draw goes on), as it skips one past the RAM budget - so the pool limits what a run LOADS, never what the pack holds. The build holds only THE ESSENTIALS' records to it (`rrenc.essential_records`, `ENC_POOLE`: the CORE sets, the record-richest pilot set and the `MEET_MAX` record-richest meetings - what every roll takes before the cap can bind) - **14** on the shipped tree. Before it: the build bounded the WORST roll (`rrenc.pool_bound` <= 255, `ENC_POOLB`, **223** at the last), so the pool limited the content on the disk |
 | a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounded it (`rrenc.pool_bound` over the FRONT sets <= 128, `ENC_FRONTB`; then over mission records, `ENC_MSNB` - **118** at the last); **since 2026-12-11 (23.19.11) THE POOL's run-time cap bounds it**: every index is below the pool's 255, and nothing more is checked or emitted |
 | the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five; **64** since 2026-12-11, 23.19.9) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
-| NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
+| NAV's copy of the directory | **8 bytes a set** (`ND_SIZE`; 12 until the size pass, 17.21.2) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
 **23.19.6 Re-splitting the content is a DATA change.** Which file a talk
@@ -31506,7 +31715,8 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 turn-and-fight and the park answers (26.2-26.4, 26.9). A2 BUILT
 (2026-12-12): the tier scale and the first rebalance (26.6, 26.10) - EARLY
 and END meet the acceptance table, MID's median does, MID's 90th and LATE
-do not (reported, 26.10). A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
+do not (reported, 26.10). The early tiers made playable after the owner's
+play report (2026-12-12): 26.11, `RR_SIMVER` 65, `RR_ABI` 171. A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31720,8 +31930,9 @@ leading bolts) pay for one that never turns to face it. `ttk --check`
 flies `TTK_CHECK_SEEDS` (6) a cell and ENGAGE, PARK, PASSIVE alone, rc 1
 on any failure; `--band`, `--seeds`, `--jobs`, `--k` narrow it.
 
-**`HUMAN_K` is PROVISIONAL: 1.6** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED`
-False) until the owner's recordings arrive. The hook is built: `rrsim.py
+**`HUMAN_K` is FITTED: 1.44** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED` True;
+26.11's fit of 2026-12-12 from the owner's five recordings - it was the
+provisional 1.6 until then). The hook: `rrsim.py
 ttk --human DIR` replays every Skirmish `.RRC` in DIR (F9's file) to its
 fight's result, flies the bot (ENGAGE) from the same start state and seed,
 and prints each ratio and their median - the value for `HUMAN_K`. A SYSTEM
@@ -31987,6 +32198,198 @@ flight is raider v gunship.t4. `rrsim --selfcheck` and `rrship
 the flights); `regulus-ttk` holds EARLY's and END's medians and 90ths and
 MID's median inside the table, with a red arm (the old formula fails
 EARLY).
+
+### 26.11 AS BUILT: the early tiers playable - the owner's report, the tier's damage, SETUP's TIER (`RR_SIMVER` 65, `RR_ABI` 171, 2026-12-12)
+
+**The report** (the owner, real play on that day's build): *a raider in
+the very first system takes my shields down on its first pass, my hull to a
+third on its second and kills me on its third, while my nonstop hits leave
+its shields down under a quarter.* And then: *the hyper-damage isn't new -
+the only reason I could win before is that once I started hitting them they
+never shot back again. Like all other ships, it can down my shields in a
+single pass, and then hull in two more passes. Meeting a PICKET always ends
+the run. The faster the ship, the more difficult it is to fight;* the heavy
+hulls (atlas, gunship) are the easy ones - they cannot leave your turn and
+their shots can be dodged - so 26.10's suggestion to cut THEIR hulls is
+withdrawn.
+
+**What it was** - not a guest/host divergence: the owner's recording
+(`FLIGHT02.RRC`, a QUICK SKIRMISH in REGULUS, stock WREN against a tier-0
+RAIDER, seed 14460, 2,421 ticks, lost) replays in `rrsim` through every
+checkpoint FLT wrote, and `fs_ait` / `fs_tscale` are the host's tables
+(`regulus-ait-exact`). It is the design: an enemy's mounts did 100-112% of
+their row's damage at tiers 0-2 (26.6's damage column, the old formula's),
+so a tier-0 raider's FLINT and SAKER (5 per 9 ticks, 16 per 32) put about
+45 points a second into a head-on pass, against a WREN's FLINT that does 1
+a hit past 1,024 hu. Wave A1 (26.3) only EXPOSED it: below its resolve a
+hit no longer sends the enemy to EVADE, so it keeps attacking. The ttk bot
+(26.5) never saw it - it sits on the enemy's tail, where the enemy's cone
+[*corrected below, "The bot is not on the tail": it is no more on the tail
+than a person is*]
+is not, and wins with its missiles; the human JOUSTS, every pass head-on,
+beam held, no missiles (the recording's eleven passes: the player losing
+73, 29, 13, then 13-25 hull points a pass; the raider about 10).
+
+**The rows** (data; FLT and the tick byte for byte as before):
+
+| tier | 0 | 1 | 2 | 3-7 |
+|---|---|---|---|---|
+| `TIER_SCALE` damage /64, RR_SIMVER 64 (the formula) | 64 | 68 | 72 | 64 + 4t |
+| **damage /64, RR_SIMVER 65** (`rrsim.TS_DMG`) | **26** (41%) | **32** (50%) | **40** (62%) | unchanged |
+| `AIT` `turnback`, RR_SIMVER 64 | 0 | 16 | 32 | unchanged |
+| **`turnback`, RR_SIMVER 65** | 0 | **0** | **0** | unchanged |
+
+The early damage cut is the hull row's own (40/50/62%), so an early enemy
+is a smaller ship in every column; at tier 0 a raider's FLINT does 2 (1 past
+1,024 hu) and its SAKER 6. Turning back is a tier-3-and-up behaviour (26.6's
+64 at tier 3 on). The fire cone (`aim_sh`) can only WIDEN the profile's
+(26.9: `min(fire_tol, aim_sh)`), so a narrower early cone would be code;
+not taken - the per-pass numbers below were met without it, and in a
+head-on pass the enemy is inside any cone anyway. Missiles at tiers 0-2:
+`msl_add` 0, as built.
+
+**Measured** - a human-like policy (full-speed passes at the bot's aim, the
+gun held whenever the enemy is inside twice the cone and range, no
+missiles, a 6-tick reaction: `HUMAN`, the probe beside the work), stock
+WREN, 12 seeds, the median of each side's SHIELD lost by the end of the
+enemy's first ATTACK run (RR_SIMVER 64 -> 65):
+
+| enemy | tier 0: you / it | tier 1 | tier 2 |
+|---|---|---|---|
+| RAIDER (profile 2) | 90% / 13% -> **31% / 13%** | 93 / 11 -> **38 / 11** | 95 / 9 -> **51 / 9** |
+| PICKET (profile 0) | 85 / 10 -> **22 / 10** | 85 / 8 -> **40 / 8** | 88 / 7 -> **44 / 7** |
+| PROWLER | 100 (+11% hull) / 12 -> **35 / 12** | 100 (+11) / 10 -> **51 / 10** | 100 (+14) / 8 -> **55 / 8** |
+| TALON | 82 / 11 -> **32 / 11** | 86 / 9 -> **41 / 9** | 91 / 7 -> **50 / 7** |
+| GUNSHIP (profile 1) | 66 / 7 -> **25 / 7** | 70 / 5 -> **32 / 5** | 74 / 4 -> **39 / 4** |
+
+By the third run the RAIDER is dead at every early tier (7 of 12 won,
+none lost; at 64 none won at tiers 1-2 and the WREN was at 43-46% shield);
+the PICKET has lost 49-75% of its shield to the WREN's 4-24%. The owner's
+recording with its inputs replayed OPEN LOOP on 65's enemy (its start
+state's mounts re-scaled; the raider flies the same path, its damage taken
+the same): the WREN ends its eleven passes with 35 shield and all 150 hull
+where it died at 64 - its first pass costs 27% of its shield, not 66%.
+A fast enemy is still the hard one (its first run takes the most); its
+danger is its agility now, not one pass.
+
+**`rrsim.py ttk`, EARLY, 12 seeds** (bot seconds and human at the
+provisional `HUMAN_K` 1.6; RR_SIMVER 64 -> 65): see the table below.
+
+| policy | median / 90th, bot s (64) | **(65)** | human s at 1.6 (64 -> 65) | won / lost % (64 -> 65) |
+|---|---|---|---|---|
+| ENGAGE | 37.4 / 66.7 | **37.0 / 59.5** | 60 / 107 -> **59 / 95** (target 45-75 / 110: MEETS) | 97 / 2 -> 97 / 0 |
+| PARK | 27.9 / 49.5 | **33.2 / 52.3** | 45 / 79 -> 53 / 84 | 54 / 37 -> 70 / 20 |
+| JOUST | 35.2 / 106.5 | **33.3 / 56.6** | 56 / 170 -> 53 / 91 | 99 / 0 -> 99 / 0 |
+| PASSIVE | 444.9 (cap) | 444.9 (cap) | TTD >= 2x holds | lost 45 -> 24 |
+
+The bot's times barely move (it kills from the tail, where the enemy does
+not shoot); what moves is what the enemy does to the player - PARK's and
+PASSIVE's LOST shares - and JOUST's 90th (a head-on pass no longer drags
+on while the player's shield is down). MID, LATE and END fly tiers 3-7 and
+are unchanged (26.10's table).
+
+**`HUMAN_K`**: the hook (26.5's `ttk --human`) now replays a SETUP
+skirmish IN A SYSTEM (18.26.5's QUICK SKIRMISH, a system record in the
+file: under NAV's tick, `rrnav._with_nav`) and reads F9's upper-case
+`.RRC`. The owner's one recording gives **1.95** (human 65.0 s to its
+DEATH, the bot from the same start 33.3 s to a win) - one fight, and a
+lost one, is not a time-to-kill fit, so `HUMAN_K` stays 1.6 and
+`HUMAN_K_FITTED` False. (At 1.95 EARLY's ENGAGE median reads 72 human
+seconds, still inside 45-75.)
+
+**`HUMAN_K` FITTED: 1.44** (the owner's five QUICK SKIRMISH recordings of
+2026-12-12, `FLIGHT00-04.RRC`, `RR_SIMVER` 65; `rrsim.py ttk --human DIR`,
+every file replays to its final CRC). All five are a stock WREN against a
+tier-0 enemy, and all five are WON:
+
+| file | enemy (tier 0) | human s | bot (ENGAGE) s, same start and seed | human / bot |
+|---|---|---|---|---|
+| FLIGHT00 | RAIDER (profile 2) | 52.3 | 36.3 | 1.44 |
+| FLIGHT01 | RAIDER | 24.6 | 30.8 | 0.80 |
+| FLIGHT02 | RAIDER | 55.9 | 35.7 | 1.57 |
+| FLIGHT03 | RAIDER | 48.9 | 37.2 | 1.32 |
+| FLIGHT04 | PROWLER (row 12, profile 0) | 67.9 | 27.6 | 2.46 |
+
+The median is **1.44** (the mean 1.52), so `HUMAN_K` = 1.44 and
+`HUMAN_K_FITTED` True. (FLIGHT04's enemy is a PROWLER by its start state -
+model 39, hull 56, shield 81 at tier 0, turn rate 170 - not the PICKET,
+row 4, model 36, turn 171: the two are near twins in agility, the PROWLER
+a beam/bolt pair where the PICKET carries missiles.) The fit is one ship
+and one tier: the owner's tier-4 loss (1:10) was not among the files, and a
+heavier fit or tier may want its own ratio. **`rrsim.py ttk --band EARLY
+--seeds 12` at 1.44**: ENGAGE 37.0 / 59.5 bot s = **53 / 86 human s**
+(target 45-75 / 110: MEETS; 59 / 95 at 1.6), 97% won, 0% lost; PARK 48 /
+75, 70% won, 20% lost; JOUST 48 / 82; PASSIVE TTD at the cap (>= 2x
+holds). MID, LATE and END read 0.9x of 26.10's human columns; `regulus-ttk`
+holds every MEETS at 1.44 (36 checks).
+
+**The bot is not on the tail** (the owner: *"there is no strafe, so I
+don't see how that is possible in our flight model"* - right). Measured
+per tick over the five recordings, the bot flown from the same five
+starts, and the bot against 12 seeds each of a tier-0 RAIDER and PICKET
+(a host trace of the simulation state; "behind" is the player in the
+enemy's rear hemisphere with the enemy ahead of the player):
+
+| | person (5 files) | bot, same starts | bot v RAIDER x12 | bot v PICKET x12 |
+|---|---|---|---|---|
+| time behind the enemy | 46-52% | 48-56% | 54% | 48% |
+| time the enemy's fire cone holds you | 25-29% | 13-27% | 25% | 24% |
+| time the enemy is behind YOU | 0% | 0% | 0% | 0% |
+| aim error, enemy off the nose inside 1 km (median) | **4.6-12.6 deg** | **1.8-2.4 deg** | 1.9-2.4 | 1.8-3.2 |
+| beam shots that hit | **71%** | **89%** | 89% | 87% |
+| hits a second | 1.3 | 1.9 | - | - |
+| share of damage dealt from behind | 9-57% (median 18%) | 29-42% | 38-43% (3 seeds) | 15-41% (3 seeds) |
+| missiles fired / a hit (40 points) | 0-2 / in 2 of 5 fights | 2 / in 2 of 5 | 2 / median none | 2 / median one |
+| input changes a second | 3.2-3.6 | 8.6 | 8.6 | 8.6 |
+
+Neither the person nor the bot ever has the enemy behind them, and both
+spend half the fight behind it: the enemy's own cycle - ATTACK head-on,
+BREAK straight away (57-71% of the "behind" time is its BREAK), turn back
+- hands the chaser its tail, and the chaser follows it out and shoots its
+back until it turns. The bot's edge is not geometry; it is AIM: it re-aims
+every 4 ticks (0.11 s) at a lead point from perfect state, with a 1.8 deg
+deadband (`az >> 5`), and no perception lag, so 89% of its beam shots land
+against a person's 71%. Its inputs are legal (the same keys, the same turn
+rates); its precision and its reaction are not a person's. Missiles add
+little (none or one 40-point hit a fight, for both).
+
+**A more human reference** (a host probe, not built): the ENGAGE bot with
+a 3.6 deg steering deadband (`az >> 4`) and its decisions acted on 8 ticks
+(0.22 s) late flies the five recordings' starts in 56.0 / 44.1 / 56.1 /
+59.7 / 50.3 s against the person's 52.3 / 24.6 / 55.9 / 48.9 / 67.9
+(person / probe median **0.93**: a reference that needs no `HUMAN_K`), and
+EARLY (both fits, 12 seeds) in **70.5 s median, 135 s 90th**, 96% won, 1%
+lost - the median inside 45-75, the 90th over 110. It is sensitive: at
+0.33 s of lag the delayed bang-bang loop oscillates and most fights time
+out, so a delay-based policy would want damping (aim at a predicted
+bearing) before it replaced ENGAGE as the table's policy.
+
+**SETUP's TIER** (the owner's testing request): on the ENEMY row **T**
+steps its tier 0..7 (round; 0 at every SETUP entry, `sh_tier` beside
+`sh_liv`), and while that row is selected the hint line reads `TIER n
+|T| TIER |L| LIVERY |ENTER| FLY`. It is the hint, not a fourth row,
+because the 200-line layout has no line to give (rows 139, 148, 157, the
+bars 166-189, the hint 191). Enter writes it into **`RRSN_AREA` bits 5-7**
+(`RRSNA_TSH` 5; the area is bits 0-4, `fl_setup` masks it), FLT puts it in
+the skirmish's spawn record (byte 3 bits 5-7, the livery's faction OR'd
+over it) and `fl_tier` applies the row as for any spawn. The START STATE
+carries the spawned enemy, so a recording replays its tier with no head
+change; the host's skirmish is `new_system(..., enemy='picket.t2')`.
+`RR_ABI` 171 (the scenario byte's meaning); FLT +12 bytes, SHL +87 (24,656 -> 24,668; 35,534 -> 35,621),
+no slot moved (W1 25 KB idle 416, M1 48 KB idle 568; the launch claim 454
+KB of 454, unchanged).
+
+**Versions, recordings, rows.** `RR_SIMVER` 65; every
+`tests/regulus/*.rrc` re-made; two moved so their red arms still bite: the
+MANTLE recording is `wren.x.x.mnt-gunship.t4-s2` (at tier 0 the WREN's
+shields never fall low enough to press it), and `rrship.breach_flight`'s
+enemy flies at tier 2 (`breach-wren-gunship-s1`: tier 0 never breaches the
+passive WREN now). `regulus-ttk` unchanged
+(EARLY still meets; the old-formula red arm still fails EARLY);
+`regulus-skirmish-after-run` (`tests/regulusskirmrun.py`) presses T twice
+on the ENEMY row and holds `sh_tier`, the hint's digit, the scenario's
+bits and the enemy's `etier` and hull ('kite' v 'picket.t2'). `rrship
+--selfcheck` holds every tier's damage to the row (tier 0 scales now).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
