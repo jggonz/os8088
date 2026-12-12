@@ -11875,7 +11875,14 @@ portrait tile `tiles()` holds, byte for byte, on all three cards
 six portraits ~50-90 ms more when it opens; no frame path draws a tile.
 MEASURED (`make regulus`): **SHL image 35,534 -> 29,803, bss 12,963 ->
 13,008, need 48,497 -> 42,811; slot M1 48 -> 42 KB, the launch claim 436
--> 430 KB**; the silhouette made too, image 29,610 -> 29,381.
+-> 430 KB**; the silhouette made too, image 29,610 -> 29,381. **The
+guest's half is a row of its own**, `regulus-ports`
+(`tests/unit/t_regulus_ports.py`): `sh_tport` run on unicorn with the
+store laid in TABLES, every portrait tile on all three cards against the
+old tiles, red with the nibble shift a bit short. The build's proof
+checked only the host's `port_compose`, and mode 0Dh's faces shipped
+barred (the owner, 2026-12-12): the first nibble was held in AH across
+the second read, which `sh_praw`'s multiplies clobber; it is in CH now.
 
 ### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 
