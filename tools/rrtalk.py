@@ -1836,6 +1836,41 @@ def rows_needed(nd, form):
 
 # --- the checks --------------------------------------------------------------
 
+# (27.13) JUMP FUEL IS COUNTED IN UNITS, not lanes (a lane costs 1 to 3): the
+# words beside a `give`, `take`, `has` or `lose JFUEL n` - the choice's label,
+# its node's text and the node it leads to - may not call the fuel a LANE
+# ("YOUR LANE REFUNDED", "TWO LANES FROM OUR TANKS", "A LANE IN YOUR TANK"),
+# and a count of units written in words there ("A UNIT", "TWO UNITS") is n.
+# A lane as a PLACE ("ONE LANE ON", "LANE PATROL", "FAIR LANES") is not fuel.
+JF_LANE_RE = re.compile(rb"\bLANES? (REFUNDED|OF (JUMP )?FUEL|FROM (OUR|MY|THEIR|HIS|HER) TANKS?"
+                        rb"|IN (YOUR|THE|MY) TANK)\b|\b(A|ONE|TWO|THREE|FOUR) LANES?(:|\.|,| FROM| IN| OF| FOR)"
+                        rb"|\bREFUNDED IN (JUMP )?FUEL\b|\bFUEL REFUNDED\b")
+JF_UNIT_RE = re.compile(rb"\b(A|ONE|TWO|THREE|FOUR) UNIT(S|'S)?\b")
+JF_WORDS = {b"A": 1, b"ONE": 1, b"TWO": 2, b"THREE": 3, b"FOUR": 4}
+
+
+def jfuel_words_bad(c, nd, names):
+    """(27.13) -> the faults of a choice (a variant) that moves JUMP FUEL by a
+    literal n: a LANE of fuel in its label, its node's text or its target's,
+    and a count of units in words in the label or the target that is not n"""
+    ns = {v[1] for n, v in c["ops"] if n in ("give", "take", "has", "lose") and v[0] == R_JFUEL}
+    if not ns:
+        return []
+    tgt = names.get(c["to"])
+    near = [c["label"]] + list(nd["paras"]) + (list(tgt["paras"]) if tgt else [])
+    bad = ["%s: JFUEL beside %r - jump fuel is UNITS, not lanes (27.13)" % (
+        shown(c["label"]), m.group(0).decode("latin-1")) for b in near for m in JF_LANE_RE.finditer(b)]
+    lit = {n for n in ns if n < V_V1}
+    if len(lit) == 1 and len(ns) == 1:
+        n = lit.pop()
+        for b in [c["label"]] + (list(tgt["paras"]) if tgt else []):
+            for m in JF_UNIT_RE.finditer(b):
+                if JF_WORDS[m.group(1)] != n:
+                    bad.append("%s: JFUEL %d, but the words say %r (27.13)" % (
+                        shown(c["label"]), n, m.group(0).decode("latin-1")))
+    return bad
+
+
 def check(talks=None, quiet=False, drafts=False, meet=0):
     """every graph walked: every node reachable from its talk's start, every
     target a node, a way to END from every node, at least one unconditional
@@ -1898,6 +1933,9 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                         for x in negative_bad(c, nd, docks, drafts)]
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
                         for x in contra_bad(t, c, nd, names)]
+                if not drafts:
+                    bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
+                            for x in jfuel_words_bad(c, nd, names)]
                 for n, v in c["ops"]:               # (22.16.2) TF_TAKEN is the site's
                     f = (v[0] if v else None) if isinstance(v, (tuple, list)) else v
                     if n in ("set", "clear", "ifflag", "ifnot") and f == TF_TAKEN and (
@@ -2398,6 +2436,15 @@ def selfcheck():
         nd = next(nd for x in t for nd in x["nodes"] if len(nd["choices"]) > 1)
         c = nd["choices"][0]            # FIRST choice - never its last, which is
         c["ops"][:] = [o for o in c["ops"] if o[0] != "ifcr"] + [("takecr", [5])]
+    def jf_lane(t):                     # (27.13) jump fuel called a LANE beside
+        nd = t[0]["nodes"][0]           # its grant
+        nd["choices"][0]["ops"].append(("give", [R_JFUEL, 1]))
+        nd["paras"][0] = nd["paras"][0] + b" YOUR LANE REFUNDED."
+
+    def jf_units(t):                    # ...and words that are not its amount
+        c = t[0]["nodes"][0]["choices"][0]
+        c["ops"].append(("give", [R_JFUEL, 1]))
+        c["label"] = b"TAKE TWO UNITS"
     green = copy.deepcopy(talks)        # ...and a ROLL outcome's takecr: a FORCED
     outs(green)[1][2].append(("takecr", [5]))   # loss, no ifcr asked
     check(green, quiet=True)
@@ -2413,7 +2460,8 @@ def selfcheck():
                      (untaken, "takecr without ifcr"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("spawn", [1])),
                       "RESERVED"),
-                     (lambda t: t[0]["nodes"][0]["paras"].__setitem__(0, b"WORD " * 99), "rows on")):
+                     (lambda t: t[0]["nodes"][0]["paras"].__setitem__(0, b"WORD " * 99), "rows on"),
+                     (jf_lane, "not lanes"), (jf_units, "but the words say")):
         bt = copy.deepcopy(talks)
         arm(bt)
         try:

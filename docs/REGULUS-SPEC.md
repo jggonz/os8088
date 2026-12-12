@@ -33316,11 +33316,35 @@ no version moves - SCR's digits are cosmetic, the content is
   LANE OF JUMP FUEL`, `TWO LANES OF FUEL`, `A LANE'S WORTH` - 41 lines in 16
   files) now say UNIT(S), the same length so no line rewraps; the ones that
   speak of a lane flown (`YOUR LANE REFUNDED`, `FUEL FOR YOUR OWN LANES`)
-  stand. `givefuel` / `takefuel` / `iffuel` are SUBSPACE fuel (units as
+  stood - *amended 2026-12-12 (the owner's report, real play: `{0} CR, AND
+  YOUR LANE REFUNDED IN JUMP FUEL`): a refund paid in UNITS is not a lane,
+  so every such line now says the amount the choice gives* - `ONE UNIT OF
+  JUMP FUEL`, `TWO UNITS OF JUMP FUEL`, in each speaker's voice, the
+  mission pitches that promised it as well (checkpoint, shipwright, strata,
+  waypost, lounge, concourse, bazaar, ledger, bureau, permits, lanes: 21
+  lines in 11 files; `EVBLADDER`'s `$0` says `THE JUMP TANK CLIMBS BY {0}`).
+  `rrtalk --check` holds it (`jfuel_words_bad`, shipped talks): beside a
+  `give` / `take` / `has` / `lose JFUEL n` - the choice's label, its node's
+  text and its target's - no fuel LANE (`LANE REFUNDED`, `TWO LANES FROM OUR
+  TANKS`, `A LANE IN YOUR TANK`, `FUEL REFUNDED`; a lane as a place, `ONE
+  LANE ON`, `LANE PATROL`, `FAIR LANES`, passes), and a count of units in
+  words in the label or the target equal to a literal n; two red arms in
+  `--selfcheck`. `givefuel` / `takefuel` / `iffuel` are SUBSPACE fuel (units as
   ever): untouched. The mission log's `n JUMPS` (24.13.1) stays: a lane's
   count is still what a mission's way costs in time; whether it should
   later read in jump FUEL (the fuel-cheapest way's units, now that lanes
   differ) is the owner's call.
+- **A talk's fuel shows while docked** (the owner's report, 2026-12-12: a
+  mission's `give JFUEL 1` showed only after LEAVE): STN's `st_tjfuel` (and
+  `st_tsub`, and so `lose` through them) calls `st_htank` - `st_hud`'s TANKS
+  alone (`st_hud.tk`), the record's units, the capacity, the subspace bar,
+  JLOW and SLOW as it stood written to SCENE's RRSX - so VID's held pass
+  draws the fuel instruments that moved and nothing else of the cockpit;
+  docked (`st_live`) alone, in flight NAV's FRAME writes them each tick.
+  No version moves (a redraw: no layout, no event). STN's image +29 bytes
+  (`st_htank` 26, the call 3; 49,070 -> 49,099). `t_regulus_stn`'s `talktanks` (300 random
+  docked and in-flight states, every op: the tanks st_hud's, the rest of
+  the cockpit untouched; RED ARM: the call nop'd).
 - **Skimming (27.12), the HOST MODEL only**: `rrship.is_giant`,
   `skim_units` (`SKIM_U` 6 + key bits 8-9), `skim_limit` (`SKIM_PASSES` 2
   + key bits 10-11), `skim_take` (DRY on `RRFS_WORKED`, FULL spends no

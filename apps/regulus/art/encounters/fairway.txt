@@ -3,7 +3,7 @@
 # MERIDIAN GUILD, GORSE CO and the SCALLYWAGS (m51-m53 of docs/plans/
 # regulus-missions/), so a galaxy holding any of the three has small work
 # close to home - and five factionless encounters: an independent tanker
-# that sells a lane dear (EVTANKER), a wreck searched room by room over
+# that sells a unit dear (EVTANKER), a wreck searched room by room over
 # several pages (EVSALVAGE), a garden, a ferry pilot and a drifting cell.
 #
 # FIRST DRAFT (2026-12-11): the owner edits the words. BALANCE IS NOT SET.
