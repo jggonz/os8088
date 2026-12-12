@@ -45,7 +45,9 @@ SC_VER      equ 0x0100          ; INFO's answer: RR_ABI 17's split
         RR_VERB sc_door         ; 3 SELFTEST: the expander's host door
         RR_VERB sc_test         ; 4 RRV_M_TICK (no row ticks the screens)
         RR_VERB sc_frame        ; 5 RRV_M_FRAME
-        RR_VERB sc_test         ; 6 a pad: rr_ctx at NVX_CTX, as NAV's (17.21.1)
+        RR_VERB trx_jt          ; 6 RRV_SCR_XJT (no row calls it: THE PRICE
+                                ;   ENGINE's jump table, RRC_LSCR - 28.14;
+                                ;   rr_ctx at NVX_CTX, as NAV's, 17.21.1)
     RR_VERBS_END
 
 sc_info:
@@ -297,6 +299,8 @@ SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %define MS_NAME                     ; (the log page's names: ms_name)
 %include "rrmsnc.inc"               ; the missions' shared code (24)
 %include "rrscrm.inc"               ; the LOG page and the marks (24.13)
+%include "rrtrtab.inc"              ; (28.14) the price engine's tables...
+%include "rrtrade.inc"              ; ...and the engine, STN's through RRC_LSCR
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss
@@ -574,5 +578,37 @@ nv_lstp     equ nv_mwant + 1        ; db (24.13.1) the entry's header's steps
 nv_lk       equ nv_lstp + 1         ; db the state row's items left; the
                                     ; standing strip's faction
 nvx_fp      equ nv_lk + 1           ; NVX_N dd: NAV's exports (rrnavx.inc)
-SC_BSS      equ nvx_fp + 4 * NVX_N - rr_image_end
+; THE PRICE ENGINE's (rrtrade.inc, 28.14)
+tr_cds      equ nvx_fp + 4 * NVX_N  ; dw the calling module's DS (a row's)
+tr_lvl      equ tr_cds + 2          ; dw the station's price level
+tr_seed     equ tr_lvl + 2          ; dw its seed
+tr_sum      equ tr_seed + 2         ; dw a sale's sum
+tr_legal    equ tr_sum + 2          ; dw x 4: the goods HERE may sell openly,
+tr_prod     equ tr_legal + 2        ; PRODUCES, RESELLS, DEMANDS (bits of the
+tr_res      equ tr_prod + 2         ; thirteen)
+tr_dem      equ tr_res + 2
+tr_sseed    equ tr_dem + 2          ; 3 dw: the stations' seeds
+tr_smkt     equ tr_sseed + 6        ; db the stations with a market (bit k),
+tr_sbk      equ tr_smkt + 1         ; db ...with a back room (written as a word)
+tr_node     equ tr_sbk + 1          ; db HERE
+tr_prim     equ tr_node + 1         ; db its primary
+tr_lw       equ tr_prim + 1         ; db its LAW
+tr_nst      equ tr_lw + 1           ; db its stations (0..3)
+tr_spoi     equ tr_nst + 1          ; 3 db their POIs,
+tr_sfac     equ tr_spoi + 3         ; 3 db factions,
+tr_skind    equ tr_sfac + 3         ; 3 db kinds
+tr_dd       equ tr_skind + 3        ; 3 db the DEMANDS draws (the count's, d0, d1)
+tr_t0       equ tr_dd + 3           ; 4 db tr_econ's: the faction, three draws
+tr_wl       equ tr_t0 + 4           ; 4 db the WANTS left (indices)
+tr_lgl      equ tr_wl + 4           ; 3 db the legal stations (k)
+tr_nlg      equ tr_lgl + 3          ; db ...their count
+tr_ks       equ tr_nlg + 1          ; db the docked station's k
+tr_gi       equ tr_ks + 1           ; db the good
+tr_role     equ tr_gi + 1           ; db its role here
+tr_nrole    equ tr_role + 1         ; db the node's role for it
+tr_stk      equ tr_nrole + 1        ; db its stock, db its cap
+tr_need     equ tr_stk + 2          ; db the need spent
+tr_q        equ tr_need + 1         ; db a sale's units
+tr_out      equ tr_q + 1            ; TR_NG x TR_REC: the market (tr_mkt)
+SC_BSS      equ tr_out + TR_NG * TR_REC - rr_image_end
     RR_MODULE_END SC_BSS

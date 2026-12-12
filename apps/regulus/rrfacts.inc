@@ -10,12 +10,17 @@
 ; this module (fa_acc), the tables through it (never CS: 3 rule 3).
 ; =============================================================================
 
+FA_M0       equ 22              ; (28.6) the models hub 22, spindle 23,
+FA_KINDS    equ 0DAh            ; refinery 24, bastion 25: their KINDS 2 2 1 3
+                                ; (2 bits each; rrship.MODEL_KIND)
+
 ; fa_stamp - AL = a node: its facts from RRST_SYS and the run's sold table
 ; into RRRN_FACTS. Clobbers AX BX CX DX SI DI
 fa_stamp:
     mov dh, al
     mov word [es:fa_key], RRMK_VALID    ; (21.15.4) the market key
     xor ax, ax
+    mov [es:fa_mkind], al       ; (28.6) the stations' kinds
     mov [es:fa_acc], ax         ; supply (stations, services), hazards
     mov [es:fa_acc + 2], al     ; jump fuel: 1 stocked, 2 still has some
     mov dl, 1                   ; DL: bit 0 the first station, bit 1 the
@@ -150,6 +155,9 @@ fa_stamp:
     shl bx, 1
     mov ax, [es:fa_key]
     mov [RRST_RUN + RRRN_MKEY + bx], ax
+    shr bx, 1                   ; (28.6) THE STATIONS' KINDS
+    mov al, [es:fa_mkind]
+    mov [RRST_RUN + RRRN_MKIND + bx], al
     ret
 
 ; fa_kput - BX = a station's POI, fa_acc's low nibble its count (1..): the
@@ -171,6 +179,22 @@ fa_kput:
     mov ax, bx
     shl ax, cl
     or [es:fa_key], ax
+    mov al, [si + 8]            ; (28.6, rrship.market_kinds) ITS KIND by its
+    sub al, FA_M0               ; model - hub, spindle a PORT (2), refinery a
+    cmp al, 4                   ; WORKS (1), bastion a FORT (3), the rest 0 -
+    jae .k0                     ; at bits 2k
+    push cx
+    mov cl, al
+    shl cl, 1
+    mov al, FA_KINDS
+    shr al, cl
+    and al, 3
+    mov cl, ch
+    shl cl, 1
+    shl al, cl
+    or [es:fa_mkind], al
+    pop cx
+.k0:
     call fa_yard                ; (keeps BX CX DX)
     jne .x
     mov ax, 1000h

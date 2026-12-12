@@ -4029,6 +4029,14 @@ SOAK = [
         "shares, the EV band, the scan's floor, the hidden cell's skips, the "
         "settled shares, LAND's offer, the place classes, the STAY bound, the "
         "rotation and LYING LOW; every red arm (rrship.TRADE_REDS) fails"),
+    # (2026-12-12, wave C1: measured 49 s, unicorn)
+    Row("t_regulus_tradeg", "soak", py("tests/unit/t_regulus_tradeg.py"), 49.0,
+        "REGULUS-SPEC 28.14 (wave C1): SCR's PRICE ENGINE (rrtrade.inc) in "
+        "the assembled rrscr.bin under unicorn equals rrship.here_market, "
+        "here_deal and here_sale at every station of galaxies 1-12 (random "
+        "trade records, levels, deals and sales; every role met); red arms: "
+        "a PRODUCES ask of 69, the back room's odds, the node economy off",
+        needs=("nasm", "unicorn"), wants=("build/rrscr.bin",)),
     Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
         "REGULUS-SPEC 19 (Phase 4a): tools/rrship.py, normative for the "
         "classes, items, parts, derivation, hold, breach, repair and the "

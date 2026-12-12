@@ -5065,7 +5065,8 @@ nv_fcst     equ nv_fkey + 7         ; db ...its cost
 nv_fsave    equ nv_fcst + 1         ; 12 db ...P0 and Ps aside
 fa_acc      equ nv_fsave + 12       ; 3 db (21.14) fa_stamp's: supply, hazards, fuel
 fa_key      equ fa_acc + 3          ; dw (21.15.4) ...the market key it makes
-in_b15      equ fa_key + 2          ; 16 db (21.15.5) in_resolve: HERE's POIs'
+fa_mkind    equ fa_key + 2          ; db (28.6) ...and the stations' kinds
+in_b15      equ fa_mkind + 1         ; 16 db (21.15.5) in_resolve: HERE's POIs'
                                     ; byte 15 (fu_stamp's sold lanes) aside
 in_due      equ in_b15 + 16         ; db 1: nv_reinit's - a run's intel resolved
                                     ; at the first tick whatever the link says
