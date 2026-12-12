@@ -2,9 +2,9 @@
 ; os8088 - apps/regulus/rrsurf.inc - WHICH PLANETS ARE SETTLED (REGULUS-SPEC
 ; 28.12.2, wave C1; rrship.settled): a PLANET with IA_LAND, in a node with a
 ; market, under SETTLE_ODDS by its class - derived, no save byte. SHARED
-; SOURCE: NAV (the LAND offer, the place class), SCR (the landing) and STN
-; (the surface record) each include it once (28.12.2: a hash and a compare,
-; below the cost of a far call's plumbing). Its numbers are rrsurft.inc's.
+; SOURCE: NAV (the LAND offer, the place class) and STN (the surface record)
+; each include it once; SCR (the landing) far-calls NAV's through its state
+; rows (rrnavx.inc, REGULUS-SPEC 17.21.2). Its numbers are rrsurft.inc's.
 ; =============================================================================
 %ifndef RRSURF_IN
 %define RRSURF_IN

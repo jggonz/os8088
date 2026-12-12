@@ -22,8 +22,7 @@ nv_tkopen:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
-    RR_SVC RRSV_MODEREQ
-    ret
+    jmp nv_mreq
 PGREQ_TALK  equ 2               ; (STN's PGK_TALK)
 
 ; nv_gas - THE GAS CLOUD'S TALK (RR_SIMVER 53, 17.8.2): SYSTEM's frame, NAV
@@ -150,9 +149,7 @@ nv_ktalk:
     call nv_ggate               ; (17.12.7) HERE a run's GATE (ES = STATE)
     mov bl, dl
     jnc .g
-    xor bh, bh                  ; ...else a STATION's talk, or none
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16             ; ...else a STATION's talk, or none
     cmp byte [es:SYP + bx + 5], NVK_STATION
     stc
     jne .y
@@ -445,7 +442,7 @@ nv_dland:
     mov [es:RRSL + RRSL_STN], al
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     clc
 .x:
     ret

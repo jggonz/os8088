@@ -49,6 +49,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 
 K = rrprobe.K
 MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
+NAVSEG = 0x9000                         # (NAV beside SCR: rrnavx.link)
 RET = 0xFFF0
 RUN = K["RRST_RUN"]
 SYS = K["RRST_SYS"]
@@ -86,7 +87,7 @@ def equ_at(lst, name):
 
 class Mod(object):
     """a module's image in unicorn: near calls by label, DS = ours or STATE"""
-    def __init__(self, name, patch=None):
+    def __init__(self, name, patch=None, navpatch=None):
         img = bytearray(open(os88build.at("build/%s.bin" % name), "rb").read())
         self.L = labels(os88build.at("build/%s.lst" % name))
         if name == "rrstn":
@@ -109,6 +110,15 @@ class Mod(object):
                      ("RRG_SH", 200), ("RRG_SW", 320)):
             struct.pack_into("<H", g, K[n], v)
         mu.mem_write(c + K["RRC_GEOM"], bytes(g))
+        if name == "rrscr":     # NAV beside it: SCR far-calls NAV's exports (17.21.1)
+            import rrnavx
+            b = os.path.dirname(os88build.at("build/rrnav.bin"))
+            nav = bytearray(open(os.path.join(b, "rrnav.bin"), "rb").read())
+            self.NL = labels(os.path.join(b, "rrnav.lst"))
+            for lab, delta, pb in (navpatch or ()):   # (a red arm in NAV's half)
+                nav[self.NL[lab] + delta:self.NL[lab] + delta + len(pb)] = pb
+            rrnavx.link(mu.mem_write, bytes(img), MOD, NAVSEG, b,
+                        os88build.at("build/rrscr.lst"), bytes(nav))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
         mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: uc.reg_write(UC_X86_REG_AX, 0))

@@ -410,9 +410,7 @@ g_mix:
     xor ax, bx
     mov cx, 3
 .l:
-    mov dx, 25173
-    mul dx
-    add ax, 13849
+    call sf_lcg
     loop .l
     ret
 ; g_pts - AL = a node, AH = another: G_P = the first's (x, y), G_P + 4 the
@@ -1148,8 +1146,7 @@ g_cross:
     mov di, G_P + 12
     call g_or
     pop cx
-    call .opp
-    ret
+    jmp .opp
 .no:
     clc
     ret

@@ -40,6 +40,16 @@ def row():
     return int(re.search(r"^NVX_ROW\s+equ (\d+)", open(INC).read(), re.M).group(1))
 
 
+def sexports():
+    """the state rows' routines, after the jump table's rows (size pass)"""
+    m = re.search(r"^%define NVX_SLIST (.+)$", open(INC).read(), re.M)
+    return [x.strip() for x in m.group(1).split(",")]
+
+
+def srow():
+    return int(re.search(r"^NVX_SROW\s+equ (\d+)", open(INC).read(), re.M).group(1))
+
+
 def nvx_fp(scr_lst):
     """nvx_fp's offset in SCR: the first thunk's operand (26 FF 1E lo hi)"""
     for ln in open(scr_lst, errors="replace"):
@@ -65,6 +75,8 @@ def link(write, scr_img, scr_seg, nav_seg, build, scr_lst=None, nav=None):
     write((scr_seg << 4) + ctx + lnav, struct.pack("<HHH", jt, nav_seg, nav_seg))
     fp = nvx_fp(scr_lst or os.path.join(build, "rrscr.lst"))
     n, r = len(exports()), row()
-    write((scr_seg << 4) + fp, b"".join(struct.pack("<HH", jt + r * i, nav_seg)
-                                       for i in range(n)))
+    ofs = [jt + r * i for i in range(n)]
+    ofs += [jt + r * n + srow() * i for i in range(len(sexports()))]
+    write((scr_seg << 4) + fp, b"".join(struct.pack("<HH", o, nav_seg)
+                                       for o in ofs))
     return jt

@@ -190,7 +190,7 @@ nv_popen:
     ret
 .v:
     mov al, RRMO_PANEL          ; the VIEWFINDER: the mode PANEL (no tick)
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     clc
     ret
 
@@ -679,7 +679,7 @@ nv_cxfer:
     mul cx
     mov [nv_pw], ax
 .row:
-    RR_SNDPOLL
+    call nv_poll
     mov ax, [nv_r]
     call nv_crow
     add di, [nv_px]
@@ -1175,8 +1175,7 @@ nv_ksys:
     call nv_cclose
     mov byte [nv_mst], 0
     mov al, RRMO_MAP
-    RR_SVC RRSV_MODEREQ
-    ret
+    jmp nv_mreq
 
 ; nv_refuse - AL = an RF_* (NAV OFFLINE by default): the message line's
 ; refusal and its tone, by the tick's own path (NP_RF)
@@ -1490,8 +1489,7 @@ nv_kpanel:
     call nv_hdrop2              ; (the dock's mode set takes a compact scan)
     mov al, RRMO_DOCK           ; (the form stands until the dock screen's
                                 ; first frame: this frame's panel is drawn)
-    RR_SVC RRSV_MODEREQ
-    ret
+    jmp nv_mreq
 .o2:
     cmp al, RRT_O_PAY
     jne nv_vclose
@@ -1532,8 +1530,7 @@ nv_vclose:
     mov byte [es:RRSP + RRSP_SERIAL], 0
     call nv_hrest               ; (a compact scan held under it: back)
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
-    ret
+    jmp nv_mreq
 
 ; =============================================================================
 ; THE VIEWFINDER (17.12, mode PANEL): the view is the panel's - a title bar,
@@ -1795,9 +1792,7 @@ nv_vmodel:
     push es
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 8]
     pop es
     call nv_lmdl
@@ -1910,9 +1905,7 @@ nv_ppick:
     jne .x
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 5]   ; the kind
     mov byte [nv_ppic], 0
     cmp al, NVK_NEBULA
@@ -2048,7 +2041,7 @@ nv_dblit:
     mov ax, [nv_dy]
     mov [nv_dyy], ax
 .row:
-    RR_SNDPOLL
+    call nv_poll
     mov es, [rr_ctx + RRC_TABLES]
     mov si, [nv_dsrc]
     mov di, nv_dbuf

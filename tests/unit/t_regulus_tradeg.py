@@ -269,11 +269,14 @@ def near_keepregs(self, lab, ax):
     mu.reg_write(UC_X86_REG_SS, TI.STK)
     mu.reg_write(UC_X86_REG_SP, TI.RET - 2)
     mu.mem_write((TI.STK << 4) + TI.RET - 2, struct.pack("<H", TI.RET))
-    for r_, v in ((UC_X86_REG_CS, TI.MOD), (UC_X86_REG_DS, TI.MOD), (UC_X86_REG_ES, TI.STATE),
+    # (size pass) a routine SCR far-calls in NAV (sf_settled, rrnavx.inc's
+    # state rows) runs in NAV's image, near, as its row calls it
+    cs, at = (TI.MOD, self.L[lab]) if lab in self.L else (TI.NAVSEG, self.NL[lab])
+    for r_, v in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, TI.MOD), (UC_X86_REG_ES, TI.STATE),
                   (UC_X86_REG_AX, ax), (UC_X86_REG_FLAGS, 2)):
         mu.reg_write(r_, v)
-    mu.reg_write(UC_X86_REG_IP, self.L[lab])
-    mu.emu_start((TI.MOD << 4) + self.L[lab], (TI.MOD << 4) + TI.RET, count=50000000)
+    mu.reg_write(UC_X86_REG_IP, at)
+    mu.emu_start((cs << 4) + at, (cs << 4) + TI.RET, count=50000000)
 
 
 TI.Mod.near_regs = near_regs
@@ -302,15 +305,19 @@ def main():
                               ("the hidden cell not skipped", "tr_hcell", 0, b"\xb0\xff\xc3"),
                               ("a surface stock of 9", "tr_surf", 0, None),
                               ("a settled WORLD's odds 250", "sf_settled", 0, None)):
+        nav = lab == "sf_settled"           # (NAV's: SCR far-calls it, rrnavx.inc)
         if b is None:                       # (an immediate's byte in the code)
-            img = open(TI.os88build.at("build/rrscr.bin"), "rb").read()
-            lo = scr.L[lab]
+            img = open(TI.os88build.at("build/rrnav.bin" if nav else "build/rrscr.bin"), "rb").read()
+            lo = (scr.NL if nav else scr.L)[lab]
             pat = {"tr_surf": bytes([0x04, R.SURF["stock"]]),            # add al, TR_SFST
                    "sf_settled": bytes([0xB5, R.SURF["settle_odds"][1]])}[lab]   # mov ch, SF_ODDW
             k = img.index(pat, lo)
             b = pat[:1] + bytes([pat[1] + 1 if lab == "tr_surf" else 250])
             off = k - lo
-        red = TI.Mod("rrscr", patch=[(lab, off, b)])
+        if nav:
+            red = TI.Mod("rrscr", navpatch=[(lab, off, b)])
+        else:
+            red = TI.Mod("rrscr", patch=[(lab, off, b)])
         xb2, xn2 = [], [0]
         run_seeds(red, range(1, 3), random.Random(5), deals=False, extra=(xb2, xn2))
         check(xb2, "red arm (%s) FAILS" % what, why="a check that passes with its rule broken tests nothing")

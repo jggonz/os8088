@@ -80,9 +80,7 @@ fu_stock:
     xor ax, [SY + 10]
     mov cx, 8
 .l:
-    mov dx, 25173
-    mul dx
-    add ax, 13849
+    call sf_lcg
     loop .l
     mov ch, al                  ; (the state's low byte: bit 6)
     and ch, 40h

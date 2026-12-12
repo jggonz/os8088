@@ -391,7 +391,8 @@ HELD2 = {
     # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
     # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
     # FLT's image - rrsim.inc 1,440 -> 0)
-    "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
+    "rrnav.inc": 36,        # nv_ia, NAV's and SCR's (N1 took 1,338: 17.21.1; the size
+                            # pass took SCR's texts out of NAV, nv_iatext nv_kname nv_fname nv_sit: 235)
     # (MISSION SITES, REGULUS-SPEC 24.4.5, RR_ABI 150: ms_sfree in NAV, SCR
     # and STN, ms_snew and ms_sfind in NAV and STN - 1,000 -> 1,277; RR_ABI
     # 152, 17.21.1: SCR ends through NAV's ms_end, nvx_mend - its ms_end and
@@ -409,8 +410,9 @@ HELD2 = {
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
-    "rrsurf.inc": 200,      # (28.12.2, C1) settled(): NAV's and SCR's - a hash and a compare, shared as source by design
-    "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
+    # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
+    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125)
+    "rrstnrec.inc": 125,    # sr_find, sr_make: NAV, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
     "rrhops.inc": 136,      # in_hops: NAV, STN
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
@@ -1235,12 +1237,15 @@ def main():
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
+    # (size pass: the state rows' sf_settled, sr_find, sr_make come back as
+    # source with the rest - rrsurf.inc and rrstnrec.inc where their notes are)
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
-                       'NVX_N equ 0\ng_mix:\n    ret\n', 1)      # g_mix is NAV's rrgalg.inc)
+                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
-              .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
+              .replace("; (rrstnrec.inc's sr_find, sr_make:", '%include "rrfuel.inc"\n%include "rrstnrec.inc"\n;', 1)
+              .replace("; (rrsurf.inc's sf_settled:", '%include "rrsurf.inc"\n;', 1))
     red = held2_red(d, rrgen, "rrscr", doc)
     check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,

@@ -496,8 +496,7 @@ si_anchor:
 .l:
     cmp bl, [SY + 3]
     jae .e
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     cmp al, NVK_NEBULA
     jbe .b
     test byte [si + 9], 15
@@ -734,17 +733,16 @@ si_place:
     mov bx, [SI_A]
     call rg_polar
     mov bl, [SI_ANC]
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     mov al, [si + 4]
     mov [SI_PZ], al
     mov ax, [si]
     add ax, [RG_X]
-    call .clamp
+    call rg_slot.c              ; (+-16000: rrgen.inc's, the same clamp)
     mov [SI_PX], ax
     mov ax, [si + 2]
     add ax, [RG_Y]
-    call .clamp
+    call rg_slot.c              ; (+-16000: rrgen.inc's, the same clamp)
     mov [SI_PY], ax
     xor bx, bx
 .p:
@@ -753,8 +751,7 @@ si_place:
     clc
     ret
 .p1:
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     cmp al, NVK_NEBULA
     je .pn
     mov cx, RG_SEP_LOCAL
@@ -824,16 +821,6 @@ si_place:
     dec byte [SI_TRY]
     jnz .t
     stc
-    ret
-.clamp:
-    cmp ax, 16000
-    jle .c1
-    mov ax, 16000
-.c1:
-    cmp ax, -16000
-    jge .c2
-    mov ax, -16000
-.c2:
     ret
 
 ; si_tick - at a run's tick start (after nv_lpre): HERE changed since the
@@ -1009,9 +996,7 @@ si_tick:
     cmp bx, 6
     jb .f
     mov bl, [SI_TANC]            ; THE ARRIVAL at a site
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     cmp al, NVK_NEBULA
     jbe .e
     mov al, [si + 9]
@@ -1043,8 +1028,7 @@ si_tick:
     mov dl, [RN + RRRN_NODE]
     call si_sput
     mov bl, [SI_TANC]
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     or byte [si + 9], SIF_SPENT
 .e:
     cmp byte [SI_TST], 0
@@ -1132,8 +1116,7 @@ si_back:
     jz .p
     mov bl, [SY + 3]
     dec bx
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     or byte [si + 9], SIF_SPENT
 .p:
     pop ax

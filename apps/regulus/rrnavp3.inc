@@ -22,9 +22,7 @@ nv_poiname:
     mov ah, 16
     mul ah
     add si, ax
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 14]  ; its name's index
     mov ah, 8
     mul ah
@@ -145,9 +143,7 @@ nv_fdock:
     call nv_scat
     inc di
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     push es
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SYP + bx + 5]   ; kind
@@ -219,21 +215,9 @@ nv_fdock:
     mov byte [es:RRSL + RRSL_STN], RRSL_TANKER
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
-    ret
+    jmp nv_mreq
 .nth:                           ; AL = n: the n'th string of DS:SI at ES:DI
-    or al, al
-    jz .cp
-.n:
-    cmp byte [si], 0
-    je .n1
-    inc si
-    jmp short .n
-.n1:
-    inc si
-    dec al
-    jnz .n
-.cp:
+    call nv_gnth
     call nv_scat
     inc di
     ret
@@ -266,7 +250,7 @@ nv_dstn:
     mov [es:RRSL + RRSL_STN], al
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
     clc
 .x:
     ret
@@ -334,7 +318,7 @@ nv_kdock:
     jne .x
 .go:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret
 
@@ -592,9 +576,7 @@ nv_mline:
 ; nv_mpoi - BL = a POI -> AX, BX = its pixel on the map
 nv_mpoi:
     mov es, [rr_ctx + RRC_STATE]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov ax, [es:SYP + bx]
     mov bx, [es:SYP + bx + 2]
     jmp nv_mxy
@@ -674,9 +656,7 @@ nv_mrow:
     call nv_gput
     mov dx, 1
     mov bl, [nv_mrw]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 5], NVK_STATION
     jne .p
     mov al, '-'                 ; (a station: one cell in)
@@ -978,9 +958,7 @@ nv_mheld:
     je .x
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_mcho]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 10]
     or al, al
     jz .x
@@ -1020,30 +998,13 @@ nv_mcost:
     mov ax, ds
     mov es, ax
     mov ds, [rr_ctx + RRC_STATE]
-    push bx
-    mov si, NV
-    mov di, nv_mblk
-    mov cx, NVB_SIZE
-    cld
-    rep movsb
-    pop bx
-    mov ax, [NV + NVB_P]
-    mov [NV + NVB_P0], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NV + NVB_P0 + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NV + NVB_P0 + 4], ax
-    xor bh, bh
-    call nv_stop
+    call nv_msave
     push word [NP_W2]
     push ds
     push es
     pop ds
     pop es
-    mov si, nv_mblk
-    mov di, NV
-    mov cx, NVB_SIZE
-    rep movsb
+    call nv_mrest
     pop ax
     mov cl, NV_SUB_SH
     shr ax, cl
@@ -1052,11 +1013,10 @@ nv_mcost:
     pop ds
     ret
 
-; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
-; of km, CX = the jump's tenths of a second, DX = the risk in percent (the
-; product of the misses at its decision points, rrnav.risk_pct). The block
-; is copied aside and put back
-nv_mcalc:
+; nv_msave - BL = a POI, DS = STATE, ES = ours: the NAV block aside (nv_mblk)
+; and nv_stop from P. nv_mrest - DS = ours, ES = STATE: the block put back.
+; nv_mcost's and nv_mcalc's, once (size pass)
+nv_msave:
     push bx
     mov si, NV
     mov di, nv_mblk
@@ -1071,7 +1031,21 @@ nv_mcalc:
     mov ax, [NV + NVB_P + 4]
     mov [NV + NVB_P0 + 4], ax
     xor bh, bh
-    call nv_stop
+    jmp nv_stop
+nv_mrest:
+    mov si, nv_mblk
+    mov di, NV
+    mov cx, NVB_SIZE
+    cld
+    rep movsb
+    ret
+
+; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
+; of km, CX = the jump's tenths of a second, DX = the risk in percent (the
+; product of the misses at its decision points, rrnav.risk_pct). The block
+; is copied aside and put back
+nv_mcalc:
+    call nv_msave
     xor si, si                  ; the range: |Ps - P0| / 10
 .d:
     mov ax, [NV + NVB_PS + si]
@@ -1125,11 +1099,7 @@ nv_mcalc:
     push es
     pop ds
     pop es
-    mov si, nv_mblk
-    mov di, NV
-    mov cx, NVB_SIZE
-    cld
-    rep movsb
+    call nv_mrest
     push ds
     push es
     pop ds
@@ -1190,14 +1160,7 @@ nv_fmap:
     add ax, bx
     mov [nv_mcy], ax
     mov byte [nv_ppap], NVC_BG  ; the screen black
-    xor ax, ax
-    xor bx, bx
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [G(RRG_SH)]
-    call nv_fill
+    call nv_fsall
     push ds                     ; the title
     pop es
     mov si, nv_s_sys
@@ -1465,6 +1428,6 @@ nv_kmap:
     mov byte [es:RRSL + RRSL_MJUMP], 1  ; 17.14, 17.21)
 .back:
     mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
+    call nv_mreq
 .x:
     ret
