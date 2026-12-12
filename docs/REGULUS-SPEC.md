@@ -4806,6 +4806,30 @@ host's, byte for byte (red arms: a stream byte, the formula's rounding).
 Nothing at draw time changes: the tables are where they were, read as
 before.
 
+#### 11.4.2 The by-x tables are BYTES on the composing and paged 1bpp/2bpp builds (the size pass, 2026-12-12)
+
+`r3_setgeom` made the same facts twice on R3D, R3DC and R3DH: WORD tables by
+x (`r3_lb` the first byte, `r3_lm` its kept bits and the pixel's in its odd
+bytes, `r3_rt` the last byte and its kept bits, each read with x * 2) and
+the cores' BYTE tables by x (`r3_lbB`, `r3_lmB`, `r3_rbB`, `r3_rmB` and the
+WHITE cores' `r3_lmN`, `r3_rmN`). The word tables are gone there: the dust,
+the lines, the markers and the streaks read the byte tables by x, and the
+pixel's own bits are a byte table of their own (`r3_pixB`); the byte tables'
+margins (11.3.3.2) are made directly, not copied out of the word tables.
+R3DP keeps its word tables (it has no byte tables; `R3_XLB`, `R3_XPIX`
+name the right table at the sites every build shares). Every table byte the
+cores read is what it was, `r3_setgeom` run under unicorn on the builds
+before and after, the full views and two SUB-WINDOWS (17.9) - but x0 = w +
+`R3_XM`, one past the margins, which was left as the word table's
+neighbour held and is now the margin's value. Per frame: a clamped row is
+two instructions shorter (no word read by x0 x 2: AL zero-extended), a dust
+point one; a line's, marker's or streak's set-up a `CBW` longer.
+
+Measured (`make regulus`): bss R3DH 13,103 -> 10,822, R3DK (`rr3dk`)
+14,014 -> 11,733 (-2,281 each), R3DC 10,813 -> 9,492 (-1,321); images
+-43 bytes each (R3DP's bss -43, its shared vars following the base's image
+end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 145 KB (Hercules + colour binds).
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from

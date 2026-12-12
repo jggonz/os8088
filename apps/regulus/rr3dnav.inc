@@ -683,19 +683,21 @@ r3_mkv2:
     sub dx, bx
     jl .x
     inc dx                          ; DX = rows
-    mov si, ax
-    shl si, 1
-    mov ah, [r3_pix + si]
-    not ah                          ; AH = the left's bits kept
-    mov di, [r3_lb + si]
-    mov si, cx
-    shl si, 1
-    mov ch, [r3_pix + si]
-    not ch                          ; CH = the right's
-    mov bp, [r3_lb + si]
-    sub bp, di                      ; BP = the right's byte from the left's
     shl bx, 1
-    add di, [r3_rowtab + bx]
+    mov di, [r3_rowtab + bx]
+    mov si, ax                      ; (bytes by x, 8.2.1)
+    mov bl, [r3_lbB + si]           ; BL = the left's byte
+    mov ah, [r3_pixB + si]
+    not ah                          ; AH = the left's bits kept
+    mov si, cx
+    mov ch, [r3_pixB + si]
+    not ch                          ; CH = the right's
+    mov cl, [r3_lbB + si]
+    sub cl, bl                      ; CL = the right's byte from the left's
+    xor bh, bh
+    add di, bx
+    mov bl, cl
+    mov bp, bx                      ; BP = the right's byte from the left's
     mov bl, [r3_lsol]
     mov si, [r3_stride]
 .v:
@@ -741,11 +743,20 @@ r3_mkv:
     jl .x
     inc dx
     mov si, ax
+%if R3_P16
     shl si, 1
     mov ah, [r3_pix + si]           ; AH = the pixel
     shl bx, 1
     mov di, [r3_rowtab + bx]
     add di, [r3_lb + si]
+%else
+    mov al, [r3_lbB + si]           ; (bytes by x, 8.2.1)
+    cbw
+    shl bx, 1
+    mov di, [r3_rowtab + bx]
+    add di, ax
+    mov ah, [r3_pixB + si]          ; AH = the pixel
+%endif
     mov cx, dx
 %if R3_P16
     push ax
@@ -1094,9 +1105,10 @@ r3_stkln:
     shl bx, 1
     mov di, [r3_rowtab + bx]
     mov si, ax
-    shl si, 1
-    add di, [r3_lb + si]
-    mov ah, [r3_pix + si]           ; AH = the pixel's bits
+    mov al, [r3_lbB + si]           ; (bytes by x, 8.2.1)
+    cbw
+    add di, ax
+    mov ah, [r3_pixB + si]          ; AH = the pixel's bits
     mov bl, [r3_lsol]
     cmp cx, dx
     jb .y
