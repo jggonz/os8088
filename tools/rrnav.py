@@ -2432,16 +2432,23 @@ IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
 # the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
 RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
 RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
-           'NAV OFFLINE', 'NO CREDITS YET', 'NO REPLY', 'NO GALAXY CHART', 'NO HOLD',
+           'NAV OFFLINE', 'FUEL SKIMMED', 'NO REPLY', '', '',
            'NOT IN CONTACT', 'CARGO TAKEN', 'HOLD FULL', 'HULL BREACH',
-           'HELP IN A RUN ONLY']
+           '']
+# RETIRED (the owner, 2026-12-12; REGULUS-SPEC 17.6.1): 8 NO GALAXY CHART (G
+# out of a run), 9 NO HOLD (I or R out of a run), 14 HELP IN A RUN ONLY (H
+# out of a run) and 6's old NO CREDITS YET (the panel's unbuilt choice) are
+# SILENCE now - no note, no tone, the key does nothing: Skirmish-only or
+# bug-only situations, where the message confused more than it told. 8, 9
+# and 14 are FREE slots (''); 6 is FUEL SKIMMED
+RF_SKIM = 6                     # a gas giant's skim pass (27.12): SCR's
+#                                 nv_kskim - a tone of its own (RRCUE_SKIM)
+RF_FREE = (8, 9, 14)            # reserved: no text, nothing raises them
 RF_TAKEN, RF_HOLDFULL = 11, 12  # a pod's pick-up (H6, REGULUS-SPEC 19.10): SCR's
 RF_BREACH = 13                  # a hold section lost (H-S21, 19.5): SCR's
-RF_NOCRED, RF_NOREPLY = 6, 7    # the panel's (N6): a choice not built yet; C with no hail
-RF_NOHOLD, RF_CONTACT = 9, 10   # I's (REGULUS-SPEC 19.12, H4): out of a run; in
+RF_NOREPLY = 7                  # the panel's (N6): C with no hail
+RF_CONTACT = 10                 # I's and H's (REGULUS-SPEC 19.12, H4): in
 #                                 contact (the inventory pauses: not in a fight)
-RF_NOHELP = 14                  # H's (REGULUS-SPEC 19.12, H7): outside a run (a
-#                                 Skirmish's H would load STN at a door)
 RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 15, 16, 17   # F1 (17.8.1, 18.20.1): a lane with
 #                                 the jump tank short of its cost; a jump past the
 #                                 subspace tank (not to a station); the tank ran dry
@@ -2489,8 +2496,10 @@ def offer_text(p, settled=None, holding=False, skim=False):
     else 'ENTER:PROMPT NAME' - 20 cells at most.
     (REGULUS-SPEC 28.12.5, C0's reference - NAV keeps today's until C1)
     `settled` given (rrship.settled's answer): an IA_LAND planet offers
-    LAND only when settled and no encounter's ship HOLDS there (`holding`,
-    NE_STATE 3), else NOTHING (''). `skim` (REGULUS-SPEC 27.12: a run's
+    LAND only when settled and no encounter has the place (`holding`:
+    NE_STATE not 0 with NE_POI here - armed for it, its talk pending or its
+    ship holding; the encounter takes the place first, 28.12.5), else
+    NOTHING (''). `skim` (REGULUS-SPEC 27.12: a run's
     GAS GIANT not skimmed dry, under DOCK_SPEED - NAV's nv_pskim): 'R:SKIM
     NAME'."""
     if p['ia'] == IA_LAND and settled is not None and (not settled or holding):
@@ -2508,8 +2517,7 @@ RF_TEXT_MAX = 19                # the NOTE holds RRSI_NOTEN (20) bytes and NAV's
 #                                 nv_nput NULs the last: 19 cells reach the glass
 #                                 ('SCANS JAMMED: PULSAR', 20, showed as '...PULSA')
 assert all(len(t) <= RF_TEXT_MAX for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
-RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
-#                                 run; a lane chosen at a gate (G6 flies it)
+assert all(RF_TEXT[i] == '' for i in RF_FREE)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
 IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
            'GATE TRANSIT NOT YET OPEN', 'SCAN ONLY', 'SALVAGE NOT YET AVAILABLE']
@@ -4026,10 +4034,9 @@ def emit_tick():
           ('NVKY_ACT', K_ACT), ('NV_HERE_Z', HERE_Z & 0xFFFF), ('NV_INTURN', IN_TURN),
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
           ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
-          ('NVRF_NOCRED', RF_NOCRED), ('NVRF_NOREPLY', RF_NOREPLY),
-          ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
+          ('NVRF_SKIM', RF_SKIM), ('NVRF_NOREPLY', RF_NOREPLY),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
-          ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
+          ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH),
           ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
           ('NVRF_LOST', RF_LOST), ('NVRF_SFAST', RF_SFAST), ('NVRF_SFAR', RF_SFAR), ('NVRF_SENEMY', RF_SENEMY), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
           ('NV_IA_SALVAGE', IA_SALVAGE), ('NV_IA_SCAN', IA_SCAN),
@@ -4165,6 +4172,7 @@ def emit_tick():
     L.append('%endif')
     L.append('%ifdef NV_GSCAN')
     L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
+    L.append('NV_GWORD           equ %d' % _G.FACT_LAW0)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GCOL            equ %d' % _G.SCAN_COL)

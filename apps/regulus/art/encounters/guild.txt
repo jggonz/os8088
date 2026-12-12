@@ -404,3 +404,32 @@ node BYE
 who pilot
 text YOUR LOSS. LITERALLY, IF YOU RUN DRY.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- (28.11.12, C2) a LAWFUL PATROL: the guild's inspectors scan
+
+talk ENCPATM
+
+node STOP
+who pilot
+text {NAME}, MERIDIAN GUILD INSPECTORATE. THE GUILD CERTIFIES EVERY
+text CARGO IN THIS LANE, WHETHER OR NOT THE CARGO WISHES TO BE
+text CERTIFIED. HOLD STEADY FOR ASSESSMENT.
+choice SUBMIT TO ASSESSMENT : scan FOUND -> CLEAR
+choice EXPEDITE IT, {1} CR : ifcr $1; takecr $1 -> ROLL
+roll 176 [+48 ifrep MERIDIAN 2] [-80 iflaw 3] : leave -> END
+roll 80 : scan FOUND -> CLEAR
+choice RUN FOR IT : rep MERIDIAN -2; track; fight -> END
+
+node FOUND
+who pilot
+text {1} UNITS OF UNCERTIFIED GOODS, NOW RECLASSIFIED AS GUILD
+text PROPERTY. THE ASSESSMENT IS {0} CR. PAPERWORK IS THE RISK,
+text CAPTAIN, NOT THE GOODS. WE ARE VERY GOOD AT PAPERWORK.
+choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
+choice BILL THE GUILD ACCOUNT : debt $0; leave -> END
+
+node CLEAR
+who pilot
+text CERTIFIED. A STAMP HAS BEEN APPLIED TO YOUR HULL. IT WILL WASH
+text OFF IN A YEAR OR TWO. SAFE TRADING.
+choice MUCH OBLIGED : leave -> END

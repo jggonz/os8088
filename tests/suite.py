@@ -4743,7 +4743,7 @@ SOAK = [
         "visited bits); straight on 80 ticks starts no lane; G's map on the "
         "new node; turned round and through, home again; on the first adapter "
         "every gate of VATIS (three lanes) out and back; SETUP's SYS 1234: G "
-        "is NO GALAXY CHART; every slot empty after; NO TAUNT AT A SYSTEM'S "
+        "is SILENT (17.6.1: no note, mode SYSTEM); every slot empty after; NO TAUNT AT A SYSTEM'S "
         "DOOR (18.25.3): at NEW RUN's start, the in-system jump's arrival and "
         "every lane's, 48 ticks with no portrait speaking and no enemy there. "
         "Red: nv_gring's `inc ax` a nop fails it (no lane through the ring); "

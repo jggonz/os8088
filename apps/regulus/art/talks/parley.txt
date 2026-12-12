@@ -54,6 +54,7 @@ para
 text THE FINE IS {0} CREDITS.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
 choice IMPOUND MY CARGO : ifcargo -> IMPOUND
+choice SUBMIT TO SCAN : scan FOUND -> CLEAN
 choice CONTEST IT -> ROLL
 roll 200 -> APPEAL
 roll 56 [+64 ifrep FEDS 2] -> UPHELD
@@ -75,6 +76,20 @@ node TAKEN
 who pilot
 text CARGO IMPOUNDED. YOU ARE FREE TO GO. FREE IS A FIGURE OF SPEECH.
 choice CLOSE CHANNEL : leave -> END
+
+node FOUND
+who pilot
+text {1} UNITS OF PROHIBITED GOODS SEIZED. THE FINE IS {0} CREDITS.
+choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
+choice BILL ME : debt $0; leave -> END
+
+node CLEAN
+who pilot
+text HOLD CLEAN. REGULATION 47-B STILL STANDS: {0} CREDITS.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice CONTEST IT -> ROLL
+roll 200 -> APPEAL
+roll 56 [+64 ifrep FEDS 2] -> UPHELD
 
 node APPEAL
 who pilot

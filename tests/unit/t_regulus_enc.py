@@ -165,10 +165,10 @@ STANDALONE = [dict(sd, recs=tuple(r for r in sd["recs"]     # a mission's giver 
               for sd in E.SETS if not sd.get("meet")        # nor are 23.18's meetings or
               and "endcard" not in sd]                      # 25.4's end missions)
 n, facs, bad = fifty(STANDALONE)
-eq(n, 164, "the shipped pool: 164 standalone encounters",
+eq(n, 167, "the shipped pool: 167 standalone encounters",
    why="wave E6's fifty (23.17), the twenty-five short ones (23.17.5), the good "
        "twenty-five (23.17.6), m41-m54's thirty-two and THE FEDS', THE ORG's and "
-       "THE KLANG's thirty-two (23.17.7)")
+       "THE KLANG's thirty-two (23.17.7), C2's two patrols and the smuggler (28.16)")
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
 eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
 SPK, SD = E.pack_dir(E.ship_pack())
@@ -184,7 +184,7 @@ for gs in (3, 11, 29, 40):
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
 short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
-check(fifty(short)[0] != 164, "RED ARM: a set one record short is not the 164")
+check(fifty(short)[0] != 167, "RED ARM: a set one record short is not the 167")
 _page = R.page
 R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]
 try:

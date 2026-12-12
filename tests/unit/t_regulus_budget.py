@@ -414,10 +414,10 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
                      "58,662); 58 -> 57 KB at the size pass's cross-module "
                      "rows (REGULUS-SPEC 17.21.3: NAV's and SCR's copies "
-                     "far-called - 58,662 -> 58,205); 57 -> 58 KB at the "
-                     "owner's 2026-12-12 items (24.9.2's destinations +125 on "
-                     "the site anchor, one lane back and the board taken's +58: "
-                     "58,388, 20 bytes past 57 KB - REPORTED)")}
+                     "far-called - 58,662 -> 58,205); 57 -> 58 KB at RR_ABI 173 "
+                     "(C1 finished, C2 begun, REGULUS-SPEC 28.16: the hidden "
+                     "cell's frame and words, B's hint, SELL's phrases, the "
+                     "contraband panel line - 58,205 -> 58,915)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58420, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59130, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -624,21 +624,18 @@ STN_BYTES = (58420, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "the talk's actions by table and the merge's repeated sequences "
              "as near calls (image -1,940) - 58,662. The size pass's "
              "cross-module rows (17.21.3): NAV's and SCR's copies far-called, "
-             "-457 - 58,205. THE BOARD'S MISSION SITE ANCHOR (24.11, 2026-12-12, "
-             "no ABI change): +23 image - st_tbrd's SITE arm (ms_free, the seed "
-             "ms_snew will write, ms_sanc). ONE LANE BACK (24.4.1.3, no ABI "
-             "change): +4 image - ms_cand's depth difference against "
-             "MS_BACKMAX. RR_ABI 174 (THE BOARD TAKEN, 24.9.1, NO FARMING): +31 "
-             "image - st_tmsn writes RRRN_BTAKE on a board offer taken, st_bget "
-             "offers nothing while it is RRRN_JUMPS + 1 - 58,263. WHERE EACH OFFER "
-             "GOES (24.9.2, no ABI change): +125 image - st_ttok's {D1}..{D3} "
-             "(the offer's step 1 node, in_name, in_hops from HERE, IN THIS "
-             "SYSTEM / n JUMPS) - 58,388. THE AUDIT TRAIL (24.4.5, no ABI "
-             "change): +23 image - ms_put and st_tbrd make no MISSION SITE on "
-             "a full HERE (an ordinal, resolved) - 58,411; {Dn} keeping st_texp's "
-             "cell (push di / pop di) +2 - 58,413. NO MISSIONS AT A SURFACE "
-             "MARKET (24.9.3, no ABI change): +7 image - st_ent's st_surf test "
-             "on MISSIONS - 58,420")
+             "-457 - 58,205. RR_ABI 173 (C1 FINISHED, C2 BEGUN, "
+             "28.16): +710 - st_kdash (the hidden cell's dashed frame), st_khd and st_drt "
+             "(HIDDEN, H:HIDE right-aligned), the popup's hidden line, st_kbh (the back "
+             "room's state at the open; st_mback on it), B's hint on the foot, SELL's "
+             "three back-room phrases (st_kbsay), the surface market's title, the detail "
+             "panel's CONTRABAND / LEGAL HERE / BANNED HERE, their words - 58,915. The owner's 2026-12-12 items "
+             "(no ABI change but RR_ABI 176's board taken): THE BOARD'S MISSION SITE ANCHOR "
+             "(24.11) +23 - st_tbrd's SITE arm; ONE LANE BACK (24.4.1.3) +4 - ms_cand; THE "
+             "BOARD TAKEN (24.9.1, NO FARMING) +31 - st_tmsn writes RRRN_BTAKE, st_bget "
+             "offers nothing while it is RRRN_JUMPS + 1; WHERE EACH OFFER GOES (24.9.2) "
+             "+127 - st_ttok's {D1}..{D3}; THE AUDIT TRAIL (24.4.5) +23 - no MISSION SITE "
+             "on a full HERE; NO MISSIONS AT A SURFACE MARKET (24.9.3) +7 - 59,130")
 
 
 def shl_map(src, rrgen):

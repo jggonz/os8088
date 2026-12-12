@@ -432,6 +432,18 @@ st_plast:
     je .cmp
     cmp byte [st_pctx], PX_FIT
     je .fit
+    cmp byte [st_pctx], PX_INV  ; (28.11.10) the hidden cell's popup
+    jne .ih
+    push es
+    call st_ess
+    call st_thc
+    pop es
+    cmp al, [st_cur]
+    jne .ih
+    mov si, st_s_khidc
+    call st_dcat
+    jmp st_pl0
+.ih:
     mov si, st_s_inh
     call st_dcat
     call st_pl0
@@ -847,7 +859,25 @@ st_pgood:
     call st_dnum
     jmp st_plr
 .l2:
-    mov al, [st_pit]            ; (28.7) a TRADE GOOD docked: its ROLE here
+    mov al, [st_pit]            ; (28.11.11) CONTRABAND: LEGAL HERE or BANNED
+    cmp al, STN_NICON0          ; HERE (docked at a market), in place of the
+    jb .l2n                     ; role's word
+    cmp al, STN_NICON0 + STN_NICONN
+    jae .l2n
+    mov si, st_s_kcon
+    call st_dcat
+    call st_pl0
+    mov al, [st_pit]
+    call st_trgi
+    jc .lx
+    mov bl, [st_tr + si]
+    mov si, st_s_kban
+    or bl, bl
+    jz .l2r
+    mov si, st_s_klgl
+.l2r:
+    jmp st_plrs
+.l2n:                           ; (28.7) a TRADE GOOD docked: its ROLE here
     call st_trgi                ; (MADE HERE ... WANTED: the words after
     jc .l2a                     ; the first STN_NGDESC items'); else what it
     mov bl, [st_tr + si]        ; is (the first STN_NGDESC items')

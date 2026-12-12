@@ -2185,7 +2185,8 @@ def map_one(tag, machine, full=False):
                       tag, len(GM_ARROWS), sy["pois"][gi]["name"], g["nodes"][vat]["name"],
                       "; every gate of %s out and back" % g["nodes"][vat]["name"] if full else ""),
                   flush=True)
-        # OUTSIDE A RUN: SETUP's SYS 1234, G refused with NO GALAXY CHART
+        # OUTSIDE A RUN: SETUP's SYS 1234, G SILENT (REGULUS-SPEC 17.6.1:
+        # NO GALAXY CHART retired - no note, no tone, no map)
         to_title(p)
         NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         NK.key(p, "Enter", "TITLE -> SETUP")
@@ -2202,14 +2203,16 @@ def map_one(tag, machine, full=False):
         p.wait_ticks(10)
         p.wait(lambda d: d["mode"] == SYSM and d["bracket"], "SYS 1234's flight, in its "
                "bracket", 20.0)
+        def nser(mm):
+            seg = p.block()["segs"]["SCENE"]
+            return mm.read((seg << 4) + K["RRSI"] + K["RRSI_NOTE"], 1)[0]
+        ser0 = nser(m)
         NK.key(p, "KeyG", "G outside a run")
-        try:
-            M.until(m, lambda mm: b"NO GALAXY CHART" in note(mm, p), "the refusal", guest=4.0)
-        except M.MartyError:
-            pass
-        check(p.block()["mode"] == SYSM and b"NO GALAXY CHART" in note(m, p),
-              "%s: G in SETUP's SYS flight: mode %d, the note %r (want SYSTEM and NO "
-              "GALAXY CHART)" % (tag, p.block()["mode"], note(m, p)))
+        p.wait_ticks(40)
+        check(p.block()["mode"] == SYSM and nser(m) == ser0,
+              "%s: G in SETUP's SYS flight: mode %d, the note's serial %02X -> %02X, %r "
+              "(want SYSTEM and no note: 17.6.1)" % (tag, p.block()["mode"], ser0, nser(m),
+                                                     note(m, p)))
         RF.shot(m, tag, "g7-nochart")
         to_setup(p)
         NK.key(p, "Escape", "SETUP -> TITLE")
