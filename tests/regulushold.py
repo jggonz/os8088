@@ -9,7 +9,9 @@ since Wave H1: the ship record, the credits, the hold) and the head's
 seed, jumps and kills, from a SYSTEM flight (SETUP's area, the cockpit
 drawn), and enters the screens through the debug mailbox (RRMB_MODE HOLD,
 STATION) - the way a later wave's dock and SCR's I will. For WREN (6 cells)
-and ATLAS (28):
+and ATLAS (28) - and (0b, 19.4.1) the PILGRIM with a PANNIER, its 18 cells
+(the two outside its hull) all holding, the panel rrship's and the glass kept
+(PILGRIM-PANNIER-hold):
 
   1. HOLD: the screen drawn once - its cost in guest cycles (st_open, a
      breakpoint either side) - and every panel line, the title and the detail
@@ -139,10 +141,11 @@ class Lst(object):
         return self._eq[name]
 
 
-def run3(cls, hold, credits, hull=None, hdmg=0, route=0, parts=(0,) * 6):
+def run3(cls, hold, credits, hull=None, hdmg=0, route=0, parts=(0,) * 6, util=(0, 0)):
     """The v3 saved part's bytes (RRST_RUN3) for a ship of class `cls`."""
     b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
+    sh['util'] = list(util)
     if hull is not None:
         sh['hull'] = hull
     sh['hdmg'], sh['route'] = hdmg, route
@@ -159,6 +162,17 @@ def view_of(r3, gseed, jumps, kills):
     struct.pack_into('<H', b, 14, kills)
     struct.pack_into('<H', b, 16, jumps)
     return RS.run_view(bytes(b))
+
+
+def pilgrim_pannier():
+    """(REGULUS-SPEC 19.4.1, RR_ABI 173) the PILGRIM with a PANNIER: its 18
+    cells - the two outside its hull, 5 and 21, included - all holding"""
+    m = RS.hold_mask(RS.PILGRIM, (RS.U_PANNIER, 0))
+    h = RS.hold_empty()
+    for it, n in ((RS.I_ORE, 40), (RS.I_FOOD, 30), (RS.I_MACHINES, 20), (RS.I_SCRAP, 40),
+                  (RS.I_ICE, 30), (RS.I_LUXURIES, 30)):
+        h, _ = RS.hold_put(h, m, 0, it, n)
+    return h
 
 
 def holds():
@@ -355,6 +369,24 @@ def one(tag, machine, form, lst):
         p.wait_ticks(10)
         shot(m, tag, "0-empty-run")
         NK.key(p, "KeyI", "I closes (st_close: the foot strip put back)")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        p.wait_ticks(30)
+        # 0b (19.4.1, RR_ABI 173) the PILGRIM's PANNIER: its two cells outside
+        # the hull drawn and counted - the panel rrship's, every cell holding
+        hp = pilgrim_pannier()
+        r3 = run3(RS.PILGRIM, hp, 3000, route=1, util=(RS.U_PANNIER, 0))
+        poke(m, p, r3, 0x2A17, 4, 7)
+        v = view_of(r3, 0x2A17, 4, 7)
+        v.update(live(m, p))
+        mode_raw(m, p, K["RRMO_HOLD"])
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (PILGRIM)", 20.0)
+        settle(p)
+        want = [t for t, *_ in RS.inv_panel(v, form)]
+        check(st.panel() == want and sum(1 for c in range(32) if hp[c][1]) == 18,
+              "%s PILGRIM + PANNIER: the panel %r, rrship %r (18 cells holding)"
+              % (tag, st.panel(), want))
+        shot(m, tag, "PILGRIM-PANNIER-hold")
+        NK.key(p, "KeyI", "I closes")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(30)
         for name, (cls, h, hdmg, credits, hull) in holds():
