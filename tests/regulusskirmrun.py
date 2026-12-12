@@ -24,12 +24,14 @@ system" (REGULUS-SPEC 18.26.5, the ruling).
 One boot, the 5150's CGA, by keys throughout (two pokes where named):
 
   0. THE OWNER'S PATH, cold: QUICK SKIRMISH first, YOU Left (KITE), ENEMY
-     Right x3 (PICKET), Enter: mode SYSTEM in REGULUS with RRSNF_SKIRM (no
+     Right x3 (PICKET), T x2 (its TIER 2: SHL's sh_tier, the ENEMY row's
+     hint 'TIER 2' - REGULUS-SPEC 26.11, RR_ABI 170), Enter: mode SYSTEM in REGULUS with RRSNF_SKIRM (no
      RUN, no GEN), KITE v PICKET in the scenario; NAV in OPEN SPACE (here
      FFh, no local object) at `rrnav.skirm_place(REGULUS, the scenario's
      seed)` - not LASTPORT, not any POI; FLT's flags SYS | SKIRM | ENEMY,
-     the enemy a PICKET (its hull and speed rrsim.new_state's) inside 3 km,
-     hostile; the RUN block empty. FS_result poked WON: RESULT (the fight's
+     the enemy a PICKET AT TIER 2 (the scenario's RRSN_AREA bits 5-7, the
+     block's etier, its hull and speed rrsim.new_state's 'picket.t2')
+     inside 3 km, hostile; the RUN block empty. FS_result poked WON: RESULT (the fight's
      end FROZEN, FSF_SKIRM - a SYSTEM flight's would dissolve), Enter:
      SETUP; Enter again: another skirmish, at ANOTHER place (another
      seed); Esc: SETUP, Esc: the title;
@@ -106,7 +108,8 @@ def scen_flags(m, p):
 
 def shl_byte(m, p, sym):
     import regulusgen as RG
-    off = RG._maps()[1][sym]
+    name, _, add = sym.partition("+")   # ('label+n': n bytes past it)
+    off = RG._maps()[1][name] + int(add or 0)
 
     def rd(mm):
         seg = p.block()["slots"]["M1"][0]
@@ -140,6 +143,9 @@ def in_mode(p, mode, what, guest=60.0):
                  "%s (mode %d)" % (what, p.block()["mode"]))
 
 
+TIER = 2                            # (26.11) SETUP's ENEMY TIER, by T twice
+
+
 def skirmish(m, p, what):
     """SETUP's Enter has started a flight: STATE at a frame's end checked as
     REGULUS-SPEC 18.26.5's SKIRMISH in REGULUS, KITE v PICKET -> its place"""
@@ -165,7 +171,12 @@ def skirmish(m, p, what):
           "%s: in REGULUS in OPEN SPACE - NAV here %d, P %r (want FFh, rrnav.skirm_place "
           "of seed %04X %r; LASTPORT is %r), the local object kind %d (want none)"
           % (what, nv.here, P, seed, want, lp, st.lkind))
-    ref = S.new_state("kite", "picket", seed)
+    tier = sc[K["RRSN_AREA"]] >> K["RRSNA_TSH"]
+    check(tier == TIER and st.etier == TIER,
+          "%s: SETUP's TIER - the scenario's area byte %02X (bits 5-7 %d), the enemy's "
+          "etier %d (want %d: REGULUS-SPEC 26.11)" % (what, sc[K["RRSN_AREA"]], tier,
+                                                    st.etier, TIER))
+    ref = S.new_state("kite", "picket.t%d" % TIER, seed)
     check(st.flags & (S.SF_SYS | S.SF_SKIRM | S.SF_ENEMY | S.SF_CIVIL)
           == S.SF_SYS | S.SF_SKIRM | S.SF_ENEMY and st.ehull == ref.ehull
           and st.estat.speed_max == ref.estat.speed_max
@@ -201,6 +212,14 @@ def main():
         key(p, "ArrowDown", 8)          # ENEMY: GUNSHIP -> PICKET
         for _ in range(3):
             key(p, "ArrowRight", 8)
+        for _ in range(TIER):           # (26.11) T: the ENEMY's TIER
+            key(p, "KeyT", 8)
+        check(shl_byte(m, p, "sh_tier") == TIER
+              and shl_byte(m, p, "sh_s_shtier") == ord("T")
+              and shl_byte(m, p, "sh_s_shtier+5") == ord("0") + TIER,
+              "0. T x%d on the ENEMY row: SHL's sh_tier %d, the hint's digit %r (want %d, "
+              "'TIER %d')" % (TIER, shl_byte(m, p, "sh_tier"),
+                              chr(shl_byte(m, p, "sh_s_shtier+5")), TIER, TIER))
         M.keystroke(m, "Enter")
         p1 = skirmish(m, p, "0. QUICK SKIRMISH")
         if p1 is None:
