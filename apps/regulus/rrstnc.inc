@@ -1459,8 +1459,8 @@ st_flegal:
     cmp byte [st_fcode], SL_UT2 ; (2026-12-11) a PART: its own slot's
     ja .ok                      ; (st_ppok), no rule
     mov bl, [st_fwid]           ; a UTILITY: a PANNIER's room in the hull
-    cmp bl, STN_NUPANNIER       ; (19.4.1: STNC_PMASK 0 - the WREN, PILGRIM,
-    jne .fl                     ; ATLAS),
+    cmp bl, STN_NUPANNIER       ; (19.4.1: STNC_PMASK 0 - the ATLAS
+    jne .fl                     ; alone),
     mov al, [st_ci]
     mov ah, STNC_SIZE
     mul ah

@@ -1323,11 +1323,12 @@ def util_terms(cls, utils=None):
 
 # PANNIER's TWO CELLS by class (REGULUS-SPEC 19.4.1; rrshipart.PANNIER, which
 # picks and proves them inside each hull's outline at the class's own picture,
-# the WREN's at its one exception, and the selfcheck holds these equal to it):
-# 0 where the hull has no room - the PILGRIM and ATLAS, which refuse a
-# PANNIER (util_ok). Plan 8.3's
+# the WREN's and the PILGRIM's at their exceptions - the PILGRIM's two OUTSIDE
+# its hull, the owner's "a display, not a physics model", 2026-12-12 - and the
+# selfcheck holds these equal to it): 0 where the hull has no room - the
+# ATLAS, which refuses a PANNIER (util_ok). Plan 8.3's
 # MAGPIE +4 is not taken: the item says TWO MORE CELLS, and two it is.
-PANNIER_PMASK = [0x00000808, 0x00000204, 0x00000404, 0x00000808, 0, 0, 0x00000404, 0x00001010]
+PANNIER_PMASK = [0x00000808, 0x00000204, 0x00000404, 0x00000808, 0x00200020, 0, 0x00000404, 0x00001010]
 
 
 def hold_mask(cls, utils=(0, 0)):
@@ -7992,7 +7993,7 @@ def selfcheck():
         check(util_ok(k, c['uslots'] - 1, U_PANNIER) == bool(pm), '%s: PANNIER fits where it has no room' % c['name'])
         check(hold_mask(k, (U_PANNIER, 0)) == c['mask'] | pm and hold_mask(k, (0, 0)) == c['mask'],
               '%s: hold_mask' % c['name'])
-    check([CLASS_NAMES[k] for k in range(CLASS_N) if not PANNIER_PMASK[k]] == ['PILGRIM', 'ATLAS'],
+    check([CLASS_NAMES[k] for k in range(CLASS_N) if not PANNIER_PMASK[k]] == ['ATLAS'],
           'the classes that refuse a PANNIER moved')
     check(util_terms(KITE, [U_PANNIER, 0])['cells'] == 2 and util_terms(MAGPIE, [U_PANNIER, 0])['cells'] == 2,
           'PANNIER is TWO more cells')

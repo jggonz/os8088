@@ -520,7 +520,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58662, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58689, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -605,7 +605,11 @@ STN_BYTES = (58662, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "outline's scratch and st_psv, bss -1,272), the arms rows' and "
              "parts' words their items', st_e4, the word lists, one cell loop, "
              "the talk's actions by table and the merge's repeated sequences "
-             "as near calls (image -1,940) - 58,662")
+             "as near calls (image -1,940) - 58,662. THE BOARD'S MISSION SITE "
+             "ANCHOR (24.11, 2026-12-12, no ABI change): +23 image - st_tbrd's "
+             "SITE arm (ms_free, the seed ms_snew will write, ms_sanc). ONE "
+             "LANE BACK (24.4.1.3, no ABI change): +4 image - ms_cand's depth "
+             "difference against MS_BACKMAX - 58,689")
 
 
 def shl_map(src, rrgen):

@@ -19741,7 +19741,7 @@ cells. The **cargo mass** is the sum of count x item mass. A breached cell
 second time; **ejecting mission cargo CANCELS its mission** (the owner),
 which Phase 5 applies to the mission record in `run_hooks`.
 
-#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11)
+#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11; the PILGRIM's, `RR_ABI` 172, 2026-12-12)
 
 *Until 2026-12-09 PANNIER was sold and fitted and changed no cell: the
 mask above was the hold's whole truth, and `rrship.util_terms` priced a
@@ -19758,7 +19758,7 @@ re-found by its selfcheck's search):
 | KITE | `00000103h` (3) | `00000204h`: cells 2, 9 | 5 |
 | CORSAIR | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
 | MASTIFF | `00000707h` (6) | `00000808h`: cells 3, 11 | 8 |
-| PILGRIM | `001F3F1Fh` (16) | none - refused | 16 |
+| PILGRIM | `001F3F1Fh` (16) | `00200020h`: cells 5, 21 (OUTSIDE the hull, below) | 18 |
 | ATLAS | `7F7F7F7Fh` (28) | none - refused (the owner) | 28 |
 | LANTERN | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
 | MAGPIE | `000F0F0Fh` (12) | `00001010h`: cells 4, 12 | 14 |
@@ -19783,15 +19783,29 @@ one placement, which is now its 4 x 2 grid, a half pitch left of the old
 3 x 2 one). The WREN's fence grows by those two bits, so every record
 written before is still inside it: no save version moves.
 
-**PILGRIM and ATLAS have no two such cells** - ATLAS by the owner's word
-and by the art, PILGRIM by the art alone (its one free pair inside its
-6 x 3 grid, cells 5 and 21, is 0.2 inside on CGA and planar16, 0.39 on
-Hercules, and a 7th column does not fit its area at its pitch) - so a
-PANNIER is refused on them: OUTFIT greys it `HULL HAS NO ROOM`
+**The PILGRIM's exception** (the owner, 2026-12-12: *"a display, not a
+physics model"*). The art has no pair inside its hull - its one free pair
+inside its own 6 x 3 grid, cells 5 and 21 (the grid's right-hand corners,
+where the hull narrows), is 0.2 inside on CGA and planar16, 0.39 on
+Hercules, and a 7th column does not fit its area at its pitch - and until
+`RR_ABI` 172 a PANNIER was refused on it. The owner allows the two cells
+OUTSIDE the hull, so those two take `PANNIER_COVER` 0 on the PILGRIM
+(`tools/rrshipart.py`, with its reason; `pannier_search` now tries a
+class's own grid first, which only the PILGRIM's has two free cells of,
+so no other class's pick moves). They are drawn like every cell - the
+frame and its contents at the grid's pitch, on the black of the hold page -
+so they read on all four adapters; its grid, and so its 16 own cells, do
+not move. Its fence grows by those two bits (every record written before
+is inside it: no save version moves).
+
+**The ATLAS has no two such cells** - by the owner's word and by the art -
+so a PANNIER is refused on it: OUTFIT greys it `HULL HAS NO ROOM`
 (`st_flegal`, `rrship.fit_why`), `rrship.util_ok` says no, and NEW RUN's
-WIDE HOLD perk is untakeable on those two as on any class whose slots
-refuse its utility (15.10's `NO SLOT FITS IT` / `ON <CLASS>`); on the
-WREN it is takeable. **The MAGPIE gets two, not the plan's
+WIDE HOLD perk is untakeable on it as on any class whose slots refuse its
+utility (15.10's `NO SLOT FITS IT` / `ON <CLASS>`); on the WREN and the
+PILGRIM it is takeable. `rrshipart`'s selfcheck holds the refusing list
+to the ATLAS alone, and both exceptions to their own: without one, the
+search refuses that class (red arms). **The MAGPIE gets two, not the plan's
 four** (REGULUS-SHIPS-PLAN 8.3): its picture has two more cells inside
 the hull at its pitch and not four.
 
