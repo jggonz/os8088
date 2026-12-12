@@ -3312,14 +3312,16 @@ def breach_note(lost, arm=None):
 BREACH_RULE = True      # (the red arm's switch: no section lost)
 
 
-def breach_flight(cls_name, enemy, seed, ticks=2600, out=None):
+def breach_flight(cls_name, enemy, seed, ticks=2600, out=None, tier=2):
     """THE BREACH RECORDING (H-S21, tests/regulus/breach-CLASS-ENEMY-sN.rrc):
     a run's ship with ORE 10 added to the background's hold (its load an
     EVT_PSTAT at tick 2), in a system, a spawned fight the PASSIVE bot flies
     (it takes hits); each tick after the hull falls past a threshold SCR's
     breach_run applies and the next tick carries its EVT_PSTAT (rederive:
     the cargo lost lightens the ship). -> (data, the final state, the run,
-    [(tick, losses)])."""
+    [(tick, losses)]). The enemy flies at danger `tier` (RR_SIMVER 65,
+    REGULUS-SPEC 26.11: tier 0's cut damage no longer breaches a passive
+    WREN in 2,600 ticks; tier 2's does, twice)."""
     import rrnav
     cls = CLASS_NAMES.index(cls_name.upper())
     _, run, _ = new_run(cls, 0, 0x2A17)
@@ -3332,7 +3334,7 @@ def breach_flight(cls_name, enemy, seed, ticks=2600, out=None):
     st = S.new_system(cls_name.upper(), seed)
     start = st.copy()
     en = S.SHIP_NAMES.index(enemy)
-    rec = struct.pack(S.SPAWN_FMT, 1, en, S.ENEMY_SHIPS[enemy]['profile'], 0,
+    rec = struct.pack(S.SPAWN_FMT, 1, en, S.ENEMY_SHIPS[enemy]['profile'], tier << S.SPAWN_TSH,
                       *rrnav.intercept_spawn(seed & 255), rrnav.pilot_for(0, 0))
     events = {2: [(S.EVT_PSTAT, rederive(run))], 20: [(S.EVT_SPAWN, rec)]}
     bot = S.Bot(0)
@@ -8145,8 +8147,10 @@ def selfcheck():
                   and q['shield_max'] == (base['shield_max'] * row[1]) >> 6
                   and q['armour'] == min(S.ARMOUR_MAX, base.get('armour', 0) + row[3]),
                   'enemy %d at tier %d: the TIER_SCALE row' % (e, t))
-        check([w['dmg'] for w in enemy_stat(e, 0)['w']] == [w['dmg'] for w in base['w']],
-              'enemy %d at tier 0: its mounts\' damage the table\'s' % e)
+        for t in range(TIER_MAX + 1):   # (RR_SIMVER 65, 26.11: tier 0 scales damage too)
+            check([w['dmg'] for w in enemy_stat(e, t)['w']]
+                  == [min(255, (w['dmg'] * S.TIER_SCALE[t][2]) >> 6) for w in base['w']],
+                  'enemy %d at tier %d: its mounts\' damage x the TIER_SCALE row' % (e, t))
     # 8. NEW RUN and the slot file: round trips in every position
     data = None
     recs = {}

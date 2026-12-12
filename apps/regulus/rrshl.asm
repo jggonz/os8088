@@ -118,7 +118,7 @@ sh_init:
     mov byte [sh_mode], 0FFh
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
-    mov byte [sh_liv], 0            ; ...as authored (11.6.3)...
+    mov word [sh_liv], 0            ; ...as authored (11.6.3), tier 0 (sh_tier: 26.11)...
     mov byte [sh_ar], 0             ; ...at REGULUS (18.26.5)
     mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
@@ -1190,6 +1190,14 @@ sh_fbar:
     jmp sh_lsp
 
 sh_f_shint:                         ; (15.8.5) the hints as foot bars
+    cmp byte [sh_row], 1            ; (the ENEMY row: its TIER and the keys
+    jne .ns                         ; that change it - RR_ABI 170, 26.11)
+    mov al, [sh_tier]
+    add al, '0'
+    mov [sh_s_shtier + 5], al
+    mov si, sh_s_shtier
+    jmp sh_fbar
+.ns:
     mov si, sh_s_shint
     cmp byte [sh_ar], 1             ; (the generated system: its SEED, and
     jne sh_fbar                     ; the keys that change it - 18.26.5)
@@ -1463,12 +1471,20 @@ sh_setup:
     xor al, al
 .row:
     mov [sh_row], al
-    jmp short .redraw
+    jmp .redraw                     ; (near: the TIER key's lines, 26.11)
 .k2:
     cmp byte [sh_row], 1            ; the ENEMY row: L its LIVERY (RR_SIMVER
     jne .k2a                        ; 42, REGULUS-SPEC 11.6.3), 0 as authored
     mov al, [sh_key]                ; to RRL_COUNT, RRSN_ENEMY's bits 5-7
     and al, 0DFh
+    cmp al, 'T'                     ; T its TIER (RR_ABI 170, REGULUS-SPEC
+    jne .k2l                        ; 26.11): 0..7, round
+    mov al, [sh_tier]
+    inc ax
+    and al, 7
+    mov [sh_tier], al
+    jmp short .redraw
+.k2l:
     cmp al, 'L'
     jne .k2b
     mov al, [sh_liv]
@@ -1543,7 +1559,10 @@ sh_setup:
     mov [es:RRST_SCEN + RRSN_SYSSEED], dx
 .reg:
     mov [es:RRST_SCEN + RRSN_FLAGS], al
-    mov byte [es:RRST_SCEN + RRSN_AREA], 0  ; (FLT's area EMPTY: NAV's sky)
+    mov al, [sh_tier]               ; (FLT's area EMPTY: NAV's sky; bits
+    mov cl, RRSNA_TSH               ; 5-7 the ENEMY's TIER, RR_ABI 170)
+    shl al, cl
+    mov [es:RRST_SCEN + RRSN_AREA], al
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
 
@@ -4702,6 +4721,7 @@ sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
 sh_s_shseed: db 'SEED ????  |0-F R| SEED  |ENTER| FLY', 0   ; (sh_f_shint: the seed)
+sh_s_shtier: db 'TIER ?  |T| TIER  |L| LIVERY  |ENTER| FLY', 0  ; (...the ENEMY row's)
 %include "rrnamet.inc"              ; GENERATED: rg_name's tables (rrgal.py --emit)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
@@ -4847,6 +4867,7 @@ SV RG_LEN, 1
 SV RG_MIDF, 1
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
+SV sh_tier, 1                       ; ...and its TIER, 0..7 (sh_liv + 1; RR_ABI 170, 26.11)
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2

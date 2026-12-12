@@ -453,6 +453,9 @@ fl_setup:
     jmp .ar0                        ; SKIRMISH in a system: its enemy as a
 .sks:                               ; Skirmish's (the NAV block NAV's: P
     or byte [es:FS_flags], FSF_SKIRM    ; and HERE), its end FROZEN
+    mov al, [es:RRST_SCEN + RRSN_AREA]  ; (RR_ABI 170, 26.11) SETUP's TIER:
+    and al, 0FFh << RRSNA_TSH & 0FFh    ; the spawn record's byte 3 bits 5-7
+    mov [es:FSIM_NAV + FSIM_SPAWN + 3], al  ; (faction 0; a livery ORs in)
     mov al, [es:RRST_SCEN + RRSN_ENEMY]
     mov [fl_sp + 1], al
     jmp short .sk1
@@ -500,7 +503,7 @@ fl_setup:
     jz .nl                          ; 'row@livery')
     and al, 1Fh
     or al, FSPAWN_LIV
-    mov [es:FSIM_NAV + FSIM_SPAWN + 3], dl
+    or [es:FSIM_NAV + FSIM_SPAWN + 3], dl   ; (over the tier, RR_ABI 170)
 .nl:
     mov [es:FSIM_NAV + FSIM_SPAWN + 1], ax
     mov byte [es:FSIM_NAV + FSIM_SPAWN + FSPAWN_PILOT], FPILOT_SKIRMISH
@@ -524,6 +527,7 @@ fl_setup:
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
     jz .ar
     mov al, [es:RRST_SCEN + RRSN_AREA]
+    and al, (1 << RRSNA_TSH) - 1    ; (bits 5-7 the skirmish's tier: 26.11)
     cmp al, FA_N
     jb .ar
     mov al, FA_DEFAULT

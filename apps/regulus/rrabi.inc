@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 170         ; the spine refuses a module built with another
+RR_ABI          equ 171         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -709,6 +709,11 @@ RR_ABI          equ 170         ; the spine refuses a module built with another
                                 ; SK_MSN | SPENT << 6 while HERE's record has
                                 ; its POI, si_enter frees it; a MISSION
                                 ; SITE's POI named by its model (si_mmdl)
+                                ; 171: SETUP's ENEMY TIER (REGULUS-SPEC 26.11):
+                                ; RRSN_AREA's bits 5-7 carry the tier of a
+                                ; SKIRMISH's enemy (SHL's T on the ENEMY row);
+                                ; FLT's fl_setup puts it in the spawn record's
+                                ; byte 3 and reads the area as bits 0-4
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2412,7 +2417,12 @@ RRSNF_SYS       equ 8           ;   with SET: a SYSTEM flight (rrsim
                                 ;   ARRIVE_HU ahead; RR_SIMVER 8, 17.7) - the
                                 ;   enemy's byte is not read
 RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
-                                ;   COSMETIC: no recording carries it)
+                                ;   COSMETIC: no recording carries it) in bits
+                                ;   0-4; bits 5-7 (RR_ABI 170, REGULUS-SPEC
+                                ;   26.11) a SKIRMISH's enemy TIER (RRSNA_TSH),
+                                ;   taken into its spawn record - the start
+                                ;   state carries the tier, so a replay does
+RRSNA_TSH       equ 5
 RRSNF_GEN       equ 0x10        ;   with SYS: the system is GENERATED from
                                 ;   RRSN_SYSSEED at tier 1 (REGULUS-SPEC 18.3,
                                 ;   18.10), not the pack's first record
