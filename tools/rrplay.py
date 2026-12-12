@@ -1592,7 +1592,7 @@ def perfect_reach(gseed, cls, level=0):
                 q = 16 + 16 * p
                 if rec[q + 5] == N.K_STATION:
                     n += SH.station_jamt(seed, p, rec[13], rec[q + 8], rec[q + 10], home and first, rec[15],
-                                         first)
+                                         first, home and not first)
                     first = False
             stock[i] = n
         return stock[i]

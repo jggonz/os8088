@@ -468,7 +468,8 @@ FUEL = dict(
     jlevels=4,          # ...four levels (the meta-store phase; level 0 today)
     scrown=0,           # subspace capacity a CROWNS level (a candidate, 12.4: 0 now)
     jstart=0,           # (27.5) a run starts with the jump tank EMPTY...
-    perk_jfuel=1,       # ...or this much with the perk RESERVE CAN (OP_JFUEL)
+    perk_jfuel=3,       # ...or this much with the perk RESERVE CAN (OP_JFUEL): the
+    #                     dearest lane, so the perk leaves home at once (27.6.1)
     jlow=3,             # (27.5) RRFU_JLOW, the pips' '!': the tank under this
     # a SUBSPACE jump costs (run_su >> sub_sh) + sub_add units (run: the
     # line's length to its stop point, 17.8): ~16 across a system, 1-3 a hop
@@ -479,8 +480,9 @@ FUEL = dict(
     # (27.5, 27.6) WHO SELLS: a FUEL NODE's first station always (rrgal's
     # NF_JFUEL; the system record's byte 15 rrgal.JSTOCK2, 0 elsewhere), its
     # other stations under that byte; nothing elsewhere. HOW MUCH: jamt_lo
-    # + the fifth draw's state bit 6 (1 or 2, at most jamt_hi), the home's
-    # first station jhome, a refinery jref more; at most jmax (a nibble).
+    # + the fifth draw's state bit 6 (1 or 2, at most jamt_hi), a refinery
+    # jref more; at most jmax (a nibble). THE HOME (27.6.1, 2026-12-12): its
+    # first station - the run's start - none, every OTHER station jhome.
     # NEVER RESTOCKED: what is SOLD is the run's (run_stns, 19.18.10)
     jamt_lo=1, jamt_hi=2,
     jref=0, jhome=2, jmax=15,
@@ -816,7 +818,7 @@ CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k
         desc=('THE RUN STARTS WITH 300 MORE', 'CREDITS IN THE BANK.')),
     # (REGULUS-SPEC 27.5) a run starts with the jump tank EMPTY: this one not
     _ce(CK_PERK, 'RESERVE CAN', 150, OP_JFUEL, FUEL['perk_jfuel'], icon='tank',
-        desc=('THE RUN STARTS WITH 1 JUMP FUEL', 'IN THE TANK: A SHORT LANE.')),
+        desc=('THE RUN STARTS WITH 3 JUMP FUEL', 'IN THE TANK: ANY LANE OUT.')),
     # UPGRADES (placeholders): permanent, the slot's
     _ce(CK_UPG, 'JUMP TANK I', 150, OP_JTANK, 1, icon='tank',
         desc=('+1 JUMP FUEL IN EVERY SHIP\'S TANK:', 'A LANE MORE BEFORE A STATION.')),
@@ -2137,7 +2139,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     struct.pack_into('<H', b, run3_at('run_flags'), (fl & ~G.RUNF_FRESH) | (RUNF_DEBUG if debug else 0))
     t = run_start_terms(cls, bg, meta if meta is not None else meta_new(), picks)
     sh = ship_fresh(cls)
-    sh['jfuel'] = t['jfuel']            # (27.5) the jump tank EMPTY (RESERVE CAN: 1)
+    sh['jfuel'] = t['jfuel']            # (27.5) the jump tank EMPTY (RESERVE CAN: 3)
     sh['util'] = t['utils']                         # (15.10) the perks' utilities,
     sh['hull'] = min(0xFFFF, sh['hull'] + t['hull'])    # their hull and flares
     sh['flares'] = min(255, sh['flares'] + t['flares'])
@@ -3844,7 +3846,7 @@ TANKER_LINK = 0xFF              # the link's RRSL_STN for it (rrabi RRSL_TANKER)
 
 
 def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0,
-                tanker=False, first=False, draws=False):
+                tanker=False, first=False, draws=False, hother=False):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3867,8 +3869,10 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
     # (GENVER 10, REGULUS-SPEC 27.5) a FUEL NODE's (the record's byte 15 not
     # 0) first station always, its others under the byte; elsewhere never
     jump = bool(fodds) and (first or home or d < fodds)
-    if home:
-        svc, jump = 0, True             # the home's first station: everything
+    if home:                            # the home's first station: everything
+        svc, jump = 0, False            # but JUMP FUEL (27.6.1, 2026-12-12: the
+    elif hother:                        # run starts here); every OTHER station
+        jump = True                     # of the home stocks jhome
     svc |= 0 if jump else SVC_JFUEL
     stock = []
     for it in DRAW_GOODS:               # (C1, 28.9: the draws taken, deciding
@@ -3883,7 +3887,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
         svc &= ~SVC_MARKET              # (19.18.12) a yard always buys
     if svc & SVC_MARKET:
         stock = []
-    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds, first) if jump else 0
+    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds, first, hother) if jump else 0
     if tanker:                          # (F2) THE TANKER: REFUEL (subspace) and
         svc, stock, jamt, name = TANKER_SVC, [], 0, 'TANKER'    # SELL alone
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
@@ -3955,20 +3959,27 @@ def _sys_station(sysb, spoi, node, home):
     # dockmaster's face is the holder's
     return station_rec(seed, p, tier, sysb[q + 8], sysb[14] if gate else sysb[q + 10],
                        bool(node == home and st_ and p == st_[0]), name, sysb[15],
-                       first=bool(st_ and p == st_[0]))
+                       first=bool(st_ and p == st_[0]),
+                       hother=bool(node == home and p in st_ and p != st_[0]))
 
 
-def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False):
+def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False,
+                 hother=False):
     """The station's JUMP FUEL STOCK in UNITS (19.18.10, REGULUS-SPEC 27.5;
     the guest's fu_stock, shared by NAV and SCR, and STN's st_srec), 0: it
     stocks none. The SYSTEM's byte 15 `fodds` (GENVER 10) is 0 off a FUEL
     NODE - no station stocks; on one, the system's FIRST station (`first`)
     always stocks and the others when the fifth draw (station_rec's: four
     skipped) is under `fodds`. The amount: jamt_lo + the fifth LCG state's
-    bit 6 (1 or 2), a refinery jref more, at most jmax; the home's first
-    station (`home`) jhome."""
+    bit 6 (1 or 2), a refinery jref more, at most jmax. THE HOME NODE
+    (27.6.1, the owner's amendment of 2026-12-12): its first station
+    (`home`), where a NEW RUN starts docked, stocks NONE, and every OTHER
+    station of it (`hother`) always stocks jhome - so the first system's
+    fuel is a flight away, whatever byte 15 says."""
     import rrgal as G_
     if home:
+        return 0
+    if hother:
         return FUEL['jhome']
     if not fodds:
         return 0
@@ -3981,10 +3992,11 @@ def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first
     return min(FUEL['jmax'], FUEL['jamt_lo'] + ((sd >> 6) & 1) + (FUEL['jref'] if ref else 0))
 
 
-def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False):
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False,
+                   hother=False):
     """Does the station at POI `poi` stock JUMP fuel at all (station_jamt
     not 0)? (18.20.1; whether any is LEFT is the sold table's.)"""
-    return station_jamt(seed, poi, tier, model, faction, home, fodds, first) > 0
+    return station_jamt(seed, poi, tier, model, faction, home, fodds, first, hother) > 0
 
 
 # THE STATIONS' RUN RECORDS (19.18.10): what the run remembers of each
@@ -4098,7 +4110,7 @@ def sys_stocks(sysb, home=False):
     """Does a station of this SYSTEM RECORD (rrnav system_bytes) still HAVE
     jump fuel - its stock past the lanes sold there (its POI's byte 15,
     record_sold's)? `home`: the record is the run's home node's (its first
-    station's stock is jhome). The STRANDED test's other half (18.20.1)."""
+    station stocks none, its others jhome: 27.6.1). The STRANDED test's other half (18.20.1)."""
     import rrnav as N
     npoi = sysb[3]
     seed = struct.unpack_from('<H', sysb, 10)[0]
@@ -4107,7 +4119,7 @@ def sys_stocks(sysb, home=False):
     for p in st_:
         q = 16 + 16 * p
         if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0], sysb[15],
-                        p == st_[0]) > sysb[q + 15]:
+                        p == st_[0], home and p != st_[0]) > sysb[q + 15]:
             return True
     return False
 
@@ -4153,7 +4165,7 @@ def strand_facts(g, blk, sysb, node, here=None):
     for p in st_:
         q = 16 + 16 * p
         left = station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0],
-                            sysb[15], p == st_[0]) - (sysb[q + 15] & 15)
+                            sysb[15], p == st_[0], home and p != st_[0]) - (sysb[q + 15] & 15)
         if left <= 0:
             continue
         fa = sysb[q + 10]
@@ -4212,7 +4224,7 @@ def node_facts(sysb, tbl, node, home=False):
             nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
             name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
             r = station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], home and first, name, sysb[15],
-                            first=first)
+                            first=first, hother=home and not first)
             first = False
             for bit, fb in FA_SVC:
                 if not r['svc'] & bit:
@@ -8947,7 +8959,8 @@ def selfcheck():
         for t in range(TIER_MAX + 1):
             a = station_rec(sd, 3, t)
             check(a == station_rec(sd, 3, t), 'a station record is not a function')
-            check(station_rec(sd, 3, t, home=True)['svc'] == 0, 'the home station lacks a service')
+            check(station_rec(sd, 3, t, home=True)['svc'] == SVC_JFUEL,
+                  'the home station lacks a service (or sells jump fuel: 27.6.1)')
             check(bool(station_rec(sd, 3, t, fodds=255)['svc'] & SVC_JFUEL)
                   == (station_jamt(sd, 3, t, fodds=255) == 0), 'the record and the stock disagree')
             for it in a['stock']:
@@ -9016,7 +9029,12 @@ def selfcheck():
                 check(station_jamt(sd, 2, tr, first=first) == 0, 'a stock off a fuel node')
                 r_ = station_jamt(sd, 2, tr, model=G_.M_REFINERY, fodds=96, first=first)
                 check(r_ == 0 or r_ >= FUEL['jamt_lo'] + FUEL['jref'], 'a refinery\'s stock')
-            check(station_jamt(sd, 2, tr, home=True) == FUEL['jhome'], 'the home\'s stock')
+            check(station_jamt(sd, 2, tr, home=True, fodds=96, first=True) == 0
+                  and station_jamt(sd, 2, tr, hother=True, fodds=96) == FUEL['jhome'],
+                  'the home\'s stock: none at the start station, jhome at the others (27.6.1)')
+            check(station_rec(sd, 2, tr, home=True, fodds=96, first=True)['svc'] == SVC_JFUEL
+                  and not station_rec(sd, 2, tr, hother=True, fodds=96)['svc'] & SVC_JFUEL,
+                  'the home\'s services: the start station all but JUMP FUEL (27.6.1)')
     # 13c. A WEAPON'S ROUNDS ARE ITS OWN (19.18.11): REMOVE puts the ALT's
     # LURCHER into the hold as an instance with its rack and reserve; FIT
     # brings them back, the rack first; SELL then rebuy gives the market's
