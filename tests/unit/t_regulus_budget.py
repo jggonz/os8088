@@ -534,7 +534,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58205, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58234, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -621,7 +621,11 @@ STN_BYTES = (58205, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "the talk's actions by table and the merge's repeated sequences "
              "as near calls (image -1,940) - 58,662. The size pass's "
              "cross-module rows (17.21.3): NAV's and SCR's copies far-called, "
-             "-457 - 58,205")
+             "-457 - 58,205. A TALK'S FUEL SHOWN DOCKED (REGULUS-SPEC 27.13, "
+             "the owner's report, no ABI change): +29 image - st_htank (st_hud's "
+             "tanks alone) and st_tjfuel's call, so a talk's give / take / lose "
+             "JFUEL and givefuel / takefuel redraw the cockpit's fuel at once, "
+             "not at LEAVE - 58,234")
 
 
 def shl_map(src, rrgen):
