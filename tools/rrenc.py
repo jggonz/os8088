@@ -2111,9 +2111,9 @@ NDIR_ROW = 8        # NAV's generated DIRECTORY (rrencdir.inc): dw bytes, dw the
                     # before it (the sets lie in row order; NAV's ne_pool sums
                     # them), and the id is not read (size pass: 12 -> 8)
 RAM_BASE = 16       # RRSV_RUNRAM's DI: THE RUN'S RAM past the lender's head
-RUN_BUDGET = 0xEBFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11;
-                    # 5KB under the segment since wave C1, 2026-12-12 - rrbudget's
-                    # RUNRAM_TARGET):
+RUN_BUDGET = 0xFFFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11;
+                    # 5KB under the segment from wave C1 until the size pass gave
+                    # it back, 2026-12-12 - rrbudget's RUNRAM_TARGET):
                     # the block grows until the least machine's home is a whole
                     # segment (rrbudget.RUNRAM_TARGET), so RR_RUNRAM_LEAST is this
                     # CONSTANT; folded into ENC_PKEY (23.19.10) - the roll spends it,
