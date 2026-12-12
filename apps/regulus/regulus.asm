@@ -1678,17 +1678,10 @@ rr_bpair:
 rr_bsub0:
     xor bl, bl
 rr_bsub:
-    push dx
-    xchg ax, dx
-    mov byte [op_subv], OP_SUBV_RAW
-    mov al, RR_ROW_BLK
-    call op_seg                 ; AX = the block's paragraphs past op_base, + 1
-    add ax, dx
-    dec ax
-    mov [op_subv], bl
+    add ax, [op_runp]           ; THE CARVE, row 0 and the only scratch row:
+    mov [op_subv], bl           ; past the run (op_seg's .scratch, at 0 KB)
     call op_sub
     mov byte [op_subv], 0
-    pop dx
     or ax, ax
     ret
 
