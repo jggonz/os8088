@@ -173,7 +173,13 @@ TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (13,056; 14,848 until the size pass
 UNPACKED = ("SHIPS",)
 RRZ_MAGIC = b"RRZ\x01"
 RRZ_HEAD = 10           # 'RRZ',1, dw record, db codec, db id, dw raw size
-RRZ_LZB = 1             # the codec byte: os88lz's LZB (rr_unlzb, rrunpk.inc)
+RRZ_LZB = 2             # the codec byte: os88lz's LZB (rr_unlzb, rrunpk.inc) WITH
+                        # THE TEXT AS ITS DICTIONARY (19.11.5.1, the size pass;
+                        # 1 until, a stream of its own): the window is unpacked
+                        # at RRK_WIN with the TEXT below it in MODELS, so a
+                        # match may reach back into the TEXT - never into the
+                        # bytes between its end and the window (the scan
+                        # buffer's: pack_record proves it, two fillers)
 MAXTITLE, MAXPTEXT = 36, 400
 NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_rows)
 
@@ -533,12 +539,38 @@ def topic_page(name, kind, i, form=0):
     return e["title"], e["sub"], out
 
 
+_TEXT = []
+
+
+def text_part():
+    """THE TEXT part's bytes (what the door puts at MODELS' 0)"""
+    if not _TEXT:
+        _TEXT.append(pack(load()))
+    return _TEXT[0]
+
+
+def window_prefix(fill=0):
+    """MODELS below the topic window as rr_tpcopy's rr_unlzb finds it: the
+    TEXT, then TOPIC_WIN - MAXSIZE bytes nobody may count on (`fill`)"""
+    t = text_part()
+    return t + bytes([fill]) * (TOPIC_WIN - len(t))
+
+
 def pack_record(name, raw=None):
-    """A topic's 'RRZ' record (19.11.5): its 'RRK' bytes LZB-packed"""
+    """A topic's 'RRZ' record (19.11.5): its 'RRK' bytes LZB-packed, THE
+    TEXT its dictionary (19.11.5.1) - proved to read nothing between the
+    TEXT's end and the window: unpacked over two fillers, both the same"""
     import os88lz
     raw = topic_bytes(name) if raw is None else raw
-    z = os88lz.compress(raw, os88lz.LZB)
-    assert os88lz.decompress(z, os88lz.LZB, len(raw)) == raw
+    for f in (0x00, 0xFF, 0x2E):
+        z = os88lz.compress(raw, os88lz.LZB, prefix=window_prefix(f))
+        if all(os88lz.decompress(z, os88lz.LZB, len(raw), prefix=window_prefix(g))
+               == raw for g in (0x00, 0xFF, 0x5A, f)):
+            break
+    else:
+        z = os88lz.compress(raw, os88lz.LZB)    # (a stream of its own: no match
+                                                # reaches below the window)
+    assert os88lz.decompress(z, os88lz.LZB, len(raw), prefix=window_prefix(0xA5)) == raw
     size = RRZ_HEAD + len(z)
     assert size < 0x10000
     return RRZ_MAGIC + struct.pack("<HBBH", size, RRZ_LZB, TOPICS[name][0], len(raw)) + z
@@ -556,7 +588,8 @@ def unpack_record(b):
         return bytes(b)
     assert b[:4] == RRZ_MAGIC and b[6] == RRZ_LZB
     size, _c, _i, raw = struct.unpack_from("<HBBH", b, 4)
-    return os88lz.decompress(bytes(b[RRZ_HEAD:size]), os88lz.LZB, raw)
+    return os88lz.decompress(bytes(b[RRZ_HEAD:size]), os88lz.LZB, raw,
+                             prefix=window_prefix())
 
 
 def store_offsets():

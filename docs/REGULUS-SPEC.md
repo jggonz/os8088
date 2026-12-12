@@ -21417,6 +21417,22 @@ bytes, 282 to 280 clusters. `t_regulus_budget` holds the store at 14 KB
 own `rr_tpcopy` and `rr_unlzb` under unicorn on every record against the
 topic's bytes (its red arm: one stream byte changed).
 
+
+#### 19.11.5.1 THE TEXT, the records' dictionary (the size pass, 2026-12-12)
+
+A topic's record is unpacked by `rr_tpcopy` into MODELS at `RRK_WIN`, and
+`rr_unlzb` copies a match from ES:DI less its offset - so a match may reach
+BELOW the window, where the door put THE TEXT (MODELS' first `RRT_SIZE`
+bytes, read-only after the door). `rrtext.pack_record` packs each record
+with the TEXT as its preset dictionary (`os88lz` LZB `prefix`), the codec
+byte `RRZ_LZB` 1 -> **2**, and PROVES that no match reads the bytes between
+the TEXT's end and the window (the scan buffer's, 11.6.4): the record is
+unpacked over three fillers there and must come out the same (else it is
+packed as a stream of its own). No guest code changed. MEASURED, `make
+regulus`: THE TOPIC STORE 19,408 -> **18,176** bytes, the launch claim 429
+-> 428 KB (438,608 -> 437,376 bytes), `REGULUS.O88` 346,877 -> 345,645
+bytes. `t_regulus_text` unpacks every record through the guest's own
+`rr_tpcopy` with the TEXT below the window.
 #### 19.11.6 A module's own data kept packed: `RRSV_UNLZB` (`RR_ABI` 122)
 
 19.11.5's unpacker is a SERVICE too: `RRSV_UNLZB` (29) - the caller's DS:SI

@@ -203,13 +203,16 @@ def guest():
 
     # THE PACKED STORE (19.11.5): rr_tpcopy - rr_unlzb, the guest's own
     # decoder - puts every topic into MODELS' window as its 'RRK' bytes
+    # (the TEXT below the window its dictionary, 19.11.5.1 - the bytes between
+    # the TEXT's end and the window any filler)
     def tpcopy_all(img, st_=None):
         sp_ = spine(img)
         if st_ is not None:
             sp_.wr(TSSEG, 0, st_)
         segd = S["rr_segd"] + (SE["RR_ROW_SEG"] + SE["RRSEG_MODELS"]) * 2
         sp_.wr(MOD, segd, struct.pack("<H", MODELS))
-        bad_ = []
+        sp_.wr(MODELS, 0, X.window_prefix(0x77))   # (the TEXT the door put there,
+        bad_ = []                                   # its dictionary: 19.11.5.1)
         for name in X.TOPIC_ORDER:
             raw = X.topic_bytes(name)
             sp_.wr(MODELS, X.TOPIC_WIN, bytes(X.TOPIC_MAX + 2))
