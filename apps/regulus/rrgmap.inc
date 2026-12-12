@@ -79,9 +79,7 @@ nv_ggate:
     mov bl, [es:NV + NVB_HERE]
     cmp bl, 0FFh
     je .no
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 12], GM_IAGATE
     je .x                       ; (CF=0 from the compare's equality)
 .no:
@@ -2081,14 +2079,7 @@ nv_gopen:
 .w:
     mov [nv_gsel], al
     mov byte [nv_p1x], 1        ; PAGE 0 ALONE, then copied (N8's pattern)
-    xor ax, ax
-    xor bx, bx
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [G(RRG_SH)]
-    call nv_fill
+    call nv_fsall
     call nv_gtop
     call nv_glanes
     call nv_gdigs               ; (27.4) the lanes' digits: over the lanes,

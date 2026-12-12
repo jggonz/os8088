@@ -524,6 +524,23 @@ nv_pplan:
     out dx, ax
     ret
 
+; nv_fsall - nv_fill of the whole screen. nv_bx16 - BX = BL x 16 (CL = 4).
+; Once each, for their callers (size pass)
+nv_fsall:
+    xor ax, ax
+    xor bx, bx
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov dx, [G(RRG_SH)]
+    jmp short nv_fill
+nv_bx16:
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    ret
+
 ; nv_fill - AX = x, BX = y, CX = bytes, DX = rows: the rectangle in role
 ; nv_ppap (a put of a mask of zeros)
 nv_fill:
@@ -1347,9 +1364,7 @@ nv_texp:
     mov [nv_xk], bl
     mov [nv_xi], bh
     mov bl, bh                  ; its record
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov cx, 16
     xor si, si
 .c:

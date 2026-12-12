@@ -44,9 +44,7 @@ nv_g_site:  db 0,-2, -1,-1, 1,-1, -2,0, 2,0, -1,1, 1,1, 0,2, 80h
 nv_msit1:
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_mcho]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 5], NVK_NEBULA
     jbe .no
     mov al, [es:SYP + bx + 9]

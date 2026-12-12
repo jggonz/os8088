@@ -22,9 +22,7 @@ nv_poiname:
     mov ah, 16
     mul ah
     add si, ax
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 14]  ; its name's index
     mov ah, 8
     mul ah
@@ -145,9 +143,7 @@ nv_fdock:
     call nv_scat
     inc di
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     push es
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SYP + bx + 5]   ; kind
@@ -580,9 +576,7 @@ nv_mline:
 ; nv_mpoi - BL = a POI -> AX, BX = its pixel on the map
 nv_mpoi:
     mov es, [rr_ctx + RRC_STATE]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov ax, [es:SYP + bx]
     mov bx, [es:SYP + bx + 2]
     jmp nv_mxy
@@ -662,9 +656,7 @@ nv_mrow:
     call nv_gput
     mov dx, 1
     mov bl, [nv_mrw]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 5], NVK_STATION
     jne .p
     mov al, '-'                 ; (a station: one cell in)
@@ -966,9 +958,7 @@ nv_mheld:
     je .x
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_mcho]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 10]
     or al, al
     jz .x
@@ -1170,14 +1160,7 @@ nv_fmap:
     add ax, bx
     mov [nv_mcy], ax
     mov byte [nv_ppap], NVC_BG  ; the screen black
-    xor ax, ax
-    xor bx, bx
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [G(RRG_SH)]
-    call nv_fill
+    call nv_fsall
     push ds                     ; the title
     pop es
     mov si, nv_s_sys

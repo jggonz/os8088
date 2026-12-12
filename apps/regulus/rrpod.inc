@@ -337,9 +337,7 @@ nv_kwork:
     call nv_hput
     jc nv_sfull
     mov bl, [nv_wpoi]           ; (RR_ABI 116, 22.16.2) A SITE TAKEN: SPENT,
-    xor bh, bh                  ; and no run record
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16             ; and no run record
     test byte [es:SYP + bx + 9], 15
     jz .wk
     mov bl, [nv_wpoi]

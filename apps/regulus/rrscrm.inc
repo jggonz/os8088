@@ -165,14 +165,7 @@ nv_lopen:
     jb .s
     mov byte [nv_lsel], 0
 .s:
-    xor ax, ax
-    xor bx, bx
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov dx, [G(RRG_SH)]
-    call nv_fill
+    call nv_fsall
     push ds                     ; MISSIONS n/6   DONE d
     pop es
     mov di, nv_gtb

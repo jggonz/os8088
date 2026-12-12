@@ -1792,9 +1792,7 @@ nv_vmodel:
     push es
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 8]
     pop es
     call nv_lmdl
@@ -1907,9 +1905,7 @@ nv_ppick:
     jne .x
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_ppoi]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     mov al, [es:SYP + bx + 5]   ; the kind
     mov byte [nv_ppic], 0
     cmp al, NVK_NEBULA

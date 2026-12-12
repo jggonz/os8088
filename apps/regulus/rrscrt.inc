@@ -149,9 +149,7 @@ nv_ktalk:
     call nv_ggate               ; (17.12.7) HERE a run's GATE (ES = STATE)
     mov bl, dl
     jnc .g
-    xor bh, bh                  ; ...else a STATION's talk, or none
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16             ; ...else a STATION's talk, or none
     cmp byte [es:SYP + bx + 5], NVK_STATION
     stc
     jne .y
