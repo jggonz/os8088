@@ -646,18 +646,8 @@ nv_atn:
 nv_sky:
     push bx
     call nv_poi
-    mov ax, [si]
-    sub ax, [NV + NVB_P]
-    mov [NP_V], ax
-    mov ax, [si + 2]
-    sub ax, [NV + NVB_P + 2]
-    mov [NP_V + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [NV + NVB_P + 4]
-    mov [NP_V + 4], ax
+    mov bx, NV + NVB_P
+    call nv_pdv
     mov ax, [si + 6]            ; the radius, for t
     mov [NP_W1], ax
     mov si, NP_V
@@ -2019,13 +2009,9 @@ nv_launch:
     call nv_rebase              ; (the nose kept when the two coincide)
 .nb:
     pop si
-    call nv_lobj                ; THE LOCAL OBJECT: the station (local_object)
-    xor ax, ax                  ; LAUNCH_HU dead BEHIND: (0, 0, -LAUNCH_HU)
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
-    mov [FS_L + 6], al
-    mov word [FS_L + 7], NV_LAUNCH_HUN
+    mov ax, NV_LAUNCH_HUN
+    call nv_lobjz                ; THE LOCAL OBJECT: the station (local_object)
+                                ; LAUNCH_HU dead BEHIND: (0, 0, -LAUNCH_HU)
     mov word [FS_lrange], NV_LRANGEL
     mov [FS_thold], al
     mov [NV + NVB_TIMER], ax
@@ -2299,6 +2285,20 @@ nv_lnone:                       ; (and nv_lfirst's: no local object)
 ; local_object's kind, model, bump and facing; L and the range the caller's).
 ; A PROP's bump is its MODEL's, the drawn size (rrsim.local_bump, RR_SIMVER
 ; 13). Clobbers AX BX
+; nv_lobjz - nv_lobj, then FS_L (0, 0, 0) with its last word AX (the place
+; along the line: behind, ahead). Clobbers BX; AX = 0. Once, for its four
+; callers (size pass)
+nv_lobjz:
+    push ax
+    call nv_lobj
+    pop ax
+    mov [FS_L + 7], ax
+    xor ax, ax
+    mov [FS_L], ax
+    mov [FS_L + 2], ax
+    mov [FS_L + 4], ax
+    mov [FS_L + 6], al
+    ret
 nv_lobj:
     mov al, [si + 5]
     mov [FS_lkind], al
@@ -2405,13 +2405,12 @@ nv_t_jump:
     call nv_class
     mov byte [NV + NVB_GRACE], 0    ; an ARRIVAL earns no grace (RR_SIMVER 14)
     jz nv_dropout
-    call nv_lobj                ; a CL_LOCAL destination: the local object
-    xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
-    mov [FS_L], ax              ; frame (N6: where the jump showed it - the
-    mov [FS_L + 2], ax          ; nose is within a step of the line); no
-    mov [FS_L + 4], ax          ; line: dead ahead
-    mov [FS_L + 6], al
-    mov word [FS_L + 7], NV_ARRIVE_HU
+    mov ax, NV_ARRIVE_HU
+    call nv_lobjz                ; a CL_LOCAL destination: the local object
+                                ; ARRIVE_HU along the LINE, in the player's
+                                ; frame (N6: where the jump showed it - the
+                                ; nose is within a step of the line); no
+                                ; line: dead ahead
     call nv_line
     jc .la
     mov bx, FS_WX
@@ -3561,9 +3560,12 @@ nv_pkflg:
     pop es
     ret
 
-; --- JUMP ---------------------------------------------------------------------
-nv_fjump:
-    call nv_pkflg               ; (the options' ILACE and FACET: 5.3)
+; nv_pkhead - ES = ours: the head of a packet NAV writes whole (the jump's,
+; the lane's) - nv_pkflg's flags, the next serial, the light, no objects,
+; backdrop, lines, turn, flash or marks -> ES = SCENE, AX = 0 (the dust is
+; the caller's). Once, for both (size pass)
+nv_pkhead:
+    call nv_pkflg
     mov es, [es:rr_ctx + RRC_SCENE]
     mov [es:RRSC_FLAGS], ah
     inc word [es:RRSC_SEQ]
@@ -3573,13 +3575,18 @@ nv_fjump:
     xor ax, ax
     mov [es:RRSC_NOBJ], al
     mov [es:RRSC_BD + RRSB_KIND], ax    ; (and NBLOB)
-    mov byte [es:RRSC_NDUST], NV_JDUST
     mov [es:RRSC_NLINE], al
     mov [es:RRSC_YAW], ax
     mov [es:RRSC_PITCH], ax
     mov [es:RRSC_ROLL], ax
     mov [es:RRSC_FLASH], ax
     mov [es:RRSC_NMARK], al
+    ret
+
+; --- JUMP ---------------------------------------------------------------------
+nv_fjump:
+    call nv_pkhead              ; (the options' ILACE and FACET: 5.3)
+    mov byte [es:RRSC_NDUST], NV_JDUST
     mov ax, [NV + NVB_JT]       ; MOVE: the ease since the last packet,
     or ax, ax                   ; rrnav.jump_move(min(63, df >> 3))
     jz .mv
@@ -4871,18 +4878,8 @@ nv_ntext:
     mov bl, al
     call nv_poi                 ; the range: isqrt(|POI - P|^2) / 10
     push si
-    mov ax, [si]
-    sub ax, [NV + NVB_P]
-    mov [NP_V], ax
-    mov ax, [si + 2]
-    sub ax, [NV + NVB_P + 2]
-    mov [NP_V + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [NV + NVB_P + 4]
-    mov [NP_V + 4], ax
+    mov bx, NV + NVB_P
+    call nv_pdv
     mov si, NP_V
     push di
     call nv_sq3

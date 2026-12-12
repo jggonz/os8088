@@ -300,6 +300,32 @@ nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     ret
 
 %ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
+; nv_pdv / nv_pdu - SI -> a POI, BX -> a P (3 dw): NP_V / NP_U = the POI's
+; place less it (z << NV_ZSH). Clobbers AX CL. Once, for its four callers
+; (size pass)
+nv_pdu:
+    push di
+    mov di, NP_U
+    jmp short nv_pdv.go
+nv_pdv:
+    push di
+    mov di, NP_V
+.go:
+    mov ax, [si]
+    sub ax, [bx]
+    mov [di], ax
+    mov ax, [si + 2]
+    sub ax, [bx + 2]
+    mov [di + 2], ax
+    mov al, [si + 4]
+    cbw
+    mov cl, NV_ZSH
+    shl ax, cl
+    sub ax, [bx + 4]
+    mov [di + 4], ax
+    pop di
+    ret
+
 ; nv_easef - AX = an index (above 256 taken as 256) -> AX = EASE[AX]. ES =
 ; ours. Clobbers BX. nv_ease holds the first half (0..128); the rest is
 ; min(65535, 65536 - EASE[256 - i]), the table being odd about its middle.
@@ -382,18 +408,8 @@ nv_cos:
 nv_stop:
     call nv_poi
     push si
-    mov ax, [si]                ; v = B - P0
-    sub ax, [NV + NVB_P0]
-    mov [NP_V], ax
-    mov ax, [si + 2]
-    sub ax, [NV + NVB_P0 + 2]
-    mov [NP_V + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [NV + NVB_P0 + 4]
-    mov [NP_V + 4], ax
+    mov bx, NV + NVB_P0         ; v = B - P0
+    call nv_pdv
     mov si, NP_V
     call nv_sq3
     call nv_isqrt

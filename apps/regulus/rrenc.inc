@@ -979,13 +979,8 @@ ne_check:
     mov byte [NE_HOLD], 0           ; ahead - and the guest slot loads it
     xor bh, bh
     call nv_poi
-    call nv_lobj
-    xor ax, ax
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
-    mov [FS_L + 6], al
-    mov word [FS_L + 7], NV_ARRIVE_HU
+    mov ax, NV_ARRIVE_HU
+    call nv_lobjz
     mov word [FS_lrange], NV_LRANGE0
 .a:
     call ne_mhere                   ; (24.4.4) a step HERE resolved at once
