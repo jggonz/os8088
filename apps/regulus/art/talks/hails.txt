@@ -495,6 +495,12 @@ talk BOARD
 node BOARD
 who station
 text {NAME} DISPATCH. WORK POSTED THIS VISIT:
+para
+text 1 {D1}
+para
+text 2 {D2}
+para
+text 3 {D3}
 choice {B1} : ifboard 1; board 1 -> END
 choice {B2} : ifboard 2; board 2 -> END
 choice {B3} : ifboard 3; board 3 -> END

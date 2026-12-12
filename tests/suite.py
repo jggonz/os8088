@@ -5023,7 +5023,8 @@ SOAK = [
         "A, 24.13.1: faction and HERE/n JUMPS flush right, `> VERB IN "
         "SYSTEM` out of the system and `> VERB AT POI` in it, STAY IN SYSTEM "
         "HOT) and standing_rows (24.13.2: the STANDING strip, a poked band "
-        "seen to change) - title, "
+        "seen to change; a FULL log - six and the END MISSION's one row at "
+        "row 1 - still fits it on 25 rows) - title, "
         "each entry's three rows, the selection inverse, the keys row; Down "
         "moves the inverse; Enter opens the galaxy map at the target with "
         "the diamond round it; Del asks ABANDON? Y/N, Y frees the slot and "
@@ -5054,7 +5055,7 @@ SOAK = [
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
-        "REGULUS-SPEC 24.9, 24.6 (missions wave M4): THE STATION'S BOARD "
+        "REGULUS-SPEC 24.9, 24.9.2, 24.6 (missions wave M4): THE STATION'S BOARD "
         "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
         "RUN docked: MISSIONS opens STN's BOARD talk, its page typed equal "
         "to rrtalk.page with {B1}-{B3} tools/rrmsn.py's Run.board rows for "

@@ -444,4 +444,42 @@ check(bad, "RED ARM: REGULUS and any distance candidates again - a route lands o
 # ...and the pack refuses a `near` past the cap
 check(any('24.4.1.2' in b for b in M._route('X', [dict(where=M.W_NEAR << 5 | (M.MOVE_MAX + 1))])),
       "a `near %d` refused by the pack" % (M.MOVE_MAX + 1))
+
+
+# (24.4.1.3, the owner 2026-12-12) ONE LANE BACK: every move step of every
+# shipped mission placed from every node of 4 galaxies on BACKWARD draws (d <
+# BACK_P) and forward ones - a backward target is never more than BACK_MAX
+# deeper than its origin
+def back_sweep(place):
+    steps = [M.read_step(r['raw'] if 'raw' in r else E.record_bytes(r))
+             for _sid, r in _front() if r['trig'] == E.TRIG_STEP]
+    wheres = sorted({st['where'] for st in steps if st['where'] >> 5 in M.MOVES})
+    nb = nf = 0
+    bad = []
+    for seed in (3, 77, 1234, 40001):
+        g = G.galaxy(seed)
+        dep = M.depth(g)
+        for node in range(len(g['nodes'])):
+            gfac = g['nodes'][node]['faction']
+            for wh in wheres:
+                for d in (0, M.BACK_P - 1, 128):
+                    for d2 in (0, 85, 170, 255):
+                        p = place(g, wh, node, node, gfac, dict(rival=0), d, d2)
+                        if p is None:
+                            continue
+                        t, back = p
+                        nb += back
+                        nf += not back
+                        if back and not dep[node] < dep[t] <= dep[node] + M.BACK_MAX \
+                                and len(bad) < 4:
+                            bad.append((seed, node, wh, t, dep[node], dep[t]))
+    return nb, nf, bad
+
+
+_nb, _nf, bad = back_sweep(M.place)
+check(_nb > 100 and not bad, "%d backward placements (and %d forward): every one exactly %d lane "
+      "deeper than its origin, never further back: %r" % (_nb, _nf, M.BACK_MAX, bad))
+_nb, _nf, bad = back_sweep(_far_place)
+check(bad, "RED ARM: the backward rule as it was (any depth within the move's lanes) - a "
+      "backward target 2 or 3 lanes deeper (%r)" % bad[:1])
 done("t_regulus_msn")

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 175         ; the spine refuses a module built with another
+RR_ABI          equ 178         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -742,6 +742,18 @@ RR_ABI          equ 175         ; the spine refuses a module built with another
                                 ; lane slots' costs), so RRRN_SIZE and
                                 ; RRST_PRIV move; the NAV block's NVB_LCOST;
                                 ; EVT_LANE's node byte bits 5-6 the cost
+                                ; 176: THE PILGRIM'S PANNIER (19.4.1): its
+                                ; PANNIER_PMASK 00200020h (cells 5, 21 - outside
+                                ; the hull, the owner's), STNC_PMASK and
+                                ; rl_cpmask with it, the fence one wider
+                                ; 177: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
+                                ; (run_hooks' first two bytes) - one board
+                                ; mission a system a visit (STN's st_tmsn
+                                ; writes it, st_bget reads it)
+                                ; 178: THE ALARM NOTE (15.5.1): RRSI_NALARM,
+                                ; SHL's note serials 41h..7Fh for its save
+                                ; failures - VID's message slot draws them
+                                ; red (reversed on Hercules)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1509,6 +1521,12 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
+RRSI_NALARM     equ 40h         ; (RR_ABI 178, 15.5.1) RRSI_NOTE's serial with
+                                ; bit 6 set and bit 7 clear: an ALARM note
+                                ; (SHL's SAVE FAILED, RUN SAVE FAILED, NO
+                                ; SYSTEM\APPDATA) - VID draws it in its alarm
+                                ; combo. SHL's plain serials are 1..3Fh, its
+                                ; alarms 41h..7Fh, NAV's 80h..FFh
 RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form - the
                                 ; COMPACT SCAN - owns the console's RIGHT
                                 ; block (N6; 17.12.2): VID draws no
@@ -2684,7 +2702,11 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_HOOKS      equ 281         ; 3 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_BTAKE      equ 281         ; dw (RR_ABI 177, REGULUS-SPEC 24.9.1) THE
+                                ;   BOARD TAKEN: RRRN_JUMPS + 1 when a board
+                                ;   offer was taken (`mission 0`), 0 none -
+                                ;   while it is JUMPS + 1 no board offers
+RRRN_HOOKS      equ 283         ; 1 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI

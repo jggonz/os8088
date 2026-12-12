@@ -251,8 +251,14 @@ COMBOS = {
     "herc": [("norm", 0x00), ("inv", 0xFF)],
     "cga": [("cyan", (1, 0)), ("white", (3, 0)), ("mag", (2, 0)), ("inv", (0, 1))],
     "p16": [("cyan", ("cyan", "black")), ("white", ("white", "black")),
-            ("mag", ("orange", "black")), ("inv", ("black", "cyan"))],
+            ("mag", ("orange", "black")), ("inv", ("black", "cyan")),
+            ("fail", ("red2", "black"))],
 }
+# (REGULUS-SPEC 15.5.1, 2026-12-12) an ALARM note's combo - SAVE FAILED, RUN
+# SAVE FAILED: RED where there is one (CGA's red is its colour 2, the
+# palette's magenta, the cockpit's `red`), REVERSE on the 1bpp Hercules - VID's
+# RP_CFH / RP_CFC / RP_CFP
+FAIL_COMBO = {"herc": "inv", "cga": "mag", "p16": "fail"}
 # the scanner's dot: front (the enemy ahead of the nose) and back, as rows of
 # pixels ('#'), coloured. Hercules distinguishes them by SHAPE (solid, ring),
 # CGA by shape and colour.
@@ -2465,6 +2471,8 @@ def emit(outdir):
         L.append("%s_pat:" % pfx)
         for n in pnames:
             L.append("    db %s    ; %s" % (", ".join("0x%02X" % b for b in PATS[adapter][n]), n))
+        L.append("RP_CF%s equ %d               ; an ALARM note's combo (15.5.1)"
+                 % (adapter[0].upper(), cnames.index(FAIL_COMBO[adapter])))
         L.append("%s_cmb:" % pfx)
         for n, v in COMBOS[adapter]:
             if adapter == "herc":
@@ -2558,6 +2566,8 @@ def emit(outdir):
     L.append("%s_pat:" % pfx)
     for n in pnames:
         L.append("    db %s    ; %s" % (", ".join(str(RT.ROLE[r]) for r in PATS[adapter][n]), n))
+    L.append("RP_CFP equ %d               ; an ALARM note's combo (15.5.1)"
+             % cnames.index(FAIL_COMBO[adapter]))
     L.append("%s_cmb:" % pfx)                 # db fg, bg
     for n, (fg, bg) in COMBOS[adapter]:
         L.append("    db %d, %d    ; %s" % (RT.ROLE[fg], RT.ROLE[bg], n))

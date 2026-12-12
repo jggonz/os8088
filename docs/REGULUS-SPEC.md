@@ -11149,6 +11149,42 @@ VID's message slot shows the text over every message it derives (13.1); a
 new serial redraws it. SHL clears it after 110 ticks and at every mode
 change.
 
+#### 15.5.1 THE ALARM NOTE: a save's failure in RED (BUILT 2026-12-12, `RR_ABI` 178)
+
+The owner (2026-12-12; the F9 recorder's disk filled during play and a
+fight did not save): *"'SAVE FAILED' drawn in RED instead of white so a
+failure is easy to see; on Hercules (1bpp, no red) use reverse video."*
+A note is an **ALARM** when its serial has bit 6 set and bit 7 clear
+(`RRSI_NALARM` 40h): SHL's plain serials are 1..3Fh, its alarms 41h..7Fh,
+NAV's (17.6) 80h..FFh as before - so no byte is added to the note and
+`sh_notet`'s own-serial test is unchanged. SHL's two save answers set it
+for a failure - `sh_smsg`'s `SAVE FAILED Enn` (F9's recording) and
+`sh_rsmsg`'s `RUN SAVE FAILED Enn` and `NO SYSTEM\APPDATA` (F10, the run)
+- through `sh_nfail`, which `sh_note` ORs into the next serial and clears
+(so the note after it is plain; the three places that build an answer
+without noting it - RESULT's line, the run's RESULT, the title's box -
+clear it themselves). (A text-byte flag was tried and refused: `RUN SAVE
+FAILED E05` is 19 characters, so the text's last byte is its NUL.)
+
+**VID's message slot** draws an alarm note in `rrpanel.FAIL_COMBO`'s
+combination: **RED** on CGA (its colour 2 - the palette's magenta, the
+cockpit's `red`, 12.7.10.4), **red2 on black** in mode 0Dh (the combination
+`fail`, added: +2 bytes of VP's table), **REVERSE** on Hercules (`inv`,
+the XOR byte FFh) - `RP_CFH` / `RP_CFC` / `RP_CFP`, emitted by
+`tools/rrpanel.py`. A change of combination redraws every cell of the
+slot (its text cache set to 0FFh, `vid_malm` the combination drawn), never
+only the letters that moved, so a red note after a white one is red
+throughout. The station screens and NAV's message slots show SHL's notes
+as before: a save is asked from flight (F10 in MAP or DOCK goes to SYSTEM
+first, 18.22), so its answer is a cockpit note.
+
+Costs: SHL +38 bytes (29,468 -> 29,506), each VID build +62 (VIDH 9,746
+-> 9,808, VIDC 9,225 -> 9,287, VP 9,685 -> 9,747) and a bss byte.
+`t_regulus_save`'s `shl_alarm` notes every save answer through `sh_note`
+(the serial an alarm exactly for the failures, the next note plain; RED:
+`sh_note`'s `or al, [sh_nfail]` NOPped) and `vid_alarm` holds VID's three
+builds to `FAIL_COMBO`.
+
 ### 15.6 What it costs
 
 SHL was 6,852 bytes of image and 5,632 of bss when this was written (51% of
@@ -19880,7 +19916,7 @@ cells. The **cargo mass** is the sum of count x item mass. A breached cell
 second time; **ejecting mission cargo CANCELS its mission** (the owner),
 which Phase 5 applies to the mission record in `run_hooks`.
 
-#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11)
+#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09; the WREN's, `RR_ABI` 162, 2026-12-11; the PILGRIM's, `RR_ABI` 176, 2026-12-12)
 
 *Until 2026-12-09 PANNIER was sold and fitted and changed no cell: the
 mask above was the hold's whole truth, and `rrship.util_terms` priced a
@@ -19897,7 +19933,7 @@ re-found by its selfcheck's search):
 | KITE | `00000103h` (3) | `00000204h`: cells 2, 9 | 5 |
 | CORSAIR | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
 | MASTIFF | `00000707h` (6) | `00000808h`: cells 3, 11 | 8 |
-| PILGRIM | `001F3F1Fh` (16) | none - refused | 16 |
+| PILGRIM | `001F3F1Fh` (16) | `00200020h`: cells 5, 21 (OUTSIDE the hull, below) | 18 |
 | ATLAS | `7F7F7F7Fh` (28) | none - refused (the owner) | 28 |
 | LANTERN | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
 | MAGPIE | `000F0F0Fh` (12) | `00001010h`: cells 4, 12 | 14 |
@@ -19922,15 +19958,29 @@ one placement, which is now its 4 x 2 grid, a half pitch left of the old
 3 x 2 one). The WREN's fence grows by those two bits, so every record
 written before is still inside it: no save version moves.
 
-**PILGRIM and ATLAS have no two such cells** - ATLAS by the owner's word
-and by the art, PILGRIM by the art alone (its one free pair inside its
-6 x 3 grid, cells 5 and 21, is 0.2 inside on CGA and planar16, 0.39 on
-Hercules, and a 7th column does not fit its area at its pitch) - so a
-PANNIER is refused on them: OUTFIT greys it `HULL HAS NO ROOM`
+**The PILGRIM's exception** (the owner, 2026-12-12: *"a display, not a
+physics model"*). The art has no pair inside its hull - its one free pair
+inside its own 6 x 3 grid, cells 5 and 21 (the grid's right-hand corners,
+where the hull narrows), is 0.2 inside on CGA and planar16, 0.39 on
+Hercules, and a 7th column does not fit its area at its pitch - and until
+`RR_ABI` 176 a PANNIER was refused on it. The owner allows the two cells
+OUTSIDE the hull, so those two take `PANNIER_COVER` 0 on the PILGRIM
+(`tools/rrshipart.py`, with its reason; `pannier_search` now tries a
+class's own grid first, which only the PILGRIM's has two free cells of,
+so no other class's pick moves). They are drawn like every cell - the
+frame and its contents at the grid's pitch, on the black of the hold page -
+so they read on all four adapters; its grid, and so its 16 own cells, do
+not move. Its fence grows by those two bits (every record written before
+is inside it: no save version moves).
+
+**The ATLAS has no two such cells** - by the owner's word and by the art -
+so a PANNIER is refused on it: OUTFIT greys it `HULL HAS NO ROOM`
 (`st_flegal`, `rrship.fit_why`), `rrship.util_ok` says no, and NEW RUN's
-WIDE HOLD perk is untakeable on those two as on any class whose slots
-refuse its utility (15.10's `NO SLOT FITS IT` / `ON <CLASS>`); on the
-WREN it is takeable. **The MAGPIE gets two, not the plan's
+WIDE HOLD perk is untakeable on it as on any class whose slots refuse its
+utility (15.10's `NO SLOT FITS IT` / `ON <CLASS>`); on the WREN and the
+PILGRIM it is takeable. `rrshipart`'s selfcheck holds the refusing list
+to the ATLAS alone, and both exceptions to their own: without one, the
+search refuses that class (red arms). **The MAGPIE gets two, not the plan's
 four** (REGULUS-SHIPS-PLAN 8.3): its picture has two more cells inside
 the hull at its pitch and not four.
 
@@ -30469,7 +30519,7 @@ is held to it by `t_regulus_msn` (host) and `regulus-msn-exact`.
 | **MISSION** | a chain of 1-6 STEPS a giver hands out: one 16-byte HEADER record and its STEP records, in a SET of REGULUS.ENC (23.6) |
 | **STEP** | one encounter of the chain: an ARRIVE or a SHORT at a place (an EVENT or an INTERCEPT, 23.1), or a DOCK at a station |
 | **LOG** | the run's open missions: 6 slots, and a 7th RESERVED for the endgame (24.5) |
-| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9) |
+| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9); one taken a system a visit (24.9.1) |
 | **IN-SYSTEM** / **CROSS-SYSTEM** | the header's SCOPE: the first FAILS when the player leaves the system (decision 2), the second LAPSES by lanes (24.7) |
 | **STANDING** | a signed byte a faction (24.10), moved by `rep`; read by prices, docking and TRUSTED offers (wave M4R) |
 
@@ -30612,7 +30662,9 @@ one - a backward one. `faction` and `rival` take the nearest of the chosen
 group (the lowest-numbered of a tie); `near` the `(d2 x n) >> 8`-th of the
 group in node order. **A mission placed BACKWARD pays x `BACK_MULT` 2**
 (PROPOSED: the owner asked for "much bigger rewards"; twice the pay is
-the smallest step that reads as that on the board), fixed at acceptance.
+the smallest step that reads as that on the board; the balance pass sets
+it to beat the backward lane's jump fuel clearly, 24.4.1.3), fixed at
+acceptance. A backward target is at most ONE lane deeper (24.4.1.3).
 `here`, `giver` and `goal` are never backward. No candidate: step 1
 cannot be placed (`canmsn`: NO PLACE FOR IT); a later step falls back to
 `here`.
@@ -30711,6 +30763,33 @@ same sweep places 122,512 moves, none on REGULUS, none past 3 lanes.
 `t_regulus_msn`'s route walk holds every shipped mission from every node
 of 4 galaxies to it (RED: the old candidates send THE PICKET LINE 4 lanes
 out), and `t_regulus_msnmod` holds `ms_place` to the model draw for draw.
+
+#### 24.4.1.3 ONE LANE BACK (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner, 2026-12-12: a BACKWARD step (decision 1's rare draw) must go at
+most ONE lane back - the depth of its target at most the ORIGIN's + 1 -
+since going back costs jump fuel twice over, to a system likely mined out
+already. Before, a backward candidate was any deeper node inside the
+move's `MOVE_MAX` 3 lanes, so a backward target could be 2 or 3 lanes
+deeper. **The rule**: a MOVE's candidate is never deeper than its origin
+by more than `BACK_MAX` = 1 (`rrmsn.BACK_MAX`, emitted `MS_BACKMAX`) -
+filtered with the other candidate tests, so a `faction` or `rival` whose
+nearest holder is two deeper takes the next nearest inside the rule, and
+with none it is no candidate (24.4.1.2's rule). Forward candidates are
+untouched. `ms_cand` (STN) subtracts the depths it compared and refuses a
+difference past `MS_BACKMAX`: **+4 bytes of STN** (49,554 -> 49,558); NAV
+and SCR byte-identical. `t_regulus_msn`'s `back_sweep` places every move
+step of every shipped mission from every node of 4 galaxies on backward
+and forward draws - every backward target exactly one lane deeper (RED:
+the old candidates give targets 2 and 3 deeper) - and `t_regulus_msnmod`
+holds `ms_cand` to the model (RED: `MS_BACKMAX` doctored to 3, the offers
+differ).
+
+**The pay must entice** (the owner): a backward mission is a lane flown
+twice. `BACK_MULT`'s number (2) is left for the balance pass, with this
+rule for it: a backward mission's EXTRA pay must exceed the extra jump fuel
+it costs at the run's fuel price (27.13) by a clear margin, at every tier
+(docs/plans/REGULUS-ECONOMY-PLAN.md, *Notes for the balance pass*).
 
 **24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
 faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a
@@ -30811,6 +30890,29 @@ so a step on another node keeps its ordinal.
   a broad mask with SUN was resolved to the sun whenever the player had
   been everywhere else.)*
 
+#### 24.4.4.1 TWO MISSIONS, TWO TARGETS (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12, real play): *"Took two in-system missions at the
+same station and both were targeting the same POI in system."* 24.4.4's
+tiers read the WHERE YOU HAVE BEEN bits and nothing else, so two steps
+resolved one after the other on one node with one ordinal mod one pool
+named one POI. **The rule**: a step's place is resolved first WITHOUT the
+POIs another live log entry already targets - its step on the same node,
+RESOLVED, not a MISSION SITE's record (its own place), not a DOCK's 0FFh -
+through all four tiers, and only when none of them has a POI left the four
+tiers again with those POIs (a shared target, when nothing else
+qualifies). The entry being placed is not counted (its previous step's
+place is gone). `rrmsn.taken` (the bits, POIs 0-15) and `resolve`'s `tkn`
+are the rule; STN's `ms_tkn` and `ms_res`'s tiers 7..4 (DH bit 2) the
+placement's, NAV's `ne_tkn` and `ne_mres`'s the same for the steps NAV
+resolves (`ne_mhere`). The offer's `{PLACE}` (`st_tbrd`, `Run.offer_place`)
+counts every entry - the offer is no entry yet - so the board names the POI
+the accept then writes. STN +89 bytes, NAV +79. `t_regulus_msnmod`'s
+`twotargets` accepts in-system missions side by side in real systems on
+random bits, guest against model, and NAV's `ne_mhere` beside them on an
+ordinal the old rule sends to a taken POI (RED: either module's tiers from
+3 - the avoiding tiers skipped - and the shared POI comes back).
+
 **24.4.5 MISSION SITES** (BUILT, `RR_ABI` 150; `rrmsn.Run.site_make`,
 `site_release`; the guest's `ms_snew`, `ms_sfree`). A step whose
 `MS_FLAGS` has SITE names a place MADE FOR IT: when `ms_put` places the
@@ -30878,7 +30980,26 @@ elsewhere simply is not appended again.
 the board); a mid-chain SITE step is placed as a plain ORDINAL (since
 2026-12-11; before, `MLS_SITE | MLS_ANY`) and resolved by 24.4.4's tiers
 to a POI of its classes - which is why a SITE step must still carry place
-classes. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
+classes. **HERE's record full** (2026-12-12, the owner's report: THE
+AUDIT TRAIL at STEP 3 OF 4 read *"GO TO TELIS ... HERE"*, with no `!` and
+no new site): a SITE step placed on HERE's node while HERE's record holds
+`rrnav.MAX_POI` (16) POIs gets NO site - its POI could never be appended
+(22.3's room for two sites was taken by a generated one and step 1's site,
+whose POI is HELD in HERE's record till the next entry), so the record
+would stand made, RESOLVED, with no POI to show: the log naming the system,
+no `!`, nothing to arrive at. It is placed as a plain ORDINAL instead and
+resolved at once by 24.4.4's tiers (STN's `ms_res`; NAV's own placement by
+`ne_mhere`), a real POI with its `!` (`ms_put`'s test, `rrmsn.Run.here_full`;
+`st_tbrd`'s offer the same, so `{PLACE}` and the log agree). The site table
+was never the starved resource: step 1's HELD record leaves seven, and a
+host reproduction of the chain puts step 3 on record 1 beside it. STN +23
+bytes, NAV +15 (the shared `ms_put`); no `RR_ABI` move. `t_regulus_msnmod`'s
+`audit` runs the chain in real systems with HERE's record as it is and
+filled to 16 (RED: the full test NOPped - a site no POI can show). **Not
+covered**: a site whose append fails for want of a PLACE (22.6, the record
+not full), and one made elsewhere whose node's record is full at the ENTRY -
+both still stand without a POI; NAV's `.show` / `si_enter` would have to
+turn such a step back into an ordinal. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
 derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
 28), both `atonce`.
 
@@ -31057,7 +31178,99 @@ pool order, the offer drawn on `in_hash(x)` (24.4.3). A header whose step
 loaded mission TYPES stay the run's rolled sets (23.6.2); which are offered
 and WHERE they go is rerolled every time a lane has been crossed
 (`RRRN_JUMPS`, saved: 0 bytes of state). Docking again without a jump
-shows the same board, so a board cannot be rerolled by docking.
+shows the same board, so a board cannot be rerolled by docking. And once one
+of its offers is taken, no board of the system offers anything till a
+lane is crossed (24.9.1, NO FARMING).
+
+#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 177)
+
+The owner's report (2026-12-12, real play): *"The local-system mission is
+regenerating at a station after I already did it (I got THE GIFT BASKET
+twice in a row)."* The cause: the board is a pure function of the station
+and `RRRN_JUMPS` (above), and nothing else removed a mission from it but
+the log - so an IN-SYSTEM mission, taken and completed without crossing a
+lane, left the log, and the next dock drew the same board with the same
+offer: a mission farmable for ever at one station. No record of a board's
+use existed (the stations' run records, 19.18.10, carry fuel sold, the
+greeting and the place's once-only bit, none of them a mission). The
+owner's rule: **a player must not be able to sit at one station, or in one
+system, taking missions endlessly; they must be pressed to move on.**
+
+**The rule**: once a BOARD offer is TAKEN (`mission 0` on the pending
+offer, 24.11), **no board in that system offers anything until a lane is
+crossed** - the station's and every other station's of the node, whether
+the mission is still held, done, failed or abandoned. **`RRRN_BTAKE`** (a
+word at 281, the reserved `run_hooks`' first two bytes - no layout moved,
+saved with the run, 0 in a run begun before) is written `RRRN_JUMPS + 1`
+when STN's `st_tmsn` takes a board offer (`ms_gpoi` a station's POI, not
+an encounter's 0FFh); `st_bget` offers NOTHING while it equals `RRRN_JUMPS
++ 1` (every row `NOTHING POSTED`, `ifboard`'s grey). A lane crossed moves
+`RRRN_JUMPS`, so the next system's boards - and this one's after a lane
+out and back, rerolled as ever - offer again. Encounter-given missions
+(`mission N`, N >= 1) are not the board's and are not counted. One word of
+state rather than a done-list: it costs 2 saved bytes and stops the farm
+whatever the content, where excluding only the mission just done would
+still let a station with several offers be emptied in turn.
+`rrmsn.Run.btake`, `Run.board` (none while it holds); STN +31 bytes
+(49,558 -> 49,589). `t_regulus_msnmod`'s `farm` takes a board mission,
+ends it DONE at once, and draws the board again at that station and at
+another of the node - nothing - then a lane on - offers again (RED:
+`st_bget`'s test NOPped, the mission just done offered again, the owner's
+report).
+
+#### 24.9.2 WHERE EACH OFFER GOES, BEFORE IT IS TAKEN (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12): *"We need the text to tell us what system a
+different-system mission wants us to go to BEFORE we accept it, so we can
+plan missions to a route."* The board's labels (`{B1}`..`{B3}`) are the
+NAME and the PAY, 22 of a label's 23 cells, so the destination goes in the
+BOARD node's own text: three tokens **`{D1}` `{D2}` `{D3}`** (`T_D1` 09h,
+`RRTK_D1`, 17 cells: `rrtalk.D_CELLS`), one a paragraph under the
+dispatch's line, `1 {D1}` .. `3 {D3}`:
+
+- step 1 on HERE's node: `IN THIS SYSTEM`;
+- else the step 1 system's NAME (8 cells), `, ` and its lanes from HERE -
+  `1 JUMP`, `n JUMPS` (one digit: a move is at most `MOVE_MAX` 3 lanes,
+  24.4.1.2);
+- no offer n: `-` (as `{Bn}`).
+
+`rrmsn.board_dest` is the rule (`Run.board_of` fills `c['board_dest']`,
+`rrtalk.expand` puts it); STN's `st_ttok` the guest's: the offer's step 1
+node (`st_bo`'s +5), `in_name` and `in_hops` from HERE. Built on the draw
+that is already made (24.9), so `{Dn}` and the accepted mission's node are
+one. **STN +127 bytes** (49,128 -> 49,255: the tokens' arm, its two words; DI, `st_texp`'s cell, kept);
+TOPICS: the BOARD node's three lines. (Built against the size pass's 57 KB
+slot M4 it crossed to 58 KB; C1's finish took M4 to 58 KB as well, and
+with both STN is 59,130 bytes of 58 KB's 59,392.) `t_regulus_msnmod`'s `boards` reads
+`{D1}`..`{D3}` back for every board (RED: the in-system test NOPped - an
+in-system offer named as its system, 0 JUMPS); `regulus-mission`'s BOARD
+page is `rrtalk.page` with them. **Not built**: a talk-given `mission N`
+(an encounter's offer, 22 choices in the shipped content) still names its
+place only once taken - its node's text is drawn before `canmsn N` places
+the offer, so showing it would need `canmsn` to place and name it ahead of
+the text and the 22 nodes' text to print `{PLACE}`.
+
+#### 24.9.3 NO MISSIONS ON A PLANET (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12, real play): *"Planets are giving missions; that
+gives too many per system even once we track mission usage. Planets
+shouldn't have news or missions, or it makes it too easy to get."* A
+settlement's SURFACE MARKET (28.12: the SURFACE RECORD STN opens in place
+of a station's, MARKET alone) kept the station menu's MISSIONS row live -
+its test was a run and not the tanker - so every settled planet was a
+BOARD of its own, keyed by its POI (24.9's draw). **MISSIONS is greyed at a
+surface market** (`NO MISSIONS YET`, the tanker's grey): STN's `st_ent`
+tests `st_surf`, `rrship.stn_entry` the record's `surface` (`surface_rec`
+sets it). The surface record offers no NEWS or INTEL either: its greeting
+talks (COLONY, CAMP) are `dock` and `LIFT OFF` alone, and its back room is
+refused (`st_mback`'s `st_surf` test, 28.11). 24.9.1's rule is keyed by the
+SYSTEM's visit (`RRRN_BTAKE`), so no POI - station or planet - can take a
+second board mission in a visit. STN +7 bytes (49,278 -> 49,285).
+`t_regulus_msnmod`'s `surfmenu` holds `st_ent` to `stn_entry` at a station,
+a surface market and the tanker (RED: the surface test NOPped, the row live
+again). **Not covered**: a pool ENCOUNTER rolled at a planet POI (a hail,
+a talk) may still give `mission N` or `learn` - that is the encounter
+pool's place classes (23.x), a content rule, not the surface record's.
 
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
@@ -31136,7 +31349,7 @@ that POI's name out of HERE's record (17.2's names: 8 cells, as a node's,
 so no text's wrap or `--check`'s width moves). STN's `st_tpl`
 (`rrmsn.Run.place_of`) is the rule for `board N` (step 1 as the accept
 will place it: 24.4.4's `ms_res`, a `giver dock` the giver's station, a
-SITE none - `Run.offer_place`), `mission N`, `mstep S` and a step's own
+SITE the anchor its site will get - `Run.offer_place`), `mission N`, `mstep S` and a step's own
 talk (the entry's: `st_tmpl`, `Run.entry_place`). The offer and the log
 cannot disagree: STN's placement RESOLVES a step on HERE's node at once
 (24.4.4) with the same bits the offer was named with, so the board's
@@ -31154,11 +31367,22 @@ bodies and the seed. So a site's talk says NEAR `{PLACE}`, never AT
 (`rrmsn.check_mission`'s `_site_near` refuses `AT {PLACE}` in a talk that
 places a SITE step - the offer for step 1, a talk with its `mstep S`),
 the map shows the site's own name (`BEACON`, 24.4.5) beside that body,
-and the log names the site. On the board (`board N`, before the accept) a
-SITE step 1 still names its node: no record exists to take a seed from.
+and the log names the site. **On the board too** (`board N`, before the
+accept; the owner, 2026-12-12: *"fixable, we'd just find the spot ahead of
+time"*): no record exists yet, but nothing the anchor needs waits for one -
+the seed is `msite_seed`'s over the node, step 1 and the SLOT the accept
+will take (the lowest free of 0-5, `ms_free`; 6 when the log is full, which
+`canmsn` greys), `MS_MODEL` its low byte, and the anchor is a function of
+HERE's bodies and that seed alone, never of WHICH run-time record the site
+takes. So `st_tbrd` computes the seed `ms_snew` will write and asks
+`ms_sanc` for its anchor (`rrmsn.Run.offer_place`), and the offer names
+the same body the accepted mission then does: STN +23 bytes (49,531 ->
+49,554), no layout, record or `RR_ABI` move.
 `t_regulus_msnmod`'s `insystem` holds STN to the model over real systems
-and random bits (red: `st_tpl` doctored to name the node; `st_tmpl`'s SITE
-arm doctored to name it).
+and random bits, and a SITE's offered `{PLACE}` to its taken one (red:
+`st_tpl` doctored to name the node; `st_tmpl`'s SITE arm doctored to name
+it; `st_tbrd`'s `call ms_sanc` doctored to none - the board names the node
+again and the offer and the log differ).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 
@@ -31192,7 +31416,7 @@ its)*:
 | row | text |
 |---|---|
 | 0 | `MISSIONS n/6   DONE d` (`RRRN_MDONE`) |
-| 1 | blank |
+| 1 | the END MISSION's `> VERB PREP PLACE` row alone (slot 6, 25.4; 24.13.2), blank without one |
 | 2 + 3k | the NAME (24.2.2) left, the giver's faction word (`nv_fname`; `-` none) flush right |
 | 3 + 3k | `> VERB PREP PLACE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`), its preposition and the place (24.13.1); flush right `HERE`, `1 JUMP` or `n JUMPS` |
 | 4 + 3k | two spaces and at most two of `STAY IN SYSTEM` (HOT), `CARGO ABOARD`, `STEP k OF n`, `EXPIRES IN n`; flush right `n CR` (`ML_PAY`) |
@@ -31304,11 +31528,24 @@ BAND, read straight from `RRRN_STAND` (`ms_stand`'s read). The bands
 
 A HOT band is a hot span of `nv_lrow` (as STAY IN SYSTEM: reversed on a
 1bpp card). The strip is put when the page opens (and again after Y), never
-on Up/Down. It needs a blank row between the last entry and itself: with
-six entries a 25-row screen is title, blank, 18, blank, strip 21..23, keys
-24; with SEVEN (the player's six and the END MISSION's slot 6, 25.4) a
-25-row screen has no room and leaves the strip out (Hercules' 43 rows
-always have it).
+on Up/Down. It needs a blank row between the last entry and itself, and it
+**always has one** (the owner, 2026-12-12: the END MISSION is always in the
+log, so the page always had SEVEN entries and a 25-row screen dropped the
+strip): the END MISSION's entry (slot 6, 25.4 - never abandoned, its name
+the run's goal) is its `> VERB PREP PLACE` row ALONE - the place and the
+jumps to it, the one thing it changes - at row 1, the title's blank, and
+the player's six keep rows 2 + 3k. So a full log on a 25-row screen is
+title 0, the END MISSION 1, the six 2..19, blank 20, strip 21..23, keys 24
+- on every adapter, Hercules' 43 rows the same with more blank. It is still
+an entry: last in `nv_lslot` and the Up/Down order (Up from the first
+entry, or Down from the last, selects it: row 1 inverse), Enter takes it to
+its map, Del refuses it. With no player's mission `NO MISSIONS` is on row 2
+(`nv_lpn` 0), the END MISSION's on row 1 above it. SCR +8 bytes (30,295 ->
+30,303: `nv_lent`'s slot-6 test and its two skipped rows +20, the strip's
+fit test gone -12); no bss (the END MISSION's `nv_lr` is 0, which no other
+entry's is); `RR_ABI` unchanged. `regulus-mission-log`'s step 7 reads a
+full log back on all three adapters (red: the END MISSION three rows again
+puts 20..22 over the strip).
 
 **Cost (SCR, measured against 12f947c81)**: +629 bytes of image and 2 of
 bss - the strip 170 (with `NO MISSIONS`' re-route), `nv_lrow`'s runs +89,

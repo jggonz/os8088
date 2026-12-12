@@ -384,7 +384,7 @@ def prove_mask(cls, cells, adapter):
 #   class: (CENTRE lattice, the two cells (col, row))
 PANNIER = {
     "WREN": ((4, 2), ((3, 0), (3, 1))), "KITE": ((4, 2), ((2, 0), (1, 1))), "CORSAIR": ((4, 2), ((2, 0), (2, 1))),
-    "MASTIFF": ((4, 2), ((3, 0), (3, 1))), "PILGRIM": None, "ATLAS": None,
+    "MASTIFF": ((4, 2), ((3, 0), (3, 1))), "PILGRIM": ((6, 3), ((5, 0), (5, 2))), "ATLAS": None,
     "LANTERN": ((4, 2), ((2, 0), (2, 1))), "MAGPIE": ((5, 3), ((4, 0), (4, 1))),
 }
 PANNIER_N = 2
@@ -394,9 +394,13 @@ PANNIER_N = 2
 # on Hercules) - a side pack slung against the hull, its corner over the
 # outline by a quarter - and the owner wants the starter to take a PANNIER.
 # The class's OWN cells keep COVER_PICK (0.86 and better at that placement).
-# PILGRIM and ATLAS have no exception: the ATLAS refuses (the owner), and the
-# PILGRIM's best pair is far outside its hull.
-PANNIER_COVER = {"WREN": 0.75}
+# The PILGRIM's (the owner, 2026-12-12: "a display, not a physics model"): its
+# one free pair inside its own 6x3 grid, cells 5 and 21 - the corners its
+# hull leaves empty - is 0.2 inside on CGA and planar16 and 0.39 on Hercules,
+# and a 7th column does not fit its area; the owner allows the two cells
+# OUTSIDE the hull, so they take any cover (0: a pack strapped on outside).
+# The ATLAS has none: it refuses (the owner).
+PANNIER_COVER = {"WREN": 0.75, "PILGRIM": 0.0}
 
 
 _LAY = {}
@@ -423,14 +427,15 @@ def pannier_cover(cls, cells, centre, extra, adapter):
     if any(c not in g for c in list(cells) + list(extra)):
         return None
     if min(coverage(mr, g[c]) for c in cells) < COVER_PICK:
-        return 0.0                          # the class's own cells keep the rule
+        return -1.0                         # the class's own cells keep the rule
     return min(coverage(mr, g[c]) for c in list(cells) + list(extra))
 
 
 def pannier_search(cls, cells):
     """-> (CENTRE, the two cells) or None: PANNIER's rule above, searched."""
     import itertools
-    for area_ in range(cls[2][0] * cls[2][1] + 1, 33):
+    for area_ in range(cls[2][0] * cls[2][1], 33):     # (its own grid first: the
+        #                                                    PILGRIM's has two free)
         best = None
         for C in range(cls[2][0], 9):
             for R in range(cls[2][1], 5):
@@ -756,14 +761,20 @@ def selfcheck():
         fails.append("red arm: a PANNIER cell off the KITE's hull was not refused")
     # red arm: the WREN's PANNIER stands on its exception alone - at
     # COVER_PICK the search refuses it, as it did before the exception
-    if set(PANNIER_COVER) != {"WREN"}:
-        fails.append("PANNIER_COVER is the WREN's exception alone: %s" % sorted(PANNIER_COVER))
-    saved = PANNIER_COVER.pop("WREN")
-    try:
-        if pannier_search(ALL_CLASSES[0], pick_mask(ALL_CLASSES[0])[0]) is not None:
-            fails.append("red arm: the WREN's PANNIER fits without its exception")
-    finally:
-        PANNIER_COVER["WREN"] = saved
+    # (and the PILGRIM's, 2026-12-12: the owner's "outside the hull")
+    if set(PANNIER_COVER) != {"WREN", "PILGRIM"}:
+        fails.append("PANNIER_COVER is the WREN's and the PILGRIM's exceptions alone: %s"
+                     % sorted(PANNIER_COVER))
+    for ci, ex in ((0, "WREN"), (4, "PILGRIM")):
+        saved = PANNIER_COVER.pop(ex)
+        try:
+            if pannier_search(ALL_CLASSES[ci], pick_mask(ALL_CLASSES[ci])[0]) is not None:
+                fails.append("red arm: the %s's PANNIER fits without its exception" % ex)
+        finally:
+            PANNIER_COVER[ex] = saved
+    if [c[0] for c in ALL_CLASSES if PANNIER[c[0]] is None] != ["ATLAS"]:
+        fails.append("the classes refusing a PANNIER: %s (want the ATLAS alone)"
+                     % [c[0] for c in ALL_CLASSES if PANNIER[c[0]] is None])
     # red arm: a cell far outside the hull must be refused
     full = [(i, j) for j in range(4) for i in range(7)]
     if prove_mask(("KITE", "raider", (7, 4), 28, ""), full, "cga") is not None:

@@ -631,6 +631,9 @@ BACK_P = 16                     # of 256: a backward target, when one exists
 BACK_MULT = 2                   # ...and its pay
 MOVE_MAX = 3                    # (24.4.1.2, 2026-12-11) a MOVE's candidate: at most
                                 # this many lanes from its origin, and never REGULUS
+BACK_MAX = 1                    # (24.4.1.3, the owner 2026-12-12) a BACKWARD
+                                # candidate: at most this much deeper than its
+                                # origin - one lane back, never a system mined out
 PAY_R = 28                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7
 
 
@@ -773,7 +776,9 @@ def place(g, where, origin, giver, gfac, h, d, d2):
     # only systems a route check_mission passes can have been in. NEVER
     # REGULUS, NEVER FAR (24.4.1.2): REGULUS is the END MISSION's (`goal`,
     # 25.4) and a move goes at most MOVE_MAX lanes
-    cand = [i for i in cand if i != giver and i != g['regulus'] and dist[i] <= MOVE_MAX]
+    # ONE LANE BACK (24.4.1.3): never deeper than the origin + BACK_MAX
+    cand = [i for i in cand if i != giver and i != g['regulus'] and dist[i] <= MOVE_MAX
+            and dep[i] <= dep[origin] + BACK_MAX]
     if not cand:
         return None
     back = [i for i in cand if dep[i] > dep[origin]]
@@ -787,7 +792,22 @@ def place(g, where, origin, giver, gfac, h, d, d2):
 RESOLVE_TIERS = ((True, True), (False, True), (True, False), (False, False))
 
 
-def resolve(ordinal, places, classes, vis):
+def taken(m, node, skip=None):
+    """(24.4.4.1, 2026-12-12) THE TARGETS TAKEN on `node`: a bit a POI (0-15)
+    that a live log entry other than slot `skip` holds as its RESOLVED step's
+    place (RES, not a SITE's record; a DOCK's 0FFh no POI) - STN's ms_tkn,
+    NAV's ne_tkn"""
+    t = 0
+    for k in range(LOG_N):
+        b = k * ML_SIZE
+        if k == skip or not active(m, k) or m[b + ML_TNODE] != node:
+            continue
+        if m[b + ML_STATE] & (MLS_RES | MLS_SITE) == MLS_RES and m[b + ML_TPOI] < 16:
+            t |= 1 << m[b + ML_TPOI]
+    return t
+
+
+def resolve(ordinal, places, classes, vis, tkn=0):
     """(24.4.4, 2026-12-11) A STEP'S PLACE RESOLVED - NAV's ne_mres: the
     ordinal mod the system's POIs of the FIRST TIER that has any - of the
     step's classes (`places`, a mask over place classes) and unvisited (bit
@@ -797,11 +817,16 @@ def resolve(ordinal, places, classes, vis):
     only for a system of no POI (none is made: every system has its star),
     so a step never strands - the owner's EXIT INTERVIEW, whose ISKRA waited
     at ANY planet, comet or nebula of a system he had flown all of"""
-    for unv, cls in RESOLVE_TIERS:
-        c = [i for i, k in enumerate(classes)
-             if (not unv or i >= 16 or not vis >> i & 1) and (not cls or places >> k & 1)]
-        if c:
-            return c[ordinal % len(c)]
+    # (24.4.4.1, 2026-12-12: "two in-system missions ... both targeting the
+    # same POI") each tier first WITHOUT the POIs another live entry targets
+    # (tkn, taken()), then all four tiers again with them
+    for avoid in (True, False):
+        for unv, cls in RESOLVE_TIERS:
+            c = [i for i, k in enumerate(classes)
+                 if (not unv or i >= 16 or not vis >> i & 1) and (not cls or places >> k & 1)
+                 and (not avoid or i >= 16 or not tkn >> i & 1)]
+            if c:
+                return c[ordinal % len(c)]
     return None
 
 
@@ -888,6 +913,10 @@ class Run:
         # (ms_res) against HERE's record and these bits
         self.vis = 0
         self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
+        # (24.9.1, 2026-12-12: NO FARMING) THE BOARD TAKEN - RRRN_BTAKE, the
+        # RUN block's word: RRRN_JUMPS + 1 when a board offer was taken, 0
+        # none; while it is JUMPS + 1 the boards offer nothing
+        self.btake = 0
         self.lost = False               # the segment's recording LOST (a POI spent)
 
     # -- the pool
@@ -949,13 +978,22 @@ class Run:
         self._put_step(k, 1, s1, o['tnode'], o['ord'], node)
         return k
 
-    def here_poi(self, tnode, ordinal, st):
+    def here_poi(self, tnode, ordinal, st, skip=None):
         """(24.4.4, 24.9) STN's ms_res: a step on HERE's node resolved NOW by
-        the tiers (resolve) over HERE's record and its bits -> the POI; None
-        for another node, no record, or a system of no POI"""
+        the tiers (resolve) over HERE's record and its bits, the targets the
+        OTHER entries hold avoided first (24.4.4.1; skip: the slot being put)
+        -> the POI; None for another node, no record, or a system of no POI"""
         if self.rec is None or tnode != self.here:
             return None
-        return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis)
+        return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis,
+                       taken(self.m, tnode, skip))
+
+    def here_full(self, tnode):
+        """(24.4.5, 2026-12-12: THE AUDIT TRAIL) a SITE step on HERE's node
+        whose record has no room for one more POI (rrnav.MAX_POI): no site
+        is made - its POI could never be appended - but a plain ORDINAL,
+        resolved by 24.4.4's tiers (STN's ms_put, st_tbrd)"""
+        return self.rec is not None and tnode == self.here and self.rec[3] >= _N().MAX_POI
 
     def place_of(self, tnode, tpoi, state):
         """(24.9, 24.11) {PLACE}: a step on HERE's node RESOLVED to one of
@@ -981,13 +1019,23 @@ class Run:
     def offer_place(self, o, gpoi):
         """{PLACE} of an offer not yet taken (`board N`, STN's st_tbrd): its
         step 1 placed as acceptance will place it - a DOCK the giver's station
-        (`giver dock`, gpoi) or none, a SITE none (its record is not made yet),
-        any other resolved now"""
+        (`giver dock`, gpoi) or none; a SITE (2026-12-12, the owner: "we'd
+        just find the spot ahead of time") the ANCHOR the site WILL get: its
+        seed is msite_seed's over the node, step 1 and the slot the accept
+        will take (the lowest free; 6 when the log is full, as ms_free leaves
+        AL - canmsn greys that offer), and the anchor a function of HERE's
+        bodies and that seed alone (rrsite.anchor_of), never of the record's
+        index; any other resolved now"""
         st = self.step(o['hdr'], 1)
         if st['kind'] == MS_DOCK:
             p = gpoi if (st['where'] >> 5) == W_GIVER and st['where'] & 1 else 0xFF
-        elif st['mflags'] & MF_SITE:
+        elif st['mflags'] & MF_SITE and not self.here_full(o['tnode']):
             p = None
+            if self.rec is not None and o['tnode'] == self.here:
+                k = free_slot(self.m)
+                S = rrsite()
+                p = S.anchor_of(self.rec, S.K_MSN, msite_seed(
+                    self.gseed, o['tnode'], 1, PLAYER_N if k is None else k, st['model']))
         else:
             p = self.here_poi(o['tnode'], o['ord'], st)
         return self.place_of(o['tnode'], 0xFF if p is None else p, MLS_RES)
@@ -998,8 +1046,9 @@ class Run:
         h = self.header(self.m[b + ML_HDR])
         state = s
         tpoi = ordinal
-        if st['mflags'] & MF_SITE:          # (24.4.5) A MISSION SITE: a run-time
-            r = self.site_make(k, s, st, tnode)     # site record, the place;
+        if st['mflags'] & MF_SITE and not self.here_full(tnode):
+            r = self.site_make(k, s, st, tnode)     # (24.4.5) A MISSION SITE: a run-time
+            #                                         site record, the place;
             if r is not None:               # none free: the ordinal, as any step
                 state |= MLS_SITE | MLS_RES
                 tpoi = r
@@ -1014,7 +1063,7 @@ class Run:
             if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
                 tpoi = self.m[b + ML_GPOI]  # ...or the giver's own
         if res and not state & MLS_RES:     # (24.4.4, 2026-12-11) HERE's: resolved
-            p = self.here_poi(tnode, tpoi, st)  # NOW (STN's ms_res; NAV's own
+            p = self.here_poi(tnode, tpoi, st, k)   # NOW (STN's ms_res; NAV's own
             if p is not None:               # placement, res False, leaves it to
                 tpoi, state = p, state | MLS_RES    # ne_mhere)
         self.m[b + ML_STATE] = state
@@ -1128,6 +1177,7 @@ class Run:
             c['board'] = self.board(c['here'], c.get('poi', 0), c.get('sfac', 0),
                                     c.get('dry', False), c.get('jumps', 0))
             c['board_rows'] = [board_row(self, o) for o in c['board']]
+            c['board_dest'] = [board_dest(self, o, c['here']) for o in c['board']]
         return c['board']
 
     def cond(self, c, name, vals):
@@ -1168,6 +1218,8 @@ class Run:
         elif name == 'mission':
             o = self._resolve(c, vals[0])
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
+            if vals[0] == 0:                # (24.9.1) a BOARD offer taken: this
+                self.btake = (c.get('jumps', 0) + 1) & 0xFFFF   # visit's boards spent
             c['stepped'] = True             # (a mission begun: not a step's end)
             c['v'] = [o['pay'], o['v1']]
             c['place'] = self.entry_place(self.talk_slot)
@@ -1269,7 +1321,10 @@ class Run:
         return not self.in_log(pi)
 
     def board(self, node, poi, sfac, dry, jumps):
-        """-> up to 3 offers (dict as offer(), 'row')"""
+        """-> up to 3 offers (dict as offer(), 'row'); none while a board
+        offer taken this visit (24.9.1: btake JUMPS + 1) - NO FARMING"""
+        if self.btake == (jumps + 1) & 0xFFFF:
+            return []
         tier = self.g['nodes'][node]['tier']
         cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)][:BOARD_ELIG]
         ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]
@@ -1295,6 +1350,19 @@ class Run:
                 o['row'] = r
                 out.append(o)
         return out
+
+
+def board_dest(run, o, here):
+    """(24.9.2, 2026-12-12: "tell us what system ... BEFORE we accept it")
+    where an offer's step 1 goes, {Dn}: `IN THIS SYSTEM` on HERE's node,
+    else the system's name, `, ` and its jumps from HERE (`1 JUMP`, `n
+    JUMPS`; a move is at most MOVE_MAX lanes, so one digit)"""
+    t = o['tnode']
+    if t == here:
+        return 'IN THIS SYSTEM'
+    d = hops(run.g, here)[t]
+    assert 1 <= d <= 9
+    return '%s, %d JUMP%s' % (run.g['nodes'][t]['name'], d, '' if d == 1 else 'S')
 
 
 def board_row(run, o):
@@ -1364,7 +1432,8 @@ def entry_rows(e, name, t, steps, fac, place, known, d):
 
 def log_rows(run, here=None, poi=None):
     """-> each busy slot's rows as SCR's page puts them (entry_rows; the END
-    MISSION's slot 6 last: 25.4, nv_llist). here: HERE's node (run.here by
+    MISSION's slot 6 last: 25.4, nv_llist - the page puts ITS row 2 alone, at
+    screen row 1, 24.13.2: the player's six at 2 + 3k). here: HERE's node (run.here by
     default); poi {slot: the place's name} for an entry whose place is
     known in HERE's system (nv_ltpoi's POI's name)"""
     import rrgal
@@ -1411,6 +1480,8 @@ def emit(out_dir):
          'MS_TRIGM     equ %d' % TRIG_MISSION, 'MS_TRIGS     equ %d' % TRIG_STEP,
          'MS_BACKP     equ %d' % BACK_P, 'MS_BACKM     equ %d' % BACK_MULT,
          'MS_MOVEMAX   equ %d' % MOVE_MAX,
+         'MS_BACKMAX   equ %d' % BACK_MAX,
+         'MS_POIMAX    equ %d' % _N().MAX_POI,
          'MS_PAYR      equ %d' % PAY_R,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,
