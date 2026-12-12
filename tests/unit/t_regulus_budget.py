@@ -442,8 +442,9 @@ HELD2 = {
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
-    "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
-    "rrname.inc": 229,      # rg_name in NAV and SHL
+    # (size pass, cross-module: SHL's SETUP far-calls NAV's rg_name through
+    # the peer row nvx_sname, rrnavx.inc - rrnamet.inc 382 and rrname.inc
+    # 229 -> 0)
     # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
     # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125)
     "rrstnrec.inc": 125,    # sr_find, sr_make: NAV, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
