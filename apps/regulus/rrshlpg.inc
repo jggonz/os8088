@@ -87,14 +87,20 @@ SHC_X       equ 4                   ; dw its first cell
 SHC_S       equ 6                   ; dw its scale
 SHC_G       equ 8                   ; db its band's colour (SHK_BAR's attribute;
                                     ; 0 black)
-SHC_C       equ 9                   ; the characters...
-SHC_A       equ SHC_C + SH_LMAX     ; ...and their attributes
-SHC_SIZE    equ SHC_A + SH_LMAX
+SHC_SIZE    equ 9                   ; (the head; the cells are its BODY:)
+; a row's BODY (15.8.7): the characters, then the attributes - a page's
+; bodies apart from the heads, a NEW RUN page's in NEW RUN's block
+SHB_C       equ 0
+SHB_A       equ SH_LMAX
+SHB_SIZE    equ 2 * SH_LMAX
+SH_NLRES    equ 15                  ; rows of a page that is not FULL (the
+                                    ; title's 15): its bodies SHL's own
 
 %macro SHPAGE 1-2 0                 ; a page: -> its selection's byte, flags
     dw %1
     db %2
  %assign shrows 0
+ %assign shfull (%2) & SHPF_FULL
 %endmacro
 %macro SHROW 9                      ; y, pitch, n, kind, attr, scale, x, item, text
     db %1, %2, %3, %4, %5, %6, %7, %8
@@ -105,6 +111,9 @@ SHC_SIZE    equ SHC_A + SH_LMAX
     db SH_NO
  %if shrows > SH_NLINE
   %error "a page of more rows than the cache (SH_NLINE)"
+ %endif
+ %if shfull == 0 && shrows > SH_NLRES
+  %error "a page not FULL of more rows than SHL's bodies (SH_NLRES)"
  %endif
 %endmacro
 
@@ -172,7 +181,13 @@ sh_pdraw:
     mov si, [sh_page]
     lodsw
     mov [sh_psel], ax
-    inc si                          ; (the flags)
+    lodsb                           ; (the flags: a FULL page's bodies are
+    mov dx, sh_cbod                 ; in NEW RUN's block, 15.8.7)
+    test al, SHPF_FULL
+    jz .b
+    mov dx, sh_ncbod
+.b:
+    mov [sh_cb], dx
     mov bx, sh_cache
 .l:
     cmp byte [si + SHR_Y], SH_NO
@@ -198,6 +213,7 @@ sh_pdraw:
     pop si
     add si, SHR_SIZE
     add bx, SHC_SIZE
+    add word [sh_cb], SHB_SIZE
     jmp short .l
 .x:
     ret
@@ -559,13 +575,14 @@ sh_line:
     mov dx, ax
     mov cx, ax
     mov si, sh_lc
-    lea di, [bx + SHC_C]
+    mov di, [sh_cb]
     cld
     repe cmpsb
     jne .runs
     mov cx, dx
     mov si, sh_la
-    lea di, [bx + SHC_A]
+    mov di, [sh_cb]
+    add di, SHB_A
     repe cmpsb
     jne .runs
     ret
@@ -620,7 +637,7 @@ sh_line:
     add ax, [sh_cells]
     mov [sh_mmr], ax
 .r0:
-    mov bx, [sh_ce]
+    mov bx, [sh_cb]
     xor cx, cx                      ; CX = the glyph
 .scan:
     cmp cl, [sh_ln]
@@ -631,10 +648,10 @@ sh_line:
     jnz .skip
     cmp byte [sh_lall], 0
     jne .start
-    cmp al, [bx + SHC_A + si]
+    cmp al, [bx + SHB_A + si]
     jne .start
     mov ah, [sh_lc + si]
-    cmp ah, [bx + SHC_C + si]
+    cmp ah, [bx + SHB_C + si]
     jne .start
 .same:
     inc cx
@@ -690,10 +707,10 @@ sh_line:
     jne .ma                         ; (another attribute: another run - or
     cmp byte [sh_lall], 0           ; several colours, below)
     jne .ext
-    cmp al, [bx + SHC_A + si]
+    cmp al, [bx + SHB_A + si]
     jne .ext
     mov ah, [sh_lc + si]
-    cmp ah, [bx + SHC_C + si]
+    cmp ah, [bx + SHB_C + si]
     jne .ext
 .ma:                                ; (15.9.7) A RUN OF SEVERAL COLOURS
     cmp cl, [sh_ln]                 ; (sh_mrun) when the next cell is a
@@ -704,11 +721,11 @@ sh_line:
     je .run                         ; alone: sh_run0 is the cheaper there,
     cmp byte [sh_lall], 0           ; measured - 15.9.7)
     jne .m1
-    cmp ah, [bx + SHC_A + si]
+    cmp ah, [bx + SHB_A + si]
     jne .m1
     push ax
     mov ah, [sh_lc + si]
-    cmp ah, [bx + SHC_C + si]
+    cmp ah, [bx + SHB_C + si]
     pop ax
     je .run                         ; (an unchanged cell ended it)
 .m1:
@@ -743,10 +760,10 @@ sh_line:
     jnc .mr
     cmp byte [sh_lall], 0
     jne .mx
-    cmp al, [bx + SHC_A + si]
+    cmp al, [bx + SHB_A + si]
     jne .mx
     mov ah, [sh_lc + si]
-    cmp ah, [bx + SHC_C + si]
+    cmp ah, [bx + SHB_C + si]
     jne .mx
 .mr:
     mov al, SHA_SKIP                ; (sh_run: each cell's attribute its own)
@@ -784,7 +801,7 @@ sh_line:
     mov [sh_wml], ax
     mov [sh_wmr], ax
     pop cx
-    mov bx, [sh_ce]
+    mov bx, [sh_cb]
     jmp .scan
 .done:                              ; the cache is the line now
     cmp byte [sh_lgrid], 0          ; (FRESH: a margin no run took, filled)
@@ -799,6 +816,7 @@ sh_line:
     call .mf
     pop bx
 .dn:
+    mov bx, [sh_ce]
     mov al, [sh_ln]
     mov [bx + SHC_N], al
     mov byte [bx + SHC_V], 1
@@ -811,16 +829,11 @@ sh_line:
     push ds
     pop es
     cld
-    mov al, [sh_ln]
-    xor ah, ah
-    mov dx, ax
-    lea di, [bx + SHC_C]
+    mov cl, [sh_ln]                 ; (the characters, then the attributes:
+    xor ch, ch                      ; past the first n, what the line's
+    add cx, SHB_A                   ; buffer holds - never compared)
+    mov di, [sh_cb]
     mov si, sh_lc
-    mov cx, dx
-    rep movsb
-    lea di, [bx + SHC_A]
-    mov si, sh_la
-    mov cx, dx
     rep movsb
     ret
 .mf:                                ; BX cells from DX, the row's height: black

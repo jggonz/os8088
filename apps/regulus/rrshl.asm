@@ -4917,6 +4917,8 @@ SV sh_nmsg, 2                       ; ...a message on the foot bar, or 0
 SV sh_nrt, SHN_TMAX + 1             ; ...the entry's title,
 SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
+SV sh_ncbod, SH_NLINE * SHB_SIZE    ; ...THE PAGE'S BODIES (15.8.7): a NEW RUN
+                                    ; page's rows, read only while one is up
 %if SB > SH_SBUF_END
  %error "NEW RUN's block passes the black box's buffer (15.4.1)"
 %endif
@@ -4958,7 +4960,10 @@ SV sh_lc, SH_LMAX * 2               ; the line's characters, then attributes
 SV sh_padb, SH_LMAX * 2             ; (15.8.6) a padded row's paper: spaces, then
                                     ; the run's attributes
 sh_la       equ sh_lc + SH_LMAX
-SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
+SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row: its
+                                    ; head, then (15.8.7) its cells' BODY -
+SV sh_cbod, SH_NLRES * SHB_SIZE     ; a page's own; a FULL page's sh_ncbod
+SV sh_cb, 2                         ; ...the row's body (sh_pdraw, sh_line)
 SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
 SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
 SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour

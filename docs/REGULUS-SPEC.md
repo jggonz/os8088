@@ -11258,6 +11258,27 @@ on Hercules it is padded like the rest. RRSHL +127 bytes of image (the
 pad in `sh_run`, `sh_lrow`'s default, the two layout fields) and +128 of
 bss (`sh_padb`, the paper's line); `tools/rrtitle.py` draws the same (`PAD9`, `render_page`).
 
+#### 15.8.7 The row cache's BODIES: a NEW RUN page's in NEW RUN's block (the size pass, 2026-12-12)
+
+The row cache (`sh_cache`) was 26 rows of 137 bytes - a row's HEAD (glyphs,
+drawn, place, scale, band: 9 bytes) and its BODY (the characters and the
+attributes, `SH_LMAX` each) - sized for NEW RUN's page (24 grid rows, its
+heading, its foot bar), though every other page has at most 15 rows (the
+title's; `SH_NLRES`, checked by `SHEND`). Now the heads stay together, all
+26, in SHL's bss (`sh_pgone`, `sh_pplace` and `sh_band` read heads only),
+and the bodies are apart: a page's own 15 in `sh_cbod`, a FULL page's (NEW
+RUN's: `SHPF_FULL`) 26 at the end of NEW RUN's block over the black box's
+buffer (`sh_ncbod`, 15.4.1). `sh_pdraw` picks the bodies by the page's flag
+and walks them beside the heads (`sh_cb`, which `sh_line` and `sh_nedge`
+read). Sound for 15.4.1's reason: a NEW RUN page's bodies are compared only
+while that page is up (no F9 there, no demo, its open flushes a kept
+write first), and any page's opening marks every row not drawn
+(`sh_pplace`), so a body a save overwrote is never compared. Every pixel
+and every cell drawn is unchanged; `sh_line` now copies the line's buffer
+whole up to the attributes (the characters past the line's length, never
+compared). MEASURED: **SHL bss 13,008 -> 11,602, image 29,803 -> 29,812;
+need 42,811 -> 41,414; slot M1 42 -> 41 KB; the launch claim 430 -> 429 KB.**
+
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
 **Why.** The owner, of the front screen on VGA: *"we can use a color for
