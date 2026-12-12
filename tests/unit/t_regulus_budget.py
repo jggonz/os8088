@@ -1052,11 +1052,13 @@ def main():
     # SECTION A IS ANY SIZE (7.6.9): padded past 64KB it passes, its reads
     # counted; padded past the block's room for a base's scratch, refused
     import rrgroup
+    import rrtext
     gk = rrgroup.equs()
     bases = [os.path.join(d, n) for n in ("rrvid.bin", "rr3dh.bin")]
     datas = [os.path.join(rrgen, n) for n in ("rrtext.bin", "rrart.bin",
                                               "rrprops.bin")] + \
-        [os.path.join(rrgen, "rrtops%d.bin" % i) for i in range(1, 8)]
+        [os.path.join(rrgen, "rrtops%d.bin" % i) for i in sorted(
+            t for t, _k in rrtext.TOPICS.values())]    # (RREV_DATA's topics)
     emods = [os.path.join(d, n + ".bin") for n in (
         "rrflt", "rrnav", "rrscr", "rrshl", "rrstn", "rrsnd")]
     lyp = os.path.join(rrgen, "rrlayout.inc")

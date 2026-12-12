@@ -33,7 +33,8 @@ run's odd first byte alone, then words, each byte mod 256):
     the base are each refused (here and by `rrdelta.py --check`);
     tools/rrbudget.py refuses a doctored delta and a delta whose base is
     another slot's; and the guest door refuses an everything part whose
-    IMAGE stream length lost its high byte.
+    IMAGE stream length lost its high byte, and a padded one rebuilt a
+    topic short of the spine's RREV_N.
 """
 import os
 import struct
@@ -141,7 +142,7 @@ class Door(object):
     carve laid from paragraph `carve` (rr_srow, rr_slotkb), THE ADAPTER'S
     BLOCK above it cut per machine as rr_bcut cuts it (rr_btab)."""
 
-    def __init__(self, d, raw, spine, S, carve, pad=0):
+    def __init__(self, d, raw, spine, S, carve, pad=0, drop=0):
         from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
         import os88lz
         import os88pkg
@@ -164,7 +165,7 @@ class Door(object):
         self.alen = S["RREV_ALEN"]
         self.fil = fil = bytearray(raw) + bytes(0x40000)
         if pad:
-            every, ioff = self.rebuild(pad)
+            every, ioff = self.rebuild(pad, drop)
             # section A's length, assembled in: the spine's two immediates
             # and rr_gbar's (7.6.10) - A's length and THE IMAGE's offset
             for lab, want in (("rr_glen2", 2), ("rr_goff", 1)):
@@ -209,8 +210,8 @@ class Door(object):
                     segd[s2] = p
             p += kb[first] * 64 if first < nslot else (
                 0x1000 if first - nslot == K["RRSEG_MODELS"] else 0x200)
-        self.ablk = p                   # THE ADAPTER'S BLOCK, 108KB
-        p += 108 * 64
+        self.ablk = p                   # THE ADAPTER'S BLOCK, as rrbudget
+        p += S["RR_BLK_KB"] * 64        # sized it (rrlayout.inc's RR_BLK_KB)
         for i in range(nseg):
             if segd[nslot + i] == 0 and i not in (K["RRSEG_TABLES"],
                                                   K["RRSEG_COMPOSE"]):
@@ -229,14 +230,20 @@ class Door(object):
         mu.mem_write(GG_KSEG * 16 + 0x22C, b"\x90")
         self.hooks()
 
-    def rebuild(self, pad):
+    def rebuild(self, pad, drop=0):
         """THE EVERYTHING PART again, section A padded `pad` bytes (rrgroup.py
-        every --pad-to, make RRGPAD)"""
+        every --pad-to, make RRGPAD) - its members the Makefile's RREV_DATA:
+        every topic rrtext.py stores (its TOPICS, by id), never a count
+        written here, which went stale when the SIDE topic made it seven.
+        `drop` leaves that many topics off the end (the red arm)"""
         import rrgroup
+        import rrtext
         d, gen = self.d, os.path.join(self.d, "rrgen")
+        tids = sorted(t for t, _k in rrtext.TOPICS.values())
         datas = [os.path.join(gen, n) for n in (
             "rrtext.bin", "rrart.bin", "rrprops.bin")] + [
-            os.path.join(gen, "rrtops%d.bin" % i) for i in range(1, 7)]
+            os.path.join(gen, "rrtops%d.bin" % i)
+            for i in tids[:len(tids) - drop]]
         return rrgroup.build_every(
             [os.path.join(d, b + ".bin") for b in EV_BASES], datas,
             [os.path.join(d, m + ".bin") for m in EV_MODS], rrgroup.equs(),
@@ -698,6 +705,15 @@ def main():
            "re-cut and the composer alone read whole sectors and leave every "
            "member its bytes, resident" % (
                carve, ", section A PADDED by %d" % pad if pad else ""))
+    # red: the padded part rebuilt one topic short - section A's table no
+    # longer has the RREV_N members the spine was assembled for, and the
+    # guest refuses it (what this row's own stale topic count did to it)
+    g = Door(d, raw, spine, S, 0x1600, 70000, drop=1)
+    g.cut(rrbudget.MACHINES[0][0])
+    res, _rd = g.call("rr_gread")
+    check(res is not None and res[0] and res[1] == K["RRE_STREAM"],
+          "rr_gread refuses a padded everything part one topic short of "
+          "the spine's RREV_N (%s)" % (res,))
     # red: THE IMAGE's stream length robbed of its bits 16-23 - the guest's
     # read and expansion use them, so the door is refused
     g = Door(d, raw, spine, S, 0x1600)
