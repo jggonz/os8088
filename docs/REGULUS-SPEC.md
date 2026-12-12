@@ -34796,11 +34796,12 @@ the tip) and the smuggling missions.
 **Not built**: the swap talk's room counting the cells its own `take`/`need`
 frees (20.13.1's known gap; skipped - goods stack, so it rarely bites).
 
-**Bytes** (the merged tree): STN 58,662 -> 59,372 (+710; slot M4 58 KB
-unchanged, the 64KB segment WATCHED at 58.0 KB); SCR 33,070 -> 33,351 (+281:
-the engine's key path, the LAW word, less the old draw-priced market);
-the topic store 16,192 -> 16,352 (PARFED, the STASH; under its 16 KB);
-the launch claim 416 -> 417 KB of 454 with the spine.
+**Bytes** (merged with the size pass's RR_ABI 172): STN 58,205 -> 58,915
+(+710; slot M4 57 -> 58 KB, the 64KB segment WATCHED at 57.5 KB); SCR
++281 to 33,355 (the engine's key path, the LAW word, less the old
+draw-priced market); the topic store 16,192 -> 16,352 (PARFED, the STASH;
+under its 16 KB); the launch claim 419 KB of 454 with the spine (35 KB of
+headroom); THE RUN'S RAM 65,519 on every machine (the size pass's).
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

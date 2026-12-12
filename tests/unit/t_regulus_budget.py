@@ -388,7 +388,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -414,7 +414,10 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
                      "58,662); 58 -> 57 KB at the size pass's cross-module "
                      "rows (REGULUS-SPEC 17.21.3: NAV's and SCR's copies "
-                     "far-called - 58,662 -> 58,205)")}
+                     "far-called - 58,662 -> 58,205); 57 -> 58 KB at RR_ABI 173 "
+                     "(C1 finished, C2 begun, REGULUS-SPEC 28.16: the hidden "
+                     "cell's frame and words, B's hint, SELL's phrases, the "
+                     "contraband panel line - 58,205 -> 58,915)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
