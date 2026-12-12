@@ -129,15 +129,18 @@ LIVE_MAX = 128                  # SCR's nv_lvb: the live fields' bytes at most
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
-MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 58) less the loader's room (rr_artld;
-                        # regulus.asm RR_TEXT_MAX); the console form's
-                        # save-under lies above it (rrnavp.inc NVP_SAVE), and
-                        # NAV's expansion buffer (18.9) in the loader's room's
-                        # last 192 bytes, free once the door has read the part
-EXPBUF = 7168 - 192     # MODELS: where a generated POI's entry is expanded
+MAXSIZE = 3840          # MODELS' first bytes, the TEXT's: SIZED TO WHAT IT HOLDS
+                        # (REGULUS-SPEC 11.6.4, 2.5; the size pass: 5,632 until,
+                        # 1,792 of them never written). Everything above is laid
+                        # from it - the ship scan's copy, NAV's expansion buffer,
+                        # the topic window and NAV's save-under (rrnavp.inc
+                        # NVP_SAVE: RRT_SHIPBUF + 1536) - so a TEXT that grows
+                        # grows this, and rrabi.inc's RRP_OFF by the same
+                        # (regulus.asm fails the assembly until it does)
 SHIPBUF = MAXSIZE       # MODELS: where a ship's scan is copied out of the
-SHIPROOM = EXPBUF - SHIPBUF     # store (RR_ABI 102, 19.11.3): the loader's
-                                # room up to the expander's buffer
+SHIPROOM = 1344         # store (RR_ABI 102, 19.11.3), up to the expander's buffer
+EXPBUF = SHIPBUF + SHIPROOM     # MODELS: where a generated POI's entry is
+                                # expanded (192 bytes, to NVP_SAVE)
 
 # --- THE TOPICS (REGULUS-SPEC 19.11) ----------------------------------------
 TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
@@ -158,19 +161,32 @@ TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's  
 TALK_TOPICS = ("STORY", "HAILS", "PARLEY", "SIDE")      # the topics whose entries are talks' NODES
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
-TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
+TOPIC_WIN = MAXSIZE + 512   # MODELS: the window's first byte (the console form's
 TOPIC_MAX = 8704        # save-under's region): a topic's bytes at most - the
-TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (14,848: REGULUS-SPEC 11.6.4, RR_ABI
+TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (13,056; 14,848 until the size pass: REGULUS-SPEC 11.6.4, RR_ABI
                         # 120; it was 16,384 less op_into's 1,536 of room, when
                         # a topic was read into the window as a part)
 # THE PACKED STORE (REGULUS-SPEC 19.11.5, RR_ABI 119): every topic is kept in
 # the store as an 'RRZ' record - its 'RRK' bytes LZB-packed - and unpacked
 # into the window at its open; UNPACKED are the topics read BY ENTRY out of
 # the store (RRSV_TENTRY: SHIPS, SCR's scans), kept whole
-UNPACKED = ("SHIPS",)
+UNPACKED = ()           # ("SHIPS" until the size pass: its SCANs are ENTRY_PACKED)
+# THE ENTRY TABLE (19.11.5.2, the size pass): a topic whose KIND is read BY
+# ENTRY (RRSV_TENTRY: SHIPS' SCANs, SCR's scans) keeps that kind out of its
+# window form and stores each such entry PACKED in a table after its record,
+# THE TEXT the dictionary - unpacked into MODELS at RRT_SHIPBUF, the TEXT's
+# end, the one place a caller asks for one
+ENTRY_PACKED = {"SHIPS": "SCAN"}
 RRZ_MAGIC = b"RRZ\x01"
-RRZ_HEAD = 10           # 'RRZ',1, dw record, db codec, db id, dw raw size
-RRZ_LZB = 1             # the codec byte: os88lz's LZB (rr_unlzb, rrunpk.inc)
+RRZ_HEAD = 12           # 'RRZ',1, dw record (its entry table too), db codec, db
+                        # id, dw raw size, dw the stream's bytes (the size pass)
+RRZ_LZB = 2             # the codec byte: os88lz's LZB (rr_unlzb, rrunpk.inc) WITH
+                        # THE TEXT AS ITS DICTIONARY (19.11.5.1, the size pass;
+                        # 1 until, a stream of its own): the window is unpacked
+                        # at RRK_WIN with the TEXT below it in MODELS, so a
+                        # match may reach back into the TEXT - never into the
+                        # bytes between its end and the window (the scan
+                        # buffer's: pack_record proves it, two fillers)
 MAXTITLE, MAXPTEXT = 36, 400
 NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_rows)
 
@@ -530,15 +546,125 @@ def topic_page(name, kind, i, form=0):
     return e["title"], e["sub"], out
 
 
-def pack_record(name, raw=None):
-    """A topic's 'RRZ' record (19.11.5): its 'RRK' bytes LZB-packed"""
+_TEXT = []
+
+
+def text_part():
+    """THE TEXT part's bytes (what the door puts at MODELS' 0)"""
+    if not _TEXT:
+        _TEXT.append(pack(load()))
+    return _TEXT[0]
+
+
+def window_bytes(name):
+    """The topic as rr_tpcopy puts it in the window: its 'RRK' bytes, less an
+    ENTRY_PACKED kind's entries (19.11.5.2)"""
+    if name not in ENTRY_PACKED:
+        return topic_bytes(name)
+    t = load_topic(name)
+    k = TOPICS[name][1].index(ENTRY_PACKED[name]) + 1
+    t["entries"] = [e for e in t["entries"] if e["kind"] != k]
+    return pack_topic(t)
+
+
+def topic_entry_bytes(b, kind, i):
+    """An entry's bytes out of a topic's 'RRK' bytes (to the next row's
+    offset, the last to the topic's size) - what RRSV_TENTRY hands out"""
+    size, n = struct.unpack_from("<HB", b, 4)
+    rows = [struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * k) for k in range(n)]
+    for k, (kd, ii, off) in enumerate(rows):
+        if (kd, ii) == (kind, i):
+            return b[off:rows[k + 1][2] if k + 1 < n else size]
+    return None
+
+
+def shipbuf_prefix(fill=0):
+    """MODELS below RRT_SHIPBUF as RRSV_TENTRY's rr_unlzb finds it: the TEXT,
+    then SHIPBUF - its size bytes nobody may count on"""
+    t = text_part()
+    return t + bytes([fill]) * (SHIPBUF - len(t))
+
+
+def pack_proved(raw, pre):
+    """An LZB stream of RAW with PRE(fill) as its dictionary, proved to read
+    nothing of PRE's filler (three fillers, the same bytes out) - else a
+    stream of its own"""
     import os88lz
-    raw = topic_bytes(name) if raw is None else raw
-    z = os88lz.compress(raw, os88lz.LZB)
-    assert os88lz.decompress(z, os88lz.LZB, len(raw)) == raw
-    size = RRZ_HEAD + len(z)
+    for f in (0x00, 0xFF, 0x2E):
+        z = os88lz.compress(raw, os88lz.LZB, prefix=pre(f))
+        if all(os88lz.decompress(z, os88lz.LZB, len(raw), prefix=pre(g)) == raw
+               for g in (0x00, 0xFF, 0x5A, f)):
+            break
+    else:
+        z = os88lz.compress(raw, os88lz.LZB)
+    assert os88lz.decompress(z, os88lz.LZB, len(raw), prefix=pre(0xA5)) == raw
+    return z
+
+
+def entry_table(name):
+    """An ENTRY_PACKED topic's entry table (19.11.5.2): 'RE', n, 0, dw its
+    bytes; n rows of (db kind, db id, dw the body's offset from the table);
+    each body dw the entry's bytes, then its LZB stream (shipbuf_prefix)"""
+    b = topic_bytes(name)
+    k = TOPICS[name][1].index(ENTRY_PACKED[name]) + 1
+    size, n = struct.unpack_from("<HB", b, 4)
+    ids = [ii for kd, ii, _o in (struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * j)
+                                 for j in range(n)) if kd == k]
+    head = 6 + 4 * len(ids)
+    rows, body = bytearray(), bytearray()
+    for ii in ids:
+        e = topic_entry_bytes(b, k, ii)
+        rows += struct.pack("<BBH", k, ii, head + len(body))
+        body += struct.pack("<H", len(e)) + pack_proved(e, shipbuf_prefix)
+    return b"RE" + bytes([len(ids), 0]) + struct.pack("<H", head + len(body)) + bytes(rows) + bytes(body)
+
+
+def stored_entry(sb, kind, i):
+    """THE REFERENCE RRSV_TENTRY over a store's record: the entry's bytes,
+    or None"""
+    import os88lz
+    if sb[:4] != RRZ_MAGIC:
+        return None
+    t = RRZ_HEAD + struct.unpack_from("<H", sb, 10)[0]
+    if sb[t:t + 2] != b"RE":
+        return None
+    n, size = sb[t + 2], struct.unpack_from("<H", sb, t + 4)[0]
+    for j in range(n):
+        kd, ii, off = struct.unpack_from("<BBH", sb, t + 6 + 4 * j)
+        if (kd, ii) == (kind, i):
+            end = struct.unpack_from("<H", sb, t + 6 + 4 * j + 6)[0] if j + 1 < n else size
+            ln = struct.unpack_from("<H", sb, t + off)[0]
+            return os88lz.decompress(bytes(sb[t + off + 2:t + end]), os88lz.LZB, ln,
+                                     prefix=shipbuf_prefix())
+    return None
+
+
+def window_prefix(fill=0):
+    """MODELS below the topic window as rr_tpcopy's rr_unlzb finds it: the
+    TEXT, then TOPIC_WIN - MAXSIZE bytes nobody may count on (`fill`)"""
+    t = text_part()
+    return t + bytes([fill]) * (TOPIC_WIN - len(t))
+
+
+def pack_record(name, raw=None):
+    """A topic's 'RRZ' record (19.11.5): its 'RRK' bytes LZB-packed, THE
+    TEXT its dictionary (19.11.5.1) - proved to read nothing between the
+    TEXT's end and the window: unpacked over two fillers, both the same"""
+    raw = window_bytes(name) if raw is None else raw
+    z = pack_proved(raw, window_prefix)
+    tab = entry_table(name) if name in ENTRY_PACKED else b""
+    size = RRZ_HEAD + len(z) + len(tab)
     assert size < 0x10000
-    return RRZ_MAGIC + struct.pack("<HBBH", size, RRZ_LZB, TOPICS[name][0], len(raw)) + z
+    rec = RRZ_MAGIC + struct.pack("<HBBHH", size, RRZ_LZB, TOPICS[name][0], len(raw),
+                                  len(z)) + z + tab
+    if tab:                             # (every entry back out, the reference way)
+        b = topic_bytes(name)
+        k = TOPICS[name][1].index(ENTRY_PACKED[name]) + 1
+        for j in range(b[6]):
+            kd, ii, _o = struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * j)
+            if kd == k:
+                assert stored_entry(rec, kd, ii) == topic_entry_bytes(b, kd, ii), (name, ii)
+    return rec
 
 
 def stored_bytes(name):
@@ -552,8 +678,9 @@ def unpack_record(b):
     if b[:4] == TOPIC_MAGIC:
         return bytes(b)
     assert b[:4] == RRZ_MAGIC and b[6] == RRZ_LZB
-    size, _c, _i, raw = struct.unpack_from("<HBBH", b, 4)
-    return os88lz.decompress(bytes(b[RRZ_HEAD:size]), os88lz.LZB, raw)
+    size, _c, _i, raw, zn = struct.unpack_from("<HBBHH", b, 4)
+    return os88lz.decompress(bytes(b[RRZ_HEAD:RRZ_HEAD + zn]), os88lz.LZB, raw,
+                             prefix=window_prefix())
 
 
 def store_offsets():

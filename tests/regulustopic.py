@@ -85,7 +85,7 @@ def key(p, k, ticks=8):
 
 
 def main():
-    want = X.topic_bytes("SHIPS")
+    want = X.window_bytes("SHIPS")      # (less its SCANs, the entry table's: 19.11.5.2)
     with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img",
                      machine="os8088_5150_cga_gla", quick=True, verbose=False) as ui:
         m = ui.m

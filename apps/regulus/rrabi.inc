@@ -760,12 +760,13 @@ RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
-; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
-; table, rows 0..RR_NSLOT-1 in this order). Its SIZE IS DERIVED, not kept
-; (RR_ABI 34, REGULUS-SPEC 2): tools/rrbudget.py --emit writes RRS_*_KB into
-; build/rrgen/rrlayout.inc from the modules' own headers - its largest
-; occupant's image + bss (or image + RR_LOAD_ROOM) rounded up to a KB - and
-; only the spine includes it. No module may depend on its slot's size.
+; A slot is a fixed region of the launch claim (THE CARVE, the spine's one
+; OP_ZERO row cut at paragraphs, REGULUS-SPEC 2.5). Its SIZE IS DERIVED, not
+; kept (RR_ABI 34, REGULUS-SPEC 2): tools/rrbudget.py --emit writes RRS_*_N
+; and RRS_*_AT into build/rrgen/rrlayout.inc from the modules' own headers -
+; its largest occupant's image + bss (or image + RR_LOAD_ROOM) in whole
+; paragraphs - and only the spine includes it. No module may depend on its
+; slot's size.
 RRS_V           equ 0
 RRS_W1          equ 1
 RRS_W2          equ 2
@@ -792,8 +793,10 @@ RR_NSLOT        equ 9
 RR_LOAD_ROOM    equ 1536
 
 ; --- shared data segments: no code, layouts below ----------------------------
-; OP_ZERO parts of the spine's table, rows RR_NSLOT.. in this order, zeroed at
-; launch. A module reaches one through its context block (RRC_*).
+; Pieces of THE CARVE (REGULUS-SPEC 2.5), zeroed at launch, each its contents'
+; bytes in whole paragraphs. A module reaches one through its context block
+; (RRC_*), and reaches nothing past its last placed byte: STATE's is FLT's
+; scratch end, SCENE's RR_SCENE_USED, MODELS' RR_MODELS_KB.
 RRSEG_STATE     equ 0           ; the run and the meta
 RRSEG_SCENE     equ 1           ; simulation -> renderer packet
 RRSEG_COMPOSE   equ 2           ; the dirty list and the frame buffer
@@ -801,14 +804,14 @@ RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
 RRSEG_MODELS    equ 4           ; meshes
 RR_NSEG         equ 5
 
-                                ; STATE's KB is DERIVED (RR_ABI 53, REGULUS-
-                                ; SPEC 2.1): tools/rrbudget.py --emit writes
-                                ; RR_STATE_KB into the spine's rrlayout.inc -
-                                ; FLT's scratch end rounded up to a KB. No
+                                ; STATE's size is DERIVED (RR_ABI 53, REGULUS-
+                                ; SPEC 2.1, 2.5): FLT's scratch end, in
+                                ; paragraphs (rrbudget.py's state_used). No
                                 ; module may depend on it.
-RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
+RR_SCENE_KB     equ 2           ; the most SCENE's regions may plan (its
+                                ; carve piece is RR_SCENE_USED, 2.5). INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 41          ; agents that own those modules (45 until RR_ABI 120, 11.6.4). (SCENE is
+                                ; agents that own those modules. (MODELS: RR_MODELS_SIZE, below - 11.6.4, 2.5. SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -1278,10 +1281,10 @@ RRMO_V1         equ 6           ;   dw the scaled V1
 RRSL_SIZE       equ 70
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
-%if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
+%if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_USED
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif
-%if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_KB * 1024
+%if RRSNX + RRSNX_SIZE > RRSP || RRSP + RRSP_TEXT + RRSP_MAXTEXT > RR_SCENE_USED
  %error "rrabi: the NAV extension or the panel record leaves SCENE"
 %endif
 RRSF_NAVX       equ 4           ; the packet carries the NAV extension (RRSNX):
@@ -1363,9 +1366,10 @@ RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
 ; arrive as a GROUP member (7.6), no loader's room. rrbudget FAILS a PROPS
 ; part past RRP_ROOM and VID an art stream past RR_ARTB_SIZE: the author
 ; grows the one that binds, by the paragraphs it needs, and MODELS with it
-RRP_OFF         equ 14848       ; (17408 until RR_ABI 120) MODELS: the part's first byte
-RRP_ROOM        equ 22400       ; ...its bytes (RRP_KB 23 until RR_ABI 120:
-                                ; 21,991 used at RR_ABI 120)
+RRP_OFF         equ 13056       ; (14848 until the size pass, 17408 until RR_ABI 120) MODELS: the part's first byte - rrtext.py's TOPIC_WIN + TOPIC_MAX
+RRP_ROOM        equ 14464       ; ...its bytes, in paragraphs: 14,458 used, every
+                                ; blob PACKED (11.6.5; 22400 until the size pass,
+                                ; RRP_KB 23 until RR_ABI 120)
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
 ; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
@@ -1386,8 +1390,12 @@ RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
                                     ; spine before every call: dw the sound-
                                     ; due word's offset, dw its segment (the
                                     ; spine's; 0: no poll), dd RRSV's entry
-%if RR_ARTB_OFF + RR_ARTB_SIZE != RR_MODELS_KB * 1024
- %error "the PROPS' room, then the art buffer, to MODELS' end"
+RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
+                                ; CARVE in paragraphs, REGULUS-SPEC 2.5; RR_MODELS_KB
+                                ; 41 until the size pass): the TEXT, the window, the
+                                ; PROPS' room, then the art buffer, to its end
+%if RR_MODELS_SIZE & 15
+ %error "MODELS is a whole number of paragraphs"
 %endif
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
@@ -1398,7 +1406,7 @@ RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)
 RRP_DIR         equ 8           ; RRP_COUNT rows of RRPD_SIZE, by id:
 RRPD_OFF        equ 0           ;   dw the blob, from the part's first byte
-RRPD_LEN        equ 2           ;   dw its bytes (<= RRP_GUEST)
+RRPD_LEN        equ 2           ;   dw its PACKED bytes: an LZB stream of the model, <= RRP_GUEST unpacked (11.6.5)
 RRPD_CLASS      equ 4           ;   db RRPC_*
 RRPD_RADIUS     equ 5           ;   db its lattice radius
 RRPD_BUMP       equ 6           ;   dw the simulation's bump (rrsim.MODEL_BUMP,
@@ -1620,7 +1628,7 @@ RRSA_SIZE       equ RRSA_THING + RRSA_MAX * RRSAT_SIZE
 RRSAF_SALV      equ 1           ; (rrsim TF_SALV, TF_CARGO, TF_IN)
 RRSAF_CARGO     equ 2
 RRSAF_IN        equ 4
-%if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_KB * 1024
+%if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_USED || RRSA + RRSA_SIZE > RR_SCENE_USED
  %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
 %endif
 %if RRSA + RRSA_SIZE > RRSNX

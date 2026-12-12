@@ -1265,9 +1265,10 @@ r3_d2:
 ; or R3D's own ship 0..2 drawn in a LIVERY (11.6.3); AL = the object's
 ; livery bits (RRSOL_LIV: livery << RRSOL_LSH, 0 as authored).
 ; In the GUEST SLOT already (r3_gid and r3_gliv): BL = RRMDL_OWN, the guest's
-; index. Else its blob is COPIED out of MODELS - the PROPS part the spine
-; read there at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id) -
-; or out of R3D's own image (a built-in, already converted) into r3_guest,
+; index. Else its blob is UNPACKED out of MODELS - the PROPS part the spine
+; read there at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id;
+; each blob an LZB stream since the size pass, 11.6.5: RRSV_UNLZB) - or
+; COPIED out of R3D's own image (a built-in, already converted) into r3_guest,
 ; and CONVERTED there exactly as INIT converts R3D's own (one r3_convlevel a
 ; level, its hull words the guest's row of r3_hfp; a built-in's copy is
 ; walked, not converted again), the livery's material pairs (the part's
@@ -1360,6 +1361,33 @@ r3_gload:
     add si, RRP_OFF
     jc .no
     mov byte [r3_cvon], 1           ; (a fresh copy: converted)
+    ; THE PROPS ARE KEPT PACKED (REGULUS-SPEC 11.6.5, the size pass): the
+    ; blob is an LZB stream of CX bytes, UNPACKED into r3_guest by the
+    ; spine's rr_unlzb (RRSV_UNLZB: DS:SI the stream, ES:DI the output) -
+    ; rrmodel.py holds every blob, unpacked, to the slot
+    cmp cx, RRP_GUEST
+    ja .no
+    mov byte [r3_gid], 0            ; (overwritten: see .cp)
+    push bp
+    push word [rr_ctx + RRC_SDS]    ; (RR_SVC's word: its RETF 2 drops it)
+    push word [rr_ctx + RRC_SVC + 2]
+    push word [rr_ctx + RRC_SVC]
+    mov bp, sp
+    push ds
+    push es
+    push ds
+    pop es                          ; ES = ours
+    pop ds                          ; DS = MODELS
+    mov di, r3_guest
+    mov ah, RRSV_UNLZB
+    call far [bp]                   ; (SS: the entry just pushed)
+    pop ds
+    add sp, 4
+    pop bp
+    mov dx, di
+    sub dx, r3_guest                ; DX = the blob's bytes, unpacked
+    pop es
+    jmp short .ck
 .cp:
     cmp cx, RRP_GUEST
     ja .no
@@ -1380,6 +1408,7 @@ r3_gload:
     rep movsb
     pop ds
     pop es
+.ck:
     cmp word [r3_guest], 'R' | 'M' << 8 ; a model (rrmodel.model_bytes):
     jne .no1                        ; 'RM', 1, 3 levels, each level's
     cmp word [r3_guest + 2], 1 | 3 << 8 ; offset inside the blob

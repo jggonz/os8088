@@ -115,7 +115,7 @@ def store():
     offs = X.store_offsets()
     b = bytearray(offs["_end"])
     for name in X.TOPIC_ORDER:
-        p = X.stored_bytes(name)          # (a record, or SHIPS whole: 19.11.5)
+        p = X.stored_bytes(name)          # (a record, SHIPS' with its entry table: 19.11.5.2)
         b[offs[X.TOPICS[name][0]]:offs[X.TOPICS[name][0]] + len(p)] = p
     return bytes(b)
 
@@ -161,13 +161,14 @@ def guest():
         sp.wr(MOD, S["rr_tokb"], bytes([allt]))
         return sp
 
-    def tentry(sp, t_, kind, i, room):
-        sp.wr(STK, bp - 14, struct.pack("<H", kind | i << 8))
+    def tentry(sp, t_, kind, i, room):    # (into RRT_SHIPBUF, THE TEXT below
+        sp.wr(STK, bp - 14, struct.pack("<H", kind | i << 8))   # it: 19.11.5.2)
         sp.wr(STK, bp - 12, struct.pack("<H", room))
-        sp.wr(CALLER, 0x100, bytes(room + 16))
-        _ax, cf = sp.call(S["rr_sv_tentry"], ax=t_, bp=bp, es=CALLER, di=0x100)
+        sp.wr(CALLER, 0, X.shipbuf_prefix(0x33))
+        sp.wr(CALLER, X.SHIPBUF, bytes(room + 16))
+        _ax, cf = sp.call(S["rr_sv_tentry"], ax=t_, bp=bp, es=CALLER, di=X.SHIPBUF)
         n = struct.unpack("<H", sp.rd(STK, bp - 12, 2))[0]
-        return None if cf else sp.rd(CALLER, 0x100, n)
+        return None if cf else sp.rd(CALLER, X.SHIPBUF, n)
 
     def spine_all(img):
         sp, bad, n = spine(img), [], 0
@@ -176,8 +177,9 @@ def guest():
             for k in range(p[6]):
                 kind, i, _o = struct.unpack_from("<BBH", p, X.TOPIC_HEAD + 4 * k)
                 w = ref_entry(X.TOPICS[name][0], kind, i)
-                if name not in X.UNPACKED:
-                    w = None                  # (a packed topic: no entries, 19.11.5)
+                if name not in X.ENTRY_PACKED or \
+                        kind != X.TOPICS[name][1].index(X.ENTRY_PACKED[name]) + 1:
+                    w = None                  # (only an ENTRY_PACKED kind: 19.11.5.2)
                 got = tentry(sp, X.TOPICS[name][0], kind, i, 2048)
                 n += 1
                 if got != w:
@@ -203,15 +205,18 @@ def guest():
 
     # THE PACKED STORE (19.11.5): rr_tpcopy - rr_unlzb, the guest's own
     # decoder - puts every topic into MODELS' window as its 'RRK' bytes
+    # (the TEXT below the window its dictionary, 19.11.5.1 - the bytes between
+    # the TEXT's end and the window any filler)
     def tpcopy_all(img, st_=None):
         sp_ = spine(img)
         if st_ is not None:
             sp_.wr(TSSEG, 0, st_)
         segd = S["rr_segd"] + (SE["RR_ROW_SEG"] + SE["RRSEG_MODELS"]) * 2
         sp_.wr(MOD, segd, struct.pack("<H", MODELS))
-        bad_ = []
+        sp_.wr(MODELS, 0, X.window_prefix(0x77))   # (the TEXT the door put there,
+        bad_ = []                                   # its dictionary: 19.11.5.1)
         for name in X.TOPIC_ORDER:
-            raw = X.topic_bytes(name)
+            raw = X.window_bytes(name)        # (SHIPS less its SCANs: 19.11.5.2)
             sp_.wr(MODELS, X.TOPIC_WIN, bytes(X.TOPIC_MAX + 2))
             ax, cf = sp_.call(S["rr_tpcopy"], ax=X.TOPICS[name][0])
             got = sp_.rd(MODELS, X.TOPIC_WIN, len(raw) + 2)
@@ -227,7 +232,7 @@ def guest():
     npk = len([t for t in X.TOPIC_ORDER if t not in X.UNPACKED])
     check(not bad, "rr_tpcopy as assembled (rr_unlzb, rrunpk.inc): the %d PACKED topics' records "
           "unpack into MODELS' window to their 'RRK' bytes exactly, nothing past them; SHIPS "
-          "(kept whole) copied" % npk, "REGULUS-SPEC 19.11.5: " + "; ".join(bad[:4]))
+          "(its SCANs in its entry table) too" % npk, "REGULUS-SPEC 19.11.5: " + "; ".join(bad[:4]))
     red = bytearray(st)                   # RED: one stream byte of HAILS' record moved
     hid = X.TOPICS["HAILS"][0]
     red[X.store_offsets()[hid] + X.RRZ_HEAD + 40] ^= 0x10

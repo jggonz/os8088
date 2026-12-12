@@ -88,6 +88,10 @@ launch the game asks the kernel for no memory. Rows, in order:
 | next | **THE KITS** (7.6.1), `OP_ASSET, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: each machine's R3D delta, VID delta, pilot store and cockpit composer, lying together - one read a door. (Until `RR_ABI` 134: seven ALTERNATE rows - the first the MODULE CACHE's until `RR_ABI` 70, 7.4 - and two composer rows) | - | - |
 | last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
+**Since 2.5 (the size pass) the scratch rows of this table are PIECES of ONE
+`OP_ZERO` row, THE CARVE, cut at paragraphs** - the order and the contents
+above stand; the rows, their KB and `rr_srow` do not.
+
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
@@ -565,6 +569,49 @@ before) and the shell half again. The tree before was not timed on that
 machine (its run did not reach the desktop in the harness), so the ~2 s the
 re-read adds is PREDICTED from the two groups' sizes, not measured against
 it.
+
+### 2.5 THE CARVE: one row cut at paragraphs (the size pass, 2026-12-12)
+
+Every slot and shared segment was its own `OP_ZERO` row, and a row is whole
+KB: eleven roundings of up to 1,023 bytes each, about 5KB of the claim no
+byte of which was ever used (slot W1 428 idle, M2 558, M3 840, M1 655, M4
+590, S 624, STATE 846, SCENE 442, ...). THE ADAPTER'S BLOCK already cut its
+pieces at paragraphs inside one row (2.4). **Now everything is: THE CARVE is
+ONE `OP_ZERO` row** (row 0, `RR_CARVE_KB`), and the spine cuts it at the door
+by paragraphs `rrbudget.py --emit` writes into `rrlayout.inc`:
+
+| piece | at (paragraphs) | size |
+|---|---|---|
+| THE MODULE BLOCK: W1 M2 M3 M1 M4 S (`RRS_*_AT`) | 0 | each slot its largest occupant's need in whole paragraphs (`RRS_*_N`); the block (`RR_MBLK`) rounded up to a SECTOR |
+| THE ADAPTER'S BLOCK (2.4, `RR_BLK_AT`) | the module block's end | `RR_BLK_P`: the largest machine's pieces, or THE RUN'S RAM target past the least home (23.14.1) - paragraphs, no KB |
+| STATE, SCENE, MODELS (`RR_*_AT`) | one after another | STATE FLT's scratch end (2.1), SCENE `RR_SCENE_USED`, MODELS `RR_MODELS_KB` - each in paragraphs |
+| THE TOPIC STORE (19.11.2, `RR_TOPICS_AT`) | after MODELS | `RRK_STORE` |
+| slot X1 (a debug package's alone, 2.1.2) | last | DBG's need |
+
+Only the row's total is rounded up to a KB. `rr_segs` takes every word as a
+`SEG_SUB` of the carve at its paragraph (`rr_spara`, `rr_bsub`: exactly what
+`op_seg` answered for a row, on every kernel - a SUB selector on kern_mega,
+6.3, freed with the carve; a move re-asks them at the next door, 66), a slot's
+code half through `rr_bpair` as the pieces' (so `op_cseg` is not assembled);
+`rr_ldcap` takes a slot's BYTES from `rr_slotn`. Why the order is safe:
+THE MODULE BLOCK begins the carve (512-aligned, SPEC.md 20.12.2.1) and is
+whole sectors, so its reads still lie on its bottom or end at its top in
+whole sectors and every 64KB DMA page they cross falls on a sector (7.6.2);
+nothing reads a disk straight into anything after it but `op_into`'s rows
+(the composer alone, DBG), which never needed alignment. Modules see the
+same segments: no module changed, and none may reach past its piece's last
+placed byte (`rrabi.inc` holds every SCENE region to `RR_SCENE_USED`).
+`t_regulus_budget` reads `rr_spara` and `rr_slotn` against its own
+derivation; `t_regulus_delta`'s door lays the carve as `rr_segs` does.
+
+MEASURED (`make regulus`, the tree before and after): **the launch claim 436
+-> 432 KB** (441,360 bytes, 1,008 short of 431), claim + spine 454 -> 450 KB
+of the 454KB ceiling; the slots 212 KB -> 213,648 bytes (214,016 to the
+sector), THE ADAPTER'S BLOCK 154,624 -> 153,904, STATE 11,264 -> 10,432,
+SCENE 2,048 -> 1,616, the topic store 19,456 -> 19,408; the spine's image
+15,748 -> 15,629 bytes (-119: ten part-table rows, `op_cseg` and
+`rr_segs`' row walk; `rr_slotn` and `rr_spara` 46 bytes of tables against
+`rr_slotkb` and `rr_srow`'s 23), its bss unchanged. A debug package: 435 KB.
 
 ## 3. The five rules a module lives by
 
@@ -5329,6 +5376,49 @@ before `RRK_MAX` (19.11.5): the window grows only for a reason that is not
 one topic's. `t_regulus_budget` holds MODELS at 41 KB (its red arm: the old
 layout's 45).
 
+**The size pass (2.5): MODELS in paragraphs, the TEXT's region its bytes.**
+MODELS is a piece of THE CARVE now, so it is `RR_MODELS_SIZE` BYTES
+(`RR_ARTB_OFF` + `RR_ARTB_SIZE`; `RR_MODELS_KB` is gone) and no region pads
+it to a KB. The TEXT's region was 5,632 bytes for a TEXT of 3,840: it is
+`rrtext.MAXSIZE` = 3,840 now, and everything above it is LAID FROM it -
+the scan buffer `RRT_SHIPBUF` (+0), NAV's expander `RRT_EXPBUF` (+1,344),
+the window `RRK_WIN` (+512), NAV's save-under `NVP_SAVE` (+1,536,
+`rrnavp.inc`: `RRT_SHIPBUF + 1536`) - every overlap as it was, 1,792 bytes
+lower; `RRP_OFF` 14,848 -> **13,056** (`rrbudget` holds it to the window's
+end and the spine's `RR_TEXT_MAX` to `MAXSIZE`). `RRP_ROOM` 22,400 ->
+**21,440** (the PROPS' 21,432 in paragraphs). MODELS 41,984 -> **39,232**
+bytes; MEASURED, `make regulus`: the launch claim 432 -> 429 KB (441,360 ->
+438,608 bytes). A TEXT that grows now fails `rrtext` at `MAXSIZE`: grow it
+and `RRP_OFF` by the same paragraphs. `t_regulus_budget` holds MODELS at
+39,232 bytes.
+
+### 11.6.5 THE PROPS KEPT PACKED (the size pass, 2026-12-12)
+
+The PROPS were MODELS' largest region, 21,432 bytes, and a blob is touched
+once a load (11.6: the guest slot, once an id and livery). **Each blob is
+now kept PACKED** - `rrmodel.pack_blob`, an `os88lz` LZB stream of the
+model's bytes - and `RRPD_LEN` is the stream's length; the directory, the
+class, radius, bump and the livery trailer are as they were. R3D's
+`r3_gload` UNPACKS a prop's blob into `r3_guest` through the spine's
+`rr_unlzb` (`RRSV_UNLZB`: DS = MODELS, ES:DI = the slot) where it copied
+it; the checks after (the 'RM' mark, the level offsets against the bytes
+unpacked) and the conversion are unchanged, and a built-in in a livery is
+still copied. `rrmodel.py` holds every blob, UNPACKED, to `RRP_GUEST`
+(`rrbudget` unpacks each to say the largest); `t_regulus_model` reads each
+through `os88lz`'s own decoder against the model.
+
+What it costs: R3D +59 bytes of image (every build); a load decodes its
+blob at LZB's ~200 cycles an output byte - **+100 to 150 thousand cycles
+once a prop load** on a 4.77MHz 8088 (PREDICTED from SPEC.md 20.13.5's
+rate, the largest blob 717 bytes; NOT measured), on the frame that already
+pays 60-75k for the load (11.6: one dropped frame at an arrival becomes
+about one and a half). No frame that draws a held prop changes.
+`REGULUS.O88` +2,800 bytes (section A packs the packed blobs less well).
+
+MEASURED, `make regulus`: the PROPS 21,432 -> **14,458** bytes, `RRP_ROOM`
+21,440 -> 14,464, MODELS 39,232 -> **32,256**; the launch claim 428 -> 421
+KB (437,376 -> 430,464 bytes; THE ADAPTER'S BLOCK +64 for R3D's bytes).
+
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
 The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,
@@ -9194,6 +9284,14 @@ portrait (26 x 4 at row 51, 50 x 4 at row 166; it was 2 rows, which read as
 the frame's edge, and the gauges gave it the two more), and the READOUT where the target block's warning stripes were
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
+
+#### 13.2.1.1 (merged into 8.2.1)
+
+The size pass's spine round moved the 'L' composer's canvas into its home
+through `rr_ckpose`'s BX:DX; the flight round did the same inside rrckp.asm
+(`ck_canvas`, 8.2.1) and went further on COMPOSE. At the merge the flight
+round's mechanism is the one kept: `rr_ckpose` hands BX = the card, DX = 0
+on every machine and the 'L' part reads neither.
 
 #### 13.2.2 The run's RAM: the composer's home lent in a run (`RR_ABI` 123)
 
@@ -21585,6 +21683,45 @@ bytes, 282 to 280 clusters. `t_regulus_budget` holds the store at 14 KB
 own `rr_tpcopy` and `rr_unlzb` under unicorn on every record against the
 topic's bytes (its red arm: one stream byte changed).
 
+
+#### 19.11.5.1 THE TEXT, the records' dictionary (the size pass, 2026-12-12)
+
+A topic's record is unpacked by `rr_tpcopy` into MODELS at `RRK_WIN`, and
+`rr_unlzb` copies a match from ES:DI less its offset - so a match may reach
+BELOW the window, where the door put THE TEXT (MODELS' first `RRT_SIZE`
+bytes, read-only after the door). `rrtext.pack_record` packs each record
+with the TEXT as its preset dictionary (`os88lz` LZB `prefix`), the codec
+byte `RRZ_LZB` 1 -> **2**, and PROVES that no match reads the bytes between
+the TEXT's end and the window (the scan buffer's, 11.6.4): the record is
+unpacked over three fillers there and must come out the same (else it is
+packed as a stream of its own). No guest code changed. MEASURED, `make
+regulus`: THE TOPIC STORE 19,408 -> **18,176** bytes, the launch claim 429
+-> 428 KB (438,608 -> 437,376 bytes), `REGULUS.O88` 346,877 -> 345,645
+bytes. `t_regulus_text` unpacks every record through the guest's own
+`rr_tpcopy` with the TEXT below the window.
+
+#### 19.11.5.2 SHIPS packed: its SCANs in an ENTRY TABLE (the size pass, 2026-12-12)
+
+SHIPS was the one topic kept whole (4,808 bytes), because SCR reads its SCAN
+entries one at a time out of the store (`RRSV_TENTRY` into MODELS'
+`RRT_SHIPBUF`). Now no topic is kept whole (`rrtext.UNPACKED` is empty, and
+the spine's whole-topic copy paths are gone): a kind read BY ENTRY
+(`rrtext.ENTRY_PACKED`: SHIPS' SCAN) is left out of the topic's WINDOW form
+(`window_bytes`: what `rr_tpcopy` unpacks, and what SHL's NEW RUN pages
+read - they never read a SCAN) and kept in an **ENTRY TABLE** after the
+record's stream: `'RE'`, n, 0, dw its bytes; n rows of (db kind, db id, dw
+the body's offset from the table); each body dw the entry's bytes, then its
+LZB stream - THE TEXT its dictionary, since its one destination,
+`RRT_SHIPBUF`, is MODELS' first byte past the TEXT (`shipbuf_prefix`,
+proved over three fillers like 19.11.5.1's). The record's head grows a word,
+the stream's bytes (`RRZ_HEAD` 10 -> **12**; its size word covers the table
+too, as the door's datum check wants). `rr_sv_tentry` finds the row and
+unpacks the body into the caller's ES:DI with `rr_unlzb`; `rrtext.stored_entry`
+is its reference, and `pack_record` takes every entry back out through it.
+SCR's call is unchanged. MEASURED, `make regulus`: THE TOPIC STORE 18,176 ->
+**16,192** bytes, the launch claim 420 -> 418 KB (429,168 -> 427,184); the
+spine -8 bytes; `REGULUS.O88` +384 bytes. `t_regulus_text` runs
+`rr_sv_tentry` over every entry into `RRT_SHIPBUF` with the TEXT below it.
 #### 19.11.6 A module's own data kept packed: `RRSV_UNLZB` (`RR_ABI` 122)
 
 19.11.5's unpacker is a SERVICE too: `RRSV_UNLZB` (29) - the caller's DS:SI
