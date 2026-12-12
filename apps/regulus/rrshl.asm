@@ -4473,7 +4473,7 @@ sh_bar:
 %include "rrshlpg.inc"
 %include "rrshlnr.inc"             ; NEW RUN's pages (15.10)
 %define RD_REPONLY                  ; (rrderive.inc's rd_reprieve alone, and
-%include "rrdtab.inc"               ; the derivation's tables it reads)
+%include "rrdtab.inc"               ; rd_cutil, the one table it reads)
 %include "rrderive.inc"
 
 ; =============================================================================

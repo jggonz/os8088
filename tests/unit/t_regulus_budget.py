@@ -444,7 +444,8 @@ HELD2 = {
     "rrmsnc.inc": 960,      # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
-    "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
+    "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
+                            # 53-55; the size pass fenced the rest off SHL, RD_REPONLY: 155 -> 16)
     # (size pass, cross-module: SHL's SETUP far-calls NAV's rg_name through
     # the peer row nvx_sname, rrnavx.inc - rrnamet.inc 382 and rrname.inc
     # 229 -> 0)
