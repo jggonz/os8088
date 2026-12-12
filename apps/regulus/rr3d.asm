@@ -1280,6 +1280,7 @@ r3_d2:
 ; this module's own DS - legal in either kind of bracket (6.3). SI, DI kept;
 ; AX, BX, CX, DX clobbered
 r3_gload:
+    ; STKBALANCE-OK: the props' RRSV_UNLZB call (.pr) is RR_SVC's shape - the entry's RETF 2 drops the RRC_SDS word pushed last before it
     cmp bl, RRMDL_OWN               ; (a built-in's slot id: 80h | its id -
     jae .p                          ; never a prop's, never 0 none)
     or bl, 80h
@@ -1369,20 +1370,20 @@ r3_gload:
     ja .no
     mov byte [r3_gid], 0            ; (overwritten: see .cp)
     push bp
-    push word [rr_ctx + RRC_SDS]    ; (RR_SVC's word: its RETF 2 drops it)
+    push ds                         ; (ours, back after the call)
     push word [rr_ctx + RRC_SVC + 2]
     push word [rr_ctx + RRC_SVC]
     mov bp, sp
-    push ds
-    push es
+    push word [rr_ctx + RRC_SDS]    ; RR_SVC's word, the LAST before the
+    push es                         ; call: the entry's RETF 2 drops it
     push ds
     pop es                          ; ES = ours
     pop ds                          ; DS = MODELS
     mov di, r3_guest
     mov ah, RRSV_UNLZB
     call far [bp]                   ; (SS: the entry just pushed)
+    add sp, 4                       ; (the entry)
     pop ds
-    add sp, 4
     pop bp
     mov dx, di
     sub dx, r3_guest                ; DX = the blob's bytes, unpacked

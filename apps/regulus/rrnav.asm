@@ -60,6 +60,7 @@ nv_info:
     retf
 ; nv_svc - AH = a service: RR_SVC's call, once (size pass). DS = ours
 nv_svc:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
     push word [rr_ctx + RRC_SDS]
     call far [rr_ctx + RRC_SVC]
     ret
