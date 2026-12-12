@@ -368,9 +368,12 @@ nv_live:
 
 ; nv_lskim - (REGULUS-SPEC 27.12) a run's GAS GIANT's LIVE line, nv_live's:
 ; FUEL  SKIM n PASSES (the passes left, nv_pskim's - rrship.skim_line; SKIM
-; 1 PASS) or SKIMMED DRY; nothing for any other POI. DI -> nv_lvb's next (DS
-; = ES = ours). Clobbers AX BX CX DX SI; DI advanced
+; 1 PASS) or SKIMMED DRY; nothing for any other POI. DI -> nv_lvb's next, DS
+; = ours (ES any: nv_hrng leaves STATE there - ES = ours on the way out).
+; Clobbers AX BX CX DX SI; DI advanced
 nv_lskim:
+    push ds
+    pop es                      ; (the thunk reads its pointer through ES)
     mov al, [nv_ppoi]
     push di
     push ds

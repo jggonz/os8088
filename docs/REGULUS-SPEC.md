@@ -32441,8 +32441,8 @@ no version moves - SCR's digits are cosmetic, the content is
   key was made. **The scan panel** (S, 17.12.3): a giant's LIVE field
   after RANGE and DANGER, under the label `FUEL` (`RRT_F_FUEL`, key 21, a
   station's FUEL label - no new text key): `SKIM n PASSES` (`SKIM 1 PASS`)
-  or `SKIMMED DRY` (`rrship.skim_line`). SCR +195 image (29,757 ->
-  29,952): slot M3 stays 32 KB, 13 bytes idle.
+  or `SKIMMED DRY` (`rrship.skim_line`). SCR +197 image (29,757 ->
+  29,954): slot M3 stays 32 KB, 11 bytes idle.
 - **FLT** (`fl_slink`'s `.wk` arm): `FWORK_SKIM` (emitted) - the byte's
   low six bits added to `FNV_SFUEL`, clamped to `FNV_SCAP`, no pod; the
   `TK_WORK` animation as a wreck's. FLT +27 (24,629 -> 24,656, W1 idle
@@ -32461,7 +32461,10 @@ no version moves - SCR's digits are cosmetic, the content is
   note; FULL; DRY); too fast; a planet of radius 79 never skimmed;
   `nv_lskim` against `skim_line` through every pass; FLT's `fl_slink`
   against `rrsim.work`. RED ARMS: the last pass's `RRFS_WORKED` nop'd (never
-  dry), FLT's `test dh, FWORK_SKIM` emptied.
+  dry), FLT's `test dh, FWORK_SKIM` emptied. `nv_lskim` is entered with ES
+  = STATE in the row, as `nv_live`'s HERE path leaves it (`nv_hrng`): the
+  first build read the thunk's pointer through that ES and hung the guest on
+  a station's local scan (`regulus-pod` caught it).
 
 **Left, deliberately**: the arrival's NOTE `BUY FUEL HERE: TANK LOW` (23
 cells, past `RF_TEXT_MAX` 19). **Proposed wording: `TANK LOW: FUEL HERE`**

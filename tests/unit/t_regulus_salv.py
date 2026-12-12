@@ -360,8 +360,9 @@ def skim_lines(img):
                 uc.mem_write(st + sy + 16 + 16 * poi + 6, struct.pack("<H", 110))
                 uc.mem_write((SEG << 4) + ppoi, bytes([poi]))
                 uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
-                for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
+                for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, STATE),
                              (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_DI, buf)):
+                    # (ES = STATE: nv_live's here-path leaves it so - nv_hrng)
                     uc.reg_write(r, v)
                 uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=200000)
                 di = uc.reg_read(UC_X86_REG_DI)
