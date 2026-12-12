@@ -387,7 +387,8 @@ HELD2 = {
     # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
     # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
     # FLT's image - rrsim.inc 1,440 -> 0)
-    "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
+    "rrnav.inc": 36,        # nv_ia, NAV's and SCR's (N1 took 1,338: 17.21.1; the size
+                            # pass took SCR's texts out of NAV, nv_iatext nv_kname nv_fname nv_sit: 235)
     # (MISSION SITES, REGULUS-SPEC 24.4.5, RR_ABI 150: ms_sfree in NAV, SCR
     # and STN, ms_snew and ms_sfind in NAV and STN - 1,000 -> 1,277; RR_ABI
     # 152, 17.21.1: SCR ends through NAV's ms_end, nvx_mend - its ms_end and
@@ -1227,12 +1228,15 @@ def main():
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
+    # (size pass: the state rows' sf_settled, sr_find, sr_make come back as
+    # source with the rest - rrsurf.inc and rrstnrec.inc where their notes are)
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
-                       'NVX_N equ 0\ng_mix:\n    ret\n', 1)      # g_mix is NAV's rrgalg.inc)
+                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
-              .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
+              .replace("; (rrstnrec.inc's sr_find, sr_make:", '%include "rrfuel.inc"\n%include "rrstnrec.inc"\n;', 1)
+              .replace("; (rrsurf.inc's sf_settled:", '%include "rrsurf.inc"\n;', 1))
     red = held2_red(d, rrgen, "rrscr", doc)
     check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,

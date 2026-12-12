@@ -4139,6 +4139,9 @@ def emit_tick():
     for t in IA_PROMPT:
         L.append("    db %s" % ("'%s', 0" % t if t else '0'))
     L.append('%endif')
+    # (size pass) the texts NAV's own code never names - SCR's alone: 235
+    # bytes out of NAV (nv_sit below too)
+    L.append('%ifdef NV_GSCAN')
     L.append('nv_iatext:')
     for t in IA_TEXT:
         L.append("    db %s" % ("'%s', 0" % t if t else '0'))
@@ -4148,6 +4151,7 @@ def emit_tick():
     L.append('nv_fname:')
     for t in FACTIONS:
         L.append("    db '%s', 0" % t)
+    L.append('%endif')
     # (21.11) THE GALAXY SCAN's tables - SCR's alone (rrscr.asm defines
     # NV_GSCAN): rrgal's scan_tier by tier, scan_fuel by tier and fuel class,
     # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
@@ -4182,9 +4186,11 @@ def emit_tick():
     L.append('%ifndef NV_NOMATH')
     rows('nv_nebt', nb, 'db', 5)
     L.append('%endif')
+    L.append('%ifdef NV_GSCAN')
     L.append('nv_sit:                 ; THE SITUATION TABLE (17.12): a form an RRPS_*')
     for name, form, flags, secs in SITUATIONS:
         L.append('    db %d    ; %s' % (form, name))
+    L.append('%endif')
     # THE REGULUS BODY (REGULUS-SPEC 18.26.1): its record as system_bytes
     # writes it - rg_rbody copies its POIs and names, and its zones, tables
     # and danger, round the gates the node draws (rrgal.regulus_attempt)
