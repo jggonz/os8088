@@ -186,6 +186,234 @@ st_kback:
     clc
     ret
 
+; st_kbh - (28.11.3, the owner's ruling of 2026-12-12) THE BACK ROOM'S STATE
+; at the open (rrship.back_hint), for B, the foot's hint and SELL's words:
+; [st_kbhv] 0 none (no run, the tanker, a settlement, no station, or a
+; faction with no back-room talk: SCALLYWAGS), 1 the node's back rooms not
+; known (ASK AROUND), 2 known and this one open, 3 lying low, 4 none here.
+; Clobbers AX BX CX DX SI DI ES
+st_kbh:
+    mov byte [st_kbhv], 0
+    cmp byte [st_tnk], 0
+    jne .x
+    cmp byte [st_surf], 0
+    jne .x
+    mov dl, [st_spoi]
+    cmp dl, STN_NNOPOI
+    je .x
+    call st_erun
+    jz .x
+    mov bl, [st_sfac]
+    and bx, 7
+    cmp byte [rrtk_fbak + bx], RRTK_END
+    je .x
+    inc byte [st_kbhv]
+    mov bl, [es:RRST_RUN + RRRN_NODE]
+    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BACK
+    jz .x
+    mov al, [st_tsid]
+    push ax
+    mov [st_tsid], dl
+    mov al, [st_sfac]
+    mov ah, 0FFh
+    call st_tfind
+    mov byte [st_kbhv], 4
+    call st_kback.has
+    jc .r
+    dec byte [st_kbhv]
+    call st_kback
+    jc .r
+    dec byte [st_kbhv]
+.r:
+    pop ax
+    mov [st_tsid], al
+.x:
+    ret
+
+; st_khd - (28.11.10) the inventory's detail line on the cursor's cell ends
+; HIDDEN on the hidden cell (a PRIESTHOLE flying), H:HIDE on any other cell
+; holding something - right-aligned, dropped with no room (rrship._pl)
+st_khd:
+    call st_cellget
+    jc .x
+    mov dl, al
+    push es
+    call st_ess
+    call st_thc
+    pop es
+    cmp al, 0FFh
+    je .x
+    mov si, st_s_khdn
+    cmp al, [st_cur]
+    je st_drt
+    mov si, st_s_khh
+    or dl, dl
+    jnz st_drt
+.x:
+    ret
+
+; st_drt - SI's words RIGHT-ALIGNED on the detail line made in st_db (a
+; cell between at least: rrship._pl) -> CF=0; no room: CF=1, st_db kept
+st_drt:
+    push si
+    call st_slen
+    mov dx, cx
+    mov si, st_db
+    call st_slen
+    pop si
+    mov bx, [st_ly]
+    neg dx
+    add dx, [bx + LT_DN]        ; DX = the right's first cell
+    cmp cx, dx
+    jae .no
+.p:
+    cmp cx, dx
+    jae .c
+    call st_dsp
+    inc cx
+    jmp short .p
+.c:
+    call st_dcat
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; st_kbsay - (28.11.11) SELL's line on contraband the station bans, after
+; BANNED HERE: TRY THE BACK ROOM, BACK ROOM LYING LOW, NO BACK ROOM by
+; st_kbh's answer (nothing while the node's back rooms are not known) -
+; right-aligned, or alone where the two do not fit (rrship.stn_detail)
+st_kbsay:
+    mov al, [st_kbhv]
+    mov si, st_s_ktry
+    cmp al, 2
+    jb .x
+    je .s
+    mov si, st_s_klowb
+    cmp al, 3
+    je .s
+    mov si, st_s_knob
+.s:
+    call st_drt
+    jnc .x
+    mov word [st_db], ' '
+    jmp st_dcat
+.x:
+    ret
+
+; st_kdash - (28.11.10) THE HIDDEN CELL'S FRAME DASHED, a PRIESTHOLE flying:
+; its four frame lines put again between the corners (kept solid) as a
+; 2-on/2-off dash in the frame's ink on black, one put a line - the same
+; one-bit drawing on every adapter. After st_grid's frames, before the cells
+st_kdash:
+    push es
+    call st_ess
+    call st_thc
+    pop es
+    cmp al, 0FFh
+    je .x
+    mov ah, al
+    and al, 7
+    mov cl, 3
+    shr ah, cl
+    mov bx, [st_ly]
+    push ax
+    xor ah, ah
+    mul word [st_pw]
+    add ax, [st_gx]
+    add ax, [bx + LT_AX]
+    mov [st_t5], ax             ; the frame's x
+    pop ax
+    mov al, ah
+    xor ah, ah
+    mul word [st_ph]
+    add ax, [st_gy]
+    add ax, [bx + LT_AY]
+    mov [st_t6], ax             ; ...and y
+    xor bx, bx                  ; top
+    call .h
+    mov bx, [st_ph]             ; bottom
+    call .h
+    xor ax, ax                  ; left
+    call .v
+    mov ax, [st_pw]             ; right
+.v:
+    add ax, [st_t5]
+    mov bx, [st_t6]
+    inc bx
+    mov cx, 1
+    mov dx, [st_ph]
+    dec dx
+    jmp short .ln
+.h:
+    add bx, [st_t6]
+    mov ax, [st_t5]
+    inc ax
+    mov cx, [st_pw]
+    dec cx
+    mov dx, 1
+.ln:                            ; AX x, BX y, CX w, DX h (one of them 1): pixel
+    mov [st_bx], ax             ; k along it on when (k + 1) & 2 is 0
+    mov [st_by], bx
+    mov [st_bw], cx
+    mov [st_bh], dx
+    and ax, 7
+    mov di, ax                  ; DI = the first pixel's bit
+    add ax, cx
+    add ax, 7
+    mov cl, 3
+    shr ax, cl
+    mov [st_bss], ax
+    mul dx
+    mov cx, ax
+    push ds
+    pop es
+    push di
+    mov di, st_cv
+    xor al, al
+    cld
+    rep stosb
+    pop di
+    mov si, [st_bw]
+    add si, [st_bh]
+    dec si                      ; SI = the pixels
+    xor bp, bp
+.k:
+    mov ax, bp
+    inc ax
+    test al, 2
+    jnz .kn
+    mov bx, di                  ; across: the bit DI + k of row 0; down: bit
+    xor ax, ax                  ; DI of row k
+    cmp word [st_bh], 1
+    jne .kd
+    add bx, bp
+    jmp short .kb
+.kd:
+    mov ax, bp
+    mul word [st_bss]
+.kb:
+    mov cx, bx
+    and cl, 7
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    add bx, ax
+    mov al, 80h
+    shr al, cl
+    or [st_cv + bx], al
+.kn:
+    inc bp
+    cmp bp, si
+    jb .k
+    mov byte [st_ink], R_FRM
+    mov byte [st_pap], R_BG
+    mov word [st_bsrc], st_cv
+    jmp st_blit
+.x:
+    ret
+
 ; st_klot - (rrship.lot_cell) BL = n (0: 1), after st_tfspk: the FIRST cell
 ; holding at least n units of a good the speaker's faction bans, in index
 ; order with the HIDDEN CELL LAST -> CF=0 [st_klc] the cell, AL the item, AH
@@ -664,4 +892,14 @@ st_s_kcln:  db 'HOLD CLEAN', 0
 st_s_kszd:  db 'SEIZED ', 0
 st_s_kunit: db ' UNITS', 0
 st_s_ksold: db 'SOLD ', 0
+st_s_khdn:  db 'HIDDEN', 0      ; (28.11.10) the detail line's
+st_s_khh:   db 'H:HIDE', 0
+st_s_ktry:  db 'TRY THE BACK ROOM', 0   ; (28.11.11) SELL's, on a banned good
+st_s_klowb: db 'BACK ROOM LYING LOW', 0
+st_s_knob:  db 'NO BACK ROOM', 0
+st_s_kcon:  db 'CONTRABAND', 0     ; (28.11.11) the detail panel's
+st_s_klgl:  db 'LEGAL HERE', 0
+st_s_fbk:   db 'B:BACK ROOM', 0 ; (the owner, 2026-12-12) the foot's hint
+st_s_fbask: db 'B:ASK AROUND', 0
+st_s_khidc: db 'HIDDEN: SCANS MISS IT', 0   ; (28.11.10) the popup's last line
 STN_KTABLES                     ; (rrstn.inc: the hidden cells, the back room's)

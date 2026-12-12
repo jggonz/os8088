@@ -183,6 +183,9 @@ class Mod(object):
     def mine(self, lab, n):
         return bytes(self.mu.mem_read((MOD << 4) + self.L[lab], n))
 
+    def poke_mine(self, lab, b):
+        self.mu.mem_write((MOD << 4) + self.L[lab], bytes(b))
+
 
 def seedlist(n):
     out = [0x2A17, 0xC0DE, 0x0001]
@@ -287,37 +290,48 @@ def keys(nav, seeds):
 
 
 def markets(scr, made):
-    """SCR's in_market and in_top against rrship.key_prices, intel_goods"""
+    """SCR's in_market (the engine's tr_kprices) and in_top against
+    rrship.key_trade, role_prices and intel_goods (28.7, C2: BY ROLE, the
+    DEMANDS first on PAYS, the PRODUCES on SELLS) - with random KINDS bytes"""
     bad, n = [], 0
+    NG = len(R.TRADE_GOODS)
+    rnd = random.Random(287)
     for gs, (g, blk, ks) in made.items():
         scr.poke(RUN, blk)
         for i, k in enumerate(ks):
             scr.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k))
+        scr.poke(RUN + K["RRRN_MKIND"], bytes(rnd.randrange(64) for _ in range(32)))
+        run = scr.st(RUN, K["RRRN_SIZE"])
         for i, k in enumerate(ks):
             ax, cf = scr.near("in_market", ax=i)
-            tier = g["nodes"][i]["tier"]
-            want = R.key_prices(gs, i, tier, k, i == g["home"])
+            t = R.key_trade(run, i)
             if cf:
                 got = None
             elif not scr.mine("in_mkt", 1)[0]:
                 got = {}
             else:
-                a = struct.unpack("<5H", scr.mine("in_ask", 10))
-                b = struct.unpack("<5H", scr.mine("in_bid", 10))
-                got = {it: (a[j] or None, b[j] or None) for j, it in enumerate(R.STN_GOODS)}
+                a = struct.unpack("<%dH" % NG, scr.mine("in_ask", 2 * NG))
+                b = struct.unpack("<%dH" % NG, scr.mine("in_bid", 2 * NG))
+                got = {it: (a[j] or None, b[j] or None) for j, it in enumerate(R.TRADE_GOODS)}
             n += 1
-            wantv = want if k & R.MK_VALID else None
+            if t is None:
+                wantv = None
+            elif not any(st["market"] for st in t["stations"]):
+                wantv = {}
+            else:
+                wantv = R.role_prices(t)
+            if i == g["regulus"] and got and wantv:     # (18.26.1: REGULUS's authored
+                continue                                # stations - key_trade's own note)
             if got != wantv:
                 bad.append("%04X node %d key %04X: guest %r rrship %r" % (gs, i, k, got, wantv))
                 continue
             if not got:
                 continue
             tops = []
-            for lab, pays in (("in_bid", 1), ("in_ask", 0)):
-                scr.mu.reg_write(UC_X86_REG_DX, 0)
+            gi = {it: j for j, it in enumerate(R.TRADE_GOODS)}
+            for lab, pays, first in (("in_bid", 1, t["demands"]), ("in_ask", 0, t["produces"])):
+                scr.poke_mine("in_first", struct.pack("<H", sum(1 << gi[it] for it in first)))
                 si = scr.L[lab]
-                scr.mu.reg_write(UC_X86_REG_AX, pays)
-                # in_top: SI = the prices, AL = PAYS
                 from unicorn.x86_const import UC_X86_REG_SI
                 mu = scr.mu
                 mu.reg_write(UC_X86_REG_SS, STK)
@@ -327,10 +341,10 @@ def markets(scr, made):
                              (UC_X86_REG_AX, pays), (UC_X86_REG_SI, si)):
                     mu.reg_write(r, v)
                 mu.emu_start((MOD << 4) + scr.L["in_top"], (MOD << 4) + RET, count=1000000)
-                t = [x for x in scr.mine("in_t0", 2) if x != 0xFF]
-                arr = struct.unpack("<5H", scr.mine(lab, 10))
-                tops.append([(R.STN_GOODS[j], arr[j]) for j in t])
-            pays, sells = R.intel_goods(want)
+                tt = [x for x in scr.mine("in_t0", 2) if x != 0xFF]
+                arr = struct.unpack("<%dH" % NG, scr.mine(lab, 2 * NG))
+                tops.append([(R.TRADE_GOODS[j], arr[j]) for j in tt])
+            pays, sells = R.intel_goods(wantv, t["demands"], t["produces"])
             if tops != [pays, sells]:
                 bad.append("%04X node %d: tops guest %r rrship %r" % (gs, i, tops, [pays, sells]))
             if len(bad) > 3:
@@ -389,16 +403,6 @@ def main():
           and K["RRIN_PEND"] == G.IN_PEND and K["RRMK_VALID"] == R.MK_VALID,
           "RRRN_INTEL, RRRN_MKEY, RRIN_*, RRMK_VALID are rrgal's and rrship's",
           "REGULUS-SPEC 21.15.2")
-    src = open(os.path.join(ROOT, "apps", "regulus", "rrintel.inc")).read()
-    vals = [int(x) for x in re.search(r"in_gval:\s+dw ([\d, ]+)", src).group(1).split(",")]
-    lv = [int(x) for x in re.search(r"in_level:\s+db ([\d, ]+)", src).group(1).split(",")]
-    eq = dict(re.findall(r"^(IN_\w+)\s+equ (\d+)", src, re.M))
-    check(vals == [R.ITEMS[i]["value"] for i in R.STN_GOODS] and lv == list(R.STN_NUM["level"])
-          and int(eq["IN_LVSELL"]) == R.STN_NUM["sell"] and int(eq["IN_VARY"]) == R.STN_NUM["vary"]
-          and int(eq["IN_ODMKT"]) == R.STN_NUM["odds_market"]
-          and int(eq["IN_ODGOODS"]) == R.STN_NUM["goods"] and int(eq["IN_IG0"]) == R.STN_GOODS[0],
-          "rrintel.inc's market tables are rrship's (values, levels, sell, vary, odds)",
-          "REGULUS-SPEC 21.15.4: a table copied into the include has drifted")
     stn = Mod("rrstn")
     bad, n = picks(stn, seeds, rnd)
     check(not bad, "%d galaxies, %d cases: STN's in_pick and in_grant equal rrgal.intel_pick, "
@@ -409,8 +413,8 @@ def main():
     check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key" % n, "21.15.4: " + "; ".join(bad))
     scr = Mod("rrscr")
     bad, n = markets(scr, made)
-    check(not bad, "%d keyed nodes: SCR's in_market and in_top equal rrship.key_prices and "
-          "intel_goods" % n, "21.15.4, 21.15.6: " + "; ".join(bad))
+    check(not bad, "%d keyed nodes: SCR's in_market and in_top equal rrship.key_trade, "
+          "role_prices and intel_goods (28.7: by role)" % n, "21.15.4, 21.15.6: " + "; ".join(bad))
     bad = resolve(nav, made, rnd)
     check(not bad, "NAV's in_resolve: pending nodes stamped, IN_PEND and the link cleared, HERE's "
           "record restored, the tables invalidated", "21.15.5: " + "; ".join(bad))
@@ -426,9 +430,9 @@ def main():
     check(bool(rb), "RED ARM: in_draw's LCG constant doctored, the picks differ",
           "the draw is not tested - the row cannot fail")
     sl = labels(os88build.at("build/rrscr.lst"))
-    red = Mod("rrscr", patch=[("in_gval", 4, struct.pack("<H", 121))])
-    rb, _ = markets(red, dict(list(made.items())[:2]))
-    check(bool(rb), "RED ARM: MEDICINE's value in in_gval 121, the markets differ",
+    red = Mod("rrscr", patch=[("tr_tlvl", 0, bytes([101, 105]))])
+    rb, _ = markets(red, dict(list(made.items())[:3]))
+    check(bool(rb), "RED ARM: the engine's levels of tiers 0-1 doctored (tr_tlvl), the markets differ",
           "the prices are not tested - the row cannot fail")
     nl = labels(os88build.at("build/rrnav.lst"))
     nimg = open(os88build.at("build/rrnav.bin"), "rb").read()

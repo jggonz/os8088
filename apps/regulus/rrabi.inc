@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 173         ; the spine refuses a module built with another
+RR_ABI          equ 174         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -729,6 +729,13 @@ RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; CREDITS YET; 8, 9 and 14 are free - G, I, H
                                 ; and R out of a run, and the panel's unbuilt
                                 ; PAY, say nothing
+                                ; 174: C1 FINISHED, C2 BEGUN (REGULUS-SPEC 28.16):
+                                ; SCR's INTEL priced BY ROLE through the
+                                ; engine (tr_key, tr_kprices: a keyed node's
+                                ; economy from RRRN_MKEY and RRRN_MKIND), the
+                                ; galaxy scan's LAW word (nv_gsv's twelfth),
+                                ; STN's hidden-cell frame and words, B's hint,
+                                ; the encounters ENCPATM, ENCPATO, ENCSMUG
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

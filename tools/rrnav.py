@@ -2496,8 +2496,10 @@ def offer_text(p, settled=None, holding=False, skim=False):
     else 'ENTER:PROMPT NAME' - 20 cells at most.
     (REGULUS-SPEC 28.12.5, C0's reference - NAV keeps today's until C1)
     `settled` given (rrship.settled's answer): an IA_LAND planet offers
-    LAND only when settled and no encounter's ship HOLDS there (`holding`,
-    NE_STATE 3), else NOTHING (''). `skim` (REGULUS-SPEC 27.12: a run's
+    LAND only when settled and no encounter has the place (`holding`:
+    NE_STATE not 0 with NE_POI here - armed for it, its talk pending or its
+    ship holding; the encounter takes the place first, 28.12.5), else
+    NOTHING (''). `skim` (REGULUS-SPEC 27.12: a run's
     GAS GIANT not skimmed dry, under DOCK_SPEED - NAV's nv_pskim): 'R:SKIM
     NAME'."""
     if p['ia'] == IA_LAND and settled is not None and (not settled or holding):
@@ -4170,6 +4172,7 @@ def emit_tick():
     L.append('%endif')
     L.append('%ifdef NV_GSCAN')
     L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
+    L.append('NV_GWORD           equ %d' % _G.FACT_LAW0)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GCOL            equ %d' % _G.SCAN_COL)
