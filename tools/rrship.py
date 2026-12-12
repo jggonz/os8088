@@ -6940,7 +6940,7 @@ def surface_rec(t, i):
     planet's name, MARKET alone, the node's primary, COLONY or CAMP"""
     p = t['sy']['pois'][i]
     kind = SURF_KINDS[min(1, planet_class(p))]
-    return dict(name=p['name'], poi=i, svc=SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT,
+    return dict(name=p['name'], poi=i, svc=SVC_REPAIR | SVC_REARM | SVC_REFUEL | SVC_JFUEL | SVC_OUTFIT,
                 faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind])
 
 

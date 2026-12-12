@@ -32477,7 +32477,7 @@ a retired code; the owner's call; (A+)
 player where the guaranteed path's fuel is - the owner's call); the
 proposed black-hole term `LCOST_BH` stays 0.
 
-## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (the owner's decisions of 2026-12-11; wave C0 BUILT on the host, 28.13; wave C1's PRICE ENGINE, MARKET and SAVE BUILT on the guest, 28.14 - contraband's and the surface markets' guest halves NOT yet; normative: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `here_trade`, `here_market`, `here_deal`, `here_sale`, `trade_check`)
+## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (the owner's decisions of 2026-12-11; wave C0 BUILT on the host, 28.13; wave C1 BUILT on the guest - the price engine, market and save 28.14, contraband and the surface markets 28.15; normative: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `here_trade`, `here_market`, `here_deal`, `here_sale`, `trade_check`)
 
 **Status: PLANNED (2026-12-11); WAVE C0 BUILT ON THE HOST (2026-12-11,
 28.13: `tools/rrship.py`'s trade model, `tradecheck` and its numbers);
@@ -32885,6 +32885,20 @@ same, and nothing is kept.
 spent to 100** (the trade record's `net`, 28.5: the same record, the
 same recovery `renew`), **+`BR_WANT` 20 points for a good its faction
 WANTS** (28.11.2's last column) - and never openly: each sale is a ROLL.
+
+**A WANTED QUANTITY** (the owner's ruling, 2026-12-12, binding: *"The
+backroom deal, if it succeeds, should be selling to a 'Wanted
+quantity'... the only way they are going to be selling, usually, is if
+it's over 100%."*): a back room buys a good like a DEMANDS buyer, up to
+**`BR_CAP` 8 units of NEED** (`rrship.br_capleft`: `BR_CAP` less the
+record's effective net), after which it is **NOT BUYING** - `iflot`
+greys with that reason, and the talk's NOBUY node is the fixer's line -
+until the record renews (`renew` 2 a lane, as any trade record). A lot is
+held to what the room still takes (`backroom 0`: the cell, a stack and
+the cap at most). Since `BR_PAY - BR_FALL x (BR_CAP - 1)` is 108, **a
+successful sale never pays under 100% of VALUE** (the floor 100 is never
+reached while the room buys). The EV *with the stings counted* (the table
+below) is a REPORTED number, not a rule.
 
 **EVERY SALE IS A GAMBLE** (`rrship.backroom_sale`; the `backroom` op,
 28.11.7). The player puts a LOT on the table - `u` units (1..5, one
@@ -33342,17 +33356,16 @@ PRIESTHOLE`).
   stations with a back room, by law, equals `BR_ODDS[law]` (+ `BR_FAC`) /
   256 within 2/256; over (node, POI, jumps, `net`) the share of STINGS
   equals S / 256 within 1/256 for every law and lot (20.14's counting).
-- **EVERY SALE A GAMBLE, IN A BAND** (the owner's answer 2): the expected
-  value a unit of a back-room sale (`backroom_ev`: flush, deal and sting
-  weighted, the fine counted, the NEED fresh and after a stack), for
-  every law 0..3, lot 1..5, wanted or not, lies inside **`BR_EV` 75-175%
-  of VALUE** - against an ordinary good's legal DEMANDS sale at 125
-  (`BID_D`, 28.4); **one unit into LAX space pays more than 125, a full
-  stack into STRICT space less**; the EV never rises with the law or the
-  lot (monotone); and **the sting rate is at least `BR_STING_MIN` 16/256
-  (6%) and at most `BR_STING_MAX` 96/256 everywhere** - never a sure
-  thing, never a coin toss. Red arms: `BR_LOT` 0 (the lot's monotonicity
-  fails) and `BR_STING` 0 at LAWLESS (the floor fails).
+- **THE BACK ROOM A WANTED QUANTITY** (the owner's ruling of 2026-12-12,
+  28.11.3, which RETIRES this arm's 75% EV floor and its two comparisons
+  with a DEMANDS sale - the EV with stings is reported, `M['br_ev']`, not
+  checked): a sale pays at least 100% of VALUE while the room buys
+  (`BR_PAY - BR_FALL x (BR_CAP - 1)` >= 100, and the bid at every need
+  under the cap); after `BR_CAP` units of need it is NOT BUYING
+  (`br_capleft` 0) and the need renews as a record's. **The sting rate**
+  is at least `BR_STING_MIN` 16/256 and at most `BR_STING_MAX` 96/256
+  everywhere, and rises with the lot. Red arms: `BR_LOT` 0, `BR_STING` 0
+  at LAWLESS, and `nocap` (the cap ignored: the 100% rule fails).
 - **LYING LOW**: after every sting `ifback` is false at that station for
   the rest of `rrship`'s simulated run, until its record is dropped (red
   arm: the `RRFS_LOW` write off).
@@ -33393,10 +33406,11 @@ PRIESTHOLE`).
 | `SCAN_REP` by law, its floor | 0, -1, -1, -2 (a LAWLESS sting at LAX's); `REP_BAR` + 2 |
 | `BR_ODDS` by law; `BR_FAC` | 208, 160, 96, 48 /256; THE ORG +32, THE FEDS -16, else 0 |
 | `BR_PAY`, its fall and floor; `BR_WANT` | 150% of VALUE, -6 a unit of NEED, 100; +20 a wanted good |
+| `BR_CAP` (the owner's ruling, 2026-12-12) | 8 units of NEED, then NOT BUYING; renewing 2 a lane |
 | `BR_STING` by law; `BR_LOT` | 16, 24, 40, 56 /256; +6 a unit past the first |
 | `BR_STING_MIN`, `BR_STING_MAX` | 16, 96 /256 |
 | `BR_FLUSH`; `BR_FLUSH_PCT` | 48 /256; +60 points a unit |
-| `BR_EV` (the check's band) | 75-175% of VALUE a unit |
+| `BR_EV` (REPORTED since the owner's ruling of 2026-12-12; no longer a check) | 75-175% of VALUE a unit |
 | `STOCK_C` (a legal TRADES station's contraband) | 0 |
 | `PRH_VALUE`, `UF_FENCE` | 900; SCALLYWAGS OUTFIT only |
 | `SMUGGLE_TARGET` | 150-400 / 300-800 CR a lane |
@@ -33855,7 +33869,7 @@ marked):
     re-take the policies' numbers. The gas giant test is `rrenc.GIANT_R`'s
     radius (`TODO(B2)`: `rrship.is_giant`).
 
-### 28.14 WAVE C1 AS BUILT: the price engine, the market, the save (PART BUILT 2026-12-12; `RR_ABI` 167, REGULUS.SAV v17)
+### 28.14 WAVE C1 AS BUILT: the price engine, the market, the save (PART BUILT 2026-12-12; `RR_ABI` 167, REGULUS.SAV v17; finished in 28.15)
 
 **C0's stand-ins joined to wave B** (28.13 item 11): `rrship.lane_fuel_cr`
 is `rrgal.cost_ab` x `FUEL['price_j']`; `rrenc.place_verb` asks
@@ -33955,6 +33969,77 @@ STN's surface record, market and words. **Their bytes are the binding
 question**: the launch claim's headroom is 3 KB, SCR has 212 bytes idle
 in 32 KB and NAV 67 in 34 KB, STN 976 in 59 KB (the owner accepted 60).
 The engine's 2.1 KB is the first place a memory pass looks.
+
+### 28.15 WAVE C1 FINISHED: contraband and the surface markets on the guest (BUILT 2026-12-12; `RR_ABI` 169, REGULUS.SAV v17 unchanged)
+
+**SCR** (slot M3): THE FIND is the engine's - `tr_cfind` (rrship.contra_find:
+the hidden cell spared, the fine to 10 at most `FINE_MAX` 65,530, a word),
+`tr_hcell` (hidden_of), and **row 3 `tr_xcon`** (AL a faction, AH a good's
+index, DL a POI -> 16 bytes: the cells, units, fine, LAW, back rooms, the
+stations' POIs, the hidden cell and the (POI, good) record's effective net).
+**THE DOCKING SCAN** `nv_dscan` before the hail in `nv_dstn` (28.11.6 with
+28.11.16's standing term): found, CUSTOMS opens (speaker `RRTS_BACK`, V0 the
+fine, V1 the units); clean, `RRSQ_SCAN` in the link's new byte **`RRSL_SREQ`**
+(55; the spec's "spare bit of the station request" became a byte of its own,
+because a hail's `dock` rewrites `RRSL_STN`) and STN's note `HOLD SCANNED:
+CLEAN`. **The breach** skips the hidden cell (`nv_breach`). **THE SURFACE
+MARKET** is the engine's too: a POI | 80h in rows 0-2 (`tr_surf`,
+rrship.here_surface / surface_deal / surface_sale: SELLS the PRODUCES the
+primary does not ban, SURF stock restocking 2, WANTS one good at BID_T to
+SURF_CAP; `tr_xdeal` reads the effective net through `tr_eff`, so a banned
+good's record moves as host). **`settled`** is `rrsurf.inc` (NAV, SCR; its
+numbers `rrsurft.inc`); the node's market reads the market key's YARD bits
+(fa_stamp's, HERE always stamped). **The landing** `nv_dland`: not yet greeted,
+the settlement's greeting (speaker `RRTS_SETL`, CAMP or COLONY by radius,
+one of three by the hash); else `RRSQ_LAND`, mode STATION.
+
+**NAV**: the LAND offer only at a settled planet with no encounter's ship
+holding (`NE_STATE` 3); a settled planet or a gas giant SOMETHING TO DO in
+`ne_entry` (regulus-enc-exact held to `rrship.place_verb_sys`).
+
+**STN** (rrstnk.inc): the six ops on rrtalk's reference (`find`, `scan`,
+`lot_why`, `backroom`), the hidden cell's skips in `ifcargo`, `takecargo`,
+`pinch` and `lose`, speaker kinds 3 and 4 (topic SIDE, the station's or the
+planet's record), the dock's notes (`LANDED: <NAME>`, `HOLD SCANNED:
+CLEAN`), the SELL line `BANNED HERE` (and a settlement's `THEY DON'T WANT
+IT`), **THE SURFACE RECORD** (a PLANET's POI in `RRSL_STN`: services MARKET
+alone, the system's level, no stock but the trade goods; `<NAME> LANDING
+FIELD` / `MINING CAMP`, `LIFT OFF` - no launch, the flight beside the planet
+as it was -, `GROWN HERE` / `DUG HERE`). **THE HOLD VIEW**: an empty hidden
+cell reads `HID`, a contraband stack a faction holding the system bans (docked:
+the station's too) `*` in its count's first column, and **H** on the HOLD tab
+with a PRIESTHOLE fitted is THE SWAP (otherwise the tutorial, as before).
+**THE BACK ROOM's MENU ROW** is the key **B** at the station menu (ASK AROUND
+unknown, a GREET known, else the foot says `BACK ROOM: LYING LOW` / `NONE`):
+the lo form's panel has 14 lines and all 14 are taken, so a ninth menu row
+does not fit - THE OWNER'S CALL (a row on Hercules alone, or a row instead
+of another).
+
+**rrtalk**: the six ops (an operand kind `n`, a node: an edge for --check's
+walk), `contra_bad`'s rules (28.11.7), the SIDE topic (7) with CUSTOMS, the
+five back rooms (node order fixed: ASK, TOLD, GREET1-3, OFFER, DEAL, FLUSH,
+STING, NOBUY; `rrtk_fbak`) and the settlements (`rrtk_fset`) - FIRST DRAFTS,
+the owner edits the words. CUSTOMS rides SIDE, spoken by kind 3: HAILS is
+full (8,608 of 8,704).
+
+**Not built** (C1's remaining scope): the hidden cell's DASHED FRAME (the
+four adapters' frame puts), the detail line's `HIDDEN` / `H:HIDE` and the
+popup's line, the SELL panel's three back-room phrases (`TRY THE BACK ROOM`,
+`BACK ROOM LYING LOW`, `NO BACK ROOM`), the market title by kind (`COLONY
+MARKET`), the patrols and the smuggler encounter (C2 content).
+
+**Bytes and RAM** (the merged tree with wave B's skimming): NAV 35,194 (slot
+35 KB), SCR 33,976 (34 KB), STN 61,780 (61 KB, the 64KB segment WATCHED);
+the topic store 15,824 -> 19,408 (16 -> 19 KB). The launch claim stays at the
+ceiling (454 of 454 KB with the spine) because **THE RUN'S RAM gives 5 KB**
+(the owner's standing rule: it gets what is left, 64 KB its cap):
+`rrbudget.RUNRAM_TARGET` 0FFFFh -> 0EBFFh, `RR_RUNRAM_LEAST` 65,519 ->
+60,399, `rrenc.RUN_BUDGET` with it (so ENC_PKEY moves: every galaxy's pool
+is rolled again). Over galaxies 1-200: sets loaded 21-26 (mean 23.4) ->
+19-24 (21.7), mission headers 32-49 (41.3) -> 27-44 (37.1), encounters
+94-128 (110.1) -> 84-117 (99.9); the worst roll (`minroll`) 10 headers and
+66 encounters -> 10 and 56, against the floors 2 and 4. The size pass is
+expected to give it back.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

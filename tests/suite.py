@@ -4030,12 +4030,16 @@ SOAK = [
         "settled shares, LAND's offer, the place classes, the STAY bound, the "
         "rotation and LYING LOW; every red arm (rrship.TRADE_REDS) fails"),
     # (2026-12-12, wave C1: measured 49 s, unicorn)
-    Row("t_regulus_tradeg", "soak", py("tests/unit/t_regulus_tradeg.py"), 49.0,
-        "REGULUS-SPEC 28.14 (wave C1): SCR's PRICE ENGINE (rrtrade.inc) in "
+    Row("t_regulus_tradeg", "soak", py("tests/unit/t_regulus_tradeg.py"), 100.0,
+        "REGULUS-SPEC 28.14, 28.15 (wave C1): SCR's PRICE ENGINE (rrtrade.inc) in "
         "the assembled rrscr.bin under unicorn equals rrship.here_market, "
         "here_deal and here_sale at every station of galaxies 1-12 (random "
-        "trade records, levels, deals and sales; every role met); red arms: "
-        "a PRODUCES ask of 69, the back room's odds, the node economy off",
+        "trade records, levels, deals and sales; every role met); THE FIND "
+        "(tr_hcell, tr_cfind) rrship.contra_find for random holds; sf_settled "
+        "rrship.settled at every POI and each SURFACE MARKET here_surface, "
+        "surface_deal and surface_sale; red arms: a PRODUCES ask of 69, the "
+        "back room's odds, the node economy off, the fine's %, the hidden "
+        "cell unskipped, a surface stock of 9, a world's odds 250",
         needs=("nasm", "unicorn"), wants=("build/rrscr.bin",)),
     Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
         "REGULUS-SPEC 19 (Phase 4a): tools/rrship.py, normative for the "
@@ -5350,8 +5354,9 @@ SOAK = [
         "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 80.0,
-        "REGULUS-SPEC 19.14 (Wave H4): STN's routines in the ASSEMBLED "
+    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 110.0,
+        "REGULUS-SPEC 19.14 (Wave H4), 28.15 (C1: the six contraband ops, the "
+        "hidden cell's skips, three red arms, against rrtalk): STN's routines in the ASSEMBLED "
         "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "
         "read: for every class the generated tables hold, both screen forms "
         "and five holds each (empty, the background's, two random mixes "

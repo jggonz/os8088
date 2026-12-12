@@ -254,6 +254,7 @@ def block_bad(bt, blk_kb, need_of, store, ck):
     the 'L' composer's canvas on CGA and mode 0Dh) and the composer's home
     follow one another, each at least its need, the home to the block's end;
     and the block is no bigger than the largest machine needs."""
+    import rrbudget
     bad, top = [], 0
     r3 = {K["RRM_R3DC"]: (K["RRM_VIDC"], True, "L", 1),
           K["RRM_R3DP"]: (K["RRM_VP"], False, "L", 2),
@@ -298,7 +299,7 @@ def block_bad(bt, blk_kb, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (156, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -306,7 +307,12 @@ BLK_KB = (156, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "140 -> 156 KB (2026-12-11, owner-approved, no RR_ABI change): "
               "THE RUN'S RAM a whole segment on EVERY machine (rrbudget."
               "RUNRAM_TARGET), RR_RUNRAM_LEAST 49,872 -> 65,519 on VGA/EGA, "
-              "the least; the launch claim 428 -> 444 of 454 KB, 10 KB headroom")
+              "the least; the launch claim 428 -> 444 of 454 KB, 10 KB headroom; "
+              "156 -> 151 KB (2026-12-12, the coordinator by the owner's "
+              "standing rule: THE RUN'S RAM gets what is left, 64 KB its cap): "
+              "wave C1's contraband and surface markets with wave B's "
+              "skimming, RR_RUNRAM_LEAST 65,519 -> 60,399 - the size pass "
+              "gives it back")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
@@ -319,7 +325,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "the launch claim 427 of 454 KB, 27 KB headroom - "
                      "RAISED for the owner's request, AWAITING the owner's "
                      "approval"),
-          "M3": (32, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
+          "M3": (34, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
                      "28,042 bytes; 28 -> 29 KB for the mission log's "
@@ -337,8 +343,11 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "wave C1, RR_ABI 167: rrtrade.inc and its tables, "
                      "+2,105 image +164 bss): SCR 30,287 -> 32,556, the "
                      "launch claim 432 of 454 KB - allowed by the C1 brief "
-                     "(grow a slot by a KB where needed), REPORTED"),
-          "M4": (59, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+                     "(grow a slot by a KB where needed), REPORTED; 32 -> 34 "
+                     "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
+                     "27.12; C1's find, docking scan, surface market and "
+                     "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
+          "M4": (61, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -356,7 +365,11 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "410 KB, 26 KB headroom. 58 -> 59 KB at TRADE ON THE "
                      "GUEST (REGULUS-SPEC 28.14, wave C1, RR_ABI 167: the "
                      "market on SCR's engine, +626 - accepted by the owner, "
-                     "28.11.1 answer 4: 58 -> 59, and 59 -> 60 KB 28.12.10)")}
+                     "28.11.1 answer 4: 58 -> 59, and 59 -> 60 KB 28.12.10); "
+                     "59 -> 61 KB at RR_ABI 169 (C1's contraband and surface "
+                     "markets: rrstnk.inc's six ops, the skips, the surface "
+                     "record - 59,440 -> 61,780; REPORTED, past the owner's "
+                     "60)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -391,6 +404,7 @@ HELD2 = {
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
+    "rrsurf.inc": 200,      # (28.12.2, C1) settled(): NAV's and SCR's - a hash and a compare, shared as source by design
     "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
     "rrhops.inc": 136,      # in_hops: NAV, STN
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
@@ -447,7 +461,7 @@ SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (19,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
@@ -455,8 +469,10 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "KB at RR_ABI 155 (THE PILOTS FINISHED, REGULUS-SPEC 25.2): "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
-            "approval")
-STN_BYTES = (59440, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+            "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
+            "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
+            "settlements' greetings, first drafts - 19,408 bytes")
+STN_BYTES = (61780, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -530,7 +546,12 @@ STN_BYTES = (59440, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "st_trgi, st_trdeal, the ask and bid in st_iprice / st_sunit, "
              "BUY's stock and SELL's cap and sale, the panel's role words "
              "and NOT BUYING, st_tr's 104 bytes; less st_g2s and the "
-             "g2bias - 59,440: slot M4 58 -> 59 KB")
+             "g2bias - 59,440: slot M4 58 -> 59 KB. RR_ABI 169 (CONTRABAND "
+             "AND THE SURFACE MARKETS, 28.11-28.12): +2,340 - rrstnk.inc "
+             "(the find through SCR's row 3, ifcontra, iflaw, ifback, "
+             "iflot, scan, backroom), the hidden cell's skips, B's back "
+             "room, H's swap, HID and *, the surface record and words, the "
+             "dock's notes - 61,780: slot M4 59 -> 61 KB")
 
 
 def shl_map(src, rrgen):
