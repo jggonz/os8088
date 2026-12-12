@@ -319,7 +319,7 @@ nv_gmatch:
 nv_glen:
     call nv_gd2
     jmp nv_isqrt
-; nv_gd2 - ...DX:AX = the squared distance (the lane's cost's bands, 27.3)
+; nv_gd2 - ...DX:AX = the squared distance
 nv_gd2:
     push ax
     call nv_grec
@@ -347,8 +347,8 @@ nv_gd2:
     ret
 
 ; nv_gfuel - (REGULUS-SPEC 27.4) at the map's opening: nv_gcst, each node's
-; four lane slots' JUMP FUEL (rrgal.lane_cost2 by the squared length; 0 no
-; lane), then nv_gkey, the FUEL-CHEAPEST keys from here (rrgal.fuel_keys:
+; four lane slots' JUMP FUEL (27.3.1: RRRN_LCOST, the draw NAV's g_lcost
+; made - rrgal.lane_costs; 0 no lane), then nv_gkey, the FUEL-CHEAPEST keys from here (rrgal.fuel_keys:
 ; cost x 32 + lanes, relaxed to a fixed point). Clobbers all but DS BP
 nv_gfuel:
     mov es, [rr_ctx + RRC_STATE]
@@ -366,20 +366,14 @@ nv_gfuel:
     mov byte [nv_gcst + di], 0
     cmp ah, 0FFh
     je .cn
-    push di
-    call nv_gd2
-    pop di
-    mov cl, 3
-    or dx, dx
-    jnz .cs
-    cmp ax, NV_LCOST2 * NV_LCOST2
-    jae .cs
-    dec cx
-    cmp ax, NV_LCOST1 * NV_LCOST1
-    jae .cs
-    dec cx
-.cs:
-    mov [nv_gcst + di], cl
+    mov bl, al                  ; (27.3.1) RRRN_LCOST's slot: NAV's draw
+    xor bh, bh
+    mov al, [es:GM_RUN + RRRN_LCOST + bx]
+    mov cx, si
+    shl cl, 1
+    shr al, cl
+    and al, 3
+    mov [nv_gcst + di], al
 .cn:
     inc di
     jmp short .c
@@ -2293,12 +2287,14 @@ nv_dgate:
     cmp al, 0FFh
     je .no
     push ax
-    mov ah, [nv_gat]
-    call nv_glen
-    push ax
-    call nv_gcost               ; (27.4) the lane's jump fuel
+    mov ah, al                  ; (27.4) the lane's jump fuel
+    mov al, [nv_gat]
+    call nv_glc
     mov [nv_xlc], al
     pop ax
+    push ax
+    mov ah, [nv_gat]
+    call nv_glen
     call nv_gsecs
     mov [nv_xsec], ax
     pop ax
@@ -2310,19 +2306,31 @@ nv_dgate:
 .x:
     ret
 
-; nv_gcost - AX = a lane's map length -> AL = its JUMP FUEL (REGULUS-SPEC
-; 27.3, rrgal.lane_cost: 1 under NV_LCOST1, 2 under NV_LCOST2, else 3).
-; Clobbers CX
-nv_gcost:
-    xchg ax, cx
-    mov al, 1
-    cmp cx, NV_LCOST1
-    jb .x
-    inc ax
-    cmp cx, NV_LCOST2
-    jb .x
-    inc ax
-.x:
+; nv_glc - AL = a node, AH = its neighbour, ES = STATE -> AL = the lane's
+; JUMP FUEL (REGULUS-SPEC 27.3.1: RRRN_LCOST's slot, rrgal.cost_ab; 0 no
+; lane). Clobbers BX CX
+nv_glc:
+    push ax
+    call nv_grec                ; BX -> its record (keeps AX)
+    xor cx, cx
+.s:
+    cmp [es:bx + 4], ah
+    je .f
+    inc bx
+    inc cx
+    cmp cl, 4
+    jb .s
+    pop ax
+    xor al, al
+    ret
+.f:
+    pop ax
+    mov bl, al
+    xor bh, bh
+    mov al, [es:GM_RUN + RRRN_LCOST + bx]
+    shl cl, 1
+    shr al, cl
+    and al, 3
     ret
 
 ; nv_xlane - THE EXPANDER's gate in a run (18.19): nv_xdst = the node the

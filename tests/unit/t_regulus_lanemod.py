@@ -436,7 +436,9 @@ def main():
             lz = [v for hold, v in rg if hold == 0 and v & 0x80]
             sr = [v for hold, v in rg if hold == 0 and v == K["FEVT_SYSREC"]]
             fl = h.state()[K["RRST_REC"] + K["RRSR_FLAGS"]]
-            want = [(0x80 | ln) | to << 8 for _, to, ln, _ in [(0, 2, 19, 0), (0, 6, 43, 0)]]
+            g_ = G.galaxy(GSEED)            # (RR_SIMVER 66, 27.3.1) the node byte's
+            want = [(0x80 | ln) | (to | G.cost_ab(g_, fr, to) << 5) << 8    # bits 5-6 the cost
+                    for fr, to, ln in [(g_["home"], 2, 19), (2, 6, 43)]]
             check(lz == want and len(sr) == 1
                   and fl & (K["RRSRF_FULL"] | K["RRSRF_LOST"]) == K["RRSRF_FULL"] | K["RRSRF_LOST"],
                   "%s: FLT's ring (no FLT here: one segment) holds the first lane's EVT_LANE "
@@ -540,10 +542,13 @@ def main():
              min(e[2] for e in sp), max(e[2] for e in sp)))
     # (21.14) THE FACTS: every arrival's and every departure's stamp equals
     # rrship.node_facts (session's facts_check); red: REARM's odds made 0
-    fs = stats.get("factset", set())
-    check(stats.get("facts", 0) >= 12 and len(fs) >= 3,
+    # - the three-lane sessions' and the fuel sessions' (GALVER 5, 27.3.1:
+    # galaxy 2A17's own nodes now give two kinds of facts, not three)
+    fs = stats.get("factset", set()) | fst.get("factset", set())
+    nf = stats.get("facts", 0) + fst.get("facts", 0)
+    check(nf >= 12 and len(fs) >= 3,
           "the FACTS of %d stamps (the node arrived in, and the node left keeping its own) equal rrship.node_facts: %s"
-          % (stats.get("facts", 0), sorted(fs)), "REGULUS-SPEC 21.14")
+          % (nf, sorted(fs)), "REGULUS-SPEC 21.14")
     odds = bytes(SH.STN_NUM["odds_" + k] for k in ("repair", "rearm", "outfit", "market"))
     at = img.find(odds + SH.YARD_WORD)
     if check(at > 0, "fa_odds and fa_s_yards are in rrnav.bin", "no red arm"):

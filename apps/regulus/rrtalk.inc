@@ -1468,7 +1468,7 @@ st_tsub:
 .p:
     mov [es:RRST_NAV + FNV_SFUEL], ah
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_SFUEL], ah
-    jmp st_tjfuel.lost
+    jmp st_tjfuel.tank
 
 ; st_tval - BX = an amount operand -> AX (V0, V1 for their codes)
 st_tval:
@@ -2770,11 +2770,12 @@ st_tneed:
     ret
 
 ; st_tjfuel - (REGULUS-SPEC 22.10, RR_ABI 114) AL = TAKE or GIVE, DX = the
-; amount word: `give JFUEL n` - n lanes (STN_LANEF units each) into the jump
-; tank, to its capacity: NAV's live tank and the ship record's alike, and,
-; out of the tick, the segment's recording LOST (17.14). A take (24.11):
-; n lanes out of it, at 0 at least - `has JFUEL n` asks first. DX is the
-; amount RESOLVED ($0, $1: st_tdx, 23.16.1). CF=0
+; amount word: `give JFUEL n` - n UNITS (STN_LANEF 1 since 27) into the jump
+; tank, to its capacity: NAV's live tank and the ship record's alike, docked
+; the cockpit's tanks (st_htank, 27.13) and, out of the tick, the segment's
+; recording LOST (17.14). A take (24.11): n units out of it, at 0 at least -
+; `has JFUEL n` asks first. DX is the amount RESOLVED ($0, $1: st_tdx,
+; 23.16.1). CF=0
 st_tjfuel:
     push ax
     xchg ax, dx                 ; (DX resolved by st_tdx, 23.16.1)
@@ -2804,7 +2805,9 @@ st_tjfuel:
 .p:
     mov [es:RRST_NAV + FNV_JFUEL], al
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
-.lost:                          ; (st_tsub's tail too)
+.tank:                          ; (st_tsub's tail too)
+    call st_htank               ; (27.13) docked, the cockpit's tanks now
+.lost:
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
     clc
     ret

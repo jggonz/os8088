@@ -2952,7 +2952,7 @@ fl_tier:
     mov al, FARMOUR_MAX
 .ak:
     mov [FS_estat + FSS_armour], al
-    call fl_tsk                     ; (RR_SIMVER 66, 26.13) the tier's SKILL:
+    call fl_tsk                     ; (RR_SIMVER 67, 26.13) the tier's SKILL:
     mov al, [es:bx + FTSK_duty]     ; its duty mask trims the row's turn
     and [FS_estat + FSS_turn_duty], al
     ret
@@ -5320,7 +5320,7 @@ fl_ait:
     add bx, fs_ait
     ret
 
-; fl_tsk - (RR_SIMVER 66, REGULUS-SPEC 26.13) ES:BX -> the enemy's
+; fl_tsk - (RR_SIMVER 67, REGULUS-SPEC 26.13) ES:BX -> the enemy's
 ; fs_tskill row (its etier's, 4 bytes, FTSK_*). Keeps everything else
 fl_tsk:
     mov bl, [FS_etier]
@@ -5330,7 +5330,7 @@ fl_tsk:
     add bx, fs_tskill
     ret
 
-; fl_miss - (RR_SIMVER 66, REGULUS-SPEC 26.13; rrsim evaded, evade_ch) a
+; fl_miss - (RR_SIMVER 67, REGULUS-SPEC 26.13; rrsim evaded, evade_ch) a
 ; beam that would hit: m = the tier's miss + (the player's EVASION >>
 ; ev_sh), at most ev_max; the evasion |pspeed| x k >> 2, k 1..4 the
 ; bearing's sine in quarters (l = max + min / 2 of |Px|, |Py| against
@@ -5846,7 +5846,7 @@ fl_efire:
     mov ax, FEV_E_BEAM
     jnc .bx
 .bhit:
-    call fl_miss                    ; (RR_SIMVER 66, 26.13) it may miss
+    call fl_miss                    ; (RR_SIMVER 67, 26.13) it may miss
     mov ax, FEV_E_BEAM
     jc .bx
     mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:

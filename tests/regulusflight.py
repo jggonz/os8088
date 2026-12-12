@@ -648,7 +648,7 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
 # presses) or ("cargo", tonnes)); the poke is taken at the END of the step's
 # first tick (fl_link), so the reference applies it after one tick
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
-# (RR_SIMVER 65-66: the KITE's gunship flies at tier 3, not 2 - at tier 2 its
+# (RR_SIMVER 65-67: the KITE's gunship flies at tier 3, not 2 - at tier 2 its
 # SAKER's damage is the early row's 40/64 and the KITE's armour took so little
 # off it that the script's last block was the same without armour, the red
 # arm toothless; at tier 3 the arm bites for every seed 21-29, the model says)
@@ -883,7 +883,7 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # missile in the nova, LODESTONE's tier-0 raider died inside 240
         # ticks; re-swept, seed 48, and tier 1 seed 47, are the first whose
         # fights keep every arm parting with the fight still on)
-        # (RR_SIMVER 66, REGULUS-SPEC 26.13: the beam's miss and the duty
+        # (RR_SIMVER 67, REGULUS-SPEC 26.13: the beam's miss and the duty
         # trim moved it again - seed 48's fighter spent no missile in the
         # nova; seed 43 is the first of 40-71 whose every arm parts)
         ("corsair.cor", 0, 43, 5, 0, 1800, "live", 900),

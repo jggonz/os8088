@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 66          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 67          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -606,7 +606,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    the owner's play report): TIER_SCALE's damage
                         #    /64 at tiers 0-2 is 26/32/40 (was 64/68/72),
                         #    AIT's turnback at tiers 1-2 is 0 (was 16/32)
-                        # 66: EVASION AND THE TIER'S SKILL (REGULUS-SPEC
+                        # 66: A LANE'S COST A DRAW (REGULUS-SPEC 27.3.1,
+                        #    GALVER 5): the NAV block's `lcost` (appended),
+                        #    set with lane and llen by EVT_LANE, whose node
+                        #    byte carries it in bits 5-6; the lane's entry
+                        #    charges it (no longer lane_cost(llen))
+                        # 67: EVASION AND THE TIER'S SKILL (REGULUS-SPEC
                         #    26.13, the owner's report: hitscan beams no one
                         #    could avoid): an enemy beam that would hit
                         #    MISSES under evade_ch (the tier's miss plus the
@@ -1448,7 +1453,7 @@ TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
 
-# THE TIER'S SKILL (RR_SIMVER 66, REGULUS-SPEC 26.13; the owner's play report
+# THE TIER'S SKILL (RR_SIMVER 67, REGULUS-SPEC 26.13; the owner's play report
 # of 2026-12-12: an early PICKET still turned and hit too much, and a beam is
 # hitscan - nothing the player did could make one miss). Four bytes a tier,
 # TS_SKILL's order, emitted as FLT's fs_tskill:
@@ -1471,7 +1476,7 @@ TIER_SKILL = [
     (0xFF, 0, 6, 112),
     (0xFF, 0, 6, 96),
 ]
-TIER_SKILL_TODAY = (0xFF, 0, 15, 0)     # RR_SIMVER 65: no trim, every beam that hits
+TIER_SKILL_TODAY = (0xFF, 0, 15, 0)     # RR_SIMVER 66: no trim, every beam that hits
 SKILL_RULE = True       # (the red arm's switch: every tier reads TIER_SKILL_TODAY)
 EVADE_RULE = True       # (...the miss's evasion term off: the base alone)
 EV_JK = 5               # the jink: (|pspeed| x turn_rate) >> (turn_k + this)
@@ -1497,7 +1502,7 @@ def enemy_tier(d, tier):
     for w in d['w']:
         w['dmg'] = min(255, (w['dmg'] * ds) >> 6)
     d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
-    d['turn_duty'] = d.get('turn_duty', 0) & tier_skill(tier)[0]     # (RR_SIMVER 66)
+    d['turn_duty'] = d.get('turn_duty', 0) & tier_skill(tier)[0]     # (RR_SIMVER 67)
     return d
 
 
@@ -2871,7 +2876,7 @@ def enemy_try_fire(st, T, inp=0):
 
 
 def evade_ch(st, inp):
-    """(RR_SIMVER 66, REGULUS-SPEC 26.13) THE MISS: the chance /256 that an
+    """(RR_SIMVER 67, REGULUS-SPEC 26.13) THE MISS: the chance /256 that an
     enemy beam whose crosshair test passed misses all the same - its
     tier's base `miss` (a worse gunner early) plus the player's EVASION >>
     `ev_sh`, at most `ev_max`. The evasion is what moves the player across
@@ -4463,7 +4468,8 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
                         # tick it precedes has J in its word (nv_mjump)
 
 
-EVT_LANE = 3            # an EVENT: 2 bytes, db node, db map length - a
+EVT_LANE = 3            # an EVENT: 2 bytes, db node | the lane's jump fuel
+                        # << 5 (RR_SIMVER 66), db map length - a
                         # GATE's lane (REGULUS-SPEC 18.19, 18.25: the gate
                         # flown through, G6's lane), the NAV block's lane and llen
                         # before the next tick, which starts the lane (NAV's
@@ -4794,8 +4800,9 @@ def apply_event(st, eid, data):
     elif eid == EVT_SELECT and len(data) == 1:
         st.nav[nvb()['SEL']] = data[0]
     elif eid == EVT_LANE and len(data) == 2:
-        st.nav[nvb()['LANE']] = data[0]
-        st.nav[nvb()['LLEN']] = data[1]
+        st.nav[nvb()['LANE']] = data[0] & 0x1F      # (RR_SIMVER 66, 27.3.1) the
+        st.nav[nvb()['LLEN']] = data[1]             # node byte's bits 5-6 the
+        st.nav[nvb()['LCOST']] = data[0] >> 5       # lane's jump fuel
     elif eid == EVT_SYSREC and len(data) >= 2:
         if data[0] == 0:
             st.lane_sys = bytearray()
@@ -5470,7 +5477,7 @@ def selfcheck():
         check(good, 'replay %s/%s/%d: %s' % (pl, en, seed, msg))
         # flip one input mid-way: playback must name the window
         bad = list(ins)
-        if len(bad) > 700:              # (RR_SIMVER 66: ticks 300-323, a
+        if len(bad) > 700:              # (RR_SIMVER 67: ticks 300-323, a
             # checkpoint at 512 behind them - the gunship's fight ends at 727,
             # before the 768 that a flip at 600 needed)
             for k in range(300, 324):     # eight cycles: every duty bit
@@ -7488,7 +7495,7 @@ def emit(outdir):
     # (REGULUS-SPEC 26.6, wave A2) THE TIER SCALE: fs_tscale, 4 bytes a tier
     assert len(TS_FIELDS) == 4, 'fl_tier: a row is tier << 2'
     flt('fs_tscale: db %s' % ', '.join(str(v) for r in TIER_SCALE for v in r))
-    # (RR_SIMVER 66, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
+    # (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
     # bytes a tier (FTSK_*: fl_tsk's row is etier << 2), and the jink's shift
     assert len(TS_SKILL) == 4, 'fl_tsk: a row is etier << 2'
     for i, f in enumerate(TS_SKILL):

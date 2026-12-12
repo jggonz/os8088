@@ -364,7 +364,7 @@ def lanes(nav, seeds, rnd):
     return bad, n
 
 
-NE = K["RRST_NAV"] + 132
+NE = K["RRST_NAV"] + 134
 
 
 def talks(m, seeds, rnd):

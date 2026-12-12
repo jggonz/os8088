@@ -90,7 +90,7 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  ATLAS v fighter s11, corsair.fwl v raider s13 and corsair.arb v gunship
 #  s1 ended inside their 400 frames, and only the LAST fight may end: the
 #  WARDEN's against a talon, the others' seeds the first that live 400)
-# (RR_SIMVER 66, REGULUS-SPEC 26.13: the beam's miss and the tier-0 duty trim
+# (RR_SIMVER 67, REGULUS-SPEC 26.13: the beam's miss and the tier-0 duty trim
 #  ended five inside their 400 frames - ATLAS v talon s11 at 340, corsair.fwl
 #  v raider s14 at 207, corsair.vgl v fighter s1 at 325, pilgrim v fighter s5
 #  at 370, the jammed lantern's raider s1 at 268 - re-seeded to the first

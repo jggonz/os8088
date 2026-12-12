@@ -23,7 +23,7 @@ count:
   * RED ARMS, the image doctored at the table it reads: fs_ait's resolve,
     commit_t, turnback, park_t and lead bytes zeroed must each part a
     flight that uses them - the row can fail;
-  * (RR_SIMVER 66, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill is
+  * (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill is
     rrsim.TIER_SKILL; a beam that would hit MISSED under evade_ch (its
     draw) is seen, with the player moving and with a turn held (the jink);
     RED ARMS: fs_tskill's ev_max zeroed (no miss at all), its ev_sh made 15
@@ -51,7 +51,7 @@ CASES = [
     ("EARLY", 1, "raider", 2, 0, 5, "ENGAGE", 4000),
     ("EARLY", 1, "talon", 0, 1, 2, "ENGAGE", 2500),
     ("EARLY", 0, "prowler", 0, 2, 4, "PARK", 2500),
-    ("EARLY", 0, "picket", 0, 1, 1, "JOUST", 2500),    # (66: evasion at speed, a jink)
+    ("EARLY", 0, "picket", 0, 1, 1, "JOUST", 2500),    # (67: evasion at speed, a jink)
     ("MID", 1, "cutter", 0, 3, 3, "PARK", 2500),
     ("MID", 0, "jalopy", 1, 3, 6, "ENGAGE", 2500),
     ("MID", 1, "frigate", 1, 4, 2, "ENGAGE", 2500),
@@ -88,7 +88,7 @@ def flight(img, labels, case, seen=None):
     lat0 = S.LEAD_RULE
     keep = S.evaded
 
-    def evaded(st, inp):                # (66) count the reference's misses
+    def evaded(st, inp):                # (67) count the reference's misses
         m = keep(st, inp)
         if m and seen is not None:
             seen.miss += 1
@@ -167,7 +167,7 @@ def main():
           "FLT's fs_tscale is rrsim.TIER_SCALE (wave A2, 26.6)")
     check(img[L["fs_tskill"]:L["fs_tskill"] + 4 * len(S.TIER_SKILL)]
           == bytes(v for r in S.TIER_SKILL for v in r),
-          "FLT's fs_tskill is rrsim.TIER_SKILL (RR_SIMVER 66, 26.13)")
+          "FLT's fs_tskill is rrsim.TIER_SKILL (RR_SIMVER 67, 26.13)")
     seen = Seen()
     for case in CASES:
         b, st = flight(img, L, case, seen)
@@ -205,7 +205,7 @@ def main():
         check(parted, "RED ARM: fs_ait's %s zeroed in the image parts %d of %d flights (%s)"
               % (field, len(parted), len(cases), what),
               "if not, %s is checked by nothing" % what)
-    # RED ARMS (66): fs_tskill doctored - no miss at all, the evasion term
+    # RED ARMS (67): fs_tskill doctored - no miss at all, the evasion term
     # off (ev_sh 15: the base alone), no duty trim
     beam = [c for c in CASES if c[2] in ("picket", "prowler", "raider", "fighter")]
     for field, value, cases, what in (

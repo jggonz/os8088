@@ -4423,7 +4423,7 @@ SOAK = [
         "reference; fs_ait is rrsim.AIT and fs_tscale rrsim.TIER_SCALE. Red "
         "arms: fs_ait's resolve, commit_t, turnback, park_t and lead zeroed "
         "in the image each part a flight, and fs_tscale's hull rows made the "
-        "old formula's part them; (RR_SIMVER 66, 26.13) fs_tskill is "
+        "old formula's part them; (RR_SIMVER 67, 26.13) fs_tskill is "
         "rrsim.TIER_SKILL, a beam's MISS seen (the player moving, a turn "
         "held), and fs_tskill's ev_max zeroed, ev_sh 15 and duty FFh each "
         "part a flight",

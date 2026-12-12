@@ -2098,6 +2098,81 @@ def negatives(s, rnd, n=500):
     return n
 
 
+def talktanks(s, rnd, n=300):
+    """THE DOCKED COCKPIT'S TANKS AFTER A TALK (REGULUS-SPEC 27.13, the owner's
+    report of 2026-12-12: a mission's `give JFUEL 1` showed only after LEAVE):
+    `give`, `take`, `lose JFUEL n`, `givefuel` and `takefuel n` on the guest
+    (st_tact: st_tjfuel, st_tsub, st_tlose) write the cockpit's RRSX tanks
+    (st_htank: st_hud's tanks alone) as st_hud would for the record as it
+    now stands - the units, the capacity, the subspace bar, RRFU_JLOW and
+    RRFU_SLOW as it stood - docked (st_live) and only then; with st_live 0,
+    NAV's tanks not counting (RRNVF_FUEL clear) or a `lose` at the floor
+    (nothing lost) the cells are untouched,
+    and the rest of the cockpit (RRSI, the racks, the lamps) never moves.
+    -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI
+    import rrtalk as TK
+    run = K["RRST_RUN"]
+    ship = run + K["RRRN_SHIP"]
+    o = S.nvb()
+    nv = K["RRST_NAV"]
+    sx_at = (SCENE << 4) + K["RRSX"]
+    si_at = (SCENE << 4) + K["RRSI"]
+    t0, t1 = K["RRSX_JFUEL"], K["RRSX_JFUEL"] + 4
+    seen = dict(live=0, moved=0, still=0, jlow=0)
+    for k in range(n):
+        op = rnd.choice(("give", "give", "take", "lose", "givefuel", "takefuel"))
+        live = rnd.random() < 0.75
+        fuel = rnd.random() < 0.85
+        cls = rnd.randrange(RS.CLASS_N)
+        sh = RS.ship_fresh(cls)
+        jcap, scap = rnd.choice((4, 5, 6, 7, 8)), rnd.choice((0, 40, 60, 80))
+        jfuel, sfuel = rnd.randrange(0, jcap + 1), rnd.randrange(0, scap + 1)
+        sh["jfuel"], sh["sfuel"] = jfuel, sfuel
+        s.poke(ship, RS.ship_pack(sh))
+        s.poke(run + K["RRRN_DOCK"], bytes([rnd.randrange(1, 9)]))
+        navb = bytearray(s.state(nv, o["SIZE"]))
+        navb[o["FLAGS"]] = (navb[o["FLAGS"]] & ~64) | (64 if fuel else 0)
+        navb[o["JCAP"]], navb[o["JCAP"] + 1] = jcap, scap
+        navb[o["JFUEL"]], navb[o["SFUEL"]] = jfuel, sfuel
+        s.poke(nv, bytes(navb))
+        sx0 = bytes(rnd.randrange(256) for _ in range(K["RRSX_SIZE"]))
+        si0 = bytes(rnd.randrange(256) for _ in range(K["RRSI_SIZE"]))
+        s.mu.mem_write(sx_at, sx0)
+        s.mu.mem_write(si_at, si0)
+        s.setb("st_live", int(live))
+        amt = rnd.randrange(1, 4)
+        vals = [amt] if op.endswith("fuel") else [TK.R_JFUEL, amt]
+        s.mu.mem_write(0x500, TK.op_bytes(op, vals) + bytes(4))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tact")
+        sx = bytes(s.mu.mem_read(sx_at, K["RRSX_SIZE"]))
+        si = bytes(s.mu.mem_read(si_at, K["RRSI_SIZE"]))
+        rsh = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        what = "%s %r, live %d, counting %d, tanks %d/%d %d/%d" % (op, vals, live, fuel, jfuel, jcap,
+                                                                  sfuel, scap)
+        eq((sx[:t0] + sx[t1:], si), (sx0[:t0] + sx0[t1:], si0), "the rest of the cockpit: " + what)
+        lost = op != "lose" or rsh["jfuel"] != jfuel      # (20.15: NOTHING TO LOSE
+        if live and fuel and lost:                          # at the floor - no write)
+            nav = s.state(nv, o["SIZE"])
+            jf = min(rsh["jfuel"], jcap)
+            sf = min(rsh["sfuel"], scap)
+            sl = 0 if rsh["sfuel"] > nav[o["SFUEL"]] else sx0[K["RRSX_FUELF"]] & K["RRFU_SLOW"]
+            fl = sl | (K["RRFU_JLOW"] if jf < RS.FUEL["jlow"] else 0)
+            want = (jf, jcap, sf * 255 // scap if scap else 0, fl)
+            eq(tuple(sx[t0:t1]), want, "st_htank's tanks: " + what)
+            seen["live"] += 1
+            seen["moved"] += tuple(sx[t0:t1]) != tuple(sx0[t0:t1])
+            seen["jlow"] += bool(fl & K["RRFU_JLOW"])
+        else:
+            eq(sx[t0:t1], sx0[t0:t1], "the tanks untouched (not docked live, or not counting): " + what)
+            seen["still"] += 1
+    s.setb("st_live", 0)
+    check(seen["live"] >= n // 2 and seen["moved"] >= n // 3 and seen["still"] >= 30 and seen["jlow"] >= 30,
+          "the talk's tanks' cases: %r" % seen)
+    return n
+
+
 def lasting(s, rnd, n=500):
     """THE LASTING COSTS (REGULUS-SPEC 20.16, RR_ABI 149): `track`, `jam`,
     `debt`, `pinch` and `unrack` on the guest (st_tact: st_ttrack, st_tjam,
@@ -2307,6 +2382,7 @@ def main():
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
+            check(talktanks(ts, random.Random(0x7A17)) == 300, "the talk's tanks' cases")
             check(docks(ts, random.Random(0x4D0C)) == 300, "the fresh docks' cases")
             ncon = contraband(ts, random.Random(0xC0DA))
             sn = CONTRA_SEEN
@@ -2489,6 +2565,10 @@ def main():
              lambda b: b"\xEB" + b[1:]),
             ("rep SPK's word unsaid", r"jmp st_tsayn", "st_tact", nop)):
         red(timg, tlst, name, pat, after, new, ng)
+    # (REGULUS-SPEC 27.13) a talk's fuel op that leaves the docked cockpit's
+    # tanks as they were (st_htank never called): the grant shows only at LEAVE
+    red(timg, tlst, "a talk's fuel unshown docked (st_htank not called)", r"call st_htank", "st_tjfuel",
+        nop, lambda s: talktanks(s, random.Random(0x7A18), 120))
     # (REGULUS-SPEC 20.16) THE LASTING COSTS: each rule doctored away
     ls = lambda s: lasting(s, random.Random(0x4E17), 300)  # noqa: E731
     dk = lambda s: docks(s, random.Random(0x4D0D), 200)    # noqa: E731

@@ -13,7 +13,8 @@ system, DL the node, of the galaxy in the block):
   * SEEDS galaxy seeds (a hashed spread, 2A17h, C0DEh, 0, FFFFh) and the
     reference's hard ones (a refusal by DEGREE, one by HOPS, three
     attempts): the RUN block's [0, RUN_KEPT) and RRST_SYS's home record
-    equal `new_run`'s - and every node's system (door 2) equals
+    equal `new_run`'s, and RRRN_LCOST (27.3.1: every lane's cost) equals
+    `lcost_bytes` - and every node's system (door 2) equals
     `system_bytes(generate(node_context(g, i)))`, the bytes past it zero;
   * the candidate BANDS (18.17): the band's capacity lowered from 128 to 5
     in the image (the one `cmp bl, G_NCMAX`), so every galaxy halves its
@@ -81,6 +82,10 @@ def compare(nav, gseed, nodes=True):
         k = next((i for i in range(len(wr)) if sy[i] != wr[i]), len(wr))
         return "seed %04X: the home system's byte %d guest %s rrgal %s" % (
             gseed, k, sy[k:k + 8].hex(), wr[k:k + 8].hex()), n
+    # (GALVER 5, REGULUS-SPEC 27.3.1) every lane's cost, g_lcost's RRRN_LCOST
+    lc = bytes(nav.mu.mem_read((T.STATE << 4) + RUN + K["RRRN_LCOST"], 32))
+    if lc != G.lcost_bytes(g):
+        return "seed %04X: RRRN_LCOST guest %s rrgal %s" % (gseed, lc.hex(), G.lcost_bytes(g).hex()), n
     if nodes:
         for i in range(len(g["nodes"])):
             nav.call(K["RRV_SELFTEST"], 0, (2 << 8) | i)
@@ -196,6 +201,19 @@ def main():
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_galmod: red arm: %s" % rb[0])
+    # RED ARM (27.3.1): rg_lcodds' DETOUR rows made the hop tree's - the
+    # lanes' costs (RRRN_LCOST, and the repair's flags after them) must part
+    lrow = bytes(c for row in G.LCOST_ODDS for pair in row for c in pair)
+    at = img.find(lrow)
+    if check(at > 0 and img.count(lrow) == 1, "rg_lcodds is in rrnav.bin once",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[at + 18:at + 36] = lrow[:18]
+        rb, _ = run(bytes(red), seeds[:4], nodes=False)
+        check(rb, "RED ARM: rg_lcodds' detour rows the hop tree's DIFFER from the reference",
+              "if not, RRRN_LCOST is compared with nothing")
+        if rb:
+            print("t_regulus_galmod: red arm (lane odds): %s" % rb[0])
     # (21.14) THE HOME'S FACTS: the block compared above holds them (fa_stamp
     # at NEW RUN against rrship.node_facts) - what they covered
     import rrship as SH
