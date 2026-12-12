@@ -1837,8 +1837,7 @@ nv_ginfo:
     call nv_gcats
 .il:
     mov ax, (NVC_VAL << 8) | 3
-    call nv_gln
-    ret
+    jmp nv_gln
 .ipg:                           ; SI = in_bid / in_ask, AL = PAYS 1: the two
     push si                     ; goods (in_top), each name and price a value
     push di

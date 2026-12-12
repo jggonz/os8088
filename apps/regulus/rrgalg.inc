@@ -1148,8 +1148,7 @@ g_cross:
     mov di, G_P + 12
     call g_or
     pop cx
-    call .opp
-    ret
+    jmp .opp
 .no:
     clc
     ret

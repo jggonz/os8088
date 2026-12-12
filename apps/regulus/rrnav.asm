@@ -771,8 +771,7 @@ nv_dirs:
     inc bx
     jmp short .s
 .i:
-    call nv_disp
-    ret
+    jmp nv_disp
 
 ; nv_disp - NP_DISP from NP_TRUE and the block's items; the tables marked
 ; valid for P. Clobbers AX BX CX SI DI

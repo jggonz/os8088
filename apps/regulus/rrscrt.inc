@@ -22,8 +22,7 @@ nv_tkopen:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
-    call nv_mreq
-    ret
+    jmp nv_mreq
 PGREQ_TALK  equ 2               ; (STN's PGK_TALK)
 
 ; nv_gas - THE GAS CLOUD'S TALK (RR_SIMVER 53, 17.8.2): SYSTEM's frame, NAV

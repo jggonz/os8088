@@ -109,20 +109,7 @@ nv_msit2:
     jmp nv_mscan.ln
 
 ; nv_sitw - AL = n, SI -> a list of NUL-ended words: SI -> the n'th
-nv_sitw:
-    or al, al
-    jz .x
-.l:
-    cmp byte [si], 0
-    je .n
-    inc si
-    jmp short .l
-.n:
-    inc si
-    dec al
-    jnz .l
-.x:
-    ret
+nv_sitw     equ nv_gnth         ; (rrgmap.inc's, the same walk: size pass)
 
 nv_s_site:  db 'SITE: ', 0
 nv_s_thr:   db 'THREAT: ', 0

@@ -1175,8 +1175,7 @@ nv_ksys:
     call nv_cclose
     mov byte [nv_mst], 0
     mov al, RRMO_MAP
-    call nv_mreq
-    ret
+    jmp nv_mreq
 
 ; nv_refuse - AL = an RF_* (NAV OFFLINE by default): the message line's
 ; refusal and its tone, by the tick's own path (NP_RF)
@@ -1490,8 +1489,7 @@ nv_kpanel:
     call nv_hdrop2              ; (the dock's mode set takes a compact scan)
     mov al, RRMO_DOCK           ; (the form stands until the dock screen's
                                 ; first frame: this frame's panel is drawn)
-    call nv_mreq
-    ret
+    jmp nv_mreq
 .o2:
     cmp al, RRT_O_PAY
     jne nv_vclose
@@ -1532,8 +1530,7 @@ nv_vclose:
     mov byte [es:RRSP + RRSP_SERIAL], 0
     call nv_hrest               ; (a compact scan held under it: back)
     mov al, RRMO_SYSTEM
-    call nv_mreq
-    ret
+    jmp nv_mreq
 
 ; =============================================================================
 ; THE VIEWFINDER (17.12, mode PANEL): the view is the panel's - a title bar,

@@ -219,21 +219,9 @@ nv_fdock:
     mov byte [es:RRSL + RRSL_STN], RRSL_TANKER
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    call nv_mreq
-    ret
+    jmp nv_mreq
 .nth:                           ; AL = n: the n'th string of DS:SI at ES:DI
-    or al, al
-    jz .cp
-.n:
-    cmp byte [si], 0
-    je .n1
-    inc si
-    jmp short .n
-.n1:
-    inc si
-    dec al
-    jnz .n
-.cp:
+    call nv_gnth
     call nv_scat
     inc di
     ret

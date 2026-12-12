@@ -703,8 +703,7 @@ nv_klog:
     ret
 .fl:
     mov al, RRMO_SYSTEM
-    call nv_mreq
-    ret
+    jmp nv_mreq
 .slot:                          ; -> AL the selection's slot, ES = STATE
     mov bl, [nv_lsel]
     xor bh, bh
