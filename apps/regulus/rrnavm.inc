@@ -335,17 +335,47 @@ nv_easef:
 ; ours. Clobbers BX
 nv_cos:
     cmp ax, 256
-    ja .h
-    mov bx, ax
-    shl bx, 1
-    mov ax, [es:nv_cosq + bx]
-    ret
-.h:
-    mov bx, 512
-    sub bx, ax
-    shl bx, 1
-    mov ax, [es:nv_cosq + bx]
+    jbe .q
     neg ax
+    add ax, 512
+    call .q
+    neg ax
+    ret
+; .q - AX = 0..256: nv_cosq's run AX >> 3 (5 bytes: its first value, its
+; first step down, the steps' changes 2 bits each biased by one), walked
+; AX & 7 steps (rrnav.cos_runs) - at most seven, ~50 cycles a step
+.q:
+    push cx
+    push dx
+    push si
+    mov si, ax
+    mov cl, 3
+    shr si, cl
+    mov bx, si
+    shl si, 1
+    shl si, 1
+    add si, bx                  ; 5k
+    and ax, 7
+    xchg cx, ax                 ; CX = the steps
+    mov dx, [es:nv_cosq + si]   ; v
+    mov al, [es:nv_cosq + si + 2]
+    cbw                         ; d (under 128)
+    mov si, [es:nv_cosq + si + 3]
+    jcxz .x
+.l:
+    sub dx, ax                  ; v -= d; d += change
+    mov bx, si
+    and bx, 3
+    dec bx
+    add ax, bx
+    shr si, 1
+    shr si, 1
+    loop .l
+.x:
+    xchg ax, dx
+    pop si
+    pop dx
+    pop cx
     ret
 
 ; nv_stop - BX = the destination: the block's Ps and jn from P0 (stop_point)

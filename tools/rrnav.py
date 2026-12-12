@@ -332,6 +332,34 @@ def unit14(v):
 COS_Q = [T.rnd(16384 * math.cos(2 * math.pi * i / 1024)) for i in range(257)]   # a quarter turn
 
 
+def cos_runs():
+    """nv_cosq's rows: COS_Q packed as runs (emit; nv_cos walks them)."""
+    d = [COS_Q[i] - COS_Q[i + 1] for i in range(256)] + [0]
+    out = []
+    for k in range(32):
+        w = 0
+        for j in range(8):
+            i = 8 * k + j
+            dd = d[i + 1] - d[i] if i < 255 else 0
+            assert -1 <= dd <= 2 and 0 <= d[i] < 256
+            w |= (dd + 1) << (2 * j)
+        out.append('    dw %d' % COS_Q[8 * k])
+        out.append('    db %d' % d[8 * k])
+        out.append('    dw %d' % w)
+    out.append('    dw %d' % COS_Q[256])
+    # the walk, as nv_cos makes it, against the table
+    for a in range(257):
+        k, n = a >> 3, a & 7
+        v, dk = COS_Q[8 * k], d[8 * k]
+        w = int(out[3 * k + 2].split()[1]) if k < 32 else 0
+        for _ in range(n):
+            v -= dk
+            dk += (w & 3) - 1
+            w >>= 2
+        assert v == COS_Q[a], a
+    return out
+
+
 def cos10(a):
     """cos of an angle in 1/1024 turn, 0..512, s2.14: the quarter table."""
     C(mem=1, alu=4)
@@ -4067,7 +4095,12 @@ def emit_tick():
     # nv_kclass, nv_nebt, nv_rbody
     L.append('%ifndef NV_NOMATH')
     rows('nv_slevel', list(_SH.STN_NUM['level']), 'db', 8)     # (27.7 (A)) a station's price level by tier
-    rows('nv_cosq', COS_Q)
+    # (size pass) the quarter cosine as 32 runs of eight: each run its first
+    # value (dw), its first step down (db) and the eight steps' changes, 2
+    # bits each biased by one (dw, -1..2), and the value at 256 - 162 bytes
+    # for 514; nv_cos (rrnavm.inc) walks at most seven steps
+    L.append('nv_cosq:')
+    L.extend(cos_runs())
     L.append('%endif')
     L.append('%ifndef NV_GSCAN')
     rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
