@@ -311,13 +311,12 @@ st_run1:
     mov bp, bx                  ; BP = the cell, DI its canvas column
     mov di, st_cv
     mov byte [st_tla], 0FFh     ; (no attribute made yet)
-    cmp byte [st_cpb], 1
-    je st_tc1
-    jmp st_tc2
+                                ; (falls into st_tc)
 
-; the cell loop, by format: %1 = 1 (a byte a cell: 1bpp, mode 0Dh) or 2 (CGA)
-%macro ST_TLOOP 1
-.c:
+; THE CELL LOOP (st_tc), one for both formats since the size pass
+; (2026-12): a cell's glyph is found once, its eight rows made by the
+; format (a byte a cell: 1bpp, mode 0Dh - [st_cpb] 1; CGA's words - 2)
+st_tc:
     mov al, [ds:bp + st_tb]
     mov ah, [ds:bp + st_ta]
     mov si, [st_lc]             ; (the cache, as we go)
@@ -349,19 +348,23 @@ st_run1:
     add ax, RR_GLYPH_OFF
     mov si, ax
     call st_gsh
- %if %1 == 2
     xor bh, bh
- %endif
     cmp byte [st_tgr], 0
     jne .gy
+    cmp byte [st_cpb], 1
+    jne .g2
  %assign st_r 0
  %rep 8
-  %if %1 == 1
     mov al, [es:si + st_r]
     and al, dl
     xor al, dh
     mov [di + st_r * ST_TSTR], al
-  %else
+  %assign st_r st_r + 1
+ %endrep
+    jmp .n
+.g2:
+ %assign st_r 0
+ %rep 8
     mov bl, [es:si + st_r]
     mov al, [st_e16l + bx]
     and bl, 0Fh
@@ -369,23 +372,27 @@ st_run1:
     and ax, dx
     xor ax, cx
     mov [di + st_r * ST_TSTR], ax
-  %endif
   %assign st_r st_r + 1
  %endrep
 .n:
-    add di, %1
+    add di, [st_cpb]
     inc bp
     cmp bp, [st_t2]
-    jb .c
+    jb st_tc
     jmp st_tblt
 .sp:                            ; a space: its paper
+    cmp byte [st_cpb], 1
+    jne .s2
  %assign st_r 0
  %rep 8
-  %if %1 == 1
     mov [di + st_r * ST_TSTR], dh
-  %else
+  %assign st_r st_r + 1
+ %endrep
+    jmp short .n
+.s2:
+ %assign st_r 0
+ %rep 8
     mov [di + st_r * ST_TSTR], cx
-  %endif
   %assign st_r st_r + 1
  %endrep
     jmp short .n
@@ -396,11 +403,13 @@ st_run1:
     mov al, [es:si]
     inc si
     and al, ah
-  %if %1 == 1
+    cmp byte [st_cpb], 1
+    jne .gr2
     and al, dl
     xor al, dh
     mov [di], al
-  %else
+    jmp short .gn
+.gr2:
     push ax
     mov bl, al
     mov al, [st_e16l + bx]
@@ -410,14 +419,13 @@ st_run1:
     xor ax, cx
     mov [di], ax
     pop ax
-  %endif
+.gn:
     add di, ST_TSTR
     not ah
     cmp di, st_cv + 8 * ST_TSTR
     jb .gr
     pop di
     jmp .n
-%endmacro
 
 ; st_gsh - ES:SI -> a glyph in TABLES: with [st_sh1] (the panel's lines,
 ; 19.14.5) ES:SI -> its copy a pixel right (its eighth column is blank), so
@@ -445,10 +453,6 @@ st_gsh:
 .x:
     ret
 
-st_tc1:
-    ST_TLOOP 1
-st_tc2:
-    ST_TLOOP 2
 
 ; st_tatt - AH = an attribute -> the cell loop's AND and XOR: 1bpp DL, DH;
 ; CGA DX, CX (words: a colour in every pixel); mode 0Dh DL FFh and DH 0 (the
