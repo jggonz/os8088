@@ -4731,12 +4731,14 @@ r3_fmts:                            ; (the build's one format: R3_FMT)
 %if R3_FMT == RRF_1BPP
     db RRF_1BPP, 3
     dw rr_geom_herc, rr_ink_herc
+%define R3_INKT rr_ink_herc         ; (an ink: its rows 0 and 1, 2 bytes)
 r3_dsol     equ rr_dot_herc         ; (each ink's dot colour, a solid byte)
 r3_wht      equ rr_wht_herc         ; (r3_kink's cores by ink: clamping,
 r3_whf      equ rr_whf_herc         ; clamp-free)
 %elif R3_FMT == RRF_2BPP
     db RRF_2BPP, 2
     dw rr_geom_cga, rr_ink_cga
+%define R3_INKT rr_ink_cga
 r3_dsol     equ rr_dot_cga
 r3_wht      equ rr_wht_cga
 r3_whf      equ rr_whf_cga
@@ -4899,11 +4901,10 @@ r3_drawobj:
     cmp al, [r3_pink + bx]          ; (a WHITE core's patcher is a RET)
     je %%x
     mov [r3_pink + bx], al
-    mov si, ax                      ; its pattern: 4 bytes at r3_inks + ink * 4
-    and si, 0FFh
+    mov si, ax                      ; its pattern: rows 0 and 1, 2 bytes
+    and si, 0FFh                    ; at the build's ink table + ink * 2
     shl si, 1
-    shl si, 1
-    add si, [r3_inks]
+    add si, R3_INKT
     call [R3_PATV + bx]
 %%x:
 %endmacro
@@ -5400,10 +5401,7 @@ r3_phalf:
     mov bl, dl
     xor bh, bh
     shl bx, 1
-    shl bx, 1
-    add bx, [r3_inks]
-    mov cx, [bx]
-    or cx, [bx + 2]
+    cmp word [R3_INKT + bx], 0      ; (rows 0 and 1: the ink is not black)
     jnz .ink
 %endif
     ret

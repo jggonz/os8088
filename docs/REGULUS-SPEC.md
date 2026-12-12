@@ -4935,6 +4935,19 @@ Measured (`make regulus`): R3DH image 31,094 -> 30,976, bss 10,365 ->
 10,242 (-241); R3DC -132 / -85, R3DK -122 / -119, R3DP -85 / -132.
 No per-frame cost: every read that changed got shorter.
 
+**The 1bpp and 2bpp inks are two bytes**, rows 0 and 1: an ink's rows 2
+and 3 are its rows 0 and 1 (`tools/rrtables.py` refuses another), and the
+cores' patcher (`%1_patch`) only ever read the first two of its four. So
+`rr_ink_herc` / `rr_ink_cga` are 192 bytes, not 384; `R3KINK` indexes ink x
+2 off the build's table as an immediate (`R3_INKT`: one `SHL` and a memory
+operand less, a face whose ink changes) and the disc's "not black" test is
+one `CMP` of a word. R3DP keeps its byte inks. Measured: R3DH, R3DC and
+R3DK images -202 each (R3DH 31,035 -> 30,833); the block's machine sums
+Hercules + colour -192 (W2 41,280 -> 41,088), THE ADAPTER'S BLOCK 146,048
+-> 145,856. R3DP's image is unchanged but its bss +86 (9,881 -> 9,967): its
+own groups fit less of the gap under the base's shorter image (7.5.1) -
+VGA is ~8.6KB from binding.
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from

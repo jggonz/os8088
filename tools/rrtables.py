@@ -770,14 +770,16 @@ def emit(d):
     L += ["%ifndef RRINK_FMT", "%define RRINK_FMT 7", "%endif", "%if RRINK_FMT & 4"]
     L += _rows("rr_ink_p16", "db", INK_P16, per=8)
     L += ["%endif", "%if RRINK_FMT & 1"]
-    L += _rows("rr_ink_herc", "db", [b for p in INK_HERC for b in p], per=16, fmt="0x%02X")
+    # an ink as R3D reads it: rows 0 and 1, two bytes (its rows 2 and 3 are
+    # the same - refused above otherwise - so R3D keeps the two alone)
+    L += _rows("rr_ink_herc", "db", [b for p in INK_HERC for b in p[:2]], per=16, fmt="0x%02X")
     # the dots as R3D reads them, a SOLID byte (r3_dsol: 1bpp 0 / FFh, 2bpp
     # c * 55h - the build's own, so INIT makes nothing; the size pass)
     L += _rows("rr_dot_herc", "db", [0xFF * c for c in DOT_HERC], per=8, fmt="0x%02X")
     L += _rows("rr_wht_herc", "db", [4 if p[0] == p[1] == 0xFF else 0 for p in INK_HERC], per=16)
     L += _rows("rr_whf_herc", "db", [6 if p[0] == p[1] == 0xFF else 2 for p in INK_HERC], per=16)
     L += ["%endif", "%if RRINK_FMT & 2"]
-    L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p], per=16, fmt="0x%02X")
+    L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p[:2]], per=16, fmt="0x%02X")
     L += _rows("rr_dot_cga", "db", [0x55 * c for c in DOT_CGA], per=8, fmt="0x%02X")
     L += _rows("rr_wht_cga", "db", [4 if p[0] == p[1] == 0xFF else 0 for p in INK_CGA], per=16)
     L += _rows("rr_whf_cga", "db", [6 if p[0] == p[1] == 0xFF else 2 for p in INK_CGA], per=16)
