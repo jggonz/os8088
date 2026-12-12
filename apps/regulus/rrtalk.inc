@@ -576,7 +576,7 @@ st_texpn:
     inc si
     or al, al
     jz .x
-    cmp al, RRTK_B1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
+    cmp al, RRTK_D1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
     ja .ch
     push dx                     ; A TOKEN: its string, then on
     push si
@@ -604,6 +604,8 @@ st_texpn:
 ; st_ttok - AL = a token -> DS:SI its string: the speaker's name, V0 /
 ; V1 in decimal, or (21.15.3) {PLACE}: the node the last `learn` named
 st_ttok:
+    cmp al, RRTK_D1             ; (24.9.2) {D1}..{D3}: where they go
+    jae .d
     cmp al, RRTK_B1             ; (24.9) {B1}..{B3}: the board's rows, `-`
     jb .t                       ; past its offers
     sub al, RRTK_B1
@@ -635,6 +637,54 @@ st_ttok:
     call st_d16
     pop di
 .x:
+    ret
+.d:                             ; (24.9.2, 2026-12-12: "tell us what system
+    sub al, RRTK_D1             ; ... BEFORE we accept it") offer n's step
+    push ax                     ; 1: IN THIS SYSTEM, or its system's name,
+    call st_bget                ; `, ` and its jumps from HERE - 1 JUMP, n
+    pop ax                      ; JUMPS (one digit: MS_MOVEMAX); `-` past
+    mov si, st_s_bnone          ; the offers (rrmsn.board_dest)
+    cmp al, [st_bn]
+    jae .x
+    mov ah, 8
+    mul ah
+    xchg ax, bx
+    mov bl, [st_bo + bx + 5]    ; (the offer's step 1 node; BH 0)
+    call st_ess
+    mov si, st_s_dhere
+    cmp bl, [es:RRST_RUN + RRRN_NODE]
+    je .x
+    call in_name                ; (in_place)
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    call in_hops
+    push ds
+    pop es
+    mov si, in_place
+    mov di, st_db
+    call .cp
+    mov ax, 202Ch               ; ', '
+    stosw
+    mov al, [in_dist + bx]
+    push ax
+    add al, '0'
+    stosb
+    mov si, st_s_djmp
+    call .cp
+    pop ax
+    dec al
+    jnz .z
+    dec di                      ; (1 JUMP)
+.z:
+    mov byte [di], 0
+    mov si, st_db
+    ret
+.cp:
+    lodsb
+    or al, al
+    jz .r
+    stosb
+    jmp short .cp
+.r:
     ret
 
 ; st_tline - AL = a line of the node -> st_tb from cell 0 its cells (the
@@ -3478,3 +3528,5 @@ st_bel:     times 2 * ST_BELN db 0  ;   db 80h CROSS | its weight, db the pool i
 st_bo:      times 3 * 8 db 0    ;   db the pool index, ms_opay..ms_oord a row
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0
+st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})
+st_s_djmp:  db ' JUMPS', 0

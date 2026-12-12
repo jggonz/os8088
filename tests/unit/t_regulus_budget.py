@@ -388,7 +388,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -414,7 +414,10 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
                      "58,662); 58 -> 57 KB at the size pass's cross-module "
                      "rows (REGULUS-SPEC 17.21.3: NAV's and SCR's copies "
-                     "far-called - 58,662 -> 58,205)")}
+                     "far-called - 58,662 -> 58,205); 57 -> 58 KB at the "
+                     "owner's 2026-12-12 items (24.9.2's destinations +125 on "
+                     "the site anchor, one lane back and the board taken's +58: "
+                     "58,388, 20 bytes past 57 KB - REPORTED)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -534,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58263, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58388, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -627,7 +630,10 @@ STN_BYTES = (58263, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "change): +4 image - ms_cand's depth difference against "
              "MS_BACKMAX. RR_ABI 174 (THE BOARD TAKEN, 24.9.1, NO FARMING): +31 "
              "image - st_tmsn writes RRRN_BTAKE on a board offer taken, st_bget "
-             "offers nothing while it is RRRN_JUMPS + 1 - 58,263")
+             "offers nothing while it is RRRN_JUMPS + 1 - 58,263. WHERE EACH OFFER "
+             "GOES (24.9.2, no ABI change): +125 image - st_ttok's {D1}..{D3} "
+             "(the offer's step 1 node, in_name, in_hops from HERE, IN THIS "
+             "SYSTEM / n JUMPS) - 58,388")
 
 
 def shl_map(src, rrgen):

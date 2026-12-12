@@ -1147,6 +1147,7 @@ class Run:
             c['board'] = self.board(c['here'], c.get('poi', 0), c.get('sfac', 0),
                                     c.get('dry', False), c.get('jumps', 0))
             c['board_rows'] = [board_row(self, o) for o in c['board']]
+            c['board_dest'] = [board_dest(self, o, c['here']) for o in c['board']]
         return c['board']
 
     def cond(self, c, name, vals):
@@ -1319,6 +1320,19 @@ class Run:
                 o['row'] = r
                 out.append(o)
         return out
+
+
+def board_dest(run, o, here):
+    """(24.9.2, 2026-12-12: "tell us what system ... BEFORE we accept it")
+    where an offer's step 1 goes, {Dn}: `IN THIS SYSTEM` on HERE's node,
+    else the system's name, `, ` and its jumps from HERE (`1 JUMP`, `n
+    JUMPS`; a move is at most MOVE_MAX lanes, so one digit)"""
+    t = o['tnode']
+    if t == here:
+        return 'IN THIS SYSTEM'
+    d = hops(run.g, here)[t]
+    assert 1 <= d <= 9
+    return '%s, %d JUMP%s' % (run.g['nodes'][t]['name'], d, '' if d == 1 else 'S')
 
 
 def board_row(run, o):

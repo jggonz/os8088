@@ -73,6 +73,7 @@ import rrmsn as M                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_DI,  # noqa: E402
+                               UC_X86_REG_SI,
                                UC_X86_REG_EFLAGS, UC_X86_REG_ES)
 
 K = I.K
@@ -421,7 +422,9 @@ def boards(m, seeds, rnd):
     it into the log as Run.act, the giver's station the POI; the talk's end
     (st_tmend) puts NAV's descriptor back"""
     from unicorn.x86_const import UC_X86_REG_BX
+    global nd_
     bad, n, nb, taken, n3, nhi = [], 0, 0, 0, 0, 0
+    nd_ = 0
     echk = RUN - K["RRST_RUN"] + K["RRST_NAV"] + K["RRNV_ECHK"]
     for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
         _addr(m, lab)
@@ -465,6 +468,19 @@ def boards(m, seeds, rnd):
             rows = [m.mine("st_brow", 72)[24 * r:24 * r + 24].split(b"\0")[0].decode("latin-1")
                     for r in range(nn)]
             wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in want]
+            # (24.9.2) {D1}..{D3}: where each offer goes, before it is taken
+            dest = []
+            for r in range(3):
+                m.near("st_ttok", ax=__import__("rrtalk").T_D1 + r)
+                si = m.mu.reg_read(UC_X86_REG_SI)
+                dest.append(bytes(m.mu.mem_read((I.MOD << 4) + si, 24)).split(b"\0")[0]
+                            .decode("latin-1"))
+            wd = c["board_dest"] + ["-"] * (3 - len(want))
+            nd_ += len(want) - sum(o["tnode"] == node for o in want)
+            if dest != wd:
+                bad.append("%04X node %d jumps %d: {D1}..{D3} guest %r rrmsn %r"
+                           % (gs, node, jumps, dest, wd))
+                return bad, n, nb, taken, nhi
             n += 1
             nb += len(want)
             n3 += len(want) == 3
@@ -507,6 +523,8 @@ def boards(m, seeds, rnd):
                 return bad, n, nb, taken, nhi
     if not n3:                                  # (the groups need a full board)
         bad.append("no board of three rows: the groups went untested")
+    if not nd_:                                 # (24.9.2: a destination elsewhere)
+        bad.append("no offer to another system: {Dn}'s name and jumps went untested")
     if not nhi:                                 # (23.19.9: a full byte's index)
         bad.append("no offer of a header at pool index 128 or past it: the board's "
                    "index byte went untested")
@@ -1126,7 +1144,16 @@ def main():
     check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
           "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "
           "(the rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
-          "st_tmend the chunk back" % (n, nb, nhi, nt), "24.9: " + "; ".join(bad))
+          "st_tmend the chunk back; {D1}..{D3} where each goes before it is taken (24.9.2: "
+          "%d to another system, their names and jumps)" % (n, nb, nhi, nt, nd_),
+          "24.9: " + "; ".join(bad))
+    L1 = I.labels(os88build.at("build/rrstn.lst"))
+    i1 = open(os88build.at("build/rrstn.bin"), "rb").read()
+    j = i1.index(bytes([0x26, 0x3A, 0x1E]) + struct.pack("<H", RUN + K["RRRN_NODE"] - K["RRST_RUN"]
+                                                        + K["RRST_RUN"]), L1["st_ttok"])
+    red = mod("rrstn", patch=[("st_ttok", j + 5 - L1["st_ttok"], b"\x90\x90")])
+    check(bool(boards(red, seeds[:2], random.Random(249))[0]), "RED ARM: {Dn} names an "
+          "in-system offer's system (0 JUMPS) - the destination is not tested", "24.9.2")
     bad, n = fulls(tlk, seeds)
     check(not bad and n, "%d MISSION SITE offers: none with the site table full (NO PLACE FOR "
           "IT), as Run.offer" % n, "24.4.5: " + "; ".join(bad))

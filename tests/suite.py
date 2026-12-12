@@ -5046,7 +5046,7 @@ SOAK = [
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
-        "REGULUS-SPEC 24.9, 24.6 (missions wave M4): THE STATION'S BOARD "
+        "REGULUS-SPEC 24.9, 24.9.2, 24.6 (missions wave M4): THE STATION'S BOARD "
         "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
         "RUN docked: MISSIONS opens STN's BOARD talk, its page typed equal "
         "to rrtalk.page with {B1}-{B3} tools/rrmsn.py's Run.board rows for "

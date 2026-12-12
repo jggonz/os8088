@@ -125,10 +125,15 @@ MAXCH = 4
 T_NAME, T_V0, T_V1, T_SVC, T_PLACE = 1, 2, 3, 4, 5
 T_B1 = 6                # (REGULUS-SPEC 24.9, M4) {B1}..{B3}: the board's offers
 B_CELLS = 22            # a board row: the NAME (16 cells), a space, the PAY
+T_D1 = 9                # (REGULUS-SPEC 24.9.2, 2026-12-12) {D1}..{D3}: where
+D_CELLS = 17            # the board's offers go - `IN THIS SYSTEM`, or the
+#                         step 1 system's name (8), `, `, its jumps `n JUMPS`
 TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5, T_PLACE: 8,
-        T_B1: B_CELLS, T_B1 + 1: B_CELLS, T_B1 + 2: B_CELLS}    # each token's widest
+        T_B1: B_CELLS, T_B1 + 1: B_CELLS, T_B1 + 2: B_CELLS,
+        T_D1: D_CELLS, T_D1 + 1: D_CELLS, T_D1 + 2: D_CELLS}    # each token's widest
 TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1, "{PLACE}": T_PLACE,
-          "{B1}": T_B1, "{B2}": T_B1 + 1, "{B3}": T_B1 + 2}
+          "{B1}": T_B1, "{B2}": T_B1 + 1, "{B3}": T_B1 + 2,
+          "{D1}": T_D1, "{D2}": T_D1 + 1, "{D3}": T_D1 + 2}
 # ({PLACE}, REGULUS-SPEC 21.15.3: the node the last `learn` named)
 V_V0, V_V1 = 0xFFFF, 0xFFFE                     # an amount operand naming V0/V1
 PIC_NONE, PIC_STN, PIC_FACE = 0xFF, 0, 3
@@ -1775,6 +1780,9 @@ def expand(b, c):
         elif T_B1 <= x < T_B1 + 3:          # (24.9) a board row, else `-`
             rows = c.get("board_rows", ())
             out += rows[x - T_B1][:B_CELLS] if x - T_B1 < len(rows) else "-"
+        elif T_D1 <= x < T_D1 + 3:          # (24.9.2) where a board row goes, else `-`
+            ds = c.get("board_dest", ())
+            out += ds[x - T_D1][:D_CELLS] if x - T_D1 < len(ds) else "-"
         else:
             out += chr(x)
     return out
@@ -2266,7 +2274,7 @@ def emit_inc(talks=None):
     ids = number(talks)
     L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
-         "RRTK_PLACE equ %d" % T_PLACE, "RRTK_B1 equ %d" % T_B1,
+         "RRTK_PLACE equ %d" % T_PLACE, "RRTK_B1 equ %d" % T_B1, "RRTK_D1 equ %d" % T_D1,
          "RRTK_BCELLS equ %d" % B_CELLS,
          "RRTK_NOYARD equ %d" % SVC_NAMES[-1][0],
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,

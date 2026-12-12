@@ -31106,6 +31106,38 @@ another of the node - nothing - then a lane on - offers again (RED:
 `st_bget`'s test NOPped, the mission just done offered again, the owner's
 report).
 
+#### 24.9.2 WHERE EACH OFFER GOES, BEFORE IT IS TAKEN (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12): *"We need the text to tell us what system a
+different-system mission wants us to go to BEFORE we accept it, so we can
+plan missions to a route."* The board's labels (`{B1}`..`{B3}`) are the
+NAME and the PAY, 22 of a label's 23 cells, so the destination goes in the
+BOARD node's own text: three tokens **`{D1}` `{D2}` `{D3}`** (`T_D1` 09h,
+`RRTK_D1`, 17 cells: `rrtalk.D_CELLS`), one a paragraph under the
+dispatch's line, `1 {D1}` .. `3 {D3}`:
+
+- step 1 on HERE's node: `IN THIS SYSTEM`;
+- else the step 1 system's NAME (8 cells), `, ` and its lanes from HERE -
+  `1 JUMP`, `n JUMPS` (one digit: a move is at most `MOVE_MAX` 3 lanes,
+  24.4.1.2);
+- no offer n: `-` (as `{Bn}`).
+
+`rrmsn.board_dest` is the rule (`Run.board_of` fills `c['board_dest']`,
+`rrtalk.expand` puts it); STN's `st_ttok` the guest's: the offer's step 1
+node (`st_bo`'s +5), `in_name` and `in_hops` from HERE. Built on the draw
+that is already made (24.9), so `{Dn}` and the accepted mission's node are
+one. **STN +125 bytes** (49,128 -> 49,253: the tokens' arm, its two words);
+TOPICS: the BOARD node's three lines. STN's slot M4 57 -> 58 KB (58,388
+bytes with this branch's other STN items, 20 past 57 KB; the launch claim
+stays 400 KB of the 454 ceiling). `t_regulus_msnmod`'s `boards` reads
+`{D1}`..`{D3}` back for every board (RED: the in-system test NOPped - an
+in-system offer named as its system, 0 JUMPS); `regulus-mission`'s BOARD
+page is `rrtalk.page` with them. **Not built**: a talk-given `mission N`
+(an encounter's offer, 22 choices in the shipped content) still names its
+place only once taken - its node's text is drawn before `canmsn N` places
+the offer, so showing it would need `canmsn` to place and name it ahead of
+the text and the 22 nodes' text to print `{PLACE}`.
+
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
 `RRRN_STAND[F-1]`, signed, clamped -16..+15, moved by `rep F D`. Read by:
