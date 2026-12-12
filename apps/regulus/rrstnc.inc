@@ -1141,8 +1141,16 @@ st_nth:
     mul bl
     mov si, ax
     add si, rru_row
-    test byte [si + RRUR_FLAGS], RRUF_LOOT | RRUF_LATER
+    mov al, [si + RRUR_FLAGS]
+    test al, RRUF_LATER
     jnz .n
+    test al, RRUF_LOOT          ; (28.11.9) a LOOT row: in no shop, but a
+    jz .uf                      ; FENCE one's at a SCALLYWAGS station
+    test al, RRUF_FENCE
+    jz .n
+    cmp byte [st_sfac], STN_NSCALLY
+    jne .n
+.uf:
     mov al, [si + RRUR_TIER]
 .t:
     cmp al, [st_tier]

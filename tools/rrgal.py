@@ -3001,9 +3001,12 @@ def scanned(g, visited, at, reach=FOG_SCAN_LANES):
 # the kinds it grants (KINDS); these are the reference the guest's
 # rrintel.inc equals (t_regulus_intel).
 IN_STATS, IN_PRICES, IN_SITES, IN_ALLS, IN_PEND = 1, 2, 4, 8, 0x80
-IN_ROOM = 0x10                  # (22.14) a talk's `site`/`cansite`: the node has ROOM (never stored)
+IN_BACK = 0x10                  # (28.11.3, C1) the node's BACK ROOMS known (a stored kind, `back`)
+IN_ROOM = 0x20                  # (22.14) a talk's `site`/`cansite`: the node has ROOM (never stored;
+                                # 10h until C1)
 IN_BEACON = 0x40                # (21.15.9) the node's BEACON was read (S on it): its chart given
-IN_KINDS = {'stats': IN_STATS, 'prices': IN_PRICES, 'site': IN_SITES, 'sites': IN_SITES | IN_ALLS}
+IN_KINDS = {'stats': IN_STATS, 'prices': IN_PRICES, 'site': IN_SITES, 'sites': IN_SITES | IN_ALLS,
+            'back': IN_BACK}
 IN_ROUTE, IN_NEAR, IN_FACTION, IN_GOAL, IN_HERE, IN_FUEL = range(6)
 IN_RELS = {'route': IN_ROUTE, 'near': IN_NEAR, 'faction': IN_FACTION, 'goal': IN_GOAL,
            'here': IN_HERE, 'fuel': IN_FUEL}
@@ -3049,6 +3052,8 @@ def intel_lacks(node, kinds, here, visited, intel, hidden=None):
     if kinds & IN_ROOM:
         return bool(hidden(node))
     seen = node == here or node in visited
+    if kinds & IN_BACK and not intel[node] & IN_BACK:     # (28.11.3) here or not
+        return True
     if kinds & IN_STATS and not seen and not intel[node] & IN_STATS:
         return True
     if kinds & IN_PRICES and not seen and not intel[node] & IN_PRICES:
@@ -3114,7 +3119,7 @@ def intel_grant(node, kinds, here, visited, intel):
     """THE GRANT (in_grant): the kinds' bits (SITES' 8 is a talk's only),
     IN_PEND for STATS or PRICES on a node neither here nor visited. ->
     True when NAV owes it a generation (RRSL_INTEL)."""
-    intel[node] |= kinds & (IN_STATS | IN_PRICES | IN_SITES)
+    intel[node] |= kinds & (IN_STATS | IN_PRICES | IN_SITES | IN_BACK)
     if kinds & (IN_STATS | IN_PRICES) and node != here and node not in visited:
         intel[node] |= IN_PEND
         return True

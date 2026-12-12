@@ -299,6 +299,8 @@ UF_LATER = 0x02         # not sold until its phase lands (none now: GLEANER's,
                         # read all along and fifteen talk lines reward it)
 UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
 UF_LOOT = 0x08          # never in a shop
+UF_FENCE = 0x10         # (28.11.9, C1) ...but with LOOT: in a SCALLYWAGS station's
+                        # shop (the PRIESTHOLE, at PRH_VALUE 900)
 
 
 def _u(name, label, mode, tick, size, mass, value, flags=0, tier=0, weapon=0, **terms):
@@ -312,7 +314,7 @@ UTILITIES = [
     _u('PORTCULLIS', 'PRT', UM_TOGGLE, UT_PORTCULLIS, SZ_M, 6, 1600, tier=2, reach=8000, drain=2),
     _u('GLEANER', 'GLN', UM_PASSIVE, UT_NONE, SZ_M, 5, 700, salvage=64),
     _u('PANNIER', 'PNR', UM_PASSIVE, UT_NONE, SZ_M, 3, 600, cells=2),
-    _u('PRIESTHOLE', 'PRH', UM_PASSIVE, UT_NONE, SZ_L, 1, 600, flags=UF_LOOT),
+    _u('PRIESTHOLE', 'PRH', UM_PASSIVE, UT_NONE, SZ_L, 1, 900, flags=UF_LOOT | UF_FENCE),
     _u('WARHORN', 'WHN', UM_PASSIVE, UT_NONE, SZ_L, 2, 500, odds=(5, 4)),
     _u('HUSH', 'HSH', UM_PASSIVE, UT_NONE, SZ_L, 2, 800, odds=(3, 4)),
     _u('HAUBERK', 'HBK', UM_PASSIVE, UT_NONE, SZ_M, 8, 900, hull=40),
@@ -574,7 +576,8 @@ PART_N = len(PARTS)
 
 ITF_MISSION = 0x01      # mission cargo: eject asks twice and CANCELS the mission
 ITF_KEEP = 0x02         # the background's own: eject asks twice
-ITF_CONTRA = 0x04       # reserved (Phase 4b: a scan finds it)
+ITF_CONTRA = 0x04       # (28.11.2, C1) CONTRABAND: banned by at least one faction -
+                        # its `part` byte the BAN MASK (bit f: faction f bans it)
 ITF_PART = 0x08         # a ship PART (its `part` id)
 ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 53)
 ITF_UTIL = 0x20         # a UTILITY (its `part` byte the UTILITIES id)
@@ -629,18 +632,37 @@ ITEMS = [
     # (REGULUS-SPEC 19.18.16, 2026-12-09) THE FIVE GOODS MORE, appended past
     # the utilities so that no id moves: each made somewhere and wanted
     # somewhere else (STN_GOODS2: a station's kind and faction). BOOTLEG is a
-    # good with price rules and nothing more - ITF_CONTRA stays reserved
+    # good with price rules and nothing more (until 28.11: contraband, below)
     dict(name='ICE', label='ICE', mass=2, stack=10, flags=ITF_GOODS, glyph=IC.ICON['ice'], value=15),
     dict(name='ALLOYS', label='ALY', mass=2, stack=10, flags=ITF_GOODS, glyph=IC.ICON['alloys'], value=60),
     dict(name='CIRCUITS', label='CIR', mass=1, stack=5, flags=ITF_GOODS, glyph=IC.ICON['circuits'], value=150),
     dict(name='MUNITIONS', label='MUN', mass=2, stack=5, flags=ITF_GOODS, glyph=IC.ICON['munitions'],
          value=170),
-    dict(name='BOOTLEG', label='BTL', mass=1, stack=5, flags=ITF_GOODS, glyph=IC.ICON['bootleg'], value=140),
+    # (REGULUS-SPEC 28.11.2, C1) CONTRABAND: BOOTLEG made contraband and
+    # three APPENDED past it (53-55, so no id moves) - ITF_CONTRA, the BAN
+    # MASK in the `part` byte (_BAN, bit f a faction f that bans it: rrfac's
+    # MER 1, GOR 2, SCW 3, FED 4, ORG 5, KLA 6). No new icon: GIGGLEGAS
+    # shares MEDICINE's canister, GUN PARTS MUNITIONS', HOT GOODS LUXURIES'
+    # (28.11.15's alternative - THE TABLES keep their 107 free bytes)
+    dict(name='BOOTLEG', label='BTL', mass=1, stack=5, flags=ITF_GOODS | ITF_CONTRA,
+         glyph=IC.ICON['bootleg'], value=140, part=1 << 4 | 1 << 1 | 1 << 6),
+    dict(name='GIGGLEGAS', label='GIG', mass=1, stack=5, flags=ITF_GOODS | ITF_CONTRA,
+         glyph=IC.ICON['medicine'], value=220, part=1 << 4 | 1 << 1 | 1 << 2),
+    dict(name='GUN PARTS', label='GNP', mass=2, stack=5, flags=ITF_GOODS | ITF_CONTRA,
+         glyph=IC.ICON['munitions'], value=300, part=1 << 4 | 1 << 1 | 1 << 5),
+    dict(name='HOT GOODS', label='HOT', mass=1, stack=5, flags=ITF_GOODS | ITF_CONTRA,
+         glyph=IC.ICON['luxuries'], value=260, part=1 << 4 | 1 << 1 | 1 << 2 | 1 << 5),
 ]
 ITEM_N = len(ITEMS)
 I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_EFFECTS, I_CRATE, I_ROCK = range(1, 10)
-I_ICE, I_ALLOYS, I_CIRCUITS, I_MUNITIONS, I_BOOTLEG = range(ITEM_N - 5, ITEM_N)
-assert [ITEMS[i]['name'] for i in (I_ICE, I_BOOTLEG)] == ['ICE', 'BOOTLEG']
+I_ICE, I_ALLOYS, I_CIRCUITS, I_MUNITIONS, I_BOOTLEG = range(ITEM_N - 8, ITEM_N - 3)
+I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS = range(ITEM_N - 3, ITEM_N)
+assert [ITEMS[i]['name'] for i in (I_ICE, I_BOOTLEG, I_HOTGOODS)] == ['ICE', 'BOOTLEG', 'HOT GOODS']
+assert (I_BOOTLEG, I_HOTGOODS) == (52, 55)
+# (28.11.2) only a PART's, a WEAPON's or a UTILITY's `part` byte names a row;
+# a trade good's is 0 or, contraband, its ban mask
+assert all(not it.get('part') or it['flags'] & (ITF_PART | ITF_WEAPON | ITF_UTIL)
+           or it['flags'] & ITF_CONTRA for it in ITEMS if it)
 assert ITEM_N <= I_ARMOURY
 # (REGULUS-SPEC 24.12, RR_ABI 138) MISSION CRATES: one item a log slot,
 # I_MSN0 + k, each with CRATE's row - the lookup maps them (the guest's
@@ -3703,7 +3725,11 @@ def g2_kind(st, it):
 
 # A MARKET'S GOODS, in its draws' and its rows' order: the five (the INTEL
 # page's, 21.15.4, whose draws are the first five) and the five more
-MKT_GOODS = STN_GOODS + tuple(g[0] for g in STN_GOODS2)
+DRAW_GOODS = STN_GOODS + tuple(g[0] for g in STN_GOODS2)     # station_rec's ten goods' draws
+# (28.11.2, C1) the market's THIRTEEN: the ten and the three contraband
+# goods appended. The record still takes the ten draws (so no station's
+# weapon or utility picks move); the trade engine (28.3) decides the stock
+MKT_GOODS = DRAW_GOODS + (I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS)
 STOCK_N = len(MKT_GOODS) + 4    # a market's rows at most: the goods, two weapons, two utilities
 NO_POI = 0xFF                   # a station record with no POI (no station in the record)
 STN_IW0, STN_IU0 = 13, 30       # weapon w's ITEM is STN_IW0 + w, utility u's STN_IU0 + u
@@ -3721,9 +3747,17 @@ def shop_weapons(tier):
             and not WEAPONS[i]['flags'] & (WF_LOOT | WF_RARE) and WEAPONS[i]['tier'] <= tier]
 
 
-def shop_utils(tier):
-    return [i for i in range(1, U_N) if not UTILITIES[i]['flags'] & (UF_LOOT | UF_LATER)
-            and UTILITIES[i]['tier'] <= tier]
+F_SCALLY = 3            # rrfac's SCALLYWAGS (UF_FENCE's shop)
+
+
+def shop_utils(tier, faction=0):
+    """(28.11.9) a LOOT row is in no shop but a FENCE one's at a SCALLYWAGS
+    station"""
+    def ok(f):
+        if f & UF_LATER:
+            return False
+        return not f & UF_LOOT or (f & UF_FENCE and faction == F_SCALLY)
+    return [i for i in range(1, U_N) if ok(UTILITIES[i]['flags']) and UTILITIES[i]['tier'] <= tier]
 
 
 def _pick2(sd, pool, two):
@@ -3776,12 +3810,12 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
         svc, jump = 0, True             # the home's first station: everything
     svc |= 0 if jump else SVC_JFUEL
     stock = []
-    for it in MKT_GOODS:
+    for it in DRAW_GOODS:
         sd, d = _lcg(sd)
         if d < N_['goods']:
             stock.append(it)
     sd, ws = _pick2(sd, shop_weapons(tier), tier >= 2)
-    sd, us = _pick2(sd, shop_utils(tier), tier >= 3)
+    sd, us = _pick2(sd, shop_utils(tier, faction), tier >= 3)
     stock += [weapon_item(w) for w in ws] + [util_item(u) for u in us]
     yard = is_yard(name) and poi != NO_POI
     if yard:
@@ -5640,7 +5674,7 @@ def emit_stn(outdir):
                     ('ODREP', STN_NUM['odds_repair']), ('ODARM', STN_NUM['odds_rearm']),
                     ('ODOUT', STN_NUM['odds_outfit']), ('ODMKT', STN_NUM['odds_market']),
                     ('VARY', STN_NUM['vary']), ('SELL', STN_NUM['sell']), ('GOODS', STN_NUM['goods']),
-                    ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
+                    ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0), ('SCALLY', F_SCALLY),
                     ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION), ('KGATE', N_.K_GATE),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
                     ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER),
@@ -5653,12 +5687,12 @@ def emit_stn(outdir):
     # one copy, the core's reads and the detail panel's
     L.append('%macro STN_CTABLES 0')
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
-    L.append('stn_goods: db %s' % ', '.join(str(x) for x in MKT_GOODS))
+    L.append('stn_goods: db %s' % ', '.join(str(x) for x in DRAW_GOODS))
     L.append('%endmacro')
     W.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
     # (19.18.16) THE FIVE GOODS MORE: items STN_IG2.., where each is made and
     # wanted (g2_bits), the bias - the tables STN's alone (st_g2s), in W
-    L += ['STN_IG2 equ %d' % I_ICE, 'STN_NG2 equ %d' % len(STN_GOODS2), 'STN_NMGOODS equ %d' % len(MKT_GOODS),
+    L += ['STN_IG2 equ %d' % I_ICE, 'STN_NG2 equ %d' % len(STN_GOODS2), 'STN_NMGOODS equ %d' % len(DRAW_GOODS),
           'STN_NG2BIAS equ %d' % STN_NUM['g2bias']]
     W.append('stn_g2mk: dw %s' % ', '.join(str(g2_bits(m)) for _, m, _ in STN_GOODS2))
     W.append('stn_g2wn: dw %s' % ', '.join(str(g2_bits(w)) for _, _, w in STN_GOODS2))
@@ -6063,11 +6097,9 @@ F_MER, F_GOR, F_SCW, F_FED, F_ORG, F_KLA = 1, 2, 3, 4, 5, 6     # rrfac.F_*
 N_K_PLANET, N_K_STATION = 2, 4  # rrnav K_PLANET, K_STATION (rrnav imports this module)
 assert (F_MER, F_KLA) == (_RF.F_MER, _RF.F_KLA)
 
-# 28.11.2: THE CONTRABAND GOODS. BOOTLEG is item 52 already; the three more
-# are APPENDED at 53-55 in C1 (ITEMS grows then - the guest's table - so C0
-# keeps their rows here and good_row() reads either)
-I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS = 53, 54, 55
-assert I_BOOTLEG == 52 and ITEM_N in (53, 56)
+# 28.11.2: THE CONTRABAND GOODS - BOOTLEG (52) and the three APPENDED at
+# 53-55 in C1 (ITEMS' rows: the ban mask is the row's `part`, asserted equal
+# to `ban` below); who makes and wants each
 CONTRA = {
     I_BOOTLEG: dict(name='BOOTLEG', label='BTL', mass=1, stack=5, value=140,
                     ban=(F_FED, F_MER, F_KLA), makes=(F_SCW, F_ORG), wants=(F_FED, F_KLA)),
@@ -6079,14 +6111,14 @@ CONTRA = {
                      ban=(F_FED, F_MER, F_GOR, F_ORG), makes=(F_SCW,), wants=(F_ORG, F_MER)),
 }
 CONTRA_ITEMS = tuple(sorted(CONTRA))
-TRADE_GOODS = MKT_GOODS + (I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS)    # the thirteen
+TRADE_GOODS = MKT_GOODS          # the thirteen (28.11.2)
 assert len(TRADE_GOODS) == 13 and len(set(TRADE_GOODS)) == 13    # (a nibble: 0..12)
 TG_INDEX = {it: k for k, it in enumerate(TRADE_GOODS)}
 
 
 def good_row(it):
-    """A trade good's row: ITEMS' where it is there, else CONTRA's (C0)"""
-    return CONTRA[it] if it >= ITEM_N else ITEMS[it]
+    """A trade good's row (ITEMS')"""
+    return ITEMS[it]
 
 
 def good_value(it):
@@ -6094,9 +6126,17 @@ def good_value(it):
 
 
 def ban_mask(it):
-    """28.11.2: the good's BAN MASK (C1: the item row's `part` byte), bit f
-    for a faction f that bans it; 0 for every good not contraband"""
-    return sum(1 << f for f in CONTRA[it]['ban']) if it in CONTRA else 0
+    """28.11.2: the good's BAN MASK - the item row's `part` byte under
+    ITF_CONTRA - bit f for a faction f that bans it; 0 for every good not
+    contraband"""
+    x = ITEMS[it]
+    return x.get('part', 0) if x and x['flags'] & ITF_CONTRA else 0
+
+
+for _it, _c in CONTRA.items():
+    assert ban_mask(_it) == sum(1 << f for f in _c['ban'])
+    assert all(ITEMS[_it][k] == _c[k] for k in ('name', 'label', 'mass', 'stack', 'value'))
+assert [i for i in range(1, ITEM_N) if ITEMS[i]['flags'] & ITF_CONTRA] == list(CONTRA_ITEMS)
 
 
 def bans(f, it):
@@ -6190,7 +6230,6 @@ BR_SALT = 0x4252        # 'BR'
 REP_BAR_ = -8           # (24.10, rrmsn.REP_BAR) a faction's stations refuse
 SCAN_FLOOR = REP_BAR_ + 2
 RRFS_LOW = RRFS_SPARE   # (28.11.3) a STATION's record: its back room LIES LOW
-UF_FENCE = 0x10         # (28.11.9) a utility in a shop only at a SCALLYWAGS station
 
 # 28.12: SURFACE MARKETS
 SURF = dict(settle_odds=(96, 192, 0),   # /256 by PLANET_CLASSES: ROCK, WORLD, GIANT never
@@ -6608,7 +6647,7 @@ def surface_market(t, i, red=()):
     prim = t['nd']['faction']
     sells = [it for it in t['produces'] if not bans(prim, it)]
     ex = set(t['produces']) | set(t['demands'])
-    pool = [it for it in MKT_GOODS if it not in ex and not bans(prim, it)]
+    pool = [it for it in MKT_GOODS if it not in ex and it not in CONTRA]    # (28.13 item 8)
     want = pool[(sd >> 8) * len(pool) >> 8] if pool else None
     ap = 50 if 'surfask' in red else ASK_P
     bp = 125 if 'surfbid' in red else BID_T
@@ -7769,7 +7808,7 @@ def selfcheck():
             for it in a['stock']:
                 x = ITEMS[it]
                 ok_ = (it in MKT_GOODS or x['flags'] & ITF_WEAPON and x['part'] in shop_weapons(t)
-                       or x['flags'] & ITF_UTIL and x['part'] in shop_utils(t))
+                       or x['flags'] & ITF_UTIL and x['part'] in shop_utils(t, a.get('faction', 0)))
                 check(ok_, 'a station sells %s at tier %d' % (x['name'], t))
                 check(sell_price(a, it) < item_price(a, it) or item_price(a, it) == 1,
                       'a station buys %s dearer than it sells' % x['name'])
@@ -7778,7 +7817,7 @@ def selfcheck():
     # five goods more cheaper where made and dearer where wanted
     gl = [i for i in range(1, ITEM_N) if is_goods(i)]
     check(gl == [I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_ROCK]
-          + list(range(I_ICE, I_ICE + 5)) and not is_goods(I_EFFECTS) and not is_goods(I_CRATE)
+          + list(range(I_ICE, I_HOTGOODS + 1)) and not is_goods(I_EFFECTS) and not is_goods(I_CRATE)
           and not is_goods(I_ARMOURY), 'the trade goods %r' % gl)
     lbl = [it['label'] for it in ITEMS if it]
     check(len(lbl) == len(set(lbl)), 'two items share a hold label')

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 166         ; the spine refuses a module built with another
+RR_ABI          equ 167         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -685,6 +685,14 @@ RR_ABI          equ 166         ; the spine refuses a module built with another
                                 ; FS_epress, FS_ecommit, FS_ppark (FSIM_SIZE
                                 ; 387 -> 390, rrsim.inc, which SHL assembles
                                 ; too); FLT's fs_ait, the AI tier table
+                                ; 167: TRADE ON THE GUEST (REGULUS-SPEC 28,
+                                ; wave C1): items 53-55 and ITF_CONTRA's ban
+                                ; byte, RRUF_FENCE, RRIN_BACK (RRIN_ROOM to
+                                ; 20h), the trade records and the stations'
+                                ; kinds (RRRN_TRADE, RRRN_MKIND, REGULUS.SAV
+                                ; v17), the link to SCR (RRC_LSCR), the six
+                                ; talk ops, speaker kinds 3 and 4, RRSL_SCAN
+                                ; and RRSL_LAND, RRFS_LOW
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2625,7 +2633,10 @@ RRIN_STATS      equ 1           ;   its FACTS shown as a visited node's
 RRIN_PRICES     equ 2           ;   its markets' prices (RRRN_MKEY)
 RRIN_SITES      equ 4           ;   intel has named a site there (22.8's states)
 RRIN_ALLS       equ 8           ;   (a talk's kinds only: every site, not one)
-RRIN_ROOM       equ 10h         ;   (a talk's site/cansite only, 22.14: ROOM)
+RRIN_BACK       equ 10h         ;   (28.11.3, C1) THE BACK ROOMS KNOWN: which of
+                                ;   its stations have one (a talk's KIND `back`)
+RRIN_ROOM       equ 20h         ;   (a talk's site/cansite only, 22.14: ROOM;
+                                ;   10h until C1 - never stored)
 RRIN_BEACON     equ 40h         ;   its BEACON was read (21.15.9, 22.14: S on
                                 ;   it gave its chart, once a run)
 RRIN_PEND       equ 80h         ;   NAV owes it a generation (in_resolve)

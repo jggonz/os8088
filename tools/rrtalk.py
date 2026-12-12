@@ -360,7 +360,7 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "fitted": "NOT FITTED", "ifclass": "WRONG SHIP", "iftier": "NOT HERE",
           "ifkills": "NOT NOW"}                                         # (20.14)
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
-INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
+INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "), (0x10, "BACK ROOMS: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
 REASONS = sorted(set(REASON.values()) | set(MSN_GREYS.values()) | {MCARGO_WHY})
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
