@@ -31157,6 +31157,28 @@ place only once taken - its node's text is drawn before `canmsn N` places
 the offer, so showing it would need `canmsn` to place and name it ahead of
 the text and the 22 nodes' text to print `{PLACE}`.
 
+#### 24.9.3 NO MISSIONS ON A PLANET (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12, real play): *"Planets are giving missions; that
+gives too many per system even once we track mission usage. Planets
+shouldn't have news or missions, or it makes it too easy to get."* A
+settlement's SURFACE MARKET (28.12: the SURFACE RECORD STN opens in place
+of a station's, MARKET alone) kept the station menu's MISSIONS row live -
+its test was a run and not the tanker - so every settled planet was a
+BOARD of its own, keyed by its POI (24.9's draw). **MISSIONS is greyed at a
+surface market** (`NO MISSIONS YET`, the tanker's grey): STN's `st_ent`
+tests `st_surf`, `rrship.stn_entry` the record's `surface` (`surface_rec`
+sets it). The surface record offers no NEWS or INTEL either: its greeting
+talks (COLONY, CAMP) are `dock` and `LIFT OFF` alone, and its back room is
+refused (`st_mback`'s `st_surf` test, 28.11). 24.9.1's rule is keyed by the
+SYSTEM's visit (`RRRN_BTAKE`), so no POI - station or planet - can take a
+second board mission in a visit. STN +7 bytes (49,278 -> 49,285).
+`t_regulus_msnmod`'s `surfmenu` holds `st_ent` to `stn_entry` at a station,
+a surface market and the tanker (RED: the surface test NOPped, the row live
+again). **Not covered**: a pool ENCOUNTER rolled at a planet POI (a hail,
+a talk) may still give `mission N` or `learn` - that is the encounter
+pool's place classes (23.x), a content rule, not the surface record's.
+
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
 `RRRN_STAND[F-1]`, signed, clamped -16..+15, moved by `rep F D`. Read by:

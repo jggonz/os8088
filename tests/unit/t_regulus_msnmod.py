@@ -535,6 +535,27 @@ def boards(m, seeds, rnd):
     return bad, n, nb, taken, nhi
 
 
+def surfmenu(m):
+    """(24.9.3; the owner 2026-12-12: "planets shouldn't have news or
+    missions") STN's MISSIONS row (st_ent) live in a run at a station and
+    GREYED at a settlement's SURFACE MARKET (st_surf) and the tanker, as
+    rrship.stn_entry with surface_rec's `surface` -> bad"""
+    import rrship as RS
+    bad = []
+    m.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"]])
+    for surf, tnk in ((0, 0), (1, 0), (0, 1)):
+        put(m, "st_surf", [surf])
+        put(m, "st_tnk", [tnk])
+        m.near("st_ent", ax=RS.M_MISSIONS)
+        ok = m.mine("st_eok", 1)[0] if "st_eok" in m.L else \
+            m.mu.mem_read((I.MOD << 4) + _addr(m, "st_eok"), 1)[0]
+        want = RS.stn_entry(dict(run=True, ship=RS.ship_fresh(RS.WREN), credits=0),
+                            dict(svc=0, surface=bool(surf), tanker=bool(tnk)), RS.M_MISSIONS)[0]
+        if bool(ok) != want:
+            bad.append("surface %d tanker %d: MISSIONS %s, rrship %s" % (surf, tnk, ok, want))
+    return bad
+
+
 def farm(m, seeds, rnd):
     """(24.9.1; the owner's report, 2026-12-12: "I got THE GIFT BASKET twice
     in a row") NO FARMING: at a station, `board N` / `mission 0` takes an
@@ -1286,6 +1307,16 @@ def main():
     red = mod("rrstn", patch=[("ms_put", j + 6 - Lp["ms_put"], b"\x90\x90")])
     check(bool(audit(red, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])[0]), "RED ARM: ms_put makes "
           "a site on a full HERE (the owner's GO TO TELIS: no POI, no `!`)", "24.4.5")
+    bad = surfmenu(tlk)
+    check(not bad, "STN's MISSIONS row: live at a station, GREYED at a SURFACE MARKET and the "
+          "tanker - rrship.stn_entry (24.9.3)", "24.9.3: " + "; ".join(bad))
+    Ls = I.labels(os88build.at("build/rrstn.lst"))
+    isb = open(os88build.at("build/rrstn.bin"), "rb").read()
+    js = isb.index(bytes([0x80, 0x3E]) + struct.pack("<H", _addr(tlk, "st_surf")) + b"\x00\x75",
+                   Ls["st_ent"])
+    redm = mod("rrstn", patch=[("st_ent", js + 5 - Ls["st_ent"], b"\x90\x90")])
+    check(bool(surfmenu(redm)), "RED ARM: st_ent's surface test NOPped - a planet's MISSIONS "
+          "row live again (the owner's 'planets are giving missions')", "24.9.3")
     bad, n, again = farm(tlk, seeds, random.Random(2512))
     check(not bad and n >= 10 and again, "%d board missions taken and DONE at once: the board "
           "then offers nothing at that station or another of the system till a lane is crossed "

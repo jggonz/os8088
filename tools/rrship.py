@@ -4691,8 +4691,9 @@ def stn_entry(v, st, k, cell=None, qty=None):
             return False, 'NO OUTFITTER HERE', None
         return True, 'ENTER: FIT AND UPGRADE', None
     if k == M_MISSIONS:                 # (REGULUS-SPEC 24.9, RR_ABI 142) live in a
-        if not v.get('run') or st.get('tanker'):    # run, at a station: the BOARD
-            return False, 'NO MISSIONS YET', None
+        if not v.get('run') or st.get('tanker') or st.get('surface'):   # run, at a
+            return False, 'NO MISSIONS YET', None   # station: the BOARD - never at a
+            #                                         SURFACE MARKET (24.9.3)
         return True, 'THE WORK POSTED HERE', None
     return True, 'ENTER: LEAVE THE DOCK', None
 
@@ -6983,7 +6984,7 @@ def surface_rec(t, i):
     p = t['sy']['pois'][i]
     kind = SURF_KINDS[min(1, planet_class(p))]
     return dict(name=p['name'], poi=i, svc=SVC_REPAIR | SVC_REARM | SVC_REFUEL | SVC_JFUEL | SVC_OUTFIT,
-                faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind])
+                faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind], surface=True)
 
 
 def surface_market(t, i, red=()):

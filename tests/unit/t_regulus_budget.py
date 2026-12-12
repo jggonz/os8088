@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58413, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58420, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -636,7 +636,9 @@ STN_BYTES = (58413, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "SYSTEM / n JUMPS) - 58,388. THE AUDIT TRAIL (24.4.5, no ABI "
              "change): +23 image - ms_put and st_tbrd make no MISSION SITE on "
              "a full HERE (an ordinal, resolved) - 58,411; {Dn} keeping st_texp's "
-             "cell (push di / pop di) +2 - 58,413")
+             "cell (push di / pop di) +2 - 58,413. NO MISSIONS AT A SURFACE "
+             "MARKET (24.9.3, no ABI change): +7 image - st_ent's st_surf test "
+             "on MISSIONS - 58,420")
 
 
 def shl_map(src, rrgen):
