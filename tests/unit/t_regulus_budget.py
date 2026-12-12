@@ -319,7 +319,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "the launch claim 427 of 454 KB, 27 KB headroom - "
                      "RAISED for the owner's request, AWAITING the owner's "
                      "approval"),
-          "M3": (30, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
+          "M3": (32, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
                      "28,042 bytes; 28 -> 29 KB for the mission log's "
@@ -332,8 +332,13 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "way line; B2 +518 +257 - the lanes' digits and their "
                      "cells): SCR 28,963 -> 30,266, the launch claim 429 of "
                      "454 KB - allowed by the coordinator's brief (M2 33 -> "
-                     "34 KB beside it), REPORTED for the owner's approval"),
-          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+                     "34 KB beside it), REPORTED for the owner's approval; "
+                     "30 -> 32 KB for THE PRICE ENGINE (REGULUS-SPEC 28.14, "
+                     "wave C1, RR_ABI 167: rrtrade.inc and its tables, "
+                     "+2,105 image +164 bss): SCR 30,287 -> 32,556, the "
+                     "launch claim 432 of 454 KB - allowed by the C1 brief "
+                     "(grow a slot by a KB where needed), REPORTED"),
+          "M4": (59, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -348,7 +353,10 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "the twenty-five more missions (REGULUS-SPEC 24.14, "
                      "no ABI change): ST_BELN 16 -> 32, +32 image, STN "
                      "58,391 bytes had 9 idle in 57 KB; the launch claim "
-                     "410 KB, 26 KB headroom")}
+                     "410 KB, 26 KB headroom. 58 -> 59 KB at TRADE ON THE "
+                     "GUEST (REGULUS-SPEC 28.14, wave C1, RR_ABI 167: the "
+                     "market on SCR's engine, +626 - accepted by the owner, "
+                     "28.11.1 answer 4: 58 -> 59, and 59 -> 60 KB 28.12.10)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -380,7 +388,7 @@ HELD2 = {
     "rrmsnc.inc": 1114,     # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
-    "rrdtab.inc": 152,      # the derivation's tables, SHL's (F1 took FLT's 190)
+    "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
     "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
@@ -448,7 +456,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58814, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59440, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -516,7 +524,13 @@ STN_BYTES = (58814, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "(stn_jstock and stn_jamt gone, the first station's flag in "
              "st_shome), st_hud's JLOW under STN_JLOW, RR_JTANK +1 a level, "
              "sr_make's drop of a record with nothing sold (+19); slot M4's "
-             "58 KB unchanged - 58,814")
+             "58 KB unchanged - 58,814. RR_ABI 167 (TRADE ON THE GUEST, "
+             "28.14, wave C1): +626 (+519 image, +107 bss) - st_trstk (the "
+             "trade goods from SCR's engine through RRC_LSCR), st_trcall, "
+             "st_trgi, st_trdeal, the ask and bid in st_iprice / st_sunit, "
+             "BUY's stock and SELL's cap and sale, the panel's role words "
+             "and NOT BUYING, st_tr's 104 bytes; less st_g2s and the "
+             "g2bias - 59,440: slot M4 58 -> 59 KB")
 
 
 def shl_map(src, rrgen):
