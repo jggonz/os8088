@@ -24224,7 +24224,23 @@ rate `364 / cool` tenths a second (a tick is 1/36.41 s); range `range x 64
 / 100` tenths of a km (`range` x 128 hu, a hu half a metre); speed `speed x
 3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot; DAMAGE
 A SECOND `dmg x 364 / cool` tenths (`rrship.wdps`, 65535 at most: the
-guest's word). The
+guest's word). **A weapon on this ship is said AS FLOWN** (the owner,
+2026-12-12: *"its stats don't reflect the applied upgrades... we apply
+them in combat anyway"*; `rrship.wflown`, `PANEL_FLOWN`; STN's `st_wbon`):
+what a slot holds (OUTFIT's slots and its SELL, REMOVE and UPGRADES rows,
+the PARTS tab's popup) and OUTFIT's FIT row - the cell's weapon as it
+would fly on this hull, and its `NOW ... DMG` comparison - take the
+record above and then the CLASS'S DAMAGE BONUS, `rd_derive`'s own step
+(`dmg + (dmg x bonus >> 8)`, at most 255, `rd_cls`): the mount's record in
+the block FLT flies, field for field, for every number the panel says
+(the MASTIFF's SAKER says `DAMAGE 22`, not 18). The UPGRADES belong to the
+weapon (12.7.5), so they were always in the record; the bonus belongs to
+the hull, so a unit FOR SALE and a hold cell's POPUP say the weapon alone.
+SQUIRE's +12 area is a flown term the panel says nothing of (it shows no
+area). `t_regulus_ship` holds every class, weapon, mount and upgrade pair
+to `derive_ship`'s mount record (red arm: the base record); `t_regulus_stn`
+holds STN to it (red arm: `st_wbon` left out). STN +48 bytes of image (49,808 -> 49,856).
+The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
 FITTED`; a part's (SHIELD, PLANT) is its name and the slot, then the PARTS

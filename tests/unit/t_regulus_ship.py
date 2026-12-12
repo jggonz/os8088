@@ -29,8 +29,19 @@ Host only, no build:
     and a slot past 2 the row's ship; a spawn record's SPAWN_LIV taken to the
     block's elivery and FRAME's object 0 (rrsim.frame_objects) - its RED ARM
     the reference without the livery bit, and the table's (a model id one off)
-    seen.
+    seen;
+  * A FITTED WEAPON'S PANEL IS COMBAT'S NUMBERS (the owner, 2026-12-12,
+    REGULUS-SPEC 19.18.13): for every class, every weapon each mount takes
+    (and the stock), bare and upgraded, the panel of what the slot holds
+    (rrship.thing_panel, OUTFIT's and the PARTS popup's) says DAMAGE,
+    RATE, RANGE, NRG, SPEED and DPS of the MOUNT'S RECORD IN
+    derive_ship's BLOCK - what FLT flies, the class's damage bonus
+    included - and OUTFIT's FIT row says the cell's weapon as it would fly
+    on the hull, its comparison what the slot flies now; RED ARM: the
+    panel made to say the weapon's base record (weapon_rec, no hull) is
+    seen (the MASTIFF's bonus).
 """
+import re
 import tempfile
 import os
 import subprocess
@@ -122,6 +133,90 @@ def enemy_table():
         G.node_roll = keep
 
 
+def _says(rec):
+    """The panel's numbers for an engine record (rrsim Rec of a mount):
+    DAMAGE, RATE, RANGE, NRG, SPEED, DPS as rrship.item_panel words them."""
+    t = lambda x: '%d.%d' % (x // 10, x % 10)
+    out = ['DAMAGE %d' % rec.dmg, 'RATE %s/S' % t(364 // rec.cool),
+           'RANGE %sKM' % t(rec.range * 64 // 100),
+           ('NRG %d/SHOT' % rec.energy) if rec.energy else 'NO NRG',
+           ('SPEED %dM/S' % (rec.speed * 3641 // 200)) if rec.speed else 'INSTANT HIT']
+    return out, 'DPS %s' % t(min(65535, rec.dmg * 364 // rec.cool))
+
+
+def _missing(want, txt):
+    """The words of `want` the panel's text lacks - a line's RIGHT half
+    (RATE, NRG) may be dropped where the line has no room (rrship._pl), so
+    one whose key is nowhere in the text is not missing; a wrong number
+    is."""
+    return [x for x in want if x not in txt
+            and not (x.split()[0] in ('RATE', 'NRG', 'NO') and x.split()[0] + ' ' not in txt)]
+
+
+def panel_flown():
+    """-> the mismatches between the panels of fitted weapons (and OUTFIT's
+    FIT rows) and derive_ship's mount records, over every class, weapon,
+    mount and an upgrade pair or two."""
+    import random
+    rnd = random.Random(1212)
+    bad = []
+    for k in range(len(R.CLASSES)):
+        for n in (R.PS_GUN, R.PS_ALT):
+            ws = [0] + [w for w in range(1, R.W_N) if R.mount_ok(k, n, w)]
+            for w in ws:
+                ups_l = [(0, 0)]
+                if w:
+                    st = [x for x in range(1, 13) if R.up_fits(w, x)]
+                    for _ in range(3):
+                        a, b = rnd.sample(st, 2) if len(st) > 1 else (st[0], None)
+                        ups_l.append(((a << 4) | rnd.randint(1, R.UP_CAP.get(a, 3)),
+                                      ((b << 4) | rnd.randint(1, R.UP_CAP.get(b, 3))) if b else 0))
+                for ups in ups_l:
+                    sh = R.ship_fresh(k)
+                    sh['parts'][n] = w
+                    sh['upg'][2 * n:2 * n + 2] = list(ups)
+                    rec = R.stat_of(R.derive_ship(sh)).w[n]
+                    if not R.mount_now(dict(ship=sh, cls=k), n):
+                        continue
+                    want, dps = _says(rec)
+                    for form in ('lo', 'herc'):
+                        v = dict(ship=sh, cls=k, hold=R.hold_empty(), arm=None)
+                        _, L = R.thing_panel(v, None, n, form)
+                        txt = ' '.join(L)
+                        miss = _missing(want, txt)
+                        if 'DPS' in txt and dps not in txt:
+                            miss.append(dps)
+                        if miss:
+                            bad.append((R.CLASS_NAMES[k], n, w, ups, form, 'fitted', miss))
+                        # OUTFIT's FIT row: the hold's weapon as it would fly
+                        # on this hull, beside what the slot flies now
+                        if w:
+                            now = R.slot_thing(v, n)
+                            _, L = R.item_panel(v, None, R.weapon_item(w), form, 'hold', ups, 0, now=now)
+                            txt = ' '.join(L)
+                            miss = _missing(want, txt)
+                            d = 'DMG %d %d.%d/S' % ((rec.dmg,) + divmod(364 // rec.cool, 10))
+                            if 'DMG' in L[-1] and d not in L[-1]:
+                                miss.append(d)
+                            if miss:
+                                bad.append((R.CLASS_NAMES[k], n, w, ups, form, 'hold', miss))
+    return bad
+
+
+def flown_check():
+    bad = panel_flown()
+    check(not bad, "a fitted weapon's panel says derive_ship's mount record (%d mismatches)" % len(bad),
+          repr(bad[:6]))
+    keep = R.wflown
+    R.wflown = lambda wid, ups=(0, 0), cls=None: R.weapon_rec(wid, ups)
+    try:
+        red = panel_flown()
+    finally:
+        R.wflown = keep
+    check(any(b[0] == 'MASTIFF' for b in red),
+          "red arm: the panel saying the weapon's base record (no hull bonus) is seen", repr(red[:3]))
+
+
 def run(tool, *args, env=None):
     e = dict(os.environ)
     e.update(env or {})
@@ -169,6 +264,7 @@ def main():
             R.WEAPONS[R.W_SAKER]['rec'] = keep
         check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
     enemy_table()
+    flown_check()
     done("t_regulus_ship")
 
 

@@ -5501,21 +5501,44 @@ def item_icon(it, arm=None):
     return g if g < rricons.ICON_N else rricons.ICON_UNKNOWN
 
 
-def wstats(wid, ups=(0, 0)):
+def wflown(wid, ups=(0, 0), cls=None):
+    """A weapon's engine record AS FLOWN (the owner, 2026-12-12: "its stats
+    don't reflect the applied upgrades... we apply them in combat anyway"):
+    weapon_rec's - the weapon's own two upgrades, which BELONG to the
+    weapon (12.7.5) - and, on hull `cls`, the class's damage bonus as
+    derive_fields applies it (dmg + (dmg x bonus >> 8), at most 255): the
+    mount's record in derive_ship's block, field for field, for every
+    number the panel says. `cls` None: the weapon alone (a unit for sale,
+    a hold cell's popup)."""
+    w = weapon_rec(wid, ups)
+    if cls is not None:
+        b = CLASSES[cls]['dmg_bonus']
+        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))
+    return w
+
+
+def wstats(wid, ups=(0, 0), cls=None):
     """A weapon's numbers as the panel says them: (damage, rate in tenths a
     second, range in tenths of a km, speed m/s (0 instant), energy a shot)
-    - the engine record with its upgrades (weapon_rec), a tick 1/36.41 s,
-    a range unit 128 hu, a hu half a metre."""
-    w = weapon_rec(wid, ups)
+    - the engine record with its upgrades (wflown: on hull `cls`, as
+    flown), a tick 1/36.41 s, a range unit 128 hu, a hu half a metre."""
+    w = wflown(wid, ups, cls)
     return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
 
 
-def wdps(wid, ups=(0, 0)):
+def wdps(wid, ups=(0, 0), cls=None):
     """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
     room"): damage x 364 / cool - a hit's damage at the rate - at most
-    65535 (the guest's word)."""
-    w = weapon_rec(wid, ups)
+    65535 (the guest's word); on hull `cls` as flown (wflown)."""
+    w = wflown(wid, ups, cls)
     return min(65535, w['dmg'] * 364 // w['cool'])
+
+
+# (2026-12-12) the panel's contexts that say a weapon AS FLOWN on the ship's
+# hull: what a slot holds, and OUTFIT's FIT row (the cell's weapon as it
+# would fly on this hull, beside what the slot flies now). A unit for sale
+# and a hold cell's popup say the weapon alone.
+PANEL_FLOWN = ('fitted', 'hold')
 
 
 def _tenths(v):
@@ -5558,7 +5581,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
     if x['flags'] & ITF_WEAPON:
         wid = x['part']
         r = WEAPONS[wid]
-        d, rt, rg, sp, en = wstats(wid, ups)
+        hc = v['cls'] if ctx in PANEL_FLOWN else None
+        d, rt, rg, sp, en = wstats(wid, ups, hc)
         L.append(_pl(pad + r['name'], WT_NAMES[r['form']] + ' ' + SZ_NAMES[r['size']], w))
         L.append(_pl(pad + ('SPEED %dM/S' % sp if sp else 'INSTANT HIT'), 'MASS %dT' % x['mass'], w))
         L.append(_pl('DAMAGE %d' % d, 'RATE %s/S' % _tenths(rt), w))
@@ -5579,7 +5603,7 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
         fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
         L.append(_pl(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''),
-                     'DPS %s' % _tenths(wdps(wid, ups)), w))
+                     'DPS %s' % _tenths(wdps(wid, ups, hc)), w))
         if ctx == 'fitted':
             t = _ups_tag(ups)
             last = ('UPGRADES ' + t) if t else 'NO UPGRADES'
@@ -5614,7 +5638,7 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         else:
             nx = ITEMS[now[0]]
             if nx['flags'] & ITF_WEAPON:
-                d, rt, _, _, _ = wstats(nx['part'], now[1])
+                d, rt, _, _, _ = wstats(nx['part'], now[1], v['cls'])
                 rgt = 'DMG %d %s/S' % (d, _tenths(rt))
             elif nx['flags'] & ITF_PART:    # (2026-12-11) a part fitted: its name alone
                 rgt = ''
