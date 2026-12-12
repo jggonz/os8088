@@ -16,10 +16,16 @@ combat balance is read off, so this row holds the instrument itself:
     enemy's hull and shield untouched);
   * THE GREEN ARM (wave A1, RR_SIMVER 61; A2, 62): with the AI tier table
     on, the exploit rule HOLDS at MID, LATE and END, pooled and class by
-    class; the tier scale puts EARLY's and END's median and 90th and MID's
-    median inside the acceptance table (at HUMAN_K, fitted 1.44 in 26.11); and
+    class; the tier scale puts EARLY's and MID's median and 90th and END's
+    90th inside the acceptance table (MEETS; flown by the HUMAN reference
+    pilot, 26.12 - its seconds a person's, factor 1.0); and
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
+  * THE HUMAN REFERENCE PILOT (26.12) is the default and is DAMPED: across
+    0.15-0.35 s of lag (HUMAN_LAG 6..13 ticks) it finishes every EARLY fight
+    (no timeout), its input word changes at most once in HUMAN_GAP ticks,
+    and the BOT pilot is still there at HUMAN_K; RED ARM: the undamped lag
+    probe (LAG, 26.11's sketch) at 0.33 s oscillates and caps out;
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
     tier table, or with it AIT_RULE off) the exploit rule FAILS at MID, LATE
     and END: parking is not punished, and the check can see it.
@@ -42,10 +48,11 @@ SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
 GREEN_BANDS = ["MID", "LATE", "END"]     # (A1 held MID and END; A2's tier
                                     # scale lengthened LATE's fights enough)
-# (wave A2, RR_SIMVER 62) the time targets each band MEETS today, in human
-# seconds (26.10): EARLY's and END's median and 90th, MID's median - MID's
-# 90th and LATE's are the misses reported to the owner (26.10)
-MEETS = {"EARLY": ("med", "p90"), "MID": ("med",), "END": ("med", "p90")}
+# the time targets each band MEETS today, in human seconds, flown by the
+# HUMAN reference pilot (26.12): EARLY's and MID's median and 90th, END's
+# 90th - LATE's median and END's median are SHORT (the pilot loses to the
+# fast late classes and the end fights end sooner), reported to the owner
+MEETS = {"EARLY": ("med", "p90"), "MID": ("med", "p90"), "END": ("p90",)}
 
 
 def fly(fit, row, prof, tier, seed, policy, n):
@@ -113,6 +120,58 @@ def main():
           "26.5: PASSIVE measures the enemy's time to kill the player (TTD)")
     st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "ENGAGE", 1500)
     check(st.fired > 0, "the control: ENGAGE fires (%d ticks with a shot)" % st.fired)
+    # --- THE HUMAN REFERENCE PILOT (26.12) --------------------------------
+    eq(S.TTK_PILOT, "HUMAN", "the ttk measure's default pilot is the HUMAN reference",
+       "26.12: the owner's go-ahead of 2026-12-12")
+    eq(S.ttk_k(), 1.0, "the HUMAN pilot's seconds are a person's (factor 1.0)")
+    S.TTK_PILOT = "BOT"
+    try:
+        eq(S.ttk_k(), S.HUMAN_K, "the BOT pilot (wave A0's ENGAGE) is still there, x HUMAN_K")
+        check(isinstance(S.ttk_pilot(), S.Bot), "the BOT pilot flies rrsim.Bot")
+    finally:
+        S.TTK_PILOT = "HUMAN"
+    # its input rate: the word changes at most once in HUMAN_GAP ticks
+    hp, at, last, gaps = S.Human(), None, None, []
+    st = S._new_player(fits["EARLY"][0], 3)
+    d = S.draw(st)
+    S.spawn_record(st, S.SHIP_NAMES.index("raider"), 2, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, 0)
+    S.take_spawn(st)
+    for _ in range(1500):
+        if st.result:
+            break
+        w = hp(st)
+        if w != last:
+            if at is not None:
+                gaps.append(st.tick - at)
+            at, last = st.tick, w
+        S.tick(st, w)
+    check(gaps and min(gaps) >= S.HUMAN_GAP, "HUMAN: the input word changes at most once in %d "
+          "ticks (%d changes, the closest %d apart)" % (S.HUMAN_GAP, len(gaps) + 1, min(gaps or [0])),
+          "26.12: a person's input rate - the recordings' 3.2-3.6 changes a second")
+    # robust over 0.15-0.35 s of lag; the undamped probe is not (the red arm)
+    keep_lag = S.HUMAN_LAG
+    try:
+        for lag in (6, 13):
+            S.HUMAN_LAG = lag
+            e = S.ttk_summary(S._ttk_key_band(S.ttk_run(SEEDS, ["EARLY"], ("ENGAGE",)))[
+                ("EARLY", "ENGAGE")])
+            check(e["tout"] == 0 and e["wonp"] >= 90, "HUMAN at %d ticks of lag (%.2f s): every EARLY "
+                  "fight ends - %d timeouts of %d, won %.0f%%, median %.0f s" % (
+                      lag, lag / 36.41, e["tout"], e["n"], e["wonp"], e["med"]),
+                  "26.12: the damping (prediction, hysteresis, the input rate) holds across a "
+                  "person's lag")
+        S.HUMAN_LAG = 12
+        S.TTK_PILOT = "LAG"
+        e = S.ttk_summary(S._ttk_key_band(S.ttk_run(SEEDS, ["EARLY"], ("ENGAGE",)))[
+            ("EARLY", "ENGAGE")])
+        check(e["tout"] >= e["n"] // 4, "RED ARM: the UNDAMPED lag probe at 12 ticks (0.33 s) "
+              "oscillates - %d of %d EARLY fights time out (median %.0f s)" % (
+                  e["tout"], e["n"], e["med"]),
+              "26.11-26.12: without the damping the delayed on/off steering does not converge; "
+              "if this passes, the robustness line above proves nothing")
+    finally:
+        S.HUMAN_LAG = keep_lag
+        S.TTK_PILOT = "HUMAN"
     # --- THE RED ARM: today's AI fails the exploit rule at MID and up -------
     keep = getattr(S, "AIT_RULE", None)
     if keep is not None:
@@ -136,7 +195,7 @@ def main():
     for band, what in sorted(MEETS.items()):
         e = S.ttk_summary(g[(band, "ENGAGE")])
         tg = S.TTK_TARGET[band]
-        med, p90 = e["med"] * S.HUMAN_K, e["p90"] * S.HUMAN_K
+        med, p90 = e["med"] * S.ttk_k(), e["p90"] * S.ttk_k()
         if "med" in what:
             check(tg["med"][0] <= med <= tg["med"][1], "%s: the ENGAGE median %.0f human s is in "
                   "%d-%d (the tier scale, 26.10)" % (band, med, tg["med"][0], tg["med"][1]),
@@ -157,7 +216,7 @@ def main():
         old = S.ttk_run(SEEDS, ["EARLY"], ("ENGAGE",))
     finally:
         S.TIER_SCALE = keep_ts
-    med = S.ttk_summary(S._ttk_key_band(old)[("EARLY", "ENGAGE")])["med"] * S.HUMAN_K
+    med = S.ttk_summary(S._ttk_key_band(old)[("EARLY", "ENGAGE")])["med"] * S.ttk_k()
     check(med > S.TTK_TARGET["EARLY"]["med"][1], "RED ARM: the old tier formula's EARLY median "
           "%.0f human s is over %d" % (med, S.TTK_TARGET["EARLY"]["med"][1]),
           "if not, the time targets are met by something other than the table")
