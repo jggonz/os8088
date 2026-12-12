@@ -17,7 +17,7 @@ combat balance is read off, so this row holds the instrument itself:
   * THE GREEN ARM (wave A1, RR_SIMVER 61; A2, 62): with the AI tier table
     on, the exploit rule HOLDS at MID, LATE and END, pooled and class by
     class; the tier scale puts EARLY's and END's median and 90th and MID's
-    median inside the acceptance table (at the provisional HUMAN_K); and
+    median inside the acceptance table (at HUMAN_K, fitted 1.44 in 26.11); and
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
