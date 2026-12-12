@@ -1883,20 +1883,10 @@ rr_tpcopy:
     push es
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov ds, [rr_tsseg]
-    mov cx, [si + 4]
-    mov di, RRK_WIN
-    cmp byte [si + 2], 'Z'
-    je .z
-    inc cx
-    shr cx, 1
-    cld
-    rep movsw
-    jmp short .d
-.z:
-    add si, RRZ_HEAD            ; a record: its stream
-    sub cx, RRZ_HEAD
+    mov cx, [si + RRZ_HEAD - 2] ; a record (every topic PACKED since the size
+    add si, RRZ_HEAD            ; pass, 19.11.5.2): its stream, THE TEXT below
+    mov di, RRK_WIN             ; the window its dictionary (19.11.5.1)
     call rr_unlzb
-.d:
     pop es
     pop ds
     pop dx
@@ -5377,10 +5367,12 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
 
 ; rr_sv_tentry - AL = a topic, the caller's BL = a kind and BH = an id, ES:DI
 ; (the caller's) -> a room of the caller's CX bytes (REGULUS-SPEC 19.11.3):
-; the entry copied out of THE STORE - no window, no read, any bracket - and
-; the caller's CX its bytes, CF=0; CF=1 no such topic in the store, no such
-; entry, or longer than the room. An entry's bytes run to the next index
-; row's offset (rrtext packs them in index order), the last to the size
+; the entry UNPACKED out of THE STORE's entry table (19.11.5.2) - no
+; window, no read, any bracket - and the caller's CX its bytes, CF=0; CF=1
+; no such topic in the store, no table, no such entry, or longer than the
+; room. A body runs to the next row's offset (rrtext packs them in row
+; order), the last to the table's size. ES:DI must be MODELS' RRT_SHIPBUF:
+; THE TEXT just below it is the streams' dictionary
 rr_sv_tentry:
     mov dx, [bp - 14]           ; DX = kind, id (the caller's BX)
     call rr_tbit
@@ -5393,11 +5385,13 @@ rr_sv_tentry:
     mov si, [rr_tsoff + bx - 2]
     push ds
     mov ds, [rr_tsseg]
-    cmp byte [si + 2], 'K'      ; (a PACKED topic has no entries to hand
-    jne .nf                     ; out: 19.11.5 - SHIPS is kept whole)
-    mov cl, [si + 6]
+    add si, [si + RRZ_HEAD - 2] ; past the record's stream: its ENTRY TABLE
+    add si, RRZ_HEAD            ; (19.11.5.2: 'RE', n, 0, dw its bytes)
+    cmp word [si], 'R' | 'E' << 8
+    jne .nf
+    mov cl, [si + 2]
     xor ch, ch
-    lea bx, [si + RRK_HEAD]
+    lea bx, [si + 6]
     jcxz .nf
 .l:
     cmp [bx], dx
@@ -5410,20 +5404,23 @@ rr_sv_tentry:
     stc
     ret
 .got:
-    mov ax, [si + 4]            ; (the last: to the part's size)
+    mov ax, [si + 4]            ; (the last: to the table's size)
     dec cx
     jz .e
     mov ax, [bx + 6]            ; (else: to the next row's offset)
 .e:
     mov bx, [bx + 2]
     sub ax, bx
+    add si, bx                  ; SI -> the body: dw its bytes, its stream
+    dec ax
+    dec ax
+    xchg ax, cx                 ; CX = the stream's bytes
+    lodsw
     cmp ax, [bp - 12]           ; (the room)
     ja .nf
-    add si, bx
-    mov cx, ax
     mov [bp - 12], ax
-    rep movsb
-    pop ds
+    call rr_unlzb               ; into the caller's ES:DI - RRT_SHIPBUF, THE
+    pop ds                      ; TEXT below it its dictionary (19.11.5.2)
     clc
     ret
 

@@ -21479,6 +21479,29 @@ regulus`: THE TOPIC STORE 19,408 -> **18,176** bytes, the launch claim 429
 -> 428 KB (438,608 -> 437,376 bytes), `REGULUS.O88` 346,877 -> 345,645
 bytes. `t_regulus_text` unpacks every record through the guest's own
 `rr_tpcopy` with the TEXT below the window.
+
+#### 19.11.5.2 SHIPS packed: its SCANs in an ENTRY TABLE (the size pass, 2026-12-12)
+
+SHIPS was the one topic kept whole (4,808 bytes), because SCR reads its SCAN
+entries one at a time out of the store (`RRSV_TENTRY` into MODELS'
+`RRT_SHIPBUF`). Now no topic is kept whole (`rrtext.UNPACKED` is empty, and
+the spine's whole-topic copy paths are gone): a kind read BY ENTRY
+(`rrtext.ENTRY_PACKED`: SHIPS' SCAN) is left out of the topic's WINDOW form
+(`window_bytes`: what `rr_tpcopy` unpacks, and what SHL's NEW RUN pages
+read - they never read a SCAN) and kept in an **ENTRY TABLE** after the
+record's stream: `'RE'`, n, 0, dw its bytes; n rows of (db kind, db id, dw
+the body's offset from the table); each body dw the entry's bytes, then its
+LZB stream - THE TEXT its dictionary, since its one destination,
+`RRT_SHIPBUF`, is MODELS' first byte past the TEXT (`shipbuf_prefix`,
+proved over three fillers like 19.11.5.1's). The record's head grows a word,
+the stream's bytes (`RRZ_HEAD` 10 -> **12**; its size word covers the table
+too, as the door's datum check wants). `rr_sv_tentry` finds the row and
+unpacks the body into the caller's ES:DI with `rr_unlzb`; `rrtext.stored_entry`
+is its reference, and `pack_record` takes every entry back out through it.
+SCR's call is unchanged. MEASURED, `make regulus`: THE TOPIC STORE 18,176 ->
+**16,192** bytes, the launch claim 420 -> 418 KB (429,168 -> 427,184); the
+spine -8 bytes; `REGULUS.O88` +384 bytes. `t_regulus_text` runs
+`rr_sv_tentry` over every entry into `RRT_SHIPBUF` with the TEXT below it.
 #### 19.11.6 A module's own data kept packed: `RRSV_UNLZB` (`RR_ABI` 122)
 
 19.11.5's unpacker is a SERVICE too: `RRSV_UNLZB` (29) - the caller's DS:SI

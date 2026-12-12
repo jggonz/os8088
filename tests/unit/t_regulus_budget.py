@@ -504,7 +504,9 @@ MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4);
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
                 "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
                 "every blob kept PACKED, 11.6.5)")
-STORE_KB = (18,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "18 -> 16 KB at the size pass (19.11.5.2: SHIPS packed, its SCANs "
+            "in an entry table, 18,176 -> 16,192 bytes); "
             "19 -> 18 KB at the size pass (19.11.5.1: THE TEXT the records' "
             "dictionary, 19,408 -> 18,176 bytes); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
