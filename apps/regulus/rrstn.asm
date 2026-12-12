@@ -82,8 +82,8 @@ ST_VER      equ 0x0100
 %if FSS_SIZE != STN_STATSZ
  %error "rrstn: the stat block rrship derives is FLT's (FSS_SIZE)"
 %endif
-%if STNP_KIND != STNP_SIZE - 11 || STNC_GUN + 1 != STNC_ALT
- %error "rrstn: the part's kind and the class's mounts are where st_fit reads them"
+%if STNC_GUN + 1 != STNC_ALT
+ %error "rrstn: the class's mounts are where st_fit reads them"
 %endif
 
 st_info:
@@ -6883,13 +6883,16 @@ st_pnm:
     mov si, st_s_stock
     or al, al
     jz .s
+    push ax
+    add al, STN_NIP0            ; (its NAME: its item's)
+    mov bl, al
+    call st_item
+    pop ax
     mov ah, STNP_SIZE
     mul ah
     add ax, stn_parts
-    mov bx, ax
-    lea si, [bx + STNP_NAME]
+    push ax
     mov cx, 10
-    push bx
     call st_dcatn
     pop bx
     ret

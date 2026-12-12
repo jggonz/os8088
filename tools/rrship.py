@@ -5659,8 +5659,10 @@ STNC = [('role', '9s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
         ('flares', 'B'), ('pmask', 'I')]
 STNC_FMT = '<' + ''.join(f for _, f in STNC)
 STNC_SIZE = struct.calcsize(STNC_FMT)
+# (the size pass, 2026-12: a part's NAME is its item's, stn_items row
+# STN_NIP0 + id - STOCK's, id 0, st_s_stock; its weapon kind no module read)
 STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
-        ('drive', 'B'), ('kind', 'B'), ('name', '10s')]
+        ('drive', 'B')]
 STNP_FMT = '<' + ''.join(f for _, f in STNP)
 STNP_SIZE = struct.calcsize(STNP_FMT)
 OUT_FORMS = (('lo', 'cga'), ('herc', 'herc'))
@@ -5735,8 +5737,8 @@ def emit_stn(outdir):
     for pid in range(PART_N):
         p = PARTS[pid] or dict(slot=0, mass=0, name='STOCK')
         b = struct.pack(STNP_FMT, p['slot'], p['mass'], p.get('plant', 0), p.get('armour', 0),
-                        p.get('shield_max', 0), p.get('drive', 0), p['w']['kind'] if 'w' in p else 0,
-                        p['name'].encode().ljust(10, b'\0'))
+                        p.get('shield_max', 0), p.get('drive', 0))
+        assert not pid or ITEMS[part_item(pid)]['name'] == p['name']
         L.append('    db %s' % ', '.join(str(x) for x in b))
     # THE OUTLINES' WORDS: 0 in a record assembled without STN_HASWORDS (RR_ABI
     # 117-145: TLK's and the station core's copies, which never drew one). The
