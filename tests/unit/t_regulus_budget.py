@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59307, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59363, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -639,7 +639,11 @@ STN_BYTES = (59307, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "on a full HERE; NO MISSIONS AT A SURFACE MARKET (24.9.3) +7; TWO MISSIONS, "
              "TWO TARGETS (24.4.4.1) +89 - ms_tkn and ms_res's avoiding tiers - 59,248. TO REGULUS: +20% CROWNS (stn_gdesc) +4 - 59,252. A FITTED WEAPON AS FLOWN (19.18.13): +48 - st_wbon, the hull's damage "
              "bonus on the panel and the FIT comparison - 59,300. RR_ABI 179 (THE ROLES BY "
-             "DISTANCE, 28.17): +7 - the sixth role's word NEEDED in stn_gdesc - 59,307")
+             "DISTANCE, 28.17): +7 - the sixth role's word NEEDED in stn_gdesc - 59,307. "
+             "RR_SIMVER 68 (THE MINIMUM STEP, 12.7.5.1, the owner's 2026-12-12: no grade "
+             "rounds to nothing): +56 image - rd_mup/rd_mdn and the grades' calls, "
+             "OUTPUT's + g (rd_derive's and st_fit's, -3 there), the breakers' 4 + g "
+             "cap, STORE's step - 59,363")
 
 
 def shl_map(src, rrgen):

@@ -193,24 +193,28 @@ rd_derive:
     mov word [es:di + FSS_shield_max], 0FFFFh
     jmp short .un
 .rg:
-    mov ch, 8                   ; REGULATOR: shield_delay x (8 - g) / 8
-    sub ch, cl
+    mov ch, 8                   ; REGULATOR: shield_delay x (8 - g) / 8, at
+    sub ch, cl                  ; most shield_delay - g, at least 0
     mov al, [es:di + FSS_shield_delay]
-    call rd_m8
+    mov ah, 0
+    call rd_mdn
     mov [es:di + FSS_shield_delay], al
     jmp short .un
 .pl:
     cmp al, 1
     jne .st
-    cmp cl, 2                   ; OUTPUT: +1 at grades 2 and 3
-    jb .un
-    inc byte [es:di + FSS_plant]
-    jmp short .un
+    add [es:di + FSS_plant], cl ; OUTPUT: + g (the minimum step: it was +1
+    jmp short .un               ; at grades 2 and 3, 2026-12-12)
 .st:
-    shl cl, 1                   ; STORE: energy_max x (8 + 2g) / 8, to 0FFFFh
-    add cl, 8
-    xor ch, ch
     mov ax, [es:di + FSS_energy_max]
+    xor ch, ch                  ; STORE: energy_max x (8 + 2g) / 8, at least
+    mov si, ax                  ; energy_max + g, to 0FFFFh
+    add si, cx
+    jnc .s0
+    mov si, 0FFFFh
+.s0:
+    shl cl, 1
+    add cl, 8
     mul cx
     mov cx, 3
 .s3:
@@ -221,6 +225,10 @@ rd_derive:
     jz .s4
     mov ax, 0FFFFh
 .s4:
+    cmp ax, si
+    jae .s5
+    xchg ax, si
+.s5:
     mov [es:di + FSS_energy_max], ax
 .un:
     inc bx
@@ -403,6 +411,46 @@ rd_m8:
     shr ax, 1
     ret
 
+; THE MINIMUM STEP (the owner, 2026-12-12; REGULUS-SPEC 12.7.5.1;
+; rrship.up_more, up_less): a grade moves its stat at least a unit a grade.
+; rd_mup - AL = v, CH = the multiplier (/8), CL = g: AX = max(v x CH >> 3,
+; v + g) - the caller caps it. Clobbers SI
+rd_mup:
+    xor ah, ah
+    mov si, ax
+    add al, cl
+    adc ah, 0
+    xchg si, ax                 ; SI = v + g
+    call rd_m8
+    cmp ax, si
+    jae .x
+    xchg ax, si
+.x:
+    ret
+
+; rd_mdn - AL = v, AH = the floor, CH = the multiplier (/8), CL = g: AL =
+; max(floor, min(v x CH >> 3, v - g)). Clobbers SI, AH
+rd_mdn:
+    push bx
+    mov bl, ah
+    xor bh, bh                  ; BX = the floor
+    xor ah, ah
+    mov si, ax
+    sub al, cl
+    sbb ah, 0
+    xchg si, ax                 ; SI = v - g (signed)
+    call rd_m8
+    cmp ax, si
+    jle .a
+    xchg ax, si
+.a:
+    cmp ax, bx
+    jge .b
+    xchg ax, bx
+.b:
+    pop bx
+    ret
+
 ; rd_wup - AL = an upgrade byte, DL = the weapon, ES:DI its record: the
 ; upgrade applied (rrship.weapon_rec) when the weapon takes it at that grade
 ; (up_fits, FOCUS to grade 2), else nothing. Clobbers AX BX CX SI
@@ -441,24 +489,21 @@ rd_wup:
 .x:
     ret
 .tab:       dw .rate, .power, .sb, .hb, .eff, .x, .pierce, .range, .vel, .seek, .focus, .cool
-.rate:                          ; cool x (8 - g) / 8, at least 1
-    mov ch, 8
+.rate:                          ; cool x (8 - g) / 8, at most cool - g
+    mov ch, 8                   ; (the minimum step), at least 1
     sub ch, cl
     mov al, [es:di + FSW_cool]
-    call rd_m8
-    or al, al
-    jnz .r1
-    inc ax
-.r1:
+    mov ah, 1
+    call rd_mdn
     mov [es:di + FSW_cool], al
     ret
-.power:                         ; dmg x (8 + g) / 8, to 255
-    mov bx, FSW_dmg
+.power:                         ; dmg x (8 + g) / 8, at least dmg + g (the
+    mov bx, FSW_dmg             ; minimum step), to 255
 .up8:
     mov ch, 8
     add ch, cl
     mov al, [es:di + bx]
-    call rd_m8
+    call rd_mup
 .cap:
     or ah, ah
     jz .c1
@@ -494,25 +539,28 @@ rd_wup:
     or al, ch
     mov [es:di + FSW_split], al
     ret
-.nib:                           ; AL = a signed nibble: + 2 CL, clamped
-    cmp al, 8
-    jb .n1
+.nib:                           ; AL = a signed nibble: + 2 CL, at most
+    cmp al, 8                   ; 4 + CL (the minimum step: 7 at grade 3,
+    jb .n1                      ; never before)
     sub al, 16
 .n1:
     add al, cl
     add al, cl
-    cmp al, 7
+    mov ah, cl
+    add ah, 4
+    cmp al, ah
     jle .n2
-    mov al, 7
+    mov al, ah
 .n2:
     and al, 0Fh
     ret
-.eff:                           ; energy x (8 - 2g) / 8
-    mov ch, 8
+.eff:                           ; energy x (8 - 2g) / 8, at most energy
+    mov ch, 8                   ; - g (the minimum step), at least 0
     sub ch, cl
     sub ch, cl
     mov al, [es:di + FSW_energy]
-    call rd_m8
+    mov ah, 0
+    call rd_mdn
     mov [es:di + FSW_energy], al
     ret
 .pierce:                        ; + 32 g, to 255
@@ -521,12 +569,12 @@ rd_wup:
     add al, [es:di + FSW_pierce]
     adc ah, 0
     mov bx, FSW_pierce
-    jmp short .cap
-.vel:                           ; speed x (8 + g) / 8, to 64 (a bolt) or 127
-    mov ch, 8
+    jmp .cap
+.vel:                           ; speed x (8 + g) / 8, at least speed + g
+    mov ch, 8                   ; (the minimum step), to 64 (a bolt) or 127
     add ch, cl
     mov al, [es:di + FSW_speed]
-    call rd_m8
+    call rd_mup
     mov bl, 127
     mov bh, [es:di + FSW_kind]
     and bh, 3
@@ -541,17 +589,13 @@ rd_wup:
 .v2:
     mov [es:di + FSW_speed], al
     ret
-.seek:                          ; the lock x (4 - g) / 4, at least 3; at
-    mov ch, 4                   ; grade 3 the cone one step wider
-    sub ch, cl
+.seek:                          ; the lock x (4 - g) / 4 (= (8 - 2g) / 8),
+    mov ch, 8                   ; at most the lock - g (the minimum step),
+    sub ch, cl                  ; at least 3; at grade 3 the cone one step
+    sub ch, cl                  ; wider
     mov al, [es:di + FSW_area]
-    mul ch
-    shr ax, 1
-    shr ax, 1
-    cmp ax, 3
-    jae .k1
-    mov al, 3
-.k1:
+    mov ah, 3
+    call rd_mdn
     mov [es:di + FSW_area], al
     cmp cl, 3
     jne .k2

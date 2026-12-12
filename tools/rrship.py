@@ -208,21 +208,64 @@ def up(stat, grade):
 
 
 def up_fits(wid, stat):
-    """Whether a weapon takes an upgrade stat (plan 4.1's `fits`)."""
+    """Whether a weapon takes an upgrade stat (plan 4.1's `fits`) - and,
+    the owner's rule of 2026-12-12 (no grade may round to nothing,
+    REGULUS-SPEC 12.7.5.1), only where all three grades have room to
+    change it: EFFICIENCY on 3 energy a shot or more (ARBALEST's 1 is
+    refused), MAGAZINE on a weapon with a RESERVE (LODESTONE has none), a
+    BREAKER on a nibble of 4 or less (minstep_problems proves the rest);
+    and never a stat the weapon's rule does not READ: POWER on CORONA (its
+    damage is its energy / 8), FOCUS on an ARC, a BURST or the NOVA (they
+    hit by arc, cone and range, never by the beam's area)."""
     r = WEAPONS[wid]
     f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO,
-            UP_SHIELDB: f != WT_AUTO and wid != W_PALL, UP_HULLB: f != WT_AUTO and wid != W_PALL,
-            UP_EFFIC: r['rec']['energy'] > 0 and f != WT_AUTO, UP_MAGAZINE: r['rack'] > 0,
+    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO and not (f == WT_BEAM and fx == FX_NOVA),
+            UP_SHIELDB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] >> 4) <= NIB_TOP - 3,
+            UP_HULLB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] & 15) <= NIB_TOP - 3,
+            UP_EFFIC: r['rec']['energy'] >= UP_GRADE_MAX and f != WT_AUTO,
+            UP_MAGAZINE: r['rack'] > 0 and r['racks'] > 0,
             UP_PIERCE: f != WT_AUTO, UP_RANGE: f != WT_AUTO,
             UP_VELOCITY: f in (WT_BOLT, WT_MSL), UP_SEEKER: f == WT_MSL,
-            UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT),
+            UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT) and not (f != WT_BOLT and fx in (FX_ARC, FX_BURST, FX_NOVA)),
             UP_COOLANT: f == WT_BEAM and fx == FX_HEAT}[stat]
 
 
-def _nib(v, add):
-    v = v - 16 if v > 7 else v
-    return max(-8, min(7, v + add)) & 15
+NIB_TOP = 7             # a split nibble's top (signed -8..7)
+MINSTEP = True          # the owner's MINIMUM STEP (2026-12-12; REGULUS-SPEC
+                        # 12.7.5.1) - False only in selfcheck's red arm
+
+
+def _sn(v):
+    """A split nibble, signed."""
+    return v - 16 if v > 7 else v
+
+
+def _nib(v, g):
+    """A BREAKER grade on a split nibble: + 2g - and, the minimum step, at
+    most 4 + g, so the top (7) is reached at grade 3 and never before."""
+    n = _sn(v) + 2 * g
+    if MINSTEP:
+        n = min(n, NIB_TOP - 3 + g)
+    return max(-8, min(NIB_TOP, n)) & 15
+
+
+def up_more(v, num, g, top):
+    """A grade that RAISES a stat: v x num / 8 (a floor) - and, the owner's
+    MINIMUM STEP (2026-12-12: "we should never end up with 'rounds down to
+    doing nothing'"), at least v + g - then at most `top`."""
+    n = v * num // 8
+    if MINSTEP:
+        n = max(n, v + g)
+    return min(top, n)
+
+
+def up_less(v, num, den, g, bottom):
+    """A grade that LOWERS a stat: v x num / den (a floor) - and the
+    minimum step, at most v - g - then at least `bottom`."""
+    n = v * num // den
+    if MINSTEP:
+        n = min(n, v - g)
+    return max(bottom, n)
 
 
 def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
@@ -243,23 +286,23 @@ def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
         assert up_fits(wid, st) and 1 <= g <= UP_CAP.get(st, UP_GRADE_MAX), (wid, u)
         k = w['kind'] & S.WK_MASK
         if st == UP_RATE:
-            w['cool'] = max(1, w['cool'] * (8 - g) // 8)
+            w['cool'] = up_less(w['cool'], 8 - g, 8, g, 1)
         elif st == UP_POWER:
-            w['dmg'] = min(255, w['dmg'] * (8 + g) // 8)
+            w['dmg'] = up_more(w['dmg'], 8 + g, g, 255)
         elif st == UP_SHIELDB:
-            w['split'] = _nib(w['split'] >> 4, 2 * g) << 4 | (w['split'] & 15)
+            w['split'] = _nib(w['split'] >> 4, g) << 4 | (w['split'] & 15)
         elif st == UP_HULLB:
-            w['split'] = (w['split'] & 0xF0) | _nib(w['split'] & 15, 2 * g)
+            w['split'] = (w['split'] & 0xF0) | _nib(w['split'] & 15, g)
         elif st == UP_EFFIC:
-            w['energy'] = w['energy'] * (8 - 2 * g) // 8
+            w['energy'] = up_less(w['energy'], 8 - 2 * g, 8, g, 0)
         elif st == UP_PIERCE:
             w['pierce'] = min(255, w['pierce'] + 32 * g)
         elif st == UP_RANGE:
-            w['range'] = min(255, w['range'] * (8 + g) // 8)
+            w['range'] = up_more(w['range'], 8 + g, g, 255)
         elif st == UP_VELOCITY:
-            w['speed'] = min(64 if k == S.WK_BOLT else 127, w['speed'] * (8 + g) // 8)
+            w['speed'] = up_more(w['speed'], 8 + g, g, 64 if k == S.WK_BOLT else 127)
         elif st == UP_SEEKER:
-            w['area'] = max(3, w['area'] * (4 - g) // 4)
+            w['area'] = up_less(w['area'], 4 - g, 4, g, 3)
             if g == 3 and w['lead'] & 15 > 1:
                 w['lead'] -= 1
         elif st == UP_FOCUS:
@@ -1267,20 +1310,94 @@ def fitted(cls, parts, upg=(0,) * 8):
             d['drive'] = p['drive']
     # the SHIELD part's and the PLANT part's own upgrades (plan 11.2), after
     # the part: CAPACITY +25 a grade, REGULATOR shield_delay x (8 - g) / 8;
-    # OUTPUT +1 at grades 2 and 3, STORE energy_max x (8 + 2g) / 8
+    # OUTPUT + g (+1 at grades 2 and 3 until the minimum step, 2026-12-12),
+    # STORE energy_max x (8 + 2g) / 8 - each at least a unit a grade
     for u in upg[4:6]:
         st, g = u >> 4, u & 3
         if st == UPS_CAPACITY:
             d['shield_max'] = min(0xFFFF, d['shield_max'] + 25 * g)
         elif st == UPS_REGULATOR:
-            d['shield_delay'] = d['shield_delay'] * (8 - g) // 8
+            d['shield_delay'] = up_less(d['shield_delay'], 8 - g, 8, g, 0)
     for u in upg[6:8]:
         st, g = u >> 4, u & 3
         if st == UPP_OUTPUT:
-            d['plant'] += 1 if g >= 2 else 0
+            d['plant'] += g if MINSTEP else (1 if g >= 2 else 0)
         elif st == UPP_STORE:
-            d['energy_max'] = min(0xFFFF, d['energy_max'] * (8 + 2 * g) // 8)
+            d['energy_max'] = up_more(d['energy_max'], 8 + 2 * g, g, 0xFFFF)
     return d, mass
+
+
+# what each weapon stat names, as flown: (its value off a mount record and a
+# reserve, +1 a stat that grades UP, -1 one that grades DOWN)
+UP_SAYS = {UP_RATE: (lambda w, r: w['cool'], -1), UP_POWER: (lambda w, r: w['dmg'], 1),
+           UP_SHIELDB: (lambda w, r: _sn(w['split'] >> 4), 1),
+           UP_HULLB: (lambda w, r: _sn(w['split'] & 15), 1),
+           UP_EFFIC: (lambda w, r: w['energy'], -1), UP_MAGAZINE: (lambda w, r: r, 1),
+           UP_PIERCE: (lambda w, r: w['pierce'], 1), UP_RANGE: (lambda w, r: w['range'], 1),
+           UP_VELOCITY: (lambda w, r: w['speed'], 1), UP_SEEKER: (lambda w, r: w['area'], -1),
+           UP_FOCUS: (lambda w, r: w['area'], 1), UP_COOLANT: (lambda w, r: w['lead'], -1)}
+# ...and each part stat: (the derived block's field, its direction)
+UPS_SAYS = {UPS_CAPACITY: ('shield_max', 1), UPS_REGULATOR: ('shield_delay', -1)}
+UPP_SAYS = {UPP_OUTPUT: ('plant', 1), UPP_STORE: ('energy_max', 1)}
+
+
+def minstep_problems():
+    """THE MINIMUM STEP, proved (the owner, 2026-12-12; REGULUS-SPEC
+    12.7.5.1): every grade 1..cap of every stat a weapon takes (up_fits),
+    beside no other upgrade or any other the weapon takes at any grade, in
+    either byte, on every class's damage bonus and every rack a class
+    gives it, changes the stat it names AS FLOWN (wflown, reserve) strictly
+    past the grade below it, in the direction it promises; and so every
+    SHIELD and PLANT grade the derived block's field (fitted), on every
+    class with each part that slot takes. -> a list of the failures (empty:
+    proved). emit-fence refuses to write the guest's tables on one."""
+    bad = []
+    bonus = sorted({c['dmg_bonus'] for c in CLASSES})
+    racks = {}
+    for c in CLASSES:
+        for f_ in c['fit']:
+            if f_ and f_[2] is not None:
+                racks.setdefault(f_[0], set()).add(f_[2])
+    for wid in range(1, W_N):
+        sts = [x for x in range(1, 13) if up_fits(wid, x)]
+        for st in sts:
+            say, dirn = UP_SAYS[st]
+            cap = UP_CAP.get(st, UP_GRADE_MAX)
+            others = [0] + [up(x, g) for x in sts if x != st for g in range(1, UP_CAP.get(x, UP_GRADE_MAX) + 1)]
+            for o in others:
+                for first in (True, False):
+                    for b in bonus:
+                        for rk in [None] + sorted(racks.get(wid, ())):
+                            prev = None
+                            for g in range(cap + 1):
+                                u = up(st, g) if g else 0
+                                ups = (u, o) if first else (o, u)
+                                w = weapon_rec(wid, ups, rack=rk)
+                                w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))
+                                v = say(w, reserve(wid, ups, rk))
+                                if prev is not None and (v - prev) * dirn <= 0:
+                                    bad.append('%s %s grade %d: %d -> %d (with %02Xh, bonus %d)' % (
+                                        WEAPONS[wid]['name'], UP_NAMES[st], g, prev, v, o, b))
+                                prev = v
+    for k in range(len(CLASSES)):
+        for base, says, ps in ((4, UPS_SAYS, PS_SHIELD), (6, UPP_SAYS, PS_PLANT)):
+            pids = [0] + [i for i in range(1, PART_N) if PARTS[i] and PARTS[i]['slot'] == ps]
+            for pid in pids:
+                parts = [0] * 6
+                parts[ps] = pid
+                for st, (fld, dirn) in says.items():
+                    others = [0] + [up(x, g) for x in says if x != st for g in range(1, UP_GRADE_MAX + 1)]
+                    for o in others:
+                        prev = None
+                        for g in range(UP_GRADE_MAX + 1):
+                            upg = [0] * 8
+                            upg[base], upg[base + 1] = (up(st, g) if g else 0), o
+                            v = fitted(k, parts, upg)[0][fld]
+                            if prev is not None and (v - prev) * dirn <= 0:
+                                bad.append('%s %s grade %d: %d -> %d (part %d, with %02Xh)' % (
+                                    CLASSES[k]['name'], fld, g, prev, v, pid, o))
+                            prev = v
+    return bad
 
 
 def util_ids(cls, utils=None):
@@ -5984,6 +6101,10 @@ def emit_fence(outdir):
     six classes. Constants, then two macros: RRSHP_FENCE (the spine's
     tables) and RRSHP_NAMES (the class names, 8 cells each, for SHL)."""
     import rrsim as SM
+    bad = minstep_problems()        # (the owner's minimum step, 12.7.5.1:
+    if bad:                         # no guest table is written on a failure)
+        sys.exit('rrship: the minimum step fails (REGULUS-SPEC 12.7.5.1): %d grades change '
+                 'nothing, e.g. %s' % (len(bad), '; '.join(bad[:4])))
     L = ['; rrshipf.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 19.7). DO NOT EDIT.',
          'RRSHP_CLASSES equ %d' % CLASS_N, 'RRSHP_CLASSMAX equ %d' % CLASS_MAX,
          'RRSHP_PARTS equ %d' % PART_N, 'RRSHP_ITEMS equ %d' % ITEM_N, 'RRSHP_BGS equ %d' % BG_N,
@@ -8476,7 +8597,8 @@ def selfcheck():
     fl = WEAPONS[W_FLINT]['rec']
     check(weapon_rec(W_FLINT, (up(UP_RATE, 1), up(UP_RANGE, 1)))['cool'] == 12
           and weapon_rec(W_FLINT, (up(UP_RANGE, 1), 0))['range'] == 22
-          and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] * 11 // 8
+          and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] + 3     # (the minimum step)
+          and weapon_rec(W_SAKER, (up(UP_POWER, 3), 0))['dmg'] == 18 * 11 // 8
           and weapon_rec(W_FLINT, (up(UP_FOCUS, 2), 0))['area'] == 22
           and weapon_rec(W_THRESHER, (up(UP_PIERCE, 2), 0))['pierce'] == 96
           and weapon_rec(W_THRESHER, (up(UP_SHIELDB, 1), 0))['split'] == 0x02
@@ -8487,6 +8609,26 @@ def selfcheck():
         check(False, 'red arm: FOCUS 3 was accepted (11.6: grade 2 at most)')
     except AssertionError:
         pass
+    # THE MINIMUM STEP (the owner, 2026-12-12; REGULUS-SPEC 12.7.5.1): every
+    # grade of every stat on every weapon and part changes it as flown - and
+    # the red arm: the formula alone (MINSTEP off) leaves FLINT's POWER at 2
+    bad = minstep_problems()
+    check(not bad, 'the minimum step: %d grades change nothing: %s' % (len(bad), bad[:4]))
+    global MINSTEP
+    MINSTEP = False
+    try:
+        red = minstep_problems()
+    finally:
+        MINSTEP = True
+    check(any(x.startswith('FLINT POWER grade 1: 2 -> 2') for x in red)
+          and any(x.startswith('WREN plant grade 1') for x in red),
+          'red arm: the formula alone was not caught (FLINT POWER, the WREN\'s OUTPUT 1)')
+    check(weapon_rec(W_FLINT, (up(UP_POWER, 1), 0))['dmg'] == 3
+          and weapon_rec(W_SERPENTINE, (up(UP_SHIELDB, 1), 0))['split'] == 0x5D
+          and fitted(0, [0] * 6, [0] * 6 + [up(UPP_OUTPUT, 1), 0])[0]['plant'] == CLASSES[0]['plant'] + 1
+          and not up_fits(W_ARBALEST, UP_EFFIC) and not up_fits(W_LODESTONE, UP_MAGAZINE)
+          and not up_fits(W_CORONA, UP_POWER) and not up_fits(W_WARDEN, UP_FOCUS),
+          'the minimum step\'s worked grades and refusals')
     check(not up_fits(W_PALL, UP_SHIELDB) and not up_fits(W_FLINT, UP_MAGAZINE)
           and up_fits(W_THRESHER, UP_MAGAZINE) and not up_fits(W_SAKER, UP_SEEKER), 'what fits what')
     check(reserve(W_LURCHER, rack=3) == 9 and reserve(W_THRESHER) == 720 and reserve(W_WARDEN) == 960
@@ -8705,7 +8847,7 @@ def selfcheck():
                                     up(UPP_OUTPUT, 2), up(UPP_STORE, 1)])[0]
     base = fitted(CORSAIR, [0] * 6)[0]
     check(up_['shield_max'] == base['shield_max'] + 50 and up_['shield_delay'] == base['shield_delay'] * 7 // 8
-          and up_['plant'] == base['plant'] + 1 and up_['energy_max'] == base['energy_max'] * 10 // 8,
+          and up_['plant'] == base['plant'] + 2 and up_['energy_max'] == base['energy_max'] * 10 // 8,
           'the shield and plant upgrades (11.2)')
     check(ship_fresh(MASTIFF)['rsv'] == [0, 9] and ship_fresh(ATLAS)['rsv'] == [960, 0]
           and ship_fresh(KITE)['util'] == [0, 0], 'a fresh ship\'s reserves')
