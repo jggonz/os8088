@@ -83,6 +83,21 @@ def authored(name):
     return G.parse_entry(rrtext.entry(e))
 
 
+def nav_rgnm():
+    """RG_NM's STATE offset (NP + 240, rrgen.inc): SHL's SETUP name is made
+    by NAV's rg_name through its peer row nvx_sname (REGULUS-SPEC 17.21.3),
+    in STATE's NP scratch - RG_SEED's store (A3 lo hi) in NAV's listing, less
+    16"""
+    import re
+    import os88build
+    for ln in open(os88build.at("build/rrnav.lst")):
+        if re.search(r"mov \[RG_SEED\], ax", ln):
+            mm = re.search(r"\bA3([0-9A-F]{2})([0-9A-F]{2})\b", ln)
+            if mm:
+                return int(mm.group(2) + mm.group(1), 16) - 16
+    raise SystemExit("regulussys: no RG_SEED store in build/rrnav.lst")
+
+
 def setup_row(m, p, tag, ar_shl, nm_shl):
     """1: SETUP's SYSTEM row, its two values"""
     NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")
@@ -96,7 +111,7 @@ def setup_row(m, p, tag, ar_shl, nm_shl):
     NK.key(p, "ArrowRight", "the SYSTEM row: the generated one")
     p.wait_ticks(3)
     ar1 = RG.shl_read(m, p, ar_shl, 1)[0]
-    nm = RG.shl_read(m, p, nm_shl, 16).split(b"\0")[0].decode("ascii", "replace")
+    nm = RG.state_read(m, p, nm_shl, 16).split(b"\0")[0].decode("ascii", "replace")
     RF.shot(m, tag, "s1-setup-generated")
     NK.key(p, "ArrowRight", "the SYSTEM row: round again")
     p.wait_ticks(2)
@@ -324,8 +339,8 @@ def the_end(m, p, tag, rend_shl):
 
 def one(tag, machine):
     ar_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
-    nm_shl = RG.bss_off("build/rrshl.lst", r"mov \[RG_SEED\], ax") - 16    # (SV RG_NM, 16
-    rend_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_rend\], 2")  # just before it)
+    nm_shl = nav_rgnm()               # (the size pass: SHL calls NAV's rg_name)
+    rend_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_rend\], 2")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
