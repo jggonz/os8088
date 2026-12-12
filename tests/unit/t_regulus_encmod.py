@@ -736,9 +736,13 @@ def main():
     red = I.Mod("rrstn", patch=(("st_tdx", k - at, b"\x90\x90\x90"),))
     check(tlk_ops(red), "RED ARM: st_tdx not resolving $0 / $1 parts STN from rrtalk",
           "if not, the amounts are checked by nothing")
-    k = t.img.find(bytes([0x3C, R_OPS_TAKEFUEL]), t.L["st_tact"], t.L["st_tact"] + 20)
-    red = I.Mod("rrstn", patch=(("st_tact", k - t.L["st_tact"] + 1, b"\x00"),))
-    check(k > 0 and tlk_ops(red), "RED ARM: TAKEFUEL undispatched parts STN from rrtalk",
+    # (the size pass: st_tact dispatches by st_tacts, an entry an op from
+    # RRTO_TAKECR - TAKEFUEL's entry pointed at TAKECR's routine)
+    k = 2 * (R_OPS_TAKEFUEL - 0x20)           # (rrtalk.OPS["takecr"], st_tacts' first)
+    j = t.img.find(b"\xFF\xA5", t.L["st_tact"], t.L["st_tact"] + 40)   # jmp [st_tacts + di - 40h]
+    tb = (struct.unpack_from("<H", t.img, j + 2)[0] + 0x40) & 0xFFFF if j > 0 else 0
+    red = I.Mod("rrstn", patch=(("st_tact", tb + k - t.L["st_tact"], t.img[tb:tb + 2]),))
+    check(j > 0 and tlk_ops(red), "RED ARM: TAKEFUEL undispatched parts STN from rrtalk",
           "if not, the subspace ops are checked by nothing")
     bad, nh, nk = helds(m, seeds)
     check(not bad and nh and nk, "23.4.3 THE HELD PLACE: %d ship fires at a PROP place held (no "
@@ -785,10 +789,10 @@ def main():
         check(entries(red, seeds[:2])[0], "RED ARM: a place been to rolls again without the "
               "bit's test", "if not, the resolution is checked by nothing")
     # RED ARM 3: the CORE pass blinded (mov ah, [cs:si + ND_FL]; test ah,
-    # SF_CORE: 2E 8A 64 0B F6 C4 01, its 1 a 0 - 23.18 read the flags once)
+    # SF_CORE: 2E 8A 64 07 F6 C4 01, its 1 a 0 - 23.18 read the flags once)
     # - CORE drawn among the others, the order the draw's: THE RUN'S RAM
     # parts from ram_load's
-    pat = bytes([0x2E, 0x8A, 0x64, 0x0B, 0xF6, 0xC4, 0x01])
+    pat = bytes([0x2E, 0x8A, 0x64, 7, 0xF6, 0xC4, 0x01])   # (ND_FL 11 -> 7: the size pass's 8-byte row)
     at = [i for i in range(len(img)) if img.startswith(pat, i)]
     if check(len(at) == 1, "ne_pool's SF_CORE test is in rrnav.bin once", "no red arm (%d)" % len(at)):
         red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + 6, b"\x00"),))

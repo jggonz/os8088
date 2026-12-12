@@ -4392,8 +4392,10 @@ SOAK = [
         "ESCAPE_HU compare made against 0 must part a chase",
         needs=("nasm", "unicorn")),
     # (2026-12-12, wave A2: measured 106 s wall on a 4-core box at load ~1 -
-    # the arms' fights run on four processes; A0's alone was 34 s)
-    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 106.0,
+    # the arms' fights run on four processes; A0's alone was 34 s. 26.12's
+    # HUMAN pilot: 419 s on the same box - ~1.4x a tick, longer fights, and
+    # the lag legs and their red arm)
+    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 420.0,
         "REGULUS-SPEC 26.5: tools/rrsim.py's TIME TO KILL measure (`ttk`) "
         "measures what it says: new_state from a SHIP RECORD flies "
         "rrship.derive_ship's stat block and utilities for every band's "
@@ -4405,7 +4407,10 @@ SOAK = [
         "the MID tiers' rows read as today's fail MID alone; the TIER SCALE "
         "(RR_SIMVER 62) puts EARLY's and END's median and 90th and MID's "
         "median inside the acceptance table, and the old formula's rows "
-        "fail EARLY"),
+        "fail EARLY; the HUMAN reference pilot (26.12) is the default at "
+        "factor 1.0, its input word changes at most once in HUMAN_GAP ticks, "
+        "it ends every EARLY fight at 6 and 13 ticks of lag, and the "
+        "undamped LAG probe at 12 caps out (its red arm)"),
     Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 10.0,
         "REGULUS-SPEC 26.2-26.4 (RR_SIMVER 61): COMBAT BY TIER in the "
         "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "

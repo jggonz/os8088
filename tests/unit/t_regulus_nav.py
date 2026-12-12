@@ -209,8 +209,10 @@ def pack_and_emit():
     nb = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
     tabs = inc_tables(now)
     # (21.11) the galaxy scan's tables are SCR's (%ifdef NV_GSCAN), not NAV's
-    k = now.index("%ifdef NV_GSCAN")
-    blk = now[k:now.index("%endif", k)]
+    blk, k = "", now.find("%ifdef NV_GSCAN")
+    while k >= 0:                   # (every such block: the size pass made more)
+        blk += now[k:now.index("%endif", k)]
+        k = now.find("%ifdef NV_GSCAN", k + 1)
     scr_only = {n for n in tabs if ("\n%s:" % n) in blk}
     check("nv_rbody" in tabs and len(tabs) >= 8,
           "the emitted include has its tables (%s)" % sorted(tabs),
