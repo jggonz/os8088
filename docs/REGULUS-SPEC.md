@@ -18329,6 +18329,7 @@ award. **The award** (`rrgal.meta_award`; the constants `META_SYS`,
 `rrabi.inc`, so a change of mind is a constant):
 
     award = 10 x systems visited + 5 x lanes crossed + 3 x kills + (100 if REGULUS)
+    (x 120/100, rounded down, if REGULUS with the EFFECTS held: 19.7.1, 2026-12-12)
 
 "Systems visited" is the bits of `run_visited` (the home system counts).
 It is paid ONCE, at the run's end - death or REGULUS - by SHL entering
@@ -19855,7 +19856,8 @@ bytes an item):
 | 18 | dw base value, credits a unit (nothing reads it in 4a) |
 
 Ids 1-8: SCRAP (debris salvages into it: later), ORE, FOOD, MEDICINE,
-MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`), CRATE (mission
+MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`; carried to
+REGULUS, +20% crowns that run: 19.7.1's EFFECTS bonus), CRATE (mission
 cargo, `ITF_MISSION`); 9-14 the starter parts. *As built today:* 9 ROCK
 (12.10.10), 10-13 the parts, 14-30 the weapons (`STN_IW0` 13 + id), 31-47
 the utilities (`STN_IU0` 30 + id), **48-52 the five goods more** (ICE,
@@ -20279,6 +20281,33 @@ for byte. The award and the box's CROWNS show at once.
 
 **RESULT's award line** reads `CROWNS +n` (`sh_s_crowns`, 19.15);
 `rrgal.result_lines` says the same.
+
+**The EFFECTS bonus** (the owner, 2026-12-12: *"If you carry your personal
+EFFECTS all the way to REGULUS, give a 20% bonus to crowns earned that
+run."*). **"Reached REGULUS" is the WON run**: the block's `RRRNF_REGULUS`
+(`RUNF_REGULUS`), which SHL's `sh_rrun` sets before the award and which
+nothing else sets - a death, a strand, an adrift or an ABANDON RUN never
+owes it, wherever the ship was. **"Still holds the EFFECTS"** is any
+`run_hold` cell whose item is `I_EFFECTS` (7, `RRSHP_IEFX`; a breach
+empties the cell it takes, 19.5, so no mask or breach test is wanted;
+the count byte is not read). Owed, the award - systems, lanes, kills
+and `RRMT_WIN`, before saturation - is **x `RRMT_EFX` / 100 (120),
+rounded down, then saturated** at 65,535: `sh_award` multiplies the
+unsaturated word and saturates when the quotient would pass a word;
+`rrgal.meta_award` (via `rrgal.efx_bonus`) is the reference, and
+`rrship.run_end` pays it ONCE with the rest. SHL's test is `sh_efx`
+(ES = STATE: CF owed), read again by `sh_rlines`, so **RESULT's award
+line ends ` +20%`** when it was paid - `KILLS 4  TIME 31:07  CROWNS +648
++20%` - folded into the line (the run RESULT's rows are all taken on
+CGA), `sh_rl2` 48 bytes for it; `rrgal.result_lines` the same. The
+award is COMPUTED, so no save version and no `RR_ABI` moved. The
+EFFECTS' detail line (`rrship.GOOD_DESC`, the hold and the guidebook's
+item table) says it: `TO REGULUS: +20% CROWNS` (23 cells, the lo
+forms' `body_w`; `emit_trade` asserts it names `META_EFX`'s number).
+`t_regulus_save` checks `sh_award` and `sh_rlines` with the EFFECTS held,
+a count of 7 (not EFFECTS), EFFECTS without REGULUS, past a word and
+just under it, and the bonus once; its red arms look for a CRATE and
+never owe it.
 
 #### 19.7.2 The spine, as built
 
@@ -23424,7 +23453,9 @@ yes, fits the theme" - Regulus means "little king"): earned at a run's end
 `pts`, a number, so the name moves no format. It is ONE text constant:
 `rrship.CURRENCY` on the host; on the guest SHL's `sh_s_merit` (`'  MERIT
 +'`, RESULT's award line) became **`sh_s_crowns`** (`'  CROWNS +'`) in
-**Wave H1** (built), with the slot box's `CROWNS 140`. **Credits** (`CR`) are the
+**Wave H1** (built), with the slot box's `CROWNS 140`; a run won with the
+EFFECTS held ends that line `' +20%'` (`sh_s_efx`, 19.7.1's EFFECTS
+bonus, 2026-12-12). **Credits** (`CR`) are the
 run's bank and are lost with it.
 
 ### 19.16 How the tree stays green until the guest catches up

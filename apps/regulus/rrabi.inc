@@ -2345,6 +2345,7 @@ RRMT_SYS        equ 10          ; THE AWARD (rrgal META_*): merit a system
 RRMT_JUMP       equ 5           ;   visited, a lane crossed, a kill, and
 RRMT_KILL       equ 3           ;   REGULUS reached
 RRMT_WIN        equ 100
+RRMT_EFX        equ 120         ; (19.7.1) REGULUS with the EFFECTS held: x 120/100
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM < RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif
