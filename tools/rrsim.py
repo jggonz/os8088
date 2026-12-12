@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 67          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 68          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -619,6 +619,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    jink; one draw), and TIER_SKILL's duty trims
                         #    the early tiers' turn_duty at the spawn (FLT's
                         #    fs_tskill, fl_tsk, fl_miss)
+                        # 68: THE MINIMUM STEP (REGULUS-SPEC 12.7.5.1, the
+                        #    owner, 2026-12-12: no grade may round to
+                        #    nothing): every weapon and part grade moves
+                        #    its stat at least a unit a grade (rrship
+                        #    up_more/up_less; POWER on a FLINT 3/4/5, was
+                        #    2/2/2), OUTPUT + g, a BREAKER at most 4 + g;
+                        #    the grades nothing reads are refused (up_fits)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

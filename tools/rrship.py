@@ -208,21 +208,64 @@ def up(stat, grade):
 
 
 def up_fits(wid, stat):
-    """Whether a weapon takes an upgrade stat (plan 4.1's `fits`)."""
+    """Whether a weapon takes an upgrade stat (plan 4.1's `fits`) - and,
+    the owner's rule of 2026-12-12 (no grade may round to nothing,
+    REGULUS-SPEC 12.7.5.1), only where all three grades have room to
+    change it: EFFICIENCY on 3 energy a shot or more (ARBALEST's 1 is
+    refused), MAGAZINE on a weapon with a RESERVE (LODESTONE has none), a
+    BREAKER on a nibble of 4 or less (minstep_problems proves the rest);
+    and never a stat the weapon's rule does not READ: POWER on CORONA (its
+    damage is its energy / 8), FOCUS on an ARC, a BURST or the NOVA (they
+    hit by arc, cone and range, never by the beam's area)."""
     r = WEAPONS[wid]
     f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO,
-            UP_SHIELDB: f != WT_AUTO and wid != W_PALL, UP_HULLB: f != WT_AUTO and wid != W_PALL,
-            UP_EFFIC: r['rec']['energy'] > 0 and f != WT_AUTO, UP_MAGAZINE: r['rack'] > 0,
+    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO and not (f == WT_BEAM and fx == FX_NOVA),
+            UP_SHIELDB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] >> 4) <= NIB_TOP - 3,
+            UP_HULLB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] & 15) <= NIB_TOP - 3,
+            UP_EFFIC: r['rec']['energy'] >= UP_GRADE_MAX and f != WT_AUTO,
+            UP_MAGAZINE: r['rack'] > 0 and r['racks'] > 0,
             UP_PIERCE: f != WT_AUTO, UP_RANGE: f != WT_AUTO,
             UP_VELOCITY: f in (WT_BOLT, WT_MSL), UP_SEEKER: f == WT_MSL,
-            UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT),
+            UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT) and not (f != WT_BOLT and fx in (FX_ARC, FX_BURST, FX_NOVA)),
             UP_COOLANT: f == WT_BEAM and fx == FX_HEAT}[stat]
 
 
-def _nib(v, add):
-    v = v - 16 if v > 7 else v
-    return max(-8, min(7, v + add)) & 15
+NIB_TOP = 7             # a split nibble's top (signed -8..7)
+MINSTEP = True          # the owner's MINIMUM STEP (2026-12-12; REGULUS-SPEC
+                        # 12.7.5.1) - False only in selfcheck's red arm
+
+
+def _sn(v):
+    """A split nibble, signed."""
+    return v - 16 if v > 7 else v
+
+
+def _nib(v, g):
+    """A BREAKER grade on a split nibble: + 2g - and, the minimum step, at
+    most 4 + g, so the top (7) is reached at grade 3 and never before."""
+    n = _sn(v) + 2 * g
+    if MINSTEP:
+        n = min(n, NIB_TOP - 3 + g)
+    return max(-8, min(NIB_TOP, n)) & 15
+
+
+def up_more(v, num, g, top):
+    """A grade that RAISES a stat: v x num / 8 (a floor) - and, the owner's
+    MINIMUM STEP (2026-12-12: "we should never end up with 'rounds down to
+    doing nothing'"), at least v + g - then at most `top`."""
+    n = v * num // 8
+    if MINSTEP:
+        n = max(n, v + g)
+    return min(top, n)
+
+
+def up_less(v, num, den, g, bottom):
+    """A grade that LOWERS a stat: v x num / den (a floor) - and the
+    minimum step, at most v - g - then at least `bottom`."""
+    n = v * num // den
+    if MINSTEP:
+        n = min(n, v - g)
+    return max(bottom, n)
 
 
 def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
@@ -243,23 +286,23 @@ def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
         assert up_fits(wid, st) and 1 <= g <= UP_CAP.get(st, UP_GRADE_MAX), (wid, u)
         k = w['kind'] & S.WK_MASK
         if st == UP_RATE:
-            w['cool'] = max(1, w['cool'] * (8 - g) // 8)
+            w['cool'] = up_less(w['cool'], 8 - g, 8, g, 1)
         elif st == UP_POWER:
-            w['dmg'] = min(255, w['dmg'] * (8 + g) // 8)
+            w['dmg'] = up_more(w['dmg'], 8 + g, g, 255)
         elif st == UP_SHIELDB:
-            w['split'] = _nib(w['split'] >> 4, 2 * g) << 4 | (w['split'] & 15)
+            w['split'] = _nib(w['split'] >> 4, g) << 4 | (w['split'] & 15)
         elif st == UP_HULLB:
-            w['split'] = (w['split'] & 0xF0) | _nib(w['split'] & 15, 2 * g)
+            w['split'] = (w['split'] & 0xF0) | _nib(w['split'] & 15, g)
         elif st == UP_EFFIC:
-            w['energy'] = w['energy'] * (8 - 2 * g) // 8
+            w['energy'] = up_less(w['energy'], 8 - 2 * g, 8, g, 0)
         elif st == UP_PIERCE:
             w['pierce'] = min(255, w['pierce'] + 32 * g)
         elif st == UP_RANGE:
-            w['range'] = min(255, w['range'] * (8 + g) // 8)
+            w['range'] = up_more(w['range'], 8 + g, g, 255)
         elif st == UP_VELOCITY:
-            w['speed'] = min(64 if k == S.WK_BOLT else 127, w['speed'] * (8 + g) // 8)
+            w['speed'] = up_more(w['speed'], 8 + g, g, 64 if k == S.WK_BOLT else 127)
         elif st == UP_SEEKER:
-            w['area'] = max(3, w['area'] * (4 - g) // 4)
+            w['area'] = up_less(w['area'], 4 - g, 4, g, 3)
             if g == 3 and w['lead'] & 15 > 1:
                 w['lead'] -= 1
         elif st == UP_FOCUS:
@@ -1269,20 +1312,94 @@ def fitted(cls, parts, upg=(0,) * 8):
             d['drive'] = p['drive']
     # the SHIELD part's and the PLANT part's own upgrades (plan 11.2), after
     # the part: CAPACITY +25 a grade, REGULATOR shield_delay x (8 - g) / 8;
-    # OUTPUT +1 at grades 2 and 3, STORE energy_max x (8 + 2g) / 8
+    # OUTPUT + g (+1 at grades 2 and 3 until the minimum step, 2026-12-12),
+    # STORE energy_max x (8 + 2g) / 8 - each at least a unit a grade
     for u in upg[4:6]:
         st, g = u >> 4, u & 3
         if st == UPS_CAPACITY:
             d['shield_max'] = min(0xFFFF, d['shield_max'] + 25 * g)
         elif st == UPS_REGULATOR:
-            d['shield_delay'] = d['shield_delay'] * (8 - g) // 8
+            d['shield_delay'] = up_less(d['shield_delay'], 8 - g, 8, g, 0)
     for u in upg[6:8]:
         st, g = u >> 4, u & 3
         if st == UPP_OUTPUT:
-            d['plant'] += 1 if g >= 2 else 0
+            d['plant'] += g if MINSTEP else (1 if g >= 2 else 0)
         elif st == UPP_STORE:
-            d['energy_max'] = min(0xFFFF, d['energy_max'] * (8 + 2 * g) // 8)
+            d['energy_max'] = up_more(d['energy_max'], 8 + 2 * g, g, 0xFFFF)
     return d, mass
+
+
+# what each weapon stat names, as flown: (its value off a mount record and a
+# reserve, +1 a stat that grades UP, -1 one that grades DOWN)
+UP_SAYS = {UP_RATE: (lambda w, r: w['cool'], -1), UP_POWER: (lambda w, r: w['dmg'], 1),
+           UP_SHIELDB: (lambda w, r: _sn(w['split'] >> 4), 1),
+           UP_HULLB: (lambda w, r: _sn(w['split'] & 15), 1),
+           UP_EFFIC: (lambda w, r: w['energy'], -1), UP_MAGAZINE: (lambda w, r: r, 1),
+           UP_PIERCE: (lambda w, r: w['pierce'], 1), UP_RANGE: (lambda w, r: w['range'], 1),
+           UP_VELOCITY: (lambda w, r: w['speed'], 1), UP_SEEKER: (lambda w, r: w['area'], -1),
+           UP_FOCUS: (lambda w, r: w['area'], 1), UP_COOLANT: (lambda w, r: w['lead'], -1)}
+# ...and each part stat: (the derived block's field, its direction)
+UPS_SAYS = {UPS_CAPACITY: ('shield_max', 1), UPS_REGULATOR: ('shield_delay', -1)}
+UPP_SAYS = {UPP_OUTPUT: ('plant', 1), UPP_STORE: ('energy_max', 1)}
+
+
+def minstep_problems():
+    """THE MINIMUM STEP, proved (the owner, 2026-12-12; REGULUS-SPEC
+    12.7.5.1): every grade 1..cap of every stat a weapon takes (up_fits),
+    beside no other upgrade or any other the weapon takes at any grade, in
+    either byte, on every class's damage bonus and every rack a class
+    gives it, changes the stat it names AS FLOWN (wflown, reserve) strictly
+    past the grade below it, in the direction it promises; and so every
+    SHIELD and PLANT grade the derived block's field (fitted), on every
+    class with each part that slot takes. -> a list of the failures (empty:
+    proved). emit-fence refuses to write the guest's tables on one."""
+    bad = []
+    bonus = sorted({c['dmg_bonus'] for c in CLASSES})
+    racks = {}
+    for c in CLASSES:
+        for f_ in c['fit']:
+            if f_ and f_[2] is not None:
+                racks.setdefault(f_[0], set()).add(f_[2])
+    for wid in range(1, W_N):
+        sts = [x for x in range(1, 13) if up_fits(wid, x)]
+        for st in sts:
+            say, dirn = UP_SAYS[st]
+            cap = UP_CAP.get(st, UP_GRADE_MAX)
+            others = [0] + [up(x, g) for x in sts if x != st for g in range(1, UP_CAP.get(x, UP_GRADE_MAX) + 1)]
+            for o in others:
+                for first in (True, False):
+                    for b in bonus:
+                        for rk in [None] + sorted(racks.get(wid, ())):
+                            prev = None
+                            for g in range(cap + 1):
+                                u = up(st, g) if g else 0
+                                ups = (u, o) if first else (o, u)
+                                w = weapon_rec(wid, ups, rack=rk)
+                                w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))
+                                v = say(w, reserve(wid, ups, rk))
+                                if prev is not None and (v - prev) * dirn <= 0:
+                                    bad.append('%s %s grade %d: %d -> %d (with %02Xh, bonus %d)' % (
+                                        WEAPONS[wid]['name'], UP_NAMES[st], g, prev, v, o, b))
+                                prev = v
+    for k in range(len(CLASSES)):
+        for base, says, ps in ((4, UPS_SAYS, PS_SHIELD), (6, UPP_SAYS, PS_PLANT)):
+            pids = [0] + [i for i in range(1, PART_N) if PARTS[i] and PARTS[i]['slot'] == ps]
+            for pid in pids:
+                parts = [0] * 6
+                parts[ps] = pid
+                for st, (fld, dirn) in says.items():
+                    others = [0] + [up(x, g) for x in says if x != st for g in range(1, UP_GRADE_MAX + 1)]
+                    for o in others:
+                        prev = None
+                        for g in range(UP_GRADE_MAX + 1):
+                            upg = [0] * 8
+                            upg[base], upg[base + 1] = (up(st, g) if g else 0), o
+                            v = fitted(k, parts, upg)[0][fld]
+                            if prev is not None and (v - prev) * dirn <= 0:
+                                bad.append('%s %s grade %d: %d -> %d (part %d, with %02Xh)' % (
+                                    CLASSES[k]['name'], fld, g, prev, v, pid, o))
+                            prev = v
+    return bad
 
 
 def util_ids(cls, utils=None):
@@ -1909,14 +2026,14 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 19                     # 19: RR_ABI 180 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 894, REGULUS-SPEC 28.18.4); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 20                     # 20: RR_ABI 181 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 912, REGULUS-SPEC 28.18.4); 19: RR_ABI 180 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 880, REGULUS-SPEC 24.9.1); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
 TX_TRACK, TX_JAMSH = 1, 2         # (RR_ABI 149, REGULUS-SPEC 20.16) RRRN_TALKX's
                                   # flags: the tracker, the jammed slots' shift
-RUN_SAVED = 894                 # the RUN block's saved part (862 before RR_ABI 180, 830 before RR_ABI 179, 734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 912                 # the RUN block's saved part (880 before RR_ABI 181, 862 before RR_ABI 180, 830 before RR_ABI 179, 734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -3005,7 +3122,10 @@ def work_take(run, kind, sysseed, poi):
     if left:
         return bytes(run), SV_FULL, n, False
     b[hb:hb + 2 * CELLS] = hold_bytes(h2)
-    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl | RRFS_WORKED)
+    bm = run3_at('run_bmask')       # (24.9.1: the taken rows rotate with it)
+    masks = bytearray(b[bm:bm + BMASK_BYTES])
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl | RRFS_WORKED, masks=masks)
+    b[bm:bm + BMASK_BYTES] = masks
     return bytes(b), SV_TAKEN, n, work_pod(kind, key)
 
 
@@ -3061,7 +3181,10 @@ def skim_take(run, sysseed, poi, sfuel, scap):
     n = min(skim_units(key), room)
     passes += 1
     fl |= RRFS_WORKED if passes >= skim_limit(key) else 0
-    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes)
+    bm = run3_at('run_bmask')       # (24.9.1: the taken rows rotate with it)
+    masks = bytearray(b[bm:bm + BMASK_BYTES])
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes, masks=masks)
+    b[bm:bm + BMASK_BYTES] = masks
     return bytes(b), SK_TAKEN, n
 
 
@@ -4036,10 +4159,14 @@ def stnrec_get(tbl, node, poi):
     return tbl[2 * k] & ~RRFS_NODE & 0xFF, tbl[2 * k + 1] & 15
 
 
-def stnrec_put(tbl, node, poi, flags=None, sold=None):
+def stnrec_put(tbl, node, poi, flags=None, sold=None, masks=None):
     """The table with the station's record made (if new: LIVE, nothing sold;
     full, the oldest with nothing sold dropped - else the oldest: 27.5) and `flags` (RRFS_GREET, RRFS_SPARE: LIVE is
-    kept) and `sold` (lanes, at most 15) set where given -> bytes."""
+    kept) and `sold` (lanes, at most 15) set where given -> bytes. `masks`
+    (RR_ABI 180, 24.9.1: run_bmask's 18 bytes, a bytearray changed in
+    place): each record's BOARD'S TAKEN ROWS nibble - a dropped record's
+    dropped with it, the rest moved down one; a record made, its nibble 0
+    (NAV's sr_make)."""
     t = bytearray(tbl)
     k = _stnrec_at(t, node, poi)
     if k is None:
@@ -4048,12 +4175,43 @@ def stnrec_put(tbl, node, poi, flags=None, sold=None):
             d = next((j for j in range(STNREC_N) if not t[2 * j + 1] & 15), 0)  # nothing sold
             t = t[:2 * d] + t[2 * d + 2:] + bytes(2)
             k = STNREC_N - 1
+            if masks is not None:
+                nib = [bmask_get(masks, j) for j in range(STNREC_N)]
+                nib = nib[:d] + nib[d + 1:] + [0]
+                masks[:] = bytes(nib[2 * i] | nib[2 * i + 1] << 4 for i in range(STNREC_N // 2))
         t[2 * k], t[2 * k + 1] = RRFS_LIVE | node, poi << 4
+        if masks is not None:
+            masks[k >> 1] &= 0xF0 if not k & 1 else 0x0F
     if flags is not None:
         t[2 * k] = RRFS_LIVE | (flags & (RRFS_GREET | RRFS_SPARE)) | node
     if sold is not None:
         t[2 * k + 1] = poi << 4 | min(15, sold)
     return bytes(t)
+
+
+BMASK_BYTES = STNREC_N // 2     # (RR_ABI 180, 24.9.1) run_bmask: a nibble a record
+
+
+def bmask_get(masks, k):
+    """record k's BOARD'S TAKEN ROWS (24.9.1): run_bmask's nibble k"""
+    return masks[k >> 1] >> (4 * (k & 1)) & 15
+
+
+def board_taken(tbl, masks, node, poi):
+    """(24.9.1) the station's board's TAKEN ROWS (bit r: draw row r) - its run
+    record's nibble, 0 with no record (STN's st_bget)"""
+    k = _stnrec_at(tbl, node, poi)
+    return 0 if k is None else bmask_get(masks, k)
+
+
+def board_take(tbl, masks, node, poi, row):
+    """(24.9.1) draw row `row` of the station's board TAKEN: its record made
+    (stnrec_put, masks rotated with it) and the nibble's bit set (STN's
+    st_tmsn) -> the table; masks changed in place"""
+    t = stnrec_put(tbl, node, poi, masks=masks)
+    k = _stnrec_at(t, node, poi)
+    masks[k >> 1] |= 1 << (row + 4 * (k & 1))
+    return t
 
 
 def fsold_get(tbl, node, poi):
@@ -5996,6 +6154,10 @@ def emit_fence(outdir):
     six classes. Constants, then two macros: RRSHP_FENCE (the spine's
     tables) and RRSHP_NAMES (the class names, 8 cells each, for SHL)."""
     import rrsim as SM
+    bad = minstep_problems()        # (the owner's minimum step, 12.7.5.1:
+    if bad:                         # no guest table is written on a failure)
+        sys.exit('rrship: the minimum step fails (REGULUS-SPEC 12.7.5.1): %d grades change '
+                 'nothing, e.g. %s' % (len(bad), '; '.join(bad[:4])))
     L = ['; rrshipf.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 19.7). DO NOT EDIT.',
          'RRSHP_CLASSES equ %d' % CLASS_N, 'RRSHP_CLASSMAX equ %d' % CLASS_MAX,
          'RRSHP_PARTS equ %d' % PART_N, 'RRSHP_ITEMS equ %d' % ITEM_N, 'RRSHP_BGS equ %d' % BG_N,
@@ -8680,7 +8842,8 @@ def selfcheck():
     fl = WEAPONS[W_FLINT]['rec']
     check(weapon_rec(W_FLINT, (up(UP_RATE, 1), up(UP_RANGE, 1)))['cool'] == 12
           and weapon_rec(W_FLINT, (up(UP_RANGE, 1), 0))['range'] == 22
-          and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] * 11 // 8
+          and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] + 3     # (the minimum step)
+          and weapon_rec(W_SAKER, (up(UP_POWER, 3), 0))['dmg'] == 18 * 11 // 8
           and weapon_rec(W_FLINT, (up(UP_FOCUS, 2), 0))['area'] == 22
           and weapon_rec(W_THRESHER, (up(UP_PIERCE, 2), 0))['pierce'] == 96
           and weapon_rec(W_THRESHER, (up(UP_SHIELDB, 1), 0))['split'] == 0x02
@@ -8691,6 +8854,26 @@ def selfcheck():
         check(False, 'red arm: FOCUS 3 was accepted (11.6: grade 2 at most)')
     except AssertionError:
         pass
+    # THE MINIMUM STEP (the owner, 2026-12-12; REGULUS-SPEC 12.7.5.1): every
+    # grade of every stat on every weapon and part changes it as flown - and
+    # the red arm: the formula alone (MINSTEP off) leaves FLINT's POWER at 2
+    bad = minstep_problems()
+    check(not bad, 'the minimum step: %d grades change nothing: %s' % (len(bad), bad[:4]))
+    global MINSTEP
+    MINSTEP = False
+    try:
+        red = minstep_problems()
+    finally:
+        MINSTEP = True
+    check(any(x.startswith('FLINT POWER grade 1: 2 -> 2') for x in red)
+          and any(x.startswith('WREN plant grade 1') for x in red),
+          'red arm: the formula alone was not caught (FLINT POWER, the WREN\'s OUTPUT 1)')
+    check(weapon_rec(W_FLINT, (up(UP_POWER, 1), 0))['dmg'] == 3
+          and weapon_rec(W_SERPENTINE, (up(UP_SHIELDB, 1), 0))['split'] == 0x5D
+          and fitted(0, [0] * 6, [0] * 6 + [up(UPP_OUTPUT, 1), 0])[0]['plant'] == CLASSES[0]['plant'] + 1
+          and not up_fits(W_ARBALEST, UP_EFFIC) and not up_fits(W_LODESTONE, UP_MAGAZINE)
+          and not up_fits(W_CORONA, UP_POWER) and not up_fits(W_WARDEN, UP_FOCUS),
+          'the minimum step\'s worked grades and refusals')
     check(not up_fits(W_PALL, UP_SHIELDB) and not up_fits(W_FLINT, UP_MAGAZINE)
           and up_fits(W_THRESHER, UP_MAGAZINE) and not up_fits(W_SAKER, UP_SEEKER), 'what fits what')
     check(reserve(W_LURCHER, rack=3) == 9 and reserve(W_THRESHER) == 720 and reserve(W_WARDEN) == 960
@@ -8899,9 +9082,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 894 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 912 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 894 (RR_ABI 180)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 912 (RR_ABI 181)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
@@ -8909,7 +9092,7 @@ def selfcheck():
                                     up(UPP_OUTPUT, 2), up(UPP_STORE, 1)])[0]
     base = fitted(CORSAIR, [0] * 6)[0]
     check(up_['shield_max'] == base['shield_max'] + 50 and up_['shield_delay'] == base['shield_delay'] * 7 // 8
-          and up_['plant'] == base['plant'] + 1 and up_['energy_max'] == base['energy_max'] * 10 // 8,
+          and up_['plant'] == base['plant'] + 2 and up_['energy_max'] == base['energy_max'] * 10 // 8,
           'the shield and plant upgrades (11.2)')
     check(ship_fresh(MASTIFF)['rsv'] == [0, 9] and ship_fresh(ATLAS)['rsv'] == [960, 0]
           and ship_fresh(KITE)['util'] == [0, 0], 'a fresh ship\'s reserves')
@@ -9020,6 +9203,20 @@ def selfcheck():
     check(fsold_get(t, 0, 0) == 0 and fsold_get(t, *sp_(STNREC_N + 2)) == 3
           and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
           and len(t) == STNREC_BYTES, 'the stations\' run records')
+    # (24.9.1, RR_ABI 180) the TAKEN ROWS ride with their records through a
+    # rotation: every station's nibble read back after ten more are made
+    import random as _r
+    rr_ = _r.Random(179)
+    t, bm, want = bytes(STNREC_BYTES), bytearray(BMASK_BYTES), {}
+    for n in range(STNREC_N + 10):
+        st_ = sp_(n)
+        t = globals()['stnrec_put'](t, *st_, sold=rr_.randrange(2), masks=bm)   # (a global below)
+        row = rr_.randrange(3)
+        t = board_take(t, bm, *st_, row)
+        want[st_] = 1 << row
+        live = {(t[2 * k] & RRFS_NODE, t[2 * k + 1] >> 4) for k in range(STNREC_N)}
+        check(all(board_taken(t, bm, *s_) == (want[s_] if s_ in live else 0) for s_ in want),
+              'a station\'s taken rows moved to another (stnrec_put\'s masks)')
     for sd in range(0, 0x10000, 997):     # (REGULUS-SPEC 27.5) 1..2 units on a fuel
         for tr in range(8):                 # node, none off one, the home's jhome
             for first in (False, True):
@@ -9135,7 +9332,7 @@ def selfcheck():
     for red in (False, True):
         keep = stnrec_put
         if red:
-            stnrec_put = lambda t, n, p_, flags=None, sold=None: keep(t, n, p_, None, sold)  # noqa: E731
+            stnrec_put = lambda t, n, p_, flags=None, sold=None, masks=None: keep(t, n, p_, None, sold, masks)  # noqa: E731
         try:
             r_, passes, units = bytes(rb), 0, 0
             r2, how, n_ = skim_take(r_, gsy['seed'], gk, 40, 40)     # (a full tank first:

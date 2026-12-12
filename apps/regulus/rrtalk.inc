@@ -2976,11 +2976,18 @@ st_tmsn:
     mov byte [st_tmst], 1       ; (a mission begun: not a step's end)
     mov [st_tmk], al
     call ms_accept
-    cmp byte [ms_gpoi], 0FFh    ; (24.9.1, 2026-12-12: NO FARMING) a BOARD
-    je .nb                      ; offer taken: no board offers again till a
-    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; lane is crossed - RRRN_BTAKE
-    inc ax                      ; JUMPS + 1
-    mov [es:RRST_RUN + RRRN_BTAKE], ax
+    cmp byte [ms_gpoi], 0FFh    ; (24.9.1, the owner's correction of
+    je .nb                      ; 2026-12-12) a BOARD offer taken: its draw
+    mov al, [es:RRST_RUN + RRRN_NODE]   ; row TAKEN in the station's run
+    mov ah, [ms_gpoi]           ; record (sr_make), off that board for the
+    call sr_make                ; rest of the run - RRRN_BMASK's nibble
+    call st_bmref
+    mov bl, [st_bk]
+    xor bh, bh
+    add cl, [st_bor + bx]
+    mov al, 1
+    shl al, cl
+    or [es:di], al
 .nb:
     mov ax, [ms_opay]
     mov [st_tv0], ax
@@ -3189,22 +3196,32 @@ st_tbrd:
 ; st_bget - (24.9, rrmsn.Run.board) THE BOARD, drawn once a talk (st_bok):
 ; the ELIGIBLE headers (st_bel: the station's bit, its faction, the node's
 ; tier, a weight, DRY where no jump fuel is sold, TRUSTED at standing
-; REP_TRUST, not in the log) in pool order; then three rows - row 0 from the
-; IN-SYSTEM ones, rows 1-2 from the CROSS-SYSTEM ones, each falling back to
-; the other group, none twice: x = in_hash((HERE << 8 | POI) XOR jumps << 3
-; XOR row), the pick ((x >> 8) x total) >> 8 down the group, the offer drawn
-; on in_hash(x) (ms_offer: none placed, no row). st_bn offers in st_bo, their
-; labels in st_brow. Clobbers all but DS
+; REP_TRUST) in pool order; then three rows - row 0 from the IN-SYSTEM ones,
+; rows 1-2 from the CROSS-SYSTEM ones, each falling back to the other group,
+; none twice (st_bpk): x = in_hash((HERE << 8 | POI) XOR row) - THE STATION's
+; board, rolled once a run (24.9.1) - the pick ((x >> 8) x total) >> 8 down
+; the group, the offer drawn on in_hash(x) (ms_offer: none placed, no row).
+; A row drawn is SHOWN unless the station's run record has it TAKEN
+; (RRRN_BMASK, st_bmk) or its header is in the log. st_bn offers in st_bo,
+; their draw rows in st_bor, their labels in st_brow. Clobbers all but DS
 st_bget:
     cmp byte [st_bok], 0
     jne .r
     mov byte [st_bok], 1
-    mov byte [st_bn], 0
+    xor ax, ax
+    mov [st_bn], al
+    mov [st_bpn], al
+    mov [st_bmk], al
     call st_ess
-    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; (24.9.1: NO FARMING) a board
-    inc ax                      ; offer taken this visit (RRRN_BTAKE
-    cmp ax, [es:RRST_RUN + RRRN_BTAKE]  ; JUMPS + 1): no offers till a
-    je .r                       ; lane is crossed
+    mov al, [es:RRST_RUN + RRRN_NODE]   ; (24.9.1) THE TAKEN ROWS: the
+    mov ah, [st_tsid]           ; station's run record's nibble (none: none
+    call sr_find                ; taken)
+    jc .nm
+    call st_bmref
+    mov al, [es:di]
+    shr al, cl
+    mov [st_bmk], al
+.nm:
     call ms_ram
     jc .r
     mov al, [es:RRST_RUN + RRRN_NODE]
@@ -3269,9 +3286,6 @@ st_bget:
     cmp al, MS_REPTRUST
     jl .en
 .l:
-    mov al, bl
-    call ms_inlog
-    jc .en
     mov al, [ms_hdr + 8]        ; (23.19.9) db 80h CROSS | the weight (MD_WEIGHT
     ror al, 1                   ; 1..127, rrmsn.WEIGHT_MAX), db the pool index
     and al, 80h                 ; - a whole byte, the pool's own 0..254
@@ -3302,10 +3316,6 @@ st_bget:
     push ax
     mov al, [st_tsid]           ; x = in_hash(w_board)
     mov ah, [ms_org]
-    mov dx, [es:RRST_RUN + RRRN_JUMPS]
-    mov cl, 3
-    shl dx, cl
-    xor ax, dx
     xor al, [st_br]
     call in_hash
     pop cx                      ; (CH the group)
@@ -3343,8 +3353,20 @@ st_bget:
     call ms_offer
     pop ax
     jc .nx
-    mov bl, [st_bn]             ; THE ROW: the offer
+    mov bl, [st_bpn]            ; (drawn: none twice)
     xor bh, bh
+    mov [st_bpk + bx], al
+    inc byte [st_bpn]
+    mov cl, [st_br]             ; (24.9.1) TAKEN from this board, or held:
+    mov ah, [st_bmk]            ; not shown
+    shr ah, cl
+    test ah, 1
+    jnz .nx
+    call st_ess
+    call ms_inlog
+    jc .nx
+    mov bl, [st_bn]             ; THE ROW: the offer
+    mov [st_bor + bx], cl
     mov cl, 3
     shl bx, cl
     mov [st_bo + bx], al
@@ -3424,21 +3446,32 @@ st_bget:
     pop ax
     jne .ix
     push bx
-    mov bl, [st_bn]
+    mov bl, [st_bpn]
     xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
 .ic:
     or bx, bx
     jz .iy
-    sub bx, 8
-    cmp ah, [st_bo + bx]
+    dec bx
+    cmp ah, [st_bpk + bx]
     jne .ic
     or sp, sp                   ; (ZF clear: chosen)
 .iy:
     pop bx
 .ix:
+    ret
+
+; st_bmref - (24.9.1) ES:DI -> a station run record -> ES:DI its byte of
+; RRRN_BMASK, CL its TAKEN ROWS' shift (0, 4). Keeps all else
+st_bmref:
+    sub di, RRST_RUN + RRRN_STNS
+    mov cl, 0
+    test di, 2
+    jz .e
+    mov cl, 4
+.e:
+    shr di, 1
+    shr di, 1
+    add di, RRST_RUN + RRRN_BMASK
     ret
 
 ; st_tmend - (24.6) THE TALK ENDS: a STEP's talk (st_tmk, no mstep taken)
@@ -3534,6 +3567,10 @@ st_beln:    dw 0                ;   their count, a group's weight)
 st_bwt:     dw 0
 st_bel:     times 2 * ST_BELN db 0  ;   db 80h CROSS | its weight, db the pool index
 st_bo:      times 3 * 8 db 0    ;   db the pool index, ms_opay..ms_oord a row
+st_bor:     times 3 db 0        ;   (24.9.1) each offer's DRAW row (0..2),
+st_bpk:     times 3 db 0        ;   the headers drawn (shown or not),
+st_bpn:     db 0                ;   their count,
+st_bmk:     db 0                ;   the station's taken rows
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0
 st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})

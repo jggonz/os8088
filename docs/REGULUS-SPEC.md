@@ -6682,6 +6682,65 @@ item's value (an instance's with its upgrades), at least 25 CR**
 (`SWAP_PCT`, `SWAP_MIN`); a looted upgrade KIT installs for 10% of its
 value. A4 builds it.
 
+*(Amended 2026-12-12 by 12.7.5.1: every grade above is now AT LEAST a
+unit a grade - the formulas stand, floored by the minimum step - OUTPUT
+is + g, a BREAKER is capped at 4 + g, and four stats nothing reads are
+refused.)*
+
+#### 12.7.5.1 THE MINIMUM STEP: no grade rounds to nothing (`RR_SIMVER` 68; the owner, 2026-12-12)
+
+The owner: *"We should never end up with 'rounds down to doing nothing' -
+spending 200/600/1000+ credits on something that SAYS it does something,
+then does nothing, is not good."* POWER on a FLINT (2 damage) was
+`2 x (8 + g) / 8` = 2 at every grade; so on VIGIL, THRESHER and WARDEN
+(2), CRESSET and SCEPTRE (3, grades 1-2) and ARBALEST (6, grade 1);
+RATE 2 on VIGIL and THRESHER (cool 4: 3, 3); OUTPUT 1 on every plant
+(+0), OUTPUT 3 over OUTPUT 2 (+1 both); SHIELD-BREAKER 3 on SERPENTINE
+and HULL-BREAKER 3 on ROOK (their nibble 4 reached 7 at grade 2).
+
+**The rule**: every purchased grade changes the stat it names, AS FLOWN
+(the mount's record after the class's damage bonus, the reserve, the
+derived block), by at least one unit past the grade below it, in the
+direction it promises. `rrship.up_more` / `up_less` (NORMATIVE) and the
+guest's `rd_mup` / `rd_mdn` (`rrderive.inc`, STN's: FLT flies what it
+derives) - a raise is `min(top, max(v x num / 8, v + g))`, a cut
+`max(bottom, min(v x num / den, v - g))`:
+
+| stat | as flown |
+|---|---|
+| RATE | cool: `max(1, min(cool x (8 - g) / 8, cool - g))` |
+| POWER | dmg: `min(255, max(dmg x (8 + g) / 8, dmg + g))` - a FLINT 3 / 4 / 5 |
+| SHIELD- / HULL-BREAKER | the nibble + 2g, **at most 4 + g** (7 at grade 3, never before): SERPENTINE's shields 4 -> 5 / 6 / 7 (was 6 / 7 / 7) |
+| EFFICIENCY | energy: `max(0, min(energy x (8 - 2g) / 8, energy - g))` |
+| RANGE, VELOCITY | `max(v x (8 + g) / 8, v + g)`, to 255 and to 64 (a bolt) / 127 |
+| SEEKER | the lock: `max(3, min(lock x (4 - g) / 4, lock - g))`, the cone at 3 as before |
+| PIERCING, FOCUS, COOLANT, MAGAZINE | unchanged (+ 32g, + 4g / 8g, - g, + g racks: a unit a grade already) |
+| CAPACITY | unchanged (+ 25g) |
+| REGULATOR | shield_delay: `max(0, min(sd x (8 - g) / 8, sd - g))` |
+| OUTPUT | plant **+ g** (was +1 at grades 2 and 3) |
+| STORE | `min(0FFFFh, max(em x (8 + 2g) / 8, em + g))` |
+
+**What is refused** (`up_fits`, the shop's and the fence's list:
+`stn_upfit`, `rd_upfit`): a grade that cannot have room, and a stat the
+weapon's rule never READS - EFFICIENCY under 3 energy a shot (ARBALEST's
+1), MAGAZINE with no reserve (LODESTONE: its rule is a round back a
+jump), a BREAKER on a nibble over 4 (none today but PALL's, refused
+already), POWER on CORONA (the NOVA's damage is its energy / 8) and
+FOCUS on an ARC, a BURST or the NOVA (WARDEN, SCEPTRE, FOWLER, CORONA:
+they hit by arc, cone and range, never by the beam's area). A record
+naming one is cleaned to none as before (`ship_clean`, `rd_wup`).
+
+**The proof** (`rrship.minstep_problems`): every grade 1..cap of every
+stat every weapon takes, beside no other upgrade or any other it takes
+at any grade, in either byte, on every class's damage bonus and every
+stock rack; and every SHIELD and PLANT grade on every class with each
+part that slot takes - strictly past the grade below it. `rrship.py
+emit-fence` refuses to write the guest's tables on a failure, so a row
+added to `WEAPONS` that breaks it breaks `make`; `--selfcheck` carries
+it and its red arm (`MINSTEP` off: the formula alone leaves FLINT's
+POWER at 2 and the WREN's OUTPUT 1 at nothing). `t_regulus_ship` and
+`t_regulus_stn` hold the guest's derivation to the host's as before.
+
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
 One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
@@ -23967,6 +24026,13 @@ spine +2, VID's bss +1.
 
 *Amended by 27.5 (BUILT, `RR_ABI` 165, REGULUS.SAV v16): a selling station stocks 1-2 UNITS at 90 CR a unit (a placeholder), only at a FUEL NODE; the record's nibble is units sold; a full table drops the oldest record with nothing sold first.*
 
+*Amended by 24.9.1 (BUILT, `RR_ABI` 180, REGULUS.SAV v19; the owner,
+2026-12-12): each record has a fifth NIBBLE, its station's BOARD'S TAKEN
+ROWS, kept beside the table in `RRRN_BMASK` (18 bytes; record k: byte
+k >> 1, the low nibble k even) because the record's sixteen bits are all
+spoken for; `sr_make` drops a record's nibble with it and clears a new
+one's.*
+
 The owner (2026-12-07): *"Refuel: We'll need the ability to select how
 much of each fuel; that can be a sub screen of Refuel. Also, stock -
 stations will need to sell out of jump fuel, and spawn with limited stock
@@ -24240,6 +24306,14 @@ SQUIRE's +12 area is a flown term the panel says nothing of (it shows no
 area). `t_regulus_ship` holds every class, weapon, mount and upgrade pair
 to `derive_ship`'s mount record (red arm: the base record); `t_regulus_stn`
 holds STN to it (red arm: `st_wbon` left out). STN +48 bytes of image (49,808 -> 49,856).
+*(2026-12-12, the owner's minimum step, 12.7.5.1: the record the panel
+says is the one the derivation makes, so every grade it lists now moves
+the number it names - a FLINT with POWER 1 says `DAMAGE 3`, where it said
+`DAMAGE 2` with or without it; the comparison and DPS follow. No panel
+code moved: `rd_wup` is the derive's own; the HOLD's PLANT line is
+`st_fit`'s, whose OUTPUT is + g too. STN 50,184 -> 50,240 bytes of image,
++56: `rd_mup`/`rd_mdn` and the grades' calls, OUTPUT's + g (-3 in
+`st_fit`), the breaker's cap, STORE's step; slot M4's 58 KB unchanged, with 0 bytes left in it.)*
 The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
@@ -30537,7 +30611,7 @@ is held to it by `t_regulus_msn` (host) and `regulus-msn-exact`.
 | **MISSION** | a chain of 1-6 STEPS a giver hands out: one 16-byte HEADER record and its STEP records, in a SET of REGULUS.ENC (23.6) |
 | **STEP** | one encounter of the chain: an ARRIVE or a SHORT at a place (an EVENT or an INTERCEPT, 23.1), or a DOCK at a station |
 | **LOG** | the run's open missions: 6 slots, and a 7th RESERVED for the endgame (24.5) |
-| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9); one taken a system a visit (24.9.1) |
+| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rolled ONCE a run per station, an offer taken off that board for good (24.9, 24.9.1) |
 | **IN-SYSTEM** / **CROSS-SYSTEM** | the header's SCOPE: the first FAILS when the player leaves the system (decision 2), the second LAPSES by lanes (24.7) |
 | **STANDING** | a signed byte a faction (24.10), moved by `rep`; read by prices, docking and TRUSTED offers (wave M4R) |
 
@@ -31184,57 +31258,106 @@ the talk ends), the speaker `RRTS_STN | RRTS_ENC`, the header's node,
 faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0 (and
 <= 127, 23.19.9); DRY
 only where the station sells no jump fuel (`RRSS_JFUEL`); TRUSTED only at
-standing >= `REP_TRUST` with the station's faction (M4R); not in the log.
+standing >= `REP_TRUST` with the station's faction (M4R). (*Not in the log*
+was an eligibility test until `RR_ABI` 180; it is now a SHOWN test, so a
+held mission keeps its row and the other rows do not move, 24.9.1.)
 
 **The draw, a station VISIT at a time** (decision 1): row 1 from the
 IN-SYSTEM headers, rows 2-3 from the CROSS-SYSTEM ones (each falling back
 to the other group when its own has none left), weighted by `MD_WEIGHT`,
 without repeats: `x = in_hash(w_board)`, `w_board = (node << 8 | poi) XOR
-jumps << 3 XOR row`, the pick `((x >> 8) x total) >> 8` down the group in
-pool order, the offer drawn on `in_hash(x)` (24.4.3). A header whose step
-1 has no place gives no offer that row (and may be picked again). The
-loaded mission TYPES stay the run's rolled sets (23.6.2); which are offered
-and WHERE they go is rerolled every time a lane has been crossed
-(`RRRN_JUMPS`, saved: 0 bytes of state). Docking again without a jump
-shows the same board, so a board cannot be rerolled by docking. And once one
-of its offers is taken, no board of the system offers anything till a
-lane is crossed (24.9.1, NO FARMING).
+row` (*amended 24.9.1: until `RR_ABI` 180 `XOR jumps << 3` too*), the pick
+`((x >> 8) x total) >> 8` down the group in pool order, the offer drawn on
+`in_hash(x)` (24.4.3). A header whose step 1 has no place gives no offer
+that row (and may be picked again). The loaded mission TYPES stay the
+run's rolled sets (23.6.2); which are offered and WHERE they go is THE
+STATION's, **rolled once a run** (24.9.1): docking again, after any number
+of lanes, draws the same three rows. The draw ignores the log; a row is
+SHOWN unless its header is in the log (held) or the station has had that
+row TAKEN (24.9.1).
 
-#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 177)
+#### 24.9.1 A BOARD ROLLED ONCE: what is taken stays taken (BUILT 2026-12-12, `RR_ABI` 180, REGULUS.SAV v19)
 
 The owner's report (2026-12-12, real play): *"The local-system mission is
 regenerating at a station after I already did it (I got THE GIFT BASKET
-twice in a row)."* The cause: the board is a pure function of the station
-and `RRRN_JUMPS` (above), and nothing else removed a mission from it but
-the log - so an IN-SYSTEM mission, taken and completed without crossing a
-lane, left the log, and the next dock drew the same board with the same
-offer: a mission farmable for ever at one station. No record of a board's
-use existed (the stations' run records, 19.18.10, carry fuel sold, the
-greeting and the place's once-only bit, none of them a mission). The
-owner's rule: **a player must not be able to sit at one station, or in one
-system, taking missions endlessly; they must be pressed to move on.**
+twice in a row)."* The cause: the board was a pure function of the station
+and `RRRN_JUMPS` (24.9 before this section), and nothing removed a mission
+from it but the log - so an IN-SYSTEM mission, taken and completed without
+crossing a lane, left the log, and the next dock drew the same board with
+the same offer.
 
-**The rule**: once a BOARD offer is TAKEN (`mission 0` on the pending
-offer, 24.11), **no board in that system offers anything until a lane is
-crossed** - the station's and every other station's of the node, whether
-the mission is still held, done, failed or abandoned. **`RRRN_BTAKE`** (a
-word at 281, the reserved `run_hooks`' first two bytes - no layout moved,
-saved with the run, 0 in a run begun before) is written `RRRN_JUMPS + 1`
-when STN's `st_tmsn` takes a board offer (`ms_gpoi` a station's POI, not
-an encounter's 0FFh); `st_bget` offers NOTHING while it equals `RRRN_JUMPS
-+ 1` (every row `NOTHING POSTED`, `ifboard`'s grey). A lane crossed moves
-`RRRN_JUMPS`, so the next system's boards - and this one's after a lane
-out and back, rerolled as ever - offer again. Encounter-given missions
-(`mission N`, N >= 1) are not the board's and are not counted. One word of
-state rather than a done-list: it costs 2 saved bytes and stops the farm
-whatever the content, where excluding only the mission just done would
-still let a station with several offers be emptied in turn.
-`rrmsn.Run.btake`, `Run.board` (none while it holds); STN +31 bytes
-(49,558 -> 49,589). `t_regulus_msnmod`'s `farm` takes a board mission,
-ends it DONE at once, and draws the board again at that station and at
-another of the node - nothing - then a lane on - offers again (RED:
-`st_bget`'s test NOPped, the mission just done offered again, the owner's
-report).
+**The owner's correction (2026-12-12), binding**, of the rule first built
+here (`RR_ABI` 177: once a board offer was taken, no board in the system
+offered anything until a lane was crossed - `RRRN_BTAKE`): *"Sorry, this was
+not at all what I asked for. I just don't want them to keep repopulating. If
+a station rolls up 3 missions, then they take 1 and do it - when they come
+back it should have 2, not 3 like before, and for sure not let them repeat
+the same mission over and over. I don't want 'one mission per system'
+though."* And on where the memory lives: the EXISTING rotating list of
+per-station records (19.18.10), never state for every station in the game;
+a station rotated out comes back with a full board.
+
+**The rule** (`RR_ABI` 180):
+
+1. **No system lock.** `RRRN_BTAKE` is gone (281-283 are `RRRN_HOOKS`,
+   reserved, again); every station keeps its own board whatever is taken at
+   another.
+2. **A station's board is rolled ONCE a run.** The draw word is the
+   station's, `(node << 8 | poi) XOR row` (24.9) - no `RRRN_JUMPS` - and the
+   eligible headers are drawn whatever the log holds, so leaving and coming
+   back, after any number of lanes, draws the same three rows in the same
+   places. (A standing that crosses `REP_TRUST`, or a site table full for a
+   SITE offer, can still change a row: both are facts of the run, not of
+   the visit.)
+3. **What is taken stays taken.** `mission 0` on a board offer (STN's
+   `st_tmsn`, `ms_gpoi` a station POI) sets the offer's DRAW ROW (0..2:
+   `st_bor`, the row it was drawn in, not its place in the shown list) in
+   the station's **TAKEN ROWS**: a nibble in **`RRRN_BMASK`** (18 bytes at
+   862 of the RUN block, saved) beside the station's run record (19.18.10;
+   record k: byte k >> 1, the low nibble for k even; bits 0-2 the rows, bit
+   3 spare). The record is made if the station had none (`sr_make`).
+   `st_bget` reads the nibble (`sr_find`, `st_bmref`) and shows a row only
+   while its bit is clear and its header is not in the log - so the owner's
+   case: three rolled, one taken and done, back two; another taken, back
+   one; the third, `NOTHING POSTED` on every row (`ifboard`'s grey), and
+   never a taken mission again.
+4. **Rotation.** The record list is the 36 records of 19.18.10, rotated
+   oldest-out (the oldest with no fuel sold first, 27.5): NAV's `sr_make`
+   drops the dropped record's nibble with it and moves the nibbles after it
+   down one (byte i = word i >> 4, d odd keeping byte d >> 1's low nibble),
+   and a record made has its nibble cleared. **A station rotated out comes
+   back with its board FULL again** - accepted by the owner. Wrecks, belts
+   and giants share the list (19.18.10's places), so on a long run the
+   list holds fewer than 36 stations.
+5. **Kept**: the mission is not offered while held (the log test, now a
+   SHOWN test); no missions on planets (24.9.3); destinations shown before
+   acceptance (24.9.2); the offer's place is the accepted place (24.11);
+   two missions, two targets (24.4.4.1). Encounter-given missions
+   (`mission N`, N >= 1) are not a board's and mark nothing.
+
+**Bytes**: STN +84 (59,376 -> 59,460 after the minimum step's merge: slot M4 58 -> 59 KB, the launch claim 402 -> 403 KB:
+`RRRN_BTAKE`'s test and write -31, the draw's jumps term and the log test
+in eligibility -17; the taken rows' read, `st_bmref`, `st_bpk` (the headers
+drawn, shown or not: none twice) and `st_bor`, the hidden-row test, the
+take's mark); NAV +76 (34,268 -> 34,344 image: `sr_make`'s nibble rotation
+and clear - shared `rrstnrec.inc`, NAV's alone since the size pass); the
+RUN block +18 (`RRRN_BMASK`; `RRRN_NODES` on up 18, `RRRN_SIZE` 2,576), the
+saved part 862 -> 880 (the slot record's reserve: 46 bytes left),
+**REGULUS.SAV v19**: a v18 save is refused (`SLOT DAMAGED`), as every
+layout change before it. Model: `rrmsn.w_board(node, poi, row)`,
+`Run.board` (the draw, then the SHOWN filter), `Run.stns` / `Run.bmask`;
+`rrship.board_taken`, `board_take`, `bmask_get`, `stnrec_put(masks=)`.
+`t_regulus_msnmod`'s `farm` is the owner's case on the guest
+(`owner_case`: a three-offer board, every offer taken and done in turn,
+coming back 1-39 lanes later each time - the first board less what was
+taken, in order; another station of the node, drawn in the same visit and
+after, unchanged), then a take with all 36 records in use (the rotation,
+the records and nibbles against `stnrec_put`'s); `boards` random records
+and nibbles under every board and take. RED: the old draw keyed by
+`RRRN_JUMPS` (a model arm: another board lanes later); the old system lock
+(a model arm: the other station empty); `st_tmsn`'s mark NOPped (3 again,
+the done mission again); `st_bget`'s taken test NOPped; NAV's nibble
+rotation NOPped.
 
 #### 24.9.2 WHERE EACH OFFER GOES, BEFORE IT IS TAKEN (BUILT 2026-12-12, no `RR_ABI` move)
 
@@ -31281,9 +31404,9 @@ surface market** (`NO MISSIONS YET`, the tanker's grey): STN's `st_ent`
 tests `st_surf`, `rrship.stn_entry` the record's `surface` (`surface_rec`
 sets it). The surface record offers no NEWS or INTEL either: its greeting
 talks (COLONY, CAMP) are `dock` and `LIFT OFF` alone, and its back room is
-refused (`st_mback`'s `st_surf` test, 28.11). 24.9.1's rule is keyed by the
-SYSTEM's visit (`RRRN_BTAKE`), so no POI - station or planet - can take a
-second board mission in a visit. STN +7 bytes (49,278 -> 49,285).
+refused (`st_mback`'s `st_surf` test, 28.11). (24.9.1's first rule, a
+system's visit keyed by `RRRN_BTAKE`, was replaced at `RR_ABI` 180 by each
+station's board rolled once a run, its taken rows kept.) STN +7 bytes (49,278 -> 49,285).
 `t_regulus_msnmod`'s `surfmenu` holds `st_ent` to `stn_entry` at a station,
 a surface market and the tanker (RED: the surface test NOPped, the row live
 again). **Not covered**: a pool ENCOUNTER rolled at a planet POI (a hail,
@@ -35968,7 +36091,7 @@ segment still WATCHED at 57.6 KB). STATE 10,464 -> 10,496 (+32). **The
 launch claim 401 -> 402 KB** (410,256 -> 410,800 bytes) + the spine 18 =
 420 KB of 454: **34 KB of headroom**.
 
-### 28.18 EACH PRODUCER MAKES ITS OWN GOOD (the owner's decision of 2026-12-12; `RR_ABI` 180, REGULUS.SAV v19; normative: `tools/rrship.py` `station_make`, `planet_make`, `mk_pick`, `_makes`, `_econ`, `_roles`, `market_plan`, `stamp_stations`, `stamp_raw`, `back_pend`, `surface_market`; `tools/rrgal.py` `intel_lines`; `apps/regulus/rrtrade.inc` `tr_smake`, `tr_ppick`, `tr_back`, `tr_tail`, `tr_good`, `tr_surf`; NAV's `fa_plan`, `fa_back`, `in_resolve`)
+### 28.18 EACH PRODUCER MAKES ITS OWN GOOD (the owner's decision of 2026-12-12; `RR_ABI` 181, REGULUS.SAV v20; normative: `tools/rrship.py` `station_make`, `planet_make`, `mk_pick`, `_makes`, `_econ`, `_roles`, `market_plan`, `stamp_stations`, `stamp_raw`, `back_pend`, `surface_market`; `tools/rrgal.py` `intel_lines`; `apps/regulus/rrtrade.inc` `tr_smake`, `tr_ppick`, `tr_back`, `tr_tail`, `tr_good`, `tr_surf`; NAV's `fa_plan`, `fa_back`, `in_resolve`)
 
 **Status: DESIGNED and BUILT on the host and the guest 2026-12-12.** It
 AMENDS 28.3 (the node's PRODUCES draw is retired: every producer makes its
@@ -36095,7 +36218,7 @@ new producers need, per node:
 | the BACKWARD neighbours' goods (NEEDED, the WANTS pool) | each neighbour's STAMPS (key, kinds, `run_mnear`, `run_mplan`): `tr_back` decodes its stations as `tr_key` does (`tr_kdec`) and makes their goods (`tr_smake`), with its planets' `run_mplan` - `rrship.stamp_raw`. **An unstamped neighbour makes nothing** (host and guest alike) | 0 |
 
 *Rejected: a node's whole MADE mask stamped* (a word a node, 64 bytes) - the
-RUN part would end at the slot record's last byte (926 of 926), and the
+RUN part would not fit beside `RRRN_BMASK` (944 of 926), and the
 stations' goods are derivable. *Rejected: generating the neighbours* (21.15.4
 exists to avoid it) and *deriving a neighbour's producers off the cache* - a
 station's kind and a planet's class are the generated system's.
@@ -36206,13 +36329,13 @@ deals, the same 16 records) and is a fifth of `TR_DROP_MAX`.
 
 #### 28.18.8 Versions, bytes, memory
 
-- **`RR_ABI` 179 -> 180** (`RRRN_MPLAN`, everything after it 32 up; the
-  meaning of `RRRN_MNEAR`'s bits 3-5). Taken in this tree; a parallel
-  branch's 180 renumbers at the merge.
-- **REGULUS.SAV v18 -> v19** (`RRRS_V`, `rrship.SL_VER`): the RUN block's
-  saved part 862 -> **894** (`RRRN_MPLAN` 862, `RRRN_NODES` 894 ...
-  `RRRN_SIZE` 2,590); the slot record's sum stays at 1,022 (96 + 894 = 990:
-  32 bytes left).
+- **`RR_ABI` 180 -> 181** (`RRRN_MPLAN`, everything after it 32 up; the
+  meaning of `RRRN_MNEAR`'s bits 3-5) - after 24.9.1's 180 (THE BOARD
+  TAKEN's `RRRN_BMASK`, 18 bytes at 862), which landed first.
+- **REGULUS.SAV v19 -> v20** (`RRRS_V`, `rrship.SL_VER`): the RUN block's
+  saved part 880 -> **912** (`RRRN_MPLAN` 880, after `RRRN_BMASK`;
+  `RRRN_NODES` 912 ... `RRRN_SIZE` 2,608); the slot record's sum stays at
+  1,022 (96 + 912 = 1,008: **14 bytes left** in the record's reserve).
 - **No `GENVER`, no `GALVER`** (no generator's stream moves: the producers
   and the wants are derived), **no `RR_SIMVER`** (no tick reads a price).
 - **Bytes** (`make regulus`, `rrbudget`): NAV image 34,261 -> 34,467 (+206:

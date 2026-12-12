@@ -1706,10 +1706,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
     ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
                       'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
-    ('run_btake', 2, 'THE BOARD TAKEN (RR_ABI 177, REGULUS-SPEC 24.9.1): run_jumps + 1 when a board '
-                     'offer was taken, 0 none - while it is run_jumps + 1 no board offers (rrmsn.Run.btake)'),
-    ('run_hooks', 1, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
-                     'meetings 279-280 since RR_ABI 154, the board taken 281-282 since 177)'),
+    ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+                     'meetings 279-280 since RR_ABI 154; the board taken 281-282 RR_ABI 177-178)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1740,8 +1738,11 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                       'key\'s three stations\' 2-bit kinds - NAV stamps it with the key'),
     ('run_mnear', 32, 'THE STATIONS BESIDE A SETTLEMENT (RR_ABI 179, REGULUS-SPEC 28.17.5): a byte a node, '
                       'bit k the market key\'s station k orbits a settled planet - NAV stamps it with the key '
-                      '(rrship.market_near); bits 3-5 (RR_ABI 180, 28.18.4) that planet is a WORLD'),
-    ('run_mplan', 32, 'THE SETTLED PLANETS\' GOODS (RR_ABI 180, REGULUS-SPEC 28.18.4): a byte a node, bit j '
+                      '(rrship.market_near); bits 3-5 (RR_ABI 181, 28.18.4) that planet is a WORLD'),
+    ('run_bmask', 18, 'THE BOARDS\' TAKEN ROWS (RR_ABI 180, REGULUS-SPEC 24.9.1, 19.18.10): a nibble a '
+                      'station run record (record k: byte k >> 1, low nibble k even), bit r its board\'s '
+                      'draw row r taken this run - rotated with the records (rrship.stnrec_put\'s masks)'),
+    ('run_mplan', 32, 'THE SETTLED PLANETS\' GOODS (RR_ABI 181, REGULUS-SPEC 28.18.4): a byte a node, bit j '
                       'a settled planet makes rrship.PLANET_GOODS[j] (raw) - NAV stamps it with the key '
                       '(rrship.market_plan)'),
 ] + RUN_LAYOUT[15:] + [
@@ -1823,7 +1824,7 @@ def new_run(gseed, known=0):
         struct.pack_into('<H', b, mk, SH_.market_key(rec))
         b[run_at('run_mkind') + g['home']] = SH_.market_kinds(rec)     # (RR_ABI 167, 28.6)
         b[run_at('run_mnear') + g['home']] = SH_.market_near(rec)      # (RR_ABI 179, 28.17.5)
-        b[run_at('run_mplan') + g['home']] = SH_.market_plan(rec)      # (RR_ABI 180, 28.18.4)
+        b[run_at('run_mplan') + g['home']] = SH_.market_plan(rec)      # (RR_ABI 181, 28.18.4)
         rec, b, _anc = site_enter(b, rec, g['home'])     # (RR_ABI 114, 22.9) the home's SITES
     return g, bytes(b), rec
 
@@ -4551,25 +4552,25 @@ def selfcheck(nseeds=200, ngal=64):
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
     # the sites 80, the intel 32, the market keys 64 - the saved part 586;
     # RR_ABI 130: the BEEN-AT words 64 - 650)
-    assert run_layout(3)[1] == 2590 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
+    assert run_layout(3)[1] == 2608 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
     #                                                167: the trade records 64, the stations' kinds 32;
     #                                                173: the lanes' jump fuel, 32; 176: run_mnear, 32;
-    #                                                180: run_mplan, 32)
+    #                                                180: the boards' taken rows, 18; 181: run_mplan, 32)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_mnear', 'run_mplan', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_btake', 'run_hooks', 'run_lcost')] == [22, 26, 66, 70, 71, 72, 136,
+                                   'run_hooks', 'run_lcost', 'run_bmask')] == [22, 26, 66, 70, 71, 72, 136,
                                                                                140, 204, 276, 284, 324, 332,
                                                                                362, 410, 490, 522, 586, 650,
-                                                                               730, 734, 798, 830, 862, 894,
-                                                                               1406, 2446, 2494, 279, 280, 281,
-                                                                               283, 2558]
+                                                                               730, 734, 798, 830, 880, 912,
+                                                                               1424, 2464, 2512, 279, 280, 281,
+                                                                               2576, 862]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 1406 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1424 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

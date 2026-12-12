@@ -388,7 +388,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (59, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -417,7 +417,11 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "far-called - 58,662 -> 58,205); 57 -> 58 KB at RR_ABI 173 "
                      "(C1 finished, C2 begun, REGULUS-SPEC 28.16: the hidden "
                      "cell's frame and words, B's hint, SELL's phrases, the "
-                     "contraband panel line - 58,205 -> 58,915)")}
+                     "contraband panel line - 58,205 -> 58,915); 58 -> 59 KB at "
+                     "RR_ABI 180 (A BOARD ROLLED ONCE, REGULUS-SPEC 24.9.1, the "
+                     "owner's correction: each station's taken rows - +84, "
+                     "59,376 -> 59,460, 68 past 58 KB; growing the slot allowed "
+                     "by the brief, REPORTED)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -537,7 +541,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59320, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59460, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -642,7 +646,17 @@ STN_BYTES = (59320, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "DISTANCE, 28.17): +7 - the sixth role's word NEEDED in stn_gdesc - 59,307. THE HOME'S FUEL A FLIGHT AWAY "
              "(REGULUS-SPEC 27.6.1, the owner's, 2026-12-12, no ABI change): +13 image - st_srec's "
              "st_shome bit 1 the home node for any station (not a gate's talk), the start station "
-             "everything but jump fuel, the home's others always STN_JHOME - 59,320")
+             "everything but jump fuel, the home's others always STN_JHOME - 59,320. "
+             "RR_SIMVER 68 (THE MINIMUM STEP, 12.7.5.1, the owner's 2026-12-12: no grade "
+             "rounds to nothing): +56 image - rd_mup/rd_mdn and the grades' calls, "
+             "OUTPUT's + g (rd_derive's and st_fit's, -3 there), the breakers' 4 + g "
+             "cap, STORE's step - 59,376. "
+             "RR_ABI 180 (A BOARD ROLLED ONCE, 24.9.1, the owner's correction of "
+             "2026-12-12): +84 - RRRN_BTAKE's test and write gone (-31) and the draw's "
+             "jumps term and eligibility's log test (-17); st_bget reads the station run "
+             "record's TAKEN ROWS (sr_find, st_bmref), keeps the headers drawn in st_bpk "
+             "and each shown offer's draw row in st_bor, hides a taken or held row; "
+             "st_tmsn sets the row's bit (sr_make) - 59,460: slot M4 58 -> 59 KB")
 
 
 def shl_map(src, rrgen):

@@ -55,7 +55,9 @@ nothing is refunded and no old entry has to be kept for a save's sake.
 **Rounding to nothing** (the POWER grade on a FLINT, 2 damage, changed
 nothing - "spending 200/600/1000+ credits on something that SAYS it does
 something, then does nothing, is not good"): every purchased grade must
-change the stat it names. How (a minimum step per grade, or larger numbers everywhere) is still being decided.
+change the stat it names. DECIDED and BUILT 2026-12-12: a MINIMUM STEP per grade
+(REGULUS-SPEC 12.7.5.1, `RR_SIMVER` 68) - every grade at least a unit past the one
+below it, as flown, proved for every weapon and part by `rrship.minstep_problems`.
 
 ## 1. The inventory: what exists today, exactly as built
 

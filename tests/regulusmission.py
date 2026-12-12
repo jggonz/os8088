@@ -146,7 +146,7 @@ def choose(fly=False, tier=2):
         hf = s.rec[16 + 16 * st + 10]
 
         def offers(fac, dry):
-            return [o["hdr"] for o in run.board(s.home, st, fac, dry, 0)]
+            return [o["hdr"] for o in run.board(s.home, st, fac, dry)]
         pump, wanted = names[NEEDS[0]], names[NEEDS[1]]
         for dry in (False, True):
             if pump in offers(hf, dry) or pump not in offers(GORSE, dry):
@@ -210,7 +210,9 @@ def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
     rb = RG.run_block(m, p)
     st = lambda nm: bytes(m.read((seg4 << 4) + lst.bss(nm), 1))[0]     # noqa: E731
     run.m[:] = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
-    here = rb[K["RRRN_NODE"]]               # (24.4.4, 24.9: STN resolves a step on
+    run.stns = rb[K["RRRN_STNS"]:K["RRRN_STNS"] + 72]          # (24.9.1: the boards'
+    run.bmask = bytearray(rb[K["RRRN_BMASK"]:K["RRRN_BMASK"] + 18])     # taken rows)
+    here = rb[K["RRRN_NODE"]]             # (24.4.4, 24.9: STN resolves a step on
     run.here, run.rec = here, bytearray(RG.state_read(m, p, K["RRST_SYS"], 512))  # HERE's
     run.vis = struct.unpack_from("<H", rb, K["RRRN_VMAP"] + 2 * here)[0]   # node at once)
     c = TK.ctx_new()

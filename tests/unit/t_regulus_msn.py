@@ -307,7 +307,7 @@ check(0 < M.I_MSN0 and not (1 <= M.I_MSN0 <= 9), "the old 1..9 range never named
 # ---- the RUN block
 eq(G.run_at('run_msn'), 650, "RRRN_MSN at 650")
 eq(G.run_at('run_talkx') - G.run_at('run_msn'), 80, "...80 bytes")
-eq(S.SL_VER, 19, "REGULUS.SAV v19 (RR_ABI 180: each producer its own good, run_mplan - REGULUS-SPEC 28.18.4)")
+eq(S.SL_VER, 20, "REGULUS.SAV v20 (RR_ABI 181: each producer its own good, run_mplan - REGULUS-SPEC 28.18.4)")
 
 # ---- every shipped mission from every station of 4 galaxies
 pool = [dict(set=sd['id'], raw=r['raw'] if 'raw' in r else E.record_bytes(r), name=r.get('name'))
@@ -321,7 +321,7 @@ for seed in (3, 77, 1234, 40001):
         tier = g['nodes'][node]['tier']
         for pi in run.headers():
             for poi in range(3):
-                x = M.in_hash(seed, M.w_board(node, poi, 0, 1))
+                x = M.in_hash(seed, M.w_board(node, poi, 1))
                 o = run.offer(pi, node, poi, x, tier)
                 if o is None:
                     continue
@@ -364,7 +364,7 @@ def walk(place=None):
                 for pi in [i for i, r in enumerate(allp) if r['raw'][0] & 7 == M.TRIG_MISSION]:
                     run = M.Run(g, seed, allp)
                     for poi in range(3):
-                        o = run.offer(pi, node, poi, M.w_board(node, poi, 0, 1), tier)
+                        o = run.offer(pi, node, poi, M.w_board(node, poi, 1), tier)
                         if o is None:
                             continue
                         k = run.accept(o, node, poi)
