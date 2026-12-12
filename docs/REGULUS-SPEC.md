@@ -3975,9 +3975,11 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
 ### 11.2 Who writes it
 
 - **With `RRSF_EXT` clear** nobody has claimed the packet, and R3D's draw
-  verb writes it itself from the tick counter before drawing it (the
-  DEMO: a model turning on two axes, its range sweeping 150 m to 2.5 km and
-  back, the model changing every 512 ticks).
+  verb draws nothing: an empty dirty list, as for a packet already drawn.
+  (Until the size pass, 2026-12-12, it wrote a DEMO packet itself - a model
+  turning on two axes - which the shipped game showed for the one frame a
+  mode set drew; the owner had it removed: 253 bytes of image and 8 of bss
+  off every R3D build.)
 - **With `RRSF_EXT` set** (FLT, or a host through the debugger) R3D draws the
   packet when `RRSC_SEQ` differs from `RRSC_DRAWN`, and otherwise writes an
   empty dirty list and draws nothing: COMPOSE then stands still, which is how

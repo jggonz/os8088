@@ -45,10 +45,10 @@
 ; (r3_conv), so the image must not be INITed twice without a reload - which
 ; the spine never does (REGULUS-SPEC 7.1).
 ;
-; THE DEMO: while SCENE's RRSF_EXT is clear (no producer has written it), the
-; draw verb writes the packet itself from the tick counter - one model turning
-; on two axes, its range sweeping 150 m - 2.5 km - 150 m, the model changing
-; every 512 ticks - and then draws it like any other packet. With RRSF_EXT
+; NO PRODUCER: while SCENE's RRSF_EXT is clear (no producer has written it),
+; the draw verb draws nothing - an empty dirty list, as for a packet already
+; drawn (the developer demo that turned a model there is gone, the size pass:
+; it flashed for the one frame a mode set drew). With RRSF_EXT
 ; set, a packet whose RRSC_SEQ equals RRSC_DRAWN is not redrawn at all (an
 ; empty dirty list): that is how a host pins a pose (tools/rrrender.py's
 ; pack_scene) and reads COMPOSE back while it stands still.
@@ -4618,108 +4618,6 @@ r3_lbhvl:
 
 
 ; =============================================================================
-; r3_demo - with no producer (SCENE's RRSF_EXT clear): write the packet from
-; the tick counter. ES = SCENE. A model turns on two axes (yaw t, pitch t/2,
-; 256ths of a turn) at a range sweeping 300..5000 half-metres and back over
-; 2,350 ticks; the model changes every 512 ticks.
-; =============================================================================
-r3_demo:
-    xor di, di
-    mov cx, RRSC_SIZE / 2
-    xor ax, ax
-    rep stosw
-    mov byte [es:RRSC_NOBJ], 1
-    mov word [es:RRSC_LIGHT], -7318     ; rrrender DEFAULT_LIGHT
-    mov word [es:RRSC_LIGHT + 2], -12197
-    mov word [es:RRSC_LIGHT + 4], -8131
-    mov ax, [r3_tick]
-    mov [es:RRSC_SEQ], ax
-    mov cl, 9
-    shr ax, cl
-    and al, 3
-    mov [es:RRSC_OBJ + RRSO_MODEL], al
-    mov ax, [r3_tick]                   ; the range: a triangle wave
-    xor dx, dx
-    mov bx, 2350
-    div bx
-    mov ax, dx
-    cmp ax, 1175
-    jbe .tr
-    sub ax, bx
-    neg ax
-.tr:
-    shl ax, 1
-    shl ax, 1
-    add ax, RR_R_BUMP
-    mov [es:RRSC_OBJ + RRSO_RANGE], ax
-    mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
-    ; basis = yaw(a) * pitch(b): X = (ca, 0, -sa), Y = (sa sb, cb, ca sb),
-    ; Z = (sa cb, -sb, ca cb)
-    mov bl, [r3_tick]
-    mov al, bl
-    call r3_sin
-    mov [r3_sa], ax
-    lea ax, [bx + 64]
-    call r3_sin
-    mov [r3_ca], ax
-    mov bx, [r3_tick]
-    shr bx, 1
-    mov al, bl
-    call r3_sin
-    mov [r3_sb], ax
-    lea ax, [bx + 64]
-    call r3_sin
-    mov [r3_cb], ax
-%define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
-    mov ax, [r3_ca]
-    mov [es:B(0)], ax
-    mov ax, [r3_sa]
-    neg ax
-    mov [es:B(2)], ax
-    mov ax, [r3_sa]
-    mov bx, [r3_sb]
-    call r3_m14
-    mov [es:B(3)], ax
-    mov ax, [r3_cb]
-    mov [es:B(4)], ax
-    mov ax, [r3_ca]
-    mov bx, [r3_sb]
-    call r3_m14
-    mov [es:B(5)], ax
-    mov ax, [r3_sa]
-    mov bx, [r3_cb]
-    call r3_m14
-    mov [es:B(6)], ax
-    mov ax, [r3_sb]
-    neg ax
-    mov [es:B(7)], ax
-    mov ax, [r3_ca]
-    mov bx, [r3_cb]
-    call r3_m14
-    mov [es:B(8)], ax
-    ret
-
-; r3_sin - AL = an angle in 256ths -> AX = sin, s2.14
-r3_sin:
-    push bx
-    xor ah, ah
-    shl ax, 1
-    mov bx, ax
-    mov ax, [rr_sin + bx]
-    pop bx
-    ret
-
-; r3_m14 - AX = AX * BX >> 14 (s2.14 product, floor)
-r3_m14:
-    imul bx
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov ax, dx
-    ret
-
-; =============================================================================
 ; data
 ; =============================================================================
 ; the formats: db RRF_*, db pixels-a-byte shift, dw the geometry row, dw the
@@ -5695,11 +5593,9 @@ r3_draw:
 ..@r3_ilp_x    equ $ - 1                ; FLAG: the frame there was before the
     je .ext                         ; options (REGULUS-SPEC 5.4). Any other -
     test byte [es:RRSC_FLAGS], RRSF_EXT ; and, while interlace-aware, every
-    jnz .exo                        ; one (the CMP's operand patched) - comes
-    call r3_demo                    ; through r3_ilframe
-    call r3_ilframe
-    jmp short .go
-.exo:
+    jz .nop                         ; one (the CMP's operand patched) - comes
+    call r3_ilframe                 ; through r3_ilframe; NO producer (EXT
+                                    ; clear): nothing to draw (.nop)
     call r3_ilframe
     test byte [es:RRSC_FLAGS], RRSF_NAVX    ; THE NAV EXTENSION's door (17.9):
     jz .fd                          ; only a packet that is not the plain
@@ -5716,6 +5612,7 @@ r3_draw:
     mov ax, [es:RRSC_SEQ]
     cmp ax, [es:RRSC_DRAWN]
     jne .go
+.nop:
     mov es, [rr_ctx + RRC_COMPOSE]  ; drawn already: nothing changed
     mov word [es:RRD_NRECT], 0
     jmp r3_ok
@@ -7876,10 +7773,6 @@ R3VARF r3_cvtp, 2
 R3VAR r3_fc, 2
 R3VAR r3_bend, 2
 R3VAR r3_y, 2
-R3VAR r3_sa, 2
-R3VAR r3_ca, 2
-R3VAR r3_sb, 2
-R3VAR r3_cb, 2
 R3VAR r3_move, 2                    ; the dust step (r3_dsh's move)
 R3VAR r3_mvok, 1                    ; r3_dsh holds r3_move's table
 R3VAR r3_dsx, 2
