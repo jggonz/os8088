@@ -10,8 +10,9 @@
 ; here_deal (t_regulus_stn: the docked market of every station of generated
 ; galaxies). HERE's economy is read off what the guest holds: the RUN block
 ; (the galaxy seed, HERE, home, the galaxy cache, the trade records) and the
-; system record RRST_SYS - no other system is generated (RESELLS reads a
-; neighbour's production off the cache: rrship.nb_produces).
+; system record RRST_SYS - no other system is generated (28.17: NEEDED reads
+; a BACKWARD neighbour's production off the cache, rrship.nb_produces; MADE
+; NEARBY the stations beside a settlement off RRRN_MNEAR, NAV's stamp).
 ;
 ; THE ROWS (SCR's verb 6 word, trx_jt; a row TR_ROW bytes), entered with DS
 ; = the CALLER (its rr_ctx at NVX_CTX, as SCR's), ES = STATE; the row sets
@@ -973,6 +974,10 @@ tr_here:
     jmp .s
 .se:
 tr_tail:                        ; (tr_key's too: the economy from the stations)
+    mov bl, [tr_node]           ; (28.17.5) the stations beside a settlement
+    xor bh, bh                  ; (NAV's stamp, HERE's and a keyed node's)
+    mov al, [es:RRST_RUN + RRRN_MNEAR + bx]
+    mov [tr_snear], al
     xor dx, dx                  ; WHAT IT MAY SELL OPENLY (_legal_here): a
     xor di, di                  ; legal market station; no back room buying
     xor bx, bx                  ; it (28.11.3 rules 1, 3)
@@ -1002,11 +1007,11 @@ tr_tail:                        ; (tr_key's too: the economy from the stations)
     and dx, di
     and dx, TR_GMASK
     mov [tr_legal], dx
-    xor di, di                  ; RESELLS' source: the neighbours' production
-    xor bx, bx                  ; off the cache (rrship.nb_produces)
-.nbl:
-    push bx
-    push di
+    xor di, di                  ; (28.17.4) NEEDED's test: the BACKWARD
+    xor bx, bx                  ; neighbours' production off the cache - a
+.nbl:                           ; lower galaxy column (x & TR_GCMASK), its
+    push bx                     ; candidates less what its primary bans
+    push di                     ; (rrship.nb_produces)
     mov al, [tr_node]
     call tr_nrec
     pop di
@@ -1015,8 +1020,18 @@ tr_tail:                        ; (tr_key's too: the economy from the stations)
     mov al, [es:si + bx + 4]
     cmp al, 0FFh
     je .nbn
+    mov cl, [es:si]             ; (HERE's x)
     push di
+    push cx
     call tr_nrec                ; DH = its b3
+    pop cx
+    mov ch, [es:si]
+    and cx, TR_GCMASK * 101h
+    cmp ch, cl
+    jb .bk
+    pop di
+    jmp short .nbn
+.bk:
     and dh, 7
     mov ah, dh
     push ax
@@ -1033,22 +1048,22 @@ tr_tail:                        ; (tr_key's too: the economy from the stations)
     inc bx
     cmp bx, 4
     jb .nbl
-    push di
+    mov [tr_ndd], di
     mov al, [tr_node]           ; PRODUCES: its own candidates it may sell
     mov ah, [tr_prim]
     call tr_econ
     and bx, [tr_legal]
     mov [tr_prod], bx
-    pop di                      ; RESELLS: what they make and it does not
-    not bx
-    and di, bx
-    and di, [tr_legal]
-    mov [tr_res], di
-    xor bx, bx                  ; DEMANDS: its primary's WANTS less both,
-    mov [tr_dem], bx            ; two draws (a node with a market)
+    mov al, [tr_prim]           ; (28.17.2) MADE NEARBY's goods: what a
+    call tr_fban                ; settlement sells - PRODUCES less what the
+    not ax                      ; primary bans
+    and ax, bx
+    mov [tr_res], ax
+    mov di, bx
+    xor bx, bx                  ; DEMANDS: its primary's WANTS less PRODUCES
+    mov [tr_dem], bx            ; (28.17.2), two draws (a node with a market)
     cmp [tr_smkt], bl
     je .x
-    or di, [tr_prod]
     mov bl, [tr_prim]
     mov si, tr_wno
     call tr_list
@@ -1079,6 +1094,10 @@ tr_tail:                        ; (tr_key's too: the economy from the stations)
     call tr_pick
     mov [tr_dem], bx
 .x:
+    mov ax, [tr_ndd]            ; (28.17.4) NEEDED: the DEMANDS no backward
+    not ax                      ; neighbour makes
+    and ax, [tr_dem]
+    mov [tr_ndd], ax
     ret
 
 ; =============================================================================
@@ -1167,13 +1186,14 @@ tr_good:
     mov dl, R_P
     test ax, [tr_prod]
     jnz .nr
-    mov dl, R_R
-    test ax, [tr_res]
-    jnz .nr
-    mov dl, R_D
+    mov dl, R_D                 ; WANTED - or NEEDED (28.17.4)
     test ax, [tr_dem]
-    jnz .nr
+    jnz .nd
     jmp .rd
+.nd:
+    test ax, [tr_ndd]
+    jz .nr
+    inc dx                      ; (R_N = R_D + 1)
 .nr:
     mov [tr_nrole], dl          ; THE ROLE'S STATION: the first legal one whose
     mov byte [tr_nlg], 0        ; KIND fits (DEMANDS a PORT, PRODUCES its
@@ -1189,14 +1209,12 @@ tr_good:
     mov [tr_lgl + si], bl
     inc byte [tr_nlg]
     mov al, [tr_skind + bx]
-    cmp byte [tr_nrole], R_D
-    jne .fp
+    cmp byte [tr_nrole], R_D    ; (WANTED, NEEDED: a PORT)
+    jb .fp
     cmp al, TR_PORT
     je .hit
     jmp short .fn
 .fp:
-    cmp byte [tr_nrole], R_P
-    jne .fn
     mov si, ax
     and si, 3
     shl si, 1
@@ -1225,9 +1243,21 @@ tr_good:
     mov bl, [tr_lgl + bx]
 .hit:
     cmp bl, [tr_ks]
-    jne .rd
+    jne .nn
     mov al, [tr_nrole]
     mov [tr_role], al
+    jmp short .rd
+.nn:
+    mov al, [tr_gi]             ; (28.17.2) MADE NEARBY: a good a settlement
+    call tr_bit                 ; sells, this station beside one
+    test ax, [tr_res]
+    jz .rd
+    mov cl, [tr_ks]
+    mov al, 1
+    shl al, cl
+    test [tr_snear], al
+    jz .rd
+    mov byte [tr_role], R_R
 .rd:
     mov al, [tr_role]           ; THE STOCK: PRODUCES STOCK_P + (mix(seed,
     xor dl, dl                  ; item) & 7), RESELLS STOCK_R, TRADES STOCK_T
@@ -1266,6 +1296,11 @@ tr_good:
     jmp short .rs
 .r3:
     mov dh, TR_CAPD             ; (DEMANDS: no stock)
+%if TR_CAPN != TR_CAPD
+    cmp al, R_N                 ; (28.17.4) NEEDED's cap
+    jne .rs
+    mov dh, TR_CAPN
+%endif
 .rs:
     mov [tr_stk], dx            ; (tr_stk the stock, tr_stk + 1 the cap)
     mov bl, [tr_ks]             ; THE RECORD's effective net (tr_eff), the
@@ -1417,16 +1452,11 @@ tr_surf:
 .pw:
     mov [tr_want], al
 .sl:
-    mov al, [tr_prim]           ; WHAT IT SELLS
-    call tr_fban
-    not ax
-    and ax, [tr_prod]
-    mov [tr_sell], ax
-    mov byte [tr_gi], 0
+    mov byte [tr_gi], 0         ; WHAT IT SELLS: tr_res (tr_tail's)
 .g:
     mov al, [tr_gi]
     call tr_bit
-    test ax, [tr_sell]
+    test ax, [tr_res]
     jz .w
     mov bl, [tr_gi]             ; SOLD: R_P, its stock
     xor bh, bh
@@ -1459,26 +1489,29 @@ tr_surf:
     ret
 
 ; tr_bidp - AH = a role, AL = the need spent -> AL the bid's % of VALUE (a
-; DEMANDS bid 125 less 5 a unit, to 90). Keeps the rest but BX
+; WANTED bid 125 less 5 a unit to 90, a NEEDED bid 150 less 5 a unit to 105:
+; tr_bid's start, TR_DFALL, tr_dflr's floor - 28.17.4). Keeps the rest but BX
 tr_bidp:
     mov bl, ah
     xor bh, bh
     cmp ah, R_D
     mov ah, [tr_bid + bx]
-    jne .x
+    jb .x
     push dx
+    mov dh, ah                  ; DH = the start
     mov dl, TR_DFALL
     mul dl
-    pop dx
     or ah, ah
     jnz .f
-    mov ah, TR_BIDD
-    sub ah, al
+    sub dh, al
     jc .f
-    cmp ah, TR_DFLOOR
-    jae .x
+    mov ah, dh
+    cmp ah, [tr_dflr + bx - R_D]
+    jae .p
 .f:
-    mov ah, TR_DFLOOR
+    mov ah, [tr_dflr + bx - R_D]
+.p:
+    pop dx
 .x:
     mov al, ah
     ret

@@ -3,7 +3,7 @@
 ; 19.18.10, RR_ABI 83): what a run remembers of a station it has dealt with -
 ; the jump fuel bought there (it sells out) and RRFS_GREET (it has hailed the
 ; player) - in the RUN block's RRRN_STNS: RRSTR_N records of (db flags |
-; node, db poi << 4 | lanes sold), filled from the first - and (RR_ABI 179,
+; node, db poi << 4 | lanes sold), filled from the first - and (RR_ABI 180,
 ; 24.9.1) each record's BOARD'S TAKEN ROWS, a nibble in RRRN_BMASK (record
 ; k: byte k >> 1, the low nibble k even), which moves with it. SHARED SOURCE,
 ; %included by each module that reads or writes a record (never a call
