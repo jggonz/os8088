@@ -1626,8 +1626,8 @@ st_tact:
     call st_ess    ; DOCKED: RRSL_REFIT (the LEAVE applies
     cmp byte [es:RRST_RUN + RRRN_DOCK], 0   ; the record, as after OUTFIT);
     je .up1                     ; in flight not (FLT's block is the truth
-    call st_esc ; there). Both: THE DERIVED SHIP, its new
-    mov byte [es:RRSL + RRSL_REFIT], 1  ; maxima at once (EVT_PSTAT)
+    call st_erfx                ; there). Both: THE DERIVED SHIP, its new
+                                ; maxima at once (EVT_PSTAT)
 .up1:
     call st_pstat
     jmp .ok
@@ -1756,8 +1756,7 @@ st_thurt:
 .s0:
     sub [es:di], ax
 .s:
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
     call st_pstat               ; (the cockpit's hull)
     pop bx
     mov al, RRTO_HURT
@@ -1982,8 +1981,7 @@ st_tjam:
     call st_tjfuel.lost
     jmp short .s
 .dk:
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
 .s:
     pop ax
     add al, RRTK_UITEM
@@ -2125,8 +2123,7 @@ st_tdock:
     jz .d
     and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_JAM & 0FFh
     push es
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
     call st_pstat
     pop es
 .d:
@@ -2697,8 +2694,7 @@ st_tinst:
     mov [st_fups], ax
     call st_ess
     call st_fit1                ; (AX: the slot was empty, no old thing)
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
     call st_ess
     clc
 .x:
@@ -3404,8 +3400,7 @@ st_tmend:
 st_tgreet:
     cmp byte [st_tspk], RRTS_STN
     jne .x
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov ah, [st_tsid]

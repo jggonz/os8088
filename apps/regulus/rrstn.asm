@@ -355,8 +355,7 @@ st_pgback:
 ; owes (the RUN block's intro step: 1 the tutorial, 2 the talk; else 0)
 st_intro:
     xor al, al
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     mov al, [es:RRST_RUN + RRRN_INTRO]
     cmp al, PGK_TALK
@@ -403,8 +402,7 @@ st_mback:
     mov al, [st_spoi]
     cmp al, STN_NNOPOI
     je .x
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     mov bl, [st_sfac]
     and bx, 7
@@ -469,8 +467,7 @@ st_mback:
 st_mbar:
     cmp byte [st_tnk], 0
     jne .no
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .no
     mov bl, [st_sfac]
     xor bh, bh
@@ -502,8 +499,7 @@ st_mbar:
 st_mdock:
     cmp byte [st_tnk], 0
     jne .no
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .no
     call ms_ram
     jc .no
@@ -824,8 +820,7 @@ st_fback:
 ; the talks' lasting costs settled (st_tdock: the jam cleared, a debt
 ; collected). Clobbers AX BX CX DX SI DI ES
 st_dock:
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
     jne .d
@@ -1035,8 +1030,7 @@ st_leave:
     call st_esc
     mov byte [es:RRSL + RRSL_STN], 0
 .nt:
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     mov byte [es:RRST_RUN + RRRN_DOCK], 0
     call st_esc
@@ -2790,8 +2784,7 @@ st_ent:
     cmp byte [st_tnk], 0        ; station (not the tanker)
     jne .why
     push es
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     pop es
     jz .why
     mov si, st_s_dmsn
@@ -3019,8 +3012,7 @@ st_service:
     mov [es:RRST_RUN + RRRN_CREDITS], ax
     mov [es:RRST_RUN + RRRN_CREDITS + 2], dx
 st_refit:
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
     call st_pstat               ; (and the cockpit's cells: st_hud)
     call st_panel
     call st_detail
@@ -4009,8 +4001,7 @@ st_ftake:
 .done:
     mov al, 0FFh                ; (19.4.1) the hold's cells after the change
     call st_pnmask
-    call st_esc
-    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_erfx
     call st_pstat
     call st_frows               ; THE FORM again, the cursor kept where
     mov al, [st_fcur]           ; it can be
@@ -4318,27 +4309,26 @@ st_opline:
     ret
 .tag:                           ; an instance's upgrade: 'RT1'
     or al, al
-    jz .tx
+    jnz st_utag
+    ret
+
+; st_utag - AL = an instance's upgrade byte (stat << 4 | grade): its short
+; word and grade onto st_db ('RT1'). Clobbers AX BX CX SI DI
+st_utag:
     mov ah, al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
+    mov cl, 4
+    shr ah, cl
     push ax
     mov al, SL_GUN
     call st_uwords
-    pop ax
-    and al, 3
-    add al, '0'
-    push ax
     mov al, [di]
     call st_dch
     mov al, [di + 1]
     call st_dch
     pop ax
+    and al, 3
+    add al, '0'
     jmp st_dch
-.tx:
-    ret
 
 ; st_slline - a slot's row [st_t3] (PARTS, OUTFIT): the row, the cursor's
 ; label inverted
@@ -4692,8 +4682,7 @@ FOC_FUEL    equ 6
 ; record's lanes sold up by them (at most 15), the record made if it had
 ; none (sr_make: the table full, the oldest dropped). Only in a run
 st_fsadd:
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     jz .x
     mov dl, al
     mov al, [es:RRST_RUN + RRRN_NODE]

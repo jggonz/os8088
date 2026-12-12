@@ -462,22 +462,7 @@ st_plast:
     push ax
     call st_dsp
     pop ax
-    mov ah, al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    push ax
-    mov al, SL_GUN
-    call st_uwords
-    mov al, [di]
-    call st_dch
-    mov al, [di + 1]
-    call st_dch
-    pop ax
-    and al, 3
-    add al, '0'
-    jmp st_dch
+    jmp st_utag
 .cmp:
     mov bl, [st_pnow]           ; NOW <name> | DMG d r.r/S (a weapon), its
     or bl, bl                   ; mode (a utility); NOW: NOTHING FITTED

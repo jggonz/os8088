@@ -1668,8 +1668,7 @@ st_fit1:
 ; st_spoi): CF=0 ES:DI -> it; CF=1 none, or no run. ES = STATE. Keeps AX
 st_fsfind:
     push ax
-    call st_ess
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call st_erun
     stc
     jz .x
     mov al, [es:RRST_RUN + RRRN_NODE]
@@ -2034,6 +2033,14 @@ st_ess:
     ret
 st_esc:
     mov es, [rr_ctx + RRC_SCENE]
+    ret
+st_erun:                        ; ES = STATE, ZF=0 a RUN is live (RRSNF_RUN)
+    call st_ess
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    ret
+st_erfx:                        ; ES = SCENE, the link's RRSL_REFIT 1
+    call st_esc
+    mov byte [es:RRSL + RRSL_REFIT], 1
     ret
 
 ; st_snd - THE SOUND SERVICE POINT (RR_SNDPOLL, once for its five sites)
