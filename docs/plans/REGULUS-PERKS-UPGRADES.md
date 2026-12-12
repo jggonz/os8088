@@ -55,7 +55,9 @@ nothing is refunded and no old entry has to be kept for a save's sake.
 **Rounding to nothing** (the POWER grade on a FLINT, 2 damage, changed
 nothing - "spending 200/600/1000+ credits on something that SAYS it does
 something, then does nothing, is not good"): every purchased grade must
-change the stat it names. How (a minimum step per grade, or larger numbers everywhere) is still being decided.
+change the stat it names. DECIDED and BUILT 2026-12-12: a MINIMUM STEP per grade
+(REGULUS-SPEC 12.7.5.1, `RR_SIMVER` 68) - every grade at least a unit past the one
+below it, as flown, proved for every weapon and part by `rrship.minstep_problems`.
 
 ## 1. The inventory: what exists today, exactly as built
 
@@ -196,6 +198,14 @@ first station, which sells `jhome` = 2 units (27.5). Today a WREN (tank 4)
 can buy 2 and leave with 2: one lane of 1-2, or not one of 3. With rank I
 it leaves with 3 (any single lane), with rank II with 4 (a full WREN
 tank). The cost is the slot, and credits not spent on fuel at 90 a unit.
+
+*Amended 2026-12-12 by REGULUS-SPEC 27.6.1 (the owner's "every starting
+station has sold jump fuel"):* the first station now sells NONE - the
+home's `jhome` units are at its other stations, a flight of ~5.5 subspace
+units away - so rank I at 1 unit would leave home at once only where the
+home's cheapest lane costs 1 (84.6% of galaxies). To keep "the perk skips
+the flight", `perk_jfuel` is **3** (any single lane) as built; rank II's
++1 would make it 4 (a full WREN tank). Both still placeholders.
 
 **Guest cost**: rank I 0 (built). Rank II about 9 bytes in SHL plus one
 catalogue entry (about 122 bytes of SHL's image with its words and icon,

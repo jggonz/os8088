@@ -1935,8 +1935,8 @@ st_fit:
     jb .p
     mov si, [st_cls]            ; THE SHIELD's and the PLANT's upgrades
     mov ax, [si + STNC_ENERGY]  ; (rrship.fitted, plan 11.2): CAPACITY
-    mov [st_fen], ax            ; +25 a grade; OUTPUT +1 at grades 2 and
-    mov bx, RRSH_UPG + 4        ; 3; STORE energy x (8 + 2g) / 8
+    mov [st_fen], ax            ; +25 a grade; OUTPUT + g (the minimum
+    mov bx, RRSH_UPG + 4        ; step, 12.7.5.1); STORE energy x (8 + 2g) / 8
 .u:
     mov al, [es:SHIP + bx]
     mov ah, 2
@@ -1955,9 +1955,8 @@ st_fit:
 .pl:
     cmp al, 1
     jne .st
-    cmp cl, 2
-    jb .un
-    inc word [st_fplant]
+    xor ch, ch
+    add [st_fplant], cx
     jmp short .un
 .st:
     cmp al, 2

@@ -6682,6 +6682,65 @@ item's value (an instance's with its upgrades), at least 25 CR**
 (`SWAP_PCT`, `SWAP_MIN`); a looted upgrade KIT installs for 10% of its
 value. A4 builds it.
 
+*(Amended 2026-12-12 by 12.7.5.1: every grade above is now AT LEAST a
+unit a grade - the formulas stand, floored by the minimum step - OUTPUT
+is + g, a BREAKER is capped at 4 + g, and four stats nothing reads are
+refused.)*
+
+#### 12.7.5.1 THE MINIMUM STEP: no grade rounds to nothing (`RR_SIMVER` 68; the owner, 2026-12-12)
+
+The owner: *"We should never end up with 'rounds down to doing nothing' -
+spending 200/600/1000+ credits on something that SAYS it does something,
+then does nothing, is not good."* POWER on a FLINT (2 damage) was
+`2 x (8 + g) / 8` = 2 at every grade; so on VIGIL, THRESHER and WARDEN
+(2), CRESSET and SCEPTRE (3, grades 1-2) and ARBALEST (6, grade 1);
+RATE 2 on VIGIL and THRESHER (cool 4: 3, 3); OUTPUT 1 on every plant
+(+0), OUTPUT 3 over OUTPUT 2 (+1 both); SHIELD-BREAKER 3 on SERPENTINE
+and HULL-BREAKER 3 on ROOK (their nibble 4 reached 7 at grade 2).
+
+**The rule**: every purchased grade changes the stat it names, AS FLOWN
+(the mount's record after the class's damage bonus, the reserve, the
+derived block), by at least one unit past the grade below it, in the
+direction it promises. `rrship.up_more` / `up_less` (NORMATIVE) and the
+guest's `rd_mup` / `rd_mdn` (`rrderive.inc`, STN's: FLT flies what it
+derives) - a raise is `min(top, max(v x num / 8, v + g))`, a cut
+`max(bottom, min(v x num / den, v - g))`:
+
+| stat | as flown |
+|---|---|
+| RATE | cool: `max(1, min(cool x (8 - g) / 8, cool - g))` |
+| POWER | dmg: `min(255, max(dmg x (8 + g) / 8, dmg + g))` - a FLINT 3 / 4 / 5 |
+| SHIELD- / HULL-BREAKER | the nibble + 2g, **at most 4 + g** (7 at grade 3, never before): SERPENTINE's shields 4 -> 5 / 6 / 7 (was 6 / 7 / 7) |
+| EFFICIENCY | energy: `max(0, min(energy x (8 - 2g) / 8, energy - g))` |
+| RANGE, VELOCITY | `max(v x (8 + g) / 8, v + g)`, to 255 and to 64 (a bolt) / 127 |
+| SEEKER | the lock: `max(3, min(lock x (4 - g) / 4, lock - g))`, the cone at 3 as before |
+| PIERCING, FOCUS, COOLANT, MAGAZINE | unchanged (+ 32g, + 4g / 8g, - g, + g racks: a unit a grade already) |
+| CAPACITY | unchanged (+ 25g) |
+| REGULATOR | shield_delay: `max(0, min(sd x (8 - g) / 8, sd - g))` |
+| OUTPUT | plant **+ g** (was +1 at grades 2 and 3) |
+| STORE | `min(0FFFFh, max(em x (8 + 2g) / 8, em + g))` |
+
+**What is refused** (`up_fits`, the shop's and the fence's list:
+`stn_upfit`, `rd_upfit`): a grade that cannot have room, and a stat the
+weapon's rule never READS - EFFICIENCY under 3 energy a shot (ARBALEST's
+1), MAGAZINE with no reserve (LODESTONE: its rule is a round back a
+jump), a BREAKER on a nibble over 4 (none today but PALL's, refused
+already), POWER on CORONA (the NOVA's damage is its energy / 8) and
+FOCUS on an ARC, a BURST or the NOVA (WARDEN, SCEPTRE, FOWLER, CORONA:
+they hit by arc, cone and range, never by the beam's area). A record
+naming one is cleaned to none as before (`ship_clean`, `rd_wup`).
+
+**The proof** (`rrship.minstep_problems`): every grade 1..cap of every
+stat every weapon takes, beside no other upgrade or any other it takes
+at any grade, in either byte, on every class's damage bonus and every
+stock rack; and every SHIELD and PLANT grade on every class with each
+part that slot takes - strictly past the grade below it. `rrship.py
+emit-fence` refuses to write the guest's tables on a failure, so a row
+added to `WEAPONS` that breaks it breaks `make`; `--selfcheck` carries
+it and its red arm (`MINSTEP` off: the formula alone leaves FLINT's
+POWER at 2 and the WREN's OUTPUT 1 at nothing). `t_regulus_ship` and
+`t_regulus_stn` hold the guest's derivation to the host's as before.
+
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
 One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
@@ -24247,6 +24306,14 @@ SQUIRE's +12 area is a flown term the panel says nothing of (it shows no
 area). `t_regulus_ship` holds every class, weapon, mount and upgrade pair
 to `derive_ship`'s mount record (red arm: the base record); `t_regulus_stn`
 holds STN to it (red arm: `st_wbon` left out). STN +48 bytes of image (49,808 -> 49,856).
+*(2026-12-12, the owner's minimum step, 12.7.5.1: the record the panel
+says is the one the derivation makes, so every grade it lists now moves
+the number it names - a FLINT with POWER 1 says `DAMAGE 3`, where it said
+`DAMAGE 2` with or without it; the comparison and DPS follow. No panel
+code moved: `rd_wup` is the derive's own; the HOLD's PLANT line is
+`st_fit`'s, whose OUTPUT is + g too. STN 50,184 -> 50,240 bytes of image,
++56: `rd_mup`/`rd_mdn` and the grades' calls, OUTPUT's + g (-3 in
+`st_fit`), the breaker's cap, STORE's step; slot M4's 58 KB unchanged, with 0 bytes left in it.)*
 The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
@@ -31266,11 +31333,11 @@ a station rotated out comes back with a full board.
    two missions, two targets (24.4.4.1). Encounter-given missions
    (`mission N`, N >= 1) are not a board's and mark nothing.
 
-**Bytes**: STN +84 (59,307 -> 59,391, slot M4's 58 KB unchanged, 1 idle:
+**Bytes**: STN +84 (59,376 -> 59,460 after the minimum step's merge: slot M4 58 -> 59 KB, the launch claim 402 -> 403 KB:
 `RRRN_BTAKE`'s test and write -31, the draw's jumps term and the log test
 in eligibility -17; the taken rows' read, `st_bmref`, `st_bpk` (the headers
 drawn, shown or not: none twice) and `st_bor`, the hidden-row test, the
-take's mark); NAV +76 (34,261 -> 34,337 image: `sr_make`'s nibble rotation
+take's mark); NAV +76 (34,268 -> 34,344 image: `sr_make`'s nibble rotation
 and clear - shared `rrstnrec.inc`, NAV's alone since the size pass); the
 RUN block +18 (`RRRN_BMASK`; `RRRN_NODES` on up 18, `RRRN_SIZE` 2,576), the
 saved part 862 -> 880 (the slot record's reserve: 46 bytes left),
@@ -33484,7 +33551,7 @@ cells.
 - **The start**: `jstart` 0 - NEW RUN's record and `nv_tanks` start the
   jump tank EMPTY (subspace stays full). A perk **RESERVE CAN** (a new
   catalogue entry, op `OP_JFUEL`, *proposed* 150 CROWNS) starts it at
-  `perk_jfuel` 1.
+  `perk_jfuel` 1 (*3 since 27.6.1, 2026-12-12: any lane out of home*).
 - **`RRFU_JLOW`** (the pips' `!`): the tank under `jlow` (*proposed* 3,
   the dearest lane) - today "one lane or none".
 - **Who sells (27.6's node flags)**: a FUEL NODE's first station always
@@ -33523,6 +33590,8 @@ for it - a system's generation is 71-205 ms on the 8088,
 
 - **G-F1, the home**: the home node is a FUEL NODE and its first station
   stocks `jhome` (2) - 27.1.5's "first system always has a source".
+  *Amended 2026-12-12 (27.6.1): the `jhome` units are at every OTHER home
+  station; the first - where NEW RUN docks - stocks none.*
 - **G-F2, a way exists**: there is a path from home to REGULUS on which a
   WREN (the least tank, 4) starting EMPTY, taking every GUARANTEED unit in
   each system it passes, is never short of the next lane.
@@ -33559,6 +33628,65 @@ about 16.6 x 90 CR (27.3) and a run earns it on its way or does not
 (27.1.6: failure is allowed); the owner reads that sum as about one good
 encounter's resale (27.1.9), and the balance pass sets it. 27.8's host
 check measures the economic half.
+
+### 27.6.1 THE HOME'S FUEL IS A FLIGHT AWAY (BUILT 2026-12-12; amends G-F1, 27.5's `jhome`; normative `rrship.station_jamt` / `station_rec` `hother`, `rrgal.home_fuel`)
+
+**The owner (2026-12-12)**: *"So far every starting station has sold jump
+fuel, which means it's just a credit drain on starting credits. I'd like
+them to need to fly around the first system a bit (at least, without the
+'fuel at start' perk)."*
+
+**The rule, amending G-F1**: the home node is still a FUEL NODE and still
+GUARANTEES `jhome` (2) units, but **not at the station a NEW RUN starts
+docked at**. The home system's FIRST station (the start station, every
+service offered) now stocks **no** jump fuel - `SVC_JFUEL` is its one
+service not offered - and **every OTHER station of the home always stocks
+`jhome`**, whatever the record's byte 15 says. Everything else of 27.5 and
+27.6 stands: a non-home fuel node's first station always stocks, its others
+under byte 15.
+
+**Why that mechanism, of the three the owner named** (another home
+station, a guaranteed cache, a home mission): a STATION is always placed,
+always on the system map and the Tab order from the first frame, docks the
+player at the start standing, and needs no content - while a FUEL CACHE
+(22.6) can fail to find a place and is QUIET, so hidden until its anchor is
+visited (22.9), and a mission is content that a galaxy's roll may not load.
+And it moves nothing derived from the galaxy: the guaranteed amount at the
+home is still `jhome`, so `node_give`, the REPAIR, both node flags, the
+lane costs and the system record are all byte for byte what they were.
+**No `GALVER`, no `GENVER`** - the rule is the station record's (STN's
+`st_srec`, NAV's `fu_stock`), applied when a station is opened or counted,
+not anything the generator writes.
+
+**It holds structurally**: every home system has two or three stations -
+measured over ALL 65,535 galaxy seeds (two 50.0%, three 50.0%, never one),
+and held by `fuelcheck` on galaxies 1-5,000 - and the nearest selling
+station from the start station is at most 10 subspace units away
+(galaxies 1-5,000; the straight line over all seeds at most 20,759 su, 11
+units) against the least tank's (a KITE's) 30 - the run starts with the subspace tank
+full, so it always reaches it.
+
+**THE PERK**: RESERVE CAN starts the tank at `perk_jfuel` **3** (was 1) -
+the dearest lane, so a run that took it leaves home at once whatever its
+lanes cost. At 1 it skipped the flight only where the home's cheapest lane
+costs 1 (84.6% of galaxies 1-5,000; 13.6% cost 2, 1.8% cost 3). Its line
+reads `THE RUN STARTS WITH 3 JUMP FUEL / IN THE TANK: ANY LANE OUT.` A
+balance placeholder like every number of 27.10: the owner's to tune.
+
+**The guest** (no layout moves, no `RR_ABI`): NAV's `fu_stock` (DL bit 0
+the first station, bit 1 the home node, as every caller already passed it):
+DL 3 none, DL 2 `NV_JHOME`, the rest as before. STN's `st_srec`: `st_shome`
+bit 1 is now the home node for any STATION (not a gate's talk), so 3 the
+start station (everything but jump fuel), 2 the home's others (always
+stock, `STN_JHOME`). SHL needs nothing (the perk's amount is the
+catalogue's `RRCE_ARG`).
+
+**Measured** (`rrgal.py fuelcheck`, galaxies 1-5,000): the home's fuel
+source is ANOTHER HOME STATION in 100% of galaxies (2-station homes 50.7%,
+3-station 49.3%; a guaranteed FUEL CACHE in the home as well in 5.0%); the
+flight from the start station to the nearest selling station averages
+**5.5 subspace units** (10,234 su; worst 10 units). RED ARM (the
+start station selling `jhome`, the old rule): every galaxy fails.
 
 ### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
 

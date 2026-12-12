@@ -4903,7 +4903,8 @@ def fuel_proofs():
                 sts = [i for i, p in enumerate(sy_['pois']) if p['kind'] == K_STATION]
                 left = max([_SH.station_jamt(sy_['seed'], i, sy_['tier'], sy_['pois'][i]['model'],
                                              sy_['pois'][i]['faction'], to == g['home'] and i == sts[0],
-                                             sy_['fuel'], i == sts[0]) for i in sts] + [0])
+                                             sy_['fuel'], i == sts[0], to == g['home'] and i != sts[0])
+                             for i in sts] + [0])
                 case = ('fuel' if nv.jfuel >= cm else 'unvis' if not full else
                         'strand' if not cr or left < cm - nv.jfuel else 'stocks')
                 want = case == 'strand'
