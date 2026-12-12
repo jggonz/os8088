@@ -3783,7 +3783,7 @@ TANKER_LINK = 0xFF              # the link's RRSL_STN for it (rrabi RRSL_TANKER)
 
 
 def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0,
-                tanker=False, first=False):
+                tanker=False, first=False, draws=False):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3810,10 +3810,10 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
         svc, jump = 0, True             # the home's first station: everything
     svc |= 0 if jump else SVC_JFUEL
     stock = []
-    for it in DRAW_GOODS:
-        sd, d = _lcg(sd)
-        if d < N_['goods']:
-            stock.append(it)
+    for it in DRAW_GOODS:               # (C1, 28.9: the draws taken, deciding
+        sd, d = _lcg(sd)                # nothing - the trade engine stocks the
+        if draws and d < N_['goods']:   # goods, sys_station's `run`; `draws`:
+            stock.append(it)            # the INTEL page's key prices, until C2)
     sd, ws = _pick2(sd, shop_weapons(tier), tier >= 2)
     sd, us = _pick2(sd, shop_utils(tier, faction), tier >= 3)
     stock += [weapon_item(w) for w in ws] + [util_item(u) for u in us]
@@ -3834,7 +3834,7 @@ def with_sold(st, sold):
     return dict(st, jrem=max(0, st.get('jamt', 0) - sold))
 
 
-def sys_station(sysb, spoi, node, home, stands=None):
+def sys_station(sysb, spoi, node, home, stands=None, run=None):
     """The station STN opens on, from the SYSTEM RECORD's bytes (rrnav
     system_bytes; the guest's RRST_SYS) and the link's RRSL_STN (the
     station's POI + 1; 0: the record's first station): -> station_rec. No
@@ -3848,7 +3848,30 @@ def sys_station(sysb, spoi, node, home, stands=None):
         import rrmsn as M_
         v = stands[f - 1]
         st = dict(st, level=M_.price_level(st['level'], v - 256 if v & 0x80 else v))
+    if run is not None:
+        st = with_trade(st, run, sysb)
     return st
+
+
+def with_trade(st, run, sysb):
+    """(C1, 28.14) the record DOCKED in a run: a station of the record's
+    first three with a MARKET gets HERE's trade (here_market: st['trade']),
+    its stock the goods with stock left in the market's order and then its
+    weapons and utilities; st['_ctx'] what a deal and a sale need"""
+    if st['poi'] == NO_POI or st.get('tanker') or st['svc'] & SVC_MARKET:
+        return st
+    m = here_market(run, sysb, st['poi'], st['level'])
+    if not any(d['role'] for d in m.values()):
+        return st
+    goods = [it for it in TRADE_GOODS if m[it]['stock']]
+    return dict(st, trade=m, stock=goods + [x for x in st['stock'] if x not in m],
+                _ctx=(run, sysb))
+
+
+def trade_sale(st, it, q):
+    """the credits q units of trade good `it` fetch at the docked station"""
+    run, sysb = st['_ctx']
+    return here_sale(run, sysb, st['poi'], st['level'], it, q)[0]
 
 
 def _sys_station(sysb, spoi, node, home):
@@ -4220,7 +4243,7 @@ def key_stations(gseed, node, tier, key, home):
     for k in range(3):
         p = (key >> (4 * k)) & 15
         if p:
-            out.append(station_rec(seed, p, tier, home=home and not k,
+            out.append(station_rec(seed, p, tier, home=home and not k, draws=True,
                                    name='YARDS' if key & (0x1000 << k) else 'STATION'))
     return out
 
@@ -4287,10 +4310,12 @@ def item_price(st, it, value=None):
     is one LCG step of seed ^ item x 40503: -vary..+vary; (19.18.16) one of
     the five goods more g2bias under at a station that makes it, over at
     one that wants it."""
+    tr = st.get('trade')
+    if tr and it in tr and value is None:   # (C1, 28.4) a trade good: its role's
+        return tr[it]['ask']                # ask (g2bias retired)
     v = ITEMS[it]['value'] if value is None else value
     _, d = _lcg((st['seed'] ^ (it * 40503)) & 0xFFFF)
     var = ((d * (2 * STN_NUM['vary'] + 1)) >> 8) - STN_NUM['vary']
-    var += (0, -STN_NUM['g2bias'], STN_NUM['g2bias'])[g2_kind(st, it)]
     return max(1, v * (st['level'] + var) // 100)
 
 
@@ -4301,6 +4326,9 @@ def sell_price(st, it, value=None, arm=None):
     if it >= I_ARMOURY:
         x = item(it, arm)
         it, value = x.get('base', 0), x['value']
+    tr = st.get('trade')
+    if tr and it in tr:                 # (C1, 28.4) a trade good: its role's bid
+        return tr[it]['bid']            # for one more unit (0: not bought)
     p = item_price(st, it, value) * (FUEL['tanker_sell'] if st.get('tanker')
                                      else STN_NUM['sell']) // 100   # (F2: half value)
     if it == I_SCRAP and st.get('yard'):
@@ -4320,10 +4348,17 @@ def sell(credits, h, i, st=None, arm=None, qty=None):
     if not it or x['flags'] & (ITF_MISSION | ITF_KEEP):
         return credits, list(h), False
     q = n if qty is None else qty_clamp(qty, n)
+    tr = st.get('trade') if st else None
+    if tr and it in tr:                 # (C1, 28.5) a trade good: at most the
+        if not tr[it]['bid']:           # units it takes, each at its bid
+            return credits, list(h), False
+        q = min(q, tr[it]['capleft'])
+        cr = trade_sale(st, it, q)
     h = list(h)
     h[i] = (0, 0) if q == n else (it, n - q)
-    u = x['value'] if st is None else sell_price(st, it, None, arm)
-    return min(CR_MAX, credits + q * u), h, True
+    if not (tr and it in tr):
+        cr = q * (x['value'] if st is None else sell_price(st, it, None, arm))
+    return min(CR_MAX, credits + cr), h, True
 
 
 def qty_clamp(q, mx):
@@ -4555,6 +4590,13 @@ def stn_entry(v, st, k, cell=None, qty=None):
         if x['flags'] & (ITF_MISSION | ITF_KEEP):
             return True, 'NOT FOR SALE', None
         q = qty_clamp(qty, n)
+        tr = st.get('trade')
+        if tr and it in tr:             # (C1, 28.5) a trade good: refused when
+            if not tr[it]['bid']:       # it takes none, else held to what it takes
+                return True, 'NOT BUYING', None
+            q = min(q, tr[it]['capleft'])
+            return (True, 'SELL %d %s %dCR' % (q, x['name'], trade_sale(st, it, q)),
+                    sell(cr, v['hold'], cell, st, v.get('arm'), q)[0])
         return (True, 'SELL %d %s %dCR' % (q, x['name'], q * sell_price(st, it, None, v.get('arm'))),
                 sell(cr, v['hold'], cell, st, v.get('arm'), q)[0])
     if k == M_REPAIR:
@@ -5204,8 +5246,10 @@ def market_max(v, st, k):
     it = st['stock'][k]
     if ITEMS[it]['stack'] <= 1:
         return 1
-    return min(hold_room(v['hold'], v.get('arm'), vmask(v), v['ship']['hdmg'], it),
-               v['credits'] // item_price(st, it))
+    n = min(hold_room(v['hold'], v.get('arm'), vmask(v), v['ship']['hdmg'], it),
+            v['credits'] // item_price(st, it))
+    tr = st.get('trade')
+    return min(n, tr[it]['stock']) if tr and it in tr else n    # (C1: the stock left)
 
 
 def market_entry(v, st, k, qty=1):
@@ -5337,7 +5381,9 @@ GOOD_DESC = {I_SCRAP: 'SALVAGED METAL', I_ORE: 'RAW METAL ORE', I_FOOD: 'RATIONS
 # them (g2_kind) - where it is cheap, where it is dear - in the line a good
 # says what it is (their names say that); the guest's words follow the
 # first GD_LO items' in its table, by kind
-G2_WORD = ('', 'MADE HERE', 'WANTED HERE')
+# (C1, 28.7) a TRADE GOOD docked: its ROLE here, in the line a good says
+# what it is (R_NONE: nothing - banned here)
+ROLE_SAY = ('', 'MADE HERE', 'FROM NEARBY', 'TRADED', 'WANTED')
 GD_LO = I_ROCK + 1
 assert sorted(GOOD_DESC) == list(range(1, GD_LO))
 
@@ -5443,9 +5489,12 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         kw = next((t for f_, t in GOOD_WORD if x['flags'] & f_), 'TRADE GOOD')
         L.append(_pl(pad + x['name'], kw, w))
         L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
-        L.append(G2_WORD[g2_kind(st, it)] if st and it >= I_ICE else GOOD_DESC.get(it, ''))
-        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % item_price(st, it) if st else '', w))
-        L.append('STATION PAYS %dCR' % sell_price(st, it) if st else '')
+        tr = st.get('trade') if st else None
+        L.append(ROLE_SAY[tr[it]['role']] if tr and it in tr else GOOD_DESC.get(it, ''))
+        ask = item_price(st, it) if st else 0
+        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % ask if ask else '', w))
+        bid = sell_price(st, it) if st else 0
+        L.append(('STATION PAYS %dCR' % bid if bid else 'NOT BUYING') if st else '')
         L.append('')
     if ctx == 'hold':
         if now is None:
@@ -5705,14 +5754,12 @@ def emit_stn(outdir):
     L.append('%macro STN_CTABLES 0')
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_goods: db %s' % ', '.join(str(x) for x in DRAW_GOODS))
+    L.append('stn_trg: db %s' % ', '.join(str(x) for x in TRADE_GOODS))     # (28.14: st_tr's order)
     L.append('%endmacro')
     W.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
     # (19.18.16) THE FIVE GOODS MORE: items STN_IG2.., where each is made and
     # wanted (g2_bits), the bias - the tables STN's alone (st_g2s), in W
-    L += ['STN_IG2 equ %d' % I_ICE, 'STN_NG2 equ %d' % len(STN_GOODS2), 'STN_NMGOODS equ %d' % len(DRAW_GOODS),
-          'STN_NG2BIAS equ %d' % STN_NUM['g2bias']]
-    W.append('stn_g2mk: dw %s' % ', '.join(str(g2_bits(m)) for _, m, _ in STN_GOODS2))
-    W.append('stn_g2wn: dw %s' % ', '.join(str(g2_bits(w)) for _, _, w in STN_GOODS2))
+    L += ['STN_NMGOODS equ %d' % len(DRAW_GOODS), 'STN_NTRG equ %d' % len(TRADE_GOODS), 'STN_NTRROW equ 17']
     # OUTFIT (19.18.5): the upgrades' words, the stats each weapon takes
     for nm, val in (('UPG', STN_NUM['upg']), ('SWPCT', STN_NUM['swap_pct']), ('SWMIN', STN_NUM['swap_min']),
                     ('UPMAX', 12), ('FOCUS', UP_FOCUS), ('FOCUSCAP', UP_CAP[UP_FOCUS]),
@@ -5743,15 +5790,15 @@ def emit_stn(outdir):
           'STN_ICPART equ %d' % IC.ICON['part'], 'STN_PANR equ %d' % PANEL_ROWS, 'STN_ICC equ %d' % ICON_CELLS]
     assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
     L.append('STN_NGDESC equ %d' % GD_LO)     # (19.18.16: then STN_NG2 of the goods more)
-    assert all(len(t) <= body_w('lo') for t in list(GOOD_DESC.values()) + list(G2_WORD))
+    assert all(len(t) <= body_w('lo') for t in list(GOOD_DESC.values()) + list(ROLE_SAY))
     W.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
     for u, (a, b) in sorted(UTIL_DESC.items()):
         W.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
     W.append('stn_gdesc: dw %s' % ', '.join(['stn_gd%d' % i if i in GOOD_DESC else '0' for i in range(GD_LO)]
-                                            + ['stn_g2w%d' % k if t else '0' for k, t in enumerate(G2_WORD)]))
+                                            + ['stn_g2w%d' % k if t else '0' for k, t in enumerate(ROLE_SAY)]))
     for i, t in sorted(GOOD_DESC.items()):
         W.append("stn_gd%d: db '%s', 0" % (i, t))
-    for k, t in enumerate(G2_WORD):
+    for k, t in enumerate(ROLE_SAY):
         if t:
             W.append("stn_g2w%d: db '%s', 0" % (k, t))
     W.append('stn_fxw: dw %s' % ', '.join('stn_fx%d' % (8 * m + f) if (bool(m), f) in FX_WORDS else '0'
@@ -8033,18 +8080,6 @@ def selfcheck():
           and not is_goods(I_ARMOURY), 'the trade goods %r' % gl)
     lbl = [it['label'] for it in ITEMS if it]
     check(len(lbl) == len(set(lbl)), 'two items share a hold label')
-    check(all(g2_bits(m) & g2_bits(w) == 0 for _, m, w in STN_GOODS2)
-          and all(g2_bits(m) and g2_bits(w) for _, m, w in STN_GOODS2), 'a good made and wanted alike')
-    import rrgal as _RG
-    for it, mk, wn in STN_GOODS2:
-        for w in mk + wn:
-            mdl, fac = (_GM[w], 0) if isinstance(w, str) else (_RG.M_STATION, w)
-            st_ = station_rec(77, 3, 2, mdl, fac)
-            k = g2_kind(st_, it)
-            check(k == (1 if w in mk else 2), '%s at %r: kind %d' % (ITEMS[it]['name'], w, k))
-            plain = station_rec(77, 3, 2, 0, 0)
-            check((item_price(st_, it) < item_price(plain, it)) == (k == 1),
-                  '%s at %r: the bias' % (ITEMS[it]['name'], w))
     import random as _r
     rnd = _r.Random(1957)
     for _ in range(300):

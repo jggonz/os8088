@@ -867,18 +867,15 @@ st_pgood:
     call st_dnum
     jmp st_plr
 .l2:
-    mov bl, [st_pit]            ; (19.18.16) one of the five goods more:
-    xor bh, bh                  ; docked, its KIND here (st_g2k: MADE
-    sub bl, STN_IG2             ; HERE, WANTED HERE), the words after the
-    cmp bl, STN_NG2             ; first STN_NGDESC items'
-    jae .l2a
-    cmp byte [st_scr], 0
-    je .lx
-    mov bl, [st_g2k + bx]
+    mov al, [st_pit]            ; (28.7) a TRADE GOOD docked: its ROLE here
+    call st_trgi                ; (MADE HERE ... WANTED: the words after
+    jc .l2a                     ; the first STN_NGDESC items'); else what it
+    mov bl, [st_tr + si]        ; is (the first STN_NGDESC items')
     add bl, STN_NGDESC
     jmp short .l2b
 .l2a:
-    add bl, STN_IG2
+    mov bl, [st_pit]
+    xor bh, bh
     cmp bl, STN_NGDESC
     jae .lx
 .l2b:
@@ -902,12 +899,14 @@ st_pgood:
     pop ax
     cmp byte [st_scr], 0
     je .lx
+    mov bl, [st_pit]
+    call st_iprice
+    or ax, ax                   ; (28.14: a trade good not sold here: no ask)
+    jz .lx
     push ax
     mov si, st_s_here
     call st_dcat
     pop ax
-    mov bl, [st_pit]
-    call st_iprice
     call st_dnumw
     mov si, st_s_cr2
     call st_dcat
@@ -915,12 +914,18 @@ st_pgood:
 .l4:
     cmp byte [st_scr], 0        ; (in flight: no station to pay)
     je .lx
-    mov si, st_s_pays           ; STATION PAYS nCR
-    call st_dcat
-    mov bl, [st_pit]
+    mov bl, [st_pit]            ; STATION PAYS nCR - or (28.14) NOT BUYING
     call st_sunit
+    or ax, ax
+    mov si, st_s_nbuy
+    jz .d4
+    push ax
+    mov si, st_s_pays
+    call st_dcat
+    pop ax
     call st_dnumw
     mov si, st_s_cr2
+.d4:
     call st_dcat
     jmp st_pl0
 .lx:

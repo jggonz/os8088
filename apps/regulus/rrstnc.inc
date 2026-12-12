@@ -939,19 +939,13 @@ st_srec:
     xor al, al
 .jr:
     mov [st_jrem], al
-    mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the goods, a draw each
-                                ; (the ten since 19.18.16: rrship.MKT_GOODS)
-    xor si, si
-.g:
-    call st_lcg                 ; (keeps SI)
-    cmp al, STN_NGOODS
-    jae .g1
-    mov al, [stn_goods + si]
-    call st_stkadd
-.g1:
-    inc si
-    cmp si, STN_NMGOODS
-    jb .g
+    mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the ten goods' draws
+    mov cx, STN_NMGOODS         ; taken, deciding nothing (C1, 28.9: SCR's
+.g:                             ; engine stocks the goods, st_trstk)
+    push cx
+    call st_lcg
+    pop cx
+    loop .g
     mov byte [st_pool], 0         ; two weapons (the second at tier 2 and up),
     mov cl, 2                   ; two utilities (the second at 3 and up)
     call st_pick2
@@ -1022,7 +1016,7 @@ st_srec:
     mul dx
 .u1:
     mov [st_usf], ax
-    ret
+    jmp st_trstk                ; (28.14: docked, the trade goods)
 
 ; st_poi - BX = a POI of the system record -> BX its offset in STATE
 st_poi:

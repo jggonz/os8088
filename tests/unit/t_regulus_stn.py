@@ -65,6 +65,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 
 K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
+SCRSEG = 0x2000         # (28.14) SCR's image: the price engine STN far-calls (RRC_LSCR)
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
@@ -159,6 +160,11 @@ class Stn(object):
         for n, v in geo.items():
             struct.pack_into("<H", g, K[n], v)
         mu.mem_write(c + K["RRC_GEOM"], bytes(g))
+        scr = open(os88build.at("build/rrscr.bin"), "rb").read()    # (28.14) THE LINK
+        sb = struct.unpack_from("<H", scr, K["RRH_BSS"])[0]       # TO SCR: its image
+        mu.mem_write(SCRSEG << 4, scr + bytes(sb + 64))           # (the engine's rows)
+        jt = struct.unpack_from("<H", scr, K["RRH_VERBS"] + 2 * K["RRV_SCR_XJT"])[0]
+        mu.mem_write(c + K["RRC_LSCR"], struct.pack("<HHH", jt, SCRSEG, SCRSEG))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         self.svc = []
         mu.hook_add(UC_HOOK_INTR, self._svc)
@@ -733,7 +739,26 @@ def dock(s, sysb, spoi, node, home, svc, stands=None):
     s.poke(K["RRST_RUN"] + K["RRRN_GAL"] + 1, bytes([home]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_STN"], bytes([spoi]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], bytes([svc]))
-    return RS.with_link(RS.sys_station(sysb, spoi, node, home, stands), svc)
+    run = s.state(K["RRST_RUN"], K["RRRN_SIZE"])      # (28.14: HERE's trade)
+    return RS.with_link(RS.sys_station(sysb, spoi, node, home, stands, run=run), svc)
+
+
+TRADED = [0, 0]         # (28.5) buys and sales of a trade good, their records held
+
+
+def traded(s, st, it, delta, what):
+    """(28.5) a trade good bought (delta < 0) or sold: the guest's trade
+    records equal rrship.here_deal's; -> the host's record with the market
+    made again from them"""
+    if not st.get('trade') or it not in st['trade'] or not delta:
+        return st, True
+    run, sysb = st['_ctx']
+    wrun = RS.here_deal(run, sysb, st['poi'], it, delta)
+    g = s.state(K["RRST_RUN"] + K["RRRN_TRADE"], 64)
+    ok = check(g == RS.trade_tbl(wrun), "%s: the trade records after %+d %s: %s, rrship %s"
+               % (what, delta, RS.ITEMS[it]['name'], g.hex(), RS.trade_tbl(wrun).hex()))
+    TRADED[delta > 0] += 1
+    return RS.with_trade(st, wrun, sysb), ok
 
 
 def records(s, rnd):
@@ -757,7 +782,7 @@ def records(s, rnd):
                 s.near("st_srec")
                 n_ = s.b("st_stkn", 1)[0]
                 got = dict(svc=s.b("st_svc", 1)[0], lvl=struct.unpack("<H", s.b("st_lvl", 2))[0],
-                           stock=list(s.b("st_stk", min(n_, 16))),
+                           stock=list(s.b("st_stk", min(n_, RS.STOCK_N))),
                            name=s.b("st_sname", 10).split(b"\0")[0].decode("latin-1"),
                            units=list(struct.unpack("<5H", s.b("st_uhull", 10))),
                            jamt=s.b("st_jamt", 1)[0])
@@ -933,6 +958,10 @@ def station(s, c, form, svc=0, rnd=None):
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
                         "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
+            it0, n0 = v['hold'][i]
+            nleft = hh[i][1] if hh[i][0] == it0 else 0
+            st, tok = traded(s, st, it0, (n0 - nleft) if sold else 0, tag)
+            ok &= tok
             v = view(bytes(g))
     s.setb("st_foc", 0)
     s.sel(RS.M_LEAVE)
@@ -1208,6 +1237,8 @@ def market(s, c, form, rnd):
     q = 1                               # (19.18.15) THE QUANTITY, 1 on a new row
     ok &= page(0, "open")
     for _ in range(12):
+        if not st['stock']:
+            break
         f = rnd.randrange(len(st['stock']))
         while cur < f:
             s.key("down")
@@ -1224,7 +1255,12 @@ def market(s, c, form, rnd):
             ok &= page(cur, "%s to %d on row %d" % (kk, q, cur), q)
         s.key("enter")
         QTYS[1] += RS.market_entry(v, st, cur, q)[0] and RS.qty_clamp(q, RS.market_max(v, st, cur)) > 1
+        live_, it_ = RS.market_entry(v, st, cur, q)[0], st['stock'][cur]
+        qn = RS.qty_clamp(q, RS.market_max(v, st, cur)) if live_ else 0
         v = RS.market_take(v, st, cur, q)
+        st, tok = traded(s, st, it_, -qn, tag)
+        ok &= tok
+        cur = max(0, min(cur, len(st['stock']) - 1))
         g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gv = RS.run_view(bytes(g))
         wa = [tuple(e) for e in (v.get('arm') or [RS.ARM_EMPTY] * RS.ARMOURY_N)]
@@ -2080,6 +2116,8 @@ def main():
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
     print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves, %d cockpits" % (OUTFITS[0], BOUGHT[0], LEAVES[0], COCKPITS[0]))
+    check(TRADED[0] > 20 and TRADED[1] > 20, "28.5: %d buys and %d sales of a trade good, their "
+          "records held to rrship.here_deal" % tuple(TRADED))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
     print("t_regulus_stn: OUTFIT took %d SELL, %d REMOVE, %d FIT (%d bringing rounds), %d UPGRADE rows"
           % (KINDS.get(RS.O_SELL, 0), KINDS.get(RS.O_REMOVE, 0), KINDS.get(RS.O_FIT, 0),

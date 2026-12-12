@@ -362,8 +362,11 @@ st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
 st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
 st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
 st_qmax     equ st_qlft + 2
-st_g2k      equ st_qmax + 2     ; db x STN_NG2: the five goods more's KIND
-                                ;   here (19.18.16, st_g2s: 1 made, 2 wanted)
-st_dnote    equ st_g2k + STN_NG2 ; db (20.16.3) 1: the foot shows the
+st_trok     equ st_qmax + 2     ; db (28.14) 1: st_tr holds the docked
+                                ;   station's market (SCR's engine, tr_xmkt)
+st_trfp     equ st_trok + 1     ; dd the engine's row (st_trcall)
+st_tr       equ st_trfp + 4     ; STN_NTRG x 8: each trade good's role, stock
+                                ;   left, units it takes, net, ask, bid
+st_dnote    equ st_tr + STN_NTRG * 8 ; db (20.16.3) 1: the foot shows the
                                 ;   dock's NOTE (st_s_tlrn) until a key
 ST_BSS      equ st_dnote + 1 - rr_image_end ; (STN's bss)
