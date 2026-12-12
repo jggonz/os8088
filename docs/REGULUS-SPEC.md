@@ -31319,7 +31319,8 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 turn-and-fight and the park answers (26.2-26.4, 26.9). A2 BUILT
 (2026-12-12): the tier scale and the first rebalance (26.6, 26.10) - EARLY
 and END meet the acceptance table, MID's median does, MID's 90th and LATE
-do not (reported, 26.10). A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
+do not (reported, 26.10). The early tiers made playable after the owner's
+play report (2026-12-12): 26.11, `RR_SIMVER` 65, `RR_ABI` 170. A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31800,6 +31801,129 @@ flight is raider v gunship.t4. `rrsim --selfcheck` and `rrship
 the flights); `regulus-ttk` holds EARLY's and END's medians and 90ths and
 MID's median inside the table, with a red arm (the old formula fails
 EARLY).
+
+### 26.11 AS BUILT: the early tiers playable - the owner's report, the tier's damage, SETUP's TIER (`RR_SIMVER` 65, `RR_ABI` 170, 2026-12-12)
+
+**The report** (the owner, real play on that day's build): *a raider in
+the very first system takes my shields down on its first pass, my hull to a
+third on its second and kills me on its third, while my nonstop hits leave
+its shields down under a quarter.* And then: *the hyper-damage isn't new -
+the only reason I could win before is that once I started hitting them they
+never shot back again. Like all other ships, it can down my shields in a
+single pass, and then hull in two more passes. Meeting a PICKET always ends
+the run. The faster the ship, the more difficult it is to fight;* the heavy
+hulls (atlas, gunship) are the easy ones - they cannot leave your turn and
+their shots can be dodged - so 26.10's suggestion to cut THEIR hulls is
+withdrawn.
+
+**What it was** - not a guest/host divergence: the owner's recording
+(`FLIGHT02.RRC`, a QUICK SKIRMISH in REGULUS, stock WREN against a tier-0
+RAIDER, seed 14460, 2,421 ticks, lost) replays in `rrsim` through every
+checkpoint FLT wrote, and `fs_ait` / `fs_tscale` are the host's tables
+(`regulus-ait-exact`). It is the design: an enemy's mounts did 100-112% of
+their row's damage at tiers 0-2 (26.6's damage column, the old formula's),
+so a tier-0 raider's FLINT and SAKER (5 per 9 ticks, 16 per 32) put about
+45 points a second into a head-on pass, against a WREN's FLINT that does 1
+a hit past 1,024 hu. Wave A1 (26.3) only EXPOSED it: below its resolve a
+hit no longer sends the enemy to EVADE, so it keeps attacking. The ttk bot
+(26.5) never saw it - it sits on the enemy's tail, where the enemy's cone
+is not, and wins with its missiles; the human JOUSTS, every pass head-on,
+beam held, no missiles (the recording's eleven passes: the player losing
+73, 29, 13, then 13-25 hull points a pass; the raider about 10).
+
+**The rows** (data; FLT and the tick byte for byte as before):
+
+| tier | 0 | 1 | 2 | 3-7 |
+|---|---|---|---|---|
+| `TIER_SCALE` damage /64, RR_SIMVER 64 (the formula) | 64 | 68 | 72 | 64 + 4t |
+| **damage /64, RR_SIMVER 65** (`rrsim.TS_DMG`) | **26** (41%) | **32** (50%) | **40** (62%) | unchanged |
+| `AIT` `turnback`, RR_SIMVER 64 | 0 | 16 | 32 | unchanged |
+| **`turnback`, RR_SIMVER 65** | 0 | **0** | **0** | unchanged |
+
+The early damage cut is the hull row's own (40/50/62%), so an early enemy
+is a smaller ship in every column; at tier 0 a raider's FLINT does 2 (1 past
+1,024 hu) and its SAKER 6. Turning back is a tier-3-and-up behaviour (26.6's
+64 at tier 3 on). The fire cone (`aim_sh`) can only WIDEN the profile's
+(26.9: `min(fire_tol, aim_sh)`), so a narrower early cone would be code;
+not taken - the per-pass numbers below were met without it, and in a
+head-on pass the enemy is inside any cone anyway. Missiles at tiers 0-2:
+`msl_add` 0, as built.
+
+**Measured** - a human-like policy (full-speed passes at the bot's aim, the
+gun held whenever the enemy is inside twice the cone and range, no
+missiles, a 6-tick reaction: `HUMAN`, the probe beside the work), stock
+WREN, 12 seeds, the median of each side's SHIELD lost by the end of the
+enemy's first ATTACK run (RR_SIMVER 64 -> 65):
+
+| enemy | tier 0: you / it | tier 1 | tier 2 |
+|---|---|---|---|
+| RAIDER (profile 2) | 90% / 13% -> **31% / 13%** | 93 / 11 -> **38 / 11** | 95 / 9 -> **51 / 9** |
+| PICKET (profile 0) | 85 / 10 -> **22 / 10** | 85 / 8 -> **40 / 8** | 88 / 7 -> **44 / 7** |
+| PROWLER | 100 (+11% hull) / 12 -> **35 / 12** | 100 (+11) / 10 -> **51 / 10** | 100 (+14) / 8 -> **55 / 8** |
+| TALON | 82 / 11 -> **32 / 11** | 86 / 9 -> **41 / 9** | 91 / 7 -> **50 / 7** |
+| GUNSHIP (profile 1) | 66 / 7 -> **25 / 7** | 70 / 5 -> **32 / 5** | 74 / 4 -> **39 / 4** |
+
+By the third run the RAIDER is dead at every early tier (7 of 12 won,
+none lost; at 64 none won at tiers 1-2 and the WREN was at 43-46% shield);
+the PICKET has lost 49-75% of its shield to the WREN's 4-24%. The owner's
+recording with its inputs replayed OPEN LOOP on 65's enemy (its start
+state's mounts re-scaled; the raider flies the same path, its damage taken
+the same): the WREN ends its eleven passes with 35 shield and all 150 hull
+where it died at 64 - its first pass costs 27% of its shield, not 66%.
+A fast enemy is still the hard one (its first run takes the most); its
+danger is its agility now, not one pass.
+
+**`rrsim.py ttk`, EARLY, 12 seeds** (bot seconds and human at the
+provisional `HUMAN_K` 1.6; RR_SIMVER 64 -> 65): see the table below.
+
+| policy | median / 90th, bot s (64) | **(65)** | human s at 1.6 (64 -> 65) | won / lost % (64 -> 65) |
+|---|---|---|---|---|
+| ENGAGE | 37.4 / 66.7 | **37.0 / 59.5** | 60 / 107 -> **59 / 95** (target 45-75 / 110: MEETS) | 97 / 2 -> 97 / 0 |
+| PARK | 27.9 / 49.5 | **33.2 / 52.3** | 45 / 79 -> 53 / 84 | 54 / 37 -> 70 / 20 |
+| JOUST | 35.2 / 106.5 | **33.3 / 56.6** | 56 / 170 -> 53 / 91 | 99 / 0 -> 99 / 0 |
+| PASSIVE | 444.9 (cap) | 444.9 (cap) | TTD >= 2x holds | lost 45 -> 24 |
+
+The bot's times barely move (it kills from the tail, where the enemy does
+not shoot); what moves is what the enemy does to the player - PARK's and
+PASSIVE's LOST shares - and JOUST's 90th (a head-on pass no longer drags
+on while the player's shield is down). MID, LATE and END fly tiers 3-7 and
+are unchanged (26.10's table).
+
+**`HUMAN_K`**: the hook (26.5's `ttk --human`) now replays a SETUP
+skirmish IN A SYSTEM (18.26.5's QUICK SKIRMISH, a system record in the
+file: under NAV's tick, `rrnav._with_nav`) and reads F9's upper-case
+`.RRC`. The owner's one recording gives **1.95** (human 65.0 s to its
+DEATH, the bot from the same start 33.3 s to a win) - one fight, and a
+lost one, is not a time-to-kill fit, so `HUMAN_K` stays 1.6 and
+`HUMAN_K_FITTED` False. (At 1.95 EARLY's ENGAGE median reads 72 human
+seconds, still inside 45-75.)
+
+**SETUP's TIER** (the owner's testing request): on the ENEMY row **T**
+steps its tier 0..7 (round; 0 at every SETUP entry, `sh_tier` beside
+`sh_liv`), and while that row is selected the hint line reads `TIER n
+|T| TIER |L| LIVERY |ENTER| FLY`. It is the hint, not a fourth row,
+because the 200-line layout has no line to give (rows 139, 148, 157, the
+bars 166-189, the hint 191). Enter writes it into **`RRSN_AREA` bits 5-7**
+(`RRSNA_TSH` 5; the area is bits 0-4, `fl_setup` masks it), FLT puts it in
+the skirmish's spawn record (byte 3 bits 5-7, the livery's faction OR'd
+over it) and `fl_tier` applies the row as for any spawn. The START STATE
+carries the spawned enemy, so a recording replays its tier with no head
+change; the host's skirmish is `new_system(..., enemy='picket.t2')`.
+`RR_ABI` 170 (the scenario byte's meaning); FLT +12 bytes, SHL +87 (24,656 -> 24,668; 35,534 -> 35,621),
+no slot moved (W1 25 KB idle 416, M1 48 KB idle 568; the launch claim 454
+KB of 454, unchanged).
+
+**Versions, recordings, rows.** `RR_SIMVER` 65; every
+`tests/regulus/*.rrc` re-made; two moved so their red arms still bite: the
+MANTLE recording is `wren.x.x.mnt-gunship.t4-s2` (at tier 0 the WREN's
+shields never fall low enough to press it), and `rrship.breach_flight`'s
+enemy flies at tier 2 (`breach-wren-gunship-s1`: tier 0 never breaches the
+passive WREN now). `regulus-ttk` unchanged
+(EARLY still meets; the old-formula red arm still fails EARLY);
+`regulus-skirmish-after-run` (`tests/regulusskirmrun.py`) presses T twice
+on the ENEMY row and holds `sh_tier`, the hint's digit, the scenario's
+bits and the enemy's `etier` and hull ('kite' v 'picket.t2'). `rrship
+--selfcheck` holds every tier's damage to the row (tier 0 scales now).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

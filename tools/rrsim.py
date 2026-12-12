@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 64          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 65          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -602,6 +602,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    EVT_SALVAGE's SALV_LOCAL | WORK_SKIM | units -
                         #    work() puts the units in the SUB tank (FLT's
                         #    fl_slink: FWORK_SKIM)
+                        # 65: THE EARLY TIERS PLAYABLE (REGULUS-SPEC 26.11,
+                        #    the owner's play report): TIER_SCALE's damage
+                        #    /64 at tiers 0-2 is 26/32/40 (was 64/68/72),
+                        #    AIT's turnback at tiers 1-2 is 0 (was 16/32)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1425,7 +1429,13 @@ SPAWN_FMASK = (1 << SPAWN_TSH) - 1
 TS_FIELDS = ('hull', 'shield', 'dmg', 'armour')
 TIER_SCALE_FORMULA = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
 TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
-TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, 64 + 4 * t, 8 * t)
+# RR_SIMVER 65 (26.11, the owner's play report and his recording: a tier-0
+# raider stripped a stock WREN's shields in its first pass while losing
+# under a quarter of its own, and killed it in eleven): the damage scale /64
+# at tiers 0-2 is 26/32/40 - 41/50/62%, the hull row's own cut - not the
+# formula's 64/68/72. Tiers 3-7 keep the formula's 64 + 4 tier.
+TS_DMG = (26, 32, 40) + tuple(64 + 4 * t for t in range(3, TIER_MAX + 1))
+TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
               for t, p in enumerate(TS_HULL_PCT)]
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
@@ -1696,8 +1706,8 @@ AIT_FIELDS = ('resolve', 'commit_t', 'turnback', 'park_t', 'park_mode', 'aim_sh'
 PM_NONE, PM_BORESIGHT, PM_STRAFE, PM_STANDOFF = 0, 1, 2, 3
 AIT = [   # resolve commit turnback park_t mode aim_sh lead msl_add
     (24, 4, 0, 0, PM_NONE, 2, 0, 0),
-    (32, 6, 16, 0, PM_NONE, 2, 0, 0),
-    (40, 8, 32, 36, PM_BORESIGHT, 2, 0, 0),
+    (32, 6, 0, 0, PM_NONE, 2, 0, 0),             # (RR_SIMVER 65: turnback 0
+    (40, 8, 0, 36, PM_BORESIGHT, 2, 0, 0),       #  at tiers 1-2, was 16/32)
     (56, 10, 64, 30, PM_BORESIGHT, 2, 0, 8),
     (72, 12, 96, 24, PM_STRAFE, 2, 1, 8),
     (96, 14, 128, 18, PM_STRAFE, 1, 1, 16),
@@ -7713,31 +7723,56 @@ def ttk_human(paths, seeds=None):
     """THE HUMAN_K HOOK (26.5): each Skirmish .RRC (an F9 recording of a
     person's fight) replayed - its fight's ticks to a result - and the bot
     (ENGAGE) flown from the same start state and seed. -> [(name, human s,
-    bot s)]; HUMAN_K is the median of human / bot. A SYSTEM flight's file
-    (a system record) is skipped: record the calibration in SETUP's Skirmish."""
+    bot s, human result, bot result)]; HUMAN_K is the median of human / bot.
+    A SETUP skirmish IN A SYSTEM (18.26.5: what QUICK SKIRMISH flies since
+    RR_SIMVER 60, a system record in the file) is replayed and flown under
+    NAV's tick (rrnav.play_system, rrgal.parse_record; RR_SIMVER 65, 26.11);
+    a run's flight (no SF_SKIRM) is skipped."""
+    import rrnav as N
+    import rrsim
+    if rrsim is not sys.modules[__name__]:      # (run as a script: NAV's tick
+        return rrsim.ttk_human(paths, seeds)    # hooks the imported module)
     rows = []
     for p in paths:
         data = open(p, 'rb').read()
         h = parse_rrc(data)
+        sy = None
         if h['sysrec']:
-            print('ttk --human: %s skipped (a SYSTEM flight: fly the calibration as a Skirmish)'
-                  % os.path.basename(p))
-            continue
+            st0 = unpack_start(h['start'])
+            if not st0.flags & SF_SKIRM:
+                print('ttk --human: %s skipped (a run\'s flight, not a SETUP skirmish)'
+                      % os.path.basename(p))
+                continue
+            rec = bytes(h['sysrec'])
+            if rec == N.system_bytes(N.KESTREL):
+                sy = N.KESTREL
+            else:
+                import rrgal
+                sy = rrgal.parse_record(rec)
         seen = []
-        ok, msg, st = play(data, trace=lambda s, v: seen.append(s.result))
+        tr = lambda s, v: seen.append(s.result)
+        if sy is None:
+            ok, msg, st = play(data, trace=tr)
+        else:
+            ok, msg, st = N._with_nav(sy, play, data, trace=tr)
         if not ok:
             print('ttk --human: %s does not replay: %s' % (os.path.basename(p), msg))
             continue
         ht = next((i + 1 for i, r in enumerate(seen) if r), len(seen))
-        st = unpack_start(h['start'])
-        bot = Bot(1)
-        n = 0
-        while n < TTK_CAP and not st.result:
-            for eid, d in bot_utils(st):
-                apply_event(st, eid, d)
-            tick(st, bot(st) | (IN_BURN if bot_burn(st) else 0))
-            n += 1
-        rows.append((os.path.basename(p), ht / 36.41, n / 36.41))
+        hres = next((r for r in seen if r), RES_NONE)
+
+        def fly():
+            st = unpack_start(h['start'])
+            bot = Bot(1)
+            n = 0
+            while n < TTK_CAP and not st.result:
+                for eid, d in bot_utils(st):
+                    apply_event(st, eid, d)
+                tick(st, bot(st) | (IN_BURN if bot_burn(st) else 0))
+                n += 1
+            return n, st.result
+        n, bres = fly() if sy is None else N._with_nav(sy, fly)
+        rows.append((os.path.basename(p), ht / 36.41, n / 36.41, hres, bres))
     return rows
 
 
@@ -7745,12 +7780,14 @@ def ttk_main(a):
     global HUMAN_K
     if a.human:
         import glob
-        paths = sorted(glob.glob(os.path.join(a.human, '*.rrc')))
+        paths = sorted(set(glob.glob(os.path.join(a.human, '*.rrc'))
+                           + glob.glob(os.path.join(a.human, '*.RRC'))))  # (F9 writes upper case)
         rows = ttk_human(paths)
-        for nm, hs, bs in rows:
-            print('%-32s human %6.1f s  bot %6.1f s  ratio %.2f' % (nm, hs, bs, hs / max(bs, 0.1)))
+        for nm, hs, bs, hr, br in rows:
+            print('%-32s human %6.1f s (%s)  bot %6.1f s (%s)  ratio %.2f' % (
+                nm, hs, RES_NAMES[hr], bs, RES_NAMES[br], hs / max(bs, 0.1)))
         if rows:
-            k = _pct([hs / max(bs, 0.1) for _n, hs, bs in rows], 0.5)
+            k = _pct([hs / max(bs, 0.1) for _n, hs, bs, _h, _b in rows], 0.5)
             print('HUMAN_K fitted: %.2f over %d recordings (today %.2f%s)' % (
                 k, len(rows), HUMAN_K, '' if HUMAN_K_FITTED else ', PROVISIONAL'))
         else:
