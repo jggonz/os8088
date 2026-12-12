@@ -7924,6 +7924,32 @@ the old formula), `regulus-ait-exact` (FLT's `fs_tscale` and a red arm),
 the recordings re-made and three re-seeded.
 
 
+## The home's fuel is a flight away (REGULUS-SPEC 27.6.1, 2026-12-12)
+
+The owner, playing: *"every starting station has sold jump fuel, which
+means it's just a credit drain on starting credits."* The guarantee
+(G-F1) put the home's two units at the very station a NEW RUN docks at,
+so the first thing every run did was spend 180 CR without moving.
+
+Three ways to keep the guarantee and move the fuel were on the table: a
+second home station, a guaranteed FUEL CACHE, a home mission. The cache
+looked natural (it already exists, `NF_JCACHE`) but is QUIET - hidden
+until its anchor planet is visited - and can fail to find a place; a
+mission is content a galaxy's roll may not load. A station is always
+placed and always on the map. The deciding measurement: **every home
+system of all 65,535 galaxy seeds has two or three stations**, never one.
+So the start station now sells none and every other home station always
+stocks `jhome`. The guaranteed amount at the home did not change, so the
+repair, the node flags, the lane costs and the system record are byte for
+byte what they were - no `GALVER`, no `GENVER`, no recording moved
+(`t_regulus_sim` passes unchanged). The guest's cost: STN +13 bytes, NAV a
+reordered `fu_stock`.
+
+Measured over galaxies 1-5,000: the nearest selling station is 5.5
+subspace units from the start on average (10,234 su; worst 10, a KITE's
+tank 30). RESERVE CAN went from 1 unit to 3, because at 1 it skipped the
+flight only where the home's cheapest lane costs 1 (84.6%).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

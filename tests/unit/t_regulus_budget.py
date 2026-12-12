@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59252, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59265, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -637,7 +637,10 @@ STN_BYTES = (59252, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "offers nothing while it is RRRN_JUMPS + 1; WHERE EACH OFFER GOES (24.9.2) "
              "+127 - st_ttok's {D1}..{D3}; THE AUDIT TRAIL (24.4.5) +23 - no MISSION SITE "
              "on a full HERE; NO MISSIONS AT A SURFACE MARKET (24.9.3) +7; TWO MISSIONS, "
-             "TWO TARGETS (24.4.4.1) +89 - ms_tkn and ms_res's avoiding tiers - 59,248. TO REGULUS: +20% CROWNS (stn_gdesc) +4 - 59,252")
+             "TWO TARGETS (24.4.4.1) +89 - ms_tkn and ms_res's avoiding tiers - 59,248. TO REGULUS: +20% CROWNS (stn_gdesc) +4 - 59,252. THE HOME'S FUEL A FLIGHT AWAY "
+             "(REGULUS-SPEC 27.6.1, the owner's, 2026-12-12, no ABI change): +13 image - st_srec's "
+             "st_shome bit 1 the home node for any station (not a gate's talk), the start station "
+             "everything but jump fuel, the home's others always STN_JHOME; slot M4's KB unchanged - 59,265")
 
 
 def shl_map(src, rrgen):
