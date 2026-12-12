@@ -644,8 +644,8 @@ def seg_use(k, art, props, gen=None):
     out = {"STATE": (max(run, fl or 0), st),
            "SCENE": (k["RR_SCENE_USED"], "the packet, the instruments, the "
                      "panel, the lane's record (RRSL, the last region)"),
-           "COMPOSE": (k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4,
-                       "the dirty lists and the 1bpp/2bpp frame (8.2)")}
+           "COMPOSE": (k["RR_COMP_PIX"] + max(k["RRD_FRAME1"], k["RRD_FRAME2"]),
+                       "the dirty lists and the 1bpp/2bpp frame (8.2, 8.2.1)")}
     out["TABLES"] = (k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"],
                      "the ART %d, then %d free, then the glyphs %d at %d "
                      "(13.4)" % (art or 0, k["RR_GLYPH_OFF"] - (art or 0),
