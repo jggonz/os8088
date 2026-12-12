@@ -1973,14 +1973,16 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
     # - and a fresh segment begun AFTER the entry starts in the lane, so its
     # ring has no EVT_LANE: the entry is in its start state (18.25.4)
     m0 = raw[K["RRST_RSTART"] + S.RRST_NAV + S.nvb()["MODE"]]
-    rok = (bytes([0, 0x80 | ln, want]) in evs or (t01 == t00 and full0)
-           or (t01 != t00 and m0 == N.NM_LANE))
-    check(nv.lane == want and nv.llen == ln and nv.mode == N.NM_LANE
+    lc = G.cost_ab(g, at, want)     # (RR_SIMVER 66, 27.3.1) the lane's jump fuel:
+    rok = (bytes([0, 0x80 | ln, want | lc << 5]) in evs     # the node byte's bits 5-6
+           or (t01 == t00 and full0) or (t01 != t00 and m0 == N.NM_LANE))
+    check(nv.lane == want and nv.llen == ln and nv.lcost == lc and nv.mode == N.NM_LANE
           and rok and scr_link(m, p) == 0,
-          "%s: %s: through %s's ring: NAV mode %d, lane %d llen %d, the ring's new records "
-          "%r, the link %d (want NM_LANE to its own node %d, llen %d, a record (0, 80h | %d, "
-          "%d), the link taken)" % (tag, what, sy["pois"][gi]["name"], nv.mode, nv.lane,
-                                     nv.llen, evs, scr_link(m, p), want, ln, ln, want))
+          "%s: %s: through %s's ring: NAV mode %d, lane %d llen %d lcost %d, the ring's new records "
+          "%r, the link %d (want NM_LANE to its own node %d, llen %d, lcost %d, a record (0, 80h | %d, "
+          "%d | %d << 5), the link taken)" % (tag, what, sy["pois"][gi]["name"], nv.mode, nv.lane,
+                                               nv.llen, nv.lcost, evs, scr_link(m, p), want, ln, lc,
+                                               ln, want, lc))
     RF.shot(m, tag, "g-%s-lane" % what)
     p.wait(lambda d: d["mode"] == SYSM, "the arrival", 40.0)
     comms_quiet(m, p, tag, "%s: the lane's arrival" % what)
