@@ -1881,12 +1881,16 @@ nv_t_area:
     mov al, [si + 12]
     cmp al, SF_IALAND           ; (28.12.5, C1) LAND: in a run only at a
     jne .ol                     ; SETTLED planet, and not while an
-    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN   ; encounter's ship holds
-    jz .ol                      ; there (rrnav.offer_text)
-    cmp word [RRST_RUN + RRRN_MAGIC], 'RN'
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN   ; encounter has the place
+    jz .ol                      ; - armed for it, its talk pending or its ship
+    cmp word [RRST_RUN + RRRN_MAGIC], 'RN'          ; holding (rrnav.offer_text)
     jne .ol
-    cmp byte [NE_STATE], NES_SHIP
+    cmp byte [NE_STATE], NES_NONE
+    je .ls
+    mov ah, [NE_POI]
+    cmp ah, [NV + NVB_HERE]
     je .ox
+.ls:
     push es
     push ds
     pop es

@@ -50,7 +50,8 @@ nv_s_gsits: db 'SITES  ', 0         ; (22.14) line 3: the KNOWN sites, in words
 nv_s_gnone: db 'NONE KNOWN', 0
 nv_s_gffor: db '  JUMP FUEL ', 0     ; (27.4) the top line: the tank in units
 nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
-nv_s_gfw:   db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
+nv_s_gfw:   db 'LAWLESS', 0, 'LAX', 0, 'POLICED', 0, 'STRICT', 0 ; (28.11.11) LAW's
+            db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
             db -2,-2, 2,-2, -2,2, 2,2, -1,-1, 1,-1, -1,1, 1,1, 80h
 nv_g_pls:   db -1,0, 0,0, 1,0, 0,-1, 0,1, 80h
@@ -1564,6 +1565,12 @@ nv_ginfo:
     rep stosb
     mov [nv_gsv + 10], al
 .t:
+    mov es, [rr_ctx + RRC_STATE] ; (28.11.11) THE LAW's word: rrship.law_level
+    mov al, [nv_gsel]           ; off the node's record (the engine's)
+    call tr_nrec
+    call tr_nlaw
+    add cl, NV_GWORD
+    mov [nv_gsv + 11], cl
     call nv_gfact               ; (21.14) HERE or VISITED: what is there
     call nv_gl0
     cmp byte [nv_gpage], 0      ; (21.15.6) the INTEL page: its three lines
@@ -1589,10 +1596,10 @@ nv_ginfo:
     mov bl, al
     xor bh, bh
     mov al, [nv_gsv + bx - 1]
-    cmp al, NV_GFACT            ; (21.14) a FACT: its word, a value, and the
-    jb .tv                      ; template's '%' after it skipped
+    cmp al, NV_GWORD            ; (21.14) a FACT (28.11.11: or the LAW): its
+    jb .tv                      ; word, and the template's '%' after it skipped
     push si
-    sub al, NV_GFACT
+    sub al, NV_GWORD
     mov si, nv_s_gfw
     call nv_gnth
     call nv_gcatv
@@ -1736,15 +1743,19 @@ nv_ginfo:
     cmp byte [in_mkt], 0
     je .ipw
     call nv_gl0
-    mov si, nv_s_gpays          ; PAYS   g p  g p (the bids)
-    call nv_scat
+    mov si, nv_s_gpays          ; PAYS   g p  g p (the bids; 28.7: its
+    call nv_scat                ; DEMANDS first)
+    mov ax, [tr_dem]
+    mov [in_first], ax
     mov si, in_bid
     mov al, 1
     call .ipg
     mov ax, (NVC_VAL << 8) | 1
     call nv_gln
-    mov si, nv_s_gsell          ; SELLS  g p  g p (the asks)
-    call nv_scat
+    mov si, nv_s_gsell          ; SELLS  g p  g p (the asks; 28.7: its
+    call nv_scat                ; PRODUCES first)
+    mov ax, [tr_prod]
+    mov [in_first], ax
     mov si, in_ask
     xor al, al
     call .ipg
@@ -1844,7 +1855,7 @@ nv_ginfo:
     je .ipx
     push si
     push ax
-    mov si, in_gnames
+    mov si, tr_gnames
     call nv_gnth
     call nv_gcatv
     mov byte [di], ' '

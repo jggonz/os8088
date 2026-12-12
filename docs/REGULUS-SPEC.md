@@ -8576,7 +8576,8 @@ F, B held; U, V the utilities), and no typed key of `SYSTEM` (S, C, M, G, I,
 H, P, Esc, F10); SHL's R (a seed's roll) is a SETUP page's, where no flight
 runs. What R does, in order:
 
-1. Outside a run: `NO HOLD` (`RF_NOHOLD`). While the link holds a request
+1. Outside a run: nothing - no note, no tone (17.6.1: `NO HOLD`, `RF_NOHOLD`
+   9, retired 2026-12-12). While the link holds a request
    FLT's tick has not taken (`RRSL_POD`, `PICK`, `PSTAT`, `SALV`): nothing -
    the press is lost, as a frame's work is a tick behind (rare: a pick-up
    on the same frame).
@@ -10534,7 +10535,8 @@ is longer than 310 ms keyed:
 | the drive jammed (`DRIVE JAMMED`) | `jammed`, 5 | the klaxon patch, 175/165 Hz warbled twice | 147/110 Hz twice | 247 ms | `RRCUE_JAMMED` |
 | the drive still charging (`DRIVE CHARGING`) | `charge`, 5 | 988/2, a gap, 988/3: two short pips | the same | 192 ms | `RRCUE_CHARGE` |
 | the jump asked for where you are (`ALREADY THERE`) | `there`, 5 | 494/3, 659/6: a rising fourth, the answer to `nodest`'s | 494/3, a gap, 659/5 | 247 ms | `RRCUE_THERE` |
-| any other refusal (offline, no credit, no reply) | `refuse`, 5 | 220/8, the tone NAV played itself until now | 220/8 | 220 ms | `RRCUE_OFFLINE`, `_NOCRED`, `_NOREPLY` |
+| any other refusal (offline, no reply) | `refuse`, 5 | 220/8, the tone NAV played itself until now | 220/8 | 220 ms | `RRCUE_OFFLINE`, `_NOREPLY` (`_NOCRED` until `RR_ABI` 173) |
+| a gas giant skimmed (`FUEL SKIMMED`, 27.12; 17.6.1) | `skim`, 5 | 659/2, 784/2, 988/3: E5 G5 B5 climbing on the held key | the same | 192 ms | `RRCUE_SKIM` (`RR_ABI` 173) |
 | the drive spooling (`J` with a destination) | `spool`, 4 | the drive patch, E3 B3 E4 B4 E5 rising | the same notes | 302 ms | SND: NAV's mode `AREA` -> `SPOOL` |
 | the spool given up (`J` again; or jammed, whose cue then replaces it) | `spooldn`, 4 | the same falling | the same | 302 ms | SND: `SPOOL` -> `AREA` |
 | the departure | `jump`, 7 (the effect a Skirmish's enemy jumps out with) | - (the `jump` SONG is the departure on the chip) | its slide, 200 to 2,400 Hz in 10 calls | 275 ms | SND: `SPOOL` -> `JUMP`, on the speaker only |
@@ -12870,6 +12872,41 @@ selected), `DRIVE JAMMED` (an enemy inside `ESCAPE_HU`, or a hit on you in
 the last `JAM_T` ticks), `DRIVE CHARGING` (`CHARGE_T` ticks after any
 drop-out), `ALREADY THERE`, `NAV OFFLINE`.
 
+#### 17.6.1 The note slots: four RETIRED, one reused, three FREE (`RR_ABI` 173, the owner's decision of 2026-12-12)
+
+The message line's notes are `rrnav.RF_TEXT`, a refusal's or an event's
+number its key: 32 slots (under `INTERCEPTED`'s key 0020h), 19 cells each
+(`RF_TEXT_MAX`); numbers 1..7 are also SND's cues (`RRCUE_*`, 14.3) and so
+carry a tone, the rest none. **Four notes are RETIRED and say NOTHING** -
+no note, no tone, the key simply does nothing - because each fired only in a
+Skirmish or after a bug, where the message confused more than silence (the
+owner, 2026-12-12):
+
+| # | was | when | now |
+|---|---|---|---|
+| 6 | `NO CREDITS YET` | the panel's unbuilt `PAY` choice (`nv_kpanel`) | silence; **the slot is `FUEL SKIMMED`** (below) |
+| 8 | `NO GALAXY CHART` | G out of a run (`nv_ksys`, 18.19) | silence; slot FREE |
+| 9 | `NO HOLD` | I out of a run (`nv_kinv`, 19.12), and R, the salvage key, out of a run (`nv_ksalv`, 12.10.10) | silence; slot FREE |
+| 14 | `HELP IN A RUN ONLY` | H out of a run (`nv_khelp`, 19.12) | silence; slot FREE |
+
+**`FUEL SKIMMED` (`RF_SKIM` 6, `RRCUE_SKIM`)** is a gas giant's skim pass
+(27.12; SCR's `nv_kskim`), which until `RR_ABI` 173 borrowed the fuel
+pod's `FUEL RECOVERED` (`RF_PFUEL` 29) because the table was full. Being a
+cue number it has a TONE: `sfx skim` (`sfx.rrs`; `sn_cuefx`'s sixth), E5 G5
+B5 climbing on the `beep` patch, 7 periods (192 ms), priority 5 like the
+refusals - the tank filling, in the system's key. A full tank is still
+`SUB TANK FULL` and a giant skimmed dry `NOTHING TO TAKE`, neither with a
+tone.
+
+**Slots 8, 9 and 14 are FREE**: `''` in `RF_TEXT` (one `db 0` each in
+`nv_rftext`), `rrnav.RF_FREE`, nothing in NAV or SCR raises them, and a new
+note takes one before the table grows. `TANK LOW: FUEL HERE` (27.13's
+proposal) is DROPPED, not deferred: the owner did not take its meaning.
+Checked by `t_regulus_salv` (R out of a run leaves no note; a skim pass is
+`FUEL SKIMMED` - red arm: the pass's note set back to `RF_PFUEL` parts),
+`regulussong` (cue 6 is `SFX_SKIM`; the tone is keyed under 310 ms) and
+`regulusgen` (G in SETUP's SYS flight: mode SYSTEM, no new note).
+
 ### 17.7 State: the NAV block, the run, and what `RR_SIMVER` 8 changes
 
 **The NAV block** is NAV's simulation state: `RRNV_MAX` 128 bytes at
@@ -14558,7 +14595,7 @@ the recording (17.14). **Built in Wave N6** as far as the panel goes: the
 options are drawn as a list, Up and Down move the choice, Enter takes it,
 `RRSP_ANSWER` is written and the OUTCOME byte acted on by NAV's FRAME -
 `CLOSE` 0 (the panel down), `DOCK` 1 (the dock screen, 17.10), `PAY` 2 (not
-built: `NO CREDITS YET` on the message line). No outcome changes the run
+built: nothing - `NO CREDITS YET` until `RR_ABI` 173, retired, 17.6.1). No outcome changes the run
 yet, so none is an event; the first that does owes 17.14 its event.
 
 **The panel record** (`RRSP`, 1024 of SCENE): the OPEN entry and how to
@@ -17627,14 +17664,15 @@ is mode `MAP` with SCR's bss byte `nv_gal` 1 (the system map is `nv_gal`
 
 **A run's flight** is one whose `RRSN_FLAGS` has `RRSNF_RUN` and whose
 block has 'RN': only then is there a galaxy. Elsewhere (KESTREL, SETUP's
-`SYS`, a Skirmish) G answers `NO GALAXY CHART` on the message line, the map
+`SYS`, a Skirmish) G does nothing (`NO GALAXY CHART` until `RR_ABI` 173:
+retired, 17.6.1), the map
 says nothing of a galaxy, and a gate is 17.10's placeholder as before.
 
 **The keys (amends 17.5).**
 
 | key | where | does |
 |---|---|---|
-| **G** | SYSTEM, out of contact, in a run | the galaxy map (LOOKING form); in contact `NAV OFFLINE`; not in a run `NO GALAXY CHART` |
+| **G** | SYSTEM, out of contact, in a run | the galaxy map (LOOKING form); in contact `NAV OFFLINE`; not in a run nothing (17.6.1) |
 | G, Esc | the galaxy map (looking) | back to SYSTEM |
 | M | the galaxy map (looking) | the system map (switches; M there closes it) |
 | G | the system map, in a run | the galaxy map (switches) |
@@ -17715,8 +17753,8 @@ NAV's FRAME, so a note NAV said on that frame was gone before it was seen
   (none when the ring is full), which SHL's F9 writes as (0, 3, 1, node)
   and `rrsim.apply_event` applies by setting the block's `lane` - so a
   recording replays the choice;
-- the message line's `LANE NOT YET OPEN` (`RF_LANE` 9; `RF_NOCHART` 8 is
-  `NO GALAXY CHART`). **That note is G5's stand-in for the lane**: the ship
+- the message line's `LANE NOT YET OPEN` (`RF_LANE` 9; `RF_NOCHART` 8 was
+  `NO GALAXY CHART`, retired: 17.6.1). **That note is G5's stand-in for the lane**: the ship
   stays where it is.
 
 **As G6 merged** (18.20): the take is the lane's (`nv_lpre` in
@@ -17784,7 +17822,8 @@ held, L poked 225 m ahead: the offer's Enter opens the choosing form at
 `gmap_start`; arrows; Esc stays (no lane); W and L poked onto the ring's
 way through, A held: the aperture opens it again; Enter: `lane`, the
 ring's record (0, 3, node), the link taken, `LANE NOT YET OPEN` still said
-2 s on; SETUP's `SYS` 1234: G is `NO GALAXY CHART`. Red: GO's node + 2.
+2 s on; SETUP's `SYS` 1234: G says nothing (17.6.1; `NO GALAXY CHART`
+until `RR_ABI` 173). Red: GO's node + 2.
 *From G6* Enter flies the lane: the row checks NM_LANE, `lane` and `llen`,
 the record (0, 80h | llen, node), the arrival's RUN block (node, from,
 JUMPS 1, both visited bits) and that G then opens the map on the new node
@@ -21822,7 +21861,7 @@ the demo played to its end on CGA reports `600Dh`, its final CRC agreed.
 | Left, Right | the front screen, a live slot | CONTINUE / ABANDON RUN | - |
 | P | `FLIGHT`, `SYSTEM`, `JUMP`, `LANE` | routing BAL -> SHD -> WPN (typed; `EVT_ROUTE`) | in no `rr_keys` entry, no typed key anywhere |
 | I | `SYSTEM`, a run, out of contact | the inventory | free; in contact or a Skirmish it says why not |
-| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14) | free |
+| H | `SYSTEM` in a run, out of contact (in contact too in debug mode); the hold; the station | the tutorial pages (19.13.1); outside a run nothing (17.6.1) | free |
 | T | the station's menu | the pilot's backstory talk again (19.13.1) | free |
 | arrows, Enter, E, Y | `HOLD` | cursor, mark, eject, confirm | E is ROLL and Enter bit 14 (held), but `HOLD` ticks nothing (17.5's rule); a screen entered by a held key does not leave by its repeat |
 | Tab | `HOLD`, `STATION` | the next tab (19.14) | Tab is NAV's in flight; these rows tick nothing |
@@ -22186,8 +22225,8 @@ block at `RRST_DSTAT` and `RRSL_PSTAT` 1 after every eject and sale
 `speed_max`, `rev_max` and `turn_rate` loaded; a fitted part's other
 effects are the join's `rrderive.inc`). **I** is SCR's (`rrscri.inc`, one
 line in `nv_ksys`): in a run and out of contact mode HOLD; in contact `NOT
-IN CONTACT`, outside a run `NO HOLD` (NAV's refusals `RF_CONTACT` 10,
-`RF_NOHOLD` 9, `rrnav.py`; no tone: past `RRCUE_N`).
+IN CONTACT` (NAV's refusal `RF_CONTACT` 10, `rrnav.py`; no tone: past
+`RRCUE_N`), outside a run nothing (`NO HOLD`, 9, retired: 17.6.1).
 
 **H4's staging of the RUN block v3** (`rrabi.inc`, until Wave H1): the v2
 block has no v3 ship record, credits or hold, so STN reads those at their
@@ -22298,7 +22337,7 @@ of contact (in contact `NOT IN CONTACT`, but anywhere in debug mode),
 STATE's **`RRST_PGREQ`** 1 and mode HOLD - in STATE, not the link, because
 a mode whose module is not in its slot is a door and the link did not
 outlive one (SCR's INIT cleared it; since `RR_ABI` 78 it keeps it under
-`RRDF_RESUME`, 7.4, and the request stays in STATE all the same); outside a run `HELP IN A RUN ONLY` (`RF_NOHELP` 14): a Skirmish's STN
+`RRDF_RESUME`, 7.4, and the request stays in STATE all the same); outside a run nothing (`HELP IN A RUN ONLY`, `RF_NOHELP` 14, until `RR_ABI` 173: 17.6.1): a Skirmish's STN
 would be loaded at a door, and the cockpit is lost under a HOLD entered
 that way (the composer shares M4: 7.4) - the same is true of the mailbox's
 HOLD in a Skirmish, which no key reaches.
@@ -31111,7 +31150,7 @@ keepsake, and `ifcargo` no longer counts them.
 LOG page in a run: from flight (mode MAP with `nv_gal` 2, through
 `RRSV_MODEREQ` as M and G), from the system map and from the galaxy map.
 `Esc` (or `L` again) goes back where it came from (`nv_lback`: flight, the
-system map, the galaxy map). No run: NO GALAXY CHART, as G.
+system map, the galaxy map). No run: nothing, as G (17.6.1).
 
 **The page** is the 8 x 8 text grid on every adapter (40 x 25 on CGA, EGA
 and VGA, 90 x 43 on Hercules - the same rows, the wider card's columns
@@ -32684,7 +32723,7 @@ duty with fewer bits, or a higher turning speed (`slow`).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
-**27.3.1 (2026-12-12, `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 173): a lane's
+**27.3.1 (2026-12-12, `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 175): a lane's
 cost is now a DRAW weighted by its depth and route, not its length.**
 
 **Status: BUILT (2026-12-12): B0 (the host model), B1 (the guest: NAV,
@@ -32790,7 +32829,7 @@ cheapest lane out costs 1 in 51% of galaxies, 2 in 44%, 3 in 5%.
 - **Charged** where it is today (`nv_t_lane0`: `jfuel -= lane_cost(llen)`,
   refused `NO JUMP FUEL` short of it).
 
-### 27.3.1 A LANE'S COST BY DEPTH (BUILT 2026-12-12; the owner's decision of 2026-12-12; `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 173; normative `rrgal.lane_costs`, `hop_tree`, `lane_odds`, `lane_draw`, `lcost_bytes`, `route_tradeoff`)
+### 27.3.1 A LANE'S COST BY DEPTH (BUILT 2026-12-12; the owner's decision of 2026-12-12; `GALVER` 5, `RR_SIMVER` 66, `RR_ABI` 175; normative `rrgal.lane_costs`, `hop_tree`, `lane_odds`, `lane_draw`, `lcost_bytes`, `route_tradeoff`)
 
 **Supersedes 27.3's rule** (a lane's cost was its length band: `LCOST_L1`
 28 / `LCOST_L2` 41 -> 1 / 2 / 3, 29% / 49% / 22% of lanes at every depth).
@@ -33209,7 +33248,8 @@ decision's planets.
   the ship - the same thing, its flag `SALV_SKIM`). The note **`FUEL
   SKIMMED`** (a new `RF_` code, 13 cells) - *as built (27.13): `FUEL
   RECOVERED`, `RF_TEXT` being full, and no `RRSL_SKIM`: the units ride in
-  `RRSL_SALV`'s byte.*
+  `RRSL_SALV`'s byte; since `RR_ABI` 173 `FUEL SKIMMED` (`RF_SKIM` 6, with
+  a tone: 17.6.1).*
 - **What the screen says**: the offer and the note above; the giant's
   scan panel (S, 17.12.3) gains one line, **`SKIM 3 PASSES`** (the passes
   left) or **`SKIMMED DRY`** (SCR ~30); the SUB bar fills as a fuel pod's
@@ -33414,10 +33454,11 @@ no version moves - SCR's digits are cosmetic, the content is
   1's low nibble + 1 and `RRFS_WORKED` with the last; `RRSL_SALV`
   `SALV_LOCAL | WORK_SKIM | units` (no `RRSL_PSTAT`: no cargo moved). A dry
   giant's R says `NOTHING TO TAKE` (the field search's reason). **The note
-  is `FUEL RECOVERED`** (`RF_PFUEL` 29, the fuel pod's): `RF_TEXT` is full
+  was `FUEL RECOVERED`** (`RF_PFUEL` 29, the fuel pod's): `RF_TEXT` is full
   at 32 (NAV's note keys - and SND's cues by RF code - stop under
   INTERCEPTED's 0020h), and those words are true of a skim, so no 33rd
-  key was made. **The scan panel** (S, 17.12.3): a giant's LIVE field
+  key was made. **Since `RR_ABI` 173 it is `FUEL SKIMMED`** (`RF_SKIM` 6,
+  a retired code's slot, with its own tone `sfx skim`: 17.6.1). **The scan panel** (S, 17.12.3): a giant's LIVE field
   after RANGE and DANGER, under the label `FUEL` (`RRT_F_FUEL`, key 21, a
   station's FUEL label - no new text key): `SKIM n PASSES` (`SKIM 1 PASS`)
   or `SKIMMED DRY` (`rrship.skim_line`). SCR +197 image (29,757 ->
@@ -33450,7 +33491,9 @@ cells, past `RF_TEXT_MAX` 19). **Proposed wording: `TANK LOW: FUEL HERE`**
 (19 cells; `FUEL SOLD HERE` 14 the shorter). Not wired: it is a timed note
 with a tone, which is an RF code, and `RF_TEXT` is full (above) - it needs
 NAV's timed-note and re-say tests widened past 0020h and SND's cue table, or
-a retired code; the owner's call; (A+)
+a retired code; the owner's call; (A+) - **DROPPED 2026-12-12** (17.6.1:
+the owner did not take its meaning; the retired codes' freed slot went to
+`FUEL SKIMMED`, and three stay free)
 (C1's, with the price engine); the galaxy scan's FUEL forecast still reads
 `FUEL_ODDS` by class, not the node's flag (showing the flag would tell the
 player where the guaranteed path's fuel is - the owner's call); the
@@ -35005,7 +35048,8 @@ full (8,608 of 8,704).
 four adapters' frame puts), the detail line's `HIDDEN` / `H:HIDE` and the
 popup's line, the SELL panel's three back-room phrases (`TRY THE BACK ROOM`,
 `BACK ROOM LYING LOW`, `NO BACK ROOM`), the market title by kind (`COLONY
-MARKET`), the patrols and the smuggler encounter (C2 content).
+MARKET`), the patrols and the smuggler encounter (C2 content). **All
+built since: 28.16.**
 
 **Bytes and RAM** (the merged tree with wave B's skimming): NAV 35,194 (slot
 35 KB), SCR 33,976 (34 KB), STN 61,780 (61 KB, the 64KB segment WATCHED);
@@ -35026,6 +35070,82 @@ expected to give it back.
 again). THE ADAPTER'S BLOCK 144 -> 149 KB; the launch claim 398 -> 403 KB +
 the spine 18 = 421 of 454 KB, 33 KB of headroom. `minroll` 10 headers and
 66 encounters.
+
+### 28.16 C1 FINISHED, C2 BEGUN: the hold view's frame, the words, INTEL by role, LAW (BUILT 2026-12-12; `RR_ABI` 174, REGULUS.SAV v17 unchanged, no `RR_SIMVER`)
+
+**STN** (rrstnk.inc): **THE DASHED FRAME** - `st_kdash`, after `st_grid`'s
+frames and before the cells, puts the hidden cell's four frame lines again
+between their corners (kept solid) as a 2-on/2-off dash in `R_FRM` on black,
+one opaque 1-bit put a line (`st_blit`), so every adapter draws the same
+pixels; the frames are drawn over the filled rows as before (19.14.2), so the
+frame's pixels are written twice at the open - the "every pixel once" of
+28.11.10 holds for the cells, not the frames. **THE DETAIL LINE** ends
+`HIDDEN` on the hidden cell and `H:HIDE` on another cell holding something,
+a PRIESTHOLE flying (`st_khd`, `st_drt`; `rrship.inv_detail`, `_pl`'s rule:
+dropped with no room). **THE POPUP**'s last line on the hidden cell reads
+`HIDDEN: SCANS MISS IT` (28.11.10's longer sentence does not fit a 23-cell
+line). **THE BACK ROOM'S STATE** is made once at the open (`st_kbh`,
+`rrship.back_hint`: 0 nothing, 1 not known, 2 open, 3 lying low, 4 none) and
+read by B (`st_mback`), by **THE FOOT'S HINT** (the owner's ruling,
+2026-12-12: B stays the key, not a menu row; the station menu's foot reads
+`B:ASK AROUND` or `B:BACK ROOM` in the selection's inverse, `rrship.foot`'s
+`broom`) and by **SELL's PHRASES** on a banned good (`st_kbsay`,
+`rrship.banned_line`: `BANNED HERE` with `TRY THE BACK ROOM`, `BACK ROOM
+LYING LOW` or `NO BACK ROOM` right-aligned - on the 'lo' form, where the two
+do not fit, the phrase alone). **THE SURFACE MARKET's page** heads `COLONY
+MARKET` / `CAMP STORES` (28.12.6). **THE DETAIL PANEL** of a contraband good
+reads `CONTRABAND` with `LEGAL HERE` / `BANNED HERE` in place of the role's
+word (28.11.11); the popup's list of the banning factions is NOT built (a
+four-faction list does not fit 23 cells).
+
+**SCR**: **INTEL BY ROLE** (28.7). The engine gains `tr_key` - a KEYED
+node's economy from its market key and KINDS byte alone (station k the
+key's nibble k, its faction `station_faction`'s off the cache record, its
+seed, market and level `station_rec`'s, sseed `mix(gseed, node)`) feeding
+`tr_here`'s tail - and `tr_kprices`, the base prices by role (no trade
+record applied: `tr_norec`) at the tier's level. `in_market` is that:
+thirteen goods, `PAYS` the node's DEMANDS first, `SELLS` its PRODUCES first
+(`in_top`'s `in_first`), then by price against value (now 32-bit). Host:
+`rrship.key_trade`, `role_prices`, `intel_goods(prices, first_pays,
+first_sells)`, `rrgal.intel_lines`. `key_trade` equals `gal_trade`'s role
+prices at every node except REGULUS (its authored stations' factions are
+not in the cache: contraband reads differently there). The old flat model
+(`key_prices`: the draw's ask, a bid 75% of it) is retired from the INTEL
+page - it was the last place a trade good was priced at the flat 75%.
+**LAW**: the galaxy scan's third line ends `LAW <WORD>` (`rrgal.scan_values`'
+twelfth value `FACT_LAW0` + law, `nv_gsv`'s twelfth byte, `tr_nlaw` shared
+with the engine). Not built: `PAYS ... WANTED` / `BACK ROOM` words on the
+INTEL page and 21.15.4's `BETTER AT <node> <bid>`.
+
+**Content** (first drafts; the owner edits the words): `ENCPATR`
+re-authored to 28.11.7's flow (SUBMIT TO SCAN, OFFER {1} CR with the roll,
+RUN FOR IT), `ENCPATM` (MERIDIAN's guild inspectors, GUILD, weight 6),
+`ENCPATO` (THE ORG's loss prevention, PROGRAMME, weight 4, its bribe roll
+224), `ENCSMUG` (SCALLYWAGS, LOCAL9: five GIGGLEGAS for {0}, buys three HOT
+GOODS for {1}, sells the `learn back near 2` tip for 60) - `rrenc.C2_RECS`;
+`PARFED` gains SUBMIT TO SCAN; the STASH a HOT GOODS crate. Not built: a
+SCALLYWAGS RE-HAIL's `WHO BUYS QUIET?` (HAILS is full; the smuggler carries
+the tip) and the smuggling missions.
+
+**THE LAND OFFER and an encounter** (28.12.5 amended): NAV offers LAND at a
+settled planet only while no encounter has the place - `NE_STATE` not
+`NES_NONE` with `NE_POI` HERE (armed for it, its talk pending, its ship
+holding), not only `NES_SHIP` - so the encounter takes the place first and
+the offer comes back once it resolves (`rrnav.offer_text`'s `holding`).
+`regulus-enc-fifty`'s seed model (tests/regulusseed.py, regulusenc's
+premise) now asks `rrship.place_verb_sys` for each home POI: a SETTLED planet
+or a GAS GIANT rolls at SOMETHING TO DO's odds (28.12.7), so a forced record
+is placed only where the guest's roll can hit.
+
+**Not built**: the swap talk's room counting the cells its own `take`/`need`
+frees (20.13.1's known gap; skipped - goods stack, so it rarely bites).
+
+**Bytes** (merged with the size pass's RR_ABI 172): STN 58,205 -> 58,915
+(+710; slot M4 57 -> 58 KB, the 64KB segment WATCHED at 57.5 KB); SCR
++281 to 33,355 (the engine's key path, the LAW word, less the old
+draw-priced market); the topic store 16,192 -> 16,352 (PARFED, the STASH;
+under its 16 KB); the launch claim 419 KB of 454 with the spine (35 KB of
+headroom); THE RUN'S RAM 65,519 on every machine (the size pass's).
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

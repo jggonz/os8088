@@ -198,7 +198,7 @@ def departure_host():
 
 # --- NAV'S TONES -------------------------------------------------------------
 NAVTONES = ("refuse", "nodest", "there", "charge", "jammed", "select",
-            "spool", "spooldn")
+            "spool", "spooldn", "skim")
 CUE_MACHINES = (("cga", "os8088_5150_cga_gla"), ("adlib", "os8088_5150_herc_sb_gla"))
 
 
@@ -233,7 +233,7 @@ def nav_host():
     check(not snd_view_ok(red)[0], "RED ARM: SND's selection offset moved by one passes")
     cues = {k: int(v) for k, v in re.findall(r"^RRCUE_(\w+)\s+equ\s+(\d+)", abi, re.M)}
     rf = {"NODEST": N.RF_NODEST, "JAMMED": N.RF_JAMMED, "CHARGING": N.RF_CHARGING,
-          "THERE": N.RF_THERE, "OFFLINE": N.RF_OFFLINE, "NOCRED": N.RF_NOCRED,
+          "THERE": N.RF_THERE, "OFFLINE": N.RF_OFFLINE, "SKIM": N.RF_SKIM,
           "NOREPLY": N.RF_NOREPLY}
     check(all(cues.get(k) == v for k, v in rf.items())
           and cues.get("N") == max(rf.values()),
@@ -243,6 +243,10 @@ def nav_host():
     want = ["NODEST", "JAMMED", "CHARGE", "THERE"]
     check(fx[:4] == want and len(fx) == len(rf),
           "sn_cuefx %r: the four drive refusals want %r, each its own" % (fx, want))
+    # (RR_ABI 173, REGULUS-SPEC 17.6.1) FUEL SKIMMED's cue is its own tone,
+    # not a refusal's
+    check(len(fx) > 5 and fx[N.RF_SKIM - 1] == "SKIM",
+          "sn_cuefx %r: FUEL SKIMMED (cue %d) wants SFX_SKIM" % (fx, N.RF_SKIM))
     src = source()
     src.check()
     t_ms = 1000.0 / rrsong.TICK_HZ

@@ -2397,12 +2397,17 @@ ARM_FOOT = '<>:QTY ENTER:REARM'         # the menu's cursor on a live REARM (19.
 FOOT_W = 20
 
 
-def foot(station=False, focus=False, tab=0, pop=False, arm=False):
+BACK_FOOT = (None, 'B:ASK AROUND', 'B:BACK ROOM')    # (the owner, 2026-12-12) B's hint
+
+
+def foot(station=False, focus=False, tab=0, pop=False, arm=False, broom=0):
     """The cockpit's foot strip while STN is up: its key line, centred in
     FOOT_W cells - E:EJECT on the inventory's HOLD tab only; the popup's
     own while it is up (19.18.14); the menu's on a live REARM (`arm`,
-    19.18.15)."""
-    t = (SELL_FOOT if focus else (ARM_FOOT if arm else STN_FOOT)) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
+    19.18.15); else at the menu B's HINT (`broom`, back_hint: 1 ASK AROUND,
+    2 an open BACK ROOM - the owner's ruling of 2026-12-12, put inverted)."""
+    t = (SELL_FOOT if focus else (ARM_FOOT if arm else (BACK_FOOT[broom] if broom in (1, 2) else STN_FOOT))) \
+        if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     if pop:
         t = POP_SELL_FOOT if station else POP_FOOT
     a = (FOOT_W - len(t)) // 2
@@ -2585,17 +2590,22 @@ def inv_detail(v, i, form='lo'):
     cell in from the panel's edge."""
     w = VIEW_TEXT[form]['detail']
     kind = inv_cell(v, i)[2]
+    right = ''
     if kind == 'dmg':
         t = 'BREACHED: REPAIR IT'
-    elif kind == 'empty':
-        t = 'EMPTY'
     else:
-        it, n = v['hold'][i]
-        x = item(it, v.get('arm'))
-        tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
-                else '%dCR' % (n * x['value']))
-        t = '%d %s %dT %s' % (n, x['name'], n * x['mass'], tail)
-    return (' ' + t)[:w].ljust(w)
+        hid = hidden_of(v['cls'], v['ship']['util'])    # (28.11.10) HIDDEN on the
+        if hid is not None:                             # hidden cell, H:HIDE on any
+            right = 'HIDDEN' if i == hid else '' if kind == 'empty' else 'H:HIDE'   # other holding
+        if kind == 'empty':
+            t = 'EMPTY'
+        else:
+            it, n = v['hold'][i]
+            x = item(it, v.get('arm'))
+            tail = ('MISSION' if x['flags'] & ITF_MISSION else 'KEEP' if x['flags'] & ITF_KEEP
+                    else '%dCR' % (n * x['value']))
+            t = '%d %s %dT %s' % (n, x['name'], n * x['mass'], tail)
+    return _pl((' ' + t)[:w], right, w).ljust(w)
 
 
 def inv_eject_ask(v, i, second=False, form='lo'):
@@ -4319,15 +4329,16 @@ def key_prices(gseed, node, tier, key, home):
     return out
 
 
-def intel_goods(prices):
+def intel_goods(prices, first_pays=(), first_sells=()):
     """THE INTEL PAGE's two lines (21.15.6): -> (pays, sells), each up to
     two (good, CR): the goods it PAYS most for against their value (bid x
     the other's value, the greater first; equal: the lower id first) and
     the goods it SELLS cheapest against their value (stocked ones, the
     lesser first)."""
-    val = {it: ITEMS[it]['value'] for it in STN_GOODS}
-    bids = [(it, b) for it, (a, b) in sorted(prices.items()) if b is not None]
-    asks = [(it, a) for it, (a, b) in sorted(prices.items()) if a is not None]
+    val = {it: ITEMS[it]['value'] for it in prices}
+    order = TRADE_GOODS if all(it in TRADE_GOODS for it in prices) else sorted(prices)
+    bids = [(it, prices[it][1]) for it in order if it in prices and prices[it][1]]
+    asks = [(it, prices[it][0]) for it in order if it in prices and prices[it][0]]
 
     def top(lst, better):
         out = []
@@ -4338,8 +4349,10 @@ def intel_goods(prices):
             out.insert(k, (it, v))
             del out[2:]
         return out
-    pays = top(bids, lambda i, v, j, w: v * val[j] > w * val[i])
-    sells = top(asks, lambda i, v, j, w: v * val[j] < w * val[i])
+    def first(f, cmp):                  # (28.7, C2) DEMANDS / PRODUCES first
+        return lambda i, v, j, w: (i in f and j not in f) or ((i in f) == (j in f) and cmp(i, v, j, w))
+    pays = top(bids, first(first_pays, lambda i, v, j, w: v * val[j] > w * val[i]))
+    sells = top(asks, first(first_sells, lambda i, v, j, w: v * val[j] < w * val[i]))
     return pays, sells
 
 
@@ -4720,7 +4733,46 @@ def stn_detail(v, st, sel, cell=None, form='lo', qty=None):
     """The detail line at a station: the entry under the cursor's line
     (stn_entry: a greyed one's fact, a service's whole price, SELL's)."""
     w = VIEW_TEXT[form]['detail']
-    return (' ' + stn_entry(v, st, sel, cell, qty)[1])[:w].ljust(w)
+    t = (' ' + stn_entry(v, st, sel, cell, qty)[1])[:w]
+    if sel == M_SELL and t == ' BANNED HERE':
+        t = banned_line(st.get('broom', 0), w)
+    return t.ljust(w)
+
+
+def banned_line(broom, w):
+    """(28.11.11) SELL's line on contraband the station bans: BANNED HERE and
+    where to go instead (back_hint 2-4: BACK_SAY) right-aligned - or the
+    phrase alone where the two leave no room (the 'lo' form)"""
+    t = ' BANNED HERE'
+    if broom >= 2:
+        ph = BACK_SAY[broom - 2]
+        t = _pl(t, ph, w) if len(t) + len(ph) < w else ' ' + ph
+    return t
+
+
+BACK_SAY = ('TRY THE BACK ROOM', 'BACK ROOM LYING LOW', 'NO BACK ROOM')  # (28.11.11)
+
+
+def back_hint(st, run, sysb, inrun=True):
+    """(28.11.3; STN's st_kbh at the open) the docked station's BACK ROOM as
+    the player may know it: 0 nothing to say (no run, the tanker, a
+    settlement, no station, a faction with no back-room talk), 1 the node's
+    back rooms not known (ASK AROUND), 2 known and this one open, 3 lying
+    low, 4 none here"""
+    import rrtalk as TK
+    import rrgal as G_
+    if not inrun or st.get('tanker') or st.get('surf') or st['poi'] == NO_POI:
+        return 0
+    if TK.BACK_FAC.get(st.get('faction', 0) & 7) is None:
+        return 0
+    node = run[6]
+    if not run[G_.run_at('run_intel') + node] & G_.IN_BACK:
+        return 1
+    s_ = next((x for x in here_trade(run, sysb)['stations'] if x['poi'] == st['poi']), None)
+    if not s_ or not s_['back']:
+        return 4
+    at = run3_at('run_stns')
+    return 2 if ifback(bytes(run[at:at + STNREC_BYTES]), node, st['poi'], True) else 3
 
 
 def stn_take(v, st, sel, cell=None, qty=None):
@@ -5343,7 +5395,7 @@ def market_page(v, st, form='lo', cur=0):
     name and its price here - the cursor's marked '>' and its name
     inverted. -> [(text, inv)]."""
     w = body_w(form)
-    out = [(_lr('FOR SALE', 'CR', w), None)]
+    out = [(_lr(st['words']['title'] if st.get('words') else 'FOR SALE', 'CR', w), None)]    # (28.12.6)
     R = LIST_ROWS[form] - 1             # (19.18.13: the list over the panel,
     o = max(0, cur - (R - 1))           # scrolled so the cursor's row shows)
     for k, it in enumerate(st['stock'][o:o + R], o):
@@ -5485,7 +5537,7 @@ def _ups_tag(ups):
     return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in ups if u and 0 < u >> 4 < 13)
 
 
-def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None):
+def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None, hidden=False):
     """THE PANEL for item `it` (bare; an instance as its bare item with
     `ups` and `rnd` its rounds) -> (icon, PANEL_ROWS lines). ctx: 'market'
     (a unit for sale: its FIRST RACK free), 'hold' (a cell OUTFIT can fit:
@@ -5499,6 +5551,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
     pad = ' ' * ICON_CELLS
     L = []
     last = _pl('IN THE HOLD', '%d' % hold_count(v, it), w)
+    if hidden:                          # (28.11.10) the hidden cell's popup
+        last = 'HIDDEN: SCANS MISS IT'
     if x['flags'] & ITF_WEAPON:
         wid = x['part']
         r = WEAPONS[wid]
@@ -5542,7 +5596,11 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         L.append(_pl(pad + x['name'], kw, w))
         L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
         tr = st.get('trade') if st else None
-        L.append(ROLE_SAY[tr[it]['role']] if tr and it in tr else GOOD_DESC.get(it, ''))
+        if it in CONTRA:                # (28.11.11) CONTRABAND, LEGAL / BANNED HERE
+            L.append(_pl('CONTRABAND', ('LEGAL HERE' if tr[it]['role'] else 'BANNED HERE')
+                         if tr and it in tr else '', w))
+        else:
+            L.append(ROLE_SAY[tr[it]['role']] if tr and it in tr else GOOD_DESC.get(it, ''))
         ask = item_price(st, it) if st else 0
         L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % ask if ask else '', w))
         bid = sell_price(st, it) if st else 0
@@ -5647,7 +5705,8 @@ def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
         x = item(it, v.get('arm'))
         if it >= I_ARMOURY and 'base' not in x:
             return None
-        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0))
+        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0),
+                          hidden=cell == hidden_of(v['cls'], v['ship']['util']))
     if tab == 2:
         return thing_panel(v, st, slot_list(v)[cur], form)
     return None
@@ -6711,6 +6770,47 @@ def role_price(s, it, role, side, need=0, pct=None):
     return max(1, good_value(it) * p * (s['level'] + _tvar(s['seed'], it)) // 10000)
 
 
+def key_trade(run, node, key=None):
+    """(28.7, C2; SCR's tr_key) a KEYED node's economy from what the guest
+    holds: its MARKET KEY (21.15.4; `key`, else the run's run_mkey) and its
+    KINDS byte (run_mkind, 28.6), the galaxy cache - no system generated.
+    Station k: the key's nibble k (the first 0 ends them), its faction
+    station_faction's off the cache record (sseed = mix(gseed, node)), its
+    seed, market and level station_rec's (the home's first, a YARD's key
+    bit). -> here_trade's t, or None (no valid key). (REGULUS's authored
+    stations read the primary's draw: 18.26.1's body is not in the cache.)"""
+    import rrgal as G_
+    gseed = struct.unpack_from('<H', run, 4)[0]
+    if key is None:
+        key = struct.unpack_from('<H', run, G_.run_at('run_mkey') + 2 * node)[0]
+    if not key & MK_VALID:
+        return None
+    nd = dict(cache_node(run, node), sseed=G_.mix(gseed, node))
+    law = law_level(nd)
+    tier = min(nd['tier'], TIER_MAX)
+    home = node == run[23]
+    mk = run[G_.run_at('run_mkind') + node]
+    sts = []
+    for k in range(3):
+        p = (key >> (4 * k)) & 15
+        if not p:
+            break
+        st = station_rec(nd['sseed'], p, tier, home=home and not k, draws=True,
+                         name='YARDS' if key & (0x1000 << k) else 'STATION')
+        fac = station_faction(nd, k)
+        sts.append(dict(k=k, poi=p, faction=fac, kind=(mk >> (2 * k)) & 3,
+                        market=not st['svc'] & SVC_MARKET, level=st['level'], seed=st['seed'],
+                        name=st['name'], back=back_room(gseed, node, k, fac, law)))
+    t = dict(node=node, nd=nd, law=law, gseed=gseed, stations=sts, sy=dict(seed=nd['sseed']),
+             level=STN_NUM['level'][tier])
+    t['cand'], t['dd'] = node_econ(gseed, node, nd['faction'])
+    nbs = []
+    for j in nd['nb']:
+        nj = cache_node(run, j)
+        nbs.append((node_econ(gseed, j, nj['faction'])[0], nj['faction']))
+    return _econ(t, nbs)
+
+
 def role_prices(t):
     """28.7's `role_prices`: the node's BASE prices by role (no record) ->
     {good: (lowest ask among stocked sellers or None, highest bid or None)}"""
@@ -7544,6 +7644,11 @@ POLICY_CLS = (0, 5)     # the policies fly a WREN (6 cells) and an ATLAS (28)
 POLICY_CR = 2000        # ...with a mid-run purse (500, NEW RUN's, is spent on fuel in three lanes)
 
 
+def _G_SEC_STATION():
+    import rrgal as G_
+    return G_.SEC_STATION
+
+
 def emit_trade(outdir):
     """(C1) rrtrtab.inc - SCR's PRICE ENGINE's tables (REGULUS-SPEC 28.14;
     rrtrade.inc): the thirteen goods by index (item, value, ban mask), each
@@ -7567,12 +7672,15 @@ def emit_trade(outdir):
          'TR_DFALL equ %d' % T['d_fall'], 'TR_DFLOOR equ %d' % T['d_floor'],
          'TR_RENEW equ %d' % T['renew'], 'TR_NOCAP equ %d' % TR_NOCAP, 'TR_RECN equ %d' % T['tr_n'],
          'TR_REC equ 8', 'TR_CMASK equ %d' % gmask(CONTRA_ITEMS), 'TR_BIDD equ %d' % BID_D,
+         'TR_SECSALT equ %d' % 0x5300, 'TR_SECST equ %d' % _G_SEC_STATION(),
          'R_NONE equ %d' % R_NONE, 'R_P equ %d' % R_P, 'R_R equ %d' % R_R, 'R_T equ %d' % R_T, 'R_D equ %d' % R_D]
     assert T['stock_px'] == 7 and K_PORT == 2
     assert (R_NONE, R_P, R_R, R_T, R_D) == (0, 1, 2, 3, 4)
     L.append('%macro TR_TABLES 0')
     L.append('tr_item: db %s' % ', '.join(str(it) for it in TRADE_GOODS))
     L.append('tr_val: dw %s' % ', '.join(str(good_value(it)) for it in TRADE_GOODS))
+    L.append('tr_gnames: db %s' % ', '.join("'%s', 0" % ITEMS[it]['name'] for it in TRADE_GOODS))  # (C2: INTEL)
+    L.append('tr_tlvl: db %s' % ', '.join(str(STN_NUM['level'][min(t, TIER_MAX)]) for t in range(8)))  # (C2)
     L.append('tr_fbmk: dw %s' % ', '.join(str(m) for m in fban))
     L.append('tr_kmk: dw %s' % ', '.join(str(gmask(KIND_MAKES.get(k, ()))) for k in range(4)))
     L.append('tr_law: db %s' % ', '.join(str(FAC_LAW.get(f, 0)) for f in range(8)))

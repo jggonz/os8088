@@ -161,3 +161,8 @@ sfx spool   prio=4 group=2 patch=drive
 sfx spooldn prio=4 group=2 patch=drive
   fm:  659/2@8 494/2 330/2 247/2 165/3
   spk: 659/2 494/2 330/2 247/2 165/3
+# FUEL SKIMMED (a gas giant's skim pass, 27.12; the cue RRCUE_SKIM, 17.6.1):
+# E5 G5 B5 climbing on the held key - the tank filling, "got it", in the key
+sfx skim    prio=5 group=2 patch=beep
+  fm:  659/2@8 784/2 988/3
+  spk: 659/2 784/2 988/3

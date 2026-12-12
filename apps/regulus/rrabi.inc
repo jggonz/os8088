@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 173         ; the spine refuses a module built with another
+RR_ABI          equ 175         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -723,7 +723,20 @@ RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; its home (8.2.1), NAV's state and peer rows
                                 ; for SCR, STN and SHL (17.21.2-3), SCR's row
                                 ; 4, RRP_GUEST 720
-                                ; 173: A LANE'S COST A DRAW (REGULUS-SPEC
+                                ; 173: THE FOUR RETIRED NOTES (REGULUS-SPEC
+                                ; 17.6.1): RF/RRCUE 6 is FUEL SKIMMED (a skim
+                                ; pass, its own tone SFX_SKIM) where it was NO
+                                ; CREDITS YET; 8, 9 and 14 are free - G, I, H
+                                ; and R out of a run, and the panel's unbuilt
+                                ; PAY, say nothing
+                                ; 174: C1 FINISHED, C2 BEGUN (REGULUS-SPEC 28.16):
+                                ; SCR's INTEL priced BY ROLE through the
+                                ; engine (tr_key, tr_kprices: a keyed node's
+                                ; economy from RRRN_MKEY and RRRN_MKIND), the
+                                ; galaxy scan's LAW word (nv_gsv's twelfth),
+                                ; STN's hidden-cell frame and words, B's hint,
+                                ; the encounters ENCPATM, ENCPATO, ENCSMUG
+                                ; 175: A LANE'S COST A DRAW (REGULUS-SPEC
                                 ; 27.3.1, GALVER 5): the RUN block's
                                 ; RRRN_LCOST (32, unsaved: a byte a node, its
                                 ; lane slots' costs), so RRRN_SIZE and
@@ -2056,7 +2069,7 @@ RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
                                 ;   THE BASE, then moved down to RRK_WIN (23.15.3) - and
                                 ;   RRI_TOPIC while it holds one. No read, any
                                 ;   bracket; CF=1 no run's RAM
-RRNV_ECHK       equ 150         ; NAV block: the chunk descriptor (NE + 16; 148 until RR_ABI 173)
+RRNV_ECHK       equ 150         ; NAV block: the chunk descriptor (NE + 16; 148 until RR_ABI 175)
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -2084,9 +2097,9 @@ RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
 RRCUE_THERE     equ 4           ;   ALREADY THERE, NAV OFFLINE, a choice not
-RRCUE_OFFLINE   equ 5           ;   built yet, NO REPLY
-RRCUE_NOCRED    equ 6
-RRCUE_NOREPLY   equ 7
+RRCUE_OFFLINE   equ 5           ;   FUEL SKIMMED (RR_ABI 173, 17.6.1: NO
+RRCUE_SKIM      equ 6           ;   CREDITS YET's number until then, retired
+RRCUE_NOREPLY   equ 7           ;   silent), NO REPLY
 RRCUE_N         equ 7           ; ...the last
 RRP_NOW         equ 80h         ; RRSV_PAGE's AL bit 7: OSAPI_FSX_PAGE's FSXP_NOW
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
@@ -2846,7 +2859,7 @@ RRRN_SDIG       equ 2430        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_LCOST      equ 2494        ; 32: THE LANES' JUMP FUEL (RR_ABI 173,
+RRRN_LCOST      equ 2494        ; 32: THE LANES' JUMP FUEL (RR_ABI 175,
                                 ; REGULUS-SPEC 27.3.1; rrgal.lcost_bytes): a
                                 ; byte a node, its lane slot k's cost (1-3)
                                 ; in bits 2k..2k+1. NAV's g_lcost writes it

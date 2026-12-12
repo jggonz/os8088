@@ -1740,7 +1740,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
                      'kinds (site k in bits 4k..4k+3) - rrsite.digest; NAV writes it at NEW RUN and CONTINUE, '
                      'unsaved'),
-    ('run_lcost', 32, 'THE LANES\' JUMP FUEL (RR_ABI 173, REGULUS-SPEC 27.3.1): a byte a node, its lane '
+    ('run_lcost', 32, 'THE LANES\' JUMP FUEL (RR_ABI 175, REGULUS-SPEC 27.3.1): a byte a node, its lane '
                       'slot k\'s cost in bits 2k..2k+1 - lcost_bytes; NAV\'s g_lcost writes it at NEW RUN '
                       'and CONTINUE, unsaved'),
 ]
@@ -3337,7 +3337,7 @@ SCAN_TPL = ('STATIONS' + _C(9) + '\x10' + _C(15) + 'FUEL SOLD' + _C(25) + '\x0b%
             'REPAIR' + _C(9) + '\x03%' + _C(15) + 'REARM' + _C(25) + '\x04%'
             + _C(31) + 'OUTFIT' + _C(42) + '\x05%' + _C(48) + 'MARKET' + _C(55) + '\x06%',
             'NEBULA' + _C(9) + '\x07%' + _C(15) + 'PULSAR' + _C(25) + '\x08%'
-            + _C(31) + 'ROCK FIELD' + _C(42) + '\x09%')
+            + _C(31) + 'ROCK FIELD' + _C(42) + '\x09%' + _C(48) + 'LAW' + _C(55) + '\x0c%')
 
 
 # (21.14) THE FACTS in the same vector: a value FACT_OUT.. is a WORD, and the
@@ -3345,6 +3345,10 @@ SCAN_TPL = ('STATIONS' + _C(9) + '\x10' + _C(15) + 'FUEL SOLD' + _C(25) + '\x0b%
 # OUT' (stocked, and the run has bought every lane of it)
 FACT_OUT, FACT_YES, FACT_NO = 0xFD, 0xFE, 0xFF
 FACT_WORDS = ('OUT', 'YES', 'NO')
+# (28.11.11, C2) the twelfth value, the node's LAW (rrship.law_level) as a word
+# below the facts': FACT_LAW0 + law - LAW STRICT on the third line
+FACT_LAW0 = 0xF9
+LAW_WORDS = ('LAWLESS', 'LAX', 'POLICED', 'STRICT')
 
 
 def scan_values(g, i, fact=None):
@@ -3363,7 +3367,8 @@ def scan_values(g, i, fact=None):
         v[2:6] = [yn(sup & (0x10 << k)) for k in range(4)]
         v[6:10] = [yn(haz & (1 << k)) for k in range(4)]
         v[10] = (0, FACT_NO, FACT_YES, FACT_OUT)[(sup >> 2) & 3]
-    return v
+    import rrship as S_
+    return v + [FACT_LAW0 + S_.law_level(nd)]
 
 
 def scan_lines(g, i, fact=None):
@@ -3388,8 +3393,8 @@ def scan_lines(g, i, fact=None):
             elif c == SCAN_SPAN:
                 o += '%d' % v[0] if v[0] == v[1] else '%d-%d' % (v[0], v[1])
             elif c < 32:
-                if v[c - 1] >= FACT_OUT:
-                    o += FACT_WORDS[v[c - 1] - FACT_OUT]
+                if v[c - 1] >= FACT_LAW0:
+                    o += (LAW_WORDS + FACT_WORDS)[v[c - 1] - FACT_LAW0]
                     skip = True
                 else:
                     o += '%d' % v[c - 1]
@@ -3507,7 +3512,8 @@ def gmap_foot(page=0):
 
 def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
     """(21.15.6) THE INTEL PAGE's lines 1 to 3 for sel: PAYS / SELLS from
-    the node's market key (rrship.key_prices, intel_goods) when its PRICES
+    the node's market key BY ROLE (28.7, C2: rrship.key_trade, role_prices,
+    intel_goods - its DEMANDS first on PAYS, its PRODUCES on SELLS) when its PRICES
     are the run's (here, visited, IN_PRICES) - else 'PRICES NOT KNOWN', or
     'NO MARKET'; line 3 the node's KNOWN sites in words (rrsite.known_words,
     22.14) from `run`, the RUN block (blank without one).
@@ -3521,11 +3527,14 @@ def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
     k = keys[sel] if keys is not None else 0
     if not known or not k & SH_.MK_VALID:
         return ['PRICES NOT KNOWN', '', l3]
-    pr = SH_.key_prices(gseed, sel, g['nodes'][sel]['tier'], k, sel == g['home'])
-    if not pr:
+    if run is None:                     # (28.7, C2: the prices are the run's
+        return ['PRICES NOT KNOWN', '', l3]     # economy - key_trade - by role)
+    t = SH_.key_trade(run, sel, k)
+    if not any(st['market'] for st in t['stations']):
         return ['NO MARKET', '', l3]
-    pays, sells = SH_.intel_goods(pr)
-    nm = {it: SH_.ITEMS[it]['name'] for it in SH_.STN_GOODS}
+    pr = SH_.role_prices(t)
+    pays, sells = SH_.intel_goods(pr, t['demands'], t['produces'])
+    nm = {it: SH_.ITEMS[it]['name'] for it in SH_.TRADE_GOODS}
     return ['PAYS   ' + ''.join('%s %d  ' % (nm[i], v) for i, v in pays),
             'SELLS  ' + ''.join('%s %d  ' % (nm[i], v) for i, v in sells), l3]
 

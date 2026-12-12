@@ -230,7 +230,8 @@ def premise(tag):
     out = {}
     pois = [sy[16 + 16 * i:32 + 16 * i] for i in range(sy[3])]
     for i in range(sy[3]):
-        e = E.poi_entry(GSEED, home, i, pois[i], sy[14], sy[13], pool, 0, False, pois=pois)
+        e = E.poi_entry(GSEED, home, i, pois[i], sy[14], sy[13], pool, 0, False, pois=pois,
+                        verb=T.verb_of(m, sy, i))   # (28.12.7: a settled planet, a giant)
         if e is not None:
             out[i] = pool[e]["talk"]
     print("regulusenc: %s: seed %04X node %d: the entries %r" % (tag, GSEED, home, out),

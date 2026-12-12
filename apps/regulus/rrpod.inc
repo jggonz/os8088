@@ -226,7 +226,8 @@ nv_pldel:
     ret
 
 ; nv_ksalv - R, THE SALVAGE KEY (RR_ABI 96, REGULUS-SPEC 12.10.10; the owner:
-; "Salvage should be a key"), SYSTEM: in a run (else NO HOLD), nothing while
+; "Salvage should be a key"), SYSTEM: in a run (else NOTHING - no note, no
+; tone: 17.6.1, the owner retired NO HOLD), nothing while
 ; the link holds a request FLT's tick has not taken (the press is lost), then
 ; a debris FIELD's load (nv_fsalvq: inside its reach, under the docking
 ; speed, out of contact - nv_salv), else here's WRECK or BELT on offer and
@@ -235,9 +236,8 @@ nv_pldel:
 ; SALVAGE; nothing while a load's animation runs)
 nv_ksalv:
     mov es, [rr_ctx + RRC_STATE]
-    mov al, NVRF_NOHOLD
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .rf
+    jz .x
     push es
     mov es, [rr_ctx + RRC_SCENE]
     mov al, [es:RRSL + RRSL_POD]
@@ -401,8 +401,9 @@ nv_sfull:
 ; the room), the place's run record's passes + 1 (sr_make: byte 1's low
 ; nibble, a giant selling no jump fuel) and RRFS_WORKED with the last;
 ; RRSL_SALV SALV_LOCAL | WORK_SKIM | the units - FLT's tick puts them in the
-; tank (rrsim.work) - and the note FUEL RECOVERED (RF_TEXT is full: the fuel
-; pod's words, as true of a skim). No RRSL_PSTAT: no cargo moved
+; tank (rrsim.work) - and the note FUEL SKIMMED (RF_SKIM 6, with its tone:
+; 17.6.1; FUEL RECOVERED, the fuel pod's words, until then). No RRSL_PSTAT:
+; no cargo moved
 nv_kskim:
     mov bx, ax                  ; BL = the POI, BH = the passes left
     mov ah, NVRF_SFAST
@@ -434,7 +435,7 @@ nv_kskim:
     mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_SALV], dl
     pop es
-    mov ah, NVRF_PFUEL
+    mov ah, NVRF_SKIM
 .rf:
     mov al, ah
     jmp nv_refuse2
