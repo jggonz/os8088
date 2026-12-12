@@ -299,6 +299,8 @@ SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %define MS_NAME                     ; (the log page's names: ms_name)
 %include "rrmsnc.inc"               ; the missions' shared code (24)
 %include "rrscrm.inc"               ; the LOG page and the marks (24.13)
+%include "rrsurft.inc"              ; (28.12.2) settled()'s numbers...
+%include "rrsurf.inc"               ; ...and settled() (NAV's, SCR's, STN's)
 %include "rrtrtab.inc"              ; (28.14) the price engine's tables...
 %include "rrtrade.inc"              ; ...and the engine, STN's through RRC_LSCR
 
@@ -610,5 +612,17 @@ tr_stk      equ tr_nrole + 1        ; db its stock, db its cap
 tr_need     equ tr_stk + 2          ; db the need spent
 tr_q        equ tr_need + 1         ; db a sale's units
 tr_out      equ tr_q + 1            ; TR_NG x TR_REC: the market (tr_mkt)
-SC_BSS      equ tr_out + TR_NG * TR_REC - rr_image_end
+; (28.11, 28.12, C1) the find, the surface market
+tr_cfc      equ tr_out + TR_NG * TR_REC ; dd the cells found (tr_cfind), then
+tr_cfu      equ tr_cfc + 4          ; dw the units, dw the fine, dd the VALUE
+tr_cff      equ tr_cfu + 2          ; summed - contiguous (cleared as one)
+tr_csum     equ tr_cff + 2
+tr_cbm      equ tr_csum + 4         ; dw the scanner's bans (goods' bits)
+tr_sell     equ tr_cbm + 2          ; dw what a surface market sells
+tr_hc       equ tr_sell + 2         ; db the hidden cell (0FFh none)
+tr_spl      equ tr_hc + 1           ; db the settled planet's POI
+tr_want     equ tr_spl + 1          ; db the good it wants (0FFh none)
+tr_rsr      equ tr_want + 1         ; db tr_eff's restock
+nv_sfac     equ tr_rsr + 1          ; db (28.11.6) the docking scan's faction
+SC_BSS      equ nv_sfac + 1 - rr_image_end
     RR_MODULE_END SC_BSS

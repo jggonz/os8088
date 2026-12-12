@@ -25,6 +25,16 @@
 ;              station, - bought from it): the record moved and stamped
 ;   2 tr_xsale AL = the POI, AH = the good's index, CL = units, BX = the
 ;              level -> AX = what they fetch, CL = the units it takes of them
+;   3 tr_xcon  (28.11.5, C1) AL = a faction (the scanner's; 0 none), DI = a
+;              buffer of TRC_SIZE in the caller's segment -> THE FIND (its
+;              hidden cell the ship's PRIESTHOLE's, skipped) and HERE's law
+;              and back rooms: dd the cells found (bit c), dw the units, dw
+;              the fine, db the LAW, db the back rooms (bit k), db the
+;              stations (0..3), 3 db their POIs (k order), db the hidden
+;              cell (0FFh none)
+; (28.12.3, C1) A POI | 80h in rows 0-2 is a SETTLED PLANET's: its SURFACE
+; MARKET (rrship.here_surface) - the node's PRODUCES it may sell, the one
+; good it wants - its records keyed by the planet's POI.
 ; Every row clobbers AX BX CX DX SI DI; keeps BP, DS, ES.
 ; =============================================================================
 
@@ -44,7 +54,8 @@ trx_jt:
     TR_XROW tr_xmkt
     TR_XROW tr_xdeal
     TR_XROW tr_xsale
-%if ($ - trx_jt) != 3 * TR_ROW
+    TR_XROW tr_xcon
+%if ($ - trx_jt) != 4 * TR_ROW
  %error "rrtrade: a row is not TR_ROW bytes"
 %endif
 
@@ -65,6 +76,166 @@ tr_xmkt:
     cld
     rep movsw
     pop es
+    ret
+
+; tr_xcon - row 3 (28.11.5): THE FIND for faction AL, HERE's law and back
+; rooms, copied to the caller's DS:DI
+tr_xcon:
+    push di
+    push ax
+    call tr_here
+    call tr_hcell
+    mov ah, al
+    pop bx
+    mov al, bl
+    call tr_cfind
+    pop di
+    push es
+    mov es, [tr_cds]
+    cld
+    mov si, tr_cfc              ; the cells, the units, the fine
+    mov cx, 4
+    rep movsw
+    mov al, [tr_lw]
+    stosb
+    mov al, [tr_sbk]
+    stosb
+    mov si, tr_nst              ; the stations, their POIs
+    movsw
+    movsw
+    mov al, [tr_hc]
+    stosb
+    pop es
+    ret
+
+; tr_hcell - (28.11.9) -> AL the PRIESTHOLE's hidden cell while one flies
+; (rrship.hidden_of: a slot's utility, 0 the class's stock), else 0FFh. ES
+; = STATE. Clobbers BX
+tr_hcell:
+    mov bl, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    and bx, 7
+    push bx
+    shl bx, 1
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL]
+    or al, al
+    jnz .a
+    mov al, [tr_cut + bx]
+.a:
+    cmp al, TR_PRH
+    je .y
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + 1]
+    or al, al
+    jnz .b
+    mov al, [tr_cut + bx + 1]
+.b:
+    cmp al, TR_PRH
+    je .y
+    pop bx
+    mov al, 0FFh
+    ret
+.y:
+    pop bx
+    mov al, [tr_hid + bx]
+    ret
+
+; tr_cfind - (rrship.contra_find) AL = a faction, AH = the hidden cell
+; (0FFh none), after tr_here (its LAW) -> tr_cfc the cells holding a good
+; it bans but the hidden one, tr_cfu their units, tr_cff the FINE:
+; round_up_10(their VALUE x FINE_PCT[max(law, 1)] / 100), at most
+; TR_FINEMAX. ES = STATE. Clobbers AX BX CX DX SI DI
+tr_cfind:
+    mov [tr_hc], ah
+    call tr_fban
+    mov [tr_cbm], ax
+    xor ax, ax
+    mov di, tr_cfc              ; (the cells, the units, the fine, the sum:
+    mov cx, 6                   ; contiguous)
+.z:
+    mov [di], ax
+    inc di
+    inc di
+    loop .z
+    xor si, si                  ; SI = the cell x 2
+.c:
+    mov ax, si
+    shr ax, 1
+    cmp al, [tr_hc]
+    je .n
+    mov dx, [es:RRST_RUN + RRRN_HOLD + si]  ; DL the item, DH the units
+    or dh, dh
+    jz .n
+    xor bx, bx                  ; its good's index
+.g:
+    cmp [tr_item + bx], dl
+    je .gf
+    inc bx
+    cmp bx, TR_NG
+    jb .g
+    jmp short .n
+.gf:
+    mov cl, bl
+    mov ax, 1
+    shl ax, cl
+    test ax, [tr_cbm]
+    jz .n
+    mov cx, si                  ; FOUND: its bit
+    shr cx, 1
+    mov ax, 1
+    xor di, di
+    jcxz .b1
+.b0:
+    shl ax, 1
+    rcl di, 1
+    loop .b0
+.b1:
+    or [tr_cfc], ax
+    or [tr_cfc + 2], di
+    mov al, dh
+    xor ah, ah
+    add [tr_cfu], ax
+    shl bx, 1
+    mul word [tr_val + bx]      ; DX:AX the units' VALUE
+    add [tr_csum], ax
+    adc [tr_csum + 2], dx
+.n:
+    inc si
+    inc si
+    cmp si, 64
+    jb .c
+    cmp word [tr_cfu], 0
+    je .x
+    mov bl, [tr_lw]             ; THE FINE
+    xor bh, bh
+    mov cl, [tr_fine + bx]
+    xor ch, ch
+    mov ax, [tr_csum + 2]
+    mul cx
+    mov bx, ax                  ; (the high word's product's low word)
+    mov ax, [tr_csum]
+    mul cx
+    add dx, bx                  ; DX:AX = the sum x %
+    mov cx, 100
+    mov bx, ax
+    mov ax, dx
+    xor dx, dx
+    div cx
+    or ax, ax                   ; (a quotient past a word: the most)
+    jnz .mx
+    mov ax, bx
+    div cx
+    cmp ax, TR_FINEMAX - 9
+    jae .mx
+    add ax, 9
+    xor dx, dx
+    mov cx, 10
+    div cx
+    mul cx
+    jmp short .f
+.mx:
+    mov ax, TR_FINEMAX
+.f:
+    mov [tr_cff], ax
+.x:
     ret
 
 ; tr_xsale - row 2: q units of good AH sold to the station at POI AL, each at
@@ -134,6 +305,7 @@ tr_xdeal:
     pop cx
     mov [tr_gi], ah
     mov dl, al
+    and dl, 0Fh                 ; (a settled planet's POI | 80h: its POI)
     mov bl, ah
     xor bh, bh
     shl bx, 1
@@ -666,6 +838,8 @@ tr_mkt:
     rep stosw
     pop es
     pop ax
+    test al, 80h                ; (28.12.3) a settled planet's
+    jnz tr_surf
     xor bx, bx
 .f:
     cmp bl, [tr_nst]
@@ -834,42 +1008,18 @@ tr_good:
     mov dh, TR_CAPD             ; (DEMANDS: no stock)
 .rs:
     mov [tr_stk], dx            ; (tr_stk the stock, tr_stk + 1 the cap)
-    mov dl, [tr_ks]             ; THE RECORD's effective net: moved towards
-    xor dh, dh                  ; 0 by the renew (sold) or the restock
-    mov bl, dl                  ; (bought) a lane since its stamp
+    mov bl, [tr_ks]             ; THE RECORD's effective net (tr_eff), the
+    xor bh, bh                  ; role's restock
     mov dl, [tr_spoi + bx]
-    call tr_find
-    mov ax, 0
-    jc .ne
-    mov al, [es:RRST_RUN + RRRN_JUMPS]
-    sub al, [es:si + 3]
-    mov cl, al                  ; CL = the lanes since (mod 256)
-    mov al, [es:si + 2]
-    cbw
-    or ax, ax
-    jz .ne
-    js .ng
-    push ax
-    mov al, TR_RENEW
-    mul cl
-    mov dx, ax
-    pop ax
-    sub ax, dx
-    jns .ne
-    xor ax, ax
-    jmp short .ne
-.ng:
-    push ax
     mov bl, [tr_role]
-    xor bh, bh
-    mov al, [tr_rst + bx]
-    mul cl
-    mov dx, ax
-    pop ax
-    add ax, dx
-    js .ne
-    xor ax, ax
-.ne:
+    mov ah, [tr_rst + bx]
+    call tr_eff
+;   (falls into tr_gout)
+
+; tr_gout - AL = the record's effective net, [tr_role], [tr_stk] the stock
+; and the cap: good [tr_gi]'s OUT RECORD (the stock left, the units it
+; takes, the ask, the bid)
+tr_gout:
     mov bl, [tr_gi]             ; THE OUT RECORD
     xor bh, bh
     shl bx, 1
@@ -923,6 +1073,126 @@ tr_good:
     pop di
     mov [di + 6], ax
 .x:
+    ret
+
+; tr_eff - DL = a POI, [tr_gi] a good, AH = its restock a lane -> AL the
+; record's EFFECTIVE net (0: none): moved towards 0 by the renew (sold) or
+; the restock (bought) a lane since its stamp. Clobbers AX BX CX DX SI
+tr_eff:
+    mov [tr_rsr], ah
+    call tr_find
+    mov ax, 0
+    jc .x
+    mov al, [es:RRST_RUN + RRRN_JUMPS]
+    sub al, [es:si + 3]
+    mov cl, al                  ; CL = the lanes since (mod 256)
+    mov al, [es:si + 2]
+    cbw
+    or ax, ax
+    jz .x
+    mov ch, TR_RENEW
+    jns .r
+    mov ch, [tr_rsr]
+.r:
+    push ax
+    mov al, ch
+    mul cl
+    mov dx, ax
+    pop ax
+    or ax, ax
+    js .ng
+    sub ax, dx
+    jns .x
+    xor ax, ax
+    ret
+.ng:
+    add ax, dx
+    js .x
+    xor ax, ax
+.x:
+    ret
+
+; tr_surf - (28.12.3, rrship.here_surface) AL = a settled planet's POI |
+; 80h, after tr_here: its SURFACE MARKET into tr_out - what the node
+; PRODUCES and the primary does not ban (R_P: SURF stock + 0..3, restocking
+; TR_SFRS a lane, the PRODUCES ask, not bought), the ONE good it wants (R_T:
+; no stock, the TRADES bid up to TR_SFCAP), by the planet's own seed
+tr_surf:
+    and al, 0Fh
+    mov [tr_spl], al
+    xor ah, ah
+    mov dx, ax
+    mov ax, [es:RRST_SYS + 10]
+    call tr_mix
+    mov [tr_seed], ax
+    mov ax, [tr_prod]           ; THE WANTED GOOD: the pool's (the goods not
+    or ax, [tr_dem]             ; PRODUCED nor DEMANDED, none contraband)
+    not ax                      ; ((seed >> 8) x n) >> 8 th
+    and ax, TR_MGOODS
+    mov bx, ax
+    xor cx, cx
+.pc:
+    shr ax, 1
+    adc cl, 0
+    or ax, ax
+    jnz .pc
+    mov byte [tr_want], 0FFh
+    jcxz .sl
+    mov al, [tr_seed + 1]
+    mul cl
+    mov cl, ah                  ; CL = k
+    xor ax, ax                  ; AL = the good
+.pk:
+    shr bx, 1
+    jnc .pn
+    or cl, cl
+    jz .pw
+    dec cl
+.pn:
+    inc ax
+    jmp short .pk
+.pw:
+    mov [tr_want], al
+.sl:
+    mov al, [tr_prim]           ; WHAT IT SELLS
+    call tr_fban
+    not ax
+    and ax, [tr_prod]
+    mov [tr_sell], ax
+    mov byte [tr_gi], 0
+.g:
+    mov al, [tr_gi]
+    call tr_bit
+    test ax, [tr_sell]
+    jz .w
+    mov bl, [tr_gi]             ; SOLD: R_P, its stock
+    xor bh, bh
+    mov dl, [tr_item + bx]
+    xor dh, dh
+    mov ax, [tr_seed]
+    call tr_mix
+    and al, TR_SFSX
+    add al, TR_SFST
+    xor ah, ah                  ; (no cap: not bought)
+    mov dl, R_P
+    jmp short .o
+.w:
+    mov al, [tr_gi]
+    cmp al, [tr_want]
+    jne .n
+    mov ax, TR_SFCAP << 8       ; WANTED: R_T, no stock, the cap
+    mov dl, R_T
+.o:
+    mov [tr_role], dl
+    mov [tr_stk], ax
+    mov dl, [tr_spl]
+    mov ah, TR_SFRS
+    call tr_eff
+    call tr_gout
+.n:
+    inc byte [tr_gi]
+    cmp byte [tr_gi], TR_NG
+    jb .g
     ret
 
 ; tr_bidp - AH = a role, AL = the need spent -> AL the bid's % of VALUE (a

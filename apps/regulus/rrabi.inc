@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 167         ; the spine refuses a module built with another
+RR_ABI          equ 168         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -690,9 +690,15 @@ RR_ABI          equ 167         ; the spine refuses a module built with another
                                 ; byte, RRUF_FENCE, RRIN_BACK (RRIN_ROOM to
                                 ; 20h), the trade records and the stations'
                                 ; kinds (RRRN_TRADE, RRRN_MKIND, REGULUS.SAV
-                                ; v17), the link to SCR (RRC_LSCR), the six
-                                ; talk ops, speaker kinds 3 and 4, RRSL_SCAN
-                                ; and RRSL_LAND, RRFS_LOW
+                                ; v17), the link to SCR (RRC_LSCR)
+                                ; 168: CONTRABAND AND THE SURFACE MARKETS ON
+                                ; THE GUEST (REGULUS-SPEC 28.11, 28.12, wave
+                                ; C1): the six talk ops (16h-19h, 45h, 46h),
+                                ; speaker kinds 3 and 4 (RRTS_BACK, RRTS_SETL)
+                                ; and the SIDE topic, RRSL_SREQ (RRSQ_SCAN,
+                                ; RRSQ_LAND), RRFS_LOW, SCR's engine row 3
+                                ; (tr_xcon) and the surface market (a POI |
+                                ; 80h)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1226,7 +1232,15 @@ RRSL_HURT       equ 53          ; 2: A TALK'S HURT (RR_ABI 148, RR_SIMVER 55,
                                 ; `drain` add to them (at 100 at most), FLT's
                                 ; link takes each (EVT_HURT, before the tick's
                                 ; EVT_TALK) and writes 0
-                                ; 55..59: SPARE since RR_ABI 146 - the
+RRSL_SREQ       equ 55          ; db (RR_ABI 168, REGULUS-SPEC 28.11.6, 28.12.5)
+                                ; THE STATION REQUEST's notes, beside RRSL_STN:
+                                ; SCR writes it at every approach, STN reads
+                                ; and clears it at the dock
+RRSQ_SCAN       equ 1           ;   the docking scan ran and found nothing:
+                                ;   the dock note HOLD SCANNED: CLEAN
+RRSQ_LAND       equ 2           ;   a LANDING: RRSL_STN names a SETTLED PLANET
+                                ;   - STN's surface record, not a station's
+                                ; 56..59: SPARE since RR_ABI 146 - the
                                 ; pages' protocol between STN and TLK (RR_ABI
                                 ; 117-145: RRSL_PG, RRSL_PGSVC, RRSL_PGSEG,
                                 ; RRSL_PGB, REGULUS-SPEC 19.13.2) is STN's own
@@ -2439,6 +2453,11 @@ RRTB_V1         equ 6           ;   dw V1
 RRTS_NONE       equ 0
 RRTS_STN        equ 1
 RRTS_PILOT      equ 2
+RRTS_BACK       equ 3           ; (RR_ABI 168, 28.11.12) a station's BACK ROOM
+                                ; (CUSTOMS too): id its POI, the station's
+                                ; name and faction; topic SIDE
+RRTS_SETL       equ 4           ; (28.12.6) A SETTLEMENT: id the planet's POI,
+                                ; the node's primary's; topic SIDE
 RRTS_ENC        equ 80h         ; | a speaker: the talk is the encounter's
                                 ;   chunk's (23.14.4, RRSV_ENCTOP), not a topic
 RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
@@ -2579,6 +2598,8 @@ RRFS_LIVE       equ 80h         ; a record's flags: in use,
 RRFS_GREET      equ 40h         ;   the station has hailed the player,
 RRFS_SPARE      equ 20h         ;   the place's own once-only bit:
 RRFS_WORKED     equ RRFS_SPARE  ;   a WRECK or BELT worked (RR_ABI 96, 12.10.10);
+RRFS_LOW        equ RRFS_SPARE  ;   (RR_ABI 168, 28.11.3) a STATION: its back
+                                ;   room LIES LOW (a sting) for the record's life;
 RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,

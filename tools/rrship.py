@@ -6865,6 +6865,70 @@ def surface_market(t, i, red=()):
                 bid=role_price(s, want, R_T, 1, pct=bp) if want else None, cap=SURF['cap'])
 
 
+def here_surface(run, sysb, poi, level=None, t=None):
+    """(C1, 28.12.3-28.12.4) THE SURFACE MARKET of HERE's settled planet POI
+    as STN shows it (SCR's engine, tr_mkt with the POI | 80h): every one of
+    the thirteen goods as here_market's - a good it SELLS (its node's
+    PRODUCES the primary does not ban) R_P, stock SURF stock + 0..3 less the
+    record's, restocking SURF restock a lane, at ASK_P on its own seed, not
+    bought; the ONE good it WANTS R_T, no stock, bought at BID_T up to SURF
+    cap, the need renewing as a station's; every other good nothing. `level`
+    the system's (the tier's: a settlement has no faction's standing)"""
+    import rrgal as G_
+    t = t or here_trade(run, sysb)
+    if level is None:
+        level = t['level']
+    sd = G_.mix(t['sy']['seed'], poi)
+    st = dict(level=level, seed=sd)
+    prim = t['nd']['faction']
+    sells = [it for it in t['produces'] if not bans(prim, it)]
+    ex = set(t['produces']) | set(t['demands'])
+    pool = [it for it in MKT_GOODS if it not in ex and it not in CONTRA]
+    want = pool[(sd >> 8) * len(pool) >> 8] if pool else None
+    tbl, jumps = trade_tbl(run), run_jumps(run)
+    out = {}
+    for it in TRADE_GOODS:
+        if it in sells:
+            e = trade_get(tbl, t['node'], poi, it, jumps, SURF['restock'])
+            stock = SURF['stock'] + (G_.mix(sd, it) & SURF['stock_x'])
+            left = max(0, stock + min(0, e))
+            out[it] = dict(role=R_P, stock=left, capleft=0, need=max(0, e),
+                           ask=role_price(st, it, R_P, 0, pct=ASK_P) if left else 0, bid=0)
+        elif it == want:
+            e = trade_get(tbl, t['node'], poi, it, jumps, 0)
+            need = max(0, e)
+            cap = max(0, SURF['cap'] - need)
+            out[it] = dict(role=R_T, stock=0, capleft=cap, need=need, ask=0,
+                           bid=role_price(st, it, R_T, 1, pct=BID_T) if cap else 0)
+        else:
+            out[it] = dict(role=R_NONE, stock=0, capleft=0, ask=0, bid=0, need=0)
+    return out
+
+
+def surface_sale(run, sysb, poi, it, q, level=None, t=None):
+    """selling q units of the wanted good to the surface market: each at its
+    flat bid, q held to the units it takes -> (CR, units)"""
+    m = here_surface(run, sysb, poi, level, t)[it]
+    q = min(q, m['capleft'])
+    if not m['bid'] or q <= 0:
+        return 0, 0
+    return m['bid'] * q, q
+
+
+def surface_deal(run, sysb, poi, it, delta, t=None):
+    """a surface deal's record (here_deal's for the planet's POI: the
+    effective net - SURF restock bought, renew sold - + delta, stamped)"""
+    import rrgal as G_
+    t = t or here_trade(run, sysb)
+    tbl, jumps = trade_tbl(run), run_jumps(run)
+    e = trade_get(tbl, t['node'], poi, it, jumps, SURF['restock'])
+    tbl, _ = trade_put(tbl, t['node'], poi, it, e + delta, jumps)
+    b = bytearray(run)
+    a = G_.run_at('run_trade')
+    b[a:a + len(tbl)] = tbl
+    return bytes(b)
+
+
 # 28.11: CONTRABAND -------------------------------------------------------
 
 def hidden_cell(cls):
@@ -6885,6 +6949,10 @@ def round_up_10(v):
     return -(-v // 10) * 10
 
 
+FINE_MAX = 65530        # (C1) a fine at most: V0 is a word (a hold of 320 units
+                        # of GUN PARTS in STRICT space would pass it)
+
+
 def contra_find(hold, cls, utils, fac, law, skip=True):
     """28.11.5: THE FIND for faction `fac` in a system of `law`: every cell
     holding a good `fac` bans - except the HIDDEN CELL while a PRIESTHOLE
@@ -6894,7 +6962,7 @@ def contra_find(hold, cls, utils, fac, law, skip=True):
     units = sum(hold[c][1] for c in cells)
     pct = BACKROOM['fine_pct'][max(law, 1)]
     fine = round_up_10(sum(hold[c][1] * good_value(hold[c][0]) for c in cells) * pct // 100) if cells else 0
-    return cells, units, fine
+    return cells, units, min(fine, FINE_MAX)
 
 
 def scan_rep(stand, law, floor=True):
@@ -7383,10 +7451,37 @@ def emit_trade(outdir):
     L.append('tr_mk: db %s' % ', '.join(str(x) for x in mk))
     L.append('tr_wno: db %s' % ', '.join(str(x) for x in wo))
     L.append('tr_wn: db %s' % ', '.join(str(x) for x in wn))
+    # (28.11, C1) CONTRABAND: the fine's % and the dock's odds by law, a
+    # class's stock utilities and hidden cell (the PRIESTHOLE's, hidden_of)
+    L.append('tr_fine: db %s' % ', '.join(str(B['fine_pct'][max(l, 1)]) for l in range(4)))
+    L.append('tr_dodd: db %s' % ', '.join(str(x) for x in B['dock_odds']))
+    L.append('tr_cut: db %s' % ', '.join(str(CLASSES[k]['util'][j]) for k in range(8) for j in (0, 1)))
+    L.append('tr_hid: db %s' % ', '.join(str(hidden_cell(k)) for k in range(8)))
     L.append('%endmacro')
+    assert CLASS_N <= 8
+    L += ['TR_SSTAND equ %d' % B['scan_stand'], 'TR_REPBAR equ %d' % REP_BAR_,
+          'TR_PRH equ %d' % U_PRIESTHOLE, 'TR_FINEMAX equ %d' % FINE_MAX,
+          # (28.12, C1) THE SURFACE MARKET: its stock, restock, cap; ASK_P, BID_T
+          'TR_SFST equ %d' % SURF['stock'], 'TR_SFSX equ %d' % SURF['stock_x'],
+          'TR_SFRS equ %d' % SURF['restock'], 'TR_SFCAP equ %d' % SURF['cap'],
+          'TR_ASKP equ %d' % ASK_P, 'TR_BIDT equ %d' % BID_T,
+          'TR_MGOODS equ %d' % gmask([it for it in MKT_GOODS if it not in CONTRA])]
+    assert [it for it in MKT_GOODS if it not in CONTRA] == [it for it in TRADE_GOODS if it not in CONTRA]
+    assert SURF['stock_x'] == 3 and SURF['renew'] == TRADE['renew']
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'rrtrtab.inc'), 'w') as f:
         f.write('\n'.join(L) + '\n')
+    # rrsurft.inc (28.12.2): settled()'s numbers, for rrsurf.inc in NAV, SCR, STN
+    import rrnav as N2
+    S = ['; rrsurft.inc - generated by tools/rrship.py stn (REGULUS-SPEC 28.12.2). DO NOT EDIT.',
+         'SF_KPLANET equ %d' % N2.K_PLANET, 'SF_KSTATION equ %d' % N2.K_STATION,
+         'SF_IALAND equ %d' % N2.IA_LAND, 'SF_ODMKT equ %d' % STN_NUM['odds_market'],
+         'SF_SALT equ %d' % ST_SALT, 'SF_ODDR equ %d' % SURF['settle_odds'][0],
+         'SF_ODDW equ %d' % SURF['settle_odds'][1], 'SF_RWORLD equ 30', 'SF_RGIANT equ 80']
+    assert planet_class(dict(r=29)) == 0 and planet_class(dict(r=30)) == 1 and planet_class(dict(r=80)) == 2
+    assert SURF['settle_odds'][2] == 0
+    with open(os.path.join(outdir, 'rrsurft.inc'), 'w') as f:
+        f.write('\n'.join(S) + '\n')
 
 
 def tradecheck(n=2000, red=None, quiet=False, policy_n=None, strict=False):

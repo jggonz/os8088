@@ -134,6 +134,8 @@ nv_fdock:
     je .tk
     call nv_dstn                ; a run's STATION: STN's screen (RR_ABI 72)
     jnc .x
+    call nv_dland               ; (28.12.5) a run's SETTLED planet: landing
+    jnc .x
     mov [nv_ppoi], bl
     call nv_poiname
     mov es, [rr_ctx + RRC_SCENE] ; THE ENTRY, made here: the title,
@@ -254,6 +256,9 @@ nv_dstn:
     cmp byte [es:SYP + si + 5], NVK_STATION
     stc
     jne .x
+    call nv_dscan               ; (28.11.6) THE DOCKING SCAN: CUSTOMS, or on
+    jnc .x
+    mov es, [rr_ctx + RRC_STATE]
     call nv_tkstn               ; THE FIRST DOCKING this run: its hail, a
     jnc .x                      ; talk (REGULUS-SPEC 20.7; rrscrt.inc)
     mov es, [rr_ctx + RRC_SCENE]

@@ -285,4 +285,170 @@ ne_tk:
     stc
     ret
 
+; nv_dscan - (REGULUS-SPEC 28.11.6, C1) THE DOCKING SCAN at a run's
+; approach to station BL (BH 0), ES = STATE: the link's RRSL_SREQ written
+; afresh; when the station's faction bans something, its standing is above
+; REP_BAR and hi(in_hash((NODE << 8 | 0C0h | poi) ^ JUMPS << 3)) is under
+; DOCK_ODDS[law] (+ SCAN_STAND a point of standing below 0 at a lawful
+; faction's, 28.11.16; at most 255) THE FIND runs for it: something found,
+; CUSTOMS opens (speaker RRTS_BACK, V0 the fine, V1 the units) -> CF=0;
+; nothing, RRSQ_SCAN (the note HOLD SCANNED: CLEAN) -> CF=1, the dock goes
+; on (and no scan -> CF=1). Keeps BX
+nv_dscan:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SREQ], 0
+    pop es
+    push bx
+    call tr_here                ; (the law, ES = STATE)
+    pop bx
+    push bx
+    mov si, bx
+    mov cl, 4
+    shl si, cl
+    mov al, [es:SYP + si + 10]  ; the station's faction
+    and al, 7
+    mov [nv_sfac], al
+    call tr_fban
+    or ax, ax
+    jz .on0                     ; (bans nothing: no scan)
+    mov bl, [nv_sfac]           ; (its standing, ms_stand's read)
+    mov al, [es:RRST_RUN + RRRN_STAND - 1 + bx]
+    pop bx
+    push bx
+    cmp al, TR_REPBAR
+    jle .on0                    ; (BARRED: it refuses anyway, 24.10)
+    pop bx
+    mov dl, al                  ; DL = the standing
+    push bx
+    mov bl, [tr_lw]
+    xor bh, bh
+    mov cl, [tr_dodd + bx]      ; THE ODDS
+    mov bl, [nv_sfac]
+    cmp byte [tr_law + bx], 1
+    pop bx
+    jb .dr
+    or cl, cl
+    jz .dr
+    or dl, dl
+    jns .dr
+    neg dl                      ; + SCAN_STAND x the deficit, to 255
+    mov al, TR_SSTAND
+    mul dl
+    add al, cl
+    adc ah, 0
+    mov cl, al
+    or ah, ah
+    jz .dr
+    mov cl, 0FFh
+.dr:
+    mov ah, [es:RRST_RUN + RRRN_NODE]   ; THE DRAW
+    mov al, bl
+    or al, 0C0h
+    mov dx, [es:RRST_RUN + RRRN_JUMPS]
+    shl dx, 1
+    shl dx, 1
+    shl dx, 1
+    xor ax, dx
+    mov dx, ax                  ; (in_hash: mix(gseed, key), one step more)
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    push cx
+    call tr_mix
+    call tr_lcg
+    pop cx
+    cmp ah, cl
+    jae .on
+    push bx                     ; SCANNED: THE FIND
+    call tr_hcell
+    mov ah, al
+    mov al, [nv_sfac]
+    call tr_cfind
+    pop bx
+    cmp word [tr_cfu], 0
+    jne .cu
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SREQ], RRSQ_SCAN
+    pop es
+.on:
+    stc
+    ret
+.on0:
+    pop bx
+    stc
+    ret
+.cu:
+    push bx                     ; CUSTOMS, in place of the dock
+    mov ax, RRTK_CUSTOMS | RRTS_BACK << 8
+    mov dx, [tr_cff]
+    call nv_tkopen
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [tr_cfu]
+    mov [es:RRST_TALK + RRTB_V1], ax
+    pop bx
+    clc
+    ret
+
+; nv_dland - (REGULUS-SPEC 28.12.5, C1) BL = here (BH 0): in a run, a
+; SETTLED planet (rrsurf.inc) - not yet landed on this run (its record's
+; RRFS_GREET clear) its GREETING, a talk (speaker RRTS_SETL, topic SIDE:
+; rrtk_fset by its kind, one of three by mix(seed, poi + 1)), whose `dock`
+; lands; else the landing: RRSL_SREQ RRSQ_LAND, RRSL_STN its POI + 1,
+; RRSL_HOLD 2, mode STATION (no docking scan: a landing field has no
+; customs) -> CF=0; CF=1 anything else. Keeps BX
+nv_dland:
+    xor bh, bh
+    push bx
+    call nv_grun
+    pop bx
+    jc .x
+    call sf_settled
+    cmc
+    jc .x
+    push bx
+    call nv_greeted
+    pop bx
+    jc .ld
+    mov dx, [es:SY + 10]        ; THE GREETING: its kind's three, by the hash
+    mov al, bl
+    xor ah, ah
+    inc ax
+    push bx
+    call nv_texp.mix
+    pop bx
+    mov al, ah
+    xor ah, ah
+    mov cl, 3
+    div cl
+    mov cl, ah
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    xor di, di                  ; (a ROCK a CAMP, a WORLD a COLONY)
+    cmp word [es:SYP + si + 6], SF_RWORLD
+    jb .k
+    inc di
+.k:
+    mov al, [rrtk_fset + di]
+    add al, cl
+    mov ah, RRTS_SETL
+    xor dx, dx
+    call nv_tkopen
+    clc
+    ret
+.ld:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SREQ], RRSQ_LAND
+    lea ax, [bx + 1]
+    mov [es:RRSL + RRSL_STN], al
+    mov byte [es:RRSL + RRSL_HOLD], 2
+    mov al, RRMO_STATION
+    RR_SVC RRSV_MODEREQ
+    clc
+.x:
+    ret
+
 RRTK_FTABLES                    ; (rrtopic.inc: the factions' talks, 21.3)
+RRTK_SIDETAB                    ; (28.11.12, 28.12.6: the SIDE topic's tables)

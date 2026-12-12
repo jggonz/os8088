@@ -474,6 +474,22 @@ nv_breach:
     xor ax, [es:RRST_RUN + RRRN_GSEED]
     push ax
     call nv_pmask               ; the usable unbreached cells: nv_pmsk
+    call tr_hcell               ; (28.11.9) less the PRIESTHOLE's hidden
+    cmp al, 0FFh                ; cell: never breached
+    je .hn
+    mov cl, al
+    mov ax, 0FFFEh
+    mov dx, 0FFFFh
+    jcxz .hm
+.hr:
+    stc
+    rcl ax, 1
+    rcl dx, 1
+    loop .hr
+.hm:
+    and [nv_pmsk], ax
+    and [nv_pmsk + 2], dx
+.hn:
     mov ax, [nv_pmsk]
     mov dx, [nv_pmsk + 2]
     xor cx, cx                  ; CX = n

@@ -93,7 +93,102 @@ def want_mkt(run, sysb, poi, lvl):
     return out
 
 
-def run_seeds(scr, seeds, rnd, quiet=False, deals=True):
+def rand_hold(rnd):
+    """a random hold: contraband (often), trade goods, empties; and a ship
+    record's class and utilities (a PRIESTHOLE fitted now and then)"""
+    h = []
+    for c in range(R.CELLS):
+        x = rnd.random()
+        if x < 0.25:
+            h.append((rnd.choice(R.CONTRA_ITEMS), rnd.randint(1, 10)))
+        elif x < 0.4:
+            h.append((rnd.choice(R.TRADE_GOODS[:9]), rnd.randint(1, 10)))
+        else:
+            h.append((0, 0))
+    cls = rnd.randrange(R.CLASS_N)
+    u = [rnd.choice((0, 0, R.U_PRIESTHOLE, 3)), rnd.choice((0, R.U_PRIESTHOLE, R.U_EMPTY))]
+    return h, cls, u
+
+
+def put_ship(b, h, cls, u):
+    a = G.run_at("run_hold")
+    for c, (i, n) in enumerate(h):
+        b[a + 2 * c], b[a + 2 * c + 1] = i, n
+    s = G.run_at("run_ship")
+    b[s + K["RRSH_CLASS"]] = cls
+    b[s + K["RRSH_UTIL"]], b[s + K["RRSH_UTIL"] + 1] = u
+
+
+def check_find(scr, run, sysb, rnd, h, cls, u, bad):
+    """THE FIND (tr_hcell, tr_cfind) for every faction against
+    rrship.hidden_of and contra_find at HERE's law"""
+    t = R.here_trade(run, sysb)
+    hc = R.hidden_of(cls, u)
+    for fac in rnd.sample(range(7), 2):
+        scr.near("tr_here")
+        ghc, _ = scr.near("tr_hcell")
+        ghc &= 0xFF
+        scr.near("tr_cfind", ax=fac | ghc << 8)
+        o = (TI.MOD << 4) + bss(scr, "tr_cfc")
+        cm, cu, cf = struct.unpack("<IHH", bytes(scr.mu.mem_read(o, 8)))
+        cells, units, fine = R.contra_find(h, cls, u, fac, t["law"])
+        got = (None if ghc == 0xFF else ghc, sorted(k for k in range(32) if cm >> k & 1), cu, cf)
+        want = (hc, cells, units, fine)
+        if got != want and len(bad) < 4:
+            bad.append("the find, faction %d law %d: %r, rrship %r" % (fac, t["law"], got, want))
+
+
+def check_surface(scr, run, sysb, sy, rnd, bad, cnt):
+    """sf_settled at every POI against rrship.settled; at a settled one the
+    surface market (tr_mkt POI | 80h) against here_surface, a deal and a
+    sale"""
+    t = R.here_trade(run, sysb)
+    tt = dict(t, sy=dict(sy, seed=t["sy"]["seed"]))
+    for i in range(len(sy["pois"])):
+        mu = scr.mu
+        mu.reg_write(UC_X86_REG_BX, i)
+        scr.near_keepregs("sf_settled", 0)
+        from unicorn.x86_const import UC_X86_REG_FLAGS
+        gs_ = bool(mu.reg_read(UC_X86_REG_FLAGS) & 1)
+        ws = R.settled(tt, i)
+        if gs_ != ws and len(bad) < 4:
+            bad.append("settled POI %d: %r, rrship %r" % (i, gs_, ws))
+        if not ws:
+            continue
+        cnt[0] += 1
+        lvl = t["level"]
+        got = guest_mkt(scr, i | 0x80, lvl)
+        w = R.here_surface(run, sysb, i, lvl, t)
+        tbl, j = R.trade_tbl(run), R.run_jumps(run)
+        want = {it: dict(role=d["role"], stock=d["stock"], capleft=d["capleft"], ask=d["ask"], bid=d["bid"],
+                         net=R.trade_get(tbl, t["node"], i, it, j, R.SURF["restock"]) if d["role"] else 0)
+                for it, d in w.items()}
+        if got != want and len(bad) < 4:
+            bad.append("surface POI %d: %r" % (i, [(it, got[it], want[it]) for it in want
+                                                   if got[it] != want[it]][:2]))
+            continue
+        for it, d in w.items():
+            if not d["role"]:
+                continue
+            gi = R.TRADE_GOODS.index(it)
+            q = rnd.choice((1, 3)) if d["role"] == R.R_T else -rnd.choice((1, 4))
+            scr.near_regs("tr_xdeal", ax=(i | 0x80) | gi << 8, cx=q & 0xFFFF)
+            wrun = R.surface_deal(run, sysb, i, it, q, t)
+            if scr.st(TA, 64) != R.trade_tbl(wrun) and len(bad) < 4:
+                bad.append("surface deal POI %d %s %+d" % (i, it, q))
+            scr.poke(RUN, wrun)
+            run = wrun
+            if d["role"] == R.R_T:
+                u = rnd.randint(1, 8)
+                ax, cl = scr.near_regs("tr_xsale", ax=(i | 0x80) | gi << 8, cx=u, bx=lvl)
+                wcr, wq = R.surface_sale(run, sysb, i, it, u, lvl, t)
+                if (ax, cl & 0xFF) != (wcr, wq) and len(bad) < 4:
+                    bad.append("surface sale POI %d %s x%d: %d %d, rrship %d %d" % (i, it, u, ax, cl & 0xFF,
+                                                                                    wcr, wq))
+    return run
+
+
+def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
     bad, n, roles = [], 0, [0] * 5
     for gs in seeds:
         g, blk, _ = G.new_run(gs)
@@ -106,10 +201,20 @@ def run_seeds(scr, seeds, rnd, quiet=False, deals=True):
             jumps = rnd.randint(0, 600)
             struct.pack_into("<H", b, 16, jumps)
             a = G.run_at("run_trade")
-            b[a:a + 64] = rand_trade(rnd, node, sts, jumps)
+            planets = [i for i, p in enumerate(sy["pois"]) if p["kind"] == R.N_K_PLANET]
+            b[a:a + 64] = rand_trade(rnd, node, sts + planets, jumps)
+            h, cls, u = rand_hold(rnd)
+            put_ship(b, h, cls, u)
+            mk = G.run_at("run_mkey") if "run_mkey" in [x[0] for x in G.run_layout()[0]] else None
+            if mk is not None:                      # (fa_stamp's market key: the
+                struct.pack_into("<H", b, mk + 2 * node, R.market_key(sysb))   # yards)
             run = bytes(b)
             scr.poke(RUN, run)
             scr.poke(SYS, bytes(sysb).ljust(512, b"\0"))
+            if extra is not None:
+                check_find(scr, run, sysb, rnd, h, cls, u, extra[0])
+                run = check_surface(scr, run, sysb, sy, rnd, extra[0], extra[1])
+                scr.poke(RUN, run)
             for poi in sts + [0]:
                 lvl = rnd.choice((100, 104, 116, 130, 87, 141))
                 got, want = guest_mkt(scr, poi, lvl), want_mkt(run, sysb, poi, lvl)
@@ -178,9 +283,13 @@ TI.Mod.near_keepregs = near_keepregs
 def main():
     rnd = random.Random(0xC1)
     scr = TI.Mod("rrscr")
-    bad, n, roles = run_seeds(scr, range(1, N + 1), rnd)
+    xb, xn = [], [0]
+    bad, n, roles = run_seeds(scr, range(1, N + 1), rnd, extra=(xb, xn))
     check(not bad, "the engine's market, deals and sales equal rrship.here_market / here_deal / "
           "here_sale at %d stations of galaxies 1-%d" % (n, N), got=bad)
+    check(not xb and xn[0] > 20, "(28.11.5, 28.12, C1) the find equals rrship.contra_find (the hidden "
+          "cell spared), sf_settled rrship.settled at every POI, and %d surface markets "
+          "here_surface, surface_deal and surface_sale" % xn[0], got=xb)
     check(all(roles[r] for r in range(5)), "every role met (NONE P R T D: %r)" % roles)
     lst = scr.L
     for what, lab, off, b in (("a PRODUCES ask of 69", "tr_ask", 1, bytes([69])),
@@ -189,6 +298,22 @@ def main():
         red = TI.Mod("rrscr", patch=[(lab, off, b)])
         rb, _, _ = run_seeds(red, range(1, 4), random.Random(5), deals=False)
         check(rb, "red arm (%s) FAILS" % what, why="a check that passes with its rule broken tests nothing")
+    for what, lab, off, b in (("the fine's % at POLICED 30", "tr_fine", 2, bytes([30])),
+                              ("the hidden cell not skipped", "tr_hcell", 0, b"\xb0\xff\xc3"),
+                              ("a surface stock of 9", "tr_surf", 0, None),
+                              ("a settled WORLD's odds 250", "sf_settled", 0, None)):
+        if b is None:                       # (an immediate's byte in the code)
+            img = open(TI.os88build.at("build/rrscr.bin"), "rb").read()
+            lo = scr.L[lab]
+            pat = {"tr_surf": bytes([0x04, R.SURF["stock"]]),            # add al, TR_SFST
+                   "sf_settled": bytes([0xB5, R.SURF["settle_odds"][1]])}[lab]   # mov ch, SF_ODDW
+            k = img.index(pat, lo)
+            b = pat[:1] + bytes([pat[1] + 1 if lab == "tr_surf" else 250])
+            off = k - lo
+        red = TI.Mod("rrscr", patch=[(lab, off, b)])
+        xb2, xn2 = [], [0]
+        run_seeds(red, range(1, 3), random.Random(5), deals=False, extra=(xb2, xn2))
+        check(xb2, "red arm (%s) FAILS" % what, why="a check that passes with its rule broken tests nothing")
     done("t_regulus_tradeg")
 
 
