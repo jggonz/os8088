@@ -1168,7 +1168,7 @@ r3_pboxset:
 .k2:
     cmp ax, dx
     jge .n
-    mov cl, [r3_sh]
+    mov cl, R3_SH
     shr ax, cl
     mov [si + O_BOX], al
     mov al, 1

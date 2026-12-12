@@ -2673,13 +2673,15 @@ sh_tport:
     call sh_praw
     cmp byte [sh_qpl], 4
     jne .st
-    mov ah, al                      ; mode 0Dh: the base at phase 4, a tile
-    inc bx                          ; byte two nibbles
+    push cx                         ; mode 0Dh: the base at phase 4, a tile
+    mov cl, 4                       ; byte two nibbles - this byte's low,
+    shl al, cl                      ; the next one's high (sh_praw keeps
+    mov ch, al                      ; CX, not AH)
+    inc bx
     call sh_praw
     dec bx
-    push cx
-    mov cl, 4
-    shr ax, cl
+    shr al, cl
+    or al, ch
     pop cx
 .st:
     mov [di], al
@@ -2698,8 +2700,8 @@ sh_tport:
     ret
 
 ; sh_praw - the RFA's byte at column BL, plane BH, row DX (signed; 0
-; outside it), ES = TABLES: an overlay's where one covers it. AL; keeps the
-; rest
+; outside it), ES = TABLES: an overlay's where one covers it. AL (AH clobbered);
+; keeps the rest
 sh_praw:
     push si
     or dh, dh

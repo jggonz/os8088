@@ -38,6 +38,9 @@
 ; MARKET (rrship.here_surface) - the node's PRODUCES it may sell, the one
 ; good it wants - its records keyed by the planet's POI.
 ; Every row clobbers AX BX CX DX SI DI; keeps BP, DS, ES.
+;   4 in_sent  (size pass) rrintel.inc's, for STN: at trx_jt + 4 TR_ROW, a
+;              STATE row (`call in_sent / retf`: DS and ES the caller's, ES =
+;              STATE), its contract in_sent's
 ; =============================================================================
 
 TR_ROW      equ 17
@@ -60,6 +63,8 @@ trx_jt:
 %if ($ - trx_jt) != 4 * TR_ROW
  %error "rrtrade: a row is not TR_ROW bytes"
 %endif
+    call in_sent                    ; 4 (size pass): in_sent for STN, a STATE
+    retf                            ; row (DS, ES the caller's: ES = STATE)
 
 ; tr_xmkt - row 0: HERE's economy, the station's market, copied to the
 ; caller's DS:DI

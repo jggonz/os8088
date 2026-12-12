@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 172         ; the spine refuses a module built with another
+RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -714,7 +714,16 @@ RR_ABI          equ 172         ; the spine refuses a module built with another
                                 ; SKIRMISH's enemy (SHL's T on the ENEMY row);
                                 ; FLT's fl_setup puts it in the spawn record's
                                 ; byte 3 and reads the area as bits 0-4
-                                ; 172: C1 FINISHED, C2 BEGUN (REGULUS-SPEC 28.16):
+                                ; 172: THE SIZE PASS (docs/plans/completed/REGULUS-SIZE-
+                                ; PASS.md): one carve row cut at paragraphs
+                                ; (REGULUS-SPEC 2.5), MODELS/TEXT/PROPS laid
+                                ; tighter and the PROPS and topics kept LZB
+                                ; packed (11.6.5, 19.11.5.1-2), COMPOSE the
+                                ; list and frame alone and the 'L' canvas in
+                                ; its home (8.2.1), NAV's state and peer rows
+                                ; for SCR, STN and SHL (17.21.2-3), SCR's row
+                                ; 4, RRP_GUEST 720
+                                ; 173: C1 FINISHED, C2 BEGUN (REGULUS-SPEC 28.16):
                                 ; SCR's INTEL priced BY ROLE through the
                                 ; engine (tr_key, tr_kprices: a keyed node's
                                 ; economy from RRRN_MKEY and RRRN_MKIND), the
@@ -1407,7 +1416,7 @@ RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
 %endif
-RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
+RRP_GUEST       equ 720         ; a blob's bytes at most (R3D's guest slot; 1024 until the size pass: the largest prop 717 unpacked, the largest built-in model 636 - rrmodel.py PROP_GUEST)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
 RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)

@@ -60,9 +60,15 @@ def nvx_fp(scr_lst):
     raise KeyError("nvx_fp: no thunk in %s" % scr_lst)
 
 
-def link(write, scr_img, scr_seg, nav_seg, build, scr_lst=None, nav=None):
+def link(write, scr_img, scr_seg, nav_seg, build, scr_lst=None, nav=None,
+         peer=False, navctx=None):
     """NAV at nav_seg (`nav`, a red arm's image, or build's rrnav.bin), SCR
-    at scr_seg bound to it (see the module's doc)"""
+    at scr_seg bound to it (see the module's doc). peer: the caller is a
+    module that builds each far pointer at the call (STN: NAV's state and
+    peer rows, size pass) - its RRC_LNAV alone is written, no nvx_fp.
+    navctx: bytes for the head of NAV's own context block (STATE, SCENE,
+    ...: a peer MODULE row, ms_end, runs on NAV's DS and reads its SCENE
+    there, as on the machine where NAV is loaded)"""
     if nav is None:
         nav = open(os.path.join(build, "rrnav.bin"), "rb").read()
     bss = struct.unpack_from("<H", nav, 10)[0]
@@ -73,6 +79,10 @@ def link(write, scr_img, scr_seg, nav_seg, build, scr_lst=None, nav=None):
     # before it gone with the station core into STN, REGULUS-SPEC 19.13.4)
     assert _equ("RRC_LNAV") == "RRC_GEOM + RRG_SIZE", "rrnavx.py: RRC_LNAV moved"
     write((scr_seg << 4) + ctx + lnav, struct.pack("<HHH", jt, nav_seg, nav_seg))
+    if navctx is not None:
+        write((nav_seg << 4) + struct.unpack_from("<H", nav, 14)[0], navctx)
+    if peer:
+        return jt
     fp = nvx_fp(scr_lst or os.path.join(build, "rrscr.lst"))
     n, r = len(exports()), row()
     ofs = [jt + r * i for i in range(n)]
