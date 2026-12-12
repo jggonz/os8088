@@ -229,7 +229,7 @@ def start_words(p):
     if q["op"] == S.OP_UTIL:
         return "A %s FITTED" % S.UTILITIES[q["arg"]]["name"]
     if q["op"] == S.OP_JTANK:
-        return "+%d JUMP FUEL" % (10 * q["arg"])
+        return "+%d JUMP FUEL" % (S.JTANK_CROWN * q["arg"])
     return "NOTHING EXTRA YET"
 
 
@@ -1061,7 +1061,6 @@ def emit(outdir):
     L.append("nr_pstart: dw " + ", ".join(sref(start_words(k)) for k in range(S.PILOT_N)))
     L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
     L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
-    L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0)
     nf = []                             # (nofit: a perk's classes with no
     for i in S.PERK_IDS:                # free utility slot for it, a bit each)
         nf.append(sum(1 << c for c in range(S.CLASS_N)

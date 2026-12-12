@@ -403,7 +403,7 @@ def class_card(k, sc, top, lrow, crow, hide):
         ("drive (jump spool)", c["drive"]), ("mass (t)", c["mass"]),
         ("hit_radius / bump", "%d / %d" % (c["hit_radius"], c["bump"])),
         ("flares", c["flares"]), ("dmg_bonus (/256)", c["dmg_bonus"]),
-        ("jump tank / subspace tank", "%d / %d (%d lanes)" % (c["jtank"], c["stank"], SH.jcap_lanes(k))),
+        ("jump tank / subspace tank", "%d / %d units" % (c["jtank"], c["stank"])),
         ("mounts", ", ".join("%s %s" % (SH.PS_NAMES[n], SH.SZ_NAMES[s]) for n, s in enumerate(c["mounts"]))),
         ("utility slots", c["uslots"]),
         ("large hull (THISTLE)", "yes" if c["large"] else "no"),

@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 60          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 61          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -577,6 +577,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (40h) - a SYSTEM flight begun as SETUP's
                         #    skirmish (new_system's `enemy`) - FREEZES at its
                         #    fight's end like a Skirmish, never dissolves
+                        # 61: JUMP FUEL IN UNITS (REGULUS-SPEC 27): a lane's
+                        #    entry charges its lane_cost (1-3 units by its
+                        #    length) to a tank in units, and STRANDED is
+                        #    (F) and not (P) and not (A) on the record's
+                        #    facts byte (its head's byte 2, NAV's stamp;
+                        #    rrship.strand_facts) - at an arrival and at
+                        #    every retest (nv_watch)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -6971,7 +6978,7 @@ def emit(outdir):
     if LAYOUT == 22:
         players = [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]
         L.append('%define FS_PNAMES ' + ', '.join("'%-7s'" % n for n in rrship.CLASS_NAMES))
-        L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jcap_lanes(k))   # RRSX_JCAP
+        L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jtank_of(k))   # RRSX_JCAP (27.5: units)
                                                  for k in range(rrship.CLASS_N)))   # (13.3.2)
     else:
         players = [SHIPS[nm] for nm in HOST_SHIPS]
