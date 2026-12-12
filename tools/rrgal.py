@@ -1739,7 +1739,10 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                       'key\'s three stations\' 2-bit kinds - NAV stamps it with the key'),
     ('run_mnear', 32, 'THE STATIONS BESIDE A SETTLEMENT (RR_ABI 179, REGULUS-SPEC 28.17.5): a byte a node, '
                       'bit k the market key\'s station k orbits a settled planet - NAV stamps it with the key '
-                      '(rrship.market_near)'),
+                      '(rrship.market_near); bits 3-5 (RR_ABI 180, 28.18.4) that planet is a WORLD'),
+    ('run_mplan', 32, 'THE SETTLED PLANETS\' GOODS (RR_ABI 180, REGULUS-SPEC 28.18.4): a byte a node, bit j '
+                      'a settled planet makes rrship.PLANET_GOODS[j] (raw) - NAV stamps it with the key '
+                      '(rrship.market_plan)'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
     ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
@@ -1819,6 +1822,7 @@ def new_run(gseed, known=0):
         struct.pack_into('<H', b, mk, SH_.market_key(rec))
         b[run_at('run_mkind') + g['home']] = SH_.market_kinds(rec)     # (RR_ABI 167, 28.6)
         b[run_at('run_mnear') + g['home']] = SH_.market_near(rec)      # (RR_ABI 179, 28.17.5)
+        b[run_at('run_mplan') + g['home']] = SH_.market_plan(rec)      # (RR_ABI 180, 28.18.4)
         rec, b, _anc = site_enter(b, rec, g['home'])     # (RR_ABI 114, 22.9) the home's SITES
     return g, bytes(b), rec
 
@@ -3537,14 +3541,21 @@ def gmap_foot(page=0):
     return GMAP_FOOTI if page else GMAP_FOOT
 
 
+INTEL_CAP = 48          # (28.18.6) the INTEL page: an entry is begun at cell 48 at most
+
+
 def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
-    """(21.15.6) THE INTEL PAGE's lines 1 to 3 for sel: PAYS / SELLS from
-    the node's market key BY ROLE (28.7, C2: rrship.key_trade, role_prices,
-    intel_goods - its DEMANDS first on PAYS, its PRODUCES on SELLS) when its PRICES
-    are the run's (here, visited, IN_PRICES) - else 'PRICES NOT KNOWN', or
-    'NO MARKET'; line 3 the node's KNOWN sites in words (rrsite.known_words,
-    22.14) from `run`, the RUN block (blank without one).
-    `keys`: the run's run_mkey, a word a node."""
+    """(21.15.6, 28.18.6) THE INTEL PAGE's lines 1 to 3 for sel, when its
+    PRICES are the run's (here, visited, IN_PRICES) and its key is stamped
+    - else 'PRICES NOT KNOWN', or 'NO MARKET': line 1 `MAKES` the goods the
+    system makes (all its producers', rrship.key_trade's PRODUCES) in the
+    goods' order, each with its lowest base ask at a station when one sells
+    it (role_prices), as many as the line holds (an entry begun at cell
+    INTEL_CAP at most), `MAKES  NOTHING` when none; line 2 `NEEDS` its
+    NEEDED goods then `WANTS` its other WANTED ones, each with its highest
+    base bid, `WANTS  NOTHING` when it demands none; line 3 the node's KNOWN
+    sites in words (rrsite.known_words, 22.14) from `run`, the RUN block
+    (blank without one). `keys`: the run's run_mkey, a word a node."""
     import rrship as SH_
     l3 = ''
     if run is not None:
@@ -3560,10 +3571,22 @@ def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
     if not any(st['market'] for st in t['stations']):
         return ['NO MARKET', '', l3]
     pr = SH_.role_prices(t)
-    pays, sells = SH_.intel_goods(pr, t['demands'], t['produces'])
     nm = {it: SH_.ITEMS[it]['name'] for it in SH_.TRADE_GOODS}
-    return ['PAYS   ' + ''.join('%s %d  ' % (nm[i], v) for i, v in pays),
-            'SELLS  ' + ''.join('%s %d  ' % (nm[i], v) for i, v in sells), l3]
+    l1 = 'MAKES  '
+    for it in t['produces']:
+        if len(l1) > INTEL_CAP:
+            break
+        a = pr.get(it, (None, None))[0]
+        l1 += nm[it] + (' %d' % a if a else '') + '  '
+    if not t['produces']:
+        l1 += 'NOTHING'
+    l2 = ''
+    order = SH_.TRADE_GOODS.index
+    for word, goods in (('NEEDS  ', sorted(t['needed'], key=order)),
+                        ('WANTS  ', sorted((d for d in t['demands'] if d not in t['needed']), key=order))):
+        if goods:
+            l2 += word + ''.join('%s %d  ' % (nm[it], pr[it][1]) for it in goods)
+    return [l1, l2 or 'WANTS  NOTHING', l3]
 
 
 def beacon_read(g, gseed, here, visited, intel):
@@ -4474,24 +4497,25 @@ def selfcheck(nseeds=200, ngal=64):
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
     # the sites 80, the intel 32, the market keys 64 - the saved part 586;
     # RR_ABI 130: the BEEN-AT words 64 - 650)
-    assert run_layout(3)[1] == 2558 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
+    assert run_layout(3)[1] == 2590 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4;
     #                                                167: the trade records 64, the stations' kinds 32;
-    #                                                173: the lanes' jump fuel, 32; 176: run_mnear, 32)
+    #                                                173: the lanes' jump fuel, 32; 176: run_mnear, 32;
+    #                                                180: run_mplan, 32)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
-                                   'run_mnear', 'run_nodes', 'run_lane',
+                                   'run_mnear', 'run_mplan', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
                                    'run_btake', 'run_hooks', 'run_lcost')] == [22, 26, 66, 70, 71, 72, 136,
                                                                                140, 204, 276, 284, 324, 332,
                                                                                362, 410, 490, 522, 586, 650,
-                                                                               730, 734, 798, 830, 862, 1374,
-                                                                               2414, 2462, 279, 280, 281, 283,
-                                                                               2526]
+                                                                               730, 734, 798, 830, 862, 894,
+                                                                               1406, 2446, 2494, 279, 280, 281,
+                                                                               283, 2558]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 1374 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1406 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;
