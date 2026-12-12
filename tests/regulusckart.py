@@ -26,10 +26,11 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
      cells, as VID's caches read them.
   7. THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2, RR_ABI 50), every ship:
      FLT's FRAME writes FULL tanks of the class's planned capacity
-     (RRSX_JFUEL = RRSX_JCAP = rrship.jcap_lanes, RRSX_SFUEL 255, no LOW
-     state), and the card inside the JMP pips' cells and the SUB bar is
-     rrpanel's picture of them - that many filled pips, none past the
-     capacity, a full bar.
+     (RRSX_JFUEL = RRSX_JCAP = rrship.jtank_of: the jump tank in UNITS,
+     REGULUS-SPEC 27.5/27.13, a pip a unit; RRSX_SFUEL 255, no LOW state),
+     and the card inside the JMP pips' cells and the SUB bar is rrpanel's
+     picture of them - that many filled pips, none past the capacity, a
+     full bar.
 
   8. THE UTILITY LAMPS (REGULUS-SPEC 13.3.4, RR_ABI 79): MANTLE and
      PORTCULLIS poked into the block's `putil` (the jammer ON), then MANTLE
@@ -40,8 +41,8 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
 
 `RRCK_BREAK=lamp` writes one letter of VID's lamp labels wrong (step 8's
 red arm). `RRCK_BREAK=1` writes one byte of the art buffer wrong before step 1's
-compare on the first ship (the red arm); `RRCK_BREAK=fuel` writes one less
-lane into FLT's capacity table for every ship (step 7's: the cells and the
+compare on the first ship (the red arm); `RRCK_BREAK=fuel` writes one unit
+less into FLT's capacity table for every ship (step 7's: the cells and the
 card both go red).
 """
 import os
@@ -146,7 +147,7 @@ def lst_label(path, name):
 def fuel(m, p, tag, adapter, ship, inst, c, pages):
     """7. THE FUEL INSTRUMENTS: the cells FLT wrote, then the card."""
     k = RP.SHIPS.index(ship)
-    cap = rrship.jcap_lanes(k)
+    cap = rrship.jtank_of(k)       # units (27.13: a pip a unit)
     if os.environ.get("RRCK_BREAK") == "fuel":
         flt = p.block()["slots"]["W1"][0]
         at = (flt << 4) + lst_label("build/rrflt.lst", "fl_jcap") + k
@@ -155,7 +156,7 @@ def fuel(m, p, tag, adapter, ship, inst, c, pages):
     sc = p.block()["segs"]["SCENE"]
     jf, jc, sf, ff = m.read((sc << 4) + K["RRSX"] + K["RRSX_JFUEL"], 4)
     check((jf, jc, sf, ff) == (cap, cap, 255, 0),
-          "%s %s: RRSX's fuel cells %r (want FULL: %d lanes of %d, subspace 255, no LOW)"
+          "%s %s: RRSX's fuel cells %r (want FULL: %d units of %d, subspace 255, no LOW)"
           % (tag, ship, (jf, jc, sf, ff), cap, cap))
     want = [i for i in inst if (i["type"] in (RP.IT_TEXT, RP.IT_STEXT) and i["src"] == RP.TS_JUMP)
             or (i["type"] == RP.IT_HBAR and i["src"] == RP.SRC["subspace"])]
@@ -180,7 +181,7 @@ def fuel(m, p, tag, adapter, ship, inst, c, pages):
             else:
                 bad = sum(1 for y in range(len(host)) for x in cov[y] if gotc[y][x] != host[y][x])
             check(bad == 0, "%s %s: page %d: %d card bytes of the JMP pips and the SUB bar differ "
-                  "from rrpanel's picture of %d of %d lanes and a full tank" % (tag, ship, pg, bad,
+                  "from rrpanel's picture of %d of %d units and a full tank" % (tag, ship, pg, bad,
                                                                              cap, cap))
     finally:
         m.run()

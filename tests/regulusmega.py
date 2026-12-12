@@ -15,8 +15,10 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
    5. flown with keys held; 6. F9: the flight saved (11. replays it);
    7. Shift+F10: nothing - the release package has no DBG (REGULUS-SPEC
       16; plain F10 is G7's save);
-   8. SYSTEM BY KEYS: Esc to SETUP, the SYSTEM row at REGULUS, Enter - NAV in
-      slot M2, resident (no part read), at LASTPORT; N held: the
+   8. SYSTEM BY KEYS: Esc to SETUP, the SYSTEM row at REGULUS, the STATION
+      FLIGHT poked (RRST_SCEN, mode SYSTEM by the mailbox - SETUP's Enter is a
+      skirmish since REGULUS-SPEC 18.26.5; regulusnavkeys.station_flight's
+      pokes) - NAV in slot M2, resident (no part read), at LASTPORT; N held: the
       overlay; Tab round to QUARRY; J held: the spool, mode JUMP, and the
       ARRIVAL - mode SYSTEM, NAV here QUARRY, no enemy;
    9. A MISS: M4 emptied and STN evicted (RR_ABI 87: STN resident since
@@ -544,9 +546,18 @@ def main():
         to_mode(K["RRMO_SETUP"], "Esc -> SETUP")
         box.key("Down", "Down")
         gsleep(0.5)
-        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
-        box.key("Return")
-        b = to_mode(K["RRMO_SYSTEM"], "SETUP's SYSTEM row at REGULUS, Enter")
+        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5). SETUP's
+        # Enter is a SKIRMISH since 18.26.5 - a random place, the ENEMY row's
+        # ship hostile - so the STATION FLIGHT this step is about is poked as
+        # regulusnavkeys.station_flight pokes it on MartyPC: RRST_SCEN set
+        # (SETUP's default ships, CORSAIR v gunship; RRSNF_SET | NEW | SYS,
+        # REGULUS) and mode SYSTEM asked by the mailbox
+        fl = K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
+        sc = segbase(K["RRSEG_STATE"]) + K["RRST_SCEN"]
+        box.dbg(["setpmem 0x%x 1 0x%x" % (sc + k, v) for k, v in
+                 enumerate(struct.pack("<BBHBBH", 2, 1, 1, fl, 0, 0))])
+        mbox(K["RRMB_MODE"], K["RRMO_SYSTEM"])
+        b = to_mode(K["RRMO_SYSTEM"], "SETUP's SYSTEM row at REGULUS: the station flight")
         # every jump in REGULUS crosses a zone: its dangers poked to 0, so
         # the arrival below is certain whatever seed the clock gave
         import rrgal as G
@@ -740,7 +751,6 @@ def main():
             img = os.path.join(out, "b.img")
             src = "::FLIGHT00.RRC"
         else:
-            import struct
             d = open(os.path.join(out, "c.img"), "rb").read()
             lba, n = struct.unpack_from("<II", d, 0x1C6)
             img = os.path.join(out, "cpart.img")
