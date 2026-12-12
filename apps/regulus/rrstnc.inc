@@ -364,7 +364,8 @@ st_run1:
   %else
     mov bl, [es:si + st_r]
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, dx
     xor ax, cx
     mov [di + st_r * ST_TSTR], ax
@@ -403,7 +404,8 @@ st_run1:
     push ax
     mov bl, al
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, dx
     xor ax, cx
     mov [di], ax
@@ -2354,8 +2356,9 @@ st_bsol:
     push bx
     mov bl, ah
     xor bh, bh
-    mov ah, [st_e16h + bx]
     mov al, [st_e16l + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, cx
     xor ax, dx
     mov [st_bsv], ax             ; (the other row's)
@@ -2368,16 +2371,19 @@ st_bsol:
 .c0:
     xor bh, bh
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, cx
     xor ax, dx
     mov bl, [st_lm]             ; the end columns' masks as card words
     mov cl, [st_e16l + bx]
-    mov ch, [st_e16h + bx]
+    and bl, 0Fh
+    mov ch, [st_e4 + bx]
     mov [st_bml], cx
     mov bl, [st_rm]
     mov cl, [st_e16l + bx]
-    mov ch, [st_e16h + bx]
+    and bl, 0Fh
+    mov ch, [st_e4 + bx]
     mov [st_bmr], cx
     pop bx
 .r2:
@@ -2549,7 +2555,8 @@ st_balg:
     lodsb
     mov bl, al
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, dx
     xor ax, cx
     stosw
@@ -2615,7 +2622,8 @@ st_r2:                          ; CGA: a column's byte -> its two card bytes
     lodsb
     mov bl, al
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, dx
     xor ax, cx
     stosw
@@ -2630,12 +2638,14 @@ st_r2:                          ; CGA: a column's byte -> its two card bytes
     mov bl, ah                  ; the source put through it
     xor bh, bh
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     push ax
     lodsb
     mov bl, al
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, dx
     xor ax, cx
     pop bx

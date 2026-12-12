@@ -19,10 +19,10 @@ st_e16l:                        ; CGA: a byte's 8 pixels -> two card bytes'
     db ST_E4(st_v >> 4)         ; (st_e16h) - two byte tables, so that BX is
  %assign st_v st_v + 1          ; the value with no shift
 %endrep
-st_e16h:
-%assign st_v 0
-%rep 256
-    db ST_E4(st_v & 15)
+st_e4:                          ; (the second byte: st_e4 by the low nibble,
+%assign st_v 0                  ; the size pass - its 256 a 16)
+%rep 16
+    db ST_E4(st_v)
  %assign st_v st_v + 1
 %endrep
 st_lylo:    dw 8, 14, 64, 192, 115, 68, 11, 185, 104, 118, 24, 32, STN_MSGX0, STN_MSGY0, 2, STNC_OUT0

@@ -7504,7 +7504,8 @@ st_vln:
     mov bl, dl
     xor bh, bh
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     mov bl, al                  ; (BX = the mask word)
     mov bh, ah
     mov al, 55h
@@ -7942,7 +7943,8 @@ st_hset:
     mov si, [st_hk]
     and si, 0FFh
     mov cl, [st_e16l + si]
-    mov ch, [st_e16h + si]
+    and si, 0Fh
+    mov ch, [st_e4 + si]
     mov [st_hk], cx
     mov di, st_hr2
 .o:
@@ -7978,7 +7980,8 @@ st_hset:
     mul dl
     mov ah, al
     and al, [st_e16l + bx]
-    and ah, [st_e16h + bx]
+    and bl, 0Fh
+    and ah, [st_e4 + bx]
     mov [si], ax
     pop ax
     pop bx
@@ -8198,7 +8201,8 @@ st_hr2:                         ; CGA: two card bytes a column
     mov bl, dl
     xor bh, bh
     mov al, [st_e16l + bx]
-    mov ah, [st_e16h + bx]
+    and bl, 0Fh
+    mov ah, [st_e4 + bx]
     and ax, [st_hval]
     cmp di, bp
     jne .w
