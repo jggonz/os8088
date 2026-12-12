@@ -1145,21 +1145,33 @@ R3_FH%[R3_FGN] equ R3_FH%[R3_FG] + (1 - R3_FF%[R3_FG]) * R3_FS%[R3_FG]
 ; the interlace's patches, the words that cache what the code holds and
 ; r3_gen. R3D is RESIDENT (REGULUS-SPEC 7.4): its next INIT takes this image
 r3_exit:
-    mov si, r3_sites
+    mov si, r3_sites                ; (runs: db the length | 80h a run of
+    push ds                         ; zeros, db the step from the last run's
+    pop es                          ; end - 0FFh: a dw address follows - and
+    xor di, di                      ; the bytes; 0 the end - 11.4.3)
     cld
 .l:
-    lodsw
-    or ax, ax
+    lodsw                           ; AL = the length, AH = the step
+    or al, al
     jz r3_ok
-    xchg ax, di
-    lodsw
-    or di, di
-    js .b
-    mov [di], ax
+    xchg ax, cx                     ; CL = the length, CH = the step
+    mov al, ch
+    xor ah, ah
+    cmp al, 0FFh
+    jne .d
+    lodsw                           ; (0FFh: the address itself)
+    xor di, di
+.d:
+    add di, ax
+    mov al, cl
+    and cx, 7Fh                     ; CX = the run's bytes
+    or al, al
+    js .z                           ; (80h: a run of zeros)
+    rep movsb
     jmp short .l
-.b:
-    and di, 7FFFh
-    mov [di], al
+.z:
+    xor al, al
+    rep stosb
     jmp short .l
 
 r3_info:
@@ -4819,9 +4831,9 @@ r3_tgen:
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
 %if R3_P16
-R3_NSITE    equ 168                 ; (143 sites in R3DP: 25 spare)
+R3_NSITEB   equ 400                 ; the table's bytes (R3DP's 147 sites: 384)
 %else
-R3_NSITE    equ 212                 ; (207, 207 and 195 sites in R3DH, R3DC, R3DK: five spare)
+R3_NSITEB   equ 544                 ; (R3DH's and R3DC's 207 sites: 529, R3DK's 195: 504)
 %endif
 
 ; =============================================================================
@@ -7754,11 +7766,10 @@ r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
 %endif
-%if ($ - r3_sites) > R3_NSITE * 4
- %error "R3_NSITE: more self-patched sites than the table holds"
+%if ($ - r3_sites) > R3_NSITEB
+ %error "R3_NSITEB: the self-patched sites' runs are more than the table holds"
 %endif
-            times R3_NSITE * 4 - ($ - r3_sites) db 0
-            dw 0
+            times R3_NSITEB - ($ - r3_sites) db 0
 
 ; --- bss ---------------------------------------------------------------------
 ; THE SAME OFFSETS IN EVERY BUILD (REGULUS-SPEC 7.5.1): the bss is two

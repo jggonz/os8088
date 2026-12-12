@@ -4832,6 +4832,24 @@ Measured (`make regulus`): bss R3DH 13,103 -> 10,365, R3DK (`rr3dk`)
 -33 bytes each (R3DP's bss -33, its shared vars following the base's image
 end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 144 KB (Hercules + colour binds).
 
+#### 11.4.3 EXIT's sites as runs (the size pass, 2026-12-12)
+
+`r3_exit` puts back every site R3D patches in its own image (7.4;
+`tools/rrsites.py`). Its table was a `dw site, dw value` pair a site, 4
+bytes, with a capacity of 212 (168 on R3DP): 850 bytes, though two thirds of
+the values are 0 and many sites overlap (a door is a run of byte and word
+stores over the same few bytes). It is now the sites' BYTES as RUNS: `db`
+the run's length (1..127) | 80h for a run of zeros (no bytes follow), `db`
+its address less the last run's end (0FFh: a `dw` address follows), then
+its bytes; a 0 length ends it. R3DH's and R3DC's 207 sites are 185 runs in
+529 bytes, R3DK's 195 are 504, R3DP's 147 are 384; the capacity is BYTES
+now (`R3_NSITEB` 544, R3DP 400). The walk is `REP MOVSB` / `REP STOSB` a
+run, at EXIT alone. Checked under unicorn on all four builds: every site
+byte scribbled, `r3_exit` run, the image byte for byte as assembled.
+
+Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
+31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from
