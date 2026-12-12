@@ -33549,6 +33549,9 @@ decision, the same day). Waves C0-C2 of
    **RESELLS** (produced nearby; the second-best to buy), **TRADES** (sells
    at market and buys slightly below: a small profit from PRODUCES,
    break-even from RESELLS), **DEMANDS** (the best price to sell to).
+   *(Amended by 28.17, the owner's redesign of 2026-12-12: FIVE roles by
+   distance - MADE HERE, MADE NEARBY (RESELLS now means "beside the
+   settlement that makes it", in-system), TRADED, WANTED, NEEDED.)*
    **TRADES is the default** (the owner's answer, 2026-12-11: there is no
    "no role"): a station that neither produces, resells nor demands a
    good TRADES it - every station with a market has one of the four roles
@@ -33585,6 +33588,11 @@ decision, the same day). Waves C0-C2 of
 
 ### 28.3 THE ROLES: from the node to the station (PLANNED)
 
+*Amended by 28.17 (2026-12-12): the node's RESELLS below is RETIRED (a
+neighbour's production marks nothing - it is TRADED a lane away); DEMANDS
+excludes PRODUCES alone; NEEDED is new; MADE NEARBY is a station orbiting a
+settled planet that sells the good.*
+
 **Two levels, both pure functions of seeds already held** - no record is
 generated for them and no generator's stream moves (no `GENVER`, no
 `GALVER`):
@@ -33615,6 +33623,9 @@ rule 3 (28.4). **19.18.16's
 KIND fits and `FAC_MAKES`/`FAC_WANTS`).
 
 ### 28.4 THE PRICES BY ROLE (PLANNED; `ROLE_PCT`)
+
+*Amended by 28.17.2: a fifth row, NEEDED (bid 145, -5 a unit to 100, cap
+10); RESELLS is MADE NEARBY.*
 
 A role's ask and bid are % of the good's VALUE at the station's LEVEL
 (19.18.1), with a variation `vary_g` (*proposed* +-3%, the same LCG step
@@ -33683,6 +33694,9 @@ keep a trade run's profit per lane a number the owner sets through
 `STOCK`, `CAP` and the hold, not an unbounded loop.
 
 ### 28.6 The market key's station KINDS (PLANNED; the save)
+
+*Amended by 28.17.5: `run_mnear`, a byte a node more - which keyed stations
+orbit a settled planet.*
 
 The roles need a station's KIND (28.3) where only the market key is known
 (the INTEL page, 21.15.4). **`run_mkind`**: a byte a node, 32 bytes -
@@ -35170,6 +35184,185 @@ frees (20.13.1's known gap; skipped - goods stack, so it rarely bites).
 draw-priced market); the topic store 16,192 -> 16,352 (PARFED, the STASH;
 under its 16 KB); the launch claim 419 KB of 454 with the spine (35 KB of
 headroom); THE RUN'S RAM 65,519 on every machine (the size pass's).
+
+### 28.17 THE ROLES BY DISTANCE: MADE HERE, MADE NEARBY, TRADED, WANTED, NEEDED (the owner's redesign of 2026-12-12; `RR_ABI` 176, REGULUS.SAV v18; normative: `tools/rrship.py` `gal_trade`, `_econ`, `_roles`, `near_bits`, `market_near`, `key_trade`, `haul_table`; `apps/regulus/rrtrade.inc` `tr_tail`, `tr_good`, `tr_bidp`)
+
+**Status: DESIGNED 2026-12-12 (this section, first); built on the host and
+the guest the same day (28.17.9).** It AMENDS 28.1.2 (the four roles become
+five, and RESELLS changes meaning), 28.3 (the node's RESELLS is retired;
+DEMANDS no longer excludes the neighbours' production; NEEDED is new),
+28.4 (a row more), 28.6 (a byte a node more), 28.7 (the words, INTEL's
+order) and 28.13-28.16 where they describe RESELLS as "produced one lane
+away". Every number is a STARTING value, the balance pass's (29.1).
+
+#### 28.17.1 The owner's words (binding intent)
+
+*"'From nearby' is tier 2. Tier 1 is MADE HERE (lowest cost to buy, least
+to sell). Tier 2 is 'someone nearby makes it, so I'm not going to buy it
+for much' (or, you can buy it here and still profit if you find someone
+who wants it). It doesn't make sense for that to be a nearby SYSTEM, and
+the thing one distance away is TRADED - the neutral level. The end goal is
+RISK vs REWARD: fill your hold and hold items longer for more profit,
+risking hull breaches and taking space. So holding across a jump, to the
+next system or the one after, rewards you. In-system, the goal would be a
+SECOND station might take it 'traded'. So: the PLANET makes it - the
+nearby STATION says 'made nearby' - a DISTANT station says 'traded' - and
+a lane over MIGHT be 'wanted'. Maybe another tier, 'NEEDED', where the
+good is not made within 1 lane (looking backwards only)."*
+
+#### 28.17.2 The five roles, by distance from where a good is made
+
+| role (`R_*`, the word) | where | ASK | BID | STOCK | CAP |
+|---|---|---|---|---|---|
+| `R_P` **MADE HERE** (PRODUCES) | the node's PRODUCING station (28.3's KIND fit, unchanged) and every SETTLED planet's surface market that sells the good (28.12.3, unchanged: `GROWN HERE` / `DUG HERE`) | 70 | 45 | 20 + 0..7 (a surface 8 + 0..3) | none |
+| `R_R` **MADE NEARBY** (was RESELLS, `FROM NEARBY`) | IN THE SYSTEM: a market station that ORBITS a settled planet selling the good, unless it is that good's producing station | 85 | 55 | 10 | none |
+| `R_T` **TRADED** (the default) | every other market station - the rest of the system, and every station a lane or more from the producer | 100 | 84 | 4 (0 of a good the node WANTS or NEEDS; contraband 0) | 12 |
+| `R_D` **WANTED** (DEMANDS) | the node's PORT (else hashed) station, for a good its primary WANTS and it does not make | - | 125, -5 a unit of NEED to 90 | 0 | 10 |
+| `R_N` **NEEDED** (new) | as WANTED, for a WANTED good **no BACKWARD neighbour makes** (28.17.4) | - | **145, -5 a unit of NEED to 100** | 0 | 10 |
+
+- **"Nearby" is the planet a station orbits** (the owner's "the PLANET
+  makes it - the nearby STATION says 'made nearby'"). The generator puts
+  each station beside its own planet (rrgal.attempt: 2.5 r + 40..120 su
+  off it, its POI's `parent`), the planets in distinct bands: measured
+  over galaxies 1-60, a station is **65-264 su** from the planet it
+  orbits, **at least 5,357 su** from any other planet and **at least
+  4,818 su** from any other station. So the system's geometry has one
+  meaning of "close", and no distance threshold is a knob: a station is
+  NEARBY the settlement it orbits and DISTANT from everything else.
+  *Rejected: "the nearest other market station"* - two stations are
+  always a band or more apart (4,818 su is a long cruise), and the owner's
+  "a DISTANT station says 'traded'" is exactly that case. A producing
+  STATION therefore has no MADE NEARBY partner; MADE NEARBY happens where
+  a settlement makes the good and a station sits beside it.
+- **The word is MADE NEARBY** (the owner's own phrase), not `FROM NEARBY`:
+  it pairs with MADE HERE and says the same distance in-system. 11 cells,
+  as `FROM NEARBY`.
+- **TRADED is the neutral level a lane away** (the owner: *"the thing one
+  distance away is TRADED"*): 28.3's node-level RESELLS - every good a
+  NEIGHBOUR produces - is RETIRED with its station hash (`mix(sysseed,
+  good) mod n`). A neighbour's production no longer marks anything.
+- **WANTED may be one lane from the producer** (*"a lane over MIGHT be
+  'wanted'"*): the DEMANDS draw (28.3's `d0`, `d1`, the count) now picks
+  from the primary's WANTS less what the node PRODUCES alone - not less
+  RESELLS. Same draws, a longer list: which goods a node wants moves (a
+  derived economy: no `GENVER`, no `GALVER`).
+
+#### 28.17.3 Rule 3 still holds, by construction
+
+In one system the sellers are MADE HERE (70), MADE NEARBY (85) and TRADED
+(100) - the last only of goods the node neither WANTS nor NEEDS (`STOCK_T`
+0 there, 28.3's rule, now for both) - and a surface market sells only the
+node's PRODUCES. WANTED and NEEDED are bids for goods the node does NOT
+make, so no station or settlement of their system sells them: the best
+in-system round trip is still **MADE HERE -> TRADED, 84 - 70 = 14 points**
+(+ 2 `vary_g`), MADE NEARBY -> TRADED -1 (break-even), and `tradecheck`'s
+`max BID - min ASK <= rule3_bound` is unchanged. *The owner's "in-system,
+a SECOND station might take it 'traded'"* is that 14.
+
+#### 28.17.4 NEEDED: not made within one lane, looking BACKWARDS
+
+    needed(node, good) = good in DEMANDS(node)
+                         and no neighbour j with col(j) < col(node)
+                             has good in nb_produces(j)
+    col(n) = the cache record's x >> 5      (G_CELL 32: home's column 0, REGULUS's 7)
+
+"Backwards" is the direction a run comes from - towards home, away from
+REGULUS: a neighbour in a LOWER galaxy column. A neighbour in the same or a
+higher column does not count (the owner: *"looking backwards only"*). So a
+node one lane FORWARD of a producer can only WANT the good; a node whose
+backward neighbours do not make it NEEDS it - its nearest source behind it
+is two lanes or more back, so **carrying goods forward over several jumps
+pays most**. NEEDED is a TEST on the WANTED goods, not a draw: no stream
+moves, and a node NEEDS at most the 1-2 goods it wants.
+
+**The bid**: `BID_N` 145, falling `n_fall` 5 a unit of NEED spent, floor
+`n_floor` 100; `CAP_N` 10 - so all ten units pay at least 100% of VALUE
+(145 .. 100) and a NEEDED node takes a hold's stack and no more until it
+renews (`renew` 2 a lane, 28.5). Against WANTED's 125 .. 90 the ten units
+are worth 1,225 points against 1,040 - **bounded**: the cap and the fall
+keep a NEEDED node from being a loop, as 28.5 meant.
+
+**NEEDED and the back rooms: none.** A back room is a TALK that buys
+contraband at `BR_PAY` (28.11.3); NEEDED is an open DEMANDS tier, and
+contraband is never WANTED (FAC_WANTS holds none: no open DEMANDS for
+contraband, 28.11.3 rule 2) so it is never NEEDED. A smuggler's forward
+haul already pays the back room's 150%.
+
+#### 28.17.5 The guest: what it computes, and the one byte it needs
+
+- **HERE** (SCR's engine, `tr_here`): the producing station, the surface
+  sells and the backward neighbours' production all come off what it
+  holds - RRST_SYS and the galaxy cache (x and the neighbours of every
+  node, each neighbour's primary for `nb_produces`). NEEDED needs **no new
+  data**.
+- **A keyed node** (INTEL, `tr_key`): which keyed station orbits a settled
+  planet is NOT in the key or the KINDS byte - `settled` needs the planet's
+  `IA_LAND` and radius, which only its generated record holds. **The
+  cheapest addition: `run_mnear`, a byte a node (32 bytes, saved)**, bits
+  0-2 "the market key's station k ORBITS A SETTLED PLANET" (its POI's
+  `parent` passes 28.12.2's planet test: a PLANET, `IA_LAND`, under
+  `SETTLE_ODDS` by its class - the market term is the station's own, tested
+  with its role), bits 3-7 0. NAV's `fa_stamp` writes it with the key and
+  the kinds (`fa_near`, `rrship.market_near`); `tr_here` and `tr_key` both
+  read it (HERE is always stamped: NEW RUN's home, every arrival).
+  *Rejected: the KINDS byte's two spare bits* - three stations need three
+  bits, and "the first such station" would be a wart a station in fifty
+  nodes meets (44 of 1,579 market nodes, galaxies 1-60, have two). *Rejected:
+  computing it in `tr_key`* - it would generate the system, which 21.15.4
+  exists to avoid.
+- **The roles' records** (the market's 8-byte rows, `tr_xmkt`): `R_N` 5 is
+  a sixth role byte; the tables `tr_ask`, `tr_bid`, `tr_rst` grow a column;
+  `tr_bidp` falls for `R_D` and `R_N` alike, each from its own start to its
+  own floor.
+
+#### 28.17.6 The words, and INTEL
+
+- STN's detail panel (28.7): `MADE HERE`, **`MADE NEARBY`**, `TRADED`,
+  `WANTED`, **`NEEDED`** (`ROLE_SAY`, `stn_gdesc`'s tail); a settlement's
+  MADE HERE stays `GROWN HERE` / `DUG HERE` (28.12.6).
+- INTEL (28.7, 28.16): `PAYS` puts the node's WANTED and NEEDED goods first
+  (`in_first` = DEMANDS, both) - a NEEDED bid always sorts above a WANTED
+  one (145 against 125 at one level, `vary_g` 3); `SELLS` its MADE HERE
+  first. The page has no room for the role's word on its lines; the order
+  is the role.
+
+#### 28.17.7 THE HOST CHECKS (`tradecheck`, amended)
+
+- Rule 3, exact, as 28.8 (now with MADE NEARBY at the orbiting stations).
+- No node WANTS or NEEDS what it PRODUCES; no node NEEDS a good a backward
+  neighbour makes; NEEDED is a subset of DEMANDS; no TRADES station of a
+  WANTING or NEEDING node stocks the good; MADE NEARBY only at a market
+  station whose orbited planet is settled and sells the good, never at the
+  good's producing station; every market station has a role for every good
+  it may deal in.
+- **THE HAUL TABLE** (`haul_table`, new: the owner's measure): for every
+  node, every stocked seller and every good, the best fresh haul to a node
+  exactly 0, 1, 2 or 3 lanes away (the shortest path's fuel paid,
+  `absorb`'s base bids, a WREN's hold) - its CR a lane (0 lanes: CR a haul,
+  inside the system); the mean of each node's best by distance, and the
+  share of nodes with a paying one. **The rule held: the mean CR a lane
+  rises from 1 lane to 2 and from 2 to 3** (red arm: NEEDED off).
+- **THE TRADER by lanes held** (`trader_run(..., reach=3)`): the policy
+  buys the best haul it can see within three lanes and holds it; its
+  sales are grouped by the lanes the load was held (reported).
+- The share of market (station, good) pairs in each role (reported).
+- Red arms (`TRADE_REDS`, added): `needback` (NEEDED without the backward
+  test) and `nearany` (MADE NEARBY at every non-producing station) must
+  each fail; `noexclude` now means DEMANDS not excluding PRODUCES.
+
+#### 28.17.8 Versions, bytes, memory (the estimate)
+
+- **`RR_ABI` 175 -> 176** (`RRRN_MNEAR`, everything after it 32 up; the
+  sixth role).
+- **REGULUS.SAV v17 -> v18** (`RRRS_V`, `SL_VER`): the RUN block's saved
+  part 830 -> 862 (`run_mnear` at 830; the record's sum stays at 1,022 -
+  96 + 862 = 958). STATE +32.
+- **No `GENVER`, no `GALVER`** (no generator's stream moves: the roles are
+  derived), **no `RR_SIMVER`** (no tick reads a price).
+- Code: NAV `fa_near` ~+45 (M2 has 13 idle: the slot may cross a KB);
+  SCR's engine ~+60 (M3 has 0 idle: +1 KB, 33 -> 34 KB, the launch claim's
+  35 KB headroom pays it); STN 0 (the word is a table row emitted by
+  `rrship.emit_stn`).
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
