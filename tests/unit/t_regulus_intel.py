@@ -15,9 +15,13 @@ rrgal.new_run and poked into STATE's RUN block:
     the link's RRSL_INTEL; {PLACE} the node's name;
   * NAV's fa_stamp writes rrship.market_key for every node of the galaxy
     (door 2's system, then the stamp);
-  * SCR's in_market and in_top equal rrship.key_prices and intel_goods
-    (the INTEL page's PAYS and SELLS) for every keyed node;
-  * NAV's in_resolve: the pending nodes stamped (their keys), IN_PEND and
+  * NAV's fa_stamp writes rrship.market_kinds, market_near and (28.18.4)
+    market_plan beside the key;
+  * SCR's in_market equals rrship.key_trade and role_prices, and the
+    economy it leaves (PRODUCES, DEMANDS, NEEDED: the INTEL page's MAKES,
+    WANTS and NEEDS, 28.18.6), for every keyed node;
+  * NAV's in_resolve: the pending nodes stamped (their keys) - and their
+    unstamped backward neighbours (28.18.5, fa_back) - IN_PEND and
     the link cleared, HERE's record (with its stamped byte 15s) restored
     byte for byte, the derived tables invalidated;
   * RED ARMS: the draw's LCG constant, a good's value, the key's POI and
@@ -264,7 +268,8 @@ def node_sys(g, i):
     return G.system_bytes(G.generate(G.node_context(g, i)))
 
 
-KEYS_NEAR = [0]          # (28.17.5) nodes with a keyed station beside a settlement
+KEYS_NEAR = [0, 0]       # (28.17.5, 28.18.4) nodes with a keyed station beside a settlement,
+                         # with a settled planet
 
 
 def keys(nav, seeds):
@@ -293,23 +298,33 @@ def keys(nav, seeds):
             near[0] += bool(wn)
             if gn != wn and len(bad) < 4:
                 bad.append("%04X node %d: beside a settlement guest %02X rrship %02X" % (gs, i, gn, wn))
+            gp, wp = nav.st(RUN + K["RRRN_MPLAN"] + i, 1)[0], R.market_plan(sb)  # (28.18.4)
+            near[1] += bool(wp)
+            if gp != wp and len(bad) < 4:
+                bad.append("%04X node %d: the settled planets' goods guest %02X rrship %02X" % (gs, i, gp, wp))
         out[gs] = (g, blk, ks)
     return bad, n, out
 
 
 def markets(scr, made):
-    """SCR's in_market (the engine's tr_kprices) and in_top against
-    rrship.key_trade, role_prices and intel_goods (28.7, C2: BY ROLE, the
-    DEMANDS first on PAYS, the PRODUCES on SELLS) - with random KINDS bytes"""
+    """SCR's in_market (the engine's tr_kprices) against rrship.key_trade and
+    role_prices (28.7, C2: BY ROLE), and the economy it leaves - PRODUCES,
+    DEMANDS, NEEDED (tr_prod, tr_dem, tr_ndd: the INTEL page's MAKES, WANTS
+    and NEEDS, 28.18.6) - with random KINDS, run_mnear and run_mplan bytes
+    and a random quarter of the keys withheld (an unstamped neighbour)"""
     bad, n = [], 0
     NG = len(R.TRADE_GOODS)
     rnd = random.Random(287)
+    lst = os88build.at("build/rrscr.lst")
+    eq = {nm: equ_at(lst, nm) for nm in ("tr_prod", "tr_dem", "tr_ndd")}
+    gi = {it: j for j, it in enumerate(R.TRADE_GOODS)}
     for gs, (g, blk, ks) in made.items():
         scr.poke(RUN, blk)
         for i, k in enumerate(ks):
-            scr.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k))
+            scr.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k if rnd.random() < 0.75 else 0))
         scr.poke(RUN + K["RRRN_MKIND"], bytes(rnd.randrange(64) for _ in range(32)))
-        scr.poke(RUN + K["RRRN_MNEAR"], bytes(rnd.randrange(8) for _ in range(32)))   # (28.17.5)
+        scr.poke(RUN + K["RRRN_MNEAR"], bytes(rnd.randrange(64) for _ in range(32)))   # (28.17.5, 28.18.4)
+        scr.poke(RUN + K["RRRN_MPLAN"], bytes(rnd.randrange(128) for _ in range(32)))  # (28.18.4)
         run = scr.st(RUN, K["RRRN_SIZE"])
         for i, k in enumerate(ks):
             ax, cf = scr.near("in_market", ax=i)
@@ -336,33 +351,22 @@ def markets(scr, made):
                 continue
             if not got:
                 continue
-            tops = []
-            gi = {it: j for j, it in enumerate(R.TRADE_GOODS)}
-            for lab, pays, first in (("in_bid", 1, t["demands"]), ("in_ask", 0, t["produces"])):
-                scr.poke_mine("in_first", struct.pack("<H", sum(1 << gi[it] for it in first)))
-                si = scr.L[lab]
-                from unicorn.x86_const import UC_X86_REG_SI
-                mu = scr.mu
-                mu.reg_write(UC_X86_REG_SS, STK)
-                mu.reg_write(UC_X86_REG_SP, RET - 2)
-                mu.mem_write((STK << 4) + RET - 2, struct.pack("<H", RET))
-                for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, STATE),
-                             (UC_X86_REG_AX, pays), (UC_X86_REG_SI, si)):
-                    mu.reg_write(r, v)
-                mu.emu_start((MOD << 4) + scr.L["in_top"], (MOD << 4) + RET, count=1000000)
-                tt = [x for x in scr.mine("in_t0", 2) if x != 0xFF]
-                arr = struct.unpack("<%dH" % NG, scr.mine(lab, 2 * NG))
-                tops.append([(R.TRADE_GOODS[j], arr[j]) for j in tt])
-            pays, sells = R.intel_goods(wantv, t["demands"], t["produces"])
-            if tops != [pays, sells]:
-                bad.append("%04X node %d: tops guest %r rrship %r" % (gs, i, tops, [pays, sells]))
+            ge = {nm: struct.unpack("<H", bytes(scr.mu.mem_read((MOD << 4) + o, 2)))[0] for nm, o in eq.items()}
+            we = {nm: sum(1 << gi[it] for it in t[f]) for nm, f in (("tr_prod", "produces"),
+                                                                   ("tr_dem", "demands"), ("tr_ndd", "needed"))}
+            if ge != we:
+                bad.append("%04X node %d: the economy guest %r rrship %r" % (gs, i, ge, we))
             if len(bad) > 3:
                 return bad, n
     return bad, n
 
 
+cnt_back = [0]          # (28.18.5) backward neighbours in_resolve owed too
+
+
 def resolve(nav, made, rnd):
-    """NAV's in_resolve -> bad"""
+    """NAV's in_resolve -> bad - the pending nodes (told STATS) stamped, and
+    (28.18.5, fa_back) their unstamped backward neighbours with them"""
     bad = []
     scene = (SCENE << 4) + K["RRSL"] + K["RRSL_INTEL"]
     for gs, (g, blk, ks) in list(made.items())[:3]:
@@ -382,15 +386,27 @@ def resolve(nav, made, rnd):
         nav.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"] | K["RRSNF_SYS"]])
         nav.poke(NPRIV, b"NP\0\0\0\0\0\0\0\0")
         nav.mu.mem_write(scene, b"\1")
+        run0 = bytearray(nav.st(RUN, K["RRRN_SIZE"]))
         nav.near("in_resolve", ds_state=True)
         gi = list(nav.st(RUN + K["RRRN_INTEL"], 32))
         gk = struct.unpack("<32H", nav.st(RUN + K["RRRN_MKEY"], 64))
         sy = nav.st(SYS, 512)
+        want = set(pend)                # (28.18.5) a granted node's backward
+        todo = list(pend)               # neighbours, unstamped, stamped too
+        while todo:                     # (only a node told of owes them: a
+            j = todo.pop()              # neighbour owed has IN_PEND alone)
+            struct.pack_into("<H", run0, K["RRRN_MKEY"] + 2 * j, ks[j])
+            for b in (R.back_pend(bytes(run0), j) if j in pend else ()):
+                if b not in want:
+                    want.add(b)
+                    todo.append(b)
         why = []
-        if any(gi[i] != 1 for i in pend):
+        if any(gi[i] != (1 if i in pend else 0) for i in want):
             why.append("IN_PEND not cleared")
-        if any(gk[i] != ks[i] for i in pend) or any(gk[i] for i in range(32) if i not in pend):
-            why.append("keys %r, want %r" % ([hex(gk[i]) for i in pend], [hex(ks[i]) for i in pend]))
+        if any(gk[i] != ks[i] for i in want) or any(gk[i] for i in range(32) if i not in want):
+            why.append("keys %r, want %r" % ([hex(gk[i]) for i in sorted(want)],
+                                             [hex(ks[i]) for i in sorted(want)]))
+        cnt_back[0] += len(want) - len(pend)
         if sy != bytes(sy0):
             k = next(j for j in range(512) if sy[j] != sy0[j])
             why.append("HERE's record not restored (byte %d)" % k)
@@ -419,16 +435,19 @@ def main():
     nav = Mod("rrnav")
     nav.verb(K["RRV_INIT"])
     bad, n, made = keys(nav, seeds)
-    check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key, market_kinds and market_near "
-          "(%d with a station beside a settlement)" % (n, KEYS_NEAR[0]), "21.15.4, 28.17.5: " + "; ".join(bad))
-    check(KEYS_NEAR[0] > 0, "(28.17.5) some keyed station orbits a settled planet", got=KEYS_NEAR)
+    check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key, market_kinds, market_near and "
+          "market_plan (%d with a station beside a settlement, %d with a settled planet)"
+          % (n, KEYS_NEAR[0], KEYS_NEAR[1]), "21.15.4, 28.17.5, 28.18.4: " + "; ".join(bad))
+    check(KEYS_NEAR[0] > 0 and KEYS_NEAR[1] > 0, "(28.17.5, 28.18.4) some keyed station orbits a settled "
+          "planet; some node has one", got=KEYS_NEAR)
     scr = Mod("rrscr")
     bad, n = markets(scr, made)
-    check(not bad, "%d keyed nodes: SCR's in_market and in_top equal rrship.key_trade, "
-          "role_prices and intel_goods (28.7: by role)" % n, "21.15.4, 21.15.6: " + "; ".join(bad))
+    check(not bad, "%d keyed nodes: SCR's in_market and its economy (PRODUCES, DEMANDS, NEEDED) equal "
+          "rrship.key_trade and role_prices (28.7, 28.18)" % n, "21.15.4, 28.18.6: " + "; ".join(bad))
     bad = resolve(nav, made, rnd)
-    check(not bad, "NAV's in_resolve: pending nodes stamped, IN_PEND and the link cleared, HERE's "
-          "record restored, the tables invalidated", "21.15.5: " + "; ".join(bad))
+    check(not bad and cnt_back[0] > 0, "NAV's in_resolve: pending nodes stamped, and their backward "
+          "neighbours (%d, 28.18.5's fa_back), IN_PEND and the link cleared, HERE's record restored, the "
+          "tables invalidated" % cnt_back[0], "21.15.5: " + "; ".join(bad))
     # RED ARMS: each doctored in the image, the comparison must fail
     # (the LCG step is in_hash's, rrhops.inc since the missions' M2 - shared
     # with them; STN far-calls NAV's since the size pass, rrnavx.inc's peer
@@ -459,6 +478,18 @@ def main():
     rb = resolve(red, made, random.Random(2115))
     check(bool(rb), "RED ARM: in_resolve's restore of byte 15 gone, HERE's record differs",
           "the restore is not tested - the row cannot fail")
+    j = nimg.index(struct.pack("<H", (R.MK_SALT * 40503) & 0xFFFF), nl["fa_plan"])   # (28.18.4) the pick's salt
+    red = Mod("rrnav", patch=[("fa_plan", j - nl["fa_plan"], struct.pack("<H", (R.MK_SALT * 40503 + 1) & 0xFFFF))])
+    red.verb(K["RRV_INIT"])
+    rb, _, _ = keys(red, seeds[:2])
+    check(bool(rb), "RED ARM: fa_plan's pick salted otherwise, the settled planets' goods differ",
+          "run_mplan is not tested - the row cannot fail")
+    red = Mod("rrnav", patch=[("fa_back", 0, b"\xc3")])      # (28.18.5) fa_back gone
+    red.verb(K["RRV_INIT"])
+    cnt_back[0] = 0
+    rb = resolve(red, made, random.Random(2115))
+    check(bool(rb), "RED ARM: fa_back gone, the told nodes' backward neighbours are not stamped",
+          "28.18.5's resolution is not tested - the row cannot fail")
     print("t_regulus_intel: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-intel")
 

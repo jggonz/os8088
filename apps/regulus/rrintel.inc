@@ -3,7 +3,7 @@
 ; node (REGULUS-SPEC 21.15). SHARED SOURCE, %included by every module that
 ; grants or shows it (STN's talk ops; SCR's map); what that holds
 ; twice is counted (REGULUS-SPEC 3.1). It EQUALS tools/rrgal.py's intel_pick / intel_grant
-; and, under IN_MARKET, rrship.key_prices / intel_goods (t_regulus_intel).
+; and, under IN_MARKET, rrship.key_trade / role_prices (t_regulus_intel).
 ; DS = the including module (its scratch below); ES = STATE throughout.
 ; IN_MARKET: the markets' prices (SCR's intel page); IN_NOLEARN: without
 ; the pick and the grant (a module that only shows).
@@ -599,6 +599,7 @@ in_snew:
 ; =============================================================================
 
 IN_NGOODS       equ TR_NG
+IN_CAP          equ 48          ; (28.18.6) an INTEL line's entry begins at this cell at most
 
 ; in_lcg - AX = a state -> its next (25173 x + 13849). Keeps all else
 in_lcg:
@@ -627,8 +628,9 @@ in_mix:
     ret
 
 ; in_market - AL = a node -> CF=0 in_ask / in_bid the goods' (0: none
-; stocked / not bought) and in_mkt 1 a market priced; [tr_dem], [tr_prod]
-; its DEMANDS and PRODUCES; CF=1 no valid key. Clobbers AX BX CX DX SI DI
+; stocked / not bought) and in_mkt 1 a market priced; [tr_prod], [tr_dem],
+; [tr_ndd] its PRODUCES (every producer's, 28.18), DEMANDS and NEEDED; CF=1
+; no valid key. Clobbers AX BX CX DX SI DI
 in_market:
     mov bl, al
     xor bh, bh
@@ -765,98 +767,6 @@ in_bcn:
 in_s_chart: db 'CHART: ', 0
 %endif
 
-; in_top - SI = in_ask or in_bid, AL = 1: the GREATEST against value first
-; (PAYS), 0: the LEAST (SELLS), [in_first] the goods that go before every
-; other (28.7: PAYS the node's DEMANDS, SELLS its PRODUCES) -> in_t0, in_t1
-; the two goods (0FFh none) in rrship.intel_goods' order (equal: the lower
-; index first). Clobbers AX BX CX DX DI
-in_top:
-    mov [in_gt], al
-    mov word [in_t0], 0FFFFh
-    xor di, di
-.g:
-    mov bx, di
-    shl bx, 1
-    cmp word [si + bx], 0
-    je .n
-    mov al, [in_t0]             ; better than the first? it goes first
-    call in_better
-    jnc .s
-    mov al, [in_t0]
-    mov [in_t1], al
-    mov ax, di
-    mov [in_t0], al
-    jmp short .n
-.s:
-    mov al, [in_t1]
-    call in_better
-    jnc .n
-    mov ax, di
-    mov [in_t1], al
-.n:
-    inc di
-    cmp di, IN_NGOODS
-    jb .g
-    ret
-
-; in_better - DI = a good, AL = a kept one (0FFh: none), SI its prices ->
-; CF=1 DI goes before AL: one of [in_first] before one not, else its price
-; against its value beats AL's (strictly). Clobbers AX BX CX DX
-in_better:
-    cmp al, 0FFh
-    je .y
-    xor ah, ah
-    mov cx, ax                  ; CX = j
-    push cx
-    mov ax, 1
-    shl ax, cl
-    mov cx, di
-    mov dx, 1
-    shl dx, cl
-    mov cx, [in_first]
-    and ax, cx                  ; AX: j first, DX: i first
-    and dx, cx
-    pop cx
-    or dx, dx
-    jz .f0
-    or ax, ax
-    jz .y                       ; (DI first, AL not)
-    jmp short .r
-.f0:
-    or ax, ax
-    jnz .no                     ; (AL first, DI not)
-.r:
-    mov bx, cx
-    shl bx, 1                   ; BX = j x 2
-    mov cx, di
-    shl cx, 1                   ; CX = i x 2
-    push bx
-    mov bx, cx
-    mov ax, [si + bx]           ; A = price i x value j (32 bits)
-    pop bx
-    mul word [tr_val + bx]
-    push dx
-    push ax
-    mov ax, [si + bx]           ; B = price j x value i
-    mov bx, cx
-    mul word [tr_val + bx]
-    pop cx
-    pop bx                      ; BX:CX = A, DX:AX = B
-    cmp byte [in_gt], 0
-    je .lt
-    sub ax, cx                  ; PAYS: A > B (B - A borrows)
-    sbb dx, bx
-    ret
-.lt:
-    sub cx, ax                  ; SELLS: A < B (A - B borrows)
-    sbb bx, dx
-    ret
-.no:
-    clc
-    ret
-.y:
-    stc
-    ret
 %endif
 
 ; --- the scratch (the including module's own) ---------------------------------
@@ -876,10 +786,6 @@ in_s1:      db 0                ; (in_slearn's the one)
 %ifdef IN_MARKET
 in_node:    db 0
 in_mkt:     db 0
-in_gt:      db 0
-in_t0:      db 0
-in_t1:      db 0
-in_first:   dw 0                ; (28.7) the goods in_top puts first
 in_ask:     times IN_NGOODS dw 0
 in_bid:     times IN_NGOODS dw 0
 in_scnt:    times 12 db 0       ; (22.14) the INTEL page's sites by kind; the

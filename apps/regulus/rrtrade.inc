@@ -435,101 +435,119 @@ tr_mix:
     call tr_lcg
     jmp tr_lcg
 
-; tr_pick - (rrship._pick_from) DS:SI a list of indices, CL its length, AL
-; d0, AH d1, DL not 0: two -> BX the picked indices' bits. Clobbers AX CX DX
-tr_pick:
-    xor bx, bx
+; tr_pop - AX = a mask -> CL its bits set. Clobbers AX
+tr_pop:
+    xor cl, cl
+.l:
+    shr ax, 1
+    adc cl, 0
+    or ax, ax
+    jnz .l
+    ret
+
+; tr_nth - DX = a mask, CL = n -> AX the n-th (from 0) bit it sets, BL that
+; bit's index (AX 0: fewer). Clobbers CL
+tr_nth:
+    mov ax, 1
+    xor bl, bl
+.q:
+    test dx, ax
+    jz .n
     or cl, cl
     jz .x
-    mov ch, ah
-    mul cl
-    mov al, ah                  ; k = d0 x L >> 8
-    xor ah, ah
-    push ax
-    call .put
-    pop ax
-    or dl, dl
-    jz .x
-    cmp cl, 1
-    jbe .x
-    mov dh, al
-    mov al, ch                  ; k2 = k + 1 + (d1 x (L - 1) >> 8), mod L
     dec cl
+.n:
+    inc bl
+    shl ax, 1
+    jnz .q
+.x:
+    ret
+
+; tr_sel - (28.18, rrship.mk_pick) AX = a mask of goods, DL = a draw -> AL
+; the ((draw x n) >> 8)-th good it holds, in index order (0FFh: none).
+; Clobbers AX BX CX DX
+tr_sel:
+    mov ch, dl
+    mov dx, ax
+    call tr_pop
+    mov al, 0FFh
+    or cl, cl
+    jz .x
+    mov al, ch
     mul cl
+    mov cl, ah
+    call tr_nth
+    mov al, bl
+.x:
+    ret
+
+; tr_mkh - AX = a producer's seed -> DL = hi(mix(seed, 'MK')), its pick's
+; draw (28.18.1). Clobbers AX DX
+tr_mkh:
+    mov dx, TR_MKSALT
+    call tr_mix
+    mov dl, ah
+    ret
+
+; tr_mpick - (rrship._pick_from on a list in index order) AX = a mask of
+; goods, tr_dd the draws (two when the count's >= 128, d0, d1) -> BX the
+; picked goods' bits. Clobbers AX CX DX SI
+tr_mpick:
+    mov dx, ax
+    call tr_pop
+    xor si, si
+    or cl, cl
+    jz .x
+    mov ch, cl                  ; CH = L
+    mov al, [tr_dd + 1]         ; k = d0 x L >> 8
+    mul ch
+    mov cl, ah
+    mov bh, cl
+    call tr_nth
+    or si, ax
+    test byte [tr_dd], 80h
+    jz .x
+    cmp ch, 1
+    jbe .x
+    mov al, [tr_dd + 2]         ; k2 = k + 1 + (d1 x (L - 1) >> 8), mod L
+    dec ch
+    mul ch
+    inc ch
+    mov cl, ah
+    add cl, bh
     inc cl
-    mov al, ah
-    add al, dh
-    inc al
-    cmp al, cl
+    cmp cl, ch
     jb .p
-    sub al, cl
+    sub cl, ch
 .p:
-    xor ah, ah
-.put:
-    push si
-    push cx
-    add si, ax
-    mov cl, [si]
-    mov ax, 1
-    shl ax, cl
-    or bx, ax
-    pop cx
-    pop si
+    call tr_nth
+    or si, ax
 .x:
-    ret
-
-; tr_list - BL = a faction, SI = tr_mko or tr_wno (the lists' offsets; the
-; lists 8 bytes on) -> SI its list, CL its length (0FFh-ended). Clobbers AX
-; BX CH
-tr_list:
-    xor bh, bh
-    mov al, [si + bx]
-    xor ah, ah
-    add si, ax
-    add si, 8
-    xor cx, cx
-.l:
     mov bx, si
-    add bx, cx
-    cmp byte [bx], 0FFh
-    je .x
-    inc cx
-    jmp short .l
-.x:
     ret
 
-; tr_econ - (rrship.node_econ) AL = a node, AH = its primary -> BX the
-; PRODUCES candidates' bits; tr_dd the DEMANDS draws (the count's, d0, d1) -
-; six draws of mix(gseed ^ 'TR', node), taken whatever they decide. Clobbers
-; AX CX DX SI
-tr_econ:
-    mov [tr_t0], ah
+; tr_ndraw - (rrship.node_dd) AL = a node -> tr_dd: DEMANDS' draws (the
+; count's, d0, d1), the 4th to 6th of mix(gseed ^ 'TR', node) - the first
+; three (28.3's PRODUCES, retired by 28.18) taken and dropped. Clobbers AX
+; CX DX SI
+tr_ndraw:
     xor ah, ah
     mov dx, ax
     mov ax, [es:RRST_RUN + RRRN_GSEED]
     xor ax, TR_TRSALT
     call tr_mix
-    mov si, tr_t0 + 1           ; the count's draw, p0, p1, then tr_dd's
-    mov cx, 6
-.d:
-    push cx
+    mov cx, 3
+.s:
     call tr_lcg
-    pop cx
+    loop .s
+    mov si, tr_dd
+    mov cl, 3
+.d:
+    call tr_lcg
     mov [si], ah
     inc si
-    cmp si, tr_t0 + 4
-    jne .n
-    mov si, tr_dd
-.n:
     loop .d
-    mov bl, [tr_t0]             ; the primary's MAKES
-    mov si, tr_mko
-    call tr_list
-    mov al, [tr_t0 + 2]         ; p0
-    mov ah, [tr_t0 + 3]         ; p1
-    mov dl, [tr_t0 + 1]
-    and dl, 80h                 ; (two when the count's draw >= 128)
-    jmp tr_pick
+    ret
 
 ; tr_bit - AL = a good's index -> AX its bit. Clobbers CL
 tr_bit:
@@ -597,11 +615,21 @@ tr_bk:
 ; sec[k - 1]'s when mix(sseed, 5300h + k - 1) & SEC_STATION (rrship.
 ; station_faction), its kind run_mkind's, its seed mix(sseed, POI), its
 ; market station_rec's draw, the home's first, a YARD's key bit; sseed
-; mix(gseed, node). ES = STATE. Clobbers AX BX CX DX SI DI
+; mix(gseed, node); the BACKWARD neighbours' goods first (tr_back, 28.18.4).
+; ES = STATE. Clobbers AX BX CX DX SI DI
 tr_key:
     push ax
+    call tr_back
+    pop ax
     call tr_hd
-    pop bx
+    call tr_kdec
+    jmp tr_tail
+
+; tr_kdec - (rrship.stamp_stations) after tr_hd: node [tr_node]'s stations
+; off its MARKET KEY and the KINDS byte (tr_key's decode; tr_back's for a
+; neighbour). ES = STATE. Clobbers AX BX CX DX SI DI
+tr_kdec:
+    mov bl, [tr_node]
     xor bh, bh
     mov dx, bx
     shl bx, 1
@@ -706,7 +734,197 @@ tr_key:
     cmp di, 3
     jb .s
 .se:
-    jmp tr_tail
+    ret
+
+; tr_back - (28.17.4, 28.18.4; rrship.cache_nbs) AL = a node -> tr_bkm the
+; goods its BACKWARD neighbours make (a lower galaxy column: x & TR_GCMASK)
+; - each one STAMPED (its market key valid; NAV owes the rest, 28.18.5):
+; its stations off its key (tr_kdec) and their goods (tr_smake), its
+; settled planets' off run_mplan. Overwrites the economy's state (call it
+; first). ES = STATE. Clobbers AX BX CX DX SI DI
+tr_back:
+    mov [tr_bn], al
+    xor ax, ax
+    mov [tr_bkm], ax
+    mov [tr_bx], al
+.l:
+    mov al, [tr_bn]
+    call tr_nrec
+    mov bl, [tr_bx]
+    xor bh, bh
+    mov cl, [es:si]             ; (the node's x)
+    mov al, [es:si + bx + 4]
+    cmp al, 0FFh
+    je .n
+    push ax
+    call tr_nrec
+    pop ax
+    mov ch, [es:si]
+    and cx, TR_GCMASK * 101h
+    cmp ch, cl
+    jae .n
+    mov bl, al
+    shl bx, 1
+    test word [es:RRST_RUN + RRRN_MKEY + bx], RRMK_VALID
+    jz .n
+    push ax
+    call tr_hd
+    call tr_kdec
+    pop ax
+    call tr_plraw
+    call tr_lgb
+    call tr_smake
+    or ax, [tr_praw]
+    or [tr_bkm], ax
+.n:
+    inc byte [tr_bx]
+    cmp byte [tr_bx], 4
+    jb .l
+    ret
+
+; tr_plraw - AL = a node -> tr_praw: its settled planets' goods off
+; run_mplan (bit j the goods' tr_plg[j]: rrship.stamp_planets). Clobbers AX
+; BX CX DX SI
+tr_plraw:
+    mov bl, al
+    xor bh, bh
+    mov dl, [es:RRST_RUN + RRRN_MPLAN + bx]
+    xor si, si
+    xor bx, bx
+.l:
+    shr dl, 1
+    jnc .n
+    mov cl, [tr_plg + si]
+    mov ax, 1
+    shl ax, cl
+    or bx, ax
+.n:
+    inc si
+    cmp si, 7
+    jb .l
+    mov [tr_praw], bx
+    ret
+
+; tr_lgb - (rrship._legal_here, br_goods) after the stations: tr_legal the
+; goods the node may sell openly (a legal market station; no back room
+; buying it, 28.11.3 rules 1, 3), tr_brm the goods a back room buys.
+; Clobbers AX BX CX DX DI
+tr_lgb:
+    xor dx, dx
+    xor di, di
+    xor bx, bx
+.lg:
+    cmp bl, [tr_nst]
+    jae .lx
+    mov al, [tr_sfac + bx]
+    call tr_fban
+    mov cl, bl
+    mov ch, 1
+    shl ch, cl
+    test [tr_smkt], ch
+    jz .lb
+    push ax
+    not ax
+    or dx, ax
+    pop ax
+.lb:
+    test [tr_sbk], ch
+    jz .ln
+    or di, ax
+.ln:
+    inc bx
+    jmp short .lg
+.lx:
+    mov [tr_brm], di
+    not di
+    and dx, di
+    and dx, TR_GMASK
+    mov [tr_legal], dx
+    ret
+
+; tr_smake - (28.18.1, rrship._makes) after the stations, tr_brm and
+; tr_praw: station k with a market makes ONE good - its list (tr_kmk by its
+; kind; a plain station's faction's tr_fmk) less what its faction bans and
+; what a back room buys (tr_brm), less what the settled planets and the
+; stations before it make while another remains; tr_sel's pick on its seed
+; (tr_mkh) -> tr_smk (0FFh none), AX the goods the stations make (bits).
+; Clobbers AX BX CX DX SI DI
+tr_smake:
+    mov ax, [tr_praw]
+    mov [tr_hav], ax
+    xor di, di                  ; DI = the stations' goods
+    xor si, si                  ; SI = k
+.s:
+    mov byte [tr_smk + si], 0FFh
+    mov ax, si
+    cmp al, [tr_nst]
+    jae .n
+    mov cl, al
+    mov al, 1
+    shl al, cl
+    test [tr_smkt], al
+    jz .n
+    mov bl, [tr_skind + si]
+    and bx, 3
+    shl bx, 1
+    mov dx, [tr_kmk + bx]
+    or dx, dx
+    jnz .l
+    mov bl, [tr_sfac + si]
+    and bx, 7
+    shl bx, 1
+    mov dx, [tr_fmk + bx]
+.l:
+    mov al, [tr_sfac + si]
+    call tr_fban
+    or ax, [tr_brm]
+    not ax
+    and dx, ax                  ; DX = its list, open here
+    mov ax, [tr_hav]
+    not ax
+    and ax, dx                  ; ...less what is made already
+    jnz .p
+    mov ax, dx
+.p:
+    push ax
+    mov bx, si
+    shl bx, 1
+    mov ax, [tr_sseed + bx]
+    call tr_mkh
+    pop ax
+    call tr_sel
+    mov [tr_smk + si], al
+    cmp al, 0FFh
+    je .n
+    call tr_bit
+    or [tr_hav], ax
+    or di, ax
+.n:
+    inc si
+    cmp si, 3
+    jb .s
+    mov ax, di
+    ret
+
+; tr_ppick - (28.18.1, rrship.planet_make) AX = a settled planet's seed
+; (mix(sysseed, POI)), CL = 1 a WORLD (else a ROCK) -> AL its good's index:
+; the class's goods (tr_plg: a ROCK's TR_NROCK, then a WORLD's) the
+; ((hi(mix(seed, 'MK')) x n) >> 8)-th. Clobbers AX BX CX DX
+tr_ppick:
+    push cx
+    call tr_mkh
+    pop cx
+    xor bx, bx
+    mov al, TR_NROCK
+    or cl, cl
+    jz .r
+    mov bl, TR_NROCK
+    mov al, TR_NWORLD
+.r:
+    mul dl
+    add bl, ah
+    mov al, [tr_plg + bx]
+    ret
 
 ; tr_kprices - (28.7's role_prices, C2) AL = a node with a valid market key
 ; -> its BASE prices by role, no trade record applied (the run learned of
@@ -891,12 +1109,16 @@ tr_yard:
 
 ; =============================================================================
 ; tr_here - HERE's ECONOMY (rrship.here_trade): its law, its first three
-; stations (POI, faction, kind, seed, market, back room), the goods it may
-; sell openly, PRODUCES, RESELLS and DEMANDS as bits of the thirteen. ES =
-; STATE. Clobbers AX BX CX DX SI DI
+; stations (POI, faction, kind, seed, market, back room) and their goods,
+; the goods it may sell openly, PRODUCES, its planets' goods, DEMANDS and
+; NEEDED as bits of the thirteen (28.18). ES = STATE. Clobbers AX BX CX DX
+; SI DI
 ; =============================================================================
 tr_here:
     mov al, [es:RRST_RUN + RRRN_NODE]
+    push ax
+    call tr_back                ; (28.18.4: first - it overwrites the state)
+    pop ax
     call tr_hd
     mov ax, [es:RRST_SYS + 10]  ; (the system's seed)
     mov [tr_sys], ax
@@ -974,127 +1196,78 @@ tr_here:
     jmp .s
 .se:
 tr_tail:                        ; (tr_key's too: the economy from the stations)
-    mov bl, [tr_node]           ; (28.17.5) the stations beside a settlement
-    xor bh, bh                  ; (NAV's stamp, HERE's and a keyed node's)
-    mov al, [es:RRST_RUN + RRRN_MNEAR + bx]
+    mov bl, [tr_node]           ; (28.17.5, 28.18.4) the stations beside a
+    xor bh, bh                  ; settlement and its class (NAV's stamp,
+    mov al, [es:RRST_RUN + RRRN_MNEAR + bx]     ; HERE's and a keyed node's)
     mov [tr_snear], al
-    xor dx, dx                  ; WHAT IT MAY SELL OPENLY (_legal_here): a
-    xor di, di                  ; legal market station; no back room buying
-    xor bx, bx                  ; it (28.11.3 rules 1, 3)
-.lg:
-    cmp bl, [tr_nst]
-    jae .lx
-    mov al, [tr_sfac + bx]
-    call tr_fban
-    mov cl, bl
-    mov ch, 1
-    shl ch, cl
-    test [tr_smkt], ch
-    jz .lb
+    mov al, bl                  ; ITS SETTLED PLANETS' goods (raw)
+    call tr_plraw
+    call tr_lgb                 ; WHAT IT MAY SELL OPENLY, what a back room buys
+    call tr_smake               ; THE STATIONS' GOODS (28.18.1)
     push ax
+    mov al, [tr_prim]           ; THE PLANETS' made: the primary not banning
+    call tr_fban                ; them, sold openly (rrship._made_ok)
     not ax
-    or dx, ax
-    pop ax
-.lb:
-    test [tr_sbk], ch
-    jz .ln
-    or di, ax
-.ln:
-    inc bx
-    jmp short .lg
-.lx:
-    not di
-    and dx, di
-    and dx, TR_GMASK
-    mov [tr_legal], dx
-    xor di, di                  ; (28.17.4) NEEDED's test: the BACKWARD
-    xor bx, bx                  ; neighbours' production off the cache - a
-.nbl:                           ; lower galaxy column (x & TR_GCMASK), its
-    push bx                     ; candidates less what its primary bans
-    push di                     ; (rrship.nb_produces)
-    mov al, [tr_node]
-    call tr_nrec
-    pop di
+    and ax, [tr_praw]
+    and ax, [tr_legal]
+    mov [tr_pmd], ax
     pop bx
-    push bx
-    mov al, [es:si + bx + 4]
-    cmp al, 0FFh
-    je .nbn
-    mov cl, [es:si]             ; (HERE's x)
-    push di
-    push cx
-    call tr_nrec                ; DH = its b3
-    pop cx
-    mov ch, [es:si]
-    and cx, TR_GCMASK * 101h
-    cmp ch, cl
-    jb .bk
-    pop di
-    jmp short .nbn
-.bk:
-    and dh, 7
-    mov ah, dh
+    or ax, bx
+    mov [tr_prod], ax           ; PRODUCES: every producer's
+    xor si, si                  ; MADE NEARBY: station k's settled planet (its
+.nr:                            ; POI - 1, a WORLD at bit 3 + k), its good
+    mov byte [tr_snrg + si], 0FFh   ; when made (tr_pmd)
+    mov cx, si
+    mov al, 1
+    shl al, cl
+    test [tr_snear], al
+    jz .nn
+    mov cl, 3
+    shl al, cl
+    and al, [tr_snear]
     push ax
-    call tr_econ                ; BX = its candidates
-    pop ax
-    mov al, ah
-    call tr_fban
-    not ax
-    and bx, ax
-    pop di
-    or di, bx
-.nbn:
-    pop bx
-    inc bx
-    cmp bx, 4
-    jb .nbl
-    mov [tr_ndd], di
-    mov al, [tr_node]           ; PRODUCES: its own candidates it may sell
-    mov ah, [tr_prim]
-    call tr_econ
-    and bx, [tr_legal]
-    mov [tr_prod], bx
-    mov al, [tr_prim]           ; (28.17.2) MADE NEARBY's goods: what a
-    call tr_fban                ; settlement sells - PRODUCES less what the
-    not ax                      ; primary bans
-    and ax, bx
-    mov [tr_res], ax
-    mov di, bx
-    xor bx, bx                  ; DEMANDS: its primary's WANTS less PRODUCES
-    mov [tr_dem], bx            ; (28.17.2), two draws (a node with a market)
+    mov dl, [tr_spoi + si]
+    dec dl
+    xor dh, dh
+    mov ax, [tr_sys]
+    call tr_mix
+    pop cx                      ; (CL: 0 a ROCK; the WORLD bit else)
+    or cl, cl
+    jz .pc
+    mov cl, 1
+.pc:
+    call tr_ppick
+    mov dl, al
+    call tr_bit
+    test ax, [tr_pmd]
+    jz .nn
+    mov [tr_snrg + si], dl
+.nn:
+    inc si
+    cmp si, 3
+    jb .nr
+    mov al, [tr_node]           ; DEMANDS (28.18.3): what its BACKWARD
+    call tr_ndraw               ; neighbours make and it does not (no
+    xor bx, bx                  ; contraband) - else its primary's WANTS
+    mov [tr_dem], bx            ; less PRODUCES - two draws (with a market)
     cmp [tr_smkt], bl
     je .x
+    mov dx, [tr_prod]
+    not dx
+    mov ax, dx
+    and ax, ~TR_CMASK & 0FFFFh
+    and ax, [tr_bkm]
+    jnz .pl
     mov bl, [tr_prim]
-    mov si, tr_wno
-    call tr_list
-    mov bx, tr_wl
-.w:
-    or cl, cl
-    jz .wx
-    mov al, [si]
-    inc si
-    dec cl
-    push cx
-    call tr_bit
-    pop cx
-    test di, ax
-    jnz .w
-    mov al, [si - 1]
-    mov [bx], al
-    inc bx
-    jmp short .w
-.wx:
-    mov cx, bx
-    sub cx, tr_wl
-    mov si, tr_wl
-    mov al, [tr_dd + 1]
-    mov ah, [tr_dd + 2]
-    mov dl, [tr_dd]
-    and dl, 80h
-    call tr_pick
+    and bx, 7
+    shl bx, 1
+    mov ax, [tr_fwm + bx]
+    and ax, dx
+.pl:
+    call tr_mpick
     mov [tr_dem], bx
 .x:
-    mov ax, [tr_ndd]            ; (28.17.4) NEEDED: the DEMANDS no backward
+    mov ax, [tr_bkm]            ; (28.17.4) NEEDED: the DEMANDS no backward
     not ax                      ; neighbour makes
     and ax, [tr_dem]
     mov [tr_ndd], ax
@@ -1180,25 +1353,26 @@ tr_good:
     jnz .lg
     ret                         ; (banned here, or no market: all 0)
 .lg:
-    mov byte [tr_role], R_T     ; TRADES, the default (28.1.2) - unless the
-    mov al, [tr_gi]             ; node's role is this station's
-    call tr_bit
-    mov dl, R_P
-    test ax, [tr_prod]
-    jnz .nr
-    mov dl, R_D                 ; WANTED - or NEEDED (28.17.4)
-    test ax, [tr_dem]
-    jnz .nd
+    mov byte [tr_role], R_T     ; TRADES, the default (28.1.2) - unless this
+    mov al, [tr_smk + bx]       ; station MAKES it (28.18: its own good)
+    cmp al, [tr_gi]
+    jne .nm
+    mov byte [tr_role], R_P
     jmp .rd
-.nd:
+.nm:
+    mov al, [tr_gi]
+    call tr_bit
+    test ax, [tr_dem]
+    jz .nn
+    mov dl, R_D                 ; WANTED - or NEEDED (28.17.4)
     test ax, [tr_ndd]
     jz .nr
     inc dx                      ; (R_N = R_D + 1)
 .nr:
-    mov [tr_nrole], dl          ; THE ROLE'S STATION: the first legal one whose
-    mov byte [tr_nlg], 0        ; KIND fits (DEMANDS a PORT, PRODUCES its
-    xor bx, bx                  ; KIND_MAKES), else legal[mix(sysseed, item)
-.fk:                            ; mod n]
+    mov [tr_nrole], dl          ; THE ROLE'S STATION: the first legal PORT,
+    mov byte [tr_nlg], 0        ; else legal[mix(sysseed, item) mod n]
+    xor bx, bx
+.fk:
     cmp bl, [tr_nst]
     jae .nf
     call tr_legk
@@ -1208,23 +1382,8 @@ tr_good:
     and si, 0FFh
     mov [tr_lgl + si], bl
     inc byte [tr_nlg]
-    mov al, [tr_skind + bx]
-    cmp byte [tr_nrole], R_D    ; (WANTED, NEEDED: a PORT)
-    jb .fp
-    cmp al, TR_PORT
+    cmp byte [tr_skind + bx], TR_PORT
     je .hit
-    jmp short .fn
-.fp:
-    mov si, ax
-    and si, 3
-    shl si, 1
-    mov cx, [tr_kmk + si]
-    mov al, [tr_gi]
-    push cx
-    call tr_bit
-    pop cx
-    test ax, cx
-    jnz .hit
 .fn:
     inc bx
     jmp short .fk
@@ -1243,20 +1402,16 @@ tr_good:
     mov bl, [tr_lgl + bx]
 .hit:
     cmp bl, [tr_ks]
-    jne .nn
+    jne .rd
     mov al, [tr_nrole]
     mov [tr_role], al
     jmp short .rd
 .nn:
-    mov al, [tr_gi]             ; (28.17.2) MADE NEARBY: a good a settlement
-    call tr_bit                 ; sells, this station beside one
-    test ax, [tr_res]
-    jz .rd
-    mov cl, [tr_ks]
-    mov al, 1
-    shl al, cl
-    test [tr_snear], al
-    jz .rd
+    mov bl, [tr_ks]             ; (28.18) MADE NEARBY: the settled planet this
+    xor bh, bh                  ; station orbits makes it
+    mov al, [tr_snrg + bx]
+    cmp al, [tr_gi]
+    jne .rd
     mov byte [tr_role], R_R
 .rd:
     mov al, [tr_role]           ; THE STOCK: PRODUCES STOCK_P + (mix(seed,
@@ -1411,8 +1566,8 @@ tr_eff:
     ret
 
 ; tr_surf - (28.12.3, rrship.here_surface) AL = a settled planet's POI |
-; 80h, after tr_here: its SURFACE MARKET into tr_out - what the node
-; PRODUCES and the primary does not ban (R_P: SURF stock + 0..3, restocking
+; 80h, after tr_here: its SURFACE MARKET into tr_out - ITS OWN good when
+; made (28.18: tr_ppick by its class, R_P: SURF stock + 0..3, restocking
 ; TR_SFRS a lane, the PRODUCES ask, not bought), the ONE good it wants (R_T:
 ; no stock, the TRADES bid up to TR_SFCAP), by the planet's own seed
 tr_surf:
@@ -1452,11 +1607,25 @@ tr_surf:
 .pw:
     mov [tr_want], al
 .sl:
-    mov byte [tr_gi], 0         ; WHAT IT SELLS: tr_res (tr_tail's)
+    mov bl, [tr_spl]            ; WHAT IT SELLS (28.18): its own good, by its
+    xor bh, bh                  ; class and seed, when made (tr_pmd)
+    mov cl, 4
+    shl bx, cl
+    xor cx, cx
+    cmp word [es:RRST_SYS + 16 + bx + 6], TR_RWORLD
+    jb .cr
+    inc cx
+.cr:
+    mov ax, [tr_seed]
+    call tr_ppick
+    call tr_bit
+    and ax, [tr_pmd]
+    mov [tr_hav], ax
+    mov byte [tr_gi], 0
 .g:
     mov al, [tr_gi]
     call tr_bit
-    test ax, [tr_res]
+    test ax, [tr_hav]
     jz .w
     mov bl, [tr_gi]             ; SOLD: R_P, its stock
     xor bh, bh

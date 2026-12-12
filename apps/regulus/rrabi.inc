@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 179         ; the spine refuses a module built with another
+RR_ABI          equ 180         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -759,6 +759,11 @@ RR_ABI          equ 179         ; the spine refuses a module built with another
                                 ; stations beside a settlement), everything
                                 ; after it 32 up; REGULUS.SAV v18; the sixth
                                 ; role R_N, NEEDED, in the engine's records
+                                ; 180: EACH PRODUCER ITS OWN GOOD (REGULUS-
+                                ; SPEC 28.18): RRRN_MPLAN (32, saved: the
+                                ; settled planets' goods), everything after
+                                ; it 32 up; RRRN_MNEAR's bits 3-5 (a WORLD);
+                                ; REGULUS.SAV v19
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2309,7 +2314,9 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 18          ;   (18: RR_ABI 179, THE STATIONS BESIDE A
+RRRS_V          equ 19          ;   (19: RR_ABI 180, EACH PRODUCER ITS OWN
+                                ;   GOOD - RRRN_MPLAN, the RUN part 894;
+                                ;   18: RR_ABI 179, THE STATIONS BESIDE A
                                 ;   SETTLEMENT - RRRN_MNEAR, the RUN part 862;
                                 ;   17: RR_ABI 167, THE TRADE RECORDS and
                                 ;   the stations' kinds - the RUN part 830;
@@ -2845,10 +2852,18 @@ RRRN_MNEAR      equ 830         ; 32: THE STATIONS BESIDE A SETTLEMENT (RR_ABI
                                 ; settled planet (its POI's parent passes
                                 ; 28.12.2's planet test; rrship.market_near) -
                                 ; NAV's fa_stamp writes it with the key; the
-                                ; engine's MADE NEARBY reads it
-RRRN_NODES      equ 862         ; 32 x 8: x, y, tier | sector << 4, faction,
+                                ; engine's MADE NEARBY reads it; bit 3 + k
+                                ; (RR_ABI 180, 28.18.4) that planet is a
+                                ; WORLD (else a ROCK)
+RRRN_MPLAN      equ 862         ; 32: THE SETTLED PLANETS' GOODS (RR_ABI 180,
+                                ; REGULUS-SPEC 28.18.4): a byte a node, bit j
+                                ; a settled planet there makes the j-th of
+                                ; rrship.PLANET_GOODS (the engine's tr_plg) -
+                                ; NAV's fa_stamp writes it with the key
+RRRN_NODES      equ 894         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 862 bytes; 830
+                                ; part ends here (RRRS_RUN's 894 bytes; 862
+                                ; until RR_ABI 180, 830
                                 ; until RR_ABI 179, 734
                                 ; until RR_ABI 167, 730
                                 ; until RR_ABI 149, 650
@@ -2858,8 +2873,8 @@ RRRN_NODES      equ 862         ; 32 x 8: x, y, tier | sector << 4, faction,
 %if RRRS_RUN + RRRN_NODES > RRRS_SUM
  %error "rrabi: a slot record holds the RUN block's saved part"
 %endif
-RRRN_NAMES      equ 1118         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 1374        ; 16: the lane in flight (G6), RRLN_*:
+RRRN_NAMES      equ 1150         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 1406        ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -2881,15 +2896,15 @@ RRLN_SFACT      equ 15          ;   db (RR_ABI 165, REGULUS-SPEC 27.7) the last
                                 ;   SHL's EVT_SYSREC writes them as the
                                 ;   record's head byte 2, so a replay reads
                                 ;   what the guest did (RRST_SYS keeps 1)
-RRRN_STAGE      equ 1390        ; 512: the next system's record (G6)
-RRRN_WORK       equ 1902        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 2414        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 1422        ; 512: the next system's record (G6)
+RRRN_WORK       equ 1934        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 2446        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SDIG       equ 2462        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
+RRRN_SDIG       equ 2494        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; SPEC 22.14; rrsite.digest): a dw a node, its
                                 ; GENERATED sites' kinds (site k in bits
                                 ; 4k..4k+3, 0 past the last). NAV's si_dig
@@ -2897,13 +2912,13 @@ RRRN_SDIG       equ 2462        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_LCOST      equ 2526        ; 32: THE LANES' JUMP FUEL (RR_ABI 175,
+RRRN_LCOST      equ 2558        ; 32: THE LANES' JUMP FUEL (RR_ABI 175,
                                 ; REGULUS-SPEC 27.3.1; rrgal.lcost_bytes): a
                                 ; byte a node, its lane slot k's cost (1-3)
                                 ; in bits 2k..2k+1. NAV's g_lcost writes it
                                 ; at NEW RUN and CONTINUE (with the galaxy);
                                 ; NAV charges and SCR draws from it. Unsaved
-RRRN_SIZE       equ 2558
+RRRN_SIZE       equ 2590
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -2939,8 +2954,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (862, RR_ABI 179; 830, 167; 734, 149; 730, 138; 650, 130; 586, 113)
-%if RRR3_SAVED != 862 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (894, RR_ABI 180; 862, 179; 830, 167; 734, 149; 730, 138; 650, 130; 586, 113)
+%if RRR3_SAVED != 894 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,

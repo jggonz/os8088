@@ -617,9 +617,9 @@ tr_lvl      equ tr_cds + 2          ; dw the station's price level
 tr_seed     equ tr_lvl + 2          ; dw its seed
 tr_sum      equ tr_seed + 2         ; dw a sale's sum
 tr_legal    equ tr_sum + 2          ; dw x 4: the goods HERE may sell openly,
-tr_prod     equ tr_legal + 2        ; PRODUCES, MADE NEARBY's goods (28.17),
-tr_res      equ tr_prod + 2         ; DEMANDS (bits of the thirteen)
-tr_dem      equ tr_res + 2
+tr_prod     equ tr_legal + 2        ; PRODUCES (every producer's, 28.18), its
+tr_pmd      equ tr_prod + 2         ; settled planets' goods, DEMANDS (bits of
+tr_dem      equ tr_pmd + 2          ; the thirteen)
 tr_sseed    equ tr_dem + 2          ; 3 dw: the stations' seeds
 tr_smkt     equ tr_sseed + 6        ; db the stations with a market (bit k),
 tr_sbk      equ tr_smkt + 1         ; db ...with a back room (written as a word)
@@ -631,9 +631,11 @@ tr_spoi     equ tr_nst + 1          ; 3 db their POIs,
 tr_sfac     equ tr_spoi + 3         ; 3 db factions,
 tr_skind    equ tr_sfac + 3         ; 3 db kinds
 tr_dd       equ tr_skind + 3        ; 3 db the DEMANDS draws (the count's, d0, d1)
-tr_t0       equ tr_dd + 3           ; 4 db tr_econ's: the faction, three draws
-tr_wl       equ tr_t0 + 4           ; 4 db the WANTS left (indices)
-tr_lgl      equ tr_wl + 4           ; 3 db the legal stations (k)
+tr_smk      equ tr_dd + 3           ; 3 db (28.18) the stations' goods (0FFh none),
+tr_snrg     equ tr_smk + 3          ; 3 db ...the goods of the settled planets they
+tr_bn       equ tr_snrg + 3         ; orbit (0FFh none); db tr_back's node, db
+tr_bx       equ tr_bn + 1           ; its neighbour's slot
+tr_lgl      equ tr_bx + 1           ; 3 db the legal stations (k)
 tr_nlg      equ tr_lgl + 3          ; db ...their count
 tr_ks       equ tr_nlg + 1          ; db the docked station's k
 tr_gi       equ tr_ks + 1           ; db the good
@@ -661,5 +663,9 @@ tr_sys      equ nv_sfac + 1         ; dw (C2) the economy's system seed
 tr_kkey     equ tr_sys + 2          ; dw ...a keyed node's market key (tr_key)
 tr_norec    equ tr_kkey + 2         ; db 1: no trade record applied (tr_kprices)
 tr_snear    equ tr_norec + 1        ; db (28.17.5) the stations beside a settlement
-SC_BSS      equ tr_snear + 1 - rr_image_end
+tr_praw     equ tr_snear + 1        ; dw (28.18) the settled planets' goods (raw),
+tr_brm      equ tr_praw + 2         ; dw ...the goods a back room buys, dw the
+tr_hav      equ tr_brm + 2          ; goods made so far (tr_smake), dw the
+tr_bkm      equ tr_hav + 2          ; BACKWARD neighbours' goods (tr_back)
+SC_BSS      equ tr_bkm + 2 - rr_image_end
     RR_MODULE_END SC_BSS

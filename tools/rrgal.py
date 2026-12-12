@@ -3585,7 +3585,7 @@ def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
     for word, goods in (('NEEDS  ', sorted(t['needed'], key=order)),
                         ('WANTS  ', sorted((d for d in t['demands'] if d not in t['needed']), key=order))):
         if goods:
-            l2 += word + ''.join('%s %d  ' % (nm[it], pr[it][1]) for it in goods)
+            l2 += word + ''.join(nm[it] + (' %d' % pr[it][1] if pr[it][1] else '') + '  ' for it in goods)
     return [l1, l2 or 'WANTS  NOTHING', l3]
 
 

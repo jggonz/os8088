@@ -42,8 +42,10 @@ nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0
 nv_s_gflk:  db 'ARROWS LOOK  I INTEL  M SYSTEM  G BACK', 0  ; (21.15.6: the
 nv_s_gfli:  db 'ARROWS LOOK  I SCAN   M SYSTEM  G BACK', 0  ; same length)
 nv_s_ghrd:  db 'HEARD  ', 0         ; (21.15.6) the way's line: told of it
-nv_s_gpays: db 'PAYS   ', 0         ; (21.15.6) THE INTEL PAGE's words
-nv_s_gsell: db 'SELLS  ', 0
+nv_s_gmake: db 'MAKES  ', 0         ; (21.15.6, 28.18.6) THE INTEL PAGE's words
+nv_s_gneed: db 'NEEDS  ', 0
+nv_s_gwant: db 'WANTS  ', 0
+nv_s_gnoth: db 'NOTHING', 0
 nv_s_gnomk: db 'NO MARKET', 0
 nv_s_gnokn: db 'PRICES NOT KNOWN', 0
 nv_s_gsits: db 'SITES  ', 0         ; (22.14) line 3: the KNOWN sites, in words
@@ -1730,7 +1732,7 @@ nv_ginfo:
     mov ah, al
     mov al, 4
     jmp nv_gln
-.ipl:                           ; (21.15.6) THE INTEL PAGE: lines 1 to 3
+.ipl:                           ; (21.15.6, 28.18.6) THE INTEL PAGE: lines 1 to 3
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gsel]
     mov si, nv_s_gnokn          ; PRICES NOT KNOWN: not the run's, no key
@@ -1743,22 +1745,44 @@ nv_ginfo:
     cmp byte [in_mkt], 0
     je .ipw
     call nv_gl0
-    mov si, nv_s_gpays          ; PAYS   g p  g p (the bids; 28.7: its
-    call nv_scat                ; DEMANDS first)
-    mov ax, [tr_dem]
-    mov [in_first], ax
-    mov si, in_bid
-    mov al, 1
-    call .ipg
+    mov si, nv_s_gmake          ; MAKES  g p  g p ... - every producer's
+    call nv_scat                ; goods, each its lowest ask (rrgal.intel_lines)
+    mov dx, [tr_prod]
+    mov si, in_ask
+    call .ipm
+    or ch, ch
+    jnz .im1
+    mov si, nv_s_gnoth
+    call nv_gcats
+.im1:
     mov ax, (NVC_VAL << 8) | 1
     call nv_gln
-    mov si, nv_s_gsell          ; SELLS  g p  g p (the asks; 28.7: its
-    call nv_scat                ; PRODUCES first)
-    mov ax, [tr_prod]
-    mov [in_first], ax
-    mov si, in_ask
-    xor al, al
-    call .ipg
+    mov dx, [tr_ndd]            ; NEEDS  g p  WANTS  g p - its NEEDED goods,
+    or dx, dx                   ; then its other WANTED, each its highest bid
+    jz .iwn
+    mov si, nv_s_gneed
+    call nv_scat
+    mov si, in_bid
+    call .ipm
+.iwn:
+    mov dx, [tr_ndd]
+    not dx
+    and dx, [tr_dem]
+    jnz .iw1
+    cmp [tr_dem], dx            ; (none demanded: WANTS  NOTHING)
+    jne .iw2
+.iw1:
+    mov si, nv_s_gwant
+    call nv_gcats
+    mov si, nv_s_gnoth
+    or dx, dx
+    jz .iw0
+    mov si, in_bid
+    call .ipm
+    jmp short .iw2
+.iw0:
+    call nv_gcats
+.iw2:
     mov ax, (NVC_VAL << 8) | 2
     call nv_gln
     jmp short .ip3
@@ -1841,48 +1865,58 @@ nv_ginfo:
 .il:
     mov ax, (NVC_VAL << 8) | 3
     jmp nv_gln
-.ipg:                           ; SI = in_bid / in_ask, AL = PAYS 1: the two
-    push si                     ; goods (in_top), each name and price a value
-    push di
-    call in_top
-    pop di
-    pop si
-    mov al, [in_t0]
-    call .ip1
-    mov al, [in_t1]
-.ip1:
-    cmp al, 0FFh
-    je .ipx
+.ipm:                           ; DX = goods (bits), SI = in_ask / in_bid: each
+    xor cx, cx                  ; good in index order - its NAME and its price
+.im:                            ; when it has one, as values, and two spaces -
+    shr dx, 1                   ; while an entry begins at cell IN_CAP at most
+    jnc .imn                    ; -> CH the goods put. Clobbers AX BX CX DX
+    mov ax, di
+    sub ax, nv_gtb
+    cmp ax, IN_CAP
+    ja .imx
+    push dx
+    push cx
     push si
-    push ax
+    mov al, cl
     mov si, tr_gnames
     call nv_gnth
     call nv_gcatv
-    mov byte [di], ' '
-    inc di
-    pop ax
     pop si
-    xor ah, ah
-    mov bx, ax
+    pop cx
+    push cx
+    mov bl, cl
+    xor bh, bh
     shl bx, 1
     mov ax, [si + bx]
+    or ax, ax
+    jz .imp
+    mov byte [di], ' '
+    inc di
     push si
     push di
     call nv_gcatd
     pop si
-.ipv:
+.imv:
     cmp si, di
-    jae .ipz
+    jae .imz
     or byte [si], 80h
     inc si
-    jmp short .ipv
-.ipz:
+    jmp short .imv
+.imz:
     pop si
+.imp:
     push si
     mov si, nv_s_g2sp
     call nv_gcats
     pop si
-.ipx:
+    pop cx
+    pop dx
+    inc ch
+.imn:
+    inc cl
+    or dx, dx
+    jnz .im
+.imx:
     ret
 .fac:                           ; SI -> ours, AL = a faction: SI's string
     push ax                     ; and the faction's word appended

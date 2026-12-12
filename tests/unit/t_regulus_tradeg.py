@@ -10,9 +10,12 @@ system record at RRST_SYS: tr_here + tr_mkt for each of its stations (and a
 POI that is no station) at a random price level - every good's role, stock
 left, units it takes, net, ask and bid - then a random deal (tr_xdeal: the
 records byte for byte, a full table's oldest dropped) and a sale
-(tr_xsale: the credits, the units). RED ARMS: a PRODUCES ask of 69, the
-back room's odds, the node economy off, a NEEDED bid of 149 and every
-station beside a settlement (28.17) must each FAIL.
+(tr_xsale: the credits, the units). The other nodes STAMPED as NAV's
+fa_stamp leaves them (the key, the kinds, run_mnear, run_mplan), a quarter
+of them not (an unstamped backward neighbour makes nothing, 28.18.5). RED
+ARMS: a PRODUCES ask of 69, the back room's odds, the DEMANDS draws off, a
+producer's pick salt, the backward neighbours unread (28.18), a NEEDED bid
+of 149 and every station beside a settlement (28.17) must each FAIL.
 
     python3 tests/unit/t_regulus_tradeg.py [--seeds N]
 """
@@ -193,9 +196,11 @@ def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
     bad, n, roles = [], 0, [0] * 6
     for gs in seeds:
         g, blk, _ = G.new_run(gs)
+        syss = [G.generate(G.node_context(g, i)) for i in range(len(g["nodes"]))]
+        sysbs = [G.system_bytes(x) for x in syss]
         for node in range(len(g["nodes"])):
-            sy = G.generate(G.node_context(g, node))
-            sysb = G.system_bytes(sy)
+            sy = syss[node]
+            sysb = sysbs[node]
             sts = [i for i, p in enumerate(sy["pois"]) if p["kind"] == R.N_K_STATION][:3]
             b = bytearray(blk)
             b[6] = node
@@ -206,10 +211,13 @@ def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
             b[a:a + 64] = rand_trade(rnd, node, sts + planets, jumps)
             h, cls, u = rand_hold(rnd)
             put_ship(b, h, cls, u)
-            mk = G.run_at("run_mkey") if "run_mkey" in [x[0] for x in G.run_layout()[0]] else None
-            if mk is not None:                      # (fa_stamp's market key: the
-                struct.pack_into("<H", b, mk + 2 * node, R.market_key(sysb))   # yards)
-            b[G.run_at("run_mnear") + node] = R.market_near(sysb)   # (28.17.5: fa_stamp's)
+            for j in range(len(g["nodes"])):    # (fa_stamp's: HERE always, the
+                if j != node and rnd.random() < 0.25:   # rest mostly - an unstamped
+                    continue                    # backward neighbour makes nothing, 28.18.5)
+                struct.pack_into("<H", b, G.run_at("run_mkey") + 2 * j, R.market_key(sysbs[j]))
+                b[G.run_at("run_mkind") + j] = R.market_kinds(sysbs[j])
+                b[G.run_at("run_mnear") + j] = R.market_near(sysbs[j])     # (28.17.5, 28.18.4)
+                b[G.run_at("run_mplan") + j] = R.market_plan(sysbs[j])     # (28.18.4)
             run = bytes(b)
             scr.poke(RUN, run)
             scr.poke(SYS, bytes(sysb).ljust(512, b"\0"))
@@ -302,7 +310,9 @@ def main():
     mnoff = img.index(mn, lst["tr_tail"]) - lst["tr_tail"]
     for what, lab, off, b in (("a PRODUCES ask of 69", "tr_ask", 1, bytes([69])),
                               ("the back room's salt", "tr_brf", 5, bytes([0x80])),
-                              ("the node economy off", "tr_econ", 0, b"\x31\xdb\xc3"),
+                              ("the DEMANDS draws off", "tr_ndraw", 0, b"\xc3"),
+                              ("(28.18.1) a producer's pick salt", "tr_mkh", 1, bytes([0x4C])),
+                              ("(28.18.4) the backward neighbours unread", "tr_back", 0, b"\xc3\x90\x90"),
                               ("(28.17.4) a NEEDED bid of 149", "tr_bid", 5, bytes([149])),
                               ("(28.17.5) every station beside a settlement", "tr_tail", mnoff,
                                b"\xb0\x07\x90\x90\x90")):

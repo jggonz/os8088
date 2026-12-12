@@ -22,6 +22,7 @@ fa_stamp:
     xor ax, ax
     mov [es:fa_mkind], al       ; (28.6) the stations' kinds
     mov [es:fa_mnear], al       ; (28.17.5) ...and which orbit a settlement
+    mov [es:fa_mplan], al       ; (28.18.4) ...its settled planets' goods
     mov [es:fa_acc], ax         ; supply (stations, services), hazards
     mov [es:fa_acc + 2], al     ; jump fuel: 1 stocked, 2 still has some
     mov dl, 1                   ; DL: bit 0 the first station, bit 1 the
@@ -33,6 +34,7 @@ fa_stamp:
 .p:
     cmp bl, [SY + 3]
     jae .w
+    call fa_plan                ; (28.18.4: a settled planet's good; keeps all)
     call nv_poik             ; SI -> POI BX
     cmp al, NVK_NEBULA          ; (22.3) a SITE is no fact of the system's:
     jbe .b                      ; a local POI with a site kind in byte 9
@@ -160,6 +162,49 @@ fa_stamp:
     mov [RRST_RUN + RRRN_MKIND + bx], al
     mov al, [es:fa_mnear]       ; (28.17.5) ...BESIDE A SETTLEMENT
     mov [RRST_RUN + RRRN_MNEAR + bx], al
+    mov al, [es:fa_mplan]       ; (28.18.4) ...THE SETTLED PLANETS' GOODS
+    mov [RRST_RUN + RRRN_MPLAN + bx], al
+    ret
+
+; fa_back - (28.18.5, rrship.back_pend) AL = a node: its BACKWARD neighbours
+; (a lower galaxy column) not yet stamped (no valid market key) owed a
+; generation - IN_PEND in their intel bytes, and in_due - so the engine's
+; NEEDED test reads what they make (rrtrade.inc tr_back). The ARRIVAL calls
+; it for HERE, in_resolve for a node it resolves that the run has been told
+; of. DS = STATE, ES = ours. Clobbers AX BX CX SI
+fa_back:
+    xor ah, ah
+    mov si, ax
+    mov cl, 3
+    shl si, cl
+    mov ch, [RRST_RUN + RRRN_NODES + si]
+    and ch, SF_GCMASK
+    xor bx, bx
+.l:
+    mov al, [RRST_RUN + RRRN_NODES + 4 + si + bx]
+    cmp al, 0FFh
+    je .n
+    push si
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    test word [RRST_RUN + RRRN_MKEY + si], RRMK_VALID
+    jnz .p
+    shl si, 1
+    shl si, 1
+    mov cl, [RRST_RUN + RRRN_NODES + si]
+    and cl, SF_GCMASK
+    cmp cl, ch
+    jae .p
+    mov si, ax
+    or byte [RRST_RUN + RRRN_INTEL + si], RRIN_PEND
+    mov byte [es:in_due], 1
+.p:
+    pop si
+.n:
+    inc bx
+    cmp bx, 4
+    jb .l
     ret
 
 ; fa_kput - BX = a station's POI, fa_acc's low nibble its count (1..): the
@@ -267,7 +312,15 @@ in_resolve:
     mov al, dl
     call fa_stamp
     pop dx
-    mov dh, 1
+    mov bl, dl                  ; (28.18.5) a node the run was TOLD of: its
+    xor bh, bh                  ; backward neighbours owed too (fa_back) -
+    test byte [RRST_RUN + RRRN_INTEL + bx], RRIN_STATS | RRIN_PRICES
+    jz .nb                      ; and the scan again from the first, as fa_back
+    mov al, dl                  ; may owe one before it
+    call fa_back
+.nb:
+    mov dx, 100h
+    jmp short .n
 .nn:
     inc dl
     jmp short .n
@@ -315,24 +368,48 @@ fa_near:
     push ax
     push bx
     push cx
+    mov bl, [si + 13]
+    xor bh, bh
+    call fa_ptest
+    jnc .x
+    mov al, 1                   ; (28.18.4) bit 3 + k: a WORLD
+    or cl, cl
+    jz .w
+    mov al, 9
+.w:
+    mov cl, ch
+    shl al, cl
+    or [es:fa_mnear], al
+.x:
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; fa_ptest - (rrship.near_planet) BX = a POI -> CF=1 a PLANET with IA_LAND
+; under its class's SETTLE_ODDS over hi(mix(sysseed, POI ^ 'ST')) - 28.12.2
+; without the market term - CL its class (0 a ROCK, 1 a WORLD). Keeps all
+; but CX and the flags
+fa_ptest:
+    push ax
     push dx
     push si
-    mov bl, [si + 13]
     cmp bl, [SY + 3]
-    jae .x
-    xor bh, bh
+    jae .no
     call nv_poik
     cmp al, SF_KPLANET
-    jne .x
+    jne .no
     cmp byte [si + 12], SF_IALAND
-    jne .x
+    jne .no
+    xor cl, cl
     mov ax, [si + 6]            ; its radius: its class's odds
     mov dl, SF_ODDR
     cmp ax, SF_RWORLD
     jb .od
+    inc cx
     mov dl, SF_ODDW
     cmp ax, SF_RGIANT
-    jae .x
+    jae .no
 .od:
     mov ax, bx
     xor ax, SF_SALT
@@ -344,17 +421,54 @@ fa_near:
     call fa_lcg
     call fa_lcg
     pop dx
-    cmp ah, dl
-    jae .x
-    mov cl, ch
-    mov al, 1
-    shl al, cl
-    or [es:fa_mnear], al
+    cmp ah, dl                  ; (CF=1: under the odds)
+    jmp short .x
+.no:
+    clc
 .x:
     pop si
     pop dx
+    pop ax
+    ret
+
+; fa_plan - (28.18.4, rrship.market_plan) BX = a POI: a settled planet
+; (fa_ptest) sets its good's bit in fa_mplan - its class's goods (a ROCK's
+; bits 0 .. SF_NROCK - 1, a WORLD's the SF_NWORLD after: rrship.
+; PLANET_GOODS), the ((hi(mix(mix(sysseed, POI), 'MK')) x n) >> 8)-th
+; (rrship.planet_make). Keeps all
+fa_plan:
+    push ax
+    push cx
+    push dx
+    call fa_ptest
+    jnc .x
+    mov ax, bx                  ; its seed: mix(sysseed, POI)
+    mov dx, 40503
+    mul dx
+    xor ax, [SY + 10]
+    call fa_lcg
+    call fa_lcg
+    call fa_lcg
+    xor ax, (SF_MKSALT * 40503) & 0FFFFh    ; hi(mix(seed, 'MK'))
+    call fa_lcg
+    call fa_lcg
+    call fa_lcg
+    mov al, SF_NROCK
+    xor dl, dl
+    or cl, cl
+    jz .r
+    mov al, SF_NWORLD
+    mov dl, SF_NROCK
+.r:
+    mul ah
+    add dl, ah
+    mov cl, dl
+    mov al, 1
+    shl al, cl
+    or [es:fa_mplan], al
+.x:
+    pop dx
     pop cx
-    pop bx
     pop ax
     ret
 

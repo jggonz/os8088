@@ -6859,6 +6859,19 @@ def stamp_raw(run, node):
     return raw_made(dict(stations=k[0], planets=stamp_planets(run, node)))
 
 
+def back_pend(run, node):
+    """(28.18.5; NAV's fa_back) node's BACKWARD neighbours (a lower galaxy
+    column) not yet stamped (no valid market key): the nodes NAV owes a
+    generation so NEEDED's test can read what they make - the arrival marks
+    them IN_PEND for HERE, in_resolve for a node it resolves that the run
+    was told of (IN_STATS or IN_PRICES)"""
+    import rrgal as G_
+    nd = cache_node(run, node)
+    ka = G_.run_at('run_mkey')
+    return [j for j in nd['nb'] if not struct.unpack_from('<H', run, ka + 2 * j)[0] & MK_VALID
+            and cache_node(run, j)['x'] >> G_COLSH < nd['x'] >> G_COLSH]
+
+
 def cache_nbs(run, nd):
     """(28.17, 28.18) the neighbours of cache node `nd` as _econ reads them:
     (the raw made set off its stamps, backward - a lower galaxy column)"""
@@ -8145,7 +8158,7 @@ def emit_trade(outdir):
     L.append('tr_fmk: dw %s' % ', '.join(str(gmask(FAC_MAKES.get(f, ()))) for f in range(8)))
     L.append('tr_fwm: dw %s' % ', '.join(str(gmask(FAC_WANTS.get(f, ()))) for f in range(8)))
     L.append('tr_plg: db %s' % ', '.join(str(gi[it]) for it in PLANET_GOODS))
-    assert [PLANET_GOODS[:3], PLANET_GOODS[3:]] == [sorted(PLANET_MAKES[c], key=TRADE_GOODS.index) for c in (0, 1)]
+    assert [list(PLANET_GOODS[:3]), list(PLANET_GOODS[3:])] == [sorted(PLANET_MAKES[c], key=TRADE_GOODS.index) for c in (0, 1)]
     # (28.11, C1) CONTRABAND: the fine's % and the dock's odds by law, a
     # class's stock utilities and hidden cell (the PRIESTHOLE's, hidden_of)
     L.append('tr_fine: db %s' % ', '.join(str(B['fine_pct'][max(l, 1)]) for l in range(4)))
@@ -8174,7 +8187,7 @@ def emit_trade(outdir):
          'SF_SALT equ %d' % ST_SALT, 'SF_ODDR equ %d' % SURF['settle_odds'][0],
          'SF_ODDW equ %d' % SURF['settle_odds'][1], 'SF_RWORLD equ 30', 'SF_RGIANT equ 80',
          'SF_MKSALT equ %d' % MK_SALT, 'SF_NROCK equ %d' % len(PLANET_MAKES[0]),       # (28.18.4: run_mplan's
-         'SF_NWORLD equ %d' % len(PLANET_MAKES[1])]                                  # pick, NAV's fa_plan)
+         'SF_NWORLD equ %d' % len(PLANET_MAKES[1]), 'SF_GCMASK equ %d' % ((0xFF << G_COLSH) & 0xFF)]                                  # pick, NAV's fa_plan)
     assert planet_class(dict(r=29)) == 0 and planet_class(dict(r=30)) == 1 and planet_class(dict(r=80)) == 2
     assert SURF['settle_odds'][2] == 0
     with open(os.path.join(outdir, 'rrsurft.inc'), 'w') as f:

@@ -372,7 +372,12 @@ nv_larrive:
     or [RN + RRRN_VISITED], ax
     or [RN + RRRN_VISITED + 2], dx
     mov al, bl                  ; (21.14) the system arrived in: its facts
+    push bx
     call fa_stamp
+    pop ax                      ; (28.18.5) ...and its backward neighbours
+    push ax                     ; owed their stamps (NEEDED's test)
+    call fa_back
+    pop bx
     mov byte [RN_LANE + RRLN_GEN], 0
     call ne_lane                ; (23.5.4) the gate arrived THROUGH: its roll
     mov ax, FEVT_SYSREC             ; EVT_SYSREC: SHL's F9 writes the record
