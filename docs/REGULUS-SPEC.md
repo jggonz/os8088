@@ -31145,7 +31145,7 @@ dispatch's line, `1 {D1}` .. `3 {D3}`:
 `rrtalk.expand` puts it); STN's `st_ttok` the guest's: the offer's step 1
 node (`st_bo`'s +5), `in_name` and `in_hops` from HERE. Built on the draw
 that is already made (24.9), so `{Dn}` and the accepted mission's node are
-one. **STN +125 bytes** (49,128 -> 49,253: the tokens' arm, its two words);
+one. **STN +127 bytes** (49,128 -> 49,255: the tokens' arm, its two words; DI, `st_texp`'s cell, kept);
 TOPICS: the BOARD node's three lines. STN's slot M4 57 -> 58 KB (58,388
 bytes with this branch's other STN items, 20 past 57 KB; the launch claim
 stays 400 KB of the 454 ceiling). `t_regulus_msnmod`'s `boards` reads

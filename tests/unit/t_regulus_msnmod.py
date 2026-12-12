@@ -471,7 +471,11 @@ def boards(m, seeds, rnd):
             # (24.9.2) {D1}..{D3}: where each offer goes, before it is taken
             dest = []
             for r in range(3):
+                m.mu.reg_write(UC_X86_REG_DI, 0x1234)  # (st_texp's cell: kept)
                 m.near("st_ttok", ax=__import__("rrtalk").T_D1 + r)
+                if m.mu.reg_read(UC_X86_REG_DI) != 0x1234:
+                    bad.append("{D%d}: st_ttok moved DI (st_texp's cell)" % (r + 1))
+                    return bad, n, nb, taken, nhi
                 si = m.mu.reg_read(UC_X86_REG_SI)
                 dest.append(bytes(m.mu.mem_read((I.MOD << 4) + si, 24)).split(b"\0")[0]
                             .decode("latin-1"))

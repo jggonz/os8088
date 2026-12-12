@@ -654,6 +654,7 @@ st_ttok:
     mov si, st_s_dhere
     cmp bl, [es:RRST_RUN + RRRN_NODE]
     je .x
+    push di                     ; (st_texp's cell: kept)
     call in_name                ; (in_place)
     mov al, [es:RRST_RUN + RRRN_NODE]
     call in_hops
@@ -676,6 +677,7 @@ st_ttok:
     dec di                      ; (1 JUMP)
 .z:
     mov byte [di], 0
+    pop di
     mov si, st_db
     ret
 .cp:
