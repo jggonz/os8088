@@ -63,6 +63,7 @@ sc_test:
 ; RR_SNDPOLL (keeps every register; the flags are lost). DS = ours. Each
 ; once, not inline at its 15 and 7 sites (size pass: SCR -222)
 nv_mreq:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
     mov ah, RRSV_MODEREQ
 nv_svc:
     push word [rr_ctx + RRC_SDS]

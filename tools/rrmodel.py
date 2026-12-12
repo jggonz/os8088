@@ -815,7 +815,7 @@ def is_ship(i):
     """A prop id that is a ship hull (models/ships/)."""
     return SHIP_FIRST <= i < SHIP_END
 PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
-PROP_GUEST = 1024       # R3D's guest slot (RRP_GUEST): a blob's bytes at most
+PROP_GUEST = 720        # R3D's guest slot (RRP_GUEST): a blob's bytes at most (1024 until the size pass)
 PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
 PROP_ROW = 8            # dw offset, dw length, db class, db radius, dw bump
 PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps",

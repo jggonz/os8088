@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 174         ; the spine refuses a module built with another
+RR_ABI          equ 175         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -714,15 +714,24 @@ RR_ABI          equ 174         ; the spine refuses a module built with another
                                 ; SKIRMISH's enemy (SHL's T on the ENEMY row);
                                 ; FLT's fl_setup puts it in the spawn record's
                                 ; byte 3 and reads the area as bits 0-4
-                                ; 172: THE PILGRIM'S PANNIER (19.4.1): its
+                                ; 172: THE SIZE PASS (docs/plans/completed/REGULUS-SIZE-
+                                ; PASS.md): one carve row cut at paragraphs
+                                ; (REGULUS-SPEC 2.5), MODELS/TEXT/PROPS laid
+                                ; tighter and the PROPS and topics kept LZB
+                                ; packed (11.6.5, 19.11.5.1-2), COMPOSE the
+                                ; list and frame alone and the 'L' canvas in
+                                ; its home (8.2.1), NAV's state and peer rows
+                                ; for SCR, STN and SHL (17.21.2-3), SCR's row
+                                ; 4, RRP_GUEST 720
+                                ; 173: THE PILGRIM'S PANNIER (19.4.1): its
                                 ; PANNIER_PMASK 00200020h (cells 5, 21 - outside
                                 ; the hull, the owner's), STNC_PMASK and
                                 ; rl_cpmask with it, the fence one wider
-                                ; 173: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
+                                ; 174: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
                                 ; (run_hooks' first two bytes) - one board
                                 ; mission a system a visit (STN's st_tmsn
                                 ; writes it, st_bget reads it)
-                                ; 174: THE ALARM NOTE (15.5.1): RRSI_NALARM,
+                                ; 175: THE ALARM NOTE (15.5.1): RRSI_NALARM,
                                 ; SHL's note serials 41h..7Fh for its save
                                 ; failures - VID's message slot draws them
                                 ; red (reversed on Hercules)
@@ -1412,7 +1421,7 @@ RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
 %endif
-RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
+RRP_GUEST       equ 720         ; a blob's bytes at most (R3D's guest slot; 1024 until the size pass: the largest prop 717 unpacked, the largest built-in model 636 - rrmodel.py PROP_GUEST)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
 RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)
@@ -1493,7 +1502,7 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
-RRSI_NALARM     equ 40h         ; (RR_ABI 174, 15.5.1) RRSI_NOTE's serial with
+RRSI_NALARM     equ 40h         ; (RR_ABI 175, 15.5.1) RRSI_NOTE's serial with
                                 ; bit 6 set and bit 7 clear: an ALARM note
                                 ; (SHL's SAVE FAILED, RUN SAVE FAILED, NO
                                 ; SYSTEM\APPDATA) - VID draws it in its alarm
@@ -2673,7 +2682,7 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_BTAKE      equ 281         ; dw (RR_ABI 173, REGULUS-SPEC 24.9.1) THE
+RRRN_BTAKE      equ 281         ; dw (RR_ABI 174, REGULUS-SPEC 24.9.1) THE
                                 ;   BOARD TAKEN: RRRN_JUMPS + 1 when a board
                                 ;   offer was taken (`mission 0`), 0 none -
                                 ;   while it is JUMPS + 1 no board offers

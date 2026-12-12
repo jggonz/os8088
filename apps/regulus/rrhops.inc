@@ -76,6 +76,7 @@ in_hops:
 
 ; in_hash - AX = b -> AX = one LCG step of rrgal.mix(gseed, b): the draw's
 ; word, and (22.14) a talk-made site's SEED (rrsite.site_seed). Clobbers DX
+%ifndef RRHOPS_NOHASH          ; (STN: NAV's, through rrnavx.inc's peer row)
 in_hash:
     mov dx, 40503
     mul dx
@@ -90,4 +91,5 @@ in_hash:
     pop cx
     ret
 
+%endif
 %endif

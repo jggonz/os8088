@@ -66,6 +66,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
 SCRSEG = 0x2000         # (28.14) SCR's image: the price engine STN far-calls (RRC_LSCR)
+NAVSEG = 0x9000         # (size pass) NAV's image: its state and peer rows STN far-calls (RRC_LNAV)
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
@@ -122,8 +123,23 @@ def equs(img, lst):
         src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"  # PX_*)
     src += open(SRC).read() + "\n"
     src += open(os.path.join(ROOT, "apps", "regulus", "rrstnb.inc")).read()
-    for ln in src.split("\n"):
-        m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
+    arm = []                    # (a %if over equates - THE UNION's ST_UNSZ:
+    for ln in src.split("\n"):   # its arm taken, the other skipped)
+        c = re.match(r"^%(if|else|endif)\b\s*([^;]*)", ln)
+        if c:
+            if c.group(1) == "if":
+                try:
+                    arm.append(bool(eval(c.group(2), {"__builtins__": {}}, env)))
+                except (NameError, SyntaxError):
+                    arm.append(None)
+            elif c.group(1) == "else" and arm:
+                arm[-1] = None if arm[-1] is None else not arm[-1]
+            elif arm:
+                arm.pop()
+            continue
+        if False in arm:
+            continue
+        m = re.match(r"^\s*(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
         if m:
             try:
                 env[m.group(1)] = int(eval(m.group(2), {"__builtins__": {}}, env))
@@ -165,6 +181,10 @@ class Stn(object):
         mu.mem_write(SCRSEG << 4, scr + bytes(sb + 64))           # (the engine's rows)
         jt = struct.unpack_from("<H", scr, K["RRH_VERBS"] + 2 * K["RRV_SCR_XJT"])[0]
         mu.mem_write(c + K["RRC_LSCR"], struct.pack("<HHH", jt, SCRSEG, SCRSEG))
+        import rrnavx                       # (size pass) NAV beside it: sr_find,
+        rrnavx.link(mu.mem_write, img, MOD, NAVSEG,     # sr_make, in_hash, ms_end
+                    os.path.dirname(os88build.at("build/rrnav.bin")), peer=True,
+                    navctx=struct.pack("<HHHHHHHH", STATE, SCENE, 0, TABLES, 0, 0, SPINE, SPINE))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         self.svc = []
         mu.hook_add(UC_HOOK_INTR, self._svc)
