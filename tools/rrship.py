@@ -5999,12 +5999,13 @@ def fit_mask(i, ok):
 
 # (the size pass, 2026-12) a row's LABEL and NAME are its ITEM's: the byte
 # `item` is the stn_items row that carries them (a weapon's own, an AUTO
-# weapon's its utility's) - 13 bytes a row once, not twice
+# weapon's its utility's) - 13 bytes a row once, not twice; and only the
+# fields STN reads (a mass and a value are the item's too; a utility's
+# tick, size and weapon FLT's own tables')
 ARMS_W = [('kind', 'B'), ('form', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('racks', 'B'), ('mass', 'B'), ('rnd', 'B'), ('value', 'H'), ('item', 'B')]
+          ('racks', 'B'), ('rnd', 'B'), ('item', 'B')]
 ARMS_W_FMT = '<' + ''.join(f for _, f in ARMS_W)
-ARMS_U = [('mode', 'B'), ('tick', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('weapon', 'B'), ('mass', 'B'), ('value', 'H'), ('item', 'B')]
+ARMS_U = [('mode', 'B'), ('flags', 'B'), ('tier', 'B'), ('item', 'B')]
 ARMS_U_FMT = '<' + ''.join(f for _, f in ARMS_U)
 
 
@@ -6039,13 +6040,12 @@ def arms_bytes():
         r = WEAPONS[i]
         wr += (bytes(struct.calcsize(ARMS_W_FMT)) if r is None else struct.pack(
             ARMS_W_FMT, r['rec']['kind'], r['form'], r['size'], r['flags'], r['tier'], r['racks'],
-            r['mass'], r['rnd'], r['value'], arms_item(ITF_WEAPON, i)))
+            r['rnd'], arms_item(ITF_WEAPON, i)))
     ur = bytearray()
     for i in range(U_N):
         u = UTILITIES[i]
         ur += (bytes(struct.calcsize(ARMS_U_FMT)) if u is None else struct.pack(
-            ARMS_U_FMT, u['mode'], u['tick'], u['size'], u['flags'], u['tier'], u['weapon'],
-            u['mass'], u['value'], arms_item(ITF_UTIL, i)))
+            ARMS_U_FMT, u['mode'], u['flags'], u['tier'], arms_item(ITF_UTIL, i)))
     cf = bytearray()
     for c in CLASSES:
         for f in c['fit']:

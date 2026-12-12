@@ -6500,10 +6500,9 @@ stays `UF_LATER`.
 `rrshipf.inc` from the same tables, never committed: the ids and enums
 (`RRW_*`, `RRU_*`, `RRUP_*`, `RRFX_*`, `RRWT_*`, `RRWF_*`, `RRUF_*`,
 `RRUM_*`, `RRUT_*`, `RRSZ_*`), and four tables - `rrw_rec` (the engine
-record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (11 bytes: db
-kind, form, size, flags, tier, racks, mass, a round's price; dw value; db
-item - `RRWR_*`), `rru_row` (10: db mode, tick, size, flags,
-tier, weapon, mass; dw value; db item - `RRUR_*`), `rrc_fit` (13
+record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (8 bytes: db
+kind, form, size, flags, tier, racks, a round's price, item - `RRWR_*`),
+`rru_row` (4: db mode, flags, tier, item - `RRUR_*`), `rrc_fit` (13
 bytes a class: GUN id, its two upgrades, its rack; the ALT's four; two
 utilities; the two mount sizes; db slots | large << 7). No module includes
 it at A0 (the PARTS wave does); `t_regulus_ship` assembles it and holds it
@@ -6513,7 +6512,9 @@ a row's `item` is the `stn_items` row whose NAME (10 bytes at 0) and LABEL
 (3 at 10) it shows - `rrship.arms_item`: the weapon's or utility's own
 item, an AUTO weapon's the utility that fires it - where each row carried
 its own 3 + 10 bytes, the same words as its item's: STN's image 50,970 ->
-50,534.)* The spine's fence gets
+50,534; and only the fields STN reads - a weapon's mass and value are its
+item's, a utility's tick, size and weapon FLT's tables' - 50,534 ->
+50,369.)* The spine's fence gets
 `rrshp_fwfit`/`rrshp_fufit` (a word a weapon and a utility: the bit
 `class x 2 + k` where it fits) and SHL `rrshp_rsv` in `rrshipf.inc`.
 
