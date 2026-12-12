@@ -349,9 +349,7 @@ ne_entry:
 ; ne_cls - BL = a POI -> AL = its PLACE CLASS (23.3: the kind - 1, or a
 ; SITE). Clobbers BX SI
 ne_cls:
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     dec ax
     cmp byte [si + 5], NVK_NEBULA
     jbe .c
@@ -976,8 +974,7 @@ ne_check:
     dec bl                          ; local object placed as an arrival
     js .a                           ; with no line places it - ARRIVE_HU dead
     mov byte [NE_HOLD], 0           ; ahead - and the guest slot loads it
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     mov ax, NV_ARRIVE_HU
     call nv_lobjz
     mov word [FS_lrange], NV_LRANGE0

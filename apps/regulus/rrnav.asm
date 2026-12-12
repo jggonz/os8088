@@ -213,8 +213,7 @@ nv_reinit:
     xor ch, ch
     xor bx, bx
 .h:
-    call nv_poi                 ; SI -> POI BX
-    mov al, [si + 5]
+    call nv_poik             ; SI -> POI BX
     call nv_class
     jnz .hl
     inc bx
@@ -292,8 +291,7 @@ nv_skpos:
     mov cl, [SY + 3]
     xor ch, ch
 .f:
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     call nv_class
     jnz .lo
     inc bx
@@ -317,8 +315,7 @@ nv_skpos:
     mov [NP_U + 4], ax
     xor bx, bx                  ; out of every body's box
 .b:
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     call nv_class
     jnz .bn
     mov cx, [si + 6]
@@ -1013,8 +1010,7 @@ nv_bstep:
     jae .c2
     cmp byte [NP_HAS + bx], 0
     je .cn
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     call nv_class
     jz .cb
     cmp byte [si + 15], 0       ; a LOCAL thing with a FORM (17.1.2): on the
@@ -1146,8 +1142,7 @@ nv_place:
     mov [NP_D + 2], ax
     mov ax, [NP_PD + 4]
     mov [NP_D + 4], ax
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     mov [NP_JRR + 0], al        ; (borrowed: the candidate's kind)
     mov si, bx
     shl si, 1
@@ -1497,8 +1492,7 @@ nv_tick:
     cmp al, 0FFh
     je .st
     mov bl, al
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     mov bl, [si + 13]           ; its parent
     cmp bl, 0FFh
     jne .st
@@ -1882,8 +1876,7 @@ nv_t_area:
     je .ox
     test byte [NV + NVB_FLAGS], NVF_CONTACT | NVF_OVERLAY
     jnz .ox                     ; (the overlay on: the selection has the line)
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     mov al, [si + 12]
     cmp al, SF_IALAND           ; (28.12.5, C1) LAND: in a run only at a
     jne .ol                     ; SETTLED planet, and not while an
@@ -2029,12 +2022,7 @@ nv_launch:
 ; point, its ticks)
 nv_engage:
     mov [NV + NVB_DEST], bl
-    mov ax, [NV + NVB_P]
-    mov [NV + NVB_P0], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NV + NVB_P0 + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NV + NVB_P0 + 4], ax
+    call nv_p0p
     xor bh, bh
     push bx
     call nv_stop
@@ -2328,9 +2316,7 @@ nv_lfirst:
     mov bl, [NV + NVB_HERE]
     cmp bl, 0FFh
     je nv_lnone
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     call nv_class
     jz nv_lnone
     jmp short nv_lobj
@@ -2397,9 +2383,7 @@ nv_t_jump:
     mov [NV + NVB_P + 4], ax
     mov bl, [NV + NVB_DEST]
     mov [NV + NVB_HERE], bl
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     call nv_class
     mov byte [NV + NVB_GRACE], 0    ; an ARRIVAL earns no grace (RR_SIMVER 14)
     jz nv_dropout
@@ -2952,12 +2936,7 @@ nv_fcost:
     mov cx, 6
     rep movsw
     push word [NV + NVB_JN]
-    mov ax, [NV + NVB_P]
-    mov [NV + NVB_P0], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NV + NVB_P0 + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NV + NVB_P0 + 4], ax
+    call nv_p0p
     mov bl, [es:nv_fkey]
     dec bl
     xor bh, bh
@@ -3323,8 +3302,7 @@ nv_fsys:
     mov bl, [NE_HOLD]           ; (23.4.3) A HELD PLACE: its FORM the
     dec bl                      ; backdrop the whole time, along NE_HDIR
     js .pa                      ; at the area's ceiling (the ship is here:
-    xor bh, bh                  ; FAST stands - nv_full); a place with no
-    call nv_poi                 ; form, the area's pick (no square: HERE
+    call nv_poib             ; FAST stands - nv_full); a place with no ; form, the area's pick (no square: HERE
     test byte [si + 15], 0Fh    ; is not on the sphere)
     jz .pa
     mov si, NE_HDIR
@@ -3677,9 +3655,7 @@ nv_dpin:
     cmp al, 0FFh
     je .n
     mov bl, al
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poibk
     call nv_class
     mov al, bl
     jne .n
@@ -3730,8 +3706,7 @@ nv_jdir:
 nv_ddisc:
     cmp byte [NP_HAS + bx], 0
     je .no
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     push es
     mov es, [NP_OWN]
     call nv_class
@@ -3831,13 +3806,7 @@ nv_gal:
     mov byte [es:RRSC_BD + RRSB_NBLOB], 1
     mov si, NP_D
     call nv_view
-    mov di, RRSC_BD + RRSB_BLOB
-    mov ax, [NP_V]
-    mov [es:di + RRSD_DIR], ax
-    mov ax, [NP_V + 2]
-    mov [es:di + RRSD_DIR + 2], ax
-    mov ax, [NP_V + 4]
-    mov [es:di + RRSD_DIR + 4], ax
+    call nv_vblob
     mov word [es:di + RRSD_RADIUS], NV_T_GAL
     mov byte [es:di + RRSD_INK], 0
     mov byte [es:RRSC_BD + RRSB_NIGHTINK], 0
@@ -3862,8 +3831,7 @@ nv_gal:
 nv_bdw:
     mov [NP_W1], ax             ; t
     mov [NP_W2], di
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     mov [NP_U], si              ; (its record: a planet's light, below)
     mov al, [si + 8]            ; the ink
     mov [NP_W3 + 1], al
@@ -3892,13 +3860,7 @@ nv_bdw:
 .k1:
     mov [es:RRSC_BD + RRSB_KIND], ah
     mov byte [es:RRSC_BD + RRSB_NBLOB], 1
-    mov di, RRSC_BD + RRSB_BLOB
-    mov ax, [NP_V]
-    mov [es:di + RRSD_DIR], ax
-    mov ax, [NP_V + 2]
-    mov [es:di + RRSD_DIR + 2], ax
-    mov ax, [NP_V + 4]
-    mov [es:di + RRSD_DIR + 4], ax
+    call nv_vblob
     mov ax, [NP_W1]
     mov [es:di + RRSD_RADIUS], ax
     mov al, [NP_W3 + 1]
@@ -4086,6 +4048,36 @@ nv_view2:
     mov [NP_V + 2], ax
     ret
 
+; nv_vblob - ES = SCENE: DI -> the backdrop's first blob, its direction
+; NP_V. nv_viewi - nv_view, and NP_V into [SI] too. nv_p0p - P0 = P. Each
+; once, for its callers (size pass)
+nv_vblob:
+    mov di, RRSC_BD + RRSB_BLOB
+    mov ax, [NP_V]
+    mov [es:di + RRSD_DIR], ax
+    mov ax, [NP_V + 2]
+    mov [es:di + RRSD_DIR + 2], ax
+    mov ax, [NP_V + 4]
+    mov [es:di + RRSD_DIR + 4], ax
+    ret
+nv_viewi:
+    call nv_view
+    mov ax, [NP_V]
+    mov [si], ax
+    mov ax, [NP_V + 2]
+    mov [si + 2], ax
+    mov ax, [NP_V + 4]
+    mov [si + 4], ax
+    ret
+nv_p0p:
+    mov ax, [NV + NVB_P]
+    mov [NV + NVB_P0], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NV + NVB_P0 + 2], ax
+    mov ax, [NV + NVB_P + 4]
+    mov [NV + NVB_P0 + 4], ax
+    ret
+
 ; nv_view - SI -> a world direction -> NP_V = it in view space (to_view:
 ; the player's frame, y down). Clobbers AX BX CX DX DI
 nv_view:
@@ -4136,22 +4128,10 @@ nv_bneb:
     mov di, NP_U
     mov bx, NP_R                ; NP_R = V (world)
     call nv_cross
-    mov si, NP_U
-    call nv_view
-    mov ax, [NP_V]              ; NP_U = U in view space
-    mov [NP_U], ax
-    mov ax, [NP_V + 2]
-    mov [NP_U + 2], ax
-    mov ax, [NP_V + 4]
-    mov [NP_U + 4], ax
-    mov si, NP_R
-    call nv_view
-    mov ax, [NP_V]              ; NP_R = V in view space
-    mov [NP_R], ax
-    mov ax, [NP_V + 2]
-    mov [NP_R + 2], ax
-    mov ax, [NP_V + 4]
-    mov [NP_R + 4], ax
+    mov si, NP_U                ; NP_U = U in view space
+    call nv_viewi
+    mov si, NP_R                ; NP_R = V in view space
+    call nv_viewi
     pop word [NP_V + 4]
     pop word [NP_V + 2]
     pop word [NP_V]
@@ -4836,8 +4816,7 @@ nv_ntext:
     push ax
     xor bh, bh
     mov bl, al
-    call nv_poi
-    mov al, [si + 5]
+    call nv_poik
     mov ah, 3
     mul ah
     mov si, ax

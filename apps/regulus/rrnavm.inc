@@ -12,7 +12,19 @@
 ; NAV or through an export's row) unless a routine says else
 ; =============================================================================
 
-; nv_poi - BX = a POI index -> SI -> its record (STATE). Keeps all but SI
+; nv_poi - BX = a POI index -> SI -> its record (STATE). Keeps all but SI.
+; nv_poib: BL's (BH zeroed); nv_poik: and AL = its kind; nv_poibk: both -
+; NAV's, for its 26 callers' xor bh, bh and mov al, [si + 5] (size pass)
+%ifndef NVM_SCR
+nv_poibk:
+    xor bh, bh
+nv_poik:
+    call nv_poi
+    mov al, [si + 5]
+    ret
+nv_poib:
+    xor bh, bh
+%endif
 nv_poi:
     push cx
     mov si, bx
@@ -85,8 +97,7 @@ nv_fsalvq:
 ; clobbers BX SI DI
 nv_pworked:
     mov bl, al
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     cmp byte [si + 12], NV_IA_SALVAGE
     jne .no
     test byte [si + 9], 15      ; (RR_ABI 116, 22.16.2) A SITE: worked when
@@ -133,8 +144,7 @@ nv_pskim:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .no
     mov bl, al
-    xor bh, bh
-    call nv_poi
+    call nv_poib
     cmp byte [si + 5], NVK_PLANET
     jne .no
     cmp word [si + 6], NV_GIANTR
@@ -657,8 +667,7 @@ nv_zring:
 nv_zlane:
     push si                     ; between POIs a and b: 0 <= along <= ll and
     mov bl, [si + 1]            ; across <= half width, as products (no
-    xor bh, bh                  ; divide: floor(S / ll) <= ll is S < ll (ll
-    call nv_poi                 ; + 1))
+    call nv_poib             ; divide: floor(S / ll) <= ll is S < ll (ll ; + 1))
     mov ax, [NP_R]
     sub ax, [si]
     mov [NP_V], ax              ; px

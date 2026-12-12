@@ -32,8 +32,7 @@ fa_stamp:
 .p:
     cmp bl, [SY + 3]
     jae .w
-    call nv_poi                 ; SI -> POI BX
-    mov al, [si + 5]
+    call nv_poik             ; SI -> POI BX
     cmp al, NVK_NEBULA          ; (22.3) a SITE is no fact of the system's:
     jbe .b                      ; a local POI with a site kind in byte 9
     test byte [si + 9], 15
