@@ -24,9 +24,10 @@
 ;   segment (page 0), ES:DI = the buffer, CX = its bytes; DS = this part's
 ;   data half. Out: CF=0 CX = the stream's bytes; CF=1 none (the format is
 ;   not this part's, or the stream did not fit). Clobbers AX BX DX SI BP;
-;   keeps DS, ES, DI. DX = a RAM canvas's offset in BX's segment (the CGA
-;   and mode 0Dh: 16,000 bytes, mode 0Dh's two planes a pass), or 0: the
-;   card itself (Hercules only - mode 0Dh on the card is refused, CF=1).
+;   keeps DS, ES, DI. DX = 0: the card itself (Hercules). The 'L' part
+;   (the CGA and mode 0Dh) reads neither BX nor DX: it draws a RAM canvas
+;   of 16,000 bytes (mode 0Dh's two planes a pass) past its own bss, in its
+;   home (ck_canvas, REGULUS-SPEC 8.2.1) - COMPOSE's frame until then.
 ;   NOTHING THROUGH CS (REGULUS-SPEC 3 rule 3).
 ; =============================================================================
     cpu 8086
@@ -111,8 +112,13 @@ ck_main:
     add cx, di
     jc .bad
     mov [ck_oend], cx
+%ifdef CK_HERC
     mov [ck_card], bx
     mov [ck_base], dx
+%else
+    mov [ck_card], ds                       ; THE CANVAS IS OURS (8.2.1): past
+    mov word [ck_base], ck_canvas           ; our bss in our own home, which
+%endif                                      ; holds a run's RAM: BX, DX unread
     mov byte [ck_ovf], 0
     xor bx, bx
     mov bl, al
@@ -164,9 +170,9 @@ ck_main:
     shr bl, 1
 .pq:
     loop .pm
-    cmp word [ck_base], 0                   ; A CANVAS IN RAM (DX not 0: the CGA
-    je .rt0                                 ; and mode 0Dh draw into COMPOSE's
-    mov word [ck_f + CKF_BMASK], 0          ; idle frame, a plane at a time,
+    cmp word [ck_base], 0                   ; A CANVAS IN RAM (the 'L' part: the CGA
+    je .rt0                                 ; and mode 0Dh draw into our home's
+    mov word [ck_f + CKF_BMASK], 0          ; canvas, a plane at a time,
     mov byte [ck_f + CKF_BSH], 0            ; its rows one after another - no
 .rt0:                                       ; card's wait states, no plane switch)
     xor ax, ax                              ; the row table: every row's first
@@ -225,10 +231,9 @@ ck_main:
     mov al, [ck_plane]
     cmp al, [ck_f + CKF_PLANES]
     jb .plane
-    cmp word [ck_base], 0
-    je .done
-    call ck_clear                           ; (COMPOSE's frame left black)
-.done:
+%ifdef CK_HERC
+.done:                                      ; (the canvas is the home's: no
+%endif                                      ; frame of anyone's left to clear)
     pop es
     pop di
     mov cx, [ck_optr]
@@ -1630,4 +1635,13 @@ ck_obuf     resb 192                    ; a row's stream (2 bytes a byte at
 ck_bssend:
 %if ck_bssend - ck_end > 2304
  %error "the composer's bss is past tools/rrbudget.py's CK_BSS"
+%endif
+%ifndef CK_HERC
+ck_canvas   equ ck_end + 2304           ; THE RAM CANVAS (the CGA's 80 x 200,
+                                        ; mode 0Dh's 2 x 40 x 200: 16,000
+                                        ; bytes, rrbudget.CK_CANVAS) past the
+                                        ; bss, in the home: COMPOSE's frame
+                                        ; until the size pass (8.2.1), which
+                                        ; made COMPOSE that much bigger on
+                                        ; machines that never draw a frame
 %endif

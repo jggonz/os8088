@@ -2464,12 +2464,13 @@ sh_nrun3:
 .i:
     mov [es:RRST_RUN + RRRN_INTRO], al
     mov al, [es:RRST_NPIL]          ; the cargo: (pilot x classes + class)
-    mov ah, RRSHP_CLASSES           ; x RRSHP_NHC triples
-    mul ah
+    mov ah, RRSHP_CLASSES           ; -> its RRSHP_NHC triples' offset
+    mul ah                          ; (rrshp_bgix)
     add al, [es:RRST_SCEN + RRSN_PLAYER]
     adc ah, 0
-    mov cx, RRSHP_NHC * 3
-    mul cx
+    xchg si, ax
+    mov al, [rrshp_bgix + si]
+    xor ah, ah
     add ax, rrshp_bghold
     xchg si, ax
     mov cx, RRSHP_NHC
@@ -4652,6 +4653,9 @@ sh_pg_res:                          ; a fight's RESULT
     SHROW L_RH,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rhint
     SHROW L_RM,  SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
+%if shrows >= SH_NLRES
+ %error "RESULT saves (F9): its rows must leave sh_pbuf's body alone"
+%endif
 sh_pg_rrun:                         ; a run's (18.22)
     SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
@@ -4660,6 +4664,9 @@ sh_pg_rrun:                         ; a run's (18.22)
     SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rrhint
     SHROW L_RSM, SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
+%if shrows >= SH_NLRES
+ %error "a run's RESULT saves (F10): its rows must leave sh_pbuf's body alone"
+%endif
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_esc:   db '|1-9| SLOT  |D| DELETE  |O| OPTIONS  |ESC| QUIT', 0 ; ('|': keys)
@@ -4896,7 +4903,6 @@ SV sh_ba, SH_BUFN                   ; a scanline's ink mask (the bars, the frame
 SV sh_bd, 2                         ; sh_bar: the dither's two phases
 
 %assign SB (SB + 15) & ~15
-SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
 %assign SH_SBUF_SB SB
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
@@ -4938,6 +4944,8 @@ SV sh_nmsg, 2                       ; ...a message on the foot bar, or 0
 SV sh_nrt, SHN_TMAX + 1             ; ...the entry's title,
 SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
+SV sh_ncbod, SH_NLINE * SHB_SIZE    ; ...THE PAGE'S BODIES (15.8.7): a NEW RUN
+                                    ; page's rows, read only while one is up
 %if SB > SH_SBUF_END
  %error "NEW RUN's block passes the black box's buffer (15.4.1)"
 %endif
@@ -4979,7 +4987,17 @@ SV sh_lc, SH_LMAX * 2               ; the line's characters, then attributes
 SV sh_padb, SH_LMAX * 2             ; (15.8.6) a padded row's paper: spaces, then
                                     ; the run's attributes
 sh_la       equ sh_lc + SH_LMAX
-SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
+SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row: its
+                                    ; head, then (15.8.7) its cells' BODY -
+%assign SB (SB + 15) & ~15
+SV sh_cbod, SH_NLRES * SHB_SIZE     ; a page's own; a FULL page's sh_ncbod
+sh_pbuf     equ sh_cbod + (SH_NLRES - 1) * SHB_SIZE ; a probe's read (sh_free,
+                                    ; 16-aligned for FILE_READ): the last
+                                    ; body, which only the title's 15th row
+                                    ; has - no page that can save does (the
+                                    ; RESULTs', checked there), and a page's
+                                    ; opening marks its rows not drawn
+SV sh_cb, 2                         ; ...the row's body (sh_pdraw, sh_line)
 SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
 SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
 SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour
@@ -5014,6 +5032,15 @@ SV sh_rn, 2                         ; ...its glyphs...
 SV sh_rmb, 2                        ; ...its mask bytes a scanline...
 SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
+SV sh_qt, 32                        ; sh_tport: the tile made (15.9.8)...
+SV sh_qy, 2                         ; ...its first row in the face...
+SV sh_qnb, 1                        ; ...the RFA's bytes a row (RRFA_NB)...
+SV sh_qh, 1                         ; ...its rows (sh_qnb + 1)...
+SV sh_qbase, 2                      ; ...its base's data...
+SV sh_qov, 4                        ; ...the neutral frame's two overlays...
+SV sh_qb, 1                         ; ...the tile's first byte across...
+SV sh_qn, 1                         ; ...its scanlines left...
+SV sh_qpl, 1                        ; ...its planes
 SV sh_mat, 2                        ; (15.10) sh_mrun: its attributes (sh_wsr)...
 SV sh_mwn, 2                        ; (15.10) sh_mrun: a scanline's card bytes
 SV sh_mml, 2                        ; (15.10) a FRESH grid row's margins, cells...

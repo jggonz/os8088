@@ -1126,6 +1126,6 @@ VVARF vp_lat, 1                 ; vp_latch has set the controller this run
     VFMT
 VVARF vid_ic2, RP_MAXINST * RP_CACHE ; the other page's caches
     VFMT
-VVARF vid_scan, 1600            ; the scanner's background, four planes
-                                ; (rrpanel.py SCAN_SAVE_P16)
+VVARF vid_scan, RP_SCANB        ; the scanner's background, four planes
+                                ; (rrpanel.py RP_SCANB; SCAN_SAVE_P16 its cap)
     VID_BSSEND

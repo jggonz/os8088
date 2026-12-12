@@ -2422,6 +2422,8 @@ def emit(outdir):
         ppb = 8 // A["bpp"]
         L.append("RP_ABUF equ %d                 ; the ART buffer: the largest ship's stream"
                  % max(sizes[adapter].values()))
+        L.append("RP_SCANB equ %d                ; vid_scan: the scanner's box, its bytes"
+                 % (sbw * sbh))
         fx, fy = FPS_AT[A["layout"]]
         ppb_ = 8 // A["bpp"]
         L.append("RP_FPSX equ %d                   ; the FPS cells: x, row, bytes, rows" % fx)
@@ -2515,6 +2517,8 @@ def emit(outdir):
     assert 4 * sbw * sbh <= SCAN_SAVE_P16, (adapter, sbw, sbh)
     L.append("RP_ABUF equ %d                 ; the ART buffer: the largest ship's four planes"
              % max(sizes[adapter].values()))
+    L.append("RP_SCANB equ %d                ; vid_scan: the scanner's box, four planes"
+             % (4 * sbw * sbh))
     fx, fy = FPS_AT["lo"]
     L.append("RP_FPSX equ %d" % fx)
     L.append("RP_FPSY equ %d" % fy)

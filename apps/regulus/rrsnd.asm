@@ -117,8 +117,10 @@ EV_VOL      equ 0x63
 EV_LEGATO   equ 0x64                ; + a note, then its ticks: no retrigger
 EV_END      equ 0xFF
 LOOP_ONESHOT equ 0xFE               ; a song's loop index: a STING (rrsong.py)
-SNG_ORD     equ 10                  ; a song's header: dw order list...
-SNG_PAT     equ 12                  ; ...dw pattern table (dw ticks, 5 x track)
+SNG_PATCH   equ 3                   ; a song's header: db spk, spk2, sting, then
+                                    ; db 5 patches...
+SNG_ORD     equ 8                   ; ...dw order list...
+SNG_PAT     equ 10                  ; ...dw pattern table (db ticks, 5 x dw track)
 SN_SELGAP   equ 9                   ; periods between two selection ticks
 ; THE NAV BLOCK as sn_nav reads it (rrnav.py NAV_BLOCK, NM_*, NVF_*: the
 ; generated rrnav.inc carries NAV's tables too, so it is not included here;
@@ -173,8 +175,10 @@ sn_init:
     mov al, EV_REST                 ; no channel sounds
     rep stosb
     mov [C(RRSNC_SONG)], al
-    mov word [sn_bp], sn_buf
-    mov byte [C(RRSNC_BE)], RRSNB_NONE
+    mov word [sn_bp], sn_buf        ; (RRSNC_BE: RRSNB_NONE, 0, above)
+%if RRSNB_NONE != 0 || RRSNC_BE < 2 || RRSNC_BE > 3
+ %error "sn_init: the control block's second word must leave RRSNC_BE none"
+%endif
     RR_SVC RRSV_SNDINFO             ; AL = RRSNI_*
     mov [sn_si], al
     test al, RRSNI_FM
@@ -628,7 +632,7 @@ sn_play:
     mov si, [sn_song]
     or si, si
     jz .n
-    mov al, [si + 4 + bx]
+    mov al, [si + SNG_PATCH + bx]
     call fm_patch
 .n:
     inc bx
@@ -839,11 +843,10 @@ sn_fx:
     push si
     push dx
     mov [C(RRSNC_LAST)], al
-    xor ah, ah
-    mov si, ax
-    mov cl, 3
-    shl si, cl
-    add si, sndg_fx                 ; db prio, group, patch, 0 / dw fm, spk
+    mov ah, SNDG_FXSZ
+    mul ah
+    xchg si, ax
+    add si, sndg_fx                 ; db prio, group, patch / dw fm, spk
     mov al, [si]
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
@@ -853,7 +856,7 @@ sn_fx:
     jb .x
     mov [fx_prio + bx], al
     mov byte [fx_flag + bx], FXF_FIRST
-    mov ax, [si + 4]
+    mov ax, [si + 3]
     shl bx, 1
     mov [fx_ptr + bx], ax
     mov ax, [sn_now]                ; its first step is due now
@@ -871,7 +874,7 @@ sn_fx:
     mov byte [sp_mch], 0FFh         ; the voice is the effect's now
     mov ax, [sn_now]                ; its first step is due now
     mov [sp_due], ax
-    mov ax, [si + 6]
+    mov ax, [si + 5]
     mov [sp_ptr], ax
 .n:
     inc byte [C(RRSNC_NFX)]
@@ -925,8 +928,9 @@ fm_fx:
     jz .end
     mov ah, al
     lodsb
-    mov cl, al
-    xor ch, ch                      ; CX = its pairs
+    mov ch, al                      ; CH = FX_REGS present << 3 | values
+    mov cl, al                      ; (rrsong.py fx_step)
+    and cl, 7                       ; CL = its values
     mov di, dx                      ; DI = the group
     cmp ah, 1                       ; one tick, not the first, not a chain's,
     jne .do                         ; the last service wrote, and a step
@@ -935,9 +939,11 @@ fm_fx:
     cmp byte [sn_wrote], 0
     je .do
     push si
-    add si, cx
+    push cx
+    xor ch, ch
     add si, cx
     cmp byte [si], 0                ; (the next step's ticks)
+    pop cx
     pop si
     je .do
     or byte [fx_flag + di], FXF_CHAIN
@@ -948,13 +954,20 @@ fm_fx:
 .do:
     mov byte [fx_flag + di], 0
     push ax                         ; (AH = its ticks)
-    jcxz .w0
+    mov cl, 3
+    shr ch, cl                      ; CH = the registers present
+    mov di, sn_fxreg
 .w:
-    lodsw                           ; AL = the code, AH = the value
-    xchg al, ah
+    shr ch, 1
+    jnc .ws
+    lodsb                           ; AL = the value, AH = its code
+    mov ah, [di]
     call fm_wr
-    loop .w
-.w0:
+.ws:
+    inc di
+    or ch, ch
+    jnz .w
+    mov di, dx
     pop ax
     mov al, ah
     xor ah, ah
@@ -1046,7 +1059,7 @@ fm_patch:
     mov ah, 40h
     call fm_wr
 .lc:
-    mov al, [si + 6]                ; ...and the carrier's (41h)
+    mov al, [si + 5]                ; ...and the carrier's (41h)
     cmp al, [ch_tlc + bx]
     je .x
     mov ah, 41h
@@ -1061,14 +1074,23 @@ fm_patch:
     mov [ch_pat + bx], dl
     xor cx, cx
 .l:
+    xor ax, ax                      ; (the modulator's E0h is 0 in every
+    xor dl, dl                      ; patch, and not kept: rrsong.py)
+    cmp cl, 4
+    je .e
     mov al, [si]
+    inc si
+    or di, di
+    jz .e
+    mov dl, [di]
+    inc di
+.e:
     push bx
     mov bx, cx
     mov ah, [sn_pregs + bx]
     pop bx
     or di, di
     jz .w
-    mov dl, [di]
     cmp ah, 40h                     ; a level is the channel's own (a step or
     jne .c                          ; a volume may have moved it)
     mov dl, [ch_tlm + bx]
@@ -1082,11 +1104,6 @@ fm_patch:
 .w:
     call fm_wr
 .n:
-    inc si
-    or di, di
-    jz .i
-    inc di
-.i:
     inc cx
     cmp cx, 11
     jb .l
@@ -1096,14 +1113,9 @@ fm_patch:
     pop di
     pop si
     ret
-.addr:                              ; AL = a patch -> AX = sndg_patch + AL * 11
-    xor ah, ah
-    mov cx, ax
-    shl ax, 1
-    add cx, ax                      ; x3
-    shl ax, 1
-    shl ax, 1                       ; x8
-    add ax, cx
+.addr:                              ; AL = a patch -> AX = sndg_patch + AL * 10
+    mov ah, 10
+    mul ah
     add ax, sndg_patch
     ret
 
@@ -1273,21 +1285,18 @@ mus_tick:
     jmp mus_tick
 .p:
     mov [sn_ord], bx
-    mov bl, dl
-    xor bh, bh                      ; x12: dw ticks, 5 x dw track
-    mov dx, bx
-    shl bx, 1
-    add bx, dx                      ; x3
-    shl bx, 1
-    shl bx, 1
-    add bx, [si + SNG_PAT]
+    mov al, 11                      ; x11: db ticks, 5 x dw track
+    mul dl
+    add ax, [si + SNG_PAT]
+    xchg bx, ax
     mov ax, [sn_pdue]               ; AX = where it starts
-    mov dx, [bx]
+    mov dl, [bx]
+    xor dh, dh
     add dx, ax
     mov [sn_pdue], dx
     xor di, di
 .t:
-    mov dx, [bx + di + 2]
+    mov dx, [bx + di + 1]
     mov [mu_ptr + di], dx
     mov [mu_due + di], ax           ; every track's first event: its start
     inc di
@@ -1359,7 +1368,7 @@ mu_ev:
     mov al, [ch_pat + bx]
     call fm_patch.addr
     xchg ax, si
-    mov cl, [si + 6]
+    mov cl, [si + 5]
     xchg ax, si
     and cl, 0C0h
     pop ax
@@ -1409,12 +1418,27 @@ mu_ev:
 ; fm_note - AH = a note, BX = a music channel: its A0h if it moved, then B0h
 ; with KEY-ON. Keeps BX, DI, BP
 fm_note:
-    mov al, ah
+    mov al, ah                      ; (sndg_ftab: to SNDG_FLO + 12, block 0;
+    xor ah, ah                      ; past it an octave a block - rrsong.py
+    sub al, SNDG_FLO                ; ftab_lo)
+    jb .lo
+    mov dl, 12
+    div dl
+    add ah, SNDG_FLO
+    xchg al, ah                     ; AL = the entry, AH = the block
+    jmp short .f
+.lo:
+    add al, SNDG_FLO
+.f:
+    mov dl, ah
+    shl dl, 1
+    shl dl, 1
     xor ah, ah
     shl ax, 1
     xchg ax, si
     mov si, [sndg_ftab + si]
     xchg ax, si
+    or ah, dl
     cmp al, [ch_a0 + bx]
     je .b
     push ax
@@ -1437,12 +1461,26 @@ sp_note:
     xor dx, dx                      ; DX = Hz, 0 for a rest
     cmp ah, EV_REST
     je .h
+    push cx                         ; (rrsong.py htab_top: the top octave's
+    mov al, ah                      ; Hz x 16, shifted down by the octave,
+    xor ah, ah                      ; rounded, at least 19)
+    mov cl, 12
+    div cl
+    mov cl, SNDG_HSH
+    sub cl, al
     mov al, ah
     xor ah, ah
     shl ax, 1
     xchg ax, si
     mov dx, [sndg_htab + si]
     xchg ax, si
+    shr dx, cl
+    inc dx
+    shr dx, 1
+    pop cx
+    cmp dx, 19
+    jae .h
+    mov dx, 19
 .h:
     cmp bl, [sn_spk]
     jne .alt
@@ -1568,6 +1606,8 @@ sn_msong:                           ; rrabi.inc RRMO_*
  %error "sn_msong: one song per RRMO_*"
 %endif
 SN_NMODE    equ $ - sn_msong
+sn_fxreg:   db 41h, 40h, 0B0h, 0A0h, 0B0h   ; an effect step's writes in their
+                                    ; order (rrsong.py FX_REGS, fx_step)
 SN_FIGHT    equ 80h                 ; sn_key: a mode row | this, an enemy present
 %if SN_NMODE >= SN_FIGHT
  %error "sn_key: SN_FIGHT must lie above every RRMO_*"

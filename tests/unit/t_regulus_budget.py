@@ -267,8 +267,8 @@ def block_bad(bt, blk_kb, need_of, store, ck):
         if rid not in r3:
             continue
         vid, comp, letter, st = r3[rid]
-        cmp_ = max(256, K["RRD_LRECT"] + K["RRD_MAXLRECT"] * 4 if comp else 0,
-                   K["RR_COMP_PIX"] + 16000 if letter == "L" else 0)
+        cmp_ = max(256, K["RR_COMP_PIX"] + K["RRD_FRAME1" if letter == "H"
+                                             else "RRD_FRAME2"] if comp else 0)
         want = [("TABLES", 0, K["RRF_OFF"] + store[st]), ("V", v, need_of[vid]),
                 ("W2", w, need_of[rid]), ("COMPOSE", c, cmp_), ("home", h, ck[letter])]
         for (n1, a1, b1), (n2, a2, _b2) in zip(want, want[1:]):
@@ -299,7 +299,7 @@ def block_bad(bt, blk_kb, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (144, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -312,7 +312,9 @@ BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "standing rule: THE RUN'S RAM gets what is left, 64 KB its cap): "
               "wave C1's contraband and surface markets with wave B's "
               "skimming, RR_RUNRAM_LEAST 65,519 -> 60,399 - the size pass "
-              "gives it back")
+              "gives it back; 151 -> 147 KB (the size pass, REGULUS-SPEC "
+              "8.2.1): the 'L' canvas in its home, the lines' pieces before "
+              "COMPOSE's pixels; 147 -> 144 KB: R3D's by-x tables bytes alone (11.4.2)")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
@@ -850,9 +852,9 @@ def main():
                                                       K["RR_LOAD_ROOM"]))
     store = [os.path.getsize(os.path.join(d, "rrgen", "rrfst%d.bin" % i))
              for i in range(3)]
-    ck = {chr(open(os.path.join(d, f), "rb").read()[2]):
-          os.path.getsize(os.path.join(d, f)) + max(2304, K["RR_LOAD_ROOM"])
-          for f in ("rrckl.bin", "rrckh.bin")}
+    ck = {chr(open(os.path.join(d, f), "rb").read()[2]):    # ('L': its canvas
+          os.path.getsize(os.path.join(d, f)) + max(2304 + c, K["RR_LOAD_ROOM"])
+          for f, c in (("rrckl.bin", 16000), ("rrckh.bin", 0))}  # past its bss)
     bt = btab(os.path.join(d, "regulus.lst"), spine, 4)
     blk = rows[0]["zkb"]
     eq(block_bad(bt, blk, need_of, store, ck), [], "THE ADAPTER'S BLOCK: every "
