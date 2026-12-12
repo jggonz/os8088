@@ -2897,9 +2897,15 @@ fl_etfit:
  %error "rr_etier's records are FLT's mounts; eutil, eutim a word"
 %endif
 
+; fl_tier - rrsim enemy_tier (REGULUS-SPEC 26.6, wave A2): AL = the tier,
+; fs_tscale's row scales the preset - hull_max and shield_max x the row's
+; /64, each mount's dmg x its /64 (to 255), armour + its add (to ARMOUR_MAX)
 fl_tier:
-    mov cl, al
-    xor ch, ch
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, fs_tscale
+    xchg ax, si                     ; ES:SI -> the row
     mov bx, FS_estat + FSS_hull_max
     call .v
     mov bx, FS_estat + FSS_shield_max
@@ -2908,10 +2914,7 @@ fl_tier:
     call .d
     mov bx, FS_estat + FSS_w + FSW_SIZE + FSW_dmg
     call .d
-    mov al, cl                      ; armour + 8 tier (at most 56 added)
-    shl al, 1
-    shl al, 1
-    shl al, 1
+    mov al, [es:si + 1]             ; armour + the add (SI at dmg's)
     add al, [FS_estat + FSS_armour]
     jc .am
     cmp al, FARMOUR_MAX
@@ -2921,26 +2924,25 @@ fl_tier:
 .ak:
     mov [FS_estat + FSS_armour], al
     ret
-.v:                                 ; [BX] += ([BX] x tier) >> 3
-    mov ax, [bx]
-    mul cx
+.v:                                 ; [BX] = ([BX] x the next scale) >> 6
+    mov al, [es:si]
+    inc si
+    xor ah, ah
+    mul word [bx]
+    mov cx, 6
+.s:
     shr dx, 1
     rcr ax, 1
-    shr dx, 1
-    rcr ax, 1
-    shr dx, 1
-    rcr ax, 1
-    add [bx], ax
+    loop .s
+    mov [bx], ax
     ret
-.d:                                 ; [BX] += ([BX] x tier) >> 4, to 255
-    mov al, [bx]
-    mul cl
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    add al, [bx]
-    jnc .dk
+.d:                                 ; [BX] = ([BX] x the dmg scale) >> 6, to 255
+    mov al, [es:si]
+    mul byte [bx]
+    mov cl, 6
+    shr ax, cl
+    or ah, ah
+    jz .dk
     mov al, 255
 .dk:
     mov [bx], al
@@ -4693,11 +4695,8 @@ fl_tspawn:
     shr al, cl                      ; byte's top bits, scales the preset -
     mov [FS_etier], al              ; (RR_SIMVER 36) after the row's FIT BY
     call fl_etfit                   ; TIER, kept, with its utility
-    mov al, [FS_etier]
-    or al, al
-    jz .t0
-    call fl_tier
-.t0:
+    mov al, [FS_etier]              ; (wave A2: TIER_SCALE's row, tier 0 a
+    call fl_tier                    ; row like any other)
     mov ax, [FS_estat + FSS_shield_max]
     mov [FS_eshield], ax
     mov ax, [FS_estat + FSS_hull_max]

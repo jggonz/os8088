@@ -1394,18 +1394,31 @@ SPAWN_TSH = 5           # the spawn record's byte 3: faction | tier << 5
 SPAWN_FMASK = (1 << SPAWN_TSH) - 1
 
 
+# THE TIER SCALE (REGULUS-SPEC 26.6, wave A2): the tier rule as a TABLE, a
+# row a tier: hull_max's and shield_max's scale and a mount's damage scale,
+# each /64, and the armour added. Emitted as FLT's fs_tscale (fl_tier).
+# These first rows ARE the formula RR_SIMVER 23-61 computed - v + (v x
+# tier) >> 3 is v x (64 + 8 tier) >> 6, d + (d x tier) >> 4 is d x (64 +
+# 4 tier) >> 6, armour + 8 tier - byte for byte.
+TS_FIELDS = ('hull', 'shield', 'dmg', 'armour')
+TIER_SCALE = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
+assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
+
+
 def enemy_tier(d, tier):
-    """An enemy preset (a dict set_stat takes) at danger tier `tier`:
-    hull_max and shield_max v + ((v x tier) >> 3), each mount's dmg d + ((d x
-    tier) >> 4) (at most 255), armour + 8 x tier (at most ARMOUR_MAX)."""
+    """An enemy preset (a dict set_stat takes) at danger tier `tier`, by
+    TIER_SCALE's row: hull_max and shield_max x its scale >> 6, each
+    mount's dmg x its scale >> 6 (at most 255), armour + its add (at most
+    ARMOUR_MAX). Tier 0 too: its row is a row like any other."""
     assert 0 <= tier <= TIER_MAX
+    hs, ss, ds, ad = TIER_SCALE[tier]
     d = dict(d)
     d['w'] = [dict(w) for w in d['w']]
-    for k in ('hull_max', 'shield_max'):
-        d[k] = d[k] + ((d[k] * tier) >> 3)
+    d['hull_max'] = (d['hull_max'] * hs) >> 6
+    d['shield_max'] = (d['shield_max'] * ss) >> 6
     for w in d['w']:
-        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * tier) >> 4))
-    d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + 8 * tier)
+        w['dmg'] = min(255, (w['dmg'] * ds) >> 6)
+    d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
     return d
 
 
@@ -1853,8 +1866,8 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         d = dict(d)                             # ENEMY_TIERS replace, before
         d['w'] = rrship.enemy_trecs(ship, tier)     # the tier rule
         C(mem=30, alu=20)
-    if tier and LAYOUT == 22:           # THE TIER RULE (RR_SIMVER 23, 19.9)
-        d = enemy_tier(d, tier)
+    if LAYOUT == 22:                    # THE TIER RULE (RR_SIMVER 23, 19.9;
+        d = enemy_tier(d, tier)         # 62: a table, tier 0 a row too)
         C(mem=12, alu=16, mul=6)
     set_stat(st.estat, d)
     set_prof(st.prof, PROFILES[profile])
@@ -7205,6 +7218,9 @@ def emit(outdir):
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed), pre)
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr), flt)
+    # (REGULUS-SPEC 26.6, wave A2) THE TIER SCALE: fs_tscale, 4 bytes a tier
+    assert len(TS_FIELDS) == 4, 'fl_tier: a row is tier << 2'
+    flt('fs_tscale: db %s' % ', '.join(str(v) for r in TIER_SCALE for v in r))
     # (RR_SIMVER 61, REGULUS-SPEC 26.2) THE AI TIER TABLE: fs_ait, a row a
     # tier in AIT_FIELDS' order (FAIT_*), and the pressure's and the park's
     # constants
