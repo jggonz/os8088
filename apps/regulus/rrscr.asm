@@ -290,7 +290,7 @@ sc_frame:
 %include "rrpod.inc"
                                    ; (jump fuel's stock, rrfuel.inc: NAV's
                                    ; export, 17.21.1)
-%include "rrstnrec.inc"            ; the stations' run records (19.18.10)
+; (rrstnrec.inc's sr_find, sr_make: NAV's, through its state rows - rrnavx.inc)
 SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
 %define MS_RAM                      ; (the log page's names: THE RUN'S RAM)
@@ -300,7 +300,7 @@ SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrmsnc.inc"               ; the missions' shared code (24)
 %include "rrscrm.inc"               ; the LOG page and the marks (24.13)
 %include "rrsurft.inc"              ; (28.12.2) settled()'s numbers...
-%include "rrsurf.inc"               ; ...and settled() (NAV's, SCR's, STN's)
+; (rrsurf.inc's sf_settled: NAV's, through its state rows - rrnavx.inc)
 %include "rrtrtab.inc"              ; (28.14) the price engine's tables...
 %include "rrtrade.inc"              ; ...and the engine, STN's through RRC_LSCR
 
@@ -579,9 +579,9 @@ nv_mwant    equ nv_gwant + 1        ; db the system map's first CHOICE + 1 (0: i
 nv_lstp     equ nv_mwant + 1        ; db (24.13.1) the entry's header's steps
 nv_lk       equ nv_lstp + 1         ; db the state row's items left; the
                                     ; standing strip's faction
-nvx_fp      equ nv_lk + 1           ; NVX_N dd: NAV's exports (rrnavx.inc)
+nvx_fp      equ nv_lk + 1           ; NVX_NT dd: NAV's exports (rrnavx.inc)
 ; THE PRICE ENGINE's (rrtrade.inc, 28.14)
-tr_cds      equ nvx_fp + 4 * NVX_N  ; dw the calling module's DS (a row's)
+tr_cds      equ nvx_fp + 4 * NVX_NT ; dw the calling module's DS (a row's)
 tr_lvl      equ tr_cds + 2          ; dw the station's price level
 tr_seed     equ tr_lvl + 2          ; dw its seed
 tr_sum      equ tr_seed + 2         ; dw a sale's sum

@@ -405,8 +405,9 @@ HELD2 = {
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
-    "rrsurf.inc": 200,      # (28.12.2, C1) settled(): NAV's and SCR's - a hash and a compare, shared as source by design
-    "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
+    # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
+    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125)
+    "rrstnrec.inc": 125,    # sr_find, sr_make: NAV, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
     "rrhops.inc": 136,      # in_hops: NAV, STN
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
