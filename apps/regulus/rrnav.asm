@@ -5012,7 +5012,7 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 %if NE_CHK != NV + RRNV_ECHK
  %error "rrenc: NE_CHK is the spine's RRNV_ECHK"
 %endif
-%if NVB_SIZE != 132 || NE + NE_SIZE > NV + RRNV_MAX
+%if NVB_SIZE != 133 || NE != NV + NVB_SIZE + 1 || NE + NE_SIZE > NV + RRNV_MAX
  %error "rrenc: NE must lie past the NAV block's CRC'd bytes, inside RRNV_MAX"
 %endif
 nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)

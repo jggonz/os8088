@@ -65,7 +65,7 @@ NP_MK       equ NP + 464        ; 6 x 8: the marker list (RRSNM_* layout)
 ; block's CRC'd NVB_SIZE, inside RRNV_MAX - not in the checkpoint CRC, not
 ; saved (a CONTINUE forfeits an event in progress, 23.5.6). NAV writes it;
 ; SCR reads it and takes a talk it opens
-NE          equ NV + 132            ; (rrnav NVB_SIZE: asserted below)
+NE          equ NV + 134            ; (rrnav NVB_SIZE 133, even: asserted below)
 NE_STATE    equ NE + 0              ; db NES_*
 NE_REC      equ NE + 1              ; db the record (the pool's index, 23.14)
 NE_POI      equ NE + 2              ; db its place

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 174         ; the spine refuses a module built with another
+RR_ABI          equ 175         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -736,6 +736,12 @@ RR_ABI          equ 174         ; the spine refuses a module built with another
                                 ; galaxy scan's LAW word (nv_gsv's twelfth),
                                 ; STN's hidden-cell frame and words, B's hint,
                                 ; the encounters ENCPATM, ENCPATO, ENCSMUG
+                                ; 175: A LANE'S COST A DRAW (REGULUS-SPEC
+                                ; 27.3.1, GALVER 5): the RUN block's
+                                ; RRRN_LCOST (32, unsaved: a byte a node, its
+                                ; lane slots' costs), so RRRN_SIZE and
+                                ; RRST_PRIV move; the NAV block's NVB_LCOST;
+                                ; EVT_LANE's node byte bits 5-6 the cost
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2063,7 +2069,7 @@ RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
                                 ;   THE BASE, then moved down to RRK_WIN (23.15.3) - and
                                 ;   RRI_TOPIC while it holds one. No read, any
                                 ;   bracket; CF=1 no run's RAM
-RRNV_ECHK       equ 148         ; NAV block: the chunk descriptor (NE + 16)
+RRNV_ECHK       equ 150         ; NAV block: the chunk descriptor (NE + 16; 148 until RR_ABI 175)
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -2854,7 +2860,13 @@ RRRN_SDIG       equ 2430        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_SIZE       equ 2494
+RRRN_LCOST      equ 2494        ; 32: THE LANES' JUMP FUEL (RR_ABI 175,
+                                ; REGULUS-SPEC 27.3.1; rrgal.lcost_bytes): a
+                                ; byte a node, its lane slot k's cost (1-3)
+                                ; in bits 2k..2k+1. NAV's g_lcost writes it
+                                ; at NEW RUN and CONTINUE (with the galaxy);
+                                ; NAV charges and SCR draws from it. Unsaved
+RRRN_SIZE       equ 2526
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
