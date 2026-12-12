@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 65          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 66          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -606,6 +606,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    the owner's play report): TIER_SCALE's damage
                         #    /64 at tiers 0-2 is 26/32/40 (was 64/68/72),
                         #    AIT's turnback at tiers 1-2 is 0 (was 16/32)
+                        # 66: A LANE'S COST A DRAW (REGULUS-SPEC 27.3.1,
+                        #    GALVER 5): the NAV block's `lcost` (appended),
+                        #    set with lane and llen by EVT_LANE, whose node
+                        #    byte carries it in bits 5-6; the lane's entry
+                        #    charges it (no longer lane_cost(llen))
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -4238,7 +4243,8 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
                         # tick it precedes has J in its word (nv_mjump)
 
 
-EVT_LANE = 3            # an EVENT: 2 bytes, db node, db map length - a
+EVT_LANE = 3            # an EVENT: 2 bytes, db node | the lane's jump fuel
+                        # << 5 (RR_SIMVER 66), db map length - a
                         # GATE's lane (REGULUS-SPEC 18.19, 18.25: the gate
                         # flown through, G6's lane), the NAV block's lane and llen
                         # before the next tick, which starts the lane (NAV's
@@ -4569,8 +4575,9 @@ def apply_event(st, eid, data):
     elif eid == EVT_SELECT and len(data) == 1:
         st.nav[nvb()['SEL']] = data[0]
     elif eid == EVT_LANE and len(data) == 2:
-        st.nav[nvb()['LANE']] = data[0]
-        st.nav[nvb()['LLEN']] = data[1]
+        st.nav[nvb()['LANE']] = data[0] & 0x1F      # (RR_SIMVER 66, 27.3.1) the
+        st.nav[nvb()['LLEN']] = data[1]             # node byte's bits 5-6 the
+        st.nav[nvb()['LCOST']] = data[0] >> 5       # lane's jump fuel
     elif eid == EVT_SYSREC and len(data) >= 2:
         if data[0] == 0:
             st.lane_sys = bytearray()

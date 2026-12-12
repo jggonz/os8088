@@ -2180,6 +2180,10 @@ NAV_BLOCK = [
     # OUT OF SUBSPACE FUEL (F2, RR_SIMVER 51, REGULUS-SPEC 17.8.2)
     ('fstate', 'B', 1),     # the fuel event under way: FE_*
     ('ftime', 'H', 1),      # the tanker's ticks to come (FE_TANKER)
+    # (RR_SIMVER 66, REGULUS-SPEC 27.3.1) THE LANE's JUMP FUEL, set with lane
+    # and llen by the request (EVT_LANE's node byte, bits 5-6): a DRAW of the
+    # galaxy's (rrgal.lane_costs), no longer a function of llen
+    ('lcost', 'B', 1),
 ]
 
 
@@ -2956,13 +2960,13 @@ def nav_tick(st, sy, inp):
     # 7 by mode
     mode = nv.mode
     ap = None
-    if mode == NM_AREA and nv.llen and nv.flags & NVF_FUEL and nv.jfuel < lane_jcost(nv.llen):
+    if mode == NM_AREA and nv.llen and nv.flags & NVF_FUEL and nv.jfuel < lane_jcost(nv):
         nv.lane, nv.llen = 0xFF, 0      # F1 (18.20.1): the jump tank short of
         ev.refuse = RF_NOJFUEL          # the lane's cost - the request refused,
     elif mode == NM_AREA and nv.llen:   # nothing else this tick. THE LANE (G6,
         depart(st)                      # 18.20): the door's request, before N, J,
         if nv.flags & NVF_FUEL:         # the offer
-            nv.jfuel -= lane_jcost(nv.llen)     # (27.3: its cost, at its entry)
+            nv.jfuel -= lane_jcost(nv)  # (27.3.1: its cost, at its entry)
         nv.mode = NM_LANE
         nv.jt, nv.jn = 0, lane_ticks(nv.llen)
         nv.here = nv.sel = nv.dest = nv.tbest = 0xFF
@@ -3165,11 +3169,11 @@ def lane_ticks(length):
 import rrship as _SH
 
 
-def lane_jcost(llen):
-    """(REGULUS-SPEC 27.3) a lane's jump fuel from its map length - the
-    block's llen (rrgal.lane_cost)."""
-    import rrgal
-    return rrgal.lane_cost(llen)
+def lane_jcost(nv):
+    """(REGULUS-SPEC 27.3.1) the requested lane's jump fuel: the block's
+    lcost, which the request set (EVT_LANE's node byte bits 5-6:
+    rrgal.lane_costs) - no longer the length's (27.3 until GALVER 5)."""
+    return nv.lcost
 
 
 def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF, utils=None, track=False):
@@ -4048,7 +4052,6 @@ def emit_tick():
           ('NV_PIRPROF', _SH.FUEL['pirate_row'][3]), ('NV_IA_DOCK', IA_DOCK),
           ('NVF_STRAND', NVF_STRAND), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),
           ('NV_JMAX', _SH.FUEL['jmax']), ('NV_JLO', _SH.FUEL['jamt_lo']), ('NV_JLOW', _SH.FUEL['jlow']),
-          ('NV_LCOST1', __import__('rrgal').LCOST_L1), ('NV_LCOST2', __import__('rrgal').LCOST_L2),
           ('NV_PRICEJ', _SH.FUEL['price_j']), ('NV_SFUNVIS', _SH.SF_UNVIS), ('NV_REPBAR', __import__('rrmsn').REP_BAR & 0xFF),
           ('NV_SUB_SH', _SH.FUEL['sub_sh']), ('NV_SUB_ADD', _SH.FUEL['sub_add']),
           ('NV_NCLASS', _SH.CLASS_N), ('NV_MREFINERY', __import__('rrgal').M_REFINERY),
@@ -4799,7 +4802,7 @@ def fuel_proofs():
       b  J past the tank to a non-station: NO SUB FUEL, no spool - red: no guard
       c  the interim guard (plan 12.8, Q-F5): an empty tank still reaches a
          STATION, sub_dry's note once, the tank 0 - red: the station refused
-      d  a lane costs its lane_cost at its entry (27.3); short of it NO JUMP
+      d  a lane costs its lane_costs at its entry (27.3.1); short of it NO JUMP
          FUEL and no lane - red: the rule off
       e  STRANDED at an arrival (27.7): short of every lane out, every POI
          BEEN AT, and no station with stock the bank buys (and NOT with a POI
@@ -4905,7 +4908,7 @@ def fuel_proofs():
     for red in (False, True):
         keep = gl['lane_jcost']
         if red:
-            gl['lane_jcost'] = lambda llen: 0   # red: the rule off - the lane taken
+            gl['lane_jcost'] = lambda nv: 0     # red: the rule off - the lane taken
         try:
             r = rrgal.Run(0x2A17, 'CORSAIR', 1, jfuel=0)
             r.step(0)

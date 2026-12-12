@@ -301,7 +301,7 @@ def contact_frame(h, ref, g, stats, tick):
     stats["contact at here"] = stats.get("contact at here", 0) + 1
 
 
-NE_HDIR, NE_HOLD = K["RRST_NAV"] + 132 + 30, K["RRST_NAV"] + 132 + 36   # (rrnavq.inc)
+NE_HDIR, NE_HOLD = K["RRST_NAV"] + 134 + 30, K["RRST_NAV"] + 134 + 36   # (rrnavq.inc)
 
 
 def held_frame(h, ref, g, stats, tick):

@@ -529,6 +529,7 @@ rg_galaxy:
     call g_chk
     jc .att
     call g_fin
+    call g_lcost                ; (GALVER 5, 27.3.1) every lane's cost
 ;   (falls into g_frep)
 
 ; g_frep - THE REPAIR (GALVER 4, REGULUS-SPEC 27.6; rrgal.fuel_repair): G-F1,
@@ -697,23 +698,17 @@ g_give:
 .x:
     ret
 
-; g_cost - AL = a node, AH = a neighbour: CX = the lane's cost (rrgal.
-; lane_cost2: 1, 2 or 3 by its squared length) x 32 + 1, AX = the first's
-; key (G_BEST) + CX, BX = the neighbour's key's offset, SI = the first's.
-; Clobbers DX DI
+; g_cost - AL = a node, AH = a neighbour: CX = the lane's cost (g_lc,
+; RRRN_LCOST: 1, 2 or 3) x 32 + 1, AX = the first's key (G_BEST) + CX, BX =
+; the neighbour's key's offset, SI = the first's. Clobbers DX DI
 g_cost:
     push ax
-    call g_d2                   ; DX:AX the squared length
-    mov cx, 3 * 32 + 1
-    or dx, dx
-    jnz .c
-    cmp ax, RG_LC2
-    jae .c
-    mov cl, 2 * 32 + 1
-    cmp ax, RG_LC1
-    jae .c
-    mov cl, 1 * 32 + 1
-.c:
+    call g_lc
+    mov cl, 5
+    shl al, cl
+    inc ax
+    xor ah, ah
+    xchg ax, cx
     pop ax
     mov bl, ah
     xor bh, bh
@@ -723,6 +718,170 @@ g_cost:
     shl si, 1
     mov ax, cx
     add ax, [G_BEST + si]
+    ret
+
+; g_lc - AL = a node, AH = a neighbour -> AL = the lane's JUMP FUEL (27.3.1:
+; RRRN_LCOST's slot of AH in AL's record; 0 no lane). Keeps AH DX. Clobbers
+; BX CX SI
+g_lc:
+    push dx
+    mov dl, al
+    call g_rec
+    xor bx, bx
+.s:
+    cmp [si + 4 + bx], ah
+    je .f
+    inc bx
+    cmp bl, 4
+    jb .s
+    xor al, al
+    pop dx
+    ret
+.f:
+    mov cl, bl
+    shl cl, 1
+    mov bl, dl
+    mov al, [RN + RRRN_LCOST + bx]
+    shr al, cl
+    and al, 3
+    pop dx
+    ret
+
+; g_lcost - (GALVER 5, REGULUS-SPEC 27.3.1; rrgal.lane_costs, lcost_bytes)
+; EVERY LANE'S COST into RRRN_LCOST: the hops to REGULUS (g_hops, G_KEEP),
+; each node's lane of THE HOP TREE (its lowest-indexed neighbour one hop
+; nearer: G_VIA, 0FFh REGULUS's), then each node's slot k - the lane's draw
+; (g_mix(gseed, RG_LCSALT ^ lo << 5 | hi)'s high byte x 100 >> 8) against
+; rg_lcodds' row (detour x 3 + band, the band by the NEARER end's hops) and
+; its length class (by the squared length): 1 + (r >= c1) + (r >= c2), in
+; bits 2k..2k+1. Clobbers all but DS ES BP
+g_lcost:
+    xor ax, ax
+    mov di, RN + RRRN_LCOST
+    mov cx, 16
+    call g_fill
+    mov bl, [G_REG]
+    call g_hops
+    xor bx, bx                  ; THE HOP TREE
+.p:
+    mov byte [G_VIA + bx], 0FFh
+    mov dl, bl
+    call g_rec
+    mov ah, [G_KEEP + bx]
+    dec ah                      ; the hops one nearer
+    mov cx, 4
+.p1:
+    mov al, [si + 4]
+    cmp al, 0FFh
+    je .p2
+    push bx
+    mov bl, al
+    cmp [G_KEEP + bx], ah
+    pop bx
+    jne .p2
+    cmp al, [G_VIA + bx]
+    jae .p2
+    mov [G_VIA + bx], al
+.p2:
+    inc si
+    loop .p1
+    inc bx
+    cmp bl, [G_N]
+    jb .p
+    mov byte [G_I], 0           ; THE COSTS: node I, slot J
+.n:
+    mov byte [G_J], 0
+.k:
+    mov dl, [G_I]
+    call g_rec
+    mov bl, [G_J]
+    xor bh, bh
+    mov ah, [si + 4 + bx]
+    cmp ah, 0FFh
+    je .kn
+    mov al, dl                  ; AL = I, AH = J's neighbour
+    mov [G_T0], ax
+    call g_d2                   ; the length class: 0, 1, 2
+    xor cx, cx
+    or dx, dx
+    jnz .l2
+    cmp ax, RG_LC1
+    jb .l
+    inc cx
+    cmp ax, RG_LC2
+    jb .l
+.l2:
+    mov cl, 2
+.l:
+    mov ax, [G_T0]
+    xor bx, bx                  ; the band, by the nearer end's hops
+    mov bl, al
+    mov dl, [G_KEEP + bx]
+    mov bl, ah
+    mov dh, [G_KEEP + bx]
+    cmp dh, dl
+    jae .b0
+    mov dl, dh
+.b0:
+    mov dh, 2
+    cmp dl, RG_LCD1
+    jb .b1
+    dec dh
+    cmp dl, RG_LCD0
+    jb .b1
+    dec dh
+.b1:                            ; a DETOUR: neither end's tree lane
+    mov bl, al
+    cmp [G_VIA + bx], ah
+    je .t
+    mov bl, ah
+    cmp [G_VIA + bx], al
+    je .t
+    add dh, 3
+.t:
+    mov al, 3                   ; the row: (detour x 3 + band) x 3 + class
+    mul dh
+    add al, cl
+    shl al, 1
+    mov [G_T0 + 2], al          ; ...x 2: its (c1, c2)
+    mov ax, [G_T0]              ; the draw: lo << 5 | hi
+    cmp al, ah
+    jb .d
+    xchg al, ah
+.d:
+    xor bh, bh
+    mov bl, al
+    mov cl, 5
+    shl bx, cl
+    or bl, ah
+    xor bx, RG_LCSALT
+    mov ax, [RN + RRRN_GSEED]
+    call g_mix
+    mov al, 100
+    mul ah                      ; AH = r, 0..99
+    mov bl, [G_T0 + 2]
+    xor bh, bh
+    mov al, 1
+    cmp ah, [es:rg_lcodds + bx]
+    jb .c
+    inc ax
+    cmp ah, [es:rg_lcodds + bx + 1]
+    jb .c
+    inc ax
+.c:
+    mov cl, [G_J]               ; into bits 2J..2J+1
+    shl cl, 1
+    shl al, cl
+    mov bl, [G_I]
+    or [RN + RRRN_LCOST + bx], al
+.kn:
+    inc byte [G_J]
+    cmp byte [G_J], 4
+    jb .k
+    inc byte [G_I]
+    mov al, [G_I]
+    cmp al, [G_N]
+    jb .n
     ret
 
 ; g_att - one attempt (rrgal._galaxy_attempt): the cells, the nodes, Prim's
@@ -1338,11 +1497,27 @@ g_chk:
     inc bx
     jmp short .d
 .h:
-    mov ax, 0FFFFh              ; the hop counts, breadth first
+    mov bl, [G_HOME]
+    call g_hops
+    mov bl, [G_REG]
+    xor bh, bh
+    cmp byte [G_KEEP + bx], RG_GMINHOPS
+    jb .no
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; g_hops - BL = a node: G_KEEP = every node's hops from it, breadth first
+; over G_LN's lanes (rrgal.hops). Clobbers AX BX CX DX SI DI
+g_hops:
+    push bx
+    mov ax, 0FFFFh
     mov di, G_KEEP
     mov cx, 16
     call g_fill
-    mov bl, [G_HOME]
+    pop bx
     xor bh, bh
     mov byte [G_KEEP + bx], 0
     mov [G_Q], bl
@@ -1387,14 +1562,6 @@ g_chk:
     loop .q1
     jmp short .q
 .r:
-    mov bl, [G_REG]
-    xor bh, bh
-    cmp byte [G_KEEP + bx], RG_GMINHOPS
-    jb .no
-    clc
-    ret
-.no:
-    stc
     ret
 
 ; g_fin - the attempt kept: each node's lanes (in the lanes' order), its

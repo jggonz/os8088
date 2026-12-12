@@ -458,7 +458,7 @@ WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
 # station's prices and stocking odds (STN_NUM below) are read from it.
 FUEL = dict(
     # (REGULUS-SPEC 27, the owner's decisions of 2026-12-11) JUMP FUEL IN
-    # UNITS: a lane costs rrgal.lane_cost (1-3 units, by its length); the
+    # UNITS: a lane costs rrgal.cost_ab (1-3 units, a draw by depth - 27.3.1); the
     # tanks hold units - every tank the dearest lane (3) and one more
     # the tanks by class, in CLASSES' order (`jtank`, `stank`): WREN, KITE,
     # CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE
@@ -6425,7 +6425,7 @@ SURF_WORDS = {
                  out='ALL GONE', leave='LIFT OFF', note='LANDED: %s', nobuy="THEY DON'T WANT IT"),
 }
 
-# A LANE'S JUMP FUEL (27, wave B): rrgal.lane_cost of the lane's map length
+# A LANE'S JUMP FUEL (27, wave B): rrgal.cost_ab (27.3.1: a draw by depth)
 # at FUEL['price_j'] a unit - C0's stand-in (`_lane_units`, `_JPRICE`)
 # joined to wave B's real code in C1 (28.13 item 11). TRADE_TARGET and
 # SMUGGLE_TARGET are written NET of it (28.8, 29.1)
