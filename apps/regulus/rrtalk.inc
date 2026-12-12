@@ -1531,15 +1531,16 @@ st_tact:
     mov bx, [es:si + 1]
     call st_tdx                 ; (a resource's amount)
     call st_ess
-    cmp al, RRTO_TAKEFUEL       ; (REGULUS-SPEC 23.16.3) SUBSPACE FUEL:
-    je st_tsub                  ; TAKEFUEL, GIVEFUEL n units
-    cmp al, RRTO_GIVEFUEL
-    je st_tsub
-    cmp al, RRTO_TAKE           ; (20.13) TAKE, GIVE r v: CR as takecr,
-    je .rs                      ; givecr; a trade good through the hold
-    cmp al, RRTO_GIVE
-    jne .a1
-.rs:
+    cmp al, RRTO_TAKECR         ; THE OPS BY TABLE (st_tacts: the size
+    jb .ok                      ; pass, 2026-12 - where a compare each
+    cmp al, RRTO_BACKROOM       ; was); AL kept, the op
+    ja .ok
+    mov di, ax
+    and di, 0FFh
+    shl di, 1
+    jmp [st_tacts + di - 2 * RRTO_TAKECR]
+.rs:                            ; (20.13) TAKE, GIVE r v: CR as takecr,
+                                ; givecr; a trade good through the hold
     cmp bl, RRTK_RJFUEL         ; (22.10) JUMP FUEL in lanes
     je st_tjfuel
     cmp bl, RRTK_RMCARGO        ; (24.11) THE MISSION'S CRATE: I_MSN<slot>;
@@ -1562,9 +1563,9 @@ st_tact:
     jne st_tgood
     mov bx, dx
     sub al, RRTO_TAKE - RRTO_TAKECR
-.a1:
     cmp al, RRTO_TAKECR
     jne .a2
+.a1:
     call st_tval                ; credits - v, at 0 at least
     sub [es:RRST_RUN + RRRN_CREDITS], ax
     sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
@@ -1575,8 +1576,6 @@ st_tact:
     clc
     ret
 .a2:
-    cmp al, RRTO_GIVECR
-    jne .a3
     call st_tval                ; credits + v, at STN_CRMAX at most
     add ax, [es:RRST_RUN + RRRN_CREDITS]
     mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
@@ -1594,8 +1593,6 @@ st_tact:
     mov [es:RRST_RUN + RRRN_CREDITS + 2], dx
     jmp short .ok0
 .a3:
-    cmp al, RRTO_TAKECARGO
-    jne .a4
     mov ah, 1                   ; THE CARGO HANDED OVER: every cell of
     call st_tcgo                ; TRADE GOODS emptied (rrship.hold_surrender:
                                 ; the owner's "only cargo" - a weapon, a
@@ -1603,34 +1600,23 @@ st_tact:
     call st_pstat               ; (the load: FLT's EVT_PSTAT)
     jmp .ok
 .a4:
-    cmp al, RRTO_SET
-    jne .a5
     call st_tflag
     or [es:RRST_RUN + RRRN_TFLAGS], ax
     clc
     ret
 .a5:
-    cmp al, RRTO_CLEAR
-    jne .a6
     call st_tflag
     not ax
     and [es:RRST_RUN + RRRN_TFLAGS], ax
     clc
     ret
-.a6:
-    cmp al, RRTO_GREET
-    jne .a7
-    jmp st_tgreet
 .a7:
-    cmp al, RRTO_DOCK
-    jne .a8
     call st_tgreet
     mov al, RRTE_DOCK
     stc
     ret
-.a8:
-    cmp al, RRTO_UPGRADE        ; (20.13.2) UPGRADE: a grade of BL as OUTFIT
-    jne .a9                     ; buys it, free (st_fup1); at its max
+.a8:                            ; (20.13.2) UPGRADE: a grade of BL as OUTFIT
+                                ; buys it, free (st_fup1); at its max
     call st_tcanup              ; nothing, said (st_tleft 2)
     jnc .up
     or byte [st_tleft], 2
@@ -1645,42 +1631,7 @@ st_tact:
 .up1:
     call st_pstat
     jmp .ok
-.a9:
-    cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
-    je st_tlearn
-    cmp al, RRTO_SCAN           ; (28.11.7) SCAN NODE, BACKROOM N S F
-    je .k
-    cmp al, RRTO_BACKROOM
-    jne .k1
-.k:
-    jmp st_tkact
-.k1:
-    cmp al, RRTO_SITE           ; (22.14) SITE S W
-    je st_tsite
-    cmp al, RRTO_MISSION        ; (24.11) the missions' ops
-    je st_tmsn
-    cmp al, RRTO_MSTEP
-    je st_tmstep
-    cmp al, RRTO_BOARD          ; (24.9) BOARD N
-    je st_tbrd
-    cmp al, RRTO_HURT           ; (20.15) HURT N, DRAIN N
-    je st_thurt
-    cmp al, RRTO_DRAIN
-    je st_thurt
-    cmp al, RRTO_LOSE           ; (20.15) LOSE R N
-    je st_tlose
-    cmp al, RRTO_TRACK          ; (20.16) THE LASTING COSTS: TRACK, JAM U,
-    je st_ttrack                ; DEBT V; the rare ones: PINCH, UNRACK N
-    cmp al, RRTO_JAM
-    je st_tjam
-    cmp al, RRTO_DEBT
-    je st_tdebt
-    cmp al, RRTO_PINCH
-    je st_tpinch
-    cmp al, RRTO_UNRACK
-    je st_tunrack
-    cmp al, RRTO_REP            ; (24.10) REP F D; (20.15) F SPK the speaker's
-    jne .a11
+.rep:                           ; (24.10) REP F D; (20.15) F SPK the speaker's
     cmp bl, RRTK_FSPK
     jne .rp
     call st_tspkf               ; THE SPEAKER'S FACTION
@@ -1700,9 +1651,8 @@ st_tact:
     mov ah, bh
     call ms_rep
     jmp .ok
-.a11:
-    cmp al, RRTO_UNBAR          ; (24.10, M4R) UNBAR: the speaking station's
-    jne .a10                    ; faction at REP_BAR + 1 (the FINE paid), the
+.a11:                           ; (24.10, M4R) UNBAR: the speaking station's
+                                ; faction at REP_BAR + 1 (the FINE paid), the
     mov byte [st_pfrom], 2      ; way back the station's (st_mbar's: flight)
     mov bl, [st_sfac]
     xor bh, bh
@@ -1711,32 +1661,48 @@ st_tact:
     jae .ok
     mov byte [es:RRST_RUN + RRRN_STAND + bx], MS_REPBAR + 1
     jmp .ok
-.a10:
-    cmp al, RRTO_UNLOCK         ; (23.18) UNLOCK P: the card's bit in the
-    jne .a12                    ; block's PILOTS MET (META's at the run's
+.a10:                           ; (23.18) UNLOCK P: the card's bit in the
+                                ; block's PILOTS MET (META's at the run's
     mov cl, bl                  ; end, SHL's sh_pay), said
     mov al, 1
     shl al, cl
     or [es:RRST_RUN + RRRN_PMEET], al
     mov si, st_s_tmet
     jmp st_tsays
-.a12:
-    mov ah, RRTE_FIGHT
-    cmp al, RRTO_FIGHT
-    je .e
-    mov ah, RRTE_FILL           ; (17.8.2) FILLSUB: the GAS CLOUD's answer,
-    cmp al, RRTO_FILLSUB        ; EVT_TALK 3 (st_tfin)
-    je .e
-    mov ah, RRTE_LEAVE
-    cmp al, RRTO_LEAVE
-    jne .ok
-.e:
-    mov al, ah
+.fight:
+    mov al, RRTE_FIGHT
+    stc
+    ret
+.fill:                          ; (17.8.2) FILLSUB: the GAS CLOUD's answer,
+    mov al, RRTE_FILL           ; EVT_TALK 3 (st_tfin)
+    stc
+    ret
+.leave:
+    mov al, RRTE_LEAVE
     stc
     ret
 .ok:
     clc
     ret
+
+
+st_tacts:                       ; st_tact's ops, RRTO_TAKECR .. RRTO_BACKROOM
+    dw st_tact.a1, st_tact.a2, st_tact.a3, st_tact.a4   ; TAKECR GIVECR TAKECARGO SET
+    dw st_tact.a5, st_tgreet, st_tact.a7, st_tact.fight ; CLEAR GREET DOCK FIGHT
+    dw st_tact.leave, st_tact.rs, st_tact.rs, st_tsub   ; LEAVE TAKE GIVE TAKEFUEL
+    dw st_tsub, st_tact.ok, st_tact.ok, st_tact.ok      ; GIVEFUEL SETPLACE NOTE REPAIR
+    dw st_tact.rep, st_tmsn, st_tmstep, st_tact.ok      ; REP MISSION MSTEP SPAWN
+    dw st_tact.ok, st_tact.a10, st_tact.a8, st_tsite    ; (34h) UNLOCK UPGRADE SITE
+    dw st_tlearn, st_tact.fill, st_tbrd, st_tact.a11    ; LEARN FILLSUB BOARD UNBAR
+    dw st_tact.ok, st_thurt, st_thurt, st_tlose         ; ROLL HURT DRAIN LOSE
+    dw st_ttrack, st_tjam, st_tdebt, st_tpinch          ; TRACK JAM DEBT PINCH
+    dw st_tunrack, st_tkact, st_tkact                   ; UNRACK SCAN BACKROOM
+%if ($ - st_tacts) != 2 * (RRTO_BACKROOM - RRTO_TAKECR + 1)
+ %error "st_tacts: an entry an op"
+%endif
+%if RRTO_GIVECR != RRTO_TAKECR + 1 || RRTO_SET != RRTO_TAKECR + 3 || RRTO_GREET != RRTO_TAKECR + 5 || RRTO_LEAVE != RRTO_TAKECR + 8 || RRTO_GIVEFUEL != RRTO_TAKECR + 12 || RRTO_REP != RRTO_TAKECR + 16 || RRTO_UNLOCK != RRTO_TAKECR + 21 || RRTO_LEARN != RRTO_TAKECR + 24 || RRTO_ROLL != RRTO_TAKECR + 28 || RRTO_TRACK != RRTO_TAKECR + 32 || RRTO_UNRACK != RRTO_TAKECR + 36 || RRTO_BACKROOM != RRTO_TAKECR + 38
+ %error "st_tacts: the ops' codes moved"
+%endif
 
 ; st_thurt - (REGULUS-SPEC 20.15) AL = HURT or DRAIN, BL = N (a percent, at
 ; most RRTK_HURTMAX), ES = STATE. IN FLIGHT the link's RRSL_HURT byte (the
