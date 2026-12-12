@@ -2084,18 +2084,18 @@ sh_pmap:
     inc byte [sh_pmapd]
     mov word [sh_cmap], sh_cmcga
     mov word [sh_rpt], sh_rpcga
-    mov word [sh_tpt], sh_tc
+    mov word [sh_tpt], sh_tc0
     cmp byte [sh_bpc], 1
     jne .x
     mov word [sh_cmap], sh_cmherc
     mov word [sh_rpt], sh_rpherc
-    mov word [sh_tpt], sh_th
+    mov word [sh_tpt], sh_th0
     cmp byte [G(RRG_FMT)], RRF_PLANAR16
     jne .x
     mov byte [sh_pmapd], 2          ; (2: mode 0Dh, the planes)
     mov word [sh_cmap], sh_cmega
     mov word [sh_rpt], sh_rpp16
-    mov word [sh_tpt], sh_tp
+    mov word [sh_tpt], sh_tp0
     test byte [G(RRG_FLAGS)], RRGF_VGA
     jz .x
     mov word [sh_cmap], sh_cmvga
@@ -2466,23 +2466,18 @@ sh_runown:
     jmp short .l
 .x:
     ret
-; sh_tile - AL = a tile (rrtitle.py's: sh_tc, sh_th, sh_tp by card), drawn
+; sh_tile - AL = a tile (rrtitle.py's tile ids: 0 the crown, sh_tc0, sh_th0,
+; sh_tp0 by card; a portrait's made by sh_tport), drawn
 ; at [sh_oy], cell [sh_ox]: the row's scale across (cells) by its height,
 ; each scanline's bytes as the tile holds them - CGA's and the Hercules' as
 ; the card's, mode 0Dh's plane by plane - on every page. Clobbers all but DS
 sh_tile:
     inc word [sh_ncell]
     mov byte [sh_pgon], 0
-    xor ah, ah
-    shl ax, 1
-    mov bx, [sh_tpt]
-    add bx, ax
-    mov si, [bx]
+    push ax
     mov ax, [sh_oy]
     mov dx, [sh_ox]
-    push si
     call sh_wset
-    pop si
     mov al, [sh_lsc + 1]
     call sh_rh
     mov [sh_trows], ax
@@ -2492,6 +2487,12 @@ sh_tile:
     je .r
     shl cx, 1
 .r:
+    pop ax
+    mov si, [sh_tpt]                ; (the crown)
+    or al, al
+    jz .c
+    call sh_tport
+.c:
     cmp byte [sh_pmapd], 2
     je .p
 .l1:
@@ -2519,6 +2520,190 @@ sh_tile:
     dec word [sh_trows]
     jnz .p
     ret
+
+;
+; sh_tport - AL = a PORTRAIT's tile id (1..7Fh: rrtitle.port_geom), CX =
+; its bytes a scanline (a plane's), [sh_trows] its scanlines: SI -> the tile,
+; made in sh_qt out of the pilot store's RFA (TABLES, 21.8) - the base and
+; its NEUTRAL frame's eyes and mouth, as rrtitle.port_compose (REGULUS-SPEC
+; 15.9.8); a Hercules' silhouette is SHL's own (sh_thsil). Keeps CX, DS
+sh_tport:
+    push cx
+    mov bx, sht_glo
+    cmp word [G(RRG_SH)], 300
+    jb .g
+    mov bx, sht_ghe
+.g:
+    mov dl, [bx]                    ; the title's: VANCE, its cells across
+    mov ah, dl
+    shl ah, 1
+    shl ah, 1
+    cmp al, ah
+    ja .nr
+    dec ax                          ; (AH is 4 x cells, AL 1..: AL - 1)
+    mov dh, [bx + 1]
+    mov ah, RRPL_VANCE
+    jmp short .go
+.nr:
+    sub al, [bx + 2]                ; NEW RUN's: a card's twelve, from its
+    xor ah, ah                      ; first portrait's
+    mov dl, 12
+    div dl
+    add al, [bx + 3]                ; AL = the card, AH = the cell
+    cmp al, RRPL_NCARD
+    jb .cd
+    mov al, ah                      ; (the Hercules' silhouette: SHL's)
+    mov ah, SHT_HSILB
+    mul ah
+    add ax, sh_thsil
+    xchg si, ax
+    pop cx
+    ret
+.cd:
+    add al, RRPL_VANCE
+    xchg al, ah
+    mov dl, 3
+    mov dh, [bx + 4]
+.go:                                ; AL = the cell, AH = the pilot, DL = the
+    mov bl, ah                      ; cells across, DH = the face's first row
+    xor ah, ah
+    div dl                          ; AL = the row, AH = the column
+    mov dl, ah
+    mul byte [sh_trows]
+    sub al, dh
+    sbb ah, 0
+    mov [sh_qy], ax                 ; the tile's first row in the face
+    mov al, dl
+    mul cl
+    mov [sh_qb], al                 ; ...and its first byte across
+    mov es, [rr_ctx + RRC_TABLES]
+    xor bh, bh
+    shl bx, 1
+    mov si, [es:RRF_OFF + RRF_DIR + bx]
+    mov ax, [es:si + RRFA_NB]       ; (and RRFA_H)
+    mov [sh_qnb], ax
+    mov ax, [es:si + RRFA_BASE]
+    mov [sh_qbase], ax
+    mov di, sh_qov
+    mov bx, RRFA_FR                 ; frame 0, NEUTRAL: its eyes, its mouth
+.ov:
+    mov al, [es:si + bx]
+    mov ah, RRFO_SIZE
+    mul ah
+    add ax, si
+    add ax, RRFA_OV
+    mov [di], ax
+    inc di
+    inc di
+    inc bx
+    cmp bl, RRFA_FR + 2
+    jb .ov
+    mov al, [sh_trows]
+    mov [sh_qn], al
+    mov al, 1
+    cmp byte [sh_pmapd], 2
+    jne .p1
+    mov al, 4
+.p1:
+    mov [sh_qpl], al
+    mov di, sh_qt
+    mov dx, [sh_qy]
+.row:
+    xor bh, bh                      ; the plane
+.pl:
+    mov bl, [sh_qb]
+    push cx
+.by:
+    call sh_praw
+    cmp byte [sh_qpl], 4
+    jne .st
+    mov ah, al                      ; mode 0Dh: the base at phase 4, a tile
+    inc bx                          ; byte two nibbles
+    call sh_praw
+    dec bx
+    push cx
+    mov cl, 4
+    shr ax, cl
+    pop cx
+.st:
+    mov [di], al
+    inc di
+    inc bx
+    loop .by
+    pop cx
+    inc bh
+    cmp bh, [sh_qpl]
+    jb .pl
+    inc dx
+    dec byte [sh_qn]
+    jnz .row
+    mov si, sh_qt
+    pop cx
+    ret
+
+; sh_praw - the RFA's byte at column BL, plane BH, row DX (signed; 0
+; outside it), ES = TABLES: an overlay's where one covers it. AL; keeps the
+; rest
+sh_praw:
+    push si
+    or dh, dh
+    jnz .z
+    cmp dl, [sh_qh]
+    jae .z
+    cmp bl, [sh_qnb]
+    jae .z
+    mov si, [sh_qov]
+    call .ov
+    jnc .x
+    mov si, [sh_qov + 2]
+    call .ov
+    jnc .x
+    mov al, bh
+    mul byte [sh_qh]
+    add al, dl
+    mul byte [sh_qnb]
+    add ax, [sh_qbase]
+    add al, bl
+    adc ah, 0
+    xchg si, ax
+    mov al, [es:si]
+    jmp short .x
+.z:
+    xor al, al
+.x:
+    pop si
+    ret
+.ov:                                ; ES:SI -> an overlay's record: CF=0 AL
+    push cx                         ; its byte, CF=1 outside it
+    mov cl, bl
+    sub cl, [es:si]
+    jb .no
+    cmp cl, [es:si + 2]
+    jae .no
+    mov ch, dl
+    sub ch, [es:si + 1]
+    jb .no
+    cmp ch, [es:si + 3]
+    jae .no
+    mov al, bh
+    mul byte [es:si + 3]
+    add al, ch
+    mul byte [es:si + 2]
+    add al, cl
+    adc ah, 0
+    add ax, [es:si + 4]
+    xchg si, ax
+    mov al, [es:si]
+    pop cx
+    clc
+    ret
+.no:
+    pop cx
+    stc
+    ret
+SHT_HSILB   equ 26                  ; (a Hercules' NEW RUN tile: 2 x 13)
+sht_glo:    db SHT_LO_PC, SHT_LO_OYT, SHT_LO_NB, SHT_LO_NF, SHT_LO_OYN
+sht_ghe:    db SHT_HE_PC, SHT_HE_OYT, SHT_HE_NB, SHT_HE_NF, SHT_HE_OYN
 
 ; the scale's table: a nibble twice across (a byte; four times: twice twice)
 sh_dbl:

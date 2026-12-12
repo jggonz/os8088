@@ -11571,6 +11571,29 @@ what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
 
+#### 15.9.8 The portraits are made out of the pilot store (the size pass, 2026-12-12)
+
+SHL carried every portrait tile three times - CGA's, the Hercules' and mode
+0Dh's (`sh_tc`, `sh_th`, `sh_tp`: the title card's VANCE and NEW RUN's six
+cards, 6,100 bytes with their tables) - although each is a NEUTRAL frame of
+a face THE PILOT STORE (21.8) already holds in THIS adapter's format in
+TABLES. Now the image keeps each card's CROWN tile (`sh_tc0`, `sh_th0`,
+`sh_tp0`) and the Hercules' NEW RUN silhouette (`sh_thsil`, 12 tiles; on
+320 x 200 it is SHL's glyphs) and nothing else: `sh_tile` hands any other
+tile id to **`sh_tport`**, which makes the tile in `sh_qt` (32 bytes of bss)
+out of the pilot's RFA - the base, frame 0's eyes and mouth over it, mode
+0Dh's base read at its phase 4 as two nibbles a byte. The tile ids, the
+pages and every pixel are unchanged: `rrtitle.py --emit` refuses the build
+unless `port_compose` (the guest's algorithm step for step) gives every
+portrait tile `tiles()` holds, byte for byte, on all three cards
+(`port_tiles_check`), and emits the geometry (`port_geom`: `SHT_LO_*`,
+`SHT_HE_*`). Cost: a portrait tile is about 16-32 RFA reads (estimated
+~3-6K cycles, 1-1.3 ms on the XT) where it was a copy - a NEW RUN page of
+six portraits ~50-90 ms more when it opens; no frame path draws a tile.
+MEASURED (`make regulus`): **SHL image 35,534 -> 29,803, bss 12,963 ->
+13,008, need 48,497 -> 42,811; slot M1 48 -> 42 KB, the launch claim 436
+-> 430 KB.**
+
 ### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 
 *Supersedes the five-step page of Wave H5 (`RR_ABI` 56: THE EXCHANGE, YOUR
