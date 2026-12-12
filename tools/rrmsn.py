@@ -792,7 +792,22 @@ def place(g, where, origin, giver, gfac, h, d, d2):
 RESOLVE_TIERS = ((True, True), (False, True), (True, False), (False, False))
 
 
-def resolve(ordinal, places, classes, vis):
+def taken(m, node, skip=None):
+    """(24.4.4.1, 2026-12-12) THE TARGETS TAKEN on `node`: a bit a POI (0-15)
+    that a live log entry other than slot `skip` holds as its RESOLVED step's
+    place (RES, not a SITE's record; a DOCK's 0FFh no POI) - STN's ms_tkn,
+    NAV's ne_tkn"""
+    t = 0
+    for k in range(LOG_N):
+        b = k * ML_SIZE
+        if k == skip or not active(m, k) or m[b + ML_TNODE] != node:
+            continue
+        if m[b + ML_STATE] & (MLS_RES | MLS_SITE) == MLS_RES and m[b + ML_TPOI] < 16:
+            t |= 1 << m[b + ML_TPOI]
+    return t
+
+
+def resolve(ordinal, places, classes, vis, tkn=0):
     """(24.4.4, 2026-12-11) A STEP'S PLACE RESOLVED - NAV's ne_mres: the
     ordinal mod the system's POIs of the FIRST TIER that has any - of the
     step's classes (`places`, a mask over place classes) and unvisited (bit
@@ -802,11 +817,16 @@ def resolve(ordinal, places, classes, vis):
     only for a system of no POI (none is made: every system has its star),
     so a step never strands - the owner's EXIT INTERVIEW, whose ISKRA waited
     at ANY planet, comet or nebula of a system he had flown all of"""
-    for unv, cls in RESOLVE_TIERS:
-        c = [i for i, k in enumerate(classes)
-             if (not unv or i >= 16 or not vis >> i & 1) and (not cls or places >> k & 1)]
-        if c:
-            return c[ordinal % len(c)]
+    # (24.4.4.1, 2026-12-12: "two in-system missions ... both targeting the
+    # same POI") each tier first WITHOUT the POIs another live entry targets
+    # (tkn, taken()), then all four tiers again with them
+    for avoid in (True, False):
+        for unv, cls in RESOLVE_TIERS:
+            c = [i for i, k in enumerate(classes)
+                 if (not unv or i >= 16 or not vis >> i & 1) and (not cls or places >> k & 1)
+                 and (not avoid or i >= 16 or not tkn >> i & 1)]
+            if c:
+                return c[ordinal % len(c)]
     return None
 
 
@@ -958,13 +978,15 @@ class Run:
         self._put_step(k, 1, s1, o['tnode'], o['ord'], node)
         return k
 
-    def here_poi(self, tnode, ordinal, st):
+    def here_poi(self, tnode, ordinal, st, skip=None):
         """(24.4.4, 24.9) STN's ms_res: a step on HERE's node resolved NOW by
-        the tiers (resolve) over HERE's record and its bits -> the POI; None
-        for another node, no record, or a system of no POI"""
+        the tiers (resolve) over HERE's record and its bits, the targets the
+        OTHER entries hold avoided first (24.4.4.1; skip: the slot being put)
+        -> the POI; None for another node, no record, or a system of no POI"""
         if self.rec is None or tnode != self.here:
             return None
-        return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis)
+        return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis,
+                       taken(self.m, tnode, skip))
 
     def here_full(self, tnode):
         """(24.4.5, 2026-12-12: THE AUDIT TRAIL) a SITE step on HERE's node
@@ -1041,7 +1063,7 @@ class Run:
             if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
                 tpoi = self.m[b + ML_GPOI]  # ...or the giver's own
         if res and not state & MLS_RES:     # (24.4.4, 2026-12-11) HERE's: resolved
-            p = self.here_poi(tnode, tpoi, st)  # NOW (STN's ms_res; NAV's own
+            p = self.here_poi(tnode, tpoi, st, k)   # NOW (STN's ms_res; NAV's own
             if p is not None:               # placement, res False, leaves it to
                 tpoi, state = p, state | MLS_RES    # ne_mhere)
         self.m[b + ML_STATE] = state

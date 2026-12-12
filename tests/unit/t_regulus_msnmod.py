@@ -628,6 +628,91 @@ def farm(m, seeds, rnd):
     return bad, n, again
 
 
+def twotargets(m, nav, seeds, rnd):
+    """(24.4.4.1; the owner 2026-12-12: "Took two in-system missions at the
+    same station and both were targeting the same POI") in-system missions
+    accepted one after another at HERE's node into the log (STN's ms_accept:
+    ms_put, ms_res with ms_tkn) - each entry against the model's, which
+    resolves each step past the POIs the others already target; then NAV's
+    ne_mhere on an unresolved one beside them (ne_tkn) against
+    rrmsn.resolve with rrmsn.taken -> bad, accepts, distinct-target gains"""
+    bad, n, gain = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(m, gs)
+        setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        m.near("ms_ram")
+        for nd in rnd.sample(range(len(g["nodes"])), min(6, len(g["nodes"]))):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec = bytearray(nav.st(SYS, 512))
+            m.poke(SYS, bytes(rec))
+            nav.poke(RUN + K["RRRN_NODE"], [nd])
+            m.poke(RUN + K["RRRN_NODE"], [nd])
+            vis = rnd.randrange(65536) & rnd.randrange(65536)
+            m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+            run.rec, run.here, run.vis = rec, nd, vis
+            run.m[:] = M.new_block()
+            m.poke(MLOG, bytes(run.m))
+            run.sites[32:] = bytes(48)
+            m.poke(SITES + 32, bytes(48))
+            hs = [pi for pi in run.headers() if not run.step(pi, 1)["mflags"] & M.MF_SITE
+                  and run.step(pi, 1)["kind"] != M.MS_DOCK]
+            rnd.shuffle(hs)
+            tg = []
+            for pi in hs:
+                if M.free_slot(run.m) is None or M.free_slot(run.m) >= 4:
+                    break                       # (two slots left: NAV's below)
+                w = rnd.randrange(65536)
+                o = run.offer(pi, nd, 0, w, g["nodes"][nd]["tier"])
+                if o is None or o["tnode"] != nd:
+                    continue
+                offer(m, run, gs, pi, nd, w)
+                k = M.free_slot(run.m)
+                run.accept(o, nd, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                n += 1
+                if m.st(MLOG, M.MSN_BYTES) != bytes(run.m):
+                    bad.append("%04X node %d header %d slot %d: guest %s rrmsn %s" % (
+                        gs, nd, pi, k, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                    return bad, n, gain
+                e = M.entry(run.m, k)
+                st = run.step(pi, 1)
+                plain = M.resolve(o["ord"], st["places"], M.poi_classes(rec), vis)
+                gain += e["tpoi"] != plain and plain in tg
+                tg.append(e["tpoi"])
+            # NAV: one more, unresolved, beside them
+            k = M.free_slot(run.m)
+            if k is None or not tg:
+                continue
+            j = next(kk for kk in range(M.PLAYER_N) if M.active(run.m, kk))
+            b, bj = k * M.ML_SIZE, j * M.ML_SIZE
+            run.m[b:b + M.ML_SIZE] = run.m[bj:bj + M.ML_SIZE]
+            run.m[b + M.ML_STATE] &= ~(M.MLS_RES | M.MLS_ANY | M.MLS_SITE) & 0xFF
+            st = run.step(run.m[b + M.ML_HDR], run.m[b + M.ML_STATE] & M.MLS_STEP)
+            tk = M.taken(run.m, nd, k)          # (an ordinal the old rule sends to a
+            hit = [o_ for o_ in range(16)       # POI another entry targets)
+                   if tk >> (M.resolve(o_, st["places"], M.poi_classes(rec), vis) or 0) & 1]
+            run.m[b + M.ML_TPOI] = hit[0] if hit else rnd.randrange(16)
+            struct.pack_into("<H", run.m, M.O_PKEY, enc_pkey())
+            nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+            nav.poke(SYS, bytes(rec))
+            nav.poke(MLOG, bytes(run.m))
+            want = bytearray(run.m)
+            st = run.step(want[b + M.ML_HDR], want[b + M.ML_STATE] & M.MLS_STEP)
+            want[b + M.ML_TPOI] = M.resolve(want[b + M.ML_TPOI], st["places"], M.poi_classes(rec),
+                                            vis, M.taken(want, nd, k))
+            want[b + M.ML_STATE] |= M.MLS_RES
+            nav.near("ne_mhere", ds_state=True)
+            if nav.st(MLOG, len(want)) != bytes(want):
+                bad.append("%04X node %d: NAV's ne_mhere beside %r: guest %s want %s" % (
+                    gs, nd, tg, nav.st(MLOG, 70).hex(), bytes(want)[:70].hex()))
+                return bad, n, gain
+            gain += bool(hit) and want[b + M.ML_TPOI] not in tg
+    return bad, n, gain
+
+
 def audit(m, nav, seeds):
     """(24.4.5; the owner's report 2026-12-12: THE AUDIT TRAIL at STEP 3 OF
     4 read "GO TO TELIS ... HERE", no `!`, no new site) an IN-SYSTEM chain
@@ -1295,6 +1380,24 @@ def main():
           "RESOLVED there and names it again, ne_mhere then idle - Run.offer_place / entry_place; "
           "%d MISSION SITES offered and taken name the same ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
           "24.4.4, 24.9: " + "; ".join(bad))
+    bad, n, ng = twotargets(tlk, nav, seeds, random.Random(2511))
+    check(not bad and n >= 20 and ng, "%d in-system missions accepted side by side: each step's "
+          "place past the POIs the others target (%d where the old rule would have shared "
+          "one), NAV's ne_mhere the same (24.4.4.1: ms_tkn, ne_tkn, rrmsn.taken)" % (n, ng),
+          "24.4.4.1: " + "; ".join(bad))
+    Lr = I.labels(os88build.at("build/rrstn.lst"))
+    ir = open(os88build.at("build/rrstn.bin"), "rb").read()
+    jr = ir.index(b"\xB6\x07", Lr["ms_res"])                  # mov dh, 7
+    redr = mod("rrstn", patch=[("ms_res", jr + 1 - Lr["ms_res"], b"\x03")])
+    check(bool(twotargets(redr, nav, seeds, random.Random(2511))[0]), "RED ARM: ms_res's tiers "
+          "from 3 (no target avoided) - two missions share a POI again", "24.4.4.1")
+    NLr = I.labels(os88build.at("build/rrnav.lst"))
+    inr = open(os88build.at("build/rrnav.bin"), "rb").read()
+    jn = inr.index(b"\xB6\x07", NLr["ne_mres"])
+    redn = mod("rrnav", patch=[("ne_mres", jn + 1 - NLr["ne_mres"], b"\x03")])
+    redn.poke(RUN, nav.st(RUN, K["RRRN_SIZE"]))
+    check(bool(twotargets(tlk, redn, seeds, random.Random(2511))[0]), "RED ARM: ne_mres's tiers "
+          "from 3 - NAV's resolution shares a POI again", "24.4.4.1")
     bad, n, nf = audit(tlk, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])
     check(not bad and n and nf, "THE AUDIT TRAIL in-system (24.4.5): %d chains whose step 3 "
           "is a NEW site beside step 1's HELD one, %d with HERE's record full whose step 3 is "

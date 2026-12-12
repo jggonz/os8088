@@ -30859,6 +30859,29 @@ so a step on another node keeps its ordinal.
   a broad mask with SUN was resolved to the sun whenever the player had
   been everywhere else.)*
 
+#### 24.4.4.1 TWO MISSIONS, TWO TARGETS (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner (2026-12-12, real play): *"Took two in-system missions at the
+same station and both were targeting the same POI in system."* 24.4.4's
+tiers read the WHERE YOU HAVE BEEN bits and nothing else, so two steps
+resolved one after the other on one node with one ordinal mod one pool
+named one POI. **The rule**: a step's place is resolved first WITHOUT the
+POIs another live log entry already targets - its step on the same node,
+RESOLVED, not a MISSION SITE's record (its own place), not a DOCK's 0FFh -
+through all four tiers, and only when none of them has a POI left the four
+tiers again with those POIs (a shared target, when nothing else
+qualifies). The entry being placed is not counted (its previous step's
+place is gone). `rrmsn.taken` (the bits, POIs 0-15) and `resolve`'s `tkn`
+are the rule; STN's `ms_tkn` and `ms_res`'s tiers 7..4 (DH bit 2) the
+placement's, NAV's `ne_tkn` and `ne_mres`'s the same for the steps NAV
+resolves (`ne_mhere`). The offer's `{PLACE}` (`st_tbrd`, `Run.offer_place`)
+counts every entry - the offer is no entry yet - so the board names the POI
+the accept then writes. STN +89 bytes, NAV +79. `t_regulus_msnmod`'s
+`twotargets` accepts in-system missions side by side in real systems on
+random bits, guest against model, and NAV's `ne_mhere` beside them on an
+ordinal the old rule sends to a taken POI (RED: either module's tiers from
+3 - the avoiding tiers skipped - and the shared POI comes back).
+
 **24.4.5 MISSION SITES** (BUILT, `RR_ABI` 150; `rrmsn.Run.site_make`,
 `site_release`; the guest's `ms_snew`, `ms_sfree`). A step whose
 `MS_FLAGS` has SITE names a place MADE FOR IT: when `ms_put` places the

@@ -3162,6 +3162,7 @@ st_tbrd:
     jmp short .b2
 .b3:
     mov cl, [si + 7]            ; (the ordinal)
+    xor bx, bx                  ; (no entry yet: every other's target avoided)
     call ms_res
     jnc .b2
     mov al, 0FFh
