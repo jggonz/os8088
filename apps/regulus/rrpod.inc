@@ -912,14 +912,16 @@ nv_kcargo:
     mov al, ch                  ; the utility's item
     cmp ah, 2
     je .i
-    mov cl, 4                   ; rl_kdrop[row x 16 + tier x 2 + mount]
-    shl bx, cl
-    mov cl, dl
-    shl cl, 1
-    add bl, cl
-    add bl, ah
+    mov cl, 3                   ; rl_kdrop[row x 8 + tier]: mount 0's in
+    shl bx, cl                  ; the low nibble, mount 1's the high
+    add bl, dl
     mov al, [rl_kdrop + bx]
-    or al, al
+    inc cx                      ; (CL = 4)
+    test ah, ah
+    jz .m0
+    shr al, cl
+.m0:
+    and al, 15
     jz .c
 .w:
     add al, RL_IW0              ; its item: one
