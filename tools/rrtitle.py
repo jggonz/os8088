@@ -475,8 +475,8 @@ def port_compose(asset, planes, cols, idx, oy, wb, ch):
 
 def port_tiles_check(ad, ts):
     """Every portrait tile of tiles(ad) is port_compose's out of its pilot's
-    RFA (the title's VANCE, NEW RUN's cards by id). -> the Hercules'
-    silhouette's first tile, or None"""
+    RFA (the title's VANCE, NEW RUN's cards by id), and the Hercules'
+    silhouette sil_tile's"""
     import rrface as F
     import rrfac
     g = port_geom(ad)
@@ -500,10 +500,33 @@ def port_tiles_check(ad, ts):
         i = t - g["nb"]
         check(t, rrfac.P_VANCE + g["nf"] + i // 12, 3, i % 12, g["oyn"])
     if g["sil"]:
-        assert len(ts) == g["sil"] + 12
-        return g["sil"]
-    assert len(ts) == end
-    return None
+        assert len(ts) == g["sil"] + 12 and ad == "herc"
+        for i in range(12):
+            assert sil_tile(i) == tile_bytes(ts[g["sil"] + i], ad), \
+                "sh_tport: the Hercules' silhouette tile %d is not SHL's glyphs'" % i
+    else:
+        assert len(ts) == end
+
+
+def sil_tile(cell):
+    """sh_tport's Hercules silhouette, bit for bit: tile cell (3 x 4 of 16 x
+    13) out of SHL's glyphs SIL0.. (the 24 x 32 bitmap, three glyphs a row),
+    a pixel twice across, row y the bitmap's (8 y) // 13, and the not-met
+    checker (x + y even lit)"""
+    own = [(n, bytes(g)) for n, g in OWN + nr_own()]
+    i0 = [n for n, _g in own].index("SIL0")
+    gl = b"".join(g for _n, g in own)
+    dbl = [((n >> 3) & 1) * 0xC0 | ((n >> 2) & 1) * 0x30 | ((n >> 1) & 1) * 0x0C | (n & 1) * 3
+           for n in range(16)]
+    c, r = cell % 3, cell // 3
+    out = bytearray()
+    for j in range(13):
+        y = r * 13 + j
+        sy = y * 8 // 13
+        b = gl[(i0 + (sy >> 3) * 3 + c) * 8 + (sy & 7)]
+        m = 0xAA if y % 2 == 0 else 0x55
+        out += bytes([dbl[b >> 4] & m, dbl[b & 15] & m])
+    return bytes(out)
 
 
 def class_bars(cls):
@@ -589,9 +612,7 @@ def emit(outdir):
     for ad, tag in (("cga", "c"), ("herc", "h"), ("vga", "p")):
         ts = tiles(ad)
         db('sh_t%s0' % tag, tile_bytes(ts[0], ad))
-        sil = port_tiles_check(ad, ts)
-        if sil is not None:
-            db('sh_t%ssil' % tag, b"".join(tile_bytes(ts[i], ad) for i in range(sil, sil + 12)))
+        port_tiles_check(ad, ts)
     L.append('%endmacro')
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, "rrtitle.inc")

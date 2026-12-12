@@ -2539,7 +2539,7 @@ sh_tile:
 ; its bytes a scanline (a plane's), [sh_trows] its scanlines: SI -> the tile,
 ; made in sh_qt out of the pilot store's RFA (TABLES, 21.8) - the base and
 ; its NEUTRAL frame's eyes and mouth, as rrtitle.port_compose (REGULUS-SPEC
-; 15.9.8); a Hercules' silhouette is SHL's own (sh_thsil). Keeps CX, DS
+; 15.9.8); a Hercules' silhouette is made out of SHL's glyphs. Keeps CX, DS
 sh_tport:
     push cx
     mov bx, sht_glo
@@ -2565,12 +2565,55 @@ sh_tport:
     add al, [bx + 3]                ; AL = the card, AH = the cell
     cmp al, RRPL_NCARD
     jb .cd
-    mov al, ah                      ; (the Hercules' silhouette: SHL's)
-    mov ah, SHT_HSILB
+    mov al, ah                      ; THE HERCULES' SILHOUETTE, a met card's
+    xor ah, ah                      ; 3 x 4 tiles of 16 x 13: SHL's glyphs
+    mov dl, 3                       ; SIL0.. (24 x 32), a pixel twice
+    div dl                          ; across, row y's (8 y) / 13, checkered
+    mov bl, ah                      ; (rrtitle.sil_tile). AL = the row,
+    xor bh, bh                      ; BX = the column's glyph x 8
+    mov cl, 3
+    shl bx, cl
+    mov ah, 13
     mul ah
-    add ax, sh_thsil
-    xchg si, ax
+    xchg dx, ax                     ; DL = the face's row
+    mov di, sh_qt
+    mov cx, 13 << 8 | 4             ; (CH the scanlines, CL a nibble's)
+.s:
+    mov al, 8
+    mul dl
+    mov dh, 13
+    div dh                          ; AL = the bitmap's row
+    xor ah, ah
+    mov si, ax
+    and al, 0F8h                    ; (its glyph row: three glyphs a row)
+    shl ax, 1
+    add si, ax
+    mov al, [sh_own + TG_SIL0 * 8 + bx + si]
+    mov dh, 0AAh                    ; the checker (x + y even lit)
+    test dl, 1
+    jz .e
+    mov dh, 55h
+.e:
+    mov ah, al
+    shr al, cl
+    call .d
+    mov al, ah
+    and al, 0Fh
+    call .d
+    inc dl
+    dec ch
+    jnz .s
+    mov si, sh_qt
     pop cx
+    ret
+.d:                                 ; a nibble twice across, checkered
+    push bx
+    mov bx, sh_dbl
+    xlat
+    pop bx
+    and al, dh
+    mov [di], al
+    inc di
     ret
 .cd:
     add al, RRPL_VANCE
@@ -2714,7 +2757,6 @@ sh_praw:
     pop cx
     stc
     ret
-SHT_HSILB   equ 26                  ; (a Hercules' NEW RUN tile: 2 x 13)
 sht_glo:    db SHT_LO_PC, SHT_LO_OYT, SHT_LO_NB, SHT_LO_NF, SHT_LO_OYN
 sht_ghe:    db SHT_HE_PC, SHT_HE_OYT, SHT_HE_NB, SHT_HE_NF, SHT_HE_OYN
 

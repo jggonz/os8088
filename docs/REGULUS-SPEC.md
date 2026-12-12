@@ -11278,6 +11278,10 @@ and every cell drawn is unchanged; `sh_line` now copies the line's buffer
 whole up to the attributes (the characters past the line's length, never
 compared). MEASURED: **SHL bss 13,008 -> 11,602, image 29,803 -> 29,812;
 need 42,811 -> 41,414; slot M1 42 -> 41 KB; the launch claim 430 -> 429 KB.**
+`sh_free`'s probe buffer (`sh_pbuf`, 128 bytes, 16-aligned) is the LAST
+page body since: only the title's 15th row has it, the title saves nothing,
+and the RESULT pages (which do) are held under 15 rows at assembly; bss
+11,602 -> 11,485.
 
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
@@ -11599,11 +11603,14 @@ SHL carried every portrait tile three times - CGA's, the Hercules' and mode
 cards, 6,100 bytes with their tables) - although each is a NEUTRAL frame of
 a face THE PILOT STORE (21.8) already holds in THIS adapter's format in
 TABLES. Now the image keeps each card's CROWN tile (`sh_tc0`, `sh_th0`,
-`sh_tp0`) and the Hercules' NEW RUN silhouette (`sh_thsil`, 12 tiles; on
-320 x 200 it is SHL's glyphs) and nothing else: `sh_tile` hands any other
+`sh_tp0`) and nothing else: `sh_tile` hands any other
 tile id to **`sh_tport`**, which makes the tile in `sh_qt` (32 bytes of bss)
 out of the pilot's RFA - the base, frame 0's eyes and mouth over it, mode
-0Dh's base read at its phase 4 as two nibbles a byte. The tile ids, the
+0Dh's base read at its phase 4 as two nibbles a byte; the Hercules' NEW
+RUN silhouette (12 tiles of 16 x 13; on 320 x 200 it is SHL's glyphs
+themselves) is made out of those glyphs, `SIL0`.., a pixel twice across
+(`sh_dbl`), row y the bitmap's (8 y) / 13, checkered (`rrtitle.sil_tile`,
+checked the same way). The tile ids, the
 pages and every pixel are unchanged: `rrtitle.py --emit` refuses the build
 unless `port_compose` (the guest's algorithm step for step) gives every
 portrait tile `tiles()` holds, byte for byte, on all three cards
@@ -11613,7 +11620,7 @@ portrait tile `tiles()` holds, byte for byte, on all three cards
 six portraits ~50-90 ms more when it opens; no frame path draws a tile.
 MEASURED (`make regulus`): **SHL image 35,534 -> 29,803, bss 12,963 ->
 13,008, need 48,497 -> 42,811; slot M1 48 -> 42 KB, the launch claim 436
--> 430 KB.**
+-> 430 KB**; the silhouette made too, image 29,610 -> 29,381.
 
 ### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 

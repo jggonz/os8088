@@ -4634,6 +4634,9 @@ sh_pg_res:                          ; a fight's RESULT
     SHROW L_RH,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rhint
     SHROW L_RM,  SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
+%if shrows >= SH_NLRES
+ %error "RESULT saves (F9): its rows must leave sh_pbuf's body alone"
+%endif
 sh_pg_rrun:                         ; a run's (18.22)
     SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
@@ -4642,6 +4645,9 @@ sh_pg_rrun:                         ; a run's (18.22)
     SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rrhint
     SHROW L_RSM, SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
+%if shrows >= SH_NLRES
+ %error "a run's RESULT saves (F10): its rows must leave sh_pbuf's body alone"
+%endif
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_esc:   db '|1-9| SLOT  |D| DELETE  |O| OPTIONS  |ESC| QUIT', 0 ; ('|': keys)
@@ -4876,7 +4882,6 @@ SV sh_ba, SH_BUFN                   ; a scanline's ink mask (the bars, the frame
 SV sh_bd, 2                         ; sh_bar: the dither's two phases
 
 %assign SB (SB + 15) & ~15
-SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
 %assign SH_SBUF_SB SB
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
@@ -4963,7 +4968,14 @@ SV sh_padb, SH_LMAX * 2             ; (15.8.6) a padded row's paper: spaces, the
 sh_la       equ sh_lc + SH_LMAX
 SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row: its
                                     ; head, then (15.8.7) its cells' BODY -
+%assign SB (SB + 15) & ~15
 SV sh_cbod, SH_NLRES * SHB_SIZE     ; a page's own; a FULL page's sh_ncbod
+sh_pbuf     equ sh_cbod + (SH_NLRES - 1) * SHB_SIZE ; a probe's read (sh_free,
+                                    ; 16-aligned for FILE_READ): the last
+                                    ; body, which only the title's 15th row
+                                    ; has - no page that can save does (the
+                                    ; RESULTs', checked there), and a page's
+                                    ; opening marks its rows not drawn
 SV sh_cb, 2                         ; ...the row's body (sh_pdraw, sh_line)
 SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT
 SV sh_nrun, 2                       ; (sh_ncnt says where: a host reads them)
