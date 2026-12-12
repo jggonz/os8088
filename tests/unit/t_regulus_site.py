@@ -108,6 +108,13 @@ def entry_pass(nav, gseed, ins, bad):
     # run-time records: three, on nodes 1, 2 and the home (kinds 8, 10, 3)
     for nd, kind in ((1, S.K_FUEL), (2, S.K_DEPOT), (g["home"], S.K_FIGHT)):
         S.add(run, nd, kind, 3, 0, (gseed * 977 + nd) & 0xFFFF)
+    # (24.4.5) MISSION SITES: two KNOWN, NAMED by their models (rrsite.msn_name),
+    # and one released while HERE held it (SPENT: the first entry FREES it)
+    import rrmsn
+    md = rrmsn.SITE_MODELS
+    for nd, mdl, st in ((3, md[gseed % 8], S.ST_KNOWN), (4, md[(gseed >> 3) % 8], S.ST_KNOWN),
+                        (5, md[(gseed >> 6) % 8], S.ST_SPENT)):
+        S.add(run, nd, S.K_MSN, 3, 0, (gseed * 331 + nd) & 0xFF00 | mdl, state=st)
     met = []
     for i in range(len(g["nodes"])):
         gen = S.gen_sites(run, i)
@@ -145,12 +152,13 @@ def entry_pass(nav, gseed, ins, bad):
     return met
 
 
-def remake(mod, seeds, bad):
+def remake(mod, seeds, bad, held=None):
     """in_resolve with HERE's sites shown (every generated one KNOWN, two
     run-time ones, the last shown SPENT) and three nodes pending: HERE's
     record back byte for byte -> the systems compared"""
     import random
     rnd, n = random.Random(22), 0
+    held = [0] if held is None else held
     for gs in seeds:
         g = G.galaxy(gs)
         mod.verb(K["RRV_SELFTEST"], gs, 1 << 8)
@@ -165,6 +173,21 @@ def remake(mod, seeds, bad):
         rec = bytearray(rec)
         if rec[3] > base[3]:
             rec[16 + 16 * (rec[3] - 1) + 9] |= S.SITEF_SPENT
+        # (24.4.5) a MISSION SITE released while HERE holds it (ms_sfree): its
+        # POI SPENT where the player may still be, its record HELD - back too
+        blk2 = bytearray(blk2)
+        sid = S.add(blk2, here, S.K_MSN, 2, 0, rnd.randrange(256) << 8 | 21)
+        if sid is not None and rec[3] < 16:
+            seed = struct.unpack_from("<H", blk2, G.run_at("run_sites") + S.GEN_BYTES
+                                      + (sid & 7) * S.RT_BYTES + 4)[0]
+            r2 = S.append(rec, S.K_MSN, sid, 2, seed)
+            if r2 is not None:
+                rec = bytearray(r2)
+                rec[16 + 16 * (rec[3] - 1) + 9] |= S.SITEF_SPENT
+                blk2[G.run_at("run_sites") + S.GEN_BYTES + (sid & 7) * S.RT_BYTES + 1] = \
+                    S.K_MSN | S.ST_SPENT << 6
+                held[0] += 1
+        blk2 = bytes(blk2)
         mod.poke(RUN, blk2)
         mod.poke(SYS, bytes(rec) + bytes(512 - len(rec)))
         pend = sorted(rnd.sample([i for i in range(len(g["nodes"])) if i != here], 3))
@@ -573,11 +596,12 @@ def rest(nav, img, V, seeds, shown, dn, t0):
     # INTEL'S REMAKE: HERE's sites across in_resolve
     nav2 = I.Mod("rrnav")
     nav2.verb(K["RRV_INIT"])
-    rbad = []
-    nr = remake(nav2, seeds, rbad)
-    check(not rbad and nr, "INTEL'S REMAKE: %d homes with their sites shown (one SPENT) come "
-          "back byte for byte from in_resolve (si_keep, si_back)" % nr,
-          "REGULUS-SPEC 22.9, 21.15.5: " + "; ".join(rbad))
+    rbad, held = [], [0]
+    nr = remake(nav2, seeds, rbad, held)
+    check(not rbad and nr and held[0], "INTEL'S REMAKE: %d homes with their sites shown (one "
+          "SPENT; %d a released MISSION SITE HELD, the owner's '+NPW[???') come back byte for "
+          "byte from in_resolve (si_keep, si_back)" % (nr, held[0]),
+          "REGULUS-SPEC 22.9, 21.15.5, 24.4.5: " + "; ".join(rbad))
     nl = I.labels(os88build.at("build/rrnav.lst"))
     tgt = nl["si_back"]
     j = next(i for i in range(nl["in_resolve"], nl["in_resolve"] + 400)
@@ -606,6 +630,18 @@ def rest(nav, img, V, seeds, shown, dn, t0):
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_site: red arm: %s" % rb[0])
+    # RED ARM (24.4.5): si_enter frees no HELD mission site - the block differs
+    at = img.find(bytes([0x3C, S.K_MSN | S.ST_SPENT << 6]))
+    if check(at > 0 and img.count(bytes([0x3C, S.K_MSN | S.ST_SPENT << 6])) == 1,
+             "si_enter's held-site test is in rrnav.bin once", "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[at + 1] = 0xFF
+        rn = T.Nav(bytes(red))
+        rn.call(K["RRV_INIT"])
+        rb = []
+        entry_pass(rn, seeds[0], [], rb)
+        check(rb, "RED ARM: si_enter keeps a HELD mission site, the block DIFFERS",
+              "the entry's free is not tested")
     print("t_regulus_site: %d galaxies, %d entries, %d discoveries in %.0f s"
           % (len(seeds), shown, dn, time.time() - t0))
     done("t_regulus_site")

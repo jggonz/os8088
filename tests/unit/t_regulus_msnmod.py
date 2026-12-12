@@ -519,7 +519,7 @@ def insystem(m, nav, seeds, rnd, red=False):
     construction - and NAV's ne_mhere then finds nothing to do. -> bad,
     named, POIs named"""
     from unicorn.x86_const import UC_X86_REG_BX
-    bad, n, np_ = [], 0, 0
+    bad, n, np_, ns = [], 0, 0, 0
     nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
     for lab in ("st_tv0", "st_tsid", "st_sfac", "st_svc", "st_tspk"):
         _addr(m, lab)
@@ -539,6 +539,8 @@ def insystem(m, nav, seeds, rnd, red=False):
                 m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
                 run.m[:] = M.new_block()
                 m.poke(MLOG, bytes(run.m))
+                run.sites[32:] = bytes(48)          # (24.4.5: a record for a SITE)
+                m.poke(SITES + 32, bytes(48))
                 poi, sfac, jumps = rnd.randrange(rec[3]), rnd.randrange(7), rnd.randrange(400)
                 m.poke(RUN + K["RRRN_NODE"], [nd])
                 m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
@@ -564,7 +566,7 @@ def insystem(m, nav, seeds, rnd, red=False):
                     bad.append("%04X node %d board %d (header %d to node %d) visited %04X: "
                                "{PLACE} %r, rrmsn %r" % (gs, nd, nn, b[nn - 1]["hdr"],
                                                          b[nn - 1]["tnode"], vis, said, c["place"]))
-                    return bad, n, np_
+                    return bad, n, np_, ns
                 if red or not run.cond(c, "canmsn", [0]):
                     continue
                 offered = c["place"]
@@ -580,14 +582,25 @@ def insystem(m, nav, seeds, rnd, red=False):
                 nav.poke(RUN + K["RRRN_NODE"], [nd])
                 nav.poke(SYS, rec)
                 nav.near("ne_mhere", ds_state=True)
-                if log != bytes(run.m) or said != c["place"] or said != offered \
+                k0 = M.entry(run.m, 0)          # (a MISSION SITE's {PLACE}: offered
+                site = k0["state"] & M.MLS_SITE     # the node, taken its ANCHOR -
+                if site:                            # 2026-12-12)
+                    ns += 1
+                    S = M.rrsite()
+                    sd = struct.unpack_from("<H", run.sites, S.GEN_BYTES + (k0["tpoi"] & 7)
+                                            * S.RT_BYTES + 4)[0]
+                    if said != M.poi_name(rec, S.anchor_of(rec, S.K_MSN, sd)):
+                        bad.append("%04X node %d: a MISSION SITE's {PLACE} %r, not its anchor"
+                                   % (gs, nd, said))
+                        return bad, n, np_, ns
+                if log != bytes(run.m) or said != c["place"] or (said != offered and not site) \
                         or nav.st(MLOG, len(nm)) != bytes(nm):
                     bad.append("%04X node %d mission 0: {PLACE} %r (offered %r, rrmsn %r), log "
                                "guest %s rrmsn %s, after ne_mhere %s" % (
                                    gs, nd, said, offered, c["place"], log[:20].hex(),
                                    bytes(run.m)[:20].hex(), nav.st(MLOG, 20).hex()))
-                    return bad, n, np_
-    return bad, n, np_
+                    return bad, n, np_, ns
+    return bad, n, np_, ns
 
 
 def gone(nav, seeds, rnd):
@@ -1070,10 +1083,11 @@ def main():
     check(not bad and n, "%d steps with every POI visited, and with none: NAV resolves each to "
           "rrmsn.resolve's POI (24.4.4's tiers) and ne_entry asked there answers it - no step "
           "strands" % n, "24.4.4: " + "; ".join(bad))
-    bad, n, npl = insystem(tlk, nav, seeds, random.Random(2499))
-    check(not bad and npl >= 20, "%d boards in real systems (%d named a POI): `board N` names an "
-          "in-system step's POI (ms_res, the accept's bits), `mission 0` writes it RESOLVED there "
-          "and names it again, ne_mhere then idle - Run.offer_place / entry_place" % (n, npl),
+    bad, n, npl, nsi = insystem(tlk, nav, seeds, random.Random(2499))
+    check(not bad and npl >= 20 and nsi >= 5, "%d boards in real systems (%d named a POI): `board "
+          "N` names an in-system step's POI (ms_res, the accept's bits), `mission 0` writes it "
+          "RESOLVED there and names it again, ne_mhere then idle - Run.offer_place / entry_place; "
+          "%d MISSION SITES taken name their ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
           "24.4.4, 24.9: " + "; ".join(bad))
     img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
     L0 = I.labels(os88build.at("build/rrstn.lst"))
@@ -1082,6 +1096,11 @@ def main():
     rb = insystem(red, nav, seeds[:1], random.Random(2499), red=True)[0]
     check(bool(rb), "RED ARM: st_tpl names the node always (the old {PLACE}), the boards differ",
           "24.9")
+    j = img0.index(bytes([0xB0, 0xFF, 0x75]), L0["st_tmpl"])   # mov al, 0FFh; jne st_tpl
+    red = mod("rrstn", patch=[("st_tmpl", j + 2 - L0["st_tmpl"], b"\xEB")])  # -> jmp: the node
+    rb = insystem(red, nav, seeds, random.Random(2499))[0]
+    check(bool(rb), "RED ARM: st_tmpl names a MISSION SITE's node (the owner's 'at ALRIS'), "
+          "the taken missions differ", "24.9, 24.11")
     bad, n = shortstep(nav, seeds)
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
@@ -1117,6 +1136,13 @@ def main():
     rb = chains(red, seeds[:2], random.Random(242), spend=True)[0]
     check(bool(rb), "RED ARM: ms_sfree spends nothing, HERE's record differs",
           "the release's spend is not tested - the row cannot fail")
+    j = img.index(bytes([0x26, 0xC6, 0x85]), j) + 5     # mov byte [es:MS_RT + 1 + di], (HELD)
+    S_ = M.rrsite()
+    check(img[j] == S_.K_MSN | S_.ST_SPENT << 6, "ms_sfree's HELD write found")
+    red = mod("rrstn", patch=[("ms_sfree", j - L["ms_sfree"], bytes([0]))])
+    rb = chains(red, seeds[:2], random.Random(242), spend=True)[0]
+    check(bool(rb), "RED ARM: ms_sfree frees a site HERE still holds (the owner's '+NPW[???'), "
+          "the site table differs", "24.4.5")
     j = img.index(bytes([0xE8]), L["ms_offer"])
     while struct.unpack("<h", img[j + 1:j + 3])[0] + j + 3 != L["ms_sfind"]:
         j = img.index(bytes([0xE8]), j + 1)                 # call ms_sfind; jc .x

@@ -972,11 +972,16 @@ choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
 
 The OFFER talk names the site's node with `{PLACE}`, which is set once the
 offer is accepted (*"OUR TANKER DIED NEAR {PLACE} WITH THREE FUEL
-CELLS."*).
+CELLS."*). A site in the giver's OWN system names the body it lies near
+instead (a planet or a belt: *"THE CAMERA IS NEAR {PLACE}."*), and on the
+map the site itself is named by what it is - BEACON, ROCK, WRECK, LANCER,
+CORVETTE or DERELICT, by its model. Either way a site is NEAR `{PLACE}`,
+never AT it.
 
 `rrmsn.check_mission` (run by `rrenc.py pack`, so by `make regulus`)
 refuses a SITE step with a model outside the list, a SITE step with no
-`places`, and a DOCK step marked SITE. `tests/regulusmsite.py` (the row
+`places`, a DOCK step marked SITE, and `AT {PLACE}` in a talk that places
+a SITE step (the offer for step 1, or a talk with its `mstep`). `tests/regulusmsite.py` (the row
 `regulus-mission-site`) shows the mark on the glass on CGA, Hercules and
 VGA, and its release at an ABANDON.
 

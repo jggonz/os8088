@@ -434,6 +434,11 @@ si_enter:
     mov al, [SI_I]
     call si_rta
     mov al, [bx + 1]
+    cmp al, SI_MSN | SI_SPENT << 6  ; (24.4.5) a MISSION SITE released while
+    jne .r1                     ; HERE held it (ms_sfree): FREED now
+    xor al, al
+    mov [bx + 1], al
+.r1:
     and al, 15
     jz .rn
     mov ah, [bx]
@@ -553,8 +558,21 @@ si_append:
     jnc .ok
     ret
 .ok:
-    mov bl, [SI_KIND]           ; THE NAME: the kind's, '2' when taken
-    xor bh, bh
+    mov bl, [SI_KIND]           ; THE NAME: the kind's, '2' when taken -
+    xor bh, bh                  ; (24.4.5) a MISSION SITE's by its model
+    cmp bl, SI_MSN              ; (the seed's low byte: si_mmdl's j, the
+    jne .nk                     ; row SI_MSN + j; none, SI_MSN + SI_MMN
+    mov al, [SI_SEED]           ; DERELICT - rrsite.msn_name)
+    xor bx, bx
+.mm:
+    cmp al, [es:si_mmdl + bx]
+    je .mf
+    inc bx
+    cmp bl, SI_MMN
+    jb .mm
+.mf:
+    add bl, SI_MSN
+.nk:
     dec bx
     shl bx, 1
     shl bx, 1

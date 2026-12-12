@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 169         ; the spine refuses a module built with another
+RR_ABI          equ 170         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -704,6 +704,11 @@ RR_ABI          equ 169         ; the spine refuses a module built with another
                                 ; RRSQ_LAND), RRFS_LOW, SCR's engine row 3
                                 ; (tr_xcon) and the surface market (a POI |
                                 ; 80h)
+                                ; 170: A RELEASED MISSION SITE HELD (24.4.5):
+                                ; ms_sfree leaves a run-time site record
+                                ; SK_MSN | SPENT << 6 while HERE's record has
+                                ; its POI, si_enter frees it; a MISSION
+                                ; SITE's POI named by its model (si_mmdl)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
