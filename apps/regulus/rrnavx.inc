@@ -71,6 +71,8 @@ NVX_OSMAKE  equ NVX_NL * NVX_ROW + 2 * NVX_SROW
 NVX_OSNAME  equ NVX_OP
 NVX_OHASH   equ NVX_OP + 4
 NVX_OMEND   equ NVX_OP + 8
+NVX_OSFREE  equ NVX_OP + 18
+NVX_OSFIND2 equ NVX_OP + 22
 
 %ifndef NVX_NOCTX               ; (SHL: six verbs - its one row, a state row, reads no link)
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
@@ -121,7 +123,11 @@ nvx_jtp:                        ; THE PEER ROWS (NVX_OP)
     call ms_end
     pop ds
     retf
-%if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 18
+    call ms_sfree
+    retf
+    call ms_sfind
+    retf
+%if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 26
  %error "rrnavx: the peer rows are not where NVX_OP says"
 %endif
 

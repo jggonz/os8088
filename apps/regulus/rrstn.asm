@@ -8721,7 +8721,8 @@ stx_jt:
     retf
 
 ; NAV'S ROWS FOR STN (size pass; rrnavx.inc): sr_find and sr_make (its state
-; rows), in_hash and ms_end (its peer rows) are NAV's, far-called - NAV is
+; rows), in_hash, ms_end, ms_sfree and ms_sfind (its peer rows) are NAV's,
+; far-called - NAV is
 ; RESIDENT whenever STN runs and LOADED in the one row that runs STN, the
 ; hold (rule 2: ms_end runs on NAV's DS, its strings and its context
 ; block's SCENE). DS = ours, ES = STATE; each keeps and gives back what
@@ -8739,6 +8740,14 @@ sr_make:
 in_hash:
     push ax
     mov ax, NVX_OHASH
+    jmp short st_nvx
+ms_sfree:
+    push ax
+    mov ax, NVX_OSFREE
+    jmp short st_nvx
+ms_sfind:
+    push ax
+    mov ax, NVX_OSFIND2
     jmp short st_nvx
 in_sent:                        ; (rrintel.inc's: SCR's, its row 4 - SCR
     push ax                     ; loaded in the hold too; a STATE row)

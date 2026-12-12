@@ -441,7 +441,7 @@ HELD2 = {
     # size pass, cross-module: STN far-calls NAV's ms_end through rrnavx.inc's
     # peer row - NAV LOADED in the hold, the one row STN runs in - MS_ENDNAV,
     # ms_end 132 and its two words 30 -> 960)
-    "rrmsnc.inc": 960,      # the missions' shared routines (24)
+    "rrmsnc.inc": 851,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
