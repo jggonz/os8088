@@ -1219,7 +1219,7 @@ st_vclear:
     mov es, [st_pg0]
     xor ax, ax
     cld
-    RR_SNDPOLL
+    call st_snd
 .r:
     push di
     mov cx, dx
@@ -3738,16 +3738,9 @@ st_fentry:
     call st_thprice
     mov [st_ffee], ax
     mov si, st_s_sellf
+    call st_dfee
     call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
-    call st_dcat
-    mov byte [st_eok], 1
-    mov byte [st_enw], 1
-    mov es, [rr_ctx + RRC_STATE]
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    call st_ecr
     add ax, [st_ffee]
     adc dx, 0
     cmp dx, STN_CRMAX >> 16
@@ -3770,10 +3763,7 @@ st_fentry:
     call .pay
     jnc .r1
     mov si, st_s_need
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp .tw
 .r1:
     call st_hempty
@@ -3790,10 +3780,7 @@ st_fentry:
     jmp .tw
 .r3:
     mov si, st_s_remf
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp .tl
 .up:
     mov al, [st_fcode]          ; an UPGRADE: its grade, its price
@@ -3823,18 +3810,12 @@ st_fentry:
     inc ax
     call st_dnum
     mov si, st_s_for
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp .tl
 .need:
     mov byte [st_db], 0
     mov si, st_s_need
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp .tw
 .fit:
     mov al, [st_frw + 1]         ; A FIT: the cell's thing
@@ -3908,10 +3889,7 @@ st_fentry:
     call .pay
     jnc .arm
     mov si, st_s_need
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp short .tw
 .arm:
     cmp byte [st_t2], 0         ; an old one with upgrades: a free ARMOURY
@@ -3933,21 +3911,10 @@ st_fentry:
     jmp short .tl
 .ff:
     mov si, st_s_fitfor
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
 .tl:
     call st_dcat                ; LIVE: NEW is the bank less the price
-    mov byte [st_eok], 1
-    mov byte [st_enw], 1
-    mov es, [rr_ctx + RRC_STATE]
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
-    sub ax, [st_ffee]
-    sbb dx, 0
-    mov [st_enew], ax
-    mov [st_enew + 2], dx
+    call st_efee
     jmp short .w
 .tw:
     call st_dcat
@@ -4834,27 +4801,13 @@ st_fuentry:
     call st_canpay
     jnc .r
     mov si, st_s_need
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp short .t
 .r:
     mov si, st_s_buyf
+    call st_dfee
     call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
-    call st_dcat
-    mov byte [st_eok], 1
-    mov byte [st_enw], 1
-    mov es, [rr_ctx + RRC_STATE]
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
-    sub ax, [st_ffee]
-    sbb dx, 0
-    mov [st_enew], ax
-    mov [st_enew + 2], dx
+    call st_efee
     jmp short .w
 .t:
     call st_dcat
@@ -5197,10 +5150,7 @@ st_mentry:
     call st_canpay
     jnc .r
     mov si, st_s_need
-    call st_dcat
-    mov ax, [st_ffee]
-    call st_dnumw
-    mov si, st_s_cr2
+    call st_dfee
     jmp .t
 .r:
     mov al, [st_fitem]
@@ -5262,15 +5212,10 @@ st_mentry:
     call st_dnum32
     mov si, st_s_cr2
     call st_dcat
-    mov byte [st_eok], 1
-    mov byte [st_enw], 1
-    mov es, [rr_ctx + RRC_STATE]
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    call st_ecr
     sub ax, [st_enew]
     sbb dx, [st_enew + 2]
-    mov [st_enew], ax
-    mov [st_enew + 2], dx
+    call st_eset
     jmp short .w
 .t:
     call st_dcat
@@ -6310,6 +6255,27 @@ st_dch:                         ; AL. Keeps every register but AL
 .x:
     pop bx
     ret
+st_ecr:                         ; an entry live with a NEW bank: DX:AX the bank, ES STATE
+    mov byte [st_eok], 1
+    mov byte [st_enw], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    ret
+st_efee:                        ; ...the new bank the fee less
+    call st_ecr
+    sub ax, [st_ffee]
+    sbb dx, 0
+st_eset:
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    ret
+st_dfee:                        ; SI's words, then the fee and SI = ' CR'
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    ret
 st_dnum:                        ; AL
     xor ah, ah
 st_dnumw:                       ; AX
@@ -7269,7 +7235,6 @@ st_oedge:
 .x:
     ret
 
-st_shp: dw st_p0, st_p1, st_p2, st_p3, st_p4, st_p5, st_p6, st_p7
 st_pab:                         ; SI = a label (8 cells), AX/DX two numbers
     push dx
     push ax
@@ -8040,7 +8005,7 @@ st_hset:
 ; and only the row's first column READ (st_hk: the gutter's pixels kept).
 ; The row's address stepped (a bank on, a line on), never worked out.
 st_hrow:
-    RR_SNDPOLL
+    call st_snd
     cmp word [st_gy0], 0
     je .a
     mov di, [st_rdi]
@@ -8590,7 +8555,7 @@ st_rcopy:
     sbb al, al                  ; AL nonzero: mode 0Dh
     cld
 .r:
-    RR_SNDPOLL
+    call st_snd
     push di
     mov si, di
     mov cx, dx
@@ -8647,7 +8612,6 @@ st_s_dmg:   db 'DMG', 0
 st_s_dash:  db ' - ', 0
 st_s_dbrk:  db 'BREACHED: REPAIR IT', 0
 st_s_dempty: db 'EMPTY', 0
-st_s_t:     db 'T', 0
 st_s_msn:   db 'MISSION', 0
 st_s_keep:  db 'KEEP', 0
 st_s_cr2:   db 'CR', 0
@@ -8769,7 +8733,6 @@ st_s_pplant: db 'PLANT   ', 0
 st_s_pdrv:  db 'DRIVE   ', 0
 st_s_pmass: db 'MASS    ', 0
 st_s_pflr:  db 'FLARES  ', 0
-st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define STN_WORDS               ; the station tables' SECOND part: STN's words
 %include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)

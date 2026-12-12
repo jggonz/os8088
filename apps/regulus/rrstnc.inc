@@ -527,7 +527,7 @@ st_tblt:
     mov ax, [st_th]
     mov [st_bh], ax
     inc word [st_rep + 4]
-    RR_SNDPOLL
+    call st_snd
     mov cl, 3
     mov ax, [st_nc]
     mov bx, [st_bx]
@@ -2036,6 +2036,11 @@ st_nsaid:
 .x:
     ret
 
+; st_snd - THE SOUND SERVICE POINT (RR_SNDPOLL, once for its five sites)
+st_snd:
+    RR_SNDPOLL
+    ret
+
 ; st_span - AX = view x, CX = its end (excluded), BX = view y, DX = rows: a
 ; span in role [st_role] (the hull's in its pattern)
 st_span:
@@ -2249,7 +2254,7 @@ st_blit:
     sub bx, ax                  ; BX = the banks after this row's in its line
     mov bp, [st_bh]
     cld
-    RR_SNDPOLL                  ; (once a put: a put is a few ms at most)
+    call st_snd                 ; (once a put: a put is a few ms at most)
     cmp word [st_bss], 0        ; A SOLID SOURCE (a fill, the hull's pattern):
     jne .al                     ; a value a row, st_bsol
     jmp st_bsol
