@@ -30887,7 +30887,26 @@ elsewhere simply is not appended again.
 the board); a mid-chain SITE step is placed as a plain ORDINAL (since
 2026-12-11; before, `MLS_SITE | MLS_ANY`) and resolved by 24.4.4's tiers
 to a POI of its classes - which is why a SITE step must still carry place
-classes. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
+classes. **HERE's record full** (2026-12-12, the owner's report: THE
+AUDIT TRAIL at STEP 3 OF 4 read *"GO TO TELIS ... HERE"*, with no `!` and
+no new site): a SITE step placed on HERE's node while HERE's record holds
+`rrnav.MAX_POI` (16) POIs gets NO site - its POI could never be appended
+(22.3's room for two sites was taken by a generated one and step 1's site,
+whose POI is HELD in HERE's record till the next entry), so the record
+would stand made, RESOLVED, with no POI to show: the log naming the system,
+no `!`, nothing to arrive at. It is placed as a plain ORDINAL instead and
+resolved at once by 24.4.4's tiers (STN's `ms_res`; NAV's own placement by
+`ne_mhere`), a real POI with its `!` (`ms_put`'s test, `rrmsn.Run.here_full`;
+`st_tbrd`'s offer the same, so `{PLACE}` and the log agree). The site table
+was never the starved resource: step 1's HELD record leaves seven, and a
+host reproduction of the chain puts step 3 on record 1 beside it. STN +23
+bytes, NAV +15 (the shared `ms_put`); no `RR_ABI` move. `t_regulus_msnmod`'s
+`audit` runs the chain in real systems with HERE's record as it is and
+filled to 16 (RED: the full test NOPped - a site no POI can show). **Not
+covered**: a site whose append fails for want of a PLACE (22.6, the record
+not full), and one made elsewhere whose node's record is full at the ENTRY -
+both still stand without a POI; NAV's `.show` / `si_enter` would have to
+turn such a step back into an ordinal. **Shipped**: m2's barge (AUDITOR'S BAGS step 1, a
 derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
 28), both `atonce`.
 

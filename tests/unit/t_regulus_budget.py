@@ -451,7 +451,7 @@ HELD2 = {
     # size pass, cross-module: STN far-calls NAV's ms_end through rrnavx.inc's
     # peer row - NAV LOADED in the hold, the one row STN runs in - MS_ENDNAV,
     # ms_end 132 and its two words 30 -> 960)
-    "rrmsnc.inc": 851,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851)
+    "rrmsnc.inc": 866,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851; ms_put's full-HERE test, 24.4.5: 866)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
@@ -537,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58388, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58411, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -633,7 +633,9 @@ STN_BYTES = (58388, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "offers nothing while it is RRRN_JUMPS + 1 - 58,263. WHERE EACH OFFER "
              "GOES (24.9.2, no ABI change): +125 image - st_ttok's {D1}..{D3} "
              "(the offer's step 1 node, in_name, in_hops from HERE, IN THIS "
-             "SYSTEM / n JUMPS) - 58,388")
+             "SYSTEM / n JUMPS) - 58,388. THE AUDIT TRAIL (24.4.5, no ABI "
+             "change): +23 image - ms_put and st_tbrd make no MISSION SITE on "
+             "a full HERE (an ordinal, resolved) - 58,411")
 
 
 def shl_map(src, rrgen):

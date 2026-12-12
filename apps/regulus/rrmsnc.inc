@@ -824,7 +824,12 @@ ms_put:
     mov ch, al
     test byte [ms_stp + MS_FLAGS], MF_SITE
     jz .d                       ; (2026-12-11: MF_ANY, and a SITE with no
-    call ms_snew                ; record free, are an ORDINAL like any other
+    cmp ah, [es:RRST_RUN + RRRN_NODE]   ; record free - or (2026-12-12, THE
+    jne .s                      ; AUDIT TRAIL) on HERE's node with HERE's
+    cmp byte [es:RRST_SYS + 3], MS_POIMAX   ; record full, no room for its
+    jae .d                      ; POI - are an ORDINAL like any other
+.s:
+    call ms_snew
     mov ah, [es:bx + ML_TNODE]  ; step, resolved by NAV to a real place, 24.4.4)
     jc .d
     mov [es:bx + ML_TPOI], al

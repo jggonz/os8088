@@ -966,6 +966,13 @@ class Run:
             return None
         return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis)
 
+    def here_full(self, tnode):
+        """(24.4.5, 2026-12-12: THE AUDIT TRAIL) a SITE step on HERE's node
+        whose record has no room for one more POI (rrnav.MAX_POI): no site
+        is made - its POI could never be appended - but a plain ORDINAL,
+        resolved by 24.4.4's tiers (STN's ms_put, st_tbrd)"""
+        return self.rec is not None and tnode == self.here and self.rec[3] >= _N().MAX_POI
+
     def place_of(self, tnode, tpoi, state):
         """(24.9, 24.11) {PLACE}: a step on HERE's node RESOLVED to one of
         HERE's POIs (not a DOCK's 0FFh) names the POI - a MISSION SITE's
@@ -1000,7 +1007,7 @@ class Run:
         st = self.step(o['hdr'], 1)
         if st['kind'] == MS_DOCK:
             p = gpoi if (st['where'] >> 5) == W_GIVER and st['where'] & 1 else 0xFF
-        elif st['mflags'] & MF_SITE:
+        elif st['mflags'] & MF_SITE and not self.here_full(o['tnode']):
             p = None
             if self.rec is not None and o['tnode'] == self.here:
                 k = free_slot(self.m)
@@ -1017,8 +1024,9 @@ class Run:
         h = self.header(self.m[b + ML_HDR])
         state = s
         tpoi = ordinal
-        if st['mflags'] & MF_SITE:          # (24.4.5) A MISSION SITE: a run-time
-            r = self.site_make(k, s, st, tnode)     # site record, the place;
+        if st['mflags'] & MF_SITE and not self.here_full(tnode):
+            r = self.site_make(k, s, st, tnode)     # (24.4.5) A MISSION SITE: a run-time
+            #                                         site record, the place;
             if r is not None:               # none free: the ordinal, as any step
                 state |= MLS_SITE | MLS_RES
                 tpoi = r
@@ -1451,6 +1459,7 @@ def emit(out_dir):
          'MS_BACKP     equ %d' % BACK_P, 'MS_BACKM     equ %d' % BACK_MULT,
          'MS_MOVEMAX   equ %d' % MOVE_MAX,
          'MS_BACKMAX   equ %d' % BACK_MAX,
+         'MS_POIMAX    equ %d' % _N().MAX_POI,
          'MS_PAYR      equ %d' % PAY_R,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,

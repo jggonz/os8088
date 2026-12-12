@@ -603,6 +603,80 @@ def farm(m, seeds, rnd):
     return bad, n, again
 
 
+def audit(m, nav, seeds):
+    """(24.4.5; the owner's report 2026-12-12: THE AUDIT TRAIL at STEP 3 OF
+    4 read "GO TO TELIS ... HERE", no `!`, no new site) an IN-SYSTEM chain
+    SITE -> MEETS -> SITE -> DOCK taken at HERE's node, step 1's site
+    appended to HERE's record (as NAV's .show does) - then steps 2 and 3 put
+    by STN's ms_adv, against the model: step 1's site HELD (HERE has its
+    POI), step 3 a NEW site on a free record; and with HERE's record FULL
+    (16 POIs: a generated BEACON and the held one fill the room 22.3 keeps)
+    step 3 no site - its POI could never be appended - but a plain ordinal
+    RESOLVED to a real POI (the `!`). -> bad, normal cases, full cases"""
+    import rrsite as SI
+    bad, n, nf = [], 0, 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        setup(nav, gs)
+        pis = [pi for pi in run.headers() if run.pool[pi].get("name") == "THE AUDIT TRAIL"]
+        if not pis:
+            continue
+        pi = pis[0]
+        m.near("ms_ram")
+        for nd in range(len(g["nodes"])):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec0 = bytearray(nav.st(SYS, 512))
+            for full in (False, True):
+                rec = bytearray(rec0)
+                run.rec, run.here, run.vis = rec, nd, 0
+                m.poke(SYS, bytes(rec))
+                m.poke(RUN + K["RRRN_NODE"], [nd])
+                m.poke(VMAP_ + 2 * nd, bytes(2))
+                run.m[:] = M.new_block()
+                m.poke(MLOG, bytes(run.m))
+                run.sites[32:] = bytes(48)
+                m.poke(SITES + 32, bytes(48))
+                o = run.offer(pi, nd, 0, 1234, g["nodes"][nd]["tier"])
+                if o is None or o["tnode"] != nd:
+                    break
+                offer(m, run, gs, pi, nd, 1234)
+                k = M.free_slot(run.m)
+                run.accept(o, nd, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                e = M.entry(run.m, k)
+                r = e["tpoi"] & 7
+                a = SI.GEN_BYTES + r * SI.RT_BYTES
+                _n, _ks, fac, _p, seed = struct.unpack_from("<BBBBH", run.sites, a)
+                rec = bytearray(SI.append(bytes(rec), SI.K_MSN, SI.SITE_RUNTIME | r, fac, seed))
+                if full:                # (the room filled: POI 1 again to 16)
+                    while rec[3] < 16:
+                        o_ = 16 + 16 * rec[3]
+                        rec[o_:o_ + 16] = rec[32:48]
+                        rec[3] += 1
+                run.rec = rec
+                m.poke(SYS, bytes(rec))
+                for st in (2, 3):
+                    run.advance(k, st)
+                    m.mu.reg_write(UC_X86_REG_CX, st)
+                    m.near("ms_adv", ax=k)
+                got, want = m.st(MLOG + k * M.ML_SIZE, M.ML_SIZE), bytes(run.m[k * M.ML_SIZE:(k + 1) * M.ML_SIZE])
+                sg, sw = m.st(SITES, SITES_N), bytes(run.sites)
+                e3 = M.entry(run.m, k)
+                ok = (e3["state"] & M.MLS_RES and bool(e3["state"] & M.MLS_SITE) != full
+                      and (not full or e3["tpoi"] < rec[3]))
+                if got != want or sg != sw or not ok:
+                    bad.append("%04X node %d full %d: step 3 guest %s rrmsn %s, sites guest %s "
+                               "rrmsn %s" % (gs, nd, full, got.hex(), want.hex(), sg[32:].hex(),
+                                             sw[32:].hex()))
+                    return bad, n, nf
+                n += not full
+                nf += full
+            if n >= 6:
+                break
+    return bad, n, nf
+
+
 def insystem(m, nav, seeds, rnd, red=False):
     """(24.4.4, 24.9, 24.11; the owner, 2026-12-11: "instead of 'it's near
     <system>' can it say 'it's near <poi>'?") IN-SYSTEM {PLACE}: real systems
@@ -1196,6 +1270,18 @@ def main():
           "RESOLVED there and names it again, ne_mhere then idle - Run.offer_place / entry_place; "
           "%d MISSION SITES offered and taken name the same ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
           "24.4.4, 24.9: " + "; ".join(bad))
+    bad, n, nf = audit(tlk, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])
+    check(not bad and n and nf, "THE AUDIT TRAIL in-system (24.4.5): %d chains whose step 3 "
+          "is a NEW site beside step 1's HELD one, %d with HERE's record full whose step 3 is "
+          "a resolved ordinal, not a site no POI can show - STN's ms_put as the model"
+          % (n, nf), "24.4.5: " + "; ".join(bad))
+    Lp = I.labels(os88build.at("build/rrstn.lst"))
+    ip = open(os88build.at("build/rrstn.bin"), "rb").read()
+    j = ip.index(bytes([0x26, 0x80, 0x3E]) + struct.pack("<H", SYS + 3) + bytes([M._N().MAX_POI]),
+                 Lp["ms_put"])
+    red = mod("rrstn", patch=[("ms_put", j + 6 - Lp["ms_put"], b"\x90\x90")])
+    check(bool(audit(red, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])[0]), "RED ARM: ms_put makes "
+          "a site on a full HERE (the owner's GO TO TELIS: no POI, no `!`)", "24.4.5")
     bad, n, again = farm(tlk, seeds, random.Random(2512))
     check(not bad and n >= 10 and again, "%d board missions taken and DONE at once: the board "
           "then offers nothing at that station or another of the system till a lane is crossed "

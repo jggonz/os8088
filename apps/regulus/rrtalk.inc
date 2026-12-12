@@ -3148,6 +3148,8 @@ st_tbrd:
 .b1:
     test byte [ms_stp + MS_FLAGS], MF_SITE
     jz .b3                      ; (2026-12-12, the owner: "find the spot
+    cmp byte [es:RRST_SYS + 3], MS_POIMAX   ; (HERE's record full: no site,
+    jae .b3                     ; an ordinal - ms_put)
     call ms_free                ; ahead of time") a SITE: the seed ms_snew
     or al, 1 << 3               ; WILL write - the node, step 1, the slot
     xor ah, MS_SSALT >> 8       ; the accept takes (ms_free's AL, 6 when
