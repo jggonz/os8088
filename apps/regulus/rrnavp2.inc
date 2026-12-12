@@ -1165,10 +1165,9 @@ nv_ksys:
     or ah, ah
     jz .m1
     push ax
-    call nv_grun                ; (no run, no galaxy: NO GALAXY CHART)
-    pop ax
-    mov al, NVRF_NOCHART
-    jc nv_refuse2
+    call nv_grun                ; (no run, no galaxy: SILENCE - 17.6.1, NO
+    pop ax                      ; GALAXY CHART retired)
+    jc .x
 .m1:
     mov [nv_gal], ah
     mov byte [nv_lback], 0FFh   ; (the log's Esc: back to flight)
@@ -1492,10 +1491,8 @@ nv_kpanel:
     jmp nv_mreq
 .o2:
     cmp al, RRT_O_PAY
-    jne nv_vclose
-    mov al, NVRF_NOCRED         ; (not built: a note when the flight is back)
-    call nv_refuse2
-.x:
+    jne nv_vclose               ; (PAY: not built - SILENCE, 17.6.1; NO
+.x:                             ; CREDITS YET retired)
     ret
 
 ; nv_vclose - the viewfinder down: SYSTEM again - with no mode set (the

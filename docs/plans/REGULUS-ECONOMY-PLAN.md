@@ -159,7 +159,9 @@ after the last wave, then `test-full` once.
       moved: a DOCK, a TALK, a POI reached the first time). No sale on
       credit. NOT BUILT: the arrival NOTE `BUY FUEL HERE: TANK LOW` (23
       cells, past `RF_TEXT_MAX` 19 - the owner's words to shorten); (A+)
-      lands with C1's price engine if the owner keeps it.
+      lands with C1's price engine if the owner keeps it. **DROPPED
+      2026-12-12** (REGULUS-SPEC 17.6.1: the owner did not take its
+      meaning).
 - [x] The gate page's `IT TAKES c JUMP FUEL OF YOUR n.`; the map's top
       line `JUMP FUEL n`; the WAY line's cheapest-fuel route (SHORT OF FUEL
       on its first lane: built here, not in B2).
@@ -200,7 +202,9 @@ after the last wave, then `test-full` once.
       `nv_kwork`; the units in EVT_SALVAGE's byte, no `RRSL_SKIM`) and the
       scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm, the
       note `FUEL SKIMMED` (RF_TEXT is full at 32: a note of its own or a
-      retired code); `RR_SIMVER` +1, `RR_ABI` +1.
+      retired code); `RR_SIMVER` +1, `RR_ABI` +1. (The note: `FUEL SKIMMED` since `RR_ABI` 173,
+      `RF_SKIM` 6, a retired code's slot, with a tone - REGULUS-SPEC
+      17.6.1.)
 - [ ] The checks on the guest: `skim_take` equals the tick; a giant runs
       dry; `jfuel` never moves.
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
