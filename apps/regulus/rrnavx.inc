@@ -114,17 +114,21 @@ NVX_NS      equ ($ - nvx_jts) / NVX_SROW
 %endif
 
 nvx_jtp:                        ; THE PEER ROWS (NVX_OP)
-    call nvx_sname
-    retf
+    call nvx_sname                  ; +0 (each row a label: reached by the
+    retf                            ; caller's computed address)
+.hash:
     call in_hash
     retf
+.end:
     push ds
     mov ds, [NVX_CTX + RRC_LNAV + 4]
     call ms_end
     pop ds
     retf
+.sfree:
     call ms_sfree
     retf
+.sfind:
     call ms_sfind
     retf
 %if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 26
