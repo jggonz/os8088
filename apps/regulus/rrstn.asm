@@ -3140,10 +3140,7 @@ st_slname:
     ja .u
     call st_mfit
     jc .none
-    mov bl, RRW_ROWSZ
-    mul bl
-    mov si, ax
-    add si, rrw_row + RRWR_NAME
+    call st_wnm
     jmp short .n10
 .u:
     cmp al, SL_UT2
@@ -3152,10 +3149,7 @@ st_slname:
     call st_ufit
     or al, al
     jz .none
-    mov bl, RRU_ROWSZ
-    mul bl
-    mov si, ax
-    add si, rru_row + RRUR_NAME
+    call st_unm
 .n10:
     mov cx, 10
     jmp st_dcatn
@@ -3238,6 +3232,26 @@ st_slrow:
 .x:
     ret
 
+; st_wnm, st_unm - AL = a weapon, a utility -> SI = the stn_items row whose
+; NAME (10 bytes, at 0) and LABEL (3, at 10) it shows (rrship.arms_item);
+; .r: SI = its arms row already. Clobbers AX BX
+st_wnm:
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row
+.r:
+    mov bl, [si + RRWR_ITEM]
+    jmp st_item
+st_unm:
+    mov bl, RRU_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rru_row
+.r:
+    mov bl, [si + RRUR_ITEM]
+    jmp st_item
+
 ; st_mkind - AL = a mount -> AL = its weapon's ENGINE kind (WK_*; 0 none)
 st_mkind:
     call st_mfit
@@ -3262,15 +3276,11 @@ st_mword:
     call st_mfit
     jc .none
     mov [st_t1], ah             ; (the rack's full: 0 none)
-    mov bl, RRW_ROWSZ
-    mul bl
-    mov si, ax
-    add si, rrw_row
+    call st_wnm                 ; (its item's NAME, LABEL)
     push si
     call st_ishrc
     pop si
     jne .lo
-    add si, RRWR_NAME
     mov cx, 10
     call st_dcatn
     cmp byte [st_t1], 0
@@ -3288,7 +3298,7 @@ st_mword:
     mov byte [st_db + bx], 0
     jmp short .v
 .lo:
-    add si, RRWR_LABEL
+    add si, 10
     mov cx, 3
     call st_dcatn
     cmp byte [st_t1], 0
@@ -4366,7 +4376,7 @@ st_pane:
     mov si, ax
     add si, rrw_row
     push si
-    add si, RRWR_NAME
+    call st_wnm.r
     mov cx, 10
     call st_dcatn
     call st_lput
@@ -4444,7 +4454,7 @@ st_pane:
     mov si, ax
     add si, rru_row
     push si
-    add si, RRUR_NAME
+    call st_unm.r
     mov cx, 10
     call st_dcatn
     call st_lput

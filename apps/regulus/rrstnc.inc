@@ -884,27 +884,18 @@ st_srec:
     call st_lcg
     mov ax, [st_sd]
     mov [st_sseed], ax
-    xor bl, bl                  ; THE SERVICES, a draw each: offered under
-    call st_lcg                 ; its odds, else its bit
-    cmp al, STN_NODREP
+    xor bx, bx                  ; THE SERVICES, a draw each: offered under
+    mov si, st_odds             ; its odds, else its bit
+.sv:
+    call st_lcg
+    cmp al, [si]
     jb .s1
-    or bl, RRSS_REPAIR
+    or bl, [si + 1]
 .s1:
-    call st_lcg
-    cmp al, STN_NODARM
-    jb .s2
-    or bl, RRSS_REARM
-.s2:
-    call st_lcg
-    cmp al, STN_NODOUT
-    jb .s3
-    or bl, RRSS_OUTFIT
-.s3:
-    call st_lcg
-    cmp al, STN_NODMKT
-    jb .s4
-    or bl, RRSS_MARKET
-.s4:
+    inc si
+    inc si
+    cmp si, st_odds + 8
+    jb .sv
     call st_lcg                 ; JUMP FUEL (GENVER 10, 27.5): a FUEL NODE's
     mov bh, 1                   ; (the record's byte 15 not 0) first station
     mov ah, [es:RRST_SYS + 15]  ; always, its others under byte 15; none off
@@ -972,23 +963,19 @@ st_srec:
     jz .m
     mov byte [st_stkn], 0
 .m:
-    cmp byte [st_tnk], 0        ; (F2) THE TANKER: REFUEL and SELL alone, no
-    je .m1                      ; stock, no jump fuel, no yard
+    mov ah, STN_NNTKSVC         ; (F2) THE TANKER: REFUEL and SELL alone, no
+    cmp byte [st_tnk], 0        ; stock, no jump fuel, no yard
+    jne .m1
+    mov ah, RRSS_REPAIR | RRSS_REARM | RRSS_REFUEL | RRSS_JFUEL | RRSS_OUTFIT
+    cmp byte [st_surf], 0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
+    je .m2                      ; no stock but the trade goods, no fuel, no
+.m1:                            ; yard
     xor al, al
     mov [st_stkn], al
     mov [st_jamt], al
     mov [st_jrem], al
     mov [st_yard], al
-    mov byte [st_rsvc], STN_NNTKSVC
-.m1:
-    cmp byte [st_surf], 0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
-    je .m2                      ; no stock but the trade goods, no fuel, no
-    xor al, al                  ; yard
-    mov [st_stkn], al
-    mov [st_jamt], al
-    mov [st_jrem], al
-    mov [st_yard], al
-    mov byte [st_rsvc], RRSS_REPAIR | RRSS_REARM | RRSS_REFUEL | RRSS_JFUEL | RRSS_OUTFIT
+    mov [st_rsvc], ah
 .m2:
     mov al, [st_rsvc]
     or [st_lsvc], al
@@ -1052,6 +1039,8 @@ st_poi:
 
 ; st_lcg - the LCG (rrnav.lcg) on [st_sd] -> AL = the draw, its high byte.
 ; Clobbers AX DX
+st_odds:    db STN_NODREP, RRSS_REPAIR, STN_NODARM, RRSS_REARM ; (st_srec's draws)
+            db STN_NODOUT, RRSS_OUTFIT, STN_NODMKT, RRSS_MARKET
 st_lcg:
     mov ax, [st_sd]
     mov dx, 25173

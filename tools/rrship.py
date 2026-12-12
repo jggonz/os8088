@@ -5997,13 +5997,29 @@ def fit_mask(i, ok):
     return sum(1 << (k * 2 + n) for k in range(CLASS_N) for n in (0, 1) if i and ok(k, n, i))
 
 
+# (the size pass, 2026-12) a row's LABEL and NAME are its ITEM's: the byte
+# `item` is the stn_items row that carries them (a weapon's own, an AUTO
+# weapon's its utility's) - 13 bytes a row once, not twice
 ARMS_W = [('kind', 'B'), ('form', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('racks', 'B'), ('mass', 'B'), ('rnd', 'B'), ('value', 'H'), ('label', '3s'),
-          ('name', '10s')]
+          ('racks', 'B'), ('mass', 'B'), ('rnd', 'B'), ('value', 'H'), ('item', 'B')]
 ARMS_W_FMT = '<' + ''.join(f for _, f in ARMS_W)
 ARMS_U = [('mode', 'B'), ('tick', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('weapon', 'B'), ('mass', 'B'), ('value', 'H'), ('label', '3s'), ('name', '10s')]
+          ('weapon', 'B'), ('mass', 'B'), ('value', 'H'), ('item', 'B')]
 ARMS_U_FMT = '<' + ''.join(f for _, f in ARMS_U)
+
+
+def arms_item(kind, i):
+    """The stn_items row whose name and label a WEAPONS (kind ITF_WEAPON)
+    or UTILITIES (ITF_UTIL) row shows: its own item, else (an AUTO weapon,
+    which no shop sells) the utility that fires it - held to the row's
+    own name and label."""
+    r = (WEAPONS if kind == ITF_WEAPON else UTILITIES)[i]
+    js = [j for j in range(1, ITEM_N) if ITEMS[j]['flags'] & kind and ITEMS[j].get('part') == i]
+    if not js and kind == ITF_WEAPON:
+        js = [arms_item(ITF_UTIL, k) for k, u in enumerate(UTILITIES) if u and u['weapon'] == i]
+    j = js[0]
+    assert ITEMS[j]['name'] == r['name'] and ITEMS[j]['label'] == r['label'], (r['name'], j)
+    return j
 
 
 def arms_bytes():
@@ -6023,13 +6039,13 @@ def arms_bytes():
         r = WEAPONS[i]
         wr += (bytes(struct.calcsize(ARMS_W_FMT)) if r is None else struct.pack(
             ARMS_W_FMT, r['rec']['kind'], r['form'], r['size'], r['flags'], r['tier'], r['racks'],
-            r['mass'], r['rnd'], r['value'], r['label'].encode(), r['name'].encode().ljust(10, b'\0')))
+            r['mass'], r['rnd'], r['value'], arms_item(ITF_WEAPON, i)))
     ur = bytearray()
     for i in range(U_N):
         u = UTILITIES[i]
         ur += (bytes(struct.calcsize(ARMS_U_FMT)) if u is None else struct.pack(
             ARMS_U_FMT, u['mode'], u['tick'], u['size'], u['flags'], u['tier'], u['weapon'],
-            u['mass'], u['value'], u['label'].encode(), u['name'].encode().ljust(10, b'\0')))
+            u['mass'], u['value'], arms_item(ITF_UTIL, i)))
     cf = bytearray()
     for c in CLASSES:
         for f in c['fit']:
