@@ -34793,6 +34793,16 @@ GOODS for {1}, sells the `learn back near 2` tip for 60) - `rrenc.C2_RECS`;
 SCALLYWAGS RE-HAIL's `WHO BUYS QUIET?` (HAILS is full; the smuggler carries
 the tip) and the smuggling missions.
 
+**THE LAND OFFER and an encounter** (28.12.5 amended): NAV offers LAND at a
+settled planet only while no encounter has the place - `NE_STATE` not
+`NES_NONE` with `NE_POI` HERE (armed for it, its talk pending, its ship
+holding), not only `NES_SHIP` - so the encounter takes the place first and
+the offer comes back once it resolves (`rrnav.offer_text`'s `holding`).
+`regulus-enc-fifty`'s seed model (tests/regulusseed.py, regulusenc's
+premise) now asks `rrship.place_verb_sys` for each home POI: a SETTLED planet
+or a GAS GIANT rolls at SOMETHING TO DO's odds (28.12.7), so a forced record
+is placed only where the guest's roll can hit.
+
 **Not built**: the swap talk's room counting the cells its own `take`/`need`
 frees (20.13.1's known gap; skipped - goods stack, so it rarely bites).
 

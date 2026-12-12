@@ -96,8 +96,16 @@ class Seed(object):
     @property
     def rec(self):
         if self._rec is None:
-            self._rec = bytes(G.new_run(self.gs)[2])
+            nr = G.new_run(self.gs)
+            self._run, self._rec = bytes(nr[1]), bytes(nr[2])
         return self._rec
+
+    def verb(self, i):
+        """(28.12.7) the home POI i's verb - a SETTLED planet or a GAS GIANT is
+        SOMETHING TO DO, the arrival roll at a station's odds (rrship.
+        place_verb_sys off the RUN block and the record, as NAV reads them)"""
+        rec = self.rec
+        return R.place_verb_sys(self._run, rec, i)
 
     @property
     def pois(self):
@@ -159,7 +167,7 @@ class Seed(object):
     def entry(self, i, pool, vis=0):
         """rrenc.poi_entry at the home system's POI i -> the pool index, or None"""
         return E.poi_entry(self.gs, self.home, i, self.pois[i], self.rec[14], self.rec[13],
-                           pool, vis, False, pois=self.pois)
+                           pool, vis, False, pois=self.pois, verb=self.verb(i))
 
     def entries(self, pool, vis=0):
         """{POI: talk} of every place of the home system with an entry"""
