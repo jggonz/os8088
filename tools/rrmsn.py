@@ -981,13 +981,23 @@ class Run:
     def offer_place(self, o, gpoi):
         """{PLACE} of an offer not yet taken (`board N`, STN's st_tbrd): its
         step 1 placed as acceptance will place it - a DOCK the giver's station
-        (`giver dock`, gpoi) or none, a SITE none (its record is not made yet),
-        any other resolved now"""
+        (`giver dock`, gpoi) or none; a SITE (2026-12-12, the owner: "we'd
+        just find the spot ahead of time") the ANCHOR the site WILL get: its
+        seed is msite_seed's over the node, step 1 and the slot the accept
+        will take (the lowest free; 6 when the log is full, as ms_free leaves
+        AL - canmsn greys that offer), and the anchor a function of HERE's
+        bodies and that seed alone (rrsite.anchor_of), never of the record's
+        index; any other resolved now"""
         st = self.step(o['hdr'], 1)
         if st['kind'] == MS_DOCK:
             p = gpoi if (st['where'] >> 5) == W_GIVER and st['where'] & 1 else 0xFF
         elif st['mflags'] & MF_SITE:
             p = None
+            if self.rec is not None and o['tnode'] == self.here:
+                k = free_slot(self.m)
+                S = rrsite()
+                p = S.anchor_of(self.rec, S.K_MSN, msite_seed(
+                    self.gseed, o['tnode'], 1, PLAYER_N if k is None else k, st['model']))
         else:
             p = self.here_poi(o['tnode'], o['ord'], st)
         return self.place_of(o['tnode'], 0xFF if p is None else p, MLS_RES)

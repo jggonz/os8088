@@ -30968,7 +30968,7 @@ that POI's name out of HERE's record (17.2's names: 8 cells, as a node's,
 so no text's wrap or `--check`'s width moves). STN's `st_tpl`
 (`rrmsn.Run.place_of`) is the rule for `board N` (step 1 as the accept
 will place it: 24.4.4's `ms_res`, a `giver dock` the giver's station, a
-SITE none - `Run.offer_place`), `mission N`, `mstep S` and a step's own
+SITE the anchor its site will get - `Run.offer_place`), `mission N`, `mstep S` and a step's own
 talk (the entry's: `st_tmpl`, `Run.entry_place`). The offer and the log
 cannot disagree: STN's placement RESOLVES a step on HERE's node at once
 (24.4.4) with the same bits the offer was named with, so the board's
@@ -30986,11 +30986,22 @@ bodies and the seed. So a site's talk says NEAR `{PLACE}`, never AT
 (`rrmsn.check_mission`'s `_site_near` refuses `AT {PLACE}` in a talk that
 places a SITE step - the offer for step 1, a talk with its `mstep S`),
 the map shows the site's own name (`BEACON`, 24.4.5) beside that body,
-and the log names the site. On the board (`board N`, before the accept) a
-SITE step 1 still names its node: no record exists to take a seed from.
+and the log names the site. **On the board too** (`board N`, before the
+accept; the owner, 2026-12-12: *"fixable, we'd just find the spot ahead of
+time"*): no record exists yet, but nothing the anchor needs waits for one -
+the seed is `msite_seed`'s over the node, step 1 and the SLOT the accept
+will take (the lowest free of 0-5, `ms_free`; 6 when the log is full, which
+`canmsn` greys), `MS_MODEL` its low byte, and the anchor is a function of
+HERE's bodies and that seed alone, never of WHICH run-time record the site
+takes. So `st_tbrd` computes the seed `ms_snew` will write and asks
+`ms_sanc` for its anchor (`rrmsn.Run.offer_place`), and the offer names
+the same body the accepted mission then does: STN +23 bytes (49,531 ->
+49,554), no layout, record or `RR_ABI` move.
 `t_regulus_msnmod`'s `insystem` holds STN to the model over real systems
-and random bits (red: `st_tpl` doctored to name the node; `st_tmpl`'s SITE
-arm doctored to name it).
+and random bits, and a SITE's offered `{PLACE}` to its taken one (red:
+`st_tpl` doctored to name the node; `st_tmpl`'s SITE arm doctored to name
+it; `st_tbrd`'s `call ms_sanc` doctored to none - the board names the node
+again and the offer and the log differ).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 

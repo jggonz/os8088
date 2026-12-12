@@ -3080,9 +3080,9 @@ st_tbrd:
     mov al, [si]                ; {PLACE} (the owner, 2026-12-11): step 1 as
     inc ax                      ; the accept will place it - a DOCK the
     mov di, ms_stp              ; giver's station (`giver dock`) or none, a
-    call ms_load                ; SITE none (no record yet), any other on
-    mov ah, [si + 5]            ; HERE's node RESOLVED NOW (ms_res: these
-    mov al, 0FFh                ; bits are the accept's) - its POI's name
+    call ms_load                ; SITE its ANCHOR, any other on HERE's
+    mov ah, [si + 5]            ; node RESOLVED NOW (ms_res: these bits are
+    mov al, 0FFh                ; the accept's) - its POI's name
     cmp byte [ms_stp + MS_KIND], MS_DOCK    ; (rrmsn.Run.offer_place)
     jne .b1
     cmp byte [ms_stp + MS_WHERE], MW_GIVER << 5 | 1
@@ -3091,7 +3091,16 @@ st_tbrd:
     jmp short .b2
 .b1:
     test byte [ms_stp + MS_FLAGS], MF_SITE
-    jnz .b2
+    jz .b3                      ; (2026-12-12, the owner: "find the spot
+    call ms_free                ; ahead of time") a SITE: the seed ms_snew
+    or al, 1 << 3               ; WILL write - the node, step 1, the slot
+    xor ah, MS_SSALT >> 8       ; the accept takes (ms_free's AL, 6 when
+    call in_hash                ; full: canmsn greys it), MS_MODEL low -
+    mov al, [ms_stp + MS_MODEL] ; and its anchor, a function of HERE's
+    xchg ax, dx                 ; bodies and that seed alone (ms_sanc)
+    call ms_sanc
+    jmp short .b2
+.b3:
     mov cl, [si + 7]            ; (the ordinal)
     call ms_res
     jnc .b2

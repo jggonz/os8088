@@ -582,8 +582,8 @@ def insystem(m, nav, seeds, rnd, red=False):
                 nav.poke(RUN + K["RRRN_NODE"], [nd])
                 nav.poke(SYS, rec)
                 nav.near("ne_mhere", ds_state=True)
-                k0 = M.entry(run.m, 0)          # (a MISSION SITE's {PLACE}: offered
-                site = k0["state"] & M.MLS_SITE     # the node, taken its ANCHOR -
+                k0 = M.entry(run.m, 0)          # (a MISSION SITE's {PLACE}: its
+                site = k0["state"] & M.MLS_SITE     # ANCHOR, offered and taken alike -
                 if site:                            # 2026-12-12)
                     ns += 1
                     S = M.rrsite()
@@ -593,7 +593,7 @@ def insystem(m, nav, seeds, rnd, red=False):
                         bad.append("%04X node %d: a MISSION SITE's {PLACE} %r, not its anchor"
                                    % (gs, nd, said))
                         return bad, n, np_, ns
-                if log != bytes(run.m) or said != c["place"] or (said != offered and not site) \
+                if log != bytes(run.m) or said != c["place"] or said != offered \
                         or nav.st(MLOG, len(nm)) != bytes(nm):
                     bad.append("%04X node %d mission 0: {PLACE} %r (offered %r, rrmsn %r), log "
                                "guest %s rrmsn %s, after ne_mhere %s" % (
@@ -1087,7 +1087,7 @@ def main():
     check(not bad and npl >= 20 and nsi >= 5, "%d boards in real systems (%d named a POI): `board "
           "N` names an in-system step's POI (ms_res, the accept's bits), `mission 0` writes it "
           "RESOLVED there and names it again, ne_mhere then idle - Run.offer_place / entry_place; "
-          "%d MISSION SITES taken name their ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
+          "%d MISSION SITES offered and taken name the same ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
           "24.4.4, 24.9: " + "; ".join(bad))
     img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
     L0 = I.labels(os88build.at("build/rrstn.lst"))
@@ -1101,6 +1101,11 @@ def main():
     rb = insystem(red, nav, seeds, random.Random(2499))[0]
     check(bool(rb), "RED ARM: st_tmpl names a MISSION SITE's node (the owner's 'at ALRIS'), "
           "the taken missions differ", "24.9, 24.11")
+    j = img0.index(b"\x92\xE8", L0["st_tbrd"]) + 1           # xchg ax, dx; call ms_sanc
+    red = mod("rrstn", patch=[("st_tbrd", j - L0["st_tbrd"], b"\xB0\xFF\x90")])  # al = none
+    rb = insystem(red, nav, seeds, random.Random(2499))[0]
+    check(bool(rb), "RED ARM: `board N` names a MISSION SITE's node before the accept (no "
+          "anchor found ahead of time), the offer and the taken mission differ", "24.9, 24.11")
     bad, n = shortstep(nav, seeds)
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
