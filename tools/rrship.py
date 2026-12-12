@@ -4593,7 +4593,9 @@ def stn_entry(v, st, k, cell=None, qty=None):
         tr = st.get('trade')
         if tr and it in tr:             # (C1, 28.5) a trade good: refused when
             if not tr[it]['bid']:       # it takes none, else held to what it takes
-                return True, 'NOT BUYING', None
+                # (28.11.11, C1) no role at all: contraband the station's
+                # faction bans - BANNED HERE
+                return True, 'NOT BUYING' if tr[it]['role'] else 'BANNED HERE', None
             q = min(q, tr[it]['capleft'])
             return (True, 'SELL %d %s %dCR' % (q, x['name'], trade_sale(st, it, q)),
                     sell(cr, v['hold'], cell, st, v.get('arm'), q)[0])
