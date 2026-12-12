@@ -883,7 +883,10 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # missile in the nova, LODESTONE's tier-0 raider died inside 240
         # ticks; re-swept, seed 48, and tier 1 seed 47, are the first whose
         # fights keep every arm parting with the fight still on)
-        ("corsair.cor", 0, 48, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 66, REGULUS-SPEC 26.13: the beam's miss and the duty
+        # trim moved it again - seed 48's fighter spent no missile in the
+        # nova; seed 43 is the first of 40-71 whose every arm parts)
+        ("corsair.cor", 0, 43, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 47, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
@@ -893,8 +896,9 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("wren.x.x.mnt", 1, 50, 0, 0, 1800, "mantle"),
         ("kite.x.x.prt", 2, 51, 0, 0, 1800, "jam", 200),
         ("pilgrim", 0, 52, 0, 0, 1800, "live", 400),
-        ("lantern", 0, 55, 0, 0, 4000, "live", 600),   # (62: s53's FETCH no
-                                                        # longer decoys a missile)
+        ("lantern", 0, 57, 0, 0, 4000, "live", 600),   # (62: s53's FETCH no
+                                                        # longer decoys a missile;
+                                                        # 66: nor s55's - s57)
         ("atlas.x.x.x.tsk", 0, 54, 0, 1, 300, "ram"),
         ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"),
         # A5 (RR_SIMVER 36): the ENEMIES' arms by tier, live - the fighter's

@@ -69,13 +69,13 @@ POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
-          ("ATLAS", "talon", 11, None, 0),          # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 14, None, 0),   # dots; FOWLER's burst,
-          ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
+          ("ATLAS", "talon", 4, None, 0),           # (RR_SIMVER 28: WARDEN's
+          ("corsair.fwl", "raider", 10, None, 0),   # dots; FOWLER's burst,
+          ("corsair.vgl", "fighter", 7, None, 0),   # (RR_SIMVER 30: VIGIL's
           ("corsair.arb", "gunship", 2, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
-          ("pilgrim", "fighter", 5, None, 0),       # (A4, RR_ABI 79: THISTLE's
-          ("lantern.x.x.prt", "raider", 1, None, 0, "jam"),  # lamp and spray;
+          ("pilgrim", "fighter", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
+          ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
           ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
                                                     # the jammer's lamps, the
                                                     # NOTES - the bot's U and V)
@@ -90,6 +90,11 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  ATLAS v fighter s11, corsair.fwl v raider s13 and corsair.arb v gunship
 #  s1 ended inside their 400 frames, and only the LAST fight may end: the
 #  WARDEN's against a talon, the others' seeds the first that live 400)
+# (RR_SIMVER 66, REGULUS-SPEC 26.13: the beam's miss and the tier-0 duty trim
+#  ended five inside their 400 frames - ATLAS v talon s11 at 340, corsair.fwl
+#  v raider s14 at 207, corsair.vgl v fighter s1 at 325, pilgrim v fighter s5
+#  at 370, the jammed lantern's raider s1 at 268 - re-seeded to the first
+#  that live 400: s4, s10, s7, s1, s2)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

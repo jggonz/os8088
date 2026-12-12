@@ -32869,6 +32869,16 @@ arm toothless; at tier 3 it bites for every seed 21-29); and
 `regulusnavkeys`' SETUP Down/Up counts the hint line's changed cells (the
 ENEMY row's TIER hint, 26.11: 31 cells, read out of SHL's own strings and
 `L_FN`) - 76, not 45; the redraw was already only the changed cells.
+**And re-seeded by this change** (each the first seed whose every check
+holds, the model swept on the host): `regulusflight`'s CORONA leg
+(`corsair.cor` v a tier-5 fighter, seed 48 -> 43: no missile spent in the
+nova) and FETCH leg (`lantern` v fighter, 55 -> 57); `regulusframe`'s five
+fights that now ended inside their 400 frames (ATLAS v talon 11 -> 4,
+`corsair.fwl` v raider 14 -> 10, `corsair.vgl` v fighter 1 -> 7, PILGRIM v
+fighter 5 -> 1, the jammed lantern's raider 1 -> 2). After the merge of the
+integration tip (C1/C2, `RR_ABI` 174) the launch claim reads 401 KB
+(410,224 bytes; 419 of 454) - the tip's own growth; W1 unchanged at
+24,416.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
