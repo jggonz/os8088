@@ -988,8 +988,11 @@ LADDER = {   # faction -> [band] -> (light, heavy, fast), each two candidates
         (_c('fighter+', 'cutter'), _c('gunship+', 'magpie+'), _c('raider+', 'raider+')),
         (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('raider+', 'lantern+')),
         (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('magpie+', 'raider+'))),
-    _F.F_FED: (  # THE FEEDERATION: the prowler and the picket, the frigate, the warden
-        (_c('prowler', 'picket'), _c('gunship+', 'prowler'), _c('picket', 'prowler')),
+    _F.F_FED: (  # THE FEEDERATION: the prowler and the picket, the frigate, the warden -
+        # (RR_SIMVER 66, REGULUS-SPEC 26.13) band 0 a patrol FIGHTER and a
+        # GUNSHIP in its paint for most of the agile pair: a FED interceptor
+        # at tiers 0-2 is a PICKET or a PROWLER 112 times in 256, not 240
+        (_c('fighter+', 'prowler'), _c('gunship+', 'gunship+'), _c('picket', 'fighter+')),
         (_c('prowler', 'picket'), _c('frigate', 'frigate'), _c('picket', 'prowler')),
         (_c('prowler', 'picket'), _c('warden', 'frigate'), _c('prowler', 'picket'))),
     _F.F_ORG: (  # THE ORG: escorts, then the bigbox

@@ -12,8 +12,9 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      idle page none; Esc (page_redraw); the TITLE's own: Down, Up, a slot
      key, D on an empty slot and the next key draw only what changed
      (title_redraw, Wave H1);
-  2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows and whose
-     bars, 45 cells each (setup_redraw); Down, Down to the SYSTEM row, at
+  2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows, whose
+     bars and the hint line's changed cells (the ENEMY row's TIER hint,
+     REGULUS-SPEC 26.11), 76 cells each (setup_redraw); Down, Down to the SYSTEM row, at
      REGULUS (its default, REGULUS-SPEC 18.26.5); SETUP's Enter is a
      SKIRMISH since 2026-12-11 (`regulus-skirmish-after-run`), so the
      station flight is POKED (station_flight: the scenario RRSNF_SET | NEW |
@@ -887,17 +888,48 @@ def title_redraw(m, p, tag):
           "nothing" % tag, flush=True)
 
 
+def _fbar(text, width):
+    """SHL's sh_fbar: a FOOT BAR's (character, slot) cells - '|' toggles the
+    key slot and takes no cell, the words centred in `width` (15.8.5)."""
+    out, k = [], 0
+    for ch in text:
+        if ch == "|":
+            k ^= 1
+        else:
+            out.append((ch, k))
+    left = (width - len(out)) // 2
+    return [(" ", 0)] * left + out + [(" ", 0)] * (width - len(out) - left)
+
+
+def setup_hint_cells():
+    """The hint line's changed cells between SETUP's YOU row and its ENEMY
+    row (RR_ABI 171, REGULUS-SPEC 26.11: the ENEMY row's hint is its TIER and
+    the T and L keys), each a cell whose character or slot differs - read out
+    of SHL's own strings and L_FN, not copied, at tier 0 (SETUP's entry)."""
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrshl.asm")).read()
+    txt = {n: re.search(r"^%s: db '([^']*)'" % n, src, re.M).group(1)
+           for n in ("sh_s_shint", "sh_s_shtier")}
+    width = int(re.search(r"^L_FN\s+equ\s+(\d+)", src, re.M).group(1))
+    a = _fbar(txt["sh_s_shint"], width)
+    b = _fbar(txt["sh_s_shtier"].replace("?", "0"), width)
+    return sum(x != y for x, y in zip(a, b))
+
+
 def setup_redraw(m, p, tag):
     """SETUP's Down from YOU to ENEMY (REGULUS-SPEC 15.8): the two menu rows
-    (18 glyphs each) and the whose-line's nine changed characters (YOUR
-    SHIP -> THE ENEMY); Up back the same."""
+    (18 glyphs each), the whose-line's nine changed characters (YOUR SHIP ->
+    THE ENEMY) and the hint line's changed cells (the ENEMY row's TIER hint,
+    26.11: setup_hint_cells, 31 today); Up back the same."""
+    hint = setup_hint_cells()
+    want = 2 * 18 + 9 + hint
     for k, what in (("ArrowDown", "Down"), ("ArrowUp", "Up")):
         c0 = cells(m, p)
         key(p, k, "SETUP " + what)
         p.wait_ticks(6)
         n = (cells(m, p) - c0) & 0xFFFF
-        check(n == 2 * 18 + 9, "%s: SETUP %s drew %d glyph cells (want 45: "
-              "its two rows and whose bars they are - 15.8)" % (tag, what, n))
+        check(n == want, "%s: SETUP %s drew %d glyph cells (want %d: its two "
+              "rows, whose bars they are and the hint's %d changed cells - "
+              "15.8, 26.11)" % (tag, what, n, want, hint))
 
 
 def key(p, name, what):

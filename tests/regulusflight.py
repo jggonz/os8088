@@ -648,7 +648,11 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
 # presses) or ("cargo", tonnes)); the poke is taken at the END of the step's
 # first tick (fl_link), so the reference applies it after one tick
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
-CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
+# (RR_SIMVER 65-66: the KITE's gunship flies at tier 3, not 2 - at tier 2 its
+# SAKER's damage is the early row's 40/64 and the KITE's armour took so little
+# off it that the script's last block was the same without armour, the red
+# arm toothless; at tier 3 the arm bites for every seed 21-29, the model says)
+CLASSES = ((0, 1, 21, 1), (1, 1, 27, 3), (2, 1, 23, 3), (3, 0, 24, 4),
            (4, 3, 27, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must

@@ -22,7 +22,13 @@ count:
     flight that never reached a rule does not pass for its proof;
   * RED ARMS, the image doctored at the table it reads: fs_ait's resolve,
     commit_t, turnback, park_t and lead bytes zeroed must each part a
-    flight that uses them - the row can fail.
+    flight that uses them - the row can fail;
+  * (RR_SIMVER 66, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill is
+    rrsim.TIER_SKILL; a beam that would hit MISSED under evade_ch (its
+    draw) is seen, with the player moving and with a turn held (the jink);
+    RED ARMS: fs_tskill's ev_max zeroed (no miss at all), its ev_sh made 15
+    (the evasion term off: the base alone) and its duty made 0xFF (no trim)
+    each part a flight.
 
     python3 tests/unit/t_regulus_ait.py
 """
@@ -45,6 +51,7 @@ CASES = [
     ("EARLY", 1, "raider", 2, 0, 5, "ENGAGE", 4000),
     ("EARLY", 1, "talon", 0, 1, 2, "ENGAGE", 2500),
     ("EARLY", 0, "prowler", 0, 2, 4, "PARK", 2500),
+    ("EARLY", 0, "picket", 0, 1, 1, "JOUST", 2500),    # (66: evasion at speed, a jink)
     ("MID", 1, "cutter", 0, 3, 3, "PARK", 2500),
     ("MID", 0, "jalopy", 1, 3, 6, "ENGAGE", 2500),
     ("MID", 1, "frigate", 1, 4, 2, "ENGAGE", 2500),
@@ -63,6 +70,7 @@ class Seen(object):
 
     def __init__(self):
         self.turn = self.park = self.lat = self.flee = self.evade = 0
+        self.miss = self.miss_mv = self.miss_jink = 0
         self.modes = set()
         self.tiers = set()
 
@@ -78,6 +86,23 @@ def flight(img, labels, case, seen=None):
     f.put(st)                           # the record PENDING: both take it
     bot = S.Bot(1)
     lat0 = S.LEAD_RULE
+    keep = S.evaded
+
+    def evaded(st, inp):                # (66) count the reference's misses
+        m = keep(st, inp)
+        if m and seen is not None:
+            seen.miss += 1
+            seen.miss_mv += bool(st.pspeed)
+            seen.miss_jink += bool(st.pspeed and inp & 0x0F)
+        return m
+    S.evaded = evaded
+    try:
+        return _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0)
+    finally:
+        S.evaded = keep
+
+
+def _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0):
     for i in range(n):
         inp = S.ttk_input(st, policy, bot) if st.flags & S.SF_ENEMY else 0
         ai0 = st.ai
@@ -108,6 +133,15 @@ def flight(img, labels, case, seen=None):
     return None, st
 
 
+def patched_skill(img, labels, field, value):
+    """The image with every tier's `field` in fs_tskill set to `value`."""
+    red = bytearray(img)
+    at = labels["fs_tskill"] + S.TS_SKILL.index(field)
+    for t in range(S.TIER_MAX + 1):
+        red[at + 4 * t] = value
+    return bytes(red)
+
+
 def patched(img, labels, field, value=0):
     """The image with every tier's `field` in fs_ait set to `value`."""
     red = bytearray(img)
@@ -131,6 +165,9 @@ def main():
     check(img[L["fs_tscale"]:L["fs_tscale"] + 4 * len(S.TIER_SCALE)]
           == bytes(v for r in S.TIER_SCALE for v in r),
           "FLT's fs_tscale is rrsim.TIER_SCALE (wave A2, 26.6)")
+    check(img[L["fs_tskill"]:L["fs_tskill"] + 4 * len(S.TIER_SKILL)]
+          == bytes(v for r in S.TIER_SKILL for v in r),
+          "FLT's fs_tskill is rrsim.TIER_SKILL (RR_SIMVER 66, 26.13)")
     seen = Seen()
     for case in CASES:
         b, st = flight(img, L, case, seen)
@@ -150,6 +187,11 @@ def main():
     check(seen.lat >= 3, "the LATERAL lead aimed: %d bolts fired at a turning player" % seen.lat)
     check(seen.flee >= 1, "the flee line taken under pressure: %d" % seen.flee)
     check(seen.evade >= 1, "EVADE drawn under pressure: %d" % seen.evade)
+    print("t_regulus_ait: seen - beams missed %d (the player moving %d, turning %d)"
+          % (seen.miss, seen.miss_mv, seen.miss_jink))
+    check(seen.miss >= 5 and seen.miss_mv >= 3 and seen.miss_jink >= 1,
+          "THE MISS seen (26.13): %d beams that would hit missed, %d with the player moving, "
+          "%d turning" % (seen.miss, seen.miss_mv, seen.miss_jink))
     # RED ARMS: the image's table doctored where FLT reads it
     eng = [c for c in CASES if c[6] == "ENGAGE"]
     for field, cases, what in (
@@ -162,6 +204,18 @@ def main():
         parted = [c for c in cases if flight(red, L, c)[0] is not None]
         check(parted, "RED ARM: fs_ait's %s zeroed in the image parts %d of %d flights (%s)"
               % (field, len(parted), len(cases), what),
+              "if not, %s is checked by nothing" % what)
+    # RED ARMS (66): fs_tskill doctored - no miss at all, the evasion term
+    # off (ev_sh 15: the base alone), no duty trim
+    beam = [c for c in CASES if c[2] in ("picket", "prowler", "raider", "fighter")]
+    for field, value, cases, what in (
+            ("ev_max", 0, beam, "THE MISS"),
+            ("ev_sh", 15, [c for c in beam if c[6] != "PARK"], "the EVASION term"),
+            ("duty", 0xFF, [c for c in CASES if c[4] <= 2], "the duty trim")):
+        red = patched_skill(img, L, field, value)
+        parted = [c for c in cases if flight(red, L, c)[0] is not None]
+        check(parted, "RED ARM: fs_tskill's %s made %d in the image parts %d of %d flights (%s)"
+              % (field, value, len(parted), len(cases), what),
               "if not, %s is checked by nothing" % what)
     # RED ARM (A2): fs_tscale's hull scale of every tier made the formula's -
     # the spawn's hull is the table's, so the flights part
