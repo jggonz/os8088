@@ -185,6 +185,16 @@ OPS = {
                                         # (WRONG SHIP)
     "iftier":   (0x14, "b", True),      # (20.14) HERE's danger tier >= n (NOT HERE)
     "ifkills":  (0x15, "v", True),      # (20.14) the run's kills >= v (NOT NOW)
+    # (28.11.7, C1) CONTRABAND, LAW AND THE BACK ROOM
+    "ifcontra": (0x16, "", True),       # the FIND for the speaker's faction finds
+                                        # something (NOTHING TO FIND)
+    "iflaw":    (0x17, "b", True),      # this system's LAW >= n (NOT HERE)
+    "ifback":   (0x18, "", True),       # the speaking station has a BACK ROOM, not
+                                        # lying low (NO ONE HERE)
+    "iflot":    (0x19, "b", True),      # one cell holds >= n units of a good the
+                                        # speaker's faction bans, and the back room
+                                        # takes n more (NOTHING THEY BUY / NOT
+                                        # ENOUGH ON YOU / NOT BUYING)
     # actions
     "takecr":   (0x20, "v", True),      # credits - v (floor 0)
     "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
@@ -254,9 +264,20 @@ OPS = {
                                         # (2 talks in the corpus at most)
     "unrack":   (0x44, "b", True),      # n rounds of the first reserve, half of
                                         # it at most (the rack never)
+    # (28.11.7, C1) THE SCAN and THE BACK ROOM'S SALE: 'n' a node (an edge)
+    "scan":     (0x45, "n", True),      # the FIND for the speaker's faction: the
+                                        # found cells emptied, V0 the fine, V1 the
+                                        # units, the standing floored; found: on
+                                        # to NODE; clean: the choice's own next
+    "backroom": (0x46, "bnn", True),    # a LOT of N units (0: the cell, a stack,
+                                        # what the room takes) drawn: DEAL the
+                                        # choice's next, STING and FLUSH the nodes
 }
 OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
+LOT_GREYS = ("NOT ENOUGH ON YOU", "NOT BUYING")     # (28.11.7) iflot's other greys
+BACK_TALKS = ("BACKFED", "BACKMER", "BACKGOR", "BACKORG", "BACKKLA")    # (28.11.12) the
+                                        # back rooms' talks: ifback, iflot, backroom theirs
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 assert len(BYCODE) == len(OPS), "two ops share a code"
 
@@ -358,11 +379,13 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE",
           "canmsn": "LOG FULL", "ifboard": "NOTHING POSTED",             # (24.11; MSN_GREYS its other two)
           "fitted": "NOT FITTED", "ifclass": "WRONG SHIP", "iftier": "NOT HERE",
-          "ifkills": "NOT NOW"}                                         # (20.14)
+          "ifkills": "NOT NOW",                                         # (20.14)
+          "ifcontra": "NOTHING TO FIND", "iflaw": "NOT HERE",           # (28.11.7)
+          "ifback": "NO ONE HERE", "iflot": "NOTHING THEY BUY"}
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "), (0x10, "BACK ROOMS: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
-REASONS = sorted(set(REASON.values()) | set(MSN_GREYS.values()) | {MCARGO_WHY})
+REASONS = sorted(set(REASON.values()) | set(MSN_GREYS.values()) | {MCARGO_WHY} | set(LOT_GREYS))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
 SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
              (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"),
@@ -372,7 +395,8 @@ import rrfac            # noqa: E402  THE PILOTS (REGULUS-SPEC 21): names by id 
 PILOTS = tuple(p["name"] for p in rrfac.PILOTS[1:])
 DRAFTDIR = os.path.join(TALKDIR, "drafts")  # talks the build does NOT ship:
                                             # they may name reserved ops
-TOPIC_IDS = {"STORY": 2, "HAILS": 5, "PARLEY": 6}      # rrtext.TOPICS' ids (asserted there)
+TOPIC_IDS = {"STORY": 2, "HAILS": 5, "PARLEY": 6,      # rrtext.TOPICS' ids (asserted there)
+             "SIDE": 7}                 # (28.11.12, 28.12.6) the back rooms, CUSTOMS, the settlements
 
 # THE PAGE (NORMATIVE for rrtalk.inc's st_tdraw): the view's text rows and
 # cells (rrship's PAGE_ROWS, VIEW_TEXT), the indent, the speaker's box
@@ -547,6 +571,9 @@ def parse_ops(s, where):
                 if a.upper() not in FACWORDS:
                     raise SystemExit("%s: no faction %r (%s)" % (where, a, ", ".join(FACWORDS)))
                 vals.append(FACWORDS[a.upper()])
+                continue
+            if k == "n":                    # (28.11.7) a NODE of the talk: an edge
+                vals.append(a.upper())
                 continue
             if k == "d":                    # a signed byte
                 v = int(a, 0)
@@ -833,7 +860,7 @@ def op_bytes(name, vals, node=lambda v: v):
             raise SystemExit("rrtalk: a roll's body is %d bytes, past 255" % len(body))
         return bytes(b + bytes([len(body)]) + body)
     for k, v in zip(kinds, vals):
-        b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
+        b += bytes([v & 255, v >> 8]) if k == "v" else bytes([node(v)]) if k == "n" else bytes([v])
     return bytes(b)
 
 
@@ -973,8 +1000,8 @@ def spk_faction(c):
     the station's; a PILOT the pilot's (rrfac.PILOT_FAC by id, past the
     table the first's); anyone else none (0: nothing)"""
     k = c["spk"] & 0x7F
-    if k == 1:                              # RRTS_STN
-        return c["sfac"]
+    if k in (1, 3, 4):                      # RRTS_STN; (28.11.12, 28.12.6) a
+        return c["sfac"]                    # station's BACK ROOM, A SETTLEMENT
     if k & 2:                               # RRTS_PILOT
         pf = rrfac.PILOT_FAC
         return pf[c["sid"] if c["sid"] < len(pf) else 0]
@@ -1019,20 +1046,137 @@ def lose(c, r, n):
         import rrship
         k = min(n, have(c, r) - _hidden_units(c, r))
         if k:
-            c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"], c.get("hidden"))
+            c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"], hcell(c))
         word = _RS.ITEMS[r]["name"][:10]
     c["said"] = "%s -%d" % (word, k) if k else NOLOSS
 
 
 def _hidden_units(c, r):
-    """(28.11.9) units of r in the PRIESTHOLE's hidden cell (`hidden`, C0's
-    reference: None until the guest's C1) - a `lose` cannot reach them"""
-    hc = c.get("hidden")
+    """(28.11.9) units of r in the PRIESTHOLE's hidden cell (hcell: the
+    guest's since C1) - a `lose` cannot reach them"""
+    hc = hcell(c)
     if hc is None:
         return 0
     import rrship
     i, k = _cells(c)[hc]
     return k if i and rrship._hbase(i, c["arm"]) == r else 0
+
+
+def hcell(c):
+    """(28.11.9, C1) the PRIESTHOLE's hidden cell while one flies (the
+    ship record's utilities, the class's stock in a 0 slot), else None"""
+    if "ship" not in c:                     # (rrship.tradecheck's bare contexts:
+        return c.get("hidden")              # the cell named)
+    return _RS.hidden_of(c["ship"]["cls"], c["ship"]["util"])
+
+
+# (28.11.7, C1) CONTRABAND: the context's law, the speaking station's back
+# room (`back`) and its run record's RRFS_LOW (`low`), the run's trade
+# records (`trade`: run_trade's bytes), HERE (`here`), the station's POI
+# (`sid`), the jumps, the galaxy seed and the system's LEVEL (`level`)
+
+def find(c):
+    """contra_find for the speaker's faction: (cells, units, fine); no
+    speaker's faction nothing"""
+    f = spk_faction(c)
+    if not 1 <= f <= 6:
+        return [], 0, 0
+    return _RS.contra_find(_cells(c), c["ship"]["cls"], c["ship"]["util"], f, c.get("law", 0))
+
+
+def _stand_floor(c, f):
+    """the scanner's standing + SCAN_REP[law], floored at REP_BAR + 2 (the
+    mission model's standing; none: nothing)"""
+    m = c.get("msn")
+    if m is None or not 1 <= f <= 6:
+        return
+    import rrmsn
+    s0 = rrmsn.stand(m.m, f)
+    d = _RS.scan_rep(s0, c.get("law", 0)) - s0
+    if d:
+        m.act(c, "rep", [f, d & 255])
+
+
+def scan(c, node):
+    """28.11.7's `scan`: rrship.scan_apply - every found cell emptied, V0 the
+    fine, V1 the units, the standing floored; said; found: on to NODE"""
+    cells, units, fine = find(c)
+    h = list(_cells(c))
+    if not cells:
+        c["v"] = [0, 0]
+        c["said"] = "HOLD CLEAN"
+        return
+    c["said"] = ("SEIZED %d %s" % (h[cells[0]][1], _RS.ITEMS[h[cells[0]][0]]["label"])
+                 if len(cells) == 1 else "SEIZED %d UNITS" % units)
+    for k in cells:
+        h[k] = (0, 0)
+    c["hold"] = h
+    c["v"] = [fine, units]
+    _stand_floor(c, spk_faction(c))
+    c["goto"] = node
+
+
+def br_capleft(c, it):
+    """(28.11.3, the owner's ruling of 2026-12-12) the units the back room
+    takes of good `it` before it is NOT BUYING: BR_CAP less the NEED spent
+    (the trade record's effective net, renewing as a station's)"""
+    return _RS.br_capleft(c.get("trade", bytes(64)), c["here"], c["sid"], it, c["jumps"])
+
+
+def lot(c, n):
+    """iflot N's cell (rrship.lot_cell, the hidden cell LAST), or None"""
+    return _RS.lot_cell(_cells(c), spk_faction(c), max(1, n), hcell(c))
+
+
+def lot_why(c, n):
+    """iflot N: None (passes) or its grey"""
+    f = spk_faction(c)
+    k = lot(c, n) if 1 <= f <= 6 else None
+    if k is None:
+        return REASON["iflot"] if n <= 1 else LOT_GREYS[0]
+    if br_capleft(c, _cells(c)[k][0]) < n:
+        return LOT_GREYS[1]
+    return None
+
+
+def backroom(c, vals):
+    """28.11.7's `backroom N STING FLUSH`: the LOT out of iflot's first cell
+    (N 0: the cell, a stack and what the room takes at most), the draw of
+    28.11.3 (rrship.backroom_sale). DEAL and FLUSH: the units sold, the
+    credits, the record's net + u, V0 the credits, V1 the units; STING: the
+    lot seized, V0 the fine, V1 the units, the standing floored, RRFS_LOW"""
+    n, sting, flush = vals
+    f = spk_faction(c)
+    k = lot(c, n)
+    if k is None:
+        return
+    h = list(_cells(c))
+    it, have_ = h[k]
+    cap = br_capleft(c, it)
+    u = n or min(have_, _RS.ITEMS[it]["stack"], cap)
+    u = min(u, have_, cap)
+    if u <= 0:
+        return
+    tbl = c.get("trade", bytes(64))
+    net = max(0, _RS.trade_get(tbl, c["here"], c["sid"], it, c["jumps"]))
+    r = _RS.backroom_sale(c["gseed"], c["here"], c["sid"], c["jumps"], net, u, it, c.get("law", 0),
+                          c.get("level", 100), f in _RS.CONTRA[it]["wants"])
+    h[k] = (it, have_ - u) if have_ > u else (0, 0)
+    c["hold"] = h
+    lab = _RS.ITEMS[it]["label"]
+    if r["out"] == "sting":
+        c["v"] = [r["fine"], u]
+        c["said"] = "SEIZED %d %s" % (u, lab)
+        _stand_floor(c, f)
+        c["low"] = True
+        c["goto"] = sting
+        return
+    c["credits"] = min(CR_MAX, c["credits"] + r["cr"])
+    c["trade"], _ = _RS.trade_put(tbl, c["here"], c["sid"], it, net + u, c["jumps"])
+    c["v"] = [r["cr"], u]
+    c["said"] = "SOLD %d %s +%d CR" % (u, lab, r["cr"])
+    if r["out"] == "flush":
+        c["goto"] = flush
 
 
 def track(c):
@@ -1099,7 +1243,7 @@ def pinch(c):
     best = None
     h, arm = _cells(c), c["arm"] or [_RS.ARM_EMPTY] * _RS.ARMOURY_N
     for n, (i, k) in enumerate(h):
-        if n == c.get("hidden"):            # (28.11.9, C0's reference: the hidden cell)
+        if n == hcell(c):                   # (28.11.9) the hidden cell: never pinched
             continue
         if i and k and (i < _RS.I_MSN0 or i >= _RS.I_ARMOURY):
             it = _RS.item(i, arm)
@@ -1289,8 +1433,8 @@ def cond(c, name, vals):
     if name == "ifcr":
         return c["credits"] >= amount(c, vals[0])
     if name == "ifcargo":                   # TRADE GOODS (items 1 .. 8)
-        import rrship
-        return rrship.hold_goods(c["hold"])
+        import rrship                       # (28.11.9: never the hidden cell's)
+        return rrship.hold_goods(_cells(c), hcell(c))
     if name == "ifflag":
         return bool(c["flags"] >> vals[0] & 1)
     if name == "ifnot":
@@ -1334,6 +1478,14 @@ def cond(c, name, vals):
         return c["tier"] >= vals[0]
     if name == "ifkills":
         return c["kills"] >= amount(c, vals[0])
+    if name == "ifcontra":                  # (28.11.7) the find for the speaker
+        return bool(find(c)[0])
+    if name == "iflaw":
+        return c.get("law", 0) >= vals[0]
+    if name == "ifback":
+        return bool(c.get("back")) and not c.get("low")
+    if name == "iflot":
+        return lot_why(c, vals[0]) is None
     if name in ("canmsn", "ifrep", "ifboard"):  # (24.11) the mission model's
         m = c.get("msn")
         return True if m is None else m.cond(c, name, vals)
@@ -1434,7 +1586,9 @@ def act(c, name, vals):
                 c["linked"] |= n == c["here"]
     elif name == "takecargo":                # the TRADE GOODS only (rrship):
         import rrship                       # weapons, utilities, parts stay
-        c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
+        hc = hcell(c)                       # (28.11.9: the hidden cell kept,
+        h = rrship.hold_surrender(_cells(c), hc)    # in its place)
+        c["hold"] = h if hc is not None else [x for x in h if x[0] or x[1]]
     elif name == "set":
         c["flags"] |= 1 << vals[0]
     elif name == "clear":
@@ -1457,6 +1611,10 @@ def act(c, name, vals):
                 break
         if c.get("goto") is None:
             c["goto"] = nxt
+    elif name == "scan":                    # (28.11.7) the find, the seizure
+        scan(c, vals[0])
+    elif name == "backroom":                # (28.11.7) the back room's sale
+        backroom(c, vals)
     elif name == "unlock":                  # (23.18) the card MET this run: its
         c["pmeet"] = c.get("pmeet", 0) | 1 << vals[0]   # bit; META's at the run's
         c["said"] = MEET_SAID               # end (rrship.run_end), said in the foot
@@ -1533,6 +1691,8 @@ def greyed(c, ch):
                 return MCARGO_WHY
             if name == "canmsn" and c.get("msn_why"):
                 return c["msn_why"]
+            if name == "iflot":             # (28.11.7) its three greys
+                return lot_why(c, vals[0])
             return need_text(c, vals) if name == "has" else REASON[name]
     return None
 
@@ -1736,6 +1896,8 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                     bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
                         for x in negative_bad(c, nd, docks, drafts)]
+                bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
+                        for x in contra_bad(t, c, nd, names)]
                 for n, v in c["ops"]:               # (22.16.2) TF_TAKEN is the site's
                     f = (v[0] if v else None) if isinstance(v, (tuple, list)) else v
                     if n in ("set", "clear", "ifflag", "ifnot") and f == TF_TAKEN and (
@@ -1964,16 +2126,66 @@ def negative_bad(c, nd, docks, drafts=False):
     return out
 
 
+def says_v0(nd):
+    """the node's words say {0} (T_V0)"""
+    return any(T_V0 in p for p in nd["paras"]) or any(T_V0 in c["label"] for c in nd["choices"])
+
+
+def contra_bad(t, c, nd, names):
+    """(28.11.7) a choice (one variant) as the contraband ops' rules refuse
+    it: `scan` where nobody speaks or whose NODE does not say {0}; `iflaw`
+    past 3; `ifback`, `iflot`, `backroom` outside the back rooms' talks;
+    `iflot` outside 1..5; `backroom` N past 5, its STING node not saying
+    {0}, or without an `iflot` of at least N (1 for N 0) on its choice"""
+    out = []
+    lab = shown(c["label"])
+    lots = [v[0] for n, v in c["ops"] if n == "iflot"]
+    for n, v in c["ops"]:
+        if n == "scan":
+            if nd.get("who") == "none":
+                out.append("%s: scan where nobody speaks (who none)" % lab)
+            if v[0] in names and not says_v0(names[v[0]]):
+                out.append("%s: scan's node %s does not say {0} (the fine)" % (lab, v[0]))
+        if n == "iflaw" and v[0] > 3:
+            out.append("%s: iflaw %d, 0..3" % (lab, v[0]))
+        if n in ("ifback", "iflot", "backroom") and t["name"] not in BACK_TALKS:
+            out.append("%s: %s is the back rooms' talks' alone (%s)" % (lab, n, ", ".join(BACK_TALKS)))
+        if n == "iflot" and not 1 <= v[0] <= 5:
+            out.append("%s: iflot %d, 1..5" % (lab, v[0]))
+        if n == "backroom":
+            if v[0] > 5:
+                out.append("%s: backroom %d, 0..5" % (lab, v[0]))
+            if not any(x >= max(1, v[0]) for x in lots):
+                out.append("%s: backroom %d without its iflot %d" % (lab, v[0], max(1, v[0])))
+            for k in (1, 2):
+                if v[k] not in names:
+                    out.append("%s: backroom's node %s is not in its talk" % (lab, v[k]))
+            if v[1] in names and not says_v0(names[v[1]]):
+                out.append("%s: backroom's STING node %s does not say {0} (the fine)" % (lab, v[1]))
+    return out
+
+
 def variants(c):
     """(20.14) a choice as --check walks it: itself; a ROLL's, one choice an
     outcome - the choice's ops before the roll, then the outcome's actions,
     to the outcome's node"""
     rl = [v for n, v in c["ops"] if n == "roll"]
     if not rl or not rl[-1][1]:
-        return [c]
-    pre = [(n, v) for n, v in c["ops"] if n != "roll"]
-    return [dict(label=c["label"], ops=pre + [tuple(a) for a in acts], to=nxt)
-            for _w, _m, acts, nxt in rl[-1][1]]
+        out = [c]
+    else:
+        pre = [(n, v) for n, v in c["ops"] if n != "roll"]
+        out = [dict(label=c["label"], ops=pre + [tuple(a) for a in acts], to=nxt)
+               for _w, _m, acts, nxt in rl[-1][1]]
+    # (28.11.7) a `scan NODE` and a `backroom N STING FLUSH` are edges too:
+    # found, the scan's NODE; the sale's STING and FLUSH beside its DEAL
+    more = []
+    for v in out:
+        for n, w in v["ops"]:
+            if n == "scan":
+                more.append(dict(v, to=w[0]))
+            elif n == "backroom":
+                more += [dict(v, to=w[1]), dict(v, to=w[2])]
+    return out + more
 
 
 def roll_bad(c, drafts=False):
@@ -2090,6 +2302,15 @@ def emit_inc(talks=None):
     L.append("rrtk_fpar:  db " + ", ".join(str(b) for _, b in ft) + "  ; ...and its parley")
     L.append("RRTK_PFTABLE")
     L.append("%endmacro")
+    # (28.11.12, 28.12.6) THE SIDE TOPIC's tables: a faction's back room's ASK
+    # node (0FFh none: SCALLYWAGS), its GREETk at ASK + 1 + k; the
+    # settlements' GREET1 by kind (0 CAMP, 1 COLONY), GREETk at + k - 1
+    fb = side_tables(talks)
+    L.append("RRTK_BGREET equ %d" % BACK_GREET)
+    L.append("%macro RRTK_SIDETAB 0")
+    L.append("rrtk_fbak:  db " + ", ".join(str(x) for x in fb[0]) + "  ; a faction's back room's ASK")
+    L.append("rrtk_fset:  db " + ", ".join(str(x) for x in fb[1]) + "  ; a CAMP's, a COLONY's GREET1")
+    L.append("%endmacro")
     L.append("%macro RRTK_PFTABLE 0")         # (20.15: STN's `rep SPK` alone)
     L.append("rrtk_pfac:  db " + ", ".join(str(f) for f in rrfac.PILOT_FAC) + "  ; a pilot's faction, by id")
     L.append("%endmacro")
@@ -2148,8 +2369,10 @@ def selfcheck():
             r = nodes[t["topic"]][ids[(t["name"], nd["name"])]]
             assert [c[0] for c in r["choices"]] == [c["label"] for c in nd["choices"]]
             node = lambda v: END if v == "END" else ids[(t["name"], v)]     # noqa: E731
+            nv = lambda n, v: [node(x) if k == "n" else x for k, x in zip(OPS[n][1], v)]  # noqa: E731
             assert [c[1] for c in r["choices"]] == [
-                [(n, [v[0], [[w, m, a, node(x)] for w, m, a, x in v[1]]] if n == "roll" else list(v))
+                [(n, [v[0], [[w, m, [[an, nv(an, av)] for an, av in a], node(x)]
+                             for w, m, a, x in v[1]]] if n == "roll" else nv(n, v))
                  for n, v in c["ops"]] for c in nd["choices"]], (t["name"], nd["name"])
     for b in (b"ABC DEF", bytes([T_V0]) + b" CREDITS NOW OR WE OPEN FIRE", b"X" * 60):
         for w in WIDTHS:
@@ -2489,10 +2712,64 @@ def selfcheck():
     negatives_selfcheck(talks)
     lasting_selfcheck(talks)
     faction_talks(talks)
+    side_tables(talks)
+    contra_selfcheck(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
     print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms and the roll's six, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
           "the ship's upgrades, the intel (21.15.3), the sites (22.14) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+
+
+def contra_selfcheck(talks):
+    """(28.11.7) the contraband ops played against rrship: `scan` equals
+    scan_apply (the hidden cell spared, the standing floored), `backroom`
+    equals backroom_sale (the lot, the cap of the owner's ruling, the
+    record, RRFS_LOW), iflot's greys; and --check's arms"""
+    RS = _RS
+    G, B, ORE = RS.I_GIGGLEGAS, RS.I_BOOTLEG, RS.TRADE_GOODS[0]
+    for cls in range(RS.CLASS_N):
+        hc = RS.hidden_cell(cls)
+        for pr in (0, RS.U_PRIESTHOLE):
+            ship = RS.ship_fresh(cls)
+            ship["util"] = [pr, 0]
+            h = [(0, 0)] * RS.CELLS
+            h[0], h[1], h[hc] = (G, 4), (ORE, 3), (B, 2)
+            for law in range(4):
+                c = ctx_new(cls=cls, ship=ship, hold=list(h), spk=1, sfac=RS.F_FED, law=law)
+                want = RS.scan_apply(list(h), cls, ship["util"], RS.F_FED, law, 0)
+                scan(c, 7)
+                assert (_cells(c), c["v"]) == (want[0], [want[1], want[2]]), (cls, pr, law)
+                assert (c["goto"] == 7) == bool(want[2]) and c["said"] == want[4]
+    # the back room: every outcome met, the cap held, the record moved
+    seen, ship = set(), RS.ship_fresh(0)
+    for jumps in range(200):
+        c = ctx_new(ship=ship, hold=[(G, 5)], spk=3, sfac=RS.F_FED, law=2, here=9, sid=2,
+                    jumps=jumps, gseed=0x1234, level=110, trade=RS.trade_new())
+        assert lot_why(c, 1) is None and lot_why(c, 5) is None and lot_why(c, 6) == LOT_GREYS[0]
+        r = RS.backroom_sale(0x1234, 9, 2, jumps, 0, 3, G, 2, 110, False)
+        backroom(c, [3, 50, 51])
+        seen.add(r["out"])
+        assert _cells(c)[0] == (G, 2) and c["v"][1] == 3
+        if r["out"] == "sting":
+            assert c["low"] and c["goto"] == 50 and c["v"][0] == r["fine"] and c["credits"] == 0
+        else:
+            assert c["credits"] == r["cr"] == c["v"][0] and c.get("goto") == (51 if r["out"] == "flush" else None)
+            assert RS.trade_get(c["trade"], 9, 2, G, jumps) == 3
+    assert seen == {"sting", "flush", "deal"}, seen
+    c = ctx_new(ship=ship, hold=[(G, 5), (G, 5)], spk=3, sfac=RS.F_FED, law=0, here=9, sid=2,
+                jumps=0, gseed=1, trade=RS.trade_put(RS.trade_new(), 9, 2, G, RS.BACKROOM["br_cap"] - 2, 0)[0])
+    assert lot_why(c, 2) is None and lot_why(c, 3) == LOT_GREYS[1], "the cap of the owner's ruling"
+    backroom(c, [0, 50, 51])                 # (the lot: what the room still takes)
+    assert c["v"][1] == 2, c["v"]
+    for src, why in (("iflaw 4", "0..3"), ("iflot 6", "1..5"), ("backroom 1 STING FLUSH", "without its iflot")):
+        t = load(lines=["topic SIDE", "talk BACKFED", "node A", "text {0}",
+                        "choice X : %s -> END" % src, "choice Y -> END",
+                        "node STING", "text {0}", "choice Z -> END", "node FLUSH", "text F",
+                        "choice Z -> END"], path="red")
+        t[0]["nodes"] = [t[0]["nodes"][0]] + t[0]["nodes"][1:]
+        bad = contra_bad(t[0], t[0]["nodes"][0]["choices"][0], t[0]["nodes"][0],
+                         {nd["name"]: nd for nd in t[0]["nodes"]})
+        assert any(why in x for x in bad), (src, bad)
 
 
 def negatives_selfcheck(talks):
@@ -2723,6 +3000,34 @@ def faction_talks(talks=None):
         assert sorted(st["starts"]) == sorted(hails[1:]), (stn[f], st["starts"])
         out.append((ids[(st["name"], "HAIL1")], ids[(pt["name"], pt["nodes"][0]["name"])]))
     return out
+
+
+BACK_NODES = ("ASK", "TOLD", "GREET1", "GREET2", "GREET3", "OFFER", "DEAL", "FLUSH", "STING", "NOBUY")
+BACK_GREET = 2          # GREET1's place past ASK (GREETk: ASK + BACK_GREET + k - 1)
+BACK_FAC = {1: "BACKMER", 2: "BACKGOR", 4: "BACKFED", 5: "BACKORG", 6: "BACKKLA"}  # rrfac ids
+
+
+def side_tables(talks=None):
+    """(28.11.12, 28.12.6) -> ([a faction's back room's ASK node, 0FFh
+    none] by rrfac id, [CAMP's GREET1, COLONY's GREET1]) - the node order
+    the guest counts on asserted"""
+    talks = talks if talks is not None else load()
+    ids = number(talks)
+    by = {t["name"]: t for t in talks}
+    fb = []
+    for f in range(rrfac.F_N):
+        nm = BACK_FAC.get(f)
+        if nm is None:
+            fb.append(END)
+            continue
+        assert tuple(nd["name"] for nd in by[nm]["nodes"]) == BACK_NODES, nm
+        assert by[nm]["topic"] == "SIDE"
+        fb.append(ids[(nm, "ASK")])
+    st = []
+    for nm in ("CAMP", "COLONY"):
+        assert [nd["name"] for nd in by[nm]["nodes"]] == ["GREET1", "GREET2", "GREET3"], nm
+        st.append(ids[(nm, "GREET1")])
+    return fb, st
 
 
 def main():

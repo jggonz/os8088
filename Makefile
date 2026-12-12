@@ -23967,7 +23967,7 @@ $(RRGEN)/rrtext.inc: $(RRTEXT) ;
 RRTOPICS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtopic$(i).bin)
 # ...and what THE STORE holds of each (REGULUS-SPEC 19.11.5): an 'RRZ'
 # record, the topic LZB-packed - SHIPS (rrtext.UNPACKED) its bytes whole
-RRTOPS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtops$(i).bin)
+RRTOPS := $(foreach i,1 2 3 4 5 6 7,$(RRGEN)/rrtops$(i).bin)
 $(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py tools/os88lz.py $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm apps/regulus/rrkeys.inc tools/rrship.py
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN) --part topics

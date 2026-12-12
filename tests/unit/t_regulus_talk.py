@@ -226,8 +226,12 @@ def main():
           for ks, fo in paths(byt[tp], st):
             for cr in (0, 5000):
                 for hold in ([], [(1, 3)], [(3, 2)], [(3, 10)]):
-                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0],
-                                                     force=list(fo) or None), topic=tp)
+                    for j in range(1, len(ks) + 1):     # (a grey keeps the node: the
+                        c, tr = R.play(st, ks[:j], R.ctx_new(       # walk's later keys are
+                            credits=cr, hold=list(hold), v=[300, 0],    # another node's -
+                            force=list(fo) or None), topic=tp)  # stop at the first)
+                        if tr[-1][0] in ("grey", "end"):
+                            break
                     n += 1
                     check(tr[-1][0] in ("end", "grey", "node"), "%s %s ends" % (t["name"], ks))
                     for x in tr:
@@ -299,7 +303,7 @@ def main():
        "hold_surrender: the ITF_GOODS items only")
     # RED ARM: the old rule (every cell emptied) loses the weapon - caught
     keep = RS.hold_surrender
-    RS.hold_surrender = lambda h: [(0, 0)] * len(h)
+    RS.hold_surrender = lambda h, hidden=None: [(0, 0)] * len(h)
     try:
         c, _ = R.play(pr, [2, 1, 1], R.ctx_new(credits=100, v=[300, 0],
                                             hold=[(gun, 1), (RS.I_ORE, 5)]), topic="PARLEY")

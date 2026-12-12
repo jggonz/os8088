@@ -6283,10 +6283,14 @@ BACKROOM = dict(
     br_odds=(208, 160, 96, 48),         # /256 a banning station HAS a back room
     br_fac={F_ORG: 32, F_FED: -16},     # ...+ by its faction
     br_pay=150, br_fall=6, br_floor=100, br_want=20,
+    br_cap=8,                           # (the owner's ruling, 2026-12-12) units of
+                                        # NEED a back room takes before NOT BUYING:
+                                        # a WANTED QUANTITY, renewing as a record
     br_sting=(16, 24, 40, 56), br_lot=6,
     sting_min=16, sting_max=96,
     br_flush=48, flush_pct=60,
-    br_ev=(75, 175),                    # the check's band, % of VALUE a unit
+    br_ev=(75, 175),                    # (REPORTED, not a rule since the owner's
+                                        # ruling of 2026-12-12) % of VALUE a unit
     prh_value=900,
     smuggle=((150, 400), (300, 800)),   # SMUGGLE_TARGET CR a lane, early / late
 )
@@ -6955,6 +6959,15 @@ def br_bid_pct(need, wanted):
     return max(B['br_floor'], B['br_pay'] - B['br_fall'] * max(0, need)) + (B['br_want'] if wanted else 0)
 
 
+def br_capleft(tbl, node, poi, it, jumps, cap=None):
+    """(28.11.3, the owner's ruling of 2026-12-12: "selling to a WANTED
+    QUANTITY") the units a back room takes of good `it` before it is NOT
+    BUYING: BR_CAP less the NEED spent - the (station, good) trade record's
+    effective net, renewing `renew` a lane as a station's"""
+    cap = BACKROOM['br_cap'] if cap is None else cap
+    return max(0, cap - max(0, trade_get(tbl, node, poi, it, jumps)))
+
+
 def backroom_sale(gseed, node, poi, jumps, net, u, it, law, level, wanted):
     """28.11.3: ONE back-room sale of a lot of `u` units of good `it` (net
     the trade record's before it) -> dict(out 'sting' | 'flush' | 'deal',
@@ -7177,7 +7190,10 @@ def smuggle_trip(gseed, node, s, it, u, hidden, mode, jumps, buy_cr, law, level,
             return -buy_cr - fine, tbl, 'seized'
     got, left, words = 0, u, []
     while left and ifback(tbl, node, s['poi'], s['back']):
-        lot = 1 if mode == 'single' else left
+        cap = br_capleft(tbl, node, s['poi'], it, jumps, None if 'nocap' not in _SMUG_RED else 99)
+        if not cap:                         # (the owner's ruling: NOT BUYING)
+            break
+        lot = min(1 if mode == 'single' else left, cap)
         net = max(0, trade_get(tbl, node, s['poi'], it, jumps))
         r = backroom_sale(gseed, node, s['poi'], jumps, net, lot, it, law, level,
                           fac in CONTRA[it]['wants'])
@@ -7397,6 +7413,8 @@ def tradecheck(n=2000, red=None, quiet=False, policy_n=None, strict=False):
         BACKROOM['br_sting'] = (0,) + BACKROOM['br_sting'][1:]
     if red == 'lowoff':
         _SMUG_RED.add('lowoff')
+    if red == 'nocap':
+        _SMUG_RED.add('nocap')
     try:
         # --- 0. the static rules: the hidden cell, the tables
         chk(tuple(hidden_cell(k) for k in range(CLASS_N)) == HIDDEN_CELLS, 'hidden cells = 28.11.9')
@@ -7418,17 +7436,26 @@ def tradecheck(n=2000, red=None, quiet=False, policy_n=None, strict=False):
                 if u > 1:
                     chk(br_sting_s(law, u, False) > br_sting_s(law, u - 1, False),
                         'a bigger lot a bigger risk (law %d lot %d)' % (law, u))
+        # (the owner's ruling, 2026-12-12) the EV, stings counted, is a
+        # REPORTED number, not a rule - the 75% floor and the comparisons with
+        # a DEMANDS sale are retired. What IS held: the back room is a WANTED
+        # QUANTITY - a successful sale never pays under 100% of VALUE while
+        # its need remains, and after BR_CAP units of need it is NOT BUYING
+        # until the record renews
         M['br_ev'] = {(law, u): round(ev[(law, u, False, 0)]) for law in range(4) for u in (1, 5)}
         M['br_ev_stack'] = {(law, u): round(ev[(law, u, False, 5)]) for law in range(4) for u in (1, 5)}
-        for (law, u, w, need), e in ev.items():
-            if need == 0:
-                chk(lo <= e <= hi, 'EV %.0f%% (law %d lot %d wanted %d) inside %d-%d%%' % (e, law, u, w, lo, hi))
-            if law:
-                chk(e <= ev[(law - 1, u, w, need)] + 1e-9, 'EV never rises with the law')
-            if u > 1:
-                chk(e <= ev[(law, u - 1, w, need)] + 1e-9, 'EV never rises with the lot')
-        chk(ev[(1, 1, False, 0)] > BID_D, 'one unit into LAX pays more than a DEMANDS sale')
-        chk(ev[(3, 5, False, 0)] < BID_D, 'a full stack into STRICT pays less than a DEMANDS sale')
+        cap = 99 if 'nocap' in rs else B['br_cap']
+        chk(B['br_pay'] - B['br_fall'] * (cap - 1) >= 100 and B['br_floor'] >= 100,
+            'a back room pays %d%% at need %d, its last before NOT BUYING (100%% at least while '
+            'it buys, the floor never reached)' % (B['br_pay'] - B['br_fall'] * (cap - 1), cap - 1))
+        for w in (False, True):
+            for need in range(cap):
+                chk(br_bid_pct(need, w) >= 100, 'a back room pays %d%% at need %d' % (br_bid_pct(need, w), need))
+        tb0 = trade_put(trade_new(), 5, 3, I_GIGGLEGAS, cap, 40)[0]
+        chk(br_capleft(tb0, 5, 3, I_GIGGLEGAS, 40, cap) == 0 and B['br_cap'] <= 16,
+            'the back room NOT BUYING after BR_CAP units of need (cap %d)' % cap)
+        chk(br_capleft(tb0, 5, 3, I_GIGGLEGAS, 40 + 2, cap) == min(cap, TRADE['renew'] * 2),
+            'the back room\'s need renews as a record (renew a lane)')
         # the sting's and the dock's counted shares: over (node, poi, jumps, net)
         # (20.14's counting: at one station, over POIs 0-7 and a whole cycle of
         # run_jumps << 3 the keys are every 16-bit word once, and in_hash is a
@@ -7680,7 +7707,7 @@ trade_check = tradecheck  # (28's header's name)
 
 TRADE_REDS = ('noexclude', 'dstock', 'legal', 'brexcl', 'surfask', 'surfbid', 'offeroff', 'brlot0',
               'brsting0', 'nofloor', 'skipfind', 'skipsurr', 'skipbreach', 'skippinch', 'skiplose', 'skiplot',
-              'trn1', 'lowoff')
+              'trn1', 'lowoff', 'nocap')
 
 
 # ---------------------------------------------------------------------------

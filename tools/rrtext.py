@@ -150,10 +150,12 @@ TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's  
                         "SCAN"]),       # SCAN: a hull's scan, the TEXT part's
                                         # entry form (RR_ABI 102, 19.11.3)
           "STATION": (4, ["GREET", "STUB"]),
-          "HAILS": (5, ["NODE"]), "PARLEY": (6, ["NODE"])}     # NODE: rrtalk.py's (REGULUS-SPEC 21.3:
+          "HAILS": (5, ["NODE"]), "PARLEY": (6, ["NODE"]),
+          "SIDE": (7, ["NODE"])}        # (28.11.12, 28.12.6) the back rooms,
+                                        # CUSTOMS, the settlements (HAILS full)     # NODE: rrtalk.py's (REGULUS-SPEC 21.3:
                                         # the stations' hails; the parleys -
                                         # two topics, one outgrew 8704 bytes)
-TALK_TOPICS = ("STORY", "HAILS", "PARLEY")      # the topics whose entries are talks' NODES
+TALK_TOPICS = ("STORY", "HAILS", "PARLEY", "SIDE")      # the topics whose entries are talks' NODES
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
 TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
