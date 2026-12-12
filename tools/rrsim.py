@@ -7431,15 +7431,15 @@ TTK_SEEDS = 24                  # `ttk`'s default; `--check` flies TTK_CHECK_SEE
 TTK_CHECK_SEEDS = 6
 
 # HUMAN_K: a person's seconds over the bot's, on the same matchup and seed.
-# *** PROVISIONAL *** - 1.6 is 26.5's placeholder, set from the scratch
-# probe's tier-0 fights (the bot 47-107 s, the owner's report 105-210 s). It
-# is FITTED from the owner's F9 recordings when they arrive (the plan's open
-# question 4): `rrsim.py ttk --human DIR` replays every Skirmish .RRC in DIR,
-# flies the bot (ENGAGE) from each one's start state and seed, and prints
-# the median ratio - the value to write here. Every target below is in HUMAN
+# FITTED (2026-12-12, REGULUS-SPEC 26.11): the median of the owner's five
+# F9 QUICK SKIRMISH recordings (stock WREN v tier-0 RAIDER x4 and PROWLER,
+# all won; human/bot 0.80, 1.32, 1.44, 1.57, 2.46) - `rrsim.py ttk --human
+# DIR` replays every Skirmish .RRC in DIR, flies the bot (ENGAGE) from each
+# one's start state and seed, and prints the median ratio. It was 1.6, a
+# placeholder from the scratch probe. Every target below is in HUMAN
 # seconds, so the bot's are multiplied by this before they are compared.
-HUMAN_K = 1.6
-HUMAN_K_FITTED = False          # True once HUMAN_K is the recordings' fit
+HUMAN_K = 1.44
+HUMAN_K_FITTED = True           # the recordings' fit (26.11), not a placeholder
 
 # THE ACCEPTANCE TABLE (26.5), HUMAN seconds: the ENGAGE median's range, its
 # 90th percentile's ceiling, the passive player's time to die over the

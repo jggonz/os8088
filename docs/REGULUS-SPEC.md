@@ -31573,8 +31573,9 @@ leading bolts) pay for one that never turns to face it. `ttk --check`
 flies `TTK_CHECK_SEEDS` (6) a cell and ENGAGE, PARK, PASSIVE alone, rc 1
 on any failure; `--band`, `--seeds`, `--jobs`, `--k` narrow it.
 
-**`HUMAN_K` is PROVISIONAL: 1.6** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED`
-False) until the owner's recordings arrive. The hook is built: `rrsim.py
+**`HUMAN_K` is FITTED: 1.44** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED` True;
+26.11's fit of 2026-12-12 from the owner's five recordings - it was the
+provisional 1.6 until then). The hook: `rrsim.py
 ttk --human DIR` replays every Skirmish `.RRC` in DIR (F9's file) to its
 fight's result, flies the bot (ENGAGE) from the same start state and seed,
 and prints each ratio and their median - the value for `HUMAN_K`. A SYSTEM
@@ -31866,6 +31867,8 @@ so a tier-0 raider's FLINT and SAKER (5 per 9 ticks, 16 per 32) put about
 a hit past 1,024 hu. Wave A1 (26.3) only EXPOSED it: below its resolve a
 hit no longer sends the enemy to EVADE, so it keeps attacking. The ttk bot
 (26.5) never saw it - it sits on the enemy's tail, where the enemy's cone
+[*corrected below, "The bot is not on the tail": it is no more on the tail
+than a person is*]
 is not, and wins with its missiles; the human JOUSTS, every pass head-on,
 beam held, no missiles (the recording's eleven passes: the player losing
 73, 29, 13, then 13-25 hull points a pass; the raider about 10).
@@ -31936,6 +31939,73 @@ DEATH, the bot from the same start 33.3 s to a win) - one fight, and a
 lost one, is not a time-to-kill fit, so `HUMAN_K` stays 1.6 and
 `HUMAN_K_FITTED` False. (At 1.95 EARLY's ENGAGE median reads 72 human
 seconds, still inside 45-75.)
+
+**`HUMAN_K` FITTED: 1.44** (the owner's five QUICK SKIRMISH recordings of
+2026-12-12, `FLIGHT00-04.RRC`, `RR_SIMVER` 65; `rrsim.py ttk --human DIR`,
+every file replays to its final CRC). All five are a stock WREN against a
+tier-0 enemy, and all five are WON:
+
+| file | enemy (tier 0) | human s | bot (ENGAGE) s, same start and seed | human / bot |
+|---|---|---|---|---|
+| FLIGHT00 | RAIDER (profile 2) | 52.3 | 36.3 | 1.44 |
+| FLIGHT01 | RAIDER | 24.6 | 30.8 | 0.80 |
+| FLIGHT02 | RAIDER | 55.9 | 35.7 | 1.57 |
+| FLIGHT03 | RAIDER | 48.9 | 37.2 | 1.32 |
+| FLIGHT04 | PROWLER (row 12, profile 0) | 67.9 | 27.6 | 2.46 |
+
+The median is **1.44** (the mean 1.52), so `HUMAN_K` = 1.44 and
+`HUMAN_K_FITTED` True. (FLIGHT04's enemy is a PROWLER by its start state -
+model 39, hull 56, shield 81 at tier 0, turn rate 170 - not the PICKET,
+row 4, model 36, turn 171: the two are near twins in agility, the PROWLER
+a beam/bolt pair where the PICKET carries missiles.) The fit is one ship
+and one tier: the owner's tier-4 loss (1:10) was not among the files, and a
+heavier fit or tier may want its own ratio. **`rrsim.py ttk --band EARLY
+--seeds 12` at 1.44**: ENGAGE 37.0 / 59.5 bot s = **53 / 86 human s**
+(target 45-75 / 110: MEETS; 59 / 95 at 1.6), 97% won, 0% lost; PARK 48 /
+75, 70% won, 20% lost; JOUST 48 / 82; PASSIVE TTD at the cap (>= 2x
+holds). MID, LATE and END read 0.9x of 26.10's human columns; `regulus-ttk`
+holds every MEETS at 1.44 (36 checks).
+
+**The bot is not on the tail** (the owner: *"there is no strafe, so I
+don't see how that is possible in our flight model"* - right). Measured
+per tick over the five recordings, the bot flown from the same five
+starts, and the bot against 12 seeds each of a tier-0 RAIDER and PICKET
+(a host trace of the simulation state; "behind" is the player in the
+enemy's rear hemisphere with the enemy ahead of the player):
+
+| | person (5 files) | bot, same starts | bot v RAIDER x12 | bot v PICKET x12 |
+|---|---|---|---|---|
+| time behind the enemy | 46-52% | 48-56% | 54% | 48% |
+| time the enemy's fire cone holds you | 25-29% | 13-27% | 25% | 24% |
+| time the enemy is behind YOU | 0% | 0% | 0% | 0% |
+| aim error, enemy off the nose inside 1 km (median) | **4.6-12.6 deg** | **1.8-2.4 deg** | 1.9-2.4 | 1.8-3.2 |
+| beam shots that hit | **71%** | **89%** | 89% | 87% |
+| hits a second | 1.3 | 1.9 | - | - |
+| share of damage dealt from behind | 9-57% (median 18%) | 29-42% | 38-43% (3 seeds) | 15-41% (3 seeds) |
+| missiles fired / a hit (40 points) | 0-2 / in 2 of 5 fights | 2 / in 2 of 5 | 2 / median none | 2 / median one |
+| input changes a second | 3.2-3.6 | 8.6 | 8.6 | 8.6 |
+
+Neither the person nor the bot ever has the enemy behind them, and both
+spend half the fight behind it: the enemy's own cycle - ATTACK head-on,
+BREAK straight away (57-71% of the "behind" time is its BREAK), turn back
+- hands the chaser its tail, and the chaser follows it out and shoots its
+back until it turns. The bot's edge is not geometry; it is AIM: it re-aims
+every 4 ticks (0.11 s) at a lead point from perfect state, with a 1.8 deg
+deadband (`az >> 5`), and no perception lag, so 89% of its beam shots land
+against a person's 71%. Its inputs are legal (the same keys, the same turn
+rates); its precision and its reaction are not a person's. Missiles add
+little (none or one 40-point hit a fight, for both).
+
+**A more human reference** (a host probe, not built): the ENGAGE bot with
+a 3.6 deg steering deadband (`az >> 4`) and its decisions acted on 8 ticks
+(0.22 s) late flies the five recordings' starts in 56.0 / 44.1 / 56.1 /
+59.7 / 50.3 s against the person's 52.3 / 24.6 / 55.9 / 48.9 / 67.9
+(person / probe median **0.93**: a reference that needs no `HUMAN_K`), and
+EARLY (both fits, 12 seeds) in **70.5 s median, 135 s 90th**, 96% won, 1%
+lost - the median inside 45-75, the 90th over 110. It is sensitive: at
+0.33 s of lag the delayed bang-bang loop oscillates and most fights time
+out, so a delay-based policy would want damping (aim at a predicted
+bearing) before it replaced ENGAGE as the table's policy.
 
 **SETUP's TIER** (the owner's testing request): on the ENEMY row **T**
 steps its tier 0..7 (round; 0 at every SETUP entry, `sh_tier` beside
