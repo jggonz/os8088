@@ -152,7 +152,7 @@ MACHINES = (("lone Hercules", ("RRM_VID", "RRM_R3DH")),
 # ...and what THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125) needs to know
 # of each: does its R3D COMPOSE (R3_PG == 0: the frame and the lines' pieces
 # in COMPOSE - R3DC and R3D; the paged builds use its 256-byte header alone),
-# its cockpit composer's letter ('L' draws a RAM canvas in COMPOSE, 'H' on the
+# its cockpit composer's letter ('L' draws a RAM canvas in its home, 'H' on the
 # card: regulus.asm rr_ckfmt) and the pilot store its KIT carries (rrfst<n>.bin,
 # 21.8: 0 Hercules, 1 CGA, 2 mode 0Dh - the 'F' member's adapter). With the
 # CGA DERIVATION built in (make RRCGAD=1, off as shipped: REGULUS-SPEC
@@ -184,8 +184,16 @@ def cgad(gen):
     if on:
         DERIVED["CGA"] = 1
     return on
-CK_CANVAS = 16000       # the 'L' composer's RAM canvas past RR_COMP_PIX
-                        # (rrckp.asm: CGA 80 x 200, mode 0Dh 2 x 40 x 200)
+CK_CANVAS = 16000       # the 'L' composer's RAM canvas, past its bss in its
+                        # own home since the size pass (rrckp.asm ck_canvas,
+                        # REGULUS-SPEC 8.2.1: CGA 80 x 200, mode 0Dh 2 x 40 x
+                        # 200) - in COMPOSE's frame before
+
+
+def ck_bss(letter):
+    """A composer's bytes past its image: its bss, and the 'L' part's canvas
+    after it (rrckp.asm ck_canvas, at its image's end + CK_BSS)"""
+    return CK_BSS + (CK_CANVAS if letter == b"L" else 0)
 COMP_HEAD = 256         # COMPOSE's header, every machine (RR_COMP_PIX)
 
 
@@ -283,7 +291,8 @@ def layout(paths, k, cockpits=(), dparts=None):
     if "X1" not in carve_order(k):      # (a release package: X1 has no row,
         out["X1"] = (0, occ["X1"])      # 2.1.2)
     ck = [(os.path.basename(p)[:-4], os.path.getsize(p)
-           + max(CK_BSS, k["RR_LOAD_ROOM"])) for p in cockpits or ()]
+           + max(ck_bss(open(p, "rb").read()[2:3]), k["RR_LOAD_ROOM"]))
+          for p in cockpits or ()]
     out["CK"] = (max([1] + [(n + 1023) // 1024 for _m, n in ck]), ck)
     for s in BLOCK_SLOTS:               # (pieces of the block, 2.4: no row)
         out[s] = (0, occ[s])
@@ -292,7 +301,7 @@ def layout(paths, k, cockpits=(), dparts=None):
     for p in cockpits or ():
         b = open(p, "rb").read()
         if len(b) > 2:
-            ckl[chr(b[2])] = len(b) + max(CK_BSS, k["RR_LOAD_ROOM"])
+            ckl[chr(b[2])] = len(b) + max(ck_bss(b[2:3]), k["RR_LOAD_ROOM"])
     out["_ck"] = ckl
     return out
 
@@ -320,10 +329,10 @@ def block(lay, k, gen):
         tab = max(k["RRF_OFF"] + store,
                   k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"])
         cmp_ = COMP_HEAD
-        if comp:
-            cmp_ = max(cmp_, k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4)
-        if letter == "L":
-            cmp_ = max(cmp_, k["RR_COMP_PIX"] + CK_CANVAS)
+        if comp:                        # the lines' pieces, then the frame
+            fr = "RRD_FRAME1" if letter == "H" else "RRD_FRAME2"    # (8.2.1:
+            cmp_ = max(cmp_, k["RR_COMP_PIX"] + k[fr])  # the 'L' canvas is
+                                        # in its home since the size pass)
         need = [("TABLES", tab), ("V", ids.get(k[vn], 0)),
                 ("W2", ids.get(k[rn], 0)), ("COMPOSE", cmp_),
                 ("home", ckl.get(letter, 0))]
@@ -635,8 +644,8 @@ def seg_use(k, art, props, gen=None):
     out = {"STATE": (max(run, fl or 0), st),
            "SCENE": (k["RR_SCENE_USED"], "the packet, the instruments, the "
                      "panel, the lane's record (RRSL, the last region)"),
-           "COMPOSE": (k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4,
-                       "the dirty lists and the 1bpp/2bpp frame (8.2)")}
+           "COMPOSE": (k["RR_COMP_PIX"] + max(k["RRD_FRAME1"], k["RRD_FRAME2"]),
+                       "the dirty lists and the 1bpp/2bpp frame (8.2, 8.2.1)")}
     out["TABLES"] = (k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"],
                      "the ART %d, then %d free, then the glyphs %d at %d "
                      "(13.4)" % (art or 0, k["RR_GLYPH_OFF"] - (art or 0),
@@ -1116,7 +1125,7 @@ def main():
                                                       k["RR_LOAD_ROOM"]))
         if b[:2] != b"RR" or b[3] != 1 or b[4] | b[5] << 8 != len(b):
             bad.append("%s: not a cockpit composer ('RR', letter, 1, its size)" % ck)
-        if len(b) + max(k["RR_LOAD_ROOM"], CK_BSS) > room:
+        if len(b) + max(k["RR_LOAD_ROOM"], ck_bss(b[2:3])) > room:
             bad.append("%s: %d bytes and the loader's room or its bss pass its home's %d"
                        % (ck, len(b), room))
     kb = sum(lay[s][0] for s in SLOT_NAMES)

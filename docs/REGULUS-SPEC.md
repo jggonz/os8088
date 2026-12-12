@@ -485,7 +485,7 @@ alternates' pick). The order is fixed:
 | TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
 | slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
 | slot W2 | after it | this machine's R3D build's need, the same way |
-| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D), or `RR_COMP_PIX` + 16,000 where the 'L' composer draws its canvas there (CGA, mode 0Dh) - the largest that applies |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RR_COMP_PIX` + the format's frame where R3D composes (CGA's R3DC, a Hercules beside colour's R3D: 8.2.1) |
 | the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
 
 Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
@@ -3508,9 +3508,9 @@ card too, and reads `RRG_VSTRIDE` (56) only as the row's check.
 +1       db ndust                 RRD_NDUST, 0..80
 +2       22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
 +90      80 x (db xb, y)          RRD_DUST: single bytes
-+250     db nlrect                RRD_NLRECT, 0..136
-+256     the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
-+0x3800  136 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces, after the pixels
++250     db nlrect                RRD_NLRECT, 0..255
++256     255 x (db xb, y, wb, h)  RRD_LRECT: the lines' and the marks' pieces (8.2.1)
++1276    the pixels               RR_COMP_PIX: row y at 1276 + y * RRG_VSTRIDE
 ```
 
 The renderer **rewrites** the list every frame. VID copies each listed
@@ -3542,6 +3542,33 @@ Nothing else in the list is interlaced. The interlaced rectangles are listed
 LAST, after every other one (R3D keeps them aside, `r3_ilr`), and a line's
 piece inside one is still listed (`r3_lput` looks at the first `r3_nfull`
 rectangles alone): its odd rows are not in that copy.
+
+### 8.2.1 COMPOSE holds a frame and nothing else (the size pass, 2026-12-12)
+
+Two things in COMPOSE were not the frame. **The lines' pieces** sat at
+0x3800, after the pixels, so COMPOSE was 15,356 bytes wherever R3D composes
+while the frame ends at 11,904 (Hercules, 448 x 208) or 8,448 (the CGA, 256
+x 128): they are now BEFORE the pixels (`RRD_LRECT` 256, `RR_COMP_PIX`
+1,276), and COMPOSE is `RR_COMP_PIX` + `RRD_FRAME1` / `RRD_FRAME2` (the
+format's largest view, R3D's `R3_WMAX` x `R3_HMAX`, and a word erase's odd
+byte; R3D refuses a view past it, as it refused one reaching the pieces).
+**The 'L' composer's canvas** (13.2.1: 16,000 bytes at `RR_COMP_PIX`) made
+COMPOSE 16,256 bytes on the CGA and on mode 0Dh - where R3DP draws on the
+card and COMPOSE is otherwise its 256-byte header. The canvas is now in the
+composer's OWN HOME, past its bss (`rrckp.asm` `ck_canvas`, its image end +
+2,304): the home holds THE RUN'S RAM's segment (23.14.1), far more than the
+composer, and a composition only ever happens with the home RECLAIMED
+(13.2.2: a lent home is read back first, so its lend restarts fresh). The
+'L' part reads neither BX nor DX any more, and no longer clears a frame of
+COMPOSE after it (16,000 bytes of `REP STOSW` less at a composition).
+
+Measured (`make regulus`): COMPOSE Hercules + colour 15,360 -> 12,928, CGA
+16,256 -> 9,472, VGA/EGA 16,256 -> 256; the machines' sums (TABLES + V + W2
++ COMPOSE) VGA/EGA 93,488 -> 77,488, Hercules + colour 92,208 -> 89,776
+(now the binding machine), CGA 85,792 -> 79,008; **THE ADAPTER'S BLOCK 151
+-> 147 KB, the launch claim 436 -> 432 KB**. The composers 13,370 -> 13,359
+and 15,876 -> 15,863 bytes. No image of R3D or VID changed size; no format
+on disk changed.
 
 ### 8.3 The planar present (VP, mode 0Dh)
 
@@ -4778,6 +4805,50 @@ ASSEMBLED builds under unicorn's 8086 and compares all four tables with the
 host's, byte for byte (red arms: a stream byte, the formula's rounding).
 Nothing at draw time changes: the tables are where they were, read as
 before.
+
+#### 11.4.2 The by-x tables are BYTES on the composing and paged 1bpp/2bpp builds (the size pass, 2026-12-12)
+
+`r3_setgeom` made the same facts twice on R3D, R3DC and R3DH: WORD tables by
+x (`r3_lb` the first byte, `r3_lm` its kept bits and the pixel's in its odd
+bytes, `r3_rt` the last byte and its kept bits, each read with x * 2) and
+the cores' BYTE tables by x (`r3_lbB`, `r3_lmB`, `r3_rbB`, `r3_rmB` and the
+WHITE cores' `r3_lmN`, `r3_rmN`). The word tables are gone there: the dust,
+the lines, the markers and the streaks read the byte tables by x, and the
+pixel's own bits by x & `R3_PM` out of `r3_tpix` (the phase's eight bytes
+`r3_setgeom` already made: every such x is in the view); the byte tables'
+margins (11.3.3.2) are made directly, not copied out of the word tables.
+R3DP keeps its word tables (it has no byte tables; `R3_XLB` names the right
+table at the sites every build shares). Every table byte the
+cores read is what it was, `r3_setgeom` run under unicorn on the builds
+before and after, the full views and two SUB-WINDOWS (17.9) - but x0 = w +
+`R3_XM`, one past the margins, which was left as the word table's
+neighbour held and is now the margin's value. Per frame: a clamped row is
+two instructions shorter (no word read by x0 x 2: AL zero-extended); a dust
+point, a line's, marker's or streak's set-up an `AND` or a `CBW` longer
+(estimated 4-8 cycles each, ~0.1 ms a frame at the dust's 40 points).
+
+Measured (`make regulus`): bss R3DH 13,103 -> 10,365, R3DK (`rr3dk`)
+14,014 -> 11,275 (-2,738 each), R3DC 10,813 -> 9,227 (-1,586); images
+-33 bytes each (R3DP's bss -33, its shared vars following the base's image
+end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 144 KB (Hercules + colour binds).
+
+#### 11.4.3 EXIT's sites as runs (the size pass, 2026-12-12)
+
+`r3_exit` puts back every site R3D patches in its own image (7.4;
+`tools/rrsites.py`). Its table was a `dw site, dw value` pair a site, 4
+bytes, with a capacity of 212 (168 on R3DP): 850 bytes, though two thirds of
+the values are 0 and many sites overlap (a door is a run of byte and word
+stores over the same few bytes). It is now the sites' BYTES as RUNS: `db`
+the run's length (1..127) | 80h for a run of zeros (no bytes follow), `db`
+its address less the last run's end (0FFh: a `dw` address follows), then
+its bytes; a 0 length ends it. R3DH's and R3DC's 207 sites are 185 runs in
+529 bytes, R3DK's 195 are 504, R3DP's 147 are 384; the capacity is BYTES
+now (`R3_NSITEB` 544, R3DP 400). The walk is `REP MOVSB` / `REP STOSB` a
+run, at EXIT alone. Checked under unicorn on all four builds: every site
+byte scribbled, `r3_exit` run, the image byte for byte as assembled.
+
+Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
+31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
 
 ### 11.5 One source, four builds (the W2 split)
 
@@ -6102,6 +6173,19 @@ make three player turns where (a) was measured with one: the model's worst
 guest's, swept free-running on all three adapters with interrupts in the
 span, ~23k -> 25-31k (three held, or two with the slots live). The
 targets above are history; the owner chose the look and the aim over them.
+
+### 12.5.4 The turns' axes in a loop (the size pass, 2026-12-12)
+
+`fl_turn_ij` (six, one a turn and direction) rotated the enemy's X, Y and Z
+with three inline `FL_ROTM`s each, and W's three axes in a loop; the enemy's
+three now run through that same loop (`%%v3`: BX the first axis, three axes
+6 bytes apart, CH the count - the callers keep CX). `fl_eturn_AB` (four)
+loops its three components the same way, the four still one size (fl_sim
+adds `fl_eturn_ZY - fl_eturn_YZ`). The same rotations in the same order:
+the ten routines run under unicorn on the builds before and after, 400
+random STATEs and k, gave the same STATE byte for byte. Cost, estimated: a
+call and a three-pass loop, ~100 cycles a turn with an enemy, ~60 an enemy
+turn. FLT's image 24,656 -> 23,672 (-984): slot W1 25 -> 24 KB.
 
 ### 12.6 Areas and their backdrops
 
@@ -8859,7 +8943,7 @@ buffer key (80h | the format << 3 | the ship) with the ship flown
 demo's recording); a different one has the composer (far-called through
 slot M4's own code segment, the pointer on the stack: CS is never read)
 draw the ship - on the card (Hercules) or in a RAM canvas a plane at a time
-(the CGA and mode 0Dh: COMPOSE's frame, idle before a mode's first frame,
+(the CGA and mode 0Dh: past its bss in its own home since 8.2.1 - until then COMPOSE's frame,
 left black) - and encode it into the buffer, the key written last. VID's
 SETUP then expands it as at any mode set. It is far-called through the
 home's own code segment (`rr_ckcs`, the home's data `rr_ckds`: `op_cseg` /

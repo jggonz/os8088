@@ -1789,18 +1789,26 @@ RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
                                 ; segment of the HIDDEN page, VP's to write - R3D
                                 ; draws there; and db R3D drew into it this frame
 RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
-RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
-RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
+RRD_LRECT       equ 256         ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
 RRD_MAXLRECT    equ 255         ; lines', marks', streaks' and markers' pieces
                                 ; (8 x 8 + 4 + 12 x 4 + 8 a frame, two frames:
-                                ; 248 - REGULUS-SPEC 17.9), AFTER the pixels
-                                ; (R3D refuses a view whose pixels reach it);
-                                ; RRD_NLRECT is a byte
-%if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RR_COMP_PIX || RRD_HSEG <= RRD_NLRECT
- %error "rrabi: the dirty list runs into COMPOSE's pixels"
+                                ; 248 - REGULUS-SPEC 17.9), BEFORE the pixels
+                                ; since the size pass (REGULUS-SPEC 8.2.1: at
+                                ; 0x3800 after them they left 2.4-5.9KB of
+                                ; nothing between); RRD_NLRECT is a byte
+RR_COMP_PIX     equ RRD_LRECT + RRD_MAXLRECT * 4    ; view row y starts at
+                                ; RR_COMP_PIX + y * RRG_VSTRIDE (1,276)
+RRD_FRAME1      equ 56 * 208 + 2 ; the most pixel bytes a COMPOSING format's
+RRD_FRAME2      equ 64 * 128 + 2 ; view holds (tools/rrtables.py's geometry
+                                ; rows, R3D's R3_WMAX x R3_HMAX), and a word
+                                ; erase's odd byte: COMPOSE is RR_COMP_PIX +
+                                ; this on a machine whose R3D composes (R3D
+                                ; refuses a view past it; tools/rrbudget.py)
+%if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RRD_LRECT || RRD_HSEG <= RRD_NLRECT
+ %error "rrabi: the dirty list runs into the lines' pieces"
 %endif
-%if RRD_LRECT + RRD_MAXLRECT * 4 > RR_COMPOSE_KB * 1024
- %error "rrabi: the lines' pieces run past COMPOSE"
+%if RR_COMP_PIX + RRD_FRAME1 > RR_COMPOSE_KB * 1024 || RR_COMP_PIX + RRD_FRAME2 > RR_COMPOSE_KB * 1024
+ %error "rrabi: the pixels run past COMPOSE"
 %endif
 
 ; --- the context block (RRH_CTX -> RRC_SIZE bytes, zeros in the image) -------
