@@ -21,6 +21,42 @@ row says MEASURED.
 
 ---
 
+## 0. The owner's answers (2026-12-12) - these override section 3 where they differ
+
+Everything in the catalogue today is a PLACEHOLDER: nothing has shipped, so
+nothing is refunded and no old entry has to be kept for a save's sake.
+
+**Upgrades**
+- JUMP TANK: keep, but **three levels at most**, and ships' own jump tanks
+  come DOWN to make room for it: it is a "stock up ahead of time" upgrade,
+  and a ship that already carries 8 upgraded to 12 holds two thirds of a run,
+  which makes fuel scarcity pointless.
+- SPARE HARDPOINT: better as a PERK than an upgrade, and it must work on
+  every ship (not a chosen few).
+- FUEL ATLAS: could work, but marking the guaranteed fuel nodes is too
+  strong. Rework it as "the galaxy scan's FUEL odds are more accurate" -
+  better information, still not certainty.
+- MEMORIAL FUND: could work.
+- PERK SLOT (another perk slot): decided (section 2).
+
+**Perks**
+- "Fits a utility at the start" is not a model for many perks - keep it for
+  two or three at most (WIDE HOLD and one or two other useful ones).
+- RESERVE CAN (start jump fuel): decided (section 2).
+- Keep / like: HAGGLER (liked), NEST EGG (good), SMUGGLER (ok), FRIENDS IN
+  PORT (ok), CONTRACTOR (ok), WIDE HOLD (yes).
+- Maybe: JINK, KEEPSAKE ("interesting, maybe").
+- Drop: FUEL CONTACTS (too powerful); LANE SENSE (it is the LANTERN's and a
+  utility's job already); HARDENED HULL (there are already several ways to
+  get hull); QUIET DRIVE (a utility covers it); COUNTERMEASURES (flares are
+  limited by their cost, not by how many are mounted); SCAVENGER (a ship and
+  a utility already do it).
+
+**Rounding to nothing** (the POWER grade on a FLINT, 2 damage, changed
+nothing - "spending 200/600/1000+ credits on something that SAYS it does
+something, then does nothing, is not good"): every purchased grade must
+change the stat it names. How (a minimum step per grade, or larger numbers everywhere) is still being decided.
+
 ## 1. The inventory: what exists today, exactly as built
 
 ### 1.1 Where it lives
