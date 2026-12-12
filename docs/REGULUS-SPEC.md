@@ -27192,7 +27192,9 @@ it is known in the line that says how far it is.
 
 **THE INTEL PAGE** (`I` on the map - `RRKY_HOLD`'s key, which the map
 did not use; `I` again the scan page): lines 1 to
-3 of the selection are:
+3 of the selection are *(lines 1 and 2 amended by 28.18.6, 2026-12-12:
+`MAKES` every good the system makes, `NEEDS` / `WANTS` what it demands;
+PAYS and SELLS are retired)*:
 
 | line | words |
 |---|---|
@@ -33979,7 +33981,10 @@ option A, the same day) and the PRIESTHOLE's hidden cell, marked in the
 hold view; the owner's answers to its open questions (2026-12-11) make
 the BACK ROOM a ROLL and every back-room sale a gamble (28.11.3).
 **28.12 adds SURFACE MARKETS** on settled planets (the owner's LAND
-decision, the same day). Waves C0-C2 of
+decision, the same day). **28.17 orders the roles by distance and 28.18
+makes EACH PRODUCER MAKE ITS OWN GOOD** (the owner's decisions of
+2026-12-12: a station by its KIND, a settled planet by its CLASS; the INTEL
+page's MAKES / NEEDS / WANTS). Waves C0-C2 of
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), after jump fuel's
 (both touch the station's market and the save).
 
@@ -34030,6 +34035,11 @@ decision, the same day). Waves C0-C2 of
   station MODEL is known there.
 
 ### 28.3 THE ROLES: from the node to the station (PLANNED)
+
+*Amended by 28.18 (2026-12-12): the node's PRODUCES draw below is RETIRED -
+each market station and each settled planet makes ITS OWN good (a station
+by its KIND, a planet by its CLASS), and DEMANDS is drawn from what the
+backward neighbours make (28.18.1-3).*
 
 *Amended by 28.17 (2026-12-12): the node's RESELLS below is RETIRED (a
 neighbour's production marks nothing - it is TRADED a lane away); DEMANDS
@@ -35047,6 +35057,10 @@ this is a hash and a compare).
 
 #### 28.12.3 WHAT A SURFACE MARKET OFFERS, and what it does not
 
+- *(Amended by 28.18.2, the owner's decision of 2026-12-12: a settled
+  planet sells ITS OWN good - a ROCK's camp ORE, ICE or ALLOYS, a WORLD's
+  colony FOOD, MEDICINE, LUXURIES or GIGGLEGAS - by its class and seed; the
+  "Rejected: goods by planet kind" below is reversed.)*
 - **It SELLS the node's PRODUCES goods** (28.3: 1-2 goods from the
   primary's MAKES), at the PRODUCES ask, **`ASK_P` 70** of VALUE at the
   system's level with its own `vary_g` (+-3, the planet's own seed), from
@@ -35704,6 +35718,9 @@ a SECOND station might take it 'traded'"* is that 14.
 
 #### 28.17.4 NEEDED: not made within one lane, looking BACKWARDS
 
+*The test below stands; the DEMANDS it tests are drawn by 28.18.3 since
+2026-12-12 (from the backward neighbours' goods first).*
+
     needed(node, good) = good in DEMANDS(node)
                          and no neighbour j with col(j) < col(node)
                              has good in nb_produces(j)
@@ -35717,6 +35734,10 @@ backward neighbours do not make it NEEDS it - its nearest source behind it
 is two lanes or more back, so **carrying goods forward over several jumps
 pays most**. NEEDED is a TEST on the WANTED goods, not a draw: no stream
 moves, and a node NEEDS at most the 1-2 goods it wants.
+
+*(28.18.7, 2026-12-12: `BID_N` 155 and `n_floor` 110 since the producers
+of 28.18 - at 150 the holding trader's CR a lane fell from one lane held to
+two; the paragraph's 150 / 105 are the values it was written at.)*
 
 **The bid**: `BID_N` 150, falling `n_fall` 5 a unit of NEED spent, floor
 `n_floor` 105 (the cap's last unit); `CAP_N` 10 - so all ten units pay
@@ -35885,6 +35906,272 @@ of the owner's asked); STN +7 (the word) - M4 58,944 -> 58,960 (the 64KB
 segment still WATCHED at 57.6 KB). STATE 10,464 -> 10,496 (+32). **The
 launch claim 401 -> 402 KB** (410,256 -> 410,800 bytes) + the spine 18 =
 420 KB of 454: **34 KB of headroom**.
+
+### 28.18 EACH PRODUCER MAKES ITS OWN GOOD (the owner's decision of 2026-12-12; `RR_ABI` 180, REGULUS.SAV v19; normative: `tools/rrship.py` `station_make`, `planet_make`, `mk_pick`, `_makes`, `_econ`, `_roles`, `market_plan`, `stamp_stations`, `stamp_raw`, `back_pend`, `surface_market`; `tools/rrgal.py` `intel_lines`; `apps/regulus/rrtrade.inc` `tr_smake`, `tr_ppick`, `tr_back`, `tr_tail`, `tr_good`, `tr_surf`; NAV's `fa_plan`, `fa_back`, `in_resolve`)
+
+**Status: DESIGNED and BUILT on the host and the guest 2026-12-12.** It
+AMENDS 28.3 (the node's PRODUCES draw is retired: every producer makes its
+own good), 28.12.3 (a settled planet sells ITS OWN good, not the node's
+PRODUCES - the owner reverses that section's *Rejected: goods by planet
+kind*), 28.17.2 (MADE NEARBY is the good of the settled planet the station
+orbits), 28.17.4 (the WANTS draw) and 21.15.6 (the INTEL page's lines 1
+and 2). Rule 3, NEEDED's backward test and every price of 28.4 and 28.17
+are unchanged. Every number is a STARTING value, the balance pass's.
+
+#### 28.18.1 The owner's decision (binding), and the producers
+
+*"Today each SYSTEM produces only 1-2 goods (from its primary's MAKES),
+the producing station and every settled planet all sell those same goods,
+and each system wants ~1 - so NEEDED came out at ~90% of demanded goods.
+Change it so EACH PRODUCER MAKES ITS OWN GOOD: the producing station(s) by
+their KIND and EACH SETTLED PLANET by its kind/class, deterministic from
+the galaxy seed, so a system makes 2-5 distinct goods."* And the
+condition: *"We'll need to make sure we can display what a system (which
+is anything in it) wants/needs, and that this info can be learned."*
+
+**A PRODUCER is a market station** (of the record's first three, the
+market key's) **or a SETTLED planet** (28.12.2). Each makes ONE good:
+
+| producer | its list (`KIND_MAKES`, `FAC_MAKES`, `PLANET_MAKES`) |
+|---|---|
+| a WORKS (refinery) | ORE, ICE, ALLOYS, MACHINES |
+| a PORT (hub, spindle) | CIRCUITS, LUXURIES, BOOTLEG, HOT GOODS |
+| a FORT (bastion) | MUNITIONS, MEDICINE, GUN PARTS |
+| a plain STATION | its own faction's MAKES (28.3's `FAC_MAKES`: MERIDIAN MACHINES / CIRCUITS / FOOD, GORSE CO ORE / ALLOYS / ICE, SCALLYWAGS BOOTLEG / LUXURIES / GIGGLEGAS / GUN PARTS / HOT GOODS, THE FEDS MUNITIONS / MEDICINE, THE ORG CIRCUITS / LUXURIES / BOOTLEG, THE KLANG ALLOYS / MUNITIONS / GIGGLEGAS / GUN PARTS) |
+| a settled ROCK (a CAMP: `DUG HERE`) | ORE, ICE, ALLOYS |
+| a settled WORLD (a COLONY: `GROWN HERE`) | FOOD, MEDICINE, LUXURIES, GIGGLEGAS |
+
+**The pick** (`mk_pick`): the list in the goods' INDEX order (the guest's
+bit masks), its `((hi(mix(seed, 'MK')) x n) >> 8)`-th - `MK_SALT` 4D4Bh,
+the producer's own seed: a station's record seed `mix(sysseed, poi)`, a
+planet's `mix(sysseed, poi)` (the surface market's own). One mix, no
+stream, no `GENVER`, no `GALVER`.
+
+- **A station's list is first made OPEN** (`station_make`): less what its
+  faction bans and what a BACK ROOM of its system buys (28.11.3 rules 1
+  and 3 - so its good can always be sold openly there), and then, while
+  another remains, less what the settled planets and the stations before
+  it (key order) already make (`_makes`) - so a system's producers make
+  DISTINCT goods where their lists allow. A list left empty: the station
+  makes nothing (a FEDS PORT - every PORT good but two is contraband the
+  FEDS ban - can still make CIRCUITS or LUXURIES).
+- **A planet's pick is raw**, then MADE only when its node may sell it
+  openly and the PRIMARY does not ban it (`_made_ok`: the settlement lives
+  under the system's holder, 28.12.3's contraband rule) - so a FEDS WORLD
+  whose pick is GIGGLEGAS makes nothing.
+- **PRODUCES** (the node's MADE goods) is the union.
+
+*Contraband, who may produce it* (28.11): a PORT (BOOTLEG, HOT GOODS), a
+FORT (GUN PARTS), a plain station of a maker faction (`FAC_MAKES`), a
+settled WORLD (GIGGLEGAS) - each only where its faction (a planet's: the
+primary's) does not ban it and no back room of the system buys it. A
+contraband good is never WANTED (no open DEMANDS, 28.11.3 rule 2), so never
+NEEDED. *Rejected: dropping GIGGLEGAS from the worlds* - a colony growing a
+banned herb in lawless space is the flavour 28.12.3 asked for (`A world in
+SCALLYWAGS space sells BOOTLEG`), and it costs nothing (one bit).
+
+#### 28.18.2 The roles at a station (amends 28.3's station level, 28.17.2)
+
+| role | where (28.18) |
+|---|---|
+| MADE HERE | every market station that MAKES the good (its own pick) - more than one station of a system may (two WORKS each digging ORE), each 70 / 20 + 0..7 as 28.4; and every settled planet's surface market, of its own good |
+| MADE NEARBY | a legal market station that does not make the good itself and ORBITS a settled planet that makes it (85 / 10) |
+| TRADED | every other legal market station (100 / 84; stock 4, 0 of a good the node WANTS or NEEDS, contraband 0) |
+| WANTED / NEEDED | the node's PORT (else hashed: 28.3's), for each good it demands (28.18.3) |
+
+- **The surface market** (28.12.3 amended): it SELLS its OWN good, when
+  made, at `ASK_P` 70 on its own seed and `SURF_STOCK`; it WANTS one good,
+  picked as before from the goods its node neither MAKES nor DEMANDS (no
+  contraband), bought at `BID_T` up to `SURF_CAP`.
+- **Rule 3 holds by construction, as 28.17.3**: the sellers are MADE HERE
+  (70), MADE NEARBY (85), a surface's own good (70) and TRADED (100, only of
+  goods the node does not demand); WANTED and NEEDED are bids for goods the
+  node does not make - DEMANDS excludes PRODUCES - so no seller of their
+  system holds them: the best in-system round trip is still **MADE HERE ->
+  TRADED, 14 points** (+ 2 `vary_g`). No system wants what it makes.
+
+#### 28.18.3 WANTS and NEEDS (amends 28.17.4's DEMANDS draw; NEEDED's test unchanged)
+
+*"A system (anything in it) wants goods it does not make."* **DEMANDS**:
+1-2 goods (28.3's count and two draws, `node_dd` - the stream's first three
+draws, the retired PRODUCES count and picks, taken and dropped so the
+DEMANDS draws keep their places), picked (`_pick_from`) from **what its
+BACKWARD neighbours make and it does not** (no contraband) - the goods a
+lane behind it would bring - **else**, when that leaves none, from its
+primary's WANTS less PRODUCES (`FAC_WANTS`, as before). **NEEDED** is
+28.17.4's test, unchanged: a DEMANDS good no backward neighbour makes - so
+a node demanding from its backward neighbours' goods WANTS them (one lane
+from a producer: *"a lane over MIGHT be 'wanted'"*) and a node with no
+backward producer of anything it lacks NEEDS its primary's goods (two lanes
+or more from a source behind it: the rarer prize).
+
+*Why the pool changed*: with 28.17.4's draw from the primary's WANTS alone
+and the new producers, NEEDED still came out at **84%** of demanded goods
+(measured, galaxies 1-60): a faction's WANTS were chosen never to be its own
+MAKES (28.3), and a backward neighbour is usually of the same faction, so
+the goods a node wants are systematically the goods its region does not
+make. The owner's target (WANTED the common premium tier, NEEDED a rarer
+prize) is reached by drawing the wants from what IS made a lane behind -
+**55.5% WANTED, 44.5% NEEDED** (28.18.7). *Rejected*: the WANTS pool widened
+to the faction's WANTS plus the backward neighbours' goods (72% NEEDED);
+the first want from the neighbours' goods and the second from the
+faction's (48.5% NEEDED, the same shape with more code); SETTLE_ODDS raised
+to give more producers (ROCK 224, WORLD 256: NEEDED 82% with the old draw -
+the density was never the reason). **NEEDED cannot be made rarer than the
+nodes with no backward neighbour at all** (31% of market nodes: the home
+column and the nodes a lane rises from) without changing 28.17.4's test.
+
+#### 28.18.4 THE DATA: what the guest computes, and the one byte it needs
+
+The engine prices HERE and a KEYED node (INTEL) from what it holds; the
+new producers need, per node:
+
+| what | from | bytes |
+|---|---|---|
+| a station's good | its KIND (`run_mkind`), faction (`station_faction` off the cache), seed and market (the key's POI, `station_rec`'s draws), back rooms (`back_room`) - all already derived | 0 |
+| the settled planets' goods | **`run_mplan`** (NEW, saved): a byte a node, bit j a settled planet makes `PLANET_GOODS[j]` (ORE, ICE, ALLOYS - a ROCK's - then FOOD, MEDICINE, LUXURIES, GIGGLEGAS), raw; NAV's `fa_plan` writes it in `fa_stamp` (`rrship.market_plan`: `near_planet`, the market term the engine's) | 32 |
+| the planet a station orbits, its class | `run_mnear`'s bit k (28.17.5) and **bits 3-5** (NEW): that planet is a WORLD; the planet is the station's POI - 1 (the generator puts each station straight after its planet - asserted in `gal_trade`) and its good `planet_make` on `mix(sysseed, POI - 1)` | 0 |
+| the BACKWARD neighbours' goods (NEEDED, the WANTS pool) | each neighbour's STAMPS (key, kinds, `run_mnear`, `run_mplan`): `tr_back` decodes its stations as `tr_key` does (`tr_kdec`) and makes their goods (`tr_smake`), with its planets' `run_mplan` - `rrship.stamp_raw`. **An unstamped neighbour makes nothing** (host and guest alike) | 0 |
+
+*Rejected: a node's whole MADE mask stamped* (a word a node, 64 bytes) - the
+RUN part would end at the slot record's last byte (926 of 926), and the
+stations' goods are derivable. *Rejected: generating the neighbours* (21.15.4
+exists to avoid it) and *deriving a neighbour's producers off the cache* - a
+station's kind and a planet's class are the generated system's.
+
+#### 28.18.5 THE STAMPS NEEDED's test reads: owed, and resolved (amends 21.15.5)
+
+A node's production can be read only once NAV has STAMPED it (its system
+generated once: 21.15.5). So **NAV owes HERE's backward neighbours their
+stamps** (`fa_back`, `rrship.back_pend`): at every ARRIVAL, after
+`fa_stamp`, each neighbour in a lower galaxy column whose market key is not
+valid gets `IN_PEND` (the intel byte's, 21.15.1 - it shows nothing: a node
+merely stamped is never displayed) and NAV's `in_due`; **`in_resolve`**
+resolves them at its next safe tick (21.15.5: a generation each, then HERE
+again) - before a dock is possible (an arrival is at a gate; the area builds
+first). And **a node the run is TOLD of** (resolved with `IN_STATS` or
+`IN_PRICES`: a `learn`, a CHART, a beacon) owes its own backward neighbours
+the same: `in_resolve` calls `fa_back` for it and scans again from the
+first, so the INTEL page's NEEDS is the truth. A neighbour owed only for
+this (`IN_PEND` alone) owes nothing further - no cascade. NEW RUN owes
+nothing: HOME has no backward neighbour (column 0; held over galaxies
+1-400).
+
+**What it costs**: an arrival owes at most its backward neighbours (0-3,
+mean 0.9 a market node; the one a run came from is stamped already, so in
+play mostly 0-1) - a generation each at the first safe tick, 71 to 205 ms
+on the 8088 (18.16, predicted, not measured), plus HERE's again; a grant
+owes its node's (at most 3 more). Until it is resolved the engine reads an
+unstamped neighbour as making nothing - a NEEDED where a WANTED will be -
+which no dock can see.
+
+#### 28.18.6 THE INTEL PAGE: what can be learned, and how (amends 21.15.6, 28.7, 28.16, 28.17.6)
+
+**Learned by `learn PRICES`** (the talk op, 21.15.3: ANY NEWS?'s STATS
+stamps the node too but shows no market; a CHART grants STATS + PRICES),
+**by VISITING** (HERE and every visited node) - the same bit and key as
+before (21.15.1's display rule: PRICES known and the key valid). What the
+page then shows for the selection, from its STAMPS and its backward
+neighbours' (28.18.4-5), no system generated (`in_market`: the engine's
+`tr_kprices` on `tr_key`):
+
+| line | words |
+|---|---|
+| 1 | `MAKES  ORE 26  ALLOYS 61  GIGGLEGAS` - **every good the system makes** (stations and settlements), in the goods' order, each with its lowest base ASK at a station that stocks it (MADE HERE, MADE NEARBY, or a TRADED station's 4 units; a good no station stocks - contraband a settlement grows - the name alone: a surface market is landed on, not quoted), as many as the line holds (an entry begun at cell 48 at most, `IN_CAP`); `MAKES  NOTHING` |
+| 2 | `NEEDS  FOOD 168  WANTS  ICE 140` - its NEEDED goods, then its other WANTED ones, each with its highest base BID; `WANTS  NOTHING` |
+| 3 | `SITES ...` (22.14, unchanged) |
+
+`PRICES NOT KNOWN` and `NO MARKET` stay. **The old `PAYS` and `SELLS`
+lines are RETIRED** (and `in_top`, `in_better`, `rrship.intel_goods` with
+them): with 28.17's roles PAYS was the WANTED / NEEDED bids and SELLS the
+MADE HERE asks - lines 2 and 1 now, named by what they are. **A station's
+own market page** (STN, 28.7) still shows every good's role (`MADE HERE`,
+`MADE NEARBY`, `TRADED`, `WANTED`, `NEEDED`), unchanged. Host:
+`rrgal.intel_lines` (`t_regulus_isite` holds SCR's lines to it).
+
+#### 28.18.7 THE HOST CHECKS and the numbers (`tradecheck`, amended)
+
+- Rule 3, exact; no node WANTS what it makes; NEEDED a subset of DEMANDS
+  and never a backward neighbour's good; **MADE HERE exactly at the
+  stations that make the good**; MADE NEARBY only beside a settled planet
+  that makes it, never at a station that makes it; **a surface market
+  sells its own good alone, when made**.
+- Red arms added: `mkown` (MADE HERE at one station, 28.3's single
+  producer) and `surfsell` (a surface market selling every good its node's
+  planets make) - each must fail, and does; every earlier arm still fails.
+- REPORTED: the distinct goods a market node makes, the WANTED / NEEDED
+  split of the demanded goods, the holding trader by lanes held AND by band.
+
+**Measured** (`rrship.py tradecheck 2000 200`: galaxies 1-2,000, the
+policies over 1-200; every red arm fails, `tradecheck 120 30 --reds`).
+*Before* is 28.17.9's tree (the same command; the rows it did not report
+measured with that tree's rrship, the same policies):
+
+| what | before (28.17) | after (28.18) |
+|---|---|---|
+| distinct goods a market node MAKES | 0: 3.5%, 1: 50.8%, 2: 45.7% (mean 1.42) | 0: 0.4%, 1: 32.7%, 2: 35.5%, 3: 22.6%, 4: 7.5%, 5: 1.3%, 6+: 0.1% (mean 2.08) |
+| the demanded goods: WANTED / NEEDED | 10.1% / **89.9%** (79,003) | **56.0% / 44.0%** (71,503) |
+| the roles' share of market (station, good) pairs | MADE HERE 8.09%, MADE NEARBY 0.89%, TRADED 82.50%, WANTED 0.86%, NEEDED 7.67% | MADE HERE 9.01%, MADE NEARBY 1.76%, TRADED 81.52%, WANTED 4.32%, NEEDED 3.40% |
+| rule 3, the worst `max BID - min ASK` | 18.5 points (bound 20) | **18.5 points**: unchanged |
+| THE TRADER WHO HOLDS, CR a lane by lanes held 0 / 1 / 2 / 3 (a WREN, 2,000 CR, 40 lanes, fuel paid; 0 lanes: CR a visit) | 117 / 206 / 231 / 195 | **175 / 279 / 296 / 252** (at `BID_N` 150: 176 / 261 / **250** / 218 - the rule broken, below) |
+| ...all lanes flown, empty ones included | 250 CR a lane | **364** |
+| ...by band, lanes held 0 / 1 / 2 / 3: early | 116 / 197 / 222 / 183 | 176 / 315 / 287 / 241 |
+| ...mid | 127 / 231 / 233 / 188 | 173 / 249 / 314 / 288 |
+| ...late | 110 / 217 / 280 / 289 | 165 / 183 / 316 / 233 |
+| the one-lane TRADER (28.8), early / mid / late | 243 / 276 / 179 | 380 / 355 / 223 (`TRADE_TARGET` late met; early now over its 80-250) |
+| the haul table (a node's best at exactly h lanes; mean / % paying), h 0 / 1 / 2 / 3 | 91 / 34%, 347 / 91%, 134 / 73%, 43 / 54% | 172 / 47%, 503 / 92%, 188 / 78%, 81 / 67% |
+| the rotation (unrecovered drops) | 816 of 169,450 (0.48%) | 2,022 of 199,598 (1.01%; under 5%) |
+| surface markets a market node | 0.61 | 0.61 (SETTLE_ODDS unchanged) |
+
+**What the numbers say.** (1) **The owner's split is met**: WANTED is now
+the common premium tier (56% of the demanded goods, 4.3% of all pairs) and
+NEEDED the rarer prize (44%, 3.4%) - against 10% / 90% before. (2) **A
+system makes 2-5 goods in two nodes of three** (67%; mean 2.08 against
+1.42); the third that makes ONE is the systems with a single market station
+and no settled planet - the generator gives them one producer, and only
+more producers (a SETTLE_ODDS raise: the owner's knob, not proposed) can
+give them a second. (3) **Holding pays per lane from one lane to two** at
+`BID_N` 155 (279 -> 296), the rule 28.17.7 holds; **at 150 it failed** (261
+-> 250): WANTED goods are now one lane from their producer by construction,
+which makes the one-lane haul better, so NEEDED needed 5 points more. The
+balance pass's to move (28.17.4's range was 140-150). By band the rise holds
+mid and late (249 -> 314, 183 -> 316); EARLY falls from one lane to two (315
+-> 287) - the home column has no backward neighbour, so its nodes NEED and a
+haul into them runs backwards, one lane. The 3-lane rows are 15-20 hauls a
+band: noise. (4) Hauling pays more everywhere (the trader who holds 250 ->
+364 CR a lane over every lane flown): more producers is more MADE HERE
+sellers and more WANTED buyers one lane on. (5) The rotation doubled (more
+deals, the same 16 records) and is a fifth of `TR_DROP_MAX`.
+
+#### 28.18.8 Versions, bytes, memory
+
+- **`RR_ABI` 179 -> 180** (`RRRN_MPLAN`, everything after it 32 up; the
+  meaning of `RRRN_MNEAR`'s bits 3-5). Taken in this tree; a parallel
+  branch's 180 renumbers at the merge.
+- **REGULUS.SAV v18 -> v19** (`RRRS_V`, `rrship.SL_VER`): the RUN block's
+  saved part 862 -> **894** (`RRRN_MPLAN` 862, `RRRN_NODES` 894 ...
+  `RRRN_SIZE` 2,590); the slot record's sum stays at 1,022 (96 + 894 = 990:
+  32 bytes left).
+- **No `GENVER`, no `GALVER`** (no generator's stream moves: the producers
+  and the wants are derived), **no `RR_SIMVER`** (no tick reads a price).
+- **Bytes** (`make regulus`, `rrbudget`): NAV image 34,261 -> 34,467 (+206:
+  `fa_ptest` out of `fa_near`, `fa_plan`, `fa_back`, in_resolve's told node
+  and its rescan, the arrival's call), bss +1 - slot M2 34,432 -> 34,640
+  (+208); SCR image 30,719 -> 30,907 (+188: `tr_smake`, `tr_ppick`,
+  `tr_back`, `tr_kdec` split out of `tr_key`, `tr_lgb` out of `tr_tail`,
+  `tr_plraw`, `tr_sel` / `tr_mpick` / `tr_ndraw` for `tr_pick` / `tr_list` /
+  `tr_econ`, the INTEL page's MAKES / NEEDS / WANTS less PAYS / SELLS and
+  `in_top` / `in_better`), bss +8 - slot M3 33,440 -> 33,632 (+192, 1
+  idle); STN unchanged (50,171; M4 59,312, WATCHED). STATE 10,496 -> 10,528
+  (+32, 14 idle). **The launch claim 402 -> 403 KB** (411,392 -> 411,936
+  bytes) + the spine 18 = **421 KB of 454: 33 KB of headroom**.
+- **Time on the 8088** (predicted, not measured): the engine's `tr_back`
+  decodes up to four neighbours' stations (a station: a mix, four LCG steps,
+  its back room's mix, its pick's mix - about 2,000 cycles) on every
+  `tr_here` and every INTEL price - ~5 ms at worst; an arrival's owed
+  generations as 28.18.5.
+- **kern_mega**: nothing of its own (module code, STATE and the save's
+  bytes); `regulusmega` in the final pass.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
