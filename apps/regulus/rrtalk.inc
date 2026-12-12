@@ -2921,6 +2921,12 @@ st_tmsn:
     mov byte [st_tmst], 1       ; (a mission begun: not a step's end)
     mov [st_tmk], al
     call ms_accept
+    cmp byte [ms_gpoi], 0FFh    ; (24.9.1, 2026-12-12: NO FARMING) a BOARD
+    je .nb                      ; offer taken: no board offers again till a
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; lane is crossed - RRRN_BTAKE
+    inc ax                      ; JUMPS + 1
+    mov [es:RRST_RUN + RRRN_BTAKE], ax
+.nb:
     mov ax, [ms_opay]
     mov [st_tv0], ax
     mov ax, [ms_ov1]
@@ -3137,6 +3143,10 @@ st_bget:
     mov byte [st_bok], 1
     mov byte [st_bn], 0
     call st_ess
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; (24.9.1: NO FARMING) a board
+    inc ax                      ; offer taken this visit (RRRN_BTAKE
+    cmp ax, [es:RRST_RUN + RRRN_BTAKE]  ; JUMPS + 1): no offers till a
+    je .r                       ; lane is crossed
     call ms_ram
     jc .r
     mov al, [es:RRST_RUN + RRRN_NODE]

@@ -520,7 +520,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58689, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58720, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -609,7 +609,10 @@ STN_BYTES = (58689, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "ANCHOR (24.11, 2026-12-12, no ABI change): +23 image - st_tbrd's "
              "SITE arm (ms_free, the seed ms_snew will write, ms_sanc). ONE "
              "LANE BACK (24.4.1.3, no ABI change): +4 image - ms_cand's depth "
-             "difference against MS_BACKMAX - 58,689")
+             "difference against MS_BACKMAX - 58,689. RR_ABI 173 (THE BOARD "
+             "TAKEN, 24.9.1, NO FARMING): +31 image - st_tmsn writes RRRN_BTAKE "
+             "on a board offer taken, st_bget offers nothing while it is "
+             "RRRN_JUMPS + 1 - 58,720")
 
 
 def shl_map(src, rrgen):

@@ -1621,8 +1621,10 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
     ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
                       'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
-    ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
-                     'meetings 279-280 since RR_ABI 154)'),
+    ('run_btake', 2, 'THE BOARD TAKEN (RR_ABI 173, REGULUS-SPEC 24.9.1): run_jumps + 1 when a board '
+                     'offer was taken, 0 none - while it is run_jumps + 1 no board offers (rrmsn.Run.btake)'),
+    ('run_hooks', 1, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+                     'meetings 279-280 since RR_ABI 154, the board taken 281-282 since 173)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -4307,9 +4309,10 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_hooks')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
-                                                     324, 332, 362, 410, 490, 522, 586, 650, 730, 734,
-                                                     798, 830, 1342, 2382, 2430, 279, 280, 281]
+                                   'run_btake', 'run_hooks')] == [22, 26, 66, 70, 71, 72, 136, 140, 204,
+                                                                  276, 284, 324, 332, 362, 410, 490, 522,
+                                                                  586, 650, 730, 734, 798, 830, 1342, 2382,
+                                                                  2430, 279, 280, 281, 283]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1342 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']

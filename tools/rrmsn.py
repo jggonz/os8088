@@ -893,6 +893,10 @@ class Run:
         # (ms_res) against HERE's record and these bits
         self.vis = 0
         self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
+        # (24.9.1, 2026-12-12: NO FARMING) THE BOARD TAKEN - RRRN_BTAKE, the
+        # RUN block's word: RRRN_JUMPS + 1 when a board offer was taken, 0
+        # none; while it is JUMPS + 1 the boards offer nothing
+        self.btake = 0
         self.lost = False               # the segment's recording LOST (a POI spent)
 
     # -- the pool
@@ -1183,6 +1187,8 @@ class Run:
         elif name == 'mission':
             o = self._resolve(c, vals[0])
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
+            if vals[0] == 0:                # (24.9.1) a BOARD offer taken: this
+                self.btake = (c.get('jumps', 0) + 1) & 0xFFFF   # visit's boards spent
             c['stepped'] = True             # (a mission begun: not a step's end)
             c['v'] = [o['pay'], o['v1']]
             c['place'] = self.entry_place(self.talk_slot)
@@ -1284,7 +1290,10 @@ class Run:
         return not self.in_log(pi)
 
     def board(self, node, poi, sfac, dry, jumps):
-        """-> up to 3 offers (dict as offer(), 'row')"""
+        """-> up to 3 offers (dict as offer(), 'row'); none while a board
+        offer taken this visit (24.9.1: btake JUMPS + 1) - NO FARMING"""
+        if self.btake == (jumps + 1) & 0xFFFF:
+            return []
         tier = self.g['nodes'][node]['tier']
         cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)][:BOARD_ELIG]
         ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]

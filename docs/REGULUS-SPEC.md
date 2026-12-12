@@ -30315,7 +30315,7 @@ is held to it by `t_regulus_msn` (host) and `regulus-msn-exact`.
 | **MISSION** | a chain of 1-6 STEPS a giver hands out: one 16-byte HEADER record and its STEP records, in a SET of REGULUS.ENC (23.6) |
 | **STEP** | one encounter of the chain: an ARRIVE or a SHORT at a place (an EVENT or an INTERCEPT, 23.1), or a DOCK at a station |
 | **LOG** | the run's open missions: 6 slots, and a 7th RESERVED for the endgame (24.5) |
-| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9) |
+| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9); one taken a system a visit (24.9.1) |
 | **IN-SYSTEM** / **CROSS-SYSTEM** | the header's SCOPE: the first FAILS when the player leaves the system (decision 2), the second LAPSES by lanes (24.7) |
 | **STANDING** | a signed byte a faction (24.10), moved by `rep`; read by prices, docking and TRUSTED offers (wave M4R) |
 
@@ -30932,7 +30932,45 @@ pool order, the offer drawn on `in_hash(x)` (24.4.3). A header whose step
 loaded mission TYPES stay the run's rolled sets (23.6.2); which are offered
 and WHERE they go is rerolled every time a lane has been crossed
 (`RRRN_JUMPS`, saved: 0 bytes of state). Docking again without a jump
-shows the same board, so a board cannot be rerolled by docking.
+shows the same board, so a board cannot be rerolled by docking. And once one
+of its offers is taken, no board of the system offers anything till a
+lane is crossed (24.9.1, NO FARMING).
+
+#### 24.9.1 NO FARMING: one board mission a system a visit (BUILT 2026-12-12, `RR_ABI` 173)
+
+The owner's report (2026-12-12, real play): *"The local-system mission is
+regenerating at a station after I already did it (I got THE GIFT BASKET
+twice in a row)."* The cause: the board is a pure function of the station
+and `RRRN_JUMPS` (above), and nothing else removed a mission from it but
+the log - so an IN-SYSTEM mission, taken and completed without crossing a
+lane, left the log, and the next dock drew the same board with the same
+offer: a mission farmable for ever at one station. No record of a board's
+use existed (the stations' run records, 19.18.10, carry fuel sold, the
+greeting and the place's once-only bit, none of them a mission). The
+owner's rule: **a player must not be able to sit at one station, or in one
+system, taking missions endlessly; they must be pressed to move on.**
+
+**The rule**: once a BOARD offer is TAKEN (`mission 0` on the pending
+offer, 24.11), **no board in that system offers anything until a lane is
+crossed** - the station's and every other station's of the node, whether
+the mission is still held, done, failed or abandoned. **`RRRN_BTAKE`** (a
+word at 281, the reserved `run_hooks`' first two bytes - no layout moved,
+saved with the run, 0 in a run begun before) is written `RRRN_JUMPS + 1`
+when STN's `st_tmsn` takes a board offer (`ms_gpoi` a station's POI, not
+an encounter's 0FFh); `st_bget` offers NOTHING while it equals `RRRN_JUMPS
++ 1` (every row `NOTHING POSTED`, `ifboard`'s grey). A lane crossed moves
+`RRRN_JUMPS`, so the next system's boards - and this one's after a lane
+out and back, rerolled as ever - offer again. Encounter-given missions
+(`mission N`, N >= 1) are not the board's and are not counted. One word of
+state rather than a done-list: it costs 2 saved bytes and stops the farm
+whatever the content, where excluding only the mission just done would
+still let a station with several offers be emptied in turn.
+`rrmsn.Run.btake`, `Run.board` (none while it holds); STN +31 bytes
+(49,558 -> 49,589). `t_regulus_msnmod`'s `farm` takes a board mission,
+ends it DONE at once, and draws the board again at that station and at
+another of the node - nothing - then a lane on - offers again (RED:
+`st_bget`'s test NOPped, the mission just done offered again, the owner's
+report).
 
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 

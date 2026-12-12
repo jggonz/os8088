@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 172         ; the spine refuses a module built with another
+RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -718,6 +718,10 @@ RR_ABI          equ 172         ; the spine refuses a module built with another
                                 ; PANNIER_PMASK 00200020h (cells 5, 21 - outside
                                 ; the hull, the owner's), STNC_PMASK and
                                 ; rl_cpmask with it, the fence one wider
+                                ; 173: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
+                                ; (run_hooks' first two bytes) - one board
+                                ; mission a system a visit (STN's st_tmsn
+                                ; writes it, st_bget reads it)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2659,7 +2663,11 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_HOOKS      equ 281         ; 3 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_BTAKE      equ 281         ; dw (RR_ABI 173, REGULUS-SPEC 24.9.1) THE
+                                ;   BOARD TAKEN: RRRN_JUMPS + 1 when a board
+                                ;   offer was taken (`mission 0`), 0 none -
+                                ;   while it is JUMPS + 1 no board offers
+RRRN_HOOKS      equ 283         ; 1 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
