@@ -34,8 +34,11 @@ routines can be entered NEAR:
     the composer inside the bracket (kern_mega's real-mode bracket: asking
     the return door) rather than calling into the lent home;
   * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
-    REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines,
-    CROWNS +n - against `result_lines`, the clock's cap included; `sh_ship` -
+    REGULUS, and the saturation; 19.7.1's EFFECTS bonus - REGULUS with the
+    EFFECTS in a cell, x 120/100 once, a count of 7 and EFFECTS without
+    REGULUS paying none, past a word and just under it), `sh_rlines` -
+    RESULT's two summary lines, CROWNS +n and its ' +20%' - against
+    `result_lines`, the clock's cap included; `sh_ship` -
     the SHIP RECORD every save writes - against `ship_record` on random FLT
     blocks; `sh_tbox` - the front screen's SLOT box - against
     `rrship.box_lines` for every slot state; `sh_pay` against `run_end`'s
@@ -56,7 +59,8 @@ routines can be entered NEAR:
     galaxy's count (held to home), and a SECOND call with the cache made,
     which must not regenerate the galaxy (instructions a fraction);
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
-    `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_ship`
+    `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_efx`
+    looking for a CRATE or never owing the bonus must differ, `sh_ship`
     writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
     must differ from ship_apply, STN's `rd_wup` and `rd_ld` made a `ret`
     must differ from ship_derive, the derivation writing STN's first bss
@@ -891,18 +895,46 @@ def shl(img, S, blks):
     sh.wr(MOD, ctx + K["RRC_STATE"], struct.pack("<H", STATE))  # finds STATE)
     bad = []
     cases = []
-    for g, b in blks:
+    h = G.run_at("run_hold")
+    for k, (g, b) in enumerate(blks):
         cases.append(b)
         e = bytearray(b)                                   # (ended at REGULUS)
         e[G.run_at("run_flags")] = (e[G.run_at("run_flags")] & ~G.RUNF_ALIVE) | G.RUNF_REGULUS
         cases.append(bytes(e))
+        c = k * 5 % 32                                     # (19.7.1) ...with the
+        x = bytearray(e)                                   # EFFECTS held: +20%
+        x[h + 2 * c:h + 2 * c + 2] = bytes([R.I_EFFECTS, 1])
+        cases.append(bytes(x))
+        x = bytearray(e)                                   # ...a count of 7 (the
+        x[h + 2 * c:h + 2 * c + 2] = bytes([R.I_FOOD, R.I_EFFECTS])  # item's id) is
+        cases.append(bytes(x))                             # not EFFECTS
+        x = bytearray(b)                                   # ...EFFECTS, no REGULUS
+        x[h + 2 * c:h + 2 * c + 2] = bytes([R.I_EFFECTS, 1])
+        cases.append(bytes(x))
     big = bytearray(cases[0])                              # saturation
     struct.pack_into("<HHI", big, G.run_at("run_kills"), 0xFFFF, 0xFFFF, 0xFFFFFFFF)
+    cases.append(bytes(big))
+    big = bytearray(cases[2])                              # saturation, with the
+    struct.pack_into("<HHI", big, G.run_at("run_kills"), 18300, 0, 0)  # EFFECTS: the
+    cases.append(bytes(big))                               # bonus past a word (55,000)
+    big = bytearray(big)                                   # ...and just under it
+    struct.pack_into("<HHI", big, G.run_at("run_kills"), 18170, 0, 0)  # (54,610)
     cases.append(bytes(big))
     clk = bytearray(cases[0])                              # the clock's cap
     struct.pack_into("<I", clk, G.run_at("run_clock"), 0xFFFFFFFF)
     cases.append(bytes(clk))
+    nefx = 0
     for b in cases:
+        if G.efx_bonus(b):                                 # (19.7.1) ONCE: x 120/100
+            nefx += 1                                      # of the award without it
+            nb = bytearray(b)
+            for c in range(32):
+                if nb[h + 2 * c] == R.I_EFFECTS:
+                    nb[h + 2 * c:h + 2 * c + 2] = bytes(2)
+            if G.meta_award(b) != min(0xFFFF, (G.meta_award(bytes(nb))) * 120 // 100) \
+                    and G.meta_award(bytes(nb)) < 0xFFFF:
+                bad.append("meta_award with the EFFECTS %d, without %d: not x 1.2 once"
+                           % (G.meta_award(b), G.meta_award(bytes(nb))))
         sh.wr(STATE, RUN, b)
         ax, _ = sh.call(S["sh_award"])
         cx = sh.mu.reg_read(UC_X86_REG_CX)
@@ -918,6 +950,8 @@ def shl(img, S, blks):
         w1, w2 = G.result_lines(b, ax)
         if (l1, l2) != (w1, w2):
             bad.append("sh_rlines %r / %r, result_lines %r / %r" % (l1, l2, w1, w2))
+    if nefx < len(blks):
+        bad.append("only %d cases owe the EFFECTS bonus" % nefx)
     return bad, len(cases)
 
 
@@ -1413,6 +1447,17 @@ def main():
     rb, _ = shl(bytes(red), SH, blks[:1])
     check(bool(rb), "RED ARM: sh_award with RRMT_SYS + 1 differs from meta_award",
           "the award did not notice its rule change - the row cannot fail")
+    j = shimg.index(b"\x26\x80\x3D" + bytes([R.I_EFFECTS]), SH["sh_efx"])
+    red = bytearray(shimg)                                 # (19.7.1) cmp [es:di], EFFECTS
+    red[j + 3] = R.I_CRATE                                 # ...looking for a CRATE
+    rb, _ = shl(bytes(red), SH, blks[:2])
+    check(bool(rb), "RED ARM: sh_efx looking for a CRATE, not the EFFECTS, differs from "
+          "meta_award and result_lines", "the EFFECTS bonus is not tested - the row cannot fail")
+    red = bytearray(shimg)
+    red[SH["sh_efx"]:SH["sh_efx"] + 2] = b"\xF8\xC3"        # clc, ret: the EFFECTS lost
+    rb, _ = shl(bytes(red), SH, blks[:2])
+    check(bool(rb), "RED ARM: sh_efx never owing the bonus (the EFFECTS lost) differs",
+          "the EFFECTS bonus is not tested - the row cannot fail")
     j = shimg.index(b"\xB0\x01", SH["sh_ship"])                # mov al, 1 (SET)
     red = bytearray(shimg)
     red[j + 1] = 2
