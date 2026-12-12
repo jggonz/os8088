@@ -504,7 +504,8 @@ ne_pool:
     push es
     push ds
     mov ds, [NP_OWN]
-    RR_SVC RRSV_RUNRAM              ; ES:DI = the head, BX the least's bytes
+    mov ah, RRSV_RUNRAM              ; ES:DI = the head, BX the least's bytes
+    call nv_svc
     pop ds
     jc .no
     mov [NE_ESEG], es
@@ -757,7 +758,8 @@ ne_pool:
     mov bx, [NE_PP]
     push ds
     mov ds, [NP_OWN]
-    RR_SVC RRSV_ENCRD               ; (a real-mode bracket: the return door's)
+    mov ah, RRSV_ENCRD               ; (a real-mode bracket: the return door's)
+    call nv_svc
     pop ds
     cmp byte [es:EH_STATE], RRES_READ
     jne .no

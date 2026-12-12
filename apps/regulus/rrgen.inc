@@ -103,13 +103,26 @@ RGK_COMET   equ 9
 ; everything but DS, ES, BP
 ; RG_SNDPOLL - RR_SNDPOLL from the generators' loops (here and rrgalg.inc), whose DS is STATE: the
 ; module's own DS (ES here) for the macro's while. Keeps every register
+; (rg_poll: once, called - size pass)
 %macro RG_SNDPOLL 0
+    call rg_poll
+%endmacro
+rg_poll:
     push ds
     push es
     pop ds
-    RR_SNDPOLL
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    cmp word [es:RR_SDUE_OFF], 0
+    pop es
+    je .no
+    push ax
+    mov ah, RRSV_SNDPOLL
+    call nv_svc
+    pop ax
+.no:
     pop ds
-%endmacro
+    ret
 ; rg_genr - the same, THE REGULUS SYSTEM standalone (SETUP's REGULUS,
 ; REGULUS-SPEC 18.26.5: rrgal.regulus_context)
 rg_genr:

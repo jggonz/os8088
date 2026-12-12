@@ -58,6 +58,11 @@ nv_info:
     mov ax, NV_VER
     clc
     retf
+; nv_svc - AH = a service: RR_SVC's call, once (size pass). DS = ours
+nv_svc:
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+    ret
 nv_exit:                        ; (no panel stands past the bracket)
     mov es, [rr_ctx + RRC_SCENE]
     xor al, al
@@ -119,7 +124,8 @@ nv_test:
     retf
 nv_init:
     mov bx, 'NV'
-    RR_SVC RRSV_TRACE           ; (the screens' INIT is SCR's: 17.21)
+    mov ah, RRSV_TRACE           ; (the screens' INIT is SCR's: 17.21)
+    call nv_svc
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
     and al, RRDF_RESUME
@@ -1404,7 +1410,8 @@ nv_tick:
     or ax, 2000h                ; Enter rising at an offer this same tick)
     push ax
     mov bx, ax
-    RR_SVC RRSV_SETINP
+    mov ah, RRSV_SETINP
+    call nv_svc
     pop ax
 .nj:
     mov [nv_inp], ax
@@ -1652,12 +1659,14 @@ nv_tick_x:
     mov [nv_rep + NVR_PREV], ah
     cmp bx, [nv_inp]
     je .r
-    RR_SVC RRSV_SETINP          ; FLT flies by the word out
+    mov ah, RRSV_SETINP          ; FLT flies by the word out
+    call nv_svc
 .r:
     mov al, [nv_req]
     cmp al, 0FFh
     je .rx
-    RR_SVC RRSV_MODEREQ
+    mov ah, RRSV_MODEREQ
+    call nv_svc
 .rx:
     clc
     retf
@@ -5010,7 +5019,8 @@ nv_nput:
     mov al, [NP_NKEY]           ; a refusal: its tone, SND's - the cue is
     push ds                     ; the RF_* (RRCUE_*, REGULUS-SPEC 14.3)
     mov ds, [NP_OWN]
-    RR_SVC RRSV_SNDCUE
+    mov ah, RRSV_SNDCUE
+    call nv_svc
     pop ds
 .x:
     ret
