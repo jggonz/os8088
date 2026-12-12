@@ -2237,7 +2237,12 @@ st_tlearn:
     call in_grant
     pop bx
     test bl, RRIN_STATS | RRIN_PRICES
-    jz st_tsword                ; (22.14) SITE(S) alone: NAME: WORD
+    jnz .sp
+    test bl, RRIN_SITES
+    jnz st_tsword               ; (22.14) SITE(S) alone: NAME: WORD
+    mov si, st_s_tsbak          ; (28.11.3) BACK alone: BACK ROOMS: NAME
+    jmp short .say
+.sp:
     mov si, st_s_tsaid          ; the word: the first kind's
 .k:
     test bl, 1
@@ -3381,6 +3386,8 @@ st_s_tleft: db 'SHIP FULL: SOME LEFT', 0 ; (20.13.1: a give that did not fit)
 st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left)
 st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
 st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
+st_s_tsbak: db 'BACK ROOMS: ', 0   ; (28.11.3: before st_s_tsits, so the
+                                ; place follows it)
 st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
 st_s_thull: db 'HULL', 0            ; (20.15) the negatives' words: NAME -n
 st_s_tjmp:  db 'JUMP FUEL', 0

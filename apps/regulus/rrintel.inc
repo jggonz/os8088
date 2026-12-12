@@ -30,6 +30,11 @@ in_lacks:
     mov al, [in_k]
     test al, RRIN_ROOM
     jnz .room
+    test al, RRIN_BACK          ; (28.11.3) BACK: its bit clear, here or not
+    jz .sp
+    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BACK
+    jz .y
+.sp:
     and al, RRIN_STATS | RRIN_PRICES
     jz .si
     cmp bl, [es:RRST_RUN + RRRN_NODE]
@@ -249,7 +254,7 @@ in_grant:
     xor bh, bh
     mov dl, ah                  ; DL = the kinds
     push ax
-    and ah, RRIN_STATS | RRIN_PRICES | RRIN_SITES
+    and ah, RRIN_STATS | RRIN_PRICES | RRIN_SITES | RRIN_BACK
     or [es:RRST_RUN + RRRN_INTEL + bx], ah
     pop ax
     test ah, RRIN_STATS | RRIN_PRICES

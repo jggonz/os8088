@@ -248,11 +248,15 @@ def keys(nav, seeds):
             nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | i)
             nav.near("fa_stamp", ax=i, ds_state=True)
             got = struct.unpack("<H", nav.st(RUN + K["RRRN_MKEY"] + 2 * i, 2))[0]
-            want = R.market_key(node_sys(g, i))
+            sb = node_sys(g, i)
+            want = R.market_key(sb)
             ks.append(want)
             n += 1
             if got != want and len(bad) < 4:
                 bad.append("%04X node %d: key guest %04X rrship %04X" % (gs, i, got, want))
+            gk, wk = nav.st(RUN + K["RRRN_MKIND"] + i, 1)[0], R.market_kinds(sb)  # (28.6, C1)
+            if gk != wk and len(bad) < 4:
+                bad.append("%04X node %d: kinds guest %02X rrship %02X" % (gs, i, gk, wk))
         out[gs] = (g, blk, ks)
     return bad, n, out
 

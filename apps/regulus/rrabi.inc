@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 166         ; the spine refuses a module built with another
+RR_ABI          equ 167         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -685,6 +685,14 @@ RR_ABI          equ 166         ; the spine refuses a module built with another
                                 ; FS_epress, FS_ecommit, FS_ppark (FSIM_SIZE
                                 ; 387 -> 390, rrsim.inc, which SHL assembles
                                 ; too); FLT's fs_ait, the AI tier table
+                                ; 167: TRADE ON THE GUEST (REGULUS-SPEC 28,
+                                ; wave C1): items 53-55 and ITF_CONTRA's ban
+                                ; byte, RRUF_FENCE, RRIN_BACK (RRIN_ROOM to
+                                ; 20h), the trade records and the stations'
+                                ; kinds (RRRN_TRADE, RRRN_MKIND, REGULUS.SAV
+                                ; v17), the link to SCR (RRC_LSCR), the six
+                                ; talk ops, speaker kinds 3 and 4, RRSL_SCAN
+                                ; and RRSL_LAND, RRFS_LOW
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1658,7 +1666,10 @@ RRV_STN_XJT     equ 6           ; STN (M4): no row calls it - its word is
                                 ; 12.7.13.1), what rr_bindall writes into
                                 ; RRC_LSTN; FLT's verb 6 is its OPTS, so both
                                 ; lay rr_ctx at NVX_CTX
-%if RRV_STN_XJT != RRV_NAV_XJT
+RRV_SCR_XJT     equ 6           ; SCR (M3): THE PRICE ENGINE's jump table
+                                ; (REGULUS-SPEC 28.14), what rr_bindall
+                                ; writes into RRC_LSCR
+%if RRV_STN_XJT != RRV_NAV_XJT || RRV_SCR_XJT != RRV_NAV_XJT
  %error "rrabi: the spine's rr_blink reads one verb's word for every link"
 %endif
 NVX_CTX         equ RRH_VERBS + 7 * 2   ; (rrnavx.inc checks NAV's and SCR's)
@@ -1794,7 +1805,13 @@ RRC_LFLT        equ RRC_LSTN + 6 ; dw FLT'S DATA SEGMENT (RR_ABI 147, the
                                 ; it holds FLT's image (RRH_ID), 0 else - SHL
                                 ; reads the class presets out of FLT's image
                                 ; (RRFLT_PRESETS), never a copy of its own
-RRC_SIZE        equ RRC_LFLT + 2
+RRC_LSCR        equ RRC_LFLT + 2 ; THE LINK TO SCR (RR_ABI 167, REGULUS-SPEC
+                                ; 28.14): dw its exports' jump table (SCR's
+                                ; verb 6, THE PRICE ENGINE), dw SCR's CODE
+                                ; segment, dw its DATA segment - from the IMAGE
+                                ; (slot M3 holding SCR's, its RRH_ID), as
+                                ; RRC_LNAV: STN far-calls the engine
+RRC_SIZE        equ RRC_LSCR + 6
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif
@@ -2193,7 +2210,9 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 16          ;   (16: RR_ABI 165, JUMP FUEL IN UNITS -
+RRRS_V          equ 17          ;   (17: RR_ABI 167, THE TRADE RECORDS and
+                                ;   the stations' kinds - the RUN part 830;
+                                ;   16: RR_ABI 165, JUMP FUEL IN UNITS -
                                 ;   the ship record's and the stations'
                                 ;   records' fuel, REGULUS-SPEC 27.11)
                                 ;   (15: RR_ABI 149, RRRN_TALKX - the
@@ -2625,7 +2644,10 @@ RRIN_STATS      equ 1           ;   its FACTS shown as a visited node's
 RRIN_PRICES     equ 2           ;   its markets' prices (RRRN_MKEY)
 RRIN_SITES      equ 4           ;   intel has named a site there (22.8's states)
 RRIN_ALLS       equ 8           ;   (a talk's kinds only: every site, not one)
-RRIN_ROOM       equ 10h         ;   (a talk's site/cansite only, 22.14: ROOM)
+RRIN_BACK       equ 10h         ;   (28.11.3, C1) THE BACK ROOMS KNOWN: which of
+                                ;   its stations have one (a talk's KIND `back`)
+RRIN_ROOM       equ 20h         ;   (a talk's site/cansite only, 22.14: ROOM;
+                                ;   10h until C1 - never stored)
 RRIN_BEACON     equ 40h         ;   its BEACON was read (21.15.9, 22.14: S on
                                 ;   it gave its chart, once a run)
 RRIN_PEND       equ 80h         ;   NAV owes it a generation (in_resolve)
@@ -2686,9 +2708,23 @@ RRTX_JAM        equ 0Ch         ;   derivation flies none there; the next
 RRTX_CRED       equ 70h         ;   the DEBT's creditor faction (1..6) << 4
 RRTX_CREDSH     equ 4
 RRTX_DEBT       equ 2           ;   (the debt's word)
-RRRN_NODES      equ 734         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRRN_TRADE      equ 734         ; 64: THE TRADE RECORDS (RR_ABI 167, REGULUS-
+                                ; SPEC 28.5; rrship.trade_get/trade_put): 16 x
+                                ; (db RRTR_LIVE | node, db poi << 4 | the
+                                ; good's index in MKT_GOODS, db net signed -
+                                ; > 0 sold to it, < 0 bought from it - db the
+                                ; run_jumps low byte when net last moved)
+RRTR_LIVE       equ 80h
+RRTR_N          equ 16
+RRRN_MKIND      equ 798         ; 32: THE STATIONS' KINDS (RR_ABI 167, 28.6):
+                                ; a byte a node, the market key's three
+                                ; stations' kinds (2 bits each, key order: 0
+                                ; STATION, 1 WORKS, 2 PORT, 3 FORT) - NAV's
+                                ; fa_stamp writes it with the key
+RRRN_NODES      equ 830         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 734 bytes; 730
+                                ; part ends here (RRRS_RUN's 830 bytes; 734
+                                ; until RR_ABI 167, 730
                                 ; until RR_ABI 149, 650
                                 ; until RR_ABI 138, 586
                                 ; until RR_ABI 130, 410 until 113, 362
@@ -2696,8 +2732,8 @@ RRRN_NODES      equ 734         ; 32 x 8: x, y, tier | sector << 4, faction,
 %if RRRS_RUN + RRRN_NODES > RRRS_SUM
  %error "rrabi: a slot record holds the RUN block's saved part"
 %endif
-RRRN_NAMES      equ 990         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 1246        ; 16: the lane in flight (G6), RRLN_*:
+RRRN_NAMES      equ 1086         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 1342        ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -2719,15 +2755,15 @@ RRLN_SFACT      equ 15          ;   db (RR_ABI 165, REGULUS-SPEC 27.7) the last
                                 ;   SHL's EVT_SYSREC writes them as the
                                 ;   record's head byte 2, so a replay reads
                                 ;   what the guest did (RRST_SYS keeps 1)
-RRRN_STAGE      equ 1262        ; 512: the next system's record (G6)
-RRRN_WORK       equ 1774        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 2286        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 1358        ; 512: the next system's record (G6)
+RRRN_WORK       equ 1870        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 2382        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SDIG       equ 2334        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
+RRRN_SDIG       equ 2430        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; SPEC 22.14; rrsite.digest): a dw a node, its
                                 ; GENERATED sites' kinds (site k in bits
                                 ; 4k..4k+3, 0 past the last). NAV's si_dig
@@ -2735,7 +2771,7 @@ RRRN_SDIG       equ 2334        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_SIZE       equ 2398
+RRRN_SIZE       equ 2494
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -2771,8 +2807,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (734, RR_ABI 149; 730, 138; 650, 130; 586, 113)
-%if RRR3_SAVED != 734 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (830, RR_ABI 167; 734, 149; 730, 138; 650, 130; 586, 113)
+%if RRR3_SAVED != 830 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,

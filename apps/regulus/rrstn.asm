@@ -490,41 +490,144 @@ st_fsave:
 .x:
     ret
 
-; st_g2s - (REGULUS-SPEC 19.18.16, rrship.g2_kind) THE FIVE GOODS MORE's
-; KIND at this station, after st_srec, into st_g2k: 1 the station MAKES it,
-; 2 WANTS it, 0 neither - bit model & 15, bit faction + 9 of stn_g2mk /
-; stn_g2wn (a faction 0 none). st_iprice's bias and the panel's word read
-; it. Clobbers AX BX CX DX SI DI
-st_g2s:
-    mov cl, [st_smod]
-    and cl, 15
-    mov di, 1
-    shl di, cl                  ; DI = the station's bits
-    mov cl, [st_sfac]
-    dec cx
-    cmp cl, 6
-    jae .f
-    add cl, 10
-    mov ax, 1
-    shl ax, cl
-    or di, ax
-.f:
-    xor si, si
-.g:
-    mov bx, si
-    shl bx, 1
-    mov dl, 1
-    test di, [stn_g2mk + bx]
-    jnz .k
-    inc dx
-    test di, [stn_g2wn + bx]
-    jnz .k
-    mov dl, 0
-.k:
-    mov [st_g2k + si], dl
-    inc si
-    cmp si, STN_NG2
-    jb .g
+; st_trstk - (REGULUS-SPEC 28.14) THE TRADE GOODS: docked at one of the
+; record's first three stations with a MARKET (not the tanker), SCR's engine
+; (tr_xmkt, through RRC_LSCR) fills st_tr at the station's level; then the
+; stock's goods are the trade goods with stock left, in the market's order,
+; before its weapons and utilities (rrship.with_trade). Clobbers AX BX CX DX
+; SI DI ES
+st_trstk:
+    mov byte [st_trok], 0
+    cmp byte [st_scr], 0
+    je .x
+    cmp byte [st_spoi], STN_NNOPOI
+    je .x
+    cmp byte [st_tnk], 0
+    jne .x
+    test byte [st_rsvc], RRSS_MARKET
+    jnz .x
+    mov al, [st_spoi]
+    mov bx, [st_lvl]
+    mov di, st_tr
+    xor si, si                  ; (row 0)
+    call st_trcall
+    mov si, st_tr               ; (a role anywhere: one of the three)
+    mov cx, STN_NTRG
+    xor al, al
+.r:
+    or al, [si]
+    add si, 8
+    loop .r
+    or al, al
+    jz .x
+    mov byte [st_trok], 1
+.d:
+    cmp byte [st_stkn], 0       ; the trade goods the stock led with out
+    je .i
+    mov al, [st_stk]
+    call st_trgi
+    jc .i
+    mov si, st_stk + 1
+    mov di, st_stk
+    mov cx, STN_NSTOCKN - 1
+    push ds
+    pop es
+    cld
+    rep movsb
+    dec byte [st_stkn]
+    jmp short .d
+.i:
+    mov bx, STN_NTRG            ; ...and those with stock left in, last
+.g:                             ; first
+    dec bx
+    js .x
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    cmp byte [st_tr + si + 1], 0
+    je .g
+    mov si, st_stk + STN_NSTOCKN - 2
+    mov di, st_stk + STN_NSTOCKN - 1
+    mov cx, STN_NSTOCKN - 1
+    push ds
+    pop es
+    std
+    rep movsb
+    cld
+    mov al, [stn_trg + bx]
+    mov [st_stk], al
+    inc byte [st_stkn]
+    jmp short .g
+.x:
+    mov es, [rr_ctx + RRC_STATE]
+    ret
+
+; st_trcall - SCR's engine's row SI / TR_ROW (0 tr_xmkt, 1 tr_xdeal, 2
+; tr_xsale: rrtrade.inc), far through RRC_LSCR, ES = STATE. Keeps BP
+st_trcall:
+    push ax
+    mov ax, si
+    mov si, STN_NTRROW
+    mul si
+    add ax, [rr_ctx + RRC_LSCR]
+    mov [st_trfp], ax
+    mov ax, [rr_ctx + RRC_LSCR + 2]
+    mov [st_trfp + 2], ax
+    pop ax
+    push bp
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    call far [st_trfp]
+    pop es
+    pop bp
+    ret
+
+; st_trgi - AL = an item -> CF=0 BX its index among the trade goods (st_tr's
+; record: SI = BX x 8), CF=1 none (or st_tr not the station's). Keeps the
+; rest
+st_trgi:
+    cmp byte [st_trok], 0
+    je .n
+    xor bx, bx
+.l:
+    cmp al, [stn_trg + bx]
+    je .y
+    inc bx
+    cmp bx, STN_NTRG
+    jb .l
+.n:
+    stc
+    ret
+.y:
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    clc
+    ret
+
+; st_trdeal - (28.5) a deal's record: AL = the trade good bought or sold, CX
+; units (+ sold, - bought) -> tr_xdeal, then st_tr and the stock made again
+; (rrship.here_deal). Not a trade good: nothing. Clobbers AX BX CX DX SI DI
+st_trdeal:
+    call st_trgi
+    jc .x
+    mov ah, bl
+    mov al, [st_spoi]
+    mov si, 1
+    call st_trcall
+    call st_trstk
+    mov al, [st_mcur]           ; (the list shorter: the cursor on it)
+    cmp al, [st_stkn]
+    jb .x
+    mov al, [st_stkn]
+    dec al
+    jns .c
+    xor al, al
+.c:
+    mov [st_mcur], al
+.x:
     ret
 
 ; st_open - the screen entered: the run read, the state set, ALL of it drawn
@@ -539,7 +642,6 @@ st_oprep:
     mov byte [st_pcur], 0
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
-    call st_g2s                 ; (19.18.16: the five goods more)
     call st_slots               ; (the slots: PARTS', OUTFIT's)
     mov byte [st_live], 0
     cmp byte [st_scr], 0
@@ -4803,6 +4905,20 @@ FOC_MKT     equ 5
 ; st_iprice - BL = an item (its variation's), AX = a value -> AX = what
 ; this station asks: max(1, value x (level + its variation) / 100)
 st_iprice:
+    push si
+    push bx
+    push ax
+    mov al, bl                  ; (28.14) a TRADE GOOD docked: its role's ask
+    call st_trgi
+    pop ax
+    jc .o
+    mov ax, [st_tr + si + 4]
+    pop bx
+    pop si
+    ret
+.o:
+    pop bx
+    pop si
     push cx
     push dx
     push ax
@@ -4821,22 +4937,6 @@ st_iprice:
     xor ah, ah
     sub ax, STN_NVARY
     add ax, [st_lvl]
-    mov dl, bl                  ; (19.18.16) one of the five goods more:
-    sub dl, STN_IG2             ; the bias under where it is made, over
-    cmp dl, STN_NG2             ; where it is wanted (st_srec's st_g2k)
-    jae .b
-    push bx
-    mov bl, dl
-    xor bh, bh
-    mov dl, [st_g2k + bx]
-    pop bx
-    dec dl
-    js .b
-    sub ax, STN_NG2BIAS
-    dec dl
-    js .b
-    add ax, 2 * STN_NG2BIAS
-.b:
     mov cx, ax
     pop ax
     mul cx
@@ -4854,6 +4954,18 @@ st_iprice:
 ; unit: its price x sell / 100 (an instance's as its bare item's, at its
 ; value). Keeps BX
 st_sunit:
+    push bx
+    push si
+    mov al, bl                  ; (28.14) a TRADE GOOD docked: its role's bid
+    call st_trgi                ; for one more unit (0: not bought)
+    jc .o
+    mov ax, [st_tr + si + 6]
+    pop si
+    pop bx
+    ret
+.o:
+    pop si
+    pop bx
     push bx
     call st_item
     mov ax, [si + 18]
@@ -4942,6 +5054,17 @@ st_mentry:
     jbe .q
     xchg ax, cx
 .q:
+    push ax                     ; (28.14) a trade good: at most its stock left
+    mov al, [st_fitem]
+    call st_trgi
+    pop ax
+    jc .q1
+    mov cl, [st_tr + si + 1]
+    xor ch, ch
+    cmp ax, cx
+    jbe .q1
+    xchg ax, cx
+.q1:
     call st_qclamp
     mul word [st_ffee]          ; its total
     mov [st_enew], ax
@@ -5103,6 +5226,10 @@ st_kmkt:
     mov [es:RRST_RUN + RRRN_CREDITS], ax
     mov ax, [st_enew + 2]
     mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    mov al, [st_fitem]          ; (28.5) a trade good's record: - q
+    mov cx, [st_qty]
+    neg cx
+    call st_trdeal
     call st_pstat
     call st_title
     call st_panel
@@ -5327,12 +5454,40 @@ st_sval:
     call st_item
     test byte [si + 15], ITF_MISSION | ITF_KEEP
     jnz .no
+    push ax                     ; (28.5) A TRADE GOOD docked: not bought
+    mov al, bl                  ; (its bid 0), else its quantity held to the
+    call st_trgi                ; units it takes, each at its bid (tr_xsale)
+    pop ax
+    jc .ord
+    cmp word [st_tr + si + 6], 0
+    je .no
+    mov al, ah
+    xor ah, ah
+    call st_qclamp
+    mov cl, [st_tr + si + 2]
+    xor ch, ch
+    cmp ax, cx
+    jae .tq
+    xchg ax, cx
+.tq:
+    push cx
+    mov ah, bl
+    mov al, [st_spoi]
+    mov bx, [st_lvl]
+    mov si, 2
+    call st_trcall
+    pop cx
+    xor dx, dx
+    jmp short .sum
+.ord:
+    mov bl, al                  ; (st_trgi's BX: the item again)
     mov al, ah                  ; its QUANTITY (19.18.15: 1..the stack) at
     xor ah, ah                  ; what THIS station pays a unit
     call st_qclamp              ; (rrship.sell_price)
     xchg ax, cx
     call st_sunit
     mul cx
+.sum:
     mov es, [rr_ctx + RRC_STATE]
     add ax, [es:RRST_RUN3 + RRR3_CREDITS]
     adc dx, [es:RRST_RUN3 + RRR3_CREDITS + 2]
@@ -5363,6 +5518,8 @@ st_sell:
     xor bh, bh
     shl bx, 1
     mov al, [es:RRST_RUN3 + RRR3_HOLD + bx]
+    push ax
+    push cx
     sub [es:RRST_RUN3 + RRR3_HOLD + bx + 1], cl
     jnz .p
     mov byte [es:RRST_RUN3 + RRR3_HOLD + bx], 0
@@ -5371,6 +5528,9 @@ st_sell:
     jae .p
     call st_afrm
 .p:
+    pop cx                      ; (28.5) a trade good's record: + q
+    pop ax
+    call st_trdeal
     call st_pstat
     mov al, [st_cur]
     call st_cell
@@ -5862,6 +6022,19 @@ st_dsell:
     xor ah, ah                  ; stack
     call st_qclamp
     mov [st_t3 + 1], al
+    push ax                     ; (28.5) a trade good docked: NOT BUYING (no
+    mov al, [st_t3]             ; bid), else held to the units it takes
+    call st_trgi
+    pop ax
+    jc .o
+    cmp word [st_tr + si + 6], 0
+    mov ah, [st_tr + si + 2]
+    mov si, st_s_nbuy
+    je st_dcat
+    cmp al, ah
+    jbe .o
+    mov [st_t3 + 1], ah
+.o:
     mov si, st_s_sell           ; SELL n NAME vCR
     call st_dcat
     mov al, [st_t3 + 1]
@@ -5880,6 +6053,18 @@ st_dname:
     mov cx, 10
     jmp st_dcatn
 st_dsval:                       ; ...SELL's: what this station pays for it
+    mov al, [st_t3]             ; (28.5: a trade good docked, tr_xsale's sum
+    call st_trgi                ; of the units' bids)
+    jc .o
+    mov ah, bl
+    mov al, [st_spoi]
+    mov bx, [st_lvl]
+    mov cl, [st_t3 + 1]
+    mov si, 2
+    call st_trcall
+    xor dx, dx
+    jmp st_dnum32
+.o:
     mov bl, [st_t3]
     call st_sunit
     mov cl, [st_t3 + 1]
@@ -8255,6 +8440,7 @@ st_s_drep:  db 'REPAIR ALL ', 0
 st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
+st_s_nbuy:  db 'NOT BUYING', 0  ; (28.5: a trade good it takes no more of)
 st_s_finv:  db 'ENTER:INFO E:EJECT', 0     ; (19.12.2: D is gone, Enter's
 st_s_fpar:  db 'ENTER:INFO '                ; the popup's - and on SELL's
 st_s_ftab:  db 'TAB I:OUT', 0               ; grid its own Enter sells)

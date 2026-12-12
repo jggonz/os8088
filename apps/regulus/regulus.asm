@@ -3601,6 +3601,11 @@ rr_bindall:
     xor ax, ax
 .f:
     mov [di], ax
+    inc di
+    inc di
+    mov bx, RRS_M3              ; RRC_LSCR (28.14): SCR's, THE PRICE ENGINE
+    mov al, RRM_SCR
+    call rr_blink
     push ds
     pop es
     xor bx, bx
@@ -3624,8 +3629,8 @@ rr_bindall:
     mov si, rr_geom
     mov cx, RRG_SIZE / 2
     rep movsw                   ; RRC_GEOM
-    mov si, rr_links            ; RRC_LNAV, RRC_LSTN, RRC_LFLT: the links
-    mov cx, 7
+    mov si, rr_links            ; RRC_LNAV, RRC_LSTN, RRC_LFLT, RRC_LSCR:
+    mov cx, 10                  ; the links
     rep movsw
 .n:
     inc bx
@@ -5939,7 +5944,7 @@ RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
 RRVAR rr_segc, RR_NSLOT * 2     ; the slots' code selectors
 RRVAR rr_slnv, RR_NSLOT * 2     ; per slot: db verbs (0 = empty), db id
 RRVAR rr_slctx, RR_NSLOT * 2    ; ...and its context block's offset
-RRVAR rr_links, 14              ; RRC_LNAV, RRC_LSTN, RRC_LFLT as rr_bindall writes them
+RRVAR rr_links, 20              ; RRC_LNAV, RRC_LSTN, RRC_LFLT, RRC_LSCR as rr_bindall writes them
 RRVAR rr_geom, RRG_SIZE         ; the adapter geometry record, the master
 RRVAR rr_gen, 1
 RRVAR rr_cross, 1               ; boundary crossings this frame

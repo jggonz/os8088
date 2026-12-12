@@ -59,7 +59,24 @@ ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
 HZ = 4772727
 FAILS = []
 COSTS = []
-G2SEEN = []      # (19.18.16) the five goods more each market showed
+G2SEEN = []      # (28.14) the trade goods each market listed, their roles
+
+
+def traded(m, stb, stn, before, after, tag, name):
+    """(28.5) a trade good bought or sold: the game's trade records equal
+    rrship.here_deal's -> the record with the market made again"""
+    it, n0 = before
+    n1 = after[1] if after[0] == it else 0
+    tr = stn.get('trade') or {}
+    if it not in tr or n0 == n1:
+        return stn
+    delta = n0 - n1                      # (+ sold; a buy passes (it, 0), (it, q): - q)
+    run, sysb = stn['_ctx']
+    wrun = RS.here_deal(run, sysb, stn['poi'], it, delta)
+    g = bytes(m.read(stb + K["RRST_RUN"] + K["RRRN_TRADE"], 64))
+    check(g == RS.trade_tbl(wrun), "%s %s: the trade records after %+d %s"
+          % (tag, name, delta, RS.ITEMS[it]['name']))
+    return RS.with_trade(stn, wrun, sysb)
 
 
 def check(cond, msg):
@@ -444,10 +461,11 @@ def one(tag, machine, form, lst):
             stb = p.block()["segs"]["STATE"] << 4
             sc = p.block()["segs"]["SCENE"] << 4
             sysb = bytes(m.read(stb + K["RRST_SYS"], 512))
-            run = bytes(m.read(stb + K["RRST_RUN"], 32))
+            run = bytes(m.read(stb + K["RRST_RUN"], K["RRRN_SIZE"]))
             spoi = m.read(sc + K["RRSL"] + K["RRSL_STN"], 1)[0]
             lsvc = m.read(sc + K["RRSL"] + K["RRSL_SVC"], 1)[0]
-            stn = RS.with_link(RS.sys_station(sysb, spoi, run[6], run[K["RRRN_GAL"] + 1]), lsvc)
+            stn = RS.with_link(RS.sys_station(sysb, spoi, run[6], run[K["RRRN_GAL"] + 1],
+                                              run=run), lsvc)       # (28.14: HERE's trade)
             stns = bytes(m.read(stb + K["RRST_RUN"] + K["RRRN_STNS"], RS.STNREC_BYTES))
             inrun = m.read(stb + K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0] & K["RRSNF_RUN"]
             stn = RS.with_sold(stn, RS.fsold_get(stns, run[6], stn['poi']) if inrun else 0)   # (19.18.10)
@@ -590,6 +608,7 @@ def one(tag, machine, form, lst):
                       and (not ok or tuple(g[72 + 2 * c0:74 + 2 * c0]) == tuple(h2[c0])),
                       "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0],
                                                              cr2))
+                stn = traded(m, stb, stn, v2['hold'][c0], h2[c0] if ok else v2['hold'][c0], tag, name)
                 NK.key(p, "Escape", "the menu")
             # OUTFIT AND BUY (19.18.5, 19.18.7): the pages, a cursor, a take
             g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
@@ -659,27 +678,33 @@ def one(tag, machine, form, lst):
                                                             RS.market_detail(v2, stn, form, cur, bq)))
                     shot(m, tag, "%s-9q-station-market-qty" % name)
                     mkey("Enter", "a buy (a purchase)")
+                bit = stn['stock'][cur]
+                bn = RS.qty_clamp(bq, RS.market_max(v2, stn, cur)) if RS.market_entry(v2, stn, cur)[0] else 0
                 w2 = RS.market_take(v2, stn, cur, bq)
                 gv = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
                 check((gv['credits'], gv['hold']) == (w2['credits'], w2['hold']),
                       "%s %s: a buy: %r, rrship %r" % (tag, name, gv['credits'], w2['credits']))
-                # (REGULUS-SPEC 19.18.16) THE FIVE GOODS MORE: the cursor on
-                # the first one stocked - the list scrolled to it, its price
-                # by the station's kind, the panel's MADE / WANTED line
-                g2r = [k for k, it in enumerate(stn['stock']) if RS.I_ICE <= it < RS.I_ICE + 5]
+                stn = traded(m, stb, stn, (bit, 0), (bit, bn), tag, name)
+                cur = max(0, min(cur, len(stn['stock']) - 1))
+                # (REGULUS-SPEC 28.14, 28.7) THE ROLES: the cursor on the
+                # first trade good listed whose role is not the default
+                # TRADES - the list scrolled to it, its price by the role,
+                # the panel's MADE HERE / FROM NEARBY / WANTED line
+                tr = stn.get('trade') or {}
+                g2r = [k for k, it in enumerate(stn['stock']) if it in tr]
                 if g2r:
                     v3 = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
                     v3['gseed'], v3['jumps'], v3['kills'] = gseed, jumps, kills
-                    # (one the station makes or wants, where there is one:
-                    # the panel's MADE HERE / WANTED HERE line)
-                    gk = next((k for k in g2r if RS.g2_kind(stn, stn['stock'][k])), g2r[-1])
+                    gk = next((k for k in g2r if k >= cur and tr[stn['stock'][k]]['role'] != RS.R_T),
+                              g2r[-1])
+                    gk = max(gk, cur)
                     for _ in range(gk - cur):
-                        mkey("ArrowDown", "market cursor to a good more")
+                        mkey("ArrowDown", "market cursor to a good with a role")
                     want = [t for t, _ in RS.market_page(v3, stn, form, gk)]
                     check(rows() == want, "%s %s: the market at %s %r, rrship %r"
                           % (tag, name, RS.ITEMS[stn['stock'][gk]]['name'], rows(), want))
                     G2SEEN.append((tag, name, [RS.ITEMS[stn['stock'][k]]['name'] for k in g2r],
-                                   [RS.g2_kind(stn, stn['stock'][k]) for k in g2r]))
+                                   [RS.ROLE_WORDS[tr[stn['stock'][k]]['role']] for k in g2r]))
                     shot(m, tag, "%s-9g-station-market-goods" % name)
                 NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
@@ -891,8 +916,8 @@ def main():
         one(tag, machine, form, lst)
         run_view(tag, machine, form, lst)
     for tag, name, goods, kinds in G2SEEN:
-        print("regulushold: %-4s %-5s the goods more listed %s, kinds %s" % (tag, name, goods, kinds))
-    check(G2SEEN, "no market stocked one of the five goods more (19.18.16): the row tested none")
+        print("regulushold: %-4s %-5s the trade goods listed %s, roles %s" % (tag, name, goods, kinds))
+    check(G2SEEN, "no market listed a trade good (28.14): the row tested none")
     for tag, name, what, cyc in COSTS:
         print("regulushold: %-4s %-5s %-15s %9d cycles  %7.1f ms" % (tag, name, what, cyc,
                                                                       cyc * 1000.0 / HZ))
