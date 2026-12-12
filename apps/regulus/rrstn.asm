@@ -1158,12 +1158,7 @@ st_rxfer:
     pop ds
 .nx:
     pop di
-    add di, 2000h
-    dec bx
-    jns .nb
-    add di, [st_pwrap]
-    mov bx, [st_bmask]
-.nb:
+    call st_bsol.nx          ; (DI a row on)
     dec bp
     jnz .r
     pop cx
@@ -1215,12 +1210,7 @@ st_vclear:
     mov cx, dx
     rep stosw
     pop di
-    add di, 2000h
-    dec bx
-    jns .nb
-    add di, [st_pwrap]
-    mov bx, [st_bmask]
-.nb:
+    call st_bsol.nx          ; (DI a row on)
     dec bp
     jnz .r
     ret
@@ -8519,12 +8509,7 @@ st_rcopy:
     rep movsb
     pop ds
     pop di
-    add di, 2000h
-    dec bx
-    jns .nb
-    add di, [st_pwrap]
-    mov bx, [st_bmask]
-.nb:
+    call st_bsol.nx          ; (DI a row on)
     dec bp
     jnz .r
     mov ax, 0005h

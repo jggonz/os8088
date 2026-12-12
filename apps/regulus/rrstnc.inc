@@ -645,12 +645,7 @@ st_trows:
     pop di
     pop si
     add si, ST_TSTR
-    add di, 2000h
-    dec bx
-    jns .nb
-    add di, [st_pwrap]
-    mov bx, [st_bmask]
-.nb:
+    call st_bsol.nx          ; (DI a row on)
     dec dx
     jnz .r
     ret
@@ -2301,12 +2296,7 @@ st_blit:
     pop si
     add si, [st_bss]
     inc word [st_sy]
-    add di, 2000h
-    dec bx
-    jns .nb
-    add di, [st_pwrap]
-    mov bx, [st_bmask]
-.nb:
+    call st_bsol.nx          ; (DI a row on)
     dec bp
     jnz .row
     ret
