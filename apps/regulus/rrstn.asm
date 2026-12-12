@@ -2723,9 +2723,7 @@ st_ent:
     mov si, st_s_darm
     call st_dcat
     pop ax
-    call st_dnumw
-    mov al, '/'
-    call st_dch
+    call st_dnwsl
     mov ax, [st_qmax]
     call st_dnumw
     call st_dsp
@@ -4370,9 +4368,7 @@ st_pane:
     mov bl, [st_fcode]
     xor bh, bh
     mov al, [es:SHIP + RRSH_AMMO + bx]
-    call st_dnum
-    mov al, '/'
-    call st_dch
+    call st_dnsl
     mov al, [st_t1]
     call st_dnum
     mov si, st_s_rsv
@@ -4381,9 +4377,7 @@ st_pane:
     xor bh, bh
     shl bx, 1
     mov ax, [es:SHIP + RRSH_RSV + bx]
-    call st_dnumw
-    mov al, '/'
-    call st_dch
+    call st_dnwsl
     mov al, [st_fcode]          ; (the reserve's full: rack x (racks +
     call st_slups               ; MAGAZINE), st_rlist's rule)
     mov bl, [st_mwid]
@@ -4508,9 +4502,7 @@ st_pane:
     call st_dcatn
     call st_dsp
     mov al, [st_t2]
-    call st_dnum
-    mov al, '/'
-    call st_dch
+    call st_dnsl
     pop ax
     call st_dnum
     call st_lput
@@ -4820,9 +4812,7 @@ st_fuline:
     call st_dcat
     pop ax
     push ax
-    call st_dnum
-    mov al, '/'
-    call st_dch
+    call st_dnsl
     pop ax
     mov al, ah
     call st_dnum
@@ -6248,6 +6238,12 @@ st_dfee:                        ; SI's words, then the fee and SI = ' CR'
     call st_dnumw
     mov si, st_s_cr2
     ret
+st_dnsl:                        ; AL, then '/'
+    xor ah, ah
+st_dnwsl:                       ; AX, then '/'
+    call st_dnumw
+    mov al, '/'
+    jmp st_dch
 st_dnum:                        ; AL
     xor ah, ah
 st_dnumw:                       ; AX
@@ -6810,9 +6806,7 @@ st_pgline:
     call st_lput
     call st_dclr
     mov ax, [st_bv]
-    call st_dnumw
-    mov al, '/'
-    call st_dch
+    call st_dnwsl
     mov ax, [st_bm]
     call st_dnumw
     mov si, st_db
@@ -7215,9 +7209,7 @@ st_pab:                         ; SI = a label (8 cells), AX/DX two numbers
     push ax
     call st_dcat
     pop ax
-    call st_dnumw
-    mov al, '/'
-    call st_dch
+    call st_dnwsl
     pop ax
     jmp st_dnumw
 st_p0:

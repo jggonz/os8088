@@ -678,9 +678,7 @@ st_pwpn:
     mov bl, [st_psl]
     xor bh, bh
     mov al, [es:SHIP + RRSH_AMMO + bx]
-    call st_dnum
-    mov al, '/'
-    call st_dch
+    call st_dnsl
     mov al, [st_prack]
     call st_dnum
     call st_pl0
