@@ -343,6 +343,13 @@ def parity(src, s, spk, songs, secs, clock=None):
     return names
 
 
+# rrsnd.asm's song header: the order list's word (10 until the size pass
+# dropped the header's padding, REGULUS-SPEC 14.5) - read off the source
+SNG_ORD = int(re.search(r"^SNG_ORD\s+equ\s+(\d+)", open(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus", "rrsnd.asm")).read(),
+    re.M).group(1))
+
+
 def door(ui, s, spk):
     """THE DOOR (REGULUS-SPEC 7.4: SND is RESIDENT, its bss zeroed and its
     INIT run at every door): from SETUP out of the game to its window and in
@@ -366,7 +373,7 @@ def door(ui, s, spk):
     now0, c0 = u("sn_now"), cnt()
     p.wait_ticks(int(5 * rrsong.TICK_HZ), guest=30.0)
     hdr = u("sn_song")
-    top = struct.unpack("<H", s.rd(hdr + 10, 2))[0] if hdr else 0
+    top = struct.unpack("<H", s.rd(hdr + SNG_ORD, 2))[0] if hdr else 0
     ent, c1 = u("sn_ord") - top, cnt()
     print("rrsongguest: door: song %d (title %d), SND's clock %d at the door's "
           "first look, order entry %d and %d %s 5 s on"
@@ -448,7 +455,7 @@ def modes(src, s):
     # later must not go back to the top across MAP, PANEL and SYSTEM
     def ordpos():
         hdr = struct.unpack("<H", s.var("sn_song", 2))[0]
-        top = struct.unpack("<H", s.rd(hdr + 10, 2))[0]
+        top = struct.unpack("<H", s.rd(hdr + SNG_ORD, 2))[0]
         return struct.unpack("<H", s.var("sn_ord", 2))[0] - top
     t0 = time.time()
     while ordpos() < 3 and time.time() - t0 < 60:
