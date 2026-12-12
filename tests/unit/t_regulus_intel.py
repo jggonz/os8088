@@ -119,6 +119,15 @@ class Mod(object):
                 nav[self.NL[lab] + delta:self.NL[lab] + delta + len(pb)] = pb
             rrnavx.link(mu.mem_write, bytes(img), MOD, NAVSEG, b,
                         os88build.at("build/rrscr.lst"), bytes(nav))
+        if name == "rrstn":     # NAV beside it: STN far-calls NAV's sr_find, sr_make,
+            import rrnavx       # in_hash and ms_end (rrnavx.inc's state and peer rows)
+            b = os.path.dirname(os88build.at("build/rrnav.bin"))
+            nav = bytearray(open(os.path.join(b, "rrnav.bin"), "rb").read())
+            self.NL = labels(os.path.join(b, "rrnav.lst"))
+            for lab, delta, pb in (navpatch or ()):   # (a red arm in NAV's half)
+                nav[self.NL[lab] + delta:self.NL[lab] + delta + len(pb)] = pb
+            rrnavx.link(mu.mem_write, bytes(img), MOD, NAVSEG, b, nav=bytes(nav), peer=True,
+                        navctx=struct.pack("<HHHHHHHH", STATE, SCENE, 0, 0, 0, 0, SPINE, SPINE))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
         mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: uc.reg_write(UC_X86_REG_AX, 0))
@@ -400,12 +409,13 @@ def main():
     check(not bad, "NAV's in_resolve: pending nodes stamped, IN_PEND and the link cleared, HERE's "
           "record restored, the tables invalidated", "21.15.5: " + "; ".join(bad))
     # RED ARMS: each doctored in the image, the comparison must fail
-    lst = labels(os88build.at("build/rrstn.lst"))
-    img = open(os88build.at("build/rrstn.bin"), "rb").read()
     # (the LCG step is in_hash's, rrhops.inc since the missions' M2 - shared
-    # with them, assembled ahead of in_draw)
+    # with them; STN far-calls NAV's since the size pass, rrnavx.inc's peer
+    # row, so the red arm doctors NAV's)
+    lst = labels(os88build.at("build/rrnav.lst"))
+    img = open(os88build.at("build/rrnav.bin"), "rb").read()
     i = img.index(struct.pack("<H", 13849), lst["in_hash"])
-    red = Mod("rrstn", patch=[("in_hash", i - lst["in_hash"], struct.pack("<H", 13851))])
+    red = Mod("rrstn", navpatch=[("in_hash", i - lst["in_hash"], struct.pack("<H", 13851))])
     rb, _ = picks(red, seeds[:2], random.Random(2115))
     check(bool(rb), "RED ARM: in_draw's LCG constant doctored, the picks differ",
           "the draw is not tested - the row cannot fail")

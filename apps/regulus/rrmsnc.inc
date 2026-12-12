@@ -12,7 +12,9 @@
 ; ours (a module without rrintel.inc). MS_RAM alone: THE RUN'S RAM read
 ; (ms_ram, ms_load) and nothing that advances the log (SCR's page).
 ; MS_NOEND: no ms_end, no ms_sfree (SCR, which only abandons: NAV's, through
-; rrnavx.inc's nvx_mend, 17.21.1 - RR_ABI 152).
+; rrnavx.inc's nvx_mend, 17.21.1 - RR_ABI 152). MS_ENDNAV: no ms_end (STN,
+; which far-calls NAV's through rrnavx.inc's peer row - NAV LOADED in the
+; hold's row; ms_sfree stays, ms_put's).
 ; =============================================================================
 
 %include "rrmsngen.inc"         ; (rrmsn.py --emit: the constants, the rivals)
@@ -113,6 +115,7 @@ ms_nfac:
 ; FLT re-derives the load), DONE counted, FAILED and LAPSED said on NAV's
 ; line (the link's RRSL_LOSS, as a breach's loss is). Keeps all
 %ifndef MS_NOEND
+%ifndef MS_ENDNAV
 ms_end:
     push ax
     push bx
@@ -170,6 +173,7 @@ ms_end:
     pop bx
     pop ax
     ret
+%endif
 
 ; ms_sfree - ES:BX a log entry: (24.4.5) its step's MISSION SITE RELEASED -
 ; a SITE step's (RESOLVED, not ANY) run-time site record ML_TPOI & 7, which
@@ -1150,8 +1154,10 @@ ms_adv:
 %endif
 
 %ifndef MS_NOEND
+%ifndef MS_ENDNAV
 ms_s_fail:  db 'MISSION FAILED', 0
 ms_s_lapse: db 'MISSION LAPSED', 0
+%endif
 %endif
 %ifdef MS_RAM
 ms_rs:      dw 0                ; THE RUN'S RAM's segment

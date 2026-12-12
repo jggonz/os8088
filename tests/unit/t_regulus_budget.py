@@ -437,8 +437,11 @@ HELD2 = {
     # 25.8: ms_put's FIXED arm is NAV's too - NAV places an END MISSION's
     # next body after a won fight and the same body after a lost one, for
     # the same reason - 1,093 -> 1,129; 2026-12-11, 24.4.4: ms_put's ANY arms gone - 1,114;
-    # RR_ABI 169, 24.4.5: ms_sfree HOLDS a site HERE still has (+8) - 1,122)
-    "rrmsnc.inc": 1122,     # the missions' shared routines (24)
+    # RR_ABI 169, 24.4.5: ms_sfree HOLDS a site HERE still has (+8) - 1,122;
+    # size pass, cross-module: STN far-calls NAV's ms_end through rrnavx.inc's
+    # peer row - NAV LOADED in the hold, the one row STN runs in - MS_ENDNAV,
+    # ms_end 132 and its two words 30 -> 960)
+    "rrmsnc.inc": 960,      # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
@@ -446,9 +449,10 @@ HELD2 = {
     # the peer row nvx_sname, rrnavx.inc - rrnamet.inc 382 and rrname.inc
     # 229 -> 0)
     # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
-    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125)
-    "rrstnrec.inc": 125,    # sr_find, sr_make: NAV, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
-    "rrhops.inc": 136,      # in_hops: NAV, STN
+    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125;
+    # then STN does too, and in_hash through a peer row - rrstnrec.inc 125 ->
+    # 0, rrhops.inc 136 -> 110)
+    "rrhops.inc": 110,      # in_hops: NAV, STN (it fills its caller's in_dist)
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
     "rrsitet.inc": 94,      # si_iwords: SCR, STN (left twice)
@@ -1288,6 +1292,16 @@ def main():
         x.startswith("rrsim.inc is held twice by 1440") and "at most 0" in x
         for x in held2_bad(red)), "H2's red arm: SHL with its own copy of the "
         "presets again is refused", red and "; ".join(held2_bad(red)))
+    # (size pass, cross-module) STN far-calls NAV's ms_end, sr_find, sr_make
+    # and in_hash (rrnavx.inc); the red arm is STN with its own ms_end again
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
+    doc = (src.replace("%define MS_ENDNAV ", "%define MS_ENDNAV_OFF ", 1)
+              .replace("ms_end:\n    push ax\n    mov ax, NVX_OMEND", "st_nvmend:\n    push ax\n    mov ax, NVX_OMEND", 1))
+    red = held2_red(d, rrgen, "rrstn", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrmsnc.inc is held twice by") and "at most" in x
+        for x in held2_bad(red)), "the STN rows' red arm: STN with its own "
+        "ms_end again is refused", red and "; ".join(held2_bad(red)))
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
