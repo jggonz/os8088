@@ -2452,12 +2452,18 @@ NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, round(1 * TICK_HZ), round(4 * TICK_HZ)
 OFFER_FIELD = 'R:SALVAGE DEBRIS'
 
 
-def offer_text(p):
+def offer_text(p, settled=None, holding=False):
     """The message line's OFFER for POI p (17.10; 12.10.10): a wreck's
     'R:SALVAGE NAME', a belt's 'R:MINE NAME', a body's or a beacon's
     'X:SCAN NAME' (IA_SCAN has no handler: Enter takes nothing there, the
     SCAN key does - 2026-12-09, the owner's "Enter does nothing; X does"),
-    else 'ENTER:PROMPT NAME' - 20 cells at most."""
+    else 'ENTER:PROMPT NAME' - 20 cells at most.
+    (REGULUS-SPEC 28.12.5, C0's reference - NAV keeps today's until C1)
+    `settled` given (rrship.settled's answer): an IA_LAND planet offers
+    LAND only when settled and no encounter's ship HOLDS there (`holding`,
+    NE_STATE 3), else NOTHING ('')"""
+    if p['ia'] == IA_LAND and settled is not None and (not settled or holding):
+        return ''
     if p['ia'] == IA_SALVAGE:
         t = 'R:%s %s' % ('MINE' if p['kind'] == K_BELT else 'SALVAGE', p['name'])
     elif p['ia'] == IA_SCAN:

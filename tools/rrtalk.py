@@ -1011,11 +1011,22 @@ def lose(c, r, n):
         word = SAID_SF
     elif r < _RS.I_MSN0 and not _RS.ITEMS[r]["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP):
         import rrship
-        k = min(n, have(c, r))
+        k = min(n, have(c, r) - _hidden_units(c, r))
         if k:
-            c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"])
+            c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"], c.get("hidden"))
         word = _RS.ITEMS[r]["name"][:10]
     c["said"] = "%s -%d" % (word, k) if k else NOLOSS
+
+
+def _hidden_units(c, r):
+    """(28.11.9) units of r in the PRIESTHOLE's hidden cell (`hidden`, C0's
+    reference: None until the guest's C1) - a `lose` cannot reach them"""
+    hc = c.get("hidden")
+    if hc is None:
+        return 0
+    import rrship
+    i, k = _cells(c)[hc]
+    return k if i and rrship._hbase(i, c["arm"]) == r else 0
 
 
 def track(c):
@@ -1082,6 +1093,8 @@ def pinch(c):
     best = None
     h, arm = _cells(c), c["arm"] or [_RS.ARM_EMPTY] * _RS.ARMOURY_N
     for n, (i, k) in enumerate(h):
+        if n == c.get("hidden"):            # (28.11.9, C0's reference: the hidden cell)
+            continue
         if i and k and (i < _RS.I_MSN0 or i >= _RS.I_ARMOURY):
             it = _RS.item(i, arm)
             if it["flags"] & THINGS and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP) \

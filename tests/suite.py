@@ -4019,6 +4019,16 @@ SOAK = [
         "18.20) replays its EVT_LANE and EVT_SYSREC and the arrivals' record "
         "replacements",
         needs=("nasm",)),
+    # (2026-12-11, wave C0: measured 47 s on a loaded 4-core box - host
+    # only, nothing built)
+    Row("t_regulus_trade", "soak", py("tests/unit/t_regulus_trade.py"), 47.0,
+        "REGULUS-SPEC 28 (wave C0): rrship's TRADE host model over galaxies "
+        "1-120 - rule 3 exact over thirteen goods with the surface markets "
+        "counted, the roles, contraband's legality and the back room's node "
+        "exclusion, the back room's odds, the sting's and the docking scan's "
+        "shares, the EV band, the scan's floor, the hidden cell's skips, the "
+        "settled shares, LAND's offer, the place classes, the STAY bound, the "
+        "rotation and LYING LOW; every red arm (rrship.TRADE_REDS) fails"),
     Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
         "REGULUS-SPEC 19 (Phase 4a): tools/rrship.py, normative for the "
         "classes, items, parts, derivation, hold, breach, repair and the "

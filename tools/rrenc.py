@@ -272,19 +272,36 @@ def place_class(poi):
     return PC_SITE if poi.get('site') else poi['kind'] - 1
 
 
-def has_something(poi):
+def has_something(poi, verb=None):
     """SOMETHING TO DO today, on a first arrival: a station (dock), a gate
     (the lane), a belt or a wreck (the salvage key), a beacon (its read,
     21.15), any SITE (its payload). NOTHING: a sun, a planet, a nebula, a
-    comet (a scan is had from anywhere)."""
+    comet (a scan is had from anywhere). `verb` (REGULUS-SPEC 28.12.7, C0's
+    reference - NAV keeps today's until C1): place_verb's answer for a
+    planet - a SETTLED planet and a GAS GIANT are SOMETHING TO DO"""
+    if verb:
+        return True
     return not (1 << place_class(poi)) & PCM_NOTHING
 
 
-def odds(poi, through=False):
+GIANT_R = 80            # a PLANET this big is a GIANT (rrgal.PLANET_CLASSES' third row)
+
+
+def place_verb(poi, settled):
+    """(28.12.7) a planet with a verb: SETTLED (rrship.settled's answer) or a
+    GAS GIANT (TODO(B2): rrship.is_giant, 27.12's skim, once it lands). The
+    class index (place_class) does not move: ENCSURV's PLANET class keeps
+    meeting its ship at every planet, settled or not"""
+    if isinstance(poi, (bytes, bytearray)) or poi.get('kind') != N.K_PLANET:
+        return False
+    return bool(settled) or poi.get('r', 0) >= GIANT_R
+
+
+def odds(poi, through=False, verb=None):
     c = place_class(poi)
     if c == N.K_GATE - 1 or through:
         return ODDS_GATE
-    return ODDS_SOMETHING if has_something(poi) else ODDS_NOTHING
+    return ODDS_SOMETHING if has_something(poi, verb) else ODDS_NOTHING
 
 
 def _gal():
@@ -292,13 +309,13 @@ def _gal():
     return rrgal
 
 
-def arrival_roll(gseed, node, poi_i, poi, through=False):
+def arrival_roll(gseed, node, poi_i, poi, through=False, verb=None):
     """-> (hit, stream): the draw against the place's odds; the stream is
     left for the pick. A pure function of (gseed, node, POI): leaving and
     coming back cannot roll it again."""
     G = _gal()
     st = G.Stream(G.mix(G.mix(gseed, node), poi_i ^ ROLL_SALT))
-    return st.draw() < odds(poi, through), st
+    return st.draw() < odds(poi, through, verb), st
 
 
 def eligible(r, cls, holder, tier):

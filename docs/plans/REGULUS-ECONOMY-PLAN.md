@@ -182,37 +182,45 @@ after the last wave, then `test-full` once.
 
 ## Wave C0 - trade on the host
 
-- [ ] `node_econ`, `good_role`, `role_price` (`ROLE_PCT`, `vary_g` 3),
+**BUILT 2026-12-11 (host only; REGULUS-SPEC 28.13 is the as-built
+account, its numbers and what the contract needed).** The items left
+open below move guest bytes or are held against `rrabi.inc`, so they go
+with C1.
+
+- [x] `node_econ`, `good_role`, `role_price` (`ROLE_PCT`, `vary_g` 3),
       `STOCK`, `CAP`, the NEED and its recovery, `run_trade`'s records
       and their drop (28.3-28.5).
-- [ ] `rrship.py tradecheck`: rule 3 exact over galaxies 1-2,000 (red arm:
+- [x] `rrship.py tradecheck`: rule 3 exact over galaxies 1-2,000 (red arm:
       no exclusion), the TRADER and STAY policies against
       `TRADE_TARGET`, the unrecovered drops under `TR_DROP_MAX` (28.8).
-- [ ] `role_prices` for the INTEL page; the economy measured together
-      with B's fuel (29.1).
+- [x] `role_prices` for the INTEL page; the economy measured together
+      with B's fuel (29.1) - against C0's STAND-IN for B0's `lane_cost`
+      (28.13 item 11): re-take once B lands. **TRADE_TARGET is not met
+      at the starting values** (28.13 item 9).
 - **Contraband (28.11), on the host:**
-- [ ] BOOTLEG made contraband and GIGGLEGAS, GUN PARTS, HOT GOODS
+- [ ] (C1: the host rows are `rrship.CONTRA`, ITEMS is the guest's table)
+      BOOTLEG made contraband and GIGGLEGAS, GUN PARTS, HOT GOODS
       appended (53-55): `ITF_CONTRA`, the BAN MASK in the `part` byte
       (`rrship` asserts no reader of a good's `part`), `FAC_MAKES` /
       `FAC_WANTS`, `MKT_GOODS` thirteen, `STOCK_N` 17 (28.11.2).
-- [ ] The roles' contraband rules (PRODUCES/RESELLS where legal, no
+- [x] The roles' contraband rules (PRODUCES/RESELLS where legal, no
       open bid or stock at a banning station, no PRODUCES/RESELLS in a
       node whose back room buys the good) (28.11.3).
-- [ ] THE BACK ROOM: `back_room` (`BR_ODDS` by law, `BR_FAC`), its sale
+- [x] THE BACK ROOM (the `back` KIND and `IN_BACK` with C1's talk ops): `back_room` (`BR_ODDS` by law, `BR_FAC`), its sale
       `backroom_sale` (`BR_PAY`, `BR_WANT`, the need's fall; the draw
       keyed on the trade record's `net`; `BR_STING` + `BR_LOT`, the
       floor and ceiling, `BR_FLUSH`), the STING through the scan's
       seizure, `RRFS_LOW`; the `back` KIND and `IN_BACK` (28.11.3).
-- [ ] `law_level` (`FAC_LAW`, the FEDS-secondary and the tier terms),
+- [x] `law_level` (`FAC_LAW`, the FEDS-secondary and the tier terms),
       `contra_find`, the fine, `DOCK_ODDS` and the dock draw (28.11.4-6).
-- [ ] `hidden_cell(cls)`; `hold_surrender`, `hold_goods`, `breach_run`,
+- [x] `hidden_cell(cls)`; `hold_surrender`, `hold_goods`, `breach_run`,
       `pinch`, `lose` skip it (28.11.9).
-- [ ] `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
+- [ ] (C1: `rrtalk`'s op table is held against `rrabi.inc`) `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
       `scan` 45h, `backroom` 46h and the KIND `back` in the reference,
       speaker kind 3 (a back room) and the SIDE topic, `--check`'s rules,
       `--selfcheck` against `scan_apply` and `backroom_sale`, and the
       standing floor `REP_BAR` + 2 (28.11.7-8).
-- [ ] `tradecheck`'s contraband arms: the roles (two red arms), rule 3
+- [x] `tradecheck`'s contraband arms (SMUGGLE_TARGET measured, not met: 28.13): the roles (two red arms), rule 3
       over thirteen goods, the back rooms' share by law and the stings'
       share by law and lot, **the EV band `BR_EV`** (one unit into LAX
       above 125, a stack into STRICT below; monotone; the sting rate
@@ -221,15 +229,15 @@ after the last wave, then `test-full` once.
       loses, hidden pays), the dock draw's share with the standing term,
       the hidden cell's skips (a red arm each) (28.11.13, 28.11.16).
 - **Surface markets (28.12), on the host:**
-- [ ] `settled` (`SETTLE_ODDS`), `surface_rec`, the market (the node's
+- [x] `settled` (`SETTLE_ODDS`), `surface_rec`, the market (the node's
       PRODUCES goods at `ASK_P`, `SURF_STOCK`, sells only), its trade
       records; `rrnav.offer_text` offers LAND at settled planets alone;
       `rrenc.place_class` - settled planets and gas giants SOMETHING TO
       DO.
-- [ ] `tradecheck`'s surface arms: the settled share, the offer (red arm:
+- [x] `tradecheck`'s surface arms: the settled share, the offer (red arm:
       the predicate off), rule 3 with every surface seller (red arm), the
       classes' shares (28.12.8).
-- Rows: host only (`t_regulus_ship`, `t_regulus_talk`).
+- Rows: host only (`t_regulus_trade`, new; `t_regulus_ship`, `t_regulus_talk`).
 
 ## Wave C1 - the market on the guest (SCR's engine, STN's page, the save)
 

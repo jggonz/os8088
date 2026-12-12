@@ -32027,9 +32027,11 @@ recording's CRC that skims - none today - and the event's arm), **`RR_ABI`
 **Wave B2** (29.2): fuel's, after B1's units, needing nothing of trade.
 kern_mega: nothing of its own.
 
-## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
+## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; wave C0 BUILT on the host, 28.13 - nothing on the guest yet; normative: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
 
-**Status: PLANNED (2026-12-11).** Amends 19.18.7, 19.18.16 and 21.15.4
+**Status: PLANNED (2026-12-11); WAVE C0 BUILT ON THE HOST (2026-12-11,
+28.13: `tools/rrship.py`'s trade model, `tradecheck` and its numbers - no
+guest byte moved).** Amends 19.18.7, 19.18.16 and 21.15.4
 where marked there. **28.11 adds CONTRABAND, LAW and SCANS** (the owner's
 option A, the same day) and the PRIESTHOLE's hidden cell, marked in the
 hold view; the owner's answers to its open questions (2026-12-11) make
@@ -32273,7 +32275,7 @@ line once learned.
   `role_prices`, `intel_goods` (`rrintel.inc` under `IN_MARKET`).
 - **kern_mega**: nothing of its own; `regulusmega` in the final pass.
 
-### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A, and the owner's answers the same day; nothing here is built; normative when built: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `back_room`, `backroom_sale`, `CONTRA`, `FAC_LAW`, `BACKROOM`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`, `ifback`, `iflot`, `backroom`)
+### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A, and the owner's answers the same day; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `back_room`, `backroom_sale`, `CONTRA`, `FAC_LAW`, `BACKROOM`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`, `ifback`, `iflot`, `backroom`)
 
 **Status: PLANNED (2026-12-11).** Part of the trade work: it lands in
 waves C0-C2 beside 28.1-28.10 (29.2). It amends 19.4 (`ITF_CONTRA`),
@@ -33023,7 +33025,7 @@ standing in NAV's pick (~+30 NAV, a new record flag) - the content's
 `ifrep` covers it first. The value is the balance pass's, once the CIVIL
 change has landed and its standing deltas are known.
 
-### 28.12 SURFACE MARKETS: landing on a settled planet (PLANNED - the owner's LAND decision of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `settled`, `surface_rec`, `surface_market`; `tools/rrnav.py` `offer_text`; `tools/rrenc.py` `place_class`)
+### 28.12 SURFACE MARKETS: landing on a settled planet (PLANNED - the owner's LAND decision of 2026-12-11; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `settled`, `surface_rec`, `surface_market`; `tools/rrnav.py` `offer_text`; `tools/rrenc.py` `place_class`)
 
 **Status: PLANNED (2026-12-11).** Part of the trade work, waves C1-C2
 (29.2). It amends 23.5.1 (a planet's place class) and 23.13.5 (the LAND
@@ -33266,6 +33268,139 @@ is unchanged: it meets its ship mostly at unsettled planets.
 `tradecheck`, `place_class`); **C1** NAV's offer and classes, SCR's
 landing, STN's surface record, market and words; **C2** the greetings,
 the fact word and the balance pass's `SURF_STOCK`.
+
+### 28.13 WAVE C0 AS BUILT: the host model and its numbers (BUILT 2026-12-11; host only)
+
+**What C0 is**: `tools/rrship.py`'s TRADE block - the model of 28.3-28.5,
+28.11 and 28.12 - and `python3 tools/rrship.py tradecheck [N [P]]
+[--reds] [--strict]`, the checks of 28.8, 28.11.13 and 28.12.8 over
+galaxies 1..N (default 2,000; the policies over 1..P, default 200; 110 s with the red arms).
+**Nothing reaches the guest**: no table of the block is emitted, ITEMS
+keeps its 53 rows, and every function the guest is held equal to today
+keeps its answer unless a C0 argument asks for the new one (below). The
+row is `t_regulus_trade` (soak: galaxies 1-120 and every red arm).
+
+**The functions** (normative from C1): `node_econ` (28.3's six draws of
+`mix(gseed ^ 'TR', node)`, taken whatever they decide: the PRODUCES
+candidates and the DEMANDS picks; RESELLS needs the neighbours, so
+`gal_trade` finishes the economy) and `gal_trade`
+(the node economy: PRODUCES, RESELLS from the neighbours' PRODUCES,
+DEMANDS; the roles, stocks and caps; the back rooms; the surface markets),
+`good_role`, `role_pct`, `role_price`, `role_prices`, `rule3_gap` /
+`rule3_bound`; the records `trade_get`, `trade_put`, `tr_recover`,
+`stock_left`, `bid_now`; `law_level`, `station_faction`, `back_room`,
+`contra_find`, `scan_apply` / `scan_rep`, `dock_odds` / `dock_scanned`,
+`backroom_sale`, `backroom_ev`, `lot_cell`, `ifback` / `lie_low`
+(`RRFS_LOW`), `hidden_cell`; `settled`, `surface_rec`, `surface_market`;
+the policies `trader_run`, `stay_run`, `smuggler_run`, `smuggle_ev`. The
+tables `CONTRA`, `FAC_MAKES`, `FAC_WANTS`, `KIND_MAKES`, `ROLE_PCT`,
+`TRADE`, `FAC_LAW`, `BACKROOM`, `SURF`.
+
+**The C0 arguments on today's functions** (default: today's answer, so
+no guest test moves): `hold_surrender(h, hidden)`, `hold_goods(h,
+hidden)`, `hold_take(..., skip)`, `breach_pick(..., hidden)`,
+`breach_apply(..., hidden)`, `breach_run(..., hidden)`; `rrtalk`'s
+`pinch` and `lose` read the context's `hidden`; `rrnav.offer_text(p,
+settled, holding)`; `rrenc.place_verb`, `has_something(poi, verb)`,
+`odds(..., verb)`, `arrival_roll(..., verb)`. C1 turns them on with the
+guest's own.
+
+**Measured** (galaxies 1-2,000; 96,372 stations; every number a STARTING
+value's, the balance pass's):
+
+| what | measured |
+|---|---|
+| rule 3, the worst `max BID - min ASK` in a system, any good, surface markets counted | **18.5 points** of VALUE (the bound 14 x level/100 + 6: 20 at level 100) |
+| the back room's share by its threshold (law + faction) | 32: 32.5, 48: 50.2, 80: 79.7, 96: 97.0, 128: 134.3, 144: 148.4, 160: 160.6, 192: 190.2, 208: 208.1, 240: 240.1 (/256; 1,599-19,392 stations each) |
+| the sting's share, every law and lot | **exactly S/256** over one station's whole key space (POIs 0-7 x a cycle of `run_jumps`); what play meets (32 nodes x 16 POIs x the first 64 jumps) 1-4/256 under it (LAWLESS 1 unit 15.4, STRICT 5 units 76.0) |
+| the docking scan's share | exactly 0, 40, 96, 160 /256; in play 0, 37.8, 91.3, 157.0; at standing -5 (a lawful faction) +60, exactly |
+| the back room's EV a unit, % of VALUE, fresh: 1 unit / 5 units | LAWLESS 149/121, LAX 143/116, POLICED 128/100, STRICT 111/81 (28.11.3's table, exactly) |
+| the same after a stack sold (NEED 5) | LAWLESS 121/97, LAX 116/92, POLICED 103/78, **STRICT 88/61** |
+| a smuggling trip's expected net, % of VALUE a unit (bought at PRODUCES 70, single units / the stack whole) | LAWLESS +61/+51; LAX open +27/+22, hidden +53/+46; POLICED open -26/-30, hidden +37/+30; **STRICT open -86/-90, hidden +22/+11** |
+| the settled share of `IA_LAND` planets in a node with a market | ROCK 97.3/256 (30,934), WORLD 191.1/256 (26,966); **0.61 surface markets a node with a market; 47% of such nodes have one** |
+| the arrival roll at planets (28.12.7) | SOMETHING TO DO (settled, giants) 25.9/256 over 73,426; NOTHING 205.1/256 over 92,659 |
+| `station_faction` off the node record | 96,372 of 96,372 (REGULUS's authored stations read from its body, 18.26.1) |
+| the TRADER, CR a lane net of fuel (a WREN and an ATLAS with 2,000 CR, 40 lanes, galaxies 1-200) | **early +16, mid -15, late -49** - the same for both hulls; against `TRADE_TARGET` 80-250 / 200-600: **NOT MET** |
+| the SMUGGLER (single units), CR a lane net of fuel | hidden: early +44, mid -57, late -71; open: early -68, mid -150, late -139; against `SMUGGLE_TARGET` 150-400 / 300-800: **NOT MET** |
+| the STAY policy (50 docks, one system) | under `STOCK_P x` rule 3's bound at every node of 1-200 |
+| the rotation (16 records, the trader) | 358 unrecovered drops in 8,584 drops (**4.2%**) over 145,540 records written (0.25%) |
+| a lane's fuel (C0's stand-in, below) | 1.93 units, **174 CR** on average |
+
+**The red arms** (`tradecheck --reds`, each must FAIL and does): no
+DEMANDS exclusion; a DEMANDS node's TRADES stations stocked; PRODUCES at
+a banning station; no back room exclusion; a surface ask of 50; a surface
+bid of 125; LAND's predicate off; `BR_LOT` 0; `BR_STING` 0 at LAWLESS; no
+standing floor; each of the hidden cell's six skips off (the find,
+takecargo/ifcargo, the breach, pinch, lose, the lot's order); 1 trade
+record (the STAY loop and the rotation); the `RRFS_LOW` write off.
+
+**What C0 read, decided or found in the contract** (the owner's where
+marked):
+
+1. **The draws' keys hash AFTER the XOR.** 28.11.6 writes
+   `hi(in_hash(NODE << 8 | 0C0h | poi) ^ JUMPS << 3)`: read literally the
+   jump is XORed into the hash's output, and for the first 32 jumps it
+   never reaches the high byte - every approach to a station would draw
+   alike. C0 hashes `(NODE << 8 | 0C0h | poi) ^ JUMPS << 3` (and 28.11.3's
+   sale key with its `net x 40503`), which is what "the same approach in
+   the same jump draws the same" needs.
+2. **A station's faction IS regenerable off the key** (28.11.3's
+   question): station k is the primary's for k = 0 and for a non-home k
+   the secondary `sec[k - 1]`'s when `mix(sseed, 5300h + k - 1) &
+   SEC_STATION` - REGULUS excepted, whose stations are its authored body's.
+   No KIND bits are needed for it.
+3. **`FAC_WANTS` was not in the contract**: C0 proposes three a faction
+   (MERIDIAN ORE ICE LUXURIES, GORSE CO FOOD MACHINES CIRCUITS, SCALLYWAGS
+   MUNITIONS MEDICINE FOOD, THE FEDS FOOD ALLOYS CIRCUITS, THE ORG
+   MACHINES ICE MEDICINE, THE KLANG FOOD LUXURIES MEDICINE), never its own
+   MAKES, never contraband. `FAC_MAKES` is 28.3's with 28.11.2's makers
+   (SCALLYWAGS draws 1-2 of five, four of them contraband). `KIND_MAKES`
+   extends 19.18.16's made-at sets to the rest (WORKS ORE ICE ALLOYS
+   MACHINES, PORT CIRCUITS LUXURIES BOOTLEG HOT GOODS, FORT MUNITIONS
+   MEDICINE GUN PARTS). RESELLS takes no kind (28.3 names none): its
+   station is `mix(sysseed, good) mod n`'s.
+4. **The price formula**: `VALUE x pct x (level + vary_g's draw) /
+   10,000`, so rule 3's bound scales with the level: (14 x level / 100 +
+   6) points, not 28.4's flat 20 at a level of 130%.
+5. **`BR_EV`'s band holds FRESH, not after a stack.** 28.11.13 asks
+   75-175% "the NEED fresh and after a stack"; after one stack a full
+   stack into STRICT space is 61% (POLICED 78) - under the band. The check
+   holds the band fresh and holds the monotonicity both ways. **Owner's
+   decision**: widen the band's floor to 60, raise `BR_FLOOR`, or accept
+   that a second stack into a watched room is a bad trade (C0 thinks it
+   is the intended teaching).
+6. **The two EV red arms needed two checks the contract did not name**:
+   with `BR_LOT` 0 the EV still falls with the lot (the NEED's fall does
+   it), so the check holds "the sting RISES with the lot"; with `BR_STING`
+   0 the clamp hides the floor, so the check holds the TABLE inside 16-96
+   unclamped (the clamp stays the guest's guard).
+7. **`TR_DROP_MAX`'s share** is read as unrecovered drops among records
+   WRITTEN (0.25%); among drops it is 4.2%, also under 5% at 200
+   galaxies, but over it on small samples.
+8. **A surface market's wanted good is never contraband** (28.12.3 says
+   "none the primary bans"; a SCALLYWAGS world wanting GIGGLEGAS would be
+   an open buyer 28.11.3 rule 2 forbids).
+9. **The economy does not pay at the starting values** - the finding the
+   balance pass starts from. A lane's fuel (174 CR at 90 a unit) eats the
+   hauler's margin: the gross haul is ~190 CR a lane early, ~160 mid,
+   ~125 late, and **the hold does not matter** (a WREN equals an ATLAS):
+   PRODUCES' stock (20-27), the DEMANDS cap (10, its bid falling to 90)
+   and the TRADES caps (12) bound a lane before any hull does, as 28.5
+   meant - so `STOCK`, `CAP` and `ROLE_PCT` are the levers, not the hold.
+   The smuggler pays only hidden and early. **Owner's decision** (C2, with
+   B's fuel landed): raise the role margins or the stocks and caps, cheapen
+   fuel, or lower the targets.
+10. **Deferred to C1** (they move guest bytes or are held against
+    `rrabi.inc`): the three goods APPENDED to ITEMS (53-55, `ITF_CONTRA`,
+    the ban byte, `MKT_GOODS` 13, `STOCK_N` 17 - C0 keeps their rows in
+    `CONTRA`); `rrtalk`'s six ops, the `back` KIND, speaker kind 3 and the
+    SIDE topic (`rrtalk`'s op table is held against the guest's);
+    `UF_FENCE` and `PRH_VALUE` on the PRIESTHOLE's row; `IN_BACK`.
+11. **Jump fuel is a STAND-IN**: `_lane_units` (1/2/3 under 28/41 map
+    units, 27.3's proposal) and `_JPRICE` 90 (27.5) - `TODO(B0)`: join
+    `rrgal.lane_cost` and `rrship.FUEL['price_j']` when wave B lands, and
+    re-take the policies' numbers. The gas giant test is `rrenc.GIANT_R`'s
+    radius (`TODO(B2)`: `rrship.is_giant`).
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

@@ -1571,18 +1571,21 @@ def is_goods(i):
     return 0 < i < ITEM_N and bool(ITEMS[i]['flags'] & ITF_GOODS)
 
 
-def hold_surrender(h):
+def hold_surrender(h, hidden=None):
     """(REGULUS-SPEC 20.5, a talk's `takecargo`; the owner, 2026-12-08:
     "Only cargo; we can keep this simple and not provide a 'what cargo'
     selection") THE CARGO GIVEN UP: every cell of TRADE GOODS (ITF_GOODS)
     emptied; a weapon, a utility, a part or an instance stays where
-    it is, with its armoury entry -> the hold. The guest's st_tact."""
-    return [(0, 0) if is_goods(i) else (i, n) for i, n in h]
+    it is, with its armoury entry -> the hold. The guest's st_tact.
+    `hidden` (28.11.9, C0's reference; the guest from C1): the PRIESTHOLE's
+    hidden cell, never taken"""
+    return [(i, n) if c == hidden or not is_goods(i) else (0, 0) for c, (i, n) in enumerate(h)]
 
 
-def hold_goods(h):
-    """-> whether the hold holds TRADE GOODS (a talk's `ifcargo`)"""
-    return any(n and is_goods(i) for i, n in h)
+def hold_goods(h, hidden=None):
+    """-> whether the hold holds TRADE GOODS (a talk's `ifcargo`; the hidden
+    cell, 28.11.9, not counted)"""
+    return any(n and is_goods(i) and c != hidden for c, (i, n) in enumerate(h))
 
 
 def _hbase(i, arm):
@@ -1611,7 +1614,7 @@ def take_rank(i, arm):
     return 1 + up_value(up_clean(SL_GUN, (arm or [ARM_EMPTY] * ARMOURY_N)[i - I_ARMOURY][1:3]))
 
 
-def hold_take(h, it, n, arm=None):
+def hold_take(h, it, n, arm=None, skip=None):
     """(REGULUS-SPEC 20.13, a talk's `take`) n units of item `it` out of the
     hold, a cell at a time: the LOWEST take_rank first (bare before any
     instance, the least upgraded instance next) and among equals the LAST
@@ -1620,13 +1623,13 @@ def hold_take(h, it, n, arm=None):
     wants; taken to 0 it is EMPTY, and an INSTANCE's armoury entry is freed
     with it (20.13.1: its upgrades and rounds go with the thing). Short of
     n, every unit there is taken. -> (the hold, the armoury). The guest's
-    st_tgood"""
+    st_tgood. `skip` a cell never taken (28.11.9: `lose`'s hidden cell)"""
     h = list(h)
     arm = list(arm or [ARM_EMPTY] * ARMOURY_N)
     while n:
         best = None
         for c, (i, k) in enumerate(h):
-            if i and k and _hbase(i, arm) == it:
+            if i and k and _hbase(i, arm) == it and c != skip:
                 r = take_rank(i, arm)
                 if best is None or r <= best[0]:
                     best = (r, c)
@@ -1759,14 +1762,15 @@ def breach_key(gseed, jumps, k):
     return (gseed ^ ((jumps & 0xFFF) << 4) ^ (k * 0x9E37)) & 0xFFFF
 
 
-def breach_pick(mask, hdmg, key):
+def breach_pick(mask, hdmg, key, hidden=None):
     """The section a breach takes: the (key mod n)th of the n usable,
-    unbreached cells in index order, or None when there are none."""
-    cand = [i for i in range(CELLS) if usable(mask, hdmg, i)]
+    unbreached cells in index order, or None when there are none. `hidden`
+    (28.11.9): the PRIESTHOLE's cell, never a candidate"""
+    cand = [i for i in range(CELLS) if usable(mask, hdmg, i) and i != hidden]
     return cand[key % len(cand)] if cand else None
 
 
-def breach_apply(h, mask, ship, hull, hull_max, gseed, jumps):
+def breach_apply(h, mask, ship, hull, hull_max, gseed, jumps, hidden=None):
     """SCR's rule (H-S21), outside the tick: while the ship record's breach
     count is short of breach_due, pick a section, lose what it holds and
     mark it. `ship` a dict with 'brk' and 'hdmg'. -> (hold, ship, losses)."""
@@ -1774,7 +1778,7 @@ def breach_apply(h, mask, ship, hull, hull_max, gseed, jumps):
     ship = dict(ship)
     losses = []
     while ship['brk'] < breach_due(hull, hull_max):
-        i = breach_pick(mask, ship['hdmg'], breach_key(gseed, jumps, ship['brk']))
+        i = breach_pick(mask, ship['hdmg'], breach_key(gseed, jumps, ship['brk']), hidden)
         ship['brk'] += 1
         if i is None:
             continue
@@ -3135,7 +3139,7 @@ def rederive(run):
     return derive_ship(sh, hold_mass(h, armoury_of(run)))
 
 
-def breach_run(run, hull, hull_max):
+def breach_run(run, hull, hull_max, hidden=False):
     """THE BREACH APPLIED (H-S21, SPEC 19.5; SCR's, outside the tick, every
     SYSTEM frame of a run): breach_apply on the RUN block's hold and ship
     record with the flight's hull and hull_max, the run's galaxy seed and
@@ -3148,9 +3152,10 @@ def breach_run(run, hull, hull_max):
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     gseed = struct.unpack_from('<H', b, _G().run_at('run_gseed', 3))[0]
     jumps = struct.unpack_from('<H', b, _G().run_at('run_jumps', 3))[0]
+    hc = hidden_of(cls, sh['util']) if hidden else None     # (28.11.9, C0: the guest from C1)
     h, ship, lost = breach_apply(h, run_mask(b), dict(brk=b[sh_at + 18],
                                  hdmg=struct.unpack_from('<I', b, sh_at + 20)[0]),
-                                 hull, hull_max, gseed, jumps)
+                                 hull, hull_max, gseed, jumps, hc)
     b[hb:hb + 2 * CELLS] = hold_bytes(h)
     b[sh_at + 18] = ship['brk']
     struct.pack_into('<I', b, sh_at + 20, ship['hdmg'])
@@ -5914,6 +5919,1339 @@ def emit(outdir):
         f.write('\n'.join(L) + '\n')
 
 # ---------------------------------------------------------------------------
+# TRADE (REGULUS-SPEC 28; WAVE C0, THE HOST MODEL - nothing here reaches the
+# guest yet: no table below is emitted, and every function that the guest
+# is held equal to today keeps its old answer unless a C0 argument asks for
+# the new one). 28.3-28.5 the ROLES, prices and trade records; 28.11
+# CONTRABAND (the goods and bans, law, the find, the back room's roll and
+# its sale, the hidden cell); 28.12 SURFACE MARKETS (`settled`, the market).
+# `tradecheck` is 28.8's, 28.11.13's and 28.12.8's host checks. EVERY
+# NUMBER IS A STARTING VALUE, the balance pass's (27.1.9, 29.1).
+# ---------------------------------------------------------------------------
+
+F_MER, F_GOR, F_SCW, F_FED, F_ORG, F_KLA = 1, 2, 3, 4, 5, 6     # rrfac.F_*
+N_K_PLANET, N_K_STATION = 2, 4  # rrnav K_PLANET, K_STATION (rrnav imports this module)
+assert (F_MER, F_KLA) == (_RF.F_MER, _RF.F_KLA)
+
+# 28.11.2: THE CONTRABAND GOODS. BOOTLEG is item 52 already; the three more
+# are APPENDED at 53-55 in C1 (ITEMS grows then - the guest's table - so C0
+# keeps their rows here and good_row() reads either)
+I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS = 53, 54, 55
+assert I_BOOTLEG == 52 and ITEM_N in (53, 56)
+CONTRA = {
+    I_BOOTLEG: dict(name='BOOTLEG', label='BTL', mass=1, stack=5, value=140,
+                    ban=(F_FED, F_MER, F_KLA), makes=(F_SCW, F_ORG), wants=(F_FED, F_KLA)),
+    I_GIGGLEGAS: dict(name='GIGGLEGAS', label='GIG', mass=1, stack=5, value=220,
+                      ban=(F_FED, F_MER, F_GOR), makes=(F_KLA, F_SCW), wants=(F_GOR,)),
+    I_GUNPARTS: dict(name='GUN PARTS', label='GNP', mass=2, stack=5, value=300,
+                     ban=(F_FED, F_MER, F_ORG), makes=(F_KLA, F_SCW), wants=(F_ORG,)),
+    I_HOTGOODS: dict(name='HOT GOODS', label='HOT', mass=1, stack=5, value=260,
+                     ban=(F_FED, F_MER, F_GOR, F_ORG), makes=(F_SCW,), wants=(F_ORG, F_MER)),
+}
+CONTRA_ITEMS = tuple(sorted(CONTRA))
+TRADE_GOODS = MKT_GOODS + (I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS)    # the thirteen
+assert len(TRADE_GOODS) == 13 and len(set(TRADE_GOODS)) == 13    # (a nibble: 0..12)
+TG_INDEX = {it: k for k, it in enumerate(TRADE_GOODS)}
+
+
+def good_row(it):
+    """A trade good's row: ITEMS' where it is there, else CONTRA's (C0)"""
+    return CONTRA[it] if it >= ITEM_N else ITEMS[it]
+
+
+def good_value(it):
+    return good_row(it)['value']
+
+
+def ban_mask(it):
+    """28.11.2: the good's BAN MASK (C1: the item row's `part` byte), bit f
+    for a faction f that bans it; 0 for every good not contraband"""
+    return sum(1 << f for f in CONTRA[it]['ban']) if it in CONTRA else 0
+
+
+def bans(f, it):
+    return bool(ban_mask(it) >> f & 1)
+
+
+def fac_bans(f):
+    """the faction bans SOMETHING (SCALLYWAGS nothing)"""
+    return any(bans(f, it) for it in CONTRA_ITEMS)
+
+
+# 28.3: what a node's primary MAKES (its PRODUCES draw) and WANTS (its
+# DEMANDS draw). MAKES is 28.3's proposal with 28.11.2's makers; WANTS is
+# C0's proposal (28.3 names none): three each, never the faction's own
+# MAKES, never contraband (no open DEMANDS, 28.11.3 rule 2)
+FAC_MAKES = {
+    F_MER: (I_MACHINES, I_CIRCUITS, I_FOOD),
+    F_GOR: (I_ORE, I_ALLOYS, I_ICE),
+    F_SCW: (I_BOOTLEG, I_LUXURIES, I_GIGGLEGAS, I_GUNPARTS, I_HOTGOODS),
+    F_FED: (I_MUNITIONS, I_MEDICINE),
+    F_ORG: (I_CIRCUITS, I_LUXURIES, I_BOOTLEG),
+    F_KLA: (I_ALLOYS, I_MUNITIONS, I_GIGGLEGAS, I_GUNPARTS),
+}
+FAC_WANTS = {
+    F_MER: (I_ORE, I_ICE, I_LUXURIES),
+    F_GOR: (I_FOOD, I_MACHINES, I_CIRCUITS),
+    F_SCW: (I_MUNITIONS, I_MEDICINE, I_FOOD),
+    F_FED: (I_FOOD, I_ALLOYS, I_CIRCUITS),
+    F_ORG: (I_MACHINES, I_ICE, I_MEDICINE),
+    F_KLA: (I_FOOD, I_LUXURIES, I_MEDICINE),
+}
+for _f in FAC_MAKES:
+    assert all(it in CONTRA or it in MKT_GOODS for it in FAC_MAKES[_f])
+    assert not set(FAC_WANTS[_f]) & (set(FAC_MAKES[_f]) | set(CONTRA_ITEMS))
+    assert all(_f in CONTRA[it]['makes'] for it in FAC_MAKES[_f] if it in CONTRA)
+assert all(f in FAC_MAKES and it in FAC_MAKES[f] for it in CONTRA for f in CONTRA[it]['makes'])
+
+# 28.6: a station's KIND by its model (run_mkind's two bits): 0 a plain
+# STATION, 1 a WORKS (refinery), 2 a PORT (hub, spindle), 3 a FORT (bastion)
+K_PLAIN, K_WORKS, K_PORT, K_FORT = range(4)
+KIND_WORDS = ('STATION', 'WORKS', 'PORT', 'FORT')
+MODEL_KIND = {_GM['station']: K_PLAIN, _GM['refinery']: K_WORKS, _GM['hub']: K_PORT,
+              _GM['spindle']: K_PORT, _GM['bastion']: K_FORT}
+# which kind takes a node's PRODUCES role for a good (19.18.16's made-at
+# sets: ICE and ALLOYS the works, CIRCUITS the hubs, MUNITIONS the forts,
+# BOOTLEG the spindles; C0 adds the rest); the DEMANDS role a PORT
+KIND_MAKES = {K_WORKS: (I_ORE, I_ICE, I_ALLOYS, I_MACHINES),
+              K_PORT: (I_CIRCUITS, I_LUXURIES, I_BOOTLEG, I_HOTGOODS),
+              K_FORT: (I_MUNITIONS, I_MEDICINE, I_GUNPARTS)}
+
+# THE ROLES (28.1.2) and their prices (28.4): % of VALUE at the level
+R_NONE, R_P, R_R, R_T, R_D = range(5)
+ROLE_WORDS = ('BANNED', 'PRODUCES', 'RESELLS', 'TRADES', 'DEMANDS')
+ROLE_PCT = {R_P: (70, 45), R_R: (85, 55), R_T: (100, 84), R_D: (None, 125)}
+TRADE = dict(
+    vary_g=3,               # +- % a trade good's price at one station
+    stock_p=20, stock_px=7, # PRODUCES: 20 + 0..7 (the stock draw's low bits)
+    stock_r=10, stock_t=4,  # RESELLS, TRADES (STOCK_T; 0 in a node that DEMANDS it)
+    stock_c=0,              # (28.11.3) a legal TRADES station's contraband
+    cap_t=12, cap_d=10,     # units taken before NOT BUYING
+    d_fall=5, d_floor=90,   # a DEMANDS bid: -5 a unit of NEED spent, to 90
+    restock={R_P: 4, R_R: 2, R_T: 1}, renew=2,     # a lane
+    node_p=2, node_d=2,     # a node PRODUCES / DEMANDS 1..this goods
+    tr_n=16,                # the trade records (run_trade, 4 bytes each)
+    tr_drop_max=5,          # % of the records dropped unrecovered, at most
+    target=((80, 250), (200, 600)),     # TRADE_TARGET CR a lane, early / late
+    early=2, late=5,        # the bands: a tier <= early / >= late
+)
+ASK_P, BID_T, BID_D = ROLE_PCT[R_P][0], ROLE_PCT[R_T][1], ROLE_PCT[R_D][1]
+TR_SALT = 0x5452        # 'TR': node_econ's stream, mix(gseed ^ 'TR', node)
+
+# 28.11.4: LAW, a level a system - and what it changes (28.11.14)
+LAW_WORDS = ('LAWLESS', 'LAX', 'POLICED', 'STRICT')
+FAC_LAW = {F_MER: 2, F_GOR: 1, F_SCW: 0, F_FED: 3, F_ORG: 1, F_KLA: 1}
+BACKROOM = dict(
+    dock_odds=(0, 40, 96, 160),         # /256 a docking scan, by law
+    scan_stand=12,                      # (28.11.16) /256 a point of standing below 0
+    fine_pct=(None, 40, 60, 80),        # % of VALUE (a LAWLESS sting fines at LAX's)
+    scan_rep=(0, -1, -1, -2),           # the scanner's standing (LAWLESS sting: LAX's)
+    br_odds=(208, 160, 96, 48),         # /256 a banning station HAS a back room
+    br_fac={F_ORG: 32, F_FED: -16},     # ...+ by its faction
+    br_pay=150, br_fall=6, br_floor=100, br_want=20,
+    br_sting=(16, 24, 40, 56), br_lot=6,
+    sting_min=16, sting_max=96,
+    br_flush=48, flush_pct=60,
+    br_ev=(75, 175),                    # the check's band, % of VALUE a unit
+    prh_value=900,
+    smuggle=((150, 400), (300, 800)),   # SMUGGLE_TARGET CR a lane, early / late
+)
+BR_SALT = 0x4252        # 'BR'
+REP_BAR_ = -8           # (24.10, rrmsn.REP_BAR) a faction's stations refuse
+SCAN_FLOOR = REP_BAR_ + 2
+RRFS_LOW = RRFS_SPARE   # (28.11.3) a STATION's record: its back room LIES LOW
+UF_FENCE = 0x10         # (28.11.9) a utility in a shop only at a SCALLYWAGS station
+
+# 28.12: SURFACE MARKETS
+SURF = dict(settle_odds=(96, 192, 0),   # /256 by PLANET_CLASSES: ROCK, WORLD, GIANT never
+            stock=8, stock_x=3, restock=2, cap=6, renew=2)
+ST_SALT = 0x5354        # 'ST'
+SURF_KINDS = ('CAMP', 'COLONY')         # by class: a rock's, a world's
+SURF_WORDS = {
+    'COLONY': dict(head='%s LANDING FIELD', title='COLONY MARKET', made='GROWN HERE',
+                   out='ALL GONE', leave='LIFT OFF', note='LANDED: %s', nobuy="THEY DON'T WANT IT"),
+    'CAMP': dict(head='%s MINING CAMP', title='CAMP STORES', made='DUG HERE',
+                 out='ALL GONE', leave='LIFT OFF', note='LANDED: %s', nobuy="THEY DON'T WANT IT"),
+}
+
+# C0's STAND-IN for jump fuel (27, wave B0 is building it on another
+# branch): TODO(B0) replace _lane_units with rrgal.lane_cost(L) and _JPRICE
+# with rrship.FUEL['price_j'] once B lands - TRADE_TARGET and SMUGGLE_TARGET
+# are written NET of it (28.8, 29.1)
+_LCOST_L1, _LCOST_L2, _JPRICE = 28, 41, 90
+
+
+def _lane_units(g, a, b):
+    """TODO(B0): rrgal.lane_cost - a lane's jump fuel, 1..3 by its length"""
+    L = next(l for x, y, l in g['lanes'] if {x, y} == {a, b})
+    return 1 if L < _LCOST_L1 else 2 if L < _LCOST_L2 else 3
+
+
+def lane_fuel_cr(g, a, b):
+    return _lane_units(g, a, b) * _JPRICE
+
+
+def law_level(nd):
+    """28.11.4: a node's LAW 0..3 off its record (the primary, the
+    secondaries, the tier): FAC_LAW[primary] + 1 with THE FEDS a secondary,
+    - 1 at tier <= 1"""
+    v = FAC_LAW[nd['faction']] + (1 if F_FED in nd['sec'] else 0) - (1 if nd['tier'] <= 1 else 0)
+    return max(0, min(3, v))
+
+
+def station_faction(nd, k, regulus=False):
+    """The k-th station's faction (record order, k 0 the home planet's) off
+    the NODE RECORD alone (21.5, rrgal.generate's draw: a non-home station
+    j = k - 1 is the secondary sec[j]'s when mix(sseed, 5300h + j) &
+    SEC_STATION) - 28.11.3's question, answered: it IS regenerable off the
+    key, no KIND bits needed (tradecheck holds it against the generator)"""
+    import rrgal as G_
+    if regulus:             # (18.26.1) THE REGULUS SYSTEM is authored: its body's
+        import rrnav as N_  # stations' factions, in record order
+        return [p['faction'] for p in N_.REGULUS_BODY['pois'] if p['kind'] == N_K_STATION][k]
+    if k == 0:
+        return nd['faction']
+    j = k - 1
+    if j < len(nd['sec']) and G_.mix(nd['sseed'], 0x5300 + j) & G_.SEC_STATION:
+        return nd['sec'][j]
+    return nd['faction']
+
+
+def back_room(gseed, node, k, fac, law, odds=None):
+    """28.11.3: does station k (the market key's place) of `node`, faction
+    `fac`, in a system of `law`, have a BACK ROOM - a pure function of the
+    galaxy seed and the node"""
+    import rrgal as G_
+    if not fac_bans(fac):
+        return False
+    B = BACKROOM
+    th = (odds or B['br_odds'])[law] + B['br_fac'].get(fac, 0)
+    return G_.mix((gseed ^ BR_SALT) & 0xFFFF, node << 2 | k) >> 8 < th
+
+
+def node_econ(gseed, node, primary):
+    """28.3's NODE draw: six draws of mix(gseed ^ 'TR', node) - a PRODUCES
+    count and two picks, a DEMANDS count and two picks - taken whatever they
+    decide, so the stream never depends on a neighbour. -> (the PRODUCES
+    candidates from FAC_MAKES[primary], (nd, d0, d1) for DEMANDS)"""
+    import rrgal as G_
+    st = G_.Stream(G_.mix((gseed ^ TR_SALT) & 0xFFFF, node))
+    mk = FAC_MAKES[primary]
+    np_ = 1 + st.range(TRADE['node_p'])
+    p0, p1 = st.draw(), st.draw()
+    nd_ = 1 + st.range(TRADE['node_d'])
+    d0, d1 = st.draw(), st.draw()
+    out = [mk[(p0 * len(mk)) >> 8]]
+    if np_ > 1 and len(mk) > 1:
+        k = (p0 * len(mk)) >> 8
+        k2 = k + 1 + ((p1 * (len(mk) - 1)) >> 8)
+        out.append(mk[k2 - len(mk) if k2 >= len(mk) else k2])
+    return out, (nd_, d0, d1)
+
+
+def _pick_from(cand, n, d0, d1):
+    if not cand:
+        return []
+    k = (d0 * len(cand)) >> 8
+    out = [cand[k]]
+    if n > 1 and len(cand) > 1:
+        k2 = k + 1 + ((d1 * (len(cand) - 1)) >> 8)
+        out.append(cand[k2 - len(cand) if k2 >= len(cand) else k2])
+    return out
+
+
+def _tvar(seed, it, v=None):
+    """a trade good's variation at a station: one LCG step of seed ^ it x
+    40503 (item_price's), -vary_g..+vary_g"""
+    v = TRADE['vary_g'] if v is None else v
+    _, d = _lcg((seed ^ (it * 40503)) & 0xFFFF)
+    return ((d * (2 * v + 1)) >> 8) - v
+
+
+def gal_trade(gseed, red=()):
+    """THE TRADE MODEL of a whole galaxy (28.3-28.5, 28.11.3, 28.12): ->
+    dict(g, nodes) - a node's dict holds its law, its stations (k, poi,
+    faction, kind, market, level, seed, back room), its economy (produces,
+    resells, demands), every (k, good)'s role, stock and cap, and its
+    surface markets. `red` names rules to break (tradecheck's red arms):
+    'noexclude' DEMANDS not excluding PRODUCES/RESELLS; 'dstock' a DEMANDS
+    node's TRADES stations stocked; 'legal' PRODUCES at a banning station;
+    'brexcl' no back room exclusion; 'surfask' a surface ask of 50;
+    'surfbid' a surface bid of 125"""
+    import rrgal as G_
+    g = G_.galaxy(gseed)
+    nodes = []
+    for n, nd in enumerate(g['nodes']):
+        sy = G_.generate(G_.node_context(g, n))
+        law = law_level(nd)
+        sts = []
+        home = n == g['home']
+        spois = [i for i, p in enumerate(sy['pois']) if p['kind'] == N_K_STATION][:3]
+        for k, i in enumerate(spois):
+            p = sy['pois'][i]
+            st = station_rec(sy['seed'], i, sy.get('tier', 0), p['model'], p['faction'], home and not k,
+                             name=p['name'])
+            sts.append(dict(k=k, poi=i, faction=p['faction'], fac_key=station_faction(nd, k, n == g['regulus']),
+                            kind=MODEL_KIND.get(p['model'], K_PLAIN), market=not st['svc'] & SVC_MARKET,
+                            level=st['level'], seed=st['seed'], name=p['name'],
+                            back=back_room(gseed, n, k, p['faction'], law)))
+        cand, dd = node_econ(gseed, n, nd['faction'])
+        nodes.append(dict(node=n, nd=nd, sy=sy, law=law, stations=sts, cand=cand, dd=dd,
+                          level=STN_NUM['level'][min(sy.get('tier', 0), TIER_MAX)]))
+
+    def legal_here(t, it):
+        """a good the node can sell openly: a legal market station, and no
+        back room there that buys it (28.11.3 rules 1, 3)"""
+        mk = [s for s in t['stations'] if s['market']]
+        if not mk:
+            return False
+        if it in CONTRA:
+            if 'legal' not in red and not any(not bans(s['faction'], it) for s in mk):
+                return False
+            if 'brexcl' not in red and any(s['back'] and bans(s['faction'], it) for s in t['stations']):
+                return False
+        return True
+    for t in nodes:
+        t['produces'] = [it for it in t['cand'] if legal_here(t, it)]
+    for t in nodes:
+        near = []
+        for j in t['nd']['nb']:
+            for it in nodes[j]['produces']:
+                if it not in t['produces'] and it not in near and legal_here(t, it):
+                    near.append(it)
+        t['resells'] = sorted(near, key=TRADE_GOODS.index)
+        nd_, d0, d1 = t['dd']
+        ex = set() if 'noexclude' in red else set(t['produces']) | set(t['resells'])
+        wants = [it for it in FAC_WANTS[t['nd']['faction']] if it not in ex]
+        t['demands'] = _pick_from(wants, nd_, d0, d1) if any(s['market'] for s in t['stations']) else []
+        _roles(t, red)
+        t['surface'] = [surface_market(t, i, red) for i, p in enumerate(t['sy']['pois'])
+                        if settled(t, i)]
+    return dict(g=g, nodes=nodes, gseed=gseed)
+
+
+def _roles(t, red=()):
+    """28.3's station level: every (k, good) -> role, stock, cap"""
+    import rrgal as G_
+    T = TRADE
+    t['role'], t['stock'], t['cap'] = {}, {}, {}
+    mk = [s for s in t['stations'] if s['market']]
+    for it in TRADE_GOODS:
+        legal = [s for s in mk if not bans(s['faction'], it) or 'legal' in red]
+        for s in mk:
+            t['role'][(s['k'], it)] = R_T if s in legal else R_NONE
+        role = R_P if it in t['produces'] else R_R if it in t['resells'] else \
+            R_D if it in t['demands'] else R_NONE
+        if role and legal:
+            fit = (lambda s: s['kind'] == K_PORT) if role == R_D else \
+                (lambda s: it in KIND_MAKES.get(s['kind'], ())) if role == R_P else (lambda s: False)
+            hold = next((s for s in legal if fit(s)), None)
+            if hold is None:
+                hold = legal[G_.mix(t['sy']['seed'], it) % len(legal)]
+            t['role'][(hold['k'], it)] = role
+        for s in mk:
+            r = t['role'][(s['k'], it)]
+            if r == R_P:
+                stock = T['stock_p'] + (G_.mix(s['seed'], it) & T['stock_px'])
+            elif r == R_R:
+                stock = T['stock_r']
+            elif r == R_T:
+                stock = T['stock_c'] if it in CONTRA else \
+                    0 if it in t['demands'] and 'dstock' not in red else T['stock_t']
+            else:
+                stock = 0
+            t['stock'][(s['k'], it)] = stock
+            t['cap'][(s['k'], it)] = T['cap_t'] if r == R_T else T['cap_d'] if r == R_D else None
+
+
+def good_role(t, k, it):
+    """28.3: the role of good `it` at station k of node t (gal_trade's)"""
+    return t['role'].get((k, it), R_NONE)
+
+
+def role_pct(role, side, need=0):
+    """28.4: a role's ask (side 0) or bid (side 1), % of VALUE; a DEMANDS
+    bid falling d_fall a unit of NEED spent, to d_floor. None: no price"""
+    if role == R_NONE:
+        return None
+    p = ROLE_PCT[role][side]
+    if p is None:
+        return None
+    if role == R_D and side == 1:
+        p = max(TRADE['d_floor'], p - TRADE['d_fall'] * max(0, need))
+    return p
+
+
+def role_price(s, it, role, side, need=0, pct=None):
+    """28.4: the station s's price for good `it` in `role`: VALUE x pct x
+    (the level + vary_g's draw) / 10,000, at least 1. None: no price"""
+    p = role_pct(role, side, need) if pct is None else pct
+    if p is None:
+        return None
+    return max(1, good_value(it) * p * (s['level'] + _tvar(s['seed'], it)) // 10000)
+
+
+def role_prices(t):
+    """28.7's `role_prices`: the node's BASE prices by role (no record) ->
+    {good: (lowest ask among stocked sellers or None, highest bid or None)}"""
+    out = {}
+    for s in t['stations']:
+        if not s['market']:
+            continue
+        for it in TRADE_GOODS:
+            r = good_role(t, s['k'], it)
+            a, b = out.get(it, (None, None))
+            if r and t['stock'][(s['k'], it)]:
+                pr = role_price(s, it, r, 0)
+                if pr is not None:
+                    a = pr if a is None else min(a, pr)
+            bp = role_price(s, it, r, 1)
+            if bp is not None:
+                b = bp if b is None else max(b, bp)
+            out[it] = (a, b)
+    return out
+
+
+def rule3_bound(it, level):
+    """28.4's rule 3 at a level: (BID_T - ASK_P) x level / 100 + 2 vary_g
+    points of VALUE (14 + 6 at level 100), in CR, + 1 for the rounding"""
+    return good_value(it) * ((BID_T - ASK_P) * level + 2 * TRADE['vary_g'] * 100) // 10000 + 1
+
+
+def rule3_gap(t, it):
+    """the greatest BID - ASK in node t for good `it` over every seller
+    with stock (a station, a surface market) and every buyer -> CR, or None"""
+    asks, bids = [], []
+    for s in t['stations']:
+        if not s['market']:
+            continue
+        r = good_role(t, s['k'], it)
+        if r and t['stock'][(s['k'], it)]:
+            a = role_price(s, it, r, 0)
+            if a is not None:
+                asks.append(a)
+        b = role_price(s, it, r, 1)
+        if b is not None:
+            bids.append(b)
+    for m in t['surface']:
+        if it in m['sells']:
+            asks.append(m['ask'][it])
+        if it == m['wants']:
+            bids.append(m['bid'])
+    if not asks or not bids:
+        return None
+    return max(bids) - min(asks)
+
+
+# THE TRADE RECORDS (28.5): run_trade, TR_N x 4 bytes
+TRF_LIVE = 0x80
+
+
+def trade_new():
+    return bytes(4 * TRADE['tr_n'])
+
+
+def _tr_at(tbl, node, poi, gi):
+    for k in range(len(tbl) // 4):
+        if tbl[4 * k] & TRF_LIVE and tbl[4 * k] & 0x1F == node and tbl[4 * k + 1] == (poi << 4 | gi):
+            return k
+    return None
+
+
+def tr_recover(net, stamp, jumps, buy, sell):
+    """a record's EFFECTIVE count: net moved towards 0 by `sell` a lane (net
+    > 0: the NEED spent renews) or `buy` a lane (net < 0: the stock
+    restocks) since its stamp (the run_jumps low byte)"""
+    d = (jumps - stamp) & 0xFF
+    if net > 0:
+        return max(0, net - sell * d)
+    if net < 0:
+        return min(0, net + buy * d)
+    return 0
+
+
+def trade_get(tbl, node, poi, it, jumps, buy=0, sell=None):
+    """28.5: the (station or surface market, good)'s effective `net` now:
+    > 0 units sold to it (its NEED spent), < 0 bought from it (its stock
+    spent); 0 with no record. `buy` its restock rate, `sell` its renew"""
+    k = _tr_at(tbl, node, poi, TG_INDEX[it])
+    if k is None:
+        return 0
+    net = struct.unpack_from('<b', tbl, 4 * k + 2)[0]
+    return tr_recover(net, tbl[4 * k + 3], jumps, buy, TRADE['renew'] if sell is None else sell)
+
+
+def trade_put(tbl, node, poi, it, net, jumps):
+    """28.5: the table with the record's net set (the stamp `jumps`), made
+    if new - full, the OLDEST dropped (moved up, as run_stns). -> (table,
+    the dropped record (node, poi, good, net, stamp) or None: the
+    rotation's measure - its effective net then is the caller's question)"""
+    t = bytearray(tbl)
+    gi = TG_INDEX[it]
+    k = _tr_at(t, node, poi, gi)
+    dropped = None
+    if k is None:
+        k = next((k for k in range(len(t) // 4) if not t[4 * k] & TRF_LIVE), None)
+        if k is None:
+            dropped = (t[0] & 0x1F, t[1] >> 4, TRADE_GOODS[t[1] & 15],
+                       struct.unpack_from('<b', t, 2)[0], t[3])
+            t = t[4:] + bytes(4)
+            k = len(t) // 4 - 1
+        t[4 * k], t[4 * k + 1] = TRF_LIVE | node, poi << 4 | gi
+    struct.pack_into('<b', t, 4 * k + 2, max(-128, min(127, net)))
+    t[4 * k + 3] = jumps & 0xFF
+    return bytes(t), dropped
+
+
+def stock_left(t, s, it, tbl, jumps):
+    """units station s of node t has of good `it` now (its STOCK + the
+    record's min(0, eff))"""
+    r = good_role(t, s['k'], it)
+    st = t['stock'].get((s['k'], it), 0)
+    if not st:
+        return 0
+    e = trade_get(tbl, t['node'], s['poi'], it, jumps, TRADE['restock'].get(r, 0))
+    return max(0, st + min(0, e))
+
+
+def need_spent(t, s, it, tbl, jumps):
+    r = good_role(t, s['k'], it)
+    return max(0, trade_get(tbl, t['node'], s['poi'], it, jumps, TRADE['restock'].get(r, 0)))
+
+
+def bid_now(t, s, it, tbl, jumps):
+    """the station's bid for one more unit now, None when it does not buy
+    (banned, or its cap reached: NOT BUYING)"""
+    r = good_role(t, s['k'], it)
+    if not r or not s['market']:
+        return None
+    n = need_spent(t, s, it, tbl, jumps)
+    cap = t['cap'][(s['k'], it)]
+    if cap is not None and n >= cap:
+        return None
+    return role_price(s, it, r, 1, n)
+
+
+# 28.12: SURFACE MARKETS ------------------------------------------------------
+
+def planet_class(p):
+    """a PLANET's PLANET_CLASSES row by its radius: 0 a ROCK, 1 a WORLD, 2 a GIANT"""
+    return 0 if p['r'] < 30 else 1 if p['r'] < 80 else 2
+
+
+def settled(t, i, red=()):
+    """28.12.2: the node's POI i is a SETTLED planet: a PLANET with IA_LAND,
+    the node has a market, and hi(mix(sysseed, poi ^ 'ST')) under
+    SETTLE_ODDS[class]. `t` gal_trade's node (or dict(sy=, stations=))"""
+    import rrgal as G_
+    import rrnav as N_
+    p = t['sy']['pois'][i]
+    if p['kind'] != N_.K_PLANET or p['ia'] != N_.IA_LAND:
+        return False
+    if 'settle' not in red and not any(s['market'] for s in t['stations']):
+        return False
+    return G_.mix(t['sy']['seed'], i ^ ST_SALT) >> 8 < SURF['settle_odds'][planet_class(p)]
+
+
+def surface_rec(t, i):
+    """28.12.5: the SURFACE RECORD STN opens in place of a station's: the
+    planet's name, MARKET alone, the node's primary, COLONY or CAMP"""
+    p = t['sy']['pois'][i]
+    kind = SURF_KINDS[min(1, planet_class(p))]
+    return dict(name=p['name'], poi=i, svc=SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT,
+                faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind])
+
+
+def surface_market(t, i, red=()):
+    """28.12.3: what a settled planet sells (its node's PRODUCES goods the
+    primary does not ban, at ASK_P +- vary_g on its own seed, SURF stock)
+    and the ONE good it WANTS (by its hash, among the goods its node
+    neither PRODUCES nor DEMANDS, none contraband and none the primary
+    bans; bought at BID_T +- vary_g up to SURF cap)"""
+    import rrgal as G_
+    sd = G_.mix(t['sy']['seed'], i)
+    s = dict(level=t['level'], seed=sd)
+    prim = t['nd']['faction']
+    sells = [it for it in t['produces'] if not bans(prim, it)]
+    ex = set(t['produces']) | set(t['demands'])
+    pool = [it for it in MKT_GOODS if it not in ex and not bans(prim, it)]
+    want = pool[(sd >> 8) * len(pool) >> 8] if pool else None
+    ap = 50 if 'surfask' in red else ASK_P
+    bp = 125 if 'surfbid' in red else BID_T
+    return dict(poi=i, rec=surface_rec(t, i), sells=sells, wants=want,
+                ask={it: role_price(s, it, R_P, 0, pct=ap) for it in sells},
+                stock={it: SURF['stock'] + (G_.mix(sd, it) & SURF['stock_x']) for it in sells},
+                bid=role_price(s, want, R_T, 1, pct=bp) if want else None, cap=SURF['cap'])
+
+
+# 28.11: CONTRABAND -------------------------------------------------------
+
+def hidden_cell(cls):
+    """28.11.9: the PRIESTHOLE's hidden cell - the highest set bit of the
+    class's BASE mask (never a PANNIER cell)"""
+    return CLASSES[cls]['mask'].bit_length() - 1
+
+
+HIDDEN_CELLS = (10, 8, 9, 10, 20, 30, 9, 19)    # (28.11.9's table, CLASSES' order)
+
+
+def hidden_of(cls, utils):
+    """the hidden cell while a PRIESTHOLE flies, else None"""
+    return hidden_cell(cls) if U_PRIESTHOLE in util_ids(cls, list(utils)[:2]) else None
+
+
+def round_up_10(v):
+    return -(-v // 10) * 10
+
+
+def contra_find(hold, cls, utils, fac, law, skip=True):
+    """28.11.5: THE FIND for faction `fac` in a system of `law`: every cell
+    holding a good `fac` bans - except the HIDDEN CELL while a PRIESTHOLE
+    flies (`skip` False: the red arm) -> (cells, units, fine)"""
+    hid = hidden_of(cls, utils) if skip else None
+    cells = [c for c, (i, n) in enumerate(hold) if n and i in CONTRA and bans(fac, i) and c != hid]
+    units = sum(hold[c][1] for c in cells)
+    pct = BACKROOM['fine_pct'][max(law, 1)]
+    fine = round_up_10(sum(hold[c][1] * good_value(hold[c][0]) for c in cells) * pct // 100) if cells else 0
+    return cells, units, fine
+
+
+def scan_rep(stand, law, floor=True):
+    """28.11.8: the scanner's standing after a scan that found something:
+    + SCAN_REP[max(law, 1)], floored at REP_BAR + 2 (never raised by it)"""
+    v = stand + BACKROOM['scan_rep'][max(law, 1)]
+    if floor and v < SCAN_FLOOR:
+        v = min(stand, SCAN_FLOOR)
+    return v
+
+
+def scan_apply(hold, cls, utils, fac, law, stand, floor=True, skip=True):
+    """28.11.7's `scan`: the find; every found cell EMPTIED; V0 the fine,
+    V1 the units; the standing moved. -> (hold, V0, V1, standing, said)"""
+    cells, units, fine = contra_find(hold, cls, utils, fac, law, skip)
+    if not cells:
+        return list(hold), 0, 0, stand, 'HOLD CLEAN'
+    h = list(hold)
+    said = 'SEIZED %d %s' % (h[cells[0]][1], good_row(h[cells[0]][0])['label']) if len(cells) == 1 \
+        else 'SEIZED %d UNITS' % units
+    for c in cells:
+        h[c] = (0, 0)
+    return h, fine, units, scan_rep(stand, law, floor), said
+
+
+def dock_key(node, poi, jumps):
+    """28.11.6: the docking scan's key (the reading C0 takes of the SPEC's
+    expression: the jump XORed in BEFORE the hash - after it, the jump's low
+    five bits would never reach the high byte)"""
+    return ((node << 8 | 0xC0 | poi) ^ (jumps << 3)) & 0xFFFF
+
+
+def dock_odds(law, stand=0, fac=0):
+    """28.11.6's odds /256 (+ 28.11.16's term: a LAWFUL faction, FAC_LAW >=
+    1, SCAN_STAND a point of standing below 0; the sum at most 255). A
+    LAWLESS system scans no one"""
+    o = BACKROOM['dock_odds'][law]
+    if o and FAC_LAW.get(fac, 0) >= 1:
+        o = min(255, o + BACKROOM['scan_stand'] * max(0, -stand))
+    return o
+
+
+def dock_scanned(gseed, node, poi, jumps, law, stand=0, fac=0):
+    """28.11.6: is this approach scanned?"""
+    import rrtalk as T_
+    return T_.in_hash(gseed, dock_key(node, poi, jumps)) >> 8 < dock_odds(law, stand, fac)
+
+
+def sale_key(node, poi, jumps, net):
+    """28.11.3: a back-room sale's key - the station, the jump, the record's net"""
+    return ((node << 8 | 0xB0 | poi) ^ (jumps << 3) ^ (net * 40503)) & 0xFFFF
+
+
+def br_sting_s(law, u, clamp=True):
+    B = BACKROOM
+    s = B['br_sting'][law] + B['br_lot'] * (u - 1)
+    return max(B['sting_min'], min(B['sting_max'], s)) if clamp else s
+
+
+def br_bid_pct(need, wanted):
+    B = BACKROOM
+    return max(B['br_floor'], B['br_pay'] - B['br_fall'] * max(0, need)) + (B['br_want'] if wanted else 0)
+
+
+def backroom_sale(gseed, node, poi, jumps, net, u, it, law, level, wanted):
+    """28.11.3: ONE back-room sale of a lot of `u` units of good `it` (net
+    the trade record's before it) -> dict(out 'sting' | 'flush' | 'deal',
+    cr the credits, fine, t the draw, S)"""
+    import rrtalk as T_
+    t = T_.in_hash(gseed, sale_key(node, poi, jumps, net)) >> 8
+    S_ = br_sting_s(law, u)
+    v = good_value(it)
+    if t < S_:
+        fine = round_up_10(u * v * BACKROOM['fine_pct'][max(law, 1)] // 100)
+        return dict(out='sting', cr=0, fine=fine, t=t, S=S_)
+    fl = t < S_ + BACKROOM['br_flush']
+    add = BACKROOM['flush_pct'] if fl else 0
+    cr = sum(v * (br_bid_pct(net + j, wanted) + add) * level // 10000 for j in range(u))
+    return dict(out='flush' if fl else 'deal', cr=cr, fine=0, t=t, S=S_)
+
+
+def backroom_ev(law, u, wanted=False, need=0, level=100, value=100):
+    """28.11.13: the EXPECTED VALUE a unit of a back-room sale, % of VALUE
+    (flush, deal and sting weighted by the table's odds, the fine counted,
+    the lot lost on a sting)"""
+    B = BACKROOM
+    S_ = br_sting_s(law, u)
+    fl = min(B['br_flush'], 256 - S_)
+    deal = sum(br_bid_pct(need + j, wanted) for j in range(u)) * level / 100
+    flush = deal + B['flush_pct'] * u * level / 100
+    fine = round_up_10(u * value * B['fine_pct'][max(law, 1)] // 100) * 100 / value
+    return ((256 - S_ - fl) * deal + fl * flush - S_ * fine) / 256 / u
+
+
+def lot_cell(hold, fac, n, hidden=None):
+    """28.11.7's `backroom` LOT: the FIRST cell `iflot n` accepts (at least n
+    units of a good `fac` bans), in index order with the HIDDEN CELL LAST
+    (what is in the open goes first) -> the cell or None"""
+    order = [c for c in range(CELLS) if c != hidden] + ([hidden] if hidden is not None else [])
+    return next((c for c in order if hold[c][0] in CONTRA and bans(fac, hold[c][0])
+                 and hold[c][1] >= n), None)
+
+
+def ifback(tbl, node, poi, has):
+    """28.11.7's `ifback`: the station has a back room and it is not lying low"""
+    return has and not stnrec_get(tbl, node, poi)[0] & RRFS_LOW
+
+
+def lie_low(tbl, node, poi):
+    """a sting's RRFS_LOW on the station's run record"""
+    return stnrec_put(tbl, node, poi, flags=stnrec_get(tbl, node, poi)[0] | RRFS_LOW)
+
+
+# THE POLICIES (28.8, 28.11.13) -------------------------------------------
+
+def _carry_cells(cls):
+    return bin(CLASSES[cls]['mask']).count('1')
+
+
+def absorb(t, it, u):
+    """what node t pays for u units of good `it`, fresh (no record: the
+    INTEL's base prices), sold a unit at a time to the best bid, the
+    DEMANDS bid falling and every cap kept -> [CR a unit] (fewer when the
+    node stops buying)"""
+    need = {}
+    out = []
+    for _ in range(u):
+        best = None
+        for s in t['stations']:
+            r = good_role(t, s['k'], it)
+            if not r or not s['market']:
+                continue
+            n = need.get(s['k'], 0)
+            cap = t['cap'][(s['k'], it)]
+            if cap is not None and n >= cap:
+                continue
+            b = role_price(s, it, r, 1, n)
+            if b is not None and (best is None or b > best[0]):
+                best = (b, s['k'])
+        if best is None:
+            break
+        out.append(best[0])
+        need[best[1]] = need.get(best[1], 0) + 1
+    return out
+
+
+def trader_run(gseed, lanes=40, cls=0, credits=500, red=(), gt=None):
+    """28.8's TRADER: at each node sell what it carries at the best bids
+    (unit by unit, the need spent and the caps as the records say), then
+    buy the good of the best whole-load margin against a NEIGHBOUR's base
+    bid (the INTEL it holds: role_prices), never the node it came from, and
+    fly there (the lane's fuel paid). No margin: the next neighbour along.
+    -> [(tier of the arrival, the lane's net CR: sales - the goods' cost -
+    fuel)], the drops, the records written, the unrecovered drops"""
+    gt = gt or gal_trade(gseed, red)
+    g, nodes = gt['g'], gt['nodes']
+    at, prev, cr, jumps = g['home'], None, credits, 0
+    tbl = trade_new() if 'trn1' not in red else bytes(4)
+    cells = _carry_cells(cls)
+    load = None                 # (good, units, the cost paid)
+    out, drops, writes, unrec = [], 0, 0, 0
+
+    def put(t, s, it, delta):
+        nonlocal tbl, drops, writes, unrec
+        r = good_role(t, s['k'], it)
+        e = trade_get(tbl, t['node'], s['poi'], it, jumps, TRADE['restock'].get(r, 0))
+        tbl, dr = trade_put(tbl, t['node'], s['poi'], it, e + delta, jumps)
+        writes += 1
+        if dr is not None:
+            drops += 1
+            on, op, oit, onet, ost = dr
+            t2 = nodes[on]
+            s2 = next(x for x in t2['stations'] if x['poi'] == op)
+            unrec += tr_recover(onet, ost, jumps, TRADE['restock'].get(good_role(t2, s2['k'], oit), 0),
+                                TRADE['renew']) != 0
+    for _ in range(lanes):
+        t = nodes[at]
+        gain = 0
+        if load:
+            it, u, paid = load
+            sold = 0
+            while u:
+                best = None
+                for s in t['stations']:
+                    b = bid_now(t, s, it, tbl, jumps)
+                    if b is not None and (best is None or b > best[0]):
+                        best = (b, s)
+                if best is None:
+                    break
+                cr += best[0]
+                gain += best[0]
+                put(t, best[1], it, 1)
+                u -= 1
+                sold += 1
+            cost = paid * sold // max(1, load[1])
+            gain -= cost
+            load = (it, u, paid - cost) if u else None
+        nbs = [j for j in t['nd']['nb'] if j != prev] or t['nd']['nb']
+        best = None
+        if not load:
+            for j in nbs:
+                for s in t['stations']:
+                    for it in TRADE_GOODS:
+                        if it in CONTRA:
+                            continue
+                        r = good_role(t, s['k'], it)
+                        left = stock_left(t, s, it, tbl, jumps) if r else 0
+                        if not left:
+                            continue
+                        a = role_price(s, it, r, 0)
+                        umax = min(left, cells * good_row(it)['stack'], max(0, cr) // a)
+                        pays = absorb(nodes[j], it, umax)       # (the INTEL: base bids)
+                        m, u = max(((sum(pays[:k]) - a * k, k) for k in range(umax + 1)),
+                                   default=(0, 0))
+                        if u > 0 and m > 0 and (best is None or m > best[0]):
+                            best = (m, j, s, it, u, a)
+        if best:
+            _, j, s, it, u, a = best
+            cr -= a * u
+            put(t, s, it, -u)
+            load = (it, u, a * u)
+            nxt = j
+        else:
+            nxt = nbs[jumps % len(nbs)] if load is None else min(nbs, key=lambda j: (
+                -(role_prices(nodes[j]).get(load[0], (None, 0))[1] or 0), j))
+        f = lane_fuel_cr(g, at, nxt)
+        cr -= f
+        gain -= f
+        out.append((t['nd']['tier'], gain))
+        prev, at = at, nxt
+        jumps += 1
+    return out, drops, writes, unrec
+
+
+def stay_run(t, docks=50, red=()):
+    """28.8's STAY: trade inside one system for `docks` docks, no lane
+    crossed (so nothing recovers): buy at the cheapest stocked seller, sell
+    at the best bid, a unit at a time while a unit pays -> (value made, the
+    bound STOCK_P x (BID_T - ASK_P + 2 vary_g) points of the best good's
+    VALUE at the level)"""
+    tbl = trade_new() if 'trn1' not in red else bytes(4)
+    jumps, made = 0, 0
+    goods = [it for it in TRADE_GOODS if any(good_role(t, s['k'], it) == R_P for s in t['stations'])]
+    if not goods:
+        return 0, 0
+    for _ in range(docks):
+        best = None
+        for it in goods:
+            sel = [(role_price(s, it, good_role(t, s['k'], it), 0), s) for s in t['stations']
+                   if s['market'] and stock_left(t, s, it, tbl, jumps)]
+            buy = [(bid_now(t, s, it, tbl, jumps), s) for s in t['stations'] if s['market']]
+            buy = [x for x in buy if x[0] is not None]
+            if sel and buy:
+                a, sa = min(sel, key=lambda x: x[0])
+                b, sb = max(buy, key=lambda x: x[0])
+                if b > a and (best is None or b - a > best[0]):
+                    best = (b - a, it, sa, sb)
+        if best is None:
+            break
+        m, it, sa, sb = best
+        for s, d in ((sa, -1), (sb, 1)):
+            r = good_role(t, s['k'], it)
+            e = trade_get(tbl, t['node'], s['poi'], it, jumps, TRADE['restock'].get(r, 0))
+            tbl, _ = trade_put(tbl, t['node'], s['poi'], it, e + d, jumps)
+        made += m
+    return made, sum(t['stock'][(s['k'], it)] * rule3_bound(it, t['level'])
+                     for it in goods for s in t['stations'] if good_role(t, s['k'], it) == R_P)
+
+
+def smuggle_trip(gseed, node, s, it, u, hidden, mode, jumps, buy_cr, law, level, tbl, stand=0):
+    """28.11.13's SMUGGLER, one trip's arrival: the approach to station s
+    (its docking scan, the hold unhidden or the lot in the hidden cell),
+    then the back room - the stack in single units ('single') or whole
+    ('whole'). -> (CR net of the goods' cost, the table, outcome words)"""
+    fac = s['faction']
+    hold = [(0, 0)] * CELLS
+    hc = hidden_cell(0)
+    cell = hc if hidden else 0
+    hold[cell] = (it, u)
+    utils = (U_PRIESTHOLE, 0) if hidden else (0, 0)
+    if dock_scanned(gseed, node, s['poi'], jumps, law, stand, fac):
+        cells, units, fine = contra_find(hold, 0, utils, fac, law)
+        if cells:
+            return -buy_cr - fine, tbl, 'seized'
+    got, left, words = 0, u, []
+    while left and ifback(tbl, node, s['poi'], s['back']):
+        lot = 1 if mode == 'single' else left
+        net = max(0, trade_get(tbl, node, s['poi'], it, jumps))
+        r = backroom_sale(gseed, node, s['poi'], jumps, net, lot, it, law, level,
+                          fac in CONTRA[it]['wants'])
+        words.append(r['out'])
+        if r['out'] == 'sting':
+            got -= r['fine']
+            tbl = lie_low(tbl, node, s['poi']) if 'lowoff' not in _SMUG_RED else tbl
+            left -= lot
+            break
+        got += r['cr']
+        tbl, _ = trade_put(tbl, node, s['poi'], it, net + lot, jumps)
+        _SMUG_SOLD.append((node, s['poi']))
+        left -= lot
+    unsold = left * buy_cr // u          # (carried on: valued at its cost)
+    return got - buy_cr + unsold, tbl, ' '.join(words) or 'closed'
+
+
+_SMUG_RED = set()
+_SMUG_SOLD = []         # (the policy's log of sales, for LYING LOW's check)
+
+
+def smuggle_ev(law, hidden, mode, it=I_GIGGLEGAS, u=5, buy_pct=ASK_P, level=100):
+    """the EXPECTED net of a trip into a system of `law` (CR a unit, % of
+    VALUE): the docking scan's odds (hidden: never found), then the back
+    room's sale - a stack whole, or single units drawn in turn (a sting
+    ends it, the rest valued at cost) - less the goods' cost. Exact, from
+    the tables (no draw)"""
+    B = BACKROOM
+    v = 100
+    p_scan = 0 if hidden else B['dock_odds'][law] / 256
+    fine_dock = round_up_10(u * v * B['fine_pct'][max(law, 1)] // 100)
+    buy = u * buy_pct * level / 100
+    if mode == 'whole':
+        sale = backroom_ev(law, u, need=0, level=level) * u
+    else:
+        sale, alive = 0.0, 1.0
+        S1 = br_sting_s(law, 1)
+        for j in range(u):
+            fl = min(B['br_flush'], 256 - S1)
+            bid = br_bid_pct(j, False) * level / 100
+            fine1 = round_up_10(v * B['fine_pct'][max(law, 1)] // 100)
+            sale += alive * ((256 - S1 - fl) * bid + fl * (bid + B['flush_pct'] * level / 100)
+                             - S1 * fine1) / 256
+            sale += alive * S1 / 256 * (u - 1 - j) * buy_pct * level / 100   # (the rest kept)
+            alive *= (256 - S1) / 256
+    return ((1 - p_scan) * sale - p_scan * fine_dock - buy) / u
+
+
+def smuggler_run(gseed, lanes=40, hidden=True, mode='single', red=(), gt=None, credits=500):
+    """28.11.13's SMUGGLER policy over a run: buy a stack of contraband
+    where it is made (a legal station's PRODUCES or RESELLS ask), carry it
+    to the nearest KNOWN back room that buys it (every back room known:
+    the policy's INTEL), the lanes' fuel paid; at each lane-free stretch
+    with nothing to carry it goes on to the nearest maker. -> ([(tier of
+    the arrival, the lane's net CR)], violations of LYING LOW)"""
+    import rrgal as G_
+    gt = gt or gal_trade(gseed, red)
+    g, nodes = gt['g'], gt['nodes']
+    at, cr, jumps = g['home'], credits, 0
+    tbl = bytes(STNREC_BYTES)
+    ttbl = trade_new()
+    out, bad, stung = [], 0, set()
+    load = None
+    hop = {}
+
+    def dist(a):
+        if a not in hop:
+            hop[a] = G_.hops(g, a)
+        return hop[a]
+    rooms_for = {it: [(t2['node'], s) for t2 in nodes for s in t2['stations']
+                      if s['back'] and bans(s['faction'], it)] for it in CONTRA_ITEMS}
+    makers = [(t['node'], s, it) for t in nodes for s in t['stations'] for it in CONTRA_ITEMS
+              if s['market'] and good_role(t, s['k'], it) in (R_P, R_R) and rooms_for[it]]
+    if not makers:
+        return out, bad
+    goal = at
+    while len(out) < lanes:
+        t = nodes[at]
+        if load is None:
+            for n_, s, it in makers:
+                if n_ != at:
+                    continue
+                r = good_role(t, s['k'], it)
+                a = role_price(s, it, r, 0)
+                u = min(good_row(it)['stack'], stock_left(t, s, it, ttbl, jumps), max(0, cr) // a)
+                if u:
+                    cr -= a * u
+                    e = trade_get(ttbl, at, s['poi'], it, jumps, TRADE['restock'][r])
+                    ttbl, _ = trade_put(ttbl, at, s['poi'], it, e - u, jumps)
+                    load = (it, u, a * u)
+                    break
+            if load is None and goal == at:
+                d = dist(at)
+                goal = min(makers, key=lambda m: (d[m[0]] if m[0] != at else 99, m[0]))[0]
+        if load is not None:
+            it = load[0]
+            rooms = [(n_, s) for n_, s in rooms_for[it] if ifback(tbl, n_, s['poi'], True)]
+            if not rooms:
+                break
+            d = dist(at)
+            gn, gs = min(rooms, key=lambda r: (d[r[0]], r[0], r[1]['k']))
+            if gn == at:
+                if (at, gs['poi']) in stung:
+                    if stnrec_get(tbl, at, gs['poi'])[0] & RRFS_LIVE:
+                        bad += 1            # LYING LOW broken: a stung room open again
+                    stung.discard((at, gs['poi']))
+                del _SMUG_SOLD[:]
+                net, tbl, words = smuggle_trip(gseed, at, gs, it, load[1], hidden, mode, jumps,
+                                               load[2], t['law'], t['level'], tbl)
+                tbl = stnrec_put(tbl, at, gs['poi'])
+                if 'sting' in words:
+                    stung.add((at, gs['poi']))
+                cr += net + load[2]
+                if out:
+                    out[-1] = (out[-1][0], out[-1][1] + net)
+                load = None
+                d = dist(at)
+                goal = min(makers, key=lambda m: (d[m[0]], m[0]))[0]
+                if goal == at:
+                    continue
+            else:
+                goal = gn
+        if goal == at:
+            break
+        d = dist(goal)
+        nxt = min(t['nd']['nb'], key=lambda j: (d[j], j))
+        f = lane_fuel_cr(g, at, nxt)
+        cr -= f
+        out.append((nodes[nxt]['nd']['tier'], -f))
+        at = nxt
+        jumps += 1
+    return out, bad
+
+
+# TRADECHECK (28.8, 28.11.13, 28.12.8) ----------------------------------------
+
+POLICY_CLS = (0, 5)     # the policies fly a WREN (6 cells) and an ATLAS (28)
+POLICY_CR = 2000        # ...with a mid-run purse (500, NEW RUN's, is spent on fuel in three lanes)
+
+
+def tradecheck(n=2000, red=None, quiet=False, policy_n=None, strict=False):
+    """THE HOST CHECKS of trade, contraband and surface markets over
+    galaxies 1..n (the policies over the first `policy_n`). `red` a rule
+    to break - the check must then FAIL. -> (ok, the measured numbers)"""
+    import rrgal as G_
+    import rrnav as N_
+    import rrenc as E_
+    import rrtalk as T_
+    bad = []
+    M = {}
+    red = red or ''
+    rs = tuple(red.split(',')) if red else ()
+
+    def chk(c, msg):
+        if not c:
+            bad.append(msg)
+
+    _keep = (dict(BACKROOM), set(_SMUG_RED))
+    if red == 'brlot0':
+        BACKROOM['br_lot'] = 0
+    if red == 'brsting0':
+        BACKROOM['br_sting'] = (0,) + BACKROOM['br_sting'][1:]
+    if red == 'lowoff':
+        _SMUG_RED.add('lowoff')
+    try:
+        # --- 0. the static rules: the hidden cell, the tables
+        chk(tuple(hidden_cell(k) for k in range(CLASS_N)) == HIDDEN_CELLS, 'hidden cells = 28.11.9')
+        for k in range(CLASS_N):
+            chk(not PANNIER_PMASK[k] >> hidden_cell(k) & 1 and CLASSES[k]['mask'] >> hidden_cell(k) & 1,
+                '%s: the hidden cell a base cell, never a PANNIER one' % CLASS_NAMES[k])
+        # the BACK ROOM's EV band, monotone, the sting's range (28.11.13)
+        B = BACKROOM
+        lo, hi = B['br_ev']
+        ev = {}
+        for law in range(4):
+            for u in range(1, 6):
+                for w in (False, True):
+                    for need in (0, 5):
+                        ev[(law, u, w, need)] = backroom_ev(law, u, w, need)
+                s = br_sting_s(law, u, clamp=False)
+                chk(B['sting_min'] <= s <= B['sting_max'], 'sting %d/256 at law %d lot %d inside %d..%d'
+                    % (s, law, u, B['sting_min'], B['sting_max']))
+                if u > 1:
+                    chk(br_sting_s(law, u, False) > br_sting_s(law, u - 1, False),
+                        'a bigger lot a bigger risk (law %d lot %d)' % (law, u))
+        M['br_ev'] = {(law, u): round(ev[(law, u, False, 0)]) for law in range(4) for u in (1, 5)}
+        M['br_ev_stack'] = {(law, u): round(ev[(law, u, False, 5)]) for law in range(4) for u in (1, 5)}
+        for (law, u, w, need), e in ev.items():
+            if need == 0:
+                chk(lo <= e <= hi, 'EV %.0f%% (law %d lot %d wanted %d) inside %d-%d%%' % (e, law, u, w, lo, hi))
+            if law:
+                chk(e <= ev[(law - 1, u, w, need)] + 1e-9, 'EV never rises with the law')
+            if u > 1:
+                chk(e <= ev[(law, u - 1, w, need)] + 1e-9, 'EV never rises with the lot')
+        chk(ev[(1, 1, False, 0)] > BID_D, 'one unit into LAX pays more than a DEMANDS sale')
+        chk(ev[(3, 5, False, 0)] < BID_D, 'a full stack into STRICT pays less than a DEMANDS sale')
+        # the sting's and the dock's counted shares: over (node, poi, jumps, net)
+        # (20.14's counting: at one station, over POIs 0-7 and a whole cycle of
+        # run_jumps << 3 the keys are every 16-bit word once, and in_hash is a
+        # bijection - so the share is the odds EXACTLY; the first 64 jumps of
+        # 32 nodes' 16 POIs, what play meets, are reported beside it)
+        hs = [T_.in_hash(0x1234, k) >> 8 for k in range(0x10000)]
+        for law in range(4):
+            o = B['dock_odds'][law]
+            for u in (1, 2, 3, 4, 5):
+                S_ = br_sting_s(law, u)
+                for net in (0, 3):
+                    hits = sum(hs[sale_key(9, poi, j, net)] < S_ for poi in range(8) for j in range(8192))
+                    chk(abs(hits / 65536 - S_ / 256) <= 1 / 256, 'sting share law %d lot %d: %.4f vs %d/256'
+                        % (law, u, hits / 65536, S_))
+                play = sum(hs[sale_key(nd_, poi, j, 0)] < S_ for nd_ in range(32) for poi in range(16)
+                           for j in range(64))
+                M.setdefault('sting_share', {})[(law, u)] = (round(hits / 65536 * 256, 2),
+                                                             round(play / 32768 * 256, 1))
+            hits = sum(dock_scanned(0x1234, 9, poi, j, law) for poi in range(8) for j in range(8192))
+            chk(abs(hits / 65536 - o / 256) <= 1 / 256, 'dock share law %d: %.4f vs %d/256' % (law, hits / 65536, o))
+            play = sum(hs[dock_key(nd_, poi, j)] < o for nd_ in range(32) for poi in range(16) for j in range(64))
+            M.setdefault('dock_share', {})[law] = (round(hits / 65536 * 256, 2), round(play / 32768 * 256, 1))
+            o5 = dock_odds(law, -5, F_FED)
+            hits = sum(dock_scanned(0x1234, 9, poi, j, law, -5, F_FED) for poi in range(8) for j in range(8192))
+            chk(abs(hits / 65536 - o5 / 256) <= 1 / 256 and o5 == (o + 5 * B['scan_stand'] if o else 0),
+                'dock share at standing -5, law %d' % law)
+        # the scan's standing floor (28.11.8)
+        for st0 in range(-6, 16):
+            s = st0
+            for _ in range(10):
+                s = scan_rep(s, 3, floor='nofloor' not in rs)
+            chk(s > REP_BAR_, 'ten STRICT scans from %d leave the stations open (%d)' % (st0, s))
+        # the hidden cell's skips: find, surrender, breach, pinch, lose
+        for k in range(CLASS_N):
+            hc = hidden_cell(k)
+
+            def hid(arm):
+                return None if 'skip' + arm in rs else hc
+            h = [(0, 0)] * CELLS
+            h[hc] = (I_GIGGLEGAS, 5)
+            ut = (U_PRIESTHOLE, 0)
+            chk(not contra_find(h, k, ut, F_FED, 3, skip=hid('find') is not None)[0],
+                '%s: the find skips the hidden cell' % CLASS_NAMES[k])
+            chk(contra_find(h, k, (0, 0), F_FED, 3)[1] == 5, 'without a PRIESTHOLE the find sees it')
+            h2 = list(h)
+            h2[hc] = (I_ORE, 7)
+            chk(hold_surrender(h2, hidden=hid('surr'))[hc] == (I_ORE, 7), 'takecargo skips it')
+            chk(hold_goods(h2, hidden=hid('surr')) is False, 'ifcargo does not see it')
+            m = CLASSES[k]['mask']
+            chk(all(breach_pick(m, 0, key, hidden=hid('breach')) != hc for key in range(64)),
+                'a breach never takes it')
+            chk(breach_pick(1 << hc, 0, 3, hidden=hid('breach')) is None, 'a breach with only it takes nothing')
+            c = dict(hold=[(0, 0)] * hc + [(weapon_item(1), 1)] + [(0, 0)] * (CELLS - hc - 1),
+                     arm=None, pstat=False, hidden=hid('pinch'))
+            T_.pinch(c)
+            chk(c['said'] == T_.NOLOSS, 'pinch skips it')
+            c = dict(hold=h2, arm=None, credits=0, hidden=hid('lose'))
+            T_.lose(c, I_ORE, 3)
+            chk(c['said'] == T_.NOLOSS, 'lose skips it')
+            # the back room's lot takes the hidden cell LAST (28.11.7)
+            up = [c for c in range(hc + 1, CELLS) if PANNIER_PMASK[k] >> c & 1]
+            if up:              # (a PANNIER cell past it: index order would take it first)
+                h3 = list(h)
+                h3[up[0]] = (I_GIGGLEGAS, 2)
+                chk(lot_cell(h3, F_FED, 1, hc if 'skiplot' not in rs else None) == up[0],
+                    '%s: the lot takes the hidden cell last' % CLASS_NAMES[k])
+        # --- 1. the galaxies
+        cnt = dict(nodes=0, mk=0, stations=0, banning=0, back=0, settled_w=0, land_w=0, settled_r=0,
+                   land_r=0, surf=0, surf_nodes=0, giants=0, fk_ok=0, fk_n=0, r3max=0.0)
+        br_by = {}
+        settle_by = {}
+        arr = {}
+        for gseed in range(1, n + 1):
+            gt = gal_trade(gseed, rs)
+            for t in gt['nodes']:
+                cnt['nodes'] += 1
+                mk = [s for s in t['stations'] if s['market']]
+                if mk:
+                    cnt['mk'] += 1
+                for s in t['stations']:
+                    cnt['fk_n'] += 1
+                    cnt['fk_ok'] += s['fac_key'] == s['faction']
+                    if fac_bans(s['faction']):
+                        cnt['banning'] += 1
+                        th = B['br_odds'][t['law']] + B['br_fac'].get(s['faction'], 0)
+                        e = br_by.setdefault(th, [0, 0])
+                        e[0] += 1
+                        e[1] += s['back']
+                    else:
+                        chk(not s['back'], 'no back room at a station that bans nothing')
+                # rule 3 over thirteen goods, the surface markets counted
+                for it in TRADE_GOODS:
+                    gap = rule3_gap(t, it)
+                    if gap is not None:
+                        bd = rule3_bound(it, t['level'])
+                        cnt['r3max'] = max(cnt['r3max'], (gap - 1) * 10000 / good_value(it) / t['level'])
+                        chk(gap <= bd, 'rule 3: galaxy %d node %d %s gap %d > %d'
+                            % (gseed, t['node'], good_row(it)['name'], gap, bd))
+                ex = set(t['produces']) | set(t['resells'])
+                chk(not set(t['demands']) & ex, 'galaxy %d node %d DEMANDS what it makes or resells'
+                    % (gseed, t['node']))
+                for s in mk:
+                    for it in TRADE_GOODS:
+                        r = good_role(t, s['k'], it)
+                        st = t['stock'][(s['k'], it)]
+                        if it in t['demands'] and r != R_D:
+                            chk(not st, 'a DEMANDS node\'s other station stocks it')
+                        if bans(s['faction'], it):
+                            chk(r == R_NONE and not st, 'an open market for contraband at a banning station')
+                        else:
+                            chk(r in (R_P, R_R, R_T, R_D), 'a market station without a role for a good')
+                        if it in CONTRA:
+                            chk(r != R_D, 'no open DEMANDS for contraband')
+                            if any(x['back'] and bans(x['faction'], it) for x in t['stations']):
+                                chk(r not in (R_P, R_R) and not st, 'galaxy %d node %d: a source beside a back '
+                                    'room buying %s' % (gseed, t['node'], good_row(it)['name']))
+                # the surface markets (28.12)
+                for i, p in enumerate(t['sy']['pois']):
+                    if p['kind'] != N_K_PLANET:
+                        continue
+                    pc = planet_class(p)
+                    se = settled(t, i)
+                    if pc == 2:
+                        cnt['giants'] += 1
+                        chk(not se, 'no giant settled')
+                    if p['ia'] == N_.IA_LAND and mk:
+                        e = settle_by.setdefault(pc, [0, 0])
+                        e[0] += 1
+                        e[1] += se
+                    if not mk:
+                        chk(not se, 'no settled planet in a node without a market')
+                    off = N_.offer_text(p, settled=se if 'offeroff' not in rs else None)
+                    chk(off.startswith('ENTER:LAND') == bool(se), 'LAND offered at a settled planet and '
+                        'no other (galaxy %d node %d POI %d)' % (gseed, t['node'], i))
+                    vb = E_.place_verb(p, se)
+                    hit, _ = E_.arrival_roll(gseed, t['node'], i, p, verb=vb)
+                    e = arr.setdefault(vb, [0, 0])
+                    e[0] += 1
+                    e[1] += hit
+                    v = E_.odds(p, verb=vb)
+                    chk(v == (E_.ODDS_SOMETHING if se or pc == 2 else E_.ODDS_NOTHING),
+                        'a settled planet and a giant SOMETHING TO DO, any other planet NOTHING')
+                for m in t['surface']:
+                    cnt['surf'] += 1
+                    chk(all(it in t['produces'] and not bans(t['nd']['faction'], it) for it in m['sells']),
+                        'a surface market sells its node\'s legal PRODUCES alone')
+                    w = m['wants']
+                    chk(w is None or (w not in t['produces'] and w not in t['demands']
+                                      and not bans(t['nd']['faction'], w)), 'the wanted good')
+                    chk(m['rec']['svc'] & (SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT)
+                        == (SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT) and not m['rec']['svc'] & SVC_MARKET,
+                        'MARKET alone')
+                cnt['surf_nodes'] += bool(t['surface'])
+            if bad and len(bad) > 40:
+                break
+        for th, (tot, hit) in sorted(br_by.items()):
+            if tot >= 400:
+                chk(abs(hit / tot - th / 256) <= 2 / 256 + 2.5 * (0.25 / tot) ** 0.5,
+                    'back room share %.3f vs %d/256 (%d stations)' % (hit / tot, th, tot))
+        M['br_share'] = {th: (round(hit / tot * 256, 1), tot) for th, (tot, hit) in sorted(br_by.items())}
+        for pc, (tot, hit) in sorted(settle_by.items()):
+            o = SURF['settle_odds'][pc]
+            chk(abs(hit / tot - o / 256) <= 2 / 256 + 2.5 * (0.25 / tot) ** 0.5,
+                'settled share class %d %.3f vs %d/256' % (pc, hit / tot, o))
+        M['settled'] = {('ROCK', 'WORLD')[pc]: (round(hit / tot * 256, 1), tot) for pc, (tot, hit) in
+                        sorted(settle_by.items())}
+        for vb, (tot, hit) in sorted(arr.items()):
+            o = E_.ODDS_SOMETHING if vb else E_.ODDS_NOTHING
+            chk(abs(hit / tot - o / 256) <= 1 / 256 + 2.5 * (0.25 / tot) ** 0.5,
+                'arrival share %.4f vs %d/256' % (hit / tot, o))
+        M['arrival'] = {('SOMETHING' if vb else 'NOTHING'): (round(hit / tot * 256, 1), tot)
+                        for vb, (tot, hit) in sorted(arr.items())}
+        M['surface_a_node'] = round(cnt['surf'] / max(1, cnt['mk']), 2)
+        M['surface_nodes'] = round(cnt['surf_nodes'] / max(1, cnt['mk']), 3)
+        M['fac_key'] = (cnt['fk_ok'], cnt['fk_n'])
+        M['rule3_max_points'] = round(cnt['r3max'] * 1, 2)
+        chk(cnt['fk_ok'] == cnt['fk_n'], 'station_faction regenerates the generator\'s faction')
+        # --- 2. the policies (the first policy_n galaxies): a WREN and an
+        # ATLAS with a purse of POLICY_CR, every lane's fuel paid (C0's
+        # stand-in for B0's lane_cost)
+        pn = policy_n or min(n, 200)
+        bands = {(c, b): [] for c in POLICY_CLS for b in ('early', 'mid', 'late')}
+        stay_bad, drops, writes, unrec = 0, 0, 0, 0
+        smug = {(h, m): [] for h in (False, True) for m in ('single', 'whole')}
+        smb = {(h, b): [] for h in (False, True) for b in ('early', 'mid', 'late')}
+        lowbad = 0
+
+        def band(tier):
+            return 'early' if tier <= TRADE['early'] else 'late' if tier >= TRADE['late'] else 'mid'
+        for gseed in range(1, pn + 1):
+            gt = gal_trade(gseed, rs)
+            for c in POLICY_CLS:
+                rows, d, w, u = trader_run(gseed, gt=gt, red=rs, cls=c, credits=POLICY_CR)
+                drops, writes, unrec = drops + d, writes + w, unrec + u
+                for tier, cr in rows:
+                    bands[(c, band(tier))].append(cr)
+            for t in gt['nodes']:
+                made, bound = stay_run(t, red=rs)
+                if made > bound:
+                    stay_bad += 1
+            for h in (False, True):
+                for m in ('single', 'whole'):
+                    rows, lb = smuggler_run(gseed, hidden=h, mode=m, gt=gt, red=rs, credits=POLICY_CR)
+                    lowbad += lb
+                    smug[(h, m)] += [cr for _, cr in rows]
+                    if m == 'single':
+                        for tier, cr in rows:
+                            smb[(h, band(tier))].append(cr)
+        M['trader'] = {(CLASS_NAMES[c], b): (round(sum(v) / max(1, len(v))), len(v))
+                       for (c, b), v in bands.items()}
+        for c in POLICY_CLS:
+            for b, (lo_, hi_) in (('early', TRADE['target'][0]), ('late', TRADE['target'][1])):
+                M.setdefault('trader_in_target', {})[(CLASS_NAMES[c], b)] = \
+                    lo_ <= M['trader'][(CLASS_NAMES[c], b)][0] <= hi_
+        M['drops'] = (unrec, drops, writes)
+        chk(writes and 100 * unrec <= TRADE['tr_drop_max'] * writes,
+            'unrecovered drops %d of %d records written over %d%%' % (unrec, writes, TRADE['tr_drop_max']))
+        chk(not stay_bad, 'the STAY policy earns no more than STOCK_P x (BID_T - ASK_P) (%d nodes over)'
+            % stay_bad)
+        chk(not lowbad, 'LYING LOW: a stung back room traded again (%d)' % lowbad)
+        M['smuggler'] = {('hidden' if h else 'open', m): round(sum(v) / max(1, len(v)))
+                         for (h, m), v in smug.items()}
+        M['smuggler_band'] = {('hidden' if h else 'open', b): (round(sum(v) / max(1, len(v))), len(v))
+                              for (h, b), v in smb.items()}
+        M['smuggle_in_target'] = {b: lo_ <= M['smuggler_band'][('hidden', b)][0] <= hi_ for b, (lo_, hi_) in
+                                  (('early', B['smuggle'][0]), ('late', B['smuggle'][1]))}
+        M['smuggle_ev'] = {(LAW_WORDS[law], 'hidden' if h else 'open', m): round(smuggle_ev(law, h, m), 1)
+                           for law in range(4) for h in (False, True) for m in ('single', 'whole')}
+        chk(smuggle_ev(3, False, 'single') < 0 and smuggle_ev(3, False, 'whole') < 0,
+            'unhidden into STRICT loses on average')
+        chk(smuggle_ev(3, True, 'single') > 0, 'hidden into STRICT pays')
+        chk(smuggle_ev(1, False, 'single') > 0, 'unhidden into LAX pays')
+        if strict:
+            chk(all(M['trader_in_target'].values()), 'TRADE_TARGET (the balance pass\'s acceptance)')
+            chk(all(M['smuggle_in_target'].values()), 'SMUGGLE_TARGET (the balance pass\'s acceptance)')
+    finally:
+        BACKROOM.clear()
+        BACKROOM.update(_keep[0])
+        _SMUG_RED.clear()
+        _SMUG_RED.update(_keep[1])
+    if not quiet:
+        for b in bad[:20]:
+            print('  FAIL', b)
+    return not bad, M
+
+
+trade_check = tradecheck  # (28's header's name)
+
+
+TRADE_REDS = ('noexclude', 'dstock', 'legal', 'brexcl', 'surfask', 'surfbid', 'offeroff', 'brlot0',
+              'brsting0', 'nofloor', 'skipfind', 'skipsurr', 'skipbreach', 'skippinch', 'skiplose', 'skiplot',
+              'trn1', 'lowoff')
+
+
+# ---------------------------------------------------------------------------
 # the selfcheck
 # ---------------------------------------------------------------------------
 
@@ -6536,12 +7874,35 @@ def earn_places(tier=0):
     return out
 
 
+def tradecheck_main(args):
+    """`tradecheck [N [POLICY_N]] [--reds] [--strict]`: the sweep, its
+    numbers, and with --reds every red arm (each must FAIL) over a smaller
+    sweep; --strict holds TRADE_TARGET and SMUGGLE_TARGET too (the balance
+    pass's acceptance, C2: at C0's starting values they are MEASURED)"""
+    reds = '--reds' in args
+    nums = [int(x) for x in args if x.isdigit()]
+    n = nums[0] if nums else 2000
+    pn = nums[1] if len(nums) > 1 else min(n, 200)
+    ok, M = tradecheck(n, policy_n=pn, strict='--strict' in args)
+    for k, v in M.items():
+        print('  %-18s %s' % (k, v))
+    print('rrship tradecheck', 'OK' if ok else 'FAILED', '(galaxies 1-%d, policies 1-%d)' % (n, pn))
+    if reds:
+        for r in TRADE_REDS:
+            rok, _ = tradecheck(min(n, 60), red=r, quiet=True, policy_n=min(pn, 30))
+            print('  red arm %-10s %s' % (r, 'FAILED, as it must' if not rok else 'PASSED - NOT CAUGHT'))
+            ok = ok and not rok
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('cmd', nargs='?')
     ap.add_argument('args', nargs='*')
-    a = ap.parse_args()
+    a, extra = ap.parse_known_args()
+    if extra and a.cmd != 'tradecheck':
+        ap.error('unrecognized arguments: %s' % ' '.join(extra))
     if a.selfcheck:
         sys.exit(0 if selfcheck() else 1)
     if a.cmd == 'table':
@@ -6587,6 +7948,8 @@ def main():
               'point %d CR, a breached section %d CR' % (
                   LANE_FUEL * FUEL['price_j'], LANE_FUEL, FUEL['price_j'], FUEL['price_s'],
                   STN_NUM['repair_hull'], STN_NUM['repair_cell']))
+    elif a.cmd == 'tradecheck':     # (REGULUS-SPEC 28.8, 28.11.13, 28.12.8; wave C0)
+        sys.exit(0 if tradecheck_main(a.args + extra) else 1)
     elif a.cmd == 'stn':
         n = emit_stn(a.args[0])
         print('rrship: rrstn.inc, the outlines %d bytes' % n)
