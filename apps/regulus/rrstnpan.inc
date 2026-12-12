@@ -1114,13 +1114,9 @@ st_popopen:
     call st_rxfer
     mov byte [st_popu], 1
     mov byte [st_picon], 0FFh
-    push ds
-    pop es
     mov di, st_cpop
     mov cx, STN_PANR * 41
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov si, [st_ly]             ; THE FRAME: a line over the panel and down
     mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
     add ax, [si + LT_RW]
@@ -1197,11 +1193,7 @@ st_popopen:
 ; 7 pixel rows (the rule under it is the page's)
 st_poprow:
     push cx
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
-    dec cx
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrd
     call st_dclr
     pop cx
     push cx

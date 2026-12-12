@@ -1601,10 +1601,7 @@ st_fup1:
     mov [es:SHIP + bx], cl
     ret
 .same:                          ; ZF=1: AL's stat is the bought one's
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    call st_hi4
     cmp al, [st_frw + 1]
     ret
 
@@ -2037,6 +2034,19 @@ st_ess:
     ret
 st_esc:
     mov es, [rr_ctx + RRC_SCENE]
+    ret
+st_ffw:                         ; DI, CX words: 0FFFFh (a cache: nothing shown).
+    push ds                     ; -> ES = DS, AX 0FFFFh
+    pop es
+    mov ax, 0FFFFh
+    cld
+    rep stosw
+    ret
+st_hi4:                         ; AL >> 4
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
     ret
 st_erun:                        ; ES = STATE, ZF=0 a RUN is live (RRSNF_RUN)
     call st_ess

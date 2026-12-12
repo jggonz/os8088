@@ -744,13 +744,9 @@ st_odraw:
     mov [st_qty], ax            ; start, 0FFFFh: REARM's and SELL's MAX)
     call st_first
     mov [st_cur], al
-    push ds
-    pop es
     mov di, st_cfoot            ; every row's cache: nothing shown - the
     mov cx, 20                  ; foot, then the rest (one bss since
-    mov ax, 0FFFFh              ; REGULUS-SPEC 19.13.4)
-    cld
-    rep stosw
+    call st_ffw                 ; REGULUS-SPEC 19.13.4)
     mov di, st_cpan
     mov cx, ST_CACHE / 2 - 20
     rep stosw
@@ -1967,10 +1963,7 @@ st_fit:
     call st_uclean
     mov cl, al
     and cl, 3
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    call st_hi4
     cmp bx, RRSH_UPG + 6
     jae .pl
     cmp al, 1
@@ -3341,10 +3334,7 @@ st_ustats:
     mov dx, [st_t5]
     ret
 .own:
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    call st_hi4
     or al, al
     jz .ax
 .add:                           ; AL onto the list, unless it is there
@@ -3659,12 +3649,7 @@ st_fwin:
 ; (rrship.outfit_entry) -> [st_eok], its line in st_fwb ([st_ewhy]), NEW
 ; ([st_enw], [st_enew]); a fit's [st_ffee], [st_fwid], [st_fups]
 st_fentry:
-    xor ax, ax
-    mov [st_eok], al
-    mov [st_enf], al
-    mov [st_enw], al
-    mov byte [st_db], 0
-    mov word [st_ewhy], st_fwb
+    call st_e0
     mov [st_frw], bx
     cmp bl, O_UP
     je .up
@@ -4336,10 +4321,7 @@ st_pane:
     add si, rrw_row
     push si
     call st_wnm.r
-    mov cx, 10
-    call st_dcatn
-    call st_lput
-    call st_dclr
+    call st_d10l
     pop si
     mov bl, [si + RRWR_FORM]
     mov al, [si + RRWR_SIZE]
@@ -4410,10 +4392,7 @@ st_pane:
     add si, rru_row
     push si
     call st_unm.r
-    mov cx, 10
-    call st_dcatn
-    call st_lput
-    call st_dclr
+    call st_d10l
     pop si
     mov al, [si + RRUR_MODE]
     mov cl, 8
@@ -4727,12 +4706,7 @@ st_ftot:
 ; st_fuentry - the page's line (rrship.refuel_entry) -> [st_eok], its text
 ; in st_fwb, NEW: the cursor's tank's FACT, else the choice's
 st_fuentry:
-    xor ax, ax
-    mov [st_eok], al
-    mov [st_enf], al
-    mov [st_enw], al
-    mov word [st_ewhy], st_fwb
-    mov byte [st_db], 0
+    call st_e0
     call st_flim
     call st_ess
     cmp byte [st_fcu], 0
@@ -5084,12 +5058,7 @@ st_sunit:
 ; st_mentry - the market's row [st_mcur] (rrship.market_entry) -> [st_eok],
 ; its line in st_fwb, NEW
 st_mentry:
-    xor ax, ax
-    mov [st_eok], al
-    mov [st_enf], al
-    mov [st_enw], al
-    mov word [st_ewhy], st_fwb
-    mov byte [st_db], 0
+    call st_e0
     mov bl, [st_mcur]
     xor bh, bh
     mov bl, [st_stk + bx]
@@ -5260,10 +5229,7 @@ st_mline:
     push bx
     call st_dsp
     call st_item
-    mov cx, 10
-    call st_dcatn
-    call st_lput
-    call st_dclr
+    call st_d10l
     pop bx
     call st_item
     mov ax, [si + 18]
@@ -5680,10 +5646,7 @@ st_eject:
     mov al, [es:ST_LOOT + bx + 3]
     test al, RRLF_LIVE
     jz .c1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    call st_hi4
     cmp al, dl
     jne .c1
     inc cx
@@ -6238,6 +6201,25 @@ st_dfee:                        ; SI's words, then the fee and SI = ' CR'
     call st_dnumw
     mov si, st_s_cr2
     ret
+st_e0:                          ; an ENTRY's answer cleared (none live, no
+    xor ax, ax                  ; line): AX 0
+    mov [st_eok], al
+    mov [st_enf], al
+    mov [st_enw], al
+    mov word [st_ewhy], st_fwb
+    mov byte [st_db], 0
+    ret
+st_d10l:                        ; SI's ten cells onto st_db, put as the left
+    mov cx, 10                  ; half, st_db cleared
+    call st_dcatn
+    call st_lput
+    jmp st_dclr
+st_tclrd:                       ; st_tb/st_ta cleared over the detail line's
+    mov bx, [st_ly]             ; cells but one (AT_VAL)
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov al, AT_VAL
+    jmp st_tclr
 st_dnsl:                        ; AL, then '/'
     xor ah, ah
 st_dnwsl:                       ; AX, then '/'
@@ -6701,11 +6683,7 @@ st_dclr:
 ; parts_page) -> AL = 0 text, 1 a bar (st_bv, st_bm), 2 nothing (the
 ; SHIP picture's)
 st_pgline:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
-    dec cx
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrd
     call st_dclr
     cmp byte [st_pg], PG_PARTS
     jne .o

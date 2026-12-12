@@ -37,13 +37,9 @@ st_pgo0:                        ; (the page kept: a new geometry)
     call st_geo                 ; (the page on the glass the screens' stage
                                 ; chose: st_gkeep, the foot strip saved by
                                 ; st_pgask)
-    push ds
-    pop es
     mov di, st_cfoot            ; the foot's cache: nothing shown
     mov cx, 20
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov bx, [st_ly]             ; the view in cells and text rows: the
     mov ax, [bx + LT_TN]        ; title's cells, the detail line's row + 1
     mov [st_pcells], ax
