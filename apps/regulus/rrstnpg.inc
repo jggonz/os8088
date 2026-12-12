@@ -356,7 +356,7 @@ st_pbcol:
 ; st_pown - the player's own pilot: the run's card, else VANCE -> AL.
 ; Clobbers AH ES
 st_pown:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov al, RRPL_VANCE
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .x
@@ -740,7 +740,7 @@ st_kpg:
 st_pend:
     cmp byte [st_pin], 0
     je .back
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     cmp byte [st_pgk], PGK_HELP
     jne .s
     mov byte [es:RRST_RUN + RRRN_INTRO], 2

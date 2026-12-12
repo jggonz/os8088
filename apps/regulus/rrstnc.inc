@@ -75,7 +75,7 @@ st_pnmask:
     mov [st_mask], ax
     mov ax, [si + STNC_MASK + 2]
     mov [st_mask + 2], ax
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     xor bx, bx                  ; BL = the slots holding a PANNIER, a bit
     cmp byte [es:SHIP + RRSH_UTIL], STN_NUPANNIER   ; each (no class's stock
     jne .a                      ; is one: the record's id says it)
@@ -108,7 +108,7 @@ st_pnmask:
 st_cellat:
     push bx
     push es
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     xor bh, bh
     mov bl, al
     call st_brk
@@ -172,7 +172,7 @@ st_item:
     mov ah, RRARM_SIZE
     mul ah
     mov si, ax
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov ax, [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS]
     mov [st_irnd], ax           ; (its ROUNDS: RR_ABI 85)
     mov al, [es:RRST_RUN + RRRN_ARMOURY + si]
@@ -741,7 +741,7 @@ st_srec:
     jne .stn
     jmp .units
 .stn:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov al, [es:RRST_SYS + 13]  ; THE DANGER TIER (the record's byte 13)
     cmp al, STN_NTIERMAX
     jbe .t
@@ -766,7 +766,7 @@ st_srec:
     jmp short .f
 .fx:
     push es
-    mov es, [rr_ctx + RRC_SCENE]
+    call st_esc
     mov al, [es:RRSL + RRSL_STN]
     mov ah, [es:RRSL + RRSL_SVC]
     pop es
@@ -871,7 +871,7 @@ st_srec:
     mov si, st_s_tnk            ; (F2) the TANKER's name
 .nm:
     rep movsb                   ; (CX 0 after the tanker's)
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
 .seed:
     mov al, [st_spoi]           ; rrgal.mix(seed, poi): seed ^ poi x 40503,
     xor ah, ah                  ; three LCG steps
@@ -1179,7 +1179,7 @@ st_nth:
 ; 0 the class's STOCK fit, its own upgrades and rack - a stock rack of 0 is
 ; the weapon's)
 st_mfit:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov bl, al
     xor bh, bh
     mov al, [es:SHIP + RRSH_PARTS + bx]
@@ -1236,7 +1236,7 @@ st_cfit:
 ; st_ufit - AL = a utility slot (0, 1) -> AL = its utility (the class's
 ; stock for 0), 0 none (rrship.util_now)
 st_ufit:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov bl, al
     xor bh, bh
     mov al, [es:SHIP + RRSH_UTIL + bx]
@@ -1287,7 +1287,7 @@ st_slups:
     mov ah, STN_NUPMAX
     jmp short .c
 .p:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov dx, [es:SHIP + RRSH_UPG + 4]
     cmp al, SL_SHIELD
     je .c2
@@ -1531,7 +1531,7 @@ st_upval:
 
 ; st_afree -> CF=1 no ARMOURY entry is free; else AL = the first free one
 st_afree:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     xor ax, ax
     mov si, RRST_RUN + RRRN_ARMOURY
 .l:
@@ -1668,7 +1668,7 @@ st_fit1:
 ; st_spoi): CF=0 ES:DI -> it; CF=1 none, or no run. ES = STATE. Keeps AX
 st_fsfind:
     push ax
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     stc
     jz .x
@@ -1784,7 +1784,7 @@ st_hput1:
     mov al, cl
     add al, STN_NIARM
 .b0:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     pop bx
     mov [es:RRST_RUN + RRRN_HOLD + bx], al
     inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
@@ -1819,12 +1819,12 @@ st_mrack:
 ; (EVT_PSTAT). Clobbers AX BX CX DX SI DI ES
 st_pstat:
     push bp
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov di, RRST_DSTAT
     call rd_derive
     pop bp
     push ax
-    mov es, [rr_ctx + RRC_SCENE]
+    call st_esc
     mov byte [es:RRSL + RRSL_PSTAT], 1
     call st_hud
     pop ax
@@ -1848,7 +1848,7 @@ st_pstat:
 st_hud:
     cmp byte [st_live], 0
     je .x0
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov dh, al                  ; THE LAMPS (rrsim frame_util, utim 0): a
     mov ch, 2                   ; slot's kind (putil's nibble), its label;
 .u:                             ; DL slot 0's low, slot 1's high
@@ -1870,7 +1870,7 @@ st_hud:
     dec ch
     jnz .u
     push ds
-    mov es, [rr_ctx + RRC_SCENE]
+    call st_esc
     mov ds, [rr_ctx + RRC_STATE]
     mov [es:RRSX + RRSX_UTIL], dl
     mov si, RRST_RUN + RRRN_SHIP
@@ -2025,6 +2025,15 @@ st_nsaid:
     mov al, AT_LAB              ; (the label's colour: the screen's answer)
     jmp st_foota
 .x:
+    ret
+
+; st_ess, st_esc - ES = STATE, SCENE (the 139 sites' MOV ES, a call each).
+; Keeps every register but ES, and the flags
+st_ess:
+    mov es, [rr_ctx + RRC_STATE]
+    ret
+st_esc:
+    mov es, [rr_ctx + RRC_SCENE]
     ret
 
 ; st_snd - THE SOUND SERVICE POINT (RR_SNDPOLL, once for its five sites)

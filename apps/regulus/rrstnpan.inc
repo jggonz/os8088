@@ -689,7 +689,7 @@ st_pwpn:
     call st_dcat
     cmp byte [st_pctx], PX_FIT
     jne .l4b
-    mov es, [rr_ctx + RRC_STATE] ; RACK a/b | RSV c
+    call st_ess ; RACK a/b | RSV c
     mov bl, [st_psl]
     xor bh, bh
     mov al, [es:SHIP + RRSH_AMMO + bx]
@@ -704,7 +704,7 @@ st_pwpn:
     mov bl, [st_psl]
     xor bh, bh
     shl bx, 1
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnumw
     jmp st_plr
