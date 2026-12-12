@@ -34631,6 +34631,13 @@ is rolled again). Over galaxies 1-200: sets loaded 21-26 (mean 23.4) ->
 66 encounters -> 10 and 56, against the floors 2 and 4. The size pass is
 expected to give it back.
 
+**Given back** (the owner, 2026-12-12, after the size pass): `RUNRAM_TARGET`
+0EBFFh -> 0FFFFh, `RR_RUNRAM_LEAST` 60,399 -> 65,519 on every machine,
+`rrenc.RUN_BUDGET` with it (ENC_PKEY moves again: every pool is rolled
+again). THE ADAPTER'S BLOCK 144 -> 149 KB; the launch claim 398 -> 403 KB +
+the spine 18 = 421 of 454 KB, 33 KB of headroom. `minroll` 10 headers and
+66 encounters.
+
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
 ### 29.1 Interactions
