@@ -1769,9 +1769,8 @@ fl_turn_%1%2:
     test byte [FS_flags], FSF_ENEMY ; (RR_SIMVER 8: the enemy when present)
     jz %%ne
     FL_ROTM [FS_P + 1 + 3 * %1], [FS_P + 1 + 3 * %2]
-    FL_ROTM [FS_X + 2 * %1], [FS_X + 2 * %2]
-    FL_ROTM [FS_Y + 2 * %1], [FS_Y + 2 * %2]
-    FL_ROTM [FS_Z + 2 * %1], [FS_Z + 2 * %2]
+    mov bx, FS_X                    ; X, Y, Z: three axes 6 bytes apart, as
+    call %%v3                       ; W's (the loop below, its ret)
 %%ne:
     cmp byte [FS_lkind], 0          ; the local object, as the enemy's place
     je %%nl
@@ -1797,13 +1796,18 @@ fl_turn_%1%2:
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb %%b
     mov bx, FS_WX                   ; W, the world's axes (RR_SIMVER 8: in
-%%w:                                ; the block)
+%%v3:                               ; the block) - and the enemy's X, Y, Z
+    mov ch, 3                       ; (CH free: the callers keep CX)
+%%w:
     FL_ROTM [bx + 2 * %1], [bx + 2 * %2]
     add bx, 6
-    cmp bx, FS_WX + 18
-    jb %%w
+    dec ch
+    jnz %%w
     ret
 %endmacro
+%if FS_Y - FS_X != 6 || FS_Z - FS_Y != 6 || FS_WY - FS_WX != 6 || FS_WZ - FS_WY != 6
+ %error "fl_turn_ij: X, Y, Z and W's axes are three words 6 bytes apart"
+%endif
     FL_TURN 1, 2
     FL_TURN 2, 1
     FL_TURN 2, 0
@@ -1823,15 +1827,23 @@ fl_turns:                           ; by row: 2 ph + which input bit - 1
 ; fl_eturn_AB - rrsim rot_pair(A, B): the enemy's own turn, componentwise
 %macro FL_ETURN 2
 fl_eturn_%1%2:
-    FL_ROTM [FS_%1], [FS_%2]
-    FL_ROTM [FS_%1 + 2], [FS_%2 + 2]
-    FL_ROTM [FS_%1 + 4], [FS_%2 + 4]
+    xor bx, bx                      ; (the four the same size: fl_sim adds
+    mov ch, 3                       ; ZY - YZ to XZ for ZX)
+%%c:
+    FL_ROTM [bx + FS_%1], [bx + FS_%2]
+    inc bx
+    inc bx
+    dec ch
+    jnz %%c
     ret
 %endmacro
     FL_ETURN Y, Z
     FL_ETURN Z, Y
     FL_ETURN X, Z
     FL_ETURN Z, X
+%if fl_eturn_ZY - fl_eturn_YZ != fl_eturn_ZX - fl_eturn_XZ || fl_eturn_XZ - fl_eturn_ZY != fl_eturn_ZY - fl_eturn_YZ
+ %error "fl_eturn_AB: the four not the same size (fl_sim adds ZY - YZ)"
+%endif
 
 ; =============================================================================
 ; the tick - rrsim tick(), AX = the input word. DS = STATE, ES = ours.

@@ -6174,6 +6174,19 @@ guest's, swept free-running on all three adapters with interrupts in the
 span, ~23k -> 25-31k (three held, or two with the slots live). The
 targets above are history; the owner chose the look and the aim over them.
 
+### 12.5.4 The turns' axes in a loop (the size pass, 2026-12-12)
+
+`fl_turn_ij` (six, one a turn and direction) rotated the enemy's X, Y and Z
+with three inline `FL_ROTM`s each, and W's three axes in a loop; the enemy's
+three now run through that same loop (`%%v3`: BX the first axis, three axes
+6 bytes apart, CH the count - the callers keep CX). `fl_eturn_AB` (four)
+loops its three components the same way, the four still one size (fl_sim
+adds `fl_eturn_ZY - fl_eturn_YZ`). The same rotations in the same order:
+the ten routines run under unicorn on the builds before and after, 400
+random STATEs and k, gave the same STATE byte for byte. Cost, estimated: a
+call and a three-pass loop, ~100 cycles a turn with an enemy, ~60 an enemy
+turn. FLT's image 24,656 -> 23,672 (-984): slot W1 25 -> 24 KB.
+
 ### 12.6 Areas and their backdrops
 
 An AREA (COMBAT-PLAN 4.11) holds up to four backdrops at fixed directions on
