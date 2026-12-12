@@ -300,6 +300,37 @@ nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     ret
 
 %ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
+; nv_easef - AX = an index (above 256 taken as 256) -> AX = EASE[AX]. ES =
+; ours. Clobbers BX. nv_ease holds the first half (0..128); the rest is
+; min(65535, 65536 - EASE[256 - i]), the table being odd about its middle.
+; nv_easet: AX = t -> EASE[min((t << 8) / jn, 256)] (clobbers DX too)
+nv_easet:
+    mov dl, ah
+    xor dh, dh
+    mov ah, al
+    xor al, al
+    div word [NV + NVB_JN]
+nv_easef:
+    cmp ax, 256
+    jbe .c
+    mov ax, 256
+.c:
+    cmp ax, 128
+    jbe .l
+    neg ax
+    add ax, 256
+    call .l
+    neg ax                      ; 65536 - e, and 65535 where e is 0
+    jnz .r
+    dec ax
+.r:
+    ret
+.l:
+    mov bx, ax
+    shl bx, 1
+    mov ax, [es:nv_ease + bx]
+    ret
+
 ; nv_cos - AX = an angle 0..512 in 1/1024 turn -> AX = cos10, s2.14. ES =
 ; ours. Clobbers BX
 nv_cos:
@@ -401,18 +432,7 @@ nv_stop:
 ; nv_jpos - the block's P at jt of jn along the ease (jump_pos)
 nv_jpos:
     mov ax, [NV + NVB_JT]       ; f = EASE[min((t << 8) / n, 256)]
-    mov dl, ah
-    xor dh, dh
-    mov ah, al
-    xor al, al
-    div word [NV + NVB_JN]
-    cmp ax, 256
-    jbe .q
-    mov ax, 256
-.q:
-    mov bx, ax
-    shl bx, 1
-    mov ax, [es:nv_ease + bx]
+    call nv_easet
     shr ax, 1
     mov [NP_W1], ax             ; f >> 1
     xor si, si

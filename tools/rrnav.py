@@ -4073,8 +4073,12 @@ def emit_tick():
     rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
     rows('nv_atan', ATAN_T, 'db', 16)
     L.append('%endif')
+    # (size pass) the ease is odd about its middle - EASE[256 - i] is
+    # min(65535, 65536 - EASE[i]) - so only its first half is held, and
+    # nv_easef (rrnavm.inc) reflects the rest: 256 bytes
+    assert all(EASE[256 - i] == min(65535, 65536 - EASE[i]) for i in range(129))
     L.append('%ifndef NV_NOMATH')
-    rows('nv_ease', EASE)
+    rows('nv_ease', EASE[:129])
     L.append('%endif')
     L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
     L.append('%ifndef NV_GSCAN')

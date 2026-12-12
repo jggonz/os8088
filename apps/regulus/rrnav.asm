@@ -3578,20 +3578,9 @@ nv_fjump:
     jbe .m0
     mov ax, [NV + NVB_JN]
 .m0:
-    mov dl, ah
-    xor dh, dh
-    mov ah, al
-    xor al, al
-    div word [NV + NVB_JN]
-    cmp ax, 256
-    jbe .m1
-    mov ax, 256
-.m1:
-    mov bx, ax
-    shl bx, 1
     push es
     mov es, [NP_OWN]
-    mov ax, [es:nv_ease + bx]
+    call nv_easet
     pop es
 .mv:
     mov bx, ax
