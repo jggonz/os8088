@@ -10423,14 +10423,28 @@ The source, a line at a time (`#` comments):
 - `key NAME PCS...` (the pitch classes the song's notes keep to) and `meter UNITS BEAT` (units a bar, units a beat) - for `rrsong.py check` alone, no byte;
 - a token is a note (`c4`, `f#3`, `bb2`, `/D` its duration in units, sticky), `~note` slurred, `r` a rest, `-` a hold, `vN` a volume, `p:NAME` a patch; `( ... )xN` repeats.
 
-Compiled: a patch is 11 bytes (modulator 20h 40h 60h 80h E0h, carrier the
-same, C0h); an effect `db prio, group, patch, 0 / dw fm, spk`, an FM step
-`db ticks, n, n x {code, value}` (a code is a channel register A0h/B0h/C0h
-or an operator's, +1 the carrier), a speaker step `db ticks / dw Hz`; a song
-`db spk, spk2, sting, 0 / db 5 patches, 0 / dw order, patterns`, a pattern `dw
-ticks, 5 x track`, a track `{note, ticks}`, `{60h rest | 61h hold, ticks}`,
-`{62h, patch}`, `{63h, level}`, `{64h}` before a slurred note, `0FFh` the end.
-The order list is `db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting.
+Compiled (**the size pass, 2026-12-12**: the forms after it): a patch is
+10 bytes (modulator 20h 40h 60h 80h, carrier 20h 40h 60h 80h E0h, C0h -
+the modulator's E0h is 0 in every patch, `rrsong.py` refuses one that is
+not, and `fm_patch` writes it 0); an effect `db prio, group, patch / dw
+fm, spk` (7 bytes, `SNDG_FXSZ`), an FM step `db ticks, count | mask << 3,
+the values` - the mask's bits are which of `FX_REGS` (41h, 40h, a key-off
+B0h, A0h, B0h: the order `compile_sfx` writes them) the step writes, in
+that order (`fx_step`; until then `db ticks, n, n x {code, value}`); a
+speaker step `db ticks / dw Hz`; a song `db spk, spk2, sting / db 5
+patches / dw order, patterns`, a pattern `db ticks, 5 x dw track`, a track
+`{note, ticks}`, `{60h rest | 61h hold, ticks}`, `{62h, patch}`, `{63h,
+level}`, `{64h}` before a slurred note, `0FFh` the end. The order list is
+`db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting. THE NOTE TABLES are
+computed from what they repeat: `sndg_ftab` holds notes 0 to `SNDG_FLO` +
+11 (block 0) and a note past it is entry `SNDG_FLO` + (n - `SNDG_FLO`) mod
+12 with block (n - `SNDG_FLO`) / 12 (`ftab_lo`: 38 bytes for 192);
+`sndg_htab` the top octave's Hz x 16, a note's shifted down by its octave
+and rounded, at least 19 (`htab_top`: 24 bytes for 192). `rrsong.py emit`
+refuses a tree where either is not every note's value, so every register
+write and every tone is the one it was. MEASURED (`make regulus`): **SND
+image 8,263 -> 7,677, need 8,592 -> 8,006; slot S (the module block's
+last: image + 512 binds) 9 -> 8 KB.**
 
 **Every song loops or is a sting that hands over to one.** A song with no
 `|` loops to its top; `rrsong.py` refuses an order list whose `|` has no

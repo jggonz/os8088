@@ -96,8 +96,62 @@ def ftab():
     return [fnum(note_hz(n)) for n in range(NNOTE)]
 
 
+FX_REGS = (0x41, 0x40, 0xB0, 0xA0, 0xB0)  # an effect step's writes, in the
+                                       # order compile_sfx makes them (a
+                                       # key-off B0h before the A0h and B0h)
+
+
+def fx_step(w):
+    """an effect step's writes -> its bytes after the ticks (rrsnd.asm
+    fm_fx, the size pass of 2026-12-12): a byte of the values' count | the
+    FX_REGS present << 3, then the values in that order"""
+    mask, k = 0, 0
+    for code, _v in w:
+        while k < len(FX_REGS) and FX_REGS[k] != code:
+            k += 1
+        if k == len(FX_REGS):
+            raise SongError("an effect step's writes out of FX_REGS' order: %r" % (w,))
+        mask |= 1 << k
+        k += 1
+    return [len(w) | mask << 3] + [v for _c, v in w]
+
+
+def ftab_lo():
+    """the F-numbers SND keeps (rrsnd.asm fm_note): every note's (A0h, B0h)
+    is ftab_lo()[n] below SNDG_FLO, else entry SNDG_FLO + (n - SNDG_FLO) %
+    12 with the block (n - SNDG_FLO) // 12 added. -> (SNDG_FLO, the table)"""
+    ft = ftab()
+    lo = next(n for n in range(NNOTE) if ft[n][1] >> 2) - 12
+    tab = ft[:lo + 12]
+    for n in range(NNOTE):
+        k = max(0, n - lo)
+        a, b = tab[n if n < lo else lo + k % 12]
+        if (a, b + ((k // 12) << 2)) != ft[n] or tab[n if n < lo else lo + k % 12][1] >> 2:
+            raise SongError("note %d: ftab is not an octave a block" % n)
+    return lo, tab
+
+
 def htab():
     return [max(19, int(round(note_hz(n)))) for n in range(NNOTE)]
+
+
+HTOP_SH = 4                            # the top octave's Hz x 16 (sp_note)
+
+
+def htab_top():
+    """what SND keeps of htab (rrsnd.asm sp_note, the size pass of
+    2026-12-12): the TOP octave's Hz x 2^HTOP_SH; note n's is entry n % 12
+    shifted down HTOP_SH + the octaves below the top, rounded, at least 19
+    - checked against htab() for every note"""
+    top = NNOTE // 12 - 1
+    tab = [int(round(note_hz(12 * top + i) * (1 << HTOP_SH))) for i in range(12)]
+    assert NNOTE % 12 == 0 and max(tab) + (1 << (HTOP_SH + top - 1)) < 0x10000
+    for n in range(NNOTE):
+        s1 = HTOP_SH + top - n // 12 - 1
+        v = max(19, ((tab[n % 12] >> s1) + 1) >> 1)
+        if v != htab()[n]:
+            raise SongError("note %d: the top octave does not give htab's %d Hz" % (n, htab()[n]))
+    return tab
 
 
 # ---------------------------------------------------------------------------
@@ -483,21 +537,24 @@ def emit(src, outdir):
     for p in pl:
         L.append("PATCH_%s equ %d" % (p.name.upper(), p.idx))
     L.append("SNDG_NPATCH equ %d" % len(pl))
-    L.append("sndg_patch:                     ; 11 bytes each: mod 20 40 60 80 E0, car 20 40 60 80 E0, C0")
-    for p in pl:
-        L.append("    db %s ; %s" % (", ".join("0x%02X" % r for r in p.regs), p.name))
+    L.append("sndg_patch:                     ; 10 bytes each: mod 20 40 60 80, car 20 40 60 80 E0, C0")
+    for p in pl:                        # (the modulator's E0h is 0 in every
+        if p.regs[4]:                   # patch: fm_patch writes it 0)
+            raise SongError("patch %s: a modulator wave (E0h) SND does not keep" % p.name)
+        L.append("    db %s ; %s" % (", ".join("0x%02X" % r for r in p.regs[:4] + p.regs[5:]), p.name))
     L.append("")
     for i, s in enumerate(src.sfx):
         L.append("SFX_%s equ %d" % (s.name.upper(), i))
     L.append("SNDG_NFX equ %d" % len(src.sfx))
-    L.append("sndg_fx:                        ; db prio, group, patch, 0 / dw fm steps, speaker steps")
+    L.append("SNDG_FXSZ equ 7")
+    L.append("sndg_fx:                        ; db prio, group, patch / dw fm steps, speaker steps")
     for s in src.sfx:
-        L.append("    db %d, %d, %d, 0" % (s.prio, s.group, s.patch))
+        L.append("    db %d, %d, %d" % (s.prio, s.group, s.patch))
         L.append("    dw sfx_%s_fm, sfx_%s_spk" % (s.name, s.name))
     for s in src.sfx:
         L.append("sfx_%s_fm:" % s.name)
         for ticks, w in s.fmc:
-            L.append("    db %d, %d%s" % (ticks, len(w), "".join(", 0x%02X, 0x%02X" % cv for cv in w)))
+            L.append("    db %d, %s" % (ticks, ", ".join("0x%02X" % b for b in fx_step(w))))
         L.append("    db 0")
         L.append("sfx_%s_spk:" % s.name)
         for ticks, hz in s.spkc:
@@ -517,13 +574,13 @@ def emit(src, outdir):
         L.append("    dw song_%s" % song.name)
     for song in songs:
         pats, order = song_patterns(song)
-        L.append("song_%s:                         ; db spk, spk2, sting, 0 / db 5 patches, 0 / dw order, patterns" % song.name)
-        L.append("    db %d, %d, %d, 0" % (song.spk, song.spk2, song.loop == LOOP_ONESHOT))
-        L.append("    db %s, 0" % ", ".join(str(song.chans[c][0]) for c in range(NCH_MUS)))
+        L.append("song_%s:                         ; db spk, spk2, sting / db 5 patches / dw order, patterns" % song.name)
+        L.append("    db %d, %d, %d" % (song.spk, song.spk2, song.loop == LOOP_ONESHOT))
+        L.append("    db %s" % ", ".join(str(song.chans[c][0]) for c in range(NCH_MUS)))
         L.append("    dw song_%s_ord, song_%s_pat" % (song.name, song.name))
         L.append("song_%s_ord:" % song.name)
         L.append("    db %s, 0xFF, %d" % (", ".join(str(o) for o in order), song.loop))
-        L.append("song_%s_pat:                     ; dw ticks, track x5" % song.name)
+        L.append("song_%s_pat:                     ; db ticks, dw track x5" % song.name)
         for length, tracks in pats:
             labs = []
             for t in tracks:
@@ -531,18 +588,21 @@ def emit(src, outdir):
                     trk_labels[t] = "trk_%d" % len(trk_labels)
                     trk_out.append(t)
                 labs.append(trk_labels[t])
-            L.append("    dw %d, %s" % (length, ", ".join(labs)))
+            if not 1 <= length <= 255:
+                raise SongError("song %s: a pattern of %d ticks" % (song.name, length))
+            L.append("    db %d" % length)
+            L.append("    dw %s" % ", ".join(labs))
     for t in trk_out:
         L.append("%s: db %s" % (trk_labels[t], ", ".join("0x%02X" % b for b in t)))
     L.append("")
-    L.append("sndg_ftab:                      ; by note (MIDI - 12): low A0h, high B0h (no KEY-ON)")
-    ft = ftab()
-    for i in range(0, NNOTE, 12):
+    lo, ft = ftab_lo()
+    L.append("SNDG_FLO equ %d" % lo)
+    L.append("sndg_ftab:                      ; by note (MIDI - 12) to SNDG_FLO + 12: low A0h, high B0h (no KEY-ON, block 0)")
+    for i in range(0, len(ft), 12):
         L.append("    dw %s" % ", ".join("0x%04X" % (b << 8 | a) for a, b in ft[i:i + 12]))
-    L.append("sndg_htab:                      ; by note: Hz for the speaker")
-    ht = htab()
-    for i in range(0, NNOTE, 12):
-        L.append("    dw %s" % ", ".join(str(h) for h in ht[i:i + 12]))
+    L.append("SNDG_HSH equ %d" % (HTOP_SH + NNOTE // 12 - 2))
+    L.append("sndg_htab:                      ; the top octave's Hz x %d for the speaker" % (1 << HTOP_SH))
+    L.append("    dw %s" % ", ".join(str(h) for h in htab_top()))
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, "rrsnd.inc")
     with open(out + ".tmp", "w") as f:
@@ -1172,16 +1232,16 @@ def song_bytes(src):
     seen, out = set(), {}
     for song in src.ordered_songs():
         pats, order = song_patterns(song)
-        n = 14 + len(order) + 2 + 12 * len(pats)
+        n = 12 + len(order) + 2 + 11 * len(pats)
         for _, tracks in pats:
             for t in tracks:
                 if t not in seen:
                     seen.add(t)
                     n += len(t)
         out[song.name] = n
-    fx = sum(8 + sum(2 + 2 * len(w) for _, w in s.fmc) + 1 + 3 * len(s.spkc) + 1
+    fx = sum(7 + sum(2 + len(w) for _, w in s.fmc) + 1 + 3 * len(s.spkc) + 1
              for s in src.sfx)
-    return out, 11 * len(src.patches), fx, 2 * 2 * NNOTE
+    return out, 10 * len(src.patches), fx, 24 + 2 * len(ftab_lo()[1])
 
 
 def song_ticks(song):
