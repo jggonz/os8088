@@ -874,8 +874,13 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # fighter (STARLING's PAIR) over 900 ticks, seed 47, is the first
         # whose fight spends an enemy missile in the nova, with the fight
         # still on (result 0) and the NOVA and stock arms parting too)
-        ("corsair.cor", 0, 47, 5, 0, 1800, "live", 900),
-        ("corsair.x.lod", 2, 45, 0, 1, 1800, "live", 240),
+        # (RR_SIMVER 62, REGULUS-SPEC 26.10: the AI tier table and the tier
+        # scale moved both live legs - CORONA's seed 47 fighter spent no
+        # missile in the nova, LODESTONE's tier-0 raider died inside 240
+        # ticks; re-swept, seed 48, and tier 1 seed 47, are the first whose
+        # fights keep every arm parting with the fight still on)
+        ("corsair.cor", 0, 48, 5, 0, 1800, "live", 900),
+        ("corsair.x.lod", 2, 47, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
         # (a KITE: it turns), THISTLE, COURSER held and FETCH against live
@@ -884,7 +889,8 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("wren.x.x.mnt", 1, 50, 0, 0, 1800, "mantle"),
         ("kite.x.x.prt", 2, 51, 0, 0, 1800, "jam", 200),
         ("pilgrim", 0, 52, 0, 0, 1800, "live", 400),
-        ("lantern", 0, 53, 0, 0, 4000, "live", 600),
+        ("lantern", 0, 55, 0, 0, 4000, "live", 600),   # (62: s53's FETCH no
+                                                        # longer decoys a missile)
         ("atlas.x.x.x.tsk", 0, 54, 0, 1, 300, "ram"),
         ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"),
         # A5 (RR_SIMVER 36): the ENEMIES' arms by tier, live - the fighter's
@@ -938,6 +944,13 @@ def arm_start(spec, en, seed, tier, stock=False, z=1800, live=False):
     st = I.new_state(f[0] if stock and f else spec, I.SHIP_NAMES[en], seed)
     I.spawn_record(st, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"], (0, 0, z), 0, tier)
     I.take_spawn(st)
+    # (RR_SIMVER 62, REGULUS-SPEC 26.10) the tier scale cut the early tiers'
+    # hull to 40-62%, and a leg whose enemy dies ends the fight - SHL takes
+    # the mode and the next leg's LOAD is not taken: the enemy keeps the
+    # hull the old formula gave it (a start poked into both sides alike)
+    old = (I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["hull_max"] * I.TIER_SCALE_FORMULA[tier][0]) >> 6
+    if st.estat.hull_max < old:
+        st.estat.hull_max = st.ehull = old
     st.pshield, st.eshield = 12, 4
     if not live:
         st.flags |= I.SF_FROZEN

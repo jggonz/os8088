@@ -12,9 +12,9 @@ block compared after EVERY tick:
     line, a charged runner chased at a fixed 1 km does not jump, its
     countdown paused, a peaceful leave not held, and its red arm);
   * CHASES (rrsim's bot on a hostile spawn in a system flight, the raider
-    profile): fighter v raider s2 - held ~1,500 ticks inside 2.5 km, then
+    profile): gunship v raider s5 - held ~650 ticks inside 2.5 km, then
     it opens the range and jumps (RES_E_ESCAPED) beyond ESCAPE_HU;
-    fighter v lantern s2 and raider v raider s7 - killed while held;
+    fighter v lantern s2 and raider v raider s9 - killed while held;
   * BY HAND (a Skirmish block written as decide's inputs, the player
     passive): a charged runner at 1 km held while inside and jumping once
     past ESCAPE_HU; a provoked civil that does not fight (SF_PROV, no
@@ -49,9 +49,12 @@ MOD, STATE, SCENE, STK = 0x1000, 0x3000, 0x5000, 0x7000
 RET = 0xFFF0
 NAVB = K["RRST_NAV"]
 # (player, enemy, seed, ticks after the spawn, the end wanted)
-CHASES = (("fighter", "raider", 2, 4700, S.RES_E_ESCAPED),
+CHASES = (("gunship", "raider", 5, 4700, S.RES_E_ESCAPED),    # (RR_SIMVER 62: the
+#   tier-0 raider at 40% of its hull is killed by the fighter now; the
+#   gunship's chase still lets it go, beyond 2.5 km)
           ("fighter", "lantern", 2, 2400, S.RES_WON),
-          ("raider", "raider", 7, 2900, S.RES_WON))
+          ("raider", "raider", 9, 2900, S.RES_WON))   # (RR_SIMVER 61: s7's
+#   raider, PRESSED no more once held, is never killed - 26.3; s9 is)
 
 
 class Flt(object):
@@ -174,7 +177,7 @@ def by_hand(img, labels, flags, disp, n=1500):
     passive. -> (what differs or None, the ref state, the tick it jumped,
     the range then)"""
     f = Flt(img, labels)
-    st = S._runner(2000, (S.ENEMY_SHIPS["raider"]["hull_max"] >> 2) - 1, flags=flags, disp=disp)
+    st = S._runner(2000, (S._runner(2000, 1).estat.hull_max >> 2) - 1, flags=flags, disp=disp)
     f.put(st)
     for i in range(n):
         r0 = st.range

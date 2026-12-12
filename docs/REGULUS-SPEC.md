@@ -31312,10 +31312,14 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 
 ---
 
-## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (PLANNED - the owner's review first; nothing here is built; normative when built: `tools/rrsim.py` `decide`, the new `AIT` table and `ttk`)
+## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (waves A0-A2 BUILT - the measure, the AI tier table and the tier scale, `RR_SIMVER` 62, `RR_ABI` 165; normative: `tools/rrsim.py` `ttk`, `decide`, `AIT`, `TIER_SCALE`)
 
-**Status: PLANNED (2026-12-11).** A contract for the owner to review before
-any wave builds it. Every claim about TODAY cites where it is true; every
+**Status: A0 BUILT (2026-12-11): the measure (26.5) and its baseline
+(26.1.1). A1 BUILT (2026-12-12): the AI tier table, pressure, commitment,
+turn-and-fight and the park answers (26.2-26.4, 26.9). A2 BUILT
+(2026-12-12): the tier scale and the first rebalance (26.6, 26.10) - EARLY
+and END meet the acceptance table, MID's median does, MID's 90th and LATE
+do not (reported, 26.10). A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31367,7 +31371,8 @@ is killed in about half the bot's fights (17.8.4's numbers).*
 - **A first probe** (host, a scratch script over `rrsim.fight`'s loop, NOT
   a row; the `fighter` preset, 8 seeds, the enemy at tier 0 / 4 / 7;
   ENGAGE is `bot_input`, PARK the same bot with its throttle held to 0) -
-  median seconds to a result, and who won:
+  median seconds to a result, and who won (SUPERSEDED by A0's baseline,
+  26.1.1, which flies the run's classes and fits; kept for the shape):
 
   | enemy | t0 ENGAGE | t0 PARK | t4 ENGAGE | t4 PARK | t7 ENGAGE | t7 PARK |
   |---|---|---|---|---|---|---|
@@ -31382,7 +31387,46 @@ is killed in about half the bot's fights (17.8.4's numbers).*
   leading bolts kill a parked ship in seconds. The bot is not a person
   (26.5's `HUMAN_K`), and A0 re-measures with the RUN's classes and fits.
 
-### 26.2 THE AI TIER TABLE (`AIT`, PLANNED)
+#### 26.1.1 THE BASELINE (wave A0, `RR_SIMVER` 60, measured 2026-12-11)
+
+`python3 tools/rrsim.py ttk` (24 seeds a cell, 26.5's bands, classes, fits
+and policies; 7.6 minutes on four cores, 13,632 fights). The band table,
+the bot's seconds, `h-` the human seconds at the PROVISIONAL `HUMAN_K` 1.6;
+PASSIVE's 445 is the cap (most passive players are never killed):
+
+| band | policy | median | 90th | h-median | h-90th | won % | lost % | fights |
+|---|---|---|---|---|---|---|---|---|
+| EARLY | ENGAGE | 98.8 | 154.9 | 158 | 248 | 73 | 0 | 960 |
+| EARLY | PARK | 93.6 | 125.9 | 150 | 201 | 56 | 9 | 960 |
+| EARLY | JOUST | 80.3 | 141.7 | 128 | 227 | 97 | 0 | 960 |
+| EARLY | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 45 | 960 |
+| MID | ENGAGE | 138.6 | 255.1 | 222 | 408 | 71 | 4 | 1056 |
+| MID | PARK | 148.9 | 288.9 | 238 | 462 | 36 | 46 | 1056 |
+| MID | JOUST | 122.1 | 218.0 | 195 | 349 | 76 | 0 | 1056 |
+| MID | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 36 | 1056 |
+| LATE | ENGAGE | 57.8 | 168.1 | 92 | 269 | 78 | 0 | 1056 |
+| LATE | PARK | 57.6 | 151.1 | 92 | 242 | 62 | 11 | 1056 |
+| LATE | JOUST | 48.8 | 143.0 | 78 | 229 | 100 | 0 | 1056 |
+| LATE | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 22 | 1056 |
+| END | ENGAGE | 155.8 | 200.9 | 249 | 321 | 100 | 0 | 336 |
+| END | PARK | 178.9 | 219.0 | 286 | 350 | 96 | 4 | 336 |
+| END | JOUST | 140.1 | 178.0 | 224 | 285 | 100 | 0 | 336 |
+| END | PASSIVE | 444.9 | 444.9 | 712 | 712 | 0 | 15 | 336 |
+
+What it says. **EARLY** fights are 158 human seconds, inside the owner's
+own 1:45-3:30 - so the provisional `HUMAN_K` is at least the right size -
+and three times the "about a minute" target. **MID** (VIGIL, grade 1) is
+about today's, a touch long (222 s). **LATE** is SHORTER than MID: the
+tier-5 weapon the fit takes, SCEPTRE, aims itself all round, and its fights
+are 92 human seconds. **END** sits just over its floor (249 s). **The
+exploit is there in every band from MID**: PARK takes no longer than ENGAGE
+against profile 0 and 2 (the band's pooled LOST share hides it at MID,
+where the gunship's leading bolts kill a parked ship - 46% lost - so 26.5's
+rule is judged per class too), and at END the parked player wins 96% in 15%
+more time. **No band meets its target** (26.5's check fails all four); the
+enemy kills a PASSIVE player in under 445 s in only 15-45% of fights.
+
+### 26.2 THE AI TIER TABLE (`AIT`, BUILT - wave A1, `RR_SIMVER` 61)
 
 **One record per danger TIER, 0..7, read beside the profile** - the profile
 stays the SHAPE of a ship's flying (passes, standoff, jinks), the tier
@@ -31405,7 +31449,7 @@ each a byte, *proposed* starting values in 26.6:
 STATE growth): `epress` (the pressure, saturating 255), `ecommit` (the
 hold's countdown) and `ppark` (the player's parked count).
 
-### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (PLANNED)
+### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (BUILT - wave A1; as built in 26.9)
 
 - **Pressure.** `damage()` adds `(shield + hull points taken) >> 2`
   (saturating) to `epress` as it resets `hit_age`; phase 2 takes
@@ -31426,7 +31470,7 @@ hold's countdown) and `ppark` (the player's parked count).
   replay holds it. Below its resolve a high-tier ship comes back round;
   above it, it breaks and evades as today.
 
-### 26.4 THE PARKED PLAYER (PLANNED)
+### 26.4 THE PARKED PLAYER (BUILT - wave A1; as built in 26.9)
 
 **Parked**: `pspeed < ps.speed_max >> PARK_SH` (*proposed* 3: under an
 eighth of top speed). Phase 2 counts `ppark` up (to 255) while parked and
@@ -31443,7 +31487,7 @@ CIVIL and a jammer's turn are untouched):
 A wave may find one mode enough; the table is how the owner keeps the
 early tiers forgiving (mode 0) and the late ones not.
 
-### 26.5 MEASURING IT: `rrsim.py ttk` and the acceptance table (PLANNED, wave A0)
+### 26.5 MEASURING IT: `rrsim.py ttk` and the acceptance table (BUILT, wave A0)
 
 **The command**: `python3 tools/rrsim.py ttk [--seeds 24]` - for each BAND
 (EARLY tiers 0-2, MID 3-4, LATE 5-7: `rrnav.LADDER_BANDS`' cut, which is
@@ -31470,6 +31514,32 @@ against the owner's 105-210 s - so targets are written in human seconds
 and divided by `HUMAN_K` (*proposed* 1.6, a placeholder): A0 calibrates it
 once from recordings the owner makes (F9; the plan's open question 4) and
 the bot flies on the same matchups and seeds.
+
+**As built (A0).** `rrsim.ttk_fits()` is `TTK_FITS`, SHIP RECORDS (rrship's
+dict - class, parts, upgrades, utilities - which `new_state` now flies
+through `player_stat`: `rrship.ship_clean`, then `derive_fields`): EARLY a
+WREN and a CORSAIR as NEW RUN fits them (stock); MID VIGIL on the gun (the
+best of a tier-3 shop's), the CORSAIR STARLING on its alt (the tier-3
+weapon; the WREN's light alt takes none), RATE and POWER 1, the shield's
+CAPACITY 1 and the plant's STORE 1; LATE and END SCEPTRE (the tier-5
+weapon), grade 2, the plant's OUTPUT 2. `ttk_classes` is every faction's
+ladder for the band (`rrnav.LADDER`, profile = the slot), END the six end
+missions' KILL steps (`rrenc.PILOT_SETS`: their hull, their step's profile
+- 0 in all six) at tier 7. A seed flies the band's tier seed mod n. A
+fight runs to `TTK_CAP` (16,200 ticks, 445 s; counted a TIMEOUT). The
+exploit rule is judged on the band POOLED and on every class alone: a
+pooled LOST share lets one class that kills a parked ship (the gunship's
+leading bolts) pay for one that never turns to face it. `ttk --check`
+flies `TTK_CHECK_SEEDS` (6) a cell and ENGAGE, PARK, PASSIVE alone, rc 1
+on any failure; `--band`, `--seeds`, `--jobs`, `--k` narrow it.
+
+**`HUMAN_K` is PROVISIONAL: 1.6** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED`
+False) until the owner's recordings arrive. The hook is built: `rrsim.py
+ttk --human DIR` replays every Skirmish `.RRC` in DIR (F9's file) to its
+fight's result, flies the bot (ENGAGE) from the same start state and seed,
+and prints each ratio and their median - the value for `HUMAN_K`. A SYSTEM
+flight's file is skipped (record the calibration in SETUP's Skirmish).
+The row `regulus-ttk` (`tests/unit/t_regulus_ttk.py`) holds the instrument.
 
 **THE ACCEPTANCE TABLE** (`TTK_TARGET`, human seconds; *proposed*):
 
@@ -31504,7 +31574,9 @@ emulator row.
 | `lead` | 0 | 0 | 0 | 0 | 1 | 1 | 1 | 1 | 0 |
 | `msl_add` | 0 | 0 | 0 | 8 | 8 | 16 | 24 | 32 | 0 |
 
-`PRESS_DECAY` 1, `PARK_SH` 3. **`TIER_SCALE`** replaces `enemy_tier`'s
+`PRESS_DECAY` 1, `PARK_SH` 3 (as built: `PRESS_DECAY` 1 every fourth
+decision, 26.9). **`TIER_SCALE`** (BUILT, wave A2: 26.10's rows)
+replaces `enemy_tier`'s
 formula with a table (8 x 4 bytes, **32 bytes** of FLT): hull and shield
 %, damage %, armour - today's and *proposed*:
 
@@ -31562,6 +31634,172 @@ Each is already a field somewhere, so each is a number, not a wave:
   reference on MartyPC. A0's `ttk` is host-only and moves no guest byte.
 - **kern_mega**: nothing (the block and the tables are STATE's and FLT's;
   `regulusmega` confirms in the final pass).
+
+### 26.9 AS BUILT: wave A1 (`RR_SIMVER` 62, `RR_ABI` 166, 2026-12-12)
+
+The rules are `rrsim.decide`, `damage`, `enemy_try_fire` and `spawn_enemy`;
+FLT's `fl_decide`, `fl_dmge`, `fl_efire` (with `fl_elat`) and `fl_tspawn`
+are them step for step. Where the build departs from 26.2-26.4, this is
+the contract:
+
+- **The table** is 26.6's proposed rows (`rrsim.AIT`), emitted as FLT's
+  `fs_ait` (64 bytes, `FAIT_*` offsets); `fl_ait` finds the row by the
+  block's `etier`. `AIT_TODAY` (0, 0, 0, 0, 0, 255, 0, 0) is RR_SIMVER
+  60's AI as a row: with `AIT_RULE` off every tier reads it and the
+  simulation flies exactly as 60 did (checked: the bot's inputs, results
+  and ticks over 45 fights byte for byte; only the block's three new
+  bytes differ). The red arms' switches are `AIT_RULE`, `AIT_OFF` (tiers),
+  `PARK_RULE`, `TURN_RULE`, `LEAD_RULE`.
+- **The block**: `epress`, `ecommit`, `ppark` after `edisp` (387 -> 390),
+  zeroed by every spawn.
+- **Pressure is POINTS, leaking slowly.** A hit adds the shield and hull
+  points it took, unshifted (`PRESS_SH` 0, not 26.3's >> 2: a FLINT's 2
+  points would add nothing), saturating at 255; the leak is `PRESS_DECAY`
+  1 on a decision whose `cyc & PRESS_MASK` (3) is 0 - about 3 points a
+  second, not 26.3's 12: at 12 a second no weapon short of a missile ever
+  raised it, so a tier-0 raider would never have reached its flee line.
+  So the resolve reads as *damage taken lately*: a steady fight passes a
+  low tier's in seconds and a high tier's in a minute or more.
+- **The counters** run at the top of each decision: `ecommit` down,
+  then the leak, then `ppark` (up to 255 while `|pspeed| < speed_max >>
+  PARK_SH` - reversing slowly is parked too - else 0). PRESSED is `epress
+  >= resolve`.
+- **The flee line and EVADE** need PRESSED (and EVADE `ecommit` 0), as
+  26.3. **TURN AND FIGHT** is taken before the state's own rules: in
+  BREAK or EVADE, `turnback` not 0, hit within `hit_mem`, NOT pressed and
+  `ecommit` 0 - one draw under `turnback` makes it ATTACK (`attack_t`)
+  and the ATTACK rules fly that decision. A `turnback` of 0 draws nothing
+  (the LCG's sequence is today's).
+- **A change of state** (the decision's end state not its start's) sets
+  `ecommit = commit_t`.
+- **The park answers** replace states before the dispatch: STRAFE turns
+  APPROACH and ATTACK into a CIRCLE (its side from `lx`); BORESIGHT and
+  STANDOFF turn a CIRCLE into ATTACK (their APPROACH closes as ever and
+  enters ATTACK by its own rule - an approach at a quarter speed from 4 km
+  would be a minute of nothing). Then BORESIGHT is ATTACK at a quarter of
+  top speed, no timer, BREAK only inside `break_r x 4`, EVADE as ATTACK's;
+  STRAFE steers at the player while it is inside the tier's fire cone (the
+  CIRCLE's offset outside), at full speed beyond `hold_r x 64`, cruising
+  inside, BREAK only inside `break_r x 4`; STANDOFF steers at it, speed 0
+  inside `attack_r x 64` and a quarter outside, BREAK only inside `break_r
+  x 4`. Its missiles are `msl_add`'s, as every tier's.
+- **The fire cone** is `min(fire_tol, aim_sh)`; the missile draw is under
+  `min(255, msl_ch + msl_add)`.
+- **The lateral lead** (`lead` 1): when the tick's input holds a pitch or
+  a yaw, q = min(256, turn_rate x (r >> the mount's lead) >> (turn_k + 2))
+  - the half-angle the player turns over the bolt's flight, x256 - and
+  the bolt's aim point moves (lead x q) >> 8 hu along x (yaw right +) and
+  y (pitch up +). FLT reads the input word (`SC_inp`); both bits or none
+  of an axis add nothing.
+
+**Bytes.** FLT `rrflt.bin` 23,928 -> 24,595 (**+667**: 26.8's estimate was
+550-600 - the three park answers and the shared EVADE tail took more),
+need 25,111: **slot W1 24 -> 25 KB** (idle 489), the launch claim's 1KB.
+STATE +3 bytes (sim block); SHL, NAV, SCR, STN byte-identical but for the
+version.
+
+**Measured** (`rrsim.py ttk --seeds 12`, the band table, A1 against A0's
+baseline): EARLY ENGAGE 151 human s (158), PARK 104 s and **49% lost**
+(9%); MID ENGAGE 209 (222), PARK **100% lost** in 29 s (46%); LATE ENGAGE
+84 (92), PARK 60% lost (11%); END ENGAGE 248 (249), PARK 43% lost and 14%
+won (96% won). The exploit rule holds at MID and END pooled and class by
+class; at LATE the SCEPTRE fit kills profile-0 ships in about 45 s, before
+an answer can tell (A2's tier scale lengthens those fights). ENGAGE now
+loses 7-15% at MID-END (0-4% at 60): the enemy that does not evade chip
+damage is more dangerous. The time targets are A2's.
+
+**Versions, recordings, rows.** `RR_SIMVER` 62, `RR_ABI` 166. Every
+`tests/regulus/*.rrc` re-made; four re-seeded so their red arms still
+bite (`atlas.x.rok-fighter-s1`, `corsair.x.pal-gunship-s4`,
+`wren.x.x.mnt-gunship-s2`, `hurt-wren-s4` - the old seeds' fights no
+longer land the hit, press MANTLE or end alive). `t_regulus_flee`'s third
+chase is raider v raider **s9** (s7's runner, no longer pressed once held,
+is never killed); `t_regulus_play` flies galaxies 3 and 6 (5's careful
+WREN dies in its first fight now); `regulusframe`'s `jam` poke presses the
+raider past its tier's resolve too. New rows: `regulus-ait-exact` (FLT
+equal to rrsim every tick over fourteen ttk fights, five red arms in
+`fs_ait`) and `regulus-ttk`'s green arm.
+
+### 26.10 AS BUILT: wave A2 - the tier scale and the first rebalance (`RR_SIMVER` 63, 2026-12-12)
+
+**The table.** `rrsim.TIER_SCALE`, a row a tier: hull's and shield's scale
+/64, a mount's damage scale /64, the armour added (`TS_FIELDS`), emitted as
+FLT's `fs_tscale` (32 bytes); `fl_tier` applies the row at EVERY spawn,
+tier 0 too (in either layout). It landed in two commits: first the rows
+equal to the formula (`TIER_SCALE_FORMULA`: v x (64 + 8t) >> 6 is v + (v x
+t) >> 3; d x (64 + 4t) >> 6 is d + (d x t) >> 4) - every recording
+replayed unchanged, `RR_SIMVER` 62 kept, FLT +28 bytes - then the
+rebalance. FLT `rrflt.bin` **24,623** (A1 24,595; A0 23,928: +695 over the
+two waves), slot W1 25 KB (idle 461).
+
+**The rows** (`TS_HULL_PCT`, hull and shield alike; damage and armour the
+formula's, unchanged):
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| hull/shield %, RR_SIMVER 62 | 100 | 112 | 125 | 137 | 150 | 162 | 175 | 187 |
+| hull/shield %, 26.6's proposal | 60 | 70 | 85 | 110 | 130 | 150 | 175 | 200 |
+| **hull/shield %, as built** | **40** | **50** | **62** | **110** | **130** | **300** | **340** | **240** |
+| the scale byte /64 | 26 | 32 | 40 | 70 | 83 | 192 | 218 | 154 |
+
+Why they moved from the proposal (each measured, `ttk` 6 seeds a cell):
+the proposal's early rows left EARLY at 86 human seconds (target 45-75);
+40/50/62% put it at 58. The proposal's late rows barely moved LATE (87 s;
+RR_SIMVER 62 already flew 162-187% there) - the SCEPTRE fit ends a light
+ship in under a minute; 300/340% doubles it. Tier 7 is shared with the END
+fights, whose hulls are the biggest flying (warden, frigate, bigbox): 250%
+put END at 337 s and its 90th at 432, so 240%.
+
+**Measured** (`rrsim.py ttk --seeds 12`, the band table, ENGAGE's median /
+90th in HUMAN seconds at the provisional `HUMAN_K` 1.6, then PARK's and
+ENGAGE's LOST share):
+
+| band | target median / 90th | A0 (RR_SIMVER 60) | A1 (61) | **A2 (62)** | PARK lost % (60 / 61 / 62) | ENGAGE lost % (60 / 61 / 62) |
+|---|---|---|---|---|---|---|
+| EARLY | 45-75 / 110 | 158 / 248 | 151 / 254 | **60 / 107 MEETS** | 9 / 49 / 37 | 0 / 8 / 2 |
+| MID | 105-210 / 280 | 222 / 408 | 209 / 408 | **174 / 347** (median meets) | 46 / 100 / 100 | 4 / 15 / 12 |
+| LATE | 180-300 / 380 | 92 / 269 | 84 / 269 | **151 / 430** | 11 / 60 / 81 | 0 / 7 / 15 |
+| END | 240-360 / 450 | 249 / 321 | 248 / 319 | **325 / 413 MEETS** | 4 / 43 / 43 | 0 / 7 / 8 |
+
+The TTD floors hold everywhere (a PASSIVE player is killed inside 445 s in
+14-45% of fights; the median is the cap). **The exploit rule holds at MID,
+LATE and END**, pooled and class by class.
+
+**What cannot be met by this table, reported to the owner** (26.5: "or
+the numbers that cannot are reported"):
+
+1. **MID's and LATE's 90th percentile.** A band's spread is its CLASS
+   mix, which one row a tier scales alike: the heavy hulls (gunship,
+   frigate, atlas, bigbox, warden: profile 1) take 300-500 human seconds
+   where the light ones take 60-150. Measured lever (host only, not
+   built): those five hulls' hull and shield at 75% put MID's 90th at 303
+   and LATE's at 323 (inside 380), with END's median 241 (just inside) -
+   a change to `rrsim.ENEMY_SHIPS` / `rrship.ENEMY_FITS`, for the owner.
+2. **LATE's median** (151 against 180-300): the light classes die to the
+   self-aiming SCEPTRE, and the runners (profile 2) escape at a time the
+   hull does not set; more hull past 340% buys the 90th faster than the
+   median (at 340/390/250: median 166, 90th 470). Levers: the LATE fit
+   (a SCEPTRE is a wreck's prize, not every late ship's), the runners'
+   jump time (`jump_t`), or the light classes' rows.
+3. **A runner nothing ends**: `magpie` flown by profile 2 against the
+   CORSAIR at MID and LATE never dies and never jumps (6 of 6 TIMEOUTS) -
+   held inside ESCAPE_HU by 17.8.4 and out-turning the bot. A play-test
+   question for the owner (the bot is not a person).
+4. **`HUMAN_K` is still the provisional 1.6**: every human column above
+   moves with it; the fit waits for the owner's F9 recordings.
+
+**Versions, recordings, rows.** `RR_SIMVER` 63 (no `RR_ABI`: the block
+does not move). Every recording re-made; re-seeded again so their red arms
+bite: `atlas.x.rok-fighter-s13`, `corsair.fwl-raider-s1`,
+`corsair.x.lod-raider.t3-s1` (a tier-0 raider at 40% died before a
+checkpoint). `t_regulus_flee`'s escaping chase is the GUNSHIP v raider s5
+(the fighter kills the tier-0 raider now); `t_regulus_sim`'s determinism
+flight is raider v gunship.t4. `rrsim --selfcheck` and `rrship
+--selfcheck` read the table, not the formula. `regulus-ait-exact` holds
+`fs_tscale` and a red arm (the old formula's hull rows in the image part
+the flights); `regulus-ttk` holds EARLY's and END's medians and 90ths and
+MID's median inside the table, with a red arm (the old formula fails
+EARLY).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 - 27.13, skimming's guest not; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

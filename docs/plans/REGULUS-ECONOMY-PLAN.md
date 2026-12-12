@@ -59,54 +59,66 @@ verifies on the host (`make`, `make regulus`, the `rrbudget:` lines, the
 host checks named) and NAMES its rows; the deduplicated union runs once
 after the last wave, then `test-full` once.
 
-## Wave A0 - the measure (host only)
+## Wave A0 - the measure (host only) - BUILT 2026-12-11
 
-- [ ] `rrsim.new_state` from a SHIP RECORD (`rrship.derive`): a run class
-      and fit, not only the three host presets.
-- [ ] `rrsim.py ttk`: bands EARLY (tiers 0-2), MID (3-4), LATE (5-7), END
+- [x] `rrsim.new_state` from a SHIP RECORD (`rrship.derive`): a run class
+      and fit, not only the three host presets. (`player_stat` takes
+      rrship's record dict: `ship_clean`, then `derive_fields`.)
+- [x] `rrsim.py ttk`: bands EARLY (tiers 0-2), MID (3-4), LATE (5-7), END
       (25.8's fights); every ladder class of the band; `TTK_FITS`; the
       policies ENGAGE, PARK, JOUST, PASSIVE; median, 10th and 90th
       percentile, WON/LOST/ESCAPED, damage taken, AI states (26.5).
-- [ ] The BASELINE table at `RR_SIMVER` 57, written into 26.1 in place of
-      the scratch probe.
+- [x] The BASELINE table at `RR_SIMVER` 60 (the tree's, three versions on
+      from the plan's 57), written into 26.1.1 beside the scratch probe.
 - [ ] `HUMAN_K` calibrated from the owner's recordings (F9; the owner
       makes them - open question 4) and the bot's on the same matchups
-      and seeds.
-- [ ] `ttk --check` against `TTK_TARGET`, with `AIT_RULE` off as its red
-      arm - which must FAIL at MID and up (the exploit, today).
-- Rows: `t_regulus_sim` (host). Moves no guest byte.
+      and seeds. **The hook is built** (`rrsim.py ttk --human DIR`) and
+      `HUMAN_K` is a PROVISIONAL 1.6 until the recordings arrive.
+- [x] `ttk --check` against `TTK_TARGET`, with today's AI as its red arm -
+      which FAILS at MID and up (the exploit, today): the row
+      `regulus-ttk` holds it (and, from A1, `AIT_RULE` off).
+- Rows: `regulus-ttk` (new, host), `t_regulus_sim` (host). Moves no guest
+  byte. Diary: docs/HOW-REGULUS-WAS-BUILT.md, *Combat by tier*.
 
-## Wave A1 - the AI tier table (FLT)
+## Wave A1 - the AI tier table (FLT) - BUILT 2026-12-12 (`RR_SIMVER` 61, `RR_ABI` 165)
 
-- [ ] `rrsim.AIT` (8 x 8 bytes) emitted as `fs_ait`; the sim block's
+- [x] `rrsim.AIT` (8 x 8 bytes) emitted as `fs_ait`; the sim block's
       `epress`, `ecommit`, `ppark` (387 -> 390 of 768).
-- [ ] PRESSURE (damage in, decay out), the flee rule and EVADE behind
+- [x] PRESSURE (damage in, decay out), the flee rule and EVADE behind
       `resolve` and `commit_t`; TURN AND FIGHT from BREAK and EVADE under
-      `turnback` (one recorded draw) (26.3).
-- [ ] THE PARKED PLAYER: `ppark`, `park_t`, BORESIGHT, STRAFE, STANDOFF
+      `turnback` (one recorded draw) (26.3). (As built, 26.9: pressure is
+      points unshifted, leaking ~3 a second.)
+- [x] THE PARKED PLAYER: `ppark`, `park_t`, BORESIGHT, STRAFE, STANDOFF
       (26.4); `aim_sh`, the lateral `lead`, `msl_add` (26.2).
-- [ ] FLT's `fl_decide` / `fl_efire` equal `rrsim` tick for tick; every
-      recording re-made at the new `RR_SIMVER`; red arms per rule
-      (`AIT_RULE`, and each mode off) part some recording.
-- [ ] `make regulus`: FLT's growth read off `rrbudget: W1` and quoted in
-      bytes (estimate ~550-600; W1 24 -> 25KB).
-- [ ] `ttk --check`: PARK no longer beats ENGAGE at MID, LATE, END.
-- Rows to name: `t_regulus_sim`, `regulusflight`, `regulusframe`,
+- [x] FLT's `fl_decide` / `fl_efire` equal `rrsim` tick for tick
+      (`regulus-ait-exact`); every recording re-made at the new
+      `RR_SIMVER`; red arms per rule (`fs_ait`'s resolve, commit_t,
+      turnback, park_t, lead zeroed) each part a flight.
+- [x] `make regulus`: FLT 23,928 -> 24,595 bytes (**+667**, estimate
+      ~550-600); W1 24 -> 25KB.
+- [x] `ttk --check`'s exploit rule: PARK no longer beats ENGAGE at MID and
+      END; LATE still does (the SCEPTRE fit ends its fights first) - A2.
+- Rows to name: `t_regulus_sim`, `regulus-ait-exact` (new), `regulus-ttk`,
+  `regulus-flee-exact`, `regulusflight`, `regulusframe`,
   `regulus-intercept-hail` (a parley's HOLD is untouched),
   `regulus-civil-exact` (a civil ship's AI untouched),
   `regulus-mission-flown` (the end fights), `t_regulus_budget`,
   `regulusmega`.
 
-## Wave A2 - the tier scale and the first balance
+## Wave A2 - the tier scale and the first balance - BUILT 2026-12-12 (`RR_SIMVER` 62)
 
-- [ ] `TIER_SCALE` (8 x 4 bytes) replaces `enemy_tier`'s formula; the
+- [x] `TIER_SCALE` (8 x 4 bytes) replaces `enemy_tier`'s formula; the
       formula's numbers are its first rows (a no-change commit), then the
-      proposed rows (26.6).
-- [ ] `ttk --check` meets `TTK_TARGET` in every band (EARLY 45-75 s
-      human, MID 105-210, LATE 180-300, END 240-360), or the numbers that
-      cannot are reported to the owner with the table.
-- [ ] 26.7's other levers tried on the host only where a band misses.
-- Rows to name: `t_regulus_sim`, `regulusflight`.
+      measured rows (26.10: hull and shield 40/50/62/110/130/300/340/240%).
+- [ ] `ttk --check` meets `TTK_TARGET` in every band - **EARLY and END
+      meet it; MID's median does; MID's 90th and LATE do not**, and those
+      numbers are reported to the owner with the table (26.10).
+- [x] 26.7's other levers tried on the host only where a band misses: the
+      heavy hulls at 75% (MID's 90th 303, LATE's 323); more hull at LATE
+      (the 90th outruns the median) - 26.10.
+- Rows to name: `t_regulus_sim`, `regulus-ttk`, `regulus-ait-exact`,
+  `regulus-flee-exact`, `regulusflight`, `regulusframe`,
+  `regulus-mission-flown`, `t_regulus_budget`, `regulusmega`.
 
 ## Wave B0 - the fuel model on the host (BUILT 2026-12-12, REGULUS-SPEC 27.13)
 

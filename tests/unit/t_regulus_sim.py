@@ -253,7 +253,7 @@ def main():
         outs = []
         for i, seed in enumerate((11, 11, 12)):
             p = os.path.join(tmp, "%d.rrc" % i)
-            st, _ = rrsim.fight("raider", "gunship", seed, 1600, 1, out=p)
+            st, _ = rrsim.fight("raider", "gunship.t4", seed, 1600, 1, out=p)   # (62: t4, alive past 768)
             outs.append((open(p, "rb").read(), rrsim.checksum(st)))
     check(outs[0] == outs[1], "seed 11 twice: identical recordings "
           "(%d bytes, final %04X / %04X)"

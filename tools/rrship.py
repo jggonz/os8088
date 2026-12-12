@@ -7600,14 +7600,18 @@ def selfcheck():
     cr, hull, sh8 = repair(100, 90, 300, sh5)
     check(hull == 140 and cr == 0 and sh8['hdmg'] == sh5['hdmg'] and sh8['brk'] == 1, 'partial repair')
     check(repair_cost(90, 300, sh5['hdmg']) == 500, 'repair_cost')
-    # 7. the enemy tier rule: tier 0 is the table
+    # 7. the enemy tier rule: TIER_SCALE's row at every tier, tier 0 too
+    # (RR_SIMVER 62, REGULUS-SPEC 26.6: hull, shield and dmg x the row >> 6)
     for e in range(len(ENEMIES)):
-        check(enemy_stat(e, 0)['hull_max'] == S.ENEMY_SHIPS[ENEMIES[e]]['hull_max']
-              and [w['dmg'] for w in enemy_stat(e, 0)['w']] == [w['dmg'] for w in S.ENEMY_SHIPS[ENEMIES[e]]['w']]
-              and enemy_stat(e, 0)['armour'] == S.ENEMY_SHIPS[ENEMIES[e]].get('armour', 0),
-              'enemy %d at tier 0' % e)
-        hs = [enemy_stat(e, t)['hull_max'] for t in range(TIER_MAX + 1)]
-        check(hs == sorted(hs) and hs[-1] == hs[0] + (hs[0] * 7 >> 3), 'enemy %d hull by tier %r' % (e, hs))
+        base = S.ENEMY_SHIPS[ENEMIES[e]]
+        for t in range(TIER_MAX + 1):
+            q, row = enemy_stat(e, t), S.TIER_SCALE[t]
+            check(q['hull_max'] == (base['hull_max'] * row[0]) >> 6
+                  and q['shield_max'] == (base['shield_max'] * row[1]) >> 6
+                  and q['armour'] == min(S.ARMOUR_MAX, base.get('armour', 0) + row[3]),
+                  'enemy %d at tier %d: the TIER_SCALE row' % (e, t))
+        check([w['dmg'] for w in enemy_stat(e, 0)['w']] == [w['dmg'] for w in base['w']],
+              'enemy %d at tier 0: its mounts\' damage the table\'s' % e)
     # 8. NEW RUN and the slot file: round trips in every position
     data = None
     recs = {}

@@ -69,13 +69,13 @@ POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
-          ("ATLAS", "fighter", 11, None, 0),        # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 13, None, 0),   # dots; FOWLER's burst,
+          ("ATLAS", "talon", 11, None, 0),          # (RR_SIMVER 28: WARDEN's
+          ("corsair.fwl", "raider", 14, None, 0),   # dots; FOWLER's burst,
           ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
-          ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
+          ("corsair.arb", "gunship", 2, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
           ("pilgrim", "fighter", 5, None, 0),       # (A4, RR_ABI 79: THISTLE's
-          ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
+          ("lantern.x.x.prt", "raider", 1, None, 0, "jam"),  # lamp and spray;
           ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
                                                     # the jammer's lamps, the
                                                     # NOTES - the bot's U and V)
@@ -86,6 +86,10 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
                                                     # tracers in the shared
                                                     # four slots)
           ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
+# (RR_SIMVER 62, REGULUS-SPEC 26.10: the tier-0 enemy at 40% of its hull -
+#  ATLAS v fighter s11, corsair.fwl v raider s13 and corsair.arb v gunship
+#  s1 ended inside their 400 frames, and only the LAST fight may end: the
+#  WARDEN's against a talon, the others' seeds the first that live 400)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -
@@ -316,11 +320,22 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                 m.write(state << 4, S.pack(ref))
             if mode and mode[0] in ("jam", "mantle") and f == POKE_AT:  # (A4)
                 if mode[0] == "jam":    # (under the raider's FLEE LINE,
+                    ref.estat.hull_max = max(ref.estat.hull_max, (    # (RR_SIMVER
+                        S.ENEMY_SHIPS[en]["hull_max"]   # 62, 26.10: the hull the
+                        * S.TIER_SCALE_FORMULA[0][0]) >> 6)     # old formula gave
+                                                # it, or the jammed raider dies
+                                                # before frame 400 and the next
+                                                # fight meets SHL's result screen;
+                                                # seed 1, s2's raider dies even so)
                     ref.ehull = (ref.estat.hull_max     # hull_max >> flee_shift -
                                  >> ref.prof.flee_shift) - 1    # a quarter since
                                                 # RR_SIMVER 58 - so it flees and
                                                 # the bot's PORTCULLIS jams it: a
                                                 # third, the old line, flees no more)
+                    ref.epress = max(ref.epress, S.ait_row(ref).resolve)   # (RR_SIMVER
+                                                # 61, REGULUS-SPEC 26.3: and PRESSED
+                                                # past its tier's resolve - the
+                                                # flee line reads it)
                 else:
                     ref.pshield = 0
                 m.write(state << 4, S.pack(ref))

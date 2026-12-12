@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 165         ; the spine refuses a module built with another
+RR_ABI          equ 166         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -680,6 +680,11 @@ RR_ABI          equ 165         ; the spine refuses a module built with another
                                 ; (GALVER 4), the record's byte 15 (GENVER 10)
                                 ; and head byte 2 (STRANDING's facts),
                                 ; REGULUS.SAV v16
+                                ; 166: COMBAT BY TIER (REGULUS-SPEC 26.2-26.4,
+                                ; RR_SIMVER 62): STATE's sim block grows
+                                ; FS_epress, FS_ecommit, FS_ppark (FSIM_SIZE
+                                ; 387 -> 390, rrsim.inc, which SHL assembles
+                                ; too); FLT's fs_ait, the AI tier table
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

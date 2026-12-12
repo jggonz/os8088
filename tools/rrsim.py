@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 61          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 63          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -584,6 +584,20 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    facts byte (its head's byte 2, NAV's stamp;
                         #    rrship.strand_facts) - at an arrival and at
                         #    every retest (nv_watch)
+                        # 62: COMBAT BY TIER (REGULUS-SPEC 26.2-26.4, wave
+                        #    A1): the AI TIER TABLE (AIT, FLT's fs_ait) read
+                        #    by the spawn's etier; the block's epress,
+                        #    ecommit, ppark (387 -> 390); PRESSURE (damage
+                        #    in, a leak out) gates EVADE and the flee line,
+                        #    a COMMITMENT holds a state, TURN AND FIGHT out of
+                        #    BREAK and EVADE (one draw), the PARKED player's
+                        #    answers (BORESIGHT, STRAFE, STANDOFF), the
+                        #    tier's fire cone, missile chance and the
+                        #    bolt's LATERAL lead on the player's held turn
+                        # 63: THE TIER SCALE (REGULUS-SPEC 26.6, 26.10, wave
+                        #    A2): enemy_tier is TIER_SCALE's row (FLT's
+                        #    fs_tscale), tier 0 a row too; hull and shield
+                        #    40/50/62/110/130/300/340/240% by tier
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -923,7 +937,13 @@ def _mk_state(stat, spare):
              # was spawned with - the spawn's profile bits 5-6 (SPAWN_FIGHTS,
              # SPAWN_CIVIL) and the spawn record's faction's low four bits;
              # written at every spawn, never changed after
-             ('edisp', 'u8')]
+             ('edisp', 'u8'),
+             # RR_SIMVER 61 (REGULUS-SPEC 26.2-26.4, wave A1): the enemy's
+             # PRESSURE (damage taken, leaking: saturates 255), its
+             # COMMITMENT's countdown (decisions a chosen state is held
+             # before a hit may change it) and the count of decisions the
+             # player has been PARKED (to 255) - all three zeroed at a spawn
+             ('epress', 'u8'), ('ecommit', 'u8'), ('ppark', 'u8')]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -1387,18 +1407,39 @@ SPAWN_TSH = 5           # the spawn record's byte 3: faction | tier << 5
 SPAWN_FMASK = (1 << SPAWN_TSH) - 1
 
 
+# THE TIER SCALE (REGULUS-SPEC 26.6, wave A2): the tier rule as a TABLE, a
+# row a tier: hull_max's and shield_max's scale and a mount's damage scale,
+# each /64, and the armour added. Emitted as FLT's fs_tscale (fl_tier).
+# These first rows ARE the formula RR_SIMVER 23-61 computed - v + (v x
+# tier) >> 3 is v x (64 + 8 tier) >> 6, d + (d x tier) >> 4 is d x (64 +
+# 4 tier) >> 6, armour + 8 tier - byte for byte.
+# RR_SIMVER 62 (wave A2, the first rebalance, measured by `ttk`, 26.10): the
+# hull and shield percentages 40 50 62 | 110 130 | 300 340 240 - the early
+# cut buys the minute, the last columns before REGULUS the hardest fights
+# (tier 7 shared with the END fights' big hulls, so it is held lower); the
+# damage and armour rows are the formula's, unchanged.
+TS_FIELDS = ('hull', 'shield', 'dmg', 'armour')
+TIER_SCALE_FORMULA = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
+TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
+TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, 64 + 4 * t, 8 * t)
+              for t, p in enumerate(TS_HULL_PCT)]
+assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
+
+
 def enemy_tier(d, tier):
-    """An enemy preset (a dict set_stat takes) at danger tier `tier`:
-    hull_max and shield_max v + ((v x tier) >> 3), each mount's dmg d + ((d x
-    tier) >> 4) (at most 255), armour + 8 x tier (at most ARMOUR_MAX)."""
+    """An enemy preset (a dict set_stat takes) at danger tier `tier`, by
+    TIER_SCALE's row: hull_max and shield_max x its scale >> 6, each
+    mount's dmg x its scale >> 6 (at most 255), armour + its add (at most
+    ARMOUR_MAX). Tier 0 too: its row is a row like any other."""
     assert 0 <= tier <= TIER_MAX
+    hs, ss, ds, ad = TIER_SCALE[tier]
     d = dict(d)
     d['w'] = [dict(w) for w in d['w']]
-    for k in ('hull_max', 'shield_max'):
-        d[k] = d[k] + ((d[k] * tier) >> 3)
+    d['hull_max'] = (d['hull_max'] * hs) >> 6
+    d['shield_max'] = (d['shield_max'] * ss) >> 6
     for w in d['w']:
-        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * tier) >> 4))
-    d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + 8 * tier)
+        w['dmg'] = min(255, (w['dmg'] * ds) >> 6)
+    d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
     return d
 
 
@@ -1631,6 +1672,64 @@ PROFILES = [
 ]
 
 
+# THE AI TIER TABLE (RR_SIMVER 61, REGULUS-SPEC 26.2, wave A1): one record
+# per danger TIER (the spawn's, `etier`), read beside the PROFILE - the
+# profile is the SHAPE of a ship's flying (passes, standoff, jinks), the tier
+# record its RESOLVE and its craft. Emitted as FLT's fs_ait, 8 bytes a tier,
+# in AIT_FIELDS' order. HOST TABLE: the owner's knobs (26.6).
+#   resolve    the PRESSURE (26.3) it takes before a hit may send it to EVADE
+#              or the flee line may fire; 0 every hit counts (today)
+#   commit_t   decisions a chosen state is HELD before a hit may change it
+#   turnback   /256: in BREAK or EVADE, hit within hit_mem and under its
+#              resolve, the chance a decision TURNS IT BACK to ATTACK
+#   park_t     decisions the player must be PARKED before it answers; 0 never
+#   park_mode  the answer: PM_NONE, PM_BORESIGHT, PM_STRAFE, PM_STANDOFF (26.4)
+#   aim_sh     its fire cone's shift when smaller than the profile's fire_tol
+#   lead       0 a bolt leads on the player's speed; 1 also on its TURN
+#   msl_add    added to the profile's msl_ch: missiles more often
+AIT_FIELDS = ('resolve', 'commit_t', 'turnback', 'park_t', 'park_mode', 'aim_sh', 'lead',
+              'msl_add')
+PM_NONE, PM_BORESIGHT, PM_STRAFE, PM_STANDOFF = 0, 1, 2, 3
+AIT = [   # resolve commit turnback park_t mode aim_sh lead msl_add
+    (24, 4, 0, 0, PM_NONE, 2, 0, 0),
+    (32, 6, 16, 0, PM_NONE, 2, 0, 0),
+    (40, 8, 32, 36, PM_BORESIGHT, 2, 0, 0),
+    (56, 10, 64, 30, PM_BORESIGHT, 2, 0, 8),
+    (72, 12, 96, 24, PM_STRAFE, 2, 1, 8),
+    (96, 14, 128, 18, PM_STRAFE, 1, 1, 16),
+    (128, 16, 176, 12, PM_STRAFE, 1, 1, 24),
+    (160, 18, 224, 12, PM_STANDOFF, 1, 1, 32),
+]
+AIT_TODAY = (0, 0, 0, 0, PM_NONE, 255, 0, 0)    # RR_SIMVER 60's AI, as a row
+AIT_RULE = True         # (the red arm's switch: every tier flies AIT_TODAY)
+AIT_OFF = ()            # (red arms: tiers whose row reads as AIT_TODAY)
+PRESS_SH = 0            # a hit adds (points taken) >> this to epress
+PRESS_DECAY = 1         # ...and a decision whose cyc & PRESS_MASK is 0
+PRESS_MASK = 3          #    takes this off it (a leak of ~3 points a second)
+PARK_SH = 3             # PARKED: |pspeed| < speed_max >> this (an eighth)
+PARK_RULE = True        # (red arms: no park answer, every tier)
+TURN_RULE = True        # (...no turn and fight)
+LEAD_RULE = True        # (...no lateral lead)
+assert len(AIT) == TIER_MAX + 1 and all(len(r) == len(AIT_FIELDS) for r in AIT)
+assert all(0 <= v < 256 for r in AIT for v in r)
+
+
+class _Ait(object):
+    __slots__ = AIT_FIELDS
+
+    def __init__(self, row):
+        for k, v in zip(AIT_FIELDS, row):
+            setattr(self, k, v)
+
+
+def ait_row(st):
+    """The enemy's AIT record: its spawn tier's (etier), or AIT_TODAY with
+    the rule off (AIT_RULE) or its tier among the red arm's AIT_OFF."""
+    C(mem=2, alu=3)
+    t = st.etier & 7
+    return _Ait(AIT[t] if AIT_RULE and t not in AIT_OFF else AIT_TODAY)
+
+
 def set_stat(rec, d):
     for k, v in d.items():
         if k == 'w':
@@ -1681,6 +1780,8 @@ def player_class(player):
     one of SHIPS' three host presets."""
     if isinstance(player, str) and player in SHIPS:
         return None
+    if isinstance(player, dict):        # (A0, REGULUS-SPEC 26.5) a SHIP RECORD
+        return player['cls']
     f = player_fit(player)
     if f:
         player = f[0]
@@ -1701,6 +1802,9 @@ def player_stat(player):
         return SHIPS[player]
     assert LAYOUT == 22, 'a CLASS needs layout 22 (plant, armour, drive)'
     import rrship
+    if isinstance(player, dict):        # (A0, REGULUS-SPEC 26.5) a SHIP RECORD:
+        parts, upg, utils = rrship.ship_clean(player)   # its class, fit,
+        return rrship.derive_fields(k, parts, 0, upg, utils)    # upgrades, utilities
     f = player_fit(player)
     u = player_utils(player)
     return rrship.derive_fields(k, f[1], utils=u) if f else rrship.derive_fields(k, utils=u)
@@ -1720,6 +1824,8 @@ def player_utils(player):
     if k is None:
         return [0, 0]
     import rrship
+    if isinstance(player, dict):        # (A0) a ship record's, resolved
+        return rrship.util_ids(k, rrship.ship_clean(player)[2])
     u = list(rrship.CLASSES[k]['util'])
     labs = player.split('.')[3:] if isinstance(player, str) else []
     for n, lab in enumerate(labs):
@@ -1781,9 +1887,10 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         d = dict(d)                             # ENEMY_TIERS replace, before
         d['w'] = rrship.enemy_trecs(ship, tier)     # the tier rule
         C(mem=30, alu=20)
-    if tier and LAYOUT == 22:           # THE TIER RULE (RR_SIMVER 23, 19.9)
-        d = enemy_tier(d, tier)
-        C(mem=12, alu=16, mul=6)
+    d = enemy_tier(d, tier)             # THE TIER RULE (RR_SIMVER 23, 19.9;
+                                        # 62: a table, tier 0 a row too, in
+                                        # either layout)
+    C(mem=12, alu=16, mul=6)
     set_stat(st.estat, d)
     set_prof(st.prof, PROFILES[profile])
     es = st.estat
@@ -1811,8 +1918,9 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
         st.eutim = 0
         st.etier = tier & 7
+    st.epress = st.ecommit = st.ppark = 0   # (RR_SIMVER 61, 26.2)
     st.flags |= SF_ENEMY
-    C(mem=60, alu=40, mul=3)
+    C(mem=63, alu=40, mul=3)
 
 
 SPAWN_FMT = '<BBBBhhhB'          # (RR_SIMVER 24: 11 bytes, the pilot last)
@@ -2292,11 +2400,15 @@ def damage(st, who, dmg, pierce=0, split=0):
             return EV_P_SHIELD
         st.phull = max(0, st.phull - hull)
         return EV_P_HULL
-    st.eshield = shield
-    if hull is None:
-        return EV_E_SHIELD
-    st.ehull = max(0, st.ehull - hull)
-    return EV_E_HULL
+    took = st.eshield - shield          # (RR_SIMVER 61, 26.3) PRESSURE:
+    st.eshield = shield                 # the points it took, shield and
+    if hull is not None:                # hull, added (saturating)
+        hull = min(hull, st.ehull)
+        took += hull
+        st.ehull -= hull
+    st.epress = min(255, st.epress + (took >> PRESS_SH))
+    C(mem=3, alu=6)
+    return EV_E_SHIELD if hull is None else EV_E_HULL
 
 
 def beam_damage(w, r):
@@ -2583,7 +2695,7 @@ def locals_of(st, dx, dy, dz):
             mulhi(dx, Z[0]) + mulhi(dy, Z[1]) + mulhi(dz, Z[2]))
 
 
-def enemy_try_fire(st, T):
+def enemy_try_fire(st, T, inp=0):
     """T: the player in the enemy's frame. Mounts 0 then 1; at most one
     fires. -> (events, events2). A mount with rounds (its preset `ammo`)
     needs one left. A MISSILE (the alt mount) needs the lock (elock =
@@ -2596,6 +2708,10 @@ def enemy_try_fire(st, T):
     (RR_SIMVER 7: it fired only on a hit before, so it never missed)."""
     es, pr = st.estat, st.prof
     r = st.range
+    a = ait_row(st)                     # (RR_SIMVER 61, 26.2) the tier's
+    tol = min(pr.fire_tol, a.aim_sh)    # cone, missile chance, lead
+    mch = min(255, pr.msl_ch + a.msl_add)
+    C(alu=6, mem=3)
     for n in range(2):
         w = es.w[n]
         C(mem=4, alu=8)
@@ -2612,7 +2728,7 @@ def enemy_try_fire(st, T):
             continue
         if wk(w) == WK_MSL:
             C(mem=1, alu=2)
-            if st.elock < w.area or draw(st) >= pr.msl_ch:   # DRAW
+            if st.elock < w.area or draw(st) >= mch:     # DRAW
                 continue
             A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
                  s16(-(st.P[2] >> 8)))
@@ -2638,7 +2754,7 @@ def enemy_try_fire(st, T):
             C(alu=3)                    # place of the profile's cone
             if not in_arc(T[0], T[1], T[2], w.lead):
                 continue
-        elif not in_cone(T[0], T[1], T[2], pr.fire_tol):
+        elif not in_cone(T[0], T[1], T[2], tol):
             continue
         # (no free slot: spawn_bolt would fail after the aim, which changes
         # nothing, so the aim is not worked out - FLT's order)
@@ -2653,7 +2769,20 @@ def enemy_try_fire(st, T):
             # q = (speed << 14) DIV rlen(A); vel = (A * q) SAR 6
             lead = s16((st.pspeed * (r >> w.lead)) >> 8)   # hu
             C(mul=1, alu=6, shi=2, shb=w.lead + 8)
-            A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
+            lx = ly = 0
+            C(alu=3, mem=1)
+            if a.lead and LEAD_RULE and inp & 0x0F:
+                # (RR_SIMVER 61, 26.2) THE LATERAL LEAD: the player held a
+                # pitch or a yaw, so its path bends that way - by lead x
+                # (its turn over the flight) / 2: q = min(256, turn_rate x
+                # flight >> (turn_k + 2)), the lateral term (lead x q) >> 8
+                ps = st.pstat
+                q = min(256, (ps.turn_rate * (r >> w.lead)) >> (ps.turn_k + 2))
+                lat = (lead * q) >> 8
+                d = held_axes(inp)
+                lx, ly = lat * d[1], lat * d[0]
+                C(mul=2, alu=16, mem=4, shi=3, shb=ps.turn_k + 10)
+            A = (s16(lx - (st.P[0] >> 8)), s16(ly - (st.P[1] >> 8)),
                  s16(lead - (st.P[2] >> 8)))
             q = aimq(w.speed, rlen(*A))
             vel = [s16((A[c] * q) >> 6) for c in range(3)]
@@ -2723,8 +2852,24 @@ def decide(st):
     lx, ly, lz = st.T               # steer at the player
     nosed = pzi > 0 and max(iabs(pxi), iabs(pyi)) < (pzi >> 3)
     C(alu=10, shi=1, shb=3)
-    ai = st.ai
+    ai = ai0 = st.ai
     ev = 0
+    # (RR_SIMVER 61, REGULUS-SPEC 26.2-26.4) THE TIER'S RECORD and the
+    # decision's three counters: the commitment counts down, the pressure
+    # LEAKS (PRESS_DECAY a decision whose cyc & PRESS_MASK is 0), and the
+    # player's PARKED count runs while |pspeed| < speed_max >> PARK_SH
+    a = ait_row(st)
+    if st.ecommit:
+        st.ecommit -= 1
+    if not st.cyc & PRESS_MASK:
+        st.epress = max(0, st.epress - PRESS_DECAY)
+    if iabs(st.pspeed) < st.pstat.speed_max >> PARK_SH:
+        st.ppark = min(255, st.ppark + 1)
+    else:
+        st.ppark = 0
+    firm = st.epress >= a.resolve   # PRESSED past its resolve: it may give way
+    park = a.park_mode if (PARK_RULE and a.park_t and st.ppark >= a.park_t) else PM_NONE
+    C(mem=10, alu=22, shb=3)
     # (RR_SIMVER 31) THE JAMMER: inside PORTCULLIS's reach a runner cannot
     # spool; one not more than 9/8 of your top speed TURNS and fights (no
     # flee while held), a faster one runs for the edge, its countdown paused
@@ -2743,17 +2888,87 @@ def decide(st):
             ai, st.ai_timer = AI_FLEE, LEAVE_T
         C(alu=6, mem=4)
     if (ai != AI_FLEE and pr.flee_shift and not turns
-            and st.ehull < (es.hull_max >> pr.flee_shift)):
-        ai = AI_FLEE
+            and st.ehull < (es.hull_max >> pr.flee_shift) and firm):
+        ai = AI_FLEE                    # (61: and only PRESSED, 26.3)
         st.ai_timer = pr.jump_t
     if ai == AI_FLEE and turns:
         ai = AI_APPROACH
-    C(alu=12, mem=4)
+    C(alu=13, mem=4)
+    # (RR_SIMVER 61, 26.3) TURN AND FIGHT: breaking or evading, hit within
+    # hit_mem, under its resolve and its commitment run out, ONE DRAW under
+    # its tier's turnback turns it back to ATTACK - this decision
+    C(alu=4, mem=2)
+    if (ai in (AI_BREAK, AI_EVADE) and a.turnback and TURN_RULE
+            and st.hit_age < pr.hit_mem and not firm and not st.ecommit):
+        C(alu=6, mem=3)
+        if draw(st) < a.turnback:                         # DRAW
+            ai, st.ai_timer = AI_ATTACK, pr.attack_t
+    # (RR_SIMVER 61, 26.4) THE PARKED PLAYER answered: STRAFE flies a
+    # CIRCLE in place of APPROACH and ATTACK; BORESIGHT and STANDOFF an
+    # ATTACK in place of a CIRCLE (their APPROACH closes as ever and turns to
+    # ATTACK by its own rule). FLEE, HOLD, CIVIL, BREAK and EVADE as ever
+    C(alu=4)
+    if park and ai in (AI_APPROACH, AI_ATTACK, AI_CIRCLE):
+        if park == PM_STRAFE:
+            if ai != AI_CIRCLE:
+                st.side = 1 if lx >= 0 else -1
+            ai = AI_CIRCLE
+        elif ai == AI_CIRCLE:
+            ai, st.ai_timer = AI_ATTACK, pr.attack_t
+        C(alu=6, mem=2)
     # off the nose by more than 45 degrees: slow down to turn tighter
     wide = lz <= iabs(lx) + iabs(ly)
     slow = es.speed_max >> 2
     C(alu=6)
-    if ai == AI_APPROACH:
+    if park == PM_STANDOFF and ai == AI_ATTACK:
+        # STANDOFF (26.4): at it, holding at attack_r x 64 - a still target
+        # is the easiest lock and the easiest lead (msl_add, `lead`)
+        steer(st, lx, ly, lz)
+        h = pr.attack_r * 64
+        st.ewant = 0 if r <= h else slow
+        C(alu=8, mem=3, shi=1, shb=6)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+    elif park == PM_STRAFE and ai == AI_CIRCLE:
+        # STRAFE (26.4): a CIRCLE at hold_r whose steer is the player itself
+        # while the player is inside its fire cone, the offset outside it
+        cruise = es.speed_max - (es.speed_max >> pr.cruise_shift)
+        if r > pr.hold_r * 64:
+            steer(st, lx, ly, lz)
+            st.ewant = es.speed_max
+        else:
+            if in_cone(lx, ly, lz, min(pr.fire_tol, a.aim_sh)):
+                steer(st, lx, ly, lz)
+            else:
+                steer(st, s16(lx - st.side * (iabs(lz) >> 1)), ly, lz)
+            st.ewant = cruise
+        C(alu=14, mem=4, shi=1, shb=6)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+    elif park == PM_BORESIGHT and ai == AI_ATTACK:
+        # BORESIGHT (26.4): ATTACK at a quarter of top speed straight down
+        # the nose, BREAK only inside break_r x 4: nose to nose all the way in
+        steer(st, lx, ly, lz)
+        st.ewant = slow
+        C(alu=6, mem=2)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+        elif nosed and st.hit_age < pr.hit_mem and firm and not st.ecommit:
+            if draw(st) < pr.evade_ch:                    # DRAW
+                ai, st.ai_timer = AI_EVADE, pr.evade_t
+    elif ai == AI_APPROACH:
         steer(st, lx, ly, lz)
         st.ewant = slow if wide else es.speed_max
         C(alu=8)
@@ -2777,9 +2992,9 @@ def decide(st):
             st.tyaw = 1 if d & 1 else -1
             st.tpitch = 1 if d & 2 else -1
             st.ai_timer = pr.break_t + pr.extend_t
-        elif nosed and st.hit_age < pr.hit_mem:
-            if draw(st) < pr.evade_ch:                    # DRAW
-                ai, st.ai_timer = AI_EVADE, pr.evade_t
+        elif nosed and st.hit_age < pr.hit_mem and firm and not st.ecommit:
+            if draw(st) < pr.evade_ch:                    # DRAW (61: only
+                ai, st.ai_timer = AI_EVADE, pr.evade_t    # PRESSED, committed out)
     elif ai == AI_BREAK:
         # turn away (the held directions) while ai_timer > extend_t, then
         # fly straight out; over when the timer runs out or the range
@@ -2843,6 +3058,9 @@ def decide(st):
     if ai not in (AI_FLEE, AI_APPROACH, AI_HOLD, AI_CIVIL) and r > pr.recall_r * 64:
         ai = AI_APPROACH
     C(alu=6)
+    if ai != ai0:                       # (RR_SIMVER 61, 26.3) a change of
+        st.ecommit = a.commit_t         # state is COMMITTED to
+        C(alu=2, mem=2)
     st.ai = ai
     return ev
 
@@ -2973,7 +3191,7 @@ def tick(st, inp):
             st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
             C(mul=3, mem=6, alu=6)
             if not st.flags & 1 and st.ai in FIRING:
-                e1, e2 = enemy_try_fire(st, st.T)
+                e1, e2 = enemy_try_fire(st, st.T, inp)
                 ev |= e1
                 ev2 |= e2
 
@@ -5208,6 +5426,7 @@ def _runner(r, hull, ai=AI_FLEE, timer=0, flags=SF_ENEMY, disp=2):
     st.range = r
     st.ehull, st.ai, st.ai_timer = hull, ai, timer
     st.flags, st.edisp = flags, disp
+    st.epress = 255                     # (RR_SIMVER 61: PRESSED, 26.3)
     return st
 
 
@@ -5228,7 +5447,7 @@ def flee_selfcheck():
     if flees != [2] or pr['flee_shift'] != 2:
         bad.append('flee: the profiles that flee %r, the raider\'s flee_shift %d (want [2], 2: '
                    'a quarter)' % (flees, pr['flee_shift']))
-    hm = ENEMY_SHIPS['raider']['hull_max']
+    hm = _runner(9000, 1).estat.hull_max    # (62: the tier-0 row's hull)
     for hull, want in ((hm >> 1, False), ((hm >> 1) - 1, False), (hm >> 2, False),
                        ((hm >> 2) - 1, True), (1, True)):
         st = _runner(9000, hull, AI_APPROACH)     # (outside: its first decision counts)
@@ -5237,6 +5456,23 @@ def flee_selfcheck():
             bad.append('flee: the raider at hull %d of %d -> AI %s timer %d (want %s)'
                        % (hull, hm, AI_NAMES[st.ai], st.ai_timer, 'FLEE' if want else 'no FLEE'))
     low = (hm >> 2) - 1
+    # (RR_SIMVER 61, REGULUS-SPEC 26.3) the line reads the RESOLVE: under it
+    # (pressure 0) the raider stays, past it it flees; AIT_RULE off, today's
+    st = _runner(9000, 1, AI_APPROACH)
+    st.epress = 0
+    decide(st)
+    if st.ai == AI_FLEE:
+        bad.append('flee: the raider at hull 1, under its resolve, fled (26.3: it stays)')
+    global AIT_RULE
+    AIT_RULE = False
+    try:
+        st = _runner(9000, 1, AI_APPROACH)
+        st.epress = 0
+        decide(st)
+        if st.ai != AI_FLEE:
+            bad.append('flee: AIT_RULE off, the raider at hull 1 did not flee (RR_SIMVER 60\'s)')
+    finally:
+        AIT_RULE = True
 
     def chase(st, n, r=2000):
         for i in range(n):
@@ -5423,9 +5659,10 @@ def layout_selfcheck(n=1200):
                                                     want['armour'], want['hull_max'],
                                                     [w['dmg'] for w in want['w']]):
                 bad.append('the tier rule at tier %d' % tier)
-            if tier == 0 and t.estat.hull_max != ENEMY_SHIPS['gunship']['hull_max']:
-                bad.append('tier 0 is not the table')
-            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (487, 56):
+            if tier == 0 and t.estat.hull_max != (ENEMY_SHIPS['gunship']['hull_max']
+                                                  * TIER_SCALE[0][0]) >> 6:
+                bad.append('tier 0 is not TIER_SCALE\'s row 0')    # (62: a row too)
+            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (625, 56):
                 bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
         # THE PLAYER IS A CLASS (RR_SIMVER 23): CORSAIR is today's fighter
         # but its armour; WREN its own
@@ -5504,8 +5741,8 @@ def layout_selfcheck(n=1200):
             bad.append('the kill pod displaced a standing pod')
         # RED ARM: a fight with WEAPONS routing from tick 5 parts from the
         # same inputs at BALANCED (the routing reaches the tick)
-        f0 = new_state('fighter', 'gunship', 5)
-        fw, f = [], f0.copy()
+        f0 = new_state('fighter', 'gunship.t4', 5)     # (62: tier 0's gunship is
+        fw, f = [], f0.copy()                           # dead before it tells)
         for _ in range(1500):
             if f.result:
                 break
@@ -7007,6 +7244,20 @@ def emit(outdir):
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed), pre)
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr), flt)
+    # (REGULUS-SPEC 26.6, wave A2) THE TIER SCALE: fs_tscale, 4 bytes a tier
+    assert len(TS_FIELDS) == 4, 'fl_tier: a row is tier << 2'
+    flt('fs_tscale: db %s' % ', '.join(str(v) for r in TIER_SCALE for v in r))
+    # (RR_SIMVER 61, REGULUS-SPEC 26.2) THE AI TIER TABLE: fs_ait, a row a
+    # tier in AIT_FIELDS' order (FAIT_*), and the pressure's and the park's
+    # constants
+    for i, f in enumerate(AIT_FIELDS):
+        L.append('FAIT_%s equ %d' % (f, i))
+    L.append('FAIT_SIZE equ %d' % len(AIT_FIELDS))
+    assert len(AIT_FIELDS) == 8, 'fl_ait: a row is etier << 3'
+    flt('fs_ait: db %s' % ', '.join(str(v) for r in AIT for v in r))
+    for k in ('PM_NONE', 'PM_BORESIGHT', 'PM_STRAFE', 'PM_STANDOFF', 'PRESS_SH', 'PRESS_DECAY',
+              'PRESS_MASK', 'PARK_SH'):
+        L.append('F%s equ %d' % (k, globals()[k]))
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
@@ -7149,6 +7400,379 @@ def sweep(seeds, ticks, skill):
                 '/'.join('%d' % (100 * a // tt) for a in ai)))
 
 
+# ---------------------------------------------------------------------------
+# TIME TO KILL (REGULUS-SPEC 26.5, wave A0): the measure every combat balance
+# is read off. HOST ONLY - nothing here is emitted, nothing moves a guest
+# byte. `rrsim.py ttk` flies, for each BAND of the run, every class the
+# ladders fly there against the band's player FIT, under four POLICIES, and
+# prints the time to a result; `ttk --check` holds it to TTK_TARGET.
+# ---------------------------------------------------------------------------
+
+# THE BANDS: rrnav.LADDER_BANDS' cut (where the ladders' classes change), and
+# END - the REGULUS end missions' KILL steps (25.8) at the REGULUS node's tier
+TTK_BANDS = (('EARLY', (0, 1, 2)), ('MID', (3, 4)), ('LATE', (5, 6, 7)), ('END', (7,)))
+TTK_POLICIES = ('ENGAGE', 'PARK', 'JOUST', 'PASSIVE')
+TTK_CAP = 450 * 36              # ticks: a fight still going at ~445 s is a TIMEOUT
+TTK_SEEDS = 24                  # `ttk`'s default; `--check` flies TTK_CHECK_SEEDS
+TTK_CHECK_SEEDS = 6
+
+# HUMAN_K: a person's seconds over the bot's, on the same matchup and seed.
+# *** PROVISIONAL *** - 1.6 is 26.5's placeholder, set from the scratch
+# probe's tier-0 fights (the bot 47-107 s, the owner's report 105-210 s). It
+# is FITTED from the owner's F9 recordings when they arrive (the plan's open
+# question 4): `rrsim.py ttk --human DIR` replays every Skirmish .RRC in DIR,
+# flies the bot (ENGAGE) from each one's start state and seed, and prints
+# the median ratio - the value to write here. Every target below is in HUMAN
+# seconds, so the bot's are multiplied by this before they are compared.
+HUMAN_K = 1.6
+HUMAN_K_FITTED = False          # True once HUMAN_K is the recordings' fit
+
+# THE ACCEPTANCE TABLE (26.5), HUMAN seconds: the ENGAGE median's range, its
+# 90th percentile's ceiling, the passive player's time to die over the
+# ENGAGE median at least, and whether the exploit rule binds (PARK's median
+# >= ENGAGE's x EXPLOIT_K, or PARK's LOST share EXPLOIT_LOST points over
+# ENGAGE's; END also PARK's WON share no higher than ENGAGE's)
+TTK_TARGET = {
+    'EARLY': dict(med=(45, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
+    'MID': dict(med=(105, 210), p90=280, ttd=1.5, exploit=True, parkwin=False),
+    'LATE': dict(med=(180, 300), p90=380, ttd=1.2, exploit=True, parkwin=False),
+    'END': dict(med=(240, 360), p90=450, ttd=1.0, exploit=True, parkwin=True),
+}
+EXPLOIT_K = 1.25
+EXPLOIT_LOST = 20               # points
+
+
+def _ttk_rec(cls, gun=0, alt=0, gup=(), aup=(), sup=(), pup=()):
+    """A SHIP RECORD (rrship's dict: what new_state flies through
+    player_stat, rrship.derive_fields after ship_clean) for TTK_FITS."""
+    import rrship as R
+    k = R.CLASS_NAMES.index(cls)
+    up = lambda u: (list(u) + [0, 0])[:2]
+    return dict(cls=k, parts=[gun, alt, 0, 0, 0, 0],
+                upg=up(gup) + up(aup) + up(sup) + up(pup), util=[0, 0], name=cls)
+
+
+def ttk_fits():
+    """THE PLAYER'S FIT by band (26.5's TTK_FITS): EARLY a WREN and a CORSAIR
+    as NEW RUN fits them (stock); MID a tier-3 shop's weapon - VIGIL on the
+    gun, the CORSAIR STARLING on its alt (the WREN's light alt takes none) -
+    and grade-1 upgrades; LATE and END a tier-5 weapon, SCEPTRE, and grade 2."""
+    import rrship as R
+    u = R.up
+    out = {'EARLY': [_ttk_rec('WREN'), _ttk_rec('CORSAIR')]}
+    for band, g, gun in (('MID', 1, R.W_VIGIL), ('LATE', 2, R.W_SCEPTRE), ('END', 2, R.W_SCEPTRE)):
+        gup = (u(R.UP_RATE, g), u(R.UP_POWER, g))
+        sup = (u(R.UPS_CAPACITY, g),)
+        pup = (u(R.UPP_OUTPUT if g > 1 else R.UPP_STORE, g),)
+        out[band] = [
+            dict(_ttk_rec('WREN', gun, 0, gup, (), sup, pup), name='WREN.%s' % R.WEAPONS[gun]['label']),
+            dict(_ttk_rec('CORSAIR', gun, R.W_STARLING, gup, (u(R.UP_MAGAZINE, g), u(R.UP_SEEKER, g)),
+                          sup, pup),
+                 name='CORSAIR.%s.STL' % R.WEAPONS[gun]['label'])]
+    return out
+
+
+def ttk_classes(band):
+    """-> [(row, profile)] the band flies: every faction's ladder, its three
+    slots (profile = slot, as every encounter table authors it) and two
+    candidates; END the six end missions' fights (rrenc.PILOT_SETS: their
+    ship, its step's profile)."""
+    if band == 'END':
+        import rrenc
+        out = []
+        for sd in rrenc.PILOT_SETS:
+            for x in sd['msns'][0]['steps']:
+                if x.get('spawn'):
+                    out.append((x['ship'] & 0x7F, x.get('prof', 0)))
+        return sorted(set(out))
+    import rrnav
+    b = [n for n, _ in TTK_BANDS].index(band)
+    return sorted({(r & 0x7F, slot) for f in rrnav.LADDER.values()
+                   for slot, cand in enumerate(f[b]) for r in cand})
+
+
+def ttk_input(st, policy, bot):
+    """One tick's input word under a POLICY: ENGAGE the bot (pursue, half
+    speed inside 2,600 hu, fire in the cone); PARK the same aim and fire with
+    the throttle held to 0; JOUST full speed, passes; PASSIVE flies as ENGAGE
+    and never fires (the enemy's time to kill the player)."""
+    inp = bot(st)
+    if policy == 'PARK':
+        inp &= ~(IN_THR_UP | IN_THR_DN)
+        if st.pspeed > 0:
+            inp |= IN_THR_DN
+    elif policy == 'JOUST':
+        inp &= ~(IN_THR_UP | IN_THR_DN)
+        if st.pspeed < st.pstat.speed_max:
+            inp |= IN_THR_UP
+    elif policy == 'PASSIVE':
+        inp &= ~(IN_FIRE1 | IN_FIRE2)
+    return inp
+
+
+def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
+    """One fight: `fit` (a ship record) against row `row` flown by profile
+    `prof` at danger `tier`, spawned as a Skirmish's enemy is (draw 0, 2 km
+    ahead). -> (ticks, result, player points lost, AI state ticks)."""
+    st = _new_player(fit, seed)
+    d = draw(st)
+    pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
+    spawn_record(st, row, prof, pos, 0, tier)
+    take_spawn(st)
+    bot = Bot(1)
+    ai = [0] * len(AI_NAMES)
+    lost = 0
+    n = 0
+    while n < cap and not st.result:
+        if policy != 'PASSIVE':
+            for eid, data in bot_utils(st):
+                apply_event(st, eid, data)
+        inp = ttk_input(st, policy, bot)
+        if policy != 'PASSIVE' and bot_burn(st):
+            inp |= IN_BURN
+        s0 = st.pshield + st.phull
+        tick(st, inp)
+        lost += max(0, s0 - st.pshield - st.phull)
+        ai[st.ai] += 1
+        n += 1
+    return n, st.result, lost, ai
+
+
+def _ttk_job(a):
+    return a, ttk_fight(*a[1:])
+
+
+def _pct(v, q):
+    v = sorted(v)
+    if not v:
+        return 0.0
+    i = (len(v) - 1) * q
+    lo = int(i)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (i - lo)
+
+
+def ttk_run(seeds=TTK_SEEDS, bands=None, policies=TTK_POLICIES, jobs=None):
+    """Every fight of the table -> {(band, fit name, row, prof, policy):
+    [(ticks, result, lost, ai)]}. Seed s flies the band's tier s mod n."""
+    fits = ttk_fits()
+    work = []
+    for band, tiers in TTK_BANDS:
+        if bands and band not in bands:
+            continue
+        for fit in fits[band]:
+            for row, prof in ttk_classes(band):
+                for pol in policies:
+                    for s in range(1, seeds + 1):
+                        work.append((band, fit, row, prof, tiers[s % len(tiers)], s, pol))
+    if jobs is None:
+        jobs = min(4, os.cpu_count() or 1)
+    if jobs > 1:
+        import multiprocessing
+        with multiprocessing.Pool(jobs) as pool:
+            res = pool.map(_ttk_job, work, chunksize=4)
+    else:
+        res = [_ttk_job(a) for a in work]
+    out = {}
+    for (band, fit, row, prof, _tier, _s, pol), r in res:
+        out.setdefault((band, fit['name'], row, prof, pol), []).append(r)
+    return out
+
+
+def _ttk_key_band(out):
+    """The run's results regrouped by (band, policy) -> [(ticks, result, lost, ai)]."""
+    g = {}
+    for (b, _f, _r, _p, pol), v in out.items():
+        g.setdefault((b, pol), []).extend(v)
+    return g
+
+
+def ttk_summary(v):
+    """[(ticks, result, lost, ai)] -> dict: median, p10, p90 seconds (the
+    bot's), won/lost/escaped/timeout counts and shares, points lost, AI shares."""
+    secs = [t / 36.41 for t, *_ in v]
+    n = len(v)
+    cnt = [0] * len(RES_NAMES)
+    for _t, r, *_ in v:
+        cnt[r] += 1
+    ai = [0] * len(AI_NAMES)
+    for *_x, a in v:
+        for i, k in enumerate(a):
+            ai[i] += k
+    tot = max(1, sum(ai))
+    return dict(n=n, med=_pct(secs, 0.5), p10=_pct(secs, 0.1), p90=_pct(secs, 0.9),
+                won=cnt[RES_WON], lost=cnt[RES_LOST], esc=cnt[RES_E_ESCAPED],
+                tout=cnt[RES_NONE] + cnt[RES_P_ESCAPED],
+                wonp=100.0 * cnt[RES_WON] / max(1, n), lostp=100.0 * cnt[RES_LOST] / max(1, n),
+                dmg=sum(x[2] for x in v) / max(1, n),
+                ai=[100.0 * k / tot for k in ai])
+
+
+def ttk_verdict(out):
+    """-> {band: [failure, ...]} against TTK_TARGET, the bot's seconds x
+    HUMAN_K (26.5). A band with no failure maps to []."""
+    g = _ttk_key_band(out)
+    res = {}
+    for band, _t in TTK_BANDS:
+        if (band, 'ENGAGE') not in g:
+            continue
+        tg = TTK_TARGET[band]
+        e = ttk_summary(g[(band, 'ENGAGE')])
+        bad = []
+        med, p90 = e['med'] * HUMAN_K, e['p90'] * HUMAN_K
+        if not tg['med'][0] <= med <= tg['med'][1]:
+            bad.append('ENGAGE median %.0f s (human), not %d-%d' % (med, tg['med'][0], tg['med'][1]))
+        if p90 > tg['p90']:
+            bad.append('ENGAGE 90th %.0f s (human), over %d' % (p90, tg['p90']))
+        if (band, 'PASSIVE') in g:
+            ttd = ttk_summary(g[(band, 'PASSIVE')])['med']
+            if ttd < tg['ttd'] * e['med']:
+                bad.append('TTD %.0f s, under %.1fx the median TTK %.0f s (bot)' % (
+                    ttd, tg['ttd'], e['med']))
+        if tg['exploit'] and (band, 'PARK') in g:
+            bad += ttk_exploit(band, out)
+        res[band] = bad
+    return res
+
+
+def ttk_exploit(band, out):
+    """THE EXPLOIT RULE (26.5) for one band -> [failure]: parking may not be
+    the better way to fight: PARK's median EXPLOIT_K x ENGAGE's, or its LOST
+    share EXPLOIT_LOST points over ENGAGE's (or 100%), or its WON share that
+    much under it - a parked ship that dies fast has not beaten anything.
+    Judged on the band POOLED and on every class
+    (a matchup) alone - pooling would let a class that kills a parked ship
+    (the gunship's leading bolts) pay for one that never turns to face it."""
+    tg = TTK_TARGET[band]
+    bad = []
+    keys = sorted({(f, r, p) for (b, f, r, p, pol) in out if b == band})
+    groups = [('the band', [x for (b, f, r, p, pol), v in out.items()
+                            if b == band and pol == 'ENGAGE' for x in v],
+               [x for (b, f, r, p, pol), v in out.items()
+                if b == band and pol == 'PARK' for x in v])]
+    for f, r, p in keys:
+        groups.append(('%s v %s/%d' % (f, SHIP_NAMES[r], p), out.get((band, f, r, p, 'ENGAGE'), []),
+                       out.get((band, f, r, p, 'PARK'), [])))
+    for what, ev, pv in groups:
+        if not ev or not pv:
+            continue
+        e, k = ttk_summary(ev), ttk_summary(pv)
+        ok = (k['med'] >= e['med'] * EXPLOIT_K
+              or k['lostp'] >= min(100, e['lostp'] + EXPLOIT_LOST)
+              or k['wonp'] <= e['wonp'] - EXPLOIT_LOST)
+        if tg['parkwin'] and k['wonp'] > e['wonp']:
+            ok = False
+        if not ok:
+            bad.append('PARK beats ENGAGE (%s): %.0f s won %d%% lost %d%% against %.0f s won '
+                       '%d%% lost %d%%' % (what, k['med'], k['wonp'], k['lostp'], e['med'],
+                                           e['wonp'], e['lostp']))
+    return bad
+
+
+def ttk_print(out, seeds):
+    print('ttk: RR_SIMVER %d, %d seeds a cell, the bot\'s seconds (x HUMAN_K %.2f%s for '
+          'the human columns)' % (RR_SIMVER, seeds, HUMAN_K, '' if HUMAN_K_FITTED else
+                                  ' PROVISIONAL'))
+    print('%-5s %-14s %-12s %-7s %6s %6s %6s %6s  %3s %3s %3s %3s %6s  %s' % (
+        'band', 'player', 'enemy', 'policy', 'med', 'p10', 'p90', 'h-med', 'won', 'lst', 'esc',
+        'out', 'dmg', 'AI A/At/B/C/E/F %'))
+    for k in sorted(out, key=lambda k: ([b for b, _ in TTK_BANDS].index(k[0]), k[1], k[2],
+                                        k[3], TTK_POLICIES.index(k[4]))):
+        s = ttk_summary(out[k])
+        print('%-5s %-14s %-12s %-7s %6.1f %6.1f %6.1f %6.0f  %3d %3d %3d %3d %6.0f  %s' % (
+            k[0], k[1], '%s/%d' % (SHIP_NAMES[k[2]], k[3]), k[4], s['med'], s['p10'], s['p90'],
+            s['med'] * HUMAN_K, s['won'], s['lost'], s['esc'], s['tout'], s['dmg'],
+            '/'.join('%d' % a for a in s['ai'][:6])))
+    print()
+    ttk_table(out)
+
+
+def ttk_table(out):
+    """The band table: the pooled ENGAGE, PARK, JOUST and PASSIVE columns."""
+    g = _ttk_key_band(out)
+    print('%-5s %-8s %7s %7s %7s %7s  %4s %4s %4s  %s' % (
+        'band', 'policy', 'med', 'p90', 'h-med', 'h-p90', 'won%', 'lst%', 'n', 'target (human)'))
+    for band, _t in TTK_BANDS:
+        for pol in TTK_POLICIES:
+            if (band, pol) not in g:
+                continue
+            s = ttk_summary(g[(band, pol)])
+            tg = TTK_TARGET[band]
+            print('%-5s %-8s %7.1f %7.1f %7.0f %7.0f  %4.0f %4.0f %4d  %s' % (
+                band, pol, s['med'], s['p90'], s['med'] * HUMAN_K, s['p90'] * HUMAN_K,
+                s['wonp'], s['lostp'], s['n'],
+                'median %d-%d, 90th <= %d' % (tg['med'] + (tg['p90'],)) if pol == 'ENGAGE' else
+                'TTD >= %.1fx' % tg['ttd'] if pol == 'PASSIVE' else ''))
+
+
+def ttk_human(paths, seeds=None):
+    """THE HUMAN_K HOOK (26.5): each Skirmish .RRC (an F9 recording of a
+    person's fight) replayed - its fight's ticks to a result - and the bot
+    (ENGAGE) flown from the same start state and seed. -> [(name, human s,
+    bot s)]; HUMAN_K is the median of human / bot. A SYSTEM flight's file
+    (a system record) is skipped: record the calibration in SETUP's Skirmish."""
+    rows = []
+    for p in paths:
+        data = open(p, 'rb').read()
+        h = parse_rrc(data)
+        if h['sysrec']:
+            print('ttk --human: %s skipped (a SYSTEM flight: fly the calibration as a Skirmish)'
+                  % os.path.basename(p))
+            continue
+        seen = []
+        ok, msg, st = play(data, trace=lambda s, v: seen.append(s.result))
+        if not ok:
+            print('ttk --human: %s does not replay: %s' % (os.path.basename(p), msg))
+            continue
+        ht = next((i + 1 for i, r in enumerate(seen) if r), len(seen))
+        st = unpack_start(h['start'])
+        bot = Bot(1)
+        n = 0
+        while n < TTK_CAP and not st.result:
+            for eid, d in bot_utils(st):
+                apply_event(st, eid, d)
+            tick(st, bot(st) | (IN_BURN if bot_burn(st) else 0))
+            n += 1
+        rows.append((os.path.basename(p), ht / 36.41, n / 36.41))
+    return rows
+
+
+def ttk_main(a):
+    global HUMAN_K
+    if a.human:
+        import glob
+        paths = sorted(glob.glob(os.path.join(a.human, '*.rrc')))
+        rows = ttk_human(paths)
+        for nm, hs, bs in rows:
+            print('%-32s human %6.1f s  bot %6.1f s  ratio %.2f' % (nm, hs, bs, hs / max(bs, 0.1)))
+        if rows:
+            k = _pct([hs / max(bs, 0.1) for _n, hs, bs in rows], 0.5)
+            print('HUMAN_K fitted: %.2f over %d recordings (today %.2f%s)' % (
+                k, len(rows), HUMAN_K, '' if HUMAN_K_FITTED else ', PROVISIONAL'))
+        else:
+            print('ttk --human: no Skirmish recording in %s' % a.human)
+        return 0
+    if a.k is not None:
+        HUMAN_K = a.k
+    seeds = a.seeds or (TTK_CHECK_SEEDS if a.check else TTK_SEEDS)
+    pols = ('ENGAGE', 'PARK', 'PASSIVE') if a.check else TTK_POLICIES
+    out = ttk_run(seeds, a.band or None, pols, a.jobs)
+    if a.check:
+        ttk_table(out)
+    else:
+        ttk_print(out, seeds)
+    v = ttk_verdict(out)
+    bad = 0
+    for band, fails in v.items():
+        print('ttk: %-5s %s' % (band, 'MEETS the target' if not fails else 'FAILS'))
+        for f in fails[:8]:
+            print('       - ' + f)
+        if len(fails) > 8:
+            print('       (%d more)' % (len(fails) - 8))
+        bad += bool(fails)
+    return 1 if a.check and bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--selfcheck', action='store_true')
@@ -7186,6 +7810,15 @@ def main():
     d = sub.add_parser('drift')
     d.add_argument('--ticks', type=int, default=100000)
     sub.add_parser('extremes')
+    tk = sub.add_parser('ttk', help='time to kill by band, class and policy '
+                        '(REGULUS-SPEC 26.5)')
+    tk.add_argument('--seeds', type=int, default=0)
+    tk.add_argument('--band', action='append', choices=[b for b, _ in TTK_BANDS])
+    tk.add_argument('--check', action='store_true', help='hold it to TTK_TARGET (rc 1 if not)')
+    tk.add_argument('--jobs', type=int, default=None)
+    tk.add_argument('--k', type=float, default=None, help='HUMAN_K for this run')
+    tk.add_argument('--human', metavar='DIR', help='fit HUMAN_K from the .RRC '
+                    'recordings in DIR (F9)')
     a = ap.parse_args()
     if a.selfcheck:
         sys.exit(0 if selfcheck() else 1)
@@ -7240,6 +7873,8 @@ def main():
         drift(a.ticks)
     elif a.cmd == 'extremes':
         extremes()
+    elif a.cmd == 'ttk':
+        sys.exit(ttk_main(a))
     else:
         ap.print_help()
 

@@ -7820,6 +7820,110 @@ TABLE and CUTTER 9 going back. `t_regulus_msnmod` holds the guest's
 placement to the model. The emulator rows were left for the final pass.
 
 
+## Combat by tier, wave A0: a ruler before the rebalance (2026-12-11)
+
+**The story.** The owner, after flying a run: *the way to win is to stop
+dead and pelt the enemy with small damage - it keeps running and never
+turns to face you.* Fights ran 1:45 to 3:30 whatever the stage of the run;
+they should be about a minute early, about today's mid-game, and harder
+for the last systems and the end fights. REGULUS-SPEC 26 is the contract
+(waves A0-A3 of docs/plans/REGULUS-ECONOMY-PLAN.md); A0 builds nothing on
+the guest. It builds the ruler.
+
+**Decisions.** `rrsim.py ttk` flies the RUN's ships, not the three host
+presets the sweep had always used: `new_state` learned to take a SHIP
+RECORD (rrship's dict), so the measure flies exactly what a docked ship's
+PARTS tab derives. The bands are the ladders' own cut (tiers 0-2, 3-4,
+5-7) plus END, the six pilots' end-mission fights at tier 7, each band
+with its own player fit - stock early, a tier-3 shop's VIGIL and grade 1
+mid, the tier-5 SCEPTRE and grade 2 late. Four policies: ENGAGE (the bot),
+PARK (the bot with the throttle held at 0 - the owner's exploit), JOUST and
+PASSIVE (never firing: how long the enemy takes to kill you).
+
+**A discovery about the rule itself.** 26.5 judged the exploit on a band's
+pooled numbers. At MID the pooled numbers say parking LOSES (46% lost) -
+because the gunship's leading bolts kill a parked ship in seconds - while
+against nine other classes parking is as quick as fighting. Pooling let
+one class pay for the rest, so the rule is judged per class as well.
+
+**Measured** (24 seeds a cell, 13,632 fights, 7.6 minutes on four cores;
+REGULUS-SPEC 26.1.1 has the table): EARLY 158 human seconds against a
+45-75 target, MID 222 against 105-210, LATE 92 (SCEPTRE aims itself all
+round) against 180-300, END 249 against 240-360. Parking is never punished
+from MID on. The human seconds stand on `HUMAN_K` 1.6, a PROVISIONAL
+placeholder; the hook that fits it from the owner's F9 recordings
+(`ttk --human DIR`) is built and waits for them.
+
+**Tested**: `regulus-ttk` (host, 34 s): the record flies rrship's stat
+block, a fight is a function of its seed, the policies do what they say,
+and today's AI fails the exploit rule at MID, LATE and END - the red arm
+that proves the check can see what it is for.
+
+
+## Combat by tier, wave A1: a higher tier turns to fight (`RR_SIMVER` 61, `RR_ABI` 165, 2026-12-12)
+
+**The story.** *A higher tier turns to shoot you even while being shot.*
+A1 gives every danger tier a record beside the AI profile - its RESOLVE
+and its craft: how much punishment before it gives way, how long it holds
+a choice, how often it turns back into a fight, how long it lets you sit
+still and what it does about it.
+
+**The one decision the numbers made.** 26.3 proposed pressure as damage
+>> 2, leaking a point a decision. Worked through, that is twelve points a
+second of leak against a FLINT's two-point hits: pressure would never move,
+a tier-0 raider would never reach its flee line, and the owner's 17.8.4
+runner would be gone by accident. Pressure became plain points leaking
+about three a second, so a resolve reads as "damage taken lately" - which
+is what the owner's sentence means.
+
+**A property worth keeping.** Today's AI is one row of the table
+(`AIT_TODAY`). With the rule off, the reference flies RR_SIMVER 60's fights
+input for input, result for result; that is how the change was checked
+before a single number was tuned, and it is the check's red arm.
+
+**Measured** (12 seeds a cell): a parked player now LOSES 49% of early
+fights (9% before), all of them at MID (46%), 60% late (11%), 43% at END
+(4%) - against a SCEPTRE the late fights end too quickly for the answer to
+matter, which is A2's to fix with the tier scale. FLT grew 667 bytes and
+its slot one KB.
+
+**Tested**: `regulus-ait-exact` - FLT's tick equal to rrsim's on every
+tick of fourteen fights across all eight tiers, every rule seen happening
+and each of five table fields zeroed in the image parting a flight;
+`regulus-ttk`'s green arm; the recordings re-made (four re-seeded, because
+their old fights no longer landed the hit their red arms need).
+
+
+## Combat by tier, wave A2: the tier scale and a first balance (`RR_SIMVER` 62, 2026-12-12)
+
+**The story.** About a minute early, about today's mid-game, harder at the
+end. The tier rule - a formula since RR_SIMVER 23 - became a table, first
+holding the formula's own numbers (nothing replayed differently) and then
+the measured rows: enemies at 40-62% of their hull in the first three
+tiers, 110-130% mid, 300-340% in the last columns before REGULUS and 240%
+at tier 7, where the end fights' giant hulls already live.
+
+**Measured, against the targets** (human seconds at the provisional
+`HUMAN_K`): early fights 158 -> **60** (target 45-75); mid 222 -> **174**
+(105-210); late 92 -> **151** (180-300, a miss); the end 249 -> **325**
+(240-360). Parking now loses: 37% early, all of them mid, 81% late, and at
+the end the parked ship wins 14% where the fighting one wins 92%.
+
+**What the table cannot do, and why it was reported rather than forced.**
+One row a tier scales every class alike, and a band's long tail is its
+heavy hulls - a frigate is a five-minute fight where a lantern is one -
+so MID's and LATE's 90th percentiles stay over. Halving the gap would take
+the heavy hulls' own rows (measured: at 75% the tails come inside), which
+is a change to the ship table and the owner's to make. LATE's median is
+held down by the self-aiming SCEPTRE in the measuring fit and by runners
+that escape on a clock the hull does not set. And one runner (a MAGPIE)
+is never killed and never gets away. All four are in REGULUS-SPEC 26.10.
+
+**Tested**: `regulus-ttk` (the medians and tails that meet, a red arm with
+the old formula), `regulus-ait-exact` (FLT's `fs_tscale` and a red arm),
+the recordings re-made and three re-seeded.
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
