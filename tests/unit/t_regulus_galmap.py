@@ -225,6 +225,7 @@ def state(scr, g, blk, path, run=True):
                                                  SH.node_facts(rec(v), bytes(tbl), v, v == g["home"]))
     STAMP[0] = bytes(b[fa:fa + SH.FACTS_BYTES])
     scr.poke(RUN, b)
+    scr.poke(RUN + K["RRRN_LCOST"], G.lcost_bytes(g))   # (27.3.1) NAV's g_lcost's
     fl = K["RRSNF_SET"] | K["RRSNF_SYS"] | (K["RRSNF_RUN"] if run else 0)
     scr.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl])
     sy = G.generate(G.node_context(g, at))
