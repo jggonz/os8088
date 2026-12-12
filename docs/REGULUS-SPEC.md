@@ -4868,6 +4868,26 @@ byte scribbled, `r3_exit` run, the image byte for byte as assembled.
 Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
 31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
 
+#### 11.4.4 The format's constants are the build's (the size pass, 2026-12-12)
+
+A build draws ONE format (11.5), yet `r3_setgeom` still worked the format's
+facts out at every mode set into bss: `r3_sh`, `r3_bpp`, `r3_pm` out of the
+format row, the phase masks `r3_tlm`, `r3_tpix`, `r3_trm` by a `MUL` loop,
+and `r3_dsol` (each ink's dot colour as a solid byte) by copying the dot
+table through a `NEG` / `MUL`. Now `R3_SH` and `R3_PM` are immediates at
+every read (`mov cl, R3_SH`: two bytes and ~16 cycles less each, at the
+lines', markers' and boxes' set-ups), the phase masks are assembled into
+the image (`%rep`, 8 or 4 bytes each), and `tools/rrtables.py` emits
+`rr_dot_herc` / `rr_dot_cga` already solid (0 / FFh, c x 55h), so
+`r3_dsol` is the build's dot table itself (planar: `rr_ink_p16`) and the
+format row loses its dots word (`FR_SIZE` 6). Checked under unicorn on all
+four builds: `r3_setgeom` leaves every by-x table and its margins, the
+phase masks, the row table and `r3_dsol` byte for byte as before.
+
+Measured (`make regulus`): R3DH image 31,094 -> 30,976, bss 10,365 ->
+10,242 (-241); R3DC -132 / -85, R3DK -122 / -119, R3DP -85 / -132.
+No per-frame cost: every read that changed got shorter.
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from
