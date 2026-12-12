@@ -5283,6 +5283,33 @@ bytes; MEASURED, `make regulus`: the launch claim 432 -> 429 KB (441,360 ->
 and `RRP_OFF` by the same paragraphs. `t_regulus_budget` holds MODELS at
 39,232 bytes.
 
+### 11.6.5 THE PROPS KEPT PACKED (the size pass, 2026-12-12)
+
+The PROPS were MODELS' largest region, 21,432 bytes, and a blob is touched
+once a load (11.6: the guest slot, once an id and livery). **Each blob is
+now kept PACKED** - `rrmodel.pack_blob`, an `os88lz` LZB stream of the
+model's bytes - and `RRPD_LEN` is the stream's length; the directory, the
+class, radius, bump and the livery trailer are as they were. R3D's
+`r3_gload` UNPACKS a prop's blob into `r3_guest` through the spine's
+`rr_unlzb` (`RRSV_UNLZB`: DS = MODELS, ES:DI = the slot) where it copied
+it; the checks after (the 'RM' mark, the level offsets against the bytes
+unpacked) and the conversion are unchanged, and a built-in in a livery is
+still copied. `rrmodel.py` holds every blob, UNPACKED, to `RRP_GUEST`
+(`rrbudget` unpacks each to say the largest); `t_regulus_model` reads each
+through `os88lz`'s own decoder against the model.
+
+What it costs: R3D +59 bytes of image (every build); a load decodes its
+blob at LZB's ~200 cycles an output byte - **+100 to 150 thousand cycles
+once a prop load** on a 4.77MHz 8088 (PREDICTED from SPEC.md 20.13.5's
+rate, the largest blob 717 bytes; NOT measured), on the frame that already
+pays 60-75k for the load (11.6: one dropped frame at an arrival becomes
+about one and a half). No frame that draws a held prop changes.
+`REGULUS.O88` +2,800 bytes (section A packs the packed blobs less well).
+
+MEASURED, `make regulus`: the PROPS 21,432 -> **14,458** bytes, `RRP_ROOM`
+21,440 -> 14,464, MODELS 39,232 -> **32,256**; the launch claim 428 -> 421
+KB (437,376 -> 430,464 bytes; THE ADAPTER'S BLOCK +64 for R3D's bytes).
+
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
 The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,

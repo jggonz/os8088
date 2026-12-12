@@ -495,9 +495,10 @@ def held2_red(d, rrgen, name, src):
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
-MODELS_BYTES = (39232, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
+MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
-                "region its 3,840 bytes (5,632), the PROPS' room 21,440 (22,400)")
+                "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
+                "every blob kept PACKED, 11.6.5)")
 STORE_KB = (18,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "19 -> 18 KB at the size pass (19.11.5.1: THE TEXT the records' "
             "dictionary, 19,408 -> 18,176 bytes); "

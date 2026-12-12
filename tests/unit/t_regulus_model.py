@@ -297,8 +297,17 @@ def main():
                 if ln:                  # (P1: R3D's own - held once, there)
                     bad.append("%s: an empty row holds %d bytes (R3D's own "
                                "model held twice)" % (name, ln))
-            elif b[off:off + ln] != rrmodel.model_bytes(props[name]):
-                bad.append("%s: the blob is not the model's bytes" % name)
+            else:                       # (11.6.5: an LZB stream, unpacked by
+                import os88lz           # the reference decoder, not rrmodel's)
+                mb = rrmodel.model_bytes(props[name])
+                try:
+                    got = os88lz.decompress(b[off:off + ln], os88lz.LZB, len(mb))
+                except ValueError:
+                    got = None
+                if got != mb:
+                    bad.append("%s: the blob unpacked is not the model's bytes" % name)
+                elif len(mb) > K["RRP_GUEST"]:
+                    bad.append("%s: %d bytes unpacked, over the guest slot" % (name, len(mb)))
             want_c = rrmodel.prop_class(rrmodel.prop_path(name))
             if rrmodel.PROP_CLASSES[cl] != want_c or rad != props[name]["radius"]:
                 bad.append("%s: class %s radius %d, want %s %d"
@@ -330,8 +339,8 @@ def main():
         full, _ = rrmodel.props_part()
     finally:
         rrmodel.PROP_EMPTY = keep
-    eq(len(full) - len(part), len(rrmodel.model_bytes(props["pod"])), "P1: the "
-       "empty row saves exactly the pod's model bytes")
+    eq(len(full) - len(part), len(rrmodel.pack_blob(rrmodel.model_bytes(props["pod"]))),
+       "P1: the empty row saves exactly the pod's model bytes (packed, 11.6.5)")
     check(any("empty row holds" in x for x in read_props(full)[0]), "P1's red arm: "
           "the PROPS with the pod's blob in row 29 again is refused")
     try:

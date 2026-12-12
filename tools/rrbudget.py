@@ -1116,9 +1116,15 @@ def main():
     if pr is not None:
         cap = k["RRP_ROOM"]
         n = pr[k["RRP_COUNT"]] if len(pr) > 8 else 0
-        big = max((struct.unpack_from("<H", pr, k["RRP_DIR"] + k["RRPD_SIZE"]
-                                      * i + k["RRPD_LEN"])[0]
-                   for i in range(n)), default=0)
+        import rrmodel                  # (11.6.5: each blob PACKED - its
+        big = 0                         # unpacked bytes against the slot)
+        for i in range(n):
+            o_, l_ = struct.unpack_from("<HH", pr, k["RRP_DIR"] + k["RRPD_SIZE"] * i)
+            if l_:
+                try:
+                    big = max(big, len(rrmodel.unpack_blob(pr[o_:o_ + l_])))
+                except rrmodel.ModelError as e:
+                    bad.append("the PROPS: row %d: %s" % (i, e))
         print("rrbudget: the PROPS %d bytes (%d props, the largest %d of the "
               "guest slot's %d), into MODELS' %d at %d"
               % (len(pr), n, big, k["RRP_GUEST"], cap, k["RRP_OFF"]))

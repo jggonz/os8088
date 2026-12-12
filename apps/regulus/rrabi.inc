@@ -1362,8 +1362,9 @@ RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
 ; part past RRP_ROOM and VID an art stream past RR_ARTB_SIZE: the author
 ; grows the one that binds, by the paragraphs it needs, and MODELS with it
 RRP_OFF         equ 13056       ; (14848 until the size pass, 17408 until RR_ABI 120) MODELS: the part's first byte - rrtext.py's TOPIC_WIN + TOPIC_MAX
-RRP_ROOM        equ 21440       ; ...its bytes, in paragraphs (22400 until the
-                                ; size pass, RRP_KB 23 until RR_ABI 120: 21,432 used)
+RRP_ROOM        equ 14464       ; ...its bytes, in paragraphs: 14,458 used, every
+                                ; blob PACKED (11.6.5; 22400 until the size pass,
+                                ; RRP_KB 23 until RR_ABI 120)
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
 ; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
@@ -1400,7 +1401,7 @@ RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)
 RRP_DIR         equ 8           ; RRP_COUNT rows of RRPD_SIZE, by id:
 RRPD_OFF        equ 0           ;   dw the blob, from the part's first byte
-RRPD_LEN        equ 2           ;   dw its bytes (<= RRP_GUEST)
+RRPD_LEN        equ 2           ;   dw its PACKED bytes: an LZB stream of the model, <= RRP_GUEST unpacked (11.6.5)
 RRPD_CLASS      equ 4           ;   db RRPC_*
 RRPD_RADIUS     equ 5           ;   db its lattice radius
 RRPD_BUMP       equ 6           ;   dw the simulation's bump (rrsim.MODEL_BUMP,
