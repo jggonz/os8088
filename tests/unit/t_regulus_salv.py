@@ -15,7 +15,7 @@ hold says HOLD FULL and changes nothing; too fast (TOO FAST TO SALVAGE), in
 contact (ENEMY NEAR), outside the field's reach (TOO FAR TO SALVAGE), its
 animation running (no note), no salvage left or nothing on offer (NOTHING TO
 SALVAGE) change nothing (RR_SIMVER 46, 12.10.10.1: rrship.salv_pick; THE
-REACH, the field's drawn radius, swept at its edge); outside a run NO HOLD. Red arms: rl_csalv zeroed
+REACH, the field's drawn radius, swept at its edge); outside a run SILENCE (no note, 17.6.1). Red arms: rl_csalv zeroed
 (MAGPIE's bonus gone) and RL_GLNB's add skipped must part from the
 reference, and so must RL_WKBELT made the wreck's base and the reach
 without the pieces' drift (the rule before RR_SIMVER 46).
@@ -302,7 +302,7 @@ def sweep_skim(img, at, quick=False):
     rrship.skim_take: classes (quick: two), a sweep of system seeds and POIs
     and of the sub tank (empty, part, a unit short, full), pressed until the
     giant is DRY - each pass the run part, RRSL_SALV SALV_LOCAL | WORK_SKIM |
-    the units, no RRSL_PSTAT, FUEL RECOVERED; a full tank SUB TANK FULL and
+    the units, no RRSL_PSTAT, FUEL SKIMMED (17.6.1); a full tank SUB TANK FULL and
     nothing; DRY: NOTHING TO TAKE and nothing. The tank moves as FLT's tick
     would (rrsim.work's clamp). -> (bad, n)"""
     bad, n = [], 0
@@ -318,7 +318,7 @@ def sweep_skim(img, at, quick=False):
                         n += 1
                         if how == R.SK_TAKEN:
                             ok = (got == want and sv == S.SALV_LOCAL | S.WORK_SKIM | u and ps == 0
-                                  and note == N.RF_PFUEL)
+                                  and note == N.RF_SKIM)
                         else:
                             ok = got == run_ and sv == 0 and ps == 0 and \
                                 note == (N.RF_TFULL if how == R.SK_FULL else N.RF_NOSALV)
@@ -478,8 +478,8 @@ def main():
     if not parted:
         FAILS.append("red arm: the reach without the pieces' drift must part (%d found)" % hit)
     got, sv, ps, note = run(bytes(img), at, run_, field(12, 0, 0), 0, False, inrun=False)
-    if got != run_ or sv or ps or note != N.RF_NOHOLD:
-        FAILS.append("outside a run: want NO HOLD and nothing (note %d)" % note)
+    if got != run_ or sv or ps or note != 0:
+        FAILS.append("outside a run: want SILENCE and nothing (17.6.1; note %d)" % note)
     # a FULL hold: HOLD FULL, nothing changes - a field, a wreck, a belt
     full = a_run(0, fill=True)
     th = field(12, 0, 0)
@@ -559,6 +559,15 @@ def main():
             hit += 1
     if hit != 1 or not sweep_skim(bytes(red), at, True)[0]:
         FAILS.append("red arm: a giant that never runs dry must part (%d found)" % hit)
+    red = bytearray(img)    # RED ARM (17.6.1): the pass's note FUEL RECOVERED again
+    hit = 0
+    for ln in lst:
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<\d+>)?\s*mov ah, NVRF_SKIM", ln)
+        if m:
+            red[int(m.group(1), 16) + 1] = N.RF_PFUEL
+            hit += 1
+    if hit != 1 or not sweep_skim(bytes(red), at, True)[0]:
+        FAILS.append("red arm: a skim pass saying FUEL RECOVERED must part (%d found)" % hit)
     bl = skim_lines(bytes(img))
     if bl:
         FAILS.append("SCR's skim line differs from rrship.skim_line: %r" % bl[:3])

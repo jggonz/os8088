@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 172         ; the spine refuses a module built with another
+RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -723,6 +723,12 @@ RR_ABI          equ 172         ; the spine refuses a module built with another
                                 ; its home (8.2.1), NAV's state and peer rows
                                 ; for SCR, STN and SHL (17.21.2-3), SCR's row
                                 ; 4, RRP_GUEST 720
+                                ; 173: THE FOUR RETIRED NOTES (REGULUS-SPEC
+                                ; 17.6.1): RF/RRCUE 6 is FUEL SKIMMED (a skim
+                                ; pass, its own tone SFX_SKIM) where it was NO
+                                ; CREDITS YET; 8, 9 and 14 are free - G, I, H
+                                ; and R out of a run, and the panel's unbuilt
+                                ; PAY, say nothing
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2078,9 +2084,9 @@ RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
 RRCUE_THERE     equ 4           ;   ALREADY THERE, NAV OFFLINE, a choice not
-RRCUE_OFFLINE   equ 5           ;   built yet, NO REPLY
-RRCUE_NOCRED    equ 6
-RRCUE_NOREPLY   equ 7
+RRCUE_OFFLINE   equ 5           ;   FUEL SKIMMED (RR_ABI 173, 17.6.1: NO
+RRCUE_SKIM      equ 6           ;   CREDITS YET's number until then, retired
+RRCUE_NOREPLY   equ 7           ;   silent), NO REPLY
 RRCUE_N         equ 7           ; ...the last
 RRP_NOW         equ 80h         ; RRSV_PAGE's AL bit 7: OSAPI_FSX_PAGE's FSXP_NOW
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode

@@ -4,17 +4,17 @@
 ;
 ; I in SYSTEM: in a run and out of contact, mode HOLD - STN's inventory in the
 ; view (slot M4, from the cache: a KEEP module the door holds). In contact the
-; message line says NOT IN CONTACT, outside a run NO HOLD (NAV's refusals,
-; rrnav.py RF_*). The console form is put down first, as M does.
+; message line says NOT IN CONTACT (NAV's refusal, rrnav.py RF_*); outside a
+; run NOTHING - no note, no tone (17.6.1: the owner retired NO HOLD). The
+; console form is put down first, as M does.
 ; =============================================================================
 nv_kinv:
     mov es, [rr_ctx + RRC_STATE]
     mov al, NVRF_CONTACT
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jnz nv_refuse2
-    call nv_grun                ; (a run: RRSNF_RUN and the block's 'RN')
-    mov al, NVRF_NOHOLD
-    jc nv_refuse2
+    call nv_grun                ; (a run: RRSNF_RUN and the block's 'RN';
+    jc nv_khelp.x               ; none: silence, 17.6.1)
     call nv_cclose
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
@@ -25,7 +25,8 @@ nv_kinv:
 ; pages in the view, in mode HOLD (STATE's RRST_PGREQ 1: no inventory
 ; drawn), back to the flight when done. In a run and out of contact; in
 ; contact NOT IN CONTACT, unless debug mode (RRO_DEBUG: H anywhere); outside
-; a run HELP IN A RUN ONLY
+; a run NOTHING (17.6.1: a Skirmish's STN would be a door, the cockpit lost
+; under it - and HELP IN A RUN ONLY is retired)
 nv_khelp:
     mov es, [rr_ctx + RRC_STATE]
     mov al, NVRF_CONTACT
@@ -37,9 +38,8 @@ nv_khelp:
     pop es
     je nv_refuse2
 .ok:
-    call nv_grun                ; (a run: a Skirmish's STN would be a door,
-    mov al, NVRF_NOHELP         ; the cockpit lost under it - HELP IN A RUN
-    jc nv_refuse2               ; ONLY)
+    call nv_grun                ; (a run: else silence, 17.6.1)
+    jc .x
     mov es, [rr_ctx + RRC_STATE]
     mov byte [es:RRST_PGREQ], 1 ; (STATE: the ask outlives a door - a
     call nv_cclose              ; Skirmish's first H loads STN - the link
@@ -47,3 +47,5 @@ nv_khelp:
     mov byte [es:RRSL + RRSL_HOLD], 1
     mov al, RRMO_HOLD
     jmp nv_mreq
+.x:
+    ret
