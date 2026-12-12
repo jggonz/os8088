@@ -1400,7 +1400,7 @@ RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
 %endif
-RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
+RRP_GUEST       equ 720         ; a blob's bytes at most (R3D's guest slot; 1024 until the size pass: the largest prop 717 unpacked, the largest built-in model 636 - rrmodel.py PROP_GUEST)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
 RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)

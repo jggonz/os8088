@@ -12,7 +12,9 @@
 ; ours (a module without rrintel.inc). MS_RAM alone: THE RUN'S RAM read
 ; (ms_ram, ms_load) and nothing that advances the log (SCR's page).
 ; MS_NOEND: no ms_end, no ms_sfree (SCR, which only abandons: NAV's, through
-; rrnavx.inc's nvx_mend, 17.21.1 - RR_ABI 152).
+; rrnavx.inc's nvx_mend, 17.21.1 - RR_ABI 152). MS_ENDNAV: no ms_end,
+; ms_sfree or ms_sfind (STN, which far-calls NAV's through rrnavx.inc's peer
+; rows - NAV LOADED in the hold's row, the one STN runs in).
 ; =============================================================================
 
 %include "rrmsngen.inc"         ; (rrmsn.py --emit: the constants, the rivals)
@@ -113,6 +115,7 @@ ms_nfac:
 ; FLT re-derives the load), DONE counted, FAILED and LAPSED said on NAV's
 ; line (the link's RRSL_LOSS, as a breach's loss is). Keeps all
 %ifndef MS_NOEND
+%ifndef MS_ENDNAV
 ms_end:
     push ax
     push bx
@@ -217,6 +220,7 @@ ms_sfree:
     pop cx
     pop ax
     ret
+%endif
 %endif
 
 %ifdef MS_ADV
@@ -745,6 +749,7 @@ ms_lanes:
 .r0:
     ret
 
+%ifndef MS_ENDNAV                ; (STN: NAV's, through its peer row)
 ; ms_sfind - -> CF=0 DI the run-time site table's first FREE record (22.4:
 ; its kind 0), SI its index; CF=1 the table is full. Keeps all else
 ms_sfind:
@@ -760,6 +765,7 @@ ms_sfind:
     stc
 .y:
     ret
+%endif
 
 ; ms_snew - (24.4.5) A MISSION SITE for the step being put: AH = its node, CH
 ; its number, [ms_slot], [ms_gfac] the giver's holder, [ms_stp] the step ->
@@ -1150,8 +1156,10 @@ ms_adv:
 %endif
 
 %ifndef MS_NOEND
+%ifndef MS_ENDNAV
 ms_s_fail:  db 'MISSION FAILED', 0
 ms_s_lapse: db 'MISSION LAPSED', 0
+%endif
 %endif
 %ifdef MS_RAM
 ms_rs:      dw 0                ; THE RUN'S RAM's segment

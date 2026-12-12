@@ -6168,12 +6168,17 @@ def emit_dtab(outdir):
           'RD_TAREA equ %d' % UTILITIES[U_SQUIRE]['terms']['area']]
     ut = bytes(UTILITIES[u]['tick'] if u else 0 for u in range(U_N))
     cu = bytes(b for c in CLASSES for b in c['util'])
+    # (size pass) RD_REPONLY - SHL's rd_reprieve - reads rd_cutil alone: the
+    # rest fenced off
+    L.append('rd_cutil: db %s' % ', '.join(str(x) for x in cu))
+    L.append('%ifndef RD_REPONLY')
     for lab, b in (('rd_cls', cl), ('rd_part', pt), ('rd_imass', im), ('rd_wmass', wm), ('rd_pmass', pm),
-                   ('rd_utick', ut), ('rd_cutil', cu)):
+                   ('rd_utick', ut)):
         L.append('%s: db %s' % (lab, ', '.join(str(x) for x in b)))
     L.append('%ifndef RD_UPFIT')
     L.append('%define RD_UPFIT rd_upfit')
     L.append('rd_upfit: dw %s' % ', '.join(str(struct.unpack_from('<H', uf, 2 * i)[0]) for i in range(W_N)))
+    L.append('%endif')
     L.append('%endif')
     txt = '\n'.join(L) + '\n'
     out = os.path.join(outdir, 'rrdtab.inc')

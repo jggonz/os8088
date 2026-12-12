@@ -47,11 +47,39 @@ NVX_ROW     equ 11
 ;   NAV   row:        call sf_settled / retf
 %define NVX_SLIST sf_settled, sr_find, sr_make
 NVX_SROW    equ 4
+; (size pass, cross-module) THE PEER ROWS, after the state rows: rows for a
+; module other than SCR, which has no thunk table for them - SHL and STN
+; build each far pointer at the call (NVX_PEER: the offsets alone, below).
+; In this order, at NVX_OP + n:
+;   +0  nvx_sname  state row (call / retf): SHL's SETUP name, 18.26.5
+;   +4  in_hash    state row: rrhops.inc's, ES = STATE (STN's)
+;   +8  ms_end     a MODULE row, 10 bytes: push ds / mov ds, [NVX_CTX +
+;                  RRC_LNAV + 4] / call ms_end / pop ds / retf - NAV's
+;                  ms_end on NAV's own DS (its strings, its context block's
+;                  SCENE), ES = STATE: STN's endings (STN runs only in the
+;                  HOLD's row, where NAV is LOADED - rule 2)
+%macro NVX_COUNT 1-*
+ %assign nvx_c %0
+%endmacro
+NVX_COUNT NVX_LIST
+NVX_NL      equ nvx_c           ; the jump table's rows
+NVX_COUNT NVX_SLIST
+NVX_NSL     equ nvx_c           ; the state rows
+NVX_OP      equ NVX_NL * NVX_ROW + NVX_NSL * NVX_SROW
+NVX_OSFIND  equ NVX_NL * NVX_ROW + 1 * NVX_SROW     ; (NVX_SLIST's order)
+NVX_OSMAKE  equ NVX_NL * NVX_ROW + 2 * NVX_SROW
+NVX_OSNAME  equ NVX_OP
+NVX_OHASH   equ NVX_OP + 4
+NVX_OMEND   equ NVX_OP + 8
+NVX_OSFREE  equ NVX_OP + 18
+NVX_OSFIND2 equ NVX_OP + 22
 
+%ifndef NVX_NOCTX               ; (SHL: six verbs - its one row, a state row, reads no link)
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
     times NVX_CTX - (rr_ctx - $$) db 0 ; SCR alike - NAV's rows read the caller's
                                 ; link there: either TIMES is negative, and
                                 ; the build fails, if not)
+%endif
 
 %ifdef NVX_NAV
 ; NAV: verb 6's word. ES = the caller on entry, NAV's own in the routine
@@ -85,12 +113,67 @@ NVX_NS      equ ($ - nvx_jts) / NVX_SROW
  %error "rrnavx: a state row is not NVX_SROW bytes"
 %endif
 
+nvx_jtp:                        ; THE PEER ROWS (NVX_OP)
+    call nvx_sname
+    retf
+    call in_hash
+    retf
+    push ds
+    mov ds, [NVX_CTX + RRC_LNAV + 4]
+    call ms_end
+    pop ds
+    retf
+    call ms_sfree
+    retf
+    call ms_sfind
+    retf
+%if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 26
+ %error "rrnavx: the peer rows are not where NVX_OP says"
+%endif
+
+; nvx_sname - the peer row +0 (SHL's SETUP, REGULUS-SPEC 18.26.5): AX = the
+; seed, DX = STATE, ES = NAV, DS:DI -> the caller's 8 cells: the generated
+; system's NAME there, blank-padded - rg_name on seed ^ RG_NAME_XOR, longest
+; 7, nothing taken (one zero name), as the generator's standalone star. Image
+; only (NAV not loaded at SETUP): the work area is STATE's NP scratch (NAV's
+; derived scratch, rebuilt after any load). -> ES = DS = the caller. Clobbers
+; AX BX CX DX SI DI
+nvx_sname:
+    push di
+    push ds
+    mov ds, dx
+    xor ax, RG_NAME_XOR
+    mov [RG_SEED], ax
+    mov byte [RG_ML], 7
+    xor bx, bx
+    mov [RG_NAMES], bx          ; (the one name compared: none - and
+    mov word [RG_TKB], RG_NAMES ; rg_keep's slot)
+    mov byte [RG_TKN], 1
+    call rg_name
+    mov si, RG_NM
+    pop es
+    pop di
+    mov cx, 8
+.c:
+    lodsb
+    or al, al
+    jnz .s
+    mov al, ' '
+.s:
+    stosb
+    loop .c
+    push es
+    pop ds
+    ret
+
 ; nvx_mend - the tenth row's (RR_ABI 152): AL = a slot, AH = MSX_CANCEL or
 ; MSX_ABANDON, DS = the caller -> ms_end on STATE (the row puts ES back)
 nvx_mend:
     mov es, [rr_ctx + RRC_STATE]
     jmp ms_end
 
+%elifdef NVX_PEER
+; SHL, STN: the offsets above, nothing emitted
 %else
 ; SCR: the thunks, under the routines' names - so no call site changed
 %macro NVX_THUNKS 1-*

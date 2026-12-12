@@ -8679,7 +8679,10 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %include "rrstnpg.inc"
 %define SI_WORDS
 %include "rrsitet.inc"
+%define IN_NOSENT               ; (in_sent: SCR's, its row 4 - st_nvx)
+%define RRHOPS_NOHASH           ; (in_hash: NAV's, through its peer row - st_nvx)
 %include "rrintel.inc"
+%define MS_ENDNAV               ; (ms_end: NAV's, through its peer row - st_nvx)
 %define MS_PLACE                ; (24: the missions - placement, the log, a
 %define MS_NAME                 ; DOCK step's kind, ms_load; 24.9: the board's
 %define MS_RAM                  ; names)
@@ -8716,6 +8719,56 @@ stx_jt:
     call rd_derive
     pop ds
     retf
+
+; NAV'S ROWS FOR STN (size pass; rrnavx.inc): sr_find and sr_make (its state
+; rows), in_hash, ms_end, ms_sfree and ms_sfind (its peer rows) are NAV's,
+; far-called - NAV is
+; RESIDENT whenever STN runs and LOADED in the one row that runs STN, the
+; hold (rule 2: ms_end runs on NAV's DS, its strings and its context
+; block's SCENE). DS = ours, ES = STATE; each keeps and gives back what
+; NAV's routine does (the far pointer is made afresh at each call: no bind)
+%define NVX_PEER
+%include "rrnavx.inc"
+sr_find:
+    push ax
+    mov ax, NVX_OSFIND
+    jmp short st_nvx
+sr_make:
+    push ax
+    mov ax, NVX_OSMAKE
+    jmp short st_nvx
+in_hash:
+    push ax
+    mov ax, NVX_OHASH
+    jmp short st_nvx
+ms_sfree:
+    push ax
+    mov ax, NVX_OSFREE
+    jmp short st_nvx
+ms_sfind:
+    push ax
+    mov ax, NVX_OSFIND2
+    jmp short st_nvx
+in_sent:                        ; (rrintel.inc's: SCR's, its row 4 - SCR
+    push ax                     ; loaded in the hold too; a STATE row)
+    mov ax, 4 * STN_NTRROW
+    add ax, [rr_ctx + RRC_LSCR]
+    mov [st_nvfp], ax
+    mov ax, [rr_ctx + RRC_LSCR + 2]
+    jmp short st_nvx2
+ms_end:
+    push ax
+    mov ax, NVX_OMEND
+st_nvx:
+    add ax, [rr_ctx + RRC_LNAV]
+    mov [st_nvfp], ax
+    mov ax, [rr_ctx + RRC_LNAV + 2]
+st_nvx2:
+    mov [st_nvfp + 2], ax
+    pop ax
+    call far [st_nvfp]
+    ret
+
 st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
                                 ; dots, CGA's checker, mode 0Dh's flat navy
 st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)

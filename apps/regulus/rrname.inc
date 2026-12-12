@@ -1,18 +1,16 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrname.inc - THE NAME MAKER (REGULUS-SPEC 18.6,
-; 18.26.5): rrgal.make_name, byte for byte. SHARED SOURCE, %included by
-; NAV's generator (rrgen.inc) and by SHL (rrshl.asm), whose SETUP names the
-; generated system as the galaxy names a node - so the row shows the name
-; the flight will have, without generating the system.
+; 18.26.5): rrgal.make_name, byte for byte. %included by NAV's generator
+; (rrgen.inc) alone since the size pass: SHL's SETUP, which names the
+; generated system as the galaxy names a node, far-calls NAV's copy through
+; the peer row nvx_sname (rrnavx.inc) - every SETUP seed is named within
+; RG_NAME_TRIES (t_regulus_gal), so the fallback is never reached there.
 ;
 ; The includer provides: rg_draw (AX = the next draw 0..255 of the stream
 ; at RG_SEED; clobbers DX), rg_chance (CL = odds -> CF=1 under them),
 ; rg_taken (CF=1 when RG_NM's 8 bytes are a name already made; keeps BX),
 ; rg_keep (BL = an index: RG_NM is its name; keeps BX), and the cells
 ; RG_NM (16 bytes), RG_SEED (dw), RG_ML, RG_LEN, RG_K, RG_MIDF (db) in DS.
-; RG_SETUP defined (SHL's SETUP row): the one name made - nothing taken,
-; nothing kept (no rg_taken, no rg_keep), and no 'X' fallback and no RG_K,
-; its names proved never to need one (t_regulus_gal, every seed).
 ; The tables (build/rrgen/rrnamet.inc, rrgal.py --emit) are read through
 ; ES. Every routine keeps BX unless it says otherwise.
 ; =============================================================================
@@ -59,9 +57,7 @@ rg_dsyl:
 ; the index's name. Keeps BX
 rg_name:
     push bx
-%ifndef RG_SETUP
     mov byte [RG_K], RG_NAME_TRIES
-%endif
 .try:
     call rg_nclr
     mov cl, RG_NAME_MID
@@ -85,10 +81,8 @@ rg_name:
     mov [RG_LEN], al
     cmp al, [RG_ML]             ; too long
     ja .no
-%ifndef RG_SETUP
     call rg_taken               ; taken
     jc .no
-%endif
     xor bx, bx                  ; a BLOCK word anywhere
 .b:
     mov al, [RG_NM + bx]
@@ -140,15 +134,8 @@ rg_name:
     inc si
     loop .d
     pop bx
-%ifdef RG_SETUP
-    ret
-%else
     jmp rg_keep
-%endif
 .no:
-%ifdef RG_SETUP                 ; (SHL: SETUP's names never fall back -
-    jmp .try                    ; t_regulus_gal makes all 65,536 seeds'
-%else                           ; within RG_NAME_TRIES; no RG_K)
     dec byte [RG_K]
     jz .xx
     jmp .try
@@ -174,5 +161,4 @@ rg_name:
     loop .h
     pop bx
     jmp rg_keep
-%endif
 

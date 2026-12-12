@@ -94,9 +94,11 @@ def least():
     return T.least()
 
 
-def mod(name, patch=None):
-    """a module in unicorn, RRSV_RUNRAM answering THE RUN'S RAM at RAMSEG:16"""
-    m = I.Mod(name, patch)
+def mod(name, patch=None, navpatch=None):
+    """a module in unicorn, RRSV_RUNRAM answering THE RUN'S RAM at RAMSEG:16
+    (navpatch: a red arm in the NAV laid beside STN, whose ms_end, ms_sfree
+    and ms_sfind STN far-calls since the size pass)"""
+    m = I.Mod(name, patch, navpatch)
 
     def hook(uc, addr, size, ud):
         if uc.reg_read(UC_X86_REG_AX) >> 8 == K["RRSV_RUNRAM"]:
@@ -1131,15 +1133,18 @@ def main():
     rb = chains(red, seeds[:2], random.Random(241))[0]
     check(bool(rb), "RED ARM: ms_snew's salt doctored, the site table differs",
           "the MISSION SITE's seed is not tested - the row cannot fail")
-    j = img.index(bytes([0x26, 0x80, 0x0C, 0x80]), L["ms_sfree"])        # or byte [es:si], SIF_SPENT
-    red = mod("rrstn", patch=[("ms_sfree", j + 3 - L["ms_sfree"], bytes([0]))])
+    # (ms_sfree is NAV's since the size pass: STN far-calls it, rrnavx.inc)
+    NL = I.labels(os88build.at("build/rrnav.lst"))
+    nimg = open(os88build.at("build/rrnav.bin"), "rb").read()
+    j = nimg.index(bytes([0x26, 0x80, 0x0C, 0x80]), NL["ms_sfree"])      # or byte [es:si], SIF_SPENT
+    red = mod("rrstn", navpatch=[("ms_sfree", j + 3 - NL["ms_sfree"], bytes([0]))])
     rb = chains(red, seeds[:2], random.Random(242), spend=True)[0]
     check(bool(rb), "RED ARM: ms_sfree spends nothing, HERE's record differs",
           "the release's spend is not tested - the row cannot fail")
-    j = img.index(bytes([0x26, 0xC6, 0x85]), j) + 5     # mov byte [es:MS_RT + 1 + di], (HELD)
+    j = nimg.index(bytes([0x26, 0xC6, 0x85]), j) + 5    # mov byte [es:MS_RT + 1 + di], (HELD)
     S_ = M.rrsite()
-    check(img[j] == S_.K_MSN | S_.ST_SPENT << 6, "ms_sfree's HELD write found")
-    red = mod("rrstn", patch=[("ms_sfree", j - L["ms_sfree"], bytes([0]))])
+    check(nimg[j] == S_.K_MSN | S_.ST_SPENT << 6, "ms_sfree's HELD write found")
+    red = mod("rrstn", navpatch=[("ms_sfree", j - NL["ms_sfree"], bytes([0]))])
     rb = chains(red, seeds[:2], random.Random(242), spend=True)[0]
     check(bool(rb), "RED ARM: ms_sfree frees a site HERE still holds (the owner's '+NPW[???'), "
           "the site table differs", "24.4.5")
