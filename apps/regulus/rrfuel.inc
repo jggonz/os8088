@@ -60,7 +60,8 @@ fu_sold:
 ; fu_stock - BX = a station's POI, SI -> its record, DL bit 0 the system's
 ; FIRST station, bit 1 the run's HOME node: AL = its JUMP FUEL STOCK in
 ; UNITS, 0 none (rrship.station_jamt, REGULUS-SPEC 27.5) - the home's first
-; station NV_JHOME; off a FUEL NODE (the record's byte 15 0, GENVER 10)
+; station, where NEW RUN docks, NONE and the home's others NV_JHOME (27.6.1,
+; the owner's amendment of 2026-12-12); off a FUEL NODE (the record's byte 15 0, GENVER 10)
 ; none; on one the first station always and the others when the fifth draw
 ; (rrgal.mix(seed, poi): seed ^ poi x 40503, three LCG steps, four of
 ; station_rec's draws skipped) is under byte 15; the amount NV_JLO + the
@@ -69,8 +70,11 @@ fu_stock:
     push bx
     push cx
     push dx
+    xor al, al
+    cmp dl, 3                   ; (27.6.1) the home's first station: none
+    je .x
     mov al, NV_JHOME
-    cmp dl, 3
+    cmp dl, 2                   ; ...its others: NV_JHOME
     je .x
     xor al, al
     cmp [SY + 15], al

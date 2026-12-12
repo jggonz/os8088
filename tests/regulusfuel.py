@@ -24,14 +24,16 @@ neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
   5. REFUEL: the jump tank poked to 1, the STATION (the mailbox) on that
      station, REFUEL: the record's subspace tank full and its jump tank 1 +
      the station's stock (1-2 units, at most the tank) where it stocks
-     (rrship.station_jstock) - LEAVE puts the record's tanks into NAV's
+     (rrship.station_jstock; the home's first station, this one, stocks
+     none since 27.6.1) - LEAVE puts the record's tanks into NAV's
      block (EVT_REFIT's twelve bytes);
   6. NO JUMP FUEL: the jump tank poked to 0 and a gate's choice in the link
      (RRSL_LANE): no lane, the note NO JUMP FUEL;
   7. A LANE with the least lane out of the far node to spare, to a
      neighbour with no jump fuel for sale: the lane's cost (27.3) spent at
      its entry, the arrival NOT stranded (27.7's (F) false);
-  8. STRANDED BY THE STOCK (19.18.10, 27.7): HOME stocks jump fuel, but
+  8. STRANDED BY THE STOCK (19.18.10, 27.7): HOME stocks jump fuel (at its
+     stations past the first, the start station selling none: 27.6.1), but
      every stocking station there is poked SOLD OUT in the run's station
      records and every POI of home BEEN AT (RRRN_VMAP's word: (P) clear);
      the lane home on exactly its cost, spent at its entry, and at the
@@ -417,7 +419,8 @@ def one(tag, machine):
         sh = R.run_ship(rb)
         q = pois[stn]
         first = next(i for i, x in enumerate(pois) if x["kind"] == N.K_STATION)
-        kw = dict(home=stn == first, fodds=sy.get("fuel", 0), first=stn == first)
+        kw = dict(home=stn == first, fodds=sy.get("fuel", 0), first=stn == first,
+                  hother=stn != first)              # (the home's: 27.6.1)
         stocks = R.station_jstock(sy["seed"], stn, sy.get("tier", 0), q["model"], q["faction"], **kw)
         jw = 1
         if stocks:                                  # (its stock, 19.18.10, 27.5)
@@ -484,7 +487,7 @@ def one(tag, machine):
         for i, x in enumerate(hp):
             if x["kind"] == N.K_STATION:
                 a = R.station_jamt(struct.unpack_from("<H", hs, 10)[0], i, hs[13], x["model"],
-                                   x["faction"], i == hfirst, hs[15], i == hfirst)
+                                   x["faction"], i == hfirst, hs[15], i == hfirst, i != hfirst)
                 if a:
                     tb = R.stnrec_put(tb, home, i, sold=a)
                     sold[i] = a

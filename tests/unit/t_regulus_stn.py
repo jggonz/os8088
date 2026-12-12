@@ -1025,7 +1025,9 @@ def _refuel(s, c, form, rnd):
     s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl | K["RRSNF_RUN"]])
     sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
     spoi = rnd.choice([0] + [i + 1 for i in sts])
-    home = rnd.random() < 0.3
+    home = rnd.random() < 0.5
+    if home and len(sts) > 1 and rnd.random() < 0.8:    # (27.6.1: the home's stock is
+        spoi = rnd.choice(sts[1:]) + 1                  # past its first station)
     st = dock(s, sysb, spoi, 3, 3 if home else 7, 0)
     tbl = bytes(RS.STNREC_BYTES)
     for _ in range(rnd.randrange(RS.STNREC_N + 3)):

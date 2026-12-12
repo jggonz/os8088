@@ -24306,7 +24306,7 @@ the number it names - a FLINT with POWER 1 says `DAMAGE 3`, where it said
 code moved: `rd_wup` is the derive's own; the HOLD's PLANT line is
 `st_fit`'s, whose OUTPUT is + g too. STN 50,171 -> 50,227 bytes of image,
 +56: `rd_mup`/`rd_mdn` and the grades' calls, OUTPUT's + g (-3 in
-`st_fit`), the breaker's cap, STORE's step; slot M4's 58 KB unchanged.)*
+`st_fit`), the breaker's cap, STORE's step; slot M4's 58 KB unchanged, with 0 bytes left in it.)*
 The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
@@ -33495,7 +33495,7 @@ cells.
 - **The start**: `jstart` 0 - NEW RUN's record and `nv_tanks` start the
   jump tank EMPTY (subspace stays full). A perk **RESERVE CAN** (a new
   catalogue entry, op `OP_JFUEL`, *proposed* 150 CROWNS) starts it at
-  `perk_jfuel` 1.
+  `perk_jfuel` 1 (*3 since 27.6.1, 2026-12-12: any lane out of home*).
 - **`RRFU_JLOW`** (the pips' `!`): the tank under `jlow` (*proposed* 3,
   the dearest lane) - today "one lane or none".
 - **Who sells (27.6's node flags)**: a FUEL NODE's first station always
@@ -33534,6 +33534,8 @@ for it - a system's generation is 71-205 ms on the 8088,
 
 - **G-F1, the home**: the home node is a FUEL NODE and its first station
   stocks `jhome` (2) - 27.1.5's "first system always has a source".
+  *Amended 2026-12-12 (27.6.1): the `jhome` units are at every OTHER home
+  station; the first - where NEW RUN docks - stocks none.*
 - **G-F2, a way exists**: there is a path from home to REGULUS on which a
   WREN (the least tank, 4) starting EMPTY, taking every GUARANTEED unit in
   each system it passes, is never short of the next lane.
@@ -33570,6 +33572,65 @@ about 16.6 x 90 CR (27.3) and a run earns it on its way or does not
 (27.1.6: failure is allowed); the owner reads that sum as about one good
 encounter's resale (27.1.9), and the balance pass sets it. 27.8's host
 check measures the economic half.
+
+### 27.6.1 THE HOME'S FUEL IS A FLIGHT AWAY (BUILT 2026-12-12; amends G-F1, 27.5's `jhome`; normative `rrship.station_jamt` / `station_rec` `hother`, `rrgal.home_fuel`)
+
+**The owner (2026-12-12)**: *"So far every starting station has sold jump
+fuel, which means it's just a credit drain on starting credits. I'd like
+them to need to fly around the first system a bit (at least, without the
+'fuel at start' perk)."*
+
+**The rule, amending G-F1**: the home node is still a FUEL NODE and still
+GUARANTEES `jhome` (2) units, but **not at the station a NEW RUN starts
+docked at**. The home system's FIRST station (the start station, every
+service offered) now stocks **no** jump fuel - `SVC_JFUEL` is its one
+service not offered - and **every OTHER station of the home always stocks
+`jhome`**, whatever the record's byte 15 says. Everything else of 27.5 and
+27.6 stands: a non-home fuel node's first station always stocks, its others
+under byte 15.
+
+**Why that mechanism, of the three the owner named** (another home
+station, a guaranteed cache, a home mission): a STATION is always placed,
+always on the system map and the Tab order from the first frame, docks the
+player at the start standing, and needs no content - while a FUEL CACHE
+(22.6) can fail to find a place and is QUIET, so hidden until its anchor is
+visited (22.9), and a mission is content that a galaxy's roll may not load.
+And it moves nothing derived from the galaxy: the guaranteed amount at the
+home is still `jhome`, so `node_give`, the REPAIR, both node flags, the
+lane costs and the system record are all byte for byte what they were.
+**No `GALVER`, no `GENVER`** - the rule is the station record's (STN's
+`st_srec`, NAV's `fu_stock`), applied when a station is opened or counted,
+not anything the generator writes.
+
+**It holds structurally**: every home system has two or three stations -
+measured over ALL 65,535 galaxy seeds (two 50.0%, three 50.0%, never one),
+and held by `fuelcheck` on galaxies 1-5,000 - and the nearest selling
+station from the start station is at most 10 subspace units away
+(galaxies 1-5,000; the straight line over all seeds at most 20,759 su, 11
+units) against the least tank's (a KITE's) 30 - the run starts with the subspace tank
+full, so it always reaches it.
+
+**THE PERK**: RESERVE CAN starts the tank at `perk_jfuel` **3** (was 1) -
+the dearest lane, so a run that took it leaves home at once whatever its
+lanes cost. At 1 it skipped the flight only where the home's cheapest lane
+costs 1 (84.6% of galaxies 1-5,000; 13.6% cost 2, 1.8% cost 3). Its line
+reads `THE RUN STARTS WITH 3 JUMP FUEL / IN THE TANK: ANY LANE OUT.` A
+balance placeholder like every number of 27.10: the owner's to tune.
+
+**The guest** (no layout moves, no `RR_ABI`): NAV's `fu_stock` (DL bit 0
+the first station, bit 1 the home node, as every caller already passed it):
+DL 3 none, DL 2 `NV_JHOME`, the rest as before. STN's `st_srec`: `st_shome`
+bit 1 is now the home node for any STATION (not a gate's talk), so 3 the
+start station (everything but jump fuel), 2 the home's others (always
+stock, `STN_JHOME`). SHL needs nothing (the perk's amount is the
+catalogue's `RRCE_ARG`).
+
+**Measured** (`rrgal.py fuelcheck`, galaxies 1-5,000): the home's fuel
+source is ANOTHER HOME STATION in 100% of galaxies (2-station homes 50.7%,
+3-station 49.3%; a guaranteed FUEL CACHE in the home as well in 5.0%); the
+flight from the start station to the nearest selling station averages
+**5.5 subspace units** (10,234 su; worst 10 units). RED ARM (the
+start station selling `jhome`, the old rule): every galaxy fails.
 
 ### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
 

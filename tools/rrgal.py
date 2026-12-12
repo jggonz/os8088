@@ -963,7 +963,8 @@ def poi_band(p):
 def sub_values(sy, i, dest=None, secs=None, home=False, sold=0):
     """The fifteen substitutions for POI i, as strings (NAV's
     expander works each out when it meets its code). `home`: the record is
-    a run's home node's (its first station stocks everything: FUEL);
+    a run's home node's (its first station offers everything but jump fuel,
+    its others stock jhome: FUEL, 27.6.1);
     `sold`: the lanes the run has bought at this station (19.18.10)."""
     p = sy['pois'][i]
     h = mix(sy['seed'], i + 1)                  # this POI's hash
@@ -983,7 +984,7 @@ def sub_values(sy, i, dest=None, secs=None, home=False, sold=0):
 
 def _fuel_of(sy, i, home, sold=0):
     """(F1) 1 when POI i (a station) still HAS jump fuel: its stock
-    (rrship.station_jamt; the home's first station's jhome) past the
+    (rrship.station_jamt; the home's first station none, its others jhome) past the
     lanes the run has bought there (19.18.10) - a station sold out reads
     SUB ONLY."""
     import rrship as SH_
@@ -991,7 +992,7 @@ def _fuel_of(sy, i, home, sold=0):
     first = next((k for k, q in enumerate(sy['pois']) if q['kind'] == N.K_STATION), None)
     return int(SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), p.get('model', 0),
                                 p.get('faction', 0), home and i == first, sy.get('fuel', 0),
-                                i == first) > sold)     # (27.5: the first station always)
+                                i == first, home and i != first) > sold)   # (27.5, 27.6.1)
 
 
 def template_for(sy, i):
@@ -2509,7 +2510,8 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limite
 
         def jleft(i):
             a = SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), pois[i]['model'],
-                                 pois[i]['faction'], home and i == first, sy.get('fuel', 0), i == first)
+                                 pois[i]['faction'], home and i == first, sy.get('fuel', 0), i == first,
+                                 home and i != first)
             return max(0, a - SH_.fsold_get(tbl, at, i)) if limited else (99 if a else 0)
         stocking = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION and jleft(i)]
         stations = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
@@ -2529,7 +2531,8 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limite
         if here in stations:
             st = SH_.station_rec(sy['seed'], here, sy.get('tier', 0), pois[here]['model'],
                                  pois[here]['faction'], home and here == stations[0],
-                                 fodds=sy.get('fuel', 0), first=here == stations[0])
+                                 fodds=sy.get('fuel', 0), first=here == stations[0],
+                                 hother=home and here != stations[0])
             if not st['svc'] & SH_.SVC_JFUEL:
                 pj = SH_.price(st, SH_.FUEL['price_j'])
                 buy = min(SH_.jtank_of(cls) - jf, cr // pj, jleft(here))
@@ -2607,13 +2610,50 @@ def route_tradeoff(g):
     return n - 1, lt, le, route_cost(g, g['home'], R)[1] > d[g['home']]
 
 
+def home_sub():
+    """(27.6.1) the least subspace tank (a KITE's): the home's fuel lies within it"""
+    import rrship as SH_
+    return min(SH_.FUEL['stank'])
+
+
+def home_fuel(g, red=False):
+    """(27.6.1, the owner's amendment of 2026-12-12) THE HOME'S FUEL, off the
+    galaxy's home system as generated: -> dict(start, sources, best) - the
+    START station's stock (the system's first station, where NEW RUN docks:
+    must be 0), each OTHER station's (poi, stock, subspace units from the
+    start station, the line's su), and `best` the nearest of those holding
+    at least jhome (None: the guarantee broken). `red`: the old rule (the
+    start station sells jhome) - the check must then fail."""
+    import rrship as SH_
+    sy = generate(node_context(g, g['home']))
+    pois = sy['pois']
+    sts = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
+
+    def stock(i):
+        first = i == sts[0]
+        if red and first:
+            return SH_.FUEL['jhome']
+        return SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), pois[i]['model'], pois[i]['faction'],
+                                first, sy.get('fuel', 0), first, not first)
+    P0 = N.ppos(pois[sts[0]])
+    src = []
+    for i in sts[1:]:
+        L = N.stop_point(sy, P0, i)[1]
+        src.append((i, stock(i), SH_.sub_cost(L), L))
+    ok = [x for x in src if x[1] >= SH_.FUEL['jhome']]
+    return dict(start=stock(sts[0]), sources=src, best=min(ok, key=lambda x: x[2]) if ok else None,
+                cache=bool(g['nodes'][g['home']]['jcache']))
+
+
 LONGER_MIN = 12         # (27.3.1) fuelcheck: at least this % of nodes have a
 #                         LONGER way home that is strictly cheaper (17 built)
 
 
-def fuel_check(n=5000, red=False, red_odds=False):
+def fuel_check(n=5000, red=False, red_odds=False, red_home=False):
     """THE STRUCTURAL CHECK (REGULUS-SPEC 27.8; `rrgal.py fuelcheck`): over
-    galaxies 1..n, G-F1 (the home a fuel node, its first station jhome) and
+    galaxies 1..n, G-F1 (the home a fuel node; 27.6.1: its START station
+    sells none and another home station stocks jhome within a KITE's
+    subspace tank - home_fuel; `red_home` the old rule, which fails) and
     G-F2 (fuel_walk: the repaired fuel-cheapest path walked by a WREN from
     empty with only guaranteed units is never short). `red`: the repair off
     (galaxy(repair=False)) - it must fail on a counted share. And 27.3.1's
@@ -2626,13 +2666,26 @@ def fuel_check(n=5000, red=False, red_odds=False):
         LCOST_ODDS = keep[:3] + keep[:3]
     bad = []
     st = dict(lanes=[0, 0, 0], bands=[[0, 0, 0] for _ in range(3)], caches=0, fnodes=0, nodes=0,
-              cost=[], hops=[], tnodes=0, longer=0, noworse=0, hlonger=0)
+              cost=[], hops=[], tnodes=0, longer=0, noworse=0, hlonger=0,
+              hsta=[0, 0, 0, 0], hcache=0, hsub=[], hsu=[])
     try:
         for gs in range(1, n + 1):
             g = galaxy(gs, repair=not red)
             why = ''
             if not g['nodes'][g['home']]['jfuel']:
                 why = 'G-F1: the home is no fuel node'
+            hf = home_fuel(g, red=red_home)
+            if hf['start']:
+                why = 'G-F1: the start station sells jump fuel (27.6.1)'
+            elif hf['best'] is None:
+                why = 'G-F1: no other home station stocks jhome'
+            elif hf['best'][2] > home_sub():
+                why = 'G-F1: the home\'s fuel lies past a KITE\'s subspace tank'
+            else:
+                st['hsta'][len(hf['sources']) + 1] += 1
+                st['hcache'] += hf['cache']
+                st['hsub'].append(hf['best'][2])
+                st['hsu'].append(hf['best'][3])
             u = fuel_walk(g)
             if u is not None:
                 why = why or 'G-F2: short of the lane out of node %d' % u
@@ -2684,7 +2737,8 @@ def economy_minimal(gseed, cls=0, credits=250, income=0):
         sts = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
         for p in sts:
             left = SH_.station_jamt(sy['seed'], p, sy.get('tier', 0), pois[p]['model'], pois[p]['faction'],
-                                    u == g['home'] and p == sts[0], sy.get('fuel', 0), p == sts[0])
+                                    u == g['home'] and p == sts[0], sy.get('fuel', 0), p == sts[0],
+                                    u == g['home'] and p != sts[0])
             unit = max(1, SH_.FUEL['price_j'] * SH_.STN_NUM['level'][min(sy.get('tier', 0), SH_.TIER_MAX)] // 100)
             buy = min(left, cap - jf, cr // unit)
             jf, cr, spent = jf + buy, cr - buy * unit, spent + buy * unit
@@ -4802,7 +4856,19 @@ def main():
             rlp, 'under %d%%, as it must' % LONGER_MIN if rlp < LONGER_MIN else 'NOT under %d%%' % LONGER_MIN))
         rbad, _, _ = fuel_check(rn, red=True)
         print('  RED ARM (the repair off): %d of %d galaxies fail' % (len(rbad), rn))
-        ok = not bad and rbad and all(shape) and lp >= LONGER_MIN and rlp < LONGER_MIN
+        hn = sum(st['hsta'])
+        print('  THE HOME\'S FUEL (27.6.1): the start station sells none in every galaxy; the source '
+              'another home station stocking %d: %.1f%% (2 stations %.1f%%, 3 stations %.1f%%), '
+              'a guaranteed FUEL CACHE there as well %.1f%%; the nearest selling station from the '
+              'start %.1f subspace units on average (worst %d, a KITE holds %d), %.0f su'
+              % (__import__('rrship').FUEL['jhome'], 100.0 * hn / n, 100.0 * st['hsta'][2] / max(1, hn),
+                 100.0 * st['hsta'][3] / max(1, hn), 100.0 * st['hcache'] / max(1, hn),
+                 sum(st['hsub']) / max(1, hn), max(st['hsub'] or [0]), home_sub(),
+                 sum(st['hsu']) / max(1, hn)))
+        hbad, _, _ = fuel_check(rn, red_home=True)
+        print('  RED ARM (the start station sells jhome): %d of %d galaxies fail' % (len(hbad), rn))
+        ok = (not bad and rbad and len(hbad) == rn and all(shape) and lp >= LONGER_MIN
+              and rlp < LONGER_MIN)
         en = min(n, 500)              # (the economy: a system generated a lane - slow)
         for inc in (0, int(a.arg or '300')):
             for r in economy_minimal_table(en, inc):

@@ -814,14 +814,17 @@ st_srec:
     mov al, [es:RRST_SYS + 14]  ; (17.12.7) a gate's: the system's PRIMARY,
 .sf:                            ; whose dockmaster's face it shows
     mov [st_sfac], al
-    xor al, al                  ; (27.5) 1: the system's FIRST station, 3:
-    cmp dh, dl                  ; the run's home node's
-    jne .h
+    xor al, al                  ; (27.5) bit 0: the system's FIRST station,
+    cmp dh, dl                  ; bit 1: the run's home node's (27.6.1: 3 the
+    jne .h0                     ; start station, 2 the home's others)
     inc ax
+.h0:
+    cmp byte [es:bx + 5], STN_NKSTATION ; (a GATE's talk: no stock)
+    jne .h
     mov ah, [es:RRST_RUN + RRRN_NODE]
     cmp ah, [es:RRST_RUN + RRRN_GAL + 1]
     jne .h
-    mov al, 3
+    or al, 2
 .h:
     mov [st_shome], al
     mov al, [es:RRST_SYS + 3]   ; ITS NAME: the names after the POIs, the
@@ -909,9 +912,14 @@ st_srec:
 .j1:
     xor bh, bh
 .j2:
-    cmp byte [st_shome], 3      ; the home's first station: everything
+    mov al, [st_shome]
+    cmp al, 3                   ; the home's first station: everything but
+    jne .j2a                    ; JUMP FUEL (27.6.1: the run starts here)
+    xor bx, bx
+    jmp short .j3
+.j2a:
+    cmp al, 2                   ; the home's others: always
     jne .j3
-    xor bl, bl
     mov bh, 1
 .j3:
     or bh, bh
@@ -920,10 +928,10 @@ st_srec:
 .j4:
     mov [st_rsvc], bl
     xor al, al                  ; THE STOCK (19.18.10, 27.5, rrship.
-    test bl, RRSS_JFUEL         ; station_jamt), UNITS: the home's first
-    jnz .ja                     ; station STN_JHOME; else STN_JLO + the fifth
-    mov al, STN_JHOME           ; state's bit 6
-    cmp byte [st_shome], 3
+    test bl, RRSS_JFUEL         ; station_jamt), UNITS: the home's
+    jnz .ja                     ; others STN_JHOME (27.6.1); else STN_JLO +
+    mov al, STN_JHOME           ; the fifth state's bit 6
+    cmp byte [st_shome], 2
     je .ja
     mov al, [st_sd]
     and al, 40h

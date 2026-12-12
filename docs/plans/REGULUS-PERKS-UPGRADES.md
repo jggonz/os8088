@@ -199,6 +199,14 @@ can buy 2 and leave with 2: one lane of 1-2, or not one of 3. With rank I
 it leaves with 3 (any single lane), with rank II with 4 (a full WREN
 tank). The cost is the slot, and credits not spent on fuel at 90 a unit.
 
+*Amended 2026-12-12 by REGULUS-SPEC 27.6.1 (the owner's "every starting
+station has sold jump fuel"):* the first station now sells NONE - the
+home's `jhome` units are at its other stations, a flight of ~5.5 subspace
+units away - so rank I at 1 unit would leave home at once only where the
+home's cheapest lane costs 1 (84.6% of galaxies). To keep "the perk skips
+the flight", `perk_jfuel` is **3** (any single lane) as built; rank II's
++1 would make it 4 (a full WREN tank). Both still placeholders.
+
 **Guest cost**: rank I 0 (built). Rank II about 9 bytes in SHL plus one
 catalogue entry (about 122 bytes of SHL's image with its words and icon,
 REGULUS-OUTSTANDING's DERIVED figure). No save version: `store[1]` has 7
