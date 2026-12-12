@@ -6204,21 +6204,15 @@ SURF_WORDS = {
                  out='ALL GONE', leave='LIFT OFF', note='LANDED: %s', nobuy="THEY DON'T WANT IT"),
 }
 
-# C0's STAND-IN for jump fuel (27, wave B0 is building it on another
-# branch): TODO(B0) replace _lane_units with rrgal.lane_cost(L) and _JPRICE
-# with rrship.FUEL['price_j'] once B lands - TRADE_TARGET and SMUGGLE_TARGET
-# are written NET of it (28.8, 29.1)
-_LCOST_L1, _LCOST_L2, _JPRICE = 28, 41, 90
-
-
-def _lane_units(g, a, b):
-    """TODO(B0): rrgal.lane_cost - a lane's jump fuel, 1..3 by its length"""
-    L = next(l for x, y, l in g['lanes'] if {x, y} == {a, b})
-    return 1 if L < _LCOST_L1 else 2 if L < _LCOST_L2 else 3
+# A LANE'S JUMP FUEL (27, wave B): rrgal.lane_cost of the lane's map length
+# at FUEL['price_j'] a unit - C0's stand-in (`_lane_units`, `_JPRICE`)
+# joined to wave B's real code in C1 (28.13 item 11). TRADE_TARGET and
+# SMUGGLE_TARGET are written NET of it (28.8, 29.1)
 
 
 def lane_fuel_cr(g, a, b):
-    return _lane_units(g, a, b) * _JPRICE
+    import rrgal as G_
+    return G_.cost_ab(g, a, b) * FUEL['price_j']
 
 
 def law_level(nd):
@@ -6277,6 +6271,16 @@ def node_econ(gseed, node, primary):
         k2 = k + 1 + ((p1 * (len(mk) - 1)) >> 8)
         out.append(mk[k2 - len(mk) if k2 >= len(mk) else k2])
     return out, (nd_, d0, d1)
+
+
+def nb_produces(cand, primary):
+    """(C1, 28.14) what a NEIGHBOUR produces as RESELLS reads it - off the
+    galaxy cache alone (28.3: "read off the galaxy cache's neighbours"), so
+    SCR's engine prices HERE without the neighbours' generated systems:
+    node_econ's candidates less the contraband the neighbour's PRIMARY
+    bans. (C0 read the neighbour's whole legal_here: its markets and back
+    rooms, which only its generated record knows.)"""
+    return [it for it in cand if not (it in CONTRA and bans(primary, it))]
 
 
 def _pick_from(cand, n, d0, d1):
@@ -6346,7 +6350,7 @@ def gal_trade(gseed, red=()):
     for t in nodes:
         near = []
         for j in t['nd']['nb']:
-            for it in nodes[j]['produces']:
+            for it in nb_produces(nodes[j]['cand'], nodes[j]['nd']['faction']):
                 if it not in t['produces'] and it not in near and legal_here(t, it):
                     near.append(it)
         t['resells'] = sorted(near, key=TRADE_GOODS.index)

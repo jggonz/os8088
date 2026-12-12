@@ -284,17 +284,15 @@ def has_something(poi, verb=None):
     return not (1 << place_class(poi)) & PCM_NOTHING
 
 
-GIANT_R = 80            # a PLANET this big is a GIANT (rrgal.PLANET_CLASSES' third row)
-
-
 def place_verb(poi, settled):
     """(28.12.7) a planet with a verb: SETTLED (rrship.settled's answer) or a
-    GAS GIANT (TODO(B2): rrship.is_giant, 27.12's skim, once it lands). The
+    GAS GIANT (rrship.is_giant, 27.12's skim - joined in C1). The
     class index (place_class) does not move: ENCSURV's PLANET class keeps
     meeting its ship at every planet, settled or not"""
     if isinstance(poi, (bytes, bytearray)) or poi.get('kind') != N.K_PLANET:
         return False
-    return bool(settled) or poi.get('r', 0) >= GIANT_R
+    import rrship as S_
+    return bool(settled) or S_.is_giant(poi)
 
 
 def odds(poi, through=False, verb=None):
