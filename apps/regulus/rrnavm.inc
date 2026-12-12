@@ -300,9 +300,13 @@ nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     ret
 
 %ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
-; nv_pdv / nv_pdu - SI -> a POI, BX -> a P (3 dw): NP_V / NP_U = the POI's
+; nv_pdv / nv_pdu / nv_pdr - SI -> a POI, BX -> a P (3 dw): NP_V / NP_U / NP_R = the POI's
 ; place less it (z << NV_ZSH). Clobbers AX CL. Once, for its four callers
 ; (size pass)
+nv_pdr:
+    push di
+    mov di, NP_R
+    jmp short nv_pdv.go
 nv_pdu:
     push di
     mov di, NP_U

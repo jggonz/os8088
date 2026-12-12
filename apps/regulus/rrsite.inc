@@ -740,11 +740,11 @@ si_place:
     mov [SI_PZ], al
     mov ax, [si]
     add ax, [RG_X]
-    call .clamp
+    call rg_slot.c              ; (+-16000: rrgen.inc's, the same clamp)
     mov [SI_PX], ax
     mov ax, [si + 2]
     add ax, [RG_Y]
-    call .clamp
+    call rg_slot.c              ; (+-16000: rrgen.inc's, the same clamp)
     mov [SI_PY], ax
     xor bx, bx
 .p:
@@ -824,16 +824,6 @@ si_place:
     dec byte [SI_TRY]
     jnz .t
     stc
-    ret
-.clamp:
-    cmp ax, 16000
-    jle .c1
-    mov ax, 16000
-.c1:
-    cmp ax, -16000
-    jge .c2
-    mov ax, -16000
-.c2:
     ret
 
 ; si_tick - at a run's tick start (after nv_lpre): HERE changed since the

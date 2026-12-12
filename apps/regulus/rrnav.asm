@@ -3968,18 +3968,7 @@ nv_bdw:
     jne .e
     mov bx, NV + NVB_PS
 .e:
-    mov ax, [si]
-    sub ax, [bx]
-    mov [NP_R], ax
-    mov ax, [si + 2]
-    sub ax, [bx + 2]
-    mov [NP_R + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [bx + 4]
-    mov [NP_R + 4], ax
+    call nv_pdr
     mov byte [NP_W3 + 1], 0     ; (0: none, the displayed d instead)
     mov si, NP_R
     call nv_unit
@@ -4102,13 +4091,7 @@ nv_view2:
 ; nv_view - SI -> a world direction -> NP_V = it in view space (to_view:
 ; the player's frame, y down). Clobbers AX BX CX DX DI
 nv_view:
-    mov bx, FS_WX
-    call nv_wcol
-    mov [NP_V], ax
-    mov bx, FS_WX + 2
-    call nv_wcol
-    neg ax
-    mov [NP_V + 2], ax
+    call nv_view2
     mov bx, FS_WX + 4
     call nv_wcol
     mov [NP_V + 4], ax
@@ -4336,8 +4319,7 @@ nv_marks:
     mov si, [NP_W1]
     shl si, 1
     mov ax, [es:nv_fz + si]
-    mov [NP_V + 4], ax
-    mov ax, [NP_V + 4]          ; project_centre: z >= ZMIN, |x| >> 2 < z,
+    mov [NP_V + 4], ax          ; project_centre: z >= ZMIN, |x| >> 2 < z,
     cmp ax, NV_ZMIN             ; |y| >> 2 < z
     jl .off
     mov cx, ax
@@ -4941,7 +4923,6 @@ nv_sname:
 nv_snad:
     mov bl, [SY + 3]            ; names: after the POIs, zones and tables
     mov bh, 16
-    mov al, al
     push ax
     mov al, bl
     mul bh
