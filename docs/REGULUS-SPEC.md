@@ -11094,6 +11094,42 @@ VID's message slot shows the text over every message it derives (13.1); a
 new serial redraws it. SHL clears it after 110 ticks and at every mode
 change.
 
+#### 15.5.1 THE ALARM NOTE: a save's failure in RED (BUILT 2026-12-12, `RR_ABI` 174)
+
+The owner (2026-12-12; the F9 recorder's disk filled during play and a
+fight did not save): *"'SAVE FAILED' drawn in RED instead of white so a
+failure is easy to see; on Hercules (1bpp, no red) use reverse video."*
+A note is an **ALARM** when its serial has bit 6 set and bit 7 clear
+(`RRSI_NALARM` 40h): SHL's plain serials are 1..3Fh, its alarms 41h..7Fh,
+NAV's (17.6) 80h..FFh as before - so no byte is added to the note and
+`sh_notet`'s own-serial test is unchanged. SHL's two save answers set it
+for a failure - `sh_smsg`'s `SAVE FAILED Enn` (F9's recording) and
+`sh_rsmsg`'s `RUN SAVE FAILED Enn` and `NO SYSTEM\APPDATA` (F10, the run)
+- through `sh_nfail`, which `sh_note` ORs into the next serial and clears
+(so the note after it is plain; the three places that build an answer
+without noting it - RESULT's line, the run's RESULT, the title's box -
+clear it themselves). (A text-byte flag was tried and refused: `RUN SAVE
+FAILED E05` is 19 characters, so the text's last byte is its NUL.)
+
+**VID's message slot** draws an alarm note in `rrpanel.FAIL_COMBO`'s
+combination: **RED** on CGA (its colour 2 - the palette's magenta, the
+cockpit's `red`, 12.7.10.4), **red2 on black** in mode 0Dh (the combination
+`fail`, added: +2 bytes of VP's table), **REVERSE** on Hercules (`inv`,
+the XOR byte FFh) - `RP_CFH` / `RP_CFC` / `RP_CFP`, emitted by
+`tools/rrpanel.py`. A change of combination redraws every cell of the
+slot (its text cache set to 0FFh, `vid_malm` the combination drawn), never
+only the letters that moved, so a red note after a white one is red
+throughout. The station screens and NAV's message slots show SHL's notes
+as before: a save is asked from flight (F10 in MAP or DOCK goes to SYSTEM
+first, 18.22), so its answer is a cockpit note.
+
+Costs: SHL +38 bytes (29,468 -> 29,506), each VID build +62 (VIDH 9,746
+-> 9,808, VIDC 9,225 -> 9,287, VP 9,685 -> 9,747) and a bss byte.
+`t_regulus_save`'s `shl_alarm` notes every save answer through `sh_note`
+(the serial an alarm exactly for the failures, the next note plain; RED:
+`sh_note`'s `or al, [sh_nfail]` NOPped) and `vid_alarm` holds VID's three
+builds to `FAIL_COMBO`.
+
 ### 15.6 What it costs
 
 SHL was 6,852 bytes of image and 5,632 of bss when this was written (51% of

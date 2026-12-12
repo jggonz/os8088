@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 173         ; the spine refuses a module built with another
+RR_ABI          equ 174         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -722,6 +722,10 @@ RR_ABI          equ 173         ; the spine refuses a module built with another
                                 ; (run_hooks' first two bytes) - one board
                                 ; mission a system a visit (STN's st_tmsn
                                 ; writes it, st_bget reads it)
+                                ; 174: THE ALARM NOTE (15.5.1): RRSI_NALARM,
+                                ; SHL's note serials 41h..7Fh for its save
+                                ; failures - VID's message slot draws them
+                                ; red (reversed on Hercules)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1489,6 +1493,12 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
+RRSI_NALARM     equ 40h         ; (RR_ABI 174, 15.5.1) RRSI_NOTE's serial with
+                                ; bit 6 set and bit 7 clear: an ALARM note
+                                ; (SHL's SAVE FAILED, RUN SAVE FAILED, NO
+                                ; SYSTEM\APPDATA) - VID draws it in its alarm
+                                ; combo. SHL's plain serials are 1..3Fh, its
+                                ; alarms 41h..7Fh, NAV's 80h..FFh
 RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form - the
                                 ; COMPACT SCAN - owns the console's RIGHT
                                 ; block (N6; 17.12.2): VID draws no

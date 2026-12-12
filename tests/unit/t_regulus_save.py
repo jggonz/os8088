@@ -1032,6 +1032,62 @@ def shl_rsmsg(img, S):
     return bad, len(RSMSG)
 
 
+SCENE_ = 0x5000
+SMSG = ((0xFF05, "SAVE FAILED E05", 1), (0xFF03, "SAVE FAILED E03", 1), (0xFFFD, None, 0),
+        (0x0003, "FLIGHT SAVED 03", 0))
+
+
+def shl_alarm(img, S):
+    """(REGULUS-SPEC 15.5.1) THE ALARM NOTE: sh_rsmsg's and sh_smsg's text
+    noted (sh_note) gets an ALARM serial (RRSI_NALARM: bit 6, not bit 7) for
+    a failure (RUN SAVE FAILED Enn, NO SYSTEM\\APPDATA, SAVE FAILED Enn) and a
+    plain one (1..3Fh) for any other, the text intact; the next note, not one
+    of theirs, is plain (the flag taken)"""
+    sh = Near(img)
+    ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+    sh.wr(MOD, ctx + K["RRC_SCENE"], struct.pack("<H", SCENE_))
+    note = K["RRSI"] + K["RRSI_NOTET"]
+    bad, n = [], 0
+    cases = [("sh_rsmsg", ax, 0x0002 | cf, w, cf) for cf, ax, w in RSMSG if w is not None]
+    cases += [("sh_smsg", ax, 0x0002, w, a) for ax, w, a in SMSG]
+    for fn, ax, fl, want, alarm in cases:
+        sh.wr(SCENE_, note, b"\xAA" * K["RRSI_NOTEN"])
+        sh.call(S[fn], ax=ax, flags=fl)
+        sh.call(S["sh_note"], si=S["sh_nbuf"])
+        t = sh.rd(SCENE_, note, K["RRSI_NOTEN"])
+        got = t.split(b"\0")[0].decode("latin-1")
+        ser = sh.rd(SCENE_, K["RRSI"] + K["RRSI_NOTE"], 1)[0]
+        n += 1
+        if (want is not None and got != want) or not ser or ser & 0x80 \
+                or bool(ser & K["RRSI_NALARM"]) != bool(alarm):
+            bad.append("%s AX %04X: the note %r, its serial %02X (want %r, alarm %d)"
+                       % (fn, ax, got, ser, want, alarm))
+        sh.call(S["sh_note"], si=S["sh_nbuf"])          # (again: not theirs)
+        ser2 = sh.rd(SCENE_, K["RRSI"] + K["RRSI_NOTE"], 1)[0]
+        if not ser2 or ser2 & 0xC0 or ser2 == ser:
+            bad.append("%s AX %04X: the next note's serial %02X (want plain, new)" % (fn, ax, ser2))
+    return bad, n
+
+
+def vid_alarm(d):
+    """(15.5.1) VID's three builds draw an ALARM note in rrpanel.FAIL_COMBO's
+    combination - RED on CGA (its colour 2) and in mode 0Dh (red2), REVERSE
+    on Hercules - their `mov al, RP_CFAIL` that index (the listings)"""
+    import rrpanel as P
+    bad = []
+    for lst, ad in (("rrvid.lst", "herc"), ("rrvidc.lst", "cga"), ("rrvp.lst", "p16")):
+        want = [nm for nm, _ in P.COMBOS[ad]].index(P.FAIL_COMBO[ad])
+        v = dict(P.COMBOS[ad])[P.FAIL_COMBO[ad]]
+        if v not in (0xFF, (2, 0), ("red2", "black")):
+            bad.append("%s: the alarm combo %r is neither red nor reverse" % (ad, v))
+        got = [ln for ln in open(os.path.join(d, lst), encoding="latin-1")
+               if re.search(r"mov al, RP_CFAIL\b", ln)]
+        m_ = re.search(r"\bB0([0-9A-F]{2})\b", got[0]) if len(got) == 1 else None
+        if not m_ or int(m_.group(1), 16) != want:
+            bad.append("%s: VID's alarm combo %r (want %d)" % (lst, got, want))
+    return bad
+
+
 # --- FLT ---------------------------------------------------------------------
 STN_SEG = 0x4000                  # (STN laid beside FLT: F1, 12.7.13.1)
 
@@ -1342,6 +1398,13 @@ def main():
     check(not bad, "SHL's sh_rsmsg: RUN SAVED, RUN SAVE FAILED Enn, and NO SYSTEM\\APPDATA "
           "for FERR_NOENT (the folder is built, never made: SPEC.md 19.9)",
           "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = shl_alarm(shimg, SH)
+    check(not bad and n >= 8, "SHL's ALARM NOTE (15.5.1): %d save answers noted - an RRSI_NALARM serial for "
+          "SAVE FAILED, RUN SAVE FAILED and NO SYSTEM\\APPDATA, 0 for the rest, the next note "
+          "plain" % n, "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
+    bad = vid_alarm(t.dir)
+    check(not bad, "VID draws an ALARM note RED (CGA's colour 2, mode 0Dh's red2) and REVERSE "
+          "on Hercules - rrpanel.FAIL_COMBO", "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
     bad, n = shl_sel(shimg, SH, flimg, SF)
     check(not bad, "SHL's sh_sel (SETUP's ship preset) reads FLT's fs_pship/fs_eship out of "
           "FLT's image through RRC_LFLT on %d rows and ships, DS and ES kept" % n,
@@ -1425,6 +1488,12 @@ def main():
     rb, _ = shl_rsmsg(bytes(red), SH)
     check(bool(rb), "RED ARM: sh_rsmsg testing FERR 7 for FERR_NOENT differs",
           "the no-APPDATA note did not notice - the row cannot fail")
+    j = shimg.index(b"\x0A\x06" + struct.pack("<H", SH["sh_nfail"]), SH["sh_note"])
+    red = bytearray(shimg)
+    red[j:j + 4] = b"\x90" * 4                             # (or al, [sh_nfail] gone)
+    rb, _ = shl_alarm(bytes(red), SH)
+    check(bool(rb), "RED ARM: sh_note not taking the ALARM - a SAVE FAILED note plain",
+          "the alarm note is not tested - the row cannot fail")
     red = bytearray(flimg)
     red[SF["fl_shipin"]] = 0xC3                             # ret
     rb, _ = flt_ship(bytes(red), SF, stimg)

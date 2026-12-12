@@ -622,6 +622,7 @@ sh_tconf:
     jmp short .b
 .f:
     call sh_rsmsg                   ; NO SYSTEM\APPDATA, ... FAILED Enn
+    mov byte [sh_nfail], 0          ; (no note: the title's box)
     call sh_tsay
 .b:
     mov word [sh_tsel], 0
@@ -2611,6 +2612,7 @@ sh_nperk:
 sh_rsmsg:
     push ds
     pop es
+    mov byte [sh_nfail], 0          ; (15.5.1: an ALARM note when it failed)
     mov di, sh_nbuf
     jc .f
     mov si, sh_s_rsaved
@@ -2621,6 +2623,7 @@ sh_rsmsg:
     call sh_cpy
     jmp short .z
 .f:
+    mov byte [sh_nfail], RRSI_NALARM
     mov si, sh_s_noapp              ; no SYSTEM\APPDATA on the volume: said
     cmp ax, FERR_NOENT              ; plainly - it is built, never made on
     je .c                           ; demand (SPEC.md 19.9; 18.22)
@@ -2696,6 +2699,7 @@ sh_result:
     xor al, al                      ; (nothing ticks here: no waiting)
     call sh_save
     call sh_smsg
+    mov byte [sh_nfail], 0          ; (no note: the line's own)
     jmp sh_pdraw                    ; (the message line's row)
 .x:
     ret
@@ -2809,6 +2813,7 @@ sh_rrun:
 .go:
     RR_SVC RRSV_RUN
     call sh_rsmsg                   ; (into sh_nbuf: the message line's)
+    mov byte [sh_nfail], 0          ; (no note)
     call sh_rlines                  ; the screen
     mov si, sh_pg_rrun
     jmp sh_popen
@@ -3544,12 +3549,15 @@ sh_note:                            ; SI -> a NUL-ended text (< 20): shown
     inc cx
     xor al, al
     rep stosb
-    inc byte [sh_nser]              ; SHL's serials are 1..7Fh: NAV's (the
-    and byte [sh_nser], 7Fh         ; message line, 17.6) have bit 7, and
-    jnz .s                          ; sh_notet expires only SHL's own
-    inc byte [sh_nser]
-.s:
-    mov al, [sh_nser]
+    mov al, [sh_nser]               ; SHL's serials are 1..7Fh: NAV's (the
+    inc ax                          ; message line, 17.6) have bit 7, and
+    and al, 3Fh                     ; sh_notet expires only SHL's own; bit 6
+    jnz .s                          ; (15.5.1) an ALARM - sh_smsg's or
+    inc ax                          ; sh_rsmsg's failure (sh_nfail
+.s:                                 ; RRSI_NALARM), taken: the next is plain
+    or al, [sh_nfail]
+    mov byte [sh_nfail], 0
+    mov [sh_nser], al
     mov [es:RRSI + RRSI_NOTE], al
     mov ax, [sh_now]
     mov [sh_ntick], ax
@@ -4030,6 +4038,7 @@ sh_free:
 sh_smsg:
     push ds
     pop es
+    mov byte [sh_nfail], 0          ; (15.5.1: an ALARM note when it failed)
     mov di, sh_nbuf
     mov si, sh_s_pend
     cmp ax, SV_PEND
@@ -4042,6 +4051,7 @@ sh_smsg:
     je .cp
     cmp ah, SV_FAIL >> 8
     jne .ok
+    mov byte [sh_nfail], RRSI_NALARM
     push ax                         ; "SAVE FAILED E05"
     mov si, sh_s_fail
     call sh_cpy
@@ -4881,6 +4891,7 @@ SV sh_svq, 1
 SV sh_rtick, 2
 SV sh_ftime, 2
 SV sh_nser, 1
+SV sh_nfail, 1                      ; (15.5.1) RRSI_NALARM: the next note an ALARM
 SV sh_ntick, 2
 SV sh_dp, 2                         ; the demo: the stream's next record...
 SV sh_dlim, 2
