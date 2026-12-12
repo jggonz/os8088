@@ -2252,16 +2252,7 @@ st_g10:                         ; DRV n.nS (the drive's escape)
     call st_fit
     mov byte [st_db], 0
     call st_dsec
-    mov si, st_db
-    mov di, st_vb
-.c:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c
-    mov word [st_val], st_vb
-    ret
+    jmp st_dbv
 st_s_fix:   db 'FIX', 0
 st_s_drv:   db 'DRV', 0
 st_s_dj:    db '  J ', 0
@@ -2332,13 +2323,7 @@ st_altw:                        ; the ALT's kind, a missile's with its
     je .c
     mov di, st_vb + 1           ; ten or more: M and the number
 .c:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c
-    mov word [st_val], st_vb
-    ret
+    jmp st_vcpy
 st_kind:                        ; AL = a mount's kind (rrsim WK_*)
     mov bx, st_s0               ; (RR_ABI 53: an EMPTY mount, the ATLAS's
     or al, al                   ; stock alt - nothing)
@@ -2445,14 +2430,7 @@ st_vhold:                       ; the value 'used/usable'
     push di
     call st_d16
     pop di
-.c2:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c2
-    mov word [st_val], st_vb
-    ret
+    jmp st_vcpy
 
 ; st_count -> AX = the usable cells holding something, DX = the usable cells
 st_count:
@@ -3316,16 +3294,7 @@ st_mword:
     mov si, st_s_none
     call st_dcat
 .v:
-    mov si, st_db
-    mov di, st_vb
-.c:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c
-    mov word [st_val], st_vb
-    ret
+    jmp st_dbv
 .n:
     call st_ess
     mov bl, [st_t2]
@@ -3933,15 +3902,7 @@ st_fentry:
 .w:
     mov al, 0FFh                ; (19.4.1: the hold's cells as they are)
     call st_pnmask
-    mov si, st_db               ; (the line, kept apart from st_db)
-    mov di, st_fwb
-.cw:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .cw
-    ret
+    jmp st_dfwb
 .pay:                           ; CX or AX: CF=1 the bank is short of it
     mov cx, ax
     jmp st_canpay
@@ -4821,15 +4782,7 @@ st_fuentry:
 .t:
     call st_dcat
 .w:
-    mov si, st_db
-    mov di, st_fwb
-.cp:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .cp
-    ret
+    jmp st_dfwb
 
 ; st_fuline - REFUEL's row [st_t3] (rrship.refuel_page): FUEL and CR; JUMP
 ; held / tank and the amount; its unit and the stock (or the fact); SUB and
@@ -5233,12 +5186,22 @@ st_mentry:
 st_dfwb:
     mov si, st_db
     mov di, st_fwb
-.c:
+; st_scpy - SI's NUL-ended string to DI (its NUL too): DI past it
+st_scpy:
     lodsb
     mov [di], al
     inc di
     or al, al
-    jnz .c
+    jnz st_scpy
+    ret
+; st_dbv - st_db made THE VALUE: copied to st_vb, [st_val] it
+st_dbv:
+    mov si, st_db
+    mov di, st_vb
+; st_vcpy - SI's string to DI, then [st_val] = st_vb
+st_vcpy:
+    call st_scpy
+    mov word [st_val], st_vb
     ret
 
 ; st_hroom - [st_fitem], a good that stacks -> AX = the units the hold takes
