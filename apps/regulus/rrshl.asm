@@ -2894,8 +2894,41 @@ sh_award:
 .w:
     xchg ax, di
     or bx, bx
-    jz .x
+    jnz .s
+    call sh_efx                     ; (19.7.1) the EFFECTS came too:
+    jnc .x                          ; x RRMT_EFX / 100, rounded down
+    mov dx, RRMT_EFX
+    mul dx
+    cmp dx, 100                     ; (the quotient past a word: saturated)
+    jae .s
+    mov bx, 100
+    div bx
+    ret
+.s:
     mov ax, 0FFFFh
+.x:
+    ret
+
+; sh_efx - ES = STATE: CF set when the run reached REGULUS with the
+; background's EFFECTS still in a hold cell (rrgal.efx_bonus). Keeps all
+sh_efx:
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
+    jz .x                           ; (CF clear)
+    push cx
+    push di
+    mov di, RRST_RUN + RRRN_HOLD
+    mov cx, 32
+.l:
+    cmp byte [es:di], RRSHP_IEFX
+    stc
+    je .p
+    inc di
+    inc di
+    loop .l
+    clc
+.p:
+    pop di
+    pop cx
 .x:
     ret
 
@@ -2970,6 +3003,14 @@ sh_rlines:
     call sh_cpy
     mov ax, [sh_meta + RRMS_LAST]
     call sh_dec
+    mov es, [rr_ctx + RRC_STATE]
+    call sh_efx                     ; (19.7.1) the EFFECTS bonus: ' +20%'
+    push ds
+    pop es
+    jnc .e
+    mov si, sh_s_efx
+    call sh_cpy
+.e:
     mov byte [di], 0
     cmp byte [sh_rend], 3           ; STRANDED (F1): the first line says
     jb .x                           ; where - NO JUMP FUEL AT <node>  JUMPS n
@@ -4676,6 +4717,10 @@ sh_s_sys2:  db '  SYSTEMS ', 0
 sh_s_kills: db 'KILLS ', 0
 sh_s_rtime: db '  TIME ', 0
 sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
+sh_s_efx:   db ' +20%', 0          ; ...and the EFFECTS bonus (19.7.1)
+%if RRMT_EFX != 120
+ %error "sh_s_efx says +20%: RRMT_EFX's"
+%endif
 sh_s_killed: db 'KILLED', 0
 sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
 sh_s_adrift: db 'ADRIFT', 0         ; (F2, 17.8.2)
@@ -5063,5 +5108,5 @@ SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
 SV sh_dkq, 1                        ; a run's start DOCKED owed (RR_ABI 72)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
-SV sh_rl2, 44
+SV sh_rl2, 48                       ; (+4: 19.7.1's ' +20%')
     RR_MODULE_END SB

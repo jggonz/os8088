@@ -4423,7 +4423,10 @@ SOAK = [
         "reference; fs_ait is rrsim.AIT and fs_tscale rrsim.TIER_SCALE. Red "
         "arms: fs_ait's resolve, commit_t, turnback, park_t and lead zeroed "
         "in the image each part a flight, and fs_tscale's hull rows made the "
-        "old formula's part them",
+        "old formula's part them; (RR_SIMVER 67, 26.13) fs_tskill is "
+        "rrsim.TIER_SKILL, a beam's MISS seen (the player moving, a turn "
+        "held), and fs_tskill's ev_max zeroed, ev_sh 15 and duty FFh each "
+        "part a flight",
         needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
@@ -4823,8 +4826,9 @@ SOAK = [
         "REGULUS-SPEC 5, 17, by KEYS on the game's own clock, CGA and VGA: "
         "the door; THE PAGES' REDRAW RULE (15.8: on OPTIONS an arrow draws "
         "its two rows' glyph cells and no more, a value its changed cell, "
-        "an idle page none; SETUP's Down and Up their two rows and whose "
-        "bars - SHL's own cell counter); "
+        "an idle page none; SETUP's Down and Up their two rows, whose "
+        "bars and the hint line's changed cells (the ENEMY row's TIER hint, "
+        "REGULUS-SPEC 26.11) - SHL's own cell counter); "
         "SETUP's SYSTEM row at REGULUS, Enter (mode SYSTEM, NAV "
         "in M2 at LASTPORT, no enemy; its dangers poked to 0 until the fight); the SONG under every exit (14.3: "
         "the start, the hail's LEAVE, REQUEST DOCKING, the dock's Esc, an "

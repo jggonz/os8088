@@ -5479,7 +5479,7 @@ UTIL_DESC = {
 # what a good is, a line (an item with none says nothing)
 GOOD_DESC = {I_SCRAP: 'SALVAGED METAL', I_ORE: 'RAW METAL ORE', I_FOOD: 'RATIONS AND STAPLES',
              I_MEDICINE: 'DRUGS AND KITS', I_MACHINES: 'TOOLS AND MACHINERY',
-             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'YOUR OWN BELONGINGS', I_CRATE: 'SEALED: DELIVER IT',
+             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'TO REGULUS: +20% CROWNS', I_CRATE: 'SEALED: DELIVER IT',
              I_ROCK: 'RAW ROCK FROM A BELT'}
 # (19.18.16) THE FIVE GOODS MORE say, docked, what the station makes of
 # them (g2_kind) - where it is cheap, where it is dear - in the line a good
@@ -5952,6 +5952,9 @@ def emit_stn(outdir):
     assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
     L.append('STN_NGDESC equ %d' % GD_LO)     # (19.18.16: then STN_NG2 of the goods more)
     assert all(len(t) <= body_w('lo') for t in list(GOOD_DESC.values()) + list(ROLE_SAY))
+    # (19.7.1, the owner 2026-12-12) EFFECTS carried to REGULUS: the award
+    # x rrgal.META_EFX/100 - its line says the same number
+    assert '+%d%%' % (_G().META_EFX - 100) in GOOD_DESC[I_EFFECTS]
     def wlist(lab, words):              # (every entry, the trailing empties too)
         W.append(lab + ':')
         for t in words:
@@ -5986,6 +5989,7 @@ def emit_fence(outdir):
          'RRSHP_CRMAX equ %d' % CR_MAX, 'RRSHP_INTROMAX equ %d' % INTRO_STORY,
          'RRSHP_SLOTS equ %d' % PART_SLOTS,
          'RRSHP_IARM equ %d' % I_ARMOURY, 'RRSHP_ARMN equ %d' % ARMOURY_N, 'RRSHP_ARMPART equ %d' % ARM_PART,
+         'RRSHP_IEFX equ %d' % I_EFFECTS,     # (19.7.1: SHL's sh_efx, the EFFECTS bonus)
          '%macro RRSHP_FENCE 0',
          'rrshp_fmask: dd %s' % ', '.join('0x%08X' % fence_mask(k) for k in range(CLASS_N)),
          'rrshp_fpslot: db %s' % ', '.join(str(0xFF if p is None else p['slot']) for p in PARTS),

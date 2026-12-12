@@ -1837,17 +1837,35 @@ META_SYS = 10                   # CROWNS a system visited (the home system count
 META_JUMP = 5                   # ...a lane crossed
 META_KILL = 3                   # ...a kill
 META_WIN = 100                  # ...reaching REGULUS
+META_EFX = 120                  # (19.7.1, the owner 2026-12-12) REGULUS reached with the
+                                # background's EFFECTS still in the hold: the award x 120/100
 RS_LIVE = 1                     # a record's state LIVE (rrship.SS_LIVE)
+
+
+def efx_bonus(blk):
+    """(19.7.1, the owner 2026-12-12) The EFFECTS bonus is owed: the run
+    reached REGULUS (run_flags' RUNF_REGULUS, the won run) and a hold cell
+    still holds the background's EFFECTS (rrship.I_EFFECTS, any cell: a
+    breach empties the cell it takes). A layout with no hold: never."""
+    import rrship as R
+    flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
+    if not flags & RUNF_REGULUS or not any(f == 'run_hold' for f, _, _, _ in run_layout()[0]):
+        return False
+    h = run_at('run_hold')
+    return any(blk[h + 2 * k] == R.I_EFFECTS for k in range(32))
 
 
 def meta_award(blk):
     """The CROWNS a run's end pays (18.22): its block's visited systems,
-    lanes and kills, and REGULUS."""
+    lanes and kills, and REGULUS - x META_EFX/100, rounded down, when the
+    EFFECTS came too (efx_bonus); saturating last."""
     flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
     kills, jumps, vis = struct.unpack_from('<HHI', blk, run_at('run_kills'))
     a = META_SYS * bin(vis).count('1') + META_JUMP * jumps + META_KILL * kills
     if flags & RUNF_REGULUS:
         a += META_WIN
+        if efx_bonus(blk):
+            a = a * META_EFX // 100
     return min(a, 0xFFFF)
 
 
@@ -2048,7 +2066,10 @@ def result_lines(blk, last, stranded=False, adrift=False):
         one = 'NO JUMP FUEL AT %s  JUMPS %d' % (blk[at:at + 8].split(b'\0')[0].decode('latin-1'), jumps)
     if adrift:
         one = 'LOST IN SUBSPACE  JUMPS %d' % jumps
-    return (one, 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last))
+    two = 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last)
+    if efx_bonus(blk):                  # (19.7.1) the EFFECTS bonus, on the award line
+        two += ' +%d%%' % (META_EFX - 100)
+    return (one, two)
 
 
 # =====================================================================

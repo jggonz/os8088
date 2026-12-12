@@ -6816,7 +6816,7 @@ weapons fly whenever the stat block carries them - a LOADed start, an
 **The FITTED recordings.** A player name may be FITTED
 (`rrsim.player_fit`): the class, then a WEAPONS label a mount, `x` the
 stock - `corsair.lsh` (a CORSAIR with LONGSHANKS), `atlas.x.rok` (an ATLAS
-with ROOK on its alt). `tests/regulus/` carries `corsair.lsh-raider-s2`,
+with ROOK on its alt). `tests/regulus/` carries `corsair.lsh-raider-s7` (s2 until `RR_SIMVER` 67, 26.13),
 `mastiff.srp-gunship-s2` and `atlas.x.rok-fighter-s3`, flown by the host
 bot (which aims and fires any engine kind from its record: a beam inside
 twice its lock, a bolt at its lead, a missile on its own lock count);
@@ -7288,7 +7288,7 @@ start - as events and input bits in the recording.
 **Recordings**: `wren.x.x.mnt-gunship-s1`, `kite.x.x.prt-raider-s2` (the
 raider turns: won), `corsair.x.x.prt-raider-s2` (it outranged: escaped at
 143 s, 60 s without - until `RR_SIMVER` 58 held a runner inside 2.5 km and
-moved the flee line to a quarter, 17.8.4: now won at 62 s), `kite-raider-s3` (COURSER), `lantern-fighter-s3`
+moved the flee line to a quarter, 17.8.4: now won at 62 s), `kite-raider-s3` (COURSER), `lantern-fighter-s3` (s6 since `RR_SIMVER` 67)
 (FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1`,
 `magpie.x.x.x.gov-fighter-s4`, `wren.x.x.rpv-gunship-s2-passive`,
 `corsair.x.x.sqr-fighter-s1`; the stock classes' recordings regenerated
@@ -18329,6 +18329,7 @@ award. **The award** (`rrgal.meta_award`; the constants `META_SYS`,
 `rrabi.inc`, so a change of mind is a constant):
 
     award = 10 x systems visited + 5 x lanes crossed + 3 x kills + (100 if REGULUS)
+    (x 120/100, rounded down, if REGULUS with the EFFECTS held: 19.7.1, 2026-12-12)
 
 "Systems visited" is the bits of `run_visited` (the home system counts).
 It is paid ONCE, at the run's end - death or REGULUS - by SHL entering
@@ -19855,7 +19856,8 @@ bytes an item):
 | 18 | dw base value, credits a unit (nothing reads it in 4a) |
 
 Ids 1-8: SCRAP (debris salvages into it: later), ORE, FOOD, MEDICINE,
-MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`), CRATE (mission
+MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`; carried to
+REGULUS, +20% crowns that run: 19.7.1's EFFECTS bonus), CRATE (mission
 cargo, `ITF_MISSION`); 9-14 the starter parts. *As built today:* 9 ROCK
 (12.10.10), 10-13 the parts, 14-30 the weapons (`STN_IW0` 13 + id), 31-47
 the utilities (`STN_IU0` 30 + id), **48-52 the five goods more** (ICE,
@@ -20279,6 +20281,33 @@ for byte. The award and the box's CROWNS show at once.
 
 **RESULT's award line** reads `CROWNS +n` (`sh_s_crowns`, 19.15);
 `rrgal.result_lines` says the same.
+
+**The EFFECTS bonus** (the owner, 2026-12-12: *"If you carry your personal
+EFFECTS all the way to REGULUS, give a 20% bonus to crowns earned that
+run."*). **"Reached REGULUS" is the WON run**: the block's `RRRNF_REGULUS`
+(`RUNF_REGULUS`), which SHL's `sh_rrun` sets before the award and which
+nothing else sets - a death, a strand, an adrift or an ABANDON RUN never
+owes it, wherever the ship was. **"Still holds the EFFECTS"** is any
+`run_hold` cell whose item is `I_EFFECTS` (7, `RRSHP_IEFX`; a breach
+empties the cell it takes, 19.5, so no mask or breach test is wanted;
+the count byte is not read). Owed, the award - systems, lanes, kills
+and `RRMT_WIN`, before saturation - is **x `RRMT_EFX` / 100 (120),
+rounded down, then saturated** at 65,535: `sh_award` multiplies the
+unsaturated word and saturates when the quotient would pass a word;
+`rrgal.meta_award` (via `rrgal.efx_bonus`) is the reference, and
+`rrship.run_end` pays it ONCE with the rest. SHL's test is `sh_efx`
+(ES = STATE: CF owed), read again by `sh_rlines`, so **RESULT's award
+line ends ` +20%`** when it was paid - `KILLS 4  TIME 31:07  CROWNS +648
++20%` - folded into the line (the run RESULT's rows are all taken on
+CGA), `sh_rl2` 48 bytes for it; `rrgal.result_lines` the same. The
+award is COMPUTED, so no save version and no `RR_ABI` moved. The
+EFFECTS' detail line (`rrship.GOOD_DESC`, the hold and the guidebook's
+item table) says it: `TO REGULUS: +20% CROWNS` (23 cells, the lo
+forms' `body_w`; `emit_trade` asserts it names `META_EFX`'s number).
+`t_regulus_save` checks `sh_award` and `sh_rlines` with the EFFECTS held,
+a count of 7 (not EFFECTS), EFFECTS without REGULUS, past a word and
+just under it, and the bonus once; its red arms look for a CRATE and
+never owe it.
 
 #### 19.7.2 The spine, as built
 
@@ -23424,7 +23453,9 @@ yes, fits the theme" - Regulus means "little king"): earned at a run's end
 `pts`, a number, so the name moves no format. It is ONE text constant:
 `rrship.CURRENCY` on the host; on the guest SHL's `sh_s_merit` (`'  MERIT
 +'`, RESULT's award line) became **`sh_s_crowns`** (`'  CROWNS +'`) in
-**Wave H1** (built), with the slot box's `CROWNS 140`. **Credits** (`CR`) are the
+**Wave H1** (built), with the slot box's `CROWNS 140`; a run won with the
+EFFECTS held ends that line `' +20%'` (`sh_s_efx`, 19.7.1's EFFECTS
+bonus, 2026-12-12). **Credits** (`CR`) are the
 run's bank and are lost with it.
 
 ### 19.16 How the tree stays green until the guest catches up
@@ -31869,7 +31900,9 @@ turn-and-fight and the park answers (26.2-26.4, 26.9). A2 BUILT
 (2026-12-12): the tier scale and the first rebalance (26.6, 26.10) - EARLY
 and END meet the acceptance table, MID's median does, MID's 90th and LATE
 do not (reported, 26.10). The early tiers made playable after the owner's
-play report (2026-12-12): 26.11, `RR_SIMVER` 65, `RR_ABI` 171. A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
+play report (2026-12-12): 26.11, `RR_SIMVER` 65, `RR_ABI` 171. Evasion,
+the tier's skill and the early FEEDERATION after his next report: 26.13,
+`RR_SIMVER` 67. A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -32736,6 +32769,163 @@ speed, and the zero-lag 82 ms decision - not the throttle. It may be
 acceptable (it gives the AI something to do cheaply); levers if not: the
 enemy rows at the player's `turn_k` (halves every k=3 row's rate), a
 duty with fewer bits, or a higher turning speed (`slow`).
+
+### 26.13 AS BUILT: EVASION, THE TIER'S SKILL and the early FEEDERATION (`RR_SIMVER` 67, 2026-12-12; normative: `tools/rrsim.py` `evade_ch`, `evaded`, `TIER_SKILL`, `enemy_tier`; `tools/rrnav.py` `LADDER`)
+
+**The report** (the owner, real play on 26.12's build): *one jump in, I
+fought one of the police-like fast ships (the PICKET). Those are still
+appearing too much too soon, and they're still turning/firing too much.
+There is no way to avoid getting hit (they have hitscan weapons), so we need
+to balance them to less damage somehow. I won - but it took 50% of my hull
+in what felt like a pretty good fight. Maybe scale misses to player speed?*
+
+**What it was.** An enemy BEAM is hitscan (12.7.2): when its mount fires
+inside the profile's cone, `beam_hits` (the crosshair test with
+`EBEAM_AREA` 24) decides it, and nothing the player does changes that test
+but where it is. Measured over the HUMAN pilot's fights (stock WREN, 24
+seeds a cell), **80-90% of an early PICKET's or PROWLER's beam shots hit**.
+And "one jump in" is column 1 of the galaxy - tier 0 or 1 (27's
+`TIER_NOUP`) - where THE FEEDERATION's band-0 ladder (19.9.4) was a PICKET
+or a PROWLER in 15 of its 16 weighted candidates (240 of 256: the light
+slot both, the fast slot both, the heavy slot one of two).
+
+**Three changes, one table and one ladder row.**
+
+1. **THE MISS** (`rrsim.evaded`, FLT's `fl_miss`). A beam whose crosshair
+   test passed (an ARC's too) misses under `evade_ch` /256: ONE DRAW of
+   the simulation's own LCG (no new stream), taken only when the chance
+   is not 0. The chance is the tier's base `miss` (a worse gunner early)
+   plus the player's EVASION `>> ev_sh`, at most `ev_max`:
+   - **across the line of sight**: `|pspeed| x k >> 2`, k 1..4 the sine
+     of the enemy's bearing off the player's own axis in quarters (l =
+     max + min/2 of |Px|, |Py| against |Pz|: `l < z/2` 1, `l < z` 2,
+     `l/2 < z` 3, else 4 - compares and shifts, no division). A quarter at
+     the least: flying straight at the gun still counts a quarter of your
+     speed (the owner's "scale misses to player speed");
+   - **the JINK**, while a pitch or a yaw is held: `(|pspeed| x
+     turn_rate) >> (turn_k + EV_JK)` (`EV_JK` 5) - the lateral
+     acceleration, so an agile hull jinks better (a WREN at full speed
+     738, a CORSAIR 1,035, an ATLAS 225);
+   - **no range term**: the gunner's angular error and the target's
+     angular size both fall as 1/range, so the miss is range-free.
+
+   A PARKED player has neither term: it is hit at the tier's base alone,
+   and from tier 5 not at all (the exploit rule, 26.5, gains). The cost is
+   one call on a beam that would hit, never on the tick's common path.
+2. **THE DUTY TRIM** (`enemy_tier`; FLT's `fl_tier`): the tier's `duty`
+   is ANDed into the row's `turn_duty` at the spawn. Tier 0 `F6h` (the
+   every-cycle 0xFF rows - PICKET, PROWLER - to six bits in eight, 86.9
+   -> 65.2 deg/s; the 0xEE rows - fighter, talon, wren, lantern, cutter,
+   jalopy - to five, 65.2 -> 54.3; the 0xB6 and 0x92 rows, raider and
+   heavies, untouched); tiers 1-2 `FEh` (only the 0xFF rows: to seven
+   bits, 76 deg/s). 26.12.1's three levers were each flown: the rows at
+   the player's `turn_k` and a half duty (0xAA) DOUBLE the fight (95-124
+   s against an early PICKET - the agile enemy is also the one that comes
+   back into your guns); a higher swing-round speed (`slow` at half top
+   speed) moved nothing; one or two duty bits keep the fight in 58-84 s.
+3. **THE EARLY FEEDERATION** (`rrnav.LADDER`, F_FED band 0, tiers 0-2):
+   light `fighter+ / prowler` (was `prowler / picket`), heavy `gunship+ /
+   gunship+` (was `gunship+ / prowler`), fast `picket / fighter+` (was
+   `picket / prowler`) - a FED interceptor there is a PICKET or a PROWLER
+   **112 times in 256, not 240**. Bands 1 and 2 unchanged; CIVIL_SHIPS'
+   FED patrols (which fight only when provoked) unchanged.
+
+**`TIER_SKILL`** (`TS_SKILL`: `duty`, `miss`, `ev_sh`, `ev_max`; FLT's
+`fs_tskill`, 4 bytes a tier, **32 bytes**, `FTSK_*`, row `etier << 2`
+through `fl_tsk`):
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| `duty` (AND) | F6h | FEh | FEh | FFh | FFh | FFh | FFh | FFh |
+| `miss` /256 | 80 (31%) | 64 (25%) | 48 (19%) | 24 | 12 | 0 | 0 | 0 |
+| `ev_sh` | 4 | 4 | 4 | 5 | 5 | 5 | 6 | 6 |
+| `ev_max` /256 | 208 | 208 | 192 | 160 | 144 | 128 | 112 | 96 |
+
+`TIER_SKILL_TODAY` (FFh, 0, 15, 0) is `RR_SIMVER` 65 as a row (`SKILL_RULE`
+off: every beam that passes the test hits, no trim); `EVADE_RULE` off is
+the base alone.
+
+**Measured** (the HUMAN pilot, 26.12; stock WREN, 24 seeds a cell; hull
+lost median / 90th percentile in % of hull, the enemy's beam shots that hit;
+`RR_SIMVER` 65 -> 67):
+
+| enemy | policy | seconds | won / lost | hull lost med / p90 | beam hits |
+|---|---|---|---|---|---|
+| PICKET t0 | ENGAGE | 48.5 -> **63.7** | 24 / 0 -> 24 / 0 | 0 / 0 -> **0 / 0** | 81% -> **47%** |
+| PICKET t1 | ENGAGE | 61.1 -> **62.7** | 24 / 0 -> 24 / 0 | 13.7 / 25.4 -> **0 / 7.1** | 80% -> **55%** |
+| PICKET t2 | ENGAGE | 70.5 -> **82.1** | 24 / 0 -> 24 / 0 | 34.0 / 50.5 -> **20.3 / 28.9** | 80% -> **58%** |
+| PROWLER t0 | ENGAGE | 46.4 -> **60.5** | 24 / 0 | 0 / 0 -> **0 / 0** | 84% -> **50%** |
+| PROWLER t1 | ENGAGE | 56.6 -> **64.9** | 24 / 0 | 28.3 / 44.3 -> **11.0 / 17.0** | 84% -> **55%** |
+| PROWLER t2 | ENGAGE | 69.3 -> **78.2** | 24 / 0 | 58.7 / 77.8 -> **31.0 / 50.3** | 84% -> **60%** |
+| RAIDER t0 | ENGAGE | 46.2 -> **45.9** | 24 / 0 | 0 / 0 | 82% -> **50%** |
+| RAIDER t1 | ENGAGE | 56.1 -> **57.0** | 24 / 0 | 0 / 0 | 80% -> **55%** |
+| PICKET t1 | JOUST | 129.1 -> 144.6 | 24 / 0 | 0 / 0 | 72% -> **34%** |
+| PICKET t1 | PARK | 48.9 -> 58.6 | 9 / 15 -> **12 / 12** | 100 / 100 -> 95.7 / 100 | 87% -> **65%** |
+| PROWLER t1 | PARK | 39.9 -> 51.6 | 2 / 22 -> 6 / 18 | 100 / 100 | 90% -> **68%** |
+
+So the HUMAN pilot - a competent player - beats every early PICKET and
+PROWLER, losing no hull at tier 0, a median 0-11% at tier 1 and 20-31% at
+tier 2, in 60-82 s; the beam's hit share falls from 80-90% to 47-60%
+flying ENGAGE and to 32-42% flying JOUST (full speed, passes), while a
+parked WREN is still hit 57-68% of the time and still loses to the
+tier-1 PICKET half the time - **flying fast and turning is the way not to
+be hit, parking is not**. The pilot only pursues: every beam that would
+have hit it found the enemy dead ahead (k 1) and the turn keys mostly
+released (the aim held), so its gain is the base miss and a quarter of
+its speed; a person who breaks across the gun's line gains the rest.
+The CORSAIR's fights (it outguns the WREN) lose no hull at all at tiers
+0-2 against any of the three, 29-60 s.
+
+**`rrsim.py ttk --band EARLY --seeds 24`** (HUMAN; 26.12's `RR_SIMVER` 65
+table -> 66, the ladder's new band-0 FED classes included): ENGAGE 48 / 81
+-> **48 / 79** s (target 45-75 / 110: MEETS), 99 / 0 -> **99 / 0**; PARK
+40 s 67 / 23 -> **41 s 73 / 18**; JOUST **43 / 104**; PASSIVE at the cap,
+lost 26% -> **12%** (TTD >= 2x holds). `ttk --check` (6 seeds): EARLY and
+MID MEET, LATE and END fail on their medians exactly as 26.12 reported
+(LATE 94 s, END 203 s); the exploit rule holds in MID, LATE and END,
+pooled and class by class.
+
+**Lockstep and versions.** FLT's `fl_miss` (called at `fl_efire`'s
+`.bhit`, before the damage) and `fl_tsk`, and the trim at the end of
+`fl_tier`, are `rrsim.evaded`, `evade_ch` and `enemy_tier`'s last line
+step for step (`regulus-ait-exact`: `fs_tskill` is `TIER_SKILL`; a miss is
+SEEN in the reference, with the player moving and with a turn held; RED
+ARMS: `fs_tskill`'s `ev_max` zeroed, its `ev_sh` made 15 and its `duty`
+made FFh each part a flight). **`RR_SIMVER` 67**, every
+`tests/regulus/*.rrc` re-made, two re-seeded because their fights now end
+before the first checkpoint (256 ticks) and `t_regulus_sim`'s altered-
+checkpoint arm had nothing to alter: `corsair.lsh-raider-s7` (was s2: 693
+-> 157 ticks; s7 685) and `atlas.x.rok-fighter-s2` (was s13: 391 -> 237;
+s2 387), and `lantern-fighter-s6` (was s3: its FETCH no longer
+had a missile to take, so the utility's red arm bit on no recording);
+`rrsim --selfcheck`'s divergence window flips ticks 300-323
+(was 600-623: the gunship v fighter fight ends at 727 now, before the
+checkpoint at 768 a flip at 600 needed); **no `RR_ABI` change** (`fs_tskill` is
+FLT's own, emitted beside `fs_ait`; no block, layout or shared table
+moved). FLT 23,684 -> **23,900 bytes (+216**: `fs_tskill` 32, `fl_miss`
+and `fl_tsk` 176, the trim 8); slot W1 24,200 -> **24,416** (idle 516: the
+derived slot's rounding), the launch claim 399 -> **400 KB** (408,528 ->
+409,040 bytes; 418 of 454 with the spine). STATE, the save and kern_mega:
+nothing.
+
+**Two rows re-aimed on the way** (the size session's soak, both before
+any size-pass merge): `regulusflight`'s KITE fights its gunship at tier 3,
+not 2 (at tier 2, 26.11's 40/64 damage left the KITE's armour so little to
+take off that the reference without armour flew the same script - the red
+arm toothless; at tier 3 it bites for every seed 21-29); and
+`regulusnavkeys`' SETUP Down/Up counts the hint line's changed cells (the
+ENEMY row's TIER hint, 26.11: 31 cells, read out of SHL's own strings and
+`L_FN`) - 76, not 45; the redraw was already only the changed cells.
+**And re-seeded by this change** (each the first seed whose every check
+holds, the model swept on the host): `regulusflight`'s CORONA leg
+(`corsair.cor` v a tier-5 fighter, seed 48 -> 43: no missile spent in the
+nova) and FETCH leg (`lantern` v fighter, 55 -> 57); `regulusframe`'s five
+fights that now ended inside their 400 frames (ATLAS v talon 11 -> 4,
+`corsair.fwl` v raider 14 -> 10, `corsair.vgl` v fighter 1 -> 7, PILGRIM v
+fighter 5 -> 1, the jammed lantern's raider 1 -> 2). After the merge of the
+integration tip (C1/C2, `RR_ABI` 174) the launch claim reads 401 KB
+(410,224 bytes; 419 of 454) - the tip's own growth; W1 unchanged at
+24,416.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
