@@ -687,12 +687,14 @@ r3_mkv2:
     mov di, [r3_rowtab + bx]
     mov si, ax                      ; (bytes by x, 8.2.1)
     mov bl, [r3_lbB + si]           ; BL = the left's byte
-    mov ah, [r3_pixB + si]
+    and si, R3_PM                   ; (both in the view: the phase's pixel,
+    mov ah, [r3_tpix + si]          ; r3_tpix)
     not ah                          ; AH = the left's bits kept
     mov si, cx
-    mov ch, [r3_pixB + si]
-    not ch                          ; CH = the right's
     mov cl, [r3_lbB + si]
+    and si, R3_PM
+    mov ch, [r3_tpix + si]
+    not ch                          ; CH = the right's
     sub cl, bl                      ; CL = the right's byte from the left's
     xor bh, bh
     add di, bx
@@ -755,7 +757,8 @@ r3_mkv:
     shl bx, 1
     mov di, [r3_rowtab + bx]
     add di, ax
-    mov ah, [r3_pixB + si]          ; AH = the pixel
+    and si, R3_PM                   ; (in the view: the phase's pixel)
+    mov ah, [r3_tpix + si]          ; AH = the pixel
 %endif
     mov cx, dx
 %if R3_P16
@@ -1108,7 +1111,8 @@ r3_stkln:
     mov al, [r3_lbB + si]           ; (bytes by x, 8.2.1)
     cbw
     add di, ax
-    mov ah, [r3_pixB + si]          ; AH = the pixel's bits
+    and si, R3_PM                   ; (in the view: the phase's pixel)
+    mov ah, [r3_tpix + si]          ; AH = the pixel's bits
     mov bl, [r3_lsol]
     cmp cx, dx
     jb .y

@@ -137,11 +137,9 @@ R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
 R3_XM       equ 4                   ; rrrender PERSP_XM: the by-x tables' margins
 %if R3_FMT == RRF_PLANAR16          ; BY X: the first byte and the pixel's
  %define R3_XLB r3_lb               ; bits - planar, words by x * 2 (r3_lb,
- %define R3_XPIX r3_pix             ; r3_lm's odd bytes); the others BYTES by
-%else                               ; x, the cores' own (r3_lbB) and r3_pixB:
- %define R3_XLB r3_lbB              ; no word tables (the size pass, 8.2.1)
- %define R3_XPIX r3_pixB
-%endif
+%else                               ; r3_lm's odd bytes, r3_pix); the others
+ %define R3_XLB r3_lbB              ; the cores' BYTE table by x, and the
+%endif                              ; pixel by x & R3_PM (r3_tpix: 11.4.2)
 R3_PK       equ 1129                ; rrrender PERSP_K (RRSOL_PERSP, 11.3.3)
 R3_PZN      equ 16                  ; rrrender PERSP_ZN: the near plane
 R3_PSPLIT   equ 11                  ; rrrender PERSP_SPLIT
@@ -2993,7 +2991,12 @@ r3_dstep:
 %endif
     mov bx, ax
     mov al, [R3_XLB + bx]           ; AL = the x byte, AH = the pixel
-    mov ah, [R3_XPIX + bx]
+%if R3_P16
+    mov ah, [r3_pix + bx]
+%else
+    and bx, R3_PM                   ; (px in the view: its phase's pixel)
+    mov ah, [r3_tpix + bx]
+%endif
     cmp al, strict byte 0           ; inside the live boxes' union?
 .i_ux0:
     jb .draw
@@ -6366,7 +6369,8 @@ r3_line:
     shl bx, 1
     mov di, [r3_rowtab + bx]
     add di, ax
-    mov ah, [r3_pixB + si]
+    and si, R3_PM
+    mov ah, [r3_tpix + si]
     not ah
 %endif
     mov cx, dx
@@ -6459,8 +6463,10 @@ r3_line:
     and bx, si
 %if R3_P16
     shl bx, 1
+    mov ah, [r3_pix + bx]           ; (x & pm's pixel is x's)
+%else
+    mov ah, [r3_tpix + bx]          ; (the phase's pixel)
 %endif
-    mov ah, [R3_XPIX + bx]          ; (x & pm's pixel is x's)
     mov bl, [r3_lsol]               ; BL = the colour
     jmp [r3_lwp]
 
@@ -7089,9 +7095,7 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     xor dx, dx                      ; DX = x >> sh
     xor di, di                      ; DI = x & pm
 .lx:
-    mov al, [r3_tpix + di]          ; (no word tables by x since 8.2.1: the
-    mov [r3_pixB + bx], al          ; pixel's bits a byte table of their own)
-    mov al, [r3_tlm + di]
+    mov al, [r3_tlm + di]           ; (no word tables by x since 11.4.2)
     mov [r3_lmB + bx], al           ; the cores' byte tables: x0 = x's
     not al                          ; first byte, its kept bits (and drawn:
     mov [r3_lmN + bx], al           ; lmN, rmN)...
@@ -8095,10 +8099,6 @@ r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
     R3FMT
 R3VARF r3_rtm, 2 * R3_XM
 R3VARF r3_rt, 2 * (R3_WMAX + 1 + R3_XM)  ; by x1: the last byte, its bits
-%else
-    R3FMT
-R3VARF r3_pixBm, R3_XM               ; by x: the pixel's own bits
-R3VARF r3_pixB, R3_WMAX + 1 + R3_XM
 %endif
 %if R3_P16 == 0                     ; THE CORES' BYTE TABLES, indexed by the
     R3FMT

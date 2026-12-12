@@ -4814,21 +4814,23 @@ bytes, `r3_rt` the last byte and its kept bits, each read with x * 2) and
 the cores' BYTE tables by x (`r3_lbB`, `r3_lmB`, `r3_rbB`, `r3_rmB` and the
 WHITE cores' `r3_lmN`, `r3_rmN`). The word tables are gone there: the dust,
 the lines, the markers and the streaks read the byte tables by x, and the
-pixel's own bits are a byte table of their own (`r3_pixB`); the byte tables'
+pixel's own bits by x & `R3_PM` out of `r3_tpix` (the phase's eight bytes
+`r3_setgeom` already made: every such x is in the view); the byte tables'
 margins (11.3.3.2) are made directly, not copied out of the word tables.
-R3DP keeps its word tables (it has no byte tables; `R3_XLB`, `R3_XPIX`
-name the right table at the sites every build shares). Every table byte the
+R3DP keeps its word tables (it has no byte tables; `R3_XLB` names the right
+table at the sites every build shares). Every table byte the
 cores read is what it was, `r3_setgeom` run under unicorn on the builds
 before and after, the full views and two SUB-WINDOWS (17.9) - but x0 = w +
 `R3_XM`, one past the margins, which was left as the word table's
 neighbour held and is now the margin's value. Per frame: a clamped row is
-two instructions shorter (no word read by x0 x 2: AL zero-extended), a dust
-point one; a line's, marker's or streak's set-up a `CBW` longer.
+two instructions shorter (no word read by x0 x 2: AL zero-extended); a dust
+point, a line's, marker's or streak's set-up an `AND` or a `CBW` longer
+(estimated 4-8 cycles each, ~0.1 ms a frame at the dust's 40 points).
 
-Measured (`make regulus`): bss R3DH 13,103 -> 10,822, R3DK (`rr3dk`)
-14,014 -> 11,733 (-2,281 each), R3DC 10,813 -> 9,492 (-1,321); images
--43 bytes each (R3DP's bss -43, its shared vars following the base's image
-end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 145 KB (Hercules + colour binds).
+Measured (`make regulus`): bss R3DH 13,103 -> 10,365, R3DK (`rr3dk`)
+14,014 -> 11,275 (-2,738 each), R3DC 10,813 -> 9,227 (-1,586); images
+-33 bytes each (R3DP's bss -33, its shared vars following the base's image
+end, 7.5.1). THE ADAPTER'S BLOCK 147 -> 144 KB (Hercules + colour binds).
 
 ### 11.5 One source, four builds (the W2 split)
 
