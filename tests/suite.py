@@ -4257,7 +4257,7 @@ SOAK = [
         "and picked up, the seventh pod dropping the oldest. Red arm in the row: "
         "step 1 cut to one entry must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
-    Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
+    Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 56.0,
         "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
         "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
         "rrship.salvage_take for every class, four fits (GLEANER in a slot, the "
@@ -4269,8 +4269,12 @@ SOAK = [
         "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
         "base made a belt's. 22.16 (RR_ABI 116): R at every salvage SITE "
         "(192 cases) SPENT as rrsite.take_spent, then NOTHING TO TAKE; "
-        "red arm: the site test jumped over",
-        wants=("build/rrscr.bin",), needs=("unicorn",)),
+        "red arm: the site test jumped over. 27.12 (RR_ABI 168, RR_SIMVER 64): R at "
+        "a GAS GIANT against rrship.skim_take until it is dry (FULL, DRY, too fast, "
+        "a radius-79 planet), nv_lskim against skim_line, FLT's fl_slink against "
+        "rrsim.work; red arms: the last pass's RRFS_WORKED nop'd, FLT's skim arm "
+        "skipped",
+        wants=("build/rrscr.bin", "build/rrflt.bin"), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
         "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "

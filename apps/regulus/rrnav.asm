@@ -4652,6 +4652,19 @@ nv_note:
     mov al, [NV + NVB_HERE]
     call nv_pworked             ; ...here's, but not a place worked this run
     jc .s
+    call nv_pskim               ; (27.12) a GAS GIANT a run skims, not dry,
+    jnc .k3                     ; under the docking speed: R:SKIM <name>
+    or ah, ah
+    jz .k3
+    mov cx, [FS_pspeed]
+    or cx, cx
+    jns .k4
+    neg cx
+.k4:
+    cmp cx, NV_DOCK_SPEED
+    mov ah, 3
+    jb .c
+.k3:
     mov ah, 2
     jmp short .c
 .s:
@@ -4794,8 +4807,14 @@ nv_ntext:
     jmp nv_scopy
 .o:
     cmp ah, 2
-    jne .sel
+    jb .sel
     push ax
+    je .o0
+    mov si, nv_s_rkey           ; (27.12) R:SKIM <name>
+    call nv_scopy
+    mov si, nv_s_skim
+    jmp short .o2
+.o0:
     xor bh, bh
     mov bl, al
     call nv_poi
@@ -5024,6 +5043,7 @@ nv_s_enter: db 'ENTER:', 0
 nv_s_xkey:  db 'X:', 0          ; (17.10: rrkeys RRKY_SCAN, rrnav.offer_text)
 nv_s_rkey:  db 'R:', 0          ; (12.10.10: rrship.SALV_KEY, rrnav.offer_text)
 nv_s_mine:  db 'MINE', 0
+nv_s_skim:  db 'SKIM', 0          ; (27.12: rrnav.offer_text's skim)
 nv_s_rdeb:  db 'R:SALVAGE DEBRIS', 0    ; (rrnav.OFFER_FIELD)
 NV_JDUST    equ 12              ; a jump's dust
 NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on

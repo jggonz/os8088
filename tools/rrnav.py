@@ -2462,8 +2462,9 @@ def offer_text(p, settled=None, holding=False, skim=False):
     (REGULUS-SPEC 28.12.5, C0's reference - NAV keeps today's until C1)
     `settled` given (rrship.settled's answer): an IA_LAND planet offers
     LAND only when settled and no encounter's ship HOLDS there (`holding`,
-    NE_STATE 3), else NOTHING (''). `skim` (REGULUS-SPEC 27.12, host
-    model: a run's GAS GIANT not skimmed dry): 'R:SKIM NAME'."""
+    NE_STATE 3), else NOTHING (''). `skim` (REGULUS-SPEC 27.12: a run's
+    GAS GIANT not skimmed dry, under DOCK_SPEED - NAV's nv_pskim): 'R:SKIM
+    NAME'."""
     if p['ia'] == IA_LAND and settled is not None and (not settled or holding):
         return ''
     if skim and _SH.is_giant(p):
@@ -4031,6 +4032,8 @@ def emit_tick():
           ('NV_INKMARK', INK_MARK), ('NV_INKSEL', INK_SEL), ('NV_INKGLARE', INK_GLARE),
           ('NV_INKNIGHT', T.ink(T.MAT['night'], 1)), ('NV_L_HERE', L_HERE),
           ('NV_IC_AT_BODY', IC_AT_BODY), ('NV_IC_NEAR_OBJ', IC_NEAR_OBJ),
+          ('NV_GIANTR', _SH.GIANT_R), ('NV_SKIMU', _SH.SKIM_U),   # (27.12) rrship.is_giant,
+          ('NV_SKIMP', _SH.SKIM_PASSES),                            # skim_units, skim_limit
           ('NV_IC_ALWAYS', IC_ALWAYS), ('NV_IH_DOCK', IH_DOCK), ('NV_CL_BODY', CL_BODY),
           ('NV_NBLOB', len(S.NEB_BLOBS[0])), ('NV_MKGLARE', MK_GLARE),
           ('NV_MKSQUARE', MK_SQUARE), ('NV_MKSELECT', MK_SELECT), ('NV_MKEDGE', MK_EDGE),

@@ -993,7 +993,8 @@ fl_plink:
 ; load clears TF_SALV - EVT_SALVAGE (0, 14 | n << 8). (RR_SIMVER 40, 12.10.10)
 ; SALV_LOCAL | WORK_POD: the LOCAL OBJECT worked - rrsim work(): a TK_WORK
 ; thing animates, and a pod (LOOT_KILL, the seed) - EVT_SALVAGE (0, 14 | b <<
-; 8). DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+; 8); (RR_SIMVER 64, 27.12) SALV_LOCAL | WORK_SKIM | units: a GIANT skimmed,
+; the animation and the units into the sub tank. DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 fl_slink:
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -1037,6 +1038,18 @@ fl_slink:
     mov byte [si + FST_tflags], FSALV_ANIM << 5
     mov bx, [FS_seed]
     mov [si + FST_tseed], bx
+    test dh, FWORK_SKIM             ; (27.12) A GIANT SKIMMED: the byte's low
+    jz .wp                          ; six bits into the SUB tank, to its
+    mov al, dh                      ; capacity - never the jump tank, no pod
+    and al, 3Fh
+    add al, [RRST_NAV + FNV_SFUEL]
+    cmp al, [RRST_NAV + FNV_SCAP]
+    jbe .ws
+    mov al, [RRST_NAV + FNV_SCAP]
+.ws:
+    mov [RRST_NAV + FNV_SFUEL], al
+    jmp short .ev
+.wp:
     test dh, FWORK_POD              ; ...and its POD: pod_born(LOOT_KILL,
     jz .ev                          ; the seed)
     push dx
@@ -7456,7 +7469,7 @@ fl_extras:
     mov [es:RRSA + RRSA_N], cl
     ret
 
-fl_jcap:    db FS_PJCAP             ; a class's jump tank in lanes (rrship)
+fl_jcap:    db FS_PJCAP             ; a class's jump tank in UNITS (rrship, 27)
 
 ; fl_futil - rrsim frame_util (RR_ABI 79, A4; REGULUS-SPEC 13.3.4): -> AL the
 ; lamps (RRSX_UTIL: a nibble a slot, RRUL_*), AH the utility NOTE held

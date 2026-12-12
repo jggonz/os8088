@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 63          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 64          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -598,6 +598,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    A2): enemy_tier is TIER_SCALE's row (FLT's
                         #    fs_tscale), tier 0 a row too; hull and shield
                         #    40/50/62/110/130/300/340/240% by tier
+                        # 64: A GIANT SKIMMED (REGULUS-SPEC 27.12, 27.13):
+                        #    EVT_SALVAGE's SALV_LOCAL | WORK_SKIM | units -
+                        #    work() puts the units in the SUB tank (FLT's
+                        #    fl_slink: FWORK_SKIM)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1289,7 +1293,7 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
 TK_WORK = 4                     # (RR_SIMVER 40, 12.10.10) the local object WORKED:
                                 # a thing that is only a salvage's animation
-WORK_SKIM = 0x40        # (REGULUS-SPEC 27.12, host model) a GIANT SKIMMED: the byte's
+WORK_SKIM = 0x40        # (RR_SIMVER 64, REGULUS-SPEC 27.12) a GIANT SKIMMED: the byte's
 #                         low six bits the units into the SUB tank (no pod)
 SALV_LOCAL, WORK_POD = 0x80, 0x01   # EVT_SALVAGE's byte for it (a field's is its
                                 # index), and its bit: a cargo pod too
@@ -7141,7 +7145,7 @@ def emit(outdir):
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'ESCAPE_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
-              'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
+              'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'WORK_SKIM', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
               'HURT_MAX'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)

@@ -36,7 +36,7 @@
 ; =============================================================================
 
 ; the exports, in the jump table's order (append only: an index is the ABI)
-%define NVX_LIST nv_stop, nv_jpos, nv_zodds, nv_zone, nv_cos, nv_fsalvq, nv_pworked, fu_stock, fu_sold, nvx_mend
+%define NVX_LIST nv_stop, nv_jpos, nv_zodds, nv_zone, nv_cos, nv_fsalvq, nv_pworked, fu_stock, fu_sold, nvx_mend, nv_pskim
 NVX_ROW     equ 11
 
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
@@ -63,7 +63,7 @@ NVX_N       equ ($ - nvx_jt) / NVX_ROW
  %error "rrnavx: a row is not NVX_ROW bytes"
 %endif
 
-; nvx_mend - the last row's (RR_ABI 152): AL = a slot, AH = MSX_CANCEL or
+; nvx_mend - the tenth row's (RR_ABI 152): AL = a slot, AH = MSX_CANCEL or
 ; MSX_ABANDON, DS = the caller -> ms_end on STATE (the row puts ES back)
 nvx_mend:
     mov es, [rr_ctx + RRC_STATE]

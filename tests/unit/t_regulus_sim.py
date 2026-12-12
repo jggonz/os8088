@@ -69,6 +69,9 @@ SALVNAME = re.compile(r"^salvage-([a-z]+)-s(\d+)\.rrc$")   # SALVAGE (RR_SIMVER
 WORKNAME = re.compile(r"^work-([a-z]+)-s(\d+)\.rrc$")   # A WRECK SALVAGED (RR_SIMVER
 #   40, REGULUS-SPEC 12.10.10): rrship.work_flight - the SALVAGE KEY at a
 #   wreck: EVT_SALVAGE SALV_LOCAL | WORK_POD, the animation thing and a pod
+SKIMNAME = re.compile(r"^skim-([a-z]+)-s(\d+)\.rrc$")   # A GIANT SKIMMED (RR_SIMVER
+#   64, REGULUS-SPEC 27.12): rrship.skim_flight - R at a gas giant three times:
+#   two passes (EVT_SALVAGE SALV_LOCAL | WORK_SKIM | units: the sub tank), DRY
 BREACHNAME = re.compile(r"^breach-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")  # THE BREACH
 #   (H-S21, REGULUS-SPEC 19.5): rrship.breach_flight - a laden run's ship
 #   in a fight, a section lost at each threshold, its EVT_PSTAT
@@ -178,6 +181,10 @@ def regenerate(path):
     if m:
         import rrship
         return rrship.work_flight(m.group(1), int(m.group(2)))[0]
+    m = SKIMNAME.match(os.path.basename(path))
+    if m:
+        import rrship
+        return rrship.skim_flight(m.group(1), int(m.group(2)))[0]
     m = GENNAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -379,6 +386,7 @@ def main():
             and not PODNAME.match(os.path.basename(p))
             and not SALVNAME.match(os.path.basename(p))
             and not WORKNAME.match(os.path.basename(p))
+            and not SKIMNAME.match(os.path.basename(p))
             and not PJUMPNAME.match(os.path.basename(p))
             and not FEVTNAME.match(os.path.basename(p))
             and not HURTNAME.match(os.path.basename(p))
@@ -511,6 +519,38 @@ def main():
             rrsim.SALV_RULE = kv
         check(not okr, "%s: red arm: SALV_RULE off parts the reference from it (%s)" % (name, msgr),
               "the recording never works a place")
+    # --- A GIANT SKIMMED (RR_SIMVER 64, 27.12): the SUB tank, never the jump's --
+    skims = [p for p in RECS if SKIMNAME.match(os.path.basename(p))]
+    check(skims, "a skim-* recording (R at a gas giant: two passes, then dry)",
+          "EVT_SALVAGE's WORK_SKIM form is replayed by none else")
+    for path in skims:
+        import rrship
+        name = os.path.basename(path)
+        data = open(path, "rb").read()
+        okp, msgp, stp = rrsim.play(data)
+        st0 = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
+        o = rrsim.nvb()
+        _d, _f, _r, presses = rrship.skim_flight(SKIMNAME.match(name).group(1),
+                                                 int(SKIMNAME.match(name).group(2)))
+        want = presses[-1][2]
+        check(okp and stp.nav[o["SFUEL"]] == want and stp.nav[o["JFUEL"]] == st0.nav[o["JFUEL"]]
+              and [h for h, _n, _s in presses] == [rrship.SK_TAKEN, rrship.SK_TAKEN, rrship.SK_DRY],
+              "%s: the sub tank %d -> %d by two passes, the third DRY, the jump tank %d untouched (%s)"
+              % (name, st0.nav[o["SFUEL"]], stp.nav[o["SFUEL"]], stp.nav[o["JFUEL"]], msgp))
+        orig = rrsim.work
+
+        def red(st, b, _orig=orig):     # RED ARM: the units into the JUMP tank
+            if b & rrsim.WORK_SKIM:
+                st.nav[o["JFUEL"]] = (st.nav[o["JFUEL"]] + (b & 0x3F)) & 0xFF
+                return
+            _orig(st, b)
+        rrsim.work = red
+        try:
+            okr, msgr, _ = rrsim.play(data)
+        finally:
+            rrsim.work = orig
+        check(not okr, "%s: red arm: the skim's units into the jump tank part the reference "
+              "from it (%s)" % (name, msgr), "the recording never skims")
     killed = []
     rrsim.POD_RULE = False
     try:

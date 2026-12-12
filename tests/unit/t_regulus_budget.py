@@ -1200,7 +1200,8 @@ def main():
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
-    doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n', 'NVX_N equ 0\n', 1)
+    doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
+                       'NVX_N equ 0\ng_mix:\n    ret\n', 1)      # g_mix is NAV's rrgalg.inc)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
