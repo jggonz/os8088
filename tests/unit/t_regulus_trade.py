@@ -8,7 +8,8 @@ Host only, nothing built: `rrship.tradecheck` over galaxies 1..N (default
 120; `rrship.py tradecheck` sweeps 2,000) -
 
   * RULE 3 exact over the thirteen goods, every surface market a seller and
-    a buyer; no node DEMANDS what it produces or resells; no stock at a
+    a buyer; no node WANTS what it produces, NEEDS what a backward
+    neighbour makes, or is MADE NEARBY away from a settlement; no stock at a
     DEMANDS node's other stations; every market station has a role for
     every good it may deal in; no open market for contraband where banned;
     no source beside a back room buying the good; station_faction
