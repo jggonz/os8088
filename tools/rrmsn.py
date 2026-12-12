@@ -1374,7 +1374,8 @@ def entry_rows(e, name, t, steps, fac, place, known, d):
 
 def log_rows(run, here=None, poi=None):
     """-> each busy slot's rows as SCR's page puts them (entry_rows; the END
-    MISSION's slot 6 last: 25.4, nv_llist). here: HERE's node (run.here by
+    MISSION's slot 6 last: 25.4, nv_llist - the page puts ITS row 2 alone, at
+    screen row 1, 24.13.2: the player's six at 2 + 3k). here: HERE's node (run.here by
     default); poi {slot: the place's name} for an entry whose place is
     known in HERE's system (nv_ltpoi's POI's name)"""
     import rrgal

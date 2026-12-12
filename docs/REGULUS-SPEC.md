@@ -31035,7 +31035,7 @@ its)*:
 | row | text |
 |---|---|
 | 0 | `MISSIONS n/6   DONE d` (`RRRN_MDONE`) |
-| 1 | blank |
+| 1 | the END MISSION's `> VERB PREP PLACE` row alone (slot 6, 25.4; 24.13.2), blank without one |
 | 2 + 3k | the NAME (24.2.2) left, the giver's faction word (`nv_fname`; `-` none) flush right |
 | 3 + 3k | `> VERB PREP PLACE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`), its preposition and the place (24.13.1); flush right `HERE`, `1 JUMP` or `n JUMPS` |
 | 4 + 3k | two spaces and at most two of `STAY IN SYSTEM` (HOT), `CARGO ABOARD`, `STEP k OF n`, `EXPIRES IN n`; flush right `n CR` (`ML_PAY`) |
@@ -31147,11 +31147,24 @@ BAND, read straight from `RRRN_STAND` (`ms_stand`'s read). The bands
 
 A HOT band is a hot span of `nv_lrow` (as STAY IN SYSTEM: reversed on a
 1bpp card). The strip is put when the page opens (and again after Y), never
-on Up/Down. It needs a blank row between the last entry and itself: with
-six entries a 25-row screen is title, blank, 18, blank, strip 21..23, keys
-24; with SEVEN (the player's six and the END MISSION's slot 6, 25.4) a
-25-row screen has no room and leaves the strip out (Hercules' 43 rows
-always have it).
+on Up/Down. It needs a blank row between the last entry and itself, and it
+**always has one** (the owner, 2026-12-12: the END MISSION is always in the
+log, so the page always had SEVEN entries and a 25-row screen dropped the
+strip): the END MISSION's entry (slot 6, 25.4 - never abandoned, its name
+the run's goal) is its `> VERB PREP PLACE` row ALONE - the place and the
+jumps to it, the one thing it changes - at row 1, the title's blank, and
+the player's six keep rows 2 + 3k. So a full log on a 25-row screen is
+title 0, the END MISSION 1, the six 2..19, blank 20, strip 21..23, keys 24
+- on every adapter, Hercules' 43 rows the same with more blank. It is still
+an entry: last in `nv_lslot` and the Up/Down order (Up from the first
+entry, or Down from the last, selects it: row 1 inverse), Enter takes it to
+its map, Del refuses it. With no player's mission `NO MISSIONS` is on row 2
+(`nv_lpn` 0), the END MISSION's on row 1 above it. SCR +8 bytes (30,295 ->
+30,303: `nv_lent`'s slot-6 test and its two skipped rows +20, the strip's
+fit test gone -12); no bss (the END MISSION's `nv_lr` is 0, which no other
+entry's is); `RR_ABI` unchanged. `regulus-mission-log`'s step 7 reads a
+full log back on all three adapters (red: the END MISSION three rows again
+puts 20..22 over the strip).
 
 **Cost (SCR, measured against 12f947c81)**: +629 bytes of image and 2 of
 bss - the strip 170 (with `NO MISSIONS`' re-route), `nv_lrow`'s runs +89,

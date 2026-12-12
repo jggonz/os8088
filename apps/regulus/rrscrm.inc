@@ -190,7 +190,7 @@ nv_lopen:
     inc ax
     jmp short .e
 .ke:
-    or al, al
+    cmp byte [nv_lpn], 0        ; (the END MISSION alone is row 1's)
     jnz .st
     mov di, nv_gtb
     mov si, nv_s_lnone
@@ -198,17 +198,10 @@ nv_lopen:
     mov ax, 2
     call nv_lrow
 .st:                            ; THE STANDING STRIP (24.13.2): the three
-    mov al, [nv_ln]             ; rows over the keys, two factions a row -
-    mov ah, 3                   ; when the entries leave a row above it
-    mul ah                      ; (seven on a 25-row screen do not)
-    add al, 5
-    mov bx, [G(RRG_SH)]
-    mov cl, 3
-    shr bx, cl
-    dec bx
-    cmp ax, bx
-    jae nv_lkeys
-    sub bl, 3
+    mov bx, [G(RRG_SH)]         ; rows over the keys, two factions a row -
+    mov cl, 3                   ; always room: six entries end at row 19 and
+    shr bx, cl                  ; the END MISSION is row 1's (2026-12-12)
+    sub bl, 4
     mov [nv_lr], bl
     mov byte [nv_lk], 1
 .sr:
@@ -407,7 +400,8 @@ nv_lnum:
 ; A (24.13.1): NAME and the giver's faction flush right; > VERB PREP PLACE
 ; and HERE or n JUMPS; the state (STAY IN SYSTEM HOT, CARGO ABOARD, STEP k
 ; OF n, EXPIRES IN n: two at most) and the pay - inverse when it is the
-; selection. Keeps AX
+; selection. The END MISSION's (slot 6, 25.4) is its > VERB row alone, at
+; row 1 (24.13.2: so the strip always fits 25 rows). Keeps AX
 nv_lent:
     push ax
     xor ah, ah
@@ -423,6 +417,10 @@ nv_lent:
     mov [nv_lr], al
     xor bh, bh
     mov al, [nv_lslot + bx]
+    cmp al, ML_PLAYER           ; (24.13.2, 2026-12-12) the END MISSION: ONE
+    jne .p1                     ; row, its > VERB PREP PLACE, at row 1 (under
+    mov [nv_lr], bh             ; the title) - nv_lr 0, its rows 0 and 2 not
+.p1:                            ; put
     mov es, [rr_ctx + RRC_STATE]
     call ms_ent
     mov [nv_le], bx
@@ -440,7 +438,10 @@ nv_lent:
     call nv_gnth
     call nv_lrt
     mov al, [nv_lr]
+    or al, al                   ; (the END MISSION's: no NAME row)
+    jz .v
     call .row
+.v:
     mov di, nv_gtb              ; > VERB PREP PLACE
     mov si, nv_s_lgt
     call nv_gcats
@@ -518,6 +519,8 @@ nv_lent:
     mov al, [nv_lr]
     inc ax
     call .row
+    cmp byte [nv_lr], 0         ; (the END MISSION's: its one row)
+    je .q
     mov di, nv_gtb              ;   STATE  PAY CR
     mov si, nv_s_l2
     call nv_gcats
@@ -575,6 +578,7 @@ nv_lent:
     mov al, [nv_lr]
     add al, 2
     call .row
+.q:
     pop ax
     ret
 .row:
