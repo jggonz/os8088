@@ -32422,11 +32422,14 @@ cells, past `RF_TEXT_MAX` 19 - the words are the owner's to shorten); (A+)
 player where the guaranteed path's fuel is - the owner's call); the
 proposed black-hole term `LCOST_BH` stays 0.
 
-## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; wave C0 BUILT on the host, 28.13 - nothing on the guest yet; normative: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
+## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (the owner's decisions of 2026-12-11; wave C0 BUILT on the host, 28.13; wave C1's PRICE ENGINE, MARKET and SAVE BUILT on the guest, 28.14 - contraband's and the surface markets' guest halves NOT yet; normative: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `here_trade`, `here_market`, `here_deal`, `here_sale`, `trade_check`)
 
 **Status: PLANNED (2026-12-11); WAVE C0 BUILT ON THE HOST (2026-12-11,
-28.13: `tools/rrship.py`'s trade model, `tradecheck` and its numbers - no
-guest byte moved).** Amends 19.18.7, 19.18.16 and 21.15.4
+28.13: `tools/rrship.py`'s trade model, `tradecheck` and its numbers);
+WAVE C1 PART BUILT ON THE GUEST (2026-12-12, 28.14: SCR's price engine,
+STN's market on it, the trade records and the stations' kinds in the save,
+the contraband goods on the tables, the `back` KIND - 28.11's guest half
+beyond those and 28.12's are NOT built: 28.14's *Not built*).** Amends 19.18.7, 19.18.16 and 21.15.4
 where marked there. **28.11 adds CONTRABAND, LAW and SCANS** (the owner's
 option A, the same day) and the PRIESTHOLE's hidden cell, marked in the
 hold view; the owner's answers to its open questions (2026-12-11) make
@@ -33797,6 +33800,107 @@ marked):
     re-take the policies' numbers. The gas giant test is `rrenc.GIANT_R`'s
     radius (`TODO(B2)`: `rrship.is_giant`).
 
+### 28.14 WAVE C1 AS BUILT: the price engine, the market, the save (PART BUILT 2026-12-12; `RR_ABI` 167, REGULUS.SAV v17)
+
+**C0's stand-ins joined to wave B** (28.13 item 11): `rrship.lane_fuel_cr`
+is `rrgal.cost_ab` x `FUEL['price_j']`; `rrenc.place_verb` asks
+`rrship.is_giant` (`rrenc.GIANT_R` gone).
+
+**RESELLS off the galaxy cache** (a C1 decision, 28.3 amended): C0 read a
+neighbour's PRODUCES through its whole `legal_here` - its markets and back
+rooms, which only its GENERATED record knows - so the guest could not
+price HERE without generating up to four systems. `rrship.nb_produces`
+reads a neighbour's production off the cache alone: `node_econ`'s
+candidates less the contraband the neighbour's PRIMARY bans.
+`tradecheck` (galaxies 1-60 and its red arms) passes on it unchanged.
+
+**`here_trade(run, sysb)`** - HERE's economy from what the guest holds (the
+RUN block's seed, HERE, home and cache; RRST_SYS): equal to `gal_trade`'s
+node on every node of galaxies 1-40 (1,120 nodes: PRODUCES, RESELLS,
+DEMANDS, every role, stock and cap, every station's market, seed and back
+room). `here_market(run, sysb, poi, level)` -> each of the thirteen goods'
+role, stock left, units it takes before `NOT BUYING` (`TR_NOCAP` none), ask
+(0: not sold), bid for one more unit (0: not bought), need;
+`here_sale` (q units, each at its bid - a DEMANDS bid falls a unit at a
+time - q held to what it takes) and `here_deal` (the record: the
+effective net + the units, stamped; full, the oldest dropped).
+
+**THE PRICE ENGINE** (`apps/regulus/rrtrade.inc`, its tables
+`build/rrgen/rrtrtab.inc` from `rrship.py stn`'s `emit_trade`): held ONCE,
+in SCR, its jump table SCR's verb 6 (`RRV_SCR_XJT`, the pad until 167) -
+row 0 `tr_xmkt` (POI, level -> 13 records of 8 bytes into the caller's
+buffer), row 1 `tr_xdeal`, row 2 `tr_xsale`. **THE LINK** `RRC_LSCR` (the
+context block +6, `RRC_SIZE` 70; the spine's `rr_links` 20 bytes,
+`rr_bindall` binds slot M3's image as `RRC_LNAV`): STN far-calls it - rule
+2 holds, SCR is in THE MODULE BLOCK whenever STN runs. A row sets DS = SCR
+out of the caller's link and gives it back (17 bytes a row). **Measured**:
+`t_regulus_tradeg` holds the assembled engine to `here_market`,
+`here_deal` and `here_sale` at every station of galaxies 1-12 (random
+records, levels from 87 to 141, a deal and a sale at each; every role met)
+- red arms: a PRODUCES ask of 69, the back room's odds, the node economy
+off.
+
+**STN's market on it** (`st_trstk`, `st_trcall`, `st_trgi`, `st_trdeal`;
+`rrship.with_trade`, `trade_sale`): docked at one of the record's first
+three stations with a MARKET (not the tanker), `st_tr` is the engine's
+answer at the station's level (standing included, 24.10); the stock lists
+the trade goods with stock left in the market's order, then the station's
+weapons and utilities. BUY's quantity is held to the stock left; SELL's to
+the units it takes, the sum `tr_xsale`'s, refused `NOT BUYING` with no
+bid; every buy and sale moves the record (`tr_xdeal`) and the market is
+made again (the cursor kept on the list). The detail panel's line 2 says
+the good's ROLE (`MADE HERE`, `FROM NEARBY`, `TRADED`, `WANTED` - 28.7's
+words); `HERE nCR` only with an ask, `STATION PAYS` or `NOT BUYING`.
+**`g2bias` retires** (19.18.16's bias, `st_g2s`, `stn_g2mk`/`wn`). The
+record still takes the ten goods' draws (`DRAW_GOODS`), deciding nothing,
+so no station's weapon or utility pick moves; `key_prices` keeps them
+(`station_rec(..., draws=True)`) for the INTEL page until C2 rewrites it
+by role. `t_regulus_stn` docks with the run, loads SCR behind
+`RRC_LSCR`, and holds every buy's and sale's records to `here_deal`.
+
+**THE SAVE** (REGULUS.SAV v17, `RRRS_V`, `SL_VER`): the RUN block's saved
+part 734 -> 830 - `RRRN_TRADE` (734, 64: 28.5's records) and
+`RRRN_MKIND` (798, 32: 28.6's kinds); everything after them 96 up
+(`RRRN_NODES` 830 ... `RRRN_SIZE` 2,494; STATE 10,418 of 11,264). NAV's
+`fa_stamp` writes the kinds with the key (`fa_mkind`, `FA_KINDS` 0DAh;
+`rrship.market_kinds`, `t_regulus_intel`); NEW RUN's home with them. **No
+`RR_SIMVER`**: no tick reads a price, and every recording replays
+(`t_regulus_sim`, 548 checks).
+
+**The contraband goods on the tables** (28.11.2): BOOTLEG (52) made
+contraband and GIGGLEGAS, GUN PARTS, HOT GOODS appended (53-55); the BAN
+MASK is the row's `part` byte under `ITF_CONTRA` (`rrship.ban_mask`
+asserted equal to `CONTRA`'s). **No new icon**: GIGGLEGAS shares
+MEDICINE's, GUN PARTS MUNITIONS', HOT GOODS LUXURIES' (28.11.15's
+alternative - THE TABLES keep their 107 free bytes). `MKT_GOODS` 13,
+`STOCK_N` 17. **`UF_FENCE`** (10h): the PRIESTHOLE is `UF_LOOT | UF_FENCE`
+at `PRH_VALUE` 900, drawn by a SCALLYWAGS station's OUTFIT (`shop_utils`'
+faction, STN's `st_nth`). **The `back` KIND** (`RRIN_BACK` 10h, granted and
+lacked whatever HERE or VISITED; said `BACK ROOMS: <NAME>`); the
+never-stored `RRIN_ROOM` moves 10h -> 20h to make room.
+
+**Bytes** (`make regulus`, `rrbudget`): SCR image 27,631 -> 29,757
+(+2,126: the engine 2,105 - against 28.10's ~900 estimate), bss +164,
+**slot M3 30 -> 32 KB**; STN 58,814 -> 59,440 (+626), **slot M4 58 -> 59
+KB** (the owner's accepted crossing); NAV 34,530 -> 34,582 (+52, the
+kinds), M2 unchanged (67 idle). The launch claim 430 -> 433 KB of 454
+(headroom 6 -> 3 KB). `t_regulus_budget`'s ratchets name each.
+
+**Not built** (C1's remaining scope, in 29.2's order): CONTRABAND on the
+guest - the docking scan's gate in SCR's `nv_dstn` (`RRSL_SCAN`, `HOLD
+SCANNED: CLEAN`, the CUSTOMS talk), `contra_find` and the breach's skip,
+the six talk ops (`ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
+`scan` 45h, `backroom` 46h) in `rrtalk` and STN, speaker kinds 3 and 4
+and the SIDE topic, the hidden cell's skips in `takecargo`/`ifcargo`/
+`pinch`/`lose`, the MENU's back-room row, `RRFS_LOW`, THE HOLD VIEW's
+dashed cell, `HID`, `*` and `H`, the SELL panel's `BANNED HERE` and its
+four phrases; SURFACE MARKETS on the guest - `rrsurf.inc`'s `settled`,
+NAV's LAND offer and place classes, SCR's `nv_dland` and `RRSL_LAND`,
+STN's surface record, market and words. **Their bytes are the binding
+question**: the launch claim's headroom is 3 KB, SCR has 212 bytes idle
+in 32 KB and NAV 67 in 34 KB, STN 976 in 59 KB (the owner accepted 60).
+The engine's 2.1 KB is the first place a memory pass looks.
+
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
 ### 29.1 Interactions
@@ -33872,7 +33976,7 @@ marked):
 | B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(P)(A) | A1 | NAV ~+485, SCR ~+120, STN ~+15, SHL ~+40 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
 | B2 | the map's digits, the way line, the content's grants re-read in units; SKIMMING a gas giant (27.12) | A2 | SCR ~+200 +~110, NAV ~+35, FLT ~+25 | - | `RR_ABI` +1 (`RRSL_SKIM`), `RR_SIMVER` +1 (the skim's tick) |
 | C0 | roles, prices, records, `tradecheck` (host); CONTRABAND's model - the goods and bans, law, the find, the BACK ROOM's roll and its sale, the hidden cell, the smuggler policy (28.11); SURFACE MARKETS' `settled`, the market and the place classes (28.12) | after B0 | host only | - | - |
-| C1 | the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find, the back room's roll and the dock gate in SCR, the six ops and the hidden cell's skips in STN, the MENU's back-room row, the HOLD VIEW's dashed cell, `HID`, `*` and `H`; SURFACE MARKETS - NAV's offer and classes, SCR's landing, STN's surface record and market | after B1 | SCR ~+900 +~360 +~100 (M3 28 -> 29KB), STN ~+340 +~875 +~215 (M4 58 -> 59KB, accepted; 59 -> 60 possible, 28.12.10), NAV ~+30 +~5 +~85 | v17 (+96 bytes; contraband and surface 0) | `RR_ABI` +1 (one, shared) |
+| C1 | (PART BUILT, 28.14: the engine, the market, the records, `run_mkind`, the goods' tables, the `back` KIND) the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find, the back room's roll and the dock gate in SCR, the six ops and the hidden cell's skips in STN, the MENU's back-room row, the HOLD VIEW's dashed cell, `HID`, `*` and `H`; SURFACE MARKETS - NAV's offer and classes, SCR's landing, STN's surface record and market | after B1 | SCR ~+900 +~360 +~100 (M3 28 -> 29KB), STN ~+340 +~875 +~215 (M4 58 -> 59KB, accepted; 59 -> 60 possible, 28.12.10), NAV ~+30 +~5 +~85 | v17 (+96 bytes; contraband and surface 0) | `RR_ABI` +1 (one, shared) |
 | C2 | INTEL on roles, the detail panel's words, the balance pass; contraband's words, `LAW` on the scan line, CUSTOMS, THE SIDE TOPIC's back rooms, the patrols' and smugglers' content; the settlements' greetings and words | - | SCR ~+50 +~40, STN ~+40 (+ the words, in C1's figure); `REGULUS.ENC` ~+2.5 KB +~0.6 KB packed | - | - |
 
 The slots that grow a KB each cost the launch claim that KB of its 26KB

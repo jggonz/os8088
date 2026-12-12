@@ -269,17 +269,26 @@ with C1.
 
 ## Wave C1 - the market on the guest (SCR's engine, STN's page, the save)
 
-- [ ] The price engine in SCR behind an export row STN far-calls; rule 2
-      confirmed (SCR resident whenever STN runs).
-- [ ] STN's market: stock left, the cap's `NOT BUYING`, the role's words,
+**PART BUILT 2026-12-12 (REGULUS-SPEC 28.14 is the as-built account):**
+the engine, the market, the save, the goods' tables and the `back` KIND
+are in; contraband's guest half beyond those and the surface markets are
+not (28.14's *Not built*: their bytes - 3 KB of launch headroom - are the
+binding question).
+
+- [x] The price engine in SCR behind an export row STN far-calls
+      (`rrtrade.inc`, `RRC_LSCR`); rule 2 confirmed (SCR resident whenever
+      STN runs). `t_regulus_tradeg`.
+- [x] STN's market: stock left, the cap's `NOT BUYING`, the role's words,
       the DEMANDS bid falling as it is sold to; every good in one of the
       four roles at every market (TRADES the default, 28.1.2); the
-      records written.
-- [ ] `run_trade` (64) and `run_mkind` (32) in the RUN block's saved part
+      records written. `t_regulus_stn`.
+- [x] `run_trade` (64) and `run_mkind` (32) in the RUN block's saved part
       (734 -> 830); NAV stamps the kinds with the key; REGULUS.SAV v17;
-      `RR_ABI` +1.
-- [ ] `make regulus`: SCR (estimate ~+900: M3 28 -> 29KB), STN (~+340, its
-      segment 57.1 -> ~57.5KB of 64), NAV (~+30) in bytes.
+      `RR_ABI` 167.
+- [x] `make regulus`: SCR +2,126 image +164 bss (M3 30 -> 32 KB), STN
+      +626 (M4 58 -> 59 KB), NAV +52 - measured (28.14).
+- [x] C0's stand-ins joined to wave B (`lane_cost`, `FUEL['price_j']`,
+      `is_giant`); RESELLS off the galaxy cache (`nb_produces`).
 - **Contraband (28.11), on the guest - the hold view lands WITH the
   hidden cell:**
 - [ ] SCR: `law_level` and `contra_find` behind the engine's export row
@@ -305,8 +314,10 @@ with C1.
       kind 3 and the SIDE topic, the `back` KIND; the station MENU's row -
       `ASK AROUND`, `BACK ROOM`, `BACK ROOM` greyed `LYING LOW`, none; the
       SELL panel's `BANNED HERE` and its four phrases (28.11.11).
-- [ ] `UF_FENCE`: PRIESTHOLE in SCALLYWAGS stations' OUTFIT at
+- [x] `UF_FENCE`: PRIESTHOLE in SCALLYWAGS stations' OUTFIT at
       `PRH_VALUE` 900 (the owner confirmed; credits the balance pass's).
+- [x] The goods' tables: BOOTLEG contraband, items 53-55, the ban byte,
+      `MKT_GOODS` 13, `STOCK_N` 17; the `back` KIND (`RRIN_BACK`).
 - [ ] The docking scan's standing term (`SCAN_STAND`, 28.11.16), once
       the CIVIL-kill standing change has landed.
 - **Surface markets (28.12), on the guest:**
@@ -319,8 +330,8 @@ with C1.
       PRODUCES goods, the SELL tab's one line, `LIFT OFF`, `SURF_WORDS`
       by kind. **Looked at on the lone Hercules first, then CGA, EGA and
       VGA.**
-- [ ] The three icons (THE TABLES: 96 of 107 free) or the shared-icon
-      fallback (28.11.15).
+- [x] The shared-icon fallback (28.11.15): MEDICINE's, MUNITIONS',
+      LUXURIES' - 0 bytes of THE TABLES.
 - [ ] `RR_ABI` +1 (with C1's if together); no `RR_SIMVER` - the census
       that no recording flies a PRIESTHOLE; REGULUS.SAV unchanged.
 - [ ] `make regulus`: SCR (~+360 more, ~+100 for the surface), STN
