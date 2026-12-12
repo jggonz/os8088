@@ -43,8 +43,8 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
     record (the class, SPAWN_LIV) equal to rrnav.pick_enemy's, several
     classes and a livery among them; RED ARM: the reference picking the
     other candidate of each cell must part from the guest;
-  * RED ARM: the same module with one word of its cosine table (nv_cosq,
-    as `rrnav.py emit` wrote it) every word past the first off by 40 must DIVERGE from the reference
+  * RED ARM: the same module with its cosine table (nv_cosq, the packed
+    runs `rrnav.py emit` wrote) every base word past the first off by 40 must DIVERGE from the reference
     within the session - the harness can fail.
 
 This is NAV in isolation: the spine's scheduling, FLT and R3D are
@@ -901,13 +901,17 @@ def main():
               "the arrived body FULL in contact parts from the reference (%s)"
               % (r[1][:60] if r else "-"), "11.7.2's contact half is untested")
     # RED ARM: nv_cosq's words past the first off by 40 - the session must part
-    cos = b"".join(struct.pack("<H", v) for v in N.COS_Q)
+    # (the size pass: nv_cosq is rrnav.cos_runs' 32 rows of dw base, db step,
+    # dw the step's changes, and the end word - the bases doctored)
+    rows = [int(ln.split()[1]) for ln in N.cos_runs()]
+    cos = b"".join(struct.pack("<HBH", rows[3 * k], rows[3 * k + 1], rows[3 * k + 2])
+                   for k in range(32)) + struct.pack("<H", rows[96])
     at = img.find(cos)
     check(at > 0 and img.count(cos) == 1, "nv_cosq is in rrnav.bin once",
           "the red arm below would patch nothing")
     if at > 0:
         bad = bytearray(img)
-        for k in range(at + 2, at + len(cos), 2):
+        for k in list(range(at + 5, at + 5 * 32, 5)) + [at + 5 * 32]:
             struct.pack_into("<H", bad, k, (struct.unpack_from("<H", img, k)[0] - 40) & 0xFFFF)
         r = session(bytes(bad), "cga", SEEDS[0], TICKS, {"system frames": 0,
                                                        "jump frames": 0,
