@@ -3091,7 +3091,7 @@ st_slots:
     inc di
     ret
 
-; st_uwords - AL = a slot, AH = a stat -> SI = its name (10, NUL-padded),
+; st_uwords - AL = a slot, AH = a stat -> SI = its name (NUL-ended),
 ; DI = its short word (2), CL = its grade's cap (rrship.up_words)
 st_uwords:
     mov bl, ah
@@ -3109,15 +3109,25 @@ st_uwords:
     je .i
     add bl, 2
 .i:
-    mov si, bx
-    shl si, 1
-    mov di, si
+    mov di, bx
+    shl di, 1
     add di, stn_upl
-    shl si, 1
-    shl si, 1
-    add si, bx
-    add si, bx
-    add si, stn_upn
+    mov si, stn_upn
+;   (falls into st_strn)
+
+; st_strn - SI = a WORD LIST (rrstn.inc's: NUL-ended strings one after
+; another), BL = n -> SI = its n-th, ZF=1 an empty one. Clobbers BL
+st_strn:
+    or bl, bl
+    jz .t
+.s:
+    inc si
+    cmp byte [si - 1], 0
+    jne .s
+    dec bl
+    jnz .s
+.t:
+    cmp byte [si], 0
     ret
 
 ; st_dpad - st_db padded with spaces to CX characters

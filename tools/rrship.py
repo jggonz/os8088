@@ -5844,7 +5844,10 @@ def emit_stn(outdir):
     # STN's WORDS - these and the detail panel's below - go to W, the file's
     # second part (%ifdef STN_WORDS), which STN assembles after its code (the
     # first part was THE FRONT, RR_ABI 124-145: REGULUS-SPEC 19.13.3)
-    W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode().ljust(10, b'\0'))
+    # (the size pass, 2026-12: THE WORD LISTS - each table its strings one
+    # after another, NUL-ended, an entry with none an empty string; st_strn
+    # finds the n-th - where each was a pointer table or a padded row)
+    W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode() + b'\0')
                                           for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
     W.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())
                                           for n_ in UP_LABEL + UPS_LABEL[1:] + UPP_LABEL[1:]))
@@ -5862,20 +5865,14 @@ def emit_stn(outdir):
     assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
     L.append('STN_NGDESC equ %d' % GD_LO)     # (19.18.16: then STN_NG2 of the goods more)
     assert all(len(t) <= body_w('lo') for t in list(GOOD_DESC.values()) + list(ROLE_SAY))
-    W.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
-    for u, (a, b) in sorted(UTIL_DESC.items()):
-        W.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
-    W.append('stn_gdesc: dw %s' % ', '.join(['stn_gd%d' % i if i in GOOD_DESC else '0' for i in range(GD_LO)]
-                                            + ['stn_g2w%d' % k if t else '0' for k, t in enumerate(ROLE_SAY)]))
-    for i, t in sorted(GOOD_DESC.items()):
-        W.append("stn_gd%d: db '%s', 0" % (i, t))
-    for k, t in enumerate(ROLE_SAY):
-        if t:
-            W.append("stn_g2w%d: db '%s', 0" % (k, t))
-    W.append('stn_fxw: dw %s' % ', '.join('stn_fx%d' % (8 * m + f) if (bool(m), f) in FX_WORDS else '0'
-                                          for m in (0, 1) for f in range(8)))
-    for (m, f), t in sorted(FX_WORDS.items()):
-        W.append("stn_fx%d: db '%s', 0" % (8 * m + f, t))
+    def wlist(lab, words):              # (every entry, the trailing empties too)
+        W.append(lab + ':')
+        for t in words:
+            W.append("    db '%s', 0" % t if t else '    db 0')
+    assert all(UTIL_DESC[u][0] for u in UTIL_DESC)
+    wlist('stn_udesc', [t for u in range(U_N) for t in (UTIL_DESC.get(u) or ('', ''))])
+    wlist('stn_gdesc', [GOOD_DESC.get(i, '') for i in range(GD_LO)] + [t or '' for t in ROLE_SAY])
+    wlist('stn_fxw', [FX_WORDS.get((bool(m), f), '') for m in (0, 1) for f in range(8)])
     os.makedirs(outdir, exist_ok=True)
     L = ['%ifndef STN_WORDS'] + L + ['%else'] + W + ['%endif']
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:

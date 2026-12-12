@@ -736,11 +736,9 @@ st_pwpn:
     jne .l5a
     add al, 8
 .l5a:
-    xor ah, ah
-    mov bx, ax
-    shl bx, 1
-    mov si, [stn_fxw + bx]
-    or si, si
+    mov bl, al
+    mov si, stn_fxw
+    call st_strn
     jnz .l5w
     mov si, st_s_large
     test byte [di + RRWR_FLAGS], RRWF_LARGE
@@ -807,10 +805,9 @@ st_putl:
 .l2:
 .l3:
     mov bl, [st_pwid]
-    xor bh, bh
-    shl bx, 1
-    mov si, [stn_udesc + bx]
-    or si, si
+    shl bl, 1
+    mov si, stn_udesc
+    call st_strn
     jz .lx
     cmp word [st_t3], 2
     je .d
@@ -891,9 +888,8 @@ st_pgood:
     cmp bl, STN_NGDESC
     jae .lx
 .l2b:
-    shl bx, 1
-    mov si, [stn_gdesc + bx]
-    or si, si
+    mov si, stn_gdesc
+    call st_strn
     jz .lx
     call st_dcat
     jmp st_pl0
