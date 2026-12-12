@@ -534,8 +534,8 @@ nv_gdat     equ nv_gerr + 2         ; 32: the hops from here
 nv_gdist    equ nv_gdat + 32        ; 32: ...from the selection
 nv_gq       equ nv_gdist + 32       ; 32: the queue; the candidates
 nv_gtb      equ nv_gq + 32          ; 64: a line being made
-nv_gsv      equ nv_gtb + 64         ; 11: THE SCAN's values (21.11, rrgal.scan_values)
-nv_xdst     equ nv_gsv + 11         ; db THE EXPANDER's gate: its node, 0FFh
+nv_gsv      equ nv_gtb + 64         ; 12: THE SCAN's values (21.11, rrgal.scan_values;
+nv_xdst     equ nv_gsv + 12         ;   the 12th the LAW's word, 28.11.11)         ; db THE EXPANDER's gate: its node, 0FFh
 nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
 nv_xdn      equ nv_xsec + 2         ; 9: ...its name
 nv_xlc      equ nv_xdn + 9          ; db (27.4) a run's gate's lane: its jump fuel
@@ -656,5 +656,8 @@ tr_want     equ tr_spl + 1          ; db the good it wants (0FFh none)
 tr_rsr      equ tr_want + 1         ; db tr_eff's restock
 tr_ceff     equ tr_rsr + 1          ; db tr_xcon's record's effective net
 nv_sfac     equ tr_ceff + 1         ; db (28.11.6) the docking scan's faction
-SC_BSS      equ nv_sfac + 1 - rr_image_end
+tr_sys      equ nv_sfac + 1         ; dw (C2) the economy's system seed
+tr_kkey     equ tr_sys + 2          ; dw ...a keyed node's market key (tr_key)
+tr_norec    equ tr_kkey + 2         ; db 1: no trade record applied (tr_kprices)
+SC_BSS      equ tr_norec + 1 - rr_image_end
     RR_MODULE_END SC_BSS

@@ -388,7 +388,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -414,7 +414,10 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
                      "58,662); 58 -> 57 KB at the size pass's cross-module "
                      "rows (REGULUS-SPEC 17.21.3: NAV's and SCR's copies "
-                     "far-called - 58,662 -> 58,205)")}
+                     "far-called - 58,662 -> 58,205); 57 -> 58 KB at RR_ABI 173 "
+                     "(C1 finished, C2 begun, REGULUS-SPEC 28.16: the hidden "
+                     "cell's frame and words, B's hint, SELL's phrases, the "
+                     "contraband panel line - 58,205 -> 58,915)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -534,7 +537,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58205, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58915, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -621,7 +624,12 @@ STN_BYTES = (58205, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "the talk's actions by table and the merge's repeated sequences "
              "as near calls (image -1,940) - 58,662. The size pass's "
              "cross-module rows (17.21.3): NAV's and SCR's copies far-called, "
-             "-457 - 58,205")
+             "-457 - 58,205. RR_ABI 173 (C1 FINISHED, C2 BEGUN, "
+             "28.16): +710 - st_kdash (the hidden cell's dashed frame), st_khd and st_drt "
+             "(HIDDEN, H:HIDE right-aligned), the popup's hidden line, st_kbh (the back "
+             "room's state at the open; st_mback on it), B's hint on the foot, SELL's "
+             "three back-room phrases (st_kbsay), the surface market's title, the detail "
+             "panel's CONTRABAND / LEGAL HERE / BANNED HERE, their words - 58,915")
 
 
 def shl_map(src, rrgen):

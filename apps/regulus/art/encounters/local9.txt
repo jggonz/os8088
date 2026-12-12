@@ -330,3 +330,50 @@ who pilot
 text LEVY PAID. LOOK ALL YOU LIKE. TOUCHING IS A SEPARATE LEVY. FLY SAFE,
 text NOW.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- (28.11.12, C2) THE SMUGGLER: sells a stack under the makers' price,
+# buys one, and sells a tip where the back rooms are
+
+talk ENCSMUG
+
+node HAIL
+who pilot
+text {NAME}, INDEPENDENT FREIGHT. VERY INDEPENDENT. I'VE GOT CANISTERS
+text THAT FELL OFF A MANIFEST, AND A HOLD THAT WANTS EMPTYING BEFORE
+text THE NEXT CHECKPOINT. YOU BUYING, SELLING OR JUST LOOKING?
+choice WHAT'S IN THE CANS? -> SELL
+choice SELL : has HOT_GOODS 3 -> BUY
+choice WHO BUYS QUIET? -> TIP
+choice JUST LOOKING -> BYE
+
+node SELL
+who pilot
+text FIVE OF GIGGLEGAS. {0} CR THE LOT, CHEAPER THAN THE KLANG SELL IT,
+text AND THE KLANG ASK QUESTIONS. THE GORSE CO SITES PAY BEST, IF YOU
+text CAN FIND THE RIGHT DOOR.
+choice DEAL : ifcr $0; room GIGGLEGAS 5; takecr $0; give GIGGLEGAS 5 -> DONE
+choice NOT TODAY -> BYE
+
+node BUY
+who pilot
+text THREE OF THOSE? {1} CR, AND NOBODY ASKS WHICH FREIGHTER THEY
+text FELL OFF.
+choice DEAL : has HOT_GOODS 3; take HOT_GOODS 3; givecr $1 -> DONE
+choice I'LL KEEP THEM -> BYE
+
+node TIP
+who pilot
+text SIXTY CREDITS AND I'LL TELL YOU WHICH STATIONS ROUND HERE HAVE A
+text BACK ROOM. THE FENCES ALL KNOW EACH OTHER. WE HAVE A NEWSLETTER.
+choice PAY 60 CR : need CR 60; canlearn back near 2; learn back near 2 -> DONE
+choice KEEP IT -> BYE
+
+node DONE
+who pilot
+text PLEASURE. IF ANYONE ASKS, WE TALKED ABOUT THE WEATHER.
+choice WHAT WEATHER? : leave -> END
+
+node BYE
+who pilot
+text SUIT YOURSELF. YOU NEVER SAW ME. NOBODY EVER DOES.
+choice CLOSE CHANNEL : leave -> END

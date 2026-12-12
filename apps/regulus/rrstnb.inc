@@ -399,4 +399,5 @@ st_tskh     equ st_kcr + 2      ; db (28.11.9) the cell a take skips + 1 (0 none
 st_skind    equ st_tskh + 1     ; db (28.12.6) a settlement's kind: 0 CAMP, 1 COLONY
 st_kmk      equ st_skind + 1    ; db (28.11.10) a cell's count's first column
 st_nvfp     equ st_kmk + 1      ; dd (size pass) NAV's peer row (st_nvx)
-ST_BSS      equ st_nvfp + 4 - rr_image_end ; (STN's bss)
+st_kbhv     equ st_nvfp + 4     ; db (28.11.3) the back room's state (st_kbh)
+ST_BSS      equ st_kbhv + 1 - rr_image_end ; (STN's bss)

@@ -1621,10 +1621,11 @@ sn_trans:
     db RRMO_LANE, RRMO_SYSTEM, SONG_ARRIVE  ; (G6: out of a lane, at the gate)
     db 0FFh
 ; THE CUES (RRSV_SNDCUE, RRCUE_* - 1): NAV's refusals, each its own tone;
-; the three that are no key on the drive share one (REGULUS-SPEC 14.3)
+; the two that are no key on the drive share one, and a skim pass (FUEL
+; SKIMMED, 17.6.1) has its own (REGULUS-SPEC 14.3)
 sn_cuefx:
     db SFX_NODEST, SFX_JAMMED, SFX_CHARGE, SFX_THERE
-    db SFX_REFUSE, SFX_REFUSE, SFX_REFUSE
+    db SFX_REFUSE, SFX_SKIM, SFX_REFUSE
 %if ($ - sn_cuefx) != RRCUE_N
  %error "sn_cuefx: one effect per RRCUE_*"
 %endif
