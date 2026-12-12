@@ -283,6 +283,10 @@ ALIAS = [
     # drift hands JOYSTICK.DRV a short read, and it falls back to defaults
     # on every boot with nothing to say why.
     ("kernel/driver.inc", "DRV_JBLOB_SZ", "drivers/joy/joypkg.inc", "JOYB_SZ"),
+    # SPEC.md 34.15.2. ...and the mixer's saved levels, the tail of the
+    # sound row's blob: a drift hands SOUND.DRV a short read, and it neither
+    # restores nor saves a level, silently.
+    ("kernel/driver.inc", "DRV_SLVL_SZ", "drivers/sound/mixer.inc", "MIX_LVL_SZ"),
     # SPEC.md 13.14.5. Word allocates its three combos with a LITERAL because
     # WDVAR cannot evaluate an include's equ, and the drop-down records are
     # packed back to back - so a size that drifts is not a build error, it is

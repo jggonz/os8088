@@ -1264,11 +1264,15 @@ cpw_drag:
     mov ah, CPG_HDRAG
 cpw_edge:
     call cpw_org
-    cmp byte [cp_sel], CP_IVID  ; (the Display page guards its own, cpv_up)
-    je .ok
-    call cpw_big                ; the small state: no edge acts or draws
-    jb .r
-.ok:
+    call cpw_big                ; the small state: no edge acts or draws...
+    jnb .ok
+    cmp byte [cp_sel], CP_IVID  ; ...but the Display page guards its own,
+    jne .r                      ; cpv_up. (In the other order the `je .ok`
+.ok:                            ; was `74 08`, kern_emu's COLD_SEG 0874h
+                                ; three bytes after [cp_sel]'s low byte EAh
+                                ; once SPEC.md 34.15.2 grew the .bss:
+                                ; mod_cfix's scan would have re-pointed it,
+                                ; MOVABLE-COLD-PLAN 4)
 %ifdef OS88UI_SBDRAG
     CPWC os88ui_sbdragging      ; a thumb drag owns the gesture whole
     jnc .thumb

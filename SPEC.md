@@ -80074,7 +80074,9 @@ unload and a hibernate. Detach restored the registers saved at attach until
 2026-12-09. That sent every level back to the boot's at each DOS session,
 an Aux B set in Mixer among them, and it cost 87 bytes of the mixer's run
 (the save area, the probe's save loop and `mix_detach`) and 5 bytes of
-every machine's core.
+every machine's core. **A power cycle is the one thing the card does not
+survive**, so since 2026-12-10 the levels are also remembered in
+`SYSTEM.CFG` and put back by every attach (§34.15.2).
 
 The speaker is the RIGHT end of the clock's field, on the primary display
 only: `[menu_mixx]` = the field's end less 24, the last three cells before
@@ -80286,6 +80288,77 @@ moves; the KB it frees is the top of a top-down claim, a free run directly
 above the driver, and on the Covox 5150 the boot's last compaction carries
 the shrunk image to the ceiling so that run rejoins the free middle
 (`tests/sndkeep.py`).
+
+### 34.15.2 The levels survive a power cycle (`SL`)
+
+The card holds the levels across an unload, DOS mode and a warm Restart
+(§34.15), but a power cycle or a reset button puts its registers back to the
+chip's defaults, and nothing in the system remembered them. An ES1868's
+Aux B (channel 9) made that visible first: its default is silent, so a
+wavetable module set audible in Mixer was mute again after every cold boot
+(a user report, 2026-12-10). Every other channel was lost the same way; the
+defaults just happen to be audible.
+
+**The levels are the sound row's blob (§51.9.1), after its port pin.** Key
+`SL`, ver 1, `DRV_SLVL_SZ` = 20 bytes: a left byte and a right byte for each
+of channels 0..9 (`MIX_NCHAN`), in percent, bit 7 of the left byte set once
+that channel has been saved. A blob that was never written is zeros and
+restores nothing, so a machine whose user never moved a level behaves
+exactly as before. The pin stays its own key (`SP`), so an older file keeps
+its pin, and the sound row's blob is the two together: `drv_blob_map`'s row 0
+is `DRV_PBLOB_SZ + DRV_SLVL_SZ` bytes at `CFG_SPIN`. A driver that reads its
+pin with `CX = 1` (`os88_pin`) reads exactly what it did, and reads its
+levels at blob offset 1 with `CX = 21` (`MIX_BLOB`). The two port pins moved
+to the tail of `drv_cfg` with `CFG_SLVL` behind them, the Ethernet pin first:
+a key's struct offset must stay under 128 (`%1_deser`'s `cbw`), and this is
+the one blob whose bytes may run past it, since no table names them.
+`cp_ppin` finds the sound pin one byte ABOVE the Ethernet one now.
+
+**Saving rides the existing deferral (§31.8).** `mix_set` is verb 9 and the
+volume popup's write: `mix_put` writes the registers as before, then
+`mix_keep` reads the whole blob, sets the channel's pair and writes the blob
+back through `OSAPI_DRV_CFG`, which owes `SYSTEM.CFG` a write that the
+panel's close, Restart or Shut Down pays. A pair the blob already holds
+writes nothing, so a gesture that ends where it began, or a program setting
+the same master again, owes no floppy write. Turning the power off with no
+Restart or Shut Down loses the levels changed since the last one, which is
+§31.8's crash window and the same for every setting. A kernel too old to
+hand over 21 bytes answers a short read, and the driver then neither saves
+nor restores anything.
+
+**Restoring is the attach's.** `mix_probe`, once the table and `[mix_n]`
+are set, calls `mix_restore` (attach-only, `MIX_ONCE`): every saved pair
+goes through `mix_put`, which refuses a channel the chip lacks before any
+port is touched, so a saved Aux B on a card with no Aux B costs nothing and
+a saved Bass on an ESS is skipped. The restore does not go through
+`mix_keep`, so a boot owes `SYSTEM.CFG` nothing. The percentages are what
+the user asked for, not the quantized readback, so a different card with a
+coarser or finer mixer gets the same nearest step `SNDV_MIXSET` would give.
+
+**Every attach restores, DOS mode's reload included.** DOS mode is an unload
+and a reload (§51.11), and the reload cannot tell itself from a boot. So a
+level a DOS program set (`ESSVOL /A:n`, a game's setup) lasts until DOS mode
+ends, and then the saved level replaces it; a channel never saved in Mixer
+or the popup still keeps whatever DOS left, as §34.15 describes. Set Aux B
+in Mixer once and `ESSVOL` is no longer needed for it.
+
+What it costs: `drv_cfg` and `SYSTEM.CFG`'s file buffer grow by 20 and 24
+bytes on `kern_big` and `kern_mega` (the record's header and its data), and
+the boot reader's key table by 5. That crossed `kern_big`'s kernel rung
+(25 bytes were left in it; `kern_emu` too, and `kern_mega` crossed none).
+SOUND.DRV's image grows by 136 bytes (10,815 to 10,951; 91 on the disk under
+`PKGZ`) and the mixer's run, which only a machine with a mixer keeps, by 89
+(8,493 to 8,582, still 17 half-KB units). `cpw_edge` in CPWIDE.DRV tests the
+small state first now: the grown `.bss` put `[cp_sel]` at 8FEAh on
+`kern_emu`, and `cmp byte [cp_sel], 3` / `je` read as a far jump to its
+`COLD_SEG` for `mod_cfix` (MOVABLE-COLD-PLAN 4).
+
+Tested: `essaux` (the blob modelled: a SET saves once and leaves the pin, a
+refused one saves nothing, a power-cycled ESS gets Aux B back, an older
+kernel's one-byte blob is left alone; `--break` NOPs the restore), and once
+on QEMU's SB16 from `mixer360.img`: master set to 40% through verb 9, the
+panel's flush, a NEW QEMU process (the card at its defaults, 13%) booting
+back at 39%, the nearest step.
 
 ## 35. Recorder — the sound layer's recording client
 

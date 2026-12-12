@@ -102,6 +102,7 @@ mix_probe:
     mov [mix_mask], ax
     mov [mix_n], cl
     mov [mix_table], si
+    call mix_restore            ; the levels the user saved, if any (34.15.2)
     ; NOTHING IS SAVED FOR A DETACH TO PUT BACK (SPEC.md 34.15): the levels
     ; are the user's and stay on the card when the driver goes, through DOS
     ; mode's suspend and its reload (51.11), whose probe starts from them
@@ -119,6 +120,42 @@ mix_probe:
     pop cx
     pop bx
     pop ax
+    ret
+
+
+; mix_restore - put back the levels SYSTEM.CFG remembers (SPEC.md 34.15.2):
+; the sound row's blob is its port pin, then MIX_NCHAN left/right pairs whose
+; left byte has bit 7 set once mix_set has saved it. A pair the card has no
+; channel for, or a blob an older kernel cannot hand over whole, writes
+; nothing. Through mix_put, so the restore itself owes SYSTEM.CFG no write.
+; Clobbers AX, CX, SI (mix_probe banks them)
+mix_restore:
+    push es
+    push ds
+    pop es                      ; the blob's buffer is in OUR segment
+    mov si, mix_lvbuf
+    mov cx, MIX_BLOB
+    xor al, al                  ; read
+    call OSAPI_DRV_CFG
+    cmp cx, MIX_BLOB            ; CF = 1 leaves CX = 0: nothing to restore
+    jne .out
+    xor ax, ax                  ; AL = the channel
+.next:
+    mov cx, [si+1]              ; CL = left, CH = right
+    shl cl, 1                   ; CF = the saved bit
+    jnc .skip
+    shr cl, 1
+    push ax
+    call mix_put                ; refuses a channel this chip lacks
+    pop ax
+.skip:
+    inc si
+    inc si
+    inc ax
+    cmp al, MIX_NCHAN
+    jb .next
+.out:
+    pop es
     ret
 
 %endmacro
@@ -208,7 +245,59 @@ mix_to_pct:
     xor ah, ah
     ret
 
+; mix_set - verb 9 and the volume popup: write the levels, then remember
+; them for the next boot (SPEC.md 34.15.2). Same contract as mix_put
 mix_set:
+    push ax
+    call mix_put
+    jc .no
+    pop ax
+    jmp short mix_keep          ; (its RET is ours, AX = 0, CF = 0)
+.no:
+    add sp, 2                   ; the channel is not needed: AX is the
+    stc                         ; refusal
+    ret
+
+; mix_keep - AL = a channel mix_put just wrote, CL/CH its percentages: into
+; the sound row's blob, unless it already holds them. An unchanged pair owes
+; SYSTEM.CFG nothing, and a kernel too old to hand the levels over (CX short
+; of MIX_BLOB) is never written. Out AX = 0, CF = 0; all else preserved
+mix_keep:
+    push bx
+    push cx
+    push si
+    push es
+    push ds
+    pop es                      ; the blob's buffer is in OUR segment
+    cbw                         ; AL < MIX_NCHAN: AH = 0
+    xchg bx, ax
+    add bx, bx                  ; BX = the pair's offset past the pin
+    mov si, mix_lvbuf
+    push cx
+    mov cx, MIX_BLOB
+    xor al, al                  ; read, so the pin and the other pairs are
+    call OSAPI_DRV_CFG          ; written back exactly as the kernel has them
+    cmp cx, MIX_BLOB
+    pop cx
+    jne .out
+    or cl, 80h                  ; saved
+    cmp cx, [si+bx+1]
+    je .out
+    mov [si+bx+1], cx
+    mov cx, MIX_BLOB
+    mov al, 1                   ; write: SYSTEM.CFG is owed it, paid at the
+    call OSAPI_DRV_CFG          ; panel's close, Restart or Shut Down (31.8)
+.out:
+    pop es
+    pop si
+    pop cx
+    pop bx
+    xor ax, ax
+    ret
+
+; mix_put - AL = channel, CL/CH = left/right 0..100: the registers alone.
+; CF=0 AX=0 written; CF=1 AX=SNDE_MIXARG refused before any port
+mix_put:
     push bx
     push cx
     push dx
@@ -314,7 +403,16 @@ mix_idx:
     inc dx
     ret
 
+MIX_LVL_SZ  equ 20              ; a left/right pair a channel (34.15.2):
+                                ; kernel/driver.inc's DRV_SLVL_SZ, held
+                                ; equal by t_mirror
+%if MIX_LVL_SZ != MIX_NCHAN * 2
+  %error "the saved levels are a left/right pair for each of MIX_NCHAN"
+%endif
+MIX_BLOB    equ 1 + MIX_LVL_SZ  ; the sound row's blob: the port pin, then
+                                ; the levels
 %macro MIX_STATE 0               ; (mix_kind is the core's: sound.asm)
+mix_lvbuf: times MIX_BLOB db 0  ; the blob, staged for a read or a write
 mix_base:  dw 0
 mix_mask:  dw 0
 mix_table: dw 0
