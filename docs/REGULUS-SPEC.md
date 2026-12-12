@@ -88,6 +88,10 @@ launch the game asks the kernel for no memory. Rows, in order:
 | next | **THE KITS** (7.6.1), `OP_ASSET, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: each machine's R3D delta, VID delta, pilot store and cockpit composer, lying together - one read a door. (Until `RR_ABI` 134: seven ALTERNATE rows - the first the MODULE CACHE's until `RR_ABI` 70, 7.4 - and two composer rows) | - | - |
 | last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
+**Since 2.5 (the size pass) the scratch rows of this table are PIECES of ONE
+`OP_ZERO` row, THE CARVE, cut at paragraphs** - the order and the contents
+above stand; the rows, their KB and `rr_srow` do not.
+
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
@@ -565,6 +569,49 @@ before) and the shell half again. The tree before was not timed on that
 machine (its run did not reach the desktop in the harness), so the ~2 s the
 re-read adds is PREDICTED from the two groups' sizes, not measured against
 it.
+
+### 2.5 THE CARVE: one row cut at paragraphs (the size pass, 2026-12-12)
+
+Every slot and shared segment was its own `OP_ZERO` row, and a row is whole
+KB: eleven roundings of up to 1,023 bytes each, about 5KB of the claim no
+byte of which was ever used (slot W1 428 idle, M2 558, M3 840, M1 655, M4
+590, S 624, STATE 846, SCENE 442, ...). THE ADAPTER'S BLOCK already cut its
+pieces at paragraphs inside one row (2.4). **Now everything is: THE CARVE is
+ONE `OP_ZERO` row** (row 0, `RR_CARVE_KB`), and the spine cuts it at the door
+by paragraphs `rrbudget.py --emit` writes into `rrlayout.inc`:
+
+| piece | at (paragraphs) | size |
+|---|---|---|
+| THE MODULE BLOCK: W1 M2 M3 M1 M4 S (`RRS_*_AT`) | 0 | each slot its largest occupant's need in whole paragraphs (`RRS_*_N`); the block (`RR_MBLK`) rounded up to a SECTOR |
+| THE ADAPTER'S BLOCK (2.4, `RR_BLK_AT`) | the module block's end | `RR_BLK_P`: the largest machine's pieces, or THE RUN'S RAM target past the least home (23.14.1) - paragraphs, no KB |
+| STATE, SCENE, MODELS (`RR_*_AT`) | one after another | STATE FLT's scratch end (2.1), SCENE `RR_SCENE_USED`, MODELS `RR_MODELS_KB` - each in paragraphs |
+| THE TOPIC STORE (19.11.2, `RR_TOPICS_AT`) | after MODELS | `RRK_STORE` |
+| slot X1 (a debug package's alone, 2.1.2) | last | DBG's need |
+
+Only the row's total is rounded up to a KB. `rr_segs` takes every word as a
+`SEG_SUB` of the carve at its paragraph (`rr_spara`, `rr_bsub`: exactly what
+`op_seg` answered for a row, on every kernel - a SUB selector on kern_mega,
+6.3, freed with the carve; a move re-asks them at the next door, 66), a slot's
+code half through `rr_bpair` as the pieces' (so `op_cseg` is not assembled);
+`rr_ldcap` takes a slot's BYTES from `rr_slotn`. Why the order is safe:
+THE MODULE BLOCK begins the carve (512-aligned, SPEC.md 20.12.2.1) and is
+whole sectors, so its reads still lie on its bottom or end at its top in
+whole sectors and every 64KB DMA page they cross falls on a sector (7.6.2);
+nothing reads a disk straight into anything after it but `op_into`'s rows
+(the composer alone, DBG), which never needed alignment. Modules see the
+same segments: no module changed, and none may reach past its piece's last
+placed byte (`rrabi.inc` holds every SCENE region to `RR_SCENE_USED`).
+`t_regulus_budget` reads `rr_spara` and `rr_slotn` against its own
+derivation; `t_regulus_delta`'s door lays the carve as `rr_segs` does.
+
+MEASURED (`make regulus`, the tree before and after): **the launch claim 436
+-> 432 KB** (441,360 bytes, 1,008 short of 431), claim + spine 454 -> 450 KB
+of the 454KB ceiling; the slots 212 KB -> 213,648 bytes (214,016 to the
+sector), THE ADAPTER'S BLOCK 154,624 -> 153,904, STATE 11,264 -> 10,432,
+SCENE 2,048 -> 1,616, the topic store 19,456 -> 19,408; the spine's image
+15,748 -> 15,629 bytes (-119: ten part-table rows, `op_cseg` and
+`rr_segs`' row walk; `rr_slotn` and `rr_spara` 46 bytes of tables against
+`rr_slotkb` and `rr_srow`'s 23), its bss unchanged. A debug package: 435 KB.
 
 ## 3. The five rules a module lives by
 
@@ -3744,6 +3791,24 @@ loads R3D and VID copies COMPOSE to the card, as before.
   card holds it - byte for byte, interlaced scenes included, and fails if
   either page went undrawn.
 
+### 8.4.1 One place for the two Hercules machines' own tables (the size pass, 2026-12-12)
+
+VIDH (`rrvid`) serves both Hercules machines, and each used a table of its
+bss the other never touches: the row tables `vid_rows` and `vid_crow` (416
+bytes each) are the COMPOSING present's alone (a Hercules beside a colour
+card), the other page's caches `vid_ic2` (896) the FLIPPING mode's alone (a
+lone Hercules, whose PRESENT is `vid_fpresent`: `vid_vpresent` sends it to
+`vid_present` only under `RRG_NOMODE`, which leaves at once). They are now one
+place (`vid_ic2 equ vid_rows`, the group padded to the caches' 896): SETUP
+makes the row tables, then on a flipping mode `vid_pgcache` fills the caches
+over them, and every SETUP makes them again. VIDC and VP are unchanged.
+No cycle moves at a frame.
+
+Measured (`make regulus`): VIDH's bss 4,537 -> 3,705 (-832), V on both
+Hercules machines 14,288 -> 13,456; Hercules + colour's sum 86,656 ->
+85,824 (it still binds); **THE ADAPTER'S BLOCK 144 -> 143 KB, the launch
+claim 413 -> 412 KB**.
+
 ## 9. The debug block, the taps and the mailbox
 
 **80 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
@@ -3910,9 +3975,11 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
 ### 11.2 Who writes it
 
 - **With `RRSF_EXT` clear** nobody has claimed the packet, and R3D's draw
-  verb writes it itself from the tick counter before drawing it (the
-  DEMO: a model turning on two axes, its range sweeping 150 m to 2.5 km and
-  back, the model changing every 512 ticks).
+  verb draws nothing: an empty dirty list, as for a packet already drawn.
+  (Until the size pass, 2026-12-12, it wrote a DEMO packet itself - a model
+  turning on two axes - which the shipped game showed for the one frame a
+  mode set drew; the owner had it removed: 253 bytes of image and 8 of bss
+  off every R3D build.)
 - **With `RRSF_EXT` set** (FLT, or a host through the debugger) R3D draws the
   packet when `RRSC_SEQ` differs from `RRSC_DRAWN`, and otherwise writes an
   empty dirty list and draws nothing: COMPOSE then stands still, which is how
@@ -4850,6 +4917,39 @@ byte scribbled, `r3_exit` run, the image byte for byte as assembled.
 Measured: images R3DH 31,381 -> 31,094, R3DC 30,901 -> 30,614, R3DK
 31,338 -> 31,051 (-287 each), R3DP 30,399 -> 30,144 (-255).
 
+#### 11.4.4 The format's constants are the build's (the size pass, 2026-12-12)
+
+A build draws ONE format (11.5), yet `r3_setgeom` still worked the format's
+facts out at every mode set into bss: `r3_sh`, `r3_bpp`, `r3_pm` out of the
+format row, the phase masks `r3_tlm`, `r3_tpix`, `r3_trm` by a `MUL` loop,
+and `r3_dsol` (each ink's dot colour as a solid byte) by copying the dot
+table through a `NEG` / `MUL`. Now `R3_SH` and `R3_PM` are immediates at
+every read (`mov cl, R3_SH`: two bytes and ~16 cycles less each, at the
+lines', markers' and boxes' set-ups), the phase masks are assembled into
+the image (`%rep`, 8 or 4 bytes each), and `tools/rrtables.py` emits
+`rr_dot_herc` / `rr_dot_cga` already solid (0 / FFh, c x 55h), so
+`r3_dsol` is the build's dot table itself (planar: `rr_ink_p16`) and the
+format row loses its dots word (`FR_SIZE` 6). Checked under unicorn on all
+four builds: `r3_setgeom` leaves every by-x table and its margins, the
+phase masks, the row table and `r3_dsol` byte for byte as before.
+
+Measured (`make regulus`): R3DH image 31,094 -> 30,976, bss 10,365 ->
+10,242 (-241); R3DC -132 / -85, R3DK -122 / -119, R3DP -85 / -132.
+No per-frame cost: every read that changed got shorter.
+
+**The 1bpp and 2bpp inks are two bytes**, rows 0 and 1: an ink's rows 2
+and 3 are its rows 0 and 1 (`tools/rrtables.py` refuses another), and the
+cores' patcher (`%1_patch`) only ever read the first two of its four. So
+`rr_ink_herc` / `rr_ink_cga` are 192 bytes, not 384; `R3KINK` indexes ink x
+2 off the build's table as an immediate (`R3_INKT`: one `SHL` and a memory
+operand less, a face whose ink changes) and the disc's "not black" test is
+one `CMP` of a word. R3DP keeps its byte inks. Measured: R3DH, R3DC and
+R3DK images -202 each (R3DH 31,035 -> 30,833); the block's machine sums
+Hercules + colour -192 (W2 41,280 -> 41,088), THE ADAPTER'S BLOCK 146,048
+-> 145,856. R3DP's image is unchanged but its bss +86 (9,881 -> 9,967): its
+own groups fit less of the gap under the base's shorter image (7.5.1) -
+VGA is ~8.6KB from binding.
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from
@@ -5290,6 +5390,49 @@ the segment's KB), and bumps `RR_ABI`. A topic is still split by subject
 before `RRK_MAX` (19.11.5): the window grows only for a reason that is not
 one topic's. `t_regulus_budget` holds MODELS at 41 KB (its red arm: the old
 layout's 45).
+
+**The size pass (2.5): MODELS in paragraphs, the TEXT's region its bytes.**
+MODELS is a piece of THE CARVE now, so it is `RR_MODELS_SIZE` BYTES
+(`RR_ARTB_OFF` + `RR_ARTB_SIZE`; `RR_MODELS_KB` is gone) and no region pads
+it to a KB. The TEXT's region was 5,632 bytes for a TEXT of 3,840: it is
+`rrtext.MAXSIZE` = 3,840 now, and everything above it is LAID FROM it -
+the scan buffer `RRT_SHIPBUF` (+0), NAV's expander `RRT_EXPBUF` (+1,344),
+the window `RRK_WIN` (+512), NAV's save-under `NVP_SAVE` (+1,536,
+`rrnavp.inc`: `RRT_SHIPBUF + 1536`) - every overlap as it was, 1,792 bytes
+lower; `RRP_OFF` 14,848 -> **13,056** (`rrbudget` holds it to the window's
+end and the spine's `RR_TEXT_MAX` to `MAXSIZE`). `RRP_ROOM` 22,400 ->
+**21,440** (the PROPS' 21,432 in paragraphs). MODELS 41,984 -> **39,232**
+bytes; MEASURED, `make regulus`: the launch claim 432 -> 429 KB (441,360 ->
+438,608 bytes). A TEXT that grows now fails `rrtext` at `MAXSIZE`: grow it
+and `RRP_OFF` by the same paragraphs. `t_regulus_budget` holds MODELS at
+39,232 bytes.
+
+### 11.6.5 THE PROPS KEPT PACKED (the size pass, 2026-12-12)
+
+The PROPS were MODELS' largest region, 21,432 bytes, and a blob is touched
+once a load (11.6: the guest slot, once an id and livery). **Each blob is
+now kept PACKED** - `rrmodel.pack_blob`, an `os88lz` LZB stream of the
+model's bytes - and `RRPD_LEN` is the stream's length; the directory, the
+class, radius, bump and the livery trailer are as they were. R3D's
+`r3_gload` UNPACKS a prop's blob into `r3_guest` through the spine's
+`rr_unlzb` (`RRSV_UNLZB`: DS = MODELS, ES:DI = the slot) where it copied
+it; the checks after (the 'RM' mark, the level offsets against the bytes
+unpacked) and the conversion are unchanged, and a built-in in a livery is
+still copied. `rrmodel.py` holds every blob, UNPACKED, to `RRP_GUEST`
+(`rrbudget` unpacks each to say the largest); `t_regulus_model` reads each
+through `os88lz`'s own decoder against the model.
+
+What it costs: R3D +59 bytes of image (every build); a load decodes its
+blob at LZB's ~200 cycles an output byte - **+100 to 150 thousand cycles
+once a prop load** on a 4.77MHz 8088 (PREDICTED from SPEC.md 20.13.5's
+rate, the largest blob 717 bytes; NOT measured), on the frame that already
+pays 60-75k for the load (11.6: one dropped frame at an arrival becomes
+about one and a half). No frame that draws a held prop changes.
+`REGULUS.O88` +2,800 bytes (section A packs the packed blobs less well).
+
+MEASURED, `make regulus`: the PROPS 21,432 -> **14,458** bytes, `RRP_ROOM`
+21,440 -> 14,464, MODELS 39,232 -> **32,256**; the launch claim 428 -> 421
+KB (437,376 -> 430,464 bytes; THE ADAPTER'S BLOCK +64 for R3D's bytes).
 
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
@@ -9157,6 +9300,14 @@ the frame's edge, and the gauges gave it the two more), and the READOUT where th
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
 
+#### 13.2.1.1 (merged into 8.2.1)
+
+The size pass's spine round moved the 'L' composer's canvas into its home
+through `rr_ckpose`'s BX:DX; the flight round did the same inside rrckp.asm
+(`ck_canvas`, 8.2.1) and went further on COMPOSE. At the merge the flight
+round's mechanism is the one kept: `rr_ckpose` hands BX = the card, DX = 0
+on every machine and the 'L' part reads neither.
+
 #### 13.2.2 The run's RAM: the composer's home lent in a run (`RR_ABI` 123)
 
 The owner (2026-12-08): *"We don't buy during a run"* - and missions and
@@ -11724,7 +11875,14 @@ portrait tile `tiles()` holds, byte for byte, on all three cards
 six portraits ~50-90 ms more when it opens; no frame path draws a tile.
 MEASURED (`make regulus`): **SHL image 35,534 -> 29,803, bss 12,963 ->
 13,008, need 48,497 -> 42,811; slot M1 48 -> 42 KB, the launch claim 436
--> 430 KB**; the silhouette made too, image 29,610 -> 29,381.
+-> 430 KB**; the silhouette made too, image 29,610 -> 29,381. **The
+guest's half is a row of its own**, `regulus-ports`
+(`tests/unit/t_regulus_ports.py`): `sh_tport` run on unicorn with the
+store laid in TABLES, every portrait tile on all three cards against the
+old tiles, red with the nibble shift a bit short. The build's proof
+checked only the host's `port_compose`, and mode 0Dh's faces shipped
+barred (the owner, 2026-12-12): the first nibble was held in AH across
+the second read, which `sh_praw`'s multiplies clobber; it is in CH now.
 
 ### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 
@@ -16039,6 +16197,82 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   `rrnavx.inc`, `NV_NOMATH` off, `rrfuel.inc` back - must fail the ratchet
   on all three includes. Host emulations of SCR (`t_regulus_salv`,
   `_galmap`, `_genmod`) lay NAV beside it through `tools/rrnavx.py`.
+
+### 17.21.2 The size pass: NAV and SCR (2026-12-12)
+
+The Regulus size pass (RAM first; formats free to break). MEASURED
+(`make regulus`, image + bss): NAV 35,115 + 167 -> **33,622 + 167**
+(-1,493), SCR 31,151 + 2,825 -> **30,295 + 2,709** (-972); slots M2 35
+-> 33 KB and M3 34 -> 33 KB. Interfaces and formats that changed:
+
+- **THE STATE ROWS** (`rrnavx.inc`): a second class of NAV export for a
+  routine that reads and writes STATE alone, through ES, and nothing of
+  NAV's image - `sf_settled`, `sr_find`, `sr_make` (`NVX_SLIST`). The row
+  keeps the caller's ES (STATE) and DS and is `call` / `retf` (4 bytes,
+  after the jump table's 11-byte rows); SCR's thunk reads its far pointer
+  DS-relative (DS = SCR at every call site), 5 bytes. `nvx_bind` and
+  `tools/rrnavx.py` make both kinds of pointer (`NVX_NT` in all).
+  `rrsurf.inc` and `rrstnrec.inc` are no longer SCR's source.
+- **`nv_ease`** holds EASE[0..128]: the table is odd about its middle
+  (EASE[256 - i] = min(65535, 65536 - EASE[i]), which `rrnav.py emit`
+  asserts); `nv_easet` / `nv_easef` (`rrnavm.inc`) reflect the rest.
+- **`nv_cosq`** is 32 runs of eight (`rrnav.cos_runs`): each run's first
+  value (dw), first step down (db) and the eight steps' changes, 2 bits
+  each biased by one (dw); then COS_Q[256]. `nv_cos` walks at most seven
+  steps (~50 cycles a step, ESTIMATED; ~280 cycles a call more than the
+  word table on average). Its callers are the area's build, the
+  generator's polar, `nv_gal`'s items (a frame's decoration, worst
+  ~0.5 ms a frame, ESTIMATED) and the galaxy.
+- **NAV's directory** (23.14.2): 8 bytes a row; the offset is summed.
+- **`rl_kdrop`** (`rrloadt.inc`, `rrship.py`): a row's tier one byte, the
+  mounts' weapons as nibbles.
+- NAV's copy of SCR's texts (`nv_iatext`, `nv_kname`, `nv_fname`,
+  `nv_sit`) is gone (`NV_GSCAN` emits them).
+- SCR's `nv_mblk` (the NAV block aside while `nv_mcost` / `nv_mcalc`
+  price a jump) lies in `nv_gdc` (the galaxy map's lane-digit cells, live
+  only inside `nv_gopen`): the two never call each other.
+- No `RR_ABI` bump made here (the integrator's): the state rows move
+  SCR's far pointers and NAV's jump table (NAV and SCR are built
+  together); `GENVER` and `RR_SIMVER` unchanged - every generated byte and
+  every reference model's answer is the same.
+
+### 17.21.3 The size pass: the cross-module rows (2026-12-12)
+
+Copies held twice by co-resident modules (3.1) that the per-module passes
+could not take, each now one module's, far-called under rule 2. MEASURED
+(`make regulus`, image + bss, against the merged size-pass tip):
+
+- **THE PEER ROWS** (`rrnavx.inc`, after the state rows, at `NVX_OP` =
+  NVX_N x 11 + NVX_NS x 4; append only): +0 `nvx_sname` and +4 `in_hash`
+  (state rows), +8 `ms_end` (a MODULE row, 10 bytes: `push ds` / `mov ds,
+  [NVX_CTX + RRC_LNAV + 4]` / `call` / `pop ds` / `retf` - NAV's own DS),
+  +18 `ms_sfree`, +22 `ms_sfind` (state rows). A peer has no thunk table and
+  no bind: it adds the row's offset (`NVX_O*`, `NVX_PEER`) to `RRC_LNAV` at
+  each call.
+- **SHL's SETUP name** (18.26.5): `sh_sysname` far-calls `nvx_sname` (AX
+  the seed, DX = STATE, ES = NAV, DS:DI the cells): NAV's `rg_name`, the
+  work area STATE's NP scratch, NAV resident and NOT loaded (image-only).
+  SHL assembles neither `rrname.inc` nor `rrnamet.inc`; `RG_SETUP` is gone
+  (every SETUP seed is named within `RG_NAME_TRIES`, t_regulus_gal). SHL
+  29,468 + 11,485 -> 28,826 + 11,469.
+- **STN** far-calls NAV's `sr_find`, `sr_make` (the state rows), `in_hash`,
+  `ms_end`, `ms_sfree` and `ms_sfind` (`st_nvx`; `MS_ENDNAV`,
+  `RRHOPS_NOHASH`), and SCR's `in_sent` through SCR's row 4 (`trx_jt` + 4
+  `TR_ROW`, a state row; `IN_NOSENT`). NAV and SCR are RESIDENT whenever STN
+  runs and LOADED in the one mode row that runs it, the hold, so `ms_end`
+  may run on NAV's DS (its words, its context block's SCENE). STN 49,531 +
+  9,131 -> **49,070 + 9,135**; NAV 33,622 -> **33,704**; SCR +4. Each
+  call ~60 us more than a near one (PREDICTED); none is per frame.
+- **SHL's `rrdtab.inc`** is `rd_cutil` alone (`RD_REPONLY` fences the rest
+  and `rd_upfit`, `rrship.py emit-fence`): SHL 28,826 -> **28,649**.
+- **`RRP_GUEST`** 1024 -> **720** (11.6.5's guest slot: the largest prop
+  717 unpacked, the largest built-in model 636; `rrmodel.py PROP_GUEST`):
+  -304 bss on each R3D build.
+- Held twice (3.1) 2,734 -> **1,454** bytes. The launch claim 406,784 ->
+  **404,944** bytes. No `RR_ABI` bump made here (the integrator's): NAV's
+  jump table grew rows, SHL and STN read them, SCR's grew one; no format,
+  `GENVER` or `RR_SIMVER` change - every reference model's answer is the
+  same.
 
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 
@@ -20864,8 +21098,8 @@ out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
 A weapon is one item (`weapon_item`, `RL_IW0 + id`) in the hold, fitted at a
 station's OUTFIT like any. These odds are on top of the field's cargo draw
 (only a field that rolled cargo leaves a pod). SCR's tables are `rrloadt.inc`'s
-`rl_kmodel` (a model's row, 38 bytes) and `rl_kdrop` (row x tier x mount,
-176 bytes). `t_regulus_drop` runs the assembled `nv_kcargo` under unicorn
+`rl_kmodel` (a model's row, 38 bytes) and `rl_kdrop` (row x tier, the two
+mounts' weapons a nibble each, mount 0 low - 17.21.2). `t_regulus_drop` runs the assembled `nv_kcargo` under unicorn
 against `rrship.kill_cargo` for every hull row and tier, with a red arm
 (`rl_kdrop` zeroed); `t_regulus_sim` checks the odds and `DROP_RULE`.
 
@@ -21509,6 +21743,45 @@ bytes, 282 to 280 clusters. `t_regulus_budget` holds the store at 14 KB
 own `rr_tpcopy` and `rr_unlzb` under unicorn on every record against the
 topic's bytes (its red arm: one stream byte changed).
 
+
+#### 19.11.5.1 THE TEXT, the records' dictionary (the size pass, 2026-12-12)
+
+A topic's record is unpacked by `rr_tpcopy` into MODELS at `RRK_WIN`, and
+`rr_unlzb` copies a match from ES:DI less its offset - so a match may reach
+BELOW the window, where the door put THE TEXT (MODELS' first `RRT_SIZE`
+bytes, read-only after the door). `rrtext.pack_record` packs each record
+with the TEXT as its preset dictionary (`os88lz` LZB `prefix`), the codec
+byte `RRZ_LZB` 1 -> **2**, and PROVES that no match reads the bytes between
+the TEXT's end and the window (the scan buffer's, 11.6.4): the record is
+unpacked over three fillers there and must come out the same (else it is
+packed as a stream of its own). No guest code changed. MEASURED, `make
+regulus`: THE TOPIC STORE 19,408 -> **18,176** bytes, the launch claim 429
+-> 428 KB (438,608 -> 437,376 bytes), `REGULUS.O88` 346,877 -> 345,645
+bytes. `t_regulus_text` unpacks every record through the guest's own
+`rr_tpcopy` with the TEXT below the window.
+
+#### 19.11.5.2 SHIPS packed: its SCANs in an ENTRY TABLE (the size pass, 2026-12-12)
+
+SHIPS was the one topic kept whole (4,808 bytes), because SCR reads its SCAN
+entries one at a time out of the store (`RRSV_TENTRY` into MODELS'
+`RRT_SHIPBUF`). Now no topic is kept whole (`rrtext.UNPACKED` is empty, and
+the spine's whole-topic copy paths are gone): a kind read BY ENTRY
+(`rrtext.ENTRY_PACKED`: SHIPS' SCAN) is left out of the topic's WINDOW form
+(`window_bytes`: what `rr_tpcopy` unpacks, and what SHL's NEW RUN pages
+read - they never read a SCAN) and kept in an **ENTRY TABLE** after the
+record's stream: `'RE'`, n, 0, dw its bytes; n rows of (db kind, db id, dw
+the body's offset from the table); each body dw the entry's bytes, then its
+LZB stream - THE TEXT its dictionary, since its one destination,
+`RRT_SHIPBUF`, is MODELS' first byte past the TEXT (`shipbuf_prefix`,
+proved over three fillers like 19.11.5.1's). The record's head grows a word,
+the stream's bytes (`RRZ_HEAD` 10 -> **12**; its size word covers the table
+too, as the door's datum check wants). `rr_sv_tentry` finds the row and
+unpacks the body into the caller's ES:DI with `rr_unlzb`; `rrtext.stored_entry`
+is its reference, and `pack_record` takes every entry back out through it.
+SCR's call is unchanged. MEASURED, `make regulus`: THE TOPIC STORE 18,176 ->
+**16,192** bytes, the launch claim 420 -> 418 KB (429,168 -> 427,184); the
+spine -8 bytes; `REGULUS.O88` +384 bytes. `t_regulus_text` runs
+`rr_sv_tentry` over every entry into `RRT_SHIPBUF` with the TEXT below it.
 #### 19.11.6 A module's own data kept packed: `RRSV_UNLZB` (`RR_ABI` 122)
 
 19.11.5's unpacker is a SERVICE too: `RRSV_UNLZB` (29) - the caller's DS:SI
@@ -28533,9 +28806,11 @@ download - with no file to forget. Lazy, it is never read with the
 package: the spine reads a set at a time out of it with
 `OSAPI_FILE_READ_AT` on the package's own name, as the groups are (7.6).
 Its format is 23.6.1's byte for byte. NAV keeps a generated copy of the
-**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 12 bytes a
-set - dw, db the set's offset, db its id, dw its bytes, dw its CHARGE, db
-tiers, db factions, db weight, db flags), so the roll reads nothing. The
+**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 8 bytes a
+set - dw its bytes, dw its CHARGE, db tiers, db factions, db weight, db
+flags; a set's offset in the pack is `ENC_DOFF` and the bytes of the rows
+before it, the sets lying in row order, which `emit_dir` asserts - 17.21.2),
+so the roll reads nothing. The
 build (`make`, the rule `$(RRGEN)/regulus.enc`) runs `rrenc.py pack`,
 which REFUSES a pack that breaks the record rules (`rec_ok`), names a talk
 that is not in the set's file, or places a ship-bearing ARRIVE record at a
@@ -29548,7 +29823,7 @@ the build, and since 23.19.12 it is also in THE CONTENT VERSION
 | records in THE POOL (**AMENDED 2026-12-11: a RUN-TIME cap**, 23.19.11) | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). **Since 2026-12-11 the ROLL holds it**: NAV's `.take` skips a set whose records would pass 255 (its draw spent, the draw goes on), as it skips one past the RAM budget - so the pool limits what a run LOADS, never what the pack holds. The build holds only THE ESSENTIALS' records to it (`rrenc.essential_records`, `ENC_POOLE`: the CORE sets, the record-richest pilot set and the `MEET_MAX` record-richest meetings - what every roll takes before the cap can bind) - **14** on the shipped tree. Before it: the build bounded the WORST roll (`rrenc.pool_bound` <= 255, `ENC_POOLB`, **223** at the last), so the pool limited the content on the disk |
 | a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounded it (`rrenc.pool_bound` over the FRONT sets <= 128, `ENC_FRONTB`; then over mission records, `ENC_MSNB` - **118** at the last); **since 2026-12-11 (23.19.11) THE POOL's run-time cap bounds it**: every index is below the pool's 255, and nothing more is checked or emitted |
 | the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five; **64** since 2026-12-11, 23.19.9) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
-| NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
+| NAV's copy of the directory | **8 bytes a set** (`ND_SIZE`; 12 until the size pass, 17.21.2) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
 **23.19.6 Re-splitting the content is a DATA change.** Which file a talk
@@ -34646,6 +34921,13 @@ is rolled again). Over galaxies 1-200: sets loaded 21-26 (mean 23.4) ->
 94-128 (110.1) -> 84-117 (99.9); the worst roll (`minroll`) 10 headers and
 66 encounters -> 10 and 56, against the floors 2 and 4. The size pass is
 expected to give it back.
+
+**Given back** (the owner, 2026-12-12, after the size pass): `RUNRAM_TARGET`
+0EBFFh -> 0FFFFh, `RR_RUNRAM_LEAST` 60,399 -> 65,519 on every machine,
+`rrenc.RUN_BUDGET` with it (ENC_PKEY moves again: every pool is rolled
+again). THE ADAPTER'S BLOCK 144 -> 149 KB; the launch claim 398 -> 403 KB +
+the spine 18 = 421 of 454 KB, 33 KB of headroom. `minroll` 10 headers and
+66 encounters.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 

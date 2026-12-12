@@ -12,7 +12,7 @@
                                     ; REGULUS-SPEC 20): the backstory, a hail
 
 
-%include "rrstnrec.inc"             ; sr_find, sr_make (shared: NAV, SCR)
+; (rrstnrec.inc's sr_find, sr_make: NAV's, through its state rows - st_nvx)
 
 
 ; --- the roles' colours, by format (Hercules 0/0FFh, CGA 2-bit, mode 0Dh) ----

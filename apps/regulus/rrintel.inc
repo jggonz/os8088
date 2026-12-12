@@ -313,6 +313,7 @@ in_name:
 ; in_sent - BL = a node, CL = n -> CF=0 its n'th site (generated, then run-
 ; time): AL its id (k, or 80h | the record), AH its kind, DL its state (0
 ; HIDDEN .. 3 SPENT); CF=1 none. Keeps BX CX SI DI
+%ifndef IN_NOSENT                ; (STN: SCR's, through its row 4 - rrtrade.inc)
 in_sent:
     push bx
     push cx
@@ -374,6 +375,7 @@ in_sent:
     pop cx
     pop bx
     ret
+%endif
 
 %ifndef IN_NOLEARN
 ; in_shid - BL = a node -> CF=1 a site of it is HIDDEN (rrsite.hidden).

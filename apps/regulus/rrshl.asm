@@ -55,6 +55,9 @@
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 %include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
 %include "rrgalv.inc"               ; GENERATED: RG_REGFIN, the run's end (18.26.4, 25.8)
+%define NVX_PEER                    ; (NAV's peer rows' offsets: sh_sysname, rrnavx.inc)
+%define NVX_NOCTX
+%include "rrnavx.inc"
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -1727,47 +1730,23 @@ sh_f_ship:
     call sh_lstrn
     jmp sh_lclose
 
-; sh_sysname - the generated system's NAME at ES:DI (ES = ours), 8 cells,
-; blank-padded (REGULUS-SPEC 18.26.5): its star's, made as the galaxy names
-; a node - rg_name (rrname.inc, NAV's own source) on the seed ^ RG_NAME_XOR,
-; longest 7, nothing taken - so the row shows the name the flight will
-; have. Clobbers AX BX CX DX SI (sh_f_ship's .n8 needs none of them)
+; sh_sysname - the generated system's NAME at ES:DI (ES = DS = ours), 8
+; cells, blank-padded (REGULUS-SPEC 18.26.5): its star's, made as the galaxy
+; names a node, so the row shows the name the flight will have - by NAV's
+; rg_name (18.6), far-called through its peer row nvx_sname (rrnavx.inc;
+; NAV resident, not loaded: the row reads NAV's image and writes STATE's NP
+; scratch). Clobbers AX BX CX DX SI (sh_f_ship's .n8 needs none of them)
 sh_sysname:
-    push di
+    mov ax, [rr_ctx + RRC_LNAV]
+    add ax, NVX_OSNAME
+    mov [sh_nfp], ax
+    mov ax, [rr_ctx + RRC_LNAV + 2]
+    mov [sh_nfp + 2], ax
     mov ax, [sh_gseed]
-    xor ax, RG_NAME_XOR
-    mov [RG_SEED], ax
-    mov byte [RG_ML], 7
-    xor bx, bx
-    call rg_name
-    pop di
-    mov si, RG_NM
-    mov cx, 8
-.c:
-    lodsb
-    or al, al
-    jnz .s
-    mov al, ' '
-.s:
-    stosb
-    loop .c
+    mov dx, [rr_ctx + RRC_STATE]
+    mov es, [rr_ctx + RRC_LNAV + 4]
+    call far [sh_nfp]           ; (-> ES = DS = ours)
     ret
-; the name maker's draw and odds as SHL needs them (the name is the only
-; one made: nothing is taken, nothing kept - RG_SETUP; no sound to poll)
-rg_draw:
-    mov ax, 25173
-    mul word [RG_SEED]
-    add ax, 13849
-    mov [RG_SEED], ax
-    mov al, ah
-    xor ah, ah
-    ret
-rg_chance:
-    call rg_draw
-    cmp al, cl
-    ret
-%define RG_SETUP                    ; (the one name: no rg_taken, no rg_keep, no fallback - t_regulus_gal)
-%include "rrname.inc"               ; rg_name, NAV's (REGULUS-SPEC 18.6)
 
 ; sh_hex4 - DX in four hex digits at ES:DI
 sh_hex4:
@@ -4494,7 +4473,7 @@ sh_bar:
 %include "rrshlpg.inc"
 %include "rrshlnr.inc"             ; NEW RUN's pages (15.10)
 %define RD_REPONLY                  ; (rrderive.inc's rd_reprieve alone, and
-%include "rrdtab.inc"               ; the derivation's tables it reads)
+%include "rrdtab.inc"               ; rd_cutil, the one table it reads)
 %include "rrderive.inc"
 
 ; =============================================================================
@@ -4722,7 +4701,6 @@ sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
 sh_s_shseed: db 'SEED ????  |0-F R| SEED  |ENTER| FLY', 0   ; (sh_f_shint: the seed)
 sh_s_shtier: db 'TIER ?  |T| TIER  |L| LIVERY  |ENTER| FLY', 0  ; (...the ENEMY row's)
-%include "rrnamet.inc"              ; GENERATED: rg_name's tables (rrgal.py --emit)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
@@ -4860,11 +4838,7 @@ SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
 SV sh_gseed, 2                      ; the generated system's seed (18.10)
-SV RG_NM, 16                        ; rg_name's (rrname.inc): the name made,
-SV RG_SEED, 2                       ; its stream, its longest, its length, its
-SV RG_ML, 1                         ; tries left and its middle's flag
-SV RG_LEN, 1
-SV RG_MIDF, 1
+SV sh_nfp, 4                        ; sh_sysname's far pointer: NAV's nvx_sname
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
 SV sh_tier, 1                       ; ...and its TIER, 0..7 (sh_liv + 1; RR_ABI 170, 26.11)

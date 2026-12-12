@@ -28,12 +28,14 @@ caught by something that is not the gate:
     STITCHED package's part there, unpacked, is that module's binary byte for
     byte, with that id and slot in its header - so what was gated is what
     ships;
-  * the carve's rows are OP_ZERO scratch of exactly the KB this row DERIVES
-    for each slot from the stitched modules' own headers (REGULUS-SPEC 2:
-    the largest occupant's image + bss or image + RR_LOAD_ROOM, rounded up to
-    a KB; 1 for a slot no module is built for), and the shared segments
-    rrabi.inc says, and the total is the launch claim - and NO module cache
-    row (RR_ABI 70): the row after MODELS is the first lazy module;
+  * THE CARVE (REGULUS-SPEC 2.5, the size pass, 2026-12-12) is ONE OP_ZERO row cut at
+    paragraphs, its pieces exactly what this row DERIVES for each slot from
+    the stitched modules' own headers (REGULUS-SPEC 2: the largest
+    occupant's image + bss or image + RR_LOAD_ROOM, in whole paragraphs;
+    THE MODULE BLOCK whole sectors), THE ADAPTER'S BLOCK, the shared
+    segments' contents and THE TOPIC STORE, read off the assembled spine's
+    rr_spara and rr_slotn, and its KB the launch claim - and NO module cache
+    row (RR_ABI 70): the row after THE CARVE is the first lazy module;
   * THE RESIDENT MODULES (REGULUS-SPEC 7.4): every module with alternates
     is marked so and no other is; FLT, NAV, SCR, SHL, SND and STN
     are THE IMAGE's (7.6, RR_ABI 135: RRMC_GRP) and no alternate is; every
@@ -48,7 +50,7 @@ caught by something that is not the gate:
     MODULE BLOCK, its filter undone), THE KITS through rrkits.inc's table -
     and each module so read is the built binary byte for byte (a delta's
     applied to its base); the carve lays THE MODULE BLOCK's slots together
-    (the spine's rr_srow, read out of the assembled image); rrgroup.py
+    (the spine's rr_spara, read out of the assembled image); rrgroup.py
     rebuilds the tree's part byte for byte; the gate passes the tree's
     parts and REFUSES a module moved off its slot's offset, an IMAGE that
     would overtake its own stream (the last slot a KB short), bases that
@@ -186,43 +188,73 @@ def audit_module(name, b):
     return bad
 
 
-def slot_kb(heads):
-    """This row's own derivation of the slot table (REGULUS-SPEC 2) from
-    [(slot, image, bss, bytes read)]: by slot, KB. What is read into a slot
-    is the image or a delta's part (7.5); the module block's last slot (S)
-    keeps THE IMAGE's 512-byte in-place margin past its image (7.6)."""
-    out = [1] * len(SLOTS)
+def slot_bytes(heads):
+    """This row's own derivation of the slot table (REGULUS-SPEC 2, 2.5) from
+    [(slot, image, bss, bytes read)]: by slot, BYTES in whole paragraphs.
+    What is read into a slot is the image or a delta's part (7.5); the
+    module block's last slot (S) keeps THE IMAGE's 512-byte in-place margin
+    past its image (7.6). A slot no module is built for: 0."""
+    out = [0] * len(SLOTS)
     for slot, image, bss, read, grp in heads:
         n = max(image + bss, max(image, read) + (0 if grp else K["RR_LOAD_ROOM"]))
         if grp and slot == SLOTS.index("S"):
             n = max(n, image + 512)
-        out[slot] = max(out[slot], -(-n // 1024))
-    if not [h for h in heads if h[0] == SLOTS.index("X1")]:
-        out[SLOTS.index("X1")] = 0      # (no DBG: X1 has no row - 2.1.2, B5)
+        out[slot] = max(out[slot], para(n) * 16)
     return out
+
+
+def slot_kb(heads):
+    """slot_bytes in KB, rounded up (THE RAM RATCHETS are written in KB)"""
+    return [-(-n // 1024) for n in slot_bytes(heads)]
 
 
 BLOCKED = ("V", "W2")      # slots that are pieces of THE ADAPTER'S BLOCK
                             # (REGULUS-SPEC 2.4, RR_ABI 125): no row
 
 
-def x1_bad(sr, kb):
-    """B5 (REGULUS-SPEC 2.1.2) and THE ADAPTER'S BLOCK (2.4): a release
-    spine's rr_srow gives every slot but V, W2 and X1 a row of its own, 1..8
-    (row 0 the block's), and V, W2 and X1 0FFh - rr_bcut's, X1 on V's words;
-    its X1 is 0 KB"""
-    x1 = SLOTS.index("X1")
-    off = [SLOTS.index(n) for n in BLOCKED] + [x1]
-    rest = [r for i, r in enumerate(sr[:len(SLOTS)]) if i not in off]
+MBLOCK = ("W1", "M2", "M3", "M1", "M4", "S")   # THE MODULE BLOCK (7.6)
+
+
+def carve_bad(sp, sn, want, blkp, segs, tsp, total, zkb):
+    """THE CARVE (REGULUS-SPEC 2.5, the size pass, 2026-12-12), this row's own reading of
+    the ASSEMBLED spine: rr_spara (a paragraph per rr_segd word, 0FFFFh
+    rr_bcut's) and rr_slotn (a slot's bytes, 0 the block's) against this
+    row's own derivation - THE MODULE BLOCK's slots from paragraph 0 in
+    MBLOCK order, each its need (`want`), the block a whole number of
+    SECTORS; THE ADAPTER'S BLOCK (`blkp` paragraphs) at its end; STATE,
+    SCENE and MODELS (`segs`: their paragraphs) and THE TOPIC STORE (`tsp`
+    at `total`'s ...) after it, one after another; V, W2 and a release
+    package's X1 (B5, 2.1.2) the block's; the one row `zkb` KB, the whole
+    rounded up to a KB. -> (problems, the block's paragraph)"""
     bad = []
-    if sorted(rest) != list(range(1, len(rest) + 1)):
-        bad.append("the slots but V, W2 and X1 are not rows 1..%d each: %r"
-                   % (len(rest), sr))
-    if [sr[i] for i in off] != [0xFF] * len(off):
-        bad.append("V, W2 and X1 are not the block's (0FFh): %r" % sr)
-    if kb[x1]:
-        bad.append("X1 carved %d KB" % kb[x1])
-    return bad
+    off = [SLOTS.index(n) for n in BLOCKED + ("X1",)]
+    if [sp[i] for i in off] != [0xFFFF] * len(off):
+        bad.append("V, W2 and X1 are not the block's (0FFFFh): %r" % (sp,))
+    if list(sn) != [0 if i in off else want[i] for i in range(len(SLOTS))]:
+        bad.append("rr_slotn %r is not the slots' needs %r" % (sn, want))
+    at = 0
+    for x in MBLOCK:
+        i = SLOTS.index(x)
+        if sp[i] != at:
+            bad.append("slot %s at paragraph %d, not %d" % (x, sp[i], at))
+        at += want[i] // 16
+    at = (at + 31) & ~31                # (THE MODULE BLOCK: whole sectors)
+    blk = at
+    at += blkp
+    n = len(SLOTS)
+    for x, np_ in segs:
+        if sp[n + SEGS.index(x)] != at:
+            bad.append("%s at paragraph %d, not %d" % (x, sp[n + SEGS.index(x)], at))
+        at += np_
+    for x in ("COMPOSE", "TABLES"):
+        if sp[n + SEGS.index(x)] != 0xFFFF:
+            bad.append("%s is not the block's (0FFFFh)" % x)
+    if tsp != at:
+        bad.append("THE TOPIC STORE at paragraph %d, not %d" % (tsp, at))
+    at += para(total)
+    if zkb != -(-at // 64):
+        bad.append("the carve is %d KB, its pieces %d paragraphs" % (zkb, at))
+    return bad, blk
 
 
 def btab(lst_path, spine, n):
@@ -246,14 +278,16 @@ def para(n):
     return -(-n // 16)
 
 
-def block_bad(bt, blk_kb, need_of, store, ck):
+def block_bad(bt, at0, blkp, need_of, store, ck):
     """THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4), this row's own reading: every
     R3D build has a row; on its machine (VID by the door's rule: R3DC's
     VIDC, R3DP's VP, else VID) TABLES (RRF_OFF + that adapter's pilot store),
     V, W2, COMPOSE (the header; the frame where R3D composes, R3DC and R3D;
     the 'L' composer's canvas on CGA and mode 0Dh) and the composer's home
     follow one another, each at least its need, the home to the block's end;
-    and the block is no bigger than the largest machine needs."""
+    and the block is no bigger than the largest machine needs. `at0`: the
+    block's paragraph in THE CARVE (rr_btab's are the carve's, 2.5); `blkp`
+    its paragraphs."""
     import rrbudget
     bad, top = [], 0
     r3 = {K["RRM_R3DC"]: (K["RRM_VIDC"], True, "L", 1),
@@ -263,6 +297,7 @@ def block_bad(bt, blk_kb, need_of, store, ck):
     if sorted(r[0] for r in bt) != sorted(r3):
         bad.append("rr_btab's machines %s are not the four R3D builds"
                    % [r[0] for r in bt])
+    bt = [(r[0],) + tuple(x - at0 for x in r[1:5]) + r[5:] for r in bt]
     for rid, v, w, c, h, vcap, wcap, hcap in bt:
         if rid not in r3:
             continue
@@ -275,31 +310,30 @@ def block_bad(bt, blk_kb, need_of, store, ck):
             if a2 < a1 + para(b1):
                 bad.append("machine %d: %s at paragraph %d overlaps %s's %d "
                            "bytes at %d" % (rid, n2, a2, n1, b1, a1))
-        if h + para(ck[letter]) > blk_kb * 64:
+        if h + para(ck[letter]) > blkp:
             bad.append("machine %d: the home past the block" % rid)
         if vcap < need_of[vid] or wcap < need_of[rid] or hcap < ck[letter]:
             bad.append("machine %d: a capacity under its need" % rid)
-        if hcap != min(0xFFFF, (blk_kb * 64 - h) * 16):   # (the home's bytes, to the block's end)
+        if hcap != min(0xFFFF, (blkp - h) * 16):   # (the home's bytes, to the block's end)
             bad.append("machine %d: the home's bytes are not to the block's "
                        "end" % rid)
         top = max(top, h + para(ck[letter]))
     # THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1, 2026-12-11): past the
-    # largest machine's pieces, the KB until EVERY machine's home - the
-    # least's too - holds a whole segment (0FFFFh bytes), and no KB more
-    base = -(-top // 64)
+    # largest machine's pieces, the paragraphs until EVERY machine's home -
+    # the least's too - holds RUNRAM_TARGET, and no paragraph more (2.5)
     homes = [r[4] for r in bt if r[0] in r3]
-    runx = max(0, -(-max([h * 16 + rrbudget.RUNRAM_TARGET for h in homes] or [0]) // 1024) - base)
-    if blk_kb != base + runx:
-        bad.append("the block is %d KB and the largest machine needs %d "
-                   "paragraphs, the run's headroom %d KB" % (blk_kb, top, runx))
-    if homes and min((blk_kb * 64 - h) * 16 for h in homes) < rrbudget.RUNRAM_TARGET:
+    runx = max([h + para(rrbudget.RUNRAM_TARGET) for h in homes] or [0])
+    if blkp != max(top, runx):
+        bad.append("the block is %d paragraphs and the largest machine needs "
+                   "%d, the run's headroom %d" % (blkp, top, runx))
+    if homes and min((blkp - h) * 16 for h in homes) < rrbudget.RUNRAM_TARGET:
         bad.append("a home short of THE RUN'S RAM's target (23.14.1)")
     return bad
 
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (144, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (147, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -314,7 +348,12 @@ BLK_KB = (144, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "skimming, RR_RUNRAM_LEAST 65,519 -> 60,399 - the size pass "
               "gives it back; 151 -> 147 KB (the size pass, REGULUS-SPEC "
               "8.2.1): the 'L' canvas in its home, the lines' pieces before "
-              "COMPOSE's pixels; 147 -> 144 KB: R3D's by-x tables bytes alone (11.4.2)")
+              "COMPOSE's pixels; 147 -> 144 KB: R3D's by-x tables bytes alone (11.4.2); "
+              "144 -> 149 KB (2026-12-12, the owner): THE RUN'S RAM a whole "
+              "segment again, RR_RUNRAM_LEAST 60,399 -> 65,519 - given back "
+              "by the size pass; 149 -> 147 KB (the size pass's cross-module "
+              "pass, 17.21.3): R3D's guest slot RRP_GUEST 1024 -> 720 - the "
+              "block 150,704 -> 150,400 bytes (148 KB measured at 641a9532)")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
@@ -349,7 +388,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -373,7 +412,9 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "record - 59,440 -> 61,780; REPORTED, past the owner's "
                      "60); 61 -> 58 KB at the size pass (2026-12, REGULUS-SPEC "
                      "19.13.4.1: THE UNION, data once, code once - 61,874 -> "
-                     "58,662)")}
+                     "58,662); 58 -> 57 KB at the size pass's cross-module "
+                     "rows (REGULUS-SPEC 17.21.3: NAV's and SCR's copies "
+                     "far-called - 58,662 -> 58,205)")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -391,7 +432,8 @@ HELD2 = {
     # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
     # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
     # FLT's image - rrsim.inc 1,440 -> 0)
-    "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
+    "rrnav.inc": 36,        # nv_ia, NAV's and SCR's (N1 took 1,338: 17.21.1; the size
+                            # pass took SCR's texts out of NAV, nv_iatext nv_kname nv_fname nv_sit: 235)
     # (MISSION SITES, REGULUS-SPEC 24.4.5, RR_ABI 150: ms_sfree in NAV, SCR
     # and STN, ms_snew and ms_sfind in NAV and STN - 1,000 -> 1,277; RR_ABI
     # 152, 17.21.1: SCR ends through NAV's ms_end, nvx_mend - its ms_end and
@@ -402,18 +444,26 @@ HELD2 = {
     # 25.8: ms_put's FIXED arm is NAV's too - NAV places an END MISSION's
     # next body after a won fight and the same body after a lost one, for
     # the same reason - 1,093 -> 1,129; 2026-12-11, 24.4.4: ms_put's ANY arms gone - 1,114;
-    # RR_ABI 169, 24.4.5: ms_sfree HOLDS a site HERE still has (+8) - 1,122)
-    "rrmsnc.inc": 1122,     # the missions' shared routines (24)
+    # RR_ABI 169, 24.4.5: ms_sfree HOLDS a site HERE still has (+8) - 1,122;
+    # size pass, cross-module: STN far-calls NAV's ms_end through rrnavx.inc's
+    # peer row - NAV LOADED in the hold, the one row STN runs in - MS_ENDNAV,
+    # ms_end 132 and its two words 30 -> 960)
+    "rrmsnc.inc": 851,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
-    "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
-    "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
-    "rrname.inc": 229,      # rg_name in NAV and SHL
-    "rrsurf.inc": 200,      # (28.12.2, C1) settled(): NAV's and SCR's - a hash and a compare, shared as source by design
-    "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
-    "rrhops.inc": 136,      # in_hops: NAV, STN
+    "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
+                            # 53-55; the size pass fenced the rest off SHL, RD_REPONLY: 155 -> 16)
+    # (size pass, cross-module: SHL's SETUP far-calls NAV's rg_name through
+    # the peer row nvx_sname, rrnavx.inc - rrnamet.inc 382 and rrname.inc
+    # 229 -> 0)
+    # (size pass: SCR far-calls NAV's sf_settled, sr_find and sr_make through
+    # its STATE ROWS, rrnavx.inc - rrsurf.inc 200 -> 0, rrstnrec.inc 250 -> 125;
+    # then STN does too, and in_hash through a peer row - rrstnrec.inc 125 ->
+    # 0, rrhops.inc 136 -> 110)
+    "rrhops.inc": 110,      # in_hops: NAV, STN (it fills its caller's in_dist)
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
-    "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
+    # (size pass, cross-module: STN far-calls SCR's in_sent through its row 4,
+    # rrtrade.inc, IN_NOSENT - rrintel.inc 108 -> 0)
     "rrsitet.inc": 94,      # si_iwords: SCR, STN (left twice)
 }
 
@@ -465,8 +515,15 @@ def held2_red(d, rrgen, name, src):
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
-MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (19,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
+                "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
+                "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
+                "every blob kept PACKED, 11.6.5)")
+STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "18 -> 16 KB at the size pass (19.11.5.2: SHIPS packed, its SCANs "
+            "in an entry table, 18,176 -> 16,192 bytes); "
+            "19 -> 18 KB at the size pass (19.11.5.1: THE TEXT the records' "
+            "dictionary, 19,408 -> 18,176 bytes); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
@@ -477,7 +534,7 @@ STORE_KB = (19,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58662, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58205, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -562,7 +619,9 @@ STN_BYTES = (58662, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "outline's scratch and st_psv, bss -1,272), the arms rows' and "
              "parts' words their items', st_e4, the word lists, one cell loop, "
              "the talk's actions by table and the merge's repeated sequences "
-             "as near calls (image -1,940) - 58,662")
+             "as near calls (image -1,940) - 58,662. The size pass's "
+             "cross-module rows (17.21.3): NAV's and SCR's copies far-called, "
+             "-457 - 58,205")
 
 
 def shl_map(src, rrgen):
@@ -706,19 +765,19 @@ def mod_bytes(raw, rows, row, mid, rrgen=None, kits=None):
     return pb
 
 
-def srow(lst_path, spine):
-    """rr_srow (by rr_segd's word - the slots, then the shared segments: its
-    CARVE ROW, 7.6; 0FFh THE ADAPTER'S BLOCK's, 2.4) out of the ASSEMBLED
-    spine."""
+def words(lst_path, spine, label, n):
+    """`n` words at `label` (rr_spara: by rr_segd's word, its paragraph in
+    THE CARVE, 0FFFFh THE ADAPTER'S BLOCK's; rr_slotn: a slot's bytes, 2.5)
+    out of the ASSEMBLED spine."""
     lines = open(lst_path, encoding="utf-8", errors="replace").read().split("\n")
     for i, ln in enumerate(lines):
-        if re.search(r"^\s*\d+\s+rr_srow:", ln):
+        if re.search(r"^\s*\d+\s+%s:" % label, ln):
             for nxt in lines[i + 1:i + 8]:
                 m = re.match(r"^\s*\d+\s+([0-9A-F]{8})\s+[0-9A-F]", nxt)
                 if m:
                     at = int(m.group(1), 16)
-                    return list(spine[at:at + len(SLOTS) + len(SEGS)])
-    raise SystemExit("t_regulus_budget: no rr_srow in %s" % lst_path)
+                    return list(struct.unpack_from("<%dH" % n, spine, at))
+    raise SystemExit("t_regulus_budget: no %s in %s" % (label, lst_path))
 
 
 def audit_spine(b):
@@ -826,29 +885,28 @@ def main():
     zf = "lzb" if kit_table(rrgen)[1] == 1 else "lz4"
     EVERY_ARGS.extend(["--every", os.path.join(d, "rrev.rrg"), "--kits",
                        os.path.join(d, "rrkit.rrg"), "--fmt", zf])
-    import rrbudget as RB              # (RR_ABI 53: STATE's KB is derived)
-    skb, why = RB.state_kb(K, os.path.join(d, "rrgen"))
-    check(skb is not None, "rrbudget derives STATE's KB", why)
+    import rrbudget as RB              # (RR_ABI 53: STATE's size is derived)
+    sused, why = RB.state_used(K, os.path.join(d, "rrgen"))
+    check(sused is not None, "rrbudget derives STATE's size", why)
     pkb = RB.pstore_kb(os.path.join(d, "rrgen"))[0]    # (RR_ABI 99, 21.8: TABLES
     check(pkb > 0, "rrbudget reads THE PILOT STORE's KB "
-          "(rrpstore.inc)", "TABLES' row is RR_TABLES_KB + RR_PSTORE_KB")
-    cseg = [x for x in SEGS if x not in ("COMPOSE", "TABLES")]  # (2.4)
-    want_kb = [0 if SLOTS[i] in BLOCKED else n
-               for i, n in enumerate(slot_kb(heads))] + \
-              [skb if x == "STATE" else K["RR_%s_KB" % x] for x in cseg]
-    sr = srow(os.path.join(d, "regulus.lst"), spine)
-    nsr = 1 + len(SLOTS) - 3            # (the block, and no V W2 X1 row: B5, 2.4)
-    eq(x1_bad(sr, want_kb), [], "B5: rr_srow puts every slot but V, W2 and X1 in a "
-       "row of its own, those the block's, X1 0 KB (REGULUS-SPEC 2.1.2, 2.4)",
-       "THE CARVE's order (7.6)")
-    check(x1_bad([0xFF, 2, 0xFF, 5, 9, 1, 3, 4, 6, 7, 8], want_kb) != [], "B5's red "
-          "arm: a debug package's rr_srow (X1 a row of its own) is refused in a release")
-    eq(list(sr[len(SLOTS):]), [nsr, nsr + 1, 0xFF, 0xFF, nsr + 2], "rr_srow's "
-       "shared words: STATE, SCENE and MODELS rows, COMPOSE and TABLES the block's")
-    got_kb = [0 if SLOTS[i] in BLOCKED + ("X1",) else rows[sr[i]]["zkb"]
-              for i in range(len(SLOTS))] + \
-             [r["zkb"] for r in rows[nsr:nsr + len(cseg)]]
-    # --- THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125): row 0 ----------
+          "(rrpstore.inc)", "TABLES' piece is RR_TABLES_KB + RR_PSTORE_KB")
+    want = [0 if SLOTS[i] in BLOCKED else n
+            for i, n in enumerate(slot_bytes(heads))]
+    lst = os.path.join(d, "regulus.lst")
+    sp = words(lst, spine, "rr_spara", len(SLOTS) + len(SEGS))
+    sn = words(lst, spine, "rr_slotn", len(SLOTS))
+    # the topic store's paragraph: rr_segs' immediate, read off the listing
+    tsp = None
+    for ln in open(lst, encoding="utf-8", errors="replace"):
+        m = re.match(r"^\s*\d+\s+[0-9A-F]{8}\s+B8([0-9A-F]{4})\s+mov ax, RR_TOPICS_AT", ln)
+        if m:
+            tsp = struct.unpack("<H", bytes.fromhex(m.group(1)))[0]
+    check(tsp is not None, "rr_segs' THE TOPIC STORE's paragraph read off the listing")
+    tbytes = RB.topics_kb(os.path.join(d, "rrgen"))[1]
+    segs = [("STATE", para(sused or 0)), ("SCENE", para(K["RR_SCENE_USED"])),
+            ("MODELS", para(K["RR_MODELS_SIZE"]))]
+    # --- THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125): in THE CARVE --
     need_of = {}
     for mid, pb in image_of.items():
         if pb[:4] == b"RRM1":
@@ -862,39 +920,52 @@ def main():
     ck = {chr(open(os.path.join(d, f), "rb").read()[2]):    # ('L': its canvas
           os.path.getsize(os.path.join(d, f)) + max(2304 + c, K["RR_LOAD_ROOM"])
           for f, c in (("rrckl.bin", 16000), ("rrckh.bin", 0))}  # past its bss)
-    bt = btab(os.path.join(d, "regulus.lst"), spine, 4)
-    blk = rows[0]["zkb"]
-    eq(block_bad(bt, blk, need_of, store, ck), [], "THE ADAPTER'S BLOCK: every "
-       "machine's pieces in order, each its need, the block its largest "
+    bt = btab(lst, spine, 4)
+    # the block's paragraphs: from its paragraph (the module block's end) to
+    # STATE's, the next piece (2.5)
+    blk_at = (sum(want[SLOTS.index(x)] for x in MBLOCK) // 16 + 31) & ~31
+    blkp = sp[len(SLOTS) + SEGS.index("STATE")] - blk_at
+    zkb = rows[0]["zkb"]
+    cb, _at = carve_bad(sp, sn, want, blkp, segs, tsp, tbytes, zkb)
+    eq(cb, [], "THE CARVE: one row, THE MODULE BLOCK's slots from its first "
+       "paragraph each its need, the block whole sectors, THE ADAPTER'S BLOCK, "
+       "STATE, SCENE, MODELS and THE TOPIC STORE after it each its bytes in "
+       "paragraphs, V W2 and X1 the block's (REGULUS-SPEC 2.5, 2.1.2)")
+    red = list(sp)
+    red[SLOTS.index("M3")] += 1
+    check(carve_bad(red, sn, want, blkp, segs, tsp, tbytes, zkb)[0] != [],
+          "THE CARVE's red arm: slot M3 a paragraph off is refused")
+    red = list(sp)
+    red[SLOTS.index("X1")] = 0
+    check(carve_bad(red, sn, want, blkp, segs, tsp, tbytes, zkb)[0] != [],
+          "B5's red arm: a release package's X1 with a paragraph of its own is refused")
+    check(carve_bad(sp, sn, want, blkp, segs, tsp, tbytes, zkb + 1)[0] != [],
+          "...and a carve a KB over its pieces")
+    eq(block_bad(bt, blk_at, blkp, need_of, store, ck), [], "THE ADAPTER'S BLOCK: "
+       "every machine's pieces in order, each its need, the block its largest "
        "(REGULUS-SPEC 2.4)")
     red = [bt[0][:2] + (bt[0][2] - 1,) + bt[0][3:]] + bt[1:]
-    check(block_bad(red, blk, need_of, store, ck) != [], "THE ADAPTER'S BLOCK's "
-          "red arm: W2 a paragraph into V on one machine is refused")
-    check(block_bad(bt, blk + 1, need_of, store, ck) != [], "...and a block a KB "
-          "bigger than its largest machine")
+    check(block_bad(red, blk_at, blkp, need_of, store, ck) != [], "THE ADAPTER'S "
+          "BLOCK's red arm: W2 a paragraph into V on one machine is refused")
+    check(block_bad(bt, blk_at, blkp + 1, need_of, store, ck) != [], "...and a "
+          "block a paragraph bigger than its largest machine")
+    blk = -(-blkp // 64)
     check(blk <= BLK_KB[0], "THE ADAPTER'S BLOCK %d KB, at most %d" % (blk, BLK_KB[0]),
           "a RAM saving came undone - " + BLK_KB[1])
     check(not blk + 1 <= BLK_KB[0], "...the ratchet's red arm: a block a KB "
           "over it is refused", "the ratchet is slack: tighten BLK_KB")
-    for blk in (("W1", "M2", "M3", "M1", "M4", "S"),):
-        rr = [sr[SLOTS.index(x)] for x in blk]
-        eq(rr, list(range(rr[0], rr[0] + len(rr))), "the slots %s lie "
-           "together in the carve (rows %s)" % ("+".join(blk), rr),
-           "THE IMAGE is expanded in place down THE MODULE BLOCK (7.6)")
-    eq(got_kb, want_kb, "the carve's scratch KB, rows 0..%d"
-       % (len(want_kb) - 1),
-       "REGULUS-SPEC 2: a slot's size is its occupant's budget, and the "
-       "carve is what the kernel actually grants")
-    check(all(not r["off"] for r in rows[:nsr + len(cseg)]),
-          "the carve's rows carry no file bytes",
-          "launch reads no part: a refusal costs no disk (REGULUS-SPEC 2)")
-    nxt = rows[nsr + len(cseg)] if len(rows) > nsr + len(cseg) else None
+    check(all(not r["off"] and not r["flags"] & os88parts.EQU["OP_LAZY"]
+              for r in rows[:1]) and len([r for r in rows if not r["off"]
+                                          and not r["flags"] & os88parts.EQU["OP_LAZY"]]) == 1,
+          "THE CARVE is ONE row, carrying no file bytes",
+          "launch reads no part: a refusal costs no disk (REGULUS-SPEC 2, 2.5)")
+    nxt = rows[1] if len(rows) > 1 else None
     check(nxt is not None and nxt["flags"] & os88parts.EQU["OP_LAZY"]
-          and min(r for _m, _s, r, _c in dirs) == nsr + len(cseg),
-          "the row after MODELS is the first module's lazy part: no module "
+          and min(r for _m, _s, r, _c in dirs) == 1,
+          "the row after THE CARVE is the first module's lazy part: no module "
           "cache row", "RR_ABI 70: the cache's 24KB held a second STN")
     print("t_regulus_budget: launch claim %d KB, spine %d + %d bytes"
-          % (sum(got_kb), u16(spine, 8), u16(spine, 10)))
+          % (zkb, u16(spine, 8), u16(spine, 10)))
 
     # --- each module: directory, part, binary, header ----------------------
     by_name = {}
@@ -992,9 +1063,9 @@ def main():
           "the PIN module would be overwritten at a mode change")
     with tempfile.TemporaryDirectory() as tmp:
         src = open(ABI_INC, encoding="utf-8").read()
-        txt, n = re.subn(r"^(RR_MODELS_KB\s+equ\s+)\d+",
-                         lambda m: m.group(1) + "400", src, flags=re.M)
-        check(n == 1, "doctoring rrabi.inc: RR_MODELS_KB found once")
+        txt, n = re.subn(r"^(RRP_ROOM\s+equ\s+)\d+",
+                         lambda m: m.group(1) + "400000", src, flags=re.M)
+        check(n == 1, "doctoring rrabi.inc: RRP_ROOM found once (MODELS follows it)")
         pth = os.path.join(tmp, "rrabi.inc")
         open(pth, "w", encoding="utf-8").write(txt)
         rc, out = run_gate(spine_p, mods, abi=pth)
@@ -1056,10 +1127,10 @@ def main():
         check(any("bases" in b for b in bad), "rrbudget refuses bases that "
               "are not the directory's (%s)" % bad[:1])
     short = dict(lay)
-    short["S"] = (lay["S"][0] - 1, lay["S"][1])
+    short["S"] = (lay["S"][0] - 512, lay["S"][1])   # (its margin short)
     _l, bad = rrbudget.every_check(kk, dirs, short, evp, kitp, zf, rrgen)
     check(any("overtake" in b for b in bad), "rrbudget refuses THE IMAGE "
-          "overtaking its own stream - the block's last slot a KB short (%s)"
+          "overtaking its own stream - the block's last slot its margin short (%s)"
           % bad[:1])
     # SECTION A IS ANY SIZE (7.6.9): padded past 64KB it passes, its reads
     # counted; padded past the block's room for a base's scratch, refused
@@ -1077,7 +1148,7 @@ def main():
     nat, ioff = rrgroup.build_every(bases, datas, emods, gk, zf, rrgen, lyp)
     eq(bytes(nat), bytes(ev), "rrgroup.py rebuilds the tree's everything "
        "part byte for byte")
-    blk = sum(lay[x][0] * 1024 for x in rrbudget.MBLOCK)
+    blk = (sum(lay[x][0] for x in rrbudget.MBLOCK) + 511) // 512 * 512
     for to, fits in ((ioff + 70000, True), (blk - 20000, False)):
         with tempfile.TemporaryDirectory() as tmp:
             gp = os.path.join(tmp, "rrev.rrg")
@@ -1232,15 +1303,30 @@ def main():
         x.startswith("rrsim.inc is held twice by 1440") and "at most 0" in x
         for x in held2_bad(red)), "H2's red arm: SHL with its own copy of the "
         "presets again is refused", red and "; ".join(held2_bad(red)))
+    # (size pass, cross-module) STN far-calls NAV's ms_end, sr_find, sr_make
+    # and in_hash (rrnavx.inc); the red arm is STN with its own ms_end again
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
+    doc = (src.replace("%define MS_ENDNAV ", "%define MS_ENDNAV_OFF ", 1)
+              .replace("ms_end:\n    push ax\n    mov ax, NVX_OMEND", "st_nvmend:\n    push ax\n    mov ax, NVX_OMEND", 1)
+              .replace("ms_sfree:\n    push ax", "st_nvsfree:\n    push ax", 1)
+              .replace("ms_sfind:\n    push ax", "st_nvsfind:\n    push ax", 1))
+    red = held2_red(d, rrgen, "rrstn", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrmsnc.inc is held twice by") and "at most" in x
+        for x in held2_bad(red)), "the STN rows' red arm: STN with its own "
+        "ms_end again is refused", red and "; ".join(held2_bad(red)))
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
+    # (size pass: the state rows' sf_settled, sr_find, sr_make come back as
+    # source with the rest - rrsurf.inc and rrstnrec.inc where their notes are)
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
-                       'NVX_N equ 0\ng_mix:\n    ret\n', 1)      # g_mix is NAV's rrgalg.inc)
+                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
-              .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
+              .replace("; (rrstnrec.inc's sr_find, sr_make:", '%include "rrfuel.inc"\n%include "rrstnrec.inc"\n;', 1)
+              .replace("; (rrsurf.inc's sf_settled:", '%include "rrsurf.inc"\n;', 1))
     red = held2_red(d, rrgen, "rrscr", doc)
     check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,
@@ -1286,10 +1372,10 @@ def main():
           "over the ratchet's %d KB" % (whole, STORE_KB[0]))
     # B4: MODELS sized to what it holds (11.6.4) - the KB, the regions laid
     # end to end, and the fence: a region grown alone fails rrabi.inc's sum
-    check(K["RR_MODELS_KB"] <= MODELS_KB[0], "MODELS is %d KB, at most %d"
-          % (K["RR_MODELS_KB"], MODELS_KB[0]), "a RAM saving came undone - " + MODELS_KB[1])
+    check(K["RR_MODELS_SIZE"] <= MODELS_BYTES[0], "MODELS is %d bytes, at most %d"
+          % (K["RR_MODELS_SIZE"], MODELS_BYTES[0]), "a RAM saving came undone - " + MODELS_BYTES[1])
     eq((K["RRP_OFF"], K["RR_ARTB_OFF"], K["RR_ARTB_OFF"] + K["RR_ARTB_SIZE"]),
-       (X.TOPIC_WIN + X.TOPIC_ROOM, K["RRP_OFF"] + K["RRP_ROOM"], K["RR_MODELS_KB"] * 1024),
+       (X.TOPIC_WIN + X.TOPIC_ROOM, K["RRP_OFF"] + K["RRP_ROOM"], K["RR_MODELS_SIZE"]),
        "B4: the window to RRP_OFF, the PROPS' room, the art buffer to MODELS' end")
     abi = open(ABI_INC).read()
 
@@ -1301,9 +1387,17 @@ def main():
                                    os.path.join(tmp, "t.bin"), os.path.join(tmp, "t.asm")],
                                   capture_output=True).returncode == 0
     red = re.sub(r"^RRP_ROOM(\s+)equ \d+", lambda mm: "RRP_ROOM%sequ %d" % (
-        mm.group(1), K["RRP_ROOM"] + 1024), abi, count=1, flags=re.M)
+        mm.group(1), K["RRP_ROOM"] + 8), abi, count=1, flags=re.M)
     check(abi_ok(abi) and red != abi and not abi_ok(red), "B4's red arm: RRP_ROOM grown "
-          "by 1KB alone fails rrabi.inc's sum (MODELS must grow with it)")
+          "by less than a paragraph fails rrabi.inc (MODELS is paragraphs, 2.5)")
+    import rrbudget as RB2
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "rrabi.inc")
+        open(p, "w").write(re.sub(r"^RRP_ROOM(\s+)equ \d+", lambda mm: "RRP_ROOM%sequ %d"
+                                  % (mm.group(1), K["RRP_ROOM"] + 1024), abi, count=1,
+                                  flags=re.M))
+        check(RB2.equs(p)["RR_MODELS_SIZE"] > MODELS_BYTES[0], "B4's ratchet's red arm: "
+              "RRP_ROOM grown by 1KB grows MODELS past it")
     done("t_regulus_budget")
 
 

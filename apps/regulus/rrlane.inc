@@ -302,30 +302,16 @@ nv_larrive:
     mov [NV + NVB_P + 4], ax
     mov [NV + NVB_P0 + 4], ax
     mov [NV + NVB_PS + 4], ax
-    call nv_lobj                    ; THE LOCAL OBJECT: the gate (local_object)
-    xor ax, ax                      ; ...BEHIND: (0, 0, -ARRIVE_HU)
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
-    mov [FS_L + 6], al
-    mov word [FS_L + 7], NV_ARRIVE_HUN
+    mov ax, NV_ARRIVE_HUN
+    call nv_lobjz                ; THE LOCAL OBJECT: the gate (local_object)
+                                ; ...BEHIND: (0, 0, -ARRIVE_HU)
     mov word [FS_lrange], NV_LRANGE0
     mov bl, [SY + 6]                ; the nose on the sun: rebase(W, unit14(
     xor bh, bh                      ; the light's place - P))
     mov [NV + NVB_DEST], bl         ; (the drop-out's pin: the sun)
     call nv_poi
-    mov ax, [si]
-    sub ax, [NV + NVB_P]
-    mov [NP_U], ax
-    mov ax, [si + 2]
-    sub ax, [NV + NVB_P + 2]
-    mov [NP_U + 2], ax
-    mov al, [si + 4]
-    cbw
-    mov cl, NV_ZSH
-    shl ax, cl
-    sub ax, [NV + NVB_P + 4]
-    mov [NP_U + 4], ax
+    mov bx, NV + NVB_P
+    call nv_pdu
     mov si, NP_U
     call nv_unit
     jc .nr
@@ -790,23 +776,8 @@ nv_flane:
     shr ax, 1
     sub ax, 2
     mov [NP_W1], ax
-    call nv_pkflg               ; THE PACKET (nv_fjump's head)
-    mov es, [es:rr_ctx + RRC_SCENE]
-    mov [es:RRSC_FLAGS], ah
-    inc word [es:RRSC_SEQ]
-    mov word [es:RRSC_LIGHT], NV_LIGHT0
-    mov word [es:RRSC_LIGHT + 2], NV_LIGHT1
-    mov word [es:RRSC_LIGHT + 4], NV_LIGHT2
-    xor ax, ax
-    mov [es:RRSC_NOBJ], al
-    mov [es:RRSC_BD + RRSB_KIND], ax    ; (and NBLOB)
+    call nv_pkhead              ; THE PACKET (nv_fjump's head)
     mov byte [es:RRSC_NDUST], RG_LANE_NDUST
-    mov [es:RRSC_NLINE], al
-    mov [es:RRSC_YAW], ax
-    mov [es:RRSC_PITCH], ax
-    mov [es:RRSC_ROLL], ax
-    mov [es:RRSC_FLASH], ax
-    mov [es:RRSC_NMARK], al
     mov word [es:RRSC_MOVE], RG_LANE_MOVE
     mov [es:RRSNX + RRSNX_FLAGS], al    ; (no streak)
     mov [es:RRSNX + RRSNX_SUBX], ax

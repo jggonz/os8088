@@ -139,8 +139,9 @@ class Door(object):
     OSAPI_FILE_READ_AT (the file a bytearray; every call checked: whole
     sectors, a sector offset, at most 0FE00h, and - real mode - no buffer
     across a 64KB page where the page falls on a sector of the read). The
-    carve laid from paragraph `carve` (rr_srow, rr_slotkb), THE ADAPTER'S
-    BLOCK above it cut per machine as rr_bcut cuts it (rr_btab)."""
+    carve laid from paragraph `carve` as rr_segs cuts it (rr_spara: THE
+    CARVE, one row cut at paragraphs, REGULUS-SPEC 2.5), THE ADAPTER'S
+    BLOCK in it cut per machine as rr_bcut cuts it (rr_btab)."""
 
     def __init__(self, d, raw, spine, S, carve, pad=0, drop=0):
         from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -199,26 +200,14 @@ class Door(object):
             mu.mem_write((GG_MOD << 4) + S[n], b"\xC3")  # voices the host's)
         nslot, nseg = K["RR_NSLOT"], K["RR_NSEG"]
         self.nslot = nslot
-        kb = list(img[S["rr_slotkb"]:S["rr_slotkb"] + nslot])
-        srow = list(img[S["rr_srow"]:S["rr_srow"] + nslot + nseg])
+        spara = struct.unpack_from("<%dH" % (nslot + nseg), img, S["rr_spara"])
         self.segd = segd = [0] * (nslot + nseg)
-        p = carve
-        for row in sorted(set(srow) - {0xFF}):
-            first = srow.index(row)
-            for s2, r2 in enumerate(srow):
-                if r2 == row:
-                    segd[s2] = p
-            p += kb[first] * 64 if first < nslot else (
-                0x1000 if first - nslot == K["RRSEG_MODELS"] else 0x200)
-        self.ablk = p                   # THE ADAPTER'S BLOCK, as rrbudget
-        p += S["RR_BLK_KB"] * 64        # sized it (rrlayout.inc's RR_BLK_KB)
-        for i in range(nseg):
-            if segd[nslot + i] == 0 and i not in (K["RRSEG_TABLES"],
-                                                  K["RRSEG_COMPOSE"]):
-                segd[nslot + i] = p
-                p += 0x1000 if i == K["RRSEG_MODELS"] else 0x100
-        self.tsseg = p
-        p += 0x380                      # (the store: 14KB, 19.11.5)
+        for i, v in enumerate(spara):
+            if v != 0xFFFF:
+                segd[i] = carve + v
+        self.ablk = carve + S["RR_BLK_AT"]  # THE ADAPTER'S BLOCK (2.4)
+        self.tsseg = carve + S["RR_TOPICS_AT"]
+        p = carve + S["RR_CARVE_KB"] * 64
         assert p < 0xA000, "the harness's carve is past 640KB (%04X)" % p
         self.w(S["rr_tsseg"], struct.pack("<H", self.tsseg))
         self.w(S["rr_dpm"], b"\0")
@@ -353,13 +342,14 @@ class Door(object):
         vn, rn = dict(rrbudget.MACHINES)[label]
         row = [b for b in self.bt if b[0] == K[rn]][0]
         S, segd, ab, ns = self.S, self.segd, self.ablk, self.nslot
+        cv = ab - S["RR_BLK_AT"]        # (rr_btab: paragraphs into THE CARVE)
         segd[ns + K["RRSEG_TABLES"]] = ab
-        segd[ns + K["RRSEG_COMPOSE"]] = ab + row[3]
-        segd[K["RRS_V"]] = ab + row[1]
-        segd[K["RRS_W2"]] = ab + row[2]
+        segd[ns + K["RRSEG_COMPOSE"]] = cv + row[3]
+        segd[K["RRS_V"]] = cv + row[1]
+        segd[K["RRS_W2"]] = cv + row[2]
         for i, v in enumerate(segd):
             self.w(S["rr_segd"] + 2 * i, struct.pack("<H", v))
-        self.ckds = ab + row[4]
+        self.ckds = cv + row[4]
         self.w(S["rr_ckds"], struct.pack("<H", self.ckds))
         self.w(S["rr_bcapv"], struct.pack("<3H", *row[5:8]))
         alt = bytearray(self.r(S["rr_alt"], self.nslot))
@@ -588,8 +578,7 @@ def main():
         return min(r[5] for r in bt if vof.get(r[0], K["RRM_VID"]) == mid)
     import rrgroup
     S = mapped(spine, gen)
-    lay = rrgroup.slot_kb(os.path.join(gen, "rrlayout.inc"))
-    blk = sum(lay[s] for s in BLOCK) * 1024
+    blk = S["RR_MBLK"] * 16             # (THE MODULE BLOCK, 2.5)
     top = blk - ((S["RREV_ALEN"] + 511 + 511) & ~511)
     for mid, slot, row, cls in deltas:
         name = bins.get(mid, ("0x%02X" % mid,))[0]

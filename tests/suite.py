@@ -4191,6 +4191,12 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
+    Row("regulus-ports", "soak", py("tests/unit/t_regulus_ports.py"), 2.0,
+        "REGULUS-SPEC 15.9.8: SHL's sh_tport run on unicorn with the pilot "
+        "store laid in TABLES - every portrait tile (the title's VANCE, NEW "
+        "RUN's faces, the Hercules' silhouette) on VGA/EGA, CGA and "
+        "Hercules equals the tile the image used to carry. Red: the mode "
+        "0Dh nibble shift one bit short differs"),
     Row("regulus-result-scene", "soak", py("tests/unit/t_regulus_rscene.py"), 6.0,
         "REGULUS-SPEC 18.22.2 (RR_ABI 133): RESULT's VIEW - SHL's sh_rscene as "
         "ASSEMBLED (build/rrshl.bin, under unicorn's 8086) writes the SCENE packet "

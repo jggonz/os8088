@@ -103,13 +103,26 @@ RGK_COMET   equ 9
 ; everything but DS, ES, BP
 ; RG_SNDPOLL - RR_SNDPOLL from the generators' loops (here and rrgalg.inc), whose DS is STATE: the
 ; module's own DS (ES here) for the macro's while. Keeps every register
+; (rg_poll: once, called - size pass)
 %macro RG_SNDPOLL 0
+    call rg_poll
+%endmacro
+rg_poll:
     push ds
     push es
     pop ds
-    RR_SNDPOLL
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    cmp word [es:RR_SDUE_OFF], 0
+    pop es
+    je .no
+    push ax
+    mov ah, RRSV_SNDPOLL
+    call nv_svc
+    pop ax
+.no:
     pop ds
-%endmacro
+    ret
 ; rg_genr - the same, THE REGULUS SYSTEM standalone (SETUP's REGULUS,
 ; REGULUS-SPEC 18.26.5: rrgal.regulus_context)
 rg_genr:
@@ -182,9 +195,8 @@ rg_genc:
 ; rg_draw - AX = the draw (0..255), the stream advanced. Clobbers DX
 rg_draw:
     call rg_yield               ; (a lane's slice may end here: 18.20)
-    mov ax, 25173
-    mul word [RG_SEED]
-    add ax, 13849
+    mov ax, [RG_SEED]              ; (25173 x + 13849: sf_lcg's)
+    call sf_lcg
     mov [RG_SEED], ax
     mov al, ah
     xor ah, ah
@@ -222,6 +234,13 @@ rg_ang:
 
 ; rg_polar - AX = a radius, BX = an angle (1/1024 turn, any) -> RG_X, RG_Y =
 ; ((r C) >> 14, (r S) >> 14), floor. Clobbers AX BX CX DX
+; rg_apol - AX = a radius: rg_polar at an angle drawn (rg_ang). Once, for
+; its four callers (size pass)
+rg_apol:
+    push ax
+    call rg_ang
+    mov bx, ax
+    pop ax
 rg_polar:
     mov [RG_R], ax
     and bx, 1023
@@ -723,11 +742,7 @@ rg_attempt:
     pop dx
     add ax, dx
     add ax, 40
-    push ax
-    call rg_ang
-    mov bx, ax
-    pop ax
-    call rg_polar
+    call rg_apol
     mov bx, [RG_I]
     mov bl, [RG_RIX + bx]
     call nv_poi
@@ -813,11 +828,7 @@ rg_attempt:
     mov ax, [es:rg_bands + bx]
     add ax, [es:rg_bands + bx + 2]
     shr ax, 1
-    push ax
-    call rg_ang
-    mov bx, ax
-    pop ax
-    call rg_polar
+    call rg_apol
     call rg_next                ; BL = its index
     mov si, rg_wbelt
     mov cl, RG_NWBELT
@@ -846,11 +857,7 @@ rg_attempt:
     add ax, RG_NEB_LO
     mov cl, 6
     shl ax, cl
-    push ax
-    call rg_ang
-    mov bx, ax
-    pop ax
-    call rg_polar
+    call rg_apol
     call rg_next
     mov si, rg_wneb
     mov cl, RG_NWNEB
@@ -1480,11 +1487,7 @@ rg_lone:
     mov ax, [es:rg_bands + bx + 2]
     add ax, [es:rg_bands + bx + 4]
     shr ax, 1
-    push ax
-    call rg_ang
-    mov bx, ax
-    pop ax
-    call rg_polar
+    call rg_apol
     call rg_next
     pop ax
     push ax

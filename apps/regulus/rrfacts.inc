@@ -32,8 +32,7 @@ fa_stamp:
 .p:
     cmp bl, [SY + 3]
     jae .w
-    call nv_poi                 ; SI -> POI BX
-    mov al, [si + 5]
+    call nv_poik             ; SI -> POI BX
     cmp al, NVK_NEBULA          ; (22.3) a SITE is no fact of the system's:
     jbe .b                      ; a local POI with a site kind in byte 9
     test byte [si + 9], 15
@@ -305,9 +304,7 @@ in_resolve:
 ; fa_lcg - AX = an LCG state: its next (25173 x + 13849). Keeps all else
 fa_lcg:
     push dx
-    mov dx, 25173
-    mul dx
-    add ax, 13849
+    call sf_lcg
     pop dx
     ret
 

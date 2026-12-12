@@ -815,7 +815,7 @@ def is_ship(i):
     """A prop id that is a ship hull (models/ships/)."""
     return SHIP_FIRST <= i < SHIP_END
 PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
-PROP_GUEST = 1024       # R3D's guest slot (RRP_GUEST): a blob's bytes at most
+PROP_GUEST = 720        # R3D's guest slot (RRP_GUEST): a blob's bytes at most (1024 until the size pass)
 PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
 PROP_ROW = 8            # dw offset, dw length, db class, db radius, dw bump
 PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps",
@@ -930,6 +930,39 @@ def prop_bump(radius):
     return int(300 * radius / 17 / 10 + 0.5) * 10
 
 
+def pack_blob(b):
+    """A prop's blob as the PROPS part keeps it (REGULUS-SPEC 11.6.5, the size
+    pass): os88lz's LZB stream of model_bytes, which R3D's r3_gload unpacks
+    into its guest slot through the spine's rr_unlzb (RRSV_UNLZB)"""
+    import os88lz
+    z = os88lz.compress(b, os88lz.LZB)
+    assert os88lz.decompress(z, os88lz.LZB, len(b)) == b
+    return z
+
+
+def unpack_blob(z):
+    """pack_blob's inverse: the model's bytes, read the way rr_unlzb reads
+    (os88lz's reference decoder, no length but the stream's own)"""
+    import os88lz as L
+    r = L._BitIn(z)
+    r.p, end = L._tail_bounds(z)
+    out = bytearray()
+    while r.p < end:
+        if r.bit() == 0:
+            out.append(r.byte())
+        else:
+            ml = r.gamma()
+            off = ((r.gamma() - 2) << 8) | r.byte()
+            if off == 0 or off > len(out) or len(out) + ml > PROP_GUEST:
+                raise ModelError("a PROPS blob's stream is bad (offset %d, length %d)"
+                                 % (off, ml))
+            for k in range(ml):
+                out.append(out[len(out) - off])
+    if r.p > end:
+        raise ModelError("a PROPS blob's stream runs past its tail")
+    return bytes(out + z[end:])
+
+
 def props_part(prop_dir=PROP_DIR, bumps=None):
     """The PROPS part's bytes (REGULUS-SPEC 11.6), and the per-id summary.
     bumps: id -> the simulation's bump word (rrsim.MODEL_BUMP: the sim owns
@@ -957,6 +990,8 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
         bump = bumps[i]
         if i in PROP_EMPTY:
             b = b""                     # (P1: R3D's own - the row, no blob)
+        else:
+            b = pack_blob(b)            # (11.6.5: kept PACKED, unpacked at a load)
         rows.append(struct.pack("<HHBBH", off, len(b), c, m["radius"], bump))
         blobs.append(b)
         info.append((i, PROP_IDS[i], PROP_CLASSES[c], m["radius"], bump, len(b), off))
@@ -1156,8 +1191,8 @@ auto hull
         for k, (i, name, c, rad, bump, ln, off) in enumerate(info):
             o, l2, c2, r2, b2 = struct.unpack_from("<HHBBH", part, PROP_HDR + PROP_ROW * k)
             assert (o, l2, PROP_CLASSES[c2], r2) == (off, ln, c, rad), name
-            assert part[o:o + l2] == (b"" if i in PROP_EMPTY else
-                                      model_bytes(compile_file(prop_path(name))))
+            assert (b"" if i in PROP_EMPTY else unpack_blob(part[o:o + l2])) == \
+                (b"" if i in PROP_EMPTY else model_bytes(compile_file(prop_path(name))))
         import shutil
         import tempfile
         with tempfile.TemporaryDirectory() as td:       # red arm: an extra file

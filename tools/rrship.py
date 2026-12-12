@@ -6065,6 +6065,13 @@ def arms_bytes():
     return bytes(rec), bytes(wr), bytes(ur), bytes(cf)
 
 
+def _kdrop_nib(e, t):
+    """rl_kdrop's byte: row e's tier t, mount 0's weapon low, mount 1's high"""
+    f = enemy_fit(e, t)
+    assert 0 <= f[0][0] < 16 and 0 <= f[1][0] < 16
+    return f[0][0] | f[1][0] << 4
+
+
 def emit_load(outdir):
     """rrloadt.inc (RR_ABI 73, never committed): THE PODS' tables for SCR
     (apps/regulus/rrpod.inc, REGULUS-SPEC 19.10): an item's mass, stack and
@@ -6087,8 +6094,10 @@ def emit_load(outdir):
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
          'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's
                                        for m in range(max(_MODEL_ROW) + 1)),   # row)
-         'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
-                                       for t in range(8) for n in range(2)),
+         # (size pass) a row's tier its two mounts' weapons as nibbles: mount
+         # 0 low, mount 1 high (rrpod.inc's nv_kcargo) - 8 bytes a row, not 16
+         'rl_kdrop: db %s' % ', '.join(str(_kdrop_nib(e, t)) for e in range(len(S.SHIP_NAMES))
+                                       for t in range(8)),
          # (19.10.3.1) a row's utility: db the tier it is fitted from (0FFh
          # none), db its item - a kill's third candidate
          'rl_kutil: db %s' % ', '.join(
@@ -6159,12 +6168,17 @@ def emit_dtab(outdir):
           'RD_TAREA equ %d' % UTILITIES[U_SQUIRE]['terms']['area']]
     ut = bytes(UTILITIES[u]['tick'] if u else 0 for u in range(U_N))
     cu = bytes(b for c in CLASSES for b in c['util'])
+    # (size pass) RD_REPONLY - SHL's rd_reprieve - reads rd_cutil alone: the
+    # rest fenced off
+    L.append('rd_cutil: db %s' % ', '.join(str(x) for x in cu))
+    L.append('%ifndef RD_REPONLY')
     for lab, b in (('rd_cls', cl), ('rd_part', pt), ('rd_imass', im), ('rd_wmass', wm), ('rd_pmass', pm),
-                   ('rd_utick', ut), ('rd_cutil', cu)):
+                   ('rd_utick', ut)):
         L.append('%s: db %s' % (lab, ', '.join(str(x) for x in b)))
     L.append('%ifndef RD_UPFIT')
     L.append('%define RD_UPFIT rd_upfit')
     L.append('rd_upfit: dw %s' % ', '.join(str(struct.unpack_from('<H', uf, 2 * i)[0]) for i in range(W_N)))
+    L.append('%endif')
     L.append('%endif')
     txt = '\n'.join(L) + '\n'
     out = os.path.join(outdir, 'rrdtab.inc')

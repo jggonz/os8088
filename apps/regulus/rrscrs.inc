@@ -44,9 +44,7 @@ nv_g_site:  db 0,-2, -1,-1, 1,-1, -2,0, 2,0, -1,1, 1,1, 0,2, 80h
 nv_msit1:
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_mcho]
-    xor bh, bh
-    mov cl, 4
-    shl bx, cl
+    call nv_bx16
     cmp byte [es:SYP + bx + 5], NVK_NEBULA
     jbe .no
     mov al, [es:SYP + bx + 9]
@@ -109,20 +107,7 @@ nv_msit2:
     jmp nv_mscan.ln
 
 ; nv_sitw - AL = n, SI -> a list of NUL-ended words: SI -> the n'th
-nv_sitw:
-    or al, al
-    jz .x
-.l:
-    cmp byte [si], 0
-    je .n
-    inc si
-    jmp short .l
-.n:
-    inc si
-    dec al
-    jnz .l
-.x:
-    ret
+nv_sitw     equ nv_gnth         ; (rrgmap.inc's, the same walk: size pass)
 
 nv_s_site:  db 'SITE: ', 0
 nv_s_thr:   db 'THREAT: ', 0

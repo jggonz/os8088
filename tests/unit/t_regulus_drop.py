@@ -281,7 +281,7 @@ def main():
     finally:
         R.UTIL_DROP = True
     kd = label("rl_kdrop")
-    for k in range(len(S.SHIP_NAMES) * 16):         # RED ARM: the table zeroed
+    for k in range(len(S.SHIP_NAMES) * 8):          # RED ARM: the table zeroed (nibbles)
         img[kd + k] = 0
     if not sweep(bytes(img), at):
         FAILS.append("red arm: with rl_kdrop zeroed the guest still equals the reference")
