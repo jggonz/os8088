@@ -2730,8 +2730,10 @@ st_ent:
     cmp al, M_MISSIONS
     jne .live
     mov si, st_s_nomsn          ; (24.9) MISSIONS: live in a run, at a
-    cmp byte [st_tnk], 0        ; station (not the tanker)
-    jne .why
+    cmp byte [st_tnk], 0        ; station (not the tanker) - never at a
+    jne .why                    ; settlement's SURFACE MARKET (24.9.3,
+    cmp byte [st_surf], 0       ; the owner 2026-12-12: "planets shouldn't
+    jne .why                    ; have news or missions")
     push es
     call st_erun
     pop es

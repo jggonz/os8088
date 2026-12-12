@@ -183,11 +183,13 @@ def card(rows):
     return {r: "".join(c).rstrip() for r, c in enumerate(rows)}
 
 
-def board_is(m, p, lst, tag, rows, form, brows):
-    """the BOARD node on the card equal to rrtalk.page, {B1}-{B3} Run.board's"""
+def board_is(m, p, lst, tag, rows, form, brows, bdest=()):
+    """the BOARD node on the card equal to rrtalk.page, {B1}-{B3} Run.board's
+    and (24.9.2) {D1}-{D3} where each goes, before it is taken"""
     name = RA.stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
     ctx = TK.ctx_new(name=name, svc_not=RA.stn(m, p, lst, "st_tsvn")[0])
     ctx["board_rows"] = brows
+    ctx["board_dest"] = bdest
     nd = TK.topic_nodes("HAILS")[TK.START("BOARD")]
     want, side, _l, _c = TK.page(nd, form, ctx)
     if side is not None:
@@ -232,7 +234,7 @@ def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
         got.append(dict(hdr=b[0], pay=pay, v1=v1, tnode=b[5], back=bool(b[6]), ord=b[7]))
     wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in board]
     check(got == wk, "%s: the board's offers: guest %r, rrmsn %r" % (tag, got, wk))
-    board_is(m, p, lst, tag, rows, form, c["board_rows"])
+    board_is(m, p, lst, tag, rows, form, c["board_rows"], c["board_dest"])
     shot(m, tag, shotn + "-board")
     return board, c, echk0
 

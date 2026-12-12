@@ -555,8 +555,9 @@ ms_inlog:
 ; mission's systems are a path, so a draw is never one it has been in -
 ; the origin and the giver's are the two it can have), never REGULUS
 ; (depth 0) and never past MS_MOVEMAX lanes (24.4.1.2: 0FFh, no way, is
-; past it too), AH = 1 BACKWARD (deeper than the origin: 24.4.1). Keeps
-; all but AX
+; past it too), AH = 1 BACKWARD (deeper than the origin: 24.4.1) - and
+; never more than MS_BACKMAX deeper (24.4.1.3: one lane back). Keeps all
+; but AX
 ms_cand:
     cmp bl, [ms_giv]
     je .no
@@ -585,10 +586,12 @@ ms_cand:
     jz .no
     push bx
     mov bl, [ms_org]
-    cmp al, [ms_dep + bx]
+    sub al, [ms_dep + bx]       ; (the depths' difference)
     pop bx
     mov ah, 0
     jbe .w
+    cmp al, MS_BACKMAX          ; (2026-12-12) BACKWARD at most MS_BACKMAX
+    ja .no                      ; lanes deeper than the origin (24.4.1.3)
     inc ah
 .w:
     stc
@@ -821,7 +824,12 @@ ms_put:
     mov ch, al
     test byte [ms_stp + MS_FLAGS], MF_SITE
     jz .d                       ; (2026-12-11: MF_ANY, and a SITE with no
-    call ms_snew                ; record free, are an ORDINAL like any other
+    cmp ah, [es:RRST_RUN + RRRN_NODE]   ; record free - or (2026-12-12, THE
+    jne .s                      ; AUDIT TRAIL) on HERE's node with HERE's
+    cmp byte [es:RRST_SYS + 3], MS_POIMAX   ; record full, no room for its
+    jae .d                      ; POI - are an ORDINAL like any other
+.s:
+    call ms_snew
     mov ah, [es:bx + ML_TNODE]  ; step, resolved by NAV to a real place, 24.4.4)
     jc .d
     mov [es:bx + ML_TPOI], al
@@ -891,12 +899,14 @@ ms_res:
     push si
     push di
     push bp
+    call ms_tkn                 ; (24.4.4.1) the targets the OTHER entries hold
     mov bl, ah
     xor bh, bh
     shl bx, 1
     mov di, [es:RRST_RUN + RRRN_VMAP + bx]
-    mov dh, 3                   ; THE TIERS: DH bit 0 unvisited, bit 1 of the
-.t:                             ; step's classes - 3, 2, 1, 0
+    mov dh, 7                   ; THE TIERS: DH bit 0 unvisited, bit 1 of the
+.t:                             ; step's classes, bit 2 (24.4.4.1) no target
+    ;                             taken - 7..4, then 3..0
     mov ch, 0FFh
     call .c                     ; DL the count
     or dl, dl
@@ -954,6 +964,14 @@ ms_res:
     test al, 1
     jz .n
 .y:
+    test dh, 4                  ; (24.4.4.1) no other entry's target
+    jz .y1
+    mov ax, 1
+    mov cl, bl
+    shl ax, cl
+    test [ms_tkm], ax
+    jnz .n
+.y1:
     cmp dl, ch
     je .f                       ; (CF=0)
     inc dl
@@ -966,6 +984,44 @@ ms_res:
 .f:
     pop bp
     pop cx
+    ret
+
+; ms_tkn - (24.4.4.1, 2026-12-12: "two in-system missions ... both
+; targeting the same POI") AH = a node, BX = the entry being placed (0: none)
+; -> [ms_tkm] a bit a POI 0-15 another live entry holds as its RESOLVED
+; step's place on that node (not a SITE's record, a DOCK's 0FFh none:
+; rrmsn.taken). Clobbers AL DX
+ms_tkn:
+    push bx
+    push cx
+    push si
+    mov si, bx
+    xor dx, dx
+    xor al, al
+.l:
+    call ms_ent
+    cmp bx, si
+    je .n
+    cmp byte [es:bx + ML_SET], 0
+    je .n
+    cmp ah, [es:bx + ML_TNODE]
+    jne .n
+    mov cl, [es:bx + ML_STATE]
+    and cl, MLS_RES | MLS_SITE
+    cmp cl, MLS_RES
+    jne .n
+    mov cl, [es:bx + ML_TPOI]
+    mov bx, 1
+    shl bx, cl
+    or dx, bx
+.n:
+    inc ax
+    cmp al, ML_N
+    jb .l
+    mov [ms_tkm], dx
+    pop si
+    pop cx
+    pop bx
     ret
 
 ; ms_sanc - (24.9, 24.11; the owner, 2026-12-12) DX = a MISSION SITE's
@@ -1181,6 +1237,7 @@ in_dist:    times 32 db 0
 %endif
 %ifdef MS_PLACE
 ms_dep:     times 32 db 0       ; the nodes' depths (lanes to REGULUS)
+ms_tkm:     dw 0                ; (24.4.4.1) the targets taken (ms_tkn)
 ms_soff:    dw 0                ; the header's set (its offset in THE RUN'S RAM)
 ms_opay:    dw 0                ; THE OFFER: the pay, V1 scaled,
 ms_ov1:     dw 0

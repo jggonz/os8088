@@ -363,7 +363,7 @@ binding question).
       28.17): MADE HERE / MADE NEARBY (a station beside a settlement) /
       TRADED (a lane away included) / WANTED / NEEDED (no backward
       neighbour makes it: bid 150 falling to 105); `run_mnear`; RR_ABI
-      176, REGULUS.SAV v18; `tradecheck`'s haul table and holding trader.
+      179, REGULUS.SAV v18; `tradecheck`'s haul table and holding trader.
 - [ ] The final rebalance across A, B and C: the knobs edited, the three
       host checks green, the numbers reported to the owner.
 - **Contraband (28.11), the words and the content:**
@@ -412,6 +412,13 @@ here so they are not lost. None of them is built.
   make it happen."
 - **Trade**: the tools are built (C0, C1); the margins, stocks, caps and
   fuel price are set here, against a playthrough.
+- **Backward missions must pay for the trip back** (REGULUS-SPEC 24.4.1.3):
+  a backward step goes at most ONE lane deeper (built), but that lane is
+  flown twice - back and forward again - in jump fuel, often to a system
+  the player has already mined out. `BACK_MULT` (2 today) is set here so
+  that a backward mission's extra pay exceeds the extra jump fuel at the
+  run's fuel price by a CLEAR margin, at every tier; "enticing", not
+  break-even.
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.

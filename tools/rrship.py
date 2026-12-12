@@ -1323,11 +1323,12 @@ def util_terms(cls, utils=None):
 
 # PANNIER's TWO CELLS by class (REGULUS-SPEC 19.4.1; rrshipart.PANNIER, which
 # picks and proves them inside each hull's outline at the class's own picture,
-# the WREN's at its one exception, and the selfcheck holds these equal to it):
-# 0 where the hull has no room - the PILGRIM and ATLAS, which refuse a
-# PANNIER (util_ok). Plan 8.3's
+# the WREN's and the PILGRIM's at their exceptions - the PILGRIM's two OUTSIDE
+# its hull, the owner's "a display, not a physics model", 2026-12-12 - and the
+# selfcheck holds these equal to it): 0 where the hull has no room - the
+# ATLAS, which refuses a PANNIER (util_ok). Plan 8.3's
 # MAGPIE +4 is not taken: the item says TWO MORE CELLS, and two it is.
-PANNIER_PMASK = [0x00000808, 0x00000204, 0x00000404, 0x00000808, 0, 0, 0x00000404, 0x00001010]
+PANNIER_PMASK = [0x00000808, 0x00000204, 0x00000404, 0x00000808, 0x00200020, 0, 0x00000404, 0x00001010]
 
 
 def hold_mask(cls, utils=(0, 0)):
@@ -1906,14 +1907,14 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 18                     # 18: RR_ABI 176 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 18                     # 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
 TX_TRACK, TX_JAMSH = 1, 2         # (RR_ABI 149, REGULUS-SPEC 20.16) RRRN_TALKX's
                                   # flags: the tracker, the jammed slots' shift
-RUN_SAVED = 862                 # the RUN block's saved part (830 before RR_ABI 176, 734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 862                 # the RUN block's saved part (830 before RR_ABI 179, 734 before RR_ABI 167, 730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -4703,8 +4704,9 @@ def stn_entry(v, st, k, cell=None, qty=None):
             return False, 'NO OUTFITTER HERE', None
         return True, 'ENTER: FIT AND UPGRADE', None
     if k == M_MISSIONS:                 # (REGULUS-SPEC 24.9, RR_ABI 142) live in a
-        if not v.get('run') or st.get('tanker'):    # run, at a station: the BOARD
-            return False, 'NO MISSIONS YET', None
+        if not v.get('run') or st.get('tanker') or st.get('surface'):   # run, at a
+            return False, 'NO MISSIONS YET', None   # station: the BOARD - never at a
+            #                                         SURFACE MARKET (24.9.3)
         return True, 'THE WORK POSTED HERE', None
     return True, 'ENTER: LEAVE THE DOCK', None
 
@@ -5499,21 +5501,44 @@ def item_icon(it, arm=None):
     return g if g < rricons.ICON_N else rricons.ICON_UNKNOWN
 
 
-def wstats(wid, ups=(0, 0)):
+def wflown(wid, ups=(0, 0), cls=None):
+    """A weapon's engine record AS FLOWN (the owner, 2026-12-12: "its stats
+    don't reflect the applied upgrades... we apply them in combat anyway"):
+    weapon_rec's - the weapon's own two upgrades, which BELONG to the
+    weapon (12.7.5) - and, on hull `cls`, the class's damage bonus as
+    derive_fields applies it (dmg + (dmg x bonus >> 8), at most 255): the
+    mount's record in derive_ship's block, field for field, for every
+    number the panel says. `cls` None: the weapon alone (a unit for sale,
+    a hold cell's popup)."""
+    w = weapon_rec(wid, ups)
+    if cls is not None:
+        b = CLASSES[cls]['dmg_bonus']
+        w['dmg'] = min(255, w['dmg'] + ((w['dmg'] * b) >> 8))
+    return w
+
+
+def wstats(wid, ups=(0, 0), cls=None):
     """A weapon's numbers as the panel says them: (damage, rate in tenths a
     second, range in tenths of a km, speed m/s (0 instant), energy a shot)
-    - the engine record with its upgrades (weapon_rec), a tick 1/36.41 s,
-    a range unit 128 hu, a hu half a metre."""
-    w = weapon_rec(wid, ups)
+    - the engine record with its upgrades (wflown: on hull `cls`, as
+    flown), a tick 1/36.41 s, a range unit 128 hu, a hu half a metre."""
+    w = wflown(wid, ups, cls)
     return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
 
 
-def wdps(wid, ups=(0, 0)):
+def wdps(wid, ups=(0, 0), cls=None):
     """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
     room"): damage x 364 / cool - a hit's damage at the rate - at most
-    65535 (the guest's word)."""
-    w = weapon_rec(wid, ups)
+    65535 (the guest's word); on hull `cls` as flown (wflown)."""
+    w = wflown(wid, ups, cls)
     return min(65535, w['dmg'] * 364 // w['cool'])
+
+
+# (2026-12-12) the panel's contexts that say a weapon AS FLOWN on the ship's
+# hull: what a slot holds, and OUTFIT's FIT row (the cell's weapon as it
+# would fly on this hull, beside what the slot flies now). A unit for sale
+# and a hold cell's popup say the weapon alone.
+PANEL_FLOWN = ('fitted', 'hold')
 
 
 def _tenths(v):
@@ -5556,7 +5581,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
     if x['flags'] & ITF_WEAPON:
         wid = x['part']
         r = WEAPONS[wid]
-        d, rt, rg, sp, en = wstats(wid, ups)
+        hc = v['cls'] if ctx in PANEL_FLOWN else None
+        d, rt, rg, sp, en = wstats(wid, ups, hc)
         L.append(_pl(pad + r['name'], WT_NAMES[r['form']] + ' ' + SZ_NAMES[r['size']], w))
         L.append(_pl(pad + ('SPEED %dM/S' % sp if sp else 'INSTANT HIT'), 'MASS %dT' % x['mass'], w))
         L.append(_pl('DAMAGE %d' % d, 'RATE %s/S' % _tenths(rt), w))
@@ -5577,7 +5603,7 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
         fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
         L.append(_pl(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''),
-                     'DPS %s' % _tenths(wdps(wid, ups)), w))
+                     'DPS %s' % _tenths(wdps(wid, ups, hc)), w))
         if ctx == 'fitted':
             t = _ups_tag(ups)
             last = ('UPGRADES ' + t) if t else 'NO UPGRADES'
@@ -5612,7 +5638,7 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         else:
             nx = ITEMS[now[0]]
             if nx['flags'] & ITF_WEAPON:
-                d, rt, _, _, _ = wstats(nx['part'], now[1])
+                d, rt, _, _, _ = wstats(nx['part'], now[1], v['cls'])
                 rgt = 'DMG %d %s/S' % (d, _tenths(rt))
             elif nx['flags'] & ITF_PART:    # (2026-12-11) a part fitted: its name alone
                 rgt = ''
@@ -7158,7 +7184,7 @@ def surface_rec(t, i):
     p = t['sy']['pois'][i]
     kind = SURF_KINDS[min(1, planet_class(p))]
     return dict(name=p['name'], poi=i, svc=SVC_REPAIR | SVC_REARM | SVC_REFUEL | SVC_JFUEL | SVC_OUTFIT,
-                faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind])
+                faction=t['nd']['faction'], kind=kind, words=SURF_WORDS[kind], surface=True)
 
 
 def surface_market(t, i, red=()):
@@ -8399,7 +8425,7 @@ def selfcheck():
         check(util_ok(k, c['uslots'] - 1, U_PANNIER) == bool(pm), '%s: PANNIER fits where it has no room' % c['name'])
         check(hold_mask(k, (U_PANNIER, 0)) == c['mask'] | pm and hold_mask(k, (0, 0)) == c['mask'],
               '%s: hold_mask' % c['name'])
-    check([CLASS_NAMES[k] for k in range(CLASS_N) if not PANNIER_PMASK[k]] == ['PILGRIM', 'ATLAS'],
+    check([CLASS_NAMES[k] for k in range(CLASS_N) if not PANNIER_PMASK[k]] == ['ATLAS'],
           'the classes that refuse a PANNIER moved')
     check(util_terms(KITE, [U_PANNIER, 0])['cells'] == 2 and util_terms(MAGPIE, [U_PANNIER, 0])['cells'] == 2,
           'PANNIER is TWO more cells')
@@ -8671,7 +8697,7 @@ def selfcheck():
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
     check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 862 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 862 (RR_ABI 176)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 862 (RR_ABI 179)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves

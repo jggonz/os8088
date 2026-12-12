@@ -1457,8 +1457,15 @@ ne_msp:
 ; unvisited, any (2026-12-11: a step never strands; rrmsn.resolve) - that
 ; POI and RESOLVED. Clobbers AX BX CX DX
 ne_mres:
-    mov dh, 3                       ; THE TIERS (2026-12-11): DH bit 0 unvisited,
-.t:                                 ; bit 1 of the step's classes - 3, 2, 1, 0
+    push bp
+    call ne_tkn                     ; (24.4.4.1) BP the targets others hold
+    call .m
+    pop bp
+    ret
+.m:
+    mov dh, 7                       ; THE TIERS (2026-12-11): DH bit 0 unvisited,
+.t:                                 ; bit 1 of the step's classes, bit 2 no
+    ;                                 target taken (24.4.4.1) - 7..4, 3..0
     push si
     mov ah, 0FFh
     call .c                         ; DL the count
@@ -1491,6 +1498,14 @@ ne_mres:
     push ax
     push bx
     push si
+    test dh, 4                      ; (24.4.4.1) another entry's target: not
+    jz .c4                          ; a candidate in tiers 7..4
+    mov cl, bl
+    mov ax, 1
+    shl ax, cl
+    test bp, ax
+    jnz .cv
+.c4:
     test dh, 1
     jz .cc
     call ne_vbit                    ; (visited: not a candidate)
@@ -1525,6 +1540,38 @@ ne_mres:
 .cx:
     stc
 .cf:
+    ret
+
+; ne_tkn - (24.4.4.1, 2026-12-12) DS:DI an entry -> BP a bit a POI 0-15
+; another live entry holds as its RESOLVED step's place on DI's node (not a
+; SITE's record; a DOCK's 0FFh none: rrmsn.taken, STN's ms_tkn). Clobbers AX
+; BX CX
+ne_tkn:
+    xor bp, bp
+    mov bx, RN + RRRN_MLOG
+    mov ah, [di + ML_TNODE]
+.l:
+    cmp bx, di
+    je .n
+    cmp byte [bx + ML_SET], 0
+    je .n
+    cmp [bx + ML_TNODE], ah
+    jne .n
+    mov al, [bx + ML_STATE]
+    and al, MLS_RES | MLS_SITE
+    cmp al, MLS_RES
+    jne .n
+    mov cl, [bx + ML_TPOI]
+    mov al, 1
+    push ax
+    xor ah, ah
+    shl ax, cl
+    or bp, ax
+    pop ax
+.n:
+    add bx, ML_SIZE
+    cmp bx, RN + RRRN_MLOG + ML_N * ML_SIZE
+    jb .l
     ret
 
 ; ne_msfac - AH = a step's sfac 0FEh (the GIVER's faction) or 0FFh (the

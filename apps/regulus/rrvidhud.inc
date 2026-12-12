@@ -78,6 +78,13 @@ VIV_SIZE    equ VIV_DV + 4          ; dw 1)
 %ifdef VID_P16
  %define VID_SFONT
 %endif
+%ifdef VID_P16                     ; (15.5.1) an ALARM note's combo
+RP_CFAIL    equ RP_CFP
+%elifdef VIDB_HERC
+RP_CFAIL    equ RP_CFH
+%else
+RP_CFAIL    equ RP_CFC
+%endif
 %if RPC_TEXT + RP_TEXTMAX > RP_CACHE
  %error "rrvidhud: a field's characters outgrow its cache"
 %endif
@@ -1469,11 +1476,41 @@ vid_ktext:
     push si
     call vid_format
     pop si
+    pop bx
     mov al, [si + RPI_AUX]
-    call vid_combo
+    cmp byte [si + RPI_SRC], TS_MSG ; (15.5.1, 2026-12-12) THE MESSAGE SLOT:
+    jne .cb                         ; an ALARM note (RRSI_NALARM - SHL's save
+    xor ah, ah                      ; failures) in the alarm combo, RED
+    cmp byte [vid_msg], 0FFh        ; (reversed on Hercules); a change of
+    jne .ma                         ; combo redraws every cell (the cache
+    mov ah, [vid_iv + RRSI_NOTE]    ; 0FFh), not only those whose letter
+    and ah, 0C0h                    ; moved. (SHL's serial 41h..7Fh:
+    cmp ah, RRSI_NALARM             ; RRSI_NALARM)
+    je .ma
+    xor ah, ah
+.ma:
+    cmp ah, [vid_malm]
+    je .mb
+    mov [vid_malm], ah
+    push ax
+    push es
+    push ds
+    pop es
+    lea di, [bx + RPC_TEXT]
+    mov cx, [si + RPI_LEN]
+    mov al, 0FFh
+    cld
+    rep stosb
+    pop es
+    pop ax
+.mb:
+    or ah, ah
+    jz .cb
+    mov al, RP_CFAIL
+.cb:
+    call vid_combo                  ; (keeps BX)
     mov ax, [si + RPI_LEN]
     mov [vid_tn], ax
-    pop bx
     mov di, [si + RPI_X]
     mov cl, [vid_pps]
     shr di, cl

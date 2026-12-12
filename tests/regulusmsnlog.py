@@ -36,14 +36,20 @@ tools/rrmsn.py's entry_rows and standing_rows (Concept A, 24.13.1-2):
      map: slot 0 reads `> DELIVER TO <POI>`, slot 2 `> HUNT AT <POI>` with
      `HERE` (the POIs' names off STATE's own name table); Enter: the
      SYSTEM map, not the galaxy map, its choice on that POI (nv_mwant ->
-     nv_mcho); L, Esc: the system map again.
+     nv_mcho); L, Esc: the system map again;
+  7. (24.13.2, 2026-12-12) a FULL log, the player's six and the END
+     MISSION's slot 6: L - `MISSIONS 6/6`, the six entries at rows 2..19,
+     the END MISSION's `> VERB` row alone at row 1, row 20 blank, and the
+     STANDING strip over the keys on a 25-row screen too; Up from the
+     first entry: row 1 inverse.
 
 BREAK IT ON PURPOSE (2026-12-11's parts; a rebuilt SCR, no switch): nv_mtgt's
 `call nv_ltgt` made `stc`-less (no diamond) fails 5's ring; nv_klog's
 `cmp al, [es:RRST_RUN + RRRN_NODE]` against any other byte sends Enter to
 the galaxy map and fails 6; nv_lent's hint dropped fails 1's row; (Concept A) the strip's HOT test
 (`cmp ah, MS_BANDHOT`) made `MS_BANDHOT + 1` fails 1's strip (HOSTILE not
-HOT).
+HOT); nv_lent's `cmp al, ML_PLAYER` against any other slot puts the END
+MISSION as three rows at 20..22 over the strip and fails 7.
 
 MSNLOGRED=1 is the red arm: slot 2's entry written with ML_SET 0 (free) -
 the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
@@ -230,14 +236,26 @@ def stand_block(m, p):
     return RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_MSN"], MS.MSN_BYTES)
 
 
-def page(gl, tag, what, nwant, rows, sel, strip=None):
+def page(gl, tag, what, nwant, rows, sel, strip=None, end=None):
     """the page read back: the title, each entry's three rows (row 3's HOT
     cells: STAY IN SYSTEM's 2..15, 24.13.1), the keys row - and (24.13.2)
     the STANDING strip over the keys equal to rrmsn.standing_rows(strip),
-    its HOSTILE and BARRED bands the HOT cells"""
+    its HOSTILE and BARRED bands the HOT cells. end: the END MISSION's rows
+    (slot 6) - its `> VERB` row ALONE at row 1 (2026-12-12), the selection
+    when sel is len(rows); None: row 1 blank"""
     gl.grab()
     title = gl.row(0)[0]
     check(title == "MISSIONS %d/6   DONE 0" % nwant, "%s: %s: the title %r" % (tag, what, title))
+    got, inv = gl.row(1)
+    want = end[1].rstrip() if end else ""
+    check(got == want and inv == bool(end and sel == len(rows)),
+          "%s: %s: row 1 (the END MISSION's) reads %r%s (want %r%s)"
+          % (tag, what, got, " INVERSE" if inv else "", want,
+             " INVERSE" if end and sel == len(rows) else ""))
+    if end:
+        got, inv = gl.row(2 + 3 * len(rows))
+        check(got == "" and not inv, "%s: %s: the row under the last entry %r (want blank: "
+              "the END MISSION is row 1's)" % (tag, what, got))
     for k, wr in enumerate(rows):
         for j, want in enumerate(wr[:3]):
             got, inv, hc = gl.row(2 + 3 * k + j, hot=True)
@@ -471,6 +489,23 @@ def one(machine):
         p.wait_ticks(20)
         check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 0 and p.block()["mode"] == K["RRMO_MAP"],
               "%s: Esc: the system map again" % tag)
+        # 7. (24.13.2, 2026-12-12) a FULL log - the player's six and the END
+        # MISSION's slot 6: seven entries, and the STANDING strip still fits
+        # a 25-row screen (the END MISSION one row, at row 1); Up from the
+        # first entry wraps to it
+        full = {k: dict(e2, pay=100 + k) for k in range(6)}
+        full[6] = dict(e2, pay=5000)
+        poke_log(m, p, full, crate=False)
+        NK.key(p, "KeyL", "L: the log page, full")
+        p.wait_ticks(10)
+        shot(m, tag, "log-8-full")
+        wr = want_rows(g, names, full, types, home)
+        page(gl, tag, "a full log", 6, wr[:6], 0, stand_block(m, p), end=wr[6])
+        NK.key(p, "ArrowUp", "Up: the END MISSION")
+        p.wait_ticks(6)
+        shot(m, tag, "log-9-full-end")
+        page(gl, tag, "a full log, the END MISSION selected", 6, wr[:6], 6,
+             stand_block(m, p), end=wr[6])
 
 
 def main():

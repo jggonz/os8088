@@ -576,7 +576,7 @@ st_texpn:
     inc si
     or al, al
     jz .x
-    cmp al, RRTK_B1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
+    cmp al, RRTK_D1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
     ja .ch
     push dx                     ; A TOKEN: its string, then on
     push si
@@ -604,6 +604,8 @@ st_texpn:
 ; st_ttok - AL = a token -> DS:SI its string: the speaker's name, V0 /
 ; V1 in decimal, or (21.15.3) {PLACE}: the node the last `learn` named
 st_ttok:
+    cmp al, RRTK_D1             ; (24.9.2) {D1}..{D3}: where they go
+    jae .d
     cmp al, RRTK_B1             ; (24.9) {B1}..{B3}: the board's rows, `-`
     jb .t                       ; past its offers
     sub al, RRTK_B1
@@ -635,6 +637,56 @@ st_ttok:
     call st_d16
     pop di
 .x:
+    ret
+.d:                             ; (24.9.2, 2026-12-12: "tell us what system
+    sub al, RRTK_D1             ; ... BEFORE we accept it") offer n's step
+    push ax                     ; 1: IN THIS SYSTEM, or its system's name,
+    call st_bget                ; `, ` and its jumps from HERE - 1 JUMP, n
+    pop ax                      ; JUMPS (one digit: MS_MOVEMAX); `-` past
+    mov si, st_s_bnone          ; the offers (rrmsn.board_dest)
+    cmp al, [st_bn]
+    jae .x
+    mov ah, 8
+    mul ah
+    xchg ax, bx
+    mov bl, [st_bo + bx + 5]    ; (the offer's step 1 node; BH 0)
+    call st_ess
+    mov si, st_s_dhere
+    cmp bl, [es:RRST_RUN + RRRN_NODE]
+    je .x
+    push di                     ; (st_texp's cell: kept)
+    call in_name                ; (in_place)
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    call in_hops
+    push ds
+    pop es
+    mov si, in_place
+    mov di, st_db
+    call .cp
+    mov ax, 202Ch               ; ', '
+    stosw
+    mov al, [in_dist + bx]
+    push ax
+    add al, '0'
+    stosb
+    mov si, st_s_djmp
+    call .cp
+    pop ax
+    dec al
+    jnz .z
+    dec di                      ; (1 JUMP)
+.z:
+    mov byte [di], 0
+    pop di
+    mov si, st_db
+    ret
+.cp:
+    lodsb
+    or al, al
+    jz .r
+    stosb
+    jmp short .cp
+.r:
     ret
 
 ; st_tline - AL = a line of the node -> st_tb from cell 0 its cells (the
@@ -2924,6 +2976,12 @@ st_tmsn:
     mov byte [st_tmst], 1       ; (a mission begun: not a step's end)
     mov [st_tmk], al
     call ms_accept
+    cmp byte [ms_gpoi], 0FFh    ; (24.9.1, 2026-12-12: NO FARMING) a BOARD
+    je .nb                      ; offer taken: no board offers again till a
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; lane is crossed - RRRN_BTAKE
+    inc ax                      ; JUMPS + 1
+    mov [es:RRST_RUN + RRRN_BTAKE], ax
+.nb:
     mov ax, [ms_opay]
     mov [st_tv0], ax
     mov ax, [ms_ov1]
@@ -3083,9 +3141,9 @@ st_tbrd:
     mov al, [si]                ; {PLACE} (the owner, 2026-12-11): step 1 as
     inc ax                      ; the accept will place it - a DOCK the
     mov di, ms_stp              ; giver's station (`giver dock`) or none, a
-    call ms_load                ; SITE none (no record yet), any other on
-    mov ah, [si + 5]            ; HERE's node RESOLVED NOW (ms_res: these
-    mov al, 0FFh                ; bits are the accept's) - its POI's name
+    call ms_load                ; SITE its ANCHOR, any other on HERE's
+    mov ah, [si + 5]            ; node RESOLVED NOW (ms_res: these bits are
+    mov al, 0FFh                ; the accept's) - its POI's name
     cmp byte [ms_stp + MS_KIND], MS_DOCK    ; (rrmsn.Run.offer_place)
     jne .b1
     cmp byte [ms_stp + MS_WHERE], MW_GIVER << 5 | 1
@@ -3094,8 +3152,20 @@ st_tbrd:
     jmp short .b2
 .b1:
     test byte [ms_stp + MS_FLAGS], MF_SITE
-    jnz .b2
+    jz .b3                      ; (2026-12-12, the owner: "find the spot
+    cmp byte [es:RRST_SYS + 3], MS_POIMAX   ; (HERE's record full: no site,
+    jae .b3                     ; an ordinal - ms_put)
+    call ms_free                ; ahead of time") a SITE: the seed ms_snew
+    or al, 1 << 3               ; WILL write - the node, step 1, the slot
+    xor ah, MS_SSALT >> 8       ; the accept takes (ms_free's AL, 6 when
+    call in_hash                ; full: canmsn greys it), MS_MODEL low -
+    mov al, [ms_stp + MS_MODEL] ; and its anchor, a function of HERE's
+    xchg ax, dx                 ; bodies and that seed alone (ms_sanc)
+    call ms_sanc
+    jmp short .b2
+.b3:
     mov cl, [si + 7]            ; (the ordinal)
+    xor bx, bx                  ; (no entry yet: every other's target avoided)
     call ms_res
     jnc .b2
     mov al, 0FFh
@@ -3131,6 +3201,10 @@ st_bget:
     mov byte [st_bok], 1
     mov byte [st_bn], 0
     call st_ess
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; (24.9.1: NO FARMING) a board
+    inc ax                      ; offer taken this visit (RRRN_BTAKE
+    cmp ax, [es:RRST_RUN + RRRN_BTAKE]  ; JUMPS + 1): no offers till a
+    je .r                       ; lane is crossed
     call ms_ram
     jc .r
     mov al, [es:RRST_RUN + RRRN_NODE]
@@ -3462,3 +3536,5 @@ st_bel:     times 2 * ST_BELN db 0  ;   db 80h CROSS | its weight, db the pool i
 st_bo:      times 3 * 8 db 0    ;   db the pool index, ms_opay..ms_oord a row
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0
+st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})
+st_s_djmp:  db ' JUMPS', 0

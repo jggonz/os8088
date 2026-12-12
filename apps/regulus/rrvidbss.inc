@@ -80,6 +80,7 @@ VVAR vid_ib, 2                  ; the first record
 VVAR vid_isp, 2                 ; the round robin's record...
 VVAR vid_icp, 2                 ; ...and its cache
 VVAR vid_msg, 1                 ; the message's number (vid_derive)
+VVAR vid_malm, 1                ; (15.5.1) the slot drawn in the ALARM combo
 VVAR vid_tgt, 1                 ; there is a target
 VVAR vid_fps, 2                 ; frames a second x 10, the last window
 VVAR vid_fpsd, 2                ; ...as the last pass saw it

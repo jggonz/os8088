@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 176         ; the spine refuses a module built with another
+RR_ABI          equ 179         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -742,7 +742,19 @@ RR_ABI          equ 176         ; the spine refuses a module built with another
                                 ; lane slots' costs), so RRRN_SIZE and
                                 ; RRST_PRIV move; the NAV block's NVB_LCOST;
                                 ; EVT_LANE's node byte bits 5-6 the cost
-                                ; 176: THE ROLES BY DISTANCE (REGULUS-SPEC
+                                ; 176: THE PILGRIM'S PANNIER (19.4.1): its
+                                ; PANNIER_PMASK 00200020h (cells 5, 21 - outside
+                                ; the hull, the owner's), STNC_PMASK and
+                                ; rl_cpmask with it, the fence one wider
+                                ; 177: THE BOARD TAKEN (24.9.1): RRRN_BTAKE
+                                ; (run_hooks' first two bytes) - one board
+                                ; mission a system a visit (STN's st_tmsn
+                                ; writes it, st_bget reads it)
+                                ; 178: THE ALARM NOTE (15.5.1): RRSI_NALARM,
+                                ; SHL's note serials 41h..7Fh for its save
+                                ; failures - VID's message slot draws them
+                                ; red (reversed on Hercules)
+                                ; 179: THE ROLES BY DISTANCE (REGULUS-SPEC
                                 ; 28.17): RRRN_MNEAR (32, saved: the keyed
                                 ; stations beside a settlement), everything
                                 ; after it 32 up; REGULUS.SAV v18; the sixth
@@ -1514,6 +1526,12 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
+RRSI_NALARM     equ 40h         ; (RR_ABI 178, 15.5.1) RRSI_NOTE's serial with
+                                ; bit 6 set and bit 7 clear: an ALARM note
+                                ; (SHL's SAVE FAILED, RUN SAVE FAILED, NO
+                                ; SYSTEM\APPDATA) - VID draws it in its alarm
+                                ; combo. SHL's plain serials are 1..3Fh, its
+                                ; alarms 41h..7Fh, NAV's 80h..FFh
 RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form - the
                                 ; COMPACT SCAN - owns the console's RIGHT
                                 ; block (N6; 17.12.2): VID draws no
@@ -2291,7 +2309,7 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 18          ;   (18: RR_ABI 176, THE STATIONS BESIDE A
+RRRS_V          equ 18          ;   (18: RR_ABI 179, THE STATIONS BESIDE A
                                 ;   SETTLEMENT - RRRN_MNEAR, the RUN part 862;
                                 ;   17: RR_ABI 167, THE TRADE RECORDS and
                                 ;   the stations' kinds - the RUN part 830;
@@ -2691,7 +2709,11 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_HOOKS      equ 281         ; 3 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_BTAKE      equ 281         ; dw (RR_ABI 177, REGULUS-SPEC 24.9.1) THE
+                                ;   BOARD TAKEN: RRRN_JUMPS + 1 when a board
+                                ;   offer was taken (`mission 0`), 0 none -
+                                ;   while it is JUMPS + 1 no board offers
+RRRN_HOOKS      equ 283         ; 1 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
@@ -2827,7 +2849,7 @@ RRRN_MNEAR      equ 830         ; 32: THE STATIONS BESIDE A SETTLEMENT (RR_ABI
 RRRN_NODES      equ 862         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
                                 ; part ends here (RRRS_RUN's 862 bytes; 830
-                                ; until RR_ABI 176, 734
+                                ; until RR_ABI 179, 734
                                 ; until RR_ABI 167, 730
                                 ; until RR_ABI 149, 650
                                 ; until RR_ABI 138, 586
@@ -2917,7 +2939,7 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (862, RR_ABI 176; 830, 167; 734, 149; 730, 138; 650, 130; 586, 113)
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (862, RR_ABI 179; 830, 167; 734, 149; 730, 138; 650, 130; 586, 113)
 %if RRR3_SAVED != 862 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif

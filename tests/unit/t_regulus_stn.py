@@ -341,7 +341,7 @@ def pannier_cases(rnd):
     PANNIER fitted with its bay FULL (taking it off refused, `EMPTY THE BAY
     FIRST`), with its bay empty and a second PANNIER in the hold, and two
     fitted where the class has two slots that take one (either may go); on
-    the PILGRIM and ATLAS a PANNIER in the hold and a free slot (the
+    the ATLAS a PANNIER in the hold and a free slot (the
     fit refused, `HULL HAS NO ROOM`)."""
     out = []
     pi = RS.util_item(RS.U_PANNIER)
@@ -2599,6 +2599,12 @@ def main():
     red(img, lst, "the panel's comparison", r"mov al, \[st_wrec \+ FSW_dmg\]", "st_plast",
         lambda b: b[:-2] + bytes([(b[-2] + 1) & 0xFF, b[-1]]),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    # (2026-12-12, the owner) a fitted weapon's numbers AS FLOWN: the
+    # hull's damage bonus left off the panel (base stats) - the MASTIFF's
+    red(img, lst, "the panel's weapon as flown", r"call st_wbon", "st_pwpn",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)
+                   if RS.CLASSES[c[0]]['dmg_bonus']])
     red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
         lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",

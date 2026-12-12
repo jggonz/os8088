@@ -1705,8 +1705,10 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
     ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
                       'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
-    ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
-                     'meetings 279-280 since RR_ABI 154)'),
+    ('run_btake', 2, 'THE BOARD TAKEN (RR_ABI 177, REGULUS-SPEC 24.9.1): run_jumps + 1 when a board '
+                     'offer was taken, 0 none - while it is run_jumps + 1 no board offers (rrmsn.Run.btake)'),
+    ('run_hooks', 1, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+                     'meetings 279-280 since RR_ABI 154, the board taken 281-282 since 177)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1735,7 +1737,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                       'rrship.trade_get / trade_put'),
     ('run_mkind', 32, 'THE STATIONS\' KINDS (RR_ABI 167, REGULUS-SPEC 28.6): a byte a node, the market '
                       'key\'s three stations\' 2-bit kinds - NAV stamps it with the key'),
-    ('run_mnear', 32, 'THE STATIONS BESIDE A SETTLEMENT (RR_ABI 176, REGULUS-SPEC 28.17.5): a byte a node, '
+    ('run_mnear', 32, 'THE STATIONS BESIDE A SETTLEMENT (RR_ABI 179, REGULUS-SPEC 28.17.5): a byte a node, '
                       'bit k the market key\'s station k orbits a settled planet - NAV stamps it with the key '
                       '(rrship.market_near)'),
 ] + RUN_LAYOUT[15:] + [
@@ -1816,7 +1818,7 @@ def new_run(gseed, known=0):
         mk = run_at('run_mkey') + 2 * g['home']     # (RR_ABI 113, 21.15.4) its KEY
         struct.pack_into('<H', b, mk, SH_.market_key(rec))
         b[run_at('run_mkind') + g['home']] = SH_.market_kinds(rec)     # (RR_ABI 167, 28.6)
-        b[run_at('run_mnear') + g['home']] = SH_.market_near(rec)      # (RR_ABI 176, 28.17.5)
+        b[run_at('run_mnear') + g['home']] = SH_.market_near(rec)      # (RR_ABI 179, 28.17.5)
         rec, b, _anc = site_enter(b, rec, g['home'])     # (RR_ABI 114, 22.9) the home's SITES
     return g, bytes(b), rec
 
@@ -4481,10 +4483,12 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_mnear', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_hooks', 'run_lcost')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
-                                                                  324, 332, 362, 410, 490, 522, 586, 650, 730, 734,
-                                                                  798, 830, 862, 1374, 2414, 2462, 279, 280, 281,
-                                                                  2526]
+                                   'run_btake', 'run_hooks', 'run_lcost')] == [22, 26, 66, 70, 71, 72, 136,
+                                                                               140, 204, 276, 284, 324, 332,
+                                                                               362, 410, 490, 522, 586, 650,
+                                                                               730, 734, 798, 830, 862, 1374,
+                                                                               2414, 2462, 279, 280, 281, 283,
+                                                                               2526]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1374 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']

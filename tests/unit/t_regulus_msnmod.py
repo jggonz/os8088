@@ -73,6 +73,7 @@ import rrmsn as M                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_DI,  # noqa: E402
+                               UC_X86_REG_SI,
                                UC_X86_REG_EFLAGS, UC_X86_REG_ES)
 
 K = I.K
@@ -421,7 +422,9 @@ def boards(m, seeds, rnd):
     it into the log as Run.act, the giver's station the POI; the talk's end
     (st_tmend) puts NAV's descriptor back"""
     from unicorn.x86_const import UC_X86_REG_BX
+    global nd_
     bad, n, nb, taken, n3, nhi = [], 0, 0, 0, 0, 0
+    nd_ = 0
     echk = RUN - K["RRST_RUN"] + K["RRST_NAV"] + K["RRNV_ECHK"]
     for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
         _addr(m, lab)
@@ -443,6 +446,9 @@ def boards(m, seeds, rnd):
             node = rnd.randrange(len(g["nodes"]))
             poi, sfac, dry = rnd.randrange(12), rnd.randrange(7), rnd.random() < 0.4
             jumps = rnd.randrange(400)
+            # (24.9.1) THE BOARD TAKEN: a quarter of the boards this visit's
+            run.btake = rnd.choice((jumps + 1, 0, jumps, jumps + 2)) & 0xFFFF   # taken
+            m.poke(RUN + K["RRRN_BTAKE"], struct.pack("<H", run.btake))
             m.poke(RUN + K["RRRN_NODE"], [node])
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             put(m, "st_tsid", [poi])
@@ -462,6 +468,23 @@ def boards(m, seeds, rnd):
             rows = [m.mine("st_brow", 72)[24 * r:24 * r + 24].split(b"\0")[0].decode("latin-1")
                     for r in range(nn)]
             wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in want]
+            # (24.9.2) {D1}..{D3}: where each offer goes, before it is taken
+            dest = []
+            for r in range(3):
+                m.mu.reg_write(UC_X86_REG_DI, 0x1234)  # (st_texp's cell: kept)
+                m.near("st_ttok", ax=__import__("rrtalk").T_D1 + r)
+                if m.mu.reg_read(UC_X86_REG_DI) != 0x1234:
+                    bad.append("{D%d}: st_ttok moved DI (st_texp's cell)" % (r + 1))
+                    return bad, n, nb, taken, nhi
+                si = m.mu.reg_read(UC_X86_REG_SI)
+                dest.append(bytes(m.mu.mem_read((I.MOD << 4) + si, 24)).split(b"\0")[0]
+                            .decode("latin-1"))
+            wd = c["board_dest"] + ["-"] * (3 - len(want))
+            nd_ += len(want) - sum(o["tnode"] == node for o in want)
+            if dest != wd:
+                bad.append("%04X node %d jumps %d: {D1}..{D3} guest %r rrmsn %r"
+                           % (gs, node, jumps, dest, wd))
+                return bad, n, nb, taken, nhi
             n += 1
             nb += len(want)
             n3 += len(want) == 3
@@ -492,9 +515,10 @@ def boards(m, seeds, rnd):
                 m.mu.reg_write(UC_X86_REG_BX, 0)
                 m.near("st_tmsn")
                 taken += 1
-                if m.st(MLOG, 80) != bytes(run.m):
-                    bad.append("%04X mission 0: guest %s rrmsn %s" % (
-                        gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                bt = struct.unpack("<H", m.st(RUN + K["RRRN_BTAKE"], 2))[0]
+                if m.st(MLOG, 80) != bytes(run.m) or bt != run.btake or bt != jumps + 1:
+                    bad.append("%04X mission 0: guest %s rrmsn %s, BTAKE %d (rrmsn %d)" % (
+                        gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex(), bt, run.btake))
                     return bad, n, nb, taken, nhi
             put(m, "st_tmst", [1])
             m.near("st_tmend")
@@ -503,10 +527,264 @@ def boards(m, seeds, rnd):
                 return bad, n, nb, taken, nhi
     if not n3:                                  # (the groups need a full board)
         bad.append("no board of three rows: the groups went untested")
+    if not nd_:                                 # (24.9.2: a destination elsewhere)
+        bad.append("no offer to another system: {Dn}'s name and jumps went untested")
     if not nhi:                                 # (23.19.9: a full byte's index)
         bad.append("no offer of a header at pool index 128 or past it: the board's "
                    "index byte went untested")
     return bad, n, nb, taken, nhi
+
+
+def surfmenu(m):
+    """(24.9.3; the owner 2026-12-12: "planets shouldn't have news or
+    missions") STN's MISSIONS row (st_ent) live in a run at a station and
+    GREYED at a settlement's SURFACE MARKET (st_surf) and the tanker, as
+    rrship.stn_entry with surface_rec's `surface` -> bad"""
+    import rrship as RS
+    bad = []
+    m.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"]])
+    for surf, tnk in ((0, 0), (1, 0), (0, 1)):
+        put(m, "st_surf", [surf])
+        put(m, "st_tnk", [tnk])
+        m.near("st_ent", ax=RS.M_MISSIONS)
+        ok = m.mine("st_eok", 1)[0] if "st_eok" in m.L else \
+            m.mu.mem_read((I.MOD << 4) + _addr(m, "st_eok"), 1)[0]
+        want = RS.stn_entry(dict(run=True, ship=RS.ship_fresh(RS.WREN), credits=0),
+                            dict(svc=0, surface=bool(surf), tanker=bool(tnk)), RS.M_MISSIONS)[0]
+        if bool(ok) != want:
+            bad.append("surface %d tanker %d: MISSIONS %s, rrship %s" % (surf, tnk, ok, want))
+    return bad
+
+
+def farm(m, seeds, rnd):
+    """(24.9.1; the owner's report, 2026-12-12: "I got THE GIFT BASKET twice
+    in a row") NO FARMING: at a station, `board N` / `mission 0` takes an
+    offer; the mission ends DONE at once (ms_end, the slot free again - an
+    IN-SYSTEM one is done without a lane); the board drawn again at the same
+    station, the same RRRN_JUMPS, offers NOTHING (st_bn 0, Run.board []),
+    nor any other station's in the system; one lane later it offers again.
+    -> bad, takes, boards offering again after a lane"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    bad, n, again = [], 0, 0
+    for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
+        _addr(m, lab)
+    for gs in seeds:
+        g, run = setup(m, gs, True)
+        m.near("ms_ram")
+        for _ in range(12):
+            run.m[:] = bytes(M.MSN_BYTES)
+            m.poke(MLOG, bytes(run.m))
+            run.btake = 0
+            m.poke(RUN + K["RRRN_BTAKE"], bytes(2))
+            node, poi, jumps = rnd.randrange(len(g["nodes"])), rnd.randrange(12), rnd.randrange(400)
+
+            def draw(p, j):
+                m.poke(RUN + K["RRRN_NODE"], [node])
+                m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", j))
+                put(m, "st_tsid", [p])
+                put(m, "st_sfac", [0])
+                put(m, "st_svc", [0])
+                put(m, "st_tspk", [K["RRTS_STN"]])
+                put(m, "st_bok", [0, 0xFF])
+                m.near("st_bget")
+                c = dict(set=3, here=node, jumps=j, poi=p, sfac=0, dry=False)
+                return c, run.board_of(c), m.mine("st_bn", 1)[0]
+            c, want, nn = draw(poi, jumps)
+            if nn != len(want):
+                bad.append("%04X node %d: the board %d offers, rrmsn %d" % (gs, node, nn, len(want)))
+                return bad, n, again
+            if not want:
+                continue
+            k = min(range(len(want)), key=lambda i: want[i]["tnode"] != node)   # (in-system first)
+            run.act(c, "board", [k + 1])
+            m.mu.reg_write(UC_X86_REG_BX, k + 1)
+            m.near("st_tbrd")
+            if not run.cond(c, "canmsn", [0]):
+                continue
+            run.act(c, "mission", [0])
+            m.mu.reg_write(UC_X86_REG_BX, 0)
+            m.near("st_tmsn")
+            slot = run.talk_slot
+            run.end(slot, M.DONE)                   # (done at once, no lane)
+            m.near("ms_end", ax=slot)               # (AH 0: MSX_DONE)
+            if m.st(MLOG, 80) != bytes(run.m):
+                bad.append("%04X: DONE at once: guest %s rrmsn %s" % (
+                    gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                return bad, n, again
+            n += 1
+            for p in (poi, (poi + 1) % 12):         # (this station, another one)
+                c2, w2, nn2 = draw(p, jumps)
+                if nn2 or w2:
+                    bad.append("%04X node %d: header %d taken and DONE, the board at POI %d "
+                               "offers %d again (rrmsn %d) - farmable" % (
+                                   gs, node, want[k]["hdr"], p, nn2, len(w2)))
+                    return bad, n, again
+            c3, w3, nn3 = draw(poi, jumps + 1)      # (a lane crossed)
+            if nn3 != len(w3):
+                bad.append("%04X node %d: a lane on, the board %d offers, rrmsn %d"
+                           % (gs, node, nn3, len(w3)))
+                return bad, n, again
+            again += bool(w3)
+    return bad, n, again
+
+
+def twotargets(m, nav, seeds, rnd):
+    """(24.4.4.1; the owner 2026-12-12: "Took two in-system missions at the
+    same station and both were targeting the same POI") in-system missions
+    accepted one after another at HERE's node into the log (STN's ms_accept:
+    ms_put, ms_res with ms_tkn) - each entry against the model's, which
+    resolves each step past the POIs the others already target; then NAV's
+    ne_mhere on an unresolved one beside them (ne_tkn) against
+    rrmsn.resolve with rrmsn.taken -> bad, accepts, distinct-target gains"""
+    bad, n, gain = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(m, gs)
+        setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        m.near("ms_ram")
+        for nd in rnd.sample(range(len(g["nodes"])), min(6, len(g["nodes"]))):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec = bytearray(nav.st(SYS, 512))
+            m.poke(SYS, bytes(rec))
+            nav.poke(RUN + K["RRRN_NODE"], [nd])
+            m.poke(RUN + K["RRRN_NODE"], [nd])
+            vis = rnd.randrange(65536) & rnd.randrange(65536)
+            m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+            run.rec, run.here, run.vis = rec, nd, vis
+            run.m[:] = M.new_block()
+            m.poke(MLOG, bytes(run.m))
+            run.sites[32:] = bytes(48)
+            m.poke(SITES + 32, bytes(48))
+            hs = [pi for pi in run.headers() if not run.step(pi, 1)["mflags"] & M.MF_SITE
+                  and run.step(pi, 1)["kind"] != M.MS_DOCK]
+            rnd.shuffle(hs)
+            tg = []
+            for pi in hs:
+                if M.free_slot(run.m) is None or M.free_slot(run.m) >= 4:
+                    break                       # (two slots left: NAV's below)
+                w = rnd.randrange(65536)
+                o = run.offer(pi, nd, 0, w, g["nodes"][nd]["tier"])
+                if o is None or o["tnode"] != nd:
+                    continue
+                offer(m, run, gs, pi, nd, w)
+                k = M.free_slot(run.m)
+                run.accept(o, nd, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                n += 1
+                if m.st(MLOG, M.MSN_BYTES) != bytes(run.m):
+                    bad.append("%04X node %d header %d slot %d: guest %s rrmsn %s" % (
+                        gs, nd, pi, k, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                    return bad, n, gain
+                e = M.entry(run.m, k)
+                st = run.step(pi, 1)
+                plain = M.resolve(o["ord"], st["places"], M.poi_classes(rec), vis)
+                gain += e["tpoi"] != plain and plain in tg
+                tg.append(e["tpoi"])
+            # NAV: one more, unresolved, beside them
+            k = M.free_slot(run.m)
+            if k is None or not tg:
+                continue
+            j = next(kk for kk in range(M.PLAYER_N) if M.active(run.m, kk))
+            b, bj = k * M.ML_SIZE, j * M.ML_SIZE
+            run.m[b:b + M.ML_SIZE] = run.m[bj:bj + M.ML_SIZE]
+            run.m[b + M.ML_STATE] &= ~(M.MLS_RES | M.MLS_ANY | M.MLS_SITE) & 0xFF
+            st = run.step(run.m[b + M.ML_HDR], run.m[b + M.ML_STATE] & M.MLS_STEP)
+            tk = M.taken(run.m, nd, k)          # (an ordinal the old rule sends to a
+            hit = [o_ for o_ in range(16)       # POI another entry targets)
+                   if tk >> (M.resolve(o_, st["places"], M.poi_classes(rec), vis) or 0) & 1]
+            run.m[b + M.ML_TPOI] = hit[0] if hit else rnd.randrange(16)
+            struct.pack_into("<H", run.m, M.O_PKEY, enc_pkey())
+            nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+            nav.poke(SYS, bytes(rec))
+            nav.poke(MLOG, bytes(run.m))
+            want = bytearray(run.m)
+            st = run.step(want[b + M.ML_HDR], want[b + M.ML_STATE] & M.MLS_STEP)
+            want[b + M.ML_TPOI] = M.resolve(want[b + M.ML_TPOI], st["places"], M.poi_classes(rec),
+                                            vis, M.taken(want, nd, k))
+            want[b + M.ML_STATE] |= M.MLS_RES
+            nav.near("ne_mhere", ds_state=True)
+            if nav.st(MLOG, len(want)) != bytes(want):
+                bad.append("%04X node %d: NAV's ne_mhere beside %r: guest %s want %s" % (
+                    gs, nd, tg, nav.st(MLOG, 70).hex(), bytes(want)[:70].hex()))
+                return bad, n, gain
+            gain += bool(hit) and want[b + M.ML_TPOI] not in tg
+    return bad, n, gain
+
+
+def audit(m, nav, seeds):
+    """(24.4.5; the owner's report 2026-12-12: THE AUDIT TRAIL at STEP 3 OF
+    4 read "GO TO TELIS ... HERE", no `!`, no new site) an IN-SYSTEM chain
+    SITE -> MEETS -> SITE -> DOCK taken at HERE's node, step 1's site
+    appended to HERE's record (as NAV's .show does) - then steps 2 and 3 put
+    by STN's ms_adv, against the model: step 1's site HELD (HERE has its
+    POI), step 3 a NEW site on a free record; and with HERE's record FULL
+    (16 POIs: a generated BEACON and the held one fill the room 22.3 keeps)
+    step 3 no site - its POI could never be appended - but a plain ordinal
+    RESOLVED to a real POI (the `!`). -> bad, normal cases, full cases"""
+    import rrsite as SI
+    bad, n, nf = [], 0, 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        setup(nav, gs)
+        pis = [pi for pi in run.headers() if run.pool[pi].get("name") == "THE AUDIT TRAIL"]
+        if not pis:
+            continue
+        pi = pis[0]
+        m.near("ms_ram")
+        for nd in range(len(g["nodes"])):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec0 = bytearray(nav.st(SYS, 512))
+            for full in (False, True):
+                rec = bytearray(rec0)
+                run.rec, run.here, run.vis = rec, nd, 0
+                m.poke(SYS, bytes(rec))
+                m.poke(RUN + K["RRRN_NODE"], [nd])
+                m.poke(VMAP_ + 2 * nd, bytes(2))
+                run.m[:] = M.new_block()
+                m.poke(MLOG, bytes(run.m))
+                run.sites[32:] = bytes(48)
+                m.poke(SITES + 32, bytes(48))
+                o = run.offer(pi, nd, 0, 1234, g["nodes"][nd]["tier"])
+                if o is None or o["tnode"] != nd:
+                    break
+                offer(m, run, gs, pi, nd, 1234)
+                k = M.free_slot(run.m)
+                run.accept(o, nd, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                e = M.entry(run.m, k)
+                r = e["tpoi"] & 7
+                a = SI.GEN_BYTES + r * SI.RT_BYTES
+                _n, _ks, fac, _p, seed = struct.unpack_from("<BBBBH", run.sites, a)
+                rec = bytearray(SI.append(bytes(rec), SI.K_MSN, SI.SITE_RUNTIME | r, fac, seed))
+                if full:                # (the room filled: POI 1 again to 16)
+                    while rec[3] < 16:
+                        o_ = 16 + 16 * rec[3]
+                        rec[o_:o_ + 16] = rec[32:48]
+                        rec[3] += 1
+                run.rec = rec
+                m.poke(SYS, bytes(rec))
+                for st in (2, 3):
+                    run.advance(k, st)
+                    m.mu.reg_write(UC_X86_REG_CX, st)
+                    m.near("ms_adv", ax=k)
+                got, want = m.st(MLOG + k * M.ML_SIZE, M.ML_SIZE), bytes(run.m[k * M.ML_SIZE:(k + 1) * M.ML_SIZE])
+                sg, sw = m.st(SITES, SITES_N), bytes(run.sites)
+                e3 = M.entry(run.m, k)
+                ok = (e3["state"] & M.MLS_RES and bool(e3["state"] & M.MLS_SITE) != full
+                      and (not full or e3["tpoi"] < rec[3]))
+                if got != want or sg != sw or not ok:
+                    bad.append("%04X node %d full %d: step 3 guest %s rrmsn %s, sites guest %s "
+                               "rrmsn %s" % (gs, nd, full, got.hex(), want.hex(), sg[32:].hex(),
+                                             sw[32:].hex()))
+                    return bad, n, nf
+                n += not full
+                nf += full
+            if n >= 6:
+                break
+    return bad, n, nf
 
 
 def insystem(m, nav, seeds, rnd, red=False):
@@ -541,6 +819,8 @@ def insystem(m, nav, seeds, rnd, red=False):
                 m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
                 run.m[:] = M.new_block()
                 m.poke(MLOG, bytes(run.m))
+                run.btake = 0                       # (24.9.1: no board taken yet)
+                m.poke(RUN + K["RRRN_BTAKE"], bytes(2))
                 run.sites[32:] = bytes(48)          # (24.4.5: a record for a SITE)
                 m.poke(SITES + 32, bytes(48))
                 poi, sfac, jumps = rnd.randrange(rec[3]), rnd.randrange(7), rnd.randrange(400)
@@ -584,8 +864,8 @@ def insystem(m, nav, seeds, rnd, red=False):
                 nav.poke(RUN + K["RRRN_NODE"], [nd])
                 nav.poke(SYS, rec)
                 nav.near("ne_mhere", ds_state=True)
-                k0 = M.entry(run.m, 0)          # (a MISSION SITE's {PLACE}: offered
-                site = k0["state"] & M.MLS_SITE     # the node, taken its ANCHOR -
+                k0 = M.entry(run.m, 0)          # (a MISSION SITE's {PLACE}: its
+                site = k0["state"] & M.MLS_SITE     # ANCHOR, offered and taken alike -
                 if site:                            # 2026-12-12)
                     ns += 1
                     S = M.rrsite()
@@ -595,7 +875,7 @@ def insystem(m, nav, seeds, rnd, red=False):
                         bad.append("%04X node %d: a MISSION SITE's {PLACE} %r, not its anchor"
                                    % (gs, nd, said))
                         return bad, n, np_, ns
-                if log != bytes(run.m) or said != c["place"] or (said != offered and not site) \
+                if log != bytes(run.m) or said != c["place"] or said != offered \
                         or nav.st(MLOG, len(nm)) != bytes(nm):
                     bad.append("%04X node %d mission 0: {PLACE} %r (offered %r, rrmsn %r), log "
                                "guest %s rrmsn %s, after ne_mhere %s" % (
@@ -1048,7 +1328,16 @@ def main():
     check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
           "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "
           "(the rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
-          "st_tmend the chunk back" % (n, nb, nhi, nt), "24.9: " + "; ".join(bad))
+          "st_tmend the chunk back; {D1}..{D3} where each goes before it is taken (24.9.2: "
+          "%d to another system, their names and jumps)" % (n, nb, nhi, nt, nd_),
+          "24.9: " + "; ".join(bad))
+    L1 = I.labels(os88build.at("build/rrstn.lst"))
+    i1 = open(os88build.at("build/rrstn.bin"), "rb").read()
+    j = i1.index(bytes([0x26, 0x3A, 0x1E]) + struct.pack("<H", RUN + K["RRRN_NODE"] - K["RRST_RUN"]
+                                                        + K["RRST_RUN"]), L1["st_ttok"])
+    red = mod("rrstn", patch=[("st_ttok", j + 5 - L1["st_ttok"], b"\x90\x90")])
+    check(bool(boards(red, seeds[:2], random.Random(249))[0]), "RED ARM: {Dn} names an "
+          "in-system offer's system (0 JUMPS) - the destination is not tested", "24.9.2")
     bad, n = fulls(tlk, seeds)
     check(not bad and n, "%d MISSION SITE offers: none with the site table full (NO PLACE FOR "
           "IT), as Run.offer" % n, "24.4.5: " + "; ".join(bad))
@@ -1089,10 +1378,59 @@ def main():
     check(not bad and npl >= 20 and nsi >= 5, "%d boards in real systems (%d named a POI): `board "
           "N` names an in-system step's POI (ms_res, the accept's bits), `mission 0` writes it "
           "RESOLVED there and names it again, ne_mhere then idle - Run.offer_place / entry_place; "
-          "%d MISSION SITES taken name their ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
+          "%d MISSION SITES offered and taken name the same ANCHOR (ms_sanc, rrsite.anchor_of)" % (n, npl, nsi),
           "24.4.4, 24.9: " + "; ".join(bad))
+    bad, n, ng = twotargets(tlk, nav, seeds, random.Random(2511))
+    check(not bad and n >= 20 and ng, "%d in-system missions accepted side by side: each step's "
+          "place past the POIs the others target (%d where the old rule would have shared "
+          "one), NAV's ne_mhere the same (24.4.4.1: ms_tkn, ne_tkn, rrmsn.taken)" % (n, ng),
+          "24.4.4.1: " + "; ".join(bad))
+    Lr = I.labels(os88build.at("build/rrstn.lst"))
+    ir = open(os88build.at("build/rrstn.bin"), "rb").read()
+    jr = ir.index(b"\xB6\x07", Lr["ms_res"])                  # mov dh, 7
+    redr = mod("rrstn", patch=[("ms_res", jr + 1 - Lr["ms_res"], b"\x03")])
+    check(bool(twotargets(redr, nav, seeds, random.Random(2511))[0]), "RED ARM: ms_res's tiers "
+          "from 3 (no target avoided) - two missions share a POI again", "24.4.4.1")
+    NLr = I.labels(os88build.at("build/rrnav.lst"))
+    inr = open(os88build.at("build/rrnav.bin"), "rb").read()
+    jn = inr.index(b"\xB6\x07", NLr["ne_mres"])
+    redn = mod("rrnav", patch=[("ne_mres", jn + 1 - NLr["ne_mres"], b"\x03")])
+    redn.poke(RUN, nav.st(RUN, K["RRRN_SIZE"]))
+    check(bool(twotargets(tlk, redn, seeds, random.Random(2511))[0]), "RED ARM: ne_mres's tiers "
+          "from 3 - NAV's resolution shares a POI again", "24.4.4.1")
+    bad, n, nf = audit(tlk, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])
+    check(not bad and n and nf, "THE AUDIT TRAIL in-system (24.4.5): %d chains whose step 3 "
+          "is a NEW site beside step 1's HELD one, %d with HERE's record full whose step 3 is "
+          "a resolved ordinal, not a site no POI can show - STN's ms_put as the model"
+          % (n, nf), "24.4.5: " + "; ".join(bad))
+    Lp = I.labels(os88build.at("build/rrstn.lst"))
+    ip = open(os88build.at("build/rrstn.bin"), "rb").read()
+    j = ip.index(bytes([0x26, 0x80, 0x3E]) + struct.pack("<H", SYS + 3) + bytes([M._N().MAX_POI]),
+                 Lp["ms_put"])
+    red = mod("rrstn", patch=[("ms_put", j + 6 - Lp["ms_put"], b"\x90\x90")])
+    check(bool(audit(red, nav, seeds + [0xC0DE, 77, 1234, 0xBEEF])[0]), "RED ARM: ms_put makes "
+          "a site on a full HERE (the owner's GO TO TELIS: no POI, no `!`)", "24.4.5")
+    bad = surfmenu(tlk)
+    check(not bad, "STN's MISSIONS row: live at a station, GREYED at a SURFACE MARKET and the "
+          "tanker - rrship.stn_entry (24.9.3)", "24.9.3: " + "; ".join(bad))
+    Ls = I.labels(os88build.at("build/rrstn.lst"))
+    isb = open(os88build.at("build/rrstn.bin"), "rb").read()
+    js = isb.index(bytes([0x80, 0x3E]) + struct.pack("<H", _addr(tlk, "st_surf")) + b"\x00\x75",
+                   Ls["st_ent"])
+    redm = mod("rrstn", patch=[("st_ent", js + 5 - Ls["st_ent"], b"\x90\x90")])
+    check(bool(surfmenu(redm)), "RED ARM: st_ent's surface test NOPped - a planet's MISSIONS "
+          "row live again (the owner's 'planets are giving missions')", "24.9.3")
+    bad, n, again = farm(tlk, seeds, random.Random(2512))
+    check(not bad and n >= 10 and again, "%d board missions taken and DONE at once: the board "
+          "then offers nothing at that station or another of the system till a lane is crossed "
+          "(%d offering again a lane on) - RRRN_BTAKE, NO FARMING" % (n, again),
+          "24.9.1: " + "; ".join(bad))
     img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
     L0 = I.labels(os88build.at("build/rrstn.lst"))
+    j = img0.index(bytes([0x26, 0x3B, 0x06]), L0["st_bget"])  # cmp ax, [es:RRRN_BTAKE]
+    red = mod("rrstn", patch=[("st_bget", j + 5 - L0["st_bget"], b"\x90\x90")])  # je .r: none
+    check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: st_bget ignores RRRN_BTAKE - "
+          "the mission just DONE is offered again (the owner's THE GIFT BASKET twice)", "24.9.1")
     j = img0.index(bytes([0x26, 0x3A, 0x26]), L0["st_tpl"])     # cmp ah, [es:RRRN_NODE]
     red = mod("rrstn", patch=[("st_tpl", j + 5 - L0["st_tpl"], b"\xEB")])  # jne -> jmp
     rb = insystem(red, nav, seeds[:1], random.Random(2499), red=True)[0]
@@ -1103,6 +1441,11 @@ def main():
     rb = insystem(red, nav, seeds, random.Random(2499))[0]
     check(bool(rb), "RED ARM: st_tmpl names a MISSION SITE's node (the owner's 'at ALRIS'), "
           "the taken missions differ", "24.9, 24.11")
+    j = img0.index(b"\x92\xE8", L0["st_tbrd"]) + 1           # xchg ax, dx; call ms_sanc
+    red = mod("rrstn", patch=[("st_tbrd", j - L0["st_tbrd"], b"\xB0\xFF\x90")])  # al = none
+    rb = insystem(red, nav, seeds, random.Random(2499))[0]
+    check(bool(rb), "RED ARM: `board N` names a MISSION SITE's node before the accept (no "
+          "anchor found ahead of time), the offer and the taken mission differ", "24.9, 24.11")
     bad, n = shortstep(nav, seeds)
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
@@ -1117,6 +1460,11 @@ def main():
     rb, _, _ = offers(red, seeds[:2], random.Random(24))
     check(bool(rb), "RED ARM: BACK_P doctored to 200, the offers differ",
           "the backward draw is not tested - the row cannot fail")
+    j = img.index(bytes([0x3C, M.BACK_MAX, 0x77]), L["ms_cand"])     # cmp al, MS_BACKMAX
+    red = mod("rrstn", patch=[("ms_cand", j + 1 - L["ms_cand"], bytes([3]))])
+    rb, _, _ = offers(red, seeds[:2], random.Random(24))
+    check(bool(rb), "RED ARM: MS_BACKMAX doctored to 3 (24.4.1.3: any depth back), the offers "
+          "differ", "the one-lane-back rule is not tested - the row cannot fail")
     j = img.index(bytes([0x02, 0x26]), L["ms_lanes"])       # add ah, [ms_hdr + MD_LIMIT]
     red = mod("rrstn", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
     rb, _, _, _ = chains(red, seeds[:2], random.Random(241))
