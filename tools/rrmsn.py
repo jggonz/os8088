@@ -631,6 +631,9 @@ BACK_P = 16                     # of 256: a backward target, when one exists
 BACK_MULT = 2                   # ...and its pay
 MOVE_MAX = 3                    # (24.4.1.2, 2026-12-11) a MOVE's candidate: at most
                                 # this many lanes from its origin, and never REGULUS
+BACK_MAX = 1                    # (24.4.1.3, the owner 2026-12-12) a BACKWARD
+                                # candidate: at most this much deeper than its
+                                # origin - one lane back, never a system mined out
 PAY_R = 28                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7
 
 
@@ -773,7 +776,9 @@ def place(g, where, origin, giver, gfac, h, d, d2):
     # only systems a route check_mission passes can have been in. NEVER
     # REGULUS, NEVER FAR (24.4.1.2): REGULUS is the END MISSION's (`goal`,
     # 25.4) and a move goes at most MOVE_MAX lanes
-    cand = [i for i in cand if i != giver and i != g['regulus'] and dist[i] <= MOVE_MAX]
+    # ONE LANE BACK (24.4.1.3): never deeper than the origin + BACK_MAX
+    cand = [i for i in cand if i != giver and i != g['regulus'] and dist[i] <= MOVE_MAX
+            and dep[i] <= dep[origin] + BACK_MAX]
     if not cand:
         return None
     back = [i for i in cand if dep[i] > dep[origin]]
@@ -1422,6 +1427,7 @@ def emit(out_dir):
          'MS_TRIGM     equ %d' % TRIG_MISSION, 'MS_TRIGS     equ %d' % TRIG_STEP,
          'MS_BACKP     equ %d' % BACK_P, 'MS_BACKM     equ %d' % BACK_MULT,
          'MS_MOVEMAX   equ %d' % MOVE_MAX,
+         'MS_BACKMAX   equ %d' % BACK_MAX,
          'MS_PAYR      equ %d' % PAY_R,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,

@@ -551,8 +551,9 @@ ms_inlog:
 ; mission's systems are a path, so a draw is never one it has been in -
 ; the origin and the giver's are the two it can have), never REGULUS
 ; (depth 0) and never past MS_MOVEMAX lanes (24.4.1.2: 0FFh, no way, is
-; past it too), AH = 1 BACKWARD (deeper than the origin: 24.4.1). Keeps
-; all but AX
+; past it too), AH = 1 BACKWARD (deeper than the origin: 24.4.1) - and
+; never more than MS_BACKMAX deeper (24.4.1.3: one lane back). Keeps all
+; but AX
 ms_cand:
     cmp bl, [ms_giv]
     je .no
@@ -581,10 +582,12 @@ ms_cand:
     jz .no
     push bx
     mov bl, [ms_org]
-    cmp al, [ms_dep + bx]
+    sub al, [ms_dep + bx]       ; (the depths' difference)
     pop bx
     mov ah, 0
     jbe .w
+    cmp al, MS_BACKMAX          ; (2026-12-12) BACKWARD at most MS_BACKMAX
+    ja .no                      ; lanes deeper than the origin (24.4.1.3)
     inc ah
 .w:
     stc

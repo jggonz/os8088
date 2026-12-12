@@ -30444,7 +30444,9 @@ one - a backward one. `faction` and `rival` take the nearest of the chosen
 group (the lowest-numbered of a tie); `near` the `(d2 x n) >> 8`-th of the
 group in node order. **A mission placed BACKWARD pays x `BACK_MULT` 2**
 (PROPOSED: the owner asked for "much bigger rewards"; twice the pay is
-the smallest step that reads as that on the board), fixed at acceptance.
+the smallest step that reads as that on the board; the balance pass sets
+it to beat the backward lane's jump fuel clearly, 24.4.1.3), fixed at
+acceptance. A backward target is at most ONE lane deeper (24.4.1.3).
 `here`, `giver` and `goal` are never backward. No candidate: step 1
 cannot be placed (`canmsn`: NO PLACE FOR IT); a later step falls back to
 `here`.
@@ -30543,6 +30545,33 @@ same sweep places 122,512 moves, none on REGULUS, none past 3 lanes.
 `t_regulus_msn`'s route walk holds every shipped mission from every node
 of 4 galaxies to it (RED: the old candidates send THE PICKET LINE 4 lanes
 out), and `t_regulus_msnmod` holds `ms_place` to the model draw for draw.
+
+#### 24.4.1.3 ONE LANE BACK (BUILT 2026-12-12, no `RR_ABI` move)
+
+The owner, 2026-12-12: a BACKWARD step (decision 1's rare draw) must go at
+most ONE lane back - the depth of its target at most the ORIGIN's + 1 -
+since going back costs jump fuel twice over, to a system likely mined out
+already. Before, a backward candidate was any deeper node inside the
+move's `MOVE_MAX` 3 lanes, so a backward target could be 2 or 3 lanes
+deeper. **The rule**: a MOVE's candidate is never deeper than its origin
+by more than `BACK_MAX` = 1 (`rrmsn.BACK_MAX`, emitted `MS_BACKMAX`) -
+filtered with the other candidate tests, so a `faction` or `rival` whose
+nearest holder is two deeper takes the next nearest inside the rule, and
+with none it is no candidate (24.4.1.2's rule). Forward candidates are
+untouched. `ms_cand` (STN) subtracts the depths it compared and refuses a
+difference past `MS_BACKMAX`: **+4 bytes of STN** (49,554 -> 49,558); NAV
+and SCR byte-identical. `t_regulus_msn`'s `back_sweep` places every move
+step of every shipped mission from every node of 4 galaxies on backward
+and forward draws - every backward target exactly one lane deeper (RED:
+the old candidates give targets 2 and 3 deeper) - and `t_regulus_msnmod`
+holds `ms_cand` to the model (RED: `MS_BACKMAX` doctored to 3, the offers
+differ).
+
+**The pay must entice** (the owner): a backward mission is a lane flown
+twice. `BACK_MULT`'s number (2) is left for the balance pass, with this
+rule for it: a backward mission's EXTRA pay must exceed the extra jump fuel
+it costs at the run's fuel price (27.13) by a clear margin, at every tier
+(docs/plans/REGULUS-ECONOMY-PLAN.md, *Notes for the balance pass*).
 
 **24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
 faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a

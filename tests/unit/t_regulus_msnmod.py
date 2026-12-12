@@ -1120,6 +1120,11 @@ def main():
     rb, _, _ = offers(red, seeds[:2], random.Random(24))
     check(bool(rb), "RED ARM: BACK_P doctored to 200, the offers differ",
           "the backward draw is not tested - the row cannot fail")
+    j = img.index(bytes([0x3C, M.BACK_MAX, 0x77]), L["ms_cand"])     # cmp al, MS_BACKMAX
+    red = mod("rrstn", patch=[("ms_cand", j + 1 - L["ms_cand"], bytes([3]))])
+    rb, _, _ = offers(red, seeds[:2], random.Random(24))
+    check(bool(rb), "RED ARM: MS_BACKMAX doctored to 3 (24.4.1.3: any depth back), the offers "
+          "differ", "the one-lane-back rule is not tested - the row cannot fail")
     j = img.index(bytes([0x02, 0x26]), L["ms_lanes"])       # add ah, [ms_hdr + MD_LIMIT]
     red = mod("rrstn", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
     rb, _, _, _ = chains(red, seeds[:2], random.Random(241))
