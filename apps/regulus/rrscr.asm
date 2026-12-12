@@ -508,8 +508,11 @@ nv_gsv      equ nv_gtb + 64         ; 11: THE SCAN's values (21.11, rrgal.scan_v
 nv_xdst     equ nv_gsv + 11         ; db THE EXPANDER's gate: its node, 0FFh
 nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
 nv_xdn      equ nv_xsec + 2         ; 9: ...its name
+nv_xlc      equ nv_xdn + 9          ; db (27.4) a run's gate's lane: its jump fuel
+nv_gcst     equ nv_xlc + 1          ; 128: (27.4) each node's lane slots' jump fuel
+nv_gkey     equ nv_gcst + 128       ; 32 dw: ...the fuel-cheapest keys from here
 ; THE COMPACT SCAN (17.12, the cockpit's part 2)
-nv_pfull    equ nv_xdn + 9          ; db 1: the next nv_popen is the FULL scan
+nv_pfull    equ nv_gkey + 64        ; db 1: the next nv_popen is the FULL scan
 nv_chold    equ nv_pfull + 1        ; db 1: a compact scan stands under it
 nv_hold     equ nv_chold + 1        ; 4: nv_psit .. nv_pkid as they stood
 nv_fsel     equ nv_hold + 4         ; dw the flow's fields: a key's bit (0 all)

@@ -1197,23 +1197,13 @@ def lane_one(tag, machine):
         for k in range(3):
             p.wait_ticks(40)
             nb = g["nodes"][node]["nb"]
-            # THE TANK IS REAL (F1, 18.20.1): WREN's jump tank holds three
-            # lanes (rrship.jtank_of 30, LANE_FUEL 10), so the third arrival
-            # is on an EMPTY tank, and a system that stocks no jump fuel
-            # there STRANDS the run - RESULT, the title's music. Since GENVER
-            # 7's fuel odds 2A17's BELON (ARDEKOS's first unseen neighbour)
-            # stocks none, and this row timed out in RESULT: it is about
-            # lanes, so the lane that empties the tank goes where jump fuel
-            # is stocked (the third: back to the home node, NOMAR) -
+            # THE TANK IS REAL (F1, 27.3, 27.5): a run starts with the jump
+            # tank EMPTY and a lane costs 1-3 units - this row is about
+            # lanes, so the tank is topped up before each (jump_ok); an
+            # arrival with a POI unvisited is never stranded (27.7) -
             # regulus-fuel is the stranding's row.
-
-            def stocks(j):
-                return R.sys_stocks(G.system_bytes(G.generate(G.node_context(g, j))),
-                                    j == g["home"])
             to = next((j for j in nb if j not in seen), nb[0])
-            if R.jtank_of(0, 0) - (k + 1) * R.LANE_FUEL < R.LANE_FUEL and not stocks(to):
-                to = next((j for j in nb if j not in seen and stocks(j)),
-                          next((j for j in nb if stocks(j)), to))
+            jump_ok(m, p)
             ln = G.lane_len(g, node, to)
             scene = p.block()["segs"]["SCENE"]
             m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
@@ -1853,7 +1843,7 @@ def enc_weights(m, p, w):
 
 def fuel_full(m, sa):
     """(F1, RR_SIMVER 35) a run's TANKS full (the guest paused, STATE at the
-    linear `sa`): a WREN's hold three lanes and some forty units of
+    linear `sa`): a WREN's hold four units of jump fuel (27.5) and forty of
     subspace, and the rows that are not about fuel fly more - so no lane
     and no jump of theirs is refused for it (regulusfuel is fuel's row)"""
     nvo, o = sa + K["RRST_NAV"], S.nvb()
@@ -2394,8 +2384,11 @@ def door(ui, m, w):
 
 def lane_go(m, p, to):
     """Into the lane to node `to` (the choosing form's GO, as regulus-lane
-    gives it: the link's RRSL_LANE)"""
+    gives it: the link's RRSL_LANE) - a run's jump tank topped up to the
+    dearest lane first (REGULUS-SPEC 27.5: a run starts EMPTY, and these
+    rows are not about fuel - regulus-fuel is)"""
     p.wait_ticks(40)
+    jump_ok(m, p)
     scene = p.block()["segs"]["SCENE"]
     m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
     p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
@@ -2484,10 +2477,22 @@ def fly_to(m, p, tag, g, dest):
     return path
 
 
+def jump_ok(m, p):
+    """(27.5) A run's jump tank at least the dearest lane's 3 units (its
+    capacity when it holds fewer), the guest paused for the poke"""
+    m.pause()
+    try:
+        nvo, o = (p.block()["segs"]["STATE"] << 4) + K["RRST_NAV"], S.nvb()
+        if m.read(nvo + o["FLAGS"], 1)[0] & N.NVF_FUEL and m.read(nvo + o["JFUEL"], 1)[0] < 3:
+            m.write(nvo + o["JFUEL"], m.read(nvo + o["JCAP"], 1))
+    finally:
+        m.run()
+
+
 def tanks_full(m, p):
-    """fuel_full on the running guest: a lane costs LANE_FUEL at its entry
-    (F1, 18.20.1) and a WREN's tank holds three, so a path of more lanes is
-    refused NO JUMP FUEL - fly_to is not about fuel (regulus-fuel is)"""
+    """fuel_full on the running guest: a lane costs 1-3 units at its entry
+    (27.3) and a WREN's tank holds four, so a path of more lanes is refused
+    NO JUMP FUEL - fly_to is not about fuel (regulus-fuel is)"""
     m.pause()
     try:
         fuel_full(m, p.block()["segs"]["STATE"] << 4)
@@ -2918,6 +2923,7 @@ def save_one(tag, machine, fence=False):
         comms_quiet(m, p, tag, "CONTINUE")
         # 6b. Esc INSIDE a lane: saved as the node it left (the lane is not
         # crossed until the arrival, 18.22), the title; C back to that node
+        jump_ok(m, p)                   # (27.5: the tank topped up first)
         b0 = bytearray(run_block(m, p))
         nv0 = NK.nav_now(m, p)
         lane_go(m, p, g["nodes"][to]["nb"][0])
@@ -2927,10 +2933,10 @@ def save_one(tag, machine, fence=False):
         p.wait_ticks(3)
         why, rec = rrec(p)
         wy, rc = R.load_slot(rec, 1)
-        if nv0.flags & N.NVF_FUEL:      # (F1, 18.20.1: the lane's LANE_FUEL is
+        if nv0.flags & N.NVF_FUEL:      # (F1, 27.3: the lane's cost is
             sa = G.run_at("run_ship")   # charged at its ENTRY, and the save
             sh = R.ship_unpack(bytes(b0[sa:sa + R.SHIP_SIZE]))   # takes the
-            sh["jfuel"] = nv0.jfuel - R.LANE_FUEL                # tanks as
+            sh["jfuel"] = nv0.jfuel - G.cost_ab(g, to, g["nodes"][to]["nb"][0])  # tanks as
             sh["sfuel"] = nv0.sfuel                              # NAV has them)
             b0[sa:sa + R.SHIP_SIZE] = R.ship_pack(sh)
         check(wy == R.SW_OK and rc["run"][G.run_at("run_node")] == to

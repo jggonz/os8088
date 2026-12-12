@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 164         ; the spine refuses a module built with another
+RR_ABI          equ 165         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -672,6 +672,14 @@ RR_ABI          equ 164         ; the spine refuses a module built with another
                                 ; alone) - the choice ends the talk's
                                 ; mission, its I_MSN<slot> crates counted
                                 ; free cells (STN's st_troom)
+                                ; 165: JUMP FUEL IN UNITS (REGULUS-SPEC 27,
+                                ; RR_SIMVER 61): RRSH_JFUEL, the NAV block's
+                                ; tanks and RRSX_JFUEL / RRSX_JCAP in UNITS,
+                                ; the stations' records' nibble units sold,
+                                ; the galaxy cache's byte 2 fuel flags
+                                ; (GALVER 4), the record's byte 15 (GENVER 10)
+                                ; and head byte 2 (STRANDING's facts),
+                                ; REGULUS.SAV v16
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1508,7 +1516,7 @@ RRUN_JAMOFF     equ 3           ;   (rrsim RRUN_TEXT; VID's vid_m11..)
 RRUN_TURN       equ 4
 RRUN_OUTRANGE   equ 5
 RRUN_COUNT      equ 5
-RRFU_JLOW       equ 1           ; jump fuel for one lane or none: the next
+RRFU_JLOW       equ 1           ; jump fuel under FUEL["jlow"] (27.5: the dearest lane): the next
                                 ;   lane is the LAST (12.2's `LAST LANE`)
 RRFU_SLOW       equ 2           ; subspace fuel short of the SELECTED jump
 RRGA_NONE       equ 0           ; the gauge's sources (the weapons plan 12.5),
@@ -2180,7 +2188,10 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 15          ;   (15: RR_ABI 149, RRRN_TALKX - the
+RRRS_V          equ 16          ;   (16: RR_ABI 165, JUMP FUEL IN UNITS -
+                                ;   the ship record's and the stations'
+                                ;   records' fuel, REGULUS-SPEC 27.11)
+                                ;   (15: RR_ABI 149, RRRN_TALKX - the
                                 ;   RUN part 734)
                                 ;   (14: RR_ABI 138, RRRN_MSN - the RUN
                                 ;   part 730)
@@ -2894,24 +2905,17 @@ RR_MOD_BSS equ (%1)
 %%no:
 %endmacro
 
-; RR_JTANK - (REGULUS-SPEC 15.10, rrship.jtank_of) AL = a class's jump tank:
-; + 10 a CROWNS level, the level the byte %1 (the run's run_perks[3]; at most
-; 4, a hostile byte fenced), at most 255. Clobbers DX
+; RR_JTANK - (REGULUS-SPEC 15.10, 27.5, rrship.jtank_of) AL = a class's
+; jump tank: + 1 a CROWNS level (UNITS since RR_ABI 165; 10 until then), the
+; level the byte %1 (the run's run_perks[3]; at most 4, a hostile byte
+; fenced). Clobbers DX
 %macro RR_JTANK 1
     mov dl, %1
     cmp dl, 4
     jbe %%l
     mov dl, 4
 %%l:
-    mov dh, dl
-    shl dl, 1
-    shl dl, 1
-    add dl, dh
-    shl dl, 1
     add al, dl
-    jnc %%x
-    mov al, 255
-%%x:
 %endmacro
 
 ; RR_JROW %1 - (15.10) STN's class row: SI -> its row of stn_classes ->

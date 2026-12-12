@@ -655,7 +655,7 @@ in_market:
     shl bx, 1
     shl bx, 1
     mov al, [es:RRST_RUN + RRRN_NODES + 2 + bx]
-    and al, 0Fh
+    and al, 7                   ; (GALVER 4: bits 3, 7 the fuel flags)
     cmp al, 7
     jbe .t
     mov al, 7

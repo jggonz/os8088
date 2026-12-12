@@ -9,36 +9,10 @@
 ; EQUALS tools/rrship.py's station_jamt, fsold_get, record_sold and
 ; sys_stocks (rrstnrec.inc's sr_find: the including module's too); STN's st_srec makes the same draw as the fifth of its station
 ; record. DS = STATE (SY: RRST_SYS; the RUN block at RRST_RUN); ES = NAV,
-; the tables (nv_jstock, nv_jamt, rrnav.inc) through it - NAV's own ES, and
+; its tables through it (none since GENVER 10) - NAV's own ES, and
 ; the export row's for SCR (rrnavx.inc): never CS (REGULUS-SPEC 3 rule 3).
 ; =============================================================================
 
-; fu_sys - DL = 1 when the record is the run's HOME node's (its first
-; station's stock is NV_JHOME): CF = 1 when a station of RRST_SYS still HAS
-; jump fuel - its stock past the lanes sold there, its POI's byte 15 (the
-; arrival's stamp, fu_stamp). Clobbers AX BX CX DX SI
-fu_sys:
-    mov cl, [SY + 3]
-    xor ch, ch
-    xor bx, bx
-    jcxz .no
-.p:
-    call nv_poi                 ; SI -> POI BX
-    cmp byte [si + 5], NVK_STATION
-    jne .n
-    call fu_stock
-    xor dl, dl                  ; (the first station only: home's)
-    cmp al, [si + 15]
-    ja .yes
-.n:
-    inc bx
-    loop .p
-.no:
-    clc
-    ret
-.yes:
-    stc
-    ret
 
 ; fu_stamp - THE ARRIVAL's stamp (rrship.record_sold; NAV, in the arrival's
 ; tick): AL = the node arrived at - each station POI's byte 15 the lanes the
@@ -83,21 +57,24 @@ fu_sold:
     pop es
     ret
 
-; fu_stock - BX = a station's POI, SI -> its record, DL = 1 the run's home
-; node's first station: AL = its JUMP FUEL STOCK in lanes, 0 none
-; (rrship.station_jamt) - rrgal.mix(seed, poi) (seed ^ poi x 40503, three
-; LCG steps), four of station_rec's draws skipped, the fifth under the
-; SYSTEM's odds (the record's byte 15, GENVER 6), else the danger tier's;
-; the amount nv_jamt[tier] +
-; the fifth state's bits 6-7, a refinery NV_JREF more, at most NV_JMAX; the
-; home's first station NV_JHOME. Keeps BX CX DX SI
+; fu_stock - BX = a station's POI, SI -> its record, DL bit 0 the system's
+; FIRST station, bit 1 the run's HOME node: AL = its JUMP FUEL STOCK in
+; UNITS, 0 none (rrship.station_jamt, REGULUS-SPEC 27.5) - the home's first
+; station NV_JHOME; off a FUEL NODE (the record's byte 15 0, GENVER 10)
+; none; on one the first station always and the others when the fifth draw
+; (rrgal.mix(seed, poi): seed ^ poi x 40503, three LCG steps, four of
+; station_rec's draws skipped) is under byte 15; the amount NV_JLO + the
+; fifth state's bit 6 (FUEL's jref 0: a refinery no more). Keeps BX CX DX SI
 fu_stock:
     push bx
     push cx
     push dx
     mov al, NV_JHOME
-    or dl, dl
-    jnz .x
+    cmp dl, 3
+    je .x
+    xor al, al
+    cmp [SY + 15], al
+    je .x
     mov ax, 40503
     mul bx
     xor ax, [SY + 10]
@@ -107,31 +84,18 @@ fu_stock:
     mul dx
     add ax, 13849
     loop .l
-    mov bl, [SY + 13]           ; the danger tier, to 7
-    cmp bl, 7
-    jbe .t
-    mov bl, 7
-.t:
-    xor bh, bh
-    mov ch, al                  ; (the state's low byte: bits 6-7)
-    mov cl, 6
-    shr ch, cl
-    add ch, [es:nv_jamt + bx]
-    cmp byte [si + 8], NV_MREFINERY
-    jne .o
-    add ch, NV_JREF
-.o:
-    mov cl, [SY + 15]           ; THE SYSTEM'S ODDS (GENVER 6, 21.10), 0:
-    or cl, cl                   ; the tier's
-    jnz .od
-    mov cl, [es:nv_jstock + bx]
-.od:
-    cmp ah, cl
+    mov ch, al                  ; (the state's low byte: bit 6)
+    and ch, 40h
+    rol ch, 1
+    rol ch, 1
+    add ch, NV_JLO              ; (a refinery no more: rrship.FUEL's jref 0)
+    mov bx, sp                  ; (the caller's DL: the first station
+    test byte [ss:bx], 1        ; always)
+    jnz .y
+    cmp ah, [SY + 15]
     jae .no
+.y:
     mov al, ch
-    cmp al, NV_JMAX
-    jbe .x
-    mov al, NV_JMAX
     jmp short .x
 .no:
     xor al, al

@@ -820,10 +820,12 @@ def main():
           "node (gate_node), once a passage, and nothing out of a run or off a gate; the dock "
           "offer's page at a run's gate is gate_dock_text, out of a run 17.10's (%d cases)"
           % (len(seeds[:8]), rn), "REGULUS-SPEC 18.25: " + "; ".join(rb))
-    # FUEL (F1, 18.20.1): a run's tanks counting - the info lines' JUMP FUEL
-    # (the route's cost and what is held) and the gate's page's fuel
-    # sentence (refused, its cost, the LAST LANE), for tanks of 0, 15 and 40
-    for jf in (0, 15, 40):
+    # FUEL (F1, 27.4): a run's tanks counting - the info lines' JUMP FUEL
+    # (the fuel-cheapest way's first lane against what is held) and the
+    # gate's page's fuel sentence (refused, the lane's cost, the LAST LANE),
+    # for tanks of 0, 2 and 1 unit (the last the red arm's: some way's first
+    # lane dearer than it)
+    for jf in (0, 2, 1):
         FUEL[0] = jf
         fb, fn = mapcheck(scr, seeds[:4])
         rb2, rn2 = ring(scr, seeds[:3])
@@ -836,7 +838,7 @@ def main():
         fb, _ = mapcheck(scr, seeds[:1])
     finally:
         G.node_info = keep
-    check(fb and "SHORT" in fb[0], "RED ARM: with a tank of 40 a reference with no SHORT OF FUEL parts from the map",
+    check(fb and "SHORT" in fb[0], "RED ARM: with a tank of 1 a reference with no SHORT OF FUEL parts from the map",
           "if not, the fuel lines compare nothing (%r)" % fb[:1])
     FACTS[0] = False                # RED ARM (21.14): a reference of forecasts
     try:                            # only must part from the module

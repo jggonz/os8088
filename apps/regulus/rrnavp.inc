@@ -1285,25 +1285,16 @@ nv_trow:
 ; = the POI, ES = STATE -> CF=0: SI -> the entry, ES = MODELS; CF=1 none
 ; (a hail asked of no station, no TEXT part). Clobbers AX BX CX DX DI
 ; nv_xfuel - the expander's FUEL (F1, rrgal._fuel_of): AL = 1 when the POI
-; nv_xi still HAS jump fuel - rrfuel.inc's fu_stock on STATE (the run's home
-; node's first station's NV_JHOME) past what the run has bought there
+; nv_xi still HAS jump fuel - rrfuel.inc's fu_stock on STATE (the system's
+; first station, the run's home node: 27.5) past what the run has bought there
 ; (fu_sold, 19.18.10) - else 0. DS = ours. Keeps ES DI
 nv_xfuel:
     push es
     push di
     mov bl, [nv_xi]
     xor bh, bh
-    xor dl, dl                  ; DL = 1: the home's first station
-    mov es, [rr_ctx + RRC_STATE]
-    mov dh, 0FFh                ; (DH: the node, 0FFh out of a run)
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .h
-    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
-    jne .h
-    mov al, [es:RRST_RUN + RRRN_NODE]
-    mov dh, al
-    cmp al, [es:RRST_RUN + RRRN_GAL + 1]
-    jne .h
+    xor dl, dl                  ; DL: bit 0 the first station, bit 1 the
+    mov es, [rr_ctx + RRC_STATE] ; run's home node (fu_stock, 27.5)
     xor si, si                  ; the first station: this one?
 .f:
     cmp byte [es:SYP + si + 5], NVK_STATION
@@ -1314,8 +1305,19 @@ nv_xfuel:
     mov cl, 4
     shr si, cl
     cmp si, bx
-    jne .h
+    jne .f2
     inc dx
+.f2:
+    mov dh, 0FFh                ; (DH: the node, 0FFh out of a run)
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .h
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .h
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov dh, al
+    cmp al, [es:RRST_RUN + RRRN_GAL + 1]
+    jne .h
+    or dl, 2
 .h:
     push ds
     push ds                     ; (ES = ours: fu_stock and fu_sold are NAV's

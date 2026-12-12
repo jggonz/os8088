@@ -360,7 +360,9 @@ def main():
         shot("10b-run")
         gsleep(2)
         sc = segbase(K["RRSEG_SCENE"])
-        box.dbg(["setpmem 0x%x 1 0x%x" % (sc + K["RRSL"] + K["RRSL_LANE"], to + 1)])
+        nvj = segbase(K["RRSEG_STATE"]) + K["RRST_NAV"] + N.nav_off("jfuel")
+        box.dbg(["setpmem 0x%x 1 0x%x" % (nvj, 3)])     # (REGULUS-SPEC 27.5: a run
+        box.dbg(["setpmem 0x%x 1 0x%x" % (sc + K["RRSL"] + K["RRSL_LANE"], to + 1)])  # starts EMPTY)
         box.until(lambda: (blk() or {}).get("mode") == K["RRMO_LANE"]
                   or box.faults(), "the lane", 30)
         b = show("lane")

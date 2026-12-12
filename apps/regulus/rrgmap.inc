@@ -48,8 +48,7 @@ nv_s_gnomk: db 'NO MARKET', 0
 nv_s_gnokn: db 'PRICES NOT KNOWN', 0
 nv_s_gsits: db 'SITES  ', 0         ; (22.14) line 3: the KNOWN sites, in words
 nv_s_gnone: db 'NONE KNOWN', 0
-nv_s_gffor: db '  FUEL FOR ', 0      ; (21.14) the top line: the tank in lanes
-nv_s_glns:  db ' LANES', 0
+nv_s_gffor: db '  JUMP FUEL ', 0     ; (27.4) the top line: the tank in units
 nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
 nv_s_gfw:   db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
@@ -319,6 +318,10 @@ nv_gmatch:
 ; them, isqrt of the squared distance (rrgal.lane_len). Clobbers BX CX DX
 ; SI DI
 nv_glen:
+    call nv_gd2
+    jmp nv_isqrt
+; nv_gd2 - ...DX:AX = the squared distance (the lane's cost's bands, 27.3)
+nv_gd2:
     push ax
     call nv_grec
     mov si, bx
@@ -342,7 +345,150 @@ nv_glen:
     add ax, cx
     pop cx
     adc dx, cx
-    jmp nv_isqrt
+    ret
+
+; nv_gfuel - (REGULUS-SPEC 27.4) at the map's opening: nv_gcst, each node's
+; four lane slots' JUMP FUEL (rrgal.lane_cost2 by the squared length; 0 no
+; lane), then nv_gkey, the FUEL-CHEAPEST keys from here (rrgal.fuel_keys:
+; cost x 32 + lanes, relaxed to a fixed point). Clobbers all but DS BP
+nv_gfuel:
+    mov es, [rr_ctx + RRC_STATE]
+    xor di, di                  ; DI = node x 4 + slot
+.c:
+    mov ax, di
+    shr al, 1
+    shr al, 1
+    cmp al, [nv_gn]
+    jae .k
+    call nv_grec                ; BX -> its record (keeps AX)
+    mov si, di
+    and si, 3
+    mov ah, [es:bx + 4 + si]
+    mov byte [nv_gcst + di], 0
+    cmp ah, 0FFh
+    je .cn
+    push di
+    call nv_gd2
+    pop di
+    mov cl, 3
+    or dx, dx
+    jnz .cs
+    cmp ax, NV_LCOST2 * NV_LCOST2
+    jae .cs
+    dec cx
+    cmp ax, NV_LCOST1 * NV_LCOST1
+    jae .cs
+    dec cx
+.cs:
+    mov [nv_gcst + di], cl
+.cn:
+    inc di
+    jmp short .c
+.k:
+    push ds
+    pop es
+    mov di, nv_gkey             ; the keys: FFFFh, here's 0
+    mov cx, 32
+    mov ax, 0FFFFh
+    rep stosw
+    mov bl, [nv_gat]
+    xor bh, bh
+    shl bx, 1
+    mov word [nv_gkey + bx], 0
+.r:
+    mov byte [nv_gb], 0         ; a pass: nothing moved yet
+    xor di, di
+.rs:
+    mov ax, di
+    shr al, 1
+    shr al, 1
+    cmp al, [nv_gn]
+    jae .rp
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov dx, [nv_gkey + bx]      ; key(i) + c x 32 + 1 against key(j)
+    cmp dx, 0FFFFh
+    je .rn
+    mov cl, [nv_gcst + di]
+    or cl, cl
+    jz .rn
+    push ax
+    mov al, 32
+    mul cl
+    inc ax
+    add dx, ax
+    pop ax
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_grec
+    mov si, di
+    and si, 3
+    mov bl, [es:bx + 4 + si]
+    xor bh, bh
+    shl bx, 1
+    cmp dx, [nv_gkey + bx]
+    jae .rn
+    mov [nv_gkey + bx], dx
+    mov byte [nv_gb], 1
+.rn:
+    inc di
+    jmp short .rs
+.rp:
+    cmp byte [nv_gb], 0
+    jne .r
+    ret
+
+; nv_gwayc - (27.4, rrgal.route_fuel) the selection not here: AL = the JUMP
+; FUEL of the FIRST lane of the fuel-cheapest way from here to it - back
+; from it, each node's predecessor the lowest-indexed neighbour u with
+; key(u) + cost x 32 + 1 = its key (rrgal.fuel_path). Clobbers all but DS BP
+nv_gwayc:
+    mov al, [nv_gsel]
+.v:
+    mov [nv_gi], al
+    mov byte [nv_gj], 0FFh
+    mov ah, 4
+    mul ah
+    mov di, ax                  ; DI = v x 4
+    mov al, [nv_gi]
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov dx, [nv_gkey + bx]      ; key(v)
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_grec
+    mov si, bx                  ; SI -> v's record, BX its slot
+    xor bx, bx
+.u:
+    mov cl, [nv_gcst + di + bx]
+    or cl, cl
+    jz .un
+    mov al, [es:si + 4 + bx]    ; u, a lower index than the best yet
+    cmp al, [nv_gj]
+    jae .un
+    push bx
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov al, 32
+    mul cl
+    inc ax
+    add ax, [nv_gkey + bx]
+    pop bx
+    cmp ax, dx
+    jne .un
+    mov al, [es:si + 4 + bx]
+    mov [nv_gj], al
+    mov [nv_gb], cl
+.un:
+    inc bx
+    cmp bx, 4
+    jb .u
+    mov al, [nv_gj]
+    cmp al, [nv_gat]
+    jne .v
+    mov al, [nv_gb]
+    ret
 
 ; nv_gsecs - AX = a lane's length -> AX = its transit, s (rrgal.lane_secs:
 ; 6 + (L - 16) 3 / 48, 6 to 9 - 18.25; 3 to 8 until then)
@@ -1023,27 +1169,16 @@ nv_gtop:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:GM_RUN + RRRN_JUMPS]
     call nv_gcatd
-    mov es, [rr_ctx + RRC_STATE]    ; (21.14) A RUN'S TANK, in lanes: FUEL
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FOR n LANES (rrgal.gmap_top)
+    mov es, [rr_ctx + RRC_STATE]    ; (27.4) A RUN'S TANK, in units: JUMP
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FUEL n (rrgal.gmap_top)
     jz .t
     mov al, [es:NV + NVB_JFUEL]
-    xor ah, ah
-    mov cl, NV_LANE_FUEL
-    div cl
     xor ah, ah
     push ax
     mov si, nv_s_gffor
     call nv_gcats
     pop ax
-    push ax
     call nv_gcatd
-    mov si, nv_s_glns
-    call nv_gcats
-    pop ax
-    dec ax
-    jnz .t
-    dec di                      ; (1 LANE)
-    mov [di], al
 .t:
     mov al, NVC_VAL
     mov bx, 2
@@ -1158,6 +1293,7 @@ nv_ginfo:
     call nv_gnby
     mov cl, 4
     shr al, cl
+    and al, 7                   ; (GALVER 4: bit 7 NF_JCACHE)
     jz .h1
     mov si, nv_s_gcom
     call .fac
@@ -1343,21 +1479,20 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_ghops
     call nv_gcats
-    mov al, NVC_LAB             ; (F1, 18.20.1, 21.14) A RUN'S: the tank
-    mov ah, [nv_gsel]           ; short of the shortest way - LANE_FUEL a
-    cmp ah, [nv_gat]            ; lane - and the line is the warning's,
-    je .l3d                     ; with its words for a 1bpp card
+    mov al, NVC_LAB             ; (F1, 18.20.1, 21.14, 27.4) A RUN'S: the
+    mov ah, [nv_gsel]           ; tank short of the FIRST lane of the
+    cmp ah, [nv_gat]            ; fuel-cheapest way - and the line is the
+    je .l3d                     ; warning's, with its words for a 1bpp card
     mov es, [rr_ctx + RRC_STATE]    ; (rrgal.node_info, route_fuel)
     test byte [es:NV + NVB_FLAGS], NVF_FUEL
     jz .l3d
-    mov cl, [es:NV + NVB_JFUEL]
-    mov ax, [nv_gaway]
-    mov dl, NV_LANE_FUEL
-    mul dl
-    xor ch, ch
-    cmp ax, cx
+    push di
+    call nv_gwayc
+    pop di
+    mov es, [rr_ctx + RRC_STATE]
+    cmp [es:NV + NVB_JFUEL], al
     mov al, NVC_LAB
-    jbe .l3d
+    jae .l3d
     push ds
     pop es
     mov si, nv_s_gshort
@@ -1709,6 +1844,7 @@ nv_gopen:
     mov al, [nv_gat]            ; the hops from here (the fog, the info)
     mov di, nv_gdat
     call nv_ghops
+    call nv_gfuel               ; (27.4) the lanes' costs, the cheapest keys
     xor al, al                  ; THE START: the log's target (24.13), else
     xchg al, [nv_gwant]         ; here
     dec al
@@ -1928,6 +2064,10 @@ nv_dgate:
     push ax
     mov ah, [nv_gat]
     call nv_glen
+    push ax
+    call nv_gcost               ; (27.4) the lane's jump fuel
+    mov [nv_xlc], al
+    pop ax
     call nv_gsecs
     mov [nv_xsec], ax
     pop ax
@@ -1936,6 +2076,21 @@ nv_dgate:
     ret
 .no:
     stc
+.x:
+    ret
+
+; nv_gcost - AX = a lane's map length -> AL = its JUMP FUEL (REGULUS-SPEC
+; 27.3, rrgal.lane_cost: 1 under NV_LCOST1, 2 under NV_LCOST2, else 3).
+; Clobbers CX
+nv_gcost:
+    xchg ax, cx
+    mov al, 1
+    cmp cx, NV_LCOST1
+    jb .x
+    inc ax
+    cmp cx, NV_LCOST2
+    jb .x
+    inc ax
 .x:
     ret
 

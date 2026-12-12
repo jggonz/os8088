@@ -544,7 +544,7 @@ ne_pool:
     or ch, ch
     jz .gd
     mov cl, [si + 2]
-    and cl, 15
+    and cl, 7                       ; (GALVER 4: bits 3, 7 the fuel flags)
     mov ax, 1
     shl ax, cl
     or dx, ax
@@ -898,7 +898,7 @@ ne_node:
     jz .n
 .t:
     mov cl, [si + 2]
-    and cl, 15
+    and cl, 7                       ; (GALVER 4: bits 3, 7 the fuel flags)
     mov ch, [es:bx + ER_TIERS]
     mov dh, ch
     and dh, 15

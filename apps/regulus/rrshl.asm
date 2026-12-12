@@ -2469,7 +2469,8 @@ sh_nrun3:
 ; sh_nperk - (15.10) NEW RUN's store in its first save (rrship.run_start_terms,
 ; new_run): the STARTER PURSE's and each picked perk's credits, each picked
 ; UTILITY perk fitted in the first slot the class leaves free that takes it
-; (its hull and flares added), the jump tank FULL at the CROWNS level,
+; (its hull and flares added), the jump tank EMPTY (27.5; RESERVE CAN's
+; RROP_JFUEL fills its arg),
 ; run_perks the picks (STATE's RRST_NPICK, 3 bits each) and the level.
 ; ES = STATE, sh_meta the slot's. Clobbers AX BX CX DX SI
 sh_nperk:
@@ -2491,16 +2492,8 @@ sh_nperk:
     xor bh, bh
     add al, [rrshp_pjt + bx]
     mov [es:RRST_RUN + RRRN_PERKS + 3], al
-    mov ah, 10                      ; the jump tank full: the class's + 10 a
-    mul ah                          ; level (rrship.jtank_of)
-    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
-    xor bh, bh
-    mov dl, [nr_jcap + bx]
-    add al, dl
-    jnc .j
-    mov al, 255
-.j:
-    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    mov byte [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], RRSHP_JSTART  ; (27.5)
+                                    ; the jump tank EMPTY (RESERVE CAN: below)
     test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
     jz .p
     add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
@@ -2522,12 +2515,19 @@ sh_nperk:
     add al, RRCK_PERKS0 - 1
     call nr_ent
     mov al, [bx + RRCE_OP]
+    cmp al, RROP_JFUEL              ; (27.5) RESERVE CAN: its jump fuel in
+    jne .cr                         ; the tank
+    mov al, [bx + RRCE_ARG]
+    add [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+.n0:
+    jmp .n
+.cr:
     cmp al, RROP_CREDITS
     jne .ut
     mov ax, [bx + RRCE_FIT]         ; (a credits entry's amount)
     add [es:RRST_RUN + RRRN_CREDITS], ax
     adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
-    jmp short .n
+    jmp short .n0
 .ut:
     cmp al, RROP_UTIL
     jne .n

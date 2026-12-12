@@ -9367,7 +9367,7 @@ recharge after the arrival, then went blank.
 
 ### 13.3.2 The fuel instruments (`RR_ABI` 50)
 
-*Amended by 27.5 (PLANNED, not built): the pips count jump fuel in the new UNITS against the tank (`LANE_FUEL` retired, no division); `RRFU_JLOW` is the tank under `jlow`.*
+*Amended by 27.5 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): the pips count jump fuel in UNITS against the tank (`LANE_FUEL` retired, no division: `nv_fuel`, STN's `st_hud`, FLT's `fl_jcap` the tanks in units); `RRFU_JLOW` is the tank under `jlow` (3).*
 
 The weapons plan's 12.2 gives a run TWO tanks - JUMP fuel, spent by the
 lane, and SUBSPACE fuel, spent by the in-system jump - and the owner placed
@@ -12795,7 +12795,7 @@ player inside `ESCAPE_HU` - THE RUNNER IS HELD, 17.8.4.**
 
 ### 17.8.1 Fuel: the tanks, a jump's cost and its refusal (the fuel wave F1, `RR_SIMVER` 35, `RR_ABI` 77; normative: `rrnav.fuel_set`, `sub_engage`, `sub_spend`, `sub_dry`, `fuel_inst`)
 
-*Amended by 27 (PLANNED, not built): the jump tank in the new UNITS (`jtank` 4-8), a run starts with it EMPTY, a lane costs 1-3 by its length (27.3).*
+*Amended by 27 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): the jump tank in UNITS (`jtank` 4-8), a run starts with it EMPTY (RESERVE CAN: 1), a lane costs 1-3 by its length (27.3).*
 
 The owner's design (the weapons plan 12.2): TWO fuels in two tanks, no hold
 space and no mass ("weight is cargo only"). JUMP fuel is spent by lanes
@@ -17684,7 +17684,7 @@ the map after it. `t_regulus_sim` replays `lane-2a17-s1.rrc`.
 
 ### 18.20.1 Jump fuel: the lane's cost, the refusal and STRANDED (the fuel wave F1, `RR_ABI` 77; normative: `rrnav.nav_tick`'s lane, `stranded`, `rrship.sys_stocks`, `rrgal.node_info`, `gate_dock_text`)
 
-*Amended by 27.3 and 27.7 (PLANNED, not built): a lane costs `lane_cost` 1-3, and STRANDED is the owner's rule - the tank short of every lane out, and not both jump fuel for sale in the system and an unvisited POI, nor enough fuel buyable here now - tested at the arrival, after a dock or a talk, and when the last unvisited POI is reached. No fuel is sold on credit.*
+*Amended by 27.3 and 27.7 (BUILT, `RR_ABI` 165, `RR_SIMVER` 61): a lane costs `lane_cost` 1-3, and STRANDED is the owner's rule - the tank short of every lane out, no POI of the system unvisited, and not enough fuel buyable here now - tested at the arrival and at every retest (`nv_watch`: the credits, the tank or the node's BEEN-AT word moved - a dock, a talk, a POI reached the first time). No fuel is sold on credit.*
 
 **A lane costs `LANE_FUEL` (10) of the jump tank, at its entry**: NAV's tick
 that takes the request (`nv_t_lane0`) - with the tanks counting (17.8.1) -
@@ -23393,7 +23393,7 @@ spine +2, VID's bss +1.
 
 #### 19.18.10 REFUEL's page, jump fuel's STOCK and the stations' run records (`RR_ABI` 83, `RR_SIMVER` 37)
 
-*Amended by 27.5 (PLANNED, not built): a selling station stocks 1-2 UNITS at 90 CR a unit, only at a FUEL NODE; the record's nibble is units sold; a full table drops the oldest record with nothing sold first.*
+*Amended by 27.5 (BUILT, `RR_ABI` 165, REGULUS.SAV v16): a selling station stocks 1-2 UNITS at 90 CR a unit (a placeholder), only at a FUEL NODE; the record's nibble is units sold; a full table drops the oldest record with nothing sold first.*
 
 The owner (2026-12-07): *"Refuel: We'll need the ability to select how
 much of each fuel; that can be a sub screen of Refuel. Also, stock -
@@ -25873,7 +25873,7 @@ assembled NAV), `t_regulus_sim` (the recordings remade at 40),
 
 ### 21.10 A system's FEATURES: what they do, and JUMP FUEL's odds (`GENVER` 6)
 
-*Amended by 27.6 (PLANNED, not built): who sells jump fuel becomes a NODE's flag (`NF_JFUEL`, its first station always), placed by the generator's REPAIR so a way to REGULUS always exists; byte 15 carries it to the stations.*
+*Amended by 27.6 (BUILT, `GALVER` 4, `GENVER` 10): who sells jump fuel is a NODE's flag (`NF_JFUEL`, its first station always), placed by the node's seventh draw and the generator's REPAIR so a way to REGULUS always exists; byte 15 carries it to the stations (`JSTOCK2` 96 on a fuel node, 0 elsewhere).*
 
 Until `GENVER` 6 a star's or a planet's FORM (17.1.1: binary, pulsar,
 black hole, ringed, moons, shattered), a ROCK FIELD, a DERELICT, a COMET
@@ -31563,11 +31563,14 @@ Each is already a field somewhere, so each is a number, not a wave:
 - **kern_mega**: nothing (the block and the tables are STATE's and FLT's;
   `regulusmega` confirms in the final pass).
 
-## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_check`; `rrnav.stranded`; `rrship.FUEL`)
+## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0 and B1 - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
-**Status: PLANNED (2026-12-11).** The owner's decisions are BINDING and
+**Status: BUILT (2026-12-12): B0 (the host model) and B1 (the guest: NAV,
+SCR, STN, SHL) - `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10, `GALVER` 4,
+REGULUS.SAV v16; what was built and measured, and where it parts from the
+proposal below, is 27.13.** The owner's decisions are BINDING and
 listed first (27.1), with the owner's answers to the plan's questions of
-the same day; the rest is a proposal for review. It amends 13.3.2,
+the same day; the rest was the proposal, kept as written. It amends 13.3.2,
 17.8.1, 18.20.1, 19.18.10 and 21.10 where marked there (17.8.2, ADRIFT,
 is unchanged: 27.9). Waves
 B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
@@ -32026,6 +32029,108 @@ recording's CRC that skims - none today - and the event's arm), **`RR_ABI`
 +1** (`RRSL_SKIM`, `WORK_SKIM`, the RF code), no `GENVER`, no `GALVER`.
 **Wave B2** (29.2): fuel's, after B1's units, needing nothing of trade.
 kern_mega: nothing of its own.
+
+### 27.13 AS BUILT (waves B0 and B1, 2026-12-12)
+
+**B0, the host model** (`tools/rrgal.py`, `rrship.py`, `rrnav.py`,
+`rrsite.py`, `rrtalk.py`; `rrplay.py`, `rrsim.py` follow):
+
+- `rrgal.lane_cost(L)` (and `lane_cost2(d2)` on the squared length, the
+  guest's), `LCOST_L1` 28, `LCOST_L2` 41, `LCOST_BH` 0 (reserved, off);
+  `cost_ab`, `cmin`. **Measured, galaxies 1-5,000** (`rrgal.py
+  fuelcheck`): lanes 29% / 49% / 22% cost 1 / 2 / 3; the fuel-cheapest way
+  home -> REGULUS 16.6 units on average (median 16, p90 19, worst 28) over
+  8.9 lanes - 27.3's figures.
+- The node's flags: `NF_JFUEL` 08h and `NF_JCACHE` 80h in the cache's byte
+  2 (`galaxy_bytes`; every reader of the tier masks 7 and of the second
+  secondary `>> 4 & 7` now - `rrsite.node_of`, NAV's `rrgalg.inc`,
+  `rrsite.inc`, `rrenc.inc`, `rrmsnc.inc`, `rrintel.inc`, SCR's map). G-F3 is
+  the node roll's SEVENTH draw (`node_roll`: `chance(JNODE_ODDS[class])`,
+  the node's own stream, so nothing else moves); G-F1 and the REPAIR run
+  once on the galaxy kept (`galaxy(..., repair=True)`, `fuel_repair`).
+  The fuel-cheapest search is a fixed-point relaxation of keys `cost x 32 +
+  lanes` (`fuel_keys`), the path back from REGULUS each node's
+  LOWEST-INDEXED neighbour on a cheapest way (`fuel_path`); the walk
+  (`fuel_walk`) and the repair count a fuel node's 1 (the home's `jhome`
+  2) and a cache's `jcache` 2, a WREN's tank of 4. **Measured**: 53% of
+  nodes are fuel nodes, 4.0 guaranteed caches a galaxy; G-F1 and G-F2 hold
+  on all 5,000 galaxies; RED ARM (the repair off): 1,000 of 1,000 fail.
+- `node_context`'s fuel is the system record's byte 15: `JSTOCK2` 96 on a
+  fuel node, 0 elsewhere (`GENVER` 10; `FUEL_ODDS` stays the galaxy
+  scan's FORECAST only - see *Left* below).
+- `rrship.FUEL`: 27.10's proposed column, every value: `jtank` 4 4 5 5 7 8
+  6 6, `jcrown` 1, `jstart` 0, `perk_jfuel` 1, `jlow` 3, `price_j` 90,
+  `jamt_lo` 1 / `jamt_hi` 2, `jhome` 2, `jref` 0, `jcache` 2; `lane` and
+  `LANE_FUEL` are gone. `station_jamt` / `station_rec` take `first` (the
+  system's first station): on a fuel node it always stocks, the others
+  under byte 15; off one none; the amount `jamt_lo` + the fifth draw's state
+  bit 6. The perk RESERVE CAN (`OP_JFUEL` 6, 150 CROWNS, appended after
+  NEST EGG so no saved perk index moves) starts the tank at 1.
+  `stnrec_put`'s full table drops the oldest record with NOTHING SOLD
+  (else the oldest).
+- STRANDING's facts are one byte, `rrship.strand_facts`: CMIN (bits 0-1),
+  `SF_UNVIS` 4 (a POI of the record not BEEN AT), and bits 4-7 the most
+  units ONE station still has AND the bank buys at its price (the tier's
+  level moved by the station's faction's standing; a station that would not
+  dock the player none), at most 15. It rides in the system record's head
+  byte 2 (written 1 by the generator and read by nothing before), so the
+  arrival's EVT_SYSREC carries the guest's facts to a replay exactly as
+  the stations' sold units in their byte 15 already did. `rrnav.stranded(nv,
+  facts)` is (F) and not (P) and not (A); `strand_test` restamps the byte
+  from the run when the host flight carries one (`rrgal.Run`'s `st.strand`)
+  and reads the record's otherwise (a replay).
+- **The retest** (27.7's three triggers, folded into one): `nv_watch`, every
+  tick after `si_tick`, tests again when the credits, the jump tank or the
+  node's BEEN-AT word moved since the last tick - a DOCK's purchase, a
+  TALK's grant or price, the first time a POI is reached - out of a lane;
+  a flight's first tick always (`rrgal.Run.step` the same, `self.watch`).
+  A retest's facts reach a host replay of a guest recording only through
+  the next arrival's record: a run STRANDED by a retest replays to its
+  last tick and parts there (no recording does that today).
+- `route_fuel` is the fuel-cheapest way's (units, SHORT when the tank is
+  under its FIRST lane); `gmap_top` `JUMP FUEL n`; `gate_fuel_text(jfuel,
+  c)` `IT TAKES c JUMP FUEL OF YOUR n.` (`THE LAST LANE YOUR TANK HOLDS.`
+  when it empties the tank).
+- `rrgal.lane_labels` / `lane_label` and `label_check` (`rrgal.py
+  labelcheck`), the lanes in the guest's order (each node's slots to a
+  higher node): **measured over galaxies 1-2,000: a digit for 95.6% of
+  lanes on CGA and mode 0Dh, 98.0% on Hercules**; no cell off the map, on a
+  node's box or on another digit; RED ARM (no node box) 276 faults.
+  `LABEL_MIN` is 95 (proposed 98: the 9 x 9 boxes leave the shortest
+  lanes no room on the 320-wide map; the way line still says the cost).
+- `rrgal.py fuelcheck`'s economy, `economy_minimal` (27.8's `minimal`, a
+  bot: the fuel-cheapest way, every unit it passes and can pay for, every
+  FUEL CACHE site, no fight, no revisit, an `income` a system standing in
+  for pods, kills, salvage and missions - none modelled): **the poorest
+  background (250 CR), every class: REGULUS 0% with no income, 100% with
+  +300 CR a system** (~1,400-1,500 CR spent on fuel). The economic half is
+  the balance pass's (27.1.9); `GF_MIN` 85 is reported, not enforced.
+- `rrtalk`: `JF_LANE` 1 (UNITS), `JF_GRANT_MAX` 3 held by the reader (`give
+  JFUEL n`, n a literal 1..3); `JF_FLOOR` 1 unit. Every shipped `JFUEL`
+  amount is 1 or 2: none moved.
+
+**B1, the guest**:
+
+| module (slot) | what | bytes |
+|---|---|---|
+| NAV (M2 33 -> **34 KB**) | `nv_t_lane0`'s cost by `llen` (NV_LCOST1/2); `nv_strand`, `nv_sfacts` (CMIN by `g_cost`, (P), (A) with the price and standing), `nv_watch`; `fu_stock`'s rule (DL bit 0 the first station, bit 1 home; `fu_sys` gone); `nv_fuel` in units; `rrgalg.inc`'s seventh draw, `g_frep` (G-F1, the relaxation, the path, the walk), `g_give`, `g_cost`, byte 15 from the flag; `rrsite.inc`'s forced cache; `sr_make`'s drop; `RR_JTANK` +1 a level | image 33,559 -> 34,525 (+966), bss +11 (`nv_wch`, `nv_sf*`) |
+| SCR (M3 29 KB, idle 733 -> 205) | `nv_gfuel` (each lane's cost, the fuel-cheapest keys from here, at the map's opening), `nv_gwayc` (the way line's first lane), `nv_gcost`, the top line, the gate page's cost (`nv_xlc`), `fu_stock`'s call, `sr_make` | image 26,778 -> 27,113 (+335), bss +193 (`nv_gcst` 128, `nv_gkey` 64, `nv_xlc`) |
+| STN (M4 58 KB) | `st_srec`'s stock (no tables), `st_shome` 1 first / 3 home's first, no jump fuel at no station, `st_hud`'s JLOW, `RR_JTANK`, `sr_make` | 58,836 -> 58,814 (-22) |
+| SHL (M1 48 KB) | the empty start (`RRSHP_JSTART`), RESERVE CAN's `RROP_JFUEL`; `nr_jcap` gone | image 35,644 -> 35,722 (+78) |
+| FLT | `FS_PJCAP` in units (emitted) | 0 |
+
+The launch claim 427 -> 428 KB (headroom 26 KB). **Versions**: `RR_SIMVER`
+61, `RR_ABI` 165, `GENVER` 10, `GALVER` 4, REGULUS.SAV v16 (`RRRS_V`,
+`SL_VER`). Every recording re-made (`t_regulus_sim`'s `regenerate`;
+`run_lanes` flies a CROWNS level 4 tank, `run_fuel` pokes the destination's
+BEEN-AT word full).
+
+**Left, deliberately**: the arrival's NOTE `BUY FUEL HERE: TANK LOW` (23
+cells, past `RF_TEXT_MAX` 19 - the words are the owner's to shorten); (A+)
+(C1's, with the price engine); the galaxy scan's FUEL forecast still reads
+`FUEL_ODDS` by class, not the node's flag (showing the flag would tell the
+player where the guaranteed path's fuel is - the owner's call); the
+proposed black-hole term `LCOST_BH` stays 0.
 
 ## 28. TRADE: a good's ROLE at a station, the quantities and the NEED (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrship.py` `good_role`, `role_price`, `trade_get`, `trade_put`, `trade_check`)
 

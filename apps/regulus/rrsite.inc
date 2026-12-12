@@ -61,7 +61,7 @@ si_gen:
     mov byte [SI_GN], 0
     call g_rec                  ; SI -> the node's cache record
     mov al, [si + 2]
-    and al, 15                  ; the tier (to 7)
+    and al, 7                   ; the tier (bits 3, 7 the fuel flags: GALVER 4)
     cmp al, 7
     jbe .t
     mov al, 7
@@ -217,6 +217,61 @@ si_gen:
     dec byte [SI_J]
     jnz .site
 .x:
+    mov dl, [SI_NODE]           ; (GALVER 4, REGULUS-SPEC 27.6) NF_JCACHE: a
+    call g_rec                  ; FUEL CACHE is the FIRST site - a drawn one
+    test byte [si + 2], RG_NFJCACHE ; moved to the front, else one made with
+    jz .xr                      ; two more draws, the last dropped past three
+    mov bl, SI_FUEL
+    call .taken                 ; (DI = its offset)
+    jc .mv
+    call rg_draw
+    mov ch, al
+    call rg_draw
+    mov cl, al
+    mov dh, [SI_PRI]            ; THE HOLDER: sec1 when it is and seed & 1,
+    mov al, dh                  ; else the primary
+    and al, 7
+    test cl, 1
+    jz .h0
+    mov ah, dh
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    and ah, 7
+    jz .h0
+    mov al, ah
+.h0:
+    mov si, SI_GL + 7           ; the two first moved up one
+.cp:
+    mov ah, [si]
+    mov [si + 4], ah
+    dec si
+    cmp si, SI_GL
+    jae .cp
+    mov byte [SI_GL], SI_FUEL
+    mov [SI_GL + 1], al
+    mov [SI_GL + 2], cx
+    inc byte [SI_GN]
+    cmp byte [SI_GN], SI_GENMAX
+    jbe .xr
+    mov byte [SI_GN], SI_GENMAX
+.xr:
+    ret
+.mv:
+    mov ax, [SI_GL + di]        ; the cache's entry, the ones before it moved
+    mov dx, [SI_GL + di + 2]    ; up one
+.mv1:
+    or di, di
+    jz .mv2
+    mov cx, [SI_GL + di - 4]
+    mov [SI_GL + di], cx
+    mov cx, [SI_GL + di - 2]
+    mov [SI_GL + di + 2], cx
+    sub di, 4
+    jmp short .mv1
+.mv2:
+    mov [SI_GL], ax
+    mov [SI_GL + 2], dx
     ret
 .taken:                         ; BL = a kind -> CF=1 a site of the node's has it
     mov cl, [SI_GN]

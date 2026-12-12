@@ -293,7 +293,7 @@ def main():
         try:
             if red == 'strand':
                 keep = rrgal.N.stranded
-                rrgal.N.stranded = lambda nv, b, h: False
+                rrgal.N.stranded = lambda nv, f: False
             try:
                 _, s2 = rrgal.run_fuel(5, 1, red=red)
             finally:

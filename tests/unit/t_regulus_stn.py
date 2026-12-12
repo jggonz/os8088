@@ -712,7 +712,8 @@ def systems(rnd, n=24):
     import rrnav as N
     while len(SYSTEMS) < n:
         t = rnd.randint(0, RS.TIER_MAX)
-        sy = G.generate(G.context(rnd.randint(0, 0xFFFF), t, rnd.choice((0, 1, 2, 3, 4))))
+        sy = G.generate(G.context(rnd.randint(0, 0xFFFF), t, rnd.choice((0, 1, 2, 3, 4)),
+                                  fuel=rnd.choice((0, G.JSTOCK2, G.JSTOCK2))))  # (27.5: fuel nodes)
         b = G.system_bytes(sy)
         assert len(b) <= 512
         SYSTEMS.append((b, [i for i, p in enumerate(sy['pois']) if p['kind'] == N.K_STATION]))
@@ -1278,8 +1279,8 @@ def cockpit(s, want, nav, sx0, form):
         # (17.8.2) RRFU_SLOW as it stood - dropped once the record's sub tank
         # is above NAV's (sub fuel BOUGHT: SLOW stood for NAV's old tank)
         sl = 0 if rsh.get('sfuel', 0) > nav[o['SFUEL']] else sx0[K["RRSX_FUELF"]] & K["RRFU_SLOW"]
-        fl = sl | (K["RRFU_JLOW"] if jf < 2 * RS.LANE_FUEL else 0)
-        exp = (jf // RS.LANE_FUEL, nav[o['JCAP']] // RS.LANE_FUEL, sf * 255 // sc if sc else 0, fl)
+        fl = sl | (K["RRFU_JLOW"] if jf < RS.FUEL['jlow'] else 0)     # (27.5: units)
+        exp = (jf, nav[o['JCAP']], sf * 255 // sc if sc else 0, fl)
         got = tuple(sx[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4])
     else:
         exp = got = tuple(sx[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4])
@@ -2137,11 +2138,11 @@ def main():
         lambda b: b"\x90" * len(b), lv)
     red(img, lst, "the docked cockpit's flares", r"mov \[es:RRSX \+ RRSX_PFLARE\], al", "st_hud",
         lambda b: b"\x90" * len(b), lv)
-    red(img, lst, "a stock's tier amounts", r"add al, \[stn_jamt \+ si\]", "st_srec",
-        lambda b: b"\x04\x01" + b[2:] if len(b) == 2 else b[:-2] + bytes([0x04, 0x01]),
-        lambda s: records(s, random.Random(9)))
-    red(img, lst, "a part lane's stock", r"add al, STN_LANEF - 1", "st_kfuel",
+    red(img, lst, "a stock's amount (27.5: STN_JLO + the draw's bit)", r"add al, STN_JLO", "st_srec",
         lambda b: b[:-1] + bytes([0]),
+        lambda s: records(s, random.Random(9)))
+    red(img, lst, "a purchase's stock (27.5: a unit a unit)", r"add al, STN_LANEF - 1", "st_kfuel",
+        lambda b: b[:-1] + bytes([1]),
         lambda s: [refuel(s, c, "lo", random.Random(11 + i)) for i, c in enumerate(cs * 3)])
     red(img, lst, "a fit that mints rounds (the rack's kept in the reserve too)", r"sub dx, ax", "st_ftake",
         lambda b: b"\x90" * len(b),
