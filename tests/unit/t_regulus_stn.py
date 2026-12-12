@@ -1294,6 +1294,13 @@ def market(s, c, form, rnd):
                     "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold'], gv['arm']),
                                                            (v['credits'], v['hold'], wa)))
         BOUGHT[0] += 1
+        # (19.18.15) q is CLAMPED TO THE NEW MAX after every trade - the
+        # draws after the buy hold st_qty to the row under the cursor (the
+        # same good, its stock less, or the next once it sold out), so a
+        # second Enter trades what is left rather than the old amount
+        mx = RS.market_max(v, st, cur) if st['stock'] else 0
+        if mx:
+            q = RS.qty_clamp(q, mx)
         ok &= page(cur, "after a buy of row %d" % cur, q)
     s.key("esc")
     return ok & check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the market" % tag)
