@@ -378,6 +378,33 @@ binding question).
   for contraband `regulus-enc-fifty`, `regulus-talk`, `t_regulus_talk`,
   `regulus-gal-map` (the scan line).
 
+## Notes for the balance pass (the owner, 2026-12-12)
+
+These are inputs to the rebalance that follows the code size pass, recorded
+here so they are not lost. None of them is built.
+
+- **The measure is a playthrough, not a 1v1.** Balance against a ship that
+  UPGRADES over a run, not a static one; only the initial tiers are tuned
+  now (26.11). The owner needs a way to test an upgraded ship (in
+  QUICK SKIRMISH or a debug path) before the mid and late tiers mean much.
+- **Fast, agile enemies are the hard fights; heavy hulls the easy ones**
+  (they cannot leave your turn radius, and the gunship's shots can be
+  dodged). Endgame fleets made of heavy hulls will not be hard for that
+  reason alone.
+- **Ammo, speed and size together**: a chase the player cannot win (equal
+  speed, out of range, out of ammo) should end the way a human ends it -
+  by letting the enemy go (the MAGPIE that never dies nor escapes).
+- **Missiles** (and every limited-ammo weapon): today they rarely hit -
+  fights happen at ~0.2-0.8 km and a missile cannot turn and follow - and
+  they do too little damage for their price, which is far too high to fire
+  outside a skirmish. Their role: "I need the enemy dead and will pay to
+  make it happen."
+- **Trade**: the tools are built (C0, C1); the margins, stocks, caps and
+  fuel price are set here, against a playthrough.
+- **The F9 recorder's disk filled** during the owner's play (a tier-4
+  PICKET fight did not save): the recordings disk needs room, or the
+  recorder a clearer "disk full" message.
+
 ## Open questions for the owner
 
 Questions 1, 2, 3 and 5 are answered (2026-12-11) and their answers are in
