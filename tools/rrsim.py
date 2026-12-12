@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 60          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 61          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -577,6 +577,16 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (40h) - a SYSTEM flight begun as SETUP's
                         #    skirmish (new_system's `enemy`) - FREEZES at its
                         #    fight's end like a Skirmish, never dissolves
+                        # 61: COMBAT BY TIER (REGULUS-SPEC 26.2-26.4, wave
+                        #    A1): the AI TIER TABLE (AIT, FLT's fs_ait) read
+                        #    by the spawn's etier; the block's epress,
+                        #    ecommit, ppark (387 -> 390); PRESSURE (damage
+                        #    in, a leak out) gates EVADE and the flee line,
+                        #    a COMMITMENT holds a state, TURN AND FIGHT out of
+                        #    BREAK and EVADE (one draw), the PARKED player's
+                        #    answers (BORESIGHT, STRAFE, STANDOFF), the
+                        #    tier's fire cone, missile chance and the
+                        #    bolt's LATERAL lead on the player's held turn
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -916,7 +926,13 @@ def _mk_state(stat, spare):
              # was spawned with - the spawn's profile bits 5-6 (SPAWN_FIGHTS,
              # SPAWN_CIVIL) and the spawn record's faction's low four bits;
              # written at every spawn, never changed after
-             ('edisp', 'u8')]
+             ('edisp', 'u8'),
+             # RR_SIMVER 61 (REGULUS-SPEC 26.2-26.4, wave A1): the enemy's
+             # PRESSURE (damage taken, leaking: saturates 255), its
+             # COMMITMENT's countdown (decisions a chosen state is held
+             # before a hit may change it) and the count of decisions the
+             # player has been PARKED (to 255) - all three zeroed at a spawn
+             ('epress', 'u8'), ('ecommit', 'u8'), ('ppark', 'u8')]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -1622,6 +1638,64 @@ PROFILES = [
 ]
 
 
+# THE AI TIER TABLE (RR_SIMVER 61, REGULUS-SPEC 26.2, wave A1): one record
+# per danger TIER (the spawn's, `etier`), read beside the PROFILE - the
+# profile is the SHAPE of a ship's flying (passes, standoff, jinks), the tier
+# record its RESOLVE and its craft. Emitted as FLT's fs_ait, 8 bytes a tier,
+# in AIT_FIELDS' order. HOST TABLE: the owner's knobs (26.6).
+#   resolve    the PRESSURE (26.3) it takes before a hit may send it to EVADE
+#              or the flee line may fire; 0 every hit counts (today)
+#   commit_t   decisions a chosen state is HELD before a hit may change it
+#   turnback   /256: in BREAK or EVADE, hit within hit_mem and under its
+#              resolve, the chance a decision TURNS IT BACK to ATTACK
+#   park_t     decisions the player must be PARKED before it answers; 0 never
+#   park_mode  the answer: PM_NONE, PM_BORESIGHT, PM_STRAFE, PM_STANDOFF (26.4)
+#   aim_sh     its fire cone's shift when smaller than the profile's fire_tol
+#   lead       0 a bolt leads on the player's speed; 1 also on its TURN
+#   msl_add    added to the profile's msl_ch: missiles more often
+AIT_FIELDS = ('resolve', 'commit_t', 'turnback', 'park_t', 'park_mode', 'aim_sh', 'lead',
+              'msl_add')
+PM_NONE, PM_BORESIGHT, PM_STRAFE, PM_STANDOFF = 0, 1, 2, 3
+AIT = [   # resolve commit turnback park_t mode aim_sh lead msl_add
+    (24, 4, 0, 0, PM_NONE, 2, 0, 0),
+    (32, 6, 16, 0, PM_NONE, 2, 0, 0),
+    (40, 8, 32, 36, PM_BORESIGHT, 2, 0, 0),
+    (56, 10, 64, 30, PM_BORESIGHT, 2, 0, 8),
+    (72, 12, 96, 24, PM_STRAFE, 2, 1, 8),
+    (96, 14, 128, 18, PM_STRAFE, 1, 1, 16),
+    (128, 16, 176, 12, PM_STRAFE, 1, 1, 24),
+    (160, 18, 224, 12, PM_STANDOFF, 1, 1, 32),
+]
+AIT_TODAY = (0, 0, 0, 0, PM_NONE, 255, 0, 0)    # RR_SIMVER 60's AI, as a row
+AIT_RULE = True         # (the red arm's switch: every tier flies AIT_TODAY)
+AIT_OFF = ()            # (red arms: tiers whose row reads as AIT_TODAY)
+PRESS_SH = 0            # a hit adds (points taken) >> this to epress
+PRESS_DECAY = 1         # ...and a decision whose cyc & PRESS_MASK is 0
+PRESS_MASK = 3          #    takes this off it (a leak of ~3 points a second)
+PARK_SH = 3             # PARKED: |pspeed| < speed_max >> this (an eighth)
+PARK_RULE = True        # (red arms: no park answer, every tier)
+TURN_RULE = True        # (...no turn and fight)
+LEAD_RULE = True        # (...no lateral lead)
+assert len(AIT) == TIER_MAX + 1 and all(len(r) == len(AIT_FIELDS) for r in AIT)
+assert all(0 <= v < 256 for r in AIT for v in r)
+
+
+class _Ait(object):
+    __slots__ = AIT_FIELDS
+
+    def __init__(self, row):
+        for k, v in zip(AIT_FIELDS, row):
+            setattr(self, k, v)
+
+
+def ait_row(st):
+    """The enemy's AIT record: its spawn tier's (etier), or AIT_TODAY with
+    the rule off (AIT_RULE) or its tier among the red arm's AIT_OFF."""
+    C(mem=2, alu=3)
+    t = st.etier & 7
+    return _Ait(AIT[t] if AIT_RULE and t not in AIT_OFF else AIT_TODAY)
+
+
 def set_stat(rec, d):
     for k, v in d.items():
         if k == 'w':
@@ -1809,8 +1883,9 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
         st.eutim = 0
         st.etier = tier & 7
+    st.epress = st.ecommit = st.ppark = 0   # (RR_SIMVER 61, 26.2)
     st.flags |= SF_ENEMY
-    C(mem=60, alu=40, mul=3)
+    C(mem=63, alu=40, mul=3)
 
 
 SPAWN_FMT = '<BBBBhhhB'          # (RR_SIMVER 24: 11 bytes, the pilot last)
@@ -2290,11 +2365,15 @@ def damage(st, who, dmg, pierce=0, split=0):
             return EV_P_SHIELD
         st.phull = max(0, st.phull - hull)
         return EV_P_HULL
-    st.eshield = shield
-    if hull is None:
-        return EV_E_SHIELD
-    st.ehull = max(0, st.ehull - hull)
-    return EV_E_HULL
+    took = st.eshield - shield          # (RR_SIMVER 61, 26.3) PRESSURE:
+    st.eshield = shield                 # the points it took, shield and
+    if hull is not None:                # hull, added (saturating)
+        hull = min(hull, st.ehull)
+        took += hull
+        st.ehull -= hull
+    st.epress = min(255, st.epress + (took >> PRESS_SH))
+    C(mem=3, alu=6)
+    return EV_E_SHIELD if hull is None else EV_E_HULL
 
 
 def beam_damage(w, r):
@@ -2581,7 +2660,7 @@ def locals_of(st, dx, dy, dz):
             mulhi(dx, Z[0]) + mulhi(dy, Z[1]) + mulhi(dz, Z[2]))
 
 
-def enemy_try_fire(st, T):
+def enemy_try_fire(st, T, inp=0):
     """T: the player in the enemy's frame. Mounts 0 then 1; at most one
     fires. -> (events, events2). A mount with rounds (its preset `ammo`)
     needs one left. A MISSILE (the alt mount) needs the lock (elock =
@@ -2594,6 +2673,10 @@ def enemy_try_fire(st, T):
     (RR_SIMVER 7: it fired only on a hit before, so it never missed)."""
     es, pr = st.estat, st.prof
     r = st.range
+    a = ait_row(st)                     # (RR_SIMVER 61, 26.2) the tier's
+    tol = min(pr.fire_tol, a.aim_sh)    # cone, missile chance, lead
+    mch = min(255, pr.msl_ch + a.msl_add)
+    C(alu=6, mem=3)
     for n in range(2):
         w = es.w[n]
         C(mem=4, alu=8)
@@ -2610,7 +2693,7 @@ def enemy_try_fire(st, T):
             continue
         if wk(w) == WK_MSL:
             C(mem=1, alu=2)
-            if st.elock < w.area or draw(st) >= pr.msl_ch:   # DRAW
+            if st.elock < w.area or draw(st) >= mch:     # DRAW
                 continue
             A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
                  s16(-(st.P[2] >> 8)))
@@ -2636,7 +2719,7 @@ def enemy_try_fire(st, T):
             C(alu=3)                    # place of the profile's cone
             if not in_arc(T[0], T[1], T[2], w.lead):
                 continue
-        elif not in_cone(T[0], T[1], T[2], pr.fire_tol):
+        elif not in_cone(T[0], T[1], T[2], tol):
             continue
         # (no free slot: spawn_bolt would fail after the aim, which changes
         # nothing, so the aim is not worked out - FLT's order)
@@ -2651,7 +2734,20 @@ def enemy_try_fire(st, T):
             # q = (speed << 14) DIV rlen(A); vel = (A * q) SAR 6
             lead = s16((st.pspeed * (r >> w.lead)) >> 8)   # hu
             C(mul=1, alu=6, shi=2, shb=w.lead + 8)
-            A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
+            lx = ly = 0
+            C(alu=3, mem=1)
+            if a.lead and LEAD_RULE and inp & 0x0F:
+                # (RR_SIMVER 61, 26.2) THE LATERAL LEAD: the player held a
+                # pitch or a yaw, so its path bends that way - by lead x
+                # (its turn over the flight) / 2: q = min(256, turn_rate x
+                # flight >> (turn_k + 2)), the lateral term (lead x q) >> 8
+                ps = st.pstat
+                q = min(256, (ps.turn_rate * (r >> w.lead)) >> (ps.turn_k + 2))
+                lat = (lead * q) >> 8
+                d = held_axes(inp)
+                lx, ly = lat * d[1], lat * d[0]
+                C(mul=2, alu=16, mem=4, shi=3, shb=ps.turn_k + 10)
+            A = (s16(lx - (st.P[0] >> 8)), s16(ly - (st.P[1] >> 8)),
                  s16(lead - (st.P[2] >> 8)))
             q = aimq(w.speed, rlen(*A))
             vel = [s16((A[c] * q) >> 6) for c in range(3)]
@@ -2721,8 +2817,24 @@ def decide(st):
     lx, ly, lz = st.T               # steer at the player
     nosed = pzi > 0 and max(iabs(pxi), iabs(pyi)) < (pzi >> 3)
     C(alu=10, shi=1, shb=3)
-    ai = st.ai
+    ai = ai0 = st.ai
     ev = 0
+    # (RR_SIMVER 61, REGULUS-SPEC 26.2-26.4) THE TIER'S RECORD and the
+    # decision's three counters: the commitment counts down, the pressure
+    # LEAKS (PRESS_DECAY a decision whose cyc & PRESS_MASK is 0), and the
+    # player's PARKED count runs while |pspeed| < speed_max >> PARK_SH
+    a = ait_row(st)
+    if st.ecommit:
+        st.ecommit -= 1
+    if not st.cyc & PRESS_MASK:
+        st.epress = max(0, st.epress - PRESS_DECAY)
+    if iabs(st.pspeed) < st.pstat.speed_max >> PARK_SH:
+        st.ppark = min(255, st.ppark + 1)
+    else:
+        st.ppark = 0
+    firm = st.epress >= a.resolve   # PRESSED past its resolve: it may give way
+    park = a.park_mode if (PARK_RULE and a.park_t and st.ppark >= a.park_t) else PM_NONE
+    C(mem=10, alu=22, shb=3)
     # (RR_SIMVER 31) THE JAMMER: inside PORTCULLIS's reach a runner cannot
     # spool; one not more than 9/8 of your top speed TURNS and fights (no
     # flee while held), a faster one runs for the edge, its countdown paused
@@ -2741,17 +2853,87 @@ def decide(st):
             ai, st.ai_timer = AI_FLEE, LEAVE_T
         C(alu=6, mem=4)
     if (ai != AI_FLEE and pr.flee_shift and not turns
-            and st.ehull < (es.hull_max >> pr.flee_shift)):
-        ai = AI_FLEE
+            and st.ehull < (es.hull_max >> pr.flee_shift) and firm):
+        ai = AI_FLEE                    # (61: and only PRESSED, 26.3)
         st.ai_timer = pr.jump_t
     if ai == AI_FLEE and turns:
         ai = AI_APPROACH
-    C(alu=12, mem=4)
+    C(alu=13, mem=4)
+    # (RR_SIMVER 61, 26.3) TURN AND FIGHT: breaking or evading, hit within
+    # hit_mem, under its resolve and its commitment run out, ONE DRAW under
+    # its tier's turnback turns it back to ATTACK - this decision
+    C(alu=4, mem=2)
+    if (ai in (AI_BREAK, AI_EVADE) and a.turnback and TURN_RULE
+            and st.hit_age < pr.hit_mem and not firm and not st.ecommit):
+        C(alu=6, mem=3)
+        if draw(st) < a.turnback:                         # DRAW
+            ai, st.ai_timer = AI_ATTACK, pr.attack_t
+    # (RR_SIMVER 61, 26.4) THE PARKED PLAYER answered: STRAFE flies a
+    # CIRCLE in place of APPROACH and ATTACK; BORESIGHT and STANDOFF an
+    # ATTACK in place of a CIRCLE (their APPROACH closes as ever and turns to
+    # ATTACK by its own rule). FLEE, HOLD, CIVIL, BREAK and EVADE as ever
+    C(alu=4)
+    if park and ai in (AI_APPROACH, AI_ATTACK, AI_CIRCLE):
+        if park == PM_STRAFE:
+            if ai != AI_CIRCLE:
+                st.side = 1 if lx >= 0 else -1
+            ai = AI_CIRCLE
+        elif ai == AI_CIRCLE:
+            ai, st.ai_timer = AI_ATTACK, pr.attack_t
+        C(alu=6, mem=2)
     # off the nose by more than 45 degrees: slow down to turn tighter
     wide = lz <= iabs(lx) + iabs(ly)
     slow = es.speed_max >> 2
     C(alu=6)
-    if ai == AI_APPROACH:
+    if park == PM_STANDOFF and ai == AI_ATTACK:
+        # STANDOFF (26.4): at it, holding at attack_r x 64 - a still target
+        # is the easiest lock and the easiest lead (msl_add, `lead`)
+        steer(st, lx, ly, lz)
+        h = pr.attack_r * 64
+        st.ewant = 0 if r <= h else slow
+        C(alu=8, mem=3, shi=1, shb=6)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+    elif park == PM_STRAFE and ai == AI_CIRCLE:
+        # STRAFE (26.4): a CIRCLE at hold_r whose steer is the player itself
+        # while the player is inside its fire cone, the offset outside it
+        cruise = es.speed_max - (es.speed_max >> pr.cruise_shift)
+        if r > pr.hold_r * 64:
+            steer(st, lx, ly, lz)
+            st.ewant = es.speed_max
+        else:
+            if in_cone(lx, ly, lz, min(pr.fire_tol, a.aim_sh)):
+                steer(st, lx, ly, lz)
+            else:
+                steer(st, s16(lx - st.side * (iabs(lz) >> 1)), ly, lz)
+            st.ewant = cruise
+        C(alu=14, mem=4, shi=1, shb=6)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+    elif park == PM_BORESIGHT and ai == AI_ATTACK:
+        # BORESIGHT (26.4): ATTACK at a quarter of top speed straight down
+        # the nose, BREAK only inside break_r x 4: nose to nose all the way in
+        steer(st, lx, ly, lz)
+        st.ewant = slow
+        C(alu=6, mem=2)
+        if r < pr.break_r * 4:
+            ai = AI_BREAK
+            d = draw(st)                                  # DRAW
+            st.tyaw = 1 if d & 1 else -1
+            st.tpitch = 1 if d & 2 else -1
+            st.ai_timer = pr.break_t + pr.extend_t
+        elif nosed and st.hit_age < pr.hit_mem and firm and not st.ecommit:
+            if draw(st) < pr.evade_ch:                    # DRAW
+                ai, st.ai_timer = AI_EVADE, pr.evade_t
+    elif ai == AI_APPROACH:
         steer(st, lx, ly, lz)
         st.ewant = slow if wide else es.speed_max
         C(alu=8)
@@ -2775,9 +2957,9 @@ def decide(st):
             st.tyaw = 1 if d & 1 else -1
             st.tpitch = 1 if d & 2 else -1
             st.ai_timer = pr.break_t + pr.extend_t
-        elif nosed and st.hit_age < pr.hit_mem:
-            if draw(st) < pr.evade_ch:                    # DRAW
-                ai, st.ai_timer = AI_EVADE, pr.evade_t
+        elif nosed and st.hit_age < pr.hit_mem and firm and not st.ecommit:
+            if draw(st) < pr.evade_ch:                    # DRAW (61: only
+                ai, st.ai_timer = AI_EVADE, pr.evade_t    # PRESSED, committed out)
     elif ai == AI_BREAK:
         # turn away (the held directions) while ai_timer > extend_t, then
         # fly straight out; over when the timer runs out or the range
@@ -2841,6 +3023,9 @@ def decide(st):
     if ai not in (AI_FLEE, AI_APPROACH, AI_HOLD, AI_CIVIL) and r > pr.recall_r * 64:
         ai = AI_APPROACH
     C(alu=6)
+    if ai != ai0:                       # (RR_SIMVER 61, 26.3) a change of
+        st.ecommit = a.commit_t         # state is COMMITTED to
+        C(alu=2, mem=2)
     st.ai = ai
     return ev
 
@@ -2971,7 +3156,7 @@ def tick(st, inp):
             st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
             C(mul=3, mem=6, alu=6)
             if not st.flags & 1 and st.ai in FIRING:
-                e1, e2 = enemy_try_fire(st, st.T)
+                e1, e2 = enemy_try_fire(st, st.T, inp)
                 ev |= e1
                 ev2 |= e2
 
@@ -5203,6 +5388,7 @@ def _runner(r, hull, ai=AI_FLEE, timer=0, flags=SF_ENEMY, disp=2):
     st.range = r
     st.ehull, st.ai, st.ai_timer = hull, ai, timer
     st.flags, st.edisp = flags, disp
+    st.epress = 255                     # (RR_SIMVER 61: PRESSED, 26.3)
     return st
 
 
@@ -5232,6 +5418,23 @@ def flee_selfcheck():
             bad.append('flee: the raider at hull %d of %d -> AI %s timer %d (want %s)'
                        % (hull, hm, AI_NAMES[st.ai], st.ai_timer, 'FLEE' if want else 'no FLEE'))
     low = (hm >> 2) - 1
+    # (RR_SIMVER 61, REGULUS-SPEC 26.3) the line reads the RESOLVE: under it
+    # (pressure 0) the raider stays, past it it flees; AIT_RULE off, today's
+    st = _runner(9000, 1, AI_APPROACH)
+    st.epress = 0
+    decide(st)
+    if st.ai == AI_FLEE:
+        bad.append('flee: the raider at hull 1, under its resolve, fled (26.3: it stays)')
+    global AIT_RULE
+    AIT_RULE = False
+    try:
+        st = _runner(9000, 1, AI_APPROACH)
+        st.epress = 0
+        decide(st)
+        if st.ai != AI_FLEE:
+            bad.append('flee: AIT_RULE off, the raider at hull 1 did not flee (RR_SIMVER 60\'s)')
+    finally:
+        AIT_RULE = True
 
     def chase(st, n, r=2000):
         for i in range(n):
@@ -7002,6 +7205,17 @@ def emit(outdir):
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed), pre)
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr), flt)
+    # (RR_SIMVER 61, REGULUS-SPEC 26.2) THE AI TIER TABLE: fs_ait, a row a
+    # tier in AIT_FIELDS' order (FAIT_*), and the pressure's and the park's
+    # constants
+    for i, f in enumerate(AIT_FIELDS):
+        L.append('FAIT_%s equ %d' % (f, i))
+    L.append('FAIT_SIZE equ %d' % len(AIT_FIELDS))
+    assert len(AIT_FIELDS) == 8, 'fl_ait: a row is etier << 3'
+    flt('fs_ait: db %s' % ', '.join(str(v) for r in AIT for v in r))
+    for k in ('PM_NONE', 'PM_BORESIGHT', 'PM_STRAFE', 'PM_STANDOFF', 'PRESS_SH', 'PRESS_DECAY',
+              'PRESS_MASK', 'PARK_SH'):
+        L.append('F%s equ %d' % (k, globals()[k]))
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
@@ -7381,7 +7595,10 @@ def ttk_verdict(out):
 
 def ttk_exploit(band, out):
     """THE EXPLOIT RULE (26.5) for one band -> [failure]: parking may not be
-    the better way to fight. Judged on the band POOLED and on every class
+    the better way to fight: PARK's median EXPLOIT_K x ENGAGE's, or its LOST
+    share EXPLOIT_LOST points over ENGAGE's (or 100%), or its WON share that
+    much under it - a parked ship that dies fast has not beaten anything.
+    Judged on the band POOLED and on every class
     (a matchup) alone - pooling would let a class that kills a parked ship
     (the gunship's leading bolts) pay for one that never turns to face it."""
     tg = TTK_TARGET[band]
@@ -7398,7 +7615,9 @@ def ttk_exploit(band, out):
         if not ev or not pv:
             continue
         e, k = ttk_summary(ev), ttk_summary(pv)
-        ok = k['med'] >= e['med'] * EXPLOIT_K or k['lostp'] >= e['lostp'] + EXPLOIT_LOST
+        ok = (k['med'] >= e['med'] * EXPLOIT_K
+              or k['lostp'] >= min(100, e['lostp'] + EXPLOIT_LOST)
+              or k['wonp'] <= e['wonp'] - EXPLOIT_LOST)
         if tg['parkwin'] and k['wonp'] > e['wonp']:
             ok = False
         if not ok:

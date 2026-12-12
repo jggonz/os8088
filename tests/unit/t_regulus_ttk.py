@@ -14,6 +14,10 @@ combat balance is read off, so this row holds the instrument itself:
   * the POLICIES do what they say: PARK holds the player's speed at 0
     (after the brake), JOUST at its top speed, PASSIVE never fires (the
     enemy's hull and shield untouched);
+  * THE GREEN ARM (wave A1, RR_SIMVER 61): with the AI tier table on,
+    the exploit rule HOLDS at MID and END, pooled and class by class; and
+    a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
+    alone, END untouched;
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
     tier table, or with it AIT_RULE off) the exploit rule FAILS at MID, LATE
     and END: parking is not punished, and the check can see it.
@@ -34,6 +38,8 @@ import rrsim as S                                           # noqa: E402
 
 SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
+GREEN_BANDS = ["MID", "END"]        # (A1: LATE's SCEPTRE ends a fight before
+                                    # the park answer can - A2's tier scale)
 
 
 def fly(fit, row, prof, tier, seed, policy, n):
@@ -117,6 +123,25 @@ def main():
                   (S.ttk_exploit(band, out) or ["nothing"])[0]),
               "26.5: the check must FAIL on the exploit it was written for, or it measures "
               "nothing")
+    # --- THE GREEN ARM (wave A1, RR_SIMVER 61): with the AI tier table on,
+    # parking no longer beats engaging - pooled and class by class
+    green = S.ttk_run(SEEDS, GREEN_BANDS, ("ENGAGE", "PARK"))
+    for band in GREEN_BANDS:
+        fails = S.ttk_exploit(band, green)
+        check(not fails, "the AI tier table on: parking does not beat engaging at %s (%s)" % (
+            band, fails[0] if fails else "every class"),
+            "REGULUS-SPEC 26.3-26.4: a higher tier turns to fight and answers a parked ship")
+    # --- and a row zeroed for ONE band fails that band alone (26.5)
+    S.AIT_OFF = (3, 4)
+    try:
+        one = S.ttk_run(SEEDS, ["MID", "END"], ("ENGAGE", "PARK"))
+    finally:
+        S.AIT_OFF = ()
+    check(exploit_fails(one, "MID") and not exploit_fails(one, "END"),
+          "RED ARM: the MID tiers' AIT rows read as today's fail MID's exploit rule (%s) and "
+          "leave END's alone (%s)" % ((S.ttk_exploit("MID", one) or ["passes"])[0],
+                                      (S.ttk_exploit("END", one) or ["passes"])[0]),
+          "26.5: a band's verdict is its own tiers' rows")
     print("t_regulus_ttk: %.0f s" % (time.time() - t0))
     done("t_regulus_ttk")
 

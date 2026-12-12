@@ -186,6 +186,8 @@ SCV SC_burn, 1                      ; (RR_SIMVER 31) COURSER burns this tick
 SCV SC_dch, 1                       ; ...a flare's decoy chance (FETCH)
 SCV SC_jam, 1                       ; ...decide's jammer: 1 inside, 2 it turns
 SCV SC_ecls, 1                      ; the spawn's class (fl_etfit, RR_SIMVER 36)
+SCV SC_firm, 1                      ; (RR_SIMVER 61, 26.3) decide: 0FFh PRESSED
+SCV SC_park, 1                      ; ...past its resolve; the park answer, PM_*
 ; COSMETIC, outside the block and its CRC: what the ticks since the last
 ; FRAME did, for the dust and the beam lines (REGULUS-SPEC 12.4)
 SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
@@ -3037,15 +3039,19 @@ fl_dmgp:
     ret
 
 fl_dmge:
+    push dx
     mov bl, [FS_estat + FSS_shield_delay]
     mov [FS_edelay], bl
     mov byte [FS_hit_age], 0
     mov bx, [FS_eshield]
+    push bx                         ; (RR_SIMVER 61) the shield it held
     call fl_dsplit
     jc .h
     mov [FS_eshield], bx
-    mov ax, FEV_E_SHIELD
-    ret
+    pop ax
+    sub ax, bx                      ; PRESSURE: the shield's points taken
+    mov dx, FEV_E_SHIELD
+    jmp short .pr
 .h:
     mov bl, [FS_estat + FSS_armour] ; ARMOUR, the enemy's (the tier's, 19.9)
     sub bl, [SC_pierce]             ; less the hit's PIERCE (19.2.1)
@@ -3054,12 +3060,31 @@ fl_dmge:
 .e0:
     mov word [FS_eshield], 0
     mov bx, [FS_ehull]
-    sub bx, ax
-    jae .k
-    xor bx, bx
+    cmp ax, bx
+    jbe .k
+    mov ax, bx                      ; the hull's share, at most the hull
 .k:
-    mov [FS_ehull], bx
-    mov ax, FEV_E_HULL
+    sub [FS_ehull], ax
+    pop bx
+    add ax, bx                      ; ...and what the shield held
+    mov dx, FEV_E_HULL
+.pr:                                ; (RR_SIMVER 61, REGULUS-SPEC 26.3) the
+%if FPRESS_SH                       ; points taken added to epress,
+    push cx                         ; saturating
+    mov cl, FPRESS_SH
+    shr ax, cl
+    pop cx
+%endif
+    mov bl, [FS_epress]
+    xor bh, bh
+    add ax, bx
+    cmp ax, 255
+    jbe .ps
+    mov al, 255
+.ps:
+    mov [FS_epress], al
+    xchg ax, dx
+    pop dx
     ret
 
 ; fl_bdmg - rrsim beam_damage(): SI -> the weapon -> AX
@@ -4695,6 +4720,8 @@ fl_tspawn:
     mov [FS_side], al
     mov [FS_ai], al                 ; FAI_APPROACH
     mov [FS_far_timer], ax
+    mov [FS_epress], ax             ; (RR_SIMVER 61, 26.2) no pressure, no
+    mov [FS_ppark], al              ; commitment, the parked count afresh
     and byte [FS_flags], ~(FSF_CIVIL | FSF_CLOSE) & 0FFh ; (RR_SIMVER 57: not close)
     test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_CIVIL ; A CIVIL SHIP (RR_SIMVER
     jz .nv                          ; 49, REGULUS-SPEC 22.15): it cruises and
@@ -4843,6 +4870,50 @@ fl_decide:
     jae .nn
     mov byte [SC_nosed], 1
 .nn:
+    ; (RR_SIMVER 61, REGULUS-SPEC 26.2-26.4) the tier's record and the
+    ; decision's counters: the commitment down, the pressure's LEAK, the
+    ; player's PARKED count; SC_firm (PRESSED past its resolve), SC_park
+    call fl_ait                     ; ES:BX -> fs_ait's row
+    cmp byte [FS_ecommit], 0
+    je .k0
+    dec byte [FS_ecommit]
+.k0:
+    test byte [FS_cyc], FPRESS_MASK
+    jnz .k1
+    sub byte [FS_epress], FPRESS_DECAY
+    jnc .k1
+    mov byte [FS_epress], 0
+.k1:
+    mov ax, [FS_pspeed]
+    cwd
+    xor ax, dx
+    sub ax, dx                      ; |pspeed|
+    mov dx, [FS_pstat + FSS_speed_max]
+    mov cl, FPARK_SH
+    sar dx, cl
+    cmp ax, dx
+    mov al, 0
+    jae .k2
+    mov al, [FS_ppark]
+    inc al                          ; (to 255)
+    jnz .k2
+    dec al
+.k2:
+    mov [FS_ppark], al
+    mov al, [FS_epress]
+    cmp al, [es:bx + FAIT_resolve]
+    cmc
+    sbb al, al
+    mov [SC_firm], al
+    xor al, al
+    mov ah, [es:bx + FAIT_park_t]
+    or ah, ah
+    jz .k3
+    cmp [FS_ppark], ah
+    jb .k3
+    mov al, [es:bx + FAIT_park_mode]
+.k3:
+    mov [SC_park], al
     mov al, [FS_ai]
     mov [SC_ai], al
     call fl_jam                     ; (RR_SIMVER 31) THE JAMMER: SC_jam
@@ -4876,6 +4947,8 @@ fl_decide:
     shr ax, cl
     cmp [FS_ehull], ax
     jae .fl
+    cmp byte [SC_firm], 0           ; (RR_SIMVER 61: only PRESSED, 26.3)
+    je .fl
     mov byte [SC_ai], FAI_FLEE
     mov al, [FS_prof + FSP_jump_t]
     mov [FS_ai_timer], al
@@ -4886,6 +4959,57 @@ fl_decide:
     jz .fl2
     mov byte [SC_ai], FAI_APPROACH
 .fl2:
+    ; (RR_SIMVER 61, 26.3) TURN AND FIGHT: in BREAK or EVADE, hit within
+    ; hit_mem, under its resolve, its commitment out: ONE DRAW under its
+    ; tier's turnback turns it back to ATTACK, this decision
+    mov al, [SC_ai]
+    cmp al, FAI_BREAK
+    je .tb
+    cmp al, FAI_EVADE
+    jne .tx
+.tb:
+    call fl_ait
+    mov bl, [es:bx + FAIT_turnback]
+    or bl, bl
+    jz .tx
+    mov al, [FS_hit_age]
+    cmp al, [FS_prof + FSP_hit_mem]
+    jae .tx
+    mov al, [SC_firm]
+    or al, [FS_ecommit]
+    jnz .tx
+    call fl_draw
+    cmp al, bl
+    jae .tx
+    call fd_toatk
+.tx:
+    ; (RR_SIMVER 61, 26.4) THE PARKED PLAYER: STRAFE a CIRCLE in place of
+    ; APPROACH and ATTACK; BORESIGHT and STANDOFF an ATTACK for a CIRCLE
+    mov al, [SC_park]
+    or al, al
+    jz .px
+    mov ah, [SC_ai]
+    cmp ah, FAI_CIRCLE
+    ja .px
+    cmp ah, FAI_BREAK
+    je .px
+    cmp al, FPM_STRAFE
+    jne .pb
+    cmp ah, FAI_CIRCLE
+    je .px
+    mov al, 1
+    cmp word [SC_lx], 0
+    jge .ps
+    mov al, -1
+.ps:
+    mov [FS_side], al
+    mov byte [SC_ai], FAI_CIRCLE
+    jmp short .px
+.pb:
+    cmp ah, FAI_CIRCLE
+    jne .px
+    call fd_toatk
+.px:
     ; wide = lz <= |lx| + |ly|
     mov byte [SC_wide], 1
     mov ax, [SC_lx]
@@ -5040,6 +5164,11 @@ fd_approach:
     jmp fd_end
 
 fd_attack:
+    mov al, [SC_park]               ; (RR_SIMVER 61, 26.4) the parked
+    cmp al, FPM_STANDOFF            ; player's answers
+    je fd_stand
+    cmp al, FPM_BORESIGHT
+    je fd_bore
     call fd_steerl
     call fd_cruise
     cmp byte [SC_wide], 0
@@ -5055,18 +5184,23 @@ fd_attack:
     cmp [SC_r], ax
     jae .c2
     cmp word [SC_pz], 0
-    jg .brk
+    jg fd_brkend
 .c2:
     shr ax, 1                       ; break_r * 4
     cmp [SC_r], ax
-    jb .brk
+    jb fd_brkend
     cmp byte [FS_ai_timer], 0
-    je .brk
-    cmp byte [SC_nosed], 0
-    je .x
+    je fd_brkend
+fd_evd:                             ; nosed, hit, PRESSED and its
+    cmp byte [SC_nosed], 0          ; commitment out (RR_SIMVER 61): ONE
+    je .x                           ; DRAW under evade_ch - EVADE
     mov al, [FS_hit_age]
     cmp al, [FS_prof + FSP_hit_mem]
     jae .x
+    cmp byte [SC_firm], 0
+    je .x
+    cmp byte [FS_ecommit], 0
+    jne .x
     call fl_draw
     cmp al, [FS_prof + FSP_evade_ch]
     jae .x
@@ -5075,9 +5209,96 @@ fd_attack:
     mov [FS_ai_timer], al
 .x:
     jmp fd_end
-.brk:
+fd_brkend:
     call fd_breakd
     jmp fd_end
+
+fd_bore:                            ; BORESIGHT (26.4): ATTACK at a quarter
+    call fd_steerl                  ; of top speed down the nose, BREAK only
+    call fd_slow                    ; inside break_r x 4
+    mov [FS_ewant], ax
+    call fd_b4
+    jb fd_brkend
+    jmp short fd_evd
+
+fd_stand:                           ; STANDOFF (26.4): at it, holding at
+    call fd_steerl                  ; attack_r x 64, a quarter of top speed
+    mov al, [FS_prof + FSP_attack_r] ; past it
+    xor ah, ah
+    mov cl, 6
+    shl ax, cl
+    xor bx, bx
+    cmp [SC_r], ax
+    jbe .w
+    call fd_slow
+    xchg ax, bx
+.w:
+    mov [FS_ewant], bx
+fd_b4end:
+    call fd_b4
+    jb fd_brkend
+    jmp fd_end
+
+fd_strafe:                          ; STRAFE (26.4): a CIRCLE at hold_r whose
+    mov al, [FS_prof + FSP_hold_r]  ; steer is the player while it is inside
+    xor ah, ah                      ; the fire cone, the offset outside it
+    mov cl, 6
+    shl ax, cl
+    cmp [SC_r], ax
+    jbe .in
+    call fd_steerl
+    mov ax, [FS_estat + FSS_speed_max]
+    jmp short .w
+.in:
+    call fl_tol
+    mov si, FS_T
+    call fl_cone
+    jnc .off
+    call fd_steerl
+    jmp short .cr
+.off:
+    call fd_coff
+.cr:
+    call fd_cruise
+.w:
+    mov [FS_ewant], ax
+    jmp short fd_b4end
+
+fd_b4:                              ; -> CF: the range under break_r x 4
+    mov al, [FS_prof + FSP_break_r]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    cmp [SC_r], ax
+    ret
+
+fd_toatk:                           ; ATTACK, its timer afresh
+    mov byte [SC_ai], FAI_ATTACK
+    mov al, [FS_prof + FSP_attack_t]
+    mov [FS_ai_timer], al
+    ret
+
+; fl_ait - ES:BX -> the enemy's AIT record (RR_SIMVER 61, rrsim ait_row):
+; fs_ait's row of its spawn tier
+fl_ait:
+    mov bl, [FS_etier]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, fs_ait
+    ret
+
+; fl_tol - AL = its fire cone's shift: the profile's fire_tol, or its tier's
+; aim_sh when smaller (RR_SIMVER 61). Clobbers BX
+fl_tol:
+    call fl_ait
+    mov al, [FS_prof + FSP_fire_tol]
+    cmp al, [es:bx + FAIT_aim_sh]
+    jbe .x
+    mov al, [es:bx + FAIT_aim_sh]
+.x:
+    ret
 
 fd_break:
     mov ax, [FS_estat + FSS_speed_max]
@@ -5117,26 +5338,9 @@ fd_break:
     jmp fd_end
 
 fd_circle:
-    mov ax, [SC_lz]                 ; e = lx - side * (|lz| >> 1)
-    or ax, ax
-    jns .a
-    neg ax
-.a:
-    shr ax, 1
-    mov bx, [SC_lx]
-    mov cl, [FS_side]
-    or cl, cl
-    jz .e
-    js .m
-    sub bx, ax
-    jmp short .e
-.m:
-    add bx, ax
-.e:
-    mov ax, bx
-    mov bx, [SC_ly]
-    mov cx, [SC_lz]
-    call fl_steer
+    cmp byte [SC_park], FPM_STRAFE  ; (RR_SIMVER 61, 26.4)
+    je fd_strafe
+    call fd_coff
     mov ax, [FS_estat + FSS_speed_max]
     mov bl, [FS_prof + FSP_hold_r]
     xor bh, bh
@@ -5164,6 +5368,28 @@ fd_circle:
     mov [FS_ai_timer], al
 .x:
     jmp fd_end
+
+fd_coff:                            ; the CIRCLE's steer:
+    mov ax, [SC_lz]                 ; e = lx - side * (|lz| >> 1)
+    or ax, ax
+    jns .a
+    neg ax
+.a:
+    shr ax, 1
+    mov bx, [SC_lx]
+    mov cl, [FS_side]
+    or cl, cl
+    jz .e
+    js .m
+    sub bx, ax
+    jmp short .e
+.m:
+    add bx, ax
+.e:
+    mov ax, bx
+    mov bx, [SC_ly]
+    mov cx, [SC_lz]
+    jmp fl_steer
 
 fd_evade:
     call fl_draw
@@ -5262,6 +5488,12 @@ fd_end:                             ; recalled when it strays too far
     mov byte [SC_ai], FAI_APPROACH
 .s:
     mov al, [SC_ai]
+    cmp al, [FS_ai]                 ; (RR_SIMVER 61, 26.3) a change of
+    je .k                           ; state is COMMITTED to
+    call fl_ait
+    mov ah, [es:bx + FAIT_commit_t]
+    mov [FS_ecommit], ah
+.k:
     mov [FS_ai], al
     ret
 
@@ -5312,8 +5544,8 @@ fl_efire:
     cmp dl, FWK_MSL
     je .msl
     push si                         ; a bolt or a beam: the player in the
-    mov si, FS_T                    ; profile's cone
-    mov al, [FS_prof + FSP_fire_tol]
+    mov si, FS_T                    ; profile's cone (RR_SIMVER 61: or the
+    call fl_tol                     ; tier's, when wider)
     call fl_cone
     pop si
     jnc .nx
@@ -5334,7 +5566,14 @@ fl_efire:
     cmp al, [si + FSW_area]
     jb .nx
     call fl_draw
-    cmp al, [FS_prof + FSP_msl_ch]
+    mov ah, al
+    call fl_ait                     ; (RR_SIMVER 61) under msl_ch + the
+    mov al, [FS_prof + FSP_msl_ch]  ; tier's msl_add, at most 255
+    add al, [es:bx + FAIT_msl_add]
+    jnc .m1
+    mov al, 255
+.m1:
+    cmp ah, al
     jae .nx
     push di
     mov ax, [FS_P + 1]              ; A = -P: at the player itself
@@ -5414,20 +5653,23 @@ fl_efire:
     jmp .nx
 .fr:
     push di
+    mov ax, [FS_P + 1]              ; A = (-Px, -Py, lead - Pz)
+    neg ax
+    mov [SC_A], ax
+    mov ax, [FS_P + 4]
+    neg ax
+    mov [SC_A + 2], ax
     mov ax, [SC_r]                  ; lead = (pspeed * (r >> lead)) >> 8
     mov cl, [si + FSW_lead]
     shr ax, cl
     imul word [FS_pspeed]
     mov cl, ah
     mov ch, dl
-    sub cx, [FS_P + 7]              ; A = (-Px, -Py, lead - Pz)
+    call fl_elat                    ; (RR_SIMVER 61) + the LATERAL lead
+    sub cx, [FS_P + 7]
     mov [SC_A + 4], cx
-    mov ax, [FS_P + 1]
-    neg ax
-    mov [SC_A], ax
-    mov bx, [FS_P + 4]
-    neg bx
-    mov [SC_A + 2], bx
+    mov ax, [SC_A]
+    mov bx, [SC_A + 2]
     call fl_rlen
     call fl_aimv
     mov word [SC_spos], FS_P
@@ -5483,6 +5725,62 @@ fl_efire:
     call fl_dmgp
     or ax, FEV_E_BEAM | FEV_E_BEAM_HIT
 .bx:
+    ret
+
+; fl_elat - (RR_SIMVER 61, REGULUS-SPEC 26.2; rrsim enemy_try_fire) THE
+; LATERAL LEAD: CX = the lead along z, SI -> the bolt mount. A tier whose
+; `lead` is 1, the player holding a pitch or a yaw (SC_inp): q = min(256,
+; turn_rate x (r >> the mount's lead) >> (turn_k + 2)), lat = (CX x q) >> 8
+; added to SC_A's x (yaw right +, left -) and y (pitch up +, down -).
+; Keeps CX SI DI
+fl_elat:
+    test byte [SC_inp], 0Fh
+    jz .x
+    call fl_ait
+    cmp byte [es:bx + FAIT_lead], 0
+    je .x
+    push cx
+    mov ax, [SC_r]
+    mov cl, [si + FSW_lead]
+    shr ax, cl
+    mov bl, [FS_pstat + FSS_turn_rate]
+    xor bh, bh
+    mul bx                          ; DX:AX = turn_rate x flight
+    mov cl, [FS_pstat + FSS_turn_k]
+    add cl, 2
+    xor ch, ch
+.s:
+    shr dx, 1
+    rcr ax, 1
+    loop .s
+    or dx, dx
+    jnz .c
+    cmp ax, 256
+    jbe .k
+.c:
+    mov ax, 256
+.k:
+    pop cx
+    imul cx                         ; DX:AX = lead x q
+    mov al, ah
+    mov ah, dl                      ; lat
+    mov bl, [SC_inp]
+    test bl, FIN_YAW_R
+    jz .y1
+    add [SC_A], ax
+.y1:
+    test bl, FIN_YAW_L
+    jz .y2
+    sub [SC_A], ax
+.y2:
+    test bl, FIN_PITCH_UP
+    jz .y3
+    add [SC_A + 2], ax
+.y3:
+    test bl, FIN_PITCH_DN
+    jz .x
+    sub [SC_A + 2], ax
+.x:
     ret
 
 ; fl_earc - rrsim in_arc on the enemy's T (RR_SIMVER 36): AL = the arc (its

@@ -14,7 +14,7 @@ block compared after EVERY tick:
   * CHASES (rrsim's bot on a hostile spawn in a system flight, the raider
     profile): fighter v raider s2 - held ~1,500 ticks inside 2.5 km, then
     it opens the range and jumps (RES_E_ESCAPED) beyond ESCAPE_HU;
-    fighter v lantern s2 and raider v raider s7 - killed while held;
+    fighter v lantern s2 and raider v raider s9 - killed while held;
   * BY HAND (a Skirmish block written as decide's inputs, the player
     passive): a charged runner at 1 km held while inside and jumping once
     past ESCAPE_HU; a provoked civil that does not fight (SF_PROV, no
@@ -51,7 +51,8 @@ NAVB = K["RRST_NAV"]
 # (player, enemy, seed, ticks after the spawn, the end wanted)
 CHASES = (("fighter", "raider", 2, 4700, S.RES_E_ESCAPED),
           ("fighter", "lantern", 2, 2400, S.RES_WON),
-          ("raider", "raider", 7, 2900, S.RES_WON))
+          ("raider", "raider", 9, 2900, S.RES_WON))   # (RR_SIMVER 61: s7's
+#   raider, PRESSED no more once held, is never killed - 26.3; s9 is)
 
 
 class Flt(object):

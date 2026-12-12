@@ -7860,6 +7860,40 @@ and today's AI fails the exploit rule at MID, LATE and END - the red arm
 that proves the check can see what it is for.
 
 
+## Combat by tier, wave A1: a higher tier turns to fight (`RR_SIMVER` 61, `RR_ABI` 165, 2026-12-12)
+
+**The story.** *A higher tier turns to shoot you even while being shot.*
+A1 gives every danger tier a record beside the AI profile - its RESOLVE
+and its craft: how much punishment before it gives way, how long it holds
+a choice, how often it turns back into a fight, how long it lets you sit
+still and what it does about it.
+
+**The one decision the numbers made.** 26.3 proposed pressure as damage
+>> 2, leaking a point a decision. Worked through, that is twelve points a
+second of leak against a FLINT's two-point hits: pressure would never move,
+a tier-0 raider would never reach its flee line, and the owner's 17.8.4
+runner would be gone by accident. Pressure became plain points leaking
+about three a second, so a resolve reads as "damage taken lately" - which
+is what the owner's sentence means.
+
+**A property worth keeping.** Today's AI is one row of the table
+(`AIT_TODAY`). With the rule off, the reference flies RR_SIMVER 60's fights
+input for input, result for result; that is how the change was checked
+before a single number was tuned, and it is the check's red arm.
+
+**Measured** (12 seeds a cell): a parked player now LOSES 49% of early
+fights (9% before), all of them at MID (46%), 60% late (11%), 43% at END
+(4%) - against a SCEPTRE the late fights end too quickly for the answer to
+matter, which is A2's to fix with the tier scale. FLT grew 667 bytes and
+its slot one KB.
+
+**Tested**: `regulus-ait-exact` - FLT's tick equal to rrsim's on every
+tick of fourteen fights across all eight tiers, every rule seen happening
+and each of five table fields zeroed in the image parting a flight;
+`regulus-ttk`'s green arm; the recordings re-made (four re-seeded, because
+their old fights no longer landed the hit their red arms need).
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

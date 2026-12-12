@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 164         ; the spine refuses a module built with another
+RR_ABI          equ 165         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -672,6 +672,11 @@ RR_ABI          equ 164         ; the spine refuses a module built with another
                                 ; alone) - the choice ends the talk's
                                 ; mission, its I_MSN<slot> crates counted
                                 ; free cells (STN's st_troom)
+                                ; 165: COMBAT BY TIER (REGULUS-SPEC 26.2-26.4,
+                                ; RR_SIMVER 61): STATE's sim block grows
+                                ; FS_epress, FS_ecommit, FS_ppark (FSIM_SIZE
+                                ; 387 -> 390, rrsim.inc, which SHL assembles
+                                ; too); FLT's fs_ait, the AI tier table
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -31312,10 +31312,11 @@ the sphere, none at KEYSTONE with the mission done (the red arm).
 
 ---
 
-## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (wave A0 BUILT - the measure, `ttk`; A1-A2 PLANNED; normative: `tools/rrsim.py` `ttk`, and when built `decide` and the new `AIT` table)
+## 26. COMBAT BY TIER: the enemy's AI profile and time-to-kill (waves A0 and A1 BUILT - the measure and the AI tier table, `RR_SIMVER` 61, `RR_ABI` 165; A2 PLANNED; normative: `tools/rrsim.py` `ttk`, `decide`, `AIT`)
 
 **Status: A0 BUILT (2026-12-11): the measure (26.5) and its baseline
-(26.1.1). A1-A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
+(26.1.1). A1 BUILT (2026-12-12): the AI tier table, pressure, commitment,
+turn-and-fight and the park answers (26.2-26.4, 26.9). A2-A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
 [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
@@ -31422,7 +31423,7 @@ rule is judged per class too), and at END the parked player wins 96% in 15%
 more time. **No band meets its target** (26.5's check fails all four); the
 enemy kills a PASSIVE player in under 445 s in only 15-45% of fights.
 
-### 26.2 THE AI TIER TABLE (`AIT`, PLANNED)
+### 26.2 THE AI TIER TABLE (`AIT`, BUILT - wave A1, `RR_SIMVER` 61)
 
 **One record per danger TIER, 0..7, read beside the profile** - the profile
 stays the SHAPE of a ship's flying (passes, standoff, jinks), the tier
@@ -31445,7 +31446,7 @@ each a byte, *proposed* starting values in 26.6:
 STATE growth): `epress` (the pressure, saturating 255), `ecommit` (the
 hold's countdown) and `ppark` (the player's parked count).
 
-### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (PLANNED)
+### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (BUILT - wave A1; as built in 26.9)
 
 - **Pressure.** `damage()` adds `(shield + hull points taken) >> 2`
   (saturating) to `epress` as it resets `hit_age`; phase 2 takes
@@ -31466,7 +31467,7 @@ hold's countdown) and `ppark` (the player's parked count).
   replay holds it. Below its resolve a high-tier ship comes back round;
   above it, it breaks and evades as today.
 
-### 26.4 THE PARKED PLAYER (PLANNED)
+### 26.4 THE PARKED PLAYER (BUILT - wave A1; as built in 26.9)
 
 **Parked**: `pspeed < ps.speed_max >> PARK_SH` (*proposed* 3: under an
 eighth of top speed). Phase 2 counts `ppark` up (to 255) while parked and
@@ -31628,6 +31629,91 @@ Each is already a field somewhere, so each is a number, not a wave:
   reference on MartyPC. A0's `ttk` is host-only and moves no guest byte.
 - **kern_mega**: nothing (the block and the tables are STATE's and FLT's;
   `regulusmega` confirms in the final pass).
+
+### 26.9 AS BUILT: wave A1 (`RR_SIMVER` 61, `RR_ABI` 165, 2026-12-12)
+
+The rules are `rrsim.decide`, `damage`, `enemy_try_fire` and `spawn_enemy`;
+FLT's `fl_decide`, `fl_dmge`, `fl_efire` (with `fl_elat`) and `fl_tspawn`
+are them step for step. Where the build departs from 26.2-26.4, this is
+the contract:
+
+- **The table** is 26.6's proposed rows (`rrsim.AIT`), emitted as FLT's
+  `fs_ait` (64 bytes, `FAIT_*` offsets); `fl_ait` finds the row by the
+  block's `etier`. `AIT_TODAY` (0, 0, 0, 0, 0, 255, 0, 0) is RR_SIMVER
+  60's AI as a row: with `AIT_RULE` off every tier reads it and the
+  simulation flies exactly as 60 did (checked: the bot's inputs, results
+  and ticks over 45 fights byte for byte; only the block's three new
+  bytes differ). The red arms' switches are `AIT_RULE`, `AIT_OFF` (tiers),
+  `PARK_RULE`, `TURN_RULE`, `LEAD_RULE`.
+- **The block**: `epress`, `ecommit`, `ppark` after `edisp` (387 -> 390),
+  zeroed by every spawn.
+- **Pressure is POINTS, leaking slowly.** A hit adds the shield and hull
+  points it took, unshifted (`PRESS_SH` 0, not 26.3's >> 2: a FLINT's 2
+  points would add nothing), saturating at 255; the leak is `PRESS_DECAY`
+  1 on a decision whose `cyc & PRESS_MASK` (3) is 0 - about 3 points a
+  second, not 26.3's 12: at 12 a second no weapon short of a missile ever
+  raised it, so a tier-0 raider would never have reached its flee line.
+  So the resolve reads as *damage taken lately*: a steady fight passes a
+  low tier's in seconds and a high tier's in a minute or more.
+- **The counters** run at the top of each decision: `ecommit` down,
+  then the leak, then `ppark` (up to 255 while `|pspeed| < speed_max >>
+  PARK_SH` - reversing slowly is parked too - else 0). PRESSED is `epress
+  >= resolve`.
+- **The flee line and EVADE** need PRESSED (and EVADE `ecommit` 0), as
+  26.3. **TURN AND FIGHT** is taken before the state's own rules: in
+  BREAK or EVADE, `turnback` not 0, hit within `hit_mem`, NOT pressed and
+  `ecommit` 0 - one draw under `turnback` makes it ATTACK (`attack_t`)
+  and the ATTACK rules fly that decision. A `turnback` of 0 draws nothing
+  (the LCG's sequence is today's).
+- **A change of state** (the decision's end state not its start's) sets
+  `ecommit = commit_t`.
+- **The park answers** replace states before the dispatch: STRAFE turns
+  APPROACH and ATTACK into a CIRCLE (its side from `lx`); BORESIGHT and
+  STANDOFF turn a CIRCLE into ATTACK (their APPROACH closes as ever and
+  enters ATTACK by its own rule - an approach at a quarter speed from 4 km
+  would be a minute of nothing). Then BORESIGHT is ATTACK at a quarter of
+  top speed, no timer, BREAK only inside `break_r x 4`, EVADE as ATTACK's;
+  STRAFE steers at the player while it is inside the tier's fire cone (the
+  CIRCLE's offset outside), at full speed beyond `hold_r x 64`, cruising
+  inside, BREAK only inside `break_r x 4`; STANDOFF steers at it, speed 0
+  inside `attack_r x 64` and a quarter outside, BREAK only inside `break_r
+  x 4`. Its missiles are `msl_add`'s, as every tier's.
+- **The fire cone** is `min(fire_tol, aim_sh)`; the missile draw is under
+  `min(255, msl_ch + msl_add)`.
+- **The lateral lead** (`lead` 1): when the tick's input holds a pitch or
+  a yaw, q = min(256, turn_rate x (r >> the mount's lead) >> (turn_k + 2))
+  - the half-angle the player turns over the bolt's flight, x256 - and
+  the bolt's aim point moves (lead x q) >> 8 hu along x (yaw right +) and
+  y (pitch up +). FLT reads the input word (`SC_inp`); both bits or none
+  of an axis add nothing.
+
+**Bytes.** FLT `rrflt.bin` 23,928 -> 24,595 (**+667**: 26.8's estimate was
+550-600 - the three park answers and the shared EVADE tail took more),
+need 25,111: **slot W1 24 -> 25 KB** (idle 489), the launch claim's 1KB.
+STATE +3 bytes (sim block); SHL, NAV, SCR, STN byte-identical but for the
+version.
+
+**Measured** (`rrsim.py ttk --seeds 12`, the band table, A1 against A0's
+baseline): EARLY ENGAGE 151 human s (158), PARK 104 s and **49% lost**
+(9%); MID ENGAGE 209 (222), PARK **100% lost** in 29 s (46%); LATE ENGAGE
+84 (92), PARK 60% lost (11%); END ENGAGE 248 (249), PARK 43% lost and 14%
+won (96% won). The exploit rule holds at MID and END pooled and class by
+class; at LATE the SCEPTRE fit kills profile-0 ships in about 45 s, before
+an answer can tell (A2's tier scale lengthens those fights). ENGAGE now
+loses 7-15% at MID-END (0-4% at 60): the enemy that does not evade chip
+damage is more dangerous. The time targets are A2's.
+
+**Versions, recordings, rows.** `RR_SIMVER` 61, `RR_ABI` 165. Every
+`tests/regulus/*.rrc` re-made; four re-seeded so their red arms still
+bite (`atlas.x.rok-fighter-s1`, `corsair.x.pal-gunship-s4`,
+`wren.x.x.mnt-gunship-s2`, `hurt-wren-s4` - the old seeds' fights no
+longer land the hit, press MANTLE or end alive). `t_regulus_flee`'s third
+chase is raider v raider **s9** (s7's runner, no longer pressed once held,
+is never killed); `t_regulus_play` flies galaxies 3 and 6 (5's careful
+WREN dies in its first fight now); `regulusframe`'s `jam` poke presses the
+raider past its tier's resolve too. New rows: `regulus-ait-exact` (FLT
+equal to rrsim every tick over fourteen ttk fights, five red arms in
+`fs_ait`) and `regulus-ttk`'s green arm.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (PLANNED - the owner's decisions of 2026-12-11; nothing here is built; normative when built: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_check`; `rrnav.stranded`; `rrship.FUEL`)
 

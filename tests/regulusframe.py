@@ -321,6 +321,10 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                                                 # RR_SIMVER 58 - so it flees and
                                                 # the bot's PORTCULLIS jams it: a
                                                 # third, the old line, flees no more)
+                    ref.epress = max(ref.epress, S.ait_row(ref).resolve)   # (RR_SIMVER
+                                                # 61, REGULUS-SPEC 26.3: and PRESSED
+                                                # past its tier's resolve - the
+                                                # flee line reads it)
                 else:
                     ref.pshield = 0
                 m.write(state << 4, S.pack(ref))

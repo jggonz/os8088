@@ -80,22 +80,26 @@ after the last wave, then `test-full` once.
 - Rows: `regulus-ttk` (new, host), `t_regulus_sim` (host). Moves no guest
   byte. Diary: docs/HOW-REGULUS-WAS-BUILT.md, *Combat by tier*.
 
-## Wave A1 - the AI tier table (FLT)
+## Wave A1 - the AI tier table (FLT) - BUILT 2026-12-12 (`RR_SIMVER` 61, `RR_ABI` 165)
 
-- [ ] `rrsim.AIT` (8 x 8 bytes) emitted as `fs_ait`; the sim block's
+- [x] `rrsim.AIT` (8 x 8 bytes) emitted as `fs_ait`; the sim block's
       `epress`, `ecommit`, `ppark` (387 -> 390 of 768).
-- [ ] PRESSURE (damage in, decay out), the flee rule and EVADE behind
+- [x] PRESSURE (damage in, decay out), the flee rule and EVADE behind
       `resolve` and `commit_t`; TURN AND FIGHT from BREAK and EVADE under
-      `turnback` (one recorded draw) (26.3).
-- [ ] THE PARKED PLAYER: `ppark`, `park_t`, BORESIGHT, STRAFE, STANDOFF
+      `turnback` (one recorded draw) (26.3). (As built, 26.9: pressure is
+      points unshifted, leaking ~3 a second.)
+- [x] THE PARKED PLAYER: `ppark`, `park_t`, BORESIGHT, STRAFE, STANDOFF
       (26.4); `aim_sh`, the lateral `lead`, `msl_add` (26.2).
-- [ ] FLT's `fl_decide` / `fl_efire` equal `rrsim` tick for tick; every
-      recording re-made at the new `RR_SIMVER`; red arms per rule
-      (`AIT_RULE`, and each mode off) part some recording.
-- [ ] `make regulus`: FLT's growth read off `rrbudget: W1` and quoted in
-      bytes (estimate ~550-600; W1 24 -> 25KB).
-- [ ] `ttk --check`: PARK no longer beats ENGAGE at MID, LATE, END.
-- Rows to name: `t_regulus_sim`, `regulusflight`, `regulusframe`,
+- [x] FLT's `fl_decide` / `fl_efire` equal `rrsim` tick for tick
+      (`regulus-ait-exact`); every recording re-made at the new
+      `RR_SIMVER`; red arms per rule (`fs_ait`'s resolve, commit_t,
+      turnback, park_t, lead zeroed) each part a flight.
+- [x] `make regulus`: FLT 23,928 -> 24,595 bytes (**+667**, estimate
+      ~550-600); W1 24 -> 25KB.
+- [x] `ttk --check`'s exploit rule: PARK no longer beats ENGAGE at MID and
+      END; LATE still does (the SCEPTRE fit ends its fights first) - A2.
+- Rows to name: `t_regulus_sim`, `regulus-ait-exact` (new), `regulus-ttk`,
+  `regulus-flee-exact`, `regulusflight`, `regulusframe`,
   `regulus-intercept-hail` (a parley's HOLD is untouched),
   `regulus-civil-exact` (a civil ship's AI untouched),
   `regulus-mission-flown` (the end fights), `t_regulus_budget`,

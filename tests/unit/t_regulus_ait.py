@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""t_regulus_ait - Regulus Run's COMBAT BY TIER (REGULUS-SPEC 26.2-26.4,
+RR_SIMVER 61) as ASSEMBLED in FLT (apps/regulus/rrflt.asm in a private
+tree's rrflt.bin) equal the reference, tools/rrsim.py, BYTE FOR BYTE, on an
+8086 emulated by unicorn (the row `regulus-ait-exact`).
+
+Host only, no MartyPC. FLT's tick (fl_sim, entered by label: DS = STATE,
+ES = the module) against rrsim.tick, the simulation's block and the NAV
+block compared after EVERY tick, for fights flown by rrsim's ttk policies
+(26.5) from a pending spawn record - so FLT's own fl_tspawn takes the
+enemy at its tier, zeroing the pressure, the commitment and the parked
+count:
+
+  * every tier 0..7 flown ENGAGE (PRESSURE in and leaking, the COMMITMENT,
+    TURN AND FIGHT's draw out of BREAK and EVADE, the flee line behind the
+    resolve - a raider at tiers 0 and 7) and PARK (the parked count and
+    the three answers: BORESIGHT at tiers 2-3, STRAFE at 4-6, STANDOFF at
+    7), bolt-armed enemies at tiers 4+ (the LATERAL lead on the player's
+    held turn), the tier's fire cone and missile chance;
+  * each rule is SEEN in the reference over those flights (a turn-back
+    taken, a parked answer flown, a lateral lead aimed, a flee), so a
+    flight that never reached a rule does not pass for its proof;
+  * RED ARMS, the image doctored at the table it reads: fs_ait's resolve,
+    commit_t, turnback, park_t and lead bytes zeroed must each part a
+    flight that uses them - the row can fail.
+
+    python3 tests/unit/t_regulus_ait.py
+"""
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import rrsim as S                                           # noqa: E402
+from t_regulus_flee import Flt                              # noqa: E402
+
+N = S.SHIP_NAMES.index
+# (fit band, fit index, enemy, profile, tier, seed, policy, ticks)
+CASES = [
+    ("EARLY", 0, "fighter", 0, 0, 3, "ENGAGE", 2500),
+    ("EARLY", 1, "raider", 2, 0, 5, "ENGAGE", 4000),
+    ("EARLY", 1, "talon", 0, 1, 2, "ENGAGE", 2500),
+    ("EARLY", 0, "prowler", 0, 2, 4, "PARK", 2500),
+    ("MID", 1, "cutter", 0, 3, 3, "PARK", 2500),
+    ("MID", 0, "jalopy", 1, 3, 6, "ENGAGE", 2500),
+    ("MID", 1, "frigate", 1, 4, 2, "ENGAGE", 2500),
+    ("MID", 0, "gunship", 1, 4, 7, "PARK", 2500),
+    ("LATE", 1, "picket", 0, 5, 1, "PARK", 2500),
+    ("LATE", 0, "magpie", 2, 6, 3, "ENGAGE", 2500),
+    ("LATE", 1, "warden", 1, 6, 5, "PARK", 2500),
+    ("END", 1, "frigate", 0, 7, 4, "PARK", 2500),
+    ("END", 0, "raider", 2, 7, 2, "ENGAGE", 3000),
+    ("END", 1, "bigbox", 0, 7, 6, "ENGAGE", 2500),
+]
+
+
+class Seen(object):
+    """What the reference did over the flights: the rules exercised."""
+
+    def __init__(self):
+        self.turn = self.park = self.lat = self.flee = self.evade = 0
+        self.modes = set()
+        self.tiers = set()
+
+
+def flight(img, labels, case, seen=None):
+    """-> what differs or None, the ref state"""
+    band, fi, enemy, prof, tier, seed, policy, n = case
+    fit = S.ttk_fits()[band][fi]
+    f = Flt(img, labels)
+    st = S._new_player(fit, seed)
+    d = S.draw(st)
+    S.spawn_record(st, N(enemy), prof, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
+    f.put(st)                           # the record PENDING: both take it
+    bot = S.Bot(1)
+    lat0 = S.LEAD_RULE
+    for i in range(n):
+        inp = S.ttk_input(st, policy, bot) if st.flags & S.SF_ENEMY else 0
+        ai0 = st.ai
+        nb = sum(1 for b in st.bolt if b.life)
+        S.tick(st, inp)
+        f.tick(inp)
+        if seen is not None and st.flags & S.SF_ENEMY:
+            a = S.ait_row(st)
+            seen.tiers.add(st.etier)
+            if ai0 in (S.AI_BREAK, S.AI_EVADE) and st.ai == S.AI_ATTACK and st.hit_age < st.prof.hit_mem:
+                seen.turn += 1
+            if a.park_t and st.ppark >= a.park_t and a.park_mode:
+                seen.park += 1
+                seen.modes.add(a.park_mode)
+            if st.ai == S.AI_FLEE and ai0 != S.AI_FLEE:
+                seen.flee += 1
+            if st.ai == S.AI_EVADE and ai0 != S.AI_EVADE:
+                seen.evade += 1
+            if (a.lead and inp & 0x0F and st.events & S.EV_E_BOLT
+                    and sum(1 for b in st.bolt if b.life) > nb):
+                seen.lat += 1
+        bad = f.differs(st, i)
+        if bad:
+            return "%s v %s t%d s%d %s: %s" % (fit["name"], enemy, tier, seed, policy, bad), st
+        if st.result:
+            break
+    assert S.LEAD_RULE == lat0
+    return None, st
+
+
+def patched(img, labels, field, value=0):
+    """The image with every tier's `field` in fs_ait set to `value`."""
+    red = bytearray(img)
+    at = labels["fs_ait"] + S.AIT_FIELDS.index(field)
+    for t in range(S.TIER_MAX + 1):
+        red[at + 8 * t] = value
+    return bytes(red)
+
+
+def main():
+    import os88build
+    import t_regulus_save as TS
+    t0 = time.time()
+    t = os88build.tree(targets=("regulus.o88",))
+    img = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
+    L = TS.mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus",
+                                             os.path.join(t.dir, "rrgen")], img)
+    check(img[L["fs_ait"]:L["fs_ait"] + 8 * len(S.AIT)] == bytes(v for r in S.AIT for v in r),
+          "FLT's fs_ait is rrsim.AIT, %d bytes" % (8 * len(S.AIT)),
+          "REGULUS-SPEC 26.2: the table is emitted, never typed twice")
+    seen = Seen()
+    for case in CASES:
+        b, st = flight(img, L, case, seen)
+        check(b is None, "%s %d v %s t%d s%d %s: both blocks equal rrsim after every tick "
+              "(%d ticks, %s)" % (case[0], case[1], case[2], case[4], case[5], case[6], st.tick,
+                                  S.RES_NAMES[st.result]),
+              "REGULUS-SPEC 26.2-26.4, 12.2: FLT's fl_decide / fl_efire / fl_dmge are rrsim's: %s"
+              % b)
+    print("t_regulus_ait: seen - turn-backs %d, parked decisions %d (modes %s), lateral leads %d, "
+          "flees %d, evades %d" % (seen.turn, seen.park, sorted(seen.modes), seen.lat, seen.flee,
+                                   seen.evade))
+    check(seen.tiers == set(range(S.TIER_MAX + 1)), "every tier flown: %s" % sorted(seen.tiers))
+    check(seen.turn >= 3, "TURN AND FIGHT seen: %d turn-backs out of BREAK or EVADE" % seen.turn,
+          "a flight that never turned back proves nothing about the draw")
+    check(seen.modes == {S.PM_BORESIGHT, S.PM_STRAFE, S.PM_STANDOFF},
+          "every PARK answer flown: %s (%d decisions answered)" % (sorted(seen.modes), seen.park))
+    check(seen.lat >= 3, "the LATERAL lead aimed: %d bolts fired at a turning player" % seen.lat)
+    check(seen.flee >= 1, "the flee line taken under pressure: %d" % seen.flee)
+    check(seen.evade >= 1, "EVADE drawn under pressure: %d" % seen.evade)
+    # RED ARMS: the image's table doctored where FLT reads it
+    eng = [c for c in CASES if c[6] == "ENGAGE"]
+    for field, cases, what in (
+            ("resolve", eng, "the PRESSURE gate on EVADE and the flee line"),
+            ("commit_t", eng, "the COMMITMENT"),
+            ("turnback", [c for c in CASES if c[4] >= 1 and c[6] == "ENGAGE"], "TURN AND FIGHT"),
+            ("park_t", [c for c in CASES if c[6] == "PARK" and c[4] >= 2], "the park answers"),
+            ("lead", [c for c in CASES if c[4] >= 4], "the lateral lead")):
+        red = patched(img, L, field)
+        parted = [c for c in cases if flight(red, L, c)[0] is not None]
+        check(parted, "RED ARM: fs_ait's %s zeroed in the image parts %d of %d flights (%s)"
+              % (field, len(parted), len(cases), what),
+              "if not, %s is checked by nothing" % what)
+    print("t_regulus_ait: %.0f s" % (time.time() - t0))
+    done("t_regulus_ait")
+
+
+if __name__ == "__main__":
+    main()

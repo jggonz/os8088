@@ -4359,16 +4359,31 @@ SOAK = [
         "fight jumping at once, one that fought held. Red arm: fd_flee's "
         "ESCAPE_HU compare made against 0 must part a chase",
         needs=("nasm", "unicorn")),
-    # (2026-12-11, wave A0: measured 34 s wall / 103 CPU s on a 4-core box -
-    # the red arm's 396 fights run on four processes)
-    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 34.0,
+    # (2026-12-11, wave A1: measured 82 s wall / 240 CPU s on a 4-core box -
+    # the arms' fights run on four processes; A0's alone was 34 s)
+    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 82.0,
         "REGULUS-SPEC 26.5: tools/rrsim.py's TIME TO KILL measure (`ttk`) "
         "measures what it says: new_state from a SHIP RECORD flies "
         "rrship.derive_ship's stat block and utilities for every band's "
         "fit, a fight is a function of its arguments, PARK holds the "
         "player at 0, JOUST at its top speed, PASSIVE never fires; and the "
-        "check's red arm - under today's AI the exploit rule FAILS at MID, "
-        "LATE and END, so the check can see parking"),
+        "check's red arm - under today's AI (AIT_RULE off) the exploit rule "
+        "FAILS at MID, LATE and END, so the check can see parking; with the "
+        "AI tier table on (RR_SIMVER 61) it HOLDS at MID and END, and the MID "
+        "tiers' rows read as today's fail MID alone"),
+    Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 10.0,
+        "REGULUS-SPEC 26.2-26.4 (RR_SIMVER 61): COMBAT BY TIER in the "
+        "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
+        "rrsim.tick, both blocks after every tick: fourteen ttk fights over "
+        "every tier, ENGAGE and PARK, from a pending spawn (FLT's fl_tspawn "
+        "zeroes the pressure, commitment and parked count) - the pressure "
+        "and its leak, the commitment, TURN AND FIGHT, the flee line and "
+        "EVADE behind the resolve, BORESIGHT, STRAFE and STANDOFF, the "
+        "lateral lead, the tier's cone and missile chance, each seen in the "
+        "reference; fs_ait is rrsim.AIT. Red arms: fs_ait's resolve, "
+        "commit_t, turnback, park_t and lead zeroed in the image each part "
+        "a flight",
+        needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
         "modules' own code called by label: STN's in_pick, in_grant and "
