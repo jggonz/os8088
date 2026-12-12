@@ -32028,6 +32028,11 @@ leading bolts) pay for one that never turns to face it. `ttk --check`
 flies `TTK_CHECK_SEEDS` (6) a cell and ENGAGE, PARK, PASSIVE alone, rc 1
 on any failure; `--band`, `--seeds`, `--jobs`, `--k` narrow it.
 
+**THE REFERENCE PILOT is the HUMAN pilot (26.12)**: since 2026-12-12 every
+fight is flown by `rrsim.Human` (lagged, predicting, hysteresis, a person's
+input rate), whose seconds ARE human seconds (factor 1.0); `ttk --pilot
+BOT` flies this section's bot and scales it by `HUMAN_K` as below.
+
 **`HUMAN_K` is FITTED: 1.44** (`rrsim.HUMAN_K`, `HUMAN_K_FITTED` True;
 26.11's fit of 2026-12-12 from the owner's five recordings - it was the
 provisional 1.6 until then). The hook: `rrsim.py
@@ -32451,7 +32456,8 @@ against a person's 71%. Its inputs are legal (the same keys, the same turn
 rates); its precision and its reaction are not a person's. Missiles add
 little (none or one 40-point hit a fight, for both).
 
-**A more human reference** (a host probe, not built): the ENGAGE bot with
+**A more human reference** (a host probe here; BUILT, damped, as 26.12's
+HUMAN pilot - the ttk measure's default): the ENGAGE bot with
 a 3.6 deg steering deadband (`az >> 4`) and its decisions acted on 8 ticks
 (0.22 s) late flies the five recordings' starts in 56.0 / 44.1 / 56.1 /
 59.7 / 50.3 s against the person's 52.3 / 24.6 / 55.9 / 48.9 / 67.9
@@ -32488,6 +32494,193 @@ passive WREN now). `regulus-ttk` unchanged
 on the ENEMY row and holds `sh_tier`, the hint's digit, the scenario's
 bits and the enemy's `etier` and hull ('kite' v 'picket.t2'). `rrship
 --selfcheck` holds every tier's damage to the row (tier 0 scales now).
+
+### 26.12 AS BUILT: THE HUMAN REFERENCE PILOT - the ttk measure's default player (host only, 2026-12-12; normative: `tools/rrsim.py` `Human`, `LagBot`, `TTK_PILOTS`, `ttk_pilot`, `ttk_k`)
+
+**The decision** (the owner's go-ahead, 2026-12-12): the ttk measure (26.5)
+is flown by a SMOOTHED HUMAN reference pilot rather than by the bot scaled
+by `HUMAN_K`. 26.11's probe (the bot's steering with a 3.6 deg deadband,
+acted on 0.22 s late) already matched the owner's times (person / probe
+median 0.93) but was fragile: at 0.33 s of lag its on/off steering
+oscillated and the fights hit the cap. The built pilot keeps the lag and
+adds DAMPING. Nothing here is emitted; no guest byte, no `RR_SIMVER`.
+
+**`rrsim.Human`** - it sees the fight `HUMAN_LAG` ticks late (8: 0.22 s)
+and knows its own ship NOW (attitude, speed, gauges, keys):
+
+- **PREDICTION**: the enemy's position relative to the player is kept in
+  WORLD axes (through `W`, so the player's own turns do not move it); the
+  pilot extrapolates the lagged position by its motion over the
+  `HUMAN_VEL` (4) ticks before it, across the lag, and turns the result
+  into its frame now. The enemy's heading and speed it takes as they were
+  `lag` ticks ago.
+- **HYSTERESIS** on the turn keys: an axis starts turning past
+  az >> `HUMAN_ON_SH` (3: 7.2 deg) off the aim point (the bot's, `bot_aim`:
+  the bolt's lead point when it is ready) and holds the key until inside
+  az >> `HUMAN_OFF_SH` (5: 1.8 deg) or past it. Behind it, hard over, as
+  the bot.
+- **A HUMAN INPUT RATE**: the input word changes at most once in
+  `HUMAN_GAP` (7) ticks (5.2 a second at most).
+- Throttle, fire, missile and flare keys are the bot's rules (`bot_input`)
+  read off the PERCEIVED state. Deterministic: no draw.
+
+**`TTK_PILOTS`** (`ttk --pilot`): **HUMAN** (the default; its factor
+`HUMAN_PILOT_K` **1.0** - its seconds are a person's), **BOT** (wave A0's
+ENGAGE bot, its seconds x `HUMAN_K` 1.44 - the path 26.5-26.11 measured,
+kept whole), **LAG** (26.11's undamped probe, `LagBot`, at `HUMAN_LAG`; no
+factor - a red arm, not a measure). ENGAGE, PARK, JOUST and PASSIVE are
+the same policies over whichever pilot flies (26.5). `ttk --lag N` sets
+the HUMAN and LAG pilots' lag; `ttk --human DIR` fits the CURRENT pilot's
+factor from the recordings.
+
+**The fit** (the owner's five recordings, `FLIGHT00-04.RRC`, 26.11; each
+pilot flown from the file's start state and seed; all won):
+
+| file | person s | HUMAN s | person / HUMAN | BOT s | person / BOT |
+|---|---|---|---|---|---|
+| FLIGHT00 | 52.3 | 53.4 | 0.98 | 36.3 | 1.44 |
+| FLIGHT01 | 24.6 | 44.9 | 0.55 | 30.8 | 0.80 |
+| FLIGHT02 | 55.9 | 41.5 | 1.35 | 35.7 | 1.57 |
+| FLIGHT03 | 48.9 | 45.2 | 1.08 | 37.2 | 1.32 |
+| FLIGHT04 | 67.9 | 53.0 | 1.28 | 27.6 | 2.46 |
+| **median** | | | **1.08** | | **1.44** |
+
+1.08 is inside the files' own spread (0.55-1.35) and is taken as 1.0
+(`HUMAN_PILOT_K`): five fights, one ship, one tier do not resolve 8%.
+**How it flies against 26.11's per-tick measures** (the same five starts):
+
+| | person | HUMAN | BOT | LAG at 0.22 s |
+|---|---|---|---|---|
+| aim error inside 1 km (median, deg) | 4.6-12.6 | **5.7-8.6** | 1.8-2.4 | 8.2-9.4 |
+| beam shots that hit | 71% | **67-80%** | 86-91% | 59-66% |
+| input changes a second | 3.2-3.6 | **1.9-2.2** | 8.6 | 4.5-4.9 |
+
+The input rate is UNDER the person's: the pilot changes its word only when
+it needs to (a person also taps keys that do nothing); the gap is a
+ceiling, not a target. Without the prediction (`Human(predict=False)`) the
+same pilot aims 9.5-10.5 deg off, hits 45-53% and the person / pilot
+median is 0.64: the prediction is what makes it a person, not a beginner.
+
+**Robust over a person's lag (0.15-0.35 s)**, `ttk`'s ENGAGE, every band,
+6 seeds (median / 90th s, won / lost %, timeouts):
+
+| lag | EARLY | MID | LATE | END |
+|---|---|---|---|---|
+| HUMAN 6 (0.16 s) | 47 / 75, 98 / 0, 0 | 124 / 236, 61 / 19, 6 | 93 / 269, 65 / 16, 6 | 204 / 256, 89 / 11, 0 |
+| HUMAN 8 (0.22 s) | 47 / 78, 99 / 0, 0 | 126 / 236, 62 / 16, 6 | 94 / 269, 64 / 16, 6 | 205 / 255, 90 / 10, 0 |
+| HUMAN 13 (0.36 s) | 51 / 95, 98 / 1, 0 | 132 / 258, 60 / 20, 6 | 93 / 269, 65 / 17, 6 | 202 / 255, 89 / 11, 0 |
+| BOT (for the record) | 36 / 59, 97 / 0, 0 | 109 / 219, 65 / 12, 6 | 94 / 269, 65 / 16, 6 | 204 / 259, 92 / 8, 0 |
+| LAG, EARLY only | 0.22 s: 70 / 136, 1 timeout of 240 | 0.27 s: 157 / 445, **44** | 0.33 s: **445** / 445, **132** | |
+
+The six MID/LATE timeouts are the same fights for every pilot, the BOT
+included - a CORSAIR chasing a fleeing MAGPIE (profile 2) it cannot catch -
+not oscillation. The undamped probe falls apart past 0.25 s.
+
+**THE TABLE, flown by HUMAN** (`rrsim.py ttk --seeds 24`, human seconds =
+its own; 26.5's targets):
+
+| band | ENGAGE median / 90th | target | won / lost % | PARK median, won / lost | PASSIVE | verdict |
+|---|---|---|---|---|---|---|
+| EARLY | **48 / 81** | 45-75 / 110 | 99 / 0 | 40 s, 67 / 23 | cap (lost 26%) | **MEETS** |
+| MID | **128 / 243** | 105-210 / 280 | 61 / 18 | 18 s, 0 / 100 | cap (37%) | **MEETS** (median AND 90th: the 90th missed at 26.10) |
+| LATE | **93** / 269 | 180-300 / 380 | 65 / 16 | 22 s, 10 / 81 | cap (24%) | FAILS: median SHORT |
+| END | **203** / 256 | 240-360 / 450 | 90 / 10 | 228 s, 14 / 43 | cap (14%) | FAILS: median SHORT |
+
+The exploit rule holds at MID, LATE and END, pooled and class by class;
+every TTD floor holds. **What it says that the BOT x 1.44 did not**:
+
+1. **LATE's short median is losses and escapes, not quick kills.** The
+   tier-5-7 PICKETs (profile 0 and 2) kill the HUMAN pilot in every fight
+   in 36-47 s, TALON profile 0 in 13 (CORSAIR) and 24 (WREN) of 24; profile-2 RAIDERs, LANTERNs
+   and PROWLERs ESCAPE (21-24 of 24) in 80-110 s. The won fights are
+   54-339 s. The fast agile classes are the dangerous ones - the owner's
+   report (26.11), now in the measure.
+2. **At LATE and END the person's factor is not 1.44.** BOT and HUMAN fly
+   LATE and END in nearly the same seconds (94 / 204 s against 93-94 /
+   202-205): the tier-5 SCEPTRE's fight is not decided by aim. The bot x
+   1.44 put END at 294 human s (MEETS); the human reference puts it at
+   203 (short). `HUMAN_K` was fitted on a tier-0 WREN's FLINT, where aim is
+   everything; the HUMAN pilot needs no per-band factor.
+3. EARLY's 90th (81 s) and MID's spread (243) are inside the table: the
+   pilot's lag costs the most where aim is everything (EARLY +33%: the
+   bot's 36 / 59 s), least where it is not.
+
+No balance number moved; LATE's and END's medians are reported to the
+owner (26.5: "or the numbers that cannot are reported").
+
+**The row** (`regulus-ttk`, `tests/unit/t_regulus_ttk.py`): HUMAN is the
+default at factor 1.0 and BOT is still there at `HUMAN_K`; the HUMAN
+pilot's input word never changes twice inside `HUMAN_GAP` ticks; at 6 and
+13 ticks of lag it ends every EARLY fight (no timeout, 90%+ won); **RED
+ARM**: the undamped LAG probe at 12 ticks (0.33 s) times out in a quarter
+of the EARLY fights or more (132 of 240 measured). The time targets it
+holds are now EARLY's and MID's median and 90th and END's 90th, flown by
+HUMAN. Its wall time went 106 -> 419 s (a HUMAN tick is ~1.4x a BOT tick;
+the lag legs).
+
+#### 26.12.1 THE ENEMY'S AGILITY against the player's (measured, reported; no change)
+
+The owner: *the enemies "turn on a dime" - their turn rate feels much
+higher than the player ships', and their acceleration is not limited or
+laggy the way the player's is.* Measured (`rrsim.ENEMY_SHIPS`, the player's
+classes through `rrship.derive`, and the five recordings):
+
+**The rule is different, and so is the step.** The PLAYER turns by
+`turn_rule`: each held axis owes `turn_rate`/256 HALF steps a tick, a half
+step being 2^-(turn_k + 1) rad. The ENEMY turns in `tick`'s step 6: pitch
+on phase 0 and yaw on phase 1 of every 3-tick cycle when bit `cyc & 7` of
+`turn_duty` is set, a WHOLE step, 2^-turn_k rad (`rot_pair(..., es.turn_k)`).
+The two meet only at the same `turn_k`, and the enemy rows run one shift
+COARSER than the same hull flown by the player: the `fighter` and `raider`
+rows set `turn_k` 3 where the player presets carry 4, and the rows 6-21
+inherit it (`_row` over `raider`). Degrees a second, one axis:
+
+| hull | player (turn_rate, k) | enemy row (duty, k) | enemy / player |
+|---|---|---|---|
+| WREN | 35.7 (140, 4) | `wren` 65.2 (EE, 3) | **1.83** |
+| CORSAIR | 43.5 (171, 4) | `fighter` 65.2 (EE, 3) | **1.50** |
+| MASTIFF | 21.8 (171, 5) | `gunship` 27.2 (B6, 4) | 1.25 |
+| MAGPIE | 38.2 (150, 4) | `magpie` 54.3 (B6, 3) | 1.42 |
+| ATLAS | 16.3 (128, 5) | `atlas` 16.3 (92, 4) | 1.00 |
+| PILGRIM | 32.6 (128, 4) | `pilgrim` 27.2 (B6, 4) | 0.83 |
+| LANTERN | 73.3 (144, 3) | `lantern` 65.2 (EE, 3) | 0.89 |
+| KITE | 81.5 (160, 3) | `raider` 54.3 (B6, 3) | 0.67 |
+
+Against the STOCK WREN every early enemy out-turns it: RAIDER 54.3 (1.52x),
+CUTTER/TALON 65.2 (1.83x), PICKET and PROWLER (duty FF) **86.9 (2.43x)**,
+the heavies 16.3-27.2. **Where it shows**: (1) each enemy step is
+2^-3 rad = **7.2 deg** on BOTH axes at once (its `steer` sets yaw and pitch
+together: a 10 deg diagonal jump) up to 12 times a second, against the
+WREN's 1.8 deg half steps; (2) the turning CIRCLE: the AI slows to
+`speed_max >> 2` to swing onto you when you are wide of its nose
+(APPROACH, ATTACK: `decide`'s `slow if wide`), so a RAIDER at 900 turns a
+radius of ~135 hu and a PROWLER at 925 ~87 hu, against ~310 hu for a WREN
+at half speed (1,350) and ~620 at full - 2.3-7x tighter; (3) its reaction:
+a decision every 3 ticks (82 ms) off perfect state (`steer`'s 3.6 deg
+deadband), no lag. The recordings agree: over 1-s windows the enemy's
+heading moves a median 31-56 deg/s, p90 76 (RAIDER, = 54.3 x sqrt 2: both
+axes) and 121 (PROWLER, 86.9 x sqrt 2); the player's 10-20 deg/s, at most
+51 (35.7 x sqrt 2).
+
+**The throttle is NOT bypassed.** The enemy's speed moves toward `ewant` by
+its row's `accel` a tick (`tick` step 7) - the same ramp as the player's
+held key (`thrust_rule`, `accel` a tick); 0 to top speed is 1.6-2.8 s for
+both. The rows' own `accel` is higher on the fast early hulls (RAIDER 60,
+PICKET/PROWLER 64 a tick: 0-max 1.6-1.65 s, against the WREN's 36: 2.06
+s); the same hull matches (CORSAIR/`fighter` 48 and 48, MASTIFF/`gunship`
+24 and 24; `wren` 44 against the player's 36). What differs is USE: the AI
+re-targets `ewant` every state change, so in the recordings the enemy's
+speed is changing on **35-45% of ticks**, ranging a quarter to full
+(900-3,600), where the person's throttle moved on 0-5% of ticks. Neither
+side has a turn ramp: a held key turns the player within ceil(256 /
+turn_rate) ticks (2 for the WREN), the enemy within 3.
+
+So the asymmetry is the `turn_k` shift and the whole-step rule (code:
+`ENEMY_SHIPS`' `turn_k` and `turn_duty`, `tick` step 6), the slow-to-turn
+speed, and the zero-lag 82 ms decision - not the throttle. It may be
+acceptable (it gives the AI something to do cheaply); levers if not: the
+enemy rows at the player's `turn_k` (halves every k=3 row's rate), a
+duty with fewer bits, or a higher turning speed (`slow`).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_cost`, `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

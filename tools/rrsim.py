@@ -4062,6 +4062,140 @@ class Bot:
         return self.last
 
 
+class LagBot:
+    """THE LAG PROBE (REGULUS-SPEC 26.11, 26.12; harness only): the bot
+    with a `tol_sh` steering deadband (4: 3.6 deg) whose every decision
+    (re-made each `react` ticks off the state as it is) is acted on `lag`
+    ticks late. UNDAMPED: past ~0.3 s of lag its on/off steering
+    overshoots each way and oscillates - kept as the red arm of the HUMAN
+    pilot it was the first sketch of."""
+
+    def __init__(self, lag=None, tol_sh=4, react=4):
+        self.lag = HUMAN_LAG if lag is None else lag    # (the HUMAN pilot's, by default)
+        self.tol_sh, self.react = tol_sh, react
+        self.q = []                     # [(tick to act, word)]
+        self.last = 0
+
+    def __call__(self, st):
+        t = st.tick
+        if t % self.react == 0:
+            self.q.append((t + self.lag, bot_input(st, 1, self.tol_sh)))
+        while self.q and self.q[0][0] <= t:
+            self.last = self.q.pop(0)[1]
+        return self.last
+
+
+class _View(object):
+    """A pilot's PERCEIVED state: the enemy's position, heading, speed and
+    range overridden, everything else read through to the real state (the
+    pilot's own ship, its gauges, its keys - what a person knows now)."""
+
+    def __init__(self, st, P, Z, espeed):
+        self._st, self.P, self.Z, self.espeed = st, P, Z, espeed
+        self.range = rlen(P[0] >> 8, P[1] >> 8, P[2] >> 8)
+
+    def __getattr__(self, k):
+        return getattr(self._st, k)
+
+
+def _to_world(st, v):
+    """A vector in the player's frame -> the world's (W: the world's axes
+    in the player's frame, 1.0 = 16384)."""
+    W = (st.WX, st.WY, st.WZ)
+    return [(v[0] * w[0] + v[1] * w[1] + v[2] * w[2]) >> 14 for w in W]
+
+
+def _to_frame(st, v):
+    """A world vector -> the player's frame (now)."""
+    return [(v[0] * st.WX[c] + v[1] * st.WY[c] + v[2] * st.WZ[c]) >> 14 for c in range(3)]
+
+
+STEER_KEYS = IN_YAW_L | IN_YAW_R | IN_PITCH_UP | IN_PITCH_DN
+HUMAN_LAG = 8           # ticks of perception-to-key lag (0.22 s)
+HUMAN_GAP = 7           # ticks between two changes of the input word (~5 a second at most)
+HUMAN_ON_SH = 3         # start a turn past az >> 3 (7.2 deg) off the aim point...
+HUMAN_OFF_SH = 5        # ...and hold it until inside az >> 5 (1.8 deg) or past it
+HUMAN_VEL = 4           # ticks the target's motion is judged over
+
+
+class Human:
+    """THE HUMAN REFERENCE PILOT (REGULUS-SPEC 26.12; harness only): the
+    ttk measure's default player, flown so its times are a person's (the
+    owner's five recordings: human / HUMAN median ratio ~1.0, so no
+    HUMAN_K). It sees the fight `lag` ticks late (perception and reaction,
+    0.22 s); it knows its own ship NOW (attitude, speed, gauges). DAMPED,
+    which the bare lag probe (LagBot) is not:
+
+    * PREDICTION: the target's position relative to the player is kept in
+      WORLD axes, so the player's own turns do not move it; the pilot
+      extrapolates the lagged position by its motion over the `vel` ticks
+      before it, across the lag, and turns the result into its frame now;
+    * HYSTERESIS on the turn keys: a turn starts past az >> on_sh off the
+      aim point and is held until inside az >> off_sh or past it;
+    * A HUMAN INPUT RATE: the input word changes at most once in `gap`
+      ticks (the recordings: 3.2-3.6 changes a second).
+
+    Throttle, the fire keys and flares are the bot's rules read off the
+    PERCEIVED state (the predicted view). Deterministic: no draw."""
+
+    def __init__(self, lag=None, gap=None, on_sh=None, off_sh=None, vel=None, predict=True):
+        g = lambda v, d: d if v is None else v      # (the module's knobs, read now)
+        self.lag, self.gap = g(lag, HUMAN_LAG), g(gap, HUMAN_GAP)
+        self.on_sh, self.off_sh = g(on_sh, HUMAN_ON_SH), g(off_sh, HUMAN_OFF_SH)
+        self.vel, self.predict = g(vel, HUMAN_VEL), predict
+        self.hist = []                  # [(world rel. position hu, world Z, espeed)]
+        self.word, self.at = 0, -1000
+        self.turn = [0, 0]              # yaw, pitch: the key held (-1, 0, +1)
+
+    def view(self, st):
+        """-> the perceived state (a _View), or None before the first sight."""
+        h = self.hist
+        h.append((_to_world(st, [st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8]),
+                  _to_world(st, st.Z), st.espeed))
+        if len(h) > self.lag + self.vel + 1:
+            del h[0]
+        i = len(h) - 1 - self.lag
+        if i < 0:
+            return None
+        pw, zw, sp = h[i]
+        if self.predict and i >= self.vel:
+            p0 = h[i - self.vel][0]
+            pw = [pw[c] + (pw[c] - p0[c]) * self.lag // self.vel for c in range(3)]
+        p = _to_frame(st, pw)
+        return _View(st, [v << 8 for v in p], _to_frame(st, zw), sp)
+
+    def steer(self, v):
+        """The turn keys by hysteresis off the perceived aim point."""
+        ax, ay, az = bot_aim(v)
+        out = 0
+        if az <= 0:                     # behind: hard over, as the bot
+            self.turn = [1 if ax >= 0 else -1, 1 if ay > 0 else -1 if ay < 0 else 0]
+        else:
+            on, off = az >> self.on_sh, az >> self.off_sh
+            for n, e in enumerate((ax, ay)):
+                d = self.turn[n]
+                if d == 0:
+                    if e > on:
+                        d = 1
+                    elif e < -on:
+                        d = -1
+                elif e * d < off:
+                    d = 0
+                self.turn[n] = d
+        out |= IN_YAW_R if self.turn[0] > 0 else IN_YAW_L if self.turn[0] < 0 else 0
+        out |= IN_PITCH_UP if self.turn[1] > 0 else IN_PITCH_DN if self.turn[1] < 0 else 0
+        return out
+
+    def __call__(self, st):
+        v = self.view(st)
+        if v is None or st.tick - self.at < self.gap:
+            return self.word
+        w = (bot_input(v) & ~STEER_KEYS) | self.steer(v)
+        if w != self.word:
+            self.word, self.at = w, st.tick
+        return self.word
+
+
 def enemy_util(st):
     """(RR_SIMVER 36, A5) the ENEMY's one active utility, phase 2: its timer
     counts down; MANTLE, ready, with its shields under a quarter and the
@@ -4112,25 +4246,35 @@ def bot_burn(st):
             and st.range > 2500 and st.penergy > st.pstat.energy_max >> 2)
 
 
-def bot_input(st, skill=1):
-    """Pursuit and fire. Reads STATE as a DBG would; its output is only
-    an input word, so the recording does not care how it was made."""
-    if skill == 0:
-        return 0
-    ps, es = st.pstat, st.estat
-    px, py, pz = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+def bot_aim(st):
+    """The bot's aim point (hu, the player's frame): a lead point for the
+    bolt when it is ready, else the enemy's centre."""
+    ps = st.pstat
     r = st.range
-    inp = 0
-    # aim at a lead point for the bolt when it is ready, else at the centre
+    ax, ay, az = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
     bw = [n for n in (0, 1) if wk(ps.w[n]) == WK_BOLT]
-    ax, ay, az = px, py, pz
     if bw and st.pcool[bw[0]] == 0 and r < 6000:
         t = r // max(1, ps.w[bw[0]].speed)
         sp = st.espeed
         ax += (mul14(sp, st.Z[0]) * t) >> 8
         ay += (mul14(sp, st.Z[1]) * t) >> 8
         az += (mul14(sp, st.Z[2]) * t) >> 8
-    tol = az >> 5 if az > 0 else 0
+    return ax, ay, az
+
+
+def bot_input(st, skill=1, tol_sh=5):
+    """Pursuit and fire. Reads STATE as a DBG would; its output is only
+    an input word, so the recording does not care how it was made.
+    `tol_sh`: the steering deadband, az >> tol_sh (5: 1.8 deg; the ttk
+    probes' LAG pilot flies 4, 3.6 deg - REGULUS-SPEC 26.12)."""
+    if skill == 0:
+        return 0
+    ps, es = st.pstat, st.estat
+    px, py, pz = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    r = st.range
+    inp = 0
+    ax, ay, az = bot_aim(st)
+    tol = az >> tol_sh if az > 0 else 0
     if az <= 0:
         inp |= IN_YAW_R if ax >= 0 else IN_YAW_L
         if ay > 0:
@@ -7441,6 +7585,30 @@ TTK_CHECK_SEEDS = 6
 HUMAN_K = 1.44
 HUMAN_K_FITTED = True           # the recordings' fit (26.11), not a placeholder
 
+# THE REFERENCE PILOT (REGULUS-SPEC 26.12, the owner's go-ahead 2026-12-12):
+# who flies the player's side of every ttk fight, and the factor that turns
+# its seconds into a person's. HUMAN (the default) is the damped human
+# reference - lagged, predicting, a person's input rate - whose times ARE a
+# person's (its own fit over the same five recordings, HUMAN_PILOT_K);
+# BOT is wave A0's ENGAGE bot, scaled by HUMAN_K (`ttk --pilot BOT`); LAG
+# is 26.11's undamped probe (no factor fitted: a red arm, not a measure).
+HUMAN_PILOT_K = 1.0
+TTK_PILOTS = {'HUMAN': (lambda: Human(), 'HUMAN_PILOT_K'),
+              'BOT': (lambda: Bot(1), 'HUMAN_K'),
+              'LAG': (lambda: LagBot(), None)}
+TTK_PILOT = 'HUMAN'
+
+
+def ttk_pilot():
+    """A fresh player for one fight, by TTK_PILOT."""
+    return TTK_PILOTS[TTK_PILOT][0]()
+
+
+def ttk_k():
+    """The factor from the pilot's seconds to a person's (1.0 for LAG)."""
+    n = TTK_PILOTS[TTK_PILOT][1]
+    return globals()[n] if n else 1.0
+
 # THE ACCEPTANCE TABLE (26.5), HUMAN seconds: the ENGAGE median's range, its
 # 90th percentile's ceiling, the passive player's time to die over the
 # ENGAGE median at least, and whether the exploit rule binds (PARK's median
@@ -7533,7 +7701,7 @@ def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
     spawn_record(st, row, prof, pos, 0, tier)
     take_spawn(st)
-    bot = Bot(1)
+    bot = ttk_pilot()
     ai = [0] * len(AI_NAMES)
     lost = 0
     n = 0
@@ -7624,16 +7792,17 @@ def ttk_summary(v):
 
 def ttk_verdict(out):
     """-> {band: [failure, ...]} against TTK_TARGET, the bot's seconds x
-    HUMAN_K (26.5). A band with no failure maps to []."""
+    the pilot's factor, ttk_k() (26.5, 26.12). A band with no failure maps to []."""
     g = _ttk_key_band(out)
     res = {}
+    hk = ttk_k()
     for band, _t in TTK_BANDS:
         if (band, 'ENGAGE') not in g:
             continue
         tg = TTK_TARGET[band]
         e = ttk_summary(g[(band, 'ENGAGE')])
         bad = []
-        med, p90 = e['med'] * HUMAN_K, e['p90'] * HUMAN_K
+        med, p90 = e['med'] * hk, e['p90'] * hk
         if not tg['med'][0] <= med <= tg['med'][1]:
             bad.append('ENGAGE median %.0f s (human), not %d-%d' % (med, tg['med'][0], tg['med'][1]))
         if p90 > tg['p90']:
@@ -7684,9 +7853,9 @@ def ttk_exploit(band, out):
 
 
 def ttk_print(out, seeds):
-    print('ttk: RR_SIMVER %d, %d seeds a cell, the bot\'s seconds (x HUMAN_K %.2f%s for '
-          'the human columns)' % (RR_SIMVER, seeds, HUMAN_K, '' if HUMAN_K_FITTED else
-                                  ' PROVISIONAL'))
+    hk = ttk_k()
+    print('ttk: RR_SIMVER %d, %d seeds a cell, pilot %s: its seconds (x %.2f for the human '
+          'columns)' % (RR_SIMVER, seeds, TTK_PILOT, hk))
     print('%-5s %-14s %-12s %-7s %6s %6s %6s %6s  %3s %3s %3s %3s %6s  %s' % (
         'band', 'player', 'enemy', 'policy', 'med', 'p10', 'p90', 'h-med', 'won', 'lst', 'esc',
         'out', 'dmg', 'AI A/At/B/C/E/F %'))
@@ -7695,7 +7864,7 @@ def ttk_print(out, seeds):
         s = ttk_summary(out[k])
         print('%-5s %-14s %-12s %-7s %6.1f %6.1f %6.1f %6.0f  %3d %3d %3d %3d %6.0f  %s' % (
             k[0], k[1], '%s/%d' % (SHIP_NAMES[k[2]], k[3]), k[4], s['med'], s['p10'], s['p90'],
-            s['med'] * HUMAN_K, s['won'], s['lost'], s['esc'], s['tout'], s['dmg'],
+            s['med'] * hk, s['won'], s['lost'], s['esc'], s['tout'], s['dmg'],
             '/'.join('%d' % a for a in s['ai'][:6])))
     print()
     ttk_table(out)
@@ -7704,6 +7873,7 @@ def ttk_print(out, seeds):
 def ttk_table(out):
     """The band table: the pooled ENGAGE, PARK, JOUST and PASSIVE columns."""
     g = _ttk_key_band(out)
+    hk = ttk_k()
     print('%-5s %-8s %7s %7s %7s %7s  %4s %4s %4s  %s' % (
         'band', 'policy', 'med', 'p90', 'h-med', 'h-p90', 'won%', 'lst%', 'n', 'target (human)'))
     for band, _t in TTK_BANDS:
@@ -7713,17 +7883,20 @@ def ttk_table(out):
             s = ttk_summary(g[(band, pol)])
             tg = TTK_TARGET[band]
             print('%-5s %-8s %7.1f %7.1f %7.0f %7.0f  %4.0f %4.0f %4d  %s' % (
-                band, pol, s['med'], s['p90'], s['med'] * HUMAN_K, s['p90'] * HUMAN_K,
+                band, pol, s['med'], s['p90'], s['med'] * hk, s['p90'] * hk,
                 s['wonp'], s['lostp'], s['n'],
                 'median %d-%d, 90th <= %d' % (tg['med'] + (tg['p90'],)) if pol == 'ENGAGE' else
                 'TTD >= %.1fx' % tg['ttd'] if pol == 'PASSIVE' else ''))
 
 
-def ttk_human(paths, seeds=None):
-    """THE HUMAN_K HOOK (26.5): each Skirmish .RRC (an F9 recording of a
-    person's fight) replayed - its fight's ticks to a result - and the bot
-    (ENGAGE) flown from the same start state and seed. -> [(name, human s,
-    bot s, human result, bot result)]; HUMAN_K is the median of human / bot.
+def ttk_human(paths, seeds=None, pilot=None, trace=None):
+    """THE CALIBRATION HOOK (26.5, 26.12): each Skirmish .RRC (an F9
+    recording of a person's fight) replayed - its fight's ticks to a result -
+    and the reference pilot (`pilot`, a factory; TTK_PILOT's by default)
+    flown from the same start state and seed. -> [(name, human s, pilot s,
+    human result, pilot result)]; the pilot's factor (HUMAN_K for BOT,
+    HUMAN_PILOT_K for HUMAN) is the median of human / pilot. `trace(st,
+    input, events)`, if given, sees every tick the pilot flies.
     A SETUP skirmish IN A SYSTEM (18.26.5: what QUICK SKIRMISH flies since
     RR_SIMVER 60, a system record in the file) is replayed and flown under
     NAV's tick (rrnav.play_system, rrgal.parse_record; RR_SIMVER 65, 26.11);
@@ -7731,7 +7904,8 @@ def ttk_human(paths, seeds=None):
     import rrnav as N
     import rrsim
     if rrsim is not sys.modules[__name__]:      # (run as a script: NAV's tick
-        return rrsim.ttk_human(paths, seeds)    # hooks the imported module)
+        return rrsim.ttk_human(paths, seeds, pilot or TTK_PILOTS[TTK_PILOT][0],
+                               trace)       # hooks the imported module; the pilot is ours)
     rows = []
     for p in paths:
         data = open(p, 'rb').read()
@@ -7763,12 +7937,15 @@ def ttk_human(paths, seeds=None):
 
         def fly():
             st = unpack_start(h['start'])
-            bot = Bot(1)
+            bot = (pilot or ttk_pilot)()
             n = 0
             while n < TTK_CAP and not st.result:
                 for eid, d in bot_utils(st):
                     apply_event(st, eid, d)
-                tick(st, bot(st) | (IN_BURN if bot_burn(st) else 0))
+                inp = bot(st) | (IN_BURN if bot_burn(st) else 0)
+                ev = tick(st, inp)
+                if trace:
+                    trace(st, inp, ev)
                 n += 1
             return n, st.result
         n, bres = fly() if sy is None else N._with_nav(sy, fly)
@@ -7777,24 +7954,30 @@ def ttk_human(paths, seeds=None):
 
 
 def ttk_main(a):
-    global HUMAN_K
+    global HUMAN_K, HUMAN_PILOT_K, TTK_PILOT
+    if a.pilot:
+        TTK_PILOT = a.pilot
+    if a.lag is not None:
+        globals()['HUMAN_LAG'] = a.lag
     if a.human:
         import glob
         paths = sorted(set(glob.glob(os.path.join(a.human, '*.rrc'))
                            + glob.glob(os.path.join(a.human, '*.RRC'))))  # (F9 writes upper case)
         rows = ttk_human(paths)
         for nm, hs, bs, hr, br in rows:
-            print('%-32s human %6.1f s (%s)  bot %6.1f s (%s)  ratio %.2f' % (
-                nm, hs, RES_NAMES[hr], bs, RES_NAMES[br], hs / max(bs, 0.1)))
+            print('%-32s human %6.1f s (%s)  %s %6.1f s (%s)  ratio %.2f' % (
+                nm, hs, RES_NAMES[hr], TTK_PILOT, bs, RES_NAMES[br], hs / max(bs, 0.1)))
         if rows:
             k = _pct([hs / max(bs, 0.1) for _n, hs, bs, _h, _b in rows], 0.5)
-            print('HUMAN_K fitted: %.2f over %d recordings (today %.2f%s)' % (
-                k, len(rows), HUMAN_K, '' if HUMAN_K_FITTED else ', PROVISIONAL'))
+            print('the %s pilot\'s factor fitted: %.2f over %d recordings (today %.2f)' % (
+                TTK_PILOT, k, len(rows), ttk_k()))
         else:
             print('ttk --human: no Skirmish recording in %s' % a.human)
         return 0
     if a.k is not None:
-        HUMAN_K = a.k
+        n = TTK_PILOTS[TTK_PILOT][1]
+        if n:
+            globals()[n] = a.k
     seeds = a.seeds or (TTK_CHECK_SEEDS if a.check else TTK_SEEDS)
     pols = ('ENGAGE', 'PARK', 'PASSIVE') if a.check else TTK_POLICIES
     out = ttk_run(seeds, a.band or None, pols, a.jobs)
@@ -7857,8 +8040,11 @@ def main():
     tk.add_argument('--band', action='append', choices=[b for b, _ in TTK_BANDS])
     tk.add_argument('--check', action='store_true', help='hold it to TTK_TARGET (rc 1 if not)')
     tk.add_argument('--jobs', type=int, default=None)
-    tk.add_argument('--k', type=float, default=None, help='HUMAN_K for this run')
-    tk.add_argument('--human', metavar='DIR', help='fit HUMAN_K from the .RRC '
+    tk.add_argument('--k', type=float, default=None, help='the pilot\'s factor for this run')
+    tk.add_argument('--pilot', choices=sorted(TTK_PILOTS), default=None,
+                    help='the reference pilot (HUMAN, the default; BOT: wave A0\'s x HUMAN_K)')
+    tk.add_argument('--lag', type=int, default=None, help='the HUMAN (and LAG) pilot\'s lag, ticks')
+    tk.add_argument('--human', metavar='DIR', help='fit the pilot\'s factor from the .RRC '
                     'recordings in DIR (F9)')
     a = ap.parse_args()
     if a.selfcheck:
