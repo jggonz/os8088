@@ -26736,7 +26736,7 @@ mission, 22.7).
 | 9 | STASH | `STASH` | `SMUGGLERS CACHE` | BEACON, the pod (4) | no | HIGH VALUE: a TALK that gives trade goods; held by SCALLYWAGS |
 | 10 | DEPOT | `STORES` | `FACTION DEPOT` | BEACON, the beacon (18) | yes | HIGH VALUE: a TALK that gives supplies (a faction's) |
 | 11 | RICH ROCK | `RICHVEIN` | `RICH ORE` | BELT, rock2 (19), the rocks form | no | HIGH VALUE: the MINE take, doubled |
-| 12 | MISSION | `MISSION` | `MISSION` | WRECK, the step's `MS_MODEL` (the seed's low byte, 24.4.5) | - | none: a MISSION STEP's place (24.6) |
+| 12 | MISSION | by its model: `BEACON` `ROCK` `WRECK` `LANCER` `CORVETTE` `DERELICT` (`RR_ABI` 169, 24.4.5) | `MISSION` | WRECK, the step's `MS_MODEL` (the seed's low byte, 24.4.5) | - | none: a MISSION STEP's place (24.6) |
 
 Kind 12 (`SK_MSN`, `RR_ABI` 150) is **never generated**: no node's census,
 scan, learning or `site` op makes one (`rrsite.NGEN` 11, the guest's
@@ -26767,7 +26767,8 @@ name at the end of the names:
 | +14 | its own index (the name's) |
 | +15 | the form: a DERELICT's `FORM_DERELICT | v << 4`, a RICH ROCK's `FORM_ROCKS`, else 0 |
 
-Its NAME is the list name; a name already in the record (a station's
+Its NAME is the list name - a MISSION SITE's by its model (24.4.5:
+`rrsite.msn_name`) - and a name already in the record (a station's
 DEPOT, a wreck's DERELICT) takes `2` as its last letter. `rrsite.site_poi`
 is the bytes; NAV's `si_append` (`rrsite.inc`) builds the guest's and
 puts it into the record, as `rrsite.append` does (the zones, tables and names moved up
@@ -26817,7 +26818,10 @@ these 80 bytes for this table):
 **A state** is two bits: **0 HIDDEN** (the run does not know it), **1
 KNOWN** (shown on the system map; the intel work shows it on the galaxy
 map), **2 VISITED** (its payload has begun), **3 SPENT** (done: not shown
-again). States only rise (`rrsite.state_put` keeps the higher).
+again). States only rise (`rrsite.state_put` keeps the higher). One
+record goes back to FREE without its kind being written 0 by a release: a
+MISSION SITE released while HERE holds its POI (`SK_MSN | SPENT << 6`,
+24.4.5) is freed by the next entry (22.9's `si_enter`, `rrsite.enter`).
 
 **The save**: REGULUS.SAV **v11** (`RRRS_V`, `rrship.SL_VER` 11). The
 1,024-byte slot record and its 586-byte RUN part are `RR_ABI` 113's
@@ -30304,7 +30308,15 @@ KNOWN site (22.9). Its POI (22.3) is WRECK-kind with the step's
 rock2 19, the wreck 21, the lancer 27, the corvette 28, the derelicts
 50-52), each drawn at or under the built-in station's cost at the dock
 (18.7; `rrmsn.check_mission` refuses any other) - its site byte 12 and its
-id `80h | record`. Deterministic: the same run, mission and draws make the
+id `80h | record`. **Its NAME is what it stands as** (`RR_ABI` 169; the
+owner, 2026-12-12: *"it spawned a MISSION2"*), never the bare word
+MISSION: `BEACON`, `ROCK`, `WRECK`, `LANCER`, `CORVETTE` by those models,
+`DERELICT` for the derelicts (`rrsite.MSN_NAMES`, `msn_name`; NAV's
+`si_append` reads the seed's low byte against `si_mmdl` and takes
+`si_knames`' row `SK_MSN + j`, past the generated kinds' rows), with 22.3's
+`2` when the name is taken. Its scan word stays `MISSION` (22.3's short
+scan: SITE: MISSION), and it is still no talk's kind and on no INTEL line
+(`rrsite.known_words`). Deterministic: the same run, mission and draws make the
 same site in the same record at the same place (22.6's anchor and
 placement off its seed).
 
@@ -30321,8 +30333,21 @@ it once the arrival has made the record VISITED.
 ends DONE, FAILED, LAPSED, CANCELLED or ABANDONED (`ms_end`, 24.7). If its
 POI is in HERE's record it is SPENT there at once (22.10: the map's
 diamond in `NVC_LAB`, no arrival) and the recording is LOST (22.11): the
-segment's record changed under it. A released site elsewhere simply is not
-appended again.
+segment's record changed under it - and the record is **HELD**, not freed
+(`RR_ABI` 169): `SK_MSN | SPENT << 6` (`CCh`), till the next ENTRY
+(`si_enter`, `rrsite.enter`) frees it, whatever node that entry is to.
+While held it is a SPENT site of HERE's node, so a REMAKE of HERE mid-visit
+(21.15.5's `in_resolve`: `si_keep`, `si_back`) puts its POI back in its
+place, SPENT, and every index into HERE's record - NAV's HERE, the pin, the
+map's choice - still names what it named. (Freed at once, the remake had
+dropped the POI the player was still at, and NAV's HERE then named the
+bytes past the POIs: the owner's field report, 2026-12-12, *"after
+completing the mission at MISSION2 it corrupts the current location
+(+NPW[???)"* - a SITE step done with `learn` in its choice, which is what
+asks for the remake.) A held record takes a record from the table until
+that entry; nothing else reads it (`ms_sfind`, `in_sfree` and 22.14's room
+find it busy, `.show` and the entry append no SPENT site). A released site
+elsewhere simply is not appended again.
 
 **No free record**: step 1 greys NO PLACE FOR IT (`ms_offer`, `canmsn`,
 the board); a mid-chain SITE step is placed as a plain ORDINAL (since
@@ -30591,10 +30616,24 @@ talk (the entry's: `st_tmpl`, `Run.entry_place`). The offer and the log
 cannot disagree: STN's placement RESOLVES a step on HERE's node at once
 (24.4.4) with the same bits the offer was named with, so the board's
 `{PLACE}`, the log's place, the map's `!` and NAV's `ne_mhere` (which then
-finds it RESOLVED and does nothing) are one POI. A SITE step (its record's
-POI is appended by NAV after the talk) and a cross-system step keep the
-node's name. `t_regulus_msnmod`'s `insystem` holds STN to the model over
-real systems and random bits (red: `st_tpl` doctored to name the node).
+finds it RESOLVED and does nothing) are one POI. A cross-system step keeps
+the node's name. **A MISSION SITE on HERE's node** (24.4.5; the owner,
+2026-12-12: *"the text says 'the camera is at ALRIS'"*) names its
+**ANCHOR** - the body 22.6 places it near: `rrsite.anchor_of` over HERE's
+record for `SK_MSN` and its record's seed, the `((seed >> 4) & 0FFh) mod
+n`'th of the record's n planets and belts that are no site, none the sun
+(STN's `ms_sanc`, `ms_res`'s `.c` on those two classes; `st_tmpl` takes
+the seed from the record `ML_TPOI & 7`). It does not need the site's POI,
+which NAV appends after the talk: the anchor is a function of HERE's
+bodies and the seed. So a site's talk says NEAR `{PLACE}`, never AT
+(`rrmsn.check_mission`'s `_site_near` refuses `AT {PLACE}` in a talk that
+places a SITE step - the offer for step 1, a talk with its `mstep S`),
+the map shows the site's own name (`BEACON`, 24.4.5) beside that body,
+and the log names the site. On the board (`board N`, before the accept) a
+SITE step 1 still names its node: no record exists to take a seed from.
+`t_regulus_msnmod`'s `insystem` holds STN to the model over real systems
+and random bits (red: `st_tpl` doctored to name the node; `st_tmpl`'s SITE
+arm doctored to name it).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 

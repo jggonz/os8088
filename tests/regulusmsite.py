@@ -15,9 +15,15 @@ ML_TPOI 2, and the link's RRSL_SITE asking RRSIQ_SHOW. Then:
   2. M: the SYSTEM map's list marks that POI, and only it, with `!`; the
      map draws it as the FILLED diamond (its centre and four inner points
      lit inside the ring) - read back off the glass;
+  1b. (RR_ABI 169) the POI NAMED by its model: CORVETTE, never MISSION;
   3. Esc, L, Del, Y: the mission ABANDONED - ms_end releases its site: the
-     record freed, the POI SPENT in HERE's record;
-  4. M: no `!`; the diamond open again (its centre dark, the ring kept).
+     POI SPENT in HERE's record, the record HELD (SK_MSN | SPENT << 6:
+     HERE still has its POI) till the next entry;
+  3b. HERE made again mid-visit (21.15.5's in_resolve, poked as a `learn`
+     leaves it): the POI back in its place, SPENT, its name kept - the
+     owner's "+NPW[???" (2026-12-12) was this remake dropping it;
+  4. M: no `!`; the diamond open again (its centre dark, the ring kept);
+     the list's row for the site reads its name off the glass.
 
 The fill is found as the pixels lit before the release and dark after it,
 so no map geometry is assumed. MSITERED=1 is the red arm: the record
@@ -118,6 +124,10 @@ def one(machine):
               "%s: the MISSION SITE appended at HERE: %d POIs (want %d), the last's site byte "
               "%02X id %02X model %d (want 0C 82 28)" % (tag, sy[3], npoi + 1, poi[9], poi[11],
                                                         poi[8]))
+        nm = L.poiname(m, p, npoi)
+        if not red:     # (RR_ABI 169, 24.4.5: named by its model, never MISSION)
+            check(nm == S.msn_name(28), "%s: the site's POI named %r (want %r)"
+                  % (tag, nm, S.msn_name(28)))
         # 2. the map: `!` and the filled diamond
         gl = L.Glass(m, p)
         sysmap(p, tag, "a live mission site")
@@ -141,14 +151,43 @@ def one(machine):
         p.wait_ticks(6)
         sy = RG.state_read(m, p, K["RRST_SYS"], 16 + 16 * (npoi + 1))
         rt = RG.state_read(m, p, SITES + S.GEN_BYTES + 2 * S.RT_BYTES, 2)
-        check(sy[16 + 16 * npoi + 9] == S.K_MSN | S.SITEF_SPENT and rt[1] == 0,
+        held = S.K_MSN | S.ST_SPENT << 6
+        check(sy[16 + 16 * npoi + 9] == S.K_MSN | S.SITEF_SPENT and rt[1] == held,
               "%s: abandoned: the POI's site byte %02X (want 8C, SPENT), the record's kind "
-              "byte %02X (want 00, FREE)" % (tag, sy[16 + 16 * npoi + 9], rt[1]))
+              "byte %02X (want %02X, HELD while HERE has it: RR_ABI 169)"
+              % (tag, sy[16 + 16 * npoi + 9], rt[1], held))
+        # 3b. (the owner's "+NPW[???", 2026-12-12) HERE made again mid-visit -
+        # in_resolve, as a `learn` in the site's talk asks it: the released
+        # site's POI comes back where it was, SPENT, still named
+        st = p.block()["segs"]["STATE"] << 4
+        other = (home + 1) % len(g["nodes"])
+        m.pause()
+        try:
+            o = st + K["RRST_RUN"] + K["RRRN_INTEL"] + other
+            m.write(o, bytes([m.read(o, 1)[0] | K["RRIN_PEND"]]))
+            m.write((p.block()["segs"]["SCENE"] << 4) + K["RRSL"] + K["RRSL_INTEL"], b"\1")
+        finally:
+            m.run()
+        p.wait(lambda d: not RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_INTEL"] + other, 1)[0]
+               & K["RRIN_PEND"], "in_resolve: the pending node made", 20.0)
+        p.wait_ticks(4)
+        sy = RG.state_read(m, p, K["RRST_SYS"], 16 + 16 * (npoi + 1))
+        nm2 = L.poiname(m, p, npoi) if sy[3] > npoi else None
+        check(sy[3] == npoi + 1 and sy[16 + 16 * npoi + 9] == S.K_MSN | S.SITEF_SPENT
+              and nm2 == nm,
+              "%s: HERE made again (in_resolve): %d POIs (want %d), POI %d's site byte %02X "
+              "(want 8C) named %r (want %r)" % (tag, sy[3], npoi + 1, npoi,
+                                               sy[16 + 16 * npoi + 9], nm2, nm))
         # 4. the map again: no `!`, the diamond open
         sysmap(p, tag, "the site released")
         L.shot(m, tag, "msite-2-spent")
         got = L.marks(m, p, gl, npoi + 1)
         check(got == [], "%s: released: marked %r (want none)" % (tag, got))
+        ml0 = struct.unpack("<H", L.scr(m, p, r"mov \[nv_ml0\], bx", 2))[0]
+        mpt = L.scr(m, p, r"mov \[nv_mpt\], al")[0]
+        row = gl.row(0, y0=ml0 + npoi * mpt + (1 if mpt > 8 else 0), cols=gl.sw // 8)[0]
+        check(nm in row, "%s: the map's list reads %r on the site's row (want %r) - off the "
+              "glass, after the remake" % (tag, row, nm))
         b = lit(gl)
         gone = a - b
         cen = [(x, y) for (x, y) in gone
@@ -175,7 +214,8 @@ def main():
         print("regulusmsite: %d FAILED" % len(FAILS))
         sys.exit(1)
     print("regulusmsite: OK - %s: a MISSION SITE appended at HERE, marked `!` and drawn FILLED "
-          "on the system map; abandoned, its POI SPENT, no `!`, the ring open"
+          "on the system map, named by its model; abandoned, its POI SPENT and its record HELD; "
+          "HERE made again keeps it; no `!`, the ring open, its name on the glass"
           % ", ".join(m.split("_")[2] for m in machines))
 
 

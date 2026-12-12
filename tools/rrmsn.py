@@ -177,6 +177,29 @@ def _talk_covers(t, ends=('mstep',)):
     return None
 
 
+def _site_near(nm, m, st, byname):
+    """(24.9, 24.11; the owner, 2026-12-12: "the camera is not at ALRIS") a
+    SITE step's {PLACE} is the body its site is placed NEAR (22.6) or, off
+    HERE's node, the node: never `AT {PLACE}` in a talk that places it - the
+    offer for step 1, any talk with its `mstep S` -> [problem]"""
+    import rrtalk
+    sites = {k + 1 for k, s in enumerate(st) if s.get('mflags', 0) & MF_SITE}
+    at = b'AT ' + bytes([rrtalk.T_PLACE])
+    bad = []
+    for t in byname.values():
+        n = {1} if t['name'] == m.get('offer') else set()
+        n |= {v[0] for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)
+              for o, v in c['ops'] if o == 'mstep'}
+        if t['name'] != m.get('offer') and t['name'] not in {s.get('talk') for s in st}:
+            continue
+        for k in sorted(n & sites):
+            for nd in t['nodes']:
+                if any(at in p for p in nd['paras']):
+                    bad.append('%s: talk %s node %s: step %d is a SITE - NEAR {PLACE}, not AT'
+                               % (nm, t['name'], nd['name'], k))
+    return bad
+
+
 def check_mission(m, talks):
     """the pack's rules (24.2) for one mission source dict (rrenc's MSNS
     form) against its set's talks -> [problem]"""
@@ -227,6 +250,7 @@ def check_mission(m, talks):
         bad += _fight_won(nm, k, s, byname.get(s.get('talk')))
     bad += _route(nm, st)
     bad += _paid_at_end(nm, st, byname)
+    bad += _site_near(nm, m, st, byname)
     bad += _scope_bad(nm, m, st)
     bad += ['%s: step %d: FIXED is the END MISSIONS\' (25.4)' % (nm, k + 1)
             for k, s in enumerate(st) if s.get('mflags', 0) & MF_FIXED]
@@ -935,11 +959,18 @@ class Run:
 
     def place_of(self, tnode, tpoi, state):
         """(24.9, 24.11) {PLACE}: a step on HERE's node RESOLVED to one of
-        HERE's POIs (not a SITE's record, not a DOCK's 0FFh) names the POI;
-        any other the node (STN's st_tpl)"""
-        if (self.rec is not None and tnode == self.here
-                and state & (MLS_RES | MLS_SITE) == MLS_RES and tpoi < self.rec[3]):
-            return poi_name(self.rec, tpoi)
+        HERE's POIs (not a DOCK's 0FFh) names the POI - a MISSION SITE's
+        (2026-12-12) its ANCHOR (rrsite.anchor_of over HERE's record and the
+        record's seed: the body the site is placed NEAR, 22.6); any other the
+        node (STN's st_tmpl, st_tpl)"""
+        if self.rec is not None and tnode == self.here and state & MLS_RES:
+            if state & MLS_SITE:
+                S = rrsite()
+                seed = struct.unpack_from('<H', self.sites,
+                                          S.GEN_BYTES + (tpoi & 7) * S.RT_BYTES + 4)[0]
+                tpoi = S.anchor_of(self.rec, S.K_MSN, seed)
+            if tpoi < self.rec[3]:
+                return poi_name(self.rec, tpoi)
         return self.g['nodes'][tnode]['name']
 
     def entry_place(self, k):
@@ -1057,19 +1088,24 @@ class Run:
     def site_release(self, k):
         """slot k's step's MISSION SITE RELEASED (24.4.5, 24.7): a SITE step
         (RESOLVED, not ANY): its record ML_TPOI & 7 freed (its kind byte 0)
-        and its live POI in HERE's record, if there, SPENT"""
+        - unless its live POI is in HERE's record: that POI SPENT and the
+        record HELD, SPENT (K_MSN | SPENT << 6), till the next ENTRY frees it
+        (rrsite.enter), so a remake of HERE mid-visit (21.15.5's in_resolve:
+        si_keep, si_back) puts the POI back where the player still is"""
         S = rrsite()
         b = k * ML_SIZE
         if self.m[b + ML_STATE] & (MLS_SITE | MLS_ANY) != MLS_SITE:
             return
         r = self.m[b + ML_TPOI] & 7
-        self.sites[S.GEN_BYTES + r * S.RT_BYTES + 1] = 0     # (22.4: FREE, its kind 0)
+        a = S.GEN_BYTES + r * S.RT_BYTES + 1
+        self.sites[a] = 0                                   # (22.4: FREE, its kind 0)
         if self.rec is None:
             return
         for i in range(self.rec[3]):
             o = S.N.SYS_HEAD + i * S.N.POI_BYTES
             if self.rec[o + 9] == S.K_MSN and self.rec[o + 11] == S.SITE_RUNTIME | r:
                 self.rec[o + 9] |= S.SITEF_SPENT
+                self.sites[a] = S.K_MSN | S.ST_SPENT << 6   # (HELD: HERE has it)
                 self.lost = True
 
     # -- rrtalk's hooks (24.11)
@@ -1384,6 +1420,7 @@ def emit(out_dir):
          'MF_KILL      equ %d' % MF_KILL, 'MF_GONE      equ %d' % MF_GONE,
          'MF_FIXED     equ %d' % MF_FIXED,
          'MS_KNEB      equ %d' % _N().K_NEBULA, 'MS_PCSITE    equ %d' % _E().PC_SITE,
+         'MS_PCANCH    equ %d' % (1 << (_N().K_PLANET - 1) | 1 << (_N().K_BELT - 1)),
          'MS_SFRIVAL   equ 0%02Xh' % SFAC_RIVAL, 'MS_SFGIVER   equ 0%02Xh' % SFAC_GIVER,
          'MSC_CROSS    equ %d' % SC_CROSS, 'MSC_DRY      equ %d' % SC_DRY,
          'MSC_TRUSTED  equ %d' % SC_TRUSTED, 'MS_GSTATION  equ %d' % G_STATION,
@@ -1602,8 +1639,9 @@ def selfcheck():
     rec[S.N.SYS_HEAD + 9], rec[S.N.SYS_HEAD + 11] = S.K_MSN, S.SITE_RUNTIME
     run3.advance(k, 3)
     e = entry(run3.m, k)
-    assert e['state'] & MLS_RES and not e['state'] & MLS_SITE and site_free(run3.sites) == 0
+    assert e['state'] & MLS_RES and not e['state'] & MLS_SITE and site_free(run3.sites) == 1
     assert rec[S.N.SYS_HEAD + 9] == S.K_MSN | S.SITEF_SPENT and run3.lost
+    assert run3.sites[rt + 1] == S.K_MSN | S.ST_SPENT << 6, 'HELD while HERE has its POI'
     run3.end(k, DONE)
     for r in range(S.RT_N):             # the table full: no offer, ANY mid-chain
         run3.sites[rt + r * S.RT_BYTES + 1] = 1
@@ -1655,6 +1693,13 @@ def selfcheck():
     assert check_mission(ms, t_roll) == []
     _expect_bad(lambda: check_mission(dict(ms, name=''), t_ok), 'no name')
     _expect_bad(lambda: check_mission(dict(ms, name='X' * 17), t_ok), 'a long name')
+    sm = dict(name='A', offer='O', steps=[dict(kind=0, where=0, places=2, talk='T',
+                                               mflags=MF_SITE, model=18)])
+    t_at = [rrtalk.load(lines=['talk O', 'node A', 'who station', 'text IT IS %s {PLACE}.' % w,
+                               'choice YES : canmsn 0; mission 0 -> END'], path='/o.txt')[0]
+            for w in ('NEAR', 'AT')]
+    assert _site_near('A', sm, sm['steps'], {'O': t_at[0]}) == []
+    assert _site_near('A', sm, sm['steps'], {'O': t_at[1]}), 'red arm: a SITE AT {PLACE}'
     _expect_bad(lambda: check_mission(dict(ms, steps=[]), t_ok), 'no steps')
     _expect_bad(lambda: check_mission(dict(ms, flags=EF_PLACED), t_ok), 'EF_PLACED')
     _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kind=0, where=0, places=2, talk='Q')]),

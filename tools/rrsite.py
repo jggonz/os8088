@@ -52,6 +52,20 @@ KINDS = {
     # not this column's: the wreck stands for it in the tables
     K_MSN:        ('MISSION', 'MISSION', 'MISSION', N.K_WRECK, MDL_WRECK, 0, N.IA_NONE),
 }
+# (24.4.5, 22.3; the owner, 2026-12-12: "it spawned a MISSION2") a MISSION
+# SITE's POI is NAMED by what it stands as - its MS_MODEL (rrmsn.SITE_MODELS)
+# - never the bare word MISSION: these models, in order, their names; any
+# other (the derelicts, 50-52) MSN_ELSE. NAV's si_mmdl and si_knames' rows
+# past the kinds'; '2' when the name is taken (site_name), as any site's
+MSN_NAMES = ((MDL_BEACON, 'BEACON'), (MDL_ROCK, 'ROCK'), (MDL_WRECK, 'WRECK'),
+             (27, 'LANCER'), (28, 'CORVETTE'))
+MSN_ELSE = 'DERELICT'
+assert all(len(v) <= 8 for _, v in MSN_NAMES)
+
+
+def msn_name(model):
+    """(24.4.5) a MISSION SITE's POI name by its model"""
+    return dict(MSN_NAMES).get(model, MSN_ELSE)
 NKIND = len(KINDS)
 NGEN = K_RICH           # the GENERATED kinds 1..NGEN: the weights, the tilt, the
 #                         digest, the words (SI_NKIND); K_MSN past them
@@ -450,8 +464,8 @@ def place(rec, anchor, seed):
     return None
 
 
-def site_name(rec, kind):
-    nm = KINDS[kind][1]
+def site_name(rec, kind, seed=0):
+    nm = msn_name(seed & 0xFF) if kind == K_MSN else KINDS[kind][1]
     taken = {rec_name(rec, i) for i in range(rec[3])}
     if nm in taken:
         nm = nm[:7] + '2' if len(nm) == 8 else nm + '2'
@@ -485,7 +499,7 @@ def append(rec, kind, sid, faction, seed):
     pos = place(rec, anc, seed)
     if pos is None:
         return None
-    nm = site_name(rec, kind)
+    nm = site_name(rec, kind, seed)
     pb = site_poi(rec, kind, sid, faction, seed, pos, n)
     at = N.SYS_HEAD + n * N.POI_BYTES
     end = rec_len(rec)
@@ -498,8 +512,13 @@ def append(rec, kind, sid, faction, seed):
 def enter(run, rec, node):
     """22.9: the ENTRY - LOUD sites HIDDEN -> KNOWN; every KNOWN or VISITED
     site appended in id order; the hidden ones' anchors -> (record, run,
-    anchors [(id, anchor)])."""
+    anchors [(id, anchor)]). (24.4.5) A MISSION SITE released while HERE
+    held it (SPENT, rrmsn.Run.site_release) is FREED first: its kind 0."""
     run = bytearray(run)
+    for r in range(RT_N):
+        a = _toff() + GEN_BYTES + r * RT_BYTES + 1
+        if run[a] == K_MSN | ST_SPENT << 6:
+            run[a] = 0
     anchors = []
     for sid, kind, st, fac, seed in list_sites(run, node):
         if st == ST_HIDDEN and KINDS[kind][5]:
@@ -716,7 +735,13 @@ def emit(d):
     L.append(_db('si_kia', [KINDS[k][6] for k in KINDS]))
     L.append('si_knames:')
     for k in KINDS:
-        L.append('            db %s' % _str8(KINDS[k][1]))
+        if k != K_MSN:
+            L.append('            db %s' % _str8(KINDS[k][1]))
+    for _, v in MSN_NAMES:                  # (24.4.5) K_MSN's rows: by model,
+        L.append('            db %s' % _str8(v))       # MSN_ELSE past them
+    L.append('            db %s' % _str8(MSN_ELSE))
+    L.append(_db('si_mmdl', [m for m, _ in MSN_NAMES]))
+    L.append('SI_MMN      equ %d' % len(MSN_NAMES))
     L.append('%endif')
     L.append('%ifdef SI_WORDS')
     L.append('si_iwords:                  ; (22.14) a kind in words, NUL-ended, by kind')
@@ -794,8 +819,16 @@ def selfcheck():
     r5, _, _ = enter(r4, sy, home)
     p = rec_poi(r5, r5[3] - 1)
     check(p[5] == N.K_WRECK and p[8] == 0x1C and p[9] == K_MSN and p[11] == sid
-          and p[12] == N.IA_NONE and rec_name(r5, r5[3] - 1) == 'MISSION', 'a mission site\'s POI')
-    check('MISSION' not in TALKNAMES and 'MISSION' not in known_words(r4, home), 'a mission\'s own')
+          and p[12] == N.IA_NONE and rec_name(r5, r5[3] - 1) == 'CORVETTE', 'a mission site\'s POI')
+    check(K_MSN not in TALKNAMES.values() and known_words(r4, home) == known_words(run, home),
+          'a mission\'s own')
+    import rrmsn
+    check({m for m, _ in MSN_NAMES} | set(DERELICT_MODEL) == set(rrmsn.SITE_MODELS)
+          and msn_name(DERELICT_MODEL[2]) == MSN_ELSE, 'every SITE_MODEL named')
+    r6 = bytearray(r4)          # released while HERE held it: freed at an entry
+    r6[_toff() + GEN_BYTES + (sid & 7) * RT_BYTES + 1] = K_MSN | ST_SPENT << 6
+    _, r7, _ = enter(r6, sy, home)
+    check(not r7[_toff() + GEN_BYTES + (sid & 7) * RT_BYTES + 1], 'a held site freed at an entry')
     # the append: every generated system of 6 galaxies takes its sites
     shown = noroom = noplace = 0
     for gs in range(1, 7):

@@ -2941,17 +2941,35 @@ st_tmstep:
     jmp short st_tmsn.x
 
 ; st_tmpl - (24.9, 24.11) AL = a slot, ES = STATE: {PLACE} its step's
-; (st_tpl) - the POI when RESOLVED to one of HERE's (not a SITE's record).
+; (st_tpl) - the POI when RESOLVED to one of HERE's; a MISSION SITE's
+; (2026-12-12: "the camera is not at ALRIS") its ANCHOR, the body the site
+; is placed near (ms_sanc on its record's seed; rrmsn.Run.place_of).
 ; Clobbers AX BX CX
 st_tmpl:
     call ms_ent
     mov ah, [es:bx + ML_TNODE]
-    mov al, [es:bx + ML_STATE]
-    and al, MLS_RES | MLS_SITE
-    cmp al, MLS_RES
+    mov cl, [es:bx + ML_STATE]
+    and cl, MLS_RES | MLS_SITE
     mov al, [es:bx + ML_TPOI]
+    cmp cl, MLS_RES
     je st_tpl
+    cmp cl, MLS_RES | MLS_SITE
     mov al, 0FFh
+    jne st_tpl
+    push dx
+    push si
+    push ax
+    mov al, [es:bx + ML_TPOI]
+    and al, 7
+    mov cl, SI_RTB
+    mul cl
+    xchg ax, si
+    mov dx, [es:MS_RT + 4 + si]
+    call ms_sanc
+    pop cx
+    mov ah, ch
+    pop si
+    pop dx
 ;   (falls into st_tpl)
 
 ; st_tpl - (24.9, 24.11; the owner, 2026-12-11: "it's near <poi>") AH = a

@@ -5023,9 +5023,12 @@ SOAK = [
         "SK_MSN KNOWN, the corvette; slot 0's step SITE|RES at it; "
         "RRSL_SITE asked) - NAV appends the WRECK POI (site byte 12, id "
         "82h, model 28); the system map's list marks it, and only it, `!` "
-        "and draws it as the FILLED diamond; L, Del, Y abandon it - the "
-        "record freed, the POI SPENT - and the map has no `!` and the ring "
-        "open. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
+        "and draws it as the FILLED diamond, the POI named CORVETTE by its "
+        "model (RR_ABI 169); L, Del, Y abandon it - the POI SPENT, the "
+        "record HELD while HERE has it - then HERE made again (in_resolve, "
+        "the owner's '+NPW[???') keeps the POI, SPENT and named; the map has "
+        "no `!`, the ring open and the site's row reads its name off the "
+        "glass. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
         "no fill)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 168         ; the spine refuses a module built with another
+RR_ABI          equ 169         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -698,6 +698,11 @@ RR_ABI          equ 168         ; the spine refuses a module built with another
                                 ; WORK_SKIM | units (FLT's tick: the sub
                                 ; tank), a giant's run record's low nibble
                                 ; its passes, NAV's export nv_pskim (row 11)
+                                ; 169: A RELEASED MISSION SITE HELD (24.4.5):
+                                ; ms_sfree leaves a run-time site record
+                                ; SK_MSN | SPENT << 6 while HERE's record has
+                                ; its POI, si_enter frees it; a MISSION
+                                ; SITE's POI named by its model (si_mmdl)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -384,8 +384,9 @@ HELD2 = {
     # first hold, so rule 2 (3) refuses that call. RR_ABI 156, REGULUS-SPEC
     # 25.8: ms_put's FIXED arm is NAV's too - NAV places an END MISSION's
     # next body after a won fight and the same body after a lost one, for
-    # the same reason - 1,093 -> 1,129; 2026-12-11, 24.4.4: ms_put's ANY arms gone - 1,114)
-    "rrmsnc.inc": 1114,     # the missions' shared routines (24)
+    # the same reason - 1,093 -> 1,129; 2026-12-11, 24.4.4: ms_put's ANY arms gone - 1,114;
+    # RR_ABI 169, 24.4.5: ms_sfree HOLDS a site HERE still has (+8) - 1,122)
+    "rrmsnc.inc": 1122,     # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 155,      # the derivation's tables, SHL's (F1 took FLT's 190; +3 C1's items 53-55)
@@ -456,7 +457,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (59440, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59534, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -530,7 +531,12 @@ STN_BYTES = (59440, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "st_trgi, st_trdeal, the ask and bid in st_iprice / st_sunit, "
              "BUY's stock and SELL's cap and sale, the panel's role words "
              "and NOT BUYING, st_tr's 104 bytes; less st_g2s and the "
-             "g2bias - 59,440: slot M4 58 -> 59 KB")
+             "g2bias - 59,440: slot M4 58 -> 59 KB. RR_ABI 169 (A MISSION SITE'S "
+             "{PLACE} ITS ANCHOR, a released one HELD, 24.4.5, 24.9; the owner's "
+             "2026-12-12): +94 image - ms_sanc (22.6's anchor over HERE's record, "
+             "ms_res's .c on the planet and belt classes), st_tmpl's SITE arm (the "
+             "record's seed), ms_sfree's HELD write (+8, push / pop DI) - 59,534; "
+             "slot M4's 59 KB unchanged")
 
 
 def shl_map(src, rrgen):
@@ -972,7 +978,8 @@ def main():
         # STN grown 16KB: the spine's slot table is stale
         nav = [pth for pth in mods if open(pth, "rb").read()[4]
                == K["RRM_STN"]][0]
-        nb = bytearray(open(nav, "rb").read()) + bytes(16384)
+        nb = bytearray(open(nav, "rb").read())      # (16KB, or to the
+        nb += bytes(min(16384, 0xFFFF - len(nb)))   # header's 64KB less 1)
         struct.pack_into("<H", nb, 8, len(nb))
         p2 = os.path.join(tmp, os.path.basename(nav))
         open(p2, "wb").write(nb)

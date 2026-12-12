@@ -173,13 +173,17 @@ ms_end:
 
 ; ms_sfree - ES:BX a log entry: (24.4.5) its step's MISSION SITE RELEASED -
 ; a SITE step's (RESOLVED, not ANY) run-time site record ML_TPOI & 7, which
-; ms_snew made: FREE (22.4: its kind byte 0), and its POI in HERE's record,
-; if it is there, SPENT (the map's diamond in LAB, no arrival; the recording
-; LOST, 22.11). rrmsn.Run.site_release. Keeps all
+; ms_snew made: FREE (22.4: its kind byte 0) - unless its POI is in HERE's
+; record: that POI SPENT (the map's diamond in LAB, no arrival; the
+; recording LOST, 22.11) and the record HELD, SPENT (SK_MSN | SPENT << 6),
+; till the next entry frees it (si_enter), so a remake of HERE (in_resolve's
+; si_keep, si_back) puts back the POI the player may still be at - the
+; owner's "+NPW[???", 2026-12-12. rrmsn.Run.site_release. Keeps all
 ms_sfree:
     push ax
     push cx
     push si
+    push di
     mov al, [es:bx + ML_STATE]
     and al, MLS_SITE | MLS_ANY
     cmp al, MLS_SITE
@@ -189,8 +193,8 @@ ms_sfree:
     mov cl, al
     mov ah, SI_RTB
     mul ah
-    xchg ax, si
-    mov byte [es:MS_RT + 1 + si], 0
+    xchg ax, di
+    mov byte [es:MS_RT + 1 + di], 0
     or cl, SI_RT                ; HERE's live SK_MSN POI with the id 80h | r
     mov si, RRST_SYS + 16 + 9   ; (none when the site lies elsewhere): SPENT
     mov ch, [es:RRST_SYS + 3]
@@ -203,10 +207,12 @@ ms_sfree:
     jne .pn
     or byte [es:si], SIF_SPENT
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+    mov byte [es:MS_RT + 1 + di], SI_MSN | SI_SPENT << 6    ; (HELD)
 .pn:
     add si, 16
     jmp short .p
 .x:
+    pop di
     pop si
     pop cx
     pop ax
@@ -954,6 +960,41 @@ ms_res:
 .f:
     pop bp
     pop cx
+    ret
+
+; ms_sanc - (24.9, 24.11; the owner, 2026-12-12) DX = a MISSION SITE's
+; seed, ES = STATE -> AL its ANCHOR in HERE's record (22.6, rrsite.anchor_of
+; for SK_MSN): the ((seed >> 4) & 0FFh) mod n'th of its n PLANETS and BELTS
+; that are no site - ms_res's .c over those classes (MS_PCANCH, in [ms_stp]'s
+; places for the call) - none, the sun (0). Keeps all but AX DX
+ms_sanc:
+    push bx
+    push cx
+    push si
+    push word [ms_stp + MS_PLACES]
+    mov word [ms_stp + MS_PLACES], MS_PCANCH
+    mov cl, 4
+    shr dx, cl
+    push dx
+    mov dh, 2                   ; (the classes' tier: visited or not)
+    mov ch, 0FFh
+    call ms_res.c               ; DL the count
+    pop ax
+    xor ah, ah
+    or dl, dl
+    jz .z
+    div dl
+    mov ch, ah
+    call ms_res.c               ; BL that POI
+    xchg ax, bx
+    jmp short .x
+.z:
+    xor al, al
+.x:
+    pop word [ms_stp + MS_PLACES]
+    pop si
+    pop cx
+    pop bx
     ret
 
 ; ms_offer - AL = a header's pool index, [ms_org] the giver's node, DX the
