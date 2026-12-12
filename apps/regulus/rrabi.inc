@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 171         ; the spine refuses a module built with another
+RR_ABI          equ 172         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -714,6 +714,15 @@ RR_ABI          equ 171         ; the spine refuses a module built with another
                                 ; SKIRMISH's enemy (SHL's T on the ENEMY row);
                                 ; FLT's fl_setup puts it in the spawn record's
                                 ; byte 3 and reads the area as bits 0-4
+                                ; 172: THE SIZE PASS (docs/plans/completed/REGULUS-SIZE-
+                                ; PASS.md): one carve row cut at paragraphs
+                                ; (REGULUS-SPEC 2.5), MODELS/TEXT/PROPS laid
+                                ; tighter and the PROPS and topics kept LZB
+                                ; packed (11.6.5, 19.11.5.1-2), COMPOSE the
+                                ; list and frame alone and the 'L' canvas in
+                                ; its home (8.2.1), NAV's state and peer rows
+                                ; for SCR, STN and SHL (17.21.2-3), SCR's row
+                                ; 4, RRP_GUEST 720
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
