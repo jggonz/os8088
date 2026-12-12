@@ -1020,30 +1020,13 @@ nv_mcost:
     mov ax, ds
     mov es, ax
     mov ds, [rr_ctx + RRC_STATE]
-    push bx
-    mov si, NV
-    mov di, nv_mblk
-    mov cx, NVB_SIZE
-    cld
-    rep movsb
-    pop bx
-    mov ax, [NV + NVB_P]
-    mov [NV + NVB_P0], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NV + NVB_P0 + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NV + NVB_P0 + 4], ax
-    xor bh, bh
-    call nv_stop
+    call nv_msave
     push word [NP_W2]
     push ds
     push es
     pop ds
     pop es
-    mov si, nv_mblk
-    mov di, NV
-    mov cx, NVB_SIZE
-    rep movsb
+    call nv_mrest
     pop ax
     mov cl, NV_SUB_SH
     shr ax, cl
@@ -1052,11 +1035,10 @@ nv_mcost:
     pop ds
     ret
 
-; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
-; of km, CX = the jump's tenths of a second, DX = the risk in percent (the
-; product of the misses at its decision points, rrnav.risk_pct). The block
-; is copied aside and put back
-nv_mcalc:
+; nv_msave - BL = a POI, DS = STATE, ES = ours: the NAV block aside (nv_mblk)
+; and nv_stop from P. nv_mrest - DS = ours, ES = STATE: the block put back.
+; nv_mcost's and nv_mcalc's, once (size pass)
+nv_msave:
     push bx
     mov si, NV
     mov di, nv_mblk
@@ -1071,7 +1053,21 @@ nv_mcalc:
     mov ax, [NV + NVB_P + 4]
     mov [NV + NVB_P0 + 4], ax
     xor bh, bh
-    call nv_stop
+    jmp nv_stop
+nv_mrest:
+    mov si, nv_mblk
+    mov di, NV
+    mov cx, NVB_SIZE
+    cld
+    rep movsb
+    ret
+
+; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
+; of km, CX = the jump's tenths of a second, DX = the risk in percent (the
+; product of the misses at its decision points, rrnav.risk_pct). The block
+; is copied aside and put back
+nv_mcalc:
+    call nv_msave
     xor si, si                  ; the range: |Ps - P0| / 10
 .d:
     mov ax, [NV + NVB_PS + si]
@@ -1125,11 +1121,7 @@ nv_mcalc:
     push es
     pop ds
     pop es
-    mov si, nv_mblk
-    mov di, NV
-    mov cx, NVB_SIZE
-    cld
-    rep movsb
+    call nv_mrest
     push ds
     push es
     pop ds

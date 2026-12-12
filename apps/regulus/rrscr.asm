@@ -467,9 +467,8 @@ nv_tb       equ nv_cgat + 16
 nv_nbuf     equ nv_tb + 34
 nv_dbuf     equ nv_nbuf + 10
 nv_lvb      equ nv_dbuf + 32
-nv_mblk     equ nv_lvb + RRT_LIVEMAX ; (nv_lvb: a pod's four value lines, 17.12.3;
+nv_zero     equ nv_lvb + RRT_LIVEMAX ; (nv_lvb: a pod's four value lines, 17.12.3;
                                     ; a ship's six, 19.11.4: 128)
-nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
 nv_ppid     equ nv_ppic + 1
 nv_cgak     equ nv_lmask + 768       ; dw nv_cgat's colours (nv_ik, nv_pp)
@@ -543,6 +542,13 @@ nv_gcst     equ nv_xlc + 1          ; 128: (27.4) each node's lane slots' jump f
 nv_gkey     equ nv_gcst + 128       ; 32 dw: ...the fuel-cheapest keys from here
 nv_gdn      equ nv_gkey + 64        ; db (27.4) the lanes' digits placed (nv_gdigs)
 nv_gdc      equ nv_gdn + 1          ; 64 x (dw x, dw y): ...their cells
+nv_mblk     equ nv_gdc              ; 128: the NAV block aside (nv_msave): only
+                                    ; inside nv_mcost and nv_mcalc (the system
+                                    ; map), and nv_gdc only inside nv_gopen (the
+                                    ; galaxy map's opening) - never live together
+%if NVB_SIZE > 256
+ %error "rrscr: the NAV block past nv_gdc's room"
+%endif
 ; THE COMPACT SCAN (17.12, the cockpit's part 2)
 nv_pfull    equ nv_gdc + 256        ; db 1: the next nv_popen is the FULL scan
 nv_chold    equ nv_pfull + 1        ; db 1: a compact scan stands under it
