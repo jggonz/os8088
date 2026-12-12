@@ -61,9 +61,10 @@ nv_s_df2:   db ' JUMP FUEL OF YOUR ', 0
 nv_s_df3:   db '.', 0
 nv_s_df4:   db ' THE LAST LANE YOUR TANK HOLDS.', 0
 
-; nv_dfuel - a run's gate's page (F1, rrgal.gate_fuel_text): with the tanks
-; counting, the lane's jump fuel - refused, its cost of the tank, the LAST
-; LANE - appended at ES:DI (DI at the NUL after). Clobbers AX BX CX DX SI
+; nv_dfuel - a run's gate's page (F1, 27.4; rrgal.gate_fuel_text): with the
+; tanks counting, the lane's jump fuel (nv_xlc, nv_dgate's) - refused, its
+; cost of the tank, the LAST LANE - appended at ES:DI (DI at the NUL after).
+; Clobbers AX BX CX DX SI
 nv_dfuel:
     push es
     mov es, [rr_ctx + RRC_STATE]
@@ -73,12 +74,13 @@ nv_dfuel:
     test al, NVF_FUEL
     jz .x
     mov si, nv_s_df0
-    cmp ah, NV_LANE_FUEL
+    cmp ah, [nv_xlc]            ; (27.4) the gate's lane's cost (nv_dgate)
     jb .s
     push ax
     mov si, nv_s_df1
     call nv_scat
-    mov ax, NV_LANE_FUEL
+    mov al, [nv_xlc]
+    xor ah, ah
     call .num
     mov si, nv_s_df2
     call nv_scat
@@ -90,8 +92,8 @@ nv_dfuel:
     mov si, nv_s_df3
     call nv_scat
     pop ax
-    cmp ah, 2 * NV_LANE_FUEL
-    jae .x
+    cmp ah, [nv_xlc]            ; (nothing left after it: the last)
+    jne .x
     mov si, nv_s_df4
 .s:
     jmp nv_scat

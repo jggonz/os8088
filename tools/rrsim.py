@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 60          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 61          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -577,6 +577,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (40h) - a SYSTEM flight begun as SETUP's
                         #    skirmish (new_system's `enemy`) - FREEZES at its
                         #    fight's end like a Skirmish, never dissolves
+                        # 61: JUMP FUEL IN UNITS (REGULUS-SPEC 27): a lane's
+                        #    entry charges its lane_cost (1-3 units by its
+                        #    length) to a tank in units, and STRANDED is
+                        #    (F) and not (P) and not (A) on the record's
+                        #    facts byte (its head's byte 2, NAV's stamp;
+                        #    rrship.strand_facts) - at an arrival and at
+                        #    every retest (nv_watch)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1262,6 +1269,8 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
 TK_WORK = 4                     # (RR_SIMVER 40, 12.10.10) the local object WORKED:
                                 # a thing that is only a salvage's animation
+WORK_SKIM = 0x40        # (REGULUS-SPEC 27.12, host model) a GIANT SKIMMED: the byte's
+#                         low six bits the units into the SUB tank (no pod)
 SALV_LOCAL, WORK_POD = 0x80, 0x01   # EVT_SALVAGE's byte for it (a field's is its
                                 # index), and its bit: a cargo pod too
 TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
@@ -3260,7 +3269,10 @@ def work(st, b):
     th.tseed = st.seed
     st.thing[n] = th
     C(mem=14, alu=8)
-    if b & WORK_POD:
+    if b & WORK_SKIM:                   # (27.12) the sub tank, to its capacity -
+        o = nvb()                       # never the jump tank
+        st.nav[o['SFUEL']] = min(st.nav[o['SCAP']], st.nav[o['SFUEL']] + (b & 0x3F))
+    elif b & WORK_POD:
         pod_born(st, LOOT_KILL, st.seed)
 
 
@@ -6971,7 +6983,7 @@ def emit(outdir):
     if LAYOUT == 22:
         players = [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]
         L.append('%define FS_PNAMES ' + ', '.join("'%-7s'" % n for n in rrship.CLASS_NAMES))
-        L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jcap_lanes(k))   # RRSX_JCAP
+        L.append('%define FS_PJCAP ' + ', '.join(str(rrship.jtank_of(k))   # RRSX_JCAP (27.5: units)
                                                  for k in range(rrship.CLASS_N)))   # (13.3.2)
     else:
         players = [SHIPS[nm] for nm in HOST_SHIPS]

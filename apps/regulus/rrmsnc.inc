@@ -94,7 +94,7 @@ ms_tier:
     push si
     call ms_node
     mov cl, [es:si + 2]
-    and cl, 15
+    and cl, 7                   ; (GALVER 4: bits 3, 7 the fuel flags)
     pop si
     ret
 

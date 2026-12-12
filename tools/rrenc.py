@@ -2849,7 +2849,7 @@ def system_places(g, gseed, i):
     nd = g['nodes'][i]
     pois = [dict(p) for p in sy['pois']]
     for s in S.node_sites(gseed, i, nd['tier'], nd['faction'], nd['sec'][0] if nd['sec'] else 0,
-                          nd['froll']):
+                          nd['froll'], nd['jcache']):
         pois.append(dict(kind=S.KINDS[s['kind']][3], site=s['kind'], name=S.KINDS[s['kind']][1]))
     return sy, pois[:N.MAX_POI]
 

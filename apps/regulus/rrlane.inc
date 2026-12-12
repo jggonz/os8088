@@ -144,10 +144,19 @@ nv_ring0:
 ; --- ENTER THE LANE (nav_tick step 7, AREA with a request) -------------------
 nv_t_lane0:
     test byte [NV + NVB_FLAGS], NVF_FUEL    ; (F1, 18.20.1) a run's: the
-    jz .go                      ; lane's jump fuel at its entry - short of
-    sub byte [NV + NVB_JFUEL], NV_LANE_FUEL ; it the request REFUSED and
-    jae .go                     ; nothing else this tick
-    add byte [NV + NVB_JFUEL], NV_LANE_FUEL
+    jz .go                      ; lane's jump fuel at its entry - its COST
+    mov al, [NV + NVB_LLEN]     ; (27.3: 1 under NV_LCOST1 map units, 2
+    mov ah, 1                   ; under NV_LCOST2, else 3) - short of it the
+    cmp al, NV_LCOST1           ; request REFUSED and nothing else this tick
+    jb .c
+    inc ah
+    cmp al, NV_LCOST2
+    jb .c
+    inc ah
+.c:
+    sub [NV + NVB_JFUEL], ah
+    jae .go
+    add [NV + NVB_JFUEL], ah
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
     mov byte [NP_RF], NVRF_NOJFUEL
@@ -322,7 +331,10 @@ nv_larrive:
     jc .nr
     call nv_rebase
 .nr:
-    call nv_strand              ; (F1) STRANDED?
+    mov al, [NV + NVB_LANE]     ; (27.7) STRANDED? the node arrived at, its
+    mov ah, [NV + NVB_HERE]     ; gate counted as BEEN AT (HERE: si_tick
+    call nv_strand              ; marks it next tick) - its facts kept for
+    mov [RN_LANE + RRLN_SFACT], al  ; F9's EVT_SYSREC (SHL's sh_sysrec)
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
@@ -379,29 +391,233 @@ nv_larrive:
     mov ax, FEVT_SYSREC             ; EVT_SYSREC: SHL's F9 writes the record
     jmp nv_ring0
 
-; nv_strand - THE STRANDED TEST at the arrival (rrnav.stranded, 18.20.1):
-; the tanks counting, the record STAMPED with the lanes the run has bought
-; at each station (fu_stamp, 19.18.10: RR_SIMVER 37), the jump tank short of
-; a lane, and no station of the system arrived in still HAS jump fuel
-; (fu_sys; the home node's first station's stock NV_JHOME): NVF_STRAND, by
-; which SHL's next frame ends the run. Clobbers AX BX CX DX SI
+; nv_strand - THE STRANDED TEST (REGULUS-SPEC 27.7; rrnav.stranded), a
+; run's with the tanks counting: AL = the node, AH = a POI to count as BEEN
+; AT (0FFh none) - the record STAMPED with the units the run has bought at
+; each station (fu_stamp, 19.18.10), STRANDING's facts byte made (nv_sfacts:
+; AL on the way out - the arrival keeps it for F9's EVT_SYSREC, RRLN_SFACT,
+; so a replay reads what the guest did), then (F) the tank short of the
+; least lane out AND NOT (P) a POI unvisited AND NOT (A) the units short
+; buyable here now: NVF_STRAND, by which SHL's next frame ends the run.
+; Tested at a lane's ARRIVAL and by nv_watch. -> AL the facts (1 out of a
+; run's: the generator's byte). Clobbers AH BX CX DX SI DI
 nv_strand:
     test byte [NV + NVB_FLAGS], NVF_FUEL
-    jz .x
-    mov al, [NV + NVB_LANE]
+    jz .o
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .o
+    push ax
     call fu_stamp
-    cmp byte [NV + NVB_JFUEL], NV_LANE_FUEL
+    pop ax
+    call nv_sfacts
+    push ax
+    mov ah, al                  ; (F): jfuel < cmin
+    and ah, 3
+    sub ah, [NV + NVB_JFUEL]
+    jbe .x
+    test al, NV_SFUNVIS         ; (P)
+    jnz .x
+    mov cl, 4                   ; (A): the most one station sells and the
+    shr al, cl                  ; bank pays for, under u = cmin - jfuel
+    cmp al, ah
     jae .x
-    xor dl, dl
-    mov al, [NV + NVB_LANE]
-    cmp al, [NV + NVB_HNODE]
-    jne .h
-    inc dx
-.h:
-    call fu_sys
-    jc .x
     or byte [NV + NVB_FLAGS], NVF_STRAND
 .x:
+    pop ax
+    ret
+.o:
+    mov al, 1
+    ret
+
+; nv_watch - THE RETEST (27.7), every tick after si_tick: a run's flight
+; with the tanks counting whose credits, jump tank or node's BEEN-AT word
+; moved since the last tick (a DOCK's purchase, a TALK's grant or price, a
+; POI reached the first time) is tested again (nv_strand) - out of a lane
+; (the lane's record and node are the old system's). nv_wch the last
+; tick's (nv_reinit: a jump tank no tick has, so a flight's first tick
+; tests). DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+nv_watch:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    test byte [NV + NVB_FLAGS], NVF_FUEL
+    jz .x
+    mov al, [RN + RRRN_NODE]
+    xor ah, ah
+    shl ax, 1
+    xchg ax, si
+    mov si, [RN + RRRN_VMAP + si]
+    mov cx, [RN + RRRN_CREDITS]
+    mov dx, [RN + RRRN_CREDITS + 2]
+    mov bl, [NV + NVB_JFUEL]
+    xor di, di
+    cmp si, [es:nv_wch]
+    je .w1
+    inc di
+.w1:
+    cmp cx, [es:nv_wch + 2]
+    je .w2
+    inc di
+.w2:
+    cmp dx, [es:nv_wch + 4]
+    je .w3
+    inc di
+.w3:
+    cmp bl, [es:nv_wch + 6]
+    je .w4
+    inc di
+.w4:
+    mov [es:nv_wch], si
+    mov [es:nv_wch + 2], cx
+    mov [es:nv_wch + 4], dx
+    mov [es:nv_wch + 6], bl
+    or di, di
+    jz .x
+    cmp byte [NV + NVB_MODE], NM_LANE
+    je .x
+    mov al, [RN + RRRN_NODE]
+    mov ah, 0FFh
+    jmp nv_strand
+.x:
+    ret
+
+; nv_sfacts - STRANDING's FACTS byte (27.7; rrship.strand_facts): AL = the
+; node, AH = a POI to count as BEEN AT (0FFh none), the record stamped
+; (fu_stamp) -> AL = CMIN (the least lane_cost of the node's lanes, g_cost)
+; | NV_SFUNVIS (some POI of RRST_SYS not BEEN AT: RRRN_VMAP's word) | the
+; most units ONE station still has (fu_stock past its byte 15) AND the bank
+; buys at its price (price_j at the tier's level moved by its faction's
+; standing - a station that would not dock the player none) << 4, at most
+; 15. DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+nv_sfacts:
+    mov [es:nv_sfn], ax
+    mov byte [es:nv_sfc], 3     ; CMIN
+    xor di, di
+.c:
+    mov dl, [es:nv_sfn]
+    call g_rec
+    add si, di
+    mov ah, [si + 4]
+    cmp ah, 0FFh
+    je .cn
+    mov al, dl
+    push di
+    call g_cost                 ; CL = c x 32 + 1
+    pop di
+    mov al, cl
+    mov cl, 5
+    shr al, cl
+    cmp al, [es:nv_sfc]
+    jae .cn
+    mov [es:nv_sfc], al
+.cn:
+    inc di
+    cmp di, 4
+    jb .c
+    mov bl, [es:nv_sfn]         ; (P): the node's BEEN-AT word, AH's bit too,
+    xor bh, bh                  ; against the record's POIs
+    shl bx, 1
+    mov dx, [RN + RRRN_VMAP + bx]
+    mov cl, [es:nv_sfh]
+    cmp cl, 16
+    jae .p0
+    mov ax, 1
+    shl ax, cl
+    or dx, ax
+.p0:
+    mov cl, [SY + 3]
+    mov ax, 1
+    shl ax, cl                  ; (16 POIs: 0, on an 8086 and a 286 alike)
+    dec ax
+    and dx, ax
+    cmp dx, ax
+    je .p1
+    or byte [es:nv_sfc], NV_SFUNVIS
+.p1:
+    mov byte [es:nv_sfb], 0     ; (A): the most units one station sells
+    mov dl, 1                   ; DL: bit 0 the first station, bit 1 the
+    mov al, [es:nv_sfn]         ; home node (fu_stock)
+    cmp al, [RN + RRRN_GAL + 1]
+    jne .a0
+    mov dl, 3
+.a0:
+    xor bx, bx
+.ap:
+    cmp bl, [SY + 3]
+    jae .ax
+    call nv_poi                 ; SI -> POI BX
+    cmp byte [si + 5], NVK_STATION
+    jne .an
+    call fu_stock               ; its stock (keeps BX CX DX SI)
+    and dl, 2
+    mov ah, [si + 15]
+    and ah, 0Fh
+    sub al, ah                  ; ...less what the run bought there
+    jbe .an
+    mov ch, al                  ; CH = left
+    push dx
+    push bx
+    xor dl, dl                  ; the standing of its faction (1..6), 0 else
+    mov al, [si + 10]
+    dec al
+    cmp al, 6
+    jae .lv
+    mov bl, al
+    xor bh, bh
+    mov dl, [RN + RRRN_STAND + bx]
+    cmp dl, NV_REPBAR           ; (rrmsn.dock_ok: over REP_BAR)
+    jle .sk
+.lv:
+    mov bl, [SY + 13]           ; the level: the tier's, x (16 - s >> 2) / 16
+    cmp bl, 7                   ; (rrmsn.price_level)
+    jbe .t
+    mov bl, 7
+.t:
+    xor bh, bh
+    mov al, [es:nv_slevel + bx]
+    sar dl, 1
+    sar dl, 1
+    mov bl, 16
+    sub bl, dl
+    mul bl
+    mov cl, 4
+    shr ax, cl
+    mov bx, NV_PRICEJ           ; the unit: max(1, price_j x level / 100)
+    mul bx
+    mov bx, 100
+    div bx
+    or ax, ax
+    jnz .u
+    inc ax
+.u:
+    xchg ax, bx
+    mov al, 15                  ; the units the bank buys, at most 15
+    mov dx, [RN + RRRN_CREDITS + 2]
+    cmp dx, bx
+    jae .cp
+    mov ax, [RN + RRRN_CREDITS]
+    div bx
+    cmp ax, 15
+    jbe .cp
+    mov al, 15
+.cp:
+    cmp al, ch
+    jbe .m
+    mov al, ch
+.m:
+    cmp al, [es:nv_sfb]
+    jbe .sk
+    mov [es:nv_sfb], al
+.sk:
+    pop bx
+    pop dx
+.an:
+    inc bx
+    jmp .ap
+.ax:
+    mov al, [es:nv_sfb]
+    mov cl, 4
+    shl al, cl
+    or al, [es:nv_sfc]
     ret
 
 ; =============================================================================

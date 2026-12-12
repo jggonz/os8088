@@ -559,7 +559,7 @@ class Run(object):
             self.finish('regulus', 'REGULUS reached')
             return
         rs = SH.record_sold(rec, self.tbl, self.node)
-        if self.sh['jfuel'] < SH.LANE_FUEL and not SH.sys_stocks(rs, self.home()):
+        if self.sh['jfuel'] < G.cmin(self.g, self.node) and not SH.sys_stocks(rs, self.home()):
             self.finish('stranded', 'no jump fuel, none for sale (col %d tier %d)' % (nd['col'], nd['tier']))
 
     def finish(self, why, detail):
@@ -803,14 +803,15 @@ class Run(object):
         self.travel(gates[node])
         if self.end is not None:
             return
-        if self.sh['jfuel'] < SH.LANE_FUEL:
+        c = G.cost_ab(self.g, self.node, node)     # (REGULUS-SPEC 27.3)
+        if self.sh['jfuel'] < c:
             self.finish('stranded', 'at the gate with no jump fuel')
             return
         if self.lanes >= LANE_CAP:
             self.finish('gave_up', 'wandered %d lanes' % self.lanes)
             return
         self.sys_log[-1]['out'] = self.snap()
-        self.sh['jfuel'] -= SH.LANE_FUEL
+        self.sh['jfuel'] -= c
         ln = G.lane_len(self.g, self.node, node)
         self.ticks += G.lane_ticks(ln)
         self.lanes += 1
@@ -860,7 +861,7 @@ class Dock(object):
         """Jump fuel units this station can still sell."""
         if not self.offers(SH.SVC_JFUEL):
             return 0
-        return self.st.get('jrem', 0) * SH.LANE_FUEL
+        return self.st.get('jrem', 0)
 
     def prices(self):
         return dict(j=SH.price(self.st, SH.STN_NUM['jfuel']), s=SH.price(self.st, SH.STN_NUM['sfuel']),
@@ -877,13 +878,12 @@ class Dock(object):
         ja = 0
         if self.offers(SH.SVC_JFUEL):
             room = max(0, jw - sh['jfuel'])
-            ja = SH.afford(r.v['credits'], min(room, st.get('jrem', 0) * SH.LANE_FUEL), uj)
+            ja = SH.afford(r.v['credits'], min(room, st.get('jrem', 0)), uj)
         if ja:
             sh['jfuel'] += ja
             r.v['credits'] -= ja * uj
             r.spent['fuel'] += ja * uj
-            lanes = -(-ja // SH.LANE_FUEL)
-            r.tbl = SH.fsold_add(r.tbl, r.node, self.poi, lanes)
+            r.tbl = SH.fsold_add(r.tbl, r.node, self.poi, ja)
             self.st = SH.with_sold(self.st, SH.fsold_get(r.tbl, r.node, self.poi))
             r.used['refuel_jump'] += 1
         sw = r.scap() if sub is None else min(r.scap(), sub)
@@ -1154,7 +1154,7 @@ class Careful(Policy):
 
     def lane_score(self, run, j):
         k = run.know
-        lanes_after = (run.sh['jfuel'] - SH.LANE_FUEL) // SH.LANE_FUEL
+        lanes_after = (run.sh['jfuel'] - G.cost_ab(run.g, run.node, j)) // 2   # (27.3: 2 a lane, typically)
         s = 10.0 * k.to_reg[j] + self.w_tier * k.tier(j) * (1.0 - self.risk)
         if j == run.g['regulus']:
             return -1e9
@@ -1577,7 +1577,7 @@ def perfect_reach(gseed, cls, level=0):
     every route, any stops, unlimited credits, a node's stations refilling
     the tank up to their whole stock (sold-out ignored). -> lanes or None."""
     g = G.galaxy(gseed)
-    cap = SH.jtank_of(cls, level) // SH.LANE_FUEL
+    cap = SH.jtank_of(cls, level)       # (27.5: units)
     stock = {}
 
     def lanes_at(i):
@@ -1591,7 +1591,8 @@ def perfect_reach(gseed, cls, level=0):
             for p in range(rec[3]):
                 q = 16 + 16 * p
                 if rec[q + 5] == N.K_STATION:
-                    n += SH.station_jamt(seed, p, rec[13], rec[q + 8], rec[q + 10], home and first, rec[15])
+                    n += SH.station_jamt(seed, p, rec[13], rec[q + 8], rec[q + 10], home and first, rec[15],
+                                         first)
                     first = False
             stock[i] = n
         return stock[i]
@@ -1611,10 +1612,11 @@ def perfect_reach(gseed, cls, level=0):
         if have:
             lm[i] = have - buy
         left2 = tuple(sorted(lm.items()))
-        if f2 < 1:
-            continue
         for j in g['nodes'][i]['nb']:
-            s = (j, f2 - 1, left2)
+            c = G.cost_ab(g, i, j)
+            if f2 < c:
+                continue
+            s = (j, f2 - c, left2)
             if s not in seen and len(seen) < 400000:
                 seen.add(s)
                 q.append((s, d + 1))
@@ -1679,7 +1681,7 @@ def selfcheck(quiet=False):
     #    system with nothing left for sale STRANDS (18.20.1); with fuel for two it does not
     seen = 0
     for gs in range(40, 80):
-        for jf, want in ((SH.LANE_FUEL, 'stranded'), (2 * SH.LANE_FUEL, None)):
+        for jf, want in ((0, 'stranded'), (3, None)):   # (27.3: + the lane's cost)
             r = Run(gs, SH.WREN, make_policy('beeline'), fm)
             sy, rec = r.system(r.node)
             r.here = r.stations()[0]
@@ -1689,7 +1691,7 @@ def selfcheck(quiet=False):
             if not dry:
                 break
             r.v['ship']['sfuel'] = 255
-            r.v['ship']['jfuel'] = jf
+            r.v['ship']['jfuel'] = jf + G.cost_ab(r.g, r.node, dry[0])
             r.arrive(start=True)
             r.go_gate(dry[0])
             if r.end in (None, 'stranded'):

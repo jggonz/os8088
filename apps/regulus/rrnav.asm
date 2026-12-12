@@ -142,6 +142,7 @@ nv_init:
 nv_reinit:
     mov byte [es:in_due], 1     ; (21.15.5: a save made between a grant and
                                 ; its resolution resolves at the first tick)
+    mov byte [es:nv_wch + 6], 0FFh  ; (27.7) the first tick retests
     mov ax, [RRST_SCEN + RRSN_SYSSEED]
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .ng
@@ -384,7 +385,7 @@ nv_tanks:
     xor bh, bh
     shl bx, 1
     mov ax, [es:nv_ftank + bx]  ; AL = the jump tank, AH = the subspace's
-    RR_JTANK [RN + RRRN_PERKS + 3] ; (15.10) + the CROWNS level's 10 each
+    RR_JTANK [RN + RRRN_PERKS + 3] ; (15.10, 27.5) + the CROWNS level's 1 each
     mov [NV + NVB_JCAP], ax     ; (and NVB_SCAP)
     shr bx, 1
     cmp byte [RN + RRRN_SHIP + RRSH_SET], 1
@@ -1441,6 +1442,7 @@ nv_tick:
     call ne_check               ; ...an ARRIVAL's encounter (23.5.5: before
                                 ; si_tick sets HERE's bit)
     call si_tick                ; ...and its sites (22.9, 22.10)
+    call nv_watch               ; (27.7) STRANDED's retest
     ; 1 the keys
     mov al, [es:nv_inp + 1]
     and al, NV_KEYS
@@ -2854,9 +2856,9 @@ nv_farea:
 
 ; nv_fuel - THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2; rrnav.fuel_inst):
 ; a run's flight (NVF_FUEL) writes its tanks over FLT's full ones - the
-; jump tank in LANES held and of capacity (RRSX_JFUEL, RRSX_JCAP), the
+; jump tank in UNITS held and of capacity (RRSX_JFUEL, RRSX_JCAP; 27.5), the
 ; subspace tank as 0..255 (RRSX_SFUEL) and the LOW states (RRSX_FUELF):
-; RRFU_JLOW one lane or none held, RRFU_SLOW the tank short of the
+; RRFU_JLOW under NV_JLOW held (the dearest lane), RRFU_SLOW the tank short of the
 ; selected jump in an AREA (nv_fcost, remembered). DS = STATE, ES = ours.
 ; Keeps ES; clobbers AX BX CX DX SI DI
 nv_fuel:
@@ -2877,20 +2879,12 @@ nv_fuel:
     jbe .s
     or bl, RRFU_SLOW
 .s:
-    mov al, [NV + NVB_JFUEL]
-    cmp al, 2 * NV_LANE_FUEL
+    mov al, [NV + NVB_JFUEL]    ; (27.5) units held, of the tank's: no
+    mov ah, [NV + NVB_JCAP]     ; lane's division
+    cmp al, NV_JLOW
     jae .j
     or bl, RRFU_JLOW
 .j:
-    xor ah, ah
-    mov cl, NV_LANE_FUEL
-    div cl
-    mov bh, al                  ; lanes held
-    mov al, [NV + NVB_JCAP]
-    xor ah, ah
-    div cl
-    mov ah, al                  ; ...of the tank's
-    mov al, bh
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     mov [es:RRSX + RRSX_JFUEL], ax  ; (and RRSX_JCAP)
@@ -5077,5 +5071,11 @@ in_due      equ in_b15 + 16         ; db 1: nv_reinit's - a run's intel resolved
                                     ; at the first tick whatever the link says
 si_kp       equ in_due + 1          ; db + 15 db (22.9) si_keep: HERE's site
                                     ; POIs' ids across in_resolve's remake
-NV_BSS      equ si_kp + 16 - rr_image_end
+nv_wch      equ si_kp + 16          ; 7 db (27.7) nv_watch's: the node's BEEN-AT
+                                    ; word, the credits, the jump tank
+nv_sfn      equ nv_wch + 7          ; db (27.7) nv_sfacts': the node, the POI
+nv_sfh      equ nv_sfn + 1          ; db ...counted as BEEN AT,
+nv_sfc      equ nv_sfh + 1          ; db ...CMIN | NV_SFUNVIS,
+nv_sfb      equ nv_sfc + 1          ; db ...the most units one station sells
+NV_BSS      equ nv_sfb + 1 - rr_image_end
     RR_MODULE_END NV_BSS

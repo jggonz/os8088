@@ -105,12 +105,16 @@ def lane_frame(h, ref, g):
     return bad, n, len(got)
 
 
-def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False):
+def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, vfull=False,
+            credits=0):
     """Three lanes; -> None or (tick, what differed). `jfuel`: the run's
-    jump tank at the start (F1: a lane's worth strands or not at the
-    arrival, the next lane refused). `track` (RR_SIMVER 56, 20.16.1): A
-    TRACKER on the hull at the start - the odds byte's bit 7 and the RUN
-    block's RRTX_TRACK - both gone at the first arrival"""
+    jump tank at the start (F1, 27.3: a lane dearer than it refused NO JUMP
+    FUEL; one taken strands or not at the arrival - 27.7). `vfull`: every
+    node's BEEN-AT word full (RRRN_VMAP, both sides: (P) clear), `credits`
+    the bank (both sides: (A)). The tank is the CROWNS level 4's (27.5:
+    three lanes' fuel). `track` (RR_SIMVER 56, 20.16.1): A TRACKER on the
+    hull at the start - the odds byte's bit 7 and the RUN block's
+    RRTX_TRACK - both gone at the first arrival"""
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
@@ -119,12 +123,18 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False):
     h.set_state(b)
     h.call(K["RRV_INIT"])
     h.call(K["RRV_M_TICK"], 0)
-    r = G.Run(gseed, seed=1, jfuel=jfuel)
+    r = G.Run(gseed, seed=1, jfuel=jfuel, level=4)
     if track:
         N.NavView(r.st.nav).odds |= N.ODDS_TRACK
     M.put_sim(h, r.st)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
+    vo, co = SH.run3_at("run_vmap"), SH.run3_at("run_credits")
+    if vfull:                           # (27.7 (P)) every POI of every node BEEN AT
+        for blk, at in ((b, K["RRST_RUN"]), (r.blk, 0)):
+            blk[at + vo:at + vo + 64] = b"\xff" * 64
+    for blk, at in ((b, K["RRST_RUN"]), (r.blk, 0)):    # (27.7 (A)) the bank
+        struct.pack_into("<I", blk, at + co, credits)
     if track:
         b[K["RRST_RUN"] + K["RRRN_TALKX"]] |= K["RRTX_TRACK"]
     h.set_state(b)
@@ -440,15 +450,21 @@ def main():
           "three choices in a lane ignored, six to here or a non-neighbour refused (%r)"
           % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "back", "ignored",
                                                       "refused")})
-    # FUEL (F1, 18.20.1): a run with ONE lane's jump fuel - the lane spent
-    # at its entry, the STRANDED test at the arrival (fu_sys: the stations'
-    # stock, NAV's), the next lane refused NO JUMP FUEL - over galaxies until
-    # both a stranding and a stocked arrival are met
+    # FUEL (F1, 27.3, 27.7): a run with its first lane's jump fuel (its
+    # lane_cost), every POI BEEN AT, the bank empty or full by turns - the
+    # lane spent at its entry, the STRANDED test at the arrival (nv_sfacts:
+    # the least lane out, the stations' stock and price, NAV's), the next
+    # lane refused NO JUMP FUEL - over galaxies until both a stranding and a
+    # stocked arrival are met
     fst, seen = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}, set()
-    strand_gs = None
+    strand_gs = stock_gs = None
+    jfs = {}
     for gs in range(1, 60):
         before = fst.get("strand", 0)
-        r, _, _ = session(img, "cga", fst, gap=40, gseed=gs, jfuel=N.LANE_FUEL)
+        g1 = G.galaxy(gs)
+        jf1 = G.cost_ab(g1, g1["home"], g1["nodes"][g1["home"]]["nb"][0])
+        r, _, _ = session(img, "cga", fst, gap=40, gseed=gs, jfuel=jf1, vfull=True,
+                          credits=(gs & 1) * 5000)
         if r is not None:
             check(False, "fuel: galaxy %04X with one lane's jump fuel equals rrnav/rrgal"
                   % gs, "REGULUS-SPEC 18.20.1: parted at tick %s: %s" % r)
@@ -458,22 +474,25 @@ def main():
             strand_gs = gs if strand_gs is None else strand_gs
         else:
             seen.add("stocked")
+            stock_gs = gs if stock_gs is None else stock_gs
+        jfs[gs] = jf1
         if seen == {"strand", "stocked"} and gs >= 6:
             break
     check(seen == {"strand", "stocked"} and fst.get("nojfuel", 0) > 0,
-          "fuel: galaxies 1..%d with one lane's jump fuel equal rrnav/rrgal tick for tick - "
-          "the lane spent, %d STRANDED arrivals and some stocked, %d lanes refused NO JUMP "
+          "fuel: galaxies 1..%d with the first lane's jump fuel equal rrnav/rrgal tick for tick - "
+          "the lane spent, %d STRANDED arrivals and some not, %d lanes refused NO JUMP "
           "FUEL" % (gs, fst.get("strand", 0), fst.get("nojfuel", 0)),
           "a fuel session that never met both outcomes compared less than it says (%r)" % seen)
-    pat = bytes([0x38, 0xCC, 0x73])             # fu_stock's cmp ah, cl / jae .no
-    at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
-    if check(len(at) == 1 and strand_gs is not None, "fu_stock's odds test is in rrnav.bin once",
+    pat = bytes([0xD2, 0xE8, 0x38, 0xE0, 0x73])  # nv_strand's (A): shr al, cl / cmp al, ah / jae .x
+    at = [i for i in range(len(img) - 5) if img[i:i + 5] == pat]
+    if check(len(at) == 1 and stock_gs is not None, "nv_strand's (A) test is in rrnav.bin once",
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
-        red[at[0] + 2:at[0] + 4] = b"\x90\x90"     # every station stocks
-        r, _, _ = session(bytes(red), "cga", dict(fst), gap=40, gseed=strand_gs, jfuel=N.LANE_FUEL)
-        check(r is not None, "RED ARM: stations that all stock jump fuel part the stranding "
-              "galaxy %04X from rrnav" % strand_gs, "if not, the stranded test compares nothing")
+        red[at[0] + 4:at[0] + 6] = b"\x90\x90"     # fuel for sale never saves the run
+        r, _, _ = session(bytes(red), "cga", dict(fst), gap=40, gseed=stock_gs, jfuel=jfs[stock_gs],
+                          vfull=True, credits=(stock_gs & 1) * 5000)
+        check(r is not None, "RED ARM: (A) off parts the galaxy %04X that fuel for sale saved "
+              "from rrnav" % stock_gs, "if not, the stranded test compares nothing")
     # (RR_SIMVER 56, 20.16.1) A TRACKER clears on leaving the system: the
     # odds byte's bit 7 (the blocks compared byte for byte) and RRTX_TRACK
     tst = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}

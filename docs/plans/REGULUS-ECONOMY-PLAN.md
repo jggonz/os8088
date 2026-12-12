@@ -108,48 +108,53 @@ after the last wave, then `test-full` once.
 - [ ] 26.7's other levers tried on the host only where a band misses.
 - Rows to name: `t_regulus_sim`, `regulusflight`.
 
-## Wave B0 - the fuel model on the host
+## Wave B0 - the fuel model on the host (BUILT 2026-12-12, REGULUS-SPEC 27.13)
 
-- [ ] `rrgal.lane_cost` (`LCOST_L1` 28, `LCOST_L2` 41) and its
-      distribution re-measured (27.3: 29 / 49 / 22%).
-- [ ] The node flags `NF_JFUEL`, `NF_JCACHE` in the node record's byte 2
-      (bits 3 and 7); G-F3's draws; `fuel_repair` (27.6).
-- [ ] `rrgal.py fuelcheck`: the structural walk 100% over galaxies
-      1-5,000, its red arm (the repair off) failing; `economy_table`'s
-      `minimal` policy and its rate per class (27.8).
-- [ ] `rrgal.lane_label` and its check (every cell on the map, off nodes,
-      off other digits; at least `LABEL_MIN` placed).
-- [ ] The content pass: every `give`/`need`/`take`/`lose JFUEL n` (19
-      lines) re-read in UNITS, held to `JF_GRANT_MAX` by `rrtalk --check`.
+- [x] `rrgal.lane_cost` (`LCOST_L1` 28, `LCOST_L2` 41) and its
+      distribution re-measured (27.3: 29 / 49 / 22% - the same over 5,000).
+- [x] The node flags `NF_JFUEL`, `NF_JCACHE` in the node record's byte 2
+      (bits 3 and 7); G-F3's draws (the node roll's seventh); `fuel_repair` (27.6).
+- [x] `rrgal.py fuelcheck`: the structural walk 100% over galaxies
+      1-5,000, its red arm (the repair off) failing on all; `minimal`
+      (`economy_minimal`) and its rate per class (27.8) - 0% with no
+      income, 100% at +300 CR a system: the balance pass's to set.
+- [x] `rrgal.lane_label` and its check (`labelcheck`: every cell on the
+      map, off nodes, off other digits; 95.6% / 98.0% placed - `LABEL_MIN`
+      95, proposed 98).
+- [x] The content pass: every `give`/`need`/`take`/`lose JFUEL n` re-read
+      in UNITS (1 or 2: none moved), held to `JF_GRANT_MAX` 3 by `rrtalk`'s
+      reader.
 - Rows: host only (`t_regulus_gal`, `t_regulus_talk`, `t_regulus_ship`;
   `lane_label`'s check joins `regulus-gal-mapx`).
 
-## Wave B1 - units, the start, the stock, STRANDING (NAV, SCR, STN, SHL)
+## Wave B1 - units, the start, the stock, STRANDING (NAV, SCR, STN, SHL) (BUILT 2026-12-12, REGULUS-SPEC 27.13)
 
-- [ ] The tanks in UNITS (`jtank` 4-8, `jcrown` 1); `LANE_FUEL` retired;
+- [x] The tanks in UNITS (`jtank` 4-8, `jcrown` 1); `LANE_FUEL` retired;
       the pips `jfuel`/`jcap`; `RRFU_JLOW` under `jlow` (27.5).
-- [ ] A run starts with the jump tank EMPTY; the perk RESERVE CAN
+- [x] A run starts with the jump tank EMPTY; the perk RESERVE CAN
       (`OP_JFUEL`, `perk_jfuel` 1).
-- [ ] `nv_t_lane0` charges `lane_cost(llen)`; `NO JUMP FUEL` short of it.
-- [ ] Stations: a fuel node's first station 1-2 units, the others under
+- [x] `nv_t_lane0` charges `lane_cost(llen)`; `NO JUMP FUEL` short of it.
+- [x] Stations: a fuel node's first station 1-2 units, the others under
       `jstock2`, none elsewhere; home 2; 90 CR a unit; REFUEL's step a
       unit; the drop of a full station table prefers a record with
       nothing sold.
-- [ ] The generator's flags and REPAIR in NAV's `rrgalg.inc`; the forced
+- [x] The generator's flags and REPAIR in NAV's `rrgalg.inc`; the forced
       FUEL CACHE in `rrsite`; GEN's byte 15 from the flags.
-- [ ] STRANDED = (F) AND NOT P AND NOT A - the tank short of every lane
+- [x] STRANDED = (F) AND NOT P AND NOT A - the tank short of every lane
       out, no unvisited POI (`RRRN_VMAP`'s BEEN-AT word against the POI
       count), and not enough buyable here now (27.7); tested at the
-      arrival, after a DOCK or a TALK, and when `si_tick` sets the last
-      clear BEEN-AT bit; the arrival NOTE `BUY FUEL HERE: TANK LOW`. No
-      sale on credit. (A+), the sale value of the hold counted in (A),
+      arrival and by `nv_watch` (the credits, the tank or the BEEN-AT word
+      moved: a DOCK, a TALK, a POI reached the first time). No sale on
+      credit. NOT BUILT: the arrival NOTE `BUY FUEL HERE: TANK LOW` (23
+      cells, past `RF_TEXT_MAX` 19 - the owner's words to shorten); (A+)
       lands with C1's price engine if the owner keeps it.
-- [ ] The gate page's `IT TAKES c JUMP FUEL OF YOUR n.`; the map's top
-      line `JUMP FUEL n`; the WAY line's cheapest-fuel route.
-- [ ] REGULUS.SAV v16; `RR_SIMVER`, `RR_ABI`, `GENVER`, `GALVER` +1;
-      every `gen-`, `lane-`, `fuel-` recording re-made.
-- [ ] `make regulus`: NAV, SCR, STN, SHL growth in bytes against their
-      idle (estimates: NAV ~+485 of 622, SCR ~+120, STN ~+15, SHL ~+40).
+- [x] The gate page's `IT TAKES c JUMP FUEL OF YOUR n.`; the map's top
+      line `JUMP FUEL n`; the WAY line's cheapest-fuel route (SHORT OF FUEL
+      on its first lane: built here, not in B2).
+- [x] REGULUS.SAV v16; `RR_SIMVER` 61, `RR_ABI` 165, `GENVER` 10,
+      `GALVER` 4; every recording re-made.
+- [x] `make regulus`: NAV +971 image +11 bss (M2 33 -> 34 KB), SCR +335
+      +193 (M3 29 KB, idle 205), STN -22, SHL +129 (27.13's table).
 - Rows to name: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_gal`,
   `t_regulus_ship`, `t_regulus_talk`, `regulus-site-exact`,
   `regulus-gen-exact`, `regulus-hold-exact` (STN's REFUEL), `regulus-gal-exact`,
@@ -159,26 +164,37 @@ after the last wave, then `test-full` once.
   `regulus-slots`, `regulus-result-scene`, `regulus-enc-exact`,
   `t_regulus_budget`, `regulusmega`.
 
-## Wave B2 - the map's digits, the content
+## Wave B2 - the map's digits, the content (BUILT 2026-12-12, REGULUS-SPEC 27.13; skimming's guest NOT built)
 
-- [ ] The digits on the galaxy map: small font (CGA, mode 0Dh), 8x8
+- [x] The digits on the galaxy map: small font (CGA, mode 0Dh), 8x8
       (Hercules), opaque, the lane's ink, the warning ink past the tank,
-      drawn between the lanes and the names; a step redraws its two.
-      Looked at on all three adapters, the lone Hercules (1bpp) first.
-- [ ] The content's JFUEL amounts as B0 re-read them, shipped.
+      drawn between the lanes and the names (`nv_gdigs`; the guest's cells
+      equal `rrgal.lane_labels` in `t_regulus_galmap`). No step recolours a
+      lane today, so none redraws a digit. Looking at all three adapters
+      (the lone Hercules first) is the final pass's `regulus-gal-map`.
+      SCR +518 +257 bss: M3 29 -> 30 KB.
+- [x] The content's JFUEL amounts as B0 re-read them (1-2 units, none
+      moved), shipped; 41 lines' words LANE -> UNIT where a lane of jump fuel
+      was priced or counted.
+- [x] The way line's cheapest-fuel route (built in B1).
 - **Skimming a gas giant (27.12):**
-- [ ] `rrship.is_giant`, `skim_take` (`SKIM_U`, `SKIM_PASSES`, the place
+- [x] `rrship.is_giant`, `skim_take` (`SKIM_U`, `SKIM_PASSES`, the place
       record's nibble and `RRFS_WORKED`), `rrsim.work()`'s `WORK_SKIM`
       arm (the sub tank only - never `jfuel`), `rrnav.offer_text`'s
-      `R:SKIM <NAME>`; a recording `skim-wren-*.rrc`.
-- [ ] The guest: NAV's offer, SCR's pass (`nv_kwork`, `RRSL_SKIM`) and
-      the scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm,
-      the note `FUEL SKIMMED`; `RR_SIMVER` +1, `RR_ABI` +1.
-- [ ] The checks: `skim_take` equals the tick; a giant runs dry (red arm:
-      the WORKED write off); `jfuel` never moves (red arm).
+      `R:SKIM <NAME>` - the HOST MODEL, held by `rrship --selfcheck` (a giant
+      runs dry, red arm the WORKED write off; WORK_SKIM never moves jfuel).
+- [ ] A recording `skim-wren-*.rrc` (needs the guest).
+- [ ] The guest: NAV's offer, SCR's pass (`nv_ksalv` -> a skim beside
+      `nv_kwork`; the units in EVT_SALVAGE's byte, no `RRSL_SKIM`) and the
+      scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm, the
+      note `FUEL SKIMMED` (RF_TEXT is full at 32: a note of its own or a
+      retired code); `RR_SIMVER` +1, `RR_ABI` +1.
+- [ ] The checks on the guest: `skim_take` equals the tick; a giant runs
+      dry; `jfuel` never moves.
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
-  `regulus-enc-fifty`, `regulus-talk`; for the skim `t_regulus_nav` (the
-  replay), `regulus-salvage` (R's other targets unchanged), `regulus-fuel`.
+  `regulus-enc-fifty`, `regulus-talk`; for the skim (when its guest lands)
+  `t_regulus_nav` (the replay), `regulus-salvage` (R's other targets
+  unchanged), `regulus-fuel`.
 
 ## Wave C0 - trade on the host
 

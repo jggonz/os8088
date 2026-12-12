@@ -244,10 +244,11 @@ rg_node:
     push ax
     mov dl, [G_I]
     call g_rec
-    mov dx, [si + 2]            ; DL = tier | the second << 4, DH = the
-    mov al, dl                  ; primary | the first << 3 | the fuel roll
-    mov cl, 4                   ; << 6 (GALVER 3)
+    mov dx, [si + 2]            ; DL = tier | the fuel flags (bits 3, 7) |
+    mov al, dl                  ; the second << 4, DH = the primary | the
+    mov cl, 4                   ; first << 3 | the fuel roll << 6 (GALVER 4)
     shr al, cl
+    and al, 7
     mov [RG_S2], al             ; the context's secondaries
     mov al, dh
     shr al, 1
@@ -255,29 +256,14 @@ rg_node:
     shr al, 1
     and al, 7
     mov [RG_S1], al
-    and dl, 7                   ; the tier
-    mov al, dh                  ; THE FUEL ODDS: rg_fodds[(tier >> 1) +
-    and dh, 7                   ; rg_ffac[primary] + the roll - 1, 0..7]
-    rol al, 1
-    rol al, 1
-    and al, 3
-    dec ax
-    mov bl, dh
-    xor bh, bh
-    add al, [es:rg_ffac + bx]
-    mov bl, dl
-    shr bl, 1
-    add al, bl
-    jge .fz0
-    xor al, al
-.fz0:
-    cmp al, 7
-    jle .fz1
-    mov al, 7
-.fz1:
-    mov bl, al
-    mov al, [es:rg_fodds + bx]
+    xor al, al                  ; (GALVER 4, 27.5) the record's byte 15: a
+    test dl, RG_NFJFUEL         ; FUEL NODE's RG_JSTOCK2 (its first station
+    jz .fz                      ; always stocks, its others under it), 0
+    mov al, RG_JSTOCK2          ; elsewhere
+.fz:
     mov [RG_FODD], al
+    and dl, 7                   ; the tier
+    and dh, 7
     pop ax
     mov cl, RGX_GAL             ; THE REGULUS NODE (GENVER 9, 18.26.2): its
     mov ch, [G_I]               ; body round the lanes' gates
@@ -544,7 +530,202 @@ rg_galaxy:
     call g_att
     call g_chk
     jc .att
-    jmp g_fin
+    call g_fin
+;   (falls into g_frep)
+
+; g_frep - THE REPAIR (GALVER 4, REGULUS-SPEC 27.6; rrgal.fuel_repair): G-F1,
+; the home a FUEL NODE; then the FUEL-CHEAPEST path home -> REGULUS (keys
+; cost x 32 + lanes, relaxed to a fixed point; each node's predecessor the
+; lowest-indexed neighbour on a cheapest way) walked by a WREN's tank from
+; empty with only GUARANTEED units (g_give): short by k before a lane, k = 1
+; flags the node NF_JFUEL if it is not one, else NF_JFUEL and NF_JCACHE.
+; G_BEST's first 64 bytes the keys, G_Q the path. Clobbers all but DS ES BP
+g_frep:
+    mov dl, [G_HOME]
+    call g_rec
+    or byte [si + 2], RG_NFJFUEL
+    mov di, G_BEST              ; the keys: FFFFh, the home's 0
+    mov ax, 0FFFFh
+    mov cx, 32
+    call g_fill
+    mov bl, [G_HOME]
+    xor bh, bh
+    shl bx, 1
+    mov word [G_BEST + bx], 0
+.rl:
+    mov byte [G_M], 0           ; a pass: no key moved yet
+    mov byte [G_I], 0
+.ri:
+    mov al, [G_I]
+    cmp al, [G_N]
+    jae .rp
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    cmp word [G_BEST + bx], 0FFFFh
+    je .rn
+    mov byte [G_J], 0
+.rj:
+    call .nb                    ; AL = I, AH = its J-th neighbour
+    cmp ah, 0FFh
+    je .rjn
+    call g_cost                 ; AX = key(I) + cost x 32 + 1, BX -> key(J)
+    cmp ax, [G_BEST + bx]
+    jae .rjn
+    mov [G_BEST + bx], ax
+    mov byte [G_M], 1
+.rjn:
+    inc byte [G_J]
+    cmp byte [G_J], 4
+    jb .rj
+.rn:
+    inc byte [G_I]
+    jmp short .ri
+.rp:
+    cmp byte [G_M], 0
+    jne .rl
+    mov al, [G_REG]             ; THE PATH, back from REGULUS: G_Q[k], k
+    xor di, di                  ; nodes (DI)
+.pb:
+    mov [G_Q + di], al
+    inc di
+    cmp al, [G_HOME]
+    je .walk
+    mov [G_I], al               ; the lowest-indexed u among its neighbours
+    mov byte [G_K], 0FFh        ; with key(u) + cost x 32 + 1 = key(v)
+    mov byte [G_J], 0
+.pu:
+    push di
+    call .nb                    ; AL = v, AH = its J-th neighbour u
+    cmp ah, 0FFh
+    je .pn
+    xchg al, ah                 ; AL = u, AH = v
+    call g_cost                 ; AX = key(u) + c x 32 + 1, BX -> key(v)
+    cmp ax, [G_BEST + bx]
+    jne .pn
+    call .nb
+    cmp ah, [G_K]
+    jae .pn
+    mov [G_K], ah
+.pn:
+    pop di
+    inc byte [G_J]
+    cmp byte [G_J], 4
+    jb .pu
+    mov al, [G_K]
+    jmp short .pb
+.walk:                          ; THE WALK, home first: t in G_T0
+    mov byte [G_T0], 0
+.w:
+    dec di
+    jz .x
+    mov al, [G_Q + di]          ; u
+    mov ah, [G_Q + di - 1]      ; v
+    push di
+    push ax
+    call g_cost                 ; CL = c x 32 + 1: c
+    mov al, cl
+    mov cl, 5
+    shr al, cl
+    mov [G_T0 + 1], al
+    pop ax
+    push ax
+    call .give                  ; AL = min(tank, t + g_give(u)) - c, SF
+    jns .w1
+    pop ax                      ; short: k = 1 and no fuel node - the
+    push ax                     ; flag; else both
+    mov dl, al
+    call g_rec
+    cmp byte [G_T0 + 2], -1
+    jne .wb
+    test byte [si + 2], RG_NFJFUEL
+    jnz .wb
+    or byte [si + 2], RG_NFJFUEL
+    jmp short .wg
+.wb:
+    or byte [si + 2], RG_NFJFUEL | RG_NFJCACHE
+.wg:
+    pop ax
+    push ax
+    call .give
+.w1:
+    mov [G_T0], al
+    pop ax
+    pop di
+    jmp short .w
+.x:
+    ret
+; .give - AL = u: AL = min(RG_RPTANK, t + g_give(u)) - c (G_T0 + 1), its
+; sign in SF, kept in G_T0 + 2. Clobbers CX DX SI
+.give:
+    mov dl, al
+    call g_give
+    add al, [G_T0]
+    cmp al, RG_RPTANK
+    jbe .g1
+    mov al, RG_RPTANK
+.g1:
+    sub al, [G_T0 + 1]
+    mov [G_T0 + 2], al
+    or al, al
+    ret
+; .nb - G_I's G_J-th neighbour: AL = G_I, AH = it (0FFh none). Clobbers BX
+; CX DX SI
+.nb:
+    mov dl, [G_I]
+    call g_rec
+    mov bl, [G_J]
+    xor bh, bh
+    mov ah, [si + 4 + bx]
+    mov al, dl
+    ret
+
+; g_give - DL = a node: AL = its GUARANTEED jump fuel (rrgal.node_give): a
+; fuel node's first station RG_JLO (the home's RG_JHOME), a cache RG_JCACHE.
+; Clobbers CX SI
+g_give:
+    call g_rec
+    xor al, al
+    test byte [si + 2], RG_NFJFUEL
+    jz .c
+    mov al, RG_JLO
+    cmp dl, [G_HOME]
+    jne .c
+    mov al, RG_JHOME
+.c:
+    test byte [si + 2], RG_NFJCACHE
+    jz .x
+    add al, RG_JCACHE
+.x:
+    ret
+
+; g_cost - AL = a node, AH = a neighbour: CX = the lane's cost (rrgal.
+; lane_cost2: 1, 2 or 3 by its squared length) x 32 + 1, AX = the first's
+; key (G_BEST) + CX, BX = the neighbour's key's offset, SI = the first's.
+; Clobbers DX DI
+g_cost:
+    push ax
+    call g_d2                   ; DX:AX the squared length
+    mov cx, 3 * 32 + 1
+    or dx, dx
+    jnz .c
+    cmp ax, RG_LC2
+    jae .c
+    mov cl, 2 * 32 + 1
+    cmp ax, RG_LC1
+    jae .c
+    mov cl, 1 * 32 + 1
+.c:
+    pop ax
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    mov si, ax
+    and si, 0FFh
+    shl si, 1
+    mov ax, cx
+    add ax, [G_BEST + si]
+    ret
 
 ; g_att - one attempt (rrgal._galaxy_attempt): the cells, the nodes, Prim's
 ; tree, the extra lanes
@@ -1346,6 +1527,35 @@ g_fin:
     shl ah, 1
     or al, ah                   ; primary | the first << 3 | the roll << 6
     mov [si + 3], al
+    mov bl, [G_K]               ; (GALVER 4, 27.6 G-F3) THE SEVENTH DRAW:
+    xor bh, bh                  ; a FUEL NODE under rg_jodds[the fuel
+                                ; class] - (tier >> 1) + rg_ffac[primary]
+    mov al, [es:rg_ffac + bx]   ; + the roll - 1, 0..7 (rrgal.fuel_class)
+    mov ah, [si + 3]
+    rol ah, 1
+    rol ah, 1
+    and ah, 3
+    add al, ah
+    dec ax
+    mov ah, [si + 2]
+    and ah, 7
+    shr ah, 1
+    add al, ah
+    jge .fc0
+    xor al, al
+.fc0:
+    cmp al, 7
+    jle .fc1
+    mov al, 7
+.fc1:
+    mov bl, al
+    mov cl, [es:rg_jodds + bx]
+    push si
+    call rg_chance
+    pop si
+    jnc .fc2
+    or byte [si + 2], RG_NFJFUEL
+.fc2:
     mov al, [G_I]               ; the name
     cmp al, [G_REG]
     jne .g3

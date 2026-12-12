@@ -49,8 +49,10 @@ sr_find:
     ret
 
 ; sr_make - AL = a node, AH = a POI: ES:DI -> its record, made if it had
-; none (RRFS_LIVE, nothing sold) - the table full, the OLDEST dropped and
-; the rest moved up (rrship.stnrec_put). Keeps AX BX DX
+; none (RRFS_LIVE, nothing sold) - the table full, the OLDEST record with
+; NOTHING SOLD dropped (REGULUS-SPEC 27.5: a station that sold jump fuel
+; keeps its count while it can), else the oldest, the rest after it moved
+; up (rrship.stnrec_put). Keeps AX BX DX
 sr_make:
     call sr_find
     jnc .x
@@ -60,9 +62,21 @@ sr_make:
     push ds
     push es
     pop ds
-    mov si, RRST_RUN + RRRN_STNS + 2
-    mov di, RRST_RUN + RRRN_STNS
-    mov cx, 2 * RRSTR_N - 2
+    mov si, RRST_RUN + RRRN_STNS
+    mov cx, RRSTR_N
+.f:
+    test byte [si + 1], 0Fh
+    jz .d
+    inc si
+    inc si
+    loop .f
+    mov si, RRST_RUN + RRRN_STNS
+.d:
+    mov di, si
+    inc si
+    inc si
+    mov cx, RRST_RUN + RRRN_STNS + 2 * RRSTR_N
+    sub cx, si
     cld
     rep movsb
     pop ds

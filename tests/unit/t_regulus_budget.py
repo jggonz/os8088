@@ -319,14 +319,20 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "the launch claim 427 of 454 KB, 27 KB headroom - "
                      "RAISED for the owner's request, AWAITING the owner's "
                      "approval"),
-          "M3": (29, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
+          "M3": (30, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
                      "28,042 bytes; 28 -> 29 KB for the mission log's "
                      "Concept A and STANDING strip (REGULUS-SPEC 24.13.1-2, "
                      "no ABI change): +631 bytes, SCR 28,332 (340 idle) -> "
                      "28,963; the launch claim 427 of 454 KB - "
-                     "owner-approved, 2026-12-11"),
+                     "owner-approved, 2026-12-11; 29 -> 30 KB for JUMP FUEL "
+                     "IN UNITS (REGULUS-SPEC 27.4, 27.13; B1 +335 image +193 "
+                     "bss - the lanes' costs and the fuel-cheapest keys, the "
+                     "way line; B2 +518 +257 - the lanes' digits and their "
+                     "cells): SCR 28,963 -> 30,266, the launch claim 429 of "
+                     "454 KB - allowed by the coordinator's brief (M2 33 -> "
+                     "34 KB beside it), REPORTED for the owner's approval"),
           "M4": (58, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
@@ -377,7 +383,7 @@ HELD2 = {
     "rrdtab.inc": 152,      # the derivation's tables, SHL's (F1 took FLT's 190)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
-    "rrstnrec.inc": 212,    # sr_find, sr_make: NAV, SCR, STN
+    "rrstnrec.inc": 250,    # sr_find, sr_make: NAV, SCR, STN (+19 each: 27.5, the drop prefers a record with nothing sold)
     "rrhops.inc": 136,      # in_hops: NAV, STN
     "rrgeom.inc": 108,      # NAV, SCR, R3D (left twice, plan 3)
     "rrintel.inc": 108,     # in_sent: SCR, STN (left twice)
@@ -442,7 +448,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
             "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
             "approval")
-STN_BYTES = (58836, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58814, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -505,7 +511,12 @@ STN_BYTES = (58836, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "alone) and ms_put's call (a step on HERE's node RESOLVED at "
              "placement), st_tpl / st_tmpl (a POI's name out of HERE's "
              "record), st_tbrd's step-1 place; slot M4's 58 KB unchanged - "
-             "58,836")
+             "58,836. RR_ABI 165 (JUMP FUEL IN UNITS, REGULUS-SPEC 27.5): "
+             "-22 - st_srec's stock 1-2 units off a fuel node's byte 15 "
+             "(stn_jstock and stn_jamt gone, the first station's flag in "
+             "st_shome), st_hud's JLOW under STN_JLOW, RR_JTANK +1 a level, "
+             "sr_make's drop of a record with nothing sold (+19); slot M4's "
+             "58 KB unchanged - 58,814")
 
 
 def shl_map(src, rrgen):

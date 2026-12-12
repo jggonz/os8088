@@ -5,10 +5,11 @@ an XT's VGA, a real run from NEW RUN in galaxy 0005 (whose home has a
 neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
 
   0. NEW RUN 0005 (typed on the seed page, debug mode) starts DOCKED with
-     FULL tanks: the record's RRSH_JFUEL / RRSH_SFUEL the WREN's (30, 40)
-     and NAV's block the same, its capacities, NVF_FUEL, the home node;
+     the jump tank EMPTY (REGULUS-SPEC 27.5) and the subspace tank full: the
+     record's RRSH_JFUEL / RRSH_SFUEL 0 and the WREN's 40, NAV's block the
+     same, its capacities (4 units, 40), NVF_FUEL, the home node;
   1. LEAVE: the cockpit's fuel instruments are NAV's (RRSX_JFUEL, JCAP,
-     SFUEL, FUELF = rrnav.fuel_inst): 3 pips of 3, the bar full;
+     SFUEL, FUELF = rrnav.fuel_inst): 0 pips of 4 and JLOW, the bar full;
   2. A SUBSPACE JUMP by the system map's J (the dangers calmed): the tank
      at the arrival is the full one less rrship.sub_cost of the line;
   3. PAST THE TANK (F2, 17.8.2): the tank poked one short, the map's J to a
@@ -20,20 +21,23 @@ neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
   4. A STATION ON 1 UNIT: the map's J to a STATION - it runs dry on the
      way, the roll (forced: the GAS CLOUD) drops out and its talk fills the
      tank; the J again reaches the station, the tank full less the jump;
-  5. REFUEL: the jump tank poked to 10, the STATION (the mailbox) on that
-     station, REFUEL: the record's subspace tank full and its jump tank full
-     where the station stocks (rrship.station_jstock) - LEAVE puts the
-     record's tanks into NAV's block (EVT_REFIT's twelve bytes);
-  6. NO JUMP FUEL: the jump tank poked to 5 and a gate's choice in the link
+  5. REFUEL: the jump tank poked to 1, the STATION (the mailbox) on that
+     station, REFUEL: the record's subspace tank full and its jump tank 1 +
+     the station's stock (1-2 units, at most the tank) where it stocks
+     (rrship.station_jstock) - LEAVE puts the record's tanks into NAV's
+     block (EVT_REFIT's twelve bytes);
+  6. NO JUMP FUEL: the jump tank poked to 0 and a gate's choice in the link
      (RRSL_LANE): no lane, the note NO JUMP FUEL;
-  7. A LANE ON 20 to a neighbour with no jump fuel for sale: the lane
-     spent at its entry, the arrival NOT stranded (a lane still in the tank);
-  8. STRANDED BY THE STOCK (19.18.10, RR_SIMVER 37): HOME stocks jump fuel,
-     but every stocking station there is poked SOLD OUT in the run's
-     station records; the last lane home is spent at its entry, and at the
-     arrival NAV stamps the record (each station's byte 15 the lanes sold)
-     and sets NVF_STRAND - SHL ends the run: RESULT, STRANDED, the slot
-     written STRANDED (state 6).
+  7. A LANE with the least lane out of the far node to spare, to a
+     neighbour with no jump fuel for sale: the lane's cost (27.3) spent at
+     its entry, the arrival NOT stranded (27.7's (F) false);
+  8. STRANDED BY THE STOCK (19.18.10, 27.7): HOME stocks jump fuel, but
+     every stocking station there is poked SOLD OUT in the run's station
+     records and every POI of home BEEN AT (RRRN_VMAP's word: (P) clear);
+     the lane home on exactly its cost, spent at its entry, and at the
+     arrival NAV stamps the record (each station's byte 15 the units sold,
+     the head's byte 2 the facts) and sets NVF_STRAND - SHL ends the run:
+     RESULT, STRANDED, the slot written STRANDED (state 6).
 
 RFSHOTS=dir keeps the glass (the gauges falling, the refusals, the map's
 costs, the galaxy map's route fuel, the STRANDED page).
@@ -252,23 +256,24 @@ def one(tag, machine):
         sh = R.run_ship(rb)
         nv = NK.nav_now(m, p)
         jt, stk = R.jtank_of(R.WREN), R.stank_of(R.WREN)
-        check((sh["jfuel"], sh["sfuel"]) == (jt, stk) and (nv.jfuel, nv.sfuel, nv.jcap, nv.scap)
-              == (jt, stk, jt, stk) and nv.flags & N.NVF_FUEL and nv.hnode == home,
+        j0 = R.FUEL['jstart']           # (27.5) the jump tank EMPTY
+        check((sh["jfuel"], sh["sfuel"]) == (j0, stk) and (nv.jfuel, nv.sfuel, nv.jcap, nv.scap)
+              == (j0, stk, jt, stk) and nv.flags & N.NVF_FUEL and nv.hnode == home,
               "%s: NEW RUN %04X: the record's tanks %d/%d and NAV's %d/%d of %d/%d, flags %02X, "
-              "home %d (want WREN's %d/%d full, NVF_FUEL, %d)"
+              "home %d (want %d/%d of the WREN's %d/%d, NVF_FUEL, %d)"
               % (tag, GSEED, sh["jfuel"], sh["sfuel"], nv.jfuel, nv.sfuel, nv.jcap, nv.scap,
-                 nv.flags, nv.hnode, jt, stk, home))
-        shot(m, tag, "f0-docked-full")
+                 nv.flags, nv.hnode, j0, stk, jt, stk, home))
+        shot(m, tag, "f0-docked-empty")
         # 1. LEAVE: the instruments are NAV's
         RG.intro_past(m, p)             # (the tutorial and the talk first: H7)
         RD.leave(m, p, tag, "the docked start")
         p.wait_ticks(20)
         st, nv, d, raw = NK.whole(m, p)
         st.nav = bytearray(raw[K["RRST_NAV"]:K["RRST_NAV"] + NVO["SIZE"]])
-        check(fuelx(m, p) == N.fuel_inst(st, sy) == (3, 3, 255, 0),
-              "%s: launched: the fuel instruments %r (rrnav.fuel_inst %r; want 3 of 3 lanes, "
-              "the bar full, no LOW state)" % (tag, fuelx(m, p), N.fuel_inst(st, sy)))
-        shot(m, tag, "f1-launched-full")
+        check(fuelx(m, p) == N.fuel_inst(st, sy) == (j0, jt, 255, K["RRFU_JLOW"]),
+              "%s: launched: the fuel instruments %r (rrnav.fuel_inst %r; want %d of %d units, "
+              "the bar full, JLOW)" % (tag, fuelx(m, p), N.fuel_inst(st, sy), j0, jt))
+        shot(m, tag, "f1-launched")
         # 2. a subspace jump spends
         RG.calm(m, p, sy)
         here = nv.here
@@ -284,7 +289,7 @@ def one(tag, machine):
                     and NK.nav_now(mm, p).here == far, "the jump to %d" % far, guest=60.0)
             p.wait_ticks(10)
             nv = NK.nav_now(m, p)
-            check(nv.sfuel == stk - c and nv.jfuel == jt,
+            check(nv.sfuel == stk - c and nv.jfuel == j0,
                   "%s: the jump to %s (%d su): the subspace tank %d (want %d - sub_cost %d = %d)"
                   % (tag, pois[far]["name"], N.stop_point(sy, P, far)[1], nv.sfuel, stk, c,
                      stk - c))
@@ -387,7 +392,7 @@ def one(tag, machine):
               "spent from %d)" % (tag, pois[stn]["name"], nv.here, nv.sfuel, stn, nv.scap))
         shot(m, tag, "f4-station")
         # 5. REFUEL at that station
-        nv_poke(m, p, "JFUEL", 10)
+        nv_poke(m, p, "JFUEL", 1)
         p.wait_ticks(2)
         sc = p.block()["segs"]["SCENE"] << 4
         m.write(sc + K["RRSL"] + K["RRSL_STN"], bytes([stn + 1]))
@@ -412,15 +417,16 @@ def one(tag, machine):
         sh = R.run_ship(rb)
         q = pois[stn]
         first = next(i for i, x in enumerate(pois) if x["kind"] == N.K_STATION)
-        stocks = R.station_jstock(sy["seed"], stn, sy.get("tier", 0), q["model"], q["faction"],
-                                  stn == first)     # (the home's first: always)
-        if stocks:                                  # (its stock, 19.18.10)
-            jt = min(jt, 10 + R.LANE_FUEL * R.station_jamt(sy["seed"], stn, sy.get("tier", 0),
-                                                           q["model"], q["faction"], stn == first))
-        check(sh["sfuel"] == stk and sh["jfuel"] == (jt if stocks else 10),
+        kw = dict(home=stn == first, fodds=sy.get("fuel", 0), first=stn == first)
+        stocks = R.station_jstock(sy["seed"], stn, sy.get("tier", 0), q["model"], q["faction"], **kw)
+        jw = 1
+        if stocks:                                  # (its stock, 19.18.10, 27.5)
+            jw = min(jt, 1 + R.station_jamt(sy["seed"], stn, sy.get("tier", 0), q["model"],
+                                            q["faction"], **kw))
+        check(sh["sfuel"] == stk and sh["jfuel"] == jw,
               "%s: REFUEL at %s (%s): the record's tanks %d/%d (want %d/%d)"
               % (tag, q["name"], "stocks jump fuel" if stocks else "SUB ONLY", sh["jfuel"],
-                 sh["sfuel"], jt if stocks else 10, stk))
+                 sh["sfuel"], jw, stk))
         RD.leave(m, p, tag, "after REFUEL")
         p.wait_ticks(4)
         nv = NK.nav_now(m, p)
@@ -432,21 +438,23 @@ def one(tag, machine):
         nb = g["nodes"][home]["nb"]
         to = next((j for j in nb if not R.sys_stocks(G.system_bytes(G.generate(
             G.node_context(g, j))), False)), nb[0])
-        nv_poke(m, p, "JFUEL", 5)
+        nv_poke(m, p, "JFUEL", 0)
         p.wait_ticks(2)
         sc = p.block()["segs"]["SCENE"] << 4
         m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([to + 1]))
         p.wait_ticks(6)
         nv = NK.nav_now(m, p)
         nt = RG.note(m, p)
-        check(nv.mode == N.NM_AREA and nv.llen == 0 and nv.jfuel == 5 and b"NO JUMP FUEL" in nt,
-              "%s: a lane on a jump tank of 5: NAV mode %d, llen %d, the tank %d, the note %r "
-              "(want AREA, none, 5, NO JUMP FUEL)" % (tag, nv.mode, nv.llen, nv.jfuel, nt))
+        check(nv.mode == N.NM_AREA and nv.llen == 0 and nv.jfuel == 0 and b"NO JUMP FUEL" in nt,
+              "%s: a lane on an empty jump tank: NAV mode %d, llen %d, the tank %d, the note %r "
+              "(want AREA, none, 0, NO JUMP FUEL)" % (tag, nv.mode, nv.llen, nv.jfuel, nt))
         p.wait_ticks(3)
         shot(m, tag, "f6-no-jump-fuel")
-        # 7. A LANE WITH A LANE TO SPARE: the jump tank poked to 20, the lane
-        # to that neighbour (no jump fuel for sale there): not stranded
-        nv_poke(m, p, "JFUEL", 20)
+        # 7. A LANE WITH A LANE TO SPARE: the jump tank poked to the lane's
+        # cost and the far node's least lane, the lane to that neighbour (no
+        # jump fuel for sale there): not stranded
+        lc, cm = G.cost_ab(g, home, to), G.cmin(g, to)
+        nv_poke(m, p, "JFUEL", lc + cm)
         p.wait_ticks(2)
         m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([to + 1]))
         try:
@@ -454,9 +462,9 @@ def one(tag, machine):
         except M.MartyError:
             pass
         nv = NK.nav_now(m, p)
-        check(nv.mode == N.NM_LANE and nv.jfuel == 10,
-              "%s: a lane on 20: NAV mode %d, the jump tank %d (want LANE, 10: spent at the "
-              "entry)" % (tag, nv.mode, nv.jfuel))
+        check(nv.mode == N.NM_LANE and nv.jfuel == cm,
+              "%s: a lane on %d: NAV mode %d, the jump tank %d (want LANE, %d: its cost %d "
+              "spent at the entry)" % (tag, lc + cm, nv.mode, nv.jfuel, cm, lc))
         shot(m, tag, "f7-lane-out")
         M.until(m, lambda mm: NK.nav_now(mm, p).mode not in (N.NM_LANE,), "the arrival", guest=60.0)
         p.wait_ticks(30)
@@ -476,13 +484,15 @@ def one(tag, machine):
         for i, x in enumerate(hp):
             if x["kind"] == N.K_STATION:
                 a = R.station_jamt(struct.unpack_from("<H", hs, 10)[0], i, hs[13], x["model"],
-                                   x["faction"], i == hfirst)
+                                   x["faction"], i == hfirst, hs[15], i == hfirst)
                 if a:
                     tb = R.stnrec_put(tb, home, i, sold=a)
                     sold[i] = a
         RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_STNS"], tb)
+        RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_VMAP"] + 2 * home, b"\xff\xff")   # (27.7 (P))
         check(bool(sold) and R.sys_stocks(hs, True) and not R.sys_stocks(R.record_sold(hs, tb, home), True),
               "%s: home stocks jump fuel %r, and is sold out by the records" % (tag, sold))
+        nv_poke(m, p, "JFUEL", G.cost_ab(g, to, home))      # (the lane home's cost, exactly)
         M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode == N.NM_AREA,
                 "the drive to charge", guest=60.0)
         m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([home + 1]))
@@ -514,7 +524,7 @@ def one(tag, machine):
               % (tag, d["mode"], nv.flags, stt, st15, R.SS_STRANDED, sold))
         shot(m, tag, "f9-stranded-sold-out")
     if len(FAILS) == nf:
-        print("regulusfuel: %s: full tanks at NEW RUN, NAV's instruments, a jump spent, a jump "
+        print("regulusfuel: %s: an empty jump tank at NEW RUN, NAV's instruments, a jump spent, a jump "
               "past the tank started, dry on the way, REFUEL and its launch, NO JUMP FUEL, "
               "STRANDED" % tag,
               flush=True)

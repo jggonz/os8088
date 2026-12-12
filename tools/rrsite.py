@@ -134,8 +134,11 @@ def weights(tier, primary, fclass):
     return w
 
 
-def node_sites(gseed, node, tier, primary, sec1, froll):
-    """22.5: the node's GENERATED sites -> [dict(k, kind, seed, faction)]."""
+def node_sites(gseed, node, tier, primary, sec1, froll, jcache=False):
+    """22.5: the node's GENERATED sites -> [dict(k, kind, seed, faction)].
+    `jcache` (GALVER 4, REGULUS-SPEC 27.6: the node's NF_JCACHE): a FUEL
+    CACHE is its FIRST site - a drawn one moved to the front, else one made
+    with two more draws (its seed), the last site dropped past GEN_MAX."""
     G = _gal()
     st = G.Stream(G.mix(gseed, node) ^ SITE_SALT)
     r = st.range(16)
@@ -162,6 +165,17 @@ def node_sites(gseed, node, tier, primary, sec1, froll):
         taken.add(kind)
         fac = F_SCW if kind == K_STASH else (sec1 if sec1 and seed & 1 else primary)
         out.append(dict(k=len(out), kind=kind, seed=seed, faction=fac))
+    if jcache:
+        c = next((d for d in out if d['kind'] == K_FUEL), None)
+        if c is None:
+            seed = st.draw() << 8
+            seed |= st.draw()
+            c = dict(kind=K_FUEL, seed=seed, faction=sec1 if sec1 and seed & 1 else primary)
+        else:
+            out.remove(c)
+        out = ([c] + out)[:GEN_MAX]
+        for k, d in enumerate(out):
+            d['k'] = k
     return out
 
 
@@ -170,7 +184,8 @@ def node_of(run, node):
     G = _gal()
     o = G.run_at('run_nodes') + 8 * node
     b2, b3 = run[o + 2], run[o + 3]
-    return dict(tier=b2 & 15, sec2=b2 >> 4, primary=b3 & 7, sec1=(b3 >> 3) & 7, froll=b3 >> 6)
+    return dict(tier=b2 & 7, sec2=(b2 >> 4) & 7, primary=b3 & 7, sec1=(b3 >> 3) & 7, froll=b3 >> 6,
+                jcache=bool(b2 & 0x80))     # (GALVER 4: b2's bits 3 and 7 the fuel flags)
 
 
 def run_gseed(run):
@@ -179,7 +194,8 @@ def run_gseed(run):
 
 def gen_sites(run, node):
     nd = node_of(run, node)
-    return node_sites(run_gseed(run), node, nd['tier'], nd['primary'], nd['sec1'], nd['froll'])
+    return node_sites(run_gseed(run), node, nd['tier'], nd['primary'], nd['sec1'], nd['froll'],
+                      nd['jcache'])
 
 
 # ---------------------------------------------------------------- the table
@@ -631,7 +647,7 @@ def census(ngal=30, quiet=False):
         for i, nd in enumerate(g['nodes']):
             nodes += 1
             sec1 = nd['sec'][0] if nd['sec'] else 0
-            ss = node_sites(gs, i, nd['tier'], nd['faction'], sec1, nd['froll'])
+            ss = node_sites(gs, i, nd['tier'], nd['faction'], sec1, nd['froll'], nd['jcache'])
             per_sys[nd['tier']][len(ss)] += 1
             for s in ss:
                 by_tier[nd['tier']][s['kind']] += 1

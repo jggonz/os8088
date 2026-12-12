@@ -18,10 +18,10 @@ fa_stamp:
     xor ax, ax
     mov [es:fa_acc], ax         ; supply (stations, services), hazards
     mov [es:fa_acc + 2], al     ; jump fuel: 1 stocked, 2 still has some
-    xor dl, dl                  ; DL = 1: the home's first station (fu_stock)
-    cmp dh, [RRST_RUN + RRRN_GAL + 1]
+    mov dl, 1                   ; DL: bit 0 the first station, bit 1 the
+    cmp dh, [RRST_RUN + RRRN_GAL + 1]   ; home node (fu_stock)
     jne .h
-    inc dx
+    mov dl, 3
 .h:
     xor bx, bx
 .p:
@@ -51,8 +51,8 @@ fa_stamp:
     or byte [es:fa_acc + 2], 2
 .sv:
     mov al, 0F0h                ; its services: the home's first everything
-    or dl, dl
-    jnz .so
+    cmp dl, 3
+    je .so
     push dx                     ; rrship.station_rec's first four draws -
     mov ax, 40503               ; rrgal.mix(seed, poi), then each offered
     mul bx                      ; under its odds
@@ -81,7 +81,7 @@ fa_stamp:
     pop dx
 .so:
     or [es:fa_acc], al
-    xor dl, dl                  ; (the first station only: home's)
+    and dl, 2                   ; (the first station only: home's)
     jmp short .n
 .k:
     mov ah, 1                   ; A HAZARD: NEBULA 1, PULSAR 2 (POI 0's

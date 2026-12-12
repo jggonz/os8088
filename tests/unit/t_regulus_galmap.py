@@ -124,9 +124,10 @@ class Lst(object):
 
 
 STUBS = ("nv_fill", "nv_glanes", "nv_glabs", "nv_gnodes", "nv_scopy", "nv_gsover", "nv_gtext",
-         "nv_vdraw", "nv_msg")
+         "nv_vdraw", "nv_msg", "nv_tline")
 CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gringl", "nv_dst",
-         "nv_mcho", "nv_bn", "nv_mst", "nv_gal")
+         "nv_mcho", "nv_bn", "nv_mst", "nv_gal", "nv_gdn", "nv_gdc", "nv_gk")
+DIGS = [0]              # (27.4) the lanes' digits compared (mapcheck)
 
 
 class Map(T.Scr):
@@ -279,6 +280,16 @@ def mapcheck(scr, seeds, deep=True):
             if got != want or gs != sel:
                 bad.append("seed %04X at %d: sel %d/%d %r != %r" % (seed, at, gs, sel, got, want))
                 return bad, n
+            dn = scr.peek("nv_gdn")             # (27.4) THE LANES' DIGITS: nv_gdigs'
+            gc = struct.unpack("<%dH" % (2 * dn), bytes(scr.mu.mem_read(   # cells, in
+                (T.MOD << 4) + scr.cell["nv_gdc"], 4 * dn)))                # its order
+            ad = "herc" if scr.peek("nv_gk") else "cga"
+            wc = [c for c in G.lane_labels(g, ad).values() if c is not None]
+            if [tuple(gc[k:k + 2]) for k in range(0, len(gc), 2)] != wc:
+                bad.append("seed %04X at %d: the lanes' digits (%s) %r != rrgal.lane_labels %r"
+                           % (seed, at, ad, gc, wc))
+                return bad, n
+            DIGS[0] += dn
             if not deep:
                 continue
             for s in range(len(g["nodes"])):
@@ -768,8 +779,17 @@ def main():
     bad, n = mapcheck(scr, seeds)
     check(not bad, "%d galaxies: the map's top line, info lines, foot and start, and every "
           "key from every node, equal rrgal's gmap_top, node_info, gmap_foot, gmap_start "
-          "and gmap_step (%d cases)" % (len(seeds), n),
+          "and gmap_step (%d cases); the lanes' digits' cells (27.4, nv_gdigs) rrgal's "
+          "lane_labels, %d digits" % (len(seeds), n, DIGS[0]),
           "REGULUS-SPEC 18.19: " + "; ".join(bad))
+    keep = G.GL_BOX                 # RED ARM (27.4): a reference whose digits
+    G.GL_BOX = -99                  # ignore the nodes' boxes parts from the map
+    try:
+        rb, _ = mapcheck(scr, seeds[:4], deep=False)
+    finally:
+        G.GL_BOX = keep
+    check(rb and "digits" in rb[0], "RED ARM: a reference that places the lanes' digits on "
+          "the nodes' boxes parts from the map", "if not, the digits compare nothing (%r)" % rb[:1])
     # (21.11.2) THE LINES' GLASS: a step repaints what changed, and nothing
     # it leaves differs from a fresh draw; the head's colour, or its bar
     gs = Glass(img, text, lst)
@@ -820,10 +840,12 @@ def main():
           "node (gate_node), once a passage, and nothing out of a run or off a gate; the dock "
           "offer's page at a run's gate is gate_dock_text, out of a run 17.10's (%d cases)"
           % (len(seeds[:8]), rn), "REGULUS-SPEC 18.25: " + "; ".join(rb))
-    # FUEL (F1, 18.20.1): a run's tanks counting - the info lines' JUMP FUEL
-    # (the route's cost and what is held) and the gate's page's fuel
-    # sentence (refused, its cost, the LAST LANE), for tanks of 0, 15 and 40
-    for jf in (0, 15, 40):
+    # FUEL (F1, 27.4): a run's tanks counting - the info lines' JUMP FUEL
+    # (the fuel-cheapest way's first lane against what is held) and the
+    # gate's page's fuel sentence (refused, the lane's cost, the LAST LANE),
+    # for tanks of 0, 2 and 1 unit (the last the red arm's: some way's first
+    # lane dearer than it)
+    for jf in (0, 2, 1):
         FUEL[0] = jf
         fb, fn = mapcheck(scr, seeds[:4])
         rb2, rn2 = ring(scr, seeds[:3])
@@ -836,7 +858,7 @@ def main():
         fb, _ = mapcheck(scr, seeds[:1])
     finally:
         G.node_info = keep
-    check(fb and "SHORT" in fb[0], "RED ARM: with a tank of 40 a reference with no SHORT OF FUEL parts from the map",
+    check(fb and "SHORT" in fb[0], "RED ARM: with a tank of 1 a reference with no SHORT OF FUEL parts from the map",
           "if not, the fuel lines compare nothing (%r)" % fb[:1])
     FACTS[0] = False                # RED ARM (21.14): a reference of forecasts
     try:                            # only must part from the module

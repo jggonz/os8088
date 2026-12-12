@@ -803,13 +803,14 @@ st_srec:
     mov al, [es:RRST_SYS + 14]  ; (17.12.7) a gate's: the system's PRIMARY,
 .sf:                            ; whose dockmaster's face it shows
     mov [st_sfac], al
-    xor al, al                  ; HOME: the run's home node, its first station
-    cmp dh, dl
+    xor al, al                  ; (27.5) 1: the system's FIRST station, 3:
+    cmp dh, dl                  ; the run's home node's
     jne .h
+    inc ax
     mov ah, [es:RRST_RUN + RRRN_NODE]
     cmp ah, [es:RRST_RUN + RRRN_GAL + 1]
     jne .h
-    inc ax
+    mov al, 3
 .h:
     mov [st_shome], al
     mov al, [es:RRST_SYS + 3]   ; ITS NAME: the names after the POIs, the
@@ -892,21 +893,22 @@ st_srec:
     jb .s4
     or bl, RRSS_MARKET
 .s4:
-    call st_lcg                 ; JUMP FUEL: under the SYSTEM's odds (the
-    mov bh, 1                   ; record's byte 15, GENVER 6, 21.10), else
-    mov si, [st_tier]           ; the tier's
-    and si, 0FFh
-    mov ah, [es:RRST_SYS + 15]
-    or ah, ah
-    jnz .j0
-    mov ah, [stn_jstock + si]
-.j0:
+    call st_lcg                 ; JUMP FUEL (GENVER 10, 27.5): a FUEL NODE's
+    mov bh, 1                   ; (the record's byte 15 not 0) first station
+    mov ah, [es:RRST_SYS + 15]  ; always, its others under byte 15; none off
+    or ah, ah                   ; one, nor at no station (STN_NNOPOI's record)
+    jz .j1
+    cmp byte [st_spoi], STN_NNOPOI
+    je .j1
+    test byte [st_shome], 1
+    jnz .j2
     cmp al, ah
     jb .j2
+.j1:
     xor bh, bh
 .j2:
-    cmp byte [st_shome], 0      ; the home's first station: everything
-    je .j3
+    cmp byte [st_shome], 3      ; the home's first station: everything
+    jne .j3
     xor bl, bl
     mov bh, 1
 .j3:
@@ -915,23 +917,17 @@ st_srec:
     or bl, RRSS_JFUEL
 .j4:
     mov [st_rsvc], bl
-    xor al, al                  ; THE STOCK (19.18.10, rrship.station_jamt):
-    test bl, RRSS_JFUEL         ; the home's first station STN_JHOME lanes;
-    jnz .ja                     ; else the fifth state's bits 6-7 on the
-    mov al, STN_JHOME           ; tier's, a refinery STN_JREF more
-    cmp byte [st_shome], 0
-    jne .ja
+    xor al, al                  ; THE STOCK (19.18.10, 27.5, rrship.
+    test bl, RRSS_JFUEL         ; station_jamt), UNITS: the home's first
+    jnz .ja                     ; station STN_JHOME; else STN_JLO + the fifth
+    mov al, STN_JHOME           ; state's bit 6
+    cmp byte [st_shome], 3
+    je .ja
     mov al, [st_sd]
-    mov cl, 6
-    shr al, cl
-    add al, [stn_jamt + si]
-    cmp byte [st_smod], STN_NMREFINERY
-    jne .jm
-    add al, STN_JREF
-.jm:
-    cmp al, STN_JMAX
-    jbe .ja
-    mov al, STN_JMAX
+    and al, 40h
+    rol al, 1
+    rol al, 1
+    add al, STN_JLO             ; (a refinery no more: FUEL's jref 0)
 .ja:
     mov [st_jamt], al
     call st_fsfind              ; ...less what the run has bought here
@@ -1908,7 +1904,7 @@ st_hud:
     mov al, [si + RRSH_JFUEL]
     mov dl, [RRST_NAV + FNV_JCAP]
     call .m
-    cmp al, 2 * STN_LANEF
+    cmp al, STN_JLOW            ; (27.5) under the dearest lane
     jae .j
     or bl, RRFU_JLOW
 .j:

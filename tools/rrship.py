@@ -455,31 +455,35 @@ WREN, KITE, CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE = range(8)
 # IS IN THIS ONE TABLE - first passes, the owner's to tune (12.1): the
 # station's prices and stocking odds (STN_NUM below) are read from it.
 FUEL = dict(
-    lane=10,            # JUMP fuel a lane costs, charged at the lane's entry
+    # (REGULUS-SPEC 27, the owner's decisions of 2026-12-11) JUMP FUEL IN
+    # UNITS: a lane costs rrgal.lane_cost (1-3 units, by its length); the
+    # tanks hold units - every tank the dearest lane (3) and one more
     # the tanks by class, in CLASSES' order (`jtank`, `stank`): WREN, KITE,
     # CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE
-    jtank=(30, 30, 40, 40, 60, 80, 50, 50),
+    jtank=(4, 4, 5, 5, 7, 8, 6, 6),
     stank=(40, 30, 40, 40, 60, 80, 60, 50),
-    jcrown=10,          # the CROWNS upgrade (12.4): +10 jump fuel (a lane) a level...
+    jcrown=1,           # the CROWNS upgrade (12.4): +1 jump fuel a level...
     jlevels=4,          # ...four levels (the meta-store phase; level 0 today)
     scrown=0,           # subspace capacity a CROWNS level (a candidate, 12.4: 0 now)
+    jstart=0,           # (27.5) a run starts with the jump tank EMPTY...
+    perk_jfuel=1,       # ...or this much with the perk RESERVE CAN (OP_JFUEL)
+    jlow=3,             # (27.5) RRFU_JLOW, the pips' '!': the tank under this
     # a SUBSPACE jump costs (run_su >> sub_sh) + sub_add units (run: the
     # line's length to its stop point, 17.8): ~16 across a system, 1-3 a hop
     sub_sh=11, sub_add=1,
-    price_j=5, price_s=2,   # CR a unit at a station (jump only where stocked)
-    # a station stocks JUMP fuel if its draw is under this, by danger tier
-    # (88%, 69%, 50%, 31%); the home's first station and a REFINERY always,
-    # a pirate's never (STN_NUM's `pirate`). Every station sells subspace
-    jstock=(224, 224, 176, 176, 128, 128, 80, 80),
-    # ...and HOW MUCH (the owner, 2026-12-07: "stations will need to sell out
-    # of jump fuel, and spawn with limited stock amounts (per station, not
-    # per system)"): a stocking station holds jamt[tier] + 0..3 LANES (the
-    # stocking draw's state, bits 6-7: no new draw), a REFINERY jref more,
-    # the home's first station jhome; at most jmax (a nibble). What is SOLD
-    # is the run's (run_stns, 19.18.10)
-    jamt=(5, 5, 4, 4, 3, 3, 2, 2),
-    jref=6, jhome=15, jmax=15,
-    sstep=5,            # REFUEL's page: subspace fuel a Left / Right (jump: a lane)
+    # CR a unit at a station (jump only where stocked). price_j is a
+    # PLACEHOLDER (27.1.9): the balance pass sets it against the whole economy
+    price_j=90, price_s=2,
+    # (27.5, 27.6) WHO SELLS: a FUEL NODE's first station always (rrgal's
+    # NF_JFUEL; the system record's byte 15 rrgal.JSTOCK2, 0 elsewhere), its
+    # other stations under that byte; nothing elsewhere. HOW MUCH: jamt_lo
+    # + the fifth draw's state bit 6 (1 or 2, at most jamt_hi), the home's
+    # first station jhome, a refinery jref more; at most jmax (a nibble).
+    # NEVER RESTOCKED: what is SOLD is the run's (run_stns, 19.18.10)
+    jamt_lo=1, jamt_hi=2,
+    jref=0, jhome=2, jmax=15,
+    jcache=2,           # (27.6) a guaranteed FUEL CACHE's take (its talk's give JFUEL)
+    sstep=5,            # REFUEL's page: subspace fuel a Left / Right (jump: a unit)
     # OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC 17.8.2; the weapons plan 12.2's
     # numbers, the owner's design of 2026-12-07): the ROLL when the tank runs
     # dry mid-jump, one draw of 256 - DRIFT under drift[min(n, 3)] (n the
@@ -500,7 +504,6 @@ FUEL = dict(
     pirate_row=(0, 3, 2, 2),    # the pirate at the beacon: an encounter row
     #                     (weight, faction SCALLYWAGS, slot 2 - the raider, profile 2)
 )
-LANE_FUEL = FUEL['lane']    # (the names the code has used since A0)
 JTANK = FUEL['jtank']
 STANK = FUEL['stank']
 for _k, _c in enumerate(CLASSES):    # (the class's own fields too: REFUEL's, 19.18)
@@ -525,12 +528,10 @@ def sub_cost(run):
     return min(255, (run >> FUEL['sub_sh']) + FUEL['sub_add'])
 
 
-def jcap_lanes(k, level=0):
-    """Class k's jump tank in LANES (the cockpit's pips) at an upgrade level."""
-    return jtank_of(k, level) // LANE_FUEL
-
-
-JPIPS_MAX = max(jcap_lanes(k, JTANK_LEVELS) for k in range(len(JTANK)))   # 12: ATLAS's
+JPIPS_MAX = max(jtank_of(k, JTANK_LEVELS) for k in range(len(JTANK)))   # 12: ATLAS's
+assert FUEL['jref'] == 0, 'the guest\'s fu_stock and st_srec add no refinery bonus (27.5)'
+assert FUEL['jcrown'] == 1, 'rrabi.inc\'s RR_JTANK adds the level itself (27.5: 1 a level)'
+assert JPIPS_MAX <= 12 and FUEL['jamt_lo'] + 1 <= FUEL['jamt_hi'] <= FUEL['jmax']
 INTENT = [                      # the ship-select line (placeholder words, the SHIPS topic)
     'THE ONLY SHIP WORSE THAN THE OTHERS. WIN IN THIS AND YOU CAN WIN IN ANYTHING.',
     'DODGE AND RUN MORE THAN FIGHT. THE FASTEST HULL AND DRIVE THERE ARE.',
@@ -764,7 +765,8 @@ OP_CREDITS = 4          # + `arg` credits at the run's start
 OP_UTIL = 5             # the utility `arg` fitted at the start, in the
                         # first utility slot the class leaves free that
                         # takes it (util_ok) - none free: nothing
-OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL')
+OP_JFUEL = 6            # (REGULUS-SPEC 27.5) + `arg` jump fuel in the tank at the start
+OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL', 'JFUEL')
 PERK_SLOTS_MAX = 3      # the owner: one to start, a second and third bought
 UPF_PURSE = 0x01        # META's upgrade flags: STARTER PURSE bought
 NRP_NONE = 0            # a run's perk pick: 0 none, else the perk's index + 1
@@ -790,15 +792,18 @@ CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k
         desc=('STARTS WITH A PANNIER FITTED: TWO', 'MORE CELLS IF THE HULL HAS ROOM.')),
     _ce(CK_PERK, 'NEST EGG', 200, OP_CREDITS, 300, icon='coins',
         desc=('THE RUN STARTS WITH 300 MORE', 'CREDITS IN THE BANK.')),
+    # (REGULUS-SPEC 27.5) a run starts with the jump tank EMPTY: this one not
+    _ce(CK_PERK, 'RESERVE CAN', 150, OP_JFUEL, FUEL['perk_jfuel'], icon='tank',
+        desc=('THE RUN STARTS WITH 1 JUMP FUEL', 'IN THE TANK: A SHORT LANE.')),
     # UPGRADES (placeholders): permanent, the slot's
     _ce(CK_UPG, 'JUMP TANK I', 150, OP_JTANK, 1, icon='tank',
-        desc=('+10 JUMP FUEL IN EVERY SHIP: A LANE', 'MORE BEFORE A STATION.')),
+        desc=('+1 JUMP FUEL IN EVERY SHIP\'S TANK:', 'A LANE MORE BEFORE A STATION.')),
     _ce(CK_UPG, 'JUMP TANK II', 250, OP_JTANK, 2, pre='JUMP TANK I', icon='tank',
-        desc=('+10 MORE JUMP FUEL (LEVEL 2 OF 4).', '')),
+        desc=('+1 MORE JUMP FUEL (LEVEL 2 OF 4).', '')),
     _ce(CK_UPG, 'JUMP TANK III', 400, OP_JTANK, 3, pre='JUMP TANK II', icon='tank',
-        desc=('+10 MORE JUMP FUEL (LEVEL 3 OF 4).', '')),
+        desc=('+1 MORE JUMP FUEL (LEVEL 3 OF 4).', '')),
     _ce(CK_UPG, 'JUMP TANK IV', 600, OP_JTANK, 4, pre='JUMP TANK III', icon='tank',
-        desc=('+10 MORE JUMP FUEL (LEVEL 4 OF 4).', '')),
+        desc=('+1 MORE JUMP FUEL (LEVEL 4 OF 4).', '')),
     _ce(CK_UPG, 'PERK SLOT 2', 300, OP_PSLOT, 2, icon='pslot',
         desc=('A SECOND PERK FITTED TO EVERY RUN.', '')),
     _ce(CK_UPG, 'PERK SLOT 3', 700, OP_PSLOT, 3, pre='PERK SLOT 2', icon='pslot',
@@ -813,7 +818,7 @@ for _e in CATALOGUE:
 PERK_IDS = [i for i, e in enumerate(CATALOGUE) if e['kind'] == CK_PERK]
 PERK_N = len(PERK_IDS)
 assert PERK_N <= 32, 'META perks_owned is a dword'
-assert all(e['op'] in (OP_UTIL, OP_CREDITS) for e in CATALOGUE if e['kind'] == CK_PERK)
+assert all(e['op'] in (OP_UTIL, OP_CREDITS, OP_JFUEL) for e in CATALOGUE if e['kind'] == CK_PERK)
 
 
 def cat_page(kind):
@@ -969,12 +974,15 @@ def run_start_terms(cls, bg, meta, picks):
     if meta_upf(meta) & UPF_PURSE:
         cr += CATALOGUE[_CAT_AT['STARTER PURSE']]['arg']
     utils, hull, flares = [0, 0], 0, 0
+    jf = FUEL['jstart']                 # (27.5) the jump tank EMPTY at the start
     for p in list(picks)[:3] + [pilot_kit(bg)[0]]:     # (25.2: the KIT a fourth)
         if not p:
             continue
         e = CATALOGUE[PERK_IDS[p - 1]]
         if e['op'] == OP_CREDITS:
             cr += e['arg']
+        elif e['op'] == OP_JFUEL:       # (27.5) RESERVE CAN
+            jf += e['arg']
         elif e['op'] == OP_UTIL:
             for k in range(2):
                 if c['util'][k] == 0 and utils[k] == 0 and util_ok(cls, k, e['arg']):
@@ -985,7 +993,8 @@ def run_start_terms(cls, bg, meta, picks):
                     break
     kit, jt = pilot_kit(bg)
     pk = (list(picks) + [0, 0, 0])[:3] + [meta_jtank(meta) + jt]
-    return dict(credits=cr, utils=utils, hull=hull, flares=flares, perks=bytes(pk))
+    jf = min(jf, jtank_of(cls, pk[3]))
+    return dict(credits=cr, utils=utils, hull=hull, flares=flares, perks=bytes(pk), jfuel=jf)
 
 # ---------------------------------------------------------------------------
 # THE ENEMY TABLE AND THE TIER RULE (REGULUS-SPEC 19.9)
@@ -1875,7 +1884,7 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 15                     # 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 16                     # 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
@@ -2105,7 +2114,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     struct.pack_into('<H', b, run3_at('run_flags'), (fl & ~G.RUNF_FRESH) | (RUNF_DEBUG if debug else 0))
     t = run_start_terms(cls, bg, meta if meta is not None else meta_new(), picks)
     sh = ship_fresh(cls)
-    sh['jfuel'] = jtank_of(cls, t['perks'][3])     # (15.10) the CROWNS tank, full
+    sh['jfuel'] = t['jfuel']            # (27.5) the jump tank EMPTY (RESERVE CAN: 1)
     sh['util'] = t['utils']                         # (15.10) the perks' utilities,
     sh['hull'] = min(0xFFFF, sh['hull'] + t['hull'])    # their hull and flares
     sh['flares'] = min(255, sh['flares'] + t['flares'])
@@ -2965,6 +2974,61 @@ def work_take(run, kind, sysseed, poi):
     return bytes(b), SV_TAKEN, n, work_pod(kind, key)
 
 
+# SKIMMING A GAS GIANT (REGULUS-SPEC 27.12; the owner's LAND decision of
+# 2026-12-11, (b)): R at a GIANT (a planet of the giant class, radius 80 or
+# more - rrgal's IA_SCAN rows, no GENVER) takes SUB fuel - never jump fuel -
+# into the subspace tank: SKIM_U + the place key's bits 8-9 units a PASS,
+# SKIM_PASSES + its bits 10-11 passes a run. The passes skimmed are the
+# place's run record's low nibble (a giant sells no jump fuel) and the last
+# sets RRFS_WORKED - the offer's worked test then hides a dry giant. A tank
+# with no room: SUB TANK FULL, no pass spent. HOST MODEL (B2): the guest's
+# offer, SCR's pass and FLT's tick arm are not built yet (27.13).
+N_K_PLANET = 2          # rrnav K_PLANET
+SKIM_U, SKIM_PASSES = 6, 2
+GIANT_R = 80            # rrgal.PLANET_CLASSES' giant row's least radius
+SK_TAKEN, SK_FULL, SK_DRY = 0, 1, 2     # a pass's answer
+
+
+def is_giant(p):
+    """Is POI p (rrnav's dict) a GAS GIANT (27.12)?"""
+    return p['kind'] == N_K_PLANET and p['r'] >= GIANT_R
+
+
+def skim_units(key):
+    """A pass's units: SKIM_U + the place key's bits 8-9 (6-9)."""
+    return SKIM_U + ((key >> 8) & 3)
+
+
+def skim_limit(key):
+    """A giant's passes a run: SKIM_PASSES + the key's bits 10-11 (2-5)."""
+    return SKIM_PASSES + ((key >> 10) & 3)
+
+
+def skim_take(run, sysseed, poi, sfuel, scap):
+    """THE PASS (27.12; SCR's, outside the tick): -> (the new saved part,
+    SK_TAKEN | SK_FULL | SK_DRY, the units into the sub tank). DRY: the
+    record WORKED (nothing); FULL: the tank has no room (no pass spent);
+    TAKEN: min(units, room) units, the record's passes + 1 (made if it had
+    none), RRFS_WORKED at the limit. The sub tank itself is the tick's
+    (rrsim.work's WORK_SKIM arm)."""
+    b = bytearray(run)
+    node = b[run3_at('run_node')]
+    at = run3_at('run_stns')
+    tbl = bytes(b[at:at + STNREC_BYTES])
+    fl, passes = stnrec_get(tbl, node, poi)
+    if fl & RRFS_WORKED:
+        return bytes(run), SK_DRY, 0
+    room = max(0, scap - sfuel)
+    if not room:
+        return bytes(run), SK_FULL, 0
+    key = work_key(sysseed, poi)
+    n = min(skim_units(key), room)
+    passes += 1
+    fl |= RRFS_WORKED if passes >= skim_limit(key) else 0
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl, sold=passes)
+    return bytes(b), SK_TAKEN, n
+
+
 def work_flight(cls_name, seed, ticks=600, out=None):
     """THE WORK RECORDING (RR_SIMVER 40, tests/regulus/work-CLASS-sN.rrc): a
     run's ship slows to a stop beside a WRECK (the local object, as SCR
@@ -3555,7 +3619,6 @@ STN_NUM = dict(
     repair_cell=REPAIR_CELL_CR,     # CR a breached section (Q4), at the level
     flare=30,                       # CR a flare (proposed: REARM fills them)
     jfuel=FUEL['price_j'], sfuel=FUEL['price_s'],   # CR a unit (FUEL, the one table)
-    jstock=FUEL['jstock'],          # the stocking odds by tier (FUEL)
     # a service OFFERED if its draw is under this (/256): proposed, so that
     # most stations repair and trade, fewer rearm, fewer still outfit
     odds_repair=240, odds_rearm=208, odds_outfit=160, odds_market=224,
@@ -3686,7 +3749,7 @@ TANKER_LINK = 0xFF              # the link's RRSL_STN for it (rrabi RRSL_TANKER)
 
 
 def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0,
-                tanker=False):
+                tanker=False, first=False):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3706,7 +3769,9 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
         sd, d = _lcg(sd)
         svc |= 0 if d < N_[odds] else bit
     sd, d = _lcg(sd)
-    jump = d < (fodds or N_['jstock'][tier])    # (GENVER 6, 21.10) the SYSTEM's odds
+    # (GENVER 10, REGULUS-SPEC 27.5) a FUEL NODE's (the record's byte 15 not
+    # 0) first station always, its others under the byte; elsewhere never
+    jump = bool(fodds) and (first or home or d < fodds)
     if home:
         svc, jump = 0, True             # the home's first station: everything
     svc |= 0 if jump else SVC_JFUEL
@@ -3723,7 +3788,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
         svc &= ~SVC_MARKET              # (19.18.12) a yard always buys
     if svc & SVC_MARKET:
         stock = []
-    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds) if jump else 0
+    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds, first) if jump else 0
     if tanker:                          # (F2) THE TANKER: REFUEL (subspace) and
         svc, stock, jamt, name = TANKER_SVC, [], 0, 'TANKER'    # SELL alone
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
@@ -3771,35 +3836,37 @@ def _sys_station(sysb, spoi, node, home):
     # its own name, the system's PRIMARY (SY+14) as its faction - the
     # dockmaster's face is the holder's
     return station_rec(seed, p, tier, sysb[q + 8], sysb[14] if gate else sysb[q + 10],
-                       node == home and st_ and p == st_[0], name, sysb[15])
+                       bool(node == home and st_ and p == st_[0]), name, sysb[15],
+                       first=bool(st_ and p == st_[0]))
 
 
-def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
-    """The station's JUMP FUEL STOCK in LANES (19.18.10; the guest's fu_stock,
-    shared by NAV and SCR, and STN's st_srec), 0: it stocks none. Its
-    fifth draw decides (station_rec's: four skipped), under the SYSTEM'S
-    JUMP FUEL ODDS `fodds` - the record's byte 15, GENVER 6, REGULUS-SPEC
-    21.10 - or, 0 (an authored or standalone record), the tier's jstock;
-    since GENVER 6 a refinery and a pirate's station roll like any other.
-    The same LCG state's bits 6-7 the amount: jamt[tier] + 0..3, a
-    refinery jref more, at most jmax. The home's first station: jhome."""
+def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False):
+    """The station's JUMP FUEL STOCK in UNITS (19.18.10, REGULUS-SPEC 27.5;
+    the guest's fu_stock, shared by NAV and SCR, and STN's st_srec), 0: it
+    stocks none. The SYSTEM's byte 15 `fodds` (GENVER 10) is 0 off a FUEL
+    NODE - no station stocks; on one, the system's FIRST station (`first`)
+    always stocks and the others when the fifth draw (station_rec's: four
+    skipped) is under `fodds`. The amount: jamt_lo + the fifth LCG state's
+    bit 6 (1 or 2), a refinery jref more, at most jmax; the home's first
+    station (`home`) jhome."""
     import rrgal as G_
     if home:
         return FUEL['jhome']
+    if not fodds:
+        return 0
     sd = G_.mix(seed & 0xFFFF, poi)
     for _ in range(5):
         sd, d = _lcg(sd)
-    t = min(tier, TIER_MAX)
     ref = model == G_.M_REFINERY
-    if not d < (fodds or FUEL['jstock'][t]):
+    if not first and not d < fodds:
         return 0
-    return min(FUEL['jmax'], FUEL['jamt'][t] + ((sd >> 6) & 3) + (FUEL['jref'] if ref else 0))
+    return min(FUEL['jmax'], FUEL['jamt_lo'] + ((sd >> 6) & 1) + (FUEL['jref'] if ref else 0))
 
 
-def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0, first=False):
     """Does the station at POI `poi` stock JUMP fuel at all (station_jamt
     not 0)? (18.20.1; whether any is LEFT is the sold table's.)"""
-    return station_jamt(seed, poi, tier, model, faction, home, fodds) > 0
+    return station_jamt(seed, poi, tier, model, faction, home, fodds, first) > 0
 
 
 # THE STATIONS' RUN RECORDS (19.18.10): what the run remembers of each
@@ -3841,14 +3908,15 @@ def stnrec_get(tbl, node, poi):
 
 def stnrec_put(tbl, node, poi, flags=None, sold=None):
     """The table with the station's record made (if new: LIVE, nothing sold;
-    full, the oldest dropped) and `flags` (RRFS_GREET, RRFS_SPARE: LIVE is
+    full, the oldest with nothing sold dropped - else the oldest: 27.5) and `flags` (RRFS_GREET, RRFS_SPARE: LIVE is
     kept) and `sold` (lanes, at most 15) set where given -> bytes."""
     t = bytearray(tbl)
     k = _stnrec_at(t, node, poi)
     if k is None:
         k = next((k for k in range(STNREC_N) if not t[2 * k] & RRFS_LIVE), None)
-        if k is None:
-            t = t[2:] + bytes(2)
+        if k is None:               # (REGULUS-SPEC 27.5) full: the oldest with
+            d = next((j for j in range(STNREC_N) if not t[2 * j + 1] & 15), 0)  # nothing sold
+            t = t[:2 * d] + t[2 * d + 2:] + bytes(2)
             k = STNREC_N - 1
         t[2 * k], t[2 * k + 1] = RRFS_LIVE | node, poi << 4
     if flags is not None:
@@ -3920,9 +3988,71 @@ def sys_stocks(sysb, home=False):
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
     for p in st_:
         q = 16 + 16 * p
-        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0], sysb[15]) > sysb[q + 15]:
+        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0], sysb[15],
+                        p == st_[0]) > sysb[q + 15]:
             return True
     return False
+
+
+# STRANDING'S FACTS (REGULUS-SPEC 27.7): what the STRANDED test reads of
+# the run beside the NAV block's tank, folded into ONE BYTE - an arrival's
+# EVT_SYSREC carries it as the record's head byte 2 (`sfacts`; 1 as
+# generated; RRST_SYS itself keeps the 1, NAV's RRLN_SFACT the byte) - so
+# a replay reads what the guest did, as the stations' sold units in their
+# POIs' byte 15 (record_sold) let it: bits 0-1 CMIN, the least lane
+# cost out of the node (F); bit 2 SF_UNVIS, some POI of the system not BEEN
+# AT (P); bits 4-7 the most units ONE station still has AND the bank pays
+# for at its price (A), at most 15. NAV's nv_sfacts writes it at every test.
+SF_UNVIS = 4
+SF_BUYSH = 4
+
+
+def strand_facts(g, blk, sysb, node, here=None):
+    """The facts byte of node `node` (27.7): `g` the galaxy (rrgal.cmin),
+    `blk` the RUN block v3 (run_vmap, run_credits, run_stns, the standing in
+    run_msn), `sysb` the system record STAMPED with the units sold
+    (record_sold), `here` a POI to count as BEEN AT (the arrival's gate,
+    whose bit si_tick sets that tick). A station counts when it docks the
+    player (standing over rrmsn.REP_BAR) and has stock left; its unit price
+    is price(st, price_j) at the standing-moved level (sys_station)."""
+    import rrgal as G_
+    import rrmsn as M_
+    cm = G_.cmin(g, node)
+    npoi = sysb[3]
+    vm = struct.unpack_from('<H', blk, run3_at('run_vmap') + 2 * node)[0]
+    if here is not None:
+        vm |= 1 << here
+    full = (1 << npoi) - 1
+    f = cm | (SF_UNVIS if vm & full != full else 0)
+    cr, = struct.unpack_from('<I', blk, run3_at('run_credits'))
+    so = run3_at('run_msn') + M_.O_STAND
+    stands = blk[so:so + 6]
+    home = node == g['home']
+    seed = struct.unpack_from('<H', sysb, 10)[0]
+    tier = sysb[13]
+    st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == _N().K_STATION]
+    best = 0
+    for p in st_:
+        q = 16 + 16 * p
+        left = station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0],
+                            sysb[15], p == st_[0]) - (sysb[q + 15] & 15)
+        if left <= 0:
+            continue
+        fa = sysb[q + 10]
+        sv = 0
+        if 1 <= fa <= 6:
+            sv = stands[fa - 1] - 256 if stands[fa - 1] & 0x80 else stands[fa - 1]
+            if not M_.dock_ok(sv):
+                continue
+        lvl = M_.price_level(STN_NUM['level'][min(tier, TIER_MAX)], sv)
+        u = max(1, FUEL['price_j'] * lvl // 100)
+        best = max(best, min(left, cr // u, 15))
+    return f | best << SF_BUYSH
+
+
+def _N():
+    import rrnav as N
+    return N
 
 
 # THE FACTS OF A SYSTEM SEEN (REGULUS-SPEC 21.14, RR_ABI 110): what the
@@ -3963,7 +4093,8 @@ def node_facts(sysb, tbl, node, home=False):
             nst += 1
             nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
             name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
-            r = station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], home and first, name, sysb[15])
+            r = station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], home and first, name, sysb[15],
+                            first=first)
             first = False
             for bit, fb in FA_SVC:
                 if not r['svc'] & bit:
@@ -4236,7 +4367,7 @@ def refuel_lim(v, st):
     the SUBSPACE tank's room. The tanks are the class's jtank and stank."""
     sh, c = v['ship'], CLASSES[v['cls']]
     jm = 0 if st['svc'] & SVC_JFUEL else min(max(0, c['jtank'] - sh['jfuel']),
-                                             st.get('jrem', 0) * LANE_FUEL)
+                                             st.get('jrem', 0))
     return (jm, max(0, c['stank'] - sh['sfuel']), price(st, STN_NUM['jfuel']),
             price(st, STN_NUM['sfuel']) * (FUEL['tanker_x'] if st.get('tanker') else 1))
 
@@ -4261,7 +4392,7 @@ def refuel_key(v, st, cur, ja, sa, key):
         return (cur,) + refuel_fill(v, st)
     if key in ('l', 'r'):
         if cur == 0:
-            ja = min(jm, ja + LANE_FUEL) if key == 'r' else max(0, ja - LANE_FUEL)
+            ja = min(jm, ja + 1) if key == 'r' else max(0, ja - 1)
         else:
             sa = min(sm, sa + FUEL['sstep']) if key == 'r' else max(0, sa - FUEL['sstep'])
     return cur, ja, sa
@@ -4299,7 +4430,7 @@ def refuel_take(v, st, ja, sa):
     if not tot or tot > v['credits']:
         return v, 0
     sh = dict(v['ship'], jfuel=v['ship']['jfuel'] + ja, sfuel=v['ship']['sfuel'] + sa)
-    return dict(v, ship=sh, credits=v['credits'] - tot), -(-ja // LANE_FUEL)
+    return dict(v, ship=sh, credits=v['credits'] - tot), ja
 
 
 def refuel_page(v, st, form='lo', cur=0, ja=0, sa=0):
@@ -4314,7 +4445,7 @@ def refuel_page(v, st, form='lo', cur=0, ja=0, sa=0):
     elif not st.get('jrem', 0):
         jl = '  %dCR SOLD OUT' % uj
     else:
-        jl = '  %dCR STOCK %d' % (uj, st['jrem'] * LANE_FUEL)
+        jl = '  %dCR STOCK %d' % (uj, st['jrem'])
     rows = [(_lr('FUEL', 'CR', w), None),
             (_lr(' JUMP %d/%d' % (sh['jfuel'], c['jtank']), '+%d' % ja, w), 0),
             (_lr(jl, '', w), None),
@@ -5434,7 +5565,7 @@ def emit_stn(outdir):
          'STN_IMSN0 equ %d' % I_MSN0, 'STN_ICRATE equ %d' % I_CRATE,
          'STN_ITEMSZ equ %d' % ITEM_SIZE, 'STNC_SIZE equ %d' % STNC_SIZE, 'STNP_SIZE equ %d' % STNP_SIZE,
          'STN_CRMAX equ %d' % CR_MAX, 'STN_ARMMAX equ %d' % S.ARMOUR_MAX, 'STN_FMIN equ %d' % F_MIN,
-         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN, 'STN_LANEF equ %d' % LANE_FUEL, 'STN_JHOME equ %d' % FUEL['jhome'], 'STN_JREF equ %d' % FUEL['jref'],
+         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN, 'STN_LANEF equ %d' % 1, 'STN_JHOME equ %d' % FUEL['jhome'], 'STN_JLO equ %d' % FUEL['jamt_lo'], 'STN_JLOW equ %d' % FUEL['jlow'], 'STN_JREF equ %d' % FUEL['jref'],
          'STN_JMAX equ %d' % FUEL['jmax'], 'STN_SSTEP equ %d' % FUEL['sstep'], 
          'STN_RHULL equ %d' % REPAIR_HULL_CR, 'STN_RCELL equ %d' % REPAIR_CELL_CR,
          'STN_BRK0 equ %d' % BREACH_AT[0], 'STN_BRK1 equ %d' % BREACH_AT[1],
@@ -5522,8 +5653,6 @@ def emit_stn(outdir):
     # one copy, the core's reads and the detail panel's
     L.append('%macro STN_CTABLES 0')
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
-    L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
-    L.append('stn_jamt: db %s' % ', '.join(str(x) for x in FUEL['jamt']))   # (19.18.10)
     L.append('stn_goods: db %s' % ', '.join(str(x) for x in MKT_GOODS))
     L.append('%endmacro')
     W.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
@@ -5651,7 +5780,8 @@ def emit_fence(outdir):
     L += ['RRSHP_CATN equ %d' % CAT_N, 'RRSHP_PERKN equ %d' % PERK_N,
           'RRSHP_PILOTN equ %d' % PILOT_N, 'RRSHP_PSLMAX equ %d' % PERK_SLOTS_MAX,
           'RRSHP_JLEVELS equ %d' % JTANK_LEVELS, 'RRSHP_UPFPURSE equ %d' % UPF_PURSE,
-          'RRSHP_PURSE equ %d' % CATALOGUE[_CAT_AT['STARTER PURSE']]['arg']]
+          'RRSHP_PURSE equ %d' % CATALOGUE[_CAT_AT['STARTER PURSE']]['arg'],
+          'RRSHP_JSTART equ %d' % FUEL['jstart']]
     for k, n in enumerate(CK_NAMES):
         L.append('RRCK_%s equ %d' % (n, k))
         L.append('RRCK_%s0 equ %d' % (n, cat_page(k)[0]))
@@ -7676,7 +7806,7 @@ def selfcheck():
         vf = dict(v, credits=CR_MAX)
         w = refuel_take(vf, st, *refuel_fill(vf, st))[0]['ship']
         check(st['svc'] & SVC_REFUEL or (w['sfuel'] == c['stank'] and
-              (w['jfuel'] == min(c['jtank'], sh['jfuel'] + st['jrem'] * LANE_FUEL)
+              (w['jfuel'] == min(c['jtank'], sh['jfuel'] + st['jrem'])
                or st['svc'] & SVC_JFUEL)), 'REFUEL left a tank short')
         sold = rnd.randint(0, 15)
         stx = with_sold(st, sold)
@@ -7697,12 +7827,16 @@ def selfcheck():
     check(fsold_get(t, 0, 0) == 0 and fsold_get(t, *sp_(STNREC_N + 2)) == 3
           and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
           and len(t) == STNREC_BYTES, 'the stations\' run records')
-    for sd in range(0, 0x10000, 997):
-        for tr in range(8):
-            a = station_jamt(sd, 2, tr)
-            check(a == 0 or FUEL['jamt'][tr] <= a <= FUEL['jamt'][tr] + 3, 'a stock past its tier')
-            r_ = station_jamt(sd, 2, tr, model=G_.M_REFINERY)
-            check(r_ == 0 or r_ >= FUEL['jamt'][tr] + FUEL['jref'], 'a refinery\'s stock')
+    for sd in range(0, 0x10000, 997):     # (REGULUS-SPEC 27.5) 1..2 units on a fuel
+        for tr in range(8):                 # node, none off one, the home's jhome
+            for first in (False, True):
+                a = station_jamt(sd, 2, tr, fodds=96, first=first)
+                check((a == 0 and not first) or FUEL['jamt_lo'] <= a <= FUEL['jamt_hi'],
+                      'a stock past 1..2 units')
+                check(station_jamt(sd, 2, tr, first=first) == 0, 'a stock off a fuel node')
+                r_ = station_jamt(sd, 2, tr, model=G_.M_REFINERY, fodds=96, first=first)
+                check(r_ == 0 or r_ >= FUEL['jamt_lo'] + FUEL['jref'], 'a refinery\'s stock')
+            check(station_jamt(sd, 2, tr, home=True) == FUEL['jhome'], 'the home\'s stock')
     # 13c. A WEAPON'S ROUNDS ARE ITS OWN (19.18.11): REMOVE puts the ALT's
     # LURCHER into the hold as an instance with its rack and reserve; FIT
     # brings them back, the rack first; SELL then rebuy gives the market's
@@ -7787,6 +7921,47 @@ def selfcheck():
                         check(s_ < b_, '%s at %s (seed %d, tier %d, standing %d): sells %d, buys %d'
                               % (ITEMS[it]['name'], nm, seed, tier, sv, b_, s_))
     check(npr > 1000, 'too few prices compared to say anything about the 75%% rule (%d)' % npr)
+    # (REGULUS-SPEC 27.12, host model) SKIMMING: a giant yields its
+    # skim_limit passes a run and then nothing (RRFS_WORKED), a full tank
+    # spends no pass, and the tick's WORK_SKIM fills the SUB tank alone -
+    # red arms: the WORKED write off never runs dry; units into jfuel caught
+    global stnrec_put
+    _, run0, _ = new_run(WREN, 0, 0x2A17)
+    gal = G_.galaxy(0x2A17)
+    giant = next((i, s_y, k) for i in range(len(gal['nodes'])) for s_y in [G_.generate(G_.node_context(gal, i))]
+                 for k, p_ in enumerate(s_y['pois']) if is_giant(p_))
+    gi, gsy, gk = giant
+    rb = bytearray(run0)
+    rb[run3_at('run_node')] = gi
+    gkey = work_key(gsy['seed'], gk)
+    for red in (False, True):
+        keep = stnrec_put
+        if red:
+            stnrec_put = lambda t, n, p_, flags=None, sold=None: keep(t, n, p_, None, sold)  # noqa: E731
+        try:
+            r_, passes, units = bytes(rb), 0, 0
+            r2, how, n_ = skim_take(r_, gsy['seed'], gk, 40, 40)     # (a full tank first:
+            full_free = how == SK_FULL and r2 == r_                  # no pass spent)
+            for _ in range(12):
+                r2, how, n_ = skim_take(r_, gsy['seed'], gk, 0, 40)
+                if how == SK_DRY:
+                    break
+                r_, passes, units = r2, passes + 1, units + n_
+        finally:
+            stnrec_put = keep
+        dry = passes == skim_limit(gkey) and units == passes * skim_units(gkey)
+        check(dry != red and full_free, 'a giant (%s, key %04X): %d passes of %d units, %s - want %d '
+              'then dry, a full tank no pass%s' % (gsy['pois'][gk]['name'], gkey, passes, units,
+                                                     'dry' if dry else 'never dry', skim_limit(gkey),
+                                                     ' (the red arm: never dry)' if red else ''))
+    st_ = S.new_system('WREN', 1)
+    o_ = S.nvb()
+    st_.nav[o_['JFUEL']], st_.nav[o_['SFUEL']], st_.nav[o_['JCAP']], st_.nav[o_['SCAP']] = 1, 30, 4, 40
+    S.work(st_, S.SALV_LOCAL | S.WORK_SKIM | 8)
+    check((st_.nav[o_['SFUEL']], st_.nav[o_['JFUEL']]) == (38, 1), 'WORK_SKIM: the sub tank 30 + 8, the jump tank untouched')
+    S.work(st_, S.SALV_LOCAL | S.WORK_SKIM | 9)
+    check(st_.nav[o_['SFUEL']] == 40 and not any(t_.tkind == S.TK_POD for t_ in st_.thing),
+          'WORK_SKIM: the sub tank to its capacity, no pod')
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '
@@ -7944,9 +8119,9 @@ def main():
                       'WRECK' if kind == N_K_WRECK else 'BELT', r['item'], r['units']['none'],
                       r['units']['gleaner'], r['units']['magpie'], r['cr_stn'], r['cr_yard'],
                       100 * r['p_pod'], r['cr_pod']))
-        print('against: a lane %d CR (%d jump fuel at %d), a unit of subspace fuel %d CR, a hull '
+        print('against: a lane %d CR (2 jump fuel, the typical lane, at %d), a unit of subspace fuel %d CR, a hull '
               'point %d CR, a breached section %d CR' % (
-                  LANE_FUEL * FUEL['price_j'], LANE_FUEL, FUEL['price_j'], FUEL['price_s'],
+                  2 * FUEL['price_j'], FUEL['price_j'], FUEL['price_s'],
                   STN_NUM['repair_hull'], STN_NUM['repair_cell']))
     elif a.cmd == 'tradecheck':     # (REGULUS-SPEC 28.8, 28.11.13, 28.12.8; wave C0)
         sys.exit(0 if tradecheck_main(a.args + extra) else 1)

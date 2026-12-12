@@ -271,13 +271,15 @@ assert len(BYCODE) == len(OPS), "two ops share a code"
 import rrship as _RS    # noqa: E402
 R_CR, R_JFUEL, R_MCARGO, R_SFUEL = 0xFF, 0xFE, 0xFD, 0xFC
 R_RUN = R_SFUEL         # the lowest of the run's own quantities (24.11; 20.15)
-JF_LANE = 10            # a lane of jump fuel in tank units (rrstn STN_LANEF)
+JF_LANE = 1             # jump fuel's unit in the tank (REGULUS-SPEC 27.5: the tank is
+#                         in UNITS - a lane costs 1-3; 10 a lane until then)
+JF_GRANT_MAX = 3        # (27.8) `give JFUEL n`: n at most (--check)
 THINGS = _RS.ITF_PART | _RS.ITF_WEAPON | _RS.ITF_UTIL
 RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
        if it and (_RS.is_goods(i) or it["flags"] & THINGS)
        and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
-RES["JFUEL"] = (R_JFUEL, True)          # jump fuel in LANES (REGULUS-SPEC 22.10, RR_ABI
+RES["JFUEL"] = (R_JFUEL, True)          # jump fuel in UNITS (27.5; LANES until then - 22.10, RR_ABI
                                         # 114; has/take 24.11, RR_ABI 138)
 RES["MCARGO"] = (R_MCARGO, True)        # (24.11) the talk's mission's crate I_MSN<slot>
 RES["SFUEL"] = (R_SFUEL, True)          # (20.15) SUBSPACE fuel in units: `lose`'s alone
@@ -291,7 +293,7 @@ THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (2
 HURT_CAP, DRAIN_CAP = 30, 100           # `hurt N`, `drain N`: N% at most
 HURT_MAX = 100                          # the engine's clamp (rrsim.HURT_MAX)
 LOSE_THING = 1                          # `lose THING n`: n at most
-JF_FLOOR, SF_FLOOR = 1, 2               # `lose`: JFUEL leaves a lane, SFUEL 2 units
+JF_FLOOR, SF_FLOOR = 1, 2               # `lose`: JFUEL leaves a unit, SFUEL 2 units
 F_SPK = 0xFF                            # `rep SPK D`: the SPEAKER's faction
 SPK_MIN = -2                            # ...D at least
 NOLOSS = "NOTHING TO LOSE"
@@ -603,6 +605,10 @@ def parse_ops(s, where):
                 # may be $0 / $1 - the record's value, SCALED by the place's
                 # tier; a thing's never (its 8000h is the INSTALL mode)
                 top = THING_MAXN if vals[0] < R_RUN and is_thing(vals[0]) else RES_MAXN
+                if name == "give" and vals[0] == R_JFUEL:
+                    top = JF_GRANT_MAX          # (27.8) a grant of jump fuel, units
+                    if not a.isdigit():
+                        raise SystemExit("%s: a grant of JFUEL is 1..%d units, not %s" % (where, top, a))
                 if not a.isdigit() or not 1 <= int(a) <= top:
                     raise SystemExit("%s: an amount of %s is 1..%d" % (where, RESNAME[vals[0]], top))
             if k == "v":
@@ -1355,7 +1361,7 @@ def act(c, name, vals):
         n = amount(c, vals[1])
         if vals[0] == R_CR:
             c["credits"] = min(CR_MAX, c["credits"] + n)
-        elif vals[0] == R_JFUEL:                # (22.10) lanes, to the tank's capacity
+        elif vals[0] == R_JFUEL:                # (22.10, 27.5) units, to the tank's capacity
             c["jfuel"] = min(c.get("jcap", 255), c.get("jfuel", 0) + n * JF_LANE)
         elif vals[0] == R_MCARGO:               # (24.11) the mission's crates
             if c.get("msn") is not None:
@@ -1505,7 +1511,7 @@ def have(c, r):
     """(20.13) how much of resource r the run holds"""
     if r == R_CR:
         return c["credits"]
-    if r == R_JFUEL:                        # (24.11) in LANES, as give and take
+    if r == R_JFUEL:                        # (24.11, 27.5) in UNITS, as give and take
         return c.get("jfuel", 0) // JF_LANE
     if r == R_MCARGO:                       # (24.11) the talk's mission's crate
         m = c.get("msn")
@@ -2507,11 +2513,11 @@ def negatives_selfcheck(talks):
         lose(c, r, 1)
         assert c["said"] == NOLOSS and [x for x in c["hold"] if x[1]] == [
             (CR8, 1), (_RS.I_MSN0 + 2, 1)], (r, c)
-    c = ctx_new(jfuel=35, sfuel=9)
-    lose(c, R_JFUEL, 9)                             # 3 lanes: 2 go, one stays
-    assert c["jfuel"] == 15 and c["said"] == "JUMP FUEL -2", c
+    c = ctx_new(jfuel=3, sfuel=9)
+    lose(c, R_JFUEL, 9)                             # 3 units: 2 go, one stays
+    assert c["jfuel"] == 1 and c["said"] == "JUMP FUEL -2", c
     lose(c, R_JFUEL, 1)
-    assert c["jfuel"] == 15 and c["said"] == NOLOSS, c
+    assert c["jfuel"] == 1 and c["said"] == NOLOSS, c
     lose(c, R_SFUEL, 50)
     assert c["sfuel"] == SF_FLOOR and c["said"] == "SUB FUEL -7", c
     c = ctx_new(docked=False, hurt=[90, 0])         # in flight: the link, saturating
@@ -2529,10 +2535,10 @@ def negatives_selfcheck(talks):
     assert spk_faction(ctx_new(spk=2, sid=99)) == rrfac.PILOT_FAC[0]
     assert all(len(w) + 5 <= 20 for w in (SAID_HULL, SAID_JF, SAID_SF, SAID_REP)) and len(NOLOSS) <= 20
     assert max(len(it["name"]) for it in _RS.ITEMS if it) <= 10   # NAME -999: 15 cells
-    # RED ARM: the jump tank's floor gone strands the run (no lane left)
+    # RED ARM: the jump tank's floor gone strands the run (no unit left)
     JF_FLOOR, keep = 0, JF_FLOOR
     try:
-        c = ctx_new(jfuel=20)
+        c = ctx_new(jfuel=2)
         lose(c, R_JFUEL, 5)
         assert c["jfuel"] < JF_LANE, "a red arm passed: lose JFUEL with no floor"
     finally:

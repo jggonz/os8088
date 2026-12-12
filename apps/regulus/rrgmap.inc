@@ -48,8 +48,7 @@ nv_s_gnomk: db 'NO MARKET', 0
 nv_s_gnokn: db 'PRICES NOT KNOWN', 0
 nv_s_gsits: db 'SITES  ', 0         ; (22.14) line 3: the KNOWN sites, in words
 nv_s_gnone: db 'NONE KNOWN', 0
-nv_s_gffor: db '  FUEL FOR ', 0      ; (21.14) the top line: the tank in lanes
-nv_s_glns:  db ' LANES', 0
+nv_s_gffor: db '  JUMP FUEL ', 0     ; (27.4) the top line: the tank in units
 nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
 nv_s_gfw:   db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
@@ -319,6 +318,10 @@ nv_gmatch:
 ; them, isqrt of the squared distance (rrgal.lane_len). Clobbers BX CX DX
 ; SI DI
 nv_glen:
+    call nv_gd2
+    jmp nv_isqrt
+; nv_gd2 - ...DX:AX = the squared distance (the lane's cost's bands, 27.3)
+nv_gd2:
     push ax
     call nv_grec
     mov si, bx
@@ -342,7 +345,379 @@ nv_glen:
     add ax, cx
     pop cx
     adc dx, cx
-    jmp nv_isqrt
+    ret
+
+; nv_gfuel - (REGULUS-SPEC 27.4) at the map's opening: nv_gcst, each node's
+; four lane slots' JUMP FUEL (rrgal.lane_cost2 by the squared length; 0 no
+; lane), then nv_gkey, the FUEL-CHEAPEST keys from here (rrgal.fuel_keys:
+; cost x 32 + lanes, relaxed to a fixed point). Clobbers all but DS BP
+nv_gfuel:
+    mov es, [rr_ctx + RRC_STATE]
+    xor di, di                  ; DI = node x 4 + slot
+.c:
+    mov ax, di
+    shr al, 1
+    shr al, 1
+    cmp al, [nv_gn]
+    jae .k
+    call nv_grec                ; BX -> its record (keeps AX)
+    mov si, di
+    and si, 3
+    mov ah, [es:bx + 4 + si]
+    mov byte [nv_gcst + di], 0
+    cmp ah, 0FFh
+    je .cn
+    push di
+    call nv_gd2
+    pop di
+    mov cl, 3
+    or dx, dx
+    jnz .cs
+    cmp ax, NV_LCOST2 * NV_LCOST2
+    jae .cs
+    dec cx
+    cmp ax, NV_LCOST1 * NV_LCOST1
+    jae .cs
+    dec cx
+.cs:
+    mov [nv_gcst + di], cl
+.cn:
+    inc di
+    jmp short .c
+.k:
+    push ds
+    pop es
+    mov di, nv_gkey             ; the keys: FFFFh, here's 0
+    mov cx, 32
+    mov ax, 0FFFFh
+    rep stosw
+    mov bl, [nv_gat]
+    xor bh, bh
+    shl bx, 1
+    mov word [nv_gkey + bx], 0
+.r:
+    mov byte [nv_gb], 0         ; a pass: nothing moved yet
+    xor di, di
+.rs:
+    mov ax, di
+    shr al, 1
+    shr al, 1
+    cmp al, [nv_gn]
+    jae .rp
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov dx, [nv_gkey + bx]      ; key(i) + c x 32 + 1 against key(j)
+    cmp dx, 0FFFFh
+    je .rn
+    mov cl, [nv_gcst + di]
+    or cl, cl
+    jz .rn
+    push ax
+    mov al, 32
+    mul cl
+    inc ax
+    add dx, ax
+    pop ax
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_grec
+    mov si, di
+    and si, 3
+    mov bl, [es:bx + 4 + si]
+    xor bh, bh
+    shl bx, 1
+    cmp dx, [nv_gkey + bx]
+    jae .rn
+    mov [nv_gkey + bx], dx
+    mov byte [nv_gb], 1
+.rn:
+    inc di
+    jmp short .rs
+.rp:
+    cmp byte [nv_gb], 0
+    jne .r
+    ret
+
+; nv_gdigs - THE LANES' DIGITS (REGULUS-SPEC 27.4; rrgal.lane_labels): each
+; lane's JUMP FUEL (nv_gcst) by it, once when the map opens, in the guest's
+; order (each node's slots to a higher node) - at the first of 1/2, 3/8 and
+; 5/8 of the way from its lower node whose cell, snapped to the text grid
+; (x to the cell column: 4 pixels the small font's, a byte Hercules'; y the
+; glyph's centre on the point) and grown by a pixel, meets no node's box
+; (the selection square, x2 and a pixel right on Hercules) and no digit
+; placed before it; none free, no digit. OPAQUE (the line's mask: its paper
+; cuts the lane), between the lanes and the names: a lane from here in
+; NVC_VAL (NVC_HOT when it costs more than a run's tank), the rest NVC_LAB.
+; nv_gdn the digits placed, nv_gdc their cells (dw x, dw y)
+nv_gdigs:
+    mov byte [nv_gdn], 0
+    xor di, di                  ; DI = node x 4 + slot
+.l:
+    mov ax, di
+    shr al, 1
+    shr al, 1
+    cmp al, [nv_gn]
+    jb .l1
+    ret
+.l1:
+    RR_SNDPOLL
+    mov cl, [nv_gcst + di]
+    or cl, cl
+    jz .ln
+    mov [nv_gi], al
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_grec
+    mov si, di
+    and si, 3
+    mov al, [es:bx + 4 + si]
+    cmp al, [nv_gi]
+    jbe .ln
+    mov [nv_gj], al
+    mov [nv_gb], cl
+    push di
+    call nv_gxy                 ; B = the higher node's pixel
+    mov [nv_gx1], ax
+    mov [nv_gy1], bx
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_gi]
+    call nv_gxy                 ; A = the lower's
+    mov [nv_gx0], ax
+    mov [nv_gy0], bx
+    mov si, nv_gfr              ; the candidates: x/8 of the way
+.c:
+    lodsb
+    or al, al
+    jz .cx                      ; (none free: no digit)
+    push si
+    cbw
+    mov cx, ax
+    mov ax, [nv_gx1]            ; px = ax + floor((bx - ax) n / 8)
+    sub ax, [nv_gx0]
+    imul cx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [nv_gx0]
+    mov [nv_gdx], ax
+    mov ax, [nv_gy1]
+    sub ax, [nv_gy0]
+    imul cx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [nv_gy0]
+    mov dx, 0FFFCh              ; the cell: 4 x 6 the small font, 8 x 8
+    mov cx, 3                   ; Hercules'
+    cmp byte [nv_gk], 0
+    je .g
+    mov dl, 0F8h
+    inc cx
+.g:
+    and [nv_gdx], dx
+    sub ax, cx
+    mov [nv_gdy], ax
+    call nv_gdfree
+    pop si
+    jc .c
+    call nv_gdput
+.cx:
+    pop di
+.ln:
+    inc di
+    jmp .l
+nv_gfr:     db 4, 3, 5, 0       ; (rrgal.GL_FRAC: 1/2, 3/8, 5/8 - eighths)
+
+; nv_gdfree - the cell at (nv_gdx, nv_gdy) -> CF=1 taken: grown by a pixel
+; it meets a node's box or a digit placed (rrgal.lane_labels). Clobbers AX
+; BX CX DX SI
+nv_gdfree:
+    mov cx, 3                   ; CX, DX = the cell's last pixel's offsets
+    mov dx, 5
+    cmp byte [nv_gk], 0
+    je .w
+    mov cl, 7
+    mov dl, 7
+.w:
+    mov [nv_gsx], cx
+    mov [nv_gsy], dx
+    mov byte [nv_gerr], 0       ; THE NODES' BOXES
+.n:
+    mov al, [nv_gerr]
+    cmp al, [nv_gn]
+    jae .d
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_gxy                 ; the node: its box +-4 (x2 and +1 right:
+    mov cl, [nv_gk]             ; Hercules)
+    mov dx, 4
+    shl dx, cl
+    mov si, ax                  ; x - b .. x + b + k
+    sub si, dx
+    add ax, dx
+    add al, [nv_gk]
+    adc ah, 0
+    mov cx, bx                  ; y - b .. y + b
+    sub cx, dx
+    add bx, dx
+    call .hit
+    jnc .taken
+    inc byte [nv_gerr]
+    jmp short .n
+.d:
+    mov cl, [nv_gdn]            ; THE DIGITS PLACED
+    xor ch, ch
+    jcxz .free
+    mov di, nv_gdc
+.p:
+    mov si, [di]                ; x0 .. x0 + w - 1
+    mov ax, si
+    add ax, [nv_gsx]
+    push cx
+    mov cx, [di + 2]            ; y0 .. y0 + h - 1
+    mov bx, cx
+    add bx, [nv_gsy]
+    call .hit
+    pop cx
+    jnc .taken
+    add di, 4
+    loop .p
+.free:
+    clc
+    ret
+.taken:
+    stc
+    ret
+; .hit - a rectangle SI..AX by CX..BX: CF=0 when the grown cell meets it
+.hit:
+    mov dx, [nv_gdx]            ; the cell grown: x0 - 1 .. x0 + w
+    dec dx
+    cmp ax, dx
+    jl .miss
+    add dx, [nv_gsx]
+    inc dx
+    inc dx
+    cmp dx, si
+    jl .miss
+    mov dx, [nv_gdy]            ; ...y0 - 1 .. y0 + h
+    dec dx
+    cmp bx, dx
+    jl .miss
+    add dx, [nv_gsy]
+    inc dx
+    inc dx
+    cmp dx, cx
+    jl .miss
+    clc
+    ret
+.miss:
+    stc
+    ret
+
+; nv_gdput - the digit nv_gb in the cell (nv_gdx, nv_gdy): kept in nv_gdc,
+; then drawn - a byte's mask, its glyph in the cell's half (the small font)
+; or whole (8 x 8), opaque, at the cell's byte column and row (less the
+; 8 x 8 line's row above its glyphs)
+nv_gdput:
+    mov bl, [nv_gdn]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov ax, [nv_gdx]
+    mov [nv_gdc + bx], ax
+    mov ax, [nv_gdy]
+    mov [nv_gdc + bx + 2], ax
+    inc byte [nv_gdn]
+    mov cx, 1
+    call nv_lset
+    mov dl, NVC_LAB             ; THE INK: a lane from here bright, the hot
+    mov al, [nv_gat]            ; warning past a run's tank; dim the rest
+    cmp al, [nv_gi]
+    je .h
+    cmp al, [nv_gj]
+    jne .i
+.h:
+    mov dl, NVC_VAL
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    jz .i
+    mov al, [es:NV + NVB_JFUEL]
+    cmp al, [nv_gb]
+    jae .i
+    mov dl, NVC_HOT
+.i:
+    mov [nv_link2], dl
+    mov ax, [nv_gdx]
+    mov cl, 3
+    shr ax, cl
+    push ax
+    mov cx, [nv_gdx]            ; (the small font: the cell's half, 0 or 1)
+    shr cx, 1
+    shr cx, 1
+    and cx, 1
+    cmp byte [nv_gk], 0
+    je .f
+    xor cx, cx
+.f:
+    mov al, [nv_gb]
+    add al, '0'
+    push ds
+    pop es
+    call nv_gput
+    pop ax
+    mov bx, [nv_gdy]
+    sub bx, [nv_lr0]
+    jmp nv_tline
+
+; nv_gwayc - (27.4, rrgal.route_fuel) the selection not here: AL = the JUMP
+; FUEL of the FIRST lane of the fuel-cheapest way from here to it - back
+; from it, each node's predecessor the lowest-indexed neighbour u with
+; key(u) + cost x 32 + 1 = its key (rrgal.fuel_path). Clobbers all but DS BP
+nv_gwayc:
+    mov al, [nv_gsel]
+.v:
+    mov [nv_gi], al
+    mov byte [nv_gj], 0FFh
+    mov ah, 4
+    mul ah
+    mov di, ax                  ; DI = v x 4
+    mov al, [nv_gi]
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov dx, [nv_gkey + bx]      ; key(v)
+    mov es, [rr_ctx + RRC_STATE]
+    call nv_grec
+    mov si, bx                  ; SI -> v's record, BX its slot
+    xor bx, bx
+.u:
+    mov cl, [nv_gcst + di + bx]
+    or cl, cl
+    jz .un
+    mov al, [es:si + 4 + bx]    ; u, a lower index than the best yet
+    cmp al, [nv_gj]
+    jae .un
+    push bx
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov al, 32
+    mul cl
+    inc ax
+    add ax, [nv_gkey + bx]
+    pop bx
+    cmp ax, dx
+    jne .un
+    mov al, [es:si + 4 + bx]
+    mov [nv_gj], al
+    mov [nv_gb], cl
+.un:
+    inc bx
+    cmp bx, 4
+    jb .u
+    mov al, [nv_gj]
+    cmp al, [nv_gat]
+    jne .v
+    mov al, [nv_gb]
+    ret
 
 ; nv_gsecs - AX = a lane's length -> AX = its transit, s (rrgal.lane_secs:
 ; 6 + (L - 16) 3 / 48, 6 to 9 - 18.25; 3 to 8 until then)
@@ -1023,27 +1398,16 @@ nv_gtop:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:GM_RUN + RRRN_JUMPS]
     call nv_gcatd
-    mov es, [rr_ctx + RRC_STATE]    ; (21.14) A RUN'S TANK, in lanes: FUEL
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FOR n LANES (rrgal.gmap_top)
+    mov es, [rr_ctx + RRC_STATE]    ; (27.4) A RUN'S TANK, in units: JUMP
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FUEL n (rrgal.gmap_top)
     jz .t
     mov al, [es:NV + NVB_JFUEL]
-    xor ah, ah
-    mov cl, NV_LANE_FUEL
-    div cl
     xor ah, ah
     push ax
     mov si, nv_s_gffor
     call nv_gcats
     pop ax
-    push ax
     call nv_gcatd
-    mov si, nv_s_glns
-    call nv_gcats
-    pop ax
-    dec ax
-    jnz .t
-    dec di                      ; (1 LANE)
-    mov [di], al
 .t:
     mov al, NVC_VAL
     mov bx, 2
@@ -1158,6 +1522,7 @@ nv_ginfo:
     call nv_gnby
     mov cl, 4
     shr al, cl
+    and al, 7                   ; (GALVER 4: bit 7 NF_JCACHE)
     jz .h1
     mov si, nv_s_gcom
     call .fac
@@ -1343,21 +1708,20 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_ghops
     call nv_gcats
-    mov al, NVC_LAB             ; (F1, 18.20.1, 21.14) A RUN'S: the tank
-    mov ah, [nv_gsel]           ; short of the shortest way - LANE_FUEL a
-    cmp ah, [nv_gat]            ; lane - and the line is the warning's,
-    je .l3d                     ; with its words for a 1bpp card
+    mov al, NVC_LAB             ; (F1, 18.20.1, 21.14, 27.4) A RUN'S: the
+    mov ah, [nv_gsel]           ; tank short of the FIRST lane of the
+    cmp ah, [nv_gat]            ; fuel-cheapest way - and the line is the
+    je .l3d                     ; warning's, with its words for a 1bpp card
     mov es, [rr_ctx + RRC_STATE]    ; (rrgal.node_info, route_fuel)
     test byte [es:NV + NVB_FLAGS], NVF_FUEL
     jz .l3d
-    mov cl, [es:NV + NVB_JFUEL]
-    mov ax, [nv_gaway]
-    mov dl, NV_LANE_FUEL
-    mul dl
-    xor ch, ch
-    cmp ax, cx
+    push di
+    call nv_gwayc
+    pop di
+    mov es, [rr_ctx + RRC_STATE]
+    cmp [es:NV + NVB_JFUEL], al
     mov al, NVC_LAB
-    jbe .l3d
+    jae .l3d
     push ds
     pop es
     mov si, nv_s_gshort
@@ -1709,6 +2073,7 @@ nv_gopen:
     mov al, [nv_gat]            ; the hops from here (the fog, the info)
     mov di, nv_gdat
     call nv_ghops
+    call nv_gfuel               ; (27.4) the lanes' costs, the cheapest keys
     xor al, al                  ; THE START: the log's target (24.13), else
     xchg al, [nv_gwant]         ; here
     dec al
@@ -1727,7 +2092,8 @@ nv_gopen:
     call nv_fill
     call nv_gtop
     call nv_glanes
-    call nv_glabs
+    call nv_gdigs               ; (27.4) the lanes' digits: over the lanes,
+    call nv_glabs               ; under the names and the nodes
     call nv_gnodes
     call nv_ginfo
     call nv_gfoot
@@ -1928,6 +2294,10 @@ nv_dgate:
     push ax
     mov ah, [nv_gat]
     call nv_glen
+    push ax
+    call nv_gcost               ; (27.4) the lane's jump fuel
+    mov [nv_xlc], al
+    pop ax
     call nv_gsecs
     mov [nv_xsec], ax
     pop ax
@@ -1936,6 +2306,21 @@ nv_dgate:
     ret
 .no:
     stc
+.x:
+    ret
+
+; nv_gcost - AX = a lane's map length -> AL = its JUMP FUEL (REGULUS-SPEC
+; 27.3, rrgal.lane_cost: 1 under NV_LCOST1, 2 under NV_LCOST2, else 3).
+; Clobbers CX
+nv_gcost:
+    xchg ax, cx
+    mov al, 1
+    cmp cx, NV_LCOST1
+    jb .x
+    inc ax
+    cmp cx, NV_LCOST2
+    jb .x
+    inc ax
 .x:
     ret
 
