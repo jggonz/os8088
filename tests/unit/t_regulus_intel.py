@@ -264,10 +264,14 @@ def node_sys(g, i):
     return G.system_bytes(G.generate(G.node_context(g, i)))
 
 
+KEYS_NEAR = [0]          # (28.17.5) nodes with a keyed station beside a settlement
+
+
 def keys(nav, seeds):
     """NAV's fa_stamp's market key against rrship.market_key -> (bad, nodes,
     {seed: (g, blk, keys)})"""
     bad, n, out = [], 0, {}
+    near = KEYS_NEAR
     for gs in seeds:
         nav.verb(K["RRV_SELFTEST"], gs, 1 << 8)          # NEW RUN: the block
         g, blk, _ = G.new_run(gs)
@@ -285,6 +289,10 @@ def keys(nav, seeds):
             gk, wk = nav.st(RUN + K["RRRN_MKIND"] + i, 1)[0], R.market_kinds(sb)  # (28.6, C1)
             if gk != wk and len(bad) < 4:
                 bad.append("%04X node %d: kinds guest %02X rrship %02X" % (gs, i, gk, wk))
+            gn, wn = nav.st(RUN + K["RRRN_MNEAR"] + i, 1)[0], R.market_near(sb)  # (28.17.5)
+            near[0] += bool(wn)
+            if gn != wn and len(bad) < 4:
+                bad.append("%04X node %d: beside a settlement guest %02X rrship %02X" % (gs, i, gn, wn))
         out[gs] = (g, blk, ks)
     return bad, n, out
 
@@ -301,6 +309,7 @@ def markets(scr, made):
         for i, k in enumerate(ks):
             scr.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k))
         scr.poke(RUN + K["RRRN_MKIND"], bytes(rnd.randrange(64) for _ in range(32)))
+        scr.poke(RUN + K["RRRN_MNEAR"], bytes(rnd.randrange(8) for _ in range(32)))   # (28.17.5)
         run = scr.st(RUN, K["RRRN_SIZE"])
         for i, k in enumerate(ks):
             ax, cf = scr.near("in_market", ax=i)
@@ -410,7 +419,9 @@ def main():
     nav = Mod("rrnav")
     nav.verb(K["RRV_INIT"])
     bad, n, made = keys(nav, seeds)
-    check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key" % n, "21.15.4: " + "; ".join(bad))
+    check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key, market_kinds and market_near "
+          "(%d with a station beside a settlement)" % (n, KEYS_NEAR[0]), "21.15.4, 28.17.5: " + "; ".join(bad))
+    check(KEYS_NEAR[0] > 0, "(28.17.5) some keyed station orbits a settled planet", got=KEYS_NEAR)
     scr = Mod("rrscr")
     bad, n = markets(scr, made)
     check(not bad, "%d keyed nodes: SCR's in_market and in_top equal rrship.key_trade, "

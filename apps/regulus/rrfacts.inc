@@ -21,6 +21,7 @@ fa_stamp:
     mov word [es:fa_key], RRMK_VALID    ; (21.15.4) the market key
     xor ax, ax
     mov [es:fa_mkind], al       ; (28.6) the stations' kinds
+    mov [es:fa_mnear], al       ; (28.17.5) ...and which orbit a settlement
     mov [es:fa_acc], ax         ; supply (stations, services), hazards
     mov [es:fa_acc + 2], al     ; jump fuel: 1 stocked, 2 still has some
     mov dl, 1                   ; DL: bit 0 the first station, bit 1 the
@@ -157,6 +158,8 @@ fa_stamp:
     shr bx, 1                   ; (28.6) THE STATIONS' KINDS
     mov al, [es:fa_mkind]
     mov [RRST_RUN + RRRN_MKIND + bx], al
+    mov al, [es:fa_mnear]       ; (28.17.5) ...BESIDE A SETTLEMENT
+    mov [RRST_RUN + RRRN_MNEAR + bx], al
     ret
 
 ; fa_kput - BX = a station's POI, fa_acc's low nibble its count (1..): the
@@ -194,6 +197,7 @@ fa_kput:
     or [es:fa_mkind], al
     pop cx
 .k0:
+    call fa_near                ; (28.17.5; keeps all)
     call fa_yard                ; (keeps BX CX DX)
     jne .x
     mov ax, 1000h
@@ -302,6 +306,58 @@ in_resolve:
     ret
 
 ; fa_lcg - AX = an LCG state: its next (25173 x + 13849). Keeps all else
+; fa_near - (28.17.5, rrship.market_near) SI = a keyed station's POI
+; record, CH = its k: bit k of fa_mnear when the planet it ORBITS (its
+; parent, byte 13) passes 28.12.2's planet test - a PLANET, IA_LAND, its
+; class's SETTLE_ODDS over hi(mix(sysseed, parent ^ 'ST')); the market term
+; is the station's own (the engine tests it with the role). Keeps all
+fa_near:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov bl, [si + 13]
+    cmp bl, [SY + 3]
+    jae .x
+    xor bh, bh
+    call nv_poik
+    cmp al, SF_KPLANET
+    jne .x
+    cmp byte [si + 12], SF_IALAND
+    jne .x
+    mov ax, [si + 6]            ; its radius: its class's odds
+    mov dl, SF_ODDR
+    cmp ax, SF_RWORLD
+    jb .od
+    mov dl, SF_ODDW
+    cmp ax, SF_RGIANT
+    jae .x
+.od:
+    mov ax, bx
+    xor ax, SF_SALT
+    push dx
+    mov dx, 40503
+    mul dx
+    xor ax, [SY + 10]
+    call fa_lcg
+    call fa_lcg
+    call fa_lcg
+    pop dx
+    cmp ah, dl
+    jae .x
+    mov cl, ch
+    mov al, 1
+    shl al, cl
+    or [es:fa_mnear], al
+.x:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 fa_lcg:
     push dx
     call sf_lcg

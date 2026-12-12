@@ -43,6 +43,9 @@ PX_FIT      equ 2               ; what the slot holds
 PX_INV      equ 3               ; a hold cell in the inventory's popup (19.18.14)
 PX_PART     equ 4               ; a part slot's part (SHIELD, PLANT, DRIVE, ARMOUR)
 PX_NONE     equ 5               ; an empty mount (an empty utility slot: + 1)
+%if PX_HOLD != 1 || PX_FIT != 2
+ %error "rrstnpan: st_pwpn takes PX_HOLD and PX_FIT as AL - 1 <= 1"
+%endif
 st_psubj:
     xor ax, ax
     mov [st_pups], ax
@@ -276,6 +279,26 @@ st_wstat:
     mov al, [st_t6 + 1]
     jmp rd_wup
 
+; st_wbon - st_wrec AS FLOWN on the ship's hull (rrship.wflown, the owner
+; 2026-12-12: a fitted weapon's numbers are combat's): its damage with the
+; class's bonus, rd_derive's step - dmg + (dmg x bonus >> 8), at most 255.
+; Clobbers AX BX
+st_wbon:
+    mov bl, [st_ci]
+    xor bh, bh
+    shl bx, 1
+    mov al, [st_wrec + FSW_dmg]
+    mul byte [rd_cls + bx + 1]
+    mov al, ah
+    xor ah, ah
+    add al, [st_wrec + FSW_dmg]
+    adc ah, 0
+    jz .b
+    mov al, 255
+.b:
+    mov [st_wrec + FSW_dmg], al
+    ret
+
 ; st_wrate -> AX = st_wrec's rate in tenths a second (364 / cool)
 st_wrate:
     mov cl, [st_wrec + FSW_cool]
@@ -489,6 +512,7 @@ st_plast:
     mov al, [si + 17]
     mov dx, [st_pnup]
     call st_wstat
+    call st_wbon                ; (what the slot flies now: as flown)
     mov si, st_s_dmg
     call st_dcat
     call st_dsp
@@ -571,6 +595,12 @@ st_pwpn:
     mov dx, [st_pups]
     push si
     call st_wstat
+    mov al, [st_pctx]           ; (PX_HOLD, PX_FIT: as flown on this hull,
+    dec ax                      ; rrship.PANEL_FLOWN)
+    cmp al, PX_FIT - PX_HOLD
+    ja .nb
+    call st_wbon
+.nb:
     pop si
     mov bl, [st_pwid]
     mov al, RRW_ROWSZ

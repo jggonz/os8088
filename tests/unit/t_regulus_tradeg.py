@@ -11,7 +11,8 @@ POI that is no station) at a random price level - every good's role, stock
 left, units it takes, net, ask and bid - then a random deal (tr_xdeal: the
 records byte for byte, a full table's oldest dropped) and a sale
 (tr_xsale: the credits, the units). RED ARMS: a PRODUCES ask of 69, the
-back room's odds, the node economy off must each FAIL.
+back room's odds, the node economy off, a NEEDED bid of 149 and every
+station beside a settlement (28.17) must each FAIL.
 
     python3 tests/unit/t_regulus_tradeg.py [--seeds N]
 """
@@ -189,7 +190,7 @@ def check_surface(scr, run, sysb, sy, rnd, bad, cnt):
 
 
 def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
-    bad, n, roles = [], 0, [0] * 5
+    bad, n, roles = [], 0, [0] * 6
     for gs in seeds:
         g, blk, _ = G.new_run(gs)
         for node in range(len(g["nodes"])):
@@ -208,6 +209,7 @@ def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
             mk = G.run_at("run_mkey") if "run_mkey" in [x[0] for x in G.run_layout()[0]] else None
             if mk is not None:                      # (fa_stamp's market key: the
                 struct.pack_into("<H", b, mk + 2 * node, R.market_key(sysb))   # yards)
+            b[G.run_at("run_mnear") + node] = R.market_near(sysb)   # (28.17.5: fa_stamp's)
             run = bytes(b)
             scr.poke(RUN, run)
             scr.poke(SYS, bytes(sysb).ljust(512, b"\0"))
@@ -293,11 +295,17 @@ def main():
     check(not xb and xn[0] > 20, "(28.11.5, 28.12, C1) the find equals rrship.contra_find (the hidden "
           "cell spared), sf_settled rrship.settled at every POI, and %d surface markets "
           "here_surface, surface_deal and surface_sale" % xn[0], got=xb)
-    check(all(roles[r] for r in range(5)), "every role met (NONE P R T D: %r)" % roles)
+    check(all(roles[r] for r in range(6)), "every role met (NONE P R T D N: %r)" % roles)
     lst = scr.L
+    img = open(TI.os88build.at("build/rrscr.bin"), "rb").read()
+    mn = bytes([0x26, 0x8A, 0x87]) + struct.pack("<H", RUN + K["RRRN_MNEAR"])
+    mnoff = img.index(mn, lst["tr_tail"]) - lst["tr_tail"]
     for what, lab, off, b in (("a PRODUCES ask of 69", "tr_ask", 1, bytes([69])),
                               ("the back room's salt", "tr_brf", 5, bytes([0x80])),
-                              ("the node economy off", "tr_econ", 0, b"\x31\xdb\xc3")):
+                              ("the node economy off", "tr_econ", 0, b"\x31\xdb\xc3"),
+                              ("(28.17.4) a NEEDED bid of 149", "tr_bid", 5, bytes([149])),
+                              ("(28.17.5) every station beside a settlement", "tr_tail", mnoff,
+                               b"\xb0\x07\x90\x90\x90")):
         red = TI.Mod("rrscr", patch=[(lab, off, b)])
         rb, _, _ = run_seeds(red, range(1, 4), random.Random(5), deals=False)
         check(rb, "red arm (%s) FAILS" % what, why="a check that passes with its rule broken tests nothing")

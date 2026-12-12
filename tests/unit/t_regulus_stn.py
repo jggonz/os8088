@@ -1296,6 +1296,13 @@ def market(s, c, form, rnd):
                     "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold'], gv['arm']),
                                                            (v['credits'], v['hold'], wa)))
         BOUGHT[0] += 1
+        # (19.18.15) q is CLAMPED TO THE NEW MAX after every trade - the
+        # draws after the buy hold st_qty to the row under the cursor (the
+        # same good, its stock less, or the next once it sold out), so a
+        # second Enter trades what is left rather than the old amount
+        mx = RS.market_max(v, st, cur) if st['stock'] else 0
+        if mx:
+            q = RS.qty_clamp(q, mx)
         ok &= page(cur, "after a buy of row %d" % cur, q)
     s.key("esc")
     return ok & check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the market" % tag)
@@ -2601,6 +2608,12 @@ def main():
     red(img, lst, "the panel's comparison", r"mov al, \[st_wrec \+ FSW_dmg\]", "st_plast",
         lambda b: b[:-2] + bytes([(b[-2] + 1) & 0xFF, b[-1]]),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    # (2026-12-12, the owner) a fitted weapon's numbers AS FLOWN: the
+    # hull's damage bonus left off the panel (base stats) - the MASTIFF's
+    red(img, lst, "the panel's weapon as flown", r"call st_wbon", "st_pwpn",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)
+                   if RS.CLASSES[c[0]]['dmg_bonus']])
     red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
         lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
