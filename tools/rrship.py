@@ -5939,9 +5939,19 @@ def emit_fence(outdir):
           % ', '.join(str(pilot_kit(c)[0]) for c in range(PILOT_N)),
           'rrshp_pjt: db %s    ; (25.2) and the jump-tank levels it adds'
           % ', '.join(str(pilot_kit(c)[1]) for c in range(PILOT_N)),
-          'rrshp_bghold:']
+          ]
+    # the holds by (pilot x classes + class): an index into the distinct
+    # ones (the size pass, 2026-12-12: 48 rows of which 6 differ)
+    rows = []
     for t in trip:
-        t = t + [(0xFF, 0, 0)] * (nhc - len(t))
+        t = tuple(t + [(0xFF, 0, 0)] * (nhc - len(t)))
+        if t not in rows:
+            rows.append(t)
+    assert len(rows) * nhc * 3 < 256
+    L.append('rrshp_bgix: db %s' % ', '.join(
+        '%d' % (rows.index(tuple(t + [(0xFF, 0, 0)] * (nhc - len(t)))) * nhc * 3) for t in trip))
+    L.append('rrshp_bghold:')
+    for t in rows:
         L.append('    db %s' % ', '.join('%d, %d, %d' % c for c in t))
     L.append('%endmacro')
     # (RR_ABI 84, 15.10) THE CATALOGUE, a row an entry (RRCE_*), and the

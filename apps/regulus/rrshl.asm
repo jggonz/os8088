@@ -2445,12 +2445,13 @@ sh_nrun3:
 .i:
     mov [es:RRST_RUN + RRRN_INTRO], al
     mov al, [es:RRST_NPIL]          ; the cargo: (pilot x classes + class)
-    mov ah, RRSHP_CLASSES           ; x RRSHP_NHC triples
-    mul ah
+    mov ah, RRSHP_CLASSES           ; -> its RRSHP_NHC triples' offset
+    mul ah                          ; (rrshp_bgix)
     add al, [es:RRST_SCEN + RRSN_PLAYER]
     adc ah, 0
-    mov cx, RRSHP_NHC * 3
-    mul cx
+    xchg si, ax
+    mov al, [rrshp_bgix + si]
+    xor ah, ah
     add ax, rrshp_bghold
     xchg si, ax
     mov cx, RRSHP_NHC
