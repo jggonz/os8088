@@ -37,13 +37,9 @@ st_pgo0:                        ; (the page kept: a new geometry)
     call st_geo                 ; (the page on the glass the screens' stage
                                 ; chose: st_gkeep, the foot strip saved by
                                 ; st_pgask)
-    push ds
-    pop es
     mov di, st_cfoot            ; the foot's cache: nothing shown
     mov cx, 20
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov bx, [st_ly]             ; the view in cells and text rows: the
     mov ax, [bx + LT_TN]        ; title's cells, the detail line's row + 1
     mov [st_pcells], ax
@@ -356,7 +352,7 @@ st_pbcol:
 ; st_pown - the player's own pilot: the run's card, else VANCE -> AL.
 ; Clobbers AH ES
 st_pown:
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     mov al, RRPL_VANCE
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .x
@@ -740,7 +736,7 @@ st_kpg:
 st_pend:
     cmp byte [st_pin], 0
     je .back
-    mov es, [rr_ctx + RRC_STATE]
+    call st_ess
     cmp byte [st_pgk], PGK_HELP
     jne .s
     mov byte [es:RRST_RUN + RRRN_INTRO], 2

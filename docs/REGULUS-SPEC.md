@@ -6584,15 +6584,21 @@ stays `UF_LATER`.
 `rrshipf.inc` from the same tables, never committed: the ids and enums
 (`RRW_*`, `RRU_*`, `RRUP_*`, `RRFX_*`, `RRWT_*`, `RRWF_*`, `RRUF_*`,
 `RRUM_*`, `RRUT_*`, `RRSZ_*`), and four tables - `rrw_rec` (the engine
-record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (23 bytes: db
-kind, form, size, flags, tier, racks, mass, a round's price; dw value; 3
-label; 10 name - `RRWR_*`), `rru_row` (22: db mode, tick, size, flags,
-tier, weapon, mass; dw value; 3 label; 10 name - `RRUR_*`), `rrc_fit` (13
+record of every weapon id, 12 bytes, row 0 zero), `rrw_row` (8 bytes: db
+kind, form, size, flags, tier, racks, a round's price, item - `RRWR_*`),
+`rru_row` (4: db mode, flags, tier, item - `RRUR_*`), `rrc_fit` (13
 bytes a class: GUN id, its two upgrades, its rack; the ALT's four; two
 utilities; the two mount sizes; db slots | large << 7). No module includes
 it at A0 (the PARTS wave does); `t_regulus_ship` assembles it and holds it
 to `rrship.arms_bytes()`. FLT's presets (`fs_pship`, `fs_eship`) are
-derived from the same rows by `rrsim.py emit`. The spine's fence gets
+derived from the same rows by `rrsim.py emit`. *(The size pass, 2026-12:
+a row's `item` is the `stn_items` row whose NAME (10 bytes at 0) and LABEL
+(3 at 10) it shows - `rrship.arms_item`: the weapon's or utility's own
+item, an AUTO weapon's the utility that fires it - where each row carried
+its own 3 + 10 bytes, the same words as its item's: STN's image 50,970 ->
+50,534; and only the fields STN reads - a weapon's mass and value are its
+item's, a utility's tick, size and weapon FLT's tables' - 50,534 ->
+50,369.)* The spine's fence gets
 `rrshp_fwfit`/`rrshp_fufit` (a word a weapon and a utility: the bit
 `class x 2 + k` where it fits) and SHL `rrshp_rsv` in `rrshipf.inc`.
 
@@ -22518,6 +22524,30 @@ listing for what was TLK's), `regulus-hold`, `regulus-arrival`,
 M5; the talk's puts break in STN), `regulusmods` (no part A to excuse),
 `regulusmega`, `regulusflight` (the debug block, read by name).
 
+#### 19.13.4.1 STN's size pass (2026-12)
+
+STN's need 61,874 -> 58,662 bytes (image 51,471 -> 49,531, bss 10,403 ->
+9,131; slot 61 -> 58 KB), behaviour unchanged:
+
+- **THE UNION** (`rrstnb.inc`): the outline's scratch - its points, edges,
+  active edges, span rows and hull spans (`st_pts` .. `st_hl`, 1,272
+  bytes), live only inside one `st_grid` or `st_outl` - and `st_psv`
+  (19.18.14's CGA save, 2,784), live only while the popup is up, share one
+  region: no outline is drawn under a popup (any key closes it first; a
+  new geometry or an ask opens the screen afresh). bss -1,272.
+- **Data once**: an arms row's label and name are its item's (12.7.7,
+  `rrship.arms_item`; rows 23 -> 8 and 22 -> 4 bytes with the fields no
+  module read), a part's name its item's (`stn_parts` 17 -> 6), CGA's
+  second expansion byte a 16-byte `st_e4` by the low nibble (`st_e16h`'s
+  256 gone), the word tables (`stn_upn`, `stn_udesc`, `stn_gdesc`,
+  `stn_fxw`) NUL-ended lists found by `st_strn`.
+- **Code once**: one cell loop for both formats (`st_tc`), a talk's
+  actions by table (`st_tacts`), and the sequences the merge left
+  repeated as near calls (`st_ess`/`st_esc` for ES, `st_snd`, `st_erun`,
+  `st_erfx`, `st_dfee`, `st_ecr`/`st_efee`, `st_utag`, `st_scpy`,
+  `st_bsol.nx` at every row step, ...). The per-cell and per-row costs
+  are estimated at under 1% of a cell's 900 us.
+
 ### 19.14 The view screens: inventory, station, tabs
 
 *A GREYED line SELECTED* (2026-12-08: a checker on an inverse bar could
@@ -23271,7 +23301,7 @@ class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
 upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
 since 2026-12-11, 19.18.5.1)*. A slot's row
 (`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
-UTILITY's name out of `rrarms.inc`'s `rrw_row` / `rru_row`, a part's name
+UTILITY's name, its `rrw_row` / `rru_row` row's item's, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
 class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
 screens a short word and the grade (`RT2PW1`), on Hercules, which has the
@@ -23961,7 +23991,8 @@ is drawn and PUT BACK when it closes (`st_rxfer`, the foot strip's save
 made general). On a card with two pages (Hercules, mode 0Dh) it is saved
 to the OTHER page at the same offsets - the view there is R3D's to make
 afresh at the close anyway (19.14.3), so it costs no RAM; on CGA (one page)
-to `st_psv`, 2,736 bytes of STN's bss. Every pixel is written once each
+to `st_psv`, 2,736 bytes of STN's bss *(since the size pass sharing THE
+UNION with the outline's scratch, 19.13.4.1)*. Every pixel is written once each
 way. The screenshots after a close are pixel-identical to the ones before
 the open on all three adapters.
 

@@ -5661,8 +5661,10 @@ STNC = [('role', '9s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
         ('flares', 'B'), ('pmask', 'I')]
 STNC_FMT = '<' + ''.join(f for _, f in STNC)
 STNC_SIZE = struct.calcsize(STNC_FMT)
+# (the size pass, 2026-12: a part's NAME is its item's, stn_items row
+# STN_NIP0 + id - STOCK's, id 0, st_s_stock; its weapon kind no module read)
 STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
-        ('drive', 'B'), ('kind', 'B'), ('name', '10s')]
+        ('drive', 'B')]
 STNP_FMT = '<' + ''.join(f for _, f in STNP)
 STNP_SIZE = struct.calcsize(STNP_FMT)
 OUT_FORMS = (('lo', 'cga'), ('herc', 'herc'))
@@ -5737,8 +5739,8 @@ def emit_stn(outdir):
     for pid in range(PART_N):
         p = PARTS[pid] or dict(slot=0, mass=0, name='STOCK')
         b = struct.pack(STNP_FMT, p['slot'], p['mass'], p.get('plant', 0), p.get('armour', 0),
-                        p.get('shield_max', 0), p.get('drive', 0), p['w']['kind'] if 'w' in p else 0,
-                        p['name'].encode().ljust(10, b'\0'))
+                        p.get('shield_max', 0), p.get('drive', 0))
+        assert not pid or ITEMS[part_item(pid)]['name'] == p['name']
         L.append('    db %s' % ', '.join(str(x) for x in b))
     # THE OUTLINES' WORDS: 0 in a record assembled without STN_HASWORDS (RR_ABI
     # 117-145: TLK's and the station core's copies, which never drew one). The
@@ -5846,7 +5848,10 @@ def emit_stn(outdir):
     # STN's WORDS - these and the detail panel's below - go to W, the file's
     # second part (%ifdef STN_WORDS), which STN assembles after its code (the
     # first part was THE FRONT, RR_ABI 124-145: REGULUS-SPEC 19.13.3)
-    W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode().ljust(10, b'\0'))
+    # (the size pass, 2026-12: THE WORD LISTS - each table its strings one
+    # after another, NUL-ended, an entry with none an empty string; st_strn
+    # finds the n-th - where each was a pointer table or a padded row)
+    W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode() + b'\0')
                                           for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
     W.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())
                                           for n_ in UP_LABEL + UPS_LABEL[1:] + UPP_LABEL[1:]))
@@ -5864,20 +5869,14 @@ def emit_stn(outdir):
     assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
     L.append('STN_NGDESC equ %d' % GD_LO)     # (19.18.16: then STN_NG2 of the goods more)
     assert all(len(t) <= body_w('lo') for t in list(GOOD_DESC.values()) + list(ROLE_SAY))
-    W.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
-    for u, (a, b) in sorted(UTIL_DESC.items()):
-        W.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
-    W.append('stn_gdesc: dw %s' % ', '.join(['stn_gd%d' % i if i in GOOD_DESC else '0' for i in range(GD_LO)]
-                                            + ['stn_g2w%d' % k if t else '0' for k, t in enumerate(ROLE_SAY)]))
-    for i, t in sorted(GOOD_DESC.items()):
-        W.append("stn_gd%d: db '%s', 0" % (i, t))
-    for k, t in enumerate(ROLE_SAY):
-        if t:
-            W.append("stn_g2w%d: db '%s', 0" % (k, t))
-    W.append('stn_fxw: dw %s' % ', '.join('stn_fx%d' % (8 * m + f) if (bool(m), f) in FX_WORDS else '0'
-                                          for m in (0, 1) for f in range(8)))
-    for (m, f), t in sorted(FX_WORDS.items()):
-        W.append("stn_fx%d: db '%s', 0" % (8 * m + f, t))
+    def wlist(lab, words):              # (every entry, the trailing empties too)
+        W.append(lab + ':')
+        for t in words:
+            W.append("    db '%s', 0" % t if t else '    db 0')
+    assert all(UTIL_DESC[u][0] for u in UTIL_DESC)
+    wlist('stn_udesc', [t for u in range(U_N) for t in (UTIL_DESC.get(u) or ('', ''))])
+    wlist('stn_gdesc', [GOOD_DESC.get(i, '') for i in range(GD_LO)] + [t or '' for t in ROLE_SAY])
+    wlist('stn_fxw', [FX_WORDS.get((bool(m), f), '') for m in (0, 1) for f in range(8)])
     os.makedirs(outdir, exist_ok=True)
     L = ['%ifndef STN_WORDS'] + L + ['%else'] + W + ['%endif']
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
@@ -6009,13 +6008,30 @@ def fit_mask(i, ok):
     return sum(1 << (k * 2 + n) for k in range(CLASS_N) for n in (0, 1) if i and ok(k, n, i))
 
 
+# (the size pass, 2026-12) a row's LABEL and NAME are its ITEM's: the byte
+# `item` is the stn_items row that carries them (a weapon's own, an AUTO
+# weapon's its utility's) - 13 bytes a row once, not twice; and only the
+# fields STN reads (a mass and a value are the item's too; a utility's
+# tick, size and weapon FLT's own tables')
 ARMS_W = [('kind', 'B'), ('form', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('racks', 'B'), ('mass', 'B'), ('rnd', 'B'), ('value', 'H'), ('label', '3s'),
-          ('name', '10s')]
+          ('racks', 'B'), ('rnd', 'B'), ('item', 'B')]
 ARMS_W_FMT = '<' + ''.join(f for _, f in ARMS_W)
-ARMS_U = [('mode', 'B'), ('tick', 'B'), ('size', 'B'), ('flags', 'B'), ('tier', 'B'),
-          ('weapon', 'B'), ('mass', 'B'), ('value', 'H'), ('label', '3s'), ('name', '10s')]
+ARMS_U = [('mode', 'B'), ('flags', 'B'), ('tier', 'B'), ('item', 'B')]
 ARMS_U_FMT = '<' + ''.join(f for _, f in ARMS_U)
+
+
+def arms_item(kind, i):
+    """The stn_items row whose name and label a WEAPONS (kind ITF_WEAPON)
+    or UTILITIES (ITF_UTIL) row shows: its own item, else (an AUTO weapon,
+    which no shop sells) the utility that fires it - held to the row's
+    own name and label."""
+    r = (WEAPONS if kind == ITF_WEAPON else UTILITIES)[i]
+    js = [j for j in range(1, ITEM_N) if ITEMS[j]['flags'] & kind and ITEMS[j].get('part') == i]
+    if not js and kind == ITF_WEAPON:
+        js = [arms_item(ITF_UTIL, k) for k, u in enumerate(UTILITIES) if u and u['weapon'] == i]
+    j = js[0]
+    assert ITEMS[j]['name'] == r['name'] and ITEMS[j]['label'] == r['label'], (r['name'], j)
+    return j
 
 
 def arms_bytes():
@@ -6035,13 +6051,12 @@ def arms_bytes():
         r = WEAPONS[i]
         wr += (bytes(struct.calcsize(ARMS_W_FMT)) if r is None else struct.pack(
             ARMS_W_FMT, r['rec']['kind'], r['form'], r['size'], r['flags'], r['tier'], r['racks'],
-            r['mass'], r['rnd'], r['value'], r['label'].encode(), r['name'].encode().ljust(10, b'\0')))
+            r['rnd'], arms_item(ITF_WEAPON, i)))
     ur = bytearray()
     for i in range(U_N):
         u = UTILITIES[i]
         ur += (bytes(struct.calcsize(ARMS_U_FMT)) if u is None else struct.pack(
-            ARMS_U_FMT, u['mode'], u['tick'], u['size'], u['flags'], u['tier'], u['weapon'],
-            u['mass'], u['value'], u['label'].encode(), u['name'].encode().ljust(10, b'\0')))
+            ARMS_U_FMT, u['mode'], u['flags'], u['tier'], arms_item(ITF_UTIL, i)))
     cf = bytearray()
     for c in CLASSES:
         for f in c['fit']:
