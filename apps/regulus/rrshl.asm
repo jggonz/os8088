@@ -4226,8 +4226,7 @@ sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     call sh_sin
     mov [sh_c], ax
 %define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
-    mov ax, [sh_c]
-    mov [es:B(0)], ax
+    mov [es:B(0)], ax               ; (AX = sh_c still)
     mov ax, [sh_s]
     mov bx, SH_TILT_S
     call sh_m14
@@ -4381,7 +4380,7 @@ sh_sin:
     jz .p
     neg bx
 .p:
-    mov ax, bx
+    xchg ax, bx
     ret
 
 ; sh_m14 - AX * BX >> 14 (s2.14). Clobbers DX
@@ -4391,7 +4390,7 @@ sh_m14:
     rcl dx, 1
     shl ax, 1
     rcl dx, 1
-    mov ax, dx
+    xchg ax, dx
     ret
 
 ; =============================================================================
@@ -4467,22 +4466,20 @@ sh_bar:
     sub ax, dx                      ; pixels of the fill in this cell
     jle .e
     cmp ax, 8
-    jge .f
-    push cx                         ; partial: the high AL bits
+    jb .f
+    mov al, 8                       ; (a whole cell)
+.f:
+    push cx                         ; the high AL bits
     mov cl, 8
     sub cl, al
     mov al, 0FFh
     shl al, cl
     pop cx
     jmp short .w
-.f:
-    mov al, 0FFh
-    jmp short .w
 .e:
     xor al, al
 .w:
-    mov [di], al
-    inc di
+    stosb
     add dx, 8
     loop .c
     mov word [sh_bd], 0AA55h        ; the track's dither in both phases: a
@@ -4746,7 +4743,6 @@ sh_s_bnread: db 'SAVE NOT READ', 0
 sh_s_bdmg:  db 'SLOT DAMAGED', 0
 sh_s_bempty: db 'EMPTY', 0
 sh_s_bnew:  db 'NEW PILOT', 0
-sh_s_blast: db 'LAST RUN: ', 0
 sh_s_babnd: db 'ABANDONED', 0
 sh_s_ships: db 'SHIPS ', 0
 sh_s_brun2: db 'RUN: ', 0           ; the card (15.9, rrtitle.licence_lines)
