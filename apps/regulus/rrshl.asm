@@ -3211,6 +3211,7 @@ sh_config:
     jz .sc
     cmp al, K_ESC
     jne .k1
+.back:                              ; (nr_leave's way out too: CF kept)
     mov word [sh_ent], 0            ; the title, drawn whole
     mov ax, [sh_now]
     mov [sh_idle], ax
@@ -4984,12 +4985,18 @@ SV sh_npg, 1                        ; ...the page (NP_*)
 SV sh_ncur, 1                       ; ...its cursor
 SV sh_nhc, 1                        ; ...the hub's (0..4, rrnewrun HUB_MOVE)
 SV sh_nseq, 1                       ; ...1 on the first walk
+%if sh_nseq != sh_nhc + 1
+ %error "nr_open: sh_nhc and sh_nseq are one word"
+%endif
 SV sh_nask, 1                       ; ...1: the buy question asked
 SV sh_npk, 4                        ; ...the perks picked (number + 1), 0 ends
 SV sh_nub, 2                        ; ...nr_nofit0's two utility slots (15.10.5)
 SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
 SV sh_nopen, 1                      ; ...1: the page opens at the next show
 SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
+%if sh_nfresh != sh_nopen + 1
+ %error "nr_open: sh_nopen and sh_nfresh are one word"
+%endif
 SV sh_ncht, 2                       ; ...the test cheat's letters matched
 SH_NSTN     equ 14                  ; (sh_newrun clears those)
 SV sh_nent, 1                       ; ...the entry under the cursor

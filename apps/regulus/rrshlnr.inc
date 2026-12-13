@@ -49,13 +49,13 @@ sh_newrun:
     pop es
     mov di, sh_nst                  ; the pages' state, from zero
     mov cx, SH_NSTN
-    xor al, al
+    xor ax, ax
     cld
     rep stosb
     mov [sh_ngen], al               ; (no GENERATING..., no message, R3D's
     mov [sh_nsub], al               ; window the title's whole view, the
     mov [sh_vredo], al              ; title's plate no longer waited for)
-    mov word [sh_nmsg], 0
+    mov [sh_nmsg], ax
     call sh_mload                   ; the slot's META: CROWNS, what it owns,
     or byte [sh_meta + RRMS_BGUNL], 1   ; (VANCE is always met)
     mov al, [sh_meta + RRMS_LCLASS] ; the last run's class and pilot
@@ -108,9 +108,10 @@ sh_newrun:
 ; when one opened (sh_nopen), else the cells that changed
 nr_show:
     call nr_compose
-    cmp byte [sh_nopen], 0
-    je .d
-    mov byte [sh_nopen], 0
+    xor ax, ax
+    xchg al, [sh_nopen]
+    or al, al
+    jz .d
     mov si, sh_pg_nr
     jmp sh_popen
 .d:
@@ -181,8 +182,7 @@ nr_scene:
 nr_open:
     mov [sh_npg], al
     mov byte [sh_nask], 0
-    mov byte [sh_nopen], 1
-    mov byte [sh_nfresh], 1
+    mov word [sh_nopen], 0101h      ; (and sh_nfresh)
     mov ah, [sh_ncls]
     cmp al, NP_SHIPS
     je .c
@@ -192,8 +192,7 @@ nr_open:
     xor ah, ah
     cmp al, NP_HUB
     jne .c
-    mov byte [sh_nseq], 0
-    mov byte [sh_nhc], 4
+    mov word [sh_nhc], 4            ; (sh_nhc 4, sh_nseq 0)
 .c:
     mov [sh_ncur], ah
     ret
@@ -255,8 +254,7 @@ nr_anybuy:
     inc dh
     dec dl
     jnz .l
-    pop dx
-    clc
+    pop dx                          ; (CF=0: the TEST's)
     ret
 .y:
     pop dx
@@ -320,8 +318,7 @@ nr_owned:
     mov al, [sh_meta + RRMS_STORE + 1]
     test al, [bx + RRCE_FLAG]
     jnz .y
-    clc
-    jmp short .x
+    jmp short .x                    ; (CF=0: the TEST's)
 .bit:
     shr ax, cl
     shr ax, 1
@@ -489,13 +486,10 @@ nr_met:
     shl bx, 1
     shl bx, 1
     cmp byte [rrshp_pil + bx + RRPI_BG], 0FFh
-    je .n
+    je .x                           ; (CF=0)
     mov ax, [sh_meta + RRMS_BGUNL]
     shr ax, cl
     shr ax, 1
-    jmp short .x
-.n:
-    clc
 .x:
     pop cx
     pop bx
@@ -511,7 +505,7 @@ nr_picked:
     xor si, si
 .l:
     cmp si, 3
-    jae .n
+    jae .x                          ; (CF=0)
     cmp al, [sh_npk + si]
     je .y
     inc si
@@ -520,9 +514,6 @@ nr_picked:
     mov dx, si
     inc dx
     stc
-    jmp short .x
-.n:
-    clc
 .x:
     pop si
     pop ax
@@ -575,11 +566,10 @@ nr_key:
     or bl, bl
     jz .title
     lea ax, [bx - 1]
-    call nr_open
-    clc
-    ret
+    jmp short .opc
 .hub:
     mov al, NP_HUB
+.opc:
     call nr_open
     clc
     ret
@@ -589,13 +579,10 @@ nr_key:
     cmp al, 9                       ; TAB
     jne .mv
     mov al, bl
-    call nr_on
-    clc
-    ret
+    jmp short .onc
 .mv:
-    mov dl, -1                      ; the cursor: Up and Down on a list,
-    mov dh, S_UP                    ; Left and Right on PILOT
-    mov cl, S_DOWN
+    mov dx, S_UP << 8 | 0FFh        ; the cursor: Up and Down on a list,
+    mov cl, S_DOWN                  ; Left and Right on PILOT (DL = -1)
     cmp bl, NP_PILOT
     jne .m1
     mov dh, S_LEFT
@@ -630,6 +617,7 @@ nr_key:
     mov [sh_npil], al
 .onp:
     mov al, [sh_npg]
+.onc:
     call nr_on
     clc
     ret
@@ -650,13 +638,9 @@ nr_key:
     jz .e3
     call nr_nofit                   ; (refused: the reason - the owner)
     jnc .fit
-    mov di, sh_nmb                  ; NO FREE UTILITY SLOT ON LANTERN
-    mov si, sh_s_nfu
-    call nr_bcpy
+    mov si, sh_s_nfu                ; NO FREE UTILITY SLOT ON LANTERN
     mov al, [sh_ncls]
-    call nr_name
-    call nr_bcpy
-    jmp .says
+    jmp short .nm
 .fit:
     jmp nr_fit
 .e3:
@@ -665,10 +649,11 @@ nr_key:
     jnz .say
     test ah, NE_OPEN
     jnz .e4
-    mov di, sh_nmb                  ; FIRST BUY <its prerequisite>
-    mov si, sh_s_nfb
-    call nr_bcpy
+    mov si, sh_s_nfb                ; FIRST BUY <its prerequisite>
     mov al, [bx + RRCE_PRE]
+.nm:                                ; the text SI, then entry AL's name
+    mov di, sh_nmb
+    call nr_bcpy
     call nr_name
     call nr_bcpy
     jmp short .says
@@ -697,11 +682,12 @@ nr_key:
 ; nr_wmeta - the slot's META into its record, its sum and the disk now
 ; (RRRQ_META, DL 1). CF=0; clobbers AX, DX, DI, ES
 nr_wmeta:
+    mov dl, 1
+.d:                                 ; (nr_buy's: DL = 0)
     push ds
     pop es
     mov di, sh_meta
     mov al, RRRQ_META
-    mov dl, 1
     RR_SVC RRSV_RUN
     clc
     ret
@@ -792,12 +778,9 @@ nr_leave:
     je .t
     call nr_wmeta
 .t:
-    mov word [sh_ent], 0            ; the title, drawn whole
     mov byte [sh_nnavx], 1          ; (its view R3D's whole again: 17.9)
-    mov ax, [sh_now]
-    mov [sh_idle], ax
     stc
-    ret
+    jmp sh_config.back              ; the title, drawn whole (CF kept)
 
 ; nr_buy - AL = the entry under the cursor: bought (rrship.cat_buy) - the
 ; CROWNS spent, owned - and META put back into the slot's record in memory
@@ -821,15 +804,14 @@ nr_buy:
     cmp al, RRCK_PERKS
     jne .u
     mov cl, [bx + RRCE_BIT]
+    xor ch, ch
     mov ax, 1
     xor dx, dx
+    jcxz .pp
 .pb:
-    or cl, cl
-    jz .pp
     shl ax, 1
     rcl dx, 1
-    dec cl
-    jmp short .pb
+    loop .pb
 .pp:
     or [sh_meta + RRMS_POWNED], ax
     or [sh_meta + RRMS_POWNED + 2], dx
@@ -851,12 +833,8 @@ nr_buy:
 .w:
     mov byte [sh_ndirty], 1
     push bx
-    push ds
-    pop es
-    mov di, sh_meta
-    mov al, RRRQ_META
     xor dl, dl
-    RR_SVC RRSV_RUN
+    call nr_wmeta.d
     pop bx
     mov di, sh_nmb
     mov ax, bx
@@ -892,31 +870,31 @@ nr_fit:
     inc si
     cmp si, 3
     jb .r
-    clc
-    ret
+    ret                             ; (CF=0: SI is 3)
 .add:
     push ax
-    call nr_npicks
-    mov ah, al
-    call nr_pslots
-    cmp ah, al
+    call nr_pfull                   ; (BL = the picks)
     pop ax
     jb .ok
     mov word [sh_nmsg], sh_s_nfree
-    clc
-    ret
+    ret                             ; (CF=0)
 .ok:
-    push ax
-    call nr_npicks
-    mov bl, al
     xor bh, bh
-    pop ax
     sub al, RRCK_PERKS0 - 1
     mov [sh_npk + bx], al
     clc
     ret
 
 ; nr_cur - AL = the entry under the cursor (a list page's). Clobbers BX CX
+; nr_pfull - the picks against the perk slots: flags of (picks CMP slots),
+; BL = AH = the picks, AL = the slots
+nr_pfull:
+    call nr_npicks
+    mov bl, al
+    mov ah, al
+    call nr_pslots
+    cmp ah, al
+    ret
 nr_cur:
     mov bl, [sh_npg]
     call nr_pgn
@@ -1004,10 +982,7 @@ nr_can:
     mov si, sh_s_nsign
     jmp short .no
 .k:
-    call nr_npicks
-    mov ah, al
-    call nr_pslots
-    cmp ah, al
+    call nr_pfull
     jbe .f
     mov si, sh_s_moreps             ; MORE PERKS THAN PERK SLOTS
     jmp short .no
@@ -1116,8 +1091,7 @@ nr_dbuf:
     mov di, sh_tbuf
     call sh_dec
     mov byte [di], 0
-    mov ax, di
-    sub ax, sh_tbuf
+    lea ax, [di - sh_tbuf]
     pop cx
     mov ch, al
     pop di
@@ -1165,39 +1139,32 @@ nr_box:
     call nr_hl
     pop dx
     mov ax, dx                      ; the corners
-    call nr_at
-    mov ah, TG_NTL
-    call .c
+    mov ch, TG_NTL
+    call .ac
     mov al, bl
     mov ah, dh
-    call nr_at
-    mov ah, TG_NTR
-    call .c
+    mov ch, TG_NTR
+    call .ac
     mov al, dl
     mov ah, bh
-    call nr_at
-    mov ah, TG_NBL
-    call .c
+    mov ch, TG_NBL
+    call .ac
     mov ax, bx
-    call nr_at
-    mov ah, TG_NBR
-    call .c
+    mov ch, TG_NBR
+    call .ac
     mov ah, dh                      ; the sides
+    mov ch, TG_NV
 .v:
     inc ah
     cmp ah, bh
     jae .lab
     push ax
     mov al, dl
-    call nr_at
-    mov ah, TG_NV
-    call .c
+    call .ac
     pop ax
     push ax
     mov al, bl
-    call nr_at
-    mov ah, TG_NV
-    call .c
+    call .ac
     pop ax
     jmp short .v
 .lab:
@@ -1214,7 +1181,9 @@ nr_box:
     call nr_s
     mov ah, ' '
     jmp nr_c
-.c:
+.ac:                                ; glyph CH at (AH, AL), the box's
+    call nr_at
+    mov ah, ch
     mov al, [sh_nbe]
     jmp nr_own
 .x:
