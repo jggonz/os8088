@@ -1501,6 +1501,7 @@ def flt_ship(img, S, stn, lnk=None):
     hits = stn_beside(fl, stn, lnk)
     r = random.Random(7)
     full = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
+    skirm = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_SKIRM"]   # (18.26.5.1)
     bad, n = [], 0
     for cls in range(len(RS.HOST_SHIPS)):
         fresh = RS.pack(RS.new_system(RS.HOST_SHIPS[cls]))
@@ -1533,7 +1534,7 @@ def flt_ship(img, S, stn, lnk=None):
                      (R.I_ARMOURY + r.randrange(R.ARMOURY_N), 1), (r.randrange(256), r.randrange(256))]))
                 arm = bytes(r.choice([0, r.randrange(1, R.W_N), 0x80 + r.randrange(R.PART_N), r.randrange(256)])
                             if j % R.ARM_SIZE == 0 else r.randrange(256) for j in range(R.ARM_SIZE * R.ARMOURY_N))
-            for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"]):
+            for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"], skirm):
                 blk = bytearray(SAVED)
                 blk[G.run_at("run_ship"):G.run_at("run_ship") + R.SHIP_SIZE] = rec
                 blk[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS] = hold
@@ -1545,8 +1546,8 @@ def flt_ship(img, S, stn, lnk=None):
                 fl.wr(MOD, S["fl_sp"], bytes([cls, 0]))
                 fl.call(S["fl_shipin"])
                 got = fl.rd(STATE, 0, len(fresh))
-                want = (G.ship_apply(G.ship_derive(fresh, blk, cls), blk, cls) if flags == full
-                        else fresh)
+                want = (G.ship_apply(G.ship_derive(fresh, blk, cls), blk, cls)
+                        if flags in (full, skirm) else fresh)
                 n += 1
                 if got != want:
                     j = next(i for i in range(len(fresh)) if got[i] != want[i])
@@ -1557,6 +1558,62 @@ def flt_ship(img, S, stn, lnk=None):
     return bad, n
 
 
+def shl_ptier(shimg, SH, flimg, stimg):
+    """(REGULUS-SPEC 18.26.5.1) QUICK SKIRMISH's PLAYER TIER: SETUP's Enter
+    (sh_setup.fly, run to sh_mode_go) on every class and tier 0..3, the RUN
+    block full of junk before it -> the block SHL leaves is
+    rrship.skirm_run's (zeroed; at a tier the record and JINK at 3), the
+    scenario's flags a skirmish's - and FLT's fl_shipin on that block (STN's
+    rd_derive beside it) flies rrsim.new_system(cls, ptier=g)'s ship: the
+    turn, speed and shield the tier promises"""
+    rsz = SH["RRRN_SIZE"]
+    bad, n = [], 0
+    for cls in range(R.CLASS_N):
+        fresh = RS.pack(RS.new_system(cls, kind=0))
+        for g in range(R.SKIRM_TIER_MAX + 1):
+            sh = Near(shimg)
+            ctx = struct.unpack_from("<H", shimg, K["RRH_CTX"])[0]
+            sh.wr(MOD, ctx + K["RRC_STATE"], struct.pack("<H", STATE))
+            sh.wr(STATE, RUN, bytes([0xA5]) * rsz)
+            sh.wr(MOD, SH["sh_pl"], bytes([cls, 1, 0, g, 0, 0]))  # pl, en, ar, ptier, tier, liv
+            mu = sh.mu
+            mu.reg_write(UC_X86_REG_SS, STK)
+            mu.reg_write(UC_X86_REG_SP, 0xFF00)
+            for k_, v in dict(cs=MOD, ds=MOD, es=MOD).items():
+                mu.reg_write(REG[k_], v)
+            mu.emu_start((MOD << 4) + SH["sh_setup.fly"], (MOD << 4) + SH["sh_mode_go"],
+                         count=100000)
+            got = sh.rd(STATE, RUN, rsz)
+            want = R.skirm_run(cls, g, rsz)
+            flags = sh.rd(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+            n += 1
+            if got != want:
+                j = next(i for i in range(rsz) if got[i] != want[i])
+                bad.append("class %d tier %d: the RUN block's byte %d is %02X, skirm_run's %02X"
+                           % (cls, g, j, got[j], want[j]))
+                continue
+            if flags & ~K["RRSNF_GEN"] != (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
+                                           | K["RRSNF_SKIRM"]):
+                bad.append("class %d tier %d: the scenario's flags %02X" % (cls, g, flags))
+            fl = Near(flimg)                    # ...and FLT flies it
+            stn_beside(fl, stimg)
+            fl.wr(STATE, 0, fresh)
+            fl.wr(STATE, RUN, got)
+            fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([flags]))
+            fl.wr(MOD, SF_["fl_sp"], bytes([cls, 0]))
+            fl.call(SF_["fl_shipin"])
+            st = RS.unpack_into(RS.Rec(RS.STATE), RS.STATE, fl.rd(STATE, 0, RS.STATE_SIZE))
+            ref = RS.new_system(cls, kind=0, ptier=g)
+            if RS.pack(st) != RS.pack(ref):
+                bad.append("class %d tier %d: FLT's ship (turn %d speed %d shield %d) is not "
+                           "new_system(ptier)'s (%d %d %d)" % (
+                               cls, g, st.pstat.turn_rate, st.pstat.speed_max,
+                               st.pstat.shield_max, ref.pstat.turn_rate, ref.pstat.speed_max,
+                               ref.pstat.shield_max))
+    return bad, n
+
+
+SF_ = {}                          # (shl_ptier: FLT's labels, main sets them)
 FLT_SEG = 0x5000                  # (FLT laid beside SHL: H2, REGULUS-SPEC 3.2)
 
 
@@ -1855,6 +1912,27 @@ def main():
     check(not bad, "SHL's sh_sel (SETUP's ship preset) reads FLT's fs_pship/fs_eship out of "
           "FLT's image through RRC_LFLT on %d rows and ships, DS and ES kept" % n,
           "REGULUS-SPEC 3.2: " + "; ".join(bad[:4]))
+    SF_.update(SF)
+    bad, n = shl_ptier(shimg, SH, flimg, stimg)
+    check(not bad, "(18.26.5.1) QUICK SKIRMISH's PLAYER TIER: SETUP's Enter leaves the RUN "
+          "block rrship.skirm_run's (the record, JINK at 3) and FLT's fl_shipin flies "
+          "rrsim.new_system(ptier)'s ship on %d classes x tiers" % n,
+          "REGULUS-SPEC 18.26.5.1: " + "; ".join(bad[:4]))
+    red = bytearray(shimg)                                  # RED ARM: the row
+    at = shimg.find(b"\x8A\x16" + struct.pack("<H", SH["sh_ptier"]), SH["sh_setup.fly"])
+    assert SH["sh_setup.fly"] < at < SH["sh_setup.stk"], at  # ignored - the
+    red[at:at + 4] = b"\x30\xD2\x90\x90"                  # tier read as 0
+    rb, _ = shl_ptier(bytes(red), SH, flimg, stimg)
+    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX, "RED ARM: SETUP's Enter ignoring the "
+          "PLAYER TIER row (sh_ptier read as 0) differs on every class at tiers 1-3 (%d)"
+          % len(rb), "the row is not tested - it cannot fail")
+    red = bytearray(flimg)                                  # RED ARM: fl_shipin
+    assert red[SF["fl_shipin"] + 4] == 0xA8                 # without its SKIRM
+    red[SF["fl_shipin"] + 5] = 0                            # door (test al, 0)
+    rb, _ = shl_ptier(shimg, SH, bytes(red), stimg)
+    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX, "RED ARM: fl_shipin without its "
+          "RRSNF_SKIRM door flies the stock ship at tiers 1-3 (%d differ)" % len(rb),
+          "FLT's door is not tested - the row cannot fail")
     bad, n = flt_ship(flimg, SF, stimg)
     check(not bad, "FLT's fl_shipin (CONTINUE's ship: the DERIVED SHIP - STN's rd_derive, "
           "far-called through RRC_LSTN with STN never loaded, writing nothing of STN's and "

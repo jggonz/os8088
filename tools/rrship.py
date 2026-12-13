@@ -2226,6 +2226,107 @@ def ship_fresh(cls, parts=(0,) * PART_SLOTS):
                 brk=0, hdmg=0, jfuel=JTANK[cls], util=[0, 0], upg=[0] * 8, rsv=stock_reserves(cls),
                 sfuel=STANK[cls], dup=0)
 
+
+# QUICK SKIRMISH's PLAYER TIER (the owner, 2026-12-13: "add a 'tier' to the
+# player ship in quick skirmish so I don't have to go all the way there to
+# test"; REGULUS-SPEC 18.26.5.1). SETUP's YOU row: T steps 0 (STOCK: no
+# record, today's flight) .. SKIRM_TIER_MAX; at grade g SHL's sh_ptfit
+# writes this SHIP RECORD into the skirmish's (zeroed) RUN block and FLT's
+# fl_shipin derives it as a CONTINUE's - the class's own stock fit with
+# EVERY upgrade it can carry at grade g:
+#   * each MOUNT the class's stock weapon NAMED (a stock mount's bytes are
+#     not read: ship_clean) with the two of its twelve stats combat
+#     balance pass 1 measured as moving a fight - RATE and POWER (26.15:
+#     RATE3+PWR3 the DPS upgrade; a mount takes two) - and so the weapon's
+#     own rack (an upgraded instance's, as a run flies it);
+#   * the SHIELD part's two (CAPACITY, REGULATOR), the PLANT's two
+#     (OUTPUT, STORE) and the DRIVE's two (TURN, SPEED): a part has two
+#     stats, so all of them;
+#   * at grade 3 the perk JINK (26.15's evasion x4) in the block's PERK
+#     FLAGS, which rd_derive reads.
+# The gauges FFFF (fl_shipin takes the least of the saved and the derived:
+# the derived ship's, full), the routing BAL, no reserve (a skirmish has no
+# run to reload from), no utility but the stock.
+SKIRM_TIER_MAX = 3
+SKIRM_WUPS = (UP_RATE, UP_POWER)        # a mount's two (26.15's ranking)
+SKIRM_SUPS = (UPS_CAPACITY, UPS_REGULATOR)
+SKIRM_PUPS = (UPP_OUTPUT, UPP_STORE)
+SKIRM_JINK = 3                          # the grade that adds JINK
+
+
+def skirm_guns(cls):
+    """The record's two mount bytes at a PLAYER TIER: the class's stock
+    weapon ids (0 for a mount the class leaves EMPTY: the stock, none) -
+    SHL's rrshp_sfit (emit-fence)."""
+    return [f[0] if f else 0 for f in CLASSES[cls]['fit']]
+
+
+def skirm_fit(cls, grade):
+    """The SHIP RECORD (ship_unpack's dict, 'jink' the perk) QUICK
+    SKIRMISH flies class `cls` at PLAYER TIER `grade` (1..SKIRM_TIER_MAX);
+    None at 0 (STOCK: no record - the class's preset)."""
+    if not grade:
+        return None
+    assert 1 <= grade <= SKIRM_TIER_MAX
+    w = [up(s, grade) for s in SKIRM_WUPS]
+    upg = w + w + [up(s, grade) for s in SKIRM_SUPS] + [up(s, grade) for s in SKIRM_PUPS]
+    return dict(set=1, cls=cls, hull=0xFFFF, shield=0xFFFF, energy=0xFFFF, ammo=[0xFF, 0xFF],
+                flares=0xFF, route=0, parts=skirm_guns(cls) + [0] * (PART_SLOTS - 2), brk=0,
+                hdmg=0, jfuel=0, util=[0, 0], upg=upg, rsv=[0, 0], sfuel=0,
+                dup=grade | grade << 4, jink=grade >= SKIRM_JINK)
+
+
+def skirm_run(cls, grade, run_len=None):
+    """The skirmish's RUN block as SHL leaves it at Enter: zeroed (sh_runz)
+    and, at a PLAYER TIER, skirm_fit's record at run_ship and JINK's bit at
+    grade SKIRM_JINK (sh_ptfit)."""
+    run = bytearray(run_len or run3_at('run_perks') + 4)
+    sh = skirm_fit(cls, grade)
+    if sh:
+        o = run3_at('run_ship')
+        run[o:o + SHIP_SIZE] = ship_pack(sh)
+        if sh['jink']:
+            run[run3_at('run_perks') + PK_JINK // 8] |= 1 << (PK_JINK & 7)
+    return bytes(run)
+
+
+def skirm_problems():
+    """The PLAYER TIER's promises (18.26.5.1) -> the failures: every class's
+    stock weapons take RATE and POWER (up_fits - so no grade the row
+    names is cleaned to nothing), every grade's record survives ship_clean
+    whole (but an EMPTY mount's two bytes: the ATLAS's ALT), and each grade turns, runs and holds more shield than the grade
+    below it (the stock at 0)."""
+    bad = []
+    for k in range(CLASS_N):
+        for n, wid in enumerate(skirm_guns(k)):
+            for s in SKIRM_WUPS:
+                if wid and not up_fits(wid, s):
+                    bad.append('%s mount %d: %s does not take %s'
+                               % (CLASSES[k]['name'], n, WEAPONS[wid]['label'], UP_NAMES[s]))
+        prev = None
+        for g in range(SKIRM_TIER_MAX + 1):
+            sh = skirm_fit(k, g)
+            d = derive_fields(k) if sh is None else stat_of_fields(sh)
+            if sh is not None:
+                parts, upg, _u = ship_clean(sh)
+                want = [0 if j < 4 and not skirm_guns(k)[j // 2] else u
+                        for j, u in enumerate(sh['upg'])]
+                if upg[:8] != want or parts != sh['parts']:
+                    bad.append('%s grade %d: ship_clean drops %s' % (CLASSES[k]['name'], g,
+                                                                    upg))
+            v = (d['turn_rate'], d['speed_max'], d['shield_max'])
+            if prev is not None and not all(a > b or a == 255 for a, b in zip(v, prev)):
+                bad.append('%s grade %d: turn/speed/shield %s not past %s'
+                           % (CLASSES[k]['name'], g, v, prev))
+            prev = v
+    return bad
+
+
+def stat_of_fields(sh):
+    """A ship record's derived fields (derive_fields of its cleaned fit)."""
+    parts, upg, utils = ship_clean(sh)
+    return derive_fields(sh['cls'], parts, 0, upg, utils)
+
 # ---------------------------------------------------------------------------
 # META per slot (64 bytes) and the slot record (512) - REGULUS-SPEC 19.7
 # ---------------------------------------------------------------------------
@@ -6459,7 +6560,16 @@ def emit_fence(outdir):
          '%macro RRSHP_RSV 0',
          'rrshp_rsv: dw %s' % ', '.join(str(v) for k in range(CLASS_N) for v in stock_reserves(k)),
          'rrshp_tank: db %s' % ', '.join(str(v) for k in range(CLASS_N) for v in (JTANK[k], STANK[k])),
+         # (18.26.5.1) QUICK SKIRMISH's PLAYER TIER: the mounts' weapons
+         # NAMED (skirm_guns), so sh_ptfit's upgrades are read
+         'rrshp_sfit: db %s' % ', '.join(str(v) for k in range(CLASS_N) for v in skirm_guns(k)),
          '%endmacro']
+    # (18.26.5.1) sh_ptfit writes each of its four pairs (the two mounts',
+    # the SHIELD's, the PLANT's) as ONE word, (s1 << 4 | g) << 8 | s0 << 4 | g
+    assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one pair four times'
+    assert SKIRM_TIER_MAX == 3, 'SHL steps the row with AND 3'
+    L += ['RRSHP_SKUP0 equ %d' % SKIRM_WUPS[0], 'RRSHP_SKUP1 equ %d' % SKIRM_WUPS[1],
+          'RRSHP_SKMAX equ %d' % SKIRM_TIER_MAX, 'RRSHP_SKJINK equ %d' % SKIRM_JINK]
     # (RR_ABI 56, Wave H5) NEW RUN's pages and its first save: the unlock
     # costs, and by background its credits and the cargo hold_put leaves in
     # each class's hold - RRSHP_NHC (cell, item, count) triples, cell 0FFh
@@ -9333,6 +9443,29 @@ def selfcheck():
     check(any(x.startswith('WREN DRIVE TURN grade 1: 140 -> 140') for x in red)
           and any(x.startswith('WREN DRIVE SPEED grade 1') for x in red),
           'red arm: a DRIVE grade never applied was not caught')
+    # QUICK SKIRMISH's PLAYER TIER (REGULUS-SPEC 18.26.5.1): every class's
+    # stock weapons take RATE and POWER, each grade's record survives the
+    # cleaning, and each grade turns, runs and shields more than the one
+    # below (a WREN's grade 3: TURN 224, SPEED 3510, SHIELD 230, a FLINT 5
+    # damage every 8 ticks, JINK); RED ARM: a class's stock gun a CORONA
+    # (refuses POWER) is caught
+    bad = skirm_problems()
+    check(not bad, 'the PLAYER TIER: %s' % bad[:4])
+    w3 = stat_of_fields(skirm_fit(0, 3))
+    check((w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
+           w3['w'][0]['cool']) == (224, 3510, 230, 5, 8) and skirm_fit(0, 3)['jink']
+          and not skirm_fit(0, 2)['jink'] and skirm_fit(0, 0) is None,
+          'the PLAYER TIER on a WREN at grade 3: %r' % (
+              (w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
+               w3['w'][0]['cool']),))
+    keep = CLASSES[0]['fit']
+    CLASSES[0]['fit'] = [_fit(W_CORONA), keep[1]]
+    try:
+        red = skirm_problems()
+    finally:
+        CLASSES[0]['fit'] = keep
+    check(any('does not take POWER' in x for x in red),
+          'red arm: a stock gun that refuses POWER was not caught (%s)' % red[:2])
     check(weapon_rec(W_FLINT, (up(UP_POWER, 1), 0))['dmg'] == 3
           and weapon_rec(W_SERPENTINE, (up(UP_SHIELDB, 1), 0))['split'] == 0x5D
           and fitted(0, [0] * 6, [0] * 6 + [up(UPP_OUTPUT, 1), 0])[0]['plant'] == CLASSES[0]['plant'] + 1

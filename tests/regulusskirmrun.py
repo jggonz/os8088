@@ -23,7 +23,9 @@ system" (REGULUS-SPEC 18.26.5, the ruling).
 
 One boot, the 5150's CGA, by keys throughout (two pokes where named):
 
-  0. THE OWNER'S PATH, cold: QUICK SKIRMISH first, YOU Left (KITE), ENEMY
+  0. THE OWNER'S PATH, cold: QUICK SKIRMISH first, YOU Left (KITE), T x3
+     (the PLAYER TIER 3: SHL's sh_ptier, the YOU row's hint 'TIER 3' -
+     REGULUS-SPEC 18.26.5.1), ENEMY
      Right x3 (PICKET), T x2 (its TIER 2: SHL's sh_tier, the ENEMY row's
      hint 'TIER 2' - REGULUS-SPEC 26.11, RR_ABI 170), Enter: mode SYSTEM in REGULUS with RRSNF_SKIRM (no
      RUN, no GEN), KITE v PICKET in the scenario; NAV in OPEN SPACE (here
@@ -31,10 +33,14 @@ One boot, the 5150's CGA, by keys throughout (two pokes where named):
      seed)` - not LASTPORT, not any POI; FLT's flags SYS | SKIRM | ENEMY,
      the enemy a PICKET AT TIER 2 (the scenario's RRSN_AREA bits 5-7, the
      block's etier, its hull and speed rrsim.new_state's 'picket.t2')
-     inside 3 km, hostile; the RUN block empty. FS_result poked WON: RESULT (the fight's
+     inside 3 km, hostile; the player's ship rrsim.new_system('kite',
+     ptier=3)'s (turn, speed, shield, hull, energy, JINK, the gun) and the
+     RUN block rrship.skirm_run's (the record, JINK - no run: no magic, no
+     CROWNS). FS_result poked WON: RESULT (the fight's
      end FROZEN, FSF_SKIRM - a SYSTEM flight's would dissolve), Enter:
      SETUP; Enter again: another skirmish, at ANOTHER place (another
-     seed); Esc: SETUP, Esc: the title;
+     seed), the PLAYER TIER still 3; Esc: SETUP, Up to the YOU row and T
+     once: STOCK again (sh_ptier 0); Esc: the title;
      Between the first skirmish's check and the poke: the fight flown
      546 ticks (15 s) - SCR's hail (nv_hk) empty and the message line free
      of C:ANSWER throughout (REGULUS-SPEC 18.26.5 5, the owner 2026-12-13:
@@ -152,6 +158,7 @@ def in_mode(p, mode, what, guest=60.0):
 
 
 TIER = 2                            # (26.11) SETUP's ENEMY TIER, by T twice
+PTIER = 3                           # (18.26.5.1) SETUP's PLAYER TIER, by T x3
 
 
 def skirmish(m, p, what):
@@ -194,8 +201,19 @@ def skirmish(m, p, what):
           "KITE's: %d), range %d hu (want inside 3 km)"
           % (what, st.flags, st.ehull, st.estat.speed_max, ref.ehull,
              ref.estat.speed_max, st.pstat.hull_max, ref.pstat.hull_max, st.range))
-    nz = sum(1 for b in run_block(m, p) if b)
-    check(nz == 0, "%s: no run - the RUN block's %d bytes not 0" % (what, nz))
+    import rrship as R
+    rb = run_block(m, p)
+    want = R.skirm_run(1, PTIER, len(rb))
+    nz = sum(1 for a, b in zip(rb, want) if a != b)
+    check(nz == 0, "%s: no run - the RUN block is rrship.skirm_run's (the PLAYER TIER %d's "
+          "record): %d bytes differ" % (what, PTIER, nz))
+    pr = S.new_system("kite", ptier=PTIER).pstat
+    f = lambda ps: (ps.turn_rate, ps.speed_max, ps.shield_max, ps.hull_max, ps.energy_max,
+                    ps.profile, ps.w[0].dmg, ps.w[0].cool, ps.w[1].dmg)
+    check(f(st.pstat) == f(pr), "%s: the player flies the PLAYER TIER %d - turn, speed, "
+          "shield, hull, energy, profile, the gun's damage and cool, the missile's damage "
+          "%r (rrsim.new_system('kite', ptier=%d): %r)" % (what, PTIER, f(st.pstat), PTIER,
+                                                           f(pr)))
     return P
 
 
@@ -247,6 +265,12 @@ def main():
             return
         p.wait_ticks(12)
         key(p, "ArrowLeft", 8)          # YOU: CORSAIR -> KITE
+        for _ in range(PTIER):          # (18.26.5.1) T: the PLAYER TIER
+            key(p, "KeyT", 8)
+        check(shl_byte(m, p, "sh_ptier") == PTIER
+              and shl_byte(m, p, "sh_s_shtier+5") == ord("0") + PTIER,
+              "0. T x%d on the YOU row: SHL's sh_ptier %d, the hint's digit %r (want 'TIER %d')"
+              % (PTIER, shl_byte(m, p, "sh_ptier"), chr(shl_byte(m, p, "sh_s_shtier+5")), PTIER))
         key(p, "ArrowDown", 8)          # ENEMY: GUNSHIP -> PICKET
         for _ in range(3):
             key(p, "ArrowRight", 8)
@@ -287,6 +311,14 @@ def main():
         M.keystroke(m, "Escape")        # (a SYSTEM flight's Esc: SETUP)
         if not in_mode(p, K["RRMO_SETUP"], "0. Esc: SETUP"):
             return
+        p.wait_ticks(12)
+        for _ in range(3):              # (18.26.5.1) the YOU row, T: STOCK
+            if shl_byte(m, p, "sh_row") == 0:
+                break
+            key(p, "ArrowUp", 8)
+        key(p, "KeyT", 8)
+        check(shl_byte(m, p, "sh_ptier") == 0, "0. the YOU row's T after TIER 3: STOCK "
+              "(sh_ptier %d)" % shl_byte(m, p, "sh_ptier"))
         M.keystroke(m, "Escape")
         if not in_mode(p, K["RRMO_TITLE"], "0. Esc: the title"):
             return
