@@ -1,0 +1,335 @@
+# Regulus Run: the combat frame-rate plan (CGA first)
+
+**Status: a PLAN. Nothing below is built.** Branch
+`claude/regulus-perf-experiment-ghcnlx`, cut from
+`claude/space-combat-sim-plan-ghcnlx` at `2511479c` (2026-12-13).
+Every figure is marked MEASURED (MartyPC's cycle counter, the 5150 CGA
+twin at 4.77 MHz, this tree) or PREDICTED (arithmetic on measured
+figures). docs/REGULUS-SPEC.md 6.5 is the bench this plan is judged by.
+
+The owner's ask: on CGA, active combat while turning with a background
+prop in view runs at about 9.5 frames a second; the wish is 13 to 14. The
+game need not stay pixel identical or tick identical, but must keep
+substantially the same look and feel.
+
+## 1. The target, in cycles
+
+The frame loop runs the ticks that are owed (36.41 a second, at most 4 a
+frame) and then draws, so the simulation takes a fixed share of the
+processor and the frame rate is
+
+    fps = (4,772,727 - 36.41 x t) / C
+
+with `t` the cycles of one tick and `C` the cycles of everything in a
+frame that is not a tick. The bench steps two ticks a frame; the game at
+9 frames a second runs four. So the bench's frame totals flatter the
+heavy case, and every figure below is turned into a real frame rate with
+this formula.
+
+| CGA, options on (interlace, 12 dust, fast backdrops) | bench frame | `C` | `t` | real fps |
+|---|---|---|---|---|
+| no backdrop, mean | 321k | 291k | 15.1k | 14.5 |
+| nebula in view, mean | 385k | 355k | 15.1k | 11.9 |
+| nebula in view, heaviest tenth | 494k | 459k | 17.8k | **9.0** |
+| planet, heaviest tenth | 454k | 417k | 18.5k | 9.8 |
+| template kinds (areas 9-13), heaviest tenth | 474-488k | 437-451k | 18-19k | 9.1-9.4 |
+| a station mesh behind the fight, heaviest tenth | 452k | 416k | 18.1k | 9.9 |
+
+(MEASURED: `rrbench.py all base -m c -a 0,5,6,7,8,9,10,11,12,13 -o
+il=1,dust=1,neb=1`, 239 frames each, every run EXACT. The real-fps
+column is PREDICTED from them.) The owner's 9.5 is the heaviest tenth of
+any backdrop kind. **13.5 a second there needs `C` = 306k: 153k cycles,
+a third of the frame, has to go.** At 9.1 a second and below the tick
+cap binds and the game runs in slow motion as well.
+
+## 2. Where a heavy frame goes
+
+MEASURED: frame 48 of the nebula run (516k cycles), single-stepped
+(`TRACE=48 TRACESEQ=1`), every instruction attributed to its stage by
+the `r3_t_*` labels and the verbs' entries. Frames 37 and 43 agree to a
+few percent.
+
+| stage | cycles | share | what is in it |
+|---|---|---|---|
+| the ship (meshes) | 147.0k | 28.5% | 199 rows 66.2k; 34 edges 31.0k; per-face cull, shade and ink 18.5k; 9 polygons' vertex scans 8.6k; 25 segments 11.5k; products 4.3k |
+| the nebula (backdrop) | 95.1k | 18.4% | **64 rows 23.7k**; 32 edges 29.1k; the N-gons' vertices 21.1k; 4 polygons 5.8k; 16 segments 6.8k |
+| V.PRESENT (COMPOSE to the card) | 55.0k | 10.7% | some 700 words in 144 rows 35.5k; the interlaced backdrop 5.5k; per-rectangle set-up 6.2k; 22 dust bytes 4.9k |
+| transform | 51.3k | 9.9% | the ship's vertices 14.9k; projections 7.4k; the eye-line turn 3.7k; the blobs' geometry 7.5k; the packet's copy 4.2k |
+| two ticks | 33.4k | 6.5% | flat: the largest routine is 9.9k, the player's turn 6.2k |
+| lines (two beams) | 29.6k | 5.7% | the unrolled walks 16.2k |
+| W1.FRAME (the packet) | 27.4k | 5.3% | 8.1k of it the nebula's four directions |
+| dust step | 23.1k | 4.5% | 12 particles, ~1,600 each, two IMULs apiece |
+| erase | 14.2k | 2.7% | some 690 words in 127 rows |
+| dirty list | 12.6k | 2.4% | |
+| V.HUD | 11.9k | 2.3% | |
+| spine, keys, SHL | 14.0k | 2.7% | |
+| dust plot | 1.9k | 0.4% | |
+
+Inside those stages, not added to them: the kernel's timer interrupt,
+four a frame at 2.3k each (9.3k, 1.8%), and SND's service (~5k).
+
+What the trace settles:
+
+1. **A polygon's set-up costs as much as its rows.** Across the frame the
+   rows are 85.5k and the edges, segments and vertex scans 85.5k. An edge
+   is ~910 cycles (the slope's IMUL is 171 of them; the rest is moving
+   words), a row ~335.
+2. **The nebula pays 1,480 cycles a row drawn.** Its four discs are
+   8-gons: 32 of the frame's 66 edges, for 64 rows. Three quarters of the
+   backdrop's 95k is set-up that is the same every frame (see 3.1).
+3. **The row is at its floor.** ~335 cycles for some 30 instructions,
+   fetch-bound; the last three passes took what was there. Nothing in
+   this plan tries to make a row cheaper.
+4. **The card copy is at the card's price.** `rep movsw` to the CGA is 41
+   cycles a word (wait states), against 18 for the erase's `rep stosw` in
+   RAM. Only fewer words help.
+5. **The tick is flat and is now 15-18k** (6.4's table had 7.5k). At four
+   ticks a frame it is 60-70k of a real heavy frame, which the bench's
+   two-tick frame hides.
+6. **The ship's outline barely changes between frames.** In the bench's
+   fight the worst vertex moves a median 1.2 px a frame relative to the
+   ship's centre (2 px or less in 95% of frames, 3 or less in all), on a
+   73 x 39 px ship, while its centre moves a median 5.6 px a frame and
+   the view turns a mean 13 (the backdrop's centre): the ship mostly
+   SLIDES. (MEASURED on the bench's 239 packets through
+   `rrrender.mesh_transform`.)
+
+## 3. The ideas
+
+Savings are per frame in the heavy case (the nebula's heaviest tenth)
+unless said otherwise. "Likelihood" is of getting roughly the stated
+saving with no defect.
+
+### 3.1 Discs from a kept span table - the largest single item
+
+A disc's centre is a whole pixel (`r3_dgeom`) and its N-gon is built
+round it (`r3_dverts`: `V_X16 = cxp * 16 - S + 8`), so for a given
+(rx, ry, N) the disc is the SAME SHAPE wherever it is drawn. A backdrop's
+radii never change in an area. Today every frame rebuilds the vertices,
+scans them, sets up 8 to 16 edges and their segments, and then draws the
+same rows as last frame, shifted.
+
+Keep, per distinct (rx, ry, N), a table of half-widths by row (it is
+left-right and top-bottom symmetric, at most 127 bytes), made once by
+the existing edge walk. A frame's disc is then a row loop: x0 = cx - hw,
+x1 = cx + hw, the same mask tables and writes, the clamp when the disc
+meets a side, odd rows skipped under the interlace.
+
+- **Saves** (PREDICTED): the nebula's 95k becomes 64 rows x ~300 + 4 x
+  ~600 + ~3k, about 25k: **-62k in the heaviest tenth, -26k at the mean**.
+  A sun the same way.
+- **Look**: none. The pixels are today's, byte for byte; `rrexact` stays
+  as it is and `rrrender` changes only if the table's walk is written
+  apart from the polygon's.
+- **A gift**: FULL discs (16-gons) then cost what FAST ones do, so FAST
+  BACKDROPS can stop faceting the nebula.
+- **Cost**: ~500 bytes of R3D code and ~800 of bss a build; three builds
+  (1bpp, 2bpp, planar) and both ink families.
+- **Likelihood: 90%.**
+
+### 3.2 A planet and the template kinds: spans kept by ANGLE
+
+A planet's lit half and a template's polygons are rigid too, for a given
+light angle (256 steps a turn): the centre is a whole pixel and the
+points are rotated offsets (`r3_pverts`, `r3_tpt`). Record the spans
+when a polygon is drawn through the normal path and replay them while
+the angle stands.
+
+- MEASURED on the bench (yaw held, pitch alternating, rolls now and
+  then): the angle is unchanged in 47% of consecutive frames, one step
+  (1.4 degrees) off in 33%, two in 14%.
+- **Exact rule** (replay only when unchanged): no look cost, about half
+  the frames hit. **With a dead band of two steps** (the cached angle
+  stands until it is 2.8 degrees out): ~90% hit; the terminator or the
+  template turns in steps of up to 2.8 degrees.
+- **Saves** (PREDICTED): 60-70% of the raster on a hit. A planet's
+  heaviest tenth 58k -> ~25k, a template's 58-77k -> ~30k, with the band.
+  A miss costs today's frame plus ~5% for the recording.
+- A template's DISC ops go through 3.1 and always hit.
+- **Likelihood: 75%** (exact rule), **65%** for the band's look to be
+  accepted as well.
+
+### 3.3 The ship's outline reused on alternate frames - the second largest
+
+Finding 6: the ship slides far more than it changes. Record the ship's
+spans (row, x0, x1, ink) relative to its projected centre while it is
+drawn in full. On the next frame, when its turned basis and range moved
+less than a threshold, skip the transform, the cull, every edge and
+segment, and replay the spans at the new centre.
+
+- **Saves** (PREDICTED): a full ship is ~165k (mesh 140k, its share of
+  the transform 25k); a replay is 199 rows x ~300 plus the projection
+  and the eye-line turn, about 65k; recording taxes a full frame ~10k.
+  Alternating: **-45k a frame on average in the heaviest tenth, -41k at
+  the mean**.
+- **Look**: on a replayed frame the ship is at the right place in last
+  frame's pose. In the bench that is a 1 to 2 px error at the worst
+  vertex; 9% of the ship's pixels differ along its outline at the median
+  (22% at the 90th percentile; MEASURED offline with `rrrender`). Its
+  turning animates at half the frame rate while its position stays at
+  the full rate. A hit flash, a model or level change, a close pass (the
+  true-perspective path) and a fast change of pose force a full draw.
+- **Decide by the picture first**: put the rule in `rrrender` and render
+  the bench's fight both ways side by side before any guest code.
+- **The frames alternate** between ~110k apart. The ticks owed follow
+  the time, so motion stays true, but the cadence is uneven; if it
+  shows, the per-hull variant (the body's spans refreshed one frame, the
+  pods' the next) levels it at the same average.
+- **Cost**: ~700 bytes of code, ~1.3KB of bss (400 spans).
+- **Likelihood: 75%** that it works as costed; **60%** that the owner
+  accepts the look.
+
+### 3.4 The ship's erase and copy by row, not by box
+
+With 3.3's span list R3D knows each row's leftmost and rightmost byte.
+The ship covers a little over half its box (and the box is the union of
+this frame's and last frame's place). Erase and copy each row's extent,
+this frame's united with last frame's, instead of the rectangle.
+
+- **Saves** (PREDICTED): about a third of the ship's 528 words copied
+  and of its erase: -8k to -10k. Needs a new dirty-list form for one slot
+  (VID's side is a row loop it nearly has).
+- **Likelihood: 65%.** Depends on 3.3.
+
+### 3.5 The dust in screen space
+
+Each particle today costs ~1,600 cycles a frame: two IMULs and ~90
+instructions of straight-line code for a turn in three axes and the
+push. In screen space a yaw or pitch is one shift per layer added to
+every particle, the push a radial step by layer, and only a roll needs
+products.
+
+- **Saves** (PREDICTED): 19.8k -> ~9k, **-10k**.
+- **Look**: the same field and motion; not the same pixels (`rrrender`
+  changes with it).
+- **Likelihood: 70%.**
+
+### 3.6 The HUD on alternate frames
+
+`V.HUD` is 12-17k a frame of checks and redraws; little of it is read
+at 12 a second. Run the instrument pass every second frame (the message
+line and the lock tone's lamp every frame), or split the instruments
+between the two.
+
+- **Saves**: **-6k to -8k** averaged. **Look**: a gauge moves a frame
+  later.
+- **Likelihood: 85%.**
+
+### 3.7 The packet: a nebula as one direction
+
+FLT turns each of four blob directions through the view every frame
+(8.1k) and R3D projects each (two divisions apiece). Turn and project
+the cluster's centre once; place the blobs by offsets in the view plane,
+turned by the roll.
+
+- **Saves**: **-5k to -8k** (FLT and the transform). **Look**: the
+  cluster no longer stretches toward the view's edge.
+- **Likelihood: 60%.** `rrsim.area_packet` and the bench's check change
+  with it.
+
+### 3.8 Small items in the copy and the list
+
+A fast path in `vid_rects` for a line piece of one or two rows (~175
+cycles of set-up each now, some 35 a beam frame); the dust bytes'
+loop (~210 a byte); `r3_lput`.
+
+- **Saves**: **-4k to -6k** in a beam frame. **Likelihood: 70%.**
+
+### 3.9 The polygon set-up, once more
+
+An edge at ~910 cycles and a segment at ~460 still have slack in how the
+chain is walked and what is stored. After 3.1 to 3.3 this runs only on a
+full ship frame.
+
+- **Saves**: **-5k** averaged (-10k on a full frame). **Likelihood:
+  50%**: three passes have been here.
+
+### 3.10 The tick: the player's turn on alternate ticks
+
+The tick is flat, so only a rule buys much. The precedent is the bolts
+(moved every other tick, two ticks' worth). Turning the slots and the
+enemy's place by the player's turn every second tick at twice the angle
+takes ~1.5k off the mean tick; at three ticks a frame that is 4.5k.
+
+- **Cost**: `RR_SIMVER`, `rrsim`, and the 56 recordings re-recorded.
+- **Likelihood: 50%**, and the smallest return for its blast radius.
+  Last in the order.
+
+### 3.11 Held in reserve: each has a visible cost
+
+| lever | saving | cost | why it waits |
+|---|---|---|---|
+| the ship's rows doubled (one row reckoned, written to two) | ~-20k | stair steps two rows high on shallow edges | a look change; the owner declined interlaced meshes, and this is its nearest relative |
+| 3.3 at two replays in three frames | ~-20k more | the pose up to ~3 px stale | only if one in two is accepted and not enough |
+| detail by turn rate (rows doubled or the medium model while the player turns hard) | -20k to -50k while turning | detail drops in motion | the heavy case IS the turn, so it aims well; still a look change |
+| the simulation at 18.2 ticks a second | ~-22k at 13 fps | every rate re-tuned, every recording, and a fast machine's motion at 18 a second | too much for 6% |
+| the kernel's timer interrupt (2.3k each, 36 a second) | ~-5k | kernel work for 1% | not this branch's |
+
+### 3.12 Ruled out by this profile
+
+- **A cheaper row or a cheaper card word**: both at their floors (2,
+  items 3 and 4).
+- **Drawing the ship straight onto the CGA**: the card has one page; a
+  ship takes 1.6 displayed frames to draw, so the glass would show it
+  half built in a third of all frames.
+- **A second page on the CGA**: the view alone is 8,192 bytes and the
+  screen 16,000 of the card's 16,384.
+- **Byte-aligned sprite replay of the ship**: a third of the span
+  replay's cost, but the ship would sit up to 2 px off its true place on
+  alternate frames, under the crosshair.
+
+## 4. The order, and what each step should reach
+
+PREDICTED, nebula in view, CGA, options on. `C` in thousands; fps from
+section 1's formula.
+
+| after | mean `C` | mean fps | heaviest tenth `C` | heaviest tenth fps |
+|---|---|---|---|---|
+| today (MEASURED) | 355 | 11.9 | 459 | 9.0 |
+| **Phase 1**: 3.1, 3.2 (exact rule), 3.5, 3.6, 3.7, 3.8 | ~308 | ~13.7 | ~369 | ~11.2 |
+| **Phase 2**: 3.3 | ~267 | ~15.8 | ~324 | ~12.8 |
+| **Phase 3**: 3.4, 3.9, 3.10, 3.2's dead band | ~252 | ~17.0 | ~303 | ~13.8 |
+
+- **Phase 1 changes no ship pixel** and is where the certainty is: the
+  typical backdrop frame reaches the target and the heaviest tenth gains
+  two frames a second. 3.1 alone is two thirds of it.
+- **Phase 2 is the one look decision.** Without it the heaviest tenth
+  stops near 11.5 to 12.
+- **Phase 3 is small items**; it turns 12.8 into the asked-for 13 to 14.
+
+**Overall odds** (my estimate): the heaviest tenth at 11 or better 90%,
+at 12 or better 75%, at 13 or better 55%. The mean backdrop frame at 13
+or better 85%.
+
+The planet, the template kinds and a station behind the fight follow
+the same shape (their heaviest tenths are 9.1 to 9.9 today); 3.2 does
+for them what 3.1 does for the nebula, at its hit rate. Hercules and VGA
+draw from the same source, so every R3D item lands there too; this plan
+measures CGA and names their rows in the final pass.
+
+## 5. How each step is checked
+
+- **Step 0**: fold the stage attribution used here into `rrbench.py` as
+  a `profile` verb (a traced frame by stage and routine), so every step
+  is read the same way.
+- Each item: reference first where pixels move (`tools/rrrender.py`),
+  then R3D; `rrbench.py snap` before and after, `diff` stage by stage on
+  areas 0, 6, 7 and one template area; a run is under a minute with the
+  boot cache.
+- Exactness: `rrexact` (3.1 and 3.2's exact rule must leave it green).
+- Look items (3.2's band, 3.3, 3.5, 3.7): a side-by-side sheet from
+  `rrrender` for the owner before the guest code, then the glass on
+  MartyPC.
+- The final pass, once: `soak -k 'regulus*' -k 't_regulus*'`, the bench
+  on all three adapters, and the free-running game's own frame counter
+  in a fight with a backdrop in view.
+
+## 6. Decisions the owner holds
+
+1. **3.3's look**: the ship's pose a frame stale on alternate frames.
+   Decided from the side-by-side sheet.
+2. **3.2's dead band**: a planet's terminator and a template turning in
+   steps of up to 2.8 degrees.
+3. **3.10**: whether a `RR_SIMVER` and 56 re-recordings are worth ~0.2
+   frames a second.
+4. Whether any of 3.11 comes out of reserve if Phase 3 lands short.
