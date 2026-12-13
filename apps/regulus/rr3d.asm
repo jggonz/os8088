@@ -1245,8 +1245,8 @@ r3_init:
     xchg al, [r3_conv]              ; is resident (REGULUS-SPEC 7.4), so a
     xor al, 1                       ; later load walks them for r3_hfp alone
     mov [r3_cvon], al
-    test al, al                     ; ...and its smooth tables made, once an
-    jz .tb                          ; image too (REGULUS-SPEC 11.4.1)
+    jz .tb                          ; ...and its smooth tables made, once an
+                                    ; image too (11.4.1; the XOR's flags)
     call r3_tabs
 .tb:
     mov ax, [..@r3_fka]             ; the ink sites as assembled: r3_drawfx
@@ -1510,14 +1510,17 @@ r3_gload:
 ; hull-first-face words, which this fills; DI += 8.
 r3_convlevel:
     lea si, [bx + R3_LVHDR]
-    mov al, [bx]                    ; nverts x 3 coordinates
-    mov ah, 3
-    mul ah
+    mov al, [bx]                    ; nverts x 3 coordinates, and then
+    xor ah, ah                      ; nplanes x 3 components: one run of
+    add al, [bx + 3]                ; bytes, (nverts + nplanes) x 3 (a level
+    adc ah, 0                       ; has a vertex: never none)
     mov cx, ax
+    shl ax, 1
+    add cx, ax
     cmp byte [r3_cvon], 0           ; (converted already: walked, r3_hfp's
     jne .v                          ; words its only output)
     add si, cx
-    jmp short .vd
+    jmp short .nop
 .v:
     mov al, [si]
     add al, 15
@@ -1525,23 +1528,6 @@ r3_convlevel:
     mov [si], al
     inc si
     loop .v
-.vd:
-    mov al, [bx + 3]                ; nplanes x 3 components
-    mov ah, 3
-    mul ah
-    mov cx, ax
-    jcxz .nop
-    cmp byte [r3_cvon], 0
-    jne .pl
-    add si, cx
-    jmp short .nop
-.pl:
-    mov al, [si]
-    add al, 15
-    shl al, 1
-    mov [si], al
-    inc si
-    loop .pl
 .nop:
     mov cl, [bx + 3]                ; the order table, (1 << np) x 4
     mov ax, 4
