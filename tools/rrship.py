@@ -1837,12 +1837,14 @@ def utils_fitted(sh):
 
 def run_cargo(run):
     """The hold's cargo mass of a RUN block (hold_mass, instances too), as
-    rd_derive reads a hostile file: an id no item and no ARMOURY entry is
-    weighs 0, the sum a 16-bit word."""
+    rd_derive reads a hostile file: an id no item, no MISSION CRATE and no
+    ARMOURY entry is weighs 0, the sum a 16-bit word. A mission crate
+    (I_MSN0 + slot) weighs CRATE's mass (2026-12-13, REGULUS-SPEC 19.3: it
+    weighed 0 here while STN's hold_mass - the panel - weighed it 2)."""
     arm = armoury_of(run)
     t = 0
     for i, n in hold_of(run[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS]):
-        if 0 < i < ITEM_N or I_ARMOURY <= i < I_ARMOURY + ARMOURY_N:
+        if 0 < i < ITEM_N or is_msn_item(i) or I_ARMOURY <= i < I_ARMOURY + ARMOURY_N:
             t += n * item(i, arm)['mass']
     return t & 0xFFFF
 
@@ -6707,7 +6709,7 @@ def emit_dtab(outdir):
          'RD_NCLASS equ %d' % CLASS_N, 'RD_NPART equ %d' % PART_N, 'RD_NITEM equ %d' % ITEM_N,
          'RD_NW equ %d' % W_N, 'RD_WAUTO equ %d' % W_THISTLE, 'RD_ARMMAX equ %d' % S.ARMOUR_MAX,
          'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN, 'RD_PSPJINK equ %d' % S.PSP_JINK, 'RD_DTURN equ %d' % DRV_TURN_DEN, 'RD_CAPSTEP equ %d' % UPS_CAP_STEP, 'RD_DSPEED equ %d' % DRV_SPEED_DEN,
-         'RD_IARM equ %d' % I_ARMOURY, 'RD_ARMN equ %d' % ARMOURY_N, 'RD_ARMPART equ %d' % ARM_PART,
+         'RD_IARM equ %d' % I_ARMOURY, 'RD_ARMN equ %d' % ARMOURY_N, 'RD_IMSN0 equ %d' % I_MSN0, 'RD_MSNN equ %d' % MSN_SLOTS, 'RD_ICRATE equ %d' % I_CRATE, 'RD_ARMPART equ %d' % ARM_PART,
          'RD_FOCUS equ %d' % UP_FOCUS, 'RD_FOCUSCAP equ %d' % UP_CAP[UP_FOCUS]]
     assert [i for i in range(1, W_N) if WEAPONS[i]['form'] == WT_AUTO] == [W_THISTLE]
     L += ['RD_NU equ %d' % U_N, 'RD_UHAUBERK equ %d' % U_HAUBERK, 'RD_UQUIVER equ %d' % U_QUIVER,

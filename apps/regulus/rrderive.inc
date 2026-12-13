@@ -316,44 +316,45 @@ rd_derive:
     mov byte [es:di + FSS_armour], RD_ARMMAX
 .ar:
     xor dx, dx                  ; 6 THE LOAD: the hold's cargo, count x mass
-    xor bx, bx                  ; (an instance its bare thing's mass)
-.h:
-    mov ax, [es:RRST_RUN + RRRN_HOLD + bx]
-    or al, al
-    jz .hn
+    xor si, si                  ; (an instance its bare thing's mass; an
+.h:                             ; empty cell id 0, whose mass is 0)
+    mov ax, [es:RRST_RUN + RRRN_HOLD + si]
     mov cl, ah                  ; CL = the count
-    xor si, si
+    mov bx, rd_imass            ; BX = the mass table XLAT reads
     cmp al, RD_NITEM
     jb .hi
     sub al, RD_IARM
     cmp al, RD_ARMN
-    jae .hm
+    jb .ha
+    add al, RD_IARM - RD_IMSN0  ; (2026-12-13, REGULUS-SPEC 19.3) a MISSION
+    cmp al, RD_MSNN             ; CRATE, I_MSN0 + slot, weighs CRATE's mass
+    jae .hm                     ; (STN's st_item: the panel's hold_mass)
+    mov al, RD_ICRATE
+    jmp short .hi
+.ha:
     mov ah, RRARM_SIZE
     mul ah
-    xchg si, ax
-    mov al, [es:RRST_RUN + RRRN_ARMOURY + si]
-    xor si, si
+    xchg bx, ax
+    mov al, [es:RRST_RUN + RRRN_ARMOURY + bx]
     test al, RD_ARMPART
     jz .hw
     and al, 7Fh
     cmp al, RD_NPART
     jae .hm
-    mov si, rd_pmass - rd_imass
+    mov bx, rd_pmass
     jmp short .hi
 .hw:
     cmp al, RD_NW
     jae .hm
-    mov si, rd_wmass - rd_imass
+    mov bx, rd_wmass
 .hi:
-    xor ah, ah
-    add si, ax
-    mov al, [rd_imass + si]
+    xlat
     mul cl
     add dx, ax
 .hm:
-.hn:
-    add bx, 2
-    cmp bx, 2 * 32
+    inc si
+    inc si
+    cmp si, 2 * 32
     jb .h
     mov cl, RD_LOADSH           ; f = (mass << 8) / (mass + (cargo >> 2)),
     shr dx, cl                  ; at least F_MIN (the class's own mass: only

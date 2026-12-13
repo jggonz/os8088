@@ -607,6 +607,57 @@ here so they are not lost. None of them is built.
   2026-12-13, REGULUS-SPEC 24.4.1.4, `RR_ABI` 187): `BACK_MULT` 2 -> 3;
   a DONE that ends deeper than its giver's node refunds `BACK_JF` 2 units.
   The note below ("must pay for the trip back") is answered by it.
+- **MISSION CRATES WEIGH; THE LOAD MEASURED** (2026-12-13, REGULUS-SPEC
+  19.3; the owner: *"Crates can have a weight, yes; I don't know if 2 is
+  appropriate, we have not tuned the weight-to-turn-loss ratio yet"*).
+  BUILT: the LOAD (`rrship.run_cargo`, STN's `rd_derive`) weighs a mission
+  crate (`I_MSN0` + slot) at CRATE's mass 2, as STN's panel (`hold_mass`)
+  always did - it weighed 0 in flight. The ratio is NOT retuned here; this
+  is the measurement for the pass that does. The rule (19.3 step 4): `f =
+  (mass << 8) / (mass + (cargo >> 2))`, at least 128 (half), on
+  `speed_max`, `rev_max` and `turn_rate` (at least 32); ACCELERATION is not
+  loaded. Stock classes, turn rate / top speed and % lost (empty; 1 and 2
+  crates; every cell a full stack of FOOD, 10 t, and of ORE, 20 t):
+
+  | class | hull mass | cells | empty | 1 crate | 2 crates | full FOOD | full ORE |
+  |---|---|---|---|---|---|---|---|
+  | WREN | 40 | 6 | 140 / 2700 | 0% | -3% / -3% | -28% / -27% (60 t) | -44% / -43% (120 t) |
+  | KITE | 25 | 3 | 160 / 4200 | 0% | -4% / -4% | -22% / -22% (30 t) | -38% / -38% (60 t) |
+  | PILGRIM | 70 | 16 | 128 / 2600 | 0% | -2% / -2% | -37% / -37% (160 t) | -50% / -50% (320 t, floor) |
+  | CORSAIR | 45 | 4 | 171 / 3100 | 0% | -3% / -2% | -19% / -18% (40 t) | -31% / -31% (80 t) |
+  | MAGPIE | 60 | 12 | 150 / 2900 | 0% | -2% / -2% | -34% / -34% (120 t) | -50% / -50% (240 t, floor) |
+  | LANTERN | 30 | 4 | 144 / 3800 | 0% | -4% / -4% | -25% / -25% (40 t) | -40% / -40% (80 t) |
+  | ATLAS | 120 | 28 | 128 / 1800 | 0% | -2% / -1% | -38% / -37% (280 t) | -50% / -50% (560 t, floor) |
+  | MASTIFF | 90 | 6 | 171 / 2000 | 0% | -2% / -1% | -15% / -14% (60 t) | -25% / -25% (120 t) |
+
+  `cargo >> 2` truncates, so the first 3 t are free on every class: ONE
+  crate (2 t) costs nothing, the second is the first loss; on top of other
+  cargo a crate costs its half-tonne. The floor (half) is reached at 100 t
+  (KITE) to 476 t (ATLAS). Combat (`rrsim.py balance`'s `fight_stats`, a
+  stock WREN, the eight `BAL_ROWS`, 24 seeds, 192 fights a cell; won % /
+  lost % / on-screen %): tier 3 empty 71 / 26 / 70, 1 crate the same, 2
+  crates **54** / 34 / 69, 7 crates 43 / 38 / 67, a full hold of FOOD 25 /
+  50 / 58; tier 4 empty 46 / 38 / 75, 2 crates 39 / 38 / 73, 7 crates 37 /
+  38 / 72, FOOD 25 / 38 / 63. By row at tier 3, empty -> 2 crates: PROWLER
+  67 -> 21, RAIDER 92 -> 54, LANTERN 79 -> 50, TALON 29 -> 4 won; the
+  RAIDER's and LANTERN's lost stay 0 (the fights run to the cap: a chase
+  the WREN no longer closes); PICKET, CUTTER, GUNSHIP and WARDEN do not
+  move. (Reproduce: `bal_fit` with the record's cargo fed to
+  `derive_fields` - `player_stat` flies a record unloaded today.)
+  **Recommendation.** CRATE's 2 is sensible: a unit of ORE weighs 2, and
+  a crate is a one-unit cell, so a crate cell is among the lightest cells
+  of cargo (only EFFECTS, 1, is lighter); with the free 3 t a lone delivery is not felt, which
+  suits a courier job. The per-tonne slope is mild (3% at 4 t on a WREN)
+  and a full trade hold costing a quarter to a half of the ship is the
+  trader's trade-off as designed. What is too strong is not the slope but
+  the bench's KNIFE EDGE: a 3% turn-and-speed loss takes 17 points of
+  tier-3 wins, because the WREN is at near parity with the fast rows
+  (PROWLER, RAIDER, LANTERN, TALON) and any loss turns a chase into a
+  timeout. The balance pass should widen that margin (the WREN's parity
+  with those rows) before touching `LOAD_SH`, and may consider loading
+  `turn_rate` less than `speed_max` (turn is king, 26.15) or a stated free
+  allowance rather than the truncation's accidental 3 t. Courier missions
+  that hand out several crates will cost fights at tier 3 as it stands.
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.

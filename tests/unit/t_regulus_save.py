@@ -1557,6 +1557,52 @@ def flt_ship(img, S, stn, lnk=None):
     return bad, n
 
 
+def flt_crate(img, S, stn):
+    """(2026-12-13, REGULUS-SPEC 19.3) MISSION CRATES WEIGH: fl_shipin's
+    derived ship (STN's rd_derive) on every class with a hold of ORE alone
+    and the same ORE with the seven mission crates (I_MSN0 + slot, CRATE's
+    mass) -> bad: each against ship_derive + ship_apply, and the crate hold
+    a DIFFERENT (heavier: run_cargo larger) block than the bare one - the
+    LOAD weighing a crate 0 makes the two the same"""
+    fl = Near(img)
+    stn_beside(fl, stn, None)
+    full = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
+    bad = []
+    for cls in range(len(RS.HOST_SHIPS)):
+        fresh = RS.pack(RS.new_system(RS.HOST_SHIPS[cls]))
+        rec = bytearray(R.SHIP_SIZE)
+        rec[0], rec[1] = 1, cls
+        struct.pack_into("<HHH", rec, 2, 65535, 65535, 65535)
+        got, cargo = [], []
+        for crates in (False, True):
+            hold = bytearray(2 * R.CELLS)
+            hold[0:2] = bytes([R.I_ORE, 10])
+            if crates:
+                for k in range(R.MSN_SLOTS):
+                    hold[2 + 2 * k:4 + 2 * k] = bytes([R.I_MSN0 + k, 1])
+            blk = bytearray(SAVED)
+            blk[G.run_at("run_ship"):G.run_at("run_ship") + R.SHIP_SIZE] = rec
+            blk[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS] = hold
+            fl.wr(STATE, 0, fresh)
+            fl.wr(STATE, RUN, blk)
+            fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([full]))
+            fl.wr(MOD, S["fl_sp"], bytes([cls, 0]))
+            fl.call(S["fl_shipin"])
+            g = fl.rd(STATE, 0, len(fresh))
+            want = G.ship_apply(G.ship_derive(fresh, blk, cls), blk, cls)
+            if g != want:
+                bad.append("class %d %s: the guest's block differs from ship_derive at byte %d"
+                           % (cls, "with crates" if crates else "bare",
+                              next(i for i in range(len(g)) if g[i] != want[i])))
+            got.append(g)
+            cargo.append(R.run_cargo(blk))
+        if cargo[1] <= cargo[0]:
+            bad.append("class %d: run_cargo weighs the crates nothing (%d, %d)" % (cls, cargo[0], cargo[1]))
+        if got[0] == got[1]:
+            bad.append("class %d: the guest derives the same block with and without the crates" % cls)
+    return bad
+
+
 FLT_SEG = 0x5000                  # (FLT laid beside SHL: H2, REGULUS-SPEC 3.2)
 
 
@@ -1861,6 +1907,11 @@ def main():
           "reading none of its bss - then the record) equals ship_derive + ship_apply on %d "
           "cases: every class, fits, upgrades, parts and holds good and hostile, the scenario "
           "a CONTINUE's or not" % n, "REGULUS-SPEC 18.22, 12.7.13.1: " + "; ".join(bad[:4]))
+    bad = flt_crate(flimg, SF, stimg)
+    check(not bad, "MISSION CRATES WEIGH (2026-12-13): STN's rd_derive weighs the seven crates "
+          "I_MSN0.. at CRATE's mass on every class - a heavier block than the same hold without "
+          "them, equal to ship_derive (rrship.run_cargo) both ways",
+          "REGULUS-SPEC 19.3: " + "; ".join(bad[:4]))
     bad, ins = nav_cont(nvimg, seeds)
     check(not bad, "NAV's CONTINUE (rg_cont) equals rrgal.continue_run on %d seeds x 4 nodes "
           "(node 31 held to home), and a second call keeps the cache" % len(seeds),
@@ -1996,6 +2047,12 @@ def main():
         rb, _ = flt_ship(flimg, SF, bytes(red))             # STN's since 147
         check(bool(rb), "RED ARM: STN's %s made a `ret` (%s ignored) differs from ship_derive"
               % (lab, why), "the derivation did not notice - the row cannot fail")
+    j = stimg.index(bytes([0xB0, R.I_CRATE, 0xEB]), ST["rd_derive"])  # mov al, RD_ICRATE
+    red = bytearray(stimg)                                  # (2026-12-13) a
+    red[j + 1] = 0                                          # crate read as
+    check(bool(flt_crate(flimg, SF, bytes(red))),           # item 0: mass 0
+          "RED ARM: STN's rd_derive weighing a MISSION CRATE 0 differs from run_cargo",
+          "the crates' weight is not tested - the row cannot fail")
     stx = struct.unpack_from("<H", stimg, 16 + 2 * K["RRV_STN_XJT"])[0]
     red = bytearray(stimg)                                  # F1's image-only
     at = ST["st_info"]                                      # proof: the row
