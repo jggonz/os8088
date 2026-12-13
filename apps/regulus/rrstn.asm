@@ -2019,8 +2019,7 @@ st_fit:
     or al, al
     jz .hn
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     pop bx
     mov al, [si + 13]
     mul ah
@@ -2213,8 +2212,7 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     cmp al, RD_NU - 1
     jae st_compose.x
     add al, RRTK_UITEM + 1
-    mov bl, al
-    call st_item
+    call st_itema
     mov word [st_lab], st_s_jam
     mov byte [st_vat], AT_WARN
     mov byte [st_db], 0
@@ -3242,8 +3240,7 @@ st_mword:
     call st_wnm                 ; (its item's NAME, LABEL)
     call st_ishrc               ; (keeps SI)
     jne .lo
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     cmp byte [st_t1], 0
     je .v
     mov si, st_db
@@ -3388,8 +3385,7 @@ st_frows:
     jc .cn
     or al, al
     jz .cn
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [si + 15]
     mov ah, STN_NITFW
     cmp byte [st_fcode], SL_ALT
@@ -3743,8 +3739,7 @@ st_fentry:
     mov ah, [st_frw + 1]
     call st_uwords
     mov [st_t1], cl
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     mov al, [st_t2]
     cmp al, [st_t1]
     jb .u1
@@ -3772,8 +3767,7 @@ st_fentry:
     mov al, [st_frw + 1]         ; A FIT: the cell's thing
     call st_cellat
     mov [st_fitem], al
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [si + 17]
     mov [st_fwid], al
     mov ax, [st_iups]           ; (an instance's upgrades and ROUNDS; 0 a
@@ -4115,8 +4109,7 @@ st_opline:
     mov di, st_s_fee
 .hd:
     push di
-    call st_dcat
-    call st_lput
+    call st_dcatl
     pop si
     call st_rput
     jmp .x
@@ -4124,8 +4117,7 @@ st_opline:
     cmp bl, O_NONE
     jne .h4
     mov si, st_s_nofit
-    call st_dcat
-    call st_lput
+    call st_dcatl
     jmp .x
 .h4:
     cmp bl, O_SELL              ; ' SELL' and the price (NONE: no market),
@@ -4135,8 +4127,7 @@ st_opline:
     mov si, st_s_orem
 .h5:
     call st_dsp
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     mov al, [st_fcode]
     call st_thing
@@ -4165,8 +4156,7 @@ st_opline:
     mov ah, [st_frw + 1]
     call st_uwords
     mov [st_t1], cl
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     mov cx, 12
     call st_dpad
     xor cx, cx
@@ -4200,10 +4190,8 @@ st_opline:
     mov al, [st_frw + 1]         ; ' NAME      RT1PW2' ... the fee
     call st_cellat
     mov [st_fitem], al
-    mov bl, al
-    call st_item
-    mov cx, 10
-    call st_dcatn
+    call st_itema
+    call st_dcat10
     mov cx, 11
     call st_dpad
     cmp byte [st_fitem], STN_NIARM
@@ -4497,8 +4485,7 @@ st_pane:
     mov al, [st_fcode]
     call st_uwords
     push cx
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     call st_dsp
     mov al, [st_t2]
     call st_dnsl
@@ -4783,8 +4770,7 @@ st_fuline:
     or ax, ax
     jnz .r1
     mov si, st_s_fuel
-    call st_dcat
-    call st_lput
+    call st_dcatl
     mov si, st_s_cr2
     call st_rput
     jmp .x
@@ -4864,8 +4850,7 @@ st_fuline:
     cmp al, 6
     jne .x
     mov si, st_s_total
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     call st_ftot
     call st_dnumw
@@ -5191,8 +5176,7 @@ st_mentry:
     call st_dsp
     mov bl, [st_fitem]
     call st_item
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     call st_dsp
     mov ax, [st_enew]
     mov dx, [st_enew + 2]
@@ -5287,8 +5271,7 @@ st_mline:
     je .t0
     mov si, st_s_kcmk
 .t0:
-    call st_dcat
-    call st_lput
+    call st_dcatl
     mov si, st_s_cr2
     call st_rput
     jmp short .x
@@ -5563,8 +5546,7 @@ st_sval:
     jc .no
     or al, al
     jz .no
-    mov bl, al
-    call st_item
+    call st_itema
     test byte [si + 15], ITF_MISSION | ITF_KEEP
     jnz .no
     push ax                     ; (28.5) A TRADE GOOD docked: not bought
@@ -5881,8 +5863,7 @@ st_rules:
     jmp short .bk
 .bx:
     mov byte [st_role], R_FRM
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
+    call st_lyrx
     inc ax
     inc ax
     mov cx, ax
@@ -6045,8 +6026,7 @@ st_detail:
 .why:
     call st_dcat
 .put:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     mov al, AT_VAL
     call st_tclr                ; (keeps BX, and st_tat does)
     mov cx, [bx + LT_DN]
@@ -6200,6 +6180,9 @@ st_dval:
 
 ; st_db's appenders: a string, CX characters at most, a space, a character,
 ; a number
+st_dcat10:                      ; DS:SI, ten characters at most
+    mov cx, 10
+    jmp short st_dcatn
 st_dcat:                        ; DS:SI, NUL-ended
     mov cx, 64
 st_dcatn:
@@ -6258,13 +6241,11 @@ st_e0:                          ; an ENTRY's answer cleared (none live, no
     mov byte [st_db], 0
     ret
 st_d10l:                        ; SI's ten cells onto st_db, put as the left
-    mov cx, 10                  ; half, st_db cleared
-    call st_dcatn
+    call st_dcat10              ; half, st_db cleared
     call st_lput
     jmp st_dclr
 st_tclrd:                       ; st_tb/st_ta cleared over the detail line's
-    mov bx, [st_ly]             ; cells but one (AT_VAL)
-    mov cx, [bx + LT_DN]
+    call st_lydn                ; cells but one (AT_VAL)
     dec cx
     mov al, AT_VAL
     jmp st_tclr
@@ -6373,8 +6354,7 @@ st_right:
     call st_ldpts
     jmp st_grid
 .pg:
-    mov si, [st_ly]             ; a tab's PAGE: the strip right of the gutter
-    mov ax, [si + LT_RX]        ; black (the HOLD's hull may have been there)
+    call st_lyrx                ; a tab's PAGE: the strip right of the gutter
     add ax, 3
     mov cx, ax
     add cx, 5
@@ -6418,8 +6398,7 @@ st_right:
 ; with one (GUN FLINT; ALT LURCHER MSL2; PLANT 4 BAL DRV 3.6S; RUN 0003 J
 ; 0 K 0), made AT_LAB
 st_pgw:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     xor si, si
     mov dl, 1
 .l:
@@ -6523,8 +6502,7 @@ st_prow:
     pop ax
     or al, al
     jnz .bar
-    mov bx, [st_ly]             ; (through the row's cache: a cursor move
-    mov cx, [bx + LT_DN]        ; puts only the cells that change)
+    call st_lydn                ; (through the row's cache: a cursor move
     dec cx
     mov ax, cx
     shl ax, 1
@@ -6538,8 +6516,7 @@ st_prow:
     jb .t
     cmp dx, 1
     ja .t
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     push si
     call st_pcell
@@ -6576,8 +6553,7 @@ st_bar:
     mov cx, 4
     xor si, si
     call st_tput
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     sub cx, 9
     push ds
     pop es
@@ -6715,6 +6691,8 @@ st_lgap:
     ret
 
 ; st_lput - st_db at the row's first cell; st_rput - DS:SI at its last
+st_dcatl:                       ; SI's string appended, then the left part put
+    call st_dcat
 st_lput:
     mov si, st_db
     xor di, di
@@ -6726,8 +6704,7 @@ st_rput:
     dec di
     sub di, cx
 st_rp1:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     mov al, AT_VAL
     jmp st_tat
@@ -6837,8 +6814,7 @@ st_pgline:
 .b:
     mov [st_bv], ax
     mov [st_bm], dx
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     mov ax, [st_bv]
     call st_dnwsl
@@ -6866,15 +6842,13 @@ st_pnm:
     jz .s
     push ax
     add al, STN_NIP0            ; (its NAME: its item's)
-    mov bl, al
-    call st_item
+    call st_itema
     pop ax
     mov ah, STNP_SIZE
     mul ah
     add ax, stn_parts
     push ax
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     pop bx
     ret
 .s:

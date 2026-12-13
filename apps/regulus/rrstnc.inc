@@ -142,6 +142,8 @@ st_brk:
 ; UPGRADED INSTANCE (240 + n: rrship.item) is its ARMOURY entry's bare
 ; item's record copied (st_irec), stack 1, its value the bare one's and
 ; half its upgrades'; [st_ibase] that item, [st_iups] the upgrades as read
+st_itema:                       ; (AL the item: BL = AL, then the same)
+    mov bl, al
 st_item:
     push ax
     cmp bl, STN_NIARM
@@ -1764,8 +1766,7 @@ st_yardq:
 ; else the first usable empty cell)
 st_hfind:
     mov [st_t1], al
-    mov bl, al
-    call st_item
+    call st_itema
     mov ah, [si + 14]           ; (its stack)
     mov [st_t2], ah
     xor cx, cx
@@ -2104,6 +2105,14 @@ st_ess:
     ret
 st_esc:
     mov es, [rr_ctx + RRC_SCENE]
+    ret
+st_lydn:                        ; BX = the layout, CX = its LT_DN
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    ret
+st_lyrx:                        ; SI = the layout, AX = its LT_RX
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
     ret
 st_ffw:                         ; DI, CX words: 0FFFFh (a cache: nothing shown).
     push ds                     ; -> ES = DS, AX 0FFFFh

@@ -75,8 +75,7 @@ st_psubj:
     jne .th
     mov al, bh                  ; A FIT ROW: the cell's item, bare, with an
     call st_cellat              ; instance's upgrades and rounds
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .f1
     mov ax, [st_iups]
@@ -218,8 +217,7 @@ st_plat:
     call st_slen                ; (keeps SI, DI)
     add cx, di
     mov [st_pll], cx
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     mov al, AT_VAL
     call st_tat
@@ -314,8 +312,7 @@ st_phold:
     jc .n
     or al, al
     jz .n
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .b
     mov bl, [st_ibase]
@@ -384,8 +381,7 @@ st_panl:
 ; st_pwords - st_tb/st_ta's line: every word of AT_VAL cells that holds no
 ; digit made AT_LAB (rule B: DAMAGE 2, RANGE 1.2KM, ON ENERGY: NO ROUNDS)
 st_pwords:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     xor si, si
 .w:
     call st_pgw.wd              ; the next word: DI..SI, AH its digits
@@ -406,8 +402,7 @@ st_pwords:
 
 ; st_pname - SI = an item's record: its name (10 at most) at cell STN_ICC
 st_pname:
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     jmp st_pl3
 
 ; st_pmass - SI = an item's record: 'MASS nT' at the right
@@ -523,8 +518,7 @@ st_plast:
     mov bl, [st_pnow]
     call st_item
     push si
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     mov si, st_db
     call st_slen
     pop si
@@ -1011,8 +1005,7 @@ st_ppart2:
 .x:
     ret
 .len:                           ; CX = the line's cells to its last non-space
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
 .l:
     jcxz .lr
@@ -1124,8 +1117,7 @@ st_popopen:
     xor dx, dx
     mov [st_pups], dx
     mov [st_prnd], dx
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .h1
     mov bl, [st_ibase]
@@ -1152,8 +1144,7 @@ st_popopen:
     mov di, st_cpop
     mov cx, STN_PANR * 41
     call st_ffw
-    mov si, [st_ly]             ; THE FRAME: a line over the panel and down
-    mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
+    call st_lyrx                ; THE FRAME: a line over the panel and down
     add ax, [si + LT_RW]
     mov [st_t5], ax             ; (the right part's right edge)
     mov bx, [st_xy]
@@ -1165,16 +1156,14 @@ st_popopen:
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span                ; row 0: paper, then the line to the edge
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
+    call st_lyrx
     add ax, 5
     mov cx, [st_t5]
     mov bx, [st_xy]
     mov dx, 1
     mov byte [st_role], R_FRM
     call st_span
-    mov si, [st_ly]             ; row 1: paper
-    mov ax, [si + LT_RX]
+    call st_lyrx                ; row 1: paper
     add ax, 3
     mov cx, [st_t5]
     mov bx, [st_xy]

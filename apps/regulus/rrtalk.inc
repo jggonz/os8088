@@ -1356,8 +1356,7 @@ st_troll:
     push si
     push es
     add al, RRTK_UITEM
-    mov bl, al
-    call st_item                ; (DS:SI its record: the name, 10 cells)
+    call st_itema               ; (DS:SI its record: the name, 10 cells)
     push ds
     pop es
     mov di, st_s_tlrn
@@ -2121,8 +2120,7 @@ st_tjam:
 .s:
     pop ax
     add al, RRTK_UITEM
-    mov bl, al
-    call st_item
+    call st_itema
     mov bx, st_s_toff
     jmp st_tsnw
 
@@ -2608,8 +2606,7 @@ st_tbase:
     cmp al, STN_NIARM
     jb .x
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [st_ibase]
     pop bx
 .x:

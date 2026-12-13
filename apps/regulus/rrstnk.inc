@@ -617,8 +617,7 @@ st_ksay:
     inc di
     pop ax
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     pop bx
     add si, 10
     mov cx, 3
