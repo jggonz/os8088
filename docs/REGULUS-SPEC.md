@@ -15662,7 +15662,12 @@ and the reference reader; SHL's F9 writer and its attract demo the guest's.
   replays with nothing else. Wave N4: `rrnav.record_system` writes a
   SYSTEM flight's (from FLT's words: the recorder's ring) and
   `rrnav.play_system` replays it, every tick NAV's and then FLT's - and
-  asserts that NAV hands each recorded word back unchanged. **SHL's F9
+  asserts that NAV hands each recorded word back unchanged. **`rrsim.play`
+  alone refuses such a file** (2026-12-13), naming `rrnav.play_system`:
+  replayed without NAV's tick it reported a false DIVERGED at the first
+  checkpoint NAV had moved, which read as a lockstep break (the owner's
+  tier-7 QUICK SKIRMISH, 18.26.5, replays to its final CRC under NAV;
+  `t_regulus_sim` holds the refusal). **SHL's F9
   writes it** since Wave N6 (`sh_save`: a scenario whose enemy is 0FFh,
   `RRST_SYS` with its 'RS', 16 + 24 POIs + 8 zones + 16 tables bytes, its
   CRC-16 in the head; `sh_sbuf` grew `RRSY_MAX`).
