@@ -477,7 +477,8 @@ def _mesh_transform(obj, g):
 # moved by whole pixels, clipped by the view as any span is. A frame replays
 # when (ship_keep)
 #   - the slot's record is of this model, level and livery;
-#   - it has not been replayed yet: every second frame at most is one;
+#   - (it may be replayed frame after frame: the move is against the
+#     RECORD, so the error does not add);
 #   - the object is not PERSP nor LARGE (a hit FLASH is an ink swap, as
 #     ever: the record holds the true inks, and a flashing frame - drawn
 #     in full or replayed - puts FLASH_INK down in their place);
@@ -485,7 +486,10 @@ def _mesh_transform(obj, g):
 #     the TURNED basis (mesh_turn's: what the eye sees) scaled for the
 #     range - is within SHIP_THR // ext[i] of the record's: the axis's
 #     farthest lattice point has moved SHIP_THR / 256 px at most (an axis
-#     of no extent, ext[i] = 0, is not asked);
+#     of no extent, ext[i] = 0, is not asked) - and a record's FIRST replay
+#     allows SHIP_FIRST times that: a ship turning fast is then drawn in
+#     full every second frame and not every frame, its record one frame
+#     old and up to SHIP_FIRST * SHIP_THR / 256 px out;
 #   - a record cut by the view's bottom is not moved UP (the rows below the
 #     view were never made).
 # The move: dx = (cx16 - the record's + 8) >> 4, dy likewise. Its box is the
@@ -495,6 +499,7 @@ def _mesh_transform(obj, g):
 SHIP_THR = 384         # 1/256 px: an axis tip's move a replay allows
 SHIP_FACE, SHIP_SEG = 2, 14     # R3D's record: bytes a face, a segment
 SHIP_KBUF = 640        # ...and what one slot's record holds (R3_KBUF)
+SHIP_FIRST = 2         # ...times this for a record's first replay (R3_KFIRST)
 SHIP_REPLAYS = 1 << 30  # frames in a row one record is replayed for: no limit
                        # in R3D (the move is against the RECORD, so the error
                        # does not add); rrlook's keepN panes set one, to look
@@ -511,8 +516,9 @@ def ship_keep(k, t, g):
     if (k is None or kp is None or k["used"] >= SHIP_REPLAYS or k["L"] is not t["L"]
             or k["lmap"] != t.get("lmap")):
         return None
+    first = 1 if k["used"] else SHIP_FIRST
     for i in range(3):
-        thr = ship_thr(t["L"]["ext"][i])
+        thr = ship_thr(t["L"]["ext"][i]) * first
         if abs(kp["sx"][i] - k["sx"][i]) > thr or abs(kp["sy"][i] - k["sy"][i]) > thr:
             return None
     dx = (kp["c"][0] - k["c"][0] + 8) >> 4

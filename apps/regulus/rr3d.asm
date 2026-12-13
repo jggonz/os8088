@@ -192,6 +192,8 @@ R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 4    ; bytes: two words, then 4 a row
 R3_TPMAX    equ 56                  ; a template's op list turns this many points at
                                     ; most (52: tests/unit/t_regulus_bdtpl.py)
 R3_KTHR     equ 384                 ; rrrender SHIP_THR: 1/256 px an axis's tip moves
+R3_KFIRST   equ 2                   ; rrrender SHIP_FIRST: times R3_KTHR for a record's
+                                    ; FIRST replay (1: the same; 2: twice)
 R3_KBUF     equ 640                 ; rrrender SHIP_KBUF: the faces' and segments' bytes
 R3_KFSZ     equ 2                   ; a face (SHIP_FACE): db its ink, db 80h - no
                                     ; segment's first row is 80xxh; ink 0FFh: the end
@@ -5780,6 +5782,11 @@ r3_skset:
     shl ax, 1
     xchg ax, si
     mov cx, [r3_sktht + si]
+ %if R3_KFIRST == 2
+    mov ax, cx                      ; (a record's FIRST replay: twice that)
+    and ax, bp
+    add cx, ax
+ %endif
     mov ax, [r3_skn + 2 * %1]
     sub ax, [di + K_SX + 2 * %1]
     jns %%a
@@ -5828,6 +5835,13 @@ r3_sktest:
     jbe .k1                         ; OF THE RECORD, so the error does not add)...
     jmp .full
 .k1:
+%if R3_KFIRST == 2
+    dec al                          ; BP = 0FFFFh for a record not replayed
+    cbw                             ; yet (K_ST 1): its FIRST replay allows
+    mov bp, ax                      ; R3_KFIRST times the move (rrrender.SHIP_FIRST)
+%elif R3_KFIRST != 1
+ %error "R3_KFIRST is 1 or 2"
+%endif
     mov si, [r3_po]
     mov ax, [si + RRSO_MODEL]       ; ...of this model, level and livery
     cmp ax, [di + K_MW]

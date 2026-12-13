@@ -164,10 +164,14 @@ class _Kept:
     nfull = nreuse = 0
 
 
-def render_kept(scenes, replays):
+def render_kept(scenes, replays, first=None):
     """The sequence as R3D draws it under RRSF_SHIP (rrrender's own rule),
-    a record replayed for at most `replays` frames in a row."""
+    a record replayed for at most `replays` frames in a row; `first`: its
+    FIRST replay's factor (None: the shipped SHIP_FIRST)."""
     was, R.SHIP_REPLAYS = R.SHIP_REPLAYS, replays
+    wasf = R.SHIP_FIRST
+    if first is not None:
+        R.SHIP_FIRST = first
     frames, st, prev, ru = [], {}, None, _Kept()
     try:
         for sc in scenes:
@@ -178,11 +182,14 @@ def render_kept(scenes, replays):
             ru.nfull += 0 if fr.replays else 1
     finally:
         R.SHIP_REPLAYS = was
+        R.SHIP_FIRST = wasf
     return frames, ru
 
 
 def render_seq(scenes, mode):
     if mode.startswith("keep"):
+        if mode.startswith("keepf"):        # keepfN: the FIRST replay's factor N
+            return render_kept(scenes, 1 << 30, int(mode[5:]))
         return render_kept(scenes, int(mode[4:] or 1 << 30))
     ru = Reuse(mode)
     R.draw_mesh = ru.draw
@@ -413,6 +420,7 @@ def main():
         fr, ru = render_seq(scenes, m)
         seqs.append(fr)
         labels.append(names.get(m) or ("KEPT: the shipped rule" if m == "keep" else
+                                       "KEPT: first replay x%s" % m[5:] if m.startswith("keepf") else
                                        "KEPT: at most %s replay(s) in a row" % m[4:]))
         print(m, "full", ru.nfull, "reused", ru.nreuse)
     n = gif(out, seqs, labels, ms=ms)

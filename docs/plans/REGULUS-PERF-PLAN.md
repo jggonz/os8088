@@ -1,6 +1,6 @@
 # Regulus Run: the combat frame-rate plan (CGA first)
 
-**Status: a PLAN. Nothing below is built.** Branch
+**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay).** Branch
 `claude/regulus-perf-experiment-ghcnlx`, cut from
 `claude/space-combat-sim-plan-ghcnlx` at `2511479c` (2026-12-13).
 Every figure is marked MEASURED (MartyPC's cycle counter, the 5150 CGA
@@ -446,10 +446,9 @@ true picture beside the first build's rule and the shipped one.
    37% of a prowler fight.
 2. An option byte of its own and the `RR_ABI` bump, at the merge with
    the interface work.
-3. The recording's 13k on a full frame: a frame whose mesh has just
-   moved by more than twice the threshold is unlikely to be replayed
-   next, and could go unrecorded (PREDICTED: -4k at the mean in a fast
-   fight, nothing in the benchmark).
+3. ~~The recording's 13k on a full frame could be skipped when the mesh
+   has just moved far.~~ Tried on the host (7.6): a net LOSS in every
+   fight. Dropped.
 4. The planar build (VGA, EGA) draws in full: its polygon filler is
    another (`rr3dp.inc`).
 
@@ -481,9 +480,9 @@ cycles to copy and ~6 more to erase. The lever on the present is BYTES.
   not it is loaded, and only a loaded module's context block is bound,
   so an unloaded NAV's `nv_enter` took DS from an unbound cell and the
   machine ended in the vector table. The benchmark's own mode set hit
-  it every run. `rr_npool` now asks the slot table that NAV is LOADED
-  there. Whether the game itself can reach it (a mode set with NAV's
-  image resident and unloaded) is for the session that owns that code.
+  it every run. The base branch has since fixed it the same way (the
+  slot table asked that NAV is LOADED there), and this branch carries
+  the base's version.
 - The benchmark's "cosmetic rules EXACT" is about FLT's packet, not
   R3D's pixels, and the glass (`SHOTS`) depends on where the raster
   was; the card's memory (`MEMSHOT=1`) against `rrrender` is the
@@ -494,3 +493,81 @@ cycles to copy and ~6 more to erase. The lever on the present is BYTES.
   now.
 - `rrexact.py` leaves its MartyPC running when it ends (two processes a
   run, orphaned); they are stopped by hand here.
+
+### 7.6 Runs of full frames, and a record's FIRST replay (2026-12-13)
+
+The benchmark's gunship turns slowly, so it hides what a fast ship does
+to 7.3: under the plain rule a fight has RUNS of frames drawn in full,
+one after another, while the enemy turns - and that is the "active
+combat while turning" the owner measured. From `rrsim`'s bot fights
+through the reference's rule (host only, 3 ticks a frame):
+
+| fight | replayed, plain rule | longest run of full frames | replayed, first replay at twice the move | longest run |
+|---|---|---|---|---|
+| the benchmark | 65% | 2 | 66% | 1 |
+| gunship | 65% | 5 | 70% | 2 |
+| fighter | 52% | 12 | 56% | 5 |
+| raider | 54% | 9 | 57% | 7 |
+| prowler | 44% | 20 | 52% | 4 |
+
+**BUILT**: a record's first replay allows twice the move (3 px at an
+axis's tip), its later ones the plain 1.5 (REGULUS-SPEC 11.3.6,
+`SHIP_FIRST` in `rrrender`, `R3_KFIRST` in `rr3d.asm`: one constant in
+each, 1 puts the plain rule back). A ship turning 1.5 to 3 px a frame is
+then drawn in full every SECOND frame, the frame between showing its
+outline one frame old. Three instructions an axis in `r3_sktest`.
+
+- MEASURED on the benchmark (CGA, the usual options): the mean does not
+  move (317k both); the heaviest tenth of the earlier run's frames is
+  -16k (area 9) and -22k (area 7), one or two of them now replayed.
+- PREDICTED in a fight: a run of full frames (365k each on the
+  benchmark's ship, 430k in the heaviest tenth) becomes full and
+  replayed alternately, about -35k a frame through the run: 10.6 a
+  second becomes about 11.6 where the run was.
+- Pixels: `rrexact ... ship` on CGA, 87 scenes (nine new: a first replay
+  at 1.5 of the move kept, a second one drawn in full, 2.5 of it drawn
+  in full), exact; red with `R3_KFIRST` 1 in the guest alone.
+- The look: `MODES=true,keepf1,keep python3 tools/rrlook.py fight
+  OUT.gif fighter prowler 7 300 3 60` draws the true picture, the plain
+  rule and this one side by side. Three times the move (4.5 px) would
+  take the prowler to 56% and the fighter's longest run to 4; not built.
+
+**Tried on the host and dropped** (each through the reference's rule on
+the benchmark and the four fights):
+
+- *The threshold grown with how far the ship slid that frame* (a fast
+  slide hides a stale outline). +8 to +12 points of replay for errors of
+  up to 7 px and four times as many frames that end with a correction
+  of over 2 px while the ship is nearly still. The plain threshold at
+  2 px buys as much with less.
+- *Not recording a frame whose mesh has just moved far.* The recording
+  is 11.6k and a lost replay 75k; at any factor the lost replays cost
+  more than the skipped recordings save.
+
+**Looked at and left** (the heaviest template frame, by routine):
+
+- The recording (`r3_skseg`, `r3_skface`): 17 instructions a segment,
+  nothing to take out.
+- The cull and shade (`r3_drawob0`, 18.7k): already table adds, no
+  product a face.
+- The lines (30k in a beam frame): the walk is three instructions a
+  pixel and the pieces are reckoned; their six rectangles are 17k of the
+  present. Nothing short of drawing beams on the card itself, which
+  would flicker on a CGA.
+- The dust (21k): already in screen space; 3.5's saving assumed a turn
+  in three axes that is not there. A roll's two products a particle are
+  what is left (~4k in a rolling frame).
+- The tick (16.7k): `fl_sim` 5.0k, `fl_kset` 3.1k, the rest under 1.1k
+  each. A cycle off a tick is worth 3.6 off a frame at ten a second, but
+  nothing here is a hot spot.
+- 3.6 (the HUD on alternate frames, -6k) is in `rrvidhud.inc`, which the
+  interface work is changing; it waits for that merge.
+
+**Where that leaves the target** (CGA, a template backdrop, the usual
+options): the mean is 14.7 a second and a replayed frame 16; a frame
+drawn in full with beams and a large ship is 10.6 to 11, and no item
+left in section 3 is worth more than 5k of it. What moves the heavy
+case from here is how OFTEN a frame is drawn in full - the threshold
+(`R3_KTHR`), the first replay's factor (`R3_KFIRST`) - and those are
+looks, for the owner's eye on the machine; or one of 3.11's reserves.
+

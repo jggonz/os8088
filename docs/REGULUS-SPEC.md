@@ -4850,7 +4850,14 @@ by). A frame REPLAYS the slot's record when
   `r3_sktht`; `SHIP_THR` is 384): the axis's farthest point has moved
   1.5 px at most, so no vertex is more than the three axes' sum from
   where a full draw would put it (measured: 1.0 to 1.7 px at the median,
-  3.4 px at the worst, in the benchmark and four bot fights);
+  3.4 px at the worst, in the benchmark and four bot fights). **A
+  record's FIRST replay allows twice that** (`SHIP_FIRST`, `R3_KFIRST` 2:
+  the thresholds doubled while `K_ST` is 1): a ship turning by 1.5 to 3 px
+  a frame would otherwise be drawn in full frame after frame, and with
+  this it is drawn in full every second frame, the frame between showing
+  a record one frame old. A record already replayed is held to the plain
+  threshold, so a ship that then holds still is drawn true on the next
+  frame;
 - the record was not cut by the view's BOTTOM edge if it is to move up
   (rows below the view were never recorded; rows above it are).
 
@@ -4858,7 +4865,8 @@ The move is `(c - c_record + 8) >> 4` on each axis, `c` the projected
 centre in 1/16 px. The comparison is always against the RECORD, never
 against the frame before, so replays do not add their errors and there is
 no limit on how many follow one another: a ship holding its attitude is
-drawn in full once. Any other frame is drawn in full and recorded again.
+drawn in full once (twice, when its first replay was one of the wider
+ones). Any other frame is drawn in full and recorded again.
 The object's box in the dirty list is the record's vertices' box, moved.
 
 **The record** (`R3_KBUF` 640 bytes a slot, `r3_skr`): in drawing order,
@@ -4913,7 +4921,7 @@ prowler's, so a prowler fight gains about two thirds of the above.
 +1,372 bytes of code in R3DC (the site table's 64 among them) and 1,370
 of bss.
 
-**Rows.** `rrexact.py MACHINE ADAPTER ship`: 78 scenes - a gunship drawn
+**Rows.** `rrexact.py MACHINE ADAPTER ship`: 87 scenes - a gunship drawn
 and slid, nearer and turned by a little (replayed) and by a lot (in
 full), flashing kept and in full, over each edge of the view and a
 corner, out of the view and back, a record made across the bottom edge

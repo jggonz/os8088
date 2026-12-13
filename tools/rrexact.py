@@ -499,7 +499,8 @@ def ship_scenes():
     moved up (in full) and one made across the top moved down (replayed: its
     rows above the view were recorded), another model and level in its slot,
     two ships kept at once and crossing, the flag off for two frames and on
-    again, and the true-perspective path between two replays. Each step
+    again, and a record's FIRST replay against its later ones (SHIP_FIRST).
+    Each step
     twice where a page mode's two pages must both see it. A planar build
     keeps nothing: every frame is drawn in full there."""
     P = R.SHEET_POSES
@@ -570,6 +571,17 @@ def ship_scenes():
         sc.pop("shipkeep")
         out.append(("KS flag off %d" % k, dict(sc, CONT=True)))
     add("flag on", "gunship", 560, 12, 8, pose=P[1])
+    # a record's FIRST replay allows SHIP_FIRST times the move (1.5 of it:
+    # kept), its later ones only the move (the same pose again: in full), and
+    # no replay more than SHIP_FIRST times (2.5: in full, first or not)
+    T = lambda yaw: ("", yaw, 6, 0)
+    add("turn: away", "gunship", 560, 0, 0, n=1, pose=T(74))
+    add("turn: made", "gunship", 560, 0, 0, n=1, pose=T(64))
+    add("turn: first, 1.5 of it", "gunship", 560, 0, 0, n=1, pose=T(67))
+    add("turn: second, 1.5 of it", "gunship", 560, 0, 0, n=2, step=(1, 0), pose=T(67))
+    add("turn: first, 2.5 of it", "gunship", 560, 2, 0, n=1, pose=T(72))
+    add("turn: first, under it", "gunship", 560, 2, 0, n=1, pose=T(73))
+    add("turn: second, 1.5 of it from under", "gunship", 560, 2, 0, n=2, step=(1, 0), pose=T(75))
     return out
 
 
