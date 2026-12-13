@@ -52,6 +52,20 @@ nothing is refunded and no old entry has to be kept for a save's sake.
   limited by their cost, not by how many are mounted); SCAVENGER (a ship and
   a utility already do it).
 
+**Second round (2026-12-13)**
+- KEEPSAKE: in ("seems fine").
+- The list stays at 10 or fewer, so no scrolling store page is needed:
+  RESERVE CAN, HAGGLER, NEST EGG, SMUGGLER, FRIENDS IN PORT, CONTRACTOR,
+  WIDE HOLD, SPARE HARDPOINT, KEEPSAKE, and ONE of JINK or HAUBERK
+  (pending the owner's pick; JINK "seems very powerful").
+- CONTRACTOR's downside (more standing lost on a FAILED mission) is OK in
+  principle, but an ABANDON costs no standing (24.7), so failures that do
+  not end the run are rare: the downside may need to cover abandons too.
+- RESERVE CAN II: yes (room on the upgrade page) - and one of the weaker
+  perks should get an upgrade of its own too (which one: pending).
+- A test cheat at the hub (+5000 CROWNS) is being built so the owner can
+  try perks and upgrades.
+
 **Rounding to nothing** (the POWER grade on a FLINT, 2 damage, changed
 nothing - "spending 200/600/1000+ credits on something that SAYS it does
 something, then does nothing, is not good"): every purchased grade must
