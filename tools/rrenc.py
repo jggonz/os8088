@@ -2546,7 +2546,9 @@ def ram_load(gseed, g, raw, ram_bytes, known=0, cap=POOL_MAX):
     roll's other input - a head of this seed AND this byte is the run's
     already), dw the pool's records, dw the
     pool table's offset, dw 0, dw the end), the READ LIST (a LIST_ROW a
-    set), the SETS (each at an even offset, verbatim), the POOL TABLE (a
+    set), the SETS (each at an even offset, verbatim; an odd set's pad byte
+    is 0 here and DON'T-CARE in the guest, which writes no pad: 23.19.13,
+    2026-12-13), the POOL TABLE (a
     POOL_ROW a record, the placement in it). Offsets are the segment's
     (RAM_BASE included). THE BASE (23.15.2), when the pack has one, stands
     unpacked between the sets and the pool table, its place the head's word
