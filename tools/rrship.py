@@ -511,8 +511,9 @@ FUEL = dict(
     jlevels=4,          # ...four levels (the meta-store phase; level 0 today)
     scrown=0,           # subspace capacity a CROWNS level (a candidate, 12.4: 0 now)
     jstart=0,           # (27.5) a run starts with the jump tank EMPTY...
-    perk_jfuel=3,       # ...or this much with the perk RESERVE CAN (OP_JFUEL): the
-    #                     dearest lane, so the perk leaves home at once (27.6.1)
+    perk_jfuel=1,       # ...or this much with the perk RESERVE CAN (OP_JFUEL): a
+    #                     slight boost, not a way to skip the home's fuel (the owner,
+    #                     2026-12-13; 27.6.1)
     jlow=3,             # (27.5) RRFU_JLOW, the pips' '!': the tank under this
     # a SUBSPACE jump costs (run_su >> sub_sh) + sub_add units (run: the
     # line's length to its stop point, 17.8): ~16 across a system, 1-3 a hop
@@ -861,7 +862,7 @@ CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k
         desc=('THE RUN STARTS WITH 300 MORE', 'CREDITS IN THE BANK.')),
     # (REGULUS-SPEC 27.5) a run starts with the jump tank EMPTY: this one not
     _ce(CK_PERK, 'RESERVE CAN', 150, OP_JFUEL, FUEL['perk_jfuel'], icon='tank',
-        desc=('THE RUN STARTS WITH 3 JUMP FUEL', 'IN THE TANK: ANY LANE OUT.')),
+        desc=('THE RUN STARTS WITH 1 JUMP FUEL', 'IN THE TANK.')),
     # UPGRADES (placeholders): permanent, the slot's
     _ce(CK_UPG, 'JUMP TANK I', 150, OP_JTANK, 1, icon='tank',
         desc=('+1 JUMP FUEL IN EVERY SHIP\'S TANK:', 'A LANE MORE BEFORE A STATION.')),

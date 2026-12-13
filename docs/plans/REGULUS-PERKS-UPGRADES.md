@@ -204,8 +204,9 @@ station has sold jump fuel"):* the first station now sells NONE - the
 home's `jhome` units are at its other stations, a flight of ~5.5 subspace
 units away - so rank I at 1 unit would leave home at once only where the
 home's cheapest lane costs 1 (84.6% of galaxies). To keep "the perk skips
-the flight", `perk_jfuel` is **3** (any single lane) as built; rank II's
-+1 would make it 4 (a full WREN tank). Both still placeholders.
+the flight", `perk_jfuel` was built as **3** - and the owner set it back to
+**1** (2026-12-13): "RESERVE CAN is to give them a slight boost, not skip
+trips to POIs or stations." Rank II's +1 would make it 2.
 
 **Guest cost**: rank I 0 (built). Rank II about 9 bytes in SHL plus one
 catalogue entry (about 122 bytes of SHL's image with its words and icon,

@@ -33553,7 +33553,7 @@ cells.
 - **The start**: `jstart` 0 - NEW RUN's record and `nv_tanks` start the
   jump tank EMPTY (subspace stays full). A perk **RESERVE CAN** (a new
   catalogue entry, op `OP_JFUEL`, *proposed* 150 CROWNS) starts it at
-  `perk_jfuel` 1 (*3 since 27.6.1, 2026-12-12: any lane out of home*).
+  `perk_jfuel` 1 (*3 for a day under 27.6.1, 2026-12-12; 1 again, the owner, 2026-12-13: a slight boost, not a skip*).
 - **`RRFU_JLOW`** (the pips' `!`): the tank under `jlow` (*proposed* 3,
   the dearest lane) - today "one lane or none".
 - **Who sells (27.6's node flags)**: a FUEL NODE's first station always
@@ -33668,7 +33668,7 @@ station from the start station is at most 10 subspace units away
 units) against the least tank's (a KITE's) 30 - the run starts with the subspace tank
 full, so it always reaches it.
 
-**THE PERK**: RESERVE CAN starts the tank at `perk_jfuel` **3** (was 1) -
+**THE PERK** *(superseded 2026-12-13 - the owner: "RESERVE CAN is to give them a slight boost, not skip trips to POIs or stations. So 1." `perk_jfuel` is **1** again, its line `THE RUN STARTS WITH 1 JUMP FUEL / IN THE TANK.`; the paragraph below is the 2026-12-12 build)*: RESERVE CAN starts the tank at `perk_jfuel` **3** (was 1) -
 the dearest lane, so a run that took it leaves home at once whatever its
 lanes cost. At 1 it skipped the flight only where the home's cheapest lane
 costs 1 (84.6% of galaxies 1-5,000; 13.6% cost 2, 1.8% cost 3). Its line
