@@ -118,12 +118,10 @@ st_frame:
     cmp bl, RRMO_HOLD
     je .m
     cmp bl, RRMO_STATION
-    je .zs1
-.zj1: jmp .out
-.zs1:
+    jne st_exit                 ; (CLC, RETF: .out's)
 .m:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .zj1
+    je st_exit
     inc word [st_rep]
     call st_esc ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
     mov al, [es:RRSL + RRSL_HOLD] ; I, H, a dock): a screen afresh, even
@@ -148,24 +146,24 @@ st_frame:
     mov byte [st_pgrq], RRPG_KEEP
     jmp .x
 .op1:
-    mov byte [st_tpg], 0        ; (a screen afresh: any pages put away)
-    mov byte [st_okeep], 0      ; (and its selections the defaults, 19.18.3.1)
     mov [st_lmode], bl
     mov [st_gen], al
     call st_esc ; (the foot answers a save made in THIS
     xor al, al                  ; screen, never one held from the flight:
     mov [es:RRSL + RRSL_NHOLD], al ; st_nsaid, 19.12.2)
     mov [st_nsd], al
+    mov [st_tpg], al            ; (a screen afresh: any pages put away)
+    mov [st_okeep], al          ; (and its selections the defaults, 19.18.3.1)
+    mov [st_arm], al
+    mov [st_gone], al
+    mov [st_fsvd], al           ; (the foot strip on the card is the cockpit's)
+    mov [st_gkeep], al          ; (and the page on the glass chosen afresh)
+    mov [st_popu], al           ; (no popup up: 19.18.14)
     cmp bl, RRMO_STATION
     jne .s
     inc ax
 .s:
     mov [st_scr], al
-    mov byte [st_arm], 0
-    mov byte [st_gone], 0
-    mov byte [st_fsvd], 0       ; (the foot strip on the card is the cockpit's)
-    mov byte [st_gkeep], 0      ; (and the page on the glass chosen afresh)
-    mov byte [st_popu], 0        ; (no popup up: 19.18.14)
     xor ah, ah                  ; THE PAGES asked from the flight: the
     xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
     sub ah, 2                   ; or STATE's RRST_PGREQ (SCR's H, a hail's
@@ -446,9 +444,7 @@ st_mback:
 .op:
     mov al, [st_kgo]
     mov ah, RRTS_BACK
-    xor dx, dx
-    mov ch, 2
-    jmp st_mboard.op
+    jmp st_mboard.o2            ; (DX 0, CH 2: its own)
 .no:
     push ax
     mov di, st_s_tlrn           ; why not: BACK ROOM: LYING LOW / NO BACK ROOM
@@ -578,7 +574,7 @@ st_trstk:
     mov byte [st_trok], 0
     cmp byte [st_scr], 0
     jne .zs2
-.zj2: jmp .x
+.zj2: jmp st_ess
 .zs2:
     cmp byte [st_spoi], STN_NNOPOI
     je .zj2
@@ -640,8 +636,7 @@ st_trstk:
     inc byte [st_stkn]
     jmp short .g
 .x:
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_trcall - SCR's engine's row SI / TR_ROW (0 tr_xmkt, 1 tr_xdeal, 2
 ; tr_xsale: rrtrade.inc), far through RRC_LSCR, ES = STATE. Keeps BP
@@ -704,15 +699,12 @@ st_trgi:
 ; (rrship.here_deal). Not a trade good: nothing. Clobbers AX BX CX DX SI DI
 st_trdeal:
     call st_trgi
-    jc .x
+    jc st_mclamp.x
     mov ah, bl
     call st_tpoi
     mov si, 1
     call st_trcall
-    call st_trstk
-    jmp short st_mclamp
-.x:
-    ret
+    call st_trstk               ; (and on into st_mclamp)
 
 ; st_mclamp - BUY's row held to the stock's rows (the list shorter: the
 ; cursor on its last; none, row 0). Clobbers AL
@@ -731,9 +723,6 @@ st_mclamp:
 
 ; st_open - the screen entered: the run read, the state set, ALL of it drawn
 ; on page 0 and copied to page 1
-st_open:
-    call st_oprep
-    jmp st_odraw
 st_oprep:
     call st_geo
     mov byte [st_half], 0
@@ -748,6 +737,8 @@ st_oprep:
     call st_kbh                 ; (28.11.3) the back room's state, for B
 .ns:
     ret
+st_open:
+    call st_oprep               ; (and on into st_odraw)
 st_odraw:
     xor ax, ax
     mov [st_fcur], al
