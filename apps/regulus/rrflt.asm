@@ -2725,7 +2725,7 @@ fl_tdrop:
     mov cx, FS_thing + FTH_N * FST_SIZE
     sub cx, si
     rep movsb
-    mov cx, FST_SIZE
+    mov cl, FST_SIZE                ; (CX is 0)
     xor al, al
     rep stosb
     pop es
@@ -2776,16 +2776,16 @@ fl_field:
     mov [si + FST_tsrc], al
     mov ax, [FS_seed]
     mov [si + FST_tseed], ax
-    mov ax, [FS_P]
-    mov [si + FST_T], ax
-    mov ax, [FS_P + 2]
-    mov [si + FST_T + 2], ax
-    mov ax, [FS_P + 4]
-    mov [si + FST_T + 4], ax
-    mov ax, [FS_P + 6]
-    mov [si + FST_T + 6], ax
-    mov al, [FS_P + 8]
-    mov [si + FST_T + 8], al
+    push si                         ; the enemy's place, its nine bytes
+    push es                         ; (DF clear: fl_thnew's)
+    push ds
+    pop es
+    lea di, [si + FST_T]
+    mov si, FS_P
+    mov cx, 9
+    rep movsb
+    pop es
+    pop si
     mov al, [es:fs_frad + bx]
     mov [si + FST_trad], al
     call fl_sloads                  ; (RR_SIMVER 47) ONE load: the others
@@ -4796,18 +4796,17 @@ fl_tspawn:
     mov al, [FS_estat + FSS_flares]
     mov [FS_eflare], al
     xor ax, ax
-    mov [FS_ecool], ax
-    mov [FS_edelay], al
-    mov [FS_elock], al
-    mov [FS_efcool], al
-    mov [FS_ai_timer], al
-    mov [FS_tpitch], al
-    mov [FS_tyaw], al
-    mov [FS_side], al
-    mov [FS_ai], al                 ; FAI_APPROACH
+    mov [FS_ecool], ax              ; the enemy afresh, by words: ecool;
+    mov [FS_edelay], ax             ; edelay, ai;
+    mov [FS_ai_timer], ax           ; ai_timer, tpitch;
+    mov [FS_tyaw], ax               ; tyaw, side;
+    mov [FS_elock], ax              ; elock, efcool;
     mov [FS_far_timer], ax
-    mov [FS_epress], ax             ; (RR_SIMVER 61, 26.2) no pressure, no
-    mov [FS_ppark], al              ; commitment, the parked count afresh
+    mov [FS_epress], ax             ; (and ecommit)
+    mov [FS_ppark], al
+%if FS_ai != FS_edelay + 1 || FS_tpitch != FS_ai_timer + 1 || FS_side != FS_tyaw + 1 || FS_efcool != FS_elock + 1 || FS_ecommit != FS_epress + 1 || FAI_APPROACH != 0
+ %error "fl_tspawn clears the enemy's bytes in pairs"
+%endif
     and byte [FS_flags], ~(FSF_CIVIL | FSF_CLOSE) & 0FFh ; (RR_SIMVER 57: not close)
     test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_CIVIL ; A CIVIL SHIP (RR_SIMVER
     jz .nv                          ; 49, REGULUS-SPEC 22.15): it cruises and
@@ -4832,21 +4831,23 @@ fl_tspawn:
     inc si
     loop .pp
     mov di, FS_X                    ; X, Y, Z = -x, y, -z: along -z, at us
-    mov cx, 9
+    mov cl, 9                       ; (CX is 0)
     xor ax, ax
 .zx:
     mov [di], ax
     inc di
     inc di
     loop .zx
-    mov word [FS_X], -16384
-    mov word [FS_Y + 2], 16384
-    mov word [FS_Z + 4], -16384
     mov [FS_T], ax
     mov [FS_T + 2], ax
     mov [FS_T + 4], ax
     mov [FS_E], ax
     mov [FS_E + 2], ax
+    mov ah, 16384 >> 8
+    mov [FS_Y + 2], ax              ; 16384
+    neg ax
+    mov [FS_X], ax                  ; -16384
+    mov [FS_Z + 4], ax
     mov ax, [FS_estat + FSS_speed_max]
     mov bx, ax
     sar bx, 1
