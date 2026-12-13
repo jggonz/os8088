@@ -555,14 +555,8 @@ st_tkact:
     mov [st_tv1], ax
     mov ax, [st_tcon + 6]
     mov [st_tv0], ax
-    mov ax, [st_tcon]
-    mov dx, [st_tcon + 2]
-    push ax
-    push dx
-    call st_pop                 ; (the cells found: one, its words)
-    pop dx
-    pop ax
-    mov di, st_s_tlrn
+    mov di, st_s_tlrn           ; (the cells found: one, its words - the
+                                ; loop below counts them)
     mov si, st_s_kszd
     call st_tsword.cp
     mov ax, [st_tcon]
