@@ -5851,9 +5851,9 @@ fl_efire:
 .beam:                              ; it fires; the area says whether it hit
     call .spend
     call .rnd
-    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) HEAT: `lead` a shot,
-    and al, FWK_MASK | FWK_FXMASK   ; LOCKED (255) at HEAT_MAX
-    cmp al, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    mov dl, [si + FSW_kind]         ; DL = the kind and its effect
+    and dl, FWK_MASK | FWK_FXMASK
+    cmp dl, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
     jne .bh
     mov al, [di + FS_eheat - FS_ecool]
     add al, [si + FSW_lead]
@@ -5865,9 +5865,7 @@ fl_efire:
 .bs:
     mov [di + FS_eheat - FS_ecool], al
 .bh:
-    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) an ARC hits
-    and al, FWK_MASK | FWK_FXMASK
-    cmp al, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
+    cmp dl, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
     je .bhit
     push si
     mov ax, [FS_T]
@@ -5958,12 +5956,10 @@ fl_earc:
     or al, al
     jnz .c
     cmp word [FS_T + 4], 0
-    jle .n
+    jle .n                          ; (CF = 0: the CMP with 0)
 .y:
     stc
-    ret
 .n:
-    clc
     ret
 .c:
     dec ax
