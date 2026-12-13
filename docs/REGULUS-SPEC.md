@@ -7639,8 +7639,11 @@ upgrades (`weapon_rec`'s rules, 12.7.5) and then the class's damage bonus -
 (one of `PARTS` in its own slot, else stock) adding plant, armour and shield
 and replacing the drive; the SHIELD's and the PLANT's upgrades; armour to
 `ARMOUR_MAX`; then THE LOAD - the hold's cargo (an ARMOURY instance weighs
-its bare thing; an id that is no item and no entry weighs 0) against the
-CLASS'S OWN MASS. **Only cargo weighs** (plan 12.7): a part's or a weapon's
+its bare thing; a MISSION CRATE, `I_MSN0` + slot, weighs CRATE's mass; an
+id that is no item, no crate and no entry weighs 0) against the
+CLASS'S OWN MASS. *(2026-12-13: the crates weighed 0 here while STN's
+panel, `hold_mass`, weighed them 2; `rrship.run_cargo` and `rd_derive`
+weigh them now - 19.3.)* **Only cargo weighs** (plan 12.7): a part's or a weapon's
 mass is not the hull's any more, in the derivation and in STN's panel
 (`st_fit`) alike. **The file is hostile** (`ship_clean`): a mount's upgrade
 counts only when its stat is one the weapon takes (`up_fits`) at a grade 1..3
@@ -20721,6 +20724,17 @@ simulation directly). In order:
    DIV), and `speed_max`, `rev_max`, `turn_rate` `x f >> 8`, `turn_rate`
    at least `TURN_MIN` 32. Acceleration is not loaded (the owner: "turn rate
    and top speed").
+   *(2026-12-13) `cargo` is every cell's count x its item's mass, a mission
+   crate (`I_MSN0` + slot, 24.12) at CRATE's mass (2) - the flight's load
+   (`rrship.run_cargo`, STN's `rd_derive`) now agrees with STN's panel
+   (`hold_mass`); it weighed a crate 0. The owner: "Crates can have a
+   weight, yes; I don't know if 2 is appropriate, we have not tuned the
+   weight-to-turn-loss ratio yet" - the ratio is the balance pass's, and
+   REGULUS-ECONOMY-PLAN's balance notes carry the measurement (one crate is
+   free under `cargo >> 2`, two cost a WREN 3% of turn and speed).
+   `t_regulus_save` holds it: the seven crates over a cell of ORE derive a
+   heavier block than the ORE alone on every class, guest equal to host,
+   with a red arm (the crate read as item 0).*
 
 `derive(class, stock, 0)` is the class (no load): Quick Skirmish flies
 that, locked classes too. On the guest it is `rrderive.inc`, shared as
