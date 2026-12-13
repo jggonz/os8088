@@ -2592,9 +2592,13 @@ class Human(Careful):
     has seen, flees a bad fight."""
 
     name = 'human'
-    META_WANT = ('STARTER PURSE', 'RESERVE CAN', 'JUMP TANK I', 'NEST EGG', 'PERK SLOT 2',
-                 'JUMP TANK II', 'FUEL ATLAS', 'CONTRACTOR', 'HAGGLER', 'JUMP TANK III', 'MEMORIAL I',
-                 'JINK', 'WIDE HOLD', 'RESERVE II', 'PERK SLOT 3', 'HARDPOINT', 'PORT FRIENDS',
+    # (the CROWNS balance pass 1, REGULUS-SPEC 15.10: a ship now and then
+    # between the perks and upgrades - the owner's "roughly 1 ship and 1
+    # upgrade/perk per run" - the campaign still flies its --cls)
+    META_WANT = ('RESERVE CAN', 'JUMP TANK I', 'KITE', 'STARTER PURSE', 'NEST EGG', 'PERK SLOT 2',
+                 'PILGRIM', 'JUMP TANK II', 'CONTRACTOR', 'CORSAIR', 'FUEL ATLAS', 'HAGGLER',
+                 'MAGPIE', 'JUMP TANK III', 'WIDE HOLD', 'MEMORIAL I', 'LANTERN', 'JINK',
+                 'RESERVE II', 'ATLAS', 'PERK SLOT 3', 'HARDPOINT', 'PORT FRIENDS', 'MASTIFF',
                  'SMUGGLER', 'KEEPSAKE', 'MEMORIAL II')
     PERK_WANT = ('RESERVE CAN', 'NEST EGG', 'CONTRACTOR', 'HAGGLER', 'JINK', 'WIDE HOLD',
                  'HARDPOINT', 'PORT FRIENDS', 'SMUGGLER', 'KEEPSAKE')
@@ -2942,16 +2946,24 @@ def _hold_goods_value(self):
 
 Run.hold_goods_value = _hold_goods_value
 
+# (the CROWNS balance pass 1, REGULUS-SPEC 15.10.7: each store plan holds
+# every catalogue entry, ships among them, so a campaign measures the runs to
+# own everything; a run 1 of either buys a ship and one or two items)
 NOVICE = dict(mistakes=0.15, risk=0.6, max_msn=3, reach=3, hunt=0.8, fuel_margin=0, trade_frac=0.6,
               docks=1, skim=False, smuggle=0.0, w_fuel=15.0, hands='rookie', tanks=1,
-              meta=('STARTER PURSE', 'NEST EGG', 'RESERVE CAN', 'JUMP TANK I', 'PERK SLOT 2', 'HAGGLER',
-                    'JUMP TANK II', 'WIDE HOLD', 'JINK', 'MEMORIAL I', 'JUMP TANK III', 'FUEL ATLAS'),
+              meta=('STARTER PURSE', 'NEST EGG', 'KITE', 'RESERVE CAN', 'JUMP TANK I', 'PILGRIM',
+                    'PERK SLOT 2', 'HAGGLER', 'CORSAIR', 'JUMP TANK II', 'WIDE HOLD', 'MAGPIE', 'JINK',
+                    'MEMORIAL I', 'LANTERN', 'JUMP TANK III', 'FUEL ATLAS', 'ATLAS', 'CONTRACTOR',
+                    'PORT FRIENDS', 'RESERVE II', 'MASTIFF', 'PERK SLOT 3', 'SMUGGLER', 'KEEPSAKE',
+                    'HARDPOINT', 'MEMORIAL II'),
               perks=('NEST EGG', 'RESERVE CAN', 'HAGGLER', 'WIDE HOLD', 'JINK'))
 COMPETENT = dict(mistakes=0.03, risk=0.35, max_msn=2, reach=2, hunt=0.4, fuel_margin=1, flee=0.35,
                  docks=2, skim=True, smuggle=0.15, w_fuel=30.0, hands='human', tanks=2,
-                 meta=('JUMP TANK I', 'RESERVE CAN', 'JUMP TANK II', 'PERK SLOT 2', 'FUEL ATLAS',
-                       'JUMP TANK III', 'CONTRACTOR', 'RESERVE II', 'STARTER PURSE', 'MEMORIAL I', 'JINK',
-                       'PERK SLOT 3', 'HAGGLER', 'KEEPSAKE', 'HARDPOINT', 'MEMORIAL II'),
+                 meta=('JUMP TANK I', 'RESERVE CAN', 'PILGRIM', 'JUMP TANK II', 'PERK SLOT 2', 'CORSAIR',
+                       'FUEL ATLAS', 'JUMP TANK III', 'CONTRACTOR', 'LANTERN', 'RESERVE II', 'STARTER PURSE',
+                       'MEMORIAL I', 'MAGPIE', 'JINK', 'KITE', 'PERK SLOT 3', 'ATLAS', 'HAGGLER', 'KEEPSAKE',
+                       'HARDPOINT', 'MASTIFF', 'NEST EGG', 'WIDE HOLD', 'PORT FRIENDS', 'SMUGGLER',
+                       'MEMORIAL II'),
                  perks=('RESERVE CAN', 'CONTRACTOR', 'JINK', 'HAGGLER', 'KEEPSAKE', 'NEST EGG'))
 POLICIES = {'beeline': Beeline, 'careful': Careful, 'human': Human,
             'novice': lambda **kw: Human(**dict(NOVICE, **kw)),
@@ -3660,6 +3672,9 @@ def selfcheck(quiet=False):
     chk(got and all(SH.cat_owned(m2, SH._CAT_AT[x]) for x in got) and
         m2['pts'] == 700 - sum(SH.CATALOGUE[SH._CAT_AT[x]]['price'] for x in got),
         'the CROWNS store: what a policy buys is rrship.cat_buy\'s, paid (%s)' % got)
+    want = sorted(e['name'] for e in SH.CATALOGUE if e['kind'] != SH.CK_SHIP or e['arg'])
+    chk(all(sorted(make_policy(p).META_WANT) == want for p in ('novice', 'competent', 'human')),
+        'every store plan holds every catalogue entry once, the ships among them (15.10.7)')
     # 11. FUEL AND COMBAT: a flight from a fight runs for rrsim's escape; a
     #     jump past the sub tank drops out and rolls (17.8.2)
     en = dict(ship=N.pick_enemy(4, 3, 1, 77), prof=1, tier=3, faction=4, pos=N.intercept_spawn(31), pilot=1)

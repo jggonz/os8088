@@ -1849,10 +1849,11 @@ def site_enter(blk, rec, node):
 # block's half: the award, CONTINUE, the ship record, RESULT's lines.
 # =====================================================================
 
-META_SYS = 10                   # CROWNS a system visited (the home system counts)
-META_JUMP = 5                   # ...a lane crossed
-META_KILL = 3                   # ...a kill
-META_WIN = 100                  # ...reaching REGULUS
+META_SYS = 50                   # CROWNS a system visited (the home system counts; 10 until
+                                # the CROWNS balance pass 1, REGULUS-SPEC 18.22)
+META_JUMP = 30                  # ...a lane crossed (5)
+META_KILL = 8                   # ...a kill (3)
+META_WIN = 500                  # ...reaching REGULUS (100)
 META_EFX = 120                  # (19.7.1, the owner 2026-12-12) REGULUS reached with the
                                 # background's EFFECTS still in the hold: the award x 120/100
 RS_LIVE = 1                     # a record's state LIVE (rrship.SS_LIVE)

@@ -12549,20 +12549,20 @@ bits and `run_perks` were re-meant and the slot record's version moved
   HARDPOINT), **RESERVE II** and **MEMORIAL I / II** (RESERVE CAN II,
   MEMORIAL FUND I / II); each description line says the full name.
 
-#### 15.10.3 THE PERKS (ten; prices are placeholders for the balance pass)
+#### 15.10.3 THE PERKS (ten; prices the CROWNS balance pass 1's, 15.10.7)
 
 | # | perk | price | op | the rule | read by |
 |---|---|---|---|---|---|
-| 0 | RESERVE CAN | 150 | JFUEL 1 | the run starts with 1 jump fuel (27.5), 2 with RESERVE II | SHL `sh_nperk` |
-| 1 | HAGGLER | 250 | RULE | a DOCKED market's (a station's or a settled planet's) role ask % x 90/100, bid % x 110/100, rounded down, before `tr_price` (28.4) - not the market KEY's list prices (28.7, `tr_norec`) nor a back room's bid | SCR `tr_hag` (`rrship.hag_pct`, `role_price(hag)`) |
-| 2 | NEST EGG | 200 | CREDITS 300 | +300 credits | SHL |
-| 3 | SMUGGLER | 300 | RULE | the docking scan's odds (28.11.6, after 28.11.16's standing term) halved, rounded down; a back room's STING threshold S (28.11.3, after its clamp) halved - the flush band follows S | SCR `nv_dscan`, STN `st_kroom` (`dock_odds(smug)`, `br_sting_s(smug)`) |
-| 4 | PORT FRIENDS | 250 | STAND 4 | +4 standing (TRUSTED, 24.10; clamped at 15) with the pilot's own faction (`rrship.PILOT_FAC`; VANCE has none: the HOME node's holder) | SHL |
-| 5 | CONTRACTOR | 250 | RULE | a mission offer's pay x 5/4 (24.8: after `scale x (28 + r) / 32`, before the backward doubling, capped at a word); the PLAYER'S ABANDON (24.7, SCR's log page) first costs 1 standing with the giver's faction (its node's holder; clamped at -16) - the content fence's automatic abandons do not | STN's `ms_place` offer (`rrmsn.pay(con)`), SCR `nv_klog` (`rrmsn.Run.abandon`) |
-| 6 | WIDE HOLD | 200 | UTIL PANNIER | a PANNIER fitted at the start (15.10.6) | SHL |
+| 0 | RESERVE CAN | 100 | JFUEL 1 | the run starts with 1 jump fuel (27.5), 2 with RESERVE II | SHL `sh_nperk` |
+| 1 | HAGGLER | 200 | RULE | a DOCKED market's (a station's or a settled planet's) role ask % x 90/100, bid % x 110/100, rounded down, before `tr_price` (28.4) - not the market KEY's list prices (28.7, `tr_norec`) nor a back room's bid | SCR `tr_hag` (`rrship.hag_pct`, `role_price(hag)`) |
+| 2 | NEST EGG | 100 | CREDITS 300 | +300 credits | SHL |
+| 3 | SMUGGLER | 250 | RULE | the docking scan's odds (28.11.6, after 28.11.16's standing term) halved, rounded down; a back room's STING threshold S (28.11.3, after its clamp) halved - the flush band follows S | SCR `nv_dscan`, STN `st_kroom` (`dock_odds(smug)`, `br_sting_s(smug)`) |
+| 4 | PORT FRIENDS | 150 | STAND 4 | +4 standing (TRUSTED, 24.10; clamped at 15) with the pilot's own faction (`rrship.PILOT_FAC`; VANCE has none: the HOME node's holder) | SHL |
+| 5 | CONTRACTOR | 200 | RULE | a mission offer's pay x 5/4 (24.8: after `scale x (28 + r) / 32`, before the backward doubling, capped at a word); the PLAYER'S ABANDON (24.7, SCR's log page) first costs 1 standing with the giver's faction (its node's holder; clamped at -16) - the content fence's automatic abandons do not | STN's `ms_place` offer (`rrmsn.pay(con)`), SCR `nv_klog` (`rrmsn.Run.abandon`) |
+| 6 | WIDE HOLD | 150 | UTIL PANNIER | a PANNIER fitted at the start (15.10.6) | SHL |
 | 7 | HARDPOINT | 300 | RULE | a ONE-SLOT hull (WREN, KITE, CORSAIR, MASTIFF) has a SECOND utility slot, taking what its first takes; a two-slot hull gains none - **two is the most**: the ship record holds two utility bytes and FLT two `putil` nibbles, so a third would be a layout move, and the perk is refused (greyed) on the four two-slot hulls rather than sold as nothing | STN `st_cusl` (OUTFIT's slots, the warning, a talk's INSTALL), the spine's fence, SHL's start fit (`rrship.uslots_of`, `util_ok(spare)`) |
-| 8 | KEEPSAKE | 250 | RULE | the EFFECTS award at REGULUS (19.7.1) x 140/100 instead of 120/100; RESULT says ` +40%` | SHL `sh_award` (`rrgal.award_pcts`) |
-| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 72) | FLT `fl_miss`, rrsim `evade_ch` |
+| 8 | KEEPSAKE | 200 | RULE | the EFFECTS award at REGULUS (19.7.1) x 140/100 instead of 120/100; RESULT says ` +40%` | SHL `sh_award` (`rrgal.award_pcts`) |
+| 9 | JINK | 300 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 72) | FLT `fl_miss`, rrsim `evade_ch` |
 
 Retired with this list (the owner, 2026-12-13): IRON HULL, FLARE RACK,
 STEADY BEAM, MANTLE. **The pilots' kits** are UTILITIES now, not perk rows
@@ -12570,16 +12570,16 @@ STEADY BEAM, MANTLE. **The pilots' kits** are UTILITIES now, not perk rows
 MANTLE are fitted FIRST, before any perk, so a perk can never drop them
 (the inventory's F2).
 
-#### 15.10.4 THE UPGRADES (ten, the owner's set; placeholders)
+#### 15.10.4 THE UPGRADES (ten, the owner's set; prices the CROWNS balance pass 1's, 15.10.7)
 
 | upgrade | price | effect |
 |---|---|---|
-| PERK SLOT 2 / 3 | 400 / 900 | a second, then a third perk slot (three the most) |
-| JUMP TANK I / II / III | 150 / 250 / 400 | +1 unit of every ship's jump tank a level, **three levels at most** |
-| RESERVE II | 300 (needs the RESERVE CAN perk) | the RESERVE CAN perk starts the run with 2 |
-| MEMORIAL I / II | 600 / 1,200 (II needs I) | the CROWNS award on ANY ending x 110/100, II x 120/100 instead - after the EFFECTS factor, rounded down, saturating |
-| FUEL ATLAS | 500 | the galaxy scan's FUEL odds (21.11) moved a QUARTER of the way to the node's truth: up towards 100 at a FUEL NODE (NF_JFUEL, 27.6), down towards 0 elsewhere (`rrgal.atlas_fuel`; e.g. 40 reads 55 at a fuel node, 30 elsewhere). Better information, never the flag: the two readings overlap across tiers and classes (a fuel node 43-98, any other 19-74) |
-| STARTER PURSE | 200 | +250 credits every run |
+| PERK SLOT 2 / 3 | 400 / 1,200 | a second, then a third perk slot (three the most) |
+| JUMP TANK I / II / III | 150 / 300 / 500 | +1 unit of every ship's jump tank a level, **three levels at most** |
+| RESERVE II | 250 (needs the RESERVE CAN perk) | the RESERVE CAN perk starts the run with 2 |
+| MEMORIAL I / II | 500 / 1,200 (II needs I) | the CROWNS award on ANY ending x 110/100, II x 120/100 instead - after the EFFECTS factor, rounded down, saturating |
+| FUEL ATLAS | 400 | the galaxy scan's FUEL odds (21.11) moved a QUARTER of the way to the node's truth: up towards 100 at a FUEL NODE (NF_JFUEL, 27.6), down towards 0 elsewhere (`rrgal.atlas_fuel`; e.g. 40 reads 55 at a fuel node, 30 elsewhere). Better information, never the flag: the two readings overlap across tiers and classes (a fuel node 43-98, any other 19-74) |
+| STARTER PURSE | 150 | +250 credits every run |
 
 **The tanks came down** (the owner: JUMP TANK is "stock up ahead of time",
 and a ship carrying 8 upgraded to 12 held most of a run): `rrship.FUEL`
@@ -12636,6 +12636,67 @@ unchanged in every module. The slots re-derive (`rrbudget`): M1 +928, M3
 +144, M4 +64 (both WATCH after the merges beside it: 0 and 2 bytes idle); the
 launch claim 404 -> 406 KB with the cheat and the tier step, of the ceiling
 454.
+
+#### 15.10.7 THE CROWNS BALANCE PASS 1: the award and the price ladder (`RR_ABI` 186, 2026-12-13)
+
+The owner (2026-12-13): *"Crown wise, its way off. They need to earn
+enough to unlock roughly 1 ship and 1 upgrade/perk per run; possibly 3, if
+they pick cheaper ones. We can tune crowns per run AND costs. No numbers
+are sacred as they are, they are all prototypes."* And the first one or two
+WREN runs usually die (to fuel or a fight), so a FAILED run must earn that
+too; a deeper run more, a win clearly more. Both halves moved:
+
+**The award** (18.22, `rrgal.META_*`, `RRMT_*`): 50 a system visited, 30 a
+lane, 8 a kill, 500 for REGULUS (10, 5, 3, 100 before), then the EFFECTS'
+x120/100 (KEEPSAKE's x140) and MEMORIAL FUND's x110 or x120 exactly as
+before - the percentages are worth five times what they were. There is no
+flat sum for starting a run: an early death pays its systems and lanes, so
+a run that ends at home pays 50 and nothing rewards throwing one away.
+
+**The ladder**: cheap perks and upgrades 100-150, the rest of the perks
+200-300, the mid upgrades 250-500, the ships 250-800 by role, and two long
+goals at 1,200 (PERK SLOT 3, MEMORIAL II). The whole store is 10,100 CROWNS
+(10,400 before):
+
+| entry | before | now | | entry | before | now |
+|---|---|---|---|---|---|---|
+| KITE | 300 | 250 | | PERK SLOT 2 | 400 | 400 |
+| PILGRIM | 350 | 300 | | PERK SLOT 3 | 900 | 1,200 |
+| CORSAIR | 400 | 350 | | JUMP TANK I | 150 | 150 |
+| MAGPIE | 400 | 350 | | JUMP TANK II | 250 | 300 |
+| LANTERN | 450 | 450 | | JUMP TANK III | 400 | 500 |
+| ATLAS | 500 | 600 | | RESERVE II | 300 | 250 |
+| MASTIFF | 600 | 800 | | MEMORIAL I | 600 | 500 |
+| RESERVE CAN | 150 | 100 | | MEMORIAL II | 1,200 | 1,200 |
+| NEST EGG | 200 | 100 | | FUEL ATLAS | 500 | 400 |
+| PORT FRIENDS | 250 | 150 | | STARTER PURSE | 200 | 150 |
+| WIDE HOLD | 200 | 150 | | (ships) | 3,000 | 3,100 |
+| HAGGLER, CONTRACTOR, KEEPSAKE | 250 | 200 | | (perks) | 2,500 | 1,950 |
+| SMUGGLER | 300 | 250 | | (upgrades) | 4,900 | 5,050 |
+| HARDPOINT | 300 | 300 | | | | |
+| JINK | 350 | 300 | | | | |
+
+**Measured** (the playbot, `rrplay.py campaign -n 12 --runs 4 --cls WREN
+--policy 'novice competent'`, 48 campaigns, the same galaxies before and
+after; docs/plans/REGULUS-ECONOMY-PLAN.md has the tables): run 1 paid a
+NOVICE 104 CROWNS before and **509** now (200-1,006), a COMPETENT player 157
+and **738** (266-1,286); runs 2-4 paid 340-600 (novice) and 570-675
+(competent). A run of 0-4 lanes pays about 300 (62 before), 5-9 lanes 575
+(120), 10-14 lanes 920 (173), 15 or more 1,165 (227); the one win (a novice: 10 systems, 11 lanes,
+17 kills, the EFFECTS) paid **1,759**. Before each later run the store
+sold, per campaign, 0.4-0.8 ships and 1-2.5 perks or upgrades (a ship
+before run 2 in eight competent campaigns of twelve, JUMP TANK II by run 3
+in ten), against JUMP TANK I or STARTER PURSE alone before. The whole store is about 15 competent runs or
+21 novice ones (70 and 105 before).
+
+**What holds it**: `t_regulus_save`'s `shl_buy` - SHL's `nr_buy` on every
+entry, the price read out of the assembled `rrshp_cat`, against
+`rrship.cat_buy` (red arms: the guest's JUMP TANK III one CROWN dearer;
+`nr_buy` a `ret`) - beside `shl`'s `sh_award` against `meta_award` (red arm
+`RRMT_SYS` + 1, now a byte). **Bytes**: SHL's image 29,759 -> 29,758 (-1:
+the systems term's byte multiply saves 2, `RRMT_WIN` past 127 costs 1); the
+catalogue rows are the same size. `RRRS_V`, `RR_SIMVER` and the save are
+unchanged; META's CROWNS stay a saturating word.
 
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
@@ -19041,8 +19102,16 @@ award. **The award** (`rrgal.meta_award`; the constants `META_SYS`,
 `META_JUMP`, `META_KILL`, `META_WIN` in `rrgal.py` and `RRMT_*` in
 `rrabi.inc`, so a change of mind is a constant):
 
-    award = 10 x systems visited + 5 x lanes crossed + 3 x kills + (100 if REGULUS)
+    award = 50 x systems visited + 30 x lanes crossed + 8 x kills + (500 if REGULUS)
     (x 120/100, rounded down, if REGULUS with the EFFECTS held: 19.7.1, 2026-12-12)
+
+(**The CROWNS balance pass 1**, `RR_ABI` 186, 2026-12-13: 10, 5, 3 and 100
+until then, which paid a WREN run 80-160 CROWNS against a store of some
+10,000. The owner: a run should buy "roughly 1 ship and 1 upgrade/perk",
+and the first one or two WREN runs, which usually die, earn that too -
+15.10.7 is the price ladder and the measurement. `RRMT_SYS` is a BYTE:
+`sh_award` multiplies the systems, at most 32, in `mul cl`, and the two
+bytes that saved pay for `RRMT_WIN`'s word.)
 
 "Systems visited" is the bits of `run_visited` (the home system counts).
 It is paid ONCE, at the run's end - death or REGULUS - by SHL entering

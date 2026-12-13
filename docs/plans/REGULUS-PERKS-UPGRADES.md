@@ -37,6 +37,19 @@ built, the decisions this file left open:
 - **Bytes**: SHL +925, STN +67, SCR +141, FLT +9, the spine +11, NAV 0
   (REGULUS-SPEC 15.10.6's costs).
 
+- **Prices: the CROWNS balance pass 1** (2026-12-13, `RR_ABI` 186,
+  REGULUS-SPEC 15.10.7): every price below and in sections 1-3 is the
+  FIRST pass. The award went to 50 a system, 30 a lane, 8 a kill, 500 for
+  REGULUS (section 3.5's arithmetic assumed 10/5/3/100), and the store to
+  a ladder - perks RESERVE CAN 100, NEST EGG 100, PORT FRIENDS 150, WIDE
+  HOLD 150, HAGGLER 200, CONTRACTOR 200, KEEPSAKE 200, SMUGGLER 250,
+  HARDPOINT 300, JINK 300; upgrades JUMP TANK I-III 150/300/500, STARTER
+  PURSE 150, RESERVE II 250, PERK SLOT 2/3 400/1,200, FUEL ATLAS 400,
+  MEMORIAL I/II 500/1,200; ships KITE 250, PILGRIM 300, CORSAIR 350, MAGPIE
+  350, LANTERN 450, ATLAS 600, MASTIFF 800. A run 1 now pays a novice about
+  500 CROWNS and a competent player about 740 - a ship and one or two items -
+  and the whole store is some 15-21 runs (section 3.5 aimed at 30-50).
+
 The deferred perk-upgrade (section 0's "one of the weaker perks should get
 an upgrade of its own") is NOT built and has no reserved row: the owner
 kept the upgrade page at exactly ten (2026-12-13).

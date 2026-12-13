@@ -502,6 +502,41 @@ here so they are not lost. None of them is built.
   for detours with the fuel it went to buy. A human flying forward has the
   owner's surplus; the playbot never had it. Its route choice is the
   next thing to fix before its strand rate means anything for balance.
+
+- **The CROWNS balance pass 1** (the owner, 2026-12-13: *"Crown wise,
+  its way off. They need to earn enough to unlock roughly 1 ship and 1
+  upgrade/perk per run; possibly 3, if they pick cheaper ones... No numbers
+  are sacred"*). **DONE 2026-12-13** (`RR_ABI` 186, REGULUS-SPEC 15.10.7 is
+  the contract and the full price table): the award `10 x systems + 5 x
+  lanes + 3 x kills + 100 at REGULUS` became `50 + 30 + 8 + 500` (the
+  EFFECTS, KEEPSAKE and MEMORIAL FUND factors unchanged on top); the store
+  re-laddered - cheap perks 100-150, the rest 200-300, upgrades 150-500,
+  ships 250-800, PERK SLOT 3 and MEMORIAL II 1,200 - 10,400 -> 10,100
+  CROWNS in all; the playbot's store plans hold every entry, ships among
+  them. Measured, `rrplay.py campaign -n 12 --runs 4 --cls WREN --policy
+  'novice competent' -j 4`, the same 12 galaxies a campaign before and after
+  (no run of either policy won before; one novice run won after):
+
+  | policy | run | CROWNS before | CROWNS after | the store before that run, after (a campaign) |
+  |---|---|---|---|---|
+  | novice | 1 | 104 | **509** (200-1,006) | - |
+  | novice | 2 | 77 | 338 | 0.42 ships + 2.33 perks/upgrades (STARTER PURSE 12, NEST EGG 10, KITE 5) |
+  | novice | 3 | 99 | 471 | 0.83 + 1.08 (KITE 7, RESERVE CAN 7, PILGRIM 3) |
+  | novice | 4 | 105 | 596 | 0.67 + 1.00 (PILGRIM 8, JUMP TANK I 6, PERK SLOT 2 3) |
+  | competent | 1 | 157 | **738** (266-1,286) | - |
+  | competent | 2 | 133 | 674 | 0.67 + 2.50 (JUMP TANK I 12, RESERVE CAN 12, PILGRIM 8, JUMP TANK II 5) |
+  | competent | 3 | 141 | 672 | 0.58 + 1.08 (JUMP TANK II 5, PILGRIM 4, PERK SLOT 2 4, CORSAIR 3) |
+  | competent | 4 | 143 | 572 | 0.58 + 1.50 (PERK SLOT 2 6, CORSAIR 6, FUEL ATLAS 4) |
+
+  Before, the store sold JUMP TANK I or STARTER PURSE and little else in
+  four runs. By depth (every run): 0-4 lanes 62 -> 296, 5-9 lanes 120 ->
+  575, 10-14 lanes 173 -> 917, 15 or more 227 -> 1,165; the one WIN (10
+  systems, 11 lanes, 17 kills, the EFFECTS held) 1,759. The whole store:
+  about 70 competent runs or 105 novice ones before, 15 and 21 now.
+  Not a CROWNS effect but seen in the same tables: with JUMP TANK I-II and
+  RESERVE CAN arriving by run 2-3, the competent player's run 4 strands less
+  (33% -> 8%) and is killed more (67% -> 92%) - the fuel wall
+  becomes the combat wall at tier 4 (the combat balance's business).
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.
