@@ -541,7 +541,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59460, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59602, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -656,7 +656,12 @@ STN_BYTES = (59460, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "jumps term and eligibility's log test (-17); st_bget reads the station run "
              "record's TAKEN ROWS (sr_find, st_bmref), keeps the headers drawn in st_bpk "
              "and each shown offer's draw row in st_bor, hides a taken or held row; "
-             "st_tmsn sets the row's bit (sr_make) - 59,460: slot M4 58 -> 59 KB")
+             "st_tmsn sets the row's bit (sr_make) - 59,460: slot M4 58 -> 59 KB. "
+             "THE MOUNT'S SIZE AND THE MARKET'S WARNING (REGULUS-SPEC 19.18.5.2, the "
+             "owner's, 2026-12-13, no ABI change): +135 image - st_slrow's size letter "
+             "before a mount's label, st_mwarn (st_flegal over every slot of the "
+             "item's kind) and its words WILL NOT FIT THIS SHIP; with the merged tree's "
+             "+7 - 59,602; slot M4's 59 KB unchanged")
 
 
 def shl_map(src, rrgen):
