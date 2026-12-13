@@ -1001,7 +1001,8 @@ st_ppart2:
     jae .x
     mov bx, [st_ly]             ; the line STN_ICC cells right (no line of
     mov bx, [bx + LT_DN]        ; the pane's first two has a right half)
-    sub bx, 2
+    dec bx
+    dec bx
 .m:
     cmp bx, STN_ICC
     jb .m1
@@ -1110,7 +1111,8 @@ st_pgeo:
     shl ax, cl
     mov bx, [st_ly]
     add ax, [bx + LT_Y0]
-    sub ax, 2
+    dec ax
+    dec ax
     mov [st_xy], ax
     mov cx, [bx + LT_RY1]       ; (19.14.5: to the rows' end, the rule's
     sub cx, ax                  ; blank row and the rule kept)
@@ -1189,7 +1191,8 @@ st_popopen:
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, ax
-    add cx, 2
+    inc cx
+    inc cx
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span                ; row 0: paper, then the line to the edge
@@ -1214,7 +1217,8 @@ st_popopen:
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, ax
-    add cx, 2
+    inc cx
+    inc cx
     call .col
     mov byte [st_role], R_FRM
     mov si, [st_ly]
@@ -1228,7 +1232,8 @@ st_popopen:
     mov ax, [si + LT_RX]
     add ax, 6
     mov cx, ax
-    add cx, 2
+    inc cx
+    inc cx
     call .col
     pop ax                      ; THE PANEL's rows
     mov [st_t4], ax
@@ -1243,9 +1248,11 @@ st_popopen:
     jmp st_foot
 .col:                           ; AX..CX from row 2 to the rectangle's end
     mov bx, [st_xy]
-    add bx, 2
+    inc bx
+    inc bx
     mov dx, [st_xh]
-    sub dx, 2
+    dec dx
+    dec dx
     jmp st_span
 .x:
     ret

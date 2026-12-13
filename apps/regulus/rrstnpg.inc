@@ -103,7 +103,8 @@ st_pdraw:
     mov si, [st_pent]           ; its row 0: the TITLE
     or si, si
     jz .put
-    add si, 2
+    inc si
+    inc si
     mov di, 1
     mov cx, [st_pcells]
 .tt:
@@ -188,7 +189,8 @@ st_pfind:
     mov si, [st_pent]
     or si, si
     jz .x
-    add si, 2                   ; past pic, picid, the title and the sub
+    inc si
+    inc si                  ; past pic, picid, the title and the sub
     call .z
     call .z
     mov al, [es:si]

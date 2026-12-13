@@ -581,7 +581,8 @@ st_tkact:
     mov [st_kit], ax
     pop ax
 .cn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .c
     cmp cx, 1

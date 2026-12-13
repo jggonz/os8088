@@ -275,7 +275,8 @@ st_tdraw:
     add ax, ST_PBW1 - ST_PBW0
 .x0:
     mov [st_tx0], ax
-    add si, 2
+    inc si
+    inc si
     mov [st_tttl], si           ; the TITLE...
     call .z
     call .z                     ; ...past it and the sub
@@ -313,7 +314,8 @@ st_tdraw:
     shl ah, 1
     jns .sv                     ; (seven names: bits 1..64, RR_ABI 95)
     mov si, dx
-    add si, 2
+    inc si
+    inc si
     call .skl
     call .skl
     pop cx
@@ -1664,7 +1666,8 @@ st_tcgo:
     jz .n
     mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
 .n:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .l
     neg dx                      ; (CF=1: any)
@@ -2557,7 +2560,8 @@ st_tgood:
     mov di, ax
     mov bp, bx
 .cn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .c
     inc di
@@ -2678,7 +2682,8 @@ st_thave:
     xor ah, ah
     add di, ax
 .n:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .l
     xchg ax, di

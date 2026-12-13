@@ -2027,7 +2027,8 @@ st_fit:
     mul ah
     add dx, ax
 .hn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .h
     mov [st_cargo], dx
@@ -4043,7 +4044,8 @@ st_more:
 st_smore:
     mov bx, [st_ly]
     mov bx, [bx + LT_DN]
-    sub bx, 2
+    dec bx
+    dec bx
     cmp byte [st_tb + bx], ' '
     jne .x
     mov al, [st_t3]
@@ -5966,7 +5968,8 @@ st_rules:
     mov byte [st_role], R_FRM
     mov si, [st_ly]
     mov ax, [si + LT_RX]
-    add ax, 2
+    inc ax
+    inc ax
     mov cx, ax
     inc cx
     mov bx, [si + LT_G0]
@@ -5978,7 +5981,8 @@ st_rules:
     jz .t
     dec bx
     mov ax, [si + LT_RX]
-    add ax, 2
+    inc ax
+    inc ax
     mov cx, [si + LT_RX]
     add cx, [si + LT_RW]
     mov dx, 1
