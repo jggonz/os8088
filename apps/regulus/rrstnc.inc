@@ -731,9 +731,10 @@ st_d16:                         ; AX -> the same
 ; so the units are the base prices (the panel's FIX)
 st_srec:
     mov word [st_lvl], 100
-    mov byte [st_tnk], 0        ; (F2) not the tanker
-    mov byte [st_surf], 0       ; (28.12.5) not a settled planet
-    mov byte [st_yard], 0       ; (no station, no yard: 19.18.12)
+    xor ax, ax
+    mov [st_tnk], al            ; (F2) not the tanker
+    mov [st_surf], al           ; (28.12.5) not a settled planet
+    mov [st_yard], al           ; (no station, no yard: 19.18.12)
     cmp byte [st_scr], 0
     jne .stn
     jmp .units
@@ -952,9 +953,7 @@ st_srec:
     mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the ten goods' draws
     mov cx, STN_NMGOODS         ; taken, deciding nothing (C1, 28.9: SCR's
 .g:                             ; engine stocks the goods, st_trstk)
-    push cx
-    call st_lcg
-    pop cx
+    call st_lcg                 ; (keeps CX)
     loop .g
     mov byte [st_pool], 0         ; two weapons (the second at tier 2 and up),
     mov cl, 2                   ; two utilities (the second at 3 and up)
@@ -1397,7 +1396,7 @@ st_thing:
     add al, STN_NIU0
 .t:
     mov [st_thit], al
-    mov word [st_thup], 0
+    mov [st_thup], dx           ; (0 yet)
     clc
     ret
 .p:                             ; (2026-12-11, 19.18.5.1) a PART slot: its
@@ -1424,14 +1423,9 @@ st_thput:
     jz .b
     call st_afree
     mov cl, al
-    mov ah, RRARM_SIZE
-    mul ah
-    mov si, ax
     mov bl, [st_thit]
     call st_item                ; (the weapon: its part byte)
     mov al, [si + 17]
-    mov si, ax
-    and si, 0FFh
     push ax
     mov al, cl
     mov ah, RRARM_SIZE
@@ -1553,7 +1547,6 @@ st_grade:
     cmp bl, ah
     jne .z
     and al, 3
-    or al, al
     ret
 .z:
     xor al, al
@@ -1593,9 +1586,7 @@ st_afree:
     cmp al, STN_NARMN
     jb .l
     stc
-    ret
-.x:
-    clc
+.x:                             ; (CF=0: the CMP's, equal)
     ret
 
 ; st_fup1 - [st_fcode] a slot, [st_frw + 1] a stat: A GRADE of it onto the
