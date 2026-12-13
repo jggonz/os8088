@@ -133,7 +133,7 @@ nv_s_hint2: db 'UP/DN  ENTER:CHOOSE', 0
 nv_s_hint3: db 'ENTER OR ESC: LEAVE', 0
 nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
-nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
+nv_s_mfoot: db 'ARROWS:SELECT/PAGE J,ENTER:ENGAGE M:BACK', 0   ; (40: Hercules' foot)
 nv_s_rng:   db 'RNG ', 0
 nv_s_mnone: db 'NO SCAN RETURN', 0
 nv_s_mjam:  db 'SCAN JAMMED: PULSAR', 0      ; (21.10, the short scan's: the refusal's words)
