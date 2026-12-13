@@ -1110,7 +1110,7 @@ GALVER = 6              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
 #                         5 (27.3.1): a lane's cost a DRAW by its depth, the
 #                         hop tree and its length (lane_costs, RRRN_LCOST) -
 #                         so the repair's flags move
-#                         6 (15.10.3): the class tanks down (a WREN's 3,
+#                         6 (15.10.4): the class tanks down (a WREN's 3,
 #                         rrship.FUEL jtank) - the repair walks RP_TANK 3, so
 #                         its flags move again
 G_COLS, G_ROWS, G_CELL = 8, 4, 32      # map units: 256 x 128
@@ -1364,7 +1364,7 @@ NF_JFUEL, NF_JCACHE = 0x08, 0x80   # (27.6) the node record's byte 2, bits 3 and
 JNODE_ODDS = (48, 64, 80, 96, 112, 128, 144, 160)
 JSTOCK2 = 96            # (27.5) a fuel node's other stations stock under this
 #                         (the system record's byte 15; 0: no station stocks)
-RP_TANK = 3             # (27.6 G-F2, 15.10.3) the least tank - a WREN's, rrship
+RP_TANK = 3             # (27.6 G-F2, 15.10.4) the least tank - a WREN's, rrship
 #                         JTANK[WREN] (its selfcheck) - the walk holds (4 until GALVER 6)
 
 
@@ -1699,7 +1699,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_bg', 1, 'the background (rrship.BACKGROUNDS)'),
     ('run_intro', 1, 'the arrival: 0 done, 1 the tutorial due, 2 the story due'),
     ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
-    ('run_perks', 4, 'REGULUS-SPEC 15.10.1: the PERK FLAGS (a word, bit k perk k picked), META\'s upgrade flags (store[1]) copied, the jump tank\'s run level (0..4)'),
+    ('run_perks', 4, 'REGULUS-SPEC 15.10.2: the PERK FLAGS (a word, bit k perk k picked), META\'s upgrade flags (store[1]) copied, the jump tank\'s run level (0..4)'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_stns', 72, 'THE STATIONS\' RUN RECORDS (19.18.10; 36 since RR_ABI 104, 12 before): 36 x (db '
                      'flags | node, db poi << 4 | jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
@@ -1872,7 +1872,7 @@ def efx_bonus(blk):
 
 
 def award_pcts(blk):
-    """(19.7.1, 15.10.2-15.10.3) the award's two factors /100 off the run's
+    """(19.7.1, 15.10.3-15.10.4) the award's two factors /100 off the run's
     run_perks: the EFFECTS' (META_EFX, KEEPSAKE's rrship.EFX_KEEP when the
     perk is picked) and MEMORIAL FUND's (100, + MEM_PCT by the upgrade
     flags' copy: II over I) -> (efx, mem)"""
@@ -1890,7 +1890,7 @@ def meta_award(blk):
     """The CROWNS a run's end pays (18.22): its block's visited systems,
     lanes and kills, and REGULUS - x the EFFECTS' factor/100 (award_pcts:
     META_EFX, KEEPSAKE's), rounded down, when the EFFECTS came too
-    (efx_bonus); then x MEMORIAL FUND's/100 (15.10.3: any ending), rounded
+    (efx_bonus); then x MEMORIAL FUND's/100 (15.10.4: any ending), rounded
     down; saturating at a word after each step."""
     flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
     kills, jumps, vis = struct.unpack_from('<HHI', blk, run_at('run_kills'))
@@ -2104,7 +2104,7 @@ def result_lines(blk, last, stranded=False, adrift=False):
         one = 'LOST IN SUBSPACE  JUMPS %d' % jumps
     two = 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last)
     if efx_bonus(blk):                  # (19.7.1) the EFFECTS bonus, on the award line
-        two += ' +%d%%' % (award_pcts(blk)[0] - 100)    # (15.10.2: KEEPSAKE's)
+        two += ' +%d%%' % (award_pcts(blk)[0] - 100)    # (15.10.3: KEEPSAKE's)
     return (one, two)
 
 
@@ -3462,7 +3462,7 @@ LAW_WORDS = ('LAWLESS', 'LAX', 'POLICED', 'STRICT')
 
 
 def atlas_fuel(f, jfuel):
-    """(15.10.3) FUEL ATLAS: the scan's FUEL odds `f` (percent) moved a
+    """(15.10.4) FUEL ATLAS: the scan's FUEL odds `f` (percent) moved a
     quarter of the way towards the node's truth - up towards 100 at a FUEL
     NODE (NF_JFUEL, 27.6), down towards 0 elsewhere - rounded down: truer
     odds, never the flag itself (both readings overlap across tiers and
@@ -3561,7 +3561,7 @@ def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None,
     a VISITED node with a record show what is there, not the forecast.
     `intel` (21.15.6): the run's intel bytes - a HEARD node (IN_STATS,
     stamped) takes the scanned lines with its facts, its way 'HEARD  '.
-    `atlas` (15.10.3): the run owns FUEL ATLAS (atlas_fuel)."""
+    `atlas` (15.10.4): the run owns FUEL ATLAS (atlas_fuel)."""
     out = _node_info(g, visited, at, sel, reach, facts, intel, atlas)
     rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
     if rf is not None and rf[1]:

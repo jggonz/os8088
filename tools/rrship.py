@@ -544,7 +544,7 @@ FUEL = dict(
     # UNITS: a lane costs rrgal.cost_ab (1-3 units, a draw by depth - 27.3.1); the
     # tanks hold units - every tank the dearest lane (3) and one more
     # the tanks by class, in CLASSES' order (`jtank`, `stank`): WREN, KITE,
-    # CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE. (15.10.3, the owner,
+    # CORSAIR, MASTIFF, PILGRIM, ATLAS, LANTERN, MAGPIE. (15.10.4, the owner,
     # 2026-12-13: the tanks come DOWN so JUMP TANK's three levels "stock up
     # ahead of time" without holding most of a run - every tank still the
     # dearest lane (3) at the least; 4, 4, 5, 5, 7, 8, 6, 6 until then)
@@ -552,7 +552,7 @@ FUEL = dict(
     stank=(40, 30, 40, 40, 60, 80, 60, 50),
     jcrown=1,           # the CROWNS upgrade (12.4): +1 jump fuel a level...
     jlevels=3,          # ...three levels at most (the owner, 2026-12-13)
-    jrunmax=4,          # (15.10.3) a RUN's level at most: the store's three and
+    jrunmax=4,          # (15.10.4) a RUN's level at most: the store's three and
     #                     MOREL's kit (25.2) one past them - every reader fences here
     scrown=0,           # subspace capacity a CROWNS level (a candidate, 12.4: 0 now)
     jstart=0,           # (27.5) a run starts with the jump tank EMPTY...
@@ -609,7 +609,7 @@ JTANK_RUNMAX = FUEL['jrunmax']
 
 
 def jtank_of(k, level=0):
-    """Class k's JUMP tank in units at a run's CROWNS level (12.4, 15.10.3):
+    """Class k's JUMP tank in units at a run's CROWNS level (12.4, 15.10.4):
     the level fenced at JTANK_RUNMAX as the guest's RR_JTANK fences it."""
     return min(255, JTANK[k] + min(max(0, level), JTANK_RUNMAX) * JTANK_CROWN)
 
@@ -629,7 +629,7 @@ JPIPS_MAX = max(jtank_of(k, JTANK_RUNMAX) for k in range(len(JTANK)))   # ATLAS'
 assert FUEL['jref'] == 0, 'the guest\'s fu_stock and st_srec add no refinery bonus (27.5)'
 assert FUEL['jcrown'] == 1, 'rrabi.inc\'s RR_JTANK adds the level itself (27.5: 1 a level)'
 assert min(JTANK) >= 3, 'every tank holds the dearest lane (27.3.1: 3 units)'
-assert JTANK_RUNMAX == JTANK_LEVELS + 1, 'MOREL\'s kit: one level past the store (15.10.3)'
+assert JTANK_RUNMAX == JTANK_LEVELS + 1, 'MOREL\'s kit: one level past the store (15.10.4)'
 assert JPIPS_MAX <= 12 and FUEL['jamt_lo'] + 1 <= FUEL['jamt_hi'] <= FUEL['jmax']
 INTENT = [                      # the ship-select line (placeholder words, the SHIPS topic)
     'THE ONLY SHIP WORSE THAN THE OTHERS. WIN IN THIS AND YOU CAN WIN IN ANYTHING.',
@@ -885,27 +885,27 @@ OP_UTIL = 5             # the utility `arg` fitted at the start, in the
                         # first utility slot the class leaves free that
                         # takes it (util_ok; the pilot's KIT first, 25.2)
 OP_JFUEL = 6            # (REGULUS-SPEC 27.5) + `arg` jump fuel in the tank at the start
-OP_RULE = 7             # (15.10.2) A RULE CHANGED for the run: nothing at the
+OP_RULE = 7             # (15.10.3) A RULE CHANGED for the run: nothing at the
                         # start - its bit in the run's PERK FLAGS (run_perks
                         # 0-1) is read where the rule lives
-OP_STAND = 8            # (15.10.2) + `arg` standing with the pilot's own
+OP_STAND = 8            # (15.10.3) + `arg` standing with the pilot's own
                         # faction at the start (PILOT_FAC; VANCE's none: HOME's)
 OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL', 'JFUEL', 'RULE', 'STAND')
 PERK_SLOTS_MAX = 3      # the owner: one to start, a second and third bought
 # META's upgrade flags (store[1]), copied into the run's run_perks[2] at
-# NEW RUN (15.10.3: the run's own copy, so SCR and the RESULT read them)
+# NEW RUN (15.10.4: the run's own copy, so SCR and the RESULT read them)
 UPF_PURSE = 0x01        # STARTER PURSE bought
 UPF_CAN2 = 0x02         # RESERVE CAN II: the RESERVE CAN perk gives one more
 UPF_MEM1 = 0x04         # MEMORIAL FUND I: + MEM_PCT[0]% CROWNS on any ending
 UPF_MEM2 = 0x08         # MEMORIAL FUND II: + MEM_PCT[1]% instead
 UPF_ATLAS = 0x10        # FUEL ATLAS: the galaxy scan's FUEL odds more accurate
-MEM_PCT = (10, 20)      # (15.10.3) MEMORIAL FUND I and II
-EFX_KEEP = 140          # (15.10.2, 19.7.1) KEEPSAKE: the EFFECTS award x this/100
-HAG_ASK, HAG_BID = 90, 110  # (15.10.2, 28.4) HAGGLER: a role's ask and bid % x this/100
-CON_PAY = 125           # (15.10.2, 24.8) CONTRACTOR: a mission's pay x this/100
-CON_ABANDON = -1        # (15.10.2, 24.7) ...and an ABANDON moves the giver's standing by this
+MEM_PCT = (10, 20)      # (15.10.4) MEMORIAL FUND I and II
+EFX_KEEP = 140          # (15.10.3, 19.7.1) KEEPSAKE: the EFFECTS award x this/100
+HAG_ASK, HAG_BID = 90, 110  # (15.10.3, 28.4) HAGGLER: a role's ask and bid % x this/100
+CON_PAY = 125           # (15.10.3, 24.8) CONTRACTOR: a mission's pay x this/100
+CON_ABANDON = -1        # (15.10.3, 24.7) ...and an ABANDON moves the giver's standing by this
 NRP_NONE = 0            # a run's perk pick: 0 none, else the perk's index + 1
-NRP_BITS = 4            # (15.10.1) RRST_NPICK: three picks of this many bits
+NRP_BITS = 4            # (15.10.2) RRST_NPICK: three picks of this many bits
 
 
 def _ce(kind, name, price, op, arg, pre=None, icon='', desc=('', ''), flag=0):
@@ -913,7 +913,7 @@ def _ce(kind, name, price, op, arg, pre=None, icon='', desc=('', ''), flag=0):
                 desc=desc, flag=flag)
 
 
-# (REGULUS-SPEC 15.10.2, the owner's list of 2026-12-13: TEN perks, so the
+# (REGULUS-SPEC 15.10.3, the owner's list of 2026-12-13: TEN perks, so the
 # page needs no scrolling; every price a placeholder for the balance pass)
 CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k)
              for k, c in enumerate(CLASSES)] + [
@@ -985,7 +985,7 @@ PK_CAN, PK_HAG, PK_EGG, PK_SMUG, PK_FRIEND, PK_CON, PK_HOLD, PK_SPARE, PK_KEEP, 
 
 
 def pflags_of(picks):
-    """(15.10.1) THE RUN'S PERK FLAGS: a bit a perk picked (pick = number + 1)"""
+    """(15.10.2) THE RUN'S PERK FLAGS: a bit a perk picked (pick = number + 1)"""
     f = 0
     for p in picks:
         if 0 < p <= PERK_N:
@@ -1115,20 +1115,20 @@ assert all(p['arg'] == BACKGROUNDS[c]['credits'] for c, p in enumerate(PILOTS) i
 
 
 def pilot_kit(c):
-    """(25.2, 15.10.4) card c's KIT -> (the UTILITY it fits at the start, 0
+    """(25.2, 15.10.5) card c's KIT -> (the UTILITY it fits at the start, 0
     none - fitted FIRST, before any perk, so a perk never drops it; the
     jump-tank levels added) - SHL's rrshp_pkit and rrshp_pjt"""
     p = PILOTS[c]
     return (p['arg'] if p['op'] == OP_UTIL else 0), (p['arg'] if p['op'] == OP_JTANK else 0)
 
 
-# (15.10.2) FRIENDS IN PORT's faction: the pilot's own (rrfac's PILOT_FAC;
+# (15.10.3) FRIENDS IN PORT's faction: the pilot's own (rrfac's PILOT_FAC;
 # 25.1: id 13 + card), 0 for a pilot of none (VANCE: then the HOME's)
 PILOT_FAC = [_RF.PILOTS[_RF.P_PLAYER0 + c]['fac'] for c in range(PILOT_N)]
 
 
 def util_free(cls, utils, uid, spare=False):
-    """(15.10.4) the first utility slot of class `cls` free for utility `uid`
+    """(15.10.5) the first utility slot of class `cls` free for utility `uid`
     - no stock there, nothing fitted (utils), and util_ok - or None. With
     SPARE HARDPOINT a one-slot hull's second slot is free too, and takes
     what its first takes (util_ok's spare)."""
@@ -1163,7 +1163,7 @@ def pilot_met(meta, p):
 
 def run_start_terms(cls, bg, meta, picks, home_fac=0):
     """What a NEW RUN starts with beyond its class and pilot (rrship.new_run,
-    SHL's sh_nrun3/sh_nperk; REGULUS-SPEC 15.10.4): -> dict(credits, utils
+    SHL's sh_nrun3/sh_nperk; REGULUS-SPEC 15.10.5): -> dict(credits, utils
     [2], hull, flares, perks bytes(4), jfuel, stand (faction, delta) or None).
     The STARTER PURSE; the pilot's KIT utility fitted FIRST (util_free, with
     SPARE HARDPOINT's slot when picked); then each pick in order - credits,
@@ -1372,10 +1372,9 @@ def enemy_rec(e, n):
 
 
 def enemy_stat(e, tier):
-    """An enemy's preset at the node's danger tier: hull and shield v + ((v x
-    tier) >> 3), each mount's dmg d + ((d x tier) >> 4) (at most 255), armour
-    + 8 x tier (at most ARMOUR_MAX). Tier 0 is the table as it is. -> a dict
-    rrsim.set_stat takes."""
+    """An enemy's preset at the node's danger tier: rrsim.enemy_tier -
+    TIER_SCALE's row with the minimum step (tier_scaled, REGULUS-SPEC
+    26.14), armour + the row's add. -> a dict rrsim.set_stat takes."""
     assert 0 <= tier <= TIER_MAX
     return S.enemy_tier(S.ENEMY_SHIPS[ENEMIES[e]], tier)     # (the tick's own rule,
                         # applied at the spawn: rrsim.take_spawn, FLT's fl_tspawn)
@@ -1419,7 +1418,7 @@ def mount_ok(cls, n, wid):
 
 
 def uslots_of(cls, spare=False):
-    """(15.10.2) Class `cls`'s utility slots: SPARE HARDPOINT gives a one-slot
+    """(15.10.3) Class `cls`'s utility slots: SPARE HARDPOINT gives a one-slot
     hull a second - two the most (the ship record holds two utility bytes,
     FLT two `putil` nibbles), so a two-slot hull gains none."""
     return min(2, CLASSES[cls]['uslots'] + (1 if spare else 0))
@@ -1770,7 +1769,7 @@ def derive_ship(sh, cargo=0, jink=False):
     STAT block FLT flies - derive() of the record's class, its cleaned fit
     (ship_clean), its upgrades and ITS UTILITIES' stat terms (HAUBERK,
     QUIVER, SQUIRE). What the PARTS tab shows is what flies. `jink`: the
-    run's perk JINK (15.10.2) - the block's profile bit rrsim.PSP_JINK."""
+    run's perk JINK (15.10.3) - the block's profile bit rrsim.PSP_JINK."""
     parts, upg, utils = ship_clean(sh)
     d = derive_fields(sh['cls'], parts, cargo, upg, utils)
     if jink:
@@ -2224,7 +2223,7 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 21                     # 21: RR_ABI 183 - THE REAL PERKS AND UPGRADES (run_perks the PERK FLAGS, the upgrade flags and the tank level; perks_owned re-meant, REGULUS-SPEC 15.10.1); 20: RR_ABI 181 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 912, REGULUS-SPEC 28.18.4); 19: RR_ABI 180 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 880, REGULUS-SPEC 24.9.1); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 21                     # 21: RR_ABI 183 - THE REAL PERKS AND UPGRADES (run_perks the PERK FLAGS, the upgrade flags and the tank level; perks_owned re-meant, REGULUS-SPEC 15.10.2); 20: RR_ABI 181 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 912, REGULUS-SPEC 28.18.4); 19: RR_ABI 180 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 880, REGULUS-SPEC 24.9.1); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
@@ -2353,7 +2352,7 @@ def run_ok(run, meta, state):
                 return False
         elif pid and (pid >= PART_N or PARTS[pid]['slot'] != slot):
             return False
-    spare = has_perk(run, PK_SPARE)             # (15.10.2: its second slot)
+    spare = has_perk(run, PK_SPARE)             # (15.10.3: its second slot)
     for k, uid in enumerate(sh['util']):
         if uid not in (0, U_EMPTY) and not util_ok(sh['cls'], k, uid, spare):
             return False
@@ -2464,7 +2463,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     bgd = BACKGROUNDS[bg]
     struct.pack_into('<I', b, run3_at('run_credits'), t['credits'])
     b[run3_at('run_perks'):run3_at('run_perks') + 4] = t['perks']
-    if t['stand'] and 1 <= t['stand'][0] <= 6:      # (15.10.2) FRIENDS IN PORT
+    if t['stand'] and 1 <= t['stand'][0] <= 6:      # (15.10.3) FRIENDS IN PORT
         o = run3_at('run_msn') + 70 + t['stand'][0] - 1
         v = b[o] - 256 if b[o] & 0x80 else b[o]
         b[o] = max(-16, min(15, v + t['stand'][1])) & 255
@@ -6451,11 +6450,11 @@ def emit_fence(outdir):
     L += ['RRSHP_NHC equ %d' % nhc, '%macro RRSHP_NEWRUN 0',
           'rrshp_unlock: dw %s' % ', '.join(str(c['unlock']) for c in CLASSES),
           'rrshp_bgcr: dd %s' % ', '.join(str(b['credits']) for b in BACKGROUNDS),
-          'rrshp_pkfit: dw %s   ; (15.10.4) ...and its fit mask (class x 2 + k)'
+          'rrshp_pkfit: dw %s   ; (15.10.5) ...and its fit mask (class x 2 + k)'
           % ', '.join(str(fit_mask(pilot_kit(c)[0], util_ok)) for c in range(PILOT_N)),
-          'rrshp_pfac: db %s   ; (15.10.2) FRIENDS IN PORT: a card\'s faction (0: HOME\'s)'
+          'rrshp_pfac: db %s   ; (15.10.3) FRIENDS IN PORT: a card\'s faction (0: HOME\'s)'
           % ', '.join(str(PILOT_FAC[c]) for c in range(PILOT_N)),
-          'rrshp_pkit: db %s   ; (25.2, 15.10.4) a card\'s KIT: the UTILITY fitted first'
+          'rrshp_pkit: db %s   ; (25.2, 15.10.5) a card\'s KIT: the UTILITY fitted first'
           % ', '.join(str(pilot_kit(c)[0]) for c in range(PILOT_N)),
           'rrshp_pjt: db %s    ; (25.2) and the jump-tank levels it adds'
           % ', '.join(str(pilot_kit(c)[1]) for c in range(PILOT_N)),
@@ -7492,7 +7491,7 @@ def role_pct(role, side, need=0):
 
 
 def hag_pct(p, side, hag=False):
-    """(15.10.2) HAGGLER: a docked market's ask % x HAG_ASK / 100, its bid %
+    """(15.10.3) HAGGLER: a docked market's ask % x HAG_ASK / 100, its bid %
     x HAG_BID / 100, rounded down (SCR's tr_hag: the docked market's alone -
     not the market KEY's list prices, 28.7)"""
     return p * (HAG_BID if side else HAG_ASK) // 100 if hag and p is not None else p
@@ -7696,7 +7695,7 @@ def here_market(run, sysb, spoi, level, t=None):
     good R_NONE, nothing sold or bought)"""
     t = t or here_trade(run, sysb)
     tbl, jumps = trade_tbl(run), run_jumps(run)
-    hag = has_perk(run, PK_HAG)                 # (15.10.2) HAGGLER
+    hag = has_perk(run, PK_HAG)                 # (15.10.3) HAGGLER
     s = next((x for x in t['stations'] if x['poi'] == spoi), None)
     out = {}
     for it in TRADE_GOODS:
@@ -7852,7 +7851,7 @@ def here_surface(run, sysb, poi, level=None, t=None):
     pool = [it for it in MKT_GOODS if it not in ex and it not in CONTRA]
     want = pool[(sd >> 8) * len(pool) >> 8] if pool else None
     tbl, jumps = trade_tbl(run), run_jumps(run)
-    hag = has_perk(run, PK_HAG)                 # (15.10.2) HAGGLER
+    hag = has_perk(run, PK_HAG)                 # (15.10.3) HAGGLER
     out = {}
     for it in TRADE_GOODS:
         if it in sells:
@@ -7965,7 +7964,7 @@ def dock_key(node, poi, jumps):
 def dock_odds(law, stand=0, fac=0, smug=False):
     """28.11.6's odds /256 (+ 28.11.16's term: a LAWFUL faction, FAC_LAW >=
     1, SCAN_STAND a point of standing below 0; the sum at most 255). A
-    LAWLESS system scans no one. `smug` (15.10.2, SMUGGLER): the sum halved,
+    LAWLESS system scans no one. `smug` (15.10.3, SMUGGLER): the sum halved,
     rounded down"""
     o = BACKROOM['dock_odds'][law]
     if o and FAC_LAW.get(fac, 0) >= 1:
@@ -7985,7 +7984,7 @@ def sale_key(node, poi, jumps, net):
 
 
 def br_sting_s(law, u, clamp=True, smug=False):
-    """28.11.3's S (a sting under it); `smug` (15.10.2, SMUGGLER): the
+    """28.11.3's S (a sting under it); `smug` (15.10.3, SMUGGLER): the
     clamped S halved, rounded down"""
     B = BACKROOM
     s = B['br_sting'][law] + B['br_lot'] * (u - 1)
@@ -8604,7 +8603,7 @@ def emit_trade(outdir):
     L.append('tr_brf: db %s' % ', '.join(str(B['br_fac'].get(f, 0) & 0xFF) for f in range(8)))
     # a role's ask, bid (% of VALUE; 0 none) and restock a lane, by role 0..5;
     # (28.17.4) a falling bid's fall and floor, WANTED's and NEEDED's (R_D, R_N)
-    L.append('TR_HAGA equ %d' % HAG_ASK)         # (15.10.2) HAGGLER's ask and bid factors
+    L.append('TR_HAGA equ %d' % HAG_ASK)         # (15.10.3) HAGGLER's ask and bid factors
     L.append('TR_HAGB equ %d' % HAG_BID)
     L.append('tr_ask: db %s' % ', '.join(str((ROLE_PCT.get(r, (0, 0))[0] or 0)) for r in range(6)))
     L.append('tr_bid: db %s' % ', '.join(str((ROLE_PCT.get(r, (0, 0))[1] or 0)) for r in range(6)))
@@ -9032,7 +9031,7 @@ TRADE_REDS = ('needback', 'nearany', 'mkown', 'surfsell', 'dstock', 'legal', 'br
 
 
 def perks_selfcheck():
-    """(REGULUS-SPEC 15.10.5) EVERY PERK AND UPGRADE CHANGES WHAT IT SAYS: each
+    """(REGULUS-SPEC 15.10.6) EVERY PERK AND UPGRADE CHANGES WHAT IT SAYS: each
     check is `seen(on)` - the effect measured with the perk or upgrade and
     without - and must hold with it and FAIL without it (the red arm: the
     perk off). Then the guest's constants (rrabi.inc's RRPB_*/RRPM_*,
@@ -9118,7 +9117,7 @@ def perks_selfcheck():
         bad.append('rrgal RP_TANK is the WREN\'s tank (27.6: the repair walks it)')
     if FUEL['perk_jfuel'] + 1 > min(JTANK):
         bad.append('RESERVE II\'s start fits every tank')
-    # (15.10.4) the guest's constants
+    # (15.10.5) the guest's constants
     import re as re_
     K = {}
     for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'apps', 'regulus',
@@ -9410,18 +9409,19 @@ def selfcheck():
     check(hull == 140 and cr == 0 and sh8['hdmg'] == sh5['hdmg'] and sh8['brk'] == 1, 'partial repair')
     check(repair_cost(90, 300, sh5['hdmg']) == 500, 'repair_cost')
     # 7. the enemy tier rule: TIER_SCALE's row at every tier, tier 0 too
-    # (RR_SIMVER 62, REGULUS-SPEC 26.6: hull, shield and dmg x the row >> 6)
+    # (RR_SIMVER 62, REGULUS-SPEC 26.6: hull, shield and dmg x the row >> 6;
+    # RR_SIMVER 70, 26.14: with the minimum step, rrsim.tier_scaled)
     for e in range(len(ENEMIES)):
         base = S.ENEMY_SHIPS[ENEMIES[e]]
         for t in range(TIER_MAX + 1):
             q, row = enemy_stat(e, t), S.TIER_SCALE[t]
-            check(q['hull_max'] == (base['hull_max'] * row[0]) >> 6
-                  and q['shield_max'] == (base['shield_max'] * row[1]) >> 6
+            check(q['hull_max'] == S.tier_scaled(base['hull_max'], t, 0)
+                  and q['shield_max'] == S.tier_scaled(base['shield_max'], t, 1)
                   and q['armour'] == min(S.ARMOUR_MAX, base.get('armour', 0) + row[3]),
                   'enemy %d at tier %d: the TIER_SCALE row' % (e, t))
         for t in range(TIER_MAX + 1):   # (RR_SIMVER 65, 26.11: tier 0 scales damage too)
             check([w['dmg'] for w in enemy_stat(e, t)['w']]
-                  == [min(255, (w['dmg'] * S.TIER_SCALE[t][2]) >> 6) for w in base['w']],
+                  == [min(255, S.tier_scaled(w['dmg'], t, 2)) for w in base['w']],
                   'enemy %d at tier %d: its mounts\' damage x the TIER_SCALE row' % (e, t))
     # 8. NEW RUN and the slot file: round trips in every position
     data = None

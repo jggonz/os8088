@@ -1181,6 +1181,65 @@ def shl_alarm(img, S):
     return bad, n
 
 
+CHEAT_KEYS = {"X": 0x2D58, "x": 0x2D78, "Y": 0x1559, "y": 0x1579, "Z": 0x2C5A,
+              "z": 0x2C7A, "q": 0x1071, "up": 0x4800}
+
+
+def shl_cheat(img, S):
+    """(REGULUS-SPEC 15.10.1, the owner 2026-12-13) THE HUB'S TEST CHEAT:
+    nr_khub fed key sequences, against rrnewrun.press's model - XYZZY in
+    order, any case, adds rrnewrun.CHEAT_GIFT CROWNS to sh_meta (saturating
+    at FFFFh), puts `+5000 CROWNS` on the message row and writes the slot's
+    META at once (one RRSV_RUN, AL RRRQ_META, DL 1, ES:DI sh_meta); any
+    other key starts the match again; no other sequence gives anything"""
+    import rrnewrun as N
+    sh = Near(img)
+    ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+    stub = bytes.fromhex("2EA30001" "2E89160201" "2E893E0401" "2E8C060601"
+                         "2EFF060801" "CA0200")    # AX DX DI ES, a count; retf 2
+    sh.wr(CALLER, 0, stub)
+    sh.wr(MOD, ctx + K["RRC_SVC"], struct.pack("<HH", 0, CALLER))
+    sh.wr(MOD, ctx + K["RRC_SDS"], struct.pack("<H", CALLER))
+    pts_at = S["sh_meta"] + K["RRMS_PTS"]
+    cases = [(1234, "xyzzy"), (1234, "XYZZY"), (0xF000, "XyZzY"), (60535, "xyzzy"),
+             (7, "xyzzxyzzy"), (7, "xyzzyxyzzy"), (7, "xyz|up|zy"), (7, "xyzz|q|y"),
+             (7, "yzzy"), (7, "xyzy"), (7, "xxyzzy"), (0, "xyzzyy")]
+    bad = []
+    for pts, seq in cases:
+        keys = []
+        for part in seq.split("|"):
+            keys += [part] if part in CHEAT_KEYS and len(part) > 1 else list(part)
+        st = N.state(meta=dict(R.meta_new(), pts=pts), page=N.P_HUB, hcur=0)
+        sh.wr(MOD, pts_at, struct.pack("<H", pts))
+        sh.wr(MOD, S["sh_ncht"], b"\0\0")
+        sh.wr(MOD, S["sh_nhc"], b"\0")
+        sh.wr(MOD, S["sh_ndbg"], b"\0")
+        sh.wr(CALLER, 0x100, bytes(10))
+        gifts = 0
+        for k in keys:
+            sh.wr(MOD, S["sh_nmsg"], b"\0\0")
+            st2, _leave = N.press(st, k if len(k) == 1 else "up")
+            want_msg = st2["msg"]
+            gifts += want_msg is not None
+            _ax, cf = sh.call(S["nr_khub"], ax=CHEAT_KEYS[k])
+            msg = struct.unpack("<H", sh.rd(MOD, S["sh_nmsg"], 2))[0]
+            got_msg = sh.rd(MOD, msg, 16).split(b"\0")[0].decode() if msg else None
+            if got_msg != want_msg or cf:
+                bad.append("%r at %r: the message %r CF %d (want %r)" % (seq, k, got_msg, cf, want_msg))
+            st = st2
+        got = struct.unpack("<H", sh.rd(MOD, pts_at, 2))[0]
+        ax, dx, di, es, n = struct.unpack("<5H", sh.rd(CALLER, 0x100, 10))
+        if got != st["meta"]["pts"]:
+            bad.append("%r from %d: CROWNS %d (want %d)" % (seq, pts, got, st["meta"]["pts"]))
+        if n != gifts or (n and (ax != K["RRSV_RUN"] << 8 | K["RRRQ_META"] or dx & 0xFF != 1
+                                  or di != S["sh_meta"] or es != MOD)):
+            bad.append("%r: %d META writes, AX %04X DL %02X ES:DI %04X:%04X (want %d)"
+                       % (seq, n, ax, dx & 0xFF, es, di, gifts))
+    if N.press(N.state(page=N.P_HUB, meta=dict(R.meta_new(), pts=0xFFFF), hcur=0, ), "x")[0]["meta"]["pts"] != 0xFFFF:
+        bad.append("the model")
+    return bad, len(cases)
+
+
 def vid_alarm(d):
     """(15.5.1) VID's three builds draw an ALARM note in rrpanel.FAIL_COMBO's
     combination - RED on CGA (its colour 2) and in mode 0Dh (red2), REVERSE
@@ -1530,6 +1589,11 @@ def main():
     check(not bad and n >= 8, "SHL's ALARM NOTE (15.5.1): %d save answers noted - an RRSI_NALARM serial for "
           "SAVE FAILED, RUN SAVE FAILED and NO SYSTEM\\APPDATA, 0 for the rest, the next note "
           "plain" % n, "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
+    bad, n = shl_cheat(shimg, SH)
+    check(not bad, "SHL's HUB TEST CHEAT (15.10.1): XYZZY typed on the hub, any case, adds "
+          "5000 CROWNS saturating at FFFFh, says +5000 CROWNS and writes the slot's META at once; "
+          "a broken or restarted sequence gives nothing - %d sequences against rrnewrun.press" % n,
+          "REGULUS-SPEC 15.10.1: " + "; ".join(bad[:4]))
     bad = vid_alarm(t.dir)
     check(not bad, "VID draws an ALARM note RED (CGA's colour 2, mode 0Dh's red2) and REVERSE "
           "on Hercules - rrpanel.FAIL_COMBO", "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
@@ -1633,6 +1697,16 @@ def main():
     rb, _ = shl_alarm(bytes(red), SH)
     check(bool(rb), "RED ARM: sh_note not taking the ALARM - a SAVE FAILED note plain",
           "the alarm note is not tested - the row cannot fail")
+    kh = SH["nr_khub"]
+    for pat, rep, why in ((b"\x31\xDB", b"\x90\x90", "a wrong key not starting the match again"),
+                          (b"\x09\x06", b"\x90\x90\x90\x90", "the CROWNS not saturating"),
+                          (b"\xEB", b"\xF8\xC3", "the META not written")):
+        j = shimg.index(pat, shimg.index(b"\x09\x06", kh) + 4 if pat == b"\xEB" else kh)
+        red = bytearray(shimg)
+        red[j:j + len(rep)] = rep
+        rb, _ = shl_cheat(bytes(red), SH)
+        check(bool(rb), "RED ARM: nr_khub's cheat with %s differs from rrnewrun.press" % why,
+              "the hub's test cheat is not tested - the row cannot fail")
     red = bytearray(flimg)
     red[SF["fl_shipin"]] = 0xC3                             # ret
     rb, _ = flt_ship(bytes(red), SF, stimg)

@@ -1115,7 +1115,7 @@ ms_offer:
     or dx, dx
     jnz .cap
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_CON], RRPM_CON
-    jz .bk                      ; (15.10.2) CONTRACTOR: x 5 / 4 (rrmsn
+    jz .bk                      ; (15.10.3) CONTRACTOR: x 5 / 4 (rrmsn
     mov bx, 5                   ; CON_PAY 125)
     mul bx
     shr dx, 1

@@ -623,7 +623,7 @@ nv_klog:
     jne nv_lkeys
     call .slot
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_CON], RRPM_CON
-    jz .ab                      ; (15.10.2, rrmsn.Run.abandon) CONTRACTOR:
+    jz .ab                      ; (15.10.3, rrmsn.Run.abandon) CONTRACTOR:
     push ax                     ; the giver's faction (its node's holder)
     call ms_ent                 ; MS_CONAB standing first
     mov al, [es:bx + ML_GNODE]

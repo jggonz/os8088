@@ -340,7 +340,7 @@ nv_dscan:
     mov cl, 0FFh
 .dr:
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_SMUG], RRPM_SMUG
-    jz .dr1                     ; (15.10.2) SMUGGLER: the odds halved
+    jz .dr1                     ; (15.10.3) SMUGGLER: the odds halved
     shr cl, 1
 .dr1:
     mov ah, [es:RRST_RUN + RRRN_NODE]   ; THE DRAW

@@ -2471,7 +2471,7 @@ sh_nrun3:
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_DEBUG
 ;   (falls into sh_nperk)
 
-; sh_nperk - (15.10.4) NEW RUN's store in its first save (rrship.run_start_terms,
+; sh_nperk - (15.10.5) NEW RUN's store in its first save (rrship.run_start_terms,
 ; new_run): run_perks the PERK FLAGS (a bit a pick of STATE's RRST_NPICK,
 ; three of 4 bits), META's upgrade flags and the tank's run level; the jump
 ; tank EMPTY (27.5); the STARTER PURSE; the pilot's KIT utility fitted FIRST
@@ -2513,7 +2513,7 @@ sh_nperk:
     add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
     adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
 .p:
-    mov al, [rrshp_pkit + bx]       ; (25.2, 15.10.4) the KIT first
+    mov al, [rrshp_pkit + bx]       ; (25.2, 15.10.5) the KIT first
     shl bx, 1
     mov dx, [rrshp_pkfit + bx]
     call sh_nfit
@@ -2553,7 +2553,7 @@ sh_nperk:
     call sh_nfit
     jmp short .n
 .st:
-    cmp al, RROP_STAND              ; (15.10.2) FRIENDS IN PORT: the pilot's
+    cmp al, RROP_STAND              ; (15.10.3) FRIENDS IN PORT: the pilot's
     jne .n                          ; faction (none: the HOME's) + arg
     mov ah, [bx + RRCE_ARG]
     mov bl, [es:RRST_NPIL]
@@ -2593,7 +2593,7 @@ sh_nperk:
 .x:
     ret
 
-; sh_nfit - (15.10.4) AL = a utility (0: none), DX its fit mask: fitted into
+; sh_nfit - (15.10.5) AL = a utility (0: none), DX its fit mask: fitted into
 ; the run's ship record in the first free slot (sh_nslot; SPARE HARDPOINT's
 ; second when the PERK FLAGS have it), its hull and flares added. Nothing
 ; free: nothing. ES = STATE. Clobbers AX BX CX DX SI
@@ -2625,7 +2625,7 @@ sh_nfit:
     pop di
     ret
 
-; sh_nslot - (15.10.4, rrship.util_free) AL = a utility (0: none), DX its
+; sh_nslot - (15.10.5, rrship.util_free) AL = a utility (0: none), DX its
 ; fit mask (bit class x 2 + k), CL = the class, CH = 1 with SPARE HARDPOINT
 ; (its second slot takes what the first takes), ES:DI -> the two utility
 ; bytes: CF=0 written into the first slot free - no stock, nothing there,
@@ -2987,7 +2987,7 @@ sh_award:
     jnz .s
     call sh_efx                     ; (19.7.1) the EFFECTS came too:
     jnc .m                          ; x RRMT_EFX / 100 (KEEPSAKE's
-    mov dx, RRMT_EFX                ; RRSHP_EFXK, 15.10.2), rounded down
+    mov dx, RRMT_EFX                ; RRSHP_EFXK, 15.10.3), rounded down
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_KEEP], RRPM_KEEP
     jz .e
     mov dl, RRSHP_EFXK
@@ -2995,7 +2995,7 @@ sh_award:
     call .pct
     jc .x                           ; (saturated: no more)
 .m:
-    mov dx, 100                     ; (15.10.3) MEMORIAL FUND, any ending:
+    mov dx, 100                     ; (15.10.4) MEMORIAL FUND, any ending:
     test byte [es:RRST_RUN + RRRN_PUPF], RRPU_MEM1 | RRPU_MEM2
     jz .x                           ; x RRSHP_MEM1 or (II) RRSHP_MEM2 / 100
     mov dl, RRSHP_MEM1
@@ -3112,7 +3112,7 @@ sh_rlines:
     call sh_dec
     mov es, [rr_ctx + RRC_STATE]
     call sh_efx                     ; (19.7.1) the EFFECTS bonus: ' +20%'
-    mov si, sh_s_efx                ; (15.10.2: KEEPSAKE's ' +40%')
+    mov si, sh_s_efx                ; (15.10.3: KEEPSAKE's ' +40%')
     jnc .e0
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_KEEP], RRPM_KEEP
     jz .e1
@@ -3432,7 +3432,7 @@ sh_ngo:
     and ah, 3Eh                     ; RRRN_PKNOWN, the roll's key, so the
     or al, ah                       ; card's END MISSION is the one rolled
     mov [es:RRST_NMET], al
-    mov al, [sh_npk + 1]            ; (15.10.1) and the perks picked: 4 bits
+    mov al, [sh_npk + 1]            ; (15.10.2) and the perks picked: 4 bits
     mov cl, 4                       ; each, the first lowest
     shl al, cl
     or al, [sh_npk]
@@ -4838,7 +4838,7 @@ sh_s_efx:   db ' +20%', 0          ; ...and the EFFECTS bonus (19.7.1)
 %if RRMT_EFX != 120
  %error "sh_s_efx says +20%: RRMT_EFX's"
 %endif
-sh_s_efxk:  db ' +40%', 0          ; ...KEEPSAKE's (15.10.2)
+sh_s_efxk:  db ' +40%', 0          ; ...KEEPSAKE's (15.10.3)
 %if RRSHP_EFXK != 140
  %error "sh_s_efxk says +40%: RRSHP_EFXK's"
 %endif
@@ -5060,11 +5060,12 @@ SV sh_nhc, 1                        ; ...the hub's (0..4, rrnewrun HUB_MOVE)
 SV sh_nseq, 1                       ; ...1 on the first walk
 SV sh_nask, 1                       ; ...1: the buy question asked
 SV sh_npk, 4                        ; ...the perks picked (number + 1), 0 ends
-SV sh_nub, 2                        ; ...nr_nofit0's two utility slots (15.10.4)
+SV sh_nub, 2                        ; ...nr_nofit0's two utility slots (15.10.5)
 SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
 SV sh_nopen, 1                      ; ...1: the page opens at the next show
 SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
-SH_NSTN     equ 12                  ; (sh_newrun clears those)
+SV sh_ncht, 2                       ; ...the test cheat's letters matched
+SH_NSTN     equ 14                  ; (sh_newrun clears those)
 SV sh_nent, 1                       ; ...the entry under the cursor
 SV sh_nrr, 1                        ; ...nr_row's row, entry, state
 SV sh_nre, 1

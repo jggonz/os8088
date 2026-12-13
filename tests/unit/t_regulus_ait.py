@@ -133,6 +133,37 @@ def _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0):
     return None, st
 
 
+def tsv_problems(img, labels):
+    """(RR_SIMVER 70, REGULUS-SPEC 26.14) FLT's fl_tsv, entered by label,
+    against rrsim.tier_scaled for every tier, every stepped field and v 0..
+    300 (and the hull and shield rows' to 2,000 by 7s) -> the failures."""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_DI
+    from t_regulus_flee import MOD, STATE, STK, RET
+    from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,
+                                   UC_X86_REG_ES, UC_X86_REG_SP, UC_X86_REG_SS)
+    import struct
+    f = Flt(img, labels)
+    mu = f.mu
+    bad = []
+    for fld in S.TS_STEPPED:
+        vs = list(range(301)) + (list(range(301, 2001, 7)) if fld < 2 else [])
+        for t in range(S.TIER_MAX + 1):
+            for v in vs:
+                mu.reg_write(UC_X86_REG_SS, STK)
+                mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
+                mu.mem_write((STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
+                for r, x in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, STATE), (UC_X86_REG_ES, MOD),
+                             (UC_X86_REG_AX, v),
+                             (UC_X86_REG_SI, labels["fs_tscale"] + 4 * t + fld),
+                             (UC_X86_REG_DI, labels["fs_tscale"] + fld)):
+                    mu.reg_write(r, x)
+                mu.emu_start((MOD << 4) + labels["fl_tsv"], (MOD << 4) + RET, count=20000)
+                g, w = mu.reg_read(UC_X86_REG_AX), S.tier_scaled(v, t, fld)
+                if g != w:
+                    bad.append("field %d tier %d v %d: guest %d, rrsim %d" % (fld, t, v, g, w))
+    return bad
+
+
 def patched_skill(img, labels, field, value):
     """The image with every tier's `field` in fs_tskill set to `value`."""
     red = bytearray(img)
@@ -168,6 +199,22 @@ def main():
     check(img[L["fs_tskill"]:L["fs_tskill"] + 4 * len(S.TIER_SKILL)]
           == bytes(v for r in S.TIER_SKILL for v in r),
           "FLT's fs_tskill is rrsim.TIER_SKILL (RR_SIMVER 67, 26.13)")
+    check(img[L["fs_tstep"]:L["fs_tstep"] + 4 * len(S.TIER_STEP)]
+          == bytes(v for r in S.TIER_STEP for v in r),
+          "FLT's fs_tstep is rrsim.TIER_STEP (RR_SIMVER 70, 26.14)")
+    # THE TIER'S MINIMUM STEP (RR_SIMVER 70, 26.14): fl_tsv is tier_scaled
+    # for every tier, field and v; RED ARM: fs_tstep zeroed (the step's
+    # rank gone) parts it - a tier-7 2-damage beam among the failures
+    tb = tsv_problems(img, L)
+    check(not tb, "FLT's fl_tsv is rrsim.tier_scaled (every tier, hull/shield/dmg, v 0-300 "
+          "and the hull rows to 2,000): %d differ %s" % (len(tb), tb[:3]),
+          "REGULUS-SPEC 26.14: the guest's minimum step is the reference's")
+    red = bytearray(img)
+    red[L["fs_tstep"]:L["fs_tstep"] + 4 * len(S.TIER_STEP)] = bytes(4 * len(S.TIER_STEP))
+    tb = tsv_problems(bytes(red), L)
+    check(any(x.startswith("field 2 tier 7 v 2: guest 2, rrsim 7") for x in tb),
+          "RED ARM: fs_tstep zeroed in the image parts fl_tsv from tier_scaled (%d differ: a "
+          "tier-7 2-damage beam 2, not 7)" % len(tb), "if not, the step is checked by nothing")
     seen = Seen()
     for case in CASES:
         b, st = flight(img, L, case, seen)

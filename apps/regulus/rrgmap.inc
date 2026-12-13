@@ -1557,7 +1557,7 @@ nv_ginfo:
     shl bx, 1
     add bx, ax
     mov al, [nv_gsfuel + bx]
-    push es                     ; (15.10.3) FUEL ATLAS: a quarter of the way
+    push es                     ; (15.10.4) FUEL ATLAS: a quarter of the way
     mov es, [rr_ctx + RRC_STATE] ; to the truth - up at a FUEL NODE, down
     test byte [es:RRST_RUN + RRRN_PUPF], RRPU_ATLAS   ; elsewhere
     jz .fa                      ; (rrgal.atlas_fuel)

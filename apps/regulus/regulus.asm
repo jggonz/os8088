@@ -4164,7 +4164,7 @@ rr_scheck:
     mov al, [di + RRRN_SHIP + RRSH_UTIL + bx]
     mov dx, rrshp_fufit
     mov ah, RRSHP_NUTIL
-    push bx                     ; (15.10.2) SPARE HARDPOINT: the second
+    push bx                     ; (15.10.3) SPARE HARDPOINT: the second
     test byte [di + RRRN_PERKS + RRPB_SPARE], RRPM_SPARE  ; slot takes
     jz .u1                      ; what the first takes (rrship.util_ok's
     xor bx, bx                  ; spare)

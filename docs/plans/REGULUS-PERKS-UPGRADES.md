@@ -6,13 +6,13 @@ jump fuel when starting. And an upgrade is 'another perk slot'. I think the
 rest were prototypes, though some might be worth keeping; I haven't looked
 in a while."*
 
-**BUILT 2026-12-13** (`RR_ABI` 183, `RRRS_V` 21, `RR_SIMVER` 70, `GALVER` 6):
+**BUILT 2026-12-13** (`RR_ABI` 183, `RRRS_V` 21, `RR_SIMVER` 71, `GALVER` 6):
 the owner's final list - ten perks, ten upgrades - is REGULUS-SPEC
-15.10.1-15.10.5, which is now the contract; this file is the design record
+15.10.2-15.10.6, which is now the contract; this file is the design record
 and the inventory it started from. Where they differ, the SPEC wins. As
 built, the decisions this file left open:
 
-- **The list** (15.10.2, 15.10.3): RESERVE CAN, HAGGLER, NEST EGG,
+- **The list** (15.10.3, 15.10.4): RESERVE CAN, HAGGLER, NEST EGG,
   SMUGGLER, FRIENDS IN PORT, CONTRACTOR (+25% pay; an ABANDON costs 1
   standing with the giver's faction), WIDE HOLD, SPARE HARDPOINT, KEEPSAKE,
   JINK; PERK SLOT 2/3, JUMP TANK I-III, RESERVE CAN II, MEMORIAL FUND I-II,

@@ -703,13 +703,13 @@ def scale(v, tier):
     return min(0xFFFF, v * (4 + tier) // 4)
 
 
-CON_PAY = 125                   # (15.10.2) CONTRACTOR: the pay x this / 100 (rrship.CON_PAY)
+CON_PAY = 125                   # (15.10.3) CONTRACTOR: the pay x this / 100 (rrship.CON_PAY)
 CON_ABANDON = -1                # ...and an ABANDON costs the giver's faction this
 
 
 def pay(v0, tier, r, back=False, con=False):
     """the PAY at acceptance: scale x (28 + r) / 32, x CON_PAY / 100 with
-    CONTRACTOR (REGULUS-SPEC 15.10.2), x BACK_MULT backward"""
+    CONTRACTOR (REGULUS-SPEC 15.10.3), x BACK_MULT backward"""
     p = scale(v0, tier) * (PAY_R + r) // 32
     if con:
         p = p * CON_PAY // 100
@@ -931,7 +931,7 @@ class Run:
         self.stns = bytes(rrship.STNREC_BYTES)
         self.bmask = bytearray(rrship.BMASK_BYTES)
         self.lost = False               # the segment's recording LOST (a POI spent)
-        self.con = False                # (15.10.2) the run has CONTRACTOR (its PERK FLAGS)
+        self.con = False                # (15.10.3) the run has CONTRACTOR (its PERK FLAGS)
 
     # -- the pool
     def header(self, pi):
@@ -1112,7 +1112,7 @@ class Run:
             ctx['hold'] = [(0, 0) if i == I_MSN0 + k else (i, n) for i, n in ctx['hold']]
 
     def abandon(self, k, ctx=None):
-        """(24.7, 15.10.2) THE PLAYER'S ABANDON (SCR's log page, Y): with
+        """(24.7, 15.10.3) THE PLAYER'S ABANDON (SCR's log page, Y): with
         CONTRACTOR the giver's faction (its node's holder) loses
         -CON_ABANDON standing first; then the ending ABANDONED"""
         if self.con:

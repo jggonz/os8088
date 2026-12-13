@@ -4249,7 +4249,7 @@ def emit_tick():
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GCOL            equ %d' % _G.SCAN_COL)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)
-    L.append('NV_GNFJF           equ %d' % _G.NF_JFUEL)     # (15.10.3) FUEL ATLAS's test
+    L.append('NV_GNFJF           equ %d' % _G.NF_JFUEL)     # (15.10.4) FUEL ATLAS's test
     L.append('NV_GNCLASS         equ %d' % _SH.CLASS_N)
     rows('nv_gstier', [v for t in range(len(_G.TIERS)) for v in _G.scan_tier(t)], 'db', 10)
     rows('nv_gsfuel', [_G.scan_fuel(t, c) for t in range(len(_G.TIERS))

@@ -1241,7 +1241,7 @@ st_cfit:
     ret
 
 ; st_cusl -> SI = the class's stock fit (st_cfit), AL = its UTILITY SLOTS:
-; SPARE HARDPOINT's second on a one-slot hull (REGULUS-SPEC 15.10.2,
+; SPARE HARDPOINT's second on a one-slot hull (REGULUS-SPEC 15.10.3,
 ; rrship.uslots_of: two the most). Keeps BX
 st_cusl:
     call st_cfit

@@ -1188,7 +1188,7 @@ def backroom(c, vals):
     net = max(0, _RS.trade_get(tbl, c["here"], c["sid"], it, c["jumps"]))
     r = _RS.backroom_sale(c["gseed"], c["here"], c["sid"], c["jumps"], net, u, it, c.get("law", 0),
                           c.get("level", 100), f in _RS.CONTRA[it]["wants"],
-                          smug=c.get("smug", False))      # (15.10.2) SMUGGLER
+                          smug=c.get("smug", False))      # (15.10.3) SMUGGLER
     h[k] = (it, have_ - u) if have_ > u else (0, 0)
     c["hold"] = h
     lab = _RS.ITEMS[it]["label"]

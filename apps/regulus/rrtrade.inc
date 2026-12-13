@@ -1510,7 +1510,7 @@ tr_gout:
     mov bl, [tr_role]
     xor bh, bh
     mov al, [tr_ask + bx]
-    mov ah, TR_HAGA             ; (15.10.2) HAGGLER's
+    mov ah, TR_HAGA             ; (15.10.3) HAGGLER's
     call tr_hag
     push di
     call tr_price
@@ -1687,10 +1687,10 @@ tr_bidp:
     pop dx
 .x:
     mov al, ah
-    mov ah, TR_HAGB             ; (15.10.2) HAGGLER's
+    mov ah, TR_HAGB             ; (15.10.3) HAGGLER's
 ;   (falls into tr_hag)
 
-; tr_hag - (15.10.2, rrship.hag_pct) AL = a % of VALUE (0: none), AH =
+; tr_hag - (15.10.3, rrship.hag_pct) AL = a % of VALUE (0: none), AH =
 ; TR_HAGA (an ask) or TR_HAGB (a bid): x AH / 100, rounded down, when the
 ; run has HAGGLER and the market is a DOCKED one (tr_kprices' list prices,
 ; tr_norec, are not). ES = STATE. Keeps all but AX

@@ -242,7 +242,7 @@ def can_start(st):
         return False, "%s HAS NOT SIGNED ON" % S.PILOTS[st["pil"]]["name"]
     if len([p for p in st["picks"] if p]) > S.meta_pslots(m):
         return False, "MORE PERKS THAN PERK SLOTS"
-    for q in st["picks"]:                       # (15.10.4) a pick that no
+    for q in st["picks"]:                       # (15.10.5) a pick that no
         nf = q and nofit(st, S.PERK_IDS[q - 1])  # longer fits (SPARE HARDPOINT
         if nf:                                  # unpicked, another pilot or ship)
             return False, "NO SLOT FITS IT ON %s" % nf
@@ -405,7 +405,7 @@ def fitting(pg, st, r0, c0, w):
 # =====================================================================
 def nofit(st, i):
     """(the owner, 2026-12-08: "Grey with a reason, and refuse enter";
-    REGULUS-SPEC 15.10.4) a perk the run's class cannot take -> the class's
+    REGULUS-SPEC 15.10.5) a perk the run's class cannot take -> the class's
     name, else None: SPARE HARDPOINT on a two-slot hull (two is the most);
     a UTILITY perk with no slot left for it once the pilot's KIT is fitted
     (first) - SPARE HARDPOINT's second slot counted when it is picked -
@@ -672,11 +672,30 @@ def on_page(st, p):
     return open_page(st, walk_next(st, p) if st["seq"] else P_HUB)
 
 
+CHEAT = "XYZZY"         # REGULUS-SPEC 15.10.1: the hub's TEST CHEAT (the owner,
+CHEAT_GIFT = 5000       # 2026-12-13) - typed in order, any case: +5000 CROWNS
+
+
+def cheat_step(i, key):
+    """the cheat's letters matched after KEY: any other key starts again, its
+    first letter as the word's first (nr_khub)"""
+    c = key.upper() if len(key) == 1 else ""
+    if c and c == CHEAT[i]:
+        return i + 1
+    return 1 if c and c == CHEAT[0] else 0
+
+
 def press(st, key):
     st = dict(st, picks=list(st["picks"]), meta=dict(st["meta"]))
     st["msg"] = None
     p, m = st["page"], st["meta"]
     if p == P_HUB:
+        i = cheat_step(st.get("cht", 0), key)
+        st["cht"] = 0 if i == len(CHEAT) else i
+        if i == len(CHEAT):         # (written now: RRRQ_META, DL 1)
+            m["pts"] = min(0xFFFF, m["pts"] + CHEAT_GIFT)
+            st["msg"] = "+%d CROWNS" % CHEAT_GIFT
+            return st, None
         if key == "esc":
             return st, "title"
         if key in HUB_MOVE:

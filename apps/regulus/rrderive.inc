@@ -386,7 +386,7 @@ rd_derive:
 .t:
     mov [es:di + FSS_turn_rate], al
     test byte [es:RRST_RUN + RRRN_PERKS + RRPB_JINK], RRPM_JINK
-    jz .j                       ; (RR_SIMVER 70, 15.10.2) JINK: the block's
+    jz .j                       ; (RR_SIMVER 71, 15.10.3) JINK: the block's
     or byte [es:di + FSS_profile], RD_PSPJINK   ; profile bit
 .j:
     pop cx
