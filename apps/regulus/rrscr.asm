@@ -610,7 +610,10 @@ nv_mwant    equ nv_gwant + 1        ; db the system map's first CHOICE + 1 (0: i
 nv_lstp     equ nv_mwant + 1        ; db (24.13.1) the entry's header's steps
 nv_lk       equ nv_lstp + 1         ; db the state row's items left; the
                                     ; standing strip's faction
-nvx_fp      equ nv_lk + 1           ; NVX_NT dd: NAV's exports (rrnavx.inc)
+nv_mpg      equ nv_lk + 1           ; db (17.12.1.5) the map's short scan: its
+                                    ; page (0 the scan, 1 the PRICES), kept
+nv_mpsf     equ nv_mpg + 1          ; db ...the PRICES page's market a surface's
+nvx_fp      equ nv_mpsf + 1         ; NVX_NT dd: NAV's exports (rrnavx.inc)
 ; THE PRICE ENGINE's (rrtrade.inc, 28.14)
 tr_cds      equ nvx_fp + 4 * NVX_NT ; dw the calling module's DS (a row's)
 tr_lvl      equ tr_cds + 2          ; dw the station's price level

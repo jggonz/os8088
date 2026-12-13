@@ -3452,6 +3452,72 @@ def map_held(sy, i):
     return 'HELD BY ' + FACTIONS[f] if 0 < f < len(FACTIONS) else None
 
 
+MP_WORDS = ('MAKES', 'NEEDS', 'WANTS')        # (17.12.1.5) the PRICES page's groups
+
+
+def map_page_mark(name, page, cells):
+    """(17.12.1.5) The short scan's NAME line from cell 1: the name, then the
+    page's mark - '<1/2>' the scan, '<2/2>' the PRICES - ending at the
+    column's last cell (`cells` the column's)."""
+    return name.ljust(cells - 6) + '<%d/2>' % (page + 1)
+
+
+def map_prices(run, sysb, i):
+    """(17.12.1.5; the owner, 2026-12-13) The system map's PRICES page under
+    the name for POI i of HERE (`sysb` RRST_SYS, `run` the RUN block, None
+    out of a run): [(word, text)] - a field's shape, the word '' on a
+    group's later lines - or [(None, text)], one line in the label's ink.
+    A market station of the record's first three at its level (the tier's,
+    moved by its faction's standing: rrmsn.price_level), a SETTLED planet's
+    surface market at the tier's, as STN would show it docked now
+    (rrship.here_market, here_surface): MAKES its MADE HERE / MADE NEARBY
+    asks, NEEDS its NEEDED bids, WANTS its WANTED bids (a surface market's
+    TRADES bid, its one want), a good a line in the goods' order, the name
+    in ten cells and the price right in four (0: the name alone); MAKES
+    NOTHING, WANTS NOTHING (no demand at all); NO MARKET; PRICES NOT KNOWN
+    out of a run. HERE's prices are always known (21.15.1)."""
+    import rrgal as G_
+    import rrmsn as M_
+    import rrship as SH
+    if run is None or bytes(run[:2]) != b'RN':
+        return [(None, 'PRICES NOT KNOWN')]
+    level = SH.STN_NUM['level'][min(sysb[13], 7, SH.TIER_MAX)]
+    q = 16 + 16 * i
+    surf = False
+    if sysb[q + 5] == K_STATION:
+        f = sysb[q + 10]
+        if 1 <= f <= 6:
+            s = run[G_.run_at('run_msn') + M_.O_STAND + f - 1]
+            level = M_.price_level(level, s - 256 if s & 0x80 else s)
+        m = SH.here_market(run, sysb, i, level)
+    elif SH.settled_sys(run, sysb, i):
+        m, surf = SH.here_surface(run, sysb, i, level), True
+    else:
+        return [(None, 'NO MARKET')]
+    if not any(d['role'] for d in m.values()):
+        return [(None, 'NO MARKET')]
+    names = [SH.ITEMS[it]['name'] for it in SH.TRADE_GOODS]
+    match = ((lambda d: d['role'] in (SH.R_P, SH.R_R), 'ask'),
+             (lambda d: d['role'] == SH.R_N, 'bid'),
+             (lambda d: d['role'] == SH.R_D or (surf and d['role'] == SH.R_T), 'bid'))
+    out, dem = [], 0
+    for g, (ok, side) in enumerate(match):
+        n = 0
+        for gi, it in enumerate(SH.TRADE_GOODS):
+            d = m[it]
+            if not ok(d):
+                continue
+            p = d[side]
+            out.append(('' if n else MP_WORDS[g], names[gi].ljust(10) + '%4d' % p if p else names[gi]))
+            n += 1
+        if g == 0 and not n:
+            out.append((MP_WORDS[0], 'NOTHING'))
+        dem += n if g else 0
+    if not dem:
+        out.append((MP_WORDS[2], 'NOTHING'))
+    return out
+
+
 def map_row_fuel(st, sy, i):
     """A run's system-map row's fuel (17.12.1, F1): None (out of a run, or
     HERE), else (the cost in two cells, right-aligned; SHORT - the tank short
