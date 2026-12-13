@@ -41,7 +41,11 @@ tools/rrmsn.py's entry_rows and standing_rows (Concept A, 24.13.1-2):
      MISSION's slot 6: L - `MISSIONS 6/6`, the six entries at rows 2..19,
      the END MISSION's `> VERB` row alone at row 1, row 20 blank, and the
      STANDING strip over the keys on a 25-row screen too; Up from the
-     first entry: row 1 inverse.
+     first entry: row 1 inverse;
+  8. (24.13.3, 2026-12-13) Down, Down: the moves INVERT the rows in place
+     (nv_lflip, nv_pinv) - the END MISSION's row, entry 0 with its STAY IN
+     SYSTEM span, entry 1 - and the glass equals the page put whole (Esc,
+     L) byte for byte.
 
 BREAK IT ON PURPOSE (2026-12-11's parts; a rebuilt SCR, no switch): nv_mtgt's
 `call nv_ltgt` made `stc`-less (no diamond) fails 5's ring; nv_klog's
@@ -49,7 +53,9 @@ BREAK IT ON PURPOSE (2026-12-11's parts; a rebuilt SCR, no switch): nv_mtgt's
 the galaxy map and fails 6; nv_lent's hint dropped fails 1's row; (Concept A) the strip's HOT test
 (`cmp ah, MS_BANDHOT`) made `MS_BANDHOT + 1` fails 1's strip (HOSTILE not
 HOT); nv_lent's `cmp al, ML_PLAYER` against any other slot puts the END
-MISSION as three rows at 20..22 over the strip and fails 7.
+MISSION as three rows at 20..22 over the strip and fails 7; nv_lfr's
+NVC_HOT made NVC_VAL (the hot span XORed as the row) fails 8 on CGA and
+VGA (a 1bpp card's HOT is its VAL: there the two are one XOR).
 
 MSNLOGRED=1 is the red arm: slot 2's entry written with ML_SET 0 (free) -
 the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
@@ -494,6 +500,7 @@ def one(machine):
         # a 25-row screen (the END MISSION one row, at row 1); Up from the
         # first entry wraps to it
         full = {k: dict(e2, pay=100 + k) for k in range(6)}
+        full[0] = dict(e2, pay=100, lanes=MS.ML_INSYS)     # (8.'s hot span)
         full[6] = dict(e2, pay=5000)
         poke_log(m, p, full, crate=False)
         NK.key(p, "KeyL", "L: the log page, full")
@@ -506,6 +513,26 @@ def one(machine):
         shot(m, tag, "log-9-full-end")
         page(gl, tag, "a full log, the END MISSION selected", 6, wr[:6], 6,
              stand_block(m, p), end=wr[6])
+        # 8. (24.13.3, 2026-12-13) a move INVERTS the two entries' rows where
+        # they stand (nv_lflip), nothing put again: Down, Down - the END
+        # MISSION's row, entry 0 with its STAY IN SYSTEM span, entry 1 - and
+        # the glass equals the page put whole (Esc, L) pixel for pixel
+        NK.key(p, "ArrowDown", "Down: entry 0")
+        p.wait_ticks(6)
+        NK.key(p, "ArrowDown", "Down: entry 1")
+        p.wait_ticks(6)
+        gl.grab()
+        flipped = gl.vram if gl.vram is not None else gl.data
+        page(gl, tag, "a full log, Down twice", 6, wr[:6], 1, stand_block(m, p), end=wr[6])
+        NK.key(p, "Escape", "Esc: back to the system map")
+        p.wait_ticks(20)
+        NK.key(p, "KeyL", "L: the page whole, entry 1 selected")
+        p.wait_ticks(10)
+        gl.grab()
+        whole = gl.vram if gl.vram is not None else gl.data
+        nd = sum(1 for a, b in zip(flipped, whole) if a != b)
+        check(nd == 0, "%s: the moves' inverted rows differ from the page put whole in %d "
+              "bytes of the glass (24.13.3: nv_lflip's XOR is not the inverse look)" % (tag, nd))
 
 
 def main():

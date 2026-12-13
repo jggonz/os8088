@@ -8,7 +8,8 @@
 ; (nv_gnodes). tools/rrmsn.py's log_rows is the page's model. Included by
 ; rrscr.asm after rrmsnc.inc (MS_RAM: the names out of THE RUN'S RAM).
 ; Every row is one opaque put (nv_tline: ground and glyph in one pass, no
-; transparent text); a move of the selection puts the two entries' rows.
+; transparent text); a move of the selection INVERTS the two entries' rows
+; where they stand (nv_lflip: 24.13.3)
 ; =============================================================================
 
 NV_LW       equ 40              ; a row's cells: inside the line mask's
@@ -597,6 +598,68 @@ nv_lent:
 .ix:
     ret
 
+; nv_lflip - AL = an entry of the page: its rows INVERTED where they stand
+; (24.13.3, 2026-12-13) - the selection's move, nothing rebuilt: each row's
+; 40 cells XORed with VAL, a STAY IN SYSTEM span (nv_lent's HOT cells 2..15
+; of its third row) with HOT - which is exactly nv_lent's other look
+; (nv_pinv). Clobbers all but DS
+nv_lflip:
+    mov bl, al
+    xor bh, bh
+    mov ah, 3
+    mul ah
+    add al, 2
+    mov ah, 3                   ; AL its first row, AH its rows
+    mov cl, [nv_lslot + bx]
+    cmp cl, ML_PLAYER           ; (the END MISSION's: its one row, row 1 -
+    jne .p                      ; never a hot span)
+    mov ax, 0101h
+.p:
+    push ax
+    xchg ax, cx
+    mov es, [rr_ctx + RRC_STATE]
+    call ms_ent
+    pop ax
+    cmp ah, 3
+    jne .w
+    cmp byte [es:bx + ML_LANES], ML_INSYS
+    jne .w
+    dec ah                      ; its first two rows whole...
+    push ax
+    call .w
+    pop ax
+    add al, 2                   ; ...its third as three runs: VAL HOT VAL
+    mov ah, 1
+    call .geo
+    mov si, nv_lfr
+.r:
+    lodsw
+    mov [nv_px], al
+    mov [nv_pw], ah             ; (both words' high bytes 0: .w's)
+    lodsb
+    push si
+    call nv_pinv
+    pop si
+    cmp si, nv_lfr + 9
+    jb .r
+    ret
+.w:                             ; rows AL.., AH of them, whole in VAL
+    call .geo
+    mov word [nv_px], 0
+    mov word [nv_pw], NV_LW
+    mov al, NVC_VAL
+    jmp nv_pinv
+.geo:                           ; nv_py, nv_ph: rows AL.., AH of them
+    mov cl, 3
+    xor bx, bx
+    xchg bl, ah
+    shl bx, cl
+    mov [nv_ph], bx
+    shl ax, cl
+    mov [nv_py], ax
+    ret
+nv_lfr:     db 0, 2, NVC_VAL, 2, 14, NVC_HOT, 16, NV_LW - 16, NVC_VAL
+
 ; nv_lname - AL = a header's pool index, DI -> 16 bytes of ours: its NAME
 ; (ms_name), DI past it; nv_ltyp its type, nv_lstp its steps. CF=1 none. Clobbers AX BX CX DX SI
 nv_lname:
@@ -704,9 +767,9 @@ nv_klog:
 .m2:
     mov [nv_lsel], al
     pop ax
-    call nv_lent
+    call nv_lflip
     mov al, [nv_lsel]
-    jmp nv_lent
+    jmp nv_lflip
 .back:
     mov al, [nv_lback]
     cmp al, 0FFh

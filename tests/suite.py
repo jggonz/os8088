@@ -5100,8 +5100,10 @@ SOAK = [
         "marks the target POI `!` and no other (none once abandoned) and "
         "draws the target diamond round it (2026-12-11); L from the system "
         "map: the in-system entries read `> VERB AT|TO POI`, and its Enter "
-        "opens the SYSTEM map with the choice on that POI (2026-12-11). "
-        "MSNLOGRED=1 is the red arm (a slot left free: MISSIONS 1/6). secs: "
+        "opens the SYSTEM map with the choice on that POI (2026-12-11); "
+        "(24.13.3, 2026-12-13) Down, Down on a full log INVERT the rows in "
+        "place (nv_lflip) and the glass equals the page put whole byte for "
+        "byte. MSNLOGRED=1 is the red arm (a slot left free: MISSIONS 1/6). secs: "
         "90 measured before the 2026-12-11 steps, +10 estimated for them "
         "(two keys, 50 guest ticks, three whole-glass reads)",
         needs=("marty",),
