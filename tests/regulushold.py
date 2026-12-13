@@ -62,6 +62,7 @@ HZ = 4772727
 FAILS = []
 COSTS = []
 G2SEEN = []      # (28.14) the trade goods each market listed, their roles
+NOFIT = []       # (19.18.7) the markets' WILL NOT FIT THIS SHIP rows the row read
 
 
 def traded(m, stb, stn, before, after, tag, name):
@@ -724,6 +725,7 @@ def one(tag, machine, form, lst):
                 # the panel's MADE HERE / FROM NEARBY / WANTED line
                 tr = stn.get('trade') or {}
                 g2r = [k for k, it in enumerate(stn['stock']) if it in tr]
+                mc = cur                # (the market's cursor, for the warning below)
                 if g2r:
                     v3 = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
                     v3['gseed'], v3['jumps'], v3['kills'] = gseed, jumps, kills
@@ -738,6 +740,26 @@ def one(tag, machine, form, lst):
                     G2SEEN.append((tag, name, [RS.ITEMS[stn['stock'][k]]['name'] for k in g2r],
                                    [RS.ROLE_WORDS[tr[stn['stock'][k]]['role']] for k in g2r]))
                     shot(m, tag, "%s-9g-station-market-goods" % name)
+                    mc = gk
+                # (19.18.7, the owner 2026-12-13) THE WARNING: the cursor on
+                # a weapon or utility no slot of this ship takes - the line
+                # WILL NOT FIT THIS SHIP (rrship.fits_ship), still live
+                v4 = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
+                v4['gseed'], v4['jumps'], v4['kills'] = gseed, jumps, kills
+                nf = [k for k in range(len(stn['stock'])) if RS.market_entry(v4, stn, k)[1] == RS.MKT_NOFIT]
+                if nf:
+                    wk = min(nf, key=lambda k: abs(k - mc))
+                    for _ in range(max(0, wk - mc)):
+                        NK.key(p, "ArrowDown", "market cursor to a weapon that will not fit")
+                    for _ in range(max(0, mc - wk)):
+                        NK.key(p, "ArrowUp", "market cursor to a weapon that will not fit")
+                    settle(p)
+                    want = RS.market_detail(v4, stn, form, wk)
+                    check(st.detail() == want and RS.MKT_NOFIT in want,
+                          "%s %s: the market's warning on %s: %r, rrship %r"
+                          % (tag, name, RS.ITEMS[stn['stock'][wk]]['name'], st.detail(), want))
+                    NOFIT.append((tag, name, RS.ITEMS[stn['stock'][wk]]['name']))
+                    shot(m, tag, "%s-9w-station-market-nofit" % name)
                 NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
@@ -950,6 +972,8 @@ def main():
     for tag, name, goods, kinds in G2SEEN:
         print("regulushold: %-4s %-5s the trade goods listed %s, roles %s" % (tag, name, goods, kinds))
     check(G2SEEN, "no market listed a trade good (28.14): the row tested none")
+    for tag, name, what in NOFIT:
+        print("regulushold: %-4s %-5s the market warned WILL NOT FIT THIS SHIP on %s" % (tag, name, what))
     for tag, name, what, cyc in COSTS:
         print("regulushold: %-4s %-5s %-15s %9d cycles  %7.1f ms" % (tag, name, what, cyc,
                                                                       cyc * 1000.0 / HZ))

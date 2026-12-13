@@ -30,7 +30,14 @@ Host only:
     set one record short, a page one cell too wide;
   * every shipped record's (chunk, node), read back out of REGULUS.ENC's
     bytes and unpacked as the guest does, is its OWN talk's first node -
-    red arm: one record's ER_NODE moved one on.
+    red arm: one record's ER_NODE moved one on;
+  * (23.5.1.1) THE VERB RULE: over every generated POI of 40 galaxies a
+    place is NOTHING TO DO (ODDS_NOTHING, 80%) exactly when arriving buys no
+    verb - its interaction a SCAN or none (a scan is had from anywhere: a
+    sun, a nebula, a comet, a BEACON, an unsettled planet) - and SOMETHING TO
+    DO for a dock, a lane, a salvage or mine, a settled planet, a giant;
+    NAV's PCM_NOTHING (rrenc.inc) names the host's kinds - red arm: the mask
+    before 2026-12-13 (a beacon SOMETHING) breaks the rule.
 """
 import os
 import struct
@@ -402,5 +409,51 @@ check(_ess < _ram, "the essentials (%d bytes) fit the least machine's %d" % (_es
 _ng = [ngroups(b) for b in (_ess, _half, _ram)]
 check(_ng[0] < _ng[1] < _ng[2], "less RAM, fewer groups: %r over twenty galaxies at %d / %d / %d "
       "bytes" % (_ng, _ess, _half, _ram))
+
+
+# (23.5.1.1) THE VERB RULE: NOTHING TO DO exactly where arriving buys no verb
+import re                                                   # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrship as S                                          # noqa: E402
+
+
+def verb_rule(mask, seeds=range(1, 41)):
+    """-> (POIs seen, bad): a POI's odds under PCM_NOTHING = `mask` against
+    the rule - ODDS_NOTHING exactly when its interaction is SCAN or NONE (or
+    an unsettled planet's LAND, 28.12.7: no landing there) and no planet verb
+    (settled, giant) stands"""
+    save, E.PCM_NOTHING = E.PCM_NOTHING, mask
+    n, bad = 0, []
+    try:
+        for gs in seeds:
+            tr = S.gal_trade(gs)
+            for nd, t in enumerate(tr["nodes"]):
+                for i, p in enumerate(t["sy"]["pois"]):
+                    vb = E.place_verb(p, S.settled(t, i))
+                    want = E.ODDS_GATE if p["kind"] == N.K_GATE else \
+                        E.ODDS_SOMETHING if vb or p["ia"] not in (N.IA_SCAN, N.IA_NONE, N.IA_LAND) else E.ODDS_NOTHING
+                    n += 1
+                    if E.odds(p, verb=vb) != want:
+                        bad.append("galaxy %d node %d POI %d (%s, ia %d)" % (
+                            gs, nd, i, E.CLASS_NAMES[p["kind"] - 1], p["ia"]))
+    finally:
+        E.PCM_NOTHING = save
+    return n, bad
+
+
+_n, _bad = verb_rule(E.PCM_NOTHING)
+check(_n > 5000 and not _bad, "the verb rule over %d POIs: NOTHING TO DO (80%%) exactly where "
+      "arriving buys no verb%s" % (_n, (": " + _bad[0]) if _bad else ""))
+_old = E.PCM_NOTHING & ~(1 << (N.K_BEACON - 1))
+check(verb_rule(_old, range(1, 11))[1], "RED ARM: the mask with a BEACON SOMETHING TO DO breaks "
+      "the verb rule")
+_inc = open(os.path.join(ROOT, "apps", "regulus", "rrenc.inc")).read()
+_m = re.search(r"^PCM_NOTHING\s+equ\s+(.*)$", _inc, re.M)
+_kinds = {"SUN": N.K_SUN, "PLANET": N.K_PLANET, "NEBULA": N.K_NEBULA, "STATION": N.K_STATION,
+          "GATE": N.K_GATE, "BELT": N.K_BELT, "BEACON": N.K_BEACON, "WRECK": N.K_WRECK,
+          "COMET": N.K_COMET}
+_gm = sum(1 << (_kinds[k] - 1) for k in re.findall(r"NVK_([A-Z]+)", _m.group(1))) if _m else -1
+eq(_gm, E.PCM_NOTHING, "NAV's PCM_NOTHING (rrenc.inc) names the host's NOTHING TO DO kinds",
+   why="ne_entry rolls the guest's mask; regulus-enc-exact compares only the galaxies it walks")
 
 done("t_regulus_enc")

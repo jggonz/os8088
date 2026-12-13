@@ -89,7 +89,8 @@ PC_SITE, PC_OPEN = 9, 10
 CLASS_NAMES = ('SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK',
                'COMET', 'SITE', 'OPEN')
 PCM_NOTHING = (1 << (N.K_SUN - 1)) | (1 << (N.K_PLANET - 1)) | (1 << (N.K_NEBULA - 1)) | \
-    (1 << (N.K_COMET - 1))
+    (1 << (N.K_BEACON - 1)) | (1 << (N.K_COMET - 1))     # (23.5.1.1: a BEACON's read is a
+#   scan had from anywhere in the system - the owner, 2026-12-13: NOTHING TO DO)
 PCM_PLACES = (1 << PC_OPEN) - 1         # every place class, open space excepted
 SITE_BYTE = 9                           # a POI's byte 9: the site kind (rrsite 22.3)
 
@@ -273,10 +274,10 @@ def place_class(poi):
 
 
 def has_something(poi, verb=None):
-    """SOMETHING TO DO today, on a first arrival: a station (dock), a gate
-    (the lane), a belt or a wreck (the salvage key), a beacon (its read,
-    21.15), any SITE (its payload). NOTHING: a sun, a planet, a nebula, a
-    comet (a scan is had from anywhere). `verb` (REGULUS-SPEC 28.12.7, C0's
+    """SOMETHING TO DO on a first arrival: a station (dock), a gate (the
+    lane), a belt or a wreck (the salvage key), any SITE (its payload).
+    NOTHING: a sun, a planet, a nebula, a comet, a BEACON (a scan is had from
+    anywhere - a beacon's read, 22.14, is S on its selection: 23.5.1.1). `verb` (REGULUS-SPEC 28.12.7, C0's
     reference - NAV keeps today's until C1): place_verb's answer for a
     planet - a SETTLED planet and a GAS GIANT are SOMETHING TO DO"""
     if verb:
@@ -3120,6 +3121,8 @@ def selfcheck():
     # place classes and the odds
     chk(place_class(dict(kind=N.K_PLANET)) == 1 and not has_something(dict(kind=N.K_PLANET)), 'planet: nothing')
     chk(has_something(dict(kind=N.K_STATION)) and has_something(dict(kind=7, site=3)), 'station, site: something')
+    chk(not has_something(dict(kind=N.K_BEACON)) and not has_something(dict(kind=N.K_COMET)),
+        'beacon, comet: nothing (23.5.1.1: their scan is had from anywhere)')
     chk(odds(dict(kind=N.K_GATE)) == ODDS_GATE and odds(dict(kind=N.K_SUN)) == ODDS_NOTHING, 'the odds')
     # the roll: deterministic, at its odds
     hits = Counter()

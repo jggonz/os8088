@@ -384,11 +384,11 @@ remembered across runs, so repeats between runs are expected
 (REGULUS-SPEC §23.10).
 
 **How often** (REGULUS-SPEC §23.5 (23.5.1)): the first arrival at a place with
-NOTHING TO DO (a sun, planet, nebula or comet) rolls about **80%**. A
-place with SOMETHING TO DO (a station, gate, belt, wreck, beacon or site)
-rolls about **10%**, and so does a gate arrived through. **80% of an
-explorer's events fall at suns, planets, nebulae and comets, so write
-for those first.**
+NOTHING TO DO (a sun, an unsettled planet, a nebula, a comet or a beacon -
+23.5.1.1) rolls about **80%**. A place with SOMETHING TO DO (a station,
+gate, belt, wreck, settled planet, gas giant or site) rolls about **10%**,
+and so does a gate arrived through. **80% of an explorer's events fall at
+suns, planets, nebulae, comets and beacons, so write for those first.**
 
 ### 4.2 Places, factions, tiers
 

@@ -6793,7 +6793,9 @@ step wider at 3), 11 FOCUS (a beam's or gun's area + 4g, a bolt's fuse +
 8g; **grade 2 at most**, plan 11.6), 12 COOLANT (heat a shot - g). The
 SHIELD part's: 1 CAPACITY (`shield_max + 25g`), 2 REGULATOR (`shield_delay x
 (8 - g) / 8`); the PLANT part's: 1 OUTPUT (+1 at grades 2 and 3), 2 STORE
-(`energy_max x (8 + 2g) / 8`). Integers, floors, in the record's order,
+(`energy_max x (8 + 2g) / 8`); *the DRIVE part's (since 2026-12-13,
+12.7.5.2): 1 TURN (`turn_rate x (10 + g) / 10`), 2 SPEED (`speed_max x
+(20 + g) / 20`).* Integers, floors, in the record's order,
 before the class bonus. A part's value is 200 x grade squared CR.
 
 **Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
@@ -6870,6 +6872,54 @@ added to `WEAPONS` that breaks it breaks `make`; `--selfcheck` carries
 it and its red arm (`MINSTEP` off: the formula alone leaves FLINT's
 POWER at 2 and the WREN's OUTPUT 1 at nothing). `t_regulus_ship` and
 `t_regulus_stn` hold the guest's derivation to the host's as before.
+
+#### 12.7.5.2 THE DRIVE's UPGRADES: TURN and SPEED (`RR_SIMVER` 69; the owner, 2026-12-13)
+
+The owner: *"I think we're missing a critical upgrade - TURN RATE. The
+most impactful thing in the game. It would probably fit under DRIVE, as
+upgrades. Top speed / turn rate?"* So the DRIVE part slot takes upgrades
+as the SHIELD and the PLANT do: two stats, grades 1..3, bought at OUTFIT
+(19.18.5) at the same price (`upg x (2g - 1)` at the level), belonging
+to the SLOT as the SHIELD's and PLANT's do (a QUICK DRV fitted, removed
+or sold leaves them; `slot_thing` carries none):
+
+| stat | as flown (`rrship.up_den`; the guest's `rd_mden`) | a WREN | a KITE |
+|---|---|---|---|
+| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%**, the owner's | 140: 154 / 168 / 182 | 160: 176 / 192 / 208 |
+| 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (20 + g) / 20, sp + g))` - +5 / 10 / 15% (a placeholder) | 2700: 2835 / 2970 / 3105 | 4200: 4410 / 4620 / 4830 |
+
+Integers, floors, after the parts and the SHIELD's and PLANT's grades and
+before the UTILITIES and THE LOAD (`fitted`; `rd_derive`'s step 4a), so a
+loaded ship turns and runs its graded figure times the load factor.
+`rev_max`, `accel` and `turn_k` are not touched: ACCEL was weighed and
+left out - a part takes two stats (the ARMOURY's and OUTFIT's shape), and
+TURN and SPEED are the two the owner named.
+
+**Storage.** The ship record's last byte, **`RRSH_DRVUP` 39** (`db 0`
+until now; `rrship.SH_DRVUP`, the record dict's `dup`): the TURN grade the
+low nibble, the SPEED grade the high, a nibble past 3 none (the file is
+hostile: `drv_ups`, STN's `st_slups`, `rd_dnib`). No layout moved and an
+old save reads 0 - no grades - so neither `RR_ABI` nor the save version
+moves. `ship_clean` hands the cleaned byte on as a NINTH upgrade byte,
+which `fitted` reads.
+
+**The screens.** OUTFIT's DRIVE form has `UPGRADES` with TURN and SPEED
+(pips and price as every grade), the slot's row its words (`TN2SP1`, on
+Hercules `TN##. SP#..`), and the PARTS pane - and OUTFIT's panel for the
+slot - two lines more after the part's: `SPEED n` and `TURN n`, the
+fitted ship's figures with the grades, unladen (`slot_pane`; STN's
+`st_pane`). The status panel's SPD and TRN stay the load's percentages.
+
+**The minimum step** (12.7.5.1) covers them: `minstep_problems` proves
+every TURN and SPEED grade, beside no grade or any grade of the other, on
+every class with each drive part, strictly raises the derived block's
+`turn_rate` and `speed_max` AS FLOWN at every load factor the hold can
+give (F_MIN to 256); its red arm (`up_den` the identity: a grade never
+applied) is in `--selfcheck`. `t_regulus_stn` buys DRIVE grades at OUTFIT
+against `rrship.outfit_take` (the record's `dup` byte compared) with a red
+arm (`st_fup1`'s write gone), and `t_regulus_save` holds `rd_derive` on
+random good and hostile `RRSH_DRVUP` bytes to `derive_ship`, with a red
+arm (`rd_dnib` a `ret`).
 
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
@@ -24039,7 +24089,8 @@ its capacity, recorded as `EVT_REFIT`'s bytes 11 and 12 (17.8.1).
 class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
 upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
 since 2026-12-11, 19.18.5.1)*. A slot's row
-(`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
+(`slot_row`) is its label (7 cells; a MOUNT's carries its SIZE first,
+`M GUN`, 19.18.5.2), what is in it (10: the WEAPON's or
 UTILITY's name, its `rrw_row` / `rru_row` row's item's, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
 class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
@@ -24118,7 +24169,8 @@ the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - and the FORM of each of
 the four PART slots carries `FIT FROM THE HOLD` with a row a hold cell
 holding a part (`ITF_PART`) whose own slot is that one (`fit_cands`; STN's
 `st_ppok` against `st_slpart`). SHIELD and PLANT keep their UPGRADES rows
-above it; DRIVE and ARMOUR have none.
+above it; DRIVE and ARMOUR have none. *(Since 2026-12-13 the DRIVE has
+UPGRADES too, TURN and SPEED: 12.7.5.2.)*
 
 - **The thing in a part slot** (`slot_thing`) is the fitted part's item
   (`part_item`); a STOCK part (0) is nothing - no SELL or REMOVE row, and
@@ -24143,6 +24195,47 @@ version. STN +78 bytes of image (48185 -> 48263). `t_regulus_stn` takes
 FIT, REMOVE and SELL on the part slots against `rrship.outfit_take` and
 carries two red arms (the slot never written; every part offered to
 every part slot).
+
+##### 19.18.5.2 The mount's size, and the market's WON'T FIT warning (BUILT 2026-12-13, the owner)
+
+The owner: *"When outfitting we need to know the mount's size - I keep
+buying things and they don't fit. So: a WARNING when you're about to buy
+something you cannot mount on your ship, and an L/M/S (or similar) on the
+line in OUTFIT ... If this doesn't fit (or squishes too much), drop the 'L'
+before FLINT and keep just the mount's size."*
+
+- **The size scale is the weapons' own**: three sizes, `SZ_NAMES` `LMH`
+  (LIGHT, MEDIUM, HEAVY - the PANE's and the panel's `BEAM M` already used
+  them), a class's two mounts `CLASSES[k]['mounts']`.
+- **OUTFIT's and PARTS' slot rows** (`slot_row`, STN's `st_slrow`): a
+  mount's label is its size's letter, a space, then `GUN` or `ALT`, in the
+  label's own seven cells - `M GUN  FLINT     RT2PW1`. Every other slot
+  (the utility slots and the four parts have no size) keeps its label as
+  it was, so the NAME and UPGRADE columns are where they were on every row
+  and every form. **The fitted weapon's letter is not shown** (the owner's
+  fallback): on the 320-pixel screens the row is full - seven, a ten-letter
+  name (`LONGSHANKS`, `SERPENTINE`) and `RT2PW1` are its 23 cells - and the
+  weapon's size is the PANE's and the panel's (`BEAM M`) a key away. The
+  label cells stay the cursor's inverted ones.
+- **The market's line** (`market_entry`, STN's `st_mentry` / `st_mwarn`):
+  a WEAPON or a UTILITY that no slot of its kind on the ship takes by
+  OUTFIT's FIT RULES (`fits_ship`: `fit_why` on the GUN and the ALT, on
+  each of the class's utility slots - TOO BIG FOR THIS MOUNT, MISSILES GO
+  ON THE ALT with the GUN, ONE GAUGE WEAPON ONLY, LARGE HULLS ONLY, HULL HAS
+  NO ROOM; what is fitted now is no bar, OUTFIT swaps) reads **`WILL NOT
+  FIT THIS SHIP`** in place of `BUY q NAME tCR`. It is a WARNING, not a
+  refusal: the row stays live, NEW is the bank after it, Enter buys it into
+  the hold (it may be for a later ship, or to sell). The refusals (`NEED`,
+  `HOLD FULL`, `ARMOURY FULL`) still come first. A good or a part never
+  warns (a part's own slot always takes it). The talk's gives are not
+  purchases at a market and are unchanged.
+
+No layout moved: no `RR_ABI`. `t_regulus_stn` holds both to rrship (the
+slot rows on every OUTFIT and PARTS page, the market's line on every row)
+with two red arms (the size letter read one along; `st_mwarn` never
+called), `t_regulus_ship`'s `size_check` the host rule with its own, and
+`regulus-hold` reads the warning off a live market where its station
+stocks one (`NOFIT`).
 
 #### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 72)
 
@@ -24214,7 +24307,8 @@ window of the stock over the DETAIL PANEL, 19.18.13*). Enter buys ONE unit
 else the first usable empty cell); refused with the fact `NEED 312CR` or
 `HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
 `ENTER:BUY ESC:MENU`; Esc back to the menu. A weapon or utility bought is
-an item in the hold, fitted by OUTFIT for its fee. A buy hands FLT the
+an item in the hold, fitted by OUTFIT for its fee; one no slot of the ship
+takes is WARNED, `WILL NOT FIT THIS SHIP`, and still bought (19.18.5.2). A buy hands FLT the
 hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 
 **SELL** (19.14's, now at the station's price): the hold's grid, a stack
@@ -28754,9 +28848,10 @@ site's.
 **23.5.1 A place's class and its odds.** `place_class` is the POI's kind
 less 1, or SITE when its byte 9 has a site kind. **SOMETHING TO DO** on a
 first arrival: a STATION (dock), a GATE (the lane), a BELT or a WRECK (the
-salvage key), a BEACON (its read, 21.15), any SITE (its payload).
-**NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET (a scan is had from
-anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
+salvage key), ~~a BEACON (its read, 21.15)~~ (**AMENDED 23.5.1.1**: a
+beacon is NOTHING TO DO), any SITE (its payload).
+**NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET, a BEACON (a scan is
+had from anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
 SETTLED planet and a GAS GIANT are SOMETHING TO DO; every other planet
 stays NOTHING TO DO.* The odds, in 256ths:
 
@@ -28767,6 +28862,40 @@ stays NOTHING TO DO.* The odds, in 256ths:
 | a GATE, or the gate a lane arrives THROUGH | `ODDS_GATE` 26 | 10.2% |
 
 A tunable is one equ each; the owner's numbers are the defaults.
+
+**23.5.1.1 THE VERB RULE: a beacon is NOTHING TO DO** (2026-12-13, the
+owner: *"anything without something to mine/gather, buy, etc. is rolling
+at the 80% encounter rate"*; no `RR_ABI`, `RR_SIMVER`, `GENVER` or save
+move). A place is SOMETHING TO DO only when ARRIVING buys a verb the
+player cannot have from elsewhere: DOCK (a station, a settled planet's
+LAND, 28.12.7), the LANE (a gate), SALVAGE or MINE (a wreck, a belt), the
+SKIM (a giant, 27.12), a SITE's payload. A beacon's interaction is
+`IA_SCAN`, exactly a comet's: its read (22.14, `in_bcn`) is S on its
+SELECTION, granted from anywhere in the system, so arriving there buys
+nothing - and 23.5.1 had it SOMETHING TO DO (10.2%), which is what the
+owner met in play. `PCM_NOTHING` gains `K_BEACON` in `rrenc.py` and NAV's
+`rrenc.inc` (the `test dx, imm16` keeps its size: 0 bytes). A beacon SITE
+(22.3: its byte 9 a kind) stays class SITE, SOMETHING TO DO. The full
+table, MEASURED over galaxies 1-100 off the built `REGULUS.ENC` at
+`RR_RUNRAM_LEAST` (`rrenc.poi_entry`, the first arrival at an unvisited
+POI, not through a lane; ENTRY is a roll that hit AND found a record -
+no kind had a hit with nothing eligible):
+
+| place | interaction | class | ENTRY before | ENTRY after |
+|---|---|---|---|---|
+| SUN | none | NOTHING | 80.1% | 80.1% |
+| PLANET, unsettled (rock or world) | SCAN / LAND not offered | NOTHING | 78.8% | 78.8% |
+| PLANET, settled / a GAS GIANT | LAND / SKIM | SOMETHING (28.12.7) | 10.3% | 10.3% |
+| NEBULA | none | NOTHING | 78.4% | 78.4% |
+| COMET | SCAN | NOTHING | 82.2% | 82.2% |
+| BEACON | SCAN (the read, from anywhere) | **NOTHING** (was SOMETHING) | 10.8% | **80.9%** |
+| STATION | DOCK | SOMETHING | 0 (no record names a station: 23.3) | 0 |
+| GATE | the lane | `ODDS_GATE` | 9.9% | 9.9% |
+| BELT, WRECK | SALVAGE / MINE | SOMETHING | 10.4% | 10.4% |
+
+`t_regulus_enc` holds the rule over every generated POI of 40 galaxies
+(red arm: the mask with a beacon SOMETHING TO DO) and NAV's `PCM_NOTHING`
+to the host's kinds; `regulus-enc-exact` holds `ne_entry` to `poi_entry`.
 
 **23.5.2 The roll is a pure function.** `arrival_roll(gseed, node, poi)`
 is one `Stream(mix(mix(gseed, node), poi ^ ROLL_SALT 3A5Dh))` (`rrgal.Stream`
@@ -30954,9 +31083,18 @@ VID's SETUP draws the cockpit. NAV's `ne_pool` does what it always did:
 nothing when THE RUN'S RAM already holds this run's pool, a refusal when
 there is no run's RAM (no run, a recording, no cockpit composed - 13.2.2's
 lend asks the art buffer's key, which `rr_ckpose` now writes BEFORE the
-message goes), otherwise the roll and the read. NAV absent from M2, or a
+message goes), otherwise the roll and the read. NAV not LOADED in M2, or a
 REAL-MODE bracket on kern_mega (its read is the return door's, 23.14.3):
-`rr_npool` does nothing and NAV's first tick asks, as before. When the art
+`rr_npool` does nothing and NAV's first tick asks, as before. LOADED, not
+merely linked: `rr_blink` links an image M2 only HOLDS, and an image never
+entered has no context block bound (`rr_bindall` binds loaded slots), so
+`nv_enter` would take STATE and the service from zeros. The rows that leave
+M2 as it is - the attract demo's, a skirmish's FLIGHT - set a cockpit mode
+with NAV's image held from the door; as first built, `rr_npool` tested the
+link and the demo on a CGA or a Hercules far-called through a zero context
+and hung the machine (the title left idle 20 s; `regulusflight`'s host-set
+FLIGHT was the row that saw it). The test is now `rr_slnv`'s M2 occupant
+(+3 bytes, the spine 15,922 -> 15,925). When the art
 was already held (nothing composed, no message up) and a read is needed,
 `rr_sv_encrd` puts `LOADING...` up for it (`rr_npv`); `rr_video` takes it
 off. CONTINUE whose galaxy NAV's INIT makes reads under it too.

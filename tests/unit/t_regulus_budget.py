@@ -526,7 +526,11 @@ MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4);
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
                 "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
                 "every blob kept PACKED, 11.6.5)")
-STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (17,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "16 -> 17 KB on 2026-12-13 (the owner accepts the growth, the "
+            "launch claim well under its 454 KB ceiling): THE TUTORIAL "
+            "REWRITE (the owner's edits of 2026-12-13) - TUTOR's packed span "
+            "1,312 -> 1,408 bytes - 16,368 -> 16,464 bytes; "
             "18 -> 16 KB at the size pass (19.11.5.2: SHIPS packed, its SCANs "
             "in an entry table, 18,176 -> 16,192 bytes); "
             "19 -> 18 KB at the size pass (19.11.5.1: THE TEXT the records' "
@@ -541,7 +545,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59663, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (60107, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -663,7 +667,12 @@ STN_BYTES = (59663, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "`->` and cell 3 under a head, st_texpn's stop at RRTK_HEAD - "
              "59,580; with 23.19.13's +7 (the frame they open in arms nothing, "
              "merged) 59,587: slot M4 59,600, 13 idle. THE SELECTIONS KEPT (19.18.3.1, merged): "
-             "+76 - 59,663")
+             "+76 - 59,663. "
+             "THE MOUNT'S SIZE AND THE MARKET'S WARNING (REGULUS-SPEC 19.18.5.2, the "
+             "owner's, 2026-12-13, no ABI change): +135 image - st_slrow's size letter "
+             "before a mount's label, st_mwarn (st_flegal over every slot of the "
+             "item's kind) and its words WILL NOT FIT THIS SHIP - 59,798. THE DRIVE'S GRADES (12.7.5.2, merged): "
+             "+309 - rd_derive's step 4a, the nibbles, the pane - 60,107")
 
 
 def shl_map(src, rrgen):

@@ -1260,6 +1260,7 @@ def flt_ship(img, S, stn, lnk=None):
                     rec[R.SH_UTIL + j] = r.choice([0, 0, R.U_EMPTY, r.randrange(1, R.U_N), r.randrange(256)])
                 for j in range(4, 8):            # the hold's cargo and instances
                     rec[R.SH_UPG + j] = r.choice([0, r.randrange(256), R.up(r.randrange(1, 3), r.randrange(1, 4))])
+                rec[R.SH_DRVUP] = r.choice([0, r.randrange(256), r.randrange(1, 4) | r.randrange(4) << 4])
                 hold = bytes(b for _ in range(R.CELLS) for b in r.choice(
                     [(0, 0), (0, 0), (r.randrange(1, R.ITEM_N), r.randrange(1, 11)),
                      (R.I_ARMOURY + r.randrange(R.ARMOURY_N), 1), (r.randrange(256), r.randrange(256))]))
@@ -1637,7 +1638,8 @@ def main():
     rb, _ = flt_ship(bytes(red), SF, stimg)
     check(bool(rb), "RED ARM: fl_shipin made a `ret` differs from ship_apply",
           "CONTINUE's ship did not notice - the row cannot fail")
-    for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load")):
+    for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load"),
+                     ("rd_dnib", "the DRIVE's grades, 12.7.5.2")):
         red = bytearray(stimg)                              # THE DERIVED SHIP's
         red[ST[lab]] = 0xC3                                 # rules (RR_ABI 72),
         rb, _ = flt_ship(flimg, SF, bytes(red))             # STN's since 147
