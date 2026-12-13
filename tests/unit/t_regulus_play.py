@@ -20,7 +20,11 @@ use:
   * RED ARMS: the stranded rule made always-stocked (`rrship.sys_stocks` ->
     True) fails the selfcheck's fuel proof; a talk whose greying is lost
     (`rrtalk.greyed` -> None) lets a broke player 'pay', and the selfcheck
-    sees it.
+    sees it; a trade deal never recorded, a mission log that never has
+    room and MEMORIAL FUND's factor lost each fail it (the new systems'
+    rules are the models', not the playbot's);
+  * a CAMPAIGN of two runs carries META: run 2 starts with run 1's CROWNS
+    less what the store sold it.
 """
 import os
 import sys
@@ -34,11 +38,13 @@ import json                                                 # noqa: E402
 import rrplay as P                                          # noqa: E402
 import rrship as SH                                         # noqa: E402
 import rrtalk as TK                                         # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrmsn as M                                           # noqa: E402
 
 check(P.selfcheck(quiet=True), "rrplay.selfcheck() passes",
       "the playbot's proofs: fights, the table, talks, runs, the fuel rule, knobs")
 
-ENDS = ("regulus", "killed", "stranded", "substuck", "gave_up", "broke")
+ENDS = ("regulus", "killed", "stranded", "substuck", "gave_up", "broke", "adrift", "stalled")
 seeds = [3, 6]                  # (RR_SIMVER 61: galaxy 5's careful WREN dies in its first
 #   fight now - the AI tier table at tier 0, REGULUS-SPEC 26.3 - which is a run,
 #   not a fault; 6 leaves home in all four)
@@ -75,6 +81,25 @@ try:
           "talk_ways takes only the choices the guest would let a player take")
 finally:
     TK.greyed = real_g
+
+# RED ARMS 3-5: the new systems' rules are the models', not the playbot's
+for what, mod, name, fake in (
+        ("a trade deal never recorded (rrship.here_deal a no-op)", SH, "here_deal", lambda run, *a, **k: run),
+        ("the mission log never has room (rrmsn.free_slot)", M, "free_slot", lambda m: None),
+        ("MEMORIAL FUND's factor lost (rrgal.award_pcts)", G, "award_pcts", lambda b: (G.META_EFX, 100))):
+    real = getattr(mod, name)
+    setattr(mod, name, fake)
+    try:
+        check(not P.selfcheck(quiet=True), "RED: %s fails the selfcheck" % what)
+    finally:
+        setattr(mod, name, real)
+
+# a CAMPAIGN carries META: run 2's CROWNS before it are run 1's award
+camp, _ = P.batch([6], [SH.WREN], ["competent"], jobs=1, runs=2, **kw)
+eq(len(camp), 2, "a campaign of 2 runs gives 2 results")
+eq(camp[1]["crowns_before"], camp[0]["crowns"] - sum(SH.CATALOGUE[SH._CAT_AT[x]]["price"]
+                                                    for x in camp[1]["meta_bought"]),
+   "run 2 starts with run 1's CROWNS less what the store sold it")
 
 check(P.selfcheck(quiet=True), "the selfcheck passes again with the rules restored")
 done("t_regulus_play")

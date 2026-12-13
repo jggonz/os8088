@@ -1,208 +1,294 @@
 # The Regulus Run playbot (`tools/rrplay.py`)
 
 A TESTING TOOL, never shipped: it plays whole runs of Regulus Run on the
-host - NEW RUN at home, the systems and lanes, REGULUS, death or stranding -
-with a pluggable POLICY in the pilot's seat, and reports what the runs needed
-and where they ended. The owner's brief: *"a 'play it fully' sim ... it will
-try to 'win' - and expose what actually needs done ... not the end all be all
-for balance, just a starting line."* Until missions, encounters, sites and
-trading land it is less than that: a first reading of the fuel, credits and
-fight economy as they stand.
+host - NEW RUN at home, the systems and lanes, the boards and the markets,
+REGULUS and its END MISSION, death or stranding - with a pluggable POLICY in
+the pilot's seat, and reports what the runs needed and where they ended.
+Since 2026-12-13 it plays CAMPAIGNS: several runs in sequence on one pilot,
+the CROWNS each run earns spent in the store before the next, so the
+progression the balance pass tunes is what it measures.
+
+The owner's brief: *"It needs to know and be able to exercise every system
+in the game. It does not need to be 'perfect' - aka, completionist - we are
+going to tune for a 'fun' playthrough not a 'min-maxed' playthrough. ... it
+is fully intended that your first one or two Wren playthroughs don't finish
+- that there are enough mistakes in fuel to kill the run, or you can legit
+die to a combat."* So the shipped policies are PLAUSIBLE PLAYERS: they read
+only what a screen shows, take some missions and trade on what they have
+seen, and make mistakes at a rate.
 
 It plays over the game's own host reference models (docs/REGULUS-SPEC.md;
-each held equal to the guest by its `t_regulus_*` row), never a copy of them.
-`tests/unit/t_regulus_play.py` is its row (soak).
+each held equal to the guest by its `t_regulus_*` row), never a copy of
+them. `tests/unit/t_regulus_play.py` is its row (soak).
 
 ## Running it
 
 ```
-python3 tools/rrplay.py run --seed 0x2A17 --cls WREN --policy careful   # one run, its trace
+python3 tools/rrplay.py run --seed 0x2A17 --cls WREN --policy competent    # one run, its trace
+python3 tools/rrplay.py campaign -n 20 --cls WREN --policy 'novice competent' --runs 3 -j 4
+                                        # 20 pilots x 3 runs each, META carried: the balance view
 python3 tools/rrplay.py batch -n 100 --cls ALL --policy 'beeline careful' -j 4 \
-        --json runs.json --csv runs.csv                                 # the report
+        --json runs.json --csv runs.csv                                 # one run a galaxy
 python3 tools/rrplay.py batch -n 100 --cls WREN --sweep fuel_odds=0.6,0.8,1.0,1.2 -j 4
-python3 tools/rrplay.py batch ... --knob price_j=8 --knob demand=1.5     # a question as a command line
-python3 tools/rrplay.py batch ... --pilot average                        # human fight hands
-python3 tools/rrplay.py batch ... --policy 'careful:mistakes=0.1,risk=0.8'
+python3 tools/rrplay.py campaign ... --knob price_j=60 --knob jhome=3   # a question as a command line
+python3 tools/rrplay.py batch ... --pilot average                        # other fight hands
+python3 tools/rrplay.py batch ... --policy 'competent:mistakes=0.1,reach=1,max_msn=1'
 python3 tools/rrplay.py batch ... --omniscient                           # the upper bound
 python3 tools/rrplay.py batch ... --exact-fights                         # every fight on the tick
+python3 tools/rrplay.py batch ... --no-missions                          # the pool off (the old game)
 python3 tools/rrplay.py reach -n 200 --cls ALL                           # the perfect-play fuel bound
 python3 tools/rrplay.py knobs                                            # what a sweep can turn
 python3 tools/rrplay.py --selfcheck
 ```
 
-Galaxies are `--first .. --first+n-1`. Every run is deterministic from
-(galaxy, class, policy spec, pilot, knobs); `-j N` gives the same results as
-`-j 1` (the row holds it). `--csv F` writes one row a run and `F-cols.csv`
-one row an ARRIVAL (column, tier, credits, both tanks, hull, ammo, flares) -
-the resource-over-depth curves for charts; `--json` every run's whole summary.
+Galaxies are `--first .. --first+n-1`; in a campaign that is run 1's galaxy,
+and each later run a new one (`campaign_seed`: NEW RUN rolls a galaxy).
+Every run is deterministic from (galaxy, class, policy spec, pilot, knobs,
+the META it starts with); `-j N` gives the same results as `-j 1` (the row
+holds it). `--csv F` writes one row a run and `F-cols.csv` one row an
+ARRIVAL (column, tier, credits, both tanks, hull, ammo, flares) - the
+resource-over-depth curves for charts; `--json` every run's whole summary
+(the mission story `mlog`, the trades, the perks flown, what the store sold
+before it).
+
+The first run on a tree builds REGULUS.ENC's pack (`rrenc.ship_pack`, ~3 s)
+into `build/rrplay/enc-<fingerprint>.bin`; the encounter texts and the
+builders are fingerprinted, so a content change rebuilds it.
 
 ## What is exact and what is modelled
 
-| part | how | source |
-|---|---|---|
-| the galaxy, every system, its stations, zones and encounter tables | exact | `rrgal.galaxy`, `generate`, `node_context`, `system_bytes` |
-| NEW RUN: credits, cargo, the ship record, perks, the CROWNS tank | exact | `rrship.new_run`, `run_view` |
-| a station's services, prices, market stock and jump-fuel stock | exact | `rrship.sys_station`, `with_sold`, `station_jamt` |
-| REFUEL (stock left, sold-out kept per run), REPAIR, REARM, SELL, BUY, INSTALL | exact rules | `refuel_lim`'s limits, `fsold_add`, `repair`, `_buy`/`rearm_list`, `sell`, `market_entry`/`market_take`, `thing_install`, `fit_why`, `slot_fit`, `fit_fee` |
-| a swap of a mount's weapon | the old weapon is DROPPED (the guest puts it in the hold) | approximate |
-| STRANDED at an arrival | exact | `record_sold`, `sys_stocks` (18.20.1) |
-| a subspace jump: its fuel, the station guard, its time | exact | `stop_point`, `sub_cost`, 17.8.1's share spent on a drop-out |
-| the interdiction: decision points, zone dangers, the row, the place | exact ODDS | `rrnav.Jump`/`jump_step`, `zone_of`; the generator's SEED is the bot's own stream, not the guest's (which runs through FLT's ticks too) - the odds are the game's, the sequence is not |
-| who intercepts: faction, ladder hull, pilot, parley | exact given the seed | `row_faction`, `pick_enemy`, `pilot_for`, `parley`, `DEMAND` |
-| a parley, a station's first hail | exact | every way through the talk walked by `rrtalk`'s own `greyed`/`act` (`talk_ways`, equal to `rrtalk.play`); WHICH of a station's three hails is APPROXIMATE (the station seed mod 3; the guest hashes) |
-| a fight (`--exact-fights`) | exact tick, scripted hands | `rrsim.tick` from the derived ship (`derive_fields` of `ship_clean`, cargo's load factor), the record's hull, racks and flares, full shields; the enemy's spawn record as NAV writes it; `rrsim.Bot` + `bot_utils` + `bot_burn` as the pilot, `Pilot`'s knobs on top |
-| a fight (default) | a SAMPLE of a fitted table | `FightModel`: 16 exact fights a key (class, cleaned fit, cargo/32, enemy ship byte, profile, tier, pilot, engaged) at FULL hull, racks and flares; one drawn and played against the run: a loss, or hull taken >= the run's hull, is a death |
-| a fight past `FIGHT_CAP` (8,000 ticks, 3.7 min) | STALEMATE: the player drives off with what it took | modelled (escape is the guest's ESCAPE_SPOOL) |
-| the racks after a fight | refilled from the reserves | `rrsim.reload`'s rule |
-| breaches | exact | `rrship.breach_apply` (the run's gseed and lanes) |
-| a kill's pod | the rule exact, its `tseed` the bot's stream | `kill_cargo` (weapon drops by tier) |
-| salvage at a wreck or belt | exact | `work_key`, `work_units`, `hold_put`, the place WORKED in `run_stns` |
-| a debris field's loads, a wreck's pod, ejecting | not modelled | |
-| the time: jumps, lanes, fights | exact ticks | `JT_SPOOL + t + JT_DROP`, `CHARGE_T`, `lane_ticks`, the fight's ticks |
-| the time a person spends in menus and talks | ESTIMATE | `DOCK_S` 25 s, `WORK_S` 15 s, `TALK_S` 10 s |
-| CROWNS | exact formula | `rrgal.META_*` (`meta_award`) |
-| what the player knows | the map's | `Know`: every node and lane; a node SCANNED (within `scan_reach`, or visited) its tier and the forecast's `FUEL SOLD` (`scan_values`); a VISITED node its facts (`node_facts`, `facts_get`); else the column for a tier and 58% for fuel. `--omniscient`: the true tier and stock everywhere |
+The state of record is a real RUN block (`Run.blk`, rrship/rrgal's own
+layout): the stations' records, the boards' taken rows, the trade records,
+the market stamps, the sites' table and WHERE YOU HAVE BEEN live there, and
+`sync()` writes the ship, hold, credits and counters in before any model
+that reads a block is called.
 
-**Speed** (measured 2026-12-08 on the 4-core container, load 6-8 from other
-work): a fight on the tick costs 0.05-0.5 s (15-40k ticks/s); an exact-fight
-run is about 2 s, so **640 runs took 333 s on 4 workers (about 115 a
-minute)**. With the fight table warm a run is well under a second, but a
-cold table pays 16 fights per new KEY and a batch over every class meets
-well over a thousand keys (the fit changes as a run buys and loads cargo,
-and every enemy hull, profile and tier is its own key) - so **for a one-off
-batch on a new tree `--exact-fights` is the faster AND the exact choice**;
-the table pays off on reuse (a `--sweep` over knobs that do not touch the
-fight, the same batch run again). The table is cached
-in `build/rrplay/fights.json`, keyed by a fingerprint of `rrsim.py`,
-`rrship.py` and `rrnav.py` - change the game and it refits itself; workers
-share new rows through `fights.json.jsonl` while a batch runs.
+| system | part | how | source |
+|---|---|---|---|
+| galaxy | the galaxy, every system, its stations, zones and encounter tables | EXACT | `rrgal.galaxy`, `generate`, `node_context`, `system_bytes`, `parse_record` |
+| start | NEW RUN: credits, cargo, the ship record, the END MISSION given, the perks' start (utilities, credits, jump fuel, standing), the run's tank level | EXACT | `rrship.new_run`, `run_start_terms`, `end_given` |
+| meta | the CROWNS award at a run's end (systems, lanes, kills, REGULUS, the EFFECTS bonus and KEEPSAKE, MEMORIAL FUND) | EXACT | `rrgal.meta_award`, `award_pcts`, `efx_bonus` on the run's block |
+| meta | the store between runs (PERKS and UPGRADES, prerequisites, prices) | EXACT rules, the POLICY's choices | `rrship.cat_buy`, `cat_owned`, `meta_pslots`; `Policy.meta_shop`, `meta_picks` |
+| meta | META after a run (pts, runs, deaths/wins, tutorial seen) | MODELLED (rrship.run_end's counting, written here; the slot file is not built) | `meta_after` |
+| stations | services, prices, the standing-moved price level, fuel stock left | EXACT | `rrship.sys_station` (with the run's STANDING), `with_sold`, `station_jamt` |
+| stations | REFUEL, REPAIR, REARM, SELL, BUY, INSTALL, OUTFIT's FIT and UPGRADE rows (weapon grades, DRIVE TURN/SPEED, shield; the minimum step), WILL NOT FIT | EXACT rules | `refuel_lim`, `fsold_add`, `repair`, `_buy`/`rearm_list`, `sell`, `market_entry`/`market_take`, `thing_install`, `outfit_rows`/`outfit_entry`/`outfit_take` |
+| stations | the first hail | EXACT ways (`talk_ways`); WHICH of three hails APPROXIMATE (the seed mod 3) | `rrtalk.greyed`/`act` |
+| stations | BARRED (standing at REP_BAR) refuses docking | EXACT | `rrmsn.dock_ok` |
+| trade | a station's goods by ROLE (MADE HERE, MADE NEARBY, TRADED, WANTED, NEEDED), stock left, need, asks and bids, HAGGLER | EXACT | `rrship.here_market` via `with_trade` on the run's block, the stamps NAV writes at an arrival (`market_key`, `market_kinds`, `market_near`, `market_plan`, `back_pend`) |
+| trade | a deal (the stock taken, the need spent, unit-by-unit bids) | EXACT | `here_sale` (in `sell`), `here_deal` |
+| trade | a settled planet's SURFACE MARKET | EXACT | `here_surface`, `surface_sale`, `surface_deal` |
+| trade | CONTRABAND: the docking scan (SMUGGLER halves it), the seizure and fine, standing; the BACK ROOM's deal / flush / sting, lying low | EXACT rules (`backroom_sale` called directly, not through the back room's talk) | `dock_scanned`, `scan_apply`, `back_room`, `ifback`, `br_capleft`, `backroom_sale`, `lie_low` |
+| trade | what the player KNOWS of prices | MODELLED | the bids of markets it has docked at, within two lanes (`Run.seen_bids`); INTEL's MAKES/NEEDS/WANTS page is not read yet |
+| missions | the run's POOL (the run-start roll over the shipped pack) | EXACT | `rrenc.ram_load`, `ship_pack`, `RUN_BUDGET`, the pilots known |
+| missions | a station's BOARD (rolled once a run, a taken row gone), an offer's destination, pay (CONTRACTOR), lanes | EXACT | `rrmsn.Run.board`, `offer`, `pay`, `board_take` |
+| missions | TAKING an offer: its own offer talk walked | EXACT ways (`canmsn`, `mission`, `givecargo` ... rrtalk's ops on rrmsn's model) | `talk_ways` over `enc_nodes` (the set's chunk as `rrenc.chunk_talks`/`chunk_ids` pack it) |
+| missions | a STEP firing at its place (ARRIVE, SHORT, DOCK) and its talk | EXACT talk; WHERE: a step on HERE resolved by `rrmsn.here_poi`, a FIXED step its model; a SHORT fires on ARRIVAL at its place, not short of it (MODELLED); a MISSION SITE flown to at its ANCHOR (`rrsite.anchor_of`; the bot's record carries no site POI - MODELLED) | `rrmsn.Run.talk_end`, `ship_gone`, `advance` |
+| missions | a step's ship (HUNT, a taunt's `fight`, the END MISSION's KILL steps re-placed until won) | fight EXACT on the tick; the ship's faction (RIVAL, GIVER) by `rival_of`, its hull the step's row or the ladder's pick (APPROXIMATE seed) | `rrmsn.rival_of`, `rrnav.pick_enemy` |
+| missions | lanes: IN-SYSTEM fails on a departure, a counted mission LAPSES, ABANDON (CONTRACTOR's standing) | EXACT | `rrmsn.Run.depart`, `arrive`, `abandon` |
+| missions | STANDING by faction (talk `rep` ops, scans) and its price level | EXACT | `rrmsn.rep`, `price_level` |
+| endgame | REGULUS: the END MISSION's steps (the approach's fights, the star) - the WIN is slot 6 DONE (25.8) | EXACT rule, the flight to each place as above | `rrmsn` slot 6 |
+| encounters | THE ARRIVAL EVENT at every POI flown to (once a place: WHERE YOU HAVE BEEN) | EXACT roll and pick; the talk EXACT; a SHORT record fires at the place (MODELLED) | `rrenc.poi_entry`, `fire_values`, `fire_spawn` (a bad standing turns a HOLD hostile) |
+| sites | ENTRY (loud sites known, known ones appended), FOUND at an anchor, ARRIVE (visited; a FIGHT's ship), a talk site's talk (FUEL CACHE, STASH, DEPOT, CONTACT, DISTRESS, CIVILIAN) and TF_TAKEN spending it, a take site's content | EXACT | `rrgal.site_enter`, `rrsite.found`, `arrive`, `take_spent`, `rrship.work_take` |
+| fuel | a subspace jump's cost, its spend along the ease | EXACT | `stop_point`, `sub_cost` |
+| fuel | a jump past the sub tank STARTS and DROPS OUT (17.8.2): the roll (drift, gas, distress), the beacon (tanker at tanker_x the price, or the pirate and its fuel) | EXACT odds; the tanker's sale MODELLED (sub fuel as far as the bank goes); the dry point found on the jump's own ease | `rrnav.fuel_roll`, `tanker_odds`, `rrship.FUEL` |
+| fuel | a lane's jump fuel (by depth), the gate's refusal | EXACT | `rrgal.cost_ab`, `cmin` |
+| fuel | STRANDED: the tank under the least lane out, every POI been at, no station with units the bank pays for | EXACT | `rrship.strand_facts`, `rrnav.stranded` |
+| fuel | skimming a gas giant | EXACT | `rrship.skim_take` on the run's block |
+| fuel | FUEL ATLAS's truer scan odds; RESERVE CAN (II); JUMP TANK I-III | EXACT | `rrgal.scan_values(atlas=)`, `run_start_terms`, `jtank_of` |
+| fuel | fuel events from encounters and sites (a beacon's or a comet's talk giving fuel, a FUEL CACHE) | EXACT (their talks) | as encounters / sites |
+| interdiction | decision points, zone dangers, the row, the place | EXACT ODDS; the generator's SEED is the bot's own stream, not the guest's | `rrnav.Jump`/`jump_step`, `zone_of` |
+| interdiction | who intercepts: faction, ladder hull, pilot, parley; a CIVIL ship flown past | EXACT given the seed | `row_faction`, `pick_enemy`, `pilot_for`, `parley`, `DEMAND` |
+| combat | a fight (`--exact-fights`) | EXACT tick, scripted hands: EVASION, TIER_SKILL, the tier's minimum step, JINK's PSP_JINK - all inside `rrsim.tick` | `rrsim.tick`, the derived ship, the enemy's spawn record |
+| combat | a fight (default) | a SAMPLE of a fitted table (16 exact fights a key) | `FightModel` |
+| combat | FLEEING an interception | the tick EXACT; the hands MODELLED: the same stick turned away, throttle open, no fire, running for rrsim's break range (cargo slows the ship: a loaded hold is often caught) | `Pilot.hands(flee=True)`, `RES_P_ESCAPED` |
+| combat | the hands | `bot` (rrsim's Bot, superhuman), `ace`/`good`/`average`/`novice` (Bot + errors), `human` (rrsim's HUMAN REFERENCE PILOT, 26.12, fitted to the owner's recordings), `rookie` (HUMAN + stick and fire lapses) | `PILOTS` |
+| combat | racks refilled from reserves, breaches, a kill's pod | EXACT rules (the pod's seed the bot's) | `rrsim.reload`'s rule, `breach_apply`, `kill_cargo` |
+| salvage | a wreck or belt, a site's wreck or rock | EXACT | `work_key`, `work_units`, `hold_put`; sites as above |
+| time | jumps, lanes, fights | EXACT ticks | `JT_SPOOL + t + JT_DROP`, `CHARGE_T`, `lane_ticks` |
+| time | menus and talks | ESTIMATE | `DOCK_S` 25 s, `WORK_S` 15 s, `TALK_S` 10 s |
+| knowledge | what the player knows | the map's: every node and lane and its digit; a SCANNED node's tier and FUEL SOLD odds (FUEL ATLAS's when owned); a VISITED node's facts; markets seen; `--omniscient` the true tier and stock everywhere | `Know` |
+
+**Not covered** (and why): debris-field loads, a wreck's pod and ejecting
+(nothing in the policies needs them yet); INTEL bought at a hail (`learn`
+works inside talks - the bot takes what a talk gives - but no policy buys a
+chart on purpose, and the trade knowledge ignores INTEL's page); meeting a
+pilot (`run_pmeet` is not carried into META's `bg_unlocked`, so a campaign
+never unlocks a background); ship unlocks in the store (a campaign keeps
+its class); the tanker's cargo sale; the station-hail INTEL and repair
+offers are walked only as far as `on_talk` picks.
+
+**Speed**: a run with the fight table warm is a few seconds on the host;
+a cold table pays 16 fights a new KEY (the fit, the cargo bucket, the
+enemy's hull, profile and tier, the pilot) and the HUMAN pilot is about
+twice the bot's cost a tick. A policy's look at a fight (`odds`: should it
+flee, should it pay) is a lighter table of `FightModel.JUDGE` (6) samples.
+The table is cached in `build/rrplay/fights.json`, keyed by a fingerprint
+of `rrsim.py`, `rrship.py` and `rrnav.py`; workers share new rows through
+`fights.json.jsonl` while a batch runs.
 
 ## The policies
 
 A policy is a class with one method per DECISION POINT. Shipped:
 
-- **`beeline`** - the greedy baseline: the fewest lanes to REGULUS always;
-  docks where jump fuel is sold when its tank is short of full, else only
-  when the sub tank cannot reach the gate; sells, fills both tanks, repairs
-  only under half; fights everything, takes every pod.
-- **`careful`** - routes on what the map legitimately shows: a lane's score
-  is its hops to REGULUS plus its danger tier (weighed by `1 - risk`) plus
-  the risk of arriving short of jump fuel (`FUEL SOLD` odds of the node and
-  its best neighbour, facts where visited); docks to fill the tanks, repair
-  whole and rearm (holding a fuel reserve back), salvages a wreck or belt
-  when the leg is cheap and calm, sells goods, buys a utility for a free slot
-  and a better gun when the bank allows past the reserve, pays a parley off
-  when the fight table's loss chance is over its appetite.
+- **`novice`** - a FIRST WREN RUN (`Human` with the NOVICE preset): careless
+  (`mistakes` 0.15: a random lane, a refuel or repair forgotten, an offer
+  taken without reading it, goods sold in a hurry), no fuel margin and a
+  one-lane look ahead, takes up to three missions within three lanes, buys
+  MADE HERE goods on the word alone, does not know to skim or to look round
+  a dry system, panics into a flight now and then; hands `rookie`. Its
+  store: STARTER PURSE, NEST EGG, RESERVE CAN, JUMP TANK I ...
+- **`competent`** - a PRACTISED PLAYER (`Human`, COMPETENT preset): a lane
+  only when it can leave the system it lands in again or the map says fuel
+  is sold there, a two-lane look ahead over the scan's odds, two tanks of
+  jump fuel held back before gear; missions on its way (at most two, within
+  two lanes, HUNTs with the appetite), abandons one it cannot finish; trades
+  a good only when a market it has seen pays the margin; lands on a
+  settlement that wants its cargo; skims; looks round a dry system's bodies
+  (a hidden FUEL CACHE is found at its anchor); flees a fight the table
+  reads as lost when the flight reads better; uses a back room for
+  contraband it carries; buys guns, utilities and upgrades past its
+  reserve; hands `human`. Its store: JUMP TANK I, RESERVE CAN, JUMP TANK II,
+  PERK SLOT 2, FUEL ATLAS ...
+- **`human`** - the class both presets are; every field a parameter
+  (`mistakes`, `risk`, `max_msn`, `reach`, `hunt`, `trade`, `trade_frac`,
+  `margin`, `smuggle`, `fuel_margin`, `flee`, `skim`, `land`, `docks`,
+  `tanks`, `hands`, `meta`, `perks`).
+- **`careful`** and **`beeline`** - the first playbot's two (2026-12-08),
+  kept for comparison: they fly the END MISSION and look round a dry system
+  (every policy does: `Policy.endgame`, `scavenge`) but take no missions and
+  do not trade; hands `bot`.
 
-Parameters (`--policy 'careful:mistakes=0.1,risk=0.8,w_fuel=40'`):
-`mistakes` the chance a decision is careless (a random lane, a refuel or
-repair forgotten), `risk` 0 timid .. 1 reckless, and the careful policy's
-weights `w_tier`, `w_fuel`, `salvage`, `outfit`. The fight's HANDS are
-separate (`--pilot`): `bot` (rrsim's Bot, react 4 ticks - superhuman),
-`ace`, `good`, `average`, `novice` - `Pilot(react, aim, lapse)`: ticks between
-decisions, the chance a decision's stick is wrong, the chance it fires
-nothing.
+`--policy 'competent:mistakes=0.1,max_msn=1'` overrides a preset's field;
+`--pilot` overrides the hands.
 
-## Adding a decision point (missions, encounters, sites, intel, trading)
+## Adding a decision point
 
 1. **The model call stays in the model.** The run applies outcomes through
-   the reference tools (`rrship`, `rrtalk`, `rrsite` when it lands) - never
-   a copy of their rule here. If a model lacks an accessor, add a PURE helper
-   to it that changes none of its outputs (`make` must still give identical
-   images, its `t_regulus_*` row still pass).
+   the reference tools - never a copy of their rule here. If a model lacks
+   an accessor, add a PURE helper to it that changes none of its outputs.
 2. **The run offers the choice; the policy makes it.** Add a method to
-   `Policy` with a DEFAULT that does what the run did before (so `beeline`
-   and every older policy keep working), call it from `Run` at the moment
-   the guest would ask the player, and pass it what the player could see
-   (through `Know`, never the generator's hidden state unless `omni`).
-3. **A talk is free.** `talk_ways(start, topic, ctx)` lists every way
-   through any talk with the context each leaves - a mission's offer or an
-   encounter's hail is one more call with its start node; the policy's
-   `on_talk` picks one.
+   `Policy` with a DEFAULT that does what the run did before (so every
+   older policy keeps working), call it from `Run` at the moment the guest
+   would ask the player, and pass it what the player could see.
+3. **A talk is free.** `talk_ways(start, topic, ctx, nodes=...)` lists every
+   way through any talk - a topic's, or a set's chunk (`enc_nodes`) - with
+   the context each leaves; `Run.talk_ctx` builds the context (the mission
+   model rides in it, copied per way by `PMsn`), `Run.run_talk` asks
+   `on_talk` and applies the way.
 4. **Count it.** Add the mechanic's name to `MECHANICS` and bump
-   `run.used[...]` where it happens; the report's NEVER USED line then says
-   when a player had no reason to touch it.
-5. **Prove it.** Add a check to `selfcheck()` that ties the new decision's
-   effect to the model (and a red arm in `t_regulus_play.py` if the rule
-   could silently be re-implemented here).
+   `run.used[...]`; the report's NEVER USED line says when a player had no
+   reason to touch it.
+5. **Prove it.** Add a check to `selfcheck()` that ties the decision's
+   effect to the model, and a red arm in `t_regulus_play.py`.
 
 The `in_system` loop asks `next_action` for one of `('dock', poi)`,
-`('work', poi)`, `('gate', node)`, `('quit', why)`; a SITE visit is a new
-action kind there, a MISSION a new `Dock` menu entry and a field in the run.
+`('work', poi)`, `('visit', poi)`, `('skim', poi)`, `('land', poi)`,
+`('gate', node)`, `('abandon', slot, why)`, `('quit', why)`.
 
 ## Reading the report
 
-- **WIN RATE AND HOW RUNS END** by policy and class, with the mean lanes,
-  the minutes a WIN took (ticks plus the menu estimates) and the CROWNS a
-  run paid.
-- **TOP REASONS** - stranded (no jump fuel, none for sale), killed by whom,
-  broke (no credits for sub fuel), substuck, gave up.
+- **WIN RATE AND HOW RUNS END** by policy and class, the mean lanes, the
+  minutes a WIN took and the CROWNS a run paid.
+- **TOP REASONS** - stranded, killed by whom, adrift, broke, gave up.
 - **WHERE RUNS END** by galaxy column (0 home .. 7 REGULUS).
-- **RESOURCES ON ARRIVAL BY COLUMN** - the curves: credits, jump and sub
-  fuel, hull %, rounds (racks + reserves), flares. `-cols.csv` has every
-  point.
-- **MONEY** - spent by kind (fuel, repair, rearm, market, fit, parley),
-  earned (sales, talks), the bank's low point; what was bought and what the
-  policy WANTED but could not afford.
-- **FIGHTS** - interceptions and fights a run, per faction and hull: won,
-  lost, paid off, fled/stalemate, hull lost; the loss rate by tier.
-- **MECHANICS USED** - how many runs touched each mechanic; NEVER USED is
-  the candidate dead content for THIS policy (a tool finding, not a verdict:
-  a better policy may need it).
+- **RESOURCES ON ARRIVAL BY COLUMN** - the curves.
+- **MONEY** - spent by kind, earned by kind, the bank's low point; what was
+  bought (gear and upgrades) and what the policy WANTED but could not afford.
+- **FIGHTS** - per faction and hull: won, lost, paid off, fled/stalemate,
+  hull lost; the loss rate by tier; flights and how they went; why fights
+  happened (interception, event, mission, beacon); how long a fight lasts.
+- **INCOME** - missions, trade profit, salvage, other sales, talks: the
+  shares the balance pass compares.
+- **MISSIONS** - taken, done, failed, lapsed, abandoned, steps a run; the
+  missions most taken.
+- **FUEL** - runs that met a short sub tank, a drop-out, the gas cloud, the
+  tanker, the beacon's pirate, ADRIFT, a skim, a refused lane; the fuel
+  death rates.
+- **MECHANICS USED** - NEVER USED is the candidate dead content for THIS
+  policy.
+- **CAMPAIGN: RUN BY RUN** (`campaign` only) - for run 1, 2, 3 ...: how
+  runs end, how far they get, the CROWNS earned and banked before, the
+  missions done, the trade profit; then what the store sold before each run
+  and the perks flown.
 
 ## Known gaps
 
 - The interdiction SEQUENCE is the bot's own stream; the ODDS are the game's.
-- A fight is the scripted bot's, which turns and aims like nobody: `--pilot`
-  degrades it but is not calibrated against a person yet (the owner's own
-  play is the calibration).
+- A fight's hands are scripted (the HUMAN reference pilot is the best of
+  them); a FLIGHT's hands are a sketch.
 - The table samples at FULL hull, racks and flares; a fight from a damaged
-  or empty-racked ship is only judged by the hull it would take.
-- Fleeing an interception (the escape spool) is not a decision yet - a
-  fight is fought or paid off.
-- No debris-field salvage, wreck pods, ejects, CROWNS-store campaigns
-  (`--jlevel` sets the tank level by hand), missions, sites, intel, trading.
-- Which of a station's three hails is opened is approximate.
+  ship is judged by the hull it would take.
+- A SHORT (a stand-off fire) fires at its place on arrival; a mission site
+  is flown to at its anchor.
+- See "Not covered" above.
 
-## The first baseline (2026-12-08)
+## First results (2026-12-13)
 
-**A STARTING LINE, not a verdict**: no missions, encounters, sites or
-trading depth exist yet, and the pilot is a script. The numbers move with
-every balance change, which is the point - run the batch again on the tree
-you have.
+**A STARTING LINE, not a verdict** - the numbers move with every balance
+change, which is the point: run the campaign again on the tree you have.
+The tree: `RR_SIMVER` 72 (JINK), the tanks of 2026-12-13 (WREN 3), jump fuel
+90 CR, the perks and upgrades as shipped. Fight table, 16 samples.
 
-`batch -n 40 --cls ALL --policy 'beeline careful' -j 4 --exact-fights`
-(seeds 1-40, 640 runs, 333 s), pilot `bot`:
+`campaign -n 20 --cls WREN --policy novice --runs 3 -j 4` (hands `rookie`):
 
-| ship | beeline win | careful win | careful: killed / stranded / broke |
-|---|---|---|---|
-| LANTERN | 87.5% | 87.5% | 12.5 / 0 / 0 |
-| PILGRIM | 85.0% | 80.0% | 20.0 / 0 / 0 |
-| MAGPIE | 50.0% | 82.5% | 17.5 / 0 / 0 |
-| CORSAIR | 70.0% | 77.5% | 15.0 / 7.5 / 0 |
-| KITE | 57.5% | 62.5% | 2.5 / 22.5 / 12.5 |
-| WREN | 22.5% | 42.5% | 32.5 / 20.0 / 5.0 |
-| ATLAS | 25.0% | 22.5% | 77.5 / 0 / 0 |
-| MASTIFF | 17.5% | 10.0% | 70.0 / 5.0 / 15.0 |
+| run | win | killed | stranded | adrift | column reached (mean / best) | lanes | CROWNS earned | CROWNS before | store |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0% | 55% | 30% | 15% | 1.8 / 4 | 5.7 | 94 (45-211) | 0 | - |
+| 2 | 0% | 55% | 40% | 5% | 1.8 / 4 | 4.5 | 80 | 84 | STARTER PURSE x1 |
+| 3 | 0% | 55% | 40% | 5% | 1.85 / 5 | 5.2 | 89 | 114 | STARTER PURSE x5 (of 20) |
 
-Top losses over all 640: killed by THE FEDS picket 11.9%, THE KLANG talon
-8.1%, stranded (no jump fuel, none for sale) 7.0%, THE ORG bigbox 3.1%,
-broke 3.0%. About 7.9 interceptions a run. Deaths pile up in columns 4-6.
-Mean rearm spend 186 CR and repair 76 against 839 earned from sales; almost
-nothing gets bought (17 of 640 runs) - every upgrade the careful policy
-wanted was out of reach past its fuel reserve.
+`campaign -n 20 --cls WREN --policy competent --runs 3 -j 4` (hands `human`):
 
-**The WREN fuel picture** (seeds 1-100, careful):
+| run | win | killed | stranded | adrift | column reached (mean / best) | lanes | CROWNS earned | CROWNS before | store |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0% | 35% | 65% | 0% | 1.25 / 3 | 9.9 | 156 (57-290) | 0 | - |
+| 2 | 0% | 25% | 55% | 20% | 1.95 / 4 | 8.6 | 151 | 89 | JUMP TANK I x9 |
+| 3 | 0% | 50% | 45% | 5% | 2.3 / 6 | 8.6 | 148 | 82 | JUMP TANK I x10, RESERVE CAN x11 (flown) |
 
-| who | win | stranded |
-|---|---|---|
-| perfect play (`reach`: any route, any stops, unlimited credits) | - | 8% of galaxies unwinnable (92 of 100) |
-| careful, `--omniscient` (true stock everywhere) | 46% | 6% |
-| careful, the map's knowledge (scan + forecast) | 41% | 23% |
-| careful, `--pilot average` | 7% | 20% |
+Where the money came from (mean per run): the novice - missions 2,567 CR
+(52%), trade profit 1,222 (25%), other sales 895 (18%), salvage 159 (3%);
+the competent - missions 3,243 (36%), trade profit 3,149 (35%), other
+sales 2,180 (24%), salvage 283 (3%). About 11 missions taken and 7-8 done
+a run; THE ORG's in-system LOYALTY SURVEY and THE WELCOME PACK are the
+most taken by far. The novice met a drop-out in 39 of 60 runs (the
+tanker answered 32 times, the beacon's pirate 11, ADRIFT 5).
 
-So the owner's "about 1 in 12 unwinnable on fuel" holds for perfect play
-(8%), and a player who reads only the map strands about three times as
-often - the gap is INFORMATION (which neighbour sells fuel), not skill.
-With human-ish hands the WREN is a 1-in-14 ship: KLANG talons and FEDS
-pickets kill an average pilot before fuel matters.
+The same competent player with JUMP TANK III bought (`batch -n 20 --cls
+WREN,ATLAS --policy competent --jlevel 3`): still no win - WREN killed 70%,
+stranded 25%; ATLAS killed 70%, stranded 20%, and 10% reached REGULUS and
+STALLED at the END MISSION (THE ORG's tier-8 warden: three stalemates at
+`FIGHT_CAP`, neither ship damaged). Fights by tier, lost of met: t1-t3
+1/546, t4 13/124, t5 4/113, t6 3/28, t7 5/51, t8 2/21; flights 28, all
+got away.
+
+What it says, for the balance pass (readings, not decisions):
+
+- **Fuel is the first wall.** Perfect play (`reach`: every route, the
+  guaranteed FUEL CACHE counted, unlimited credits) reaches REGULUS in 60 of
+  60 galaxies for every class, but a player who reads the map strands in
+  30-65% of runs: the caches are HIDDEN until their anchor is visited, and
+  the scan's FUEL SOLD odds do not tell a fuel node from a dry one (only
+  FUEL ATLAS moves them). The competent player strands MORE than the novice
+  because it lives longer.
+- **Combat is the second wall, from tier 4** (column 3 on): THE FEDS'
+  pickets and prowlers and the lanterns (MERIDIAN, THE ORG, SCALLYWAGS) are
+  the killers; tiers 1-3 are nearly free.
+- **The END MISSION's tier-8 fights could not be won** in 3.7 minutes by an
+  ATLAS that got there - a stock-ish fit against 26.14's tier scale.
+- **CROWNS come in at ~80-160 a run**: a novice buys STARTER PURSE after
+  two or three runs, a competent player JUMP TANK I after one; JUMP TANK III
+  (800 in all) is five or six runs away.
+- NEVER USED by these players: BARRED (no standing fell to the bar), a
+  chart bought on purpose, an arrival event that spawns a fight, a civil
+  interceptor.
+
+No game bug was found. One PLAYBOT bug was: `rrship.new_run`'s `picks` was
+passed positionally into its `debug` slot, so no run of the first playbot
+ever flew a perk (fixed: the perks are `run_start_terms`' now).
+
+## The first baseline (2026-12-08, before missions, trade, sites and the fuel events)
+
+Kept for comparison; the game has moved under every number. 640 runs, pilot
+`bot`, exact fights: careful won 87.5% on a LANTERN and 42.5% on a WREN;
+the WREN's perfect-play fuel bound was 92%; THE FEDS pickets and THE KLANG
+talons were the top killers; almost nothing was bought.

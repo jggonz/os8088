@@ -446,6 +446,19 @@ here so they are not lost. None of them is built.
   1,024 records or 128 checkpoints; human play fills it in ~4.8 minutes,
   after which a new segment starts and F9 saves only the latest (the
   owner's ~7-minute fight saved its last 117.5 s).
+- **The measuring instrument is THE PLAYBOT** (docs/REGULUS-PLAYBOT.md,
+  `tools/rrplay.py`; brought up to the whole game 2026-12-13): it plays
+  CAMPAIGNS - several runs on one pilot, the CROWNS spent in the store
+  between them - with a `novice` (a first WREN run: careless, no fuel
+  margin) and a `competent` policy (a practised player) over the game's own
+  models: missions off the boards, trade by role, sites and the FUEL CACHE,
+  the drop-out roll, skimming, the docking scan and the back room, flights
+  from fights, the END MISSION at REGULUS, perks and upgrades.
+  `rrplay.py campaign -n 20 --cls WREN --policy 'novice competent' --runs 3
+  -j 4` reports how run 1, 2 and 3 end, the CROWNS a run earns, the income
+  shares (missions, trade, salvage), the fuel and combat death rates and
+  what the store sold; `--knob`/`--sweep` turn the numbers this pass sets.
+  Its first reading is in that document's "First results".
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.
