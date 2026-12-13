@@ -12308,6 +12308,36 @@ two picks, the seed typed, S, and the first save against `rrship.new_run`);
 Tab to the hub; the caller's Enter starts) re-paths every row that starts a
 run.
 
+#### 15.10.1 The hub's TEST CHEAT: XYZZY, +5000 CROWNS (BUILT 2026-12-13)
+
+The owner (2026-12-13, for testing perks and upgrades): *"Please make a
+cheat code that, if typed at the run start HUB screen, gives you +5000
+CROWNS."* It is in the **shipped** build, not only the debug package.
+**On the hub, type `XYZZY`** - the five letters in order, either case,
+nothing between them. Each typing adds **5000 CROWNS** to the selected
+slot's META (`RRMS_PTS`), saturating at 65,535 as `sh_pay` does, says
+`+5000 CROWNS` on the message row (row 23, `sh_nmsg`, gone with the next
+key), and **writes the slot's record at once** (`nr_wmeta`: `RRRQ_META`
+with DL 1, the write `nr_leave` makes after a purchase) - so the CROWNS
+survive Esc, START RUN and a restart alike. The page's diff draws only the
+cells that changed: the hub's CROWNS figure, YOU CAN BUY's count when it
+moves, and the message. Type it again for another 5000.
+
+The match (`nr_khub`, at its top; `sh_ncht` its count, in NEW RUN's state
+so the pages' opening clears it) is restarted by **any other key on the
+hub** - an arrow, Enter, Esc, a digit - the key that breaks it counting as
+the word's first letter when it is an X. X, Y and Z are no key of the
+hub's: the arrows go by scan code, debug mode's seed takes 0-F and R, and
+`sh_hexkey` ignores the three letters. The other pages never see it.
+Model: `rrnewrun.CHEAT`, `CHEAT_GIFT`, `cheat_step` in `press()`; the
+check: `t_regulus_save`'s `shl_cheat` (row `regulus-save-exact`) feeds
+`nr_khub` twelve sequences against the model - case, saturation, a restart
+on X, two gifts, broken sequences - and three red arms (the restart, the
+saturation, the write). Costs: SHL's image **+83 bytes** (28,752 ->
+28,835: the matcher and the gift 57, the word and the message 18, `nr_wmeta` (8)
+shared with `nr_leave`), bss +2 inside NEW RUN's block (no byte of SHL's
+total bss); slot M1 unchanged at 40,320, its slack 95 -> **12 bytes**.
+
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
 The owner (2026-12-08): *"The game needs a better windowed title screen.
