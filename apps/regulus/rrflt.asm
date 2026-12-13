@@ -3247,15 +3247,11 @@ fl_beam:
     cmp si, ax
     ja .m1
 .hit:
-    pop di
-    pop si
     stc
-    ret
-.m1:
+.m1:                                ; (a miss: CF = 0, the JA's and the JLE's)
     pop di
     pop si
 .miss:
-    clc
     ret
 
 ; fl_spawn - rrsim spawn_bolt(): AL = the owner, [SC_spos] -> its position
@@ -3392,8 +3388,7 @@ fl_decoy:
     jnc .c0
     mov byte [SC_dch], FUT_DECOY
 .c0:
-    mov dl, al
-    mov dh, ah
+    mov dx, ax
     mov cl, FFK_FSHIFT
     shl dh, cl
     or dh, FFK_DECOY                ; the bits a decoyed missile takes
@@ -3446,12 +3441,8 @@ fl_cone:
     cwd
     xor ax, dx
     sub ax, dx
-    cmp ax, bx
-    jae .o
-    stc
-    ret
-.o:
-    clc
+    cmp ax, bx                      ; (inside: CF = 1; every way to .o
+.o:                                 ; has CF = 0)
     ret
 
 ; fl_pseek - rrsim player_seek(): step 9b, phase 2, the lock for the alt
@@ -3557,11 +3548,8 @@ fl_eflare:
     FL_NEAR 0, FFLARE_R
     FL_NEAR 3, FFLARE_R
     FL_NEAR 6, FFLARE_R
-    mov word [SC_spos], FS_P        ; inbound: a flare where it is
-    xor ax, ax
-    mov [SC_vel], ax
-    mov [SC_vel + 2], ax
-    mov [SC_vel + 4], ax
+    call fl_zero                    ; no velocity...
+    mov word [SC_spos], FS_P        ; ...at the enemy's place
     mov al, FFK_ENEMY | FFK_FLARE
     mov dx, FFLARE_LIFE             ; (DH = 0: no damage)
     call fl_spawnx
@@ -3637,12 +3625,9 @@ fl_pfire:
     jz .x
     cmp byte [di], 0
     jne .x
-.m:
     mov al, [si + FSW_kind]
     or al, al                       ; (FWK_NONE is 0)
     jz .x
-    cmp byte [di], 0
-    jne .x
     mov cl, [si + FSW_energy]
     xor ch, ch
     cmp [FS_penergy], cx
@@ -3665,8 +3650,8 @@ fl_pfire:
     push cx
     call .arc
     pop cx
-    jnc .x
-    jmp short .bf
+    jc .bf
+    ret
 .bh:
     cmp ah, FWK_FX_HEAT << FWK_FXSH ; (RR_SIMVER 30) a HEAT mount LOCKED
     jne .bf                         ; fires nothing until it is cold
@@ -3701,9 +3686,9 @@ fl_pfire:
     je .hit
     cmp ah, FWK_FX_BURST << FWK_FXSH
     jne .bm
-    call .arc                       ; a BURST: its cone, at once
-    jnc .x
-    jmp short .hit
+    call .arc
+    jc .hit
+    ret
 .bm:
     test byte [FS_flags], FSF_ENEMY ; (no enemy: at nothing)
     jz .x
@@ -3840,9 +3825,7 @@ fl_pfire:
     jae .an
 .ay:
     stc
-    ret
-.an:
-    clc
+.an:                                ; (CF = 0 on every way here but .ay's)
     ret
 .ab:                                ; |DX| against BX, unsigned
     or dx, dx
@@ -4187,8 +4170,8 @@ fl_jam:
     jae .x
     mov byte [SC_jam], 1
     mov ax, [FS_estat + FSS_speed_max]
-    mov cx, 8
-    mul cx
+    mov cl, 3                       ; x 8, its low word (as the MUL's)
+    shl ax, cl
     mov bx, ax
     mov ax, [FS_pstat + FSS_speed_max]
     mov cx, 9
