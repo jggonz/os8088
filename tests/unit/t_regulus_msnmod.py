@@ -48,6 +48,9 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     placed IN THIS SYSTEM at once by 24.4.4's rule (the ordinal mod the
     unvisited POIs of its classes; none ANY), leaves another node's alone
     and keeps NE_MPEND;
+  * (24.4.1.4) STN's `mstep done` refunds MS_BACKJF units of jump fuel
+    when the mission ends DEEPER than it was given (rrmsn.back_refund),
+    to the tank's capacity, nothing otherwise - red: the units doctored;
   * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
     ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
     ne_entry's VISITED test and ne_mhere's call doctored in the image must
@@ -414,6 +417,50 @@ def talks(m, seeds, rnd):
                         gs, node, nn, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
                     return bad, n, taken
     return bad, n, taken
+
+
+def backdone(m, seeds, rnd):
+    """(24.4.1.4) STN's `mstep done` (st_tmstep, BL 0): a mission whose
+    step node (ML_TNODE) is DEEPER than its giver's (ML_GNODE) refunds
+    MS_BACKJF units into the jump tank (to its capacity) before ms_end - as
+    rrmsn's `mstep` 0 (back_refund); not deeper, nothing"""
+    import re
+    from unicorn.x86_const import UC_X86_REG_BX
+    eq_ = {}
+    for ln in open(os88build.at("build/rrgen/rrsimeq.inc")):
+        x = re.match(r"(FNV_JFUEL|FNV_JCAP)\s+equ\s+(\d+)", ln)
+        if x:
+            eq_[x.group(1)] = int(x.group(2))
+    JF, JC = K["RRST_NAV"] + eq_["FNV_JFUEL"], K["RRST_NAV"] + eq_["FNV_JCAP"]
+    bad, n, nb = [], 0, 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        d = M.depth(g)
+        for _ in range(24):
+            k = rnd.randrange(M.LOG_N - 1)
+            gn, tn = rnd.randrange(len(g["nodes"])), rnd.randrange(len(g["nodes"]))
+            jf, cap = rnd.randrange(0, 7), rnd.randrange(3, 9)
+            run.m[:] = bytes(M.MSN_BYTES)
+            b = k * M.ML_SIZE
+            run.m[b:b + M.ML_SIZE] = bytes([1, 0, 1, gn, 0xFF, tn, 0xFF, M.ML_NOLIM, 0, 0])
+            m.poke(MLOG, bytes(run.m))
+            m.poke(JF, [min(jf, cap)])
+            m.poke(JC, [cap])
+            put(m, "st_tmk", [k])
+            run.talk_slot = k
+            c = dict(jfuel=min(jf, cap), jcap=cap, hold=[], here=gn)
+            run.act(c, "mstep", [0])
+            m.mu.reg_write(UC_X86_REG_BX, 0)
+            m.near("st_tmstep")
+            got = m.st(JF, 1)[0]
+            n += 1
+            nb += d[tn] > d[gn]
+            if got != c["jfuel"] or m.st(MLOG, 80) != bytes(run.m):
+                bad.append("%04X slot %d giver %d (depth %d) step node %d (depth %d), tank %d/%d: "
+                           "guest %d, rrmsn %d" % (gs, k, gn, d[gn], tn, d[tn], jf, cap, got, c["jfuel"]))
+                return bad, n, nb
+    return bad, n, nb
 
 
 def boards(m, seeds, rnd):
@@ -1462,6 +1509,16 @@ def main():
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
     check(not bad and nt, "%d canmsn, %d missions taken: STN's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
+    bad, n, nb = backdone(tlk, seeds, random.Random(2441))
+    check(not bad and nb and nb < n, "%d missions DONE (%d deeper than given): STN's st_tmstep "
+          "refunds MS_BACKJF units of jump fuel to the tank's capacity exactly as rrmsn's mstep "
+          "(back_refund)" % (n, nb), "24.4.1.4: " + "; ".join(bad))
+    L0 = I.labels(os88build.at("build/rrstn.lst"))
+    i0 = open(os88build.at("build/rrstn.bin"), "rb").read()
+    j0 = i0.index(b"\xB8" + struct.pack("<H", M.BACK_JF), L0["st_tmstep"])    # mov ax, MS_BACKJF
+    redb = mod("rrstn", patch=[("st_tmstep", j0 + 1 - L0["st_tmstep"], b"\x00")])
+    check(bool(backdone(redb, seeds[:2], random.Random(2441))[0]), "RED ARM: st_tmstep's refund "
+          "doctored to 0 units parts the guest from rrmsn", "24.4.1.4")
     bad, n, nb, nt, nhi = boards(tlk, seeds, random.Random(249))
     check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
           "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "

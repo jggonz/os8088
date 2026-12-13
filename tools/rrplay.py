@@ -112,7 +112,7 @@ MECHANICS = (
     'parley_seen', 'parley_pay', 'parley_cargo', 'parley_fight', 'fight', 'flee', 'fight_won',
     'fight_escaped', 'kill', 'weapon_drop', 'civil_seen',
     # the map
-    'backtrack', 'scan_far')
+    'backtrack', 'scan_far', 'detour')
 
 
 class Used(dict):
@@ -632,8 +632,8 @@ class Know(object):
                 self._true[i] = 1.0 if SH.sys_stocks(rs, i == r.g['home']) else 0.0
             return self._true[i]
         if i == r.node or i in r.visited:
-            sup, _ = SH.facts_get(r.facts, i)
-            fu = (sup >> 2) & 3
+            f = SH.facts_get(r.facts, i)            # (None: no record yet)
+            fu = (f[0] >> 2) & 3 if f else 0
             if fu:
                 return 1.0 if fu == SH.FA_SOLD else 0.0
         if i in self.scanned():         # (15.10.4: FUEL ATLAS - truer odds)
@@ -2606,9 +2606,10 @@ class Human(Careful):
     def __init__(self, mistakes=0.05, risk=0.4, w_tier=4.0, w_fuel=30.0, salvage=True, outfit=True,
                  missions=True, max_msn=2, reach=2, hunt=0.5, trade=True, trade_frac=0.5,
                  margin=1.25, smuggle=0.0, fuel_margin=1, flee=0.4, skim=True, land=True,
-                 docks=2, meta=None, perks=None, hands='human', tanks=2):
+                 docks=2, meta=None, perks=None, hands='human', tanks=2, forward=True):
         Careful.__init__(self, mistakes, risk, w_tier, w_fuel, salvage, outfit, hands)
         self.tanks = tanks
+        self.forward = bool(forward)    # (2026-12-13) FORWARD FIRST routing (0: the old)
         self.missions, self.max_msn, self.reach, self.hunt = missions, max_msn, reach, hunt
         self.trade, self.trade_frac, self.margin, self.smuggle = trade, trade_frac, margin, smuggle
         self.fuel_margin, self.flee, self.skim, self.land, self.docks = fuel_margin, flee, skim, land, docks
@@ -2650,19 +2651,63 @@ class Human(Careful):
             s += 5.0 * h - 5.0 * G.hops(run.g, run.node).get(node, 9)    # (closer: cheaper)
         return s
 
+    SELLS_P = 0.75                  # (Know.fuel) a system counted as a fuel source ahead
+    AHEAD = 3                       # lanes of the road ahead the reserve looks along
+
+    def dry_reserve(self, run, j):
+        """(2026-12-13, the owner: "if it CAN save up for dry spots ahead?
+        That is the play intent") THE RESERVE: the jump fuel the road ahead
+        of j needs - the cheapest forward lane at each step (fewer hops to
+        REGULUS) summed until a system the map says sells (Know.fuel >=
+        SELLS_P), up to AHEAD lanes; 0 at a seller or REGULUS"""
+        g, k = run.g, run.know
+        need, n = 0, j
+        for _ in range(self.AHEAD):
+            if n == g['regulus'] or k.fuel(n) >= self.SELLS_P:
+                return need
+            fw = [m for m in g['nodes'][n]['nb'] if k.to_reg[m] < k.to_reg[n]]
+            if not fw:
+                return need
+            m = min(fw, key=lambda m: (G.cost_ab(g, n, m), -k.fuel(m), m))
+            need += G.cost_ab(g, n, m)
+            n = m
+        return need
+
+    def detour_ok(self, run, cost, rejoin):
+        """A detour of `cost` units (out and back to the road) is taken only
+        when the tank after it still covers the road ahead's RESERVE from
+        `rejoin` plus `fuel_margin` - and never when the road ahead of HERE
+        is already beyond the tank (a risky road: no detour at all)"""
+        if self.dry_reserve(run, run.node) > run.sh['jfuel']:
+            return False
+        return run.sh['jfuel'] - cost >= self.dry_reserve(run, rejoin) + self.fuel_margin
+
     def choose_lane(self, run):
-        """A competent player (fuel_margin >= 1) takes a lane only when it
-        can leave the system it lands in again (the tank after it covers
-        that node's cheapest lane) or the map SAYS fuel is sold there (a
-        system seen selling); short of any such lane, the best of the rest"""
+        """FORWARD FIRST (2026-12-13): a lane toward REGULUS (fewer hops) is
+        always a candidate; a SIDE or BACK lane only as a detour the tank
+        can afford over the road's RESERVE (detour_ok: the lane, and the
+        reserve from where it lands). Short of both (nothing forward
+        affordable), any affordable lane, scored - the fuel term then finds
+        the likeliest seller. A competent player (fuel_margin >= 1) also
+        takes a lane only when it can leave the system it lands in again
+        (the tank after it covers that node's cheapest lane) or the map SAYS
+        fuel is sold there"""
         nb = run.g['nodes'][run.node]['nb']
         ok = [j for j in nb if G.cost_ab(run.g, run.node, j) <= run.sh['jfuel']] or nb
-        if self.fuel_margin >= 1 and not self.slip(run):
+        if self.slip(run):
+            return ok[run.rng.below(len(ok))]
+        if self.forward:
+            here = run.know.to_reg[run.node]
+            fwd = [j for j in ok if run.know.to_reg[j] < here]
+            side = [j for j in ok if j not in fwd and
+                    self.detour_ok(run, G.cost_ab(run.g, run.node, j), j)]
+            if fwd or side:
+                run.used['detour'] += bool(side) and not fwd
+                ok = fwd + side
+        if self.fuel_margin >= 1:
             safe = [j for j in ok if j == run.g['regulus'] or run.know.fuel(j) >= 0.99 or
                     run.sh['jfuel'] - G.cost_ab(run.g, run.node, j) >= G.cmin(run.g, j)]
             ok = safe or ok
-        elif self.slip(run):
-            return ok[run.rng.below(len(ok))]
         return min(ok, key=lambda j: (self.lane_score(run, j), j))
 
     # -- in a system ------------------------------------------------------------------
@@ -2827,11 +2872,11 @@ class Human(Careful):
         for x in sorted(b, key=lambda x: -x['pay']):
             if M.count(run.msn.m) >= self.max_msn:
                 break
-            if not self.wants_offer(run, x):
+            if not self.wants_offer(run, x, dock):
                 continue
             dock.take(x)
 
-    def wants_offer(self, run, x):
+    def wants_offer(self, run, x, dock=None):
         if self.slip(run):
             return True                 # (took it without reading it)
         if x['type'] == 'HUNT' and not run.rng.chance(self.hunt * (0.5 + self.risk)):
@@ -2840,10 +2885,27 @@ class Human(Careful):
             return False
         if x['limit'] and x['hops'] + 1 > x['limit']:
             return False
-        if x['dest'] != run.node and G.hops(run.g, x['dest']).get(run.g['regulus'], 99) > \
-                G.hops(run.g, run.node).get(run.g['regulus'], 99) + 1:
-            return False                # (it goes the wrong way)
-        return True
+        if x['dest'] == run.node or not self.forward:
+            if x['dest'] != run.node and run.know.to_reg[x['dest']] > run.know.to_reg[run.node] + 1:
+                return False            # (it goes the wrong way)
+            return True
+        # (2026-12-13) FORWARD FIRST: a mission off the forward way is a
+        # DETOUR (detour_ok): a BACKWARD one (deeper than here) its way
+        # twice, a SIDE one its way and the lane on - less the refund a
+        # backward one pays at its end (24.4.1.4) - the tank counted as this
+        # dock will fill it (what it still sells)
+        here, there = run.know.to_reg[run.node], run.know.to_reg[x['dest']]
+        if there < here:
+            return True
+        way = G.route_cost(run.g, run.node, x['dest'])[0]
+        cost = way + (way if there > here else G.cmin(run.g, x['dest']))
+        cost -= M.BACK_JF if there > here else 0
+        fill = min(dock.jfuel_left(), run.jcap() - run.sh['jfuel']) if dock else 0
+        run.sh['jfuel'] += fill
+        try:
+            return self.detour_ok(run, cost, run.node)
+        finally:
+            run.sh['jfuel'] -= fill
 
     def upgrades(self, run, dock):
         """A grade on the gun or the drive when the bank allows past the reserve"""
@@ -3662,6 +3724,15 @@ def selfcheck(quiet=False):
     r.talk_apply(r.talk_ctx(True, jfuel=j0 + 2), 'event')
     chk(r.jfl['other'] == n0['other'] + 1 and r.jfl['msn'] == n0['msn'] + 1,
         'the ledger: an event\'s grant is not (%r)' % r.jfl)
+    # (2026-12-13) FORWARD FIRST: a detour only over the road's RESERVE -
+    # RED: the reserve ignored (a detour on the last unit)
+    pol = r.policy
+    rs = pol.dry_reserve(r, r.node)
+    r.sh['jfuel'] = rs + pol.fuel_margin + 3
+    chk(pol.detour_ok(r, 3, r.node), 'a detour the tank covers over the reserve (%d) is taken' % rs)
+    r.sh['jfuel'] = rs + pol.fuel_margin + 2
+    chk(not pol.detour_ok(r, 3, r.node), 'a detour that eats the reserve (%d) is refused' % rs)
+    r.sh['jfuel'] = j0
     chk(fit_of(r)['jink'] and not fit_of(Run(0x2A17, SH.WREN, make_policy('competent'), fm))['jink'],
         'JINK reaches the fight (PSP_JINK)')
     r.lanes, r.kills = 3, 2
