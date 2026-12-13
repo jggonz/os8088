@@ -26,9 +26,23 @@ reference models, not a re-implementation of them:
            (Bot, bot_utils, bot_burn) as the pilot's hands - exactly, or as
            a sample of a table FITTED from such fights (FightModel)
   rrtalk   every conversation walked by the reference's own conditions and
-           actions (greyed, act): the station's hail, the parley
+           actions (greyed, act): the station's hail, the parley, a mission's
+           offer and steps, an encounter's and a site's talk
+  rrmsn    MISSIONS (24): the station's BOARD, an offer's pay and place, the
+           LOG (accept, advance, lapse, depart, abandon), STANDING
+  rrenc    the run's POOL (ram_load over the shipped pack), THE ARRIVAL
+           EVENT (poi_entry, fire_values, fire_spawn), a record's talk
+  rrsite   SITES (22): entry, found at an anchor, arrive, take_spent - the
+           FUEL CACHE among them
+  rrship   (and since 2026-12-13) TRADE by role on the run's block
+           (here_market, here_deal, here_surface), contraband (dock_scanned,
+           scan_apply, backroom_sale), OUTFIT's upgrades (outfit_take), the
+           skim (skim_take), STRANDED's facts (strand_facts), the perks'
+           start (run_start_terms) and the store (cat_buy)
+  rrgal    (and) the award (meta_award: KEEPSAKE, MEMORIAL FUND), site_enter
 
-    python3 tools/rrplay.py run   [--seed G] [--cls WREN] [--policy careful]
+    python3 tools/rrplay.py run   [--seed G] [--cls WREN] [--policy competent]
+    python3 tools/rrplay.py campaign [-n 20] [--runs 3] [--policy 'novice competent'] [-j 4]
     python3 tools/rrplay.py batch [-n 100] [--cls ALL] [--policy beeline,careful] [-j 4]
                                   [--json F] [--csv F] [--knob K=V] [--sweep K=a,b,c]
     python3 tools/rrplay.py reach [-n 200]          # the perfect-play fuel bound
@@ -66,21 +80,46 @@ import rrship as SH     # noqa: E402
 import rrsim as S       # noqa: E402
 import rrtalk as TK     # noqa: E402
 import rrfac as F       # noqa: E402
+import rrmsn as M       # noqa: E402
 
-VERSION = 1
+VERSION = 2
 TICKS_S = N.TICKS_S             # 36.41 ticks a second
 DOCK_S = 25                     # ESTIMATE: seconds a person spends in a dock's menus
 WORK_S = 15                     # ESTIMATE: seconds to slow beside a wreck or belt and take it
 TALK_S = 10                     # ESTIMATE: a conversation read and answered
 FIGHT_CAP = 8000                # ticks (3.7 min): a fight not over by then is a STALEMATE -
                                 # the player drives off (ESCAPE_SPOOL) with what it took
+END_TRIES = 3                   # the END MISSION's fight not won this often: the run STALLS
 LANE_CAP = 80                   # lanes: a run that has wandered this far GIVES UP
-ACT_CAP = 24                    # actions in one system before the run gives up there
-MECHANICS = ('dock', 'hail', 'repair', 'repair_cells', 'rearm', 'refuel_jump', 'refuel_sub',
-             'sell', 'sell_yard', 'buy', 'install', 'swap_weapon', 'salvage_wreck', 'salvage_belt',
-             'pod_pick', 'pod_full', 'breach', 'parley_seen', 'parley_pay', 'parley_cargo',
-             'parley_fight', 'fight', 'fight_won', 'fight_escaped', 'kill', 'weapon_drop',
-             'sub_guard', 'backtrack', 'scan_far')
+ACT_CAP = 40                    # actions in one system before the run gives up there
+MECHANICS = (
+    # stations and the ship
+    'dock', 'hail', 'barred', 'repair', 'repair_cells', 'rearm', 'refuel_jump', 'refuel_sub',
+    'sell', 'sell_yard', 'buy', 'install', 'swap_weapon', 'upgrade', 'drive_upgrade',
+    # fuel
+    'sub_short', 'dry_out', 'adrift', 'gas_cloud', 'tanker', 'fuel_pirate', 'skim',
+    # trade (28)
+    'trade_buy', 'trade_sell', 'trade_made', 'trade_wanted', 'trade_needed', 'land', 'surface_sell',
+    'surface_buy', 'dock_scan', 'seized', 'backroom', 'sting', 'contra_buy', 'intel_buy',
+    # missions (24)
+    'board', 'msn_take', 'msn_step', 'msn_done', 'msn_failed', 'msn_lapsed', 'msn_abandon',
+    'regulus_sys',
+    # encounters (23)
+    'event', 'fight-event', 'hail-event', 'civil-event',
+    # salvage, pods, breaches
+    'salvage_wreck', 'salvage_belt', 'pod_pick', 'pod_full', 'breach',
+    # fights
+    'parley_seen', 'parley_pay', 'parley_cargo', 'parley_fight', 'fight', 'flee', 'fight_won',
+    'fight_escaped', 'kill', 'weapon_drop', 'civil_seen',
+    # the map
+    'backtrack', 'scan_far')
+
+
+class Used(dict):
+    """run.used: a mechanic's count, 0 for one never touched"""
+
+    def __missing__(self, k):
+        return 0
 
 
 # =====================================================================
@@ -125,7 +164,11 @@ class Pilot(object):
     def key(self):
         return 'r%d.a%g.l%g' % (self.react, self.aim, self.lapse)
 
-    def hands(self, seed):
+    def hands(self, seed, flee=False):
+        """`flee`: THE FLIGHT - the same stick turned AWAY (yaw and pitch
+        swapped), the throttle open, no fire: the player running for
+        rrsim's break range (RES_P_ESCAPED). MODELLED: nobody scripted a
+        flight for the guest; the tick that judges it is exact."""
         bot = S.Bot(1, self.react)
         rng = Rng(seed ^ 0x51F7)
         turn = S.IN_YAW_L | S.IN_YAW_R | S.IN_PITCH_UP | S.IN_PITCH_DN
@@ -140,18 +183,67 @@ class Pilot(object):
                 w = (w & ~turn) | (S.IN_YAW_L, S.IN_YAW_R, S.IN_PITCH_UP, S.IN_PITCH_DN, 0)[rng.below(5)]
             if self.lapse and rng.chance(self.lapse):
                 w &= ~fire
+            if flee:
+                t = w & turn
+                w &= ~(turn | fire | S.IN_THR_DN)
+                w |= S.IN_THR_UP
+                w |= (S.IN_YAW_R if t & S.IN_YAW_L else 0) | (S.IN_YAW_L if t & S.IN_YAW_R else 0)
+                w |= (S.IN_PITCH_DN if t & S.IN_PITCH_UP else 0) | (S.IN_PITCH_UP if t & S.IN_PITCH_DN else 0)
+                if not t & (S.IN_YAW_L | S.IN_YAW_R):
+                    w |= S.IN_YAW_L         # (dead ahead: turn off the line)
             last[0] = w
             return w
         return f
 
 
+class HumanPilot(Pilot):
+    """rrsim's HUMAN REFERENCE PILOT (REGULUS-SPEC 26.12: the lag, the
+    prediction, the hysteresis and the input rate fitted to the owner's
+    recordings) as the hands - `aim` and `lapse` a rookie's errors on top
+    (a decision's stick wrong, its fire missed), drawn each `react` ticks"""
+
+    def __init__(self, aim=0.0, lapse=0.0, react=12):
+        Pilot.__init__(self, react, aim, lapse)
+
+    def key(self):
+        return 'H.a%g.l%g' % (self.aim, self.lapse)
+
+    def hands(self, seed, flee=False):
+        hum = S.Human()
+        base = Pilot.hands(self, seed, flee)          # (the flight's stick: the bot's turned)
+        rng = Rng(seed ^ 0x6A11)
+        turn = S.IN_YAW_L | S.IN_YAW_R | S.IN_PITCH_UP | S.IN_PITCH_DN
+        fire = S.IN_FIRE1 | S.IN_FIRE2
+        last = [0, -1]
+
+        def f(st):
+            if flee:
+                return base(st)
+            w = hum(st)
+            if st.tick // self.react != last[1]:
+                last[1] = st.tick // self.react
+                last[0] = 0
+                if self.aim and rng.chance(self.aim):
+                    last[0] |= 1
+                if self.lapse and rng.chance(self.lapse):
+                    last[0] |= 2
+            if last[0] & 1:
+                w = (w & ~turn) | S.IN_YAW_L
+            if last[0] & 2:
+                w &= ~fire
+            return w
+        return f
+
+
 PILOTS = {'bot': Pilot(4, 0, 0), 'ace': Pilot(6, 0.05, 0.05), 'good': Pilot(8, 0.15, 0.1),
-          'average': Pilot(10, 0.25, 0.2), 'novice': Pilot(14, 0.4, 0.35)}
+          'average': Pilot(10, 0.25, 0.2), 'novice': Pilot(14, 0.4, 0.35),
+          'human': HumanPilot(), 'rookie': HumanPilot(0.1, 0.15)}
 
 
 def fit_of(run):
     """The ship as a fight takes it: class, record, cargo mass."""
-    return dict(cls=run.cls, ship=run.v['ship'], cargo=SH.hold_mass(run.v['hold'], run.v.get('arm')))
+    return dict(cls=run.cls, ship=run.v['ship'], cargo=SH.hold_mass(run.v['hold'], run.v.get('arm')),
+                jink=SH.has_perk(run.blk, SH.PK_JINK))      # (15.10.3: the perk JINK)
 
 
 def fight_exact(fit, en, pilot, seed, full=False):
@@ -167,7 +259,10 @@ def fight_exact(fit, en, pilot, seed, full=False):
     sh = fit['ship']
     st = S.new_system(SH.CLASS_NAMES[fit['cls']].lower(), seed, kind=0)
     parts, upg, utils = SH.ship_clean(sh)
-    S.set_stat(st.pstat, SH.derive_fields(fit['cls'], parts, fit['cargo'], upg, utils))
+    d = SH.derive_fields(fit['cls'], parts, fit['cargo'], upg, utils)
+    if fit.get('jink'):                     # (RR_SIMVER 72) the block's PSP_JINK, as
+        d['profile'] = d.get('profile', 0) | S.PSP_JINK     # rrship.derive_ship sets it
+    S.set_stat(st.pstat, d)
     ps = st.pstat
     st.pshield, st.penergy = ps.shield_max, ps.energy_max
     if full:
@@ -183,7 +278,7 @@ def fight_exact(fit, en, pilot, seed, full=False):
     if en.get('engage'):                    # (a parley refused: it engages at once)
         S.apply_event(st, S.EVT_TALK, bytes([S.TALK_ENGAGE]))
     hull0, ammo0, fl0 = st.phull, list(st.pammo), st.pflare
-    hands = pilot.hands(seed)
+    hands = pilot.hands(seed, flee=en.get('flee'))
     t = 0
     while not st.result and t < FIGHT_CAP:
         for eid, data in S.bot_utils(st):
@@ -218,8 +313,11 @@ class FightModel(object):
     fight_exact on the run's state. The table is cached (JSON) keyed by a
     fingerprint of rrsim/rrship/rrnav, so a change to the game refits it."""
 
+    JUDGE = 6                   # samples a policy's look at a fight is fitted from
+
     def __init__(self, exact=False, samples=16, path=None):
         self.exact, self.samples, self.path = exact, samples, path
+        self.judge = min(samples, self.JUDGE)
         self.fp = _src_fingerprint()
         self.table, self.new, self.calls, self.fits = {}, {}, 0, 0
         self.secs, self._jpos = 0.0, 0
@@ -237,7 +335,8 @@ class FightModel(object):
         return '%d|%s|%s|%s|c%d|e%d.%d.t%d|%s' % (
             fit['cls'], ','.join(map(str, parts)), ','.join(map(str, upg)),
             ','.join(map(str, utils)), min(fit['cargo'], 255) >> 5, en['ship'], en['prof'],
-            en['tier'], pilot.key()) + ('|E' if en.get('engage') else '')
+            en['tier'], pilot.key()) + ('|E' if en.get('engage') else '') + (
+            '|J' if fit.get('jink') else '') + ('|F' if en.get('flee') else '')
 
     def _sync(self):
         """Read the rows other workers have fitted since (the JOURNAL: one
@@ -267,15 +366,16 @@ class FightModel(object):
             f.write(json.dumps(dict(fp=self.fp, n=self.samples, k=k, rows=rows)) + '\n')
             fcntl.flock(f, fcntl.LOCK_UN)
 
-    def fitted(self, fit, en, pilot):
-        k = self.key(fit, en, pilot)
+    def fitted(self, fit, en, pilot, n=None):
+        n = n or self.samples
+        k = self.key(fit, en, pilot) + ('|n%d' % n if n != self.samples else '')
         if k not in self.table:
             self._sync()
         if k not in self.table:
             t0 = time.time()
             rows = []
             base = h32('fit', k)
-            for i in range(self.samples):
+            for i in range(n):
                 sd = (base + i * 7919) & 0xFFFF or 1
                 e = dict(en, pos=N.intercept_spawn((base >> 8) + i * 37 & 255))
                 r = fight_exact(dict(fit, cargo=fit['cargo'] & ~31), e, pilot, sd, full=True)
@@ -290,7 +390,7 @@ class FightModel(object):
     def odds(self, fit, en, pilot, hull=None):
         """The table's chance a fight is lost from the run's `hull`, and its
         mean hull taken (the policy's view of a fight before it)."""
-        rows = self.fitted(fit, en, pilot)
+        rows = self.fitted(fit, en, pilot, self.judge)
         h = fit['ship']['hull'] if hull is None else hull
         lost = sum(1 for r in rows if r[0] == 'lost' or r[1] >= h)
         return lost / len(rows), sum(r[1] for r in rows) / len(rows)
@@ -326,20 +426,40 @@ class FightModel(object):
 # CONVERSATIONS: every way through a talk, by the reference's own rules
 # =====================================================================
 
+def _ftalks():
+    """rrtalk.faction_talks(), read once a process (it parses the talks)"""
+    if 'ft' not in _ENC:
+        _ENC['ft'] = TK.faction_talks()
+    return _ENC['ft']
+
+
+def talk_start(name):
+    """(topic, start node) of a talk of the topic store by name (rrtalk's
+    TOPIC and START, which read the talks: once a name a process)"""
+    if ('s', name) not in _ENC:
+        _ENC[('s', name)] = (TK.TOPIC(name), TK.START(name))
+    return _ENC[('s', name)]
+
+
 def _topic_nodes(topic):
     return TK._TN.get(topic) or TK._TN.setdefault(topic, TK.topic_nodes(topic))
 
 
-def talk_ways(start, topic, ctx, depth=8, limit=48):
+def talk_ways(start, topic, ctx, depth=8, limit=48, nodes=None, share=()):
     """Every way through a talk from node `start` (topic `topic`) with the
     context `ctx` (rrtalk.ctx_new's): the keys, the context at the end (its
     credits, hold, ship as the choices' actions left them) and the outcome
     (rrtalk.ENDS: 'dock', 'fight', 'leave'; None the talk ended without
     one). A greyed choice is not taken (rrtalk.greyed, the guest's
     refusal); a node already on the way is not re-entered. Each way is what
-    rrtalk.play gives for its keys (the selfcheck holds that)."""
-    nodes = _topic_nodes(topic)
+    rrtalk.play gives for its keys (the selfcheck holds that). `nodes`: a
+    set's chunk's nodes (an encounter's or a mission's talk, enc_nodes)
+    instead of a topic's; `share`: objects every way shares rather than
+    copies (the galaxy)."""
+    if nodes is None:
+        nodes = _topic_nodes(topic)
     out = []
+    memo0 = {id(x): x for x in share}
 
     def walk(cur, c, keys, seen):
         if len(out) >= limit or len(keys) >= depth:
@@ -347,7 +467,7 @@ def talk_ways(start, topic, ctx, depth=8, limit=48):
         for k, ch in enumerate(nodes[cur]['choices'], 1):
             if TK.greyed(c, ch):
                 continue
-            c2 = copy.deepcopy(c)
+            c2 = copy.deepcopy(c, dict(memo0))
             c2['left'] = c2['maxed'] = 0
             c2['goto'] = None                   # (20.14: a roll's outcome's node)
             for name, vals in ch[1]:
@@ -371,6 +491,103 @@ def hold_value(h, arm=None):
         elif it:
             v += SH.item(it, arm)['value']
     return v
+
+
+# =====================================================================
+# THE CONTENT: REGULUS.ENC's pack, the run's POOL, a record's talk
+# (rrenc's own builder and roll - the guest's bytes, not a copy)
+# =====================================================================
+
+_ENC = {}
+
+
+def _enc_fingerprint():
+    h = hashlib.sha1()
+    for m in ('rrenc.py', 'rrtalk.py', 'rrmsn.py', 'rrtext.py'):
+        with open(os.path.join(HERE, m), 'rb') as f:
+            h.update(f.read())
+    d = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters')
+    for fn in sorted(os.listdir(d)):
+        if fn.endswith('.txt'):
+            with open(os.path.join(d, fn), 'rb') as f:
+                h.update(fn.encode() + f.read())
+    return h.hexdigest()[:12]
+
+
+def enc_pack(cache=True):
+    """REGULUS.ENC's bytes as the build ships them (rrenc.ship_pack, ~3 s),
+    cached in build/rrplay/enc-<fingerprint>.bin: the encounter texts and
+    the builders fingerprinted, so a content change rebuilds it."""
+    if 'raw' in _ENC:
+        return _ENC['raw']
+    import rrenc as E
+    path = os.path.join(ROOT, 'build', 'rrplay', 'enc-%s.bin' % _enc_fingerprint())
+    raw = None
+    if cache and os.path.exists(path):
+        with open(path, 'rb') as f:
+            raw = f.read()
+    if raw is None:
+        raw = E.ship_pack()
+        if cache:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + '.tmp', 'wb') as f:
+                f.write(raw)
+            os.replace(path + '.tmp', path)
+    _ENC['raw'] = raw
+    return raw
+
+
+def run_pool(gseed, g, known):
+    """THE RUN'S POOL (rrenc.ram_load: the run-start roll over the shipped
+    pack, RUN_BUDGET, the pilots known) -> [record dict + 'raw' its 16
+    bytes, 'name' a mission header's NAME]. A pure function of the galaxy
+    and `known`: what the guest loads for this run."""
+    import rrenc as E
+    raw = enc_pack()
+    ld = E.ram_load(gseed, g, raw, E.RUN_BUDGET, known)
+    img = ld['image']
+    pool, nth = [], {}
+    for r in ld['pool']:
+        o = r['roff'] - E.RAM_BASE
+        x = dict(r, raw=bytes(img[o:o + E.REC_BYTES]))
+        if r['trig'] == E.TRIG_MISSION:
+            k = nth.get(r['set'], 0)
+            nth[r['set']] = k + 1
+            try:
+                x['name'] = E.set_by(r['set'])['msns'][k]['name']
+            except (StopIteration, IndexError, KeyError):
+                x['name'] = 'SET%d.%d' % (r['set'], k)
+        pool.append(x)
+    return pool
+
+
+def enc_nodes(sid, chunk):
+    """The packed nodes of set `sid`'s chunk `chunk` - what a record's
+    (ER_CHUNK, ER_NODE) names: rrenc.set_talks, chunk_talks and chunk_ids,
+    each node through rrtalk.node_bytes / read_node as the guest reads it."""
+    k = ('n', sid, chunk)
+    if k not in _ENC:
+        import rrenc as E
+        if ('c', sid) not in _ENC:
+            _ENC[('c', sid)] = E.chunk_talks(E.set_talks(E.set_by(sid)))
+        ch = _ENC[('c', sid)]
+        talks = ch[chunk] if chunk < len(ch) else []
+        ids = E.chunk_ids(talks)
+        _ENC[k] = {ids[(t['name'], nd['name'])]: TK.read_node(TK.node_bytes(t, nd, ids), 0)
+                   for t in talks for nd in t['nodes']}
+    return _ENC[k]
+
+
+class PMsn(M.Run):
+    """rrmsn.Run as a talk's context carries it: a talk's ways each copy the
+    LOG, the stations' records and the sites - never the pool or the galaxy."""
+
+    def __deepcopy__(self, memo):
+        c = copy.copy(self)
+        c.m, c.sites, c.bmask = bytearray(self.m), bytearray(self.sites), bytearray(self.bmask)
+        c.said = list(self.said)
+        c.pending = copy.deepcopy(self.pending)
+        return c
 
 
 # =====================================================================
@@ -419,8 +636,8 @@ class Know(object):
             fu = (sup >> 2) & 3
             if fu:
                 return 1.0 if fu == SH.FA_SOLD else 0.0
-        if i in self.scanned():
-            return G.scan_values(r.g, i)[10] / 100.0
+        if i in self.scanned():         # (15.10.4: FUEL ATLAS - truer odds)
+            return G.scan_values(r.g, i, atlas=bool(SH.run_upf(r.blk) & SH.UPF_ATLAS))[10] / 100.0
         return self.PRIOR_FUEL
 
 
@@ -434,34 +651,149 @@ class Run(object):
     facts), the place (node, POI or point), the counters and the trace."""
 
     def __init__(self, gseed, cls, policy, fm, seed=1, meta=None, picks=(), pilot=None,
-                 omniscient=False, knobs=None, trace=False):
+                 omniscient=False, knobs=None, trace=False, bg=0, missions=True):
         self.gseed, self.cls, self.policy, self.fm = gseed, cls, policy, fm
         self.pilot = pilot or PILOTS['bot']
         self.knobs = knobs or {}
         self.meta = meta if meta is not None else SH.meta_new()
-        self.g, blk, rec = SH.new_run(cls, 0, gseed, self.meta, picks)
+        self.picks, self.bg = tuple(picks), bg
+        self.g, blk, rec = SH.new_run(cls, bg, gseed, self.meta, picks=picks)
+        # THE RUN BLOCK (rrship/rrgal's own layout): the models that read a
+        # RUN block (the trade engine, the skim, the award) read THIS one -
+        # the stations' records, the trade records and the stamps live here;
+        # the ship, hold, credits and counters are written in by sync()
+        self.blk = bytearray(blk)
         v = SH.run_view(blk)
         self.v = dict(cls=cls, ship=v['ship'], hold=v['hold'], credits=v['credits'] +
-                      self.knobs.get('credits_add', 0), arm=v['arm'])
-        self.jlevel = SH.meta_jtank(self.meta)
+                      self.knobs.get('credits_add', 0), arm=v['arm'], spare=v['spare'])
+        self.jlevel = self.blk[SH.run3_at('run_perks') + 3]     # (15.10.4: the run's level)
         self.rng = Rng(h32('run', gseed, cls, policy.name, seed))
-        self.tbl = bytes(SH.STNREC_BYTES)
         self.facts = bytes(SH.FACTS_BYTES)
+        self.vmap = {}                  # node -> WHERE YOU HAVE BEEN bits (RRRN_VMAP)
+        self.sites = self.knobs.get('sites', 1) != 0     # (22: the systems' SITES)
+        self._gen, self.anchors = {}, {}
+        self.missions = missions
+        o = SH.run3_at('run_msn')
+        self.pool = run_pool(gseed, self.g, SH.run_known(self.meta, bg)) if missions else []
+        self.msn = PMsn(self.g, gseed, self.pool, block=bytearray(self.blk[o:o + M.MSN_BYTES]),
+                        sites=bytearray(self.blk[SH.run3_at('run_sites'):SH.run3_at('run_sites') + 80]),
+                        here=self.g['home'], rec=bytearray(rec))
+        self.msn.con = SH.has_perk(self.blk, SH.PK_CON)
+        self.mlog = []                  # the missions' story: (event, name, detail)
+        self.mpay = 0
         self.node, self.prev = self.g['home'], None
         self.visited = {self.node}
         self.know = Know(self, omniscient)
         self.ticks, self.est_s, self.lanes, self.kills, self.jumps = 0, 0.0, 0, 0, 0
-        self.used = dict.fromkeys(MECHANICS, 0)
+        self.used = Used(dict.fromkeys(MECHANICS, 0))
         self.fights, self.cols, self.sys_log = [], [], []
         self.bought, self.wanted = {}, {}
         self.trace = trace
         self.end = self.end_why = None
         self._sys = {}
-        self.spent = dict(fuel=0, repair=0, rearm=0, market=0, fit=0, parley=0)
-        self.earned = dict(sell=0, talk=0)
+        self.spent = dict(fuel=0, repair=0, rearm=0, market=0, fit=0, parley=0, talk=0, fines=0,
+                          goods=0, crowns_kit=0)
+        self.earned = dict(sell=0, talk=0, goods=0, salvage=0)
+        self.salvage_cr, self._mdone, self.end_tries = 0, 0, 0
+        self.intel = [0] * 32
+        self.trades = []                # (node, good, units, CR paid, CR got)
+        self.held = {}                  # good -> [units, CR paid] (what the hold cost)
+        self.seen_bids = {}             # good -> {(node, poi): the bid a market showed}
         self.min_cr = self.v['credits']
 
+    # --- the RUN block ------------------------------------------------------
+    @property
+    def tbl(self):
+        """run_stns (rrship.stnrec_*): the stations' and places' run records"""
+        a = SH.run3_at('run_stns')
+        return bytes(self.blk[a:a + SH.STNREC_BYTES])
+
+    @tbl.setter
+    def tbl(self, t):
+        a = SH.run3_at('run_stns')
+        self.blk[a:a + SH.STNREC_BYTES] = t
+
+    def _bm(self):
+        a = SH.run3_at('run_bmask')
+        return a, a + SH.BMASK_BYTES
+
+    def msn_in(self):
+        """the mission model reads the block's stations and taken rows"""
+        a, b = self._bm()
+        self.msn.stns, self.msn.bmask = self.tbl, bytearray(self.blk[a:b])
+        self.msn.here = self.node
+        self.msn.rec = bytearray(self.system(self.node)[1])
+        self.msn.vis = self.vmap.get(self.node, 0)
+
+    def msn_out(self, m=None):
+        """...and writes them back (m: a talk's copy of the model, adopted)"""
+        if m is not None and m is not self.msn:
+            self.msn.m, self.msn.sites, self.msn.bmask = m.m, m.sites, m.bmask
+            self.msn.stns, self.msn.pending, self.msn.talk_slot = m.stns, m.pending, m.talk_slot
+            self.msn.said = m.said
+        a, b = self._bm()
+        self.tbl = self.msn.stns
+        self.blk[a:b] = self.msn.bmask
+
+    def stand(self, f):
+        return M.stand(self.msn.m, f) if 1 <= f <= 6 else 0
+
+    def stands(self):
+        return bytes(self.msn.m[M.O_STAND:M.O_STAND + 6])
+
+    def sync(self, won=False):
+        """The bot's state into the RUN block, as the guest keeps it: HERE,
+        the lanes (RRRN_JUMPS), kills, the systems visited, the ship, the
+        credits, the hold, the armoury, the mission block, REGULUS."""
+        b = self.blk
+        b[SH.run3_at('run_node')] = self.node
+        vis = 0
+        for i in self.visited:
+            vis |= 1 << i
+        struct.pack_into('<HHI', b, SH.run3_at('run_kills'), min(self.kills, 0xFFFF),
+                         min(self.lanes, 0xFFFF), vis)
+        a = SH.run3_at('run_ship')
+        b[a:a + SH.SHIP_SIZE] = SH.ship_pack(self.sh)
+        struct.pack_into('<I', b, SH.run3_at('run_credits'), max(0, min(SH.CR_MAX, self.v['credits'])))
+        a = SH.run3_at('run_hold')
+        b[a:a + 2 * SH.CELLS] = SH.hold_bytes(TK._cells(dict(hold=self.v['hold'])))
+        if self.v.get('arm'):
+            a = SH.run3_at('run_armoury')
+            b[a:a + SH.ARM_SIZE * SH.ARMOURY_N] = SH.armoury_bytes(self.v['arm'])
+        a = SH.run3_at('run_msn')
+        b[a:a + M.MSN_BYTES] = self.msn.m
+        for n, w in self.vmap.items():              # (17.12.1.4) WHERE YOU HAVE BEEN
+            struct.pack_into('<H', b, SH.run3_at('run_vmap') + 2 * n, w & 0xFFFF)
+        if won:
+            fl, = struct.unpack_from('<H', b, SH.run3_at('run_flags'))
+            struct.pack_into('<H', b, SH.run3_at('run_flags'), fl | G.RUNF_REGULUS)
+        return b
+
+    def stamp(self, node, rec):
+        """NAV's fa_stamp at an arrival: the node's MARKET KEY and the stamps
+        beside it (run_mkey, run_mkind, run_mnear, run_mplan - as rrgal.new_run
+        stamps the home), so the trade engine (rrship.here_trade) reads it"""
+        b = self.blk
+        a = SH.run3_at('run_mkey') + 2 * node
+        if struct.unpack_from('<H', b, a)[0] & SH.MK_VALID:
+            return
+        struct.pack_into('<H', b, a, SH.market_key(rec))
+        b[SH.run3_at('run_mkind') + node] = SH.market_kinds(rec)
+        b[SH.run3_at('run_mnear') + node] = SH.market_near(rec)
+        b[SH.run3_at('run_mplan') + node] = SH.market_plan(rec)
+
     # --- the models' views -------------------------------------------------
+    def set_record(self, i, rec):
+        """HERE's record as NAV holds it: the generated one with its SITES
+        appended (rrsite.enter / found), the dict rrnav flies re-read off it"""
+        sy = G.parse_record(bytes(rec))
+        ds = self.knobs.get('danger_scale')
+        if ds is not None:
+            sy['danger'] = min(255, int(sy['danger'] * ds))
+            for z in sy['zones']:
+                z['danger'] = min(255, int(z['danger'] * ds))
+        self._sys[i] = (sy, bytes(rec))
+
     def system(self, i):
         if i not in self._sys:
             sy = G.generate(G.node_context(self.g, i))
@@ -489,11 +821,6 @@ class Run(object):
 
     def home(self):
         return self.node == self.g['home']
-
-    def station(self, poi):
-        sy, rec = self.system(self.node)
-        st = SH.sys_station(rec, poi + 1, self.node, self.g['home'])
-        return SH.with_sold(st, SH.fsold_get(self.tbl, self.node, poi))
 
     def stations(self):
         sy, _ = self.system(self.node)
@@ -548,6 +875,17 @@ class Run(object):
     def arrive(self, start=False):
         nd = self.g['nodes'][self.node]
         sy, rec = self.system(self.node)
+        if self.sites:                              # (22.9) THE ENTRY: loud sites known,
+            if self.node not in self._gen:          # the known ones appended
+                self._gen[self.node] = rec
+            rec2, blk2, anc = G.site_enter(bytes(self.blk), self._gen[self.node], self.node)
+            self.blk = bytearray(blk2)
+            self.anchors[self.node] = anc
+            self.set_record(self.node, rec2)
+            sy, rec = self.system(self.node)
+        self.stamp(self.node, rec)                  # (NAV's fa_stamp, fa_back: 28.18.5)
+        for j in SH.back_pend(self.blk, self.node):
+            self.stamp(j, self.system(j)[1])
         self.facts = SH.facts_put(self.facts, self.node,
                                   SH.node_facts(rec, self.tbl, self.node, self.home()))
         s = self.snap()
@@ -555,12 +893,62 @@ class Run(object):
         self.sys_log.append(dict(node=self.node, name=nd['name'], col=nd['col'], tier=nd['tier'],
                                  fac=F.WORDS[nd['faction']] if nd['faction'] < len(F.WORDS) else '?',
                                  inn=s, acts=[], fights=0))
+        if not start:                               # (24.7) a lane's arrival: a counted
+            self.msn_in()                           # mission loses a lane, at 0 LAPSED
+            self.msn.arrive()
+            self.msn_out()
+            self.msn_said()
         if not start and self.node == self.g['regulus']:
-            self.finish('regulus', 'REGULUS reached')
+            self.used['regulus_sys'] += 1
+            if not self.end_active():               # (no END MISSION to fly: the old win)
+                self.finish('regulus', 'REGULUS reached')
             return
-        rs = SH.record_sold(rec, self.tbl, self.node)
-        if self.sh['jfuel'] < G.cmin(self.g, self.node) and not SH.sys_stocks(rs, self.home()):
-            self.finish('stranded', 'no jump fuel, none for sale (col %d tier %d)' % (nd['col'], nd['tier']))
+        self.strand_test()
+
+    def strand_test(self):
+        """THE STRANDED TEST (27.7, rrnav.stranded on rrship.strand_facts -
+        NAV's nv_watch): the jump tank under the least lane out, every POI
+        here been at, and no station with the units short left that the
+        bank can pay for -> the run ends STRANDED"""
+        if self.sh['jfuel'] >= G.cmin(self.g, self.node):
+            return False
+        sy, rec = self.system(self.node)
+        f = SH.strand_facts(self.g, bytes(self.sync()), SH.record_sold(rec, self.tbl, self.node), self.node)
+
+        class _NV(object):
+            flags, jfuel = N.NVF_FUEL, self.sh['jfuel']
+        if N.stranded(_NV(), f):
+            nd = self.g['nodes'][self.node]
+            self.finish('stranded', 'no jump fuel, none for sale, nothing left to look at (col %d tier %d)'
+                        % (nd['col'], nd['tier']))
+            return True
+        return False
+
+    def unvisited(self):
+        """POIs here not yet been at (run_vmap): what still holds off STRANDED"""
+        sy, _ = self.system(self.node)
+        vm = self.vmap.get(self.node, 0)
+        return [i for i in range(len(sy['pois'])) if not vm >> i & 1]
+
+    def no_lane(self):
+        """The tank short of every lane on (27.7): STRANDED when no station
+        here has jump fuel left, BROKE when one has and the bank cannot pay
+        for a unit; else the policy goes on (it can still buy)"""
+        if self.sh['jfuel'] >= G.cmin(self.g, self.node):
+            self.used['lane_refused'] += 1
+            return
+        self.used['lane_refused'] += 1
+        if self.strand_test():
+            left = [i for i in self.stations() if not self.station_plain(i)['svc'] & SH.SVC_JFUEL
+                    and self.station_plain(i).get('jrem', 0) > 0]
+            if left:                        # (stock there, the bank short of a unit)
+                nd = self.g['nodes'][self.node]
+                self.end = None
+                self.finish('broke', 'broke: no credits for jump fuel (col %d tier %d)' % (nd['col'], nd['tier']))
+
+    def end_active(self):
+        """Slot 6's END MISSION is in the log (25.4: given at NEW RUN)"""
+        return self.missions and M.active(self.msn.m, M.END_SLOT)
 
     def finish(self, why, detail):
         if self.end is None:
@@ -571,20 +959,34 @@ class Run(object):
 
     def in_system(self):
         for _ in range(ACT_CAP):
-            if self.end is not None:
+            if self.end is not None or self.strand_test():
                 return
             a = self.policy.next_action(self)
-            if a[0] == 'gate':
+            kind = a[0]
+            if kind == 'gate':
+                if self.sh['jfuel'] < G.cost_ab(self.g, self.node, a[1]):
+                    self.no_lane()          # (the gate refuses: 18.20.1 - not an end
+                    if self.end is not None:    # unless nothing here can fix it)
+                        return
+                    continue
                 self.go_gate(a[1])
                 return
-            if a[0] == 'dock':
+            if kind in ('dock', 'work', 'visit', 'skim', 'land'):
                 self.travel(a[1])
                 if self.end is None and self.here == a[1]:
-                    self.dock(a[1])
-            elif a[0] == 'work':
-                self.travel(a[1])
-                if self.end is None and self.here == a[1]:
-                    self.work(a[1])
+                    self.at_poi(a[1], docking=kind == 'dock')
+                    if self.end is not None:
+                        return
+                    if kind == 'dock':
+                        self.dock(a[1])
+                    elif kind == 'work':
+                        self.work(a[1])
+                    elif kind == 'skim':
+                        self.skim(a[1])
+                    elif kind == 'land':
+                        self.land(a[1])
+            elif kind == 'abandon':
+                self.abandon(a[1], a[2] if len(a) > 2 else 'policy')
             else:
                 self.finish(a[1] if len(a) > 2 else 'gave_up', a[-1])
                 return
@@ -592,38 +994,45 @@ class Run(object):
 
     # --- a subspace jump with the real interdiction ---------------------------
     def travel(self, dest):
-        """Fly here -> POI `dest`: the sub fuel (refused short of the cost
-        unless the destination is a STATION, 17.8.1's interim guard), then
-        jump_step's own ticks and rolls; an interception is a fight (or a
-        parley), then the jump again from where it dropped out."""
+        """Fly here -> POI `dest`: jump_step's own ticks and rolls; the sub
+        fuel spent along the ease (17.8.1). A jump past the tank STARTS
+        (17.8.2) - the policy decided to take it - and DROPS OUT where the
+        tank runs dry: THE ROLL (rrnav.fuel_roll: drift, the gas cloud,
+        distress and its beacon). An interception is a fight (or a parley,
+        or a flight), then the jump again from where it dropped out."""
         if self.here == dest:
             return
         sy, _ = self.system(self.node)
-        is_stn = sy['pois'][dest]['kind'] == N.K_STATION
         grace = 0
         for _ in range(12):
             cost, n = self.leg_cost(dest)
-            if self.sh['sfuel'] < cost and not is_stn:
-                self.note('NO SUB FUEL for %s' % sy['pois'][dest]['name'])
-                if self.v['credits'] < 2 * SH.FUEL['price_s'] * 2:
-                    self.finish('broke', 'broke: no credits for sub fuel')
-                else:
-                    self.finish('substuck', 'sub fuel short of a leg, no station leg left')
-                return
             if self.sh['sfuel'] < cost:
-                self.used['sub_guard'] += 1
+                self.used['sub_short'] += 1
+                self.note('SUB FUEL TOO LOW for %s (%d of %d)' % (sy['pois'][dest]['name'],
+                                                                  self.sh['sfuel'], cost))
             self.jumps += 1
             j = N.Jump(sy, list(self.P), dest, self.rng.u16() or 1, grace,
                        odds=N.odds_byte(self.cls, self.sh['util']))   # (WARHORN, HUSH)
             s0 = self.sh['sfuel']
             ev = None
+            dry = False
             while ev is None:
                 ev = j.tick()
-            spent = cost if ev[0] == 'arrive' else (cost * (j.f >> 1)) >> 15
+                if s0 < cost and ev is None and (cost * (j.f >> 1)) >> 15 >= s0:
+                    dry = True                  # (17.8.2) the tank at 0 short of arrival
+                    break
+            spent = cost if ev and ev[0] == 'arrive' else (cost * (j.f >> 1)) >> 15
             self.sh['sfuel'] = max(0, s0 - spent)
             self.ticks += N.JT_SPOOL + j.t + N.JT_DROP
             self.P = list(j.P)
             self.here = None
+            if dry:
+                self.sh['sfuel'] = 0
+                self.dry_out(sy)
+                if self.end is not None:
+                    return
+                grace = N.SEG_GRACE
+                continue
             if ev[0] == 'arrive':
                 self.here = dest
                 return
@@ -632,6 +1041,66 @@ class Run(object):
                 return
             grace = N.SEG_GRACE
             self.ticks += N.CHARGE_T
+
+    def dry_out(self, sy):
+        """17.8.2's DROP-OUT: one draw against the system's density and tier
+        (rrnav.fuel_roll) - DRIFT ends the run ADRIFT (paid as a death); the
+        GAS CLOUD's talk fills the tank; DISTRESS lights the beacon: under
+        rrnav.tanker_odds THE TANKER (sub fuel at tanker_x the station's
+        unit, as far as the bank goes), else THE PIRATE (FUEL's pirate_row:
+        a fight, its kill pfuel + draw units of sub fuel)."""
+        self.used['dry_out'] += 1
+        o = N.fuel_roll(self.rng.u16() & 255, sy)
+        self.note('DROP-OUT: %s' % o.upper())
+        if o == N.FO_DRIFT:
+            self.used['adrift'] += 1
+            self.finish('adrift', 'ADRIFT: lost in subspace (col %d tier %d)' % (
+                self.g['nodes'][self.node]['col'], sy['tier'] + 1))
+            return
+        if o == N.FO_GAS:
+            self.used['gas_cloud'] += 1
+            self.sh['sfuel'] = self.scap()
+            self.est_s += TALK_S
+            return
+        self.est_s += TALK_S
+        if (self.rng.u16() & 255) < N.tanker_odds(sy):
+            self.used['tanker'] += 1
+            unit = SH.FUEL['price_s'] * SH.FUEL['tanker_x']
+            n = SH.afford(self.v['credits'], self.scap(), unit)
+            self.v['credits'] -= n * unit
+            self.spent['fuel'] += n * unit
+            self.sh['sfuel'] = n
+            self.ticks += SH.FUEL['tanker_t']
+            self.note('TANKER: +%dS (%dCR)' % (n, n * unit))
+            return
+        self.used['fuel_pirate'] += 1
+        w, fac, slot, prof = SH.FUEL['pirate_row']
+        en = self.enemy(fac, 0, prof, slot)
+        rec = self.fight_rec(en, sy, 'beacon')
+        r = self.do_fight(en, rec)
+        if r == 'won':
+            self.sh['sfuel'] = min(self.scap(), SH.FUEL['pfuel'] +
+                                   ((self.rng.u16() & 255) * SH.FUEL['pfuel_n'] >> 8))
+
+    def enemy(self, fac, ship=0, prof=1, slot=1):
+        """An interceptor or a record's ship: the hull row given, else the
+        faction's ladder (rrnav.pick_enemy) at HERE's tier; its pilot
+        (pilot_for); its place (intercept_spawn) - the bot's own seed"""
+        sy, _ = self.system(self.node)
+        tier = sy['tier']
+        seed = self.rng.u16() | 1
+        if not 1 <= fac < F.F_N:
+            fac = F.F_SCW
+        sb = ship if ship else N.pick_enemy(fac, tier, slot, seed)
+        return dict(ship=sb, prof=prof & 3, tier=tier, faction=fac, pos=N.intercept_spawn(seed & 255),
+                    pilot=N.pilot_for(fac, seed), slot=slot,
+                    name=S.SHIP_NAMES[sb & 0x7F] if (sb & 0x7F) < len(S.SHIP_NAMES) else '?')
+
+    def fight_rec(self, en, sy, why):
+        fac = en['faction']
+        return dict(col=self.g['nodes'][self.node]['col'], tier=sy['tier'], faction=fac,
+                    fname=N.FACTIONS[fac] if fac < len(N.FACTIONS) else '?', enemy=en['name'],
+                    zone=0, parley=False, why=why)
 
     def intercept(self, sy, ev, j):
         _, zi, row, r3 = ev
@@ -644,9 +1113,9 @@ class Run(object):
                   name=S.SHIP_NAMES[ship & 0x7F] if (ship & 0x7F) < len(S.SHIP_NAMES) else '?')
         rec = dict(col=self.g['nodes'][self.node]['col'], tier=tier, faction=fac,
                    fname=N.FACTIONS[fac] if fac < len(N.FACTIONS) else '?', enemy=en['name'],
-                   zone=zi, parley=bool(par))
+                   zone=zi, parley=bool(par), why='intercept')
         if row[3] & S.SPAWN_CIVIL:          # (RR_SIMVER 49, REGULUS-SPEC 22.15.5)
-            self.used['civil_seen'] = self.used.get('civil_seen', 0) + 1  # CIVIL_NOT_TARGET:
+            self.used['civil_seen'] += 1    # CIVIL_NOT_TARGET:
             rec['res'] = 'civil'            # a civil ship is no fight - flown past
             self.fights.append(rec)
             self.note('CIVIL %s %s: not a target' % (rec['fname'], en['name']))
@@ -669,18 +1138,30 @@ class Run(object):
                 return
             self.used['parley_fight'] += 1
             en['engage'] = True
+        self.do_fight(en, rec, flee=self.policy.on_intercept(self, en) == 'flee')
+
+    def do_fight(self, en, rec, flee=False):
+        """A fight (or a FLIGHT: the hands turn away and run for ESCAPE range
+        - rrsim's player escape, 'escaped') on rrsim's tick or the table;
+        its hull, racks and flares taken; breaches; a kill's pod -> the
+        result word ('lost' ends the run)"""
+        sy, _ = self.system(self.node)
+        if flee:
+            en = dict(en, flee=True)
+            self.used['flee'] += 1
         self.sys_log[-1]['fights'] += 1
         self.used['fight'] += 1
         r = self.fm.fight(fit_of(self), en, self.pilot, self.rng)
         self.ticks += r['ticks']
-        rec.update(res=r['res'], took=r['hull0'] - r['hull'], ticks=r['ticks'])
+        rec.update(res=r['res'], took=r['hull0'] - r['hull'], ticks=r['ticks'], flee=bool(flee))
         self.fights.append(rec)
-        self.note('FIGHT %s %s t%d: %s, hull %d->%d' % (rec['fname'], en['name'], tier + 1, r['res'],
-                                                        r['hull0'], r['hull']))
+        self.note('%s %s %s t%d (%s): %s, hull %d->%d, %.0f s' % (
+            'FLEE' if flee else 'FIGHT', rec['fname'], en['name'], en['tier'] + 1, rec.get('why', ''),
+            r['res'], r['hull0'], r['hull'], r['ticks'] / TICKS_S))
         if r['res'] == 'lost':
             self.finish('killed', 'killed by %s %s (col %d tier %d)' % (rec['fname'], en['name'],
-                                                                      rec['col'], tier + 1))
-            return
+                                                                      rec['col'], en['tier'] + 1))
+            return 'lost'
         sh = self.sh
         sh['hull'] = r['hull']
         sh['ammo'] = [max(0, sh['ammo'][n] - r['ammo'][n]) for n in (0, 1)]
@@ -696,17 +1177,19 @@ class Run(object):
             self.used['fight_won'] += 1
             self.used['kill'] += 1
             self.kills += 1
+            ship = en['ship']
             model = S.ENEMY_SHIPS[S.SHIP_NAMES[ship & 0x7F]]['model'] if (ship & 0x7F) < len(S.SHIP_NAMES) else None
-            it, n = SH.kill_cargo(self.rng.u16(), SH.LOOT_KILL | min(tier, 7), model)
+            it, n = SH.kill_cargo(self.rng.u16(), SH.LOOT_KILL | min(en['tier'], 7), model)
             if it >= SH.I_ARMOURY or SH.ITEMS[it]['flags'] & SH.ITF_WEAPON:
                 self.used['weapon_drop'] += 1
             if self.policy.pick_pod(self, it, n):
                 self.put(it, n, 'pod')
         elif r['res'] in ('escaped', 'stalemate'):
             self.used['fight_escaped'] += 1
+        return r['res']
 
     def parley_ways(self, fac, tier):
-        _, par = TK.faction_talks()[fac if fac < F.F_N else F.F_SCW]
+        _, par = _ftalks()[fac if fac < F.F_N else F.F_SCW]
         c = TK.ctx_new(credits=self.v['credits'], hold=list(self.v['hold']), cls=self.cls,
                        ship=copy.deepcopy(self.sh), arm=self.v.get('arm'), v=[N.DEMAND[tier], 0],
                        docked=False, jfuel=self.sh['jfuel'],
@@ -714,6 +1197,349 @@ class Run(object):
                        gseed=self.gseed, here=self.node, jumps=self.lanes,
                        kills=self.kills, tier=tier)
         return talk_ways(par, 'PARLEY', c)
+
+    # --- a talk: any record's, by the reference's own ops -----------------------
+    def talk_ctx(self, docked, **kw):
+        sh = self.sh
+        sy, _ = self.system(self.node)
+        c = TK.ctx_new(credits=self.v['credits'], hold=list(self.v['hold']), cls=self.cls,
+                       ship=copy.deepcopy(sh), arm=self.v.get('arm'), docked=docked,
+                       jfuel=sh['jfuel'], sfuel=sh['sfuel'], jcap=self.jcap(), scap=self.scap(),
+                       mask=self.mask(), hdmg=sh['hdmg'], gal=self.g, gseed=self.gseed,
+                       here=self.node, visited=set(self.visited), intel=list(self.intel),
+                       jumps=self.lanes, kills=self.kills, tier=sy['tier'], msn=self.msn,
+                       hull_max=self.hull_max(), putil=SH.ship_putil(sh))
+        c.update(kw)
+        return c
+
+    def talk_apply(self, c):
+        """A way's context back into the run: the bank, the hold, the
+        armoury, the ship and both tanks, a HURT in flight (% of the hull,
+        never the last point: rrsim.apply_hurt's rule, MODELLED), the intel,
+        the mission model"""
+        gain = c['credits'] - self.v['credits']
+        if gain > 0:
+            self.earned['talk'] += gain
+        elif gain < 0:
+            self.spent['talk'] += -gain
+        self.v['credits'] = c['credits']
+        self.v['hold'] = TK._cells(c)
+        if c.get('arm'):
+            self.v['arm'] = c['arm']
+        sh = c['ship']
+        sh['jfuel'] = max(0, min(self.jcap(), c.get('jfuel', sh['jfuel'])))
+        sh['sfuel'] = max(0, min(self.scap(), c.get('sfuel', sh['sfuel'])))
+        if c.get('outcome') == 'fillsub':
+            sh['sfuel'] = self.scap()
+        if not c.get('docked') and c['hurt'][0]:
+            sh['hull'] = max(1, sh['hull'] - self.hull_max() * c['hurt'][0] // 100)
+        self.v['ship'] = sh
+        if c.get('intel') is not None:
+            self.intel = list(c['intel'])
+        if c.get('msn') is not None:
+            self.msn_out(c['msn'])
+
+    def run_talk(self, kind, ways, apply=True):
+        """The policy picks a way (on_talk) -> the way (applied) or None"""
+        if not ways:
+            return None
+        w = ways[self.policy.on_talk(self, kind, ways)]
+        self.est_s += TALK_S
+        if apply:
+            self.talk_apply(w['ctx'])
+        return w
+
+    # --- a place: its mission steps and its arrival event ------------------------
+    def at_poi(self, poi, docking=False):
+        """Arrived at POI `poi` (17.8's ARRIVE): the mission steps placed here
+        fire (24.6), then THE ARRIVAL EVENT (rrenc.poi_entry: the pool's
+        record waiting here, rolled once a place - the WHERE YOU HAVE BEEN
+        bit); a station's own business is its DOCK"""
+        if not docking:
+            self.fire_steps(poi, docked=False)
+        if self.end is not None:
+            return
+        if self.sites:
+            self.site_here(poi)
+            if self.end is not None:
+                return
+        vm = self.vmap.get(self.node, 0)
+        if not (vm >> poi) & 1 and self.pool:
+            sy, rec = self.system(self.node)
+            nd = self.g['nodes'][self.node]
+            import rrenc as E
+            p = sy['pois'][poi]
+            verb = None
+            if p['kind'] == N.K_PLANET:
+                verb = E.place_verb(p, self.settled(poi))
+            pi = E.poi_entry(self.gseed, self.node, poi, p, nd['faction'], sy['tier'], self.pool,
+                             vm, pois=sy['pois'], verb=verb)
+            if pi is not None:
+                self.fire_record(pi, poi)
+        self.vmap[self.node] = self.vmap.get(self.node, 0) | (1 << poi)
+
+    def site_here(self, poi):
+        """SITES at an arrival (22.9, 22.10): a HIDDEN site anchored at this
+        POI FOUND (rrsite.found: known, appended); a site POI ARRIVED at
+        (rrsite.arrive: VISITED - a FIGHT's ship, a talk's site: its talk
+        walked by rrtalk's ops, TF_TAKEN (flag 15) spending it; a take
+        site's content by the salvage key, rrship.work_take)"""
+        import rrsite as RS
+        sy, rec = self.system(self.node)
+        anc = self.anchors.get(self.node) or []
+        if any(a == poi for _, a in anc):
+            rec2, blk2, ids = RS.found(bytes(self.blk), rec, self.node, poi, anc)
+            if ids:
+                self.blk = bytearray(blk2)
+                self.set_record(self.node, rec2)
+                self.used['site_found'] += len(ids)
+                self.note('FOUND %d site(s) at %s' % (len(ids), sy['pois'][poi]['name']))
+                sy, rec = self.system(self.node)
+        p = sy['pois'][poi]
+        if p['kind'] in N.BODIES or not p.get('aux', 0) & 15 or p['kind'] == N.K_STATION:
+            return
+        kind = p['aux'] & 15
+        rec2, blk2, spawn = RS.arrive(bytes(self.blk), rec, self.node, poi, self.rng.u16())
+        self.blk = bytearray(blk2)
+        self.set_record(self.node, rec2)
+        self.used['site_visit'] += 1
+        name = RS.KINDS.get(kind, ('?',))[0]
+        if spawn == 'FIGHT':
+            self.used['site_fight'] += 1
+            en = self.enemy(sy['faction'] or F.F_SCW, 0, 1)
+            self.do_fight(en, self.fight_rec(en, sy, 'site'),
+                          flee=self.policy.on_intercept(self, en) == 'flee')
+            return
+        if kind in RS.TALK_OF:
+            t = RS.TALK_OF[kind]
+            c = self.talk_ctx(False, run=bytearray(self.blk), place=p['name'])
+            tp, st0 = talk_start(t)
+            ways = talk_ways(st0, tp, c, share=(self.g,))
+            w = self.run_talk('site', ways)
+            self.note('SITE %s at %s: %s' % (name, p['name'], 'taken' if w and w['ctx']['flags'] >> 15 & 1
+                                                 else (w and w['outcome']) or 'left'))
+            if w is not None:
+                if isinstance(w['ctx'].get('run'), (bytes, bytearray)):
+                    self.blk = bytearray(w['ctx']['run'])
+                if w['ctx']['flags'] >> 15 & 1:         # (TF_TAKEN: nv_sitet)
+                    self.used['site_take'] += 1
+                    if kind == RS.K_FUEL:
+                        self.used['fuel_cache'] += 1
+                    rec2, blk2 = RS.take_spent(bytes(self.blk), self.system(self.node)[1], self.node, poi)
+                    self.blk = bytearray(blk2)
+                    self.set_record(self.node, rec2)
+                if w['outcome'] == 'fight':
+                    en = self.enemy(sy['faction'] or F.F_SCW, 0, 1)
+                    self.do_fight(en, self.fight_rec(en, sy, 'site'))
+        elif kind in RS.TAKE_KINDS and self.policy.take_site(self, kind):
+            blk2, how, n, pod = SH.work_take(bytes(self.sync()), p['kind'], sy['seed'], poi)
+            if how == SH.SV_TAKEN:
+                v = SH.run_view(blk2)
+                self.v['hold'] = v['hold']
+                a = SH.run3_at('run_stns')
+                self.blk[a:a + SH.STNREC_BYTES] = blk2[a:a + SH.STNREC_BYTES]
+                rec2, blk3 = RS.take_spent(bytes(self.blk), rec, self.node, poi)
+                self.blk = bytearray(blk3)
+                self.set_record(self.node, rec2)
+                self.used['site_take'] += 1
+                it = SH.WORK_ITEM[p['kind']]
+                self.salvage_cr += n * SH.ITEMS[it]['value']
+                self.note('SITE %s at %s: %d %s' % (name, p['name'], n, SH.ITEMS[it]['name']))
+
+    def settled(self, poi):
+        """(28.12) a settled planet: the trade model's own test"""
+        return SH.settled_sys(bytes(self.sync()), self.system(self.node)[1], poi)
+
+    def fire_record(self, pi, poi):
+        """THE FIRE of pool record `pi` at POI `poi` (23.5, 23.16): its V0 and
+        V1 (rrenc.fire_values, the standing's nudge), its spawn
+        (fire_spawn: a HOLD turned HOSTILE by a bad standing), its talk
+        walked by rrtalk's ops (talk_ways over the set's chunk), and its
+        ship fought when it comes to that (SP_FIGHT, or the talk's 'fight')"""
+        import rrenc as E
+        r = self.pool[pi]
+        sy, _ = self.system(self.node)
+        nd = self.g['nodes'][self.node]
+        holder = nd['faction']
+        v0, v1 = E.fire_values(r, sy['tier'], holder, self.stand)
+        sp, host = E.fire_spawn(r, holder, self.stand, self.gseed, self.node, poi, self.lanes)
+        fac = r.get('sfac') or holder
+        self.used['event'] += 1
+        kinds = ('event', 'fight-event', 'hail-event', 'civil-event', 'civil-fight', 'item-event')
+        self.used[kinds[sp] if sp < len(kinds) else 'event'] += 1
+        name = 'set %d rec %d' % (r['set'], r.get('k', 0))
+        out = None
+        if not host and r.get('node', 0xFF) != 0xFF:
+            ways = talk_ways(r['node'], None, self.talk_ctx(False, v=[v0, v1], sfac=fac if fac <= 6 else 0,
+                                                              spk=2),
+                             nodes=enc_nodes(r['set'], r['chunk']), share=(self.g,))
+            w = self.run_talk('event', ways)
+            out = w and w['outcome']
+            self.note('EVENT %s at %s: %s' % (name, sy['pois'][poi]['name'], out or 'talked'))
+        if sp in (E.SP_FIGHT, E.SP_CIVFIGHT) or out == 'fight' or host:
+            en = self.enemy(fac, r.get('ship', 0), r.get('prof', 1))
+            self.do_fight(en, self.fight_rec(en, sy, 'event'),
+                          flee=self.policy.on_intercept(self, en) == 'flee')
+
+    # --- missions (REGULUS-SPEC 24; rrmsn.Run on the run's pool) ---------------
+    def msn_said(self):
+        for s in self.msn.said:
+            self.note(s)
+            if s == M.SAID[M.FAILED]:
+                self.used['msn_failed'] += 1
+                self.mlog.append(('failed', '', ''))
+            elif s == M.SAID[M.LAPSED]:
+                self.used['msn_lapsed'] += 1
+                self.mlog.append(('lapsed', '', ''))
+        self.msn.said = []
+
+    def msn_name(self, k):
+        e = M.entry(self.msn.m, k)
+        return self.pool[e['hdr']].get('name', '?') if e['hdr'] < len(self.pool) else '?'
+
+    def step_place(self, k):
+        """Slot k's step as the bot flies to it -> (node, POI or None, docked).
+        A step on HERE's node not yet RESOLVED is resolved now (STN's ms_res,
+        NAV's ne_mhere: rrmsn.here_poi over HERE's record and its bits); a
+        FIXED step (25.4) its MS_MODEL; a MISSION SITE's POI its ANCHOR
+        (rrsite.anchor_of: the body the site is placed NEAR - MODELLED, the
+        bot's record carries no site POI); a DOCK any station of the node
+        (the giver's own when it says so)."""
+        m = self.msn.m
+        e = M.entry(m, k)
+        st = self.msn.step(e['hdr'], e['step'])
+        if st['kind'] == M.MS_DOCK:
+            return e['tnode'], (None if e['tpoi'] == 0xFF else e['tpoi']), True
+        if e['tnode'] != self.node:
+            return e['tnode'], None, False
+        b = k * M.ML_SIZE
+        if st['mflags'] & M.MF_FIXED:
+            return e['tnode'], st['model'], False
+        if not e['state'] & M.MLS_RES or e['state'] & M.MLS_ANY:
+            self.msn_in()
+            p = self.msn.here_poi(e['tnode'], e['tpoi'], st, k)
+            if p is None:
+                sy, _ = self.system(self.node)
+                p = e['tpoi'] % max(1, len(sy['pois']))
+            m[b + M.ML_TPOI] = p
+            m[b + M.ML_STATE] = (e['state'] | M.MLS_RES) & ~M.MLS_ANY & 255
+            return e['tnode'], p, False
+        if e['state'] & M.MLS_SITE:
+            import rrsite as RS
+            seed = struct.unpack_from('<H', self.msn.sites, RS.GEN_BYTES + (e['tpoi'] & 7) * RS.RT_BYTES + 4)[0]
+            return e['tnode'], RS.anchor_of(self.system(self.node)[1], RS.K_MSN, seed), False
+        return e['tnode'], e['tpoi'], False
+
+    def mission_targets(self):
+        """What the log asks the player to fly to: [(slot, node, POI|None,
+        docked)] - the END MISSION's (slot 6) last."""
+        out = []
+        for k in range(M.LOG_N):
+            if M.active(self.msn.m, k):
+                out.append((k,) + self.step_place(k))
+        return sorted(out, key=lambda x: x[0] == M.END_SLOT)
+
+    def fire_steps(self, poi, docked):
+        """The log's steps placed at this POI (or, docked, this station) fire
+        (24.6): the step's talk walked by rrtalk's mission ops on rrmsn's
+        model (canmsn, mstep, givecargo, rep ...), its ship fought (a KILL
+        or GONE step's: rrmsn.ship_gone), the talk's end (talk_end)."""
+        for k in range(M.LOG_N):
+            if self.end is not None or not M.active(self.msn.m, k):
+                continue
+            node, p, dk = self.step_place(k)
+            if node != self.node or dk != docked:
+                continue
+            if dk:
+                sy, _ = self.system(self.node)
+                st = self.msn.step(M.entry(self.msn.m, k)['hdr'], M.entry(self.msn.m, k)['step'])
+                if p is not None and p != poi:
+                    continue
+                if p is None and 1 <= st['sfac'] <= 6 and sy['pois'][poi].get('faction', 0) != st['sfac']:
+                    continue
+            elif p != poi:
+                continue
+            self.fire_step(k, poi)
+
+    def fire_step(self, k, poi):
+        import rrenc as E
+        m = self.msn.m
+        e = M.entry(m, k)
+        h = self.msn.header(e['hdr'])
+        st = self.msn.step(e['hdr'], e['step'])
+        sy, _ = self.system(self.node)
+        nd = self.g['nodes'][self.node]
+        gfac = self.g['nodes'][e['gnode']]['faction']
+        fac = st['sfac']
+        if fac == M.SFAC_RIVAL:
+            fac = M.rival_of(h, gfac)
+        elif fac == M.SFAC_GIVER or not fac:
+            fac = gfac or nd['faction']
+        name = self.msn_name(k)
+        m[k * M.ML_SIZE + M.ML_STATE] |= M.MLS_FIRED
+        self.used['msn_step'] += 1
+        self.msn.talk_slot = k
+        out = None
+        if st['node'] != 0xFF:
+            self.msn_in()
+            c = self.talk_ctx(bool(st['kind'] == M.MS_DOCK), v=[e['pay'], M.scale(h['v1'], nd['tier'])],
+                              sfac=fac if fac <= 6 else 0, spk=1 if st['kind'] == M.MS_DOCK else 2,
+                              place=sy['pois'][poi]['name'])
+            ways = talk_ways(st['node'], None, c, nodes=enc_nodes(e['set'], st['chunk']), share=(self.g,))
+            w = self.run_talk('step', ways)
+            out = w and w['outcome']
+            if w is not None:
+                self.msn.talk_slot = k
+                self.msn.talk_end(w['ctx'])
+        self.note('MISSION %s step %d at %s: %s' % (name, e['step'], sy['pois'][poi]['name'],
+                                                   out or ('advanced' if M.active(self.msn.m, k) else 'ended')))
+        ship = st['spawn'] in (E.SP_FIGHT, E.SP_CIVFIGHT) or out == 'fight'
+        if ship and M.active(self.msn.m, k) and M.entry(self.msn.m, k)['step'] == e['step']:
+            en = self.enemy(fac, st['ship'], st['prof'])
+            r = self.do_fight(en, self.fight_rec(en, sy, 'mission'),
+                              flee=k != M.END_SLOT and self.policy.on_intercept(self, en) == 'flee')
+            if self.end is not None:
+                return
+            if st['mflags'] & (M.MF_KILL | M.MF_GONE):
+                self.msn.ship_gone(k, r == 'won')
+            if k == M.END_SLOT and r != 'won':      # (25.8: re-placed, fought again - a
+                self.end_tries += 1                 # fight the hands cannot win ends it)
+                if self.end_tries >= END_TRIES:
+                    self.finish('stalled', 'the END MISSION\'s fight not won in %d tries (%s %s t%d)' % (
+                        END_TRIES, F.WORDS[fac] if fac < len(F.WORDS) else '?', en['name'], en['tier'] + 1))
+                    return
+        self.msn.talk_slot = None
+        self.msn_said()
+        self.mission_settle(k, e, name)
+
+    def mission_settle(self, k, e, name):
+        """After a step: DONE (the slot freed and the done count moved), or
+        on to its next step; slot 6 DONE at the star is THE WIN (25.8)"""
+        if M.active(self.msn.m, k):
+            return
+        done = self.msn.m[M.O_MDONE]
+        if k == M.END_SLOT:
+            self.sync(won=True)
+            self.finish('regulus', 'REGULUS reached: the END MISSION flown')
+            return
+        if getattr(self, '_mdone', 0) < done:
+            self._mdone = done
+            self.used['msn_done'] += 1
+            self.mpay += e['pay']
+            self.mlog.append(('done', name, e['pay']))
+            self.note('MISSION DONE: %s (%d CR)' % (name, e['pay']))
+
+    def abandon(self, k, why):
+        """THE PLAYER'S ABANDON (24.7, 15.10.3: CONTRACTOR costs standing)"""
+        if not M.active(self.msn.m, k) or k == M.END_SLOT:
+            return
+        name = self.msn_name(k)
+        c = dict(hold=list(self.v['hold']))
+        self.msn.abandon(k, c)
+        self.v['hold'] = TK._cells(c)
+        self.used['msn_abandon'] += 1
+        self.mlog.append(('abandoned', name, why))
+        self.note('ABANDON %s (%s)' % (name, why))
 
     def put(self, it, n, why):
         h, left = SH.hold_put(self.v['hold'], self.mask(), self.sh['hdmg'], it, n)
@@ -736,33 +1562,63 @@ class Run(object):
             self.note('BREACH: %d section(s) lost' % len(lost))
 
     # --- a station ------------------------------------------------------------
+    def station(self, poi):
+        sy, rec = self.system(self.node)
+        st = SH.sys_station(rec, poi + 1, self.node, self.g['home'], self.stands(), run=bytes(self.sync()))
+        return SH.with_sold(st, SH.fsold_get(self.tbl, self.node, poi))
+
+    def station_plain(self, poi):
+        """the station's record without HERE's trade (services, fuel left,
+        prices): what the system map and a policy's look-ahead read"""
+        sy, rec = self.system(self.node)
+        st = SH.sys_station(rec, poi + 1, self.node, self.g['home'], self.stands())
+        return SH.with_sold(st, SH.fsold_get(self.tbl, self.node, poi))
+
+    def law(self):
+        return SH.law_level(SH.cache_node(self.blk, self.node))
+
     def dock(self, poi, start=False):
+        sy, _ = self.system(self.node)
+        fac = sy['pois'][poi].get('faction', 0)
+        if not start and 1 <= fac <= 6 and not M.dock_ok(self.stand(fac)):
+            self.used['barred'] += 1        # (24.10) a BARRED faction's station refuses
+            self.note('BARRED at %s' % sy['pois'][poi]['name'])
+            return
         st = self.station(poi)
         self.used['dock'] += 1
         self.est_s += DOCK_S
         fl = SH.stnrec_get(self.tbl, self.node, poi)[0]
-        sy, _ = self.system(self.node)
+        if not start:                       # (28.11.6) THE DOCKING SCAN
+            law = self.law()
+            if SH.dock_scanned(self.gseed, self.node, poi, self.lanes, law, self.stand(fac), fac,
+                               SH.has_perk(self.blk, SH.PK_SMUG)):
+                self.used['dock_scan'] += 1
+                h, fine, units, s2, said = SH.scan_apply(self.v['hold'], self.cls, self.sh['util'], fac,
+                                                         law, self.stand(fac))
+                if units:
+                    self.used['seized'] += 1
+                    self.v['hold'] = h
+                    paid = min(fine, self.v['credits'])
+                    self.v['credits'] -= paid
+                    self.spent['fines'] += paid
+                    if 1 <= fac <= 6:
+                        M.rep(self.msn.m, fac, s2 - self.stand(fac))
+                    self.note('SCANNED: %s, fine %d' % (said, fine))
         if not start and not fl & SH.RRFS_GREET:
-            fac = sy['pois'][poi].get('faction', 0)
-            hail, _ = TK.faction_talks()[fac if fac < F.F_N else 0]
+            hail, _ = _ftalks()[fac if fac < F.F_N else 0]
             hail += (st['seed'] % F.HAILS)          # (APPROXIMATE: the guest's hash picks one of three)
-            c = TK.ctx_new(credits=self.v['credits'], hold=list(self.v['hold']), cls=self.cls,
-                           ship=copy.deepcopy(self.sh), arm=self.v.get('arm'), docked=True,
-                           jfuel=self.sh['jfuel'], name=sy['pois'][poi]['name'][:8])
-            ways = [w for w in talk_ways(hail, 'HAILS', c) if w['outcome'] == 'dock']
+            c = self.talk_ctx(True, name=sy['pois'][poi]['name'][:8], sfac=fac if fac <= 6 else 0, spk=1)
+            ways = [w for w in talk_ways(hail, 'HAILS', c, share=(self.g,)) if w['outcome'] == 'dock']
             self.used['hail'] += 1
-            self.est_s += TALK_S
             if not ways:
                 self.note('HAIL at %s: no way to dock' % sy['pois'][poi]['name'])
                 return
-            w = ways[self.policy.on_talk(self, 'hail', ways)]
-            gain = w['ctx']['credits'] - self.v['credits']
-            self.earned['talk'] += max(0, gain)
-            self.v['credits'] = w['ctx']['credits']
-            self.v['hold'] = TK._cells(w['ctx'])
-            self.v['ship'] = w['ctx']['ship']
+            self.run_talk('hail', ways)
         self.tbl = SH.stnrec_put(self.tbl, self.node, poi, flags=(fl | SH.RRFS_LIVE | SH.RRFS_GREET))
-        d = Dock(self, poi, st)
+        self.fire_steps(poi, docked=True)
+        if self.end is not None:
+            return
+        d = Dock(self, poi, self.station(poi))
         self.policy.at_dock(self, d)
         self.facts = SH.facts_put(self.facts, self.node,
                                   SH.node_facts(self.system(self.node)[1], self.tbl, self.node, self.home()))
@@ -772,12 +1628,7 @@ class Run(object):
         """THE SALVAGE KEY at a wreck or a belt (rrship.work_take's rule on
         the bot's own state: the place's key, its units - a wreck's SCRAP
         with the salvage bonus, a belt's ROCK - into the hold WHOLE or not
-        at all, the place WORKED). A SITE's wreck or rock (REGULUS-SPEC
-        22.16) is SPENT by its take instead - rrsite.take_spent, no WORKED
-        record - and a FUEL DUMP, STASH or STORES only by its talk's taking
-        choice; the bot's systems carry no sites yet (rrplay flies to none),
-        so the rule is written here for the day they do, as intercept's
-        CIVIL_NOT_TARGET is."""
+        at all, the place WORKED)."""
         sy, _ = self.system(self.node)
         kind = sy['pois'][poi]['kind']
         self.est_s += WORK_S
@@ -793,7 +1644,38 @@ class Run(object):
         self.v['hold'] = h
         self.tbl = SH.stnrec_put(self.tbl, self.node, poi, flags=fl | SH.RRFS_LIVE | SH.RRFS_WORKED)
         self.used['salvage_wreck' if kind == N.K_WRECK else 'salvage_belt'] += 1
+        self.salvage_cr += n * SH.ITEMS[SH.WORK_ITEM[kind]]['value']
         self.note('SALVAGE %s: %d %s' % (sy['pois'][poi]['name'], n, SH.ITEMS[SH.WORK_ITEM[kind]]['name']))
+
+    def skim(self, poi):
+        """SKIMMING A GAS GIANT (27.12): rrship.skim_take on the RUN block -
+        the pass's units into the sub tank, the passes counted, DRY at the
+        limit"""
+        sy, _ = self.system(self.node)
+        self.est_s += WORK_S
+        blk, how, n = SH.skim_take(bytes(self.sync()), sy['seed'], poi, self.sh['sfuel'], self.scap())
+        a = SH.run3_at('run_stns')
+        self.blk[a:a + SH.STNREC_BYTES] = blk[a:a + SH.STNREC_BYTES]
+        a, b = self._bm()
+        self.blk[a:b] = blk[a:b]
+        if n:
+            self.sh['sfuel'] += n
+            self.used['skim'] += 1
+            self.note('SKIM %s: +%dS' % (sy['pois'][poi]['name'], n))
+
+    def giants(self):
+        """The gas giants here not skimmed dry: [poi]"""
+        sy, _ = self.system(self.node)
+        return [i for i, p in enumerate(sy['pois']) if SH.is_giant(p)
+                and not SH.stnrec_get(self.tbl, self.node, i)[0] & SH.RRFS_WORKED]
+
+    def land(self, poi):
+        """A SURFACE MARKET (28.12): sell what the settlement wants
+        (here_surface, surface_sale, surface_deal) and buy what it sells when
+        the policy wants it"""
+        self.est_s += DOCK_S
+        self.used['land'] += 1
+        self.policy.at_surface(self, Surface(self, poi))
 
     def go_gate(self, node):
         gates = self.gates()
@@ -801,7 +1683,10 @@ class Run(object):
             self.finish('gave_up', 'no gate to node %d' % node)
             return
         self.travel(gates[node])
-        if self.end is not None:
+        if self.end is not None or self.here != gates[node]:
+            return
+        self.at_poi(gates[node])
+        if self.end is not None or not self.policy.leave_ok(self):
             return
         c = G.cost_ab(self.g, self.node, node)     # (REGULUS-SPEC 27.3)
         if self.sh['jfuel'] < c:
@@ -811,6 +1696,10 @@ class Run(object):
             self.finish('gave_up', 'wandered %d lanes' % self.lanes)
             return
         self.sys_log[-1]['out'] = self.snap()
+        self.msn_in()                               # (24.7) a departure: every
+        self.msn.depart()                           # IN-SYSTEM mission FAILS
+        self.msn_out()
+        self.msn_said()
         self.sh['jfuel'] -= c
         ln = G.lane_len(self.g, self.node, node)
         self.ticks += G.lane_ticks(ln)
@@ -823,25 +1712,83 @@ class Run(object):
         back = {G.gate_node(self.g, node, p['name']): i for i, p in enumerate(sy['pois'])
                 if p['kind'] == N.K_GATE}
         self.here = back[self.prev]
+        self.vmap[node] = self.vmap.get(node, 0) | (1 << self.here)     # (the entry gate: no roll)
         self.P = list(N.ppos(sy['pois'][self.here]))
         self.arrive()
 
     # --- the end ---------------------------------------------------------------
+    # --- what the player has SEEN of markets (the screens, nothing hidden) -------
+    def seen_market(self, dock):
+        for it, m in dock.goods().items():
+            if m['bid']:
+                self.seen_bids.setdefault(it, {})[(self.node, dock.poi)] = m['bid']
+
+    def best_seen(self, it):
+        """The best bid the player has SEEN for `it` at a station within two
+        lanes of here (what a docked market showed - prices move, so it is
+        a memory, not a promise)"""
+        hp = G.hops(self.g, self.node)
+        b = [v for (n, p), v in self.seen_bids.get(it, {}).items() if hp.get(n, 9) <= 2 and n != self.node]
+        return max(b) if b else 0
+
+    def hold_contra(self):
+        return any(it in SH.CONTRA for it, n in self.v['hold'] if n)
+
+    def free_cells(self):
+        m = self.mask()
+        return sum(1 for c, (it, n) in enumerate(self.v['hold']) if not it and m >> c & 1
+                   and not self.sh['hdmg'] >> c & 1)
+
+    # --- trade accounting (what a good cost, what it fetched) -------------------
+    def trade_bought(self, it, q, cr, role):
+        self.spent['goods'] += cr
+        self.used['trade_buy'] += 1
+        if it in SH.CONTRA:
+            self.used['contra_buy'] += 1
+        h = self.held.setdefault(it, [0, 0])
+        h[0] += q
+        h[1] += cr
+        self.trades.append((self.node, SH.ITEMS[it]['name'], -q, cr, role))
+
+    def trade_sold(self, it, q, cr, role):
+        """q units of `it` sold for cr: the profit against what they cost
+        (the hold's average; salvage and pods cost nothing)"""
+        h = self.held.get(it)
+        cost = 0
+        if h and h[0]:
+            k = min(q, h[0])
+            cost = h[1] * k // h[0]
+            h[0] -= k
+            h[1] -= cost
+        self.earned['goods'] += cr
+        self.used['trade_sell'] += 1
+        if role is not None:
+            self.used[('trade_made', 'trade_made', 'trade_made', 'trade_sell', 'trade_wanted',
+                       'trade_needed')[role]] += 1
+        self.trades.append((self.node, SH.ITEMS[it]['name'], q, cr, cost))
+
+    # --- the end ---------------------------------------------------------------
     def crowns(self):
-        a = (G.META_SYS * len(self.visited) + G.META_JUMP * self.lanes + G.META_KILL * self.kills)
-        return min(0xFFFF, a + (G.META_WIN if self.end == 'regulus' else 0))
+        """THE AWARD (rrgal.meta_award on the run's block: the systems, the
+        lanes, the kills, REGULUS, the EFFECTS' bonus - KEEPSAKE's - and
+        MEMORIAL FUND's)"""
+        return G.meta_award(bytes(self.sync(won=self.end == 'regulus')))
 
     def result(self):
         nd = self.g['nodes'][self.node]
         mins = self.ticks / TICKS_S / 60 + self.est_s / 60
+        prof = sum(cr - cost for _, _, q, cr, cost in self.trades if q > 0)
         return dict(gseed=self.gseed, cls=SH.CLASS_NAMES[self.cls], policy=self.policy.name,
                     pilot=self.pilot.key(), end=self.end, why=self.end_why, col=nd['col'],
                     tier=nd['tier'], lanes=self.lanes, systems=len(self.visited),
                     hops=G.hops(self.g)[self.g['regulus']], kills=self.kills,
                     fights=self.fights, ticks=self.ticks, minutes=round(mins, 2),
-                    crowns=self.crowns(), used=self.used, cols=self.cols, bought=self.bought,
+                    crowns=self.crowns(), used=dict(self.used), cols=self.cols, bought=self.bought,
                     wanted=self.wanted, spent=self.spent, earned=self.earned,
                     credits=self.v['credits'], min_cr=self.min_cr,
+                    picks=[SH.CATALOGUE[SH.PERK_IDS[p - 1]]['name'] for p in self.picks if p],
+                    jlevel=self.jlevel, trade_profit=prof, salvage=self.salvage_cr,
+                    msn_pay=self.mpay, mlog=self.mlog,
                     log=self.sys_log if self.trace else None)
 
 
@@ -931,21 +1878,49 @@ class Dock(object):
         return before - cr
 
     def market(self):
-        """The market's stock -> [(k, item, price)]."""
+        """The market's stock -> [(k, item, price)] (trade goods at their
+        role's ask: rrship.with_trade)"""
         if not self.offers(SH.SVC_MARKET):
             return []
         return [(k, it, SH.item_price(self.st, it)) for k, it in enumerate(self.st['stock'])]
 
-    def sell_goods(self, keep=()):
-        """Sell every stack that is for sale (not mission cargo, not a
-        keepsake) and not in `keep` (item ids): -> credits gained."""
+    def refresh(self):
+        self.st = self.run.station(self.poi)
+
+    # -- TRADE (28.17-28.18: the price engine on the RUN block) ------------------
+    def goods(self):
+        """What this station's market shows of the thirteen trade goods ->
+        {good: dict(role, stock, capleft, ask, bid, need)} (rrship.here_market
+        through sys_station's with_trade) - what the screen says, nothing
+        hidden"""
+        return dict(self.st.get('trade') or {})
+
+    def deal(self, it, delta):
+        """A deal's record (rrship.here_deal: the station's trade record,
+        the need spent or the stock taken) on the run's block"""
+        r = self.run
+        sy, rec = r.system(r.node)
+        r.blk = bytearray(SH.here_deal(bytes(r.sync()), rec, self.poi, it, delta))
+        self.refresh()
+
+    def sell_goods(self, keep=(), want=None):
+        """Sell the stacks that are for sale (not mission cargo, not a
+        keepsake) and not in `keep` (item ids); `want(it, unit_bid)` says
+        whether a trade good is worth selling here (None: everything) ->
+        credits gained. A trade good sells at its bids unit by unit (the
+        need spent: rrship.sell's trade_sale) and its deal is recorded."""
         r = self.run
         if not (self.offers(SH.SVC_MARKET) or self.st.get('yard')):
             return 0
         got = 0
-        for i, (it, n) in enumerate(r.v['hold']):
+        for i in range(len(r.v['hold'])):
+            it, n = r.v['hold'][i]
             if not it or it in keep:
                 continue
+            tr = self.st.get('trade') or {}
+            if it in tr:
+                if not tr[it]['bid'] or (want is not None and not want(it, tr[it]['bid'])):
+                    continue
             before = r.v['credits']
             cr, h, ok = SH.sell(r.v['credits'], r.v['hold'], i, self.st, r.v.get('arm'))
             if ok:
@@ -953,13 +1928,173 @@ class Dock(object):
                     arm = list(r.v['arm'])
                     arm[it - SH.I_ARMOURY] = SH.ARM_EMPTY
                     r.v['arm'] = arm
+                q = n - (h[i][1] if h[i][0] == it else 0)
                 r.v.update(credits=cr, hold=h)
-                got += cr - before
-                r.used['sell_yard' if (self.st.get('yard') and it == SH.I_SCRAP) else 'sell'] += 1
+                gain = cr - before
+                got += gain
+                if it in tr and q:
+                    self.deal(it, q)
+                    r.trade_sold(it, q, gain, tr[it]['role'])
+                else:
+                    r.used['sell_yard' if (self.st.get('yard') and it == SH.I_SCRAP) else 'sell'] += 1
+                    r.earned['sell'] += gain
         if got:
-            r.earned['sell'] += got
             r.note('SELL +%dCR' % got)
         return got
+
+    def buy_goods(self, it, q):
+        """BUY q units of trade good `it` at its ask (market_take: the stock
+        left, the hold's room, the bank) and record the deal -> units"""
+        r = self.run
+        tr = self.st.get('trade') or {}
+        if it not in tr or not tr[it]['stock'] or it not in self.st['stock']:
+            return 0
+        k = self.st['stock'].index(it)
+        q = min(q, SH.market_max(r.v, self.st, k))
+        if q <= 0 or not SH.market_entry(r.v, self.st, k, q)[0]:
+            return 0
+        p = SH.item_price(self.st, it)
+        r.v = SH.market_take(r.v, self.st, k, q)
+        self.deal(it, -q)
+        r.trade_bought(it, q, q * p, tr[it]['role'])
+        r.note('BUY %d %s at %d (%s)' % (q, SH.ITEMS[it]['name'], p, SH.ROLE_SAY[tr[it]['role']]))
+        return q
+
+    def back_room(self):
+        """(28.11.3) Does this station have a BACK ROOM, not lying low?"""
+        r = self.run
+        nd = dict(SH.cache_node(r.blk, r.node), sseed=G.mix(r.gseed, r.node))
+        sts = [i for i in r.stations()]
+        k = sts.index(self.poi) if self.poi in sts else 0
+        if k > 2:
+            return False
+        fac = SH.station_faction(nd, k)
+        return SH.ifback(r.tbl, r.node, self.poi, SH.back_room(r.gseed, r.node, k, fac, r.law()))
+
+    def backroom_sell(self, it, lot=1):
+        """THE BACK ROOM (28.11.3: rrship.backroom_sale, the guest's own
+        rule): contraband `it` sold a lot at a time - a DEAL or a FLUSH paid,
+        a STING fined (the station lies low) -> credits net"""
+        r = self.run
+        sy, _ = r.system(r.node)
+        fac = sy['pois'][self.poi].get('faction', 0)
+        got = 0
+        r.used['backroom'] += 1
+        while SH.hold_units(r.v['hold'], it) and self.back_room():
+            tbl = SH.trade_tbl(r.blk)
+            cap = SH.br_capleft(tbl, r.node, self.poi, it, r.lanes)
+            if not cap:
+                break
+            u = min(lot, cap, SH.hold_units(r.v['hold'], it))
+            net = max(0, SH.trade_get(tbl, r.node, self.poi, it, r.lanes))
+            x = SH.backroom_sale(r.gseed, r.node, self.poi, r.lanes, net, u, it, r.law(),
+                                 self.st['level'], fac in SH.CONTRA[it]['wants'],
+                                 SH.has_perk(r.blk, SH.PK_SMUG))
+            r.v['hold'] = SH.hold_take(r.v['hold'], it, u, r.v.get('arm'))[0]
+            if x['out'] == 'sting':
+                fine = min(x['fine'], r.v['credits'])
+                r.v['credits'] -= fine
+                r.spent['fines'] += fine
+                r.tbl = SH.lie_low(r.tbl, r.node, self.poi)
+                r.used['sting'] += 1
+                r.trade_sold(it, u, 0, None)
+                r.note('BACK ROOM STING: %d %s lost, fine %d' % (u, SH.ITEMS[it]['name'], fine))
+                return got - fine
+            r.v['credits'] += x['cr']
+            got += x['cr']
+            r.trade_sold(it, u, x['cr'], None)
+            try:                            # (the record a back room's sales spend)
+                r.blk = bytearray(SH.here_deal(bytes(r.sync()), r.system(r.node)[1], self.poi, it, u))
+            except StopIteration:
+                pass
+        if got:
+            r.note('BACK ROOM +%dCR' % got)
+        return got
+
+    # -- MISSIONS: the station's BOARD (24.9) ------------------------------------
+    def board(self):
+        """THE BOARD (rrmsn.Run.board: rolled once a run, a taken row gone):
+        -> [dict(o (the offer), name, type, pay, dest node, hops, lanes
+        limit, in-system, back)] - what the board's rows and {Dn} say"""
+        r = self.run
+        if not r.missions or self.st['poi'] == SH.NO_POI:
+            return []
+        sy, _ = r.system(r.node)
+        sfac = sy['pois'][self.poi].get('faction', 0)
+        r.msn_in()
+        dry = not SH.sys_stocks(SH.record_sold(r.system(r.node)[1], r.tbl, r.node), r.home())
+        offers = r.msn.board(r.node, self.poi, sfac, dry)
+        r.msn_out()
+        out = []
+        hp = G.hops(r.g, r.node)
+        for o in offers:
+            h = r.msn.header(o['hdr'])
+            out.append(dict(o=o, name=r.pool[o['hdr']].get('name', '?'), type=M.TYPES[h['type']][0],
+                            pay=o['pay'], dest=o['tnode'], hops=hp.get(o['tnode'], 9),
+                            limit=h['limit'], insys=not h['scope'] & M.SC_CROSS, back=o['back'],
+                            steps=h['steps']))
+        if out:
+            r.used['board'] += 1
+        return out
+
+    def take(self, b):
+        """TAKE a board offer: the offer's own talk walked (its canmsn,
+        mission, givecargo ... - rrtalk's ops on rrmsn's model) by a way
+        that accepts it -> True when the log took it"""
+        r = self.run
+        o = b['o']
+        h = r.msn.header(o['hdr'])
+        if r.msn.can(o['hdr']) or h['node'] == 0xFF:
+            return False
+        sy, _ = r.system(r.node)
+        sfac = sy['pois'][self.poi].get('faction', 0)
+        r.msn_in()
+        r.msn.pending = o
+        n0 = M.count(r.msn.m)
+        c = r.talk_ctx(True, v=[o['pay'], o['v1']], sfac=sfac if sfac <= 6 else 0, spk=1,
+                       poi=self.poi, place=r.msn.offer_place(o, self.poi),
+                       name=sy['pois'][self.poi]['name'][:8])
+        ways = [w for w in talk_ways(h['node'], None, c, nodes=enc_nodes(r.pool[o['hdr']]['set'], h['chunk']),
+                                     share=(r.g,))
+                if M.count(w['ctx']['msn'].m) > n0]
+        if not ways:
+            r.msn.pending = None
+            return False
+        r.run_talk('offer', ways)
+        r.msn.pending = None
+        r.used['msn_take'] += 1
+        r.mlog.append(('taken', b['name'], '%s %d CR -> %s' % (b['type'], b['pay'],
+                                                            r.g['nodes'][b['dest']]['name'])))
+        r.note('MISSION TAKEN: %s (%s, %d CR, %s)' % (b['name'], b['type'], b['pay'],
+                                                     'here' if b['dest'] == r.node else
+                                                     r.g['nodes'][b['dest']]['name']))
+        r.msn_said()
+        return True
+
+    # -- OUTFIT (19.18.11: outfit_take's rules) -----------------------------------
+    def upgrade(self, sl, stat):
+        """A grade of `stat` on slot `sl` (OUTFIT's UPGRADE row: the price
+        up_price, the cap, the minimum step) -> True when bought"""
+        r = self.run
+        if not self.offers(SH.SVC_OUTFIT):
+            return False
+        row = (SH.O_UP, stat)
+        if row not in SH.outfit_rows(r.v, self.st, sl):
+            return False
+        ok, why, _ = SH.outfit_entry(r.v, self.st, sl, row)
+        if not ok:
+            if why.startswith('NEED'):
+                nm = '%s %s' % (SH.SL_LABEL[sl], SH.up_words(sl, stat << 4)[1])
+                r.wanted[nm] = r.wanted.get(nm, 0) + 1
+            return False
+        before = r.v['credits']
+        r.v = SH.outfit_take(r.v, self.st, sl, row)
+        r.spent['fit'] += before - r.v['credits']
+        r.used['drive_upgrade' if sl == SH.SL_DRIVE else 'upgrade'] += 1
+        nm = '%s %s' % (SH.SL_LABEL[sl], SH.up_words(sl, stat << 4)[1])
+        r.bought[nm] = r.bought.get(nm, 0) + 1
+        r.note('UPGRADE %s (%dCR)' % (nm, before - r.v['credits']))
+        return True
 
     def buy(self, k):
         r = self.run
@@ -969,6 +2104,9 @@ class Dock(object):
         if not ok:
             if why.startswith('NEED'):
                 r.wanted[SH.ITEMS[it]['name']] = r.wanted.get(SH.ITEMS[it]['name'], 0) + 1
+            return False
+        if why == SH.MKT_NOFIT:             # (19.18.7: WILL NOT FIT THIS SHIP - a player
+            r.used['wont_fit'] += 1         # reads the warning and does not buy)
             return False
         r.v = SH.market_take(r.v, self.st, k)
         r.spent['market'] += p
@@ -1003,34 +2141,85 @@ class Dock(object):
 
     def swap_weapon(self, it, sl):
         """A bought weapon (bare `it` or an armoury instance in the hold) onto
-        mount `sl` (SL_GUN / SL_ALT), replacing what is there (the old is
-        dropped: APPROXIMATE - the guest puts it in the hold), the fee paid."""
+        mount `sl` by OUTFIT's FIT row (rrship.outfit_take: the fee, what was
+        there into that cell), then the old one SOLD here if it can be."""
         r = self.run
         if not self.offers(SH.SVC_OUTFIT) or SH.fit_why(r.v, sl, it):
             return False
         cell = next((i for i, (x, n) in enumerate(r.v['hold']) if x == it), None)
-        fee = SH.fit_fee(r.v, self.st, it)
-        if cell is None or r.v['credits'] < fee:
+        if cell is None:
             return False
-        x = SH.item(it, r.v.get('arm'))
-        wid = x['part']
-        v = dict(r.v, ship=dict(r.sh, parts=list(r.sh['parts']), upg=list(r.sh['upg']),
-                                ammo=list(r.sh['ammo']), rsv=list(r.sh['rsv'])))
-        rounds = x['inst'][3] if 'inst' in x else (SH.first_rack(it) or 0)
-        SH.slot_fit(v, sl, wid, (0, 0), rounds)
-        h = list(v['hold'])
-        h[cell] = (0, 0)
-        if it >= SH.I_ARMOURY:
-            arm = list(v['arm'])
-            arm[it - SH.I_ARMOURY] = SH.ARM_EMPTY
-            v['arm'] = arm
-        v['hold'] = h
-        v['credits'] -= fee
-        r.v = v
-        r.spent['fit'] += fee
+        row = (SH.O_FIT, cell)
+        if not SH.outfit_entry(r.v, self.st, sl, row)[0]:
+            return False
+        before = r.v['credits']
+        r.v = SH.outfit_take(r.v, self.st, sl, row)
+        r.spent['fit'] += before - r.v['credits']
         r.used['swap_weapon'] += 1
-        r.note('FIT %s on %s' % (SH.WEAPONS[wid]['name'], SH.SL_LABEL[sl]))
+        wid = SH.item(it, r.v.get('arm'))['part'] if it < SH.I_ARMOURY else r.sh['parts'][sl]
+        r.note('FIT %s on %s' % (SH.WEAPONS[r.sh['parts'][sl]]['name'] if r.sh['parts'][sl] < SH.W_N else wid,
+                                 SH.SL_LABEL[sl]))
+        old = r.v['hold'][cell][0]
+        if old:
+            self.sell_cell(cell)
         return True
+
+    def sell_cell(self, i):
+        r = self.run
+        it = r.v['hold'][i][0]
+        before = r.v['credits']
+        cr, h, ok = SH.sell(r.v['credits'], r.v['hold'], i, self.st, r.v.get('arm'))
+        if ok:
+            if it >= SH.I_ARMOURY:
+                arm = list(r.v['arm'])
+                arm[it - SH.I_ARMOURY] = SH.ARM_EMPTY
+                r.v['arm'] = arm
+            r.v.update(credits=cr, hold=h)
+            r.earned['sell'] += cr - before
+            r.used['sell'] += 1
+
+
+class Surface(object):
+    """A SETTLED PLANET's surface market (28.12): rrship.here_surface on the
+    run's block - the one good it SELLS (its own, made) and the one it WANTS"""
+
+    def __init__(self, run, poi):
+        self.run, self.poi = run, poi
+
+    def goods(self):
+        r = self.run
+        return SH.here_surface(bytes(r.sync()), r.system(r.node)[1], self.poi)
+
+    def sell(self, it):
+        r = self.run
+        q = SH.hold_units(r.v['hold'], it)
+        cr, q = SH.surface_sale(bytes(r.sync()), r.system(r.node)[1], self.poi, it, q)
+        if not q:
+            return 0
+        r.v['hold'] = SH.hold_take(r.v['hold'], it, q, r.v.get('arm'))[0]
+        r.v['credits'] += cr
+        r.blk = bytearray(SH.surface_deal(bytes(r.sync()), r.system(r.node)[1], self.poi, it, q))
+        r.used['surface_sell'] += 1
+        r.trade_sold(it, q, cr, SH.R_T)
+        r.note('SURFACE SELL %d %s +%dCR' % (q, SH.ITEMS[it]['name'], cr))
+        return cr
+
+    def buy(self, it, q):
+        r = self.run
+        m = self.goods()[it]
+        if not m['ask'] or not m['stock']:
+            return 0
+        q = min(q, m['stock'], r.v['credits'] // m['ask'],
+                SH.hold_room(r.v['hold'], r.v.get('arm'), r.mask(), r.sh['hdmg'], it))
+        if q <= 0:
+            return 0
+        r.v['hold'] = SH.hold_put(r.v['hold'], r.mask(), r.sh['hdmg'], it, q)[0]
+        r.v['credits'] -= q * m['ask']
+        r.blk = bytearray(SH.surface_deal(bytes(r.sync()), r.system(r.node)[1], self.poi, it, -q))
+        r.used['surface_buy'] += 1
+        r.trade_bought(it, q, q * m['ask'], SH.R_P)
+        r.note('SURFACE BUY %d %s at %d' % (q, SH.ITEMS[it]['name'], m['ask']))
+        return q
 
 
 # =====================================================================
@@ -1049,9 +2238,12 @@ class Policy(object):
     with a default here, so an old policy keeps working."""
 
     name = 'base'
+    hands = 'bot'                       # the fight's hands unless --pilot says (PILOTS)
 
-    def __init__(self, mistakes=0.0, risk=0.5):
+    def __init__(self, mistakes=0.0, risk=0.5, hands=None):
         self.mistakes, self.risk = mistakes, risk
+        if hands:
+            self.hands = hands
 
     def slip(self, run):
         return self.mistakes and run.rng.chance(self.mistakes)
@@ -1060,6 +2252,7 @@ class Policy(object):
     def choose_lane(self, run):
         k = run.know
         nb = run.g['nodes'][run.node]['nb']
+        nb = [j for j in nb if G.cost_ab(run.g, run.node, j) <= run.sh['jfuel']] or nb
         if self.slip(run):
             return nb[run.rng.below(len(nb))]
         return min(nb, key=lambda j: (k.to_reg[j], j))
@@ -1081,21 +2274,93 @@ class Policy(object):
     def on_parley(self, run, en, ways):
         return None                     # (fight)
 
+    def on_intercept(self, run, en):
+        """'fight' or 'flee' (the hands turn and run: rrsim's escape)"""
+        return 'fight'
+
+    def at_surface(self, run, surf):
+        """A settled planet's market (28.12): sell what it wants"""
+        for it, m in surf.goods().items():
+            if m['bid'] and SH.hold_units(run.v['hold'], it):
+                surf.sell(it)
+
     def pick_pod(self, run, it, n):
         return True
+
+    def leave_ok(self, run):
+        """At the gate (its arrival event fired): take the lane now?"""
+        return True
+
+    def take_site(self, run, kind):
+        """R at a site's wreck or rock: take its content?"""
+        return True
+
+    def scavenge(self, run):
+        """Short of every lane and nothing for sale here: look at what has
+        not been looked at (a hidden FUEL CACHE is found at its anchor, an
+        event may give fuel; 27.7 holds STRANDED off till every POI is
+        visited) -> ('visit', poi) or None"""
+        if run.sh['jfuel'] >= G.cmin(run.g, run.node) or self.stocking(run):
+            return None
+        sy, _ = run.system(run.node)
+        un = [i for i in run.unvisited() if sy['pois'][i]['kind'] != N.K_STATION]
+        un = un or run.unvisited()
+        if not un:
+            return None
+        p = min(un, key=lambda i: (run.leg_cost(i)[0], i))
+        run.used['scavenge'] += 1
+        return ('dock' if sy['pois'][p]['kind'] == N.K_STATION else 'visit', p)
+
+    # -- between runs: the CROWNS store (15.10) -----------------------------------
+    META_WANT = ()                      # catalogue names, in the order bought
+    PERK_WANT = ()                      # perks, in the order picked
+
+    def meta_shop(self, meta, rng=None):
+        """Spend CROWNS between runs (rrship.cat_buy) -> (META, [bought])"""
+        got = []
+        for name in self.META_WANT:
+            i = SH._CAT_AT[name]
+            meta2, why = SH.cat_buy(meta, i)
+            if why == 0:
+                meta = meta2
+                got.append(name)
+            elif why == 3:
+                break                   # (saving up for it: the order is the plan)
+        return meta, got
+
+    def meta_picks(self, meta):
+        """The run's perks: owned ones by PERK_WANT, as many as META's slots"""
+        out = []
+        for name in self.PERK_WANT:
+            k = SH.perk_id(name)
+            if meta['perks_owned'] >> k & 1 and len(out) < SH.meta_pslots(meta):
+                out.append(k + 1)
+        return tuple(out)
+
+    def endgame(self, run):
+        """At REGULUS with the END MISSION in the log (25.4, 25.8): fly to its
+        step's place (the approach's fights, the star) -> an action or None"""
+        if run.node != run.g['regulus'] or not run.end_active():
+            return None
+        node, p, dk = run.step_place(M.END_SLOT)
+        if node != run.node:
+            return None
+        if p is None:
+            return None
+        return ('dock' if dk else 'visit', p)
 
     # -- shared helpers ---------------------------------------------------------------
     def stocking(self, run):
         """Stations here with jump fuel left, nearest (sub cost) first."""
         out = []
         for i in run.stations():
-            st = run.station(i)
+            st = run.station_plain(i)
             if not st['svc'] & SH.SVC_JFUEL and st.get('jrem', 0) > 0:
                 out.append(i)
         return sorted(out, key=lambda i: (run.leg_cost(i)[0], i))
 
     def nearest_station(self, run, need=0):
-        st = [i for i in run.stations() if not need or not run.station(i)['svc'] & need]
+        st = [i for i in run.stations() if not need or not run.station_plain(i)['svc'] & need]
         return min(st, key=lambda i: (run.leg_cost(i)[0], i)) if st else None
 
 
@@ -1109,6 +2374,9 @@ class Beeline(Policy):
     name = 'beeline'
 
     def next_action(self, run):
+        a = self.endgame(run) or self.scavenge(run)
+        if a:
+            return a
         if not hasattr(run, '_bl') or run._bl[0] != run.node:
             run._bl = (run.node, set())
         done = run._bl[1]
@@ -1148,20 +2416,21 @@ class Careful(Policy):
     name = 'careful'
     RESERVE_CR = 150            # credits it keeps back for fuel before buying gear
 
-    def __init__(self, mistakes=0.0, risk=0.3, w_tier=4.0, w_fuel=30.0, salvage=True, outfit=True):
-        Policy.__init__(self, mistakes, risk)
+    def __init__(self, mistakes=0.0, risk=0.3, w_tier=4.0, w_fuel=30.0, salvage=True, outfit=True,
+                 hands=None):
+        Policy.__init__(self, mistakes, risk, hands)
         self.w_tier, self.w_fuel, self.salvage, self.outfit = w_tier, w_fuel, salvage, outfit
 
     def lane_score(self, run, j):
         k = run.know
-        lanes_after = (run.sh['jfuel'] - G.cost_ab(run.g, run.node, j)) // 2   # (27.3: 2 a lane, typically)
-        s = 10.0 * k.to_reg[j] + self.w_tier * k.tier(j) * (1.0 - self.risk)
+        after = run.sh['jfuel'] - G.cost_ab(run.g, run.node, j)     # (27.3.1: units, the
+        s = 10.0 * k.to_reg[j] + self.w_tier * k.tier(j) * (1.0 - self.risk)   # map's digits)
         if j == run.g['regulus']:
             return -1e9
         pf = k.fuel(j)
-        if lanes_after <= 0:
+        if after < G.cmin(run.g, j):        # (no lane on from j without buying there)
             s += self.w_fuel * 4 * (1 - pf)
-        elif lanes_after == 1:
+        elif after < G.cmin(run.g, j) + 2:
             best = max((k.fuel(m) for m in run.g['nodes'][j]['nb'] if m != run.node), default=0)
             s += self.w_fuel * (1 - pf) * (1 - best)
         if j in run.visited:
@@ -1170,11 +2439,15 @@ class Careful(Policy):
 
     def choose_lane(self, run):
         nb = run.g['nodes'][run.node]['nb']
+        ok = [j for j in nb if G.cost_ab(run.g, run.node, j) <= run.sh['jfuel']] or nb
         if self.slip(run):
-            return nb[run.rng.below(len(nb))]
-        return min(nb, key=lambda j: (self.lane_score(run, j), j))
+            return ok[run.rng.below(len(ok))]
+        return min(ok, key=lambda j: (self.lane_score(run, j), j))
 
     def next_action(self, run):
+        a = self.endgame(run) or self.scavenge(run)
+        if a:
+            return a
         if not hasattr(run, '_cf') or run._cf[0] != run.node:
             run._cf = (run.node, set())
         done = run._cf[1]
@@ -1267,6 +2540,380 @@ class Careful(Policy):
         return min(leave, key=cost)
 
 
+class Human(Careful):
+    """A PLAUSIBLE PLAYER (the owner's brief: "a 'fun' playthrough, not a
+    'min-maxed' one"): sees only what the screens show, uses every system
+    the game has, and makes mistakes at its `mistakes` rate. On top of the
+    careful player's routing and dock routine it
+
+      * takes MISSIONS off the boards it docks at (some, not all: what it
+        can plausibly do - a destination within `reach` lanes, at most
+        `max_msn` at once, HUNTs only with the appetite) and flies their
+        steps; lets one lapse or ABANDONS one it cannot finish;
+      * TRADES on what it has SEEN: buys a good where it is MADE HERE or
+        MADE NEARBY when a station it has docked at (or the INTEL page)
+        pays more, sells where the bid beats what the good cost; lands on a
+        settled planet that wants what it carries; uses a BACK ROOM for
+        contraband when it carries some (`smuggle` its appetite for buying
+        any);
+      * keeps `fuel_margin` units of jump fuel past the next lane when it
+        can (a novice's 0 is how first runs strand), skims a gas giant
+        when the sub tank is low, flies a leg past its sub tank only by
+        mistake or with no station left (the drop-out roll);
+      * FLEES an interception it reads as lost (`flee` the loss chance
+        that makes it run) and pays a parley it cannot win;
+      * buys upgrades, guns and utilities with the bank past its reserve;
+      * between runs spends its CROWNS (META_WANT's order) and picks perks.
+
+    Presets (POLICIES): `novice` - a first WREN run: careless, no fuel
+    margin, takes missions it should not, trades blind; `competent` - a
+    practised player: a fuel margin, missions on its way, trade on what it
+    has seen, flees a bad fight."""
+
+    name = 'human'
+    META_WANT = ('STARTER PURSE', 'RESERVE CAN', 'JUMP TANK I', 'NEST EGG', 'PERK SLOT 2',
+                 'JUMP TANK II', 'FUEL ATLAS', 'CONTRACTOR', 'HAGGLER', 'JUMP TANK III', 'MEMORIAL I',
+                 'JINK', 'WIDE HOLD', 'RESERVE II', 'PERK SLOT 3', 'HARDPOINT', 'PORT FRIENDS',
+                 'SMUGGLER', 'KEEPSAKE', 'MEMORIAL II')
+    PERK_WANT = ('RESERVE CAN', 'NEST EGG', 'CONTRACTOR', 'HAGGLER', 'JINK', 'WIDE HOLD',
+                 'HARDPOINT', 'PORT FRIENDS', 'SMUGGLER', 'KEEPSAKE')
+
+    def __init__(self, mistakes=0.05, risk=0.4, w_tier=4.0, w_fuel=30.0, salvage=True, outfit=True,
+                 missions=True, max_msn=2, reach=2, hunt=0.5, trade=True, trade_frac=0.5,
+                 margin=1.25, smuggle=0.0, fuel_margin=1, flee=0.4, skim=True, land=True,
+                 docks=2, meta=None, perks=None, hands='human', tanks=2):
+        Careful.__init__(self, mistakes, risk, w_tier, w_fuel, salvage, outfit, hands)
+        self.tanks = tanks
+        self.missions, self.max_msn, self.reach, self.hunt = missions, max_msn, reach, hunt
+        self.trade, self.trade_frac, self.margin, self.smuggle = trade, trade_frac, margin, smuggle
+        self.fuel_margin, self.flee, self.skim, self.land, self.docks = fuel_margin, flee, skim, land, docks
+        if meta:
+            self.META_WANT = tuple(meta)
+        if perks:
+            self.PERK_WANT = tuple(perks)
+
+    # -- the lane: REGULUS, bent toward the log's destinations ------------------------
+    def fuel_reach(self, run, j, t, depth, came):
+        """The chance, by what the map shows (Know.fuel: the scan's odds, a
+        seen system's facts), that jump fuel is bought within `depth` more
+        lanes of landing at j with `t` units - the plan a player makes
+        looking at the galaxy map's digits and FUEL SOLD"""
+        pf = run.know.fuel(j)
+        if pf >= 0.99 or not depth:
+            return pf
+        best = 0.0
+        for m in run.g['nodes'][j]['nb']:
+            c = G.cost_ab(run.g, j, m)
+            if m != came and c <= t:
+                best = max(best, self.fuel_reach(run, m, t - c, depth - 1, j))
+        return pf + (1 - pf) * best
+
+    def lane_score(self, run, j):
+        k = run.know
+        if j == run.g['regulus']:
+            return -1e9
+        c = G.cost_ab(run.g, run.node, j)
+        s = 10.0 * k.to_reg[j] + self.w_tier * k.tier(j) * (1.0 - self.risk)
+        depth = 2 if self.fuel_margin >= 1 else 1
+        s += self.w_fuel * 4 * (1 - self.fuel_reach(run, j, run.sh['jfuel'] - c, depth, run.node))
+        if j in run.visited:
+            s += 8 if k.fuel(j) < 1.0 else 2
+        for kk, node, p, dk in run.mission_targets():
+            if kk == M.END_SLOT or node == run.node:
+                continue
+            h = G.hops(run.g, j).get(node, 9)
+            s += 5.0 * h - 5.0 * G.hops(run.g, run.node).get(node, 9)    # (closer: cheaper)
+        return s
+
+    def choose_lane(self, run):
+        """A competent player (fuel_margin >= 1) takes a lane only when it
+        can leave the system it lands in again (the tank after it covers
+        that node's cheapest lane) or the map SAYS fuel is sold there (a
+        system seen selling); short of any such lane, the best of the rest"""
+        nb = run.g['nodes'][run.node]['nb']
+        ok = [j for j in nb if G.cost_ab(run.g, run.node, j) <= run.sh['jfuel']] or nb
+        if self.fuel_margin >= 1 and not self.slip(run):
+            safe = [j for j in ok if j == run.g['regulus'] or run.know.fuel(j) >= 0.99 or
+                    run.sh['jfuel'] - G.cost_ab(run.g, run.node, j) >= G.cmin(run.g, j)]
+            ok = safe or ok
+        elif self.slip(run):
+            return ok[run.rng.below(len(ok))]
+        return min(ok, key=lambda j: (self.lane_score(run, j), j))
+
+    # -- in a system ------------------------------------------------------------------
+    def next_action(self, run):
+        a = self.endgame(run) or self.scavenge(run)
+        if a:
+            return a
+        if not hasattr(run, '_hu') or run._hu[0] != run.node:
+            run._hu = (run.node, set())
+        done = run._hu[1]
+        # 1. the log's steps placed in this system
+        for k, node, p, dk in run.mission_targets():
+            if node != run.node or k == M.END_SLOT:
+                continue
+            key = ('m', k, M.entry(run.msn.m, k)['step'], p)
+            if key in done:
+                continue
+            done.add(key)
+            if dk:
+                st = p if p is not None else self.mission_station(run, k)
+                if st is not None:
+                    return ('dock', st)
+            elif p is not None:
+                cost = run.leg_cost(p)[0]
+                if cost <= run.sh['sfuel'] or self.slip(run):
+                    return ('visit', p)
+        # 2. what cannot be finished goes (a competent player abandons; a novice lets it lapse)
+        if self.mistakes < 0.1:
+            for k, node, p, dk in run.mission_targets():
+                if k == M.END_SLOT:
+                    continue
+                e = M.entry(run.msn.m, k)
+                h = G.hops(run.g, run.node).get(node, 9)
+                if (1 <= e['lanes'] <= 253 and h > e['lanes']) or (e['lanes'] == M.ML_INSYS and node != run.node):
+                    return ('abandon', k, 'out of reach')
+        # 3. the careful routine: fuel, repair, salvage, selling
+        if run.sh['jfuel'] < run.jcap():
+            for s in self.stocking(run):
+                if s not in done:
+                    done.add(s)
+                    return ('dock', s)
+        if run.sh['hull'] < (run.hull_max() * 3) // 4 or run.sh['flares'] < SH.CLASSES[run.cls]['flares'] // 2:
+            s = self.nearest_station(run, SH.SVC_REPAIR)
+            if s is not None and s not in done:
+                done.add(s)
+                return ('dock', s)
+        if self.fuel_margin >= 1 and run.sh['jfuel'] < run.jcap() and not self.stocking(run):
+            # (a dry system, the tank not full: look round the bodies - a hidden
+            # FUEL CACHE is found at its anchor, 22.9; an event may give fuel)
+            sy, _ = run.system(run.node)
+            gate = min(run.gates().values(), key=lambda g_: run.leg_cost(g_)[0])
+            for p in sorted(run.unvisited(), key=lambda i: (run.leg_cost(i)[0], i)):
+                if sy['pois'][p]['kind'] not in (N.K_PLANET, N.K_BELT, N.K_BEACON) or ('x', p) in done:
+                    continue
+                if run.leg_cost(p)[0] + run.leg_cost(gate, N.ppos(sy['pois'][p]))[0] + 2 <= run.sh['sfuel']:
+                    done.add(('x', p))
+                    run.used['explore'] += 1
+                    return ('visit', p)
+        if self.skim and run.sh['sfuel'] < run.scap() // 2:
+            for gi in run.giants():
+                if ('s', gi) not in done and run.leg_cost(gi)[0] <= run.sh['sfuel']:
+                    done.add(('s', gi))
+                    return ('skim', gi)
+        if self.salvage:
+            for poi, kind in run.works():
+                if ('w', poi) in done:
+                    continue
+                cost = run.leg_cost(poi)[0]
+                if cost + 6 <= run.sh['sfuel'] and run.leg_risk(poi) <= 25 * (1 + self.risk):
+                    done.add(('w', poi))
+                    return ('work', poi)
+        # 4. the markets: a look at a station or two (boards, prices), a settlement
+        ndock = sum(1 for x in done if isinstance(x, int))
+        if ndock < self.docks:
+            for s in sorted(run.stations(), key=lambda i: (run.leg_cost(i)[0], i)):
+                if s in done or run.station_plain(s)['svc'] & SH.SVC_MARKET:
+                    continue
+                if run.leg_cost(s)[0] + 4 <= run.sh['sfuel']:
+                    done.add(s)
+                    return ('dock', s)
+        if self.land and self.trade and run.hold_goods_value() > 0:
+            for p in self.settlements(run):
+                if ('l', p) not in done and run.leg_cost(p)[0] + 4 <= run.sh['sfuel']:
+                    done.add(('l', p))
+                    return ('land', p)
+        # 5. the gate
+        nxt = self.choose_lane(run)
+        gate = run.gates()[nxt]
+        if run.sh['sfuel'] < run.leg_cost(gate)[0] + 2:
+            s = self.nearest_station(run)
+            if s is not None and s not in done:
+                done.add(s)
+                return ('dock', s)
+            for gi in run.giants():
+                if ('s', gi) not in done:
+                    done.add(('s', gi))
+                    return ('skim', gi)
+        return ('gate', nxt)
+
+    def reserve(self, run, dock):
+        """Credits held back for fuel before gear: `tanks` jump tanks and a sub
+        tank at this station's prices, and RESERVE_CR (a practised player
+        knows a WREN's next tank is the run: two; a novice one)"""
+        p = dock.prices()
+        return self.RESERVE_CR + self.tanks * run.jcap() * p['j'] + run.scap() * p['s']
+
+    def leave_ok(self, run):
+        """Not with an IN-SYSTEM mission's step still to fly here (24.7: the
+        lane would FAIL it) - unless it was tried already"""
+        for k, node, p, dk in run.mission_targets():
+            e = M.entry(run.msn.m, k)
+            if k != M.END_SLOT and e['lanes'] == M.ML_INSYS and node == run.node:
+                key = ('m', k, e['step'], p)
+                if not hasattr(run, '_hu') or key not in run._hu[1]:
+                    return False
+        return True
+
+    def mission_station(self, run, k):
+        st = run.msn.step(M.entry(run.msn.m, k)['hdr'], M.entry(run.msn.m, k)['step'])
+        sy, _ = run.system(run.node)
+        c = [i for i in run.stations() if not 1 <= st['sfac'] <= 6
+             or sy['pois'][i].get('faction', 0) == st['sfac']]
+        return min(c, key=lambda i: (run.leg_cost(i)[0], i)) if c else None
+
+    def settlements(self, run):
+        sy, _ = run.system(run.node)
+        return [i for i, p in enumerate(sy['pois']) if p['kind'] == N.K_PLANET and run.settled(i)]
+
+    # -- the dock ---------------------------------------------------------------------
+    def at_dock(self, run, dock):
+        run.seen_market(dock)
+        dock.sell_goods(want=lambda it, bid: self.worth_selling(run, it, bid))
+        if self.smuggle or run.hold_contra():
+            for it in list(SH.CONTRA):
+                if SH.hold_units(run.v['hold'], it) and dock.back_room() and self.risk >= 0.3:
+                    dock.backroom_sell(it, 1)
+        if not self.slip(run):
+            dock.refuel()
+        if not self.slip(run):
+            dock.repair()
+        dock.rearm(keep=self.reserve(run, dock))
+        if self.missions:
+            self.take_missions(run, dock)
+        if self.outfit:
+            self.shop(run, dock)
+            self.upgrades(run, dock)
+        if self.trade:
+            self.buy_goods(run, dock)
+        dock.refuel()
+
+    def worth_selling(self, run, it, bid):
+        h = run.held.get(it)
+        if not h or not h[0]:
+            return True                 # (salvage, a pod, a gift: whatever it fetches)
+        avg = h[1] / h[0]
+        if run.rng.chance(self.mistakes):
+            return True                 # (sold in a hurry)
+        return bid >= avg * 1.05 or run.free_cells() == 0
+
+    def take_missions(self, run, dock):
+        b = dock.board()
+        for x in sorted(b, key=lambda x: -x['pay']):
+            if M.count(run.msn.m) >= self.max_msn:
+                break
+            if not self.wants_offer(run, x):
+                continue
+            dock.take(x)
+
+    def wants_offer(self, run, x):
+        if self.slip(run):
+            return True                 # (took it without reading it)
+        if x['type'] == 'HUNT' and not run.rng.chance(self.hunt * (0.5 + self.risk)):
+            return False
+        if x['hops'] > self.reach:
+            return False
+        if x['limit'] and x['hops'] + 1 > x['limit']:
+            return False
+        if x['dest'] != run.node and G.hops(run.g, x['dest']).get(run.g['regulus'], 99) > \
+                G.hops(run.g, run.node).get(run.g['regulus'], 99) + 1:
+            return False                # (it goes the wrong way)
+        return True
+
+    def upgrades(self, run, dock):
+        """A grade on the gun or the drive when the bank allows past the reserve"""
+        if not dock.offers(SH.SVC_OUTFIT):
+            return
+        reserve = self.reserve(run, dock) * 1.5
+        for sl, stat in ((SH.SL_GUN, SH.UP_POWER), (SH.SL_GUN, SH.UP_RATE), (SH.SL_DRIVE, SH.UPD_TURN),
+                         (SH.SL_SHIELD, SH.UPS_CAPACITY), (SH.SL_DRIVE, SH.UPD_SPEED)):
+            if run.v['credits'] - SH.up_price(dock.st, 1) < reserve:
+                return
+            row = (SH.O_UP, stat)
+            if row in SH.outfit_rows(run.v, dock.st, sl):
+                ok, why, new = SH.outfit_entry(run.v, dock.st, sl, row)
+                if ok and new >= reserve:
+                    dock.upgrade(sl, stat)
+
+    def buy_goods(self, run, dock):
+        """Buy a good MADE HERE or MADE NEARBY when the player has SEEN a
+        better bid for it (a market docked at, the INTEL page) - or, a
+        novice, on the word MADE HERE alone"""
+        g = dock.goods()
+        if not g:
+            return
+        budget = (run.v['credits'] - self.reserve(run, dock)) * self.trade_frac
+        if budget <= 0:
+            return
+        best = None
+        for it, m in g.items():
+            if not m['stock'] or not m['ask'] or m['role'] not in (SH.R_P, SH.R_R):
+                continue
+            if it in SH.CONTRA and not (self.smuggle and run.rng.chance(self.smuggle)):
+                continue
+            seen = run.best_seen(it)
+            if seen:
+                gain = seen / m['ask']
+            elif self.mistakes >= 0.1 and m['role'] == SH.R_P:
+                gain = self.margin          # (a novice: MADE HERE must be cheap)
+            else:
+                continue
+            if gain >= self.margin and (best is None or gain > best[0]):
+                best = (gain, it, m)
+        if best:
+            gain, it, m = best
+            q = min(m['stock'], int(budget // m['ask']))
+            if q > 0:
+                dock.buy_goods(it, q)
+
+    def at_surface(self, run, surf):
+        g = surf.goods()
+        for it, m in g.items():
+            if m['bid'] and SH.hold_units(run.v['hold'], it) and self.worth_selling(run, it, m['bid']):
+                surf.sell(it)
+        for it, m in g.items():
+            seen = run.best_seen(it)
+            if m['ask'] and m['stock'] and seen and seen >= m['ask'] * self.margin:
+                surf.buy(it, max(1, int(max(0, run.v['credits'] - 400) * self.trade_frac // m['ask'])))
+
+    # -- fights -----------------------------------------------------------------------
+    def on_intercept(self, run, en):
+        if self.mistakes >= 0.1:            # (a novice panics now and then, else fights)
+            return 'flee' if run.rng.chance(self.mistakes) else 'fight'
+        if en['tier'] < 2:
+            return 'fight'                  # (an early tier: not worth a thought)
+        lose, _ = run.fm.odds(fit_of(run), en, run.pilot)
+        if lose <= self.flee:
+            return 'fight'
+        lf, _ = run.fm.odds(fit_of(run), dict(en, flee=True), run.pilot)   # (a loaded hold
+        return 'flee' if lf < lose else 'fight'                         # is slow: 19.3)
+
+    def on_talk(self, run, kind, ways):
+        return max(range(len(ways)), key=lambda i: (way_score(run, ways[i], self.risk), -i))
+
+
+def way_score(run, w, risk=0.4):
+    """A way through a talk as a player weighs it: what it leaves in the
+    bank, the hold and the tanks, a mission step taken (or its pay), less a
+    mission failed and a fight not wanted"""
+    c = w['ctx']
+    s = c['credits'] + hold_value(TK._cells(c))
+    s += 90 * (c.get('jfuel', 0) - run.sh['jfuel']) + 2 * (c.get('sfuel', 0) - run.sh['sfuel'])
+    m = c.get('msn')
+    if m is not None:
+        s += 400 * (m.m[M.O_MDONE] - run.msn.m[M.O_MDONE])
+        for k in range(M.LOG_N):
+            a0, a1 = M.active(run.msn.m, k), M.active(m.m, k)
+            if a1 and not a0:
+                s += 200                    # (taken)
+            elif a0 and a1 and M.entry(m.m, k)['step'] > M.entry(run.msn.m, k)['step']:
+                s += 150                    # (a step on)
+        s -= 300 * sum(1 for x in m.said if x == M.SAID[M.FAILED])
+    if w['outcome'] == 'fight':
+        s -= 300 * (1.0 - risk)
+    return s
+
+
 def _hold_goods_value(self):
     return sum(SH.ITEMS[it]['value'] * n for it, n in self.v['hold']
                if it and it < SH.I_ARMOURY and not SH.ITEMS[it]['flags'] & (SH.ITF_KEEP | SH.ITF_MISSION))
@@ -1274,7 +2921,20 @@ def _hold_goods_value(self):
 
 Run.hold_goods_value = _hold_goods_value
 
-POLICIES = {'beeline': Beeline, 'careful': Careful}
+NOVICE = dict(mistakes=0.15, risk=0.6, max_msn=3, reach=3, hunt=0.8, fuel_margin=0, trade_frac=0.6,
+              docks=1, skim=False, smuggle=0.0, w_fuel=15.0, hands='rookie', tanks=1,
+              meta=('STARTER PURSE', 'NEST EGG', 'RESERVE CAN', 'JUMP TANK I', 'PERK SLOT 2', 'HAGGLER',
+                    'JUMP TANK II', 'WIDE HOLD', 'JINK', 'MEMORIAL I', 'JUMP TANK III', 'FUEL ATLAS'),
+              perks=('NEST EGG', 'RESERVE CAN', 'HAGGLER', 'WIDE HOLD', 'JINK'))
+COMPETENT = dict(mistakes=0.03, risk=0.35, max_msn=2, reach=2, hunt=0.4, fuel_margin=1, flee=0.35,
+                 docks=2, skim=True, smuggle=0.15, w_fuel=30.0, hands='human', tanks=2,
+                 meta=('JUMP TANK I', 'RESERVE CAN', 'JUMP TANK II', 'PERK SLOT 2', 'FUEL ATLAS',
+                       'JUMP TANK III', 'CONTRACTOR', 'RESERVE II', 'STARTER PURSE', 'MEMORIAL I', 'JINK',
+                       'PERK SLOT 3', 'HAGGLER', 'KEEPSAKE', 'HARDPOINT', 'MEMORIAL II'),
+                 perks=('RESERVE CAN', 'CONTRACTOR', 'JINK', 'HAGGLER', 'KEEPSAKE', 'NEST EGG'))
+POLICIES = {'beeline': Beeline, 'careful': Careful, 'human': Human,
+            'novice': lambda **kw: Human(**dict(NOVICE, **kw)),
+            'competent': lambda **kw: Human(**dict(COMPETENT, **kw))}
 
 
 def make_policy(spec):
@@ -1317,6 +2977,18 @@ def _k_stn(name):
     return f
 
 
+def _k_fuel(name):
+    def f(v):
+        SH.FUEL[name] = int(v)
+    return f
+
+
+def _k_mod(mod, name):
+    def f(v):
+        setattr(mod, name, int(v))
+    return f
+
+
 def _k_parley(v):
     N.PARLEY_ODDS = int(v)
 
@@ -1334,6 +3006,13 @@ KNOBS = {
     'sell_pct': (_k_stn('sell'), '% of its price a station pays (rrship STN_NUM sell, 75)'),
     'parley_odds': (_k_parley, '/256 a parley-able interceptor hails (rrnav PARLEY_ODDS, 128)'),
     'demand': (_k_demand, 'x the parley demand by tier (rrnav DEMAND)'),
+    'jhome': (_k_fuel('jhome'), 'jump fuel units at each of the home\'s other stations (rrship FUEL jhome, 2)'),
+    'jamt_lo': (_k_fuel('jamt_lo'), 'a stocking station\'s least jump fuel units (rrship FUEL jamt_lo, 1)'),
+    'perk_jfuel': (_k_fuel('perk_jfuel'), 'RESERVE CAN\'s jump fuel (rrship FUEL perk_jfuel, 1)'),
+    'upg': (_k_stn('upg'), 'CR an upgrade grade costs before the level (rrship STN_NUM upg)'),
+    'back_mult': (_k_mod(M, 'BACK_MULT'), 'x a backward mission\'s pay (rrmsn BACK_MULT, 2)'),
+    'con_pay': (_k_mod(M, 'CON_PAY'), 'CONTRACTOR\'s pay %% (rrmsn CON_PAY, 125)'),
+    'sites': (None, '0: the systems carry no SITES (run-level; 1 as shipped)'),
     'danger_scale': (None, 'x every zone\'s and system\'s interdiction danger (run-level)'),
     'credits_add': (None, '+ CR at the run\'s start (run-level)'),
 }
@@ -1361,53 +3040,112 @@ def _worker_init(knobs, exact, samples, cache):
     _FM = FightModel(exact, samples, cache)
 
 
+def campaign_seed(gseed, i):
+    """Run i of a campaign's galaxy: a new galaxy each run (NEW RUN rolls one)"""
+    return gseed if i == 0 else (h32('campaign', gseed, i) & 0xFFFF) or 1
+
+
+def meta_after(meta, award, end):
+    """THE END OF A RUN in META (rrship.run_end's counting): the award paid,
+    the run counted, a death (killed, stranded, adrift, broke, gave up) or
+    a win, the tutorial seen"""
+    m = dict(meta)
+    m['pts'] = min(0xFFFF, m['pts'] + award)
+    m['runs'] = min(0xFFFF, m['runs'] + 1)
+    key = 'wins' if end == 'regulus' else 'deaths'
+    m[key] = min(0xFFFF, m[key] + 1)
+    m['last'] = award
+    m['mflags'] |= SH.MF_TUTOR
+    return m
+
+
 def run_job(job):
-    """One run (a worker's): job = (gseed, cls, policy spec, pilot, omni,
-    knobs, trace, meta jtank level) -> (result, new table rows)."""
-    gseed, cls, pspec, pilot, omni, knobs, trace, jlevel = job
+    """One job (a worker's): job = (gseed, cls, policy spec, pilot (None:
+    the policy's hands), omni, knobs, trace, meta jtank level, runs (a
+    CAMPAIGN of this many runs: META carried - the CROWNS earned spent by
+    the policy between runs, its perks picked - each run a new galaxy),
+    missions) -> ([result a run], new table rows)."""
+    gseed, cls, pspec, pilot, omni, knobs, trace, jlevel = job[:8]
+    runs = job[8] if len(job) > 8 else 1
+    missions = job[9] if len(job) > 9 else True
     meta = SH.meta_new()
     if jlevel:
         meta = dict(meta, store=bytes([jlevel]) + bytes(meta['store'][1:]))
-    pol = make_policy(pspec)
-    t0 = time.time()
-    r = Run(gseed, cls, pol, _FM, meta=meta, pilot=PILOTS[pilot], omniscient=omni,
-            knobs=knobs, trace=trace)
-    try:
-        res = r.play()
-    except Exception as e:          # a model refusing the bot's state is a FINDING, not a crash
-        r.finish('error', '%s: %s' % (type(e).__name__, e))
-        res = r.result()
-    res['wall'] = time.time() - t0
+    out = []
+    for i in range(runs):
+        pol = make_policy(pspec)
+        bought = []
+        if i:
+            meta, bought = pol.meta_shop(meta)
+        picks = pol.meta_picks(meta)
+        t0 = time.time()
+        gs = campaign_seed(gseed, i)
+        r = Run(gs, cls, pol, _FM, meta=meta, picks=picks, pilot=PILOTS[pilot or pol.hands],
+                omniscient=omni, knobs=knobs, trace=trace, missions=missions)
+        try:
+            res = r.play()
+        except Exception as e:      # a model refusing the bot's state is a FINDING, not a crash
+            import traceback
+            r.finish('error', '%s: %s' % (type(e).__name__, e))
+            res = r.result()
+            res['traceback'] = traceback.format_exc()[-800:]
+        res['wall'] = time.time() - t0
+        res.update(campaign=gseed, run_i=i, crowns_before=meta['pts'], meta_bought=bought,
+                   meta_owned=[SH.CATALOGUE[k]['name'] for k in range(SH.CAT_N)
+                               if SH.CATALOGUE[k]['kind'] != SH.CK_SHIP and SH.cat_owned(meta, k)])
+        meta = meta_after(meta, res['crowns'], res['end'])
+        out.append(res)
     new = dict(_FM.new)
     _FM.new.clear()
-    return res, new
+    return out, new
 
 
-def batch(seeds, classes, policies, pilot='bot', omni=False, knobs=None, jobs=1, exact=False,
-          samples=16, cache=None, trace=False, jlevel=0, progress=False):
+def _stream(path, rs):
+    if path:
+        with open(path, 'a') as f:
+            for r in rs:
+                f.write(json.dumps(r) + '\n')
+
+
+def batch(seeds, classes, policies, pilot=None, omni=False, knobs=None, jobs=1, exact=False,
+          samples=16, cache=None, trace=False, jlevel=0, progress=False, runs=1, missions=True,
+          stream=None):
+    """Every (policy, class, galaxy) job, serially or on `jobs` workers ->
+    (results, wall seconds). `stream`: a file each job's results are
+    appended to as JSON lines the moment it ends (a long batch stopped
+    part-way keeps what it did)."""
     knobs = dict(knobs or {})
-    work = [(s, c, p, pilot, omni, knobs, trace, jlevel) for p in policies for c in classes for s in seeds]
+    work = [(s, c, p, pilot, omni, knobs, trace, jlevel, runs, missions)
+            for p in policies for c in classes for s in seeds]
+    if missions:
+        enc_pack()                      # (built once, before the workers fork)
     t0 = time.time()
     out = []
     if jobs <= 1:
         _worker_init(knobs, exact, samples, cache)
         for w in work:
             out.append(run_job(w))
+            _stream(stream, out[-1][0])
         fm = _FM
     else:
         import multiprocessing as mp
         with mp.get_context('fork').Pool(jobs, _worker_init, (knobs, exact, samples, cache)) as pool:
-            for k, x in enumerate(pool.imap(run_job, work, chunksize=1), 1):
+            for k, x in enumerate(pool.imap_unordered(run_job, work, chunksize=1), 1):
                 out.append(x)
+                _stream(stream, x[0])
                 if progress and (k % max(1, len(work) // 10) == 0 or k == len(work)):
-                    sys.stderr.write('  rrplay: %d/%d runs, %.0f s\n' % (k, len(work), time.time() - t0))
+                    sys.stderr.write('  rrplay: %d/%d jobs, %.0f s\n' % (k, len(work), time.time() - t0))
         fm = FightModel(exact, samples, cache)
         fm._sync()
     for _, new in out:
         fm.table.update(new)
     if not exact:
         fm.save()
-    return [r for r, _ in out], time.time() - t0
+    res = [r for rs, _ in out for r in rs]
+    order = {w[:3]: k for k, w in enumerate(work)}        # (the work's order, whatever finished first)
+    res.sort(key=lambda r: (order.get((r.get('campaign', r['gseed']), SH.CLASS_NAMES.index(r['cls']), r['policy']), 0),
+                            r.get('run_i', 0)))
+    return res, time.time() - t0
 
 
 def _pct(a, b):
@@ -1422,7 +3160,6 @@ def report(results, title='', wall=None):
     W('=' * 78)
     W('REGULUS RUN PLAYBOT - %s%d runs%s' % (title + ': ' if title else '', n,
                                             ', %.1f s wall' % wall if wall else ''))
-    W('  (no missions, encounters or trading depth yet: a STARTING LINE, not a verdict)')
     W('=' * 78)
     groups = {}
     for r in results:
@@ -1515,6 +3252,51 @@ def report(results, title='', wall=None):
         t[0] += 1
         t[1] += f['res'] == 'lost'
     W('  loss rate by tier: ' + '  '.join('t%d %d/%d' % (t + 1, v[1], v[0]) for t, v in sorted(tl.items())))
+    fl = [f for f in fs if f.get('flee')]
+    W('  fled %d times (%d got away, %d died); by cause: %s' % (
+        len(fl), sum(1 for f in fl if f['res'] in ('escaped', 'stalemate', 'fled')),
+        sum(1 for f in fl if f['res'] == 'lost'),
+        ', '.join('%s %d' % (w, sum(1 for f in fs if f.get('why') == w))
+                  for w in ('intercept', 'event', 'mission', 'beacon'))))
+    fsec = [f['ticks'] / TICKS_S for f in fs if 'ticks' in f]
+    if fsec:
+        fsec.sort()
+        W('  a fight lasts %.0f s median, %.0f s at the 90th percentile; hull lost %.1f a fight' % (
+            fsec[len(fsec) // 2], fsec[int(len(fsec) * 0.9)],
+            sum(f['took'] for f in fs if 'took' in f) / len(fsec)))
+    W('')
+    W('INCOME (mean per run: where the money came from)')
+    inc = dict(missions=sum(r.get('msn_pay', 0) for r in results) / n,
+               trade_profit=sum(r.get('trade_profit', 0) for r in results) / n,
+               salvage=sum(r.get('salvage', 0) for r in results) / n,
+               sales=sum(r['earned'].get('sell', 0) for r in results) / n,
+               talks=sum(r['earned'].get('talk', 0) - r.get('msn_pay', 0) for r in results) / n)
+    tot = sum(max(0, v) for v in inc.values()) or 1
+    W('  ' + '  '.join('%s %.0f (%.0f%%)' % (k2, v, 100.0 * max(0, v) / tot) for k2, v in inc.items()))
+    W('  (missions: pay of missions DONE; trade_profit: goods sold less what they cost; salvage:')
+    W('   the units taken at their value; sales: everything else sold - salvage, pods, starting cargo)')
+    W('')
+    W('MISSIONS (mean per run)')
+    mk = ('msn_take', 'msn_done', 'msn_failed', 'msn_lapsed', 'msn_abandon', 'msn_step', 'board')
+    W('  ' + '  '.join('%s %.2f' % (k2[4:] if k2.startswith('msn_') else k2,
+                                   sum(r['used'].get(k2, 0) for r in results) / n) for k2 in mk))
+    names = {}
+    for r in results:
+        for ev, nm, _ in r.get('mlog') or []:
+            if nm:
+                x = names.setdefault(nm, [0, 0, 0])
+                x[('taken', 'done', 'abandoned').index(ev) if ev in ('taken', 'done', 'abandoned') else 0] += 1
+    W('  most taken (taken/done/abandoned): ' + ', '.join(
+        '%s %d/%d/%d' % (nm, x[0], x[1], x[2]) for nm, x in sorted(names.items(), key=lambda kv: -kv[1][0])[:8]))
+    W('')
+    W('FUEL (runs that met it)')
+    fk = ('sub_short', 'dry_out', 'gas_cloud', 'tanker', 'fuel_pirate', 'adrift', 'skim', 'lane_refused')
+    W('  ' + '  '.join('%s %d' % (k2, sum(1 for r in results if r['used'].get(k2))) for k2 in fk))
+    W('  stranded %.1f%%  adrift %.1f%%  broke %.1f%%  (fuel deaths %.1f%%)' % (
+        _pct(sum(1 for r in results if r['end'] == 'stranded'), n),
+        _pct(sum(1 for r in results if r['end'] == 'adrift'), n),
+        _pct(sum(1 for r in results if r['end'] == 'broke'), n),
+        _pct(sum(1 for r in results if r['end'] in ('stranded', 'adrift', 'broke')), n)))
     W('')
     W('MECHANICS USED (runs that used it at least once; 0 = candidate dead content for THIS player)')
     tot = {}
@@ -1528,11 +3310,61 @@ def report(results, title='', wall=None):
     return '\n'.join(L)
 
 
+def campaign_report(results, runs):
+    """THE CAMPAIGN: run by run (the first a fresh pilot's, each later one
+    with what the CROWNS before it bought)"""
+    L = []
+    W = L.append
+    W('CAMPAIGN: RUN BY RUN (META carried: the CROWNS a run earned spent before the next)')
+    W('  %-14s %-8s %3s %5s %6s %6s %6s %6s %6s %5s %5s %6s %6s %5s %6s' % (
+        'policy', 'ship', 'run', 'n', 'win%', 'kill%', 'strd%', 'adrf%', 'other', 'col', 'lanes',
+        'crowns', 'bank0', 'msns', 'trade'))
+    grp = {}
+    for r in results:
+        grp.setdefault((r['policy'], r['cls'], r.get('run_i', 0)), []).append(r)
+    for (p, c, i), rs in sorted(grp.items()):
+        m = len(rs)
+        e = lambda *x: _pct(sum(1 for r in rs if r['end'] in x), m)
+        W('  %-14s %-8s %3d %5d %5.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f %5.1f %6.0f %6.0f %5.2f %6.0f' % (
+            p[:14], c, i + 1, m, e('regulus'), e('killed'), e('stranded'), e('adrift'),
+            100 - e('regulus', 'killed', 'stranded', 'adrift'), sum(r['col'] for r in rs) / m,
+            sum(r['lanes'] for r in rs) / m, sum(r['crowns'] for r in rs) / m,
+            sum(r.get('crowns_before', 0) for r in rs) / m,
+            sum(r['used'].get('msn_done', 0) for r in rs) / m, sum(r.get('trade_profit', 0) for r in rs) / m))
+    W('')
+    W('  what the CROWNS bought before each run (count of campaigns), and the perks flown:')
+    for (p, c, i), rs in sorted(grp.items()):
+        if not i:
+            continue
+        b, pk = {}, {}
+        for r in rs:
+            for x in r.get('meta_bought') or []:
+                b[x] = b.get(x, 0) + 1
+            for x in r.get('picks') or []:
+                pk[x] = pk.get(x, 0) + 1
+        W('  %-14s %-8s run %d: bought %s; perks %s' % (
+            p[:14], c, i + 1, ', '.join('%s x%d' % kv for kv in sorted(b.items(), key=lambda kv: -kv[1])) or 'nothing',
+            ', '.join('%s x%d' % kv for kv in sorted(pk.items(), key=lambda kv: -kv[1])) or 'none'))
+    W('')
+    return '\n'.join(L)
+
+
 def trace_text(res):
     L = ['run: galaxy %04X %s %s pilot %s -> %s (%s)' % (res['gseed'], res['cls'], res['policy'],
                                                           res['pilot'], res['end'].upper(), res['why']),
          '  %d lanes, %d systems, %d kills, %d ticks, ~%.1f min, %d CROWNS' % (
              res['lanes'], res['systems'], res['kills'], res['ticks'], res['minutes'], res['crowns'])]
+    if res.get('picks') or res.get('run_i'):
+        L.append('  run %d of a campaign; perks %s; CROWNS before %d; upgrades owned %s' % (
+            res.get('run_i', 0) + 1, ', '.join(res.get('picks') or []) or 'none', res.get('crowns_before', 0),
+            ', '.join(res.get('meta_owned') or []) or 'none'))
+    L.append('  income: missions %d CR, trade profit %d CR, salvage %d CR; spent fuel %d, repair %d, rearm %d, '
+             'fit %d, goods %d, fines %d' % (res.get('msn_pay', 0), res.get('trade_profit', 0),
+                                             res.get('salvage', 0), res['spent']['fuel'], res['spent']['repair'],
+                                             res['spent']['rearm'], res['spent']['fit'],
+                                             res['spent'].get('goods', 0), res['spent'].get('fines', 0)))
+    if res.get('traceback'):
+        L.append('  ERROR: ' + res['traceback'].replace('\n', '\n  '))
     for s in res['log'] or []:
         i, o = s['inn'], s.get('out', {})
         L.append('  c%d t%d %-8s %-11s in  CR%5d J%3d S%3d H%3d/%d   out CR%5s J%3s S%3s H%3s  %s' % (
@@ -1574,8 +3406,9 @@ def write_outputs(results, js=None, csv=None):
 
 def perfect_reach(gseed, cls, level=0):
     """Can REGULUS be reached AT ALL on jump fuel (21.13's upper bound):
-    every route, any stops, unlimited credits, a node's stations refilling
-    the tank up to their whole stock (sold-out ignored). -> lanes or None."""
+    every route, any stops, unlimited credits, a node's stations and its
+    guaranteed FUEL CACHE (27.6) refilling the tank up to their whole stock
+    (sold-out kept), no fuel from events, missions or perks. -> lanes or None."""
     g = G.galaxy(gseed)
     cap = SH.jtank_of(cls, level)       # (27.5: units)
     stock = {}
@@ -1594,6 +3427,8 @@ def perfect_reach(gseed, cls, level=0):
                     n += SH.station_jamt(seed, p, rec[13], rec[q + 8], rec[q + 10], home and first, rec[15],
                                          first, home and not first)
                     first = False
+            if g['nodes'][i]['jcache']:     # (27.6) the guaranteed FUEL CACHE site
+                n += SH.FUEL['jcache']
             stock[i] = n
         return stock[i]
     # a state: (node, lanes in the tank, the stock LEFT at each stocking node
@@ -1653,7 +3488,7 @@ def selfcheck(quiet=False):
     chk(lose == sum(1 for r in rows if r[0] == 'lost' or r[1] >= 1) / 4.0, 'odds() reads the table')
     # 3. a talk's ways are rrtalk.play's
     fac = F.F_SCW
-    _, par = TK.faction_talks()[fac]
+    _, par = _ftalks()[fac]
     # (20.14: NO DEAL rolls - forced to its first outcome, REFUSED, here;
     # a run's own ways take the dice its seed, node and lanes give)
     ctx = TK.ctx_new(credits=1000, hold=[(SH.I_FOOD, 4)], v=[N.DEMAND[2], 0], docked=False,
@@ -1694,8 +3529,13 @@ def selfcheck(quiet=False):
             r.v['ship']['jfuel'] = jf + G.cost_ab(r.g, r.node, dry[0])
             r.arrive(start=True)
             r.go_gate(dry[0])
-            if r.end in (None, 'stranded'):
-                chk(r.end == want, 'galaxy %d: a lane on %d jump fuel into a dry system -> %s' % (gs, jf, r.end))
+            if r.end is None and r.node == dry[0]:
+                # (27.7: STRANDED only once every POI here has been at)
+                chk(not r.strand_test() or not r.unvisited(), 'galaxy %d: not stranded with POIs unvisited' % gs)
+                r.vmap[r.node] = (1 << len(r.system(r.node)[0]['pois'])) - 1
+                r.strand_test()
+                chk(r.end == want, 'galaxy %d: a lane on %d jump fuel into a dry system, all of it seen -> %s'
+                    % (gs, jf, r.end))
                 seen += 1
         if seen >= 4:
             break
@@ -1707,6 +3547,92 @@ def selfcheck(quiet=False):
     chk(lo[0] == G.FUEL_ODDS[0] // 2 and G.FUEL_ODDS == G._PLAY_BASE['FUEL_ODDS'], 'fuel_odds scales and restores')
     # 7. the perfect bound agrees with a beeline that won
     chk(perfect_reach(0x2A17, SH.ATLAS) is not None, 'an ATLAS can reach REGULUS in galaxy 2A17')
+    # 8. MISSIONS: the board is rrmsn's; an offer TAKEN through its own talk is
+    #    in the log at the pay rrmsn.pay gave it; the END MISSION is in slot 6
+    taken = 0
+    for gs in range(1, 30):
+        r = Run(gs, SH.CORSAIR, make_policy('competent'), fm)
+        chk(M.active(r.msn.m, M.END_SLOT), 'galaxy %d: the END MISSION in slot 6 at the start (25.4)' % gs)
+        r.here = r.stations()[0]
+        r.arrive(start=True)
+        for poi in r.stations():
+            d = Dock(r, poi, r.station(poi))
+            for b in d.board():
+                o = b['o']
+                h = r.msn.header(o['hdr'])
+                x = M.in_hash(gs, M.in_hash(gs, M.w_board(r.node, poi, o['row'])))  # (board's x, offer's hash)
+                want = M.pay(h['v0'], r.g['nodes'][r.node]['tier'], (x & 255) >> 5, o['back'], r.msn.con)
+                chk(o['pay'] == want, 'an offer\'s pay is rrmsn.pay\'s (%s)' % b['name'])
+                n0 = M.count(r.msn.m)
+                if d.take(b):
+                    k = next(k for k in range(M.PLAYER_N) if M.active(r.msn.m, k)
+                             and M.entry(r.msn.m, k)['hdr'] == o['hdr'])
+                    chk(M.count(r.msn.m) == n0 + 1 and M.entry(r.msn.m, k)['pay'] == o['pay'],
+                        'TAKEN through its talk: in the log at its pay (%s)' % b['name'])
+                    chk(all(x['o']['hdr'] != o['hdr'] for x in d.board()),
+                        'a taken offer is off the board (24.9.1)')
+                    taken += 1
+        if taken >= 6:
+            break
+    chk(taken >= 6, 'six offers taken through their talks (%d)' % taken)
+    # 9. TRADE: a good bought is the engine's deal - the stock left falls by
+    #    the units, the bank by their asks (rrship.here_market / here_deal)
+    bought = 0
+    for gs in range(1, 40):
+        r = Run(gs, SH.CORSAIR, make_policy('competent'), fm)
+        r.v['credits'] = 5000
+        r.here = r.stations()[0]
+        r.arrive(start=True)
+        for poi in r.stations():
+            d = Dock(r, poi, r.station(poi))
+            for it, m in d.goods().items():
+                if m['stock'] >= 2 and m['ask'] and it not in SH.CONTRA:
+                    cr0 = r.v['credits']
+                    q = d.buy_goods(it, 2)
+                    chk(q == 2 and d.goods()[it]['stock'] == m['stock'] - 2 and cr0 - r.v['credits'] == 2 * m['ask'],
+                        'galaxy %d: 2 %s bought: stock %d -> %d, %d CR' % (gs, SH.ITEMS[it]['name'], m['stock'],
+                                                                         d.goods()[it]['stock'], cr0 - r.v['credits']))
+                    bought += 1
+                    break
+        if bought >= 4:
+            break
+    chk(bought >= 4, 'four goods bought at home markets')
+    # 10. PERKS AND UPGRADES: the run's start is rrship.run_start_terms'; the
+    #     award is rrgal.meta_award's (MEMORIAL FUND I: x110/100)
+    meta = dict(SH.meta_new(), perks_owned=(1 << SH.PK_CAN) | (1 << SH.PK_JINK), perk_slots=2)
+    meta['store'] = bytes([1, SH.UPF_MEM1]) + bytes(14)
+    r = Run(0x2A17, SH.WREN, make_policy('competent'), fm, meta=meta, picks=(SH.PK_CAN + 1, SH.PK_JINK + 1))
+    chk(r.sh['jfuel'] == SH.FUEL['perk_jfuel'], 'RESERVE CAN: the run starts with %d jump fuel' % SH.FUEL['perk_jfuel'])
+    chk(r.jcap() == SH.jtank_of(SH.WREN, 1), 'JUMP TANK I: the tank one unit bigger')
+    chk(fit_of(r)['jink'] and not fit_of(Run(0x2A17, SH.WREN, make_policy('competent'), fm))['jink'],
+        'JINK reaches the fight (PSP_JINK)')
+    r.lanes, r.kills = 3, 2
+    r.visited |= set(r.g['nodes'][r.node]['nb'][:2])
+    base = G.META_SYS * len(r.visited) + G.META_JUMP * 3 + G.META_KILL * 2
+    chk(r.crowns() == base * 110 // 100, 'MEMORIAL FUND I: the award x110/100 (%d)' % r.crowns())
+    m2, got = make_policy('novice').meta_shop(dict(SH.meta_new(), pts=700))
+    chk(got and all(SH.cat_owned(m2, SH._CAT_AT[x]) for x in got) and
+        m2['pts'] == 700 - sum(SH.CATALOGUE[SH._CAT_AT[x]]['price'] for x in got),
+        'the CROWNS store: what a policy buys is rrship.cat_buy\'s, paid (%s)' % got)
+    # 11. FUEL AND COMBAT: a flight from a fight runs for rrsim's escape; a
+    #     jump past the sub tank drops out and rolls (17.8.2)
+    en = dict(ship=N.pick_enemy(4, 3, 1, 77), prof=1, tier=3, faction=4, pos=N.intercept_spawn(31), pilot=1)
+    fl = fight_exact(dict(cls=SH.WREN, ship=SH.ship_fresh(SH.WREN), cargo=0), dict(en, flee=True),
+                     PILOTS['human'], 13)
+    chk(fl['res'] == 'escaped', 'an empty WREN flees a tier-4 FEDS ship: %s' % fl['res'])
+    rolls = 0
+    for gs in range(1, 12):
+        r = Run(gs, SH.WREN, make_policy('beeline'), fm)
+        r.here = r.stations()[0]
+        sy, _ = r.system(r.node)
+        r.P = list(N.ppos(sy['pois'][r.here]))
+        r.arrive(start=True)
+        far = max(range(len(sy['pois'])), key=lambda i: r.leg_cost(i)[0])
+        r.sh['sfuel'] = 0
+        r.travel(far)
+        rolls += r.used['dry_out'] > 0
+        chk(r.used['dry_out'] > 0 or r.end is not None, 'galaxy %d: a jump on an empty tank drops out' % gs)
+    chk(rolls >= 8, 'the drop-out rolled (%d of 11)' % rolls)
     bad = sum(1 for x, _ in ok if not x)
     if not quiet:
         print('rrplay selfcheck: %d checks, %d failed' % (len(ok), bad))
@@ -1735,14 +3661,18 @@ def _knobs(lst):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', nargs='?', default='run', choices=('run', 'batch', 'reach', 'calibrate', 'knobs'))
+    ap.add_argument('cmd', nargs='?', default='run', choices=('run', 'batch', 'campaign', 'reach', 'calibrate',
+                                                              'knobs'))
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('--seed', type=lambda x: int(x, 0), default=0x2A17, help='galaxy seed (run)')
     ap.add_argument('-n', type=int, default=50, help='galaxies 1..n (batch, reach)')
     ap.add_argument('--first', type=int, default=1, help='first galaxy seed (batch, reach)')
     ap.add_argument('--cls', default='WREN', help='class name(s) or ALL')
     ap.add_argument('--policy', default='careful', help="policy spec(s): 'careful', 'beeline:mistakes=0.1'")
-    ap.add_argument('--pilot', default='bot', choices=sorted(PILOTS), help="the fight hands")
+    ap.add_argument('--pilot', default=None, choices=sorted(PILOTS),
+                    help="the fight hands (default: the policy's - novice rookie, competent human, else bot)")
+    ap.add_argument('--runs', type=int, default=3, help='campaign: runs in sequence, META carried')
+    ap.add_argument('--no-missions', action='store_true', help='no mission pool (the old playbot\'s game)')
     ap.add_argument('--omniscient', action='store_true', help='the policy sees hidden state (an upper bound)')
     ap.add_argument('--exact-fights', action='store_true', help="every fight on rrsim's tick")
     ap.add_argument('--samples', type=int, default=16, help='fights a table key is fitted from')
@@ -1752,6 +3682,7 @@ def main(argv=None):
     ap.add_argument('--knob', action='append', help='NAME=VALUE (python3 tools/rrplay.py knobs)')
     ap.add_argument('--sweep', help='NAME=v1,v2,... : the batch once a value, a gradient table')
     ap.add_argument('--json', help='every run summary as JSON')
+    ap.add_argument('--stream', help='each job\'s runs appended to this file as JSON lines as it ends')
     ap.add_argument('--csv', help='one row a run (and -cols: one row an arrival)')
     ap.add_argument('--trace', action='store_true', help='batch: print every run\'s trace')
     a = ap.parse_args(argv)
@@ -1767,7 +3698,7 @@ def main(argv=None):
     knobs = _knobs(a.knob)
     if a.cmd == 'run':
         res, wall = batch([a.seed], classes[:1], pols[:1], a.pilot, a.omniscient, knobs, 1,
-                          a.exact_fights, a.samples, a.cache, True, a.jlevel)
+                          a.exact_fights, a.samples, a.cache, True, a.jlevel, missions=not a.no_missions)
         print(trace_text(res[0]))
         print('  (%.2f s)' % wall)
         return 0
@@ -1782,12 +3713,13 @@ def main(argv=None):
     if a.cmd == 'calibrate':
         fm = FightModel(False, a.samples, a.cache)
         t0 = time.time()
+        pil = PILOTS[a.pilot or 'bot']
         for c in classes:
             fit = dict(cls=c, ship=SH.ship_fresh(c), cargo=0)
             for e in range(S.ENEMY_N):
                 for prof in range(3):
                     for t in range(8):
-                        fm.fitted(fit, dict(ship=e, prof=prof, tier=t, faction=3, pos=(0, 0, 0)), PILOTS[a.pilot])
+                        fm.fitted(fit, dict(ship=e, prof=prof, tier=t, faction=3, pos=(0, 0, 0)), pil)
         fm.save()
         print('fitted %d keys in %.1f s (%.1f fights/s)' % (fm.fits, time.time() - t0,
                                                             fm.fits * a.samples / max(0.01, time.time() - t0)))
@@ -1802,7 +3734,8 @@ def main(argv=None):
         for v in vals.split(','):
             kn = dict(knobs, **{k: float(v)})
             res, wall = batch(seeds, classes, pols, a.pilot, a.omniscient, kn, a.j, a.exact_fights,
-                              a.samples, a.cache, False, a.jlevel)
+                              a.samples, a.cache, False, a.jlevel, runs=a.runs if a.cmd == 'campaign' else 1,
+                              missions=not a.no_missions)
             grp = {}
             for r in res:
                 grp.setdefault((r['policy'], r['cls']), []).append(r)
@@ -1813,15 +3746,20 @@ def main(argv=None):
                     v, p[:22], c, e('regulus'), e('killed'), e('stranded'),
                     100 - e('regulus') - e('killed') - e('stranded'), sum(r['lanes'] for r in rs) / m))
         return 0
+    camp = a.cmd == 'campaign'
     res, wall = batch(seeds, classes, pols, a.pilot, a.omniscient, knobs, a.j, a.exact_fights,
-                      a.samples, a.cache, a.trace, a.jlevel, progress=True)
+                      a.samples, a.cache, a.trace, a.jlevel, progress=True, runs=a.runs if camp else 1,
+                      missions=not a.no_missions, stream=a.stream)
     if a.trace:
         for r in res:
             print(trace_text(r))
-    title = '%s, pilot %s%s%s' % ('exact fights' if a.exact_fights else 'fight table', a.pilot,
+    title = '%s%s, pilot %s%s%s' % ('CAMPAIGN of %d runs, ' % a.runs if camp else '',
+                                    'exact fights' if a.exact_fights else 'fight table', a.pilot or 'the policy\'s',
                                   ', OMNISCIENT' if a.omniscient else '',
                                   ', knobs ' + json.dumps(knobs) if knobs else '')
     print(report(res, title, wall))
+    if camp:
+        print(campaign_report(res, a.runs))
     print('  (%.3f s a run on the host, %d runs; %d workers)' % (sum(r['wall'] for r in res) / max(1, len(res)),
                                                               len(res), a.j))
     write_outputs(res, a.json, a.csv)
