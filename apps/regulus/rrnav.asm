@@ -136,8 +136,7 @@ nv_init:
     or al, al
     jz .fresh
     cmp word [SY], 'RS'         ; A RETURN DOOR: a valid record and its
-    jne .fresh                  ; block stand, and so does the derived
-    jmp short .x                ; scratch (STATE outlives the bracket)
+        je .x
 .fresh:
     call nv_reinit
 .x:
@@ -165,7 +164,6 @@ nv_reinit:
 .ng:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_GEN
     mov bx, rg_gen
-    mov ax, [RRST_SCEN + RRSN_SYSSEED]  ; A GENERATED SYSTEM (18.3): SETUP's
     mov dx, 1                   ; context, tier 1 and no faction (18.2)
     jnz .ck
     mov bx, rg_genr             ; else THE REGULUS SYSTEM (18.26.5): its
@@ -190,11 +188,14 @@ nv_reinit:
     xor ax, ax
     mov cx, (NVB_SIZE + 1) / 2  ; (an odd block: its RRNV_MAX room's next byte too)
     rep stosw
-    pop es
-    mov word [NP_TAG], 0
-    mov word [NP_BTAG], 0
-    mov word [NP_RF], 0         ; (and NP_EVT)
-    mov byte [NP_NQ], 0
+        mov di, RN_LANE             ; the lane's bookkeeping (RRLN_*): none
+        mov cl, 8
+        rep stosw
+        pop es
+        mov [NP_TAG], ax
+        mov [NP_BTAG], ax
+        mov [NP_RF], ax             ; (and NP_EVT)
+        mov [NP_NQ], al
     mov byte [NV + NVB_FLAGS], NVF_START
     mov byte [NV + NVB_KEYS], NV_KEYS
     mov al, 0FFh
@@ -202,17 +203,7 @@ nv_reinit:
     mov [NV + NVB_DEST], al
     mov [NV + NVB_TBEST], al
     mov [NV + NVB_LANE], al     ; (no gate's choice, no lane: 18.20)
-    mov di, RN_LANE             ; the lane's bookkeeping (RRLN_*): none
-    push es
-    push ds
-    pop es
-    xor ax, ax
-    mov cx, 8
-    rep stosw
-    pop es
-    mov cl, [SY + 3]            ; here = the first CL_LOCAL POI
-    xor ch, ch
-    xor bx, bx
+        call nv_cn0                 ; here = the first CL_LOCAL POI
 .h:
     call nv_poik             ; SI -> POI BX
     call nv_class
@@ -289,8 +280,7 @@ nv_skpos:
     mul byte [SY + 3]
     mov bl, ah
     xor bh, bh
-    mov cl, [SY + 3]
-    xor ch, ch
+        call nv_cn
 .f:
     call nv_poik
     call nv_class
@@ -441,6 +431,14 @@ nv_tanks:
     mov [NV + NVB_ODDS], al
 .x:
     ret
+        
+        ; nv_cn - CX = the POI count; nv_cn0 - and BX = 0
+nv_cn0:
+        xor bx, bx
+nv_cn:
+        mov cl, [SY + 3]
+        xor ch, ch
+        ret
 
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
@@ -464,6 +462,10 @@ nv_tanks:
 
 ; nv_sdiv - DX:AX (s32) / BX (u16, not 0) -> AX, truncated toward zero (the
 ; caller knows the quotient fits). Clobbers DX
+        ; nv_n14 - (AX << 14) / BX, the same: clobbers CX too
+nv_n14:
+        mov cx, 16384
+        imul cx
 nv_sdiv:
     or dx, dx
     jns .p
@@ -576,32 +578,24 @@ nv_unit:
     ret
 .one:
     mov ax, [di]
-    mov cx, 16384
-    imul cx
-    call nv_sdiv
+        call nv_n14
     mov [di], ax
     ret
 
 ; nv_cross - SI = a, DI = b, BX -> out: (a x b) >> 14 (cross14). The out
 ; may not be a or b. Clobbers AX CX DX
 %macro NV_CR 3                  ; out[%1] = (a[%2] b[%3] - a[%3] b[%2]) >> 14
-    mov ax, [si + 2 * %2]
-    imul word [di + 2 * %3]
-    push dx
-    push ax
-    mov ax, [si + 2 * %3]
-    imul word [di + 2 * %2]
-    pop cx
-    sub cx, ax
-    mov ax, cx
-    pop cx
-    sbb cx, dx
-    mov dx, cx
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov [bx + 2 * %1], dx
+        mov ax, [si + 2 * %3]
+        imul word [di + 2 * %2]
+        push dx
+        mov cx, ax
+        mov ax, [si + 2 * %2]
+        imul word [di + 2 * %3]
+        sub ax, cx
+        pop cx
+        sbb dx, cx
+        call nv_sar14
+        mov [bx + 2 * %1], ax
 %endmacro
 nv_cross:
     NV_CR 0, 1, 2
@@ -673,9 +667,7 @@ nv_sky:
 %assign nv_k 0
 %rep 3
     mov ax, [NP_V + nv_k]
-    mov cx, 16384
-    imul cx
-    call nv_sdiv
+        call nv_n14
     mov [di + nv_k], ax
 %assign nv_k nv_k + 2
 %endrep
@@ -749,15 +741,9 @@ nv_rule:
 nv_dirs:
     cmp word [NP_TAG], 'NP'
     jne .b
-    mov ax, [NV + NVB_P]
-    cmp ax, [NP_P]
-    jne .b
-    mov ax, [NV + NVB_P + 2]
-    cmp ax, [NP_P + 2]
-    jne .b
-    mov ax, [NV + NVB_P + 4]
-    cmp ax, [NP_P + 4]
-    jne .b
+        mov di, NP_P
+        call nv_pcmp
+        jne .b
     ret
 .b:
     xor bx, bx
@@ -768,7 +754,6 @@ nv_dirs:
     inc bx
     jmp short .s
 .i:
-    jmp nv_disp
 
 ; nv_disp - NP_DISP from NP_TRUE and the block's items; the tables marked
 ; valid for P. Clobbers AX BX CX SI DI
@@ -820,13 +805,9 @@ nv_disp:
 .v:
     pop es
     mov word [NP_TAG], 'NP'
-    mov ax, [NV + NVB_P]
-    mov [NP_P], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NP_P + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NP_P + 4], ax
-    ret
+        mov si, NV + NVB_P
+        mov di, NP_P
+        jmp nv_cp3
 
 ; nv_dptr - BX = a POI -> SI -> NP_DISP + 6 BX. Keeps all but SI
 nv_dptr:
@@ -859,18 +840,15 @@ nv_tptr:
 nv_bstart:
     mov [NP_BPIN], al
     mov word [NP_BTAG], 'AB'
-    mov ax, [NV + NVB_P]
-    mov [NP_BP], ax
-    mov ax, [NV + NVB_P + 2]
-    mov [NP_BP + 2], ax
-    mov ax, [NV + NVB_P + 4]
-    mov [NP_BP + 4], ax
+        mov si, NV + NVB_P
+        mov di, NP_BP
+        call nv_cp3
     xor ax, ax
     mov [NP_BSTG], al
     mov [NP_NC], ax             ; (and NP_CI)
     mov [NP_NK], al
     mov [NP_PN], al
-    mov word [NP_TAG], 0        ; the tables are this build's from now
+        mov [NP_TAG], ax
     push es
     push ds
     pop es
@@ -900,20 +878,25 @@ nv_bstart:
 nv_bvalid:
     cmp word [NP_BTAG], 'AB'
     jne .n
-    mov ax, [NV + NVB_P]
-    cmp ax, [NP_BP]
-    jne .n
-    mov ax, [NV + NVB_P + 2]
-    cmp ax, [NP_BP + 2]
-    jne .n
-    mov ax, [NV + NVB_P + 4]
-    cmp ax, [NP_BP + 4]
-    jne .n
-    clc
+        mov di, NP_BP
+        call nv_pcmp
+        jne .n
     ret
 .n:
     stc
     ret
+        
+        ; nv_pcmp - DI -> three words: ZF=1 (and CF=0) they are P. Clobbers SI DI CX
+nv_pcmp:
+        push es
+        push ds
+        pop es
+        mov si, NV + NVB_P
+        mov cx, 3
+        cld
+        repe cmpsw
+        pop es
+        ret
 
 ; nv_bfinish - every step left, then nv_bpub
 nv_bfinish:
@@ -933,7 +916,7 @@ nv_bpub:
     pop es
     mov al, [NP_NK]
     mov [NV + NVB_NITEM], al
-    mov word [NP_BTAG], 0
+        mov [NP_BTAG], cx           ; (CX = 0)
     jmp nv_disp
 
 ; nv_bstep - one step of the build -> CF=1 when it is done (nothing done)
@@ -986,12 +969,10 @@ nv_bstep:
     call nv_tptr                ; its true direction, seven passes - the
     cmp bl, [NP_BPIN]           ; pinned's as the jump showed it (nv_bstart)
     jne .tr
-    cmp word [NP_KEPT + 4], 0
-    jne .pi
-    cmp word [NP_KEPT + 6], 0
-    jne .pi
-    cmp word [NP_KEPT + 8], 0
-    je .tr
+        mov ax, [NP_KEPT + 4]
+        or ax, [NP_KEPT + 6]
+        or ax, [NP_KEPT + 8]
+        jz .tr
 .pi:
     mov si, NP_KEPT + 4
 .tr:
@@ -1083,8 +1064,8 @@ nv_bstep:
     not ax
     and [NP_W3], ax
     mov al, [NP_NC]
-    mov si, ax
-    and si, 0FFh
+        cbw                         ; (16 at most)
+        mov si, ax
     mov [NP_CAND + si], bl
     inc byte [NP_NC]
     jmp short .s1
@@ -1137,12 +1118,9 @@ nv_place:
     xor bh, bh
     mov bl, [NP_CAND - 1 + bx]
     mov [NP_W4], bx             ; NP_W4 = the candidate
-    mov ax, [NP_PD]             ; NP_D = it as nudged so far
-    mov [NP_D], ax
-    mov ax, [NP_PD + 2]
-    mov [NP_D + 2], ax
-    mov ax, [NP_PD + 4]
-    mov [NP_D + 4], ax
+        mov si, NP_PD
+        mov di, NP_D
+        call nv_cp3
     call nv_poik
     mov [NP_JRR + 0], al        ; (borrowed: the candidate's kind)
     mov si, bx
@@ -1209,33 +1187,25 @@ nv_place:
     mov ax, [NP_V]
     add ax, NV_NUDGE_MARGIN
     call nv_push
-    mov ax, [NP_D]              ; (the next pass, the next step)
-    mov [NP_PD], ax
-    mov ax, [NP_D + 2]
-    mov [NP_PD + 2], ax
-    mov ax, [NP_D + 4]
-    mov [NP_PD + 4], ax
-    ret
+        mov si, NP_D
+        mov di, NP_PD
+        jmp nv_cp3
 .keep:
     mov al, [NP_NK]
     mov ah, NV_ITEMSZ
     mul ah
     mov di, ax
     add di, NP_KEPT
-    mov ax, [NP_W4]
-    mov [di], al
+        mov bx, [NP_W4]
+        mov [di], bl
     mov al, [NP_JRR + 0]
     mov [di + 1], al
-    mov bx, [NP_W4]
     shl bx, 1
     mov ax, [NP_TD + bx]
     mov [di + 2], ax
-    mov ax, [NP_D]
-    mov [di + 4], ax
-    mov ax, [NP_D + 2]
-    mov [di + 6], ax
-    mov ax, [NP_D + 4]
-    mov [di + 8], ax
+        mov si, NP_D
+        add di, 4
+        call nv_cp3
     inc byte [NP_NK]
 .x:
     mov byte [NP_PN], 0         ; the candidate done
@@ -1292,7 +1262,6 @@ nv_push:
     jb .n
     cmp cx, 512
     jae .big
-    xor si, si                  ; (anti)parallel: the axis dj is least
     mov ax, [ds:bp]             ; along, less its part on dj
     or ax, ax
     jns .m0
@@ -1316,7 +1285,6 @@ nv_push:
     inc si
     cmp si, 6
     jb .m
-    mov [NP_W2], bx             ; a (its offset)
     mov di, bp
     mov ax, [di + bx]
     mov [NP_W1], ax             ; dj[a]
@@ -1326,12 +1294,11 @@ nv_push:
     imul word [ds:bp + si]
     call nv_sar14
     neg ax
-    cmp si, [NP_W2]
+        cmp si, bx
     jne .e1
     add ax, 16384
 .e1:
     mov [NP_U + si], ax
-    mov bx, [NP_W2]
     inc si
     inc si
     cmp si, 6
@@ -1544,8 +1511,7 @@ nv_t_sel:
     or al, al
     jz .w
     call nv_dirs
-    mov cl, [SY + 3]
-    xor ch, ch
+        call nv_cn
     cmp byte [NP_EFF0], 0
     jne .rr
     xor bx, bx                  ; the overlay just came on: every POI
@@ -1623,11 +1589,13 @@ nv_t_sel:
     mov bl, [NV + NVB_DEST]
     jnz .js
     mov bl, [NP_JRR]
-    inc byte [NP_JRR]
-    mov al, [NP_JRR]
-    cmp al, [SY + 3]
-    jb .js
-    mov byte [NP_JRR], 0
+        mov al, bl
+        inc ax
+        cmp al, [SY + 3]
+        jb .jw
+        xor al, al
+.jw:
+        mov [NP_JRR], al
 .js:
     xor bh, bh
     call nv_sky
@@ -1768,8 +1736,7 @@ nv_select:
 ; that has a direction (tab_skip); BL as it was when there is none
 nv_tabskip:
     mov bh, bl
-    mov cl, [SY + 3]
-    xor ch, ch
+        call nv_cn
 .l:
     cmp bl, 0FFh
     je .z
