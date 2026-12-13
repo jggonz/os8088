@@ -23742,6 +23742,28 @@ the bank's (`NO CREDITS`: not one unit); a live service's line is its whole
 price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
 80CR`). Enter on a greyed entry does nothing.
 
+##### 19.18.3.1 The selections kept (the owner, 2026-12-13)
+
+*"When returning from a screen, can the cursor go on whatever was last
+selected instead of always jumping back to 'SELL'?"* A screen's SELECTIONS
+are the menu's entry (`st_sel`), the hold's cell (`st_cur`) and tab
+(`st_tab`), BUY's row (`st_mcur`), OUTFIT's slot (`st_pcur`) and REFUEL's
+tank (`st_fcu`). **A mode's entry** - a fresh dock, the hold opened, a
+talk's DOCK - starts them at the defaults: SELL, the first mask cell, the
+HOLD tab, row 0, GUN, JUMP. **Back from the pages** (the tutorial, the
+pilot's talk, MISSIONS' board, ASK AROUND or the back room: st_pgback's
+return to the screen drawn before them) each is KEPT, held to what exists
+now (a cell out of the mask the first, a slot past the slots GUN); the
+station's right part is the hold's grid again with the focus on the menu,
+the hold's the tab's page (`st_okeep`: bit 0 a screen drawn since the
+mode's entry, bit 1 the hand-back; both, kept - so the arrival's own pages,
+the intro's and a DOCK step's talk, still open on the defaults). **Inside a
+dock** BUY reopens on the row it was left on (held to the stock's rows, as
+a sale that sells a row out holds it: `st_mclamp`), OUTFIT on its slot, and
+REFUEL on its tank (at a TANKER always SUB, 17.8.2); every entry's
+QUANTITY starts afresh (19.18.15) and OUTFIT's form at its first row.
+`t_regulus_stn`'s `kept` checks it, with a red arm.
+
 #### 19.18.4 REPAIR, REARM, REFUEL
 
 Each buys (REARM, since 19.18.15, as many as its chosen QUANTITY too), in its order, as many units as the bank buys (`rrship.afford`,

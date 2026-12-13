@@ -139,6 +139,7 @@ st_frame:
     jmp .x
 .op1:
     mov byte [st_tpg], 0        ; (a screen afresh: any pages put away)
+    mov byte [st_okeep], 0      ; (and its selections the defaults, 19.18.3.1)
     mov [st_lmode], bl
     mov [st_gen], al
     call st_esc ; (the foot answers a save made in THIS
@@ -341,6 +342,7 @@ st_pgback:
 .b:
     dec ax
     mov [st_scr], al
+    or byte [st_okeep], 2       ; (19.18.3.1: the screen's selections kept)
     jmp st_open
 .dock:
     call st_esc
@@ -689,7 +691,14 @@ st_trdeal:
     mov si, 1
     call st_trcall
     call st_trstk
-    mov al, [st_mcur]           ; (the list shorter: the cursor on it)
+    jmp short st_mclamp
+.x:
+    ret
+
+; st_mclamp - BUY's row held to the stock's rows (the list shorter: the
+; cursor on its last; none, row 0). Clobbers AL
+st_mclamp:
+    mov al, [st_mcur]
     cmp al, [st_stkn]
     jb .x
     mov al, [st_stkn]
@@ -710,7 +719,6 @@ st_oprep:
     call st_geo
     mov byte [st_half], 0
     mov word [st_th], 8
-    mov byte [st_pcur], 0
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
     call st_slots               ; (the slots: PARTS', OUTFIT's)
@@ -723,17 +731,42 @@ st_oprep:
     ret
 st_odraw:
     xor ax, ax
-    mov [st_pg], al
     mov [st_fcur], al
     mov [st_orow0], ax
-    mov [st_tab], al
     mov [st_ask], al
     mov [st_foc], al
+    cmp byte [st_okeep], 3      ; (19.18.3.1) BACK FROM THE PAGES to the
+    je .keep                    ; screen drawn before them: its selections
+    mov [st_tab], al            ; kept; else (a mode's entry) the defaults
+    mov [st_pcur], al
+    mov [st_mcur], al
+    mov [st_fcu], al
     mov byte [st_sel], 1        ; (the station: SELL, the first live entry)
-    dec ax                      ; (19.18.15: a selection's quantity at its
-    mov [st_qty], ax            ; start, 0FFFFh: REARM's and SELL's MAX)
     call st_first
     mov [st_cur], al
+    xor al, al
+    jmp short .pg
+.keep:
+    mov al, [st_pcur]           ; (each held to what exists now)
+    cmp al, [st_nsl]
+    jb .kp
+    mov byte [st_pcur], 0
+.kp:
+    mov al, [st_cur]
+    call st_inmask
+    jc .kc
+    call st_first
+    mov [st_cur], al
+.kc:
+    xor al, al                  ; (the station: the hold's grid; the hold:
+    cmp byte [st_scr], 0        ; its tab's page)
+    jne .pg
+    mov al, [st_tab]
+.pg:
+    mov [st_pg], al
+    mov byte [st_okeep], 1
+    mov ax, 0FFFFh              ; (19.18.15: a selection's quantity at its
+    mov [st_qty], ax            ; start, 0FFFFh: REARM's and SELL's MAX)
     mov di, st_cfoot            ; every row's cache: nothing shown - the
     mov cx, 20                  ; foot, then the rest (one bss since
     call st_ffw                 ; REGULUS-SPEC 19.13.4)
@@ -1727,18 +1760,15 @@ st_kstn:
     jne .e5
     mov byte [st_pg], PG_MARKET
     mov byte [st_foc], FOC_MKT
-    cbw                         ; (AL M_BUY, 0: the first row, and a
-    mov [st_mcur], al           ; quantity of 1)
-    inc ax
-    mov [st_qty], ax
+    call st_mclamp              ; (the row it was left on, 19.18.3.1, and a
+    mov word [st_qty], 1        ; quantity of 1)
     call st_right
     jmp st_orows
 .e5:
     cmp al, M_OUTFIT            ; OUTFIT: its page, the slots' focus
     jne .e2
     mov byte [st_pg], PG_OUTFIT
-    mov byte [st_foc], FOC_SLOT
-    mov byte [st_pcur], 0
+    mov byte [st_foc], FOC_SLOT ; (the slot it was left on, 19.18.3.1)
     call st_frows
     call st_right
     jmp st_orows
@@ -1755,9 +1785,10 @@ st_kstn:
     jne .e7                     ; filled, the cursor on JUMP - on SUB at the
     mov byte [st_pg], PG_FUEL   ; tanker (17.8.2: it sells no jump fuel;
     mov byte [st_foc], FOC_FUEL ; st_tnk 0FFh)
-    mov al, [st_tnk]
-    and al, 1
-    mov [st_fcu], al
+    cmp byte [st_tnk], 0        ; (the tank it was left on, 19.18.3.1)
+    je .e8
+    mov byte [st_fcu], 1
+.e8:
     call st_ffill
     call st_right
     jmp st_orows

@@ -400,4 +400,8 @@ st_skind    equ st_tskh + 1     ; db (28.12.6) a settlement's kind: 0 CAMP, 1 CO
 st_kmk      equ st_skind + 1    ; db (28.11.10) a cell's count's first column
 st_nvfp     equ st_kmk + 1      ; dd (size pass) NAV's peer row (st_nvx)
 st_kbhv     equ st_nvfp + 4     ; db (28.11.3) the back room's state (st_kbh)
-ST_BSS      equ st_kbhv + 1 - rr_image_end ; (STN's bss)
+st_okeep    equ st_kbhv + 1     ; db (19.18.3.1) THE SELECTIONS KEPT: bit 0 a
+                                ;   screen drawn since this mode's entry
+                                ;   (st_odraw), bit 1 the pages handing back
+                                ;   (st_pgback): both, st_odraw keeps them
+ST_BSS      equ st_okeep + 1 - rr_image_end ; (STN's bss)
