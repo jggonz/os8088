@@ -20619,6 +20619,8 @@ whole file at the exit.
 
 #### 19.7.1 The front screen (as built, Wave H1, `RR_ABI` 40)
 
+*(15.10.3-15.10.4: the EFFECTS award is x 140/100 with the perk KEEPSAKE, and MEMORIAL FUND I / II multiply any ending's award by 110 / 120 after it - `rrgal.award_pcts`, SHL's `sh_award`.)*
+
 *Amended by 15.9 (Layout A, `RR_ABI` 42):* the slot box is the LICENCE
 CARD (its lines are `rrtitle.licence_lines`, not `rrship.box_lines`), the
 hint row the FOOT BAR (centred, 40 cells; its keys in their own colour),
@@ -26971,6 +26973,8 @@ it where you see it, and read the galaxy scan's FUEL before a lane.*
 
 ### 21.11 THE GALAXY SCAN (`GALVER` 3; normative: `rrgal.node_info`, `scan_reach`, `scan_tier`, `scan_fuel`, `scan_lines`; SCR's `nv_ginfo`)
 
+*(15.10.4: with the upgrade FUEL ATLAS the FUEL value moves a quarter of the way to the node's truth - `rrgal.atlas_fuel`, `scan_values(atlas)`.)*
+
 **The scanner's REACH**, in lanes: `1 +` the hull's `sensor` (`rrship`:
 the LANTERN 1, every other hull 0) `+` 1 a MASTHEAD fitted (a utility
 slot holding `U_MASTHEAD`), at most `SCAN_REACH_MAX` 3 (`rrgal.scan_reach`;
@@ -31750,6 +31754,8 @@ only has to go away), and no shipped step uses it now.
 
 ### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
 
+*(15.10.3: with the perk CONTRACTOR the PLAYER's abandon costs 1 standing with the giver's faction first - `rrmsn.Run.abandon`, SCR's `nv_klog`; the content fence's abandons do not.)*
+
 | ending | by | standing | said |
 |---|---|---|---|
 | DONE | `mstep done`, 24.6; `RRRN_MDONE` + 1 | the talk's `rep` | - |
@@ -31772,6 +31778,8 @@ a lane's departure fails it. A CROSS-SYSTEM step placed on node T gets
 the shortest way, counted again from each new target.
 
 ### 24.8 Pay (BUILT M1; `rrmsn.scale`, `pay`; the guest's `ms_scale` is THE one routine - every module and the encounters' tier scaling share it)
+
+*(15.10.3: with the perk CONTRACTOR the offer's pay x 5/4 after `scale x (28 + r) / 32`, before the backward doubling - `rrmsn.pay(con)`.)*
 
 `scale(v, tier) = v x (4 + tier) / 4` (x1.0 at tier 0, x2.75 at tier 7).
 **The PAY at acceptance** (decision 3: randomness inside the tier, seeded,
@@ -33719,6 +33727,8 @@ duty with fewer bits, or a higher turning speed (`slow`).
 
 ### 26.13 AS BUILT: EVASION, THE TIER'S SKILL and the early FEEDERATION (`RR_SIMVER` 67, 2026-12-12; normative: `tools/rrsim.py` `evade_ch`, `evaded`, `TIER_SKILL`, `enemy_tier`; `tools/rrnav.py` `LADDER`)
 
+*(15.10.3, `RR_SIMVER` 71: the perk JINK doubles the EVASION term `e >> ev_sh` - the derived block's `profile` bit 7, `rrsim.PSP_JINK`; the base miss and `ev_max` unchanged.)*
+
 **The report** (the owner, real play on 26.12's build): *one jump in, I
 fought one of the police-like fast ships (the PICKET). Those are still
 appearing too much too soon, and they're still turning/firing too much.
@@ -34968,6 +34978,8 @@ KIND fits and `FAC_MAKES`/`FAC_WANTS`).
 
 ### 28.4 THE PRICES BY ROLE (PLANNED; `ROLE_PCT`)
 
+*(15.10.3: with the perk HAGGLER a DOCKED market's ask % x 90/100 and bid % x 110/100 - `rrship.hag_pct`, SCR's `tr_hag`; the market KEY's list prices (28.7) unchanged.)*
+
 *Amended by 28.17.2: a fifth row, NEEDED (bid 145, -5 a unit to 100, cap
 10); RESELLS is MADE NEARBY.*
 
@@ -35245,6 +35257,8 @@ each) - 96 of THE TABLES' 107 free bytes (`rrbudget: TABLES`, the ART
 
 #### 28.11.3 Contraband's roles, and THE BACK ROOM (amends 28.1.2, 28.3, 28.4; the owner's answer 2)
 
+*(15.10.3: with the perk SMUGGLER the clamped sting threshold S is halved - `br_sting_s(smug)`, STN's `st_kroom`.)*
+
 28.1.2's four roles hold for contraband at every station whose faction
 does NOT ban it. At a station whose faction BANS it there is **no open
 market for it at all** - no stock, no bid (the market reads `BANNED
@@ -35427,6 +35441,8 @@ VALUE the item table's (19.4: not the station's price, so a fine is the
 same at every station of a system). Nothing found: all three empty.
 
 #### 28.11.6 THE DOCKING SCAN: CUSTOMS at the approach
+
+*(15.10.3: with the perk SMUGGLER the odds are halved after 28.11.16's term - `dock_odds(smug)`, SCR's `nv_dscan`.)*
 
 **Where**: SCR's `nv_dstn` - the dock offer's Enter, which today decides
 GREETED -> the STATION screen, else the station's hail (20.7). **Before

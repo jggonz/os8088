@@ -218,6 +218,7 @@ def run_seeds(scr, seeds, rnd, quiet=False, deals=True, extra=None):
                 b[G.run_at("run_mkind") + j] = R.market_kinds(sysbs[j])
                 b[G.run_at("run_mnear") + j] = R.market_near(sysbs[j])     # (28.17.5, 28.18.4)
                 b[G.run_at("run_mplan") + j] = R.market_plan(sysbs[j])     # (28.18.4)
+            b[G.run_at("run_perks")] = (1 << R.PK_HAG) if node & 1 else 0  # (15.10.3) HAGGLER
             run = bytes(b)
             scr.poke(RUN, run)
             scr.poke(SYS, bytes(sysb).ljust(512, b"\0"))
@@ -314,6 +315,7 @@ def main():
                               ("(28.18.1) a producer's pick salt", "tr_mkh", 1, bytes([0x4C])),
                               ("(28.18.4) the backward neighbours unread", "tr_back", 0, b"\xc3\x90\x90"),
                               ("(28.17.4) a NEEDED bid of 149", "tr_bid", 5, bytes([149])),
+                              ("(15.10.3) HAGGLER ignored", "tr_hag", 0, b"\xc3"),
                               ("(28.17.5) every station beside a settlement", "tr_tail", mnoff,
                                b"\xb0\x07\x90\x90\x90")):
         red = TI.Mod("rrscr", patch=[(lab, off, b)])

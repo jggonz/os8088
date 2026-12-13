@@ -1001,9 +1001,16 @@ def shl(img, S, blks):
     clk = bytearray(cases[0])                              # the clock's cap
     struct.pack_into("<I", clk, G.run_at("run_clock"), 0xFFFFFFFF)
     cases.append(bytes(clk))
+    o = G.run_at("run_perks")                              # (15.10.3-15.10.4) KEEPSAKE
+    for b in list(cases[:10]) + cases[-4:]:                # and MEMORIAL FUND I / II
+        for pf, uf in ((1 << R.PK_KEEP, 0), (0, R.UPF_MEM1), (0, R.UPF_MEM1 | R.UPF_MEM2),
+                       (1 << R.PK_KEEP, R.UPF_MEM2), (1 << R.PK_JINK, 0)):
+            nb = bytearray(b)
+            nb[o], nb[o + 1], nb[o + 2] = pf & 255, pf >> 8, uf
+            cases.append(bytes(nb))
     nefx = 0
     for b in cases:
-        if G.efx_bonus(b):                                 # (19.7.1) ONCE: x 120/100
+        if G.efx_bonus(b) and not any(b[o:o + 3]):        # (19.7.1) ONCE: x 120/100
             nefx += 1                                      # of the award without it
             nb = bytearray(b)
             for c in range(32):
@@ -1031,6 +1038,79 @@ def shl(img, S, blks):
     if nefx < len(blks):
         bad.append("only %d cases owe the EFFECTS bonus" % nefx)
     return bad, len(cases)
+
+
+def shl_nperk(img, S):
+    """(REGULUS-SPEC 15.10.6) SHL's sh_nperk - NEW RUN's start - against
+    rrship.run_start_terms over every class and pilot, the picks (every one
+    alone, every pair, triples) and the upgrade flags: the run's credits,
+    the utilities fitted (the KIT first, HARDPOINT's slot), their hull and
+    flares, run_perks (the PERK FLAGS, the upgrade flags, the tank level),
+    the jump fuel and PORT FRIENDS' standing. Then nr_nofit0 against
+    rrnewrun.nofit on the same states"""
+    import itertools
+    import rrnewrun as N
+    sh = Near(img)
+    rnd = random.Random(15)
+    g, b0, _ = G.new_run(0x2A17)
+    hfac = g["nodes"][g["home"]]["faction"]
+    picksets = [[p] for p in range(1, R.PERK_N + 1)] + \
+        [list(c) for c in itertools.combinations(range(1, R.PERK_N + 1), 2)] + \
+        [rnd.sample(range(1, R.PERK_N + 1), 3) for _ in range(30)]
+    sh_off, st_off, cr_off = G.run_at("run_ship"), G.run_at("run_msn") + 70, G.run_at("run_credits")
+    po = G.run_at("run_perks")
+    bad, n = [], 0
+    for cls in range(R.CLASS_N):
+        for bg in range(R.PILOT_N):
+            for picks in picksets:
+                for upf in (0, R.UPF_CAN2 | R.UPF_PURSE, R.UPF_MEM1 | R.UPF_ATLAS):
+                    jt = (cls + bg) % (R.JTANK_LEVELS + 1)
+                    meta = dict(R.meta_new(), store=bytes([jt, upf]) + bytes(14))
+                    t = R.run_start_terms(cls, bg, meta, picks, home_fac=hfac)
+                    blk = bytearray(b0)
+                    blk[sh_off:sh_off + R.SHIP_SIZE] = bytes(R.SHIP_SIZE)
+                    blk[sh_off + K["RRSH_CLASS"]] = cls
+                    struct.pack_into("<I", blk, cr_off, R.BACKGROUNDS[bg]["credits"])
+                    blk[st_off:st_off + 6] = bytes(6)
+                    sh.wr(STATE, RUN, blk)
+                    q = picks + [0] * (3 - len(picks))
+                    sh.wr(STATE, K["RRST_NPICK"], struct.pack("<H", q[0] | q[1] << 4 | q[2] << 8))
+                    sh.wr(STATE, K["RRST_NPIL"], bytes([bg]))
+                    sh.wr(STATE, K["RRST_SCEN"] + K["RRSN_PLAYER"], bytes([cls]))
+                    sh.wr(MOD, S["sh_meta"] + K["RRMS_STORE"], bytes([jt, upf]))
+                    sh.call(S["sh_nperk"])
+                    a = sh.rd(STATE, RUN, len(blk))
+                    shp = a[sh_off:sh_off + R.SHIP_SIZE]
+                    got = dict(credits=struct.unpack_from("<I", a, cr_off)[0],
+                               utils=list(shp[K["RRSH_UTIL"]:K["RRSH_UTIL"] + 2]),
+                               hull=struct.unpack_from("<H", shp, K["RRSH_HULL"])[0],
+                               flares=shp[K["RRSH_FLARES"]], jfuel=shp[K["RRSH_JFUEL"]],
+                               perks=bytes(a[po:po + 4]), stand=bytes(a[st_off:st_off + 6]))
+                    sw = bytearray(6)
+                    if t["stand"]:
+                        sw[t["stand"][0] - 1] = t["stand"][1]
+                    want = dict(t, stand=bytes(sw))
+                    for k in got:
+                        if got[k] != want[k]:
+                            bad.append("%s %s picks %r upf %02X: %s %r, run_start_terms %r"
+                                       % (R.CLASSES[cls]["name"], R.PILOTS[bg]["name"], picks, upf, k,
+                                          got[k], want[k]))
+                            break
+                    n += 1
+                    if upf:
+                        continue
+                    for i in R.PERK_IDS:                   # (15.10.6) nofit
+                        sh.wr(MOD, S["sh_ncls"], bytes([cls]))
+                        sh.wr(MOD, S["sh_npil"], bytes([bg]))
+                        sh.wr(MOD, S["sh_ndbg"], b"\1")
+                        sh.wr(MOD, S["sh_npk"], bytes(q + [0]))
+                        _ax, cf = sh.call(S["nr_nofit0"], ax=i)
+                        w = N.nofit(dict(cls=cls, pil=bg, picks=picks), i) is not None
+                        if bool(cf) != w:
+                            bad.append("nr_nofit0 %s on %s %s picks %r: %d, nofit %d"
+                                       % (R.CATALOGUE[i]["name"], R.CLASSES[cls]["name"],
+                                          R.PILOTS[bg]["name"], picks, cf, w))
+    return bad, n
 
 
 def shl_ship(img, S, n=64):
@@ -1330,6 +1410,7 @@ def flt_ship(img, S, stn, lnk=None):
                 blk[G.run_at("run_ship"):G.run_at("run_ship") + R.SHIP_SIZE] = rec
                 blk[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS] = hold
                 blk[R.run3_at("run_armoury"):R.run3_at("run_armoury") + R.ARM_SIZE * R.ARMOURY_N] = arm
+                blk[R.run3_at("run_perks") + 1] = r.choice([0, 0, R.RRPM_JINK_HI])  # (15.10.3) JINK
                 fl.wr(STATE, 0, fresh)
                 fl.wr(STATE, RUN, blk)
                 fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([flags]))
@@ -1589,6 +1670,12 @@ def main():
     check(not bad and n >= 8, "SHL's ALARM NOTE (15.5.1): %d save answers noted - an RRSI_NALARM serial for "
           "SAVE FAILED, RUN SAVE FAILED and NO SYSTEM\\APPDATA, 0 for the rest, the next note "
           "plain" % n, "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
+    bad, n = shl_nperk(shimg, SH)
+    check(not bad, "SHL's NEW RUN start (15.10.6): sh_nperk equals rrship.run_start_terms on %d "
+          "starts - every class and pilot, the picks alone, in pairs and threes, the upgrade "
+          "flags: credits, the KIT fitted first, HARDPOINT's slot, hull, flares, run_perks, the "
+          "jump fuel, PORT FRIENDS' standing - and nr_nofit0 equals rrnewrun.nofit" % n,
+          "REGULUS-SPEC 15.10.6: " + "; ".join(bad[:4]))
     bad, n = shl_cheat(shimg, SH)
     check(not bad, "SHL's HUB TEST CHEAT (15.10.1): XYZZY typed on the hub, any case, adds "
           "5000 CROWNS saturating at FFFFh, says +5000 CROWNS and writes the slot's META at once; "
@@ -1697,6 +1784,18 @@ def main():
     rb, _ = shl_alarm(bytes(red), SH)
     check(bool(rb), "RED ARM: sh_note not taking the ALARM - a SAVE FAILED note plain",
           "the alarm note is not tested - the row cannot fail")
+    j = shimg.index(b"\x80\xCA\x02", SH["sh_nslot"])       # or dl, 2
+    red = bytearray(shimg)
+    red[j:j + 3] = b"\x90" * 3
+    rb, _ = shl_nperk(bytes(red), SH)
+    check(bool(rb), "RED ARM: sh_nslot without HARDPOINT's second slot differs from run_start_terms",
+          "the HARDPOINT start is not tested - the row cannot fail")
+    for lab, why in (("sh_nperk", "no start at all"), ("sh_nfit", "no utility fitted")):
+        red = bytearray(shimg)
+        red[SH[lab]] = 0xC3
+        rb, _ = shl_nperk(bytes(red), SH)
+        check(bool(rb), "RED ARM: %s made a `ret` (%s) differs from run_start_terms" % (lab, why),
+              "NEW RUN's start is not tested - the row cannot fail")
     kh = SH["nr_khub"]
     for pat, rep, why in ((b"\x31\xDB", b"\x90\x90", "a wrong key not starting the match again"),
                           (b"\x09\x06", b"\x90\x90\x90\x90", "the CROWNS not saturating"),

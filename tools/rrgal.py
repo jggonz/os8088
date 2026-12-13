@@ -2041,7 +2041,8 @@ def ship_derive(sim, blk, cls):
     if sh[0] != 1 or sh[1] != cls:
         return bytes(sim)
     st = S.unpack_into(S.Rec(S.STATE), S.STATE, bytes(sim)[:S.STATE_SIZE])
-    b = rrship.derive_ship(rrship.run_ship(blk), rrship.run_cargo(blk))
+    b = rrship.derive_ship(rrship.run_ship(blk), rrship.run_cargo(blk),
+                           rrship.has_perk(blk, rrship.PK_JINK))    # (15.10.3) JINK
     S.unpack_into(st.pstat, S.STAT, b)
     ps = st.pstat
     st.pspeed = ps.speed_max >> 1

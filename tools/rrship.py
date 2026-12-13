@@ -984,6 +984,9 @@ PK_CAN, PK_HAG, PK_EGG, PK_SMUG, PK_FRIEND, PK_CON, PK_HOLD, PK_SPARE, PK_KEEP, 
                          'CONTRACTOR', 'WIDE HOLD', 'HARDPOINT', 'KEEPSAKE', 'JINK'))
 
 
+RRPM_JINK_HI = 1 << (PK_JINK - 8)       # (JINK's bit in run_perks[1]: a test's poke)
+
+
 def pflags_of(picks):
     """(15.10.2) THE RUN'S PERK FLAGS: a bit a perk picked (pick = number + 1)"""
     f = 0
@@ -9091,6 +9094,17 @@ def perks_selfcheck():
         b = S.evade_ch(st, 0)
         return a > b and a - base == 2 * (b - base)
     cases.append(('JINK: the evasion term x 2', jink))
+
+    def abandon(on):
+        g, _b, _r = G_.new_run(0x2A17)
+        f = g['nodes'][g['home']]['faction']
+        r = M_.Run(g, 0x2A17, [])
+        r.con = on
+        r.m[0 * M_.ML_SIZE + M_.ML_SET] = 1
+        r.m[0 * M_.ML_SIZE + M_.ML_GNODE] = g['home']
+        r.abandon(0)
+        return M_.stand(r.m, f) == CON_ABANDON and not M_.active(r.m, 0)
+    cases.append(('CONTRACTOR: an ABANDON costs the giver 1 standing', abandon))
     for name, seen in cases:
         try:
             ok_on, ok_off = seen(True), seen(False)

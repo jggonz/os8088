@@ -184,6 +184,8 @@ class Map(T.Scr):
 
 FUEL = [None]           # (F1) a run's jump tank: the tanks counting, else None
 FACTS = [True]          # (21.14) the run's facts stamped (False: a reference without them)
+ATLAS = [False]         # (15.10.4) the run owns FUEL ATLAS (run_perks[2]'s RRPU_ATLAS)
+ATLAS_REF = [None]      # the RED ARM's: a reference that forgets it (None: the run's)
 SHIP = [0, 0, 0]        # (21.11) the run's ship: class, utility slots (the reach)
 
 
@@ -224,6 +226,8 @@ def state(scr, g, blk, path, run=True):
         b[fa:fa + SH.FACTS_BYTES] = SH.facts_put(b[fa:fa + SH.FACTS_BYTES], v,
                                                  SH.node_facts(rec(v), bytes(tbl), v, v == g["home"]))
     STAMP[0] = bytes(b[fa:fa + SH.FACTS_BYTES])
+    import rrship as R_
+    b[K["RRRN_PERKS"] + 2] = R_.UPF_ATLAS if ATLAS[0] else 0      # (15.10.4) FUEL ATLAS
     scr.poke(RUN, b)
     scr.poke(RUN + K["RRRN_LCOST"], G.lcost_bytes(g))   # (27.3.1) NAV's g_lcost's
     fl = K["RRSNF_SET"] | K["RRSNF_SYS"] | (K["RRSNF_RUN"] if run else 0)
@@ -241,9 +245,10 @@ STAMP = [None]          # (21.14) state()'s run_facts
 
 def info(g, vis, at, sel):
     """node_info as the module must draw it, the run's facts included"""
+    atl = ATLAS[0] if ATLAS_REF[0] is None else ATLAS_REF[0]
     if not FACTS[0]:
-        return G.node_info(g, vis, at, sel, FUEL[0], reach())
-    return G.node_info(g, vis, at, sel, FUEL[0], reach(), facts=STAMP[0])
+        return G.node_info(g, vis, at, sel, FUEL[0], reach(), atlas=atl)
+    return G.node_info(g, vis, at, sel, FUEL[0], reach(), facts=STAMP[0], atlas=atl)
 
 
 def paths(g):
@@ -871,6 +876,20 @@ def main():
     if fb:
         print("t_regulus_galmap: red arm (facts): %s" % fb[0][:200])
     FUEL[0] = None
+    # FUEL ATLAS (REGULUS-SPEC 15.10.4): the scan's FUEL odds a quarter of
+    # the way to the node's truth - the module's lines equal rrgal's with
+    # the upgrade, and a reference that forgets it parts (the red arm)
+    ATLAS[0] = True
+    try:
+        ab, an = mapcheck(scr, seeds[:4])
+        check(not ab, "FUEL ATLAS: the galaxy scan's FUEL odds (rrgal.atlas_fuel) equal rrgal's "
+              "on %d cases" % an, "; ".join(ab[:2]))
+        ATLAS_REF[0] = False
+        ab, _ = mapcheck(scr, seeds[:1])
+        check(ab, "RED ARM: a reference without FUEL ATLAS parts from the module with it",
+              "if not, the atlas lines compare nothing")
+    finally:
+        ATLAS[0], ATLAS_REF[0] = False, None
     # THE SCANNER'S REACH (21.11): the LANTERN 2 lanes, with a MASTHEAD 3,
     # a WREN with one 2 - the scan lines past the first lane equal rrgal's
     import rrship as SH
