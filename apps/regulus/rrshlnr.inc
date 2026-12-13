@@ -1483,14 +1483,7 @@ nr_hub:
     mov si, sh_s_owned              ; SHIPS OWNED 3 OF 8
     call nr_sl
     mov ax, [sh_meta + RRMS_UNLOCKED]
-    xor cx, cx
-    mov dx, RRSHP_CLASSES
-.u:
-    shr ax, 1
-    adc cl, 0
-    dec dx
-    jnz .u
-    xchg ax, cx
+    call sh_nown                    ; AX = the classes owned
     call nr_dl
     mov si, sh_s_of
     call nr_sl
@@ -1565,21 +1558,21 @@ nr_hub:
     or ax, ax
     jz .j
     push ax
-    NRAT 13, 21
-    mov si, sh_s_lastp              ; LAST RUN PAID 120
-    call nr_sl
+    mov ax, 13 << 8 | 21
+    mov si, sh_s_lastp
+    call nr_putl
     pop ax
     call nr_dl
 .j:
-    NRAT 14, 21
-    mov si, sh_s_jtank              ; JUMP TANK      0/4
-    call nr_sl
+    mov ax, 14 << 8 | 21
+    mov si, sh_s_jtank
+    call nr_putl
     call nr_jtank
     mov ah, RRSHP_JLEVELS
     call nr_frac
-    NRAT 15, 21
-    mov si, sh_s_pslots             ; PERK SLOTS     1/3
-    call nr_sl
+    mov ax, 15 << 8 | 21
+    mov si, sh_s_pslots
+    call nr_putl
     call nr_pslots
     mov ah, RRSHP_PSLMAX
     call nr_frac
@@ -1610,9 +1603,9 @@ nr_hub:
     mov si, sh_s_nobuy
     call nr_sl
 .seed:
-    NRAT 20, 0                      ; SEED 2A17
+    mov ax, 20 << 8 | 0
     mov si, sh_s_seed
-    call nr_sl
+    call nr_putl
     push di
     push ds
     pop es
@@ -1630,14 +1623,11 @@ nr_hub:
     jz .c1
     mov al, TS_LAB | SHA_DIM
 .c1:
-    cmp byte [sh_nhc], 4
-    jne .c2
-    and al, SHA_DIM
-    or al, TS_SEL
-.c2:
     mov si, sh_s_start0
     cmp byte [sh_nhc], 4
     jne .c3
+    and al, SHA_DIM
+    or al, TS_SEL
     mov si, sh_s_start1
 .c3:
     mov cl, al
@@ -1717,10 +1707,7 @@ nr_fitting:
     call nr_put
     pop bx
     push bx
-    mov ax, dx
-    inc ah
-    add al, 3
-    call nr_at
+    call .a13
     mov si, sh_s_slotn
     call nr_sl
     jmp short .n
@@ -1731,9 +1718,7 @@ nr_fitting:
     call nr_atd                     ; EMPTY SLOT n
     mov ax, TG_BOX << 8 | TS_LAB
     call nr_own
-    mov ax, dx
-    add al, 3
-    call nr_at
+    call .a3
     mov si, sh_s_empty
     call nr_sl
 .n:
@@ -1746,24 +1731,18 @@ nr_fitting:
     call nr_atd                     ; SLOT n LOCKED, its price in UPGRADES
     mov ax, TG_LOCK << 8 | TS_BAROFF
     call nr_own
-    mov ax, dx
-    add al, 3
-    call nr_at
+    call .a3
     mov si, sh_s_slotn
     call nr_sd
     pop bx
     push bx
-    lea ax, [bx + 1]
-    add al, '0'
-    mov ah, al
+    mov ah, bl                      ; (the slot's digit: BL + 1)
+    add ah, '1'
     mov al, TS_LAB | SHA_DIM
     call nr_c
     mov si, sh_s_locked
     call nr_s
-    mov ax, dx
-    inc ah
-    add al, 3
-    call nr_at
+    call .a13
     pop bx
     push bx
     mov al, NR_PSL2 - 1
@@ -1783,6 +1762,15 @@ nr_fitting:
     cmp bl, RRSHP_PSLMAX
     jb .s
     ret
+.a13:                               ; DI -> the cell a row down, three right
+    mov ax, dx                      ; of DX...
+    inc ah
+    jmp short .a3x
+.a3:                                ; ...or three right of it
+    mov ax, dx
+.a3x:
+    add al, 3
+    jmp nr_at
 
 ; nr_store - rrnewrun.page_store: SHIPS, UPGRADES or PERKS - the list, the
 ; right panel, the description
@@ -1825,21 +1813,24 @@ nr_store:
     mov si, sh_s_thisslot
     mov ax, 0A16h
     call nr_putl
-    NRAT 11, 22
-    mov si, sh_s_jtank2             ; JUMP TANK  0 OF 4
-    call nr_sv
+    mov ax, 11 << 8 | 22
+    mov si, sh_s_jtank2
+    mov cl, TS_VAL
+    call nr_put
     call nr_jtank
     mov ah, RRSHP_JLEVELS
     call nr_of
-    NRAT 12, 22
-    mov si, sh_s_pslot2             ; PERK SLOTS 1 OF 3
-    call nr_sv
+    mov ax, 12 << 8 | 22
+    mov si, sh_s_pslot2
+    mov cl, TS_VAL
+    call nr_put
     call nr_pslots
     mov ah, RRSHP_PSLMAX
     call nr_of
-    NRAT 13, 22
-    mov si, sh_s_purse              ; PURSE      NO
-    call nr_sv
+    mov ax, 13 << 8 | 22
+    mov si, sh_s_purse
+    mov cl, TS_VAL
+    call nr_put
     mov si, sh_s_no
     test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
     jz .pu
@@ -1848,15 +1839,11 @@ nr_store:
     call nr_sv
     jmp .desc
 .perk:
-    NRAT 3, 22                      ; PERKS: FITTING  1 OF 1, the slots
+    mov ax, 3 << 8 | 22
     mov si, sh_s_fitting
-    call nr_sl
-    call nr_npicks
-    push ax
-    call nr_pslots
-    mov ah, al
-    pop bx
-    mov al, bl
+    call nr_putl
+    call nr_pfull                   ; (AH = the picks, AL = the slots)
+    xchg al, ah
     call nr_ofl
     mov dx, 0416h
     mov cl, 17
@@ -2266,10 +2253,7 @@ nr_iscur:
     push ax
     push bx
     push cx
-    mov bl, [sh_npg]
-    call nr_pgn
-    mov al, [sh_ncur]
-    add al, ch
+    call nr_cur
     cmp al, [sh_nre]
     pop cx
     pop bx
@@ -2530,17 +2514,8 @@ sh_nedge:
 sh_f_nhead:
     cmp byte [sh_npg], NP_HUB
     jne .x
-    mov ax, TT_CROWN << 8 | SHA_OWN
-    call sh_lput1
-    mov ax, ' ' << 8
-    call sh_lput1
     mov si, sh_s_newrun
-    mov al, TS_VAL | SHA_RAMP
-    call sh_lstr
-    mov ax, ' ' << 8
-    call sh_lput1
-    mov ax, TT_CROWN << 8 | SHA_OWN
-    jmp sh_lput1
+    jmp sh_f_ttl.s                  ; (between the title's crowns)
 .x:
     ret
 

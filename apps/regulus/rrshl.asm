@@ -820,13 +820,7 @@ sh_tbox:
     call sh_bstr
     push di
     mov ax, [sh_trc + RRRS_META + RRMS_UNLOCKED]
-    xor dx, dx
-    mov cx, RRSHP_CLASSES
-.u:
-    shr ax, 1
-    adc dx, 0
-    loop .u
-    xchg ax, dx
+    call sh_nown
     call sh_dec
     mov al, '/'
     stosb
@@ -915,6 +909,16 @@ sh_tbox:
 ; sh_bstr - DS:SI NUL-ended to the card's line at ES:DI, colour slot AL.
 ; sh_battr - the slots from BX to DI, AL. sh_bnm8 - 8 cells at DS:SI up to a
 ; blank or a NUL, slot AL. Keep AL
+; sh_nown - AX = an UNLOCKED word -> AX = the classes in it. Clobbers CX, DX
+sh_nown:
+    xor dx, dx
+    mov cx, RRSHP_CLASSES
+.u:
+    shr ax, 1
+    adc dx, 0
+    loop .u
+    xchg ax, dx
+    ret
 sh_bstr:
     mov bx, di
     push ax
@@ -1120,11 +1124,12 @@ sh_f_cbord:
 ; sh_f_ttl - the title (15.9): a CROWN at each side, a cell clear of REGULUS
 ; RUN, its ink by glyph row (SHA_RAMP)
 sh_f_ttl:
+    mov si, sh_s_title
+.s:                                 ; (sh_f_nhead's: SI its words)
     mov ax, TT_CROWN << 8 | SHA_OWN
     call sh_lput1
     mov ax, ' ' << 8
     call sh_lput1
-    mov si, sh_s_title
     mov al, TS_VAL | SHA_RAMP
     call sh_lstr
     mov ax, ' ' << 8
