@@ -69,7 +69,6 @@ nv_grun:
     jz .no
     cmp word [es:GM_RUN + RRRN_MAGIC], 'RN'
     jne .no
-    clc
     ret
 .no:
     stc
@@ -188,14 +187,10 @@ nv_gheard:
     xor bh, bh
     mov al, [es:GM_RUN + RRRN_INTEL + bx]
     and al, RRIN_STATS | RRIN_PEND
-    cmp al, RRIN_STATS
+    sub al, RRIN_STATS          ; (CF=1: exactly STATS)
+    cmp al, 1
     pop bx
     pop ax
-    je .y
-    clc
-    ret
-.y:
-    stc
     ret
 
 ; nv_gprk - AL = a node, ES = STATE -> CF=1: its PRICES are the run's
@@ -211,7 +206,6 @@ nv_gprk:
     test byte [es:GM_RUN + RRRN_INTEL + bx], RRIN_PRICES
     pop bx
     jnz .y
-    clc
     ret
 .y:
     stc
