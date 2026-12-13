@@ -30,15 +30,15 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov [st_pfrom], ah
     mov byte [st_scr], ST_PAGES
     mov byte [st_tpg], 1        ; (the pages' stage holds them: 19.13.4)
-    mov byte [st_ask], 0
-    mov word [st_th], 8         ; (text rows of 8: a door's fresh STN has none)
+    call st_ask0
+    call st_th8                 ; (text rows of 8: a door's fresh STN has none)
     call st_geo                 ; (the page on the glass the screens' stage
                                 ; chose: st_gkeep, the foot strip saved by
                                 ; st_pgask)
     mov di, st_cfoot            ; the foot's cache: nothing shown
     mov cx, 20
     call st_ffw
-    mov bx, [st_ly]             ; the view in cells and text rows: the
+    call st_lyb                 ; the view in cells and text rows: the
     mov ax, [bx + LT_TN]        ; title's cells, the detail line's row + 1
     mov [st_pcells], ax
     mov ax, [bx + LT_VH]        ; (the view's whole height)
@@ -78,7 +78,7 @@ st_pdraw:
     mov al, RRK_TUTOR
     xor dl, dl
     mov ah, RRSV_TOPIC
-    call st_spsv       ; (a copy out of the store if need be)
+    call st_spsv                ; (a copy out of the store if need be)
     jc .ne                      ; (none: the page goes without its words)
     mov al, [st_pn]
     call st_pfind
@@ -90,10 +90,8 @@ st_pdraw:
     cmp ax, [st_prows]
     jae .box
 .r0:
-    mov cx, [st_pcells]
-    mov al, AT_VAL
-    call st_tclr
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_tclrp
+    call st_esm
     xor ax, ax
     mov dl, [st_t3]             ; the row under THE TOP MARGIN - st_pwide's
     sub dl, [st_pwide]          ; rows, 1 (Hercules 2): clear of the view's
@@ -105,7 +103,7 @@ st_pdraw:
     inc si
     inc si
     mov di, 1
-    mov cx, [st_pcells]
+    call st_pccx
 .tt:
     cmp di, cx
     jae .tx
@@ -125,7 +123,7 @@ st_pdraw:
     jz .put
     call st_pline               ; a body row: the next line
 .put:                           ; AX = the row's length: put what it is and
-    mov bx, [st_t3]             ; what it was, the larger
+    call st_t3bx                ; what it was, the larger
     mov cl, [st_plen + bx]
     mov [st_plen + bx], al
     xor ch, ch
@@ -138,8 +136,7 @@ st_pdraw:
     shl bx, 1
     shl bx, 1
     xor ax, ax
-    xor si, si
-    call st_tput
+    call st_tput0
 .nx:
     inc word [st_t3]            ; (.r0 loads ES again)
     jmp .row
@@ -159,7 +156,7 @@ st_pdraw:
 ; -> [st_pent] its entry's MODELS offset (0 none), [st_pnn] the pages, the
 ; paragraphs and the option ready for st_pline
 st_pfind:
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     mov byte [st_pnn], 0
     mov si, RRK_WIN + RRK_HEAD
     mov cl, [es:RRK_WIN + 6]
@@ -243,7 +240,7 @@ st_pline:
     xor ah, ah
     add bx, ax
     inc bx                      ; BX -> the wide list
-    cmp byte [st_pwide], 2
+    call st_pw2
     jb .nw
     mov si, bx
 .nw:
@@ -306,7 +303,7 @@ st_pline:
     mov byte [st_tb + di], '>'
     inc di
     inc di
-    mov cx, [st_pcells]
+    call st_pccx
     dec cx
 .oc:
     cmp di, cx
@@ -330,7 +327,7 @@ ST_PBW1 equ 8                   ; ...and Hercules (48 x 44)
 ST_PBH1 equ 6
 st_pbcol:
     mov dx, ST_PBW0
-    cmp byte [st_pwide], 2
+    call st_pw2
     jb .w
     mov dx, ST_PBW1
 .w:
@@ -374,7 +371,7 @@ st_pbox:
     mov [st_bw0], dx
     mov word [st_by0], 16
     mov ax, ST_PBH0 * 8
-    cmp byte [st_pwide], 2
+    call st_pw2
     jb .h
     mov ax, ST_PBH1 * 8
 .h:

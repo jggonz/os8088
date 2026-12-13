@@ -38,6 +38,7 @@ import rrrender as R           # noqa: E402
 import rrnrart as ART          # noqa: E402
 
 COLS, ROWS = 40, 24
+ZTEXTS = ("A", "B")             # the packed texts (emit, REGULUS-SPEC 15.10.8)
 SL = TT.SLOT
 DIM = TT.SHA_DIM
 # the pages, in the proposed ORDER of the first walk (then the HUB)
@@ -1071,19 +1072,21 @@ def emit(outdir):
          "NR_DHUB equ %d" % SHIP_DIST["hub"], "NR_DSHIPS equ %d" % SHIP_DIST["ships"],
          "%macro RRNEWRUN_DATA 0"]
     strs = []
+    zof = {}                        # string index -> its packed text (ZTEXTS)
 
     def sref(t):
         strs.append(t)
         return "nr_s%d" % (len(strs) - 1)
 
-    def block(lines):
+    def block(lines, z=None):
         lab = "nr_s%d" % len(strs)
-        for ln in lines:
+        for ln in lines + [""]:
+            if z:
+                zof[len(strs)] = z
             strs.append(ln)
-        strs.append("")
         return lab
     L.append("nr_cname: dw " + ", ".join(sref(e["name"]) for e in S.CATALOGUE))
-    L.append("nr_cdesc: dw " + ", ".join(block([x for x in e["desc"] if x][:3]) if e["kind"] != S.CK_SHIP
+    L.append("nr_cdesc: dw " + ", ".join(block([x for x in e["desc"] if x][:3], "A") if e["kind"] != S.CK_SHIP
                                         else "0" for e in S.CATALOGUE))
     import rrtitle as TTL
     own = {n: i for i, (n, _g) in enumerate(TTL.OWN + TTL.nr_own())}
@@ -1094,8 +1097,8 @@ def emit(outdir):
     L.append("nr_pname: dw " + ", ".join(sref(q["name"]) for q in S.PILOTS))
     L.append("nr_ptitle: dw " + ", ".join(sref(q["title"]) for q in S.PILOTS))
     L.append("nr_pstart: dw " + ", ".join(sref(start_words(k)) for k in range(S.PILOT_N)))
-    L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
-    L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
+    L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3], "B") for k in range(S.PILOT_N)))
+    L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k), "B") for k in range(S.PILOT_N)))
     L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0: sh_nset's capacity)
     L.append("nr_pn6: db " + ", ".join("'%s'" % q["name"].center(6) for q in S.PILOTS))
     psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
@@ -1107,11 +1110,32 @@ def emit(outdir):
         for key in ("hub", "ships"):
             sub += list(sub_rect(ad, key)[1])
     L.append("nr_sub: db " + ", ".join("%d" % v for v in sub))
+    # THE PACKED TEXTS (REGULUS-SPEC 15.10.8): the descriptions (A) and the
+    # pilots' story and brief (B) kept as LZB streams (rrpack.py's, read by
+    # RRSV_UNLZB) and unpacked by nr_txt into sh_ntxt, NEW RUN's block's
+    # tail - so their labels are equs into it, the tables' words unchanged
+    import rrpack
+    zraw = {z: b"" for z in ZTEXTS}
     for k, t in enumerate(strs):
         assert all(32 <= ord(c) < 96 for c in t), t
-        L.append("nr_s%d: db %s0" % (k, ("'%s', " % t.replace("'", "', 39, '")) if t else ""))
-    L.append("%endmacro")
+        if k in zof:
+            L.append("nr_s%d equ sh_ntxt + %d" % (k, len(zraw[zof[k]])))
+            zraw[zof[k]] += t.encode("ascii") + b"\0"
+        else:
+            L.append("nr_s%d: db %s0" % (k, ("'%s', " % t.replace("'", "', 39, '")) if t else ""))
     os.makedirs(outdir, exist_ok=True)
+    for z in ZTEXTS:
+        zs = rrpack.pack(zraw[z])
+        L.append("nr_z%s: incbin \"rrnrz%s.lzb\"" % (z.lower(), z.lower()))
+        L.append("%%if $ - nr_z%s != NRZ%s_PACKED" % (z.lower(), z))
+        L.append(' %%error "nr_z%s: rrnewrun.inc is not its stream"' % z.lower())
+        L.append("%endif")
+        L[1:1] = ["NRZ%s_RAW equ %d" % (z, len(zraw[z])), "NRZ%s_PACKED equ %d" % (z, len(zs))]
+        zp = os.path.join(outdir, "rrnrz%s.lzb" % z.lower())
+        if not os.path.exists(zp) or open(zp, "rb").read() != zs:
+            open(zp, "wb").write(zs)    # (before the .inc: the Makefile's target)
+    L[1:1] = ["NRZ_RAW equ %d" % max(len(v) for v in zraw.values())]
+    L.append("%endmacro")
     path = os.path.join(outdir, "rrnewrun.inc")
     data = "\n".join(L) + "\n"
     if not os.path.exists(path) or open(path).read() != data:

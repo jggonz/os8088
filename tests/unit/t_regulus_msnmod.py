@@ -1676,9 +1676,12 @@ def main():
           "tanker - rrship.stn_entry (24.9.3)", "24.9.3: " + "; ".join(bad))
     Ls = I.labels(os88build.at("build/rrstn.lst"))
     isb = open(os88build.at("build/rrstn.bin"), "rb").read()
-    js = isb.index(bytes([0x80, 0x3E]) + struct.pack("<H", _addr(tlk, "st_surf")) + b"\x00\x75",
-                   Ls["st_ent"])
-    redm = mod("rrstn", patch=[("st_ent", js + 5 - Ls["st_ent"], b"\x90\x90")])
+    # (size pass 3: st_ent's CMP BYTE [st_surf], 0 is CALL st_surf0 - its JNE
+    # the first after a call to it)
+    js = next(j for j in range(Ls["st_ent"], len(isb) - 4) if isb[j] == 0xE8
+              and (j + 3 + struct.unpack_from("<h", isb, j + 1)[0]) & 0xFFFF == Ls["st_surf0"]
+              and isb[j + 3] == 0x75)
+    redm = mod("rrstn", patch=[("st_ent", js + 3 - Ls["st_ent"], b"\x90\x90")])
     check(bool(surfmenu(redm)), "RED ARM: st_ent's surface test NOPped - a planet's MISSIONS "
           "row live again (the owner's 'planets are giving missions')", "24.9.3")
     bad, n, nrot = farm(tlk, seeds, random.Random(2512))

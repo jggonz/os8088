@@ -10,6 +10,8 @@
 ; st_thc - (28.11.9) -> AL the PRIESTHOLE's hidden cell while one flies (a
 ; utility slot's - the record's, its 0 the class's stock: st_tuid), else
 ; 0FFh. ES = STATE. Keeps all but AL
+st_thce:                        ; (size pass 3) ES = STATE first
+    call st_ess
 st_thc:
     push si
     push bx
@@ -61,26 +63,22 @@ st_kfmsk:
     mov dx, [es:RRST_RUN + RRRN_NODES + 2 + bx]  ; DL tier | sec2 << 4, DH
     xor al, al                  ; primary | sec1 << 3
     mov cl, dh
-    and cl, 7
-    call .b
+    call .b7
     mov cl, dh
     shr cl, 1
     shr cl, 1
     shr cl, 1
-    and cl, 7
-    call .b
+    call .b7
     mov cl, dl
     shr cl, 1
     shr cl, 1
     shr cl, 1
     shr cl, 1
-    and cl, 7
-    call .b
-    cmp byte [st_scr], 0
+    call .b7
+    call st_scr0
     je .x
     mov cl, [st_sfac]
-    and cl, 7
-    call .b
+    call .b7
 .x:
     and al, 7Eh                 ; (factions 1..6)
     pop es
@@ -88,7 +86,8 @@ st_kfmsk:
     pop cx
     pop bx
     ret
-.b:
+.b7:                            ; (CL's low three)
+    and cl, 7
     mov ah, 1
     shl ah, cl
     or al, ah
@@ -154,7 +153,7 @@ st_tkcond:
 st_kback:
     call .has
     jc .no
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov ah, [st_tsid]
     call sr_find
     jc .ok
@@ -193,9 +192,9 @@ st_kback:
 ; Clobbers AX BX CX DX SI DI ES
 st_kbh:
     mov byte [st_kbhv], 0
-    cmp byte [st_tnk], 0
+    call st_tnk0
     jne .x
-    cmp byte [st_surf], 0
+    call st_surf0
     jne .x
     mov dl, [st_spoi]
     cmp dl, STN_NNOPOI
@@ -237,8 +236,7 @@ st_khd:
     jc .x
     mov dl, al
     push es
-    call st_ess
-    call st_thc
+    call st_thce
     pop es
     cmp al, 0FFh
     je .x
@@ -257,10 +255,9 @@ st_drt:
     push si
     call st_slen
     mov dx, cx
-    mov si, st_db
-    call st_slen
+    call st_dblen
     pop si
-    mov bx, [st_ly]
+    call st_lyb
     neg dx
     add dx, [bx + LT_DN]        ; DX = the right's first cell
     cmp cx, dx
@@ -296,7 +293,7 @@ st_kbsay:
 .s:
     call st_drt
     jnc .x
-    mov word [st_db], ' '
+    call st_dbsp
     jmp st_dcat
 .x:
     ret
@@ -307,8 +304,7 @@ st_kbsay:
 ; one-bit drawing on every adapter. After st_grid's frames, before the cells
 st_kdash:
     push es
-    call st_ess
-    call st_thc
+    call st_thce
     pop es
     cmp al, 0FFh
     je st_kbsay.x
@@ -316,7 +312,7 @@ st_kdash:
     and al, 7
     mov cl, 3
     shr ah, cl
-    mov bx, [st_ly]
+    call st_lyb
     push ax
     xor ah, ah
     mul word [st_pw]
@@ -678,7 +674,7 @@ st_kroom:
     shl bx, 1
     sub [es:RRST_RUN + RRRN_HOLD + bx + 1], dl
     jnz .k
-    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    call st_hclr
 .k:
     mov ah, [es:RRST_RUN + RRRN_NODE]   ; THE DRAW
     mov al, [st_tsid]
@@ -845,7 +841,7 @@ st_kroom:
     call st_tspkf
     mov al, bl
     call st_kfloor
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov ah, [st_tsid]
     call sr_make
     or byte [es:di], RRFS_LOW
@@ -893,6 +889,7 @@ st_s_khdn:  db 'HIDDEN', 0      ; (28.11.10) the detail line's
 st_s_khh:   db 'H:HIDE', 0
 st_s_ktry:  db 'TRY THE BACK ROOM', 0   ; (28.11.11) SELL's, on a banned good
 st_s_klowb: db 'BACK ROOM LYING LOW', 0
+st_s_klow equ st_s_klowb + 10 ; (size pass 3: its tail)
 st_s_knob:  db 'NO BACK ROOM', 0
 st_s_kcon:  db 'CONTRABAND', 0     ; (28.11.11) the detail panel's
 st_s_klgl:  db 'LEGAL HERE', 0

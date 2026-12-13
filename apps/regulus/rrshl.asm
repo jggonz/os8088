@@ -5061,8 +5061,9 @@ SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
 %if sh_nfresh != sh_nopen + 1
  %error "nr_open: sh_nopen and sh_nfresh are one word"
 %endif
+SV sh_ntb, 1                        ; ...the packed text sh_ntxt holds (nr_txt)
+SH_NSTN     equ 15                  ; (sh_newrun clears those)
 SV sh_ncht, 2                       ; ...the test cheat's letters matched
-SH_NSTN     equ 14                  ; (sh_newrun clears those)
 SV sh_nent, 1                       ; ...the entry under the cursor
 SV sh_nrr, 1                        ; ...nr_row's row, entry, state
 SV sh_nre, 1
@@ -5086,6 +5087,7 @@ SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
 SV sh_ncbod, SH_NLINE * SHB_SIZE    ; ...THE PAGE'S BODIES (15.8.7): a NEW RUN
                                     ; page's rows, read only while one is up
+SV sh_ntxt, NRZ_RAW                 ; ...a PACKED TEXT unpacked (nr_txt, 15.10.8)
 %if SB > SH_SBUF_END
  %error "NEW RUN's block passes the black box's buffer (15.4.1)"
 %endif

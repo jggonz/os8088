@@ -12847,6 +12847,40 @@ the systems term's byte multiply saves 2, `RRMT_WIN` past 127 costs 1); the
 catalogue rows are the same size. `RRRS_V`, `RR_SIMVER` and the save are
 unchanged; META's CROWNS stay a saturating word.
 
+#### 15.10.8 NEW RUN's long texts kept PACKED (the SHL size pass, 2026-12-13)
+
+NEW RUN's two long texts are kept as LZB streams in SHL's image (19.11.6's
+`RRSV_UNLZB`, `tools/rrpack.py`'s `pack`) and unpacked into **`sh_ntxt`**,
+the tail of NEW RUN's block (15.4.1: `sh_sbuf`, dead while the pages are
+up), where their labels point:
+
+- **A, the descriptions**: every catalogue entry's lines (`nr_cdesc`'s
+  blocks), 1,181 bytes -> 663;
+- **B, the pilots' words**: the story and the brief (`nr_pstory`'s and
+  `nr_pbrief`'s blocks, the same words wrapped twice), 643 -> 344.
+
+`tools/rrnewrun.py --emit` writes each block's strings as `nr_sN equ
+sh_ntxt + offset` (the tables' words and every reader unchanged), the
+streams `rrnrza.lzb` and `rrnrzb.lzb` that `RRNEWRUN_DATA` carries
+(`nr_za`, `nr_zb`, each checked against `NRZx_PACKED`), and `NRZ_RAW`, the
+larger text: `sh_ntxt`'s bytes, inside `sh_sbuf` (the build's B1 check).
+
+**`nr_txta` / `nr_txtb`** unpack A or B unless `sh_ntxt` already holds it
+(`sh_ntb`, one of the bytes `sh_newrun` clears at every opening, so a
+black-box save between two openings is never read as text). The three
+readers call one right after loading the string's address and use the
+lines before anything asks for the other: the store's description box
+(A), the hub's brief and the chosen pilot's story (B). So a page draws
+its text from the stream once, and again only when the cursor crosses
+between a description and a pilot - **predicted ~31-38 ms for A and
+~17-20 ms for B on the 5150** (19.11.5's 127-152 cycles a byte; not
+measured), inside the compose of a page that already redraws its rows.
+
+**Bytes** (`rrbudget`): SHL's image 29,098 -> **28,348** (-750: the two
+texts -817, `nr_txt` +58 and its three calls +9), its bss
+unchanged (`sh_ntxt` lies in `sh_sbuf`), so its need 40,467 -> 39,717 and
+slot M1 40 -> 39 KB.
+
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
 The owner (2026-12-08): *"The game needs a better windowed title screen.
@@ -24097,6 +24131,37 @@ STN's need 61,874 -> 58,662 bytes (image 51,471 -> 49,531, bss 10,403 ->
   `st_erfx`, `st_dfee`, `st_ecr`/`st_efee`, `st_utag`, `st_scpy`,
   `st_bsol.nx` at every row step, ...). The per-cell and per-row costs
   are estimated at under 1% of a cell's 900 us.
+
+#### 19.13.4.2 STN's size pass 3 (2026-12-13)
+
+STN's need 59,392 -> **58,363** bytes (image 50,255 -> 49,408, bss 9,137
+-> 8,955; slot M4 58 -> 57 KB), behaviour unchanged - room for the
+missions' and encounters' second segment (23.19) and a longer board
+(`ST_BELN`). Measured by the image, step by step:
+
+| change | bytes |
+|---|---:|
+| `st_scr0`, `st_surf0`, `st_tnk0`: `CMP BYTE [x], 0` a call at 49 sites | -80 |
+| `st_lyb`: `MOV BX, [st_ly]` at 34 sites outside the outline's and the text run's drawing | -29 |
+| 32 strings the TAILS of others (an `EQU` into the longer: `' STATION'` of `'FITTED AT A STATION'`, the weapon kinds of `st_s_wt`, ...) - none written, none walked as a list | -217 |
+| an ENTRY that loads an argument and falls into the routine, for pairs said 3-10 times (`st_tclrp`/`st_tclrv`, `st_dblen`, `st_dbrput`, `st_spanbg`, `st_dcr`, `st_dcatsp`, `st_dnumsp`, `st_itemf`/`st_item3`/`st_itemp`, `st_dcpl0`, `st_thingf`, `st_cellc`, `st_tput0`, `st_dneed`, `st_thce`, `st_erps`, `st_dcates`, `st_slupsf`, `st_gradef`, `st_pnmaskf`, `st_lputc`) | -316 |
+| `st_eset` and `st_bank` (a tail of `st_ecr`) at their repeats; `ms_loadh`/`ms_loads` (STN's `ms_load` with DI set, under `MS_PLACE`); `st_dclr` | -72 |
+| one-instruction calls said 4-14 times (`st_nodeal`, `st_clssi`, `st_dockq`, `st_ask0`, `st_tab0`, `st_eok0`, `st_dbsp`, `st_esm`, `st_pw2`, `st_t3bx`, `st_pccx`, `st_jfq`, `st_form`, `st_hclr`, `st_th8`), `st_kfmsk`'s mask through one `.b7` | -108 |
+| zeros through a register already zero, three conditional jumps now in reach, `st_srec`'s five units a loop over `st_ubase` | -25 |
+| **THE PAGES' OWN FIELDS over `st_cpg`** (bss): `st_pcells` .. `st_plen`, the talk's column, title, choices, typing clock words, `st_tname` and `st_tlin` | -182 |
+
+The pages' own fields: the pages' stage (`st_scr` `ST_PAGES`) reads no
+screens' cache but the foot's (`st_cfoot`, outside), and the screens'
+stage reads none of these fields (a reach over the listing's call graph
+from the screens' entries); every screen opens through `st_odraw`, which
+clears every cache, and every page through `st_pgo`/`st_pgo0` and a talk's
+node through `st_topen`/`st_tdraw`, which make these afresh before they
+are read. `st_tnow` stays in the chain (`st_frame` writes it every frame).
+
+**Cost**: a call and return (about 11 us on the 5150) at each site that
+became a call, none inside a per-pixel or per-glyph loop (the outline's
+rows, the text runs and the cells keep their loads); the tested
+sequences' flags are the compares' (a near `RET` keeps them).
 
 ### 19.14 The view screens: inventory, station, tabs
 

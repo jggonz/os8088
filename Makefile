@@ -23911,7 +23911,7 @@ $(RRGEN)/rrtitle.inc: tools/rrtitle.py tools/rrnewrun.py tools/rrnrart.py tools/
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtitle.py --emit $(RRGEN)
 # NEW RUN's pages (REGULUS-SPEC 15.10): their words, icons, sub-windows
-$(RRGEN)/rrnewrun.inc: tools/rrnewrun.py tools/rrship.py tools/rrtitle.py tools/rrnrart.py tools/rrtext.py | $(BUILD)
+$(RRGEN)/rrnewrun.inc: tools/rrnewrun.py tools/rrship.py tools/rrtitle.py tools/rrnrart.py tools/rrtext.py tools/rrpack.py tools/os88lz.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnewrun.py --check --emit $(RRGEN)
 # the save slots' fence and box (REGULUS-SPEC 19.7, Wave H1): what the spine's

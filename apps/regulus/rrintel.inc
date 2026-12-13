@@ -549,7 +549,7 @@ in_spick:
 in_snew:
     mov bl, al
     xor bh, bh
-    mov byte [in_sn], 0
+    mov [in_sn], bh
     call in_sfree
     jc .x
     mov [es:si], bl             ; db node

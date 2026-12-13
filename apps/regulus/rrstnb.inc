@@ -240,27 +240,9 @@ st_pwide    equ st_pnew + 1
 st_ipar     equ st_pwide + 1
 st_iln      equ st_ipar + 1
 st_ipb      equ st_iln + 1
-st_pcells   equ st_ipb + 1      ; dw the view's cells, rows, the indent, the
-st_prows    equ st_pcells + 2   ;   entry (MODELS), the option's label, the
-st_pind     equ st_prows + 2    ;   next paragraph, the text, the line list
-st_pent     equ st_pind + 2
-st_iopt     equ st_pent + 2
-st_inext    equ st_iopt + 2
-st_itxt     equ st_inext + 2
-st_ilp      equ st_itxt + 2
-st_fa       equ st_ilp + 2      ; dw THE BOX: the face's asset, its x, y; the
-st_fx       equ st_fa + 2       ;   box x, y, w, h; st_pring's inside
-st_fy       equ st_fx + 2
-st_bx0      equ st_fy + 2
-st_by0      equ st_bx0 + 2
-st_bw0      equ st_by0 + 2
-st_bh0      equ st_bw0 + 2
-st_fx0      equ st_bh0 + 2
-st_fy0      equ st_fx0 + 2
-st_fx1      equ st_fy0 + 2
-st_fy1      equ st_fx1 + 2
-st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
-st_gkeep    equ st_plen + ST_PROWS ; db st_geo's page chosen (until a new open)
+                                ; (st_pcells .. st_plen: THE PAGES' OWN
+                                ; FIELDS, over st_cpg - below)
+st_gkeep    equ st_ipb + 1      ; db st_geo's page chosen (until a new open)
 st_live     equ st_gkeep + 1    ; db 1: st_dock brought the record up to the
                                 ;   flight - st_hud's cells are the record's
 st_pgrq     equ st_live + 1     ; db THE PAGES ASKED (19.13.4): the screens'
@@ -298,18 +280,13 @@ st_top      equ st_tattr + 1
 st_tleft    equ st_top + 1      ; db a give's unit LEFT BEHIND (20.13.1)
 st_tv0      equ st_tleft + 1    ; dw V0, V1, the column, the title, the first
 st_tv1      equ st_tv0 + 2      ;   choice, cells shown, the tick now, at the
-st_tx0      equ st_tv1 + 2      ;   node, the cells due
-st_tttl     equ st_tx0 + 2
-st_tch0     equ st_tttl + 2
-st_tsh      equ st_tch0 + 2
-st_tnow     equ st_tsh + 2
-st_tt0      equ st_tnow + 2
-st_ttg      equ st_tt0 + 2
-st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
-st_yard     equ st_tname + 10   ; db 1: a RECYCLING YARD (19.18.12)
+st_tnow     equ st_tv1 + 2      ;   node, the cells due (st_tx0, st_tttl,
+                                ;   st_tch0, st_tsh, st_tt0, st_ttg and
+                                ;   st_tname: the pages' own, over st_cpg)
+st_yard     equ st_tnow + 2     ; db 1: a RECYCLING YARD (19.18.12)
 st_tnk      equ st_yard + 1     ; db (F2, 17.8.2) nonzero: the record is THE TANKER
-st_tlin     equ st_tnk + 1      ; ST_TLN x (db row, db length, dw the text)
-st_sh1      equ st_tlin + 4 * ST_TLN ; db 1: a run's glyphs a pixel right (st_gsh)
+                                ; (st_tlin: the pages' own, over st_cpg)
+st_sh1      equ st_tnk + 1      ; db 1: a run's glyphs a pixel right (st_gsh)
 st_gsb      equ st_sh1 + 1      ; 8: that glyph
 st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot, the panel's
 st_cfoot    equ st_cache        ; lines, the title, the detail line
@@ -320,6 +297,44 @@ st_cpan     equ st_tend
 st_ctit     equ st_cpan + 25 * ST_CPANW
 st_cdet     equ st_ctit + 2 * 56
 st_cpg      equ st_cdet + 2 * 42 ; a PAGE's rows (24 x 41 cells, Hercules)
+; THE PAGES' OWN FIELDS (size pass 3, 2026-12-13) lie OVER st_cpg, the
+; screens' tab page's rows: the pages' stage (st_scr ST_PAGES) reads no cache
+; of the screens' but the foot's (st_cfoot, outside), and the screens' stage
+; reads none of these - every screen opens through st_odraw, which clears
+; every cache, and every page through st_pgo / st_pgo0 and a talk's node
+; through st_tdraw, which make these afresh before they are read
+st_pcells   equ st_cpg          ; dw the view's cells, rows, the indent, the
+st_prows    equ st_pcells + 2   ;   entry (MODELS), the option's label, the
+st_pind     equ st_prows + 2    ;   next paragraph, the text, the line list
+st_pent     equ st_pind + 2
+st_iopt     equ st_pent + 2
+st_inext    equ st_iopt + 2
+st_itxt     equ st_inext + 2
+st_ilp      equ st_itxt + 2
+st_fa       equ st_ilp + 2      ; dw THE BOX: the face's asset, its x, y; the
+st_fx       equ st_fa + 2       ;   box x, y, w, h; st_pring's inside
+st_fy       equ st_fx + 2
+st_bx0      equ st_fy + 2
+st_by0      equ st_bx0 + 2
+st_bw0      equ st_by0 + 2
+st_bh0      equ st_bw0 + 2
+st_fx0      equ st_bh0 + 2
+st_fy0      equ st_fx0 + 2
+st_fx1      equ st_fy0 + 2
+st_fy1      equ st_fx1 + 2
+st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
+st_tx0      equ st_plen + ST_PROWS ; dw THE TALK's column, the title, the first
+st_tttl     equ st_tx0 + 2      ;   choice, cells shown, at the node, the
+st_tch0     equ st_tttl + 2     ;   cells due
+st_tsh      equ st_tch0 + 2
+st_tt0      equ st_tsh + 2
+st_ttg      equ st_tt0 + 2
+st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
+st_tlin     equ st_tname + 10   ; ST_TLN x (db row, db length, dw the text)
+ST_POVEND   equ st_tlin + 4 * ST_TLN
+%if ST_POVEND - st_cpg > 24 * 2 * 41
+ %error "rrstnb: the pages' own fields pass st_cpg"
+%endif
 st_jrow     equ st_cpan + ST_CACHE - 2 * 20 ; STNC_SIZE: the class row with the run's jump
                                 ;   tank (RR_JROW; bss, never the image: 7.4)
 st_pit      equ st_jrow + 48    ; db THE DETAIL PANEL (rrstnpan.inc, 19.18.13):
