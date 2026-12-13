@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 186         ; the spine refuses a module built with another
+RR_ABI          equ 187         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -799,6 +799,10 @@ RR_ABI          equ 186         ; the spine refuses a module built with another
                                 ; SPEC 18.22, 15.10.3-15.10.7): RRMT_* 50 30
                                 ; 8 500 (sh_award's systems term a byte's
                                 ; multiply), the catalogue's prices
+                                ; 187: THE WAY BACK (24.4.1.4): a backward
+                                ; offer's pay x MS_BACKM 3 (ms_offer's mul);
+                                ; a DONE deeper than its giver's node refunds
+                                ; MS_BACKJF units of jump fuel (st_tmstep)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

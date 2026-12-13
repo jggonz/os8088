@@ -1125,10 +1125,15 @@ ms_offer:
     or dx, dx
     jnz .cap
 .bk:
-    cmp byte [ms_obk], 0
-    je .p
-    shl ax, 1                   ; (MS_BACKM 2)
-    jnc .p
+%if MS_BACKM != 3
+%error "ms_offer's multiplier is 1 + 2 x BACKWARD: MS_BACKM 3 (24.4.1.4)"
+%endif
+    mov bl, [ms_obk]            ; (24.4.1.4) x 1, or x MS_BACKM 3 BACKWARD
+    shl bl, 1                   ; (BH 0: the shift loop's count, or CON's 5;
+    inc bx                      ; ms_obk 0 or 1), at most 65,535
+    mul bx
+    or dx, dx
+    jz .p
 .cap:
     mov ax, 0FFFFh
 .p:

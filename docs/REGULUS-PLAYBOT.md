@@ -156,7 +156,20 @@ A policy is a class with one method per DECISION POINT. Shipped:
 - **`human`** - the class both presets are; every field a parameter
   (`mistakes`, `risk`, `max_msn`, `reach`, `hunt`, `trade`, `trade_frac`,
   `margin`, `smuggle`, `fuel_margin`, `flee`, `skim`, `land`, `docks`,
-  `tanks`, `hands`, `meta`, `perks`).
+  `tanks`, `hands`, `meta`, `perks`, `forward`).
+  **FORWARD FIRST** (2026-12-13, the owner: it "sidetracks or goes back
+  when it doesn't actually have the extra fuel capacity to do so"; "if it
+  CAN save up for dry spots ahead? That is the play intent"): a `human`
+  always may take a lane toward REGULUS; a side or back lane - and a
+  mission whose destination is off the forward way - is a DETOUR, taken
+  only when the tank after it (a backward mission's way twice, less its
+  24.4.1.4 refund; the tank as this dock will fill it) still covers THE
+  RESERVE: the road ahead's jump fuel, the cheapest forward lane at each
+  step summed until a system the map says sells (`Know.fuel` >= 0.75), three
+  lanes at most, plus `fuel_margin` (`dry_reserve`, `detour_ok`). A road
+  ahead already beyond the tank allows no detour at all. Short of any
+  affordable forward lane it falls back to the scored lanes (the fuel term
+  finds the likeliest seller). `forward=0` is the routing before it.
 - **`careful`** and **`beeline`** - the first playbot's two (2026-12-08),
   kept for comparison: they fly the END MISSION and look round a dry system
   (every policy does: `Policy.endgame`, `scavenge`) but take no missions and

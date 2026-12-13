@@ -23,7 +23,8 @@ use:
     sees it; a trade deal never recorded, a mission log that never has
     room and MEMORIAL FUND's factor lost each fail it (the new systems'
     rules are the models', not the playbot's); a mission talk's jump fuel
-    booked as any other talk's fails the ledger's proof;
+    booked as any other talk's fails the ledger's proof; a detour that
+    ignores the road ahead's jump fuel reserve fails the routing proof;
   * a CAMPAIGN of two runs carries META: run 2 starts with run 1's CROWNS
     less what the store sold it.
 """
@@ -103,6 +104,15 @@ try:
     check(not P.selfcheck(quiet=True), "RED: a mission's jump fuel booked as another talk's fails the selfcheck")
 finally:
     P.Run.talk_apply = real_a
+
+# RED ARM 7 (2026-12-13, FORWARD FIRST): a detour taken on the last unit
+# (the road ahead's reserve ignored) fails the selfcheck's routing proof
+real_d = P.Human.detour_ok
+P.Human.detour_ok = lambda self, run, cost, rejoin: run.sh['jfuel'] >= cost
+try:
+    check(not P.selfcheck(quiet=True), "RED: a detour that ignores the road's reserve fails the selfcheck")
+finally:
+    P.Human.detour_ok = real_d
 
 # a CAMPAIGN carries META: run 2's CROWNS before it are run 1's award
 camp, _ = P.batch([6], [SH.WREN], ["competent"], jobs=1, runs=2, **kw)

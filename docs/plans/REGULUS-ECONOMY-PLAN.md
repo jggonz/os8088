@@ -421,7 +421,7 @@ here so they are not lost. None of them is built.
 - **Backward missions must pay for the trip back** (REGULUS-SPEC 24.4.1.3):
   a backward step goes at most ONE lane deeper (built), but that lane is
   flown twice - back and forward again - in jump fuel, often to a system
-  the player has already mined out. `BACK_MULT` (2 today) is set here so
+  the player has already mined out. `BACK_MULT` (3 since 24.4.1.4) is set here so
   that a backward mission's extra pay exceeds the extra jump fuel at the
   run's fuel price by a CLEAR margin, at every tier; "enticing", not
   break-even.
@@ -459,31 +459,47 @@ here so they are not lost. None of them is built.
   shares (missions, trade, salvage), the fuel and combat death rates and
   what the store sold; `--knob`/`--sweep` turn the numbers this pass sets.
   Its first reading is in that document's "First results".
-- **The mission fuel pass** (the owner, 2026-12-13: *"an excess of fuel
-  early on, mostly because of missions; a lot of them give fuel when you
-  take them for lanes ahead. Is the playbot rolling mission sets and taking
-  out of system missions?"*; BUILT, REGULUS-SPEC 24.4.1.4). No mission
-  gave fuel at acceptance; fourteen gave it at their END - five of them
-  IN-SYSTEM (2, 2, 2, 1, 1 units for no lane flown), nine cross-system
-  (five of 2 units) whose destination is mostly the NEXT system, the lane
-  the player flies anyway, and several stack at one arrival. The rule now:
-  a mission's jump fuel is a REFUND of its way - a cross-system mission's
-  alone, at `mstep done`, 1 unit (`rrmsn.MSN_JF_MAX`); THE DRY FEAST (a
-  fuel run, type REFUEL) keeps its 2. The build refuses anything else.
-  The numbers (WREN, tank 3; a forward lane's mean cost 1.41 / 1.55 / 1.63
-  units in columns 0 / 1 / 2; the stations' and caches' guaranteed fuel
-  0.83 / 0.52 / 0.87 units a node):
+- **The mission fuel pass, and what it found** (the owner, 2026-12-13:
+  *"an excess of fuel early on, mostly because of missions ... Is the
+  playbot rolling mission sets and taking out of system missions?"*). It
+  is: it rolls every board, takes cross-system missions, and receives
+  their grants (its jump fuel LEDGER, `rrplay`'s `jfl`/`jfcol`, traces
+  `MISSION FUEL +nJ`). A first pass cut mission fuel to a one-unit,
+  cross-system-only refund; **it was RETIRED the same day and the content
+  restored** - the owner: *"was not asking to remove the in system fuel
+  givers, or reduce payouts ... I was just noting that I was having more
+  fuel than the bot seemed to, and it looks like that WAS the issue (it
+  sidetracks or goes back when it doesn't actually have the extra fuel
+  capacity to do so)"*. The census it took stands as the record of what
+  the content gives: a board posts ~2.5 offers, 0.64-0.71 of them with
+  jump fuel (~1 unit a board); every such offer going your way at every
+  station of a system is 2.48 / 2.27 / 1.75 units in columns 0 / 1 / 2,
+  against a forward lane's 1.41 / 1.55 / 1.63 (27.3.1).
+  **The playbot's fault, fixed - FORWARD FIRST with a RESERVE**
+  (docs/REGULUS-PLAYBOT.md; the owner: *"it shouldn't do it if it values
+  the path ahead as risky. If it CAN save up for dry spots ahead? That is
+  the play intent"*): the old `competent` burnt 3.4-4.1 units a column
+  against a ~1.5 forward lane - `lane_score`'s fuel term sent it sideways
+  and back toward sellers, `wants_offer` took missions one lane deeper.
+  Now a side or back lane, and an off-road mission, is a detour taken only
+  when the tank after it still covers the road ahead's reserve (the
+  cheapest forward lanes to the next likely seller, three lanes at most)
+  plus `fuel_margin`; a road ahead beyond the tank allows none. Measured
+  (`batch`, competent hands `human`, novice `rookie`; 20-30 galaxies a row,
+  so a strand rate moves ~10 points with the seeds - read the trend):
 
-  | | before | after |
-  |---|---|---|
-  | missions granting jump fuel | 14 (5 in-system; 9 of 2 units) | 9 (8 x 1 unit, THE DRY FEAST 2) |
-  | a board's offers / fuel offers / their units (col 0) | 2.49 / 0.71 / 1.03 | 2.48 / 0.52 / 0.54 |
-  | every fuel offer going your way, every station: units a system, col 0 / 1 / 2 | 2.48 / 2.27 / 1.75 | 1.30 / 1.25 / 1.04 |
-  | playbot `competent:max_msn=6` (24 runs), units a run: missions / bought / lanes | 3.46 / 7.83 / 11.75 | 2.42 / 6.88 / 9.58 |
-  | ...missions a column, col 0 / 1 / 2 | 1.04 / 1.52 / 1.18 | 0.54 / 1.05 / 0.93 |
-  | playbot `competent` (30 runs): missions / bought / lanes | 1.83 / 8.10 / 10.43 | 1.33 / 7.67 / 9.63 |
-  | playbot `novice` (40 runs): missions / bought / lanes | 1.85 / 5.90 / 7.05 | 1.35 / 6.28 / 6.83 |
-  | fuel deaths, `max_msn=6` / `competent` / `novice` | 75 / 77 / 48% | 83 / 80 / 38% |
+  | policy, ship, jump tank | runs | stranded | killed | column the run ends (mean) | reached REGULUS | jump fuel bought / missions / lanes a run | lanes burnt a column, col 0 / 1 / 2 |
+  |---|---|---|---|---|---|---|---|
+  | competent WREN 3, OLD routing | 30 | 70% | 27% | 1.20 | 0 | 7.6 / 2.0 / 10.0 | 3.40 / 3.88 / 4.05 |
+  | competent WREN 3 | 20 | 30% | 70% | 3.55 | 2 | 8.8 / 2.6 / 11.8 | 2.60 / 2.33 / 3.29 |
+  | competent WREN 4 (JUMP TANK I) | 20 | 20% | 65% | 3.75 | 2 | 8.0 / 2.6 / 9.8 | 2.05 / 2.29 / 2.89 |
+  | competent WREN 5 (JUMP TANK II) | 20 | 15% | 80% | 4.05 | 2 | 8.6 / 3.0 / 10.8 | 2.05 / 2.65 / 3.06 |
+  | competent WREN 6 (JUMP TANK III) | 20 | 15% | 85% | 4.65 | 4 | 9.9 / 3.1 / 11.4 | 1.95 / 2.24 / 2.94 |
+  | competent WREN 6, OLD routing | 20 | 20% (+10% adrift) | 70% | 3.80 | 0 | 9.7 / 3.6 / 12.3 | 2.20 / 3.41 / 3.76 |
+  | competent ATLAS 6 | 20 | 20% | 65% (+15% stalled at the END MISSION) | 4.60 | 6 | 9.2 / 3.1 / 11.9 | 1.80 / 2.38 / 3.06 |
+  | competent ATLAS 6, OLD routing | 20 | 10% | 85% | 4.55 | 2 | 11.2 / 4.4 / 14.1 | 2.35 / 3.18 / 3.29 |
+  | novice WREN 3, OLD routing | 30 | 40% (+7% adrift) | 53% | 2.07 | 0 | 6.4 / 2.5 / 8.3 | 2.83 / 2.85 / 2.90 |
+  | novice WREN 3 | 30 | 33% (+3% adrift) | 63% | 2.53 | 0 | 6.1 / 1.8 / 7.5 | 2.00 / 2.46 / 2.23 |
 
   (The census is `rrmsn.board` rolled at every station of columns 0-2 of
   60 galaxies; the playbot's ledger is `rrplay`'s `jfl`/`jfcol`. Death
@@ -577,6 +593,20 @@ here so they are not lost. None of them is built.
   slower-turning runners (jalopy, magpie, the raiders and lanterns) more
   often end a fight neither won nor lost (fled or driven off: 46-81% of
   their fights) - the next pass's question, with the stalemates.
+  Readings: the competent WREN's stranding falls from 70% to 30% and its
+  runs end two columns further on (1.2 -> 3.6), now mostly to combat from
+  tier 4; **capacity is what carries a run** - each JUMP TANK level lowers
+  stranding and moves the end a column fraction on (3.55 -> 3.75 -> 4.05
+  -> 4.65), and with JUMP TANK III or an ATLAS's 6 units the bot reaches
+  REGULUS (4 and 6 runs of 20, where the old routing at 6 units reached it
+  in 2 and 0); the novice (careless: `fuel_margin` 0, slips) still strands
+  a third of its WREN runs - the owner's "a first WREN run or two can die
+  of a fuel mistake". The OLD rows' baseline for the WREN was taken
+  before 24.4.1.4 (the backward pay and refund); the rest after.
+- **Backward missions pay x3 and refund part of the way back** (BUILT
+  2026-12-13, REGULUS-SPEC 24.4.1.4, `RR_ABI` 187): `BACK_MULT` 2 -> 3;
+  a DONE that ends deeper than its giver's node refunds `BACK_JF` 2 units.
+  The note below ("must pay for the trip back") is answered by it.
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.

@@ -3077,13 +3077,31 @@ st_tmstep:
     mov byte [st_tmst], 1
     mov ah, MSX_DONE
     or bl, bl
-    jz .e
+    jz .d
     mov ah, MSX_FAIL
     cmp bl, 0FFh
     je .e
     mov cl, bl
     call ms_adv
     jmp short st_tmsn.nm
+.d:                             ; (24.4.1.4) DONE DEEPER than it was given -
+    push ax                     ; ML_TNODE more lanes from REGULUS than
+    call ms_ent                 ; ML_GNODE: MS_BACKJF units of jump fuel, as
+    mov cl, [es:bx + ML_GNODE]  ; `give JFUEL` gives (rrmsn.back_refund)
+    mov ch, [es:bx + ML_TNODE]
+    mov al, [es:RRST_RUN + RRRN_GAL + 2]
+    call in_hops                ; (the depths; keeps all but AX)
+    mov bx, in_dist
+    xchg ax, cx
+    xlat                        ; AL the giver's depth,
+    xchg al, ah
+    xlat                        ; then the step node's
+    cmp al, ah
+    jbe .nb
+    mov ax, MS_BACKJF * STN_LANEF
+    call st_tjfuel.g
+.nb:
+    pop ax
 .e:
     call ms_end
     jmp short st_tmsn.x
