@@ -4037,7 +4037,21 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   turn of `MUL`s (`DISC_SIN8`) mirrored, drawn by the mesh's `polygon()` -
   so R3D draws it with the mesh's cores, a face's speed (a disc row through
   the old span path was ~2,500 cycles, 6.5). Radii are capped at
-  `DISC_RMAX` (127) pixels and rows. A planet is HALF LIT
+  `DISC_RMAX` (127) pixels and rows. **R3D KEEPS a disc's rows**
+  (2026-12-13, docs/plans/REGULUS-PERF-PLAN.md 3.1; the 1bpp and 2bpp
+  builds, `r3_ddisc`): a disc's centre is a whole pixel and its corners
+  are that centre plus offsets its radii and N alone decide, so its
+  rows' spans less the centre are the same wherever it stands. The
+  first frame a (rx, ry, N) is drawn its polygon's own edges are walked
+  into a table (`r3_trec`: `r3_lnext`, `r3_rnext` and the cores' step,
+  each row's x1 and x0 stored); every frame after is that table put
+  down at the centre (`r3_tdisc`, the core `r3c_tab`) - no corner, no
+  edge, no segment - clipped as the polygon is (rows above the view
+  skipped, below it not run, each span clamped) and interlaced as it
+  is. `R3_TKN` (8) discs are kept, the oldest replaced; one taller than
+  `R3_TRY` (47 rows of radius) is the polygon as before. THE SAME
+  PIXELS: `rrrender` is unchanged and is still the reference. A planet
+  is HALF LIT
   (`rrrender.draw_planet`): the N-gon cut by a straight terminator through
   its centre at right angles to the night direction - two polygons, the lit
   half and the night half, every pixel drawn once. **A planet's N-gon is

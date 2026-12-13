@@ -102,6 +102,8 @@ saving with no defect.
 
 ### 3.1 Discs from a kept span table - the largest single item
 
+**BUILT, 2026-12-13: section 7.2 has what was measured.**
+
 A disc's centre is a whole pixel (`r3_dgeom`) and its N-gon is built
 round it (`r3_dverts`: `V_X16 = cxp * 16 - S + 8`), so for a given
 (rx, ry, N) the disc is the SAME SHAPE wherever it is drawn. A backdrop's
@@ -333,3 +335,81 @@ measures CGA and names their rows in the final pass.
 3. **3.10**: whether a `RR_SIMVER` and 56 re-recordings are worth ~0.2
    frames a second.
 4. Whether any of 3.11 comes out of reserve if Phase 3 lands short.
+
+## 7. Progress (what is BUILT and MEASURED)
+
+Written as the work lands. Everything here is measured on MartyPC's
+5150 with a CGA (`os8088_5150_cga_gla`), options `il=1,dust=1,neb=1`,
+239 frames, unless it says PREDICTED. `tools/rrlook.py` is the host
+side of it: `cmp` reads two runs, `exact` checks pixels, `bench` and
+`fight` draw the pictures.
+
+### 7.1 How representative the benchmark is (2026-12-13)
+
+The benchmark's enemy is a GUNSHIP on a scripted path: 500 to 800 hu
+out, swaying round the crosshair, turning slowly. Against bot fights
+out of `rrsim` sampled every 3 ticks (about 12 frames a second):
+
+| sequence | ship's turn a frame, median / 90th | shape moves, median / 90th | ship's size, median |
+|---|---|---|---|
+| the benchmark | 2.4 deg / 4.4 deg | 1.4 px / 2.1 px | 73 x 39 px |
+| a fight with a gunship | 2.8 / 5.2 | 1.3 / 3.1 | 52 x 55 |
+| a fight with a fighter | 4.1 / 10.3 | 1.8 / 5.0 | 56 x 45 |
+| a fight with a prowler | 6.1 / 11.2 | 3.0 / 5.1 | 38 x 34 |
+
+("Shape moves": the furthest any drawn corner moved relative to the
+ship's centre since the frame before.) So the benchmark is a gunship
+fight. A prowler turns about twice as fast and is drawn about half the
+size: the benchmark OVERSTATES a prowler fight's mesh cost and
+UNDERSTATES how fast its outline changes. That bears on 3.3 alone:
+
+- ALT (the outline reused every other frame) is visibly stale against
+  a prowler: a tenth of its frames would show an outline 5 px out.
+- ADAPT (reused only while the shape moved 2 px or less) reuses 46% of
+  the benchmark's frames, 41% of a gunship fight's, 32% of a fighter's
+  and 27% of a prowler's - so 3.3's saving is roughly HALF the
+  prediction in a gunship fight and a quarter of it against a prowler.
+
+`python3 tools/rrlook.py bench OUT.gif` and `fight OUT.gif fighter
+prowler 1 300 3 60` draw the three side by side. The owner decides 3.3
+from those.
+
+### 7.2 Item 3.1, discs kept: BUILT (2026-12-13)
+
+`r3_ddisc`, `r3_tdisc`, `r3_trec` and the core `r3c_tab` in
+`apps/regulus/rr3d.asm` (REGULUS-SPEC 11.3). The table holds each row's
+x1 and x0 less the centre, as words, not half-widths (the edges round
+separately, so the two sides are not mirrors); 8 discs are kept, of
+radius up to 47 rows; the planar build keeps the polygon for now.
++867 bytes of code in the 1bpp and 2bpp builds, 3.1KB of bss.
+
+Same tree, kept discs off (`R3_TRY` 0) against on, cycles a frame:
+
+| area | mean | heaviest tenth | real fps, mean | real fps, heaviest tenth |
+|---|---|---|---|---|
+| nebula (7) | 371k -> 351k (-19.8k) | 488k -> 422k (-66.2k) | 12.4 -> 13.1 | 9.3 -> 10.9 |
+| sun (5) | 341k -> 337k (-4.4k) | 415k -> 402k (-12.5k) | 13.6 -> 13.8 | 11.1 -> 11.5 |
+| templates (9) | 362k -> 357k (-4.7k) | 476k -> 459k (-17.5k) | 12.7 -> 12.9 | 9.6 -> 10.0 |
+
+The prediction was -26k and -62k for the nebula. PIXELS: 99 frames
+(33 each of areas 5, 7 and 9) equal `rrrender`'s picture of their own
+packets byte for byte (`rrlook.py exact`); `rrexact` runs in the final
+pass, with the Hercules builds, which share the code and are not yet
+looked at.
+
+### 7.3 Found on the way
+
+- **A mode set from the title crashed** on the base branch's `rr_npool`
+  (REGULUS-SPEC 23.19.13): `rr_links` names NAV's IMAGE in M2 whether or
+  not it is loaded, and only a loaded module's context block is bound,
+  so an unloaded NAV's `nv_enter` took DS from an unbound cell and the
+  machine ended in the vector table. The benchmark's own mode set hit
+  it every run. `rr_npool` now asks the slot table that NAV is LOADED
+  there. Whether the game itself can reach it (a mode set with NAV's
+  image resident and unloaded) is for the session that owns that code.
+- The benchmark's "cosmetic rules EXACT" is about FLT's packet, not
+  R3D's pixels, and the glass (`SHOTS`) depends on where the raster
+  was; the card's memory (`MEMSHOT=1`) against `rrrender` is the
+  timing-free check, and the dust in a packet differs between two runs
+  of different speed (the frames before the bench takes the clock).
+

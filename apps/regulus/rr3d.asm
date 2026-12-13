@@ -184,6 +184,9 @@ O_SIZE      equ O_VB + R3_MAXV * V_SIZE
 
 R3_DMARGIN  equ 2                   ; rrrender DISC_MARGIN
 R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
+R3_TKN      equ 8                   ; KEPT discs (r3_ddisc): a power of two
+R3_TRY      equ 47                  ; ...the tallest ry kept, and a table's
+R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 4    ; bytes: two words, then 4 a row
 %macro R3SHL12 0                    ; DX:AX = AX << 12, signed: IMUL's
     mov dx, ax                      ; product by 4096 in under half its
     mov cl, 4                       ; cycles. Clobbers CL
@@ -251,6 +254,7 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
 ;   a row of two bytes (CL = 1, 20% of a gunship's) is one WORD read and
 ;   written: CX is then both bytes' kept bits, the pattern a word (.xw, .xv)
 ; =============================================================================
+%assign R3_TABC 0                   ; 1 while r3c_tab is laid: the KEPT spans' core
 %macro R3ROWOUT 3                   ; a phase's out-of-line paths
 .w2%1:
  %if %3
@@ -301,9 +305,17 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
 %macro R3ROW 3                      ; %1 = phase (row & 1), %2 = clamp, %3 = WHITE
 .p%1:
  %if %2
+  %if R3_TABC                       ; a KEPT span (r3_tdisc): x1 then x0, each
+    lodsw                           ; less the centre's pixel, which is DX
+    add ax, dx
+    xchg ax, cx
+    lodsw
+    add ax, dx
+  %else
     mov ax, si
     mov cx, bx
     or ax, ax
+  %endif
     js .fl%1
 .al%1:
     cmp cx, strict word 0           ; W
@@ -397,6 +409,7 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
  %endif
 .q%1:
 .s%1:
+ %if R3_TABC == 0                   ; (a kept span's row steps nothing: LODSW has)
     add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext):
 .lf%1:                              ; its whole pixels a SIGNED BYTE (the slope's
     adc si, strict byte 0           ; high byte, CBW'd), so a 3-byte ADC
@@ -405,6 +418,7 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
 .rf%1:
     adc bx, strict byte 0
 .ri%1:
+ %endif
  %if R3_HC                          ; the CARD: an even view row is bank 0 or
     add bp, R3_HBANK                ; 2 (VY = 0 mod 4), one bank on; an odd
   %if %1                            ; one 1 or 3, and from 3 the next group
@@ -422,7 +436,11 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
  %if %1
     jmp .p0
 .e:
+  %if R3_TABC
+    ret                             ; (r3_tdisc's caller)
+  %else
     jmp r3p_segend
+  %endif
  %endif
 %endmacro
 %macro R3CORE 3                     ; %1 = its name, %2 = clamp, %3 = WHITE
@@ -432,10 +450,14 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
     R3ROW 1, %2, %3
     R3ROWOUT 1, %2, %3
 .k1:                                ; INTERLACED (r3_lace): a phase-1 row is
+ %if R3_TABC
+    add si, 4                       ; (a kept span's: its two words)
+ %else
     add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
     adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
     add dl, [r3_re + E_DF]          ; backdrop is drawn
     adc bx, [r3_re + E_DI]
+ %endif
  %if R3_HC
     add bp, R3_HBANK                ; (an odd row: R3HSTEP's two cases)
     jns .k1k
@@ -4671,6 +4693,14 @@ r3_patchv:  dw r3c_clip_patch, r3c_free_patch, r3_kret, r3_kret  ; (WHITE: none)
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
             dw rrmdl_pod            ; RRMDL_POD (RR_ABI 73)
             dw r3_guest             ; RRMDL_OWN: the guest slot (11.6)
+%if R3_P16 == 0
+r3_tkat:                            ; the kept discs' tables (r3_ddisc)
+ %assign k 0
+ %rep R3_TKN
+            dw r3_tkb + k * R3_TKSZ
+  %assign k k + 1
+ %endrep
+%endif
 r3_dix:                             ; a disc's corners in order (x V_SIZE)
 %assign k 0
 %rep 16
@@ -4765,7 +4795,7 @@ r3_tgen:
 %if R3_P16
 R3_NSITEB   equ 400                 ; the table's bytes (R3DP's 147 sites: 384)
 %else
-R3_NSITEB   equ 544                 ; (R3DH's and R3DC's 207 sites: 529, R3DK's 195: 504)
+R3_NSITEB   equ 592                 ; (R3DH's and R3DC's 227 sites: 571, R3DK's less)
 %endif
 
 ; =============================================================================
@@ -5208,13 +5238,235 @@ r3_rnext:                           ; (DL is free until it is set)
 ; r3_ddisc - DI -> a disc's geometry (cxp, cyp, rx, ry), AL = its ink:
 ; rrrender.draw_disc, the disc's N-gon
 r3_ddisc:
+%if R3_P16 == 0
+    ; A KEPT DISC (REGULUS-PERF-PLAN 3.1). A disc's centre is a whole pixel
+    ; and its N-gon's corners are that centre plus offsets its radii and N
+    ; alone decide (r3_dverts), so its rows' spans LESS THE CENTRE are the
+    ; same wherever it stands: they are made once - the polygon's own edges
+    ; walked into a table (r3_trec) - and every frame after is that table
+    ; put down at the centre (r3_tdisc), with no corner made, no edge set up
+    ; and no segment. THE SAME PIXELS: the rows clip as the polygon's do
+    ; (the table skipped above the view, cut below it, each span clamped).
+    ; R3_TKN discs are kept, by (rx, ry, N), the oldest replaced; one taller
+    ; than R3_TRY is the polygon as before (its rows are the cost, not its
+    ; edges).
+    mov bx, [di + 6]                ; ry
+    cmp bx, R3_TRY
+    ja .poly
+    mov dl, al                      ; DL = the ink
+    mov ah, bl                      ; the key: rx | ry << 7 | N's index << 14
+    xor al, al                      ; (rx, ry <= 127; never 0: rx >= 1)
+    shr ax, 1
+    or al, [di + 4]
+    cmp bl, [..@r3_dry0]            ; (N by ry: the limits r3_dverts reads -
+    jb .k                           ; its immediates, the FACET option's
+    or ah, 40h                      ; patches in them)
+    cmp bl, [..@r3_dry1]
+    jb .k
+    xor ah, 0C0h
+.k:
+    mov bx, di                      ; BX -> the geometry
+    push ds
+    pop es
+    mov di, r3_tkey
+    mov cx, R3_TKN
+    repne scasw
+    jne .rec
+    sub di, r3_tkey + 2             ; DI = 2 x its place
+.have:
+    mov si, [r3_tkat + di]          ; SI -> its table
+    mov al, dl
+    jmp r3_tdisc
+.rec:
+    mov di, [r3_tkn]                ; the oldest's place (x 2)
+    mov [r3_tkey + di], ax
+    lea ax, [di + 2]
+    and ax, (R3_TKN - 1) * 2
+    mov [r3_tkn], ax
+    push dx
+    push bx
+    push di
+    mov ax, [r3_tkat + di]
+    mov [r3_trp], ax
+    xor ax, ax                      ; the disc at the centre (0, 0)
+    mov [r3_tgz], ax
+    mov [r3_tgz + 2], ax
+    mov ax, [bx + 4]
+    mov [r3_tgz + 4], ax
+    mov ax, [bx + 6]
+    mov [r3_tgz + 6], ax
+    mov di, r3_tgz
+    call r3_dverts
+    call r3_trec
+    pop di
+    pop bx
+    pop dx
+    jmp short .have
+.poly:
+%endif
     push ax
     call r3_dverts
     pop ax
     mov cl, [r3_dn]
     xor ch, ch
     mov si, r3_dix
-    jmp short r3_dpoly
+    jmp r3_dpoly
+
+%if R3_P16 == 0
+; r3_tdisc - a KEPT disc put down: SI -> its table (dw the first row less
+; cyp, dw the rows, then a row's x1 and x0 less cxp, words), BX -> the
+; geometry (cxp, cyp), AL = the ink. The rows above the view are skipped in
+; the table, those below it not run; the core (r3c_tab) clamps each span
+; and returns to this routine's caller. Interlace is the core's (r3_lace).
+r3_tdisc:
+    cmp al, [r3_tpink]              ; the core's patterns already this ink?
+    je .ik
+    mov [r3_tpink], al
+    push si
+    mov si, ax
+    and si, 0FFh
+    shl si, 1
+    add si, R3_INKT
+    call r3c_tab_patch
+    pop si
+.ik:
+    mov es, [r3_dseg]
+    mov dx, [bx]                    ; DX = cxp
+    lodsw
+    add ax, [bx + 2]                ; AX = the first row
+    mov cx, ax
+    add cx, [si]                    ; CX = the row after the last
+    inc si
+    inc si
+    cmp cx, [r3_h]
+    jle .b
+    mov cx, [r3_h]
+.b:
+    or ax, ax
+    jns .v
+    neg ax                          ; the rows above the view: 4 bytes each
+    shl ax, 1
+    shl ax, 1
+    add si, ax
+    xor ax, ax
+.v:
+    cmp ax, cx
+    jge .x
+    mov di, cx                      ; (as r3p_seg sets a segment up)
+    shl di, 1
+    mov di, [r3_rowtab + di]
+    R3SEGEND r3c_tab
+ %if R3_HC == 0
+    mov cx, di
+ %endif
+    mov di, ax
+    shl di, 1
+    mov bp, [r3_rowtab + di]
+ %if R3_HC == 0
+    sub bp, cx
+ %endif
+    xor cx, cx
+    test al, 1
+    jnz .odd
+    jmp r3c_tab.p0
+.odd:
+    jmp r3c_tab.p1
+.x:
+    ret
+
+; r3_trec - a disc's table made: its N-gon is at r3_dvb round the centre
+; (0, 0) (r3_dverts), [r3_trp] -> the table. r3_poly's walk - the same
+; chains, the same edges (r3_lnext, r3_rnext), a row's step the cores' -
+; with every row's x1 and x0 stored instead of drawn, and no view
+r3_trec:
+    mov word [r3_vb], r3_dvb
+    mov cl, [r3_dn]
+    xor ch, ch
+    mov si, r3_dix
+    mov [r3_n], cx
+    mov [r3_fi], si
+    mov di, r3_dvb
+    mov dx, 7FFFh                   ; DX = the top row
+    mov bp, 8000h                   ; BP = the bottom row
+    xor bh, bh
+.p:
+    lodsb
+    mov bl, al
+    mov ax, [bx + di + V_ROW]
+    cmp ax, dx
+    jge .p1
+    mov dx, ax
+    mov [r3_cl], si
+.p1:
+    cmp ax, bp
+    jle .p2
+    mov bp, ax
+.p2:
+    loop .p
+    mov [r3_fend], si
+    mov di, [r3_trp]
+    mov [di], dx                    ; the first row (cyp = 0)
+    add di, 4
+    mov [r3_trq], di
+    mov [r3_ylim], bp
+    mov [r3_y], dx
+    cmp dx, bp
+    je .done
+    mov ax, [r3_cl]
+    dec ax
+    mov [r3_cl], ax                 ; both chains start at the top corner
+    mov [r3_cr], ax
+    call r3_lnext
+    jc .done
+    call r3_rnext
+    jc .done
+.seg:
+    mov cx, [r3_ly1]                ; rows to the next event
+    cmp cx, [r3_ry1]
+    jle .m1
+    mov cx, [r3_ry1]
+.m1:
+    cmp cx, [r3_ylim]
+    jle .m2
+    mov cx, [r3_ylim]
+.m2:
+    mov ax, cx
+    xchg ax, [r3_y]
+    sub cx, ax                      ; CX = rows (> 0)
+    mov di, [r3_trq]
+.row:
+    mov [di], bx                    ; x1, x0: the edges as a row reads them
+    mov [di + 2], si
+    add di, 4
+    add dh, [r3_le + E_DF]
+    adc si, [r3_le + E_DI]
+    add dl, [r3_re + E_DF]
+    adc bx, [r3_re + E_DI]
+    loop .row
+    mov [r3_trq], di
+    mov ax, [r3_y]
+    cmp ax, [r3_ylim]
+    jge .done
+    cmp ax, [r3_ly1]
+    jl .r
+    call r3_lnext
+    jc .done
+    mov ax, [r3_y]
+.r:
+    cmp ax, [r3_ry1]
+    jl .seg
+    call r3_rnext
+    jnc .seg
+.done:
+    mov ax, [r3_trq]                ; the rows stored
+    mov di, [r3_trp]
+    sub ax, di
+    sub ax, 4
+    shr ax, 1
+    shr ax, 1
+    mov [di + 2], ax
+    ret
+%endif
 
 ; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
 ; their indices (x V_SIZE), AL = the ink. The disc's core (r3_dcore: the
@@ -5918,6 +6170,9 @@ r3p_segend:
     R3CORE r3c_free, 0, 0
     R3CORE r3c_cw, 1, 1             ; the WHITE inks' (r3_kink)
     R3CORE r3c_fw, 0, 1
+ %assign R3_TABC 1
+    R3CORE r3c_tab, 1, 0            ; the KEPT spans' (r3_tdisc): every ink's
+ %assign R3_TABC 0
 
 ; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
 ; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
@@ -5953,6 +6208,7 @@ r3_lctab:   dw r3c_clip.p1, r3c_clip.k1 - (r3c_clip.p1 + 3)
             dw r3c_free.p1, r3c_free.k1 - (r3c_free.p1 + 3)
             dw r3c_cw.p1, r3c_cw.k1 - (r3c_cw.p1 + 3)
             dw r3c_fw.p1, r3c_fw.k1 - (r3c_fw.p1 + 3)
+            dw r3c_tab.p1, r3c_tab.k1 - (r3c_tab.p1 + 3)
 r3_lctabe:
 %endif
 
@@ -7118,6 +7374,17 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     mov [r3c_clip.w1 - 2], ax
     mov [r3c_cw.w0 - 2], ax
     mov [r3c_cw.w1 - 2], ax
+    mov [r3c_tab.w0 - 2], ax
+    mov [r3c_tab.w1 - 2], ax
+    mov byte [r3_tpink], 0FFh       ; (the kept spans' core: no ink patched,
+    push ds                         ; no disc kept - INIT's bss may be stale)
+    pop es
+    cld
+    mov di, r3_tkey
+    mov cx, R3_TKN
+    xor ax, ax
+    rep stosw
+    mov [r3_tkn], ax
  %if R3_HC
     jmp r3_pclear                   ; (the card's step is the cores' own)
  %else
@@ -7128,6 +7395,7 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     mov [r3c_free.sb %+ ph + 2], al
     mov [r3c_cw.sb %+ ph + 2], al
     mov [r3c_fw.sb %+ ph + 2], al
+    mov [r3c_tab.sb %+ ph + 2], al
    %assign ph ph + 1
   %endrep
     mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
@@ -7800,6 +8068,17 @@ R3VAR r3_ds, 10                     ; s[0..N/4], c[0..N/4] (1/16 px),
 R3VAR r3_dc, 10
 R3VAR r3_dvb, V_SIZE * (16 + 1 + 8) ; the vertices and the centre (and a
                                     ; PHASE's terminator points, r3_phx)
+    R3FMT
+%if R3_P16 == 0
+R3VARF r3_tkey, R3_TKN * 2          ; the kept discs' keys (0: none; r3_ddisc)
+R3VARF r3_tkn, 2                    ; the oldest's place (x 2)
+R3VARF r3_trp, 2                    ; r3_trec: the table, and the next row's
+R3VARF r3_trq, 2                    ; place in it
+R3VARF r3_tgz, 8                    ; ...and its disc's geometry at (0, 0)
+R3VARF r3_tpink, 1                  ; the ink r3c_tab's sites hold
+    R3FMT
+R3VARF r3_tkb, R3_TKN * R3_TKSZ     ; the tables
+%endif
 R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
 R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)
 R3VAR r3_dixp, 16 / 2 + 2           ; a planet half's corners
@@ -7853,7 +8132,7 @@ R3VAR r3_nfull, 1                   ; the list's rectangles before them
 %if R3_P16
 R3VARF r3_lsv, 8
 %else
-R3VARF r3_lsv, 16                   ; r3_laceon: the phase-1 entries' bytes
+R3VARF r3_lsv, 20                   ; r3_laceon: the phase-1 entries' bytes
 %endif
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
