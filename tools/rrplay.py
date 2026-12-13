@@ -89,6 +89,7 @@ WORK_S = 15                     # ESTIMATE: seconds to slow beside a wreck or be
 TALK_S = 10                     # ESTIMATE: a conversation read and answered
 FIGHT_CAP = 8000                # ticks (3.7 min): a fight not over by then is a STALEMATE -
                                 # the player drives off (ESCAPE_SPOOL) with what it took
+END_TRIES = 3                   # the END MISSION's fight not won this often: the run STALLS
 LANE_CAP = 80                   # lanes: a run that has wandered this far GIVES UP
 ACT_CAP = 40                    # actions in one system before the run gives up there
 MECHANICS = (
@@ -693,7 +694,7 @@ class Run(object):
         self.spent = dict(fuel=0, repair=0, rearm=0, market=0, fit=0, parley=0, talk=0, fines=0,
                           goods=0, crowns_kit=0)
         self.earned = dict(sell=0, talk=0, goods=0, salvage=0)
-        self.salvage_cr, self._mdone = 0, 0
+        self.salvage_cr, self._mdone, self.end_tries = 0, 0, 0
         self.intel = [0] * 32
         self.trades = []                # (node, good, units, CR paid, CR got)
         self.held = {}                  # good -> [units, CR paid] (what the hold cost)
@@ -1347,11 +1348,7 @@ class Run(object):
 
     def settled(self, poi):
         """(28.12) a settled planet: the trade model's own test"""
-        try:
-            t = SH.here_trade(self.sync(), self.system(self.node)[1])
-            return SH.settled(t, poi)
-        except Exception:
-            return False
+        return SH.settled_sys(bytes(self.sync()), self.system(self.node)[1], poi)
 
     def fire_record(self, pi, poi):
         """THE FIRE of pool record `pi` at POI `poi` (23.5, 23.16): its V0 and
@@ -1505,6 +1502,12 @@ class Run(object):
                 return
             if st['mflags'] & (M.MF_KILL | M.MF_GONE):
                 self.msn.ship_gone(k, r == 'won')
+            if k == M.END_SLOT and r != 'won':      # (25.8: re-placed, fought again - a
+                self.end_tries += 1                 # fight the hands cannot win ends it)
+                if self.end_tries >= END_TRIES:
+                    self.finish('stalled', 'the END MISSION\'s fight not won in %d tries (%s %s t%d)' % (
+                        END_TRIES, F.WORDS[fac] if fac < len(F.WORDS) else '?', en['name'], en['tier'] + 1))
+                    return
         self.msn.talk_slot = None
         self.msn_said()
         self.mission_settle(k, e, name)

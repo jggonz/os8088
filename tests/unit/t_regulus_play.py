@@ -44,7 +44,7 @@ import rrmsn as M                                           # noqa: E402
 check(P.selfcheck(quiet=True), "rrplay.selfcheck() passes",
       "the playbot's proofs: fights, the table, talks, runs, the fuel rule, knobs")
 
-ENDS = ("regulus", "killed", "stranded", "substuck", "gave_up", "broke", "adrift")
+ENDS = ("regulus", "killed", "stranded", "substuck", "gave_up", "broke", "adrift", "stalled")
 seeds = [3, 6]                  # (RR_SIMVER 61: galaxy 5's careful WREN dies in its first
 #   fight now - the AI tier table at tier 0, REGULUS-SPEC 26.3 - which is a run,
 #   not a fault; 6 leaves home in all four)
