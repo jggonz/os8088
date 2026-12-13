@@ -119,7 +119,7 @@ ck_main:
     mov [ck_card], ds                       ; THE CANVAS IS OURS (8.2.1): past
     mov word [ck_base], ck_canvas           ; our bss in our own home, which
 %endif                                      ; holds a run's RAM: BX, DX unread
-    mov byte [ck_ovf], 0
+    ; (ck_ovf is 0: the bss was cleared above)
     xor bx, bx
     mov bl, al
     cmp bl, CK_NSHIP
@@ -153,23 +153,20 @@ ck_main:
     shl ax, cl                              ; pixel's mask, ck_pmt)
     dec ax
     mov [ck_pmsk], ax
-    mov bl, 80h
-    mov bh, 0C0h
-    cmp byte [ck_f + CKF_BPP], 1
-    je .pt
-    mov bl, bh
+    mov al, 80h                             ; ck_pmt: a pixel's mask by its
+    mov cl, 1                               ; place in the byte (CH is 0: the
+    cmp byte [ck_f + CKF_BPP], 1            ; rep's), 1bpp 80h >> n, 2bpp
+    je .pt                                  ; 0C0h >> 2n
+    mov al, 0C0h
+    inc cx
 .pt:
     mov di, ck_pmt
-    mov cx, 8
+    mov ch, 8
 .pm:
-    mov [di], bl
-    inc di
-    shr bl, 1
-    cmp byte [ck_f + CKF_BPP], 1
-    je .pq
-    shr bl, 1
-.pq:
-    loop .pm
+    stosb                                   ; (ES = DS)
+    shr al, cl
+    dec ch
+    jnz .pm
     cmp word [ck_base], 0                   ; A CANVAS IN RAM (the 'L' part: the CGA
     je .rt0                                 ; and mode 0Dh draw into our home's
     mov word [ck_f + CKF_BMASK], 0          ; canvas, a plane at a time,
@@ -196,8 +193,7 @@ ck_main:
     cmp word [ck_base], 0
     je .bad                                 ; (planar: in RAM only)
     mov byte [ck_np], 2
-.np:
-    mov byte [ck_plane], 0
+.np:                                        ; (ck_plane is 0: the bss cleared)
 .plane:
     mov word [ck_mlast], 0FFFFh               ; (the plane's tiles: look again)
     cmp word [ck_base], 0
@@ -358,7 +354,7 @@ ck_rect:                                    ; dw x, y, w, h, db m
     dec ax
     mov [ck_x1], ax
     lodsw
-    mov cx, ax
+    xchg ax, cx
     lodsb
     jmp short ck_rows
 ck_rects:                                   ; db m, dw x, y, db w-1, h-1
@@ -377,7 +373,7 @@ ck_rects:                                   ; db m, dw x, y, db w-1, h-1
     lodsb
     xor ah, ah
     inc ax
-    mov cx, ax
+    xchg ax, cx
     pop ax
 ck_rows:                                    ; CX rows of [ck_x0, ck_x1] in AL
     mov [ck_m], al
@@ -539,21 +535,14 @@ ck_tpair:
 .p:
     mov cx, 8
 .tp:
-    mov ax, [si]
-    cmp byte [ck_f + CKF_TROW], 1
-    jne .t2
-    mov ah, al
-    inc si
-    jmp short .t3
-.t2:
-    add si, 2
-.t3:
-    test byte [ck_sb], 1
+    lodsw                                   ; (two bytes a row here: the one-
+    test byte [ck_sb], 1                    ; byte tile took the branch above)
     jz .t4
     xchg al, ah
 .t4:
     mov [di], ax
-    add di, 2
+    inc di
+    inc di
     loop .tp
     dec dl
     jnz .p
@@ -608,7 +597,7 @@ ck_spans:                                   ; db m, dw y0, db n, dw x0, x1,
     mov [ck_y], ax
     lodsb
     xor ah, ah
-    mov cx, ax
+    xchg ax, cx
     lodsw
     add ax, [ck_ox]
     mov [ck_x0], ax
@@ -640,7 +629,7 @@ ck_runs:                                    ; db m, dw y, db k, k x (dw x0,
     mov [ck_y], ax
     lodsb
     xor ah, ah
-    mov cx, ax
+    xchg ax, cx
 .r:
     push cx
     lodsw
@@ -666,7 +655,7 @@ ck_path:                                    ; db m, dw x, y, db n, nibbles
     mov [ck_y], ax
     lodsb
     xor ah, ah
-    mov cx, ax
+    xchg ax, cx
     push si
     push cx
     call ck_mtile                           ; (the material once a path)
@@ -772,7 +761,7 @@ ck_trap:                                    ; db m, dw y0, db n, dd x0, x1,
     mov [ck_y], ax
     lodsb
     xor ah, ah
-    mov cx, ax
+    xchg ax, cx
     push di
     push bp
     lodsw
@@ -786,13 +775,13 @@ ck_trap:                                    ; db m, dw y0, db n, dd x0, x1,
     add ax, [ck_ox]
     mov [ck_t1 + 2], ax
     lodsw
-    mov bx, ax                              ; dx0
+    xchg ax, bx                              ; dx0
     lodsw
-    mov dx, ax
+    xchg ax, dx
     lodsw
-    mov di, ax                              ; dx1
+    xchg ax, di                              ; dx1
     lodsw
-    mov bp, ax
+    xchg ax, bp
 .r:
     mov ax, [ck_t0 + 2]
     mov [ck_x0], ax
@@ -1065,13 +1054,13 @@ ck_enc:
     mov [ck_vs], cx
 .r1:
     mov bp, ck_obuf
-    mov si, [ck_y]                          ; THE BAND'S MASK: the rows of the
+    mov si, ax                              ; THE BAND'S MASK: the rows of the
     mov cl, 3                               ; list ROW and UP look at here
     shr si, cl                              ; (rrpanel.py: what any ship's ROW
     shl si, 1                               ; or UP chose), those above the
     add si, [ck_mptr]                       ; row only
     mov cx, [si]
-    cmp word [ck_y], 32
+    cmp ax, 32
     jae .vm
     and cx, [ck_vmask + bx]
 .vm:
@@ -1169,7 +1158,7 @@ ck_enc:
 .nd:
     mov [ck_nc], cx
     mov di, [ck_rowp]                       ; DI -> the row's first byte
-    mov word [ck_litn], 0
+    mov [ck_litn], dx                       ; 0 (the loop's end)
 .op:
     cmp di, [ck_rend]
     jb .o1
@@ -1201,9 +1190,7 @@ ck_enc:
     cmp word [ck_litn], 0
     jne .nz                                 ; (one zero after a literal: a byte)
 .skip:
-    push dx
-    call ck_flush
-    pop dx
+    call ck_flush                           ; (keeps DX)
     add di, dx
     mov al, dl
     dec ax
@@ -1338,9 +1325,7 @@ ck_enc:
 .nf:
     cmp dx, 3
     jb .lit
-    push dx
-    call ck_flush                           ; FILL
-    pop dx
+    call ck_flush                           ; (keeps DX)
     add di, dx
     mov al, dl
     dec ax
@@ -1427,7 +1412,6 @@ ck_vmk:
 ; words a step (the strides are 80, 40 and 90 bytes)
 ck_hashes:
     push ds
-    push ds
     push es
     pop ds
     pop es                                  ; DS = the canvas, ES = ours
@@ -1461,7 +1445,6 @@ ck_hashes:
     push ds
     pop es
     pop ds
-    pop ax                                  ; (the DS pushed: ours again)
     ret
 
 ; ck_rcmp - AX, DI = two canvas rows: ZF=1 equal. Keeps BX BP
