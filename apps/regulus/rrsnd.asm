@@ -1010,32 +1010,6 @@ fm_keyoff:
     pop ax
     ret
 
-; fm_wrch - fm_wr for a channel's A0h or B0h (AH), the music's and every
-; key-off's: no decoding. Keeps every register but the flags
-fm_wrch:
-    push di
-    mov di, [sn_bp]
-    cmp di, sn_buf + SN_BUFN * 2
-    jb .room
-    call sn_flush
-    mov di, sn_buf
-.room:
-    cmp ah, 0B0h
-    jne .a
-    mov [ch_b0 + bx], al
-    jmp short .w
-.a:
-    mov [ch_a0 + bx], al
-.w:
-    mov [di], ah
-    add [di], bl
-    mov [di + 1], al
-    inc di
-    inc di
-    mov [sn_bp], di
-    pop di
-    ret
-
 ; fm_patch - AL = a patch, BX = a channel: the registers of the patch that
 ; differ from what the channel holds (all of them when that is unknown).
 ; THE SAME PATCH AGAIN - an effect group's every shot - is two compares: only
@@ -1119,6 +1093,14 @@ fm_patch:
     add ax, sndg_patch
     ret
 
+; fm_wrch - fm_wr for a channel's A0h or B0h (AH), the music's and every
+; key-off's: past fm_wr's decoding. Keeps every register but the flags
+fm_wrch:
+    push cx
+    push di
+    mov cl, ah
+    jmp short fm_wr.b
+
 ; -----------------------------------------------------------------------------
 ; fm_wr - AH = a code, AL = the value, BX = the channel (0..7): one pair into
 ; the batch. A code is a channel register (A0h, B0h, C0h: + the channel) or
@@ -1134,6 +1116,7 @@ fm_wr:
     jb .op
     cmp cl, 0E0h
     jae .op
+.b:
     cmp cl, 0B0h
     jne .a
     mov [ch_b0 + bx], al
