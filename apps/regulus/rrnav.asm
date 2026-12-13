@@ -205,10 +205,7 @@ nv_reinit:
         mov [NP_NQ], al
     mov byte [NV + NVB_FLAGS], NVF_START
     mov byte [NV + NVB_KEYS], NV_KEYS
-    mov al, 0FFh
-    mov [NV + NVB_SEL], al
-    mov [NV + NVB_DEST], al
-    mov [NV + NVB_TBEST], al
+    call nv_nosel
     mov [NV + NVB_LANE], al     ; (no gate's choice, no lane: 18.20)
         call nv_cn0                 ; here = the first CL_LOCAL POI
 .h:
@@ -446,6 +443,29 @@ nv_cn:
         mov cl, [SY + 3]
         xor ch, ch
         ret
+
+    ; nv_dclr - the direction tables and the area's build: none (AX = CX = 0)
+nv_dclr:
+    xor ax, ax
+    mov [NP_TAG], ax
+    mov [NP_BTAG], ax
+    push es
+    push ds
+    pop es
+    mov di, NP_HAS
+    mov cx, 8
+    cld
+    rep stosw
+    pop es
+    ret
+
+    ; nv_nosel - no selection, no destination: AL = 0FFh
+nv_nosel:
+    mov al, 0FFh
+    mov [NV + NVB_SEL], al
+    mov [NV + NVB_DEST], al
+    mov [NV + NVB_TBEST], al
+    ret
 
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
@@ -1915,23 +1935,12 @@ nv_t_area:
 ; NM_AREA with the station HERE, nothing selected, the drive charged. DS =
 ; STATE, ES = ours. Clobbers AX BX CX DX SI DI
 nv_launch:
-    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL   ; (a full ring takes none:
-    jnz .nr                     ; the next segment's start state has it)
-    mov si, [RRST_REC + RRSR_N]
-    cmp si, RRSR_MAX
-    jae .nr
-    inc word [RRST_REC + RRSR_N]
-    mov ax, si
-    shl si, 1
-    add si, ax
-    mov byte [si + RRST_REC + RRSR_DATA], 0
-    mov ah, bl
-    mov al, FEVT_LAUNCH
-    mov [si + RRST_REC + RRSR_DATA + 1], ax
-.nr:
     mov [NV + NVB_HERE], bl
+    mov ah, bl                  ; the ring's EVENT (nv_ring0: a full ring takes none)
+    mov al, FEVT_LAUNCH
+    call nv_ring0
     mov bl, [SY + 6]            ; NP_U = P - the light's place
-    call nv_poi
+    call nv_poib                ; (BH: the ring's)
     mov cl, NV_ZSH
     mov ax, [si]
     neg ax
@@ -1981,10 +1990,7 @@ nv_launch:
     mov ax, [FS_pstat + FSS_speed_max]  ; half the top speed
     sar ax, 1
     mov [FS_pspeed], ax
-    mov al, 0FFh
-    mov [NV + NVB_SEL], al
-    mov [NV + NVB_DEST], al
-    mov [NV + NVB_TBEST], al
+    call nv_nosel
     mov byte [NV + NVB_MODE], NM_AREA
     and byte [NV + NVB_FLAGS], ~(NVF_OVERLAY | NVF_CONTACT | NVF_OFFER | NVF_LONG) & 0FFh
     ret
@@ -2567,13 +2573,18 @@ nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
     jne .d                      ; nothing (23.5.5: the bit stays clear)
     mov byte [NE_STATE], NES_NONE
 .d:
+    call nv_dmode
+    jmp nv_t_sel
+
+    ; nv_dmode - the DROP mode's block and the mode asked for (ES = ours)
+nv_dmode:
     and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; the overlay
     mov byte [NV + NVB_MODE], NM_DROP   ; OFF (RR_SIMVER 12, 17.6)
     mov word [NV + NVB_TIMER], NV_JT_DROP
     mov al, [FS_pstat + FSS_drive]  ; the recharge: the DRIVE's (19.2)
     mov [NV + NVB_CHARGE], al       ; (the grace: the caller's)
     mov byte [es:nv_req], RRMO_SYSTEM
-    jmp nv_t_sel
+    ret
 
 ; nv_spend - AL = the fuel a jump has spent so far (rrnav sub_spend): with
 ; the tanks counting the subspace tank = s0 - AL, at least 0; CF = 1 when it
@@ -2903,9 +2914,7 @@ nv_draw:
     mov ax, [FS_seed]              ; (25173 x + 13849: sf_lcg's)
     call sf_lcg
     mov [FS_seed], ax
-    mov al, ah
-    xor ah, ah
-    ret
+    jmp rg_draw.hi
 
 ; --- DROP -----------------------------------------------------------------
 nv_t_drop:
@@ -4000,6 +4009,7 @@ nv_vup:
     ; nv_bit - AX = 1 << BL (CL = BL); nv_ni - CX = the area's items
 nv_bit:
     mov cl, bl
+nv_bitc:
     mov ax, 1
     shl ax, cl
     ret
@@ -4830,6 +4840,17 @@ nv_ntext:
 ; and spaces not) at DS:DI
 nv_sname:
     call nv_snad
+    call nv_cp8
+.x:
+    cmp byte [di - 1], ' '
+    jne .y
+    dec di
+    jmp short .x
+.y:
+    ret
+
+    ; nv_cp8 - a name's cells from SI to DI: 8, or to its NUL
+nv_cp8:
     mov cx, 8
 .l:
     mov al, [si]
@@ -4840,11 +4861,6 @@ nv_sname:
     inc di
     loop .l
 .x:
-    cmp byte [di - 1], ' '
-    jne .y
-    dec di
-    jmp short .x
-.y:
     ret
 
 ; nv_snad - AL = a POI: SI -> its name's 8 cells in the record (DS = STATE).

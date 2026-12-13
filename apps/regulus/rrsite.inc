@@ -911,7 +911,7 @@ si_tick:
 ; there is not)
 .show:
     push es
-    mov es, [es:rr_ctx + RRC_SCENE]
+    call nv_scn1
     mov al, [es:RRSL + RRSL_SITE]
     mov word [es:RRSL + RRSL_SITE], 0
     pop es
@@ -1035,17 +1035,7 @@ si_tick:
     je .x
 .ch:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
-    xor ax, ax                  ; the derived tables: none valid (the lane's
-    mov [NP_TAG], ax            ; arrival's)
-    mov [NP_BTAG], ax
-    push es
-    push ds
-    pop es
-    mov di, NP_HAS
-    mov cx, 8
-    cld
-    rep stosw
-    pop es
+    call nv_dclr
     mov bl, [NV + NVB_DEST]     ; ...and the pin's sky for the drop-out's
     cmp bl, [SY + 3]            ; frames (the scratch was NP_TRUE's)
     jae .x2

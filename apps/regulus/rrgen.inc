@@ -198,6 +198,7 @@ rg_draw:
     mov ax, [RG_SEED]              ; (25173 x + 13849: sf_lcg's)
     call sf_lcg
     mov [RG_SEED], ax
+.hi:
     mov al, ah
     xor ah, ah
     ret
@@ -205,9 +206,7 @@ rg_draw:
 rg_rng:
     call rg_draw
     mul cl
-    mov al, ah
-    xor ah, ah
-    ret
+    jmp short rg_draw.hi
 ; rg_chance - CL = odds -> CF=1 when the draw is under them. Clobbers AX DX
 rg_chance:
     call rg_draw
@@ -333,12 +332,7 @@ rg_keep:
     mov cl, 3
     shl di, cl
     add di, [RG_TKB]
-    mov ax, [si]
-    mov [di], ax
-    mov ax, [si + 2]
-    mov [di + 2], ax
-    mov ax, [si + 4]
-    mov [di + 4], ax
+    call nv_cp3
     mov ax, [si + 6]
     mov [di + 6], ax
     ret
@@ -377,8 +371,7 @@ rg_pick:
     push si
     mov al, [RG_PI]
     call .cp8
-    mov byte [RG_NM + 6], 0
-    mov byte [RG_NM + 7], 0
+    mov word [RG_NM + 6], 0
     mov di, RG_NM
 .e:
     cmp byte [di], 0
@@ -649,8 +642,7 @@ rg_attempt:
     shl ax, cl
     mov bx, [RG_A]
     call rg_polar
-    mov bx, [RG_I]
-    mov bl, [RG_RIX + bx]
+    call rg_ri
     mov al, RGK_PLANET
     call rg_slot
     mov [RG_POI], si
@@ -680,28 +672,22 @@ rg_attempt:
     mov [RG_CLS], si
     mov cl, [es:si + 1]         ; the radius
     call rg_rng
-    mov si, [RG_CLS]
     add al, [es:si]
     mov di, [RG_POI]
     mov [di + 6], ax
     RG_RNG 3                    ; the material
-    mov si, [RG_CLS]
     add si, ax
     mov al, [es:si + 2]
-    mov di, [RG_POI]
     mov [di + 8], al
     RG_RNG 41                   ; z: span(0, 40) - 20
     sub al, 20
-    mov di, [RG_POI]
     mov [di + 4], al
     mov byte [RG_ML], 8         ; the name
-    mov bx, [RG_I]
-    mov bl, [RG_RIX + bx]
+    call rg_ri
     call rg_name
     mov si, [RG_CLS]            ; the shade
     mov cl, [es:si + 6]
     call rg_rng
-    mov si, [RG_CLS]
     add al, [es:si + 5]
     mov di, [RG_POI]
     add [di + 8], al
@@ -711,7 +697,6 @@ rg_attempt:
     mov cl, 128
     call rg_chance
     jc .pn
-    mov di, [RG_POI]
     mov byte [di + 12], 2       ; IA_LAND
 .pn:
     mov bx, [RG_I]
@@ -743,9 +728,7 @@ rg_attempt:
     add ax, dx
     add ax, 40
     call rg_apol
-    mov bx, [RG_I]
-    mov bl, [RG_RIX + bx]
-    call nv_poi
+    call rg_rip
     mov ax, [si]
     add [RG_X], ax
     mov ax, [si + 2]
@@ -787,9 +770,7 @@ rg_attempt:
 .s3:
     push ax
     RG_RNG 5                    ; z: the planet's + span(0, 4) - 2
-    mov bx, [RG_I]
-    mov bl, [RG_RIX + bx]
-    call nv_poi
+    call rg_rip
     add al, [si + 4]
     sub al, 2
     push ax
@@ -936,17 +917,18 @@ rg_attempt:
     call nv_poi
     mov byte [si + 15], 0
     mov di, [RG_TIERP]
-    cmp byte [si + 5], RGK_BELT
+    mov al, [si + 5]
+    cmp al, RGK_BELT
     je .fb
-    cmp byte [si + 5], RGK_WRECK
+    cmp al, RGK_WRECK
     je .fk
     mov cl, [es:di + RGT_XSTAR]
     mov ah, RG_FORMS_SUN
-    cmp byte [si + 5], RGK_SUN
+    cmp al, RGK_SUN
     je .fd
     mov cl, [es:di + RGT_XPLANET]
     mov ah, RG_FORMS_PL
-    cmp byte [si + 5], RGK_PLANET
+    cmp al, RGK_PLANET
     jne .fn
 .fd:
     push ax
@@ -964,7 +946,6 @@ rg_attempt:
     jne .fw
     mov al, RG_FORM_PL2
 .fw:
-    call nv_poi
     mov [si + 15], al
 .fn:
     inc bx
@@ -973,7 +954,6 @@ rg_attempt:
     mov cl, [es:di + RGT_XBELT]
     call rg_chance
     jnc .fn
-    call nv_poi
     mov byte [si + 15], RG_FORM_ROCKS
     mov word [si + 6], RG_ROCKS_R
     jmp short .fn
@@ -986,7 +966,6 @@ rg_attempt:
     mov bx, ax
     mov dl, [es:rg_dermdl + bx]
     pop bx
-    call nv_poi
     mov [si + 8], dl
     mov cl, 4
     shl al, cl
@@ -1019,12 +998,7 @@ rg_attempt:
     mov [SYP + 9], al
     ; 10. the zones, first match - each OWNED (GENVER 6, 21.5): its table
 .zones:
-    mov al, [RG_N]
-    mov [SY + 3], al
-    mov ah, 16
-    mul ah
-    add ax, SYP
-    mov di, ax                  ; DI -> the zones
+    call rg_zdi
     mov bx, [RG_TIERP]
     mov al, [es:bx + RGT_D_PATROL]
     mov byte [RG_NZ], 0
@@ -1263,8 +1237,7 @@ rg_attempt:
     mov [SY + 15], al
     ; the names, after the tables
     mov si, RG_NAMES
-    mov cl, [SY + 3]
-    xor ch, ch
+    call nv_cn
     shl cx, 1
     shl cx, 1
     push es
@@ -1299,12 +1272,7 @@ rg_attempt:
     ; ...and after them, the body's zones and tables (one per faction,
     ; 18.26.1), its danger; the head as any record's
 .rtail:
-    mov al, [RG_N]
-    mov [SY + 3], al
-    mov ah, 16
-    mul ah
-    add ax, SYP
-    mov di, ax
+    call rg_zdi
     push ds
     push es
     push ds
@@ -1401,6 +1369,25 @@ rg_next:
     mov bl, [RG_N]
     xor bh, bh
     inc byte [RG_N]
+    ret
+
+    ; rg_ri - BX = the planet RG_I's POI; rg_rip - and SI -> it (nv_poi)
+rg_rip:
+    call rg_ri
+    jmp nv_poi
+rg_ri:
+    mov bx, [RG_I]
+    mov bl, [RG_RIX + bx]
+    ret
+
+    ; rg_zdi - the POI count set (RG_N): DI -> the record's zones
+rg_zdi:
+    mov al, [RG_N]
+    mov [SY + 3], al
+    mov ah, 16
+    mul ah
+    add ax, SYP
+    mov di, ax
     ret
 
 ; rg_rix - BL = a planet: its record index AL (then AL + 1), and its
@@ -1603,8 +1590,7 @@ rg_gate:
 
 ; --- CHECK (18.4.2, rrgal.check): CF=1 the attempt is refused -------------------
 rg_check:
-    mov cl, [SY + 3]            ; the names unique
-    xor ch, ch
+    call nv_cn
     mov dx, cx
     push es
     push ds
@@ -1686,8 +1672,7 @@ rg_check:
     mov di, si                  ; DI -> p
     cmp byte [di + 5], RGK_NEBULA
     je .p9
-    mov dl, bl
-    xor dh, dh
+    mov dx, bx
 .q1:
     inc dx
     cmp dl, [SY + 3]

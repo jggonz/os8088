@@ -18,15 +18,13 @@
 ; rg_nclr - RG_NM zeroed, DI -> it
 rg_nclr:
     xor ax, ax
-    mov di, RG_NM
+    mov di, RG_NM + 16
+.l:
+    dec di
+    dec di
     mov [di], ax
-    mov [di + 2], ax
-    mov [di + 4], ax
-    mov [di + 6], ax
-    mov [di + 8], ax
-    mov [di + 10], ax
-    mov [di + 12], ax
-    mov [di + 14], ax
+    cmp di, RG_NM
+    ja .l
     ret
 ; rg_syl - SI -> a syllable (ours), CX its width: appended at DI
 rg_syl:
@@ -133,6 +131,7 @@ rg_name:
 .d1:
     inc si
     loop .d
+.kp:
     pop bx
     jmp rg_keep
 .no:
@@ -159,6 +158,5 @@ rg_name:
 .h1:
     mov [di], al
     loop .h
-    pop bx
-    jmp rg_keep
+    jmp short .kp
 
