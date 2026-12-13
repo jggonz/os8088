@@ -432,6 +432,14 @@ def _ftalks():
     return _ENC['ft']
 
 
+def talk_start(name):
+    """(topic, start node) of a talk of the topic store by name (rrtalk's
+    TOPIC and START, which read the talks: once a name a process)"""
+    if ('s', name) not in _ENC:
+        _ENC[('s', name)] = (TK.TOPIC(name), TK.START(name))
+    return _ENC[('s', name)]
+
+
 def _topic_nodes(topic):
     return TK._TN.get(topic) or TK._TN.setdefault(topic, TK.topic_nodes(topic))
 
@@ -559,8 +567,9 @@ def enc_nodes(sid, chunk):
     k = ('n', sid, chunk)
     if k not in _ENC:
         import rrenc as E
-        sd = E.set_by(sid)
-        ch = E.chunk_talks(E.set_talks(sd))
+        if ('c', sid) not in _ENC:
+            _ENC[('c', sid)] = E.chunk_talks(E.set_talks(E.set_by(sid)))
+        ch = _ENC[('c', sid)]
         talks = ch[chunk] if chunk < len(ch) else []
         ids = E.chunk_ids(talks)
         _ENC[k] = {ids[(t['name'], nd['name'])]: TK.read_node(TK.node_bytes(t, nd, ids), 0)
@@ -1303,7 +1312,8 @@ class Run(object):
         if kind in RS.TALK_OF:
             t = RS.TALK_OF[kind]
             c = self.talk_ctx(False, run=bytearray(self.blk), place=p['name'])
-            ways = talk_ways(TK.START(t), TK.TOPIC(t), c, share=(self.g,))
+            tp, st0 = talk_start(t)
+            ways = talk_ways(st0, tp, c, share=(self.g,))
             w = self.run_talk('site', ways)
             self.note('SITE %s at %s: %s' % (name, p['name'], 'taken' if w and w['ctx']['flags'] >> 15 & 1
                                                  else (w and w['outcome']) or 'left'))
@@ -3087,8 +3097,20 @@ def run_job(job):
     return out, new
 
 
+def _stream(path, rs):
+    if path:
+        with open(path, 'a') as f:
+            for r in rs:
+                f.write(json.dumps(r) + '\n')
+
+
 def batch(seeds, classes, policies, pilot=None, omni=False, knobs=None, jobs=1, exact=False,
-          samples=16, cache=None, trace=False, jlevel=0, progress=False, runs=1, missions=True):
+          samples=16, cache=None, trace=False, jlevel=0, progress=False, runs=1, missions=True,
+          stream=None):
+    """Every (policy, class, galaxy) job, serially or on `jobs` workers ->
+    (results, wall seconds). `stream`: a file each job's results are
+    appended to as JSON lines the moment it ends (a long batch stopped
+    part-way keeps what it did)."""
     knobs = dict(knobs or {})
     work = [(s, c, p, pilot, omni, knobs, trace, jlevel, runs, missions)
             for p in policies for c in classes for s in seeds]
@@ -3100,12 +3122,14 @@ def batch(seeds, classes, policies, pilot=None, omni=False, knobs=None, jobs=1, 
         _worker_init(knobs, exact, samples, cache)
         for w in work:
             out.append(run_job(w))
+            _stream(stream, out[-1][0])
         fm = _FM
     else:
         import multiprocessing as mp
         with mp.get_context('fork').Pool(jobs, _worker_init, (knobs, exact, samples, cache)) as pool:
-            for k, x in enumerate(pool.imap(run_job, work, chunksize=1), 1):
+            for k, x in enumerate(pool.imap_unordered(run_job, work, chunksize=1), 1):
                 out.append(x)
+                _stream(stream, x[0])
                 if progress and (k % max(1, len(work) // 10) == 0 or k == len(work)):
                     sys.stderr.write('  rrplay: %d/%d jobs, %.0f s\n' % (k, len(work), time.time() - t0))
         fm = FightModel(exact, samples, cache)
@@ -3114,7 +3138,11 @@ def batch(seeds, classes, policies, pilot=None, omni=False, knobs=None, jobs=1, 
         fm.table.update(new)
     if not exact:
         fm.save()
-    return [r for rs, _ in out for r in rs], time.time() - t0
+    res = [r for rs, _ in out for r in rs]
+    order = {w[:3]: k for k, w in enumerate(work)}        # (the work's order, whatever finished first)
+    res.sort(key=lambda r: (order.get((r.get('campaign', r['gseed']), SH.CLASS_NAMES.index(r['cls']), r['policy']), 0),
+                            r.get('run_i', 0)))
+    return res, time.time() - t0
 
 
 def _pct(a, b):
@@ -3651,6 +3679,7 @@ def main(argv=None):
     ap.add_argument('--knob', action='append', help='NAME=VALUE (python3 tools/rrplay.py knobs)')
     ap.add_argument('--sweep', help='NAME=v1,v2,... : the batch once a value, a gradient table')
     ap.add_argument('--json', help='every run summary as JSON')
+    ap.add_argument('--stream', help='each job\'s runs appended to this file as JSON lines as it ends')
     ap.add_argument('--csv', help='one row a run (and -cols: one row an arrival)')
     ap.add_argument('--trace', action='store_true', help='batch: print every run\'s trace')
     a = ap.parse_args(argv)
@@ -3717,7 +3746,7 @@ def main(argv=None):
     camp = a.cmd == 'campaign'
     res, wall = batch(seeds, classes, pols, a.pilot, a.omniscient, knobs, a.j, a.exact_fights,
                       a.samples, a.cache, a.trace, a.jlevel, progress=True, runs=a.runs if camp else 1,
-                      missions=not a.no_missions)
+                      missions=not a.no_missions, stream=a.stream)
     if a.trace:
         for r in res:
             print(trace_text(r))
