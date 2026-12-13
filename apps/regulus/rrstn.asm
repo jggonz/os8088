@@ -2216,9 +2216,7 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     mov word [st_lab], st_s_jam
     mov byte [st_vat], AT_WARN
     mov byte [st_db], 0
-    push si
-    call st_ishrc
-    pop si
+    call st_ishrc               ; (keeps SI)
     mov cx, 10
     je .n
     add si, 10
@@ -2760,13 +2758,10 @@ st_canpay:
     push es
     call st_ess
     cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
-    jne .ok
+    jne .ok                     ; (CF=0: past 65,535)
     cmp [es:RRST_RUN + RRRN_CREDITS], cx
-    pop es
-    ret
 .ok:
     pop es
-    clc
     ret
 
 ; st_plput - a purchase onto st_pl: BX its need (> 0, or nothing), CX its
@@ -2859,11 +2854,8 @@ st_rlist:
     jmp st_plput
 .mag:                           ; AL += [BX]'s grade if it is a MAGAZINE
     mov ah, [bx]
-    push cx
-    mov cl, 4
-    shr ah, cl
-    pop cx
-    cmp ah, RRUP_MAGAZINE
+    and ah, 0F0h
+    cmp ah, RRUP_MAGAZINE << 4
     jne .m
     mov ah, [bx]
     and ah, 3
@@ -3033,8 +3025,7 @@ st_slots:
     call .a
     inc ax
     call .a
-    sub di, st_slt
-    mov ax, di
+    lea ax, [di - st_slt]
     mov [st_nsl], al
     ret
 .a:
@@ -3167,10 +3158,8 @@ st_slrow:
     jz .x
     mov [st_t1], al             ; (the byte)
     mov ah, al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
+    mov cl, 4
+    shr ah, cl
     mov al, [st_t6]
     call st_uwords
     mov [st_t2], cl             ; (its cap)
@@ -3253,9 +3242,7 @@ st_mword:
     jc .none
     mov [st_t1], ah             ; (the rack's full: 0 none)
     call st_wnm                 ; (its item's NAME, LABEL)
-    push si
-    call st_ishrc
-    pop si
+    call st_ishrc               ; (keeps SI)
     jne .lo
     mov cx, 10
     call st_dcatn
@@ -3535,8 +3522,7 @@ st_pslot:
     mov bl, al
     xor bh, bh
     mov bl, [st_slpart + bx - SL_SHIELD]
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_ppok - AL = a part id, [st_fcode] a part slot -> ZF=1 the part's own
 ; slot is that one (rrship.fit_cands). Clobbers AX BX ES
@@ -3567,9 +3553,7 @@ st_hempty:
     cmp cx, 32
     jb .l
     stc
-    ret
-.y:
-    clc
+.y:                             ; (CF=0: OR's)
     ret
 
 ; st_fslot -> AL = the slot under OUTFIT's (and PARTS') cursor
@@ -3812,14 +3796,7 @@ st_fentry:
     call st_upval
     add ax, [si + 18]
 .f1:
-    mov cx, STN_NSWPCT          ; the fee: 10% of it, 25 at least
-    mul cx
-    mov cx, 100
-    div cx
-    cmp ax, STN_NSWMIN
-    jae .f2
-    mov ax, STN_NSWMIN
-.f2:
+    call st_fee10               ; the fee: 10% of it, 25 at least
     mov [st_ffee], ax
     call .bq                    ; (19.4.1: after the fee, which the row shows)
     jc .bf
@@ -4054,8 +4031,8 @@ st_frow0:
 ; [st_orow0], then 0 again), the detail line, the foot, NEW
 st_orows:
     call st_fwin
-    mov ax, [st_orow0]
-    mov word [st_orow0], 0
+    xor ax, ax
+    xchg ax, [st_orow0]
     mov [st_t3], ax
 .l:
     call st_nbr
@@ -4556,11 +4533,8 @@ st_pane:
     jmp short .x
 .mag:                           ; AL += DL's grade if it is a MAGAZINE
     mov ah, dl
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    cmp ah, RRUP_MAGAZINE
+    and ah, 0F0h
+    cmp ah, RRUP_MAGAZINE << 4
     jne .mg
     mov ah, dl
     and ah, 3
