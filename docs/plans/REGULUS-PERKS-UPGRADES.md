@@ -6,7 +6,7 @@ jump fuel when starting. And an upgrade is 'another perk slot'. I think the
 rest were prototypes, though some might be worth keeping; I haven't looked
 in a while."*
 
-**BUILT 2026-12-13** (`RR_ABI` 183, `RRRS_V` 21, `RR_SIMVER` 71, `GALVER` 6):
+**BUILT 2026-12-13** (`RR_ABI` 183, `RRRS_V` 21, `RR_SIMVER` 72, `GALVER` 6):
 the owner's final list - ten perks, ten upgrades - is REGULUS-SPEC
 15.10.2-15.10.6, which is now the contract; this file is the design record
 and the inventory it started from. Where they differ, the SPEC wins. As

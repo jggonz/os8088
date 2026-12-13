@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 71          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 72          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -639,7 +639,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    a unit past the tier below (tier_scaled,
                         #    TIER_STEP, FLT's fs_tstep); under 100% at
                         #    least 1 - a tier-7 PROWLER's 2-damage beam 7
-                        # 71: JINK (REGULUS-SPEC 15.10.3, 26.13): the player
+                        # 71: A SKIRMISH IS ONLY ITS FIGHT (REGULUS-SPEC
+                        #    18.26.5, the owner, 2026-12-13: "I'm getting
+                        #    HAILED in QUICK SKIRMISH"): a jump in a flight
+                        #    with SF_SKIRM rolls NO interception - its
+                        #    decision points draw nothing (rrnav.jump_step's
+                        #    `skirm`, NAV's nv_t_jump .dp)
+                        # 72: JINK (REGULUS-SPEC 15.10.3, 26.13): the player
                         #    block's profile bit PSP_JINK - evade_ch's EVASION
                         #    term (e >> ev_sh) counts double, still under
                         #    ev_max; rd_derive sets it off the PERK FLAGS
@@ -1280,7 +1286,7 @@ SF_CLOSE = 0x20
 # (RR_SIMVER 60, REGULUS-SPEC 18.26.5) SF_SKIRM: a SYSTEM flight that is
 # SETUP's skirmish - its enemy spawned at the setup; its fight's end FREEZES
 SF_SKIRM = 0x40
-# (RR_SIMVER 71, REGULUS-SPEC 15.10.3, 26.13) PSP_JINK: the PLAYER's stat
+# (RR_SIMVER 72, REGULUS-SPEC 15.10.3, 26.13) PSP_JINK: the PLAYER's stat
 # block's `profile` byte (an enemy's AI profile, 0..2; the host presets the
 # player flies carry theirs, so the TOP bit), bit 7 - the run's perk JINK: evade_ch's EVASION term counts double (the
 # base miss and ev_max unchanged). rd_derive sets it off the run's PERK
@@ -3025,7 +3031,7 @@ def evade_ch(st, inp):
             e += (v * st.pstat.turn_rate) >> (st.pstat.turn_k + EV_JK)
             C(mem=2, alu=4, mul=1, shi=1, shb=st.pstat.turn_k + EV_JK)
         e >>= sh
-        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 71, 15.10.3) JINK: x2
+        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 72, 15.10.3) JINK: x2
             e <<= 1
             C(mem=1, alu=1, shi=1, shb=1)
         m += e

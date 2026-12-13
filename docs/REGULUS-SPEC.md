@@ -12368,7 +12368,7 @@ bits and `run_perks` were re-meant and the slot record's version moved
 | 6 | WIDE HOLD | 200 | UTIL PANNIER | a PANNIER fitted at the start (15.10.6) | SHL |
 | 7 | HARDPOINT | 300 | RULE | a ONE-SLOT hull (WREN, KITE, CORSAIR, MASTIFF) has a SECOND utility slot, taking what its first takes; a two-slot hull gains none - **two is the most**: the ship record holds two utility bytes and FLT two `putil` nibbles, so a third would be a layout move, and the perk is refused (greyed) on the four two-slot hulls rather than sold as nothing | STN `st_cusl` (OUTFIT's slots, the warning, a talk's INSTALL), the spine's fence, SHL's start fit (`rrship.uslots_of`, `util_ok(spare)`) |
 | 8 | KEEPSAKE | 250 | RULE | the EFFECTS award at REGULUS (19.7.1) x 140/100 instead of 120/100; RESULT says ` +40%` | SHL `sh_award` (`rrgal.award_pcts`) |
-| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 71) | FLT `fl_miss`, rrsim `evade_ch` |
+| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 72) | FLT `fl_miss`, rrsim `evade_ch` |
 
 Retired with this list (the owner, 2026-12-13): IRON HULL, FLARE RACK,
 STEADY BEAM, MANTLE. **The pilots' kits** are UTILITIES now, not perk rows
@@ -19960,6 +19960,36 @@ Skirmish always had it), `RRSN_SEED` the tick counter's:
    CONTACT LOST), and RESULT's Enter or Esc returns to SETUP. Esc in the
    flight is the SYSTEM flight's (SETUP, as before). A jump away during the
    fight is 17.8's escape and interdiction, unchanged.
+5. **No hail, no encounter: a skirmish is its fight** (the owner,
+   2026-12-13: *"I'm getting HAILED in QUICK SKIRMISH"*). The cause: SCR's
+   `nv_hupd` raises a PIRATE's hail (`<NAME> C:ANSWER`, the HAIL sting,
+   17.12) on every rise of CONTACT, and a skirmish's enemy is spawned in
+   contact at the first tick - so every QUICK SKIRMISH hailed ~a second in,
+   though its enemy (the ENEMY row's preset profile, no `SPAWN_PARLEY`)
+   never held for a talk. Now, with `RRSNF_SKIRM` in the scenario:
+   - **SCR raises no hail** - neither the pirate's on CONTACT (the
+     interception sting still plays: it is the fight's cue, not a hail)
+     nor a station's on an arrival (`nv_hupd`, two `RRSNF_SKIRM` tests).
+     C with no hail raised is still the player's own (HAIL_STN at a
+     station HERE, 17.12): the player asked.
+   - **A jump meets nobody** (`RR_SIMVER` 71; normative
+     `rrnav.jump_step`'s `skirm`, the switch `SKIRM_RULE`; NAV's
+     `nv_t_jump`, a test of `FSF_SKIRM` at the decision point): a flight
+     with `SF_SKIRM` passes every decision point - no grace spent, no
+     draw, no interception. A jump away (17.8's depart) leaves the flight
+     a skirmish with no enemy; the player may fly on, jump and dock (NAV's
+     DOCK screen, the standalone's: no run, so no STATION) until Esc.
+   - **Nothing else needs a door**: the ARRIVAL encounters (`ne_check`,
+     23.5), the sites (`si_tick`, 22.10), the fuel events (17.8.2,
+     `NVF_FUEL` only from `nv_tanks`) and the stations' greetings
+     (`nv_greeted`) all require a RUN, and a skirmish's RUN block is zero
+     (3. above).
+   `t_regulus_navmod` flies a skirmish's jumps, the forced one under a seed
+   that is intercepted outside a skirmish, the module equal to rrnav (red
+   arms: `SKIRM_RULE` off, and the module's test flipped);
+   `regulus-skirmish-after-run` flies the owner's skirmish ~15 s and reads
+   SCR's hail (`nv_hk`) empty and the message line free of `C:ANSWER`
+   throughout. Costs: NAV +7 bytes, SCR +20.
 
 Costs: NAV +206 bytes (33,353 -> 33,559: `nv_skpos` and its door), FLT +46
 (23,882 -> 23,928), SHL -50 (35,694 -> 35,644: 40779d21e's names and arm
@@ -33743,7 +33773,7 @@ duty with fewer bits, or a higher turning speed (`slow`).
 
 ### 26.13 AS BUILT: EVASION, THE TIER'S SKILL and the early FEEDERATION (`RR_SIMVER` 67, 2026-12-12; normative: `tools/rrsim.py` `evade_ch`, `evaded`, `TIER_SKILL`, `enemy_tier`; `tools/rrnav.py` `LADDER`)
 
-*(15.10.3, `RR_SIMVER` 71: the perk JINK doubles the EVASION term `e >> ev_sh` - the derived block's `profile` bit 7, `rrsim.PSP_JINK`; the base miss and `ev_max` unchanged.)*
+*(15.10.3, `RR_SIMVER` 72: the perk JINK doubles the EVASION term `e >> ev_sh` - the derived block's `profile` bit 7, `rrsim.PSP_JINK`; the base miss and `ev_max` unchanged.)*
 
 **The report** (the owner, real play on 26.12's build): *one jump in, I
 fought one of the police-like fast ships (the PICKET). Those are still
