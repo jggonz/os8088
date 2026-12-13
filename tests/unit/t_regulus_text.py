@@ -225,8 +225,10 @@ def guest():
             elif got[:len(raw)] != raw:
                 bad_.append("%s: differs at %d" % (name, next(
                     k for k in range(len(raw)) if got[k] != raw[k])))
-            elif got[len(raw) + (len(raw) & 1):] != bytes(len(got) - len(raw) - (len(raw) & 1)):
-                bad_.append("%s: wrote past its bytes" % name)
+            elif sp_.rd(MODELS, X.TOPIC_WIN + X.TOPIC_ROOM, 2) != bytes(2):
+                bad_.append("%s: wrote past the window" % name)     # (19.11.7: a stored
+                # image is moved to the window's TOP and made whole from there,
+                # so the window past the topic is scratch - nothing past IT is)
         return bad_
     bad = tpcopy_all(spimg)
     npk = len([t for t in X.TOPIC_ORDER if t not in X.UNPACKED])

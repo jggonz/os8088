@@ -49,6 +49,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, eq, done                         # noqa: E402
 import rrenc as E                                           # noqa: E402
+import rrtext as X                                          # noqa: E402
 import rrgal as G                                           # noqa: E402
 
 eq(E.selfcheck(), 0, "rrenc.py --selfcheck",
@@ -97,7 +98,10 @@ for gs in (3, 11, 29, 40):
 for s in PK["sets"]:
     for p, rl in s["chunks"]:
         u = E.unlzb(p, rl)
-        check(u[:4] == b"RRK\x01" and len(u) == rl <= E.RRK_MAX and u[7] == E.ENC_TOPIC,
+        check(u[10] == 1 and len(u) == rl, "set %d: a chunk is stored without its line lists "
+              "(REGULUS-SPEC 19.11.7)" % s["id"])
+        u = X.expand_lists(u)
+        check(u[:4] == b"RRK\x01" and len(u) <= E.RRK_MAX and u[7] == E.ENC_TOPIC,
               "set %d: a chunk is an ENC topic in the window" % s["id"])
         n = u[6]
         offs = [struct.unpack_from("<BBH", u, 12 + 4 * k) for k in range(n)]
@@ -230,7 +234,7 @@ def own_talks(pack, sets):
             mem = bytearray(0x10000)
             mem[0:len(base)] = base
             E.guest_unlzb(p, 0, len(p), mem, len(base))
-            u = bytes(mem[len(base):len(base) + rl])
+            u = X.expand_lists(bytes(mem[len(base):len(base) + rl]))
             ch = next(ch for ch in E.chunk_talks(ts) if any(t["name"] == c["talk"] for t in ch))
             ids = E.chunk_ids(ch)
             t = byname[c["talk"]]

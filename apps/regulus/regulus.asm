@@ -1886,6 +1886,8 @@ rr_tpcopy:
     add si, RRZ_HEAD            ; pass, 19.11.5.2): its stream, THE TEXT below
     mov di, RRK_WIN             ; the window its dictionary (19.11.5.1)
     call rr_unlzb
+    mov si, RRK_WIN
+    call rr_kfix                ; (19.11.7: its line lists made again)
     pop es
     pop ds
     pop dx
@@ -5239,20 +5241,178 @@ rr_sv_enctop:
     push di
     call rr_unlzb               ; the chunk behind the base...
     pop si
-    mov cx, di
-    sub cx, si
-    mov di, RRK_WIN
-    push es
-    pop ds
-    shr cx, 1                   ; ...moved down over it (DI <= SI: forward
-    rep movsw                   ; is safe)
-    rcl cx, 1
-    rep movsb
+    call rr_kfix                ; ...made whole at RRK_WIN (19.11.7)
     pop ds
     mov byte [rr_info + RRI_TOPIC], RRK_ENC
     clc
 .x:
     ret
+
+; THE LINE LISTS MADE AGAIN (REGULUS-SPEC 19.11.7, RR_ABI 185). A topic or a
+; chunk is STORED without its paragraphs' line lists when its head's flag
+; byte says so (RRKH_LISTS): the words pack, the lists do not. The window
+; holds the whole form, so no reader changed. No read, any bracket: these
+; call nothing. tools/rrtext.py's expand_lists and guest_wrap are these,
+; statement for statement; tests/unit/t_regulus_kexp.py runs THESE bytes.
+; rr_kfix - ES = MODELS, SI = an image in it, DI = its end: the whole topic
+; at RRK_WIN. A stored image is moved to the window's TOP first, so the one
+; walk serves a topic unpacked at RRK_WIN and a chunk behind the base: the
+; whole form fits the window (the builders refuse another), so the walk's
+; writes never reach what it has still to read.
+; Clobbers AX BX CX DX SI DI
+rr_kfix:
+    push bp
+    push ds
+    push es
+    pop ds
+    mov cx, di
+    sub cx, si
+    test byte [si + RRKH_FLAGS], RRKH_LISTS
+    jnz .exp
+    mov di, RRK_WIN             ; a whole image: down (DI <= SI: forward is
+    cmp si, di                  ; safe), or where it is
+    je .x
+    rep movsb
+    jmp short .x
+.exp:
+    lea si, [di - 1]
+    mov di, RRK_WIN + RRK_ROOM - 1
+    std
+    rep movsb
+    cld
+    lea si, [di + 1]
+    ; rr_kexp - DS = ES = MODELS, SI = a stored image: whole at RRK_WIN
+    mov di, RRK_WIN
+    mov bp, si                  ; the stored image: its rows' offsets' base
+    mov cl, [si + 6]
+    xor ch, ch
+    push cx                     ; the entries
+    shl cx, 1
+    shl cx, 1
+    add cx, RRK_HEAD
+    rep movsb                   ; the head and the rows
+    mov byte [RRK_WIN + RRKH_FLAGS], ch
+    pop cx
+    mov bx, RRK_WIN + RRK_HEAD  ; the entry's row
+    jcxz .size
+.ent:
+    push cx
+    mov ax, di
+    sub ax, RRK_WIN
+    mov [bx + 2], ax            ; the row's offset the whole image's
+    mov ax, [RRK_WIN + 4]       ; the entry's end: the stored image's size,
+    loop .nx                    ; or the next row's offset - not yet made over
+    jmp short .en
+.nx:
+    mov ax, [bx + 6]
+.en:
+    add ax, bp
+    push ax
+    movsw                       ; pic, picid
+    call .z                     ; the title
+    call .z                     ; the sub
+    lodsb
+    stosb                       ; the paragraphs
+    mov cl, al
+    xor ch, ch
+    jcxz .tail
+.para:
+    push cx
+    mov dx, di                  ; the paragraph's text, as the window holds it
+    call .z
+    push si
+    mov ah, [RRK_WIN + 8]       ; the NARROW list, then the WIDE one
+    call rr_kwrap
+    mov ah, [RRK_WIN + 9]
+    call rr_kwrap
+    pop si
+    pop cx
+    loop .para
+.tail:
+    pop cx                      ; the rest of the entry as it is
+    sub cx, si
+    rep movsb
+    add bx, 4
+    pop cx
+    loop .ent
+.size:
+    sub di, RRK_WIN
+    mov [RRK_WIN + 4], di
+.x:
+    pop ds
+    pop bp
+    ret
+.z:
+    lodsb
+    stosb
+    or al, al
+    jnz .z
+    ret
+
+; rr_kwrap - DS = ES = MODELS, DX = a NUL-ended text, AH = a width in cells,
+; DI = where its line list goes (db lines, db a line's bytes each): THE WRAP
+; (rrtext.wrap, rrtalk.wrap) - greedy at blanks, a word past the width split,
+; a token (1..RRK_TOKN) counted at its widest (rr_ktokw); a line's blank is
+; not in it. DI past the list. Keeps AH BX DX BP; clobbers AL CX SI
+rr_kwrap:
+    push bx
+    push dx
+    push bp
+    mov bx, di                  ; the count's place
+    mov byte [bx], 0
+    inc di
+.line:
+    mov si, dx                  ; DX the line's first byte
+    xor bp, bp                  ; BP past the last blank (0: none)
+    xor cl, cl                  ; CL the cells before SI
+.sc:
+    cmp cl, ah
+    ja .cut
+    lodsb
+    or al, al
+    jz .end                     ; the rest fits
+    mov ch, 1
+    cmp al, RRK_TOKN
+    ja .ch
+    push bx
+    mov bx, rr_ktokw - 1
+    cs xlatb
+    pop bx
+    mov ch, al
+    jmp short .adv
+.ch:
+    cmp al, ' '
+    jne .adv
+    or cl, cl                   ; (a blank that begins a line is no cut)
+    jz .adv
+    mov bp, si
+.adv:
+    add cl, ch
+    jmp short .sc
+.cut:
+    or bp, bp
+    jnz .sp
+.end:
+    dec si                      ; the split (the width's cells end here), or
+    mov bp, si                  ; the NUL: the next line begins where this ends
+    jmp short .emit
+.sp:
+    lea si, [bp - 1]            ; the blank: the line ends before it
+.emit:
+    mov cx, si
+    sub cx, dx
+    mov al, cl
+    stosb
+    inc byte [bx]
+    mov dx, bp
+    cmp byte [ds:bp + 0], 0
+    jne .line
+    pop bp
+    pop dx
+    pop bx
+    ret
+rr_ktokw:
+    RR_KTOKW
 rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
     and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh  ; RRDF_PAUSE, and the
     or al, al                   ; voices off (SND's HUSH) - the frames go on

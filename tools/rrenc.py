@@ -415,8 +415,9 @@ PCM_PROPS = (1 << (N.K_BELT - 1)) | (1 << (N.K_BEACON - 1)) | (1 << (N.K_WRECK -
 PCM_FORMLESS = 1 << (N.K_BEACON - 1)
 HELD_BUILT = True
 ENCDIR = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters')
-CHUNK_CAP = 4096        # a chunk's UNPACKED bytes at most (the builder's cut, 23.6.1:
-                        # 2-4 KB packed; a talk past it is a chunk alone, to RRK_MAX)
+CHUNK_CAP = 4608        # a chunk's STORED bytes at most (the builder's cut, 23.6.1;
+                        # 19.11.7: its line lists out) - all the window holds
+                        # behind the base (CHUNK_MAX); a talk past it is refused
 CORE = (
     # E1: EVENTS at the places with nothing to do (23.10: author for them first)
     dict(talk='ENCSUN', trig=TRIG_ARRIVE, flags=EF_ATONCE,
@@ -1475,13 +1476,21 @@ def chunk_talks(ts, cap=CHUNK_CAP):
     own nodes from 0, so its gotos and its records' ER_NODE are the chunk's."""
     out, cur = [], []
     for t in ts:
-        if cur and len(chunk_of(cur + [t])) > cap:
+        if cur and chunk_stored(chunk_of(cur + [t])) > cap:
             out.append(cur)
             cur = []
         cur.append(t)
     if cur:
         out.append(cur)
     return out
+
+
+def chunk_stored(c):
+    """a whole chunk's STORED bytes (19.11.7: without its line lists) - what
+    lies behind the base as it is unpacked, the bound a cut goes by; a chunk
+    whose whole form passes the window is past any cap"""
+    import rrtext as X
+    return len(X.strip_lists(c)) if len(c) <= RRK_MAX else RRK_MAX + 1
 
 
 def build_set(sd, path=None, base=None, drafts=False):
@@ -1534,7 +1543,7 @@ def build_set(sd, path=None, base=None, drafts=False):
         raise ValueError('set %s: %s' % (sd['name'], why))
     raw = [chunk_of(ch) for ch in chunks]
     for ch, r in zip(chunks, raw):
-        if len(r) > RRK_MAX - len(base):
+        if chunk_stored(r) > RRK_MAX - len(base):
             raise ValueError('set %s: %s - a chunk of %d bytes unpacked; with the %d-byte base in '
                              'front the topic window holds %d (REGULUS-SPEC 23.15.3)' % (
                                  sd['name'], ', '.join(t['name'] for t in ch), len(r), len(base),
@@ -1665,6 +1674,10 @@ def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefi
     flags), the records, the chunk table (dw packed, dw raw), the streams -
     each packed against `prefix` (THE BASE, 23.15: a preset dictionary the
     stream's matches may copy out of; b'' none)"""
+    import rrtext as X                  # (23.6.4: a chunk is STORED without its
+    if not flags & SF_BASE:             # line lists - the base is not a topic)
+        chunks = [X.strip_lists(c) if c[:4] == X.TOPIC_MAGIC and not c[X.RRKH_FLAGS] else c
+                  for c in chunks]
     packed = [lzb(c, prefix=prefix) for c in chunks]
     out = bytearray(struct.pack('<BBBBBBBB', ord('E'), sid, len(recs), len(chunks),
                                 (tlo & 15) | (thi << 4), facs, weight, flags))
@@ -1952,7 +1965,7 @@ def base_build(lib_path=LIBRARY):
     lb = library_bytes(_library(lib_path))
     store = R.load()
     ids = R.number(store)
-    docs = [b''.join(R.node_bytes(t, nd, ids) for nd in t['nodes']) for t in store]
+    docs = [b''.join(R.node_bytes(t, nd, ids, widths=()) for nd in t['nodes']) for t in store]  # (19.11.7: as stored)
     base = (cover(docs, BASE_BYTES - len(lb)) + lb)[-BASE_BYTES:]
     return bytes(BASE_BYTES - len(base)) + base
 
@@ -2036,9 +2049,18 @@ def guest_open(ram, desc, base_at, copy_base=True):
     di = guest_unlzb(ram, place, packed, mem, di)
     if di > RRK_WIN + RRK_MAX:
         raise ValueError('a chunk past the topic window')
-    n = di - start
-    mem[RRK_WIN:RRK_WIN + n] = mem[start:start + n]
-    return bytes(mem[RRK_WIN:RRK_WIN + n])
+    n = di - start                      # (rr_kfix, 19.11.7: a stored image is moved
+    import rrtext as X                  # to the window's top and made whole from
+    img = bytes(mem[start:start + n])   # there - both must fit the window)
+    if img[X.RRKH_FLAGS] & X.RRKH_LISTS:
+        try:
+            img = X.expand_lists(img)
+        except (IndexError, struct.error):      # (the red arm's garbage: the model
+            return img                          # stops where the guest would run on)
+        if len(img) > RRK_MAX:
+            raise ValueError('a chunk whole past the topic window')
+    mem[RRK_WIN:RRK_WIN + len(img)] = img
+    return bytes(mem[RRK_WIN:RRK_WIN + len(img)])
 
 
 def base_figures_e5(quiet=False):
@@ -3259,11 +3281,12 @@ def selfcheck():
             nset += 1
             ts = set_talks(sd_[0])
             raws = [chunk_of(ch) for ch in chunk_talks(ts)]
+            import rrtext as X_
             for c, want in enumerate(raws):
                 at = struct.unpack_from('<H', ram, RAM_BASE + RAM_HEAD + LIST_ROW * k)[0]
                 p, pl, rl = chunk_at(ram[at:], c)
                 got = guest_open(ram, (at + p, pl, rl), ld['base'])
-                chk(got == want and rl == len(want) and want[7] == ENC_TOPIC,
+                chk(got == want and rl == len(X_.strip_lists(want)) and want[7] == ENC_TOPIC,
                     'a shipped chunk opened through the guest\'s open is its talks\' topic')
                 opened += 1
                 # RED ARM: the same open with no base copied parts from the talks

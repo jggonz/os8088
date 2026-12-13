@@ -4069,6 +4069,17 @@ SOAK = [
         "red arms: a pack keeping `faction`, the spine's `add si, "
         "bx` gone, nv_live one shift short",
         needs=("nasm", "unicorn")),
+    Row("t_regulus_kexp", "soak", py("tests/unit/t_regulus_kexp.py"), 3.0,
+        "REGULUS-SPEC 19.11.7: a topic or an encounter chunk is STORED without "
+        "its paragraphs' line lists and the spine makes them again at the "
+        "open - the spine's own rr_kfix and rr_kwrap (build/regulus.bin by "
+        "label) on an emulated 8086 give the whole topic byte for byte for "
+        "every topic of the store and every chunk of REGULUS.ENC, and "
+        "rrtalk.wrap's lines on made-up texts at widths 1..60 (a blank at "
+        "the cut, a split word, a token at its widest, a trailing blank, the "
+        "empty text); DS, BP and the stack kept; red arms: a doctored token "
+        "width, the blank's test a no-op",
+        needs=("nasm", "unicorn")),
     Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 4.2,
         "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
         "--check (every graph walked, no dead end, every op the guest's, "

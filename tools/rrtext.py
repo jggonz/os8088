@@ -556,6 +556,151 @@ def text_part():
     return _TEXT[0]
 
 
+# THE LINE LISTS LEFT OUT (REGULUS-SPEC 19.11.7, the disk pass of 2026-12-13,
+# RR_ABI 185): a topic whose every entry is the paragraph form may be STORED
+# without its paragraphs' two line lists - near-random bytes a packer gets
+# nothing from - its head's flag byte saying so (RRKH_LISTS), and the spine
+# makes them again as it opens the topic (rr_kfix, rr_kexp, rr_kwrap). What the
+# window holds is the whole form, byte for byte: no reader changed.
+RRKH_FLAGS = 10         # the head's flag byte (its last word's low byte)
+RRKH_LISTS = 1          # the line lists are left out: made at the open
+STRIPPED = ("STORY", "SHIPS", "STATION", "HAILS", "PARLEY", "SIDE")   # the store's
+#                         topics kept so: all but TUTOR, whose control lists
+#                         do not rewrap (strip_lists refuses it)
+
+
+def _tokw():
+    """the cells of a token byte 1..n (rrtalk.TOKW; the rest 1): rr_ktokw"""
+    import rrtalk
+    n = max(rrtalk.TOKW)
+    return [rrtalk.TOKW.get(c, 1) for c in range(1, n + 1)]
+
+
+def strip_lists(b):
+    """A whole 'RRK' image -> the STORED form: every paragraph's two line
+    lists out, the rows' offsets the stored image's, RRKH_LISTS set. Refuses
+    an image the guest's wrap would not make again byte for byte."""
+    size, n = struct.unpack_from("<HB", b, 4)
+    assert b[:4] == TOPIC_MAGIC and size == len(b) and not b[RRKH_FLAGS]
+    rows = [struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * k) for k in range(n)]
+    head = TOPIC_HEAD + 4 * n
+    body, out_rows = bytearray(), bytearray()
+    for k, (kd, ii, off) in enumerate(rows):
+        end = rows[k + 1][2] if k + 1 < n else size
+        out_rows += struct.pack("<BBH", kd, ii, head + len(body))
+        at = b.index(0, b.index(0, off + 2) + 1) + 1    # pic, picid, title, sub
+        npara = b[at]
+        body += b[off:at + 1]
+        at += 1
+        for _ in range(npara):
+            e = b.index(0, at) + 1
+            body += b[at:e]
+            at = e
+            for _w in (0, 1):
+                at += 1 + b[at]
+        assert at <= end
+        body += b[at:end]
+    out = bytearray(b[:TOPIC_HEAD]) + out_rows + body
+    struct.pack_into("<H", out, 4, len(out))
+    out[RRKH_FLAGS] = RRKH_LISTS
+    out = bytes(out)
+    if expand_lists(out) != b:
+        raise SystemExit("rrtext: a topic's line lists are not the guest wrap's (a forced list, "
+                         "a key cell or a split token): it cannot be stored without them")
+    return out
+
+
+def guest_wrap(mem, dx, width, di, tokw):
+    """rr_kwrap (apps/regulus/regulus.asm), STATEMENT FOR STATEMENT: the
+    NUL-ended text at DX wrapped to `width` cells - greedy at blanks, a word
+    past the width split, a token at its widest - its line list (db count,
+    db a line's bytes each) written at DI -> DI past it"""
+    bx = di
+    mem[bx] = 0
+    di += 1
+    while True:
+        si, bp, cl = dx, 0, 0
+        while True:
+            if cl > width:                  # .cut
+                if bp:
+                    si = bp - 1             # (the blank: the line ends before it)
+                else:
+                    si -= 1                 # (the split: the cells are the width there)
+                    bp = si
+                break
+            al = mem[si]
+            si += 1
+            if al == 0:                     # .end: the rest fits
+                si -= 1
+                bp = si
+                break
+            ch = 1
+            if al <= len(tokw):
+                ch = tokw[al - 1]
+            elif al == 32 and cl:
+                bp = si
+            cl += ch
+        mem[di] = (si - dx) & 0xFF
+        di += 1
+        mem[bx] += 1
+        dx = bp
+        if mem[bp] == 0:
+            return di
+
+
+def expand_lists(b):
+    """rr_kexp MODELLED: a stored image (RRKH_LISTS) -> the whole 'RRK' image
+    the window holds. An image without the flag is itself."""
+    if not b[RRKH_FLAGS] & RRKH_LISTS:
+        return bytes(b)
+    tokw = _tokw()
+    n = b[6]
+    mem = bytearray(0x10000)
+    win, src = 0x1000, 0x8000
+    mem[src:src + len(b)] = b
+    si, di = src, win
+    cx = 4 * n + TOPIC_HEAD
+    mem[di:di + cx] = mem[si:si + cx]
+    si += cx
+    di += cx
+    mem[win + RRKH_FLAGS] = 0
+    bx = win + TOPIC_HEAD
+
+    def z():
+        nonlocal si, di
+        while True:
+            al = mem[si]
+            mem[di] = al
+            si += 1
+            di += 1
+            if not al:
+                return
+    for k in range(n, 0, -1):
+        struct.pack_into("<H", mem, bx + 2, di - win)
+        end = struct.unpack_from("<H", mem, win + 4 if k == 1 else bx + 6)[0] + src
+        mem[di:di + 2] = mem[si:si + 2]
+        si += 2
+        di += 2
+        z()
+        z()
+        npara = mem[si]
+        mem[di] = npara
+        si += 1
+        di += 1
+        for _ in range(npara):
+            dx = di
+            z()
+            di = guest_wrap(mem, dx, mem[win + 8], di, tokw)
+            di = guest_wrap(mem, dx, mem[win + 9], di, tokw)
+        cx = end - si
+        mem[di:di + cx] = mem[si:si + cx]
+        si += cx
+        di += cx
+        bx += 4
+    struct.pack_into("<H", mem, win + 4, di - win)
+    return bytes(mem[win:di])
+
+
 def window_bytes(name):
     """The topic as rr_tpcopy puts it in the window: its 'RRK' bytes, less an
     ENTRY_PACKED kind's entries (19.11.5.2)"""
@@ -651,6 +796,8 @@ def pack_record(name, raw=None):
     TEXT its dictionary (19.11.5.1) - proved to read nothing between the
     TEXT's end and the window: unpacked over two fillers, both the same"""
     raw = window_bytes(name) if raw is None else raw
+    if name in STRIPPED:                # (19.11.7: without its line lists)
+        raw = strip_lists(raw)
     z = pack_proved(raw, window_prefix)
     tab = entry_table(name) if name in ENTRY_PACKED else b""
     size = RRZ_HEAD + len(z) + len(tab)
@@ -679,8 +826,8 @@ def unpack_record(b):
         return bytes(b)
     assert b[:4] == RRZ_MAGIC and b[6] == RRZ_LZB
     size, _c, _i, raw, zn = struct.unpack_from("<HBBHH", b, 4)
-    return os88lz.decompress(bytes(b[RRZ_HEAD:RRZ_HEAD + zn]), os88lz.LZB, raw,
-                             prefix=window_prefix())
+    return expand_lists(os88lz.decompress(bytes(b[RRZ_HEAD:RRZ_HEAD + zn]), os88lz.LZB, raw,
+                                          prefix=window_prefix()))
 
 
 def store_offsets():
@@ -698,7 +845,10 @@ def emit_topics(outdir):
     L = ["; rrtopic.inc - GENERATED by tools/rrtext.py --emit. REGULUS-SPEC 19.11.",
          "RRK_N equ %d" % len(TOPICS), "RRK_WIN equ %d" % TOPIC_WIN,
          "RRK_ROOM equ %d" % TOPIC_ROOM, "RRK_MAX equ %d" % TOPIC_MAX,
-         "RRK_HEAD equ %d" % TOPIC_HEAD, "RRZ_HEAD equ %d" % RRZ_HEAD]
+         "RRK_HEAD equ %d" % TOPIC_HEAD, "RRZ_HEAD equ %d" % RRZ_HEAD,
+         "RRKH_FLAGS equ %d" % RRKH_FLAGS, "RRKH_LISTS equ %d" % RRKH_LISTS,
+         "RRK_TOKN equ %d" % len(_tokw()),              # (19.11.7: the wrap's tokens)
+         "%macro RR_KTOKW 0", "    db " + ", ".join(str(x) for x in _tokw()), "%endmacro"]
     sizes, at, parts = [], 0, []
     for name in TOPIC_ORDER:
         tid, kinds = TOPICS[name]

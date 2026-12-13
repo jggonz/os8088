@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 184         ; the spine refuses a module built with another
+RR_ABI          equ 185         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -790,6 +790,11 @@ RR_ABI          equ 184         ; the spine refuses a module built with another
                                 ; TF_NEWS (RRTK_TFNEWS, SCR's nv_news at a
                                 ; first hail); ANY NEWS? moved off the
                                 ; RE-HAIL to the first hail's CLEARED
+                                ; 185: THE LINE LISTS LEFT OUT (19.11.7): a
+                                ; topic or a chunk stored without its line
+                                ; lists (RRKH_LISTS), made again at the open
+                                ; (rr_kfix, rr_kwrap); a chunk cut by its
+                                ; stored bytes; the base covered as stored
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
