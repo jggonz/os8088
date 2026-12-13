@@ -234,6 +234,31 @@ rd_derive:
     inc bx
     cmp bx, RRSH_UPG + 8
     jb .up
+    mov al, [es:RDSH + RRSH_DRVUP]  ; 4a THE DRIVE's upgrades (REGULUS-SPEC
+    push ax                     ; 12.7.5.2): TURN (the low nibble) turn_rate
+    and al, 0Fh                 ; x (10 + g) / 10, to 255; SPEED (the high)
+    mov bx, RD_DTURN            ; speed_max x (20 + g) / 20 - each at least
+    call rd_dnib                ; + g; a nibble past 3 none
+    jc .d0
+    mov al, [es:di + FSS_turn_rate]
+    xor ah, ah
+    call rd_mden
+    or ah, ah
+    jz .d1
+    mov al, 255
+.d1:
+    mov [es:di + FSS_turn_rate], al
+.d0:
+    pop ax
+    mov cl, 4
+    shr al, cl
+    mov bx, RD_DSPEED
+    call rd_dnib
+    jc .d2
+    mov ax, [es:di + FSS_speed_max]
+    call rd_mden
+    mov [es:di + FSS_speed_max], ax
+.d2:
     xor bx, bx                  ; 4b THE UTILITIES (A3u): the record's two,
     xor cx, cx                  ; resolved (rd_uid) - their stat terms, and
 .ut:                            ; CL their tick kinds, the block's `putil`
@@ -394,6 +419,38 @@ rd_uid:
 .z:
     xor al, al
 .x:
+    ret
+
+; rd_dnib - AL = a DRIVE grade nibble: CF=1 none (0, or past 3), else CL =
+; the grade
+rd_dnib:
+    mov cl, al
+    dec al
+    cmp al, 3
+    cmc
+    ret
+
+; rd_mden - AX = v, CL = g, BX = den: AX = min(0FFFFh, max(v x (den + g) /
+; den, v + g)) - a DRIVE grade (rrship.up_den). Clobbers CX DX SI
+rd_mden:
+    xor ch, ch
+    mov si, ax
+    add si, cx
+    jnc .a
+    mov si, 0FFFFh
+.a:
+    add cx, bx
+    mul cx
+    cmp dx, bx                  ; (a quotient past a word: the top)
+    jae .t
+    div bx
+    cmp ax, si
+    jae .x
+    xchg ax, si
+.x:
+    ret
+.t:
+    mov ax, 0FFFFh
     ret
 
 ; rd_ld - AX x CX >> 8 (a loaded value). Clobbers DX

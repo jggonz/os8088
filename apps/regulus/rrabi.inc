@@ -2696,7 +2696,11 @@ RRSH_UPG        equ 26          ;   db x 8 UPGRADES, (stat << 4) | grade: the
                                 ;   GUN mount's two, the ALT's two, the SHIELD
                                 ;   part's two, the PLANT part's two (12.7.5)
 RRSH_RSV        equ 34          ;   dw x 2 the RESERVES: rounds by mount
-RRSH_SFUEL      equ 38          ;   db SUBSPACE fuel (F1), db 0
+RRSH_SFUEL      equ 38          ;   db SUBSPACE fuel (F1),
+RRSH_DRVUP      equ 39          ;   db THE DRIVE's upgrades (REGULUS-SPEC
+                                ;   12.7.5.2; 0 until then): the TURN grade
+                                ;   the low nibble, the SPEED grade the high
+                                ;   (1..3; past 3 none)
 RRSH_SIZE       equ 40
 RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background

@@ -1281,9 +1281,10 @@ st_uclean:
     pop cx
     ret
 
-; st_slups - AL = a slot -> CF=1 it takes no upgrades (a utility, the drive,
-; the armour, an empty mount); else DL, DH its two upgrade bytes as read
-; (rrship.slot_ups), [st_mwid] a mount's weapon
+; st_slups - AL = a slot -> CF=1 it takes no upgrades (a utility, the
+; armour, an empty mount); else DL, DH its two upgrade bytes as read
+; (rrship.slot_ups: the DRIVE's out of RRSH_DRVUP), [st_mwid] a mount's
+; weapon
 st_slups:
     cmp al, SL_ALT
     ja .p
@@ -1301,6 +1302,31 @@ st_slups:
     mov dx, [es:SHIP + RRSH_UPG + 6]
     cmp al, SL_PLANT
     je .c2
+    cmp al, SL_DRIVE            ; (12.7.5.2) THE DRIVE's: its byte's two
+    jne .n                      ; nibbles as the two bytes the slots read
+    mov al, [es:SHIP + RRSH_DRVUP]  ; (rrship.drv_ups: TURN, SPEED; a
+    push cx                     ; nibble past 3 none)
+    mov ah, al
+    and al, 0Fh
+    call rd_dnib
+    mov dl, 0
+    jc .d0
+    mov dl, cl
+    or dl, 10h
+.d0:
+    mov al, ah
+    mov cl, 4
+    shr al, cl
+    call rd_dnib
+    mov dh, 0
+    jc .d1
+    mov dh, cl
+    or dh, 20h
+.d1:
+    pop cx
+    clc
+    ret
+.n:
     stc
 .x:
     ret
@@ -1572,6 +1598,23 @@ st_fup1:
     shl cl, 1
     or cl, al                   ; CL = the new byte
     mov al, [st_fcode]
+    cmp al, SL_DRIVE            ; (12.7.5.2) THE DRIVE: the stat's nibble
+    jne .nd                     ; of RRSH_DRVUP, the other as read
+    and dx, 0F0Fh               ; (DL the TURN grade, DH the SPEED's)
+    and cl, 0Fh
+    cmp byte [st_frw + 1], 1
+    jne .ds
+    mov dl, cl
+    jmp short .dw
+.ds:
+    mov dh, cl
+.dw:
+    mov cl, 4
+    shl dh, cl
+    or dl, dh
+    mov [es:SHIP + RRSH_DRVUP], dl
+    ret
+.nd:
     mov bx, RRSH_UPG + 4
     cmp al, SL_SHIELD
     je .b

@@ -6663,7 +6663,9 @@ step wider at 3), 11 FOCUS (a beam's or gun's area + 4g, a bolt's fuse +
 8g; **grade 2 at most**, plan 11.6), 12 COOLANT (heat a shot - g). The
 SHIELD part's: 1 CAPACITY (`shield_max + 25g`), 2 REGULATOR (`shield_delay x
 (8 - g) / 8`); the PLANT part's: 1 OUTPUT (+1 at grades 2 and 3), 2 STORE
-(`energy_max x (8 + 2g) / 8`). Integers, floors, in the record's order,
+(`energy_max x (8 + 2g) / 8`); *the DRIVE part's (since 2026-12-13,
+12.7.5.2): 1 TURN (`turn_rate x (10 + g) / 10`), 2 SPEED (`speed_max x
+(20 + g) / 20`).* Integers, floors, in the record's order,
 before the class bonus. A part's value is 200 x grade squared CR.
 
 **Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
@@ -6740,6 +6742,54 @@ added to `WEAPONS` that breaks it breaks `make`; `--selfcheck` carries
 it and its red arm (`MINSTEP` off: the formula alone leaves FLINT's
 POWER at 2 and the WREN's OUTPUT 1 at nothing). `t_regulus_ship` and
 `t_regulus_stn` hold the guest's derivation to the host's as before.
+
+#### 12.7.5.2 THE DRIVE's UPGRADES: TURN and SPEED (`RR_SIMVER` 69; the owner, 2026-12-13)
+
+The owner: *"I think we're missing a critical upgrade - TURN RATE. The
+most impactful thing in the game. It would probably fit under DRIVE, as
+upgrades. Top speed / turn rate?"* So the DRIVE part slot takes upgrades
+as the SHIELD and the PLANT do: two stats, grades 1..3, bought at OUTFIT
+(19.18.5) at the same price (`upg x (2g - 1)` at the level), belonging
+to the SLOT as the SHIELD's and PLANT's do (a QUICK DRV fitted, removed
+or sold leaves them; `slot_thing` carries none):
+
+| stat | as flown (`rrship.up_den`; the guest's `rd_mden`) | a WREN | a KITE |
+|---|---|---|---|
+| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%**, the owner's | 140: 154 / 168 / 182 | 160: 176 / 192 / 208 |
+| 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (20 + g) / 20, sp + g))` - +5 / 10 / 15% (a placeholder) | 2700: 2835 / 2970 / 3105 | 4200: 4410 / 4620 / 4830 |
+
+Integers, floors, after the parts and the SHIELD's and PLANT's grades and
+before the UTILITIES and THE LOAD (`fitted`; `rd_derive`'s step 4a), so a
+loaded ship turns and runs its graded figure times the load factor.
+`rev_max`, `accel` and `turn_k` are not touched: ACCEL was weighed and
+left out - a part takes two stats (the ARMOURY's and OUTFIT's shape), and
+TURN and SPEED are the two the owner named.
+
+**Storage.** The ship record's last byte, **`RRSH_DRVUP` 39** (`db 0`
+until now; `rrship.SH_DRVUP`, the record dict's `dup`): the TURN grade the
+low nibble, the SPEED grade the high, a nibble past 3 none (the file is
+hostile: `drv_ups`, STN's `st_slups`, `rd_dnib`). No layout moved and an
+old save reads 0 - no grades - so neither `RR_ABI` nor the save version
+moves. `ship_clean` hands the cleaned byte on as a NINTH upgrade byte,
+which `fitted` reads.
+
+**The screens.** OUTFIT's DRIVE form has `UPGRADES` with TURN and SPEED
+(pips and price as every grade), the slot's row its words (`TN2SP1`, on
+Hercules `TN##. SP#..`), and the PARTS pane - and OUTFIT's panel for the
+slot - two lines more after the part's: `SPEED n` and `TURN n`, the
+fitted ship's figures with the grades, unladen (`slot_pane`; STN's
+`st_pane`). The status panel's SPD and TRN stay the load's percentages.
+
+**The minimum step** (12.7.5.1) covers them: `minstep_problems` proves
+every TURN and SPEED grade, beside no grade or any grade of the other, on
+every class with each drive part, strictly raises the derived block's
+`turn_rate` and `speed_max` AS FLOWN at every load factor the hold can
+give (F_MIN to 256); its red arm (`up_den` the identity: a grade never
+applied) is in `--selfcheck`. `t_regulus_stn` buys DRIVE grades at OUTFIT
+against `rrship.outfit_take` (the record's `dup` byte compared) with a red
+arm (`st_fup1`'s write gone), and `t_regulus_save` holds `rd_derive` on
+random good and hostile `RRSH_DRVUP` bytes to `derive_ship`, with a red
+arm (`rd_dnib` a `ret`).
 
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
@@ -23989,7 +24039,8 @@ the utility slots, SHIELD, PLANT, DRIVE, ARMOUR - and the FORM of each of
 the four PART slots carries `FIT FROM THE HOLD` with a row a hold cell
 holding a part (`ITF_PART`) whose own slot is that one (`fit_cands`; STN's
 `st_ppok` against `st_slpart`). SHIELD and PLANT keep their UPGRADES rows
-above it; DRIVE and ARMOUR have none.
+above it; DRIVE and ARMOUR have none. *(Since 2026-12-13 the DRIVE has
+UPGRADES too, TURN and SPEED: 12.7.5.2.)*
 
 - **The thing in a part slot** (`slot_thing`) is the fitted part's item
   (`part_item`); a STOCK part (0) is nothing - no SELL or REMOVE row, and

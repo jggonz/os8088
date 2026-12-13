@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 68          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 69          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -626,6 +626,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    up_more/up_less; POWER on a FLINT 3/4/5, was
                         #    2/2/2), OUTPUT + g, a BREAKER at most 4 + g;
                         #    the grades nothing reads are refused (up_fits)
+                        # 69: THE DRIVE's UPGRADES (REGULUS-SPEC 12.7.5.2,
+                        #    the owner, 2026-12-13: "TURN RATE. The most
+                        #    impactful thing in the game"): TURN turn_rate
+                        #    x (10 + g) / 10, SPEED speed_max x (20 + g) /
+                        #    20, each at least + g, before the load - the
+                        #    ship record's RRSH_DRVUP (39), read by
+                        #    rrship.fitted and the guest's rd_derive
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

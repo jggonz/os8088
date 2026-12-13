@@ -3084,7 +3084,10 @@ st_uwords:
     jmp short .i
 .p:
     add bl, 12                  ; (the SHIELD's two after a weapon's twelve,
-    cmp al, SL_SHIELD           ; the PLANT's after them)
+    cmp al, SL_SHIELD           ; the PLANT's after them, the DRIVE's
+    je .i                       ; after those: 12.7.5.2)
+    add bl, 2
+    cmp al, SL_PLANT
     je .i
     add bl, 2
 .i:
@@ -4480,6 +4483,47 @@ st_pane:
     xor dh, dh
     jmp st_ppart
 .ups:
+    cmp byte [st_fcode], SL_DRIVE   ; (12.7.5.2) THE DRIVE: SPEED and TURN
+    jne .ups0                   ; as flown, unladen (the class's, its
+    mov si, [st_cls]            ; grades: rd_mden)
+    call st_pk
+    jnz .dt
+    mov ax, [si + STNC_SPEED]
+    push ax
+    mov si, st_s_dspd
+    call st_dcat
+    call st_ess
+    mov al, [es:SHIP + RRSH_DRVUP]
+    mov cl, 4
+    shr al, cl
+    mov bx, RD_DSPEED
+    jmp short .dv
+.dt:
+    call st_pk
+    jnz .ups0
+    mov al, [si + STNC_TURN]
+    xor ah, ah
+    push ax
+    mov si, st_s_dtrn
+    call st_dcat
+    call st_ess
+    mov al, [es:SHIP + RRSH_DRVUP]
+    and al, 0Fh
+    mov bx, RD_DTURN
+.dv:
+    call rd_dnib
+    pop ax
+    jc .dn
+    call rd_mden
+    cmp bx, RD_DTURN
+    jne .dn
+    or ah, ah
+    jz .dn
+    mov ax, 255
+.dn:
+    call st_dnumw
+    jmp .lp
+.ups0:
     mov al, [st_fcode]          ; THE UPGRADES: NAME g/cap each
     call st_slups
     jc .x
@@ -6986,6 +7030,8 @@ st_s_fshd:  db 'SHIELD +', 0
 st_s_fdrv:  db 'DRIVE +', 0
 st_s_stock: db 'STOCK', 0
 st_s_nopart: db 'NO PART FITTED', 0
+st_s_dspd:  db 'SPEED ', 0
+st_s_dtrn:  db 'TURN ', 0
 st_s_shd:   db 'SHD', 0
 st_s_nrg:   db 'NRG', 0
 
