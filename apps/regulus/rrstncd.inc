@@ -34,11 +34,10 @@ st_bklo:    dw 0, 256, 0, 1,  0, 256, 10, 1,  0, 64, 123, 5,  64, 256, 115, 1
 st_bkh:     dw 0, 448, 0, 2,  0, 448, 10, 1,  0, 448, 12, 2,  0, 112, 206, 2
             dw 112, 448, 190, 2,  112, 448, 193, 3,  112, 448, 204, 4
             dw 112, 114, 14, 176,  115, 120, 14, 176, 0FFFFh
-st_s_cr:    db 'CR', 0
-st_s_stn:   db ' STATION', 0
 st_s_yards: db 'YARDS'          ; (19.18.12: the word, rrship.YARD_WORD)
 st_s_recy:  db ' RECYCLER', 0  ; (YARDS runs on into it: keep them together)
 st_s_mslalt: db 'MISSILES GO ON THE ALT', 0
+st_s_alt equ st_s_mslalt + 19 ; (size pass 3: its tail)
 st_s_toobig: db 'TOO BIG FOR THIS MOUNT', 0
 st_s_gauge: db 'ONE GAUGE WEAPON ONLY', 0
 st_s_large: db 'LARGE HULLS ONLY', 0

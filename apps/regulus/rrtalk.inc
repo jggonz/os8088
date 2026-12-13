@@ -410,9 +410,7 @@ st_tdraw:
     jb .r0
     jmp .box
 .r0:
-    mov cx, [st_pcells]
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrp
     or bx, bx
     jnz .r1
     mov es, [rr_ctx + RRC_MODELS] ; row 0: THE TITLE (AT_LAB), the
@@ -560,8 +558,7 @@ st_tfoot:
 st_tfoot1:
     push si
     mov cx, 20
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrv
     pop si
     jmp st_foot1
 
@@ -700,8 +697,7 @@ st_ttok:
 st_tline:
     mov cx, [st_pcells]
     push ax
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrv
     pop ax
     xor ah, ah
     mov bx, ax
@@ -931,9 +927,7 @@ st_tchh:
     dec bx
     push bx
     push dx
-    mov cx, [st_pcells]
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrp
     pop si
     mov es, [rr_ctx + RRC_MODELS]
     xor di, di
@@ -950,9 +944,7 @@ st_tchh:
 ; the row held. Under a head (24.9.2) the label a cell in and the mark `->`
 st_tch1:
     push ax
-    mov cx, [st_pcells]
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrp
     pop ax
     push ax
     call st_tchr                ; BX = its row, DX = its head
@@ -3608,25 +3600,28 @@ st_tgreet:
 st_s_ftk:   db 'ARROWS ENTER ESC', 0
 st_s_tleft: db 'SHIP FULL: SOME LEFT', 0 ; (20.13.1: a give that did not fit)
 st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left)
+st_s_atmax equ st_s_tmax + 7 ; (size pass 3: its tail)
 st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
 st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
 st_s_tsbak: db 'BACK ROOMS: ', 0   ; (28.11.3: before st_s_tsits, so the
                                 ; place follows it)
 st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
-st_s_thull: db 'HULL', 0            ; (20.15) the negatives' words: NAME -n
+st_s_hull equ st_s_thull ; (size pass 3: its tail)
 st_s_tjmp:  db 'JUMP FUEL', 0
 st_s_tsub:  db 'SUB FUEL', 0
 st_s_trep:  db 'STANDING', 0
 st_s_tnone: db 'NOTHING TO LOSE', 0
 st_s_tmet:  db 'NEW PILOT MET', 0     ; (23.18, rrtalk.MEET_SAID)
 st_s_ttrk:  db 'TRACKER ON THE HULL', 0 ; (20.16) the lasting costs' words
+st_s_thull equ st_s_ttrk + 15 ; (size pass 3: its tail)
 st_s_toff:  db ' OFFLINE', 0
 st_s_tstl:  db ' STOLEN', 0
 st_s_tdebt: db 'DEBT', 0
 st_s_tpaid: db 'DEBT PAID', 0
 st_s_tcr:   db ' CR', 0
+st_s_cr2 equ st_s_tcr + 1 ; (size pass 3: its tail)
+st_s_cr equ st_s_tcr + 1 ; (size pass 3: its tail)
 st_s_tunp:  db 'UNPAID: STANDING -1', 0
-st_s_trnd:  db 'ROUNDS', 0
 RRTK_PFTABLE                        ; (20.15) rrtk_pfac: `rep SPK`'s pilot
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most
 st_s_thlp:  db ' HELPED', 0     ; (20.14: a utility that raised a roll's pick)
@@ -3660,3 +3655,4 @@ st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0
 st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})
 st_s_djmp:  db ' JUMPS', 0
+st_s_jumps equ st_s_djmp + 1 ; (size pass 3: its tail)

@@ -76,7 +76,7 @@ st_kfmsk:
     shr cl, 1
     and cl, 7
     call .b
-    cmp byte [st_scr], 0
+    call st_scr0
     je .x
     mov cl, [st_sfac]
     and cl, 7
@@ -193,9 +193,9 @@ st_kback:
 ; Clobbers AX BX CX DX SI DI ES
 st_kbh:
     mov byte [st_kbhv], 0
-    cmp byte [st_tnk], 0
+    call st_tnk0
     jne .x
-    cmp byte [st_surf], 0
+    call st_surf0
     jne .x
     mov dl, [st_spoi]
     cmp dl, STN_NNOPOI
@@ -257,10 +257,9 @@ st_drt:
     push si
     call st_slen
     mov dx, cx
-    mov si, st_db
-    call st_slen
+    call st_dblen
     pop si
-    mov bx, [st_ly]
+    call st_lyb
     neg dx
     add dx, [bx + LT_DN]        ; DX = the right's first cell
     cmp cx, dx
@@ -316,7 +315,7 @@ st_kdash:
     and al, 7
     mov cl, 3
     shr ah, cl
-    mov bx, [st_ly]
+    call st_lyb
     push ax
     xor ah, ah
     mul word [st_pw]
@@ -893,6 +892,7 @@ st_s_khdn:  db 'HIDDEN', 0      ; (28.11.10) the detail line's
 st_s_khh:   db 'H:HIDE', 0
 st_s_ktry:  db 'TRY THE BACK ROOM', 0   ; (28.11.11) SELL's, on a banned good
 st_s_klowb: db 'BACK ROOM LYING LOW', 0
+st_s_klow equ st_s_klowb + 10 ; (size pass 3: its tail)
 st_s_knob:  db 'NO BACK ROOM', 0
 st_s_kcon:  db 'CONTRABAND', 0     ; (28.11.11) the detail panel's
 st_s_klgl:  db 'LEGAL HERE', 0

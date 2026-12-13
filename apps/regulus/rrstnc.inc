@@ -652,7 +652,12 @@ st_trows:
     jnz .r
     ret
 
-; st_tclr - st_tb CX spaces in attribute AL
+; st_tclr - st_tb CX spaces in attribute AL (st_tclrv: AT_VAL; st_tclrp:
+; [st_pcells] of them, AT_VAL - size pass 3, the sequence once)
+st_tclrp:
+    mov cx, [st_pcells]
+st_tclrv:
+    mov al, AT_VAL
 st_tclr:
     push ds
     pop es
@@ -683,7 +688,9 @@ st_tat:
 .x:
     ret
 
-; st_slen - DS:SI -> CX = its length
+; st_slen - DS:SI -> CX = its length (st_dblen: st_db's, SI = st_db)
+st_dblen:
+    mov si, st_db
 st_slen:
     mov cx, -1
 .l:
@@ -737,7 +744,7 @@ st_srec:
     mov [st_tnk], al            ; (F2) not the tanker
     mov [st_surf], al           ; (28.12.5) not a settled planet
     mov [st_yard], al           ; (no station, no yard: 19.18.12)
-    cmp byte [st_scr], 0
+    call st_scr0
     jne .stn
     jmp .units
 .stn:
@@ -871,7 +878,7 @@ st_srec:
     mov di, st_sname
     mov cx, 9
     cld
-    cmp byte [st_tnk], 0
+    call st_tnk0
     je .nm
     mov si, st_s_tnk            ; (F2) the TANKER's name
 .nm:
@@ -972,10 +979,10 @@ st_srec:
     mov byte [st_stkn], 0
 .m:
     mov ah, STN_NNTKSVC         ; (F2) THE TANKER: REFUEL and SELL alone, no
-    cmp byte [st_tnk], 0        ; stock, no jump fuel, no yard
+    call st_tnk0        ; stock, no jump fuel, no yard
     jne .m1
     mov ah, RRSS_REPAIR | RRSS_REARM | RRSS_REFUEL | RRSS_JFUEL | RRSS_OUTFIT
-    cmp byte [st_surf], 0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
+    call st_surf0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
     je .m2                      ; no stock but the trade goods, no fuel, no
 .m1:                            ; yard
     xor al, al
@@ -992,7 +999,7 @@ st_srec:
     mov si, ax
     mov al, [stn_level + si]
     mov [st_lvl], ax
-    cmp byte [st_surf], 0       ; (28.12.3: a settlement's level is the
+    call st_surf0       ; (28.12.3: a settlement's level is the
     jne .units                  ; system's - no faction's standing)
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .units                   ; (24.10, M4R) STANDING in a run: the level
@@ -1028,7 +1035,7 @@ st_srec:
     mov [st_ujf], ax
     mov ax, STN_NSF
     call st_price
-    cmp byte [st_tnk], 0        ; (F2) the tanker's: STN_NNTX times
+    call st_tnk0        ; (F2) the tanker's: STN_NNTX times
     je .u1
     mov dx, STN_NNTX
     mul dx
@@ -2058,7 +2065,7 @@ st_foota:                       ; (...in attribute AL)
     shr di, 1
     mov cx, 20
     call st_tat
-    mov bx, [st_ly]
+    call st_lyb
     mov ax, [bx + LT_MX]
     mov bx, [bx + LT_MY]
     mov cx, 20
@@ -2090,8 +2097,7 @@ st_nsaid:
     pop ds
     mov [di], cl
     mov cx, 20
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrv
     mov si, st_db
     mov al, AT_LAB              ; (the label's colour: the screen's answer)
     jmp st_foota
@@ -2106,9 +2112,24 @@ st_ess:
 st_esc:
     mov es, [rr_ctx + RRC_SCENE]
     ret
+; st_scr0, st_surf0, st_tnk0 - ZF=1: the HOLD's screen, not a settled
+; planet's record, not the tanker's (size pass 3: their CMP BYTE [x], 0, a
+; call each). Keep every register
+st_scr0:
+    cmp byte [st_scr], 0
+    ret
+st_surf0:
+    cmp byte [st_surf], 0
+    ret
+st_tnk0:
+    cmp byte [st_tnk], 0
+    ret
 st_lydn:                        ; BX = the layout, CX = its LT_DN
     mov bx, [st_ly]
     mov cx, [bx + LT_DN]
+    ret
+st_lyb:                         ; BX = the layout (keeps all else)
+    mov bx, [st_ly]
     ret
 st_lyrx:                        ; SI = the layout, AX = its LT_RX
     mov si, [st_ly]
@@ -2143,6 +2164,8 @@ st_snd:
 
 ; st_span - AX = view x, CX = its end (excluded), BX = view y, DX = rows: a
 ; span in role [st_role] (the hull's in its pattern)
+st_spanbg:                      ; (size pass 3: R_BG's spans, the role set once)
+    mov byte [st_role], R_BG
 st_span:
     cmp cx, ax
     jbe .x

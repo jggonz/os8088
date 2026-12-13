@@ -173,7 +173,7 @@ st_picput:
     pop ds
     mov word [st_bsrc], st_picb
     mov word [st_bss], 3
-    mov bx, [st_ly]
+    call st_lyb
     mov ax, [bx + LT_RX]
     add ax, 8
     mov [st_bx], ax
@@ -213,8 +213,7 @@ st_pl3:                         ; st_db at cell STN_ICC
 st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
-    mov si, st_db
-    call st_slen                ; (keeps SI, DI)
+    call st_dblen   ; (keeps SI, DI)
     add cx, di
     mov [st_pll], cx
     call st_lydn
@@ -228,7 +227,7 @@ st_plrs:                        ; DS:SI the same
     call st_slen                ; (keeps SI)
     add cx, [st_pll]
     inc cx
-    mov bx, [st_ly]
+    call st_lyb
     cmp cx, [bx + LT_DN]
     jae .x                      ; (left + right >= the line's cells: none)
     jmp st_rput
@@ -485,8 +484,7 @@ st_plast:
     call st_wstat
     call st_wbon                ; (what the slot flies now: as flown)
     mov si, st_s_dmg
-    call st_dcat
-    call st_dsp
+    call st_dcatsp
     mov al, [st_wrec + FSW_dmg]
     call st_dnum
     call st_dsp
@@ -519,12 +517,11 @@ st_plast:
     call st_item
     push si
     call st_dcat10
-    mov si, st_db
-    call st_slen
+    call st_dblen
     pop si
     add cx, [st_t6]
     inc cx
-    mov bx, [st_ly]
+    call st_lyb
     cmp cx, [bx + LT_DN]
     jb .cn
     call st_dclr                ; (too long: the label)
@@ -589,8 +586,7 @@ st_pwpn:
     mul bl
     add ax, st_s_wt
     mov si, ax
-    call st_dcat                ; (they keep DI)
-    call st_dsp
+    call st_dcatsp   ; (they keep DI)
     mov bl, [di + RRWR_SIZE]
     xor bh, bh
     mov al, [st_s_sz + bx]
@@ -878,7 +874,7 @@ st_pgood:
     call st_trgi                ; (MADE HERE ... WANTED: the words after
     jc .l2a                     ; the first STN_NGDESC items'); else what it
     mov bl, [st_tr + si]        ; is (the first STN_NGDESC items')
-    cmp byte [st_surf], 0       ; (28.12.6) a settlement's PRODUCES: GROWN
+    call st_surf0       ; (28.12.6) a settlement's PRODUCES: GROWN
     je .l2c                     ; HERE (a colony's), DUG HERE (a camp's)
     cmp bl, 1
     jne .l2c
@@ -911,11 +907,10 @@ st_pgood:
     pop ax
     push ax
     call st_dnumw
-    mov si, st_s_cr2
-    call st_dcat
+    call st_dcr
     call st_pl0
     pop ax
-    cmp byte [st_scr], 0
+    call st_scr0
     je .lx
     mov bl, [st_pit]
     call st_iprice
@@ -926,11 +921,10 @@ st_pgood:
     call st_dcat
     pop ax
     call st_dnumw
-    mov si, st_s_cr2
-    call st_dcat
+    call st_dcr
     jmp st_plr
 .l4:
-    cmp byte [st_scr], 0        ; (in flight: no station to pay)
+    call st_scr0        ; (in flight: no station to pay)
     je .lx
     mov bl, [st_pit]            ; STATION PAYS nCR - or (28.14) NOT BUYING
     call st_sunit
@@ -962,7 +956,7 @@ st_ppart2:
     sub [st_t3], ax
     cmp word [st_t3], 2
     jae .x
-    mov bx, [st_ly]             ; the line STN_ICC cells right (no line of
+    call st_lyb                 ; the line STN_ICC cells right (no line of
     mov bx, [bx + LT_DN]        ; the pane's first two has a right half)
     dec bx
     dec bx
@@ -1017,25 +1011,29 @@ st_ppart2:
     ret
 
 ; --- the panel's words -------------------------------------------------------
-st_s_pm:     db 'MASS ', 0
 st_s_inh:    db 'IN THE HOLD', 0
 st_s_noupg:  db 'NO UPGRADES', 0
+st_s_upgs equ st_s_noupg + 3 ; (size pass 3: its tail)
 st_s_nownf:  db 'NOW: NOTHING FITTED', 0
 st_s_now:    db 'NOW ', 0
-st_s_ps:     db '/S', 0
 st_s_speed:  db 'SPEED ', 0
+st_s_dspd equ st_s_speed ; (size pass 3: its tail)
 st_s_mps:    db 'M/S', 0
+st_s_ps equ st_s_mps + 1 ; (size pass 3: its tail)
 st_s_inst:   db 'INSTANT HIT', 0
 st_s_damage: db 'DAMAGE ', 0
 st_s_rate:   db 'RATE ', 0
 st_s_range:  db 'RANGE ', 0
 st_s_km:     db 'KM', 0
 st_s_nonrg:  db 'NO NRG', 0
+st_s_nrg equ st_s_nonrg + 3 ; (size pass 3: its tail)
 st_s_wnrg:    db 'NRG ', 0
 st_s_shot:   db '/SHOT', 0
 st_s_onnrg:  db 'ON ENERGY: NO ROUNDS', 0
+st_s_trnd equ st_s_onnrg + 14 ; (size pass 3: its tail)
 st_s_1st:    db '1ST RACK FREE', 0
 st_s_empty:  db 'ARRIVES EMPTY', 0
+st_s_dempty equ st_s_empty + 8 ; (size pass 3: its tail)
 st_s_carr:   db 'CARRIES ', 0
 st_s_ularge: db 'LARGE HULLS', 0
 st_s_uonce:  db 'USED ONCE', 0
@@ -1071,7 +1069,7 @@ st_pgeo:
     push ax
     mov cl, 3
     shl ax, cl
-    mov bx, [st_ly]
+    call st_lyb
     add ax, [bx + LT_Y0]
     dec ax
     dec ax
@@ -1097,7 +1095,7 @@ st_pgeo:
 ; st_popopen - Enter (D until 19.12.2): the popup for the cursor's item (a HOLD cell; PARTS' slot)
 ; if there is one to show
 st_popopen:
-    cmp byte [st_scr], 0
+    call st_scr0
     je .f
     cmp byte [st_foc], 1        ; (docked: SELL's cells only)
     jne st_pgeo.zret
@@ -1154,8 +1152,7 @@ st_popopen:
     inc cx
     inc cx
     mov dx, 1
-    mov byte [st_role], R_BG
-    call st_span                ; row 0: paper, then the line to the edge
+    call st_spanbg   ; row 0: paper, then the line to the edge
     call st_lyrx
     add ax, 5
     mov cx, [st_t5]
@@ -1169,8 +1166,7 @@ st_popopen:
     mov bx, [st_xy]
     inc bx
     mov dx, 1
-    mov byte [st_role], R_BG
-    call st_span
+    call st_spanbg
     mov ax, 3                   ; the left: paper, the line, paper
     mov cx, 2
     call .col
@@ -1230,7 +1226,7 @@ st_poprow:
     jne .h
     mov word [st_th], 7
 .h:
-    mov bx, [st_ly]
+    call st_lyb
     mov ax, [bx + LT_DN]
     dec ax
     push ax
@@ -1247,7 +1243,7 @@ st_poprow:
     call st_pcell
     pop si
 .t:
-    mov bx, [st_ly]
+    call st_lyb
     mov ax, [bx + LT_RX]
     add ax, 8
     mov cx, [bx + LT_DN]

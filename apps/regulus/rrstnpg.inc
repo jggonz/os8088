@@ -38,7 +38,7 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov di, st_cfoot            ; the foot's cache: nothing shown
     mov cx, 20
     call st_ffw
-    mov bx, [st_ly]             ; the view in cells and text rows: the
+    call st_lyb                 ; the view in cells and text rows: the
     mov ax, [bx + LT_TN]        ; title's cells, the detail line's row + 1
     mov [st_pcells], ax
     mov ax, [bx + LT_VH]        ; (the view's whole height)
@@ -90,9 +90,7 @@ st_pdraw:
     cmp ax, [st_prows]
     jae .box
 .r0:
-    mov cx, [st_pcells]
-    mov al, AT_VAL
-    call st_tclr
+    call st_tclrp
     mov es, [rr_ctx + RRC_MODELS]
     xor ax, ax
     mov dl, [st_t3]             ; the row under THE TOP MARGIN - st_pwide's
