@@ -8,7 +8,6 @@
 # pushing from behind with its engine glowing. Industrial: green and glow.
 model skip
 
-level near
 hull bucket
 vm bf 6 -5 11
 vm bb 6 -5 -4
@@ -37,32 +36,3 @@ vm c 4 -4 -13
 auto steel
 paint glow a.r a.l c.r c.l
 paint dark b.r b.l c.r c.l
-
-level mid
-hull bucket
-vm bf 6 -5 11
-vm bb 6 -5 -4
-vm tf 10 3 14
-vm tb 10 3 -7
-auto green
-paint dark bf.r bf.l bb.r bb.l
-paint steel bf.r bf.l tf.r tf.l
-paint red bb.r bb.l tb.r tb.l
-
-hull ore
-v o1 -7 3 -4
-v o2 7 3 -4
-v o3 0 3 12
-v o4 -2 10 2
-auto dust
-paint green o1 o3 o4
-
-level far
-hull body
-vm t 10 3 -7
-v f 0 3 14
-v o 0 10 3
-v b 0 -5 2
-auto green
-paint dust t.r t.l o
-paint dust f t.r o

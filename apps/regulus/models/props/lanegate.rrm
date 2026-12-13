@@ -16,7 +16,6 @@
 # Four mitred bars; the mitre faces lie inside the frame and are not drawn.
 model lanegate
 
-level near
 hull top
 v otrf 4 14 -14
 v otlf 4 14 14
@@ -58,67 +57,3 @@ f red otlf oblf iblf itlf
 f red otlb itlb iblb oblb
 f dark otlf otlb oblb oblf
 f beam itlf iblf iblb itlb
-
-level mid
-hull top
-v otrf 4 14 -14
-v otlf 4 14 14
-v otrb -4 14 -14
-v otlb -4 14 14
-v itrf 2 9 -9
-v itlf 2 9 9
-v itrb -2 9 -9
-v itlb -2 9 9
-f hull otrf otlf itlf itrf
-f hull otlb otrb itrb itlb
-f beam itrf itlf itlb itrb
-
-hull bottom
-v obrf 4 -14 -14
-v oblf 4 -14 14
-v obrb -4 -14 -14
-v oblb -4 -14 14
-v ibrf 2 -9 -9
-v iblf 2 -9 9
-v ibrb -2 -9 -9
-v iblb -2 -9 9
-f hull oblf obrf ibrf iblf
-f hull obrb oblb iblb ibrb
-f beam ibrf ibrb iblb iblf
-
-hull right
-use otrf otrb itrf itrb obrf obrb ibrf ibrb
-f red otrf itrf ibrf obrf
-f red otrb obrb ibrb itrb
-f beam itrf itrb ibrb ibrf
-
-hull left
-use otlf otlb itlf itlb oblf oblb iblf iblb
-f red otlf oblf iblf itlf
-f red otlb itlb iblb oblb
-f beam itlf iblf iblb itlb
-
-level far
-hull top
-v otr 0 14 -14
-v otl 0 14 14
-v itr 0 9 -9
-v itl 0 9 9
-f hull otr otl itl itr
-
-hull bottom
-v obr 0 -14 -14
-v obl 0 -14 14
-v ibr 0 -9 -9
-v ibl 0 -9 9
-f hull obl obr ibr ibl
-
-hull right
-use otr itr obr ibr
-f red otr itr ibr obr
-f red otr obr ibr itr
-
-hull left
-use otl itl obl ibl
-f red otl obl ibl itl
-f red otl itl ibl obl

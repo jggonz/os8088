@@ -4,12 +4,9 @@
 # Reads as a hauler that came apart: the big steel container block of the
 # freighter, cold (no glow) and canted, a container drifting off its top,
 # and the glass cab alone ahead of it, dark. The freighter's boxes say
-# "trading ship"; the gaps between them say it is dead. The cab is drawn at
-# the near level only: dropping it from mid keeps the PROPS part inside
-# RRP_KB with the loader's RR_LOAD_ROOM (t_regulus_model).
+# "trading ship"; the gaps between them say it is dead.
 model dfreight
 
-level near
 hull block
 v b1 -7 -6 -13
 v b2 7 -5 -14
@@ -39,26 +36,3 @@ v c3 0 3 9
 v c4 1 -1 15
 auto glass
 paint dark c1 c2 c4
-
-level mid
-hull block
-v b1 -7 -6 -13
-v b2 7 -5 -14
-v b3 7 5 -12
-v b4 -7 6 -11
-v b5 -6 -6 -1
-v b6 8 -5 -2
-v b7 8 5 0
-v b8 -6 6 1
-auto steel
-paint red b4 b3 b7 b8
-
-level far
-hull block
-v b1 -7 -6 -13
-v b2 7 -5 -14
-v b3 7 5 -12
-v b5 -6 -6 -1
-v b7 8 5 0
-auto steel
-paint red b3 b7 b5

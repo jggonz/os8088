@@ -10,7 +10,6 @@
 # blocks the Mastiff's size; this is one block, half again its length.
 model bulker
 
-level near
 hull box
 vm fu 8 6 9
 vm fd 8 -6 9
@@ -36,32 +35,3 @@ vm er 6 0 -15
 auto dark
 paint glow eu.r eu.l er.r er.l
 paint glow ed.r ed.l er.r er.l
-
-level mid
-hull box
-vm fu 8 6 9
-vm fd 8 -6 9
-vm ru 8 6 -12
-vm rd 8 -6 -12
-auto steel
-paintm red fu.r fd.r ru.r rd.r
-paint dark fd.r fd.l rd.r rd.l
-paint hull fu.r fu.l fd.r fd.l
-paint glow ru.r ru.l rd.r rd.l
-
-hull cab
-vm cu 3 0 9
-vm cd 4 -5 9
-vm cf 4 -5 14
-auto steel
-paint glass cu.r cu.l cf.r cf.l
-
-level far
-hull box
-vm fu 8 6 12
-vm fd 8 -6 12
-vm ru 8 6 -13
-vm rd 8 -6 -13
-auto steel
-paintm red fu.r fd.r ru.r rd.r
-paint glow ru.r ru.l rd.r rd.l

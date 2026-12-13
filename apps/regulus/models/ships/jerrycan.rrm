@@ -9,7 +9,6 @@
 # whole stern one glowing hexagon. Civil: slow, fat, no fins.
 model jerrycan
 
-level near
 hull tank
 vm tf 3 6 8
 vm mf 6 2 8
@@ -31,28 +30,3 @@ vm cf 4 -4 13
 auto steel
 paint glass cu.r cu.l cf.r cf.l
 paint dark cd.r cd.l cf.r cf.l
-
-level mid
-hull tank
-vm tf 3 6 8
-vm mf 6 2 8
-vm bf 3 -2 8
-vm tr 3 6 -13
-vm mr 6 2 -13
-vm br 3 -2 -13
-auto hull
-paintm red tf.r mf.r tr.r mr.r
-paintm steel mf.r bf.r mr.r br.r
-paint dark bf.r bf.l br.r br.l
-paint glow tr.r mr.r br.r br.l
-
-level far
-hull body
-vm tf 5 6 12
-vm bf 5 -3 12
-vm tr 5 6 -13
-vm br 5 -3 -13
-auto red
-paint hull tf.r tf.l tr.r tr.l
-paint glow tr.r tr.l br.r br.l
-paint dark bf.r bf.l br.r br.l

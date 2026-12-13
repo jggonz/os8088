@@ -10,7 +10,6 @@
 # lattice than the Mastiff, and a grey box from behind.
 model atlas
 
-level near
 hull hold
 vm fu 13 2 9
 vm fd 13 -6 9
@@ -37,36 +36,3 @@ vm nd 5 -5 9
 v nu 0 1 9
 auto glass
 paint dark tip nd.r nd.l
-
-level mid
-hull hold
-vm fu 13 2 9
-vm fd 13 -6 9
-vm ru 13 2 -12
-vm rd 13 -6 -12
-auto steel
-paintm red fu.r fd.r ru.r rd.r
-paint hull fu.r fu.l fd.r fd.l
-paint dark fd.r fd.l rd.r rd.l
-paint dark ru.r ru.l rd.r rd.l
-
-hull bridge
-vm bf 5 2 -2
-vm bt 4 7 -4
-vm br 5 2 -14
-vm bs 4 7 -14
-auto hull
-paint glass bf.r bf.l bt.r bt.l
-paint glow br.r br.l bs.r bs.l
-
-level far
-hull body
-vm fu 13 2 10
-vm fd 13 -6 10
-vm ru 13 5 -13
-vm rd 13 -6 -13
-auto hull
-paintm red fu.r fd.r ru.r rd.r
-paint steel fu.r fu.l fd.r fd.l
-paint dark fd.r fd.l rd.r rd.l
-paint glow ru.r ru.l rd.r rd.l

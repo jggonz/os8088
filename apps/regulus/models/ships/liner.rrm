@@ -9,7 +9,6 @@
 # one that is a boat from the side. Civil: hull and steel, red trim.
 model liner
 
-level near
 hull hull
 vm s 6 2 -13
 vm k 4 -3 -11
@@ -36,30 +35,3 @@ vm ft 1 12 -8
 v fb 0 7 -8
 auto red
 paint dark ft.r ft.l fb
-
-level mid
-hull hull
-vm s 6 2 -13
-vm k 4 -3 -11
-v bow 0 2 15
-auto dark
-paint hull s.r s.l bow
-paintm red s.r k.r bow
-
-hull deck
-vm d1 5 2 7
-vm d2 5 2 -11
-vm d3 4 7 -9
-vm d4 4 7 2
-auto hull
-paintm glass d1.r d2.r d3.r d4.r
-
-level far
-hull body
-v bow 0 2 15
-vm s 6 2 -13
-v kb 0 -3 -4
-v top 0 11 -7
-auto hull
-paint red bow s.r kb
-paint red bow s.l kb

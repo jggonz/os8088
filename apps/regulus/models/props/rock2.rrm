@@ -6,7 +6,6 @@
 # a scratch script and kept as written: this file is the source.
 model rock2
 
-level near
 hull rock
 v r0 -7 2 2
 v r1 -5 -4 3
@@ -34,36 +33,3 @@ paint green r4 r10 r11
 paint dust r5 r11 r7
 paint green r7 r11 r9
 paint dust r8 r9 r10
-
-level mid
-hull rock
-v r0 -7 -1 -2
-v r1 -4 5 9
-v r2 -2 -6 -5
-v r3 -2 -4 9
-v r4 -1 3 -12
-v r5 3 5 -2
-v r6 4 -2 -9
-v r7 4 1 11
-auto dark
-paint dust r0 r1 r3
-paint green r0 r3 r2
-paint dust r0 r2 r4
-paint green r1 r4 r5
-paint dust r1 r5 r7
-paint green r2 r6 r4
-paint dust r3 r7 r6
-paint green r5 r6 r7
-
-level far
-hull rock
-v r0 -7 3 6
-v r1 -5 -6 -3
-v r2 -1 0 -14
-v r3 5 -3 11
-v r4 5 6 0
-auto dark
-paint dust r0 r1 r2
-paint green r0 r2 r4
-paint dust r0 r4 r3
-paint green r2 r3 r4

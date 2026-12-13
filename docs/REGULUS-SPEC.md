@@ -5243,6 +5243,8 @@ prop is drawn, and an id the directory refuses - the empty object's 0FFh -
 leaves the slot as it was), the blob COPIED into `r3_guest`, checked as a
 model (`'RM'`, 1, 3 levels, each level inside the blob) and CONVERTED in
 place exactly as INIT converts R3D's own (`r3_convlevel`, three levels).
+*(2026-12-13, `RR_ABI` 188, 11.6.6: `'RM'`, 2 and ONE mesh, converted
+once; `RRP_GUEST` 352.)*
 From there it draws by every path a model takes - levels, the size curve,
 `RRSOL_BIG`, the sub-window. `r3_gloads` counts loads for a host.
 
@@ -5570,7 +5572,8 @@ class, radius, bump and the livery trailer are as they were. R3D's
 `r3_gload` UNPACKS a prop's blob into `r3_guest` through the spine's
 `rr_unlzb` (`RRSV_UNLZB`: DS = MODELS, ES:DI = the slot) where it copied
 it; the checks after (the 'RM' mark, the level offsets against the bytes
-unpacked) and the conversion are unchanged, and a built-in in a livery is
+unpacked - since `RR_ABI` 188 the version and the one mesh's header,
+11.6.6) and the conversion are unchanged, and a built-in in a livery is
 still copied. `rrmodel.py` holds every blob, UNPACKED, to `RRP_GUEST`
 (`rrbudget` unpacks each to say the largest); `t_regulus_model` reads each
 through `os88lz`'s own decoder against the model.
@@ -5586,6 +5589,86 @@ about one and a half). No frame that draws a held prop changes.
 MEASURED, `make regulus`: the PROPS 21,432 -> **14,458** bytes, `RRP_ROOM`
 21,440 -> 14,464, MODELS 39,232 -> **32,256**; the launch claim 428 -> 421
 KB (437,376 -> 430,464 bytes; THE ADAPTER'S BLOCK +64 for R3D's bytes).
+
+### 11.6.6 ONE MESH A MODEL: the levels of detail out (`RR_ABI` 188, 2026-12-13)
+
+*Amends 11, 11.6, 11.6.5 and 12.4 (2026-12-13).* **A model is ONE mesh,
+drawn at every range.** Until `RR_ABI` 188 each model was three meshes -
+near (16-18 faces), mid (10-12), far (5-6) - and FLT picked one by range
+(`FL_LOD0` 2,000 hu, `FL_LOD1` 8,000) into `RRSO_LEVEL`'s bits 0-1. The
+owner's decision ("Go for the work"): the far and mid meshes made an
+approach look wrong (the "weird fighter" changing shape as it closed), they
+raised the AVERAGE frame rate only on frames that were already light, and
+the frames that matter are the heavy ones. The skewed range rendering
+(11.3's size curve) never lets a large object in an area shrink to pixel
+size, so no dot or glint stands in either.
+
+What changed:
+
+- **The source** (`.rrm`): one mesh. `level near` is still read (a no-op);
+  `level mid` and `level far` are REFUSED by `tools/rrmodel.py`, so a mesh
+  nothing draws cannot be written. Every shipped model's mid and far
+  meshes were deleted (1,415 source lines).
+- **The blob** (`rrmodel.model_bytes`, `BLOB_VER` 2): `db 'RM', 2, radius`,
+  then the mesh record at +4 (`R3_MHDR`); version 1 was `'RM', 1, 3`, three
+  level offsets, the radius and a pad (12 bytes) before three records. The
+  mesh record's layout is unchanged.
+- **FLT** publishes no level: `RRSO_LEVEL`'s bits 0-1 are 0 (the enemy, the
+  hull, the pod, the local object, an area station - whose item's ink byte
+  is now unread). The byte still carries `RRSOL_LIV`, `RRSOL_PERSP` and
+  `RRSOL_BIG`. `rrsim.frame_objects` publishes level 0 alike;
+  `RR_SIMVER` does not move (nothing simulated changed).
+- **R3D** reads no level bits: `r3_hfp` is a row a model, not three; INIT
+  and `r3_gload` convert one mesh (`r3_convlevel` once, its name kept),
+  and `r3_xform` takes the model's mesh at `R3_MHDR`. `rrrender.py` draws
+  `m["levels"][0]` whatever the object says.
+- **The bumps kept**: three props' radius was a mid or far mesh's, a
+  lattice unit past the near one's (rock3 13 -> 12, atlas 20 -> 19,
+  jerrycan 16 -> 15). `rrsim.MODEL_BUMP` is the SIMULATION's, so it is
+  unchanged and `rrmodel.BUMP_RADIUS` records the radius each was made
+  from (`t_regulus_model`).
+
+**The station as a background prop** (an area's station item, and the
+local object held to the fight band by `fl_alocal` while an enemy is
+present - 23.4.3) was the one candidate for a special case: it drew its mid
+or far mesh there, never the near one. **It is NOT kept**: it draws its one
+mesh at the band's scale like everything else. The measurement below puts
+its cost at 3-4 ms of mesh on a frame that shows it, which is a few per
+cent of those frames' worst; keeping a second mesh for it would have kept
+the level machinery (a second `r3_hfp` row, a selection in FLT, a second
+mesh in the PROPS for every station-class prop) for a case the owner has
+not met in play.
+
+**MEASURED once (the design decision; MartyPC, 2026-12-13,
+`tools/rrbench.py run`, 240 host-stepped frames, CORSAIR v gunship, the
+enemy posed by the host)** - LOD as shipped against every object forced to
+its near mesh (the same tree, R3D's level zeroed), frame ms (cycles /
+4,772.7), median / worst; "draw" is W2.DRAW on the worst frame:
+
+| scene | adapter | LOD median | near median | LOD worst | near worst | draw at the worst frame |
+|---|---|---|---|---|---|---|
+| APPROACH, 8 km -> 200 m (`RRBAPPROACH=16000:400:240`, area 0) | Hercules | 49.1 | 60.4 | 87.2 | 91.6 | 70.6 -> 72.0 |
+| | CGA | 50.8 | 57.7 | 80.8 | 82.7 | 50.8 -> 50.8 |
+| | VGA | 43.6 | 52.7 | 70.6 | 69.7 | - |
+| FIGHT at 325 m, stations behind (area 8, the frames that show one) | Hercules | 81.2 | 82.2 | 109.2 | 115.1 | 90.2 -> 95.8 |
+| | CGA | 73.6 | 74.8 | 103.5 | 107.5 | 69.6 -> 72.1 |
+| | VGA | 66.9 | 67.3 | 95.6 | 94.4 | - |
+
+The approach's worst frame is its last (the ship close, near in both), so
+LOD never touched it: the worst-frame differences there are the HUD's and
+the sound's phase (1.5 ms each on Hercules) and 0.7 ms of mesh. LOD bought
+the approach its MEDIAN only (9-11 ms on the far half). The fight's
+difference is the station behind it, 3-4 ms of mesh on Hercules and CGA.
+The close fight itself (the enemy under 1 km) drew the near mesh in both
+trees, so it is unchanged by construction.
+
+**What it freed** (`make regulus`, `rrbudget`): the PROPS 14,458 ->
+**9,627** bytes, `RRP_ROOM` 14,464 -> 9,632, MODELS 32,256 -> **27,424**;
+`RRP_GUEST` 720 -> **352** (the largest prop, jalopy, 352 unpacked; the
+largest built-in 290); R3D's image 33,266 -> 31,588 bytes (Hercules build)
+and its bss 12,891 -> 12,421; THE ADAPTER'S BLOCK 156,096 -> 153,952;
+**REGULUS NEEDS 425 -> 418 KB** (the carve 415,952 -> 408,976 bytes, 36 KB
+headroom); `REGULUS.O88` 341,295 -> 335,647 bytes.
 
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
@@ -5814,7 +5897,7 @@ KEPT, 11.3.5).
 a derelict's own area (17.1.2) you are AT it: it is HERE and the local
 object, a MODEL (props 49-52, the belt's rock), never a template - its
 template is how it looks from anywhere ELSE. A model's detail is its
-range LOD (`FL_LOD0`/`FL_LOD1`, 12.4) and the dock's growth (17.9's
+one mesh (its range LOD until `RR_ABI` 188, 11.6.6) and the dock's growth (17.9's
 `RRSOL_BIG`); FAST BACKDROPS touches neither, so nothing changes there.
 
 **What it costs.** NAV: `nv_full` 31 bytes and three calls, 9: **40
@@ -5963,8 +6046,9 @@ Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, the AREA's
 backdrop (12.6: `RRSC_BD`, or a station as the object after the enemy), the
 LOCAL OBJECT (12.8), the dust's motion, and the INSTRUMENT block (13.1).
 Object 0 is the enemy (none while no enemy is present, and once it is
-destroyed or has jumped out): its model, a level of detail by
-range (near below `FL_LOD0` = 2,000 hu, which is 1 km; mid below 8,000), its
+destroyed or has jumped out): its model (its one mesh whatever the range
+- *2026-12-13, `RR_ABI` 188: a level of detail by range, `FL_LOD0` 2,000 hu
+and `FL_LOD1` 8,000, until then; 11.6.6*), its
 centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y, Y.z)`,
 `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and a
 compiled model's frame are y DOWN - and the range.
@@ -7870,7 +7954,8 @@ sets the size curve's scale; with an enemy present no nearer than
 `R_FIGHT`: the fight band's size at most - not the x1.25 dock scale nor
 `RRSOL_BIG`, which are N3's; a RING nearer than `RING_PERSP` is the
 exception, drawn in true perspective at its true range, `RRSOL_PERSP`,
-11.3.3) and the level by that range. It is a
+11.3.3) and the level by that range (*no level since `RR_ABI` 188:
+one mesh a model, 11.6.6*). It is a
 candidate always with no enemy, and with one only inside `LOCAL_DRAW_HU`
 (12 km); drawn, it takes object 1 from an area's station item. With no
 enemy it is the one mesh and one sphere backdrop may share the view. THE
@@ -8157,7 +8242,7 @@ piece was built first and measured: W1.FRAME +30k cycles a frame on CGA.)
 
 | stage | `tage` | what |
 |---|---|---|
-| the hull | 0..5 (`EX_HULL`) | the dead ship stays as OBJECT 0 at `T`, its last attitude, its model (`tsrc`), its level by `trange`, with `RRSC_FLASH`[0] = 2: drawn WHITE by R3D's flash (11.3.2) - the same faces, never a second draw. While an enemy is alive object 0 is the enemy's and no hull is drawn |
+| the hull | 0..5 (`EX_HULL`) | the dead ship stays as OBJECT 0 at `T`, its last attitude, its model (`tsrc`), its level by `trange` (level 0 since `RR_ABI` 188, 11.6.6), with `RRSC_FLASH`[0] = 2: drawn WHITE by R3D's flash (11.3.2) - the same faces, never a second draw. While an enemy is alive object 0 is the enemy's and no hull is drawn |
 | the fragments | 0..47 (`EXPL_T`, 1.32 s) | `FX_NFRAG` (6) LINES: fragment i along `FX_DIR[((tseed >> 4) + 5i) & 15]` at `v = 4 + ((tseed >> 2i) & 3)` hu a tick; its head `v x a` out, its tail `v x max(0, (5a - 48) >> 2)` - a starburst from the hull that detaches at a ~10 and shortens to nothing; both ends on the view or the fragment is not drawn; ink `INK_FX[a >> 4]`: sun 7, glow 0, red 3 (white, white, magenta on CGA; lit on Hercules) |
 | the fireball | 0..15 (`FX_CORE`) | a flare-kind MARK at the centre in sun 7, which R3D twinkles |
 | the field | 48 on | under 12 km (`FD_DRAW` 24,000 hu): ONE `RRSC_FIELD` record (`RR_ABI` 18, 12.10.7) - its centre projected once (`fx_scale`), its radius `rad = (trad << 4) + (tage >> FD_DRIFT 2)` (the pieces drift out), `rx = min(127, (rad kx) >> 6)`, `ry` likewise by `ky`, `n = min(FD_N 16, FD_N0 1 + (rx >> 2))` points, `tseed`, the tick, inks red 0 (rust: the dots and the plates' bodies) and hull 4 (the shards and the plates' lit edges), the embers' ink `INK_FD_HOT[tage >> 5]`, the view's roll `fd_roll` (`RR_ABI` 19) - and `RRSF_FIELD`; R3D makes the pieces. Past 12 km: nothing. (Before `RR_ABI` 16 FLT drew a stand-in here: three shard LINES and a glint MARK under 1.5 km, one glint to 12 km - 12.10.6's "before" rows) |
@@ -13127,7 +13212,8 @@ built-in station's ceiling at 150 m on all three adapters, and its bump is
 recording holds one, so `RR_SIMVER` is unchanged.
 
 **At its own area it is the MODEL**, so 11.7.2's FULL-at-arrival has
-nothing to change there: a model has its range LOD and no FAST form.
+nothing to change there: a model has one mesh (its range LOD until
+`RR_ABI` 188, 11.6.6) and no FAST form.
 
 **Byte 15 is the form and its variant**: bits 0-3 the `RRBD_*` kind (0
 none), bits 4-7 the variant (`RRSB_VARIANT`). A sun's or a planet's form
@@ -22122,7 +22208,8 @@ same pod and the pick-up.
   (12.10).
 - **Drawn.** With no enemy object and no hull shown, FRAME publishes the
   first `TK_POD` inside `POD_DRAW` (8,000 hu, 4 km) as OBJECT 0: its `T`, its
-  level by `trange` (`FL_LOD0`, `FL_LOD1`), the basis `W` (an area station's:
+  level by `trange` (`FL_LOD0`, `FL_LOD1`; level 0, one mesh, since `RR_ABI`
+  188 - 11.6.6), the basis `W` (an area station's:
   a pod does not turn), the model `RRMDL_POD`. The pod is **R3D's own model
   4** (the prop `pod.rrm`, 559 bytes, compiled into every R3D build;
   `RRMDL_OWN` 5, the guest's index after it), so it never contends with a
@@ -30722,7 +30809,9 @@ reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
   each of them keys on `FS_lkind`. The single guest slot then holds the
   ship. **R3D's own models (the station, the pod) are not held**: both are
   drawn, the station as 23.4.3's second bullet has it - in the fight band
-  (`fl_alocal`: no nearer than `FR_FIGHT`, so never the near level) and
+  (`fl_alocal`: no nearer than `FR_FIGHT`, so never the near level - *since
+  `RR_ABI` 188 its one mesh at that scale, the special case not kept:
+  11.6.6, 2026-12-13*) and
   never grown (`nv_big`), its backdrop FAST (`nv_full`), a CIVIL ship
   included (FLT sets `FSF_ENEMY` for every spawn).
 - **While held**: the SYSTEM frame's backdrop is the place's FORM along

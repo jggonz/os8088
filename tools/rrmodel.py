@@ -19,13 +19,12 @@ x = starboard, y = UP, z = nose (right-handed). Coordinates are integers in
 -15..15.
 
     model NAME
-    level near|mid|far          all three are required, each its own mesh
-    hull NAME                   1..4 per level; each must be CONVEX
+    hull NAME                   1..4 a model; each must be CONVEX
     hullm NAME                  the mirror image (x -> -x, .r <-> .l) of the
                                 hull before it, faces, auto and paint included
     v NAME x y z                a vertex, attached to the current hull
     vm NAME x y z               NAME.r at (x,y,z) and NAME.l at (-x,y,z), x > 0
-    use NAME ...                attach vertices already defined in this level
+    use NAME ...                attach vertices already defined in this model
     f MAT a b c ...             a face, 3..6 vertices, COUNTER-CLOCKWISE seen
                                 from outside (cross(b-a, c-a) points outward)
     fm MAT a b c ...            that face and its mirror (.r <-> .l)
@@ -37,6 +36,12 @@ x = starboard, y = UP, z = nose (right-handed). Coordinates are integers in
 
 A hull whose vertices are all coplanar is a FLAT hull (a double-sided panel):
 give it its two faces explicitly, one each way round.
+
+ONE MESH A MODEL (2026-12-13, RR_ABI 188, REGULUS-SPEC 11.6.6): the levels
+of detail are gone - a model was three meshes (near, mid, far) picked by
+range, and is now its one mesh at every range. `level near` is still read
+(a no-op, so an old source compiles); `level mid` and `level far` are
+REFUSED, so a mesh nothing would draw cannot be written.
 
 Engine space (what is emitted)
 ------------------------------
@@ -68,8 +73,8 @@ max over side A of pn.v <= min over side B of pn.v. At run time plane k gives
 bit k = (pn.x*zt[0] + pn.y*zt[1] + pn.z*zt[2] < 0), meaning side B faces the
 eye, and ORDER[bits] lists the hulls back to front.
 
-The binary level layout (little-endian, offsets from the level record)
----------------------------------------------------------------------
+The binary mesh layout (little-endian, offsets from the mesh record)
+-------------------------------------------------------------------
     +0  db nverts, nfaces, nhulls, nplanes
     +4  db ext_x, ext_y, ext_z       max |coordinate| per axis (multiples needed)
     +7  db radius                    ceil(max |v|), lattice units
@@ -85,8 +90,8 @@ The binary level layout (little-endian, offsets from the level record)
 (Edges are not in the blob: R3D sets each up as a face walks it. Shared
 edges were measured as a cache and as a per-object pass and lost both
 ways - most walked edges have one visible face; R3D's r3_poly.)
-The model blob: db 'RM', 1 (version), 3 (levels); dw near, mid, far (offset of
-each level record from the blob start); db radius (max over levels), 0.
+The model blob: db 'RM', 2 (version: 1 was three levels), radius; then the
+mesh record at +4 (BLOB_HDR).
 """
 import argparse
 import math
@@ -100,8 +105,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrtables as T  # noqa: E402
 import rrfac as F  # noqa: E402
 
-LEVELS = ("near", "mid", "far")
-BUDGET = {"near": (24, 20), "mid": (12, 20), "far": (6, 20)}    # faces, verts
+LEVELS = ("near",)     # one mesh a model (RR_ABI 188): its name in reports
+BUDGET = {"near": (24, 20)}    # faces, verts
+BLOB_VER = 2           # the blob's version (1: three levels, until RR_ABI 188)
+BLOB_HDR = 4           # 'RM', BLOB_VER, radius - then the mesh
 MAX_HULLS = 4
 MAX_EDGES = 32         # (a level's distinct edges: reported, and bounded)
 LAT = 15
@@ -205,14 +212,16 @@ def parse(text, path="<model>"):
             if k == "model":
                 m["name"] = a[0]
             elif k == "level":
-                if a[0] not in LEVELS or a[0] in m["levels"]:
-                    err(ln, "bad or repeated level %r" % a[0])
+                if a[0] != "near" or lev is not None:
+                    err(ln, "level %r: a model is ONE mesh (the levels of detail "
+                            "went in RR_ABI 188, REGULUS-SPEC 11.6.6)" % a[0])
                 lev = {"verts": {}, "hulls": []}
-                m["levels"][a[0]] = lev
+                m["levels"]["near"] = lev
                 hull = None
             elif k == "hull":
                 if lev is None:
-                    err(ln, "hull outside a level")
+                    lev = {"verts": {}, "hulls": []}
+                    m["levels"]["near"] = lev
                 hull = {"name": a[0], "verts": [], "faces": [], "auto": None, "paint": []}
                 lev["hulls"].append(hull)
             elif k == "hullm":
@@ -268,9 +277,8 @@ def parse(text, path="<model>"):
             err(ln, "malformed %r" % raw.strip())
     if not m["name"]:
         raise ModelError("%s: no model statement" % path)
-    for lv in LEVELS:
-        if lv not in m["levels"]:
-            raise ModelError("%s: level %s missing" % (path, lv))
+    if "near" not in m["levels"]:
+        raise ModelError("%s: no hull" % path)
     return m
 
 
@@ -734,15 +742,14 @@ def check_order(level, path):
 # ---------------------------------------------------------------- model
 
 def compile_source(text, path="<model>", proof=True):
+    """-> dict(name, path, levels, radius): `levels` is a list of ONE mesh
+    (RR_ABI 188: no levels of detail - the list kept so a reader's
+    m["levels"][0] stands)"""
     src = parse(text, path)
-    levels = []
-    for lv in LEVELS:
-        L = compile_level(src["levels"][lv], lv, path)
-        if proof:
-            L["proof_worst"] = prove(L, path)
-        levels.append(L)
-    return dict(name=src["name"], path=path, levels=levels,
-                radius=max(L["radius"] for L in levels))
+    L = compile_level(src["levels"]["near"], "near", path)
+    if proof:
+        L["proof_worst"] = prove(L, path)
+    return dict(name=src["name"], path=path, levels=[L], radius=L["radius"])
 
 
 def compile_file(path, proof=True):
@@ -769,16 +776,9 @@ def level_bytes(L):
 
 
 def model_bytes(m):
-    lv = [level_bytes(L) for L in m["levels"]]
-    hdr = 12                    # 'RM', version, levels, 3 dw, radius, 0
-    offs = [hdr, hdr + len(lv[0]), hdr + len(lv[0]) + len(lv[1])]
-    out = bytearray(b"RM" + bytes([1, 3]))
-    for o in offs:
-        out += bytes([o & 255, o >> 8])
-    out += bytes([m["radius"], 0])
-    for b in lv:
-        out += b
-    return bytes(out)
+    """The blob: 'RM', BLOB_VER, radius, then the one mesh (RR_ABI 188)."""
+    assert len(m["levels"]) == 1
+    return b"RM" + bytes([BLOB_VER, m["radius"]]) + level_bytes(m["levels"][0])
 
 
 # ---------------------------------------------------------------- the PROPS part
@@ -815,7 +815,7 @@ def is_ship(i):
     """A prop id that is a ship hull (models/ships/)."""
     return SHIP_FIRST <= i < SHIP_END
 PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
-PROP_GUEST = 720        # R3D's guest slot (RRP_GUEST): a blob's bytes at most (1024 until the size pass)
+PROP_GUEST = 352        # R3D's guest slot (RRP_GUEST): a blob's bytes at most (720 until RR_ABI 188's one mesh a model, 1024 until the size pass)
 PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
 PROP_ROW = 8            # dw offset, dw length, db class, db radius, dw bump
 PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps",
@@ -921,6 +921,13 @@ def prop_class(path):
                 raise ModelError("%s: class %r is not one of %s" % (path, c, PROP_CLASSES))
             return c
     raise ModelError("%s: no '# prop:' catalogue line" % path)
+
+
+# THE BUMPS KEPT (RR_ABI 188, REGULUS-SPEC 11.6.6): three props' radius was a
+# mid or far mesh's, a lattice unit past the near one's - the simulation's
+# MODEL_BUMP (rrsim) was pinned off it, and a bump is the SIM's (RR_SIMVER),
+# so with the levels gone these keep the radius their bump was made from
+BUMP_RADIUS = {"rock3": 13, "atlas": 20, "jerrycan": 16}
 
 
 def prop_bump(radius):
@@ -1079,7 +1086,6 @@ def selfcheck():
     t0 = time.time()
     tet = """
 model t
-level near
 hull a
 v a 0 0 9
 v b -6 -4 -5
@@ -1096,19 +1102,20 @@ v w3 7 -4 3
 f red w1 w2 w3
 f red w1 w3 w2
 """
-    tri = """
-level %s
-hull a
-v a 0 0 9
-v b -6 -4 -5
-v c 6 -4 -5
-v d 0 6 -5
-auto hull
-"""
-    m = compile_source(tet + tri % "mid" + tri % "far", "<tet>")
+    m = compile_source(tet, "<tet>")
     near = m["levels"][0]
+    assert len(m["levels"]) == 1
     assert len(near["faces"]) == 6 and len(near["planes"]) == 1 and len(near["hulls"]) == 2
-    assert len(m["levels"][1]["faces"]) == 4
+    # ONE mesh a model (RR_ABI 188): `level near` is read, a second level refused
+    assert model_bytes(compile_source(tet.replace("model t\n", "model t\nlevel near\n"),
+                                      "<tet>", proof=False)) == model_bytes(m)
+    for extra in ("level mid\nhull z\nv z 0 0 1\n", "level near\n"):
+        try:
+            compile_source(tet.replace("model t\n", "model t\nlevel near\n") + extra,
+                           "<lv>", proof=False)
+            raise AssertionError("a second level not refused")
+        except ModelError as e:
+            assert "ONE mesh" in str(e), e
     # every auto face is outward and convex: compile_level checked it.
     # the order table is a permutation for every bit pattern
     for o in near["order"]:
@@ -1116,23 +1123,22 @@ auto hull
     # a winding error is caught
     bad = tet.replace("f hull a b c", "f hull a c b")
     try:
-        compile_source(bad + tri % "mid" + tri % "far", "<bad>", proof=False)
+        compile_source(bad, "<bad>", proof=False)
         raise AssertionError("inward face not refused")
     except ModelError as e:
         assert "inward" in str(e) or "convex" in str(e), e
     # non-planar refused
     try:
         compile_source(tet.replace("hull w\n", "hull w\nv w4 10 0 -2\n").replace(
-            "f red w1 w3 w2", "f red w1 w3 w4 w2") + tri % "mid" + tri % "far", "<np>", proof=False)
+            "f red w1 w3 w2", "f red w1 w3 w4 w2"), "<np>", proof=False)
         raise AssertionError("non-planar not refused")
     except ModelError:
         pass
     # auto hull merges coplanar points: a cube with a mid-edge point is 6 quads
-    cube = "model c\n" + "".join("level %s\nhull a\n" % lv + "".join(
+    cube = "model c\nhull a\n" + "".join(
         "v p%d %d %d %d\n" % (i, x, y, z) for i, (x, y, z) in enumerate(
             [(-3, -3, -3), (3, -3, -3), (3, 3, -3), (-3, 3, -3), (-3, -3, 3), (3, -3, 3),
              (3, 3, 3), (-3, 3, 3), (0, 3, 3)])) + "auto hull\npaint red p4 p5 p6\n"
-        for lv in LEVELS)
     try:
         compile_source(cube, "<cube>")
         raise AssertionError("unused interior-of-edge vertex not refused")
@@ -1177,10 +1183,8 @@ auto hull
             if fn.endswith(".rrm"):
                 mm = compile_file(os.path.join(d, fn))
                 b = model_bytes(mm)
-                assert b[:2] == b"RM"
-                for li, L in enumerate(mm["levels"]):        # the offsets land
-                    o = b[4 + 2 * li] | b[5 + 2 * li] << 8   # on their records
-                    assert b[o:o + len(level_bytes(L))] == level_bytes(L), (fn, li)
+                assert b[:4] == b"RM" + bytes([BLOB_VER, mm["radius"]])
+                assert b[BLOB_HDR:] == level_bytes(mm["levels"][0]), fn
                 n += 1
     # the PROPS part (REGULUS-SPEC 11.6): its directory lands every blob, by
     # id, and a missing or extra prop file is refused

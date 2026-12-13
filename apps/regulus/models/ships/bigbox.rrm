@@ -10,7 +10,6 @@
 # on top. Never pointed: nothing else flying is a cube.
 model bigbox
 
-level near
 hull cube
 vm fu 9 7 8
 vm fd 9 -9 8
@@ -36,32 +35,3 @@ vm dd 4 -9 8
 vm ed 3 -9 12
 auto glow
 paint red dd.r dd.l ed.r ed.l
-
-level mid
-hull cube
-vm fu 9 7 8
-vm fd 9 -9 8
-vm ru 9 7 -10
-vm rd 9 -9 -10
-auto dark
-paint steel fu.r fu.l ru.r ru.l
-paint night fu.r fu.l fd.r fd.l
-paintm steel fu.r fd.r ru.r rd.r
-paint dark fu.r fu.l ru.r ru.l
-
-hull sign
-vm sb 8 7 4
-vm st 8 13 4
-f red sb.r st.r st.l sb.l
-f red sb.l st.l st.r sb.r
-
-level far
-hull cube
-vm fu 9 9 8
-vm fd 9 -9 8
-vm ru 9 7 -10
-vm rd 9 -9 -10
-auto dark
-paint red fu.r fu.l ru.r ru.l
-paint glow fu.r fu.l fd.r fd.l
-paintm hull fu.r fd.r ru.r rd.r

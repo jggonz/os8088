@@ -181,7 +181,9 @@ def main():
             check(False, "%s.rrm compiles: %s" % (n, e))
     nlev = 0
     for n, m in models.items():
-        eq(len(m["levels"]), 3, "%s: three levels of detail" % n)
+        eq(len(m["levels"]), 1, "%s: one mesh (RR_ABI 188: no levels of detail)" % n)
+        b = rrmodel.model_bytes(m)        # (the blob: 'RM', 2, radius, the mesh)
+        eq(b[:4], b"RM" + bytes([2, m["radius"]]), "%s: the blob's header (REGULUS-SPEC 11.6.6)" % n)
         for L in m["levels"]:
             for p in audit_level("%s %s" % (n, L["name"]), L):
                 check(False, p, "REGULUS-SPEC 11 / rrmodel's hull order")
@@ -206,7 +208,7 @@ def main():
                           for p in audit_level("x", inv)),
                       "%s %s: a face turned inside out is refused"
                       % (n, L["name"]))
-    check(nlev >= 12, "%d levels audited" % nlev,
+    check(nlev >= 5, "%d meshes audited" % nlev,
           "an empty loop audits nothing")
 
     # --- the order R3D indexes by, and the build's copy ---------------------
@@ -312,7 +314,7 @@ def main():
             if rrmodel.PROP_CLASSES[cl] != want_c or rad != props[name]["radius"]:
                 bad.append("%s: class %s radius %d, want %s %d"
                            % (name, rrmodel.PROP_CLASSES[cl], rad, want_c, props[name]["radius"]))
-            want_b = rrmodel.prop_bump(props[name]["radius"])
+            want_b = rrmodel.prop_bump(rrmodel.BUMP_RADIUS.get(name, props[name]["radius"]))
             if want_c == "gate":
                 want_b |= rrsim.LB_RING
             if bump != want_b or rrsim.MODEL_BUMP.get(K["RRP_FIRST"] + k) != want_b:

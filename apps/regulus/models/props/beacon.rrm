@@ -9,7 +9,6 @@
 # body there. Its bump follows the drawn size (rrsim.MODEL_BUMP).
 model beacon
 
-level near
 hull body
 v top 0 8 0
 v bot 0 -13 0
@@ -34,31 +33,3 @@ v v3.r 4 -9 0
 f steel v1.r v3.r v2.r
 f glass v1.r v2.r v3.r
 hullm vane.l
-
-level mid
-hull body
-v top 0 8 0
-v bot 0 -13 0
-vm w 3 -3 0
-v wf 0 -3 3
-v wb 0 -3 -3
-auto dark
-paintm hull top w.r wf
-paintm steel top w.r wb
-
-hull lamp
-v l0 0 9 0
-vm l1 3 13 1
-v l3 0 15 0
-auto red
-
-level far
-hull body
-v top 0 15 0
-v bot 0 -13 0
-vm w 4 -3 -1
-v wf 0 -3 4
-auto dark
-paint glow top w.r wf
-paint glow top w.l wf
-paint glow top w.r w.l

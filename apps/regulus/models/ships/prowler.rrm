@@ -9,7 +9,6 @@
 # tones. Head-on and from behind the bar is a crossbar no other ship has.
 model prowler
 
-level near
 hull body
 vm nu 2 1 15
 vm nd 2 -2 15
@@ -36,40 +35,3 @@ v a.l -7 3 -5
 v b.l -7 3 -1
 v c.l -7 6 -3
 auto beam
-
-level mid
-hull body
-vm nu 2 1 15
-vm nd 2 -2 15
-vm ru 7 2 -12
-vm rd 7 -3 -12
-auto violet
-paint glass nu.r nu.l ru.r ru.l
-paint glow ru.r ru.l rd.r rd.l
-paint dark nd.r nd.l rd.r rd.l
-
-hull bar.r
-v a 0 3 -3
-v c 0 6 -3
-v a.r 7 3 -3
-v c.r 7 6 -3
-f red a a.r c.r c
-f red a c c.r a.r
-
-hull bar.l
-use a c
-v a.l -7 3 -3
-v c.l -7 6 -3
-f beam a c c.l a.l
-f beam a a.l c.l c
-
-level far
-hull body
-v nose 0 0 15
-vm ru 7 2 -12
-v bot 0 -3 -12
-v bar 0 6 -3
-auto violet
-paint red nose ru.r bar
-paint beam nose ru.l bar
-paint glow ru.r ru.l bot

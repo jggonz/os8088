@@ -6313,8 +6313,9 @@ def layout_selfcheck(n=1200):
 #   template      RRSC_BD, one blob as a planet's, its KIND the item's aux
 #                 (an RRBD_ template kind, REGULUS-SPEC 11.7), its ink and
 #                 RRSB_VARIANT the item's ink byte, its night a planet's
-#   station       an OBJECT after the enemy: the station model, level = the
-#                 ink byte, centre (d.x, -d.y, d.z), range = the radius word
+#   station       an OBJECT after the enemy: the station model, level 0 (one
+#                 mesh a model, RR_ABI 188: the ink byte is unread), centre
+#                 (d.x, -d.y, d.z), range = the radius word
 #                 (it sets the scale), basis the world's axes written as the
 #                 enemy's are (W0 x -y z, -(W1 x -y z), W2 x -y z)
 # ---------------------------------------------------------------------------
@@ -6461,7 +6462,7 @@ def area_packet(area, W):
         for n, sg in ((0, 1), (1, -1), (2, 1)):
             x, y, z = W[n]
             basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
-        return None, {"model": "station", "level": it['ink'], "centre": vd,
+        return None, {"model": "station", "level": 0, "centre": vd,
                       "basis": basis, "range": it['radius']}
     if k == FA_NEBULA:
         return {"kind": "nebula", "blobs": _neb_blobs(it, d, W)}, None
@@ -6522,7 +6523,6 @@ def area_pick_z(area, W):
     return best if best is not None and best >= FA_ZMIN else None
 
 
-FL_LOD0, FL_LOD1 = 2000, 8000   # a mesh's level by range (FLT's): near, mid
 ARB_NONE, ARB_BD, ARB_LOCAL = 0, 1, 2
 
 
@@ -6542,7 +6542,8 @@ def frame_objects(st, area, fs):
     scale; with an enemy present no nearer than R_FIGHT: the fight band's
     size at most - except a RING's, LB_RING, nearer than RING_PERSP: that
     is drawn in true perspective, "persp", RRSOL_PERSP, at lrange always:
-    RR_ABI 35) and level by that range. It is a candidate always with no
+    RR_ABI 35); its level 0 (RR_ABI 188: one mesh a model, whatever the
+    range - REGULUS-SPEC 11.6.6). It is a candidate always with no
     enemy, and with one only inside LOCAL_DRAW_HU. A local object drawn
     takes object 1 from an area's station item, which is then not drawn.
     THE ARBITER, an enemy present and both the local object and the area's
@@ -6566,7 +6567,7 @@ def frame_objects(st, area, fs):
         else:
             r, P, md = st.range, st.P, st.estat.model
         objs.append({"model": md,
-                     "level": 0 if r < FL_LOD0 else 1 if r < FL_LOD1 else 2,
+                     "level": 0,
                      "centre": [P[0] >> 8, w16(-(P[1] >> 8)), P[2] >> 8],
                      "basis": [[X[0], w16(-X[1]), X[2]], [w16(-Y[0]), Y[1], w16(-Y[2])],
                                [Z[0], w16(-Z[1]), Z[2]]],
@@ -6576,7 +6577,7 @@ def frame_objects(st, area, fs):
     else:                                   # killed hull's too
         # THE POD (RR_SIMVER 33, 19.10): with no enemy object and no hull
         # shown, the first TK_POD thing inside POD_DRAW is object 0 - its
-        # place, its level by trange, the basis W (an area station's: a pod
+        # place, level 0, the basis W (an area station's: a pod
         # does not turn), model MDL_POD
         for th in st.thing:
             if th.tkind == TK_POD and th.trange < POD_DRAW:
@@ -6586,7 +6587,7 @@ def frame_objects(st, area, fs):
                     x, y, z = W[n]
                     basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
                 objs.append({"model": th.tmodel,
-                             "level": 0 if r < FL_LOD0 else 1 if r < FL_LOD1 else 2,
+                             "level": 0,
                              "centre": [th.T[0] >> 8, w16(-(th.T[1] >> 8)), th.T[2] >> 8],
                              "basis": basis, "range": r})
                 break
@@ -6625,7 +6626,7 @@ def frame_objects(st, area, fs):
         if not objs:
             objs.append({"model": 0xFF, "centre": [None, None, 0]})
         objs.append({"model": st.lmodel,
-                     "level": 0 if rng < FL_LOD0 else 1 if rng < FL_LOD1 else 2,
+                     "level": 0,
                      "centre": [st.L[0] >> 8, w16(-(st.L[1] >> 8)), st.L[2] >> 8],
                      "basis": basis, "range": rng})
         if ring:

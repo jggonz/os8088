@@ -8,7 +8,6 @@
 # and the red/yellow A-frame sign sits on the roof. Civil: slow and square.
 model dropvan
 
-level near
 hull box
 vm bu 5 5 3
 vm bd 5 -4 3
@@ -33,33 +32,3 @@ vm sk 4 5 -5
 vm st 4 9 -2
 auto red
 paint glow sf.r sf.l st.r st.l
-
-level mid
-hull box
-vm bu 5 5 3
-vm bd 5 -4 3
-vm ru 5 5 -11
-vm rd 5 -4 -11
-auto steel
-paint dark bu.r bu.l ru.r ru.l
-paint glow ru.r ru.l rd.r rd.l
-paint night bd.r bd.l rd.r rd.l
-
-hull cab
-vm cu 4 2 3
-vm cd 4 -4 3
-vm cf 4 -4 10
-auto red
-paint glass cu.r cu.l cf.r cf.l
-paint night cd.r cd.l cf.r cf.l
-
-level far
-hull body
-vm fu 5 5 8
-vm fd 5 -4 10
-vm ru 5 5 -11
-vm rd 5 -4 -11
-auto steel
-paint red fu.r fu.l ru.r ru.l
-paint glass fu.r fu.l fd.r fd.l
-paint glow ru.r ru.l rd.r rd.l

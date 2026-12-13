@@ -4149,7 +4149,7 @@ SOAK = [
         "hidden weapon, pilot and hull named, a link to nowhere caught"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 30.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
-        "second reader over every shipped model's three levels - convex "
+        "second reader over every shipped model's one mesh (RR_ABI 188) - convex "
         "hulls, cull normals agreeing with winding, normals in range, faces "
         "in hull order, and every hull-order row justified pair by pair by a "
         "separating plane (rrmodel's own selfcheck passes an inverted walk; "

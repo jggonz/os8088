@@ -333,7 +333,7 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (153, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -359,7 +359,11 @@ BLK_KB = (153, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "rows and two ships' records and carries the code that replays "
               "them (REGULUS-SPEC 11.3, 11.3.6): +6.7 KB a build, less the "
               "1.8 KB its trim gave back (the tables' rows signed bytes, "
-              "R3_KBUF 640 -> 512)")
+              "R3_KBUF 640 -> 512); 153 -> 151 KB (RR_ABI 188, 2026-12-13, "
+              "the owner: ONE MESH A MODEL, REGULUS-SPEC 11.6.6) - R3D's "
+              "own models' mid and far meshes and their conversion out, "
+              "r3_hfp a row a model, RRP_GUEST 720 -> 352: the block "
+              "156,096 -> 153,952 bytes")
 RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
@@ -528,7 +532,9 @@ def held2_red(d, rrgen, name, src):
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
-MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
+MODELS_BYTES = (27424, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4); "
+                "32,256 -> 27,424 at RR_ABI 188 (2026-12-13, ONE MESH A MODEL, "
+                "11.6.6): the PROPS' room 14,464 -> 9,632, no mid or far meshes; "
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
                 "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
                 "every blob kept PACKED, 11.6.5)")

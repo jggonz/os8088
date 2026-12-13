@@ -94,8 +94,6 @@ FL_CKCHUNK  equ 16                  ; checkpoint CRC bytes a tick
 FL_LIGHT0   equ -7318               ; rrrender DEFAULT_LIGHT: up, left,
 FL_LIGHT1   equ -12197              ; behind the viewer (view space, y down)
 FL_LIGHT2   equ -8131
-FL_LOD0     equ 2000                ; range below which the near level is
-FL_LOD1     equ 8000                ; drawn (1 km), then the mid, then the far
 FL_INKX     equ 0 * 8 + 7           ; the crosshair: hull, shade 7 (white)
 ; A LINE is drawn in its ink's DOT colour (tools/rrtables.py DOT_*), and on
 ; CGA red's is colour 2 - the wings' magenta - so a shot takes an ink whose
@@ -6324,18 +6322,9 @@ fl_frame:
 .o0:
     mov byte [es:RRSC_NOBJ], 1
     mov [es:RRSC_OBJ + RRSO_MODEL], al
-    mov ax, dx
-    mov [es:RRSC_OBJ + RRSO_RANGE], ax
-    mov cl, 0
-    cmp ax, FL_LOD0
-    jb .lv
-    inc cl
-    cmp ax, FL_LOD1
-    jb .lv
-    inc cl
-.lv:
-    or cl, ch                       ; | the livery (RRSOL_LIV)
-    mov [es:RRSC_OBJ + RRSO_LEVEL], cl
+    mov [es:RRSC_OBJ + RRSO_RANGE], dx
+    mov [es:RRSC_OBJ + RRSO_LEVEL], ch  ; the livery (RRSOL_LIV) alone: one
+                                    ; mesh a model (RR_ABI 188, no LOD)
     ; view space is y DOWN and so is a compiled model's own frame
     ; (tools/rrmodel.py): centre (x, -y, z); the model's axes in view
     ; X' = (Xx, -Xy, Xz), Y' = -(Yx, -Yy, Yz), Z' = (Zx, -Zy, Zz)
@@ -6951,10 +6940,11 @@ fl_area:
 
 ; fl_alocal - THE LOCAL OBJECT as object 1 (rrsim frame_objects): its model,
 ; centre (L.x, -L.y, L.z), W as an area station's basis, its range - with an
-; enemy present no nearer than FR_FIGHT (the fight band's size at most) -
-; and the level by that range. With no enemy object, object 0 holds the
+; enemy present no nearer than FR_FIGHT (the fight band's size at most:
+; a background prop's scale, its one mesh - RR_ABI 188 took the levels of
+; detail out, REGULUS-SPEC 11.6.6). With no enemy object, object 0 holds the
 ; place (model 0FFh, z 0). A RING (FLB_RING, the lanegate) nearer than
-; FRING_PERSP is flown THROUGH: RRSOL_PERSP in its level, and its true range
+; FRING_PERSP is flown THROUGH: RRSOL_PERSP in its level byte, and its true range
 ; whatever the fight (RR_ABI 35, REGULUS-SPEC 11.3.3).
 fl_alocal:
     cmp byte [es:RRSC_NOBJ], 0
@@ -6967,7 +6957,7 @@ fl_alocal:
     mov al, [FS_lmodel]
     mov [es:di + RRSO_MODEL], al
     mov ax, [FS_lrange]
-    mov cx, RRSOL_PERSP << 8        ; CH: the ring's bit, CL the level
+    mov ch, RRSOL_PERSP             ; CH: the ring's bit (no level: 188)
     test byte [FS_lbump + 1], FLB_RING >> 8
     jz .nr
     cmp ax, FRING_PERSP             ; (nearer than RING_PERSP)
@@ -6981,15 +6971,7 @@ fl_alocal:
     mov ax, FR_FIGHT
 .r:
     mov [es:di + RRSO_RANGE], ax
-    cmp ax, FL_LOD0
-    jb .lv
-    inc cx
-    cmp ax, FL_LOD1
-    jb .lv
-    inc cx
-.lv:
-    or cl, ch
-    mov [es:di + RRSO_LEVEL], cl
+    mov [es:di + RRSO_LEVEL], ch
     mov ax, [FS_L + 1]
     mov [es:di + RRSO_CENTRE], ax
     mov ax, [FS_L + 4]
@@ -7094,8 +7076,7 @@ fl_astation:
     mov byte [es:RRSC_NOBJ], 2
     mov di, RRSC_OBJ + RRSO_SIZE
     mov byte [es:di + RRSO_MODEL], RRMDL_STATION
-    mov al, [si + 6]
-    mov [es:di + RRSO_LEVEL], al
+    mov byte [es:di + RRSO_LEVEL], 0    ; (one mesh: RR_ABI 188)
     mov ax, [si + 4]
     mov [es:di + RRSO_RANGE], ax
     mov ax, [SC_db]

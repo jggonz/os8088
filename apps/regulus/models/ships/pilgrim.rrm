@@ -8,7 +8,6 @@
 # Atlas's slab-and-tower.
 model pilgrim
 
-level near
 hull cab
 v nose 0 0 15
 vm cd 4 -2 7
@@ -36,34 +35,3 @@ auto steel
 paint glow p1.r p2.r p3.r
 paint dark p2.r p3.r p4.r
 hullm pod.l
-
-level mid
-hull cab
-v nose 0 0 15
-vm cd 4 -2 7
-v cu 0 3 7
-auto glass
-paint dark nose cd.r cd.l
-
-hull box
-vm fu 6 4 7
-vm fd 6 -3 7
-vm ru 11 2 -11
-vm rd 11 -3 -11
-auto hull
-paintm red fu.r fd.r ru.r rd.r
-paint dark fd.r fd.l rd.r rd.l
-paint glow ru.r ru.l rd.r rd.l
-paint steel fu.r fu.l fd.r fd.l
-
-level far
-hull body
-vm fu 3 3 14
-vm fd 3 -2 14
-vm ru 11 3 -11
-vm rd 11 -3 -11
-auto hull
-paintm red fu.r fd.r ru.r rd.r
-paint glass fu.r fu.l fd.r fd.l
-paint glow ru.r ru.l rd.r rd.l
-paint dark fd.r fd.l rd.r rd.l

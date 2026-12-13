@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 187         ; the spine refuses a module built with another
+RR_ABI          equ 188         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -803,6 +803,11 @@ RR_ABI          equ 187         ; the spine refuses a module built with another
                                 ; offer's pay x MS_BACKM 3 (ms_offer's mul);
                                 ; a DONE deeper than its giver's node refunds
                                 ; MS_BACKJF units of jump fuel (st_tmstep)
+                                ; 188: ONE MESH A MODEL (11.6.6, 2026-12-13):
+                                ; the levels of detail gone - a blob 'RM', 2,
+                                ; radius, its mesh (rrmodel BLOB_VER); RRSO_LEVEL's
+                                ; level bits 0 (R3D reads none); r3_hfp a row a
+                                ; model; RRP_ROOM 14464 -> 9632, RRP_GUEST 720 -> 352
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1005,8 +1010,9 @@ RRSC_LIGHT      equ 6           ; 3 x dw, s2.14, pointing TOWARD the light
 RRSC_OBJ        equ 12          ; RRSC_MAXOBJ x RRSO_SIZE
 RRSC_MAXOBJ     equ 2
 RRSO_MODEL      equ 0           ;   db RRMDL_*
-RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far (bits 0-1);
-RRSOL_LEV       equ 0x03        ;   | RRSOL_BIG | growth << RRSOL_GSH
+RRSO_LEVEL      equ 1           ;   db bits 0-1 0 (the level of detail until
+RRSOL_LEV       equ 0x03        ;   RR_ABI 188: one mesh a model, 11.6.6);
+                                ;   | RRSOL_BIG | growth << RRSOL_GSH
 RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
                                 ;   vertices' x is kept in 1/128 pixel, so it
                                 ;   may pass 127 pixels from its centre, and
@@ -1461,9 +1467,10 @@ RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
 ; part past RRP_ROOM and VID an art stream past RR_ARTB_SIZE: the author
 ; grows the one that binds, by the paragraphs it needs, and MODELS with it
 RRP_OFF         equ 13056       ; (14848 until the size pass, 17408 until RR_ABI 120) MODELS: the part's first byte - rrtext.py's TOPIC_WIN + TOPIC_MAX
-RRP_ROOM        equ 14464       ; ...its bytes, in paragraphs: 14,458 used, every
-                                ; blob PACKED (11.6.5; 22400 until the size pass,
-                                ; RRP_KB 23 until RR_ABI 120)
+RRP_ROOM        equ 9632        ; ...its bytes, in paragraphs: 9,627 used, every
+                                ; blob PACKED (11.6.5; 14464 until RR_ABI 188's
+                                ; one mesh a model, 11.6.6; 22400 until the size
+                                ; pass, RRP_KB 23 until RR_ABI 120)
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
 ; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
@@ -1494,7 +1501,7 @@ RR_MODELS_SIZE  equ RR_ARTB_OFF + RR_ARTB_SIZE ; MODELS' BYTES (a piece of THE
 %if (RRP_OFF | RRP_ROOM) & 15
  %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
 %endif
-RRP_GUEST       equ 720         ; a blob's bytes at most (R3D's guest slot; 1024 until the size pass: the largest prop 717 unpacked, the largest built-in model 636 - rrmodel.py PROP_GUEST)
+RRP_GUEST       equ 352         ; a blob's bytes at most (R3D's guest slot: the largest prop, jalopy, 352 unpacked, the largest built-in model 290 - rrmodel.py PROP_GUEST; 720 until RR_ABI 188's one mesh a model, 1024 until the size pass)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)
 RRP_COUNT       equ 6           ; db props in the directory
 RRP_ID0         equ 7           ; db the first row's id (RRP_FIRST)

@@ -16,7 +16,8 @@ The scene (a Python dict; JSON for the CLI)
       "objects": [            # lattice meshes, at most two (the ship, a station);
                               # None holds a place (slot) and draws nothing
         {"model": NAME or a compiled model (rrmodel.compile_file),
-         "level": 0|1|2,                        # near, mid, far
+         "level": 0,                            # (one mesh a model, RR_ABI 188:
+                                                #  read and written as 0)
          "centre": [x, y, z],                   # view space, HALF-METRES, int16
          "basis": [[Xx,Xy,Xz],[Yx,Yy,Yz],[Zx,Zy,Zz]],   # model axes in view, s2.14
          "range": r}                            # half-metres, u16 (the sim's length)
@@ -418,7 +419,7 @@ def mesh_transform(obj, g):
 
 def _mesh_transform(obj, g):
     m = model(obj["model"])
-    L = m["levels"][obj.get("level", 0)]
+    L = m["levels"][0]              # (one mesh a model: RR_ABI 188)
     if obj.get("persp"):
         return persp_transform(obj, L, g)
     pc = project_centre(obj["centre"], g)
@@ -2512,7 +2513,7 @@ def pack_scene(scene, flags=1, seq=0):
         b[p + K["RRSO_MODEL"]] = mid
         assert not (o.get("big") and o.get("livery")), "a livery rides without RRSOL_BIG"
         assert 0 <= o.get("livery", 0) < 16
-        b[p + K["RRSO_LEVEL"]] = o.get("level", 0) | (
+        b[p + K["RRSO_LEVEL"]] = (       # (no level bits: RR_ABI 188)
             K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else
             (K["RRSOL_PERSP"] if o.get("persp") else 0) | o.get("livery", 0) << K["RRSOL_LSH"])
         struct.pack_into("<3h", b, p + K["RRSO_CENTRE"], *o["centre"])
@@ -2888,7 +2889,7 @@ def selfcheck():
                 for cx, cy in ((0, 0), (110, 70), (-150, 40), (60, -140), (200, 200), (-300, 0)):
                     for z in (3000, 1200, 600, 330, 240, 170, 120, 80, 40, 10, 0, -40, -120):
                         rr = max(1, int((cx * cx + cy * cy + z * z) ** 0.5))
-                        o = {"model": nm, "level": 0 if rr < 1500 else 1, "persp": True,
+                        o = {"model": nm, "persp": True,
                              "centre": [cx, cy, z], "basis": [list(b) for b in B],
                              "range": rr, "light": [6000, -9000, -12000]}
                         t = mesh_transform(o, g)

@@ -10,7 +10,6 @@
 # colours: violet saucer, steel and dark below, red trim.
 model warden
 
-level near
 hull saucer
 vm s 10 3 5
 vm sf 5 3 14
@@ -39,36 +38,3 @@ auto violet
 paint glow n2.r n3.r n4.r
 paint red n1.r n2.r n3.r
 hullm nac.l
-
-level mid
-hull saucer
-vm s 10 3 5
-v sf 0 3 14
-v sb 0 3 -4
-v sa 0 8 5
-auto dark
-paintm violet s.r sf sa
-paintm steel s.r sb sa
-
-hull keel
-v t 0 3 0
-v r 0 3 -10
-v b 0 -3 -6
-f steel t b r
-f steel t r b
-
-hull nac.r
-v n1.r 8 6 -4
-v n2.r 10 8 -14
-v n4.r 4 3 -9
-f violet n1.r n4.r n2.r
-f red n1.r n2.r n4.r
-hullm nac.l
-
-level far
-hull body
-v nose 0 4 14
-vm w 10 6 -13
-v top 0 7 3
-v bot 0 -3 -7
-auto violet
