@@ -1794,15 +1794,13 @@ st_hfind:
     ret
 .hit:
     mov bx, cx
-    shl bx, 1
-    clc
+    shl bx, 1                   ; (CF=0: a cell is under 32)
     ret
 .use:                           ; cell CX: CF=1 not usable; AX its (item, n)
     mov al, cl
-    call st_inmask
+    call st_inmask              ; (keeps AX)
     cmc
     jc .ux
-    mov al, cl
     jmp st_cellat
 .ux:
     ret
@@ -2053,9 +2051,7 @@ st_htank:
 st_foot1:                       ; (SI: the keys' line, centred)
     mov al, AT_VAL
 st_foota:                       ; (...in attribute AL)
-    push ax
-    call st_slen                ; (keeps SI)
-    pop ax
+    call st_slen                ; (keeps AX, SI)
     mov di, 20
     sub di, cx
     shr di, 1
@@ -2198,10 +2194,10 @@ st_geo:
     cld
     rep stosw
     pop ax
-    mov cx, 64
+    mov cl, 64                  ; (CX 0: the REP's)
     rep stosb
     mov al, ah
-    mov cx, 64
+    mov cl, 64
     rep stosb
     mov al, [G(RRG_BANKS)]
     xor ah, ah
