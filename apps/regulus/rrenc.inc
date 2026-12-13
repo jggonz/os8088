@@ -66,7 +66,8 @@ HOST_SALT   equ 0C5h                ; or above it never turns a HOLD hostile;
 %error "ne_arm clears NE_HOLD and NE_HOST as one word"
 %endif
 PC_SITE     equ 9
-PCM_NOTHING equ (1 << (NVK_SUN - 1)) | (1 << (NVK_PLANET - 1)) | (1 << (NVK_NEBULA - 1)) | (1 << (NVK_COMET - 1))
+PCM_NOTHING equ (1 << (NVK_SUN - 1)) | (1 << (NVK_PLANET - 1)) | (1 << (NVK_NEBULA - 1)) | (1 << (NVK_BEACON - 1)) | (1 << (NVK_COMET - 1))
+                                    ; (23.5.1.1: a BEACON is NOTHING TO DO)
 PCM_SHORT   equ ((1 << 10) - 1) & ~(1 << (NVK_STATION - 1))
 ODDS_NOTHING equ 205                ; (23.5.1: the owner's numbers, 256ths)
 ODDS_SOME   equ 26
