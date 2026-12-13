@@ -21004,6 +21004,25 @@ breached cell. **A refused record is its slot's alone**: `SLOT DAMAGED`,
 treated as empty and written over by its next use; the other eight load.
 A file of another length refuses all nine.
 
+*(Amended 2026-12-13, the owner's save that reset on reloading: "known"
+includes the **mission crates** of 24.12. The fence had read every item
+past the table as an armoury instance (19.18.5) and refused 232..238, so a
+run saved with a mission's cargo aboard came back `SLOT DAMAGED` and the
+run was lost. A crate cell is now kept when its item is `I_MSN0`..`I_MSN0
++ 6` with a count of exactly 1 (CRATE's stack) in a usable cell, by
+`rrship.run_ok` and the spine's `rr_scheck` alike; item 239, between the
+crates and the armoury, stays refused. **The crate's log slot is NOT
+asked.** The guest's `ms_end` sweeps a slot's crates at every ending and
+an ejected crate is destroyed (24.7), so a crate whose slot is free
+should not occur - but the host's model does not promise it (`rrmsn.end`
+with no context, a lapse or an ending in flight, frees the slot without
+sweeping), the spine's fence would have to learn the log's layout to ask,
+and asking would turn any sweep missed anywhere into exactly this loss
+of a whole run, where an orphan crate costs a hold cell. `SL_VER` and `RRRS_V`
+do not move - the records were always valid; the fence was wrong. The
+row is `regulus-save-exact`'s MISSION CRATES check, with the owner's
+file as its fixture (`tests/regulus/owner-crate-s1.sav`).)*
+
 **The life of a slot.** Created at its first NEW RUN (written LIVE, META a
 new pilot's with the tutorial marked); browsing writes nothing. D and Y
 zero it (its META and unlocks with it). A run's end - death, REGULUS, or
@@ -24648,7 +24667,9 @@ item's row (`rrship.item`; STN's `st_item` copies it to `st_irec`), stack
 1, worth its bare value and HALF its upgrades' when SOLD (which frees its
 entry); the spine's FENCE (19.7.2) admits item 240 + n with a count of 1
 whose entry names a weapon a mount takes (`rrshp_fwfit` not 0) or a part
-(`80h` + its id). An instance EJECTED keeps its entry in its loot record's
+(`80h` + its id). *(2026-12-13: and a mission crate, 232..238, with a count of 1 -
+19.7's amendment; before it every item past the table was read as an
+instance and a crate refused the slot.)* An instance EJECTED keeps its entry in its loot record's
 pod (H6's to resolve).
 
 ##### 19.18.5.1 A PART fitted at OUTFIT (BUILT 2026-12-11, the owner's decision)

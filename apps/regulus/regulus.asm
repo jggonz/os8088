@@ -4242,12 +4242,18 @@ rr_scheck:
     jz .nos
     cmp al, RRSHP_ITEMS
     jb .bare
-    cmp al, RRSHP_IARM          ; AN UPGRADED INSTANCE (REGULUS-SPEC
-    jb .nos                     ; 19.18.5): one, its ARMOURY entry naming
-    cmp al, RRSHP_IARM + RRSHP_ARMN ; a weapon a mount takes, or a part
+    cmp ah, 1                   ; past the table, ONE: a MISSION CRATE
+    jne .nos                    ; (24.12; 19.7.2, 2026-12-13: CRATE's stack,
+    cmp al, RRSHP_IMSN          ; its log slot not asked), or AN UPGRADED
+    jb .nos                     ; INSTANCE (19.18.5) whose ARMOURY entry
+    cmp al, RRSHP_IMSN + RRSHP_MSNN ; names a weapon a mount takes, or a
+    jb .hn                      ; part; the one item between them refused
+    je .nos
+%if RRSHP_IMSN + RRSHP_MSNN + 1 != RRSHP_IARM
+%error "rr_scheck: the je refuses ONE item between the crates and the armoury"
+%endif
+    cmp al, RRSHP_IARM + RRSHP_ARMN
     jae .nos
-    cmp ah, 1
-    jne .nos
     push si
     sub al, RRSHP_IARM
     mov bl, RRARM_SIZE

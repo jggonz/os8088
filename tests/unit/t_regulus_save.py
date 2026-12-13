@@ -348,6 +348,54 @@ def spine(img, S):
     return bad, flips, len(good) + len(fields)
 
 
+OWNER_SAV = os.path.join(ROOT, "tests", "regulus", "owner-crate-s1.sav")
+
+
+def spine_crates(img, S):
+    """(REGULUS-SPEC 19.7.2, 2026-12-13) MISSION CRATES in the hold: a live
+    record whose hold carries I_MSN0 + k (one a cell, CRATE's stack) in a
+    usable cell is KEPT by rr_scheck and by rrship.load_slot alike - the
+    owner's own save (slot 1, galaxy 784E: MEDICINE, EFFECTS, crate 232) among
+    them - and a crate counted 2, the item between the crates and the
+    armoury, and a crate outside the mask are refused by both"""
+    sp = Near(img)
+    bad = []
+    n, rec = 2, R.new_slot(2, 1, 0, 0x1234, debug=False)[0]     # a KITE: cells
+    SR = R.SL_RUN                                              # 0-2, 8, 9 usable
+    hd = SR + R.run3_at("run_hold")
+
+    def mk(cells):
+        m = bytearray(rec)
+        struct.pack_into("<H", m, R.SL_META + R.META_UNLOCKED, 3)
+        for c, (it, k) in cells.items():
+            m[hd + 2 * c:hd + 2 * c + 2] = bytes([it, k])
+        struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
+        return bytes(m)
+    M0, ML = R.I_MSN0, R.I_MSN0 + R.MSN_SLOTS - 1
+    cases = [("crate 232 in cell 2", {2: (M0, 1)}, True),
+             ("crates 232 and 238 in cells 2 and 8", {2: (M0, 1), 8: (ML, 1)}, True),
+             ("a crate counted 2", {2: (M0, 2)}, False),
+             ("a crate counted 0", {2: (M0, 0)}, False),
+             ("item 239 (between the crates and the armoury)", {2: (ML + 1, 1)}, False),
+             ("item 231 (below the crates)", {2: (M0 - 1, 1)}, False),
+             ("a crate outside the mask", {3: (M0, 1)}, False)]
+    for name, cells, keep in cases:
+        m = mk(cells)
+        want = R.load_slot(m, n)[0]
+        got, after = spine_fence(sp, S, n, m)
+        if keep and (want != R.SW_OK or got != K["RRSW_OK"] or after != m):
+            bad.append("%s: not kept (rrship %d, guest %d)" % (name, want, got))
+        if not keep and (want != R.SW_BAD or got != K["RRSW_BAD"]):
+            bad.append("%s: not refused (rrship %d, guest %d)" % (name, want, got))
+    own = open(OWNER_SAV, "rb").read()
+    want = R.load_file(own, 1)[0]
+    got, after = spine_fence(sp, S, 1, own)
+    if want != R.SW_OK or got != K["RRSW_OK"] or after != own:
+        bad.append("the owner's save (tests/regulus/owner-crate-s1.sav) refused "
+                   "(rrship %d, guest %d)" % (want, got))
+    return bad
+
+
 def vmark(k):
     """(17.12.1.4) a run_vmap to save: every node's word a different one"""
     return bytes((k * 37 + i * 11 + 1) & 0xFF for i in range(64))
@@ -1637,6 +1685,30 @@ def main():
           "rrship.load_file on %d records and refusals and %d single-bit flips, a refused "
           "file zeroed, a kept one CUR, a copied file kept" % (ngood, flips),
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    bad = spine_crates(spimg, SS)
+    check(not bad, "MISSION CRATES in the hold (I_MSN0 + k, one a usable cell) are kept by "
+          "rr_scheck and rrship.load_slot alike - the owner's save of 2026-12-13 "
+          "(tests/regulus/owner-crate-s1.sav) loads - and a crate counted 0 or 2, items 231 "
+          "and 239 and a crate outside the mask are refused by both",
+          "REGULUS-SPEC 19.7.2: " + "; ".join(bad[:4]))
+    keep = R.is_msn_item                # RED ARM: rrship's old rule (any item
+    R.is_msn_item = lambda i: False     # past the table an armoury instance)
+    try:
+        rb = spine_crates(spimg, SS)
+    finally:
+        R.is_msn_item = keep
+    check(any("not kept" in q and "rrship 2" in q for q in rb), "RED ARM: rrship's fence "
+          "without the crate rule refuses the crate records and the owner's save",
+          "if not, run_ok's crate rule is checked by nothing")
+    i = spimg.index(bytes([0x80, 0xFC, 0x01, 0x75]), SS["rr_scheck"])   # cmp ah, 1; jne
+    i = spimg.index(bytes([0x3C, R.I_MSN0, 0x72]), i)                   # cmp al, IMSN; jb
+    red = bytearray(spimg)              # RED ARM: the guest's old rule - every
+    red[i + 1] = R.I_ARMOURY            # item below the armoury refused
+    rb = spine_crates(bytes(red), SS)
+    check(any("not kept" in q and "guest %d" % K["RRSW_BAD"] in q for q in rb),
+          "RED ARM: rr_scheck refusing every item below the armoury (the rule before "
+          "2026-12-13) refuses the crate records and the owner's save",
+          "if not, rr_scheck's crate rule is checked by nothing")
     bad = spine_svc(spimg, SS)
     check(not bad, "rr_sv_run SEL, NEW, SAVE, LOAD, CONT, END, ABANDON and DEL on selected "
           "slots as kern_mega's real-mode bracket runs them: the ONE record equals rrship's file, "
