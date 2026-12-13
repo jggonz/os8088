@@ -6262,7 +6262,7 @@ st_d10l:                        ; SI's ten cells onto st_db, put as the left
     call st_lput
     jmp st_dclr
 st_tclrd:                       ; st_tb/st_ta cleared over the detail line's
-    mov bx, [st_ly]
+    mov bx, [st_ly]             ; cells but one (AT_VAL)
     mov cx, [bx + LT_DN]
     dec cx
     mov al, AT_VAL
@@ -6372,8 +6372,8 @@ st_right:
     call st_ldpts
     jmp st_grid
 .pg:
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
+    mov si, [st_ly]             ; a tab's PAGE: the strip right of the gutter
+    mov ax, [si + LT_RX]        ; black (the HOLD's hull may have been there)
     add ax, 3
     mov cx, ax
     add cx, 5
@@ -6522,8 +6522,8 @@ st_prow:
     pop ax
     or al, al
     jnz .bar
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    mov bx, [st_ly]             ; (through the row's cache: a cursor move
+    mov cx, [bx + LT_DN]        ; puts only the cells that change)
     dec cx
     mov ax, cx
     shl ax, 1
