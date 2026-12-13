@@ -410,13 +410,11 @@ fl_setup:
 %if FSIM_SIZE & 1
     stosb
 %endif
-    mov [es:SC_zero], ax            ; the origin fl_zero points a spawn at:
-    mov [es:SC_zero + 2], ax        ; nothing else writes it, so it is
-    mov [es:SC_zero + 4], ax        ; zeroed here, once a setup
-    mov [es:SC_zero + 6], ax
-    mov [es:SC_zero + 8], al
-    mov ax, [fl_sseed]
-    mov [es:FS_seed], ax
+    mov di, SC_zero                 ; the origin fl_zero points a spawn at:
+    mov cl, 4                       ; nothing else writes it, so its nine
+    rep stosw                       ; bytes are zeroed here, once a setup
+    stosb                           ; (CX is 0 after the rep above)
+    mov [es:FS_seed], dx            ; (DX still the seed)
     mov al, [fl_sp]
     mov ah, FSS_SIZE
     mul ah
@@ -541,59 +539,72 @@ fl_setup:
     add ax, fa_tab
     mov si, ax
     mov di, SC_area
-    mov cx, FA_SIZE + FA_NBLOB * 5  ; (SC_neb follows SC_area)
-    push cx
-    mov cx, FA_SIZE
+    mov cx, FA_SIZE                 ; (SC_neb follows SC_area)
     rep movsb
-    pop cx
-    sub cx, FA_SIZE
     mov si, fa_neb
+    mov cl, FA_NBLOB * 5
     rep movsb
-    mov byte [es:RRST_RESTART], 0
-    mov word [es:SC_ckpos], 0FFFFh  ; no checkpoint CRC running
+    ; the cosmetic scratch, by RUNS of stosw (DI walks them; CX is 0 after
+    ; each rep, so a count is a byte)
     xor ax, ax
-    mov [es:SC_dmov], ax
-    mov [es:SC_dpitch], ax
-    mov [es:SC_dyaw], ax
-    mov [es:SC_droll], ax
+    mov [es:RRST_RESTART], al
+    dec ax
+    mov [es:SC_ckpos], ax           ; 0FFFFh: no checkpoint CRC running
+    inc ax
+    mov di, SC_dmov                 ; SC_dmov, SC_dpitch, SC_dyaw, SC_droll
+    mov cl, 4
+    rep stosw
     mov [es:SC_fev], ax
     mov [es:SC_fev2], ax
-    mov [es:SC_eflash], ax          ; (and SC_pflash)
-    mov word [es:SC_dots], 0FFh     ; (RR_SIMVER 28) no dots, no burst
-    mov word [es:SC_dots + 2], 0FFh
-    mov word [es:SC_dots + 4], 0FFh
-    mov word [es:SC_dots + 6], 0FFh
-    mov [es:SC_dnext], ax           ; (and SC_dside)
-    mov word [es:SC_burst], 0FFh    ; (and SC_bhit)
-    mov [es:SC_dtick], ax
-    mov [es:SC_vside], ax           ; (A4: and SC_tprev; SC_uprev; SC_jc,
-    mov [es:SC_uprev], ax           ; SC_unote; SC_unoten)
-    mov [es:SC_jc], ax
-    mov [es:SC_unoten], al
-%if SC_tprev != SC_vside + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
- %error "A4's FRAME words: the setup clears them in pairs"
+    mov di, SC_eflash
+    stosw                           ; SC_eflash, SC_pflash
+    mov ax, FAI_APPROACH
+    stosw                           ; SC_aip (and SC_calm: no peaceful leave)
+    mov ax, 0101h
+    stosw                           ; SC_psh, SC_esh: shields up
+    xor ax, ax
+    stosw                           ; SC_comm, SC_commn
+    mov al, 0FFh
+    mov cl, FL_DOTN
+    rep stosw                       ; (RR_SIMVER 28) no dots: dw 0FFh a slot
+    xor ax, ax
+    stosw                           ; SC_dnext, SC_dside
+    mov al, 0FFh
+    stosw                           ; SC_burst 0FFh (none), SC_bhit 0
+    xor ax, ax
+    mov di, SC_dtick
+    stosw                           ; SC_dtick
+    stosb                           ; SC_arb
+    stosw                           ; SC_pdt (RR_SIMVER 10): no death seen
+    inc di                          ; (SC_pdie is FRAME's)
+    mov si, fx_dir                  ; FX_DIR and FD_SHARD where FRAME reads
+    mov cl, 48 + 16                 ; them (SC_fdsh follows SC_fxdir)
+    rep movsb
+    mov di, SC_vside                ; (A4) SC_vside, SC_tprev; SC_uprev;
+    stosw                           ; SC_jc, SC_unote; SC_unoten
+    stosw
+    stosw
+    stosb
+%if SC_tprev != SC_vside + 1 || SC_uprev != SC_tprev + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
+ %error "A4's FRAME words: the setup clears them as one run"
 %endif
 %if FL_DOTN != 4 || SC_dside != SC_dnext + 1 || SC_bhit != SC_burst + 1
  %error "the dots' setup writes four slots and two pairs"
 %endif
-    mov [es:SC_arb], al
-    mov [es:SC_comm], ax            ; (and SC_commn)
-    mov word [es:SC_aip], FAI_APPROACH  ; (and SC_calm: no peaceful leave)
-%if SC_calm != SC_aip + 1
- %error "the setup clears SC_calm with SC_aip"
+%if SC_dpitch != SC_dmov + 2 || SC_pflash != SC_eflash + 1 || SC_aip != SC_eflash + 2 || SC_calm != SC_aip + 1 || SC_psh != SC_aip + 2 || SC_esh != SC_psh + 1 || SC_comm != SC_psh + 2 || SC_commn != SC_comm + 1 || SC_dots != SC_comm + 2 || SC_dnext != SC_dots + 8 || SC_burst != SC_dnext + 2
+ %error "the setup's stosw run: SC_eflash .. SC_bhit are not in that order"
 %endif
-    mov word [es:SC_psh], 0101h     ; (and SC_esh): shields up
-    mov [es:SC_pdt], ax             ; (RR_SIMVER 10) no death seen; FX_DIR
-    mov si, fx_dir                  ; and FD_SHARD where FRAME reads them
-    mov di, SC_fxdir                ; (SC_fdsh follows it)
-    mov cx, 48 + 16
-    rep movsb
+%if SC_arb != SC_dtick + 2 || SC_pdt != SC_arb + 1 || SC_pdie != SC_pdt + 2 || SC_fxdir != SC_pdie + 1 || SC_fdsh != SC_fxdir + 48
+ %error "the setup's stosw run: SC_dtick .. SC_fdsh are not in that order"
+%endif
+%if FA_NBLOB * 5 > 255 || SC_neb != SC_area + FA_SIZE || RRSR_DATA / 2 > 255
+ %error "the setup's byte counts"
+%endif
     mov word [es:SC_fwy], 8000h     ; (no WY is (-32768, ...): the roll made)
     inc word [es:RRST_SETUPS]       ; a FLIGHT set up (12.8.1: a fight begun
                                     ; is a spawn's, fl_tspawn)
     mov di, RRST_REC
-    xor ax, ax
-    mov cx, RRSR_DATA / 2
+    mov cl, RRSR_DATA / 2           ; (AX is 0, CX is 0)
     rep stosw
     mov ax, [fl_sp]
     mov [es:RRST_REC + RRSR_PLAYER], ax
