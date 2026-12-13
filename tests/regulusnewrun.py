@@ -210,7 +210,8 @@ def one(ad, SH):
         wk.look("00 SHIPS")
         wk.keys("down", "down", "down", "enter", "esc", "enter", "enter",  # MASTIFF bought
                 "tab", "tab",                                           # PILOT, UPGRADES
-                "down", "down", "enter", "enter",                       # JUMP TANK III
+                "down", "down", "down", "down", "enter", "enter",       # JUMP TANK III
+                                                                        # (15.10.4: row 4)
                 "tab",                                                  # PERKS
                 "enter", "down", "enter", "down", "enter", "up", "enter",   # fit, fit, refused, unfit
                 "tab")                                                  # the HUB
@@ -264,7 +265,11 @@ def run_leg(m, p, SH, fnt, meta):
                  debug=True)
     wk = Walk(m, p, "cga", fnt, st, "cga-C")
     wk.keys(*(["down"] * (3 - last_cls(meta))))             # MASTIFF, locked: debug mode takes it
-    wk.keys("tab", "tab", "enter", "down", "enter", "tab")  # (UPGRADES skipped) two perks, the hub
+    for _ in range(3):                  # to PERKS (UPGRADES skipped or not:
+        if wk.st["page"] == N.P_PERKS:  # it is when nothing there is
+            break                       # affordable - the prices' business)
+        wk.keys("tab")
+    wk.keys("enter", "down", "enter", "tab")    # two perks, the hub
     wk.keys("C", "0", "D", "E")
     picks = list(wk.st["picks"])
     wk.keys("down", "down")         # START RUN (S started it until REGULUS-SPEC
