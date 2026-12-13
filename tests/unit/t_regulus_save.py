@@ -1323,6 +1323,38 @@ def shl_cheat(img, S):
     return bad, len(cases)
 
 
+def shl_seed(img, S):
+    """(REGULUS-SPEC 18.17 step 1, 2026-12-13: the owner's "make sure we rng
+    our rng seed") NEW RUN'S GALAXY SEED outside debug mode: sh_newrun's
+    open, right after its debug test (mov [sh_ndbg], al / or al, al / jnz),
+    asks the spine's STIRRED RRSV_RAND and ADDS the word, made ODD, to the
+    last seed - mov ah, RRSV_RAND, push word [rr_ctx + RRC_SDS], call far
+    [rr_ctx + RRC_SVC], or al, 1, add [sh_rseed], ax - so no NEW RUN repeats
+    the galaxy before it; until then it was one LCG step of sh_now, the
+    bracket's ticks. -> the faults"""
+    bad = []
+    ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+    want = (b"\xA2" + struct.pack("<H", S["sh_ndbg"]) + b"\x08\xC0\x75"
+            + b"\xB4" + bytes([K["RRSV_RAND"]])
+            + b"\xFF\x36" + struct.pack("<H", ctx + K["RRC_SDS"])
+            + b"\xFF\x1E" + struct.pack("<H", ctx + K["RRC_SVC"])
+            + b"\x0C\x01" + b"\x01\x06" + struct.pack("<H", S["sh_rseed"]))
+    lo = S["sh_newrun"]
+    at, ok = lo, False
+    while True:                         # (the jnz's displacement any: it skips
+        j = img.find(want[:6], at, lo + 0x200)  # exactly the roll's 16 bytes)
+        if j < 0:
+            break
+        if img[j + 7:j + 7 + len(want) - 6] == want[6:] and img[j + 6] == len(want) - 6:
+            ok = True
+            break
+        at = j + 1
+    if not ok:
+        bad.append("sh_newrun's open is not the debug test then RRSV_RAND made odd and added "
+                   "to sh_rseed")
+    return bad, 1
+
+
 def shl_buy(img, S, n=48):
     """(REGULUS-SPEC 15.10, the CROWNS balance pass 1) THE CROWN EXCHANGE'S
     PURCHASE: SHL's nr_buy on every catalogue entry - its price, kind and
@@ -1729,6 +1761,16 @@ def main():
           "5000 CROWNS saturating at FFFFh, says +5000 CROWNS and writes the slot's META at once; "
           "a broken or restarted sequence gives nothing - %d sequences against rrnewrun.press" % n,
           "REGULUS-SPEC 15.10.1: " + "; ".join(bad[:4]))
+    bad, _n = shl_seed(shimg, SH)
+    check(not bad, "SHL's NEW RUN GALAXY SEED (18.17 step 1, 2026-12-13): outside debug mode "
+          "the last seed plus an ODD word of the spine's stirred RRSV_RAND, as the pages open",
+          "REGULUS-SPEC 18.17: " + "; ".join(bad[:4]))
+    red = bytearray(shimg)                                  # (18.17) the step not made
+    j = red.index(b"\x0C\x01\x01\x06" + struct.pack("<H", SH["sh_rseed"]), SH["sh_newrun"])
+    red[j + 1] = 0                                          # odd: or al, 0
+    rb, _ = shl_seed(bytes(red), SH)
+    check(bool(rb), "RED ARM: sh_newrun's roll with its word not made odd (it could repeat the "
+          "last galaxy) is refused", "NEW RUN's fresh galaxy is not tested - the row cannot fail")
     bad, n = shl_buy(shimg, SH)
     check(not bad, "SHL's CROWN EXCHANGE (15.10): nr_buy equals rrship.cat_buy on %d purchases - "
           "every catalogue entry, its price out of the assembled rrshp_cat, CROWNS at and around "

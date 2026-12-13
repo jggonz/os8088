@@ -2065,8 +2065,7 @@ SH_SEQ      equ 3C4h                ; the sequencer's index port (2: the map mas
 SH_GC       equ 3CEh                ; the graphics controller's (0: the Set/Reset,
                                     ; 1: its enable)
 sh_pmap:
-    mov byte [sh_pmapd], 0
-    mov byte [sh_pgon], 0
+    mov word [sh_pmapd], 0          ; (and sh_pgon, the byte after it)
     push ax
     call .x0
     pop ax

@@ -5098,6 +5098,9 @@ SV sh_bkey, 5 * 4                   ; ...of each bar: dw its length, db colour
 SV sh_pmapd, 1                      ; (15.9) the page's colour map: 0 none,
                                     ; 1 CGA or Hercules, 2 mode 0Dh's planes
 SV sh_pgon, 1                       ; ...a run's plane groups in use
+%if sh_pgon != sh_pmapd + 1
+ %error "sh_pmap clears sh_pmapd and sh_pgon in one word"
+%endif
 SV sh_cmap, 2                       ; ...the map, the ramp, the tiles
 SV sh_rpt, 2
 SV sh_tpt, 2

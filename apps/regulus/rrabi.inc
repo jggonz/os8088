@@ -1974,7 +1974,10 @@ RRSV_MODREQ     equ 2           ; AL = a module id to load into its slot, or
                                 ;   one not cached is a RETURN DOOR
 RRSV_MODEREQ    equ 3           ; AL = a mode row. Queued likewise
 RRSV_TONE       equ 4           ; BX = Hz (0 = off), CX = ticks (0 = until off)
-RRSV_RAND       equ 5           ; -> AX: COSMETIC random. Never feeds STATE
+RRSV_RAND       equ 5           ; -> AX: random, STIRRED by the bracket's clock
+                                ;   and the boot's ticks (18.17). Never feeds
+                                ;   STATE but as a CHOICE written there - NEW
+                                ;   RUN's galaxy seed (2026-12-13)
 RRSV_TRACE      equ 6           ; BX = a word, left in the debug block
 RRSV_PANIC      equ 7           ; AL = an RRE_* (or the module's own, 0x80+):
                                 ;   recorded, and the game leaves the bracket

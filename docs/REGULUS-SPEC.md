@@ -932,7 +932,7 @@ calls neither, so the nesting is one deep.
 | 2 | `RRSV_MODREQ` | AL = a module id, or `RRQ_UNLOAD` \| a slot | queued for the frame's end; CF=1 queue full. A module already in its slot is no request, CF=0 (`RR_ABI` 19: a load re-INITs it) |
 | 3 | `RRSV_MODEREQ` | AL = a mode row | queued likewise |
 | 4 | `RRSV_TONE` | BX = Hz (0 off), CX = ticks | CF=1 refused |
-| 5 | `RRSV_RAND` | - | AX = a COSMETIC random word (the spine's own generator; never feeds STATE) |
+| 5 | `RRSV_RAND` | - | AX = a random word (the spine's own generator, STIRRED by the bracket's clock and seeded off the system ticks at launch - 18.17 step 1, 2026-12-13; never feeds STATE but as a choice written there: NEW RUN's galaxy seed) |
 | 6 | `RRSV_TRACE` | BX = a word | left in `RRDB_TRACE` |
 | 7 | `RRSV_PANIC` | AL = an error | recorded in `RRDB_ERR`; the game leaves the bracket |
 | 8 | `RRSV_QUIT` | - | the game leaves the bracket after this frame |
@@ -12273,8 +12273,10 @@ box's outline"*.
 START RUN is **greyed with the reason on the line below** when the run's
 class is not owned (`BUY THE MASTIFF OR PICK AN OWNED SHIP` - the cursor
 left on an unowned ship), the pilot not met or more picks than slots
-(`nr_can`, `can_start`; the last two are guards the keys cannot reach). In
-DEBUG mode (`RRO_DEBUG`) the seed is not rolled, 0-F type it on the hub
+(`nr_can`, `can_start`; the last two are guards the keys cannot reach).
+Outside DEBUG mode the seed is rolled as the pages open - the last seed
+plus an odd word of the stirred `RRSV_RAND` (18.17 step 1, **AMENDED
+2026-12-13**). In DEBUG mode (`RRO_DEBUG`) the seed is not rolled, 0-F type it on the hub
 (`SEED 2A17` on its last line, a `DEBUG` mark) and a locked class may be
 taken (`RRRNF_DEBUG`, 19.7). The pilots are a framework: VANCE met, the
 five others locked, *met in a run*.
@@ -18300,6 +18302,28 @@ byte what it was, and **GENVER stays 1** (no seed's record moved).
    and its hint. The seed is SHL's (`sh_rseed`, 2A17h at the door, kept
    between visits, not saved); 0-9 and A-F type it and R rolls it exactly
    as SETUP's `SYS` row does (18.10). Esc goes back to the title.
+   **AMENDED 2026-12-13** (the owner: *"make sure we rng our rng seed"*):
+   outside debug mode 15.10's pages have rolled the seed as they open
+   since they landed (2026-12-08), but the roll was one LCG step of
+   `sh_now` - **the simulation ticks since the BRACKET began**
+   (`RRDB_TICKS`, zeroed at every door), so its only input was how long
+   the player sat on the title, a few hundred values. It is now: **the
+   last seed plus an ODD word of `RRSV_RAND`** (`add [sh_rseed], ax` after
+   `or al, 1`), so a NEW RUN can never fly the galaxy the one before it in
+   this launch flew (an odd step is never 0 mod 65536). `RRSV_RAND` is no
+   longer a bare LCG: before each step the spine adds the bracket's clock
+   (`rr_clock`, PIT counts at 838 ns, its high word folded into the low -
+   ports only, so it answers in every bracket, kern_mega's included), and
+   its state is seeded at launch from `OSAPI_GET_TICKS` - **the system
+   ticks since boot**, which on a 5150 with no clock carry the user's own
+   time on the desktop before the launch rather than a boot's (near
+   constant) length. Debug mode is unchanged: the seed as it was (2A17h
+   from the door, or typed), 0-F type it, R on SETUP's `SYS` row rolls it
+   off the tick counter as before. Cost: SHL +8 bytes at the roll, paid
+   inside its slot by `sh_pmap` clearing `sh_pmapd` and `sh_pgon` in one
+   word (-4) and the slot's last 4 idle bytes; the spine +15 (16,190 ->
+   16,205 bytes of `regulus.bin`: `rr_sv_rand` and the entry's seeding). `RR_ABI` does not move: no layout
+   changed, and nothing else calls `RRSV_RAND`.
 2. **Enter** sets `RRST_SCEN` as `SYS` does - `RRSNF_SET | RRSNF_NEW |
    RRSNF_SYS`, `RRSN_AREA` 0, the ship SETUP's YOU row last chose - plus
    **`RRSNF_RUN` (20h)** and `RRSN_SYSSEED` = the galaxy seed; mode
@@ -30836,8 +30860,9 @@ the end mission is a CORE set of its card's alone, 25.4; the tutorial is
 the store's `TUTOR` topic and charges nothing here; MISSIONS A/B/C and
 the old `CORE` set are content groups.) The run's RAM head's byte
 7 is **`EH_KNOWN`** - `RRRN_PKNOWN` - and a head of this seed AND this
-byte is the run's already (NEW RUN's seed is 2A17h until typed, so the
-same seed with another pilot known is the common case).
+byte is the run's already (in debug mode NEW RUN's seed is 2A17h until
+typed, so the same seed with another pilot known is the common case there;
+outside it every NEW RUN rolls a new one, 18.17 step 1).
 
 **23.18.4 THE FIRE.** `ER_SPAWN` bit 7 **`ERS_PILOT`** (a record's or a
 STEP's): the ship's pilot is the set's card's - `rrfac` id 13 + the

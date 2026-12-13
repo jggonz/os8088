@@ -151,6 +151,8 @@ rr_entry:
     call rr_wsize               ; the picture's size on each adapter (15.11)
     mov si, rr_menus
     call OSAPI_MENU_SET
+    call OSAPI_GET_TICKS        ; RRSV_RAND's state: the system ticks since
+    mov [rr_seed], ax           ; boot, the user's own time (18.17)
     call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
     call rr_rload               ; the save slots, once (19.7)
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
@@ -5586,12 +5588,15 @@ rr_sv_oplw:                     ; the caller's DS:SI, CX pairs: ES = its DS is
     call OSAPI_DRV_CALL_AT
 .x:
     ret
-rr_sv_rand:                     ; a 16-bit LCG of the spine's own: COSMETIC,
-    mov ax, 25173               ; and no kernel call, so it answers the same
-    mul word [rr_seed]          ; in every kind of bracket
-    add ax, 13849
-    mov [rr_seed], ax
-    clc
+rr_sv_rand:                     ; a 16-bit LCG of the spine's own, STIRRED
+    call rr_clock               ; (REGULUS-SPEC 18.17, 2026-12-13): the
+    xor ax, dx                  ; bracket's clock in PIT counts (rr_clock:
+    add ax, [rr_seed]           ; ports, no kernel call, so it answers in
+    mov dx, 25173               ; every kind of bracket) added before each
+    mul dx                      ; step, over a state the launch seeded off
+    add ax, 13849               ; the system ticks since boot (rr_entry) -
+    mov [rr_seed], ax           ; a 5150 has no clock, and its boots take
+    clc                         ; the same ticks: the user's moments differ
     ret
 rr_sv_trace:
     mov ax, [bp - 14]

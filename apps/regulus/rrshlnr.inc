@@ -81,10 +81,10 @@ sh_newrun:
     mov [sh_ndbg], al
     or al, al
     jnz .sd                         ; (debug: the seed as it was, typed)
-    mov al, 'R'                     ; the seed ROLLED off the tick counter
-    mov bx, sh_rseed                ; (sh_hexkey's R)
-    call sh_hexkey
-.sd:
+    RR_SVC RRSV_RAND                ; the seed ROLLED (18.17, 2026-12-13): the
+    or al, 1                        ; spine's word, stirred by the boot's ticks
+    add [sh_rseed], ax              ; and the PIT at this moment, ODD and added
+.sd:                                ; to the last seed - never the last galaxy
     mov byte [sh_nseq], 1           ; the first walk
     mov al, NP_SHIPS
     call nr_open
