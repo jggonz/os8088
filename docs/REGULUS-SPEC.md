@@ -22427,12 +22427,26 @@ read `st_t3` (STN 37,124 -> 37,121). The talk's rows are unchanged.
 "split paragraphs about 'what to do' and 'here is a list of controls'"):
 a paragraph of words, then - a paragraph of its own - a controls list
 (19.11.1's `ctl`), one control a line, the key first, the column aligned.
-The eight pages: `1 FLYING`, `2 IN A SYSTEM`, `3 SCANNING` (a pulsar jams
-every scan in its system), `4 FIGHTING`, `5 THE SHIP`, `6 THE GALAXY`
-(**JUMP FUEL IS SCARCE**: a galaxy-wide shortage, not every station sells
-it, a tank dry where none is sold ends the run - 18.20.1 - and the galaxy
-map's scan shows each system's chance of holding some), `7 THE RUN`,
-`8 STATIONS`; TUTOR 1,611 -> 2,364 bytes of `TOPIC_MAX` 8,704. As it
+The eight pages, *in the order of the owner's edits of 2026-12-13* (THE
+RUN, which was page 7, is page 1: it is the player's first introduction to
+the game): `1 THE RUN` (REGULUS and the pilot's last job, 25; the crowns; L
+the missions log), `2 FLYING` (it opens with plain flight - the nose, then
+the throttle), `3 IN A SYSTEM` (a jump is the drive's on its own; ONCE
+THERE, slow near a station or gate for its offer - two sentences, so that
+it does not read as slowing at a jump's end), `4 SCANNING` (a pulsar jams
+every scan in its system; R also mines a belt and skims a gas giant,
+27.12), `5 FIGHTING` (true advice only: 26.13's miss - fly fast and turn
+across the fire, a parked ship is hit; early ships fought head-on in
+passes, 26.13's JOUST row; a flare DECOYS a missile, 12.7; 17.8.4's hold - a
+runner cannot jump until 2.5 km away), `6 THE SHIP` (shields come back, the
+hull costs credits, the breach), `7 THE GALAXY` (**JUMP FUEL IS SCARCE**,
+in units: a lane costs 1 to 3, the map's digit - 27.4; the start station
+sells none, another home station does - 27.6.1; short of fuel with none to
+buy and nowhere left to earn the run ends - 27.13's STRANDED; the galaxy
+map's scan shows each system's chance of holding some), `8 STATIONS` (time
+stands still docked, the MISSIONS row, B the back room - 28.11.11; Tab is
+the hold's, not the station's, and is not listed); TUTOR 1,611 -> 2,364 ->
+2,558 bytes of `TOPIC_MAX` 8,704. As it
 stood before: row 0 a blank and the entry's title (`AT_LAB`), row 1 blank,
 then the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
 narrow or wide form, a blank row between paragraphs, after the last a blank
