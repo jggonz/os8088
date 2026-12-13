@@ -3177,6 +3177,12 @@ rr_ckpose:
 ; nothing - NAV's first tick asks, as it always has. A read with no message
 ; up puts LOADING... up (rr_sv_encrd, rr_npv). Clobbers AX BX CX DX SI DI ES
 rr_npool:
+    cmp byte [rr_slnv + RRS_M2 * 2 + 1], RRM_NAV    ; NAV LOADED there: rr_links
+    jne .x                      ; names its IMAGE, loaded or not (rr_blink),
+                                ; and only a loaded module's context is bound
+                                ; (rr_bindall) - an unloaded NAV's nv_enter
+                                ; took DS from an unbound cell (a mode set
+                                ; from the title: the benchmark's, PERF-PLAN)
     mov ax, [rr_links + 4]      ; NAV's data (0: not in M2, rr_blink)
     or ax, ax
     jz .x
