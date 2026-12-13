@@ -61,15 +61,10 @@ fa_stamp:
     cmp dl, 3
     je .so
     push dx                     ; rrship.station_rec's first four draws -
-    mov ax, 40503               ; rrgal.mix(seed, poi), then each offered
-    mul bx                      ; under its odds
-    xor ax, [SY + 10]
-    mov cx, 3
-.m:
-    call fa_lcg
-    loop .m
+    mov ax, bx
+    call fa_mix3
     xor di, di
-    mov cl, 10h
+    mov cx, 10h
 .d:
     call fa_lcg
     cmp ah, [es:fa_odds + di]
@@ -274,16 +269,14 @@ in_resolve:
     xor al, al
     xchg al, [es:in_due]
     push es
-    mov es, [es:rr_ctx + RRC_SCENE]
+    call nv_scn1
     xchg al, [es:RRSL + RRSL_INTEL]
     or al, [es:RRSL + RRSL_INTEL]
     mov byte [es:RRSL + RRSL_INTEL], 0
     pop es
     or al, al
     jz .x
-    mov cl, [SY + 3]            ; HERE's record as the visit left it: its
-    xor ch, ch                  ; POIs' byte 15 (fu_stamp's sold lanes, the
-    xor bx, bx                  ; one byte stamped after it was made) aside
+    call nv_cn0
 .s:
     cmp bx, cx
     jae .s1
@@ -307,9 +300,8 @@ in_resolve:
     and byte [RRST_RUN + RRRN_INTEL + bx], ~RRIN_PEND & 0FFh
     push dx
     call rg_node
-    pop dx
-    push dx
-    mov al, dl
+    pop ax
+    push ax
     call fa_stamp
     pop dx
     mov bl, dl                  ; (28.18.5) a node the run was TOLD of: its
@@ -330,9 +322,7 @@ in_resolve:
     mov dl, [RRST_RUN + RRRN_NODE]  ; HERE again, its byte 15s back
     call rg_node
     call si_back                ; ...and its sites (22.9), as they were
-    mov cl, [SY + 3]
-    xor ch, ch
-    xor bx, bx
+    call nv_cn0
 .r:
     cmp bx, cx
     jae .r1
@@ -344,17 +334,7 @@ in_resolve:
     inc bx
     jmp short .r
 .r1:
-    xor ax, ax                  ; (as rrlane.inc's arrival)
-    mov [NP_TAG], ax
-    mov [NP_BTAG], ax
-    push es
-    push ds
-    pop es
-    mov di, NP_HAS
-    mov cx, 8
-    cld
-    rep stosw
-    pop es
+    call nv_dclr
 .x:
     ret
 
@@ -414,12 +394,7 @@ fa_ptest:
     mov ax, bx
     xor ax, SF_SALT
     push dx
-    mov dx, 40503
-    mul dx
-    xor ax, [SY + 10]
-    call fa_lcg
-    call fa_lcg
-    call fa_lcg
+    call fa_mix3
     pop dx
     cmp ah, dl                  ; (CF=1: under the odds)
     jmp short .x
@@ -443,16 +418,9 @@ fa_plan:
     call fa_ptest
     jnc .x
     mov ax, bx                  ; its seed: mix(sysseed, POI)
-    mov dx, 40503
-    mul dx
-    xor ax, [SY + 10]
-    call fa_lcg
-    call fa_lcg
-    call fa_lcg
+    call fa_mix3
     xor ax, (SF_MKSALT * 40503) & 0FFFFh    ; hi(mix(seed, 'MK'))
-    call fa_lcg
-    call fa_lcg
-    call fa_lcg
+    call fa_lcg3
     mov al, SF_NROCK
     xor dl, dl
     or cl, cl
@@ -472,6 +440,14 @@ fa_plan:
     pop ax
     ret
 
+    ; fa_mix3 - AX x 40503, xor the system's seed, three steps; fa_lcg3 - three steps
+fa_mix3:
+    mov dx, 40503
+    mul dx
+    xor ax, [SY + 10]
+fa_lcg3:
+    call fa_lcg
+    call fa_lcg
 fa_lcg:
     push dx
     call sf_lcg
@@ -482,23 +458,9 @@ fa_lcg:
 ; (rrship.is_yard). Keeps BX CX DX
 fa_yard:
     push cx
-    mov al, [SY + 3]            ; the names: past the POIs, zones, tables
-    mov ah, 16
-    mul ah
-    mov di, ax
-    mov al, [SY + 4]
-    mov ah, 8
-    mul ah
-    add di, ax
-    mov al, [SY + 5]
-    mov ah, 16
-    mul ah
-    add di, ax
-    mov ax, bx
-    mov cl, 3
-    shl ax, cl
-    add di, ax
-    add di, SY + 16
+    mov al, bl                  ; DI -> its name (nv_snad)
+    call nv_snad
+    mov di, si
     xor si, si
     mov cx, 5
 .c:
