@@ -683,15 +683,13 @@ st_tat:
 
 ; st_slen - DS:SI -> CX = its length
 st_slen:
-    xor cx, cx
+    mov cx, -1
 .l:
+    inc cx
     mov bx, si
     add bx, cx
     cmp byte [bx], 0
-    je .x
-    inc cx
-    jmp short .l
-.x:
+    jne .l
     ret
 
 ; st_d32 - DX:AX unsigned -> st_nb, its digits NUL-ended. SI -> them

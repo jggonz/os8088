@@ -1351,6 +1351,8 @@ st_kinv:
     call st_kswap
     jc .zs3
 .zj3: ret
+.cl:
+    jmp st_close
 .zs3:
 .nw:
     cmp ah, RRKY_HELP_2          ; H (F1): the tutorial, back to the hold
@@ -1410,8 +1412,6 @@ st_kinv:
     dec ah
 .pm:
     jmp st_slmove
-.cl:
-    jmp st_close
 .x:
     ret
 
@@ -1511,7 +1511,8 @@ st_kask:
     call ms_end
     call st_pstat
     call st_title
-    mov al, 6                   ; SPD, TRN, CGO
+st_p678d:                       ; the panel's SPD, TRN, CGO, then the detail
+    mov al, 6
     call st_pline1
     mov al, 7
     call st_pline1
@@ -1633,20 +1634,21 @@ st_first:
 
 ; the station's keys: the menu, or (SELL) the cells
 st_kstn:
-    cmp byte [st_foc], FOC_FUEL
+    mov bl, [st_foc]
+    cmp bl, FOC_FUEL
     jne .kf
     jmp st_kfuel
 .kf:
-    cmp byte [st_foc], FOC_MKT
+    cmp bl, FOC_MKT
     jne .k1
     jmp st_kmkt
 .k1:
-    cmp byte [st_foc], FOC_SLOT
+    cmp bl, FOC_SLOT
     jb .k0
     jmp st_kout
 .k0:
-    cmp byte [st_foc], 0
-    je .menu
+    or bl, bl
+    jz .menu
     cmp al, 27                  ; the cells: Esc back to the menu
     jne .c1
     mov byte [st_foc], 0
@@ -1666,26 +1668,21 @@ st_kstn:
     jz st_first.x
     jmp st_move
 .menu:
-    push ax                     ; H (F1) the tutorial, T the pilot's talk
-    mov al, ah                  ; (the pages, back to the station)
-    mov ah, PGK_HELP
-    cmp al, RRKY_HELP_2
+    mov bl, PGK_HELP            ; H (F1) the tutorial, T the pilot's talk
+    cmp ah, RRKY_HELP_2         ; (the pages, back to the station)
     je .pg
-    mov ah, PGK_TALK            ; (the run's backstory)
-    cmp al, RRKY_TALK
+    mov bl, PGK_TALK            ; (the run's backstory)
+    cmp ah, RRKY_TALK
     je .pg
-    cmp al, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
+    cmp ah, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
     jne .np
-    pop ax
     jmp st_mback
 .pg:
-    pop bx
-    mov al, ah
+    mov al, bl
     mov ah, 2
     xor dl, dl
     jmp st_pgask
 .np:
-    pop ax
     cmp al, 27
     je .leave
     cmp al, 0Dh
@@ -2109,16 +2106,14 @@ st_pline1:
     mov bl, al
     xor bh, bh
     shl bx, 1
+    cmp bl, ST_PNL * 2
+    jae .put
+    mov si, st_fl
     cmp byte [st_scr], 0
-    jne .stn
-    cmp bl, ST_PNL * 2
-    jae .put
-    call [st_fl + bx]
-    jmp short .put
-.stn:
-    cmp bl, ST_PNL * 2
-    jae .put
-    call [st_sl + bx]
+    je .fl
+    mov si, st_sl
+.fl:
+    call [si + bx]
 .put:
     call st_compose
     pop ax
@@ -2153,13 +2148,11 @@ st_compose:
     call st_tat
     cmp byte [st_lalg], 0
     jne .v
-    push di
     mov si, [st_val]
     push cx
     call st_slen
     mov ax, cx
     pop cx
-    pop di
     mov di, cx
     sub di, ax
 .v:
@@ -2360,17 +2353,9 @@ st_warnp:                       ; AX = a percentage: under 100, warning ink
 st_vpct:                        ; AX -> the value 'n%'
     call st_d16
     mov di, st_vb
-.c:
-    lodsb
-    or al, al
-    jz .p
-    mov [di], al
-    inc di
-    jmp short .c
-.p:
-    mov word [di], '%'
-    mov word [st_val], st_vb
-    ret
+    call st_scpy                ; (DI past its NUL)
+    mov word [di - 1], '%'
+    jmp st_vvb
 st_f10:                         ; the bank (the station's CR line)
     call st_ess
     mov ax, [es:RRST_RUN3 + RRR3_CREDITS]
@@ -2401,8 +2386,7 @@ st_f11:
     inc di
     loop .h
     mov byte [di], 0
-    mov word [st_val], st_vb
-    ret
+    jmp st_vvb
 st_f12:
     mov word [st_lab], st_s_jumps
     mov bx, RRST_RUN + RRRN_JUMPS
@@ -2422,16 +2406,8 @@ st_vhold:                       ; the value 'used/usable'
     push dx
     call st_d16
     mov di, st_vb
-.c:
-    lodsb
-    or al, al
-    jz .s
-    mov [di], al
-    inc di
-    jmp short .c
-.s:
-    mov byte [di], '/'
-    inc di
+    call st_scpy                ; (DI past its NUL)
+    mov byte [di - 1], '/'
     pop ax
     push di
     call st_d16
@@ -2576,14 +2552,11 @@ st_new:
 .e:
     call st_ent
 .n:
-    cmp byte [st_enw], 0
-    je .no
+    cmp byte [st_enw], 1        ; (CF=1: none)
+    jc .no
     mov ax, [st_enew]
     mov dx, [st_enew + 2]
-    clc
-    ret
 .no:
-    stc
     ret
 
 ; =============================================================================
@@ -5284,6 +5257,7 @@ st_dbv:
 ; st_vcpy - SI's string to DI, then [st_val] = st_vb
 st_vcpy:
     call st_scpy
+st_vvb:
     mov word [st_val], st_vb
     ret
 
@@ -5835,13 +5809,7 @@ st_eject:
     mov al, [st_cur]
     call st_cell
     call st_title
-    mov al, 6                   ; SPD, TRN, CGO
-    call st_pline1
-    mov al, 7
-    call st_pline1
-    mov al, 8
-    call st_pline1
-    call st_detail
+    call st_p678d               ; SPD, TRN, CGO; the detail
     mov byte [st_ask], 0
     ret
 .x:
