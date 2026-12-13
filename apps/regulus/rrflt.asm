@@ -309,11 +309,11 @@ fl_exit:
 ; =============================================================================
 fl_init:
     call fl_optap                   ; the options, as they stand (5.4)
-    xor di, di                      ; CRC-16/CCITT-FALSE, a table of 256
-.t:
-    mov ax, di
-    mov ah, al
-    xor al, al
+    xor bx, bx                      ; CRC-16/CCITT-FALSE, a table of 256
+.t:                                 ; (BX = 2 x the entry)
+    mov ax, bx
+    shr ax, 1
+    xchg al, ah
     mov cx, 8
 .b:
     shl ax, 1
@@ -321,11 +321,10 @@ fl_init:
     xor ax, 0x1021
 .nc:
     loop .b
-    mov bx, di
-    shl bx, 1
     mov [fl_crct + bx], ax
-    inc di
-    cmp di, 256
+    inc bx
+    inc bx
+    cmp bh, 2
     jb .t
     mov es, [rr_ctx + RRC_SDS]      ; A RETURN DOOR (REGULUS-SPEC 7.4): the
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_RESUME ; flight goes on - the
@@ -667,45 +666,44 @@ fl_shipin:
     push ax
     call fl_pstart
     pop ax
-    mov [es:FS_putil], al           ; (the record's utilities: RR_ABI 72)
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_HULL]
+    push ds
+    push es
+    pop ds                          ; DS = STATE to the end
+    mov [FS_putil], al              ; (the record's utilities: RR_ABI 72)
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_HULL]
     or ax, ax
     jnz .h
     inc ax
 .h:
-    cmp ax, [es:FS_phull]
-    jae .s
-    mov [es:FS_phull], ax
-.s:
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_SHIELD]
-    cmp ax, [es:FS_pshield]
-    jae .e
-    mov [es:FS_pshield], ax
-.e:
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_ENERGY]
-    cmp ax, [es:FS_penergy]
-    jae .a
-    mov [es:FS_penergy], ax
-.a:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO]
-    cmp al, [es:FS_pammo]
+    mov bx, FS_phull
+    call fl_min
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_SHIELD]
+    mov bx, FS_pshield
+    call fl_min
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_ENERGY]
+    mov bx, FS_penergy
+    call fl_min
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_AMMO]
+    cmp al, [FS_pammo]
     jae .a1
-    mov [es:FS_pammo], al
+    mov [FS_pammo], al
 .a1:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO + 1]
-    cmp al, [es:FS_pammo + 1]
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_AMMO + 1]
+    cmp al, [FS_pammo + 1]
     jae .f
-    mov [es:FS_pammo + 1], al
+    mov [FS_pammo + 1], al
 .f:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES]
-    cmp al, [es:FS_pflare]
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_FLARES]
+    cmp al, [FS_pflare]
     jae .r
-    mov [es:FS_pflare], al
+    mov [FS_pflare], al
 .r:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
     cmp al, 3                       ; saved (19.6, H1; the fence keeps it
-    jae .x                          ; under 3, rrsim ROUTE_N)
-    mov [es:FS_proute], al
+    jae .xp                         ; under 3, rrsim ROUTE_N)
+    mov [FS_proute], al
+.xp:
+    pop ds
 .x:
     ret
 
@@ -765,10 +763,8 @@ fl_tick:
     xor di, di
     mov cx, FSIM_START / 2
     rep movsw
-    mov si, SC_ckbuf                ; ...and the segment's start state
-    mov di, RRST_RSTART
-    mov cx, FSIM_START / 2
-    rep movsw
+    call fl_snap                    ; ...and the segment's start state: the
+                                    ; blocks just put back (ES = STATE)
     mov ax, [FS_tick]
     mov [RRST_REC + RRSR_T0], ax
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_MID
@@ -801,13 +797,16 @@ fl_tick:
     mov cx, (FSIM_SIZE + 1) / 2
     cld
     rep movsw
-    mov si, FSIM_NAV
-    mov di, SC_ckbuf + FSIM_SIZE
-    mov cx, (FSIM_NVB + 1) / 2
+    mov si, FSIM_NAV                ; (DI is at SC_ckbuf + FSIM_SIZE, CX 0)
+    mov cl, (FSIM_NVB + 1) / 2
     rep movsw
+%if FSIM_SIZE & 1 || (FSIM_NVB + 1) / 2 > 255
+ %error "the checkpoint's copy: FSIM_SIZE is even and the NAV block a byte's words"
+%endif
     pop es
-    mov word [SC_ckpos], 0
-    mov word [SC_ckcrc], 0FFFFh
+    mov [SC_ckpos], cx              ; 0
+    dec cx
+    mov [SC_ckcrc], cx              ; 0FFFFh
     mov ax, [FS_tick]
     mov [SC_cktick], ax
     jmp short .x
@@ -834,10 +833,10 @@ fl_tick:
     mov [RRST_CKTICK], ax
     inc word [RRST_CKN]
     sub ax, [RRST_REC + RRSR_T0]    ; THE BLACK BOX's list: the CRC after
-    mov bl, ah                      ; 256 n ticks of the segment, n = this
-    xor bh, bh                      ; copy's tick less the segment's start,
-    or bx, bx                       ; >> 8 (0: the copy that closed the last
-    jz .x                           ; segment, not this one's)
+    xor bx, bx                      ; 256 n ticks of the segment, n = this
+    or bl, ah                       ; copy's tick less the segment's start,
+    jz .x                           ; >> 8 (0: the copy that closed the last
+                                    ; segment, not this one's)
     cmp bx, RRCK_MAX
     jbe .ckl
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL ; the list is full: a fresh
@@ -910,13 +909,13 @@ fl_link:
     pop es
     mov bx, FS_phull
     mov ax, [FS_pstat + FSS_hull_max]
-    call .min
+    call fl_min
     mov bx, FS_pshield
     mov ax, [FS_pstat + FSS_shield_max]
-    call .min
+    call fl_min
     mov bx, FS_penergy
     mov ax, [FS_pstat + FSS_energy_max]
-    call .min
+    call fl_min
     mov al, [FS_pstat + FSS_w + FSW_ammo]
     or al, al
     jz .a1
@@ -946,8 +945,8 @@ fl_link:
     jb .pb
 .x:
     ret
-.min:                               ; [BX] = min([BX], AX)
-    cmp [bx], ax
+fl_min:                             ; [BX] = the least of it and AX (unsigned;
+    cmp [bx], ax                    ; DS = STATE; fl_shipin's too)
     jbe .m
     mov [bx], ax
 .m:
@@ -1222,18 +1221,12 @@ fl_ulink:
     shr al, 1
     jnc .n
     push ax
-    push bx
-    call fl_upress
-    pop bx
-    push bx
-    mov bl, 1
-    call fl_evroom
-    pop bx
-    jc .r
+    call fl_upress                  ; (keeps BX)
     mov dl, FEVT_UTIL
     mov dh, bl
-    call fl_evput
-.r:
+    push bx
+    call fl_ev1
+    pop bx
     pop ax
 .n:
     inc bx
@@ -1334,16 +1327,10 @@ fl_tlink:
     pop es
     or al, al
     jz fl_talk.x
-    push ax
-    mov bl, 1
-    call fl_evroom
-    pop ax
-    jc fl_talk
-    push ax
     mov dl, FEVT_TALK
     mov dh, al
-    call fl_evput
-    pop ax
+    call fl_ev1                     ; (keeps DX)
+    mov al, dh
 ;   (falls into fl_talk)
 
 ; fl_talk - rrsim talk_event: AL = TALK_*. An enemy present: ENGAGE ends a
@@ -1504,14 +1491,11 @@ fl_evroom:
     sub ax, [RRST_REC + RRSR_N]     ; (N <= RRSR_MAX: fl_rec's fence)
     xor bh, bh
     cmp ax, bx
-    jae .ok
+    jae fl_evr                      ; (CF = 0)
 .full:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
 .no:
     stc
-    ret
-.ok:
-    clc
 fl_evr:
     ret
 
@@ -1539,14 +1523,13 @@ fl_evput:
 ; 0), so no restart is counted; CF = 1 when it stands (a Skirmish's, or
 ; RES_LOST). Keeps everything but the flags.
 fl_dissolves:
+    cmp byte [FS_result], FRES_LOST
+    je .st
     test byte [FS_flags], FSF_SKIRM ; (RR_SIMVER 60: a SYSTEM flight that is
     jnz .st                         ; SETUP's skirmish freezes - 18.26.5)
     test byte [FS_flags], FSF_SYS
     jz .st
-    cmp byte [FS_result], FRES_LOST
-    je .st
-    clc
-    ret
+    ret                             ; (CF = 0: the TEST's)
 .st:
     stc
     ret
@@ -1562,11 +1545,7 @@ fl_fresh:
     push es
     push ds
     pop es
-    xor si, si
-    mov di, RRST_RSTART
-    mov cx, FSIM_START / 2
-    cld
-    rep movsw
+    call fl_snap                    ; (ES = STATE)
     pop es
     xor ax, ax
     mov [RRST_REC + RRSR_N], ax
