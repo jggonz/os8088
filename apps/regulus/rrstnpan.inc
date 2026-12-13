@@ -66,7 +66,7 @@ st_psubj:
 .o1:
     call st_fslot
     mov [st_psl], al
-    cmp byte [st_foc], FOC_FORM
+    call st_form
     jne .th
     cmp byte [st_fsn], 0
     je .th
@@ -119,8 +119,7 @@ st_psubj:
     mov [st_pups], ax
     mov byte [st_pctx], PX_FIT
 .ic:
-    mov bl, [st_pit]            ; the icon: the item's glyph (past the
-    call st_item                ; table: the unknown's)
+    call st_itemp   ; the icon: the item's glyph (past the table: the unknown's)
     mov al, [si + 16]
     cmp al, STN_NICON
     jb .i1
@@ -210,6 +209,8 @@ st_pcell:
 st_pl3:                         ; st_db at cell STN_ICC
     mov di, STN_ICC
     jmp short st_plat
+st_dcpl0:                       ; (size pass 3) SI's string, then st_pl0
+    call st_dcat
 st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
@@ -353,8 +354,7 @@ st_panl:
     call st_pl3
     jmp short .x
 .it:
-    mov bl, [st_pit]
-    call st_item
+    call st_itemp
     mov al, [si + 15]
     test al, STN_NITFW
     jz .u
@@ -426,24 +426,20 @@ st_plast:
     cmp byte [st_pctx], PX_INV  ; (28.11.10) the hidden cell's popup
     jne .ih
     push es
-    call st_ess
-    call st_thc
+    call st_thce
     pop es
     cmp al, [st_cur]
     jne .ih
     mov si, st_s_khidc
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .ih:
     mov si, st_s_inh
-    call st_dcat
-    call st_pl0
+    call st_dcpl0
     call st_phold
     call st_dnumw
     jmp st_plr
 .fit:
-    mov bl, [st_pit]            ; (a utility fitted: nothing)
-    call st_item
+    call st_itemp   ; (a utility fitted: nothing)
     test byte [si + 15], STN_NITFW
     jz st_pwords.x
     mov si, st_s_upgs           ; UPGRADES RT2 PW1, or NO UPGRADES
@@ -473,8 +469,7 @@ st_plast:
     or bl, bl                   ; mode (a utility); NOW: NOTHING FITTED
     jnz .c1
     mov si, st_s_nownf
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .c1:
     call st_item
     test byte [si + 15], STN_NITFW
@@ -486,8 +481,7 @@ st_plast:
     mov si, st_s_dmg
     call st_dcatsp
     mov al, [st_wrec + FSW_dmg]
-    call st_dnum
-    call st_dsp
+    call st_dnumsp
     call st_wrate
     call st_dten
     mov si, st_s_ps
@@ -572,7 +566,7 @@ st_pwpn:
     mul bl
     mov di, ax
     add di, rrw_row             ; DI = its row
-    mov bx, [st_t3]
+    call st_t3bx
     shl bx, 1
     jmp [.tab + bx]
 .tab:   dw .l0, .l1, .l2, .l3, .l4, .l5, st_plast
@@ -641,8 +635,7 @@ st_pwpn:
     xor ah, ah
     call st_dten
     mov si, st_s_km
-    call st_dcat
-    call st_pl0
+    call st_dcpl0
     mov al, [st_wrec + FSW_energy]
     or al, al
     jnz .l3e
@@ -671,8 +664,7 @@ st_pwpn:
     or al, al
     jnz .l4a
     mov si, st_s_onnrg          ; ON ENERGY: NO ROUNDS
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .l4a:
     mov si, st_s_rack
     call st_dcat
@@ -759,7 +751,7 @@ st_pwpn:
 st_putl:
     mov al, [si + 17]
     mov [st_pwid], al
-    mov bx, [st_t3]
+    call st_t3bx
     shl bx, 1
     jmp [.tab + bx]
 .tab:   dw .l0, .l1, .l2, .l3, .lx, .lx, st_plast
@@ -801,15 +793,14 @@ st_putl:
     add si, cx
     inc si
 .d:
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .lx:
     ret
 
 ; st_pgood - A GOOD's line [st_t3]: its name and kind, mass and stack, its
 ; line, its value and the price here, what the station pays, the last
 st_pgood:
-    mov bx, [st_t3]
+    call st_t3bx
     shl bx, 1
     jmp [.tab + bx]
 .tab:   dw .l0, .l1, .l2, .l3, .l4, .lx, st_plast
@@ -856,8 +847,7 @@ st_pgood:
     cmp al, STN_NICON0 + STN_NICONN
     jae .l2n
     mov si, st_s_kcon
-    call st_dcat
-    call st_pl0
+    call st_dcpl0
     mov al, [st_pit]
     call st_trgi
     jnc .zs13
@@ -883,8 +873,7 @@ st_pgood:
     je .l2d
     mov si, st_s_kgrw
 .l2d:
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .l2c:
     add bl, STN_NGDESC
     jmp short .l2b
@@ -897,8 +886,7 @@ st_pgood:
     mov si, stn_gdesc
     call st_strn
     jz .lx
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .l3:
     mov ax, [si + 18]           ; VALUE nCR | HERE nCR (docked: the station's)
     push ax
@@ -938,8 +926,7 @@ st_pgood:
     call st_dnumw
     mov si, st_s_cr2
 .d4:
-    call st_dcat
-    jmp st_pl0
+    jmp st_dcpl0
 .lx:
     ret
 
@@ -1105,7 +1092,7 @@ st_popopen:
 .f:
     cmp byte [st_tab], 2
     je .p
-    cmp byte [st_tab], 0
+    call st_tab0
     jne st_pgeo.zret
 .h:
     call st_cellget             ; A HOLD CELL: its item, bare, with an
@@ -1251,7 +1238,7 @@ st_poprow:
     mov bx, [st_ry]
     call st_tput
     pop cx
-    mov word [st_th], 8
+    call st_th8
     or cx, cx
     jnz .x
     jmp st_picput

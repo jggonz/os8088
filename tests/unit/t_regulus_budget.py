@@ -394,7 +394,7 @@ RAM_KB = {"M1": (39, "(48 -> 39 KB at the SHL size pass of 2026-12-13, REGULUS-S
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (58, "(59 -> 58 KB at the disk pass of 2026-12-13.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (57, "(58 -> 57 KB at the STN size pass 3 of 2026-12-13, REGULUS-SPEC 19.13.4.2: 59,392 -> 58,363 bytes.) (59 -> 58 KB at the disk pass of 2026-12-13.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -551,7 +551,7 @@ STORE_KB = (15, "(17 -> 15 KB at the disk pass of 2026-12-13, REGULUS-SPEC 19.11
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59392, "(RR_ABI 187, THE WAY BACK, REGULUS-SPEC 24.4.1.4, the owner's 2026-12-13: +40 image - st_tmstep's refund of MS_BACKJF units when a DONE ends deeper than its giver's node (in_hops, xlat, st_tjfuel.g: +38), ms_offer's x MS_BACKM 3 (+2); slot M4's 58 KB unchanged, 0 idle - 59,392.) (the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58363, "(59,392 -> 58,363 at the STN size pass 3 of 2026-12-13, REGULUS-SPEC 19.13.4.2: -847 image - shared calls for loads and tests said many times, 32 strings the tails of others, st_srec's units a loop - and -182 bss, the pages' own fields over st_cpg; slot M4 58 -> 57 KB.) (RR_ABI 187, THE WAY BACK, REGULUS-SPEC 24.4.1.4, the owner's 2026-12-13: +40 image - st_tmstep's refund of MS_BACKJF units when a DONE ends deeper than its giver's node (in_hops, xlat, st_tjfuel.g: +38), ms_offer's x MS_BACKM 3 (+2); slot M4's 58 KB unchanged, 0 idle - 59,392.) (the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "

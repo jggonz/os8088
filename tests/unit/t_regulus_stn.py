@@ -2663,7 +2663,7 @@ def main():
         lambda b: b[:-1] + bytes([0x7F]), lambda s: kept(s, cs[:6], random.Random(11)))
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
-    red(img, lst, "a section's price", r"mov ax, STN_NRCELL", "st_srec",
+    red(img, lst, "a section's price", r"dw STN_NRCELL", "st_ubase",
         lambda b: b[:-2] + bytes([b[-2] + 1, b[-1]]),
         lambda s: [station(s, c, "lo", rnd=random.Random(7)) for c in cs if c[2]])
     red(img, lst, "the jump fuel's odds (the system's, 21.10)", r"mov ah, \[es:RRST_SYS \+ 15\]",

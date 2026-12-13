@@ -23972,6 +23972,37 @@ STN's need 61,874 -> 58,662 bytes (image 51,471 -> 49,531, bss 10,403 ->
   `st_bsol.nx` at every row step, ...). The per-cell and per-row costs
   are estimated at under 1% of a cell's 900 us.
 
+#### 19.13.4.2 STN's size pass 3 (2026-12-13)
+
+STN's need 59,392 -> **58,363** bytes (image 50,255 -> 49,408, bss 9,137
+-> 8,955; slot M4 58 -> 57 KB), behaviour unchanged - room for the
+missions' and encounters' second segment (23.19) and a longer board
+(`ST_BELN`). Measured by the image, step by step:
+
+| change | bytes |
+|---|---:|
+| `st_scr0`, `st_surf0`, `st_tnk0`: `CMP BYTE [x], 0` a call at 49 sites | -80 |
+| `st_lyb`: `MOV BX, [st_ly]` at 34 sites outside the outline's and the text run's drawing | -29 |
+| 32 strings the TAILS of others (an `EQU` into the longer: `' STATION'` of `'FITTED AT A STATION'`, the weapon kinds of `st_s_wt`, ...) - none written, none walked as a list | -217 |
+| an ENTRY that loads an argument and falls into the routine, for pairs said 3-10 times (`st_tclrp`/`st_tclrv`, `st_dblen`, `st_dbrput`, `st_spanbg`, `st_dcr`, `st_dcatsp`, `st_dnumsp`, `st_itemf`/`st_item3`/`st_itemp`, `st_dcpl0`, `st_thingf`, `st_cellc`, `st_tput0`, `st_dneed`, `st_thce`, `st_erps`, `st_dcates`, `st_slupsf`, `st_gradef`, `st_pnmaskf`, `st_lputc`) | -316 |
+| `st_eset` and `st_bank` (a tail of `st_ecr`) at their repeats; `ms_loadh`/`ms_loads` (STN's `ms_load` with DI set, under `MS_PLACE`); `st_dclr` | -72 |
+| one-instruction calls said 4-14 times (`st_nodeal`, `st_clssi`, `st_dockq`, `st_ask0`, `st_tab0`, `st_eok0`, `st_dbsp`, `st_esm`, `st_pw2`, `st_t3bx`, `st_pccx`, `st_jfq`, `st_form`, `st_hclr`, `st_th8`), `st_kfmsk`'s mask through one `.b7` | -108 |
+| zeros through a register already zero, three conditional jumps now in reach, `st_srec`'s five units a loop over `st_ubase` | -25 |
+| **THE PAGES' OWN FIELDS over `st_cpg`** (bss): `st_pcells` .. `st_plen`, the talk's column, title, choices, typing clock words, `st_tname` and `st_tlin` | -182 |
+
+The pages' own fields: the pages' stage (`st_scr` `ST_PAGES`) reads no
+screens' cache but the foot's (`st_cfoot`, outside), and the screens'
+stage reads none of these fields (a reach over the listing's call graph
+from the screens' entries); every screen opens through `st_odraw`, which
+clears every cache, and every page through `st_pgo`/`st_pgo0` and a talk's
+node through `st_topen`/`st_tdraw`, which make these afresh before they
+are read. `st_tnow` stays in the chain (`st_frame` writes it every frame).
+
+**Cost**: a call and return (about 11 us on the 5150) at each site that
+became a call, none inside a per-pixel or per-glyph loop (the outline's
+rows, the text runs and the cells keep their loads); the tested
+sequences' flags are the compares' (a near `RET` keeps them).
+
 ### 19.14 The view screens: inventory, station, tabs
 
 *A GREYED line SELECTED* (2026-12-08: a checker on an inverse bar could

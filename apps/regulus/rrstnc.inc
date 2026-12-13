@@ -64,6 +64,8 @@ st_inmask:
 ; (rrship.bay_lost: what a removal from it leaves), any other value none.
 ; -> DX:AX the cells that slot's removal LOSES (0: none), ES = STATE.
 ; Clobbers BX CX SI
+st_pnmaskf:                     ; (size pass 3) AL = 0FFh: the hold's cells as they are
+    mov al, 0FFh
 st_pnmask:
     mov cl, al                  ; CL = the slot left out
     mov al, [st_ci]
@@ -142,6 +144,15 @@ st_brk:
 ; UPGRADED INSTANCE (240 + n: rrship.item) is its ARMOURY entry's bare
 ; item's record copied (st_irec), stack 1, its value the bare one's and
 ; half its upgrades'; [st_ibase] that item, [st_iups] the upgrades as read
+st_itemf:                       ; (size pass 3) BL = [st_fitem], [st_t3]
+    mov bl, [st_fitem]
+    jmp short st_item
+st_item3:
+    mov bl, [st_t3]
+    jmp short st_item
+st_itemp:
+    mov bl, [st_pit]
+    jmp short st_item
 st_itema:                       ; (AL the item: BL = AL, then the same)
     mov bl, al
 st_item:
@@ -243,6 +254,8 @@ st_item:
 
 ; st_tput - AX = view x (a multiple of 8), BX = view y, CX = cells, SI -> its
 ; cache (2 x CX bytes: characters, attributes), 0 none
+st_tput0:                       ; (size pass 3) SI = 0: no cache
+    xor si, si
 st_tput:
     mov [st_lx], ax
     mov [st_ly0], bx
@@ -557,8 +570,7 @@ st_tblt:
     mov es, [st_pg0]
     cld
     cmp byte [st_fmt], RRF_PLANAR16
-    je .v
-    jmp st_trows
+    jne st_trows
 .v:
     mov ax, [st_tvc]            ; AL the ink, AH the paper
     mov bl, al
@@ -1021,26 +1033,23 @@ st_srec:
 .units:                         ; the services' units at the level (price)
     mov al, [st_lsvc]
     mov [st_svc], al
-    mov ax, STN_NRHULL
-    call st_price
-    mov [st_uhull], ax
-    mov ax, STN_NRCELL
-    call st_price
-    mov [st_ucell], ax
-    mov ax, STN_NFLARE
-    call st_price
-    mov [st_uflare], ax
-    mov ax, STN_NJF
-    call st_price
-    mov [st_ujf], ax
-    mov ax, STN_NSF
-    call st_price
-    call st_tnk0        ; (F2) the tanker's: STN_NNTX times
+    mov si, st_ubase            ; (st_uhull's five, a loop: size pass 3)
+    mov di, st_uhull
+    cld
+.u:
+    lodsw
+    call st_price               ; (keeps SI, DI)
+    mov [di], ax                ; (ES: STATE's here)
+    inc di
+    inc di
+    cmp si, st_ubase + 10
+    jb .u
+    call st_tnk0                ; (F2) the tanker's: STN_NNTX times
     je .u1
     mov dx, STN_NNTX
     mul dx
-.u1:
     mov [st_usf], ax
+.u1:
     jmp st_trstk                ; (28.14: docked, the trade goods)
 
 ; st_poi - BX = a POI of the system record -> BX its offset in STATE
@@ -1054,6 +1063,11 @@ st_poi:
 
 ; st_lcg - the LCG (rrnav.lcg) on [st_sd] -> AL = the draw, its high byte.
 ; Clobbers AX DX
+st_ubase:   dw STN_NRHULL       ; (st_srec's units, in st_uhull's order; a
+            dw STN_NRCELL       ; line each: t_regulus_stn's red arm doctors
+            dw STN_NFLARE       ; a section's price)
+            dw STN_NJF
+            dw STN_NSF
 st_odds:    db STN_NODREP, RRSS_REPAIR, STN_NODARM, RRSS_REARM ; (st_srec's draws)
             db STN_NODOUT, RRSS_OUTFIT, STN_NODMKT, RRSS_MARKET
 st_lcg:
@@ -1311,6 +1325,8 @@ st_uclean:
 ; armour, an empty mount); else DL, DH its two upgrade bytes as read
 ; (rrship.slot_ups: the DRIVE's out of RRSH_DRVUP), [st_mwid] a mount's
 ; weapon
+st_slupsf:                      ; (size pass 3) AL = [st_fcode]
+    mov al, [st_fcode]
 st_slups:
     cmp al, SL_ALT
     ja .p
@@ -1372,6 +1388,8 @@ st_slups:
 ; else its THING as an item would be in the hold (rrship.slot_thing):
 ; [st_thit] the bare item, [st_thup] the upgrades, [st_thrnd] the rounds (a
 ; mount's rack and its reserve). Clobbers AX BX CX DX SI ES
+st_thingf:                      ; (size pass 3) AL = [st_fcode]
+    mov al, [st_fcode]
 st_thing:
     xor dx, dx
     mov [st_thrnd], dx
@@ -1542,6 +1560,8 @@ st_flegal:
     ret
 
 ; st_grade - DL, DH a slot's bytes, AH a stat -> AL its grade (0 none)
+st_gradef:                      ; (size pass 3) AH = [st_frw + 1]
+    mov ah, [st_frw + 1]
 st_grade:
     mov al, dl
     call .g
@@ -1604,10 +1624,8 @@ st_afree:
 ; stat's byte raised or the first free one. OUTFIT's UPGRADE (st_ftake) and
 ; a talk's `upgrade` (REGULUS-SPEC 20.13.2). Clobbers AX BX CX DX SI ES
 st_fup1:
-    mov al, [st_fcode]          ; AN UPGRADE: a STOCK mount becomes its
-    call st_slups               ; weapon; the bytes as read; the stat's
-    mov ah, [st_frw + 1]         ; byte raised, or the first free one
-    call st_grade
+    call st_slupsf   ; AN UPGRADE: a STOCK mount becomes its weapon; the bytes as read; the stat's
+    call st_gradef   ; byte raised, or the first free one
     inc ax
     mov cl, [st_frw + 1]
     shl cl, 1
@@ -1684,8 +1702,7 @@ st_fit1:
     jb .f0
     call st_afrm
 .f0:
-    mov al, [st_fcode]          ; THE OLD ONE into the cell: an instance
-    call st_thing               ; with its upgrades or rounds, else bare
+    call st_thingf   ; THE OLD ONE into the cell: an instance with its upgrades or rounds, else bare
     mov ax, 0
     jc .f1
     call st_thput
@@ -1736,7 +1753,7 @@ st_fsfind:
     call st_erun
     stc
     jz .x
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov ah, [st_spoi]
     call sr_find
 .x:
@@ -1860,8 +1877,7 @@ st_hput1:
 ; else AX = its first rack's rounds (rrship.first_rack), [st_fwid] the
 ; weapon. Clobbers BX SI
 st_mrack:
-    mov bl, [st_fitem]
-    call st_item
+    call st_itemf
     xor ax, ax
     test byte [si + 15], STN_NITFW
     jz .x
@@ -1878,6 +1894,8 @@ st_mrack:
 ; record's weapons, upgrades and parts and the hold's load (rrderive.inc) -
 ; at STATE's RRST_DSTAT, and RRSL_PSTAT 1: FLT's next tick takes it
 ; (EVT_PSTAT). Clobbers AX BX CX DX SI DI ES
+st_erps:                        ; (size pass 3) st_erfx, then st_pstat
+    call st_erfx
 st_pstat:
     push bp
     call st_ess
@@ -2106,6 +2124,8 @@ st_nsaid:
 
 ; st_ess, st_esc - ES = STATE, SCENE (the 139 sites' MOV ES, a call each).
 ; Keeps every register but ES, and the flags
+st_dcates:                      ; (size pass 3) SI's string, then ES = STATE
+    call st_dcat
 st_ess:
     mov es, [rr_ctx + RRC_STATE]
     ret
@@ -2123,6 +2143,51 @@ st_surf0:
     ret
 st_tnk0:
     cmp byte [st_tnk], 0
+    ret
+st_tab0:                        ; ZF=1: the hold's first tab (size pass 3)
+    cmp byte [st_tab], 0
+    ret
+st_eok0:                        ; ZF=1: the entry is not live (size pass 3)
+    cmp byte [st_eok], 0
+    ret
+st_dockq:                       ; ES = STATE: ZF=1 not docked (size pass 3)
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    ret
+st_nodeal:                      ; ES = STATE: AL = the run's node (size pass 3)
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    ret
+st_clssi:                       ; SI = the class's row (size pass 3)
+    mov si, [st_cls]
+    ret
+st_ask0:                        ; no question asked (size pass 3)
+    mov byte [st_ask], 0
+    ret
+st_dbsp:                        ; st_db a space (size pass 3)
+    mov word [st_db], ' '
+    ret
+st_esm:                         ; ES = MODELS (size pass 3)
+    mov es, [rr_ctx + RRC_MODELS]
+    ret
+st_pw2:                         ; CF=1: a page's narrow form (size pass 3)
+    cmp byte [st_pwide], 2
+    ret
+st_t3bx:                        ; BX = [st_t3] (size pass 3)
+    mov bx, [st_t3]
+    ret
+st_hclr:                        ; ES = STATE: hold cell BX / 2 emptied (size pass 3)
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    ret
+st_th8:                         ; text rows of 8 (size pass 3)
+    mov word [st_th], 8
+    ret
+st_pccx:                        ; CX = the view's cells (size pass 3)
+    mov cx, [st_pcells]
+    ret
+st_jfq:                         ; ZF=1: JUMP FUEL offered (size pass 3)
+    test byte [st_svc], RRSS_JFUEL
+    ret
+st_form:                        ; ZF=1: OUTFIT's form has the focus (size pass 3)
+    cmp byte [st_foc], FOC_FORM
     ret
 st_lydn:                        ; BX = the layout, CX = its LT_DN
     mov bx, [st_ly]
@@ -2380,8 +2445,7 @@ st_blit:
     cld
     call st_snd                 ; (once a put: a put is a few ms at most)
     cmp word [st_bss], 0        ; A SOLID SOURCE (a fill, the hull's pattern):
-    jne .al                     ; a value a row, st_bsol
-    jmp st_bsol
+    je st_bsol                  ; a value a row, st_bsol
 .al:
     cmp word [st_lm], 0FFFFh    ; WHOLE COLUMNS (the ends a byte's edge):
     jne .row                    ; no masks, st_balg

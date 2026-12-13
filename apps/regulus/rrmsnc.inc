@@ -264,7 +264,14 @@ ms_ram:
 
 ; ms_load - AL = a pool index, DI = 16 bytes of ours -> the record copied
 ; there, AX its set's offset in THE RUN'S RAM; CF=1 past the pool. Keeps all
-; else
+; else (ms_loadh: DI = ms_hdr - STN's, size pass 3)
+%ifdef MS_PLACE
+ms_loads:                       ; (DI = ms_stp)
+    mov di, ms_stp
+    jmp short ms_load
+ms_loadh:
+    mov di, ms_hdr
+%endif
 ms_load:
     push bx
     push cx
@@ -1070,13 +1077,11 @@ ms_sanc:
 ms_offer:
     mov [ms_pi], al
     push dx
-    mov di, ms_hdr
-    call ms_load
+    call ms_loadh
     mov [ms_soff], ax
     mov al, [ms_pi]
     inc ax
-    mov di, ms_stp
-    call ms_load
+    call ms_loads
     pop dx
     jc .x
     mov al, [ms_org]

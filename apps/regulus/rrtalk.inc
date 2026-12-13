@@ -134,13 +134,11 @@ st_tmopen:
 st_tmld:
     mov al, [es:bx + ML_HDR]
     mov [ms_pi], al
-    mov di, ms_hdr
-    call ms_load
+    call ms_loadh
     mov al, [es:bx + ML_STATE]
     and al, MLS_STEP
     add al, [ms_pi]
-    mov di, ms_stp
-    jmp ms_load
+    jmp ms_loads
 
 ; st_topen - the talk's first node (st_pgo's, every row as paper): the
 ; speaker's NAME and the services (a station: its record, st_srec), then
@@ -226,7 +224,7 @@ st_tdraw:
     mov ah, RRSV_TOPIC
     call st_spsv
     jc .gone
-    mov es, [rr_ctx + RRC_MODELS] ; THE ENTRY: (kind 1, id the node)
+    call st_esm   ; THE ENTRY: (kind 1, id the node)
     mov si, RRK_WIN + RRK_HEAD
     mov cl, [es:RRK_WIN + 6]
     xor ch, ch
@@ -263,7 +261,7 @@ st_tdraw:
     jne .x0                     ; indent
     shl ax, 1
     add ax, ST_PBW0
-    cmp byte [st_pwide], 2
+    call st_pw2
     jb .x0
     add ax, ST_PBW1 - ST_PBW0
 .x0:
@@ -316,7 +314,7 @@ st_tdraw:
 .txt:
     mov dx, si                  ; DX = the text
     call .z
-    cmp byte [st_pwide], 2      ; the narrow list, or the wide one
+    call st_pw2   ; the narrow list, or the wide one
     jb .l0
     call .skl
 .l0:
@@ -341,7 +339,7 @@ st_tdraw:
     inc dx
     jmp short .ln
 .le:
-    cmp byte [st_pwide], 2
+    call st_pw2
     jae .lx
     call .skl                   ; (narrow: past the wide list too)
 .lx:
@@ -405,7 +403,7 @@ st_tdraw:
 .rows:
     mov word [st_t3], 0         ; THE ROWS: each put over what it held
 .row:
-    mov bx, [st_t3]
+    call st_t3bx
     cmp bx, [st_prows]
     jb .r0
     jmp .box
@@ -413,14 +411,14 @@ st_tdraw:
     call st_tclrp
     or bx, bx
     jnz .r1
-    mov es, [rr_ctx + RRC_MODELS] ; row 0: THE TITLE (AT_LAB), the
+    call st_esm   ; row 0: THE TITLE (AT_LAB), the
     mov si, [st_tttl]           ; speaker's name for RRTK_NAME
     mov di, 1
-    mov cx, [st_pcells]
+    call st_pccx
     mov al, AT_LAB
     call st_texp
     mov ax, di
-    mov bx, [st_t3]
+    call st_t3bx
     mov cl, [st_plen + bx]
     mov [st_plen + bx], al
     xor ch, ch
@@ -436,7 +434,7 @@ st_tdraw:
     cmp byte [st_plen + 1], 0   ; it, view y 0 .. st_pwide - 1, and under
     je .r1n                     ; it, y 8 + st_pwide .. 15 (19.14.5, 20.4)
     mov byte [st_role], R_BG
-    mov cx, [st_pcells]
+    call st_pccx
     shl cx, 1
     shl cx, 1
     shl cx, 1
@@ -463,7 +461,7 @@ st_tdraw:
     or al, al
     jz .whole
     mov dx, ST_PBH0 + 2
-    cmp byte [st_pwide], 2
+    call st_pw2
     jb .r4
     mov dx, ST_PBH1 + 2
 .r4:
@@ -474,27 +472,25 @@ st_tdraw:
     call st_pbcol               ; AX = its first cell, DX past its last
     push dx
     mov cx, ax
-    mov bx, [st_t3]
+    call st_t3bx
     shl bx, 1
     shl bx, 1
     shl bx, 1
     push bx
     xor ax, ax
-    xor si, si
-    call st_tput                ; left of the box
+    call st_tput0   ; left of the box
     pop bx
     pop ax
-    mov cx, [st_pcells]
+    call st_pccx
     sub cx, ax
     shl ax, 1
     shl ax, 1
     shl ax, 1
-    xor si, si
-    call st_tput                ; right of it
+    call st_tput0   ; right of it
     jmp short .nul
 .whole:                         ; (the side changed: from cell 0)
     xor ax, ax
-    mov bx, [st_t3]
+    call st_t3bx
     mov cl, [st_plen + bx]
     xor ch, ch
     jmp short .put
@@ -506,7 +502,7 @@ st_tdraw:
     jbe .nul
 .put:                           ; AX = the first cell, CX cells
     jcxz .nul
-    mov bx, [st_t3]
+    call st_t3bx
     shl bx, 1
     shl bx, 1
     shl bx, 1
@@ -516,10 +512,9 @@ st_tdraw:
     shl ax, 1
     shl ax, 1
     shl ax, 1
-    xor si, si
-    call st_tput
+    call st_tput0
 .nul:
-    mov bx, [st_t3]
+    call st_t3bx
     or bx, bx
     jz .nx
     mov byte [st_plen + bx], 0
@@ -659,7 +654,7 @@ st_ttok:
     je .x
     push di                     ; (st_texp's cell: kept)
     call in_name                ; (in_place)
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     call in_hops
     push ds
     pop es
@@ -695,7 +690,7 @@ st_ttok:
 ; st_tline - AL = a line of the node -> st_tb from cell 0 its cells (the
 ; tokens expanded; a service's name), AX = how many, BX = its text row
 st_tline:
-    mov cx, [st_pcells]
+    call st_pccx
     push ax
     call st_tclrv
     pop ax
@@ -708,7 +703,7 @@ st_tline:
     mov bl, [st_tlin + bx]
     push bx
     xor di, di
-    mov cx, [st_pcells]
+    call st_pccx
     mov al, AT_VAL
     cmp dl, 0FFh
     jne .t
@@ -716,7 +711,7 @@ st_tline:
     jmp short .r
 .t:
     xor dh, dh
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     call st_texpn
 .r:
     mov ax, di
@@ -795,8 +790,7 @@ st_ttype:
     shl bx, 1
     shl bx, 1
     shl bx, 1
-    xor si, si
-    call st_tput
+    call st_tput0
     pop bx
     jmp .l
 .nl:
@@ -826,7 +820,7 @@ st_ttype:
 
 ; st_tchp - AL = a choice -> ES:SI its LABEL (MODELS)
 st_tchp:
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     mov si, [st_tch0]
     mov cl, al
 .l:
@@ -885,7 +879,7 @@ st_tchr:
     mov ch, al
     mov bl, [st_tcrow]
     xor bh, bh
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     mov si, [st_tch0]
 .l:
     xor dx, dx                  ; THE LABEL, to its NUL: a head past RRTK_HEAD
@@ -929,9 +923,9 @@ st_tchh:
     push dx
     call st_tclrp
     pop si
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     xor di, di
-    mov cx, [st_pcells]
+    call st_pccx
     mov al, AT_VAL
     call st_texp
     pop bx
@@ -981,7 +975,7 @@ st_tch1:
     call st_tchp                ; (DI kept)
     pop ax
     mov al, ah
-    mov cx, [st_pcells]
+    call st_pccx
     call st_texp
     mov al, [st_tattr]          ; (20.13) greyed by a REQUIREMENT: its
     test al, A_GREY             ; reason after the label, " (NEED n RES)"
@@ -1002,7 +996,7 @@ st_tch1:
     call st_tneed               ; (DS:SI the words; DI st_fwb's)
     pop di
     mov al, [st_tattr]
-    mov cx, [st_pcells]
+    call st_pccx
     call st_tat
 .ng:
     pop bx                      ; (the choice)
@@ -1130,7 +1124,7 @@ st_ttake:
     call st_tact
     pop si
     jc st_tfin                  ; (AL the outcome)
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     call st_topnd
     jmp short .a
 .nx:
@@ -1340,7 +1334,7 @@ st_troll:
     xor bx, bx                  ; (T = 0: outcome 1)
 .pk:
     pop si
-    mov es, [rr_ctx + RRC_MODELS]
+    call st_esm
     mov dl, bl
     mov al, [st_rhl + bx]       ; HELPED: the utility's name (its item's),
     or al, al                   ; said on the next node
@@ -1527,7 +1521,7 @@ st_tcond:
 .c7i:
     cmp al, RRTO_IFTIER         ; (20.14) IFTIER n: HERE's danger tier >= n
     jne .c7j
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     call ms_tier
     cmp cl, bl
     ret                         ; (CF: below)
@@ -1637,7 +1631,7 @@ st_tcgo:
     inc dx
     or ah, ah
     jz .n
-    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    call st_hclr
 .n:
     inc bx
     inc bx
@@ -1751,7 +1745,7 @@ st_tact:
 .up:
     call st_fup1
     call st_ess    ; DOCKED: RRSL_REFIT (the LEAVE applies
-    cmp byte [es:RRST_RUN + RRRN_DOCK], 0   ; the record, as after OUTFIT);
+    call st_dockq   ; the record, as after OUTFIT);
     je .up1                     ; in flight not (FLT's block is the truth
     call st_erfx                ; there). Both: THE DERIVED SHIP, its new
                                 ; maxima at once (EVT_PSTAT)
@@ -1845,7 +1839,7 @@ st_thurt:
     mov bl, RRTK_HURTMAX
 .a:
     xor bh, bh
-    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    call st_dockq
     jne .dk
     call st_esc
     mov di, RRSL + RRSL_HURT
@@ -1883,8 +1877,7 @@ st_thurt:
 .s0:
     sub [es:di], ax
 .s:
-    call st_erfx
-    call st_pstat               ; (the cockpit's hull)
+    call st_erps   ; (the cockpit's hull)
     pop bx
     mov al, RRTO_HURT
 .say:
@@ -2049,7 +2042,7 @@ st_tsayc:
 ; block written out of the tick, st_tjfuel's way). Said. CF=0
 st_ttrack:
     or byte [es:RRST_RUN + RRRN_TALKX], RRTX_TRACK
-    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    call st_dockq
     jne .s
     or byte [es:RRST_NAV + FNV_ODDS], 80h
     call st_tjfuel.lost
@@ -2097,7 +2090,7 @@ st_tjam:
     call st_pstat
     pop si
     call st_ess
-    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    call st_dockq
     jne .dk
     mov al, 0F0h                ; IN FLIGHT: the slot's kind off now
     or si, si
@@ -2249,8 +2242,7 @@ st_tdock:
     jz .d
     and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_JAM & 0FFh
     push es
-    call st_erfx
-    call st_pstat
+    call st_erps
     pop es
 .d:
     mov al, [es:RRST_RUN + RRRN_TALKX]
@@ -2532,7 +2524,7 @@ st_tgood:
     ja .tp
     sub dx, ax                  ; (the whole cell)
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
-    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    call st_hclr
     sub al, STN_NIARM           ; AN INSTANCE: its armoury entry freed
     jb .t                       ; (rrship.ARM_EMPTY)
     call st_afrm
@@ -2584,8 +2576,7 @@ st_tmask:
     push bx
     push cx
     push dx
-    mov al, 0FFh                ; (19.4.1: a fitted PANNIER's cells too)
-    call st_pnmask
+    call st_pnmaskf   ; (19.4.1: a fitted PANNIER's cells too)
     pop dx
     pop cx
     pop bx
@@ -2608,9 +2599,7 @@ st_tbase:
 ; the credits, an item its UNFITTED units in every cell (rrtalk.have,
 ; rrship.hold_units: an instance as its bare item). ES = STATE, keeps BX
 st_thave:
-    call st_ess
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    call st_bank
     cmp bl, RRTK_RCR
     je .x
     xor dx, dx
@@ -2663,8 +2652,7 @@ st_troom:
     mov [st_fitem], bl
     push bx
     call st_tmask
-    mov bl, [st_fitem]
-    call st_item
+    call st_itemf
     mov dl, [si + 14]           ; (its stack)
     mov dh, bl
     pop si                      ; (SI's high byte the swept)
@@ -2729,10 +2717,9 @@ st_troom:
 st_tslots:
     xor cx, cx                  ; CL the count, CH the first
     call st_ess
-    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    call st_dockq
     je .x
-    mov bl, [st_fitem]
-    call st_item
+    call st_itemf
     mov al, [si + 17]
     mov [st_fwid], al
     mov dx, SL_GUN | (SL_ALT + 1) << 8  ; DL the first slot, DH past the last
@@ -2824,8 +2811,7 @@ st_tcanup:
     shr al, cl
     mov [st_fcode], al
     call st_slups               ; DL, DH its bytes as read
-    mov ah, [st_frw + 1]
-    call st_grade
+    call st_gradef
     cmp al, 3
     cmc
     ret
@@ -2953,8 +2939,7 @@ st_tmoff:
     jc .x
     push cx
     mov al, [es:MS_NEREC]       ; THE SET: NE_REC's pool row's
-    mov di, ms_stp
-    call ms_load
+    call ms_loads
     pop cx
     jc .x
     xchg ax, bx                 ; BX the set
@@ -3038,7 +3023,7 @@ st_tmsn:
     call ms_accept
     cmp byte [ms_gpoi], 0FFh    ; (24.9.1, the owner's correction of
     je .nb                      ; 2026-12-12) a BOARD offer taken: its draw
-    mov al, [es:RRST_RUN + RRRN_NODE]   ; row TAKEN in the station's run
+    call st_nodeal   ; row TAKEN in the station's run
     mov ah, [ms_gpoi]           ; record (sr_make), off that board for the
     call sr_make                ; rest of the run - RRRN_BMASK's nibble
     call st_bmref
@@ -3188,16 +3173,14 @@ st_tmpend:
     cld
     rep movsb
     call st_ess
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov [ms_org], al
     mov al, [ms_pi]
-    mov di, ms_hdr
-    call ms_load
+    call ms_loadh
     mov [ms_soff], ax
     mov al, [ms_pi]
     inc ax
-    mov di, ms_stp
-    jmp ms_load
+    jmp ms_loads
 .x:
     ret
 
@@ -3225,8 +3208,8 @@ st_tbrd:
     jc .x
     mov al, [si]                ; {PLACE} (the owner, 2026-12-11): step 1 as
     inc ax                      ; the accept will place it - a DOCK the
-    mov di, ms_stp              ; giver's station (`giver dock`) or none, a
-    call ms_load                ; SITE its ANCHOR, any other on HERE's
+    call ms_loads               ; giver's station (`giver dock`) or none, a
+                                ; SITE its ANCHOR, any other on HERE's
     mov ah, [si + 5]            ; node RESOLVED NOW (ms_res: these bits are
     mov al, 0FFh                ; the accept's) - its POI's name
     cmp byte [ms_stp + MS_KIND], MS_DOCK    ; (rrmsn.Run.offer_place)
@@ -3258,8 +3241,7 @@ st_tbrd:
     mov ah, [si + 5]
     call st_tpl
     mov al, [si]
-    mov di, ms_hdr
-    call ms_load
+    call ms_loadh
     mov cl, [ms_hdr + 10]
     mov dl, [ms_hdr + 11]
     cmp dl, RRTK_END            ; (no OFFER talk: none to go on to)
@@ -3291,7 +3273,7 @@ st_bget:
     mov [st_bpn], al
     mov [st_bmk], al
     call st_ess
-    mov al, [es:RRST_RUN + RRRN_NODE]   ; (24.9.1) THE TAKEN ROWS: the
+    call st_nodeal   ; (24.9.1) THE TAKEN ROWS: the
     mov ah, [st_tsid]           ; station's run record's nibble (none: none
     call sr_find                ; taken)
     jc .nm
@@ -3302,7 +3284,7 @@ st_bget:
 .nm:
     call ms_ram
     jc st_tbrd.zret
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov [ms_org], al
     call ms_tier
     mov ch, cl                  ; CH the node's tier
@@ -3320,8 +3302,7 @@ st_bget:
     jae .zj17
     mov al, bl
     push di
-    mov di, ms_hdr
-    call ms_load
+    call ms_loadh
     pop di
     mov al, [ms_hdr]
     and al, 7
@@ -3354,7 +3335,7 @@ st_bget:
     mov al, [ms_hdr + 8]        ; MD_SCOPE
     test al, MSC_DRY
     jz .t
-    test byte [st_svc], RRSS_JFUEL
+    call st_jfq
     jz .en
 .t:
     test al, MSC_TRUSTED
@@ -3589,7 +3570,7 @@ st_tgreet:
     jne .x
     call st_erun
     jz .x
-    mov al, [es:RRST_RUN + RRRN_NODE]
+    call st_nodeal
     mov ah, [st_tsid]
     call sr_make
     or byte [es:di], RRFS_GREET
