@@ -12859,7 +12859,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
 | **X** (S until 19.12.1) | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
-| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
+| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: Up and Down move the choice, **Left and Right turn the short scan's page** (the scan, the PRICES: 17.12.1.5); in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
@@ -15586,6 +15586,118 @@ The group packs to 64,417, **+11**: one read, 96 short of a second. The
 RUN block ends at 8,778, FLT's scratch moves up 64 to 8,784 and ends at
 10,234 of STATE's 10,240), so
 the launch claim does not move; a slot file is still 1,024 bytes.
+
+#### 17.12.1.5 THE SHORT SCAN's SECOND PAGE: the choice's PRICES (the owner, 2026-12-13; normative: `rrnav.map_prices`, `map_page_mark`; SCR's `nv_mprice`, `nv_mpgl`)
+
+The owner: *"The System Map: we need a way to show planet/station prices
+... a second 'page' of the bottom-right mini-scan that changes with the
+LEFT/RIGHT arrow keys, since those are currently unused there."* **Left
+and Right were free on the system map**: `nv_kmap` took Esc, M, G, L, J,
+Enter, Up and Down (17.5's row named Left and Right for the map, but no
+code read them), the list has no horizontal motion, and Left and Right
+are FLT's held yaw bits only in a flying mode - the map is mode `MAP`,
+no tick (17.12.1). **Both keys turn the page** (two pages: either key is
+the other page), `nv_mpg` (SCR bss, 1 byte), kept across Up and Down
+and across the map's openings while SCR stays loaded (a load zeroes its
+bss: the scan page again) - a player reading prices stepping down the
+list keeps reading prices.
+
+**The mark.** The NAME line (17.12.1.1's first) carries the page in its
+last five cells: `<1/2>` the scan, `<2/2>` the PRICES (`nv_mpgl`; the
+name, padded, then the mark ending at the column's last cell - 24 cells
+on the 320-wide cards, 29 on Hercules). The foot names the keys:
+`ARROWS:SELECT/PAGE J,ENTER:ENGAGE M:BACK` (40 cells: Hercules' foot is
+40 wide).
+
+**The PRICES page** (`nv_mprice`), under the name, in the field's shape
+of `HELD BY` (the word in the label's ink from cell 1, the value in the
+value's from `LY_LW`, cell 10 on both layouts) - the choice's market as
+STN would show it docked NOW, from SCR's own engine (28.14: `tr_here`,
+`tr_mkt` - no new pricing code, no other system generated):
+
+| the choice | the market priced | its level |
+|---|---|---|
+| a STATION of the record's first three with a market (`tr_smkt`) | `tr_mkt` at its POI | the tier's (`tr_tlvl`), moved by its faction's STANDING (24.10, `rrmsn.price_level` - `st_srec`'s) |
+| a SETTLED planet (`sf_settled`, 28.12.2) | its surface market, POI \| 80h (`tr_surf`) | the tier's (a settlement has no standing) |
+| anything else, or a station without a market (every role 0) | - | `NO MARKET`, one line in the label's ink |
+
+| line | words |
+|---|---|
+| MAKES | each MADE HERE / MADE NEARBY good (`R_P`, `R_R`) in the goods' order: `MAKES    ALLOYS      61` - the name in ten cells, the ASK right-aligned in four; sold out (ask 0) the name alone; none: `MAKES    NOTHING` |
+| NEEDS | each NEEDED good (`R_N`), its BID for one more unit; none: no line |
+| WANTS | each WANTED good (`R_D`) - a surface market's one want (its `R_T` bid) too - its BID; NOT BUYING (bid 0) the name alone; with no NEEDS and no WANTS: `WANTS    NOTHING` |
+
+The word is on a group's first line only. TRADED goods (81% of a
+market's goods, 28.18.7) are not listed: their price is the good's value
+near enough everywhere, and the column is short - a 10-POI system keeps
+7 lines under the name on the 320-wide cards, a 16-POI one 2; the lines
+past the column are cut, the rest paper (17.12.1.1's rule). The longest
+line is 24 cells (`MAKES    GIGGLEGAS  155`): exactly the 320-wide
+column.
+
+**What the player may know** (21.15.1's display rule): PRICES are shown
+for HERE, a VISITED node and an `IN_PRICES` node. The system map is
+always HERE's system, so **every market on it is priced, always** - and
+the page shows what docking there would show (the trade records applied:
+a market the player sold into shows its bid fallen). Out of a run (a
+Skirmish, SETUP's REGULUS: no galaxy, no RUN block) the page reads
+`PRICES NOT KNOWN` (`nv_grun`). A pulsar's jam (21.10) jams SCANS, and a
+price is not one: the PRICES page is drawn under a pulsar too.
+
+**Drawn once a change.** A toggle draws the short scan's column alone -
+`nv_mscan` from the name line to the foot, each line put once over what it
+held (the mask, then `nv_tline`), the rest as paper - nothing of the plot,
+the list, the info lines or the foot (`regulus-mission-site` holds it:
+every pixel a Right changes lies in the column). A step on the PRICES
+page prices the new choice before its lines. **Cost**: the engine and the
+lines' glyphs, measured in instructions under unicorn over galaxies 1-3
+(every POI, `t_regulus_mprice`'s harness): a market **5,903 to 14,288,
+mean 9,463**; NO MARKET ~900 - at ~15 cycles an instruction on the 8088,
+**~30 ms mean, ~45 ms worst** (predicted, not measured on MartyPC), then
+two `nv_put`s a line, as a Down's short scan.
+
+**The alternative, priced for the owner (not built)**: X on a POI of the
+map to switch to the FULL SCAN. The full scan is the VIEWFINDER's (17.12,
+`nv_popen`, mode `PANEL`), drawn over the COCKPIT: from the map, X would
+leave mode `MAP` (the mode set puts the cockpit back - a whole-screen
+repaint), open the full scan at the map's choice rather than NAV's
+selection (`nv_podi`/`nv_pfull` and the panel's own POI: a new door, ~60
+bytes), and on its close come back to the MAP rather than the flight (a
+`nv_lback`-style return, ~40 bytes) - and the map's open again (17.12.1:
+`nv_fsall`, the zones, every POI, the list, the info, the short scan: a
+whole-screen repaint). The full scan carries NO prices today, so the
+price lines are needed either way (the same ~450 bytes of `nv_mprice`,
+plus fitting them to the panel's paragraph flow). So X costs about
+**+100 bytes more than this page and two whole-screen repaints a look**
+(cockpit, then map: each hundreds of `nv_put`s, against this page's ~7
+lines), and the player loses the list while reading. Its one gain is
+room: the viewfinder has 20+ lines, so TRADED goods could be listed too.
+A full scan from the COCKPIT (scan-from-cockpit) would want the same
+lines: `nv_mprice`'s body is the piece to share then (its line put is the
+map column's; the engine call is not).
+
+**Bytes and memory** (measured, `make regulus`, 2026-12-13): SCR image
+30,907 -> **31,456** (+549: `nv_mprice` with its four groups and its
+lines ~430, `nv_mpgl` ~40, the keys and the name line's door ~40, the foot
++3; the words reuse the INTEL page's `MAKES`/`NEEDS`/`WANTS`/`NOTHING`/
+`NO MARKET`/`PRICES NOT KNOWN` and the engine's `tr_gnames`), bss +2
+(`nv_mpg`, `nv_mpsf`); **slot M3 33,632 -> 34,192** (+560: 10 idle). The
+launch claim 403 -> **404 KB** + the spine 18 = 422 of 454 KB (headroom
+33 -> 32 KB). No `RR_ABI` (no shared layout moved: two SCR bss bytes),
+no save version, no `RR_SIMVER` (no tick reads it). kern_mega: module
+code, the same on every kernel.
+
+**Checks.** `t_regulus_mprice` (row `regulus-map-prices`): `nv_mprice` at
+every POI of every node of galaxies 1-8 on both layouts, random trade
+records and standing, equals `rrnav.map_prices` cell for cell (the split
+at `LY_LW`, a one-line answer's ink); a short column cut; out of a run;
+`nv_mpgl` equals `map_page_mark`. Red arms: the standing's sign, a
+surface's want, a reference listing NEEDED as WANTS, a mark that never
+moves. `regulus-mission-site` (on CGA, Hercules and VGA, in a run): Right
+on the map changes the column's pixels alone, every POI of HERE (Down
+round the list) reads `map_prices` off the glass (the small font's 4 x 6
+cells on the 320-wide cards, the 8 x 8 on Hercules), Left the scan's
+mark again; `MPRICERED=1` (the reference one POI on) must fail.
 
 ### 17.13 Data on the disk, and the disk out
 
@@ -23751,6 +23863,28 @@ the bank's (`NO CREDITS`: not one unit); a live service's line is its whole
 price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
 80CR`). Enter on a greyed entry does nothing.
 
+##### 19.18.3.1 The selections kept (the owner, 2026-12-13)
+
+*"When returning from a screen, can the cursor go on whatever was last
+selected instead of always jumping back to 'SELL'?"* A screen's SELECTIONS
+are the menu's entry (`st_sel`), the hold's cell (`st_cur`) and tab
+(`st_tab`), BUY's row (`st_mcur`), OUTFIT's slot (`st_pcur`) and REFUEL's
+tank (`st_fcu`). **A mode's entry** - a fresh dock, the hold opened, a
+talk's DOCK - starts them at the defaults: SELL, the first mask cell, the
+HOLD tab, row 0, GUN, JUMP. **Back from the pages** (the tutorial, the
+pilot's talk, MISSIONS' board, ASK AROUND or the back room: st_pgback's
+return to the screen drawn before them) each is KEPT, held to what exists
+now (a cell out of the mask the first, a slot past the slots GUN); the
+station's right part is the hold's grid again with the focus on the menu,
+the hold's the tab's page (`st_okeep`: bit 0 a screen drawn since the
+mode's entry, bit 1 the hand-back; both, kept - so the arrival's own pages,
+the intro's and a DOCK step's talk, still open on the defaults). **Inside a
+dock** BUY reopens on the row it was left on (held to the stock's rows, as
+a sale that sells a row out holds it: `st_mclamp`), OUTFIT on its slot, and
+REFUEL on its tank (at a TANKER always SUB, 17.8.2); every entry's
+QUANTITY starts afresh (19.18.15) and OUTFIT's form at its first row.
+`t_regulus_stn`'s `kept` checks it, with a red arm.
+
 #### 19.18.4 REPAIR, REARM, REFUEL
 
 Each buys (REARM, since 19.18.15, as many as its chosen QUANTITY too), in its order, as many units as the bank buys (`rrship.afford`,
@@ -31590,6 +31724,39 @@ page is `rrtalk.page` with them. **Not built**: a talk-given `mission N`
 place only once taken - its node's text is drawn before `canmsn N` places
 the offer, so showing it would need `canmsn` to place and name it ahead of
 the text and the 22 nodes' text to print `{PLACE}`.
+
+*Amended 2026-12-13 (the owner, real play): EACH DESTINATION OVER ITS OWN
+OFFER.* *"The '1: location' works well. Can the selections be under them,
+instead of '3 locations, then 3 missions'? Same content, but like: 1: IN
+THIS SYSTEM [then that mission's selectable row]"*, the layout binding:
+
+    1: IN THIS SYSTEM
+    -> CORE SAMPLES       220
+
+    2: TERALA, 1 JUMP
+       THE ASSAY          406
+
+The `{Dn}` lines leave the node's text for a **HEAD** on each offer's
+choice: TOPICS' `head TEXT` before a `choice` (`head 1: {D1}`), stored as
+the label, `T_HEAD` 0Ch (`RRTK_HEAD`), the head's text. A head is a line of
+its own at the text column, the choice's row under it - its label a cell
+in, at cell 3, its mark `->` when chosen (a label under a head 22 cells at
+most: `{Bn}` is exactly that, the pay right-aligned as before) - and a
+blank row after it. TLK's `st_tchr` gives a choice's row (the first
+choice's on, past each head's row and its blank), `st_tchh` puts a head,
+once, when the choices appear (heads are not typed), and the cursor still
+puts only the two rows it moved (`st_tch1`). `rrtalk.page` / `rows_needed`
+are the model (`read_node`'s `heads`), `--check` holds a head to a text
+width (25) and every node to its rows: the board is 15 rows of the lo
+layout's 16 (header 2 lines on CGA and EGA, its blank, three offers of 3
+rows, NOTHING FOR ME), 14 of Hercules' 26 - the blanks kept on every
+adapter. Taken rows and `NOTHING POSTED` are unchanged (`3: -` over a
+greyed `-`). **Bytes**: STN +120 image (50,324 -> 50,444; need 59,460 ->
+59,580; 59,587 with 23.19.13's +7 merged beside it, of slot M4's
+59,600, 13 idle - WATCH; `STN_BYTES`): `st_tchr`,
+`st_tchh`, `st_tch1`'s mark and cell, `st_texpn`'s stop; TOPICS' BOARD node
+117 -> 108 bytes (three heads of 5 bytes for three paragraphs of 8).
+`regulus-mission`'s BOARD page is `rrtalk.page` with the heads.
 
 #### 24.9.3 NO MISSIONS ON A PLANET (BUILT 2026-12-12, no `RR_ABI` move)
 

@@ -861,11 +861,17 @@ nv_mscan:
     xor dx, dx
     div word [si + LY_PT]
     mov [nv_bn], ax
-    mov bl, [nv_mcho]           ; THE NAME
-    call nv_poiname
-    mov si, nv_nbuf
+    mov bl, [nv_mcho]           ; THE NAME, and (17.12.1.5) the page's
+    call nv_poiname             ; mark at the column's right
+    call nv_mpgl
+    mov si, nv_tb
     mov al, NVC_VAL
     call .ln
+    cmp byte [nv_mpg], 0        ; (17.12.1.5) THE PRICES PAGE: its lines,
+    je .p1                      ; the rest paper
+    call nv_mprice
+    jmp short .pap
+.p1:
     call nv_msit1               ; (22.3) A SITE: SITE: <ITS WORD> ...
     pushf
     call nv_mheld               ; (21.5) WHO HOLDS IT, in words
@@ -910,6 +916,7 @@ nv_mscan:
     mov al, NVC_LAB
 .nl:
     call .ln
+.pap:
     mov byte [nv_fstg], 3       ; (a flow with nothing: paper)
     mov byte [nv_fstop], 1
     jmp short .rest
@@ -989,6 +996,269 @@ nv_mheld:
     jmp nv_mscan.lp
 .x:
     ret
+
+; nv_mpgl - (17.12.1.5) the short scan's NAME line in nv_tb: nv_nbuf, then
+; the page's mark - <1/2> the scan, <2/2> the PRICES - ending at the
+; column's last cell (the line is put from cell 1). Clobbers AX CX SI DI ES
+nv_mpgl:
+    push ds
+    pop es
+    mov si, nv_nbuf
+    mov di, nv_tb
+    call nv_scat
+    call nv_mscan.lw            ; CX = the column's bytes: its cells
+    cmp byte [si + LY_FNT], 0
+    je .c
+    shl cx, 1
+.c:
+    add cx, nv_tb - 6           ; (from cell 1, the mark's five)
+.p:
+    cmp di, cx
+    jae .m
+    mov al, ' '
+    stosb
+    jmp short .p
+.m:
+    mov ax, '<1'
+    add ah, [nv_mpg]
+    stosw
+    mov ax, '/2'
+    stosw
+    mov ax, '>'
+    stosw
+    ret
+
+; nv_mprice - (17.12.1.5; the owner, 2026-12-13) THE PRICES PAGE, under the
+; name: the choice's market as STN would show it docked now - a market
+; station of HERE's first three at its level (the tier's, moved by its
+; faction's standing: st_srec's), a SETTLED planet's surface market at the
+; tier's (sf_settled) - from the engine (tr_here, tr_mkt): MAKES its MADE
+; HERE / MADE NEARBY goods' asks, NEEDS its NEEDED bids, WANTS its WANTED
+; ones (a surface market's TRADES bid: its one want), a good a line in the
+; goods' order, the word on a group's first; MAKES NOTHING, WANTS NOTHING;
+; NO MARKET; PRICES NOT KNOWN out of a run (rrnav.map_prices). HERE's
+; system: its prices are always known (21.15.1). Clobbers all but DS BP
+nv_mprice:
+    call nv_grun                ; (ES = STATE)
+    mov si, nv_s_gnokn
+    jc .one
+    mov al, [es:SY + 13]        ; THE LEVEL: the tier's (tr_tlvl's eight)
+    cmp al, 7
+    jbe .t
+    mov al, 7
+.t:
+    mov bl, al
+    xor bh, bh
+    mov al, [tr_tlvl + bx]
+    xor ah, ah
+    mov [tr_lvl], ax
+    mov byte [nv_mpsf], 0
+    mov bl, [nv_mcho]
+    call nv_bx16
+    cmp byte [es:SYP + bx + 5], NVK_STATION
+    je .stn
+    mov bl, [nv_mcho]           ; (a settled planet: POI | 80h, the tier's)
+    call sf_settled
+    jnc .nom
+    mov byte [nv_mpsf], 80h
+    jmp short .go
+.stn:
+    mov bl, [es:SYP + bx + 10]  ; (24.10) ITS FACTION's standing s: the
+    dec bl                      ; level x (16 - s >> 2) / 16
+    cmp bl, 6
+    jae .go
+    xor bh, bh
+    mov al, [es:RRST_RUN + RRRN_STAND + bx]
+    sar al, 1
+    sar al, 1
+    cbw
+    neg ax
+    add ax, 16
+    mul word [tr_lvl]
+    mov cl, 4
+    shr ax, cl
+    mov [tr_lvl], ax
+.go:
+    call tr_here
+    mov al, [nv_mcho]
+    or al, [nv_mpsf]
+    call tr_mkt
+    mov si, tr_out              ; (no role anywhere: no market)
+    mov cx, TR_NG
+    xor al, al
+.r:
+    or al, [si]
+    add si, TR_REC
+    loop .r
+    or al, al
+    jnz .mk
+.nom:
+    mov si, nv_s_gnomk
+.one:
+    mov al, NVC_LAB
+    jmp nv_mscan.ln
+.mk:
+    xor dx, dx                  ; DL = the group, DH = demand lines put
+.grp:
+    xor cx, cx                  ; CL = the good, CH = its group's lines
+.g:
+    call .match
+    jnc .gn
+    push cx
+    push dx
+    call .put
+    pop dx
+    pop cx
+    inc ch
+.gn:
+    inc cl
+    cmp cl, TR_NG
+    jb .g
+    or dl, dl                   ; MAKES NOTHING
+    jnz .g1
+    or ch, ch
+    jnz .g2
+    push dx
+    mov si, nv_s_gmake
+    call .noth
+    pop dx
+    jmp short .g2
+.g1:
+    add dh, ch
+    cmp dl, 2                   ; WANTS NOTHING: no demand at all
+    jne .g2
+    or dh, dh
+    jnz .x
+    mov si, nv_s_gwant
+.noth:
+    push si
+    push ds
+    pop es
+    mov si, nv_s_gnoth
+    mov di, nv_tb
+    call nv_scat
+    pop si
+    jmp .kv
+.g2:
+    inc dl
+    cmp dl, 3
+    jb .grp
+.x:
+    ret
+.match:                         ; DL = the group, CL = the good -> CF=1 a
+    mov al, cl                  ; line, AX its price (0: none)
+    mov ah, TR_REC
+    mul ah
+    mov si, ax
+    mov al, [tr_out + si]       ; (the role)
+    mov bx, [tr_out + si + 4]   ; (the ask)
+    or dl, dl
+    jnz .m1
+    cmp al, R_P
+    je .y
+    cmp al, R_R
+    je .y
+    clc
+    ret
+.m1:
+    mov bx, [tr_out + si + 6]   ; (the bid)
+    cmp dl, 1
+    jne .m2
+    cmp al, R_N
+    je .y
+    clc
+    ret
+.m2:
+    cmp al, R_D
+    je .y
+    cmp al, R_T
+    jne .n
+    cmp byte [nv_mpsf], 0
+    je .n
+.y:
+    mov ax, bx
+    stc
+    ret
+.n:
+    clc
+    ret
+.put:                           ; the line: the group's word on its first
+    xor bx, bx                  ; (CH 0), the good CL's name in ten cells,
+    or ch, ch                   ; its price AX right in four (none: the
+    jnz .p0                     ; name alone)
+    mov bl, dl
+    shl bx, 1
+    mov bx, [.words + bx]
+.p0:
+    push bx
+    push ax
+    push ds
+    pop es
+    mov al, cl
+    mov si, tr_gnames
+    call nv_gnth
+    mov di, nv_tb
+    call nv_scat
+    pop ax
+    or ax, ax
+    jz .pz
+    mov bx, nv_tb + 10
+.pp:
+    cmp di, bx
+    jae .pd
+    mov byte [di], ' '
+    inc di
+    jmp short .pp
+.pd:
+    push di
+    mov di, nv_xd
+    call nv_sdec
+    mov cx, di
+    sub cx, nv_xd
+    pop di
+    mov al, ' '
+    mov dx, 4
+    sub dx, cx
+    jbe .cp
+.sp:
+    stosb
+    dec dx
+    jnz .sp
+.cp:
+    mov si, nv_xd
+    rep movsb
+.pz:
+    mov byte [di], 0
+    pop si
+.kv:                            ; the word DS:SI (0: none) from cell 1,
+    cmp word [nv_bn], 0         ; nv_tb from LY_LW - a field's shape
+    je .x
+    push si
+    call nv_mscan.lw
+    call nv_lset
+    pop si
+    push ds
+    pop es
+    or si, si
+    jz .k1
+    mov cx, 5
+    mov dx, 1
+    call nv_gstr
+.k1:
+    mov si, [nv_ly]
+    mov dx, [si + LY_LW]        ; (the value's cell; the split in bytes)
+    mov ax, dx
+    cmp byte [nv_lfont], 0
+    je .k8
+    shr ax, 1
+.k8:
+    mov [nv_lsplit], ax
+    mov si, nv_tb
+    mov cx, 30
+    call nv_gstr
+    jmp nv_mscan.lp
+.words:
+    dw nv_s_gmake, nv_s_gneed, nv_s_gwant
 
 ; nv_mcost - BL = a POI (DS = ours): AL = the subspace cost of a jump to it
 ; from P (rrnav.place_cost: (run >> SUB_SH) + SUB_ADD, AH 0) - nv_stop on a
@@ -1388,6 +1658,10 @@ nv_kmap:
     je .jump
     cmp al, 13                  ; Enter engages too (17.12.1)
     je .jump
+    cmp ah, 4Bh                 ; (17.12.1.5) Left, Right: the short scan's
+    je .pg                      ; page - the scan, the PRICES
+    cmp ah, 4Dh
+    je .pg
     mov al, 1                   ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 50h                 ; Down
     je .mv
@@ -1420,6 +1694,10 @@ nv_kmap:
     call nv_minfo
     call nv_mscan
     call nv_mover
+    jmp nv_gcoff
+.pg:
+    xor byte [nv_mpg], 1        ; (the column's foot alone, drawn again)
+    call nv_mscan
     jmp nv_gcoff
 .jump:
     mov es, [rr_ctx + RRC_SCENE]    ; ENGAGE: the first tick back makes the
