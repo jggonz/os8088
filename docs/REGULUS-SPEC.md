@@ -31111,6 +31111,8 @@ beside its encounters; MISSIONS A, B and C (sets 3, 20, 21) are gone:
 | LOUNGE (59) | THE ORG | THE LOST CARD, THE GRAND PRIZE | 5 + EVMEDDROP + MG63PITCH = 7 | 2,644 |
 | LONGHOUSE (60) | THE KLANG | CHILL THE MEAD, DUEL OF SONGS, THE CHALLENGE | 4 + EVSHRINE = 5 | 2,620 |
 | SHIPWRIGHT (61) | THE KLANG | THE LONGSHIP, THE FEAST ROAD | 5 | 2,328 |
+| ODDJOBS (62) | **none** (24.14.5, posted at every station) | THE LOST PARCEL, BEACON SWEEP, THE DRIFTING POD, WORD IN PASSING, THE SKIMMER RUN | none | 1,984 |
+| ERRANDS (63) | **none** (24.14.5, posted at every station) | THE NIGHT SHIFT, SPARE PARTS, ROCK SURVEY, THE HOMING DRONE, THE SLOW TUG | none | 2,060 |
 
 *(2026-12-11, 24.14's twenty-five: the last six rows are each faction's
 SECOND mixed group, ids 40-45 - its newer missions, the encounter that
@@ -31140,7 +31142,11 @@ group any more.)*
 The factionless groups - ARRIVALS (1), SKIES (4), DEBRIS (5), WAYSIDE
 (12), LANES (13), and since 23.17.6 FINDS (46) and CROSSINGS (47) - are
 the places' texture and carry encounters alone (no
-mission is factionless: every board is a faction's). A group with missions
+mission is factionless: every board is a faction's - **AMENDED 2026-12-13,
+24.14.5**: the GENERICS are, ODDJOBS (62) and ERRANDS (63), ten in-system
+missions of `MD_FACS` 0, which 24.9's eligibility already reads as ANY
+station; they are the two rows of the table above with no faction and no
+encounters, the only mission groups not MIXED). A group with missions
 now holds only where its faction holds a node (its `facs`), which narrows
 nothing a board offered: a mission's board was already its faction's
 stations, and a talk-given mission's giver its faction's encounter. The
@@ -33087,7 +33093,9 @@ content groups' (23.19.9), not 23.18's MEETINGS nor 25.4's END MISSIONS
 - are now **34 in-system and 34 cross-system** of 68 (MERIDIAN 6 / 5,
 GORSE CO 7 / 5, SCALLYWAGS 6 / 4, THE FEDS 6 / 6, THE ORG 4 / 6, THE
 KLANG 5 / 8; a mission counts for the factions whose stations post it, a
-talk-given one for its group's).
+talk-given one for its group's). *(24.14.5, 2026-12-13: with the ten generics,
+factionless and all in-system, **44 in-system and 34 cross-system** of
+78.)*
 
 **The build keeps it** (`rrmsn.scope_balance`, run by `rrenc.ship_pack`,
 so by `make regulus`): it refuses a pack whose regular missions put
@@ -33215,6 +33223,129 @@ classes have no unvisited POI left when it resolves waits for good. The
 second was rare with SUN in the mask (the sun is almost never visited);
 with PLANET in nearly every mask it stays
 rare - 0-2.5% of systems in the estimate above.
+
+### 24.14.5 THE GENERICS: ten factionless in-system missions, the board's filler (2026-12-13, no `RR_ABI` move)
+
+The integrator, measuring the owner's galaxy 784E: THE KLANG loaded one
+in-system mission (THE LONGSHIP), so every KLANG station posted it in row
+0; THE FEDS loaded three. Every mission ships in one of its faction's
+mixed groups (23.19.9), a run loads some 25 of the groups it can use, and
+a board's row 0 draws from the IN-SYSTEM headers a station of that faction
+may post (24.9) - so a faction whose groups the roll mostly skipped has
+little or nothing for that row, however fair the roll. Measured, 300
+galaxies (seeds 0-2,093 step 7) rolled at the build's run RAM: a tier-0
+station of every faction offered among **0 in-system headers** in some
+galaxy (MERIDIAN in 10 of 299, THE FEDS in 40). The owner's plan, in
+order: (1) about ten GENERIC in-system missions on about 10 KB of disk -
+this section; (2) a size pass on STN/SHL; (3) missions and encounters in
+two RAM segments, missions in their own contiguous disk sets.
+
+**The missions** (g1-g10; `tools/rrenc.py` `MSNS6`, `MSN_SETS6`; talks in
+`apps/regulus/art/encounters/oddjobs.txt` and `errands.txt`). Each is
+**FACTIONLESS** (`MD_FACS` 0 - 24.9's "or is 0": any station of any
+faction posts it, so neither STN nor the model moves), **IN-SYSTEM**
+(scope 0, every step `here` or the posting desk), offered at **every
+tier** (0-7), never DRY or TRUSTED. The voice is the dockmaster's own
+odd-jobs board, whoever runs the station - no faction named, no faction's
+manner (`{NAME} DOCK OFFICE.`), and the pilots met are independents
+(`sfac` 0). No fight and no negative; every one pays. The five that come
+back **to the desk that posted them** (`giver dock`, 24.4.1: `MD_WHERE`
+`giver` arg 1, `ML_GPOI` - the first shipped steps to use it; in-system,
+so 24.4.1.1's "no `giver` after a move" never binds) move the POSTING
+station's standing with `rep SPK 1` (20.15: the station is the speaker) -
+the giver's faction, without naming it.
+
+| | mission | type | group | route (G the giver's system) | pay, and besides |
+|---|---|---|---|---|---|
+| g1 | THE LOST PARCEL | DELIVER | ODDJOBS | here (a bulker) | 220; or 2 subspace fuel with it |
+| g2 | BEACON SWEEP | SCAN | ODDJOBS | here (SITE, a beacon) -> the desk | 240, standing +1 |
+| g3 | THE DRIFTING POD | FETCH | ODDJOBS | here (SITE, a derelict pod) -> the desk | 260, standing +1 |
+| g4 | WORD IN PASSING | MEET | ODDJOBS | here (a courier) | 200; or prices one lane out with it |
+| g5 | THE SKIMMER RUN | REFUEL | ODDJOBS | here (nobody there: the skim) -> the desk | 240, 1 jump fuel, standing +1 |
+| g6 | THE NIGHT SHIFT | CHAIN | ERRANDS | here (the relief) -> here (SITE, a buoy) -> the desk | 320, standing +1 |
+| g7 | SPARE PARTS | DELIVER | ERRANDS | here (a rig) | 240, or a PLATING instead |
+| g8 | ROCK SURVEY | SCAN | ERRANDS | here (SITE, a rock) | 230; or a RICH_ROCK site with it |
+| g9 | THE HOMING DRONE | FETCH | ERRANDS | here (nobody there: the drone) -> the desk | 250, standing +1 |
+| g10 | THE SLOW TUG | MEET | ERRANDS | here (the tug at a gate) -> here (its yard) | 280 |
+
+Four SITE steps (24.4.5; the run's eight site records are shared, so the
+rest wait at places). THE SKIMMER RUN is a FUEL RUN (type REFUEL, its
+cargo jump fuel), so its one unit at the desk is 24.4.1.4's exception 4,
+not an in-system refund - the owner's latest direction allows in-system
+fuel givers, and this is the one that rule already admits. No step
+carries SUN (24.14.4: 93 class-placed steps now, the one SUN step still
+m67's). The regular missions are **44 in-system and 34 cross-system** of
+78 (24.14.2's floor 40% each side: 43.6% cross).
+
+**The groups.** Two of five (the staging room is sized off the LARGEST
+set, 23.14.3: one group of ten would have been the largest), missions
+alone - the only mission groups that are not MIXED, the selfcheck's
+"every faction group is MIXED" reading `facs` != 0. They are **ROLLED,
+never `SF_CORE`**: the always-loaded list is the owner's (23.19.1, the
+writer's guide 4.8), and an always-loaded set's bytes come out of the
+groups' room exactly as a rolled one's do. Instead each carries the roll
+weight **`GEN_WEIGHT` 240** (a byte; every other group 12 or 16), so the
+seed draws them among the first sets of nearly every roll, while the room
+is still empty: **600 of 600** loaded over the 300 galaxies. A pick is
+weighted, so this is a measured guarantee and not a bound; the
+`t_regulus_msn` arm below is what holds it.
+
+**The board.** A generic header's BOARD weight is **`GEN_BOARDW` 2**
+against a faction mission's 10-14, so where a station's own faction
+loaded in-system work, row 0 still picks it more often than not - by
+faction **53-70%** of the draws on average (MERIDIAN 58, GORSE CO 70, THE
+SCALLYWAGS 56, THE FEDS 55, THE ORG 53, THE KLANG 53; weight 1 would be
+65-81%, 3 was 44-62%) - and where it loaded none, the generics are the
+row. That is the whole of "prefer the station's own": data, no STN byte
+(`st_bget` and `rrmsn.Run.board` unchanged, still in lockstep). Rows 1
+and 2 are cross-system and fall back to the in-system list only when
+there is no cross-system header, as before.
+
+**Measured** (300 galaxies, the build's run RAM, `rrenc.insys_floor` and
+`ram_load`; a tier-0 station's in-system candidates, per faction):
+
+| faction | before: min / mean | after: min / mean | its own after: mean (galaxies with none) |
+|---|---|---|---|
+| MERIDIAN | 0 / 3.24 | **10** / 12.82 | 2.82 (23; 10 before) |
+| GORSE CO | 0 / 4.46 | **10** / 14.02 | 4.02 (6; 4) |
+| THE SCALLYWAGS | 0 / 2.55 | **10** / 12.34 | 2.34 (18; 11) |
+| THE FEDS | 0 / 3.25 | **10** / 12.78 | 2.78 (57; 40) |
+| THE ORG | 0 / 2.55 | **10** / 12.19 | 2.19 (32; 14) |
+| THE KLANG | 0 / 2.43 | **10** / 12.18 | 2.18 (23; 10) |
+
+Galaxy 784E: THE KLANG 1 -> 12, THE FEDS 3 -> 13, THE ORG 2 -> 12. The
+price is the RAM the two groups take from the others: **4,044 bytes**
+charged (ODDJOBS 1,984, ERRANDS 2,060) of the 60,383 a roll spends (the
+segment less the head and the 5,120-byte staging room), so a
+run loads 25.03 sets on average where it loaded 25.22, the two generics
+among them - about 0.4 of a faction's own in-system missions fewer at a
+station (the right-hand column against the "before" mean), and a few more
+galaxies in which a faction has none of its own. Step (3)'s mission
+segment is the cure for that price; this section is shaped to move into
+it whole (two groups of missions alone, no encounter, no talk-given
+mission, nothing in another group naming them).
+
+**The build keeps it.** `tests/unit/t_regulus_msn.py`: over 60 galaxies
+(seeds 0-413 step 7) a tier-0 station of every faction a galaxy holds
+offers among at least **`GEN_MIN_INSYS` 10** in-system headers (the
+measured floor: both groups, every galaxy); the ten are factionless,
+in-system, every tier, at `GEN_BOARDW` under every faction mission's
+board weight, their groups rolled at `GEN_WEIGHT` and never `SF_CORE`.
+RED ARMS: the same galaxies on the pack without the two groups fall under
+the floor (to 0), and galaxy 784E without them is THE KLANG's one.
+
+**Bytes and bounds.** `REGULUS.ENC` 80,850 -> **84,731** (+3,881: 10
+headers and 17 steps, 27 records, and 27 talks); `regulus360.img` 333 ->
+**336 of 354** clusters (18 KB free); NAV **+16** (the directory's two
+rows; slot M2's 9 bytes idle unchanged); STN, SHL, SCR and the spine do
+not move. `ENC_BOARDB` 55 -> **63 of `ST_BELN` 64** (68 station-offered
+headers in the pack): **the board's list is now full** - the next
+board-posted mission any roll could load beside these needs `ST_BELN`
+and `rrmsn.BOARD_ELIG` raised (2 bytes of STN an entry; STN has 8 idle),
+or step (3). `ENC_MINMSN` / `ENC_MINENC` 10 / 66 -> **20 / 64**;
+`ENC_STAGE` 5,120 and `ENC_ESSN` unchanged; set ids 62 and 63. A new
+content version (23.19.10), as any pack change. `RR_ABI`, `RR_SIMVER`
+and REGULUS.SAV do not move. BALANCE IS NOT SET.
 
 ### 24.15 Interfaces and versions
 

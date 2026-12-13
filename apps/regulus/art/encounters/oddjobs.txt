@@ -1,0 +1,240 @@
+# Regulus Run - CONTENT GROUP 62, THE ODD JOBS (REGULUS-SPEC 24.14.5):
+# the first of the two GENERIC groups - five FACTIONLESS IN-SYSTEM missions
+# (g1-g5) that any station of any faction posts (`facs` 0), so a board
+# whose faction loaded little work of its own still has a job in this
+# system. No encounters: the group is missions alone.
+#
+# The voice: the dockmaster's own odd-jobs board, whoever runs the
+# station - no faction's name, no faction's manner; plain, a little dry,
+# grateful. A job that comes back to the desk (`giver dock`) is paid by the
+# station that posted it, and `rep SPK 1` there is that station's faction.
+#
+# FIRST DRAFT (2026-12-13): the owner edits the words. BALANCE IS NOT SET.
+# The missions only (no topic: their talks are the steps' own).
+
+# ---- g1-the-lost-parcel
+
+talk GJ1OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A HAULER LEFT A PARCEL ON OUR DOCK AND HER
+text OWN NAME ON THE LABEL. SHE IS STILL IN THIS SYSTEM.
+para
+text RUN IT OUT TO HER. {0} CR.
+choice RUN IT OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT IS IN IT? -> WHAT
+choice NOT TODAY -> END
+
+node WHAT
+who station
+text IT RATTLES. IT IS ADDRESSED TO HERSELF. WE DO NOT ASK, AND NEITHER,
+text WE FIND, DOES SHE.
+choice RUN IT OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS HOLDING NEAR {PLACE}. A BIG SLOW BULKER. YOU CANNOT MISS HER.
+choice ON MY WAY -> END
+
+talk GJ1HAULER
+
+node HAIL
+who pilot
+text {NAME}, BULK HAULER. MY PARCEL! MY SPARE SOCKS, MY GOOD MUG AND MY
+text LUCKY SPANNER. I HAVE BEEN FLYING ON BAD LUCK FOR A DAY.
+choice HAND IT OVER : mstep done; givecr $0 -> PAID
+choice STAY FOR A MUG : mstep done; givecr $0; givefuel 2 -> MUG
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED, WITH A HAULER'S THANKS. GOOD LANES TO YOU.
+choice CLOSE CHANNEL : leave -> END
+
+node MUG
+who pilot
+text THE MUG IS AS GOOD AS SHE SAID. WHILE YOU DRANK, HER CREW TOPPED UP
+text YOUR SUBSPACE TANK FROM HERS.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g2-beacon-sweep
+
+talk GJ2OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. ONE OF OUR NAV BEACONS IN THIS SYSTEM HAS
+text STARTED SINGING THE WRONG NUMBERS. SHIPS ARE ARRIVING CONFUSED.
+para
+text RESET IT AND REPORT BACK. {0} CR.
+choice I'LL RESET IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BEACON IS NEAR {PLACE}, ON YOUR MAP. COME BACK TO THIS DESK
+text WHEN IT SINGS IN TUNE.
+choice ON MY WAY -> END
+
+talk GJ2BEACON
+
+node BEACON
+who none
+title A NAV BEACON
+text THE BEACON SINGS ITS NUMBERS, ONE DIGIT OFF, OVER AND OVER. THE
+text PANEL OPENS WITH A KICK. THE RESET IS A LARGE RED BUTTON.
+choice PRESS THE BUTTON : mstep 2 -> RESET
+
+node RESET
+who none
+title A NAV BEACON
+text THE BEACON CLEARS ITS THROAT AND SINGS THE RIGHT NUMBERS. THE DESK
+text WILL WANT TO HEAR IT.
+choice ONWARD -> END
+
+talk GJ2DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. WE HEAR IT. EVERY SHIP SINCE HAS ARRIVED WHERE
+text IT MEANT TO, WHICH IS A NEW EXPERIENCE FOR SOME.
+choice REPORT IN : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS IN THE LOG.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g3-the-drifting-pod
+
+talk GJ3OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A CARGO POD SLIPPED ITS CLAMPS IN THE LAST
+text CROWD AND DRIFTED OFF. ITS OWNER HAS FILLED IN A FORM ABOUT IT.
+para
+text BRING IT BACK TO THIS DESK. {0} CR.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text IT CAME TO REST NEAR {PLACE}. IT IS ON YOUR MAP. MIND THE CLAMPS.
+choice ON MY WAY -> END
+
+talk GJ3POD
+
+node POD
+who none
+title A DRIFTING POD
+text THE POD TURNS SLOWLY, ITS CLAMPS OPEN LIKE HANDS. THE SEAL HOLDS.
+text IT TOWS EASILY ONCE IT STOPS SPINNING.
+choice TAKE IT IN TOW : give MCARGO 1; mstep 2 -> TOW
+
+node TOW
+who none
+title A DRIFTING POD
+text THE POD SETTLES IN BEHIND YOU, MEEK AS A DUCKLING.
+choice ONWARD -> END
+
+talk GJ3DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. THE POD! ITS OWNER WILL BE PLEASED. THE FORM
+text WILL BE PLEASED. WE WILL BE PLEASED TO STOP HEARING ABOUT IT.
+choice HAND IT OVER : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR. THE FORM IS STAMPED "FOUND" AND FILED WITH CEREMONY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g4-word-in-passing
+
+talk GJ4OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A COURIER CALLED IN FOR A WORD WITH ANY PILOT
+text PASSING. SHE WILL NOT SAY IT ON AN OPEN CHANNEL.
+para
+text GO AND HEAR IT. {0} CR, PAID BY HER.
+choice I'LL HEAR IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS WAITING NEAR {PLACE}. A SMALL QUICK SHIP. SHE WILL HAIL YOU.
+choice ON MY WAY -> END
+
+talk GJ4COURIER
+
+node HAIL
+who pilot
+text {NAME}, COURIER. THE WORD IS THIS: PRICES ONE JUMP OUT ARE NOT
+text WHAT THE BOARDS SAY. I WROTE THEM DOWN. YOUR FEE OR MY NOTES?
+choice TAKE THE NOTES : canlearn prices near 1; mstep done; givecr $0; learn prices near 1 -> NOTES
+choice JUST THE FEE : mstep done; givecr $0 -> FEE
+
+node NOTES
+who pilot
+text MY NOTES, AND YOUR FEE ANYWAY. A WORD IS WORTH MORE SHARED.
+choice CLOSE CHANNEL : leave -> END
+
+node FEE
+who pilot
+text YOUR FEE IS WIRED. KEEP THE WORD. IT KEEPS.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g5-the-skimmer-run
+
+talk GJ5OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. OUR SKIMMER IS IN FOR REPAIRS AND THE JUMP TANKS
+text ARE LOW. THERE IS FUEL TO SKIM IN THIS SYSTEM, FOR A PATIENT PILOT.
+para
+text SKIM A LOAD AND BRING IT BACK. {0} CR, AND YOU KEEP A UNIT.
+choice I'LL SKIM IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE SKIM IS GOOD NEAR {PLACE}. FLY SLOW THROUGH IT AND COME BACK
+text TO THIS DESK.
+choice ON MY WAY -> END
+
+talk GJ5SKIM
+
+node SKIM
+who none
+title THE SKIM
+text THIN STUFF, BUT FUEL. THE SCOOPS HUM AS YOU FLY SLOW THROUGH IT, AND
+text THE CANISTERS IN THE HOLD FILL ONE BY ONE.
+choice FILL THE CANISTERS : give MCARGO 1; mstep 2 -> FULL
+
+node FULL
+who none
+title THE SKIM
+text A FULL LOAD, RAW BUT GOOD. THE DESK IS WAITING.
+choice ONWARD -> END
+
+talk GJ5DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. A FULL LOAD! THE JUMP TANKS THANK YOU. SO DO THE
+text SHIPS WAITING ON THEM.
+choice HAND IT OVER : mstep done; givecr $0; give JFUEL 1; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND ONE UNIT OF YOUR OWN SKIM IN YOUR TANK. FAIR IS FAIR.
+choice REQUEST DOCKING : dock -> END

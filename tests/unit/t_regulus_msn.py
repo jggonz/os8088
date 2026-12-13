@@ -55,13 +55,14 @@ except AssertionError as e:
 eq(ok, True, "rrmsn.py --selfcheck")
 
 # ---- the sets: (23.19.9) the twenty-three MIXED groups, a faction's encounters
-# and its missions; every one of the sixty-eight (24.14: m1-m15, the
-# twenty-five, m41-m54 and m55-m68) in exactly one
-ALL_MSNS = E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5A + E.MSNS5B
+# and its missions, and (24.14.5) the two GENERIC groups, missions alone;
+# every one of the seventy-eight (24.14: m1-m15, the twenty-five, m41-m54,
+# m55-m68 and the generics g1-g10) in exactly one
+ALL_MSNS = E.MSNS + E.MSNS2 + E.MSNS3 + E.MSNS4 + E.MSNS5A + E.MSNS5B + E.MSNS6
 eq(sorted(m['name'] for sd in E.MSN_GROUPS for m in sd['msns']),
-   sorted(m['name'] for m in ALL_MSNS), "the sixty-eight, each in one group")
-eq(len(ALL_MSNS), 68, "sixty-eight missions (24.14: m1-m40, m41-m54 of MERIDIAN, GORSE CO "
-   "and the SCALLYWAGS, m55-m68 of THE FEDS, THE ORG, THE KLANG)")
+   sorted(m['name'] for m in ALL_MSNS), "the seventy-eight, each in one group")
+eq(len(ALL_MSNS), 78, "seventy-eight missions (24.14: m1-m40, m41-m54 of MERIDIAN, GORSE CO "
+   "and the SCALLYWAGS, m55-m68 of THE FEDS, THE ORG, THE KLANG, 24.14.5's ten generics)")
 for sd in E.MSN_GROUPS:
     raw, recs = E.build_set(sd, drafts=True)
     trigs = [r['trig'] for r in recs]
@@ -79,8 +80,10 @@ for sd in E.MSN_GROUPS:
             k += 1
     eq([M.name_of(raw, i) for i in range(len(hdrs))], [m['name'] for m in sd['msns']],
        "%s: the names, at the set's end, reversed (24.2.2)" % sd['name'])
-    check(raw[7] & M.SF_MSN and len(hdrs) == len(sd['msns']) and len(sd['recs']),
-          "%s carries SF_MSN, its missions and encounters" % sd['name'])
+    check(raw[7] & M.SF_MSN and len(hdrs) == len(sd['msns'])
+          and (len(sd['recs']) or sd in E.MSN_SETS6),
+          "%s carries SF_MSN, its missions and encounters (a GENERIC group its "
+          "missions alone, 24.14.5)" % sd['name'])
     for r in recs:
         check(not r['flags'] & E.EF_PLACED or r['trig'] < E.TRIG_STEP,
               "no mission record is EF_PLACED")
@@ -153,10 +156,11 @@ check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None
 # flipped leaves it with none; one mission's scope flipped is refused
 _RG = E.regular_groups()
 _ni, _nx, _per = M.scope_counts(_RG)
-eq((_ni, _nx, M.scope_balance(_RG)), (34, 34, []),
-   "the regular missions: 34 in-system, 34 cross-system, the balance kept",
+eq((_ni, _nx, M.scope_balance(_RG)), (44, 34, []),
+   "the regular missions: 44 in-system, 34 cross-system, the balance kept",
    why="m1-m68: m41-m54 and m55-m68 each ten in-system, and m19/m21/m24 and "
-       "STAMP DUTY/THE GIFT BASKET/THE INVITATION converted (24.14.2)")
+       "STAMP DUTY/THE GIFT BASKET/THE INVITATION converted (24.14.2): 34 and 34; "
+       "24.14.5's ten generics all in-system")
 eq((M.BALANCE_MIN_PCT, M.BALANCE_WAIVED), (40, ()),
    "the floor 40%, no faction waived (24.14.2: m55-m68 brought THE ORG its in-system missions)")
 check(all(_per[f][0] for f in range(1, 7)), "every faction (MERIDIAN, GORSE, SCALLYWAGS, FEDS, "
@@ -168,19 +172,22 @@ def _flip(groups, pick):
                                 for m in sd["msns"])) for sd in groups]
 
 
+# (the shares' red arms over the faction groups alone: 24.14.5's ten generic
+# in-system missions would hold either share's flip over the floor)
+_RG0 = [sd for sd in _RG if sd not in E.MSN_SETS6]
 _new = {sd["id"] for sd in E.MSN_SETS5A}
-check(M.scope_balance(_flip(_RG, lambda sd, m: sd["id"] in _new)),
+check(M.scope_balance(_flip(_RG0, lambda sd, m: sd["id"] in _new)),
       "RED ARM: m41-m54's in-system missions flipped to cross-system fall under the floor")
 check(M.scope_balance(_flip(_RG, lambda sd, m: (m.get("facs") or sd["facs"]) == 1 << 2)),
       "RED ARM: every SCALLYWAGS mission cross-system leaves a faction with no in-system one")
 _new5b = {sd["id"] for sd in E.MSN_SETS5B}
-check(M.scope_balance(_flip(_RG, lambda sd, m: sd["id"] in _new5b)),
+check(M.scope_balance(_flip(_RG0, lambda sd, m: sd["id"] in _new5b)),
       "RED ARM: m55-m68's in-system missions flipped to cross-system fall under the floor")
 check(M.scope_balance(_flip(_RG, lambda sd, m: (m.get("facs") or sd["facs"]) == 1 << 4)),
       "RED ARM: every ORG mission cross-system is refused - THE ORG is waived no longer")
 try:
     E.ship_pack([dict(sd, msns=_flip([sd], lambda sd, m: sd["id"] in _new)[0]["msns"])
-                 if sd in _RG else sd for sd in E.SETS])
+                 if sd in _RG else sd for sd in E.SETS if sd not in E.MSN_SETS6])
     _red = False
 except ValueError as e:
     _red = "balance" in str(e) or "scope" in str(e)
@@ -225,8 +232,10 @@ for _nm, _m in sorted(E.MSN_BYNAME.items()):
 eq(sorted(_fuel.items()), sorted({
     "THE CONSIGNMENT": (1, True), "THE ASSAY": (1, True), "SOLIDARITY RUN": (1, True),
     "THE SURVEY LINE": (1, True), "DIPLOMATIC BAG": (1, True), "THE GRAND PRIZE": (1, True),
-    "DUEL OF SONGS": (1, True), "THE FEAST ROAD": (1, True), "THE DRY FEAST": (2, True)}.items()),
-   "the shipped missions' jump fuel: eight cross-system refunds of 1 unit, THE DRY FEAST's 2",
+    "DUEL OF SONGS": (1, True), "THE FEAST ROAD": (1, True), "THE DRY FEAST": (2, True),
+    "THE SKIMMER RUN": (1, False)}.items()),
+   "the shipped missions' jump fuel: eight cross-system refunds of 1 unit, THE DRY FEAST's 2, "
+   "and 24.14.5's in-system FUEL RUN (THE SKIMMER RUN, its own skim) 1",
    why="before the mission fuel pass: 14 missions, 5 of them in-system, 9 of them 2 units")
 eq((M.MSN_JF_MAX, M.MSN_JF_RUN), (1, 2), "a refund 1 unit at most, a fuel run's cargo 2")
 
@@ -295,9 +304,9 @@ _SUN_WAS = (("DEAD AIR", 1), ("THE PICKET LINE", 1), ("HOT CARGO", 1), ("HOT CAR
             ("EXIT INTERVIEW", 2))
 _PG = E.placed_groups()
 _sn, _ss = M.sun_steps(_PG)
-eq((_sn, _ss, M.sun_bad(_PG)), (81, [("THE LONGSHIP", 3, 1)], []),
-   "81 class-placed steps, one at the SUN (m67's blessing, SUN_MEANT), the cap kept",
-   why="before 2026-12-11: 49 of the 81 carried SUN")
+eq((_sn, _ss, M.sun_bad(_PG)), (93, [("THE LONGSHIP", 3, 1)], []),
+   "93 class-placed steps, one at the SUN (m67's blessing, SUN_MEANT), the cap kept",
+   why="before 2026-12-11: 49 of the 81 carried SUN; 24.14.5's generics twelve more, none")
 eq((M.SUN_MAX_PCT, M.SUN_MEANT), (5, (("THE LONGSHIP", 3),)), "the cap 5%, one step meant")
 
 
@@ -564,4 +573,38 @@ check(_nb > 100 and not bad, "%d backward placements (and %d forward): every one
 _nb, _nf, bad = back_sweep(_far_place)
 check(bad, "RED ARM: the backward rule as it was (any depth within the move's lanes) - a "
       "backward target 2 or 3 lanes deeper (%r)" % bad[:1])
+# ---- (24.14.5) THE GENERICS: ten factionless in-system missions in two
+# groups (ODDJOBS, ERRANDS) rolled at rrenc.GEN_WEIGHT, so that a station of
+# EVERY faction, in EVERY galaxy, has in-system work to post. Over 60
+# galaxies rolled at the build's run RAM, a tier-0 station of each faction a
+# galaxy holds offers its in-system row among at least rrenc.GEN_MIN_INSYS
+# loaded headers. Each generic header is factionless (`facs` 0: the board's
+# "any", 24.9), in-system, offered at every tier, at a board weight under
+# every faction mission's. RED ARM: the same galaxies on the pack without
+# the two groups - a faction falls to 0 (THE KLANG on galaxy 784E had 1)
+_LEAST = E.build_least()
+_GSEEDS = list(range(0, 60 * 7, 7))
+_fl = E.insys_floor(E.ship_pack(), E.SETS, _GSEEDS, _LEAST)
+_flmin = min(min(v) for v in _fl.values() if v)
+check(_flmin >= E.GEN_MIN_INSYS == 10,
+      "every faction's tier-0 station offers among %d in-system headers at least, in every "
+      "galaxy of 60 (want %d; per faction %r)" % (_flmin, E.GEN_MIN_INSYS,
+                                                {f: min(v) for f, v in _fl.items() if v}))
+_bw = min(m["weight"] for sd in E.MSN_GROUPS if sd not in E.MSN_SETS6 for m in sd["msns"]
+          if m["givers"] & 8 and not m["scope"] & M.SC_CROSS)
+check(len(E.MSNS6) == 10 and all(
+    not m["facs"] and m["givers"] & 8 and not m["scope"] and (m["tlo"], m["thi"]) == (0, 7)
+    and 0 < m["weight"] == E.GEN_BOARDW < _bw for m in E.MSNS6)
+    and all(sd["weight"] == E.GEN_WEIGHT and not sd["facs"] and not sd["flags"] & E.SF_CORE
+            for sd in E.MSN_SETS6),
+      "the ten generics: factionless, in-system, every tier, board weight %d under a faction "
+      "mission's %d; their groups rolled (never SF_CORE) at %d" % (E.GEN_BOARDW, _bw, E.GEN_WEIGHT))
+_SETS0 = tuple(sd for sd in E.SETS if sd not in E.MSN_SETS6)
+_fl0 = E.insys_floor(E.ship_pack(_SETS0), _SETS0, _GSEEDS, _LEAST)
+check(min(min(v) for v in _fl0.values() if v) < E.GEN_MIN_INSYS,
+      "RED ARM: without the generic groups a faction's station falls under the floor "
+      "(per faction %r)" % {f: min(v) for f, v in _fl0.items() if v})
+_g784 = E.insys_floor(E.ship_pack(_SETS0), _SETS0, [0x784E], _LEAST)
+check(_g784[6] == [1], "RED ARM: galaxy 784E without them - THE KLANG's one in-system mission "
+      "(%r)" % _g784[6])
 done("t_regulus_msn")

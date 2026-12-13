@@ -1270,6 +1270,86 @@ MSN_SETS5B = tuple(
 SETS = SETS + MSN_SETS5B
 MSN_GROUPS = MSN_GROUPS + MSN_SETS5B
 
+# ---- MSN_SETS6, THE GENERICS (2026-12-13, REGULUS-SPEC 24.14.5): ten
+# FACTIONLESS IN-SYSTEM missions (g1-g10), posted at ANY station of ANY
+# faction - `facs` 0 is the board's "any" (24.9's eligibility, rrmsn
+# Run.eligible), so no STN byte moves. They are the board's FILLER: a run
+# loads only some of a faction's mixed groups, and THE KLANG on galaxy
+# 784E had one in-system mission. Two groups of five (the staging room is
+# sized off the largest set), ODDJOBS and ERRANDS, rolled like any group
+# but at GEN_WEIGHT - drawn among the first sets of nearly every roll - and
+# never SF_CORE (the always-loaded list is the owner's). Their BOARD weight
+# GEN_BOARDW is a sixth of a faction mission's, so a station's own
+# in-system work is still row 0's likelier pick (53-70% of the draws, by
+# faction, where it has any; the generics alone where it has none). No fight, no negative;
+# every one pays; the five that come back to the desk (`giver dock`) move
+# the POSTING station's standing (`rep SPK 1`: the station is the speaker).
+# BALANCE IS NOT SET - every V0 a placeholder on the in-system scale.
+GEN_WEIGHT = 240        # (24.14.5) the generic groups' ROLL weight (a byte; the others' 12-16)
+GEN_BOARDW = 2          # (24.14.5) each generic header's BOARD weight (a faction's 10-14)
+GEN_MIN_INSYS = 10      # (24.14.5) in-system missions a tier-0 station of EVERY faction
+                        # offers among, in every galaxy t_regulus_msn rolls (measured: 10)
+_GDOCK = lambda talk: dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION),  # noqa: E731
+                           talk=talk)                       # back to the posting desk
+_GEN = dict(givers=8, facs=0, tlo=0, thi=7, weight=GEN_BOARDW, limit=0, scope=0)
+MSNS6 = (
+    # ODDJOBS
+    dict(_GEN, name="THE LOST PARCEL", type='DELIVER', offer='GJ1OFFER', v0=220, steps=[
+        _MEETS4('here', _PCN, 'GJ1HAULER', sfac=0, ship=21)]),
+    dict(_GEN, name="BEACON SWEEP", type='SCAN', offer='GJ2OFFER', v0=240, steps=[
+        _SITE('here', 18, 'GJ2BEACON', _PCG), _GDOCK('GJ2DESK')]),
+    dict(_GEN, name="THE DRIFTING POD", type='FETCH', offer='GJ3OFFER', v0=260, steps=[
+        _SITE('here', 50, 'GJ3POD', _PCJ), _GDOCK('GJ3DESK')]),
+    dict(_GEN, name="WORD IN PASSING", type='MEET', offer='GJ4OFFER', v0=200, steps=[
+        _MEETS4('here', _PCN, 'GJ4COURIER', sfac=0, ship=18)]),
+    dict(_GEN, name="THE SKIMMER RUN", type='REFUEL', offer='GJ5OFFER', v0=240, steps=[
+        _ANYAT(_PC(N.K_NEBULA, N.K_COMET, N.K_PLANET), 'GJ5SKIM'), _GDOCK('GJ5DESK')]),
+    # ERRANDS
+    dict(_GEN, name="THE NIGHT SHIFT", type='CHAIN', offer='GJ6OFFER', v0=320, steps=[
+        _MEETS4('here', _PCN, 'GJ6RELIEF', sfac=0, ship=7),
+        _SITE('here', 18, 'GJ6BUOY', _PCG), _GDOCK('GJ6DESK')]),
+    dict(_GEN, name="SPARE PARTS", type='DELIVER', offer='GJ7OFFER', v0=240, steps=[
+        _MEETS4('here', _PC(N.K_BELT, N.K_PLANET, N.K_COMET), 'GJ7RIG', sfac=0, ship=17)]),
+    dict(_GEN, name="ROCK SURVEY", type='SCAN', offer='GJ8OFFER', v0=230, steps=[
+        _SITE('here', 19, 'GJ8ROCK', _PC(N.K_BELT, N.K_COMET, N.K_PLANET))]),
+    dict(_GEN, name="THE HOMING DRONE", type='FETCH', offer='GJ9OFFER', v0=250, steps=[
+        _ANYAT(_PC(N.K_GATE, N.K_PLANET, N.K_BELT), 'GJ9DRONE'), _GDOCK('GJ9DESK')]),
+    dict(_GEN, name="THE SLOW TUG", type='MEET', offer='GJ10OFFER', v0=280, steps=[
+        _MEETS4('here', _PC(N.K_GATE), 'GJ10TUG', sfac=0, ship=16),
+        _MEETS4('here', _PC(N.K_PLANET, N.K_NEBULA), 'GJ10YARD', sfac=0, ship=16)]),
+)
+MSN_BYNAME.update({m['name']: m for m in MSNS6})
+MSN_SETS6 = tuple(
+    dict(id=sid, name=nm, file=nm.lower() + '.txt', flags=0, weight=GEN_WEIGHT, tlo=0, thi=7,
+         facs=0, recs=(), msns=MSNS6[a:b])
+    for sid, nm, a, b in ((62, 'ODDJOBS', 0, 5), (63, 'ERRANDS', 5, 10)))
+SETS = SETS + MSN_SETS6
+MSN_GROUPS = MSN_GROUPS + MSN_SETS6
+
+
+def insys_floor(raw, sets, seeds, budget):
+    """(24.14.5) THE GENERICS' MEASURE: over the galaxies `seeds`, rolled
+    into `budget` bytes (ram_load), per faction a galaxy holds, how many
+    loaded headers a TIER-0 station of that faction offers among for its
+    IN-SYSTEM row (24.9: STATION among the givers, a weight, `facs` its bit
+    or 0, the tier window holding 0, neither CROSS nor DRY nor TRUSTED) ->
+    {faction id: [count a galaxy]}. `sets` the source dicts the pack `raw`
+    was built from (their `msns`)"""
+    G_ = _gal()
+    out = {f: [] for f in range(1, 7)}
+    for gs in seeds:
+        g = G_.galaxy(gs)
+        ld = ram_load(gs, g, raw, budget)
+        facs, _t = galaxy_facts(g)
+        msns = [m for sd in sets if sd.get('msns') and loaded_headers(ld, sd)
+                for m in sd['msns']]
+        for f in out:
+            if facs >> (f - 1) & 1:
+                out[f].append(sum(1 for m in msns if m['givers'] & 8 and m['weight']
+                                  and (not m['facs'] or m['facs'] >> (f - 1) & 1)
+                                  and m['tlo'] <= 0 and not m.get('scope', 0) & 7))
+    return out
+
 # THE MEETINGS (REGULUS-SPEC 23.18, 2026-12-10): the five player pilots a run
 # can MEET (rrship.PILOTS cards 1-5; VANCE, card 0, is known from the first
 # run). A set a pilot - its flags' bits 5-7 the card (`meet`), never CORE -
@@ -3219,6 +3299,7 @@ def selfcheck():
     nmsn = len(MSN_ENC + MSN_ENC2 + MSN_ENC3 + MSN_ENC4) + sum(
         1 + len(m['steps']) for m in MSNS + MSNS2 + MSNS3 + MSNS4 + MSNS5A)
     nmsn += len(MSN_ENC5B) + sum(1 + len(m['steps']) for m in MSNS5B)     # (m55-m68)
+    nmsn += sum(1 + len(m['steps']) for m in MSNS6)     # (24.14.5, THE GENERICS)
     nmeet = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
                 for sd in MEET_SETS + PILOT_SETS)       # (and 25.4's END MISSIONS)
     chk(len(core) == sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
@@ -3227,7 +3308,7 @@ def selfcheck():
              + sum(len(r) for r in GOOD5A.values()) + sum(len(v) for v in ENC5B.values())
              + sum(len(v) for v in C2_RECS.values()))
         and sorted(m['name'] for sd in MSN_GROUPS for m in sd['msns'])
-        == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3 + MSNS4 + MSNS5A + MSNS5B)
+        == sorted(m['name'] for m in MSNS + MSNS2 + MSNS3 + MSNS4 + MSNS5A + MSNS5B + MSNS6)
         and all(rec_ok(r) and held_ok(r) for r in core),
         'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap

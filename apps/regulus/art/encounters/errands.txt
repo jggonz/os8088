@@ -1,0 +1,240 @@
+# Regulus Run - CONTENT GROUP 63, THE ERRANDS (REGULUS-SPEC 24.14.5): the
+# second of the two GENERIC groups - five FACTIONLESS IN-SYSTEM missions
+# (g6-g10) that any station of any faction posts (`facs` 0). No
+# encounters: the group is missions alone.
+#
+# The voice: as ODDJOBS - the dockmaster's own board, whoever runs the
+# station. A job that comes back to the desk (`giver dock`) is paid by
+# the station that posted it, and `rep SPK 1` there is that station's
+# faction.
+#
+# FIRST DRAFT (2026-12-13): the owner edits the words. BALANCE IS NOT SET.
+# The missions only (no topic: their talks are the steps' own).
+
+# ---- g6-the-night-shift
+
+talk GJ6OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. OUR BUOY KEEPER HAS DONE A DOUBLE SHIFT AND
+text HER RELIEF IS LATE. THE RELIEF HAS THE BUOY'S KEY.
+para
+text FIND THE RELIEF, WAKE THE BUOY, REPORT BACK. {0} CR.
+choice I'LL SORT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE RELIEF WAS LAST SEEN NEAR {PLACE}. FOLLOW THE YAWNING.
+choice ON MY WAY -> END
+
+talk GJ6RELIEF
+
+node HAIL
+who pilot
+text {NAME}, BUOY RELIEF. LATE? I AM NOT LATE. I AM EARLY FOR TOMORROW.
+text FINE. HERE IS THE KEY. THE BUOY IS ON YOUR MAP. WAKE IT GENTLY.
+choice TAKE THE KEY : give MCARGO 1; mstep 2 -> KEY
+
+node KEY
+who pilot
+text TELL THE DESK I AM ON MY WAY. I WILL BE, SOON. NOW, EVEN.
+choice CLOSE CHANNEL : leave -> END
+
+talk GJ6BUOY
+
+node BUOY
+who none
+title A SLEEPING BUOY
+text THE BUOY HANGS DARK, ITS LAMP OUT. THE KEY TURNS. A SLOW GLOW, A
+text CLICK, AND ITS LAMP SWEEPS THE DARK AGAIN.
+choice WAKE IT : mstep 3 -> AWAKE
+
+node AWAKE
+who none
+title A SLEEPING BUOY
+text THE BUOY BLINKS, WIDE AWAKE. THE DESK WILL WANT TO KNOW.
+choice ONWARD -> END
+
+talk GJ6DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. THE BUOY IS LIT AND THE KEEPER IS ASLEEP AT
+text LAST. THE RELIEF ARRIVED, EVENTUALLY.
+choice REPORT IN : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, FOR A NIGHT'S WORK IN AN AFTERNOON.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g7-spare-parts
+
+talk GJ7OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A SMALL RIG WORKING THIS SYSTEM SNAPPED A
+text PART. WE HAVE THE PART. WE DO NOT HAVE A PILOT.
+para
+text RUN IT OUT. {0} CR, OR WHAT THE RIG OFFERS.
+choice RUN IT OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE RIG IS NEAR {PLACE}. IT WILL BE THE ONE NOT MOVING.
+choice ON MY WAY -> END
+
+talk GJ7RIG
+
+node HAIL
+who pilot
+text {NAME}, RIG BOSS. THE PART! WE HAVE BEEN HOLDING IT ALL TOGETHER
+text WITH TAPE. I HAVE A SPARE PLATE OF HULL ARMOUR, IF YOU WOULD SOONER.
+choice TAKE THE PLATING : room PLATING 1; mstep done; give PLATING 1 -> PLATE
+choice TAKE THE FEE : mstep done; givecr $0 -> FEE
+
+node PLATE
+who pilot
+text ONE PLATE, BARELY SCRATCHED. FIT IT AT A YARD. WE ARE BACK TO WORK.
+choice CLOSE CHANNEL : leave -> END
+
+node FEE
+who pilot
+text YOUR FEE IS WIRED. THE TAPE IS RETIRED WITH HONOURS.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g8-rock-survey
+
+talk GJ8OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. THE SURVEY OFFICE MARKED A ROCK IN THIS SYSTEM
+text "INTERESTING" AND THEN LOST THE NOTE THAT SAID WHY.
+para
+text FLY OUT AND LOOK. {0} CR FOR A READING.
+choice I'LL LOOK : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE ROCK IS NEAR {PLACE}, ON YOUR MAP. IT IS THE INTERESTING ONE.
+choice ON MY WAY -> END
+
+talk GJ8ROCK
+
+node ROCK
+who none
+title THE INTERESTING ROCK
+text A DULL ROCK, TURNING. THE SCANNER SAYS OTHERWISE: A SEAM OF GOOD
+text ORE RUNS UNDER THE DUST. THE READING SENDS ITSELF HOME.
+choice MARK THE SEAM : cansite RICH_ROCK here; mstep done; givecr $0; site RICH_ROCK here known -> MARKED
+choice SEND THE READING : mstep done; givecr $0 -> SENT
+
+node MARKED
+who none
+title THE INTERESTING ROCK
+text THE SEAM IS ON YOUR MAP NOW, AND YOUR FEE IN YOUR ACCOUNT.
+choice ONWARD -> END
+
+node SENT
+who none
+title THE INTERESTING ROCK
+text THE READING GOES HOME. THE FEE COMES BACK. THE ROCK KEEPS TURNING.
+choice ONWARD -> END
+
+# ---- g9-the-homing-drone
+
+talk GJ9OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. OUR INSPECTION DRONE FLEW OFF ON ITS ROUNDS
+text AND FORGOT THE WAY HOME. ITS HOMING CHIP IS SULKING.
+para
+text BRING IT BACK TO THIS DESK. {0} CR.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text IT PINGED LAST NEAR {PLACE}. IT WILL COME TO A FRIENDLY HAIL.
+choice ON MY WAY -> END
+
+talk GJ9DRONE
+
+node DRONE
+who none
+title A LOST DRONE
+text A LITTLE DRONE CIRCLES, INSPECTING NOTHING. IT FLINCHES AT YOUR
+text LIGHTS, THEN NOSES IN, AND DOCKS ITSELF TO YOUR HULL.
+choice BRING IT HOME : give MCARGO 1; mstep 2 -> ABOARD
+
+node ABOARD
+who none
+title A LOST DRONE
+text THE DRONE CLINGS ON, HUMMING. THE DESK IS WAITING.
+choice ONWARD -> END
+
+talk GJ9DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. THE DRONE! IT HAS INSPECTED YOUR HULL ON THE
+text WAY IN. IT SAYS YOUR HULL IS FINE. IT SAYS THAT ABOUT EVERYTHING.
+choice HAND IT OVER : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR. THE DRONE IS GROUNDED UNTIL IT LEARNS ITS WAY.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g10-the-slow-tug
+
+talk GJ10OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A TUG CAME IN THROUGH THE GATE WITH A NERVOUS
+text PILOT AND NO CHARTS OF THIS SYSTEM. SHE WANTS A GUIDE.
+para
+text MEET HER AND SEE HER IN. {0} CR, PAID BY HER YARD.
+choice I'LL GUIDE HER : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text SHE IS SITTING AT {PLACE}. GO SLOW. SHE GOES SLOWER.
+choice ON MY WAY -> END
+
+talk GJ10TUG
+
+node HAIL
+who pilot
+text {NAME}, TUG. OH GOOD, A GUIDE. MY YARD IS ON YOUR MAP BUT NOT ON
+text MINE. I WILL FOLLOW YOU. CLOSELY. BUT NOT TOO CLOSELY.
+choice LEAD THE WAY : mstep 2 -> FOLLOW
+
+node FOLLOW
+who pilot
+text I AM RIGHT BEHIND YOU. MEET ME AT THE YARD. I WILL BE THERE. LATER.
+choice CLOSE CHANNEL : leave -> END
+
+talk GJ10YARD
+
+node HAIL
+who pilot
+text {NAME} AGAIN. WE MADE IT! NOBODY HIT ANYTHING. THE YARD HAS WIRED
+text YOUR FEE, AND I HAVE WIRED MY THANKS.
+choice YOU'RE WELCOME : mstep done; givecr $0 -> DONE
+
+node DONE
+who pilot
+text NEXT TIME I WILL BUY CHARTS. PROBABLY. FAIR LANES.
+choice CLOSE CHANNEL : leave -> END

@@ -361,8 +361,9 @@ eq(sorted(d["id"] for d in SD2 if d["flags"] & E.SF_CORE),
    "the always-loaded sets: the base, the six pilot sets (one a run)",
    why="23.19.1, 23.19.9: every other set is a content group - E2's intercepts too")
 MSNIDS = tuple(sd["id"] for sd in E.MSN_GROUPS)     # (23.19.9: the MIXED groups)
-eq(len(MSNIDS), 23, "twenty-three mixed groups: two a faction (23.19.9, 24.14's twenty-five), "
-   "m41-m54's five, and two more each for THE FEDS, THE ORG and THE KLANG (m55-m68)")
+eq(len(MSNIDS), 25, "twenty-five mission groups: two a faction (23.19.9, 24.14's twenty-five), "
+   "m41-m54's five, two more each for THE FEDS, THE ORG and THE KLANG (m55-m68), and "
+   "24.14.5's two GENERIC groups (ODDJOBS, ERRANDS: factionless, missions alone)")
 check(not any(d["flags"] & E.SF_CORE for d in SD2 if d["id"] in (1,) + MSNIDS),
       "ARRIVALS and the mixed groups are content groups, not SF_CORE")
 _ess = E.essential_charge(SD2)

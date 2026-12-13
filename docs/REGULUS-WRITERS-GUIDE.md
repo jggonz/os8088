@@ -606,6 +606,8 @@ kinds:
   | LOUNGE | THE ORG | THE LOST CARD, THE GRAND PRIZE (its concierge MG63PITCH; ORGGOLD, ORGREDEEM, ORGBIRTH, ORGAUCTION, ORGTOUR; EVMEDDROP) |
   | LONGHOUSE | THE KLANG | CHILL THE MEAD, DUEL OF SONGS, THE CHALLENGE (KLARIDDLE, KLAFUEL, KLAGIFT, KLATALE; EVSHRINE) |
   | SHIPWRIGHT | THE KLANG | THE LONGSHIP, THE FEAST ROAD (KLASMITH, KLAWAKE, KLATOAST, KLAWAGER, KLABARD) |
+  | ODDJOBS | none (every station) | THE LOST PARCEL, BEACON SWEEP, THE DRIFTING POD, WORD IN PASSING, THE SKIMMER RUN (no encounters) |
+  | ERRANDS | none (every station) | THE NIGHT SHIFT, SPARE PARTS, ROCK SURVEY, THE HOMING DRONE, THE SLOW TUG (no encounters) |
 
   The six after the first six (2026-12-11, m16-m40) are each faction's SECOND group: its
   newer missions, the one encounter that gives a mission and two GOODWILL
@@ -620,6 +622,16 @@ kinds:
   faction and factionless encounters (REGULUS-SPEC §23.17 (23.17.7)). The
   six after those (2026-12-11, m55-m68, ids 56-61) are a third and fourth
   group for each of THE FEDS, THE ORG and THE KLANG, likewise mixed.
+  The last two (2026-12-13, ids 62-63) are the GENERICS
+  (REGULUS-SPEC §24.14 (24.14.5)): ten FACTIONLESS in-system missions (`facs` 0 on the
+  header and the group), posted at every station of every faction as the
+  board's filler, in the dockmaster's own voice (`{NAME} DOCK OFFICE.`,
+  no faction named). They carry no encounters, roll at a weight of 240
+  (`rrenc.GEN_WEIGHT`) so nearly every run loads both, and post at a board
+  weight of 2 (`GEN_BOARDW`) so a station's own faction's in-system work
+  stays row 1's likelier pick. A job that comes back to the posting desk
+  is a `giver dock` step whose talk pays `rep SPK 1`: the speaker is the
+  station, so the standing is the giver's faction's without naming it.
 
   At a run's start the galaxy seed DRAWS groups by their `weight` (only
   groups whose `facs` and tier window the galaxy has), each while it fits
