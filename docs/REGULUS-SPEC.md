@@ -12427,6 +12427,22 @@ Then: every upgrade buyable after its prerequisite, MOREL on JUMP TANK III
 at the run level 4, `jtank_of`'s fence, `RP_TANK` the WREN's tank, and
 `rrabi.inc`'s `RRPB_*`/`RRPM_*`/`RRPU_*`/`RR_JRUNMAX` equal to the host's.
 
+**Costs** (measured, against the tree before it and before the hub cheat
+and the tier step that landed beside it): SHL's image **28,752 -> 29,677
+(+925)**: ten catalogue rows and their words for fourteen (six rows, their
+names and two description lines each, ~480), the `star` icon (32),
+`sh_nperk` rewritten with `sh_nfit`/`sh_nslot` and the PERK FLAGS (~150),
+`nr_nofit0` and START RUN's check (~140), `sh_award`'s KEEPSAKE and
+MEMORIAL FUND and the ` +40%` (~70); STN **+67** (`st_cusl` 21, SMUGGLER's
+sting 8, CONTRACTOR's pay 21 - `rrmsnc.inc`, STN's copy - JINK in
+`rd_derive` 13); SCR **+141** (`tr_hag` 31 and its two calls, SMUGGLER's
+scan 8, CONTRACTOR's abandon 29, FUEL ATLAS 45); FLT **+9** (JINK in
+`fl_miss`); the spine **+11** (the fence's spare slot); NAV 0. bss
+unchanged in every module. The slots re-derive (`rrbudget`): M1 +928, M3
++144, M4 +64 (WATCH: 15 bytes idle in M1, 2 in M4, after the merge); the
+launch claim 404 -> 406 KB with the cheat and the tier step, of the ceiling
+454.
+
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
 The owner (2026-12-08): *"The game needs a better windowed title screen.

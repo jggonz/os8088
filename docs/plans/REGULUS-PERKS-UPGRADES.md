@@ -34,6 +34,9 @@ built, the decisions this file left open:
   KEEPSAKE); HAGGLER shares NEST EGG's coins, CONTRACTOR the perk-slot
   icon, FUEL ATLAS HARDPOINT's sight.
 
+- **Bytes**: SHL +925, STN +67, SCR +141, FLT +9, the spine +11, NAV 0
+  (REGULUS-SPEC 15.10.6's costs).
+
 The deferred perk-upgrade (section 0's "one of the weaker perks should get
 an upgrade of its own") is NOT built and has no reserved row: the owner
 kept the upgrade page at exactly ten (2026-12-13).
