@@ -22243,6 +22243,8 @@ on the host**: the text once, then a line-length list for each width (a
 line is the next n characters; the one space after it is the break). So a
 guest page draws lines and never wraps; `rrtext.unpack_topic` is the
 reference reader (the guest's walk) and `topic_page` an entry's lines.
+*Amended by 19.11.7: that is the form the WINDOW holds; a topic may be
+stored without its lists, which the spine makes again at the open.*
 **Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
 keys read out of the spine's own `rr_keys` (a key moved there moves the
 words), the typed ones out of `TYPED` until the keyboard rework;
@@ -22639,6 +22641,72 @@ claim 385 -> 383 KB (+ spine 409 -> 407), headroom 45 -> 47 KB; group 2
 52,072 -> 52,011 bytes packed. `t_regulus_sim` checks the image carries
 the recording's stream, unpacking to it (red: a bit off is not carried);
 the demo played to its end on CGA reports `600Dh`, its final CRC agreed.
+
+#### 19.11.7 THE LINE LISTS LEFT OUT: made again at the open (`RR_ABI` 185, the disk pass of 2026-12-13)
+
+*Amends 19.11, 19.11.5, 20.3 and 23.6: what the WINDOW holds is unchanged;
+what the DISK and THE STORE hold is not.* A paragraph's two line lists are
+near-random bytes and LZB gets nothing from them: they were 11,451 of the
+encounter chunks' 172,332 unpacked bytes and 11,361 of their 82,323 packed
+(measured by repacking; docs/plans/REGULUS-DISK-PASS-2.md). So a topic may
+be **STORED without them**, and the spine makes them again as it opens it.
+
+**The stored form** is the topic's `'RRK'` image with every paragraph's two
+lists taken out: the head's flag byte (`RRKH_FLAGS`, offset 10, the low byte
+of the word that was zero) has `RRKH_LISTS` (1) set, the size word and the
+rows' offsets are the STORED image's, and everything else is as it was.
+`rrtext.strip_lists` makes it and refuses an image whose lists the guest's
+wrap would not make again byte for byte. Stored so: **every encounter
+chunk** (`rrenc.set_bytes`; the base set is not a topic and is as it was)
+and **six of the store's seven topics** (`rrtext.STRIPPED`). **TUTOR is
+stored whole**: its control lists never rewrap (19.11), so its lists are
+not a wrap's.
+
+**The open.** `rr_kfix` (the spine) is called where an image has just been
+unpacked - by `rr_tpcopy` with the image at `RRK_WIN`, by `rr_sv_enctop`
+with it behind THE BASE (23.15.3). A whole image (no flag) is moved down to
+`RRK_WIN` or left where it is, as before. A stored image is first moved to
+the window's TOP (`RRK_WIN + RRK_ROOM`, backwards), then walked forwards
+into `RRK_WIN`: the head and rows copied and the flag cleared; an entry at
+a time its row's offset rewritten, pic, picid, title, sub and the paragraph
+count copied, each paragraph's text copied and its NARROW and WIDE lists
+written after it by `rr_kwrap` at the head's two widths, and the rest of
+the entry (a node's choices, a page's options) copied as it is up to the
+next row's stored offset. The size word is written last. Because the whole
+image fits the window, the walk's writes never reach what it has still to
+read; the builders hold both bounds (a chunk's stored bytes at most
+`RRK_MAX` less the base, its whole bytes at most `RRK_MAX`).
+
+**The wrap** (`rr_kwrap`) is `rrtext.wrap` as `rrtalk.wrap` maps it to
+stored bytes: greedy at blanks, the blank a line ends at not in it; a word
+past the width split at the width; a token byte 1..`RRK_TOKN` counted at
+its widest (`rr_ktokw`, generated from `rrtalk.TOKW`: `RR_KTOKW` in
+`rrtopic.inc`); a blank that begins a line no cut; a text that ends at a
+cut gets no empty line after it; the empty text one line of 0.
+`rrtext.expand_lists` and `guest_wrap` are the two routines statement for
+statement.
+
+**No reader changed**: STN's talk, SHL's and SCR's pages and
+`RRSV_TENTRY` read the window's whole form as before, so nothing is
+wrapped at a draw. Entries read alone out of an entry table (19.11.5.2:
+SHIPS' SCANs) have no lists and are untouched.
+
+**A chunk's cut** goes by its STORED bytes now: `CHUNK_CAP` 4,096 whole ->
+**4,608 stored** (all the window holds behind the base), so the same talks
+make 59 chunks where they made 67. **THE BASE** is covered from the
+store's talks as stored (no lists in its documents).
+
+**The cost.** The spine +254 bytes (image 15,936 -> 16,190). At an open,
+one backwards move and one forwards walk of the image beside its unpack:
+PREDICTED about 0.1 to 0.2 s on the 5150 for the largest chunk, to be
+measured in the pass's final run. Nothing per frame.
+
+MEASURED (`make build/regulus360.img`): `REGULUS.ENC` 93,126 -> **80,950**
+bytes; THE TOPIC STORE 16,464 -> **14,736** bytes resident (the launch
+claim 412 -> 410 KB); `REGULUS.O88` 351,878 -> **338,230**; the 360KB
+disk's free clusters 7 -> **20**. `t_regulus_kexp` runs the spine's own
+`rr_kfix` and `rr_kwrap` on an emulated 8086 over every topic, every
+shipped chunk and made-up texts at widths 1 to 60, with two red arms.
 
 ### 19.12 Keys (amends 17.5)
 
@@ -23564,7 +23632,11 @@ every call into the core a NEAR call, every read of its tables a DS read
 (`rrstncd.inc`, `rrstn.inc`, `rrarms.inc`, `rrdtab.inc`) are STN's data,
 and the bss is ONE chain off the image's end (`rrstnb.inc`, `ST_B0` =
 `rr_image_end`; `ST_TBSS` still names the end of the fields the pages and
-talks name, for the record). `RRM_TLK` 19 and `RRM_STC` 20 are retired,
+talks name, for the record; *since the disk pass of 2026-12-13 the chain
+starts at the next 256-byte boundary past the image and THE UNION is its
+last field - a bss address with an E8h byte in it is taken for a CALL by
+the near-call filter and its references stop packing, so no field named
+by the code lies in a page E8xxh*). `RRM_TLK` 19 and `RRM_STC` 20 are retired,
 `RRS_M5` and `RRS_M6` gone (`RR_NSLOT` 11 -> 9), `RRC_STC` gone (the
 context block 58 -> 54 bytes, `RRC_LNAV` at 48), the debug block's
 `RRDB_SLOTID` 50 -> 46 (section 9), and `tools/rrstcchk.py`, which held
@@ -23768,7 +23840,8 @@ interiors are puts of their own. Everything is drawn
 on page 0 and the DIRTY RECTANGLE copied to page 1 (a cursor move copies
 its two cells and its line). **At the join** STN adopts nothing of SHL's
 code (it is not shared); a shared row-table putter would replace `st_tput`
-and `st_run1`, and the page bookkeeping (`st_copyall`) stays.
+and `st_run1`, and the page bookkeeping stays (`st_copyall` then; a bare
+`ret` since 19.14.3, removed in the disk pass of 2026-12-13).
 
 **The outlines as built**: `rrship.py stn` writes `rrstn.inc` from
 `rrshipart.py`'s layouts (`stn_layout`: its own `prove_mask`, `pixel_outline`
@@ -23925,7 +23998,7 @@ adapter: an open or a Tab costs more than a quarter second everywhere
 (below), so its progress is better seen than hidden. With two pages
 (Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
 (`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
-(`st_copyall`; *no copy since 19.14.3*); CGA has one page. Until now it always drew page 0, which
+(`st_copyall`; *no copy since 19.14.3, the routine removed 2026-12-13*); CGA has one page. Until now it always drew page 0, which
 the flight's flip parity left shown one open in two (Hercules: the owner's
 report; mode 0Dh: never shown). `regulushold` opens and closes four times
 at once, the class alternating, and holds the glass's panel a frame after

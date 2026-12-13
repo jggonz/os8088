@@ -309,11 +309,11 @@ fl_exit:
 ; =============================================================================
 fl_init:
     call fl_optap                   ; the options, as they stand (5.4)
-    xor di, di                      ; CRC-16/CCITT-FALSE, a table of 256
-.t:
-    mov ax, di
-    mov ah, al
-    xor al, al
+    xor bx, bx                      ; CRC-16/CCITT-FALSE, a table of 256
+.t:                                 ; (BX = 2 x the entry)
+    mov ax, bx
+    shr ax, 1
+    xchg al, ah
     mov cx, 8
 .b:
     shl ax, 1
@@ -321,11 +321,10 @@ fl_init:
     xor ax, 0x1021
 .nc:
     loop .b
-    mov bx, di
-    shl bx, 1
     mov [fl_crct + bx], ax
-    inc di
-    cmp di, 256
+    inc bx
+    inc bx
+    cmp bh, 2
     jb .t
     mov es, [rr_ctx + RRC_SDS]      ; A RETURN DOOR (REGULUS-SPEC 7.4): the
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_RESUME ; flight goes on - the
@@ -410,13 +409,11 @@ fl_setup:
 %if FSIM_SIZE & 1
     stosb
 %endif
-    mov [es:SC_zero], ax            ; the origin fl_zero points a spawn at:
-    mov [es:SC_zero + 2], ax        ; nothing else writes it, so it is
-    mov [es:SC_zero + 4], ax        ; zeroed here, once a setup
-    mov [es:SC_zero + 6], ax
-    mov [es:SC_zero + 8], al
-    mov ax, [fl_sseed]
-    mov [es:FS_seed], ax
+    mov di, SC_zero                 ; the origin fl_zero points a spawn at:
+    mov cl, 4                       ; nothing else writes it, so its nine
+    rep stosw                       ; bytes are zeroed here, once a setup
+    stosb                           ; (CX is 0 after the rep above)
+    mov [es:FS_seed], dx            ; (DX still the seed)
     mov al, [fl_sp]
     mov ah, FSS_SIZE
     mul ah
@@ -541,59 +538,72 @@ fl_setup:
     add ax, fa_tab
     mov si, ax
     mov di, SC_area
-    mov cx, FA_SIZE + FA_NBLOB * 5  ; (SC_neb follows SC_area)
-    push cx
-    mov cx, FA_SIZE
+    mov cx, FA_SIZE                 ; (SC_neb follows SC_area)
     rep movsb
-    pop cx
-    sub cx, FA_SIZE
     mov si, fa_neb
+    mov cl, FA_NBLOB * 5
     rep movsb
-    mov byte [es:RRST_RESTART], 0
-    mov word [es:SC_ckpos], 0FFFFh  ; no checkpoint CRC running
+    ; the cosmetic scratch, by RUNS of stosw (DI walks them; CX is 0 after
+    ; each rep, so a count is a byte)
     xor ax, ax
-    mov [es:SC_dmov], ax
-    mov [es:SC_dpitch], ax
-    mov [es:SC_dyaw], ax
-    mov [es:SC_droll], ax
+    mov [es:RRST_RESTART], al
+    dec ax
+    mov [es:SC_ckpos], ax           ; 0FFFFh: no checkpoint CRC running
+    inc ax
+    mov di, SC_dmov                 ; SC_dmov, SC_dpitch, SC_dyaw, SC_droll
+    mov cl, 4
+    rep stosw
     mov [es:SC_fev], ax
     mov [es:SC_fev2], ax
-    mov [es:SC_eflash], ax          ; (and SC_pflash)
-    mov word [es:SC_dots], 0FFh     ; (RR_SIMVER 28) no dots, no burst
-    mov word [es:SC_dots + 2], 0FFh
-    mov word [es:SC_dots + 4], 0FFh
-    mov word [es:SC_dots + 6], 0FFh
-    mov [es:SC_dnext], ax           ; (and SC_dside)
-    mov word [es:SC_burst], 0FFh    ; (and SC_bhit)
-    mov [es:SC_dtick], ax
-    mov [es:SC_vside], ax           ; (A4: and SC_tprev; SC_uprev; SC_jc,
-    mov [es:SC_uprev], ax           ; SC_unote; SC_unoten)
-    mov [es:SC_jc], ax
-    mov [es:SC_unoten], al
-%if SC_tprev != SC_vside + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
- %error "A4's FRAME words: the setup clears them in pairs"
+    mov di, SC_eflash
+    stosw                           ; SC_eflash, SC_pflash
+    mov ax, FAI_APPROACH
+    stosw                           ; SC_aip (and SC_calm: no peaceful leave)
+    mov ax, 0101h
+    stosw                           ; SC_psh, SC_esh: shields up
+    xor ax, ax
+    stosw                           ; SC_comm, SC_commn
+    mov al, 0FFh
+    mov cl, FL_DOTN
+    rep stosw                       ; (RR_SIMVER 28) no dots: dw 0FFh a slot
+    xor ax, ax
+    stosw                           ; SC_dnext, SC_dside
+    mov al, 0FFh
+    stosw                           ; SC_burst 0FFh (none), SC_bhit 0
+    xor ax, ax
+    mov di, SC_dtick
+    stosw                           ; SC_dtick
+    stosb                           ; SC_arb
+    stosw                           ; SC_pdt (RR_SIMVER 10): no death seen
+    inc di                          ; (SC_pdie is FRAME's)
+    mov si, fx_dir                  ; FX_DIR and FD_SHARD where FRAME reads
+    mov cl, 48 + 16                 ; them (SC_fdsh follows SC_fxdir)
+    rep movsb
+    mov di, SC_vside                ; (A4) SC_vside, SC_tprev; SC_uprev;
+    stosw                           ; SC_jc, SC_unote; SC_unoten
+    stosw
+    stosw
+    stosb
+%if SC_tprev != SC_vside + 1 || SC_uprev != SC_tprev + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
+ %error "A4's FRAME words: the setup clears them as one run"
 %endif
 %if FL_DOTN != 4 || SC_dside != SC_dnext + 1 || SC_bhit != SC_burst + 1
  %error "the dots' setup writes four slots and two pairs"
 %endif
-    mov [es:SC_arb], al
-    mov [es:SC_comm], ax            ; (and SC_commn)
-    mov word [es:SC_aip], FAI_APPROACH  ; (and SC_calm: no peaceful leave)
-%if SC_calm != SC_aip + 1
- %error "the setup clears SC_calm with SC_aip"
+%if SC_dpitch != SC_dmov + 2 || SC_pflash != SC_eflash + 1 || SC_aip != SC_eflash + 2 || SC_calm != SC_aip + 1 || SC_psh != SC_aip + 2 || SC_esh != SC_psh + 1 || SC_comm != SC_psh + 2 || SC_commn != SC_comm + 1 || SC_dots != SC_comm + 2 || SC_dnext != SC_dots + 8 || SC_burst != SC_dnext + 2
+ %error "the setup's stosw run: SC_eflash .. SC_bhit are not in that order"
 %endif
-    mov word [es:SC_psh], 0101h     ; (and SC_esh): shields up
-    mov [es:SC_pdt], ax             ; (RR_SIMVER 10) no death seen; FX_DIR
-    mov si, fx_dir                  ; and FD_SHARD where FRAME reads them
-    mov di, SC_fxdir                ; (SC_fdsh follows it)
-    mov cx, 48 + 16
-    rep movsb
+%if SC_arb != SC_dtick + 2 || SC_pdt != SC_arb + 1 || SC_pdie != SC_pdt + 2 || SC_fxdir != SC_pdie + 1 || SC_fdsh != SC_fxdir + 48
+ %error "the setup's stosw run: SC_dtick .. SC_fdsh are not in that order"
+%endif
+%if FA_NBLOB * 5 > 255 || SC_neb != SC_area + FA_SIZE || RRSR_DATA / 2 > 255
+ %error "the setup's byte counts"
+%endif
     mov word [es:SC_fwy], 8000h     ; (no WY is (-32768, ...): the roll made)
     inc word [es:RRST_SETUPS]       ; a FLIGHT set up (12.8.1: a fight begun
                                     ; is a spawn's, fl_tspawn)
     mov di, RRST_REC
-    xor ax, ax
-    mov cx, RRSR_DATA / 2
+    mov cl, RRSR_DATA / 2           ; (AX is 0, CX is 0)
     rep stosw
     mov ax, [fl_sp]
     mov [es:RRST_REC + RRSR_PLAYER], ax
@@ -656,45 +666,44 @@ fl_shipin:
     push ax
     call fl_pstart
     pop ax
-    mov [es:FS_putil], al           ; (the record's utilities: RR_ABI 72)
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_HULL]
+    push ds
+    push es
+    pop ds                          ; DS = STATE to the end
+    mov [FS_putil], al              ; (the record's utilities: RR_ABI 72)
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_HULL]
     or ax, ax
     jnz .h
     inc ax
 .h:
-    cmp ax, [es:FS_phull]
-    jae .s
-    mov [es:FS_phull], ax
-.s:
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_SHIELD]
-    cmp ax, [es:FS_pshield]
-    jae .e
-    mov [es:FS_pshield], ax
-.e:
-    mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_ENERGY]
-    cmp ax, [es:FS_penergy]
-    jae .a
-    mov [es:FS_penergy], ax
-.a:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO]
-    cmp al, [es:FS_pammo]
+    mov bx, FS_phull
+    call fl_min
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_SHIELD]
+    mov bx, FS_pshield
+    call fl_min
+    mov ax, [RRST_RUN + RRRN_SHIP + RRSH_ENERGY]
+    mov bx, FS_penergy
+    call fl_min
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_AMMO]
+    cmp al, [FS_pammo]
     jae .a1
-    mov [es:FS_pammo], al
+    mov [FS_pammo], al
 .a1:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_AMMO + 1]
-    cmp al, [es:FS_pammo + 1]
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_AMMO + 1]
+    cmp al, [FS_pammo + 1]
     jae .f
-    mov [es:FS_pammo + 1], al
+    mov [FS_pammo + 1], al
 .f:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES]
-    cmp al, [es:FS_pflare]
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_FLARES]
+    cmp al, [FS_pflare]
     jae .r
-    mov [es:FS_pflare], al
+    mov [FS_pflare], al
 .r:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
+    mov al, [RRST_RUN + RRRN_SHIP + RRSH_ROUTE]  ; the power ROUTING as
     cmp al, 3                       ; saved (19.6, H1; the fence keeps it
-    jae .x                          ; under 3, rrsim ROUTE_N)
-    mov [es:FS_proute], al
+    jae .xp                         ; under 3, rrsim ROUTE_N)
+    mov [FS_proute], al
+.xp:
+    pop ds
 .x:
     ret
 
@@ -754,10 +763,8 @@ fl_tick:
     xor di, di
     mov cx, FSIM_START / 2
     rep movsw
-    mov si, SC_ckbuf                ; ...and the segment's start state
-    mov di, RRST_RSTART
-    mov cx, FSIM_START / 2
-    rep movsw
+    call fl_snap                    ; ...and the segment's start state: the
+                                    ; blocks just put back (ES = STATE)
     mov ax, [FS_tick]
     mov [RRST_REC + RRSR_T0], ax
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_MID
@@ -790,13 +797,16 @@ fl_tick:
     mov cx, (FSIM_SIZE + 1) / 2
     cld
     rep movsw
-    mov si, FSIM_NAV
-    mov di, SC_ckbuf + FSIM_SIZE
-    mov cx, (FSIM_NVB + 1) / 2
+    mov si, FSIM_NAV                ; (DI is at SC_ckbuf + FSIM_SIZE, CX 0)
+    mov cl, (FSIM_NVB + 1) / 2
     rep movsw
+%if FSIM_SIZE & 1 || (FSIM_NVB + 1) / 2 > 255
+ %error "the checkpoint's copy: FSIM_SIZE is even and the NAV block a byte's words"
+%endif
     pop es
-    mov word [SC_ckpos], 0
-    mov word [SC_ckcrc], 0FFFFh
+    mov [SC_ckpos], cx              ; 0
+    dec cx
+    mov [SC_ckcrc], cx              ; 0FFFFh
     mov ax, [FS_tick]
     mov [SC_cktick], ax
     jmp short .x
@@ -823,10 +833,10 @@ fl_tick:
     mov [RRST_CKTICK], ax
     inc word [RRST_CKN]
     sub ax, [RRST_REC + RRSR_T0]    ; THE BLACK BOX's list: the CRC after
-    mov bl, ah                      ; 256 n ticks of the segment, n = this
-    xor bh, bh                      ; copy's tick less the segment's start,
-    or bx, bx                       ; >> 8 (0: the copy that closed the last
-    jz .x                           ; segment, not this one's)
+    xor bx, bx                      ; 256 n ticks of the segment, n = this
+    or bl, ah                       ; copy's tick less the segment's start,
+    jz .x                           ; >> 8 (0: the copy that closed the last
+                                    ; segment, not this one's)
     cmp bx, RRCK_MAX
     jbe .ckl
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL ; the list is full: a fresh
@@ -899,13 +909,13 @@ fl_link:
     pop es
     mov bx, FS_phull
     mov ax, [FS_pstat + FSS_hull_max]
-    call .min
+    call fl_min
     mov bx, FS_pshield
     mov ax, [FS_pstat + FSS_shield_max]
-    call .min
+    call fl_min
     mov bx, FS_penergy
     mov ax, [FS_pstat + FSS_energy_max]
-    call .min
+    call fl_min
     mov al, [FS_pstat + FSS_w + FSW_ammo]
     or al, al
     jz .a1
@@ -935,8 +945,8 @@ fl_link:
     jb .pb
 .x:
     ret
-.min:                               ; [BX] = min([BX], AX)
-    cmp [bx], ax
+fl_min:                             ; [BX] = the least of it and AX (unsigned;
+    cmp [bx], ax                    ; DS = STATE; fl_shipin's too)
     jbe .m
     mov [bx], ax
 .m:
@@ -1211,18 +1221,12 @@ fl_ulink:
     shr al, 1
     jnc .n
     push ax
-    push bx
-    call fl_upress
-    pop bx
-    push bx
-    mov bl, 1
-    call fl_evroom
-    pop bx
-    jc .r
+    call fl_upress                  ; (keeps BX)
     mov dl, FEVT_UTIL
     mov dh, bl
-    call fl_evput
-.r:
+    push bx
+    call fl_ev1
+    pop bx
     pop ax
 .n:
     inc bx
@@ -1323,16 +1327,10 @@ fl_tlink:
     pop es
     or al, al
     jz fl_talk.x
-    push ax
-    mov bl, 1
-    call fl_evroom
-    pop ax
-    jc fl_talk
-    push ax
     mov dl, FEVT_TALK
     mov dh, al
-    call fl_evput
-    pop ax
+    call fl_ev1                     ; (keeps DX)
+    mov al, dh
 ;   (falls into fl_talk)
 
 ; fl_talk - rrsim talk_event: AL = TALK_*. An enemy present: ENGAGE ends a
@@ -1493,14 +1491,11 @@ fl_evroom:
     sub ax, [RRST_REC + RRSR_N]     ; (N <= RRSR_MAX: fl_rec's fence)
     xor bh, bh
     cmp ax, bx
-    jae .ok
+    jae fl_evr                      ; (CF = 0)
 .full:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
 .no:
     stc
-    ret
-.ok:
-    clc
 fl_evr:
     ret
 
@@ -1528,14 +1523,13 @@ fl_evput:
 ; 0), so no restart is counted; CF = 1 when it stands (a Skirmish's, or
 ; RES_LOST). Keeps everything but the flags.
 fl_dissolves:
+    cmp byte [FS_result], FRES_LOST
+    je .st
     test byte [FS_flags], FSF_SKIRM ; (RR_SIMVER 60: a SYSTEM flight that is
     jnz .st                         ; SETUP's skirmish freezes - 18.26.5)
     test byte [FS_flags], FSF_SYS
     jz .st
-    cmp byte [FS_result], FRES_LOST
-    je .st
-    clc
-    ret
+    ret                             ; (CF = 0: the TEST's)
 .st:
     stc
     ret
@@ -1551,11 +1545,7 @@ fl_fresh:
     push es
     push ds
     pop es
-    xor si, si
-    mov di, RRST_RSTART
-    mov cx, FSIM_START / 2
-    cld
-    rep movsw
+    call fl_snap                    ; (ES = STATE)
     pop es
     xor ax, ax
     mov [RRST_REC + RRSR_N], ax
@@ -1882,8 +1872,9 @@ fl_sim:
 .l1:
     and ax, FIN_MASK                ; 1
     mov [SC_inp], ax
-    mov word [SC_ev], 0
-    mov word [SC_ev2], 0
+    xor cx, cx
+    mov [SC_ev], cx
+    mov [SC_ev2], cx
     mov cl, [FS_cyc]
     and cl, 7
     mov dx, 1
@@ -2191,7 +2182,7 @@ fl_sim:
 .bc:
     cmp byte [FS_bump_cool], 0
     jne .fence
-    or word [SC_ev], FEV_BUMP
+    or byte [SC_ev + 1], FEV_BUMP >> 8
     cmp byte [FS_putil], 0          ; (RR_SIMVER 31) a TUSK rams
     je .bnt
     mov al, FUK_TUSK
@@ -2233,11 +2224,11 @@ fl_sim:
     cmp byte [FS_ai], FAI_FLEE
     jne .lost
     mov byte [FS_result], FRES_E_ESCAPED
-    or word [SC_ev], FEV_E_JUMP
+    or byte [SC_ev + 1], FEV_E_JUMP >> 8
     jmp short .lo
 .lost:
     mov byte [FS_result], FRES_P_ESCAPED
-    or word [SC_ev], FEV_LOST
+    or byte [SC_ev + 1], FEV_LOST >> 8
     ; --- 9, the local object's half (RR_SIMVER 8): its range; gone at the
     ; fence; a bump under its radius (pushed out, the ship stopped)
 .lo:
@@ -2249,8 +2240,9 @@ fl_sim:
     call fl_rlen
     cmp ax, FFENCE
     jb .lr
-    mov byte [FS_lkind], 0          ; past the fence: gone
-    mov word [FS_lrange], 0
+    xor ax, ax                      ; past the fence: gone
+    mov [FS_lkind], al
+    mov [FS_lrange], ax
     jmp short .s10
 .lr:
     mov [FS_lrange], ax
@@ -2281,7 +2273,7 @@ fl_sim:
     mov word [FS_pspeed], 0         ; the ship stopped
     cmp byte [FS_bump_cool], 0
     jne .s10
-    or word [SC_ev], FEV_BUMP       ; once an episode: the event, a bite
+    or byte [SC_ev + 1], FEV_BUMP >> 8 ; once an episode: the event, a bite
     mov ax, [FS_pshield]
     sub ax, FBUMP_DMG
     jae .lb1
@@ -2552,7 +2544,7 @@ fl_ring:
 .m:
     cmp ax, FRING_IN
     jae .fr
-    or word [SC_ev2], FEV2_GATE     ; through the aperture
+    or byte [SC_ev2 + 1], FEV2_GATE >> 8 ; through the aperture
 .no:
     stc
     pop ax
@@ -2735,7 +2727,7 @@ fl_tdrop:
     mov cx, FS_thing + FTH_N * FST_SIZE
     sub cx, si
     rep movsb
-    mov cx, FST_SIZE
+    mov cl, FST_SIZE                ; (CX is 0)
     xor al, al
     rep stosb
     pop es
@@ -2786,16 +2778,16 @@ fl_field:
     mov [si + FST_tsrc], al
     mov ax, [FS_seed]
     mov [si + FST_tseed], ax
-    mov ax, [FS_P]
-    mov [si + FST_T], ax
-    mov ax, [FS_P + 2]
-    mov [si + FST_T + 2], ax
-    mov ax, [FS_P + 4]
-    mov [si + FST_T + 4], ax
-    mov ax, [FS_P + 6]
-    mov [si + FST_T + 6], ax
-    mov al, [FS_P + 8]
-    mov [si + FST_T + 8], al
+    push si                         ; the enemy's place, its nine bytes
+    push es                         ; (DF clear: fl_thnew's)
+    push ds
+    pop es
+    lea di, [si + FST_T]
+    mov si, FS_P
+    mov cx, 9
+    rep movsb
+    pop es
+    pop si
     mov al, [es:fs_frad + bx]
     mov [si + FST_trad], al
     call fl_sloads                  ; (RR_SIMVER 47) ONE load: the others
@@ -2805,7 +2797,7 @@ fl_field:
     mov ax, [FS_range]
     mov [si + FST_trange], ax
     mov byte [si + FST_tmodel], 0FFh
-    or word [SC_ev2], FEV2_FIELD
+    or byte [SC_ev2 + 1], FEV2_FIELD >> 8
     test byte [si + FST_tflags], FTF_CARGO
     jz .x
     mov di, FS_thing                ; rrsim kill_pod (RR_SIMVER 33): A KILL'S
@@ -2929,6 +2921,9 @@ fl_etfit:
     jmp short .l
 .x:
     ret
+%if FS_tyaw != FS_tpitch + 1
+ %error "decide clears tpitch and tyaw as a word"
+%endif
 %if FS_eutim != FS_eutil + 1
  %error "rr_etier's records are FLT's mounts; eutil, eutim a word"
 %endif
@@ -3252,15 +3247,11 @@ fl_beam:
     cmp si, ax
     ja .m1
 .hit:
-    pop di
-    pop si
     stc
-    ret
-.m1:
+.m1:                                ; (a miss: CF = 0, the JA's and the JLE's)
     pop di
     pop si
 .miss:
-    clc
     ret
 
 ; fl_spawn - rrsim spawn_bolt(): AL = the owner, [SC_spos] -> its position
@@ -3397,8 +3388,7 @@ fl_decoy:
     jnc .c0
     mov byte [SC_dch], FUT_DECOY
 .c0:
-    mov dl, al
-    mov dh, ah
+    mov dx, ax
     mov cl, FFK_FSHIFT
     shl dh, cl
     or dh, FFK_DECOY                ; the bits a decoyed missile takes
@@ -3451,12 +3441,8 @@ fl_cone:
     cwd
     xor ax, dx
     sub ax, dx
-    cmp ax, bx
-    jae .o
-    stc
-    ret
-.o:
-    clc
+    cmp ax, bx                      ; (inside: CF = 1; every way to .o
+.o:                                 ; has CF = 0)
     ret
 
 ; fl_pseek - rrsim player_seek(): step 9b, phase 2, the lock for the alt
@@ -3487,7 +3473,7 @@ fl_pseek:
     cmp al, ah
     jb .s
     mov al, ah
-    or word [SC_ev2], FEV2_LOCK
+    or byte [SC_ev2 + 1], FEV2_LOCK >> 8
 .s:
     mov [FS_plock], al
 .x:
@@ -3525,7 +3511,7 @@ fl_eseek:
     cmp al, ah
     jb .s
     mov al, ah
-    or word [SC_ev2], FEV2_ELOCK
+    or byte [SC_ev2 + 1], FEV2_ELOCK >> 8
 .s:
     mov [FS_elock], al
 .x:
@@ -3562,11 +3548,8 @@ fl_eflare:
     FL_NEAR 0, FFLARE_R
     FL_NEAR 3, FFLARE_R
     FL_NEAR 6, FFLARE_R
-    mov word [SC_spos], FS_P        ; inbound: a flare where it is
-    xor ax, ax
-    mov [SC_vel], ax
-    mov [SC_vel + 2], ax
-    mov [SC_vel + 4], ax
+    call fl_zero                    ; no velocity...
+    mov word [SC_spos], FS_P        ; ...at the enemy's place
     mov al, FFK_ENEMY | FFK_FLARE
     mov dx, FFLARE_LIFE             ; (DH = 0: no damage)
     call fl_spawnx
@@ -3611,7 +3594,7 @@ fl_pfire:
     jz .x
     cmp byte [FS_pflare], 0
     jne .f1
-    or word [SC_ev2], FEV2_DRY
+    or byte [SC_ev2 + 1], FEV2_DRY >> 8
     ret
 .f1:
     cmp byte [FS_pfcool], 0
@@ -3642,12 +3625,9 @@ fl_pfire:
     jz .x
     cmp byte [di], 0
     jne .x
-.m:
     mov al, [si + FSW_kind]
     or al, al                       ; (FWK_NONE is 0)
     jz .x
-    cmp byte [di], 0
-    jne .x
     mov cl, [si + FSW_energy]
     xor ch, ch
     cmp [FS_penergy], cx
@@ -3656,7 +3636,7 @@ fl_pfire:
     je .ok
     cmp byte [di + FS_pammo - FS_pcool], 0
     jne .ok
-    or word [SC_ev2], FEV2_DRY
+    or byte [SC_ev2 + 1], FEV2_DRY >> 8
 .x:
     ret
 .ok:
@@ -3670,8 +3650,8 @@ fl_pfire:
     push cx
     call .arc
     pop cx
-    jnc .x
-    jmp short .bf
+    jc .bf
+    ret
 .bh:
     cmp ah, FWK_FX_HEAT << FWK_FXSH ; (RR_SIMVER 30) a HEAT mount LOCKED
     jne .bf                         ; fires nothing until it is cold
@@ -3706,9 +3686,9 @@ fl_pfire:
     je .hit
     cmp ah, FWK_FX_BURST << FWK_FXSH
     jne .bm
-    call .arc                       ; a BURST: its cone, at once
-    jnc .x
-    jmp short .hit
+    call .arc
+    jc .hit
+    ret
 .bm:
     test byte [FS_flags], FSF_ENEMY ; (no enemy: at nothing)
     jz .x
@@ -3845,9 +3825,7 @@ fl_pfire:
     jae .an
 .ay:
     stc
-    ret
-.an:
-    clc
+.an:                                ; (CF = 0 on every way here but .ay's)
     ret
 .ab:                                ; |DX| against BX, unsigned
     or dx, dx
@@ -3892,7 +3870,7 @@ fl_pfire:
     mov al, [FS_plock]              ; a missile needs the lock (its own)
     cmp al, [si + FSW_area]
     jae .ml
-    or word [SC_ev2], FEV2_NOLOCK
+    or byte [SC_ev2 + 1], FEV2_NOLOCK >> 8
     ret
 .ml:
     test byte [SC_full], 2          ; (the memo: no slot, no missile)
@@ -3961,7 +3939,7 @@ fl_nova:
     call .ab
     jae .n
     mov byte [bx + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
 .n:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
@@ -4097,7 +4075,7 @@ fl_thistle:
     cmp al, FUT_TKILL
     jae .sh
     mov byte [si + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
 .sh:
     cmp word [SC_r], FUT_TNEAR
     jae .x
@@ -4192,8 +4170,8 @@ fl_jam:
     jae .x
     mov byte [SC_jam], 1
     mov ax, [FS_estat + FSS_speed_max]
-    mov cx, 8
-    mul cx
+    mov cl, 3                       ; x 8, its low word (as the MUL's)
+    shl ax, cl
     mov bx, ax
     mov ax, [FS_pstat + FSS_speed_max]
     mov cx, 9
@@ -4330,7 +4308,7 @@ fl_bolts:
     jnz .live
     test al, FFK_MSL                ; a missile's life ran out
     jz .n
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
     jmp .n
 .live:
     test al, FFK_FLARE | FFK_DECOY
@@ -4358,7 +4336,7 @@ fl_bolts:
     FL_NR 0
     FL_NR 3
     FL_NR 6
-    or word [SC_ev2], FEV2_NEAR
+    or byte [SC_ev2 + 1], FEV2_NEAR >> 8
 .nr:
     mov cx, [bx + FSB_pos + 7]      ; R = the shot less its target, z
     test byte [bx + FSB_flags], 1   ; first (the axis a shot flies along):
@@ -4519,7 +4497,7 @@ fl_bolts:
     jnc .n
     mov byte [bx + FSB_life], 0     ; the missile spent on it, and the flare
     mov byte [di + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
     jmp .n
 
 ; fl_bhit - rrsim bolt_hit(): [SC_R] the bolt less the target (integer
@@ -4530,6 +4508,7 @@ fl_bhit:
     xor ah, ah
     add ax, FBOLT_FUSE
     mov [SC_hr], ax
+    mov bx, ax
 %macro FL_Q 1                       ; q = dv SAR 9 (dv is s16: |q| <= 64)
     mov ax, [SC_q + %1]
     mov al, ah
@@ -4544,8 +4523,7 @@ fl_bhit:
     ; so when the four samples on one axis all have |v[c]| >= H = hr +
     ; (hr >> 3) + 1 (> 16 hr / 15), every sample's rlen is >= hr. The
     ; samples on an axis are a straight line, so its two ends decide
-    mov bx, [SC_hr]
-    mov ax, bx
+    mov ax, bx                      ; (BX = SC_hr)
     shr ax, 1
     shr ax, 1
     shr ax, 1
@@ -4597,9 +4575,8 @@ fl_bhit:
 .out:
     clc
     ret
-.hit:
+.hit:                               ; (CF = 1: the JB's)
     pop bp
-    stc
     ret
 
 ; =============================================================================
@@ -4611,9 +4588,8 @@ fl_bhit:
 fl_reortho:
     cmp al, 8
     jae .z
-    mov si, dx                      ; X
-    mov di, dx
-    add di, 6                       ; Y
+    mov si, dx
+    lea di, [si + 6]
     test al, 2                      ; 2, 3, 6, 7: Y's turn
     jz .ab
     xchg si, di
@@ -4806,18 +4782,17 @@ fl_tspawn:
     mov al, [FS_estat + FSS_flares]
     mov [FS_eflare], al
     xor ax, ax
-    mov [FS_ecool], ax
-    mov [FS_edelay], al
-    mov [FS_elock], al
-    mov [FS_efcool], al
-    mov [FS_ai_timer], al
-    mov [FS_tpitch], al
-    mov [FS_tyaw], al
-    mov [FS_side], al
-    mov [FS_ai], al                 ; FAI_APPROACH
+    mov [FS_ecool], ax              ; the enemy afresh, by words: ecool;
+    mov [FS_edelay], ax             ; edelay, ai;
+    mov [FS_ai_timer], ax           ; ai_timer, tpitch;
+    mov [FS_tyaw], ax               ; tyaw, side;
+    mov [FS_elock], ax              ; elock, efcool;
     mov [FS_far_timer], ax
-    mov [FS_epress], ax             ; (RR_SIMVER 61, 26.2) no pressure, no
-    mov [FS_ppark], al              ; commitment, the parked count afresh
+    mov [FS_epress], ax             ; (and ecommit)
+    mov [FS_ppark], al
+%if FS_ai != FS_edelay + 1 || FS_tpitch != FS_ai_timer + 1 || FS_side != FS_tyaw + 1 || FS_efcool != FS_elock + 1 || FS_ecommit != FS_epress + 1 || FAI_APPROACH != 0
+ %error "fl_tspawn clears the enemy's bytes in pairs"
+%endif
     and byte [FS_flags], ~(FSF_CIVIL | FSF_CLOSE) & 0FFh ; (RR_SIMVER 57: not close)
     test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_CIVIL ; A CIVIL SHIP (RR_SIMVER
     jz .nv                          ; 49, REGULUS-SPEC 22.15): it cruises and
@@ -4842,21 +4817,23 @@ fl_tspawn:
     inc si
     loop .pp
     mov di, FS_X                    ; X, Y, Z = -x, y, -z: along -z, at us
-    mov cx, 9
+    mov cl, 9                       ; (CX is 0)
     xor ax, ax
 .zx:
     mov [di], ax
     inc di
     inc di
     loop .zx
-    mov word [FS_X], -16384
-    mov word [FS_Y + 2], 16384
-    mov word [FS_Z + 4], -16384
     mov [FS_T], ax
     mov [FS_T + 2], ax
     mov [FS_T + 4], ax
     mov [FS_E], ax
     mov [FS_E + 2], ax
+    mov ah, 16384 >> 8
+    mov [FS_Y + 2], ax              ; 16384
+    neg ax
+    mov [FS_X], ax                  ; -16384
+    mov [FS_Z + 4], ax
     mov ax, [FS_estat + FSS_speed_max]
     mov bx, ax
     sar bx, 1
@@ -4941,9 +4918,8 @@ fl_decide:
     mov [SC_py], ax
     mov ax, [FS_P + 7]
     mov [SC_pz], ax
-    ; nosed = pz > 0 and max(|px|, |py|) < pz >> 3
     mov byte [SC_nosed], 0
-    mov cx, [SC_pz]
+    mov cx, ax
     or cx, cx
     jle .nn
     mov ax, [SC_px]
@@ -5169,34 +5145,32 @@ fl_steer:
 .t:
     mov si, dx
     neg si                          ; -tol
+    xor di, di                      ; DI = the yaw: 1, 0 or -1
     cmp ax, dx
     jg .yp
     cmp ax, si
-    jl .ym
-    mov byte [FS_tyaw], 0
-    jmp short .p
+    jge .y0
+    dec di
+    dec di
 .yp:
-    mov byte [FS_tyaw], 1
-    jmp short .p
-.ym:
-    mov byte [FS_tyaw], -1
-.p:
+    inc di
+.y0:
+    xor ax, ax                      ; AL = the pitch, the same way
     cmp bx, dx
     jg .pp
     cmp bx, si
-    jl .pm
-    mov byte [FS_tpitch], 0
-    jmp short .z
+    jge .p0
+    dec ax
+    dec ax
 .pp:
-    mov byte [FS_tpitch], 1
-    jmp short .z
-.pm:
-    mov byte [FS_tpitch], -1
-.z:
+    inc ax
+.p0:
+    mov bx, di
+    mov ah, bl
+    mov [FS_tpitch], ax             ; (and FS_tyaw: one word)
     or cx, cx
     jg .x
-    mov al, [FS_tyaw]
-    or al, [FS_tpitch]
+    or al, ah
     jnz .x
     mov byte [FS_tyaw], 1
 .x:
@@ -5238,9 +5212,7 @@ fd_approach:
     jae .b
     cmp word [SC_lz], 0
     jle .b
-    mov byte [SC_ai], FAI_ATTACK
-    mov al, [FS_prof + FSP_attack_t]
-    mov [FS_ai_timer], al
+    call fd_toatk
     jmp fd_end
 .b:
     cmp word [SC_lz], 0             ; lz < 0 and r < break_r * 16
@@ -5254,8 +5226,7 @@ fd_approach:
     mov byte [SC_ai], FAI_BREAK
     mov al, [FS_prof + FSP_extend_t]
     mov [FS_ai_timer], al
-    mov byte [FS_tyaw], 0
-    mov byte [FS_tpitch], 0
+    mov word [FS_tpitch], 0         ; (and FS_tyaw)
 .x:
     jmp fd_end
 
@@ -5474,10 +5445,8 @@ fl_miss:
     jz .x
     xchg ax, cx
     call fl_draw                    ; DRAW
-    cmp ax, cx                      ; CF = draw < m: it missed
-    ret
-.x:
-    clc
+    cmp ax, cx
+.x:                                 ; (the OR's CF = 0)
     ret
 .abs:
     or ax, ax
@@ -5504,8 +5473,7 @@ fd_break:
     mov al, [FS_ai_timer]
     cmp al, [FS_prof + FSP_extend_t]
     ja .s
-    mov byte [FS_tyaw], 0
-    mov byte [FS_tpitch], 0
+    mov word [FS_tpitch], 0         ; (and FS_tyaw)
 .s:
     cmp byte [FS_ai_timer], 0
     je .o
@@ -5560,9 +5528,7 @@ fd_circle:
 .t:
     cmp byte [FS_ai_timer], 0
     jne .x
-    mov byte [SC_ai], FAI_ATTACK
-    mov al, [FS_prof + FSP_attack_t]
-    mov [FS_ai_timer], al
+    call fd_toatk
 .x:
     jmp fd_end
 
@@ -5666,7 +5632,7 @@ fd_flee:
     jmp short fd_end
 .j:
     mov byte [FS_result], FRES_E_ESCAPED
-    or word [SC_ev], FEV_E_JUMP
+    or byte [SC_ev + 1], FEV_E_JUMP >> 8
 
 fd_end:                             ; recalled when it strays too far
     mov al, [SC_ai]
@@ -5676,16 +5642,16 @@ fd_end:                             ; recalled when it strays too far
     je .s
     cmp al, FAI_HOLD                ; (nor a parley's hold, nor a civil
     jae .s                          ; ship's cruise)
-    mov al, [FS_prof + FSP_recall_r]
-    xor ah, ah
+    mov dl, [FS_prof + FSP_recall_r]
+    xor dh, dh
     mov cl, 6
-    shl ax, cl
-    cmp [SC_r], ax
+    shl dx, cl
+    cmp [SC_r], dx
     jbe .s
-    mov byte [SC_ai], FAI_APPROACH
-.s:
-    mov al, [SC_ai]
-    cmp al, [FS_ai]                 ; (RR_SIMVER 61, 26.3) a change of
+    mov al, FAI_APPROACH
+    mov [SC_ai], al
+.s:                                 ; (AL = SC_ai)
+    cmp al, [FS_ai]
     je .k                           ; state is COMMITTED to
     call fl_ait
     mov ah, [es:bx + FAIT_commit_t]
@@ -5885,9 +5851,9 @@ fl_efire:
 .beam:                              ; it fires; the area says whether it hit
     call .spend
     call .rnd
-    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) HEAT: `lead` a shot,
-    and al, FWK_MASK | FWK_FXMASK   ; LOCKED (255) at HEAT_MAX
-    cmp al, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
+    mov dl, [si + FSW_kind]         ; DL = the kind and its effect
+    and dl, FWK_MASK | FWK_FXMASK
+    cmp dl, FWK_BEAM | (FWK_FX_HEAT << FWK_FXSH)
     jne .bh
     mov al, [di + FS_eheat - FS_ecool]
     add al, [si + FSW_lead]
@@ -5899,9 +5865,7 @@ fl_efire:
 .bs:
     mov [di + FS_eheat - FS_ecool], al
 .bh:
-    mov al, [si + FSW_kind]         ; (RR_SIMVER 36) an ARC hits
-    and al, FWK_MASK | FWK_FXMASK
-    cmp al, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
+    cmp dl, FWK_BEAM | (FWK_FX_ARC << FWK_FXSH)
     je .bhit
     push si
     mov ax, [FS_T]
@@ -5992,12 +5956,10 @@ fl_earc:
     or al, al
     jnz .c
     cmp word [FS_T + 4], 0
-    jle .n
+    jle .n                          ; (CF = 0: the CMP with 0)
 .y:
     stc
-    ret
 .n:
-    clc
     ret
 .c:
     dec ax
@@ -6402,15 +6364,15 @@ fl_frame:
     call fl_area                    ; the area's backdrop (or its station)
     ; --- the lines (rrsim frame_publish): the crosshair, then the live
     ; slots, then the beams; and the marks: the missiles and the flares
-    mov word [SC_nl], 0
-    mov byte [es:RRSC_NMARK], 0
-    mov byte [es:RRSC_NFIELD], 0    ; (read under RRSF_FIELD alone: 12.10.7)
-    mov byte [SC_pdie], 0
-    cmp word [SC_vw], 0
-    jne .lv0
+    xor ax, ax
+    mov [SC_nl], ax
+    mov [es:RRSC_NMARK], al
+    mov [es:RRSC_NFIELD], al
+    mov [SC_pdie], al
+    or ax, [SC_vw]
+    jnz .lv0
     jmp .ld
 .lv0:
-    mov ax, [SC_vw]
     shr ax, 1
     mov [SC_x0], ax
     mov bx, [SC_vh]
@@ -6681,8 +6643,9 @@ fl_frame:
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
     call fl_extras
-    mov word [SC_fev], 0
-    mov word [SC_fev2], 0
+    xor ax, ax
+    mov [SC_fev], ax
+    mov [SC_fev2], ax
     ; --- the INSTRUMENT block (REGULUS-SPEC 13.1): raw copies, VID does
     ; the rest. (VID's cockpit owns this block; keep it a list of copies.)
 %macro FL_I 2                       ; RRSI word %1 = state word %2
@@ -6721,8 +6684,8 @@ fl_frame:
     test byte [FS_flags], FSF_ENEMY
     jnz .tx
     mov byte [es:RRSI + RRSI_MODEL], 0FFh
-    mov byte [es:RRSI + RRSI_AI], 0
     xor ax, ax
+    mov [es:RRSI + RRSI_AI], al
     mov di, RRSI + RRSI_ESHIELD     ; ESHIELD, EHULL (and their maxima),
     mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
     cld
@@ -7498,10 +7461,10 @@ fl_extras:
  %error "fl_extras tests FEV2_MSL_E in CL and FEV_E_JUMP in DH"
 %endif
     mov al, RRCM_DEATH
-    test dx, FEV_P_DEAD
+    test dh, FEV_P_DEAD >> 8
     jnz .cm
     inc ax                          ; KILL
-    test dx, FEV_E_DEAD
+    test dh, FEV_E_DEAD >> 8
     jnz .cm
     inc ax                          ; E_JUMP (not a peaceful leave's)
     test dh, FEV_E_JUMP >> 8
@@ -7510,7 +7473,7 @@ fl_extras:
     jz .cm
 .c3:
     inc ax                          ; MSL_IN
-    test cx, FEV2_E_MSL
+    test cl, FEV2_E_MSL
     jnz .cm
     inc ax                          ; E_FLEE (not a peaceful leave's)
     cmp byte [FS_ai], FAI_FLEE
@@ -7535,17 +7498,17 @@ fl_extras:
     jne .cm
 .c7:
     inc ax                          ; P_HURT
-    test dx, FEV_P_HULL
+    test dl, FEV_P_HULL
     jnz .cm
-    test cx, FEV2_MSL_P
+    test cl, FEV2_MSL_P
     jnz .cm
     inc ax                          ; E_HURT
-    test dx, FEV_E_HULL
+    test dl, FEV_E_HULL
     jnz .cm
-    test cx, FEV2_MSL_E
+    test cl, FEV2_MSL_E
     jnz .cm
     inc ax                          ; DECOY
-    test cx, FEV2_DECOY
+    test cl, FEV2_DECOY
     jz .cn
 .cm:
     mov [SC_comm], al
@@ -8382,7 +8345,7 @@ fl_fthings:
     cmp si, FS_thing + FTH_N * FST_SIZE
     jb .l
 .pd:
-    test word [SC_fev], FEV_P_DEAD
+    test byte [SC_fev + 1], FEV_P_DEAD >> 8
     jz .pa
     mov ax, [FS_tick]
     mov [SC_pdt], ax

@@ -346,29 +346,7 @@ st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
 st_xb       equ st_xh + 2
 st_fsv      equ st_xb + 2       ; 640: the foot strip's pixels (st_fxfer)
 st_cpop     equ st_fsv + 640    ; STN_PANR x 41 x 2: the popup's rows' cache
-; THE UNION (the size pass, 2026-12): the outline's scratch - its points,
-; edges, active edges, span rows and hull spans, live only inside one
-; st_grid or st_outl - and st_psv, the popup's save (CGA), live only while
-; the popup is up: no outline is drawn under a popup (any key closes it
-; first, st_key; a new geometry or an ask opens the screen afresh, st_frame)
-st_pts      equ st_cpop + STN_PANR * 41 * 2 ; THE OUTLINE'S POINTS: dw polygons; each dw
-ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
-st_np       equ st_pts + ST_PTSZ ; dw the polygons
-st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
-st_edg      equ st_ne + 2       ;   ST_ESZ bytes each
-st_ael      equ st_edg + ST_NEDGE * ST_ESZ ; dw x ST_NEDGE: the active edges
-st_etmp     equ st_ael + 2 * ST_NEDGE ; a record moved
-st_obuf     equ st_etmp + ST_ESZ ; 3 x ST_OBSZ: their spans (st_orow)
-st_hl       equ st_obuf + 3 * ST_OBSZ ; 16 x 4: the hull's spans (st_hint)
-ST_OUTSZ    equ st_hl + 64 - st_pts
-ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
-st_psv      equ st_pts          ; (THE UNION's other tenant)
-%if ST_PSVSZ > ST_OUTSZ
- ST_UNSZ    equ ST_PSVSZ
-%else
- ST_UNSZ    equ ST_OUTSZ
-%endif
-st_sofs     equ st_pts + ST_UNSZ ; db OUTFIT's slots' window (19.14.5)
+st_sofs     equ st_cpop + STN_PANR * 41 * 2 ; db OUTFIT's slots' window (19.14.5)
 st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
 st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
 st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
@@ -404,4 +382,34 @@ st_okeep    equ st_kbhv + 1     ; db (19.18.3.1) THE SELECTIONS KEPT: bit 0 a
                                 ;   screen drawn since this mode's entry
                                 ;   (st_odraw), bit 1 the pages handing back
                                 ;   (st_pgback): both, st_odraw keeps them
-ST_BSS      equ st_okeep + 1 - rr_image_end ; (STN's bss)
+; THE UNION IS THE CHAIN'S LAST FIELD (size pass 2, 2026-12-13), and its
+; tail - st_psv's alone, about 1.7KB named by nothing - is what lies at
+; 0E800h-0E8FFh: the module's stream is packed behind an E8 filter
+; (tools/os88lz.py bcj_encode) that takes ANY 0E8h byte for a CALL and
+; rewrites the two bytes after it by their position, so a field whose address
+; has an 0E8h byte breaks every match its references sat in. With the hot
+; scalars there (st_qty, st_tr, st_surf, the contraband's) the stream was
+; 200 bytes longer. Keep a buffer, not scalars, on that page
+; THE UNION (the size pass, 2026-12): the outline's scratch - its points,
+; edges, active edges, span rows and hull spans, live only inside one
+; st_grid or st_outl - and st_psv, the popup's save (CGA), live only while
+; the popup is up: no outline is drawn under a popup (any key closes it
+; first, st_key; a new geometry or an ask opens the screen afresh, st_frame)
+st_pts      equ st_okeep + 1    ; THE OUTLINE'S POINTS: dw polygons; each dw
+ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
+st_np       equ st_pts + ST_PTSZ ; dw the polygons
+st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
+st_edg      equ st_ne + 2       ;   ST_ESZ bytes each
+st_ael      equ st_edg + ST_NEDGE * ST_ESZ ; dw x ST_NEDGE: the active edges
+st_etmp     equ st_ael + 2 * ST_NEDGE ; a record moved
+st_obuf     equ st_etmp + ST_ESZ ; 3 x ST_OBSZ: their spans (st_orow)
+st_hl       equ st_obuf + 3 * ST_OBSZ ; 16 x 4: the hull's spans (st_hint)
+ST_OUTSZ    equ st_hl + 64 - st_pts
+ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
+st_psv      equ st_pts          ; (THE UNION's other tenant)
+%if ST_PSVSZ > ST_OUTSZ
+ ST_UNSZ    equ ST_PSVSZ
+%else
+ ST_UNSZ    equ ST_OUTSZ
+%endif
+ST_BSS      equ st_pts + ST_UNSZ - rr_image_end ; (STN's bss)

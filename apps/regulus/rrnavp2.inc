@@ -15,39 +15,28 @@ nv_elen:
     inc di
     or al, al
     jz .p
-.v:
-    cmp byte [es:di], 0
-    je .v1
-    inc di
-    jmp short .v
-.v1:
-    inc di
+    call .sk
     jmp short .f
 .p:
-    cmp byte [es:di], 0
-    je .p1
-    inc di
-    jmp short .p
-.p1:
-    inc di
+    call .sk
 .o:
     mov al, [es:di]
     inc di
     or al, al
     jz .e
     inc dx
-.ol:
-    cmp byte [es:di], 0
-    je .o1
+    call .sk
     inc di
-    jmp short .ol
-.o1:
-    add di, 2
     jmp short .o
 .e:
     mov cx, di
     sub cx, si
     mov al, dl
+    ret
+.sk:                            ; DI past the string at it and its NUL
+    cmp byte [es:di], 0
+    lea di, [di + 1]
+    jne .sk
     ret
 
 ; nv_engaged - CF=1 while an enemy in contact is inside ESCAPE_HU or hit you
@@ -125,9 +114,8 @@ nv_popen:
     push si
     call nv_ppick
     pop si
-    mov es, [rr_ctx + RRC_MODELS]
     add si, 2
-    mov dx, es                  ; DX = MODELS
+    mov dx, [rr_ctx + RRC_MODELS]
     mov es, [rr_ctx + RRC_SCENE]
     mov di, RRSP + RRSP_TEXT
     cld
@@ -160,11 +148,12 @@ nv_popen:
     mov ax, di
     sub ax, RRSP + RRSP_TEXT
     mov [es:RRSP + RRSP_LEN], ax
-    inc byte [nv_pser]
-    jnz .s
-    inc byte [nv_pser]
-.s:
     mov al, [nv_pser]
+    inc al
+    jnz .s
+    inc ax
+.s:
+    mov [nv_pser], al
     mov [es:RRSP + RRSP_SERIAL], al
     mov al, [nv_pform]
     mov [es:RRSP + RRSP_FORM], al
@@ -253,8 +242,6 @@ nv_live:
     jne .sh
     mov bl, [nv_ppoi]
     push di
-    mov ax, ds
-    mov es, ax
     push ds
     mov ds, [rr_ctx + RRC_STATE]
     call nv_rngz                ; AX = range K, DL = danger (STATE, ES ours)
@@ -656,7 +643,7 @@ nv_cxfer:
     mov dx, 3C4h
     mov ax, 0F02h
     out dx, ax
-    mov dx, 3CEh
+    mov dl, 0CEh
     mov ax, 0004h
     out dx, ax
 .y:
@@ -717,16 +704,12 @@ nv_cxfer:
     push ds
     cmp byte [nv_cdir], 0
     jne .rs
-    mov es, dx                  ; card -> MODELS
+    xchg ax, dx                 ; (a save: the page to MODELS)
     xchg si, di
-    mov ds, ax
-    rep movsb
-    jmp short .d
 .rs:
-    mov es, ax                  ; MODELS -> card
+    mov es, ax
     mov ds, dx
     rep movsb
-.d:
     pop ds
     pop di
     shr bl, 1
@@ -817,8 +800,6 @@ nv_cdraw:
     je .f
     mov si, nv_s_cfoot
 .f:
-    push ds
-    pop es
     mov dx, 1
     call nv_gstr
     mov si, [nv_ly]
@@ -833,15 +814,13 @@ nv_cdraw:
 nv_cblk:
     mov [nv_cbk], si
     mov [nv_cofs], ax
-    mov cx, [si + 6]
-    sub cx, ax
-    mov ax, cx
+    neg ax
+    add ax, [si + 6]
     xor dx, dx
     mov bx, [nv_ly]
     div word [bx + LY_PT]
     mov [nv_crem], dx
     mov dx, ax
-    mov si, [nv_cbk]
     mov ax, [si]
     mov bx, [si + 2]
     add bx, [nv_cofs]
@@ -860,12 +839,13 @@ nv_cblk:
 ; nv_ptitle - nv_tb = SCAN or COMM and the entry's title
 nv_ptitle:
     mov si, nv_s_dock
-    cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
+    mov al, [nv_pkind]
+    or al, al
     je .t
     mov si, nv_s_scan
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's: a SCAN)
+    cmp al, RRT_TK_POD
     jae .t
-    cmp byte [nv_pkind], RRT_TK_HAIL
+    cmp al, RRT_TK_HAIL
     jb .t
     mov si, nv_s_comm
 .t:
@@ -946,8 +926,6 @@ nv_cupd:
     jl .cl
     ret
 .fight:
-    mov ax, [nv_now]
-    sub ax, [nv_pt0]
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
@@ -1374,18 +1352,7 @@ nv_kcomm:
     mov dl, bh
     mov ah, RRPS_HAIL_STN
 .op:
-    push ax                     ; IN A RUN a hail is a CONVERSATION (20.7,
-    push bx                     ; 20.8; rrscrt.inc), not the viewfinder's
-    push dx
-    call nv_ktalk
-    pop dx
-    pop bx
-    pop ax
-    jnc .x
-    call nv_popen
-    jnc .x
-    mov al, NVRF_NOREPLY
-    jmp nv_refuse2
+    jmp nv_kscan.op1            ; (the same: the talk, else the panel)
 .x:
     ret
 
@@ -1448,42 +1415,22 @@ nv_kpanel:
     mov es, [rr_ctx + RRC_SCENE] ; OUTCOME - the option's last byte
     mov [es:RRSP + RRSP_ANSWER], al
     call nv_fstart
-    mov si, [nv_fsi]
-    call nv_elen                ; (DI: the end; options are before it)
-    mov si, [nv_fsi]
-.f:
-    cmp byte [es:si], 0         ; (the fields)
+    mov di, [nv_fsi]            ; past the fields, the paragraph and to the
+.f:                             ; chosen option's action byte (nv_elen's walk)
+    cmp byte [es:di], 0
     je .f1
-    inc si
-.fv:
-    cmp byte [es:si], 0
-    je .fn
-    inc si
-    jmp short .fv
-.fn:
-    inc si
+    inc di
+    call nv_elen.sk
     jmp short .f
 .f1:
-    inc si
-.pp:
-    cmp byte [es:si], 0         ; (the paragraph)
-    je .p1
-    inc si
-    jmp short .pp
-.p1:
-    inc si
+    inc di
+    call nv_elen.sk
     mov cl, [nv_pchoice]
 .op:
-    inc si                      ; (80h | n)
-.ol:
-    cmp byte [es:si], 0
-    je .o1
-    inc si
-    jmp short .ol
-.o1:
-    inc si
-    mov al, [es:si]             ; its outcome
-    inc si
+    inc di
+    call nv_elen.sk
+    mov al, [es:di]
+    inc di
     dec cl
     jnz .op
     cmp al, RRT_O_DOCK
@@ -1856,12 +1803,7 @@ NV_TILT_C   equ 15408
 ; nv_m14 - AX * BX >> 14 (s2.14). Clobbers DX
 nv_m14:
     imul bx
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov ax, dx
-    ret
+    jmp nv_sar14
 
 ; nv_cosf - AX = an angle, 1/1024 turn (0..1023) -> AX = its cosine, s2.14.
 ; ES = ours. Clobbers BX
@@ -1898,24 +1840,25 @@ nv_vplanet:
 ; for a hail): a scan's from what it is - a body's disc (its class), a local
 ; POI's model, a ship's model; a nebula none
 nv_ppick:
-    cmp byte [nv_pkind], RRT_TK_SHIP
-    jne .p
-    mov byte [nv_ppic], 1
-    ret
-.p:
-    cmp byte [nv_pkind], RRT_TK_POI
+    mov al, [nv_pkind]
+    mov ah, 1
+    cmp al, RRT_TK_SHIP
+    je .s
+    cmp al, RRT_TK_POI
     jne .x
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [nv_ppoi]
     call nv_bx16
-    mov al, [es:SYP + bx + 5]   ; the kind
-    mov byte [nv_ppic], 0
+    mov al, [es:SYP + bx + 5]
+    dec ah                      ; a nebula: none
     cmp al, NVK_NEBULA
-    je .x
-    mov byte [nv_ppic], 2
+    je .s
+    mov ah, 2                   ; a sun or a planet: the disc
     cmp al, NVK_PLANET
-    jbe .x
-    mov byte [nv_ppic], 1
+    jbe .s
+    dec ah                      ; anything else: its model
+.s:
+    mov [nv_ppic], ah
 .x:
     ret
 
@@ -1982,7 +1925,6 @@ nv_face:
     cmp byte [nv_fbase], 0
     jne .m
     mov byte [nv_fbase], 1
-    mov si, [nv_fa]
     mov cx, [es:si + RRFA_NB]   ; CL bytes, CH rows
     mov dl, [es:si + RRFA_PL]
     mov ax, [nv_fcx]

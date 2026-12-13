@@ -30,7 +30,7 @@ NV_LANE_T1  equ 328                 ; units, 9 s at 64 (rrgal.lane_ticks, 18.25)
 ; EVT_LANE; this tick starts the lane). DS = STATE, ES = ours. Clobbers all but BP
 nv_lpre:
     push es
-    mov es, [es:rr_ctx + RRC_SCENE]
+    call nv_scn1
     mov bl, [es:RRSL + RRSL_LANE]   ; the choice, taken whatever is done with it
     mov byte [es:RRSL + RRSL_LANE], 0
     pop es
@@ -68,7 +68,6 @@ nv_lpre:
 .x:
     ret
 .go:
-    jmp nv_lreq
 
 ; nv_lreq - AL = a node: THE REQUEST - the block's lane and llen (the
 ; lane's map length, isqrt of the squared distance, at least 1) and
@@ -77,8 +76,7 @@ nv_lreq:
     mov [NV + NVB_LANE], al
     mov dl, al
     call g_rec                      ; SI -> its record
-    mov al, [si]
-    mov ah, [si + 1]
+    mov ax, [si]
     push ax
     mov dl, [RN + RRRN_NODE]
     call g_rec
@@ -114,24 +112,11 @@ nv_lreq:
     call g_lc                       ; byte's bits 5-6
     mov [NV + NVB_LCOST], al
     pop ax
-    test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jnz .x
-    mov bx, [RRST_REC + RRSR_N]
-    cmp bx, RRSR_MAX
-    jae .x
-    inc word [RRST_REC + RRSR_N]
-    mov si, bx
-    shl si, 1
-    add si, bx
-    mov byte [si + RRST_REC + RRSR_DATA], 0
     or al, 80h                      ; EVT_LANE: (80h | llen) | (lane |
     mov ah, [NV + NVB_LCOST]        ; lcost << 5) << 8
     mov cl, 5
     shl ah, cl
     or ah, [NV + NVB_LANE]
-    mov [si + RRST_REC + RRSR_DATA + 1], ax
-.x:
-    ret
 
 ; nv_ring0 - AX = a word: a hold-0 record (an EVENT, 17.14) in FLT's ring,
 ; none when it is full. Clobbers BX SI
@@ -187,11 +172,8 @@ nv_t_lane0:
     mov cx, NV_LANE_T1
 .n:
     mov [NV + NVB_JN], cx
-    mov al, 0FFh
+    call nv_nosel
     mov [NV + NVB_HERE], al
-    mov [NV + NVB_SEL], al
-    mov [NV + NVB_DEST], al
-    mov [NV + NVB_TBEST], al
     and byte [NV + NVB_FLAGS], ~(NVF_OVERLAY | NVF_CONTACT | NVF_OFFER | NVF_LONG | NVF_TAB) & 0FFh
     xor ax, ax
     mov [NV + NVB_GRACE], al
@@ -242,9 +224,7 @@ nv_larrive:
     mov al, [RN + RRRN_NODE]        ; the system left: its node's name
     call g_nmp
     mov [NP_W1], ax
-    mov cl, [SY + 3]
-    xor ch, ch
-    xor bx, bx
+    call nv_cn0
     mov byte [NP_W2], 0FFh          ; (the first gate: a fallback)
 .g:
     call nv_poi
@@ -285,9 +265,8 @@ nv_larrive:
     loop .g
 .gf:
     mov bl, [NP_W2]
-    xor bh, bh
     mov [NV + NVB_HERE], bl
-    call nv_poi                     ; P = P0 = Ps = the gate's place
+    call nv_poib
     mov ax, [si]
     mov [NV + NVB_P], ax
     mov [NV + NVB_P0], ax
@@ -307,10 +286,9 @@ nv_larrive:
     call nv_lobjz                ; THE LOCAL OBJECT: the gate (local_object)
                                 ; ...BEHIND: (0, 0, -ARRIVE_HU)
     mov word [FS_lrange], NV_LRANGE0
-    mov bl, [SY + 6]                ; the nose on the sun: rebase(W, unit14(
-    xor bh, bh                      ; the light's place - P))
-    mov [NV + NVB_DEST], bl         ; (the drop-out's pin: the sun)
-    call nv_poi
+    mov bl, [SY + 6]
+    mov [NV + NVB_DEST], bl
+    call nv_poib
     mov bx, NV + NVB_P
     call nv_pdu
     mov si, NP_U
@@ -324,30 +302,15 @@ nv_larrive:
     mov [RN_LANE + RRLN_SFACT], al  ; F9's EVT_SYSREC (SHL's sh_sysrec)
     mov byte [NV + NVB_LANE], 0FFh
     mov byte [NV + NVB_LLEN], 0
-    and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh
-    mov byte [NV + NVB_MODE], NM_DROP
-    mov word [NV + NVB_TIMER], NV_JT_DROP
-    mov al, [FS_pstat + FSS_drive]  ; the recharge: the DRIVE's (19.2)
-    mov [NV + NVB_CHARGE], al
+    call nv_dmode
     mov byte [NV + NVB_GRACE], 0
-    mov byte [es:nv_req], RRMO_SYSTEM
     mov dl, [NP_W3]             ; (22.9) THE SITES known there into the
     call si_enter               ; record, before the sky (its scratch is NP's)
     mov al, [NV + NVB_HERE]
     mov [RN_LANE + RRLN_SHERE], al
     ; the derived tables are another system's (and the generator's scratch):
     ; none valid, and the SUN's sky for the drop-out's frames (its disc)
-    xor ax, ax
-    mov [NP_TAG], ax
-    mov [NP_BTAG], ax
-    push es
-    push ds
-    pop es
-    mov di, NP_HAS
-    mov cx, 8
-    cld
-    rep stosw
-    pop es
+    call nv_dclr
     mov bl, [SY + 6]
     xor bh, bh
     call nv_sky
@@ -512,13 +475,11 @@ nv_sfacts:
     mov cl, [es:nv_sfh]
     cmp cl, 16
     jae .p0
-    mov ax, 1
-    shl ax, cl
+    call nv_bitc
     or dx, ax
 .p0:
     mov cl, [SY + 3]
-    mov ax, 1
-    shl ax, cl                  ; (16 POIs: 0, on an 8086 and a 286 alike)
+    call nv_bitc
     dec ax
     and dx, ax
     cmp dx, ax
@@ -559,11 +520,8 @@ nv_sfacts:
     cmp dl, NV_REPBAR           ; (rrmsn.dock_ok: over REP_BAR)
     jle .sk
 .lv:
-    mov bl, [SY + 13]           ; the level: the tier's, x (16 - s >> 2) / 16
-    cmp bl, 7                   ; (rrmsn.price_level)
-    jbe .t
-    mov bl, 7
-.t:
+    call nv_tier                ; (FTIER_MAX is 7)
+    mov bl, al
     xor bh, bh
     mov al, [es:nv_slevel + bx]
     sar dl, 1
@@ -661,6 +619,7 @@ nv_gstep:
     inc di
     inc di
     loop .c
+.pp:
     pop di
     pop si
     pop dx
@@ -713,14 +672,7 @@ rg_yield:
     ret                             ; ...out of nv_gstep
 .no:                                ; (too deep to keep: the next call yields)
     mov word [RW_BUD], 1
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    popf
-    ret
+    jmp short nv_gstep.pp
 
 ; =============================================================================
 ; FRAME - LANE: the TUNNEL (rrgal.lane_packet, W1c): no object, no
@@ -901,15 +853,5 @@ nv_lnote:
     mov al, [NV + NVB_LANE]
     call g_nmp
     mov si, ax
-    mov cx, 8
-.l:
-    mov al, [si]
-    or al, al
-    jz .x
-    mov [di], al
-    inc si
-    inc di
-    loop .l
-.x:
-    mov byte [NP_TXT + RRSI_NOTEN - 1], 0
-    ret
+    call nv_cp8
+    jmp nv_ntext.term

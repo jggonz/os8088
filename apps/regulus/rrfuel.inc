@@ -21,9 +21,7 @@
 ; CX DX SI
 fu_stamp:
     mov dl, al
-    mov cl, [SY + 3]
-    xor ch, ch
-    xor bx, bx
+    call nv_cn0
     jcxz .x
 .p:
     call nv_poi

@@ -103,8 +103,7 @@ st_tfind:
     mov di, st_tcon
     mov si, STN_NTRCON
     call st_trcall
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_tfspk - THE FIND for the SPEAKER's faction (st_tspkf; none: nothing
 ; found), its station's POI, no good
@@ -312,7 +311,7 @@ st_kdash:
     call st_thc
     pop es
     cmp al, 0FFh
-    je .x
+    je st_kbsay.x
     mov ah, al
     and al, 7
     mov cl, 3
@@ -556,14 +555,8 @@ st_tkact:
     mov [st_tv1], ax
     mov ax, [st_tcon + 6]
     mov [st_tv0], ax
-    mov ax, [st_tcon]
-    mov dx, [st_tcon + 2]
-    push ax
-    push dx
-    call st_pop                 ; (the cells found: one, its words)
-    pop dx
-    pop ax
-    mov di, st_s_tlrn
+    mov di, st_s_tlrn           ; (the cells found: one, its words - the
+                                ; loop below counts them)
     mov si, st_s_kszd
     call st_tsword.cp
     mov ax, [st_tcon]
@@ -581,7 +574,8 @@ st_tkact:
     mov [st_kit], ax
     pop ax
 .cn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .c
     cmp cx, 1
@@ -623,8 +617,7 @@ st_ksay:
     inc di
     pop ax
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     pop bx
     add si, 10
     mov cx, 3

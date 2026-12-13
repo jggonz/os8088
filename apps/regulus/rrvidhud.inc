@@ -434,25 +434,12 @@ vid_hreset:
     xchg ax, dx
     mov cx, (RP_CACHE - 8) / 2
     rep stosw
+    mov ax, [si + RPI_Y]            ; ...and its row's card offset over the
+    call vid_lineoff                ; fill (clobbers BX CX DX at most)
+    mov [di - RP_CACHE + RPC_ROW], ax
     add si, RPI_SIZE
     pop cx
     loop .l
-    mov si, [vid_ph]                ; each instrument's row on the card
-    mov cl, [si + RPH_NINST]
-    xor ch, ch
-    mov si, [si + RPH_INST]
-    mov di, vid_ic
-.r:
-    push cx
-    push di
-    mov ax, [si + RPI_Y]
-    call vid_lineoff
-    pop di
-    mov [di + RPC_ROW], ax
-    add si, RPI_SIZE
-    add di, RP_CACHE
-    pop cx
-    loop .r
     xor ax, ax
     mov [vid_rr], al
     mov [vid_cown], al              ; (every instrument: vid_cons looks again)
@@ -462,8 +449,11 @@ vid_hreset:
     mov [vid_hown], al              ; (a page: the one; vid_pgcache: the hidden)
     mov [vid_fdue], al              ; (no page owes a replay)
     mov [vid_iv + VIV_DV], ax       ; the HIT lamp dark
-    dec ax                          ; THE FIRST PASS (vid_dfill): the next pass
-    mov [vid_fpsd], ax              ; sees a change, and its CALL vid_derive
+    dec ax
+    mov [vid_fpsd], ax
+    mov [vid_ukey], ax              ; 0FFFFh: no key drawn yet
+    mov [vid_gkey], ax
+    mov [vid_ukey + 4], ax
     mov byte [vid_fill], 1          ; draws every instrument on its page
     mov word [..@vid_cdv + 1], vid_dfill - (..@vid_cdv + 3)
     mov si, [vid_ph]
@@ -476,9 +466,6 @@ vid_hreset:
     mov word [vid_icb], vid_ic
     mov al, [si + RPH_NURG]         ; the URGENT ones, first (13.3)
     mov [vid_nurg], al
-    mov word [vid_ukey], 0FFFFh     ; (looked at, the first pass)
-    mov word [vid_gkey], 0FFFFh     ; (the shared gauge: no source is 0FFh)
-    mov word [vid_ukey + 4], 0FFFFh
     mov word [vid_iv + VIV_DV + 2], 1   ; (the HIT lamp's maximum)
     ret
 

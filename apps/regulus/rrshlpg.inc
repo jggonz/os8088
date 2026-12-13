@@ -87,6 +87,9 @@ SHC_X       equ 4                   ; dw its first cell
 SHC_S       equ 6                   ; dw its scale
 SHC_G       equ 8                   ; db its band's colour (SHK_BAR's attribute;
                                     ; 0 black)
+%if SHC_V != SHC_N + 1 || SHC_X != SHC_Y + 2 || SHC_S != SHC_Y + 4
+ %error "a cache entry: N and V one word, Y X S three in a row (sh_pplace, sh_line)"
+%endif
 SHC_SIZE    equ 9                   ; (the head; the cells are its BODY:)
 ; a row's BODY (15.8.7): the characters, then the attributes - a page's
 ; bodies apart from the heads, a NEW RUN page's in NEW RUN's block
@@ -286,17 +289,17 @@ sh_pplace:
     mov bx, si
     call sh_lrow
     pop bx
-    mov byte [bx + SHC_N], 0
-    mov byte [bx + SHC_V], 0
+    mov word [bx + SHC_N], 0        ; (and SHC_V)
     jc .n
     mov al, [sh_ln]
     mov [bx + SHC_N], al
-    mov ax, [sh_ly]
-    mov [bx + SHC_Y], ax
-    mov ax, [sh_lx]
-    mov [bx + SHC_X], ax
-    mov ax, [sh_lsc]
-    mov [bx + SHC_S], ax
+    push ds
+    pop es
+    mov si, sh_ly                   ; sh_ly, sh_lx, sh_lsc -> SHC_Y, _X, _S
+    lea di, [bx + SHC_Y]            ; (DF = 0: sh_lrow's)
+    movsw
+    movsw
+    movsw
 .n:
     pop si
     add si, SHR_SIZE
@@ -475,8 +478,7 @@ sh_lrow:
     call [bx + SHR_T]
 .n:
     pop bx
-    sub di, sh_lc
-    mov ax, di
+    lea ax, [di - sh_lc]
     mov [sh_ln], al
     mov dl, [bx + SHR_X]
     cmp dl, SH_NO
@@ -818,17 +820,16 @@ sh_line:
 .dn:
     mov bx, [sh_ce]
     mov al, [sh_ln]
-    mov [bx + SHC_N], al
-    mov byte [bx + SHC_V], 1
-    mov ax, [sh_ly]
-    mov [bx + SHC_Y], ax
-    mov ax, [sh_lx]
-    mov [bx + SHC_X], ax
-    mov ax, [sh_lsc]
-    mov [bx + SHC_S], ax
+    mov ah, 1
+    mov [bx + SHC_N], ax            ; (and SHC_V: drawn)
     push ds
     pop es
     cld
+    mov si, sh_ly                   ; sh_ly, sh_lx, sh_lsc -> SHC_Y, _X, _S
+    lea di, [bx + SHC_Y]
+    movsw
+    movsw
+    movsw
     mov cl, [sh_ln]                 ; (the characters, then the attributes:
     xor ch, ch                      ; past the first n, what the line's
     add cx, SHB_A                   ; buffer holds - never compared)
@@ -1123,6 +1124,8 @@ sh_run0:
 .go:                                ; byte, the table made for these colours
     mov cx, [sh_rn]                 ; THE GLYPHS' OFFSETS, once a run
     mov di, sh_goff
+    push ds
+    pop es                          ; (for the STOSWs below)
     mov ax, [rr_ctx + RRC_TABLES]   ; (the kernel's, in TABLES; SHL's own:
     test byte [sh_rdim], SHA_OWN    ; sh_own, here - 15.9)
     jz .gs
@@ -1148,9 +1151,7 @@ sh_run0:
     shl ax, 1
     shl ax, 1
     add ax, RR_GLYPH_OFF            ; (TABLES': 13.4)
-    mov [di], ax
-    inc di
-    inc di
+    stosw
     loop .o
     jmp short .od
 .ow:                                ; SHL's own: 8 bytes each at sh_own
@@ -1160,9 +1161,7 @@ sh_run0:
     shl ax, 1
     shl ax, 1
     add ax, sh_own
-    mov [di], ax
-    inc di
-    inc di
+    stosw
     loop .ow
 .od:
     mov ax, [sh_rn]                 ; card bytes a scanline
@@ -1879,22 +1878,16 @@ sh_wsr:
     ret
 .pg:                                ; CX bytes from SI + BX to the walk + BX,
     mov es, [G(RRG_VSEG)]           ; on every page. Keeps AX BX CX SI DX
-    push si
-    push cx
-    add si, bx
-    mov di, [sh_wdi]
-    add di, bx
-    rep movsb
-    pop cx
-    pop si
+    call .p1
     or bp, bp
     jz .px
+    mov es, bp
+.p1:
     push si
     push cx
     add si, bx
     mov di, [sh_wdi]
     add di, bx
-    mov es, bp
     rep movsb
     pop cx
     pop si
@@ -2033,13 +2026,9 @@ sh_frame1:
     mov dx, [sh_vxc]
     dec dx
     call sh_wset
-    mov ax, [sh_vwc]                ; (the right side's offset from the left)
-    inc ax
-    cmp byte [sh_bpc], 1
-    je .o
-    shl ax, 1
-.o:
-    mov bx, ax
+    mov bx, [sh_vwc]                ; (the right side's offset from the left)
+    inc bx
+    call sh_line.mb                 ; (cells -> card bytes)
     mov dx, [G(RRG_VH)]
     mov cl, [sh_bpc]                ; (card bytes a cell)
     xor ch, ch
@@ -2095,36 +2084,35 @@ sh_pmap:
     test al, SHPF_MAP
     jz .x
     inc byte [sh_pmapd]
-    mov word [sh_cmap], sh_cmcga
-    mov word [sh_rpt], sh_rpcga
-    mov word [sh_tpt], sh_tc0
+    mov ax, sh_cmcga                ; AX the map, BX the ramp, CX the tiles
+    mov bx, sh_rpcga
+    mov cx, sh_tc0
     cmp byte [sh_bpc], 1
-    jne .x
-    mov word [sh_cmap], sh_cmherc
-    mov word [sh_rpt], sh_rpherc
-    mov word [sh_tpt], sh_th0
+    jne .st
+    mov ax, sh_cmherc
+    mov bx, sh_rpherc
+    mov cx, sh_th0
     cmp byte [G(RRG_FMT)], RRF_PLANAR16
-    jne .x
+    jne .st
     mov byte [sh_pmapd], 2          ; (2: mode 0Dh, the planes)
-    mov word [sh_cmap], sh_cmega
-    mov word [sh_rpt], sh_rpp16
-    mov word [sh_tpt], sh_tp0
+    mov ax, sh_cmega
+    mov bx, sh_rpp16
+    mov cx, sh_tp0
     test byte [G(RRG_FLAGS)], RRGF_VGA
-    jz .x
-    mov word [sh_cmap], sh_cmvga
+    jz .st
+    mov ax, sh_cmvga
+.st:
+    mov [sh_cmap], ax
+    mov [sh_rpt], bx
+    mov [sh_tpt], cx
 .x:
     ret
 sh_acol:
     cmp byte [sh_pmapd], 0
     jne .m
-    mov al, bl                      ; no map: the attribute's own
-    and al, 3
-    mov ah, bl
-    shr ah, 1
-    shr ah, 1
-    and ah, 3
-    mov [sh_rpap], ah
-    ret
+    mov al, bl                      ; no map: the attribute's own, ink |
+    and al, 0Fh                     ; paper << 2 as a map's
+    jmp short .t
 .m:
     push bx
     and bx, 0Fh
@@ -2133,6 +2121,7 @@ sh_acol:
     pop bx
     cmp byte [sh_pmapd], 2
     je .p
+.t:
     mov ah, al                      ; CGA, Hercules: ink | paper << 2
     and al, 3
     shr ah, 1
@@ -2157,23 +2146,17 @@ sh_acol:
 sh_pgset:
     push ax
     push bx
-    mov bx, ax
-    not bh                          ; BL = I, BH = ~P
-    and bl, bh
-    and bl, 0Fh
-    mov [sh_pg], bl                 ; I & ~P: the glyph's bits
-    mov bx, ax
-    not bl
-    and bl, bh
-    and bl, 0Fh
-    mov [sh_pg + 1], bl             ; ~I & P: their complement
-    mov bx, ax
-    and bl, bh
-    and bl, 0Fh
+    and ax, 0F0Fh                   ; AL = I, AH = P
+    mov bl, al
+    and bl, ah
     mov [sh_pg + 2], bl             ; I & P: lit
+    xor al, bl
+    mov [sh_pg], al                 ; I & ~P: the glyph's bits
+    xor ah, bl
+    mov [sh_pg + 1], ah             ; ~I & P: their complement
     or al, ah
-    not al
-    and al, 0Fh
+    or al, bl
+    xor al, 0Fh
     mov [sh_pg + 3], al             ; ~(I | P): dark
     mov byte [sh_pgon], 0
     cmp word [sh_pg], 000Fh         ; (white on black: at rest, no groups)
@@ -2269,25 +2252,17 @@ sh_fground:
     jne .c
     mov al, [sh_pg + 1]             ; mode 0Dh: the paper's planes (the
     or al, [sh_pg + 2]              ; groups sh_acol made: ~I & P, I & P)
+.pl:
     mov [sh_fpl], al
     mov byte [sh_pgon], 0
     ret
 .c:
     mov al, ah                      ; the paper's fill: 1bpp lit or not, CGA
-    cmp byte [sh_bpc], 1            ; its colour in four pixels
-    je .h
-    mov ah, 55h
-    mul ah
-    mov [sh_fbyte], al
-    ret
-.h:
-    neg al
-    sbb al, al
+.f:                                 ; its colour in four pixels
+    call sh_mask1.m
     mov [sh_fbyte], al
 .x:
     ret
-; sh_fink - (15.10) AL = an attribute: sh_fill's ground its INK - a
-; panel's edge drawn as a line (sh_nedge). Keeps BX
 sh_fink:
     push bx
     xchg ax, bx
@@ -2297,25 +2272,10 @@ sh_fink:
     jne .c
     mov al, [sh_pg]                 ; mode 0Dh: the ink's planes (I & ~P,
     or al, [sh_pg + 2]              ; I & P)
-    mov [sh_fpl], al
-    mov byte [sh_pgon], 0
-    ret
+    jmp short sh_fground.pl
 .c:
-    mov byte [sh_fpl], 0
-    cmp byte [sh_bpc], 1            ; CGA: the ink in four pixels
-    je .h
-    mov ah, 55h
-    mul ah
-    mov [sh_fbyte], al
-    ret
-.h:
-    neg al                          ; 1bpp: lit or not
-    sbb al, al
-    mov [sh_fbyte], al
-    ret
-; sh_cgatab - AL = the ink, AH = the paper: CGA's nibble table for them,
-; [sh_cgap] (15.9: each of the sixteen made once a mode set, then kept -
-; a page in colour changes them run by run). Keeps SI, DI, CX
+    mov byte [sh_fpl], 0            ; the ink's fill: CGA in four pixels,
+    jmp short sh_fground.f          ; 1bpp lit or not
 sh_cgatab:
     push bx
     push cx
@@ -2415,9 +2375,8 @@ sh_tallr:
     jmp short .x
 .l:
     sub al, 7                       ; the last row: the rest (0 if none)
-    mov dl, al
-    or dl, dl
-    jg .x                           ; (a height under 8: ZF from the OR...)
+    mov dl, al                      ; (a height under 8: ZF from the SUB...)
+    jg .x
     xor dl, dl
 .x:
     pop ax
@@ -2526,8 +2485,7 @@ sh_tile:
     shl bl, 1
     cmp bl, 10h
     jb .pp
-    mov dx, SH_SEQ
-    mov ax, 0F02h
+    mov ax, 0F02h                   ; (DX = SH_SEQ still: sh_wput0 keeps it)
     out dx, ax
     call sh_wnext
     dec word [sh_trows]
