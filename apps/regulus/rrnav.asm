@@ -2448,6 +2448,8 @@ nv_t_jump:
     add ax, NV_DROP_LOCK
     cmp ax, [NV + NVB_JN]
     ja .x
+    test byte [FS_flags], FSF_SKIRM ; (RR_SIMVER 71, 18.26.5) a SKIRMISH's
+    jnz .x                      ; jump meets nobody: no grace, no draw
     cmp byte [NV + NVB_GRACE], 0
     je .roll
     dec byte [NV + NVB_GRACE]

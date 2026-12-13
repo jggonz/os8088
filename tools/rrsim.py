@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 70          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 71          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -639,6 +639,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    a unit past the tier below (tier_scaled,
                         #    TIER_STEP, FLT's fs_tstep); under 100% at
                         #    least 1 - a tier-7 PROWLER's 2-damage beam 7
+                        # 71: A SKIRMISH IS ONLY ITS FIGHT (REGULUS-SPEC
+                        #    18.26.5, the owner, 2026-12-13: "I'm getting
+                        #    HAILED in QUICK SKIRMISH"): a jump in a flight
+                        #    with SF_SKIRM rolls NO interception - its
+                        #    decision points draw nothing (rrnav.jump_step's
+                        #    `skirm`, NAV's nv_t_jump .dp)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

@@ -19855,6 +19855,36 @@ Skirmish always had it), `RRSN_SEED` the tick counter's:
    CONTACT LOST), and RESULT's Enter or Esc returns to SETUP. Esc in the
    flight is the SYSTEM flight's (SETUP, as before). A jump away during the
    fight is 17.8's escape and interdiction, unchanged.
+5. **No hail, no encounter: a skirmish is its fight** (the owner,
+   2026-12-13: *"I'm getting HAILED in QUICK SKIRMISH"*). The cause: SCR's
+   `nv_hupd` raises a PIRATE's hail (`<NAME> C:ANSWER`, the HAIL sting,
+   17.12) on every rise of CONTACT, and a skirmish's enemy is spawned in
+   contact at the first tick - so every QUICK SKIRMISH hailed ~a second in,
+   though its enemy (the ENEMY row's preset profile, no `SPAWN_PARLEY`)
+   never held for a talk. Now, with `RRSNF_SKIRM` in the scenario:
+   - **SCR raises no hail** - neither the pirate's on CONTACT (the
+     interception sting still plays: it is the fight's cue, not a hail)
+     nor a station's on an arrival (`nv_hupd`, two `RRSNF_SKIRM` tests).
+     C with no hail raised is still the player's own (HAIL_STN at a
+     station HERE, 17.12): the player asked.
+   - **A jump meets nobody** (`RR_SIMVER` 71; normative
+     `rrnav.jump_step`'s `skirm`, the switch `SKIRM_RULE`; NAV's
+     `nv_t_jump`, a test of `FSF_SKIRM` at the decision point): a flight
+     with `SF_SKIRM` passes every decision point - no grace spent, no
+     draw, no interception. A jump away (17.8's depart) leaves the flight
+     a skirmish with no enemy; the player may fly on, jump and dock (NAV's
+     DOCK screen, the standalone's: no run, so no STATION) until Esc.
+   - **Nothing else needs a door**: the ARRIVAL encounters (`ne_check`,
+     23.5), the sites (`si_tick`, 22.10), the fuel events (17.8.2,
+     `NVF_FUEL` only from `nv_tanks`) and the stations' greetings
+     (`nv_greeted`) all require a RUN, and a skirmish's RUN block is zero
+     (3. above).
+   `t_regulus_navmod` flies a skirmish's jumps, the forced one under a seed
+   that is intercepted outside a skirmish, the module equal to rrnav (red
+   arms: `SKIRM_RULE` off, and the module's test flipped);
+   `regulus-skirmish-after-run` flies the owner's skirmish ~15 s and reads
+   SCR's hail (`nv_hk`) empty and the message line free of `C:ANSWER`
+   throughout. Costs: NAV +7 bytes, SCR +20.
 
 Costs: NAV +206 bytes (33,353 -> 33,559: `nv_skpos` and its door), FLT +46
 (23,882 -> 23,928), SHL -50 (35,694 -> 35,644: 40779d21e's names and arm
