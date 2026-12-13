@@ -800,8 +800,6 @@ nv_cdraw:
     je .f
     mov si, nv_s_cfoot
 .f:
-    push ds
-    pop es
     mov dx, 1
     call nv_gstr
     mov si, [nv_ly]

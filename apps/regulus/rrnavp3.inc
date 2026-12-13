@@ -11,15 +11,12 @@ nv_poiname:
     push bx
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SY + 3]         ; names: after the POIs, zones and tables
+    add al, [es:SY + 5]         ; (the POIs' and the tables' rows are 16 each)
     mov ah, 16
     mul ah
     mov si, ax
     mov al, [es:SY + 4]
     mov ah, 8
-    mul ah
-    add si, ax
-    mov al, [es:SY + 5]
-    mov ah, 16
     mul ah
     add si, ax
     call nv_bx16
@@ -177,14 +174,8 @@ nv_fdock:
     call nv_scat
     mov si, nv_s_dg2
     call nv_scat
-    push di
-    mov di, nv_xd
     mov ax, [nv_xsec]
-    call nv_sdec
-    mov byte [di], 0
-    pop di
-    mov si, nv_xd
-    call nv_scat
+    call nv_dfuel.num
     mov si, nv_s_dg3
     call nv_scat
     call nv_dfuel               ; (F1) the lane's jump fuel
@@ -200,11 +191,11 @@ nv_fdock:
 .opt:
     xor ax, ax                  ; (no options)
     stosb
-    mov byte [nv_pkind], 0
-    mov word [nv_ppic], 0
-    mov byte [nv_pnopt], 0
-    mov byte [nv_pchoice], 0
-    mov byte [nv_ppage], 0
+    mov [nv_pkind], al          ; (AX = 0)
+    mov [nv_ppic], ax
+    mov [nv_pnopt], al
+    mov [nv_pchoice], al
+    mov [nv_ppage], al
     call nv_vdraw
     mov si, nv_s_hint3
     call nv_msg
@@ -287,9 +278,6 @@ nv_msaid:
     je .gal
     mov cx, 40
     call nv_lset0
-    push ds
-    pop es
-    mov si, nv_gtb
     mov cx, RRSI_NOTEN
     xor dx, dx
     call nv_gstr
@@ -448,8 +436,7 @@ nv_pset:
     shl dl, cl                  ; DL = its bits
     mov dh, [nv_pc]
     shl dh, cl                  ; DH = its value
-    mov ax, [nv_pg0]
-    mov es, ax
+    mov es, [nv_pg0]
     mov al, [es:di]
     cmp byte [nv_pxor], 0
     jne .cx
@@ -561,7 +548,6 @@ nv_mline:
     push ax
     mov ax, [nv_ldy]
     imul cx
-    mov bx, 32
     idiv bx
     add ax, [nv_ly0]
     mov bx, ax
@@ -611,14 +597,7 @@ nv_mover:
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
-    mov si, [nv_ly]
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    sub cx, [si + LY_MAPL]
-    call nv_lset0
-    call nv_mlpt
+    call nv_mlset
     mov bl, [nv_mrw]
     call nv_poiname
     mov al, ' '
@@ -725,13 +704,25 @@ nv_mrow:
 ; paper round its text, and a pitch of 9 leaves no black between lines
 ; that the next line's glyphs would touch
 nv_mlpt:
-    mov word [nv_lpt], 8
-    cmp byte [nv_mpt], 8
+    mov ax, 8
+    cmp [nv_mpt], al
     je .x
-    mov word [nv_lpt], 9
+    inc ax
     mov word [nv_lr0], 1
 .x:
+    mov [nv_lpt], ax
     ret
+
+    ; nv_mlset - a list or info line begun: nv_lset0 at the list's width, nv_mlpt
+nv_mlset:
+    mov si, [nv_ly]
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    sub cx, [si + LY_MAPL]
+    call nv_lset0
+    jmp nv_mlpt
 
 ; nv_minfo - the choice's range, the jump's time and its risk, under the
 ; list: worked out with NAV's own routines on a COPY of the block, which is
@@ -748,11 +739,8 @@ nv_minfo:
     mov [nv_mjt], cx
     push ax                     ; RNG nnnnK KM
     call nv_gcoff
-    push ds
-    pop es
-    mov di, nv_tb
     mov si, nv_s_rng
-    call nv_scat
+    call .tb
     pop ax
     call nv_sdec
     mov si, nv_s_kkm
@@ -769,19 +757,13 @@ nv_minfo:
     mov es, [rr_ctx + RRC_STATE]
     cmp al, [es:NV + NVB_SFUEL]
     jbe .jm
-    push ds
-    pop es
-    mov di, nv_tb
     mov si, nv_s_slow
-    call nv_scat
+    call .tb
     mov ax, NVC_HOT << 8 | 1
     jmp short .j1
 .jm:
-    push ds
-    pop es
-    mov di, nv_tb               ; JMP n.n S
     mov si, nv_s_jmp
-    call nv_scat
+    call .tb
     mov ax, [nv_mjt]
     xor dx, dx
     mov bx, 10
@@ -799,11 +781,8 @@ nv_minfo:
     mov ax, NVC_VAL << 8 | 1
 .j1:
     call .ln
-    push ds
-    pop es
-    mov di, nv_tb               ; RISK nn%
     mov si, nv_s_risk
-    call nv_scat
+    call .tb
     mov ax, [nv_mrisk]
     call nv_sdec
     mov ax, '%'
@@ -812,16 +791,7 @@ nv_minfo:
 .ln:                            ; AL = the info line (0..2): nv_tb there,
     mov [nv_mil], al            ; in the ink AH
     push ax
-    mov si, [nv_ly]
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    sub cx, [si + LY_MAPL]
-    call nv_lset0
-    call nv_mlpt
-    push ds
-    pop es
+    call nv_mlset
     mov si, nv_tb
     mov cx, 30
     xor dx, dx
@@ -832,13 +802,12 @@ nv_minfo:
     mov al, [es:SY + 3]
     add al, [nv_mil]
     inc ax
-    xor ah, ah
-    mul byte [nv_mpt]
-    add ax, [nv_ml0]
-    mov bx, ax
-    mov si, [nv_ly]
-    mov ax, [si + LY_MAPL]
-    jmp nv_tline
+    jmp nv_mrow.e1              ; (the row's place and the line put)
+.tb:
+    push ds
+    pop es
+    mov di, nv_tb
+    jmp nv_scat
 
 ; nv_mscan - THE MAP'S SHORT SCAN (17.12.1.1; the owner, 2026-12-08): the
 ; choice's compact scan at the foot of the list's column, under the info -
@@ -883,9 +852,7 @@ nv_mscan:
     popf
     jnc .nst
     call nv_msit2               ; ... its THREAT, SPENT; the rest paper
-    mov byte [nv_fstg], 3
-    mov byte [nv_fstop], 1
-    jmp short .rest
+    jmp short .pap
 .nst:
     call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: no scan -
     jnz .scan                   ; SCANS JAMMED: PULSAR, the rest paper
@@ -935,8 +902,6 @@ nv_mscan:
     pop si
     pop ax
     mov [nv_link2], al
-    push ds
-    pop es
     mov cx, 30
     mov dx, 1
     call nv_gstr

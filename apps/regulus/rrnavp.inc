@@ -1196,8 +1196,6 @@ nv_msg:
     sub dx, bx
     shr dx, 1
     mov cx, bx
-    push ds
-    pop es
     call nv_gstr
     mov si, [nv_ly]
     mov ax, [si + LY_MX]
