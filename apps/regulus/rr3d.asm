@@ -187,14 +187,14 @@ R3_DMARGIN  equ 2                   ; rrrender DISC_MARGIN
 R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
 R3_TKN      equ 8                   ; KEPT discs (r3_ddisc): a power of two
 R3_TRY      equ 47                  ; ...the tallest ry kept, and a table's
-R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 4    ; bytes: two words, then 4 a row
+R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 2    ; bytes: two words, then 2 a row (signed bytes)
 ; A KEPT SHIP (REGULUS-SPEC 11.3.6, rrrender.ship_keep): a slot's record
 R3_TPMAX    equ 56                  ; a template's op list turns this many points at
                                     ; most (52: tests/unit/t_regulus_bdtpl.py)
 R3_KTHR     equ 384                 ; rrrender SHIP_THR: 1/256 px an axis's tip moves
 R3_KFIRST   equ 2                   ; rrrender SHIP_FIRST: times R3_KTHR for a record's
                                     ; FIRST replay (1: the same; 2: twice)
-R3_KBUF     equ 640                 ; rrrender SHIP_KBUF: the faces' and segments' bytes
+R3_KBUF     equ 512                 ; rrrender SHIP_KBUF: the faces' and segments' bytes
 R3_KFSZ     equ 2                   ; a face (SHIP_FACE): db its ink, db 80h - no
                                     ; segment's first row is 80xxh; ink 0FFh: the end
 R3_KSSZ     equ 14                  ; a segment (SHIP_SEG): dw the first row, the row
@@ -333,10 +333,12 @@ R3_KSZ      equ K_BUF + R3_KBUF
 .p%1:
  %if %2
   %if R3_TABC                       ; a KEPT span (r3_tdisc): x1 then x0, each
-    lodsw                           ; less the centre's pixel, which is DX
+    lodsb                           ; less the centre's pixel, which is DX
+    cbw                             ; (signed bytes: rx <= 126, r3_ddisc)
     add ax, dx
     xchg ax, cx
-    lodsw
+    lodsb
+    cbw
     add ax, dx
   %else
     mov ax, si
@@ -478,7 +480,7 @@ R3_KSZ      equ K_BUF + R3_KBUF
     R3ROWOUT 1, %2, %3
 .k1:                                ; INTERLACED (r3_lace): a phase-1 row is
  %if R3_TABC
-    add si, 4                       ; (a kept span's: its two words)
+    add si, 2                       ; (a kept span's: its two bytes)
  %else
     add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
     adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
@@ -5495,6 +5497,8 @@ r3_ddisc:
     mov bx, [di + 6]                ; ry
     cmp bx, R3_TRY
     ja .poly
+    cmp word [di + 4], 126          ; (a row's x less the centre is a signed
+    ja .poly                        ; byte in the table)
     mov dl, al                      ; DL = the ink
     mov ah, bl                      ; the key: rx | ry << 7 | N's index << 14
     xor al, al                      ; (rx, ry <= 127; never 0: rx >= 1)
@@ -5585,8 +5589,7 @@ r3_tdisc:
 .b:
     or ax, ax
     jns .v
-    neg ax                          ; the rows above the view: 4 bytes each
-    shl ax, 1
+    neg ax                          ; the rows above the view: 2 bytes each
     shl ax, 1
     add si, ax
     xor ax, ax
@@ -5677,9 +5680,12 @@ r3_trec:
     sub cx, ax                      ; CX = rows (> 0)
     mov di, [r3_trq]
 .row:
-    mov [di], R3RX                  ; x1, x0: the edges as a row reads them
-    mov [di + 2], si
-    add di, 4
+    mov ax, R3RX                    ; x1, x0: the edges as a row reads them,
+    mov [di], al                    ; signed bytes
+    mov ax, si
+    mov [di + 1], al
+    inc di
+    inc di
     add dh, [r3_le + E_DF]
     adc si, [r3_le + E_DI]
     add dl, [r3_re + E_DF]
@@ -5704,7 +5710,6 @@ r3_trec:
     mov di, [r3_trp]
     sub ax, di
     sub ax, 4
-    shr ax, 1
     shr ax, 1
     mov [di + 2], ax
     ret

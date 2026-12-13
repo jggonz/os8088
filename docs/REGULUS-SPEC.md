@@ -4044,7 +4044,8 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   rows' spans less the centre are the same wherever it stands. The
   first frame a (rx, ry, N) is drawn its polygon's own edges are walked
   into a table (`r3_trec`: `r3_lnext`, `r3_rnext` and the cores' step,
-  each row's x1 and x0 stored); every frame after is that table put
+  each row's x1 and x0 stored, as signed bytes less the centre - so a
+  disc wider than 126 of radius is the polygon); every frame after is that table put
   down at the centre (`r3_tdisc`, the core `r3c_tab`) - no corner, no
   edge, no segment - clipped as the polygon is (rows above the view
   skipped, below it not run, each span clamped) and interlaced as it
@@ -4873,7 +4874,7 @@ drawn in full once (twice, when its first replay was one of the wider
 ones). Any other frame is drawn in full and recorded again.
 The object's box in the dirty list is the record's vertices' box, moved.
 
-**The record** (`R3_KBUF` 640 bytes a slot, `r3_skr`): in drawing order,
+**The record** (`R3_KBUF` 512 bytes a slot, `r3_skr`; 640 until the trim of 2026-12-13): in drawing order,
 a face's two bytes (its TRUE ink, 80h) and each of its segments' 14 - the
 first row and the row after the last, x0 and x1 in whole pixels, their
 1/256, and the two slopes as the cores' four patched bytes. `FFh, 80h`

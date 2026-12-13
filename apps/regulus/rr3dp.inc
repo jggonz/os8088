@@ -574,10 +574,12 @@ r3p_patch:
 ; draw them.
 %macro R3PTAB 1                     ; %1 = 1 a VGA's row, 0 an EGA's
 %%row:
-    lodsw                           ; x1, then x0: less cxp
+    lodsb                           ; x1, then x0: less cxp, signed bytes
+    cbw
     add ax, bp
     mov cx, ax
-    lodsw
+    lodsb
+    cbw
     add ax, bp
     jns %%a
     xor ax, ax
@@ -632,8 +634,7 @@ r3_tdisc:
 .b:
     or ax, ax
     jns .v
-    neg ax                          ; the rows above the view: 4 bytes each
-    shl ax, 1
+    neg ax                          ; the rows above the view: 2 bytes each
     shl ax, 1
     add si, ax
     xor ax, ax
@@ -644,11 +645,11 @@ r3_tdisc:
     cmp bx, [r3_cvtt + 2]
     je .nl
     shl dx, 1                       ; INTERLACED: every second row, from an
-    mov di, 4                       ; even one
+    mov di, 2                       ; even one
     test al, 1
     jz .nl
     inc ax
-    add si, 4
+    add si, 2
 .nl:
     sub cx, ax
     jle .x

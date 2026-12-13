@@ -498,7 +498,7 @@ def _mesh_transform(obj, g):
 # Every build keeps: the 1bpp and 2bpp cores and the planar card's alike.
 SHIP_THR = 384         # 1/256 px: an axis tip's move a replay allows
 SHIP_FACE, SHIP_SEG = 2, 14     # R3D's record: bytes a face, a segment
-SHIP_KBUF = 640        # ...and what one slot's record holds (R3_KBUF)
+SHIP_KBUF = 512        # ...and what one slot's record holds (R3_KBUF)
 SHIP_FIRST = 2         # ...times this for a record's first replay (R3_KFIRST)
 SHIP_REPLAYS = 1 << 30  # frames in a row one record is replayed for: no limit
                        # in R3D (the move is against the RECORD, so the error

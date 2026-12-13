@@ -639,3 +639,15 @@ for two, FLT's frame 15k, the dust 17k, the erase 14k, the HUD 13k, the
 spine 13k. A frame drawn in full adds 73k to 110k of set-up. Nothing
 here is one routine's fault any more; what is left is in section 3.11
 and in the looks.
+
+### 7.8 The RAM, trimmed and ratcheted (2026-12-13, the owner)
+
+The work cost THE ADAPTER'S BLOCK 7 KB (148 -> 155 KB on the machine
+that sizes it, Hercules + colour). Trimmed where it pays no frame: a
+kept disc's rows are signed bytes, not words (8 tables 3,104 -> 1,568
+bytes; a disc over 126 of radius is the polygon), and a ship's record
+is 512 bytes, not 640 (the largest met is 489). 1,783 bytes back a
+build; the bench is 0.1% apart (a nebula frame 315.2k -> 315.5k). The
+block is 153 KB and `t_regulus_budget`'s ratchet is 153, by the owner.
+Pinned again on all four builds: `tpl`, `prims`, and `ship` on CGA and
+VGA.
