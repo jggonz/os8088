@@ -119,7 +119,7 @@ st_psubj:
     mov [st_pups], ax
     mov byte [st_pctx], PX_FIT
 .ic:
-    call st_itemp   ; the icon: the item's glyph (past the table: the unknown's)
+    call st_itemp               ; the icon: the item's glyph (past the table: the unknown's)
     mov al, [si + 16]
     cmp al, STN_NICON
     jb .i1
@@ -214,7 +214,7 @@ st_dcpl0:                       ; (size pass 3) SI's string, then st_pl0
 st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
-    call st_dblen   ; (keeps SI, DI)
+    call st_dblen               ; (keeps SI, DI)
     add cx, di
     mov [st_pll], cx
     call st_lydn
@@ -439,7 +439,7 @@ st_plast:
     call st_dnumw
     jmp st_plr
 .fit:
-    call st_itemp   ; (a utility fitted: nothing)
+    call st_itemp               ; (a utility fitted: nothing)
     test byte [si + 15], STN_NITFW
     jz st_pwords.x
     mov si, st_s_upgs           ; UPGRADES RT2 PW1, or NO UPGRADES
@@ -580,7 +580,7 @@ st_pwpn:
     mul bl
     add ax, st_s_wt
     mov si, ax
-    call st_dcatsp   ; (they keep DI)
+    call st_dcatsp              ; (they keep DI)
     mov bl, [di + RRWR_SIZE]
     xor bh, bh
     mov al, [st_s_sz + bx]
@@ -864,7 +864,7 @@ st_pgood:
     call st_trgi                ; (MADE HERE ... WANTED: the words after
     jc .l2a                     ; the first STN_NGDESC items'); else what it
     mov bl, [st_tr + si]        ; is (the first STN_NGDESC items')
-    call st_surf0       ; (28.12.6) a settlement's PRODUCES: GROWN
+    call st_surf0               ; (28.12.6) a settlement's PRODUCES: GROWN
     je .l2c                     ; HERE (a colony's), DUG HERE (a camp's)
     cmp bl, 1
     jne .l2c
@@ -912,7 +912,7 @@ st_pgood:
     call st_dcr
     jmp st_plr
 .l4:
-    call st_scr0        ; (in flight: no station to pay)
+    call st_scr0                ; (in flight: no station to pay)
     je .lx
     mov bl, [st_pit]            ; STATION PAYS nCR - or (28.14) NOT BUYING
     call st_sunit
@@ -1139,7 +1139,7 @@ st_popopen:
     inc cx
     inc cx
     mov dx, 1
-    call st_spanbg   ; row 0: paper, then the line to the edge
+    call st_spanbg              ; row 0: paper, then the line to the edge
     call st_lyrx
     add ax, 5
     mov cx, [st_t5]

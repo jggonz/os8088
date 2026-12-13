@@ -31,7 +31,7 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov byte [st_scr], ST_PAGES
     mov byte [st_tpg], 1        ; (the pages' stage holds them: 19.13.4)
     call st_ask0
-    call st_th8   ; (text rows of 8: a door's fresh STN has none)
+    call st_th8                 ; (text rows of 8: a door's fresh STN has none)
     call st_geo                 ; (the page on the glass the screens' stage
                                 ; chose: st_gkeep, the foot strip saved by
                                 ; st_pgask)
@@ -78,7 +78,7 @@ st_pdraw:
     mov al, RRK_TUTOR
     xor dl, dl
     mov ah, RRSV_TOPIC
-    call st_spsv       ; (a copy out of the store if need be)
+    call st_spsv                ; (a copy out of the store if need be)
     jc .ne                      ; (none: the page goes without its words)
     mov al, [st_pn]
     call st_pfind
@@ -123,7 +123,7 @@ st_pdraw:
     jz .put
     call st_pline               ; a body row: the next line
 .put:                           ; AX = the row's length: put what it is and
-    call st_t3bx   ; what it was, the larger
+    call st_t3bx                ; what it was, the larger
     mov cl, [st_plen + bx]
     mov [st_plen + bx], al
     xor ch, ch

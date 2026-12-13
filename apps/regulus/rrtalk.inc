@@ -224,7 +224,7 @@ st_tdraw:
     mov ah, RRSV_TOPIC
     call st_spsv
     jc .gone
-    call st_esm   ; THE ENTRY: (kind 1, id the node)
+    call st_esm                 ; THE ENTRY: (kind 1, id the node)
     mov si, RRK_WIN + RRK_HEAD
     mov cl, [es:RRK_WIN + 6]
     xor ch, ch
@@ -314,7 +314,7 @@ st_tdraw:
 .txt:
     mov dx, si                  ; DX = the text
     call .z
-    call st_pw2   ; the narrow list, or the wide one
+    call st_pw2                 ; the narrow list, or the wide one
     jb .l0
     call .skl
 .l0:
@@ -411,7 +411,7 @@ st_tdraw:
     call st_tclrp
     or bx, bx
     jnz .r1
-    call st_esm   ; row 0: THE TITLE (AT_LAB), the
+    call st_esm                 ; row 0: THE TITLE (AT_LAB), the
     mov si, [st_tttl]           ; speaker's name for RRTK_NAME
     mov di, 1
     call st_pccx
@@ -478,7 +478,7 @@ st_tdraw:
     shl bx, 1
     push bx
     xor ax, ax
-    call st_tput0   ; left of the box
+    call st_tput0               ; left of the box
     pop bx
     pop ax
     call st_pccx
@@ -486,7 +486,7 @@ st_tdraw:
     shl ax, 1
     shl ax, 1
     shl ax, 1
-    call st_tput0   ; right of it
+    call st_tput0               ; right of it
     jmp short .nul
 .whole:                         ; (the side changed: from cell 0)
     xor ax, ax
@@ -1266,7 +1266,7 @@ st_troll:
     mov al, [es:si]
     push cx
     push di
-    call st_tcone                 ; CF=1 it fails
+    call st_tcone               ; CF=1 it fails
     pop di
     pop cx
     mov al, [es:si - 1]         ; the delta, added while it holds
@@ -1304,7 +1304,7 @@ st_troll:
     sub ax, st_rw
     cmp al, [st_rn]
     jb .o
-    call st_ess    ; THE DICE
+    call st_ess                 ; THE DICE
     mov ah, [es:RRST_RUN + RRRN_NODE]
     mov al, [st_rnd]
     test byte [st_rfl], RRTK_RPLACE
@@ -1744,8 +1744,8 @@ st_tact:
     jmp .ok
 .up:
     call st_fup1
-    call st_ess    ; DOCKED: RRSL_REFIT (the LEAVE applies
-    call st_dockq   ; the record, as after OUTFIT);
+    call st_ess                 ; DOCKED: RRSL_REFIT (the LEAVE applies
+    call st_dockq               ; the record, as after OUTFIT);
     je .up1                     ; in flight not (FLT's block is the truth
     call st_erfx                ; there). Both: THE DERIVED SHIP, its new
                                 ; maxima at once (EVT_PSTAT)
@@ -1877,7 +1877,7 @@ st_thurt:
 .s0:
     sub [es:di], ax
 .s:
-    call st_erps   ; (the cockpit's hull)
+    call st_erps                ; (the cockpit's hull)
     pop bx
     mov al, RRTO_HURT
 .say:
@@ -2576,7 +2576,7 @@ st_tmask:
     push bx
     push cx
     push dx
-    call st_pnmaskf   ; (19.4.1: a fitted PANNIER's cells too)
+    call st_pnmaskf             ; (19.4.1: a fitted PANNIER's cells too)
     pop dx
     pop cx
     pop bx
@@ -3023,7 +3023,7 @@ st_tmsn:
     call ms_accept
     cmp byte [ms_gpoi], 0FFh    ; (24.9.1, the owner's correction of
     je .nb                      ; 2026-12-12) a BOARD offer taken: its draw
-    call st_nodeal   ; row TAKEN in the station's run
+    call st_nodeal              ; row TAKEN in the station's run
     mov ah, [ms_gpoi]           ; record (sr_make), off that board for the
     call sr_make                ; rest of the run - RRRN_BMASK's nibble
     call st_bmref
@@ -3273,7 +3273,7 @@ st_bget:
     mov [st_bpn], al
     mov [st_bmk], al
     call st_ess
-    call st_nodeal   ; (24.9.1) THE TAKEN ROWS: the
+    call st_nodeal              ; (24.9.1) THE TAKEN ROWS: the
     mov ah, [st_tsid]           ; station's run record's nibble (none: none
     call sr_find                ; taken)
     jc .nm

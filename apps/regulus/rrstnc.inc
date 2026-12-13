@@ -659,7 +659,7 @@ st_trows:
     pop di
     pop si
     add si, ST_TSTR
-    call st_bsol.nx          ; (DI a row on)
+    call st_bsol.nx             ; (DI a row on)
     dec dx
     jnz .r
     ret
@@ -991,10 +991,10 @@ st_srec:
     mov byte [st_stkn], 0
 .m:
     mov ah, STN_NNTKSVC         ; (F2) THE TANKER: REFUEL and SELL alone, no
-    call st_tnk0        ; stock, no jump fuel, no yard
+    call st_tnk0                ; stock, no jump fuel, no yard
     jne .m1
     mov ah, RRSS_REPAIR | RRSS_REARM | RRSS_REFUEL | RRSS_JFUEL | RRSS_OUTFIT
-    call st_surf0       ; (28.12.3) A SURFACE MARKET: MARKET alone -
+    call st_surf0               ; (28.12.3) A SURFACE MARKET: MARKET alone -
     je .m2                      ; no stock but the trade goods, no fuel, no
 .m1:                            ; yard
     xor al, al
@@ -1011,7 +1011,7 @@ st_srec:
     mov si, ax
     mov al, [stn_level + si]
     mov [st_lvl], ax
-    call st_surf0       ; (28.12.3: a settlement's level is the
+    call st_surf0               ; (28.12.3: a settlement's level is the
     jne .units                  ; system's - no faction's standing)
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .units                   ; (24.10, M4R) STANDING in a run: the level
@@ -1624,8 +1624,8 @@ st_afree:
 ; stat's byte raised or the first free one. OUTFIT's UPGRADE (st_ftake) and
 ; a talk's `upgrade` (REGULUS-SPEC 20.13.2). Clobbers AX BX CX DX SI ES
 st_fup1:
-    call st_slupsf   ; AN UPGRADE: a STOCK mount becomes its weapon; the bytes as read; the stat's
-    call st_gradef   ; byte raised, or the first free one
+    call st_slupsf              ; AN UPGRADE: a STOCK mount becomes its weapon; the bytes as read; the stat's
+    call st_gradef              ; byte raised, or the first free one
     inc ax
     mov cl, [st_frw + 1]
     shl cl, 1
@@ -1702,7 +1702,7 @@ st_fit1:
     jb .f0
     call st_afrm
 .f0:
-    call st_thingf   ; THE OLD ONE into the cell: an instance with its upgrades or rounds, else bare
+    call st_thingf              ; THE OLD ONE into the cell: an instance with its upgrades or rounds, else bare
     mov ax, 0
     jc .f1
     call st_thput
@@ -2325,7 +2325,7 @@ st_geo:
     or ax, ax                   ; TWO PAGES: STN draws on the one ON THE GLASS
     jz .v                       ; (an open is longer than a quarter second on
     mov ah, RRSV_LATCH
-    call st_spsv       ; every adapter: progress shows, every time,
+    call st_spsv                ; every adapter: progress shows, every time,
     mov es, [rr_ctx + RRC_COMPOSE] ; whichever page the flight's parity left
     mov ax, [es:RRD_HSEG]       ; shown), and copies to the other (st_copyall)
     cmp ax, [st_pg0]
@@ -2468,7 +2468,7 @@ st_blit:
     pop si
     add si, [st_bss]
     inc word [st_sy]
-    call st_bsol.nx          ; (DI a row on)
+    call st_bsol.nx             ; (DI a row on)
     dec bp
     jnz .row
     ret
