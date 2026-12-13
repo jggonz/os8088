@@ -3045,6 +3045,7 @@ nv_frame:
     je .j
     call nv_fsys
     call nv_vend
+    call nv_dkhide
     jmp short .n
 .j:
     call nv_fjump
@@ -3055,6 +3056,38 @@ nv_frame:
 .x:
     clc
     retf
+
+; nv_dkhide - A RUN'S DOCKED START (18.22.1; REGULUS-SPEC 23.19.13): until
+; the station screen opens - its set-up owed (RRRNF_FRESH) or its DOCK byte
+; set, which in flight is so only at a run's start (SHL docks SH_DKWAIT
+; frames on; STN clears it at LEAVE) - the view's packet is EMPTIED: no
+; object, no backdrop, no dust, no line, no mark, no field, no NAV
+; extension. The cockpit's fields are drawn in those frames (why they are
+; flown) and the view stays black, so the station is not seen in flight a
+; moment before its screen and the tutorial's page. DS = STATE. Clobbers AX
+; ES
+nv_dkhide:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    test byte [RN + RRRN_FLAGS], RRRNF_FRESH
+    jnz .h
+    cmp byte [RN + RRRN_DOCK], 0
+    je .x
+.h:
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor ax, ax
+    mov [es:RRSC_NOBJ], al
+    mov [es:RRSC_BD + RRSB_KIND], al    ; (RRBD_NONE)
+    mov [es:RRSC_NDUST], ax             ; (and RRSC_NLINE)
+    mov [es:RRSC_NMARK], al
+    mov [es:RRSC_NFIELD], al
+    and byte [es:RRSC_FLAGS], ~RRSF_NAVX & 0FFh
+.x:
+    ret
+%if RRBD_NONE || RRSC_NLINE != RRSC_NDUST + 1
+ %error "nv_dkhide clears the backdrop's kind and the dust and lines' counts as zeros"
+%endif
 
 ; nv_gauge - THE SHARED GAUGE (REGULUS-SPEC 13.3.1, RR_ABI 45; the weapons
 ; plan 12.5): the drive's source into SCENE's RRSX_GAUGE / RRSX_GVAL, after

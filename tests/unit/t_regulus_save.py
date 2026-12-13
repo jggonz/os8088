@@ -622,6 +622,84 @@ def spine_runram(img, S, cap):
     return bad
 
 
+
+def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
+    """rr_encrd AS ASSEMBLED (REGULUS-SPEC 23.19.13, RR_ABI 182): THE RUN'S
+    RAM's head and read list as NAV writes them (rrenc.ram_load's, the roll's
+    order), every OSAPI_FILE_READ_AT answered out of a REGULUS.O88 whose pack
+    part starts at a paragraph that is no sector's - and after the read the
+    sets and the base unpacked equal ram_load's image byte for byte, the
+    marks off, the state RRES_READ; the reads ascend through the file (the
+    next starting no earlier than the last one's final sector, which two
+    sets may share), each whole sectors inside the free room behind the
+    sets, and come to fewer than the sets. -> (bad, [(sets, reads)])"""
+    import rrenc as E
+    HOME, PARA, ROW = 0x5000, 0x0123, 0xFE00
+    pk, d = E.pack_dir(raw)
+    stage = E.enc_stage(d)
+    blob = bytes(PARA * 16) + raw + bytes(1024)         # the package's file
+    bad, counts = [], []
+    for gs in gseeds:
+        ld = E.ram_load(gs, G.galaxy(gs), raw, least)
+        im = ld["image"]
+        n = im[3]
+        pt = struct.unpack_from("<H", im, 10)[0]
+        sp = Near(img)
+        sp.wr(HOME, 0, bytes(0x10000 - 16))
+        sp.wr(HOME, E.RAM_BASE, im[:16 + 8 * n])        # the head and the list
+        sp.wr(HOME, E.RAM_BASE + K["RRE_HSTATE"], bytes([K["RRES_ASKED"]]))
+        sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
+        sp.wr(MOD, S["rr_ehead"], struct.pack("<H", E.RAM_BASE))
+        sp.wr(MOD, S["rr_en"], bytes([n]))
+        sp.wr(MOD, S["rr_estg"], struct.pack("<H", least + E.RAM_BASE - stage))
+        sp.wr(MOD, S["rr_hush"], b"\xC3")
+        sp.wr(MOD, ROW, struct.pack("<HH", 0, PARA))    # (OP_R_OFF 2: paragraphs)
+        sp.wr(MOD, S["op_row"], b"\xBE" + struct.pack("<H", ROW) + b"\xC3")
+        reads = []
+
+        def intr(mu, intno, _u, reads=reads):
+            ip, cs = mu.reg_read(UC_X86_REG_IP), mu.reg_read(UC_X86_REG_CS)
+            code = mu.mem_read((cs << 4) + ip, 1)[0]
+            fl = mu.reg_read(UC_X86_REG_FLAGS) & ~1
+            if intno == 0x81 and code == 0x59:          # FILE_READ_AT
+                off = mu.reg_read(UC_X86_REG_AX) | mu.reg_read(UC_X86_REG_DX) << 16
+                cx, bx = mu.reg_read(UC_X86_REG_CX), mu.reg_read(UC_X86_REG_BX)
+                es = mu.reg_read(UC_X86_REG_ES)
+                reads.append((off, cx, bx))
+                b = blob[off:off + cx]
+                mu.mem_write((es << 4) + bx, b)
+                mu.reg_write(UC_X86_REG_AX, len(b))
+                mu.reg_write(UC_X86_REG_DX, 0)
+            mu.reg_write(UC_X86_REG_IP, ip + 1)
+            mu.reg_write(UC_X86_REG_FLAGS, fl)
+        from unicorn import UC_HOOK_INTR
+        sp.mu.hook_add(UC_HOOK_INTR, intr)
+        try:
+            sp.call(S["rr_encrd"])
+        except (Exception, SystemExit) as e:
+            bad.append("%04X: rr_encrd ran off: %s" % (gs, e))
+            continue
+        got = sp.rd(HOME, E.RAM_BASE, pt - E.RAM_BASE)
+        want = bytearray(im[:pt - E.RAM_BASE])
+        want[K["RRE_HSTATE"]] = K["RRES_READ"]
+        if got != bytes(want):
+            k = next(i for i in range(len(want)) if got[i] != want[i])
+            bad.append("%04X: THE RUN'S RAM at %d is %s (ram_load %s)"
+                       % (gs, k + E.RAM_BASE, got[k:k + 8].hex(), want[k:k + 8].hex()))
+        rows = [struct.unpack_from("<HHI", im, 16 + 8 * k) for k in range(n)]
+        r0 = max(a + b for a, b, _o in rows)
+        room = (least + E.RAM_BASE - r0) & ~511
+        if any(off & 511 or cx & 511 or bx != r0 or cx > room for off, cx, bx in reads):
+            bad.append("%04X: a read not whole sectors into the room behind the sets: %r"
+                       % (gs, reads[:4]))
+        if [o for o, _c, _b in reads] != sorted(o for o, _c, _b in reads) or \
+                any(reads[k][0] + reads[k][1] > reads[k + 1][0] + 512 for k in range(len(reads) - 1)):
+            bad.append("%04X: the reads do not cross the file once, outward: %r" % (gs, reads))
+        if not reads or len(reads) >= n:
+            bad.append("%04X: %d reads for %d sets (coalesced: fewer)" % (gs, len(reads), n))
+        counts.append((n, len(reads)))
+    return bad, counts
+
 class Disk(object):
     """The kernel's file cells the save reaches, answered here on a FOLDER
     {name: bytes} (SYSTEM\\APPDATA): od_read's FILE_READ (int 81h 57h),
@@ -1401,6 +1479,21 @@ def main():
           "recording plays and before its cockpit is composed, lent past RRCK_LHEAD in one (fresh, then kept), and the "
           "next composition reads the composer in the bracket (the door on kern_mega's "
           "real-mode one)", "REGULUS-SPEC 13.2.2: " + "; ".join(bad[:4]))
+    enc = open(os.path.join(gen, "regulus.enc"), "rb").read()
+    lst = int(re.search(r"^RR_RUNRAM_LEAST equ (\d+)", open(os.path.join(
+        gen, "rrlayout.inc")).read(), re.M).group(1))
+    gss = [0x2A17, 0xC0DE, 0x0001, 0xBEEF, 0x1234, 0x7777]
+    bad, cn = spine_encrd(spimg, SS, gss, enc, lst)
+    check(not bad, "rr_encrd as assembled (23.19.13): THE RUN'S RAM after the read equals "
+          "rrenc.ram_load's sets and base on %d galaxies, the reads whole sectors in the room "
+          "behind the sets, ascending, %s" % (len(gss), ", ".join(
+              "%d sets in %d reads" % c for c in cn)), "REGULUS-SPEC 23.19.13: " + "; ".join(bad[:4]))
+    keep = spimg                        # RED ARM: the move's source a byte off
+    mv = SS["rr_encrd"]                 # (`add si, [rr_eslk]` dropped: the
+    k = spimg.index(b"\x03\x36" + struct.pack("<H", SS["rr_eslk"]), mv)  # head slack
+    rb, _c = spine_encrd(spimg[:k] + b"\x90" * 4 + spimg[k + 4:], SS, gss[:1], enc, lst)
+    check(any("THE RUN'S RAM at" in q for q in rb), "RED ARM: rr_encrd moving each set from the span without its head slack "
+          "parts THE RUN'S RAM from ram_load's", "if not, the coalesced read is checked by nothing")
     bad = spine_load(spimg, SS)
     check(not bad, "rr_rload as assembled: ONE directory pass (no folder, an empty one, "
           "names that are not a slot's, a folder, a short file), the selection (REGULUS.CFG's "
