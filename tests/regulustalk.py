@@ -11,7 +11,9 @@ run from NEW RUN:
      every put laid on a canvas equal to rrtalk.page with the station's
      name and its services (the record's, st_tsvn); its open timed (C to the
      typing's first frame); Down, Enter: WHAT DO YOU OFFER, the services
-     paragraph from the record; Enter REQUEST DOCKING, Enter DOCK: mode
+     paragraph from the record; Enter REQUEST DOCKING (CLEARED: its ANY
+     NEWS? first exactly when SCR's roll gave the station news, 21.15.7 -
+     TF_NEWS rrtalk.station_news's), Enter DOCK: mode
      STATION on that station, the talk block's outcome DOCK, the station
      GREETED; LEAVE, then C again: the viewfinder's hail (PANEL), as before
      (a redock is the plain dock); JUST PASSING on a fresh greet bit ends
@@ -78,7 +80,8 @@ def node_is(m, p, lst, tag, rows, node, form, what, topic="HAILS"):
     """the node on the card equal to rrtalk.page with the guest's own name
     and services (st_tname, st_tsvn)"""
     name = stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
-    ctx = TK.ctx_new(name=name, svc_not=stn(m, p, lst, "st_tsvn")[0])
+    fl = u16(RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_TFLAGS"], 2))  # (21.15.7: TF_NEWS)
+    ctx = TK.ctx_new(name=name, svc_not=stn(m, p, lst, "st_tsvn")[0], flags=fl)
     nd = TK.topic_nodes(topic)[node]
     want, side, _l, _c = TK.page(nd, form, ctx)
     if side is not None:
@@ -162,6 +165,20 @@ def one(tag, machine, form, lst):
         rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
         node_is(m, p, lst, tag, rows, TK.START(sname, "CLEARED"), form, "CLEARED, typed (%d puts)" % n)
         RA.shot(m, tag, "t3-cleared")
+        # (21.15.7) THE STATION'S NEWS: SCR's roll at the hail's open made
+        # TF_NEWS rrtalk.station_news's; CLEARED keeps ANY NEWS? first only
+        # then (the page above, with the guest's flags) - one choice or two
+        sy = RG.state_read(m, p, K["RRST_SYS"], 12)
+        news = TK.station_news(u16(sy[10:12]), home)
+        fl = u16(RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_TFLAGS"], 2))
+        nch = stn(m, p, lst, "st_tnch")[0] & 7
+        check(bool(fl >> TK.TF_NEWS & 1) == news and nch == 1 + news,
+              "%s: the home station's news %s: TF_NEWS %d, CLEARED's choices %d (want %d, %d)"
+              % (tag, news, fl >> TK.TF_NEWS & 1, nch, news, 1 + news))
+        print("regulustalk: %s: the home station %s news" % (tag, "HAS" if news else "has no"), flush=True)
+        if news:
+            NK.key(p, "ArrowDown", "Down: past ANY NEWS?")
+            p.wait_ticks(2)
         NK.key(p, "Enter", "Enter: DOCK")
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION by the talk's DOCK", 20.0)
         p.wait_ticks(6)

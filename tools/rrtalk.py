@@ -155,6 +155,15 @@ TF_TAKEN = 15           # (RR_ABI 116, REGULUS-SPEC 22.16.2) RESERVED: a site's
                         # content taken - set by a take talk's taking choice,
                         # read and cleared by SCR's nv_sitet (the site SPENT)
 TAKE_TALKS = ("SITEFUE", "SITESTA", "SITEDEP")    # the talks that may set it
+TF_NEWS = 14            # (REGULUS-SPEC 21.15.7, the owner 2026-12-13) RESERVED:
+                        # the hailing station HAS NEWS - SCR's nv_news sets or
+                        # clears it as it opens a station's FIRST hail (its roll,
+                        # station_news); `ifnews` reads it, nothing else may
+NEWS_RATE = 85          # (21.15.7) a station has news when its roll's byte is
+                        # below this: 85/256, about one station in three (a
+                        # BALANCE KNOB: REGULUS-ECONOMY-PLAN's balance notes)
+NEWS_SALT = 0x4E        # ...the roll: hi(rrgal.mix(the system's seed, SALT << 8
+                        # | the station's POI)) - a key no other hash uses
 CR_MAX = 9999999
 RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
                         # the frame loop's tick counter runs in every mode)
@@ -211,6 +220,9 @@ OPS = {
                                         # speaker's faction bans, and the back room
                                         # takes n more (NOTHING THEY BUY / NOT
                                         # ENOUGH ON YOU / NOT BUYING)
+    "ifnews":   (0x1A, "", True),       # (21.15.7) the hailing station has news
+                                        # (TF_NEWS) - failing, it HIDES its choice
+                                        # (a node's first choice, its first op)
     # actions
     "takecr":   (0x20, "v", True),      # credits - v (floor 0)
     "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
@@ -397,7 +409,8 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "fitted": "NOT FITTED", "ifclass": "WRONG SHIP", "iftier": "NOT HERE",
           "ifkills": "NOT NOW",                                         # (20.14)
           "ifcontra": "NOTHING TO FIND", "iflaw": "NOT HERE",           # (28.11.7)
-          "ifback": "NO ONE HERE", "iflot": "NOTHING THEY BUY"}
+          "ifback": "NO ONE HERE", "iflot": "NOTHING THEY BUY",
+          "ifnews": "NOT NOW"}                  # (21.15.7: never shown - it hides)
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "), (0x10, "BACK ROOMS: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
@@ -1465,6 +1478,8 @@ def cond(c, name, vals):
         return rrship.hold_goods(_cells(c), hcell(c))
     if name == "ifflag":
         return bool(c["flags"] >> vals[0] & 1)
+    if name == "ifnews":                    # (21.15.7) the hail's roll, SCR's
+        return bool(c["flags"] >> TF_NEWS & 1)
     if name == "ifnot":
         return not c["flags"] >> vals[0] & 1
     if name == "ifsvc":
@@ -1711,6 +1726,29 @@ def need_text(c, vals):
     return "%s %d %s" % (NEED, amount(c, vals[1]), RESNAME[vals[0]])
 
 
+def station_news(sysseed, poi):
+    """(REGULUS-SPEC 21.15.7) does the station at POI of the system whose
+    seed is SYSSEED have NEWS this run? (SCR's nv_news, the hail's TF_NEWS)
+    - hi(mix(sysseed, NEWS_SALT << 8 | poi)) < NEWS_RATE. The system's seed
+    is the run's (rrgal.mix(gseed, node)), so per station, per run, and the
+    same at every hail and every reload"""
+    import rrgal
+    return rrgal.mix(sysseed, NEWS_SALT << 8 | poi) >> 8 < NEWS_RATE
+
+
+def hides(c, nd):
+    """(21.15.7) the node's FIRST choice is HIDDEN: its first op an `ifnews`
+    that fails (st_tdraw: st_tch0 past it, one choice fewer)"""
+    chs = nd["choices"]
+    return bool(chs) and bool(chs[0][1]) and chs[0][1][0][0] == "ifnews" \
+        and not cond(c, "ifnews", [])
+
+
+def shown_choices(c, nd):
+    """the choices the guest draws, keys and Esc count: a hidden one gone"""
+    return nd["choices"][1:] if hides(c, nd) else nd["choices"]
+
+
 def greyed(c, ch):
     """a choice's first failing condition's reason, or None"""
     for name, vals in ch[1]:
@@ -1759,12 +1797,13 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
     cur = start
     for key in keys:
         nd = nodes[cur]
+        chs = shown_choices(c, nd)          # (21.15.7: a hidden one gone)
         if key == "esc":
             if nd["esc_end"]:
                 trace.append(("end", None))
                 return c, trace
-            key = len(nd["choices"])
-        ch = nd["choices"][key - 1]
+            key = len(chs)
+        ch = chs[key - 1]
         why = greyed(c, ch)
         if why:
             trace.append(("grey", key, why))
@@ -1843,7 +1882,9 @@ def page(nd, form, c, sel=0):
     r += 1
     chs = []
     heads = nd.get("heads") or [None] * len(nd["choices"])
-    for k, ch in enumerate(nd["choices"]):
+    if hides(c, nd):                        # (21.15.7) the hidden first choice
+        heads = heads[1:]
+    for k, ch in enumerate(shown_choices(c, nd)):
         if heads[k]:                        # (24.9.2) its head, its row, a blank
             lines_h.append((r, x0, expand(heads[k], c)))
             r += 1
@@ -1939,6 +1980,13 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                            % (t["name"], nd["name"]))
             if not drafts:                      # (the silent exit: shipped talks)
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in silent_bad(t, nd)]
+            for k, c0 in enumerate(nd["choices"]):     # (21.15.7) ifnews HIDES: the
+                for j, (n, _) in enumerate(c0["ops"]):  # node's first choice's first op
+                    if n == "ifnews" and (k or j or len(nd["choices"]) < 2):
+                        bad.append("%s.%s: ifnews is a node's FIRST choice's FIRST op, "
+                                   "with a choice after it (it hides)" % (t["name"], nd["name"]))
+                if any(n == "roll" and "'ifnews'" in repr(v) for n, v in c0["ops"]):
+                    bad.append("%s.%s: ifnews in a roll (it hides a choice)" % (t["name"], nd["name"]))
             for c0 in nd["choices"]:
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in roll_bad(c0, drafts)]
                 # (20.15) the CHOICE's own ops: a takecr it offers asks ifcr;
@@ -1980,6 +2028,9 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                             t["name"] not in TAKE_TALKS or n != "set"):
                         bad.append("%s.%s: flag %d is TF_TAKEN (a take talk's set only)" % (
                             t["name"], nd["name"], TF_TAKEN))
+                    if n in ("set", "clear", "ifflag", "ifnot") and f == TF_NEWS:
+                        bad.append("%s.%s: flag %d is TF_NEWS (SCR's alone: write ifnews)" % (
+                            t["name"], nd["name"], TF_NEWS))
                 for n, v in c["ops"]:               # (20.13) a spend is a requirement
                     if n == "take" and not any(m == "has" and w == v for m, w in c["ops"]):
                         bad.append("%s.%s: take %s without its has (write need)" % (
@@ -2368,6 +2419,9 @@ def emit_inc(talks=None):
          "RRTK_VSWP equ %d" % V_SWEEP,          # (20.13.1, 24.7) a room's SWEEP mark
          "RRTK_UITEM equ %d" % U_ITEM,          # (20.14) a utility's item: its id + this
          "RRTK_RPLACE equ %d" % ROLL_PLACE,     # (20.14) a roll's count byte: PLACE
+         "RRTK_TFNEWS equ %d" % TF_NEWS,        # (21.15.7) the hail's news: its
+         "RRTK_NEWSRATE equ %d" % NEWS_RATE,    # flag, its rate, its salt
+         "RRTK_NEWSALT equ %d" % NEWS_SALT,
          "RRTK_WMADE equ 255"]                  # rrtk_why: a requirement's reason, made
     for t in talks:
         L.append("RRTK_%s equ %d" % (t["name"], ids[(t["name"], t["nodes"][0]["name"])]))
@@ -2699,33 +2753,48 @@ def selfcheck():
             assert why in out.getvalue(), (why, out.getvalue())
         else:
             raise AssertionError("a red arm passed: " + why)
-    # (21.15.3) INTEL: ANY NEWS? and BUY CHART at a RE-HAIL - the node named
-    # is rrgal.intel_pick's, said in the foot, {PLACE} its name; asked till
-    # nothing is left the choice greys NOTHING NEW
+    # (21.15.3, 21.15.7) INTEL: ANY NEWS? at the first hail's CLEARED - HIDDEN
+    # unless the station has news (TF_NEWS, SCR's roll), granting and greeting
+    # (so a station tells once a run) - and BUY CHART at a RE-HAIL: the node
+    # named is rrgal.intel_pick's, said in the foot, {PLACE} its name; asked
+    # till nothing is left the choice greys NOTHING NEW
     import rrgal
     gx = rrgal.galaxy(0x2A17)
     h = gx["home"]
     rh = START("STNORG", "REHAIL")
+    cl = START("STNORG", "CLEARED")
     tn = topic_nodes("HAILS")
+    NEWS = 1 << TF_NEWS
     labs = [expand(ch[0], ctx_new()) for ch in tn[rh]["choices"]]
-    kn, kc = labs.index("ANY NEWS?") + 1, labs.index("BUY CHART") + 1
-    c = ctx_new(gal=gx, gseed=0x2A17, here=h, credits=100)
+    assert "ANY NEWS?" not in labs, "a RE-HAIL asks no news (21.15.7: once a station)"
+    kc = labs.index("BUY CHART") + 1
+    assert [expand(ch[0], ctx_new()) for ch in shown_choices(ctx_new(), tn[cl])] == ["DOCK"], \
+        "no news: ANY NEWS? hidden"
+    assert page(tn[cl], "lo", ctx_new())[3][0][2] == "> DOCK", "no news: the page's first row DOCK"
+    kn = 1
+    c = ctx_new(gal=gx, gseed=0x2A17, here=h, credits=100, flags=NEWS)
+    assert expand(shown_choices(c, tn[cl])[0][0], c) == "ANY NEWS?", "news: ANY NEWS? first"
     want = rrgal.intel_pick(gx, 0x2A17, h, rrgal.intel_where("near 1"), 1, {h}, [0] * 32)
-    c, tr = play(rh, [kn], c, nodes=tn)
+    c, tr = play(cl, [kn], c, nodes=tn)
     nm = gx["nodes"][want]["name"]
     assert tr[-1] == ("left", "CHART: " + nm) and c["intel"][want] == 0x81 and c["pend"], tr
+    assert c["greeted"], "the news greets: the station hails no more, so it tells once"
     assert nm[:8] in " ".join(r for r in page(tn[tr[-2][1]], "lo", c)[0]), "{PLACE}"
     n1 = sum(1 for v in gx["nodes"][h]["nb"])
     for _ in range(n1 - 1):
-        c, tr = play(rh, [kn], c, nodes=tn)
+        c, tr = play(cl, [kn], c, nodes=tn)
         assert tr[-1][1].startswith("CHART: "), tr
-    c, tr = play(rh, [kn], c, nodes=tn)
+    c, tr = play(cl, [kn], c, nodes=tn)
     assert tr[1] == ("grey", kn, NOTHING), tr
     c, tr = play(rh, [kc], c, nodes=tn)             # the chart: 60 CR, prices too
     assert c["credits"] == 40 and tr[-1][1].startswith("CHART: ") \
         and sum(1 for b in c["intel"] if b & 2) == 1, tr
     c, tr = play(rh, [kc], c, nodes=tn)
     assert tr[1] == ("grey", kc, "NEED 60 CR"), tr
+    # (21.15.7) THE ROLL: about one station in three, per station and run
+    ss = [rrgal.mix(0x1234 + k, k * 7) for k in range(400)]
+    got = sum(station_news(x, p) for x in ss for p in range(16))
+    assert 0.27 < got / 6400.0 < 0.39, got
     c = ctx_new(gal=gx, gseed=0x2A17, here=h)
     act(c, "learn", [1, rrgal.intel_where("here")])     # here: nothing to learn
     assert c["said"] == NOTHING and not any(c["intel"]), c["said"]
@@ -2740,7 +2809,11 @@ def selfcheck():
             assert why in str(e), (src, e)
         else:
             raise AssertionError("a red arm passed: " + src)
-    for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(
+    for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][-1]["ops"].insert(0, ("ifnews", [])),
+                      "ifnews is a node's FIRST choice"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("set", [TF_NEWS])),
+                      "is TF_NEWS"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
                           to="END", ops=[("learn", [1, 0x21])]), "learn ends the talk"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("site", [8, 0x22])),
                       "site without its cansite"),

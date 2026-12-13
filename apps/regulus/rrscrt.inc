@@ -78,7 +78,7 @@ nv_tkstn:
     call nv_greeted
     pop bx
     jc .x
-    mov dx, [es:SY + 10]        ; (ES = STATE: nv_greeted's)
+    call nv_news                ; (21.15.7) its NEWS, TF_NEWS (DX the seed)
     mov al, bl
     xor ah, ah
     inc ax
@@ -95,6 +95,26 @@ nv_tkstn:
     xor dx, dx
     call nv_tkopen
     clc
+.x:
+    ret
+
+; nv_news - (REGULUS-SPEC 21.15.7, the owner 2026-12-13) BL = a station's
+; POI, ES = STATE: the run's talk flag TF_NEWS (RRRN_TFLAGS, RRTK_TFNEWS) set
+; when the station HAS NEWS - hi(mix(the system's seed, RRTK_NEWSALT << 8 |
+; poi)) < RRTK_NEWSRATE, about one station in three (rrtalk.station_news) -
+; else cleared: the first hail's ANY NEWS? (CLEARED's `ifnews`) is hidden
+; without it. Per station and run, the same at every hail and reload; no
+; save state (the flag is made again at each first hail). -> DX the
+; system's seed. Keeps BX; clobbers AX CX
+nv_news:
+    mov dx, [es:SY + 10]
+    mov al, bl
+    mov ah, RRTK_NEWSALT
+    call nv_texp.mix
+    and byte [es:RRST_RUN + RRRN_TFLAGS + 1], 0FFh - (1 << (RRTK_TFNEWS - 8))
+    cmp ah, RRTK_NEWSRATE
+    jae .x
+    or byte [es:RRST_RUN + RRRN_TFLAGS + 1], 1 << (RRTK_TFNEWS - 8)
 .x:
     ret
 

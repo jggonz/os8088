@@ -9,11 +9,14 @@
 #          hash (rrgal.mix(sysseed, poi + 1)); `start` names the other two
 #          entries so --check walks from each. REHAIL (the fourth node) is
 #          C on the hail of a station already greeted this run: it also
-#          sells what the dockmaster knows (REGULUS-SPEC 21.15.7) - NEWS a
-#          neighbour's facts, free; CHART a node within two lanes, facts
-#          and prices and (22.14) a hidden SITE there, the first HIGH-VALUE
-#          one, 60 CR; {PLACE} the node named. OFFER, CLEARED, BYE
-#          shared.
+#          sells what the dockmaster knows (REGULUS-SPEC 21.15.7) - CHART a
+#          node within two lanes, facts and prices and (22.14) a hidden SITE
+#          there, the first HIGH-VALUE one, 60 CR; {PLACE} the node named.
+#          OFFER, CLEARED, BYE shared. NEWS - a neighbour's facts, free - is
+#          CLEARED's first choice, the first hail's (2026-12-13): `ifnews`
+#          HIDES it unless the station has news (SCR's roll, about one in
+#          three), and it GREETS, so a station tells its news once a run
+#          (on the three openers it would overflow the topic window).
 #          The REFUSED node waits for `ifrep` (drafts/refused.txt).
 #  PAR<f>  THE PARLEY (20.8): an interceptor of the faction that holds and
 #          hails - {NAME} its PILOT's, {0} the DEMAND by tier. Which rows
@@ -66,7 +69,6 @@ node REHAIL
 who station
 text {NAME} CONTROL. WELCOME BACK, VALUED MEMBER. YOUR POINTS HAVE EXPIRED. DOCKING IS OPEN AND SO ARE WE, ALWAYS.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -82,6 +84,7 @@ who station
 text BERTH ASSIGNED. KEEP YOUR LOYALTY CARD VISIBLE AT ALL TIMES.
 para
 text YOU ARE ONE OF US NOW. *ONE OF OUR CUSTOMERS.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE
@@ -139,7 +142,6 @@ node REHAIL
 who station
 text {NAME} TOLLHOUSE. RETURNING VESSEL ON FILE. YOUR FILE IS ALSO ON FILE. CLEARANCE IS OPEN; THE FEES ARE POSTED.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -155,6 +157,7 @@ who station
 text CLEARANCE GRANTED, BAY TWO. MIND THE LINE. NOT THAT LINE. THE OTHER LINE.
 para
 text WELCOME TO {NAME}.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE
@@ -212,7 +215,6 @@ node REHAIL
 who station
 text {NAME}. OH, IT'S YOU. FINE. COME IN, WIPE YOUR FEET, DON'T TOUCH THE LOOT.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -228,6 +230,7 @@ who station
 text BERTH THREE. THE ONE WITHOUT THE BODY IN IT.
 para
 text WELCOME TO {NAME}, MATEY. MANDATORY TEA BREAK AT SIX.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE
@@ -285,7 +288,6 @@ node REHAIL
 who station
 text {NAME} DISPATCH. PAD OPEN. DAYS WITHOUT AN INCIDENT: STILL 0.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -301,6 +303,7 @@ who station
 text PAD SIX. HARD HAT AREA. HARD HATS ARE EXTRA.
 para
 text WELCOME TO {NAME}.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE
@@ -358,7 +361,6 @@ node REHAIL
 who station
 text {NAME}. THE GUILD KNEW YOU WOULD RETURN. IT ALWAYS KNOWS. A BERTH IS OPEN; THE CARGO MUST FLOW.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -374,6 +376,7 @@ who station
 text YOUR BERTH WAS CHOSEN BEFORE YOU WERE BORN. IT IS BAY FIVE.
 para
 text WELCOME TO {NAME}.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE
@@ -431,7 +434,6 @@ node REHAIL
 who station
 text {NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.
 choice REQUEST DOCKING : dock -> END
-choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
 choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
@@ -447,6 +449,7 @@ who station
 text ENTER, AND BE LOUD! THE BERTH OF THE THIRD AXE. WIPE YOUR BOOTS ON THE ENEMY.
 para
 text WELCOME TO {NAME}.
+choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
 choice DOCK : dock -> END
 
 node BYE

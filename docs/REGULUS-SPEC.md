@@ -27528,7 +27528,7 @@ line).
 
 #### 21.15.3 HOW YOU LEARN: the talk ops (normative `rrtalk.OPS`, `cond`, `act`)
 
-    choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+    choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
     choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 
 | op | code | operands | does |
@@ -27734,11 +27734,14 @@ value) and a column (the goods from cell 7). The widest is 37 cells
 
 #### 21.15.7 The first users
 
-- **ANY NEWS?** - every faction's station RE-HAIL (21.3: C at a greeted
-  station) gains `ANY NEWS? : canlearn stats near 1; learn stats near 1
-  -> NEWS`: the dockmaster's rumour of a neighbour, in the faction's
-  voice, `{PLACE}` its name; greyed `NOTHING NEW` when every neighbour is
-  known.
+- **ANY NEWS?** - the dockmaster's rumour of a neighbour, in the
+  faction's voice, `{PLACE}` its name; greyed `NOTHING NEW` when every
+  neighbour is known. *Amended by 21.15.7.1 (`RR_ABI` 184, the owner,
+  2026-12-13): on the FIRST hail, only at some stations, once a station -
+  no longer on the RE-HAIL.* (Built at `RR_ABI` 113 on every faction's
+  station RE-HAIL, 21.3: C at a greeted station - so a player saw it only
+  after leaving a station and hailing it again, and then at nearly every
+  station.)
 - **A CHART** - the same RE-HAIL's `BUY CHART : need CR 60; canlearn
   stats+prices+site near 2; learn stats+prices+site near 2 -> CHART`: a
   node within two lanes, its facts, its prices and (22.14, `RR_ABI` 115)
@@ -27749,6 +27752,66 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   missions will sell or award charts there.)
 - **A BEACON** (BUILT, 22.14): S on a system's beacon grants `stats near
   1` - a free rumour a system, once a node.
+
+##### 21.15.7.1 THE STATION'S NEWS: on the first hail, at some stations, once (`RR_ABI` 184)
+
+The owner (2026-12-13): *"News: I have to go back out of a station, then
+return to it before that shows up; and when I do, pretty much every
+station seems to have news. Can we make that show up on the initial hail,
+and also, not always be present?"*
+
+**Where**: every faction station's **CLEARED** - the node every first-hail
+path to docking passes (REQUEST DOCKING from any of the three openers, and
+from OFFER) - gains, as its FIRST choice:
+
+    choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
+
+and the RE-HAIL loses it (REQUEST DOCKING, BUY CHART, LEAVE). Not on the
+three openers themselves: eighteen choices there put topic HAILS 171 bytes
+past the window's 8,704 (`RRK_MAX`, 21.3); one a faction on CLEARED costs
+12 bytes net (HAILS 8,635). NEWS's own choices are unchanged (REQUEST
+DOCKING, SOMETHING ELSE to the RE-HAIL, LEAVE).
+
+**Only some stations - `ifnews`** (talk op 1Ah, a CONDITION, no operands):
+it passes when the run's talk flag **`TF_NEWS`** (14, `RRTK_TFNEWS`;
+RESERVED: `--check` refuses `set`, `clear`, `ifflag` and `ifnot` of it) is
+set, and **a failing `ifnews` HIDES its choice** rather than greying it -
+the one condition that does. `--check` holds it to a node's FIRST choice's
+FIRST op with a choice after it, never in a roll. On the guest `st_tdraw`'s
+greying loop, finding the first choice failing on `ifnews` (`st_top`),
+moves `st_tch0` past it and the count down one, so the rows, the keys,
+Esc's last choice and the take all see the node without it
+(`rrtalk.hides`, `shown_choices`; `page` and `play` alike).
+
+**The roll - SCR's `nv_news`**, called by `nv_tkstn` as it opens a
+station's first hail: `TF_NEWS` set when `hi(mix(sysseed, RRTK_NEWSALT <<
+8 | poi)) < RRTK_NEWSRATE`, else cleared - `sysseed` the system record's
+word 10 (the run's `mix(gseed, node)`), `NEWSALT` 4Eh, **`NEWSRATE` 85:
+85/256, about one station in three** (`rrtalk.station_news`; a BALANCE
+KNOB, docs/plans/REGULUS-ECONOMY-PLAN.md's notes). Per station and per
+run, the same at every hail and every reload; no save state - the flag
+is made again at every first hail (it rides in `RRRN_TFLAGS`, saved, and
+nothing else reads it). No faction varies the rate.
+
+**Once a station a run**: the choice `greet`s - the station is GREETED
+(`RRFS_GREET`) as it tells, so it never hails again this run (a greeted
+station's C is the RE-HAIL, which has no news; its docking is the plain
+dock) - and no path in the talk leads back to CLEARED after NEWS. A station
+can tell again only if its run record is dropped from the full table
+(36 records, 19.18.10) and it hails anew. Docking from CLEARED without
+asking forgoes that station's news for the run.
+
+**Bytes**: STN +30 image (`st_tcond`'s IFNEWS 8, `st_tdraw`'s hide 21,
+`rrtk_why`'s byte for 1Ah), SCR +28 image (`nv_news`), NAV 0; the topic
+store unchanged (16,464). `RR_ABI` 184 (the talk op and its hide, the
+reserved flag); REGULUS.SAV, `RR_SIMVER`, `GENVER` and `GALVER` unmoved.
+**Checks**: `t_regulus_talk` (every faction's CLEARED both ways, the
+greet, the RE-HAIL without it, the rate; red arm: the hide undone),
+`rrtalk --selfcheck` (the placement's and the flag's red arms),
+`regulus-intel` (SCR's `nv_news` = `station_news` over 3,000 cases; red
+arm: the rate doctored), `regulus-hold-exact` (STN's `st_tdraw` over the
+built HAILS topic keeps `shown_choices` for every station node and both
+flag states; red arms: the hide's jump unconditional, IFNEWS's flag 13).
 
 #### 21.15.8 kern_mega and versions
 

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 183         ; the spine refuses a module built with another
+RR_ABI          equ 184         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -784,6 +784,12 @@ RR_ABI          equ 183         ; the spine refuses a module built with another
                                 ; RRST_NPICK three 4-bit picks; RR_JTANK
                                 ; fenced at RRSHP_JRUNMAX; FSF_JINK; the
                                 ; class tanks down (GALVER 6); RRRS_V 21
+                                ; 184: THE STATION'S NEWS (21.15.7): the talk
+                                ; op IFNEWS (1Ah, a failing one HIDES its
+                                ; choice: st_tdraw), the reserved talk flag
+                                ; TF_NEWS (RRTK_TFNEWS, SCR's nv_news at a
+                                ; first hail); ANY NEWS? moved off the
+                                ; RE-HAIL to the first hail's CLEARED
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
