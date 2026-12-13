@@ -1024,11 +1024,10 @@ nv_gtext:
     mov al, 1
     cmp si, [nv_gtl]
     jae .x
-    mov al, [nv_gtb + si]
-    cmp al, ' '
-    mov al, 1
+    mov ah, [nv_gtb + si]
+    cmp ah, ' '
     je .x
-    mov al, [nv_gtb + si]
+    mov al, ah
     and al, 80h
     jz .x
     cmp si, [nv_gnme]           ; (the head's NAME)
@@ -1054,7 +1053,6 @@ nv_gdots:
     push ax
     lodsb
     cbw
-    mov cl, [nv_gk]
     shl ax, cl
     add ax, [nv_qy]
     mov bx, ax
@@ -1191,7 +1189,6 @@ nv_glanes:
     mov [nv_gmask], ah
     mov al, dl
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gb]
     call nv_gxy
     mov [nv_gx1], ax
@@ -1240,8 +1237,6 @@ nv_glabs:
     shr cx, 1
 .w:
     call nv_lset
-    push ds
-    pop es
     mov si, nv_nbuf
     mov cx, 8
     xor dx, dx
@@ -1291,7 +1286,6 @@ nv_gnodes:
     push si
     mov al, dl
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gi]
     call nv_gxy
     pop si
@@ -1387,7 +1381,6 @@ nv_gtop:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:GM_RUN + RRRN_JUMPS]
     call nv_gcatd
-    mov es, [rr_ctx + RRC_STATE]    ; (27.4) A RUN'S TANK, in units: JUMP
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FUEL n (rrgal.gmap_top)
     jz .t
     mov al, [es:NV + NVB_JFUEL]
