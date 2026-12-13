@@ -1015,8 +1015,10 @@ def main():
           and min(r for _m, _s, r, _c in dirs) == 1,
           "the row after THE CARVE is the first module's lazy part: no module "
           "cache row", "RR_ABI 70: the cache's 24KB held a second STN")
-    print("t_regulus_budget: launch claim %d KB, spine %d + %d bytes"
-          % (zkb, u16(spine, 8), u16(spine, 10)))
+    spk = (u16(spine, 8) + u16(spine, 10) + 1023) // 1024
+    print("t_regulus_budget: REGULUS NEEDS %d KB of 454 (the carve %d KB + "
+          "the spine %d KB = %d + %d bytes)"
+          % (zkb + spk, zkb, spk, u16(spine, 8), u16(spine, 10)))
 
     # --- each module: directory, part, binary, header ----------------------
     by_name = {}
