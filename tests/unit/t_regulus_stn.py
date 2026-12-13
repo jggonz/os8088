@@ -1230,17 +1230,28 @@ KINDS = {}
 PARTK = {}           # a part slot's FIT, REMOVE and SELL takes (19.18.5.1)
 
 
-def market(s, c, form, rnd):
+def market(s, c, form, rnd, nofit=False):
     """THE MARKET (19.18.7) at stations of every tier: BUY's page (the
     stock, its prices), each row's line, foot and NEW equal rrship's
     market_page, market_detail, market_entry; units bought until the bank
-    or the hold says no - the bank and the hold rrship.market_take's."""
+    or the hold says no - the bank and the hold rrship.market_take's.
+    `nofit`: the bank made rich and the station sought (up to 40 draws)
+    whose stock has a row rrship.market_entry calls MKT_NOFIT, and the
+    cursor's first move made to it - so the WON'T FIT red arm meets one
+    by construction rather than by the random stream's luck"""
     k, h, hd, cr, hull, route, parts = c
-    r3 = run3(k, list(h), rnd.choice((cr, 150, 3000, 50000)), hull, hd, route, parts)
+    cr = rnd.choice((cr, 150, 3000, 50000))
+    r3 = run3(k, list(h), 50000 if nofit else cr, hull, hd, route, parts)
     setup(s, r3)
-    sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
-    st = dock(s, sysb, rnd.choice(sts) + 1, 3, 3, 0)
     v = view(r3)
+    first = None
+    for _ in range(40 if nofit else 1):
+        sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+        st = dock(s, sysb, rnd.choice(sts) + 1, 3, 3, 0)
+        nf = [i for i in range(len(st['stock'])) if RS.market_entry(v, st, i)[1] == RS.MKT_NOFIT]
+        if nf:
+            first = rnd.choice(nf) if nofit else None
+            break
     tag = "%s %s MARKET %r" % (form, RS.CLASS_NAMES[k], st['name'])
     s.open(K["RRMO_STATION"])
     s.sel(RS.M_BUY)
@@ -1275,10 +1286,10 @@ def market(s, c, form, rnd):
     cur = 0
     q = 1                               # (19.18.15) THE QUANTITY, 1 on a new row
     ok &= page(0, "open")
-    for _ in range(12):
+    for n_ in range(12):
         if not st['stock']:
             break
-        f = rnd.randrange(len(st['stock']))
+        f = rnd.randrange(len(st['stock'])) if first is None or n_ else first
         while cur < f:
             s.key("down")
             cur += 1
@@ -2739,9 +2750,14 @@ def main():
     red(img, lst, "a mount's size letter wrong", r"mov al, \[st_s_sz \+ bx\]", "st_slrow",
         lambda b: b[:-2] + ((int.from_bytes(b[-2:], "little") + 1) & 0xFFFF).to_bytes(2, "little"),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs[:8])])
+    # (the arm met a WON'T FIT row only by the random stream's luck, and the
+    # DRIVE grades' ninth upgrade byte moved the stream past every one: the
+    # arm went toothless. Now each case seeks one - and the count is held)
+    w0 = WARNED[0]
     red(img, lst, "the market's WON'T FIT warning unsaid", r"call st_mwarn", "st_mentry",
         lambda b: b"\x90" * len(b),
-        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:16])])
+        lambda s: [market(s, c, "lo", random.Random(5 + i), nofit=True) for i, c in enumerate(cs)])
+    check(WARNED[0] - w0 > 0, "the WON'T FIT red arm met no WILL NOT FIT row: it tests nothing")
     done("t_regulus_stn")
 
 
