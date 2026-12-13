@@ -28,6 +28,12 @@ block compared after EVERY tick:
     raises neither E_FLEE nor E_JUMP, the same ship shot while leaving
     raises E_JUMP, a fight's runner E_FLEE then E_JUMP; RED ARMS rrsim's
     CALM_RULE off (the leave taunts) and FLT's `mov bl, 1` made 0.
+    2026-12-13: a CIVIL ship's LEAVE (a mission meeting's, fairway's
+    MG53PICKET) calm too, a PROVOKED civil's flight not; FLT's published
+    RRSI_AI and RRSI_RESULT against rrsim.frame_ai (AI_CIVIL while calm)
+    every frame, and VID's vid_derive against rrsim.hud_line (no TARGET
+    RUNNING, no TARGET JUMPED OUT for a peaceful leave); RED ARMS FLT's
+    SF_PROV test made 0, its published AI not FRAME's, VID ignoring it.
 
     python3 tests/unit/t_regulus_flee.py
 """
@@ -201,33 +207,41 @@ FTICKS = 3        # ticks a FRAME (any: the comm reads what is ORed since the la
 
 
 def frame_x(f, labels):
-    """FLT's fl_extras (DS = STATE, ES = SCENE) - the COMM among the rest -
-    then SC_fev and SC_fev2 cleared, as fl_frame does after it."""
+    """FLT's FRAME from its fl_extras call to the end of the INSTRUMENT
+    block (fl_frame.ld to fl_ok; DS = STATE, ES = SCENE): the COMM among the
+    rest, SC_fev and SC_fev2 cleared, RRSI written."""
     mu = f.mu
     mu.reg_write(UC_X86_REG_SS, STK)
     mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
-    mu.mem_write((STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
     for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, STATE), (UC_X86_REG_ES, SCENE)):
         mu.reg_write(r, v)
-    mu.emu_start((MOD << 4) + labels["fl_extras"], (MOD << 4) + RET, count=2000000)
-    mu.mem_write((STATE << 4) + labels["SC_fev"], bytes(2))
-    mu.mem_write((STATE << 4) + labels["SC_fev2"], bytes(2))
+    mu.emu_start((MOD << 4) + labels["fl_frame.ld"], (MOD << 4) + labels["fl_ok"],
+                 count=2000000)
 
 
 def comms(img, labels, kind, n=1500, guest=True):
     """THE COMMS OF A JUMP OUT (REGULUS-SPEC 13.1.1, rrsim.frame_comm): a
     by-hand raider, the player passive, FTICKS ticks a FRAME, FLT's
     fl_extras against frame_comm after every frame - the COMM, its serial
-    and SC_calm equal FrameState's. `kind`: "leave" a parley ship (AI_HOLD)
-    told to LEAVE after two frames; "shot" the same, the player's hit
-    (EV_E_HULL) ORed into one frame of its flight; "fight" a runner below
-    its line (AI_FLEE from the start). -> (what differs or None, the comm
-    names raised, the result). `guest` False: rrsim's alone (the guest is
-    stepped, its comm not compared)"""
+    and SC_calm equal FrameState's, and the INSTRUMENTS' RRSI_AI and
+    RRSI_RESULT rrsim.frame_ai's and the result (2026-12-13). `kind`:
+    "leave" a parley ship (AI_HOLD) told to LEAVE after two frames; "shot"
+    the same, the player's hit (EV_E_HULL) ORed into one frame of its
+    flight; "fight" a runner below its line (AI_FLEE from the start);
+    "civil" a civil ship (AI_CIVIL, SF_CIVIL: a mission meeting's) told to
+    LEAVE; "provoked" the same ship damaged instead (hit_age 0, no hit in
+    the frame's events: the provocation a decision later), which flees
+    SF_PROV. -> (what differs or None, the comm names raised, the result,
+    the HUD lines seen - rrsim.hud_line of what was published, Nones
+    dropped). `guest` False: rrsim's alone (the guest is stepped, its comm
+    not compared)"""
     f = Flt(img, labels)
     hm = S._runner(2000, 1).estat.hull_max
     if kind == "fight":
         st = S._runner(2000, (hm >> 2) - 1)
+    elif kind in ("civil", "provoked"):
+        st = S._runner(2000, hm, S.AI_CIVIL, 0, flags=S.SF_ENEMY | S.SF_CIVIL,
+                       disp=S.SPAWN_CIVIL | 2)
     else:
         st = S._runner(2000, hm, S.AI_HOLD, S.PARLEY_T)
     f.put(st)
@@ -237,9 +251,12 @@ def comms(img, labels, kind, n=1500, guest=True):
     f.mu.mem_write(sc + labels["SC_comm"], bytes([fs.comm, fs.commn]))
     f.mu.mem_write(sc + labels["SC_fev"], bytes(2))
     f.mu.mem_write(sc + labels["SC_fev2"], bytes(2))
-    raised = []
+    raised, lines = [], []
     for fr in range(n // FTICKS):
-        if kind != "fight" and fr == 2:
+        if kind == "provoked" and fr == 2:
+            st.hit_age = 0
+            f.put(st)
+        elif kind != "fight" and fr == 2:
             S.talk_event(st, S.TALK_LEAVE)
             f.put(st)
         fev = fev2 = 0
@@ -249,7 +266,7 @@ def comms(img, labels, kind, n=1500, guest=True):
             f.tick(0)
             bad = f.differs(st, fr * FTICKS + i)
             if bad:
-                return bad, raised, st.result
+                return bad, raised, st.result, lines
         if kind == "shot" and fr == 6:
             fev |= S.EV_E_HULL
             w = struct.unpack("<H", bytes(f.mu.mem_read(sc + labels["SC_fev"], 2)))[0]
@@ -262,47 +279,137 @@ def comms(img, labels, kind, n=1500, guest=True):
         if guest and (g[0], g[1], bool(c)) != (fs.comm, fs.commn, bool(fs.calm)):
             return ("frame %d (AI %s): the guest's comm %d serial %d calm %d, rrsim's %d %d %d"
                     % (fr, S.AI_NAMES[st.ai], g[0], g[1], c, fs.comm, fs.commn, fs.calm),
-                    raised, st.result)
+                    raised, st.result, lines)
+        ai, res = S.frame_ai(st, fs), st.result
+        si = bytes(f.mu.mem_read((SCENE << 4) + K["RRSI"], 4))
+        if guest and (si[K["RRSI_AI"]], si[K["RRSI_RESULT"]]) != (ai, res):
+            return ("frame %d (AI %s): the guest publishes AI %d result %d, rrsim.frame_ai %d "
+                    "result %d" % (fr, S.AI_NAMES[st.ai], si[K["RRSI_AI"]],
+                                   si[K["RRSI_RESULT"]], ai, res), raised, st.result, lines)
+        ln = S.hud_line(ai, res)
+        if ln is not None and ln not in lines:
+            lines.append(ln)
         if fs.commn != n0:
             raised.append(S.COMMS[fs.comm - 1])
         if st.result:
             break
-    return None, raised, st.result
+    return None, raised, st.result, lines
 
 
 def comm_checks(img, labels):
     """REGULUS-SPEC 13.1.1: a peaceful leave raises no taunt; a fight's does"""
-    for kind, want, what in (
-            ("leave", [], "a parley ship told to LEAVE: it spools and jumps, and "
-             "neither E_FLEE nor E_JUMP is raised"),
-            ("shot", ["E_HURT", "E_JUMP"], "the same, shot while leaving: a fight again "
-             "- its jump out is E_JUMP's taunt"),
-            ("fight", ["E_FLEE", "E_JUMP"], "a runner below its line: E_FLEE, then "
-             "E_JUMP at the jump (unchanged)")):
-        b, raised, res = comms(img, labels, kind)
-        check(b is None and res == S.RES_E_ESCAPED and raised == want,
-              "%s - FLT's comm equals frame_comm every frame (raised %s)" % (what, raised),
-              "REGULUS-SPEC 13.1.1: %s" % (b or "raised %s, result %s (want %s, E_ESCAPED)"
-                                          % (raised, S.RES_NAMES[res], want)))
-    # RED ARMS: rrsim's rule off - the peaceful leave raises E_JUMP; FLT's
-    # `mov bl, 1` (CALM set at the leave) made 0 - the guest parts from rrsim
+    # (lines: the HUD's, rrsim.hud_line of what FRAME published - 9 TARGET
+    # RUNNING, 3 TARGET JUMPED OUT, 0 a ship that LEFT: 2026-12-13)
+    for kind, want, wlines, what in (
+            ("leave", [], [0], "a parley ship told to LEAVE: it spools and jumps, "
+             "neither E_FLEE nor E_JUMP is raised, the HUD says neither TARGET RUNNING "
+             "nor TARGET JUMPED OUT"),
+            ("civil", [], [0], "a CIVIL ship told to LEAVE (a mission meeting's CLOSE "
+             "CHANNEL, fairway's MG53PICKET): the same peaceful leave"),
+            ("shot", ["E_HURT", "E_JUMP"], [9, 3], "the parley ship shot while leaving: "
+             "a fight again - E_JUMP's taunt, TARGET RUNNING, TARGET JUMPED OUT"),
+            ("provoked", ["E_FLEE", "E_JUMP"], [9, 3], "a civil ship PROVOKED (damaged, "
+             "SF_PROV, the flight a decision later): a runner's comms and lines"),
+            ("fight", ["E_FLEE", "E_JUMP"], [9, 3], "a runner below its line: E_FLEE, "
+             "then E_JUMP at the jump, TARGET RUNNING, TARGET JUMPED OUT (unchanged)")):
+        b, raised, res, lines = comms(img, labels, kind)
+        check(b is None and res == S.RES_E_ESCAPED and raised == want and lines == wlines,
+              "%s - FLT's comm and RRSI_AI/RESULT equal rrsim every frame (raised %s, "
+              "lines %s)" % (what, raised, lines),
+              "REGULUS-SPEC 13.1.1: %s" % (b or "raised %s, result %s, lines %s (want %s, "
+                                          "E_ESCAPED, %s)" % (raised, S.RES_NAMES[res],
+                                                              lines, want, wlines)))
+    # RED ARMS: rrsim's rule off - the peaceful leaves raise E_JUMP and show
+    # TARGET RUNNING; FLT's `mov bl, FAI_CIVIL - FAI_FLEE` (CALM set at the
+    # leave) made 0, its SF_PROV test made against 0, its `add al, [SC_calm]`
+    # (the published AI) made 0 bytes of effect - the guest parts from rrsim
     S.CALM_RULE = False
     try:
-        raised = comms(img, labels, "leave", guest=False)[1]
-        check("E_JUMP" in raised or "E_FLEE" in raised,
-              "RED ARM: rrsim's CALM_RULE off, the peaceful leave raises %s" % raised,
-              "if not, the rule is checked by nothing")
+        for kind in ("leave", "civil"):
+            _, raised, _, lines = comms(img, labels, kind, guest=False)
+            check(("E_JUMP" in raised or "E_FLEE" in raised) and 9 in lines and 3 in lines,
+                  "RED ARM: rrsim's CALM_RULE off, the %s raises %s, lines %s"
+                  % (kind, raised, lines), "if not, the rule is checked by nothing")
     finally:
         S.CALM_RULE = True
     at = [i for i in range(labels["fl_extras"], labels["fl_extras"] + 400)
-          if img[i:i + 2] == b"\xB3\x01" and img[i - 2] == 0x75 and img[i - 7] == 0x80]
-    if check(len(at) == 1, "fl_extras' mov bl, 1 (CALM set) found once",
+          if img[i:i + 2] == b"\xB3" + bytes([S.AI_CIVIL - S.AI_FLEE])
+          and img[i - 2] == 0x75 and img[i - 7] == 0xF6 and img[i - 3] == S.SF_PROV]
+    if check(len(at) == 1, "fl_extras' test byte [FS_flags], FSF_PROV and mov bl, "
+             "FAI_CIVIL - FAI_FLEE (CALM set) found once", "no red arm (%d)" % len(at)):
+        for off, what in ((1, "never marking a leave CALM"),
+                          (-3, "ignoring SF_PROV (a provoked civil's flight CALM)")):
+            red = bytearray(img)
+            red[at[0] + off] = 0
+            rb = None
+            for kind in ("leave", "civil", "provoked"):
+                rb = rb or comms(bytes(red), labels, kind)[0]
+            check(rb is not None, "RED ARM: FLT %s parts from rrsim (%s)" % (what, rb),
+                  "if not, the guest's rule is checked by nothing")
+    pa = [i for i in range(labels["fl_frame.ld"], labels["fl_frame.ld"] + 80)
+          if img[i] == 0x02 and img[i + 1] == 0x06
+          and struct.unpack_from("<H", img, i + 2)[0] == labels["SC_calm"]]
+    if check(len(pa) == 1, "the INSTRUMENT block's add al, [SC_calm] found once",
+             "no red arm (%d)" % len(pa)):
+        red = bytearray(img)
+        red[pa[0]] = 0x22               # (and al, [SC_calm]: never the AI)
+        rb = comms(bytes(red), labels, "civil")[0]
+        check(rb is not None, "RED ARM: the published AI not FRAME's CALM parts from "
+              "rrsim.frame_ai (%s)" % rb, "if not, the HUD's half is checked by nothing")
+
+
+def vid_line(img, labels, ai, res):
+    """VID's vid_derive (rrvid.bin at MOD, DS = ES = MOD, its bss zeroed) on
+    a quiet instrument block - LIVE, an enemy present, every bar full, no
+    note, no flash - with RRSI_AI `ai` and RRSI_RESULT `res`: -> (vid_msg,
+    vid_tgt)"""
+    mu = Uc(UC_ARCH_X86, UC_MODE_16)
+    mu.mem_map(0, 1 << 20)
+    bss = struct.unpack_from("<H", img, K["RRH_BSS"])[0]
+    mu.mem_write(MOD << 4, img + bytes(bss + 64))
+    mu.mem_write((MOD << 4) + RET, b"\x90")
+    iv = (MOD << 4) + labels["vid_iv"]
+    blk = bytearray(K["RRSI_SIZE"])
+    blk[K["RRSI_FLAGS"]], blk[K["RRSI_RESULT"]], blk[K["RRSI_AI"]] = K["RRSIF_LIVE"], res, ai
+    for f in ("RRSI_HULL", "RRSI_SHIELD", "RRSI_ENERGY", "RRSI_ESHIELD"):
+        struct.pack_into("<HH", blk, K[f], 100, 100)
+    mu.mem_write(iv, bytes(blk))
+    mu.reg_write(UC_X86_REG_SS, STK)
+    mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
+    mu.mem_write((STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
+    for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, MOD)):
+        mu.reg_write(r, v)
+    mu.emu_start((MOD << 4) + labels["vid_derive"], (MOD << 4) + RET, count=200000)
+    return (mu.mem_read((MOD << 4) + labels["vid_msg"], 1)[0],
+            mu.mem_read((MOD << 4) + labels["vid_tgt"], 1)[0])
+
+
+def vid_checks(img, labels):
+    """(REGULUS-SPEC 13.1.1, 2026-12-13) VID's message line reads what FLT
+    publishes as rrsim.hud_line says: a runner AI_FLEE TARGET RUNNING (9),
+    its jump TARGET JUMPED OUT (3); a ship that LEFT peacefully (AI_CIVIL,
+    RESULT 3) no line and no target; a calm one leaving (AI_CIVIL, RESULT
+    0) no line, still the target. RED ARM: the new `je .nt` after VID's
+    RRSI_AI test made a JMP - the peaceful jump says JUMPED OUT again."""
+    cases = ((S.AI_FLEE, 0, (9, 1)), (S.AI_FLEE, S.RES_E_ESCAPED, (3, 0)),
+             (S.AI_CIVIL, S.RES_E_ESCAPED, (0, 0)), (S.AI_CIVIL, 0, (0, 1)))
+    for ai, res, want in cases:
+        got = vid_line(img, labels, ai, res)
+        hl = S.hud_line(ai, res)
+        check(got == want and got[0] == (hl or 0),
+              "VID's vid_derive: AI %s, RESULT %s -> message %d, target %d (rrsim.hud_line %s)"
+              % (S.AI_NAMES[ai], S.RES_NAMES[res], got[0], got[1], hl),
+              "REGULUS-SPEC 13.1.1: want %s" % (want,))
+    pat = b"\x80\x3E" + struct.pack("<H", labels["vid_iv"] + K["RRSI_AI"]) + bytes([S.AI_FLEE, 0x74])
+    at = [i for i in range(labels["vid_derive"], labels["vid_derive"] + 80) if img.startswith(pat, i)]
+    if check(len(at) == 1, "vid_derive's RESULT 3 RRSI_AI test found once",
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
-        red[at[0] + 1] = 0
-        rb = comms(bytes(red), labels, "leave")[0]
-        check(rb is not None, "RED ARM: FLT never marking the leave CALM parts from rrsim (%s)"
-              % rb, "if not, the guest's rule is checked by nothing")
+        red[at[0] + 5] = 0xEB
+        got = vid_line(bytes(red), labels, S.AI_CIVIL, S.RES_E_ESCAPED)
+        check(got[0] == 3, "RED ARM: VID ignoring the published AI says TARGET JUMPED OUT "
+              "for a peaceful leave (message %d)" % got[0],
+              "if not, the HUD's half is checked by nothing")
 
 
 def main():
@@ -383,6 +490,10 @@ def main():
         if rb:
             print("t_regulus_flee: red arm (never held): %s" % rb)
     comm_checks(img, L)
+    vimg = open(os.path.join(t.dir, "rrvid.bin"), "rb").read()
+    VL = TS.mapped("apps/regulus/rrvid.asm", ["apps", "apps/regulus",
+                                              os.path.join(t.dir, "rrgen")], vimg, equs=True)
+    vid_checks(vimg, VL)
     print("t_regulus_flee: %.0f s" % (time.time() - t0))
     done("t_regulus_flee")
 

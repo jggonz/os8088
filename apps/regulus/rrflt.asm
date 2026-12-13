@@ -237,7 +237,7 @@ SCV SC_mk, 8                        ; a mark's head and tail
 SCV SC_eflash, 1                    ; frames left: the enemy's flash
 SCV SC_pflash, 1                    ; ...the player's
 SCV SC_aip, 1                       ; the AI state the last FRAME saw
-SCV SC_calm, 1                      ; ...1: a PEACEFUL leave (rrsim frame_comm)
+SCV SC_calm, 1                      ; ...2: a PEACEFUL leave (rrsim frame_comm)
 SCV SC_psh, 1                       ; ...the player's shields up (1)
 SCV SC_esh, 1                       ; ...the enemy's
 SCV SC_comm, 1                      ; the last COMM, and its serial
@@ -6660,7 +6660,8 @@ fl_frame:
     mov al, [FS_result]
     mov ah, [FS_estat + FSS_model]
     mov [es:RRSI + RRSI_RESULT], ax         ; (and RRSI_MODEL)
-    mov al, [FS_ai]
+    mov al, [FS_ai]                 ; (13.1.1, 2026-12-13) a PEACEFUL leave:
+    add al, [SC_calm]               ; AI_CIVIL - not TARGET RUNNING, nor JUMPED OUT
     mov ah, RRSIF_LIVE
     test byte [FS_flags], FSF_ENEMY ; no enemy (RR_SIMVER 8): NO TARGET -
     jnz .tg                         ; RRSIF_NOTGT, and every enemy field
@@ -7443,16 +7444,20 @@ fl_extras:
     mov byte [es:RRSC_FLASH + 1], 0
     ; the COMM: the first, in RRCM_ order, that happened since the last packet.
     ; BL = CALM (rrsim frame_comm, REGULUS-SPEC 13.1.1): a PEACEFUL leave -
-    ; fleeing, from AI_HOLD the last FRAME saw (the parley's LEAVE) - kept
-    ; while it flees, dropped by a hit the player lands; it raises neither
-    ; E_JUMP nor E_FLEE
+    ; fleeing, from AI_HOLD or AI_CIVIL the last FRAME saw (a talk's LEAVE;
+    ; not a provoked civil ship's flight, SF_PROV) - kept while it flees,
+    ; dropped by a hit the player lands; it raises neither E_JUMP nor
+    ; E_FLEE, and the instruments publish its AI as AI_CIVIL (2026-12-13:
+    ; SC_calm is AI_CIVIL - AI_FLEE, added to FS_ai there)
     xor bx, bx
     cmp byte [FS_ai], FAI_FLEE      ; (not fleeing: no leave)
     jne .q2
     mov bl, [SC_calm]
-    cmp byte [SC_aip], FAI_HOLD
-    jne .q0
-    mov bl, 1
+    cmp byte [SC_aip], FAI_HOLD     ; (HOLD or CIVIL)
+    jb .q0
+    test byte [FS_flags], FSF_PROV
+    jnz .q0
+    mov bl, FAI_CIVIL - FAI_FLEE
 .q0:
     test dl, FEV_E_SHIELD | FEV_E_HULL
     jnz .q1
@@ -7464,6 +7469,9 @@ fl_extras:
     mov [SC_calm], bl
 %if FEV2_MSL_E > 0FFh || FEV_E_JUMP & 0FFh
  %error "fl_extras tests FEV2_MSL_E in CL and FEV_E_JUMP in DH"
+%endif
+%if FAI_CIVIL != FAI_HOLD + 1 || FAI_HOLD != 6 || FAI_FLEE != 5
+ %error "fl_extras: HOLD and CIVIL the AI states at and above FAI_HOLD"
 %endif
     mov al, RRCM_DEATH
     test dh, FEV_P_DEAD >> 8
@@ -7521,18 +7529,16 @@ fl_extras:
 .cn:
     mov al, [FS_ai]
     mov [SC_aip], al
-    xor ax, ax
-    cmp [FS_pshield], ax
-    je .p0
-    inc ax
-.p0:
-    mov [SC_psh], al
-    xor ax, ax
-    cmp [FS_eshield], ax
-    je .e0
-    inc ax
-.e0:
-    mov [SC_esh], al
+    xor ax, ax                      ; SC_psh, SC_esh: the shields up (1)
+    cmp ax, [FS_pshield]            ; (CF: not 0)
+    adc al, ah
+    cmp word [FS_eshield], 1        ; (CF: 0)
+    cmc
+    adc ah, ah
+    mov [SC_psh], ax                ; (and SC_esh)
+%if SC_esh != SC_psh + 1
+ %error "fl_extras writes SC_psh and SC_esh as a word"
+%endif
     ; RRSX
     mov byte [es:RRSX + RRSX_FLAGS], RRSIF_LIVE
     mov si, FS_pstat + FSS_w + FSW_SIZE

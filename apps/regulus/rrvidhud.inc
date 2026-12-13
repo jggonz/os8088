@@ -792,7 +792,12 @@ vid_derive:
     cmp al, 1                       ; won, or the enemy escaped: no target
     je .nt
     cmp al, 3
-    je .nt
+    jne .t3
+    cmp byte [vid_iv + RRSI_AI], VID_TFLEE  ; (13.1.1, 2026-12-13) not a
+    je .nt                          ; runner's (FLT names a PEACEFUL leave
+    xor ax, ax                      ; AI_CIVIL): the ship LEFT - no JUMPED
+    jmp short .nt                   ; OUT, no target
+.t3:
     test byte [vid_iv + RRSI_FLAGS], RRSIF_NOTGT
     jnz .nt                         ; no enemy present (a SYSTEM flight): none
     inc ah

@@ -4407,7 +4407,13 @@ SOAK = [
         "13.1.1's PEACEFUL LEAVE: fl_extras against rrsim.frame_comm every "
         "frame - a parley LEAVE raises neither E_FLEE nor E_JUMP, the same "
         "ship shot while leaving and a fight's runner do; red arms "
-        "CALM_RULE off and FLT's CALM never set",
+        "CALM_RULE off and FLT's CALM never set. 2026-12-13: a CIVIL "
+        "ship's talk LEAVE is calm too, a PROVOKED one's flight is not "
+        "(red arm: FLT's SF_PROV test made 0); FLT's published RRSI_AI "
+        "and RRSI_RESULT equal rrsim.frame_ai every frame (AI_CIVIL while "
+        "calm: no TARGET RUNNING) and VID's vid_derive equals "
+        "rrsim.hud_line (a peaceful jump no TARGET JUMPED OUT; red arms "
+        "the published AI not FRAME's, VID ignoring it)",
         needs=("nasm", "unicorn")),
     # (2026-12-12, wave A2: measured 106 s wall on a 4-core box at load ~1 -
     # the arms' fights run on four processes; A0's alone was 34 s. 26.12's
