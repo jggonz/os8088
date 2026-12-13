@@ -6254,7 +6254,7 @@ st_d10l:                        ; SI's ten cells onto st_db, put as the left
     call st_lput
     jmp st_dclr
 st_tclrd:                       ; st_tb/st_ta cleared over the detail line's
-    mov bx, [st_ly]             ; cells but one (AT_VAL)
+    mov bx, [st_ly]
     mov cx, [bx + LT_DN]
     dec cx
     mov al, AT_VAL
@@ -6364,8 +6364,8 @@ st_right:
     call st_ldpts
     jmp st_grid
 .pg:
-    mov si, [st_ly]             ; a tab's PAGE: the strip right of the gutter
-    mov ax, [si + LT_RX]        ; black (the HOLD's hull may have been there)
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
     add ax, 3
     mov cx, ax
     add cx, 5
@@ -6374,13 +6374,9 @@ st_right:
     sub dx, bx
     mov byte [st_role], R_BG
     call st_span
-    push ds                     ; (its rows' cache: nothing shown)
-    pop es
-    mov di, st_cpg
+    mov di, st_cpg              ; (its rows' cache: nothing shown)
     mov cx, 24 * 41
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov byte [st_picon], 0FFh   ; (and no panel's icon)
     call st_fwin
     call st_nbr
@@ -6518,8 +6514,8 @@ st_prow:
     pop ax
     or al, al
     jnz .bar
-    mov bx, [st_ly]             ; (through the row's cache: a cursor move
-    mov cx, [bx + LT_DN]        ; puts only the cells that change)
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
     dec cx
     mov ax, cx
     shl ax, 1
@@ -6715,9 +6711,7 @@ st_lput:
     xor di, di
     jmp short st_rp1
 st_rput:
-    push si
-    call st_slen
-    pop si
+    call st_slen                ; (keeps SI)
     mov bx, [st_ly]
     mov di, [bx + LT_DN]
     dec di
@@ -6738,19 +6732,20 @@ st_dclr:
 st_pgline:
     call st_tclrd
     call st_dclr
-    cmp byte [st_pg], PG_PARTS
+    mov al, [st_pg]
+    cmp al, PG_PARTS
     jne .o
     jmp st_ppline
 .o:
-    cmp byte [st_pg], PG_OUTFIT
+    cmp al, PG_OUTFIT
     jne .mk
     jmp st_opline
 .mk:
-    cmp byte [st_pg], PG_MARKET
+    cmp al, PG_MARKET
     jne .fu
     jmp st_mline
 .fu:
-    cmp byte [st_pg], PG_FUEL
+    cmp al, PG_FUEL
     jne .ship
     jmp st_fuline
 .ship:

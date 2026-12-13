@@ -215,9 +215,7 @@ st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
     mov si, st_db
-    push di
-    call st_slen
-    pop di
+    call st_slen                ; (keeps DI)
     add cx, di
     mov [st_pll], cx
     mov si, st_db
@@ -230,9 +228,7 @@ st_plat:
 st_plr:                         ; st_db at the right, if it fits
     mov si, st_db
 st_plrs:                        ; DS:SI the same
-    push si
-    call st_slen
-    pop si
+    call st_slen                ; (keeps SI)
     add cx, [st_pll]
     inc cx
     mov bx, [st_ly]
@@ -1182,8 +1178,8 @@ st_popopen:
     mov di, st_cpop
     mov cx, STN_PANR * 41
     call st_ffw
-    mov si, [st_ly]             ; THE FRAME: a line over the panel and down
-    mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
     add ax, [si + LT_RW]
     mov [st_t5], ax             ; (the right part's right edge)
     mov bx, [st_xy]
@@ -1203,7 +1199,7 @@ st_popopen:
     mov dx, 1
     mov byte [st_role], R_FRM
     call st_span
-    mov si, [st_ly]             ; row 1: paper
+    mov si, [st_ly]
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, [st_t5]
@@ -1212,7 +1208,7 @@ st_popopen:
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span
-    mov si, [st_ly]             ; the left: paper, the line, paper
+    mov si, [st_ly]
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, ax

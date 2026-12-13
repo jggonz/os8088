@@ -2063,9 +2063,7 @@ st_foot1:                       ; (SI: the keys' line, centred)
     mov al, AT_VAL
 st_foota:                       ; (...in attribute AL)
     push ax
-    push si
-    call st_slen
-    pop si
+    call st_slen                ; (keeps SI)
     pop ax
     mov di, 20
     sub di, cx
