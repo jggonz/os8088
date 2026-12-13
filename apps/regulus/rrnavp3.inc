@@ -867,8 +867,13 @@ nv_mscan:
     mov si, nv_tb
     mov al, NVC_VAL
     call .ln
-    cmp byte [nv_mpg], 0        ; (17.12.1.5) THE PRICES PAGE: its lines,
-    je .p1                      ; the rest paper
+    call nv_mpkind              ; (17.12.1.6) the page shown: THE SERVICES
+    cmp al, 1                   ; or THE PRICES - its lines, the rest paper
+    jb .p1
+    ja .pr
+    call nv_msvc
+    jmp short .pap
+.pr:
     call nv_mprice
     jmp short .pap
 .p1:
@@ -997,15 +1002,58 @@ nv_mheld:
 .x:
     ret
 
-; nv_mpgl - (17.12.1.5) the short scan's NAME line in nv_tb: nv_nbuf, then
-; the page's mark - <1/2> the scan, <2/2> the PRICES - ending at the
-; column's last cell (the line is put from cell 1). Clobbers AX CX SI DI ES
+; nv_mpkind - (17.12.1.6) the short scan's pages for the choice: AH = the
+; set, a bit a page - 1 the scan, 2 the SERVICES, 4 the PRICES: a station
+; all three, a run's SETTLED planet the scan and the PRICES, anything else
+; the scan alone - AL = the page shown, nv_mpg's if the set has it, else
+; the scan (rrnav.map_pages, map_shown). ES = STATE. Clobbers BX CL
+nv_mpkind:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [nv_mcho]
+    call nv_bx16
+    mov ah, 7
+    cmp byte [es:SYP + bx + 5], NVK_STATION
+    je .k
+    mov ah, 1
+    call nv_grun
+    jc .k
+    mov bl, [nv_mcho]
+    call sf_settled
+    jnc .k
+    mov ah, 5
+.k:
+    mov cl, [nv_mpg]
+    mov al, 1
+    shl al, cl
+    test ah, al
+    mov al, cl
+    jnz .x
+    xor al, al
+.x:
+    ret
+
+; nv_mpgl - (17.12.1.5, 17.12.1.6) the short scan's NAME line in nv_tb:
+; nv_nbuf, then - a choice with more than one page - the page's mark <i/n>
+; ending at the column's last cell (the line is put from cell 1;
+; rrnav.map_page_mark). Clobbers AX BX CX DX SI DI ES
 nv_mpgl:
+    call nv_mpkind
+    xchg ax, dx                 ; DL = the page, DH = the set
     push ds
     pop es
     mov si, nv_nbuf
     mov di, nv_tb
     call nv_scat
+    cmp dh, 1                   ; (one page, the scan: the name alone)
+    je .x
+    mov ch, 3                   ; CL = its place, CH = the pages: a station's
+    mov cl, dl                  ; three (7) - the place the page - or a
+    cmp dh, 7                   ; settled planet's two (5): the scan 0, the
+    je .t                       ; PRICES 1
+    mov ch, 2
+    shr cl, 1
+.t:
+    push cx
     call nv_mscan.lw            ; CX = the column's bytes: its cells
     cmp byte [si + LY_FNT], 0
     je .c
@@ -1019,14 +1067,133 @@ nv_mpgl:
     stosb
     jmp short .p
 .m:
+    pop cx
     mov ax, '<1'
-    add ah, [nv_mpg]
+    add ah, cl
     stosw
-    mov ax, '/2'
+    mov ax, '/0'
+    add ah, ch
     stosw
     mov ax, '>'
     stosw
+.x:
     ret
+
+; nv_msvc - (17.12.1.6; the owner, 2026-12-13: "we lost 'Fuel: Sub / Fuel:
+; Sub + Jump' on the quickscan") THE SERVICES PAGE of a station, under the
+; name, in the field's shape: FUEL - the scan's own word, SUB ONLY or JUMP
+; + SUB (nv_xfuel: fu_stock past what the run bought there) - then OFFERS
+; and what STN's record offers docked (st_srec's draws: REPAIR, REARM,
+; OUTFIT, MARKET each under its odds off mix(the system's seed, the POI);
+; the start station all of them, 27.6.1; a YARD a market, 19.18.12), two
+; words a line (the longest pair 13 cells: the 320-wide value's 14); none:
+; NOTHING (rrnav.map_services). Clobbers all but DS BP
+nv_msvc:
+    mov bl, [nv_mcho]
+    mov [nv_xi], bl
+    call nv_poiname             ; (nv_nbuf: the YARD's name, below)
+    call nv_xfuel               ; FUEL
+    mov si, nv_s_fsub
+    dec al
+    jnz .f
+    mov si, nv_s_fjmp
+.f:
+    push ds
+    pop es
+    mov di, nv_tb
+    call nv_scat
+    mov si, nv_tlab
+    mov al, RRT_F_FUEL - 1
+    call nv_gnth
+    call nv_mprice.kv
+    mov bl, [nv_mcho]           ; OFFERS: STN's draws (st_srec)
+    call nv_xhome
+    push dx
+    mov ax, [es:SY + 10]
+    xchg dx, bx                 ; (DX = the POI)
+    call tr_mix
+    xor bx, bx                  ; BL = what it does NOT offer (RRSS_*)
+    mov si, nv_msod
+.d:
+    call tr_lcg
+    cmp ah, [si]
+    jb .o
+    or bl, [si + 1]
+.o:
+    inc si
+    inc si
+    cmp si, nv_msod + 8
+    jb .d
+    pop dx
+    cmp dl, 3                   ; (27.6.1) the start station: everything
+    jne .yd
+    xor bl, bl
+.yd:
+    push ds
+    pop es
+    mov si, nv_nbuf             ; (19.18.12) a YARD always buys
+    mov di, nv_s_yds
+    mov cx, 5
+    repe cmpsb
+    jne .w
+    and bl, ~RRSS_MARKET & 0FFh
+.w:
+    mov di, nv_tb               ; THE WORDS, two a line (BH: the words put)
+    mov si, nv_msod
+.wl:
+    test bl, [si + 1]
+    jnz .wn
+    cmp bh, 2                   ; (two on the line: it is put)
+    jne .w1
+    call .fl
+.w1:
+    push si
+    mov ax, si
+    sub ax, nv_msod
+    shr al, 1
+    mov si, nv_s_svw
+    call nv_gnth
+    push ds
+    pop es
+    cmp di, nv_tb
+    je .cp
+    mov byte [di], ' '
+    inc di
+.cp:
+    call nv_scat
+    pop si
+    inc bh
+.wn:
+    inc si
+    inc si
+    cmp si, nv_msod + 8
+    jb .wl
+    cmp di, nv_tb               ; (none: NOTHING)
+    jne .fl
+    mov si, nv_s_gnoth
+    push ds
+    pop es
+    call nv_scat
+.fl:                            ; nv_tb put, OFFERS on the first line (BH
+    push bx                     ; 2 or less). Keeps BX SI; DI -> nv_tb
+    push si
+    mov si, nv_s_offr
+    cmp bh, 2
+    jbe .f1
+    xor si, si
+.f1:
+    call nv_mprice.kv
+    pop si
+    pop bx
+    mov di, nv_tb
+    ret
+nv_s_fsub:  db 'SUB ONLY', 0        ; (rrgal.FUEL_WORDS: the scan's FUEL)
+nv_s_fjmp:  db 'JUMP + SUB', 0
+nv_s_offr:  db 'OFFERS', 0
+nv_s_svw:   db 'REPAIR', 0, 'REARM', 0, 'OUTFIT', 0, 'MARKET', 0
+nv_s_yds:   db 'YARDS'              ; (rrship.YARD_WORD)
+nv_msod:    db TR_ODREP, RRSS_REPAIR, TR_ODARM, RRSS_REARM ; (st_odds')
+            db TR_ODOUT, RRSS_OUTFIT, TR_ODMKT, RRSS_MARKET
 
 ; nv_mprice - (17.12.1.5; the owner, 2026-12-13) THE PRICES PAGE, under the
 ; name: the choice's market as STN would show it docked now - a market
@@ -1241,7 +1408,7 @@ nv_mprice:
     pop es
     or si, si
     jz .k1
-    mov cx, 5
+    mov cx, 6                   ; (17.12.1.6: OFFERS)
     mov dx, 1
     call nv_gstr
 .k1:
@@ -1696,8 +1863,29 @@ nv_kmap:
     call nv_mover
     jmp nv_gcoff
 .pg:
-    xor byte [nv_mpg], 1        ; (the column's foot alone, drawn again)
+    mov dh, ah                  ; (17.12.1.6) the next page the choice has,
+    call nv_mpkind              ; Right on, Left back, round (rrnav.map_turn)
+    mov cl, al
+    mov ch, al
+    mov dl, 1                   ; (Right +1, Left +2: mod 3)
+    cmp dh, 4Dh
+    je .pt
+    inc dx
+.pt:
+    add cl, dl
+    cmp cl, 3
+    jb .pk
+    sub cl, 3
+.pk:
+    mov al, 1
+    shl al, cl
+    test ah, al
+    jz .pt
+    cmp cl, ch                  ; (one page: nothing turns, nothing drawn)
+    je .pgx
+    mov [nv_mpg], cl            ; (the column alone, drawn again)
     call nv_mscan
+.pgx:
     jmp nv_gcoff
 .jump:
     mov es, [rr_ctx + RRC_SCENE]    ; ENGAGE: the first tick back makes the

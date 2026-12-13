@@ -13242,7 +13242,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
 | **X** (S until 19.12.1) | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
-| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: Up and Down move the choice, **Left and Right turn the short scan's page** (the scan, the PRICES: 17.12.1.5); in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
+| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: Up and Down move the choice, **Left and Right turn the short scan's page** (a station's scan, SERVICES and PRICES; a settled planet's scan and PRICES: 17.12.1.5, 17.12.1.6); in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
@@ -15972,6 +15972,15 @@ the launch claim does not move; a slot file is still 1,024 bytes.
 
 #### 17.12.1.5 THE SHORT SCAN's SECOND PAGE: the choice's PRICES (the owner, 2026-12-13; normative: `rrnav.map_prices`, `map_page_mark`; SCR's `nv_mprice`, `nv_mpgl`)
 
+*Amended by 17.12.1.6 (the owner, the same day): a station's pages are
+THREE - the scan, the SERVICES, then these PRICES as page 3/3; a settled
+planet keeps the scan and the PRICES (`<2/2>`); every other place has the
+scan alone and no mark (its `NO MARKET` page withdrawn: a page with
+nothing on it is no page). `nv_mpg` keeps the PAGE (0 the scan, 1 the
+SERVICES, 2 the PRICES), not a toggle, and Left and Right step through
+the pages the choice has. What follows is the PRICES page itself, as
+built.*
+
 The owner: *"The System Map: we need a way to show planet/station prices
 ... a second 'page' of the bottom-right mini-scan that changes with the
 LEFT/RIGHT arrow keys, since those are currently unused there."* **Left
@@ -16081,6 +16090,113 @@ on the map changes the column's pixels alone, every POI of HERE (Down
 round the list) reads `map_prices` off the glass (the small font's 4 x 6
 cells on the 320-wide cards, the 8 x 8 on Hercules), Left the scan's
 mark again; `MPRICERED=1` (the reference one POI on) must fail.
+
+#### 17.12.1.6 THE SHORT SCAN's SERVICES PAGE: a station's FUEL and what it offers (the owner, 2026-12-13; normative: `rrnav.map_services`, `map_pages`, `map_shown`, `map_turn`, `map_page_mark`; SCR's `nv_msvc`, `nv_mpkind`, `nv_mpgl`, `nv_kmap`)
+
+The owner: *"Looks like we lost 'Fuel: Sub / Fuel: Sub + Jump' on the
+quickscan on the system map. We could put that, and 'outfit'/'market'/etc
+... on the second subpage, with the trade info moving to page 3/3."*
+
+**Why the FUEL line was gone** (measured on MartyPC's CGA, SEMIGAR, 13
+POIs, before this change): it was never removed - it was **cut**. A
+station's scan page is five lines (the name, `HELD BY`, `KIND`, `ORBIT`,
+`FUEL`: the template's fields in `TF` order, 18.9, with `FACTION` spoken
+by `HELD BY`), and the column holds `(SH - 9 - y0) / LY_PT` of them, `y0`
+= `nv_ml0 + (POIs + 4) x nv_mpt` (17.12.1.1). The 2026-12-08 breathing
+room (17.12.1.2: the 320-wide list a pitch of 9 up to `NV_MP9`, 13 POIs)
+made that four lines at 13 POIs (the column from row 165: 26 rows, four
+6-row lines) and four again at 15 and 16 (pitch 8); FUEL, the fifth, fell
+off the foot (17.12.1.1's rule: the lines past the column are cut). The
+PRICES page (17.12.1.5) moved nothing on page 1. The fix is not a smaller
+pitch but a page: the SERVICES page puts FUEL on the line under the name,
+so every column with two lines shows it.
+
+**The pages** (`nv_mpkind`, `rrnav.map_pages`): a **STATION** has three -
+`<1/3>` the scan (17.12.1.1, unchanged: its FUEL field is still the
+template's fifth line, shown where it fits), `<2/3>` the SERVICES, `<3/3>`
+the PRICES (17.12.1.5). A run's **SETTLED planet** (`sf_settled`) has two,
+`<1/2>` the scan and `<2/2>` the PRICES - its surface market offers nothing
+but the market (28.12.3), so a SERVICES page would say nothing the PRICES
+page does not. **Anything else** has the scan alone and **no mark** (the
+name line is the name; a `NO MARKET` page for a beacon was a page with
+nothing on it), and out of a run no planet is settled. A station without a
+market keeps its PRICES page: its `NO MARKET` is a fact about a station.
+
+**The page kept.** `nv_mpg` (SCR bss, unchanged) holds the PAGE - 0 the
+scan, 1 the SERVICES, 2 the PRICES. The page SHOWN is `nv_mpg`'s when the
+choice has it, else the scan (`map_shown`): a player on the PRICES page
+stepping down the list reads each station's and settled planet's prices
+and the scan of everything between; on the SERVICES page, each station's
+services. **Right** shows the next page the choice has after the one
+shown, **Left** the one before, round (`map_turn`), and keeps it in
+`nv_mpg`; with one page neither key changes anything and nothing is drawn.
+
+**The mark** (`nv_mpgl`, `map_page_mark(name, i, cells, n)`): `<i/n>` in
+the name line's last five cells as before (24 cells on the 320-wide cards,
+29 on Hercules), `n` the choice's pages; with one page the name alone.
+
+**The SERVICES page** (`nv_msvc`), under the name in the field's shape of
+`HELD BY` (the word in the label's ink from cell 1, the value in the
+value's from `LY_LW`, cell 10):
+
+| line | words | the source of truth |
+|---|---|---|
+| `FUEL` | `SUB ONLY` or `JUMP + SUB` - the scan's own FUEL words (`rrgal.FUEL_WORDS`, the template's list 6) and label (`nv_tlab`) | `nv_xfuel`, the template expander's own: `fu_stock` (`rrship.station_jamt`: off a fuel node none, the record's first station always, the others under byte 15; **the start station - the home's first, where NEW RUN docks - none, the home's others `NV_JHOME`**, 27.6.1) past the lanes the run has bought there (`fu_sold`, 19.18.10) - so a station sold out reads `SUB ONLY`, as its scan does |
+| `OFFERS` | `REPAIR`, `REARM`, `OUTFIT`, `MARKET` - those the station offers, in that order, **two a line** (the longest pair 13 cells, the 320-wide value's 14), the word on the first line only; none: `NOTHING` | STN's station record (`st_srec`, `rrship.station_rec`): a draw each from `mix(the system's seed, the POI)` - `tr_mix`, then `tr_lcg` four times, each under its odds (`TR_ODREP`, `TR_ODARM`, `TR_ODOUT`, `TR_ODMKT`: `STN_NUM`'s, emitted beside the market's); the start station all four (27.6.1); a YARD (its name `YARDS`) always a market (19.18.12) |
+
+What is NOT listed, and why: **REFUEL** (subspace) is every station's -
+the FUEL line's `SUB` says it; **MISSIONS** is every station's in a run
+(24.9); a **BACK ROOM** is a roll the player learns by asking (28.11.3: a
+talk, not a service the dock posts); the **TANKER** is no POI. Those are
+the services that do not vary, or are not known before docking. What IS
+listed is what the system's FACTS already record for a visited system
+(21.14's `FA_SVC`: REPAIR, REARM, OUTFIT, MARKET, and whether jump fuel is
+sold) - and the system map is always HERE's system - so the page shows
+what docking there would show, nothing the player could not know. A
+fourth station's `MARKET` (beyond the record's first three, 28.14) is its
+docked BUY and SELL; its PRICES page reads `NO MARKET` (no trade goods).
+A pulsar's jam (21.10) jams scans; the services are not one, so the page
+is drawn under a pulsar too. Out of a run the page reads the same record
+(`nv_xhome`: no home node, nothing sold).
+
+**Drawn once a change**, as 17.12.1.5: a turn draws the short scan's
+column alone, each line once over what it held, the rest paper (the row
+holds it: every pixel a Right changes lies in the column). **Cost**: the
+four draws (five LCG steps and a multiply past the mix) and two `nv_put`s
+a line - at most three lines (`FUEL`, then two `OFFERS` lines) on every
+layout, two words a line on both, so the host model needs no width:
+fewer lines than the PRICES page's, from no price engine.
+
+**Bytes and memory** (measured, `make regulus`, 2026-12-13): SCR image
+31,617 -> **32,025** (+408: `nv_msvc` 203 with its word loop, `nv_mpkind`
+56, `nv_mpgl` 52 -> 76 (the place and the count of the pages), the turn
+in `nv_kmap` +47, `nv_mscan`'s door +7, the words and odds 67 - `SUB ONLY`, `JUMP + SUB`,
+`OFFERS`, the four services, `YARDS`, eight bytes of odds and bits -
+`nv_xfuel`'s head made `nv_xhome` +4, and `.kv`'s word five cells to six
+for `OFFERS`; `NOTHING` and `FUEL` are reused), bss unchanged (`nv_mpg`
+keeps the page); **slot M3 34,352 -> 34,752** (+400: 1 idle). THE MODULE
+BLOCK stays 203,776 (its slots 203,328 -> 203,728: the sector's slack took
+it), so the carve and REGULUS NEEDS 424 KB (headroom 30 KB) do not move;
+NAV, STN and SHL are untouched (STN 2 bytes idle, SHL 0). No `RR_ABI` (no
+shared layout moved: three `TR_OD*` equates in SCR's own generated table), no save
+version (`nv_mpg` is bss, not saved), no `RR_SIMVER` (no tick reads it).
+kern_mega: module code, the same on every kernel.
+
+**Checks.** `t_regulus_mprice` (row `regulus-map-prices`): `nv_msvc` at
+every station of every node of galaxies 1-8 on both layouts, in a run with
+the jump fuel SOLD at random and out of one, equals `rrnav.map_services`
+cell for cell, and a short column its first two lines; every POI's pages
+and the page shown for each kept page (`nv_mpkind`) equal `map_pages` /
+`map_shown`; the mark (`nv_mpgl`) `map_page_mark`; Left and Right
+(`nv_kmap`'s turn, run with `nv_mscan` a `ret`) `map_turn`. Red arms: the
+start station's rule gone, a YARD's market gone, a reference blind to the
+fuel SOLD, a reference giving a settled planet a SERVICES page, a
+reference whose Left turns right, and 17.12.1.5's four. `regulus-mission-site`
+(CGA, Hercules, VGA, in a run): Down to a station, Right - the column's
+pixels alone change, the page kept `map_turn`'s - then every POI of HERE
+and every page it has (Right round them) reads `map_page_mark`,
+`map_services` and `map_prices` off the glass; Left the page before;
+`MPRICERED=1` must fail.
 
 ### 17.13 Data on the disk, and the disk out
 
