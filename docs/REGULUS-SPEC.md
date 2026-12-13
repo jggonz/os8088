@@ -31858,6 +31858,71 @@ rule for it: a backward mission's EXTRA pay must exceed the extra jump fuel
 it costs at the run's fuel price (27.13) by a clear margin, at every tier
 (docs/plans/REGULUS-ECONOMY-PLAN.md, *Notes for the balance pass*).
 
+#### 24.4.1.4 A MISSION'S JUMP FUEL IS A REFUND OF ITS WAY (BUILT 2026-12-13, no `RR_ABI` move)
+
+The owner, 2026-12-13: *"I've been having an excess of fuel early on,
+mostly because of missions; a lot of them give fuel when you take them for
+lanes ahead."* - and a first WREN run or two should be able to die of a
+fuel mistake. No mission ever gave fuel at ACCEPTANCE (no offer talk has a
+`give JFUEL`); what the owner met is the END's grant of a mission whose
+destination is the next system - the lane he was flying anyway - and
+several such missions stacking at one arrival, beside in-system missions
+that paid fuel for no lane at all. Before this pass fourteen missions gave
+jump fuel: five IN-SYSTEM (STAMP DUTY 2, THE AUDIT TRAIL 2, A GOOD OMEN 2,
+MARKET DAY 1, THE FORTUNE 1) and nine cross-system, five of them 2 units
+(THE CONSIGNMENT, SOLIDARITY RUN, THE SURVEY LINE, THE GRAND PRIZE, THE
+DRY FEAST) and four 1 (THE ASSAY, DIPLOMATIC BAG, DUEL OF SONGS, THE FEAST
+ROAD). Measured (60 galaxies, every station board of columns 0-2 rolled as
+`rrmsn.board` rolls it; `rrplay.py` for flown runs - docs/plans/
+REGULUS-ECONOMY-PLAN.md, *the mission fuel pass*): a board posts ~2.5
+offers, 0.64-0.71 of them granting jump fuel (~1 unit a board); a player
+who takes every such offer going his way at every station of a system
+would collect **2.48, 2.27 and 1.75 units** in a column-0, -1 and -2
+system, against a forward lane's mean cost of **1.41, 1.55, 1.63** (27.3.1)
+and a WREN's tank of 3 - missions alone paid for the whole route, and the
+rest overflowed the tank. The playbot holding six missions
+(`competent:max_msn=6`) took 1.0-1.5 units a column from missions, the
+forward lane's whole cost.
+
+**The rule** (`rrmsn.MSN_JF_MAX` 1, `MSN_JF_RUN` 2; `rrmsn._fuel_refund`,
+run by `check_mission`, so `rrenc.build_set` refuses a pack that breaks
+it): every `give JFUEL n` in a mission's talks - its offer's and every
+step's, a ROLL's every outcome -
+
+1. is a **CROSS-SYSTEM** mission's (`MD_SCOPE` bit 0): an in-system one
+   flies no lane, so it refunds none;
+2. is in a choice that also says **`mstep done`**: the refund is paid on
+   ARRIVAL at the work's end, never in the offer (no advance) nor at a step
+   on the way;
+3. is a literal **1** unit (`MSN_JF_MAX`): a lane costs 1-3, so the refund
+   pays all of a cheap lane and part of a dear one, and a second mission
+   to the same system adds one unit, not two;
+4. except a **FUEL RUN** (type REFUEL - THE DRY FEAST, offered only where
+   the station sells no jump fuel, whose cargo IS jump fuel): its talks may
+   give up to `MSN_JF_RUN` 2 units, at the end or as the cargo burnt
+   (`FILL MY OWN TANKS`), as 24.14 built it.
+
+**The content** (the words keep 27.13's form - the amount the choice gives,
+in units, in the speaker's voice): THE CONSIGNMENT, SOLIDARITY RUN, THE
+SURVEY LINE and THE GRAND PRIZE give **ONE UNIT** where they gave two
+(offer and payment lines alike); STAMP DUTY, THE AUDIT TRAIL, A GOOD OMEN
+and MARKET DAY give none and say none; THE FORTUNE's pilot keeps her fuel
+(`THANK YOU` her standing, MERIDIAN +1). The pay in credits is unchanged.
+After: nine missions grant jump fuel, eight cross-system refunds of 1 unit
+and THE DRY FEAST's 2; a board's fuel offers 0.49-0.52 (~0.55 units), none
+in-system; the take-everything player's **1.30, 1.25 and 1.04 units** a
+system (half the stack it was, 64-92% of the forward lane's cost) - a help to
+the route, with the stations' 1-2 units and the caches still needed.
+The pack: `regulus.enc` 93,126 -> 93,006 bytes (the mission sets'
+words and ops). No guest code moved: `give JFUEL` is the op it was, so the
+guest's `st_tjfuel` and the host's `rrtalk` stay in lockstep with nothing
+to change, and no layout, record or operand moved - **`RR_ABI`,
+`RR_SIMVER` and `GENVER` do not move**. `t_regulus_msn` holds the
+shipped grants (the nine) and four red arms: THE CONSIGNMENT's 2 units
+back, STAMP DUTY's unit back, THE SURVEY LINE's unit paid in its offer,
+each refused by `check_mission`, and the first by `build_set`;
+`rrmsn.py --selfcheck` five more on a made-up mission.
+
 **24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
 faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a
 tie) - the table's first reader (`rrmsn.RIVAL`, generated): MERIDIAN ->
@@ -32842,7 +32907,8 @@ peaceful roll of 224/256 beside it); **most IN-SYSTEM** (24.14.2: ten of
 the fourteen start and end in the giver's system); **two long** (MARKET
 DAY five steps, SOLIDARITY RUN four); and, jump fuel about to become
 scarce (22.10), a third pay in **JUMP FUEL** besides the coin (m43 2,
-m44 1, m47 1, m50 2, m54 2; m51 offers one). Every one is posted on its
+m44 1, m47 1, m50 2, m54 2; m51 offers one - *amended 2026-12-13,
+24.4.1.4: m43, m50 and m54 give 1, m44 and m51 none*). Every one is posted on its
 faction's boards (none talk-given) and pays at its last step (24.4.1.1):
 
 | | mission | type | group | route (G the giver's system) | systems |
@@ -32911,7 +32977,8 @@ main SOURCE of it. So **ten of the fourteen are in-system**, the four
 cross-system ones forward-only over two systems (24.4.1.1), and **every
 cross-system mission refunds its lane in jump fuel** (one, the five-step
 prize run two), as does m56's audit trail (two): five of fourteen grant
-`JFUEL`. Twelve are posted on boards, two GIVEN by their group's own
+`JFUEL` (*amended 2026-12-13, 24.4.1.4: the prize run's refund is one
+unit, and the audit trail, in-system, gives none - four of fourteen*). Twelve are posted on boards, two GIVEN by their group's own
 encounter (MG59PITCH, MG63PITCH; each its group's last `msns`). The one
 negative is m64's: a roll's 32/256 (hull -5%) beside the safe cut. The
 two fights (m59, m66) are KILL steps with a peaceful roll beside each

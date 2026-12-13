@@ -22,7 +22,8 @@ use:
     (`rrtalk.greyed` -> None) lets a broke player 'pay', and the selfcheck
     sees it; a trade deal never recorded, a mission log that never has
     room and MEMORIAL FUND's factor lost each fail it (the new systems'
-    rules are the models', not the playbot's);
+    rules are the models', not the playbot's); a mission talk's jump fuel
+    booked as any other talk's fails the ledger's proof;
   * a CAMPAIGN of two runs carries META: run 2 starts with run 1's CROWNS
     less what the store sold it.
 """
@@ -93,6 +94,15 @@ for what, mod, name, fake in (
         check(not P.selfcheck(quiet=True), "RED: %s fails the selfcheck" % what)
     finally:
         setattr(mod, name, real)
+
+# RED ARM 6 (the mission fuel pass): a mission talk's jump fuel booked as
+# any other talk's (the ledger's kind lost) fails the selfcheck's ledger proof
+real_a = P.Run.talk_apply
+P.Run.talk_apply = lambda self, c, kind=None: real_a(self, c, None)
+try:
+    check(not P.selfcheck(quiet=True), "RED: a mission's jump fuel booked as another talk's fails the selfcheck")
+finally:
+    P.Run.talk_apply = real_a
 
 # a CAMPAIGN carries META: run 2's CROWNS before it are run 1's award
 camp, _ = P.batch([6], [SH.WREN], ["competent"], jobs=1, runs=2, **kw)

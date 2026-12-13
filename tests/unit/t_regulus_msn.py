@@ -191,6 +191,88 @@ check(any("scope" in b for b in M.check_mission(
     E.set_talks(E.msn_group("THE CANARY")))),
     "RED ARM: THE CANARY (in-system) marked cross-system is refused")
 
+# ---- (24.4.1.4, the mission fuel pass 2026-12-13) A MISSION'S JUMP FUEL IS A
+# REFUND OF ITS WAY: a CROSS-SYSTEM mission's alone, at its END (`mstep
+# done`), MSN_JF_MAX (1) unit; a FUEL RUN (REFUEL) its cargo, 2 at most. The
+# shipped grants: eight cross-system missions 1 unit each, THE DRY FEAST 2,
+# no in-system mission any. RED ARMS: THE CONSIGNMENT's 2 units back, STAMP
+# DUTY's (in-system) 2 units back, THE SURVEY LINE's unit as an ADVANCE in
+# its offer - each refused, and the build refuses the first
+import rrtalk as _R                                         # noqa: E402
+
+
+def _mtalks(name):
+    return E.set_talks(E.msn_group(name))
+
+
+def _mchk(m, ts):
+    return M.check_mission(dict(m, steps=[dict(x, where=M.where_byte(x["where"]))
+                                          for x in m["steps"]]), ts)
+
+
+def _grants(m, ts):
+    names = {x.get("talk") for x in m["steps"]} | {m.get("offer")}
+    return [v[1] for t in ts if t["name"] in names for nd in t["nodes"]
+            for c0 in nd["choices"] for c in _R.variants(c0)
+            for o, v in c["ops"] if o == "give" and v[0] == _R.R_JFUEL]
+
+
+_fuel = {}
+for _nm, _m in sorted(E.MSN_BYNAME.items()):
+    _g = _grants(_m, _mtalks(_nm))
+    if _g:
+        _fuel[_nm] = (max(_g), bool(_m.get("scope", 0) & M.SC_CROSS))
+eq(sorted(_fuel.items()), sorted({
+    "THE CONSIGNMENT": (1, True), "THE ASSAY": (1, True), "SOLIDARITY RUN": (1, True),
+    "THE SURVEY LINE": (1, True), "DIPLOMATIC BAG": (1, True), "THE GRAND PRIZE": (1, True),
+    "DUEL OF SONGS": (1, True), "THE FEAST ROAD": (1, True), "THE DRY FEAST": (2, True)}.items()),
+   "the shipped missions' jump fuel: eight cross-system refunds of 1 unit, THE DRY FEAST's 2",
+   why="before the mission fuel pass: 14 missions, 5 of them in-system, 9 of them 2 units")
+eq((M.MSN_JF_MAX, M.MSN_JF_RUN), (1, 2), "a refund 1 unit at most, a fuel run's cargo 2")
+
+
+def _doctor(ts, talk, n, into=None):
+    """the talks with talk's every `give JFUEL` made n units - or, into
+    another talk, a `give JFUEL n` added to its first accepting choice"""
+    ts = copy.deepcopy(ts)
+    for t in ts:
+        for nd in t["nodes"]:
+            for c in nd["choices"]:
+                if into is None and t["name"] == talk:
+                    c["ops"] = [(o, [v[0], n]) if o == "give" and v[0] == _R.R_JFUEL else (o, v)
+                                for o, v in c["ops"]]
+                elif t["name"] == into and any(o == "mission" for o, _ in c["ops"]):
+                    c["ops"] = list(c["ops"]) + [("give", [_R.R_JFUEL, n])]
+                    into = ""
+    return ts
+
+
+_c = E.MSN_BYNAME["THE CONSIGNMENT"]
+check(any("1..1 units" in b for b in _mchk(_c, _doctor(_mtalks("THE CONSIGNMENT"), "MG43DESK", 2))),
+      "RED ARM: THE CONSIGNMENT's 2 units back is refused")
+_sd = E.MSN_BYNAME["STAMP DUTY"]
+check(any("IN-SYSTEM" in b for b in _mchk(_sd, [dict(t, nodes=[dict(nd, choices=[dict(
+    c, ops=list(c["ops"]) + [("give", [_R.R_JFUEL, 1])]) if ("mstep", [0]) in c["ops"] else c
+    for c in nd["choices"]]) for nd in t["nodes"]]) if t["name"] == "MG29DESK" else t
+    for t in _mtalks("STAMP DUTY")])),
+      "RED ARM: STAMP DUTY (in-system) with a unit of jump fuel back is refused")
+_sl = E.MSN_BYNAME["THE SURVEY LINE"]
+check(any("advance" in b for b in _mchk(_sl, _doctor(_mtalks("THE SURVEY LINE"), None, 1,
+                                                      into="MG54OFFER"))),
+      "RED ARM: THE SURVEY LINE's unit paid in its OFFER (an advance) is refused")
+_orig_load = E.set_talks
+try:
+    E.set_talks = lambda sd, *a, **k: (_doctor(_orig_load(sd, *a, **k), "MG43DESK", 2)
+                                       if any(m["name"] == "THE CONSIGNMENT" for m in sd.get("msns", ()))
+                                       else _orig_load(sd, *a, **k))
+    E.build_set(E.msn_group("THE CONSIGNMENT"), drafts=True)
+    _red = False
+except ValueError as e:
+    _red = "24.4.1.4" in str(e)
+finally:
+    E.set_talks = _orig_load
+check(_red, "RED ARM: the build (build_set) refuses THE CONSIGNMENT with 2 units back")
+
 # ---- (24.14.4, 2026-12-11) THE STAR: "a lot of missions are sending me to
 # the sun". Of the steps placed by class (no DOCK, no END MISSION's FIXED
 # body) at most rrmsn.SUN_MAX_PCT carry SUN, and a SUN-only step is named in

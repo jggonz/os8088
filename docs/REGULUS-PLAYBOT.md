@@ -203,7 +203,13 @@ The `in_system` loop asks `next_action` for one of `('dock', poi)`,
   missions most taken.
 - **FUEL** - runs that met a short sub tank, a drop-out, the gas cloud, the
   tanker, the beacon's pirate, ADRIFT, a skim, a refused lane; the fuel
-  death rates.
+  death rates; and THE JUMP FUEL LEDGER (2026-12-13, the mission fuel
+  pass) - units a run bought, granted by a mission's talk (an offer's or a
+  step's: the trace says `MISSION FUEL +nJ`), granted by any other talk,
+  and burnt on lanes, for the run and for each of columns 0-2 (a run's
+  `jfl` and `jfcol`; one line of `run`'s summary). Lanes burnt against a
+  column's forward lane (27.3.1: ~1.5 units early) says how much of a
+  run's fuel went on detours.
 - **MECHANICS USED** - NEVER USED is the candidate dead content for THIS
   policy.
 - **CAMPAIGN: RUN BY RUN** (`campaign` only) - for run 1, 2, 3 ...: how
