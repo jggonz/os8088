@@ -7505,8 +7505,18 @@ def frame_comm(st, fev, fev2, fs):
     broke off) nor E_JUMP (it jumped out) is raised - no line, the serial
     not bumped; every other comm, and a runner's flee and jump out of a
     FIGHT, unchanged. Cosmetic: FRAME's scratch, never the simulation's
-    block, so RR_SIMVER does not move."""
-    calm = (CALM_RULE and st.ai == AI_FLEE and (fs.calm or fs.aip == AI_HOLD)
+    block, so RR_SIMVER does not move.
+
+    (2026-12-13) A CIVIL ship's talk LEAVE is the same leave: AI_CIVIL
+    straight to AI_FLEE, the ship still SF_CIVIL (the owner: a mission
+    meeting's CLOSE CHANNEL, fairway's MG53PICKET, then TARGET RUNNING and
+    TARGET JUMPED OUT). A provoked civil ship's flight is not one: the
+    provocation sets SF_PROV on the tick it sets AI_FLEE, whichever FRAME
+    the hit that provoked it fell in. And while calm the INSTRUMENTS name
+    the ship AI_CIVIL, not AI_FLEE (frame_ai): VID shows no TARGET
+    RUNNING, and the jump (RES_E_ESCAPED, unchanged) no TARGET JUMPED OUT."""
+    calm = (CALM_RULE and st.ai == AI_FLEE
+            and (fs.calm or (fs.aip in (AI_HOLD, AI_CIVIL) and not st.flags & SF_PROV))
             and not (fev & (EV_E_SHIELD | EV_E_HULL) or fev2 & EV2_MSL_E))
     fired = {'DEATH': fev & EV_P_DEAD, 'KILL': fev & EV_E_DEAD,
              'E_JUMP': fev & EV_E_JUMP and not calm, 'MSL_IN': fev2 & EV2_E_MSL,
@@ -7523,6 +7533,29 @@ def frame_comm(st, fev, fev2, fs):
             break
     fs.calm = int(bool(calm))
     fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
+
+
+def frame_ai(st, fs):
+    """(REGULUS-SPEC 13.1.1, 2026-12-13) RRSI_AI as FRAME publishes it after
+    frame_comm: 0 with no enemy; AI_CIVIL while a PEACEFUL leave is under way
+    (fs.calm) - VID's TARGET RUNNING is AI_FLEE's line, and its RESULT 3
+    with any AI but AI_FLEE is a ship that LEFT (no TARGET JUMPED OUT, no
+    target); else the enemy's AI state."""
+    if not st.flags & SF_ENEMY:
+        return 0
+    return AI_CIVIL if fs.calm else st.ai
+
+
+def hud_line(ai, result):
+    """VID's message line (rrvidhud.inc vid_derive) for the instruments'
+    AI and RESULT, the fight's half only: 3 TARGET JUMPED OUT a runner's
+    jump, 0 for a ship that LEFT (RESULT 3, AI not AI_FLEE: 13.1.1), 9
+    TARGET RUNNING for AI_FLEE, else None (the other lines' business)."""
+    if result == RES_E_ESCAPED:
+        return 3 if ai == AI_FLEE else 0
+    if result:
+        return result
+    return 9 if ai == AI_FLEE else None
 
 
 def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):

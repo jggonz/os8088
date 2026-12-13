@@ -9213,7 +9213,7 @@ no scaling. VID owns every decision about how a value looks. A zeroed block
 | 0 `RRSI_FLAGS` | db `RRSIF_LIVE` 1: a producer wrote it |
 | 1 `RRSI_RESULT` | db rrsim's `RES_*`: 0 fighting, 1 won, 2 lost, 3 the enemy escaped, 4 the player did |
 | 2 `RRSI_MODEL` | db the enemy's `RRMDL_*` |
-| 3 `RRSI_AI` | db the enemy's AI state (rrsim `AI_*`; 5 is FLEE) |
+| 3 `RRSI_AI` | db the enemy's AI state (rrsim `AI_*`; 5 is FLEE) - but 7 (`AI_CIVIL`) for a ship leaving PEACEFULLY (13.1.1, `rrsim.frame_ai`) |
 | 4 `RRSI_SPEED` | dw the player's speed (signed), dw its maximum |
 | 8 `RRSI_ENERGY`, 12 `RRSI_SHIELD`, 16 `RRSI_HULL` | the player's: dw value, dw maximum |
 | 20 `RRSI_ESHIELD`, 24 `RRSI_EHULL` | the enemy's: dw value, dw maximum |
@@ -9230,6 +9230,9 @@ message line shows, in this priority: the result (TARGET DESTROYED, SHIP
 DESTROYED, TARGET JUMPED OUT, CONTACT BROKEN), HULL CRITICAL (hull under a
 quarter), SHIELDS DOWN, ENERGY LOW (under an eighth), TARGET SHIELDS DOWN,
 TARGET RUNNING (AI FLEE), CONTACT FADING (`RRSI_FAR` > 0), or nothing.
+Result 3 with any AI but FLEE is a ship that LEFT, not one that got away
+(13.1.1, 2026-12-13): no TARGET JUMPED OUT and no target - the lines below
+the result as with no enemy (`rrsim.hud_line`).
 
 ### 13.1.1 The combat extras (`RRSX_*`, at `RRSX` = 574 of SCENE, `RR_ABI` 7)
 
@@ -9290,6 +9293,37 @@ bytes, STATE's scratch +1 (`t_regulus_flee`, `regulus-flee-exact`: FLT's
 `fl_extras` against `frame_comm` every frame for a parley LEAVE, the same
 ship shot while leaving and a fight's runner; red arms rrsim's `CALM_RULE`
 off and FLT's CALM never set).
+
+**Nor is it a fleeing target** (2026-12-13; the owner, after a mission
+meeting - fairway's `MG53PICKET`, STAY FOR A CUP, then CLOSE CHANNEL's
+`leave` - saw TARGET RUNNING and then TARGET JUMPED OUT, nothing fired).
+Two holes, one rule. The meeting's ship is a CIVIL spawn (`_MEETH`,
+`SP_CIVIL`): its talk's `leave` takes it from `AI_CIVIL`, not `AI_HOLD`,
+to `AI_FLEE`, so `SC_calm` was never set. It is set now on `AI_FLEE` where
+the last FRAME saw `AI_HOLD` **or `AI_CIVIL`**, the ship not `SF_PROV` - a
+civil ship the player provoked flees `SF_PROV`, the flag set on the tick
+it turns, whichever FRAME the hit that provoked it fell in. And the HUD's
+STATUS line never read the comm rule: VID shows TARGET RUNNING for
+`RRSI_AI` = FLEE and TARGET JUMPED OUT for `RRSI_RESULT` 3. So while
+`SC_calm` is set FRAME publishes the ship's AI as **`AI_CIVIL`** (FLT keeps
+`SC_calm` as `AI_CIVIL - AI_FLEE`, 2, and adds it to `FS_ai`: `rrsim.frame_ai`),
+and VID reads result 3 with an AI other than FLEE as a ship that LEFT -
+no message, no target (`rrsim.hud_line`). A runner, a provoked civil ship
+and a parley ship shot while leaving are unchanged: AI FLEE, TARGET
+RUNNING, TARGET JUMPED OUT. **The simulation's result is unchanged**: the
+ship still ends `RES_E_ESCAPED` and despawns, so `RR_SIMVER`, the
+recordings and `RR_ABI` stay; nothing in a run keys off that result but
+VID's line (a system flight's encounter dissolves at any end but your
+death, 12.8, so SHL's RESULT screen and its ENEMY ESCAPED are a SKIRMISH's
+alone; a mission step reads the ship GONE and `FEV_E_DEAD`, 24.6, and a
+peaceful talk `mstep`s before its `leave`; rrsnd plays no escape). FLT +6
+bytes (W1's idle, 0 left - `fl_extras`' shield bytes written as a word
+paid for the rest), VID +11 in each of rrvid, rrvidc and rrvp
+(`t_regulus_flee`: a CIVIL ship's LEAVE and a PROVOKED one beside the
+parley, FLT's published `RRSI_AI` and `RRSI_RESULT` against `frame_ai`
+every frame, and VID's `vid_derive` under unicorn against `hud_line`;
+red arms `CALM_RULE` off, FLT's CALM never set, its `SF_PROV` test made
+0, its published AI not FRAME's, and VID ignoring the AI).
 
 ### 13.2 The art: source, conversion, asset
 
