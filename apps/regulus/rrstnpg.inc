@@ -153,12 +153,7 @@ st_pdraw:
     jb .ff
     mov si, st_s_fpdn
 .ff:
-    push si
-    mov cx, 20
-    mov al, AT_VAL
-    call st_tclr
-    pop si
-    jmp st_foot1
+    jmp st_tfoot1               ; (the strip cleared, SI its keys)
 
 ; st_pfind - AL = the id looked for in the window's topic (kind 1: PAGE)
 ; -> [st_pent] its entry's MODELS offset (0 none), [st_pnn] the pages, the

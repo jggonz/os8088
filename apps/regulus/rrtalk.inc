@@ -179,20 +179,13 @@ st_topen:
     test al, RRTS_PILOT         ; A PILOT: rrtk_pnames by id (past the
     jz .d                       ; table: the first; an encounter's, 23.14.4)
     mov si, rrtk_pnames
-    mov cl, [st_tsid]
-    dec cl
-    cmp cl, RRTK_NPIL
+    mov bl, [st_tsid]
+    dec bl
+    cmp bl, RRTK_NPIL
     jb .n
-    xor cl, cl
+    xor bl, bl
 .n:
-    or cl, cl
-    jz .cp
-.z:
-    lodsb
-    or al, al
-    jnz .z
-    dec cl
-    jnz .z
+    call st_strn                ; (its BL'th name)
 .cp:
     push ds
     pop es
@@ -265,8 +258,8 @@ st_tdraw:
     or ah, 4
 .bx:
     mov [st_pnew], ah
-    mov ax, [st_pind]           ; THE COLUMN: past a box on the left (the
-    cmp byte [st_pnew], 4       ; indent, the box, the indent), else the
+    cmp ah, 4                   ; THE COLUMN: past a box on the left (the
+    mov ax, [st_pind]           ; indent, the box, the indent), else the
     jne .x0                     ; indent
     shl ax, 1
     add ax, ST_PBW0
@@ -1096,8 +1089,8 @@ st_ktalk:
     cmp ah, al
     jae .x
 .mv:
-    mov al, [st_tsel]           ; the old row and the new
-    mov [st_tsel], ah
+    mov al, ah                  ; the old row and the new
+    xchg al, [st_tsel]
     call st_tch1
     mov al, [st_tsel]
     jmp st_tch1
@@ -1120,20 +1113,9 @@ st_ttake:
     inc si
     jmp short .wf
 .w0:
-    xor ah, ah                  ; THE REASON: rrtk_whys' AL'th
+    mov bl, al                  ; THE REASON: rrtk_whys' AL'th
     mov si, rrtk_whys
-.w:
-    or al, al
-    jz .wf
-.w1:
-    cmp byte [si], 0
-    je .w2
-    inc si
-    jmp short .w1
-.w2:
-    inc si
-    dec al
-    jmp short .w
+    call st_strn
 .wf:
     call st_tfoot1
     mov byte [st_twhy], 1
@@ -1723,8 +1705,9 @@ st_tact:
     sub [es:RRST_RUN + RRRN_CREDITS], ax
     sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
     jnc .ok0
-    mov word [es:RRST_RUN + RRRN_CREDITS], 0
-    mov word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
 .ok0:
     clc
     ret
