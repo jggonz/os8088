@@ -419,6 +419,19 @@ here so they are not lost. None of them is built.
   that a backward mission's extra pay exceeds the extra jump fuel at the
   run's fuel price by a CLEAR margin, at every tier; "enticing", not
   break-even.
+- **Tier damage rounds to nothing on 2-damage weapons** (measured off the
+  owner's tier-7 PROWLER v CORSAIR recording, 2026-12-13): `TIER_SCALE`'s
+  damage row leaves a 2-damage beam at 2 at every tier (2 x 92 >> 6 = 2),
+  so a tier-7 PROWLER's beam hits like a tier-0 one while its pool is 817
+  (336 hull, 481 shield, armour 72): a stock CORSAIR took 194 shield and 0
+  hull in the fight's last 2 minutes and needed ~5.5 minutes of fire to
+  kill it. The same "rounds to nothing" the minimum-step rule fixed for
+  upgrades (12.7.5.1) - the balance pass decides (a minimum step per tier,
+  or larger numbers everywhere).
+- **The recorder keeps the LAST segment of a long fight**: the ring holds
+  1,024 records or 128 checkpoints; human play fills it in ~4.8 minutes,
+  after which a new segment starts and F9 saves only the latest (the
+  owner's ~7-minute fight saved its last 117.5 s).
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.
