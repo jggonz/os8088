@@ -2182,7 +2182,7 @@ fl_sim:
 .bc:
     cmp byte [FS_bump_cool], 0
     jne .fence
-    or word [SC_ev], FEV_BUMP
+    or byte [SC_ev + 1], FEV_BUMP >> 8
     cmp byte [FS_putil], 0          ; (RR_SIMVER 31) a TUSK rams
     je .bnt
     mov al, FUK_TUSK
@@ -2224,11 +2224,11 @@ fl_sim:
     cmp byte [FS_ai], FAI_FLEE
     jne .lost
     mov byte [FS_result], FRES_E_ESCAPED
-    or word [SC_ev], FEV_E_JUMP
+    or byte [SC_ev + 1], FEV_E_JUMP >> 8
     jmp short .lo
 .lost:
     mov byte [FS_result], FRES_P_ESCAPED
-    or word [SC_ev], FEV_LOST
+    or byte [SC_ev + 1], FEV_LOST >> 8
     ; --- 9, the local object's half (RR_SIMVER 8): its range; gone at the
     ; fence; a bump under its radius (pushed out, the ship stopped)
 .lo:
@@ -2273,7 +2273,7 @@ fl_sim:
     mov word [FS_pspeed], 0         ; the ship stopped
     cmp byte [FS_bump_cool], 0
     jne .s10
-    or word [SC_ev], FEV_BUMP       ; once an episode: the event, a bite
+    or byte [SC_ev + 1], FEV_BUMP >> 8 ; once an episode: the event, a bite
     mov ax, [FS_pshield]
     sub ax, FBUMP_DMG
     jae .lb1
@@ -2544,7 +2544,7 @@ fl_ring:
 .m:
     cmp ax, FRING_IN
     jae .fr
-    or word [SC_ev2], FEV2_GATE     ; through the aperture
+    or byte [SC_ev2 + 1], FEV2_GATE >> 8 ; through the aperture
 .no:
     stc
     pop ax
@@ -2797,7 +2797,7 @@ fl_field:
     mov ax, [FS_range]
     mov [si + FST_trange], ax
     mov byte [si + FST_tmodel], 0FFh
-    or word [SC_ev2], FEV2_FIELD
+    or byte [SC_ev2 + 1], FEV2_FIELD >> 8
     test byte [si + FST_tflags], FTF_CARGO
     jz .x
     mov di, FS_thing                ; rrsim kill_pod (RR_SIMVER 33): A KILL'S
@@ -3482,7 +3482,7 @@ fl_pseek:
     cmp al, ah
     jb .s
     mov al, ah
-    or word [SC_ev2], FEV2_LOCK
+    or byte [SC_ev2 + 1], FEV2_LOCK >> 8
 .s:
     mov [FS_plock], al
 .x:
@@ -3520,7 +3520,7 @@ fl_eseek:
     cmp al, ah
     jb .s
     mov al, ah
-    or word [SC_ev2], FEV2_ELOCK
+    or byte [SC_ev2 + 1], FEV2_ELOCK >> 8
 .s:
     mov [FS_elock], al
 .x:
@@ -3606,7 +3606,7 @@ fl_pfire:
     jz .x
     cmp byte [FS_pflare], 0
     jne .f1
-    or word [SC_ev2], FEV2_DRY
+    or byte [SC_ev2 + 1], FEV2_DRY >> 8
     ret
 .f1:
     cmp byte [FS_pfcool], 0
@@ -3651,7 +3651,7 @@ fl_pfire:
     je .ok
     cmp byte [di + FS_pammo - FS_pcool], 0
     jne .ok
-    or word [SC_ev2], FEV2_DRY
+    or byte [SC_ev2 + 1], FEV2_DRY >> 8
 .x:
     ret
 .ok:
@@ -3887,7 +3887,7 @@ fl_pfire:
     mov al, [FS_plock]              ; a missile needs the lock (its own)
     cmp al, [si + FSW_area]
     jae .ml
-    or word [SC_ev2], FEV2_NOLOCK
+    or byte [SC_ev2 + 1], FEV2_NOLOCK >> 8
     ret
 .ml:
     test byte [SC_full], 2          ; (the memo: no slot, no missile)
@@ -3956,7 +3956,7 @@ fl_nova:
     call .ab
     jae .n
     mov byte [bx + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
 .n:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
@@ -4092,7 +4092,7 @@ fl_thistle:
     cmp al, FUT_TKILL
     jae .sh
     mov byte [si + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
 .sh:
     cmp word [SC_r], FUT_TNEAR
     jae .x
@@ -4325,7 +4325,7 @@ fl_bolts:
     jnz .live
     test al, FFK_MSL                ; a missile's life ran out
     jz .n
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
     jmp .n
 .live:
     test al, FFK_FLARE | FFK_DECOY
@@ -4353,7 +4353,7 @@ fl_bolts:
     FL_NR 0
     FL_NR 3
     FL_NR 6
-    or word [SC_ev2], FEV2_NEAR
+    or byte [SC_ev2 + 1], FEV2_NEAR >> 8
 .nr:
     mov cx, [bx + FSB_pos + 7]      ; R = the shot less its target, z
     test byte [bx + FSB_flags], 1   ; first (the axis a shot flies along):
@@ -4514,7 +4514,7 @@ fl_bolts:
     jnc .n
     mov byte [bx + FSB_life], 0     ; the missile spent on it, and the flare
     mov byte [di + FSB_life], 0
-    or word [SC_ev2], FEV2_FIZZLE
+    or byte [SC_ev2], FEV2_FIZZLE
     jmp .n
 
 ; fl_bhit - rrsim bolt_hit(): [SC_R] the bolt less the target (integer
@@ -5660,7 +5660,7 @@ fd_flee:
     jmp short fd_end
 .j:
     mov byte [FS_result], FRES_E_ESCAPED
-    or word [SC_ev], FEV_E_JUMP
+    or byte [SC_ev + 1], FEV_E_JUMP >> 8
 
 fd_end:                             ; recalled when it strays too far
     mov al, [SC_ai]
@@ -7493,10 +7493,10 @@ fl_extras:
  %error "fl_extras tests FEV2_MSL_E in CL and FEV_E_JUMP in DH"
 %endif
     mov al, RRCM_DEATH
-    test dx, FEV_P_DEAD
+    test dh, FEV_P_DEAD >> 8
     jnz .cm
     inc ax                          ; KILL
-    test dx, FEV_E_DEAD
+    test dh, FEV_E_DEAD >> 8
     jnz .cm
     inc ax                          ; E_JUMP (not a peaceful leave's)
     test dh, FEV_E_JUMP >> 8
@@ -7505,7 +7505,7 @@ fl_extras:
     jz .cm
 .c3:
     inc ax                          ; MSL_IN
-    test cx, FEV2_E_MSL
+    test cl, FEV2_E_MSL
     jnz .cm
     inc ax                          ; E_FLEE (not a peaceful leave's)
     cmp byte [FS_ai], FAI_FLEE
@@ -7530,17 +7530,17 @@ fl_extras:
     jne .cm
 .c7:
     inc ax                          ; P_HURT
-    test dx, FEV_P_HULL
+    test dl, FEV_P_HULL
     jnz .cm
-    test cx, FEV2_MSL_P
+    test cl, FEV2_MSL_P
     jnz .cm
     inc ax                          ; E_HURT
-    test dx, FEV_E_HULL
+    test dl, FEV_E_HULL
     jnz .cm
-    test cx, FEV2_MSL_E
+    test cl, FEV2_MSL_E
     jnz .cm
     inc ax                          ; DECOY
-    test cx, FEV2_DECOY
+    test cl, FEV2_DECOY
     jz .cn
 .cm:
     mov [SC_comm], al
@@ -8377,7 +8377,7 @@ fl_fthings:
     cmp si, FS_thing + FTH_N * FST_SIZE
     jb .l
 .pd:
-    test word [SC_fev], FEV_P_DEAD
+    test byte [SC_fev + 1], FEV_P_DEAD >> 8
     jz .pa
     mov ax, [FS_tick]
     mov [SC_pdt], ax
