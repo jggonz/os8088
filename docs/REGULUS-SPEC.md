@@ -23771,7 +23771,8 @@ its capacity, recorded as `EVT_REFIT`'s bytes 11 and 12 (17.8.1).
 class has (UTIL1, UTIL2), SHIELD and PLANT (the two parts that take
 upgrades, 11.2) and, in flight only, DRIVE and ARMOUR *(at a station too
 since 2026-12-11, 19.18.5.1)*. A slot's row
-(`slot_row`) is its label (7 cells), what is in it (10: the WEAPON's or
+(`slot_row`) is its label (7 cells; a MOUNT's carries its SIZE first,
+`M GUN`, 19.18.5.2), what is in it (10: the WEAPON's or
 UTILITY's name, its `rrw_row` / `rru_row` row's item's, a part's name
 or `STOCK`, `NONE` for an empty mount or slot - a STOCK mount shows the
 class's stock weapon, never "STOCK"), then its upgrades - on the 320-pixel
@@ -23876,6 +23877,47 @@ FIT, REMOVE and SELL on the part slots against `rrship.outfit_take` and
 carries two red arms (the slot never written; every part offered to
 every part slot).
 
+##### 19.18.5.2 The mount's size, and the market's WON'T FIT warning (BUILT 2026-12-13, the owner)
+
+The owner: *"When outfitting we need to know the mount's size - I keep
+buying things and they don't fit. So: a WARNING when you're about to buy
+something you cannot mount on your ship, and an L/M/S (or similar) on the
+line in OUTFIT ... If this doesn't fit (or squishes too much), drop the 'L'
+before FLINT and keep just the mount's size."*
+
+- **The size scale is the weapons' own**: three sizes, `SZ_NAMES` `LMH`
+  (LIGHT, MEDIUM, HEAVY - the PANE's and the panel's `BEAM M` already used
+  them), a class's two mounts `CLASSES[k]['mounts']`.
+- **OUTFIT's and PARTS' slot rows** (`slot_row`, STN's `st_slrow`): a
+  mount's label is its size's letter, a space, then `GUN` or `ALT`, in the
+  label's own seven cells - `M GUN  FLINT     RT2PW1`. Every other slot
+  (the utility slots and the four parts have no size) keeps its label as
+  it was, so the NAME and UPGRADE columns are where they were on every row
+  and every form. **The fitted weapon's letter is not shown** (the owner's
+  fallback): on the 320-pixel screens the row is full - seven, a ten-letter
+  name (`LONGSHANKS`, `SERPENTINE`) and `RT2PW1` are its 23 cells - and the
+  weapon's size is the PANE's and the panel's (`BEAM M`) a key away. The
+  label cells stay the cursor's inverted ones.
+- **The market's line** (`market_entry`, STN's `st_mentry` / `st_mwarn`):
+  a WEAPON or a UTILITY that no slot of its kind on the ship takes by
+  OUTFIT's FIT RULES (`fits_ship`: `fit_why` on the GUN and the ALT, on
+  each of the class's utility slots - TOO BIG FOR THIS MOUNT, MISSILES GO
+  ON THE ALT with the GUN, ONE GAUGE WEAPON ONLY, LARGE HULLS ONLY, HULL HAS
+  NO ROOM; what is fitted now is no bar, OUTFIT swaps) reads **`WILL NOT
+  FIT THIS SHIP`** in place of `BUY q NAME tCR`. It is a WARNING, not a
+  refusal: the row stays live, NEW is the bank after it, Enter buys it into
+  the hold (it may be for a later ship, or to sell). The refusals (`NEED`,
+  `HOLD FULL`, `ARMOURY FULL`) still come first. A good or a part never
+  warns (a part's own slot always takes it). The talk's gives are not
+  purchases at a market and are unchanged.
+
+No layout moved: no `RR_ABI`. `t_regulus_stn` holds both to rrship (the
+slot rows on every OUTFIT and PARTS page, the market's line on every row)
+with two red arms (the size letter read one along; `st_mwarn` never
+called), `t_regulus_ship`'s `size_check` the host rule with its own, and
+`regulus-hold` reads the warning off a live market where its station
+stocks one (`NOFIT`).
+
 #### 19.18.6 The ship record is ahead of the flight: `RRSL_REFIT` (BUILT, `RR_ABI` 72)
 
 STN writes the RUN block's ship record; FLT's live block (`FS_phull`,
@@ -23946,7 +23988,8 @@ window of the stock over the DETAIL PANEL, 19.18.13*). Enter buys ONE unit
 else the first usable empty cell); refused with the fact `NEED 312CR` or
 `HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
 `ENTER:BUY ESC:MENU`; Esc back to the menu. A weapon or utility bought is
-an item in the hold, fitted by OUTFIT for its fee. A buy hands FLT the
+an item in the hold, fitted by OUTFIT for its fee; one no slot of the ship
+takes is WARNED, `WILL NOT FIT THIS SHIP`, and still bought (19.18.5.2). A buy hands FLT the
 hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 
 **SELL** (19.14's, now at the station's price): the hold's grid, a stack

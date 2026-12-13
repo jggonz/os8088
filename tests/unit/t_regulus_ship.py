@@ -217,6 +217,56 @@ def flown_check():
           "red arm: the panel saying the weapon's base record (no hull bonus) is seen", repr(red[:3]))
 
 
+def size_check():
+    """(REGULUS-SPEC 19.18.5, 19.18.7; the owner 2026-12-13) OUTFIT's mount
+    rows carry the MOUNT's size letter in the label's seven cells (the name
+    column where it was on every row, every form), and fits_ship is fit_why
+    over every slot of the item's kind: a weapon bigger than both mounts, a
+    LARGE utility on a small hull, a PANNIER with no room - each WILL NOT
+    FIT THIS SHIP on the market's line, the buy still live."""
+    seen = set()
+    for k in range(len(R.CLASSES)):
+        v = {'cls': k, 'ship': R.ship_fresh(k), 'arm': None}
+        for form in ('lo', 'herc'):
+            for sl in R.slot_list(v, True):
+                t = R.slot_row(v, sl, form)
+                if sl in (R.SL_GUN, R.SL_ALT):
+                    want = R.SZ_NAMES[R.CLASSES[k]['mounts'][sl]] + ' ' + R.SL_LABEL[sl]
+                    check(t.startswith(want + ' '), "%s %s: the mount row %r starts %r"
+                          % (R.CLASS_NAMES[k], form, t, want))
+                check(t[7:17].rstrip() == R.slot_name(v, sl)[:10],
+                      "%s %s: the name column of %r" % (R.CLASS_NAMES[k], form, t))
+        for it in range(1, R.ITEM_N):
+            x = R.ITEMS[it]
+            if not x or not x['flags'] & (R.ITF_WEAPON | R.ITF_UTIL):
+                continue
+            sls = ([R.SL_GUN, R.SL_ALT] if x['flags'] & R.ITF_WEAPON
+                   else [R.SL_UT1 + n for n in range(R.CLASSES[k]['uslots'])])
+            fits = any(R.fit_why(v, sl, it) is None for sl in sls)
+            eq(R.fits_ship(v, it), fits, "%s %s: fits_ship" % (R.CLASS_NAMES[k], x['name']))
+            if not fits:
+                seen.add(R.fit_why(v, sls[-1], it))
+    check({'TOO BIG FOR THIS MOUNT', 'LARGE HULLS ONLY', 'HULL HAS NO ROOM'} <= seen,
+          "fits_ship's refusals met: %r" % seen)
+    v = {'cls': R.WREN, 'ship': R.ship_fresh(R.WREN), 'arm': None}
+    rook = next(i for i in range(1, R.ITEM_N) if R.ITEMS[i] and R.ITEMS[i]['flags'] & R.ITF_WEAPON
+                and R.ITEMS[i]['part'] == R.WEAPONS.index(next(w for w in R.WEAPONS if w and w['name'] == 'ROOK')))
+    check(not R.fits_ship(v, rook), "a WREN takes no ROOK (a heavy weapon, two small mounts)")
+    # red arm: a fits_ship that asked only the GUN would miss a missile the
+    # ALT takes - seen on some hull
+    keep = R.fits_ship
+    R.fits_ship = lambda v_, it_: (not R.ITEMS[it_]['flags'] & R.ITF_WEAPON
+                                  or R.fit_why(v_, R.SL_GUN, it_) is None)
+    try:
+        diff = [(k, it) for k in range(len(R.CLASSES)) for it in range(1, R.ITEM_N)
+                if R.ITEMS[it] and R.ITEMS[it]['flags'] & R.ITF_WEAPON
+                and R.fits_ship({'cls': k, 'ship': R.ship_fresh(k), 'arm': None}, it)
+                != keep({'cls': k, 'ship': R.ship_fresh(k), 'arm': None}, it)]
+    finally:
+        R.fits_ship = keep
+    check(diff, "red arm: a fits_ship asking only the GUN differs somewhere")
+
+
 def run(tool, *args, env=None):
     e = dict(os.environ)
     e.update(env or {})
@@ -265,6 +315,7 @@ def main():
         check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
     enemy_table()
     flown_check()
+    size_check()
     done("t_regulus_ship")
 
 

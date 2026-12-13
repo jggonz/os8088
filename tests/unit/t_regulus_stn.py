@@ -35,7 +35,10 @@ credits:
     the selection inverted), each entry's detail line (stn_detail) and NEW
     (stn_new); REPAIR's credits, hull, sections and breach count are
     rrship.repair's; SELL of every cell is rrship.sell's;
-  * the SHIP and PARTS tabs' rows equal ship_page and parts_page;
+  * the SHIP and PARTS tabs' rows equal ship_page and parts_page (a
+    mount's row its SIZE letter first, `M GUN`, 19.18.5);
+  * the market's line WILL NOT FIT THIS SHIP for a weapon or utility no
+    slot takes (rrship.fits_ship), the buy still live (19.18.7);
   * RED ARMS: STN's load shift doctored (LOAD_SH 2 -> 1) makes SPD differ
     from inv_panel; REPAIR's 40 a section doctored makes repair differ; the
     cursor's tie to the left doctored (jae -> ja in st_step) makes an
@@ -1216,6 +1219,7 @@ def outfit(s, c, form, rnd):
 
 OUTFITS = [0]
 BOUGHT = [0]
+WARNED = [0]         # (19.18.7, 2026-12-13) market rows met WILL NOT FIT THIS SHIP
 KINDS = {}
 PARTK = {}           # a part slot's FIT, REMOVE and SELL takes (19.18.5.1)
 
@@ -1257,6 +1261,7 @@ def market(s, c, form, rnd):
                       % (tag, what, s.b("st_picon", 1)[0], ic))
         good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
         new = RS.market_entry(v, st, cur, q)[2]
+        WARNED[0] += RS.market_entry(v, st, cur, q)[1] == RS.MKT_NOFIT
         pn = s.panel(10)[0].strip()       # (19.14.5: CR>NEW, the bank, NEW)
         good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
         return good
@@ -2457,6 +2462,8 @@ def main():
     check(TRADED[0] > 20 and TRADED[1] > 20, "28.5: %d buys and %d sales of a trade good, their "
           "records held to rrship.here_deal" % tuple(TRADED))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
+    print("t_regulus_stn: the market warned WILL NOT FIT THIS SHIP on %d rows (19.18.7)" % WARNED[0])
+    check(WARNED[0] > 10, "the market's WON'T FIT warning too rarely met to say anything")
     print("t_regulus_stn: OUTFIT took %d SELL, %d REMOVE, %d FIT (%d bringing rounds), %d UPGRADE rows"
           % (KINDS.get(RS.O_SELL, 0), KINDS.get(RS.O_REMOVE, 0), KINDS.get(RS.O_FIT, 0),
              KINDS.get('rounds', 0), KINDS.get(RS.O_UP, 0)))
@@ -2629,6 +2636,15 @@ def main():
     red(img, lst, "a REARM of all, not its quantity", r"mov bx, \[st_qlft\]", "st_buy",
         lambda b: b"\x90" * len(b),
         lambda s: [station(s, c, "lo", rnd=random.Random(7 + i)) for i, c in enumerate(cs[:12])])
+    # (19.18.5, 19.18.7; the owner 2026-12-13) THE MOUNT'S SIZE on OUTFIT's
+    # and PARTS' slot rows, and the market's WON'T FIT warning: the letter
+    # read one along (L shown as M) and the warning never made
+    red(img, lst, "a mount's size letter wrong", r"mov al, \[st_s_sz \+ bx\]", "st_slrow",
+        lambda b: b[:-2] + ((int.from_bytes(b[-2:], "little") + 1) & 0xFFFF).to_bytes(2, "little"),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs[:8])])
+    red(img, lst, "the market's WON'T FIT warning unsaid", r"call st_mwarn", "st_mentry",
+        lambda b: b"\x90" * len(b),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:16])])
     done("t_regulus_stn")
 
 

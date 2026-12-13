@@ -3115,17 +3115,29 @@ st_slname:
     mov al, bl
     jmp st_pnm
 
-; st_slrow - AL = a slot: its row onto st_db (rrship.slot_row): the label,
-; the name in ten, the upgrades - lo a word and the grade, Hercules a word
-; and pips
+; st_slrow - AL = a slot: its row onto st_db (rrship.slot_row): the label
+; (a MOUNT's with its size first, `M GUN`, in the label's seven cells - the
+; owner, 2026-12-13), the name in ten, the upgrades - lo a word and the
+; grade, Hercules a word and pips
 st_slrow:
     mov [st_t6], al
-    xor ah, ah
-    mov cl, 7
-    mul cl
+    mov cx, 7
+    cmp al, SL_ALT
+    ja .lab
+    call st_cfit                ; the class's mount: its size's letter
+    mov bl, al
+    xor bh, bh
+    mov bl, [si + bx + 10]
+    mov al, [st_s_sz + bx]
+    call st_dch
+    call st_dsp
+    mov cl, 5
+.lab:
+    mov al, [st_t6]
+    mov ah, 7
+    mul ah
     add ax, st_s_slots
     mov si, ax
-    mov cx, 7
     call st_dcatn
     mov al, [st_t6]
     call st_slname
@@ -5036,6 +5048,50 @@ st_sunit:
     pop bx
     ret
 
+; st_mwarn - (19.18.7, the owner 2026-12-13) [st_fitem] a weapon or a
+; utility NO slot of its kind on the ship takes (st_flegal on the GUN and
+; the ALT, on each utility slot; what is fitted there is no bar - OUTFIT
+; swaps): st_db is the WARNING instead (rrship.fits_ship, MKT_NOFIT). The
+; buy stays live. Anything else, or a slot that takes it: nothing. Keeps
+; [st_fcode] and ES. Clobbers AX BX DX DI SI
+st_mwarn:
+    push es
+    mov al, [st_fcode]
+    push ax
+    mov bl, [st_fitem]
+    call st_item
+    mov al, [si + 17]
+    mov [st_fwid], al
+    mov dx, SL_GUN | (SL_ALT + 1) << 8  ; DL the first slot, DH past the last
+    test byte [si + 15], STN_NITFW
+    jnz .l
+    test byte [si + 15], STN_NITFU
+    jz .x
+    call st_cfit
+    mov dh, [si + 12]
+    and dh, 7Fh
+    add dh, SL_UT1
+    mov dl, SL_UT1
+.l:
+    cmp dl, dh
+    jae .w
+    mov [st_fcode], dl
+    push dx
+    call st_flegal              ; CF=0 this slot takes it: no warning
+    pop dx
+    jnc .x
+    inc dx
+    jmp short .l
+.w:
+    mov byte [st_db], 0
+    mov si, st_s_wfit
+    call st_dcat
+.x:
+    pop ax
+    mov [st_fcode], al
+    pop es
+    ret
+
 ; st_mentry - the market's row [st_mcur] (rrship.market_entry) -> [st_eok],
 ; its line in st_fwb, NEW
 st_mentry:
@@ -5118,6 +5174,7 @@ st_mentry:
     sub ax, [st_enew]
     sbb dx, [st_enew + 2]
     call st_eset
+    call st_mwarn               ; (the owner, 2026-12-13) WON'T FIT: warned
     jmp short .w
 .t:
     call st_dcat
@@ -8645,6 +8702,7 @@ st_s_dmkt:  db 'ENTER: SEE THE MARKET', 0
 st_s_forsale: db 'FOR SALE', 0
 st_s_buy1:  db 'BUY ', 0
 st_s_hfull: db 'HOLD FULL', 0
+st_s_wfit:  db 'WILL NOT FIT THIS SHIP', 0   ; (rrship.MKT_NOFIT)
 st_s_bay:   db 'EMPTY THE BAY FIRST', 0     ; (19.4.1: a PANNIER's cells)
 st_s_fmkt:  db '<>:QTY ENTER:BUY', 0   ; (19.18.15: the quantity)
 st_s_fqsel: db '<>:QTY ENTER:SELL', 0

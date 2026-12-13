@@ -3755,8 +3755,19 @@ def up_words(sl, u):
 
 def slot_row(v, sl, form='lo'):
     """A slot's row: its label (7), what is in it (10), its upgrades - a
-    short word and the grade (lo: RT2), or pips (Hercules: RT##.)."""
-    t = '%-7s%-10s' % (SL_LABEL[sl], slot_name(v, sl))
+    short word and the grade (lo: RT2), or pips (Hercules: RT##.). A
+    MOUNT's label carries its SIZE (the owner, 2026-12-13: "When outfitting
+    we need to know the mount's size"): `M GUN`, the letter SZ_NAMES', in
+    the label's own seven cells, so the name and upgrade columns stay where
+    they are on every row; a sizeless slot's label is as it was. The fitted
+    weapon's letter is NOT shown: on the 320-pixel screens the row is full
+    (7 + a ten-letter name + RT2PW1 is the 23 cells), the owner's fallback
+    ("drop the 'L' before FLINT and keep just the mount's size"); the PANE
+    and the panel say the weapon's (`BEAM M`). (REGULUS-SPEC 19.18.5)"""
+    lab = SL_LABEL[sl]
+    if sl in (SL_GUN, SL_ALT):
+        lab = SZ_NAMES[CLASSES[v['cls']]['mounts'][sl]] + ' ' + lab
+    t = '%-7s%-10s' % (lab, slot_name(v, sl))
     for u in slot_ups(v, sl):
         if u:
             lab, _, cap = up_words(sl, u)
@@ -5543,7 +5554,32 @@ def market_entry(v, st, k, qty=1):
     if first_rack(it) and arm_free(v) is None:
         return False, 'ARMOURY FULL', None
     q = qty_clamp(qty, market_max(v, st, k))
+    if not fits_ship(v, it):            # (the owner, 2026-12-13) WARNED, still live
+        return True, MKT_NOFIT, v['credits'] - q * pr
     return True, 'BUY %d %s %dCR' % (q, ITEMS[it]['name'], q * pr), v['credits'] - q * pr
+
+
+# (REGULUS-SPEC 19.18.7, the owner 2026-12-13: "a WARNING when you're about
+# to buy something you cannot mount on your ship") the market's line for a
+# weapon or utility no slot of the ship takes - a warning, not a refusal:
+# Enter still buys it into the hold (it may be for another ship, or to sell)
+MKT_NOFIT = 'WILL NOT FIT THIS SHIP'
+
+
+def fits_ship(v, it):
+    """True when some slot of bare item `it`'s kind on v's ship takes it by
+    OUTFIT's FIT RULES (fit_why None on the GUN or the ALT for a weapon, on
+    one of the class's utility slots for a utility) - what is in the slot
+    now is no bar (OUTFIT swaps); True for anything else (a good, a part:
+    a part's own slot always takes it). The guest's st_mwarn"""
+    x = ITEMS[it]
+    if x['flags'] & ITF_WEAPON:
+        cand = [SL_GUN, SL_ALT]
+    elif x['flags'] & ITF_UTIL:
+        cand = [SL_UT1 + k for k in range(CLASSES[v['cls']]['uslots'])]
+    else:
+        return True
+    return any(fit_why(v, sl, it) is None for sl in cand)
 
 
 def market_take(v, st, k, qty=1):
