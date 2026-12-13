@@ -51,6 +51,10 @@ the shipped pack behind the spine's RRSV_RUNRAM:
   * (24.4.1.4) STN's `mstep done` refunds MS_BACKJF units of jump fuel
     when the mission ends DEEPER than it was given (rrmsn.back_refund),
     to the tank's capacity, nothing otherwise - red: the units doctored;
+  * (24.6 DOCK, 2026-12-13) STN's st_mdock is Run.dock_talk: a desk talk
+    shows ONCE a visit (its step FIRED; NOT YET's `dock` back to the menu)
+    and again at a FRESH dock ([st_mfr], st_tdock's) - red: the FIRED test
+    gone (the owner's endless desk), the fresh mark never spent;
   * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
     ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
     ne_entry's VISITED test and ne_mhere's call doctored in the image must
@@ -582,6 +586,68 @@ def boards(m, seeds, rnd):
         bad.append("no offer of a header at pool index 128 or past it: the board's "
                    "index byte went untested")
     return bad, n, nb, taken, nhi
+
+
+def deskonce(m, seeds, rnd, n=150):
+    """(24.6 DOCK, the owner 2026-12-13: PRICE OF SALT's desk replayed for
+    ever - NOT YET's `dock` re-entered the dock, and the dock opened the step's
+    talk again) STN's st_mdock is rrmsn.Run.dock_talk over random logs, nodes,
+    POIs and FIRED bits, at a FRESH dock ([st_mfr] MLS_FIRED, st_tdock's) and
+    not: the first RESOLVED DOCK step here, NOT FIRED unless the dock is fresh
+    - marked FIRED, RRSL_MSN its slot + 1, [st_mfr] cleared; none, CF=0 and
+    nothing moved -> (bad, cases, opened, skipped as FIRED)"""
+    bad, cases, nop, nsk = [], 0, 0, 0
+    msn_at = (I.SCENE << 4) + K["RRSL"] + K["RRSL_MSN"]
+    m.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"]])
+    put(m, "st_tnk", [0])
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        hs = [pi for pi in run.headers() if run.header(pi)["steps"] >= 1]
+        docks = [(pi, s) for pi in hs for s in range(1, run.header(pi)["steps"] + 1)
+                 if run.step(pi, s)["kind"] == M.MS_DOCK]
+        others = [(pi, s) for pi in hs for s in range(1, run.header(pi)["steps"] + 1)
+                  if run.step(pi, s)["kind"] != M.MS_DOCK]
+        for _ in range(n):
+            run.m[:] = bytes(M.MSN_BYTES)
+            node, poi = rnd.randrange(len(g["nodes"])), rnd.randrange(8)
+            for k in rnd.sample(range(M.LOG_N), rnd.randrange(1, 4)):
+                pi, st = rnd.choice(docks if rnd.random() < 0.7 else others)
+                b = k * M.ML_SIZE
+                run.m[b + M.ML_SET] = run.pool[pi]["set"]
+                run.m[b + M.ML_HDR] = pi
+                run.m[b + M.ML_STATE] = st | (M.MLS_RES if rnd.random() < 0.85 else 0) \
+                    | (M.MLS_FIRED if rnd.random() < 0.5 else 0)
+                run.m[b + M.ML_TNODE] = node if rnd.random() < 0.8 else (node + 1) % len(g["nodes"])
+                run.m[b + M.ML_TPOI] = rnd.choice((0xFF, poi, poi, (poi + 3) % 8))
+            fresh = rnd.random() < 0.3
+            m.poke(MLOG, bytes(run.m))
+            m.poke(RUN + K["RRRN_NODE"], [node])
+            put(m, "st_spoi", [poi])
+            put(m, "st_mfr", [M.MLS_FIRED if fresh else 0])
+            m.mu.mem_write(msn_at, b"\0")
+            nsk += not fresh and any(
+                M.active(run.m, k) and M.entry(run.m, k)["state"] & M.MLS_FIRED
+                and M.entry(run.m, k)["state"] & M.MLS_RES
+                and M.entry(run.m, k)["tnode"] == node and M.entry(run.m, k)["tpoi"] in (0xFF, poi)
+                and run.step(M.entry(run.m, k)["hdr"], M.entry(run.m, k)["step"])["kind"] == M.MS_DOCK
+                for k in range(M.LOG_N))
+            want = run.dock_talk(node, poi, fresh)
+            _, cf = m.near("st_mdock")
+            got = (bool(cf), m.st(MLOG, len(run.m)), bytes(m.mu.mem_read(msn_at, 1))[0],
+                   m.mine("st_mfr", 1)[0] if "st_mfr" in m.L else
+                   m.mu.mem_read((I.MOD << 4) + _addr(m, "st_mfr"), 1)[0])
+            exp = (want is not None, bytes(run.m), 0 if want is None else want + 1,
+                   0 if want is not None or not fresh else M.MLS_FIRED)
+            if got != exp:
+                bad.append("%04X node %d poi %d fresh %d: guest (CF, RRSL_MSN, st_mfr) %r "
+                           "rrmsn %r, the log %s (rrmsn %s)"
+                           % (gs, node, poi, fresh, (got[0],) + got[2:], (exp[0],) + exp[2:],
+                              got[1][:40].hex(), exp[1][:40].hex()))
+                return bad, cases, nop, nsk
+            cases += 1
+            nop += want is not None
+    return bad, cases, nop, nsk
 
 
 def surfmenu(m):
@@ -1627,8 +1693,23 @@ def main():
                         "system offers nothing")):
         check(bool(farm(tlk, seeds[:2], random.Random(2512), model=red_)[0]),
               "RED ARM: %s - owner_case refuses it" % why_, "24.9.1")
+    # (24.6 DOCK, 2026-12-13) A DESK TALK SHOWS ONCE A VISIT
+    bad, n, nop, nsk = deskonce(tlk, seeds, random.Random(2513))
+    check(not bad and nop >= 50 and nsk >= 50, "%d docks (%d desk talks opened, %d with the "
+          "step's talk already shown this visit): st_mdock is Run.dock_talk - NOT YET's `dock` "
+          "comes back to the menu, a fresh dock shows the talk again" % (n, nop, nsk),
+          "24.6: " + "; ".join(bad))
     img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
     L0 = I.labels(os88build.at("build/rrstn.lst"))
+    j = img0.index(b"\x80\xF4\x60", L0["st_mdock"])      # xor ah, MLS_RES | MLS_FIRED
+    red = mod("rrstn", patch=[("st_mdock", j - L0["st_mdock"], b"\xB4\x20\x90")])  # mov ah, RES
+    check(bool(deskonce(red, seeds[:2], random.Random(2513))[0]), "RED ARM: st_mdock blind to "
+          "FIRED (the shipped loop: NOT YET replays the desk talk for ever) parts the guest "
+          "from rrmsn", "24.6")
+    j = img0.index(b"\xC6\x06", L0["st_mdock"])           # mov byte [st_mfr], 0
+    red = mod("rrstn", patch=[("st_mdock", j - L0["st_mdock"], b"\x90" * 5)])
+    check(bool(deskonce(red, seeds[:2], random.Random(2513))[0]), "RED ARM: a fresh dock's "
+          "[st_mfr] never spent - its desk talk would replay all visit", "24.6")
     j = img0.index(b"\x26\x08\x05", L0["st_tmsn"])        # or [es:di], al
     red = mod("rrstn", patch=[("st_tmsn", j - L0["st_tmsn"], b"\x90\x90\x90")])
     check(bool(farm(red, seeds, random.Random(2512))[0]), "RED ARM: st_tmsn never marks the "

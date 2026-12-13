@@ -95,6 +95,7 @@ text NUMBERS.
 choice ON MY WAY -> END
 
 talk MG17BCN
+failend
 
 node BEACON
 who none
@@ -103,8 +104,9 @@ text THE GUILD'S BEACON TURNS SLOWLY, ITS LAMPS LIT, ITS TABLES FULL. IT
 text HAS SIMPLY FORGOTTEN WHOM TO TELL.
 para
 text A FULL COPY ALSO CHARTS THE MARKETS AROUND IT.
-choice COPY EVERYTHING : canlearn prices near 2; give MCARGO 1; learn prices near 2; mstep 2 -> FULL
-choice COPY THE TABLES : give MCARGO 1; mstep 2 -> COPIED
+choice COPY EVERYTHING : canlearn prices near 2; room MCARGO 1; give MCARGO 1; learn prices near 2; mstep 2 -> FULL
+choice NO ROOM, LEAVE IT -> END
+choice COPY THE TABLES : room MCARGO 1; give MCARGO 1; mstep 2 -> COPIED
 
 node FULL
 who none
@@ -160,19 +162,20 @@ text THE STRONGROOM IS AFT. TOUCH NOTHING THAT IS NOT WRITTEN DOWN.
 choice ON MY WAY -> END
 
 talk MG18HULK
+failend
 
 node HULK
 who none
 title THE GUILD BARGE
-text THE BARGE DRIFTS DARK. THE STRONGROOM IS AFT, BEHIND A DOOR THAT
-text STILL HUMS.
+text THE BARGE DRIFTS DARK, ITS STRONGROOM AFT BEHIND A HUMMING DOOR.
 para
 text CUTTING IN REACHES THE PURSER'S FLOAT AS WELL, AND THE DOOR MAY
 text SPARK AT THE HULL. THE CORRIDOR IS SAFE, AND REACHES ONLY THE BOOK.
-choice CUT IN : give MCARGO 1; mstep 2 -> ROLL
+choice CUT IN : room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 [+24 fitted MASTHEAD] : givecr $1 -> CUT
 roll 32 : givecr $1; hurt 8 -> SPARK
-choice TAKE THE CORRIDOR : give MCARGO 1; mstep 2 -> CORRIDOR
+choice NO ROOM, LEAVE IT -> END
+choice TAKE THE CORRIDOR : room MCARGO 1; give MCARGO 1; mstep 2 -> CORRIDOR
 
 node CUT
 who none
