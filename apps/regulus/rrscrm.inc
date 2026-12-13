@@ -622,6 +622,23 @@ nv_klog:
     cmp ah, RRKY_YES
     jne nv_lkeys
     call .slot
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_CON], RRPM_CON
+    jz .ab                      ; (15.10.2, rrmsn.Run.abandon) CONTRACTOR:
+    push ax                     ; the giver's faction (its node's holder)
+    call ms_ent                 ; MS_CONAB standing first
+    mov al, [es:bx + ML_GNODE]
+    call ms_nfac
+    mov bl, al
+    xor bh, bh
+    dec bx
+    cmp bl, 6
+    jae .ab0
+    cmp byte [es:RRST_RUN + RRRN_STAND + bx], MS_REPMIN
+    jle .ab0                    ; (at the floor: stays; MS_CONAB = -1)
+    dec byte [es:RRST_RUN + RRRN_STAND + bx]
+.ab0:
+    pop ax
+.ab:
     mov ah, MSX_ABANDON
     push es
     push ds                     ; NAV's ms_end (rrnavx.inc's nvx_mend,

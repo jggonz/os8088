@@ -229,7 +229,7 @@ def start_words(p):
     if q["op"] == S.OP_UTIL:
         return "A %s FITTED" % S.UTILITIES[q["arg"]]["name"]
     if q["op"] == S.OP_JTANK:
-        return "+%d JUMP FUEL" % (S.JTANK_CROWN * q["arg"])
+        return "+%d JUMP TANK" % (S.JTANK_CROWN * q["arg"])
     return "NOTHING EXTRA YET"
 
 
@@ -242,6 +242,10 @@ def can_start(st):
         return False, "%s HAS NOT SIGNED ON" % S.PILOTS[st["pil"]]["name"]
     if len([p for p in st["picks"] if p]) > S.meta_pslots(m):
         return False, "MORE PERKS THAN PERK SLOTS"
+    for q in st["picks"]:                       # (15.10.4) a pick that no
+        nf = q and nofit(st, S.PERK_IDS[q - 1])  # longer fits (SPARE HARDPOINT
+        if nf:                                  # unpicked, another pilot or ship)
+            return False, "NO SLOT FITS IT ON %s" % nf
     return True, ""
 
 
@@ -400,18 +404,30 @@ def fitting(pg, st, r0, c0, w):
 # "buy it for CROWNS" and "pick it for this run"
 # =====================================================================
 def nofit(st, i):
-    """(the owner, 2026-12-08: "Grey with a reason, and refuse enter") a
-    UTILITY perk the run's class has no free utility slot for, or none that
-    takes it (a PANNIER where the hull has no room, REGULUS-SPEC 19.4.1) ->
-    the class's name, else None (rrship.run_start_terms' rule, a pick alone)"""
+    """(the owner, 2026-12-08: "Grey with a reason, and refuse enter";
+    REGULUS-SPEC 15.10.4) a perk the run's class cannot take -> the class's
+    name, else None: SPARE HARDPOINT on a two-slot hull (two is the most);
+    a UTILITY perk with no slot left for it once the pilot's KIT is fitted
+    (first) - SPARE HARDPOINT's second slot counted when it is picked -
+    and none that takes it (a PANNIER where the hull has no room, 19.4.1).
+    rrship.run_start_terms' rule, so a pick never drops silently."""
     e = S.CATALOGUE[i]
     cls = st["cls"]
-    if e["kind"] != S.CK_PERK or e["op"] != S.OP_UTIL or cls is None:
+    if e["kind"] != S.CK_PERK or cls is None:
         return None
-    c = S.CLASSES[cls]
-    if any(c["util"][k] == 0 and S.util_ok(cls, k, e["arg"]) for k in range(2)):
+    name = S.CATALOGUE[cls]["name"]            # (the ships are entries 0..7, by class)
+    if e["op"] == S.OP_RULE and S.PERK_IDS.index(i) == S.PK_SPARE:
+        return name if S.CLASSES[cls]["uslots"] >= 2 else None
+    if e["op"] != S.OP_UTIL:
         return None
-    return S.CATALOGUE[cls]["name"]            # (the ships are entries 0..7, by class)
+    spare = S.PK_SPARE + 1 in st.get("picks", ())
+    utils = [0, 0]
+    kit = S.pilot_kit(st.get("pil", 0))[0]
+    if kit:
+        k = S.util_free(cls, utils, kit, spare)
+        if k is not None:
+            utils[k] = kit
+    return None if S.util_free(cls, utils, e["arg"], spare) is not None else name
 
 
 def entry_state(st, i):
@@ -1062,11 +1078,6 @@ def emit(outdir):
     L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
     L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
     L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0: sh_nset's capacity)
-    nf = []                             # (nofit: a perk's classes with no
-    for i in S.PERK_IDS:                # free utility slot for it, a bit each)
-        nf.append(sum(1 << c for c in range(S.CLASS_N)
-                      if nofit(dict(cls=c), i)))
-    L.append("nr_nofit_t: db " + ", ".join("%d" % v for v in nf))
     L.append("nr_pn6: db " + ", ".join("'%s'" % q["name"].center(6) for q in S.PILOTS))
     psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
     L[1:1] = ["NR_PSL2 equ %d" % psl[2], "NR_PSL3 equ %d" % psl[3]]

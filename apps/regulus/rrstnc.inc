@@ -1240,6 +1240,24 @@ st_cfit:
     pop ax
     ret
 
+; st_cusl -> SI = the class's stock fit (st_cfit), AL = its UTILITY SLOTS:
+; SPARE HARDPOINT's second on a one-slot hull (REGULUS-SPEC 15.10.2,
+; rrship.uslots_of: two the most). Keeps BX
+st_cusl:
+    call st_cfit
+    mov al, [si + 12]
+    and al, 7Fh
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_SPARE], RRPM_SPARE
+    pop es
+    jz .x
+    cmp al, 2
+    jae .x
+    inc ax
+.x:
+    ret
+
 ; st_ufit - AL = a utility slot (0, 1) -> AL = its utility (the class's
 ; stock for 0), 0 none (rrship.util_now)
 st_ufit:

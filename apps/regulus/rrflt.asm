@@ -5335,7 +5335,8 @@ fl_tsk:
 ; ev_sh), at most ev_max; the evasion |pspeed| x k >> 2, k 1..4 the
 ; bearing's sine in quarters (l = max + min / 2 of |Px|, |Py| against
 ; |Pz|), + (|pspeed| x turn_rate) >> (turn_k + EV_JK) while a pitch or a
-; yaw is held. m > 0: ONE DRAW; CF = 1 it MISSED. Keeps SI DI
+; yaw is held - x 2 with JINK (the player block's profile bit FPSP_JINK,
+; RR_SIMVER 70). m > 0: ONE DRAW; CF = 1 it MISSED. Keeps SI DI
 fl_miss:
     call fl_tsk
     mov ax, [FS_P + 1]              ; |Px|, |Py|, |Pz| (hu)
@@ -5392,6 +5393,10 @@ fl_miss:
     mov ax, cx
     mov cl, [es:bx + FTSK_ev_sh]
     shr ax, cl
+    test byte [FS_pstat + FSS_profile], FPSP_JINK
+    jz .nk                          ; (RR_SIMVER 70, 15.10.2) JINK: the
+    shl ax, 1                       ; evasion term x 2
+.nk:
     mov cl, [es:bx + FTSK_miss]
     xor ch, ch
     add ax, cx

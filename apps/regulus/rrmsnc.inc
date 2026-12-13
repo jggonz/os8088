@@ -47,6 +47,9 @@ MSX_FAIL    equ 1
 MSX_LAPSE   equ 2
 MSX_CANCEL  equ 3
 MSX_ABANDON equ 4
+%if MS_CONPAY != 125 || MS_CONAB != -1
+ %error "rrmsnc: CONTRACTOR's x 5 / 4 and its one point (rrmsn CON_PAY, CON_ABANDON)"
+%endif
 ; THE RUN'S RAM's head (23.14.3; rrenc.inc's EH_*)
 MSE_HEAD    equ RRCK_LHEAD
 MSE_STATE   equ RRCK_LHEAD + RRE_HSTATE
@@ -1111,6 +1114,17 @@ ms_offer:
     jnz .s
     or dx, dx
     jnz .cap
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_CON], RRPM_CON
+    jz .bk                      ; (15.10.2) CONTRACTOR: x 5 / 4 (rrmsn
+    mov bx, 5                   ; CON_PAY 125)
+    mul bx
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    or dx, dx
+    jnz .cap
+.bk:
     cmp byte [ms_obk], 0
     je .p
     shl ax, 1                   ; (MS_BACKM 2)

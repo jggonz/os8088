@@ -1,10 +1,44 @@
-# REGULUS: the real list of perks and upgrades
+# REGULUS: the real list of perks and upgrades (BUILT 2026-12-13)
 
 The owner, 2026-12-12: *"We can start coming up with a 'real list' of perks
 and upgrades. We know at least one final perk: giving them 1, or maybe 2,
 jump fuel when starting. And an upgrade is 'another perk slot'. I think the
 rest were prototypes, though some might be worth keeping; I haven't looked
 in a while."*
+
+**BUILT 2026-12-13** (`RR_ABI` 183, `RRRS_V` 21, `RR_SIMVER` 70, `GALVER` 6):
+the owner's final list - ten perks, ten upgrades - is REGULUS-SPEC
+15.10.1-15.10.5, which is now the contract; this file is the design record
+and the inventory it started from. Where they differ, the SPEC wins. As
+built, the decisions this file left open:
+
+- **The list** (15.10.2, 15.10.3): RESERVE CAN, HAGGLER, NEST EGG,
+  SMUGGLER, FRIENDS IN PORT, CONTRACTOR (+25% pay; an ABANDON costs 1
+  standing with the giver's faction), WIDE HOLD, SPARE HARDPOINT, KEEPSAKE,
+  JINK; PERK SLOT 2/3, JUMP TANK I-III, RESERVE CAN II, MEMORIAL FUND I-II,
+  FUEL ATLAS, STARTER PURSE. IRON HULL, FLARE RACK, STEADY BEAM and MANTLE
+  are gone; BRAKA's and TALIA's kits are utilities, fitted first.
+- **Names**: the list's name column is 13 cells, so FRIENDS IN PORT shows
+  as PORT FRIENDS, SPARE HARDPOINT as HARDPOINT, RESERVE CAN II as RESERVE
+  II, MEMORIAL FUND I/II as MEMORIAL I/II (each description says the full
+  name).
+- **SPARE HARDPOINT** gives a one-slot hull a second slot that takes what
+  its first takes; two is the most (the record's two utility bytes), so it
+  greys on the four two-slot hulls rather than being sold as nothing.
+- **JINK** doubles the evasion term (`e >> ev_sh`), base miss and `ev_max`
+  unchanged; carried in the derived block's `profile` bit 7.
+- **FUEL ATLAS**: the scan's FUEL odds move a quarter of the way to the
+  node's truth (a fuel node up towards 100, any other down towards 0).
+- **The tanks**: 3, 3, 4, 4, 5, 6, 5, 5 (WREN .. MAGPIE); `RP_TANK` 3.
+- **Icons**: the own-glyph table had room for one new icon (`star`,
+  KEEPSAKE); HAGGLER shares NEST EGG's coins, CONTRACTOR the perk-slot
+  icon, FUEL ATLAS HARDPOINT's sight.
+
+The deferred perk-upgrade (section 0's "one of the weaker perks should get
+an upgrade of its own") is NOT built and has no reserved row: the owner
+kept the upgrade page at exactly ten (2026-12-13).
+
+*The rest of this file is the design as it stood before the build.*
 
 **DESIGN ONLY: nothing below is built** except what section 1 says is.
 Section 1 is the inventory as the tree has it today

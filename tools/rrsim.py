@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 69          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 70          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -633,6 +633,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    20, each at least + g, before the load - the
                         #    ship record's RRSH_DRVUP (39), read by
                         #    rrship.fitted and the guest's rd_derive
+                        # 70: JINK (REGULUS-SPEC 15.10.2, 26.13): the player
+                        #    block's profile bit PSP_JINK - evade_ch's EVASION
+                        #    term (e >> ev_sh) counts double, still under
+                        #    ev_max; rd_derive sets it off the PERK FLAGS
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1270,6 +1274,13 @@ SF_CLOSE = 0x20
 # (RR_SIMVER 60, REGULUS-SPEC 18.26.5) SF_SKIRM: a SYSTEM flight that is
 # SETUP's skirmish - its enemy spawned at the setup; its fight's end FREEZES
 SF_SKIRM = 0x40
+# (RR_SIMVER 70, REGULUS-SPEC 15.10.2, 26.13) PSP_JINK: the PLAYER's stat
+# block's `profile` byte (an enemy's AI profile, 0..2; the host presets the
+# player flies carry theirs, so the TOP bit), bit 7 - the run's perk JINK: evade_ch's EVASION term counts double (the
+# base miss and ev_max unchanged). rd_derive sets it off the run's PERK
+# FLAGS, so it rides the derived block - EVT_PSTAT and the start state, both
+# recorded - and the black box replays it
+PSP_JINK = 0x80
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -2914,7 +2925,11 @@ def evade_ch(st, inp):
         if inp & (IN_PITCH_UP | IN_PITCH_DN | IN_YAW_L | IN_YAW_R):
             e += (v * st.pstat.turn_rate) >> (st.pstat.turn_k + EV_JK)
             C(mem=2, alu=4, mul=1, shi=1, shb=st.pstat.turn_k + EV_JK)
-        m += e >> sh
+        e >>= sh
+        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 70, 15.10.2) JINK: x2
+            e <<= 1
+            C(mem=1, alu=1, shi=1, shb=1)
+        m += e
         C(alu=2, shi=1, shb=sh)
     return min(m, mx)
 
@@ -7392,7 +7407,7 @@ def emit(outdir):
     offsets('FSB_', BOLT)
     offsets('FST_', THING)
     for k, v in sorted(globals().items()):
-        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_',
+        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_', 'PSP_',
                           'TK_', 'TF_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))

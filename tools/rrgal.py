@@ -1100,7 +1100,7 @@ def panel_text(sy, i, dest=None, secs=None):
 # THE GALAXY (stage 2): a seeded graph of nodes, each a system's context
 # =====================================================================
 
-GALVER = 5              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
+GALVER = 6              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
 #                         3 (21.5, 21.10): no sectors - each node rolls a
 #                         PRIMARY and 0..2 SECONDARY factions, its DANGER
 #                         TIER round its column, its JUMP FUEL class
@@ -1110,6 +1110,9 @@ GALVER = 5              # 2 (REGULUS-SPEC 21): six sectors, a faction each;
 #                         5 (27.3.1): a lane's cost a DRAW by its depth, the
 #                         hop tree and its length (lane_costs, RRRN_LCOST) -
 #                         so the repair's flags move
+#                         6 (15.10.3): the class tanks down (a WREN's 3,
+#                         rrship.FUEL jtank) - the repair walks RP_TANK 3, so
+#                         its flags move again
 G_COLS, G_ROWS, G_CELL = 8, 4, 32      # map units: 256 x 128
 G_LANE_MAX = 60                         # map units: the longest extra lane
 G_EXTRA = 96                            # odds of 256 an extra lane is tried
@@ -1361,7 +1364,8 @@ NF_JFUEL, NF_JCACHE = 0x08, 0x80   # (27.6) the node record's byte 2, bits 3 and
 JNODE_ODDS = (48, 64, 80, 96, 112, 128, 144, 160)
 JSTOCK2 = 96            # (27.5) a fuel node's other stations stock under this
 #                         (the system record's byte 15; 0: no station stocks)
-RP_TANK = 4             # (27.6 G-F2) the least tank - a WREN's - the walk holds
+RP_TANK = 3             # (27.6 G-F2, 15.10.3) the least tank - a WREN's, rrship
+#                         JTANK[WREN] (its selfcheck) - the walk holds (4 until GALVER 6)
 
 
 def lane_class(L):
@@ -1695,7 +1699,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_bg', 1, 'the background (rrship.BACKGROUNDS)'),
     ('run_intro', 1, 'the arrival: 0 done, 1 the tutorial due, 2 the story due'),
     ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
-    ('run_perks', 4, 'the picked perks (rrship PERK_IDS index + 1, 0 none) x 3, the jump tank level (planned: REGULUS-SPEC 15.10 redesign; 0 today)'),
+    ('run_perks', 4, 'REGULUS-SPEC 15.10.1: the PERK FLAGS (a word, bit k perk k picked), META\'s upgrade flags (store[1]) copied, the jump tank\'s run level (0..4)'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_stns', 72, 'THE STATIONS\' RUN RECORDS (19.18.10; 36 since RR_ABI 104, 12 before): 36 x (db '
                      'flags | node, db poi << 4 | jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
@@ -1867,17 +1871,37 @@ def efx_bonus(blk):
     return any(blk[h + 2 * k] == R.I_EFFECTS for k in range(32))
 
 
+def award_pcts(blk):
+    """(19.7.1, 15.10.2-15.10.3) the award's two factors /100 off the run's
+    run_perks: the EFFECTS' (META_EFX, KEEPSAKE's rrship.EFX_KEEP when the
+    perk is picked) and MEMORIAL FUND's (100, + MEM_PCT by the upgrade
+    flags' copy: II over I) -> (efx, mem)"""
+    import rrship as R
+    if not any(f == 'run_perks' for f, _, _, _ in run_layout()[0]):
+        return META_EFX, 100
+    o = run_at('run_perks')
+    efx = R.EFX_KEEP if (blk[o] | blk[o + 1] << 8) >> R.PK_KEEP & 1 else META_EFX
+    u = blk[o + 2]
+    mem = 100 + (R.MEM_PCT[1] if u & R.UPF_MEM2 else R.MEM_PCT[0] if u & R.UPF_MEM1 else 0)
+    return efx, mem
+
+
 def meta_award(blk):
     """The CROWNS a run's end pays (18.22): its block's visited systems,
-    lanes and kills, and REGULUS - x META_EFX/100, rounded down, when the
-    EFFECTS came too (efx_bonus); saturating last."""
+    lanes and kills, and REGULUS - x the EFFECTS' factor/100 (award_pcts:
+    META_EFX, KEEPSAKE's), rounded down, when the EFFECTS came too
+    (efx_bonus); then x MEMORIAL FUND's/100 (15.10.3: any ending), rounded
+    down; saturating at a word after each step."""
     flags, = struct.unpack_from('<H', blk, run_at('run_flags'))
     kills, jumps, vis = struct.unpack_from('<HHI', blk, run_at('run_kills'))
     a = META_SYS * bin(vis).count('1') + META_JUMP * jumps + META_KILL * kills
+    efx, mem = award_pcts(blk)
     if flags & RUNF_REGULUS:
         a += META_WIN
-        if efx_bonus(blk):
-            a = a * META_EFX // 100
+        if a <= 0xFFFF and efx_bonus(blk):
+            a = a * efx // 100
+    if a <= 0xFFFF:
+        a = a * mem // 100
     return min(a, 0xFFFF)
 
 
@@ -2080,7 +2104,7 @@ def result_lines(blk, last, stranded=False, adrift=False):
         one = 'LOST IN SUBSPACE  JUMPS %d' % jumps
     two = 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last)
     if efx_bonus(blk):                  # (19.7.1) the EFFECTS bonus, on the award line
-        two += ' +%d%%' % (META_EFX - 100)
+        two += ' +%d%%' % (award_pcts(blk)[0] - 100)    # (15.10.2: KEEPSAKE's)
     return (one, two)
 
 
@@ -3437,12 +3461,23 @@ FACT_LAW0 = 0xF9
 LAW_WORDS = ('LAWLESS', 'LAX', 'POLICED', 'STRICT')
 
 
-def scan_values(g, i, fact=None):
+def atlas_fuel(f, jfuel):
+    """(15.10.3) FUEL ATLAS: the scan's FUEL odds `f` (percent) moved a
+    quarter of the way towards the node's truth - up towards 100 at a FUEL
+    NODE (NF_JFUEL, 27.6), down towards 0 elsewhere - rounded down: truer
+    odds, never the flag itself (both readings overlap across tiers and
+    classes)"""
+    return f + ((100 - f) >> 2) if jfuel else f - (f >> 2)
+
+
+def scan_values(g, i, fact=None, atlas=False):
     """-> scan_tier(tier) + [FUEL] for node i; the HOME's fuel and services
     100. `fact`: the node's (supply, hazards) (rrship.facts_get) - then the
-    ACTUAL values (21.14): the stations' count, and YES / NO (OUT) words."""
+    ACTUAL values (21.14): the stations' count, and YES / NO (OUT) words.
+    `atlas`: the run owns FUEL ATLAS (atlas_fuel)."""
     nd = g['nodes'][i]
-    v = scan_tier(nd['tier']) + [scan_fuel(nd['tier'], nd['fuel'])]
+    f = scan_fuel(nd['tier'], nd['fuel'])
+    v = scan_tier(nd['tier']) + [atlas_fuel(f, nd.get('jfuel')) if atlas else f]
     if i == g['home']:
         v[2:6] = [100] * 4
         v[10] = 100
@@ -3457,10 +3492,10 @@ def scan_values(g, i, fact=None):
     return v + [FACT_LAW0 + S_.law_level(nd)]
 
 
-def scan_lines(g, i, fact=None):
+def scan_lines(g, i, fact=None, atlas=False):
     """The three stat lines of node i's scan (21.11): SCAN_TPL expanded - the
     forecast, or with `fact` what is there (21.14)."""
-    v = scan_values(g, i, fact)
+    v = scan_values(g, i, fact, atlas)
     out = []
     for t in SCAN_TPL:
         o = ''
@@ -3515,7 +3550,7 @@ GM_INFO = 5             # the info lines under the map (21.11; 3 until GALVER 3)
 GM_SHORT = '  SHORT OF FUEL'     # (21.14) the way's line when the tank is short
 
 
-def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None, intel=None):
+def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None, intel=None, atlas=False):
     """The GM_INFO info lines for the selection (REGULUS-SPEC 18.12, 21.11):
     the head (name, DANGER, the factions), the three stat lines, the way
     there. `jfuel`: a run's jump tank (the tanks counting, F1): the last
@@ -3525,8 +3560,9 @@ def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None,
     scanner's (scan_reach). `facts`: the run's run_facts (21.14) - HERE and
     a VISITED node with a record show what is there, not the forecast.
     `intel` (21.15.6): the run's intel bytes - a HEARD node (IN_STATS,
-    stamped) takes the scanned lines with its facts, its way 'HEARD  '."""
-    out = _node_info(g, visited, at, sel, reach, facts, intel)
+    stamped) takes the scanned lines with its facts, its way 'HEARD  '.
+    `atlas` (15.10.3): the run owns FUEL ATLAS (atlas_fuel)."""
+    out = _node_info(g, visited, at, sel, reach, facts, intel, atlas)
     rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
     if rf is not None and rf[1]:
         out[4] += GM_SHORT
@@ -3548,7 +3584,7 @@ def node_fact(visited, at, sel, facts=None, intel=None):
     return SH_.facts_get(facts, sel)
 
 
-def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None, intel=None):
+def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None, intel=None, atlas=False):
     sc = scanned(g, visited, at, reach)
     if heard(intel, sel):
         sc = sc | {sel}
@@ -3557,13 +3593,13 @@ def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None, intel=None
     toreg = hops(g, sel)[g['regulus']]
     fa = node_fact(visited, at, sel, facts, intel)
     if sel == at:
-        return [scan_head(g, sel)] + scan_lines(g, sel, fa) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
+        return [scan_head(g, sel)] + scan_lines(g, sel, fa, atlas) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
     if sel in sc:
         last = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
                 ('%s%d LANES AWAY  %d HOPS TO REGULUS' % (
                     'VISITED  ' if sel in visited else 'HEARD  ' if heard(intel, sel) else '',
                     away, toreg)))
-        return [scan_head(g, sel)] + scan_lines(g, sel, fa) + [last]
+        return [scan_head(g, sel)] + scan_lines(g, sel, fa, atlas) + [last]
     nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
     return ['> %s  %d LANES AWAY' % (nm, away),
             'NO SCAN: BEYOND YOUR SCANNERS' if sel != g['regulus'] else 'THE GOAL', '', '',

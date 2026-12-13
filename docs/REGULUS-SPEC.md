@@ -12084,20 +12084,17 @@ five others locked, *met in a run*.
 **The store.** Every page both BUYS for CROWNS and PICKS for this run.
 The catalogue is `tools/rrship.py`'s (`CATALOGUE`, `rrshp_cat`: kind, op,
 price, argument, prerequisite, flag, bit, fit; 10 bytes a row): the eight
-SHIPS (WREN always owned; the rest at `rrship` unlock prices), six PERKS
-(placeholders: IRON HULL a fitted HAUBERK, FLARE RACK a QUIVER, STEADY BEAM
-a SQUIRE, MANTLE, WIDE HOLD a PANNIER - fitted at the run's start in the
-first utility slot the class leaves free that takes it, with its hull and
-flare terms; NEST EGG +300 credits) and seven UPGRADES (JUMP TANK I-IV
-+10 jump fuel a level, PERK SLOT 2 and 3, STARTER PURSE +250 credits a
-run). **A utility perk the run's class has no free utility slot for, or
-no slot that takes it** (KITE and LANTERN, today's catalogue; and WIDE
-HOLD on the WREN, PILGRIM and ATLAS, whose hulls have no room for a
-PANNIER, 19.4.1) is shown owned but greyed, `NO SLOT FITS IT` / `ON
-LANTERN` in its detail, and Enter on it only says `NO SLOT FITS IT ON
-LANTERN` (the owner: *"Grey with a reason, and refuse enter"*;
-`rrnewrun.nofit`, the guest's `nr_nofit` over `nr_nofit_t`, a byte of
-classes a perk). *(Until 2026-12-09 the words were `NO FREE UTILITY SLOT
+SHIPS (WREN always owned; the rest at `rrship` unlock prices), the TEN
+PERKS and the TEN UPGRADES of **15.10.2 and 15.10.3** (the owner's list of
+2026-12-13; until then six placeholder perks and seven upgrades). **A perk
+the run's class cannot take** (15.10.4: HARDPOINT on a two-slot hull; WIDE
+HOLD with no slot left once the pilot's kit is fitted, or on the ATLAS,
+whose hull has no room for a PANNIER, 19.4.1) is shown owned but greyed,
+`NO SLOT FITS IT` / `ON KITE` in its detail, and Enter on it only says `NO
+SLOT FITS IT ON KITE` (the owner: *"Grey with a reason, and refuse enter"*;
+`rrnewrun.nofit`, the guest's `nr_nofit`/`nr_nofit0`, worked out from the
+class, the pilot's kit and the picks - `nr_nofit_t`'s static byte of classes
+a perk is gone). *(Until 2026-12-09 the words were `NO FREE UTILITY SLOT
 ON`, which was untrue of a slot that is free but refuses the utility.)* **A purchase changes META in memory only** (`nr_buy`: the
 CROWNS spent, the bit or level set, then `RRRQ_META` with DL 0 copies the
 slot's META into its record in the spine's image and remakes the record's
@@ -12164,17 +12161,15 @@ lost on one page of VGA and Hercules.
 **NEW RUN's save** (19.7.1, amended, `sh_nrun3` and `sh_nperk`,
 `rrship.new_run`): as before (`run_bg`, the pilot's credits, `run_intro`,
 the pilot's cargo, `RRRNF_DEBUG`), then the store: the picks from STATE's
-**`RRST_NPICK`** (1054, dw: three picks of 3 bits, a perk's number + 1,
-the first lowest - in STATE, not SHL's bss, so a return door between START
-RUN and the save loses nothing, as `RRST_NPIL`; `rrabi.inc` asserts it
-clear of `RRST_NPIL` and the conversations' `RRST_TALK` 1046-1053) into
-`run_perks[0..2]`, the JUMP TANK's level into `run_perks[3]` and the tank
-filled to the class's capacity at that level (`rrship.jtank_of`), the
-STARTER PURSE's and NEST EGG's credits, each picked utility perk fitted
-(its hull and flares added). **In flight the level is real**: NAV's
-`nv_tanks` and STN's class row add 10 a level to the class's tank
-(`RR_JTANK`, `RR_JROW` in `rrabi.inc`: one line in each of `rrnav.asm` and
-`rrstn.asm`; the level is fenced at 4).
+**`RRST_NPICK`** (1054, dw: three picks of 4 bits since `RR_ABI` 183, a
+perk's number + 1, the first lowest - in STATE, not SHL's bss, so a return
+door between START RUN and the save loses nothing, as `RRST_NPIL`;
+`rrabi.inc` asserts it clear of `RRST_NPIL` and the conversations'
+`RRST_TALK` 1046-1053) into the run's PERK FLAGS, and the rest of 15.10.4's
+start. **In flight the level is real**: NAV's `nv_tanks` and STN's class
+row add 1 a level to the class's tank (`RR_JTANK`, `RR_JROW` in
+`rrabi.inc`: one line in each of `rrnav.asm` and `rrstn.asm`; the level is
+fenced at `RR_JRUNMAX` 4, as `rrship.jtank_of` fences it).
 
 **Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
 slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): the table
@@ -12303,6 +12298,100 @@ two picks, the seed typed, S, and the first save against `rrship.new_run`);
 `regulusgen.py`'s `nr_pages` (debug mode, Enter, the class's Downs, Tab,
 Tab to the hub; the caller's Enter starts) re-paths every row that starts a
 run.
+
+### 15.10.1 THE REAL PERKS AND UPGRADES: the run's record (BUILT 2026-12-13, `RR_ABI` 183, `RRRS_V` 21; the owner's decisions of 2026-12-12 and 2026-12-13, docs/plans/REGULUS-PERKS-UPGRADES.md)
+
+Nothing had shipped, so nothing is kept for an old save: `perks_owned`'s
+bits and `run_perks` were re-meant and the slot record's version moved
+(`RRRS_V` 21, `rrship.SL_VER` 21; an older file is refused).
+
+- **`run_perks`** (`RRRN_PERKS`, 136, 4 bytes, saved): the **PERK FLAGS**
+  (dw, bit *k* set when perk *k* was picked - `rrship.pflags_of`), **META's
+  upgrade flags** copied at NEW RUN (`RRRN_PUPF`, db: `RRPU_PURSE` 01h,
+  `RRPU_CAN2` 02h, `RRPU_MEM1` 04h, `RRPU_MEM2` 08h, `RRPU_ATLAS` 10h - the
+  run's own copy, so SCR and the RESULT read them without META), and the
+  jump tank's **run level** (`RRRN_PJTL`, db 0..4). A reader tests one bit:
+  `test byte [es:RRST_RUN + RRRN_PERKS + RRPB_x], RRPM_x` (`rrabi.inc`'s
+  `RRPB_*`/`RRPM_*`, held equal to `rrship.PK_*` by `perks_selfcheck`).
+- **`RRST_NPICK`**: three picks of 4 bits (ten perks; 15 at most).
+- The pages hold **ten rows each**, so neither PERKS nor UPGRADES scrolls
+  (the owner: "10 or fewer"). A name is at most 13 cells (the list's
+  column), which is why three of the owner's names are shortened on the
+  page: **PORT FRIENDS** (FRIENDS IN PORT), **HARDPOINT** (SPARE
+  HARDPOINT), **RESERVE II** and **MEMORIAL I / II** (RESERVE CAN II,
+  MEMORIAL FUND I / II); each description line says the full name.
+
+### 15.10.2 THE PERKS (ten; prices are placeholders for the balance pass)
+
+| # | perk | price | op | the rule | read by |
+|---|---|---|---|---|---|
+| 0 | RESERVE CAN | 150 | JFUEL 1 | the run starts with 1 jump fuel (27.5), 2 with RESERVE II | SHL `sh_nperk` |
+| 1 | HAGGLER | 250 | RULE | a DOCKED market's (a station's or a settled planet's) role ask % x 90/100, bid % x 110/100, rounded down, before `tr_price` (28.4) - not the market KEY's list prices (28.7, `tr_norec`) nor a back room's bid | SCR `tr_hag` (`rrship.hag_pct`, `role_price(hag)`) |
+| 2 | NEST EGG | 200 | CREDITS 300 | +300 credits | SHL |
+| 3 | SMUGGLER | 300 | RULE | the docking scan's odds (28.11.6, after 28.11.16's standing term) halved, rounded down; a back room's STING threshold S (28.11.3, after its clamp) halved - the flush band follows S | SCR `nv_dscan`, STN `st_kroom` (`dock_odds(smug)`, `br_sting_s(smug)`) |
+| 4 | PORT FRIENDS | 250 | STAND 4 | +4 standing (TRUSTED, 24.10; clamped at 15) with the pilot's own faction (`rrship.PILOT_FAC`; VANCE has none: the HOME node's holder) | SHL |
+| 5 | CONTRACTOR | 250 | RULE | a mission offer's pay x 5/4 (24.8: after `scale x (28 + r) / 32`, before the backward doubling, capped at a word); the PLAYER'S ABANDON (24.7, SCR's log page) first costs 1 standing with the giver's faction (its node's holder; clamped at -16) - the content fence's automatic abandons do not | STN's `ms_place` offer (`rrmsn.pay(con)`), SCR `nv_klog` (`rrmsn.Run.abandon`) |
+| 6 | WIDE HOLD | 200 | UTIL PANNIER | a PANNIER fitted at the start (15.10.4) | SHL |
+| 7 | HARDPOINT | 300 | RULE | a ONE-SLOT hull (WREN, KITE, CORSAIR, MASTIFF) has a SECOND utility slot, taking what its first takes; a two-slot hull gains none - **two is the most**: the ship record holds two utility bytes and FLT two `putil` nibbles, so a third would be a layout move, and the perk is refused (greyed) on the four two-slot hulls rather than sold as nothing | STN `st_cusl` (OUTFIT's slots, the warning, a talk's INSTALL), the spine's fence, SHL's start fit (`rrship.uslots_of`, `util_ok(spare)`) |
+| 8 | KEEPSAKE | 250 | RULE | the EFFECTS award at REGULUS (19.7.1) x 140/100 instead of 120/100; RESULT says ` +40%` | SHL `sh_award` (`rrgal.award_pcts`) |
+| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 70) | FLT `fl_miss`, rrsim `evade_ch` |
+
+Retired with this list (the owner, 2026-12-13): IRON HULL, FLARE RACK,
+STEADY BEAM, MANTLE. **The pilots' kits** are UTILITIES now, not perk rows
+(`rrship.pilot_kit`, `rrshp_pkit`/`rrshp_pkfit`): BRAKA's QUIVER and TALIA's
+MANTLE are fitted FIRST, before any perk, so a perk can never drop them
+(the inventory's F2).
+
+### 15.10.3 THE UPGRADES (ten, the owner's set; placeholders)
+
+| upgrade | price | effect |
+|---|---|---|
+| PERK SLOT 2 / 3 | 400 / 900 | a second, then a third perk slot (three the most) |
+| JUMP TANK I / II / III | 150 / 250 / 400 | +1 unit of every ship's jump tank a level, **three levels at most** |
+| RESERVE II | 300 (needs the RESERVE CAN perk) | the RESERVE CAN perk starts the run with 2 |
+| MEMORIAL I / II | 600 / 1,200 (II needs I) | the CROWNS award on ANY ending x 110/100, II x 120/100 instead - after the EFFECTS factor, rounded down, saturating |
+| FUEL ATLAS | 500 | the galaxy scan's FUEL odds (21.11) moved a QUARTER of the way to the node's truth: up towards 100 at a FUEL NODE (NF_JFUEL, 27.6), down towards 0 elsewhere (`rrgal.atlas_fuel`; e.g. 40 reads 55 at a fuel node, 30 elsewhere). Better information, never the flag: the two readings overlap across tiers and classes (a fuel node 43-98, any other 19-74) |
+| STARTER PURSE | 200 | +250 credits every run |
+
+**The tanks came down** (the owner: JUMP TANK is "stock up ahead of time",
+and a ship carrying 8 upgraded to 12 held most of a run): `rrship.FUEL`
+`jtank` WREN 3, KITE 3, CORSAIR 4, MASTIFF 4, PILGRIM 5, ATLAS 6, LANTERN
+5, MAGPIE 5 (4, 4, 5, 5, 7, 8, 6, 6 until then) - every tank still the
+dearest lane (3). The guarantee's walk (27.6) uses the WREN's tank, so
+`rrgal.RP_TANK` is 3 and the galaxy's fuel flags moved: **`GALVER` 6**.
+MOREL's kit adds a level past the store's three: a run's level is at most
+**`RR_JRUNMAX` 4**, and `rrship.jtank_of` now fences it there as the guest's
+`RR_JTANK` always did (the inventory's F4).
+
+### 15.10.4 NEW RUN's start, in order (`rrship.run_start_terms`, SHL `sh_nperk`)
+
+1. The PERK FLAGS from the picks; META's upgrade flags copied; the tank's
+   run level (META's + MOREL's kit).
+2. The jump tank EMPTY (27.5); STARTER PURSE's credits.
+3. **The pilot's KIT utility first** (`sh_nfit` -> `sh_nslot`): the first
+   slot with no stock, nothing fitted and the utility's fit mask - with
+   HARDPOINT picked a one-slot hull's second slot counts, taking what the
+   first takes (the guest tests mask bit `class x 2 + 0` for it).
+4. Each pick in order: RESERVE CAN's fuel (+1 with RESERVE II), credits, a
+   UTIL perk in the first slot still free, PORT FRIENDS' standing.
+
+NEW RUN refuses rather than drop a pick silently (the inventory's F1): a
+UTIL perk greys when no slot is left (`nofit`), and **START RUN refuses**
+`NO SLOT FITS IT ON <class>` when a pick no longer fits - HARDPOINT
+unpicked, another ship or pilot (`can_start`, `nr_can`).
+
+### 15.10.5 What holds it (`rrship.perks_selfcheck`, in `--selfcheck`)
+
+Every perk and upgrade is a check measured WITH it and WITHOUT it: it must
+hold with it and fail without it (the red arm, built in: 17 checks, 17 red
+arms) - RESERVE CAN and II, HAGGLER, NEST EGG, SMUGGLER, PORT FRIENDS
+(VANCE's home rule too), CONTRACTOR, WIDE HOLD, HARDPOINT (the slot count,
+BRAKA's QUIVER beside a PANNIER on a WREN, the fence admitting a WREN's
+second utility exactly with it), KEEPSAKE, MEMORIAL I and II, FUEL ATLAS,
+STARTER PURSE, JUMP TANK III, JINK (`evade_ch`'s term exactly doubled).
+Then: every upgrade buyable after its prerequisite, MOREL on JUMP TANK III
+at the run level 4, `jtank_of`'s fence, `RP_TANK` the WREN's tank, and
+`rrabi.inc`'s `RRPB_*`/`RRPM_*`/`RRPU_*`/`RR_JRUNMAX` equal to the host's.
 
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
@@ -34007,6 +34096,7 @@ cells.
   17.7) and `RRSH_JFUEL` (the ship record's byte 19) hold UNITS of the new
   scale; `LANE_FUEL` is retired - the pips are `jfuel` against `jcap`
   directly (13.3.2's 12-pip field), `fuel_inst` divides by nothing.
+- *(Superseded by 15.10.3, 2026-12-13: the tanks are 3, 3, 4, 4, 5, 6, 5, 5 and JUMP TANK has three levels.)*
 - **The tanks** (`FUEL['jtank']`, *proposed*): WREN **4**, KITE **4**,
   CORSAIR **5**, MASTIFF **5**, PILGRIM **7**, ATLAS **8**, LANTERN **6**,
   MAGPIE **6** - every tank holds the dearest lane (3) and one more; the
@@ -34247,8 +34337,8 @@ outcome, kept. No knob, byte or version of this section's.
 | `LCOST_D0`, `LCOST_D1` (hops to REGULUS: EARLY, MID) | - | 6, 3 (27.3.1) |
 | `LCOST_ODDS` (tree / detour x band x length) | - | 27.3.1's table |
 | `LCOST_BH` (black hole) | - | 0 (off) |
-| `jtank` by class, units | 30 30 40 40 60 80 50 50 (10 a lane) | 4 4 5 5 7 8 6 6 |
-| `jcrown` a level / `jlevels` | 10 / 4 | 1 / 4 |
+| `jtank` by class, units | 30 30 40 40 60 80 50 50 (10 a lane) | 4 4 5 5 7 8 6 6; **3 3 4 4 5 6 5 5 since 15.10.3** |
+| `jcrown` a level / `jlevels` | 10 / 4 | 1 / 4; **1 / 3 since 15.10.3** (a run's level at most `jrunmax` 4) |
 | `jstart` / `perk_jfuel` | full / - | 0 / 1 |
 | `jlow` (the `!`) | under 20 (two lanes) | under 3 |
 | `jamt_lo`..`jamt_hi` a station | `jamt[tier]` + 0..3 lanes (2-8) | 1..2 units |

@@ -334,37 +334,84 @@ nr_owned:
     pop ax
     ret
 
-; nr_nofit - AL = an entry: CF=1 when it is a UTILITY perk the run's class
-; has no free utility slot for and it is not picked (rrnewrun.nofit: a
-; class not owned outside debug mode is no class). Keeps all but CF
+; nr_nofit - AL = an entry: CF=1 when it is a perk the run's class cannot
+; take (nr_nofit0) and it is not picked (rrnewrun.nofit, a pick's and the
+; detail's test). Keeps all but CF
 nr_nofit:
+    push dx
+    call nr_picked
+    cmc
+    jnc .x
+    call nr_nofit0
+.x:
+    pop dx
+    ret
+
+; nr_nofit0 - (15.10.4, rrnewrun.nofit) AL = an entry: CF=1 when it is a perk
+; the run's class cannot take - SPARE HARDPOINT on a two-slot hull; a
+; UTILITY perk with no slot free once the pilot's KIT is fitted (first; the
+; spare slot counted when SPARE HARDPOINT is picked) - a class not owned
+; outside debug mode being no class. Keeps all but CF
+nr_nofit0:
     push ax
     push bx
     push cx
     push dx
+    push si
+    push di
+    push es
     cmp al, RRCK_PERKS0
     jb .n
     cmp al, RRCK_PERKS0 + RRCK_PERKSN
     jae .n
-    call nr_picked
-    jc .n
-    mov bl, al
-    sub bl, RRCK_PERKS0
-    xor bh, bh
-    mov cl, [sh_ncls]
-    mov al, cl
+    push ax
+    mov al, [sh_ncls]
     call sh_nlocked
+    pop ax
     jnc .c
     cmp byte [sh_ndbg], 0
     je .n
 .c:
-    mov al, [nr_nofit_t + bx]
+    mov cl, [sh_ncls]
+    call nr_ent
+    mov ah, [bx + RRCE_OP]
+    cmp ah, RROP_RULE
+    jne .u
+    cmp al, RRCK_PERKS0 + RRSHP_PKSPARE
+    jne .n
+    mov al, RRSHP_TWOSL             ; SPARE HARDPOINT: a two-slot hull
     shr al, cl
     shr al, 1
+    jmp short .x
+.u:
+    cmp ah, RROP_UTIL
+    jne .n
+    xor ch, ch                      ; SPARE HARDPOINT picked: its slot
+    mov al, RRCK_PERKS0 + RRSHP_PKSPARE
+    call nr_picked
+    adc ch, 0
+    push ds
+    pop es
+    mov di, sh_nub
+    mov word [di], 0
+    push bx
+    mov bl, [sh_npil]               ; the KIT first
+    xor bh, bh
+    mov al, [rrshp_pkit + bx]
+    shl bx, 1
+    mov dx, [rrshp_pkfit + bx]
+    call sh_nslot
+    pop bx
+    mov al, [bx + RRCE_ARG]         ; then the perk: a slot left?
+    mov dx, [bx + RRCE_FIT]
+    call sh_nslot
     jmp short .x
 .n:
     clc
 .x:
+    pop es
+    pop di
+    pop si
     pop dx
     pop cx
     pop bx
@@ -928,8 +975,27 @@ nr_can:
     mov ah, al
     call nr_pslots
     cmp ah, al
-    jbe .y
+    jbe .f
     mov si, sh_s_moreps             ; MORE PERKS THAN PERK SLOTS
+    jmp short .no
+.f:
+    xor bx, bx                      ; (15.10.4) a pick that no longer fits
+.f1:                                ; (SPARE HARDPOINT unpicked, another
+    mov al, [sh_npk + bx]           ; ship or pilot): NO SLOT FITS IT ON
+    or al, al
+    jz .y
+    add al, RRCK_PERKS0 - 1
+    call nr_nofit0
+    jc .nf
+    inc bx
+    cmp bx, 3
+    jb .f1
+    jmp short .y
+.nf:
+    mov si, sh_s_nfu
+    call nr_bcpy
+    mov al, [sh_ncls]
+    call nr_name
 .no:
     call nr_bcpy
     stc

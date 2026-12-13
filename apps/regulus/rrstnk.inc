@@ -721,6 +721,10 @@ st_kroom:
     jbe .s2
     mov al, STN_NSTMAX
 .s2:
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_SMUG], RRPM_SMUG
+    jz .s3                      ; (15.10.2) SMUGGLER: S halved
+    shr al, 1
+.s3:
     mov cl, [st_kt]
     cmp cl, al
     jb .sting

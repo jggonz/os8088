@@ -2471,94 +2471,144 @@ sh_nrun3:
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_DEBUG
 ;   (falls into sh_nperk)
 
-; sh_nperk - (15.10) NEW RUN's store in its first save (rrship.run_start_terms,
-; new_run): the STARTER PURSE's and each picked perk's credits, each picked
-; UTILITY perk fitted in the first slot the class leaves free that takes it
-; (its hull and flares added), the jump tank EMPTY (27.5; RESERVE CAN's
-; RROP_JFUEL fills its arg),
-; run_perks the picks (STATE's RRST_NPICK, 3 bits each) and the level.
+; sh_nperk - (15.10.4) NEW RUN's store in its first save (rrship.run_start_terms,
+; new_run): run_perks the PERK FLAGS (a bit a pick of STATE's RRST_NPICK,
+; three of 4 bits), META's upgrade flags and the tank's run level; the jump
+; tank EMPTY (27.5); the STARTER PURSE; the pilot's KIT utility fitted FIRST
+; (25.2), then each pick: RESERVE CAN's jump fuel (+ 1 with RESERVE CAN II),
+; credits, a UTILITY perk in the first slot still free (SPARE HARDPOINT's
+; second counted: sh_nfit), FRIENDS IN PORT's standing.
 ; ES = STATE, sh_meta the slot's. Clobbers AX BX CX DX SI
 sh_nperk:
-    mov ax, [es:RRST_NPICK]         ; the picks into run_perks[0..2]
+    mov ax, [es:RRST_NPICK]         ; THE PERK FLAGS
+    xor dx, dx
     mov cx, 3
-    xor si, si
 .u:
-    mov bl, al
-    and bl, 7
-    mov [es:RRST_RUN + RRRN_PERKS + si], bl
     push cx
-    mov cl, 3
+    mov cl, al
+    and cl, 15
+    jz .u1
+    cmp cl, RRSHP_PKN
+    ja .u1
+    dec cx
+    mov bx, 1
+    shl bx, cl
+    or dx, bx
+.u1:
+    mov cl, 4
     shr ax, cl
     pop cx
-    inc si
     loop .u
-    call nr_jtank                   ; run_perks[3] the tank's level, and
-    mov bl, [es:RRST_NPIL]          ; (25.2) the KIT's levels on top
-    xor bh, bh
+    mov [es:RRST_RUN + RRRN_PERKS], dx
+    mov al, [sh_meta + RRMS_STORE + 1]  ; META's upgrade flags, the run's copy
+    mov [es:RRST_RUN + RRRN_PUPF], al
+    call nr_jtank                   ; the tank's level, and (25.2) the
+    mov bl, [es:RRST_NPIL]          ; KIT's levels on top (at most
+    xor bh, bh                      ; RRSHP_JRUNMAX: rrship's assert)
     add al, [rrshp_pjt + bx]
-    mov [es:RRST_RUN + RRRN_PERKS + 3], al
+    mov [es:RRST_RUN + RRRN_PJTL], al
     mov byte [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], RRSHP_JSTART  ; (27.5)
-                                    ; the jump tank EMPTY (RESERVE CAN: below)
     test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
     jz .p
     add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
     adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
 .p:
-    xor si, si                      ; each pick, and (25.2) the KIT fourth:
-.k:                                 ; a perk pick of the card's (rrshp_pkit)
-    mov al, [es:RRST_RUN + RRRN_PERKS + si]
-    cmp si, 3
-    jb .k1
-    mov bl, [es:RRST_NPIL]
-    xor bh, bh
-    mov al, [rrshp_pkit + bx]
-.k1:
-    or al, al
+    mov al, [rrshp_pkit + bx]       ; (25.2, 15.10.4) the KIT first
+    shl bx, 1
+    mov dx, [rrshp_pkfit + bx]
+    call sh_nfit
+    mov ax, [es:RRST_NPICK]         ; each pick
+    mov cx, 3
+.k:
+    push ax
+    push cx
+    and al, 15
     jz .n
-    cmp al, RRCK_PERKSN
+    cmp al, RRSHP_PKN
     ja .n
     add al, RRCK_PERKS0 - 1
     call nr_ent
     mov al, [bx + RRCE_OP]
     cmp al, RROP_JFUEL              ; (27.5) RESERVE CAN: its jump fuel in
-    jne .cr                         ; the tank
+    jne .cr                         ; the tank, one more with RESERVE CAN II
     mov al, [bx + RRCE_ARG]
+    test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFCAN2
+    jz .j
+    inc ax
+.j:
     add [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
-.n0:
-    jmp .n
+    jmp short .n
 .cr:
     cmp al, RROP_CREDITS
     jne .ut
     mov ax, [bx + RRCE_FIT]         ; (a credits entry's amount)
     add [es:RRST_RUN + RRRN_CREDITS], ax
     adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
-    jmp short .n0
+    jmp short .n
 .ut:
     cmp al, RROP_UTIL
-    jne .n
+    jne .st
     mov dx, [bx + RRCE_FIT]         ; the slots that take it: class x 2 + k
-    mov cl, [es:RRST_SCEN + RRSN_PLAYER]
-    shl cl, 1
-    shr dx, cl
     mov al, [bx + RRCE_ARG]
-    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    call sh_nfit
+    jmp short .n
+.st:
+    cmp al, RROP_STAND              ; (15.10.2) FRIENDS IN PORT: the pilot's
+    jne .n                          ; faction (none: the HOME's) + arg
+    mov ah, [bx + RRCE_ARG]
+    mov bl, [es:RRST_NPIL]
     xor bh, bh
-    shl bx, 1                       ; BX -> the class's stock utilities
-    xor cx, cx                      ; CX = k
-.f:
-    cmp byte [rrshp_cutil + bx], 0  ; free: no stock, nothing fitted, takes it
-    jne .fn
-    push bx
-    mov bx, cx
-    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], 0
-    pop bx
-    jne .fn
-    test dl, 1
-    jz .fn
-    push bx                         ; fitted: its hull and flares
-    mov bx, cx
-    mov [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], al
+    mov al, [rrshp_pfac + bx]
+    or al, al
+    jnz .sf
+    mov bl, [es:RRST_RUN + RRRN_GAL + 1]
+    and bx, 31
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    mov al, [es:RRST_RUN + RRRN_NODES + 3 + bx]
+    and al, 7
+.sf:
     mov bl, al
+    dec bx
+    cmp bl, 6
+    jae .n
+    mov al, [es:RRST_RUN + RRRN_STAND + bx]
+    add al, ah                      ; (clamped at 15: 24.10's MS_REPMAX)
+    cmp al, 15
+    jle .sw
+    mov al, 15
+.sw:
+    mov [es:RRST_RUN + RRRN_STAND + bx], al
+.n:
+    pop cx
+    pop ax
+    push cx
+    mov cl, 4
+    shr ax, cl
+    pop cx
+    dec cx
+    jz .x
+    jmp .k
+.x:
+    ret
+
+; sh_nfit - (15.10.4) AL = a utility (0: none), DX its fit mask: fitted into
+; the run's ship record in the first free slot (sh_nslot; SPARE HARDPOINT's
+; second when the PERK FLAGS have it), its hull and flares added. Nothing
+; free: nothing. ES = STATE. Clobbers AX BX CX DX SI
+sh_nfit:
+    push di
+    mov cl, [es:RRST_SCEN + RRSN_PLAYER]
+    xor ch, ch
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_SPARE], RRPM_SPARE
+    jz .a
+    inc ch
+.a:
+    mov di, RRST_RUN + RRRN_SHIP + RRSH_UTIL
+    call sh_nslot
+    jc .x
+    mov bl, al                      ; fitted: its hull and flares
     xor bh, bh
     shl bx, 1
     mov al, [rrshp_uterm + bx]
@@ -2569,21 +2619,56 @@ sh_nperk:
 .h:
     mov al, [rrshp_uterm + bx + 1]
     add [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
-    jnc .fl
+    jnc .x
     mov byte [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], 255
-.fl:
-    pop bx
-    jmp short .n
+.x:
+    pop di
+    ret
+
+; sh_nslot - (15.10.4, rrship.util_free) AL = a utility (0: none), DX its
+; fit mask (bit class x 2 + k), CL = the class, CH = 1 with SPARE HARDPOINT
+; (its second slot takes what the first takes), ES:DI -> the two utility
+; bytes: CF=0 written into the first slot free - no stock, nothing there,
+; the mask's - or CF=1 none. Keeps AX CX DI. Clobbers BX DX SI
+sh_nslot:
+    or al, al
+    jz .no
+    push cx
+    shl cl, 1
+    shr dx, cl
+    pop cx
+    or ch, ch
+    jz .s
+    test dl, 1
+    jz .s
+    or dl, 2
+.s:
+    mov bl, cl
+    and bx, 7
+    shl bx, 1
+    xor si, si
+.f:
+    cmp byte [rrshp_cutil + bx + si], 0
+    jne .fn
+    push di
+    add di, si
+    cmp byte [es:di], 0
+    jne .fp
+    test dl, 1
+    jz .fp
+    mov [es:di], al
+    pop di
+    clc
+    ret
+.fp:
+    pop di
 .fn:
-    shr dx, 1
-    inc bx
-    inc cx
-    cmp cx, 2
-    jb .f
-.n:
+    shr dl, 1
     inc si
-    cmp si, 4
-    jb .k
+    cmp si, 2
+    jb .f
+.no:
+    stc
     ret
 
 ; sh_rsmsg - RRSV_RUN's answer (CF, AX) -> SI -> its words: RUN SAVED, RUN
@@ -2901,16 +2986,33 @@ sh_award:
     or bx, bx
     jnz .s
     call sh_efx                     ; (19.7.1) the EFFECTS came too:
-    jnc .x                          ; x RRMT_EFX / 100, rounded down
-    mov dx, RRMT_EFX
-    mul dx
-    cmp dx, 100                     ; (the quotient past a word: saturated)
+    jnc .m                          ; x RRMT_EFX / 100 (KEEPSAKE's
+    mov dx, RRMT_EFX                ; RRSHP_EFXK, 15.10.2), rounded down
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_KEEP], RRPM_KEEP
+    jz .e
+    mov dl, RRSHP_EFXK
+.e:
+    call .pct
+    jc .x                           ; (saturated: no more)
+.m:
+    mov dx, 100                     ; (15.10.3) MEMORIAL FUND, any ending:
+    test byte [es:RRST_RUN + RRRN_PUPF], RRPU_MEM1 | RRPU_MEM2
+    jz .x                           ; x RRSHP_MEM1 or (II) RRSHP_MEM2 / 100
+    mov dl, RRSHP_MEM1
+    test byte [es:RRST_RUN + RRRN_PUPF], RRPU_MEM2
+    jz .pct
+    mov dl, RRSHP_MEM2
+.pct:                               ; AX x DX / 100; past a word: 0FFFFh,
+    mul dx                          ; CF=1
+    cmp dx, 100
     jae .s
     mov bx, 100
     div bx
+    clc
     ret
 .s:
     mov ax, 0FFFFh
+    stc
 .x:
     ret
 
@@ -3010,11 +3112,18 @@ sh_rlines:
     call sh_dec
     mov es, [rr_ctx + RRC_STATE]
     call sh_efx                     ; (19.7.1) the EFFECTS bonus: ' +20%'
+    mov si, sh_s_efx                ; (15.10.2: KEEPSAKE's ' +40%')
+    jnc .e0
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_KEEP], RRPM_KEEP
+    jz .e1
+    mov si, sh_s_efxk
+.e1:
     push ds
     pop es
-    jnc .e
-    mov si, sh_s_efx
     call sh_cpy
+.e0:
+    push ds
+    pop es
 .e:
     mov byte [di], 0
     cmp byte [sh_rend], 3           ; STRANDED (F1): the first line says
@@ -3323,13 +3432,11 @@ sh_ngo:
     and ah, 3Eh                     ; RRRN_PKNOWN, the roll's key, so the
     or al, ah                       ; card's END MISSION is the one rolled
     mov [es:RRST_NMET], al
-    mov ax, [sh_npk + 1]            ; (15.10) and the perks picked: 3 bits
-    mov cl, 3                       ; each, the first lowest
-    shl ah, cl
-    or al, ah
-    xor ah, ah
-    shl ax, cl
+    mov al, [sh_npk + 1]            ; (15.10.1) and the perks picked: 4 bits
+    mov cl, 4                       ; each, the first lowest
+    shl al, cl
     or al, [sh_npk]
+    mov ah, [sh_npk + 2]
     mov [es:RRST_NPICK], ax
     mov byte [sh_dkq], SH_DKWAIT    ; (and then docked; no save until the
     mov ax, [sh_rseed]              ; launch's - RR_ABI 104, 18.22.1)
@@ -4731,6 +4838,10 @@ sh_s_efx:   db ' +20%', 0          ; ...and the EFFECTS bonus (19.7.1)
 %if RRMT_EFX != 120
  %error "sh_s_efx says +20%: RRMT_EFX's"
 %endif
+sh_s_efxk:  db ' +40%', 0          ; ...KEEPSAKE's (15.10.2)
+%if RRSHP_EFXK != 140
+ %error "sh_s_efxk says +40%: RRSHP_EFXK's"
+%endif
 sh_s_killed: db 'KILLED', 0
 sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
 sh_s_adrift: db 'ADRIFT', 0         ; (F2, 17.8.2)
@@ -4949,6 +5060,7 @@ SV sh_nhc, 1                        ; ...the hub's (0..4, rrnewrun HUB_MOVE)
 SV sh_nseq, 1                       ; ...1 on the first walk
 SV sh_nask, 1                       ; ...1: the buy question asked
 SV sh_npk, 4                        ; ...the perks picked (number + 1), 0 ends
+SV sh_nub, 2                        ; ...nr_nofit0's two utility slots (15.10.4)
 SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
 SV sh_nopen, 1                      ; ...1: the page opens at the next show
 SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
