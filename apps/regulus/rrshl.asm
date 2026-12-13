@@ -4952,7 +4952,8 @@ SV sh_npk, 4                        ; ...the perks picked (number + 1), 0 ends
 SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
 SV sh_nopen, 1                      ; ...1: the page opens at the next show
 SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
-SH_NSTN     equ 12                  ; (sh_newrun clears those)
+SV sh_ncht, 2                       ; ...the test cheat's letters matched
+SH_NSTN     equ 14                  ; (sh_newrun clears those)
 SV sh_nent, 1                       ; ...the entry under the cursor
 SV sh_nrr, 1                        ; ...nr_row's row, entry, state
 SV sh_nre, 1
