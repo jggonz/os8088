@@ -7849,7 +7849,6 @@ st_hfr:
     mov ax, [st_ph]
     mul cx
     add ax, [st_gy]
-    mov bx, [st_ly]
     add ax, [bx + LT_AY]
     mov bx, ax
     mov ax, [st_hcur]
@@ -7882,12 +7881,9 @@ st_hfr:
     jc .y
 .h1:
     or cl, cl
-    jz .no
+    jz .y                       ; (CF=0: OR's)
     sub al, 8
-    call st_inmask
-    jc .y
-.no:
-    clc
+    jmp st_inmask
 .y:
     ret
 

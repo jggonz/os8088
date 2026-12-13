@@ -21,9 +21,10 @@
 ; st_lrq -> CF=1 the page has no panel; else AX = its list's rows (the
 ; panel's first row)
 st_lrq:
-    cmp byte [st_pg], PG_OUTFIT
+    mov al, [st_pg]
+    cmp al, PG_OUTFIT
     je .y
-    cmp byte [st_pg], PG_MARKET
+    cmp al, PG_MARKET
     je .y
     stc
     ret
@@ -215,10 +216,9 @@ st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
     mov si, st_db
-    call st_slen                ; (keeps DI)
+    call st_slen                ; (keeps SI, DI)
     add cx, di
     mov [st_pll], cx
-    mov si, st_db
     mov bx, [st_ly]
     mov cx, [bx + LT_DN]
     dec cx
@@ -389,29 +389,8 @@ st_pwords:
     mov cx, [bx + LT_DN]
     xor si, si
 .w:
-    cmp si, cx
-    jae .x
-    cmp byte [st_tb + si], ' '
-    jne .s
-    inc si
-    jmp short .w
-.s:
-    mov di, si
-    xor ah, ah
-.c:
-    cmp si, cx
-    jae .e
-    mov al, [st_tb + si]
-    cmp al, ' '
-    je .e
-    sub al, '0'
-    cmp al, 10
-    jae .n
-    inc ah
-.n:
-    inc si
-    jmp short .c
-.e:
+    call st_pgw.wd              ; the next word: DI..SI, AH its digits
+    jz .x
     or ah, ah
     jnz .w
 .m:
@@ -547,8 +526,6 @@ st_plast:
     push si
     mov cx, 10
     call st_dcatn
-    pop si
-    push si
     mov si, st_db
     call st_slen
     pop si
@@ -619,10 +596,8 @@ st_pwpn:
     mul bl
     add ax, st_s_wt
     mov si, ax
-    push di
-    call st_dcat
+    call st_dcat                ; (they keep DI)
     call st_dsp
-    pop di
     mov bl, [di + RRWR_SIZE]
     xor bh, bh
     mov al, [st_s_sz + bx]
