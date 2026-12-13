@@ -113,8 +113,8 @@ that reads a block is called.
 works inside talks - the bot takes what a talk gives - but no policy buys a
 chart on purpose, and the trade knowledge ignores INTEL's page); meeting a
 pilot (`run_pmeet` is not carried into META's `bg_unlocked`, so a campaign
-never unlocks a background); ship unlocks in the store (a campaign keeps
-its class); the tanker's cargo sale; the station-hail INTEL and repair
+never unlocks a background); FLYING a ship unlocked in the store (the
+store buys ships, but a campaign keeps its class); the tanker's cargo sale; the station-hail INTEL and repair
 offers are walked only as far as `on_talk` picks.
 
 **Speed**: a run with the fight table warm is a few seconds on the host;
@@ -136,7 +136,8 @@ A policy is a class with one method per DECISION POINT. Shipped:
   one-lane look ahead, takes up to three missions within three lanes, buys
   MADE HERE goods on the word alone, does not know to skim or to look round
   a dry system, panics into a flight now and then; hands `rookie`. Its
-  store: STARTER PURSE, NEST EGG, RESERVE CAN, JUMP TANK I ...
+  store: STARTER PURSE, NEST EGG, KITE, RESERVE CAN, JUMP TANK I, PILGRIM ...
+  (every entry, ships among them: 15.10.7)
 - **`competent`** - a PRACTISED PLAYER (`Human`, COMPETENT preset): a lane
   only when it can leave the system it lands in again or the map says fuel
   is sold there, a two-lane look ahead over the scan's odds, two tanks of
@@ -147,8 +148,8 @@ A policy is a class with one method per DECISION POINT. Shipped:
   (a hidden FUEL CACHE is found at its anchor); flees a fight the table
   reads as lost when the flight reads better; uses a back room for
   contraband it carries; buys guns, utilities and upgrades past its
-  reserve; hands `human`. Its store: JUMP TANK I, RESERVE CAN, JUMP TANK II,
-  PERK SLOT 2, FUEL ATLAS ...
+  reserve; hands `human`. Its store: JUMP TANK I, RESERVE CAN, PILGRIM,
+  JUMP TANK II, PERK SLOT 2, CORSAIR ... (every entry)
 - **`human`** - the class both presets are; every field a parameter
   (`mistakes`, `risk`, `max_msn`, `reach`, `hunt`, `trade`, `trade_frac`,
   `margin`, `smuggle`, `fuel_margin`, `flee`, `skim`, `land`, `docks`,
@@ -275,9 +276,11 @@ What it says, for the balance pass (readings, not decisions):
   the killers; tiers 1-3 are nearly free.
 - **The END MISSION's tier-8 fights could not be won** in 3.7 minutes by an
   ATLAS that got there - a stock-ish fit against 26.14's tier scale.
-- **CROWNS come in at ~80-160 a run**: a novice buys STARTER PURSE after
+- **CROWNS came in at ~80-160 a run**: a novice bought STARTER PURSE after
   two or three runs, a competent player JUMP TANK I after one; JUMP TANK III
-  (800 in all) is five or six runs away.
+  (800 in all) was five or six runs away. **The CROWNS balance pass 1**
+  (2026-12-13, REGULUS-SPEC 15.10.7) answered it: a run 1 pays ~500
+  (novice) and ~740 (competent), a ship and one or two items a run.
 - NEVER USED by these players: BARRED (no standing fell to the bar), a
   chart bought on purpose, an arrival event that spawns a fight, a civil
   interceptor.

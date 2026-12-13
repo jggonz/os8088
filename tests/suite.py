@@ -4728,7 +4728,7 @@ SOAK = [
         "REGULUS-SPEC 15.10 (Wave H5, H-S6 to H-S11), NEW RUN's PAGES pixel "
         "for pixel against tools/rrtitle.py's newrun_rows on CGA, a lone "
         "Hercules (both pages) and the XT's VGA (both pages): a fresh slot's "
-        "THE EXCHANGE, YOUR SHIP (WREN; KITE LOCKED 300 CROWNS, its Enter "
+        "THE EXCHANGE, YOUR SHIP (WREN; KITE LOCKED 250 CROWNS, its Enter "
         "refused on the foot bar), YOUR PILOT (VANCE's portrait; the empty "
         "card and its refusal), PERKS, THE GALAXY with SHL's rolled seed (a "
         "digit typing nothing), Esc back page by page to the title; on CGA "

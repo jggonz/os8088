@@ -2963,10 +2963,10 @@ sh_award:
     adc cx, 0
     dec bx
     jnz .b
-    mov ax, RRMT_SYS
-    mul cx
-    mov di, ax
-    mov bx, dx
+    mov al, RRMT_SYS                ; (RRMT_SYS x 32 systems fits a word:
+    mul cl                          ; a byte's multiply, BX the high word 0 -
+    xchg ax, di                     ; the CROWNS balance pass 1 paid
+    xor bx, bx                      ; RRMT_WIN's word with these two bytes)
     mov ax, [es:RRST_RUN + RRRN_JUMPS]
     mov dx, RRMT_JUMP
     mul dx
@@ -4835,6 +4835,9 @@ sh_s_kills: db 'KILLS ', 0
 sh_s_rtime: db '  TIME ', 0
 sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
 sh_s_efx:   db ' +20%', 0          ; ...and the EFFECTS bonus (19.7.1)
+%if RRMT_SYS > 255 || RRMT_SYS * 32 > 0FFFFh
+ %error "sh_award multiplies the systems by RRMT_SYS in a byte"
+%endif
 %if RRMT_EFX != 120
  %error "sh_s_efx says +20%: RRMT_EFX's"
 %endif
