@@ -3047,7 +3047,10 @@ st_tmsn:
     ret
 
 ; st_tmstep - (24.11) MSTEP S, BL = S, ES = STATE: the talk's mission's step
-; S placed ({PLACE} its place: st_tmpl), 0 DONE, 0FFh FAILED (ms_end). CF=0
+; S placed ({PLACE} its place: st_tmpl), 0 DONE, 0FFh FAILED (ms_end);
+; (24.11.1, 2026-12-13) 0FEh OPEN: the step's FIRED cleared - an mstep taken
+; (no talk-end FAILED, st_tmend), and NAV's ne_mfind fires its place again
+; when the ship comes back (rrmsn.Run.act). CF=0
 st_tmstep:
     mov al, [st_tmk]
     cmp al, ML_N
@@ -3057,8 +3060,12 @@ st_tmstep:
     or bl, bl
     jz .d
     mov ah, MSX_FAIL
-    cmp bl, 0FFh
-    je .e
+%if RRTK_MOPEN <> 0FEh
+%error "mstep open is 0FEh: FAIL, 0FFh, the one value above it (ja)"
+%endif
+    cmp bl, RRTK_MOPEN          ; (0FEh OPEN, 0FFh FAIL: above it)
+    je .o
+    ja .e
     mov cl, bl
     call ms_adv
     jmp short st_tmsn.nm
@@ -3082,6 +3089,10 @@ st_tmstep:
     pop ax
 .e:
     call ms_end
+    jmp short st_tmsn.x
+.o:
+    call ms_ent                 ; (keeps AL: ES:BX the entry)
+    and byte [es:bx + ML_STATE], ~MLS_FIRED & 0FFh
     jmp short st_tmsn.x
 
 ; st_tmpl - (24.9, 24.11) AL = a slot, ES = STATE: {PLACE} its step's

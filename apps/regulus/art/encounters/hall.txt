@@ -51,6 +51,7 @@ para
 text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
 choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
 choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
 
 node LOADED
@@ -238,6 +239,7 @@ who none
 title THE OLD ICE
 text THE ICE COMES FREE, COLD ENOUGH TO RING WHEN TAPPED.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep KLANG -1 -> END
 
 node CHIPPED
@@ -245,6 +247,7 @@ who none
 title THE OLD ICE
 text SHARDS RATTLE OFF THE HULL LIKE HAIL. THE HEART OF THE ICE HOLDS.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep KLANG -1 -> END
 
 node SHATTER
@@ -253,6 +256,7 @@ title THE OLD ICE
 text THE KNOT BURSTS. A HUNDRED WINTERS HIT THE HULL AT ONCE. ONE CHUNK,
 text STUBBORN AS A KLANG, IS STILL WHOLE.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep KLANG -1 -> END
 
 talk MG13FEAST

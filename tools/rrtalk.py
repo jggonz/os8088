@@ -60,7 +60,9 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     item, and only behind its room. A choice that gives MCARGO (a
     mission's crate) carries `room MCARGO N` among its conditions,
     wherever it goes (REGULUS-SPEC 24.11.1: with no free cell it greys,
-    and its `mstep` never runs). A label and its "(NEED N RES)"
+    and its `mstep` never runs), and a step's node with one offers an
+    unconditional way that keeps the step: `mstep open` (the step left
+    OPEN, its pickup firing again on the way back). A label and its "(NEED N RES)"
     together are at most 23 cells.
 
     THE ROLL (REGULUS-SPEC 20.14): a choice that ends `-> ROLL` (or `-> ROLL
@@ -251,6 +253,7 @@ OPS = {
     "rep":      (0x30, "Fd", True),     # (24.10, M4R) standing: FACTION, signed delta
     "mission":  (0x31, "b", True),      # (24.11) mission N begun (0: the pending offer)
     "mstep":    (0x32, "m", True),      # (24.11) the talk's mission: step S placed,
+                                        # (24.11.1) `open` (0FEh) the step left OPEN,
                                         # done (0) or fail (0FFh)
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
     "unlock":   (0x35, "P", True),      # (REGULUS-SPEC 23.18, RR_ABI 154) a
@@ -613,11 +616,11 @@ def parse_ops(s, where):
                     raise SystemExit("%s: %s's operand is -128..127" % (where, name))
                 vals.append(v & 255)
                 continue
-            if k == "m":                    # (24.11) a step, done or fail
-                v = {"done": 0, "fail": 255}.get(a.lower())
+            if k == "m":                    # (24.11) a step, done or fail; (24.11.1,
+                v = {"done": 0, "fail": 255, "open": MSTEP_OPEN}.get(a.lower())   # 2026-12-13) open
                 if v is None:
                     if not a.isdigit() or not 1 <= int(a) <= MSN_STEPS:
-                        raise SystemExit("%s: mstep 1..%d, done or fail" % (where, MSN_STEPS))
+                        raise SystemExit("%s: mstep 1..%d, done, fail or open" % (where, MSN_STEPS))
                     v = int(a)
                 vals.append(v)
                 continue
@@ -1983,6 +1986,7 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                            % (t["name"], nd["name"]))
             if not drafts:                      # (the silent exit: shipped talks)
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in silent_bad(t, nd)]
+            bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in mcargo_node_bad(nd)]
             for k, c0 in enumerate(nd["choices"]):     # (21.15.7) ifnews HIDES: the
                 for j, (n, _) in enumerate(c0["ops"]):  # node's first choice's first op
                     if n == "ifnews" and (k or j or len(nd["choices"]) < 2):
@@ -2221,10 +2225,32 @@ def silent_selfcheck():
 # (any variant: a ROLL's outcome's give is the choice's) that gives MCARGO
 # carries `room MCARGO n` among its CONDITIONS, n at least what it gives -
 # so with no free cell the choice greys (SHIP FULL) and neither the give nor
-# its `mstep` runs. The node's unconditional choice (check's dead-end rule)
-# is then the way out; a STEP talk's such exit ends with no mstep, so the
-# pack (rrmsn.check_mission) wants `failend` on it: FAILED on purpose.
+# its `mstep` runs. THE WAY OUT KEEPS THE STEP (the owner: "You can't make
+# room before you choose"): a node whose crate choice also moves the
+# mission (`mstep`) offers an unconditional `mstep open` - the talk ends,
+# the step stays OPEN (its FIRED cleared, no talk-end failure), and the
+# pickup fires again when the player comes back with room.
+MSTEP_OPEN = 0xFE                       # (24.11.1) `mstep open`: the step stays open
 MCARGO_UNGATED = "gives MCARGO without its room (room MCARGO n first: 24.11.1)"
+MCARGO_NOWAY = "a step's crate choice with no unconditional `mstep open` beside it (24.11.1)"
+
+
+def mcargo_node_bad(nd):
+    """(24.11.1) a node whose choice gives MCARGO and moves the mission
+    (`mstep`) and that offers no unconditional choice that keeps it - an
+    `mstep open`, or a step on without the crate (WAVE THEM ON's `mstep 2`),
+    or a desk's NOT YET (`dock` alone: a DOCK step's talk ending with no
+    mstep leaves it open, 24.6) - so a full hold leaves the player only a
+    failure -> [problem]"""
+    steps = any(any(n == "give" and v[0] == R_MCARGO for n, v in c["ops"])
+                and any(n == "mstep" for n, _ in c["ops"])
+                for c0 in nd["choices"] for c in variants(c0))
+    if not steps or any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"])
+                        and (any(n == "mstep" and v[0] != 0xFF for n, v in c["ops"])
+                             or [n for n, _ in c["ops"]] == ["dock"])
+                        for c0 in nd["choices"] for c in variants(c0)):
+        return []
+    return [MCARGO_NOWAY]
 
 
 def mcargo_bad(c):
@@ -2249,10 +2275,11 @@ def mcargo_selfcheck():
     """(24.11.1) THE ROOM-GATED CRATE's arms, on the talk the owner met:
     MG17BCN as shipped passes check and, played with a FULL hold, greys
     both copying choices SHIP FULL - no crate, no mstep, no learn - while
-    NO ROOM, LEAVE IT fails the step (`mstep fail`); with a free cell COPY
-    THE TABLES gives the crate and steps on. RED: the room dropped from the
-    choice (the shipped bug) is refused by check, and played full it steps
-    the mission on with no crate aboard"""
+    NO ROOM, LEAVE IT leaves the step OPEN (`mstep open`); with a free cell
+    COPY THE TABLES gives the crate and steps on. RED: the room dropped
+    from the choice (the shipped bug) is refused by check, and played full
+    it steps the mission on with no crate aboard; the exit written as a
+    bare END (the step FAILED at the talk's end) is refused"""
     import copy
     import io
     import contextlib
@@ -2296,7 +2323,7 @@ def mcargo_selfcheck():
         assert tr[1][:2] == ("grey", k) and not m.ops, (k, tr, m.ops)   # with no galaxy)
     assert tr[1][2] == REASON["room"], tr
     c, tr, m = run(talks, [2], 0)                               # ...the way out
-    assert not m.ops and tr[-1] == ("end", None) and talks[0].get("failend"), (tr, m.ops)
+    assert m.ops == [("mstep", MSTEP_OPEN)] and tr[-1] == ("end", None), (tr, m.ops)
     c, tr, m = run(talks, [3, 1], 1)                            # a free cell: on
     assert m.ops == [("give", 1), ("mstep", 2)] and (_RS.I_MSN0, 1) in c["hold"], (tr, m.ops)
     red = copy.deepcopy(talks)                                  # the shipped bug
@@ -2312,6 +2339,19 @@ def mcargo_selfcheck():
         raise AssertionError("a red arm passed: MG17BCN's crate without its room")
     c, tr, m = run(red, [3, 1], 0)
     assert ("mstep", 2) in m.ops and (_RS.I_MSN0, 1) not in c["hold"], (tr, m.ops)
+    red = copy.deepcopy(talks)                                  # the exit a failure
+    for ch in red[0]["nodes"][0]["choices"]:
+        if shown(ch["label"]) == "NO ROOM, LEAVE IT":
+            ch["ops"] = []
+    red[0]["failend"] = True
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            check(red, quiet=True)
+    except SystemExit:
+        assert "MG17BCN.BEACON: " + MCARGO_NOWAY in out.getvalue(), out.getvalue()
+    else:
+        raise AssertionError("a red arm passed: MG17BCN's exit failing the step")
     assert ids
 
 
@@ -2505,6 +2545,7 @@ def emit_inc(talks=None):
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],
          "RRTK_RCR equ %d" % R_CR, "RRTK_RJFUEL equ %d" % R_JFUEL,    # (20.13) resources
          "RRTK_RMCARGO equ %d" % R_MCARGO,      # (24.11) the talk's mission's crate
+         "RRTK_MOPEN equ %d" % MSTEP_OPEN,      # (24.11.1) `mstep open`
          "RRTK_RSFUEL equ %d" % R_SFUEL,        # (20.15) the negatives: `lose SFUEL`,
          "RRTK_FSPK equ %d" % F_SPK,            # `rep SPK`, the engine's clamp
          "RRTK_HURTMAX equ %d" % HURT_MAX,      # and the floors

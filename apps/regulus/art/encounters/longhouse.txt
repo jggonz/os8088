@@ -29,7 +29,6 @@ text THE ICE IS NEAR {PLACE}. HURRY. THE MEAD IS NOT GETTING COLDER.
 choice ON MY WAY -> END
 
 talk MG64ICE
-failend
 
 node ICE
 who none
@@ -39,7 +38,7 @@ text CUT GIVES MORE, BUT THE ICE MAY SHIFT AGAINST THE HULL.
 choice CUT DEEP : room ICE $1; room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 : give ICE $1 -> DEEP
 roll 32 : hurt 5 -> SHIFTED
-choice NO ROOM, LEAVE IT -> END
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice CUT FROM THE EDGE : room MCARGO 1; give MCARGO 1; mstep 2 -> EDGE
 
 node DEEP

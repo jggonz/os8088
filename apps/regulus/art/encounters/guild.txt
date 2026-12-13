@@ -48,6 +48,7 @@ choice HAUL THEM ABOARD : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
 choice SEARCH THE HOLD -> ROLL PLACE
 roll 102 -> FOUND
 roll 154 -> EMPTY
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
 
 node EMPTY
@@ -55,6 +56,7 @@ who none
 title THE BARGE ASTERISK
 text NOTHING ELSE ABOARD BUT A NOTE: "GONE FOR HELP. DO NOT AUDIT."
 choice HAUL THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
 
 node FOUND
@@ -64,6 +66,7 @@ text BEHIND A PANEL: A CASE OF FINE GOODS, NO RECEIPT. THE ONLY THING
 text ON THIS BARGE WITHOUT ONE.
 choice TAKE BOTH : room MCARGO 1; room LUXURIES 1; give MCARGO 1; give LUXURIES 1; mstep 2 -> ABOARD
 choice JUST THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
 
 node ABOARD

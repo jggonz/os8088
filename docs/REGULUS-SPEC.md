@@ -33081,7 +33081,7 @@ reader calls; the station core reads the byte itself (it carries no
 | `ifrep F N` | 0Ah | b, b | C | standing F >= N, signed (`NOT TRUSTED`; M4R) |
 | `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
 | `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its place (below), `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
-| `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its place, below); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) - either sweeps the crates at once, so the choice's `room` is SWEEP-marked (20.13.1) |
+| `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its place, below); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) - either sweeps the crates at once, so the choice's `room` is SWEEP-marked (20.13.1); 0FEh (`open`, 2026-12-13) the step left OPEN, unFIRED (24.11.1) |
 | `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
 | `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `unbar` | 3Bh | | E | (M4R) the speaking station's faction's standing set to `REP_BAR + 1` - the FINE's clearing (24.10); no station faction (0, past 6): nothing |
@@ -33164,31 +33164,61 @@ runs. No guest byte moved: `room MCARGO` was built with 24.11; only the
 talks lacked it (29 choices in 14 files gained it; the 65 others - offers'
 `mission 0; give MCARGO`, the tolls, the halls - already had it).
 
-**The way out.** `--check` already refuses a node whose every choice has
-a condition (a dead end when all fail), so each step node whose only
-choices were crate gives (18 of them: MG17BCN, MG18HULK, MG23RIG,
-MG30BUOY, MG34HULK, MG40HULK, MG44FARM, MG49VOTER, MG50MARSHAL, MG56BUOY,
-MG62HULK, MG63YACHT, MG64ICE, MG67KEEL, GJ3POD, GJ5SKIM, GJ6RELIEF,
-GJ9DRONE) gained **`NO ROOM, LEAVE IT -> END`**, placed before the
-node's last choice so Esc still takes that one, and its talk `failend`
-(24.2): the talk ends with no `mstep`, so 24.6's backstop FAILS the step -
-the player's own decline, not an `mstep fail` on a choice, which 24.14's
-positive groups refuse. The owner
-preferred the step to stay OPEN for a return with room made; that needs
-the guest to un-FIRE an ARRIVE step and give its place back (the POI's
-WHERE YOU HAVE BEEN bit, a MISSION SITE's VISITED record - NAV's
-knowledge, 24.4.5), which STN (3 bytes idle) cannot carry, so the exit
-FAILS the mission, said (`MISSION FAILED`), as MG15ROCK's LEAVE IT always
-did. A run already advanced past its pickup with no crate aboard is not
-trapped: the desk's NOT YET leaves (24.6's 2026-12-13 note) and the log's
-Del abandons the mission (24.7).
+**The way out KEEPS THE STEP** (*amended the same day, 2026-12-13*: the
+first cut ended the talk with no `mstep`, `failend`, so 24.6's backstop
+FAILED the mission; the owner: *"You can't make room before you choose
+(you are in a dialog). Station can grow."*). **`mstep open`** (`mstep`'s
+operand 0FEh, `rrtalk.MSTEP_OPEN`, STN's `RRTK_MOPEN`) leaves the talk's
+step OPEN: the entry's FIRED cleared and nothing else - the same step, the
+same place, so the map's `!` and the log's row stand - and it is an
+`mstep`, so `st_tmend` fails nothing. A step fires off FIRED alone (NAV's
+`ne_mfind`; since 24.4.4's 2026-12-11 rule `ne_entry` asks the log at a
+POI whose WHERE YOU HAVE BEEN bit is set, and a MISSION SITE's record is
+asked live, SK_MSN and not SPENT, VISITED or not), so nothing more is
+given back: the player makes room (dumps, sells, jettisons), flies off the
+place and back, and the pickup's talk opens again. STN's `st_tmstep`
+`.o` (`ms_ent`, the `and`; the FAIL test folded into a `ja`, 0FFh the one
+value above 0FEh, asserted): +12 image, STN 58,363 -> 58,375 bytes, the
+slot 58,368 -> 58,384 and its KB ratchet 57 -> 58 (the owner's *"Station
+can grow"*) - the carve unchanged at 407,488 bytes, the module block's
+sector padding taking the +16; no layout or `RR_ABI` move, the operand a
+byte as it was.
+
+**Where it goes - the pack's rule** (`rrtalk.mcargo_node_bad`, `--check`):
+a node whose crate choice also moves the mission (`mstep`) offers an
+UNCONDITIONAL choice that keeps it - `mstep open`, or a step on without the
+crate (MG6PICKET's WAVE THEM ON, `mstep 2`), or a desk's NOT YET (`dock`
+alone: a DOCK step's talk ending with no `mstep` is open already, 24.6) -
+so a full hold never leaves the player only a failure. 31 nodes carry
+**`NO ROOM, LEAVE IT : mstep open -> END`**, placed before the node's last
+choice so Esc still takes that one: the 18 step nodes whose only choices
+were crate gives (MG17BCN, MG18HULK, MG23RIG, MG30BUOY, MG34HULK, MG40HULK,
+MG44FARM, MG49VOTER, MG50MARSHAL, MG56BUOY, MG62HULK, MG63YACHT, MG64ICE,
+MG67KEEL, GJ3POD, GJ5SKIM, GJ6RELIEF, GJ9DRONE) and 13 whose other way was
+a failure (MG2BARGE's BARGE, EMPTY and FOUND, MG4TANK, MG8WRECK's FREE,
+SPRUNG and HOLED, MG10MINER, MG13ICE's CUT, CHIPPED and SHATTER, MG15ROCK,
+MG15RIG; MG18HULK's and MG15RIG's openings each a line shorter to fit the
+page). **Never in a DOCK talk** (`rrmsn.check_mission`): unFIRED, its step
+would open again at the very re-open 24.6's ONCE A VISIT note exists to
+stop. A step with a ship (a KILL) left open fires again on the way back,
+its ship with it. A run already advanced past its pickup with no crate
+aboard is not trapped: the desk's NOT YET leaves (24.6's 2026-12-13 note)
+and the log's Del abandons the mission (24.7).
 
 `rrtalk --selfcheck`'s `mcargo_selfcheck` plays MG17BCN full (both copies
-grey, no give, no mstep; the exit ends with none, `failend`) and with a free cell (the
+grey, no give, no mstep; the exit `mstep open`) and with a free cell (the
 crate given, step 2); red: the room dropped is refused by `--check` and,
-played full, steps on with no crate. `t_regulus_stn`'s `mcargoroom` holds
-the guest's `room MCARGO` to `rrtalk.cond` over random holds of crates,
-goods and breaches, swept and not (red: the crate's row doctored away).
+played full, steps on with no crate; the exit written as the first cut's
+bare END is refused. `rrmsn --selfcheck`: `mstep open` on a FIRED step
+leaves it active, unFIRED, its step and place as they were, and the talk's
+end fails nothing (red: the same talk with no mstep FAILS).
+`t_regulus_msnmod`'s `leaveopen` runs STN's `st_tmstep` 0FEh and
+`st_tmend` against `Run.act` / `talk_end` on a MISSION SITE step FIRED at
+its live POI (VISITED, BEEN AT), then hands that log to NAV: `ne_entry`
+fires the step again at that POI, where the FIRED log fired nothing (red:
+the `and` NOPped). `t_regulus_stn`'s `mcargoroom` holds the guest's `room
+MCARGO` to `rrtalk.cond` over random holds of crates, goods and breaches,
+swept and not (red: the crate's row doctored away).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 

@@ -245,6 +245,11 @@ def check_mission(m, talks):
             if x is not None and not t.get('failend'):
                 bad.append('%s: step %d: talk %s reaches END from %s without an mstep '
                            '(write failend to mean it)' % (nm, k + 1, t['name'], x))
+        if s['kind'] == MS_DOCK and any(o == 'mstep' and v == [MSTEP_OPEN]
+                                        for nd in byname[s['talk']]['nodes'] for c0 in nd['choices']
+                                        for o, v in c0['ops']):
+            bad.append('%s: step %d: a DOCK talk\'s `mstep open` - its step is open already, and '
+                       'unFIRED the dock opens it again at once (24.11.1, 24.6)' % (nm, k + 1))
         if s.get('mflags', 0) & (MF_KILL | MF_GONE) and not s.get('spawn'):
             bad.append('%s: step %d: KILL/GONE needs a ship' % (nm, k + 1))
         bad += _fight_won(nm, k, s, byname.get(s.get('talk')))
@@ -614,6 +619,7 @@ MG_EGIVEN = 1                   # (25.4) RRMG_EGIVEN
 ML_SET, ML_HDR, ML_STATE, ML_GNODE, ML_GPOI, ML_TNODE, ML_TPOI, ML_LANES, ML_PAY = \
     0, 1, 2, 3, 4, 5, 6, 7, 8
 MLS_STEP, MLS_CARGO, MLS_SITE, MLS_RES, MLS_FIRED, MLS_ANY = 7, 8, 0x10, 0x20, 0x40, 0x80
+MSTEP_OPEN = 0xFE               # (24.11.1) `mstep open`: the step left OPEN (rrtalk's)
 ML_INSYS, ML_NOLIM = 0xFE, 0xFF
 I_MSN0 = 232                    # (24.12) a slot's crate: I_MSN0 + slot
 
@@ -1273,6 +1279,9 @@ class Run:
                 self.end(k, DONE, c)
             elif vals[0] == 0xFF:
                 self.end(k, FAILED, c)
+            elif vals[0] == MSTEP_OPEN:     # (24.11.1) the step left OPEN: no
+                self.m[k * ML_SIZE + ML_STATE] &= ~MLS_FIRED & 255  # talk-end
+                #                             FAILED, and its place fires again
             else:
                 self.advance(k, vals[0])
                 c['place'] = self.entry_place(k)
@@ -1740,6 +1749,18 @@ def selfcheck():
     run2.talk_slot = run2.accept(run2.offer(0, g['home'], 3, 5, 0), g['home'], 3)
     run2.talk_end({})
     assert not active(run2.m, 0)
+    # (24.11.1) `mstep open`: the FIRED step left OPEN - unFIRED, the same
+    # step and place, no talk-end FAILED (the RED ARM is the line above:
+    # the same talk ended with no mstep FAILS)
+    run2.talk_slot = run2.accept(run2.offer(0, g['home'], 3, 5, 0), g['home'], 3)
+    e0 = entry(run2.m, 0)
+    run2.m[ML_STATE] |= MLS_FIRED
+    c2 = {}
+    run2.act(c2, 'mstep', [MSTEP_OPEN])
+    run2.talk_end(c2)
+    e1 = entry(run2.m, 0)
+    assert active(run2.m, 0) and e1 == e0 and not e1['state'] & MLS_FIRED, (e0, e1)
+    run2.end(0, ABANDONED)
     run2.pool[1]['raw'] = step_bytes(dict(s, where=0, mflags=MF_KILL))
     run2.talk_slot = run2.accept(run2.offer(0, g['home'], 3, 5, 0), g['home'], 3)
     run2.talk_end({})

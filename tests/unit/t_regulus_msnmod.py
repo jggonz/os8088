@@ -55,6 +55,9 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     shows ONCE a visit (its step FIRED; NOT YET's `dock` back to the menu)
     and again at a FRESH dock ([st_mfr], st_tdock's) - red: the FIRED test
     gone (the owner's endless desk), the fresh mark never spent;
+  * (24.11.1, 2026-12-13) `mstep open` (st_tmstep 0FEh) is Run.act's: the
+    step unFIRED, no talk-end FAILED, and NAV's ne_entry fires the pickup
+    again at its POI - red: the FIRED bit left set;
   * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
     ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
     ne_entry's VISITED test and ne_mhere's call doctored in the image must
@@ -648,6 +651,71 @@ def deskonce(m, seeds, rnd, n=150):
             cases += 1
             nop += want is not None
     return bad, cases, nop, nsk
+
+
+def leaveopen(tlk, nav, seeds):
+    """(24.11.1, the owner 2026-12-13: "You can't make room before you
+    choose") NO ROOM, LEAVE IT's `mstep open`: a MISSION SITE step FIRED at
+    its live SK_MSN POI asks nothing of NAV's ne_entry (the pickup spent);
+    STN's st_tmstep with 0FEh is Run.act's - the same step and place, FIRED
+    clear, an mstep taken so st_tmend fails nothing (Run.talk_end) - and
+    that log, back in NAV, fires the step again at the same POI when the
+    ship comes back -> (bad, cases)"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    S = M.rrsite()
+    bad, n = [], 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(tlk, gs)
+        setup(nav, gs)
+        tlk.near("ms_ram")
+        pi = next(pi for pi in run.headers() if run.step(pi, 1)["mflags"] & M.MF_SITE)
+        nd = g["home"]
+        nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+        nav.poke(RUN + K["RRRN_NODE"], [nd])
+        rec = bytearray(S.append(nav.st(SYS, 512), S.K_MSN, 0x82, g["nodes"][nd]["faction"], 0x1236))
+        poi = rec[3] - 1
+        nav.poke(SYS, bytes(rec))
+        nav.poke(SITES + 32 + 2 * S.RT_BYTES, bytes([nd, S.K_MSN | S.ST_VISITED << 6,
+                                                     g["nodes"][nd]["faction"], 0, 0, 0]))
+        nav.poke(VMAP_ + 2 * nd, struct.pack("<H", 1 << poi))      # (BEEN AT, as it was)
+        blk = M.new_block()
+        blk[M.ML_SET], blk[M.ML_HDR] = run.pool[pi]["set"], pi
+        blk[M.ML_STATE] = 1 | M.MLS_SITE | M.MLS_RES | M.MLS_FIRED
+        blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, 2, nd
+        struct.pack_into("<H", blk, M.O_PKEY, enc_pkey())
+
+        def arrive(log):
+            nav.poke(MLOG, log)
+            nav.poke(NE + 38, [0x77])                               # NE_MPEND
+            nav.mu.reg_write(UC_X86_REG_BX, poi)
+            nav.near("ne_entry", ax=0, ds_state=True)
+            return nav.st(NE + 38, 1)[0]
+        if arrive(bytes(blk)) != 0xFF:
+            bad.append("%04X: a FIRED step fired again" % gs)
+            return bad, n
+        tlk.poke(MLOG, bytes(blk))
+        put(tlk, "st_tmk", [0])
+        put(tlk, "st_tmst", [0])
+        tlk.mu.reg_write(UC_X86_REG_BX, 0xFE)
+        tlk.near("st_tmstep")
+        run.m[:] = bytes(blk)
+        run.talk_slot = 0
+        c = dict(here=nd)
+        run.act(c, "mstep", [0xFE])
+        tlk.near("st_tmend")
+        run.talk_end(c)
+        log = tlk.st(MLOG, len(blk))
+        n += 1
+        if log != bytes(run.m) or not M.active(run.m, 0):
+            bad.append("%04X: mstep open - guest %s rrmsn %s" % (gs, log[:12].hex(),
+                                                                bytes(run.m)[:12].hex()))
+            return bad, n
+        if arrive(log) != 0:
+            bad.append("%04X: the step left open does not fire again at POI %d (NE_MPEND %02X)"
+                       % (gs, poi, nav.st(NE + 38, 1)[0]))
+            return bad, n
+    return bad, n
 
 
 def surfmenu(m):
@@ -1622,6 +1690,16 @@ def main():
     check(not bad and n, "%d END MISSION fights over: NAV's ne_mgone in slot 6 is Run.ship_gone - "
           "not won, the step again at its body, its VISITED bit clear; won, the next body "
           "(25.8)" % n, "25.8: " + "; ".join(bad))
+    bad, n = leaveopen(tlk, nav, seeds)
+    check(not bad and n, "%d steps left OPEN (`mstep open`): st_tmstep is Run.act, st_tmend fails "
+          "nothing, and NAV fires the pickup again when the ship comes back" % n,
+          "24.11.1: " + "; ".join(bad))
+    img0 = open(os88build.at("build/rrstn.bin"), "rb").read()
+    L0 = I.labels(os88build.at("build/rrstn.lst"))
+    j = img0.index(b"\x26\x80\x67", L0["st_tmstep"])     # and byte [es:bx + ML_STATE], ~FIRED
+    redo = mod("rrstn", patch=[("st_tmstep", j - L0["st_tmstep"], b"\x90" * 5)])
+    check(bool(leaveopen(redo, nav, seeds[:2])[0]), "RED ARM: `mstep open` that leaves the step "
+          "FIRED - the talk fails nothing, but the pickup never fires again", "24.11.1")
     bad, n = msnav(nav, seeds)
     check(not bad and n, "%d arrivals: NAV's ne_mfind fires a MISSION SITE step at its own live "
           "SK_MSN POI only, ne_entry past the bit while it is KNOWN" % n,

@@ -189,6 +189,7 @@ roll 160 [+60 fitted MASTHEAD] -> DEEP
 roll 72 : hurt 10 -> SHRUG
 roll 24 : hurt 20 -> SLAM
 choice LOWER IT ON A LINE : room MCARGO 1; lose SFUEL 4; give MCARGO 1; mstep 2 -> DEEP
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep GORSE -1 -> END
 
 node DEEP
@@ -219,13 +220,14 @@ who none
 title A DEAD GORSE RIG
 text AN OLD RIG, LEFT MID-SHIFT. ITS DRILL STILL POINTS DOWN.
 para
-text THE SENSOR CAN RIDE THE SHAFT IF THE DRILL TURNS, BUT ITS OLD WIRING
-text MAY SURGE INTO YOUR SHIP. LOWERING IT BY HAND BURNS SUBSPACE FUEL.
+text THE SENSOR CAN RIDE THE SHAFT ON THE DRILL, BUT ITS WIRING MAY SURGE.
+text LOWERING IT BY HAND BURNS SUBSPACE FUEL.
 choice START THE DRILL : room MCARGO 1; give MCARGO 1; mstep 3 -> ROLL
 roll 160 [+60 fitted MASTHEAD] -> DOWN
 roll 64 : jam ANY -> SURGE
 roll 32 : hurt 15 -> KICK
 choice LOWER IT BY HAND : room MCARGO 1; lose SFUEL 4; give MCARGO 1; mstep 3 -> DOWN
+choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep GORSE -1 -> END
 
 node DOWN
