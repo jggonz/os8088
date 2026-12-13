@@ -4875,6 +4875,13 @@ def play(data, trace=None, events=None):
         return False, 'start state damaged', None
     if h['sysrec'] and crc16(h['sysrec']) != h['sys_crc']:
         return False, 'system record damaged', None
+    if h['sysrec'] and EVT_LAUNCH not in EVENT_HOOKS:   # (17.14) a SYSTEM
+        # flight ticks NAV before FLT, every tick: replayed bare, its first
+        # checkpoint after NAV moves the block is a false DIVERGED (a guest
+        # QUICK SKIRMISH, 18.26.5, read so on 2026-12-13). rrnav's replay
+        # installs EVT_LAUNCH's hook with NAV's tick (_with_nav).
+        return False, ('a SYSTEM flight (a system record in the file): '
+                       'replay it with rrnav.play_system - NAV ticks too'), None
     st = unpack_start(h['start'])
     s = h['stream']
     pos = done = 0

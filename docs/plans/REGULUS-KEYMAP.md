@@ -410,7 +410,8 @@ the player is told: a hint string, the tutorial's controls list, or no).
 | system MAP | Esc, M | back | `nv_kmap` | foot `M:BACK` |
 | | G | the galaxy map | `nv_kmap` | no |
 | | J, Enter | engage the choice | `nv_kmap` | foot `J,ENTER:ENGAGE` |
-| | Up / Down | the choice | `nv_kmap` | foot `ARROWS:SELECT` |
+| | Up / Down | the choice | `nv_kmap` | foot `ARROWS:SELECT/PAGE` |
+| | Left / Right | the short scan's page: the scan, the PRICES (REGULUS-SPEC 17.12.1.5, 2026-12-13) | `nv_kmap` | foot `ARROWS:SELECT/PAGE`, the mark `<1/2>` |
 | | F10 | a run: back to SYSTEM, which saves | `sc_frame` | no |
 | galaxy map | Esc, G | back to SYSTEM | `nv_kgal` (rrgmap.inc) | foot `G BACK` |
 | | M | the system map | `nv_kgal` | foot `M SYSTEM` |
