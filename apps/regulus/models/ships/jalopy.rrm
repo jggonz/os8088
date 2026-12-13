@@ -11,7 +11,6 @@
 # nothing on a pirate does. Pirate trim: dark prongs, a red cab.
 model jalopy
 
-level near
 hull disc
 vm s 11 0 -1
 vm sb 6 -2 -11
@@ -41,36 +40,3 @@ v c3 15 0 -5
 v c4 12 0 7
 auto red
 paint glass c1 c3 c4
-
-level mid
-hull disc
-vm s 11 0 -1
-vm sb 6 0 -11
-vm sf 6 0 8
-v sa 0 5 -2
-auto dark
-paint hull sf.r sf.l sa
-paint dust s.r sf.r sa
-paint red s.l sf.l sa
-paint steel s.r sb.r sa
-paint dark s.l sb.l sa
-paint glow sb.r sb.l sa
-
-hull prong.r
-v p1.r 1 0 8
-v p2.r 6 0 8
-v p4.r 4 0 15
-f dark p1.r p2.r p4.r
-f dark p1.r p4.r p2.r
-hullm prong.l
-
-level far
-hull body
-v f 0 0 15
-vm s 12 0 -1
-vm b 6 0 -11
-v a 0 5 -2
-auto dark
-paint red f s.r a
-paint dust f s.l a
-paint glow b.r b.l a

@@ -7,7 +7,6 @@
 # colours (the Dart's and Pincer's: dark and red). Never a player class.
 model cutter
 
-level near
 hull body
 v nose 0 0 15
 vm s 5 0 -6
@@ -33,30 +32,3 @@ auto steel
 paint dark r1.r r3.r r4.r
 paint glow r2.r r3.r r4.r
 hullm blade.l
-
-level mid
-hull body
-v nose 0 0 15
-vm s 5 0 -6
-v t 0 4 -12
-v b 0 -3 -12
-auto steel
-paintm dark nose s.r b
-paintm glow s.r t b
-
-hull fin
-v f1 0 3 -1
-v f2 0 13 -12
-v f3 0 5 -11
-f red f1 f3 f2
-f red f1 f2 f3
-
-level far
-hull body
-v nose 0 0 15
-vm s 8 -1 -10
-v t 0 12 -13
-v b 0 -2 -12
-auto red
-paintm dark nose s.r b
-paintm glow s.r t b

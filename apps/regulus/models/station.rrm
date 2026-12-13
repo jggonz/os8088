@@ -4,7 +4,6 @@
 # steel-blue solar panels standing out from its sides.
 model station
 
-level near
 hull tower
 vm a 4 14 0
 vm b 2 14 4
@@ -26,32 +25,3 @@ v p4.r 6 -6 0
 f steel p1.r p4.r p3.r p2.r
 f steel p1.r p2.r p3.r p4.r
 hullm panel.l
-
-level mid
-hull tower
-vm a 3 14 3
-vm b 3 14 -3
-vm c 3 -14 3
-vm d 3 -14 -3
-auto hull
-paint red a.r a.l b.l b.r
-paint red c.r c.l d.l d.r
-
-hull panel.r
-v p1.r 6 6 0
-v p2.r 15 6 0
-v p3.r 15 -6 0
-v p4.r 6 -6 0
-f steel p1.r p4.r p3.r p2.r
-f steel p1.r p2.r p3.r p4.r
-hullm panel.l
-
-level far
-hull tower
-vm a 3 14 3
-vm b 3 14 -3
-vm c 3 -14 3
-vm d 3 -14 -3
-auto hull
-paint red a.r a.l b.l b.r
-paint red c.r c.l d.l d.r

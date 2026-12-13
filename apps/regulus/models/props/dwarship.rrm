@@ -8,7 +8,6 @@
 # warship's, the corvette's length.
 model dwarship
 
-level near
 hull body
 vm ru 5 4 -14
 vm rd 5 -4 -14
@@ -36,29 +35,3 @@ v t4 -1 4 -3
 v t5 0 8 -6
 auto steel
 paint dark t1 t5 t2
-
-level mid
-hull body
-vm ru 5 4 -14
-vm rd 5 -4 -14
-vm fu 4 3 4
-vm fd 4 -4 4
-auto dark
-paint red ru.r ru.l fu.r fu.l
-paint steel ru.r ru.l rd.r rd.l
-
-hull prow
-v p1 -3 -9 7
-v p2 4 -7 8
-v p3 1 -11 9
-v p4 0 -6 15
-auto dark
-paint red p1 p2 p4
-
-level far
-hull body
-vm ru 5 3 -14
-vm rd 5 -4 -14
-v fn 0 0 4
-auto dark
-paint red ru.r ru.l fn

@@ -7,7 +7,6 @@
 # ship whose widest point is at the front.
 model corvette
 
-level near
 hull body
 vm ru 5 4 -13
 vm rd 5 -4 -13
@@ -35,32 +34,3 @@ auto steel
 paint glow n1.r n2.r n3.r
 paint dark n1.r n3.r n4.r
 hullm nac.l
-
-level mid
-hull body
-vm ru 5 4 -13
-vm rd 5 -4 -13
-vm fu 3 3 9
-vm fd 3 -3 9
-auto dark
-paint violet ru.r ru.l fu.r fu.l
-paint glow ru.r ru.l rd.r rd.l
-paint steel fu.r fu.l fd.r fd.l
-
-hull prow
-vm w 12 0 9
-v pu 0 3 9
-v pn 0 -1 15
-auto red
-paint dark w.r w.l pn
-paint dark w.r w.l pu
-
-level far
-hull body
-vm ru 5 3 -13
-vm rd 5 -3 -13
-vm w 12 0 10
-auto dark
-paint violet ru.r ru.l w.r w.l
-paint glow ru.r ru.l rd.r rd.l
-paintm red ru.r rd.r w.r

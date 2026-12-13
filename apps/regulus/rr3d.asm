@@ -152,7 +152,9 @@ R3_PCC      equ 24                  ; cuts kept a frame (r3_pcutc)
 R3_NSLOT    equ 3                   ; rrrender NSLOT: the backdrop, 2 objects
 R3_IL       equ 4 * R3_NSLOT        ; r3_cur/r3_prv + R3_IL: db the BACKDROP's
 R3_HSZ      equ R3_IL + 2           ; box is interlaced (11.3.1), then a pad
-R3_LVHDR    equ 10                  ; a level record's header (rrmodel)
+R3_LVHDR    equ 10                  ; a mesh record's header (rrmodel)
+R3_MHDR     equ 4                   ; a model blob's: 'RM', R3_MVER, radius -
+R3_MVER     equ 2                   ; then its ONE mesh (RR_ABI 188: no levels)
 
 ; a projected vertex
 V_X16       equ 0                   ; dw vx' = vx16 + 8w + 8 (1/16 px): the pixel
@@ -1257,26 +1259,16 @@ r3_init:
     mov [r3_fsv + 4], ax
     mov byte [r3_gen], 0
     mov di, r3_hfp
-    xor bx, bx
+    mov si, r3_mdl
 .m:
-    mov [r3_mi], bx
-    shl bx, 1
-    mov bx, [r3_mdl + bx]
-    mov [r3_blob], bx
-    xor si, si
-.l:
-    mov [r3_li], si
-    mov bx, [r3_blob]
-    shl si, 1
-    add bx, [bx + 4 + si]           ; BX = the level record
-    call r3_convlevel               ; (DI += 8)
-    mov si, [r3_li]
+    mov bx, [si]
     inc si
-    cmp si, 3
-    jb .l
-    mov bx, [r3_mi]
-    inc bx
-    cmp bx, RRMDL_OWN
+    inc si
+    push si
+    add bx, R3_MHDR                 ; BX = the model's one mesh (RR_ABI 188:
+    call r3_convlevel               ; no levels of detail; DI += 8)
+    pop si
+    cmp si, r3_mdl + 2 * RRMDL_OWN
     jb .m
     jmp short r3_ok
 
@@ -1320,8 +1312,8 @@ r3_d2:
 ; read there at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id;
 ; each blob an LZB stream since the size pass, 11.6.5: RRSV_UNLZB) - or
 ; COPIED out of R3D's own image (a built-in, already converted) into r3_guest,
-; and CONVERTED there exactly as INIT converts R3D's own (one r3_convlevel a
-; level, its hull words the guest's row of r3_hfp; a built-in's copy is
+; and CONVERTED there exactly as INIT converts R3D's own (one r3_convlevel,
+; its hull words the guest's row of r3_hfp; a built-in's copy is
 ; walked, not converted again), the livery's material pairs (the part's
 ; trailer) applied to every face as it goes: once an id and livery, on the
 ; first frame that names them (an area's first, a scan's first).
@@ -1462,29 +1454,14 @@ r3_gload:
     pop es
 .ck:
     cmp word [r3_guest], 'R' | 'M' << 8 ; a model (rrmodel.model_bytes):
-    jne .no1                        ; 'RM', 1, 3 levels, each level's
-    cmp word [r3_guest + 2], 1 | 3 << 8 ; offset inside the blob
+    jne .no1                        ; 'RM', 2, its radius, then its one
+    cmp byte [r3_guest + 2], R3_MVER    ; mesh (RR_ABI 188: no levels)
     jne .no1
-    xor si, si
-.lc:
-    cmp [r3_guest + 4 + si], dx
-    jae .no1
-    inc si
-    inc si
-    cmp si, 6
-    jb .lc
-    mov di, r3_hfp + 8 * 3 * RRMDL_OWN
-    xor si, si
-.lv:
-    mov [r3_li], si
-    shl si, 1
-    mov bx, [r3_guest + 4 + si]
-    add bx, r3_guest                ; BX = the level record
+    cmp dx, R3_MHDR + R3_LVHDR
+    jb .no1
+    mov di, r3_hfp + 8 * RRMDL_OWN
+    mov bx, r3_guest + R3_MHDR      ; BX = the mesh
     call r3_convlevel               ; (DI += 8)
-    mov si, [r3_li]
-    inc si
-    cmp si, 3
-    jb .lv
     mov al, [r3_gnew]
     mov [r3_gid], al
     mov al, [r3_glnew]
@@ -1506,7 +1483,8 @@ r3_gload:
     stc
     ret
 
-; r3_convlevel - BX = a level record (rrmodel.py's layout), DI -> its four
+; r3_convlevel - BX = a model's mesh record (rrmodel.py's layout, a 'level'
+; until RR_ABI 188 took the levels of detail out), DI -> its four
 ; hull-first-face words, which this fills; DI += 8.
 r3_convlevel:
     lea si, [bx + R3_LVHDR]
@@ -1671,23 +1649,13 @@ r3_xform:
     jnc .mok
     xchg ax, bx
 .mok:
-    mov al, [si + RRSO_LEVEL]
-    and al, ~RRSOL_LIV & 0FFh
-    mov ah, 0
-    cmp al, 3
-    jb .lvk
-    sub al, RRSOL_PERSP             ; RRSOL_PERSP | the level (RR_ABI 35)
-    cmp al, 3
-    jae .cull
-    inc ah
-.lvk:
-    mov [r3_ppf], ah
-    xor bh, bh                      ; the level record and its hull words
-    xor ah, ah
+    mov al, [si + RRSO_LEVEL]       ; RRSOL_PERSP (RR_ABI 35): 1 in r3_ppf -
+    and al, RRSOL_PERSP             ; and no level bits (RR_ABI 188: ONE
+    rol al, 1                       ; mesh a model, whatever the range)
+    rol al, 1
+    mov [r3_ppf], al
+    xor bh, bh                      ; the mesh and its hull words
     mov cx, bx
-    shl cx, 1
-    add cx, bx                      ; model * 3
-    add cx, ax                      ; + level
     shl cx, 1
     shl cx, 1
     shl cx, 1
@@ -1695,10 +1663,7 @@ r3_xform:
     mov [di + O_HFP], cx
     shl bx, 1
     mov bx, [r3_mdl + bx]
-    shl ax, 1
-    xchg ax, si
-    add bx, [bx + 4 + si]
-    xchg ax, si
+    add bx, R3_MHDR
     mov [di + O_LV], bx
     mov [r3_lv], bx
     mov ax, [si + RRSO_RANGE]
@@ -8862,9 +8827,6 @@ R3VAR r3_F7y, 2
 R3VAR r3_kx, 2
 R3VAR r3_ky, 2
 R3VAR r3_inks, 2
-R3VAR r3_mi, 2
-R3VAR r3_li, 2
-R3VAR r3_blob, 2
 R3VAR r3_hp, 2
 R3VAR r3_pob, 2
 R3VAR r3_po, 2
@@ -9030,7 +8992,7 @@ R3VARF r3_lsv, 20                   ; r3_laceon: the phase-1 entries' bytes
 %endif
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
-R3VAR r3_hfp, 8 * 3 * (RRMDL_OWN + 1)   ; ...and the guest's (11.6)
+R3VAR r3_hfp, 8 * (RRMDL_OWN + 1)   ; ...and the guest's (11.6)
 R3VAR r3_gid, 1                     ; the PROP in the guest slot, 0 none
 R3VAR r3_gnew, 1                    ; (the one being loaded)
 R3VAR r3_gliv, 1                    ; ...its LIVERY bits (11.6.3, RRSOL_LIV)

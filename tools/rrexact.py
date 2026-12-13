@@ -876,7 +876,7 @@ def props_scenes():
     # culled; a flash
     def ring(c, ang):
         r = max(1, int(sum(x * x for x in c) ** 0.5))
-        return {"model": "lanegate", "level": 0 if r < 2000 else 1, "persp": True,
+        return {"model": "lanegate", "persp": True,
                 "centre": list(c), "basis": [list(b) for b in R.euler_basis(*ang)], "range": r}
     gl = 1
     for nm, (cx, cy), ang, zs in (

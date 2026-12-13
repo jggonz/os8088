@@ -9,6 +9,9 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
                                                     # RRBENEMY=row of rrsim.SHIP_NAMES,
                                                     # default 1 the gunship;
                                                     # RRBRANGE=hu, default 650;
+                                                    # RRBAPPROACH=FAR:NEAR:FRAMES an
+                                                    # approach, the range falling
+                                                    # linearly (11.6.6);
                                                     # RRBTURN=0 the player's
                                                     # stick let go;
                                                     # RRBETIER=its danger tier (A5);
@@ -197,6 +200,10 @@ def enemy_pose(f):
     import rrrender as R
     c = int(os.environ.get("RRBRANGE", "650"))
     r = c + c * 150 // 650 * math.sin(f / 23.0)
+    ap = os.environ.get("RRBAPPROACH")      # "FAR:NEAR:FRAMES" - an APPROACH:
+    if ap:                                  # the range falls linearly from FAR
+        a0, a1, an = (int(v) for v in ap.split(":"))    # to NEAR over FRAMES
+        r = a0 + (a1 - a0) * min(f, an) / float(an)     # (REGULUS-SPEC 11.6.6)
     x = r * 0.10 * math.sin(f / 17.0)
     y = r * 0.07 * math.cos(f / 13.0)
     z = math.sqrt(r * r - x * x - y * y)

@@ -7,7 +7,6 @@
 # behind - nose and tail never read the same.
 model fighter
 
-level near
 hull body
 v nose 0 0 15
 vm sh 4 0 2
@@ -32,37 +31,3 @@ paint dark sh.r tail.r td.r
 paint red sh.r tu.r td.r
 paint steel tail.r tu.r td.r
 hullm wing.l
-
-level mid
-hull body
-v nose 0 0 15
-vm tail 4 -2 -12
-v topr 0 4 -12
-auto hull
-paintm glass nose tail.r topr
-paint dark nose tail.r tail.l
-paint glow tail.r topr tail.l
-
-hull wing.r
-v sh.r 4 -1 2
-v rt.r 4 -1 -12
-v tu.r 14 5 -11
-v td.r 14 -5 -11
-auto hull
-paint hull sh.r rt.r tu.r
-paint dark sh.r rt.r td.r
-paint red sh.r tu.r td.r
-paint steel rt.r tu.r td.r
-hullm wing.l
-
-level far
-hull body
-v nose 0 0 15
-vm tu 14 5 -11
-vm td 14 -5 -11
-auto hull
-paint hull nose tu.r tu.l
-paint dark nose td.r td.l
-paint red nose tu.r td.r
-paint red nose tu.l td.l
-paint glow tu.r tu.l td.r td.l

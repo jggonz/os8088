@@ -456,7 +456,7 @@ def overview(names, adapter, out, r=2000):
 
 def report(names):
     lines = []
-    hdr = ("| model | class | near h/f/v | mid h/f/v | far h/f/v | radius | bytes | judged at "
+    hdr = ("| model | class | hulls/faces/verts | radius | bytes | judged at "
            "| CGA mean/worst k | Herc mean/worst k | VGA mean/worst k | faces drawn | rows (CGA) |")
     lines.append(hdr)
     lines.append("|" + "---|" * (hdr.count("|") - 1))
@@ -469,8 +469,8 @@ def report(names):
         for ad in ("cga", "herc", "planar16"):
             st = stats(n, ad)
             cs.append(st)
-        lines.append("| %s | %s | %s | %s | %s | %d | %d | %s | %d/%d | %d/%d | %d/%d | %.1f | %.0f |" % (
-            n, klass(n), lv[0], lv[1], lv[2], m["radius"], len(RM.model_bytes(m)), at,
+        lines.append("| %s | %s | %s | %d | %d | %s | %d/%d | %d/%d | %d/%d | %.1f | %.0f |" % (
+            n, klass(n), lv[0], m["radius"], len(RM.model_bytes(m)), at,
             cs[0][0] / 1000, cs[0][1] / 1000, cs[1][0] / 1000, cs[1][1] / 1000,
             cs[2][0] / 1000, cs[2][1] / 1000, cs[0][2], cs[0][3]))
     return "\n".join(lines)
