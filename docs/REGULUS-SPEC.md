@@ -3942,7 +3942,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 | offset | field |
 |---|---|
-| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16); `RRSF_FACET` 16 (5.3); `RRSF_BDKEEP` 32 and `RRSF_DUSTX` 64 (11.3.5, `RR_ABI` 42) |
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16); `RRSF_FACET` 16 (5.3); `RRSF_BDKEEP` 32 and `RRSF_DUSTX` 64 (11.3.5, `RR_ABI` 42); `RRSF_SHIP` 128: THE SHIPS KEPT (11.3.6) |
 | 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
@@ -4826,6 +4826,104 @@ exclusion box never set (a dust dot in the plate from the first frame).
 dust state, has R3D and rrrender disagree on one respawned particle - with
 neither new flag (`rrexact ... file` on the same packets without
 `dustx`); the keep group steers round it and it is filed under Owed.
+
+### 11.3.6 The ships KEPT (`RRSF_SHIP`, 2026-12-13: EXPERIMENTAL)
+
+docs/plans/REGULUS-PERF-PLAN.md item 3.3. A ship in a fight slides across
+the view far more than its outline changes, and half of what a mesh costs
+is not its rows: the turn's nine products, the vertices, the cull, every
+edge's set-up and every segment's. Under `RRSF_SHIP` R3D keeps what the
+polygon filler was GIVEN for each of the packet's two objects and, while
+the mesh has not changed by more than a pixel or so, puts that down again,
+moved by whole pixels to where the ship now is.
+
+**The rule** (`rrrender.ship_keep`, `r3_sktest`). After the eye-line turn
+(11.3.4) the mesh's three axes scaled to the view are `sx[i]`, `sy[i]`
+(1/256 px a lattice unit: the six products `r3_xform` scales the vertices
+by). A frame REPLAYS the slot's record when
+
+- the record is of this model, level and livery (the packet's
+  `RRSO_MODEL` word), and the object is not on the true-perspective path
+  (11.3.3) - that path keeps nothing and ends a record;
+- each of the six is within `SHIP_THR // ext[i]` of the record's, `ext[i]`
+  the model's extent along that axis in lattice units (`R3_KTHR`,
+  `r3_sktht`; `SHIP_THR` is 384): the axis's farthest point has moved
+  1.5 px at most, so no vertex is more than the three axes' sum from
+  where a full draw would put it (measured: 1.0 to 1.7 px at the median,
+  3.4 px at the worst, in the benchmark and four bot fights);
+- the record was not cut by the view's BOTTOM edge if it is to move up
+  (rows below the view were never recorded; rows above it are).
+
+The move is `(c - c_record + 8) >> 4` on each axis, `c` the projected
+centre in 1/16 px. The comparison is always against the RECORD, never
+against the frame before, so replays do not add their errors and there is
+no limit on how many follow one another: a ship holding its attitude is
+drawn in full once. Any other frame is drawn in full and recorded again.
+The object's box in the dirty list is the record's vertices' box, moved.
+
+**The record** (`R3_KBUF` 640 bytes a slot, `r3_skr`): in drawing order,
+a face's two bytes (its TRUE ink, 80h) and each of its segments' 14 - the
+first row and the row after the last, x0 and x1 in whole pixels, their
+1/256, and the two slopes as the cores' four patched bytes. `FFh, 80h`
+ends it. A record that does not fit is no record (the largest met is 489
+bytes, a prowler filling the view). The hit flash is the replay's ink
+(`R3_KFLASH`) and not the record's, so a flash neither ends a record nor
+is kept in one.
+
+**Recording** is two hooks patched in round `r3_drawobj` for the one mesh
+(`r3_skobjf`): `R3KINK`'s first four bytes (a face: `r3_skface`) and
+`r3p_seg`'s (a segment: `r3_skseg`). **Replaying** (`r3_skdraw`) is the
+segment loop alone: the ink's core chosen as ever (`r3_kink`), the
+segment's end and four slope bytes stored where `R3KP` says the core
+keeps them, and the core entered at its row. A segment the view's top or
+bottom cuts goes through `r3p_seg`, which clips it as it would the
+original. `r3_sktest` stands in for `r3_xform`'s `CALL r3_turn`; on a
+replay it leaves `r3_xform` for its box, and on a full draw `r3_xform`
+reads the six products it has made rather than multiplying again.
+
+**No option, no cost** (5.4): every hook is a patch `r3_skset` makes when
+a packet first carries the flag and undoes when one does not; `r3_ilframe`
+is where it is asked, and a packet under `RRSF_NAVX` never asks (NAV's
+objects are large and its view a sub-window). A change of view
+(`r3_setgeom`) ends both records. The PLANAR build (R3DP) keeps nothing:
+it draws every frame in full and the flag changes nothing there.
+
+**Who sets it.** FLT, with FAST BACKDROPS (`RRO_FACET`, F5) while this is
+an experiment: `fl_optap` ors `FL_SHIPKEEP` beside `RRSF_FACET`. The
+options record has no byte of its own for it yet and `RR_ABI` is not
+bumped for the flag (an R3D that does not know it ignores it); both are
+for the merge with the interface work.
+
+**Measured** (MartyPC, 5150 + CGA, `il=1,dust=1,neb=1`, 239 frames, the
+same tree without the flag against with): 65% of the benchmark's frames
+replay. A replayed frame's mesh is 86k cycles against 130k and its
+transform 28k against 43k; a full frame pays 11k for the recording.
+
+| area | mean | heaviest tenth | real fps, mean | heaviest tenth |
+|---|---|---|---|---|
+| nebula (7) | 351k -> 317k | 424k -> 387k | 13.2 -> 14.7 | 10.8 -> 12.0 |
+| sun (5) | 336k -> 302k | 403k -> 369k | 13.8 -> 15.6 | 11.5 -> 12.6 |
+| templates (9) | 357k -> 322k | 460k -> 424k | 12.9 -> 14.5 | 9.9 -> 10.9 |
+| derelict (12) | 361k -> 326k | 467k -> 424k | 12.8 -> 14.3 | 9.8 -> 10.8 |
+| planet (6) | 354k -> 319k | 447k -> 412k | 13.1 -> 14.6 | 10.3 -> 11.2 |
+
+Against bot fights out of `rrsim` the reference replays 65% of a gunship
+fight's frames, 54% of a raider's, 52% of a fighter's and 44% of a
+prowler's, so a prowler fight gains about two thirds of the above.
++1,372 bytes of code in R3DC (the site table's 64 among them) and 1,370
+of bss.
+
+**Rows.** `rrexact.py MACHINE ADAPTER ship`: 78 scenes - a gunship drawn
+and slid, nearer and turned by a little (replayed) and by a lot (in
+full), flashing kept and in full, over each edge of the view and a
+corner, out of the view and back, a record made across the bottom edge
+and across the top, another model and level, an interlaced planet behind,
+two ships kept at once, crossing and swapping order, the flag off and on.
+Exact on CGA, both Hercules builds and VGA (pixels, the dirty list, the
+glass). Red on purpose, once: `R3_KTHR` 512 against the reference's 384
+(8 scenes differ, the first "KS after flash b"). And 99 frames of the
+benchmark (areas 5, 7, 9; the card's memory against `rrrender` rendering
+the run's own packets in order, `rrlook.py exact`) equal byte for byte.
 
 ### 11.4 Where the tables and models live
 

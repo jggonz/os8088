@@ -328,8 +328,8 @@ measures CGA and names their rows in the final pass.
 
 ## 6. Decisions the owner holds
 
-1. **3.3's look**: the ship's pose a frame stale on alternate frames.
-   Decided from the side-by-side sheet.
+1. **3.3's look**: BUILT (7.3) as "the outline held while it has moved
+   under 1.5 px", switched by FAST BACKDROPS. Decided on the machine.
 2. **3.2's dead band**: a planet's terminator and a template turning in
    steps of up to 2.8 degrees.
 3. **3.10**: whether a `RR_SIMVER` and 56 re-recordings are worth ~0.2
@@ -397,7 +397,63 @@ packets byte for byte (`rrlook.py exact`); `rrexact` runs in the final
 pass, with the Hercules builds, which share the code and are not yet
 looked at.
 
-### 7.3 Found on the way
+### 7.3 Item 3.3, the ships kept: BUILT, behind FAST BACKDROPS (2026-12-13)
+
+REGULUS-SPEC 11.3.6 is the contract. What changed from the idea above:
+
+- **Not "every other frame".** The rule compares the mesh's six scaled
+  axes with the RECORD's and replays while each is within 1.5 px at its
+  tip, for as many frames as that holds. The first build allowed one
+  replay per record and replayed 49% of the benchmark's frames; without
+  the limit it is 65%, at the same error (a replay is never further from
+  the true picture than the threshold, however many came before).
+- **Not spans.** The record is what the polygon filler was given (each
+  segment's rows, ends and slopes: 14 bytes), not each row's ends, so a
+  ship filling the view is under 500 bytes and the replay runs the same
+  row cores.
+- **The flash is an ink**, so the 86 flashing frames of the benchmark
+  replay like any other.
+
+Same tree, the flag off against on, cycles a frame (PREDICTED above:
+-41k at the mean, -45k in the heaviest tenth):
+
+| area | mean | heaviest tenth | real fps, mean | real fps, heaviest tenth |
+|---|---|---|---|---|
+| nebula (7) | 351k -> 317k (-34.1k) | 424k -> 387k (-37.4k) | 13.2 -> 14.7 | 10.8 -> 12.0 |
+| sun (5) | 336k -> 302k (-34.8k) | 403k -> 369k (-34.0k) | 13.8 -> 15.6 | 11.5 -> 12.6 |
+| templates (9) | 357k -> 322k (-34.8k) | 460k -> 424k (-36.9k) | 12.9 -> 14.5 | 9.9 -> 10.9 |
+| derelict (12) | 361k -> 326k (-34.7k) | 467k -> 424k (-42.4k) | 12.8 -> 14.3 | 9.8 -> 10.8 |
+| planet (6) | 354k -> 319k (-35.0k) | 447k -> 412k (-35.6k) | 13.1 -> 14.6 | 10.3 -> 11.2 |
+
+A replayed frame is 291k (mesh 86k, transform 28k); a full one is 365k,
+13k MORE than before (the recording). So the frames are uneven: 61 ms
+and 77 ms. Against a prowler (44% replayed, the ship half the size) the
+gain is about two thirds of the table's.
+
+Pixels: `rrexact ... ship` (78 scenes, new) exact on all four builds and
+red when the threshold is changed; 99 benchmark frames equal the
+reference.
+
+**How to try it**: FAST BACKDROPS (F5) on is kept ships on; off is the
+game as it was (and a nebula's full facets). `MODES=true,keep1,keep
+python3 tools/rrlook.py fight OUT.gif fighter prowler 7 300` draws the
+true picture beside the first build's rule and the shipped one.
+
+**Open**, each a decision or a follow-up:
+
+1. The look, on the real machine: 1.5 px at an axis's tip is
+   `R3_KTHR`/`SHIP_THR` 384. 256 (1 px) replays 49% of the benchmark and
+   37% of a prowler fight.
+2. An option byte of its own and the `RR_ABI` bump, at the merge with
+   the interface work.
+3. The recording's 13k on a full frame: a frame whose mesh has just
+   moved by more than twice the threshold is unlikely to be replayed
+   next, and could go unrecorded (PREDICTED: -4k at the mean in a fast
+   fight, nothing in the benchmark).
+4. The planar build (VGA, EGA) draws in full: its polygon filler is
+   another (`rr3dp.inc`).
+
+### 7.4 Found on the way
 
 - **A mode set from the title crashed** on the base branch's `rr_npool`
   (REGULUS-SPEC 23.19.13): `rr_links` names NAV's IMAGE in M2 whether or
@@ -412,4 +468,8 @@ looked at.
   was; the card's memory (`MEMSHOT=1`) against `rrrender` is the
   timing-free check, and the dust in a packet differs between two runs
   of different speed (the frames before the bench takes the clock).
-
+- **`r3_draw` called `r3_ilframe` twice** a frame whenever any option
+  flag was in the packet (the base branch's; about 300 cycles). One call
+  now.
+- `rrexact.py` leaves its MartyPC running when it ends (two processes a
+  run, orphaned); they are stopped by hand here.

@@ -160,7 +160,30 @@ def mesh_transform(obj, g):
 R.mesh_transform = mesh_transform
 
 
+class _Kept:
+    nfull = nreuse = 0
+
+
+def render_kept(scenes, replays):
+    """The sequence as R3D draws it under RRSF_SHIP (rrrender's own rule),
+    a record replayed for at most `replays` frames in a row."""
+    was, R.SHIP_REPLAYS = R.SHIP_REPLAYS, replays
+    frames, st, prev, ru = [], {}, None, _Kept()
+    try:
+        for sc in scenes:
+            fr = R.render(dict(sc, shipkeep=True), "cga", prev, st)
+            prev = fr
+            frames.append(fr)
+            ru.nreuse += fr.replays
+            ru.nfull += 0 if fr.replays else 1
+    finally:
+        R.SHIP_REPLAYS = was
+    return frames, ru
+
+
 def render_seq(scenes, mode):
+    if mode.startswith("keep"):
+        return render_kept(scenes, int(mode[4:] or 1 << 30))
     ru = Reuse(mode)
     R.draw_mesh = ru.draw
     frames = []
@@ -301,38 +324,64 @@ def cmp_runs(A, B, areas):
                   % (t, (4772727 - 36.41 * tk) / nt, (4772727 - 36.41 * tk) / wnt))
 
 
+START_TRIES = 16
+
+
 def exact(tag, areas):
     """A MEMSHOT is the card's 16KB as the frame left it; shot f shows the
     packet of the run's frame f - 1 (the bench shoots at the next PRESENT).
-    The view is rows 8..135, bytes 8..71. -> the frames that differ."""
+    The view is rows 8..135, bytes 8..71. -> the frames that differ.
+    THE KEPT SHIPS (rrrender.ship_keep) are R3D's memory from frame to frame,
+    and the run's first packet finds it as the frames before the bench left
+    it: either that frame is drawn in full (the reference starts there with
+    nothing kept) or it replays a record this tool never saw, for as many
+    frames as the mesh stays within its threshold, and the reference starts
+    at the first full one after. START_TRIES starts are tried; the one that
+    fits is reported, with what the mesh cost in a full frame and a replay."""
     import re
     D = os.path.join(ROOT, "build/rrlook/shots-%s" % tag)
     bad = 0
     for ar in areas:
         F = _run(tag, ar)
-        ok = nb = 0
-        ex = []
+        shots = {}
         for s in sorted(os.listdir(D)):
             m = re.match(r"%s-c-a%s-f(\d+)\.vram$" % (re.escape(tag), ar), s)
-            if not m:
-                continue
-            f = int(m.group(1)) - 1
-            if not (1 <= f < len(F)) or "sc" not in F[f] or "sc" not in F[f - 1]:
-                continue
-            sc = R.unpack_scene(bytes.fromhex(F[f]["sc"]))[0]
-            sc["dust_old"] = R.unpack_scene(bytes.fromhex(F[f - 1]["sc"]))[0].get("dust")
-            want = bytes(R.render(sc, "cga", None).buf[:64 * 128])
-            v = open(os.path.join(D, s), "rb").read()
-            got = b"".join(v[(0x2000 if r & 1 else 0) + (r >> 1) * 80 + 8:][:64] for r in range(8, 136))
-            n = sum(1 for x, y in zip(want, got) if x != y)
-            if n:
-                nb += 1
-                if len(ex) < 4:
+            if m:
+                shots[int(m.group(1)) - 1] = os.path.join(D, s)
+        best = None
+        for start in range(START_TRIES):
+            st, ok, ex, rep = {}, 0, [], {}
+            for f in range(start, len(F)):
+                if "sc" not in F[f]:
+                    break
+                sc = R.unpack_scene(bytes.fromhex(F[f]["sc"]))[0]
+                if f and "sc" in F[f - 1]:
+                    sc["dust_old"] = R.unpack_scene(bytes.fromhex(F[f - 1]["sc"]))[0].get("dust")
+                fr = R.render(sc, "cga", None, st)
+                rep[f] = fr.replays
+                if f <= start or f not in shots:
+                    continue
+                want = bytes(fr.buf[:64 * 128])
+                v = open(shots[f], "rb").read()
+                got = b"".join(v[(0x2000 if r & 1 else 0) + (r >> 1) * 80 + 8:][:64]
+                               for r in range(8, 136))
+                n = sum(1 for x, y in zip(want, got) if x != y)
+                if n:
                     ex.append((f, n))
-            else:
-                ok += 1
-        bad += nb
-        print("area %s: %d frames equal the reference byte for byte, %d differ %s" % (ar, ok, nb, ex or ""))
+                else:
+                    ok += 1
+            if best is None or len(ex) < len(best[1]):
+                best = (ok, ex, rep, start)
+        ok, ex, rep, start = best
+        bad += len(ex)
+        print("area %s: %d frames equal the reference byte for byte, %d differ %s (the reference begun at packet %d)"
+              % (ar, ok, len(ex), ex[:4] or "", start))
+        for nm, want in (("drawn in full", 0), ("replayed", 1)):
+            v = [F[f]["r3.mesh"] for f in rep if rep[f] == want and f >= 2 and "r3.mesh" in F[f]]
+            w = [F[f]["work"] for f in rep if rep[f] == want and f >= 2]
+            if v:
+                print("   %-14s %3d frames: mesh %6.0f, work %6.0f cycles (mean)"
+                      % (nm, len(v), sum(v) / len(v), sum(w) / len(w)))
     return bad
 
 
@@ -363,7 +412,8 @@ def main():
     for m in modes:
         fr, ru = render_seq(scenes, m)
         seqs.append(fr)
-        labels.append(names[m])
+        labels.append(names.get(m) or ("KEPT: the shipped rule" if m == "keep" else
+                                       "KEPT: at most %s replay(s) in a row" % m[4:]))
         print(m, "full", ru.nfull, "reused", ru.nreuse)
     n = gif(out, seqs, labels, ms=ms)
     print("wrote", out, n, "frames at", ms, "ms")

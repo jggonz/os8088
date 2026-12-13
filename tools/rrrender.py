@@ -36,6 +36,8 @@ The scene (a Python dict; JSON for the CLI)
       "interlace": False,       # RRSF_ILACE: the backdrop's discs on EVEN view
                                 # rows only, a sun's flare whole (REGULUS-SPEC
                                 # 11.3.1); its box listed interlaced, a 5-tuple
+      "shipkeep": False,        # RRSF_SHIP: a mesh's rows KEPT and replayed at
+                                # its new centre (ship_keep; render's `state`)
       "facet": False,           # RRSF_FACET: the backdrop's FACET_KINDS (a
                                 # nebula's blobs) with fewer sides, rrtables
                                 # DISC_NRY_FACET (REGULUS-SPEC 5.3, RRO_FACET)
@@ -148,6 +150,9 @@ class Frame:
                                  # flag): a span on an odd view row is not drawn
         self.ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[self.fmt]   # pixels a card byte
         self._box = None
+        self.krec = None         # THE SHIP KEPT (ship_keep): a mesh's rows as
+        self.kbytes = 0          # drawn, while one is recorded, and R3D's bytes
+        self.kink = None         # (the face's TRUE ink, while it flashes)
         self.bdrec = None        # KEEP (11.3.5): the backdrop record this
                                  # frame's page holds, drawn or kept; None:
                                  # nothing a later frame may keep
@@ -456,7 +461,91 @@ def _mesh_transform(obj, g):
     zt = [B[i][2] >> 4 for i in range(3)]          # SAR 4
     lt = obj.get("light") or (0, 0, -16384)
     lo = [(lt[0] * B0[i][0] + lt[1] * B0[i][1] + lt[2] * B0[i][2]) >> 20 for i in range(3)]
-    return dict(L=L, sv=sv, zt=zt, lo=lo)
+    kp = None if big else dict(sx=sx, sy=sy, c=(cx16, cy16))    # (ship_keep)
+    return dict(L=L, sv=sv, zt=zt, lo=lo, kp=kp)
+
+
+# =====================================================================
+# THE SHIP'S OUTLINE KEPT (REGULUS-SPEC 11.3.6; the packet's RRSF_SHIP)
+# =====================================================================
+# A ship slides across the view far more than it changes shape, and its
+# polygons' set-up costs R3D as much as their rows. Under RRSF_SHIP a mesh
+# drawn in full is RECORDED - each face's ink and its rows' spans (R3D keeps
+# the SEGMENTS that make them: the rows between two edge events, as r3p_seg
+# is entered) - and the next frame may REPLAY the record at the ship's new
+# centre instead of transforming, culling and scanning it: the same rows,
+# moved by whole pixels, clipped by the view as any span is. A frame replays
+# when (ship_keep)
+#   - the slot's record is of this model, level and livery;
+#   - it has not been replayed yet: every second frame at most is one;
+#   - the object is not PERSP nor LARGE (a hit FLASH is an ink swap, as
+#     ever: the record holds the true inks, and a flashing frame - drawn
+#     in full or replayed - puts FLASH_INK down in their place);
+#   - each axis's lattice step on the screen - sx[i] and sy[i], 1/256 px:
+#     the TURNED basis (mesh_turn's: what the eye sees) scaled for the
+#     range - is within SHIP_THR // ext[i] of the record's: the axis's
+#     farthest lattice point has moved SHIP_THR / 256 px at most (an axis
+#     of no extent, ext[i] = 0, is not asked);
+#   - a record cut by the view's bottom is not moved UP (the rows below the
+#     view were never made).
+# The move: dx = (cx16 - the record's + 8) >> 4, dy likewise. Its box is the
+# record's vertices' box moved (ship_box). A record the bytes do not hold
+# (SHIP_KBUF: SHIP_FACE a face, SHIP_SEG a segment, a face's to end) is no record.
+# The planar renderer draws every mesh in full.
+SHIP_THR = 384         # 1/256 px: an axis tip's move a replay allows
+SHIP_FACE, SHIP_SEG = 2, 14     # R3D's record: bytes a face, a segment
+SHIP_KBUF = 640        # ...and what one slot's record holds (R3_KBUF)
+SHIP_REPLAYS = 1 << 30  # frames in a row one record is replayed for: no limit
+                       # in R3D (the move is against the RECORD, so the error
+                       # does not add); rrlook's keepN panes set one, to look
+
+
+def ship_thr(ext):
+    return SHIP_THR // ext if ext else 0xFFFF
+
+
+def ship_keep(k, t, g):
+    """-> (dx, dy), the move that replays the kept record k as the mesh t
+    (transformed, not PERSP), or None: drawn in full."""
+    kp = t.get("kp")
+    if (k is None or kp is None or k["used"] >= SHIP_REPLAYS or k["L"] is not t["L"]
+            or k["lmap"] != t.get("lmap")):
+        return None
+    for i in range(3):
+        thr = ship_thr(t["L"]["ext"][i])
+        if abs(kp["sx"][i] - k["sx"][i]) > thr or abs(kp["sy"][i] - k["sy"][i]) > thr:
+            return None
+    dx = (kp["c"][0] - k["c"][0] + 8) >> 4
+    dy = (kp["c"][1] - k["c"][1] + 8) >> 4
+    if k["ext"][3] > g["h"] and dy < 0:
+        return None
+    return dx, dy
+
+
+def ship_ext(t):
+    """A mesh's vertices' extent in view pixels: mesh_box's, unclamped."""
+    xs = [(s[1] + 128) >> 8 for s in t["sv"]]
+    rs = [s[2] for s in t["sv"]]
+    return (min(xs), min(rs), max(xs), max(rs))
+
+
+def ship_box(e, g):
+    """mesh_box of an extent (ship_ext's, moved)."""
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    x0, x1 = max(e[0] - BOX_MARGIN, 0), min(e[2] + BOX_MARGIN, g["w"])
+    r0, r1 = max(e[1], 0), min(e[3], g["h"])
+    if x0 >= x1 or r0 >= r1:
+        return None
+    return (x0 // ppb, r0, -(-x1 // ppb), r1)
+
+
+def ship_record(t, spans, nbytes):
+    """The record of a mesh just drawn in full, or None (too long)."""
+    kp = t.get("kp")
+    if kp is None or nbytes + SHIP_FACE > SHIP_KBUF:
+        return None
+    return dict(L=t["L"], lmap=t.get("lmap"), sx=kp["sx"], sy=kp["sy"], c=kp["c"],
+                ext=ship_ext(t), spans=spans, used=0, nbytes=nbytes + SHIP_FACE)
 
 
 BOX_MARGIN = 3         # pixels: a mesh's box is its VERTICES' box widened by this
@@ -730,8 +819,9 @@ def draw_mesh(fr, t, flash=False):
                       max(pb[3], max(rs))]
             if pts:
                 n0 = len(fr.raw) if fr.raw is not None else 0
-                polygon(fr, pts, FLASH_INK if flash else
-                        T.ink(lm[f["mat"]] if lm else f["mat"], shade))
+                fr.kink = T.ink(lm[f["mat"]] if lm else f["mat"], shade)
+                polygon(fr, pts, FLASH_INK if flash else fr.kink)
+                fr.kink = None
                 if per and fr.raw is not None:      # R3D's margins (PERSP_XM)
                     assert all(x0 >= x1 or (x0 >= -PERSP_XM and x1 <= fr.w + PERSP_XM)
                                for _, x0, x1 in fr.raw[n0:]), "PERSP_XM"
@@ -768,6 +858,8 @@ def polygon(fr, pts, ink):
     top = min(range(n), key=lambda i: (pts[i][2], i))
     ytop = pts[top][2]
     ybot = max(p[2] for p in pts)
+    if fr.krec is not None:             # (a KEPT ship's face: R3D's two bytes)
+        fr.kbytes += SHIP_FACE
     if ytop == ybot:
         return
 
@@ -793,11 +885,21 @@ def polygon(fr, pts, ink):
     if not start(le, top, 1) or not start(re_, top, -1):
         return
     y = ytop
-    while y < ybot:
-        if y >= le.end and not start(le, le.j, 1):
-            break
-        if y >= re_.end and not start(re_, re_.j, -1):
-            break
+    seg = True                          # (a SEGMENT: the rows between two edge
+    while y < ybot:                     # events - what R3D's r3p_seg runs)
+        if y >= le.end:
+            if not start(le, le.j, 1):
+                break
+            seg = True
+        if y >= re_.end:
+            if not start(re_, re_.j, -1):
+                break
+            seg = True
+        if fr.krec is not None and y < fr.h:
+            fr.kbytes += SHIP_SEG if seg else 0
+            fr.krec.append((y, (le.x + 128) >> 8, (re_.x + 128) >> 8,
+                            ink if fr.kink is None else fr.kink))
+        seg = False
         if fr.raw is not None:
             fr.raw.append((y, (le.x + 128) >> 8, (re_.x + 128) >> 8))
         fr.span(y, (le.x + 128) >> 8, (re_.x + 128) >> 8, ink)
@@ -2043,7 +2145,7 @@ def kept_copy(fr, prev, box):
         fr.buf[a:z] = prev.buf[a:z]
 
 
-def render(scene, adapter, prev=None):
+def render(scene, adapter, prev=None, state=None):
     """Scene -> Frame, the scene AS GIVEN (R3D draws advance(scene)). `prev`:
     the previous Frame on the same page, whose boxes and dust R3D erased
     (they join the dirty list) - so COMPOSE starts black.
@@ -2053,18 +2155,26 @@ def render(scene, adapter, prev=None):
     histories when the window changes (to one, from one, or another one) and
     clears COMPOSE black - on a page, the window's rectangle on both pages:
     the rest of the view is the panel's - so `prev` counts only when it was
-    drawn in the same window."""
+    drawn in the same window.
+    `state`: a dict the caller keeps from one frame to the NEXT DRAWN (not
+    the page's last: `prev` is that) - what R3D itself remembers between
+    frames, the kept ships (ship_keep). None: nothing is remembered, and
+    every mesh is drawn in full."""
     g = T.ADAPTERS[adapter] if isinstance(adapter, str) else adapter
     nx = scene.get("navx")
     sg = sub_geom(g, nx.get("sub")) if nx is not None else None
     key = tuple(nx["sub"]) if sg else None
     if prev is not None and getattr(prev, "subkey", None) != key:
         prev = None                         # (the window changed: no history)
+    if state is not None and state.get("subkey", key) != key:
+        state.clear()                       # (...and no kept ship: r3_setgeom)
+    if state is not None:
+        state["subkey"] = key
     if sg is None:
-        fr = _render(scene, g, prev)
+        fr = _render(scene, g, prev, state)
         fr.subkey = None
         return fr
-    inner = _render(scene, sg, prev.inner if prev is not None else None)
+    inner = _render(scene, sg, prev.inner if prev is not None else None, state)
     fr = Frame(g)
     xb, y0 = nx["sub"][0], nx["sub"][1]
     if g["fmt"] == "planar16":
@@ -2085,8 +2195,12 @@ def render(scene, adapter, prev=None):
     return fr
 
 
-def _render(scene, g, prev):
+def _render(scene, g, prev, state=None):
     fr = Frame(g)
+    ks = None                               # THE SHIPS KEPT (ship_keep), a slot's
+    if (state is not None and scene.get("shipkeep") and scene.get("navx") is None
+            and g["fmt"] != "planar16"):
+        ks = state.setdefault("ship", [None, None])
     nx = scene.get("navx") or {}
     light = scene.get("light", (0, 0, -16384))
     marks = scene.get("marks", [])[:4]
@@ -2107,6 +2221,11 @@ def _render(scene, g, prev):
             slots[1 + i] = t["box"] if "persp" in t else mesh_box(t, g)
             t["slot"] = 1 + i
             t["flash"] = bool(flash[i])
+            t["keep"] = ks is not None and "persp" not in t
+            t["replay"] = ship_keep(ks[i], t, g) if t["keep"] else None
+            if t["replay"]:                 # (the record's box, moved)
+                e, (dx, dy) = ks[i]["ext"], t["replay"]
+                slots[1 + i] = ship_box((e[0] + dx, e[1] + dy, e[2] + dx, e[3] + dy), g)
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
     bd = scene.get("backdrop")
@@ -2148,8 +2267,21 @@ def _render(scene, g, prev):
     elif bd:
         draw_backdrop(fr, bd, g, lace, scene.get("navx") is not None, bool(scene.get("facet")))
     fr.bdrec = rec
+    fr.replays = 0
     for _, t in objs:
+        if t["replay"]:                     # A KEPT SHIP: its record's rows, moved
+            k, (dx, dy) = ks[t["slot"] - 1], t["replay"]
+            for row, x0, x1, ink in k["spans"]:
+                fr.span(row + dy, x0 + dx, x1 + dx, FLASH_INK if t["flash"] else ink)
+            k["used"] += 1
+            fr.replays += 1
+            continue
+        if t["keep"]:
+            fr.krec, fr.kbytes = [], 0
         draw_mesh(fr, t, t["flash"])
+        if t["keep"]:
+            ks[t["slot"] - 1] = ship_record(t, fr.krec, fr.kbytes)
+            fr.krec = None
         if "persp" in t and t["persp"]["clip"]:
             slots[t["slot"]] = t["box"]     # (the faces' box: draw_mesh)
     # 3. lines
@@ -2305,6 +2437,8 @@ def pack_scene(scene, flags=1, seq=0):
         flags |= K["RRSF_ILACE"]
     if scene.get("facet"):
         flags |= K["RRSF_FACET"]
+    if scene.get("shipkeep"):               # the ships KEPT (11.3.6)
+        flags |= K["RRSF_SHIP"]
     if scene.get("navx") is not None:       # the NAV extension: pack_navx's
         flags |= K["RRSF_NAVX"]             # bytes go at RRSNX (17.9)
     fields = (scene.get("fields") or [])[:K["RRSC_MAXFIELD"]]
@@ -2411,7 +2545,8 @@ def unpack_scene(b):
     K = abi_equs()
     sc = {"light": list(struct.unpack_from("<3h", b, K["RRSC_LIGHT"])), "objects": [],
           "interlace": bool(b[K["RRSC_FLAGS"]] & K["RRSF_ILACE"]),
-          "facet": bool(b[K["RRSC_FLAGS"]] & K["RRSF_FACET"])}
+          "facet": bool(b[K["RRSC_FLAGS"]] & K["RRSF_FACET"]),
+          "shipkeep": bool(b[K["RRSC_FLAGS"]] & K["RRSF_SHIP"])}
     for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
         bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])

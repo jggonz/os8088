@@ -162,9 +162,10 @@ V_SIZE      equ 4
 
 ; an edge being walked (left or right chain): its slope, which the raster
 ; cores add each row (its x is in registers)
-E_DI        equ 0                   ; dw slope, whole pixels a row
-E_DF        equ 2                   ; db slope, 1/256 a row
-E_SIZE      equ 4
+E_DF        equ 0                   ; db slope, 1/256 a row
+E_DI        equ 1                   ; dw slope, whole pixels a row (after its
+E_SIZE      equ 4                   ; 1/256: the word at E_DF is the slope as a
+                                    ; kept ship's segment holds it, r3_skseg)
 
 ; an object's frame state
 O_OK        equ 0                   ; db transformed and in view
@@ -187,6 +188,28 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
 R3_TKN      equ 8                   ; KEPT discs (r3_ddisc): a power of two
 R3_TRY      equ 47                  ; ...the tallest ry kept, and a table's
 R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 4    ; bytes: two words, then 4 a row
+; A KEPT SHIP (REGULUS-SPEC 11.3.6, rrrender.ship_keep): a slot's record
+R3_KTHR     equ 384                 ; rrrender SHIP_THR: 1/256 px an axis's tip moves
+R3_KBUF     equ 640                 ; rrrender SHIP_KBUF: the faces' and segments' bytes
+R3_KFSZ     equ 2                   ; a face (SHIP_FACE): db its ink, db 80h - no
+                                    ; segment's first row is 80xxh; ink 0FFh: the end
+R3_KSSZ     equ 14                  ; a segment (SHIP_SEG): dw the first row, the row
+                                    ; after its last, x0, x1 (whole pixels), their
+                                    ; 1/256 (DX), db the left slope's 1/256, its
+                                    ; whole pixels, the right's
+R3_KFLASH   equ 7                   ; rrrender FLASH_INK (hull, shade 7)
+K_ST        equ 0                   ; db 0 none, 1 KEPT, 2 KEPT and replayed this
+                                    ;    frame, 4 to be recorded
+K_MW        equ 2                   ; dw the packet's RRSO_MODEL and RRSO_LEVEL
+K_SX        equ 4                   ; 3 dw sx[i]: an axis's step, 1/256 px
+K_SY        equ 10                  ; 3 dw sy[i]
+K_CX        equ 16                  ; dw cx16, cy16
+K_CY        equ 18
+K_EXT       equ 20                  ; 4 dw the vertices' px min, row min, px max, row max
+K_DX        equ 28                  ; dw this frame's move, whole pixels
+K_DY        equ 30
+K_BUF       equ 32
+R3_KSZ      equ K_BUF + R3_KBUF
 %macro R3SHL12 0                    ; DX:AX = AX << 12, signed: IMUL's
     mov dx, ax                      ; product by 4096 in under half its
     mov cl, 4                       ; cycles. Clobbers CL
@@ -1756,6 +1779,8 @@ r3_xform:
     mov [.py1 - 2], dx              ; cyi, the vertex loops' immediate
     mov [.py2 - 2], dx
     call r3_turn                    ; THE EYE LINE (11.3.4): r3_tb = B turned
+..@r3_sktc:                          ; (r3_sktest under RRSF_SHIP: a KEPT ship
+                                    ; leaves here for .kbx, 11.3.6)
     ; --- scale the basis: sx[i] = hi16(B[i].x, Px), sy[i] = hi16(B[i].y, Py)
     ; (1/256 px a lattice step) and their multiples; zt[i] = B[i].z >> 4
     ; (the three axes unrolled, every address an immediate; r3_multb keeps
@@ -1773,15 +1798,17 @@ r3_xform:
 ..@r3_xsx:
 %assign r3_k 0
 %rep 3
-    mov ax, [r3_tb + 6 * r3_k]
-    imul bp
-    mov ax, dx
+..@r3_skx %+ r3_k:                  ; (under RRSF_SHIP r3_sktest has made the
+    mov ax, [r3_tb + 6 * r3_k]      ; six products: these seven and nine bytes
+    imul bp                         ; are then MOV AX, [r3_skn + ...] and a JMP
+    mov ax, dx                      ; over the rest - r3_skset)
     mov bx, [r3_lv]
     mov cl, [bx + 4 + r3_k]         ; ext[i]
     xor ch, ch
     mov di, r3_mx0 + 62 * r3_k + 15 * 2
     xor dx, dx
     call r3_multb
+..@r3_sky %+ r3_k:
     mov ax, [r3_tb + 6 * r3_k + 2]
     imul word [r3_Py]
     mov ax, dx
@@ -1945,6 +1972,7 @@ r3_xform:
     add dx, ax
     mov [si + O_HL], dx
     ; --- the box: the vertices' box, R3_MARGIN pixels wider (mesh_box)
+.kbx:                               ; (a KEPT ship's: its record's, moved)
     mov ax, [r3_pxmin]
     sub ax, R3_MARGIN
     jge .k1
@@ -2011,8 +2039,9 @@ r3_xform:
     mov byte [si + O_NC], 1
 .nc:
     mov bl, [r3_nd]
-    xor bh, bh
-    shl bx, 1
+..@r3_skxe:                          ; (a JMP r3_skxend under RRSF_SHIP, r3_skset:
+    db 30h, 0FFh                    ; XOR BH, BH and SHL BX, 1, their bytes
+    db 0D1h, 0E3h                   ; pinned)
     mov [r3_ord + bx], si
     inc byte [r3_nd]
 .cull:
@@ -4409,6 +4438,12 @@ r3_drawfx:
     je .i
     mov al, [r3_fl + 1]
 .i:
+%if R3_P16 == 0
+    cmp byte [r3_skon], 0            ; under RRSF_SHIP the flash is the face
+    je .nk                          ; hook's (r3_skface: the record keeps the
+    jmp r3_skobjf                    ; TRUE inks), not the ink sites'
+.nk:
+%endif
     or al, al
     jnz .f
     jmp r3_drawobj
@@ -4795,7 +4830,7 @@ r3_tgen:
 %if R3_P16
 R3_NSITEB   equ 400                 ; the table's bytes (R3DP's 147 sites: 384)
 %else
-R3_NSITEB   equ 592                 ; (R3DH's and R3DC's 227 sites: 571, R3DK's less)
+R3_NSITEB   equ 656                 ; (R3DH's and R3DC's 250 sites: 632, R3DK's less)
 %endif
 
 ; =============================================================================
@@ -4808,12 +4843,15 @@ r3_drawobj:
     jmp r3_pdraw
 %if R3_P16 == 0
 %macro R3KINK 0-1                   ; (r3_kink's body; drawob0's, inline)
+ %ifempty %1
     mov bl, al
     xor bh, bh
- %ifempty %1
     shl ah, 1                       ; (twice the core, throughout)
     or ah, [r3_wht + bx]            ; (white: a core of its own, rr_wht_*)
  %else
+..@r3_skfh:                          ; (a JMP r3_skface while a ship is RECORDED
+    db 88h, 0C3h                    ; or flashes under RRSF_SHIP, r3_skobjf: MOV
+    db 30h, 0FFh                    ; BL, AL and XOR BH, BH, their bytes pinned)
     mov ah, [r3_wht + bx]           ; the object's table (rr_wht_* clamping,
 %1:                                 ; rr_whf_* not: r3_drawob0 patches it)
  %endif
@@ -5466,6 +5504,450 @@ r3_trec:
     shr ax, 1
     mov [di + 2], ax
     ret
+
+; =============================================================================
+; THE SHIP KEPT (REGULUS-SPEC 11.3.6; rrrender.ship_keep, rule for rule). A
+; ship slides across the view far more than it changes shape, and a polygon's
+; set-up costs as much as its rows. Under the packet's RRSF_SHIP a mesh drawn
+; in full is RECORDED - a face's ink, then each SEGMENT r3p_seg runs: its
+; rows, the edges' x and 1/256 and their slopes - and the next frame may
+; REPLAY the record at the ship's new centre: no vertex, no cull, no edge;
+; the segments put straight into the cores, moved by whole pixels.
+;   r3_sktest  (r3_xform, after the eye line) decides: the slot's record is
+;             of this model and level, not replayed yet, and each axis's step
+;             on the screen within R3_KTHR / ext of the record's
+;   r3_skxend  (r3_xform's end) a full draw's extent; a PERSP object: no record
+;   r3_skobj   (the mesh loop) replays, or draws in full with the hooks in:
+;   r3_skface  (r3_drawob0's face) the record's face; a flash's ink
+;   r3_skseg   (r3p_seg) the record's segment
+; An option that is off costs a frame nothing (5.4): every door here is a
+; patch r3_ilframe makes when a packet first carries the flag (r3_skset).
+; =============================================================================
+r3_skon:     db 0                    ; RRSF_SHIP: r3_skset's patches are in (as
+                                    ; assembled: out - r3_exit puts it back)
+r3_sktht:    dw 0FFFFh               ; an axis's step may change R3_KTHR / ext
+%assign r3_k 1                      ; (rrrender.ship_thr; ext 0: not asked)
+%rep 15
+            dw R3_KTHR / r3_k
+ %assign r3_k r3_k + 1
+%endrep
+; r3_skset - AL = RRSF_SHIP or 0: the patches in or out. Clobbers nothing
+r3_skset:
+    mov [r3_skon], al
+    or al, al
+    jz .off
+    mov word [..@r3_sktc - 2], r3_sktest - ..@r3_sktc
+    mov byte [..@r3_skxe], 0E9h
+    mov word [..@r3_skxe + 1], r3_skxend - (..@r3_skxe + 3)
+%assign r3_k 0
+%rep 3                              ; (r3_xform's products: r3_sktest's)
+    mov word [..@r3_skx %+ r3_k + 1], r3_skn + 2 * r3_k
+    mov word [..@r3_skx %+ r3_k + 3], 02EBh
+    mov word [..@r3_sky %+ r3_k + 1], r3_skn + 6 + 2 * r3_k
+    mov word [..@r3_sky %+ r3_k + 3], 04EBh
+ %assign r3_k r3_k + 1
+%endrep
+    ret
+.off:
+%assign r3_k 0
+%rep 3
+    mov word [..@r3_skx %+ r3_k + 1], r3_tb + 6 * r3_k
+    mov word [..@r3_skx %+ r3_k + 3], 0EDF7h    ; IMUL BP
+    mov word [..@r3_sky %+ r3_k + 1], r3_tb + 6 * r3_k + 2
+    mov word [..@r3_sky %+ r3_k + 3], 02EF7h    ; IMUL WORD [...]
+ %assign r3_k r3_k + 1
+%endrep
+    mov word [..@r3_sktc - 2], r3_turn - ..@r3_sktc
+    mov word [..@r3_skxe], 0FF30h
+    mov byte [..@r3_skxe + 2], 0D1h
+    mov word [..@r3_mcall - 2], r3_drawobj - ..@r3_mcall
+    ret
+
+; r3_sktest - r3_turn, and then the question: may this object's kept record
+; be put down in its place? No: back into r3_xform, the record's head made
+; (K_ST 0 until it is recorded). Yes: K_ST 2, the move in K_DX and K_DY, the
+; vertices' extent the record's moved, and r3_xform left for its box (.kbx).
+%macro R3KAX 1                      ; axis %1: sx and sy within its threshold
+    mov al, [bx + 4 + %1]           ; ext[i]
+    xor ah, ah
+    shl ax, 1
+    xchg ax, si
+    mov cx, [r3_sktht + si]
+    mov ax, [r3_skn + 2 * %1]
+    sub ax, [di + K_SX + 2 * %1]
+    jns %%a
+    neg ax
+%%a:
+    cmp ax, cx
+    jbe %%b
+    jmp .full
+%%b:
+    mov ax, [r3_skn + 6 + 2 * %1]
+    sub ax, [di + K_SY + 2 * %1]
+    jns %%c
+    neg ax
+%%c:
+    cmp ax, cx
+    jbe %%d
+    jmp .full
+%%d:
+%endmacro
+r3_sktest:
+    call r3_turn
+    mov di, r3_skr
+    cmp byte [r3_oix], 0
+    je .s
+    add di, R3_KSZ
+.s:
+    mov bp, [r3_Px]                 ; sx[i] = hi16(B[i].x, Px), sy[i] likewise:
+%assign r3_k 0                      ; r3_xform's own, made here first
+%rep 3
+    mov ax, [r3_tb + 6 * r3_k]
+    imul bp
+    mov [r3_skn + 2 * r3_k], dx
+ %assign r3_k r3_k + 1
+%endrep
+    mov bp, [r3_Py]
+%assign r3_k 0
+%rep 3
+    mov ax, [r3_tb + 6 * r3_k + 2]
+    imul bp
+    mov [r3_skn + 6 + 2 * r3_k], dx
+ %assign r3_k r3_k + 1
+%endrep
+    mov al, [di + K_ST]             ; a record (1, or 2: replayed last frame
+    dec al                          ; too - a record is replayed for as long
+    cmp al, 1                       ; as the mesh stays within the threshold
+    jbe .k1                         ; OF THE RECORD, so the error does not add)...
+    jmp .full
+.k1:
+    mov si, [r3_po]
+    mov ax, [si + RRSO_MODEL]       ; ...of this model, level and livery
+    cmp ax, [di + K_MW]
+    je .k2
+    jmp .full
+.k2:
+    mov bx, [r3_lv]
+    R3KAX 0
+    R3KAX 1
+    R3KAX 2
+    mov cl, 4                       ; the move: (c - the record's + 8) >> 4
+    mov ax, [r3_cx16]
+    sub ax, [di + K_CX]
+    add ax, 8
+    sar ax, cl
+    mov [di + K_DX], ax
+    xchg ax, dx                     ; DX = dx
+    mov ax, [r3_cy16]
+    sub ax, [di + K_CY]
+    add ax, 8
+    sar ax, cl
+    mov [di + K_DY], ax             ; AX = dy
+    or ax, ax
+    jns .mv
+    mov bx, [r3_h]                  ; a record cut by the view's bottom is
+    cmp [di + K_EXT + 6], bx        ; not moved up
+    jg .full
+.mv:
+    mov byte [di + K_ST], 2
+    mov bx, [di + K_EXT]
+    add bx, dx
+    mov [r3_pxmin], bx
+    mov bx, [di + K_EXT + 4]
+    add bx, dx
+    mov [r3_pxmax], bx
+    mov bx, [di + K_EXT + 2]
+    add bx, ax
+    mov [r3_rmin], bx
+    add ax, [di + K_EXT + 6]
+    mov [r3_rmax], ax
+    pop ax                          ; (not back into the transform)
+    mov si, [r3_pob]
+    jmp r3_xform.kbx
+.full:
+    mov byte [di + K_ST], 0
+    mov si, [r3_po]
+    mov ax, [si + RRSO_MODEL]
+    mov [di + K_MW], ax
+    push ds
+    pop es
+    add di, K_SX
+    mov si, r3_skn
+    mov cx, 6
+    rep movsw
+    mov ax, [r3_cx16]
+    stosw
+    mov ax, [r3_cy16]
+    stosw
+    ret
+
+; r3_skxend - r3_xform's end, SI -> an object that will be drawn (BL kept):
+; one r3_sktest left to be drawn in full takes its vertices' extent and is
+; to be RECORDED; a PERSP object has no record
+r3_skxend:
+    mov di, r3_skr
+    cmp si, r3_obj
+    je .s
+    add di, R3_KSZ
+.s:
+    cmp byte [si + O_PP], 0
+    jne .pp
+    cmp byte [di + K_ST], 0
+    jne .x
+    mov ax, [r3_pxmin]
+    mov [di + K_EXT], ax
+    mov ax, [r3_rmin]
+    mov [di + K_EXT + 2], ax
+    mov ax, [r3_pxmax]
+    mov [di + K_EXT + 4], ax
+    mov ax, [r3_rmax]
+    mov [di + K_EXT + 6], ax
+    mov byte [di + K_ST], 4
+.x:
+    xor bh, bh
+    shl bx, 1
+    jmp ..@r3_skxe + 4
+.pp:
+    mov byte [di + K_ST], 0
+    jmp short .x
+
+; r3_skobj - the mesh loop's r3_drawobj under RRSF_SHIP, BX -> the object;
+; r3_skobjf: AL = its flash byte (r3_drawfx). A replayed one is r3_skdraw's;
+; one to be recorded is drawn with the segment hook in; either, or a flash,
+; with the face hook in
+r3_skobj:
+    xor al, al
+r3_skobjf:
+    mov [r3_skfi], al
+    mov di, r3_skr
+    cmp bx, r3_obj
+    je .s
+    add di, R3_KSZ
+.s:
+    mov ah, [di + K_ST]
+    cmp ah, 2
+    jne .full
+    jmp r3_skdraw
+.full:
+    mov word [r3_skrec], 0           ; (r3_skrec and r3_skov)
+    cmp ah, 4
+    jne .nr
+    mov [r3_skrp], di
+    lea dx, [di + K_BUF]
+    mov [r3_skq], dx
+    add dx, R3_KBUF - R3_KSSZ - R3_KFSZ ; (the last place a segment and the end fit)
+    mov [r3_skqe], dx
+    inc byte [r3_skrec]
+    mov byte [..@r3_sksh], 0E9h
+    mov word [..@r3_sksh + 1], r3_skseg - (..@r3_sksh + 3)
+.nr:
+    or al, [r3_skrec]
+    jnz .hk
+    jmp r3_drawobj                  ; (nothing to record, no flash: as ever)
+.hk:
+    mov byte [..@r3_skfh], 0E9h
+    mov word [..@r3_skfh + 1], r3_skface - (..@r3_skfh + 3)
+    call r3_drawobj
+    mov word [..@r3_skfh], 0C388h
+    mov byte [..@r3_skfh + 2], 30h
+    cmp byte [r3_skrec], 0
+    je .x
+    mov word [..@r3_sksh], 0C129h
+    mov byte [..@r3_sksh + 2], 09h
+    mov di, [r3_skrp]
+    mov byte [di + K_ST], 0
+    cmp byte [r3_skov], 0            ; (more than the record holds: none)
+    jne .x
+    mov bx, [r3_skq]
+    mov word [bx], 80FFh
+    mov byte [di + K_ST], 1
+.x:
+    ret
+
+; r3_skface - a face about to be drawn, AL = its ink: its record begun; and
+; in a flash frame the ink it is drawn in. Clobbers BX, DI; then R3KINK's
+; first two instructions, and back
+r3_skface:
+    cmp byte [r3_skrec], 0
+    je .fl
+    mov bx, [r3_skq]
+    mov di, [r3_skqe]
+    add di, R3_KSSZ - R3_KFSZ
+    cmp bx, di
+    ja .ov
+    mov [bx], al
+    mov byte [bx + 1], 80h
+    inc bx
+    inc bx
+    mov [r3_skq], bx
+    jmp short .fl
+.ov:
+    mov byte [r3_skov], 1
+.fl:
+    cmp byte [r3_skfi], 0
+    je .x
+    mov al, R3_KFLASH
+.x:
+    mov bl, al
+    xor bh, bh
+    jmp ..@r3_skfh + 4
+
+; r3_skseg - r3p_seg, a segment about to run: AX = its first row, CX = the
+; row after its last, the edges in their registers and r3_le, r3_re - all
+; kept. Clobbers DI, BP; then the two instructions its JMP replaced, and back
+r3_skseg:
+    mov di, [r3_skq]
+    cmp di, [r3_skqe]
+    ja .ov
+    mov [di], ax
+    mov [di + 2], cx
+    mov [di + 4], si
+    mov [di + 6], bx
+    mov [di + 8], dx
+    mov bp, [r3_le + E_DF]          ; (the slope's 1/256 and its whole pixels'
+    mov [di + 10], bp               ; low byte; BP is free between segments)
+    mov bp, [r3_re + E_DF]
+    mov [di + 12], bp
+    add di, R3_KSSZ
+    mov [r3_skq], di
+.b:
+    sub cx, ax
+    or ax, ax
+    jmp ..@r3_sksr
+.ov:
+    mov byte [r3_skov], 1
+    jmp short .b
+
+; r3_skdraw - a KEPT ship put down: BX -> the object (its box and O_NC are
+; the moved record's, r3_sktest), DI -> the record. A face: its core by its
+; ink (r3_kink; FLASH_INK in a flash frame); a segment: its rows moved by
+; K_DY and its edges by K_DX, its slopes and end stored where r3_lnext,
+; r3_rnext and r3p_seg store them (the stores' own operands: R3KP's), and
+; the core run. One the view's top or bottom cuts goes through r3p_seg,
+; which steps the rows above and stops at the bottom; one wholly outside is
+; passed. [r3_ylim] is the least row throughout, so r3p_segend returns.
+%macro R3KEDGE 0                    ; SI -> the edges' 1/256: DX; their slopes
+    lodsw                           ; stored, BX the left and AX the right
+    mov dx, ax
+    lodsw
+    mov bx, ax
+    lodsw
+    mov [r3_skq], si
+    mov di, [r3_slf0 - 2]           ; (phase 0's four bytes: 3 apart, below)
+    mov [di], bl
+    mov [di + 3], bh
+    mov [di + 6], al
+    mov [di + 9], ah
+    mov di, [r3_slf1 - 2]
+    mov [di], bl
+    mov [di + 3], bh
+    mov [di + 6], al
+    mov [di + 9], ah
+%endmacro
+r3_skdraw:
+    mov al, [bx + O_NC]
+    mov [r3_sknc], al
+    mov ax, [di + K_DX]
+    mov [r3_skdx], ax
+    mov ax, [di + K_DY]
+    mov [r3_skdy], ax
+    lea si, [di + K_BUF]
+    mov es, [r3_dseg]
+    mov word [r3_ylim], 8000h
+.item:
+    lodsw                           ; a segment's first row - or a face: AH =
+    cmp ah, 80h                     ; 80h, AL = its ink (0FFh: the end)
+    jne .seg
+    cmp al, 0FFh
+    jne .f1
+    ret
+.f1:
+    cmp byte [r3_skfi], 0
+    je .tk
+    mov al, R3_KFLASH
+.tk:
+    mov [r3_skq], si
+    mov ah, [r3_sknc]
+    call r3_kink
+    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
+    mov si, [r3_skq]
+    jmp short .item
+.seg:
+    add ax, [r3_skdy]
+    mov bx, ax                      ; BX = its first row
+    lodsw
+    add ax, [r3_skdy]                ; AX = the row after its last
+    jle .skip                       ; above the view
+    mov di, [r3_h]
+    cmp bx, di
+    jge .skip                       ; below it
+    or bx, bx
+    js .slow                        ; cut by its top
+    cmp ax, di
+    jg .slow                        ; ...or by its bottom
+    mov di, ax
+    shl di, 1
+    mov di, [r3_rowtab + di]        ; DI = the end's offset
+    shl bx, 1
+    mov bp, [r3_rowtab + bx]        ; BP = the first row's
+    mov cl, bl                      ; (the row's phase, its bit 1 here)
+ %if R3_HC == 0
+    sub bp, di                      ; ...less the end's (r3p_seg)
+ %endif
+    mov bx, [r3_sbe0 - 2]
+    mov [bx], di
+    mov bx, [r3_sbe1 - 2]
+    mov [bx], di
+    lodsw                           ; x0 and x1, moved
+    add ax, [r3_skdx]
+    push ax
+    lodsw
+    add ax, [r3_skdx]
+    push ax
+    R3KEDGE
+    pop bx                          ; x1
+    pop si                          ; x0
+    mov di, [r3_cvtp]
+    and cx, 2
+    add di, cx
+    xor cx, cx
+    call [di]                       ; (the core: back through r3p_segend)
+.nseg:
+    mov si, [r3_skq]
+    jmp .item
+.skip:
+    add si, R3_KSSZ - 4
+    jmp .item
+.slow:
+    mov [r3_y], bx
+    mov [r3_ly1], ax
+    mov [r3_ry1], ax
+    cmp ax, di
+    jle .sl
+    mov ax, di
+.sl:
+    mov [r3_ylim], ax
+    lodsw
+    add ax, [r3_skdx]
+    push ax
+    lodsw
+    add ax, [r3_skdx]
+    push ax
+    R3KEDGE
+    mov [r3_re + E_DF], al
+    mov al, ah
+    cbw
+    mov [r3_re + E_DI], ax
+    mov [r3_le + E_DF], bl
+    mov al, bh
+    cbw
+    mov [r3_le + E_DI], ax
+    pop bx
+    pop si
+    mov ax, [r3_y]
+    call r3p_seg
+    mov word [r3_ylim], 8000h
+    jmp short .nseg
 %endif
 
 ; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
@@ -5848,7 +6330,6 @@ r3_draw:
     jz .nop                         ; one (the CMP's operand patched) - comes
     call r3_ilframe                 ; through r3_ilframe; NO producer (EXT
                                     ; clear): nothing to draw (.nop)
-    call r3_ilframe
     test byte [es:RRSC_FLAGS], RRSF_NAVX    ; THE NAV EXTENSION's door (17.9):
     jz .fd                          ; only a packet that is not the plain
     jmp r3_nvdoor                   ; frame's comes this way (rr3dnav.inc)
@@ -6078,8 +6559,10 @@ r3p_seg:                            ; AX = y
     jle .m2
     mov cx, [r3_ylim]
 .m2:
-    sub cx, ax                      ; CX = rows (> 0)
-    or ax, ax
+..@r3_sksh:                          ; (a JMP r3_skseg while a ship is RECORDED,
+    db 29h, 0C1h                    ; r3_skobjf) SUB CX, AX: CX = rows (> 0);
+    db 09h, 0C0h                    ; OR AX, AX - their bytes pinned
+..@r3_sksr:
     jns .vis
     neg ax                          ; rows above the view: step, draw nothing
     cmp ax, cx
@@ -6173,6 +6656,9 @@ r3p_segend:
  %assign R3_TABC 1
     R3CORE r3c_tab, 1, 0            ; the KEPT spans' (r3_tdisc): every ink's
  %assign R3_TABC 0
+  %if r3c_clip.li0 - r3c_clip.lf0 != 3 || r3c_clip.rf0 - r3c_clip.lf0 != 6 || r3c_clip.ri0 - r3c_clip.lf0 != 9 || r3c_fw.ri1 - r3c_fw.lf1 != 9
+   %error "r3_skdraw: a core's four slope bytes are 3 apart" 
+%endif
 
 ; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
 ; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
@@ -6303,6 +6789,22 @@ r3_fillbox:
 ; backdrop's box is interlaced (r3_bddrawil gives it to slot 0); aware or not,
 ; as above. Clobbers AX, BX, SI, DI
 r3_ilframe:
+%if R3_P16 == 0
+    mov al, [es:RRSC_FLAGS]         ; THE SHIPS KEPT (11.3.6): its patches in
+    test al, RRSF_NAVX              ; (never under NAV's extension: its objects
+    jz .kq                          ; are BIG and its view a sub-window)
+    xor al, al
+.kq:
+    and al, RRSF_SHIP               ; or out as the packet asks (r3_skset), and
+    cmp al, [r3_skon]                ; while in, the mesh loop's CALL every
+    je .ks                          ; frame - r3_lndrawx puts r3_drawobj back
+    call r3_skset
+.ks:
+    cmp byte [r3_skon], 0
+    je .kn
+    mov word [..@r3_mcall - 2], r3_skobj - ..@r3_mcall
+.kn:
+%endif
     xor ah, ah                      ; this frame's box interlaced? Not a sun's,
     mov al, [es:RRSC_BD + RRSB_KIND] ; whose flare runs through every row
     or al, al
@@ -6321,7 +6823,7 @@ r3_ilframe:
     jz .nx
     call r3_dxset
 .nx:
-    and al, RRSF_ILACE | RRSF_FACET | RRSF_BDKEEP | RRSF_DUSTX  ; is
+    and al, RRSF_ILACE | RRSF_FACET | RRSF_BDKEEP | RRSF_DUSTX | RRSF_SHIP ; is
                                     ; interlaced too; the FACET option is
                                     ; applied by the aware raster, r3_bddrawil,
                                     ; 5.3) or a history holds an
@@ -7376,6 +7878,8 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     mov [r3c_cw.w1 - 2], ax
     mov [r3c_tab.w0 - 2], ax
     mov [r3c_tab.w1 - 2], ax
+    mov byte [r3_skr + K_ST], 0      ; (no ship kept: the view is another)
+    mov byte [r3_skr + R3_KSZ + K_ST], 0
     mov byte [r3_tpink], 0FFh       ; (the kept spans' core: no ink patched,
     push ds                         ; no disc kept - INIT's bss may be stale)
     pop es
@@ -8078,6 +8582,19 @@ R3VARF r3_tgz, 8                    ; ...and its disc's geometry at (0, 0)
 R3VARF r3_tpink, 1                  ; the ink r3c_tab's sites hold
     R3FMT
 R3VARF r3_tkb, R3_TKN * R3_TKSZ     ; the tables
+    R3FMT
+R3VARF r3_skn, 12                    ; THE SHIP KEPT (r3_sktest): sx[3], sy[3]
+R3VARF r3_skq, 2                     ; the record's next byte (r3_skface, r3_skseg;
+R3VARF r3_skqe, 2                    ; r3_skdraw's place), the last a segment fits
+R3VARF r3_skrp, 2                    ; the record being made
+R3VARF r3_skrec, 1                   ; 1: a mesh is being recorded...
+R3VARF r3_skov, 1                    ; ...and it does not fit (after r3_skrec)
+R3VARF r3_skfi, 1                    ; the object's flash byte (r3_skobjf)
+R3VARF r3_sknc, 1                    ; r3_skdraw: the object's O_NC
+R3VARF r3_skdx, 2                    ; ...and the move
+R3VARF r3_skdy, 2
+    R3FMT
+R3VARF r3_skr, R3_KSZ * RRSC_MAXOBJ  ; the records, a slot's each
 %endif
 R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
 R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)

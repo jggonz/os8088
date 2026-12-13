@@ -1372,6 +1372,11 @@ RRSF_BDKEEP     equ 32          ; (RR_ABI 42, REGULUS-SPEC 11.3.5) the
                                 ; interlace-aware (r3_ilframe)
 RRSF_DUSTX      equ 64          ; (RR_ABI 42) the dust keeps out of the box
                                 ; at RRSC_DUSTX: a producer's art in the view
+RRSF_SHIP       equ 128         ; (REGULUS-SPEC 11.3.6) a mesh's rows KEPT: a
+                                ; frame may put last frame's ship down at its
+                                ; new centre (rrrender.ship_keep). A packet
+                                ; without it costs R3D nothing (r3_ilframe's
+                                ; patch); the planar renderer ignores it
 RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
                                 ; (REGULUS-SPEC 11.3.1); its box erased and
                                 ; listed so (RRDR_ILACE) but a sun's (its flare)

@@ -361,6 +361,9 @@ fl_init:
 ; spine calls between two frames after an RRSV_OPTSET. Cosmetic: no tick and
 ; no recording reads either. Clobbers AX, ES
 ; =============================================================================
+%ifndef FL_SHIPKEEP                 ; (-DFL_SHIPKEEP=0: FAST BACKDROPS without
+FL_SHIPKEEP equ RRSF_SHIP           ; the kept ships - the bench's A/B)
+%endif
 fl_opts:
     call fl_optap
     clc
@@ -373,10 +376,10 @@ fl_optap:
     jz .f
     mov al, RRSF_EXT | RRSF_ILACE
 .f:
-    cmp byte [es:RR_OPT_OFF + RRO_FACET], 0 ; the nebula's fewer sides
-    je .g
-    or al, RRSF_FACET
-.g:
+    cmp byte [es:RR_OPT_OFF + RRO_FACET], 0 ; the nebula's fewer sides, and
+    je .g                           ; THE SHIPS KEPT (REGULUS-SPEC 11.3.6: the
+    or al, RRSF_FACET | FL_SHIPKEEP ; experiment rides the FAST BACKDROPS
+.g:                                 ; option until it has one of its own)
     mov [..@fl_oflg], al
     or ah, ah
     mov al, FL_NDUST
