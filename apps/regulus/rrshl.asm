@@ -122,8 +122,8 @@ sh_init:
     xor ax, ax
     mov [sh_gen], al
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
-    mov [sh_liv], ax                ; ...as authored (11.6.3), tier 0 (sh_tier: 26.11)...
-    mov [sh_ar], al                 ; ...at REGULUS (18.26.5)
+    mov [sh_tier], ax               ; ...tier 0 (26.11), as authored (11.6.3)...
+    mov [sh_ar], ax                 ; ...at REGULUS (18.26.5), STOCK (18.26.5.1)
     mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
     mov [sh_rsq], ax                ; (and sh_rsx: no run's save pending)
@@ -1204,12 +1204,16 @@ sh_fbar:
     jmp sh_lsp
 
 sh_f_shint:                         ; (15.8.5) the hints as foot bars
-    cmp byte [sh_row], 1            ; (the ENEMY row: its TIER and the keys
-    jne .ns                         ; that change it - RR_ABI 170, 26.11)
-    mov al, [sh_tier]
-    add al, '0'
-    mov [sh_s_shtier + 5], al
+    mov bl, [sh_row]                ; (the YOU and ENEMY rows: the row's TIER
+    cmp bl, 2                       ; and the keys that change it - RR_ABI
+    jae .ns                         ; 170, 26.11; the YOU row's 18.26.5.1)
+    xor bh, bh                      ; (one string: the YOU row's ends at
+    mov al, [sh_ptier + bx]         ; FLY, the ENEMY row's goes on to its
+    add al, '0'                     ; LIVERY)
     mov si, sh_s_shtier
+    mov [si + 5], al
+    mov al, [sh_shend + bx]
+    mov [si + SH_SHEND], al
     jmp sh_fbar
 .ns:
     mov si, sh_s_shint
@@ -1486,18 +1490,22 @@ sh_setup:
     mov [sh_row], al
     jmp .redraw                     ; (near: the TIER key's lines, 26.11)
 .k2:
-    cmp byte [sh_row], 1            ; the ENEMY row: L its LIVERY (RR_SIMVER
-    jne .k2a                        ; 42, REGULUS-SPEC 11.6.3), 0 as authored
-    mov al, [sh_key]                ; to RRL_COUNT, RRSN_ENEMY's bits 5-7
+    mov bl, [sh_row]                ; the ENEMY row: L its LIVERY (RR_SIMVER
+    cmp bl, 2                       ; 42, REGULUS-SPEC 11.6.3), 0 as authored
+    je .k2a                         ; to RRL_COUNT, RRSN_ENEMY's bits 5-7
+    mov al, [sh_key]
     and al, 0DFh
-    cmp al, 'T'                     ; T its TIER (RR_ABI 170, REGULUS-SPEC
-    jne .k2l                        ; 26.11): 0..7, round
-    mov al, [sh_tier]
+    cmp al, 'T'                     ; T the row's TIER: the ENEMY's 0..7
+    jne .k2l                        ; (RR_ABI 170, REGULUS-SPEC 26.11), the
+    xor bh, bh                      ; YOU row's 0 STOCK..3 (the PLAYER TIER,
+    mov al, [sh_ptier + bx]         ; 18.26.5.1), round
     inc ax
-    and al, 7
-    mov [sh_tier], al
+    and al, [sh_tmsk + bx]
+    mov [sh_ptier + bx], al
     jmp short .redraw
 .k2l:
+    or bl, bl                       ; (the YOU row: no livery)
+    jz .k2b
     cmp al, 'L'
     jne .k2b
     mov al, [sh_liv]
@@ -1508,10 +1516,8 @@ sh_setup:
 .lv:
     mov [sh_liv], al
     jmp short .redraw
-.k2a:
-    cmp byte [sh_row], 2            ; the SYSTEM row on the generated one: a
-    jne .k2b                        ; typed hex digit or R (18.10, 18.26.5)
-    cmp byte [sh_ar], 1
+.k2a:                               ; the SYSTEM row on the generated one: a
+    cmp byte [sh_ar], 1             ; typed hex digit or R (18.10, 18.26.5)
     jne .k2b
     push ax
     mov al, [sh_key]                ; (AL is the row here: the typed key)
@@ -1564,6 +1570,38 @@ sh_setup:
 .fly:                               ; THE SKIRMISH (18.26.5, 2026-12-11): the
     call sh_scen0                   ; scenario, a fresh seed off the tick
     call sh_runz                    ; counter (no run: no RUN block), and
+    mov dl, [sh_ptier]              ; THE PLAYER TIER (18.26.5.1; rrship.
+    or dl, dl                       ; skirm_run): at grade g a SHIP RECORD in
+    jz .stk                         ; the zeroed block, which FLT's fl_shipin
+%if RRSHP_SKMAX != 3 || RRSH_HULL != 2 || RRSH_ROUTE != 11 || RRSH_UPG != 26 || RRSH_DRVUP != 39
+ %error "sh_ptfit: the record's layout or the row's mask moved"
+%endif
+    mov di, RRST_RUN + RRRN_SHIP    ; derives (a CONTINUE's): SET, the class,
+    mov al, 1                       ; the gauges FFFF (fl_shipin takes the
+    mov ah, [sh_pl]                 ; least: the derived ship's, full)...
+    stosw
+    mov bl, ah
+    mov al, 0FFh
+    mov cl, RRSH_ROUTE - RRSH_HULL  ; (CX is 0 after sh_runz)
+    rep stosb
+    inc di                          ; ...the routing BAL, the mounts the
+    xor bh, bh                      ; class's stock weapons NAMED (so their
+    shl bx, 1                       ; upgrades are read: rrshp_sfit)...
+    mov ax, [rrshp_sfit + bx]
+    stosw
+    mov di, RRST_RUN + RRRN_SHIP + RRSH_UPG
+    mov al, dl                      ; ...the eight upgrade bytes, the GUN's,
+    mov ah, dl                      ; the ALT's, the SHIELD's and the PLANT's
+    or ax, RRSHP_SKUP1 << 12 | RRSHP_SKUP0 << 4 ; each RATE g, POWER g (the
+    mov cl, 4                       ; same two stats each: emit-fence's
+    rep stosw                       ; assert)...
+    mov al, 11h                     ; ...the DRIVE's TURN g, SPEED g...
+    mul dl
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_DRVUP], al
+    cmp dl, RRSHP_SKJINK            ; ...and at grade 3 the perk JINK
+    jb .stk
+    or byte [es:RRST_RUN + RRRN_PERKS + RRPB_JINK], RRPM_JINK
+.stk:
     mov al, RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_SKIRM  ; NAV's next tick
     cmp byte [sh_ar], 0             ; sets it up (RRSNF_NEW): the player at
     je .reg                         ; a random place of the system, the
@@ -4811,7 +4849,11 @@ sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
 sh_s_shseed: db 'SEED ????  |0-F R| SEED  |ENTER| FLY', 0   ; (sh_f_shint: the seed)
-sh_s_shtier: db 'TIER ?  |T| TIER  |L| LIVERY  |ENTER| FLY', 0  ; (...the ENEMY row's)
+sh_s_shtier: db 'TIER ?  |T| TIER  |ENTER| FLY'  ; (...the YOU and ENEMY rows')
+SH_SHEND    equ $ - sh_s_shtier         ; (the YOU row's NUL here: 18.26.5.1)
+            db '  |L| LIVERY', 0
+sh_shend:   db 0, ' '                   ; (sh_f_shint: by row)
+sh_tmsk:    db RRSHP_SKMAX, 7           ; (the row's TIER mask: sh_ptier + row)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
@@ -4948,11 +4990,15 @@ SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
+SV sh_ptier, 1                      ; SETUP's PLAYER TIER, 0 STOCK..3 (18.26.5.1;
+                                    ; sh_ar + 1: the area's word zeroes it)
+SV sh_tier, 1                       ; ...the enemy's TIER, 0..7 (sh_ptier + 1:
+                                    ; the row's tier is sh_ptier + row; RR_ABI 170, 26.11)
+SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
+                                    ; (sh_tier + 1: the tier's word zeroes it)
 SV sh_gseed, 2                      ; the generated system's seed (18.10)
 SV sh_nfp, 4                        ; sh_sysname's far pointer: NAV's nvx_sname
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
-SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
-SV sh_tier, 1                       ; ...and its TIER, 0..7 (sh_liv + 1; RR_ABI 170, 26.11)
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2
@@ -5158,12 +5204,6 @@ sh_bcB      equ sh_mo + 448
 %if 8 * SH_MOS < 512 || SH_LMAX * 2 > 128
  %error "sh_mo holds sh_goff, sh_mrow, sh_crow, sh_bcA and sh_bcB"
 %endif
-SV sh_rgs, 2                        ; a run's seed, lanes, kills, systems
-SV sh_rjm, 2
-SV sh_rki, 2
-SV sh_rsys, 2
-SV sh_rmin, 2                       ; ...its time
-SV sh_rsec, 2
 SV sh_meta, RRMS_SIZE               ; the slot's META a run's end hands the spine
 SV sh_tsel, 1                       ; THE FRONT SCREEN (19.7.1): the choice...
 SV sh_tsub, 1                       ; ...CONTINUE 0 or ABANDON RUN 1 (sh_tsel + 1)
@@ -5180,8 +5220,21 @@ SV sh_tpil, 1                       ; ...a pilot on the card (the portrait)
 SV sh_tcls, 1                       ; ...its class (sh_tpil + 1: the view's ship)
 SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
                                     ; wait (1, 2: frames; 0 drawn)
-SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
 SV sh_dkq, 1                        ; a run's start DOCKED owed (RR_ABI 72)
-SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
-SV sh_rl2, 48                       ; (+4: 19.7.1's ' +20%')
+%assign SH_TRC_SB SB                ; (18.26.5.1, the size pass for the PLAYER
+SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; TIER) the title's: the record's
+%assign SH_TRC_END SB               ; head, read by sh_tbox alone - and OVER it
+%assign SB SH_TRC_SB                ; a RUN's RESULT's, sh_rrun's to its page's
+SV sh_rl1, 44                       ; end: never live at once (the title's box
+SV sh_rl2, 48                       ; is built afresh at every title entry, the
+SV sh_rgs, 2                        ; summary lines at sh_rrun's). RESULT's
+SV sh_rjm, 2                        ; summary lines (rrgal.result_lines; sh_rl2
+SV sh_rki, 2                        ; +4: 19.7.1's ' +20%'), a run's seed,
+SV sh_rsys, 2                       ; lanes, kills, systems...
+SV sh_rmin, 2                       ; ...its time
+SV sh_rsec, 2
+%if SB > SH_TRC_END
+ %error "RESULT's lines pass the title's record head (sh_trc)"
+%endif
+%assign SB SH_TRC_END
     RR_MODULE_END SB

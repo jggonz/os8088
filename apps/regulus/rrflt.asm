@@ -651,9 +651,12 @@ fl_pstart:
 ; hostile), the hull at least 1. Clobbers AX BX CX DX SI DI
 fl_shipin:
     mov al, [es:RRST_SCEN + RRSN_FLAGS]
+    test al, RRSNF_SKIRM            ; (18.26.5.1) QUICK SKIRMISH's PLAYER
+    jnz .sk                         ; TIER: SHL's record in its zeroed block
     not al
     test al, RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
     jnz .x
+.sk:
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
     jne .x
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]

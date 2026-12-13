@@ -2050,7 +2050,10 @@ def player_stat(player):
     import rrship
     if isinstance(player, dict):        # (A0, REGULUS-SPEC 26.5) a SHIP RECORD:
         parts, upg, utils = rrship.ship_clean(player)   # its class, fit,
-        return rrship.derive_fields(k, parts, 0, upg, utils)    # upgrades, utilities
+        d = rrship.derive_fields(k, parts, 0, upg, utils)   # upgrades, utilities
+        if player.get('jink'):          # (18.26.5.1) and the perk JINK, as
+            d['profile'] = d.get('profile', 0) | PSP_JINK   # derive_ship sets it
+        return d
     f = player_fit(player)
     u = player_utils(player)
     return rrship.derive_fields(k, f[1], utils=u) if f else rrship.derive_fields(k, utils=u)
@@ -2298,14 +2301,20 @@ def _skirm_spawn(st, enemy):
 
 
 def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
-               dist=ARRIVE_HU, nav=None, enemy=None):
+               dist=ARRIVE_HU, nav=None, enemy=None, ptier=0):
     """A SYSTEM flight's start (RR_SIMVER 8): no enemy, the local object of
     POI kind `kind` (0: none - open space) dead ahead at `dist` hu, flags
     SF_SYS. `nav`: the NAV block as NAV left it (FLT does not touch it
     here); zeros by default. `enemy` (RR_SIMVER 60, REGULUS-SPEC 18.26.5:
     SETUP's SKIRMISH, the scenario's RRSNF_SKIRM): flags SF_SYS | SF_SKIRM
     and that enemy spawned exactly as new_state spawns it (draw 0, 2 km
-    ahead) - the NAV block's spawn record written over."""
+    ahead) - the NAV block's spawn record written over. `ptier` (REGULUS-
+    SPEC 18.26.5.1: SETUP's PLAYER TIER, 1..3; 0 STOCK) flies the class as
+    rrship.skirm_fit's record - what FLT's fl_shipin derives from the
+    record SHL's sh_ptfit leaves in the skirmish's RUN block."""
+    if ptier:
+        import rrship
+        player = rrship.skirm_fit(player_class(player), ptier)
     st = _new_player(player, seed)
     st.flags = SF_SYS
     if nav is not None:
@@ -5713,6 +5722,32 @@ def selfcheck():
     spawn_enemy(b, 2, ENEMY_SHIPS['raider']['profile'],
                 ((d - 128) * 12, ((d & 15) - 8) * 40, 4000))
     check(pack(a) == pack(b), 'a skirmish is the spawn path')
+    # (REGULUS-SPEC 18.26.5.1) QUICK SKIRMISH's PLAYER TIER: new_system's
+    # ptier flies exactly what FLT's fl_shipin makes of the record SHL leaves
+    # in the skirmish's RUN block (rrgal.ship_derive + ship_apply of
+    # rrship.skirm_run), every class and grade - and RED ARM: the record's
+    # JINK dropped (player_stat blind to it) parts grade 3
+    import rrship as _RS
+    import rrgal as _G
+    if LAYOUT == 22:
+        def skirm_ok(jink=True):
+            for k in range(_RS.CLASS_N):
+                fresh = pack(new_system(k, kind=0))
+                for g in range(_RS.SKIRM_TIER_MAX + 1):
+                    run = bytearray(_RS.skirm_run(k, g, _G.run_at(_G.RUN_SAVED)))
+                    if not jink:            # (the red arm: no JINK in the block)
+                        run[_RS.run3_at('run_perks') + _RS.PK_JINK // 8] = 0
+                    run = bytes(run)
+                    want = _G.ship_apply(_G.ship_derive(fresh, run, k), run, k)
+                    if pack(new_system(k, kind=0, ptier=g)) != want[:STATE_SIZE]:
+                        return 'class %d grade %d' % (k, g)
+            return None
+        bad = skirm_ok()
+        check(bad is None, 'the PLAYER TIER: new_system(ptier) is fl_shipin of skirm_run (%s)'
+              % bad)
+        bad = skirm_ok(jink=False)
+        check(bad is not None and bad.endswith('grade 3'),
+              'red arm: the PLAYER TIER\'s JINK left out of the block was not caught (%s)' % bad)
     st = new_system('fighter', 1)
     for _ in range(300):
         e = tick(st, IN_THR_UP | IN_FIRE1 | IN_FLARE)

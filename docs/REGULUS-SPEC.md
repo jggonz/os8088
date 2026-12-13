@@ -11310,7 +11310,7 @@ the card outside the view and the present copies the view.
 | in | key | goes to |
 |---|---|---|
 | `TITLE` | Enter / O / Esc / 20 s (728 ticks) with no key | `SETUP` / the OPTIONS page (15.7) / quits / `DEMO` |
-| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; Enter / Esc | -, -, `FLIGHT` / `TITLE` |
+| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; T: the row's TIER (YOU 0 STOCK..3, 18.26.5.1; the ENEMY 0..7, 26.11); L: the enemy's livery; Enter / Esc | -, -, -, -, `FLIGHT` / `TITLE` |
 | `FLIGHT` | Esc / F9 / F1, F2 (a graphics option, 15.7); the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / - / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
@@ -20384,6 +20384,96 @@ flags say: QUICK SKIRMISH after a run flew REGULUS showing the run's
 CROWNS and cargo at LASTPORT, which the owner took for being put back
 into the run. Zeroed, a SETUP flight after a run is the one a fresh
 launch flies (`regulus-skirmish-after-run`).
+
+##### 18.26.5.1 QUICK SKIRMISH's PLAYER TIER (2026-12-13; normative: `tools/rrship.py` `skirm_fit`, `skirm_run`, `skirm_guns`, `skirm_problems`, `SKIRM_*`; `tools/rrsim.py` `new_system`'s `ptier`)
+
+The owner: *"Looks like we still may be overpowering late game ships. Can
+we add a 'tier' to the player ship in quick skirmish so I don't have to go
+all the way there to test? It can just be across the board lvl1/2/3
+upgrades (on the most impactful things when they limit to 2 of many
+getting picked)."*
+
+**The row.** SETUP's YOU row takes **T** as the ENEMY row does (26.11):
+it steps the PLAYER TIER **0 (STOCK) / 1 / 2 / 3**, round (`sh_ptier`,
+SHL's bss beside `sh_tier`: the row's tier is `sh_ptier + row`, zeroed at
+INIT with the area's word). While the YOU row is selected the hint line
+reads `TIER n |T| TIER |ENTER| FLY`; the ENEMY row's hint is the same
+string with its livery after it, `TIER n |T| TIER |ENTER| FLY |L| LIVERY`
+(one string, the YOU row's NUL poked at the end of FLY - the ENEMY row's
+hint used to name LIVERY before ENTER). Like the enemy's tier it is a
+hint and a key, not a fourth row: the 200-line layout has no line to give.
+**STOCK is the default and is today's flight byte for byte**: no record is
+written, so every recording, every row that sets a skirmish up and the
+attract demo are unchanged.
+
+**What a grade sets.** At grade g Enter (after `sh_runz` has zeroed the
+RUN block) writes a SHIP RECORD into the skirmish's RUN block, and FLT's
+`fl_shipin` - which derives a CONTINUE's record (18.22, 12.7.13.1) - now
+also takes a scenario with `RRSNF_SKIRM` (a door of 4 bytes before its
+CONTINUE test), so FLT flies the record's derived ship through STN's
+`rd_derive` exactly as a run's: the class's own STOCK FIT with every
+upgrade it can carry at grade g:
+
+| part | upgrades at grade g | why these |
+|---|---|---|
+| GUN mount | **RATE g, POWER g** on the class's stock weapon, NAMED (`rrshp_sfit`, emit-fence's: a mount byte 0, the stock, has its upgrade bytes ignored - 12.7.5) | a weapon takes TWO of its twelve stats; 26.15 measured RATE3+PWR3 as the DPS upgrade (the only weapon pair it flew; it moved a fight as much as TURN at tiers 3-4) |
+| ALT mount | **RATE g, POWER g** on its stock weapon (a LURCHER), named | the same pair, so a late run's upgraded missile is flown; named, it carries the weapon's own rack (3) as an upgraded instance does, not the class's stock rack (2 on the WREN, KITE, PILGRIM, LANTERN, MAGPIE). The ATLAS's ALT is EMPTY: its two bytes are written and cleaned to none (`ship_clean`) |
+| SHIELD | **CAPACITY g, REGULATOR g** | the part has two stats: both |
+| PLANT | **OUTPUT g, STORE g** | both |
+| DRIVE | **TURN g, SPEED g** (`RRSH_DRVUP` = g x 11h) | both: TURN is 26.15's king, SPEED its third |
+| perk | **JINK at grade 3** (`RRPM_JINK` in the block's PERK FLAGS, which `rd_derive` reads: the block's `profile` bit 7) | 26.15's ALL fit flew it; perks are representable because the skirmish's RUN block is otherwise zero (nothing else reads a perk there) |
+
+The record's gauges are FFFF (`fl_shipin` takes the least of the saved
+and the derived: the derived ship's, full), the routing BAL, no reserve
+(a skirmish has no run to reload from: `fl_reload` needs `RRSNF_RUN`), the
+utilities the class's stock. Two stock fits LOSE a little at grade 1 by
+being named: the KITE's stock RATE 1 is replaced by RATE g (equal at 1),
+and the CORSAIR's stock RANGE 1 is not carried (its FLINT flies range 20,
+not 22, at every grade). A WREN by grade (`skirm_fit`; turn, speed,
+shield, the FLINT's damage / cool):
+
+| grade | TURN | SPEED | SHIELD | delay | PLANT | ENERGY | FLINT dmg / cool | JINK |
+|---|---|---|---|---|---|---|---|---|
+| STOCK | 140 | 2,700 | 110 | 120 | 4 | 320 | 2 / 14 | - |
+| 1 | 168 | 2,970 | 150 | 105 | 5 | 400 | 3 / 12 | - |
+| 2 | 196 | 3,240 | 190 | 90 | 6 | 480 | 4 / 10 | - |
+| 3 | 224 | 3,510 | 230 | 75 | 7 | 560 | 5 / 8 | yes |
+
+Grade 3 is a superset of 26.15's ALL fit (TURN3, SPEED3, RATE3+PWR3,
+CAPACITY 3, JINK), plus REGULATOR, OUTPUT, STORE and the missile's two.
+Nothing else in a skirmish reads the record: NAV's tanks and STN's dock
+need a RUN (`RRRN_MAGIC`), the save fence reads a SAVED block, and SHL's
+next Enter zeroes the block again.
+
+**Lockstep.** The start state carries the derived ship, so a recording
+of a tiered skirmish replays with no head change and `RR_SIMVER` does not
+move (73); no block layout or table moved, so neither does `RR_ABI` (186).
+The host's skirmish is `rrsim.new_system(cls, ..., enemy=..., ptier=g)`:
+it flies `rrship.skirm_fit(cls, g)` (whose `jink` `player_stat` honours),
+and `rrsim --selfcheck` holds it equal to `rrgal.ship_derive` +
+`ship_apply` of `rrship.skirm_run` - the block SHL leaves - on every class
+and grade (RED ARM: the block without JINK parts grade 3). `rrship
+--selfcheck` holds `skirm_problems` - every class's stock weapons take
+RATE and POWER (`up_fits`), every grade's record survives `ship_clean`
+but an EMPTY mount's bytes, and every grade turns, runs and shields more
+than the one below - and the WREN's grade 3 above (RED ARM: a stock CORONA,
+which refuses POWER, is caught). `t_regulus_save` runs SHL's Enter
+(`sh_setup.fly` to `sh_mode_go`, under unicorn) on every class and tier
+over a RUN block of junk: the block is `skirm_run`'s and FLT's
+`fl_shipin` on it (STN's `rd_derive` beside it) flies `new_system(ptier)`'s
+block byte for byte; RED ARMS: the guest reading the row as 0 differs on
+every class at tiers 1-3, and `fl_shipin` without its `RRSNF_SKIRM` door
+flies the stock ship there. Its `flt_ship` cases add the skirmish's flags
+(the record derived as a CONTINUE's).
+
+**Bytes.** SHL image **+107** (28,987 -> 29,094: Enter's record 62 with
+`rrshp_sfit` 16, the keys and the hint), and its bss **-104** (11,473 ->
+11,369): RESULT's two summary lines and a run's six summary words now lie
+OVER the title's record head `sh_trc` - read by `sh_tbox` alone, while the
+title's card is built, and RESULT's filled at `sh_rrun` for its page:
+never live at once. So SHL needs 40,463 of slot M1's 40,464 (idle 4 -> 1;
+the slot does not move). FLT **+4** (23,730 -> 23,734; W1 idle 10 -> 6).
+REGULUS NEEDS unchanged (425 KB of 454).
 
 #### 18.26.6 Versions, bytes and checks
 
@@ -34142,7 +34232,9 @@ bearing) before it replaced ENGAGE as the table's policy.
 **SETUP's TIER** (the owner's testing request): on the ENEMY row **T**
 steps its tier 0..7 (round; 0 at every SETUP entry, `sh_tier` beside
 `sh_liv`), and while that row is selected the hint line reads `TIER n
-|T| TIER |L| LIVERY |ENTER| FLY`. It is the hint, not a fourth row,
+|T| TIER |L| LIVERY |ENTER| FLY` (*since 18.26.5.1 `TIER n |T| TIER
+|ENTER| FLY |L| LIVERY` - one string with the YOU row's PLAYER TIER hint,
+and `sh_tier` beside `sh_ptier`, no longer `sh_liv + 1`*). It is the hint, not a fourth row,
 because the 200-line layout has no line to give (rows 139, 148, 157, the
 bars 166-189, the hint 191). Enter writes it into **`RRSN_AREA` bits 5-7**
 (`RRSNA_TSH` 5; the area is bits 0-4, `fl_setup` masks it), FLT puts it in
@@ -34824,6 +34916,16 @@ the host; **no `RR_ABI` change** (no block, layout or shared table moved:
 `RD_CAPSTEP` is an equate in the generated include). FLT **+2 bytes**
 (JINK's second `SHL AX, 1`; W1 idle 12 -> 10), STN, SCR and SHL **0**;
 REGULUS NEEDS unchanged by this pass (427 KB of 454 at the pass, 425 KB after the disk pass merged in).
+
+**Testing the late tiers without a run** (the owner's request after this
+pass, 2026-12-13: *"we still may be overpowering late game ships"*):
+QUICK SKIRMISH's YOU row takes a PLAYER TIER (18.26.5.1) - T steps STOCK,
+1, 2, 3, every upgrade the class's stock fit can carry set to that grade
+(each mount RATE and POWER, the SHIELD's, PLANT's and DRIVE's two each,
+JINK at 3) - and the ENEMY row's T its tier 0..7 (26.11), so a late
+fight (a grade-3 fit, a superset of the ALL fit above, against a tier 5-7
+PICKET or WARDEN) is one SETUP screen away. The host's is
+`rrsim.new_system(cls, enemy='picket.t6', ptier=3)`.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
