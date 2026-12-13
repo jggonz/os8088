@@ -248,14 +248,12 @@ sn_optap:
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_svmute
     mov al, 0FFh
     call sn_play
-    call sn_hushn
-    call sn_flush
+    call sn_hushn                   ; (and the batch sent, if there is one)
 .x:
     ret
 sn_ff:      db 0FFh                 ; the song wanted with the music off: none
 ; sn_svmute - SERVICE with the sound off: the clock kept, nothing played
 sn_svmute:
-    mov [sn_n], ax
     add [sn_now], ax
     inc word [C(RRSNC_NSVC)]
     mov byte [C(RRSNC_CUE)], 0      ; (a cue is not kept for later)
@@ -326,7 +324,6 @@ sn_hushn:
 ; do then costs the spine a compare or two and SND nothing (REGULUS-SPEC 14.2)
 ; =============================================================================
 sn_service:
-    mov [sn_n], ax
     add [sn_now], ax                ; SND's clock: periods, not calls
     inc word [C(RRSNC_NSVC)]
     cmp byte [C(RRSNC_BE)], RRSNB_NONE
@@ -357,10 +354,9 @@ sn_service:
     call sn_poll
 .ev:
     call sn_events
-    cmp byte [C(RRSNC_CUE)], 0      ; a CUE the spine wrote (RRSV_SNDCUE):
-    je .cu                          ; after the tick's events, so it wins a
-    xor bx, bx                      ; tie on the speaker
-    xchg bl, [C(RRSNC_CUE)]
+    xor bx, bx                      ; a CUE the spine wrote (RRSV_SNDCUE):
+    xchg bl, [C(RRSNC_CUE)]         ; after the tick's events, so it wins a
+                                    ; tie on the speaker (none: 0FFFFh below)
     dec bx
     cmp bx, RRCUE_N
     jae .cu
@@ -528,18 +524,17 @@ sn_poll0:
     jne .tr
     mov dl, [si - 1]                ; DL = its sting
 .nt:
-    mov al, ah
-    mov ah, SONG_COMBAT             ; (the system's fight)
-    test al, SN_FIGHT
+    mov al, SONG_COMBAT             ; (the system's fight)
+    test ah, SN_FIGHT
     jnz .w
-    mov ah, 0FFh
-    cmp al, SN_NMODE
+    mov al, 0FFh
+    cmp ah, SN_NMODE
     jae .w
-    mov bl, al
-    xor bh, bh
-    mov ah, [sn_msong + bx]
+    mov al, ah
+    mov bx, sn_msong
+    xlat
 .w:
-    mov [sn_want], ah
+    mov [sn_want], al
     call sn_depart                  ; INTO A DEPARTURE a sting sounding - a
     jne .wd                         ; hail raised before the J - ends: the
     mov byte [sn_sting], 0          ; jump's song starts now (14.3)
@@ -842,16 +837,16 @@ sn_fx:
     mul ah
     xchg si, ax
     add si, sndg_fx                 ; db prio, group, patch / dw fm, spk
-    mov al, [si]
+    lodsb                           ; (SI -> the group now)
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
-    mov bl, [si + 1]
+    mov bl, [si]
     xor bh, bh
     cmp al, [fx_prio + bx]          ; a lower one does not interrupt
     jb .x
     mov [fx_prio + bx], al
     mov byte [fx_flag + bx], FXF_FIRST
-    mov ax, [si + 3]
+    mov ax, [si + 2]
     shl bx, 1
     mov [fx_ptr + bx], ax
     mov ax, [sn_now]                ; its first step is due now
@@ -859,7 +854,7 @@ sn_fx:
     shr bx, 1
     add bx, FX_CH0
     call fm_keyoff
-    mov al, [si + 2]
+    mov al, [si + 1]
     call fm_patch
     jmp short .n
 .spk:
@@ -869,7 +864,7 @@ sn_fx:
     mov byte [sp_mch], 0FFh         ; the voice is the effect's now
     mov ax, [sn_now]                ; its first step is due now
     mov [sp_due], ax
-    mov ax, [si + 5]
+    mov ax, [si + 4]
     mov [sp_ptr], ax
 .n:
     inc byte [C(RRSNC_NFX)]
@@ -1490,9 +1485,10 @@ sp_note:
 ; with SN_REKEY periods or more left is keyed again (FM), or the speaker's
 ; voice given its note again - unless this service played one already
 sn_rekeyf:
-    cmp byte [sn_rekey], 0
-    je .x
-    mov byte [sn_rekey], 0
+    xor ax, ax
+    xchg al, [sn_rekey]
+    or al, al
+    jz .x
     cmp word [sn_song], 0
     je .x
     xor bx, bx
@@ -1628,7 +1624,6 @@ SNV ch_tlc, 8
 SNV ch_pat, 8                       ; ...the patch it holds, 0FFh unknown
 SNV sn_si, 1                        ; RRSV_SNDINFO's last answer
 SNV sn_son, 1                       ; the SOUND option as sn_optap applied it
-SNV sn_n, 2                         ; SERVICE's AX: periods since the last
 SNV sn_now, 2                       ; SND's CLOCK: periods since INIT (wraps)
 SNV sn_leg, 1                       ; 1: the note being read is legato
 SNV sn_pend, 1                      ; mu_ev: the note or rest read, 0FFh none
