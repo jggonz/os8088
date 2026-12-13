@@ -2656,23 +2656,14 @@ sh_rsmsg:
     jne .c
     mov si, sh_s_rsexit
 .c:
-    call sh_cpy
-    jmp short .z
+    jmp sh_smsg.cp
 .f:
     mov byte [sh_nfail], RRSI_NALARM
     mov si, sh_s_noapp              ; no SYSTEM\APPDATA on the volume: said
     cmp ax, FERR_NOENT              ; plainly - it is built, never made on
     je .c                           ; demand (SPEC.md 19.9; 18.22)
-    push ax
     mov si, sh_s_rsfail
-    call sh_cpy
-    pop ax
-    xor ah, ah
-    call sh_2dig
-.z:
-    mov byte [di], 0
-    mov si, sh_nbuf
-    ret
+    jmp sh_smsg.s                   ; (the text, AL in two digits, the end)
 
 ; --- RESULT ------------------------------------------------------------------
 sh_result:
@@ -3618,8 +3609,6 @@ sh_rungo:
     mov al, RRQ_UNLOAD | RRS_M2
     RR_SVC RRSV_MODREQ
     mov al, RRMO_SYSTEM
-    jmp sh_mode_go
-
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end
     ret
@@ -3694,13 +3683,8 @@ sh_ckready:
     mov ax, [es:RRST_REC + RRSR_TICKS]
     mov al, ah
     xor ah, ah
-    cmp [es:RRST_REC + RRSR_NCK], ax
-    jb .n
-.y:
-    clc
-    ret
-.n:
-    stc
+    cmp [es:RRST_REC + RRSR_NCK], ax    ; (CF=1: below, not yet)
+.y:                                 ; (the TEST's CF=0)
     ret
 
 ; sh_save - AL = 1: may answer SV_PEND (a checkpoint still being worked out,
@@ -3818,27 +3802,25 @@ sh_save:
 .pb:                                ; -> (0, 15, 4, tloot, tseed, tsrc)
     mov al, 4
     call .rl1
-    mov si, [sh_rp]
-    add word [sh_rp], 6
-    push ds
-    mov ds, [rr_ctx + RRC_STATE]
-    inc si
-    movsw
-    inc si
-    movsb
-    pop ds
+    mov cx, 2
+    call .cn
+.pb1:
+    mov cx, 1
+    call .cn
     jmp .rec
 .hu:                                ; -> (0, 16, 2, kind, amount)
     mov al, 2
     call .rl1
-    mov si, [sh_rp]
+    jmp short .pb1
+.cn:                                ; the next record's CX bytes after its
+    mov si, [sh_rp]                 ; hold byte (a 0), and past it
     add word [sh_rp], 3
     push ds
     mov ds, [rr_ctx + RRC_STATE]
     inc si
-    movsb
+    rep movsb
     pop ds
-    jmp .rec
+    ret
 .rl1:                               ; (0, the event, AL bytes, AH)
     push ax
     xor al, al
@@ -3848,22 +3830,11 @@ sh_save:
     pop ax
     stosw
     ret
-.rl:
-    xor al, al
-    stosb
-    mov al, FEVT_RELOAD
-    stosb
+.rl:                                ; (sh_inw's low byte IS the event)
     mov al, 3
-    stosb
-    mov al, ah
-    stosb
-    mov si, [sh_rp]
-    add word [sh_rp], 3
-    push ds
-    mov ds, [rr_ctx + RRC_STATE]
-    inc si
-    movsw
-    pop ds
+    call .rl1
+    mov cx, 2
+    call .cn
     jmp .rec
 .rft:                               ; -> (0, 12, 12, the values: RR_SIMVER
     mov ah, FEVT_REFIT                  ; 35 added the tanks)
@@ -3891,28 +3862,20 @@ sh_save:
     loop .pw
     pop ds
     jmp .rec
-.ln:
-    xor al, al
-    stosb
-    mov al, FEVT_LANE
-    stosb
+.ln:                                ; (AX = sh_inw: 80h | length, the node)
+    xchg al, ah
+    and ah, 7Fh
+    push ax
+    mov ax, FEVT_LANE << 8
+    stosw
     mov al, 2
     stosb
-    mov al, ah
-    stosb
-    mov al, [sh_inw]
-    and al, 7Fh
-    stosb
+    pop ax
+    stosw                           ; the node, the length
     jmp .rec
-.ev:
-    xor al, al
-    stosb
-    mov ax, [sh_inw]
-    stosb
+.ev:                                ; (0, the event, 1, its byte: AH)
     mov al, 1
-    stosb
-    mov al, ah
-    stosb
+    call .rl1
     jmp .rec
 .piece:
     cmp byte [sh_hold], 0
@@ -4077,16 +4040,13 @@ sh_sysrec:
     sub cx, ax
     push cx
     mov cx, ax
-    xor al, al
-    stosb
-    mov al, FEVT_SYSREC
-    stosb
+    mov ax, FEVT_SYSREC << 8
+    stosw
     mov al, cl
-    inc al
-    stosb
-    mov al, bl
-    stosb
-    inc bl
+    inc ax                          ; (CL < 255: AL alone moves)
+    mov ah, bl
+    stosw
+    inc bx
     push ds
     mov ds, dx
     cld
@@ -4154,13 +4114,8 @@ sh_smsg:
     cmp ah, SV_FAIL >> 8
     jne .ok
     mov byte [sh_nfail], RRSI_NALARM
-    push ax                         ; "SAVE FAILED E05"
-    mov si, sh_s_fail
-    call sh_cpy
-    pop ax
-    xor ah, ah
-    call sh_2dig
-    jmp short .z
+    mov si, sh_s_fail               ; "SAVE FAILED E05"
+    jmp short .s
 .ok:
     mov si, sh_s_saved
     cmp al, SV_DEFER
