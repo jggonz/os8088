@@ -700,7 +700,6 @@ nv_pthing:
     stc
     ret
 .y:
-    clc
     ret
 
 ; nv_psweep - rrship.here_sweep: a LIVE | POD record whose pod stands not

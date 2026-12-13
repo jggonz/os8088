@@ -11,12 +11,12 @@ tools/rrnewrun.py: press() the state after the key, render_px() its page
 (in the guest's own glyphs, out of TABLES).
 
   A. a fresh disk's slot 1 (0 CROWNS, WREN alone): SHIPS (the cursor the
-     run's class: Down KITE, Enter NEED 300 MORE CROWNS, Up), Tab to PILOT
+     run's class: Down KITE, Enter NEED 250 MORE CROWNS, Up), Tab to PILOT
      (Right a pilot not met, Enter nothing, Left, Enter takes VANCE: the walk
      skips UPGRADES and PERKS - nothing affordable, no perk owned - to the
      HUB), the hub's arrows, Enter on UPGRADES (a price too dear), Esc, on
      PERKS, Esc, Esc the TITLE.
-  B. a KILLED slot 1 put into the spine's record (19.7.4) (1240 CROWNS, four classes,
+  B. a KILLED slot 1 put into the spine's record (19.7.4) (1400 CROWNS, four classes,
      three perks, two perk slots, the jump tank at 2, the purse): NEW RUN,
      a locked class bought (Enter asks, Esc no, Enter asks, Enter buys: the
      message, the CROWNS), Tab on through PILOT, UPGRADES (JUMP TANK III
@@ -135,7 +135,7 @@ class Walk:
         return None
 
 
-LATER = dict(S.meta_new(), pts=1240, last=310, unlocked=0x07, perks_owned=0x07 | 1 << S.PK_SPARE, perk_slots=2,
+LATER = dict(S.meta_new(), pts=1400, last=310, unlocked=0x07, perks_owned=0x07 | 1 << S.PK_SPARE, perk_slots=2,
              store=bytes([2, 1]) + bytes(14))
 
 

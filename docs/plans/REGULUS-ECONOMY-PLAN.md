@@ -459,6 +459,84 @@ here so they are not lost. None of them is built.
   shares (missions, trade, salvage), the fuel and combat death rates and
   what the store sold; `--knob`/`--sweep` turn the numbers this pass sets.
   Its first reading is in that document's "First results".
+- **The mission fuel pass** (the owner, 2026-12-13: *"an excess of fuel
+  early on, mostly because of missions; a lot of them give fuel when you
+  take them for lanes ahead. Is the playbot rolling mission sets and taking
+  out of system missions?"*; BUILT, REGULUS-SPEC 24.4.1.4). No mission
+  gave fuel at acceptance; fourteen gave it at their END - five of them
+  IN-SYSTEM (2, 2, 2, 1, 1 units for no lane flown), nine cross-system
+  (five of 2 units) whose destination is mostly the NEXT system, the lane
+  the player flies anyway, and several stack at one arrival. The rule now:
+  a mission's jump fuel is a REFUND of its way - a cross-system mission's
+  alone, at `mstep done`, 1 unit (`rrmsn.MSN_JF_MAX`); THE DRY FEAST (a
+  fuel run, type REFUEL) keeps its 2. The build refuses anything else.
+  The numbers (WREN, tank 3; a forward lane's mean cost 1.41 / 1.55 / 1.63
+  units in columns 0 / 1 / 2; the stations' and caches' guaranteed fuel
+  0.83 / 0.52 / 0.87 units a node):
+
+  | | before | after |
+  |---|---|---|
+  | missions granting jump fuel | 14 (5 in-system; 9 of 2 units) | 9 (8 x 1 unit, THE DRY FEAST 2) |
+  | a board's offers / fuel offers / their units (col 0) | 2.49 / 0.71 / 1.03 | 2.48 / 0.52 / 0.54 |
+  | every fuel offer going your way, every station: units a system, col 0 / 1 / 2 | 2.48 / 2.27 / 1.75 | 1.30 / 1.25 / 1.04 |
+  | playbot `competent:max_msn=6` (24 runs), units a run: missions / bought / lanes | 3.46 / 7.83 / 11.75 | 2.42 / 6.88 / 9.58 |
+  | ...missions a column, col 0 / 1 / 2 | 1.04 / 1.52 / 1.18 | 0.54 / 1.05 / 0.93 |
+  | playbot `competent` (30 runs): missions / bought / lanes | 1.83 / 8.10 / 10.43 | 1.33 / 7.67 / 9.63 |
+  | playbot `novice` (40 runs): missions / bought / lanes | 1.85 / 5.90 / 7.05 | 1.35 / 6.28 / 6.83 |
+  | fuel deaths, `max_msn=6` / `competent` / `novice` | 75 / 77 / 48% | 83 / 80 / 38% |
+
+  (The census is `rrmsn.board` rolled at every station of columns 0-2 of
+  60 galaxies; the playbot's ledger is `rrplay`'s `jfl`/`jfcol`. Death
+  rates at these sizes move by 10 points between seeds' luck - read the
+  fuel columns, not them.) Before, a player taking every fuel offer going
+  his way got 1.1-1.8x the forward lane's fuel from missions alone (1.8x
+  in column 0), on top of the stations' and past a WREN's 3-unit tank;
+  after, 64-92% of a forward lane a system, so the station's units or a
+  cache are still needed, and a careless route still strands.
+  **Why the playbot strands anyway**: it does receive the grants (traced
+  `MISSION FUEL +nJ`), but it burns **2.3-4.3 units a column** on lanes
+  against a forward lane's ~1.5: `Human.lane_score`'s fuel term
+  (`w_fuel` 30 x 4 x the miss chance) sends it sideways and back toward
+  systems the map says sell fuel, and its missions pull it toward targets
+  one lane DEEPER than here (`wants_offer` allows depth + 1), so it pays
+  for detours with the fuel it went to buy. A human flying forward has the
+  owner's surplus; the playbot never had it. Its route choice is the
+  next thing to fix before its strand rate means anything for balance.
+
+- **The CROWNS balance pass 1** (the owner, 2026-12-13: *"Crown wise,
+  its way off. They need to earn enough to unlock roughly 1 ship and 1
+  upgrade/perk per run; possibly 3, if they pick cheaper ones... No numbers
+  are sacred"*). **DONE 2026-12-13** (`RR_ABI` 186, REGULUS-SPEC 15.10.7 is
+  the contract and the full price table): the award `10 x systems + 5 x
+  lanes + 3 x kills + 100 at REGULUS` became `50 + 30 + 8 + 500` (the
+  EFFECTS, KEEPSAKE and MEMORIAL FUND factors unchanged on top); the store
+  re-laddered - cheap perks 100-150, the rest 200-300, upgrades 150-500,
+  ships 250-800, PERK SLOT 3 and MEMORIAL II 1,200 - 10,400 -> 10,100
+  CROWNS in all; the playbot's store plans hold every entry, ships among
+  them. Measured, `rrplay.py campaign -n 12 --runs 4 --cls WREN --policy
+  'novice competent' -j 4`, the same 12 galaxies a campaign before and after
+  (no run of either policy won before; one novice run won after):
+
+  | policy | run | CROWNS before | CROWNS after | the store before that run, after (a campaign) |
+  |---|---|---|---|---|
+  | novice | 1 | 104 | **509** (200-1,006) | - |
+  | novice | 2 | 77 | 338 | 0.42 ships + 2.33 perks/upgrades (STARTER PURSE 12, NEST EGG 10, KITE 5) |
+  | novice | 3 | 99 | 471 | 0.83 + 1.08 (KITE 7, RESERVE CAN 7, PILGRIM 3) |
+  | novice | 4 | 105 | 596 | 0.67 + 1.00 (PILGRIM 8, JUMP TANK I 6, PERK SLOT 2 3) |
+  | competent | 1 | 157 | **738** (266-1,286) | - |
+  | competent | 2 | 133 | 674 | 0.67 + 2.50 (JUMP TANK I 12, RESERVE CAN 12, PILGRIM 8, JUMP TANK II 5) |
+  | competent | 3 | 141 | 672 | 0.58 + 1.08 (JUMP TANK II 5, PILGRIM 4, PERK SLOT 2 4, CORSAIR 3) |
+  | competent | 4 | 143 | 572 | 0.58 + 1.50 (PERK SLOT 2 6, CORSAIR 6, FUEL ATLAS 4) |
+
+  Before, the store sold JUMP TANK I or STARTER PURSE and little else in
+  four runs. By depth (every run): 0-4 lanes 62 -> 296, 5-9 lanes 120 ->
+  575, 10-14 lanes 173 -> 917, 15 or more 227 -> 1,165; the one WIN (10
+  systems, 11 lanes, 17 kills, the EFFECTS held) 1,759. The whole store:
+  about 70 competent runs or 105 novice ones before, 15 and 21 now.
+  Not a CROWNS effect but seen in the same tables: with JUMP TANK I-II and
+  RESERVE CAN arriving by run 2-3, the competent player's run 4 strands less
+  (33% -> 8%) and is killed more (67% -> 92%) - the fuel wall
+  becomes the combat wall at tier 4 (the combat balance's business).
 - **COMBAT BALANCE PASS 1** (the owner, 2026-12-13: *"turn rate is king;
   speed and dps after that, with the later beam weapons not missing ...
   the enemy is quite simply offscreen most of the game. Upgrades need to

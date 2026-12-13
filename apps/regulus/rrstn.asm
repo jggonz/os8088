@@ -93,9 +93,18 @@ st_tick:
 st_exit:
     clc
     retf
+; st_spsv - AH = a service, AL its byte: RR_SVC, once (the spine's data
+; segment pushed for it, popped by its RETF); the service's registers and
+; flags come back as they are
+st_spsv:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+    ret
 st_init:
     mov bx, 'ST'
-    RR_SVC RRSV_TRACE
+    mov ah, RRSV_TRACE
+    call st_spsv
     mov byte [st_lmode], 0FFh   ; (no screen drawn yet: the bss is zeros)
     clc
     retf
@@ -110,10 +119,10 @@ st_frame:
     cmp bl, RRMO_HOLD
     je .m
     cmp bl, RRMO_STATION
-    jne .out
+    jne st_exit                 ; (CLC, RETF: .out's)
 .m:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .out
+    je st_exit
     inc word [st_rep]
     call st_esc ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
     mov al, [es:RRSL + RRSL_HOLD] ; I, H, a dock): a screen afresh, even
@@ -138,24 +147,24 @@ st_frame:
     mov byte [st_pgrq], RRPG_KEEP
     jmp .x
 .op1:
-    mov byte [st_tpg], 0        ; (a screen afresh: any pages put away)
-    mov byte [st_okeep], 0      ; (and its selections the defaults, 19.18.3.1)
     mov [st_lmode], bl
     mov [st_gen], al
     call st_esc ; (the foot answers a save made in THIS
     xor al, al                  ; screen, never one held from the flight:
     mov [es:RRSL + RRSL_NHOLD], al ; st_nsaid, 19.12.2)
     mov [st_nsd], al
+    mov [st_tpg], al            ; (a screen afresh: any pages put away)
+    mov [st_okeep], al          ; (and its selections the defaults, 19.18.3.1)
+    mov [st_arm], al
+    mov [st_gone], al
+    mov [st_fsvd], al           ; (the foot strip on the card is the cockpit's)
+    mov [st_gkeep], al          ; (and the page on the glass chosen afresh)
+    mov [st_popu], al           ; (no popup up: 19.18.14)
     cmp bl, RRMO_STATION
     jne .s
     inc ax
 .s:
     mov [st_scr], al
-    mov byte [st_arm], 0
-    mov byte [st_gone], 0
-    mov byte [st_fsvd], 0       ; (the foot strip on the card is the cockpit's)
-    mov byte [st_gkeep], 0      ; (and the page on the glass chosen afresh)
-    mov byte [st_popu], 0        ; (no popup up: 19.18.14)
     xor ah, ah                  ; THE PAGES asked from the flight: the
     xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
     sub ah, 2                   ; or STATE's RRST_PGREQ (SCR's H, a hail's
@@ -206,7 +215,8 @@ st_frame:
 .k:
     cmp byte [st_scr], ST_PAGES ; (handed to the pages' stage by a key: the
     je .x                       ; rest of the queue is theirs, this frame's)
-    RR_SVC RRSV_KEY
+    mov ah, RRSV_KEY
+    call st_spsv
     or ax, ax
     jz .kx
     mov byte [st_kany], 1
@@ -280,7 +290,8 @@ st_frame:
 .kp:
     cmp byte [st_tpg], 0        ; (handed back by a key: the rest are the
     je .out                     ; screens' stage's, its next frame)
-    RR_SVC RRSV_KEY
+    mov ah, RRSV_KEY
+    call st_spsv
     or ax, ax
     jz .kxp
     mov byte [st_kany], 1
@@ -355,9 +366,8 @@ st_pgback:
     mov byte [es:RRSL + RRSL_HOLD], 2
     call st_fback               ; (the foot strip the cockpit's again)
     mov byte [st_gone], 1
-    mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
-    ret
+    mov ax, (RRSV_MODEREQ << 8) | RRMO_STATION
+    jmp st_spsv
 
 ; st_intro - a STATION opened in a run: AL = the pages its arrival still
 ; owes (the RUN block's intro step: 1 the tutorial, 2 the talk; else 0)
@@ -435,9 +445,7 @@ st_mback:
 .op:
     mov al, [st_kgo]
     mov ah, RRTS_BACK
-    xor dx, dx
-    mov ch, 2
-    jmp st_mboard.op
+    jmp st_mboard.o2            ; (DX 0, CH 2: its own)
 .no:
     push ax
     mov di, st_s_tlrn           ; why not: BACK ROOM: LYING LOW / NO BACK ROOM
@@ -566,11 +574,13 @@ st_fsave:
 st_trstk:
     mov byte [st_trok], 0
     cmp byte [st_scr], 0
-    je .x
+    jne .zs2
+.zj2: jmp st_ess
+.zs2:
     cmp byte [st_spoi], STN_NNOPOI
-    je .x
+    je .zj2
     cmp byte [st_tnk], 0
-    jne .x
+    jne .zj2
     test byte [st_rsvc], RRSS_MARKET
     jnz .x
     call st_tpoi
@@ -627,8 +637,7 @@ st_trstk:
     inc byte [st_stkn]
     jmp short .g
 .x:
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_trcall - SCR's engine's row SI / TR_ROW (0 tr_xmkt, 1 tr_xdeal, 2
 ; tr_xsale: rrtrade.inc), far through RRC_LSCR, ES = STATE. Keeps BP
@@ -691,15 +700,12 @@ st_trgi:
 ; (rrship.here_deal). Not a trade good: nothing. Clobbers AX BX CX DX SI DI
 st_trdeal:
     call st_trgi
-    jc .x
+    jc st_mclamp.x
     mov ah, bl
     call st_tpoi
     mov si, 1
     call st_trcall
-    call st_trstk
-    jmp short st_mclamp
-.x:
-    ret
+    call st_trstk               ; (and on into st_mclamp)
 
 ; st_mclamp - BUY's row held to the stock's rows (the list shorter: the
 ; cursor on its last; none, row 0). Clobbers AL
@@ -718,9 +724,6 @@ st_mclamp:
 
 ; st_open - the screen entered: the run read, the state set, ALL of it drawn
 ; on page 0 and copied to page 1
-st_open:
-    call st_oprep
-    jmp st_odraw
 st_oprep:
     call st_geo
     mov byte [st_half], 0
@@ -735,6 +738,8 @@ st_oprep:
     call st_kbh                 ; (28.11.3) the back room's state, for B
 .ns:
     ret
+st_open:
+    call st_oprep               ; (and on into st_odraw)
 st_odraw:
     xor ax, ax
     mov [st_fcur], al
@@ -786,8 +791,8 @@ st_odraw:
     call st_panel
     call st_right
     call st_detail
-    call st_foot
-    jmp st_copyall
+    call st_foot                ; (a CALL: tests/regulushold.py's STNPROF
+    ret                         ; times the open by the offsets after these)
 
 ; st_close - back to the flight, with NO MODE SET (the rows are CKPT: the
 ; cockpit stands): the link's RRSLH_VIEW tells R3D to make its view afresh
@@ -809,9 +814,8 @@ st_close:
     call st_fback
     call st_esc
     or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
-    mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
-    ret
+    mov ax, (RRSV_MODEREQ << 8) | RRMO_SYSTEM
+    jmp st_spsv
 
 ; st_fback - the foot strip as the cockpit had it, both pages (st_close's,
 ; a talk's DOCK)
@@ -846,7 +850,7 @@ st_fback:
 ; collected). Clobbers AX BX CX DX SI DI ES
 st_dock:
     call st_erun
-    jz .x
+    jz st_fback.f
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
     jne .d
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
@@ -1298,8 +1302,7 @@ st_key:
     call st_qkey
     call st_detail              ; SELL q NAME tCR, and NEW (19.18.15)
     mov al, ST_PNEW
-    call st_pline1
-    jmp st_copyall
+    jmp st_pline1
 .k:
     ret
 
@@ -1348,7 +1351,11 @@ st_kinv:
     cmp byte [st_tab], 0
     jne .nw
     call st_kswap
-    jnc .x
+    jc .zs3
+.zj3: ret
+.cl:
+    jmp st_close
+.zs3:
 .nw:
     cmp ah, RRKY_HELP_2          ; H (F1): the tutorial, back to the hold
     jne .nh
@@ -1371,8 +1378,7 @@ st_kinv:
     call st_title
     call st_right
     call st_detail
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 .nt:
     cmp byte [st_tab], 0
     jne .tk
@@ -1388,8 +1394,7 @@ st_kinv:
     or al, al
     jz .x
     mov byte [st_ask], 1
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .tk:
     cmp byte [st_tab], 2        ; PARTS: up and down, a slot
     jne .x
@@ -1409,8 +1414,6 @@ st_kinv:
     dec ah
 .pm:
     jmp st_slmove
-.cl:
-    jmp st_close
 .x:
     ret
 
@@ -1449,7 +1452,6 @@ st_kswap:
     mov al, [st_cur]
     call st_cell
     call st_detail
-    call st_copyall
 .ok:
     clc
 .x:
@@ -1472,8 +1474,7 @@ st_kask:
     test al, ITF_MISSION | ITF_KEEP
     jz .go
     mov byte [st_ask], 2
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .go:
     mov byte [st_ask], 0
     call st_cellget
@@ -1483,8 +1484,7 @@ st_kask:
     jmp st_eject
 .no:
     mov byte [st_ask], 0
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .msn:
     call st_ess ; (REGULUS-SPEC 24.7) A MISSION'S CRATE:
     mov ah, al                  ; the mission CANCELLED - every crate of its
@@ -1513,14 +1513,14 @@ st_kask:
     call ms_end
     call st_pstat
     call st_title
-    mov al, 6                   ; SPD, TRN, CGO
+st_p678d:                       ; the panel's SPD, TRN, CGO, then the detail
+    mov al, 6
     call st_pline1
     mov al, 7
     call st_pline1
     mov al, 8
     call st_pline1
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 
 ; st_move - AL = an arrow: the cursor to the next cell that way (rrship
 ; inv_step); the two cells and the detail line redrawn
@@ -1537,11 +1537,9 @@ st_move:
                                 ; stack; st_qclamp holds it)
     call st_detail
     cmp byte [st_scr], 0
-    je .c
+    je .x
     mov al, ST_PNEW                 ; (SELL: NEW is the sale's)
-    call st_pline1
-.c:
-    jmp st_copyall
+    jmp st_pline1
 .x:
     ret
 
@@ -1638,20 +1636,21 @@ st_first:
 
 ; the station's keys: the menu, or (SELL) the cells
 st_kstn:
-    cmp byte [st_foc], FOC_FUEL
+    mov bl, [st_foc]
+    cmp bl, FOC_FUEL
     jne .kf
     jmp st_kfuel
 .kf:
-    cmp byte [st_foc], FOC_MKT
+    cmp bl, FOC_MKT
     jne .k1
     jmp st_kmkt
 .k1:
-    cmp byte [st_foc], FOC_SLOT
+    cmp bl, FOC_SLOT
     jb .k0
     jmp st_kout
 .k0:
-    cmp byte [st_foc], 0
-    je .menu
+    or bl, bl
+    jz .menu
     cmp al, 27                  ; the cells: Esc back to the menu
     jne .c1
     mov byte [st_foc], 0
@@ -1663,34 +1662,29 @@ st_kstn:
     jne .c2                     ; sells (st_key; 19.12.2) - or, with none
     call st_popopen             ; to show, the sale at once
     cmp byte [st_popu], 0
-    jne .x
+    jne st_first.x
     jmp st_sell
 .c2:
     call st_arrow
     or al, al
-    jz .x
+    jz st_first.x
     jmp st_move
 .menu:
-    push ax                     ; H (F1) the tutorial, T the pilot's talk
-    mov al, ah                  ; (the pages, back to the station)
-    mov ah, PGK_HELP
-    cmp al, RRKY_HELP_2
+    mov bl, PGK_HELP            ; H (F1) the tutorial, T the pilot's talk
+    cmp ah, RRKY_HELP_2         ; (the pages, back to the station)
     je .pg
-    mov ah, PGK_TALK            ; (the run's backstory)
-    cmp al, RRKY_TALK
+    mov bl, PGK_TALK            ; (the run's backstory)
+    cmp ah, RRKY_TALK
     je .pg
-    cmp al, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
+    cmp ah, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
     jne .np
-    pop ax
     jmp st_mback
 .pg:
-    pop bx
-    mov al, ah
+    mov al, bl
     mov ah, 2
     xor dl, dl
     jmp st_pgask
 .np:
-    pop ax
     cmp al, 27
     je .leave
     cmp al, 0Dh
@@ -1700,14 +1694,16 @@ st_kstn:
     cmp al, 'u'
     jne .d
     or ah, ah
-    jz .x
+    jz .zj4
     dec ah
     jmp short .mv
 .d:
     cmp al, 'd'
     jne .lr
     cmp ah, ST_MLAST
-    jae .x
+    jb .zs4
+.zj4: ret
+.zs4:
     inc ah
 .mv:
     mov word [st_qty], 0FFFFh   ; (19.18.15: REARM's quantity starts ALL)
@@ -1720,13 +1716,12 @@ st_kstn:
     mov al, ST_PNEW
     call st_pline1
     call st_detail
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 .lr:                            ; (19.18.15) LEFT, RIGHT on a live REARM: its
     cmp ah, M_REARM             ; QUANTITY a tenth of its MAX (rounded up)
-    jne .x                      ; down or up
+    jne .zj4                      ; down or up
     or al, al
-    jz .x
+    jz .zj4
     push ax
     mov al, ah
     call st_ent                 ; ([st_qmax], [st_qty] held to it)
@@ -1738,14 +1733,14 @@ st_kstn:
     xchg ax, dx
     pop ax
     cmp byte [st_eok], 0
-    je .x
+    je .zj4
     call st_qkey
     jmp short .redo
 .ent:
     mov al, [st_sel]            ; (greyed: its fact is the detail line, and
     call st_ent                 ; Enter does nothing)
     cmp byte [st_eok], 0
-    je .x
+    je .zj4
     mov al, [st_sel]
     cmp al, M_REARM             ; (19.18.15: REARM buys its quantity; SELL's
     je .e3                      ; starts at its MAX, 0FFFFh - the whole
@@ -2024,14 +2019,14 @@ st_fit:
     or al, al
     jz .hn
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     pop bx
     mov al, [si + 13]
     mul ah
     add dx, ax
 .hn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .h
     mov [st_cargo], dx
@@ -2112,16 +2107,14 @@ st_pline1:
     mov bl, al
     xor bh, bh
     shl bx, 1
+    cmp bl, ST_PNL * 2
+    jae .put
+    mov si, st_fl
     cmp byte [st_scr], 0
-    jne .stn
-    cmp bl, ST_PNL * 2
-    jae .put
-    call [st_fl + bx]
-    jmp short .put
-.stn:
-    cmp bl, ST_PNL * 2
-    jae .put
-    call [st_sl + bx]
+    je .fl
+    mov si, st_sl
+.fl:
+    call [si + bx]
 .put:
     call st_compose
     pop ax
@@ -2156,13 +2149,11 @@ st_compose:
     call st_tat
     cmp byte [st_lalg], 0
     jne .v
-    push di
     mov si, [st_val]
     push cx
     call st_slen
     mov ax, cx
     pop cx
-    pop di
     mov di, cx
     sub di, ax
 .v:
@@ -2201,7 +2192,7 @@ st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_g8, st_g9, st_g10, st_f6
 st_f16:                         ; (20.16.1) TRK ON while a tracker is on
     call st_ess
     test byte [es:RRST_RUN + RRRN_TALKX], RRTX_TRACK
-    jz st_f14
+    jz st_compose.x
     mov word [st_lab], st_s_trk
     mov word [st_val], st_s_on
     mov byte [st_vat], AT_WARN
@@ -2210,7 +2201,7 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     call st_ess    ; utility: its label (lo), its name
     mov al, [es:RRST_RUN + RRRN_TALKX]  ; (Hercules)
     and al, RRTX_JAM
-    jz st_f14
+    jz st_compose.x
     xor si, si
     test al, RRTX_JAM0
     jnz .s
@@ -2219,16 +2210,13 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     call st_tuid
     dec al                      ; (none flown - a hostile save's bits: blank)
     cmp al, RD_NU - 1
-    jae st_f14
+    jae st_compose.x
     add al, RRTK_UITEM + 1
-    mov bl, al
-    call st_item
+    call st_itema
     mov word [st_lab], st_s_jam
     mov byte [st_vat], AT_WARN
     mov byte [st_db], 0
-    push si
-    call st_ishrc
-    pop si
+    call st_ishrc               ; (keeps SI)
     mov cx, 10
     je .n
     add si, 10
@@ -2363,17 +2351,9 @@ st_warnp:                       ; AX = a percentage: under 100, warning ink
 st_vpct:                        ; AX -> the value 'n%'
     call st_d16
     mov di, st_vb
-.c:
-    lodsb
-    or al, al
-    jz .p
-    mov [di], al
-    inc di
-    jmp short .c
-.p:
-    mov word [di], '%'
-    mov word [st_val], st_vb
-    ret
+    call st_scpy                ; (DI past its NUL)
+    mov word [di - 1], '%'
+    jmp st_vvb
 st_f10:                         ; the bank (the station's CR line)
     call st_ess
     mov ax, [es:RRST_RUN3 + RRR3_CREDITS]
@@ -2404,8 +2384,7 @@ st_f11:
     inc di
     loop .h
     mov byte [di], 0
-    mov word [st_val], st_vb
-    ret
+    jmp st_vvb
 st_f12:
     mov word [st_lab], st_s_jumps
     mov bx, RRST_RUN + RRRN_JUMPS
@@ -2425,16 +2404,8 @@ st_vhold:                       ; the value 'used/usable'
     push dx
     call st_d16
     mov di, st_vb
-.c:
-    lodsb
-    or al, al
-    jz .s
-    mov [di], al
-    inc di
-    jmp short .c
-.s:
-    mov byte [di], '/'
-    inc di
+    call st_scpy                ; (DI past its NUL)
+    mov byte [di - 1], '/'
     pop ax
     push di
     call st_d16
@@ -2579,14 +2550,11 @@ st_new:
 .e:
     call st_ent
 .n:
-    cmp byte [st_enw], 0
-    je .no
+    cmp byte [st_enw], 1        ; (CF=1: none)
+    jc .no
     mov ax, [st_enew]
     mov dx, [st_enew + 2]
-    clc
-    ret
 .no:
-    stc
     ret
 
 ; =============================================================================
@@ -2621,12 +2589,12 @@ st_ent:
     ja .rep
     mov si, st_s_nomkt
     test byte [st_svc], RRSS_MARKET
-    jnz .why
+    jnz .zj5
     mov si, st_s_nosale         ; BUY: the market's page, if it sells
     cmp al, M_BUY               ; anything
     jne .sl
     cmp byte [st_stkn], 0
-    je .why
+    je .zj5
     mov si, st_s_dmkt
     jmp .live
 .sl:
@@ -2637,11 +2605,11 @@ st_ent:
     jne .arm
     mov si, st_s_norep
     test byte [st_svc], RRSS_REPAIR
-    jnz .why
+    jnz .zj5
     call st_rcost
     mov si, st_s_dnone
     or ax, ax
-    jz .why
+    jz .zj5
     mov [st_enum], ax
     mov word [st_enum + 2], 0
     mov cx, [st_ucell]          ; one unit: a hull point's, or a section's
@@ -2654,7 +2622,9 @@ st_ent:
 .r1:
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jnc .zs5
+.zj5: jmp .why
+.zs5:
     call st_rdo
     mov si, st_s_drep
     jmp .newn
@@ -2663,7 +2633,7 @@ st_ent:
     jne .fuel
     mov si, st_s_noarm
     test byte [st_svc], RRSS_REARM
-    jnz .why
+    jnz .zj5
     call st_rlist
     mov si, st_s_rfull
     jmp short .list
@@ -2672,7 +2642,7 @@ st_ent:
     jne .out
     mov si, st_s_nofuel
     test byte [st_svc], RRSS_REFUEL
-    jnz .why
+    jnz .zj5
     call st_flim
     mov cx, 0FFFFh              ; the cheapest unit still wanted
     or al, al
@@ -2692,25 +2662,27 @@ st_ent:
     mov bx, [st_cls]            ; is sold out
     mov al, [es:SHIP + RRSH_JFUEL]
     cmp al, [bx + STNC_JTANK]
-    jae .why
+    jae .zj5
     mov si, st_s_nojf
     test byte [st_svc], RRSS_JFUEL
-    jnz .why
+    jz .zs6
+.zj6: jmp .why
+.zs6:
     mov si, st_s_sold
     jmp .why
 .f3:
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jc .zj6
     mov si, st_s_dfch
     jmp .live
 .list:
     cmp byte [st_pln], 0        ; nothing to buy: SI's fact
-    je .why
+    je .zj6
     call st_lcost
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jc .zj6
     mov word [st_qcap], 0FFFFh  ; (19.18.15) ITS MAX: what REARM ALL buys
     xor al, al                  ; (rrship.rearm_max)
     call st_buy
@@ -2786,13 +2758,10 @@ st_canpay:
     push es
     call st_ess
     cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
-    jne .ok
+    jne .ok                     ; (CF=0: past 65,535)
     cmp [es:RRST_RUN + RRRN_CREDITS], cx
-    pop es
-    ret
 .ok:
     pop es
-    clc
     ret
 
 ; st_plput - a purchase onto st_pl: BX its need (> 0, or nothing), CX its
@@ -2885,11 +2854,8 @@ st_rlist:
     jmp st_plput
 .mag:                           ; AL += [BX]'s grade if it is a MAGAZINE
     mov ah, [bx]
-    push cx
-    mov cl, 4
-    shr ah, cl
-    pop cx
-    cmp ah, RRUP_MAGAZINE
+    and ah, 0F0h
+    cmp ah, RRUP_MAGAZINE << 4
     jne .m
     mov ah, [bx]
     and ah, 3
@@ -2931,11 +2897,7 @@ st_buy:
     mov [st_t0], al
     mov ax, [st_qcap]
     mov [st_qlft], ax
-    call st_ess
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov [st_rcr], ax
-    mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
-    mov [st_rcr + 2], ax
+    call st_rcrld
     xor si, si
 .l:
     mov ax, si
@@ -3002,8 +2964,7 @@ st_refit:
     call st_erfx
     call st_pstat               ; (and the cockpit's cells: st_hud)
     call st_panel
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 
 ; =============================================================================
 ; THE SLOTS AND OUTFIT (REGULUS-SPEC 19.18.5; rrship.slot_list, slot_row,
@@ -3060,8 +3021,7 @@ st_slots:
     call .a
     inc ax
     call .a
-    sub di, st_slt
-    mov ax, di
+    lea ax, [di - st_slt]
     mov [st_nsl], al
     ret
 .a:
@@ -3194,10 +3154,8 @@ st_slrow:
     jz .x
     mov [st_t1], al             ; (the byte)
     mov ah, al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
+    mov cl, 4
+    shr ah, cl
     mov al, [st_t6]
     call st_uwords
     mov [st_t2], cl             ; (its cap)
@@ -3280,12 +3238,9 @@ st_mword:
     jc .none
     mov [st_t1], ah             ; (the rack's full: 0 none)
     call st_wnm                 ; (its item's NAME, LABEL)
-    push si
-    call st_ishrc
-    pop si
+    call st_ishrc               ; (keeps SI)
     jne .lo
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     cmp byte [st_t1], 0
     je .v
     mov si, st_db
@@ -3430,8 +3385,7 @@ st_frows:
     jc .cn
     or al, al
     jz .cn
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [si + 15]
     mov ah, STN_NITFW
     cmp byte [st_fcode], SL_ALT
@@ -3562,8 +3516,7 @@ st_pslot:
     mov bl, al
     xor bh, bh
     mov bl, [st_slpart + bx - SL_SHIELD]
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_ppok - AL = a part id, [st_fcode] a part slot -> ZF=1 the part's own
 ; slot is that one (rrship.fit_cands). Clobbers AX BX ES
@@ -3594,9 +3547,7 @@ st_hempty:
     cmp cx, 32
     jb .l
     stc
-    ret
-.y:
-    clc
+.y:                             ; (CF=0: OR's)
     ret
 
 ; st_fslot -> AL = the slot under OUTFIT's (and PARTS') cursor
@@ -3788,8 +3739,7 @@ st_fentry:
     mov ah, [st_frw + 1]
     call st_uwords
     mov [st_t1], cl
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     mov al, [st_t2]
     cmp al, [st_t1]
     jb .u1
@@ -3817,8 +3767,7 @@ st_fentry:
     mov al, [st_frw + 1]         ; A FIT: the cell's thing
     call st_cellat
     mov [st_fitem], al
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [si + 17]
     mov [st_fwid], al
     mov ax, [st_iups]           ; (an instance's upgrades and ROUNDS; 0 a
@@ -3840,9 +3789,9 @@ st_fentry:
     add ax, [si + 18]
 .f1:
     mov cx, STN_NSWPCT          ; the fee: 10% of it, 25 at least
-    mul cx
-    mov cx, 100
-    div cx
+    mul cx                      ; (in line, st_fee10's again:
+    mov cx, 100                 ; tests/unit/t_regulus_stn.py's red arm
+    div cx                      ; doctors THIS one's percent)
     cmp ax, STN_NSWMIN
     jae .f2
     mov ax, STN_NSWMIN
@@ -4044,7 +3993,8 @@ st_more:
 st_smore:
     mov bx, [st_ly]
     mov bx, [bx + LT_DN]
-    sub bx, 2
+    dec bx
+    dec bx
     cmp byte [st_tb + bx], ' '
     jne .x
     mov al, [st_t3]
@@ -4080,8 +4030,8 @@ st_frow0:
 ; [st_orow0], then 0 again), the detail line, the foot, NEW
 st_orows:
     call st_fwin
-    mov ax, [st_orow0]
-    mov word [st_orow0], 0
+    xor ax, ax
+    xchg ax, [st_orow0]
     mov [st_t3], ax
 .l:
     call st_nbr
@@ -4098,7 +4048,7 @@ st_orows:
     mov al, ST_PNEW
     call st_pline1
 .x:
-    jmp st_copyall
+    ret
 
 ; st_opline - OUTFIT's row [st_t3] into st_tb/st_ta (rrship.outfit_page):
 ; a slot (the cursor's label inverted), or the form's row in the window
@@ -4119,7 +4069,9 @@ st_opline:
     je .fm                      ; in the form, the cursor's slot at row 0
     add al, [st_sofs]           ; and the form's window under it (the
     cmp al, [st_nsl]            ; slots' own window, 19.14.5)
-    jae .x
+    jb .zs7
+.zj7: jmp .x
+.zs7:
     push word [st_t3]
     mov [st_t3], ax
     call st_slline
@@ -4138,7 +4090,7 @@ st_opline:
     dec ax
     add al, [st_fofs]
     cmp al, [st_frn]
-    jae .x
+    jae .zj7
     mov [st_fri], al
     mov bl, al
     xor bh, bh
@@ -4157,8 +4109,7 @@ st_opline:
     mov di, st_s_fee
 .hd:
     push di
-    call st_dcat
-    call st_lput
+    call st_dcatl
     pop si
     call st_rput
     jmp .x
@@ -4166,8 +4117,7 @@ st_opline:
     cmp bl, O_NONE
     jne .h4
     mov si, st_s_nofit
-    call st_dcat
-    call st_lput
+    call st_dcatl
     jmp .x
 .h4:
     cmp bl, O_SELL              ; ' SELL' and the price (NONE: no market),
@@ -4177,8 +4127,7 @@ st_opline:
     mov si, st_s_orem
 .h5:
     call st_dsp
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     mov al, [st_fcode]
     call st_thing
@@ -4207,8 +4156,7 @@ st_opline:
     mov ah, [st_frw + 1]
     call st_uwords
     mov [st_t1], cl
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     mov cx, 12
     call st_dpad
     xor cx, cx
@@ -4242,10 +4190,8 @@ st_opline:
     mov al, [st_frw + 1]         ; ' NAME      RT1PW2' ... the fee
     call st_cellat
     mov [st_fitem], al
-    mov bl, al
-    call st_item
-    mov cx, 10
-    call st_dcatn
+    call st_itema
+    call st_dcat10
     mov cx, 11
     call st_dpad
     cmp byte [st_fitem], STN_NIARM
@@ -4274,12 +4220,7 @@ st_opline:
     mov al, [st_fri]            ; THE CURSOR's row: '>', the name inverted
     cmp al, [st_fpos]
     jne .x
-    mov byte [st_tb], '>'
-    mov bx, 10
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_curs10
 .x:
     xor al, al
     ret
@@ -4373,9 +4314,11 @@ st_pane:
     jmp .rr
 .m2:
     cmp byte [st_t1], 0         ; RACK a/b  RSV c/d
-    je .ups
+    jne .zs8
+.zj8: jmp .ups
+.zs8:
     call st_pk
-    jnz .ups
+    jnz .zj8
     mov si, st_s_rack
     call st_dcat
     call st_ess
@@ -4472,11 +4415,7 @@ st_pane:
     or al, al
     jz .pe
 .pe1:
-    push dx
-    push bx
-    call st_pk
-    pop bx
-    pop dx
+    call st_pk                  ; (keeps every register)
     jnz .pe
     mov dl, dh
     xor dh, dh
@@ -4536,22 +4475,17 @@ st_pane:
 .up:                            ; -> ZF=1 this was the line (or none)
     or al, al
     jz .unone
-    push ax
     call st_pk
-    pop ax
     jnz .ux
     mov ah, al
     and al, 3
     mov [st_t2], al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
+    mov cl, 4
+    shr ah, cl
     mov al, [st_fcode]
     call st_uwords
     push cx
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     call st_dsp
     mov al, [st_t2]
     call st_dnsl
@@ -4578,11 +4512,8 @@ st_pane:
     jmp short .x
 .mag:                           ; AL += DL's grade if it is a MAGAZINE
     mov ah, dl
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    cmp ah, RRUP_MAGAZINE
+    and ah, 0F0h
+    cmp ah, RRUP_MAGAZINE << 4
     jne .mg
     mov ah, dl
     and ah, 3
@@ -4592,15 +4523,20 @@ st_pane:
 
 ; st_pk - the pane's line counter: ZF=1 this one is [st_t5]'s (and the
 ; counter spent); ZF=0 not yet, counted. Keeps every register
-st_pk:
-    cmp word [st_t5], 0
-    je .y
-    dec word [st_t5]
-    or sp, sp
+; st_curs10, st_cursb - the row in st_tb the cursor's: '>' in cell 0, cells
+; 1..10 (1..BX) AT_SEL. Clobbers BX
+st_curs10:
+    mov bx, 10
+st_cursb:
+    mov byte [st_tb], '>'
+.cu:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jnz .cu
     ret
-.y:
-    dec word [st_t5]            ; (no later line matches: 0FFFFh)
-    cmp ax, ax
+st_pk:
+    dec word [st_t5]            ; (no later line matches: it goes on down
+    cmp word [st_t5], -1        ; from 0FFFFh). Keeps every register
     ret
 
 ; st_kout - OUTFIT's keys: its slots (Up, Down; Enter into the form, Esc
@@ -4742,12 +4678,15 @@ st_flim:
 
 ; st_ffill - the amounts filled (rrship.refuel_fill): as much JUMP fuel as
 ; the bank buys, then SUBSPACE with what is left
-st_ffill:
+st_rcrld:                       ; ES = STATE, the bank into st_rcr. Clobbers AX
     call st_ess
     mov ax, [es:RRST_RUN + RRRN_CREDITS]
     mov [st_rcr], ax
     mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
     mov [st_rcr + 2], ax
+    ret
+st_ffill:
+    call st_rcrld
     call st_flim
     push ax
     xor ah, ah
@@ -4831,8 +4770,7 @@ st_fuline:
     or ax, ax
     jnz .r1
     mov si, st_s_fuel
-    call st_dcat
-    call st_lput
+    call st_dcatl
     mov si, st_s_cr2
     call st_rput
     jmp .x
@@ -4875,12 +4813,8 @@ st_fuline:
     shr al, 1                   ; inverted (rows 1, 3: tanks 0, 1)
     cmp al, [st_fcu]
     jne .x
-    mov byte [st_tb], '>'
     mov bx, 4
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_cursb
     jmp short .x
 .r3:
     cmp al, 2
@@ -4916,8 +4850,7 @@ st_fuline:
     cmp al, 6
     jne .x
     mov si, st_s_total
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     call st_ftot
     call st_dnumw
@@ -4925,7 +4858,7 @@ st_fuline:
     call st_rput
 .x:
     xor al, al
-    ret
+.zret: ret
 .unit:                          ; '  ' and AX
     push ax
     call st_dsp
@@ -4946,11 +4879,11 @@ st_kfuel:
     jne .k
     call st_ftot
     or ax, ax
-    jz .x
+    jz st_fuline.zret
     mov cx, ax
     mov [st_ffee], ax
     call st_canpay
-    jc .x
+    jc st_fuline.zret
     call st_ess  ; BOUGHT: the bank, the tanks, the stock
     sub [es:RRST_RUN + RRRN_CREDITS], cx
     sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
@@ -5193,12 +5126,14 @@ st_mentry:
     mov al, [st_fitem]
     call st_hfind
     mov si, st_s_hfull
-    jc .t
+    jnc .zs9
+.zj9: jmp .t
+.zs9:
     call st_mrack               ; (its first rack: an ARMOURY entry, 88)
     jz .r0
     call st_afree
     mov si, st_s_armfull
-    jc .t
+    jc .zj9
 .r0:
     mov ax, 1                   ; (19.18.15) THE QUANTITY's MAX: a good that
     mov bl, [st_fitem]          ; stacks, what the hold takes and the bank
@@ -5241,8 +5176,7 @@ st_mentry:
     call st_dsp
     mov bl, [st_fitem]
     call st_item
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     call st_dsp
     mov ax, [st_enew]
     mov dx, [st_enew + 2]
@@ -5277,6 +5211,7 @@ st_dbv:
 ; st_vcpy - SI's string to DI, then [st_val] = st_vb
 st_vcpy:
     call st_scpy
+st_vvb:
     mov word [st_val], st_vb
     ret
 
@@ -5336,8 +5271,7 @@ st_mline:
     je .t0
     mov si, st_s_kcmk
 .t0:
-    call st_dcat
-    call st_lput
+    call st_dcatl
     mov si, st_s_cr2
     call st_rput
     jmp short .x
@@ -5368,12 +5302,7 @@ st_mline:
     mov al, [st_fri]
     cmp al, [st_mcur]
     jne .x
-    mov byte [st_tb], '>'
-    mov bx, 10
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_curs10
 .x:
     xor al, al
     ret
@@ -5464,12 +5393,8 @@ st_rcost:
 ; st_rdo - the repair worked out (rrship.repair): -> DX:AX the bank after,
 ; [st_rhull] the hull, [st_rdmg] the breaches left, [st_rbrk] the count
 st_rdo:
-    call st_ess
+    call st_rcrld
     mov si, [st_cls]
-    mov ax, [es:RRST_RUN3 + RRR3_CREDITS]
-    mov dx, [es:RRST_RUN3 + RRR3_CREDITS + 2]
-    mov [st_rcr], ax
-    mov [st_rcr + 2], dx
     mov bx, [si + STNC_HULL]
     mov cx, bx
     sub cx, [es:SHIP + RRS3_HULL] ; CX = the points missing
@@ -5493,9 +5418,6 @@ st_rdo:
     jne .b
     xor cx, cx                  ; the hull whole: sections, index order
 .c:
-    mov al, cl
-    push bx
-    mov bl, cl
     mov ax, [st_rdmg]
     mov dx, [st_rdmg + 2]
     cmp cl, 16
@@ -5507,7 +5429,6 @@ st_rdo:
     mov dx, 1
     shl dx, cl
     pop cx
-    pop bx
     test ax, dx
     jz .cn
     mov ax, [st_ucell]
@@ -5625,8 +5546,7 @@ st_sval:
     jc .no
     or al, al
     jz .no
-    mov bl, al
-    call st_item
+    call st_itema
     test byte [si + 15], ITF_MISSION | ITF_KEEP
     jnz .no
     push ax                     ; (28.5) A TRADE GOOD docked: not bought
@@ -5716,8 +5636,7 @@ st_sell:
     call st_pline1
     mov al, ST_PNEW
     call st_pline1
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 .x:
     ret
 
@@ -5731,9 +5650,9 @@ ST_LOOT equ RRST_RUN3 + RRR3_LOOT
 ST_PODF equ RRLF_LIVE | RRLF_POD | RRLF_HERE
 st_eject:
     call st_cellget
-    jc .x
+    jc st_sell.x
     or al, al
-    jz .x
+    jz st_sell.x
     mov [st_t3], ax
     call st_ess
     xor bx, bx                  ; THE AREA'S POD: a LIVE|POD|HERE record's
@@ -5743,11 +5662,8 @@ st_eject:
     mov al, [es:ST_LOOT + bx + 3]
     test al, RRLF_LIVE
     jz .g1
+    call st_hi4
     mov cl, al
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
     mov ax, 1
     shl ax, cl
     or [st_t4], ax
@@ -5807,7 +5723,7 @@ st_eject:
 .no:
     call st_detail
     mov byte [st_ask], 0
-    jmp st_copyall
+    ret
 .f:
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov [es:ST_LOOT + bx], al
@@ -5829,15 +5745,9 @@ st_eject:
     mov al, [st_cur]
     call st_cell
     call st_title
-    mov al, 6                   ; SPD, TRN, CGO
-    call st_pline1
-    mov al, 7
-    call st_pline1
-    mov al, 8
-    call st_pline1
-    call st_detail
+    call st_p678d               ; SPD, TRN, CGO; the detail
     mov byte [st_ask], 0
-    jmp st_copyall
+    ret
 .x:
     ret
 
@@ -5908,12 +5818,7 @@ st_title:
     mov ax, [st_cargo]
     call st_d16
     pop di
-.c:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c
+    call st_scpy
     mov word [di - 1], 'T'
     mov si, st_vb
     call st_slen
@@ -5949,20 +5854,18 @@ st_rules:
     xchg ax, cx
     lodsw
     xchg ax, cx
-    push word [si]
-    push word [si + 2]
+    mov bx, [si]
+    mov dx, [si + 2]
     add si, 4
-    pop dx
-    pop bx
     push si
     call st_span
     pop si
     jmp short .bk
 .bx:
     mov byte [st_role], R_FRM
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 2
+    call st_lyrx
+    inc ax
+    inc ax
     mov cx, ax
     inc cx
     mov bx, [si + LT_G0]
@@ -5974,7 +5877,8 @@ st_rules:
     jz .t
     dec bx
     mov ax, [si + LT_RX]
-    add ax, 2
+    inc ax
+    inc ax
     mov cx, [si + LT_RX]
     add cx, [si + LT_RW]
     mov dx, 1
@@ -6062,8 +5966,7 @@ st_detail:
     mov ax, [es:RRST_RUN + RRRN_JUMPS]
     call st_dnumw
     mov si, st_s_dk
-    call st_dcat
-    call st_ess
+    call st_dcat                ; (ES is STATE yet)
     mov ax, [es:RRST_RUN + RRRN_KILLS]
     call st_dnumw
     jmp .put
@@ -6123,17 +6026,14 @@ st_detail:
 .why:
     call st_dcat
 .put:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     mov al, AT_VAL
-    call st_tclr
-    mov bx, [st_ly]
+    call st_tclr                ; (keeps BX, and st_tat does)
     mov cx, [bx + LT_DN]
     mov si, st_db
     xor di, di
     mov al, AT_VAL
     call st_tat
-    mov bx, [st_ly]
     mov ax, [bx + LT_RX]
     mov cx, [bx + LT_DN]
     mov bx, [bx + LT_DY]
@@ -6153,10 +6053,10 @@ st_detail:
 st_dcell:
     call st_cellget
     mov si, st_s_dbrk
-    jc st_dcat
+    jc st_dsell.zj10
     mov si, st_s_dempty
     or al, al
-    jz st_dcat
+    jz st_dsell.zj10
     mov [st_t3], ax
     mov al, ah                  ; n NAME  mT  vCR (MISSION, KEEP)
     call st_dnum
@@ -6190,16 +6090,18 @@ st_dcell:
 st_dsell:
     call st_cellget
     mov si, st_s_dbrk
-    jc st_dcat
+    jnc .zs10
+.zj10: jmp st_dcat
+.zs10:
     mov si, st_s_dempty
     or al, al
-    jz st_dcat
+    jz .zj10
     mov [st_t3], ax
     mov bl, al
     call st_iflags
     mov si, st_s_nfs
     test al, ITF_MISSION | ITF_KEEP
-    jnz st_dcat
+    jnz .zj10
     mov al, [st_t3 + 1]         ; (19.18.15) n its QUANTITY, held to the
     xor ah, ah                  ; stack
     call st_qclamp
@@ -6215,10 +6117,10 @@ st_dsell:
     mov bl, [st_tr + si]
     mov si, st_s_knwnt          ; (28.12.6) a settlement: THEY DON'T WANT IT
     cmp byte [st_surf], 0
-    jne st_dcat
+    jne .zj10
     mov si, st_s_nbuy
     or bl, bl                   ; (28.11.11) no role at a market: contraband
-    jnz st_dcat                 ; the station's faction bans - BANNED HERE
+    jnz .zj10                 ; the station's faction bans - BANNED HERE
     mov si, st_s_kban           ; (and where to go instead)
     call st_dcat
     jmp st_kbsay
@@ -6278,6 +6180,9 @@ st_dval:
 
 ; st_db's appenders: a string, CX characters at most, a space, a character,
 ; a number
+st_dcat10:                      ; DS:SI, ten characters at most
+    mov cx, 10
+    jmp short st_dcatn
 st_dcat:                        ; DS:SI, NUL-ended
     mov cx, 64
 st_dcatn:
@@ -6336,13 +6241,11 @@ st_e0:                          ; an ENTRY's answer cleared (none live, no
     mov byte [st_db], 0
     ret
 st_d10l:                        ; SI's ten cells onto st_db, put as the left
-    mov cx, 10                  ; half, st_db cleared
-    call st_dcatn
+    call st_dcat10              ; half, st_db cleared
     call st_lput
     jmp st_dclr
 st_tclrd:                       ; st_tb/st_ta cleared over the detail line's
-    mov bx, [st_ly]             ; cells but one (AT_VAL)
-    mov cx, [bx + LT_DN]
+    call st_lydn                ; cells but one (AT_VAL)
     dec cx
     mov al, AT_VAL
     jmp st_tclr
@@ -6368,12 +6271,14 @@ st_foot:
     call st_tclr
     mov si, st_s_tlrn           ; (20.16.3) the dock's NOTE until a key
     cmp byte [st_dnote], 0
-    jne .f
+    je .zs11
+.zj11: jmp .f
+.zs11:
     mov si, st_s_fpop           ; (19.18.14: the popup's own; on SELL's
     cmp byte [st_popu], 0       ; grid ENTER:SELL ESC:BACK, 19.12.2)
     je .np
     cmp byte [st_scr], 0
-    je .f
+    je .zj11
     mov si, st_s_fqsel          ; (19.18.15: SELL's quantity)
     jmp .f
 .np:
@@ -6449,8 +6354,7 @@ st_right:
     call st_ldpts
     jmp st_grid
 .pg:
-    mov si, [st_ly]             ; a tab's PAGE: the strip right of the gutter
-    mov ax, [si + LT_RX]        ; black (the HOLD's hull may have been there)
+    call st_lyrx                ; a tab's PAGE: the strip right of the gutter
     add ax, 3
     mov cx, ax
     add cx, 5
@@ -6459,13 +6363,9 @@ st_right:
     sub dx, bx
     mov byte [st_role], R_BG
     call st_span
-    push ds                     ; (its rows' cache: nothing shown)
-    pop es
-    mov di, st_cpg
+    mov di, st_cpg              ; (its rows' cache: nothing shown)
     mov cx, 24 * 41
-    mov ax, 0FFFFh
-    cld
-    rep stosw
+    call st_ffw
     mov byte [st_picon], 0FFh   ; (and no panel's icon)
     call st_fwin
     call st_nbr
@@ -6498,8 +6398,7 @@ st_right:
 ; with one (GUN FLINT; ALT LURCHER MSL2; PLANT 4 BAL DRV 3.6S; RUN 0003 J
 ; 0 K 0), made AT_LAB
 st_pgw:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     xor si, si
     mov dl, 1
 .l:
@@ -6603,8 +6502,7 @@ st_prow:
     pop ax
     or al, al
     jnz .bar
-    mov bx, [st_ly]             ; (through the row's cache: a cursor move
-    mov cx, [bx + LT_DN]        ; puts only the cells that change)
+    call st_lydn                ; (through the row's cache: a cursor move
     dec cx
     mov ax, cx
     shl ax, 1
@@ -6618,8 +6516,7 @@ st_prow:
     jb .t
     cmp dx, 1
     ja .t
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     push si
     call st_pcell
@@ -6656,8 +6553,7 @@ st_bar:
     mov cx, 4
     xor si, si
     call st_tput
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     sub cx, 9
     push ds
     pop es
@@ -6795,21 +6691,20 @@ st_lgap:
     ret
 
 ; st_lput - st_db at the row's first cell; st_rput - DS:SI at its last
+st_dcatl:                       ; SI's string appended, then the left part put
+    call st_dcat
 st_lput:
     mov si, st_db
     xor di, di
     jmp short st_rp1
 st_rput:
-    push si
-    call st_slen
-    pop si
+    call st_slen                ; (keeps SI)
     mov bx, [st_ly]
     mov di, [bx + LT_DN]
     dec di
     sub di, cx
 st_rp1:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     mov al, AT_VAL
     jmp st_tat
@@ -6823,19 +6718,20 @@ st_dclr:
 st_pgline:
     call st_tclrd
     call st_dclr
-    cmp byte [st_pg], PG_PARTS
+    mov al, [st_pg]
+    cmp al, PG_PARTS
     jne .o
     jmp st_ppline
 .o:
-    cmp byte [st_pg], PG_OUTFIT
+    cmp al, PG_OUTFIT
     jne .mk
     jmp st_opline
 .mk:
-    cmp byte [st_pg], PG_MARKET
+    cmp al, PG_MARKET
     jne .fu
     jmp st_mline
 .fu:
-    cmp byte [st_pg], PG_FUEL
+    cmp al, PG_FUEL
     jne .ship
     jmp st_fuline
 .ship:
@@ -6918,8 +6814,7 @@ st_pgline:
 .b:
     mov [st_bv], ax
     mov [st_bm], dx
-    call st_dcat
-    call st_lput
+    call st_dcatl
     call st_dclr
     mov ax, [st_bv]
     call st_dnwsl
@@ -6947,15 +6842,13 @@ st_pnm:
     jz .s
     push ax
     add al, STN_NIP0            ; (its NAME: its item's)
-    mov bl, al
-    call st_item
+    call st_itema
     pop ax
     mov ah, STNP_SIZE
     mul ah
     add ax, stn_parts
     push ax
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     pop bx
     ret
 .s:
@@ -7252,7 +7145,7 @@ st_oedge:
 .s:
     mov bx, [st_ob]
     cmp bx, [si]
-    ja .x
+    ja st_obits.x
     add word [st_ob], 4
     mov ax, [si + bx]           ; the span [AX, CX)
     mov cx, [si + bx + 2]
@@ -7939,7 +7832,6 @@ st_hfr:
     mov ax, [st_ph]
     mul cx
     add ax, [st_gy]
-    mov bx, [st_ly]
     add ax, [bx + LT_AY]
     mov bx, ax
     mov ax, [st_hcur]
@@ -7972,12 +7864,9 @@ st_hfr:
     jc .y
 .h1:
     or cl, cl
-    jz .no
+    jz .y                       ; (CF=0: OR's)
     sub al, 8
-    call st_inmask
-    jc .y
-.no:
-    clc
+    jmp st_inmask
 .y:
     ret
 
@@ -8613,14 +8502,11 @@ st_cvg:
     pop si
     ret
 
-; st_copyall - NOTHING: STN draws on the page ON THE GLASS and nothing flips
+; (st_copyall is gone: STN draws on the page ON THE GLASS and nothing flips
 ; while its rows run (rr_mhold: STN's FRAME alone), and R3D makes both
 ; pages' views afresh at the close (RRSLH_VIEW), so the hidden page needs
 ; none of it (19.14.3: the copy was a sixth of a Hercules open). The close
-; copies the foot strip it put back (st_close)
-st_copyd:
-st_copyall:
-    ret
+; copies the foot strip it put back (st_close))
 
 ; st_rcopy - screen rows AX.. (BP of them), columns CX.. (DX of them): page 0
 ; onto page 1 (Hercules: words; mode 0Dh: write mode 1, the latches)

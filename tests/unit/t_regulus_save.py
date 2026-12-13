@@ -33,7 +33,8 @@ routines can be entered NEAR:
     another adapter's; lent fresh then kept, and `rr_ckpose` then READING
     the composer inside the bracket (kern_mega's real-mode bracket: asking
     the return door) rather than calling into the lent home;
-  * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
+  * SHL (rrshl.bin): `nr_buy` (the Crown Exchange) against `cat_buy` on
+    every entry, and `sh_award` against `meta_award` (visited, lanes, kills,
     REGULUS, and the saturation; 19.7.1's EFFECTS bonus - REGULUS with the
     EFFECTS in a cell, x 120/100 once, a count of 7 and EFFECTS without
     REGULUS paying none, past a word and just under it), `sh_rlines` -
@@ -59,7 +60,9 @@ routines can be entered NEAR:
     galaxy's count (held to home), and a SECOND call with the cache made,
     which must not regenerate the galaxy (instructions a fraction);
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
-    `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_efx`
+    `sh_award` with RRMT_SYS + 1 must differ from meta_award, the
+    catalogue's JUMP TANK III one CROWN dearer or `nr_buy` made a `ret`
+    must differ from cat_buy, `sh_efx`
     looking for a CRATE or never owing the bonus must differ, `sh_ship`
     writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
     must differ from ship_apply, STN's `rd_wup` and `rd_ld` made a `ret`
@@ -1320,6 +1323,51 @@ def shl_cheat(img, S):
     return bad, len(cases)
 
 
+def shl_buy(img, S, n=48):
+    """(REGULUS-SPEC 15.10, the CROWNS balance pass 1) THE CROWN EXCHANGE'S
+    PURCHASE: SHL's nr_buy on every catalogue entry - its price, kind and
+    prerequisite read out of the assembled rrshp_cat - against rrship.cat_buy
+    over random slots' META (CROWNS around every price, classes, perks and
+    upgrades owned or not): the META after equal byte for byte, and ONE
+    RRSV_RUN (AL RRRQ_META) exactly when cat_buy sells"""
+    sh = Near(img)
+    ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+    stub = bytes.fromhex("2EA30001" "2E89160201" "2E893E0401" "2E8C060601"
+                         "2EFF060801" "CA0200")    # AX DX DI ES, a count; retf 2
+    sh.wr(CALLER, 0, stub)
+    sh.wr(MOD, ctx + K["RRC_SVC"], struct.pack("<HH", 0, CALLER))
+    sh.wr(MOD, ctx + K["RRC_SDS"], struct.pack("<H", CALLER))
+    rnd = random.Random(1510)
+    prices = sorted({e["price"] for e in R.CATALOGUE})
+    bad, cases = [], 0
+    for k in range(n):
+        m = R.meta_new()
+        m["unlocked"] = 1 | rnd.getrandbits(R.CLASS_N) & ~1 if k else 1
+        m["perks_owned"] = rnd.getrandbits(R.PERK_N) if k % 3 else 0
+        m["perk_slots"] = rnd.choice((1, 1, 2, 3))
+        m["store"] = bytes([rnd.randint(0, R.JTANK_LEVELS),
+                            rnd.getrandbits(5) if k % 2 else 0]) + bytes(14)
+        for i in range(R.CAT_N):
+            p = R.CATALOGUE[i]["price"]
+            pts = rnd.choice((p, p - 1, p + 1, 0, 0xFFFF, rnd.choice(prices), rnd.randint(0, 20000)))
+            mi = dict(m, pts=max(0, min(0xFFFF, pts)))
+            want, why = R.cat_buy(mi, i)
+            sh.wr(MOD, S["sh_meta"], R.meta_pack(mi))
+            sh.wr(MOD, S["sh_ndirty"], b"\0")
+            sh.wr(CALLER, 0x100, bytes(10))
+            sh.call(S["nr_buy"], ax=i)
+            got = sh.rd(MOD, S["sh_meta"], R.META_SIZE)
+            ax, _dx, _di, _es, calls = struct.unpack("<5H", sh.rd(CALLER, 0x100, 10))
+            cases += 1
+            if got != R.meta_pack(want):
+                bad.append("%s from %d CROWNS: META %s, cat_buy %s (why %d)"
+                           % (R.CATALOGUE[i]["name"], mi["pts"], got.hex(), R.meta_pack(want).hex(), why))
+            elif calls != (why == 0) or (calls and ax != K["RRSV_RUN"] << 8 | K["RRRQ_META"]):
+                bad.append("%s from %d CROWNS: %d META writes (cat_buy why %d)"
+                           % (R.CATALOGUE[i]["name"], mi["pts"], calls, why))
+    return bad, cases
+
+
 def vid_alarm(d):
     """(15.5.1) VID's three builds draw an ALARM note in rrpanel.FAIL_COMBO's
     combination - RED on CGA (its colour 2) and in mode 0Dh (red2), REVERSE
@@ -1681,6 +1729,11 @@ def main():
           "5000 CROWNS saturating at FFFFh, says +5000 CROWNS and writes the slot's META at once; "
           "a broken or restarted sequence gives nothing - %d sequences against rrnewrun.press" % n,
           "REGULUS-SPEC 15.10.1: " + "; ".join(bad[:4]))
+    bad, n = shl_buy(shimg, SH)
+    check(not bad, "SHL's CROWN EXCHANGE (15.10): nr_buy equals rrship.cat_buy on %d purchases - "
+          "every catalogue entry, its price out of the assembled rrshp_cat, CROWNS at and around "
+          "it, owned, locked and too dear; ONE META write exactly when it sells" % n,
+          "REGULUS-SPEC 15.10: " + "; ".join(bad[:4]))
     bad = vid_alarm(t.dir)
     check(not bad, "VID draws an ALARM note RED (CGA's colour 2, mode 0Dh's red2) and REVERSE "
           "on Hercules - rrpanel.FAIL_COMBO", "REGULUS-SPEC 15.5.1: " + "; ".join(bad[:4]))
@@ -1749,7 +1802,7 @@ def main():
     rb = window_guest(bytes(red), SS)
     check(bool(rb), "RED ARM: rr_rwrite with one stamp for every slot file writes in place "
           "a file it never wrote", "the per-file stamp is not tested - the row cannot fail")
-    j = shimg.index(b"\xB8" + struct.pack("<H", K["RRMT_SYS"]), SH["sh_award"])
+    j = shimg.index(b"\xB0" + bytes([K["RRMT_SYS"]]), SH["sh_award"])  # mov al, RRMT_SYS
     red = bytearray(shimg)
     red[j + 1] += 1
     rb, _ = shl(bytes(red), SH, blks[:1])
@@ -1806,6 +1859,17 @@ def main():
         rb, _ = shl_cheat(bytes(red), SH)
         check(bool(rb), "RED ARM: nr_khub's cheat with %s differs from rrnewrun.press" % why,
               "the hub's test cheat is not tested - the row cannot fail")
+    j = SH["rrshp_cat"] + R._CAT_AT["JUMP TANK III"] * SH["RRCE_SIZE"] + SH["RRCE_PRICE"]
+    red = bytearray(shimg)                                  # (15.10) a price in the
+    red[j:j + 2] = struct.pack("<H", R.CATALOGUE[R._CAT_AT["JUMP TANK III"]]["price"] + 1)
+    rb, _ = shl_buy(bytes(red), SH, 8)                      # guest's table one dearer
+    check(bool(rb), "RED ARM: the guest's catalogue with JUMP TANK III one CROWN dearer differs "
+          "from cat_buy", "the store's prices are not tested - the row cannot fail")
+    red = bytearray(shimg)
+    red[SH["nr_buy"]] = 0xC3                                # ret: nothing sold
+    rb, _ = shl_buy(bytes(red), SH, 4)
+    check(bool(rb), "RED ARM: nr_buy made a `ret` (nothing sold) differs from cat_buy",
+          "the purchase is not tested - the row cannot fail")
     red = bytearray(flimg)
     red[SF["fl_shipin"]] = 0xC3                             # ret
     rb, _ = flt_ship(bytes(red), SF, stimg)

@@ -694,6 +694,12 @@ class Run(object):
         self.spent = dict(fuel=0, repair=0, rearm=0, market=0, fit=0, parley=0, talk=0, fines=0,
                           goods=0, crowns_kit=0)
         self.earned = dict(sell=0, talk=0, goods=0, salvage=0)
+        # (2026-12-13, the mission fuel pass) THE JUMP FUEL LEDGER, in units:
+        # bought at a station, granted by a MISSION's talk (an offer's or a
+        # step's), by any other talk (an event, a site, a hail), burnt on
+        # lanes - the run's and each column's (jfcol[col])
+        self.jfl = dict(buy=0, msn=0, other=0, lanes=0)
+        self.jfcol = {}
         self.salvage_cr, self._mdone, self.end_tries = 0, 0, 0
         self.intel = [0] * 32
         self.trades = []                # (node, good, units, CR paid, CR got)
@@ -1212,7 +1218,14 @@ class Run(object):
         c.update(kw)
         return c
 
-    def talk_apply(self, c):
+    def jf_add(self, k, n):
+        """The jump fuel ledger: n units under k, the run's and the column's"""
+        self.jfl[k] += n
+        col = self.g['nodes'][self.node]['col']
+        d = self.jfcol.setdefault(col, dict(buy=0, msn=0, other=0, lanes=0))
+        d[k] += n
+
+    def talk_apply(self, c, kind=None):
         """A way's context back into the run: the bank, the hold, the
         armoury, the ship and both tanks, a HURT in flight (% of the hull,
         never the last point: rrsim.apply_hurt's rule, MODELLED), the intel,
@@ -1227,7 +1240,13 @@ class Run(object):
         if c.get('arm'):
             self.v['arm'] = c['arm']
         sh = c['ship']
+        jf0 = self.sh['jfuel']
         sh['jfuel'] = max(0, min(self.jcap(), c.get('jfuel', sh['jfuel'])))
+        if sh['jfuel'] > jf0:               # (the ledger: a grant, by whose talk)
+            mine = kind in ('offer', 'step')
+            self.jf_add('msn' if mine else 'other', sh['jfuel'] - jf0)
+            if mine:
+                self.note('MISSION FUEL +%dJ' % (sh['jfuel'] - jf0))
         sh['sfuel'] = max(0, min(self.scap(), c.get('sfuel', sh['sfuel'])))
         if c.get('outcome') == 'fillsub':
             sh['sfuel'] = self.scap()
@@ -1246,7 +1265,7 @@ class Run(object):
         w = ways[self.policy.on_talk(self, kind, ways)]
         self.est_s += TALK_S
         if apply:
-            self.talk_apply(w['ctx'])
+            self.talk_apply(w['ctx'], kind)
         return w
 
     # --- a place: its mission steps and its arrival event ------------------------
@@ -1701,6 +1720,7 @@ class Run(object):
         self.msn_out()
         self.msn_said()
         self.sh['jfuel'] -= c
+        self.jf_add('lanes', c)
         ln = G.lane_len(self.g, self.node, node)
         self.ticks += G.lane_ticks(ln)
         self.lanes += 1
@@ -1788,7 +1808,7 @@ class Run(object):
                     credits=self.v['credits'], min_cr=self.min_cr,
                     picks=[SH.CATALOGUE[SH.PERK_IDS[p - 1]]['name'] for p in self.picks if p],
                     jlevel=self.jlevel, trade_profit=prof, salvage=self.salvage_cr,
-                    msn_pay=self.mpay, mlog=self.mlog,
+                    msn_pay=self.mpay, mlog=self.mlog, jfl=self.jfl, jfcol=self.jfcol,
                     log=self.sys_log if self.trace else None)
 
 
@@ -1828,6 +1848,7 @@ class Dock(object):
             ja = SH.afford(r.v['credits'], min(room, st.get('jrem', 0)), uj)
         if ja:
             sh['jfuel'] += ja
+            r.jf_add('buy', ja)
             r.v['credits'] -= ja * uj
             r.spent['fuel'] += ja * uj
             r.tbl = SH.fsold_add(r.tbl, r.node, self.poi, ja)
@@ -2571,9 +2592,13 @@ class Human(Careful):
     has seen, flees a bad fight."""
 
     name = 'human'
-    META_WANT = ('STARTER PURSE', 'RESERVE CAN', 'JUMP TANK I', 'NEST EGG', 'PERK SLOT 2',
-                 'JUMP TANK II', 'FUEL ATLAS', 'CONTRACTOR', 'HAGGLER', 'JUMP TANK III', 'MEMORIAL I',
-                 'JINK', 'WIDE HOLD', 'RESERVE II', 'PERK SLOT 3', 'HARDPOINT', 'PORT FRIENDS',
+    # (the CROWNS balance pass 1, REGULUS-SPEC 15.10: a ship now and then
+    # between the perks and upgrades - the owner's "roughly 1 ship and 1
+    # upgrade/perk per run" - the campaign still flies its --cls)
+    META_WANT = ('RESERVE CAN', 'JUMP TANK I', 'KITE', 'STARTER PURSE', 'NEST EGG', 'PERK SLOT 2',
+                 'PILGRIM', 'JUMP TANK II', 'CONTRACTOR', 'CORSAIR', 'FUEL ATLAS', 'HAGGLER',
+                 'MAGPIE', 'JUMP TANK III', 'WIDE HOLD', 'MEMORIAL I', 'LANTERN', 'JINK',
+                 'RESERVE II', 'ATLAS', 'PERK SLOT 3', 'HARDPOINT', 'PORT FRIENDS', 'MASTIFF',
                  'SMUGGLER', 'KEEPSAKE', 'MEMORIAL II')
     PERK_WANT = ('RESERVE CAN', 'NEST EGG', 'CONTRACTOR', 'HAGGLER', 'JINK', 'WIDE HOLD',
                  'HARDPOINT', 'PORT FRIENDS', 'SMUGGLER', 'KEEPSAKE')
@@ -2921,16 +2946,24 @@ def _hold_goods_value(self):
 
 Run.hold_goods_value = _hold_goods_value
 
+# (the CROWNS balance pass 1, REGULUS-SPEC 15.10.7: each store plan holds
+# every catalogue entry, ships among them, so a campaign measures the runs to
+# own everything; a run 1 of either buys a ship and one or two items)
 NOVICE = dict(mistakes=0.15, risk=0.6, max_msn=3, reach=3, hunt=0.8, fuel_margin=0, trade_frac=0.6,
               docks=1, skim=False, smuggle=0.0, w_fuel=15.0, hands='rookie', tanks=1,
-              meta=('STARTER PURSE', 'NEST EGG', 'RESERVE CAN', 'JUMP TANK I', 'PERK SLOT 2', 'HAGGLER',
-                    'JUMP TANK II', 'WIDE HOLD', 'JINK', 'MEMORIAL I', 'JUMP TANK III', 'FUEL ATLAS'),
+              meta=('STARTER PURSE', 'NEST EGG', 'KITE', 'RESERVE CAN', 'JUMP TANK I', 'PILGRIM',
+                    'PERK SLOT 2', 'HAGGLER', 'CORSAIR', 'JUMP TANK II', 'WIDE HOLD', 'MAGPIE', 'JINK',
+                    'MEMORIAL I', 'LANTERN', 'JUMP TANK III', 'FUEL ATLAS', 'ATLAS', 'CONTRACTOR',
+                    'PORT FRIENDS', 'RESERVE II', 'MASTIFF', 'PERK SLOT 3', 'SMUGGLER', 'KEEPSAKE',
+                    'HARDPOINT', 'MEMORIAL II'),
               perks=('NEST EGG', 'RESERVE CAN', 'HAGGLER', 'WIDE HOLD', 'JINK'))
 COMPETENT = dict(mistakes=0.03, risk=0.35, max_msn=2, reach=2, hunt=0.4, fuel_margin=1, flee=0.35,
                  docks=2, skim=True, smuggle=0.15, w_fuel=30.0, hands='human', tanks=2,
-                 meta=('JUMP TANK I', 'RESERVE CAN', 'JUMP TANK II', 'PERK SLOT 2', 'FUEL ATLAS',
-                       'JUMP TANK III', 'CONTRACTOR', 'RESERVE II', 'STARTER PURSE', 'MEMORIAL I', 'JINK',
-                       'PERK SLOT 3', 'HAGGLER', 'KEEPSAKE', 'HARDPOINT', 'MEMORIAL II'),
+                 meta=('JUMP TANK I', 'RESERVE CAN', 'PILGRIM', 'JUMP TANK II', 'PERK SLOT 2', 'CORSAIR',
+                       'FUEL ATLAS', 'JUMP TANK III', 'CONTRACTOR', 'LANTERN', 'RESERVE II', 'STARTER PURSE',
+                       'MEMORIAL I', 'MAGPIE', 'JINK', 'KITE', 'PERK SLOT 3', 'ATLAS', 'HAGGLER', 'KEEPSAKE',
+                       'HARDPOINT', 'MASTIFF', 'NEST EGG', 'WIDE HOLD', 'PORT FRIENDS', 'SMUGGLER',
+                       'MEMORIAL II'),
                  perks=('RESERVE CAN', 'CONTRACTOR', 'JINK', 'HAGGLER', 'KEEPSAKE', 'NEST EGG'))
 POLICIES = {'beeline': Beeline, 'careful': Careful, 'human': Human,
             'novice': lambda **kw: Human(**dict(NOVICE, **kw)),
@@ -3315,6 +3348,17 @@ def report(results, title='', wall=None):
         _pct(sum(1 for r in results if r['end'] == 'adrift'), n),
         _pct(sum(1 for r in results if r['end'] == 'broke'), n),
         _pct(sum(1 for r in results if r['end'] in ('stranded', 'adrift', 'broke')), n)))
+    jr = [r for r in results if r.get('jfl')]
+    if jr:                              # (the mission fuel pass) the jump fuel
+        m = len(jr)                     # ledger, units a run: where it came from
+        W('  jump fuel a run: bought %.2f, missions %.2f, other talks %.2f; lanes burnt %.2f' % tuple(
+            sum(r['jfl'][k2] for r in jr) / m for k2 in ('buy', 'msn', 'other', 'lanes')))
+        for col in (0, 1, 2):           # ...and in each of the first three columns
+            rc = [r['jfcol'].get(col, r['jfcol'].get(str(col))) for r in jr]
+            rc = [x for x in rc if x]
+            if rc:
+                W('    col %d (%d runs there): bought %.2f, missions %.2f, other %.2f; lanes %.2f' % (
+                    col, len(rc), *(sum(x[k2] for x in rc) / len(rc) for k2 in ('buy', 'msn', 'other', 'lanes'))))
     W('')
     W('MECHANICS USED (runs that used it at least once; 0 = candidate dead content for THIS player)')
     tot = {}
@@ -3381,6 +3425,10 @@ def trace_text(res):
                                              res.get('salvage', 0), res['spent']['fuel'], res['spent']['repair'],
                                              res['spent']['rearm'], res['spent']['fit'],
                                              res['spent'].get('goods', 0), res['spent'].get('fines', 0)))
+    if res.get('jfl'):
+        j = res['jfl']
+        L.append('  jump fuel: bought %d, missions %d, other talks %d; lanes burnt %d' % (
+            j['buy'], j['msn'], j['other'], j['lanes']))
     if res.get('traceback'):
         L.append('  ERROR: ' + res['traceback'].replace('\n', '\n  '))
     for s in res['log'] or []:
@@ -3626,6 +3674,16 @@ def selfcheck(quiet=False):
     r = Run(0x2A17, SH.WREN, make_policy('competent'), fm, meta=meta, picks=(SH.PK_CAN + 1, SH.PK_JINK + 1))
     chk(r.sh['jfuel'] == SH.FUEL['perk_jfuel'], 'RESERVE CAN: the run starts with %d jump fuel' % SH.FUEL['perk_jfuel'])
     chk(r.jcap() == SH.jtank_of(SH.WREN, 1), 'JUMP TANK I: the tank one unit bigger')
+    # (the mission fuel pass) THE LEDGER: a step talk's `give JFUEL 1` lands
+    # in the tank and under `msn`, said MISSION FUEL +1J; an event's under
+    # `other`; RED: a mission's grant booked as `other`
+    j0, n0 = r.sh['jfuel'], dict(r.jfl)
+    r.talk_apply(r.talk_ctx(True, jfuel=j0 + 1), 'step')
+    chk(r.sh['jfuel'] == j0 + 1 and r.jfl['msn'] == n0['msn'] + 1 and r.jfl['other'] == n0['other'],
+        'the ledger: a mission step\'s grant is MISSION fuel (%r)' % r.jfl)
+    r.talk_apply(r.talk_ctx(True, jfuel=j0 + 2), 'event')
+    chk(r.jfl['other'] == n0['other'] + 1 and r.jfl['msn'] == n0['msn'] + 1,
+        'the ledger: an event\'s grant is not (%r)' % r.jfl)
     chk(fit_of(r)['jink'] and not fit_of(Run(0x2A17, SH.WREN, make_policy('competent'), fm))['jink'],
         'JINK reaches the fight (PSP_JINK)')
     r.lanes, r.kills = 3, 2
@@ -3636,6 +3694,9 @@ def selfcheck(quiet=False):
     chk(got and all(SH.cat_owned(m2, SH._CAT_AT[x]) for x in got) and
         m2['pts'] == 700 - sum(SH.CATALOGUE[SH._CAT_AT[x]]['price'] for x in got),
         'the CROWNS store: what a policy buys is rrship.cat_buy\'s, paid (%s)' % got)
+    want = sorted(e['name'] for e in SH.CATALOGUE if e['kind'] != SH.CK_SHIP or e['arg'])
+    chk(all(sorted(make_policy(p).META_WANT) == want for p in ('novice', 'competent', 'human')),
+        'every store plan holds every catalogue entry once, the ships among them (15.10.7)')
     # 11. FUEL AND COMBAT: a flight from a fight runs for rrsim's escape; a
     #     jump past the sub tank drops out and rolls (17.8.2)
     en = dict(ship=N.pick_enemy(4, 3, 1, 77), prof=1, tier=3, faction=4, pos=N.intercept_spawn(31), pilot=1)

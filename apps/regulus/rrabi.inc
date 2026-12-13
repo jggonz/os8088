@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 185         ; the spine refuses a module built with another
+RR_ABI          equ 186         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -795,6 +795,10 @@ RR_ABI          equ 185         ; the spine refuses a module built with another
                                 ; lists (RRKH_LISTS), made again at the open
                                 ; (rr_kfix, rr_kwrap); a chunk cut by its
                                 ; stored bytes; the base covered as stored
+                                ; 186: THE CROWNS BALANCE PASS 1 (REGULUS-
+                                ; SPEC 18.22, 15.10.3-15.10.7): RRMT_* 50 30
+                                ; 8 500 (sh_award's systems term a byte's
+                                ; multiply), the catalogue's prices
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2423,10 +2427,10 @@ RRMS_BGUNL      equ 22          ; dw a bit a background
 RRMS_POWNED     equ 24          ; dd perks owned
 RRMS_STORE      equ 28          ; 16 (Phase 6); 20 reserved
 RRMS_SIZE       equ 64
-RRMT_SYS        equ 10          ; THE AWARD (rrgal META_*): merit a system
-RRMT_JUMP       equ 5           ;   visited, a lane crossed, a kill, and
-RRMT_KILL       equ 3           ;   REGULUS reached
-RRMT_WIN        equ 100
+RRMT_SYS        equ 50          ; THE AWARD (rrgal META_*): CROWNS a system
+RRMT_JUMP       equ 30          ;   visited (a byte: sh_award), a lane crossed,
+RRMT_KILL       equ 8           ;   a kill, and REGULUS reached (RR_ABI 185,
+RRMT_WIN        equ 500         ;   the CROWNS balance pass 1: 10 5 3 100)
 RRMT_EFX        equ 120         ; (19.7.1) REGULUS with the EFFECTS held: x 120/100
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM < RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"

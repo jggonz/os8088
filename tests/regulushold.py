@@ -130,7 +130,8 @@ class Lst(object):
         built image's length, its header's RRH_IMAGE; REGULUS-SPEC 19.13.4)."""
         if not hasattr(self, "_eq"):
             img = open(os88build.at("build/%s.bin" % self.mod), "rb").read()
-            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
+            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
+                   "rr_hdr": 0}     # (ST_B0 rounds the image's end up from the header)
             for ln in self.src.split("\n"):      # (the code's constants too)
                 mm = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
                 if mm:

@@ -478,33 +478,33 @@ CLASSES = [
          shield_max=80, shield_delay=80, hull_max=80, armour=13, plant=6,
          energy_max=360, hit_radius=16, bump=70,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1)]), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=1,
-         util=[U_COURSER, 0], dmg_bonus=0, flares=6, drive=55, mass=25, mask=0x00000103, unlock=300),
+         util=[U_COURSER, 0], dmg_bonus=0, flares=6, drive=55, mass=25, mask=0x00000103, unlock=250),
     dict(name='CORSAIR', role='FIGHTER', model=S.SHIPS['fighter']['model'],
          speed_max=3100, rev_max=800, accel=48, turn_k=4, turn_rate=171,
          shield_max=150, shield_delay=110, hull_max=120, armour=26, plant=5,
          energy_max=400, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
          mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=4,
-         drive=109, mass=45, mask=0x00000303, unlock=400),
+         drive=109, mass=45, mask=0x00000303, unlock=350),
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
          speed_max=2000, rev_max=600, accel=24, turn_k=5, turn_rate=171,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
-         dmg_bonus=64, flares=5, drive=145, mass=90, mask=0x00000707, unlock=600),
+         dmg_bonus=64, flares=5, drive=145, mass=90, mask=0x00000707, unlock=800),
     dict(name='PILGRIM', role='RUNNER', model=MDL_HULL['PILGRIM'],
          speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=350,
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=5, drive=109, mass=70, mask=0x001F3F1F, unlock=300,
          slip=1),
     dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
          shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
          energy_max=360, hit_radius=34, bump=90,
          fit=[_fit(W_WARDEN), None], mounts=(SZ_M, SZ_H), uslots=2, large=1,
-         util=[U_THISTLE, 0], dmg_bonus=0, flares=12, drive=145, mass=120, mask=0x7F7F7F7F, unlock=500),
+         util=[U_THISTLE, 0], dmg_bonus=0, flares=12, drive=145, mass=120, mask=0x7F7F7F7F, unlock=600),
     # THE SENSOR SCOUT: "an avoidance Kite" - fast, quick to turn and to
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
@@ -523,7 +523,7 @@ CLASSES = [
          energy_max=420, hit_radius=24, bump=80,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_M), uslots=2,
          util=[U_GLEANER, 0], dmg_bonus=0, flares=4, drive=120, mass=60, mask=0x000F0F0F,
-         unlock=400, salvage=128),
+         unlock=350, salvage=128),
 ]
 for _c in CLASSES:
     _c.setdefault('sensor', SENSOR_STD)
@@ -871,8 +871,10 @@ BG_N = len(BACKGROUNDS)
 # run", and every row of them is an entry here - the guest's table is
 # generated from it (rrshipf.inc's RRSHP_CATALOGUE, tools/rrnewrun.py's
 # strings). The STOCK is the owner's open question (REGULUS-OPEN-QUESTIONS
-# Q1): EVERY NAME, PRICE AND EFFECT BELOW BUT THE CLASSES' UNLOCK PRICES IS
-# A PLACEHOLDER. Only effects that are cheap and real today are wired: a
+# Q1). THE PRICES (the classes' unlock prices too) are the CROWNS balance
+# pass 1's (REGULUS-SPEC 15.10.7, 2026-12-13: the owner, "no numbers are
+# sacred... they are all prototypes" - a run buys about a ship and a perk or
+# upgrade, against rrgal's META_* award). Only effects that are cheap and real today are wired: a
 # class unlocked, a perk slot, the jump tank's level (recorded; its effect
 # in flight is NAV's and STN's to read, 19.15), credits at the run's start,
 # and a UTILITY FITTED AT THE START (derive's own terms: HAUBERK +40 hull,
@@ -919,50 +921,52 @@ def _ce(kind, name, price, op, arg, pre=None, icon='', desc=('', ''), flag=0):
 
 
 # (REGULUS-SPEC 15.10.3, the owner's list of 2026-12-13: TEN perks, so the
-# page needs no scrolling; every price a placeholder for the balance pass)
+# page needs no scrolling; the prices the CROWNS balance pass 1's, 15.10.7:
+# cheap perks 100-150, the rest 200-300; upgrades 150-500, the long goals
+# PERK SLOT 3 and MEMORIAL II 1,200)
 CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k)
              for k, c in enumerate(CLASSES)] + [
     # PERKS: picked for a run, a slot each
-    _ce(CK_PERK, 'RESERVE CAN', 150, OP_JFUEL, FUEL['perk_jfuel'], icon='tank',
+    _ce(CK_PERK, 'RESERVE CAN', 100, OP_JFUEL, FUEL['perk_jfuel'], icon='tank',
         desc=('THE RUN STARTS WITH 1 JUMP FUEL', 'IN THE TANK (2 WITH RESERVE II).')),
-    _ce(CK_PERK, 'HAGGLER', 250, OP_RULE, 0, icon='coins',
+    _ce(CK_PERK, 'HAGGLER', 200, OP_RULE, 0, icon='coins',
         desc=('TRADE GOODS COST 10% LESS AND', 'SELL FOR 10% MORE AT MARKETS.')),
-    _ce(CK_PERK, 'NEST EGG', 200, OP_CREDITS, 300, icon='coins',
+    _ce(CK_PERK, 'NEST EGG', 100, OP_CREDITS, 300, icon='coins',
         desc=('THE RUN STARTS WITH 300 MORE', 'CREDITS IN THE BANK.')),
-    _ce(CK_PERK, 'SMUGGLER', 300, OP_RULE, 0, icon='mantle',
+    _ce(CK_PERK, 'SMUGGLER', 250, OP_RULE, 0, icon='mantle',
         desc=('DOCKING SCANS AND BACK-ROOM', 'STINGS ARE HALF AS LIKELY.')),
-    _ce(CK_PERK, 'PORT FRIENDS', 250, OP_STAND, 4, icon='shield',
+    _ce(CK_PERK, 'PORT FRIENDS', 150, OP_STAND, 4, icon='shield',
         desc=('FRIENDS IN PORT: THE RUN STARTS', "TRUSTED (+4) BY THE PILOT'S FACTION.")),
-    _ce(CK_PERK, 'CONTRACTOR', 250, OP_RULE, 0, icon='pslot',
+    _ce(CK_PERK, 'CONTRACTOR', 200, OP_RULE, 0, icon='pslot',
         desc=('MISSIONS PAY 25% MORE. ABANDONING', "ONE COSTS 1 STANDING WITH ITS GIVER.")),
-    _ce(CK_PERK, 'WIDE HOLD', 200, OP_UTIL, U_PANNIER, icon='hold',
+    _ce(CK_PERK, 'WIDE HOLD', 150, OP_UTIL, U_PANNIER, icon='hold',
         desc=('STARTS WITH A PANNIER FITTED: TWO', 'MORE CELLS IF THE HULL HAS ROOM.')),
     _ce(CK_PERK, 'HARDPOINT', 300, OP_RULE, 0, icon='aim',
         desc=('A SPARE UTILITY SLOT: A ONE-SLOT', 'HULL GETS TWO. (TWO IS THE MOST.)')),
-    _ce(CK_PERK, 'KEEPSAKE', 250, OP_RULE, 0, icon='star',
+    _ce(CK_PERK, 'KEEPSAKE', 200, OP_RULE, 0, icon='star',
         desc=('THE EFFECTS BONUS FOR BRINGING', 'THEM TO REGULUS IS +40%, NOT +20%.')),
-    _ce(CK_PERK, 'JINK', 350, OP_RULE, 0, icon='flare',
+    _ce(CK_PERK, 'JINK', 300, OP_RULE, 0, icon='flare',
         desc=('EVASION COUNTS FOUR TIMES: ENEMY', 'BEAMS MISS A MOVING SHIP MORE.')),
     # UPGRADES: permanent, the slot's (the owner, 2026-12-13: exactly these ten)
     _ce(CK_UPG, 'PERK SLOT 2', 400, OP_PSLOT, 2, icon='pslot',
         desc=('A SECOND PERK FITTED TO EVERY RUN.', '')),
-    _ce(CK_UPG, 'PERK SLOT 3', 900, OP_PSLOT, 3, pre='PERK SLOT 2', icon='pslot',
+    _ce(CK_UPG, 'PERK SLOT 3', 1200, OP_PSLOT, 3, pre='PERK SLOT 2', icon='pslot',
         desc=('A THIRD PERK FITTED TO EVERY RUN.', 'THE MOST A PILOT CARRIES.')),
     _ce(CK_UPG, 'JUMP TANK I', 150, OP_JTANK, 1, icon='tank',
         desc=('+1 JUMP FUEL IN EVERY SHIP\'S TANK', '(LEVEL 1 OF 3).')),
-    _ce(CK_UPG, 'JUMP TANK II', 250, OP_JTANK, 2, pre='JUMP TANK I', icon='tank',
+    _ce(CK_UPG, 'JUMP TANK II', 300, OP_JTANK, 2, pre='JUMP TANK I', icon='tank',
         desc=('+1 MORE JUMP FUEL (LEVEL 2 OF 3).', '')),
-    _ce(CK_UPG, 'JUMP TANK III', 400, OP_JTANK, 3, pre='JUMP TANK II', icon='tank',
+    _ce(CK_UPG, 'JUMP TANK III', 500, OP_JTANK, 3, pre='JUMP TANK II', icon='tank',
         desc=('+1 MORE JUMP FUEL (LEVEL 3 OF 3).', '')),
-    _ce(CK_UPG, 'RESERVE II', 300, OP_NONE, 0, pre='RESERVE CAN', icon='tank', flag=UPF_CAN2,
+    _ce(CK_UPG, 'RESERVE II', 250, OP_NONE, 0, pre='RESERVE CAN', icon='tank', flag=UPF_CAN2,
         desc=('RESERVE CAN II: THE PERK STARTS', 'THE RUN WITH 2 JUMP FUEL, NOT 1.')),
-    _ce(CK_UPG, 'MEMORIAL I', 600, OP_NONE, 0, icon='coins', flag=UPF_MEM1,
+    _ce(CK_UPG, 'MEMORIAL I', 500, OP_NONE, 0, icon='coins', flag=UPF_MEM1,
         desc=('MEMORIAL FUND: +10% CROWNS AT THE', 'END OF EVERY RUN, HOWEVER IT ENDS.')),
     _ce(CK_UPG, 'MEMORIAL II', 1200, OP_NONE, 0, pre='MEMORIAL I', icon='coins',
         flag=UPF_MEM2, desc=('MEMORIAL FUND: +20% CROWNS AT THE', 'END OF EVERY RUN, NOT +10%.')),
-    _ce(CK_UPG, 'FUEL ATLAS', 500, OP_NONE, 0, icon='aim', flag=UPF_ATLAS,
+    _ce(CK_UPG, 'FUEL ATLAS', 400, OP_NONE, 0, icon='aim', flag=UPF_ATLAS,
         desc=("THE GALAXY SCAN'S FUEL ODDS ARE", 'TRUER: STILL ODDS, NOT A PROMISE.')),
-    _ce(CK_UPG, 'STARTER PURSE', 200, OP_CREDITS, 250, icon='coins', flag=UPF_PURSE,
+    _ce(CK_UPG, 'STARTER PURSE', 150, OP_CREDITS, 250, icon='coins', flag=UPF_PURSE,
         desc=('EVERY RUN STARTS WITH 250 MORE', 'CREDITS IN THE BANK.')),
 ]
 CAT_N = len(CATALOGUE)

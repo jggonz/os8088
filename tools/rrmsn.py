@@ -252,6 +252,7 @@ def check_mission(m, talks):
     bad += _paid_at_end(nm, st, byname)
     bad += _site_near(nm, m, st, byname)
     bad += _scope_bad(nm, m, st)
+    bad += _fuel_refund(nm, m, st, byname)
     bad += ['%s: step %d: FIXED is the END MISSIONS\' (25.4)' % (nm, k + 1)
             for k, s in enumerate(st) if s.get('mflags', 0) & MF_FIXED]
     return bad
@@ -485,6 +486,53 @@ def _paid_at_end(nm, st, byname):
                     bad.append('%s: step %d: talk %s pays the mission ($0) at %s without '
                                '`mstep done` - the pay is the FINAL step\'s (24.4.1.1)'
                                % (nm, k + 1, t['name'], nd['name']))
+    return bad
+
+
+# (24.4.1.4, the mission fuel pass 2026-12-13) A MISSION'S JUMP FUEL IS A
+# REFUND OF ITS WAY: a CROSS-SYSTEM mission's alone, at its END, at most
+# MSN_JF_MAX units - a lane costs 1-3 (27.3.1), so it pays part of the lane
+# the work took, never the next one, and never stacks into a surplus. A
+# FUEL RUN (type REFUEL: the cargo IS jump fuel, THE DRY FEAST) gives its
+# cargo, MSN_JF_RUN at most, wherever its talks say.
+MSN_JF_MAX = 1
+MSN_JF_RUN = 2
+
+
+def _fuel_refund(nm, m, st, byname):
+    """(24.4.1.4) every `give JFUEL n` in the mission's talks - its offer's
+    and every step's, a ROLL's every outcome: a CROSS-SYSTEM mission's (an
+    in-system one flies no lane), in a choice that also says `mstep done`
+    (never the offer's - no advance - nor a step's on the way), n a literal
+    1..MSN_JF_MAX; a FUEL RUN's (REFUEL) n 1..MSN_JF_RUN, anywhere -> [problem]"""
+    import rrtalk
+    run = m.get('type') == 'REFUEL'
+    cross = bool(m.get('scope', 0) & SC_CROSS)
+    names = [m['offer']] if m.get('offer') else []
+    names += [s.get('talk') for s in st if s.get('talk')]
+    bad = []
+    for tn in dict.fromkeys(names):
+        t = byname.get(tn)
+        if t is None:
+            continue
+        for nd in t['nodes']:
+            for c in [v for c0 in nd['choices'] for v in rrtalk.variants(c0)]:
+                for o, v in c['ops']:
+                    if o != 'give' or v[0] != rrtalk.R_JFUEL:
+                        continue
+                    top = MSN_JF_RUN if run else MSN_JF_MAX
+                    where = '%s: talk %s node %s: give JFUEL' % (nm, tn, nd['name'])
+                    if not 1 <= v[1] <= top:
+                        bad.append('%s %s - a mission\'s jump fuel is a literal 1..%d units '
+                                   '(24.4.1.4)' % (where, '$' if v[1] >= rrtalk.V_V1 else v[1], top))
+                    if run:
+                        continue
+                    if not cross:
+                        bad.append('%s in an IN-SYSTEM mission - it flies no lane to refund '
+                                   '(24.4.1.4)' % where)
+                    elif ('mstep', [0]) not in c['ops']:
+                        bad.append('%s without `mstep done` - the refund is the END\'s, never '
+                                   'an advance (24.4.1.4)' % where)
     return bad
 
 
@@ -1779,6 +1827,26 @@ def selfcheck():
     _expect_bad(lambda: check_mission(ms, t_bad), 'an END without an mstep')
     t_bad[0]['failend'] = True
     assert check_mission(ms, t_bad) == []
+    # (24.4.1.4) A MISSION'S JUMP FUEL IS A REFUND OF ITS WAY, with red arms:
+    # in-system, two units, an advance (the offer's), a step on the way
+    def _jf(give, done=True, scope=SC_CROSS, typ='SCAN', offer=None):
+        tl = ['talk T', 'node A', 'who pilot', 'text HI',
+              'choice YES : %sgive JFUEL %d -> END' % ('mstep done; ' if done else 'mstep 2; ', give)]
+        tk = rrtalk.load(lines=tl, path='/x.txt')
+        if offer is not None:
+            tk += rrtalk.load(lines=['talk O', 'node A', 'who station', 'text GO',
+                                     'choice YES : canmsn 0; mission 0; give JFUEL %d -> END' % offer],
+                              path='/o.txt')
+        mm = dict(name='A', type=typ, scope=scope, offer='O' if offer is not None else None,
+                  steps=[dict(kind=0, where=where_byte('near 1') if scope & SC_CROSS else 0,
+                              places=2, talk='T')])
+        return _fuel_refund('A', mm, mm['steps'], {t['name']: t for t in tk})
+    assert _jf(1) == [], _jf(1)
+    assert _jf(2), 'red arm: two units of mission fuel'
+    assert _jf(1, scope=0), 'red arm: an IN-SYSTEM mission\'s fuel'
+    assert _jf(1, done=False), 'red arm: fuel on a step on the way'
+    assert _jf(1, offer=1), 'red arm: fuel in the OFFER (an advance)'
+    assert _jf(2, typ='REFUEL', scope=0) == [] and _jf(3, typ='REFUEL'), 'a FUEL RUN: its cargo, 2 at most'
     # (23.19.9) RED ARM: a weight past WEIGHT_MAX would read as CROSS on the board
     assert check_mission(dict(ms, weight=WEIGHT_MAX), t_ok) == []
     _expect_bad(lambda: check_mission(dict(ms, weight=WEIGHT_MAX + 1), t_ok),

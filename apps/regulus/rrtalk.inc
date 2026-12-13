@@ -179,20 +179,13 @@ st_topen:
     test al, RRTS_PILOT         ; A PILOT: rrtk_pnames by id (past the
     jz .d                       ; table: the first; an encounter's, 23.14.4)
     mov si, rrtk_pnames
-    mov cl, [st_tsid]
-    dec cl
-    cmp cl, RRTK_NPIL
+    mov bl, [st_tsid]
+    dec bl
+    cmp bl, RRTK_NPIL
     jb .n
-    xor cl, cl
+    xor bl, bl
 .n:
-    or cl, cl
-    jz .cp
-.z:
-    lodsb
-    or al, al
-    jnz .z
-    dec cl
-    jnz .z
+    call st_strn                ; (its BL'th name)
 .cp:
     push ds
     pop es
@@ -230,7 +223,8 @@ st_tdraw:
     mov al, [st_ttop + bx]
 .tg:
     xor dl, dl
-    RR_SVC RRSV_TOPIC
+    mov ah, RRSV_TOPIC
+    call st_spsv
     jc .gone
     mov es, [rr_ctx + RRC_MODELS] ; THE ENTRY: (kind 1, id the node)
     mov si, RRK_WIN + RRK_HEAD
@@ -264,8 +258,8 @@ st_tdraw:
     or ah, 4
 .bx:
     mov [st_pnew], ah
-    mov ax, [st_pind]           ; THE COLUMN: past a box on the left (the
-    cmp byte [st_pnew], 4       ; indent, the box, the indent), else the
+    cmp ah, 4                   ; THE COLUMN: past a box on the left (the
+    mov ax, [st_pind]           ; indent, the box, the indent), else the
     jne .x0                     ; indent
     shl ax, 1
     add ax, ST_PBW0
@@ -274,7 +268,8 @@ st_tdraw:
     add ax, ST_PBW1 - ST_PBW0
 .x0:
     mov [st_tx0], ax
-    add si, 2
+    inc si
+    inc si
     mov [st_tttl], si           ; the TITLE...
     call .z
     call .z                     ; ...past it and the sub
@@ -312,7 +307,8 @@ st_tdraw:
     shl ah, 1
     jns .sv                     ; (seven names: bits 1..64, RR_ABI 95)
     mov si, dx
-    add si, 2
+    inc si
+    inc si
     call .skl
     call .skl
     pop cx
@@ -738,7 +734,7 @@ st_tline:
 ; when the text is out
 st_ttype:
     cmp byte [st_tdone], 0
-    jne .x
+    jne st_ttok.r
     mov ax, 0FFFFh
     cmp byte [st_tskip], 0
     jne .tg
@@ -756,7 +752,7 @@ st_ttype:
     jae .done
     mov ax, [st_ttg]
     cmp ax, [st_tsh]
-    jbe .x
+    jbe st_ttok.r
     mov al, [st_tcl]
     call st_tline               ; AX = the line's cells, BX = its row
     mov cl, [st_tcc]
@@ -1093,8 +1089,8 @@ st_ktalk:
     cmp ah, al
     jae .x
 .mv:
-    mov al, [st_tsel]           ; the old row and the new
-    mov [st_tsel], ah
+    mov al, ah                  ; the old row and the new
+    xchg al, [st_tsel]
     call st_tch1
     mov al, [st_tsel]
     jmp st_tch1
@@ -1117,20 +1113,9 @@ st_ttake:
     inc si
     jmp short .wf
 .w0:
-    xor ah, ah                  ; THE REASON: rrtk_whys' AL'th
+    mov bl, al                  ; THE REASON: rrtk_whys' AL'th
     mov si, rrtk_whys
-.w:
-    or al, al
-    jz .wf
-.w1:
-    cmp byte [si], 0
-    je .w2
-    inc si
-    jmp short .w1
-.w2:
-    inc si
-    dec al
-    jmp short .w
+    call st_strn
 .wf:
     call st_tfoot1
     mov byte [st_twhy], 1
@@ -1371,8 +1356,7 @@ st_troll:
     push si
     push es
     add al, RRTK_UITEM
-    mov bl, al
-    call st_item                ; (DS:SI its record: the name, 10 cells)
+    call st_itema               ; (DS:SI its record: the name, 10 cells)
     push ds
     pop es
     mov di, st_s_tlrn
@@ -1663,7 +1647,8 @@ st_tcgo:
     jz .n
     mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
 .n:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .l
     neg dx                      ; (CF=1: any)
@@ -1677,9 +1662,11 @@ st_tact:
     call st_tdx                 ; (a resource's amount)
     call st_ess
     cmp al, RRTO_TAKECR         ; THE OPS BY TABLE (st_tacts: the size
-    jb .ok                      ; pass, 2026-12 - where a compare each
+    jae .zs15  ; pass, 2026-12 - where a compare each
+.zj15: jmp .ok
+.zs15:
     cmp al, RRTO_BACKROOM       ; was); AL kept, the op
-    ja .ok
+    ja .zj15
     mov di, ax
     and di, 0FFh
     shl di, 1
@@ -1692,9 +1679,11 @@ st_tact:
     jne .rc                     ; no mission nothing; a give marks CARGO
     call st_tmc
     or bl, bl
-    jz .ok
+    jz .zj15
     cmp al, RRTO_GIVE
-    jne st_tgood
+    je .zs16
+.zj16: jmp st_tgood
+.zs16:
     push ax
     push bx
     mov al, [st_tmk]
@@ -1705,7 +1694,7 @@ st_tact:
     jmp st_tgood
 .rc:
     cmp bl, RRTK_RCR
-    jne st_tgood
+    jne .zj16
     mov bx, dx
     sub al, RRTO_TAKE - RRTO_TAKECR
     cmp al, RRTO_TAKECR
@@ -1715,8 +1704,9 @@ st_tact:
     sub [es:RRST_RUN + RRRN_CREDITS], ax
     sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
     jnc .ok0
-    mov word [es:RRST_RUN + RRRN_CREDITS], 0
-    mov word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
 .ok0:
     clc
     ret
@@ -2130,8 +2120,7 @@ st_tjam:
 .s:
     pop ax
     add al, RRTK_UITEM
-    mov bl, al
-    call st_item
+    call st_itema
     mov bx, st_s_toff
     jmp st_tsnw
 
@@ -2304,8 +2293,7 @@ st_tdock:
 .n:
     mov byte [st_dnote], 1
 .x:
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_tspkf - (20.15) THE SPEAKER'S FACTION -> BL: a station's (its mission
 ; talk's too); a pilot's (rrtk_pfac by id, past the table the first's);
@@ -2400,13 +2388,7 @@ st_tlearn:
     mov si, st_s_tnew
 .say:
     mov di, st_s_tlrn
-.c:
-    lodsb
-    or al, al
-    jz .p
-    mov [di], al
-    inc di
-    jmp short .c
+    call st_tsword.cp           ; (SI past its NUL)
 .p:
     cmp si, st_s_tsaid + 1      ; (NOTHING NEW: the word alone)
     jb .z
@@ -2457,16 +2439,9 @@ st_tsword:
     cmp al, 1
     jne .m
     mov si, si_iwords           ; the kind's word
-    mov cl, [in_skd]
-.w:
-    dec cl
-    jz .wc
-.w1:
-    lodsb
-    or al, al
-    jnz .w1
-    jmp short .w
-.wc:
+    mov bl, [in_skd]
+    dec bl
+    call st_strn
     call .cp
     jmp st_tlearn.z
 .m:
@@ -2552,7 +2527,8 @@ st_tgood:
     mov di, ax
     mov bp, bx
 .cn:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .c
     inc di
@@ -2630,8 +2606,7 @@ st_tbase:
     cmp al, STN_NIARM
     jb .x
     push bx
-    mov bl, al
-    call st_item
+    call st_itema
     mov al, [st_ibase]
     pop bx
 .x:
@@ -2673,7 +2648,8 @@ st_thave:
     xor ah, ah
     add di, ax
 .n:
-    add bx, 2
+    inc bx
+    inc bx
     cmp bx, 64
     jb .l
     xchg ax, di
@@ -3283,7 +3259,7 @@ st_tbrd:
     or byte [st_tspk], RRTS_ENC
 .x:
     clc
-    ret
+.zret: ret
 
 ; st_bget - (24.9, rrmsn.Run.board) THE BOARD, drawn once a talk (st_bok):
 ; the ELIGIBLE headers (st_bel: the station's bit, its faction, the node's
@@ -3298,7 +3274,7 @@ st_tbrd:
 ; their draw rows in st_bor, their labels in st_brow. Clobbers all but DS
 st_bget:
     cmp byte [st_bok], 0
-    jne .r
+    jne st_tbrd.zret
     mov byte [st_bok], 1
     xor ax, ax
     mov [st_bn], al
@@ -3315,7 +3291,7 @@ st_bget:
     mov [st_bmk], al
 .nm:
     call ms_ram
-    jc .r
+    jc st_tbrd.zret
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov [ms_org], al
     call ms_tier
@@ -3327,9 +3303,11 @@ st_bget:
     mov es, [ms_rs]
     cmp bx, [es:MSE_NPOOL]
     pop es
-    jae .d
+    jb .zs17
+.zj17: jmp .d
+.zs17:
     cmp di, st_bel + 2 * ST_BELN
-    jae .d
+    jae .zj17
     mov al, bl
     push di
     mov di, ms_hdr
@@ -3403,7 +3381,9 @@ st_bget:
     jnz .pk
     xor ah, 80h
     call .tot
-    jz .r
+    jnz .zs18
+.zj18: ret
+.zs18:
 .pk:
     push ax
     mov al, [st_tsid]           ; x = in_hash(w_board)
@@ -3485,12 +3465,7 @@ st_bget:
     mov ax, [st_bo + bx + 1]
     call st_d16
     pop di
-.cp:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .cp
+    call st_scpy
 .nl:
     inc byte [st_bn]
     jmp short .nx
@@ -3526,10 +3501,10 @@ st_bget:
     jmp short .tl
 .tx:
     mov [st_bwt], dx
+    or dx, dx                   ; (ZF: none; the POPs keep it)
     pop dx
     pop cx
     pop si
-    cmp word [st_bwt], 0
     ret
 .in:                            ; AX a list's row, CH the group -> ZF its
     push ax                     ; member, not chosen. Keeps all

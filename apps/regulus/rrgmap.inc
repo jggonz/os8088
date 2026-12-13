@@ -69,7 +69,6 @@ nv_grun:
     jz .no
     cmp word [es:GM_RUN + RRRN_MAGIC], 'RN'
     jne .no
-    clc
     ret
 .no:
     stc
@@ -188,14 +187,10 @@ nv_gheard:
     xor bh, bh
     mov al, [es:GM_RUN + RRRN_INTEL + bx]
     and al, RRIN_STATS | RRIN_PEND
-    cmp al, RRIN_STATS
+    sub al, RRIN_STATS          ; (CF=1: exactly STATS)
+    cmp al, 1
     pop bx
     pop ax
-    je .y
-    clc
-    ret
-.y:
-    stc
     ret
 
 ; nv_gprk - AL = a node, ES = STATE -> CF=1: its PRICES are the run's
@@ -211,7 +206,6 @@ nv_gprk:
     test byte [es:GM_RUN + RRRN_INTEL + bx], RRIN_PRICES
     pop bx
     jnz .y
-    clc
     ret
 .y:
     stc
@@ -1030,11 +1024,10 @@ nv_gtext:
     mov al, 1
     cmp si, [nv_gtl]
     jae .x
-    mov al, [nv_gtb + si]
-    cmp al, ' '
-    mov al, 1
+    mov ah, [nv_gtb + si]
+    cmp ah, ' '
     je .x
-    mov al, [nv_gtb + si]
+    mov al, ah
     and al, 80h
     jz .x
     cmp si, [nv_gnme]           ; (the head's NAME)
@@ -1060,7 +1053,6 @@ nv_gdots:
     push ax
     lodsb
     cbw
-    mov cl, [nv_gk]
     shl ax, cl
     add ax, [nv_qy]
     mov bx, ax
@@ -1197,7 +1189,6 @@ nv_glanes:
     mov [nv_gmask], ah
     mov al, dl
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gb]
     call nv_gxy
     mov [nv_gx1], ax
@@ -1246,8 +1237,6 @@ nv_glabs:
     shr cx, 1
 .w:
     call nv_lset
-    push ds
-    pop es
     mov si, nv_nbuf
     mov cx, 8
     xor dx, dx
@@ -1297,7 +1286,6 @@ nv_gnodes:
     push si
     mov al, dl
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gi]
     call nv_gxy
     pop si
@@ -1393,7 +1381,6 @@ nv_gtop:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:GM_RUN + RRRN_JUMPS]
     call nv_gcatd
-    mov es, [rr_ctx + RRC_STATE]    ; (27.4) A RUN'S TANK, in units: JUMP
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FUEL n (rrgal.gmap_top)
     jz .t
     mov al, [es:NV + NVB_JFUEL]
@@ -1743,7 +1730,6 @@ nv_ginfo:
     push di
     call nv_gwayc
     pop di
-    mov es, [rr_ctx + RRC_STATE]
     cmp [es:NV + NVB_JFUEL], al
     mov al, NVC_LAB
     jae .l3d
@@ -2053,8 +2039,8 @@ nv_gnth:
 ; hops from here, where the selection starts (rrgal.gmap_start); page 0
 ; drawn alone and copied to page 1; the selection
 nv_gopen:
-    mov byte [nv_gpage], 0      ; (21.15.6) the scan page first
-    mov ax, 0                   ; THE LAYOUT (18.19): CGA, mode 0Dh 320 x 200
+    xor ax, ax
+    mov [nv_gpage], al
     mov bx, 4
     mov cx, 11
     mov dx, 40

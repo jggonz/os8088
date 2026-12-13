@@ -1,11 +1,59 @@
-# Regulus Run: disk pass 2 (plan)
+# Regulus Run: disk pass 2
 
-Started 2026-12-13. This is a plan: nothing below is built. It records what
+**LANDED 2026-12-13.** This is how the pass was planned and what it did;
+it is not the contract. REGULUS-SPEC 19.11.7 describes what was built.
+
+## Result (MEASURED, `make build/regulus360.img`)
+
+| | before | after |
+|---|---:|---:|
+| `REGULUS.O88` | 351,878 bytes | **337,222** |
+| `regulus360.img`, free clusters of 354 | 7 | **21** |
+| `REGULUS.ENC` | 93,126 | 80,950 |
+| THE TOPIC STORE, resident | 16,464 | 14,736 |
+| launch claim + spine, of the 454 KB ceiling | 430 KB | **425 KB** |
+| module images (FLT, NAV, SCR, SHL, STN, SND) | 179,286 | 175,919 |
+
+- **Wave 1 landed** as planned, in the spine (19.11.7): 13,648 bytes off
+  the package with the chunk fill and the base rebuilt from list-free
+  text; the spine +254 bytes. Because the store keeps its topics packed,
+  the resident saving came without touching a page drawer.
+- **Wave 2: two of four items landed** with wave 1 (chunk fill, the base).
+  Packing the records (2,254 measured) and NUL-ended mission names (about
+  500) were NOT done: both change the spine's set read and code three
+  modules share, and the disk no longer needed them. They remain options.
+- **Wave 3 landed as a RAM pass.** Four agents, one worktree each: about
+  3.4KB off the module images, about 1KB off the package. The estimate
+  above (0.7 packed bytes an image byte) was wrong for this kind of cut:
+  MEASURED 0.3 to 0.4 for removed logic, and a helper with few call sites
+  makes the package LARGER. R3D cuts are a coin flip on disk (a shifted
+  byte changes its three deltas).
+- **Tried and taken back:** STN's bss on a 256-byte boundary (about 65
+  packed bytes for about 270 bytes of bss and slot M4's whole KB).
+- **Looked at, not done:** a range-checked near-call filter, 162 bytes
+  over the six modules (measured).
+
+**Verification.** `t_regulus_kexp` runs the spine's own code on an
+emulated 8086 over every topic and chunk. The scoped pass
+(`os88soak.py start -k 'regulus*' -k 't_regulus*'`): 87 ok of 93, 1 skip
+(`regulusmega`: no Bochs on the box). `regulus-ttk` fails the same way on
+the tree before the pass. `regulus-fuel-events`, `regulus-gal-map`,
+`regulus-system` and `regulus-gen-setup` failed in that parallel pass and
+`regulus-fuel-events` then passed 2 of 2 at the same commit and package
+(`os88bisect.py sample`); the owner left them to the balance session's own
+soak. NOT measured: the chunk-open time and `fl_steer` on the emulated XT,
+and kern_mega's row.
+
+---
+
+*The plan as written before the work:*
+
+Started 2026-12-13. Nothing below was built when this was written. It records what
 was measured on the tree at `13494c60`, what is proposed, and what is only
 estimated. `docs/REGULUS-SPEC.md` stays the contract and is amended before
 each wave lands. The first disk plan is
-[REGULUS-DISK-PLAN.md](REGULUS-DISK-PLAN.md); the RAM size pass is
-[completed/REGULUS-SIZE-PASS.md](completed/REGULUS-SIZE-PASS.md).
+[REGULUS-DISK-PLAN.md](../REGULUS-DISK-PLAN.md); the RAM size pass is
+[REGULUS-SIZE-PASS.md](REGULUS-SIZE-PASS.md).
 
 ## The ask
 

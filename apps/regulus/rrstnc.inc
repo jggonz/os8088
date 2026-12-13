@@ -142,6 +142,8 @@ st_brk:
 ; UPGRADED INSTANCE (240 + n: rrship.item) is its ARMOURY entry's bare
 ; item's record copied (st_irec), stack 1, its value the bare one's and
 ; half its upgrades'; [st_ibase] that item, [st_iups] the upgrades as read
+st_itema:                       ; (AL the item: BL = AL, then the same)
+    mov bl, al
 st_item:
     push ax
     cmp bl, STN_NIARM
@@ -683,15 +685,13 @@ st_tat:
 
 ; st_slen - DS:SI -> CX = its length
 st_slen:
-    xor cx, cx
+    mov cx, -1
 .l:
+    inc cx
     mov bx, si
     add bx, cx
     cmp byte [bx], 0
-    je .x
-    inc cx
-    jmp short .l
-.x:
+    jne .l
     ret
 
 ; st_d32 - DX:AX unsigned -> st_nb, its digits NUL-ended. SI -> them
@@ -733,9 +733,10 @@ st_d16:                         ; AX -> the same
 ; so the units are the base prices (the panel's FIX)
 st_srec:
     mov word [st_lvl], 100
-    mov byte [st_tnk], 0        ; (F2) not the tanker
-    mov byte [st_surf], 0       ; (28.12.5) not a settled planet
-    mov byte [st_yard], 0       ; (no station, no yard: 19.18.12)
+    xor ax, ax
+    mov [st_tnk], al            ; (F2) not the tanker
+    mov [st_surf], al           ; (28.12.5) not a settled planet
+    mov [st_yard], al           ; (no station, no yard: 19.18.12)
     cmp byte [st_scr], 0
     jne .stn
     jmp .units
@@ -781,7 +782,9 @@ st_srec:
     dec ax
     mov dh, al
     cmp al, cl
-    jae .none
+    jb .zs19
+.zj19: jmp .none
+.zs19:
     mov bl, al
     xor bh, bh
     call st_poi
@@ -798,10 +801,10 @@ st_srec:
     jmp short .p
 .gt:
     cmp ah, STN_NKGATE          ; (17.12.7) a GATE speaks too: the gate
-    jne .none                   ; controller's talk
+    jne .zj19                   ; controller's talk
 .p:
     cmp dh, 0FFh
-    je .none
+    je .zj19
     mov [st_spoi], dh           ; A STATION: its model, faction, home, name
     mov bl, dh
     xor bh, bh
@@ -952,9 +955,7 @@ st_srec:
     mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the ten goods' draws
     mov cx, STN_NMGOODS         ; taken, deciding nothing (C1, 28.9: SCR's
 .g:                             ; engine stocks the goods, st_trstk)
-    push cx
-    call st_lcg
-    pop cx
+    call st_lcg                 ; (keeps CX)
     loop .g
     mov byte [st_pool], 0         ; two weapons (the second at tier 2 and up),
     mov cl, 2                   ; two utilities (the second at 3 and up)
@@ -1397,7 +1398,7 @@ st_thing:
     add al, STN_NIU0
 .t:
     mov [st_thit], al
-    mov word [st_thup], 0
+    mov [st_thup], dx           ; (0 yet)
     clc
     ret
 .p:                             ; (2026-12-11, 19.18.5.1) a PART slot: its
@@ -1424,14 +1425,9 @@ st_thput:
     jz .b
     call st_afree
     mov cl, al
-    mov ah, RRARM_SIZE
-    mul ah
-    mov si, ax
     mov bl, [st_thit]
     call st_item                ; (the weapon: its part byte)
     mov al, [si + 17]
-    mov si, ax
-    and si, 0FFh
     push ax
     mov al, cl
     mov ah, RRARM_SIZE
@@ -1553,7 +1549,6 @@ st_grade:
     cmp bl, ah
     jne .z
     and al, 3
-    or al, al
     ret
 .z:
     xor al, al
@@ -1593,9 +1588,7 @@ st_afree:
     cmp al, STN_NARMN
     jb .l
     stc
-    ret
-.x:
-    clc
+.x:                             ; (CF=0: the CMP's, equal)
     ret
 
 ; st_fup1 - [st_fcode] a slot, [st_frw + 1] a stat: A GRADE of it onto the
@@ -1773,8 +1766,7 @@ st_yardq:
 ; else the first usable empty cell)
 st_hfind:
     mov [st_t1], al
-    mov bl, al
-    call st_item
+    call st_itema
     mov ah, [si + 14]           ; (its stack)
     mov [st_t2], ah
     xor cx, cx
@@ -1803,15 +1795,13 @@ st_hfind:
     ret
 .hit:
     mov bx, cx
-    shl bx, 1
-    clc
+    shl bx, 1                   ; (CF=0: a cell is under 32)
     ret
 .use:                           ; cell CX: CF=1 not usable; AX its (item, n)
     mov al, cl
-    call st_inmask
+    call st_inmask              ; (keeps AX)
     cmc
     jc .ux
-    mov al, cl
     jmp st_cellat
 .ux:
     ret
@@ -1911,7 +1901,7 @@ st_pstat:
 ; and the save are what they were. Clobbers BX CX DX SI DI ES
 st_hud:
     cmp byte [st_live], 0
-    je .x0
+    je st_mrack.x
     call st_ess
     mov dh, al                  ; THE LAMPS (rrsim frame_util, utim 0): a
     mov ch, 2                   ; slot's kind (putil's nibble), its label;
@@ -2062,11 +2052,7 @@ st_htank:
 st_foot1:                       ; (SI: the keys' line, centred)
     mov al, AT_VAL
 st_foota:                       ; (...in attribute AL)
-    push ax
-    push si
-    call st_slen
-    pop si
-    pop ax
+    call st_slen                ; (keeps AX, SI)
     mov di, 20
     sub di, cx
     shr di, 1
@@ -2119,6 +2105,14 @@ st_ess:
     ret
 st_esc:
     mov es, [rr_ctx + RRC_SCENE]
+    ret
+st_lydn:                        ; BX = the layout, CX = its LT_DN
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    ret
+st_lyrx:                        ; SI = the layout, AX = its LT_RX
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
     ret
 st_ffw:                         ; DI, CX words: 0FFFFh (a cache: nothing shown).
     push ds                     ; -> ES = DS, AX 0FFFFh
@@ -2209,10 +2203,10 @@ st_geo:
     cld
     rep stosw
     pop ax
-    mov cx, 64
+    mov cl, 64                  ; (CX 0: the REP's)
     rep stosb
     mov al, ah
-    mov cx, 64
+    mov cl, 64
     rep stosb
     mov al, [G(RRG_BANKS)]
     xor ah, ah
@@ -2242,7 +2236,8 @@ st_geo:
     mov [st_pg1], ax
     or ax, ax                   ; TWO PAGES: STN draws on the one ON THE GLASS
     jz .v                       ; (an open is longer than a quarter second on
-    RR_SVC RRSV_LATCH           ; every adapter: progress shows, every time,
+    mov ah, RRSV_LATCH
+    call st_spsv       ; every adapter: progress shows, every time,
     mov es, [rr_ctx + RRC_COMPOSE] ; whichever page the flight's parity left
     mov ax, [es:RRD_HSEG]       ; shown), and copies to the other (st_copyall)
     cmp ax, [st_pg0]

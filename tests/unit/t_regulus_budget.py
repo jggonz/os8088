@@ -394,7 +394,7 @@ RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "KB at RR_ABI 168-169 (gas-giant skimming, REGULUS-SPEC "
                      "27.12; C1's find, docking scan, surface market and "
                      "landing, 28.11-28.12): SCR 32,556 -> 33,976"),
-          "M4": (59, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (58, "(59 -> 58 KB at the disk pass of 2026-12-13.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
@@ -532,7 +532,7 @@ MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4);
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
                 "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
                 "every blob kept PACKED, 11.6.5)")
-STORE_KB = (17,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (15, "(17 -> 15 KB at the disk pass of 2026-12-13, REGULUS-SPEC 19.11.7: six topics stored without their line lists, 16,464 -> 14,736 bytes.) B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "16 -> 17 KB on 2026-12-13 (the owner accepts the growth, the "
             "launch claim well under its 454 KB ceiling): THE TUTORIAL "
             "REWRITE (the owner's edits of 2026-12-13) - TUTOR's packed span "
@@ -551,7 +551,7 @@ STORE_KB = (17,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (60204, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59352, "(the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -1380,7 +1380,8 @@ def main():
     # (size pass: the state rows' sf_settled, sr_find, sr_make come back as
     # source with the rest - rrsurf.inc and rrstnrec.inc where their notes are)
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n',   # (27.12: nv_pskim's
-                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc)
+                       'NVX_N equ 0\nNVX_NT equ 0\ng_mix:\nnv_cn0:\n    ret\n', 1)  # g_mix is NAV's rrgalg.inc;
+              # nv_cn0 NAV's rrnav.asm, which rrfuel.inc's fu_stamp calls since the disk pass)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
               .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
