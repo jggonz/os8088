@@ -33104,7 +33104,8 @@ rows and the narrowest screen's 320 pixels; the rest is black from the
 page's opening clear) (`nv_tline`: no transparent text, no fill before it); the
 selection's three rows in the choice's roles (`NVC_SPAP` paper, `NVC_SINK`
 ink - the system map's, reversed on a 1bpp card too). **Up/Down** puts the
-two entries' six rows and nothing else; **Enter** opens the galaxy map with
+two entries' six rows and nothing else *(2026-12-13: INVERTS them where
+they stand, 24.13.3)*; **Enter** opens the galaxy map with
 its selection on the entry's target node (`nv_gwant`) - *(2026-12-11)* or,
 when that node is HERE's, the **SYSTEM map** with its choice on the
 target's POI (`nv_mwant`, read once by `nv_fmap`; `nv_ltpoi`: the
@@ -33176,7 +33177,8 @@ spaces, a space at least before it).
 A row is still put opaque and once a pixel: `nv_lrow` builds the 40-cell
 mask, then puts it as RUNS - the row's roles, a hot span's, the row's
 again (`nv_put` a run; one run when there is no span). Up/Down still puts
-the two entries' six rows and nothing else; Enter, Del and Y are as 24.13.
+the two entries' six rows and nothing else (inverted in place since
+24.13.3); Enter, Del and Y are as 24.13.
 No save byte, no `RR_ABI` move: everything is read from the log entry, the
 header's byte 1 (`ms_name`'s AL), the galaxy's lanes and HERE.
 
@@ -33226,6 +33228,60 @@ count +13, the words +121 (the band table and words 50, `nv_lhs` 4). Past
 SCR's 340 idle bytes, so its slot grows from 28 to 29 KB (the owner's
 leave, 2026-12-11; the launch claim 427 KB of the ceiling 454). `RR_ABI`
 unchanged.
+
+### 24.13.3 A move INVERTS the rows where they stand (BUILT 2026-12-13; SCR's `nv_lflip`, `nv_pinv`)
+
+The owner: *"Right now changing your selection inverts that selection on
+screen. But it seems to be redrawing the entire thing, over 1/3rd or so of
+a second (mission log is the big/slow one). Can it just invert what is
+already there, quickly?"* Up/Down drew only the two entries' rows (24.13),
+but drew them by BUILDING them again - every string of `nv_lent` (the
+name, `nv_ghops`' breadth-first walk for `n JUMPS`, the POI's name), each
+row's 40 glyphs into the line mask (`nv_gput`) and the mask put through
+the card (`nv_rcga`'s nibble table on CGA): a profile of a Down on the CGA
+twin put ~575 K cycles in SCR, `nv_rcga` and `nv_gput` two thirds of it.
+
+**The rule now**: a move XORs the two entries' rows on the card, a read and
+a write of each byte already there, and builds nothing. It is exact
+because the inverse look is an XOR on every card: the row is VAL on BG,
+its inverse SINK on SPAP, a STAY IN SYSTEM span SINK on HOT and its inverse
+HOT on BG - and BG and SINK are 0, SPAP is VAL, in all three colour tables
+(`nv_colh`, `nv_colc`, `nv_colp`), so a row's pixels differ by exactly
+VAL's bits and a hot span's by HOT's. `nv_lflip` (AL an entry) XORs its
+rows' 40 cells with VAL - the END MISSION's one row at row 1 - and an
+entry with the hot span (`ML_LANES` = `ML_INSYS`) has its third row as
+three runs, VAL HOT VAL (`nv_lfr`: cells 0-1, 2-15, 16-39), so no pixel is
+written twice. `nv_pinv` is SCR's in-place inverse of any rectangle:
+nv_put's walk (`nv_put.k`: the first row's offset once, the banks by
+addition, every page, the sound polled a scanline) with a row kind of its
+own, `nv_rxor` - words on CGA and Hercules (the CGA's colour in all four
+pixels of a byte), bytes on mode 0Dh through the latches (the graphics
+controller's set/reset the colour, enabled for every plane, function XOR;
+both put back to rest after). Any other SCR list whose two looks are such
+an XOR can call it; the system map's rows are not (their LAB ink is not
+VAL's complement on CGA), nor SHL's pages (black on cyan against white
+on black) nor STN's menu (black on white against cyan on black on CGA) -
+those two already draw only the cells that changed (15.8, 19.13): a
+station menu's Down measured 50-75 ms on the CGA twin, two lines and the
+viewscreen's words, in 2-3 frames.
+
+**Measured** (MartyPC, a full log - the player's six, entry 0 STAY IN
+SYSTEM, and the END MISSION; `m.flicker` from the key injected to the last
+frame that changed, every capture `settled`, 0 transient pixels):
+
+| a Down or Up on the log | CGA (`5150_cga_gla`) | Hercules (`5150_herc_gla`) | VGA (`xt_vga`, mode 0Dh) |
+|---|---|---|---|
+| before (`nv_lent` twice) | 184-204 ms, drawing over 8-10 frames | 171-180 ms, 6-7 frames | 261-277 ms, 11-14 frames |
+| after (`nv_lflip` twice) | 67-87 ms, 3 frames | 76-99 ms, 2-3 frames | 57-75 ms, 2-4 frames |
+
+SCR's own work on CGA fell from ~575 K cycles to ~160 K (a profile:
+`nv_rxor` ~130 K - six rows of 640 card bytes, each read and written,
+the CGA's wait states included); the 35-55 ms before the first changed
+frame is the key reaching SCR's frame, unchanged. The glass after each
+move equals the page put whole byte for byte on all three
+(`regulus-mission-log`'s step 8). SCR +244 bytes of image (`nv_pinv` and
+`nv_rxor` 113, `nv_lflip` and `nv_lfr` 131), no bss; its slot 34,384 ->
+34,624; no save byte, `RR_ABI` unchanged.
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 

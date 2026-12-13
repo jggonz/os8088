@@ -340,6 +340,69 @@ nv_put:
     jnz .row
     ret
 
+; nv_pinv - THE RECTANGLE INVERTED IN PLACE (REGULUS-SPEC 24.13.3): nv_pw
+; bytes at byte nv_px of nv_ph rows from nv_py, on every page, each pixel
+; XORed with role AL's colour - nv_put's walk, a row a read and a write of
+; the card's own bytes, no glyph built. A row put in VAL on BG and the same
+; row in SINK on SPAP differ by exactly VAL's bits on every card (BG and
+; SINK are 0, SPAP is VAL: nv_colh, nv_colc, nv_colp), a hot span SINK on
+; HOT and HOT on BG by HOT's - so this IS the selection's redraw. Mode 0Dh
+; XORs through the latches (the controller's XOR with set/reset, put back)
+nv_pinv:
+    call nv_pcol
+    mov ah, 55h                 ; (CGA: the 2-bit colour in all 4 pixels)
+    cmp byte [nv_cpb], 1
+    je .c
+    mul ah
+.c:
+    mov [nv_ik], al
+    mov ah, al
+    mov al, 0                   ; mode 0Dh: set/reset the colour, enabled
+    call .gc                    ; for every plane, the function XOR
+    mov ax, 0F01h
+    call .gc
+    mov ax, 1803h
+    call .gc
+    mov cx, [nv_pw]
+    cmp byte [nv_cpb], 1
+    je .k
+    shl cx, 1                   ; (CGA: two card bytes a mask byte)
+.k:
+    mov bx, nv_rxor
+    call nv_put.k
+    mov ax, 0001h
+    call .gc
+    mov ax, 0003h
+.gc:
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .x
+    mov dx, 3CEh
+    out dx, ax
+.x:
+    ret
+nv_rxor:                        ; (nv_pinv's row: CX bytes at ES:DI)
+    mov al, [nv_ik]
+    cmp byte [nv_fmt], RRF_PLANAR16
+    je .l
+    mov ah, al                  ; (words: half the 8088's steps)
+    shr cx, 1
+    jnc .w
+    xor [es:di], al
+    inc di
+    jcxz .x
+.w:
+    xor [es:di], ax
+    inc di
+    inc di
+    loop .w
+.x:
+    ret
+.l:
+    xor [es:di], al             ; (mode 0Dh, a byte at a time: the read
+    inc di                      ; loads the latches, the write is latch
+    loop .l                     ; XOR set/reset)
+    ret
+
 ; the rows (CX bytes of DS:SI to ES:DI; nv_put's): a fill, a copy, a mask
 ; (ink and paper on Hercules), the CGA's nibbles through nv_cgat
 nv_rfill:                       ; (words: half the 8088's string steps, the
