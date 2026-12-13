@@ -679,7 +679,8 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
     RAM's head and read list as NAV writes them (rrenc.ram_load's, the roll's
     order), every OSAPI_FILE_READ_AT answered out of a REGULUS.O88 whose pack
     part starts at a paragraph that is no sector's - and after the read the
-    sets and the base unpacked equal ram_load's image byte for byte, the
+    sets and the base unpacked equal ram_load's image byte for byte (an odd
+    set's pad byte masked: no set's, 23.19.13; the home filled stale), the
     marks off, the state RRES_READ; the reads ascend through the file (the
     next starting no earlier than the last one's final sector, which two
     sets may share), each whole sectors inside the free room behind the
@@ -695,8 +696,9 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
         im = ld["image"]
         n = im[3]
         pt = struct.unpack_from("<H", im, 10)[0]
-        sp = Near(img)
-        sp.wr(HOME, 0, bytes(0x10000 - 16))
+        sp = Near(img)                                  # the lent home as play leaves
+        sp.wr(HOME, 0, bytes((k * 37 + 0xA5) & 0xFF     # it: the composer's bytes, not
+                             for k in range(0x10000 - 16)))  # zeros (23.19.13, pads)
         sp.wr(HOME, E.RAM_BASE, im[:16 + 8 * n])        # the head and the list
         sp.wr(HOME, E.RAM_BASE + K["RRE_HSTATE"], bytes([K["RRES_ASKED"]]))
         sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
@@ -730,9 +732,13 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
         except (Exception, SystemExit) as e:
             bad.append("%04X: rr_encrd ran off: %s" % (gs, e))
             continue
-        got = sp.rd(HOME, E.RAM_BASE, pt - E.RAM_BASE)
+        got = bytearray(sp.rd(HOME, E.RAM_BASE, pt - E.RAM_BASE))
         want = bytearray(im[:pt - E.RAM_BASE])
         want[K["RRE_HSTATE"]] = K["RRES_READ"]
+        for a, ln, _o in (struct.unpack_from("<HHI", im, 16 + 8 * k) for k in range(n)):
+            if ln & 1:                                  # an odd set's PAD byte: no
+                got[a + ln - E.RAM_BASE] = 0            # set's, nothing reads it - the
+                want[a + ln - E.RAM_BASE] = 0           # guest leaves what was there
         if got != bytes(want):
             k = next(i for i in range(len(want)) if got[i] != want[i])
             bad.append("%04X: THE RUN'S RAM at %d is %s (ram_load %s)"
@@ -1844,6 +1850,12 @@ def main():
     rb, _c = spine_encrd(spimg[:k] + b"\x90" * 4 + spimg[k + 4:], SS, gss[:1], enc, lst)
     check(any("THE RUN'S RAM at" in q for q in rb), "RED ARM: rr_encrd moving each set from the span without its head slack "
           "parts THE RUN'S RAM from ram_load's", "if not, the coalesced read is checked by nothing")
+    k = spimg.index(b"\x1E\x06\x1F\xFC\xF3\xA4", mv) + 3     # RED ARM: each set moved
+    rb, _c = spine_encrd(spimg[:k] + b"\x49" + spimg[k + 1:], SS, gss, enc, lst)  # a byte
+    check(any("THE RUN'S RAM at" in q for q in rb), "RED ARM: rr_encrd moving each set one "
+          "byte short (`cld` -> `dec cx`) parts THE RUN'S RAM from ram_load's - the pads "
+          "masked (23.19.13), a set's own last byte is not", "if not, the pads' mask hides a "
+          "set's byte")
     bad = spine_load(spimg, SS)
     check(not bad, "rr_rload as assembled: ONE directory pass (no folder, an empty one, "
           "names that are not a slot's, a folder, a short file), the selection (REGULUS.CFG's "

@@ -30173,7 +30173,7 @@ run's already - CONTINUE, a door, a fresh bracket, a NAV swap at a dock:
 |---|---|---|
 | 0 | 16 | `EN`, db 1, db the sets, dw the galaxy seed, db the state (`RRES_ASKED` 1, `READY` 2, `BAD` 3, `READ` 4), 0, dw the pool's records, dw the pool table's offset, dw 0 (**AMENDED 23.15.2: `RRE_HBASE`, THE BASE's place**), dw the end |
 | 16 | 8 x sets | THE READ LIST: dw the set's place in THE RUN'S RAM, dw its bytes, dd its offset in the pack |
-| | | the SETS, each at an even place, verbatim |
+| | | the SETS, each at an even place, verbatim (an odd set's PAD byte is no set's and holds whatever was there: 23.19.13, 2026-12-13) |
 | | 6 x records | THE POOL TABLE: dw the record, dw its set, db the node it is PLACED at (0FFh none), db its ordinal |
 
    (23.6.4's load list of ids, the placements' own array and the stored
@@ -31852,6 +31852,29 @@ part at a paragraph no sector starts at): THE RUN'S RAM equal to
 ascending; RED ARM: the move without its head slack. **Rows**:
 `regulus-run-new`, `regulus-run-save`, `regulus-newrun`, `regulus-gen-setup`,
 `regulus-roll`, `regulus-enc-fifty`, `regulus-seedpick`.
+
+**THE PAD BYTES ARE NO SET'S** (2026-12-13). `spine_encrd` failed on some
+packs and not others - after one merge it passed, and the generic missions
+(24.14.5) brought it back - always at ONE byte: the even place's pad behind
+an ODD-length set, where `rrenc.ram_load` writes 0. It was the pad behind
+the HIGHEST set: `rr_er0`, the free room's start, is that set's end, odd
+when its length is, so the first `READ_AT` lands its first byte on the
+pad. The guest never writes any pad - it moves each set's own bytes, CX =
+its row's length - so in play every pad holds what the lent home held
+before (the composer's bytes); the test had zeroed the home, which hid all
+the others. Nothing reads a pad: a set is reached through its row's place
+and length (records at `SET_HEAD` + 16 x k, the chunk table's counts, the
+names at the row's END back, 24.2.2's `ms_name`), the base at its own even
+place, and the head alone is compared (23.18). NOT A DEFECT, and no play
+was affected: every set's bytes and the base were always ram_load's. The
+CONTRACT is the sets', not the pads': ram_load keeps its 0 (the model's
+image stays one deterministic thing), and `spine_encrd` now fills the home
+with stale bytes as play leaves it and masks the pads alone, comparing
+every set's bytes, the head, the list and the base exactly. Zeroing the
+pads in the guest would buy nothing a reader sees for spine bytes; the
+spine is unchanged (0 bytes). New RED ARM: each set moved one byte short
+(`cld` -> `dec cx` in the move) parts THE RUN'S RAM from ram_load's - a
+set's own last byte is not masked.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
