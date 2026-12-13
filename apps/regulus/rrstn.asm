@@ -2897,11 +2897,7 @@ st_buy:
     mov [st_t0], al
     mov ax, [st_qcap]
     mov [st_qlft], ax
-    call st_ess
-    mov ax, [es:RRST_RUN + RRRN_CREDITS]
-    mov [st_rcr], ax
-    mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
-    mov [st_rcr + 2], ax
+    call st_rcrld
     xor si, si
 .l:
     mov ax, si
@@ -4227,12 +4223,7 @@ st_opline:
     mov al, [st_fri]            ; THE CURSOR's row: '>', the name inverted
     cmp al, [st_fpos]
     jne .x
-    mov byte [st_tb], '>'
-    mov bx, 10
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_curs10
 .x:
     xor al, al
     ret
@@ -4427,11 +4418,7 @@ st_pane:
     or al, al
     jz .pe
 .pe1:
-    push dx
-    push bx
-    call st_pk
-    pop bx
-    pop dx
+    call st_pk                  ; (keeps every register)
     jnz .pe
     mov dl, dh
     xor dh, dh
@@ -4491,17 +4478,13 @@ st_pane:
 .up:                            ; -> ZF=1 this was the line (or none)
     or al, al
     jz .unone
-    push ax
     call st_pk
-    pop ax
     jnz .ux
     mov ah, al
     and al, 3
     mov [st_t2], al
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
-    shr ah, 1
+    mov cl, 4
+    shr ah, cl
     mov al, [st_fcode]
     call st_uwords
     push cx
@@ -4544,15 +4527,20 @@ st_pane:
 
 ; st_pk - the pane's line counter: ZF=1 this one is [st_t5]'s (and the
 ; counter spent); ZF=0 not yet, counted. Keeps every register
-st_pk:
-    cmp word [st_t5], 0
-    je .y
-    dec word [st_t5]
-    or sp, sp
+; st_curs10, st_cursb - the row in st_tb the cursor's: '>' in cell 0, cells
+; 1..10 (1..BX) AT_SEL. Clobbers BX
+st_curs10:
+    mov bx, 10
+st_cursb:
+    mov byte [st_tb], '>'
+.cu:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jnz .cu
     ret
-.y:
-    dec word [st_t5]            ; (no later line matches: 0FFFFh)
-    cmp ax, ax
+st_pk:
+    dec word [st_t5]            ; (no later line matches: it goes on down
+    cmp word [st_t5], -1        ; from 0FFFFh). Keeps every register
     ret
 
 ; st_kout - OUTFIT's keys: its slots (Up, Down; Enter into the form, Esc
@@ -4694,12 +4682,15 @@ st_flim:
 
 ; st_ffill - the amounts filled (rrship.refuel_fill): as much JUMP fuel as
 ; the bank buys, then SUBSPACE with what is left
-st_ffill:
+st_rcrld:                       ; ES = STATE, the bank into st_rcr. Clobbers AX
     call st_ess
     mov ax, [es:RRST_RUN + RRRN_CREDITS]
     mov [st_rcr], ax
     mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
     mov [st_rcr + 2], ax
+    ret
+st_ffill:
+    call st_rcrld
     call st_flim
     push ax
     xor ah, ah
@@ -4827,12 +4818,8 @@ st_fuline:
     shr al, 1                   ; inverted (rows 1, 3: tanks 0, 1)
     cmp al, [st_fcu]
     jne .x
-    mov byte [st_tb], '>'
     mov bx, 4
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_cursb
     jmp short .x
 .r3:
     cmp al, 2
@@ -5323,12 +5310,7 @@ st_mline:
     mov al, [st_fri]
     cmp al, [st_mcur]
     jne .x
-    mov byte [st_tb], '>'
-    mov bx, 10
-.cu:
-    mov byte [st_ta + bx], AT_SEL
-    dec bx
-    jnz .cu
+    call st_curs10
 .x:
     xor al, al
     ret
@@ -5419,12 +5401,8 @@ st_rcost:
 ; st_rdo - the repair worked out (rrship.repair): -> DX:AX the bank after,
 ; [st_rhull] the hull, [st_rdmg] the breaches left, [st_rbrk] the count
 st_rdo:
-    call st_ess
+    call st_rcrld
     mov si, [st_cls]
-    mov ax, [es:RRST_RUN3 + RRR3_CREDITS]
-    mov dx, [es:RRST_RUN3 + RRR3_CREDITS + 2]
-    mov [st_rcr], ax
-    mov [st_rcr + 2], dx
     mov bx, [si + STNC_HULL]
     mov cx, bx
     sub cx, [es:SHIP + RRS3_HULL] ; CX = the points missing
@@ -5448,9 +5426,6 @@ st_rdo:
     jne .b
     xor cx, cx                  ; the hull whole: sections, index order
 .c:
-    mov al, cl
-    push bx
-    mov bl, cl
     mov ax, [st_rdmg]
     mov dx, [st_rdmg + 2]
     cmp cl, 16
@@ -5462,7 +5437,6 @@ st_rdo:
     mov dx, 1
     shl dx, cl
     pop cx
-    pop bx
     test ax, dx
     jz .cn
     mov ax, [st_ucell]
@@ -5697,11 +5671,8 @@ st_eject:
     mov al, [es:ST_LOOT + bx + 3]
     test al, RRLF_LIVE
     jz .g1
+    call st_hi4
     mov cl, al
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
     mov ax, 1
     shl ax, cl
     or [st_t4], ax
@@ -5856,12 +5827,7 @@ st_title:
     mov ax, [st_cargo]
     call st_d16
     pop di
-.c:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .c
+    call st_scpy
     mov word [di - 1], 'T'
     mov si, st_vb
     call st_slen
@@ -5897,11 +5863,9 @@ st_rules:
     xchg ax, cx
     lodsw
     xchg ax, cx
-    push word [si]
-    push word [si + 2]
+    mov bx, [si]
+    mov dx, [si + 2]
     add si, 4
-    pop dx
-    pop bx
     push si
     call st_span
     pop si
@@ -6012,8 +5976,7 @@ st_detail:
     mov ax, [es:RRST_RUN + RRRN_JUMPS]
     call st_dnumw
     mov si, st_s_dk
-    call st_dcat
-    call st_ess
+    call st_dcat                ; (ES is STATE yet)
     mov ax, [es:RRST_RUN + RRRN_KILLS]
     call st_dnumw
     jmp .put
@@ -6076,14 +6039,12 @@ st_detail:
     mov bx, [st_ly]
     mov cx, [bx + LT_DN]
     mov al, AT_VAL
-    call st_tclr
-    mov bx, [st_ly]
+    call st_tclr                ; (keeps BX, and st_tat does)
     mov cx, [bx + LT_DN]
     mov si, st_db
     xor di, di
     mov al, AT_VAL
     call st_tat
-    mov bx, [st_ly]
     mov ax, [bx + LT_RX]
     mov cx, [bx + LT_DN]
     mov bx, [bx + LT_DY]

@@ -730,8 +730,7 @@ st_pwpn:
     call st_dcat
     mov bl, [st_psl]
     xor bh, bh
-    shl bx, 1
-    call st_ess
+    shl bx, 1                   ; (ES is STATE yet)
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnumw
     jmp st_plr
