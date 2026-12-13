@@ -2937,6 +2937,24 @@ POLICIES = {'beeline': Beeline, 'careful': Careful, 'human': Human,
             'competent': lambda **kw: Human(**dict(COMPETENT, **kw))}
 
 
+def _split_policies(specs):
+    """Policy specs may also be separated by COMMAS ('competent,careful'):
+    a comma token that carries '=' and no ':' is a keyword of the spec
+    before it ('careful:mistakes=0.1,risk=0.8'), any other starts a new
+    spec. -> the specs."""
+    out = []
+    for spec in specs:
+        for tok in spec.split(','):
+            tok = tok.strip()
+            if not tok:
+                continue
+            if out and '=' in tok and ':' not in tok and ':' in out[-1]:
+                out[-1] += ',' + tok
+            else:
+                out.append(tok)
+    return out
+
+
 def make_policy(spec):
     """'careful' or 'careful:mistakes=0.1,risk=0.8' -> a Policy."""
     name, _, args = spec.partition(':')
@@ -3471,6 +3489,10 @@ def selfcheck(quiet=False):
         if not c and not quiet:
             print('FAIL: ' + what)
 
+    # 0. policy lists split on commas without eating a spec's keywords
+    chk(_split_policies(['competent,careful']) == ['competent', 'careful'] and
+        _split_policies(['careful:mistakes=0.1,risk=0.8,competent']) ==
+        ['careful:mistakes=0.1,risk=0.8', 'competent'], '--policy a,b is two policies')
     # 1. a fight on the tick: deterministic, and a bare hull loses to a gunship
     fit = dict(cls=SH.WREN, ship=SH.ship_fresh(SH.WREN), cargo=0)
     en = dict(ship=1, prof=1, tier=5, faction=3, pos=N.intercept_spawn(77), pilot=1)
@@ -3695,6 +3717,7 @@ def main(argv=None):
     classes = _classes(a.cls)
     pols = [p.strip() for p in a.policy.split(';' if ';' in a.policy else ' ') if p.strip()]
     pols = [x for p in pols for x in (p.split('|'))]
+    pols = _split_policies(pols)
     knobs = _knobs(a.knob)
     if a.cmd == 'run':
         res, wall = batch([a.seed], classes[:1], pols[:1], a.pilot, a.omniscient, knobs, 1,

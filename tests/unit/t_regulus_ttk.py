@@ -16,9 +16,10 @@ combat balance is read off, so this row holds the instrument itself:
     enemy's hull and shield untouched);
   * THE GREEN ARM (wave A1, RR_SIMVER 61; A2, 62): with the AI tier table
     on, the exploit rule HOLDS at MID, LATE and END, pooled and class by
-    class; the tier scale puts EARLY's and MID's median and 90th and END's
-    90th inside the acceptance table (MEETS; flown by the HUMAN reference
-    pilot, 26.12 - its seconds a person's, factor 1.0); and
+    class; the tier scale puts every band's median and 90th inside the
+    acceptance table (MEETS; flown by the HUMAN reference pilot, 26.12 -
+    its seconds a person's, factor 1.0; MID, LATE and END re-targeted by
+    the combat balance pass, 26.15); and
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
   * THE HUMAN REFERENCE PILOT (26.12) is the default and is DAMPED: across
@@ -28,7 +29,14 @@ combat balance is read off, so this row holds the instrument itself:
     probe (LAG, 26.11's sketch) at 0.33 s oscillates and caps out;
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
     tier table, or with it AIT_RULE off) the exploit rule FAILS at MID, LATE
-    and END: parking is not punished, and the check can see it.
+    and END: parking is not punished, and the check can see it;
+  * COMBAT BALANCE PASS 1 (RR_SIMVER 73, 26.15): TIER_SKILL holds its rules
+    (the duty trim monotone, a base miss at every tier, the evasion live) -
+    RED ARM: RR_SIMVER 72's table is refused; UPGRADES HELP - each of TURN,
+    SPEED and RATE+POWER at grade 3 wins more, loses less or takes less
+    of a MID fight than a stock WREN's (rrsim's balance bench), TURN keeps
+    the enemy on screen longer, and SHIELD CAPACITY and JINK buy time under
+    fire (PASSIVE); RED ARM: RR_SIMVER 72's SPEED grades move no fight.
 
     python3 tests/unit/t_regulus_ttk.py
 """
@@ -48,11 +56,12 @@ SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
 GREEN_BANDS = ["MID", "LATE", "END"]     # (A1 held MID and END; A2's tier
                                     # scale lengthened LATE's fights enough)
-# the time targets each band MEETS today, in human seconds, flown by the
-# HUMAN reference pilot (26.12): EARLY's and MID's median and 90th, END's
-# 90th - LATE's median and END's median are SHORT (the pilot loses to the
-# fast late classes and the end fights end sooner), reported to the owner
-MEETS = {"EARLY": ("med", "p90"), "MID": ("med", "p90"), "END": ("p90",)}
+# the time targets each band MEETS, in human seconds, flown by the HUMAN
+# reference pilot (26.12): every band's median and 90th (26.15: the combat
+# balance pass re-targeted MID, LATE and END - an upgraded fit's fight is
+# decided, not outlasted - and LATE and END meet theirs)
+MEETS = {"EARLY": ("med", "p90"), "MID": ("med", "p90"), "LATE": ("med", "p90"),
+         "END": ("med", "p90")}
 
 
 def fly(fit, row, prof, tier, seed, policy, n):
@@ -73,6 +82,49 @@ def fly(fit, row, prof, tier, seed, policy, n):
         if st.events & (S.EV_P_BEAM | S.EV_P_BOLT) or st.events2 & S.EV2_P_MSL:
             st.fired += 1
     return st, hist
+
+
+UP_ROWS = ("picket", "prowler", "raider", "lantern")
+UP_TIERS = (3, 4)
+UP_SEEDS = 4
+UP_WON = 10                 # points of won share an upgrade must add...
+UP_DMG = 5                  # ...or points of the pool's damage it must save
+UP_RATE = 0.9               # PASSIVE: the share of the pool taken a minute x this...
+UP_EHIT = 15                # ...or points of the enemy's beam shots that hit
+UP_SCR = 10                 # TURN3: points of the fight the enemy is on screen
+
+
+UP_TTD = 36 * 120           # PASSIVE fights: two minutes at most
+UP_ARMS = ("TURN3", "SPEED3", "RATE3+PWR3")     # judged on the fight (ENGAGE)
+UP_GUARDS = ("SHLD CAP3", "JINK")               # judged on the time bought (PASSIVE)
+
+
+def helps(e, st0):
+    """An agility or weapon upgrade's fight (ENGAGE) against the stock
+    one's: more won, fewer lost, or less of the pool taken."""
+    return (e["won"] >= st0["won"] + UP_WON or e["lost"] <= st0["lost"] - UP_WON
+            or e["dmg"] <= st0["dmg"] - UP_DMG)
+
+
+def buys_time(e, st0):
+    """A shield or evasion upgrade (PASSIVE, the enemy's time to kill):
+    the share of the pool taken a minute at most UP_RATE of the stock's, or
+    the enemy's beams hitting UP_EHIT points less often (JINK's own term:
+    bolts and missiles are not beams)."""
+    return e["rate"] <= st0["rate"] * UP_RATE or e["ehit"] <= st0["ehit"] - UP_EHIT
+
+
+def upgrade_effects(names=None, policy="ENGAGE"):
+    """rrsim's balance bench (26.15) at MID: the WREN with a FLINT, alone and
+    with each upgrade at grade 3 -> {name: rrsim.bal_sum}. PASSIVE: the
+    enemy's time to kill it (capped at UP_TTD ticks)."""
+    fits = [f for f in S.bal_fits("wren") if names is None or f[0] in names]
+    if names is not None:
+        fits = [S.bal_fits("wren")[0]] + fits
+    out = S.bal_run(fits, UP_ROWS, UP_TIERS, UP_SEEDS, min(4, os.cpu_count() or 1), policy,
+                    UP_TTD if policy == "PASSIVE" else S.TTK_CAP)
+    return {n: S.bal_sum([o for r in UP_ROWS for t in UP_TIERS for o in out[(n, r, t)]])
+            for n, _f, _j in fits}
 
 
 def exploit_fails(out, band):
@@ -231,6 +283,50 @@ def main():
           "leave END's alone (%s)" % ((S.ttk_exploit("MID", one) or ["passes"])[0],
                                       (S.ttk_exploit("END", one) or ["passes"])[0]),
           "26.5: a band's verdict is its own tiers' rows")
+    # --- COMBAT BALANCE PASS 1 (RR_SIMVER 73, REGULUS-SPEC 26.15) ----------
+    ts = S.tier_skill_problems()
+    check(not ts, "the tier's skill holds its rules: the duty trim monotone, a base miss "
+          "at every tier, the evasion live (%s)" % (ts[0] if ts else "every tier"),
+          "26.15: the owner - the later beams 'still need to [miss], if less'")
+    old = [(0xF6, 80, 4, 208), (0xFE, 64, 4, 208), (0xFE, 48, 4, 192), (0xFF, 24, 5, 160),
+           (0xFF, 12, 5, 144), (0xFF, 0, 5, 128), (0xFF, 0, 6, 112), (0xFF, 0, 6, 96)]
+    check(any("never misses" in x for x in S.tier_skill_problems(old)),
+          "RED ARM: RR_SIMVER 72's table (no base miss at tiers 5-7) is refused")
+    # UPGRADES HELP (26.15): each combat upgrade at grade 3 moves a MID
+    # fight - won share up, or the damage taken down - against the fast
+    # rows; TURN also keeps the enemy on screen longer
+    up = upgrade_effects(UP_ARMS)
+    st0 = up["WREN.FLN"]
+    for name in UP_ARMS:
+        e = up[name]
+        check(helps(e, st0),
+              "UPGRADES HELP: %s at MID - won %.0f%% (stock %.0f%%), lost %.0f%% (%.0f%%), "
+              "damage taken %.0f%% of the pool (%.0f%%)" % (
+                  name, e["won"], st0["won"], e["lost"], st0["lost"], e["dmg"], st0["dmg"]),
+              "26.15: 'upgrades need to help these fights, too - if they are not, then they "
+              "themselves need tuning until they do'")
+    pv = upgrade_effects(UP_GUARDS, "PASSIVE")
+    for name in UP_GUARDS:
+        e, p0 = pv[name], pv["WREN.FLN"]
+        check(buys_time(e, p0),
+              "UPGRADES HELP: %s at MID buys time - %.0f%% of the pool taken a minute under "
+              "fire (stock %.0f%%), the enemy's beams hitting %.0f%% (%.0f%%)" % (
+                  name, e["rate"], p0["rate"], e["ehit"], p0["ehit"]),
+              "26.15: a shield or evasion upgrade is the time it buys to win the fight")
+    check(up["TURN3"]["scr"] >= st0["scr"] + UP_SCR, "TURN3 keeps the enemy on screen: %.0f%% "
+          "of the fight (stock %.0f%%)" % (up["TURN3"]["scr"], st0["scr"]),
+          "26.15: 'turn rate is king'")
+    keep = R.DRV_SPEED_DEN
+    R.DRV_SPEED_DEN = 20
+    try:
+        red = upgrade_effects(("SPEED3",))
+    finally:
+        R.DRV_SPEED_DEN = keep
+    e = red["SPEED3"]
+    check(not helps(e, st0),
+          "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) move no MID fight - won %.0f%%, "
+          "damage %.0f%%, %.0f%% a minute" % (e["won"], e["dmg"], e["rate"]),
+          "if the old grade passes, the check cannot tell an upgrade that helps")
     print("t_regulus_ttk: %.0f s" % (time.time() - t0))
     done("t_regulus_ttk")
 

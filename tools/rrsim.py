@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 72          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 73          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -649,6 +649,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    block's profile bit PSP_JINK - evade_ch's EVASION
                         #    term (e >> ev_sh) counts double, still under
                         #    ev_max; rd_derive sets it off the PERK FLAGS
+                        # 73: COMBAT BALANCE PASS 1 (REGULUS-SPEC 26.15):
+                        #    TIER_SKILL's duty trims every row, monotone by
+                        #    tier; a base miss at every tier (24..8 at 3-7),
+                        #    the evasion at shift 4 everywhere; TS_DMG 60 70
+                        #    78 86 92 at tiers 3-7; the DRIVE's TURN +20/40/
+                        #    60%, SPEED +10/20/30%, CAPACITY +40 a grade
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1288,11 +1294,13 @@ SF_CLOSE = 0x20
 SF_SKIRM = 0x40
 # (RR_SIMVER 72, REGULUS-SPEC 15.10.3, 26.13) PSP_JINK: the PLAYER's stat
 # block's `profile` byte (an enemy's AI profile, 0..2; the host presets the
-# player flies carry theirs, so the TOP bit), bit 7 - the run's perk JINK: evade_ch's EVASION term counts double (the
+# player flies carry theirs, so the TOP bit), bit 7 - the run's perk JINK: evade_ch's EVASION term << JINK_SH, x4 (RR_SIMVER 73; x2 at 72) (the
 # base miss and ev_max unchanged). rd_derive sets it off the run's PERK
 # FLAGS, so it rides the derived block - EVT_PSTAT and the start state, both
 # recorded - and the black box replays it
 PSP_JINK = 0x80
+JINK_SH = 2             # JINK's evasion term << this (FJINK_SH: that many SHL AX, 1;
+                        # RR_SIMVER 73, 26.15: x4, was x2 - measured, x2 moved no fight)
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -1484,7 +1492,11 @@ TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
 # under a quarter of its own, and killed it in eleven): the damage scale /64
 # at tiers 0-2 is 26/32/40 - 41/50/62%, the hull row's own cut - not the
 # formula's 64/68/72. Tiers 3-7 keep the formula's 64 + 4 tier.
-TS_DMG = (26, 32, 40) + tuple(64 + 4 * t for t in range(3, TIER_MAX + 1))
+# COMBAT BALANCE PASS 1 (RR_SIMVER 73, 26.15): tiers 3-7 52 60 72 82 92 -
+# the formula's 76 at tier 3 nearly doubled tier 2's 40 (the cliff every
+# stock fit fell off: a WREN won 0% of its tier-3 PICKET fights), so the
+# row climbs in steps of 8-12 to the formula's 92 at tier 7
+TS_DMG = (26, 32, 40, 60, 70, 78, 86, 92)
 TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
               for t, p in enumerate(TS_HULL_PCT)]
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
@@ -1594,15 +1606,26 @@ def tier_order_problems():
 #           the enemy's line of sight and, a turn key held, its jink
 #   ev_max  ...the sum at most this
 TS_SKILL = ('duty', 'miss', 'ev_sh', 'ev_max')
+# COMBAT BALANCE PASS 1 (RR_SIMVER 73, REGULUS-SPEC 26.15; the owner's play
+# report of 2026-12-13: "the enemy is quite simply offscreen most of the
+# game", "the later beam weapons not missing"): the duty trims every row at
+# every tier, MONOTONE - each mask keeps 0x92's bits (the heavies' three)
+# and adds bits so the every-cycle FF rows (PICKET, PROWLER), the EE
+# fighters and the B6 raiders each turn no faster at a tier than at the next
+# (bits in eight, FF/EE/B6: 4/3/4 at tier 0, 5/4/4 at 1-3, 6/4/4, 6/5/4,
+# 7/5/4, 7/6/5 at 7 - was 6/5/5, 7/6/5, 7/6/5, then 8/6/5); a late beam
+# still MISSES - a base 40..20 /256 at tiers 3-7 (was 24 12 0 0 0) - and the
+# player's evasion counts at the early tiers' shift, 4, at every tier (was
+# 5 5 5 6 6), its cap 176..144 (was 160..96)
 TIER_SKILL = [
-    (0xF6, 80, 4, 208),
-    (0xFE, 64, 4, 208),
-    (0xFE, 48, 4, 192),
-    (0xFF, 24, 5, 160),
-    (0xFF, 12, 5, 144),
-    (0xFF, 0, 5, 128),
-    (0xFF, 0, 6, 112),
-    (0xFF, 0, 6, 96),
+    (0xB2, 80, 4, 208),
+    (0xF2, 64, 4, 208),
+    (0xF2, 48, 4, 192),
+    (0xFA, 24, 4, 176),
+    (0xFA, 20, 4, 168),
+    (0xFB, 16, 4, 160),
+    (0xFB, 12, 4, 152),
+    (0xFE, 8, 4, 144),
 ]
 TIER_SKILL_TODAY = (0xFF, 0, 15, 0)     # RR_SIMVER 66: no trim, every beam that hits
 SKILL_RULE = True       # (the red arm's switch: every tier reads TIER_SKILL_TODAY)
@@ -1610,6 +1633,36 @@ EVADE_RULE = True       # (...the miss's evasion term off: the base alone)
 EV_JK = 5               # the jink: (|pspeed| x turn_rate) >> (turn_k + this)
 assert len(TIER_SKILL) == TIER_MAX + 1 and all(len(r) == len(TS_SKILL) for r in TIER_SKILL)
 assert all(0 <= v < 256 for r in TIER_SKILL for v in r)
+
+
+def tier_skill_problems(table=None):
+    """COMBAT BALANCE PASS 1's rules on TIER_SKILL (REGULUS-SPEC 26.15),
+    proved -> a list of failures (empty: holds):
+      * the duty trim is MONOTONE: for every enemy row's turn_duty, the
+        bits it keeps at a tier are no more than at the next tier;
+      * the heavies are never trimmed: every mask keeps 0x92's bits;
+      * a beam still MISSES at every tier: the base miss is over 0 and
+        falls (or holds) from tier to tier, and the evasion term is live
+        (ev_sh <= 4, ev_max over the base) - flying matters at every tier."""
+    tb = TIER_SKILL if table is None else table
+    bad = []
+    duties = sorted({ENEMY_SHIPS[n]['turn_duty'] for n in SHIP_NAMES[:CIVIL_FIRST + 6]})
+    for d in duties:
+        bits = [bin(d & r[0]).count('1') for r in tb]
+        for t in range(len(tb) - 1):
+            if bits[t] > bits[t + 1]:
+                bad.append('duty %02Xh: tier %d keeps %d bits, tier %d %d' % (d, t, bits[t], t + 1,
+                                                                             bits[t + 1]))
+    for t, (duty, miss, sh, mx) in enumerate(tb):
+        if duty & 0x92 != 0x92:
+            bad.append('tier %d: the mask %02Xh trims a heavy (0x92)' % (t, duty))
+        if miss <= 0:
+            bad.append('tier %d: a beam never misses at the base (miss %d)' % (t, miss))
+        if t and miss > tb[t - 1][1]:
+            bad.append('tier %d: misses more (%d) than tier %d (%d)' % (t, miss, t - 1, tb[t - 1][1]))
+        if sh > 4 or mx <= miss:
+            bad.append('tier %d: the evasion term is weak (ev_sh %d, ev_max %d)' % (t, sh, mx))
+    return bad
 
 
 def tier_skill(t):
@@ -3031,9 +3084,9 @@ def evade_ch(st, inp):
             e += (v * st.pstat.turn_rate) >> (st.pstat.turn_k + EV_JK)
             C(mem=2, alu=4, mul=1, shi=1, shb=st.pstat.turn_k + EV_JK)
         e >>= sh
-        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 72, 15.10.3) JINK: x2
-            e <<= 1
-            C(mem=1, alu=1, shi=1, shb=1)
+        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 72, 15.10.3) JINK: x4
+            e <<= JINK_SH                   # (RR_SIMVER 73, 26.15: was x2)
+            C(mem=1, alu=1, shi=JINK_SH, shb=JINK_SH)
         m += e
         C(alu=2, shi=1, shb=sh)
     return min(m, mx)
@@ -6055,24 +6108,38 @@ def layout_selfcheck(n=1200):
                 bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
         # THE TIER'S MINIMUM STEP (RR_SIMVER 70, REGULUS-SPEC 26.14): every
         # class's every scaled stat strictly ordered where its scale is;
-        # a tier-7 PROWLER's 2-damage beam 7, a tier-0 one 1 (was 0); RED
-        # ARM: the formula alone leaves the PROWLER's beam 2 at tiers 3-7
+        # a tier-7 PROWLER's 2-damage beam 6, a tier-0 one 1 (was 0); RED
+        # ARM: the formula alone leaves the PROWLER's beam 2 at tiers 4-7
+        # (26.15: TS_DMG's tier 3 under 100% now, so the row steps from 4)
         global TIER_MINSTEP
         tb = tier_order_problems()
         if tb:
             bad.append('the tier minimum step: %d failures: %s' % (len(tb), tb[:4]))
         pw = dict(ENEMY_SHIPS['prowler'], w=[dict(w, dmg=2) for w in ENEMY_SHIPS['prowler']['w']])
-        if [enemy_tier(pw, t)['w'][0]['dmg'] for t in range(TIER_MAX + 1)] != [1, 1, 1, 3, 4, 5, 6, 7]:
+        if [enemy_tier(pw, t)['w'][0]['dmg'] for t in range(TIER_MAX + 1)] != [1, 1, 1, 1, 3, 4, 5, 6]:
             bad.append('the tier minimum step: a 2-damage beam by tier')
-        if not (TIER_STEP[7][:3] == (3, 3, 5) and TIER_STEP[6][:3] == (5, 5, 4)):
+        if not (TIER_STEP[7][:3] == (3, 3, 4) and TIER_STEP[6][:3] == (5, 5, 3)):
             bad.append('TIER_STEP: the rank of the scale over 100%, not the tier')
         TIER_MINSTEP = False
         try:
             tb = tier_order_problems()
         finally:
             TIER_MINSTEP = True
-        if not any(x.startswith('prowler mount 0 dmg 2: tier 3 2, tier 7 2') for x in tb):
+        if not any(x.startswith('prowler mount 0 dmg 2: tier 4 2, tier 7 2') for x in tb):
             bad.append('red arm: the formula alone was not caught (the PROWLER\'s 2-damage beam)')
+        # COMBAT BALANCE PASS 1 (RR_SIMVER 73, 26.15): the tier's skill
+        # table's rules hold; RED ARM: RR_SIMVER 72's table (no base miss
+        # at tiers 5-7, the evasion at shift 5-6) is caught
+        ts = tier_skill_problems()
+        if ts:
+            bad.append('the tier skill: %s' % ts[:4])
+        if not any('tier 5: a beam never misses' in x for x in tier_skill_problems(
+                [(0xF6, 80, 4, 208), (0xFE, 64, 4, 208), (0xFE, 48, 4, 192), (0xFF, 24, 5, 160),
+                 (0xFF, 12, 5, 144), (0xFF, 0, 5, 128), (0xFF, 0, 6, 112), (0xFF, 0, 6, 96)])):
+            bad.append('red arm: RR_SIMVER 72\'s never-missing late beam was not caught')
+        if not any('keeps' in x for x in tier_skill_problems(
+                TIER_SKILL[:3] + [(0xFF,) + TIER_SKILL[3][1:]] + TIER_SKILL[4:])):
+            bad.append('red arm: a tier-3 mask over tier 4\'s was not caught')
         # THE PLAYER IS A CLASS (RR_SIMVER 23): CORSAIR is today's fighter
         # but its armour; WREN its own
         c = new_state('CORSAIR', 'gunship', 5)
@@ -7577,7 +7644,7 @@ def emit(outdir):
               'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'ESCAPE_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'WORK_SKIM', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
-              'HURT_MAX'):
+              'HURT_MAX', 'JINK_SH'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     assert 0 < POD_SPREAD < 256 and POD_SPREAD > 2 * (POD_RAD << 4)
@@ -7693,6 +7760,8 @@ def emit(outdir):
     # (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
     # bytes a tier (FTSK_*: fl_tsk's row is etier << 2), and the jink's shift
     assert len(TS_SKILL) == 4, 'fl_tsk: a row is etier << 2'
+    _ts = tier_skill_problems()         # (RR_SIMVER 73, 26.15)
+    assert not _ts, 'the tier skill: %s' % _ts[:4]
     for i, f in enumerate(TS_SKILL):
         L.append('FTSK_%s equ %d' % (f, i))
     L.append('FEV_JK equ %d' % EV_JK)
@@ -7906,11 +7975,19 @@ def ttk_k():
 # ENGAGE median at least, and whether the exploit rule binds (PARK's median
 # >= ENGAGE's x EXPLOIT_K, or PARK's LOST share EXPLOIT_LOST points over
 # ENGAGE's; END also PARK's WON share no higher than ENGAGE's)
+# COMBAT BALANCE PASS 1 (RR_SIMVER 73, REGULUS-SPEC 26.15) moved MID, LATE
+# and END: the bands fly UPGRADED fits (ttk_fits), and the owner's design is
+# now that upgrades decide a fight ("upgrades need to help these fights")
+# and that a fight is decided by flying, not outlasted: the END MISSION's
+# fights stalemated at the playbot's 3.7-minute cap. The upgraded fit's
+# fight is short; the STOCK ship's at the same tiers is the long one
+# (`rrsim.py balance`: a stock WREN's MID fights 197-226 s, won 73% / 45%).
+# Was MID 105-210 / 280, LATE 180-300 / 380, END 240-360 / 450.
 TTK_TARGET = {
     'EARLY': dict(med=(45, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
-    'MID': dict(med=(105, 210), p90=280, ttd=1.5, exploit=True, parkwin=False),
-    'LATE': dict(med=(180, 300), p90=380, ttd=1.2, exploit=True, parkwin=False),
-    'END': dict(med=(240, 360), p90=450, ttd=1.0, exploit=True, parkwin=True),
+    'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
+    'LATE': dict(med=(45, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
+    'END': dict(med=(60, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
 EXPLOIT_K = 1.25
 EXPLOIT_LOST = 20               # points
@@ -8010,6 +8087,170 @@ def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
         ai[st.ai] += 1
         n += 1
     return n, st.result, lost, ai
+
+
+# THE VIEW (combat balance pass 1, REGULUS-SPEC 26.15): the enemy is ON
+# SCREEN while it is ahead of the player and inside the view's half-angles -
+# rrtables.TAN_V (0.40) up and down, and 4:3 of it (0.533) across; inside
+# the CONE while it is within 45 degrees of the nose (max(|x|, |y|) < z) -
+# where a turn of a second or so puts it on screen. Host statistics only.
+VIEW_TV = (2, 5)                # |y| x 5 < z x 2: tan 0.40
+VIEW_TH = (8, 15)               # |x| x 15 < z x 8: tan 0.533
+
+
+def on_screen(st):
+    """-> 2 the enemy (st.P, the player's frame) is on the player's
+    screen, 1 inside the 45-degree cone only, 0 neither."""
+    x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    if z <= 0:
+        return 0
+    if abs(y) * VIEW_TV[1] < z * VIEW_TV[0] and abs(x) * VIEW_TH[1] < z * VIEW_TH[0]:
+        return 2
+    return 1 if max(abs(x), abs(y)) < z else 0
+
+
+def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=False):
+    """One fight as ttk_fight flies it (a ship record against row `row`,
+    profile `prof`, danger `tier`, a Skirmish's spawn, the ttk pilot), with
+    the STATISTICS a balance is read off -> dict: ticks, res (RES_*), lost
+    (the player's shield + hull points taken), pool (its shield + hull at
+    the start), dealt (the enemy's taken), scr / cone (ticks the enemy was
+    on screen / inside the 45-degree cone, on_screen), eshots / ehits (the
+    enemy's beam shots and hits). `jink`: the run's perk (PSP_JINK)."""
+    st = _new_player(fit, seed)
+    if jink:
+        st.pstat.profile |= PSP_JINK
+    d = draw(st)
+    pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
+    spawn_record(st, row, prof, pos, 0, tier)
+    take_spawn(st)
+    bot = ttk_pilot()
+    o = dict(ticks=0, res=RES_NONE, lost=0, dealt=0, scr=0, cone=0, eshots=0, ehits=0,
+             pool=st.pshield + st.phull)
+    n = 0
+    while n < cap and not st.result:
+        if policy != 'PASSIVE':
+            for eid, data in bot_utils(st):
+                apply_event(st, eid, data)
+        inp = ttk_input(st, policy, bot)
+        if policy != 'PASSIVE' and bot_burn(st):
+            inp |= IN_BURN
+        s0, e0 = st.pshield + st.phull, st.eshield + st.ehull
+        tick(st, inp)
+        o['lost'] += max(0, s0 - st.pshield - st.phull)
+        o['dealt'] += max(0, e0 - st.eshield - st.ehull)
+        v = on_screen(st)
+        o['scr'] += v == 2
+        o['cone'] += v >= 1
+        if st.events & EV_E_BEAM:
+            o['eshots'] += 1
+            o['ehits'] += bool(st.events & EV_E_BEAM_HIT)
+        n += 1
+    o['ticks'], o['res'] = n, st.result
+    return o
+
+
+# THE BALANCE BENCH (combat balance pass 1, 26.15): `rrsim.py balance` -
+# fits against the dogfight rows across the tiers, every number above.
+BAL_ROWS = ('picket', 'prowler', 'cutter', 'raider', 'lantern', 'talon', 'gunship', 'warden')
+
+
+def bal_fit(cls, gun=0, gup=(), sup=(), dup=0, util=None, name=None):
+    """A ship record for the bench: `cls` with the gun `gun` (0 stock) and
+    its upgrades, the SHIELD part's, the DRIVE byte."""
+    r = _ttk_rec(cls, gun, 0, gup, (), sup, ())
+    r['dup'] = dup
+    if util is not None:
+        r['util'] = list(util)
+    r['name'] = name or cls
+    return r
+
+
+def bal_fits(which='stock'):
+    """-> [(name, record, jink)]: 'stock' the three starters' classes as
+    NEW RUN fits them; 'wren' a WREN stock and with each upgrade alone (the
+    gun a FLINT, so its grades are read), and all of them."""
+    import rrship as R
+    u = R.up
+    if which == 'stock':
+        return [(c, bal_fit(c), False) for c in ('WREN', 'KITE', 'CORSAIR')]
+    base = which.upper()
+    gun = R.W_VIGIL if base.endswith('+V') else 1      # FLINT (its grades read)
+    cls = base.split('+')[0]
+    fl = R.WEAPONS[gun]['label']
+    out = [(cls + '.' + fl, bal_fit(cls, gun), False),
+           ('TURN3', bal_fit(cls, gun, dup=3), False),
+           ('SPEED3', bal_fit(cls, gun, dup=3 << 4), False),
+           ('RATE3+PWR3', bal_fit(cls, gun, (u(R.UP_RATE, 3), u(R.UP_POWER, 3))), False),
+           ('SHLD CAP3', bal_fit(cls, gun, sup=(u(R.UPS_CAPACITY, 3),)), False),
+           ('JINK', bal_fit(cls, gun), True),
+           ('ALL', bal_fit(cls, gun, (u(R.UP_RATE, 3), u(R.UP_POWER, 3)),
+                           (u(R.UPS_CAPACITY, 3),), 0x33), True)]
+    return out
+
+
+def _bal_job(a):
+    (name, fit, jink), row, tier, seed, pol, cap = a
+    return a, fight_stats(fit, SHIP_NAMES.index(row), ENEMY_SHIPS[row]['profile'], tier, seed,
+                          pol, cap, jink=jink)
+
+
+def bal_run(fits, rows=BAL_ROWS, tiers=range(TIER_MAX + 1), seeds=6, jobs=4, policy='ENGAGE',
+            cap=TTK_CAP):
+    """-> {(fit name, row, tier): [fight_stats]} - the ttk pilot flying
+    `policy` (PASSIVE: the enemy's time to kill the player)."""
+    work = [(f, r, t, s, policy, cap) for f in fits for r in rows for t in tiers
+            for s in range(1, seeds + 1)]
+    if jobs > 1:
+        import multiprocessing
+        with multiprocessing.Pool(jobs) as pool:
+            res = pool.map(_bal_job, work, chunksize=2)
+    else:
+        res = [_bal_job(a) for a in work]
+    out = {}
+    for ((name, _f, _j), row, tier, _s, _p, _c), o in res:
+        out.setdefault((name, row, tier), []).append(o)
+    return out
+
+
+def bal_sum(v):
+    """[fight_stats] -> dict: n, scr / cone (% of ticks), won / lost (%),
+    med (human s), dmg (% of the player's pool taken), rate (the pool's %
+    taken a minute: how long it survives), ehit (% of the enemy's beam
+    shots that hit)."""
+    n = max(1, len(v))
+    t = max(1, sum(o['ticks'] for o in v))
+    sh = sum(o['eshots'] for o in v)
+    return dict(n=len(v), scr=100.0 * sum(o['scr'] for o in v) / t,
+                cone=100.0 * sum(o['cone'] for o in v) / t,
+                won=100.0 * sum(o['res'] == RES_WON for o in v) / n,
+                lost=100.0 * sum(o['res'] == RES_LOST for o in v) / n,
+                med=_pct([o['ticks'] / 36.41 for o in v], 0.5) * ttk_k(),
+                dmg=100.0 * sum(min(o['lost'], o['pool']) / max(1, o['pool']) for o in v) / n,
+                rate=100.0 * sum(min(o['lost'], o['pool']) / max(1, o['pool']) for o in v)
+                / max(1e-9, sum(o['ticks'] for o in v) / (36.41 * 60) * ttk_k()),
+                ehit=100.0 * sum(o['ehits'] for o in v) / max(1, sh))
+
+
+def bal_print(out, fits, rows, tiers, by='row'):
+    """The bench's tables: a line a (fit, row) with every tier's cell
+    (on-screen % / won % / median s / damage %), then the fit's pooled line."""
+    print('cell: on-screen%% / won%% / median human s / damage taken %% of pool / enemy beam hit%%')
+    print('%-12s %-8s ' % ('fit', 'enemy') + ' '.join('%-21s' % ('tier %d' % t) for t in tiers))
+    for name, _f, _j in fits:
+        for r in rows:
+            cells = []
+            for t in tiers:
+                e = bal_sum(out.get((name, r, t), []))
+                cells.append('%3.0f/%3.0f/%4.0f/%3.0f/%3.0f' % (e['scr'], e['won'], e['med'], e['dmg'],
+                                                              e['ehit']))
+            print('%-12s %-8s ' % (name[:12], r) + ' '.join('%-21s' % c for c in cells))
+        cells = []
+        for t in tiers:
+            e = bal_sum([o for r in rows for o in out.get((name, r, t), [])])
+            cells.append('%3.0f/%3.0f/%4.0f/%3.0f/%3.0f' % (e['scr'], e['won'], e['med'], e['dmg'],
+                                                          e['ehit']))
+        print('%-12s %-8s ' % (name[:12], 'ALL') + ' '.join('%-21s' % c for c in cells))
 
 
 def _ttk_job(a):
@@ -8326,6 +8567,14 @@ def main():
     d = sub.add_parser('drift')
     d.add_argument('--ticks', type=int, default=100000)
     sub.add_parser('extremes')
+    bl = sub.add_parser('balance', help='the balance bench (26.15): on-screen share, won, '
+                        'time, damage taken by fit, enemy and tier')
+    bl.add_argument('--fits', default='stock', help="'stock', or a class with each upgrade "
+                    "alone: 'wren', 'wren+v' (a VIGIL), 'kite', ...")
+    bl.add_argument('--rows', default=','.join(BAL_ROWS))
+    bl.add_argument('--tiers', default='0-7')
+    bl.add_argument('--seeds', type=int, default=6)
+    bl.add_argument('-j', '--jobs', type=int, default=4)
     tk = sub.add_parser('ttk', help='time to kill by band, class and policy '
                         '(REGULUS-SPEC 26.5)')
     tk.add_argument('--seeds', type=int, default=0)
@@ -8392,6 +8641,13 @@ def main():
         drift(a.ticks)
     elif a.cmd == 'extremes':
         extremes()
+    elif a.cmd == 'balance':
+        lo, _, hi = a.tiers.partition('-')
+        tiers = list(range(int(lo), int(hi or lo) + 1))
+        rows = [r for r in a.rows.split(',') if r]
+        fits = bal_fits(a.fits)
+        out = bal_run(fits, rows, tiers, a.seeds, a.jobs)
+        bal_print(out, fits, rows, tiers)
     elif a.cmd == 'ttk':
         sys.exit(ttk_main(a))
     else:

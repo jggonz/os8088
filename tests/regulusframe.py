@@ -69,8 +69,8 @@ POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
-          ("ATLAS", "talon", 4, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 10, None, 0),   # dots; FOWLER's burst,
+          ("ATLAS", "talon", 1, None, 0),           # (RR_SIMVER 28: WARDEN's
+          ("corsair.fwl", "raider", 3, None, 0),    # dots; FOWLER's burst,
           ("corsair.vgl", "fighter", 7, None, 0),   # (RR_SIMVER 30: VIGIL's
           ("corsair.arb", "gunship", 2, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
@@ -95,6 +95,10 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  v raider s14 at 207, corsair.vgl v fighter s1 at 325, pilgrim v fighter s5
 #  at 370, the jammed lantern's raider s1 at 268 - re-seeded to the first
 #  that live 400: s4, s10, s7, s1, s2)
+# (RR_SIMVER 73, REGULUS-SPEC 26.15: the duty trim and the miss ended ATLAS
+#  v talon s4 at frame 354 and corsair.fwl v raider s10 at 191 on the host's
+#  sweep (the prelude and the bot, two ticks a frame) - re-seeded to the
+#  first that live 400 there: s1, s3)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

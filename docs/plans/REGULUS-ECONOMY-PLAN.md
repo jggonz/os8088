@@ -459,6 +459,36 @@ here so they are not lost. None of them is built.
   shares (missions, trade, salvage), the fuel and combat death rates and
   what the store sold; `--knob`/`--sweep` turn the numbers this pass sets.
   Its first reading is in that document's "First results".
+- **COMBAT BALANCE PASS 1** (the owner, 2026-12-13: *"turn rate is king;
+  speed and dps after that, with the later beam weapons not missing ...
+  the enemy is quite simply offscreen most of the game. Upgrades need to
+  help these fights"*). **DONE 2026-12-13 (REGULUS-SPEC 26.15, `RR_SIMVER`
+  73)**, measured with the new `rrsim.py balance` bench (the HUMAN pilot;
+  on-screen share, won, time, damage taken, enemy beam hits by fit, row and
+  tier). What it found: the on-screen share is the PLAYER's turn rate (a
+  WREN 70-85%, a KITE 90-99%; TURN3 70 -> 87%), not the enemy's; every
+  stock fit fell off a cliff at tier 3 (`TS_DMG` 40 -> 76, the miss 48 ->
+  24); the PICKET's tier-4 WARDEN was a hemisphere ARC turret that won
+  every fight against every WREN fit; late beams did not miss (`miss` 0
+  from tier 5); SPEED, SHIELD CAPACITY and JINK moved no fight. Changed:
+  the duty trim every tier, monotone (PICKET 87 -> 43/54/65/76 deg/s by
+  band; the heavies untouched); a base miss at every tier (tiers 3-7 24 20
+  16 12 8, was 24 12 0 0 0) and the evasion at shift 4 everywhere (was
+  5-6), its cap 176..144 (was 160..96); `TS_DMG` tiers 3-7 60 70 78 86 92
+  (was 76 80 84 88 92); the PICKET's WARDEN from tier 5, aimed (`lead` 3),
+  `cool` 8; TURN +20/40/60% (was +10/20/30), SPEED +10/20/30% (was
+  +5/10/15), CAPACITY +40 a grade (was 25), JINK x4 (was x2). Before ->
+  after (WREN with a FLINT, MID tiers 3 / 4, won %): stock 39 / 22 -> 72 /
+  28; TURN3 67 / 58 -> **97 / 97** (on screen 87-90 -> 93-94%); SPEED3 36 /
+  19 -> **81 / 53**; RATE+PWR3 97 / 83 -> 100 / 97; CAPACITY3 39 / 22 ->
+  83 / 28 (and 19% less of the pool lost a minute under fire); JINK 39 /
+  22 -> 78 / 28 (the enemy's beam hits 64-69% -> 43%); ALL 100 / 92 ->
+  100 / 100, damage taken 41 / 56 -> 18 / 29% of the pool. The stock WREN
+  still loses late (tiers 5-7: 2 / 0 / 25% won) - a first run CAN die to
+  combat. `ttk`'s MID, LATE and END targets were re-targeted (the bands
+  fly UPGRADED fits; a fight is decided, not outlasted - the END fights
+  that stalemated at the playbot's cap resolve in 81 s): `regulus-ttk`
+  meets every band, its known failure cleared. PLAYBOT.
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.

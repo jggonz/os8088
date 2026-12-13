@@ -186,7 +186,7 @@ rd_derive:
     jae .pl
     cmp al, 1
     jne .rg
-    mov al, 25                  ; CAPACITY: shield_max + 25 g, to 0FFFFh
+    mov al, RD_CAPSTEP          ; CAPACITY: shield_max + RD_CAPSTEP g, to 0FFFFh
     mul cl
     add [es:di + FSS_shield_max], ax
     jnc .un
@@ -236,8 +236,8 @@ rd_derive:
     jb .up
     mov al, [es:RDSH + RRSH_DRVUP]  ; 4a THE DRIVE's upgrades (REGULUS-SPEC
     push ax                     ; 12.7.5.2): TURN (the low nibble) turn_rate
-    and al, 0Fh                 ; x (10 + g) / 10, to 255; SPEED (the high)
-    mov bx, RD_DTURN            ; speed_max x (20 + g) / 20 - each at least
+    and al, 0Fh                 ; x (DTURN + g) / DTURN, to 255; SPEED (high)
+    mov bx, RD_DTURN            ; x (DSPEED + g) / DSPEED - each at least
     call rd_dnib                ; + g; a nibble past 3 none
     jc .d0
     mov al, [es:di + FSS_turn_rate]

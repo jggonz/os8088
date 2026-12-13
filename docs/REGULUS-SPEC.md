@@ -6832,11 +6832,11 @@ rack), 7 PIERCING (+ 32g), 8 RANGE (`x (8 + g) / 8`), 9 VELOCITY (`speed x
 (8 + g) / 8`, a bolt to 64), 10 SEEKER (lock `x (4 - g) / 4`, the cone one
 step wider at 3), 11 FOCUS (a beam's or gun's area + 4g, a bolt's fuse +
 8g; **grade 2 at most**, plan 11.6), 12 COOLANT (heat a shot - g). The
-SHIELD part's: 1 CAPACITY (`shield_max + 25g`), 2 REGULATOR (`shield_delay x
+SHIELD part's: 1 CAPACITY (`shield_max + 40g`, 26.15; was 25g), 2 REGULATOR (`shield_delay x
 (8 - g) / 8`); the PLANT part's: 1 OUTPUT (+1 at grades 2 and 3), 2 STORE
 (`energy_max x (8 + 2g) / 8`); *the DRIVE part's (since 2026-12-13,
-12.7.5.2): 1 TURN (`turn_rate x (10 + g) / 10`), 2 SPEED (`speed_max x
-(20 + g) / 20`).* Integers, floors, in the record's order,
+12.7.5.2): 1 TURN (`turn_rate x (5 + g) / 5`), 2 SPEED (`speed_max x
+(10 + g) / 10`), 26.15.* Integers, floors, in the record's order,
 before the class bonus. A part's value is 200 x grade squared CR.
 
 **Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
@@ -6888,7 +6888,7 @@ derives) - a raise is `min(top, max(v x num / 8, v + g))`, a cut
 | RANGE, VELOCITY | `max(v x (8 + g) / 8, v + g)`, to 255 and to 64 (a bolt) / 127 |
 | SEEKER | the lock: `max(3, min(lock x (4 - g) / 4, lock - g))`, the cone at 3 as before |
 | PIERCING, FOCUS, COOLANT, MAGAZINE | unchanged (+ 32g, + 4g / 8g, - g, + g racks: a unit a grade already) |
-| CAPACITY | unchanged (+ 25g) |
+| CAPACITY | + 40g (26.15; was + 25g - a unit a grade already) |
 | REGULATOR | shield_delay: `max(0, min(sd x (8 - g) / 8, sd - g))` |
 | OUTPUT | plant **+ g** (was +1 at grades 2 and 3) |
 | STORE | `min(0FFFFh, max(em x (8 + 2g) / 8, em + g))` |
@@ -6930,8 +6930,8 @@ or sold leaves them; `slot_thing` carries none):
 
 | stat | as flown (`rrship.up_den`; the guest's `rd_mden`) | a WREN | a KITE |
 |---|---|---|---|
-| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%**, the owner's | 140: 154 / 168 / 182 | 160: 176 / 192 / 208 |
-| 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (20 + g) / 20, sp + g))` - +5 / 10 / 15% (a placeholder) | 2700: 2835 / 2970 / 3105 | 4200: 4410 / 4620 / 4830 |
+| 1 TURN | `turn_rate`: `min(255, max(tr x (5 + g) / 5, tr + g))` - **+20 / 40 / 60%** (26.15; was +10 / 20 / 30%) | 140: 168 / 196 / 224 | 160: 192 / 224 / 255 |
+| 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (10 + g) / 10, sp + g))` - +10 / 20 / 30% (26.15; was +5 / 10 / 15%) | 2700: 2970 / 3240 / 3510 | 4200: 4620 / 5040 / 5460 |
 
 Integers, floors, after the parts and the SHIELD's and PLANT's grades and
 before the UTILITIES and THE LOAD (`fitted`; `rd_derive`'s step 4a), so a
@@ -12562,7 +12562,7 @@ bits and `run_perks` were re-meant and the slot record's version moved
 | 6 | WIDE HOLD | 200 | UTIL PANNIER | a PANNIER fitted at the start (15.10.6) | SHL |
 | 7 | HARDPOINT | 300 | RULE | a ONE-SLOT hull (WREN, KITE, CORSAIR, MASTIFF) has a SECOND utility slot, taking what its first takes; a two-slot hull gains none - **two is the most**: the ship record holds two utility bytes and FLT two `putil` nibbles, so a third would be a layout move, and the perk is refused (greyed) on the four two-slot hulls rather than sold as nothing | STN `st_cusl` (OUTFIT's slots, the warning, a talk's INSTALL), the spine's fence, SHL's start fit (`rrship.uslots_of`, `util_ok(spare)`) |
 | 8 | KEEPSAKE | 250 | RULE | the EFFECTS award at REGULUS (19.7.1) x 140/100 instead of 120/100; RESULT says ` +40%` | SHL `sh_award` (`rrgal.award_pcts`) |
-| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts double; the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 72) | FLT `fl_miss`, rrsim `evade_ch` |
+| 9 | JINK | 350 | RULE | the player's EVASION term in 26.13's miss (`e >> ev_sh`) counts four times (`<< rrsim.JINK_SH`, 2; `RR_SIMVER` 73, 26.15 - double at 72); the tier's base miss and `ev_max` unchanged. Carried as the derived block's `profile` bit 7 (`rrsim.PSP_JINK`: the player's block had profile 0; the enemies' are 0..2), set by `rd_derive` off the PERK FLAGS - so it rides EVT_PSTAT and the start state, and the black box replays it (`RR_SIMVER` 72) | FLT `fl_miss`, rrsim `evade_ch` |
 
 Retired with this list (the owner, 2026-12-13): IRON HULL, FLARE RACK,
 STEADY BEAM, MANTLE. **The pilots' kits** are UTILITIES now, not perk rows
@@ -21550,7 +21550,7 @@ them:
 | raider | 6 | gun | THRESHER (area 24) |
 | cutter | 4 | gun | VIGIL |
 | cutter | 6 | alt | STARLING |
-| picket | 4 | gun | WARDEN |
+| picket | 5 | gun | WARDEN (cool 8, ARC lead 3: 26.15; was tier 4, the front hemisphere, cool 6) |
 | frigate | 5 | alt | ROOK (dmg 64, rack 3) |
 | frigate | 6 | gun | THRESHER |
 
@@ -34214,7 +34214,7 @@ duty with fewer bits, or a higher turning speed (`slow`).
 
 ### 26.13 AS BUILT: EVASION, THE TIER'S SKILL and the early FEEDERATION (`RR_SIMVER` 67, 2026-12-12; normative: `tools/rrsim.py` `evade_ch`, `evaded`, `TIER_SKILL`, `enemy_tier`; `tools/rrnav.py` `LADDER`)
 
-*(15.10.3, `RR_SIMVER` 72: the perk JINK doubles the EVASION term `e >> ev_sh` - the derived block's `profile` bit 7, `rrsim.PSP_JINK`; the base miss and `ev_max` unchanged.)*
+*(15.10.3, `RR_SIMVER` 72: the perk JINK doubles the EVASION term `e >> ev_sh` - x4 from `RR_SIMVER` 73, 26.15 - the derived block's `profile` bit 7, `rrsim.PSP_JINK`; the base miss and `ev_max` unchanged.)*
 
 **The report** (the owner, real play on 26.12's build): *one jump in, I
 fought one of the police-like fast ships (the PICKET). Those are still
@@ -34276,7 +34276,8 @@ slot both, the fast slot both, the heavy slot one of two).
 
 **`TIER_SKILL`** (`TS_SKILL`: `duty`, `miss`, `ev_sh`, `ev_max`; FLT's
 `fs_tskill`, 4 bytes a tier, **32 bytes**, `FTSK_*`, row `etier << 2`
-through `fl_tsk`):
+through `fl_tsk`; **as built at `RR_SIMVER` 67 - 26.15 re-tuned every
+column**):
 
 | tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
@@ -34491,6 +34492,186 @@ parks or does not fight loses (the nine `PARK beats ENGAGE` exploit
 failures of MID and LATE are gone). The fight-length targets of MID, LATE
 and END still fail as before - `regulus-ttk` is a known failure until the
 balance pass.
+
+### 26.15 AS BUILT: COMBAT BALANCE PASS 1 - the enemy's turn, the late beam's miss, upgrades that matter (`RR_SIMVER` 73, 2026-12-13; normative: `tools/rrsim.py` `TIER_SKILL`, `tier_skill_problems`, `TS_DMG`, `JINK_SH`, `TTK_TARGET`, `fight_stats`, `bal_run`; `tools/rrship.py` `DRV_TURN_DEN`, `DRV_SPEED_DEN`, `UPS_CAP_STEP`, `ENEMY_TIERS`' PICKET row)
+
+**The report** (the owner, real play, 2026-12-13): *"Combat wise, turn
+rate is king; speed and dps after that, with the later beam weapons not
+missing (they still need to, if less; or we need to tune NPC damage a
+lot). Lowering turn rates at lower and mid tiers, and maybe even the
+highest tiers would help; the enemy is quite simply offscreen most of the
+game. Upgrades need to help these fights, too - if they are not, then they
+themselves need tuning until they do."* And: *"No numbers are sacred as
+they are, they are all prototypes."* The playbot's first campaigns
+(docs/REGULUS-PLAYBOT.md) agreed: tiers 0-2 almost never lost, tier 4 on
+where runs die, the FEDS' PICKETs and PROWLERs and the LANTERN the killers,
+and the END MISSION's fights stalemating at its 3.7-minute cap.
+
+**THE INSTRUMENT** (`rrsim.py balance`, host only). `fight_stats` flies
+one fight exactly as `ttk_fight` does (a ship record, the HUMAN pilot,
+26.12) and counts what a balance is read off: the ticks the enemy is
+**ON SCREEN** (ahead, `|y| < 0.40 z` - `rrtables.TAN_V` - and `|x| <
+0.533 z`, 4:3 of it; `on_screen`) and inside the 45-degree cone, the
+player's shield + hull points taken against its pool, the enemy's taken,
+and the enemy's beam shots and hits. `bal_run` flies a matrix (fits x rows
+x tiers x seeds, four processes), `bal_print` a cell a tier: *on-screen % /
+won % / median human s / damage taken, % of the pool / enemy beam hit %*.
+`--fits stock` is the three starters' classes as NEW RUN fits them;
+`--fits wren` a WREN with a FLINT (so its grades are read) alone and with
+each combat upgrade at grade 3: TURN3, SPEED3, RATE3+PWR3, SHLD CAP3,
+JINK, and ALL of them.
+
+**What it found first** (`RR_SIMVER` 72): (1) the HUMAN pilot keeps the
+enemy on screen 70-85% of a WREN's fight and 90-99% of a KITE's - and the
+share is the PLAYER's turn rate, not the enemy's: TURN3 alone took it 70 ->
+87%, while trimming the enemy's duty moved it a few points either way (a
+slower enemy flies wider passes and comes back later); (2) **every stock
+fit fell off a cliff at tier 3**: `TS_DMG` went 40 -> 76 (x1.9) and the
+base miss 48 -> 24 at once, so a WREN won 0% of its tier-3 PICKET, PROWLER
+and TALON fights; (3) from tier 4 the PICKET flies a WARDEN - an ARC turret
+over the whole front hemisphere (`lead` 0), so every shot inside it hits
+but for the evasion: 85-97% of its shots hit, and it won every fight
+against every WREN fit, all upgrades at grade 3 included; (4) the late
+beams barely miss: `miss` 0 from tier 5 and the evasion at shift 5-6; (5)
+of the upgrades only TURN and RATE+POWER moved a fight - SPEED3 lost MORE
+than stock (36% won at tier 3, stock 39%), SHIELD CAPACITY 3 and JINK
+changed no fight.
+
+**The changes** (every number a table entry; the guest's code moves only
+for JINK and `RD_CAPSTEP`):
+
+1. **THE DUTY TRIM, every tier, monotone** (`TIER_SKILL`'s `duty`): each
+   mask keeps 0x92's three bits (the heavies - gunship, frigate, atlas,
+   bigbox, warden - untouched) and adds bits so that each row turns no
+   faster at a tier than at the next. Bits kept in eight, for the FF rows
+   (PICKET, PROWLER) / the EE fighters (fighter, cutter, wren, lantern,
+   jalopy, talon) / the B6 raiders (raider, magpie), and degrees a second
+   at `turn_k` 3 (10.9 a bit) against the stock WREN's 35.6:
+
+   | tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+   |---|---|---|---|---|---|---|---|---|
+   | mask, was | F6 | FE | FE | FF | FF | FF | FF | FF |
+   | **mask** | **B2** | **F2** | **F2** | **FA** | **FA** | **FB** | **FB** | **FE** |
+   | FF / EE / B6 bits, was | 6/5/5 | 7/6/5 | 7/6/5 | 8/6/5 | 8/6/5 | 8/6/5 | 8/6/5 | 8/6/5 |
+   | **FF / EE / B6 bits** | **4/3/4** | **5/4/4** | **5/4/4** | **6/5/4** | **6/5/4** | **7/5/4** | **7/5/4** | **7/6/5** |
+   | PICKET deg/s, was -> | 65 -> **43** | 76 -> **54** | 76 -> **54** | 87 -> **65** | 87 -> **65** | 87 -> **76** | 87 -> **76** | 87 -> **76** |
+
+   A first try cut the mid tiers to 4/4/4 bits (`F2`): a parked MID fit
+   then out-turned the fighter rows and PARK beat ENGAGE against them
+   (26.5's exploit rule) - so tiers 3-4 keep five bits on the fighters.
+2. **THE LATE BEAM MISSES** (`miss`, `ev_sh`, `ev_max`): a base miss at
+   every tier, falling - tiers 3-7 **24 20 16 12 8** /256 (was 24 12 0 0 0)
+   - and the evasion at the early tiers' shift **4 at every tier** (was 5 5
+   5 6 6), its cap **176 168 160 152 144** (was 160 144 128 112 96). The
+   base is small on purpose: it is all a PARKED ship gets, and a larger one
+   (40..20 was flown) handed the parked player the misses; the rest is
+   flying - a WREN at half speed straight at the gun now earns 21/256, at
+   full speed across it 168. Chosen over cutting NPC damage across the
+   board because the owner's ask is that flying matters at every tier:
+   the miss rewards the player's speed and turning, a damage cut does not.
+3. **THE TIER-3 CLIFF** (`TS_DMG`): tiers 3-7 **60 70 78 86 92** (was the
+   formula's 76 80 84 88 92) - the row climbs from tier 2's 40 instead of
+   nearly doubling. Tier 3 is now under 100%, so the minimum step (26.14)
+   starts at tier 4: a 2-damage beam is 1 1 1 1 3 4 5 6 by tier (was 1 1 1
+   3 4 5 6 7). An all-the-way cut (52 60 72 82 92) let a parked MID fit
+   take no damage from the fighter rows and PARK beat ENGAGE again.
+4. **THE PICKET'S TURRET** (`rrship.ENEMY_TIERS`): its WARDEN from tier
+   **5** (was 4), **aimed** - the ARC `lead` 3, `in_cone`'s shift 2, the
+   profile's own +-14 degrees (was 0, the front hemisphere) - and
+   **slower**, `cool` 8 (was 6). Narrowing alone (lead 2 or 3 at tier 4)
+   or slowing alone (cool 9-10) left it unbeatable from tier 5.
+5. **UPGRADES THAT MOVE A FIGHT** (`rrship`; 12.7.5.2, 11.2, 15.10.3): the
+   DRIVE's **TURN +20 / 40 / 60%** (`DRV_TURN_DEN` 5, was +10/20/30%: "turn
+   rate is king"), **SPEED +10 / 20 / 30%** (`DRV_SPEED_DEN` 10, was
+   +5/10/15%, which moved no fight), the SHIELD's **CAPACITY +40 a grade**
+   (`UPS_CAP_STEP`, `RD_CAPSTEP`, was 25; STN's OUTFIT panel and
+   `rd_derive` read the one equate), and the perk **JINK x4** (`JINK_SH`
+   2, FLT's `FJINK_SH` SHLs; was x2; the perk's text "EVASION COUNTS FOUR
+   TIMES").
+
+**`tier_skill_problems`** holds the table to its rules - the trim
+monotone for every row's duty, 0x92 kept, a base miss over 0 at every
+tier and never rising, `ev_sh` at most 4 and `ev_max` over the base - and
+`emit` refuses FLT's tables on a failure (`rrsim --selfcheck` and
+`t_regulus_ttk` carry the RED ARM: `RR_SIMVER` 72's table, no base miss
+at tiers 5-7, is refused; a tier-3 mask over tier 4's is refused).
+
+**Measured** (`rrsim.py balance`, the HUMAN pilot; stock fits 8 rows x 8
+seeds a tier - PICKET, PROWLER, CUTTER, RAIDER, LANTERN, TALON, GUNSHIP,
+WARDEN - pooled; `RR_SIMVER` 72 -> 73; on-screen % / won % / median s /
+damage % of the pool / enemy beam hits %):
+
+| fit | tier 0 | tier 2 | tier 3 | tier 4 | tier 5 | tier 7 |
+|---|---|---|---|---|---|---|
+| WREN | 82/100/53/33/46 -> 80/100/65/29/47 | 85/100/76/67/59 -> 79/100/97/65/57 | 72/**53**/133/88/66 -> 70/**73**/197/86/65 | 75/42/228/88/74 -> 74/45/226/88/**65** | 79/2/441/94/64 -> 78/2/445/93/**54** | 85/16/163/100/66 -> 85/25/225/100/**60** |
+| KITE | 98/100/31/25/40 -> 99/95/32/19/42 | 97/98/50/53/48 -> 98/98/48/37/53 | 96/98/101/94/68 -> 98/95/93/77/62 | 96/95/137/98/80 -> 98/95/130/90/**66** | 97/73/296/100/77 -> 97/**81**/294/99/**55** | 99/78/169/100/82 -> 98/**91**/195/100/**65** |
+| CORSAIR | 89/100/31/14/50 -> 90/100/31/12/50 | 87/100/57/39/59 -> 88/95/58/30/59 | 84/**77**/120/75/68 -> 84/**98**/113/64/65 | 86/**72**/143/81/77 -> 85/**95**/151/72/**63** | 86/52/351/84/61 -> 86/**62**/331/84/**52** | 90/58/208/92/66 -> 90/**69**/219/92/**59** |
+
+**The upgrades** (`--fits wren`: a WREN with a FLINT, 6 rows - PICKET,
+PROWLER, RAIDER, LANTERN, TALON, WARDEN - x 6 seeds a tier; won % /
+damage % of the pool / on-screen %, then the enemy beam hits %):
+
+| fit | tier 3, 72 -> 73 | tier 4, 72 -> 73 | tier 5, 72 -> 73 |
+|---|---|---|---|
+| stock (FLINT) | 39/93/70 -> **72**/90/69 | 22/93/72 -> 28/92/72 | 0/95/76 -> 0/95/76 |
+| TURN3 | 67/90/87 -> **97/72/93** | 58/90/90 -> **97/77/94** | 33/95/89 -> **50**/92/95 |
+| SPEED3 | 36/92/67 -> **81/86**/65 | 19/93/70 -> **53/89**/67 | 0/93/74 -> 0/94/71 |
+| RATE3+PWR3 | 97/59/84 -> **100/40**/80 | 83/69/85 -> **97/60**/80 | 56/88/82 -> 42/82/81 |
+| SHLD CAP3 | 39/91/70 -> **83/85**/68 | 22/91/72 -> 28/90/71 | 0/93/76 -> 0/91/75 |
+| JINK | 39/93/70, hits 64% -> **78**/89/69, hits **43%** | 22/93/72, 69% -> 28/92/71, **43%** | 0/95/76, 59% -> 3/95/75, **38%** |
+| ALL | 100/41/91, hits 74% -> 100/**18**/94, **33%** | 92/56/91, 80% -> **100/29**/94, **38%** | 47/75/91, 62% -> **75/57**/94, **35%** |
+
+So: (1) **turn rate is king, measurably** - TURN3 is the one upgrade
+that keeps the enemy on screen (69 -> 93-95% of the fight) and it wins
+97% of the MID fights a stock WREN wins 28-72% of; (2) SPEED now helps
+(won +9 to +25 points over stock at tiers 3-4), RATE+POWER is the DPS
+upgrade it was; (3) SHIELD CAPACITY and JINK are the time they buy:
+under fire with no shot back (PASSIVE, 2 minutes, MID) CAPACITY 3 takes
+the pool's share lost a minute 57 -> 46%, JINK cuts the enemy's beam hits
+68 -> 45% - and in a fight they convert to wins only beside a gun that can
+use the time (ALL: 100% won at tier 4, 75% at 5); (4) the late enemy beam
+misses: at tiers 4-7 the stock WREN's hits 64-74% -> 54-65%, the KITE's
+76-82% -> 55-66%, the CORSAIR's 61-77% -> 52-63%, and the evasive ALL
+WREN's 33-38%; (5) **the stock WREN still dies**: 0-25% won at
+tiers 5-7, 45% at tier 4 - the first run CAN die to combat, and winning
+late takes upgrades. The PICKET from tier 5 is still the hardest fight in
+the game (a FLINT WREN loses it with every upgrade but ALL; ALL wins it at
+tier 5, a third of the time at tier 6): its turret, thick shield and 16-hu hull reward a better gun.
+
+**`rrsim.py ttk --check`** (HUMAN, 6 seeds; the bands fly UPGRADED fits;
+`RR_SIMVER` 72 -> 73): EARLY 49 / 77 -> **51 / 89** s, 100 / 0 -> **99 /
+0** (MEETS); MID 64 / 109 -> **69 / 112**, 72 / 7 -> **77 / 0**; LATE 50 /
+121 -> **54 / 127**, 80 / 11 -> **85 / 2**; END 81 / 120 -> 81 / 120, 94
+/ 6 -> **95 / 5**; the exploit rule holds in every band, pooled and class
+by class. **The acceptance table re-targeted** (`TTK_TARGET`, 26.5): MID
+median **55-150** / 90th **240** (was 105-210 / 280), LATE **45-180** /
+**300** (was 180-300 / 380), END **60-220** / **300** (was 240-360 /
+450). The design moved: the bands fly upgraded fits, and the owner's
+direction is that upgrades decide a fight and flying wins it - the
+STOCK WREN's MID fights are now the long ones (197-226 s, 73% / 45% won),
+the upgraded fit's the short ones; and the END MISSION's fights, which
+stalemated at the playbot's 3.7-minute cap, now resolve (81 s, 95% won by
+the END fit). `regulus-ttk` MEETS every band - 26.14's known failure is
+cleared - and holds the new rules: `tier_skill_problems` and **UPGRADES
+HELP** (each of TURN3, SPEED3 and RATE3+PWR3 wins 10 points more, loses 10
+fewer or takes 5 points less of a MID fight than the stock FLINT WREN;
+TURN3 keeps the enemy on screen 10 points longer; CAPACITY 3 and JINK
+take 10% less of the pool a minute, or 15 points fewer beam hits, under
+fire); RED ARM: `RR_SIMVER` 72's SPEED grades move no fight.
+
+**Lockstep and versions.** **`RR_SIMVER` 73**: every `tests/regulus/*.rrc`
+re-made; three re-seeded so each still exercises its rule -
+`atlas.x.rok-fighter-s4` (was s2: no split hit landed), `corsair.x.pal-gunship-s8`
+(was s4: no EMP), and `corsair-picket.t5-s1` (was `.t4-s1`: the tiered set's
+only ENEMY ARC, which the PICKET now flies from tier 5); `t_regulus_flee`'s
+held chase is gunship v raider **s3** (s5's raider, on four bits in
+eight, is killed); `t_regulus_ait` flies two JINK flights (guest =
+reference; RED ARM: the reference at x2 parts). The tables (`fs_tskill`,
+`fs_tscale`, `fs_tstep`, the enemy fits) are emitted, so they moved with
+the host; **no `RR_ABI` change** (no block, layout or shared table moved:
+`RD_CAPSTEP` is an equate in the generated include). FLT **+2 bytes**
+(JINK's second `SHL AX, 1`; W1 idle 12 -> 10), STN, SCR and SHL **0**;
+REGULUS NEEDS 427 KB of 454, unchanged.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

@@ -33,6 +33,9 @@ python3 tools/rrplay.py batch -n 100 --cls WREN --sweep fuel_odds=0.6,0.8,1.0,1.
 python3 tools/rrplay.py campaign ... --knob price_j=60 --knob jhome=3   # a question as a command line
 python3 tools/rrplay.py batch ... --pilot average                        # other fight hands
 python3 tools/rrplay.py batch ... --policy 'competent:mistakes=0.1,reach=1,max_msn=1'
+python3 tools/rrplay.py batch ... --policy competent,careful             # specs split on spaces,
+                                        # ';', '|' or commas (a comma token with '=' and no ':'
+                                        # is the spec before it's keyword)
 python3 tools/rrplay.py batch ... --omniscient                           # the upper bound
 python3 tools/rrplay.py batch ... --exact-fights                         # every fight on the tick
 python3 tools/rrplay.py batch ... --no-missions                          # the pool off (the old game)

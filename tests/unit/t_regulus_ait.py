@@ -28,7 +28,10 @@ count:
     draw) is seen, with the player moving and with a turn held (the jink);
     RED ARMS: fs_tskill's ev_max zeroed (no miss at all), its ev_sh made 15
     (the evasion term off: the base alone) and its duty made 0xFF (no trim)
-    each part a flight.
+    each part a flight;
+  * (RR_SIMVER 73, REGULUS-SPEC 26.15) THE PERK JINK: flights with the
+    player's PSP_JINK equal the reference (the evasion term x4); RED ARM:
+    the reference at x2 parts from the guest.
 
     python3 tests/unit/t_regulus_ait.py
 """
@@ -63,6 +66,12 @@ CASES = [
     ("END", 0, "raider", 2, 7, 2, "ENGAGE", 3000),
     ("END", 1, "bigbox", 0, 7, 6, "ENGAGE", 2500),
 ]
+# (RR_SIMVER 73, REGULUS-SPEC 26.15) the perk JINK flown: the player's block
+# with PSP_JINK, its evasion term << JINK_SH (x4) in both
+JINKS = [
+    ("EARLY", 0, "picket", 0, 1, 1, "JOUST", 2500, True),
+    ("MID", 0, "prowler", 0, 3, 2, "JOUST", 2500, True),
+]
 
 
 class Seen(object):
@@ -77,10 +86,12 @@ class Seen(object):
 
 def flight(img, labels, case, seen=None):
     """-> what differs or None, the ref state"""
-    band, fi, enemy, prof, tier, seed, policy, n = case
+    band, fi, enemy, prof, tier, seed, policy, n = case[:8]
     fit = S.ttk_fits()[band][fi]
     f = Flt(img, labels)
     st = S._new_player(fit, seed)
+    if case[8:] and case[8]:            # (26.15) the perk JINK
+        st.pstat.profile |= S.PSP_JINK
     d = S.draw(st)
     S.spawn_record(st, N(enemy), prof, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
     f.put(st)                           # the record PENDING: both take it
@@ -212,9 +223,11 @@ def main():
     red = bytearray(img)
     red[L["fs_tstep"]:L["fs_tstep"] + 4 * len(S.TIER_STEP)] = bytes(4 * len(S.TIER_STEP))
     tb = tsv_problems(bytes(red), L)
-    check(any(x.startswith("field 2 tier 7 v 2: guest 2, rrsim 7") for x in tb),
+    check(any(x.startswith("field 2 tier 7 v 2: guest 2, rrsim %d" % S.tier_scaled(2, 7, 2))
+              for x in tb),
           "RED ARM: fs_tstep zeroed in the image parts fl_tsv from tier_scaled (%d differ: a "
-          "tier-7 2-damage beam 2, not 7)" % len(tb), "if not, the step is checked by nothing")
+          "tier-7 2-damage beam 2, not %d)" % (len(tb), S.tier_scaled(2, 7, 2)),
+          "if not, the step is checked by nothing")
     seen = Seen()
     for case in CASES:
         b, st = flight(img, L, case, seen)
@@ -239,6 +252,26 @@ def main():
     check(seen.miss >= 5 and seen.miss_mv >= 3 and seen.miss_jink >= 1,
           "THE MISS seen (26.13): %d beams that would hit missed, %d with the player moving, "
           "%d turning" % (seen.miss, seen.miss_mv, seen.miss_jink))
+    # (RR_SIMVER 73, 26.15) THE PERK JINK: FLT's evasion term << FJINK_SH
+    # is rrsim's << JINK_SH; RED ARM: the reference at x2 (RR_SIMVER 72's)
+    # parts from the guest's x4
+    js = Seen()
+    for case in JINKS:
+        b, st = flight(img, L, case, js)
+        check(b is None, "JINK %s v %s t%d s%d %s: both blocks equal rrsim after every tick (%d "
+              "ticks, %s)" % (case[0], case[2], case[4], case[5], case[6], st.tick,
+                              S.RES_NAMES[st.result]), "26.15: FLT's fl_miss is evade_ch: %s" % b)
+    check(js.miss_mv >= 3, "JINK: %d beams missed a moving player" % js.miss_mv,
+          "a JINK flight that never missed proves nothing about the shift")
+    keep = S.JINK_SH
+    S.JINK_SH = 1
+    try:
+        parted = [c for c in JINKS if flight(img, L, c)[0] is not None]
+    finally:
+        S.JINK_SH = keep
+    check(parted, "RED ARM: the reference's JINK at x2 parts %d of %d JINK flights from the "
+          "guest's x%d" % (len(parted), len(JINKS), 1 << S.JINK_SH),
+          "if not, the guest's JINK shift is checked by nothing")
     # RED ARMS: the image's table doctored where FLT reads it
     eng = [c for c in CASES if c[6] == "ENGAGE"]
     for field, cases, what in (

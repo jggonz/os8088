@@ -5431,7 +5431,9 @@ fl_miss:
     shr ax, cl
     test byte [FS_pstat + FSS_profile], FPSP_JINK
     jz .nk                          ; (RR_SIMVER 72, 15.10.3) JINK: the
-    shl ax, 1                       ; evasion term x 2
+%rep FJINK_SH                       ; evasion term << FJINK_SH (x 4: RR_SIMVER
+    shl ax, 1                       ; 73, 26.15)
+%endrep
 .nk:
     mov cl, [es:bx + FTSK_miss]
     xor ch, ch

@@ -652,8 +652,11 @@ PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 # SAKER's damage is the early row's 40/64 and the KITE's armour took so little
 # off it that the script's last block was the same without armour, the red
 # arm toothless; at tier 3 the arm bites for every seed 21-29, the model says)
-CLASSES = ((0, 1, 21, 1), (1, 1, 27, 3), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 27, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
+# (RR_SIMVER 73, 26.15: TS_DMG's tier 3 60, was 76 - the KITE's s27 and the
+# LANTERN's s27 armour arms flew the same; the host's sweep's next seeds
+# whose every arm bites at tier 3: s28, s30)
+CLASSES = ((0, 1, 21, 1), (1, 1, 28, 3), (2, 1, 23, 3), (3, 0, 24, 4),
+           (4, 3, 30, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
@@ -886,7 +889,10 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # (RR_SIMVER 67, REGULUS-SPEC 26.13: the beam's miss and the duty
         # trim moved it again - seed 48's fighter spent no missile in the
         # nova; seed 43 is the first of 40-71 whose every arm parts)
-        ("corsair.cor", 0, 43, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 73, 26.15: the late beam's miss and the duty trim moved
+        # it once more - seed 43's NOVA_MSL_RULE arm flew the same; seed 45
+        # is the first of 43-79 whose every arm parts, the host's sweep)
+        ("corsair.cor", 0, 45, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 47, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
@@ -903,10 +909,11 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"),
         # A5 (RR_SIMVER 36): the ENEMIES' arms by tier, live - the fighter's
         # VIGIL (tier 2, its HEAT) and STARLING (5, its PAIR), the picket's
-        # WARDEN (4, the ARC), the gunship's SERPENTINE and MANTLE (4), the
-        # raider's PALL (3, its EMP on you)
+        # WARDEN (5, the ARC: tier 4 until RR_SIMVER 73, 26.15), the
+        # gunship's SERPENTINE and MANTLE (4), the raider's PALL (3, its EMP
+        # on you)
         ("corsair", 0, 60, 2, 0, 1800, "live", 500), ("corsair", 0, 64, 5, 0, 1800, "live", 600),
-        ("corsair", 4, 62, 4, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
+        ("corsair", 4, 62, 5, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
         ("corsair", 2, 65, 3, 0, 1800, "live", 500))
 ERULES = ("EHEAT_RULE", "EARC_RULE", "EPAIR_RULE", "EUTIL_RULE")   # (A5's red arms)
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
