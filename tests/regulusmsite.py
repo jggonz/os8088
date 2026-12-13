@@ -24,6 +24,13 @@ ML_TPOI 2, and the link's RRSL_SITE asking RRSIQ_SHOW. Then:
      owner's "+NPW[???" (2026-12-12) was this remake dropping it;
   4. M: no `!`; the diamond open again (its centre dark, the ring kept);
      the list's row for the site reads its name off the glass.
+  5. (REGULUS-SPEC 17.12.1.5) Right: the short scan's PRICES page - every
+     pixel the key changes lies in the column - and every POI of HERE
+     (Down round the list) reads rrnav.map_prices under the name line's
+     map_page_mark off the glass (the small 4 x 6 font on the 320-wide
+     cards, TABLES' 8 x 8 on Hercules); Left: the scan's mark again. The
+     first market's column is kept as a crop (<tag>-mprice-<poi>.png).
+     MPRICERED=1: the reference one POI on - it must FAIL.
 
 The fill is found as the pixels lit before the release and dark after it,
 so no map geometry is assumed. MSITERED=1 is the red arm: the record
@@ -36,6 +43,7 @@ unset).
 import os
 import struct
 import sys
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -47,6 +55,7 @@ import regulusgen as RG                                     # noqa: E402
 import regulusmsnlog as L                                   # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
 import rrmsn as MS                                          # noqa: E402
+import rrnav as N                                           # noqa: E402
 import rrsite as S                                          # noqa: E402
 from os88fixture import need                                # noqa: E402
 
@@ -198,6 +207,150 @@ def one(machine):
               "released) found at %r (want one place)" % (tag, cen))
         print("regulusmsite: %s: POI %d, `!` before, none after, the fill at %r"
               % (tag, npoi, cen), flush=True)
+        # 5. (17.12.1.5) THE PRICES PAGE: Right, the short scan's second page
+        prices(m, p, gl, tag)
+
+
+def column(m, p, gl):
+    """the short scan's column, off SCR: (x0 px, the first line's row, the
+    pitch, the lines, cell px, glyph rows' offset, cells, LY_LW, small)"""
+    ly = struct.unpack("<H", L.scr(m, p, r"mov si, \[nv_ly\]", 2))[0]
+    seg = p.block()["slots"]["M3"][0]
+    lw = lambda o: struct.unpack("<H", bytes(m.read((seg << 4) + ly + o, 2)))[0]
+    small, pt, lbw, mapl = lw(12), lw(14), lw(40), lw(62)
+    ml0 = struct.unpack("<H", L.scr(m, p, r"mov \[nv_ml0\], bx", 2))[0]
+    mpt = L.scr(m, p, r"mov \[nv_mpt\], al")[0]
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    y0 = ml0 + (npoi + 4) * mpt
+    n = max(0, (gl.sh - 9 - y0) // pt)
+    cw = 4 if small else 8
+    return 8 * mapl, y0, pt, n, cw, 0 if small else 1, (gl.sw - 8 * mapl) // cw, lbw, bool(small)
+
+
+def sglyphs(m, p):
+    """the small font (nv_sfont: 3 bytes a glyph, two rows of nibbles a byte)
+    -> {6 rows of 4 bits: character}"""
+    seg = p.block()["slots"]["M3"][0]
+    raw = bytes(m.read((seg << 4) + RG.label_off(L.SCR, "nv_sfont"), 3 * 67))
+    out = {}
+    for i in range(67):
+        rows = []
+        for b in raw[3 * i:3 * i + 3]:
+            rows += [b >> 4, b & 15]
+        ch = chr(32 + i) if i < 64 else ("." if i == 66 else "?")
+        out.setdefault(tuple(rows), ch)
+    return out
+
+
+def creadline(gl, x0, y, cw, ncell, sg):
+    """one line of the column read back, cell by cell (cw 4: the small font,
+    6 rows; 8: TABLES' 8 x 8)"""
+    rh = 6 if cw == 4 else 8
+    paper = Counter(gl.px(x, yy) for yy in range(y, y + rh)
+                    for x in range(x0, x0 + cw * ncell)).most_common(1)[0][0]
+    s = ""
+    for c in range(ncell):
+        rows = tuple(sum((1 << (cw - 1 - i)) for i in range(cw)
+                         if gl.px(x0 + cw * c + i, y + j) != paper) for j in range(rh))
+        if cw == 4:
+            s += sg.get(rows, "#")
+        else:
+            s += gl.glyph.get(bytes(rows), "#")
+    return s.rstrip()
+
+
+def readpage(m, p, gl, sg):
+    x0, y0, pt, n, cw, r0, cells, lbw, small = column(m, p, gl)
+    gl.grab()
+    return [creadline(gl, x0, y0 + k * pt + r0, cw, cells, sg) for k in range(n)]
+
+
+def want_page(m, p, gl, poi, page):
+    """the column as rrnav says: the NAME line's mark, then (page 2) the
+    PRICES (rrnav.map_prices of the RUN block and RRST_SYS), the rest blank"""
+    x0, y0, pt, n, cw, r0, cells, lbw, small = column(m, p, gl)
+    run = RG.state_read(m, p, K["RRST_RUN"], K["RRRN_SIZE"])
+    sysb = RG.state_read(m, p, K["RRST_SYS"], 512)
+    out = [(" " + N.map_page_mark(L.poiname(m, p, poi), page, cells)).rstrip()]
+    if page:
+        for w, v in N.map_prices(run, sysb, poi):
+            out.append((" " + v) if w is None else ((" " + w).ljust(lbw) + v).rstrip())
+        out = out[:n] + [""] * (n - len(out))
+    return out[:n], run, sysb
+
+
+def lit_set(gl):
+    gl.grab()
+    if gl.vram is not None:
+        return {(x, y) for y in range(gl.sh) for x in range(gl.sw)
+                if gl.vram[(y & 3) * 0x2000 + (y >> 2) * 90 + (x >> 3)] & (0x80 >> (x & 7))}
+    return {(x, y, gl.px(x, y)) for y in range(gl.sh) for x in range(gl.sw)
+            if gl.px(x, y) != b"\0\0\0"}
+
+
+def crop(m, gl, tag, name, x0, y0, y1):
+    """the column's crop, three times its size, as a PNG beside the shots"""
+    d = os.environ.get("MSNSHOTS") or os.path.join(ROOT, "build", "regulus-proto", "missions")
+    os.makedirs(d, exist_ok=True)
+    gl.grab()
+    w, h, z = gl.sw - x0, y1 - y0, 3
+    out = bytearray()
+    for y in range(y0, y1):
+        row = bytearray()
+        for x in range(x0, gl.sw):
+            row += gl.px(x, y) * z
+        out += bytes(row) * z
+    path = os.path.join(d, "%s-%s.png" % (tag, name))
+    L.M.write_png_rgb(path, w * z, h * z, bytes(out))
+    print("regulusmsite: %s: the crop %s" % (tag, path), flush=True)
+
+
+def prices(m, p, gl, tag):
+    """(17.12.1.5) on the open system map: Right turns the short scan to the
+    PRICES page - the column alone changes, the NAME line's mark <2/2> -
+    and every POI of HERE (Down round the list) reads rrnav.map_prices off
+    the glass; a market station's lines seen; Left: the scan page again,
+    <1/2>. MPRICERED=1: the reference shifted one POI on - it must FAIL"""
+    check = L.check
+    red = bool(os.environ.get("MPRICERED"))
+    sg = sglyphs(m, p)
+    x0, y0, pt, n, cw, r0, cells, lbw, small = column(m, p, gl)
+    mcho = lambda: L.scr(m, p, r"mov \[nv_mcho\], al")[0]
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    before = lit_set(gl)
+    NK.key(p, "ArrowRight", "Right: the PRICES page")
+    p.wait_ticks(12)
+    after = lit_set(gl)
+    moved = {q[:2] for q in before ^ after}
+    out = [q for q in moved if q[0] < x0 or q[1] < y0 - 1]
+    check(moved and not out, "%s: Right redraws the short scan's column alone: %d pixels changed, "
+          "%d outside x >= %d, y >= %d (want none: %r)" % (tag, len(moved), len(out), x0, y0,
+                                                          sorted(out)[:4]))
+    seen = dict(market=0, lines=0)
+    for k in range(npoi):
+        poi = mcho()
+        got = readpage(m, p, gl, sg)
+        want, run, sysb = want_page(m, p, gl, (poi + 1) % npoi if red else poi, 1)
+        if not red or k == 0:
+            check(got == want, "%s: the PRICES page at POI %d reads %r (want %r)"
+                  % (tag, poi, got, want))
+        r = N.map_prices(run, sysb, poi)
+        if r[0][0] is not None:
+            seen["market"] += 1
+            if seen["market"] == 1:
+                crop(m, gl, tag, "mprice-%d" % poi, x0, max(0, y0 - 2 * pt), gl.sh)
+        seen["lines"] += len(got)
+        NK.key(p, "ArrowDown", "Down: the next POI")
+        p.wait_ticks(8)
+    check(seen["market"] > 0, "%s: a market's prices among HERE's %d POIs (%r)" % (tag, npoi, seen))
+    NK.key(p, "ArrowLeft", "Left: the scan page")
+    p.wait_ticks(12)
+    got = readpage(m, p, gl, sg)
+    want, _, _ = want_page(m, p, gl, mcho(), 0)
+    check(got[:1] == want[:1], "%s: Left: the NAME line %r (want %r, the scan's mark)"
+          % (tag, got[:1], want[:1]))
+    print("regulusmsite: %s: the PRICES page at %d POIs, %d markets, Left back to the scan"
+          % (tag, npoi, seen["market"]), flush=True)
 
 
 def main():
