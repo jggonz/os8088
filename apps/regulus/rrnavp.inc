@@ -306,8 +306,7 @@ nv_put:
     jne .x
     mov ax, [nv_pg1]
     or ax, ax
-    jz .x
-    call .page
+    jnz .page
 .x:
     ret
 .page:
@@ -519,7 +518,6 @@ nv_pplan:
     pop si
     shr bl, 1
     jnz .pl
-    mov dx, 3C4h
     mov ax, 0F02h
     out dx, ax
     ret
@@ -785,13 +783,12 @@ nv_lset:
     mov si, [nv_ly]
     mov ax, [si + LY_FNT]
     mov [nv_lfont], al
+    neg al                      ; nv_lr0: 1 for the 8x8 font (0) - a row above
+    sbb ax, ax                  ; its glyphs - else 0
+    inc ax
+    mov [nv_lr0], ax
     mov ax, [si + LY_PT]
     mov [nv_lpt], ax
-    mov word [nv_lr0], 0
-    cmp byte [nv_lfont], 0
-    jne .s
-    mov word [nv_lr0], 1        ; (an 8x8 line: a row above its glyphs)
-.s:
     mov word [nv_lsplit], 0
     mov byte [nv_link1], NVC_LAB
     mov byte [nv_link2], NVC_VAL
@@ -913,9 +910,7 @@ nv_fline:
     mov dx, [nv_fcw]
     sub dx, [nv_flab]
     dec dx
-    push dx
     call nv_wrap
-    pop dx
     push bx
     mov dx, [nv_flab]
     call nv_gstrd
@@ -1191,15 +1186,12 @@ nv_msg:
     mov cx, 20
     call nv_lset0
     pop si
-    push si
-    xor cx, cx
 .n:
     cmp byte [si + bx], 0       ; (BX 0: its length)
     je .c
     inc bx
     jmp short .n
 .c:
-    pop si
     mov dx, 20
     sub dx, bx
     shr dx, 1
@@ -1485,17 +1477,14 @@ nv_texp:
     mov bl, RRT_TK_TPL
     call nv_trow
     jc .no
-    mov di, RRT_EXPBUF          ; THE COPY (ES = MODELS both sides)
-    mov ax, [es:si]             ; db pic, picid
-    mov [es:di], ax
-    add si, 2
-    add di, 2
+    mov di, RRT_EXPBUF
+    cld
+    es lodsw
+    stosw
     call .str                   ; the title
 .f:
-    mov al, [es:si]             ; the fields: the key as it is
-    inc si
-    mov [es:di], al
-    inc di
+    es lodsb
+    stosb
     or al, al
     jz .p
     call .str
@@ -1503,23 +1492,17 @@ nv_texp:
 .p:
     call .str                   ; the paragraph
 .o:
-    mov al, [es:si]             ; the options, as they are: 0 ends them
-    inc si
-    mov [es:di], al
-    inc di
+    es lodsb
+    stosb
     or al, al
     jz .ok
 .o1:
-    mov al, [es:si]             ; its label to its NUL...
-    inc si
-    mov [es:di], al
-    inc di
+    es lodsb
+    stosb
     or al, al
     jnz .o1
-    mov al, [es:si]             ; ...and its outcome
-    inc si
-    mov [es:di], al
-    inc di
+    es lodsb
+    stosb
     jmp short .o
 .ok:
     mov si, RRT_EXPBUF
@@ -1566,8 +1549,7 @@ nv_texp:
 ; .str - ES:SI a template's string -> ES:DI, each code byte its value, the
 ; NUL too; SI and DI past them
 .str:
-    mov al, [es:si]
-    inc si
+    es lodsb
     or al, al
     jz .s9
     cmp al, RRT_NSUB
@@ -1577,12 +1559,10 @@ nv_texp:
     pop si
     jmp short .str
 .s1:
-    mov [es:di], al
-    inc di
+    stosb
     jmp short .str
 .s9:
-    mov [es:di], al
-    inc di
+    stosb
     ret
 ; .sub - AL = a code (1..RRT_NSUB): its value at ES:DI, DI past it
 .sub:
@@ -1633,13 +1613,11 @@ nv_texp:
 .u8a:
     cmp bl, 8
     je .dec
-    push bx                     ; HUE, CLS: lists 0 and 1 [(h0 >> 8) mod
     mov al, [nv_xh0 + 1]        ; their length]
     xor ah, ah
     mov cl, RRT_NHUE
     div cl
     mov al, ah
-    pop bx
     mov bh, 0
     cmp bl, 9
     je .wd
@@ -1691,12 +1669,10 @@ nv_texp:
     pop di
     mov si, nv_xd
 .zs:
-    mov al, [si]                ; DS:SI, NUL-ended, to ES:DI
+    lodsb
     or al, al
     jz .z9
-    mov [es:di], al
-    inc si
-    inc di
+    stosb
     jmp short .zs
 .z9:
     ret
@@ -1727,16 +1703,13 @@ nv_texp:
     dec cl
     jmp short .w4
 .w5:
-    mov al, [es:si]
-    inc si
+    es lodsb
     or al, al
     jz .z9
-    mov [es:di], al
-    inc di
+    stosb
     jmp short .w5
 .skip:                          ; ES:SI past a NUL-ended word
-    mov al, [es:si]
-    inc si
+    es lodsb
     or al, al
     jnz .skip
     ret
