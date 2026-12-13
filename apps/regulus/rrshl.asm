@@ -2427,16 +2427,17 @@ sh_nrun3:
     add ax, rrshp_bghold
     xchg si, ax
     mov cx, RRSHP_NHC
+    cld
 .c:
-    mov bl, [si]
+    lodsb                           ; db the good (0FFh none), dw its units
+    mov bl, al
+    lodsw
     cmp bl, 0FFh
     je .n
     xor bh, bh
     shl bx, 1
-    mov ax, [si + 1]
     mov [es:RRST_RUN + RRRN_HOLD + bx], ax
 .n:
-    add si, 3
     loop .c
     mov al, [es:RRST_SCEN + RRSN_PLAYER]
     call sh_nlocked
@@ -2536,9 +2537,8 @@ sh_nperk:
     jnz .sf
     mov bl, [es:RRST_RUN + RRRN_GAL + 1]
     and bx, 31
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    mov cl, 3                       ; (CX: the loop's is on the stack)
+    shl bx, cl
     mov al, [es:RRST_RUN + RRRN_NODES + 3 + bx]
     and al, 7
 .sf:
@@ -2630,8 +2630,7 @@ sh_nslot:
     test dl, 1
     jz .fp
     mov [es:di], al
-    pop di
-    clc
+    pop di                          ; (CF=0: the TEST's)
     ret
 .fp:
     pop di
@@ -2903,15 +2902,19 @@ sh_ship:
 .pl:
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_LANE
     je .np                          ; ...and WHERE (RR_ABI 104, 18.22.1):
-    mov al, [es:RRST_NAV + FNV_HERE] ; NAV's HERE and P, CONTINUE's place
+    mov al, [es:RRST_NAV + FNV_HERE]    ; NAV's HERE and P, CONTINUE's place
     xor ah, ah                      ; (in a LANE: the gate NAV wrote at its
     mov [es:RRST_RUN + RRRN_PLACE], ax  ; entry)
-    mov ax, [es:RRST_NAV + FNV_P]
-    mov [es:RRST_RUN + RRRN_PLACE + 2], ax
-    mov ax, [es:RRST_NAV + FNV_P + 2]
-    mov [es:RRST_RUN + RRRN_PLACE + 4], ax
-    mov ax, [es:RRST_NAV + FNV_P + 4]
-    mov [es:RRST_RUN + RRRN_PLACE + 6], ax
+    push ds
+    push es
+    pop ds
+    mov si, RRST_NAV + FNV_P
+    mov di, RRST_RUN + RRRN_PLACE + 2
+    cld
+    movsw
+    movsw
+    movsw
+    pop ds
 .np:
     test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_FUEL  ; ...and the TANKS (F1:
     jz .r                           ; NAV's block, a run's flight)
@@ -3252,7 +3255,7 @@ sh_config:
     mov al, SH_OSZ
     mul byte [sh_orow]
     add ax, sh_otab
-    mov si, ax
+    xchg si, ax
     call sh_otog
 .rd:
     call sh_pdraw
@@ -3281,7 +3284,7 @@ sh_f_opt:
     mov al, SH_OSZ
     mul byte [bx + SHR_I]
     add ax, sh_otab
-    mov si, ax
+    xchg si, ax
     push si
     mov al, SH_CK
     call sh_ac
@@ -3306,8 +3309,7 @@ sh_f_opt:
     call sh_lstrn
     call sh_lopen
     pop si
-    call sh_oval                    ; DX -> its value's three characters
-    mov si, dx
+    call sh_oval                    ; SI -> its value's three characters
     mov cx, 3
     mov al, SH_CV
     call sh_ac
@@ -3340,8 +3342,7 @@ sh_fkey:
     mov si, [si + 4]
     call sh_cpy
     pop si
-    call sh_oval
-    mov si, dx
+    call sh_oval                    ; SI -> its value's three characters
     push ds
     pop es
     movsw
@@ -3373,10 +3374,10 @@ sh_otog:
 ; sh_oval - SI -> an option's row -> DX -> its value's three characters
 sh_oval:
     call sh_oget
-    mov dx, [si + 6]
+    mov si, [si + 6]
     or al, al
     jz .x
-    add dx, 3
+    add si, 3
 .x:
     ret
 
@@ -3398,7 +3399,6 @@ sh_ngo:
     mov [es:RRST_SCEN + RRSN_PLAYER], al
     mov al, [sh_npil]               ; (the pilot in STATE: a return door
     mov [es:RRST_NPIL], al          ; before the save INITs SHL - RR_ABI 78)
-    mov al, [sh_npil]               ; (23.18, 25.4) the pilots KNOWN in bits
     ror al, 1                       ; 1-5, the run's CARD rotated into bits
     ror al, 1                       ; 6, 7, 0 (rrship.run_known): NAV's
     mov ah, [sh_meta + RRMS_BGUNL]  ; rg_newrun copies them to the block's
@@ -3413,10 +3413,8 @@ sh_ngo:
     mov [es:RRST_NPICK], ax
     mov byte [sh_dkq], SH_DKWAIT    ; (and then docked; no save until the
     mov ax, [sh_rseed]              ; launch's - RR_ABI 104, 18.22.1)
-    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
-    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
-    mov byte [es:RRST_SCEN + RRSN_AREA], 0
-    call sh_rungo
+    mov dl, RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
+    call sh_runset
     stc
     ret
 
@@ -3598,10 +3596,8 @@ sh_cont:
     mov [es:RRST_SCEN + RRSN_PLAYER], al
 .c0:
     pop ax
-    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
-    mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
-    mov byte [es:RRST_SCEN + RRSN_AREA], 0
-    jmp sh_rungo
+    mov dl, RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN | RRSNF_CONT
+    jmp short sh_runset
 .x:
     ret
 
@@ -3612,6 +3608,12 @@ sh_cont:
 ; page and its GENERATING... still on the glass. A NAV left in M2 by an
 ; earlier flight would make them in its first TICK instead, over an empty
 ; cockpit. Both requests are queued, in order (rr_requests)
+; sh_runset - ES = STATE: the scenario's system seed AX and flags DL, FLT's
+; area EMPTY; then sh_rungo
+sh_runset:
+    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
+    mov [es:RRST_SCEN + RRSN_FLAGS], dl
+    mov byte [es:RRST_SCEN + RRSN_AREA], 0
 sh_rungo:
     mov al, RRQ_UNLOAD | RRS_M2
     RR_SVC RRSV_MODREQ
