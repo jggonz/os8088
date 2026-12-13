@@ -162,9 +162,10 @@ sn_init:
     mov cx, 8
     mov al, 0FFh
     rep stosb
-    mov [sn_mode], al               ; no mode seen, no song wanted
-    mov [sn_key], al
-    mov [sn_want], al
+    mov di, sn_mode                 ; no mode seen, no song wanted
+    stosb
+    stosb                           ; (sn_key)
+    stosb                           ; (sn_want)
     mov [sn_nvm], al                ; (the NAV block unseen: sn_nav)
     mov byte [sn_son], 1            ; (the options as applied: sound on, the
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_service ; music wanted)
@@ -258,8 +259,7 @@ sn_svmute:
     add [sn_now], ax
     inc word [C(RRSNC_NSVC)]
     mov byte [C(RRSNC_CUE)], 0      ; (a cue is not kept for later)
-    mov ax, SN_SLEEPMAX
-    jmp ..@sn_ret
+    jmp ..@sn_max
 
 ; =============================================================================
 ; EXIT - every voice off, and the chip given back
@@ -293,10 +293,7 @@ sn_hush:
     retf
 sn_hushn:
     mov byte [sn_rekey], 1
-    xor bx, bx
-    mov [fx_prio], bx               ; every effect over
-    mov [fx_prio + 2], bl
-    mov [sp_prio], bl
+    call sn_fxover                  ; (BX = 0)
     mov al, [C(RRSNC_BE)]
     cmp al, RRSNB_FM
     jne .spk
@@ -371,6 +368,8 @@ sn_service:
     call sn_fx
 .cu:
     mov bp, [sn_now]                ; BP = NOW, for the rest of the service
+    lea ax, [bp + SN_SLEEPMAX + 1]  ; no effect step to come, until fm_fx or
+    mov [sn_fxn], ax                ; sp_fx finds one
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
     call fm_fx
@@ -397,17 +396,16 @@ sn_service:
     sub ax, bp
     dec ax
     jns .s2
+.zero:
     xor ax, ax
 .s2:
     cmp ax, SN_SLEEPMAX
     jbe ..@sn_ret
+..@sn_max:                          ; (sn_svmute's way out too)
     mov ax, SN_SLEEPMAX
 ..@sn_ret:                          ; (the one way out: a measurement's mark)
     clc
     retf
-.zero:
-    xor ax, ax
-    jmp short ..@sn_ret
 .host:
     mov al, 0FFh
     xchg al, [C(RRSNC_REQ)]         ; a song...
@@ -436,21 +434,23 @@ sn_service:
 ; sn_drop - after a gap of more than SN_GAP periods: every sounding effect is
 ; over (its steps are not played late)
 sn_drop:
-    xor bx, bx
-.g:
-    cmp byte [fx_prio + bx], 0
-    je .n
-    mov byte [fx_prio + bx], 0
+    call sn_fxover                  ; (the speaker's tone has ended itself)
     cmp byte [C(RRSNC_BE)], RRSNB_FM
-    jne .n
-    add bx, FX_CH0
-    call fm_keyoff
-    sub bx, FX_CH0
-.n:
+    jne .x
+    mov bl, FX_CH0                  ; the effect channels keyed off (an idle
+.g:                                 ; group's is off already: fm_keyoff's
+    call fm_keyoff                  ; shadow makes that nothing)
     inc bx
-    cmp bx, NGROUP
+    cmp bl, FX_CH0 + NGROUP
     jb .g
-    mov byte [sp_prio], 0           ; (the speaker's tone has ended itself)
+.x:
+    ret
+; sn_fxover - every effect over, on either backend. Out BX = 0
+sn_fxover:
+    xor bx, bx
+    mov [fx_prio], bx
+    mov [fx_prio + 2], bl
+    mov [sp_prio], bl
     ret
 
 ; sn_poll - the spine's answer (RRSNI_*) and the mode in force: a mode that
@@ -896,9 +896,7 @@ FXF_CHAIN   equ 2                   ; ...a postponed step is next
 ; applies several; their writes are deltas, so all go into the batch). BP =
 ; now. Out: sn_fxn = the nearest step still to come (now + SN_SLEEPMAX + 1
 ; when none)
-fm_fx:
-    lea ax, [bp + SN_SLEEPMAX + 1]
-    mov [sn_fxn], ax
+fm_fx:                              ; (sn_fxn: the service set it to "none")
     cmp word [fx_prio], 0           ; (no effect sounding: two compares)
     jne .go
     cmp byte [fx_prio + 2], 0
@@ -1047,8 +1045,7 @@ fm_patch:
     xor dl, dl                      ; patch, and not kept: rrsong.py)
     cmp cl, 4
     je .e
-    mov al, [si]
-    inc si
+    lodsb
     or di, di
     jz .e
     mov dl, [di]
@@ -1179,9 +1176,7 @@ sn_flush:
 ; the speaker: one voice, steps of ticks and Hz. BP = now; out sn_fxn = the
 ; next step's due (now + SN_SLEEPMAX + 1 when none)
 ; =============================================================================
-sp_fx:
-    lea ax, [bp + SN_SLEEPMAX + 1]
-    mov [sn_fxn], ax
+sp_fx:                              ; (sn_fxn: the service set it to "none")
     cmp byte [sp_prio], 0
     je .x
     mov ax, [sp_due]
@@ -1646,6 +1641,9 @@ SNV sn_key, 1                       ; ...and the song's key (sn_poll0)
  %error "sn_optap: sn_mode and sn_key are one word"
 %endif
 SNV sn_want, 1                      ; the song wanted, 0FFh none
+%if sn_want != sn_key + 1
+ %error "sn_init: sn_mode, sn_key and sn_want are three bytes in a row"
+%endif
 SNV sn_lfe, 1                       ; FS_flags' FSF_ENEMY|CIVIL when the key was made
 SNV sn_ltick, 2                     ; the simulation's tick last read
 SNV sn_lres, 1                      ; ...and its result
