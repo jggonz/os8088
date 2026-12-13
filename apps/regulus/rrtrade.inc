@@ -1510,6 +1510,8 @@ tr_gout:
     mov bl, [tr_role]
     xor bh, bh
     mov al, [tr_ask + bx]
+    mov ah, TR_HAGA             ; (15.10.3) HAGGLER's
+    call tr_hag
     push di
     call tr_price
     pop di
@@ -1685,6 +1687,24 @@ tr_bidp:
     pop dx
 .x:
     mov al, ah
+    mov ah, TR_HAGB             ; (15.10.3) HAGGLER's
+;   (falls into tr_hag)
+
+; tr_hag - (15.10.3, rrship.hag_pct) AL = a % of VALUE (0: none), AH =
+; TR_HAGA (an ask) or TR_HAGB (a bid): x AH / 100, rounded down, when the
+; run has HAGGLER and the market is a DOCKED one (tr_kprices' list prices,
+; tr_norec, are not). ES = STATE. Keeps all but AX
+tr_hag:
+    cmp byte [tr_norec], 0
+    jne .x
+    test byte [es:RRST_RUN + RRRN_PERKS + RRPB_HAG], RRPM_HAG
+    jz .x
+    push cx
+    mul ah
+    mov cl, 100
+    div cl
+    pop cx
+.x:
     ret
 
 ; tr_price - AL = a % of VALUE (0: none) -> AX the price of good [tr_gi] at

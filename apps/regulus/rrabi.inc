@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 182         ; the spine refuses a module built with another
+RR_ABI          equ 183         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -777,6 +777,13 @@ RR_ABI          equ 182         ; the spine refuses a module built with another
                                 ; cockpit composed; the read COALESCED in
                                 ; file order (rr_encrd); a docked start's
                                 ; view emptied (nv_dkhide)
+                                ; 183: THE REAL PERKS AND UPGRADES (REGULUS-
+                                ; SPEC 15.10.2-15.10.5): run_perks the PERK
+                                ; FLAGS word, META's upgrade flags and the
+                                ; tank level (RRPB_*/RRPM_*, RRPU_*);
+                                ; RRST_NPICK three 4-bit picks; RR_JTANK
+                                ; fenced at RRSHP_JRUNMAX; FSF_JINK; the
+                                ; class tanks down (GALVER 6); RRRS_V 21
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2336,7 +2343,9 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 20          ;   (20: RR_ABI 181, EACH PRODUCER ITS OWN
+RRRS_V          equ 21          ;   (21: RR_ABI 183, THE REAL PERKS -
+                                ;   run_perks and perks_owned re-meant;
+                                ;   20: RR_ABI 181, EACH PRODUCER ITS OWN
                                 ;   GOOD - RRRN_MPLAN, the RUN part 912;
                                 ;   19: RR_ABI 180, THE BOARDS' TAKEN
                                 ;   ROWS, RRRN_BMASK - the RUN part 880;
@@ -2589,8 +2598,8 @@ RRTE_DOCK       equ 1
 RRTE_FIGHT      equ 2
 RRTE_LEAVE      equ 3
 RRTE_FILL       equ 4           ; (RR_ABI 132, 17.8.2) the GAS CLOUD's FILLSUB: EVT_TALK 3
-RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 93,
-                                ;   15.10): three of 3 bits, the first lowest
+RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 183,
+                                ;   15.10.2): three of 4 bits, the first lowest
                                 ;   (a perk's number + 1, 0 none) - SHL writes
                                 ;   it at START RUN, the first save reads it
                                 ;   (sh_nrun3), across a return door as
@@ -2711,10 +2720,34 @@ RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background
 RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 136         ; 4 (RR_ABI 93, 15.10): the PERKS picked
-                                ;   (3, a perk's number + 1, 0 none), then
-                                ;   the JUMP TANK's CROWNS level (0..4:
-                                ;   RR_JTANK)
+RRRN_PERKS      equ 136         ; 4 (RR_ABI 183, REGULUS-SPEC 15.10.2): the
+                                ;   PERK FLAGS (dw, bit k perk k picked:
+                                ;   RRPB_*/RRPM_* below), META's upgrade
+                                ;   flags (db, RRPU_*: RRRN_PUPF) and the
+                                ;   JUMP TANK's run level (db, 0..4: RR_JTANK)
+RRRN_PUPF       equ RRRN_PERKS + 2
+RRRN_PJTL       equ RRRN_PERKS + 3
+; A PERK'S BIT (15.10.3; rrship.PK_*, held equal by its selfcheck): the byte
+; of run_perks it is in (RRPB_) and its mask there (RRPM_) - a reader's test
+; is `test byte [es:RRST_RUN + RRRN_PERKS + RRPB_x], RRPM_x`
+RRPB_HAG        equ 0           ; HAGGLER (28.4: SCR's price engine)
+RRPM_HAG        equ 02h
+RRPB_SMUG       equ 0           ; SMUGGLER (28.11.6 SCR's docking scan,
+RRPM_SMUG       equ 08h         ;   28.11.3 STN's back room)
+RRPB_CON        equ 0           ; CONTRACTOR (24.8 the offer's pay, 24.7
+RRPM_CON        equ 20h         ;   SCR's abandon)
+RRPB_SPARE      equ 0           ; SPARE HARDPOINT (STN's slots, the fence)
+RRPM_SPARE      equ 80h
+RRPB_KEEP       equ 1           ; KEEPSAKE (19.7.1: SHL's award)
+RRPM_KEEP       equ 01h
+RRPB_JINK       equ 1           ; JINK (26.13: FLT's FSF_JINK at the setup)
+RRPM_JINK       equ 02h
+; META's upgrade flags (store[1]), the run's copy at RRRN_PUPF
+RRPU_PURSE      equ 01h         ; STARTER PURSE
+RRPU_CAN2       equ 02h         ; RESERVE CAN II
+RRPU_MEM1       equ 04h         ; MEMORIAL FUND I
+RRPU_MEM2       equ 08h         ; MEMORIAL FUND II
+RRPU_ATLAS      equ 10h         ; FUEL ATLAS (21.11: SCR's galaxy scan)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
 RRRN_STNS       equ 204         ; 72: THE STATIONS' RUN RECORDS (RR_ABI 83,
                                 ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 36 x
@@ -3134,13 +3167,15 @@ RR_MOD_BSS equ (%1)
 
 ; RR_JTANK - (REGULUS-SPEC 15.10, 27.5, rrship.jtank_of) AL = a class's
 ; jump tank: + 1 a CROWNS level (UNITS since RR_ABI 165; 10 until then), the
-; level the byte %1 (the run's run_perks[3]; at most 4, a hostile byte
-; fenced). Clobbers DX
+; level the byte %1 (the run's run_perks[3]; at most RRSHP_JRUNMAX - the
+; store's three and MOREL's kit, 15.10.4 - a hostile byte fenced, as
+; rrship.jtank_of fences it). Clobbers DX
+RR_JRUNMAX      equ 4           ; (rrship.JTANK_RUNMAX)
 %macro RR_JTANK 1
     mov dl, %1
-    cmp dl, 4
+    cmp dl, RR_JRUNMAX
     jbe %%l
-    mov dl, 4
+    mov dl, RR_JRUNMAX
 %%l:
     add al, dl
 %endmacro

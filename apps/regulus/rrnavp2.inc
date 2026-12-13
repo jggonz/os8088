@@ -1030,6 +1030,8 @@ nv_hupd:
     call nv_hdrop
     cmp al, 0FFh
     je .h1
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SKIRM  ; (18.26.5) A
+    jnz .h1                     ; SKIRMISH is its fight: no station hails
     mov bh, al
     push bx                     ; (a station that has hailed you this run
     mov bl, al                  ; raises no hail: REGULUS-SPEC 20.7 - outside
@@ -1059,6 +1061,9 @@ nv_hupd:
     jz .h2
     mov al, RRSTG_ICPT
     call nv_sting
+    mov es, [rr_ctx + RRC_STATE]    ; (18.26.5, the owner 2026-12-13: "I'm
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SKIRM  ; getting HAILED in
+    jnz .h2                     ; QUICK SKIRMISH") its enemy fights, unhailed
     mov bx, RRT_TK_PIRATE
     mov ax, NVP_PDELAY
     call nv_hset

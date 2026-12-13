@@ -135,7 +135,7 @@ class Walk:
         return None
 
 
-LATER = dict(S.meta_new(), pts=1240, last=310, unlocked=0x07, perks_owned=0x07, perk_slots=2,
+LATER = dict(S.meta_new(), pts=1240, last=310, unlocked=0x07, perks_owned=0x07 | 1 << S.PK_SPARE, perk_slots=2,
              store=bytes([2, 1]) + bytes(14))
 
 
@@ -210,7 +210,8 @@ def one(ad, SH):
         wk.look("00 SHIPS")
         wk.keys("down", "down", "down", "enter", "esc", "enter", "enter",  # MASTIFF bought
                 "tab", "tab",                                           # PILOT, UPGRADES
-                "down", "down", "enter", "enter",                       # JUMP TANK III
+                "down", "down", "down", "down", "enter", "enter",       # JUMP TANK III
+                                                                        # (15.10.4: row 4)
                 "tab",                                                  # PERKS
                 "enter", "down", "enter", "down", "enter", "up", "enter",   # fit, fit, refused, unfit
                 "tab")                                                  # the HUB
@@ -240,8 +241,9 @@ def run_leg(m, p, SH, fnt, meta):
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
                 "RRO_DEBUG")
     key(p, "Enter", 12)
-    # D. LANTERN (debug mode takes it) has no free utility slot: PERKS greys
-    # an owned utility perk with the reason, and Enter refuses it
+    # D. LANTERN (debug mode takes it) has two utility slots: PERKS greys
+    # the owned HARDPOINT with the reason (two is the most, REGULUS-SPEC
+    # 15.10.3), and Enter refuses it
     st = N.first(dict(meta), cls=last_cls(meta), seed=struct.unpack("<H", shl_rd(m, p, SH["sh_rseed"], 2))[0],
                  debug=True)
     wk = Walk(m, p, "cga", fnt, st, "cga-D")
@@ -250,9 +252,10 @@ def run_leg(m, p, SH, fnt, meta):
         if wk.st["page"] == N.P_PERKS:
             break
         wk.keys("tab")
-    wk.keys("enter")                    # (the cursor on IRON HULL, owned)
+    wk.keys(*(["down"] * S.PK_SPARE))
+    wk.keys("enter")                    # (the cursor on HARDPOINT, owned)
     check(wk.st.get("msg", "").startswith("NO SLOT FITS IT ON LANTERN"),
-          "D: Enter on IRON HULL for LANTERN refused (%r)" % wk.st.get("msg"))
+          "D: Enter on HARDPOINT for LANTERN refused (%r)" % wk.st.get("msg"))
     for _ in range(6):
         if wk.keys("esc") == "title":
             break
@@ -262,7 +265,11 @@ def run_leg(m, p, SH, fnt, meta):
                  debug=True)
     wk = Walk(m, p, "cga", fnt, st, "cga-C")
     wk.keys(*(["down"] * (3 - last_cls(meta))))             # MASTIFF, locked: debug mode takes it
-    wk.keys("tab", "tab", "enter", "down", "enter", "tab")  # (UPGRADES skipped) two perks, the hub
+    for _ in range(3):                  # to PERKS (UPGRADES skipped or not:
+        if wk.st["page"] == N.P_PERKS:  # it is when nothing there is
+            break                       # affordable - the prices' business)
+        wk.keys("tab")
+    wk.keys("enter", "down", "enter", "tab")    # two perks, the hub
     wk.keys("C", "0", "D", "E")
     picks = list(wk.st["picks"])
     wk.keys("down", "down")         # START RUN (S started it until REGULUS-SPEC

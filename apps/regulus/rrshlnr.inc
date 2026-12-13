@@ -334,37 +334,84 @@ nr_owned:
     pop ax
     ret
 
-; nr_nofit - AL = an entry: CF=1 when it is a UTILITY perk the run's class
-; has no free utility slot for and it is not picked (rrnewrun.nofit: a
-; class not owned outside debug mode is no class). Keeps all but CF
+; nr_nofit - AL = an entry: CF=1 when it is a perk the run's class cannot
+; take (nr_nofit0) and it is not picked (rrnewrun.nofit, a pick's and the
+; detail's test). Keeps all but CF
 nr_nofit:
+    push dx
+    call nr_picked
+    cmc
+    jnc .x
+    call nr_nofit0
+.x:
+    pop dx
+    ret
+
+; nr_nofit0 - (15.10.5, rrnewrun.nofit) AL = an entry: CF=1 when it is a perk
+; the run's class cannot take - SPARE HARDPOINT on a two-slot hull; a
+; UTILITY perk with no slot free once the pilot's KIT is fitted (first; the
+; spare slot counted when SPARE HARDPOINT is picked) - a class not owned
+; outside debug mode being no class. Keeps all but CF
+nr_nofit0:
     push ax
     push bx
     push cx
     push dx
+    push si
+    push di
+    push es
     cmp al, RRCK_PERKS0
     jb .n
     cmp al, RRCK_PERKS0 + RRCK_PERKSN
     jae .n
-    call nr_picked
-    jc .n
-    mov bl, al
-    sub bl, RRCK_PERKS0
-    xor bh, bh
-    mov cl, [sh_ncls]
-    mov al, cl
+    push ax
+    mov al, [sh_ncls]
     call sh_nlocked
+    pop ax
     jnc .c
     cmp byte [sh_ndbg], 0
     je .n
 .c:
-    mov al, [nr_nofit_t + bx]
+    mov cl, [sh_ncls]
+    call nr_ent
+    mov ah, [bx + RRCE_OP]
+    cmp ah, RROP_RULE
+    jne .u
+    cmp al, RRCK_PERKS0 + RRSHP_PKSPARE
+    jne .n
+    mov al, RRSHP_TWOSL             ; SPARE HARDPOINT: a two-slot hull
     shr al, cl
     shr al, 1
+    jmp short .x
+.u:
+    cmp ah, RROP_UTIL
+    jne .n
+    xor ch, ch                      ; SPARE HARDPOINT picked: its slot
+    mov al, RRCK_PERKS0 + RRSHP_PKSPARE
+    call nr_picked
+    adc ch, 0
+    push ds
+    pop es
+    mov di, sh_nub
+    mov word [di], 0
+    push bx
+    mov bl, [sh_npil]               ; the KIT first
+    xor bh, bh
+    mov al, [rrshp_pkit + bx]
+    shl bx, 1
+    mov dx, [rrshp_pkfit + bx]
+    call sh_nslot
+    pop bx
+    mov al, [bx + RRCE_ARG]         ; then the perk: a slot left?
+    mov dx, [bx + RRCE_FIT]
+    call sh_nslot
     jmp short .x
 .n:
     clc
 .x:
+    pop es
+    pop di
+    pop si
     pop dx
     pop cx
     pop bx
@@ -647,10 +694,44 @@ nr_key:
     clc
     ret
 
+; nr_wmeta - the slot's META into its record, its sum and the disk now
+; (RRRQ_META, DL 1). CF=0; clobbers AX, DX, DI, ES
+nr_wmeta:
+    push ds
+    pop es
+    mov di, sh_meta
+    mov al, RRRQ_META
+    mov dl, 1
+    RR_SVC RRSV_RUN
+    clc
+    ret
+
 ; nr_khub - the HUB's keys (AX): the arrows the five targets (rrnewrun
 ; HUB_MOVE), Enter opens a panel's page or starts (S did too until 19.12.2:
-; one meaning a key), Esc the title, in debug mode 0-F the seed
+; one meaning a key), Esc the title, in debug mode 0-F the seed - and the
+; TEST CHEAT (15.10.1): XYZZY typed in order, any case, +5000 CROWNS; any
+; other key starts the match again (its first letter as the word's first)
 nr_khub:
+    mov dl, al
+    and dl, 0DFh                    ; (upper case: X, Y, Z only from x, y, z)
+    mov bx, [sh_ncht]
+    cmp dl, [nr_cheat + bx]
+    je .c1
+    xor bx, bx
+    cmp dl, [nr_cheat]
+    jne .c2
+.c1:
+    inc bx
+    cmp bl, NR_CHEATN
+    jne .c2
+    mov [sh_ncht], bh               ; (0: the next XYZZY again)
+    add word [sh_meta + RRMS_PTS], NR_CHEATC    ; the CROWNS, saturating
+    sbb ax, ax
+    or [sh_meta + RRMS_PTS], ax
+    mov word [sh_nmsg], sh_s_cheat  ; +5000 CROWNS on row 23
+    jmp short nr_wmeta              ; written now, as nr_leave writes; CF=0
+.c2:
+    mov [sh_ncht], bx
     cmp al, K_ESC
     je nr_leave
     mov si, nr_hmv
@@ -698,6 +779,10 @@ nr_hmv:     db S_UP, 0, 1, 0, 1, 2  ; rrnewrun.HUB_MOVE: the key, then the
             db S_LEFT, 0, 0, 2, 2, 2    ; (START RUN: Left and Right to
             db S_RIGHT, 1, 1, 3, 3, 3   ; the lower panel on that side)
 nr_hpg:     db NP_SHIPS, NP_PILOT, NP_PERKS, NP_UPG
+nr_cheat:   db 'XYZZY'              ; rrnewrun.CHEAT (15.10.1)
+NR_CHEATN   equ $ - nr_cheat
+NR_CHEATC   equ 5000                ; rrnewrun.CHEAT_GIFT
+sh_s_cheat: db '+5000 CROWNS', 0
 
 ; nr_leave - Esc to the title. A purchase made on the pages is written now
 ; (RRRQ_META: META's totals into the slot's record, its sum, the disk), as
@@ -705,12 +790,7 @@ nr_hpg:     db NP_SHIPS, NP_PILOT, NP_PERKS, NP_UPG
 nr_leave:
     cmp byte [sh_ndirty], 0
     je .t
-    push ds
-    pop es
-    mov di, sh_meta
-    mov al, RRRQ_META
-    mov dl, 1
-    RR_SVC RRSV_RUN
+    call nr_wmeta
 .t:
     mov word [sh_ent], 0            ; the title, drawn whole
     mov byte [sh_nnavx], 1          ; (its view R3D's whole again: 17.9)
@@ -928,8 +1008,27 @@ nr_can:
     mov ah, al
     call nr_pslots
     cmp ah, al
-    jbe .y
+    jbe .f
     mov si, sh_s_moreps             ; MORE PERKS THAN PERK SLOTS
+    jmp short .no
+.f:
+    xor bx, bx                      ; (15.10.5) a pick that no longer fits
+.f1:                                ; (SPARE HARDPOINT unpicked, another
+    mov al, [sh_npk + bx]           ; ship or pilot): NO SLOT FITS IT ON
+    or al, al
+    jz .y
+    add al, RRCK_PERKS0 - 1
+    call nr_nofit0
+    jc .nf
+    inc bx
+    cmp bx, 3
+    jb .f1
+    jmp short .y
+.nf:
+    mov si, sh_s_nfu
+    call nr_bcpy
+    mov al, [sh_ncls]
+    call nr_name
 .no:
     call nr_bcpy
     stc

@@ -3041,9 +3041,8 @@ st_slots:
     call .a
     inc ax
     call .a
-    call st_cfit
-    mov cl, [si + 12]
-    and cl, 7Fh
+    call st_cusl                ; (15.10.3: SPARE HARDPOINT's slot)
+    mov cl, al
     mov al, SL_UT1
 .u:
     or cl, cl
@@ -5148,9 +5147,8 @@ st_mwarn:
     jnz .l
     test byte [si + 15], STN_NITFU
     jz .x
-    call st_cfit
-    mov dh, [si + 12]
-    and dh, 7Fh
+    call st_cusl                ; (15.10.3: SPARE HARDPOINT's slot)
+    mov dh, al
     add dh, SL_UT1
     mov dl, SL_UT1
 .l:

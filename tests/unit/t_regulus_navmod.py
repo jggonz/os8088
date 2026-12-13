@@ -43,6 +43,11 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
     record (the class, SPAWN_LIV) equal to rrnav.pick_enemy's, several
     classes and a livery among them; RED ARM: the reference picking the
     other candidate of each cell must part from the guest;
+  * A SKIRMISH IS ONLY ITS FIGHT (RR_SIMVER 71, REGULUS-SPEC 18.26.5):
+    FSF_SKIRM set, a session's jumps - the forced one under a seed that is
+    intercepted outside a skirmish - meet no interception, NAV equal to
+    rrnav; RED ARMS: rrnav.SKIRM_RULE off, and the module's FSF_SKIRM test
+    flipped;
   * RED ARM: the same module with its cosine table (nv_cosq, the packed
     runs `rrnav.py emit` wrote) every base word past the first off by 40 must DIVERGE from the reference
     within the session - the harness can fail.
@@ -177,7 +182,7 @@ def first_diff(a, b):
                 None if len(a) == len(b) else min(len(a), len(b)))
 
 
-def start(img, adapter, seed, fuel=None, odds=0):
+def start(img, adapter, seed, fuel=None, odds=0, skirm=False):
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"]
@@ -189,6 +194,8 @@ def start(img, adapter, seed, fuel=None, odds=0):
     if fuel is not None:                # (F1) a run's tanks: they COUNT
         N.fuel_set(ref, 2, fuel[0], fuel[1])
     N.NavView(ref.nav).odds = odds      # (RR_SIMVER 50, 12.7.12: the fit's)
+    if skirm:                           # (RR_SIMVER 71, 18.26.5) SETUP's
+        ref.flags |= S.SF_SKIRM         # QUICK SKIRMISH: FLT's FSF_SKIRM
     put_sim(h, ref)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"]
@@ -439,14 +446,14 @@ def intd_probe(step, nv, h, ref, stats, box):
 
 
 def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, odds=0,
-            odecide=False, intd=False):
+            odecide=False, intd=False, skirm=False):
     """A fuzzed session, then a directed tail (Tab to a planet and a
     station, J, the arrival uninterrupted) -> None, or (tick, what
     differed). `fuel`: (jump, subspace) - the tanks counting (F1), so the
     jumps spend, start past the tank (F2: SUB FUEL TOO LOW) and run dry -
     the roll and its event (17.8.2) - on the way."""
     rnd = random.Random(seed)
-    h, ref = start(img, adapter, seed, fuel, odds)
+    h, ref = start(img, adapter, seed, fuel, odds, skirm)
     g = N.guest_geom(GEO[adapter][0])
     box = {"tick": 0}
 
@@ -559,7 +566,13 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, 
                 break
             step(0x0400, 1)
             step(0, 1)
-        sd = intercept_seed(ref, pwant, odecide)
+        if skirm:                       # (RR_SIMVER 71) a seed that WOULD be
+            ref.flags &= ~S.SF_SKIRM    # intercepted outside a skirmish
+            sd = intercept_seed(ref, pwant, odecide)
+            ref.flags |= S.SF_SKIRM
+            stats["skirm seed"] = stats.get("skirm seed", 0) + (sd is not None)
+        else:
+            sd = intercept_seed(ref, pwant, odecide)
         if odecide:
             stats["odds decided"] = stats.get("odds decided", 0) + (sd is not None)
         if red:                         # (the red arm: the chance gone once
@@ -884,6 +897,43 @@ def main():
         r = session(bytes(bad), "cga", 5, 300, dict(ns), pwant=False, intd=True)
         check(r is not None, "RED ARM: a module that never interdicts parts from the reference",
               "17.8.3's guest half is untested")
+    # A SKIRMISH IS ONLY ITS FIGHT (RR_SIMVER 71, REGULUS-SPEC 18.26.5, the
+    # owner 2026-12-13: "I'm getting HAILED in QUICK SKIRMISH"): FLT's
+    # FSF_SKIRM set, the fuzz and the directed jumps - the forced one under
+    # a seed that IS intercepted outside a skirmish - meet NOBODY, the
+    # module equal to rrnav every tick. RED ARMS: the reference rolling a
+    # skirmish's jumps (SKIRM_RULE off) and the module with nv_t_jump's
+    # FSF_SKIRM test gone must each part
+    ks = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    for adapter in GEO:
+        r = session(img, adapter, 5, 1200, ks, pwant=False, skirm=True)
+        check(r is None, "%s, a skirmish (FSF_SKIRM): NAV equal to rrnav (18.26.5)" % adapter,
+              "REGULUS-SPEC 18.26.5: parted at tick %s: %s" % r if r else "")
+    check(ks.get("skirm seed", 0) == 2 and not ks.get("intercept", 0)
+          and ks.get("depart", 0) >= 4 and ks.get("arrive", 0) >= 2,
+          "18.26.5: a skirmish's jumps (%d departed, %d arrived), the forced one under an "
+          "intercepting seed, met no interception (%d)" % (ks.get("depart", 0),
+                                                             ks.get("arrive", 0),
+                                                             ks.get("intercept", 0)),
+          "a skirmish that never jumped through a roll compared nothing: %r" % ks)
+    keep = N.SKIRM_RULE
+    N.SKIRM_RULE = False
+    try:
+        r = session(img, "cga", 5, 1200, dict(ks), pwant=False, skirm=True)
+    finally:
+        N.SKIRM_RULE = keep
+    check(r is not None, "RED ARM: the reference rolling a skirmish's jumps parts from "
+          "the module", "18.26.5's rule is untested")
+    sk = bytes([0xF6, 0x06]) + struct.pack("<H", S.offs_of("flags")) + bytes([S.SF_SKIRM, 0x75])
+    at = img.find(sk)
+    check(at > 0 and img.count(sk) == 1, "nv_t_jump's FSF_SKIRM test is in rrnav.bin once",
+          "the skirmish's red arm below would patch nothing")
+    if at > 0:
+        bad = bytearray(img)
+        bad[at + len(sk) - 1] = 0x74            # jnz .x -> jz .x: rolls
+        r = session(bytes(bad), "cga", 5, 1200, dict(ks), pwant=False, skirm=True)
+        check(r is not None, "RED ARM: a module that rolls a skirmish's jumps parts from "
+              "the reference", "18.26.5's guest half is untested")
     # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
     # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
     # body FULL in contact - must part from the reference

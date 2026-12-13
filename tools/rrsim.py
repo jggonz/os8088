@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 69          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 72          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -633,6 +633,22 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    20, each at least + g, before the load - the
                         #    ship record's RRSH_DRVUP (39), read by
                         #    rrship.fitted and the guest's rd_derive
+                        # 70: THE TIER'S MINIMUM STEP (REGULUS-SPEC 26.14,
+                        #    the owner, 2026-12-13): a tier over 100%
+                        #    scales hull, shield and a mount's dmg at least
+                        #    a unit past the tier below (tier_scaled,
+                        #    TIER_STEP, FLT's fs_tstep); under 100% at
+                        #    least 1 - a tier-7 PROWLER's 2-damage beam 7
+                        # 71: A SKIRMISH IS ONLY ITS FIGHT (REGULUS-SPEC
+                        #    18.26.5, the owner, 2026-12-13: "I'm getting
+                        #    HAILED in QUICK SKIRMISH"): a jump in a flight
+                        #    with SF_SKIRM rolls NO interception - its
+                        #    decision points draw nothing (rrnav.jump_step's
+                        #    `skirm`, NAV's nv_t_jump .dp)
+                        # 72: JINK (REGULUS-SPEC 15.10.3, 26.13): the player
+                        #    block's profile bit PSP_JINK - evade_ch's EVASION
+                        #    term (e >> ev_sh) counts double, still under
+                        #    ev_max; rd_derive sets it off the PERK FLAGS
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1270,6 +1286,13 @@ SF_CLOSE = 0x20
 # (RR_SIMVER 60, REGULUS-SPEC 18.26.5) SF_SKIRM: a SYSTEM flight that is
 # SETUP's skirmish - its enemy spawned at the setup; its fight's end FREEZES
 SF_SKIRM = 0x40
+# (RR_SIMVER 72, REGULUS-SPEC 15.10.3, 26.13) PSP_JINK: the PLAYER's stat
+# block's `profile` byte (an enemy's AI profile, 0..2; the host presets the
+# player flies carry theirs, so the TOP bit), bit 7 - the run's perk JINK: evade_ch's EVASION term counts double (the
+# base miss and ev_max unchanged). rd_derive sets it off the run's PERK
+# FLAGS, so it rides the derived block - EVT_PSTAT and the start state, both
+# recorded - and the black box replays it
+PSP_JINK = 0x80
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -1467,6 +1490,97 @@ TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
 
+# THE TIER'S MINIMUM STEP (RR_SIMVER 70, REGULUS-SPEC 26.14; the owner,
+# 2026-12-13, after a tier-7 PROWLER's 2-damage beam hit like a tier-0
+# one: 2 x 92 >> 6 = 2 at every tier). The upgrades' rule (12.7.5.1)
+# applied to the tier scale: a tier whose scale is ABOVE 64 (100%) leaves
+# every scaled stat at least one unit past the tier whose scale is next
+# below it - TIER_STEP is the scale's RANK among the field's distinct
+# scales over 64 (1 for the lowest), 0 at or under 64, and
+#     scaled(v, t) = k_t + max(v, max over j with 64 < s_j <= s_t of
+#                                 ((v x s_j) >> 6) - k_j)
+# - the iteration R(t) = max(v x s_t >> 6, R(next below) + 1) from R = v at
+# 100%, written closed so the guest needs no sort. It is never under the
+# formula, and v + k_t at least (the owner's "v + step"). A scale UNDER 64
+# (tiers 0-2's cut) keeps the formula: a cut may round two early tiers to
+# the same small value (the step down would take damage off the smallest
+# beams beyond what the table says), floored at 1 - a mount that hits keeps
+# hitting, a hull is never 0. A stat that is 0 stays 0 (no shields given).
+TIER_MINSTEP = True     # (the red arm's switch: the formula alone)
+TS_STEPPED = (0, 1, 2)  # the fields it steps: hull, shield, dmg (armour adds 8 t)
+
+
+def _tier_ranks(f):
+    up = sorted({r[f] for r in TIER_SCALE if r[f] > 64})
+    return [up.index(r[f]) + 1 if r[f] > 64 else 0 for r in TIER_SCALE]
+
+
+TIER_STEP = [tuple(c) for c in zip(*[_tier_ranks(f) if f in TS_STEPPED else [0] * (TIER_MAX + 1)
+                                     for f in range(len(TS_FIELDS))])]
+assert all(0 <= v < 128 for r in TIER_STEP for v in r)
+
+
+def tier_scaled(v, t, f):
+    """A stat v at tier t by TIER_SCALE's field f (0 hull, 1 shield, 2 dmg)
+    with the minimum step - FLT's fl_tier .v/.d (fs_tstep). The cap (255 a
+    mount's dmg) is the caller's."""
+    if v == 0:
+        return 0
+    st = TIER_SCALE[t][f]
+    x = (v * st) >> 6
+    if TIER_MINSTEP and st > 64:
+        acc = v
+        for j in range(TIER_MAX + 1):
+            sj = TIER_SCALE[j][f]
+            if 64 < sj <= st:
+                acc = max(acc, ((v * sj) >> 6) - TIER_STEP[j][f])
+        x = acc + TIER_STEP[t][f]
+    return max(1, x) if TIER_MINSTEP else x
+
+
+def tier_order_problems():
+    """THE TIER'S MINIMUM STEP, proved (REGULUS-SPEC 26.14): for every enemy
+    class (rrship.ENEMIES), its hull_max, shield_max, armour and the dmg of
+    every mount it flies at any tier (rrship.enemy_trecs), and every pair of
+    tiers a, b whose scale for that field strictly orders them (s_a < s_b):
+    enemy_tier's value at b is STRICTLY past a's when s_b is over 64 (the
+    step), and at least a's when both are under 64 (a cut may round two
+    early tiers alike) - a stat that is 0 excepted, and a value at its cap
+    (255, ARMOUR_MAX). -> a list of the failures (empty: proved). emit
+    refuses to write FLT's tables on one."""
+    import rrship
+    bad = []
+    for e, nm in enumerate(rrship.ENEMIES):
+        base = ENEMY_SHIPS[nm]
+        recs = {(m, w['dmg']) for t in range(TIER_MAX + 1)
+                for m, w in enumerate(rrship.enemy_trecs(e, t))}
+        rows = [('hull', 0, None), ('shield', 1, None), ('armour', 3, None)] + \
+               [('mount %d dmg %d' % (m, v), 2, (m, v)) for m, v in sorted(recs)]
+        for say, f, mv in rows:
+            if mv is None:
+                d0 = base
+            else:
+                d0 = dict(base, w=[dict(w) for w in base['w']])
+                d0['w'][mv[0]]['dmg'] = mv[1]
+            vals = []
+            for t in range(TIER_MAX + 1):
+                q = enemy_tier(d0, t)
+                vals.append(q['w'][mv[0]]['dmg'] if mv else
+                            q[{0: 'hull_max', 1: 'shield_max', 3: 'armour'}[f]])
+            cap = ARMOUR_MAX if f == 3 else (255 if f == 2 else 0x10000)
+            v0 = mv[1] if mv else base.get({0: 'hull_max', 1: 'shield_max', 3: 'armour'}[f], 0)
+            if v0 == 0 and f != 3:
+                continue
+            for a in range(TIER_MAX + 1):
+                for b in range(TIER_MAX + 1):
+                    sa, sb = TIER_SCALE[a][f], TIER_SCALE[b][f]
+                    if sa >= sb or vals[a] >= cap:
+                        continue
+                    if (sb > 64 or f == 3) and vals[b] <= vals[a] or vals[b] < vals[a]:
+                        bad.append('%s %s: tier %d %d, tier %d %d' % (nm, say, a, vals[a], b, vals[b]))
+    return bad
+
+
 # THE TIER'S SKILL (RR_SIMVER 67, REGULUS-SPEC 26.13; the owner's play report
 # of 2026-12-12: an early PICKET still turned and hit too much, and a beam is
 # hitscan - nothing the player did could make one miss). Four bytes a tier,
@@ -1505,16 +1619,18 @@ def tier_skill(t):
 def enemy_tier(d, tier):
     """An enemy preset (a dict set_stat takes) at danger tier `tier`, by
     TIER_SCALE's row: hull_max and shield_max x its scale >> 6, each
-    mount's dmg x its scale >> 6 (at most 255), armour + its add (at most
-    ARMOUR_MAX). Tier 0 too: its row is a row like any other."""
+    mount's dmg x its scale >> 6 (at most 255) - each with the MINIMUM STEP
+    over 100% and at least 1 under it (tier_scaled, RR_SIMVER 70) - armour
+    + its add (at most ARMOUR_MAX). Tier 0 too: its row is a row like any
+    other."""
     assert 0 <= tier <= TIER_MAX
-    hs, ss, ds, ad = TIER_SCALE[tier]
+    ad = TIER_SCALE[tier][3]
     d = dict(d)
     d['w'] = [dict(w) for w in d['w']]
-    d['hull_max'] = (d['hull_max'] * hs) >> 6
-    d['shield_max'] = (d['shield_max'] * ss) >> 6
+    d['hull_max'] = tier_scaled(d['hull_max'], tier, 0)     # (RR_SIMVER 70: the
+    d['shield_max'] = tier_scaled(d['shield_max'], tier, 1)  #  minimum step, 26.14)
     for w in d['w']:
-        w['dmg'] = min(255, (w['dmg'] * ds) >> 6)
+        w['dmg'] = min(255, tier_scaled(w['dmg'], tier, 2))
     d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
     d['turn_duty'] = d.get('turn_duty', 0) & tier_skill(tier)[0]     # (RR_SIMVER 67)
     return d
@@ -2914,7 +3030,11 @@ def evade_ch(st, inp):
         if inp & (IN_PITCH_UP | IN_PITCH_DN | IN_YAW_L | IN_YAW_R):
             e += (v * st.pstat.turn_rate) >> (st.pstat.turn_k + EV_JK)
             C(mem=2, alu=4, mul=1, shi=1, shb=st.pstat.turn_k + EV_JK)
-        m += e >> sh
+        e >>= sh
+        if st.pstat.profile & PSP_JINK:     # (RR_SIMVER 72, 15.10.3) JINK: x2
+            e <<= 1
+            C(mem=1, alu=1, shi=1, shb=1)
+        m += e
         C(alu=2, shi=1, shb=sh)
     return min(m, mx)
 
@@ -5933,6 +6053,26 @@ def layout_selfcheck(n=1200):
                 bad.append('tier 0 is not TIER_SCALE\'s row 0')    # (62: a row too)
             if tier == 7 and (t.estat.hull_max, t.estat.armour) != (625, 56):
                 bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
+        # THE TIER'S MINIMUM STEP (RR_SIMVER 70, REGULUS-SPEC 26.14): every
+        # class's every scaled stat strictly ordered where its scale is;
+        # a tier-7 PROWLER's 2-damage beam 7, a tier-0 one 1 (was 0); RED
+        # ARM: the formula alone leaves the PROWLER's beam 2 at tiers 3-7
+        global TIER_MINSTEP
+        tb = tier_order_problems()
+        if tb:
+            bad.append('the tier minimum step: %d failures: %s' % (len(tb), tb[:4]))
+        pw = dict(ENEMY_SHIPS['prowler'], w=[dict(w, dmg=2) for w in ENEMY_SHIPS['prowler']['w']])
+        if [enemy_tier(pw, t)['w'][0]['dmg'] for t in range(TIER_MAX + 1)] != [1, 1, 1, 3, 4, 5, 6, 7]:
+            bad.append('the tier minimum step: a 2-damage beam by tier')
+        if not (TIER_STEP[7][:3] == (3, 3, 5) and TIER_STEP[6][:3] == (5, 5, 4)):
+            bad.append('TIER_STEP: the rank of the scale over 100%, not the tier')
+        TIER_MINSTEP = False
+        try:
+            tb = tier_order_problems()
+        finally:
+            TIER_MINSTEP = True
+        if not any(x.startswith('prowler mount 0 dmg 2: tier 3 2, tier 7 2') for x in tb):
+            bad.append('red arm: the formula alone was not caught (the PROWLER\'s 2-damage beam)')
         # THE PLAYER IS A CLASS (RR_SIMVER 23): CORSAIR is today's fighter
         # but its armour; WREN its own
         c = new_state('CORSAIR', 'gunship', 5)
@@ -7392,7 +7532,7 @@ def emit(outdir):
     offsets('FSB_', BOLT)
     offsets('FST_', THING)
     for k, v in sorted(globals().items()):
-        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_',
+        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_', 'PSP_',
                           'TK_', 'TF_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))
@@ -7516,6 +7656,14 @@ def emit(outdir):
     # (REGULUS-SPEC 26.6, wave A2) THE TIER SCALE: fs_tscale, 4 bytes a tier
     assert len(TS_FIELDS) == 4, 'fl_tier: a row is tier << 2'
     flt('fs_tscale: db %s' % ', '.join(str(v) for r in TIER_SCALE for v in r))
+    # (RR_SIMVER 70, REGULUS-SPEC 26.14) THE TIER'S MINIMUM STEP: fs_tstep,
+    # fs_tscale's shape (a row tier << 2; armour's column 0), refused when
+    # the proof fails - a row added to ENEMY_SHIPS or a scale that breaks
+    # the order breaks make
+    _tb = tier_order_problems()
+    assert not _tb, 'the tier minimum step: %d failures: %s' % (len(_tb), _tb[:4])
+    assert len(TIER_STEP[0]) == 4 and all(r[3] == 0 for r in TIER_STEP)
+    flt('fs_tstep: db %s' % ', '.join(str(v) for r in TIER_STEP for v in r))
     # (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
     # bytes a tier (FTSK_*: fl_tsk's row is etier << 2), and the jink's shift
     assert len(TS_SKILL) == 4, 'fl_tsk: a row is etier << 2'

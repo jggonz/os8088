@@ -850,7 +850,7 @@ def odds_danger(danger, m):
     return danger
 
 
-def jump_step(j, sy, draw, mid=None):
+def jump_step(j, sy, draw, mid=None, skirm=False):
     """THE JUMP'S TICK (REGULUS-SPEC 17.8; nav_tick's NM_JUMP step, and
     Jump.tick's): j has P0, Ps, t, n, grace, P (and f, rolls); draw() is the
     simulation's generator, one draw a call. t += 1; P along the ease; the
@@ -858,7 +858,11 @@ def jump_step(j, sy, draw, mid=None):
     every SEG_TICKS, never in the last DROP_LOCK - a grace is spent, or the
     zone at P and ONE draw: under its danger an INTERCEPTION, one draw for
     the table's row by cumulative weight, one for the place. -> None,
-    ('arrive',) or ('intercept', zone, (weight, faction, ship, profile), r3)"""
+    ('arrive',) or ('intercept', zone, (weight, faction, ship, profile), r3)
+
+    `skirm` (RR_SIMVER 71, REGULUS-SPEC 18.26.5: a flight with SF_SKIRM,
+    SETUP's QUICK SKIRMISH): a decision point is passed - no grace spent, no
+    draw, no interception. A skirmish is its fight and nothing else."""
     j.t += 1
     j.P, j.f = jump_pos(j.P0, j.Ps, j.t, j.n)
     if j.t >= j.n:
@@ -870,6 +874,8 @@ def jump_step(j, sy, draw, mid=None):
             return x
     if j.t % SEG_TICKS or j.t > j.n - DROP_LOCK:
         return None
+    if skirm and SKIRM_RULE:            # (RR_SIMVER 71) a skirmish's jump
+        return None                     # meets nobody
     if j.grace:
         j.grace -= 1
         return None
@@ -2807,6 +2813,8 @@ def nav_skirm(sy, seed):
 # shouldn't just be able to jump away from either") - its hold stops inside
 # HOLD_HU < ESCAPE_HU, so it closes, or its talk ends in leave (AI_FLEE).
 INTD_RULE = True                # (the red arms' switch: no interdiction)
+SKIRM_RULE = True               # (RR_SIMVER 71, 18.26.5; the red arm's switch:
+                                # a skirmish's jump rolls interceptions)
 INTD_TEXT = 'DRIVE INTERDICTED' # RF_JAMMED's words while it is the cause (its
 #                                 tone the jam's: no RF number is free under
 #                                 INTERCEPTED's 20h, and it IS a jammed drive)
@@ -3086,7 +3094,8 @@ def nav_tick(st, sy, inp):
         else:
             j = _JumpView(nv)
             e = jump_step(j, sy, lambda: S.draw(st),
-                          lambda j: sub_spend(st, sy, nv, j, ev))  # F1/F2: the tank
+                          lambda j: sub_spend(st, sy, nv, j, ev),  # F1/F2: the tank
+                          skirm=bool(st.flags & S.SF_SKIRM))    # (RR_SIMVER 71)
             j.store(nv)
             if e is not None and e[0] == 'dry':
                 drop = e                        # (F2: DISTRESS, DRIFT - here open space)
@@ -4249,6 +4258,7 @@ def emit_tick():
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GCOL            equ %d' % _G.SCAN_COL)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)
+    L.append('NV_GNFJF           equ %d' % _G.NF_JFUEL)     # (15.10.4) FUEL ATLAS's test
     L.append('NV_GNCLASS         equ %d' % _SH.CLASS_N)
     rows('nv_gstier', [v for t in range(len(_G.TIERS)) for v in _G.scan_tier(t)], 'db', 10)
     rows('nv_gsfuel', [_G.scan_fuel(t, c) for t in range(len(_G.TIERS))

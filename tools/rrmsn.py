@@ -703,9 +703,16 @@ def scale(v, tier):
     return min(0xFFFF, v * (4 + tier) // 4)
 
 
-def pay(v0, tier, r, back=False):
-    """the PAY at acceptance: scale x (28 + r) / 32, x BACK_MULT backward"""
+CON_PAY = 125                   # (15.10.3) CONTRACTOR: the pay x this / 100 (rrship.CON_PAY)
+CON_ABANDON = -1                # ...and an ABANDON costs the giver's faction this
+
+
+def pay(v0, tier, r, back=False, con=False):
+    """the PAY at acceptance: scale x (28 + r) / 32, x CON_PAY / 100 with
+    CONTRACTOR (REGULUS-SPEC 15.10.3), x BACK_MULT backward"""
     p = scale(v0, tier) * (PAY_R + r) // 32
+    if con:
+        p = p * CON_PAY // 100
     return min(0xFFFF, p * (BACK_MULT if back else 1))
 
 
@@ -924,6 +931,7 @@ class Run:
         self.stns = bytes(rrship.STNREC_BYTES)
         self.bmask = bytearray(rrship.BMASK_BYTES)
         self.lost = False               # the segment's recording LOST (a POI spent)
+        self.con = False                # (15.10.3) the run has CONTRACTOR (its PERK FLAGS)
 
     # -- the pool
     def header(self, pi):
@@ -959,7 +967,7 @@ class Run:
             return None                 # (24.4.5) no record for its MISSION SITE
         tnode, back = p
         return dict(hdr=pi, tnode=tnode, ord=d2 & 15, back=back,
-                    pay=pay(h['v0'], self.g['nodes'][node]['tier'], d2 >> 5, back),
+                    pay=pay(h['v0'], self.g['nodes'][node]['tier'], d2 >> 5, back, self.con),
                     v1=scale(h['v1'], self.g['nodes'][node]['tier']))
 
     def can(self, pi):
@@ -1102,6 +1110,16 @@ class Run:
             self.said.append(SAID[how])
         if ctx is not None and 'hold' in ctx:
             ctx['hold'] = [(0, 0) if i == I_MSN0 + k else (i, n) for i, n in ctx['hold']]
+
+    def abandon(self, k, ctx=None):
+        """(24.7, 15.10.3) THE PLAYER'S ABANDON (SCR's log page, Y): with
+        CONTRACTOR the giver's faction (its node's holder) loses
+        -CON_ABANDON standing first; then the ending ABANDONED"""
+        if self.con:
+            f = self.g['nodes'][self.m[k * ML_SIZE + ML_GNODE]]['faction']
+            if 1 <= f <= 6:
+                rep(self.m, f, CON_ABANDON)
+        self.end(k, ABANDONED, ctx)
 
     def content_fence(self, pkey, ctx=None):
         """(23.19.10) THE CONTENT VERSION - NAV's ne_pkey: a log written
@@ -1495,7 +1513,7 @@ def emit(out_dir):
          'MS_MOVEMAX   equ %d' % MOVE_MAX,
          'MS_BACKMAX   equ %d' % BACK_MAX,
          'MS_POIMAX    equ %d' % _N().MAX_POI,
-         'MS_PAYR      equ %d' % PAY_R,
+         'MS_PAYR      equ %d' % PAY_R, 'MS_CONPAY    equ %d' % CON_PAY, 'MS_CONAB     equ %d' % CON_ABANDON,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,
          'MS_FINE      equ %d' % FINE_CR, 'MS_SSALT     equ 0%04Xh' % MSITE_SALT,

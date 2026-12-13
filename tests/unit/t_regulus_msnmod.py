@@ -215,12 +215,15 @@ def offer(m, run, gs, pi, node, w):
 
 
 def offers(m, seeds, rnd):
+    import rrship as RS_
     bad, n, nback = [], 0, 0
     for gs in seeds:
         g, run = setup(m, gs)
         m.near("ms_ram")
         for node in range(len(g["nodes"])):
             tier = g["nodes"][node]["tier"]
+            run.con = bool(node & 1)            # (15.10.3) CONTRACTOR: half the nodes
+            m.poke(RUN + K["RRRN_PERKS"], [(1 << RS_.PK_CON) if run.con else 0])
             for pi in run.headers():
                 w = rnd.randrange(65536)
                 want = run.offer(pi, node, 0, w, tier)

@@ -991,6 +991,10 @@ def main():
     if a.emit:
         emit(a.emit, a.modules, k, a.cockpit, dparts)
         return 0
+    if not a.spine and a.modules:       # the spine is part of what the game
+        guess = os.path.join(os.path.dirname(a.modules[0]), "regulus.bin")
+        if os.path.exists(guess):       # claims: never print a total without it
+            a.spine = guess
     lay = layout(a.modules, k, a.cockpit, dparts)
     gen = os.path.join(os.path.dirname(a.spine) if a.spine else os.path.join(ROOT, "build"),
                        "rrgen")         # (no spine: the tree's own build)
@@ -1207,10 +1211,13 @@ def main():
              mbb - sum(lay[x][0] for x in MBLOCK), bkb * 16, shb,
              cp["TOPICS"][1] * 16, ", X1 %d" % (cp["X1"][1] * 16)
              if "X1" in cp else "", ckb * 1024 - cp["ALL"][1] * 16))
-    print("rrbudget: launch claim %d KB (%d bytes) + the spine %d = %d KB of "
-          "the ceiling %d (%d - read-ahead %d - margin %d): headroom %d KB"
-          % (ckb, cp["ALL"][1] * 16, spkb, tot, CEILING_KB,
-             FREE_KB, READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
+    print("rrbudget: REGULUS NEEDS %s KB of the ceiling %d KB, headroom %s KB "
+          "(the carve %d KB (%d bytes) + the spine %s KB; ceiling = %d - "
+          "read-ahead %d - margin %d)"
+          % (tot if sp else "?", CEILING_KB,
+             CEILING_KB - tot if sp else "? (no spine given - the total is NOT known)",
+             ckb, cp["ALL"][1] * 16, spkb if sp else "NOT COUNTED",
+             FREE_KB, READAHEAD_KB, MARGIN_KB))
     ntop = int(k.get("RRK_N", 0)) if "RRK_N" in k else len(re.findall(
         r"^RRK_T\d+_OFF equ", open(os.path.join(gen, "rrtopic.inc")).read(), re.M)) \
         if os.path.exists(os.path.join(gen, "rrtopic.inc")) else 0

@@ -545,7 +545,7 @@ STORE_KB = (17,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (60107, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (60174, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -672,7 +672,7 @@ STN_BYTES = (60107, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "owner's, 2026-12-13, no ABI change): +135 image - st_slrow's size letter "
              "before a mount's label, st_mwarn (st_flegal over every slot of the "
              "item's kind) and its words WILL NOT FIT THIS SHIP - 59,798. THE DRIVE'S GRADES (12.7.5.2, merged): "
-             "+309 - rd_derive's step 4a, the nibbles, the pane - 60,107")
+             "+309 - rd_derive's step 4a, the nibbles, the pane - 60,107 RR_ABI 183 (THE REAL PERKS, REGULUS-SPEC 15.10.3): +67, st_cusl (HARDPOINT's utility slot, 21 bytes, three call sites shorter by 4 each), st_kroom's SMUGGLER halving 8, the CONTRACTOR pay x 5/4 in the offer 21, rd_derive's JINK bit 13 - 60,174")
 
 
 def shl_map(src, rrgen):
@@ -1015,8 +1015,10 @@ def main():
           and min(r for _m, _s, r, _c in dirs) == 1,
           "the row after THE CARVE is the first module's lazy part: no module "
           "cache row", "RR_ABI 70: the cache's 24KB held a second STN")
-    print("t_regulus_budget: launch claim %d KB, spine %d + %d bytes"
-          % (zkb, u16(spine, 8), u16(spine, 10)))
+    spk = (u16(spine, 8) + u16(spine, 10) + 1023) // 1024
+    print("t_regulus_budget: REGULUS NEEDS %d KB of 454 (the carve %d KB + "
+          "the spine %d KB = %d + %d bytes)"
+          % (zkb + spk, zkb, spk, u16(spine, 8), u16(spine, 10)))
 
     # --- each module: directory, part, binary, header ----------------------
     by_name = {}

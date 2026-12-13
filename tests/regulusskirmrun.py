@@ -35,6 +35,10 @@ One boot, the 5150's CGA, by keys throughout (two pokes where named):
      end FROZEN, FSF_SKIRM - a SYSTEM flight's would dissolve), Enter:
      SETUP; Enter again: another skirmish, at ANOTHER place (another
      seed); Esc: SETUP, Esc: the title;
+     Between the first skirmish's check and the poke: the fight flown
+     546 ticks (15 s) - SCR's hail (nv_hk) empty and the message line free
+     of C:ANSWER throughout (REGULUS-SPEC 18.26.5 5, the owner 2026-12-13:
+     "I'm getting HAILED in QUICK SKIRMISH");
   1. NEW RUN (WREN, VANCE, the hub's START RUN): docked; its arrival's pages
      by Esc, LEAVE (the launch, the run's first save) - SYSTEM;
   2. Esc, Y: the title. The positive control - STATE's RUN block is the
@@ -49,6 +53,10 @@ One boot, the 5150's CGA, by keys throughout (two pokes where named):
      the bracket's entry count (RRI_DOORS) is the title's;
   4. Esc (SETUP), Esc (the title), CONTINUE: the run again from its save -
      'RN', the same CROWNS: the flight took nothing from the slot.
+
+Red (by hand, 2026-12-13): SCR's two RRSNF_SKIRM tests in nv_hupd taken
+out - step 0's watch reads nv_hk RRT_TK_PIRATE at its first look and
+'<NAME> C:ANSWER' on the line from ~36 ticks.
 
 Red (by hand, 2026-12-11): the tree before 40779d21e (SHL's Enter a
 SYSTEM flight from the first station, no RRSNF_SKIRM) - step 0 reads NAV at
@@ -191,6 +199,36 @@ def skirmish(m, p, what):
     return P
 
 
+def no_hail(m, p, what, ticks=546):
+    """REGULUS-SPEC 18.26.5 5 (the owner, 2026-12-13: "I'm getting HAILED in
+    QUICK SKIRMISH"): the skirmish flown on `ticks` ticks (15 s, a hail's
+    whole life) - every ~half second SCR's held hail (nv_hk) empty and the
+    message line free of C:ANSWER. Red before the fix: SCR raised the
+    pirate's hail on CONTACT's rise, the skirmish's first tick (nv_hk
+    RRT_TK_PIRATE, the line '<NAME> C:ANSWER' 36 ticks on)"""
+    import regulusgen as RG
+    hk = RG.bss_off("build/rrscr.lst", r"mov \[nv_hk\], bx")
+    seen, bad, t, res = 0, [], 0, 0
+    while t < ticks:
+        if p.block()["mode"] != K["RRMO_SYSTEM"]:
+            break                       # (the fight over: RESULT)
+        k = RG.scr_read(m, p, hk, 2)
+        line = RG.note(m, p)
+        if k is not None:
+            seen += 1
+            if k != b"\0\0" or b"C:ANSWER" in line:
+                bad.append("tick +%d: nv_hk %s, the line %r" % (t, k.hex(), line.rstrip(b"\0")))
+        p.wait_ticks(18)
+        t += 18
+    res = M.heap_read(m, lambda mm: mm.read((p.block()["segs"]["STATE"] << 4)
+                                             + S.offs_of("result"), 1)[0], "FS_result")
+    check(not bad and seen >= 6 and t >= 72,
+          "%s: flown %d ticks (%d looks; the fight %s): no hail held or on the line - "
+          "a skirmish is its fight (REGULUS-SPEC 18.26.5 5)%s"
+          % (what, t, seen, S.RES_NAMES[res] if res < len(S.RES_NAMES) else res,
+             "" if not bad else ": " + "; ".join(bad[:3])))
+
+
 def main():
     with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img",
                      machine="os8088_5150_cga_gla", quick=True, verbose=False) as ui:
@@ -223,6 +261,11 @@ def main():
         M.keystroke(m, "Enter")
         p1 = skirmish(m, p, "0. QUICK SKIRMISH")
         if p1 is None:
+            return
+        no_hail(m, p, "0. QUICK SKIRMISH")
+        if p.block()["mode"] != K["RRMO_SYSTEM"]:   # (killed while it flew:
+            check(False, "0. the skirmish ended in the hail's watch (mode %d): the "
+                  "rest of the row needs it flying" % p.block()["mode"])
             return
         M.heap_read(m, lambda mm: mm.write(
             (p.block()["segs"]["STATE"] << 4) + S.offs_of("result"),

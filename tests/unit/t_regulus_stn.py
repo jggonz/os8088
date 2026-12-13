@@ -1027,6 +1027,10 @@ def _refuel(s, c, form, rnd):
     r3 = bytearray(consumables(rnd, run3(k, list(h), rnd.choice((0, 9, 40, 300, 2500, 99999)),
                                          hull, hd, route, parts), k))
     r3[26] = 0                          # (no SET record: st_dock leaves it)
+    sh_ = RS.ship_unpack(bytes(r3[26:26 + RS.SHIP_SIZE]))   # (15.10.4: the tanks are
+    if sh_['jfuel'] >= RS.JTANK[k] and rnd.random() < 0.7:  # small - 3 to 6 - so a
+        sh_['jfuel'] = rnd.randrange(RS.JTANK[k])           # random fill is often
+        r3[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh_)        # full: room, mostly)
     setup(s, bytes(r3))
     fl = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
     s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl | K["RRSNF_RUN"]])
@@ -1603,6 +1607,8 @@ def contraband(s, rnd, n=400):
                      % (bh, got, RS.banned_line(bh, w)))
         s.setb("st_tspk", K["RRTS_BACK"])
         s.setb("st_tsid", poi)
+        smug = bool((node + poi) & 1)   # (15.10.3) SMUGGLER: half the cases
+        s.poke(RUN + K["RRRN_PERKS"], bytes([(1 << RS.PK_SMUG) if smug else 0]))
         run = s.state(RUN, K["RRRN_SIZE"])
         t = RS.here_trade(run, sysb)
         st_ = next(x for x in t["stations"] if x["poi"] == poi)
@@ -1615,8 +1621,10 @@ def contraband(s, rnd, n=400):
                              sid=poi, here=node, jumps=jumps, gseed=struct.unpack_from("<H", b, 4)[0],
                              law=t["law"], back=st_["back"], low=bool(RS.stnrec_get(stn, node, poi)[0]
                                                                      & RS.RRFS_LOW),
-                             level=RS.STN_NUM["level"][tier], trade=bytes(trade), credits=cr)
-        tag = "%04X node %d POI %d %s law %d" % (gs, node, poi, RS.CLASS_NAMES[cls], t["law"])
+                             level=RS.STN_NUM["level"][tier], trade=bytes(trade), credits=cr,
+                             smug=smug)
+        tag = "%04X node %d POI %d %s law %d%s" % (gs, node, poi, RS.CLASS_NAMES[cls], t["law"],
+                                                  " SMUGGLER" if smug else "")
         # THE CONDITIONS
         for nm, code, arg in (("ifcontra", 0x16, 0), ("iflaw", 0x17, rnd.randint(0, 3)), ("ifback", 0x18, 0),
                               ("iflot", 0x19, rnd.choice((1, 1, 3, 5)))):
@@ -2534,10 +2542,10 @@ def main():
         for c in cs:
             for _ in range(3):
                 refuel(s, c, form, frng)
-        for c in cs:
+        for i, c in enumerate(cs):
             outfit(s, c, form, orng)
             leave(s, form, orng)
-            market(s, c, form, orng)
+            market(s, c, form, orng, nofit=i % 6 == 5)  # (a sixth seeks a WON'T FIT row)
         check(kept(s, cs[::3], random.Random(0x5E1 + len(form))) > 10,
               "%s: (19.18.3.1) too few stations kept their selections to say anything" % form)
     # (19.4.1) the PANNIER cases mean what they say, on the host's side:
