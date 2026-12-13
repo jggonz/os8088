@@ -30902,9 +30902,18 @@ VID's SETUP draws the cockpit. NAV's `ne_pool` does what it always did:
 nothing when THE RUN'S RAM already holds this run's pool, a refusal when
 there is no run's RAM (no run, a recording, no cockpit composed - 13.2.2's
 lend asks the art buffer's key, which `rr_ckpose` now writes BEFORE the
-message goes), otherwise the roll and the read. NAV absent from M2, or a
+message goes), otherwise the roll and the read. NAV not LOADED in M2, or a
 REAL-MODE bracket on kern_mega (its read is the return door's, 23.14.3):
-`rr_npool` does nothing and NAV's first tick asks, as before. When the art
+`rr_npool` does nothing and NAV's first tick asks, as before. LOADED, not
+merely linked: `rr_blink` links an image M2 only HOLDS, and an image never
+entered has no context block bound (`rr_bindall` binds loaded slots), so
+`nv_enter` would take STATE and the service from zeros. The rows that leave
+M2 as it is - the attract demo's, a skirmish's FLIGHT - set a cockpit mode
+with NAV's image held from the door; as first built, `rr_npool` tested the
+link and the demo on a CGA or a Hercules far-called through a zero context
+and hung the machine (the title left idle 20 s; `regulusflight`'s host-set
+FLIGHT was the row that saw it). The test is now `rr_slnv`'s M2 occupant
+(+3 bytes, the spine 15,922 -> 15,925). When the art
 was already held (nothing composed, no message up) and a read is needed,
 `rr_sv_encrd` puts `LOADING...` up for it (`rr_npv`); `rr_video` takes it
 off. CONTINUE whose galaxy NAV's INIT makes reads under it too.
