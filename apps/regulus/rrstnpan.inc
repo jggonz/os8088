@@ -493,7 +493,9 @@ st_plast:
     jmp st_pl0
 .tag:
     or al, al
-    jz .x
+    jnz .zs12
+.zj12: ret
+.zs12:
     push ax
     call st_dsp
     pop ax
@@ -899,7 +901,9 @@ st_pgood:
     call st_pl0
     mov al, [st_pit]
     call st_trgi
-    jc .lx
+    jnc .zs13
+.zj13: ret
+.zs13:
     mov bl, [st_tr + si]
     mov si, st_s_kban
     or bl, bl

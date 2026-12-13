@@ -781,7 +781,9 @@ st_srec:
     dec ax
     mov dh, al
     cmp al, cl
-    jae .none
+    jb .zs19
+.zj19: jmp .none
+.zs19:
     mov bl, al
     xor bh, bh
     call st_poi
@@ -798,10 +800,10 @@ st_srec:
     jmp short .p
 .gt:
     cmp ah, STN_NKGATE          ; (17.12.7) a GATE speaks too: the gate
-    jne .none                   ; controller's talk
+    jne .zj19                   ; controller's talk
 .p:
     cmp dh, 0FFh
-    je .none
+    je .zj19
     mov [st_spoi], dh           ; A STATION: its model, faction, home, name
     mov bl, dh
     xor bh, bh

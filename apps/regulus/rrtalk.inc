@@ -1678,9 +1678,11 @@ st_tact:
     call st_tdx                 ; (a resource's amount)
     call st_ess
     cmp al, RRTO_TAKECR         ; THE OPS BY TABLE (st_tacts: the size
-    jb .ok                      ; pass, 2026-12 - where a compare each
+    jae .zs15  ; pass, 2026-12 - where a compare each
+.zj15: jmp .ok
+.zs15:
     cmp al, RRTO_BACKROOM       ; was); AL kept, the op
-    ja .ok
+    ja .zj15
     mov di, ax
     and di, 0FFh
     shl di, 1
@@ -1693,9 +1695,11 @@ st_tact:
     jne .rc                     ; no mission nothing; a give marks CARGO
     call st_tmc
     or bl, bl
-    jz .ok
+    jz .zj15
     cmp al, RRTO_GIVE
-    jne st_tgood
+    je .zs16
+.zj16: jmp st_tgood
+.zs16:
     push ax
     push bx
     mov al, [st_tmk]
@@ -1706,7 +1710,7 @@ st_tact:
     jmp st_tgood
 .rc:
     cmp bl, RRTK_RCR
-    jne st_tgood
+    jne .zj16
     mov bx, dx
     sub al, RRTO_TAKE - RRTO_TAKECR
     cmp al, RRTO_TAKECR
@@ -3328,9 +3332,11 @@ st_bget:
     mov es, [ms_rs]
     cmp bx, [es:MSE_NPOOL]
     pop es
-    jae .d
+    jb .zs17
+.zj17: jmp .d
+.zs17:
     cmp di, st_bel + 2 * ST_BELN
-    jae .d
+    jae .zj17
     mov al, bl
     push di
     mov di, ms_hdr
@@ -3404,7 +3410,9 @@ st_bget:
     jnz .pk
     xor ah, 80h
     call .tot
-    jz .r
+    jnz .zs18
+.zj18: ret
+.zs18:
 .pk:
     push ax
     mov al, [st_tsid]           ; x = in_hash(w_board)

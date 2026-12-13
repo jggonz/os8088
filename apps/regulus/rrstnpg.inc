@@ -389,7 +389,9 @@ st_pbox:
     jnz .pf
     mov bl, [st_sfac]           ; THE DOCKMASTER (21.8.1, rrfac.dock_face):
     cmp bl, RRTK_NFAC           ; the faction's row, the seed's high byte x
-    jae .ph                     ; n / 256 its face
+    jb .zs14  ; n / 256 its face
+.zj14: jmp .ph
+.zs14:
     xor bh, bh
     shl bx, 1
     shl bx, 1
@@ -402,7 +404,7 @@ st_pbox:
     mov bl, ah
     mov dl, [rrtk_dmf + 1 + si + bx]
     or dl, dl                   ; (none: NOBODY's row)
-    jz .ph
+    jz .zj14
     call st_pown
     cmp al, dl                  ; the player's own face passed over: the
     jne .dm                     ; row's first, the first's the second
@@ -430,7 +432,7 @@ st_pbox:
 .k:
     mov es, [rr_ctx + RRC_TABLES]
     cmp word [es:RRF_OFF], 'RR' ; (no PILOT STORE: the placeholder)
-    jne .ph
+    jne .zj14
     mov bl, al
     xor bh, bh
     shl bx, 1

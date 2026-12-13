@@ -118,10 +118,12 @@ st_frame:
     cmp bl, RRMO_HOLD
     je .m
     cmp bl, RRMO_STATION
-    jne .out
+    je .zs1
+.zj1: jmp .out
+.zs1:
 .m:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .out
+    je .zj1
     inc word [st_rep]
     call st_esc ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
     mov al, [es:RRSL + RRSL_HOLD] ; I, H, a dock): a screen afresh, even
@@ -575,11 +577,13 @@ st_fsave:
 st_trstk:
     mov byte [st_trok], 0
     cmp byte [st_scr], 0
-    je .x
+    jne .zs2
+.zj2: jmp .x
+.zs2:
     cmp byte [st_spoi], STN_NNOPOI
-    je .x
+    je .zj2
     cmp byte [st_tnk], 0
-    jne .x
+    jne .zj2
     test byte [st_rsvc], RRSS_MARKET
     jnz .x
     call st_tpoi
@@ -1354,7 +1358,9 @@ st_kinv:
     cmp byte [st_tab], 0
     jne .nw
     call st_kswap
-    jnc .x
+    jc .zs3
+.zj3: ret
+.zs3:
 .nw:
     cmp ah, RRKY_HELP_2          ; H (F1): the tutorial, back to the hold
     jne .nh
@@ -1698,14 +1704,16 @@ st_kstn:
     cmp al, 'u'
     jne .d
     or ah, ah
-    jz .x
+    jz .zj4
     dec ah
     jmp short .mv
 .d:
     cmp al, 'd'
     jne .lr
     cmp ah, ST_MLAST
-    jae .x
+    jb .zs4
+.zj4: ret
+.zs4:
     inc ah
 .mv:
     mov word [st_qty], 0FFFFh   ; (19.18.15: REARM's quantity starts ALL)
@@ -1721,9 +1729,9 @@ st_kstn:
     jmp st_foot
 .lr:                            ; (19.18.15) LEFT, RIGHT on a live REARM: its
     cmp ah, M_REARM             ; QUANTITY a tenth of its MAX (rounded up)
-    jne .x                      ; down or up
+    jne .zj4                      ; down or up
     or al, al
-    jz .x
+    jz .zj4
     push ax
     mov al, ah
     call st_ent                 ; ([st_qmax], [st_qty] held to it)
@@ -1735,14 +1743,14 @@ st_kstn:
     xchg ax, dx
     pop ax
     cmp byte [st_eok], 0
-    je .x
+    je .zj4
     call st_qkey
     jmp short .redo
 .ent:
     mov al, [st_sel]            ; (greyed: its fact is the detail line, and
     call st_ent                 ; Enter does nothing)
     cmp byte [st_eok], 0
-    je .x
+    je .zj4
     mov al, [st_sel]
     cmp al, M_REARM             ; (19.18.15: REARM buys its quantity; SELL's
     je .e3                      ; starts at its MAX, 0FFFFh - the whole
@@ -2618,12 +2626,12 @@ st_ent:
     ja .rep
     mov si, st_s_nomkt
     test byte [st_svc], RRSS_MARKET
-    jnz .why
+    jnz .zj5
     mov si, st_s_nosale         ; BUY: the market's page, if it sells
     cmp al, M_BUY               ; anything
     jne .sl
     cmp byte [st_stkn], 0
-    je .why
+    je .zj5
     mov si, st_s_dmkt
     jmp .live
 .sl:
@@ -2634,11 +2642,11 @@ st_ent:
     jne .arm
     mov si, st_s_norep
     test byte [st_svc], RRSS_REPAIR
-    jnz .why
+    jnz .zj5
     call st_rcost
     mov si, st_s_dnone
     or ax, ax
-    jz .why
+    jz .zj5
     mov [st_enum], ax
     mov word [st_enum + 2], 0
     mov cx, [st_ucell]          ; one unit: a hull point's, or a section's
@@ -2651,7 +2659,9 @@ st_ent:
 .r1:
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jnc .zs5
+.zj5: jmp .why
+.zs5:
     call st_rdo
     mov si, st_s_drep
     jmp .newn
@@ -2660,7 +2670,7 @@ st_ent:
     jne .fuel
     mov si, st_s_noarm
     test byte [st_svc], RRSS_REARM
-    jnz .why
+    jnz .zj5
     call st_rlist
     mov si, st_s_rfull
     jmp short .list
@@ -2669,7 +2679,7 @@ st_ent:
     jne .out
     mov si, st_s_nofuel
     test byte [st_svc], RRSS_REFUEL
-    jnz .why
+    jnz .zj5
     call st_flim
     mov cx, 0FFFFh              ; the cheapest unit still wanted
     or al, al
@@ -2689,25 +2699,27 @@ st_ent:
     mov bx, [st_cls]            ; is sold out
     mov al, [es:SHIP + RRSH_JFUEL]
     cmp al, [bx + STNC_JTANK]
-    jae .why
+    jae .zj5
     mov si, st_s_nojf
     test byte [st_svc], RRSS_JFUEL
-    jnz .why
+    jz .zs6
+.zj6: jmp .why
+.zs6:
     mov si, st_s_sold
     jmp .why
 .f3:
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jc .zj6
     mov si, st_s_dfch
     jmp .live
 .list:
     cmp byte [st_pln], 0        ; nothing to buy: SI's fact
-    je .why
+    je .zj6
     call st_lcost
     mov si, st_s_nocr
     call st_canpay
-    jc .why
+    jc .zj6
     mov word [st_qcap], 0FFFFh  ; (19.18.15) ITS MAX: what REARM ALL buys
     xor al, al                  ; (rrship.rearm_max)
     call st_buy
@@ -4115,7 +4127,9 @@ st_opline:
     je .fm                      ; in the form, the cursor's slot at row 0
     add al, [st_sofs]           ; and the form's window under it (the
     cmp al, [st_nsl]            ; slots' own window, 19.14.5)
-    jae .x
+    jb .zs7
+.zj7: jmp .x
+.zs7:
     push word [st_t3]
     mov [st_t3], ax
     call st_slline
@@ -4134,7 +4148,7 @@ st_opline:
     dec ax
     add al, [st_fofs]
     cmp al, [st_frn]
-    jae .x
+    jae .zj7
     mov [st_fri], al
     mov bl, al
     xor bh, bh
@@ -4369,9 +4383,11 @@ st_pane:
     jmp .rr
 .m2:
     cmp byte [st_t1], 0         ; RACK a/b  RSV c/d
-    je .ups
+    jne .zs8
+.zj8: jmp .ups
+.zs8:
     call st_pk
-    jnz .ups
+    jnz .zj8
     mov si, st_s_rack
     call st_dcat
     call st_ess
@@ -5189,12 +5205,14 @@ st_mentry:
     mov al, [st_fitem]
     call st_hfind
     mov si, st_s_hfull
-    jc .t
+    jnc .zs9
+.zj9: jmp .t
+.zs9:
     call st_mrack               ; (its first rack: an ARMOURY entry, 88)
     jz .r0
     call st_afree
     mov si, st_s_armfull
-    jc .t
+    jc .zj9
 .r0:
     mov ax, 1                   ; (19.18.15) THE QUANTITY's MAX: a good that
     mov bl, [st_fitem]          ; stacks, what the hold takes and the bank
@@ -6148,10 +6166,10 @@ st_detail:
 st_dcell:
     call st_cellget
     mov si, st_s_dbrk
-    jc st_dcat
+    jc st_dsell.zj10
     mov si, st_s_dempty
     or al, al
-    jz st_dcat
+    jz st_dsell.zj10
     mov [st_t3], ax
     mov al, ah                  ; n NAME  mT  vCR (MISSION, KEEP)
     call st_dnum
@@ -6185,16 +6203,18 @@ st_dcell:
 st_dsell:
     call st_cellget
     mov si, st_s_dbrk
-    jc st_dcat
+    jnc .zs10
+.zj10: jmp st_dcat
+.zs10:
     mov si, st_s_dempty
     or al, al
-    jz st_dcat
+    jz .zj10
     mov [st_t3], ax
     mov bl, al
     call st_iflags
     mov si, st_s_nfs
     test al, ITF_MISSION | ITF_KEEP
-    jnz st_dcat
+    jnz .zj10
     mov al, [st_t3 + 1]         ; (19.18.15) n its QUANTITY, held to the
     xor ah, ah                  ; stack
     call st_qclamp
@@ -6210,10 +6230,10 @@ st_dsell:
     mov bl, [st_tr + si]
     mov si, st_s_knwnt          ; (28.12.6) a settlement: THEY DON'T WANT IT
     cmp byte [st_surf], 0
-    jne st_dcat
+    jne .zj10
     mov si, st_s_nbuy
     or bl, bl                   ; (28.11.11) no role at a market: contraband
-    jnz st_dcat                 ; the station's faction bans - BANNED HERE
+    jnz .zj10                 ; the station's faction bans - BANNED HERE
     mov si, st_s_kban           ; (and where to go instead)
     call st_dcat
     jmp st_kbsay
@@ -6363,12 +6383,14 @@ st_foot:
     call st_tclr
     mov si, st_s_tlrn           ; (20.16.3) the dock's NOTE until a key
     cmp byte [st_dnote], 0
-    jne .f
+    je .zs11
+.zj11: jmp .f
+.zs11:
     mov si, st_s_fpop           ; (19.18.14: the popup's own; on SELL's
     cmp byte [st_popu], 0       ; grid ENTER:SELL ESC:BACK, 19.12.2)
     je .np
     cmp byte [st_scr], 0
-    je .f
+    je .zj11
     mov si, st_s_fqsel          ; (19.18.15: SELL's quantity)
     jmp .f
 .np:
