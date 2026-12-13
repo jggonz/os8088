@@ -308,13 +308,14 @@ class Fit(tuple):
     upg = (0,) * 8
     util = (0, 0)
     arm = (RS.ARM_EMPTY,) * RS.ARMOURY_N
+    dup = 0                 # (12.7.5.2) the DRIVE's grades, RRSH_DRVUP
 
 
 def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     b = bytearray(RS.RUN_SAVED)
     sh = RS.ship_fresh(cls, list(parts))
     sh.update(hull=hull, hdmg=hdmg, route=route, upg=list(getattr(parts, 'upg', (0,) * 8)),
-              util=list(getattr(parts, 'util', (0, 0))),
+              util=list(getattr(parts, 'util', (0, 0))), dup=getattr(parts, 'dup', 0),
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
     for n, e in enumerate(getattr(parts, 'arm', ())):
         a0 = RS.run3_at('run_armoury')     # (284 since RR_ABI 104; 236 before)
@@ -455,6 +456,9 @@ def fitted_case(rnd, k, parts, h, hd):
     # jammed slot or two - the panel's TRK and JAM lines, the derivation's
     # none (out of the case's own draws: the stream after it is unmoved)
     f.talkx = (0, 1, 4, 8, 5, 12, 0, 13)[(upg[4] ^ upg[6] ^ util[0] ^ k) & 7]
+    # (12.7.5.2) THE DRIVE's grades on some, a hostile nibble now and then
+    # (the last draw of the case: the stream before it is unmoved)
+    f.dup = rnd.choice((0, 0, 0x01, 0x03, 0x20, 0x31, 0x12, 0x33, 0x4F, 0xC2))
     return f
 
 
@@ -1182,6 +1186,8 @@ def outfit(s, c, form, rnd):
             KINDS[row[0]] = KINDS.get(row[0], 0) + 1
             if sl in RS.SL_PART and row[0] in (RS.O_FIT, RS.O_REMOVE, RS.O_SELL):
                 PARTK[row[0]] = PARTK.get(row[0], 0) + 1    # (19.18.5.1: a PART slot)
+            if sl == RS.SL_DRIVE and row[0] == RS.O_UP:
+                KINDS['drive'] = KINDS.get('drive', 0) + 1  # (12.7.5.2)
             if row[0] == RS.O_FIT and RS.item(v['hold'][row[1]][0], v.get('arm')).get('rounds'):
                 KINDS['rounds'] = KINDS.get('rounds', 0) + 1
             s.key("enter")
@@ -1190,9 +1196,9 @@ def outfit(s, c, form, rnd):
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             gv = RS.run_view(bytes(g))
             want = (v['credits'], v['ship']['parts'], v['ship']['upg'], v['ship']['util'], v['ship']['ammo'],
-                    v['ship']['rsv'], v['hold'], [tuple(e) for e in v['arm']])
+                    v['ship']['rsv'], v['hold'], [tuple(e) for e in v['arm']], v['ship'].get('dup', 0))
             got = (gv['credits'], gv['ship']['parts'], gv['ship']['upg'], gv['ship']['util'], gv['ship']['ammo'],
-                   gv['ship']['rsv'], gv['hold'], gv['arm'])
+                   gv['ship']['rsv'], gv['hold'], gv['arm'], gv['ship']['dup'])
             ok &= check(got == want, "%s: slot %d row %d %r taken: %r, rrship %r" % (tag, cur, f, row, got, want))
             refit = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], 1)[0]
             ok &= check(refit == 1, "%s: a take left RRSL_REFIT %d" % (tag, refit))
@@ -2462,6 +2468,8 @@ def main():
              KINDS.get('rounds', 0), KINDS.get(RS.O_UP, 0)))
     check(KINDS.get(RS.O_SELL, 0) > 10 and KINDS.get(RS.O_REMOVE, 0) > 10 and KINDS.get('rounds', 0) > 5,
           "OUTFIT's SELL, REMOVE and a fit with rounds too rarely taken to say anything")
+    print("t_regulus_stn: OUTFIT's DRIVE grades bought (12.7.5.2): %d" % KINDS.get('drive', 0))
+    check(KINDS.get('drive', 0) > 5, "a DRIVE grade bought at OUTFIT too rarely to say anything")
     print("t_regulus_stn: OUTFIT's PART slots (19.18.5.1): %d FIT, %d REMOVE, %d SELL"
           % (PARTK.get(RS.O_FIT, 0), PARTK.get(RS.O_REMOVE, 0), PARTK.get(RS.O_SELL, 0)))
     check(PARTK.get(RS.O_FIT, 0) > 5 and PARTK.get(RS.O_REMOVE, 0) + PARTK.get(RS.O_SELL, 0) > 5,
@@ -2527,6 +2535,10 @@ def main():
     # written, and every part offered to every part slot
     red(img, lst, "a part fitted that never reaches its slot", r"mov \[es:SHIP \+ RRSH_PARTS \+ bx\], cl",
         "st_fit1", lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    # (12.7.5.2) a DRIVE grade bought that never reaches RRSH_DRVUP
+    red(img, lst, "a DRIVE grade bought, never written", r"mov \[es:SHIP \+ RRSH_DRVUP\], dl",
+        "st_fup1", lambda b: b"\x90" * len(b),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
     red(img, lst, "a part offered to another slot's part", r"call st_ppok", "st_frows",
         lambda b: b"\x38\xC0\x90",       # cmp al, al: ZF, every part a candidate

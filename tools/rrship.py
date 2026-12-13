@@ -197,6 +197,15 @@ UPS_CAPACITY, UPS_REGULATOR = 1, 2
 UPP_OUTPUT, UPP_STORE = 1, 2
 UPS_NAMES = (None, 'CAPACITY', 'REGULATOR')
 UPP_NAMES = (None, 'OUTPUT', 'STORE')
+# ...and the DRIVE part's (the owner, 2026-12-13: "we're missing a critical
+# upgrade - TURN RATE"; REGULUS-SPEC 12.7.5.2): TURN turn_rate x (10 + g) /
+# 10 (+10/20/30%, the owner's), SPEED speed_max x (20 + g) / 20 (+5/10/15%,
+# a placeholder) - each at least + g (the minimum step), before the load.
+# Kept in the ship record's last byte (RRSH_DRVUP 39, spare until then): the
+# TURN grade the low nibble, the SPEED grade the high, a nibble past 3 none
+UPD_TURN, UPD_SPEED = 1, 2
+UPD_NAMES = (None, 'TURN', 'SPEED')
+DRV_TURN_DEN, DRV_SPEED_DEN = 10, 20
 UP_GRADE_MAX = 3
 UP_CAP = {UP_FOCUS: 2}  # FOCUS to grade 2 on any one weapon (11.6)
 UP_VALUE = 200          # an upgrade's value: UP_VALUE x grade squared (4.4)
@@ -257,6 +266,37 @@ def up_more(v, num, g, top):
     if MINSTEP:
         n = max(n, v + g)
     return min(top, n)
+
+
+def up_den(v, den, g, top):
+    """A DRIVE grade (12.7.5.2): v x (den + g) / den (a floor), at least
+    v + g (the minimum step), at most `top`."""
+    n = v * (den + g) // den
+    if MINSTEP:
+        n = max(n, v + g)
+    return min(top, n)
+
+
+def drv_ups(b):
+    """The ship record's DRIVE byte (RRSH_DRVUP) as the two upgrade bytes
+    the slots read ((UPD_TURN << 4) | g, (UPD_SPEED << 4) | g; 0 none) - the
+    file is hostile: a nibble past 3 is no grade."""
+    t, s = b & 15, b >> 4 & 15
+    return ((UPD_TURN << 4 | t) if 1 <= t <= UP_GRADE_MAX else 0,
+            (UPD_SPEED << 4 | s) if 1 <= s <= UP_GRADE_MAX else 0)
+
+
+def drv_byte(ups):
+    """drv_ups' inverse: two upgrade bytes (either order) -> the record's
+    DRIVE byte."""
+    b = 0
+    for u in ups:
+        if u and 1 <= u & 15 <= UP_GRADE_MAX:
+            if u >> 4 == UPD_TURN:
+                b = b & 0xF0 | u & 15
+            elif u >> 4 == UPD_SPEED:
+                b = b & 0x0F | (u & 15) << 4
+    return b
 
 
 def up_less(v, num, den, g, bottom):
@@ -1327,6 +1367,14 @@ def fitted(cls, parts, upg=(0,) * 8):
             d['plant'] += g if MINSTEP else (1 if g >= 2 else 0)
         elif st == UPP_STORE:
             d['energy_max'] = up_more(d['energy_max'], 8 + 2 * g, g, 0xFFFF)
+    # the DRIVE part's (12.7.5.2): upg[8], when given, is the record's DRIVE
+    # byte (ship_clean's ninth) - TURN, then SPEED, before the load
+    for u in drv_ups(upg[8] if len(upg) > 8 else 0):
+        st, g = u >> 4, u & 15
+        if st == UPD_TURN:
+            d['turn_rate'] = up_den(d['turn_rate'], DRV_TURN_DEN, g, 255)
+        elif st == UPD_SPEED:
+            d['speed_max'] = up_den(d['speed_max'], DRV_SPEED_DEN, g, 0xFFFF)
     return d, mass
 
 
@@ -1342,6 +1390,7 @@ UP_SAYS = {UP_RATE: (lambda w, r: w['cool'], -1), UP_POWER: (lambda w, r: w['dmg
 # ...and each part stat: (the derived block's field, its direction)
 UPS_SAYS = {UPS_CAPACITY: ('shield_max', 1), UPS_REGULATOR: ('shield_delay', -1)}
 UPP_SAYS = {UPP_OUTPUT: ('plant', 1), UPP_STORE: ('energy_max', 1)}
+UPD_SAYS = {UPD_TURN: 'turn_rate', UPD_SPEED: 'speed_max'}
 
 
 def minstep_problems():
@@ -1399,6 +1448,30 @@ def minstep_problems():
                             if prev is not None and (v - prev) * dirn <= 0:
                                 bad.append('%s %s grade %d: %d -> %d (part %d, with %02Xh)' % (
                                     CLASSES[k]['name'], fld, g, prev, v, pid, o))
+                            prev = v
+    # the DRIVE's (12.7.5.2): every grade of TURN and SPEED, beside no other
+    # or the other at any grade, on every class with each drive part, AS
+    # FLOWN - derive_fields' block, the load applied - at every load factor
+    # the hold can give (F_MIN .. 256: cargo 0 up to a full hold)
+    pids = [0] + [i for i in range(1, PART_N) if PARTS[i] and PARTS[i]['slot'] == PS_DRIVE]
+    for k in range(len(CLASSES)):
+        mass = CLASSES[k]['mass']
+        loads = [4 * j for j in range(min(mass, 255) + 1)]     # (every factor: F_MIN at
+                                                                # cargo >> 2 = mass)
+        for pid in pids:
+            parts = [0] * 6
+            parts[PS_DRIVE] = pid
+            for st, fld in UPD_SAYS.items():
+                ot = [x for x in UPD_SAYS if x != st][0]
+                for og in range(UP_GRADE_MAX + 1):
+                    for cargo in loads:
+                        prev = None
+                        for g in range(UP_GRADE_MAX + 1):
+                            upg = [0] * 8 + [drv_byte((up(st, g) if g else 0, up(ot, og) if og else 0))]
+                            v = derive_fields(k, parts, cargo, upg)[fld]
+                            if prev is not None and v <= prev:
+                                bad.append('%s DRIVE %s grade %d: %d -> %d (part %d, other %d, cargo %d)' % (
+                                    CLASSES[k]['name'], UPD_NAMES[st], g, prev, v, pid, og, cargo))
                             prev = v
     return bad
 
@@ -1546,7 +1619,9 @@ def ship_clean(sh):
     part's id 0, or one of PARTS in its own slot, else 0; a mount's upgrades
     up_clean's and then only a stat the weapon takes (up_fits) at a grade
     its cap allows (FOCUS 2), else 0 - a STOCK mount's are not read; the
-    SHIELD's and the PLANT's up_clean's; a utility 0 (stock), U_EMPTY or an
+    SHIELD's and the PLANT's up_clean's - and a NINTH upgrade byte, the
+    DRIVE's (RRSH_DRVUP, 12.7.5.2: drv_ups' nibbles, a past-3 one none),
+    which fitted() reads; a utility 0 (stock), U_EMPTY or an
     id under U_N, else U_EMPTY - and (RR_ABI 149, REGULUS-SPEC 20.16.2) a
     slot a talk JAMMED (the record's 'jam', RRRN_TALKX's slot bits: run_ship
     reads them) U_EMPTY, whatever it flies: the guest's rd_uid."""
@@ -1566,6 +1641,7 @@ def ship_clean(sh):
         if pid and not (pid < PART_N and PARTS[pid]['slot'] == slot):
             parts[slot] = 0
     upg[4:8] = list(up_clean(SL_SHIELD, upg[4:8]))
+    upg = upg[:8] + [drv_byte(drv_ups(sh.get('dup', 0)))]  # (12.7.5.2) the DRIVE's,
     utils = [u if u in (0, U_EMPTY) or u < U_N else U_EMPTY for u in sh['util']]
     jam = sh.get('jam', 0)
     utils = [U_EMPTY if jam >> k & 1 else u for k, u in enumerate(utils)]
@@ -1972,7 +2048,8 @@ def repair(credits, hull, hull_max, ship, hull_cr=REPAIR_HULL_CR, cell_cr=REPAIR
 # RESERVES and the two fuel tanks (F1's: 0 until that wave)
 SHIP_FMT = '<BBHHHBBBB6sBBI2s8sHHBB'   # set, class, hull, shield, energy, racks x2,
 SHIP_SIZE = 40                         # flares, route, parts, brk, jfuel, hdmg,
-assert struct.calcsize(SHIP_FMT) == SHIP_SIZE   # util x2, upg x8, rsv x2, sfuel, 0
+assert struct.calcsize(SHIP_FMT) == SHIP_SIZE   # util x2, upg x8, rsv x2, sfuel, and
+SH_DRVUP = 39                          # (12.7.5.2) the DRIVE's grades: 'dup'
 SH_PARTS, SH_UTIL, SH_UPG, SH_RSV = 12, 24, 26, 34
 
 
@@ -1980,15 +2057,16 @@ def ship_pack(d):
     return struct.pack(SHIP_FMT, d['set'], d['cls'], d['hull'], d['shield'], d['energy'], d['ammo'][0],
                        d['ammo'][1], d['flares'], d['route'], bytes(d['parts']), d['brk'],
                        d.get('jfuel', 0), d['hdmg'], bytes(d.get('util', (0, 0))),
-                       bytes(d.get('upg', (0,) * 8)), *d.get('rsv', (0, 0)), d.get('sfuel', 0), 0)
+                       bytes(d.get('upg', (0,) * 8)), *d.get('rsv', (0, 0)), d.get('sfuel', 0),
+                       d.get('dup', 0))
 
 
 def ship_unpack(b):
     (st, cls, hull, sh, en, a0, a1, fl, rt, parts, brk, jf, hdmg, util, upg, r0, r1, sf,
-     _r) = struct.unpack(SHIP_FMT, b)
+     dup) = struct.unpack(SHIP_FMT, b)
     return dict(set=st, cls=cls, hull=hull, shield=sh, energy=en, ammo=[a0, a1], flares=fl,
                 route=rt, parts=list(parts), brk=brk, hdmg=hdmg, jfuel=jf, util=list(util),
-                upg=list(upg), rsv=[r0, r1], sfuel=sf)
+                upg=list(upg), rsv=[r0, r1], sfuel=sf, dup=dup)
 
 
 def stock_reserves(cls):
@@ -2008,7 +2086,7 @@ def ship_fresh(cls, parts=(0,) * PART_SLOTS):
     return dict(set=1, cls=cls, hull=s.hull_max, shield=s.shield_max, energy=s.energy_max,
                 ammo=[s.w[0].ammo, s.w[1].ammo], flares=s.flares, route=0, parts=list(parts),
                 brk=0, hdmg=0, jfuel=JTANK[cls], util=[0, 0], upg=[0] * 8, rsv=stock_reserves(cls),
-                sfuel=STANK[cls])
+                sfuel=STANK[cls], dup=0)
 
 # ---------------------------------------------------------------------------
 # META per slot (64 bytes) and the slot record (512) - REGULUS-SPEC 19.7
@@ -3700,6 +3778,7 @@ SL_LABEL = ('GUN', 'ALT', 'UTIL1', 'UTIL2', 'SHIELD', 'PLANT', 'DRIVE', 'ARMOUR'
 SL_PART = {SL_SHIELD: PS_SHIELD, SL_PLANT: PS_PLANT, SL_DRIVE: PS_DRIVE, SL_ARMOUR: PS_ARMOUR}
 UPS_LABEL = (None, 'CP', 'RE')      # the SHIELD part's upgrades' short words
 UPP_LABEL = (None, 'OU', 'ST')      # the PLANT part's
+UPD_LABEL = (None, 'TN', 'SP')      # the DRIVE part's (12.7.5.2)
 SL_N = 8
 
 
@@ -3729,6 +3808,8 @@ def slot_ups(v, sl):
         return up_clean(sl, v['ship']['upg'][4:6])
     if sl == SL_PLANT:
         return up_clean(sl, v['ship']['upg'][6:8])
+    if sl == SL_DRIVE:                  # (12.7.5.2) the record's DRIVE byte
+        return drv_ups(v['ship'].get('dup', 0))
     return ()
 
 
@@ -3750,6 +3831,8 @@ def up_words(sl, u):
         return UPS_LABEL[st], UPS_NAMES[st], UP_GRADE_MAX
     if sl == SL_PLANT:
         return UPP_LABEL[st], UPP_NAMES[st], UP_GRADE_MAX
+    if sl == SL_DRIVE:
+        return UPD_LABEL[st], UPD_NAMES[st], UP_GRADE_MAX
     return UP_LABEL[st], UP_NAMES[st], UP_CAP.get(st, UP_GRADE_MAX)
 
 
@@ -3794,6 +3877,10 @@ def slot_pane(v, sl, form='lo'):
                                  ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE +', '%d')):
                 if p_.get(key, 0):
                     L.append(lab + f_ % (armour_pct(p_[key]) if key == 'armour' else p_[key]))
+        if sl == SL_DRIVE:              # (12.7.5.2) the DRIVE's as flown, unladen:
+            d = fit_view(v['cls'], [0, 0] + list(sh['parts'][2:]),  # its TURN and
+                         [0] * 8 + [sh.get('dup', 0)])[0]          # SPEED grades
+            L += ['SPEED %d' % d['speed_max'], 'TURN %d' % d['turn_rate']]
     for u in slot_ups(v, sl):
         if u:
             _, nm, cap = up_words(sl, u)
@@ -5001,7 +5088,7 @@ O_PICK = (O_UP, O_FIT, O_SELL, O_REMOVE)    # the form's selectable rows
 def _ups_of(v, sl):
     """(the stats a slot can buy a grade of, in the form's order, the slot's
     upgrade bytes, the grade cap of a stat)."""
-    if sl in (SL_SHIELD, SL_PLANT):
+    if sl in (SL_SHIELD, SL_PLANT, SL_DRIVE):
         ups = slot_ups(v, sl)
         own = [u >> 4 for u in ups if u]
         return own + [x for x in (1, 2) if x not in own], ups
@@ -5265,6 +5352,9 @@ def slot_upgrade(v, sl, stat):
     sh = v['ship']
     cu = slot_ups(v, sl)
     g = _grade(cu, stat)
+    if sl == SL_DRIVE:                      # (12.7.5.2) the DRIVE byte's nibble
+        sh['dup'] = drv_byte(cu + ((stat << 4) | (g + 1),))
+        return
     if sl in (SL_GUN, SL_ALT):
         if sh['parts'][sl] == 0:            # a STOCK mount: its weapon, its upgrades
             sh['parts'][sl] = mount_now(v, sl)[0]
@@ -6108,9 +6198,9 @@ def emit_stn(outdir):
     # after another, NUL-ended, an entry with none an empty string; st_strn
     # finds the n-th - where each was a pointer table or a padded row)
     W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode() + b'\0')
-                                          for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
+                                          for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:] + UPD_NAMES[1:]))
     W.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())
-                                          for n_ in UP_LABEL + UPS_LABEL[1:] + UPP_LABEL[1:]))
+                                          for n_ in UP_LABEL + UPS_LABEL[1:] + UPP_LABEL[1:] + UPD_LABEL[1:]))
     L.append('stn_upfit: dw %s' % ', '.join(str(sum(1 << x for x in range(1, 13) if w_ and up_fits(w_, x)))
                                             for w_ in range(W_N)))
     for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
@@ -6421,7 +6511,7 @@ def emit_dtab(outdir):
     L = ['; rrdtab.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.13). DO NOT EDIT.',
          'RD_NCLASS equ %d' % CLASS_N, 'RD_NPART equ %d' % PART_N, 'RD_NITEM equ %d' % ITEM_N,
          'RD_NW equ %d' % W_N, 'RD_WAUTO equ %d' % W_THISTLE, 'RD_ARMMAX equ %d' % S.ARMOUR_MAX,
-         'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN,
+         'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN, 'RD_DTURN equ %d' % DRV_TURN_DEN, 'RD_DSPEED equ %d' % DRV_SPEED_DEN,
          'RD_IARM equ %d' % I_ARMOURY, 'RD_ARMN equ %d' % ARMOURY_N, 'RD_ARMPART equ %d' % ARM_PART,
          'RD_FOCUS equ %d' % UP_FOCUS, 'RD_FOCUSCAP equ %d' % UP_CAP[UP_FOCUS]]
     assert [i for i in range(1, W_N) if WEAPONS[i]['form'] == WT_AUTO] == [W_THISTLE]
@@ -8869,6 +8959,29 @@ def selfcheck():
     check(any(x.startswith('FLINT POWER grade 1: 2 -> 2') for x in red)
           and any(x.startswith('WREN plant grade 1') for x in red),
           'red arm: the formula alone was not caught (FLINT POWER, the WREN\'s OUTPUT 1)')
+    # THE DRIVE's grades (the owner, 2026-12-13; REGULUS-SPEC 12.7.5.2): the
+    # worked values (a WREN's TURN 140 -> 154 / 168 / 182, SPEED 2700 -> 2835
+    # / 2970 / 3105), the byte's nibbles both ways, a hostile nibble none -
+    # and the red arm: a grade never applied (up_den the identity) is caught
+    wd = [derive_fields(0, [0] * 6, 0, [0] * 8 + [g | g << 4]) for g in range(4)]
+    check([(x['turn_rate'], x['speed_max']) for x in wd] == [(140, 2700), (154, 2835), (168, 2970), (182, 3105)],
+          'the DRIVE grades on a WREN: %r' % [(x['turn_rate'], x['speed_max']) for x in wd])
+    check(drv_ups(0x32) == (0x12, 0x23) and drv_ups(0x4F) == (0, 0) and drv_byte((0x23, 0x11)) == 0x31
+          and drv_byte(drv_ups(0xC1)) == 0x01, 'the DRIVE byte (RRSH_DRVUP) and its two upgrade bytes')
+    v_ = dict(cls=0, ship=ship_fresh(0), hold=hold_empty())
+    for st_, g_ in ((UPD_TURN, 1), (UPD_SPEED, 1), (UPD_TURN, 2)):
+        slot_upgrade(v_, SL_DRIVE, st_)
+    check(v_['ship']['dup'] == 0x12 and slot_ups(v_, SL_DRIVE) == (0x12, 0x21)
+          and _ups_of(v_, SL_DRIVE)[0] == [1, 2], 'OUTFIT buys DRIVE grades into RRSH_DRVUP')
+    sv = globals()['up_den']
+    globals()['up_den'] = lambda v, den, g, top: v
+    try:
+        red = minstep_problems()
+    finally:
+        globals()['up_den'] = sv
+    check(any(x.startswith('WREN DRIVE TURN grade 1: 140 -> 140') for x in red)
+          and any(x.startswith('WREN DRIVE SPEED grade 1') for x in red),
+          'red arm: a DRIVE grade never applied was not caught')
     check(weapon_rec(W_FLINT, (up(UP_POWER, 1), 0))['dmg'] == 3
           and weapon_rec(W_SERPENTINE, (up(UP_SHIELDB, 1), 0))['split'] == 0x5D
           and fitted(0, [0] * 6, [0] * 6 + [up(UPP_OUTPUT, 1), 0])[0]['plant'] == CLASSES[0]['plant'] + 1
