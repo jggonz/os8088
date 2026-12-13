@@ -427,7 +427,15 @@ here so they are not lost. None of them is built.
   hull in the fight's last 2 minutes and needed ~5.5 minutes of fire to
   kill it. The same "rounds to nothing" the minimum-step rule fixed for
   upgrades (12.7.5.1) - the balance pass decides (a minimum step per tier,
-  or larger numbers everywhere).
+  or larger numbers everywhere). **DONE 2026-12-13 (the owner's decision:
+  the minimum step; REGULUS-SPEC 26.14, `RR_SIMVER` 70)**: a tier over
+  100% scales hull, shield and a mount's dmg at least one unit past the
+  tier whose scale is next below it (`rrsim.tier_scaled`, FLT's `fl_tsv`),
+  a cut keeps the formula at least 1; a 2-damage beam is now 1 1 1 3 4 5 6
+  7 by tier. Measured (HUMAN pilot, 26.14's table): stock EARLY fits now
+  LOSE the tier-5-7 PROWLER and PICKET they used to outlast (a WREN v a
+  tier-7 PROWLER 100% -> 0% won) - the balance pass's to tune; no
+  retuning was done beyond the rule.
 - **The recorder keeps the LAST segment of a long fight**: the ring holds
   1,024 records or 128 checkpoints; human play fills it in ~4.8 minutes,
   after which a new segment starts and F9 saves only the latest (the

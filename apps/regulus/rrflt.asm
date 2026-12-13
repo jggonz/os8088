@@ -2928,13 +2928,16 @@ fl_etfit:
 
 ; fl_tier - rrsim enemy_tier (REGULUS-SPEC 26.6, wave A2): AL = the tier,
 ; fs_tscale's row scales the preset - hull_max and shield_max x the row's
-; /64, each mount's dmg x its /64 (to 255), armour + its add (to ARMOUR_MAX)
+; /64, each mount's dmg x its /64 (to 255), each by fl_tsv (RR_SIMVER 70,
+; 26.14: the minimum step), armour + its add (to ARMOUR_MAX). Keeps DI
 fl_tier:
+    push di
     xor ah, ah
     shl ax, 1
     shl ax, 1
     add ax, fs_tscale
     xchg ax, si                     ; ES:SI -> the row
+    mov di, fs_tscale               ; ES:DI -> the field's tier-0 byte
     mov bx, FS_estat + FSS_hull_max
     call .v
     mov bx, FS_estat + FSS_shield_max
@@ -2955,29 +2958,84 @@ fl_tier:
     call fl_tsk                     ; (RR_SIMVER 67, 26.13) the tier's SKILL:
     mov al, [es:bx + FTSK_duty]     ; its duty mask trims the row's turn
     and [FS_estat + FSS_turn_duty], al
+    pop di
     ret
-.v:                                 ; [BX] = ([BX] x the next scale) >> 6
-    mov al, [es:si]
-    inc si
-    xor ah, ah
-    mul word [bx]
-    mov cx, 6
-.s:
-    shr dx, 1
-    rcr ax, 1
-    loop .s
+.v:                                 ; [BX] = the word scaled, the next field
+    mov ax, [bx]
+    call fl_tsv
     mov [bx], ax
+    inc si
+    inc di
     ret
-.d:                                 ; [BX] = ([BX] x the dmg scale) >> 6, to 255
-    mov al, [es:si]
-    mul byte [bx]
-    mov cl, 6
-    shr ax, cl
+.d:                                 ; [BX] = the byte scaled, to 255
+    mov al, [bx]
+    xor ah, ah
+    call fl_tsv
     or ah, ah
     jz .dk
     mov al, 255
 .dk:
     mov [bx], al
+    ret
+
+; fl_tsv - rrsim tier_scaled (RR_SIMVER 70, REGULUS-SPEC 26.14; the owner's
+; MINIMUM STEP): AX = v, ES:SI -> the tier's scale of the field in
+; fs_tscale, ES:DI -> the field's tier-0 byte -> AX. A scale over 64 is
+; k_t + max(v, max over j with 64 < s_j <= s_t of (v x s_j >> 6) - k_j),
+; k fs_tstep's rank; at or under 64 v x s_t >> 6; at least 1; 0 stays 0.
+; Keeps BX SI DI. Clobbers CX DX
+fl_tsv:
+    or ax, ax
+    jz .r
+    push bx
+    push bp
+    push di
+    xchg ax, bx                     ; BX = v
+    mov cl, [es:si]                 ; CL = s_t
+    mov al, cl
+    call .f                         ; AX = v x s_t >> 6
+    cmp cl, 64
+    jbe .fl                         ; a cut: the formula, floored
+    mov bp, bx                      ; BP = the max, from v
+    mov ch, FTIER_MAX + 1
+.j:
+    mov al, [es:di]                 ; s_j
+    cmp al, 64
+    jbe .n
+    cmp al, cl
+    ja .n
+    call .f
+    sub al, [es:di + fs_tstep - fs_tscale]
+    sbb ah, 0                       ; (v x s_j >> 6) - k_j
+    cmp ax, bp
+    jle .n
+    mov bp, ax
+.n:
+    add di, 4
+    dec ch
+    jnz .j
+    mov al, [es:si + fs_tstep - fs_tscale]
+    xor ah, ah
+    add ax, bp                      ; + k_t
+.fl:
+    or ax, ax
+    jnz .k
+    inc ax                          ; at least 1
+.k:
+    pop di
+    pop bp
+    pop bx
+.r:
+    ret
+.f:                                 ; AX = (BX x AL) >> 6; keeps CX
+    xor ah, ah
+    mul bx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov al, ah
+    mov ah, dl
     ret
 
 ; fl_dsplit - rrsim damage()'s SPLIT (RR_SIMVER 27): AX = the hit, BX = the

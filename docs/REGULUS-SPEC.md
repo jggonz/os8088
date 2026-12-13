@@ -6743,6 +6743,10 @@ it and its red arm (`MINSTEP` off: the formula alone leaves FLINT's
 POWER at 2 and the WREN's OUTPUT 1 at nothing). `t_regulus_ship` and
 `t_regulus_stn` hold the guest's derivation to the host's as before.
 
+The same rule binds the ENEMY's tier scale (26.14, `RR_SIMVER` 70): a
+tier over 100% leaves hull, shield and a mount's dmg at least one unit
+past the tier below it (`rrsim.tier_scaled`, `tier_order_problems`).
+
 #### 12.7.5.2 THE DRIVE's UPGRADES: TURN and SPEED (`RR_SIMVER` 69; the owner, 2026-12-13)
 
 The owner: *"I think we're missing a critical upgrade - TURN RATE. The
@@ -33750,6 +33754,127 @@ fighter 5 -> 1, the jammed lantern's raider 1 -> 2). After the merge of the
 integration tip (C1/C2, `RR_ABI` 174) the launch claim reads 401 KB
 (410,224 bytes; 419 of 454) - the tip's own growth; W1 unchanged at
 24,416.
+
+### 26.14 AS BUILT: THE TIER'S MINIMUM STEP - no tier rounds to nothing (`RR_SIMVER` 70, 2026-12-13; the owner's decision; normative: `tools/rrsim.py` `tier_scaled`, `TIER_STEP`, `tier_order_problems`, `enemy_tier`; FLT's `fl_tsv`, `fs_tstep`)
+
+**The report** (the owner's tier-7 PROWLER v CORSAIR recording, 2026-12-13;
+docs/plans/REGULUS-ECONOMY-PLAN.md, *Tier damage rounds to nothing*):
+`TIER_SCALE`'s damage row left a 2-damage beam at 2 at every tier
+(2 x 92 >> 6 = 2), so a tier-7 PROWLER hit like a tier-0 one while its pool
+was 817. **The owner's decision**: the upgrades' minimum step (12.7.5.1)
+applied to the tier scale - *"a minimum step should help even after we
+balance and is probably simple."*
+
+**The rule** (`tier_scaled`, for hull_max, shield_max and each mount's
+dmg - the three fields `TIER_SCALE` MULTIPLIES; armour ADDS 8 a tier and is
+strictly ordered already). With `s_t` the tier's scale /64 for the field
+and `k_t` (`TIER_STEP`) the RANK of `s_t` among the field's distinct scales
+over 64 (1 for the lowest; 0 at or under 64):
+
+- **over 100%** (`s_t` > 64): `k_t + max(v, max over j with 64 < s_j <= s_t
+  of ((v x s_j) >> 6) - k_j)` - the iteration *each tier at least one unit
+  past the tier whose scale is next below it, from v at 100%*, written
+  closed so the guest needs no sort. Never under the formula, and at least
+  `v + k_t` (the owner's "v + step"). The step is the scale's rank, not the
+  tier: the hull row is not monotonic in the tier (tier 7's 240% under tier
+  6's 340%), so `TIER_STEP` is hull/shield 1 2 4 5 3 at tiers 3-7 and dmg
+  1 2 3 4 5.
+- **under 100%** (tiers 0-2's cut, 41-62%): **the formula, at least 1**.
+  A cut may round two early tiers to the same small value (a 4-damage beam
+  is 1, 2, 2 at tiers 0-2): a step DOWN would take damage off the smallest
+  beams beyond what the table says (a 5- or 6-damage beam 2 -> 1 at tier 0), which is
+  retuning, not the rule. The floor is the one change there: a mount that
+  hits keeps hitting (a tier-0 2-damage beam was 0, now 1), a hull is never 0.
+- **0 stays 0** (no shields given to a ship without them); a mount's dmg at
+  most 255, as before.
+
+| a mount's dmg, tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 2, RR_SIMVER 69 | 0 | 1 | 1 | 2 | 2 | 2 | 2 | 2 |
+| **2, RR_SIMVER 70** | **1** | 1 | 1 | **3** | **4** | **5** | **6** | **7** |
+| 4 | 1 | 2 | 2 | 4 -> **5** | 5 -> **6** | 5 -> **7** | 5 -> **8** | 5 -> **9** |
+| 5 | 2 | 2 | 3 | 5 -> **6** | 6 -> **7** | 6 -> **8** | 6 -> **9** | 7 -> **10** |
+| 6 | 2 | 3 | 3 | 7 | 7 -> **8** | 7 -> **9** | 8 -> **10** | 8 -> **11** |
+| 14 and over | (unchanged: the formula already steps) | | | | | | | |
+
+Hull and shield: every enemy's values (100-420) at every tier are the
+formula's, unchanged - the formula already steps a 100 by 9 at tier 3's
+110%. So the rule moves the SMALL numbers only: the 2-6 damage beams at tiers 3-7
+and the floor at tier 0.
+
+**The proof** (`tier_order_problems`): every enemy class (`rrship.ENEMIES`),
+its hull_max, shield_max, armour and the dmg of every mount it flies at any
+tier (`enemy_trecs`, the fit by tier), every pair of tiers whose scale for
+the field strictly orders them - the higher STRICTLY past the lower where
+its scale is over 64, at least the lower where both are under; 0 and a
+capped value (255, `ARMOUR_MAX`) excepted. The closed form orders every v
+over 64 for every row today (checked to 3,000 on the hull row and 255 on
+the damage row), so the proof over the classes is the build's guard rather
+than the rule's only evidence. `rrsim.py emit` refuses to write FLT's
+tables on a failure (a row added to `ENEMY_SHIPS` or a scale that breaks
+the order breaks `make`); `--selfcheck` carries it, the 2-damage beam's
+row (1 1 1 3 4 5 6 7), `TIER_STEP`'s rank and the RED ARM - `TIER_MINSTEP`
+off, the formula alone leaves the PROWLER's 2-damage beam at 2 from tier 3
+to tier 7 (132 failures over the classes). `rrship`'s selfcheck 7 holds
+`enemy_stat` to `tier_scaled`.
+
+**The guest** (FLT, in lockstep): `fl_tier` scales each field through
+`fl_tsv` - the max over the field's column of `fs_tscale` under `s_t`, less
+`fs_tstep`'s rank, plus `k_t`, floored at 1 - with `fs_tstep` (32 bytes,
+`fs_tscale`'s shape, armour's column 0) emitted beside `fs_tscale`. The
+spawn runs it once a fight. FLT 23,901 -> **24,019 bytes** (+86 code, +32
+the table). `RR_ABI` unchanged (no shared layout moved); `RR_SIMVER` 69 ->
+70 and `tests/regulus/*.rrc` regenerated.
+
+**Measured** (host only; the HUMAN pilot, 26.12; stock EARLY fits, the
+player's ENGAGE; 8 seeds a cell; RR_SIMVER 69 -> 70). *Per pass* is the
+points (shield + hull) each side lost from one enemy ATTACK run to the
+next, the median of the first three; *s* the fight's median length; *won*
+the player's share:
+
+| fit v enemy | tier | enemy dmg | you lose / pass | it loses / pass | s | won % |
+|---|---|---|---|---|---|---|
+| WREN v PROWLER | 3 | 2 -> 3 | 43 -> 46 | 12 | 104 -> 77 | 0 -> 0 |
+| | 5 | 2 -> 5 | 15 -> 37 | 16 | 419 -> 109 | 62 -> 0 |
+| | 7 | 2 -> 7 | 14 -> 30 | 19 | 250 -> 47 | 100 -> 0 |
+| CORSAIR v PROWLER | 3 | 2 -> 3 | 26 -> 32 | 16 | 146 -> 144 | 88 -> 75 |
+| | 5 | 2 -> 5 | 9 -> 16 | 17 | 331 -> 247 | 100 -> 50 |
+| | 7 | 2 -> 7 | 7 -> 12 | 16 | 215 -> 104 | 100 -> 25 |
+| WREN v PICKET | 3 | 4 -> 5 | 28 -> 30 | 14 | 66 -> 59 | 0 -> 0 |
+| | 5 | 2 -> 5 | 37 -> 62 | 15 | 31 -> 17 | 0 -> 0 |
+| | 7 | 2 -> 7 | 38 -> 74 | 16 -> 14 | 30 -> 13 | 0 -> 0 |
+| CORSAIR v PICKET | 3 | 4 -> 5 | 28 -> 30 | 14 | 113 -> 101 | 38 -> 0 |
+| | 5 | 2 -> 5 | 36 -> 52 | 16 | 41 -> 24 | 0 -> 0 |
+| | 7 | 2 -> 7 | 37 -> 63 | 16 | 32 -> 15 | 0 -> 0 |
+| WREN v RAIDER | 3 | 5 -> 6 | 14 -> 16 | 14 | 415 | 50 |
+| | 6 | 2 -> 6 | 4 -> 10 | 9 | 445 (cap) | 0 |
+| CORSAIR v RAIDER | 3-7 | 5-6 -> 6-8, 2 -> 6-7 | 4 -> 4, 7.5 -> 8.5 at 7 | 12-16 | unchanged | unchanged |
+
+(the second mount - a 14-32 damage SAKER or missile - is unchanged by the
+rule at every tier). The step does what it says: a tier-7 PROWLER's beam
+now hits 3.5x a tier-3 one's, and the stock EARLY fits lose the tier-5-7
+PROWLER and PICKET they used to outlast. That is the balance pass's
+question (a stock fit is EARLY's, not tier 5-7's; `ttk`'s bands put MID
+and LATE fits there) - **no retuning was done beyond the rule**.
+**The band table** (`rrsim.py ttk --check`: the HUMAN pilot, 6 seeds,
+RR_SIMVER 69 -> 70; the human seconds, the player's WON / LOST shares):
+
+| band | ENGAGE median / 90th s | ENGAGE won / lost % | PARK median s | PARK won / lost % | PASSIVE lost % | verdict |
+|---|---|---|---|---|---|---|
+| EARLY | 49 / 77 -> **49 / 77** | 100 / 0 -> 100 / 0 | 41 -> 41 | 72 / 19 -> 72 / 19 | 13 -> 13 | MEETS -> MEETS |
+| MID | 64 / 109 -> **64 / 109** | 74 / 5 -> **72 / 7** | 19 -> **18** | 17 / 81 -> **2 / 97** | 35 -> **39** | FAILS (median; PARK beats ENGAGE x4) -> FAILS (median only) |
+| LATE | 50 / 121 -> **50 / 121** | 84 / 8 -> **80 / 11** | 22 -> **15** | 21 / 68 -> **8 / 86** | 20 -> **38** | FAILS (median; PARK beats ENGAGE x5) -> FAILS (median only) |
+| END | 81 / 120 -> **81 / 120** | 94 / 6 -> 94 / 6 | 64 -> **19** | 57 / 43 -> **14 / 86** | 14 -> **24** | FAILS (median) -> FAILS (median) |
+
+EARLY does not move (tiers 0-2: the floor touches no EARLY fight's
+mounts). The ENGAGE medians do not move either: the MID-to-END fits'
+SCEPTRE and VIGIL kill on their own clock, and the step reaches the
+enemy's small beams, not the player's. What moves is the PASSIVE and PARK
+columns - the enemy's small beams now carry their tier, so a player who
+parks or does not fight loses (the nine `PARK beats ENGAGE` exploit
+failures of MID and LATE are gone). The fight-length targets of MID, LATE
+and END still fail as before - `regulus-ttk` is a known failure until the
+balance pass.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

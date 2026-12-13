@@ -1265,10 +1265,9 @@ def enemy_rec(e, n):
 
 
 def enemy_stat(e, tier):
-    """An enemy's preset at the node's danger tier: hull and shield v + ((v x
-    tier) >> 3), each mount's dmg d + ((d x tier) >> 4) (at most 255), armour
-    + 8 x tier (at most ARMOUR_MAX). Tier 0 is the table as it is. -> a dict
-    rrsim.set_stat takes."""
+    """An enemy's preset at the node's danger tier: rrsim.enemy_tier -
+    TIER_SCALE's row with the minimum step (tier_scaled, REGULUS-SPEC
+    26.14), armour + the row's add. -> a dict rrsim.set_stat takes."""
     assert 0 <= tier <= TIER_MAX
     return S.enemy_tier(S.ENEMY_SHIPS[ENEMIES[e]], tier)     # (the tick's own rule,
                         # applied at the spawn: rrsim.take_spawn, FLT's fl_tspawn)
@@ -9132,18 +9131,19 @@ def selfcheck():
     check(hull == 140 and cr == 0 and sh8['hdmg'] == sh5['hdmg'] and sh8['brk'] == 1, 'partial repair')
     check(repair_cost(90, 300, sh5['hdmg']) == 500, 'repair_cost')
     # 7. the enemy tier rule: TIER_SCALE's row at every tier, tier 0 too
-    # (RR_SIMVER 62, REGULUS-SPEC 26.6: hull, shield and dmg x the row >> 6)
+    # (RR_SIMVER 62, REGULUS-SPEC 26.6: hull, shield and dmg x the row >> 6;
+    # RR_SIMVER 70, 26.14: with the minimum step, rrsim.tier_scaled)
     for e in range(len(ENEMIES)):
         base = S.ENEMY_SHIPS[ENEMIES[e]]
         for t in range(TIER_MAX + 1):
             q, row = enemy_stat(e, t), S.TIER_SCALE[t]
-            check(q['hull_max'] == (base['hull_max'] * row[0]) >> 6
-                  and q['shield_max'] == (base['shield_max'] * row[1]) >> 6
+            check(q['hull_max'] == S.tier_scaled(base['hull_max'], t, 0)
+                  and q['shield_max'] == S.tier_scaled(base['shield_max'], t, 1)
                   and q['armour'] == min(S.ARMOUR_MAX, base.get('armour', 0) + row[3]),
                   'enemy %d at tier %d: the TIER_SCALE row' % (e, t))
         for t in range(TIER_MAX + 1):   # (RR_SIMVER 65, 26.11: tier 0 scales damage too)
             check([w['dmg'] for w in enemy_stat(e, t)['w']]
-                  == [min(255, (w['dmg'] * S.TIER_SCALE[t][2]) >> 6) for w in base['w']],
+                  == [min(255, S.tier_scaled(w['dmg'], t, 2)) for w in base['w']],
                   'enemy %d at tier %d: its mounts\' damage x the TIER_SCALE row' % (e, t))
     # 8. NEW RUN and the slot file: round trips in every position
     data = None
