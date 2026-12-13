@@ -103,8 +103,7 @@ st_tfind:
     mov di, st_tcon
     mov si, STN_NTRCON
     call st_trcall
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_tfspk - THE FIND for the SPEAKER's faction (st_tspkf; none: nothing
 ; found), its station's POI, no good

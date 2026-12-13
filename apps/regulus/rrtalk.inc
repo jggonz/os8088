@@ -2295,8 +2295,7 @@ st_tdock:
 .n:
     mov byte [st_dnote], 1
 .x:
-    call st_ess
-    ret
+    jmp st_ess
 
 ; st_tspkf - (20.15) THE SPEAKER'S FACTION -> BL: a station's (its mission
 ; talk's too); a pilot's (rrtk_pfac by id, past the table the first's);
@@ -2391,13 +2390,7 @@ st_tlearn:
     mov si, st_s_tnew
 .say:
     mov di, st_s_tlrn
-.c:
-    lodsb
-    or al, al
-    jz .p
-    mov [di], al
-    inc di
-    jmp short .c
+    call st_tsword.cp           ; (SI past its NUL)
 .p:
     cmp si, st_s_tsaid + 1      ; (NOTHING NEW: the word alone)
     jb .z
@@ -2448,16 +2441,9 @@ st_tsword:
     cmp al, 1
     jne .m
     mov si, si_iwords           ; the kind's word
-    mov cl, [in_skd]
-.w:
-    dec cl
-    jz .wc
-.w1:
-    lodsb
-    or al, al
-    jnz .w1
-    jmp short .w
-.wc:
+    mov bl, [in_skd]
+    dec bl
+    call st_strn
     call .cp
     jmp st_tlearn.z
 .m:
@@ -3482,12 +3468,7 @@ st_bget:
     mov ax, [st_bo + bx + 1]
     call st_d16
     pop di
-.cp:
-    lodsb
-    mov [di], al
-    inc di
-    or al, al
-    jnz .cp
+    call st_scpy
 .nl:
     inc byte [st_bn]
     jmp short .nx
@@ -3523,10 +3504,10 @@ st_bget:
     jmp short .tl
 .tx:
     mov [st_bwt], dx
+    or dx, dx                   ; (ZF: none; the POPs keep it)
     pop dx
     pop cx
     pop si
-    cmp word [st_bwt], 0
     ret
 .in:                            ; AX a list's row, CH the group -> ZF its
     push ax                     ; member, not chosen. Keeps all
