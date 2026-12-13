@@ -526,7 +526,11 @@ MODELS_BYTES = (32256, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4);
                 "41 KB until the size pass (2.5): MODELS in paragraphs, the TEXT's "
                 "region its 3,840 bytes (5,632), the PROPS' room 14,464 (22,400: "
                 "every blob kept PACKED, 11.6.5)")
-STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (17,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "16 -> 17 KB on 2026-12-13 (the owner accepts the growth, the "
+            "launch claim well under its 454 KB ceiling): THE TUTORIAL "
+            "REWRITE (the owner's edits of 2026-12-13) - TUTOR's packed span "
+            "1,312 -> 1,408 bytes - 16,368 -> 16,464 bytes; "
             "18 -> 16 KB at the size pass (19.11.5.2: SHIPS packed, its SCANs "
             "in an entry table, 18,176 -> 16,192 bytes); "
             "19 -> 18 KB at the size pass (19.11.5.1: THE TEXT the records' "

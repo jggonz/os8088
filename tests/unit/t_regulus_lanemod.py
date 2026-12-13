@@ -106,7 +106,7 @@ def lane_frame(h, ref, g):
 
 
 def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, vfull=False,
-            credits=0):
+            credits=0, owed=False):
     """Three lanes; -> None or (tick, what differed). `jfuel`: the run's
     jump tank at the start (F1, 27.3: a lane dearer than it refused NO JUMP
     FUEL; one taken strands or not at the arrival - 27.7). `vfull`: every
@@ -114,7 +114,14 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, 
     the bank (both sides: (A)). The tank is the CROWNS level 4's (27.5:
     three lanes' fuel). `track` (RR_SIMVER 56, 20.16.1): A TRACKER on the
     hull at the start - the odds byte's bit 7 and the RUN block's
-    RRTX_TRACK - both gone at the first arrival"""
+    RRTX_TRACK - both gone at the first arrival. INIT's NEW RUN leaves its
+    SET-UP owed (RRRNF_FRESH); here there is no SHL, so the harness does
+    what SHL's first frame (sh_nset) and STN's LEAVE do before a run flies -
+    FRESH cleared, the DOCK byte 0 - or NAV's FRAME would empty every packet
+    (nv_dkhide, REGULUS-SPEC 23.19.13), which rrnav.nav_packet does not
+    model: that is the station screen's moment, never a flown frame. `owed`
+    (a RED ARM): the set-up left owed, nv_dkhide's empty view - which must
+    part a FRAME at once"""
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
@@ -137,6 +144,9 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, 
         struct.pack_into("<I", blk, at + co, credits)
     if track:
         b[K["RRST_RUN"] + K["RRRN_TALKX"]] |= K["RRTX_TRACK"]
+    if not owed:                        # (sh_nset, STN's LEAVE: 23.19.13)
+        b[K["RRST_RUN"] + K["RRRN_FLAGS"]] &= ~K["RRRNF_FRESH"] & 0xFF
+        b[K["RRST_RUN"] + K["RRRN_DOCK"]] = 0
     h.set_state(b)
     SYO, RUN = K["RRST_SYS"], K["RRST_RUN"]
     rec0 = G.system_bytes(r.sy)
@@ -445,6 +455,21 @@ def main():
                   "and EVT_SYSREC, the second's EVT_LANE (%s), then FULL | LOST - a second "
                   "lane in a segment" % (ad, ", ".join("%04X" % v for v in lz)),
                   "REGULUS-SPEC 18.20's ring entries and RRSRF_LOST (flags %02X)" % fl)
+    # RED ARM (23.19.13): the set-up left OWED (RRRNF_FRESH, no SHL to clear
+    # it) - nv_dkhide empties the view's packet, so the first frame parts,
+    # and what NAV left is the empty view: no object, no backdrop, no dust,
+    # no line, no mark, no field, no NAV extension. (The sessions above
+    # compare flown frames only because the harness clears it as sh_nset.)
+    r, _, hd = session(img, "cga", {"system frames": 0, "jump frames": 0, "markers": 0,
+                                    "backdrops": 0}, owed=True)
+    sc = hd.scene()
+    empty = (sc[K["RRSC_NOBJ"]], sc[K["RRSC_BD"] + K["RRSB_KIND"]], sc[K["RRSC_NDUST"]],
+             sc[K["RRSC_NLINE"]], sc[K["RRSC_NMARK"]], sc[K["RRSC_NFIELD"]],
+             sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
+    check(r is not None and r[0] <= 1 and r[1].startswith("FRAME") and not any(empty),
+          "RED ARM: a run whose set-up is owed (RRRNF_FRESH) flies an EMPTY view - "
+          "nv_dkhide - and parts a FRAME at once (%r)" % (empty,),
+          "REGULUS-SPEC 23.19.13: %r" % (r,))
     check(stats.get("lane", 0) == 9 and stats.get("lanearrive", 0) == 9
           and stats.get("back", 0) == 3 and stats.get("ignored", 0) == 3
           and stats.get("refused", 0) == 6,
