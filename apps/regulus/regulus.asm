@@ -3173,13 +3173,17 @@ rr_ckpose:
 ; read NOW, under LOADING... (REGULUS-SPEC 23.19.13) - NAV's peer row, NAV's
 ; ne_pool, which reads nothing when the run's RAM holds this run's pool and
 ; refuses when there is no run's RAM (no run, a recording, no cockpit). NAV
-; not in M2, or a REAL-MODE bracket (its read is the return door's, rr_sinrm):
-; nothing - NAV's first tick asks, as it always has. A read with no message
-; up puts LOADING... up (rr_sv_encrd, rr_npv). Clobbers AX BX CX DX SI DI ES
+; not LOADED in M2, or a REAL-MODE bracket (its read is the return door's,
+; rr_sinrm): nothing - NAV's first tick asks, as it always has. LOADED, not
+; linked: rr_blink links an image M2 merely holds, and an image never entered
+; has no context block bound (rr_bindall binds loaded slots), so nv_enter
+; would take STATE and the service from zeros - the attract demo's row and
+; a skirmish's FLIGHT leave M2 as it is. A read with no message up puts
+; LOADING... up (rr_sv_encrd, rr_npv). Clobbers AX BX CX DX SI DI ES
 rr_npool:
-    mov ax, [rr_links + 4]      ; NAV's data (0: not in M2, rr_blink)
-    or ax, ax
-    jz .x
+    cmp byte [rr_slnv + RRS_M2 * 2 + 1], RRM_NAV
+    jne .x
+    mov ax, [rr_links + 4]      ; NAV's data (rr_blink: M2 holds its image)
     call rr_sinrm
     jc .x
     mov byte [rr_npv], 1
