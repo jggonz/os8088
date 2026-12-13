@@ -119,24 +119,25 @@ sh_ok:
 sh_init:
     mov byte [sh_glf], 1            ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [sh_mode], 0FFh
-    mov byte [sh_gen], 0
+    xor ax, ax
+    mov [sh_gen], al
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
-    mov word [sh_liv], 0            ; ...as authored (11.6.3), tier 0 (sh_tier: 26.11)...
-    mov byte [sh_ar], 0             ; ...at REGULUS (18.26.5)
+    mov [sh_liv], ax                ; ...as authored (11.6.3), tier 0 (sh_tier: 26.11)...
+    mov [sh_ar], al                 ; ...at REGULUS (18.26.5)
     mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
-    mov word [sh_rsq], 0            ; (and sh_rsx: no run's save pending)
-    mov byte [sh_rend], 0
-    mov byte [sh_dim], 0
-    mov byte [sh_row], 0
-    mov byte [sh_nn], 0
-    mov byte [sh_nser], 0
-    mov byte [sh_dfp], 0            ; (15.4.1: the last bracket's kept write
+    mov [sh_rsq], ax                ; (and sh_rsx: no run's save pending)
+    mov [sh_rend], al
+    mov [sh_dim], al
+    mov [sh_row], al
+    mov [sh_nn], al
+    mov [sh_nser], al
+    mov [sh_dfp], al                ; (15.4.1: the last bracket's kept write
                                     ; is made - the spine's, at its exit)
-    mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
-    mov word [sh_nrun], 0
-    mov word [sh_tsel], 0           ; (the front screen's first choice)
-    mov byte [sh_vredo], 0
+    mov [sh_ncell], ax              ; (the pages' counters, 15.8)
+    mov [sh_nrun], ax
+    mov [sh_tsel], ax               ; (the front screen's first choice)
+    mov [sh_vredo], al
     mov word [sh_pend], sh_cache    ; (no page on the card yet)
     mov byte [sh_dkq], SH_DKWAIT    ; A RUN'S START, THROUGH A DOOR (RR_ABI
                                     ; 78, 7.4, 18.22): a docked start is owed
@@ -282,15 +283,16 @@ sh_none:
 sh_keys:
     RR_SVC RRSV_KEY
     mov [sh_key], ax
-    cmp byte [sh_mode], RRMO_FLIGHT
+    mov bl, [sh_mode]
+    cmp bl, RRMO_FLIGHT
     je .all
-    cmp byte [sh_mode], RRMO_SYSTEM ; (a system's flying modes: the same)
+    cmp bl, RRMO_SYSTEM             ; (a system's flying modes: the same)
     je .all
-    cmp byte [sh_mode], RRMO_JUMP
+    cmp bl, RRMO_JUMP
     je .all
-    cmp byte [sh_mode], RRMO_LANE
+    cmp bl, RRMO_LANE
     je .all
-    cmp byte [sh_mode], RRMO_DEMO
+    cmp bl, RRMO_DEMO
     jne .x
 .all:
     or ax, ax
@@ -508,7 +510,7 @@ sh_tkey:
     sub dl, 2                       ; TOP ROW's scancodes, so the keypad's
     cmp dl, RRSS_N - 1              ; arrows with Num Lock on are arrows
     ja .d
-    add dl, 1
+    inc dx                          ; (DL + 1: no carry out of it)
     mov al, RRRQ_SEL
     RR_SVC RRSV_RUN
     jmp .new
@@ -761,8 +763,8 @@ sh_tbox:
     jmp sh_bstr
 .pil:                               ; A PILOT: the name, the class, the coin
     mov byte [sh_tpil], 1
-    mov byte [es:di], ' '
-    inc di
+    mov al, ' '                     ; (ES = DS)
+    stosb
     mov al, [sh_trc + RRRS_META + RRMS_LBG] ; THE LAST RUN'S PILOT (H5:
     cmp al, RRSHP_BGS           ; a live run's own, NEW RUN writes it; a
     jb .pg                      ; fresh slot's 0, the default)
@@ -800,13 +802,12 @@ sh_tbox:
     xchg si, ax
     mov al, TS_VAL
     call sh_bnm8
-    mov byte [es:di], ' '
-    inc di
+    mov al, ' '
+    stosb
     pop si
     add si, sh_croles
     mov al, TS_LAB
     call sh_bnm8
-    jmp short .l2
 .l2:
     mov di, sh_box + 2 * SH_BOXB    ; line 2
     mov al, [sh_trc + RRRS_STATE]
@@ -962,8 +963,7 @@ sh_f_slot:
     mov bl, [bx + SHR_I]
     xor bh, bh
     push bx
-    mov al, TS_EDGE | SHA_OWN       ; the left side
-    mov ah, TG_LE
+    mov ax, TG_LE << 8 | TS_EDGE | SHA_OWN  ; the left side
     call sh_lput1
     pop bx
     push bx
@@ -1000,8 +1000,7 @@ sh_f_slot:
     call sh_lput1
     inc si
     loop .t
-    mov al, TS_EDGE | SHA_OWN       ; the right side
-    mov ah, TG_RE
+    mov ax, TG_RE << 8 | TS_EDGE | SHA_OWN  ; the right side
     call sh_lput1
     pop bx
     cmp bl, 1                       ; (lines 2 and 3 end with the card: the
@@ -1087,8 +1086,8 @@ sh_nopil:
     mov ax, '?' << 8 | TS_LAB
     jmp short .x
 .r:
-    cmp bl, 0
-    jne .r1
+    or bl, bl
+    jnz .r1
     xor al, al
 .r1:
     xor ah, ah
@@ -1105,8 +1104,7 @@ sh_nopg:    db TG_PTL, TG_PT, TG_PTR, TG_PL, 0, TG_PR, TG_PBL, TG_PB, TG_PBR
 ; sh_f_cbord - the card's top (SHR_I 0) or foot (1), a scanline: its two
 ; corners and its edge between (L_TWC cells)
 sh_f_cbord:
-    mov al, TS_EDGE | SHA_OWN
-    mov ah, TG_CL
+    mov ax, TG_CL << 8 | TS_EDGE | SHA_OWN
     call sh_lput1
     mov si, [sh_lay]
     mov cx, [si + L_TWC]
@@ -1685,7 +1683,7 @@ sh_f_ship:
     mov al, 6
     mul bl
     add ax, sh_s_you
-    mov si, ax
+    xchg si, ax
     mov al, SH_CL
     call sh_ac
     mov cx, 6
@@ -1751,12 +1749,9 @@ sh_sysname:
 
 ; sh_hex4 - DX in four hex digits at ES:DI
 sh_hex4:
-    mov cx, 4
+    mov cx, 0404h                   ; CH digits, each a ROL by CL
 .h:
-    push cx
-    mov cl, 4
     rol dx, cl
-    pop cx
     mov al, dl
     and al, 15
     add al, '0'
@@ -1765,7 +1760,8 @@ sh_hex4:
     add al, 'A' - '9' - 1
 .d:
     stosb
-    loop .h
+    dec ch
+    jnz .h
     ret
 
 ; sh_stats - the selected ship's five bars: a bar drawn only when its
@@ -1789,13 +1785,7 @@ sh_stats:
     call [sh_svals + bx]            ; AX = the value
     pop bx
     mul word [sh_bpx]
-    push dx
-    push ax
-    call [sh_stops + bx]            ; AX = its scale's top
-    mov cx, ax
-    pop ax
-    pop dx
-    div cx
+    div word [sh_stops + bx]        ; / its scale's top
     cmp ax, [sh_bpx]
     jbe .ln
     mov ax, [sh_bpx]
@@ -1889,7 +1879,7 @@ sh_f_bars:
     mov al, 7
     mul bl
     add ax, sh_s_labs
-    mov si, ax
+    xchg si, ax
     mov al, SH_CL
     call sh_lstr
     mov si, [sh_lay]
@@ -1914,19 +1904,13 @@ sh_barxy:
 
 ; the five values (SI -> a preset; out AX) and their scales' tops (out AX)
 sh_svals:   dw sh_v_speed, sh_v_shield, sh_v_turn, sh_v_hull, sh_v_guns
-sh_stops:   dw sh_t_speed, sh_t_shield, sh_t_turn, sh_t_hull, sh_t_guns
+sh_stops:   dw 3800, 280, 26, 280, 360  ; each scale's top: speed, shield,
+                                    ; turn, hull, guns
 sh_v_speed:
     mov ax, [si + FSS_speed_max]
     ret
-sh_t_speed:
-    mov ax, 3800
-    ret
 sh_v_shield:
     mov ax, [si + FSS_shield_max]
-    ret
-sh_t_shield:
-sh_t_hull:
-    mov ax, 280
     ret
 sh_v_hull:
     mov ax, [si + FSS_hull_max]
@@ -1940,9 +1924,6 @@ sh_v_turn:                          ; turn_rate x 3 >> (turn_k + 1): a
     mov cl, [si + FSS_turn_k]
     inc cx
     shr ax, cl
-    ret
-sh_t_turn:
-    mov ax, 26
     ret
 sh_v_guns:                          ; damage a tick, x 256: both mounts, the
     mov bx, si                      ; energy weapons (a mount with rounds,
@@ -1966,9 +1947,6 @@ sh_v_guns:                          ; damage a tick, x 256: both mounts, the
     jb .w
     mov ax, bp
     ret
-sh_t_guns:
-    mov ax, 360
-    ret
 
 ; --- FLIGHT ------------------------------------------------------------------
 sh_flight:
@@ -1976,18 +1954,18 @@ sh_flight:
     jne .on
     mov byte [sh_ent], 1
     mov es, [rr_ctx + RRC_SCENE]    ; a HELD note - a save made in a screen
+    mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
     cmp byte [es:RRSL + RRSL_NHOLD], 0  ; (19.12.2), whose way back sets the
     jne .nh                         ; video mode afresh - outlives the entry
     call sh_note0
 .nh:
-    mov byte [sh_res], 0
-    mov byte [sh_svq], 0
-    mov byte [sh_rsq], 0
-    mov byte [sh_lvq], 0            ; (no LEAVE? asked: 19.12.2)
+    xor ax, ax
+    mov [sh_res], al
+    mov [sh_svq], al
+    mov [sh_rsq], al
+    mov [sh_lvq], al                ; (no LEAVE? asked: 19.12.2)
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
-    mov es, [rr_ctx + RRC_SCENE]
-    mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
 .on:
     mov es, [rr_ctx + RRC_SCENE]    ; F10 on a map or in the dock (SCR's),
     xor al, al                      ; LEAVE at a station (STN's, RR_ABI 72;
@@ -2002,19 +1980,18 @@ sh_flight:
     mov es, [rr_ctx + RRC_SDS]      ; PAUSED (REGULUS-SPEC 19.12.2): the key
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_PAUSE ; answers LEAVE?, or
     jz .k0                          ; resumes - and does nothing else
-    cmp byte [sh_lvq], 0
-    je .res
+    xor cx, cx                      ; (the question, asked or not, is over)
+    xchg cl, [sh_lvq]
+    jcxz .res
     cmp al, K_ESC                   ; LEAVE? Y, Enter or a second Esc: yes
     je .lv
     call sh_yes
     jne .res
 .lv:
-    mov byte [sh_lvq], 0
     mov al, 1
     jmp short .rsv
 .res:
-    mov byte [sh_lvq], 0            ; N, anything else: the flight on
-    xor al, al
+    xor al, al                      ; N, anything else: the flight on
     RR_SVC RRSV_PAUSE
     call sh_note0
     jmp .k2
@@ -2090,7 +2067,7 @@ sh_flight:
     mov al, SH_PWRN
     mul ah
     add ax, sh_s_pwr
-    mov si, ax
+    xchg si, ax
     jmp .say
 .kf1:
     mov dh, 1                       ; 1 and 2: THE UTILITY KEYS (RR_ABI 69,
@@ -2172,10 +2149,9 @@ sh_flight:
     call sh_ckready
     jc .x
     call sh_inrun                   ; a RUN's death: RESULT ends the run
-    mov byte [sh_rend], 0           ; (18.22)
-    jc .wr
-    mov byte [sh_rend], 1
-.wr:
+    sbb al, al                      ; (18.22) sh_rend = 1 in a run, else 0
+    inc ax
+    mov [sh_rend], al
     mov al, RRMO_RESULT
     jmp sh_mode_go
 
@@ -2188,11 +2164,10 @@ sh_inrun:
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
     jnz .no
     cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
-    jne .no
-    clc
-    ret
+    je .x                           ; (CF=0)
 .no:
     stc
+.x:
     ret
 
 ; sh_runtk - a flying frame of a RUN (18.22): the spine's ticks since the
@@ -2262,8 +2237,7 @@ sh_runtk:
 .rg0:
     cmp byte [es:RRST_RUN + RRRN_GAL], 0
     je .sv
-    mov al, [es:RRST_RUN + RRRN_GAL + 2]
-    cmp al, [es:RRST_RUN + RRRN_NODE]
+    cmp bl, [es:RRST_RUN + RRRN_NODE]   ; (BL = RRRN_GAL + 2, from .ck)
     jne .sv
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_AREA ; (18.26.4) at its FINAL
     jne .sv                         ; PLACE, REGULUS - the sphere, POI 0
@@ -2276,6 +2250,7 @@ sh_runtk:
     mov byte [sh_rend], 2           ; REGULUS: the run is WON (G-S13)
 .end:
     mov al, RRMO_RESULT
+.go:
     call sh_mode_go
     stc
     ret
@@ -2288,9 +2263,7 @@ sh_runtk:
     cmp byte [sh_rsx], 0
     je .x
     mov al, RRMO_TITLE              ; Esc's: saved, to the title
-    call sh_mode_go
-    stc
-    ret
+    jmp short .go
 .x:
     clc
     ret
