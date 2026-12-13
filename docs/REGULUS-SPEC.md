@@ -34800,6 +34800,17 @@ TURN3 keeps the enemy on screen 10 points longer; CAPACITY 3 and JINK
 take 10% less of the pool a minute, or 15 points fewer beam hits, under
 fire); RED ARM: `RR_SIMVER` 72's SPEED grades move no fight.
 
+**The playbot** (docs/REGULUS-PLAYBOT.md; `rrplay.py campaign -n 12
+--runs 3 --cls WREN --policy competent`, the fight table, 36 runs, before
+-> after): runs killed **58% -> 33%**, stranded 39% -> 61% (they get
+further, 8.6 -> 10.0 lanes, and meet the fuel wall); fights lost by tier
+t3 2/107 -> 0/117, t4 7/81 -> 5/149, t5 8/70 -> 5/119, t6 2/11 -> 0/46,
+t7 1/3 -> 1/21, t8 none met -> 1/16; the FEDS PICKET lost 31% -> 9% of
+its fights, the PROWLER 13% -> 4%; the median fight 76 -> 91 s, the hull
+lost a fight 8.1 -> 4.3. The slower-turning runners (jalopy, magpie, the
+raiders and lanterns) more often end a fight neither won nor lost (46-81%
+of their fights: fled or driven off) - a question for the next pass.
+
 **Lockstep and versions.** **`RR_SIMVER` 73**: every `tests/regulus/*.rrc`
 re-made; three re-seeded so each still exercises its rule -
 `atlas.x.rok-fighter-s4` (was s2: no split hit landed), `corsair.x.pal-gunship-s8`
@@ -34812,7 +34823,7 @@ reference; RED ARM: the reference at x2 parts). The tables (`fs_tskill`,
 the host; **no `RR_ABI` change** (no block, layout or shared table moved:
 `RD_CAPSTEP` is an equate in the generated include). FLT **+2 bytes**
 (JINK's second `SHL AX, 1`; W1 idle 12 -> 10), STN, SCR and SHL **0**;
-REGULUS NEEDS 427 KB of 454, unchanged.
+REGULUS NEEDS unchanged by this pass (427 KB of 454 at the pass, 425 KB after the disk pass merged in).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

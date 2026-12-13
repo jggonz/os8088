@@ -566,7 +566,17 @@ here so they are not lost. None of them is built.
   combat. `ttk`'s MID, LATE and END targets were re-targeted (the bands
   fly UPGRADED fits; a fight is decided, not outlasted - the END fights
   that stalemated at the playbot's cap resolve in 81 s): `regulus-ttk`
-  meets every band, its known failure cleared. PLAYBOT.
+  meets every band, its known failure cleared. The playbot
+  (`rrplay.py campaign -n 12 --runs 3 --cls WREN --policy competent`, the
+  fight table, 36 runs, before -> after): runs killed 58% -> 33%, stranded
+  39% -> 61% (they get further: 8.6 -> 10.0 lanes - the fuel wall binds
+  again); fights lost by tier t3 2/107 -> 0/117, t4 7/81 -> 5/149, t5
+  8/70 -> 5/119, t6 2/11 -> 0/46, t7 1/3 -> 1/21, t8 - -> 1/16; the FEDS
+  PICKET lost 31% -> 9% of its fights, the PROWLER 13% -> 4%; the median
+  fight 76 -> 91 s, hull lost a fight 8.1 -> 4.3. Seen there too: the
+  slower-turning runners (jalopy, magpie, the raiders and lanterns) more
+  often end a fight neither won nor lost (fled or driven off: 46-81% of
+  their fights) - the next pass's question, with the stalemates.
 - **The F9 recorder's disk filled** during the owner's play (a tier-4
   PICKET fight did not save): the recordings disk needs room, or the
   recorder a clearer "disk full" message.
