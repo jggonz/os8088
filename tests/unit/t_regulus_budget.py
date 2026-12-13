@@ -541,7 +541,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59543, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59663, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -657,14 +657,13 @@ STN_BYTES = (59543, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "record's TAKEN ROWS (sr_find, st_bmref), keeps the headers drawn in st_bpk "
              "and each shown offer's draw row in st_bor, hides a taken or held row; "
              "st_tmsn sets the row's bit (sr_make) - 59,460: slot M4 58 -> 59 KB. "
-             "THE SELECTIONS KEPT (REGULUS-SPEC 19.18.3.1, the owner's "
-             "2026-12-13, no ABI change): +76 (+75 image, +1 bss st_okeep) - "
-             "st_odraw's kept arm (the menu, the hold's cell and tab, "
-             "OUTFIT's slot held to what exists), st_pgback's mark, "
-             "st_mclamp shared by BUY's entry and st_trdeal, REFUEL's tank "
-             "kept but a tanker's - 59,536. RR_ABI 182 (THE RUN'S START, "
-             "23.19.13): +7 - the pages' FRAME THEY OPEN IN reads no key "
-             "(st_arm cleared, .typ) - 59,543; slot M4's 59 KB unchanged")
+             "EACH DESTINATION OVER ITS OFFER (24.9.2 amended, the owner's "
+             "2026-12-13): +120 image - st_tchr (a choice's row past the heads "
+             "and their blanks), st_tchh (a head put with the choices), st_tch1's "
+             "`->` and cell 3 under a head, st_texpn's stop at RRTK_HEAD - "
+             "59,580; with 23.19.13's +7 (the frame they open in arms nothing, "
+             "merged) 59,587: slot M4 59,600, 13 idle. THE SELECTIONS KEPT (19.18.3.1, merged): "
+             "+76 - 59,663")
 
 
 def shl_map(src, rrgen):
