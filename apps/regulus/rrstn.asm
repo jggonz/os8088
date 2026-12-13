@@ -97,6 +97,7 @@ st_exit:
 ; segment pushed for it, popped by its RETF); the service's registers and
 ; flags come back as they are
 st_spsv:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
     push word [rr_ctx + RRC_SDS]
     call far [rr_ctx + RRC_SVC]
     ret
