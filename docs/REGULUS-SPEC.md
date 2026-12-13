@@ -31687,7 +31687,8 @@ layout's 16 (header 2 lines on CGA and EGA, its blank, three offers of 3
 rows, NOTHING FOR ME), 14 of Hercules' 26 - the blanks kept on every
 adapter. Taken rows and `NOTHING POSTED` are unchanged (`3: -` over a
 greyed `-`). **Bytes**: STN +120 image (50,324 -> 50,444; need 59,460 ->
-59,580 of slot M4's 59,584, 4 idle - WATCH; `STN_BYTES`): `st_tchr`,
+59,580; 59,587 with 23.19.13's +7 merged beside it, of slot M4's
+59,600, 13 idle - WATCH; `STN_BYTES`): `st_tchr`,
 `st_tchh`, `st_tch1`'s mark and cell, `st_texpn`'s stop; TOPICS' BOARD node
 117 -> 108 bytes (three heads of 5 bytes for three paragraphs of 8).
 `regulus-mission`'s BOARD page is `rrtalk.page` with the heads.
