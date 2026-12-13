@@ -39,6 +39,10 @@ credits:
     mount's row its SIZE letter first, `M GUN`, 19.18.5);
   * the market's line WILL NOT FIT THIS SHIP for a weapon or utility no
     slot takes (rrship.fits_ship), the buy still live (19.18.7);
+  * (21.15.7) THE STATION'S NEWS: st_tdraw over the built HAILS topic keeps
+    rrtalk.shown_choices for every station node, TF_NEWS clear and set -
+    CLEARED's ANY NEWS? hidden or first (red arms: the hide's jump made
+    unconditional, IFNEWS's flag doctored);
   * RED ARMS: STN's load shift doctored (LOAD_SH 2 -> 1) makes SPD differ
     from inv_panel; REPAIR's 40 a section doctored makes repair differ; the
     cursor's tie to the left doctored (jae -> ja in st_step) makes an
@@ -2470,6 +2474,65 @@ def kept(s, cs, rnd):
     return n
 
 
+def newshide(img, lst):
+    """(REGULUS-SPEC 21.15.7) THE STATION'S NEWS on the guest: st_tdraw over
+    the HAILS topic as built (rrtext.topic_bytes, in the window) for every
+    faction's station nodes, the run's TF_NEWS clear and set - the choices it
+    keeps (st_tnch) and the first one's label (st_tch0) are rrtalk's
+    shown_choices: CLEARED's ANY NEWS? HIDDEN (not greyed) without news,
+    first with it; nothing else moves. RED ARMS: the hide's jump made
+    unconditional (ANY NEWS? on every station) and IFNEWS's flag doctored
+    (14 -> 13: hidden at a station with news) must each differ. -> cases"""
+    import rrtalk as TK
+    import rrtext as TX
+    import rrfac
+    from unicorn.x86_const import UC_X86_REG_EFLAGS
+    win = TX.TOPIC_WIN
+    tb = TX.topic_bytes("HAILS")
+    nodes = TK.topic_nodes("HAILS")
+    names = rrfac.talk_tables()[0][1:]
+    at = [TK.START(nm, k) for nm in names for k in ("HAIL1", "HAIL2", "HAIL3", "REHAIL", "CLEARED", "NEWS")]
+    tf = K["RRST_RUN"] + K["RRRN_TFLAGS"]
+    seq = img.index(bytes([0x3E]) + struct.pack("<H", equs(img, lst)["st_top"]) + bytes([TK.OPS["ifnews"][0], 0x75]),
+                    lst.label("st_tdraw")) + 4              # (the hide's jne)
+    flag = img.index(bytes([0xB3, TK.TF_NEWS]), lst.label("st_tcond"))    # (IFNEWS's mov bl)
+
+    def run(patch):
+        s = Stn(img, lst, "lo", patch=patch)
+
+        def svc(uc, n, ud):                 # (RRSV_TOPIC: the window holds it, CF=0)
+            uc.reg_write(UC_X86_REG_AX, 0)
+            uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
+        s.mu.hook_add(UC_HOOK_INTR, svc)
+        s.mu.mem_write(win, tb)
+        out = []
+        for flags in (0, 1 << TK.TF_NEWS, 0xFFFF & ~(1 << TK.TF_NEWS), 0xFFFF):
+            s.poke(tf, struct.pack("<H", flags))
+            for nd in at:                   # (the window again each node: the
+                s.mu.mem_write(win, tb)     # harness's other zero segments share it)
+                s.setb("st_tnode", nd)
+                s.setb("st_tspk", K["RRTS_STN"])
+                s.near("st_tdraw")
+                n = s.b("st_tnch", 1)[0] & 7
+                p0 = struct.unpack("<H", s.b("st_tch0", 2))[0]
+                lab = bytes(s.mu.mem_read(p0, 32)).split(b"\0")[0]
+                out.append((nd, flags, n, lab))
+        return out
+
+    got = run(None)
+    want = []
+    for nd, flags, _, _ in got:
+        chs = TK.shown_choices(TK.ctx_new(flags=flags), nodes[nd])
+        want.append((nd, flags, len(chs), bytes(chs[0][0])))
+    eq(got, want, "st_tdraw keeps rrtalk.shown_choices: ANY NEWS? hidden without TF_NEWS, first with it")
+    cl = [x for x in got if x[0] in [TK.START(nm, "CLEARED") for nm in names]]
+    check(any(x[2] == 1 for x in cl) and any(x[2] == 2 and x[3] == b"ANY NEWS?" for x in cl),
+          "CLEARED both ways: DOCK alone, and ANY NEWS? over it")
+    check(run([(seq, bytes([0xEB]))]) != want, "red arm: the hide's jump unconditional - differs")
+    check(run([(flag + 1, bytes([TK.TF_NEWS - 1]))]) != want, "red arm: IFNEWS's flag 13 - differs")
+    return len(got)
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -2498,6 +2561,7 @@ def main():
             ts = Stn(timg, tlst, form)
             cargo(ts, random.Random(0xCA60))
             nreq = requirement(ts, tlst, random.Random(0x20D3))
+            check(newshide(timg, tlst) == 4 * 36, "the station's news: its cases")
             check(nreq == 1020, "the requirement's cases")    # (600 + 300 swept (20.13.1) + 120)
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")

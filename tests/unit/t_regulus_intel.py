@@ -24,8 +24,11 @@ rrgal.new_run and poked into STATE's RUN block:
     unstamped backward neighbours (28.18.5, fa_back) - IN_PEND and
     the link cleared, HERE's record (with its stamped byte 15s) restored
     byte for byte, the derived tables invalidated;
-  * RED ARMS: the draw's LCG constant, a good's value, the key's POI and
-    the resolution's restore, each doctored in the image, must differ.
+  * (21.15.7) SCR's nv_news: the first hail's TF_NEWS is
+    rrtalk.station_news (about one station in three), the other flags kept;
+  * RED ARMS: the draw's LCG constant, a good's value, the key's POI,
+    the resolution's restore and nv_news's rate, each doctored in the
+    image, must differ.
 
     python3 tests/unit/t_regulus_intel.py [--seeds N]
 """
@@ -417,6 +420,31 @@ def resolve(nav, made, rnd):
     return bad
 
 
+def news(scr, rnd, n=3000):
+    """(REGULUS-SPEC 21.15.7) SCR's nv_news equals rrtalk.station_news: the
+    run's TF_NEWS set exactly when the station at POI BL of the system whose
+    seed is RRST_SYS's word 10 has news, every other talk flag kept; DX the
+    seed after, BX kept -> the mismatches"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    tf = RUN + K["RRRN_TFLAGS"]
+    bad, hit = [], 0
+    for _ in range(n):
+        seed, poi, fl = rnd.getrandbits(16), rnd.randrange(16), rnd.getrandbits(16)
+        scr.poke(SYS + 10, struct.pack("<H", seed))
+        scr.poke(tf, struct.pack("<H", fl))
+        scr.mu.reg_write(UC_X86_REG_BX, poi)
+        scr.near("nv_news")
+        got = struct.unpack("<H", scr.st(tf, 2))[0]
+        w = T.station_news(seed, poi)
+        hit += w
+        want = fl & ~(1 << T.TF_NEWS) | (w << T.TF_NEWS)
+        if got != want or scr.mu.reg_read(UC_X86_REG_DX) != seed or scr.mu.reg_read(UC_X86_REG_BX) != poi:
+            bad.append("seed %04X poi %d: flags %04X, want %04X" % (seed, poi, got, want))
+    if not 0.25 * n < hit < 0.42 * n:
+        bad.append("%d of %d stations had news (about one in three)" % (hit, n))
+    return bad[:4]
+
+
 def main():
     nseeds = SEEDS
     if "--seeds" in sys.argv:
@@ -444,6 +472,15 @@ def main():
     bad, n = markets(scr, made)
     check(not bad, "%d keyed nodes: SCR's in_market and its economy (PRODUCES, DEMANDS, NEEDED) equal "
           "rrship.key_trade and role_prices (28.7, 28.18)" % n, "21.15.4, 28.18.6: " + "; ".join(bad))
+    bad = news(scr, random.Random(2157))
+    check(not bad, "SCR's nv_news: the first hail's TF_NEWS is rrtalk.station_news (about one "
+          "station in three), the other flags kept", "21.15.7: " + "; ".join(bad))
+    sl0 = labels(os88build.at("build/rrscr.lst"))
+    simg = open(os88build.at("build/rrscr.bin"), "rb").read()
+    j = simg.index(bytes([0x80, 0xFC, T.NEWS_RATE]), sl0["nv_news"])    # cmp ah, RRTK_NEWSRATE
+    red = Mod("rrscr", patch=[("nv_news", j + 2 - sl0["nv_news"], bytes([0xAA]))])
+    check(bool(news(red, random.Random(2157), 400)), "RED ARM: nv_news's rate doctored (85 -> 170), "
+          "the flags differ", "the news roll is not tested - the row cannot fail")
     bad = resolve(nav, made, rnd)
     check(not bad and cnt_back[0] > 0, "NAV's in_resolve: pending nodes stamped, and their backward "
           "neighbours (%d, 28.18.5's fa_back), IN_PEND and the link cleared, HERE's record restored, the "
