@@ -4751,6 +4751,22 @@ SOAK = [
         "the title's packet (17 VGA failures)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # SOAK ONLY, and on purpose (the owner: soak rows take long and agents
+    # must not run them all the time) - run it by name beside a change to
+    # Regulus's mode rows, M2's residency or rr_npool
+    Row("regulus-demo-idle", "soak", py("tests/regulusdemo.py"), 35.0,
+        "REGULUS-SPEC 15.3, 23.19.13: the attract DEMO from a title NOBODY "
+        "touched, on the composing adapters (CGA and a lone Hercules, the "
+        "5150 _gla twins): one boot each, the door, the TITLE left idle until "
+        "its 728 ticks start the DEMO by themselves, then ~3 s of the demo on "
+        "the guest's clock - mode still DEMO, no RRDB_ERR, frames drawn - and "
+        "Esc back to the TITLE. Before 062fbe927 rr_npool called NAV when it "
+        "was merely LINKED in M2, not loaded: nv_svc far-called through a "
+        "zero RRC_SVC and the machine hung a moment into the demo. Red (by "
+        "hand, once): rr_npool back to testing NAV's LINK (062fbe927 reverted) - "
+        "both adapters fail, the demo's ticks frozen at its start, CS:IP 0000:0000",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
         "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
