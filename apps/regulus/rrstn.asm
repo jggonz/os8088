@@ -786,8 +786,7 @@ st_odraw:
     call st_panel
     call st_right
     call st_detail
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 
 ; st_close - back to the flight, with NO MODE SET (the rows are CKPT: the
 ; cockpit stands): the link's RRSLH_VIEW tells R3D to make its view afresh
@@ -1298,8 +1297,7 @@ st_key:
     call st_qkey
     call st_detail              ; SELL q NAME tCR, and NEW (19.18.15)
     mov al, ST_PNEW
-    call st_pline1
-    jmp st_copyall
+    jmp st_pline1
 .k:
     ret
 
@@ -1371,8 +1369,7 @@ st_kinv:
     call st_title
     call st_right
     call st_detail
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 .nt:
     cmp byte [st_tab], 0
     jne .tk
@@ -1388,8 +1385,7 @@ st_kinv:
     or al, al
     jz .x
     mov byte [st_ask], 1
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .tk:
     cmp byte [st_tab], 2        ; PARTS: up and down, a slot
     jne .x
@@ -1449,7 +1445,6 @@ st_kswap:
     mov al, [st_cur]
     call st_cell
     call st_detail
-    call st_copyall
 .ok:
     clc
 .x:
@@ -1472,8 +1467,7 @@ st_kask:
     test al, ITF_MISSION | ITF_KEEP
     jz .go
     mov byte [st_ask], 2
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .go:
     mov byte [st_ask], 0
     call st_cellget
@@ -1483,8 +1477,7 @@ st_kask:
     jmp st_eject
 .no:
     mov byte [st_ask], 0
-    call st_detail
-    jmp st_copyd
+    jmp st_detail
 .msn:
     call st_ess ; (REGULUS-SPEC 24.7) A MISSION'S CRATE:
     mov ah, al                  ; the mission CANCELLED - every crate of its
@@ -1519,8 +1512,7 @@ st_kask:
     call st_pline1
     mov al, 8
     call st_pline1
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 
 ; st_move - AL = an arrow: the cursor to the next cell that way (rrship
 ; inv_step); the two cells and the detail line redrawn
@@ -1537,11 +1529,9 @@ st_move:
                                 ; stack; st_qclamp holds it)
     call st_detail
     cmp byte [st_scr], 0
-    je .c
+    je .x
     mov al, ST_PNEW                 ; (SELL: NEW is the sale's)
-    call st_pline1
-.c:
-    jmp st_copyall
+    jmp st_pline1
 .x:
     ret
 
@@ -1720,8 +1710,7 @@ st_kstn:
     mov al, ST_PNEW
     call st_pline1
     call st_detail
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 .lr:                            ; (19.18.15) LEFT, RIGHT on a live REARM: its
     cmp ah, M_REARM             ; QUANTITY a tenth of its MAX (rounded up)
     jne .x                      ; down or up
@@ -3002,8 +2991,7 @@ st_refit:
     call st_erfx
     call st_pstat               ; (and the cockpit's cells: st_hud)
     call st_panel
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 
 ; =============================================================================
 ; THE SLOTS AND OUTFIT (REGULUS-SPEC 19.18.5; rrship.slot_list, slot_row,
@@ -4098,7 +4086,7 @@ st_orows:
     mov al, ST_PNEW
     call st_pline1
 .x:
-    jmp st_copyall
+    ret
 
 ; st_opline - OUTFIT's row [st_t3] into st_tb/st_ta (rrship.outfit_page):
 ; a slot (the cursor's label inverted), or the form's row in the window
@@ -5716,8 +5704,7 @@ st_sell:
     call st_pline1
     mov al, ST_PNEW
     call st_pline1
-    call st_detail
-    jmp st_copyall
+    jmp st_detail
 .x:
     ret
 
@@ -5807,7 +5794,7 @@ st_eject:
 .no:
     call st_detail
     mov byte [st_ask], 0
-    jmp st_copyall
+    ret
 .f:
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov [es:ST_LOOT + bx], al
@@ -5837,7 +5824,7 @@ st_eject:
     call st_pline1
     call st_detail
     mov byte [st_ask], 0
-    jmp st_copyall
+    ret
 .x:
     ret
 
@@ -8613,14 +8600,11 @@ st_cvg:
     pop si
     ret
 
-; st_copyall - NOTHING: STN draws on the page ON THE GLASS and nothing flips
+; (st_copyall is gone: STN draws on the page ON THE GLASS and nothing flips
 ; while its rows run (rr_mhold: STN's FRAME alone), and R3D makes both
 ; pages' views afresh at the close (RRSLH_VIEW), so the hidden page needs
 ; none of it (19.14.3: the copy was a sixth of a Hercules open). The close
-; copies the foot strip it put back (st_close)
-st_copyd:
-st_copyall:
-    ret
+; copies the foot strip it put back (st_close))
 
 ; st_rcopy - screen rows AX.. (BP of them), columns CX.. (DX of them): page 0
 ; onto page 1 (Hercules: words; mode 0Dh: write mode 1, the latches)

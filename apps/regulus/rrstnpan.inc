@@ -1236,8 +1236,7 @@ st_popopen:
     inc cx
     cmp cx, STN_PANR
     jb .r
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
 .col:                           ; AX..CX from row 2 to the rectangle's end
     mov bx, [st_xy]
     add bx, 2
@@ -1308,5 +1307,4 @@ st_popclose:
     mov al, 1
     call st_rxfer
     mov byte [st_popu], 0
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
