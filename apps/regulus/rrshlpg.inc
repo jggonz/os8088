@@ -2146,23 +2146,17 @@ sh_acol:
 sh_pgset:
     push ax
     push bx
-    mov bx, ax
-    not bh                          ; BL = I, BH = ~P
-    and bl, bh
-    and bl, 0Fh
-    mov [sh_pg], bl                 ; I & ~P: the glyph's bits
-    mov bx, ax
-    not bl
-    and bl, bh
-    and bl, 0Fh
-    mov [sh_pg + 1], bl             ; ~I & P: their complement
-    mov bx, ax
-    and bl, bh
-    and bl, 0Fh
+    and ax, 0F0Fh                   ; AL = I, AH = P
+    mov bl, al
+    and bl, ah
     mov [sh_pg + 2], bl             ; I & P: lit
+    xor al, bl
+    mov [sh_pg], al                 ; I & ~P: the glyph's bits
+    xor ah, bl
+    mov [sh_pg + 1], ah             ; ~I & P: their complement
     or al, ah
-    not al
-    and al, 0Fh
+    or al, bl
+    xor al, 0Fh
     mov [sh_pg + 3], al             ; ~(I | P): dark
     mov byte [sh_pgon], 0
     cmp word [sh_pg], 000Fh         ; (white on black: at rest, no groups)

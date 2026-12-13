@@ -165,9 +165,10 @@ nr_scene:
     mov [es:RRSNX + RRSNX_SUBX], ax
     mov ax, [nr_sub + si + 2]
     mov [es:RRSNX + RRSNX_SUBW], ax
-    cmp byte [sh_nfresh], 0         ; a page opened: R3D starts afresh
-    je .x
-    mov byte [sh_nfresh], 0
+    xor ax, ax                      ; a page opened: R3D starts afresh
+    xchg al, [sh_nfresh]
+    or al, al
+    jz .x
     cmp bl, [sh_nsub]
     je .f
     mov [sh_nsub], bl               ; (a new window does: 17.9)

@@ -275,6 +275,13 @@ sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
 %endif
 sh_none:
     ret
+; sh_enter - a mode's routine, at its top: ZF=1 on the first frame since the
+; mode was entered (sh_ent 0), which is taken (1). Clobbers AL
+sh_enter:
+    mov al, 1
+    xchg al, [sh_ent]
+    or al, al
+    ret
 
 ; sh_keys - the frame's key, sh_key. A menu takes one a frame; a fight's
 ; screen takes every key queued and keeps Esc over F9 over an option's F key
@@ -396,9 +403,8 @@ sh_title:
     cmp byte [sh_cfg], 1            ; (the OPTIONS and NEW RUN pages are the
     je sh_config                    ; title's: sh_cfg 1, 2)
     ja sh_newrun
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
@@ -485,9 +491,10 @@ sh_tview:
     mov cx, 4
     rep movsw
 sh_nvend:                           ; (18.22.2: RESULT's first packet too)
-    cmp byte [sh_nnavx], 0          ; (15.10) back from NEW RUN's pages: the
-    je .x                           ; first packet ends R3D's sub-window -
-    mov byte [sh_nnavx], 0          ; the whole view again, black (17.9)
+    xor ax, ax                      ; (15.10) back from NEW RUN's pages: the
+    xchg al, [sh_nnavx]             ; first packet ends R3D's sub-window -
+    or al, al                       ; the whole view again, black (17.9)
+    jz .x
     or byte [es:RRSC_FLAGS], RRSF_NAVX
     xor ax, ax
     mov [es:RRSNX + RRSNX_NMARK], ax
@@ -1437,9 +1444,8 @@ sh_pay:
 
 ; --- SETUP -------------------------------------------------------------------
 sh_setup:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     call sh_note0
     mov si, sh_pg_setup
     call sh_popen
@@ -1955,9 +1961,8 @@ sh_v_guns:                          ; damage a tick, x 256: both mounts, the
 
 ; --- FLIGHT ------------------------------------------------------------------
 sh_flight:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     mov es, [rr_ctx + RRC_SCENE]    ; a HELD note - a save made in a screen
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
     cmp byte [es:RRSL + RRSL_NHOLD], 0  ; (19.12.2), whose way back sets the
@@ -2672,9 +2677,8 @@ sh_rsmsg:
 
 ; --- RESULT ------------------------------------------------------------------
 sh_result:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     mov byte [sh_nnavx], 1          ; (18.22.2: the flight's sub-window ends)
     call sh_note0
     mov byte [sh_nbuf], 0           ; (no message yet)
@@ -3133,9 +3137,8 @@ sh_rlines:
 
 ; --- DEMO --------------------------------------------------------------------
 sh_demo:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     mov si, sh_s_demo
     call sh_note
 .on:
@@ -3203,9 +3206,8 @@ sh_demo_go:
 ; flight; Esc the title again. The view shows the gunship over a planet, so
 ; the interlace is seen as it is set.
 sh_config:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
+    call sh_enter                   ; (ZF=1: the mode's first frame)
+    jnz .on
     call sh_note0
     mov si, sh_pg_opts
     call sh_popen
@@ -4218,9 +4220,14 @@ sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     mov [es:RRSC_PITCH], ax
     mov [es:RRSC_ROLL], ax
     mov word [es:RRSC_MOVE], 3      ; drifting forward through the dust
-    mov word [es:RRSC_LIGHT], -7318 ; rrrender DEFAULT_LIGHT
-    mov word [es:RRSC_LIGHT + 2], -12197
-    mov word [es:RRSC_LIGHT + 4], -8131
+    cld
+    mov di, RRSC_LIGHT              ; rrrender DEFAULT_LIGHT
+    mov ax, -7318
+    stosw
+    mov ax, -12197
+    stosw
+    mov ax, -8131
+    stosw
     mov ax, SH_DIST
     mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
     mov [es:RRSC_OBJ + RRSO_RANGE], ax
@@ -4231,31 +4238,34 @@ sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     add al, 64
     call sh_sin
     mov [sh_c], ax
-%define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
-    mov [es:B(0)], ax               ; (AX = sh_c still)
+    mov di, RRSC_OBJ + RRSO_BASIS   ; the nine, in their order (DF = 0)
+    stosw
     mov ax, [sh_s]
     mov bx, SH_TILT_S
     call sh_m14
-    mov [es:B(1)], ax
+    stosw
     mov ax, [sh_s]
     mov bx, SH_TILT_C
     call sh_m14
     neg ax
-    mov [es:B(2)], ax
-    mov word [es:B(3)], 0
-    mov word [es:B(4)], SH_TILT_C
-    mov word [es:B(5)], SH_TILT_S
+    stosw
+    xor ax, ax
+    stosw
+    mov ax, SH_TILT_C
+    stosw
+    mov ax, SH_TILT_S
+    stosw
     mov ax, [sh_s]
-    mov [es:B(6)], ax
+    stosw
     mov ax, [sh_c]
     mov bx, SH_TILT_S
     call sh_m14
     neg ax
-    mov [es:B(7)], ax
+    stosw
     mov ax, [sh_c]
     mov bx, SH_TILT_C
     call sh_m14
-    mov [es:B(8)], ax
+    stosw
     ret
 
 ; sh_rscene - RESULT's VIEW (REGULUS-SPEC 18.22.2, tools/rrtitle.py
