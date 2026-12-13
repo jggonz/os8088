@@ -12439,7 +12439,7 @@ sting 8, CONTRACTOR's pay 21 - `rrmsnc.inc`, STN's copy - JINK in
 scan 8, CONTRACTOR's abandon 29, FUEL ATLAS 45); FLT **+9** (JINK in
 `fl_miss`); the spine **+11** (the fence's spare slot); NAV 0. bss
 unchanged in every module. The slots re-derive (`rrbudget`): M1 +928, M3
-+144, M4 +64 (WATCH: 15 bytes idle in M1, 2 in M4, after the merge); the
++144, M4 +64 (both WATCH after the merges beside it: 0 and 2 bytes idle); the
 launch claim 404 -> 406 KB with the cheat and the tier step, of the ceiling
 454.
 
