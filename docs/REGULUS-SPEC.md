@@ -23632,7 +23632,11 @@ every call into the core a NEAR call, every read of its tables a DS read
 (`rrstncd.inc`, `rrstn.inc`, `rrarms.inc`, `rrdtab.inc`) are STN's data,
 and the bss is ONE chain off the image's end (`rrstnb.inc`, `ST_B0` =
 `rr_image_end`; `ST_TBSS` still names the end of the fields the pages and
-talks name, for the record). `RRM_TLK` 19 and `RRM_STC` 20 are retired,
+talks name, for the record; *since the disk pass of 2026-12-13 the chain
+starts at the next 256-byte boundary past the image and THE UNION is its
+last field - a bss address with an E8h byte in it is taken for a CALL by
+the near-call filter and its references stop packing, so no field named
+by the code lies in a page E8xxh*). `RRM_TLK` 19 and `RRM_STC` 20 are retired,
 `RRS_M5` and `RRS_M6` gone (`RR_NSLOT` 11 -> 9), `RRC_STC` gone (the
 context block 58 -> 54 bytes, `RRC_LNAV` at 48), the debug block's
 `RRDB_SLOTID` 50 -> 46 (section 9), and `tools/rrstcchk.py`, which held
@@ -23836,7 +23840,8 @@ interiors are puts of their own. Everything is drawn
 on page 0 and the DIRTY RECTANGLE copied to page 1 (a cursor move copies
 its two cells and its line). **At the join** STN adopts nothing of SHL's
 code (it is not shared); a shared row-table putter would replace `st_tput`
-and `st_run1`, and the page bookkeeping (`st_copyall`) stays.
+and `st_run1`, and the page bookkeeping stays (`st_copyall` then; a bare
+`ret` since 19.14.3, removed in the disk pass of 2026-12-13).
 
 **The outlines as built**: `rrship.py stn` writes `rrstn.inc` from
 `rrshipart.py`'s layouts (`stn_layout`: its own `prove_mask`, `pixel_outline`
@@ -23993,7 +23998,7 @@ adapter: an open or a Tab costs more than a quarter second everywhere
 (below), so its progress is better seen than hidden. With two pages
 (Hercules, mode 0Dh) STN asks `RRSV_LATCH`, reads the flight's HIDDEN page
 (`RRD_HSEG`) and draws on the other, copying to the hidden one at the end
-(`st_copyall`; *no copy since 19.14.3*); CGA has one page. Until now it always drew page 0, which
+(`st_copyall`; *no copy since 19.14.3, the routine removed 2026-12-13*); CGA has one page. Until now it always drew page 0, which
 the flight's flip parity left shown one open in two (Hercules: the owner's
 report; mode 0Dh: never shown). `regulushold` opens and closes four times
 at once, the class alternating, and holds the glass's panel a frame after
