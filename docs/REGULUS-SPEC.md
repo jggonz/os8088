@@ -28667,9 +28667,10 @@ site's.
 **23.5.1 A place's class and its odds.** `place_class` is the POI's kind
 less 1, or SITE when its byte 9 has a site kind. **SOMETHING TO DO** on a
 first arrival: a STATION (dock), a GATE (the lane), a BELT or a WRECK (the
-salvage key), a BEACON (its read, 21.15), any SITE (its payload).
-**NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET (a scan is had from
-anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
+salvage key), ~~a BEACON (its read, 21.15)~~ (**AMENDED 23.5.1.1**: a
+beacon is NOTHING TO DO), any SITE (its payload).
+**NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET, a BEACON (a scan is
+had from anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
 SETTLED planet and a GAS GIANT are SOMETHING TO DO; every other planet
 stays NOTHING TO DO.* The odds, in 256ths:
 
@@ -28680,6 +28681,40 @@ stays NOTHING TO DO.* The odds, in 256ths:
 | a GATE, or the gate a lane arrives THROUGH | `ODDS_GATE` 26 | 10.2% |
 
 A tunable is one equ each; the owner's numbers are the defaults.
+
+**23.5.1.1 THE VERB RULE: a beacon is NOTHING TO DO** (2026-12-13, the
+owner: *"anything without something to mine/gather, buy, etc. is rolling
+at the 80% encounter rate"*; no `RR_ABI`, `RR_SIMVER`, `GENVER` or save
+move). A place is SOMETHING TO DO only when ARRIVING buys a verb the
+player cannot have from elsewhere: DOCK (a station, a settled planet's
+LAND, 28.12.7), the LANE (a gate), SALVAGE or MINE (a wreck, a belt), the
+SKIM (a giant, 27.12), a SITE's payload. A beacon's interaction is
+`IA_SCAN`, exactly a comet's: its read (22.14, `in_bcn`) is S on its
+SELECTION, granted from anywhere in the system, so arriving there buys
+nothing - and 23.5.1 had it SOMETHING TO DO (10.2%), which is what the
+owner met in play. `PCM_NOTHING` gains `K_BEACON` in `rrenc.py` and NAV's
+`rrenc.inc` (the `test dx, imm16` keeps its size: 0 bytes). A beacon SITE
+(22.3: its byte 9 a kind) stays class SITE, SOMETHING TO DO. The full
+table, MEASURED over galaxies 1-100 off the built `REGULUS.ENC` at
+`RR_RUNRAM_LEAST` (`rrenc.poi_entry`, the first arrival at an unvisited
+POI, not through a lane; ENTRY is a roll that hit AND found a record -
+no kind had a hit with nothing eligible):
+
+| place | interaction | class | ENTRY before | ENTRY after |
+|---|---|---|---|---|
+| SUN | none | NOTHING | 80.1% | 80.1% |
+| PLANET, unsettled (rock or world) | SCAN / LAND not offered | NOTHING | 78.8% | 78.8% |
+| PLANET, settled / a GAS GIANT | LAND / SKIM | SOMETHING (28.12.7) | 10.3% | 10.3% |
+| NEBULA | none | NOTHING | 78.4% | 78.4% |
+| COMET | SCAN | NOTHING | 82.2% | 82.2% |
+| BEACON | SCAN (the read, from anywhere) | **NOTHING** (was SOMETHING) | 10.8% | **80.9%** |
+| STATION | DOCK | SOMETHING | 0 (no record names a station: 23.3) | 0 |
+| GATE | the lane | `ODDS_GATE` | 9.9% | 9.9% |
+| BELT, WRECK | SALVAGE / MINE | SOMETHING | 10.4% | 10.4% |
+
+`t_regulus_enc` holds the rule over every generated POI of 40 galaxies
+(red arm: the mask with a beacon SOMETHING TO DO) and NAV's `PCM_NOTHING`
+to the host's kinds; `regulus-enc-exact` holds `ne_entry` to `poi_entry`.
 
 **23.5.2 The roll is a pure function.** `arrival_roll(gseed, node, poi)`
 is one `Stream(mix(mix(gseed, node), poi ^ ROLL_SALT 3A5Dh))` (`rrgal.Stream`
