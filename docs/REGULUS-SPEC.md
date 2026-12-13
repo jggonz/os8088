@@ -22648,7 +22648,7 @@ the demo played to its end on CGA reports `600Dh`, its final CRC agreed.
 what the DISK and THE STORE hold is not.* A paragraph's two line lists are
 near-random bytes and LZB gets nothing from them: they were 11,451 of the
 encounter chunks' 172,332 unpacked bytes and 11,361 of their 82,323 packed
-(measured by repacking; docs/plans/REGULUS-DISK-PASS-2.md). So a topic may
+(measured by repacking; docs/plans/completed/REGULUS-DISK-PASS-2.md). So a topic may
 be **STORED without them**, and the spine makes them again as it opens it.
 
 **The stored form** is the topic's `'RRK'` image with every paragraph's two

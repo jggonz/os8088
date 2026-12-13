@@ -551,7 +551,7 @@ STORE_KB = (15, "(17 -> 15 KB at the disk pass of 2026-12-13, REGULUS-SPEC 19.11
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59352, "(the disk pass of 2026-12-13, docs/plans/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59352, "(the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
