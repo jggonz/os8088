@@ -771,6 +771,9 @@ assert ITEM_N <= I_ARMOURY
 # st_item), so no table grows. 240.. stay the armoury's instances
 I_MSN0, MSN_SLOTS = 232, 7
 assert ITEM_N <= I_MSN0 and I_MSN0 + MSN_SLOTS <= I_ARMOURY
+# (19.7.2, 2026-12-13) the fence takes a crate cell as ONE, and the guest's
+# rr_scheck refuses the one item between the crates and the armoury by a je
+assert ITEMS[I_CRATE]['stack'] == 1 and I_MSN0 + MSN_SLOTS + 1 == I_ARMOURY
 
 
 def is_msn_item(i):
@@ -2385,6 +2388,10 @@ def run_ok(run, meta, state):
             if n:
                 return False
             continue
+        if is_msn_item(it):         # (24.12; REGULUS-SPEC 19.7.2, 2026-12-13) a
+            if n != 1 or not usable(mask, sh['hdmg'], i):   # MISSION CRATE: one (CRATE's
+                return False                                # stack) in a usable cell -
+            continue                                        # its log slot is not asked
         if it >= ITEM_N:            # (19.18.5: an UPGRADED INSTANCE, one, whose
             if not (I_ARMOURY <= it < I_ARMOURY + ARMOURY_N and n == 1   # ARMOURY entry
                     and arm_base(armoury_of(run)[it - I_ARMOURY])):     # names a thing)
@@ -6433,6 +6440,7 @@ def emit_fence(outdir):
          'RRSHP_CRMAX equ %d' % CR_MAX, 'RRSHP_INTROMAX equ %d' % INTRO_STORY,
          'RRSHP_SLOTS equ %d' % PART_SLOTS,
          'RRSHP_IARM equ %d' % I_ARMOURY, 'RRSHP_ARMN equ %d' % ARMOURY_N, 'RRSHP_ARMPART equ %d' % ARM_PART,
+         'RRSHP_IMSN equ %d' % I_MSN0, 'RRSHP_MSNN equ %d' % MSN_SLOTS,  # (24.12: the crates)
          'RRSHP_IEFX equ %d' % I_EFFECTS,     # (19.7.1: SHL's sh_efx, the EFFECTS bonus)
          '%macro RRSHP_FENCE 0',
          'rrshp_fmask: dd %s' % ', '.join('0x%08X' % fence_mask(k) for k in range(CLASS_N)),
