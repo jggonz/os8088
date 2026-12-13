@@ -675,6 +675,10 @@ def scan_fight(m, p, tag, adapter, npg, ck):
           "(frame end, page) %r - an instrument drawn over it" % (tag, bad))
     key(p, "Escape")
     M.until(m, lambda mm: NK.panel(mm, p)[0] == 0, "Esc: the compact scan away", guest=10.0)
+    if shot:                            # (the right block back: TARGET, its
+        p.wait_ticks(20)                # TIER and RANGE redrawn - 13.5.1)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(shot, "%s-cockpit-fight.png" % tag), wd, ht, data)
     print("reguluscockpit: %s: S in a fight - the compact scan (the right block), S: "
           "the full scan over it, S: back with no mode set, the block untouched on "
           "%d page(s), Esc: away" % (tag, npg), flush=True)

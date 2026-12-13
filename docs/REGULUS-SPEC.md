@@ -9756,7 +9756,7 @@ the home off the claim, at +32KB of disk).
 |---|---|
 | `IT_HBAR` | a horizontal bar: length = value x len / maximum, the FILL pattern left of it, the TRACK right |
 | `IT_VBAR` | a vertical gauge filling from the bottom: byte aligned on VID; on VP a span a row like a bar's, its width in pixels (`RPI_AUX`) |
-| `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5) |
+| `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5), `TS_TIER` ("T0".."T7" with a ship targeted, 13.5.1) |
 | `IT_SCAN` | the scanner: the enemy's unit direction (x, y) scaled to the disc, Elite's compass; a solid dot ahead, a ring behind |
 
 Wave 7's instruments (`tools/rrpanel.py`):
@@ -10541,6 +10541,31 @@ block - not done here, FLT being another wave's.
   Checked by `reguluscockpit`'s contact leg on CGA, a lone Hercules and
   mode 0Dh: VID's own caches, every page, read `HIGHDOCK` at the start and
   `DEBRIS` beside a field at MERIDIAN.
+- **THE TGT WELL SHOWS THE TARGET'S TIER** (2026-12-13; the owner: *"Is
+  there room to put a 'T1' (tier) aligned right of the targeted ship's
+  name?"*). A field of its own, `TS_TIER` (15, two cells, `IT_TEXT` in the
+  name's font and combination), right in the TARGET well on the name's row:
+  Hercules at the well's x + 204 (12 px in from its right edge, as `TARGET`
+  is from its left; the name at + 84 ends at + 148), the 320-wide layout at
+  the well's x + 88 on CGA and mode 0Dh alike (4 px in; byte aligned at 4
+  and 8 px a byte), a cell clear of a ship's 7-cell class. It shows
+  `T0`..`T7` only while a SHIP is the target (`vid_tgt`); a station's or a
+  planet's name, `DEBRIS` and `POD` (8 cells) show none. **The source is
+  no new ABI**: FLT's `FS_etier` in STATE's sim block (`rrsimeq.inc`), read
+  through `rr_ctx`'s `RRC_STATE` exactly as NAV's scan (`nv_sarm`) reads it -
+  set at the spawn from the spawn record's tier (19.9), a Skirmish's SETUP
+  tier included (26.11, the area's bits 5-7 into that record), so `RR_ABI`
+  stays 187. **VID's key** is the tier (AH 0FFh) or 0FFFFh for blank, so
+  the two cells are formatted and drawn only when it changes (a new
+  contact, or none). The layouts list it right after RANGE (rrpanel asserts
+  it), so `vid_contact`'s aim draws TARGET, RANGE and the tier in three
+  consecutive looks; it is in the right block, so the compact scan counts
+  it out (`RP_NBLOCK` 6). **Bytes**: VIDH, VIDC and VP +56 of image each (the key's
+  arm 26, the format's 17, the record 12, the rest padding); FLT, NAV and the art nothing
+  (an empty field is its well's black). Checked by `regulus-tier`
+  (`tests/unit/t_regulus_tier.py`: the place on every adapter, VID's
+  `vid_ktext` under unicorn for every tier and none, the key holding, and
+  two red arms).
 
 VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 (+151 bytes for the four; the owner's line for this wave was 89%). VIDC

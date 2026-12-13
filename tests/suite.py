@@ -4394,6 +4394,16 @@ SOAK = [
         "spawn's FAI_CIVIL doctored and the provocation never taken must "
         "part a flight",
         needs=("nasm", "unicorn")),
+    Row("regulus-tier", "soak", py("tests/unit/t_regulus_tier.py"), 2.0,
+        "REGULUS-SPEC 13.5.1 (2026-12-13): THE TGT WELL SHOWS THE TARGET'S "
+        "TIER - rrpanel's TS_TIER on every adapter (two cells on the name's "
+        "row right after RANGE, byte aligned, clear of a 7-cell name, in "
+        "the right block) and the ASSEMBLED rrvid.bin's vid_ktext under "
+        "unicorn: 'T0'..'T7' from FLT's FS_etier in STATE with a ship "
+        "targeted, blank with none, the key holding on the same tier. Red "
+        "arms: the FS_etier read a byte on, and the vid_tgt test's je made "
+        "a JMP, must each fail a case",
+        needs=("nasm", "unicorn")),
     Row("regulus-flee-exact", "soak", py("tests/unit/t_regulus_flee.py"), 5.0,
         "REGULUS-SPEC 17.8.4 (RR_SIMVER 58): THE RUNNER IS HELD in the "
         "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "

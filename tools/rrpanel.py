@@ -103,6 +103,10 @@ TS_UTIL0, TS_UTIL1 = 13, 14     # THE UTILITY LAMPS (13.3.4, RR_ABI 79): a slot'
                        # lamp - RRSX_UTIL's nibble: its label, INVERSE when
                        # LIT - URGENT (13.3), each in a little well either
                        # side of the scanner's top
+TS_TIER = 15           # THE TARGET'S TIER (13.3, 2026-12-13): "T0".."T7",
+                       # right in the TARGET well beside the name - FLT's
+                       # FS_etier off STATE (NAV's scan reads it so), only
+                       # with a SHIP targeted (vid_tgt); blank otherwise
 ULAMP = ("   ", "MNT", "JAM", "BRN", "THS", "RPV")   # (rrsim RRUL_*)
 
 
@@ -142,7 +146,7 @@ JPIPS = 12             # the JUMP field's cells: the most pips the cockpit draws
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
            TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
            TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3, TS_JUMP: JPIPS,
-           TS_UTIL0: 3, TS_UTIL1: 3}
+           TS_UTIL0: 3, TS_UTIL1: 3, TS_TIER: 2}
 TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
 
 
@@ -732,6 +736,10 @@ def herc_layout(c):
     c.bevel(tx - 4, ty + 26, 232, 16, "well", "hilite", "shade", sunken=True)
     labels.append((tx + 8, ty + 30, "norm", "RANGE"))
     inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + 8 + 9 * 8, y=ty + 30, combo="norm"))
+    # THE TIER (13.3, 2026-12-13): two cells right in the TARGET well, 12 px
+    # in from its right edge as TARGET is from its left
+    inst.append(dict(type=IT_TEXT, src=TS_TIER, x=tx + 228 - 12 - 2 * 8, y=ty + 6,
+                     combo="norm"))
     c.bevel(tx - 4, ty + 48, 232, 14, "well", "hilite", "shade", sunken=True)
     inst.append(dict(type=IT_TEXT, src=TS_AMMO, x=tx + 8, y=ty + 51, combo="norm"))
     inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 72, y=ty + 51, combo="norm"))
@@ -1110,6 +1118,9 @@ def lo_layout(c):
     c.rect(tx, ly + 12, 108, 10, "well")
     labels.append((tx + to, ly + 13, "cyan", "RNG"))
     inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + to + 4 * 8, y=ly + 13, combo="white"))
+    # THE TIER (13.3, 2026-12-13): two cells right in the TARGET well, 4 px
+    # in from its right edge - byte aligned at 4 and 8 px a byte alike
+    inst.append(dict(type=IT_TEXT, src=TS_TIER, x=tx + 108 - 4 - 2 * 8, y=ly + 1, combo="mag"))
     c.rect(tx, ly + 25, 108, 10, "well")
     inst.append(dict(type=IT_STEXT, src=TS_AMMO, x=216 - ins, y=ly + 27, combo="white"))
     inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=240 - ins, y=ly + 27, combo="cyan"))
@@ -1402,7 +1413,7 @@ def form_bytes(fam):
     return x // 8, y, (x + w - 1) // 8 - x // 8 + 1, h
 
 
-RP_NBLOCK = 5          # (7 while the form took both blocks: SPD and NRG are
+RP_NBLOCK = 6          # (6 with the TIER, 2026-12-13; 7 while the form took both blocks: SPD and NRG are
                        # the left block's, live under the compact scan now)
 RP_NUNDER = 2          # WARN and LOCK: the urgent ones the form covers
 PORTRAIT_AT = {"herc": ((48, 120), (624, 120)), "lo": ((4, 22), (292, 22))}
@@ -1708,6 +1719,13 @@ def build(adapter, ship="corsair"):
          and i["src"] == TS_NAME]
     assert len(k) == 1 and inst[k[0] + 1]["src"] == TS_RANGE, \
         "VID's vid_aimnm wants RANGE right after TARGET (REGULUS-SPEC 13.3)"
+    assert inst[k[0] + 2]["src"] == TS_TIER and inst[k[0] + 2]["type"] == IT_TEXT, \
+        "the TIER right after RANGE: a new contact's three in three looks (13.3)"
+    t, n = inst[k[0] + 2], inst[k[0]]
+    ppb = {1: 8, 2: 4, 4: 8}[A["bpp"]]
+    assert t["x"] % ppb == 0 and t["y"] == n["y"], "the TIER on the name's row, byte aligned"
+    assert t["x"] >= n["x"] + 8 * 8, \
+        "the TIER a cell clear of a ship's 7-cell name (8-cell names show no tier)"
     # the instruments' resting state is part of the art: empty bars on
     # their tracks (a field's blank cells are its well's black already)
     ppx = 8 if fam == "herc" else 4
@@ -2397,6 +2415,7 @@ def emit(outdir):
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
          "TS_CARGO equ %d" % TS_CARGO, "TS_JUMP equ %d" % TS_JUMP,
          "TS_UTIL0 equ %d" % TS_UTIL0, "TS_UTIL1 equ %d" % TS_UTIL1,
+         "TS_TIER equ %d" % TS_TIER,
          "RP_PIPF equ 0x%02X" % RP_PIPF, "RP_PIPE equ 0x%02X" % RP_PIPE,
          "%define RP_PIPG8 " + ", ".join(str(b) for g in PIPS8 for b in g),
          "RP_MAXINST equ %d" % RP_MAXINST, "RP_TEXTMAX equ 22"]
@@ -2673,7 +2692,7 @@ def instrument_values(adapter, inst, s, rows, glyphs):
                     TS_ROUTE: s.get("route", "BAL"), TS_GAUGE: s.get("glab", "   "),
                     TS_JUMP: pips(*s.get("jump", (0, 0))), TS_CRED: "CR 120", TS_SYS: "SOL - HIGHDOCK",
                     TS_CARGO: "0/6", TS_UTIL0: s.get("u0", "MNT"),
-                    TS_UTIL1: s.get("u1", "JAM")}.get(i["src"], "")
+                    TS_UTIL1: s.get("u1", "JAM"), TS_TIER: s.get("tier", "T5")}.get(i["src"], "")
             text = text[:textlen(ADAPTERS[adapter]["layout"], i["src"])].ljust(textlen(ADAPTERS[adapter]["layout"], i["src"]))
             if t == IT_STEXT:
                 draw_stext(adapter, rows, i["x"], i["y"], text, i["combo"])

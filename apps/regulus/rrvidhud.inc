@@ -1408,6 +1408,17 @@ vid_ktext:
     xor ah, ah
     jmp .key
 .n4s:
+    cmp al, TS_TIER                 ; THE TARGET'S TIER (13.3, 2026-12-13):
+    jne .n4v                        ; FLT's FS_etier off STATE, as NAV's
+    mov ax, 0FFFFh                  ; scan reads it, while a SHIP is the
+    cmp byte [vid_tgt], 0           ; target - else blank (a place, a field,
+    je .key                         ; a pod: the name's 8 cells alone)
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:FS_etier]           ; (AH 0FFh: a key no tier makes blank)
+    pop es
+    jmp .key
+.n4v:
     cmp al, TS_UTIL0                ; THE UTILITY LAMPS (RR_ABI 79, 13.3.4):
     jb .n4t                         ; the slot's nibble of RRSX_UTIL, the key
     mov ah, [vid_iv + VIV_X + RRSX_UTIL]    ; (dark with no producer)
@@ -1665,6 +1676,16 @@ vid_format:
 .jr:
     ret
 .f3c:
+    cmp cl, TS_TIER                 ; THE TIER (13.3, 2026-12-13): "Tn",
+    jne .f3u                        ; blank for the key 0FFFFh
+    cmp al, 8
+    jae .rx
+    add al, '0'
+    mov ah, al
+    mov al, 'T'
+    stosw
+    ret
+.f3u:
     cmp cl, TS_UTIL0                ; A UTILITY LAMP (13.3.4): its label by
     jb .f3d                         ; bits 0-2 (blank past the table), every
     and al, 0Fh                     ; cell INVERSE (bit 7) when LIT (bit 3)
