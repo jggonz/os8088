@@ -541,7 +541,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59769, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59776, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -661,7 +661,8 @@ STN_BYTES = (59769, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "the owner's 2026-12-13): +309 image - rd_derive's step 4a, rd_dnib and "
              "rd_mden, st_slups reading RRSH_DRVUP's nibbles, st_fup1 writing one, "
              "st_uwords' DRIVE words, the pane's SPEED and TURN lines and their words - "
-             "59,769: slot M4's 59 KB unchanged")
+             "59,769: slot M4's 59 KB unchanged. 23.19.13's FRAME THEY OPEN IN (st_frame "
+             "arms no key, RR_ABI 182): +7 - 59,776")
 
 
 def shl_map(src, rrgen):
