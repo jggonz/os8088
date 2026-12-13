@@ -13,7 +13,18 @@ ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
 ST_TLN      equ 24              ; a talk node's text lines at most (Hercules')
 ST_CPANW    equ 28             ; a panel line's cache: 14 + 14
 ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20 + 24 * 2 * 41
-ST_B0       equ rr_image_end
+; THE CHAIN STARTS ON A 256-BYTE BOUNDARY (size pass 2, 2026-12-13): at most
+; 255 bytes of bss buy a packed stream that does not change with the image's
+; length. The module is packed behind an E8 filter (tools/os88lz.py
+; bcj_encode) that takes ANY 0E8h byte for a CALL and rewrites the two bytes
+; after it by their position - so a field whose address has an 0E8h byte
+; breaks every match its references sat in. Off the image's end, which field
+; that was changed with every byte of code (st_t2, 36 references, in one
+; build: about 60 packed bytes). On a boundary it is the fields 0E8h into
+; each 256 bytes of this chain, and those are kept buffers' insides or
+; little-read bytes: tools aside, `grep -c` a field before moving one there.
+; (The page 0E8xxh itself is THE UNION's tail: the chain's last field.)
+ST_B0       equ rr_hdr + (((rr_image_end - rr_hdr) + 255) & ~255)
 st_rep      equ ST_B0           ; THE REPORT: dw frames, keys, puts
 st_lmode    equ st_rep + 6
 st_gen      equ st_lmode + 1
@@ -162,9 +173,10 @@ st_oaf      equ st_od1 + 2      ; dw x 2: the span above's
 st_oat      equ st_oaf + 2
 st_ohd      equ st_oat + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
-st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
-st_lvl      equ st_nmb + 8      ; dw THE STATION (19.18, st_srec): the price
-st_tier     equ st_lvl + 2      ;   level, the tier, its POI, model, faction,
+st_lvl      equ st_ci + 2       ; dw THE STATION (19.18, st_srec): the price
+st_nmb      equ st_lvl + 2      ; 8: the class's name, NUL-ended (here, not
+                                ;   before st_lvl: it lies over 0xxE8h, see ST_B0)
+st_tier     equ st_nmb + 8      ;   level, the tier, its POI, model, faction,
 st_spoi     equ st_tier + 1     ;   home, the link's and the record's services
 st_smod     equ st_spoi + 1     ;   not offered, the LCG, the record's seed,
 st_sfac     equ st_smod + 1     ;   draws, the pool (0 weapons, 1 utilities)
@@ -283,9 +295,9 @@ st_tnode    equ st_thrnd + 2    ; db THE TALK (rrtalk.inc): the node, the
 st_tspk     equ st_tnode + 1    ;   speaker and its id (one word), the
 st_tsid     equ st_tspk + 1     ;   services NOT offered, the lines, the
 st_tsvn     equ st_tsid + 1     ;   choices' first row and count, greyed,
-st_tnl      equ st_tsvn + 1     ;   the typing's line, its cells shown, the
-st_tcrow    equ st_tnl + 1      ;   chosen, out, Enter's skip, a reason in
-st_tnch     equ st_tcrow + 1    ;   the foot, the attribute, an op
+st_tcrow    equ st_tsvn + 1     ;   the typing's line, its cells shown, the
+st_tnl      equ st_tcrow + 1    ;   chosen, out, Enter's skip, a reason in
+st_tnch     equ st_tnl + 1      ;   the foot, the attribute, an op
 st_tgrey    equ st_tnch + 1
 st_tcl      equ st_tgrey + 1
 st_tcc      equ st_tcl + 1
@@ -346,29 +358,7 @@ st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
 st_xb       equ st_xh + 2
 st_fsv      equ st_xb + 2       ; 640: the foot strip's pixels (st_fxfer)
 st_cpop     equ st_fsv + 640    ; STN_PANR x 41 x 2: the popup's rows' cache
-; THE UNION (the size pass, 2026-12): the outline's scratch - its points,
-; edges, active edges, span rows and hull spans, live only inside one
-; st_grid or st_outl - and st_psv, the popup's save (CGA), live only while
-; the popup is up: no outline is drawn under a popup (any key closes it
-; first, st_key; a new geometry or an ask opens the screen afresh, st_frame)
-st_pts      equ st_cpop + STN_PANR * 41 * 2 ; THE OUTLINE'S POINTS: dw polygons; each dw
-ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
-st_np       equ st_pts + ST_PTSZ ; dw the polygons
-st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
-st_edg      equ st_ne + 2       ;   ST_ESZ bytes each
-st_ael      equ st_edg + ST_NEDGE * ST_ESZ ; dw x ST_NEDGE: the active edges
-st_etmp     equ st_ael + 2 * ST_NEDGE ; a record moved
-st_obuf     equ st_etmp + ST_ESZ ; 3 x ST_OBSZ: their spans (st_orow)
-st_hl       equ st_obuf + 3 * ST_OBSZ ; 16 x 4: the hull's spans (st_hint)
-ST_OUTSZ    equ st_hl + 64 - st_pts
-ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
-st_psv      equ st_pts          ; (THE UNION's other tenant)
-%if ST_PSVSZ > ST_OUTSZ
- ST_UNSZ    equ ST_PSVSZ
-%else
- ST_UNSZ    equ ST_OUTSZ
-%endif
-st_sofs     equ st_pts + ST_UNSZ ; db OUTFIT's slots' window (19.14.5)
+st_sofs     equ st_cpop + STN_PANR * 41 * 2 ; db OUTFIT's slots' window (19.14.5)
 st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
 st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
 st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
@@ -404,4 +394,34 @@ st_okeep    equ st_kbhv + 1     ; db (19.18.3.1) THE SELECTIONS KEPT: bit 0 a
                                 ;   screen drawn since this mode's entry
                                 ;   (st_odraw), bit 1 the pages handing back
                                 ;   (st_pgback): both, st_odraw keeps them
-ST_BSS      equ st_okeep + 1 - rr_image_end ; (STN's bss)
+; THE UNION IS THE CHAIN'S LAST FIELD (size pass 2, 2026-12-13), and its
+; tail - st_psv's alone, about 1.7KB named by nothing - is what lies at
+; 0E800h-0E8FFh: the module's stream is packed behind an E8 filter
+; (tools/os88lz.py bcj_encode) that takes ANY 0E8h byte for a CALL and
+; rewrites the two bytes after it by their position, so a field whose address
+; has an 0E8h byte breaks every match its references sat in. With the hot
+; scalars there (st_qty, st_tr, st_surf, the contraband's) the stream was
+; 200 bytes longer. Keep a buffer, not scalars, on that page
+; THE UNION (the size pass, 2026-12): the outline's scratch - its points,
+; edges, active edges, span rows and hull spans, live only inside one
+; st_grid or st_outl - and st_psv, the popup's save (CGA), live only while
+; the popup is up: no outline is drawn under a popup (any key closes it
+; first, st_key; a new geometry or an ask opens the screen afresh, st_frame)
+st_pts      equ st_okeep + 1    ; THE OUTLINE'S POINTS: dw polygons; each dw
+ST_PTSZ     equ 2 + 16 * 2 + 64 * 4 ; points, then dw x, y a point
+st_np       equ st_pts + ST_PTSZ ; dw the polygons
+st_ne       equ st_np + 2       ; dw THE EDGES (st_edges): how many, then
+st_edg      equ st_ne + 2       ;   ST_ESZ bytes each
+st_ael      equ st_edg + ST_NEDGE * ST_ESZ ; dw x ST_NEDGE: the active edges
+st_etmp     equ st_ael + 2 * ST_NEDGE ; a record moved
+st_obuf     equ st_etmp + ST_ESZ ; 3 x ST_OBSZ: their spans (st_orow)
+st_hl       equ st_obuf + 3 * ST_OBSZ ; 16 x 4: the hull's spans (st_hint)
+ST_OUTSZ    equ st_hl + 64 - st_pts
+ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
+st_psv      equ st_pts          ; (THE UNION's other tenant)
+%if ST_PSVSZ > ST_OUTSZ
+ ST_UNSZ    equ ST_PSVSZ
+%else
+ ST_UNSZ    equ ST_OUTSZ
+%endif
+ST_BSS      equ st_pts + ST_UNSZ - rr_image_end ; (STN's bss)

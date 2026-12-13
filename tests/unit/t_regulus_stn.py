@@ -122,7 +122,8 @@ class Lst(object):
 def equs(img, lst):
     """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.4: one chain off
     the image's end, ST_B0) and the code's constants"""
-    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
+    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
+           "rr_hdr": 0}     # (ST_B0 rounds the image's end up from the header)
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)

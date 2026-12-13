@@ -75,8 +75,7 @@ st_psubj:
     jne .th
     mov al, bh                  ; A FIT ROW: the cell's item, bare, with an
     call st_cellat              ; instance's upgrades and rounds
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .f1
     mov ax, [st_iups]
@@ -215,14 +214,10 @@ st_pl0:                         ; st_db at cell 0
     xor di, di
 st_plat:
     mov si, st_db
-    push di
-    call st_slen
-    pop di
+    call st_slen                ; (keeps SI, DI)
     add cx, di
     mov [st_pll], cx
-    mov si, st_db
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
     mov al, AT_VAL
     call st_tat
@@ -230,9 +225,7 @@ st_plat:
 st_plr:                         ; st_db at the right, if it fits
     mov si, st_db
 st_plrs:                        ; DS:SI the same
-    push si
-    call st_slen
-    pop si
+    call st_slen                ; (keeps SI)
     add cx, [st_pll]
     inc cx
     mov bx, [st_ly]
@@ -319,8 +312,7 @@ st_phold:
     jc .n
     or al, al
     jz .n
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .b
     mov bl, [st_ibase]
@@ -389,33 +381,11 @@ st_panl:
 ; st_pwords - st_tb/st_ta's line: every word of AT_VAL cells that holds no
 ; digit made AT_LAB (rule B: DAMAGE 2, RANGE 1.2KM, ON ENERGY: NO ROUNDS)
 st_pwords:
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     xor si, si
 .w:
-    cmp si, cx
-    jae .x
-    cmp byte [st_tb + si], ' '
-    jne .s
-    inc si
-    jmp short .w
-.s:
-    mov di, si
-    xor ah, ah
-.c:
-    cmp si, cx
-    jae .e
-    mov al, [st_tb + si]
-    cmp al, ' '
-    je .e
-    sub al, '0'
-    cmp al, 10
-    jae .n
-    inc ah
-.n:
-    inc si
-    jmp short .c
-.e:
+    call st_pgw.wd              ; the next word: DI..SI, AH its digits
+    jz .x
     or ah, ah
     jnz .w
 .m:
@@ -432,8 +402,7 @@ st_pwords:
 
 ; st_pname - SI = an item's record: its name (10 at most) at cell STN_ICC
 st_pname:
-    mov cx, 10
-    call st_dcatn
+    call st_dcat10
     jmp st_pl3
 
 ; st_pmass - SI = an item's record: 'MASS nT' at the right
@@ -477,7 +446,7 @@ st_plast:
     mov bl, [st_pit]            ; (a utility fitted: nothing)
     call st_item
     test byte [si + 15], STN_NITFW
-    jz .x
+    jz st_pwords.x
     mov si, st_s_upgs           ; UPGRADES RT2 PW1, or NO UPGRADES
     mov dx, [st_pups]
     or dx, dx
@@ -493,7 +462,9 @@ st_plast:
     jmp st_pl0
 .tag:
     or al, al
-    jz .x
+    jnz .zs12
+.zj12: ret
+.zs12:
     push ax
     call st_dsp
     pop ax
@@ -547,10 +518,7 @@ st_plast:
     mov bl, [st_pnow]
     call st_item
     push si
-    mov cx, 10
-    call st_dcatn
-    pop si
-    push si
+    call st_dcat10
     mov si, st_db
     call st_slen
     pop si
@@ -621,10 +589,8 @@ st_pwpn:
     mul bl
     add ax, st_s_wt
     mov si, ax
-    push di
-    call st_dcat
+    call st_dcat                ; (they keep DI)
     call st_dsp
-    pop di
     mov bl, [di + RRWR_SIZE]
     xor bh, bh
     mov al, [st_s_sz + bx]
@@ -728,8 +694,7 @@ st_pwpn:
     call st_dcat
     mov bl, [st_psl]
     xor bh, bh
-    shl bx, 1
-    call st_ess
+    shl bx, 1                   ; (ES is STATE yet)
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnumw
     jmp st_plr
@@ -899,7 +864,9 @@ st_pgood:
     call st_pl0
     mov al, [st_pit]
     call st_trgi
-    jc .lx
+    jnc .zs13
+.zj13: ret
+.zs13:
     mov bl, [st_tr + si]
     mov si, st_s_kban
     or bl, bl
@@ -997,7 +964,8 @@ st_ppart2:
     jae .x
     mov bx, [st_ly]             ; the line STN_ICC cells right (no line of
     mov bx, [bx + LT_DN]        ; the pane's first two has a right half)
-    sub bx, 2
+    dec bx
+    dec bx
 .m:
     cmp bx, STN_ICC
     jb .m1
@@ -1037,8 +1005,7 @@ st_ppart2:
 .x:
     ret
 .len:                           ; CX = the line's cells to its last non-space
-    mov bx, [st_ly]
-    mov cx, [bx + LT_DN]
+    call st_lydn
     dec cx
 .l:
     jcxz .lr
@@ -1106,7 +1073,8 @@ st_pgeo:
     shl ax, cl
     mov bx, [st_ly]
     add ax, [bx + LT_Y0]
-    sub ax, 2
+    dec ax
+    dec ax
     mov [st_xy], ax
     mov cx, [bx + LT_RY1]       ; (19.14.5: to the rows' end, the rule's
     sub cx, ax                  ; blank row and the rule kept)
@@ -1124,7 +1092,7 @@ st_pgeo:
     mov word [st_xb], st_psv
 .x:
     pop ax
-    ret
+.zret: ret
 
 ; st_popopen - Enter (D until 19.12.2): the popup for the cursor's item (a HOLD cell; PARTS' slot)
 ; if there is one to show
@@ -1132,30 +1100,29 @@ st_popopen:
     cmp byte [st_scr], 0
     je .f
     cmp byte [st_foc], 1        ; (docked: SELL's cells only)
-    jne .x
+    jne st_pgeo.zret
     cmp byte [st_pg], PG_GRID
-    jne .x
+    jne st_pgeo.zret
     jmp short .h
 .f:
     cmp byte [st_tab], 2
     je .p
     cmp byte [st_tab], 0
-    jne .x
+    jne st_pgeo.zret
 .h:
     call st_cellget             ; A HOLD CELL: its item, bare, with an
-    jc .x                       ; instance's upgrades and rounds
+    jc st_pgeo.zret                       ; instance's upgrades and rounds
     or al, al
-    jz .x
+    jz st_pgeo.zret
     xor dx, dx
     mov [st_pups], dx
     mov [st_prnd], dx
-    mov bl, al
-    call st_item
+    call st_itema
     cmp bl, STN_NIARM
     jb .h1
     mov bl, [st_ibase]
     or bl, bl
-    jz .x
+    jz st_pgeo.zret
     mov ax, [st_iups]
     mov [st_pups], ax
     mov ax, [st_irnd]
@@ -1177,28 +1144,26 @@ st_popopen:
     mov di, st_cpop
     mov cx, STN_PANR * 41
     call st_ffw
-    mov si, [st_ly]             ; THE FRAME: a line over the panel and down
-    mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
+    call st_lyrx                ; THE FRAME: a line over the panel and down
     add ax, [si + LT_RW]
     mov [st_t5], ax             ; (the right part's right edge)
     mov bx, [st_xy]
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, ax
-    add cx, 2
+    inc cx
+    inc cx
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span                ; row 0: paper, then the line to the edge
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
+    call st_lyrx
     add ax, 5
     mov cx, [st_t5]
     mov bx, [st_xy]
     mov dx, 1
     mov byte [st_role], R_FRM
     call st_span
-    mov si, [st_ly]             ; row 1: paper
-    mov ax, [si + LT_RX]
+    call st_lyrx                ; row 1: paper
     add ax, 3
     mov cx, [st_t5]
     mov bx, [st_xy]
@@ -1206,25 +1171,16 @@ st_popopen:
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span
-    mov si, [st_ly]             ; the left: paper, the line, paper
-    mov ax, [si + LT_RX]
-    add ax, 3
-    mov cx, ax
-    add cx, 2
+    mov ax, 3                   ; the left: paper, the line, paper
+    mov cx, 2
     call .col
     mov byte [st_role], R_FRM
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 5
-    mov cx, ax
-    inc cx
+    mov ax, 5
+    mov cx, 1
     call .col
     mov byte [st_role], R_BG
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 6
-    mov cx, ax
-    add cx, 2
+    mov ax, 6
+    mov cx, 2
     call .col
     pop ax                      ; THE PANEL's rows
     mov [st_t4], ax
@@ -1236,13 +1192,17 @@ st_popopen:
     inc cx
     cmp cx, STN_PANR
     jb .r
-    call st_foot
-    jmp st_copyall
-.col:                           ; AX..CX from row 2 to the rectangle's end
+    jmp st_foot
+.col:                           ; CX columns from the right part's x + AX,
+    mov si, [st_ly]             ; from row 2 to the rectangle's end
+    add ax, [si + LT_RX]
+    add cx, ax
     mov bx, [st_xy]
-    add bx, 2
+    inc bx
+    inc bx
     mov dx, [st_xh]
-    sub dx, 2
+    dec dx
+    dec dx
     jmp st_span
 .x:
     ret
@@ -1308,5 +1268,4 @@ st_popclose:
     mov al, 1
     call st_rxfer
     mov byte [st_popu], 0
-    call st_foot
-    jmp st_copyall
+    jmp st_foot
