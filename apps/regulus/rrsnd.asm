@@ -240,8 +240,7 @@ sn_optap:
     cmp al, [sn_son]
     je .x
     mov [sn_son], al
-    mov byte [sn_mode], 0FFh
-    mov byte [sn_key], 0FFh
+    mov word [sn_mode], 0FFFFh      ; (and sn_key, the byte after it)
     mov word [rr_verbs + RRV_S_SERVICE * 2], sn_service
     or al, al
     jnz .x
@@ -269,13 +268,7 @@ sn_exit:
     mov al, [C(RRSNC_BE)]
     cmp al, RRSNB_FM
     jne .spk
-    xor bx, bx
-.off:
-    call fm_keyoff
-    inc bx
-    cmp bx, 8
-    jb .off
-    call sn_flush
+    call sn_hushn.koff
     RR_SVC RRSV_FMREL
     jmp short .x
 .spk:
@@ -307,13 +300,15 @@ sn_hushn:
     mov al, [C(RRSNC_BE)]
     cmp al, RRSNB_FM
     jne .spk
+.koff:                              ; (sn_exit's too) every FM channel keyed
+                                    ; off, and the batch sent. Clobbers BX
+    xor bx, bx
 .off:
     call fm_keyoff
     inc bx
     cmp bx, 8
     jb .off
-    call sn_flush
-    jmp short .x
+    jmp sn_flush
 .spk:
     cmp al, RRSNB_SPK
     jne .x
@@ -379,26 +374,25 @@ sn_service:
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
     call fm_fx
+    jmp short .mu
+.spk:
+    call sp_fx
+.mu:
     call mus_tick
     call sn_rekeyf
     mov byte [sn_wrote], 0          ; (fm_fx's chatter rule reads it)
-    cmp word [sn_bp], sn_buf        ; ONE batch, or none
-    je .sleep
+    cmp word [sn_bp], sn_buf        ; ONE batch, or none (on the speaker
+    je .sleep                       ; never one: nothing there writes a pair)
     inc byte [sn_wrote]
     call sn_flush
-    jmp short .sleep
-.spk:
-    call sp_fx
-    call mus_tick
-    call sn_rekeyf
 .sleep:                             ; how long nothing will happen: until the
     mov ax, [sn_fxn]                ; nearest effect step (fm_fx, sp_fx) or
     cmp word [sn_song], 0           ; the music's next event, less one
     je .s1
     mov dx, [sn_next]
-    sub dx, ax                      ; (signed differences: the clock wraps)
+    cmp dx, ax                      ; (signed differences: the clock wraps)
     jns .s1
-    mov ax, [sn_next]
+    xchg ax, dx
 .s1:
     sub ax, bp
     dec ax
@@ -477,11 +471,12 @@ sn_poll:
 .x:
     ret
 ; sn_depart - ZF=1 when the row in force is a DEPARTURE's (JUMP, LANE): its
-; own song is the departure, and no sting plays over it (14.3)
+; own song is the departure, and no sting plays over it (14.3). Clobbers AL
 sn_depart:
-    cmp byte [sn_mode], RRMO_JUMP
+    mov al, [sn_mode]
+    cmp al, RRMO_JUMP
     je .x
-    cmp byte [sn_mode], RRMO_LANE
+    cmp al, RRMO_LANE
 .x:
     ret
 sn_poll0:
@@ -512,10 +507,11 @@ sn_poll0:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
     jnz .k                          ; A FLIGHT ASKED FOR AND NOT SET UP YET
-    mov ah, [es:FS_flags]           ; (12.8.1): the block is the last
-    and ah, FSF_ENEMY | FSF_CIVIL   ; flight's, whose enemy is nobody's now;
-    cmp ah, FSF_ENEMY               ; (RR_ABI 116, 22.15.3) COMBAT: a civil
+                                    ; (12.8.1): the block is the last
+                                    ; flight's, whose enemy is nobody's now;
+    cmp byte [sn_lfe], FSF_ENEMY    ; (RR_ABI 116, 22.15.3) COMBAT: a civil
     jne .k                          ; ship plays the system's song on
+                                    ; (sn_lfe: FS_flags' two bits, read above)
     or al, SN_FIGHT
 .k:
     cmp al, [sn_key]
@@ -588,17 +584,18 @@ sn_stplay:
 ; sn_play - AL = a song (SONG_*) or 0FFh: start it from its top, or stop
 sn_play:
     mov [C(RRSNC_SONG)], al
-    mov word [sn_mhz], 0
-    mov word [sn_mhz + 2], 0
-    mov byte [sn_sting], 0
+    xor bx, bx
+    mov [sn_mhz], bx
+    mov [sn_mhz + 2], bx
+    mov [sn_sting], bl
     cmp al, SNDG_NSONG
     jb .go
-    mov word [sn_song], 0
+    mov [sn_song], bx
     jmp short .off
 .go:
     xor ah, ah
     shl ax, 1
-    mov si, ax
+    xchg ax, si
     mov si, [sndg_songs + si]
     mov [sn_song], si
     mov ax, [si]                    ; db spk, spk2
@@ -622,11 +619,9 @@ sn_play:
     mov byte [sp_mch], 0FFh
     cmp byte [sp_prio], 0           ; (an effect has the voice: it is its)
     jne .x
-    xor bx, bx
-    xor cx, cx
+    xor cx, cx                      ; (BX = 0: off)
     jmp sp_tk
-.fm:
-    xor bx, bx                      ; the music's channels keyed off, and
+.fm:                                ; (BX = 0) the music's channels keyed
 .ch:                                ; given the song's patches
     call fm_keyoff
     mov si, [sn_song]
@@ -751,7 +746,7 @@ sn_events:
     sub ax, dx
     cmp ax, cx
     jae .lk
-    inc bl
+    inc bx                          ; (BL 0 -> 1)
 .lk:
     cmp bl, [sn_lock]
     je .x
@@ -1418,9 +1413,8 @@ fm_note:
     shl dl, 1
     xor ah, ah
     shl ax, 1
-    xchg ax, si
-    mov si, [sndg_ftab + si]
-    xchg ax, si
+    xchg ax, si                     ; (SI: nobody's here)
+    mov ax, [sndg_ftab + si]
     or ah, dl
     cmp al, [ch_a0 + bx]
     je .b
@@ -1454,9 +1448,8 @@ sp_note:
     mov al, ah
     xor ah, ah
     shl ax, 1
-    xchg ax, si
+    xchg ax, si                     ; (SI: nobody's here)
     mov dx, [sndg_htab + si]
-    xchg ax, si
     shr dx, cl
     inc dx
     shr dx, 1
@@ -1483,22 +1476,19 @@ sp_note:
     cmp bl, [sp_mch]                ; a rest: the voice off, if it is this
     jne .x                          ; channel's note sounding
     mov byte [sp_mch], 0FFh
-    push bx
-    xor bx, bx
-    xor cx, cx
-    call sp_tk
-    pop bx
-.x:
-    ret
+    xor cx, cx                      ; (DX = 0: off)
+    jmp short .tk
 .on:
     mov [sp_mch], bl
-    push bx
-    mov bx, dx
     inc cx                          ; (left + 1) / 2 + 1 kernel ticks
     shr cx, 1
     inc cx
+.tk:
+    push bx
+    mov bx, dx
     call sp_tk
     pop bx
+.x:
     ret
 
 ; sn_rekeyf - after a HUSH: each music channel's note that is still sounding
@@ -1652,6 +1642,9 @@ SNV sn_lchk, 2                      ; the sim tick of the last alarm/lock look
 SNV sn_pollt, 1
 SNV sn_mode, 1                      ; the mode row last seen
 SNV sn_key, 1                       ; ...and the song's key (sn_poll0)
+%if sn_key != sn_mode + 1
+ %error "sn_optap: sn_mode and sn_key are one word"
+%endif
 SNV sn_want, 1                      ; the song wanted, 0FFh none
 SNV sn_lfe, 1                       ; FS_flags' FSF_ENEMY|CIVIL when the key was made
 SNV sn_ltick, 2                     ; the simulation's tick last read
