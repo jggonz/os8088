@@ -3464,11 +3464,75 @@ def map_held(sy, i):
 MP_WORDS = ('MAKES', 'NEEDS', 'WANTS')        # (17.12.1.5) the PRICES page's groups
 
 
-def map_page_mark(name, page, cells):
-    """(17.12.1.5) The short scan's NAME line from cell 1: the name, then the
-    page's mark - '<1/2>' the scan, '<2/2>' the PRICES - ending at the
-    column's last cell (`cells` the column's)."""
-    return name.ljust(cells - 6) + '<%d/2>' % (page + 1)
+MP_SCAN, MP_SVC, MP_PRICE = 0, 1, 2            # (17.12.1.6) the short scan's pages
+MS_SVCS = ('REPAIR', 'REARM', 'OUTFIT', 'MARKET')  # (17.12.1.6) OFFERS' words, in this order
+
+
+def map_page_mark(name, page, cells, n=2):
+    """(17.12.1.5, 17.12.1.6) The short scan's NAME line from cell 1: the
+    name, then - a choice with more than one page (`n`) - the page's mark
+    '<i/n>' (`page` its place, from 0) ending at the column's last cell
+    (`cells` the column's); one page: the name alone."""
+    if n < 2:
+        return name
+    return name.ljust(cells - 6) + '<%d/%d>' % (page + 1, n)
+
+
+def _in_run(run):
+    return run is not None and bytes(run[:2]) == b'RN'
+
+
+def map_pages(run, sysb, i):
+    """(17.12.1.6; the owner, 2026-12-13) The short scan's pages for POI i of
+    HERE: a STATION (MP_SCAN, MP_SVC, MP_PRICE), a run's SETTLED planet
+    (MP_SCAN, MP_PRICE) - its surface market has no services but its market
+    - anything else (MP_SCAN,) - a page with nothing on it is no page."""
+    import rrship as SH
+    if sysb[16 + 16 * i + 5] == K_STATION:
+        return (MP_SCAN, MP_SVC, MP_PRICE)
+    if _in_run(run) and SH.settled_sys(run, sysb, i):
+        return (MP_SCAN, MP_PRICE)
+    return (MP_SCAN,)
+
+
+def map_shown(pg, pages):
+    """(17.12.1.6) The page shown: the one kept (nv_mpg) if the choice has
+    it, else the scan - a player reading prices down the list keeps them
+    wherever there are prices."""
+    return pg if pg in pages else MP_SCAN
+
+
+def map_turn(pg, pages, right):
+    """(17.12.1.6) Right (`right`) or Left on the map: the next page the
+    choice has after the one shown, or the one before, round -> the page
+    kept (nv_mpg). One page: unchanged."""
+    k = pages.index(map_shown(pg, pages))
+    return pages[(k + (1 if right else -1)) % len(pages)]
+
+
+def map_services(run, sysb, i):
+    """(17.12.1.6; the owner, 2026-12-13: "we lost 'Fuel: Sub / Fuel: Sub +
+    Jump' on the quickscan") The SERVICES page for station POI i of HERE
+    (`run` the RUN block, None out of a run): [(word, text)], a field's
+    shape. FUEL: the scan's own word (rrgal.FUEL_WORDS: JUMP + SUB while its
+    jump-fuel stock - rrship.station_jamt - is past the lanes the run bought
+    there, else SUB ONLY); OFFERS: what STN's record offers docked
+    (rrship.station_rec: REPAIR, REARM, OUTFIT, MARKET in that order; the
+    start station all, a YARD a market), two words a line (the longest pair
+    13 cells, the 320-wide value's 14), the word '' on the second; none
+    offered: NOTHING."""
+    import rrgal as G_
+    import rrship as SH
+    node, home, sold = 0, None, 0
+    if _in_run(run):
+        node, home = run[G_.run_at('run_node')], run[G_.run_at('run_gal') + 1]
+        at = G_.run_at('run_stns')
+        sold = SH.fsold_get(bytes(run[at:at + SH.STNREC_BYTES]), node, i)
+    st = SH._sys_station(sysb, i + 1, node, home)
+    bits = (SH.SVC_REPAIR, SH.SVC_REARM, SH.SVC_OUTFIT, SH.SVC_MARKET)
+    words = [w for w, b in zip(MS_SVCS, bits) if not st['svc'] & b] or ['NOTHING']
+    return [('FUEL', G_.FUEL_WORDS[int(st['jamt'] > sold)])] + \
+        [('' if k else 'OFFERS', ' '.join(words[k:k + 2])) for k in range(0, len(words), 2)]
 
 
 def map_prices(run, sysb, i):

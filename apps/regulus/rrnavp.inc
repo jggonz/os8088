@@ -1301,14 +1301,11 @@ nv_trow:
 ; nv_texp - BL = RRT_TK_POI (its scan) or RRT_TK_HAIL (a station's hail), BH
 ; = the POI, ES = STATE -> CF=0: SI -> the entry, ES = MODELS; CF=1 none
 ; (a hail asked of no station, no TEXT part). Clobbers AX BX CX DX DI
-; nv_xfuel - the expander's FUEL (F1, rrgal._fuel_of): AL = 1 when the POI
-; nv_xi still HAS jump fuel - rrfuel.inc's fu_stock on STATE (the system's
-; first station, the run's home node: 27.5) past what the run has bought there
-; (fu_sold, 19.18.10) - else 0. DS = ours. Keeps ES DI
-nv_xfuel:
-    push es
-    push di
-    mov bl, [nv_xi]
+; nv_xhome - BL = a station's POI -> BX it, DL bit 0 the system's FIRST
+; station, bit 1 the run's HOME node (fu_stock's: 3 the start station,
+; 27.6.1), DH the node (0FFh out of a run); ES = STATE (17.12.1.6: the
+; map's SERVICES page asks it too). Clobbers AX CL SI
+nv_xhome:
     xor bh, bh
     xor dl, dl                  ; DL: bit 0 the first station, bit 1 the
     mov es, [rr_ctx + RRC_STATE] ; run's home node (fu_stock, 27.5)
@@ -1336,6 +1333,16 @@ nv_xfuel:
     jne .h
     or dl, 2
 .h:
+    ret
+; nv_xfuel - the expander's FUEL (F1, rrgal._fuel_of): AL = 1 when the POI
+; nv_xi still HAS jump fuel - rrfuel.inc's fu_stock on STATE (the system's
+; first station, the run's home node: 27.5) past what the run has bought there
+; (fu_sold, 19.18.10) - else 0. DS = ours. Keeps ES DI
+nv_xfuel:
+    push es
+    push di
+    mov bl, [nv_xi]
+    call nv_xhome
     push ds
     push ds                     ; (ES = ours: fu_stock and fu_sold are NAV's
     pop es                      ; exports, 17.21.1 - their thunks read

@@ -24,13 +24,16 @@ ML_TPOI 2, and the link's RRSL_SITE asking RRSIQ_SHOW. Then:
      owner's "+NPW[???" (2026-12-12) was this remake dropping it;
   4. M: no `!`; the diamond open again (its centre dark, the ring kept);
      the list's row for the site reads its name off the glass.
-  5. (REGULUS-SPEC 17.12.1.5) Right: the short scan's PRICES page - every
-     pixel the key changes lies in the column - and every POI of HERE
-     (Down round the list) reads rrnav.map_prices under the name line's
-     map_page_mark off the glass (the small 4 x 6 font on the 320-wide
-     cards, TABLES' 8 x 8 on Hercules); Left: the scan's mark again. The
-     first market's column is kept as a crop (<tag>-mprice-<poi>.png).
-     MPRICERED=1: the reference one POI on - it must FAIL.
+  5. (REGULUS-SPEC 17.12.1.5, 17.12.1.6) Down to a station, Right: its
+     short scan's page 2/3, the SERVICES - every pixel the key changes lies
+     in the column - then every POI of HERE (Down round the list) and every
+     page it has (Right round them: a station's scan, SERVICES and PRICES,
+     a settled planet's scan and PRICES, the rest the scan alone, no mark)
+     reads rrnav's map_page_mark, map_services and map_prices off the glass
+     (the small 4 x 6 font on the 320-wide cards, TABLES' 8 x 8 on
+     Hercules); Left: the page before. Each page's first sight is kept, the
+     glass (<tag>-mpage-<page>.png) and the column (<tag>-mpage-<page>-
+     <poi>.png). MPRICERED=1: the reference one POI on - it must FAIL.
 
 The fill is found as the pixels lit before the release and dark after it,
 so no map geometry is assumed. MSITERED=1 is the red arm: the record
@@ -265,18 +268,27 @@ def readpage(m, p, gl, sg):
     return [creadline(gl, x0, y0 + k * pt + r0, cw, cells, sg) for k in range(n)]
 
 
-def want_page(m, p, gl, poi, page):
-    """the column as rrnav says: the NAME line's mark, then (page 2) the
-    PRICES (rrnav.map_prices of the RUN block and RRST_SYS), the rest blank"""
+PGNAME = ("scan", "services", "prices")
+
+
+def want_page(m, p, gl, poi, kind):
+    """the column as rrnav says: the NAME line's mark (map_page_mark over the
+    POI's map_pages), then the SERVICES (map_services) or the PRICES
+    (map_prices) of the RUN block and RRST_SYS, the rest blank; the scan
+    page its NAME line alone (its fields are the scan's: 17.12.1.1)"""
     x0, y0, pt, n, cw, r0, cells, lbw, small = column(m, p, gl)
     run = RG.state_read(m, p, K["RRST_RUN"], K["RRRN_SIZE"])
     sysb = RG.state_read(m, p, K["RRST_SYS"], 512)
-    out = [(" " + N.map_page_mark(L.poiname(m, p, poi), page, cells)).rstrip()]
-    if page:
-        for w, v in N.map_prices(run, sysb, poi):
+    pages = N.map_pages(run, sysb, poi)
+    kind = N.map_shown(kind, pages)
+    out = [(" " + N.map_page_mark(L.poiname(m, p, poi), pages.index(kind), cells,
+                                  len(pages))).rstrip()]
+    if kind:
+        body = N.map_services(run, sysb, poi) if kind == N.MP_SVC else N.map_prices(run, sysb, poi)
+        for w, v in body:
             out.append((" " + v) if w is None else ((" " + w).ljust(lbw) + v).rstrip())
         out = out[:n] + [""] * (n - len(out))
-    return out[:n], run, sysb
+    return out[:n], run, sysb, pages, kind
 
 
 def lit_set(gl):
@@ -306,19 +318,31 @@ def crop(m, gl, tag, name, x0, y0, y1):
 
 
 def prices(m, p, gl, tag):
-    """(17.12.1.5) on the open system map: Right turns the short scan to the
-    PRICES page - the column alone changes, the NAME line's mark <2/2> -
-    and every POI of HERE (Down round the list) reads rrnav.map_prices off
-    the glass; a market station's lines seen; Left: the scan page again,
-    <1/2>. MPRICERED=1: the reference shifted one POI on - it must FAIL"""
+    """(17.12.1.5, 17.12.1.6) on the open system map: Down to a STATION, Right
+    turns its short scan to page 2/3, the SERVICES - the column alone
+    changes - then every POI of HERE (Down round the list) and every page it
+    has (Right round them: a station's SCAN, SERVICES, PRICES, a settled
+    planet's SCAN and PRICES, anything else its SCAN alone, no mark) read
+    rrnav's map_page_mark / map_services / map_prices off the glass; Left:
+    the page before. Each page's first sight is kept, the whole glass
+    (<tag>-mpage-<page>.png) and the column (<tag>-mpage-<page>-<poi>.png).
+    MPRICERED=1: the reference one POI on - it must FAIL"""
     check = L.check
     red = bool(os.environ.get("MPRICERED"))
     sg = sglyphs(m, p)
     x0, y0, pt, n, cw, r0, cells, lbw, small = column(m, p, gl)
     mcho = lambda: L.scr(m, p, r"mov \[nv_mcho\], al")[0]
+    mpg = lambda: L.scr(m, p, r"mov \[nv_mpg\], cl")[0]
     npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    sysb = RG.state_read(m, p, K["RRST_SYS"], 512)
+    for _ in range(npoi):                       # to a station
+        if sysb[16 + 16 * mcho() + 5] == N.K_STATION:
+            break
+        NK.key(p, "ArrowDown", "Down: to a station")
+        p.wait_ticks(8)
     before = lit_set(gl)
-    NK.key(p, "ArrowRight", "Right: the PRICES page")
+    k0 = mpg()
+    NK.key(p, "ArrowRight", "Right: the next page")
     p.wait_ticks(12)
     after = lit_set(gl)
     moved = {q[:2] for q in before ^ after}
@@ -326,31 +350,50 @@ def prices(m, p, gl, tag):
     check(moved and not out, "%s: Right redraws the short scan's column alone: %d pixels changed, "
           "%d outside x >= %d, y >= %d (want none: %r)" % (tag, len(moved), len(out), x0, y0,
                                                           sorted(out)[:4]))
-    seen = dict(market=0, lines=0)
+    check(mpg() == N.map_turn(k0, (0, 1, 2), True), "%s: Right at a station: page %d (want %d)"
+          % (tag, mpg(), N.map_turn(k0, (0, 1, 2), True)))
+    seen = dict(market=0, lines=0, services=0, pages=0)
+    shot = set()
     for k in range(npoi):
         poi = mcho()
-        got = readpage(m, p, gl, sg)
-        want, run, sysb = want_page(m, p, gl, (poi + 1) % npoi if red else poi, 1)
-        if not red or k == 0:
-            check(got == want, "%s: the PRICES page at POI %d reads %r (want %r)"
-                  % (tag, poi, got, want))
-        r = N.map_prices(run, sysb, poi)
-        if r[0][0] is not None:
-            seen["market"] += 1
-            if seen["market"] == 1:
-                crop(m, gl, tag, "mprice-%d" % poi, x0, max(0, y0 - 2 * pt), gl.sh)
-        seen["lines"] += len(got)
+        _, _, _, pages, _ = want_page(m, p, gl, poi, 0)
+        for _ in range(len(pages)):
+            kind = N.map_shown(mpg(), pages)
+            got = readpage(m, p, gl, sg)
+            want, run, sysb, _, _ = want_page(m, p, gl, (poi + 1) % npoi if red else poi, kind)
+            if not red or k == 0:
+                cmpw = want if kind else want[:1]
+                check((got if kind else got[:1]) == cmpw, "%s: POI %d's %s page reads %r (want %r)"
+                      % (tag, poi, PGNAME[kind], got, cmpw))
+            seen["pages"] += 1
+            seen["lines"] += len(got)
+            seen["services"] += kind == N.MP_SVC
+            if kind == N.MP_PRICE and N.map_prices(run, sysb, poi)[0][0] is not None:
+                seen["market"] += 1
+            if kind not in shot and (kind != N.MP_PRICE or seen["market"]):
+                shot.add(kind)
+                L.shot(m, tag, "mpage-%s" % PGNAME[kind])
+                crop(m, gl, tag, "mpage-%s-%d" % (PGNAME[kind], poi), x0, max(0, y0 - 2 * pt), gl.sh)
+            if len(pages) > 1:
+                NK.key(p, "ArrowRight", "Right: the next page")
+                p.wait_ticks(12)
         NK.key(p, "ArrowDown", "Down: the next POI")
         p.wait_ticks(8)
-    check(seen["market"] > 0, "%s: a market's prices among HERE's %d POIs (%r)" % (tag, npoi, seen))
-    NK.key(p, "ArrowLeft", "Left: the scan page")
+    check(seen["market"] > 0 and seen["services"] > 0,
+          "%s: a market's prices and a station's services among HERE's %d POIs (%r)"
+          % (tag, npoi, seen))
+    poi = mcho()
+    _, _, _, pages, _ = want_page(m, p, gl, poi, 0)
+    k0 = N.map_shown(mpg(), pages)
+    NK.key(p, "ArrowLeft", "Left: the page before")
     p.wait_ticks(12)
     got = readpage(m, p, gl, sg)
-    want, _, _ = want_page(m, p, gl, mcho(), 0)
-    check(got[:1] == want[:1], "%s: Left: the NAME line %r (want %r, the scan's mark)"
+    kl = N.map_turn(k0, pages, False) if len(pages) > 1 else k0
+    want, _, _, _, _ = want_page(m, p, gl, poi, kl)
+    check(got[:1] == want[:1], "%s: Left: the NAME line %r (want %r, the page before)"
           % (tag, got[:1], want[:1]))
-    print("regulusmsite: %s: the PRICES page at %d POIs, %d markets, Left back to the scan"
-          % (tag, npoi, seen["market"]), flush=True)
+    print("regulusmsite: %s: %d pages at %d POIs, %d markets, %d services pages, Left back"
+          % (tag, seen["pages"], npoi, seen["market"], seen["services"]), flush=True)
 
 
 def main():
