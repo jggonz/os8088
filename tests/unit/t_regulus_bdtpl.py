@@ -33,6 +33,7 @@ Host only:
     is seen.
 """
 import os
+import re
 import struct
 import sys
 
@@ -109,7 +110,12 @@ for ad in ("herc", "cga", "planar16"):
                 for fast in (False, True):
                     fr = R.render({"objects": [], "light": R.DEFAULT_LIGHT, "backdrop": bd,
                                    "facet": fast}, g)
-                    box = R.backdrop_box(bd, g)
+                    box = R.backdrop_box(bd, g, fast)   # (the mask's own: tpl_box)
+                    circ = R.px_box(g, *R.tpl_circle(R.disc_geom(bd, g)))
+                    check(box is not None and circ[0] <= box[0] and circ[1] <= box[1]
+                          and box[2] <= circ[2] and box[3] <= circ[3],
+                          "%s %s v%d night %r %s: the box %r is outside its unit circle's %r"
+                          % (ad, kind, v, nt, "fast" if fast else "full", box, circ))
                     st, pp = fr.stride, (fr.w // fr.stride)
                     lit = {((i % st * pp + k) // fr.ppb, i // st) for i, b in enumerate(fr.buf) if b
                            for k in range(pp) if fr.pixel(i % st * pp + k, i // st)}
@@ -123,8 +129,18 @@ for ad in ("herc", "cga", "planar16"):
                 check(pics[0] != pics[1], "%s %s v%d night %r: FAST draws FULL's picture"
                       % (ad, kind, v, nt))
 
-# RED: ringed's corners drawn 1.6 times out (past its unit circle) are seen
-# outside the box
+# R3D keeps every point an op list turns (r3_tbox's r3_tpc, R3_TPMAX)
+tpmax = int(re.search(r"^R3_TPMAX\s+equ\s+(\d+)", open(os.path.join(ROOT, "apps/regulus/rr3d.asm")).read(),
+                      re.M).group(1))
+for kind in BT.KINDS:
+    for v in range(BT.BASE[kind][1]):
+        for nm, sel in (("FULL", BT.TPL_FULL), ("FAST", BT.TPL_FAST)):
+            n = sum(len(o[3]) if o[0] == BT.TPL_POLY else 2 if o[0] == BT.TPL_LINE else 1
+                    for o in BT.ops(BT.template(R.BD_KINDS[kind], v)) if o[1] & sel)
+            check(n <= tpmax, "%s v%d %s turns %d points, R3_TPMAX is %d" % (kind, v, nm, n, tpmax))
+
+# RED: ringed's corners drawn 1.6 times out (past its unit circle): its box
+# (the op list's own, tpl_box) is then outside its unit circle's
 k0 = BT.BASE["ringed"][0]
 keep = BT.TEMPLATES[k0]
 big = bytearray(keep)
@@ -144,11 +160,9 @@ g = T.ADAPTERS["cga"]
 bd = {"kind": "ringed", "dir": R.unit((0, 0, 1)), "radius": BT.T_TYP["ringed"], "night": [57, 95]}
 fr = R.render({"objects": [], "light": R.DEFAULT_LIGHT, "backdrop": bd}, g)
 box = R.backdrop_box(bd, g)
-st, pp = fr.stride, fr.w // fr.stride
-lit = {((i % st * pp + k) // fr.ppb, i // st) for i, b in enumerate(fr.buf) if b
-       for k in range(pp) if fr.pixel(i % st * pp + k, i // st)}
-check(not all(box[0] <= x < box[2] and box[1] <= y < box[3] for x, y in lit),
-      "RED: ringed drawn 1.6 times past its circle stayed inside the box")
+circ = R.px_box(g, *R.tpl_circle(R.disc_geom(bd, g)))
+check(not (circ[0] <= box[0] and circ[1] <= box[1] and box[2] <= circ[2] and box[3] <= circ[3]),
+      "RED: ringed drawn 1.6 times past its circle stayed inside the circle's box")
 BT.TEMPLATES[k0] = keep
 
 

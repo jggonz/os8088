@@ -9,6 +9,8 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
                                                     # RRBENEMY=row of rrsim.SHIP_NAMES,
                                                     # default 1 the gunship;
                                                     # RRBRANGE=hu, default 650;
+                                                    # RRBTURN=0 the player's
+                                                    # stick let go;
                                                     # RRBETIER=its danger tier (A5);
                                                     # RRBFIT=a fitted player,
                                                     # rrsim.player_fit, e.g. mastiff.srp)
@@ -173,7 +175,9 @@ def frame_input(S, f):
         inp = S.IN_YAW_R | S.IN_FIRE1
         if f & 4:
             inp |= S.IN_FIRE2
-    ph = (f // 12) % 4
+    if os.environ.get("RRBTURN") == "0":    # the STILL scene: the same fight,
+        return inp & ~S.IN_YAW_R            # and the player's stick let go (what
+    ph = (f // 12) % 4                      # a turn itself costs: the difference)
     if ph == 1:
         inp |= S.IN_PITCH_UP
     elif ph == 3:
@@ -505,7 +509,7 @@ def run(machine, tag, area, nfr=240):
                     gsc = R.unpack_scene(sc)[0]
                     gg = T.ADAPTERS[{"os8088_5150_herc_gla": "herc", "os8088_5150_cga_gla": "cga"}.get(
                         machine, "planar16")]
-                    bb = R.backdrop_box(gsc["backdrop"], gg)
+                    bb = R.backdrop_box(gsc["backdrop"], gg, bool(gsc.get("facet")))
                     ob = gsc["objects"] and gsc["objects"][0]
                     t_ = ob and R.mesh_transform(dict(ob, light=gsc["light"]), gg)
                     mb_ = t_ and R.mesh_box(t_, gg)

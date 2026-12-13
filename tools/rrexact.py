@@ -16,6 +16,9 @@
         box alone, RR_ABI 42: the title's planet kept frame after frame, a
         ship crossing its box and leaving, a line, the record changed, the
         flag off and on; the dust against the exclusion box, in flight), or
+        ship (REGULUS-SPEC 11.3.6's SHIPS KEPT alone, RRSF_SHIP: a ship
+        slid, turned and brought nearer by a little and by a lot, flashing,
+        over each edge, two at once, the flag off and on), or
         tpl (REGULUS-SPEC 11.7's TEMPLATE KINDS alone: every kind and
         variant FULL and FAST, turned, at the edges, under a ship,
         interlaced, toggled, changed), or
@@ -341,6 +344,13 @@ def poses():
         out += kps
     if only == "keep":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("KP")]
+    if only in (None, "ship"):      # THE SHIPS KEPT (REGULUS-SPEC 11.3.6)
+        kss = ship_scenes()
+        if only is None:
+            kss = [(n, dict(s, NOGLASS=True)) for n, s in kss]
+        out += kss
+    if only == "ship":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("KS")]
     if only in (None, "lane"):      # THE TUNNEL (REGULUS-SPEC 18.20, G6)
         lns = lane_scenes()
         if only is None:
@@ -476,6 +486,102 @@ def keep_scenes():
         out.append(("KP dustx moved %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
     sc.pop("dustx")
     out.append(("KP dustx gone", dict(sc, motion={"move": 40}, CONT=True)))
+    return out
+
+
+def ship_scenes():
+    """REGULUS-SPEC 11.3.6: THE SHIPS KEPT (RRSF_SHIP) - a gunship drawn in
+    full and then SLID about the view (its record replayed, moved by whole
+    pixels), nearer by a little (replayed) and by a lot (in full), turned by
+    a little and by a lot, flashing on a replay and on a full draw, slid over
+    each edge of the view (the clamping cores, the rows cut at the top and
+    the bottom) and out of it and back, a record MADE across the bottom edge
+    moved up (in full) and one made across the top moved down (replayed: its
+    rows above the view were recorded), another model and level in its slot,
+    two ships kept at once and crossing, the flag off for two frames and on
+    again, and a record's FIRST replay against its later ones (SHIP_FIRST).
+    Each step
+    twice where a page mode's two pages must both see it. Every build
+    keeps, the planar one too."""
+    P = R.SHEET_POSES
+    w, h = g["w"], g["h"]
+    out = []
+
+    def at(r, px, py):                      # world offset that puts the centre
+        c = R.project_centre((1000, 1000, r), g)    # px, py pixels off the view's
+        return (int(px * 16000 / c[0]), int(py * 16000 / c[1]))
+
+    def s(nm, r, px=0, py=0, pose=P[0], lev=0, **kw):
+        sc = R.ship_scene(nm, r, pose, lev, at(r, px, py))
+        sc["shipkeep"] = True
+        sc.update(kw)
+        return sc
+
+    def add(name, nm, r, px=0, py=0, n=2, step=(3, 2), **kw):
+        for k in range(n):                  # (the second: slid a few pixels on,
+            sc = s(nm, r, px + k * step[0], py + k * step[1], **kw)  # a replay MOVED)
+            out.append(("KS %s%s" % (name, " b" if k else ""), dict(sc, CONT=True)))
+    sc = s("gunship", 700)
+    sc["dust"] = [[0, 0, 0]] * 16; sc["dseed"] = 0
+    out.append(("KS first", sc))
+    add("again", "gunship", 700, n=1)
+    add("slide 1", "gunship", 700, 4, 3)
+    add("slide 2", "gunship", 700, -45, -20, n=3, step=(-2, 3))
+    add("nearer a little", "gunship", 696, -48, -13)
+    add("nearer a lot", "gunship", 560, -30, -10)
+    add("turned a little", "gunship", 560, -28, -8, pose=("", 151, 14, 0))
+    Q = ("", 170, 30, 10)
+    add("turned a lot", "gunship", 560, -20, 0, pose=Q)
+    add("flash kept", "gunship", 560, -14, 3, pose=Q, flash=[3, 0])
+    add("after flash", "gunship", 560, -9, 6, pose=Q)
+    add("flash full", "gunship", 560, 0, 10, pose=P[1], flash=[3, 0])
+    add("after flash full", "gunship", 560, 5, 10, pose=P[1])
+    add("left edge", "gunship", 560, -w // 2 + 12, 0, n=3, step=(-4, 1), pose=P[1])
+    add("right edge", "gunship", 560, w // 2 - 12, 4, n=3, step=(4, -1), pose=P[1])
+    add("top edge", "gunship", 560, 10, -h // 2 + 10, n=3, step=(1, -4), pose=P[1])
+    add("bottom edge", "gunship", 560, -10, h // 2 - 22, n=4, step=(-1, 5), pose=P[1])
+    add("corner", "gunship", 560, w // 2 - 14, h // 2 - 22, n=3, step=(4, 4), pose=P[1])
+    add("out of the view", "gunship", 560, w, 0, pose=P[1])
+    add("back", "gunship", 560, 0, 0, pose=P[1])
+    add("made at the bottom", "gunship", 560, 0, h // 2 - 8, n=1, pose=P[2])
+    add("...moved up", "gunship", 560, 1, h // 2 - 10, n=2, step=(1, -2), pose=P[2])
+    add("...moved down", "gunship", 560, 3, h // 2 - 10, n=2, step=(1, 2), pose=P[2])
+    add("made at the top", "gunship", 560, 0, -h // 2 + 6, n=3, step=(-1, 3))
+    add("another model", "fighter", 560, -2, -h // 2 + 12)
+    add("its slide", "fighter", 560, 20, 0)
+    add("another level", "fighter", 560, 23, 2, lev=1)
+    add("interlaced backdrop", "fighter", 560, 26, 4, lev=1, interlace=True, backdrop={
+        "kind": "planet", "dir": R.unit((0.05, 0.02, 1)), "radius": 200, "mat": "steel", "shade": 5,
+        "night": [50, -30], "nightmat": "night", "nightshade": 1})
+
+    def two(name, r0, a, r1, b, pose1=P[1], n=2, **kw):
+        for k in range(n):
+            sc = s("gunship", r0, a[0] + 2 * k, a[1] + k, pose=P[2])
+            sc["objects"].append(s("fighter", r1, b[0] - 3 * k, b[1] + 2 * k, pose=pose1)["objects"][0])
+            sc.update(kw)
+            out.append(("KS %s%s" % (name, " b" if k else ""), dict(sc, CONT=True)))
+    two("two", 700, (-50, -20), 500, (50, 20), n=3)
+    two("two crossing", 700, (-4, 2), 500, (6, 0), n=3)
+    two("two swapped ranges", 500, (-4, 2), 700, (6, 0))
+    two("two, one turned", 500, (-2, 4), 700, (2, 3), pose1=P[3])
+    two("two, one flash", 500, (2, 6), 700, (-3, 6), pose1=P[3], flash=[0, 3])
+    add("one again", "gunship", 560, 0, 0, pose=P[1])
+    for k in range(2):
+        sc = s("gunship", 560, 6 + 3 * k, 4 + 2 * k, pose=P[1])
+        sc.pop("shipkeep")
+        out.append(("KS flag off %d" % k, dict(sc, CONT=True)))
+    add("flag on", "gunship", 560, 12, 8, pose=P[1])
+    # a record's FIRST replay allows SHIP_FIRST times the move (1.5 of it:
+    # kept), its later ones only the move (the same pose again: in full), and
+    # no replay more than SHIP_FIRST times (2.5: in full, first or not)
+    T = lambda yaw: ("", yaw, 6, 0)
+    add("turn: away", "gunship", 560, 0, 0, n=1, pose=T(74))
+    add("turn: made", "gunship", 560, 0, 0, n=1, pose=T(64))
+    add("turn: first, 1.5 of it", "gunship", 560, 0, 0, n=1, pose=T(67))
+    add("turn: second, 1.5 of it", "gunship", 560, 0, 0, n=2, step=(1, 0), pose=T(67))
+    add("turn: first, 2.5 of it", "gunship", 560, 2, 0, n=1, pose=T(72))
+    add("turn: first, under it", "gunship", 560, 2, 0, n=1, pose=T(73))
+    add("turn: second, 1.5 of it from under", "gunship", 560, 2, 0, n=2, step=(1, 0), pose=T(75))
     return out
 
 
@@ -906,6 +1012,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     prev = None
     bypage = {}                     # (a page mode: each page's last frame)
     state = None
+    kstate = {}                     # (the ships kept: R3D's records, 11.3.6)
     pnoglass = False
     psub = None
     pages = set()
@@ -984,10 +1091,10 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         sa = R.advance(sc, g)
         if PAGED:                       # the page's own last frame: the KEEP
             hseg_ = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
-            fr = R.render(sa, g, bypage.get(hseg_))     # rule reads it (11.3.5)
-            bypage[hseg_] = fr
+            fr = R.render(sa, g, bypage.get(hseg_), kstate)     # rule reads it
+            bypage[hseg_] = fr                                  # (11.3.5)
         else:
-            fr = R.render(sa, g, prev)
+            fr = R.render(sa, g, prev, kstate)  # (kstate: the ships kept, 11.3.6)
         if P16:
             hseg = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
             assert dl[K["RRD_DREW"]] == 1, "R3D did not mark the page drawn"

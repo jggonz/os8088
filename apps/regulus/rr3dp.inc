@@ -559,6 +559,118 @@ r3p_patch:
     R3PCORE r3p_vfree, 0, 1
     R3PCORE r3p_eclip, 1, 0
     R3PCORE r3p_efree, 0, 0
+%if r3p_vclip.li - r3p_vclip.lf != 3 || r3p_vclip.rf - r3p_vclip.lf != 6 || r3p_vclip.ri - r3p_vclip.lf != 9 || r3p_vfree.ri - r3p_vfree.lf != 9 || r3p_eclip.ri - r3p_eclip.lf != 9 || r3p_efree.li - r3p_efree.lf != 3 || r3p_efree.ri - r3p_efree.lf != 9
+ %error "r3_skdraw: a planar core's four slope bytes are 3 apart"
+%endif
+
+; r3_tdisc - a KEPT disc put down, THE PLANAR BUILD'S (R3DP): SI -> its table
+; (dw the first row less cyp, dw the rows, then a row's x1 and x0 less cxp,
+; words), BX -> the geometry (cxp, cyp), AL = the ink. The colour is the
+; card's set/reset (r3p_patch); a row is the clamping core's - each span
+; clamped to the view, the masks out of r3_lm and r3_rt, R3PBODY - with
+; nothing to step: the table has the next row's. The rows above the view
+; are skipped in the table, those below it not run. INTERLACED (the cores'
+; odd-row entry is their skip, r3_lace): the even rows alone, as the cores
+; draw them.
+%macro R3PTAB 1                     ; %1 = 1 a VGA's row, 0 an EGA's
+%%row:
+    lodsb                           ; x1, then x0: less cxp, signed bytes
+    cbw
+    add ax, bp
+    mov cx, ax
+    lodsb
+    cbw
+    add ax, bp
+    jns %%a
+    xor ax, ax
+%%a:
+    cmp cx, [r3_w]
+    jle %%b
+    mov cx, [r3_w]
+%%b:
+    cmp ax, cx
+    jge %%s
+    shl cx, 1
+    mov di, cx
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits taken
+    shl ax, 1
+    xchg ax, di
+    mov ah, [r3_lm + di]            ; AH = the first byte's bits taken
+    mov di, [r3_lb + di]            ; DI = the first byte
+    sub cx, di                      ; CL = bytes after the first
+    add di, bx
+    R3PBODY %1
+%%s:
+    add bx, [r3_tstp]               ; the next row drawn: its offset, its
+    add si, [r3_tskp]               ; table entry
+    dec word [r3_trn]
+    jnz %%row
+    ret
+%endmacro
+r3_tdisc:
+    cmp al, [r3_pink]               ; set/reset already this ink? (r3_pink is
+    je .ik                          ; both cores': r3p_patch)
+    push si
+    push bx
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    shl si, 1
+    call r3p_patch
+    pop bx
+    pop si
+.ik:
+    mov es, [r3_dseg]
+    mov bp, [bx]                    ; BP = cxp
+    lodsw
+    add ax, [bx + 2]                ; AX = the first row
+    mov cx, ax
+    add cx, [si]                    ; CX = the row after the last
+    inc si
+    inc si
+    cmp cx, [r3_h]
+    jle .b
+    mov cx, [r3_h]
+.b:
+    or ax, ax
+    jns .v
+    neg ax                          ; the rows above the view: 2 bytes each
+    shl ax, 1
+    add si, ax
+    xor ax, ax
+.v:
+    mov dx, [r3_stride]
+    xor di, di                      ; DI = a skipped row's table bytes
+    mov bx, [r3_cvtt]
+    cmp bx, [r3_cvtt + 2]
+    je .nl
+    shl dx, 1                       ; INTERLACED: every second row, from an
+    mov di, 2                       ; even one
+    test al, 1
+    jz .nl
+    inc ax
+    add si, 2
+.nl:
+    sub cx, ax
+    jle .x
+    or di, di
+    jz .rn
+    inc cx
+    shr cx, 1
+.rn:
+    mov [r3_trn], cx
+    mov [r3_tstp], dx
+    mov [r3_tskp], di
+    mov bx, ax
+    shl bx, 1
+    mov bx, [r3_rowtab + bx]        ; BX = the first row's offset
+    cmp byte [r3_vga], 0
+    je .e
+    R3PTAB 1
+.e:
+    R3PTAB 0
+.x:
+    ret
 
 
 ; r3_lace - BX = 2: INTERLACE ON - the card's two cores' row-end jumps (.pj)

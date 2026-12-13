@@ -3942,7 +3942,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 | offset | field |
 |---|---|
-| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16); `RRSF_FACET` 16 (5.3); `RRSF_BDKEEP` 32 and `RRSF_DUSTX` 64 (11.3.5, `RR_ABI` 42) |
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1); `RRSF_NAVX` 4: the NAV extension (17.9); `RRSF_FIELD` 8: DEBRIS FIELDS at `RRSC_FIELD` (12.10.7, `RR_ABI` 16); `RRSF_FACET` 16 (5.3); `RRSF_BDKEEP` 32 and `RRSF_DUSTX` 64 (11.3.5, `RR_ABI` 42); `RRSF_SHIP` 128: THE SHIPS KEPT (11.3.6) |
 | 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
@@ -4037,7 +4037,26 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   turn of `MUL`s (`DISC_SIN8`) mirrored, drawn by the mesh's `polygon()` -
   so R3D draws it with the mesh's cores, a face's speed (a disc row through
   the old span path was ~2,500 cycles, 6.5). Radii are capped at
-  `DISC_RMAX` (127) pixels and rows. A planet is HALF LIT
+  `DISC_RMAX` (127) pixels and rows. **R3D KEEPS a disc's rows**
+  (2026-12-13, docs/plans/REGULUS-PERF-PLAN.md 3.1; every build,
+  `r3_ddisc`): a disc's centre is a whole pixel and its corners
+  are that centre plus offsets its radii and N alone decide, so its
+  rows' spans less the centre are the same wherever it stands. The
+  first frame a (rx, ry, N) is drawn its polygon's own edges are walked
+  into a table (`r3_trec`: `r3_lnext`, `r3_rnext` and the cores' step,
+  each row's x1 and x0 stored, as signed bytes less the centre - so a
+  disc wider than 126 of radius is the polygon); every frame after is that table put
+  down at the centre (`r3_tdisc`, the core `r3c_tab`) - no corner, no
+  edge, no segment - clipped as the polygon is (rows above the view
+  skipped, below it not run, each span clamped) and interlaced as it
+  is. The planar build's `r3_tdisc` (rr3dp.inc, `R3PTAB`) is the
+  clamping core's row with nothing to step - the colour set/reset's
+  (`r3p_patch`), the masks out of `r3_lm` and `r3_rt`, `R3PBODY` a
+  VGA's or an EGA's - and, interlaced, the even rows alone as the cores
+  draw them. `R3_TKN` (8) discs are kept, the oldest replaced; one taller than
+  `R3_TRY` (47 rows of radius) is the polygon as before. THE SAME
+  PIXELS: `rrrender` is unchanged and is still the reference. A planet
+  is HALF LIT
   (`rrrender.draw_planet`): the N-gon cut by a straight terminator through
   its centre at right angles to the night direction - two polygons, the lit
   half and the night half, every pixel drawn once. **A planet's N-gon is
@@ -4813,6 +4832,140 @@ dust state, has R3D and rrrender disagree on one respawned particle - with
 neither new flag (`rrexact ... file` on the same packets without
 `dustx`); the keep group steers round it and it is filed under Owed.
 
+### 11.3.6 The ships KEPT (`RRSF_SHIP`, 2026-12-13: EXPERIMENTAL)
+
+docs/plans/REGULUS-PERF-PLAN.md item 3.3. A ship in a fight slides across
+the view far more than its outline changes, and half of what a mesh costs
+is not its rows: the turn's nine products, the vertices, the cull, every
+edge's set-up and every segment's. Under `RRSF_SHIP` R3D keeps what the
+polygon filler was GIVEN for each of the packet's two objects and, while
+the mesh has not changed by more than a pixel or so, puts that down again,
+moved by whole pixels to where the ship now is.
+
+**The rule** (`rrrender.ship_keep`, `r3_sktest`). After the eye-line turn
+(11.3.4) the mesh's three axes scaled to the view are `sx[i]`, `sy[i]`
+(1/256 px a lattice unit: the six products `r3_xform` scales the vertices
+by). A frame REPLAYS the slot's record when
+
+- the record is of this model, level and livery (the packet's
+  `RRSO_MODEL` word), and the object is not on the true-perspective path
+  (11.3.3) - that path keeps nothing and ends a record;
+- each of the six is within `SHIP_THR // ext[i]` of the record's, `ext[i]`
+  the model's extent along that axis in lattice units (`R3_KTHR`,
+  `r3_sktht`; `SHIP_THR` is 384): the axis's farthest point has moved
+  1.5 px at most, so no vertex is more than the three axes' sum from
+  where a full draw would put it (measured: 1.0 to 1.7 px at the median,
+  3.4 px at the worst, in the benchmark and four bot fights). **A
+  record's FIRST replay allows twice that** (`SHIP_FIRST`, `R3_KFIRST` 2:
+  the thresholds doubled while `K_ST` is 1): a ship turning by 1.5 to 3 px
+  a frame would otherwise be drawn in full frame after frame, and with
+  this it is drawn in full every second frame, the frame between showing
+  a record one frame old. A record already replayed is held to the plain
+  threshold, so a ship that then holds still is drawn true on the next
+  frame;
+- the record was not cut by the view's BOTTOM edge if it is to move up
+  (rows below the view were never recorded; rows above it are).
+
+The move is `(c - c_record + 8) >> 4` on each axis, `c` the projected
+centre in 1/16 px. The comparison is always against the RECORD, never
+against the frame before, so replays do not add their errors and there is
+no limit on how many follow one another: a ship holding its attitude is
+drawn in full once (twice, when its first replay was one of the wider
+ones). Any other frame is drawn in full and recorded again.
+The object's box in the dirty list is the record's vertices' box, moved.
+
+**The record** (`R3_KBUF` 512 bytes a slot, `r3_skr`; 640 until the trim of 2026-12-13): in drawing order,
+a face's two bytes (its TRUE ink, 80h) and each of its segments' 14 - the
+first row and the row after the last, x0 and x1 in whole pixels, their
+1/256, and the two slopes as the cores' four patched bytes. `FFh, 80h`
+ends it. A record that does not fit is no record (the largest met is 489
+bytes, a prowler filling the view). The hit flash is the replay's ink
+(`R3_KFLASH`) and not the record's, so a flash neither ends a record nor
+is kept in one.
+
+**Recording** is two hooks patched in round `r3_drawobj` for the one mesh
+(`r3_skobjf`): `R3KINK`'s first four bytes (a face: `r3_skface`) and
+`r3p_seg`'s (a segment: `r3_skseg`). **Replaying** (`r3_skdraw`) is the
+segment loop alone: the ink's core chosen as ever (`r3_kink`), the
+segment's end and four slope bytes stored where `R3KP` says the core
+keeps them, and the core entered at its row. A segment the view's top or
+bottom cuts goes through `r3p_seg`, which clips it as it would the
+original. `r3_sktest` stands in for `r3_xform`'s `CALL r3_turn`; on a
+replay it leaves `r3_xform` for its box, and on a full draw `r3_xform`
+reads the six products it has made rather than multiplying again.
+
+**No option, no cost** (5.4): every hook is a patch `r3_skset` makes when
+a packet first carries the flag and undoes when one does not; `r3_ilframe`
+is where it is asked, and a packet under `RRSF_NAVX` never asks (NAV's
+objects are large and its view a sub-window). A change of view
+(`r3_setgeom`) ends both records.
+
+**Every build keeps.** The test, the record and the two recording hooks
+are one source for all four. The PLANAR build's (R3DP) differences are the
+ones its cores make: its right edge is BP, so `r3_skseg` borrows BX; a
+face's hook sits on the two instructions after `MOV BL, [r3_core]`; and
+its `r3_skdraw` picks the card's core by the object's `O_NC` as
+`r3_drawob0` does, stores a segment's four slope bytes through
+`r3_skslt` (a core's are 3 apart, as the others'), sets `[r3_bend]` and
+the first row's offset as `r3p_seg` does, and gives a face's ink to
+set/reset (`r3p_patch`). `R3_NSITEB` is 464 there (170 sites).
+
+**Who sets it.** FLT, with FAST BACKDROPS (`RRO_FACET`, F5) while this is
+an experiment: `fl_optap` ors `FL_SHIPKEEP` beside `RRSF_FACET`. The
+options record has no byte of its own for it yet and `RR_ABI` is not
+bumped for the flag (an R3D that does not know it ignores it); both are
+for the merge with the interface work.
+
+**Measured** (MartyPC, 5150 + CGA, `il=1,dust=1,neb=1`, 239 frames, the
+same tree without the flag against with): 65% of the benchmark's frames
+replay. A replayed frame's mesh is 86k cycles against 130k and its
+transform 28k against 43k; a full frame pays 11k for the recording.
+
+| area | mean | heaviest tenth | real fps, mean | heaviest tenth |
+|---|---|---|---|---|
+| nebula (7) | 351k -> 317k | 424k -> 387k | 13.2 -> 14.7 | 10.8 -> 12.0 |
+| sun (5) | 336k -> 302k | 403k -> 369k | 13.8 -> 15.6 | 11.5 -> 12.6 |
+| templates (9) | 357k -> 322k | 460k -> 424k | 12.9 -> 14.5 | 9.9 -> 10.9 |
+| derelict (12) | 361k -> 326k | 467k -> 424k | 12.8 -> 14.3 | 9.8 -> 10.8 |
+| planet (6) | 354k -> 319k | 447k -> 412k | 13.1 -> 14.6 | 10.3 -> 11.2 |
+
+On a VGA (`os8088_xt_vga`, the same options and script; the tree before
+R3DP kept anything against this one), the ships and the discs together:
+
+| area | mean | heaviest tenth | real fps, mean | heaviest tenth |
+|---|---|---|---|---|
+| none (0) | 286k -> 248k | 340k -> 327k | 16.5 -> 19.4 | 13.6 -> 14.1 |
+| templates (9) | 317k -> 275k | 411k -> 376k | 14.7 -> 17.2 | 10.9 -> 12.1 |
+
+and the discs alone (R3DP with the ships kept, before and after its
+`r3_tdisc`): a nebula's frames 16.0 -> 17.3 a second, their heaviest
+tenth 10.6 -> 12.7 (a frame that draws the nebula pays 75k for it as
+polygons); a sun's 18.0 -> 18.3 and 13.0 -> 13.5. R3DP: +2,158 bytes of
+code and 4,484 of bss (the records 1,344, the eight tables 3,104); it is
+not the machine THE ADAPTER'S BLOCK is sized by.
+
+Against bot fights out of `rrsim` the reference replays 65% of a gunship
+fight's frames, 54% of a raider's, 52% of a fighter's and 44% of a
+prowler's, so a prowler fight gains about two thirds of the above.
++1,372 bytes of code in R3DC (the site table's 64 among them) and 1,370
+of bss.
+
+**Rows.** `rrexact.py MACHINE ADAPTER ship`: 87 scenes - a gunship drawn
+and slid, nearer and turned by a little (replayed) and by a lot (in
+full), flashing kept and in full, over each edge of the view and a
+corner, out of the view and back, a record made across the bottom edge
+and across the top, another model and level, an interlaced planet behind,
+two ships kept at once, crossing and swapping order, the flag off and on.
+Exact on CGA, both Hercules builds and VGA (pixels, the dirty list, the
+glass) - on VGA since R3DP keeps too, and on its EGA cores through a
+VGA run as an EGA (`RR_EGATEST`: `ship`, `tpl` and `prims`, 270
+scenes). Red on purpose, once: `R3_KTHR` 512 against the reference's 384
+(8 scenes differ, the first "KS after flash b"); and for R3DP, a tree
+with `R3_KFIRST` 1 and `R3PTAB`'s x0 a pixel out: `ship` 1 BAD ("KS
+turn: first, 1.5 of it"), `tpl` 32 BAD. And 99 frames of the
+benchmark (areas 5, 7, 9; the card's memory against `rrrender` rendering
+the run's own packets in order, `rrlook.py exact`) equal byte for byte.
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by
@@ -5508,10 +5661,28 @@ edge is under 2R <= 254 pixels, inside `DX16_MAX`/`RECIP_MAX`.
 in both lists is drawn either way. `RRSB_VARIANT` (byte 4, the planet's
 `RRSB_NIGHTINK`) picks a variant; past the kind's count, the last.
 
-**What 11.3 gives a template, unchanged:** its dirty box is its disc's
-and one more pixel each way (`rrrender.backdrop_box`: a line's end and a
-sub-disc's rounding reach one pixel past R), and R3D clips, erases and
-KEEPs (11.3.5) by that box as a disc's. Under the INTERLACE (11.3.1)
+**A template's box is its op list's own** (2026-12-13; until then its
+disc's and a pixel more each way, `rrrender.tpl_circle`, which the box is
+still never outside). `rrrender.tpl_box`, R3D `r3_tbox`: the least and the
+most, on each axis, of every point the SELECTED ops turn - a POLY's
+corners, a LINE's ends, a DISC's or a PLAN's centre less and plus 16
+times its radii - each to its pixel, `DISC_MARGIN` more each way across
+and a row more below. For most kinds that is a third to a half of the
+disc's box (ringed 25%, pulsar 30%, derelict 34-38%, moons 49%, the gate
+72%), and a byte of a backdrop's box is paid for twice a frame: ~6 cycles
+to erase and, on a CGA, ~18 to copy to the card (its memory's wait
+states). The dust keeps out of a live box, so it now shows in what the
+disc's box held empty. R3D turns every point in `r3_bdprep` (the box is
+needed before anything is drawn), keeps them in `r3_tpc` for `r3_tpl`,
+which turns none again, and keeps points and box from frame to frame
+while the kind, the variant, the mask, the night's angle and the radii
+are the same (`r3_tpk`): a template sliding across the view is turned
+once. R3D clips, erases and KEEPs (11.3.5) by the box as a disc's.
+Measured (MartyPC, 5150 + CGA, the benchmark's template areas 9 and 12):
+-3.9k and -4.9k cycles a frame at the mean, -14.5k and -12.0k in the
+heaviest tenth (erase -4k, the copy -9k there; the points' turn moved
+from the draw to the prep and is skipped on 44% of the frames a template
+is in view). Under the INTERLACE (11.3.1)
 polygons, discs and planets are drawn on the even rows, lines WHOLE, as
 the sun's flare. A static kind; nothing animates off `RRSC_SEQ`.
 
@@ -17917,7 +18088,7 @@ secs measured on this container:
 | `regulus-gen-replay` (`regulusgen.py use`) | 45 | by keys on CGA and VGA in TERUS: hail, dock, four deep scans equal to `rrgal.py panel`, Tab round every POI, the map's J (an EVT_SELECT), F9's recording replayed and its record regenerated on the host (and a doctored one refused), a fight and its music | `nv_tfind` skipping `nv_texp` (no hail text) |
 | `t_regulus_sim` | 10 | gains `gen-1234-s11.rrc`: replayed, regenerated from its name, a doctored record refused | the doctored record itself |
 | `regulus-forms` (`regulusgen.py forms`, `GENVER` 5) | 85 (90 registered) | by keys on CGA, Hercules and VGA in SYS 10A0h: `RRST_SYS` = `rrgal.py emit` (the forms in byte 15); S on every form POI equal to `rrgal.py panel` with its KIND word; the map's J to the first form planet, then `RRSC_BD`'s kind is the form, variant 0, a night | the gates loop leaving by `jae .zones` (no form drawn: the record differs at byte 31) |
-| `t_regulus_bdtpl` (host, 11.7) | 1 | `rrbdtpl --selfcheck` (a corner pushed outside the unit circle fails it); the op lists equal `rrtables.inc`'s; every kind and variant, FULL and FAST, three adapters, inside its box; the forms of 512 generated systems through `bd_fields` | a ringed giant at 1.6x leaves its box; a record with `FORM_DYSON` written in is seen |
+| `t_regulus_bdtpl` (host, 11.7) | 1 | `rrbdtpl --selfcheck` (a corner pushed outside the unit circle fails it); the op lists equal `rrtables.inc`'s; every kind and variant, FULL and FAST, three adapters, inside its box and the box inside its unit circle's; no op list turns more points than `R3_TPMAX`; the forms of 512 generated systems through `bd_fields` | a ringed giant at 1.6x: its box leaves its unit circle's; a record with `FORM_DYSON` written in is seen |
 
 `t_regulus_gal` is registered as a soak row (9 s), not fast as planned;
 the full `rrgal.py --selfcheck` (102 s) is run by hand.
