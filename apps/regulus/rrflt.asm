@@ -4508,6 +4508,7 @@ fl_bhit:
     xor ah, ah
     add ax, FBOLT_FUSE
     mov [SC_hr], ax
+    mov bx, ax
 %macro FL_Q 1                       ; q = dv SAR 9 (dv is s16: |q| <= 64)
     mov ax, [SC_q + %1]
     mov al, ah
@@ -4522,8 +4523,7 @@ fl_bhit:
     ; so when the four samples on one axis all have |v[c]| >= H = hr +
     ; (hr >> 3) + 1 (> 16 hr / 15), every sample's rlen is >= hr. The
     ; samples on an axis are a straight line, so its two ends decide
-    mov bx, [SC_hr]
-    mov ax, bx
+    mov ax, bx                      ; (BX = SC_hr)
     shr ax, 1
     shr ax, 1
     shr ax, 1
@@ -4575,9 +4575,8 @@ fl_bhit:
 .out:
     clc
     ret
-.hit:
+.hit:                               ; (CF = 1: the JB's)
     pop bp
-    stc
     ret
 
 ; =============================================================================
@@ -4589,9 +4588,8 @@ fl_bhit:
 fl_reortho:
     cmp al, 8
     jae .z
-    mov si, dx                      ; X
-    mov di, dx
-    add di, 6                       ; Y
+    mov si, dx
+    lea di, [si + 6]
     test al, 2                      ; 2, 3, 6, 7: Y's turn
     jz .ab
     xchg si, di
@@ -4920,9 +4918,8 @@ fl_decide:
     mov [SC_py], ax
     mov ax, [FS_P + 7]
     mov [SC_pz], ax
-    ; nosed = pz > 0 and max(|px|, |py|) < pz >> 3
     mov byte [SC_nosed], 0
-    mov cx, [SC_pz]
+    mov cx, ax
     or cx, cx
     jle .nn
     mov ax, [SC_px]
@@ -5148,34 +5145,32 @@ fl_steer:
 .t:
     mov si, dx
     neg si                          ; -tol
+    xor di, di                      ; DI = the yaw: 1, 0 or -1
     cmp ax, dx
     jg .yp
     cmp ax, si
-    jl .ym
-    mov byte [FS_tyaw], 0
-    jmp short .p
+    jge .y0
+    dec di
+    dec di
 .yp:
-    mov byte [FS_tyaw], 1
-    jmp short .p
-.ym:
-    mov byte [FS_tyaw], -1
-.p:
+    inc di
+.y0:
+    xor ax, ax                      ; AL = the pitch, the same way
     cmp bx, dx
     jg .pp
     cmp bx, si
-    jl .pm
-    mov byte [FS_tpitch], 0
-    jmp short .z
+    jge .p0
+    dec ax
+    dec ax
 .pp:
-    mov byte [FS_tpitch], 1
-    jmp short .z
-.pm:
-    mov byte [FS_tpitch], -1
-.z:
+    inc ax
+.p0:
+    mov bx, di
+    mov ah, bl
+    mov [FS_tpitch], ax             ; (and FS_tyaw: one word)
     or cx, cx
     jg .x
-    mov al, [FS_tyaw]
-    or al, [FS_tpitch]
+    or al, ah
     jnz .x
     mov byte [FS_tyaw], 1
 .x:
@@ -5217,9 +5212,7 @@ fd_approach:
     jae .b
     cmp word [SC_lz], 0
     jle .b
-    mov byte [SC_ai], FAI_ATTACK
-    mov al, [FS_prof + FSP_attack_t]
-    mov [FS_ai_timer], al
+    call fd_toatk
     jmp fd_end
 .b:
     cmp word [SC_lz], 0             ; lz < 0 and r < break_r * 16
@@ -5452,10 +5445,8 @@ fl_miss:
     jz .x
     xchg ax, cx
     call fl_draw                    ; DRAW
-    cmp ax, cx                      ; CF = draw < m: it missed
-    ret
-.x:
-    clc
+    cmp ax, cx
+.x:                                 ; (the OR's CF = 0)
     ret
 .abs:
     or ax, ax
@@ -5537,9 +5528,7 @@ fd_circle:
 .t:
     cmp byte [FS_ai_timer], 0
     jne .x
-    mov byte [SC_ai], FAI_ATTACK
-    mov al, [FS_prof + FSP_attack_t]
-    mov [FS_ai_timer], al
+    call fd_toatk
 .x:
     jmp fd_end
 
@@ -5653,16 +5642,16 @@ fd_end:                             ; recalled when it strays too far
     je .s
     cmp al, FAI_HOLD                ; (nor a parley's hold, nor a civil
     jae .s                          ; ship's cruise)
-    mov al, [FS_prof + FSP_recall_r]
-    xor ah, ah
+    mov dl, [FS_prof + FSP_recall_r]
+    xor dh, dh
     mov cl, 6
-    shl ax, cl
-    cmp [SC_r], ax
+    shl dx, cl
+    cmp [SC_r], dx
     jbe .s
-    mov byte [SC_ai], FAI_APPROACH
-.s:
-    mov al, [SC_ai]
-    cmp al, [FS_ai]                 ; (RR_SIMVER 61, 26.3) a change of
+    mov al, FAI_APPROACH
+    mov [SC_ai], al
+.s:                                 ; (AL = SC_ai)
+    cmp al, [FS_ai]
     je .k                           ; state is COMMITTED to
     call fl_ait
     mov ah, [es:bx + FAIT_commit_t]
