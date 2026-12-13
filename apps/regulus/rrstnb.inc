@@ -13,18 +13,7 @@ ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
 ST_TLN      equ 24              ; a talk node's text lines at most (Hercules')
 ST_CPANW    equ 28             ; a panel line's cache: 14 + 14
 ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20 + 24 * 2 * 41
-; THE CHAIN STARTS ON A 256-BYTE BOUNDARY (size pass 2, 2026-12-13): at most
-; 255 bytes of bss buy a packed stream that does not change with the image's
-; length. The module is packed behind an E8 filter (tools/os88lz.py
-; bcj_encode) that takes ANY 0E8h byte for a CALL and rewrites the two bytes
-; after it by their position - so a field whose address has an 0E8h byte
-; breaks every match its references sat in. Off the image's end, which field
-; that was changed with every byte of code (st_t2, 36 references, in one
-; build: about 60 packed bytes). On a boundary it is the fields 0E8h into
-; each 256 bytes of this chain, and those are kept buffers' insides or
-; little-read bytes: tools aside, `grep -c` a field before moving one there.
-; (The page 0E8xxh itself is THE UNION's tail: the chain's last field.)
-ST_B0       equ rr_hdr + (((rr_image_end - rr_hdr) + 255) & ~255)
+ST_B0       equ rr_image_end
 st_rep      equ ST_B0           ; THE REPORT: dw frames, keys, puts
 st_lmode    equ st_rep + 6
 st_gen      equ st_lmode + 1
@@ -173,10 +162,9 @@ st_oaf      equ st_od1 + 2      ; dw x 2: the span above's
 st_oat      equ st_oaf + 2
 st_ohd      equ st_oat + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
-st_lvl      equ st_ci + 2       ; dw THE STATION (19.18, st_srec): the price
-st_nmb      equ st_lvl + 2      ; 8: the class's name, NUL-ended (here, not
-                                ;   before st_lvl: it lies over 0xxE8h, see ST_B0)
-st_tier     equ st_nmb + 8      ;   level, the tier, its POI, model, faction,
+st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
+st_lvl      equ st_nmb + 8      ; dw THE STATION (19.18, st_srec): the price
+st_tier     equ st_lvl + 2      ;   level, the tier, its POI, model, faction,
 st_spoi     equ st_tier + 1     ;   home, the link's and the record's services
 st_smod     equ st_spoi + 1     ;   not offered, the LCG, the record's seed,
 st_sfac     equ st_smod + 1     ;   draws, the pool (0 weapons, 1 utilities)
@@ -295,9 +283,9 @@ st_tnode    equ st_thrnd + 2    ; db THE TALK (rrtalk.inc): the node, the
 st_tspk     equ st_tnode + 1    ;   speaker and its id (one word), the
 st_tsid     equ st_tspk + 1     ;   services NOT offered, the lines, the
 st_tsvn     equ st_tsid + 1     ;   choices' first row and count, greyed,
-st_tcrow    equ st_tsvn + 1     ;   the typing's line, its cells shown, the
-st_tnl      equ st_tcrow + 1    ;   chosen, out, Enter's skip, a reason in
-st_tnch     equ st_tnl + 1      ;   the foot, the attribute, an op
+st_tnl      equ st_tsvn + 1     ;   the typing's line, its cells shown, the
+st_tcrow    equ st_tnl + 1      ;   chosen, out, Enter's skip, a reason in
+st_tnch     equ st_tcrow + 1    ;   the foot, the attribute, an op
 st_tgrey    equ st_tnch + 1
 st_tcl      equ st_tgrey + 1
 st_tcc      equ st_tcl + 1
