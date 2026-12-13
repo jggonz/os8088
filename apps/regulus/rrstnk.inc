@@ -312,7 +312,7 @@ st_kdash:
     call st_thc
     pop es
     cmp al, 0FFh
-    je .x
+    je st_kbsay.x
     mov ah, al
     and al, 7
     mov cl, 3

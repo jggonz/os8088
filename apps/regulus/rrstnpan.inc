@@ -477,7 +477,7 @@ st_plast:
     mov bl, [st_pit]            ; (a utility fitted: nothing)
     call st_item
     test byte [si + 15], STN_NITFW
-    jz .x
+    jz st_pwords.x
     mov si, st_s_upgs           ; UPGRADES RT2 PW1, or NO UPGRADES
     mov dx, [st_pups]
     or dx, dx
@@ -1124,7 +1124,7 @@ st_pgeo:
     mov word [st_xb], st_psv
 .x:
     pop ax
-    ret
+.zret: ret
 
 ; st_popopen - Enter (D until 19.12.2): the popup for the cursor's item (a HOLD cell; PARTS' slot)
 ; if there is one to show
@@ -1132,20 +1132,20 @@ st_popopen:
     cmp byte [st_scr], 0
     je .f
     cmp byte [st_foc], 1        ; (docked: SELL's cells only)
-    jne .x
+    jne st_pgeo.zret
     cmp byte [st_pg], PG_GRID
-    jne .x
+    jne st_pgeo.zret
     jmp short .h
 .f:
     cmp byte [st_tab], 2
     je .p
     cmp byte [st_tab], 0
-    jne .x
+    jne st_pgeo.zret
 .h:
     call st_cellget             ; A HOLD CELL: its item, bare, with an
-    jc .x                       ; instance's upgrades and rounds
+    jc st_pgeo.zret                       ; instance's upgrades and rounds
     or al, al
-    jz .x
+    jz st_pgeo.zret
     xor dx, dx
     mov [st_pups], dx
     mov [st_prnd], dx
@@ -1155,7 +1155,7 @@ st_popopen:
     jb .h1
     mov bl, [st_ibase]
     or bl, bl
-    jz .x
+    jz st_pgeo.zret
     mov ax, [st_iups]
     mov [st_pups], ax
     mov ax, [st_irnd]

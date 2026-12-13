@@ -1911,7 +1911,7 @@ st_pstat:
 ; and the save are what they were. Clobbers BX CX DX SI DI ES
 st_hud:
     cmp byte [st_live], 0
-    je .x0
+    je st_mrack.x
     call st_ess
     mov dh, al                  ; THE LAMPS (rrsim frame_util, utim 0): a
     mov ch, 2                   ; slot's kind (putil's nibble), its label;

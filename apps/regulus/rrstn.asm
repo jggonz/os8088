@@ -853,7 +853,7 @@ st_fback:
 ; collected). Clobbers AX BX CX DX SI DI ES
 st_dock:
     call st_erun
-    jz .x
+    jz st_fback.f
     cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_SET], 1
     jne .d
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
@@ -1661,12 +1661,12 @@ st_kstn:
     jne .c2                     ; sells (st_key; 19.12.2) - or, with none
     call st_popopen             ; to show, the sale at once
     cmp byte [st_popu], 0
-    jne .x
+    jne st_first.x
     jmp st_sell
 .c2:
     call st_arrow
     or al, al
-    jz .x
+    jz st_first.x
     jmp st_move
 .menu:
     push ax                     ; H (F1) the tutorial, T the pilot's talk
@@ -2198,7 +2198,7 @@ st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_g8, st_g9, st_g10, st_f6
 st_f16:                         ; (20.16.1) TRK ON while a tracker is on
     call st_ess
     test byte [es:RRST_RUN + RRRN_TALKX], RRTX_TRACK
-    jz st_f14
+    jz st_compose.x
     mov word [st_lab], st_s_trk
     mov word [st_val], st_s_on
     mov byte [st_vat], AT_WARN
@@ -2207,7 +2207,7 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     call st_ess    ; utility: its label (lo), its name
     mov al, [es:RRST_RUN + RRRN_TALKX]  ; (Hercules)
     and al, RRTX_JAM
-    jz st_f14
+    jz st_compose.x
     xor si, si
     test al, RRTX_JAM0
     jnz .s
@@ -2216,7 +2216,7 @@ st_f17:                         ; (20.16.2) JAM and the first jammed slot's
     call st_tuid
     dec al                      ; (none flown - a hostile save's bits: blank)
     cmp al, RD_NU - 1
-    jae st_f14
+    jae st_compose.x
     add al, RRTK_UITEM + 1
     mov bl, al
     call st_item
@@ -4921,7 +4921,7 @@ st_fuline:
     call st_rput
 .x:
     xor al, al
-    ret
+.zret: ret
 .unit:                          ; '  ' and AX
     push ax
     call st_dsp
@@ -4942,11 +4942,11 @@ st_kfuel:
     jne .k
     call st_ftot
     or ax, ax
-    jz .x
+    jz st_fuline.zret
     mov cx, ax
     mov [st_ffee], ax
     call st_canpay
-    jc .x
+    jc st_fuline.zret
     call st_ess  ; BOUGHT: the bank, the tanks, the stock
     sub [es:RRST_RUN + RRRN_CREDITS], cx
     sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
@@ -5726,9 +5726,9 @@ ST_LOOT equ RRST_RUN3 + RRR3_LOOT
 ST_PODF equ RRLF_LIVE | RRLF_POD | RRLF_HERE
 st_eject:
     call st_cellget
-    jc .x
+    jc st_sell.x
     or al, al
-    jz .x
+    jz st_sell.x
     mov [st_t3], ax
     call st_ess
     xor bx, bx                  ; THE AREA'S POD: a LIVE|POD|HERE record's
@@ -7247,7 +7247,7 @@ st_oedge:
 .s:
     mov bx, [st_ob]
     cmp bx, [si]
-    ja .x
+    ja st_obits.x
     add word [st_ob], 4
     mov ax, [si + bx]           ; the span [AX, CX)
     mov cx, [si + bx + 2]

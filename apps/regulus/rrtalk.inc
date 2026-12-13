@@ -739,7 +739,7 @@ st_tline:
 ; when the text is out
 st_ttype:
     cmp byte [st_tdone], 0
-    jne .x
+    jne st_ttok.r
     mov ax, 0FFFFh
     cmp byte [st_tskip], 0
     jne .tg
@@ -757,7 +757,7 @@ st_ttype:
     jae .done
     mov ax, [st_ttg]
     cmp ax, [st_tsh]
-    jbe .x
+    jbe st_ttok.r
     mov al, [st_tcl]
     call st_tline               ; AX = the line's cells, BX = its row
     mov cl, [st_tcc]
@@ -3284,7 +3284,7 @@ st_tbrd:
     or byte [st_tspk], RRTS_ENC
 .x:
     clc
-    ret
+.zret: ret
 
 ; st_bget - (24.9, rrmsn.Run.board) THE BOARD, drawn once a talk (st_bok):
 ; the ELIGIBLE headers (st_bel: the station's bit, its faction, the node's
@@ -3299,7 +3299,7 @@ st_tbrd:
 ; their draw rows in st_bor, their labels in st_brow. Clobbers all but DS
 st_bget:
     cmp byte [st_bok], 0
-    jne .r
+    jne st_tbrd.zret
     mov byte [st_bok], 1
     xor ax, ax
     mov [st_bn], al
@@ -3316,7 +3316,7 @@ st_bget:
     mov [st_bmk], al
 .nm:
     call ms_ram
-    jc .r
+    jc st_tbrd.zret
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov [ms_org], al
     call ms_tier
