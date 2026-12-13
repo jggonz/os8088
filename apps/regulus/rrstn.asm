@@ -267,6 +267,12 @@ st_frame:
     call st_tbg                 ; (the run's backstory)
 .o:
     call st_pgo
+    mov byte [st_arm], 0        ; (23.19.13) THE FRAME THEY OPEN IN reads no
+    jmp short .typ              ; key and arms nothing: a key pressed while
+                                ; the page was being drawn - or under the
+                                ; LOADING... and the dock before it - is
+                                ; read next frame, unarmed, and dropped (a
+                                ; playtester's skipped the tutorial's first)
 .k0p:
     cmp byte [st_tpg], 0        ; THE KEYS, while the pages are theirs
     je .out
