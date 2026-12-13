@@ -293,7 +293,7 @@ tr_xsale:
     xor cl, cl
 .s:
     mov [tr_q], cl
-    mov word [tr_sum], 0
+    mov [tr_sum], ax           ; (AX = 0)
     xor ch, ch
 .l:
     cmp ch, [tr_q]
@@ -415,7 +415,6 @@ tr_find:
     stc
     ret
 .y:
-    clc
     ret
 
 ; --- the arithmetic: rrgal's LCG and mix --------------------------------------
@@ -707,9 +706,7 @@ tr_kdec:
     shr di, 1
     mov cx, 4
 .dr:
-    push cx
     call tr_lcg
-    pop cx
     loop .dr
     cmp ah, TR_ODMKT
     jb .mk

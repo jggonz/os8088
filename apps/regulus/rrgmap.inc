@@ -1730,7 +1730,6 @@ nv_ginfo:
     push di
     call nv_gwayc
     pop di
-    mov es, [rr_ctx + RRC_STATE]
     cmp [es:NV + NVB_JFUEL], al
     mov al, NVC_LAB
     jae .l3d
@@ -2040,8 +2039,8 @@ nv_gnth:
 ; hops from here, where the selection starts (rrgal.gmap_start); page 0
 ; drawn alone and copied to page 1; the selection
 nv_gopen:
-    mov byte [nv_gpage], 0      ; (21.15.6) the scan page first
-    mov ax, 0                   ; THE LAYOUT (18.19): CGA, mode 0Dh 320 x 200
+    xor ax, ax
+    mov [nv_gpage], al
     mov bx, 4
     mov cx, 11
     mov dx, 40
