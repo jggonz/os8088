@@ -372,6 +372,14 @@ st_tdraw:
     call st_tconds
     pop cx
     jnc .g1
+    cmp byte [st_top], RRTO_IFNEWS  ; (21.15.7) an IFNEWS failing HIDES its
+    jne .gm                     ; choice - the node's first (rrtalk --check):
+    call st_tskops              ; the choices start past it, one fewer
+    inc si
+    mov [st_tch0], si
+    dec byte [st_tnch]
+    jmp short .gr
+.gm:
     mov al, 1
     shl al, cl
     or [st_tgrey], al
@@ -1462,8 +1470,14 @@ st_tcond:
     cmc
     ret
 .c3:
+    cmp al, RRTO_IFNEWS         ; (21.15.7) IFNEWS: the hail's TF_NEWS, SCR's
+    jne .c3a                    ; roll (nv_news) - failing, it HIDES (st_tdraw)
+    mov bl, RRTK_TFNEWS
+    jmp short .c3b
+.c3a:
     cmp al, RRTO_IFFLAG
     jne .c4
+.c3b:
     call st_tflag
     jz .no
     jmp short .ok

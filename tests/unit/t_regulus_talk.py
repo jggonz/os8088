@@ -53,9 +53,10 @@ def paths(nodes, start, depth=8):
         if len(keys) > depth:
             return
         nd = nodes[cur]
-        for k in list(range(1, len(nd["choices"]) + 1)) + ["esc"]:
+        chs = R.shown_choices(R.ctx_new(), nd)  # (21.15.7: the plays' flags are 0 -
+        for k in list(range(1, len(chs) + 1)) + ["esc"]:    # ANY NEWS? hidden)
             ks = keys + [k]
-            ch = nd["choices"][(len(nd["choices"]) if k == "esc" else k) - 1]
+            ch = chs[(len(chs) if k == "esc" else k) - 1]
             if k == "esc" and nd["esc_end"]:
                 out.append((ks, force))
                 continue
@@ -323,6 +324,44 @@ def main():
             eq(tr[1], ("take", 3), "%s: Esc takes a hail's last choice" % name)
         c, _ = R.play(R.START(name, "REHAIL"), [1], R.ctx_new(), topic="HAILS")
         check(c["outcome"] == "dock", "%s REHAIL: REQUEST DOCKING docks" % name)
+        # (21.15.7, the owner 2026-12-13) THE STATION'S NEWS: on the first
+        # hail's CLEARED, first, only where the station has news (TF_NEWS) -
+        # hidden, not greyed, elsewhere - granting a neighbour and GREETING
+        # (so it tells once a run); never on the RE-HAIL
+        cl = R.START(name, "CLEARED")
+        hn0 = byt["HAILS"]
+        news = R.ctx_new(flags=1 << R.TF_NEWS)
+        eq([R.expand(ch[0], news) for ch in R.shown_choices(R.ctx_new(), hn0[cl])], ["DOCK"],
+           "%s CLEARED without news: DOCK alone, ANY NEWS? hidden" % name)
+        eq(R.expand(R.shown_choices(news, hn0[cl])[0][0], news), "ANY NEWS?",
+           "%s CLEARED with news: ANY NEWS? first" % name)
+        check(all(R.expand(ch[0], news) != "ANY NEWS?" for ch in hn0[R.START(name, "REHAIL")]["choices"]),
+              "%s REHAIL: no ANY NEWS? (once a station)" % name)
+        import rrgal as G1
+        gx = G1.galaxy(0x2A17)
+        c, tr = R.play(R.START(name, "HAIL1"), [1, 1], R.ctx_new(
+            flags=1 << R.TF_NEWS, gal=gx, gseed=0x2A17, here=gx["home"]), topic="HAILS")
+        check(c["greeted"] and c["outcome"] is None and tr[-1][1].startswith("CHART: ")
+              and tr[-2] == ("node", R.START(name, "NEWS")),
+              "%s HAIL1 with news: REQUEST DOCKING, ANY NEWS?: its NEWS, greeted (%r)" % (name, tr))
+        c, tr = R.play(R.START(name, "HAIL1"), [1, 1], R.ctx_new(), topic="HAILS")
+        check(c["greeted"] and c["outcome"] == "dock",
+              "%s HAIL1 without news: REQUEST DOCKING, DOCK as before" % name)
+    # red arm: the hide undone - ANY NEWS? is on every station's CLEARED
+    keep = R.hides
+    R.hides = lambda c, nd: False
+    try:
+        c, tr = R.play(R.START("STNORG", "HAIL1"), [1, 1], R.ctx_new(), topic="HAILS")
+    finally:
+        R.hides = keep
+    check(tr[-1] != ("end", "dock"), "red arm: without the hide a station with no news offers it")
+    # (21.15.7) THE ROLL: per station and run, about one station in three
+    import rrgal as G0
+    nws = [R.station_news(G0.mix(sd, nd), p) for sd in (7, 0x2A17, 991) for nd in range(32)
+           for p in range(1, 12)]
+    check(0.25 < sum(nws) / float(len(nws)) < 0.42,
+          "about one station in three has news (%d of %d)" % (sum(nws), len(nws)))
+    eq(R.NEWS_RATE, 85, "the rate: 85/256 (REGULUS-ECONOMY-PLAN's balance knob)")
     # (21.3) THE FACTIONS' TABLES: a faction's station HAIL1..3 and REHAIL
     # are rrtk_fstn's + 0..3 in topic HAILS, its parley rrtk_fpar's in
     # PARLEY, and every enemy pilot's faction parleys in its own talk

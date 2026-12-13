@@ -412,6 +412,12 @@ here so they are not lost. None of them is built.
   make it happen."
 - **Trade**: the tools are built (C0, C1); the margins, stocks, caps and
   fuel price are set here, against a playthrough.
+- **How many stations have NEWS** (REGULUS-SPEC 21.15.7.1, the owner,
+  2026-12-13; BUILT, `RR_ABI` 184): `rrtalk.NEWS_RATE` (`RRTK_NEWSRATE`)
+  85 of 256 - about one station in three offers ANY NEWS? at its first
+  hail's CLEARED, once a run; a free neighbour's facts each. The knob is
+  that one number (`t_regulus_talk` pins it: change both); faction
+  flavour would be a per-faction table, not built.
 - **Backward missions must pay for the trip back** (REGULUS-SPEC 24.4.1.3):
   a backward step goes at most ONE lane deeper (built), but that lane is
   flown twice - back and forward again - in jump fuel, often to a system
