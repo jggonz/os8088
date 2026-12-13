@@ -36,6 +36,9 @@
                                 ; REGULUS-SPEC 21.8), TABLES past RRF_OFF
 %include "rrlayout.inc"         ; RRS_*_N/_AT: the DERIVED carve (rrbudget.py
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
+%define NVX_PEER                ; (NAV's peer rows' offsets: rr_npool's
+%define NVX_NOCTX               ; THE POOL, 23.19.13 - rrnavx.inc)
+%include "rrnavx.inc"
 %include "rrencdir.inc"         ; REGULUS.ENC's directory (rrenc.py): THE BASE
 %if ENC_BASE && ENC_BCHG > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE
  %error "THE BASE set does not fit the least machine's run's RAM (REGULUS-SPEC 23.15.2)"
@@ -1491,8 +1494,11 @@ rr_video:
                                 ; sets no video mode, and found none (6.3)
     push cx
     call rr_ckpose              ; THE COCKPIT: composed for the ship flown
-    pop cx                      ; when the art buffer holds another (13.2.1)
-.nck:
+    call rr_npool               ; when the art buffer holds another (13.2.1);
+    call rr_ckaf                ; THE POOL rolled and read (23.19.13) - both
+    call rr_ckoff               ; under LOADING..., taken off only now, so
+    pop cx                      ; the cockpit drawn next is the first thing
+.nck:                           ; on the glass after it
     mov dx, [rr_sds]
     mov si, rr_fsi
     mov bx, RRS_V | (RRV_V_SETUP << 8)
@@ -3138,15 +3144,8 @@ rr_ckpose:
     pop ds
     pop si
     pop si
-    pushf
-    mov bp, sp
-    mov ah, [bp + 3]            ; (the AX pushed: AH the format)
-    push es
-    call rr_ckoff               ; the message off again
-    pop es
-    popf
-    pop ax
-    pop dx
+    pop ax                      ; (the message stays: rr_video takes it
+    pop dx                      ; off, after THE POOL's read - 23.19.13)
     jc .x
     mov [es:RR_ARTB_OFF], dl    ; the key, last
 .x:
@@ -3168,6 +3167,36 @@ rr_ckpose:
     mov byte [rr_ckreq], 1      ; THE RETURN DOOR, for the composer
     mov byte [rr_redo], 1
     mov byte [rr_quit], 1
+    ret
+
+; rr_npool - in rr_video, the cockpit composed (13.2.1): THE POOL rolled and
+; read NOW, under LOADING... (REGULUS-SPEC 23.19.13) - NAV's peer row, NAV's
+; ne_pool, which reads nothing when the run's RAM holds this run's pool and
+; refuses when there is no run's RAM (no run, a recording, no cockpit). NAV
+; not in M2, or a REAL-MODE bracket (its read is the return door's, rr_sinrm):
+; nothing - NAV's first tick asks, as it always has. A read with no message
+; up puts LOADING... up (rr_sv_encrd, rr_npv). Clobbers AX BX CX DX SI DI ES
+rr_npool:
+    mov ax, [rr_links + 4]      ; NAV's data (0: not in M2, rr_blink)
+    or ax, ax
+    jz .x
+    call rr_sinrm
+    jc .x
+    mov byte [rr_npv], 1
+    push bp
+    push ds
+    push word [rr_links + 2]    ; the far call through the stack: CS is
+    mov bx, [rr_links]          ; never read (REGULUS-SPEC 3 rule 3)
+    add bx, NVX_OPOOL
+    push bx
+    mov bp, sp
+    mov ds, ax
+    call far [ss:bp]
+    add sp, 4
+    pop ds
+    pop bp
+    mov byte [rr_npv], 0
+.x:
     ret
 
 ; rr_ckon - AH = the format (RRF_*): LOADING... on the glass while the
@@ -3218,20 +3247,29 @@ rr_ckon:
 
 ; rr_ckoff - AH = the format: rr_ckon's message black again (the view is
 ; SKIP in the art, so it would stand until the view is drawn over) and, on a
-; Hercules, page 0 shown again, as the mode set left it for VID's SETUP.
+; Hercules, page 0 shown again, as the mode set left it for VID's SETUP -
+; and the BIOS ring emptied of the keys pressed while it stood (23.19.13).
 ; Clobbers AX BX CX DX SI DI ES
 rr_ckoff:
     cmp byte [rr_ckmv], 0
     je .x
+    mov byte [rr_ckmv], 0
     push ax
     xor cl, cl
     call rr_ckmsg
     pop ax
     mov word [rr_ckp1], 0
     cmp ah, RRF_1BPP
-    jne .x
+    jne .k
     mov al, FSXP_NOW            ; page 0
     call OSAPI_FSX_PAGE
+.k:
+    mov ah, 1                   ; THE KEYS PRESSED UNDER IT go (23.19.13):
+    int 16h                     ; LOADING... is no screen, so a key there
+    jz .x                       ; is no answer to the one that follows it
+    xor ah, ah                  ; (a playtester's skipped the tutorial's
+    int 16h                     ; first page)
+    jmp short .k
 .x:
     ret
 
@@ -4949,7 +4987,15 @@ rr_sv_encrd:
     mov [rr_estg], ax
     mov word [rr_enck], 0FFFFh  ; (the window's chunk is another run's)
     call rr_sinrm
-    jnc rr_encrd                ; kern_big, a protected bracket: now
+    jc .rm
+    cmp byte [rr_npv], 0        ; (23.19.13) in rr_video's rr_npool with no
+    je rr_encrd                 ; message up (the art held: nothing
+    cmp byte [rr_ckmv], 0       ; composed) - LOADING... for the read;
+    jne rr_encrd                ; rr_video takes it off
+    call rr_ckaf
+    call rr_ckon
+    jmp rr_encrd                ; kern_big, a protected bracket: now
+.rm:
     mov byte [rr_edue], 1       ; A REAL-MODE BRACKET: the return door's
     call rr_door
     mov ax, RRSV_DEFER
@@ -4966,10 +5012,19 @@ rr_edload:
     jne rr_sv_enctop.x          ; RAM - NAV finds no head and asks again)
 ;   (falls into rr_encrd)
 
-; rr_encrd - every row of the list: the set's sectors (READ_AT's whole
-; sectors, 18.4.4.2) into the staging room, the set's own bytes moved down
-; to its place; the head's state RRES_READ, or RRES_BAD (a refused or short
-; read). AX = 0. Clobbers all but DS BP
+; rr_encrd - THE SETS' READ, COALESCED (REGULUS-SPEC 23.19.13): the list's
+; rows in the pack's FILE order, not the list's - each READ_AT a SPAN of the
+; rows that lie next to one another in the pack (and the sets between them
+; that the roll did not take, read and dropped), as long as the span's whole
+; sectors fit the free room behind the sets (rr_er0: the base's and the pool
+; table's place and the staging room, up to the least machine's end - none
+; of it written before the read is in); each row's own bytes are then moved
+; down to the place NAV gave it. The disk is crossed once, outward, in as few
+; calls as the room allows (23.19.13: 26 int 13h calls -> 11 on galaxy 2A17).
+; A row's dd offset's top byte (always 0: the pack is < 16 MB) marks it while
+; the read runs - 1 in the span being read, 80h read - and is 0 again after.
+; The head's state RRES_READ, or RRES_BAD (a refused or short read). AX = 0.
+; Clobbers all but DS BP
 rr_encrd:
     call rr_hush                ; a disk transfer: the voices off first (14.2)
     mov al, RR_ROW_ENC
@@ -4985,22 +5040,68 @@ rr_encrd:
     mov es, [rr_ckds]
     mov bx, [rr_ehead]
     mov byte [es:bx + RRE_HSTATE], RRES_BAD
-    add bx, RRE_HLIST
-.l:
-    mov [rr_erow], bx
-    mov ax, [es:bx + 4]         ; the set: the pack's offset + its own
-    mov dx, [es:bx + 6]
+    lea si, [bx + RRE_HLIST]    ; THE FREE ROOM: from the sets' end (the
+    mov cl, [rr_en]             ; highest row's) to the least machine's
+    xor ch, ch                  ; end, in whole sectors
+    xor dx, dx
+.m:
+    mov ax, [es:si]
+    add ax, [es:si + 2]
+    cmp ax, dx
+    jb .m1
+    xchg ax, dx
+.m1:
+    add si, 8
+    loop .m
+    mov [rr_er0], dx
+    mov ax, [rr_estg]
+    add ax, ENC_STAGE
+    sub ax, dx
+    and ax, 0FE00h
+    mov [rr_ecap], ax
+.span:
+    call .least                 ; SI = the first row of a span
+    jc .done
+    mov byte [es:si + 7], 1
+    mov ax, [es:si + 4]
+    mov dx, [es:si + 6]
+    xor dh, dh
+    mov [rr_ef], ax             ; (its offset in the pack, the span's base)
+    mov [rr_ef + 2], dx
     add ax, [rr_epo]
     adc dx, [rr_epo + 2]
     mov cx, ax
     and cx, 511                 ; CX = the head slack, the read on its sector
     sub ax, cx
+    mov [rr_epos], ax           ; (the span's first sector in the file)
+    mov [rr_epos + 2], dx
     mov [rr_eslk], cx
-    add cx, [es:bx + 2]
+    add cx, [es:si + 2]
     mov [rr_eneed], cx          ; (the bytes that must arrive)
+.ext:
+    call .least                 ; the next row in the pack: in the span
+    jc .rd                      ; while its end's sectors fit the room
+    mov ax, [es:si + 4]
+    mov dx, [es:si + 6]
+    sub ax, [rr_ef]
+    sbb dx, [rr_ef + 2]
+    jnz .rd
+    add ax, [rr_eslk]
+    jc .rd
+    add ax, [es:si + 2]
+    jc .rd
+    cmp ax, [rr_ecap]
+    ja .rd
+    mov [rr_eneed], ax
+    mov byte [es:si + 7], 1
+    jmp short .ext
+.rd:
+    mov ax, [rr_epos]
+    mov dx, [rr_epos + 2]
+    mov cx, [rr_eneed]
     add cx, 511
     and cx, 0FE00h              ; whole sectors
-    mov bx, [rr_estg]
+    mov bx, [rr_er0]
     mov si, op_name
     call OSAPI_FILE_READ_AT     ; DX:AX = the bytes delivered
     jc .x
@@ -5009,10 +5110,18 @@ rr_encrd:
     cmp ax, [rr_eneed]
     jb .x                       ; (short: the pack is not the one built)
 .ok:
-    mov es, [rr_ckds]
-    mov bx, [rr_erow]
-    mov si, [rr_estg]
+    mov es, [rr_ckds]           ; EACH ROW OF THE SPAN to its place
+    mov bx, [rr_ehead]
+    add bx, RRE_HLIST
+    mov dl, [rr_en]
+.mv:
+    cmp byte [es:bx + 7], 1
+    jne .mn
+    mov byte [es:bx + 7], 80h
+    mov si, [es:bx + 4]         ; (the offset's low word: inside a span,
+    sub si, [rr_ef]             ; a difference under 64 KB)
     add si, [rr_eslk]
+    add si, [rr_er0]
     mov di, [es:bx]
     mov cx, [es:bx + 2]
     push ds
@@ -5021,10 +5130,20 @@ rr_encrd:
     cld
     rep movsb
     pop ds
+.mn:
     add bx, 8
-    dec byte [rr_en]
-    jnz .l
+    dec dl
+    jnz .mv
+    jmp .span
+.done:
     mov bx, [rr_ehead]
+    lea si, [bx + RRE_HLIST]
+    mov cl, [rr_en]
+    xor ch, ch
+.cl:
+    mov byte [es:si + 7], 0     ; (the marks off)
+    add si, 8
+    loop .cl
     mov di, [es:bx + RRE_HBASE]     ; THE BASE (REGULUS-SPEC 23.15.2): the
     or di, di                       ; first row's set's one chunk unpacked at
     jz .nb                          ; the place NAV left for it, once a run
@@ -5041,6 +5160,33 @@ rr_encrd:
     mov byte [es:bx + RRE_HSTATE], RRES_READ
 .x:
     xor ax, ax
+    ret
+; .least - ES = the run's RAM -> SI the unread row (its mark 0) whose set
+; lies first in the pack; CF=1 none left. Clobbers AX CX DX DI
+.least:
+    mov di, [rr_ehead]
+    add di, RRE_HLIST
+    mov cl, [rr_en]
+    xor ch, ch
+    xor si, si
+.lf:
+    cmp byte [es:di + 7], 0
+    jne .ln
+    or si, si
+    jz .lt
+    mov ax, [es:di + 4]
+    mov dx, [es:di + 6]
+    cmp dx, [es:si + 6]
+    jne .lc
+    cmp ax, [es:si + 4]
+.lc:
+    jae .ln
+.lt:
+    mov si, di
+.ln:
+    add di, 8
+    loop .lf
+    cmp si, 1                   ; (CF: SI = 0, none)
     ret
 
 ; rr_sv_enctop - RRSV_TOPIC's RRK_ENC (REGULUS-SPEC 23.14.4): the chunk NAV's fire
@@ -5977,6 +6123,7 @@ RRVAR rr_thra, 1                ; the throttle's setting asked: 0 none, 1 A
 RRVAR rr_thrw, 1                ; the bit rr_input pressed for it last frame
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
+RRVAR rr_npv, 1                 ; in rr_video's rr_npool (23.19.13)
 RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
 RRVAR rr_tsseg, 2               ; THE TOPIC STORE's segment (19.11.2)
 RRVAR rr_tokb, (RRK_N + 7) / 8  ; ...a bit a topic it holds (19.11.5)
@@ -6007,6 +6154,10 @@ RRVAR rr_erow, 2                ; ...the row being read
 RRVAR rr_eslk, 2                ; ...its head slack
 RRVAR rr_eneed, 2               ; ...the bytes that must arrive
 RRVAR rr_epo, 4                 ; ...the pack's offset in REGULUS.O88
+RRVAR rr_epos, 4                ; ...a span's first sector's, in the file (23.19.13)
+RRVAR rr_ef, 4                  ; ...its first row's offset in the pack
+RRVAR rr_er0, 2                 ; ...the free room behind the sets: where
+RRVAR rr_ecap, 2                ;    a span is read, and its whole sectors
 RRVAR rr_enck, 2                ; the chunk the topic window holds (RRK_ENC)
 RRVAR rr_ddue, 2                ; a bit a slot: a DELETE a real-mode bracket kept
 RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
