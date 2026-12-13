@@ -505,7 +505,7 @@ def run(machine, tag, area, nfr=240):
                     gsc = R.unpack_scene(sc)[0]
                     gg = T.ADAPTERS[{"os8088_5150_herc_gla": "herc", "os8088_5150_cga_gla": "cga"}.get(
                         machine, "planar16")]
-                    bb = R.backdrop_box(gsc["backdrop"], gg)
+                    bb = R.backdrop_box(gsc["backdrop"], gg, bool(gsc.get("facet")))
                     ob = gsc["objects"] and gsc["objects"][0]
                     t_ = ob and R.mesh_transform(dict(ob, light=gsc["light"]), gg)
                     mb_ = t_ and R.mesh_box(t_, gg)

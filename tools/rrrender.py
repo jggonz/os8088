@@ -1163,17 +1163,62 @@ def draw_nebula(fr, d, g, facet=False):
         draw_disc(fr, blob, g, facet)
 
 
-def backdrop_box(bd, g):
+def tpl_circle(dg):
+    """A template's unit circle's box in view pixels, a pixel more each way
+    (a line's end or a sub-disc's rounding reaches one past the radius):
+    every point of every op list lies in it (tests/unit/t_regulus_bdtpl.py),
+    so tpl_box's is never outside it."""
+    cxp, cyp, rx, ry = dg
+    return (cxp - rx - DISC_MARGIN - 1, cyp - ry - 1, cxp + rx + DISC_MARGIN + 1, cyp + ry + 2)
+
+
+def tpl_box(bd, dg, facet=False):
+    """A template's box in view pixels [x0, x1) x [r0, r1), or None (nothing
+    drawn): the box of what its SELECTED ops draw as the night has turned
+    them. Every point an op turns - a POLY's corners, a LINE's ends, a
+    DISC's or a PLAN's centre less and plus 16 times its radii - is in
+    1/16 pixel from the disc's centre; the box is the least and the most
+    of them on each axis, each to its pixel ((v + 8) >> 4), DISC_MARGIN
+    more each way across (the edge walk's overshoot) and a row more below.
+    R3D's r3_tbox, which keeps every point it turned for the draw, and the
+    points and the box themselves from frame to frame while the kind, the
+    variant, the mask, the night's angle and the radii are the same. The
+    unit circle's box (tpl_circle) is two to three times this for most
+    kinds, and on a CGA a byte of it costs ~18 cycles to copy to the card
+    and ~6 to erase (docs/plans/REGULUS-PERF-PLAN.md 7.4)."""
+    M = tpl_frame(bd, dg)
+    sel = BT.TPL_FAST if facet else BT.TPL_FULL
+    xs, ys = [], []
+    for o in BT.ops(BT.template(BD_KINDS[bd["kind"]], bd.get("variant", 0))):
+        op, mask = o[0], o[1]
+        if not mask & sel:
+            continue
+        if op in (BT.TPL_POLY, BT.TPL_LINE):
+            for a, c in o[3]:
+                sx, sy = tpl_point(M, a, c)
+                xs.append(sx)
+                ys.append(sy)
+        else:
+            sx, sy = tpl_point(M, *o[3])
+            rx, ry = (o[4] * dg[2] + 32) >> 6, (o[4] * dg[3] + 32) >> 6
+            if rx >= 1 and ry >= 1:         # (tpl_sub: under a pixel, not drawn)
+                xs += [sx - 16 * rx, sx + 16 * rx]
+                ys += [sy - 16 * ry, sy + 16 * ry]
+    if not xs:
+        return None
+    return (dg[0] + ((min(xs) + 8) >> 4) - DISC_MARGIN, dg[1] + ((min(ys) + 8) >> 4),
+            dg[0] + ((max(xs) + 8) >> 4) + DISC_MARGIN, dg[1] + ((max(ys) + 8) >> 4) + 1)
+
+
+def backdrop_box(bd, g, facet=False):
     """The backdrop's dirty box (analytic, see above), or None. A TEMPLATE
-    kind's (11.7) is its disc's and a pixel more each way: every point of
-    its op list lies in the unit circle, and a line's end or a sub-disc's
-    rounding reaches one pixel past the radius."""
+    kind's (11.7) is tpl_box's: its op list's own, FULL or FAST (facet)."""
     if bd["kind"] in TPL_KINDS:
         dg = disc_geom(bd, g)
         if dg is None:
             return None
-        cxp, cyp, rx, ry = dg
-        return px_box(g, cxp - rx - DISC_MARGIN - 1, cyp - ry - 1, cxp + rx + DISC_MARGIN + 1, cyp + ry + 2)
+        b = tpl_box(bd, dg, facet)
+        return px_box(g, *b) if b else None
     blobs = bd["blobs"][:6] if bd["kind"] == "nebula" else [bd]
     k = 2 if bd["kind"] == "sun" else 1
     b = None
@@ -2231,7 +2276,7 @@ def _render(scene, g, prev, state=None):
     bd = scene.get("backdrop")
     lace = bool(scene.get("interlace")) and bool(bd)
     if bd:
-        slots[0] = backdrop_box(bd, g)
+        slots[0] = backdrop_box(bd, g, bool(scene.get("facet")))
     lines = scene.get("lines", [])[:8]
     lpieces = [line_pieces(ln, g) for ln in lines]
     # 1. dust, skipping pixels inside a live box (the backdrop's, the objects')
@@ -2934,8 +2979,9 @@ def selfcheck():
                 fr = Frame(g)
                 fr.raw = []
                 bd["variant"] = rnd_.randint(0, 3)
-                draw_backdrop(fr, bd, g, facet=rnd_.random() < 0.5)
-                bx = backdrop_box(bd, g)
+                fc_ = rnd_.random() < 0.5
+                draw_backdrop(fr, bd, g, facet=fc_)
+                bx = backdrop_box(bd, g, fc_)
                 if kind in TPL_KINDS:       # (every edge inside the IMUL bounds:
                     assert all(x1 - x0 < T.DX16_MAX // 16 for _, x0, x1 in fr.raw)   # polygon)
                 for row, x0, x1, _ in fr.spans:

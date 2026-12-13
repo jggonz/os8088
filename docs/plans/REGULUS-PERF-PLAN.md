@@ -453,7 +453,28 @@ true picture beside the first build's rule and the shipped one.
 4. The planar build (VGA, EGA) draws in full: its polygon filler is
    another (`rr3dp.inc`).
 
-### 7.4 Found on the way
+### 7.4 The present is bound by the card, and a template's box (2026-12-13)
+
+Not in the plan above; found by tracing the heaviest template frame
+after 7.3. `vid_rce`'s `REP MOVSW` runs at 36 cycles a word on the CGA:
+the card's memory inserts wait states, so a byte of dirty box costs ~18
+cycles to copy and ~6 more to erase. The lever on the present is BYTES.
+
+- A TEMPLATE kind's box was its whole disc's, and what it draws fills a
+  quarter to a half of that. BUILT: the box is the op list's own
+  (REGULUS-SPEC 11.7; `rrrender.tpl_box`, `r3_tbox`), the turned points
+  kept for the draw and from frame to frame. Areas 9 and 12: -3.9k and
+  -4.9k at the mean, -14.5k and -12.0k in the heaviest tenth. `rrexact
+  tpl` exact on the four builds; red with the angle left out of the key.
+  The first build of it (no frame-to-frame key, a call per compare) was a
+  wash: the box pass cost what the copy saved.
+- The SHIP covers about half of its box (the heavy frame: 503 bytes of
+  936 by row). Not built: a row core has no register for a per-row
+  table, and scanning the box afterwards costs most of what it saves
+  (PREDICTED -4k to -6k). 3.4 as written stays open.
+- A nebula, a planet and a sun fill their boxes; nothing there.
+
+### 7.5 Found on the way
 
 - **A mode set from the title crashed** on the base branch's `rr_npool`
   (REGULUS-SPEC 23.19.13): `rr_links` names NAV's IMAGE in M2 whether or

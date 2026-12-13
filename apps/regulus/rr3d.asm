@@ -189,6 +189,8 @@ R3_TKN      equ 8                   ; KEPT discs (r3_ddisc): a power of two
 R3_TRY      equ 47                  ; ...the tallest ry kept, and a table's
 R3_TKSZ     equ 4 + (2 * R3_TRY + 2) * 4    ; bytes: two words, then 4 a row
 ; A KEPT SHIP (REGULUS-SPEC 11.3.6, rrrender.ship_keep): a slot's record
+R3_TPMAX    equ 56                  ; a template's op list turns this many points at
+                                    ; most (52: tests/unit/t_regulus_bdtpl.py)
 R3_KTHR     equ 384                 ; rrrender SHIP_THR: 1/256 px an axis's tip moves
 R3_KBUF     equ 640                 ; rrrender SHIP_KBUF: the faces' and segments' bytes
 R3_KFSZ     equ 2                   ; a face (SHIP_FACE): db its ink, db 80h - no
@@ -3492,13 +3494,11 @@ r3_bdprep:
     mov bx, [r3_by0]
     mov cx, [r3_bx1]
     mov dx, [r3_by1]
-    cmp byte [r3_bdk], RRBD_TPL0    ; A TEMPLATE's box (11.7): a pixel more
-    jb .p                           ; each way, two rows below (a line's end,
-    dec ax                          ; a sub-disc's rounding)
-    dec bx
-    inc cx
-    inc dx
-    inc dx
+    cmp byte [r3_bdk], RRBD_TPL0    ; A TEMPLATE's box (11.7) is its op
+    jb .p                           ; list's own (r3_tbox: a third of its
+    cmp word [r3_bg + 6], 0         ; disc's for most kinds, and a byte of it
+    je .p                           ; is ~24 cycles to erase and copy on a
+    call r3_tbox                    ; CGA); not drawn: the empty box as it is
 .p:
     mov di, r3_cur
     jmp r3_pxbox
@@ -4008,11 +4008,9 @@ r3_pverts.ak:
 ; LINE (R3_LINE in the ink's DOT colour, as the sun's flare: whole under
 ; the interlace). RRSF_FACET picks the ops masked RR_TPL_FAST.
 ; =============================================================================
-r3_tpl:
-    cmp word [r3_bg + 6], 0
-    jne .go
-    ret
-.go:
+; r3_tset - a template's frame: A..D of the night's angle and the disc's
+; radii, the ops' mask; SI -> its op list. Clobbers AX, BX, CX, DX
+r3_tset:
     call r3_pangle                  ; AL = the night's angle (256 a turn)
     mov bl, al
     call r3_tsin
@@ -4033,19 +4031,6 @@ r3_tpl:
     neg ax
     imul word [r3_bg + 6]
     mov [r3_tC], ax                 ; C = -s ry
-    mov ax, [r3_bg]                 ; THE POLYS' CORE: clamp-free when the
-    mov dx, ax                      ; disc and a pixel are R3_NCM inside
-    sub ax, [r3_bg + 4]             ; both sides (as r3_dverts' rule)
-    add dx, [r3_bg + 4]
-    mov byte [r3_tcore], 0
-    cmp ax, R3_NCM + 1
-    jl .c
-    mov ax, [r3_w]
-    sub ax, R3_NCM + 1
-    cmp dx, ax
-    jg .c
-    inc byte [r3_tcore]
-.c:
     mov al, RR_TPL_FULL             ; FAST BACKDROPS (5.3): the FAST ops
     test byte [r3_sc + RRSC_FLAGS], RRSF_FACET
     jz .m
@@ -4067,7 +4052,228 @@ r3_tpl:
     xor bh, bh
     shl bx, 1
     mov si, [rr_bdtp + bx]
+    ret
+
+; r3_tbox - a template's BOX (rrrender.tpl_box): the least and the most of
+; every point its selected ops turn (a POLY's corners, a LINE's ends, a
+; DISC's or a PLAN's centre less and plus 16 times its radii), in 1/16 pixel
+; from the disc's centre (r3_tr), each to its pixel, R3_DMARGIN more each
+; way across and a row more below. Every point is turned HERE (r3_tpt: four
+; IMULs) and kept in r3_tpc for r3_tpl, which turns none again - and the
+; points and r3_tr stand from frame to frame while the kind, the variant,
+; the mask, the night's angle and the radii are the same (r3_tpk): a
+; template that slides across the view is turned once. -> AX, BX, CX, DX =
+; x0, r0, x1, r1 in view pixels, the far ends exclusive (7FFFh.., 8000h..:
+; nothing drawn). Clobbers SI, DI
+%macro R3TACC 0                     ; AX, DX = a point: into r3_tr
+    cmp ax, [r3_tr]
+    jge %%a
+    mov [r3_tr], ax
+%%a:
+    cmp ax, [r3_tr + 4]
+    jle %%b
+    mov [r3_tr + 4], ax
+%%b:
+    cmp dx, [r3_tr + 2]
+    jge %%c
+    mov [r3_tr + 2], dx
+%%c:
+    cmp dx, [r3_tr + 6]
+    jle %%d
+    mov [r3_tr + 6], dx
+%%d:
+%endmacro
+r3_tbox:
+    mov ax, [r3_bg]                 ; THE POLYS' CORE: clamp-free when the
+    mov dx, ax                      ; disc and a pixel are R3_NCM inside
+    sub ax, [r3_bg + 4]             ; both sides (as r3_dverts' rule) - by
+    add dx, [r3_bg + 4]             ; where the disc is, so every frame
+    mov byte [r3_tcore], 0
+    cmp ax, R3_NCM + 1
+    jl .c
+    mov ax, [r3_w]
+    sub ax, R3_NCM + 1
+    cmp dx, ax
+    jg .c
+    inc byte [r3_tcore]
+.c:
+    call r3_pangle                  ; AL = the night's angle
+    mov ah, [r3_sc + RRSC_FLAGS]
+    and ah, RRSF_FACET
+    mov bl, [r3_bdk]
+    mov bh, [r3_sc + RRSC_BD + RRSB_VARIANT]
+    mov cx, [r3_bg + 4]
+    mov dx, [r3_bg + 6]
+    cmp ax, [r3_tpk]               ; THE SAME TEMPLATE TURNED THE SAME: its
+    jne .new                        ; points and their box stand
+    cmp bx, [r3_tpk + 2]
+    jne .new
+    cmp cx, [r3_tpk + 4]
+    jne .new
+    cmp dx, [r3_tpk + 6]
+    jne .new
+    jmp .box
+.new:
+    mov [r3_tpk], ax
+    mov [r3_tpk + 2], bx
+    mov [r3_tpk + 4], cx
+    mov [r3_tpk + 6], dx
+    call r3_tset
+    mov [r3_tops], si
+    mov ax, 7FFFh
+    mov [r3_tr], ax
+    mov [r3_tr + 2], ax
+    inc ax
+    mov [r3_tr + 4], ax
+    mov [r3_tr + 6], ax
+    mov di, r3_tpc
 .op:
+    lodsb
+    or al, al
+    jz .box
+    mov ah, al
+    and ah, 15
+    test al, [r3_tmask]
+    jnz .do
+    call r3_tskip
+    jmp short .op
+.do:
+    cmp ah, RR_TPL_POLY
+    je .poly
+    inc si                          ; (an ink)
+    mov cx, 2
+    cmp ah, RR_TPL_LINE             ; a LINE: its two ends, as a POLY's corners
+    je .pv
+    cmp ah, RR_TPL_DISC             ; DISC (an ink) or PLAN (two): the centre,
+    je .d1                          ; the radii (r rx + 32) >> 6 as r3_tsub's
+    inc si
+.d1:
+    call r3_tpt
+    mov [di], ax
+    mov [di + 2], dx
+    add di, 4
+    push ax
+    push dx
+    lodsb
+    mov bl, al
+    mov cl, 6
+    mul byte [r3_bg + 4]
+    add ax, 32
+    shr ax, cl
+    xchg ax, bx                     ; BX = its rx, AL = r
+    mul byte [r3_bg + 6]
+    add ax, 32
+    shr ax, cl                      ; AX = its ry
+    pop dx                          ; DX = Sy
+    pop cx                          ; CX = Sx
+    or ax, ax                       ; (under a pixel: not drawn)
+    jz .op
+    or bx, bx
+    jz .op
+    shl ax, 1                       ; 16 times each
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    push ax
+    mov ax, cx
+    sub ax, bx
+    cmp ax, [r3_tr]
+    jge .d2
+    mov [r3_tr], ax
+.d2:
+    add cx, bx
+    cmp cx, [r3_tr + 4]
+    jle .d3
+    mov [r3_tr + 4], cx
+.d3:
+    pop bx
+    mov ax, dx
+    sub ax, bx
+    cmp ax, [r3_tr + 2]
+    jge .d4
+    mov [r3_tr + 2], ax
+.d4:
+    add dx, bx
+    cmp dx, [r3_tr + 6]
+    jle .d5
+    mov [r3_tr + 6], dx
+.d5:
+    jmp .op
+.poly:
+    lodsw                           ; (the ink, n: AH)
+    mov cl, ah
+    xor ch, ch
+.pv:
+    push cx
+    call r3_tpt
+    pop cx
+    mov [di], ax
+    mov [di + 2], dx
+    add di, 4
+    R3TACC
+    loop .pv
+    jmp .op
+.box:
+    mov ax, [r3_tr]
+    cmp ax, 7FFFh
+    je .none
+    mov cl, 4
+    add ax, 8
+    sar ax, cl
+    add ax, [r3_bg]
+    sub ax, R3_DMARGIN
+    mov bx, [r3_tr + 2]
+    add bx, 8
+    sar bx, cl
+    add bx, [r3_bg + 2]
+    mov dx, [r3_tr + 6]
+    add dx, 8
+    sar dx, cl
+    add dx, [r3_bg + 2]
+    inc dx
+    mov di, [r3_tr + 4]
+    add di, 8
+    sar di, cl
+    add di, [r3_bg]
+    add di, R3_DMARGIN
+    mov cx, di
+    ret
+.none:
+    mov bx, ax
+    mov cx, 8000h
+    mov dx, cx
+    ret
+; r3_tskip - an op that is not this mask's: AH = its op, SI past its first
+; byte -> SI past it. Clobbers AX
+r3_tskip:
+    cmp ah, RR_TPL_POLY
+    jne .s1
+    lodsw                           ; (ink, n: AH)
+    mov al, ah
+    xor ah, ah
+    shl ax, 1
+    add si, ax
+    ret
+.s1:
+    add si, 4                       ; DISC: 4, PLAN and LINE: 5
+    cmp ah, RR_TPL_DISC
+    je .r
+    inc si
+.r:
+    ret
+
+r3_tpl:
+    cmp word [r3_bg + 6], 0
+    jne .go
+    ret
+.go:
+    mov word [r3_tcp], r3_tpc       ; (every point as r3_tbox turned it, in
+    mov si, [r3_tops]               ; the order it met them: this frame's
+.op:                                ; r3_bdprep came through it)
     lodsb
     or al, al
     jz .x
@@ -4075,19 +4281,7 @@ r3_tpl:
     and ah, 15
     test al, [r3_tmask]
     jnz .do
-    cmp ah, RR_TPL_POLY             ; NOT THIS VARIANT'S: skipped
-    jne .s1
-    lodsw                           ; (ink, n: AH)
-    mov al, ah
-    xor ah, ah
-    shl ax, 1
-    add si, ax
-    jmp short .op
-.s1:
-    add si, 4                       ; DISC: 4, PLAN and LINE: 5
-    cmp ah, RR_TPL_DISC
-    je .op
-    inc si
+    call r3_tskip                   ; NOT THIS VARIANT'S: skipped
     jmp short .op
 .x:
     ret
@@ -4112,7 +4306,7 @@ r3_tpl:
     mov cl, [r3_tn]
 .pv:
     push cx
-    call r3_tpt
+    call r3_tptc
     neg ax
     neg dx
     call r3_dvtx                    ; x16 + 8 = cxp * 16 + 8 + Sx, row =
@@ -4237,10 +4431,23 @@ r3_tpt:
     sar ax, 1
     ret
 
-; r3_tpx - r3_tpt to a pixel: AX = cxp + ((Sx + 8) SAR 4), DX = cyp + ((Sy +
+; r3_tptc - r3_tpt's answer as r3_tbox kept it: SI -> the point (SI += 2),
+; AX = Sx, DX = Sy. Clobbers BX
+r3_tptc:
+    mov bx, [r3_tcp]
+    mov ax, [bx]
+    mov dx, [bx + 2]
+    add bx, 4
+    mov [r3_tcp], bx
+    inc si
+    inc si
+    ret
+
+; r3_tpx - a kept point (r3_tptc) to a pixel: AX = cxp + ((Sx + 8) SAR 4), DX = cyp + ((Sy +
 ; 8) SAR 4). Clobbers BX, CX
 r3_tpx:
-    call r3_tpt
+    call r3_tptc
+.px:
     mov cl, 4
     add ax, 8
     sar ax, cl
@@ -8620,6 +8827,11 @@ R3VAR r3_tink, 2                    ; inks and corners, the POLYs' core
 R3VAR r3_tn, 1                      ; and the ops' mask
 R3VAR r3_tcore, 1
 R3VAR r3_tmask, 1
+R3VAR r3_tops, 2                    ; ...its op list (r3_tset), and every point
+R3VAR r3_tcp, 2                     ; r3_tbox turned, in order (Sx, Sy), with
+R3VAR r3_tpc, 4 * R3_TPMAX          ; r3_tpl's place among them; their least
+R3VAR r3_tr, 8                      ; and most (x, y, x, y) and what they are
+R3VAR r3_tpk, 8                     ; of: angle, mask, kind, variant, rx, ry
 R3VAR r3_lst, 2                     ; the lines
 R3VAR r3_lwp, 2
 R3VAR r3_lsy, 2

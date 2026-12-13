@@ -5620,10 +5620,28 @@ edge is under 2R <= 254 pixels, inside `DX16_MAX`/`RECIP_MAX`.
 in both lists is drawn either way. `RRSB_VARIANT` (byte 4, the planet's
 `RRSB_NIGHTINK`) picks a variant; past the kind's count, the last.
 
-**What 11.3 gives a template, unchanged:** its dirty box is its disc's
-and one more pixel each way (`rrrender.backdrop_box`: a line's end and a
-sub-disc's rounding reach one pixel past R), and R3D clips, erases and
-KEEPs (11.3.5) by that box as a disc's. Under the INTERLACE (11.3.1)
+**A template's box is its op list's own** (2026-12-13; until then its
+disc's and a pixel more each way, `rrrender.tpl_circle`, which the box is
+still never outside). `rrrender.tpl_box`, R3D `r3_tbox`: the least and the
+most, on each axis, of every point the SELECTED ops turn - a POLY's
+corners, a LINE's ends, a DISC's or a PLAN's centre less and plus 16
+times its radii - each to its pixel, `DISC_MARGIN` more each way across
+and a row more below. For most kinds that is a third to a half of the
+disc's box (ringed 25%, pulsar 30%, derelict 34-38%, moons 49%, the gate
+72%), and a byte of a backdrop's box is paid for twice a frame: ~6 cycles
+to erase and, on a CGA, ~18 to copy to the card (its memory's wait
+states). The dust keeps out of a live box, so it now shows in what the
+disc's box held empty. R3D turns every point in `r3_bdprep` (the box is
+needed before anything is drawn), keeps them in `r3_tpc` for `r3_tpl`,
+which turns none again, and keeps points and box from frame to frame
+while the kind, the variant, the mask, the night's angle and the radii
+are the same (`r3_tpk`): a template sliding across the view is turned
+once. R3D clips, erases and KEEPs (11.3.5) by the box as a disc's.
+Measured (MartyPC, 5150 + CGA, the benchmark's template areas 9 and 12):
+-3.9k and -4.9k cycles a frame at the mean, -14.5k and -12.0k in the
+heaviest tenth (erase -4k, the copy -9k there; the points' turn moved
+from the draw to the prep and is skipped on 44% of the frames a template
+is in view). Under the INTERLACE (11.3.1)
 polygons, discs and planets are drawn on the even rows, lines WHOLE, as
 the sun's flare. A static kind; nothing animates off `RRSC_SEQ`.
 
@@ -17701,7 +17719,7 @@ secs measured on this container:
 | `regulus-gen-replay` (`regulusgen.py use`) | 45 | by keys on CGA and VGA in TERUS: hail, dock, four deep scans equal to `rrgal.py panel`, Tab round every POI, the map's J (an EVT_SELECT), F9's recording replayed and its record regenerated on the host (and a doctored one refused), a fight and its music | `nv_tfind` skipping `nv_texp` (no hail text) |
 | `t_regulus_sim` | 10 | gains `gen-1234-s11.rrc`: replayed, regenerated from its name, a doctored record refused | the doctored record itself |
 | `regulus-forms` (`regulusgen.py forms`, `GENVER` 5) | 85 (90 registered) | by keys on CGA, Hercules and VGA in SYS 10A0h: `RRST_SYS` = `rrgal.py emit` (the forms in byte 15); S on every form POI equal to `rrgal.py panel` with its KIND word; the map's J to the first form planet, then `RRSC_BD`'s kind is the form, variant 0, a night | the gates loop leaving by `jae .zones` (no form drawn: the record differs at byte 31) |
-| `t_regulus_bdtpl` (host, 11.7) | 1 | `rrbdtpl --selfcheck` (a corner pushed outside the unit circle fails it); the op lists equal `rrtables.inc`'s; every kind and variant, FULL and FAST, three adapters, inside its box; the forms of 512 generated systems through `bd_fields` | a ringed giant at 1.6x leaves its box; a record with `FORM_DYSON` written in is seen |
+| `t_regulus_bdtpl` (host, 11.7) | 1 | `rrbdtpl --selfcheck` (a corner pushed outside the unit circle fails it); the op lists equal `rrtables.inc`'s; every kind and variant, FULL and FAST, three adapters, inside its box and the box inside its unit circle's; no op list turns more points than `R3_TPMAX`; the forms of 512 generated systems through `bd_fields` | a ringed giant at 1.6x: its box leaves its unit circle's; a record with `FORM_DYSON` written in is seen |
 
 `t_regulus_gal` is registered as a soak row (9 s), not fast as planned;
 the full `rrgal.py --selfcheck` (102 s) is run by hand.
