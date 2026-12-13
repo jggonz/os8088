@@ -9097,6 +9097,29 @@ order - `RRCM_DEATH` 1 (your ship destroyed), `KILL` 2 (the enemy), `E_JUMP`
 `DECOY` 10 (a flare took a missile). Who says what, and how often, is the
 taunt's agent's.
 
+**A peaceful leave is no taunt** (the owner: *"When a ship jumps out for a
+non-combat reason, can we not play the 'Yea, you run!' type lines?"*;
+normative `rrsim.frame_comm`). Every way a ship jumps out is `AI_FLEE`
+counting down (17.8.4): a runner below its line (a FIGHT), a provoked civil
+ship (the player shot it: a fight), and the parley's LEAVE (20.8:
+`EVT_TALK` 2 - PAY, BILL ME, HAND OVER CARGO, CLOSE CHANNEL), which takes
+the ship from `AI_HOLD` - nothing fired, never hit, or it would have engaged
+- straight to `AI_FLEE`. The last is the one non-combat jump out, so FRAME
+keeps a byte of its scratch, **`SC_calm`**: set when it finds the ship
+`AI_FLEE` where the last FRAME saw `AI_HOLD`, kept while the ship stays
+`AI_FLEE` (a jump leaves the AI alone), and cleared by any hit the PLAYER
+lands on it (`EV_E_SHIELD`, `EV_E_HULL`, `EV2_MSL_E` - shooting a ship that
+is leaving makes it a fight again) and at every setup. While it is set,
+neither `E_FLEE` nor `E_JUMP` is raised - no line, no serial - and the next
+comm in the order is tried as before; every other comm, and a fight's
+runner, unchanged. The ship still spools and jumps, its jump sound still
+plays (`EV_E_JUMP` is unchanged: rrsnd's). FRAME's scratch is cosmetic, not
+the simulation's block, so `RR_SIMVER` does not move; FLT's image +46
+bytes, STATE's scratch +1 (`t_regulus_flee`, `regulus-flee-exact`: FLT's
+`fl_extras` against `frame_comm` every frame for a parley LEAVE, the same
+ship shot while leaving and a fight's runner; red arms rrsim's `CALM_RULE`
+off and FLT's CALM never set).
+
 ### 13.2 The art: source, conversion, asset
 
 `tools/rrpanel.py` is the art. Each layout (HERC 720x348; LO 320x200 for CGA

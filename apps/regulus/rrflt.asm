@@ -237,6 +237,7 @@ SCV SC_mk, 8                        ; a mark's head and tail
 SCV SC_eflash, 1                    ; frames left: the enemy's flash
 SCV SC_pflash, 1                    ; ...the player's
 SCV SC_aip, 1                       ; the AI state the last FRAME saw
+SCV SC_calm, 1                      ; ...1: a PEACEFUL leave (rrsim frame_comm)
 SCV SC_psh, 1                       ; ...the player's shields up (1)
 SCV SC_esh, 1                       ; ...the enemy's
 SCV SC_comm, 1                      ; the last COMM, and its serial
@@ -574,7 +575,10 @@ fl_setup:
 %endif
     mov [es:SC_arb], al
     mov [es:SC_comm], ax            ; (and SC_commn)
-    mov byte [es:SC_aip], FAI_APPROACH
+    mov word [es:SC_aip], FAI_APPROACH  ; (and SC_calm: no peaceful leave)
+%if SC_calm != SC_aip + 1
+ %error "the setup clears SC_calm with SC_aip"
+%endif
     mov word [es:SC_psh], 0101h     ; (and SC_esh): shields up
     mov [es:SC_pdt], ax             ; (RR_SIMVER 10) no death seen; FX_DIR
     mov si, fx_dir                  ; and FD_SHARD where FRAME reads them
@@ -7466,24 +7470,52 @@ fl_extras:
 .fh:
     mov [es:RRSC_FLASH], al
     mov byte [es:RRSC_FLASH + 1], 0
-    ; the COMM: the first, in RRCM_ order, that happened since the last packet
+    ; the COMM: the first, in RRCM_ order, that happened since the last packet.
+    ; BL = CALM (rrsim frame_comm, REGULUS-SPEC 13.1.1): a PEACEFUL leave -
+    ; fleeing, from AI_HOLD the last FRAME saw (the parley's LEAVE) - kept
+    ; while it flees, dropped by a hit the player lands; it raises neither
+    ; E_JUMP nor E_FLEE
+    xor bx, bx
+    cmp byte [FS_ai], FAI_FLEE      ; (not fleeing: no leave)
+    jne .q2
+    mov bl, [SC_calm]
+    cmp byte [SC_aip], FAI_HOLD
+    jne .q0
+    mov bl, 1
+.q0:
+    test dl, FEV_E_SHIELD | FEV_E_HULL
+    jnz .q1
+    test cl, FEV2_MSL_E
+    jz .q2
+.q1:
+    mov bl, bh
+.q2:
+    mov [SC_calm], bl
+%if FEV2_MSL_E > 0FFh || FEV_E_JUMP & 0FFh
+ %error "fl_extras tests FEV2_MSL_E in CL and FEV_E_JUMP in DH"
+%endif
     mov al, RRCM_DEATH
     test dx, FEV_P_DEAD
     jnz .cm
     inc ax                          ; KILL
     test dx, FEV_E_DEAD
     jnz .cm
-    inc ax                          ; E_JUMP
-    test dx, FEV_E_JUMP
-    jnz .cm
+    inc ax                          ; E_JUMP (not a peaceful leave's)
+    test dh, FEV_E_JUMP >> 8
+    jz .c3
+    or bl, bl
+    jz .cm
+.c3:
     inc ax                          ; MSL_IN
     test cx, FEV2_E_MSL
     jnz .cm
-    inc ax                          ; E_FLEE
+    inc ax                          ; E_FLEE (not a peaceful leave's)
     cmp byte [FS_ai], FAI_FLEE
     jne .c5
     cmp byte [SC_aip], FAI_FLEE
-    jne .cm
+    je .c5
+    or bl, bl
+    jz .cm
 .c5:
     inc ax                          ; P_SHDOWN
     cmp word [FS_pshield], 0

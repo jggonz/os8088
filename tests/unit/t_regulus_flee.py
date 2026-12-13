@@ -23,6 +23,11 @@ block compared after EVERY tick:
     the peaceful one's;
   * RED ARM: fd_flee's `cmp word [SC_r], FESCAPE_HU` doctored to compare
     with 0 (never held) must part a chase - the row can fail.
+  * THE PEACEFUL LEAVE (REGULUS-SPEC 13.1.1): FLT's FRAME comm (fl_extras)
+    against rrsim.frame_comm every frame - a parley ship told to LEAVE
+    raises neither E_FLEE nor E_JUMP, the same ship shot while leaving
+    raises E_JUMP, a fight's runner E_FLEE then E_JUMP; RED ARMS rrsim's
+    CALM_RULE off (the leave taunts) and FLT's `mov bl, 1` made 0.
 
     python3 tests/unit/t_regulus_flee.py
 """
@@ -191,6 +196,114 @@ def by_hand(img, labels, flags, disp, n=1500):
     return None, st, None, None
 
 
+FTICKS = 3        # ticks a FRAME (any: the comm reads what is ORed since the last)
+
+
+def frame_x(f, labels):
+    """FLT's fl_extras (DS = STATE, ES = SCENE) - the COMM among the rest -
+    then SC_fev and SC_fev2 cleared, as fl_frame does after it."""
+    mu = f.mu
+    mu.reg_write(UC_X86_REG_SS, STK)
+    mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
+    mu.mem_write((STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
+    for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, STATE), (UC_X86_REG_ES, SCENE)):
+        mu.reg_write(r, v)
+    mu.emu_start((MOD << 4) + labels["fl_extras"], (MOD << 4) + RET, count=2000000)
+    mu.mem_write((STATE << 4) + labels["SC_fev"], bytes(2))
+    mu.mem_write((STATE << 4) + labels["SC_fev2"], bytes(2))
+
+
+def comms(img, labels, kind, n=1500, guest=True):
+    """THE COMMS OF A JUMP OUT (REGULUS-SPEC 13.1.1, rrsim.frame_comm): a
+    by-hand raider, the player passive, FTICKS ticks a FRAME, FLT's
+    fl_extras against frame_comm after every frame - the COMM, its serial
+    and SC_calm equal FrameState's. `kind`: "leave" a parley ship (AI_HOLD)
+    told to LEAVE after two frames; "shot" the same, the player's hit
+    (EV_E_HULL) ORed into one frame of its flight; "fight" a runner below
+    its line (AI_FLEE from the start). -> (what differs or None, the comm
+    names raised, the result). `guest` False: rrsim's alone (the guest is
+    stepped, its comm not compared)"""
+    f = Flt(img, labels)
+    hm = S._runner(2000, 1).estat.hull_max
+    if kind == "fight":
+        st = S._runner(2000, (hm >> 2) - 1)
+    else:
+        st = S._runner(2000, hm, S.AI_HOLD, S.PARLEY_T)
+    f.put(st)
+    fs = S.FrameState()
+    sc = (STATE << 4)
+    f.mu.mem_write(sc + labels["SC_aip"], bytes([fs.aip, fs.calm, fs.psh, fs.esh]))
+    f.mu.mem_write(sc + labels["SC_comm"], bytes([fs.comm, fs.commn]))
+    f.mu.mem_write(sc + labels["SC_fev"], bytes(2))
+    f.mu.mem_write(sc + labels["SC_fev2"], bytes(2))
+    raised = []
+    for fr in range(n // FTICKS):
+        if kind != "fight" and fr == 2:
+            S.talk_event(st, S.TALK_LEAVE)
+            f.put(st)
+        fev = fev2 = 0
+        for i in range(FTICKS):
+            fev |= S.tick(st, 0)
+            fev2 |= st.events2
+            f.tick(0)
+            bad = f.differs(st, fr * FTICKS + i)
+            if bad:
+                return bad, raised, st.result
+        if kind == "shot" and fr == 6:
+            fev |= S.EV_E_HULL
+            w = struct.unpack("<H", bytes(f.mu.mem_read(sc + labels["SC_fev"], 2)))[0]
+            f.mu.mem_write(sc + labels["SC_fev"], struct.pack("<H", w | S.EV_E_HULL))
+        n0 = fs.commn
+        S.frame_comm(st, fev, fev2, fs)
+        frame_x(f, labels)
+        g = bytes(f.mu.mem_read(sc + labels["SC_comm"], 2))
+        c = f.mu.mem_read(sc + labels["SC_calm"], 1)[0]
+        if guest and (g[0], g[1], bool(c)) != (fs.comm, fs.commn, bool(fs.calm)):
+            return ("frame %d (AI %s): the guest's comm %d serial %d calm %d, rrsim's %d %d %d"
+                    % (fr, S.AI_NAMES[st.ai], g[0], g[1], c, fs.comm, fs.commn, fs.calm),
+                    raised, st.result)
+        if fs.commn != n0:
+            raised.append(S.COMMS[fs.comm - 1])
+        if st.result:
+            break
+    return None, raised, st.result
+
+
+def comm_checks(img, labels):
+    """REGULUS-SPEC 13.1.1: a peaceful leave raises no taunt; a fight's does"""
+    for kind, want, what in (
+            ("leave", [], "a parley ship told to LEAVE: it spools and jumps, and "
+             "neither E_FLEE nor E_JUMP is raised"),
+            ("shot", ["E_HURT", "E_JUMP"], "the same, shot while leaving: a fight again "
+             "- its jump out is E_JUMP's taunt"),
+            ("fight", ["E_FLEE", "E_JUMP"], "a runner below its line: E_FLEE, then "
+             "E_JUMP at the jump (unchanged)")):
+        b, raised, res = comms(img, labels, kind)
+        check(b is None and res == S.RES_E_ESCAPED and raised == want,
+              "%s - FLT's comm equals frame_comm every frame (raised %s)" % (what, raised),
+              "REGULUS-SPEC 13.1.1: %s" % (b or "raised %s, result %s (want %s, E_ESCAPED)"
+                                          % (raised, S.RES_NAMES[res], want)))
+    # RED ARMS: rrsim's rule off - the peaceful leave raises E_JUMP; FLT's
+    # `mov bl, 1` (CALM set at the leave) made 0 - the guest parts from rrsim
+    S.CALM_RULE = False
+    try:
+        raised = comms(img, labels, "leave", guest=False)[1]
+        check("E_JUMP" in raised or "E_FLEE" in raised,
+              "RED ARM: rrsim's CALM_RULE off, the peaceful leave raises %s" % raised,
+              "if not, the rule is checked by nothing")
+    finally:
+        S.CALM_RULE = True
+    at = [i for i in range(labels["fl_extras"], labels["fl_extras"] + 400)
+          if img[i:i + 2] == b"\xB3\x01" and img[i - 2] == 0x75 and img[i - 7] == 0x80]
+    if check(len(at) == 1, "fl_extras' mov bl, 1 (CALM set) found once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 1] = 0
+        rb = comms(bytes(red), labels, "leave")[0]
+        check(rb is not None, "RED ARM: FLT never marking the leave CALM parts from rrsim (%s)"
+              % rb, "if not, the guest's rule is checked by nothing")
+
+
 def main():
     import os88build
     import t_regulus_save as TS
@@ -198,7 +311,8 @@ def main():
     t = os88build.tree(targets=("regulus.o88",))
     img = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
     L = TS.mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus",
-                                             os.path.join(t.dir, "rrgen")], img)
+                                             os.path.join(t.dir, "rrgen")], img,
+                  equs=True)
     bad = S.flee_selfcheck()
     check(not bad, "rrsim's flee_selfcheck: the raider flees below a quarter; a charged runner "
           "chased at 1 km does not jump, its countdown paused; a peaceful leave is not held; "
@@ -267,6 +381,7 @@ def main():
               "if not, the hold is checked by nothing")
         if rb:
             print("t_regulus_flee: red arm (never held): %s" % rb)
+    comm_checks(img, L)
     print("t_regulus_flee: %.0f s" % (time.time() - t0))
     done("t_regulus_flee")
 

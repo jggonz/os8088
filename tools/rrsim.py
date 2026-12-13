@@ -7149,6 +7149,7 @@ class FrameState:
         self.aip, self.psh, self.esh = AI_APPROACH, 1, 1
         self.commn = 0
         self.comm = 0
+        self.calm = 0                   # a PEACEFUL leave is under way (frame_comm)
         self.dots = [[0xFF, 0] for _ in range(FL_DOTN)]     # (RR_SIMVER 28) age
         self.dnext = 0                  # (0FFh none), bit 0 side, bit 1 a hit
         self.dside = 0
@@ -7383,6 +7384,45 @@ def frame_util(st, fs):
     return lamps, fs.unote
 
 
+CALM_RULE = True     # (REGULUS-SPEC 13.1.1) a peaceful leave raises no taunt
+
+
+def frame_comm(st, fev, fev2, fs):
+    """The COMM (REGULUS-SPEC 13.1.1): the first of COMMS that happened since
+    the last packet -> fs.comm, fs.commn bumped; fs's memory moved on.
+
+    A PEACEFUL LEAVE is no taunt (the owner: "When a ship jumps out for a
+    non-combat reason, can we not play the 'Yea, you run!' type lines?").
+    The one way a ship leaves without a fight is the parley's LEAVE
+    (EVT_TALK 2 - PAY, BILL ME, HAND OVER CARGO, CLOSE CHANNEL): AI_HOLD
+    straight to AI_FLEE. So fs.calm is set by a FRAME that finds the ship
+    AI_FLEE where the last FRAME saw AI_HOLD, kept while it stays AI_FLEE
+    (a jump leaves the AI alone: despawn), and dropped by any hit the
+    PLAYER lands on it (EV_E_SHIELD, EV_E_HULL, EV2_MSL_E - shooting a ship
+    that is leaving makes it a fight again). While calm, neither E_FLEE (it
+    broke off) nor E_JUMP (it jumped out) is raised - no line, the serial
+    not bumped; every other comm, and a runner's flee and jump out of a
+    FIGHT, unchanged. Cosmetic: FRAME's scratch, never the simulation's
+    block, so RR_SIMVER does not move."""
+    calm = (CALM_RULE and st.ai == AI_FLEE and (fs.calm or fs.aip == AI_HOLD)
+            and not (fev & (EV_E_SHIELD | EV_E_HULL) or fev2 & EV2_MSL_E))
+    fired = {'DEATH': fev & EV_P_DEAD, 'KILL': fev & EV_E_DEAD,
+             'E_JUMP': fev & EV_E_JUMP and not calm, 'MSL_IN': fev2 & EV2_E_MSL,
+             'E_FLEE': st.ai == AI_FLEE and fs.aip != AI_FLEE and not calm,
+             'P_SHDOWN': st.pshield == 0 and fs.psh,
+             'E_SHDOWN': bool(st.flags & SF_ENEMY) and st.eshield == 0 and fs.esh,
+             'P_HURT': fev & EV_P_HULL or fev2 & EV2_MSL_P,
+             'E_HURT': fev & EV_E_HULL or fev2 & EV2_MSL_E,
+             'DECOY': fev2 & EV2_DECOY}
+    for i, name in enumerate(COMMS):
+        if fired[name]:
+            fs.comm = i + 1
+            fs.commn = (fs.commn + 1) & 0xFF
+            break
+    fs.calm = int(bool(calm))
+    fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
+
+
 def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
     """-> dict(lines, marks, flash, sx): what FRAME writes from the state
     after the ticks since the last packet, whose events ORed are fev and
@@ -7446,21 +7486,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
     # cockpit while its own death plays)
     fs.eflash = FL_FLASHN if fev & (EV_E_SHIELD | EV_E_HULL) else max(0, fs.eflash - 1)
     fs.pflash = FL_FLASHN if fev & (EV_P_SHIELD | EV_P_HULL) or pdie else max(0, fs.pflash - 1)
-    # the comm
-    fired = {'DEATH': fev & EV_P_DEAD, 'KILL': fev & EV_E_DEAD,
-             'E_JUMP': fev & EV_E_JUMP, 'MSL_IN': fev2 & EV2_E_MSL,
-             'E_FLEE': st.ai == AI_FLEE and fs.aip != AI_FLEE,
-             'P_SHDOWN': st.pshield == 0 and fs.psh,
-             'E_SHDOWN': bool(st.flags & SF_ENEMY) and st.eshield == 0 and fs.esh,
-             'P_HURT': fev & EV_P_HULL or fev2 & EV2_MSL_P,
-             'E_HURT': fev & EV_E_HULL or fev2 & EV2_MSL_E,
-             'DECOY': fev2 & EV2_DECOY}
-    for i, name in enumerate(COMMS):
-        if fired[name]:
-            fs.comm = i + 1
-            fs.commn = (fs.commn + 1) & 0xFF
-            break
-    fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
+    frame_comm(st, fev, fev2, fs)
     plt, elt = lock_t(ps.w[1]), lock_t(es.w[1])     # (RR_SIMVER 25: the alt's own)
     lock = 0 if not st.plock else (2 if st.plock >= plt else 1)
     warn = 2 if st.elock >= elt else 0

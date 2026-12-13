@@ -4392,7 +4392,11 @@ SOAK = [
         "escaped beyond it, or killed while held); by hand a runner at "
         "1 km held until past ESCAPE_HU, a provoked civil that does not "
         "fight jumping at once, one that fought held. Red arm: fd_flee's "
-        "ESCAPE_HU compare made against 0 must part a chase",
+        "ESCAPE_HU compare made against 0 must part a chase. REGULUS-SPEC "
+        "13.1.1's PEACEFUL LEAVE: fl_extras against rrsim.frame_comm every "
+        "frame - a parley LEAVE raises neither E_FLEE nor E_JUMP, the same "
+        "ship shot while leaving and a fight's runner do; red arms "
+        "CALM_RULE off and FLT's CALM never set",
         needs=("nasm", "unicorn")),
     # (2026-12-12, wave A2: measured 106 s wall on a 4-core box at load ~1 -
     # the arms' fights run on four processes; A0's alone was 34 s. 26.12's
