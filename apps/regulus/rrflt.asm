@@ -1872,8 +1872,9 @@ fl_sim:
 .l1:
     and ax, FIN_MASK                ; 1
     mov [SC_inp], ax
-    mov word [SC_ev], 0
-    mov word [SC_ev2], 0
+    xor cx, cx
+    mov [SC_ev], cx
+    mov [SC_ev2], cx
     mov cl, [FS_cyc]
     and cl, 7
     mov dx, 1
@@ -2239,8 +2240,9 @@ fl_sim:
     call fl_rlen
     cmp ax, FFENCE
     jb .lr
-    mov byte [FS_lkind], 0          ; past the fence: gone
-    mov word [FS_lrange], 0
+    xor ax, ax                      ; past the fence: gone
+    mov [FS_lkind], al
+    mov [FS_lrange], ax
     jmp short .s10
 .lr:
     mov [FS_lrange], ax
@@ -2919,6 +2921,9 @@ fl_etfit:
     jmp short .l
 .x:
     ret
+%if FS_tyaw != FS_tpitch + 1
+ %error "decide clears tpitch and tyaw as a word"
+%endif
 %if FS_eutim != FS_eutil + 1
  %error "rr_etier's records are FLT's mounts; eutil, eutim a word"
 %endif
@@ -5245,8 +5250,7 @@ fd_approach:
     mov byte [SC_ai], FAI_BREAK
     mov al, [FS_prof + FSP_extend_t]
     mov [FS_ai_timer], al
-    mov byte [FS_tyaw], 0
-    mov byte [FS_tpitch], 0
+    mov word [FS_tpitch], 0         ; (and FS_tyaw)
 .x:
     jmp fd_end
 
@@ -5495,8 +5499,7 @@ fd_break:
     mov al, [FS_ai_timer]
     cmp al, [FS_prof + FSP_extend_t]
     ja .s
-    mov byte [FS_tyaw], 0
-    mov byte [FS_tpitch], 0
+    mov word [FS_tpitch], 0         ; (and FS_tyaw)
 .s:
     cmp byte [FS_ai_timer], 0
     je .o
@@ -6393,15 +6396,15 @@ fl_frame:
     call fl_area                    ; the area's backdrop (or its station)
     ; --- the lines (rrsim frame_publish): the crosshair, then the live
     ; slots, then the beams; and the marks: the missiles and the flares
-    mov word [SC_nl], 0
-    mov byte [es:RRSC_NMARK], 0
-    mov byte [es:RRSC_NFIELD], 0    ; (read under RRSF_FIELD alone: 12.10.7)
-    mov byte [SC_pdie], 0
-    cmp word [SC_vw], 0
-    jne .lv0
+    xor ax, ax
+    mov [SC_nl], ax
+    mov [es:RRSC_NMARK], al
+    mov [es:RRSC_NFIELD], al
+    mov [SC_pdie], al
+    or ax, [SC_vw]
+    jnz .lv0
     jmp .ld
 .lv0:
-    mov ax, [SC_vw]
     shr ax, 1
     mov [SC_x0], ax
     mov bx, [SC_vh]
@@ -6672,8 +6675,9 @@ fl_frame:
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
     call fl_extras
-    mov word [SC_fev], 0
-    mov word [SC_fev2], 0
+    xor ax, ax
+    mov [SC_fev], ax
+    mov [SC_fev2], ax
     ; --- the INSTRUMENT block (REGULUS-SPEC 13.1): raw copies, VID does
     ; the rest. (VID's cockpit owns this block; keep it a list of copies.)
 %macro FL_I 2                       ; RRSI word %1 = state word %2
@@ -6712,8 +6716,8 @@ fl_frame:
     test byte [FS_flags], FSF_ENEMY
     jnz .tx
     mov byte [es:RRSI + RRSI_MODEL], 0FFh
-    mov byte [es:RRSI + RRSI_AI], 0
     xor ax, ax
+    mov [es:RRSI + RRSI_AI], al
     mov di, RRSI + RRSI_ESHIELD     ; ESHIELD, EHULL (and their maxima),
     mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
     cld
