@@ -1017,6 +1017,8 @@ nr_can:
 ; THE GRID's writers: DI -> a cell (nr_at), AL = the attribute
 ; =============================================================================
 ; nr_at - AH = a row, AL = a column -> DI -> its cell. Keeps all but DI
+nr_atd:                             ; (nr_at of DX)
+    mov ax, dx
 nr_at:
     push ax
     push dx
@@ -1037,6 +1039,11 @@ nr_c:
     inc di
     ret
 ; nr_own - one of SHL's own glyphs AH in slot AL. Keeps all but DI
+nr_tick:                            ; (the tick, TS_NODE; the lock, TS_LAB)
+    mov ax, TG_TICK << 8 | TS_NODE
+    jmp short nr_own
+nr_lock:
+    mov ax, TG_LOCK << 8 | TS_LAB
 nr_own:
     push ax
     or al, SHA_OWN
@@ -1044,6 +1051,18 @@ nr_own:
     pop ax
     ret
 ; nr_s - DS:SI NUL-ended, attribute AL. SI past its NUL
+; nr_sd, nr_sn, nr_sv, nr_sl - nr_s in TS_LAB greyed, TS_NODE, TS_VAL, TS_LAB
+nr_sd:
+    mov al, TS_LAB | SHA_DIM
+    jmp short nr_s
+nr_sn:
+    mov al, TS_NODE
+    jmp short nr_s
+nr_sv:
+    mov al, TS_VAL
+    jmp short nr_s
+nr_sl:
+    mov al, TS_LAB
 nr_s:
     mov ah, [si]
     inc si
@@ -1063,6 +1082,8 @@ nr_sp:
 .x:
     ret
 ; nr_d - AX in decimal, attribute CL. Clobbers AX BX CX DX SI
+nr_dl:                              ; (nr_d in TS_LAB)
+    mov cl, TS_LAB
 nr_d:
     call nr_dbuf
     mov al, cl
@@ -1110,8 +1131,7 @@ nr_coin:
 ; from c0 to c1, attribute AL. Keeps AX
 nr_hl:
     push ax
-    mov ax, dx
-    call nr_at
+    call nr_atd
     pop ax
     xor ch, ch
     sub cl, dl
@@ -1201,8 +1221,7 @@ nr_pic:
 .r:
     push ax
     push cx
-    mov ax, dx
-    call nr_at
+    call nr_atd
     pop cx
     pop ax
     push cx
@@ -1248,8 +1267,7 @@ nr_the:     NRT_TAB HE
 ; nr_skip - the ship's view: rows DH..BH-1, columns DL..BL-1 SHA_SKIP
 nr_skip:
 .r:
-    mov ax, dx
-    call nr_at
+    call nr_atd
     mov cl, bl
     sub cl, dl
     xor ch, ch
@@ -1313,6 +1331,8 @@ nr_bar1:
 
 ; nr_put - AH = a row, AL = a column, SI -> NUL-ended, CL = its attribute.
 ; Keeps CX
+nr_putl:                            ; (nr_put in TS_LAB: CL is it after)
+    mov cl, TS_LAB
 nr_put:
     call nr_at
     mov al, cl
@@ -1437,8 +1457,7 @@ nr_hub:
     call nr_put
     call nr_roles
     mov ax, 0401h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     mov ax, 0501h
     xor bx, bx
 .b:
@@ -1462,8 +1481,7 @@ nr_hub:
     call sh_nlocked
     jc .no
     mov si, sh_s_owned              ; SHIPS OWNED 3 OF 8
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     mov ax, [sh_meta + RRMS_UNLOCKED]
     xor cx, cx
     mov dx, RRSHP_CLASSES
@@ -1473,21 +1491,17 @@ nr_hub:
     dec dx
     jnz .u
     xchg ax, cx
-    mov cl, TS_LAB
-    call nr_d
+    call nr_dl
     mov si, sh_s_of
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     mov ax, RRSHP_CLASSES
-    mov cl, TS_LAB
-    call nr_d
+    call nr_dl
     jmp short .pil
 .no:
     mov ax, TG_LOCK << 8 | TS_VAL   ; (lock) NOT OWNED
     call nr_own
     mov si, sh_s_nowned
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
 .pil:
     mov dx, 0214h                   ; PILOT
     mov bx, 0A27h
@@ -1509,8 +1523,7 @@ nr_hub:
     push bx
     mov si, [nr_ptitle + bx]
     mov ax, 0419h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     mov si, sh_s_startsw
     mov ax, 0519h
     call nr_put
@@ -1547,31 +1560,26 @@ nr_hub:
     mov cl, TS_VAL
     call nr_d
     mov si, sh_s_crowns2
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     mov ax, [sh_meta + RRMS_LAST]
     or ax, ax
     jz .j
     push ax
     NRAT 13, 21
     mov si, sh_s_lastp              ; LAST RUN PAID 120
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     pop ax
-    mov cl, TS_LAB
-    call nr_d
+    call nr_dl
 .j:
     NRAT 14, 21
     mov si, sh_s_jtank              ; JUMP TANK      0/4
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     call nr_jtank
     mov ah, RRSHP_JLEVELS
     call nr_frac
     NRAT 15, 21
     mov si, sh_s_pslots             ; PERK SLOTS     1/3
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     call nr_pslots
     mov ah, RRSHP_PSLMAX
     call nr_frac
@@ -1593,21 +1601,18 @@ nr_hub:
     jz .none
     push ax
     mov si, sh_s_canbuy
-    mov al, TS_NODE
-    call nr_s
+    call nr_sn
     pop ax
     mov cl, TS_NODE
     call nr_d
     jmp short .seed
 .none:
     mov si, sh_s_nobuy
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
 .seed:
     NRAT 20, 0                      ; SEED 2A17
     mov si, sh_s_seed
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     push di
     push ds
     pop es
@@ -1617,8 +1622,7 @@ nr_hub:
     mov byte [di], 0
     pop di
     mov si, sh_tbuf
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     call nr_can                     ; START RUN: its attribute by the
     sbb bl, bl                      ; cursor and the rule (BL: may not)
     mov al, TS_VAL
@@ -1671,15 +1675,13 @@ nr_hbox:
 nr_frac:
     push ax
     xor ah, ah
-    mov cl, TS_LAB
-    call nr_d
+    call nr_dl
     mov ax, '/' << 8 | TS_LAB
     call nr_c
     pop ax
     mov al, ah
     xor ah, ah
-    mov cl, TS_LAB
-    jmp nr_d
+    jmp nr_dl
 
 ; nr_roles - SI -> the class [sh_ncls]'s role. BL the class: nr_role1
 nr_roles:
@@ -1720,41 +1722,35 @@ nr_fitting:
     add al, 3
     call nr_at
     mov si, sh_s_slotn
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     jmp short .n
 .e:
     call nr_pslots
     cmp bl, al
     jae .l
-    mov ax, dx                      ; EMPTY SLOT n
-    call nr_at
+    call nr_atd                     ; EMPTY SLOT n
     mov ax, TG_BOX << 8 | TS_LAB
     call nr_own
     mov ax, dx
     add al, 3
     call nr_at
     mov si, sh_s_empty
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
 .n:
     pop bx
     push bx
     lea ax, [bx + 1]
-    mov cl, TS_LAB
-    call nr_d
+    call nr_dl
     jmp short .nx
 .l:
-    mov ax, dx                      ; SLOT n LOCKED, its price in UPGRADES
-    call nr_at
+    call nr_atd                     ; SLOT n LOCKED, its price in UPGRADES
     mov ax, TG_LOCK << 8 | TS_BAROFF
     call nr_own
     mov ax, dx
     add al, 3
     call nr_at
     mov si, sh_s_slotn
-    mov al, TS_LAB | SHA_DIM
-    call nr_s
+    call nr_sd
     pop bx
     push bx
     lea ax, [bx + 1]
@@ -1778,8 +1774,7 @@ nr_fitting:
     mov dl, TS_COIN | SHA_OWN
     call nr_coin
     mov si, sh_s_upgs
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
 .nx:
     pop bx
     pop dx
@@ -1824,45 +1819,38 @@ nr_store:
     call nr_rhead
     mov si, sh_s_upgrade
     mov ax, 0419h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     mov dh, 6
     call nr_detail
     mov si, sh_s_thisslot
     mov ax, 0A16h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     NRAT 11, 22
     mov si, sh_s_jtank2             ; JUMP TANK  0 OF 4
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     call nr_jtank
     mov ah, RRSHP_JLEVELS
     call nr_of
     NRAT 12, 22
     mov si, sh_s_pslot2             ; PERK SLOTS 1 OF 3
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     call nr_pslots
     mov ah, RRSHP_PSLMAX
     call nr_of
     NRAT 13, 22
     mov si, sh_s_purse              ; PURSE      NO
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     mov si, sh_s_no
     test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
     jz .pu
     mov si, sh_s_yes
 .pu:
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     jmp .desc
 .perk:
     NRAT 3, 22                      ; PERKS: FITTING  1 OF 1, the slots
     mov si, sh_s_fitting
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     call nr_npicks
     push ax
     call nr_pslots
@@ -1881,8 +1869,7 @@ nr_store:
     call nr_rhead
     mov si, sh_s_perk
     mov ax, 0C19h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     mov dh, 14
     call nr_detail
     jmp short .desc
@@ -1902,8 +1889,7 @@ nr_store:
     call nr_c
     mov bl, [sh_ncur]
     call nr_role1
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     xor bx, bx
 .bp:
     push bx
@@ -2016,8 +2002,7 @@ nr_rhead:
 ; Enter does), locked (its prerequisite), or the price and what it leaves
 nr_detail:
     mov dl, 22
-    mov ax, dx
-    call nr_at
+    call nr_atd
     mov al, [sh_nent]
     call nr_est
     test ah, NE_OWN
@@ -2025,22 +2010,18 @@ nr_detail:
     call nr_nofit                   ; (an owned perk the class has no free
     jnc .tk                         ; utility slot for: greyed, the reason)
     mov si, sh_s_nfu1
-    mov al, TS_LAB | SHA_DIM
-    call nr_s
+    call nr_sd
     mov ax, dx
     inc ah
     call nr_at
     mov si, sh_s_nfu2
-    mov al, TS_LAB | SHA_DIM
-    call nr_s
+    call nr_sd
     mov al, [sh_ncls]
     call nr_name
-    mov al, TS_LAB | SHA_DIM
-    jmp nr_s
+    jmp nr_sd
 .tk:
     push ax
-    mov ax, TG_TICK << 8 | TS_NODE
-    call nr_own
+    call nr_tick
     mov ax, ' ' << 8 | TS_NODE
     call nr_c
     pop ax
@@ -2062,16 +2043,13 @@ nr_detail:
     jc .o
     mov si, sh_s_fits
 .o:
-    mov al, TS_NODE
-    jmp nr_s
+    jmp nr_sn
 .lk:
     test ah, NE_OPEN
     jnz .pr
-    mov ax, TG_LOCK << 8 | TS_LAB   ; FIRST BUY / its prerequisite
-    call nr_own
+    call nr_lock                    ; FIRST BUY / its prerequisite
     mov si, sh_s_fbuy
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     mov al, [bx + RRCE_PRE]
     call nr_name
     mov ax, dx
@@ -2091,8 +2069,7 @@ nr_detail:
     mov dl, TS_COIN | SHA_OWN
     call nr_coin
     mov si, sh_s_crowns3
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     pop dx
     pop bx
     mov ax, dx
@@ -2185,11 +2162,9 @@ nr_row:
     mov ah, [sh_nrs2]
     test ah, NE_OWN
     jz .so
-    mov ax, TG_TICK << 8 | TS_NODE
-    call nr_own
+    call nr_tick
     mov si, sh_s_own
-    mov al, TS_NODE
-    call nr_s
+    call nr_sn
     jmp short .sl
 .so:
     mov al, [sh_nre]
@@ -2200,8 +2175,7 @@ nr_row:
     mov cl, TS_LAB | SHA_DIM        ; locked: the lock, the price dimmed
     mov dl, TS_LAB | SHA_OWN
     push ax
-    mov ax, TG_LOCK << 8 | TS_LAB
-    call nr_own
+    call nr_lock
     pop ax
     call nr_d4
     jmp short .sl
@@ -2239,8 +2213,7 @@ nr_row:
     mov bl, [bx + RRCE_ARG]
     push bx
     call nr_role1
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
     pop bx
     cmp bl, [sh_ncls]
     jne .x
@@ -2251,11 +2224,9 @@ nr_row:
     sub cx, di
     mov al, TS_LAB
     call nr_sp
-    mov ax, TG_TICK << 8 | TS_NODE
-    call nr_own
+    call nr_tick
     mov si, sh_s_picked
-    mov al, TS_NODE
-    jmp nr_s
+    jmp nr_sn
 .t2:
     cmp al, NP_PERKS
     jne .t3
@@ -2263,11 +2234,9 @@ nr_row:
     call nr_picked
     jnc .t21
     push dx
-    mov ax, TG_TICK << 8 | TS_NODE  ; FITTED, SLOT n
-    call nr_own
+    call nr_tick                    ; FITTED, SLOT n
     mov si, sh_s_fitted
-    mov al, TS_NODE
-    call nr_s
+    call nr_sn
     pop ax
     xor ah, ah
     mov cl, TS_NODE
@@ -2276,21 +2245,18 @@ nr_row:
     test byte [sh_nrs2], NE_OWN
     jz .x
     mov si, sh_s_notfit             ; OWNED, NOT FITTED
-    mov al, TS_LAB
-    jmp nr_s
+    jmp nr_sl
 .t3:
     test byte [sh_nrs2], NE_OPEN    ; UPGRADES: (lock) its prerequisite
     jnz .x
-    mov ax, TG_LOCK << 8 | TS_LAB
-    call nr_own
+    call nr_lock
     mov ax, ' ' << 8 | TS_LAB | SHA_DIM
     call nr_c
     mov al, [sh_nre]
     call nr_ent
     mov al, [bx + RRCE_PRE]
     call nr_name
-    mov al, TS_LAB | SHA_DIM
-    jmp nr_s
+    jmp nr_sd
 .x:
     ret
 
@@ -2408,38 +2374,32 @@ nr_pilot:
     push bx
     mov si, [nr_ptitle + bx]
     mov ax, 0C06h
-    mov cl, TS_LAB
-    call nr_put
+    call nr_putl
     mov si, sh_s_startsw2
     mov ax, 0D06h
     call nr_put
     pop bx
     push bx
     mov si, [nr_pstart + bx]
-    mov al, TS_VAL
-    call nr_s
+    call nr_sv
     NRAT 14, 6
     mov al, [sh_ncur]
     call nr_met
     jnc .nl
     cmp al, [sh_npil]
     jne .tk
-    mov ax, TG_TICK << 8 | TS_NODE
-    call nr_own
+    call nr_tick
     mov si, sh_s_runpil
     jmp short .st
 .tk:
     mov si, sh_s_takepil
 .st:
-    mov al, TS_NODE
-    call nr_s
+    call nr_sn
     jmp short .sy
 .nl:
-    mov ax, TG_LOCK << 8 | TS_LAB
-    call nr_own
+    call nr_lock
     mov si, sh_s_meet
-    mov al, TS_LAB
-    call nr_s
+    call nr_sl
 .sy:
     pop bx
     mov si, [nr_pstory + bx]
