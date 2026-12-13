@@ -4038,8 +4038,8 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   so R3D draws it with the mesh's cores, a face's speed (a disc row through
   the old span path was ~2,500 cycles, 6.5). Radii are capped at
   `DISC_RMAX` (127) pixels and rows. **R3D KEEPS a disc's rows**
-  (2026-12-13, docs/plans/REGULUS-PERF-PLAN.md 3.1; the 1bpp and 2bpp
-  builds, `r3_ddisc`): a disc's centre is a whole pixel and its corners
+  (2026-12-13, docs/plans/REGULUS-PERF-PLAN.md 3.1; every build,
+  `r3_ddisc`): a disc's centre is a whole pixel and its corners
   are that centre plus offsets its radii and N alone decide, so its
   rows' spans less the centre are the same wherever it stands. The
   first frame a (rx, ry, N) is drawn its polygon's own edges are walked
@@ -4048,7 +4048,11 @@ up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D
   down at the centre (`r3_tdisc`, the core `r3c_tab`) - no corner, no
   edge, no segment - clipped as the polygon is (rows above the view
   skipped, below it not run, each span clamped) and interlaced as it
-  is. `R3_TKN` (8) discs are kept, the oldest replaced; one taller than
+  is. The planar build's `r3_tdisc` (rr3dp.inc, `R3PTAB`) is the
+  clamping core's row with nothing to step - the colour set/reset's
+  (`r3p_patch`), the masks out of `r3_lm` and `r3_rt`, `R3PBODY` a
+  VGA's or an EGA's - and, interlaced, the even rows alone as the cores
+  draw them. `R3_TKN` (8) discs are kept, the oldest replaced; one taller than
   `R3_TRY` (47 rows of radius) is the polygon as before. THE SAME
   PIXELS: `rrrender` is unchanged and is still the reference. A planet
   is HALF LIT
@@ -4893,8 +4897,17 @@ reads the six products it has made rather than multiplying again.
 a packet first carries the flag and undoes when one does not; `r3_ilframe`
 is where it is asked, and a packet under `RRSF_NAVX` never asks (NAV's
 objects are large and its view a sub-window). A change of view
-(`r3_setgeom`) ends both records. The PLANAR build (R3DP) keeps nothing:
-it draws every frame in full and the flag changes nothing there.
+(`r3_setgeom`) ends both records.
+
+**Every build keeps.** The test, the record and the two recording hooks
+are one source for all four. The PLANAR build's (R3DP) differences are the
+ones its cores make: its right edge is BP, so `r3_skseg` borrows BX; a
+face's hook sits on the two instructions after `MOV BL, [r3_core]`; and
+its `r3_skdraw` picks the card's core by the object's `O_NC` as
+`r3_drawob0` does, stores a segment's four slope bytes through
+`r3_skslt` (a core's are 3 apart, as the others'), sets `[r3_bend]` and
+the first row's offset as `r3p_seg` does, and gives a face's ink to
+set/reset (`r3p_patch`). `R3_NSITEB` is 464 there (170 sites).
 
 **Who sets it.** FLT, with FAST BACKDROPS (`RRO_FACET`, F5) while this is
 an experiment: `fl_optap` ors `FL_SHIPKEEP` beside `RRSF_FACET`. The
@@ -4915,6 +4928,21 @@ transform 28k against 43k; a full frame pays 11k for the recording.
 | derelict (12) | 361k -> 326k | 467k -> 424k | 12.8 -> 14.3 | 9.8 -> 10.8 |
 | planet (6) | 354k -> 319k | 447k -> 412k | 13.1 -> 14.6 | 10.3 -> 11.2 |
 
+On a VGA (`os8088_xt_vga`, the same options and script; the tree before
+R3DP kept anything against this one), the ships and the discs together:
+
+| area | mean | heaviest tenth | real fps, mean | heaviest tenth |
+|---|---|---|---|---|
+| none (0) | 286k -> 248k | 340k -> 327k | 16.5 -> 19.4 | 13.6 -> 14.1 |
+| templates (9) | 317k -> 275k | 411k -> 376k | 14.7 -> 17.2 | 10.9 -> 12.1 |
+
+and the discs alone (R3DP with the ships kept, before and after its
+`r3_tdisc`): a nebula's frames 16.0 -> 17.3 a second, their heaviest
+tenth 10.6 -> 12.7 (a frame that draws the nebula pays 75k for it as
+polygons); a sun's 18.0 -> 18.3 and 13.0 -> 13.5. R3DP: +2,158 bytes of
+code and 4,484 of bss (the records 1,344, the eight tables 3,104); it is
+not the machine THE ADAPTER'S BLOCK is sized by.
+
 Against bot fights out of `rrsim` the reference replays 65% of a gunship
 fight's frames, 54% of a raider's, 52% of a fighter's and 44% of a
 prowler's, so a prowler fight gains about two thirds of the above.
@@ -4928,8 +4956,12 @@ corner, out of the view and back, a record made across the bottom edge
 and across the top, another model and level, an interlaced planet behind,
 two ships kept at once, crossing and swapping order, the flag off and on.
 Exact on CGA, both Hercules builds and VGA (pixels, the dirty list, the
-glass). Red on purpose, once: `R3_KTHR` 512 against the reference's 384
-(8 scenes differ, the first "KS after flash b"). And 99 frames of the
+glass) - on VGA since R3DP keeps too, and on its EGA cores through a
+VGA run as an EGA (`RR_EGATEST`: `ship`, `tpl` and `prims`, 270
+scenes). Red on purpose, once: `R3_KTHR` 512 against the reference's 384
+(8 scenes differ, the first "KS after flash b"); and for R3DP, a tree
+with `R3_KFIRST` 1 and `R3PTAB`'s x0 a pixel out: `ship` 1 BAD ("KS
+turn: first, 1.5 of it"), `tpl` 32 BAD. And 99 frames of the
 benchmark (areas 5, 7, 9; the card's memory against `rrrender` rendering
 the run's own packets in order, `rrlook.py exact`) equal byte for byte.
 

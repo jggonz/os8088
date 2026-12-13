@@ -1,6 +1,6 @@
 # Regulus Run: the combat frame-rate plan (CGA first)
 
-**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay).** Branch
+**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay, both on VGA and EGA too).** Branch
 `claude/regulus-perf-experiment-ghcnlx`, cut from
 `claude/space-combat-sim-plan-ghcnlx` at `2511479c` (2026-12-13).
 Every figure is marked MEASURED (MartyPC's cycle counter, the 5150 CGA
@@ -380,7 +380,8 @@ from those.
 `apps/regulus/rr3d.asm` (REGULUS-SPEC 11.3). The table holds each row's
 x1 and x0 less the centre, as words, not half-widths (the edges round
 separately, so the two sides are not mirrors); 8 discs are kept, of
-radius up to 47 rows; the planar build keeps the polygon for now.
+radius up to 47 rows; ~~the planar build keeps the polygon for now~~
+(it keeps them too since 7.7).
 +867 bytes of code in the 1bpp and 2bpp builds, 3.1KB of bss.
 
 Same tree, kept discs off (`R3_TRY` 0) against on, cycles a frame:
@@ -449,8 +450,8 @@ true picture beside the first build's rule and the shipped one.
 3. ~~The recording's 13k on a full frame could be skipped when the mesh
    has just moved far.~~ Tried on the host (7.6): a net LOSS in every
    fight. Dropped.
-4. The planar build (VGA, EGA) draws in full: its polygon filler is
-   another (`rr3dp.inc`).
+4. ~~The planar build (VGA, EGA) draws in full: its polygon filler is
+   another (`rr3dp.inc`).~~ Built: 7.7.
 
 ### 7.4 The present is bound by the card, and a template's box (2026-12-13)
 
@@ -571,3 +572,70 @@ case from here is how OFTEN a frame is drawn in full - the threshold
 (`R3_KTHR`), the first replay's factor (`R3_KFIRST`) - and those are
 looks, for the owner's eye on the machine; or one of 3.11's reserves.
 
+### 7.7 The same on VGA and EGA, and the free-running game (2026-12-13)
+
+The owner asked what had been built for one adapter and could serve
+more, and for some props and could serve all.
+
+**Adapters: the planar build had neither the kept ships nor the kept
+discs. BUILT** (REGULUS-SPEC 11.3, 11.3.6). The ship's test, record and
+hooks were already one source; R3DP needed its own replay loop
+(`r3_skdraw`: the card's core, its slope bytes, set/reset for an ink)
+and its own table row (`r3_tdisc`, `R3PTAB`). The reference keeps on
+`planar16` now as on the others, so the same 87 `ship` scenes pin it.
+
+| VGA, bench | mean | heaviest tenth |
+|---|---|---|
+| none (0) | 16.5 -> 19.4 a second | 13.6 -> 14.1 |
+| templates (9) | 14.7 -> 17.2 | 10.9 -> 12.1 |
+| nebula (7), the discs alone | 16.0 -> 17.3 | 10.6 -> 12.7 |
+
+Checked: `rrexact.py os8088_xt_vga planar16` `ship` 87, `tpl` 69, `keep`
+40, `mesh` 25, `prims` 114, all exact; the EGA cores through
+`RR_EGATEST` (`ship`, `tpl`, `prims`); red on purpose on a broken tree
+(`ship` 1 BAD, `tpl` 32 BAD). MartyPC models no EGA card: the EGA path
+has run on a VGA only.
+
+**Props: nothing left that pays.** A template's points already stand
+from frame to frame while it slides (`r3_tpk`); only a change of the
+night's angle - a roll, mostly - turns them again (about 17k that
+frame: `r3_tpt` 10.7k, `r3_tbox` 5.8k). Keeping its polygons' segments
+as a ship's are kept would save the edges' set-up (about 14k) and pay a
+replay's own overhead (about 9k): 5k a frame. A planet's halves the
+same. Not built.
+
+**The free-running game** (MartyPC, 5150 + CGA, a quick skirmish, a
+CORSAIR against a GUNSHIP in open space, a pursuit flown by the keys
+for 30 s, 492 frames; `rrprobe` reads, no host stepping):
+
+| | frames | a second |
+|---|---|---|
+| all | 492 | 16.4 |
+| no key held: replayed / in full | 261 / 80 | 18.2 / 13.9 |
+| a turn key held: replayed / in full | 104 / 47 | 16.4 / 13.1 |
+
+- The range was 296 to 2,373 hu, 485 the median: the benchmark's 650
+  is representative, and one flown at 420 costs 3% more.
+- 74% of the frames replayed. The host's rule, fed the game's own
+  packets, makes the same decision on 492 frames of 492.
+- **A turn costs 22k to 29k cycles a frame** (5 to 9%), and no one
+  thing: the tick's rotation of the world (`fl_turn_ij`, shift and add
+  already; 2.5k an axis a tick, 6k to 19k a frame), the dust's step
+  (3k), the present (2k and more as the ship crosses the view). In the
+  benchmark, the same fight with the stick let go (`RRBTURN=0`) is 16k
+  a frame lighter.
+- A wider threshold would not buy much: 2 px replays 78% of those
+  frames and 3 px 85%, which is 3% of the mean for twice the error.
+- Every ship's record fits (`tools`: 22 models, 60 poses each, at most
+  444 of 640 bytes).
+- The owner's readings on the machine (15 steady, 12.5 turning, 11
+  turning with props) are each about 0.82 of these. Not explained:
+  the pursuit here did not fire and was not fired on.
+
+**Where the cycles of a frame are now** (CGA, a replayed frame, 263k):
+the ship's rows 96k (176 rows of spans at 380 cycles a row in the core
+and 160 in the replay's loop round it), the present 33k, the tick 34k
+for two, FLT's frame 15k, the dust 17k, the erase 14k, the HUD 13k, the
+spine 13k. A frame drawn in full adds 73k to 110k of set-up. Nothing
+here is one routine's fault any more; what is left is in section 3.11
+and in the looks.

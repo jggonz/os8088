@@ -495,7 +495,7 @@ def _mesh_transform(obj, g):
 # The move: dx = (cx16 - the record's + 8) >> 4, dy likewise. Its box is the
 # record's vertices' box moved (ship_box). A record the bytes do not hold
 # (SHIP_KBUF: SHIP_FACE a face, SHIP_SEG a segment, a face's to end) is no record.
-# The planar renderer draws every mesh in full.
+# Every build keeps: the 1bpp and 2bpp cores and the planar card's alike.
 SHIP_THR = 384         # 1/256 px: an axis tip's move a replay allows
 SHIP_FACE, SHIP_SEG = 2, 14     # R3D's record: bytes a face, a segment
 SHIP_KBUF = 640        # ...and what one slot's record holds (R3_KBUF)
@@ -2249,8 +2249,7 @@ def render(scene, adapter, prev=None, state=None):
 def _render(scene, g, prev, state=None):
     fr = Frame(g)
     ks = None                               # THE SHIPS KEPT (ship_keep), a slot's
-    if (state is not None and scene.get("shipkeep") and scene.get("navx") is None
-            and g["fmt"] != "planar16"):
+    if state is not None and scene.get("shipkeep") and scene.get("navx") is None:
         ks = state.setdefault("ship", [None, None])
     nx = scene.get("navx") or {}
     light = scene.get("light", (0, 0, -16384))

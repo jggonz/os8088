@@ -501,8 +501,8 @@ def ship_scenes():
     two ships kept at once and crossing, the flag off for two frames and on
     again, and a record's FIRST replay against its later ones (SHIP_FIRST).
     Each step
-    twice where a page mode's two pages must both see it. A planar build
-    keeps nothing: every frame is drawn in full there."""
+    twice where a page mode's two pages must both see it. Every build
+    keeps, the planar one too."""
     P = R.SHEET_POSES
     w, h = g["w"], g["h"]
     out = []
