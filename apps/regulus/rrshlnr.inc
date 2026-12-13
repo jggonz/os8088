@@ -1355,6 +1355,46 @@ nr_lines:
 .x:
     ret
 
+; nr_txta, nr_txtb - (REGULUS-SPEC 15.10.8) THE PACKED TEXTS: the
+; descriptions (A, nr_cdesc's lines) or the pilots' story and brief (B,
+; nr_pstory's and nr_pbrief's) unpacked into sh_ntxt, where their labels
+; point, unless it holds that one already ([sh_ntb], 0 at the pages' open).
+; A string read through one is used before the other is asked for. Keeps
+; every register
+nr_txtb:
+    push ax
+    mov al, 2
+    jmp short nr_txt
+nr_txta:
+    push ax
+    mov al, 1
+nr_txt:
+    cmp al, [sh_ntb]
+    je .x
+    mov [sh_ntb], al
+    push cx
+    push si
+    push di
+    push es
+    push ds
+    pop es
+    mov si, nr_za
+    mov cx, NRZA_PACKED
+    dec al
+    jz .u
+    mov si, nr_zb
+    mov cx, NRZB_PACKED
+.u:
+    mov di, sh_ntxt
+    RR_SVC RRSV_UNLZB               ; (keeps all but AX; DI past the text)
+    pop es
+    pop di
+    pop si
+    pop cx
+.x:
+    pop ax
+    ret
+
 ; nr_msg - rrnewrun.msg_row: the message centred on row 23
 nr_msg:
     mov si, [sh_nmsg]
@@ -1529,6 +1569,7 @@ nr_hub:
     call nr_put
     pop bx
     mov si, [nr_pbrief + bx]
+    call nr_txtb                    ; (15.10.8: the pilots' texts unpacked)
     mov dx, 0715h
     mov cx, 0300h | TS_VAL
     call nr_lines
@@ -1936,6 +1977,7 @@ nr_store:
 .dx:
     ret
 .d:
+    call nr_txta                    ; (15.10.8: the descriptions unpacked)
     mov dx, 1302h
     mov cx, 0300h | TS_VAL
     jmp nr_lines
@@ -2388,6 +2430,7 @@ nr_pilot:
 .sy:
     pop bx
     mov si, [nr_pstory + bx]
+    call nr_txtb
     mov dx, 1002h
     mov cx, 0300h | TS_VAL
     jmp nr_lines

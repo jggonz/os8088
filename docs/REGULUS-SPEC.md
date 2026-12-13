@@ -12700,6 +12700,40 @@ the systems term's byte multiply saves 2, `RRMT_WIN` past 127 costs 1); the
 catalogue rows are the same size. `RRRS_V`, `RR_SIMVER` and the save are
 unchanged; META's CROWNS stay a saturating word.
 
+#### 15.10.8 NEW RUN's long texts kept PACKED (the SHL size pass, 2026-12-13)
+
+NEW RUN's two long texts are kept as LZB streams in SHL's image (19.11.6's
+`RRSV_UNLZB`, `tools/rrpack.py`'s `pack`) and unpacked into **`sh_ntxt`**,
+the tail of NEW RUN's block (15.4.1: `sh_sbuf`, dead while the pages are
+up), where their labels point:
+
+- **A, the descriptions**: every catalogue entry's lines (`nr_cdesc`'s
+  blocks), 1,181 bytes -> 663;
+- **B, the pilots' words**: the story and the brief (`nr_pstory`'s and
+  `nr_pbrief`'s blocks, the same words wrapped twice), 643 -> 344.
+
+`tools/rrnewrun.py --emit` writes each block's strings as `nr_sN equ
+sh_ntxt + offset` (the tables' words and every reader unchanged), the
+streams `rrnrza.lzb` and `rrnrzb.lzb` that `RRNEWRUN_DATA` carries
+(`nr_za`, `nr_zb`, each checked against `NRZx_PACKED`), and `NRZ_RAW`, the
+larger text: `sh_ntxt`'s bytes, inside `sh_sbuf` (the build's B1 check).
+
+**`nr_txta` / `nr_txtb`** unpack A or B unless `sh_ntxt` already holds it
+(`sh_ntb`, one of the bytes `sh_newrun` clears at every opening, so a
+black-box save between two openings is never read as text). The three
+readers call one right after loading the string's address and use the
+lines before anything asks for the other: the store's description box
+(A), the hub's brief and the chosen pilot's story (B). So a page draws
+its text from the stream once, and again only when the cursor crosses
+between a description and a pilot - **predicted ~31-38 ms for A and
+~17-20 ms for B on the 5150** (19.11.5's 127-152 cycles a byte; not
+measured), inside the compose of a page that already redraws its rows.
+
+**Bytes** (`rrbudget`): SHL's image 29,098 -> **28,348** (-750: the two
+texts -817, `nr_txt` +58 and its three calls +9), its bss
+unchanged (`sh_ntxt` lies in `sh_sbuf`), so its need 40,467 -> 39,717 and
+slot M1 40 -> 39 KB.
+
 ### 15.11 The windowed title: the launch window's face (2026-12-08)
 
 The owner (2026-12-08): *"The game needs a better windowed title screen.
