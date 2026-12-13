@@ -4758,7 +4758,18 @@ def fevent_proofs():
     _fe_ticks(fled, sy, 2)
     assert NavView(fled.nav).fstate == FE_BEACON, 'd: fled, no beacon'
     p.ehull = 0
+    zomb = copy.deepcopy(p)             # (red, below: a skirmish's freeze)
     evs = _fe_ticks(p, sy, 4)
+    # the kill ENDS the encounter: the next tick dissolves it (rrsim tick()
+    # step 0) - no enemy, no result, the pod left standing (regulus-fuel-
+    # events waits on exactly this; 2026-12-13's flake was the row's own
+    # live re-pin putting SF_ENEMY back, never the game)
+    assert not p.flags & S.SF_ENEMY and p.result == S.RES_NONE, \
+        ('d: the kill did not end the encounter', p.flags, p.result)
+    zomb.flags |= S.SF_SKIRM            # RED: a skirmish's end freezes instead
+    _fe_ticks(zomb, sy, 4)
+    assert zomb.flags & S.SF_ENEMY and zomb.result == S.RES_WON, \
+        'd: RED ARM: a frozen result dissolved anyway'
     # (RR_SIMVER 52, 19.10.7) the kill: a FUEL POD at the field, the tank as it was
     assert pv.fstate == FE_NONE and pv.sfuel == 0, ('d: the kill', pv.fstate, pv.sfuel)
     assert not any(e.refuse == RF_PFUEL for e in evs), 'd: a note at the kill'
