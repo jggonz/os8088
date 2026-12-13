@@ -944,20 +944,11 @@ nv_mheld:
     push ax
     call nv_mscan.lw
     call nv_lset
-    push ds
-    pop es
     mov si, nv_s_held
     mov cx, 8
     mov dx, 1
     call nv_gstr
-    mov si, [nv_ly]
-    mov dx, [si + LY_LW]        ; (the value's cell; the split in bytes)
-    mov ax, dx
-    cmp byte [nv_lfont], 0
-    je .l8
-    shr ax, 1
-.l8:
-    mov [nv_lsplit], ax
+    call nv_lwsp
     pop ax
     mov si, nv_fname
     call nv_snthe
@@ -1063,10 +1054,7 @@ nv_msvc:
     jnz .f
     mov si, nv_s_fjmp
 .f:
-    push ds
-    pop es
-    mov di, nv_tb
-    call nv_scat
+    call nv_minfo.tb
     mov si, nv_tlab
     mov al, RRT_F_FUEL - 1
     call nv_gnth
@@ -1264,11 +1252,8 @@ nv_mprice:
     mov si, nv_s_gwant
 .noth:
     push si
-    push ds
-    pop es
     mov si, nv_s_gnoth
-    mov di, nv_tb
-    call nv_scat
+    call nv_minfo.tb
     pop si
     jmp .kv
 .g2:
@@ -1369,28 +1354,31 @@ nv_mprice:
     call nv_mscan.lw
     call nv_lset
     pop si
-    push ds
-    pop es
     or si, si
     jz .k1
     mov cx, 6                   ; (17.12.1.6: OFFERS)
     mov dx, 1
     call nv_gstr
 .k1:
-    mov si, [nv_ly]
-    mov dx, [si + LY_LW]        ; (the value's cell; the split in bytes)
-    mov ax, dx
-    cmp byte [nv_lfont], 0
-    je .k8
-    shr ax, 1
-.k8:
-    mov [nv_lsplit], ax
+    call nv_lwsp
     mov si, nv_tb
     mov cx, 30
     call nv_gstr
     jmp nv_mscan.lp
 .words:
     dw nv_s_gmake, nv_s_gneed, nv_s_gwant
+
+    ; nv_lwsp - the line split at the layout's label width: DX = it, in cells
+nv_lwsp:
+    mov si, [nv_ly]
+    mov dx, [si + LY_LW]
+    mov ax, dx
+    cmp byte [nv_lfont], 0
+    je .l8
+    shr ax, 1
+.l8:
+    mov [nv_lsplit], ax
+    ret
 
 ; nv_mcost - BL = a POI (DS = ours): AL = the subspace cost of a jump to it
 ; from P (rrnav.place_cost: (run >> SUB_SH) + SUB_ADD, AH 0) - nv_stop on a
@@ -1563,14 +1551,10 @@ nv_fmap:
     mov [nv_mcy], ax
     mov byte [nv_ppap], NVC_BG  ; the screen black
     call nv_fsall
-    push ds                     ; the title
-    pop es
     mov si, nv_s_sys
-    mov di, nv_tb
-    call nv_scat
+    call nv_minfo.tb
     mov es, [rr_ctx + RRC_STATE]
-    mov al, [es:SY + 12]        ; (the POI whose name is the system's)
-    mov bl, al
+    mov bl, [es:SY + 12]
     push di
     call nv_poiname
     pop di
@@ -1598,7 +1582,7 @@ nv_fmap:
     call nv_lset0
     mov si, nv_tb
     mov cx, 30
-    mov dx, 0
+    mov dx, bx                  ; (0: nv_lset0's)
     call nv_gstr
     mov byte [nv_link1], NVC_LAB ; (rule B: SYSTEM the label, the rest
     mov word [nv_lsplit], 7     ; values)
@@ -1608,11 +1592,9 @@ nv_fmap:
     call nv_tline
     mov cx, 40                  ; the foot
     call nv_lset0
-    push ds
-    pop es
     mov si, nv_s_mfoot
     mov cx, 40
-    mov dx, 0
+    mov dx, bx
     call nv_gstr
     mov byte [nv_link2], NVC_LAB
     xor ax, ax
@@ -1651,11 +1633,7 @@ nv_fmap:
     cmp byte [es:si + 6], 0     ; a ring round a POI
     je .zn
     mov bl, [es:si + 1]
-    xor bh, bh
-    push cx
-    mov cl, 4
-    shl bx, cl
-    pop cx
+    call nv_bx16                ; (CX: the loop's, on the stack)
     mov ax, [es:SYP + bx]
     mov bx, [es:SYP + bx + 2]
     push ax
