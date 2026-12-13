@@ -1,4 +1,5 @@
-; ======================================================================; os8088 - apps/regulus/rrabi.inc - REGULUS RUN's shared contract
+; =============================================================================
+; os8088 - apps/regulus/rrabi.inc - REGULUS RUN's shared contract
 ;
 ; Assembled into the SPINE (regulus.asm) and into EVERY MODULE. Everything a
 ; module and the spine agree on is here and nowhere else; docs/REGULUS-SPEC.md
@@ -794,7 +795,6 @@ RR_ABI          equ 186         ; the spine refuses a module built with another
                                 ; lists (RRKH_LISTS), made again at the open
                                 ; (rr_kfix, rr_kwrap); a chunk cut by its
                                 ; stored bytes; the base covered as stored
-=======
                                 ; 186: THE CROWNS BALANCE PASS 1 (REGULUS-
                                 ; SPEC 18.22, 15.10.3-15.10.7): RRMT_* 50 30
                                 ; 8 500 (sh_award's systems term a byte's
