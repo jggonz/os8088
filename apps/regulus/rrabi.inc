@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 181         ; the spine refuses a module built with another
+RR_ABI          equ 182         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -771,6 +771,12 @@ RR_ABI          equ 181         ; the spine refuses a module built with another
                                 ; settled planets' goods) after RRRN_BMASK,
                                 ; everything after it 32 up; RRRN_MNEAR's
                                 ; bits 3-5 (a WORLD); REGULUS.SAV v20
+                                ; 182: THE POOL UNDER LOADING (23.19.13):
+                                ; NAV's peer row +26 (ne_pool, a module
+                                ; row) the spine's rr_video calls with the
+                                ; cockpit composed; the read COALESCED in
+                                ; file order (rr_encrd); a docked start's
+                                ; view emptied (nv_dkhide)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2078,8 +2084,12 @@ RRSV_ENCRD      equ 31          ; THE ENCOUNTER SETS' READ (REGULUS-SPEC 23.14.3
                                 ;   ES:DI -> THE RUN'S RAM's head ('EN', its list
                                 ;   of CX rows: dw where, dw bytes, dd the set's
                                 ;   offset in REGULUS.ENC), BX a staging offset
-                                ;   past everything (a set and 1KB of room): each
-                                ;   set read into its place, THE BASE unpacked
+                                ;   past everything (a set and 1KB of room) -
+                                ;   since RR_ABI 182 the END of the room is
+                                ;   what is read (BX + ENC_STAGE): the read is
+                                ;   COALESCED in file order into everything
+                                ;   behind the sets (23.19.13), each set then
+                                ;   moved to its place, THE BASE unpacked
                                 ;   at RRE_HBASE if not 0 (23.15.2), the head's state
                                 ;   RRES_READ (RRES_BAD a refused read). A
                                 ;   real-mode bracket: AX = RRSV_DEFER, the

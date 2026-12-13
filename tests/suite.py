@@ -4467,6 +4467,19 @@ SOAK = [
         "salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id, "
         "ne_entry's VISITED test and ne_mhere's call doctored must diverge",
         needs=("nasm", "unicorn")),
+    # (2026-12-13, the owner's PRICES page: measured 3.8 s, unicorn)
+    Row("regulus-map-prices", "soak", py("tests/unit/t_regulus_mprice.py"), 8.0,
+        "REGULUS-SPEC 17.12.1.5: the system map's PRICES page (Left / Right "
+        "on the short scan) as ASSEMBLED, under unicorn's 8086: SCR's "
+        "nv_mprice at every POI of every node of galaxies 1-8, on both "
+        "layouts (320's small font, Hercules' 8x8), random trade records and "
+        "standing, equals rrnav.map_prices cell for cell - a market station "
+        "at its level moved by its faction's standing, a settled planet's "
+        "surface market, NO MARKET, PRICES NOT KNOWN out of a run, a short "
+        "column cut; nv_mpgl's page mark equals map_page_mark. Red arms: the "
+        "standing's sign, a surface's want, a reference listing NEEDED as "
+        "WANTS, a mark that never moves - each must fail",
+        needs=("nasm", "unicorn")),
     Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
         "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
         "(t_regulus_intel's harness): NAV's si_dig writes rrsite.digest; "
@@ -5045,7 +5058,8 @@ SOAK = [
         "(two keys, 50 guest ticks, three whole-glass reads)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
-    Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 81.0,
+    # (2026-12-13: + the PRICES page, measured 29 s a machine)
+    Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 95.0,
         "REGULUS-SPEC 24.4.5, 24.13 (MISSION SITES, RR_ABI 150) on CGA, a "
         "lone Hercules and VGA: from a SYSTEM flight, the RUN block written "
         "as accepting THE DRY FEAST leaves it (run-time site record 2, "
@@ -5058,7 +5072,12 @@ SOAK = [
         "the owner's '+NPW[???') keeps the POI, SPENT and named; the map has "
         "no `!`, the ring open and the site's row reads its name off the "
         "glass. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
-        "no fill)",
+        "no fill). 17.12.1.5 (2026-12-13): then Right turns the short scan "
+        "to the PRICES page - every pixel it changes in the column - every "
+        "POI of HERE (Down round the list) reads rrnav.map_prices and "
+        "map_page_mark off the glass (the 4 x 6 font, Hercules' 8 x 8), "
+        "Left the scan's mark again; MPRICERED=1 (the reference one POI on) "
+        "must fail",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,

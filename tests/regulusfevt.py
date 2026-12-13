@@ -43,7 +43,9 @@ t_regulus_navmod holds the guest's roll equal to rrnav's:
 RFSHOTS=dir keeps the glass of every event. RFRED is the red arm, by name
 (a comma list): `roll` - NAV's nv_sdry made `ret` in the guest (no roll:
 the jump flies on dry) - GAS and every tanker check FAIL and the guest then
-stops, so the pirate and DRIFT legs are never reached; `pod` - FLT's
+stops, so the pirate and DRIFT legs are never reached; `zombie` - SF_ENEMY written
+back over the pirate's dissolve (the torn write a LIVE re-pin made, the
+soak of 2026-12-13): "the encounter over" FAILS; `pod` - FLT's
 fl_plink blind to LOOT_FUEL (the pod taken as cargo): the take's tank check
 FAILS; `note` - NAV's nv_note says no cut-off note again: SUB FUEL TOO LOW
 and SUB FUEL EMPTY FAIL.
@@ -149,7 +151,8 @@ def lst_line(lst, pat):
 def red_arm(m, p, arms):
     """RFRED: `roll` nv_sdry's first byte `ret` (NAV, M2); `pod` fl_plink's
     LOOT_FUEL compare made against 0 (FLT, W1); `note` nv_note's re-say
-    test `cmp ax, 0020h` made against 0 (NAV)"""
+    test `cmp ax, 0020h` made against 0 (NAV); `zombie` (applied after the
+    kill, not here) SF_ENEMY put back on the despawned pirate"""
     pokes = []
     nav = p.block()["slots"]["M2"][0] << 4
     if "roll" in arms:
@@ -402,12 +405,24 @@ def one(tag, machine):
         M.heap_read(m, pin, "the pirate pinned")
         m.key("Space", down=True, up=False)
 
+        # The look and the re-pin are ONE PAUSED read (heap_read): `until`
+        # calls its condition with the guest RUNNING, and pin's flags byte is a
+        # read and a write. Done live, the kill's tick, NAV's fuel pod and the
+        # next tick's dissolve could all land between that read and that
+        # write, and the write then put SF_ENEMY back on a despawned pirate
+        # whose result was already cleared - a zombie that never ended the
+        # encounter (the soak of 2026-12-13: flags 27, result 0, the pod
+        # standing, at the kill; 1 run in 12 on a loaded box)
+
         def killed(mm):
-            if b"FUEL RECOVERED" in RG.note(mm, p) or NK.nav_now(mm, p).fstate != N.FE_PIRATE:
-                return True
-            if mm.read(a + S.offs_of("flags"), 1)[0] & S.SF_ENEMY:
-                pin(mm)                 # (held where the fire meets it)
-            return False
+            def look(mm):
+                if b"FUEL RECOVERED" in RG.note(mm, p) \
+                        or NK.nav_now(mm, p).fstate != N.FE_PIRATE:
+                    return True
+                if mm.read(a + S.offs_of("flags"), 1)[0] & S.SF_ENEMY:
+                    pin(mm)             # (held where the fire meets it)
+                return False
+            return M.heap_read(mm, look, "the kill looked at")
         try:
             M.until(m, killed, "the kill's fuel", guest=30.0)
         except M.MartyError:
@@ -436,13 +451,35 @@ def one(tag, machine):
             fl = mm.read(a + S.offs_of("flags"), 1)[0]
             mm.write(a + S.offs_of("flags"), bytes([fl & ~S.SF_FROZEN & 0xFF]))
         M.heap_read(m, unpin, "the pin released")
+        if "zombie" in os.environ.get("RFRED", "").split(","):
+            # RED: the torn write the live re-pin used to make, on purpose -
+            # SF_ENEMY back on the despawned pirate at hull 1, no result
+            def zombie(mm):
+                fl = mm.read(a + S.offs_of("flags"), 1)[0]
+                mm.write(a + S.offs_of("flags"), bytes([fl | S.SF_ENEMY]))
+                mm.write(a + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
+            M.heap_read(m, zombie, "the zombie made")
         try:
             M.until(m, lambda mm: not mm.read(stl(p) + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
                     "the encounter over", guest=30.0)
         except M.MartyError:
-            fl = m.read(a + S.offs_of("flags"), 1)[0]
+            b = stl(p)
+            fl = m.read(b + S.offs_of("flags"), 1)[0]
+            res = m.read(b + S.offs_of("result"), 1)[0]
+            eh = struct.unpack("<HH", m.read(b + S.offs_of("eshield"), 4))
+            tk = struct.unpack("<H", m.read(b + S.offs_of("tick"), 2))[0]
             check(False, "%s: the encounter over: flags %02X thirty guest seconds after the "
-                  "kill (want SF_ENEMY clear)" % (tag, fl))
+                  "kill (want SF_ENEMY clear); result %d, eshield/ehull %r, tick %d, the "
+                  "block %05X (at the kill %05X), mode %d, fstate %d"
+                  % (tag, fl, res, eh, tk, b, a, p.block()["mode"],
+                     NK.nav_now(m, p).fstate))
+            print("regulusfevt: at the failure: ai %d range %d epilot %d edisp %02X things %r note %r"
+                  % (m.read(b + S.offs_of("ai"), 1)[0],
+                     struct.unpack("<H", m.read(b + S.offs_of("range"), 2))[0],
+                     m.read(b + S.offs_of("epilot"), 1)[0],
+                     m.read(b + S.offs_of("edisp"), 1)[0],
+                     things(m, p), RG.note(m, p)), flush=True)
+            shot(m, tag, "e3-not-over")
             raise
         p.wait_ticks(10)
         pi = fuel_pod(m, p)

@@ -9258,7 +9258,9 @@ of a table (no `DIV`), a pixel's mask too (no shifts). The bss grew to
 **WHILE IT WORKS** (the owner, 2026-12-07: *"we need to tell the user what
 we are doing, and not freeze the music"*). The spine puts `LOADING...` in the
 middle of the 3D view before the far call and takes it off after it
-(`rr_ckon`, `rr_ckoff`, `rr_ckmsg`: the 8x8 glyphs out of TABLES, white on
+(**AMENDED 23.19.13**: after THE POOL's read that follows the composer, in
+`rr_video`; `rr_ckoff` also empties the BIOS ring of the keys pressed under
+it) (`rr_ckon`, `rr_ckoff`, `rr_ckmsg`: the 8x8 glyphs out of TABLES, white on
 the mode set's black, one pass). The CGA and mode 0Dh compose in RAM, so the
 message goes on page 0. A Hercules composes ON page 0 and its encoder reads
 all of it (a ROW compares whole rows, and a SKIP in the view expects zeros:
@@ -12907,7 +12909,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
 | **X** (S until 19.12.1) | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
-| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
+| Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: Up and Down move the choice, **Left and Right turn the short scan's page** (the scan, the PRICES: 17.12.1.5); in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
 | F1, F2 (F3..F8 free) | typed | a graphics option (15.7) | SHL |
 | F9 | typed | save the flight | SHL |
@@ -15634,6 +15636,118 @@ The group packs to 64,417, **+11**: one read, 96 short of a second. The
 RUN block ends at 8,778, FLT's scratch moves up 64 to 8,784 and ends at
 10,234 of STATE's 10,240), so
 the launch claim does not move; a slot file is still 1,024 bytes.
+
+#### 17.12.1.5 THE SHORT SCAN's SECOND PAGE: the choice's PRICES (the owner, 2026-12-13; normative: `rrnav.map_prices`, `map_page_mark`; SCR's `nv_mprice`, `nv_mpgl`)
+
+The owner: *"The System Map: we need a way to show planet/station prices
+... a second 'page' of the bottom-right mini-scan that changes with the
+LEFT/RIGHT arrow keys, since those are currently unused there."* **Left
+and Right were free on the system map**: `nv_kmap` took Esc, M, G, L, J,
+Enter, Up and Down (17.5's row named Left and Right for the map, but no
+code read them), the list has no horizontal motion, and Left and Right
+are FLT's held yaw bits only in a flying mode - the map is mode `MAP`,
+no tick (17.12.1). **Both keys turn the page** (two pages: either key is
+the other page), `nv_mpg` (SCR bss, 1 byte), kept across Up and Down
+and across the map's openings while SCR stays loaded (a load zeroes its
+bss: the scan page again) - a player reading prices stepping down the
+list keeps reading prices.
+
+**The mark.** The NAME line (17.12.1.1's first) carries the page in its
+last five cells: `<1/2>` the scan, `<2/2>` the PRICES (`nv_mpgl`; the
+name, padded, then the mark ending at the column's last cell - 24 cells
+on the 320-wide cards, 29 on Hercules). The foot names the keys:
+`ARROWS:SELECT/PAGE J,ENTER:ENGAGE M:BACK` (40 cells: Hercules' foot is
+40 wide).
+
+**The PRICES page** (`nv_mprice`), under the name, in the field's shape
+of `HELD BY` (the word in the label's ink from cell 1, the value in the
+value's from `LY_LW`, cell 10 on both layouts) - the choice's market as
+STN would show it docked NOW, from SCR's own engine (28.14: `tr_here`,
+`tr_mkt` - no new pricing code, no other system generated):
+
+| the choice | the market priced | its level |
+|---|---|---|
+| a STATION of the record's first three with a market (`tr_smkt`) | `tr_mkt` at its POI | the tier's (`tr_tlvl`), moved by its faction's STANDING (24.10, `rrmsn.price_level` - `st_srec`'s) |
+| a SETTLED planet (`sf_settled`, 28.12.2) | its surface market, POI \| 80h (`tr_surf`) | the tier's (a settlement has no standing) |
+| anything else, or a station without a market (every role 0) | - | `NO MARKET`, one line in the label's ink |
+
+| line | words |
+|---|---|
+| MAKES | each MADE HERE / MADE NEARBY good (`R_P`, `R_R`) in the goods' order: `MAKES    ALLOYS      61` - the name in ten cells, the ASK right-aligned in four; sold out (ask 0) the name alone; none: `MAKES    NOTHING` |
+| NEEDS | each NEEDED good (`R_N`), its BID for one more unit; none: no line |
+| WANTS | each WANTED good (`R_D`) - a surface market's one want (its `R_T` bid) too - its BID; NOT BUYING (bid 0) the name alone; with no NEEDS and no WANTS: `WANTS    NOTHING` |
+
+The word is on a group's first line only. TRADED goods (81% of a
+market's goods, 28.18.7) are not listed: their price is the good's value
+near enough everywhere, and the column is short - a 10-POI system keeps
+7 lines under the name on the 320-wide cards, a 16-POI one 2; the lines
+past the column are cut, the rest paper (17.12.1.1's rule). The longest
+line is 24 cells (`MAKES    GIGGLEGAS  155`): exactly the 320-wide
+column.
+
+**What the player may know** (21.15.1's display rule): PRICES are shown
+for HERE, a VISITED node and an `IN_PRICES` node. The system map is
+always HERE's system, so **every market on it is priced, always** - and
+the page shows what docking there would show (the trade records applied:
+a market the player sold into shows its bid fallen). Out of a run (a
+Skirmish, SETUP's REGULUS: no galaxy, no RUN block) the page reads
+`PRICES NOT KNOWN` (`nv_grun`). A pulsar's jam (21.10) jams SCANS, and a
+price is not one: the PRICES page is drawn under a pulsar too.
+
+**Drawn once a change.** A toggle draws the short scan's column alone -
+`nv_mscan` from the name line to the foot, each line put once over what it
+held (the mask, then `nv_tline`), the rest as paper - nothing of the plot,
+the list, the info lines or the foot (`regulus-mission-site` holds it:
+every pixel a Right changes lies in the column). A step on the PRICES
+page prices the new choice before its lines. **Cost**: the engine and the
+lines' glyphs, measured in instructions under unicorn over galaxies 1-3
+(every POI, `t_regulus_mprice`'s harness): a market **5,903 to 14,288,
+mean 9,463**; NO MARKET ~900 - at ~15 cycles an instruction on the 8088,
+**~30 ms mean, ~45 ms worst** (predicted, not measured on MartyPC), then
+two `nv_put`s a line, as a Down's short scan.
+
+**The alternative, priced for the owner (not built)**: X on a POI of the
+map to switch to the FULL SCAN. The full scan is the VIEWFINDER's (17.12,
+`nv_popen`, mode `PANEL`), drawn over the COCKPIT: from the map, X would
+leave mode `MAP` (the mode set puts the cockpit back - a whole-screen
+repaint), open the full scan at the map's choice rather than NAV's
+selection (`nv_podi`/`nv_pfull` and the panel's own POI: a new door, ~60
+bytes), and on its close come back to the MAP rather than the flight (a
+`nv_lback`-style return, ~40 bytes) - and the map's open again (17.12.1:
+`nv_fsall`, the zones, every POI, the list, the info, the short scan: a
+whole-screen repaint). The full scan carries NO prices today, so the
+price lines are needed either way (the same ~450 bytes of `nv_mprice`,
+plus fitting them to the panel's paragraph flow). So X costs about
+**+100 bytes more than this page and two whole-screen repaints a look**
+(cockpit, then map: each hundreds of `nv_put`s, against this page's ~7
+lines), and the player loses the list while reading. Its one gain is
+room: the viewfinder has 20+ lines, so TRADED goods could be listed too.
+A full scan from the COCKPIT (scan-from-cockpit) would want the same
+lines: `nv_mprice`'s body is the piece to share then (its line put is the
+map column's; the engine call is not).
+
+**Bytes and memory** (measured, `make regulus`, 2026-12-13): SCR image
+30,907 -> **31,456** (+549: `nv_mprice` with its four groups and its
+lines ~430, `nv_mpgl` ~40, the keys and the name line's door ~40, the foot
++3; the words reuse the INTEL page's `MAKES`/`NEEDS`/`WANTS`/`NOTHING`/
+`NO MARKET`/`PRICES NOT KNOWN` and the engine's `tr_gnames`), bss +2
+(`nv_mpg`, `nv_mpsf`); **slot M3 33,632 -> 34,192** (+560: 10 idle). The
+launch claim 403 -> **404 KB** + the spine 18 = 422 of 454 KB (headroom
+33 -> 32 KB). No `RR_ABI` (no shared layout moved: two SCR bss bytes),
+no save version, no `RR_SIMVER` (no tick reads it). kern_mega: module
+code, the same on every kernel.
+
+**Checks.** `t_regulus_mprice` (row `regulus-map-prices`): `nv_mprice` at
+every POI of every node of galaxies 1-8 on both layouts, random trade
+records and standing, equals `rrnav.map_prices` cell for cell (the split
+at `LY_LW`, a one-line answer's ink); a short column cut; out of a run;
+`nv_mpgl` equals `map_page_mark`. Red arms: the standing's sign, a
+surface's want, a reference listing NEEDED as WANTS, a mark that never
+moves. `regulus-mission-site` (on CGA, Hercules and VGA, in a run): Right
+on the map changes the column's pixels alone, every POI of HERE (Down
+round the list) reads `map_prices` off the glass (the small font's 4 x 6
+cells on the 320-wide cards, the 8 x 8 on Hercules), Left the scan's
+mark again; `MPRICERED=1` (the reference one POI on) must fail.
 
 ### 17.13 Data on the disk, and the disk out
 
@@ -18861,7 +18975,9 @@ is held. CONTINUE (`rg_cont`) clears both flags: a record never carries
 them.
 
 **Every path a new run takes passes the station.** The run starts docked
-SH_DKWAIT flying frames after its set-up (`sh_dockgo` on the DOCK byte
+SH_DKWAIT flying frames after its set-up (**AMENDED 23.19.13**: frames whose
+view NAV's FRAME empties, `nv_dkhide`, so no station shows before the
+station screen) (`sh_dockgo` on the DOCK byte
 `sh_dock1` wrote); the home system always has a station (`rrgal.generate`
 step 3 makes the first one; every home of 1,075 galaxies sampled has one),
 so the DOCK byte is never 0 for a new run. In the station nothing ticks and
@@ -30106,7 +30222,7 @@ the build, and since 23.19.12 it is also in THE CONTENT VERSION
 | a mission HEADER's pool index (**AMENDED 23.19.9**: THE POOL's two passes are over RECORDS now, the read list the roll's order; the bound is `ENC_MSNB`, the mission records any roll can load; **AMENDED 2026-12-11**: the index a whole byte, the bound the pool's own) | **< 255** (the pool's; **< 128** until 2026-12-11) | **Since 2026-12-11** STN's board keeps an eligible header as `db 80h CROSS \| its weight, db the pool index` (`st_bel`, 23.19.9's amendment), so a header's index is bounded only by THE POOL's 255 and the weight by `rrmsn.WEIGHT_MAX` 127; `rrenc.MSN_IDX_MAX` is `POOL_MAX`. Before it: STN's board kept an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounded it (`rrenc.pool_bound` over the FRONT sets <= 128, `ENC_FRONTB`; then over mission records, `ENC_MSNB` - **118** at the last); **since 2026-12-11 (23.19.11) THE POOL's run-time cap bounds it**: every index is below the pool's 255, and nothing more is checked or emitted |
 | the board's eligible headers (**AMENDED 23.19.9**: the build bounds them - `ENC_BOARDB`, every station-offered header any roll can load, must be <= `ST_BELN`, so the board chooses among ALL of them) | **16** (`ST_BELN`; **32** since 24.14's twenty-five; **64** since 2026-12-11, 23.19.9) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
 | NAV's copy of the directory | **8 bytes a set** (`ND_SIZE`; 12 until the size pass, 17.21.2) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
-| run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
+| run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set (**AMENDED 23.19.13**: a SPAN of sets next to one another in the pack a read, in file order - 7-9 reads for 22-24 sets) | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE (**AMENDED 23.19.13**: MEASURED 26 `int 13h` and 9.9 s on galaxy 2A17's 360KB disk; 15 and 6.6 s coalesced, all of it under `LOADING...`) |
 
 **23.19.6 Re-splitting the content is a DATA change.** Which file a talk
 is in and which set row a record or mission sits in is all there is: a
@@ -30663,6 +30779,140 @@ the least machine's bytes - a larger number), and `rrabi.inc` does not
 move. `REGULUS.SAV` (`RRRS_V` 15), `GENVER` and `RR_SIMVER` do not move;
 `ENC_PKEY` does, which is the fence. No module's bytes move but by the
 key's value in NAV's `ne_pkey`.
+
+### 23.19.13 THE RUN'S START: the pool read coalesced and under `LOADING...`, no station before the tutorial (`RR_ABI` 182; 2026-12-13)
+
+The owner (2026-12-13, from real play on an XT): *"Starting a new run, it
+says LOADING, then draws part of the cockpit, then sits there for ~10 s
+(loading missions/encounters from the disk). I'd like to reduce the time -
+probably fewer but larger groups (about half the number at double the size),
+so less int13h. Tell me if that's not viable or not what's causing it. Then
+I'd like the load to happen during the LOADING screen, not after the cockpit
+has drawn... Also it momentarily draws the STATION before the tutorial -
+looks weird; a playtester pressed buttons during it and skipped the
+tutorial's first page."*
+
+**Where the time went** (MEASURED, MartyPC, `os8088_5150_cga_gla`, the
+360KB system and `regulus360.img`, NEW RUN 2A17 from START RUN's Enter to the
+tutorial's first page; every `int 13h` and the spine's marks by guest
+cycles):
+
+| from - to | what | before |
+|---|---|---|
+| 0 - 1.36 s | NAV's INIT: the galaxy and the home system (`GENERATING...`) | 1.36 s, no disk |
+| 1.36 - 2.67 s | `rr_video`: the mode set and the COCKPIT composed (`LOADING...`, 13.2.1) | 1.31 s, no disk (the composer was home) |
+| 2.67 - 3.07 s | `LOADING...` off, VID's SETUP draws the cockpit, NAV's first tick asks THE POOL | 0.40 s |
+| 3.07 - 13.0 s | **THE POOL's read** (`rr_encrd`): one `READ_AT` a set, 23 sets in the ROLL's order | **9.9 s: 26 `int 13h`, 174 sectors, 22 seeks back and forth over cylinders 28-38** |
+| 13.0 - 14.0 s | the pool table, the placement, the SH_DKWAIT flying frames (the station in the view), the dock | 1.0 s |
+
+So yes, it was the content: 70% of the start, ~380 ms a call, and the
+cockpit on the glass for all of it. No save and no other disk work is in
+the start (18.22.1: the first save is LEAVE's).
+
+**Fewer, larger groups: viable, and not the cheapest cure.** A call costs
+a seek, a rotational wait and its sectors; a set is ~2.5KB, five sectors,
+so the 23 calls were ~2/3 waiting. Halving the sets halves the calls only
+while each set is still read alone - and the bytes do not move: a roll
+still loads ~58KB of the 89KB pack, spread over the same eleven cylinders.
+The same calls are saved, without re-splitting any content, by reading the
+sets in FILE order and coalescing neighbours; and re-splitting would cost a
+data rework (a talk's `mission N` counts headers in its own set, 23.19.6),
+a staging room twice the size (ENC_STAGE is the largest set's: ~5KB off the
+groups' room on every galaxy) and the roll's granularity. Once coalesced,
+the read is bound by ROTATION, not by the number of sets: 139 sectors over
+eleven cylinders at about two revolutions a track. Larger sets could now
+save only the cylinders whose every set the roll skipped - about one in
+eleven at 60% loaded. So the groups stay as they are.
+
+**THE READ, COALESCED** (`rr_encrd`, the spine). NAV's read list and THE
+RUN'S RAM's layout are unchanged - the roll's order, `rrenc.ram_load` byte
+for byte, so the pool, every pool index, `ENC_PKEY` and every save are as
+they were. Only the order of the READS changes: the spine takes the unread
+row whose set lies first in the pack and extends the SPAN through the next
+ones (the sets between them the roll did not take are read and dropped)
+while the span's whole sectors fit THE FREE ROOM - everything behind the
+sets, from the highest row's end to the least machine's end (`rr_er0`,
+`rr_ecap`: the base's and the pool table's places and the staging room,
+none of them written before the read is in - 13-17KB). One `READ_AT` puts
+the span there; each of its sets is moved down to the place NAV gave it.
+The disk is crossed once, outward, and the kernel's sector cache (SPEC.md
+18.95) serves the sector two spans share. A row's mark while it runs is
+the top byte of its dd offset (always 0: the pack is under 16MB) - 1 in
+the span, 80h read - cleared at the end. The room always holds the largest
+set (it contains the staging room, `ENC_STAGE`), so a span is never empty.
+Per galaxy (host, `t_regulus_save`): 22-24 sets in 7-9 `READ_AT`s, which
+the kernel turns into 15 `int 13h` on 2A17 (a call a track, MT across the
+heads where it reads direct).
+
+**UNDER `LOADING...`** (`rr_video`, `rr_npool`; NAV's peer row +26).
+`rr_ckpose` no longer takes its message off: `rr_video` calls `rr_npool`
+next - which far-calls NAV's new MODULE row (`NVX_OPOOL` = `NVX_OP` + 26,
+`call nv_enter / call ne_pool / retf`, 7 bytes) through the spine's own
+link (`rr_links`, RRC_LNAV's words) - and only then `rr_ckoff`, before
+VID's SETUP draws the cockpit. NAV's `ne_pool` does what it always did:
+nothing when THE RUN'S RAM already holds this run's pool, a refusal when
+there is no run's RAM (no run, a recording, no cockpit composed - 13.2.2's
+lend asks the art buffer's key, which `rr_ckpose` now writes BEFORE the
+message goes), otherwise the roll and the read. NAV absent from M2, or a
+REAL-MODE bracket on kern_mega (its read is the return door's, 23.14.3):
+`rr_npool` does nothing and NAV's first tick asks, as before. When the art
+was already held (nothing composed, no message up) and a read is needed,
+`rr_sv_encrd` puts `LOADING...` up for it (`rr_npv`); `rr_video` takes it
+off. CONTINUE whose galaxy NAV's INIT makes reads under it too.
+
+**NO STATION BEFORE THE TUTORIAL** (`nv_dkhide`, NAV's FRAME in SYSTEM).
+A docked start flies SH_DKWAIT frames so the cockpit's fields are drawn
+(18.22.1), and those frames showed the home station in the view for
+~0.6 s before the station screen and the tutorial's page. Now, while the
+run's set-up is owed (`RRRNF_FRESH`) or its DOCK byte is set - in flight
+only at a run's start, STN clearing it at LEAVE - NAV's FRAME empties the
+view's packet (no object, no backdrop, no dust, line, mark or field, no
+NAV extension): the fields are drawn, the view stays black, and the next
+thing in it is the tutorial's page. The simulation, the HUD's target and
+every recording are untouched: the packet is presentation.
+
+**NO EARLY KEYS.** Two rules. (1) `rr_ckoff` empties the BIOS ring of every
+key pressed while `LOADING...` stood: it is no screen, so a key there
+answers nothing (it reached the flight's first frames, an Esc among them).
+(2) STN's pages' stage reads NO key in the frame the pages open in and
+arms nothing there (`st_arm` 0): a key pressed while the page was being
+drawn - on the XT a page is a few hundred ms of drawing, and before it the
+dock - is read next frame, unarmed, and dropped; a quiet frame arms the
+page as before (19.13.4's rule for a page opened by a key). The playtester's
+skipped first page was rule (2)'s case.
+
+**MEASURED** (MartyPC, the same start; `regulus360.img` on the 360KB
+drive, 5150 profiles):
+
+| | CGA before | CGA after | lone Hercules before | lone Hercules after |
+|---|---|---|---|---|
+| THE POOL's read | 9.9 s, 26 `int 13h`, 174 sectors, 22 seeks | **6.6 s, 15 `int 13h`, 139 sectors, 11 seeks** | 10.0 s, 26 `int 13h` | **6.7 s, 15 `int 13h`** |
+| START RUN's Enter to the tutorial's page | 14.0 s | **10.1 s** | 17.1 s | **13.1 s** |
+| on the glass | `LOADING...`, the cockpit, ~10 s still, the station ~0.6 s, the page | `LOADING...` for the composer AND the read, the cockpit with a black view ~0.6 s, the page | as CGA | as CGA |
+
+(The Hercules's composer is 2.9 s against the CGA's 1.3, 13.2.1.) What
+remains is rotation: 139 sectors at ~2 revolutions a 9-sector track is
+~6 s on a 360KB XT drive whatever the grouping. Less of it needs less
+content a run (`RUN_BUDGET`) or a denser disk; a 720KB or 1.2MB disk's
+longer tracks read the same bytes in fewer revolutions.
+
+**Interfaces and versions.** `RR_ABI` **182** (NAV's peer row, the spine
+calling it; RRSV_ENCRD's room is now everything behind the sets - its BX
+names the room's END, BX + ENC_STAGE). `REGULUS.SAV`, `RR_SIMVER`,
+`GENVER`, `REGULUS.ENC` and `ENC_PKEY` do not move: the pool and THE RUN'S
+RAM are byte for byte as before, so no galaxy rolls another pool and no
+save's log is reset. **Bytes**: the spine 15,597 -> 15,922 (+325: `rr_encrd`
+195 -> 432, `rr_npool` 51, the ring's drain and the message's order 37;
+bss +13); NAV 34,550 -> 34,619 (+69: `nv_dkhide` 59 and its call, the row 7; slot M2
+34,720 -> 34,800, idle 12); STN 50,324 -> 50,331 (+7). THE ADAPTER'S
+BLOCK's slack takes M2's 80 bytes: the carve stays 412,464, the launch
+claim **421 KB of 454**. **Host check**: `t_regulus_save`'s `spine_encrd`
+runs `rr_encrd` as assembled under Unicorn on six galaxies (the pack's
+part at a paragraph no sector starts at): THE RUN'S RAM equal to
+`ram_load`'s sets and base, every read whole sectors into the room,
+ascending; RED ARM: the move without its head slack. **Rows**:
+`regulus-run-new`, `regulus-run-save`, `regulus-newrun`, `regulus-gen-setup`,
+`regulus-roll`, `regulus-enc-fifty`, `regulus-seedpick`.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 

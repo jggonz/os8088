@@ -58,6 +58,10 @@ NVX_SROW    equ 4
 ;                  ms_end on NAV's own DS (its strings, its context block's
 ;                  SCENE), ES = STATE: STN's endings (STN runs only in the
 ;                  HOLD's row, where NAV is LOADED - rule 2)
+;   +26 ne_pool    a MODULE row, 7 bytes: call nv_enter / call ne_pool /
+;                  retf - THE POOL rolled and read under the spine's
+;                  LOADING... (rr_npool, REGULUS-SPEC 23.19.13), DS = NAV's
+;                  own on entry, STATE's on return
 %macro NVX_COUNT 1-*
  %assign nvx_c %0
 %endmacro
@@ -73,6 +77,8 @@ NVX_OHASH   equ NVX_OP + 4
 NVX_OMEND   equ NVX_OP + 8
 NVX_OSFREE  equ NVX_OP + 18
 NVX_OSFIND2 equ NVX_OP + 22
+NVX_OPOOL   equ NVX_OP + 26     ; (23.19.13) ne_pool, a MODULE row: DS = NAV's
+                                ; data on entry (the spine's rr_npool)
 
 %ifndef NVX_NOCTX               ; (SHL: six verbs - its one row, a state row, reads no link)
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
@@ -131,7 +137,11 @@ nvx_jtp:                        ; THE PEER ROWS (NVX_OP)
 .sfind:
     call ms_sfind
     retf
-%if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 26
+.pool:                              ; +26 THE POOL under LOADING... (23.19.13):
+    call nv_enter                   ; the spine's rr_video, DS = NAV's own;
+    call ne_pool                    ; -> ne_pool's CF, DS = STATE (the
+    retf                            ; spine's own is on its stack)
+%if (nvx_jts - nvx_jt) != NVX_NL * NVX_ROW || (nvx_jtp - nvx_jt) != NVX_OP || ($ - nvx_jtp) != 33
  %error "rrnavx: the peer rows are not where NVX_OP says"
 %endif
 
