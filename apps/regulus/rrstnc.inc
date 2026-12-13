@@ -2242,7 +2242,8 @@ st_geo:
     mov [st_pg1], ax
     or ax, ax                   ; TWO PAGES: STN draws on the one ON THE GLASS
     jz .v                       ; (an open is longer than a quarter second on
-    RR_SVC RRSV_LATCH           ; every adapter: progress shows, every time,
+    mov ah, RRSV_LATCH
+    call st_spsv       ; every adapter: progress shows, every time,
     mov es, [rr_ctx + RRC_COMPOSE] ; whichever page the flight's parity left
     mov ax, [es:RRD_HSEG]       ; shown), and copies to the other (st_copyall)
     cmp ax, [st_pg0]

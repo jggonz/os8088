@@ -230,7 +230,8 @@ st_tdraw:
     mov al, [st_ttop + bx]
 .tg:
     xor dl, dl
-    RR_SVC RRSV_TOPIC
+    mov ah, RRSV_TOPIC
+    call st_spsv
     jc .gone
     mov es, [rr_ctx + RRC_MODELS] ; THE ENTRY: (kind 1, id the node)
     mov si, RRK_WIN + RRK_HEAD

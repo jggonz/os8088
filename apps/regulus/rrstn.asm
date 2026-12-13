@@ -93,9 +93,17 @@ st_tick:
 st_exit:
     clc
     retf
+; st_spsv - AH = a service, AL its byte: RR_SVC, once (the spine's data
+; segment pushed for it, popped by its RETF); the service's registers and
+; flags come back as they are
+st_spsv:
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+    ret
 st_init:
     mov bx, 'ST'
-    RR_SVC RRSV_TRACE
+    mov ah, RRSV_TRACE
+    call st_spsv
     mov byte [st_lmode], 0FFh   ; (no screen drawn yet: the bss is zeros)
     clc
     retf
@@ -206,7 +214,8 @@ st_frame:
 .k:
     cmp byte [st_scr], ST_PAGES ; (handed to the pages' stage by a key: the
     je .x                       ; rest of the queue is theirs, this frame's)
-    RR_SVC RRSV_KEY
+    mov ah, RRSV_KEY
+    call st_spsv
     or ax, ax
     jz .kx
     mov byte [st_kany], 1
@@ -280,7 +289,8 @@ st_frame:
 .kp:
     cmp byte [st_tpg], 0        ; (handed back by a key: the rest are the
     je .out                     ; screens' stage's, its next frame)
-    RR_SVC RRSV_KEY
+    mov ah, RRSV_KEY
+    call st_spsv
     or ax, ax
     jz .kxp
     mov byte [st_kany], 1
@@ -355,9 +365,8 @@ st_pgback:
     mov byte [es:RRSL + RRSL_HOLD], 2
     call st_fback               ; (the foot strip the cockpit's again)
     mov byte [st_gone], 1
-    mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
-    ret
+    mov ax, (RRSV_MODEREQ << 8) | RRMO_STATION
+    jmp st_spsv
 
 ; st_intro - a STATION opened in a run: AL = the pages its arrival still
 ; owes (the RUN block's intro step: 1 the tutorial, 2 the talk; else 0)
@@ -808,9 +817,8 @@ st_close:
     call st_fback
     call st_esc
     or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
-    mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
-    ret
+    mov ax, (RRSV_MODEREQ << 8) | RRMO_SYSTEM
+    jmp st_spsv
 
 ; st_fback - the foot strip as the cockpit had it, both pages (st_close's,
 ; a talk's DOCK)

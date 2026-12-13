@@ -78,7 +78,8 @@ st_pdraw:
     mov word [st_iopt], 0
     mov al, RRK_TUTOR
     xor dl, dl
-    RR_SVC RRSV_TOPIC           ; (a copy out of the store if need be)
+    mov ah, RRSV_TOPIC
+    call st_spsv       ; (a copy out of the store if need be)
     jc .ne                      ; (none: the page goes without its words)
     mov al, [st_pn]
     call st_pfind
