@@ -77,6 +77,13 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     shown. Outcome 1 is the one an all-zero roll takes. A `fitted` mod that
     raised the outcome picked is SAID in its node's foot: HUSH HELPED.
 
+    `head TEXT` before a `choice` gives it a HEAD (REGULUS-SPEC 24.9.2, the
+    owner, 2026-12-13): TEXT a line of its own at the text column, then the
+    choice's row under it (its label a cell in, at cell 3, `->` its mark
+    when chosen: the label 22 cells at most), then a blank row - THE BOARD's `1: {D1}` over
+    the offer it names. Drawn with the choices, never typed; at most a text
+    width (25 cells) and never past the node's rows (--check).
+
     Tokens in a text or a label: {NAME} the speaker's name (8 cells), {0}
     and {1} the opener's two values (V0, V1: an amount, decimal, 5 cells).
     Key names ({THRUST} ...) are rrtext.keys()'.
@@ -92,7 +99,8 @@ node's number; the head is every topic entry's, 19.11.1):
        lists (rrtext's). A paragraph that is T_SVC (04h) alone is made by
        the guest (one line a service offered)
     db n | E_END (80h: esc end) n = 1..4 choices, each:
-       the LABEL, NUL-ended
+       the LABEL, NUL-ended (with a `head` line: the label, T_HEAD 0Ch,
+       the head's text - 24.9.2's interleaved board)
        OPs: db op, its operand bytes (OPS[op]) ...; db 0
        db next: a node, or END (0FFh)
     A ROLL (20.14) is the choice's last op, 3Ch, kind `L`: db len (the body
@@ -128,6 +136,9 @@ B_CELLS = 22            # a board row: the NAME (16 cells), a space, the PAY
 T_D1 = 9                # (REGULUS-SPEC 24.9.2, 2026-12-12) {D1}..{D3}: where
 D_CELLS = 17            # the board's offers go - `IN THIS SYSTEM`, or the
 #                         step 1 system's name (8), `, `, its jumps `n JUMPS`
+T_HEAD = 0x0C           # (REGULUS-SPEC 24.9.2, 2026-12-13) a choice's HEAD: the
+#                         label, T_HEAD, the head's text - a line of its own
+#                         over the choice's row, and a blank row after it
 TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5, T_PLACE: 8,
         T_B1: B_CELLS, T_B1 + 1: B_CELLS, T_B1 + 2: B_CELLS,
         T_D1: D_CELLS, T_D1 + 1: D_CELLS, T_D1 + 2: D_CELLS}    # each token's widest
@@ -781,6 +792,10 @@ def load(path=None, drafts=False, lines=None):
                 if node["paras"][-1]:
                     node["paras"].append(b"")
                 node["paras"][-1] = bytes([T_SVC])
+            elif key == "head":         # (24.9.2) the next choice's head line
+                node["head"] = tokens(val, where)
+                if not node["head"] or len(shown(node["head"])) > WIDTHS[0]:
+                    raise SystemExit("%s: a head is 1..%d cells" % (where, WIDTHS[0]))
             elif key == "choice":
                 m = re.match(r"(.*?)\s*(?::\s*(.*?))?\s*->\s*(\S+(?:\s+PLACE)?)\s*$", val)
                 if not m:
@@ -790,7 +805,9 @@ def load(path=None, drafts=False, lines=None):
                     raise SystemExit("%s: a label is 1..%d cells" % (where, MAXLAB))
                 to = m.group(3).split()
                 ch = dict(label=lab, ops=mark_sweep(parse_ops(m.group(2) or "", where), where),
-                          to=to[0])
+                          to=to[0], head=node.pop("head", None))
+                if ch["head"] and len(shown(lab)) > MAXLAB - 1:
+                    raise SystemExit("%s: a label under a head is 1..%d cells" % (where, MAXLAB - 1))
                 if to[0] == "ROLL":         # (20.14) the outcomes follow
                     ch["ops"].append(("roll", [int(len(to) > 1), []]))
                     rolling = ch
@@ -801,6 +818,8 @@ def load(path=None, drafts=False, lines=None):
                     raise SystemExit("%s: more than %d choices" % (where, MAXCH))
             else:
                 raise SystemExit("%s: no key %r" % (where, key))
+            if key != "head" and node is not None and "head" in node:
+                raise SystemExit("%s: a head is followed by its choice" % where)
         if rolling is not None and len(rolling["ops"][-1][1][1]) < ROLL_MIN:
             raise SystemExit("%s: a roll has %d..%d outcomes" % (fn, ROLL_MIN, ROLL_MAX))
     return talks
@@ -839,7 +858,7 @@ def node_bytes(t, nd, ids, widths=WIDTHS):
     b.append(len(nd["choices"]) | (E_END if t["esc"] == "end" else 0))
     node = lambda v: END if v == "END" else ids[(t["name"], v)]     # noqa: E731
     for c in nd["choices"]:
-        b += c["label"] + b"\0"
+        b += c["label"] + (bytes([T_HEAD]) + c["head"] if c.get("head") else b"") + b"\0"
         for name, vals in c["ops"]:
             b += op_bytes(name, vals, node)
         b.append(0)
@@ -916,7 +935,8 @@ def entries(talks=None, topic="STORY"):
 
 def read_node(b, off):
     """an entry's bytes at off -> dict(pic, picid, title, paras [(text,
-    narrow, wide)], esc_end, choices [(label, [(op, [vals])], next)])"""
+    narrow, wide)], esc_end, choices [(label, [(op, [vals])], next)], heads
+    [each choice's head line, or None: 24.9.2])"""
     def z(at):
         e = b.index(0, at)
         return bytes(b[at:e]), e + 1
@@ -936,9 +956,11 @@ def read_node(b, off):
         paras.append((text, forms[0], forms[1]))
     nb = b[at]
     at += 1
-    chs = []
+    chs, heads = [], []
     for _ in range(nb & 0x7F):
         lab, at = z(at)
+        lab, _, hd = lab.partition(bytes([T_HEAD]))
+        heads.append(hd or None)
         ops = []
         while b[at]:
             op, at = op_read(b, at)
@@ -947,7 +969,7 @@ def read_node(b, off):
         chs.append((lab, ops, b[at]))
         at += 1
     return dict(pic=pic, picid=picid, title=title, paras=paras, esc_end=bool(nb & E_END),
-                choices=chs, size=at - off)
+                choices=chs, heads=heads, size=at - off)
 
 
 def topic_nodes(topic="STORY"):
@@ -1793,13 +1815,13 @@ def page(nd, form, c, sel=0):
     rows: the view's text rows as the card shows them (trailing blanks
     dropped; the box's cells left blank); side: the box's (0 left, 1 right,
     None no box); lines: [(row, column, text)] the body lines in typing order
-    (the choices after them are not typed)"""
+    (the choices after them are not typed, nor their heads: 24.9.2)"""
     f = FORMS[form]
     side = None if nd["pic"] == PIC_NONE else (0 if nd["pic"] == PIC_FACE and nd["picid"] == 0 else 1)
     x0 = column(form, side if side is not None else 1)
     rows = [""] * f["rows"]
     rows[0] = (" " + expand(nd["title"], c))[:f["cells"]]
-    lines = []
+    lines, lines_h = [], []         # (the body, typed; the choices' heads, not)
     r = TOP
     for k, (text, nl, wl) in enumerate(nd["paras"]):
         if k:
@@ -1819,15 +1841,21 @@ def page(nd, form, c, sel=0):
             r += 1
     r += 1
     chs = []
+    heads = nd.get("heads") or [None] * len(nd["choices"])
     for k, ch in enumerate(nd["choices"]):
+        if heads[k]:                        # (24.9.2) its head, its row, a blank
+            lines_h.append((r, x0, expand(heads[k], c)))
+            r += 1
         mark = "> " if k == sel else "  "
+        if heads[k]:                        # (24.9.2) under a head: `->`, cell 3
+            mark = "-> " if k == sel else "   "
         why = greyed(c, ch)
         lab = mark + expand(ch[0], c)
         if why and why.startswith(NEED + " "):      # (20.13) the requirement, in the row
             lab += " (%s)" % why
         chs.append((r, x0, lab, why))
-        r += 1
-    for row, x, t in lines + [(a, b, t) for a, b, t, _ in chs]:
+        r += 2 if heads[k] else 1
+    for row, x, t in lines + lines_h + [(a, b, t) for a, b, t, _ in chs]:
         if row < f["rows"]:
             rows[row] = (rows[row].ljust(x) + t).rstrip()
     return rows, side, lines, chs
@@ -1839,7 +1867,8 @@ def rows_needed(nd, form):
     for k, (text, nl, wl) in enumerate(nd["paras"]):
         n += (1 if k else 0) + (len(SVC_NAMES) if text == bytes([T_SVC]) else
                                len(wl if form == "herc" else nl))
-    return n + 1 + len(nd["choices"])
+    hs = [h for h in nd.get("heads") or () if h]
+    return n + 1 + len(nd["choices"]) + 2 * len(hs) - (1 if (nd.get("heads") or [None])[-1] else 0)
 
 
 # --- the checks --------------------------------------------------------------
@@ -1999,7 +2028,7 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                     if v[1] >> 5 > 4 and not drafts:
                         bad.append("%s.%s: %s's place is RESERVED (fuel: 21.13's DEPOT)" % (
                             t["name"], nd["name"], n))
-                if label_cells(c["label"], c["ops"]) > MAXLAB:
+                if label_cells(c["label"], c["ops"]) > MAXLAB - (1 if c.get("head") else 0):
                     bad.append("%s.%s: %s and its (NEED ...) past %d cells" % (
                         t["name"], nd["name"], shown(c["label"]), MAXLAB))
         for st in t.get("starts", []):
@@ -2313,6 +2342,7 @@ def emit_inc(talks=None):
     L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
          "RRTK_PLACE equ %d" % T_PLACE, "RRTK_B1 equ %d" % T_B1, "RRTK_D1 equ %d" % T_D1,
+         "RRTK_HEAD equ %d" % T_HEAD,
          "RRTK_BCELLS equ %d" % B_CELLS,
          "RRTK_NOYARD equ %d" % SVC_NAMES[-1][0],
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,

@@ -541,7 +541,7 @@ STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (59776, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (59972, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -657,12 +657,18 @@ STN_BYTES = (59776, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "record's TAKEN ROWS (sr_find, st_bmref), keeps the headers drawn in st_bpk "
              "and each shown offer's draw row in st_bor, hides a taken or held row; "
              "st_tmsn sets the row's bit (sr_make) - 59,460: slot M4 58 -> 59 KB. "
+             "EACH DESTINATION OVER ITS OFFER (24.9.2 amended, the owner's "
+             "2026-12-13): +120 image - st_tchr (a choice's row past the heads "
+             "and their blanks), st_tchh (a head put with the choices), st_tch1's "
+             "`->` and cell 3 under a head, st_texpn's stop at RRTK_HEAD - "
+             "59,580; with 23.19.13's +7 (the frame they open in arms nothing, "
+             "merged) 59,587: slot M4 59,600, 13 idle. THE SELECTIONS KEPT (19.18.3.1, merged): "
+             "+76 - 59,663. "
              "RR_SIMVER 69 (THE DRIVE's UPGRADES, TURN and SPEED, REGULUS-SPEC 12.7.5.2, "
              "the owner's 2026-12-13): +309 image - rd_derive's step 4a, rd_dnib and "
              "rd_mden, st_slups reading RRSH_DRVUP's nibbles, st_fup1 writing one, "
              "st_uwords' DRIVE words, the pane's SPEED and TURN lines and their words - "
-             "59,769: slot M4's 59 KB unchanged. 23.19.13's FRAME THEY OPEN IN (st_frame "
-             "arms no key, RR_ABI 182): +7 - 59,776")
+             "59,972: slot M4 59,600 -> 59,984, its 59 KB unchanged")
 
 
 def shl_map(src, rrgen):

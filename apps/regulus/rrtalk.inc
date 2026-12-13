@@ -576,6 +576,8 @@ st_texpn:
     inc si
     or al, al
     jz .x
+    cmp al, RRTK_HEAD           ; (24.9.2: a label ends at its head)
+    je .x
     cmp al, RRTK_D1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
     ja .ch
     push dx                     ; A TOKEN: its string, then on
@@ -811,6 +813,10 @@ st_ttype:
     jae .x
     push cx
     mov al, cl
+    call st_tchh                ; (24.9.2: its head, once)
+    pop cx
+    push cx
+    mov al, cl
     call st_tch1
     pop cx
     inc cx
@@ -872,9 +878,72 @@ st_topnd:
 .x:
     ret
 
+; st_tchr - AL = a choice -> BX its ROW: the first choice's on, a head
+; (24.9.2) a row over its choice and a blank row after it; DX its head's
+; text (MODELS), 0 none. Clobbers AX, CX, SI, ES
+st_tchr:
+    mov ch, al
+    mov bl, [st_tcrow]
+    xor bh, bh
+    mov es, [rr_ctx + RRC_MODELS]
+    mov si, [st_tch0]
+.l:
+    xor dx, dx                  ; THE LABEL, to its NUL: a head past RRTK_HEAD
+.z:
+    mov cl, [es:si]
+    inc si
+    cmp cl, RRTK_HEAD
+    jne .t
+    mov dx, si
+.t:
+    or cl, cl
+    jnz .z
+    or dx, dx
+    jz .n
+    inc bx                      ; (its head's row)
+.n:
+    sub ch, 1
+    jc .x                       ; (the one asked)
+    inc bx                      ; past its row...
+    or dx, dx
+    jz .o
+    inc bx                      ; ...and a head's blank
+.o:
+    push bx
+    call st_tskops              ; past its ops and its next
+    pop bx
+    inc si
+    jmp short .l
+.x:
+    ret
+
+; st_tchh - AL = a choice: its HEAD's row put (24.9.2: THE BOARD's `1: {D1}`
+; over the offer), nothing for a choice with none. The head is the choices'
+; - put once, when they are; the cursor puts only the rows it moved
+st_tchh:
+    call st_tchr
+    or dx, dx
+    jz .x
+    dec bx
+    push bx
+    push dx
+    mov cx, [st_pcells]
+    mov al, AT_VAL
+    call st_tclr
+    pop si
+    mov es, [rr_ctx + RRC_MODELS]
+    xor di, di
+    mov cx, [st_pcells]
+    mov al, AT_VAL
+    call st_texp
+    pop bx
+    jmp st_tch1.put
+.x:
+    ret
+
 ; st_tch1 - AL = a choice: its row put - '>' on the chosen one, the label
 ; (AT_TTL chosen, AT_VAL else, A_GREY when its condition fails) - over what
-; the row held
+; the row held. Under a head (24.9.2) the label a cell in and the mark `->`
 st_tch1:
     push ax
     mov cx, [st_pcells]
@@ -882,10 +951,21 @@ st_tch1:
     call st_tclr
     pop ax
     push ax
+    call st_tchr                ; BX = its row, DX = its head
+    pop ax
+    push bx
+    mov di, 2                   ; (the label's cell, the chosen's mark)
+    mov bx, '> '
+    or dx, dx
+    jz .h
+    inc di
+    mov bx, '->'
+.h:
+    push ax
     mov ah, AT_VAL
     cmp al, [st_tsel]
     jne .s
-    mov byte [st_tb], '>'
+    mov [st_tb], bx
     mov ah, AT_TTL
 .s:
     mov cl, al
@@ -902,10 +982,9 @@ st_tch1:
     push bx
     push ax
     mov al, bl
-    call st_tchp
+    call st_tchp                ; (DI kept)
     pop ax
     mov al, ah
-    mov di, 2
     mov cx, [st_pcells]
     call st_texp
     mov al, [st_tattr]          ; (20.13) greyed by a REQUIREMENT: its
@@ -930,9 +1009,9 @@ st_tch1:
     mov cx, [st_pcells]
     call st_tat
 .ng:
-    pop bx                      ; the row: the first choice's + the choice
-    add bl, [st_tcrow]
-    xor bh, bh
+    pop bx                      ; (the choice)
+    pop bx                      ; the row (st_tchr's)
+.put:                           ; BX = a row, DI its cells in st_tb
     mov ax, [st_tx0]
     add ax, di                  ; (its end on the card)
     mov cl, [st_plen + bx]

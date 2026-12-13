@@ -23913,6 +23913,28 @@ the bank's (`NO CREDITS`: not one unit); a live service's line is its whole
 price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
 80CR`). Enter on a greyed entry does nothing.
 
+##### 19.18.3.1 The selections kept (the owner, 2026-12-13)
+
+*"When returning from a screen, can the cursor go on whatever was last
+selected instead of always jumping back to 'SELL'?"* A screen's SELECTIONS
+are the menu's entry (`st_sel`), the hold's cell (`st_cur`) and tab
+(`st_tab`), BUY's row (`st_mcur`), OUTFIT's slot (`st_pcur`) and REFUEL's
+tank (`st_fcu`). **A mode's entry** - a fresh dock, the hold opened, a
+talk's DOCK - starts them at the defaults: SELL, the first mask cell, the
+HOLD tab, row 0, GUN, JUMP. **Back from the pages** (the tutorial, the
+pilot's talk, MISSIONS' board, ASK AROUND or the back room: st_pgback's
+return to the screen drawn before them) each is KEPT, held to what exists
+now (a cell out of the mask the first, a slot past the slots GUN); the
+station's right part is the hold's grid again with the focus on the menu,
+the hold's the tab's page (`st_okeep`: bit 0 a screen drawn since the
+mode's entry, bit 1 the hand-back; both, kept - so the arrival's own pages,
+the intro's and a DOCK step's talk, still open on the defaults). **Inside a
+dock** BUY reopens on the row it was left on (held to the stock's rows, as
+a sale that sells a row out holds it: `st_mclamp`), OUTFIT on its slot, and
+REFUEL on its tank (at a TANKER always SUB, 17.8.2); every entry's
+QUANTITY starts afresh (19.18.15) and OUTFIT's form at its first row.
+`t_regulus_stn`'s `kept` checks it, with a red arm.
+
 #### 19.18.4 REPAIR, REARM, REFUEL
 
 Each buys (REARM, since 19.18.15, as many as its chosen QUANTITY too), in its order, as many units as the bank buys (`rrship.afford`,
@@ -31710,6 +31732,39 @@ page is `rrtalk.page` with them. **Not built**: a talk-given `mission N`
 place only once taken - its node's text is drawn before `canmsn N` places
 the offer, so showing it would need `canmsn` to place and name it ahead of
 the text and the 22 nodes' text to print `{PLACE}`.
+
+*Amended 2026-12-13 (the owner, real play): EACH DESTINATION OVER ITS OWN
+OFFER.* *"The '1: location' works well. Can the selections be under them,
+instead of '3 locations, then 3 missions'? Same content, but like: 1: IN
+THIS SYSTEM [then that mission's selectable row]"*, the layout binding:
+
+    1: IN THIS SYSTEM
+    -> CORE SAMPLES       220
+
+    2: TERALA, 1 JUMP
+       THE ASSAY          406
+
+The `{Dn}` lines leave the node's text for a **HEAD** on each offer's
+choice: TOPICS' `head TEXT` before a `choice` (`head 1: {D1}`), stored as
+the label, `T_HEAD` 0Ch (`RRTK_HEAD`), the head's text. A head is a line of
+its own at the text column, the choice's row under it - its label a cell
+in, at cell 3, its mark `->` when chosen (a label under a head 22 cells at
+most: `{Bn}` is exactly that, the pay right-aligned as before) - and a
+blank row after it. TLK's `st_tchr` gives a choice's row (the first
+choice's on, past each head's row and its blank), `st_tchh` puts a head,
+once, when the choices appear (heads are not typed), and the cursor still
+puts only the two rows it moved (`st_tch1`). `rrtalk.page` / `rows_needed`
+are the model (`read_node`'s `heads`), `--check` holds a head to a text
+width (25) and every node to its rows: the board is 15 rows of the lo
+layout's 16 (header 2 lines on CGA and EGA, its blank, three offers of 3
+rows, NOTHING FOR ME), 14 of Hercules' 26 - the blanks kept on every
+adapter. Taken rows and `NOTHING POSTED` are unchanged (`3: -` over a
+greyed `-`). **Bytes**: STN +120 image (50,324 -> 50,444; need 59,460 ->
+59,580; 59,587 with 23.19.13's +7 merged beside it, of slot M4's
+59,600, 13 idle - WATCH; `STN_BYTES`): `st_tchr`,
+`st_tchh`, `st_tch1`'s mark and cell, `st_texpn`'s stop; TOPICS' BOARD node
+117 -> 108 bytes (three heads of 5 bytes for three paragraphs of 8).
+`regulus-mission`'s BOARD page is `rrtalk.page` with the heads.
 
 #### 24.9.3 NO MISSIONS ON A PLANET (BUILT 2026-12-12, no `RR_ABI` move)
 

@@ -2365,6 +2365,87 @@ def docks(s, rnd, n=300):
     return n
 
 
+def kept(s, cs, rnd):
+    """THE SELECTIONS KEPT (19.18.3.1, the owner 2026-12-13): back from the
+    pages (st_pgback's return, as MISSIONS' board, the tutorial and the
+    talk come back) the station's menu entry, BUY's row and OUTFIT's slot
+    and the hold's tab and cell are where they were left - BUY's row held to
+    the stock's rows; a mode's entry (and the arrival's own pages, opened
+    before any screen was drawn) starts them at the defaults. -> cases."""
+    n = 0
+    for c in cs:
+        k, h, hd, cr, hull, route, parts = c
+        r3 = run3(k, list(h), 50000, hull, hd, route, parts)
+        setup(s, r3)
+        v = view(r3)
+        for _ in range(8):
+            sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+            st = dock(s, sysb, rnd.choice(sts) + 1, 3, 3, 0)
+            if (RS.stn_entry(v, st, RS.M_BUY)[0] and RS.stn_entry(v, st, RS.M_OUTFIT)[0]
+                    and len(st['stock']) >= 2):
+                break
+        else:
+            continue
+        tag = "%s kept %r" % (RS.CLASS_NAMES[k], st['name'])
+        b = lambda nm: s.b(nm, 1)[0]                    # noqa: E731
+        s.open(K["RRMO_STATION"])
+        ok = check((b("st_sel"), b("st_mcur"), b("st_pcur")) == (RS.M_SELL, 0, 0),
+                   "%s: a fresh dock's selections %r" % (tag, (b("st_sel"), b("st_mcur"), b("st_pcur"))))
+        m = rnd.randrange(1, len(st['stock']))
+        s.sel(RS.M_BUY)
+        s.key("enter")
+        for _ in range(m):
+            s.key("down")
+        s.key("esc")
+        s.sel(RS.M_OUTFIT)
+        s.key("enter")
+        s.key("down")
+        s.key("esc")
+        s.key("down")                                   # (MISSIONS)
+        s.near("st_pgback", 3)                          # (RRPGB_STATION)
+        ok &= check((b("st_sel"), b("st_foc"), b("st_pg")) == (RS.M_MISSIONS, 0, 0),
+                    "%s: back from the pages, the menu on %d focus %d page %d, want MISSIONS"
+                    % (tag, b("st_sel"), b("st_foc"), b("st_pg")))
+        ok &= cmp_panel(s, RS.stn_panel(v, st, RS.M_MISSIONS, s.form),
+                        "%s: back from the pages, the panel" % tag)
+        for _ in range(RS.M_MISSIONS - RS.M_BUY):
+            s.key("up")
+        s.key("enter")
+        ok &= check(b("st_mcur") == m, "%s: BUY reopened on row %d, want %d" % (tag, b("st_mcur"), m))
+        s.key("esc")
+        s.setb("st_mcur", 0xF0)                         # (the stock shorter)
+        s.key("enter")
+        ok &= check(b("st_mcur") == len(st['stock']) - 1, "%s: BUY's row held to the stock: %d, want %d"
+                    % (tag, b("st_mcur"), len(st['stock']) - 1))
+        s.key("esc")
+        s.sel(RS.M_OUTFIT)
+        s.key("enter")
+        ok &= check(b("st_pcur") == 1, "%s: OUTFIT reopened on slot %d, want 1" % (tag, b("st_pcur")))
+        s.key("esc")
+        s.setb("st_okeep", 0)                           # (a mode's entry: the
+        s.near("st_pgback", 3)                          # arrival's own pages)
+        ok &= check((b("st_sel"), b("st_mcur"), b("st_pcur")) == (RS.M_SELL, 0, 0),
+                    "%s: the arrival's pages back, the selections %r, want the defaults"
+                    % (tag, (b("st_sel"), b("st_mcur"), b("st_pcur"))))
+        s.open(K["RRMO_HOLD"])                          # THE HOLD: its cell, its tab
+        c0 = b("st_cur")
+        for kk in ("right", "down", "right"):
+            s.key(kk)
+        c1 = b("st_cur")
+        s.key("tab")
+        s.near("st_pgback", 2)
+        ok &= check((b("st_tab"), b("st_pg"), b("st_cur")) == (1, 1, c1),
+                    "%s: the hold back from the pages: tab %d page %d cell %d, want 1, 1, %d (opened on %d)"
+                    % (tag, b("st_tab"), b("st_pg"), b("st_cur"), c1, c0))
+        s.open(K["RRMO_HOLD"])
+        ok &= check((b("st_tab"), b("st_cur")) == (0, c0), "%s: the hold afresh: tab %d cell %d"
+                    % (tag, b("st_tab"), b("st_cur")))
+        n += 1
+        if not ok:
+            break
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -2441,6 +2522,8 @@ def main():
             outfit(s, c, form, orng)
             leave(s, form, orng)
             market(s, c, form, orng)
+        check(kept(s, cs[::3], random.Random(0x5E1 + len(form))) > 10,
+              "%s: (19.18.3.1) too few stations kept their selections to say anything" % form)
     # (19.4.1) the PANNIER cases mean what they say, on the host's side:
     # the bay's refusal and the hull's met, the cells two more
     why = set()
@@ -2485,6 +2568,8 @@ def main():
           "one unit, %d REARMs of less than all" % tuple(QTYS))
     check(QTYS[0] > 20 and QTYS[1] > 20 and QTYS[2] > 10, "the quantity chosen too rarely to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
+    red(img, lst, "the selections kept (19.18.3.1)", r"cmp byte \[st_okeep\], 3", "st_odraw",
+        lambda b: b[:-1] + bytes([0x7F]), lambda s: kept(s, cs[:6], random.Random(11)))
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
     red(img, lst, "a section's price", r"mov ax, STN_NRCELL", "st_srec",
