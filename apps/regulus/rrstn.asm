@@ -790,7 +790,8 @@ st_odraw:
     call st_panel
     call st_right
     call st_detail
-    jmp st_foot
+    call st_foot                ; (a CALL: tests/regulushold.py's STNPROF
+    ret                         ; times the open by the offsets after these)
 
 ; st_close - back to the flight, with NO MODE SET (the rows are CKPT: the
 ; cockpit stands): the link's RRSLH_VIEW tells R3D to make its view afresh
@@ -3792,7 +3793,14 @@ st_fentry:
     call st_upval
     add ax, [si + 18]
 .f1:
-    call st_fee10               ; the fee: 10% of it, 25 at least
+    mov cx, STN_NSWPCT          ; the fee: 10% of it, 25 at least
+    mul cx                      ; (in line, st_fee10's again:
+    mov cx, 100                 ; tests/unit/t_regulus_stn.py's red arm
+    div cx                      ; doctors THIS one's percent)
+    cmp ax, STN_NSWMIN
+    jae .f2
+    mov ax, STN_NSWMIN
+.f2:
     mov [st_ffee], ax
     call .bq                    ; (19.4.1: after the fee, which the row shows)
     jc .bf
