@@ -126,13 +126,15 @@ text IT CAME TO REST NEAR {PLACE}. IT IS ON YOUR MAP. MIND THE CLAMPS.
 choice ON MY WAY -> END
 
 talk GJ3POD
+failend
 
 node POD
 who none
 title A DRIFTING POD
 text THE POD TURNS SLOWLY, ITS CLAMPS OPEN LIKE HANDS. THE SEAL HOLDS.
 text IT TOWS EASILY ONCE IT STOPS SPINNING.
-choice TAKE IT IN TOW : give MCARGO 1; mstep 2 -> TOW
+choice NO ROOM, LEAVE IT -> END
+choice TAKE IT IN TOW : room MCARGO 1; give MCARGO 1; mstep 2 -> TOW
 
 node TOW
 who none
@@ -211,13 +213,15 @@ text TO THIS DESK.
 choice ON MY WAY -> END
 
 talk GJ5SKIM
+failend
 
 node SKIM
 who none
 title THE SKIM
 text THIN STUFF, BUT FUEL. THE SCOOPS HUM AS YOU FLY SLOW THROUGH IT, AND
 text THE CANISTERS IN THE HOLD FILL ONE BY ONE.
-choice FILL THE CANISTERS : give MCARGO 1; mstep 2 -> FULL
+choice NO ROOM, LEAVE IT -> END
+choice FILL THE CANISTERS : room MCARGO 1; give MCARGO 1; mstep 2 -> FULL
 
 node FULL
 who none

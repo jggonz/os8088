@@ -57,7 +57,10 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     with its first rack - and what does not fit LEFT BEHIND and SAID on the
     next node's foot, 20.13.1). `room RES N` is the condition that the hold
     takes N more now (HOLD FULL); a choice that ends the talk may give one
-    item, and only behind its room. A label and its "(NEED N RES)"
+    item, and only behind its room. A choice that gives MCARGO (a
+    mission's crate) carries `room MCARGO N` among its conditions,
+    wherever it goes (REGULUS-SPEC 24.11.1: with no free cell it greys,
+    and its `mstep` never runs). A label and its "(NEED N RES)"
     together are at most 23 cells.
 
     THE ROLL (REGULUS-SPEC 20.14): a choice that ends `-> ROLL` (or `-> ROLL
@@ -2049,6 +2052,7 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                     if spends > sum(1 for n, v in c["ops"] if n == "has" and v[0] == r):
                         bad.append("%s.%s: %s spends %s twice (need already takes it)" % (
                             t["name"], nd["name"], shown(c["label"]), RESNAME[r]))
+                bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in mcargo_bad(c)]
                 gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_RUN]
                 if gives and (c["to"] == "END" or any(n in ENDS for n, _ in c["ops"])):
                     # (20.13.1) no next node to say LEFT BEHIND on: the room first
@@ -2209,6 +2213,106 @@ def silent_selfcheck():
         assert silent_bad(red[0], old(red)) == []
     finally:
         del SILENT_OK[("MERAUDIT", "ARGUE")]
+
+
+# (24.11.1, the owner 2026-12-13: PRICE OF SALT's beacon with a FULL hold -
+# the crate not given, `mstep 2` run all the same, the desk then asking for
+# a crate that was never aboard) A MISSION'S CRATE IS ROOM-GATED: a choice
+# (any variant: a ROLL's outcome's give is the choice's) that gives MCARGO
+# carries `room MCARGO n` among its CONDITIONS, n at least what it gives -
+# so with no free cell the choice greys (SHIP FULL) and neither the give nor
+# its `mstep` runs. The node's unconditional choice (check's dead-end rule)
+# is then the way out; a STEP talk's such exit ends with no mstep, so the
+# pack (rrmsn.check_mission) wants `failend` on it: FAILED on purpose.
+MCARGO_UNGATED = "gives MCARGO without its room (room MCARGO n first: 24.11.1)"
+
+
+def mcargo_bad(c):
+    """(24.11.1) a choice (one variant) that gives MCARGO without `room
+    MCARGO n` - n a literal, at least the units given - before its first
+    action -> [problem]"""
+    conds = []
+    for n, v in c["ops"]:
+        if n == "roll" or OPS[n][0] >= 0x20:
+            break
+        conds.append((n, v))
+    gave = sum(v[1] for n, v in c["ops"] if n == "give" and v[0] == R_MCARGO)
+    if not gave:
+        return []
+    room = [fitmode(v)[0] for n, v in conds if n == "room" and v[0] == R_MCARGO]
+    if room and max(room) < V_V1 and max(room) >= gave:
+        return []
+    return ["%s %s" % (shown(c["label"]), MCARGO_UNGATED)]
+
+
+def mcargo_selfcheck():
+    """(24.11.1) THE ROOM-GATED CRATE's arms, on the talk the owner met:
+    MG17BCN as shipped passes check and, played with a FULL hold, greys
+    both copying choices SHIP FULL - no crate, no mstep, no learn - while
+    NO ROOM, LEAVE IT fails the step (`mstep fail`); with a free cell COPY
+    THE TABLES gives the crate and steps on. RED: the room dropped from the
+    choice (the shipped bug) is refused by check, and played full it steps
+    the mission on with no crate aboard"""
+    import copy
+    import io
+    import contextlib
+    import rrenc
+    path = os.path.join(rrenc.ENCDIR, "ledger.txt")
+    talks = [t for t in load(path, lines=rrenc.expand(path)[0]) if t["name"] == "MG17BCN"]
+    check(talks, quiet=True)                                    # green: as shipped
+    ids = number(talks)
+
+    class _M:                           # the mission model's half play() asks
+        talk_slot = 0
+
+        def __init__(self):
+            self.ops = []
+
+        def give_cargo(self, c, n):
+            left = max(0, n - _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], _RS.I_MSN0))
+            c["hold"], c["arm"], _ = _RS.hold_give(_cells(c), c["arm"], c["mask"], c["hdmg"],
+                                                   _RS.I_MSN0, n)
+            self.ops.append(("give", n))
+            return left
+
+        def act(self, c, name, vals):
+            self.ops.append((name, vals[0]))
+
+        def cond(self, c, name, vals):
+            return True
+
+    def run(ts, keys, free):
+        ids_ = number(ts)
+        nodes = {ids_[(t["name"], nd["name"])]: read_node(node_bytes(t, nd, ids_), 0)
+                 for t in ts for nd in t["nodes"]}
+        hold = [(_RS.I_ORE, 1)] * (_RS.CELLS - free)
+        m = _M()
+        c, tr = play(ids_[(ts[0]["name"], "BEACON")], keys, ctx_new(hold=hold, msn=m), nodes=nodes)
+        return c, tr, m
+    labels = [shown(c["label"]) for c in talks[0]["nodes"][0]["choices"]]
+    assert labels == ["COPY EVERYTHING", "NO ROOM, LEAVE IT", "COPY THE TABLES"], labels
+    for k in (1, 3):                                            # full: both grey
+        c, tr, m = run(talks, [k], 0)                           # (1 NOTHING NEW first
+        assert tr[1][:2] == ("grey", k) and not m.ops, (k, tr, m.ops)   # with no galaxy)
+    assert tr[1][2] == REASON["room"], tr
+    c, tr, m = run(talks, [2], 0)                               # ...the way out
+    assert not m.ops and tr[-1] == ("end", None) and talks[0].get("failend"), (tr, m.ops)
+    c, tr, m = run(talks, [3, 1], 1)                            # a free cell: on
+    assert m.ops == [("give", 1), ("mstep", 2)] and (_RS.I_MSN0, 1) in c["hold"], (tr, m.ops)
+    red = copy.deepcopy(talks)                                  # the shipped bug
+    for ch in red[0]["nodes"][0]["choices"]:
+        ch["ops"] = [o for o in ch["ops"] if o[0] != "room"]
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            check(red, quiet=True)
+    except SystemExit:
+        assert "COPY THE TABLES " + MCARGO_UNGATED in out.getvalue(), out.getvalue()
+    else:
+        raise AssertionError("a red arm passed: MG17BCN's crate without its room")
+    c, tr, m = run(red, [3, 1], 0)
+    assert ("mstep", 2) in m.ops and (_RS.I_MSN0, 1) not in c["hold"], (tr, m.ops)
+    assert ids
 
 
 def negative_bad(c, nd, docks, drafts=False):
@@ -2568,6 +2672,7 @@ def selfcheck():
         else:
             raise AssertionError("a red arm passed: " + why)
     silent_selfcheck()
+    mcargo_selfcheck()
     # the player's laws: a greyed choice is refused and the node stays
     c, tr = play("PARSCW", [1], ctx_new(credits=0, v=[300, 0]))
     assert tr[1][0] == "grey" and tr[1][2] == "NOT ENOUGH CREDITS", tr

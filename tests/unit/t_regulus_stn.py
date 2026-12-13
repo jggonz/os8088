@@ -1949,6 +1949,67 @@ def requirement(s, lst, rnd):
     return n
 
 
+def mcargoroom(s, lst, rnd, n=300):
+    """(24.11.1, the owner 2026-12-13: PRICE OF SALT's beacon with a FULL
+    hold) `room MCARGO n` on the guest (st_tconds) is rrtalk.cond over
+    random holds - crates of the talk's slot and others', goods, things,
+    breached and PANNIER-less cells, full holds, the SWEEP mark or not: a
+    free usable cell a crate, so a choice that gives the mission's crate greys
+    SHIP FULL with none and neither its give nor its mstep runs -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_EFLAGS, UC_X86_REG_AX
+    import rrtalk as TK
+    hold = K["RRST_RUN"] + K["RRRN_HOLD"]
+    armo = K["RRST_RUN"] + K["RRRN_ARMOURY"]
+    ship = K["RRST_RUN3"] + K["RRR3_SHIP"]
+    tmk_at = (MOD << 4) + lst.label("st_tmk")
+    why_room = TK.REASONS.index("SHIP FULL")
+    goods = [i for nm, (i, g) in TK.RES.items() if g and i < TK.R_RUN and not TK.is_thing(i)]
+    nfull = 0
+
+    class _M:
+        talk_slot = None
+    for k in range(n):
+        cls = rnd.randrange(RS.CLASS_N)
+        mask = RS.CLASSES[cls]["mask"]
+        hdmg = rnd.choice((0, 0, rnd.getrandbits(32) & mask))
+        slot = rnd.choice((0, 3, 6, None))
+        full = rnd.random() < 0.4
+        h = RS.hold_empty()
+        for c in range(RS.CELLS):
+            if mask >> c & 1 and (full or rnd.random() < 0.6):
+                x = rnd.random()
+                it = RS.I_MSN0 + rnd.randrange(RS.MSN_SLOTS) if x < 0.3 else rnd.choice(goods)
+                h[c] = (it, 1 if it >= RS.I_MSN0 else rnd.randrange(1, RS.ITEMS[it]["stack"] + 1))
+        amt = rnd.choice((1, 1, 1, 2, 3))
+        if rnd.random() < 0.2:
+            amt |= TK.V_SWEEP
+        s.poke(hold, RS.hold_bytes(h))
+        s.poke(armo, RS.armoury_bytes([RS.ARM_EMPTY] * RS.ARMOURY_N))
+        s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
+        s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
+        s.poke(ship + K["RRSH_UTIL"], bytes([0, 0]))
+        s.mu.mem_write(tmk_at, bytes([0xFF if slot is None else slot]))
+        sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        m = _M()
+        m.talk_slot = slot
+        ctx = TK.ctx_new(hold=list(h), mask=RS.hold_mask(cls, sh0["util"]), hdmg=hdmg,
+                         arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=sh0, docked=True, msn=m)
+        s.mu.mem_write(0x500, bytes([TK.OPS["room"][0], TK.R_MCARGO]) + struct.pack("<H", amt)
+                       + bytes([0, 0]))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tconds")
+        fails = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+        want = not TK.cond(ctx, "room", [TK.R_MCARGO, amt])
+        eq(fails, want, "room MCARGO %x in %r (class %d, breached %x, slot %r): greyed %s"
+           % (amt, h, cls, hdmg, slot, want))
+        if fails:
+            eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, why_room, "room MCARGO's reason: SHIP FULL")
+        nfull += want
+    s.mu.mem_write(tmk_at, b"\xff")
+    check(60 <= nfull <= n - 60, "room MCARGO greyed %d times of %d" % (nfull, n))
+    return n
+
+
 def troll(s, rnd, n=600):
     """THE ROLL (REGULUS-SPEC 20.14): st_troll on the guest picks what
     rrtalk.roll picks, byte for byte - over random rolls (2..4 outcomes,
@@ -2564,6 +2625,7 @@ def main():
             nreq = requirement(ts, tlst, random.Random(0x20D3))
             check(newshide(timg, tlst) == 4 * 36, "the station's news: its cases")
             check(nreq == 1020, "the requirement's cases")    # (600 + 300 swept (20.13.1) + 120)
+            check(mcargoroom(ts, tlst, random.Random(0x24B1)) == 300, "the mission crate's room cases")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
@@ -2740,6 +2802,9 @@ def main():
         lambda b: b"\x90" * len(b), rq)
     red(timg, tlst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
         lambda b: b"\x90" * len(b), rq)
+    # (24.11.1) the mission's crate counted as MCARGO's own byte, not a crate
+    red(timg, tlst, "room MCARGO not a crate's room", r"mov bl, MS_IMSN0", "st_tcone",
+        lambda b: b"\x90" * len(b), lambda s: mcargoroom(s, tlst, random.Random(0x24B2), 120))
     # (REGULUS-SPEC 20.14) THE ROLL: each part of the draw doctored away
     tr = lambda s: troll(s, random.Random(0x3C15), 200)    # noqa: E731
     for name, pat, after in (

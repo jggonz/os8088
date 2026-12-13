@@ -358,8 +358,12 @@ st_tr       equ st_trfp + 4     ; STN_NTRG x 8: each trade good's role, stock
                                 ;   left, units it takes, net, ask, bid
 st_dnote    equ st_tr + STN_NTRG * 8 ; db (20.16.3) 1: the foot shows the
                                 ;   dock's NOTE (st_s_tlrn) until a key
+st_mfr      equ st_dnote + 1    ; db (24.6, 2026-12-13) MLS_FIRED: a FRESH dock
+                                ;   (st_tdock, one word with st_dnote) - a DOCK
+                                ;   step FIRED at a visit before opens again;
+                                ;   0 once a desk talk opened (st_mdock)
 ; (28.11, 28.12, C1) CONTRABAND (rrstnk.inc) and THE SURFACE RECORD
-st_tcon     equ st_dnote + 1    ; 16: SCR's find (tr_xcon, st_tfind)
+st_tcon     equ st_mfr + 1      ; 16: SCR's find (tr_xcon, st_tfind)
 st_surf     equ st_tcon + 16    ; db 1: the record is a SETTLED PLANET's
 st_kN0      equ st_surf + 1     ; db a backroom's / iflot's N
 st_kn       equ st_kN0 + 1      ; db the lot's least units

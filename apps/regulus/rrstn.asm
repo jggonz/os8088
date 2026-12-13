@@ -498,7 +498,8 @@ st_mbar:
 
 ; st_mdock - (24.6 DOCK, decision 5) A STATION'S DOCK in a run: the first
 ; log entry, in slot order, whose step is a DOCK (RESOLVED) on this node at
-; this POI or 0FFh (any station of the node) - FIRED, RRSL_MSN its slot + 1,
+; this POI or 0FFh (any station of the node), not FIRED this visit (24.6,
+; 2026-12-13: [st_mfr]) - FIRED, RRSL_MSN its slot + 1,
 ; its talk asked (node 0FFh: st_tmopen takes the step's own talk and
 ; chunk) -> CF=1 asked. Clobbers all but DS
 st_mdock:
@@ -513,8 +514,11 @@ st_mdock:
     call ms_ent
     cmp byte [es:bx + ML_SET], 0
     je .n
-    test byte [es:bx + ML_STATE], MLS_RES
-    jz .n
+    mov ah, [st_mfr]            ; RESOLVED, and (2026-12-13) not FIRED -
+    xor ah, MLS_RES | MLS_FIRED ; shown once a visit: NOT YET's `dock` and
+    and ah, [es:bx + ML_STATE]  ; any END come back to the menu - unless
+    cmp ah, MLS_RES             ; the dock is FRESH (st_tdock's st_mfr
+    jne .n                      ; MLS_FIRED: a FIRED of a visit before)
     mov ah, [es:RRST_RUN + RRRN_NODE]
     cmp [es:bx + ML_TNODE], ah
     jne .n
@@ -525,15 +529,10 @@ st_mdock:
     jne .n
 .k:
     push ax
-    mov ah, [es:bx + ML_STATE]
-    and ah, MLS_STEP
-    mov al, [es:bx + ML_HDR]
-    add al, ah
-    mov di, ms_hdr
-    call ms_load
+    call st_tmld                ; (its header, its step: ms_hdr, ms_stp)
     pop ax
     jc .n
-    cmp byte [ms_hdr + MS_KIND], MS_DOCK
+    cmp byte [ms_stp + MS_KIND], MS_DOCK
     je .y
 .n:
     inc ax
@@ -543,6 +542,7 @@ st_mdock:
     clc
     ret
 .y:
+    mov byte [st_mfr], 0        ; (the visit's desk talk opened)
     or byte [es:bx + ML_STATE], MLS_FIRED
     inc ax
     push es

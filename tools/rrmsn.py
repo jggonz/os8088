@@ -1301,6 +1301,27 @@ class Run:
         if k is not None:
             c['hold'], c['arm'] = rrship.hold_take(c['hold'], I_MSN0 + k, n, c['arm'])
 
+    # -- the DOCK (24.6, 2026-12-13: STN's st_mdock)
+    def dock_talk(self, node, poi, fresh):
+        """A station's dock in a run (24.6 DOCK): the first entry, in slot
+        order, RESOLVED on NODE at POI or 0FFh, whose step is a DOCK - and
+        NOT FIRED unless the dock is FRESH (the run's DOCK byte 0 before
+        it): a desk talk shows ONCE a visit, so its NOT YET (`dock`) and any
+        END come back to the menu, and it shows again at the next docking.
+        Marked FIRED -> its slot, or None"""
+        for k in range(LOG_N):
+            e = entry(self.m, k)
+            if not e['set'] or not e['state'] & MLS_RES or e['tnode'] != node \
+                    or e['tpoi'] not in (0xFF, poi):
+                continue
+            if e['state'] & MLS_FIRED and not fresh:
+                continue
+            if self.step(e['hdr'], e['step'])['kind'] != MS_DOCK:
+                continue
+            self.m[k * ML_SIZE + ML_STATE] |= MLS_FIRED
+            return k
+        return None
+
     # -- the talk's end (24.6)
     def talk_end(self, c):
         """a STEP's talk ended: an ARRIVE/SHORT step without KILL/GONE and

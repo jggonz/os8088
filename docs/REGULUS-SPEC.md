@@ -32633,6 +32633,30 @@ and asks the pages as a hail's talk. TLK's `st_tmopen` reads node 0FFh as
 board's). A talk that ends with no `mstep` leaves the step OPEN: it opens
 again at the next dock.
 
+**ONCE A VISIT** (the owner, 2026-12-13, PRICE OF SALT's desk: *NOT YET
+just replays the same dialog forever*). A DOCK talk's NOT YET is `dock ->
+END`, and `dock` (20.5) asks the STATION screen again - whose open ran
+`st_mdock` again, which never read the FIRED bit it set, so the desk talk
+came back at once, and an `-> END` ending (back to the station through the
+pages) did the same. **`st_mdock` now skips an entry FIRED** - the talk
+shown this visit - **unless the dock is FRESH**: `st_tdock` (the run's
+DOCK byte 0 before it: docked from the flight, never a CONTINUE or a
+screen's re-open) sets `st_mfr` to `MLS_FIRED`, which lets a FIRED left by
+a visit before through once, and `st_mdock` clears it when it opens a talk.
+So NOT YET (and any ending without an `mstep`, cargo aboard or not) drops
+to the station's menu for this visit and the desk talk shows again at the
+next docking; an `mstep` rewrites the entry's state, so a step it places
+at the same station still opens. A save made docked after such a talk
+CONTINUEs at the menu (not fresh, FIRED): the owner's trapped run. STN: the
+test folded into the RESOLVED test (+9 bytes), the clear at the open (+5),
+`st_tdock`'s byte write a word with `st_dnote` (+1), `st_mfr` one byte of
+bss after `st_dnote`; paid by the step's record loaded through `st_tmld`
+(-16): STN's image 50,252 -> 50,251, bss 9,137 -> 9,138, no layout or
+`RR_ABI` move. `rrmsn.Run.dock_talk` is the rule; `t_regulus_msnmod`'s
+`deskonce` holds `st_mdock` to it over random logs, FIRED bits and fresh
+docks (red: the FIRED test removed - the owner's endless desk; the fresh
+mark never spent).
+
 **A step's talk ending without an `mstep`** (TLK, `st_tfin`): an ARRIVE or
 SHORT step with neither KILL nor GONE is **FAILED** (decision 7's backstop:
 its place is resolved and cannot be met again). KILL and GONE wait for the
@@ -33055,6 +33079,51 @@ and random bits, and a SITE's offered `{PLACE}` to its taken one (red:
 `st_tpl` doctored to name the node; `st_tmpl`'s SITE arm doctored to name
 it; `st_tbrd`'s `call ms_sanc` doctored to none - the board names the node
 again and the offer and the log differ).
+
+#### 24.11.1 A mission's crate is room-gated (the owner, 2026-12-13; no `RR_ABI` move)
+
+*Found on PRICE OF SALT (`ledger.txt`, MG17BCN then MG17DESK): the owner
+reached the price beacon with a FULL hold. COPY THE TABLES was `give
+MCARGO 1; mstep 2` - the crate had nowhere to go (20.13.1: LEFT BEHIND)
+and `mstep 2` ran all the same, so the desk's HAND THEM OVER (`need MCARGO
+1`) greyed `CARGO NOT ABOARD` for a crate that never came aboard, and its
+NOT YET replayed the desk (24.6, below) - trapped.*
+
+**The rule, ENGINE-WIDE and the pack's:** a choice that gives MCARGO
+carries `room MCARGO n` among its CONDITIONS, `n` a literal at least the
+crates it gives (`rrtalk.mcargo_bad`, `--check`; a ROLL's outcome's give is
+its choice's). With no usable free cell the choice GREYS - `SHIP FULL`,
+the `room` reason the guest already had (`st_tcone`'s ROOM arm, MCARGO a
+crate's row: `MS_IMSN0`) - so neither the `give` nor the `mstep` after it
+runs. No guest byte moved: `room MCARGO` was built with 24.11; only the
+talks lacked it (29 choices in 14 files gained it; the 65 others - offers'
+`mission 0; give MCARGO`, the tolls, the halls - already had it).
+
+**The way out.** `--check` already refuses a node whose every choice has
+a condition (a dead end when all fail), so each step node whose only
+choices were crate gives (18 of them: MG17BCN, MG18HULK, MG23RIG,
+MG30BUOY, MG34HULK, MG40HULK, MG44FARM, MG49VOTER, MG50MARSHAL, MG56BUOY,
+MG62HULK, MG63YACHT, MG64ICE, MG67KEEL, GJ3POD, GJ5SKIM, GJ6RELIEF,
+GJ9DRONE) gained **`NO ROOM, LEAVE IT -> END`**, placed before the
+node's last choice so Esc still takes that one, and its talk `failend`
+(24.2): the talk ends with no `mstep`, so 24.6's backstop FAILS the step -
+the player's own decline, not an `mstep fail` on a choice, which 24.14's
+positive groups refuse. The owner
+preferred the step to stay OPEN for a return with room made; that needs
+the guest to un-FIRE an ARRIVE step and give its place back (the POI's
+WHERE YOU HAVE BEEN bit, a MISSION SITE's VISITED record - NAV's
+knowledge, 24.4.5), which STN (3 bytes idle) cannot carry, so the exit
+FAILS the mission, said (`MISSION FAILED`), as MG15ROCK's LEAVE IT always
+did. A run already advanced past its pickup with no crate aboard is not
+trapped: the desk's NOT YET leaves (24.6's 2026-12-13 note) and the log's
+Del abandons the mission (24.7).
+
+`rrtalk --selfcheck`'s `mcargo_selfcheck` plays MG17BCN full (both copies
+grey, no give, no mstep; the exit ends with none, `failend`) and with a free cell (the
+crate given, step 2); red: the room dropped is refused by `--check` and,
+played full, steps on with no crate. `t_regulus_stn`'s `mcargoroom` holds
+the guest's `room MCARGO` to `rrtalk.cond` over random holds of crates,
+goods and breaches, swept and not (red: the crate's row doctored away).
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 

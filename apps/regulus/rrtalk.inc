@@ -2248,11 +2248,12 @@ st_tpinch:
 ; slots back (RRSL_REFIT 1, the derived ship anew: st_pstat); a DEBT whose
 ; creditor is that faction COLLECTED once - min(credits, debt) - and if
 ; short the rest forgiven at standing -1 (ms_rep); the NOTE the foot shows
-; ([st_dnote] 1, in st_s_tlrn DEBT PAID n CR or UNPAID: STANDING -1).
+; ([st_dnote] 1, in st_s_tlrn DEBT PAID n CR or UNPAID: STANDING -1);
+; (24.6, 2026-12-13) [st_mfr] MLS_FIRED: st_mdock's desk talk owed afresh.
 ; ES = STATE on the way out; clobbers AX BX CX DX SI DI (st_oprep's
 ; callers keep nothing across it)
 st_tdock:
-    mov byte [st_dnote], 0
+    mov word [st_dnote], MLS_FIRED << 8 ; (st_mfr the byte after it)
     test byte [es:RRST_RUN + RRRN_TALKX], RRTX_JAM
     jz .d
     and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_JAM & 0FFh

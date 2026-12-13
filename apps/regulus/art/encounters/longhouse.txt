@@ -29,16 +29,18 @@ text THE ICE IS NEAR {PLACE}. HURRY. THE MEAD IS NOT GETTING COLDER.
 choice ON MY WAY -> END
 
 talk MG64ICE
+failend
 
 node ICE
 who none
 title GOOD ICE
 text CLEAR ICE, BLUE AT THE CORE. A BLOCK FROM THE EDGE IS EASY. A DEEP
 text CUT GIVES MORE, BUT THE ICE MAY SHIFT AGAINST THE HULL.
-choice CUT DEEP : room ICE $1; give MCARGO 1; mstep 2 -> ROLL
+choice CUT DEEP : room ICE $1; room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 : give ICE $1 -> DEEP
 roll 32 : hurt 5 -> SHIFTED
-choice CUT FROM THE EDGE : give MCARGO 1; mstep 2 -> EDGE
+choice NO ROOM, LEAVE IT -> END
+choice CUT FROM THE EDGE : room MCARGO 1; give MCARGO 1; mstep 2 -> EDGE
 
 node DEEP
 who none
