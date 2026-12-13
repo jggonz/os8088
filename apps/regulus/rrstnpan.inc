@@ -1183,27 +1183,16 @@ st_popopen:
     mov dx, 1
     mov byte [st_role], R_BG
     call st_span
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 3
-    mov cx, ax
-    inc cx
-    inc cx
+    mov ax, 3
+    mov cx, 2
     call .col
     mov byte [st_role], R_FRM
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 5
-    mov cx, ax
-    inc cx
+    mov ax, 5
+    mov cx, 1
     call .col
     mov byte [st_role], R_BG
-    mov si, [st_ly]
-    mov ax, [si + LT_RX]
-    add ax, 6
-    mov cx, ax
-    inc cx
-    inc cx
+    mov ax, 6
+    mov cx, 2
     call .col
     pop ax                      ; THE PANEL's rows
     mov [st_t4], ax
@@ -1216,7 +1205,10 @@ st_popopen:
     cmp cx, STN_PANR
     jb .r
     jmp st_foot
-.col:                           ; AX..CX from row 2 to the rectangle's end
+.col:                           ; CX columns from the right part's x + AX,
+    mov si, [st_ly]             ; from row 2 to the rectangle's end
+    add ax, [si + LT_RX]
+    add cx, ax
     mov bx, [st_xy]
     inc bx
     inc bx

@@ -24,9 +24,7 @@
 ; st_pgo - AL = PGK_*, AH = where the pages go back to (0 the flight: the
 ; screen closes; 1 the hold; 2 the station). Every row drawn whole
 st_pgo:
-    mov [st_pgk], al
-    mov [st_pfrom], ah
-    mov byte [st_pn], 0
+    mov byte [st_pn], 0         ; (st_pgo0 keeps AL and AH)
 st_pgo0:                        ; (the page kept: a new geometry)
     mov [st_pgk], al
     mov [st_pfrom], ah
@@ -71,11 +69,12 @@ st_pdraw:
     mov [st_pwide], ah
     xor ah, ah
     mov [st_pind], ax
-    mov word [st_pent], 0
-    mov byte [st_ipar], 0
-    mov byte [st_iln], 0
-    mov byte [st_ipb], 0
-    mov word [st_iopt], 0
+    xor ax, ax
+    mov [st_pent], ax
+    mov [st_ipar], al
+    mov [st_iln], al
+    mov [st_ipb], al
+    mov [st_iopt], ax
     mov al, RRK_TUTOR
     xor dl, dl
     mov ah, RRSV_TOPIC
@@ -142,8 +141,7 @@ st_pdraw:
     xor si, si
     call st_tput
 .nx:
-    mov es, [rr_ctx + RRC_MODELS]
-    inc word [st_t3]
+    inc word [st_t3]            ; (.r0 loads ES again)
     jmp .row
 .box:
     mov byte [st_pside], 0      ; (the next talk draws its box afresh)
@@ -273,8 +271,8 @@ st_pline:
     xor ch, ch
     mov si, [st_itxt]
     mov di, [st_pind]
-.c:
     jcxz .ce
+.c:
     mov al, [es:si]
     shl al, 1                   ; bit 7: a controls list's KEY cell
     jnc .c0                     ; (19.13.1) - the label role, chosen with
@@ -284,8 +282,7 @@ st_pline:
     mov [st_tb + di], al
     inc si
     inc di
-    dec cx
-    jmp short .c
+    loop .c
 .ce:
     cmp byte [es:si], ' '       ; (the break)
     jne .cs
@@ -442,9 +439,8 @@ st_pbox:
     mov [st_fa], si
     mov al, [es:si + RRFA_NB]   ; the face's pixels across: bytes x 8, or
     xor ah, ah                  ; x 4 on the CGA
-    mov cl, 3
+    mov cl, 4
     sub cl, [st_cpb]
-    inc cl
     shl ax, cl
     mov dx, [st_bw0]
     sub dx, ax
@@ -467,9 +463,8 @@ st_pbox:
     mov cl, [es:si + RRFA_NB]
     xor ch, ch
     push cx
-    mov cl, 3
+    mov cl, 4
     sub cl, [st_cpb]
-    inc cl
     pop dx
     shl dx, cl
     mov cl, [es:si + RRFA_H]
@@ -501,9 +496,8 @@ st_pbox:
     mov dl, [es:si + RRFA_PL]
     mov al, [es:di]
     xor ah, ah
-    mov cl, 3
+    mov cl, 4
     sub cl, [st_cpb]
-    inc cl
     shl ax, cl
     add ax, [st_fx]
     mov bl, [es:di + 1]
@@ -624,9 +618,8 @@ st_fbl:
     mov [st_t6], dl
     push si
     mov si, ax
-    mov cl, 3                   ; the card byte: x / 8, or x / 4 (CGA)
+    mov cl, 4                   ; the card byte: x / 8, or x / 4 (CGA)
     sub cl, [st_cpb]
-    inc cl
     shr si, cl
     mov ax, [st_vxc]
     cmp byte [st_cpb], 1
