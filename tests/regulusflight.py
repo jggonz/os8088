@@ -660,8 +660,12 @@ PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 # (RR_SIMVER 73, 26.15: TS_DMG's tier 3 60, was 76 - the KITE's s27 and the
 # LANTERN's s27 armour arms flew the same; the host's sweep's next seeds
 # whose every arm bites at tier 3: s28, s30)
-CLASSES = ((0, 1, 21, 1), (1, 1, 28, 3), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 30, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
+# (RR_SIMVER 76, the missile cooldown (12.7.2.1): the player's missiles a
+# launch per 3 s - the WREN's s21, the KITE's s28, the PILGRIM's s30 and the
+# LANTERN's s28 armour arms flew the same; the host's sweep's first seeds
+# from 21 whose every arm bites: s22, s35, s23, s48)
+CLASSES = ((0, 1, 22, 1), (1, 1, 35, 3), (2, 1, 23, 3), (3, 0, 24, 4),
+           (4, 3, 23, 3), (5, 5, 26, 4), (6, 1, 48, 1), (7, 4, 31, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
@@ -901,7 +905,10 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # arm flew the same and LODESTONE's s47 raider died inside 240 ticks;
         # the host's sweep - seed 55 and seed 49 the first whose every arm
         # parts with the fight still on)
-        ("corsair.cor", 0, 55, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 76, the missile cooldown, 12.7.2.1: seed 55's
+        # NOVA_MSL_RULE arm flew the same; seed 43 is the first of 43-89
+        # whose every arm parts with the fight still on, the host's sweep)
+        ("corsair.cor", 0, 43, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees

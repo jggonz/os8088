@@ -6863,7 +6863,14 @@ the bot's and the PERSON's volley, not a person's spaced shots.
 RED: with `MSL_COOL` 0 (75's rule) some of them part from the reference.
 `regulusflight` (3d): the arms legs that launch missiles are flown by FLT
 tick for tick, and RED: the reference without the rule parts from at
-least one of them.
+least one of them. `t_regulus_ait` flies FLT's tick under unicorn against
+the reference through its cases, launches included. Fewer player missiles
+took the teeth out of some legs' arms, re-seeded by the host's sweeps:
+`regulusflight`'s classes (3c) WREN s21 -> s22, KITE s28 -> s35, PILGRIM
+s30 -> s23, LANTERN s28 -> s48 (the armour arm flew the same), CORONA's
+leg s55 -> s43 (NOVA_MSL_RULE's); `t_regulus_flee`'s escaping chase s2
+-> s7; `lantern-fighter-s3` back from s6 (FETCH's arm); one
+`t_regulus_ait` case added for the third LATERAL lead.
 
 ### 12.7.3 THE WEAPON TABLE (`rrship.WEAPONS`, ids 1..18)
 
@@ -36873,10 +36880,10 @@ the reaction still carries a fast turn past the ship: 0% won, on screen 56%, on 
 matchups (stock WREN v the tier-0 RAIDER x4 and PROWLER, 120 fights, the
 median of the per-fight ratios) PERSON / BOT is **1.30** where it was 1.70,
 so **`PERSON_K` 1.10** (1.44 / 1.30; it was 0.83) - the PERSON is now a
-little QUICKER than the owner. **`ttk --check`** (6 seeds, before the
-missile rule; pilot s, x 1.10 human s): EARLY 48 / 79 (53 / 86), MID 65 /
-116 (72 / 127), LATE 37 / 91 (41 / 100), END 97 / 140 (106 / 154) - every
-band MEETS its target. A pilot that keeps the ship on its nose needs a
+little QUICKER than the owner. **`ttk --check`** (6 seeds, at 76 with the
+missile rule; median / 90th, pilot s and x 1.10 human s): EARLY 49 / 83
+(54 / 91), MID 65 / 116 (71 / 128), LATE 38 / 96 (41 / 106), END 97 / 141
+(107 / 155) - every band MEETS its target and the exploit rule. A pilot that keeps the ship on its nose needs a
 TURN upgrade less: TURN3 at MID (the WREN with a FLINT, `t_regulus_ttk`'s
 UPGRADES HELP, 4 rows x tiers 3-4 x 8 seeds) won 55 -> 69% without
 anticipation and 67 -> 69% with it, on screen 75 -> 86% and 81 -> 90% -
