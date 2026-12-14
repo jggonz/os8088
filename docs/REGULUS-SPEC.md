@@ -20735,7 +20735,23 @@ debug package into a tree of its own, `build/rrendsk/regulus360.img` (and
 - Costs, the debug build only: SHL +323 bytes, NAV +90; REGULUS NEEDS
   443 KB of 454. Delete the knob's blocks (`%ifdef RRDBG_ENDSKIRM` in
   `rrshl.asm` and `rrnav.asm`, the Makefile's `RRDBG_ENDSKIRM` lines,
-  `rrenc.py`'s `endskirm`) when the end fights are tuned.
+  `rrenc.py`'s `endskirm`, `rrnav.py`'s `EndSkirm` / `endskirm_*` and its
+  selfcheck group 20) when the end fights are tuned.
+- **Replaying one** (2026-12-14, [REGULUS-END-FIGHTS-PLAN.md](plans/REGULUS-END-FIGHTS-PLAN.md)
+  1): `rrnav.play_system` DIVERGES in ticks 0..255 on every debug END FIGHT
+  - not a lockstep fault: the arm moves the simulation where the `.RRC`
+  cannot see it. The request rides in `RRSN_SYSSEED` (the scenario
+  packet, not recorded), and `sh_dchain`'s cleared result and full SHIELD
+  and ENERGY are written between ticks, by SHL's frame, 0 or more FROZEN
+  ticks after the win (no EVENT). The host twin `rrnav.EndSkirm` does both;
+  `rrnav.py endskirm FILE` (`endskirm_find`, `endskirm_play`) finds the
+  pilot and the fight and SEARCHES each chain's frozen ticks against the
+  checkpoints (up to `ENDSK_DELAY_MAX`). The owner's three recordings of
+  VANCE ALL (`RR_SIMVER` 74) replay whole with chain delays 0 and 1.
+  `rrnav --selfcheck` group 20 records a host debug END FIGHT and replays
+  it (RED ARMS: `play_system` diverges in ticks 0..255; no delay search
+  diverges after the win). A real END mission spawns through `ne_fire`
+  and chains nothing: untouched.
 
 #### 18.26.6 Versions, bytes and checks
 
