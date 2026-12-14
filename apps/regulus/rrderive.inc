@@ -168,13 +168,11 @@ rd_derive:
     cmp bx, 6
     jb .pt
     mov bx, RRSH_UPG + 4        ; 4 THE SHIELD's and THE PLANT's upgrades
-.up:                            ; (a stat 1..2, a grade 1..3, else none)
-    mov al, [es:RDSH + bx]
-    mov cl, al
+.up:                            ; (a stat 1..2, a grade 1 to its cap - the
+    mov al, [es:RDSH + bx]      ; SHIELD's CAPACITY RD_CAPS, the rest 3,
+    mov cl, al                  ; 12.7.5.3 - else none)
     and cl, 0Fh
     jz .un
-    cmp cl, 3
-    ja .un
     shr al, 1
     shr al, 1
     shr al, 1
@@ -182,6 +180,15 @@ rd_derive:
     jz .un
     cmp al, 2
     ja .un
+    cmp cl, RD_CAP3
+    jbe .ug
+    cmp bx, RRSH_UPG + 6        ; (past 3: the SHIELD's CAPACITY alone)
+    jae .un
+    cmp al, 1
+    jne .un
+    cmp cl, RD_CAPS
+    ja .un
+.ug:
     cmp bx, RRSH_UPG + 6
     jae .pl
     cmp al, 1
@@ -236,9 +243,9 @@ rd_derive:
     jb .up
     mov al, [es:RDSH + RRSH_DRVUP]  ; 4a THE DRIVE's upgrades (REGULUS-SPEC
     push ax                     ; 12.7.5.2): TURN (the low nibble) turn_rate
-    and al, 0Fh                 ; x (DTURN + g) / DTURN, to 255; SPEED (high)
-    mov bx, RD_DTURN            ; x (DSPEED + g) / DSPEED - each at least
-    call rd_dnib                ; + g; a nibble past 3 none
+    and al, 0Fh                 ; x (DTURN + 3g) / DTURN, to 255; SPEED (high)
+    mov bx, RD_DTURN            ; x (DSPEED + 3g) / DSPEED - each at least
+    call rd_dnib                ; + g; a nibble past RD_GMAX none (12.7.5.3)
     jc .d0
     mov al, [es:di + FSS_turn_rate]
     xor ah, ah
@@ -426,17 +433,18 @@ rd_uid:
 .x:
     ret
 
-; rd_dnib - AL = a DRIVE grade nibble: CF=1 none (0, or past 3), else CL =
-; the grade
+; rd_dnib - AL = a DRIVE grade nibble: CF=1 none (0, or past RD_GMAX), else
+; CL = the grade
 rd_dnib:
     mov cl, al
     dec al
-    cmp al, 3
+    cmp al, RD_GMAX
     cmc
     ret
 
-; rd_mden - AX = v, CL = g, BX = den: AX = min(0FFFFh, max(v x (den + g) /
-; den, v + g)) - a DRIVE grade (rrship.up_den). Clobbers CX DX SI
+; rd_mden - AX = v, CL = g, BX = den: AX = min(0FFFFh, max(v x (den +
+; RD_DSTEP g) / den, v + g)) - a DRIVE grade (rrship.up_den, 12.7.5.3).
+; Clobbers CX DX SI
 rd_mden:
     xor ch, ch
     mov si, ax
@@ -444,6 +452,12 @@ rd_mden:
     jnc .a
     mov si, 0FFFFh
 .a:
+%if RD_DSTEP != 3
+ %error "rd_mden: den + 3g (rrship.DRV_STEP)"
+%endif
+    mov dx, cx
+    shl cx, 1
+    add cx, dx
     add cx, bx
     mul cx
     cmp dx, bx                  ; (a quotient past a word: the top)
@@ -471,6 +485,17 @@ rd_m8:
     shr ax, 1
     shr ax, 1
     shr ax, 1
+    ret
+
+; rd_m40 - AL x CH / RD_DEN5 -> AX (a five-grade stat's (40 +- 3g) / 40,
+; 12.7.5.3). Clobbers BX (writes nothing: rd_derive is image-only, 12.7.13.1)
+rd_m40:
+    push dx
+    mul ch
+    xor dx, dx
+    mov bx, RD_DEN5
+    div bx
+    pop dx
     ret
 
 ; THE MINIMUM STEP (the owner, 2026-12-12; REGULUS-SPEC 12.7.5.1;
@@ -520,7 +545,7 @@ rd_wup:
     mov cl, al
     and cl, 0Fh                 ; CL = the grade
     jz .x
-    cmp cl, 3
+    cmp cl, RD_GMAX
     ja .x
     shr al, 1
     shr al, 1
@@ -540,8 +565,13 @@ rd_wup:
     test si, 1
     jz .x
     cmp al, RD_FOCUS
-    jne .go
+    jne .g3
     cmp cl, RD_FOCUSCAP
+    ja .x
+.g3:
+    cmp cl, RD_CAP3             ; (12.7.5.3) past grade 3: RATE and POWER
+    jbe .go                     ; alone (stats 1, 2)
+    cmp al, 2
     ja .x
 .go:
     mov bl, al
@@ -551,16 +581,51 @@ rd_wup:
 .x:
     ret
 .tab:       dw .rate, .power, .sb, .hb, .eff, .x, .pierce, .range, .vel, .seek, .focus, .cool
-.rate:                          ; cool x (8 - g) / 8, at most cool - g
-    mov ch, 8                   ; (the minimum step), at least 1
-    sub ch, cl
-    mov al, [es:di + FSW_cool]
-    mov ah, 1
-    call rd_mdn
+.rate:                          ; cool x (40 - 3g) / 40 (12.7.5.3), at most
+    call .g5                    ; cool - g (the minimum step), at least 1
+    neg ch
+    add ch, RD_DEN5
+    mov bx, FSW_cool
+    call .m5
+    sub si, bx                  ; SI = cool - g (signed)
+    cmp ax, si
+    jle .r1
+    xchg ax, si
+.r1:
+    cmp ax, 1
+    jge .r2
+    mov ax, 1
+.r2:
     mov [es:di + FSW_cool], al
     ret
-.power:                         ; dmg x (8 + g) / 8, at least dmg + g (the
-    mov bx, FSW_dmg             ; minimum step), to 255
+.power:                         ; dmg x (40 + 3g) / 40 (12.7.5.3), at least
+    call .g5                    ; dmg + g (the minimum step), to 255
+    add ch, RD_DEN5
+    mov bx, FSW_dmg
+    call .m5
+    add si, bx                  ; SI = dmg + g
+    cmp ax, si
+    jae .p1
+    xchg ax, si
+.p1:
+    mov bx, FSW_dmg
+    jmp short .cap
+.m5:                            ; BX a field: AX = it x CH / 40, SI = it,
+    mov al, [es:di + bx]        ; BX = g
+    xor ah, ah
+    mov si, ax
+    call rd_m40
+    mov bl, cl
+    xor bh, bh
+    ret
+.g5:                            ; CH = RD_STEP5 g
+%if RD_STEP5 != 3
+ %error "rd_wup: 3g (rrship.UP_STEP5)"
+%endif
+    mov ch, cl
+    shl ch, 1
+    add ch, cl
+    ret
 .up8:
     mov ch, 8
     add ch, cl

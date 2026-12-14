@@ -543,13 +543,14 @@ def main():
     # greys it at its max; unconditional at its max, said
     c, tr = R.play(fits, [2], R.ctx_new(), nodes=gn)
     eq(c["ship"]["upg"][4:6], [0x11, 0], "SHIELD CAPACITY granted: grade 1")
+    top = RS.UPS_CAP[RS.UPS_CAPACITY]               # (12.7.5.3: CAPACITY's cap, 5)
     sh3 = RS.ship_fresh(0)
-    sh3["upg"][4] = 0x13
+    sh3["upg"][4] = 0x10 | top
     c, tr = R.play(fits, [2], R.ctx_new(ship=sh3), nodes=gn)
-    eq(tr[-1], ("grey", 2, "AT ITS MAX"), "at grade 3: TUNE THE SHIELD greyed, AT ITS MAX")
+    eq(tr[-1], ("grey", 2, "AT ITS MAX"), "at grade %d: TUNE THE SHIELD greyed, AT ITS MAX" % top)
     c, tr = R.play(fits, [3], R.ctx_new(ship=sh3), nodes=gn)
-    eq((tr[-1], c["ship"]["upg"][4:6]), (("left", R.MAXED), [0x13, 0]),
-       "at grade 3 unconditionally: nothing changed, UPGRADE AT ITS MAX said")
+    eq((tr[-1], c["ship"]["upg"][4:6]), (("left", R.MAXED), [0x10 | top, 0]),
+       "at grade %d unconditionally: nothing changed, UPGRADE AT ITS MAX said" % top)
     # red arms: an install that displaces; a room that forgets the slots
     real = RS.slot_thing
     RS.slot_thing = lambda v, sl: None

@@ -206,7 +206,11 @@ UPP_NAMES = (None, 'OUTPUT', 'STORE')
 # TURN grade the low nibble, the SPEED grade the high, a nibble past 3 none
 UPD_TURN, UPD_SPEED = 1, 2
 UPD_NAMES = (None, 'TURN', 'SPEED')
-DRV_TURN_DEN, DRV_SPEED_DEN = 10, 10   # (COMBAT BALANCE PASS 1, RR_SIMVER 73,
+DRV_TURN_DEN, DRV_SPEED_DEN = 50, 50   # (FIVE GRADES, 12.7.5.3, 2026-12-14: x (50 + 3g) /
+                        # 50 - grade 5 is the old grade 3's +30%; until then
+                        # 10, 10 and x (10 + g) / 10 over three grades)
+DRV_STEP = 3            # (12.7.5.3) a DRIVE grade's numerator step: den + DRV_STEP x g
+                        # (COMBAT BALANCE PASS 1, RR_SIMVER 73,
                         # REGULUS-SPEC 26.15: TURN +20/40/60%, was +10/20/30%;
                         # SPEED +10/20/30%, was +5/10/15% - measured, the old
                         # grades moved no fight: "upgrades need to help")
@@ -215,11 +219,31 @@ DRV_TURN_DEN, DRV_SPEED_DEN = 10, 10   # (COMBAT BALANCE PASS 1, RR_SIMVER 73,
                         # a KITE's grade-3 pitch 1.25 x 1.3 = 1.625 x stock,
                         # 1.6 before pass 2. STN's DRIVE pane drops its 255
                         # clamp on TURN: emit_dtab asserts no class needs it)
-UPS_CAP_STEP = 40       # the SHIELD part's CAPACITY: shield_max + this a grade (RD_CAPSTEP;
+UPS_CAP_STEP = 24       # (12.7.5.3, FIVE GRADES: + 24g, grade 5 the old grade 3's + 120;
+                        # 40 over three grades until 2026-12-14) the SHIELD part's CAPACITY: shield_max + this a grade (RD_CAPSTEP;
                         # 26.15: was 25 - grade 3 moved no fight)
-UP_GRADE_MAX = 3
-UP_CAP = {UP_FOCUS: 2}  # FOCUS to grade 2 on any one weapon (11.6)
-UP_VALUE = 200          # an upgrade's value: UP_VALUE x grade squared (4.4)
+UP_GRADE_MAX = 5        # (12.7.5.3, the owner 2026-12-14: FIVE GRADES) the grade
+                        # nibble's top; each stat's own cap below
+# (12.7.5.3) a stat's CAP: the five that matter - RATE, POWER, the SHIELD's
+# CAPACITY, the DRIVE's TURN and SPEED - to grade 5 (grade 5 the old grade
+# 3's effect, the steps between finer); every other stat keeps its three
+# grades as built (FOCUS 2: 11.6)
+UP_CAP = {UP_RATE: 5, UP_POWER: 5, UP_SHIELDB: 3, UP_HULLB: 3, UP_EFFIC: 3, UP_MAGAZINE: 3,
+          UP_PIERCE: 3, UP_RANGE: 3, UP_VELOCITY: 3, UP_SEEKER: 3, UP_FOCUS: 2, UP_COOLANT: 3}
+UPS_CAP = {UPS_CAPACITY: 5, UPS_REGULATOR: 3}
+UPP_CAP = {UPP_OUTPUT: 3, UPP_STORE: 3}
+UPD_CAP = {UPD_TURN: 5, UPD_SPEED: 5}
+UP_DEN5 = 40            # (12.7.5.3) RATE cool x (40 - 3g) / 40, POWER dmg x (40 + 3g) / 40
+UP_STEP5 = 3
+# (12.7.5.3, docs/plans/REGULUS-CREDITS-PLAN.md) THE PRICE LADDER: grade g costs
+# UP_PRICE[g - 1] at the station's level (19.18.11); until 2026-12-14
+# UP_VALUE x (2g - 1) = 200 / 600 / 1000
+UP_PRICE = (100, 150, 200, 300, 450)
+# an upgrade's WORTH (an instance's value, a fit's fee, a take's rank): the
+# ladder's summed price to its grade (it was UP_VALUE x g^2 = the summed
+# 200 / 600 / 1000 exactly; on five grades g^2 would not be)
+UP_WORTH = tuple(sum(UP_PRICE[:g]) for g in range(UP_GRADE_MAX + 1))
+UP_VALUE = UP_PRICE[0]  # (the emitted STN_NUPG: grade 1's price, the old name)
 
 
 def up(stat, grade):
@@ -232,17 +256,19 @@ def up_fits(wid, stat):
     the owner's rule of 2026-12-12 (no grade may round to nothing,
     REGULUS-SPEC 12.7.5.1), only where all three grades have room to
     change it: EFFICIENCY on 3 energy a shot or more (ARBALEST's 1 is
-    refused), MAGAZINE on a weapon with a RESERVE (LODESTONE has none), a
+    refused), RATE (12.7.5.3, its five grades) on a cool of 6 or more
+    (VIGIL's and THRESHER's 4 are refused: grades 4 and 5 would round to
+    nothing), MAGAZINE on a weapon with a RESERVE (LODESTONE has none), a
     BREAKER on a nibble of 4 or less (minstep_problems proves the rest);
     and never a stat the weapon's rule does not READ: POWER on CORONA (its
     damage is its energy / 8), FOCUS on an ARC, a BURST or the NOVA (they
     hit by arc, cone and range, never by the beam's area)."""
     r = WEAPONS[wid]
     f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-    return {UP_RATE: f != WT_AUTO, UP_POWER: f != WT_AUTO and not (f == WT_BEAM and fx == FX_NOVA),
+    return {UP_RATE: f != WT_AUTO and r['rec']['cool'] > UP_CAP[UP_RATE], UP_POWER: f != WT_AUTO and not (f == WT_BEAM and fx == FX_NOVA),
             UP_SHIELDB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] >> 4) <= NIB_TOP - 3,
             UP_HULLB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] & 15) <= NIB_TOP - 3,
-            UP_EFFIC: r['rec']['energy'] >= UP_GRADE_MAX and f != WT_AUTO,
+            UP_EFFIC: r['rec']['energy'] >= 3 and f != WT_AUTO,
             UP_MAGAZINE: r['rack'] > 0 and r['racks'] > 0,
             UP_PIERCE: f != WT_AUTO, UP_RANGE: f != WT_AUTO,
             UP_VELOCITY: f in (WT_BOLT, WT_MSL), UP_SEEKER: f == WT_MSL,
@@ -269,20 +295,21 @@ def _nib(v, g):
     return max(-8, min(NIB_TOP, n)) & 15
 
 
-def up_more(v, num, g, top):
-    """A grade that RAISES a stat: v x num / 8 (a floor) - and, the owner's
-    MINIMUM STEP (2026-12-12: "we should never end up with 'rounds down to
-    doing nothing'"), at least v + g - then at most `top`."""
-    n = v * num // 8
+def up_more(v, num, g, top, den=8):
+    """A grade that RAISES a stat: v x num / den (a floor; 8, or UP_DEN5 for
+    a five-grade stat) - and, the owner's MINIMUM STEP (2026-12-12: "we
+    should never end up with 'rounds down to doing nothing'"), at least
+    v + g - then at most `top`."""
+    n = v * num // den
     if MINSTEP:
         n = max(n, v + g)
     return min(top, n)
 
 
 def up_den(v, den, g, top):
-    """A DRIVE grade (12.7.5.2): v x (den + g) / den (a floor), at least
-    v + g (the minimum step), at most `top`."""
-    n = v * (den + g) // den
+    """A DRIVE grade (12.7.5.2, 12.7.5.3): v x (den + DRV_STEP x g) / den (a
+    floor), at least v + g (the minimum step), at most `top`."""
+    n = v * (den + DRV_STEP * g) // den
     if MINSTEP:
         n = max(n, v + g)
     return min(top, n)
@@ -291,10 +318,10 @@ def up_den(v, den, g, top):
 def drv_ups(b):
     """The ship record's DRIVE byte (RRSH_DRVUP) as the two upgrade bytes
     the slots read ((UPD_TURN << 4) | g, (UPD_SPEED << 4) | g; 0 none) - the
-    file is hostile: a nibble past 3 is no grade."""
+    file is hostile: a nibble past its cap (5) is no grade."""
     t, s = b & 15, b >> 4 & 15
-    return ((UPD_TURN << 4 | t) if 1 <= t <= UP_GRADE_MAX else 0,
-            (UPD_SPEED << 4 | s) if 1 <= s <= UP_GRADE_MAX else 0)
+    return ((UPD_TURN << 4 | t) if 1 <= t <= UPD_CAP[UPD_TURN] else 0,
+            (UPD_SPEED << 4 | s) if 1 <= s <= UPD_CAP[UPD_SPEED] else 0)
 
 
 def drv_byte(ups):
@@ -302,7 +329,7 @@ def drv_byte(ups):
     DRIVE byte."""
     b = 0
     for u in ups:
-        if u and 1 <= u & 15 <= UP_GRADE_MAX:
+        if u and 1 <= u & 15 <= UPD_CAP.get(u >> 4, 0):
             if u >> 4 == UPD_TURN:
                 b = b & 0xF0 | u & 15
             elif u >> 4 == UPD_SPEED:
@@ -333,13 +360,13 @@ def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
     for u in ups:
         if not u:
             continue
-        st, g = u >> 4, u & 3
-        assert up_fits(wid, st) and 1 <= g <= UP_CAP.get(st, UP_GRADE_MAX), (wid, u)
+        st, g = u >> 4, u & 15
+        assert up_fits(wid, st) and 1 <= g <= UP_CAP[st], (wid, u)
         k = w['kind'] & S.WK_MASK
-        if st == UP_RATE:
-            w['cool'] = up_less(w['cool'], 8 - g, 8, g, 1)
-        elif st == UP_POWER:
-            w['dmg'] = up_more(w['dmg'], 8 + g, g, 255)
+        if st == UP_RATE:               # (12.7.5.3: five grades, grade 5 the old 3's 5/8)
+            w['cool'] = up_less(w['cool'], UP_DEN5 - UP_STEP5 * g, UP_DEN5, g, 1)
+        elif st == UP_POWER:            # (...and its 11/8)
+            w['dmg'] = up_more(w['dmg'], UP_DEN5 + UP_STEP5 * g, g, 255, UP_DEN5)
         elif st == UP_SHIELDB:
             w['split'] = _nib(w['split'] >> 4, g) << 4 | (w['split'] & 15)
         elif st == UP_HULLB:
@@ -370,7 +397,7 @@ def reserve(wid, ups=(0, 0), rack=None):
     whose rule is a round back a jump)."""
     r = WEAPONS[wid]
     n = r['rack'] if rack is None else rack
-    g = sum(u & 3 for u in ups if u >> 4 == UP_MAGAZINE)
+    g = sum(u & 15 for u in ups if u >> 4 == UP_MAGAZINE)
     return n * (r['racks'] + g) if r['racks'] else 0
 
 
@@ -807,8 +834,9 @@ def arm_base(e):
 
 
 def up_value(ups):
-    """What upgrades are worth: UP_VALUE x grade squared each (12.7.5)."""
-    return sum(UP_VALUE * (u & 3) ** 2 for u in ups if u)
+    """What upgrades are worth (12.7.5, 12.7.5.3): the ladder's summed price
+    to each one's grade (UP_WORTH), at the level 100"""
+    return sum(UP_WORTH[min(u & 15, UP_GRADE_MAX)] for u in ups if u)
 
 
 def item(it, arm=None):
@@ -1499,13 +1527,13 @@ def fitted(cls, parts, upg=(0,) * 8):
     # OUTPUT + g (+1 at grades 2 and 3 until the minimum step, 2026-12-12),
     # STORE energy_max x (8 + 2g) / 8 - each at least a unit a grade
     for u in upg[4:6]:
-        st, g = u >> 4, u & 3
+        st, g = u >> 4, u & 15
         if st == UPS_CAPACITY:
             d['shield_max'] = min(0xFFFF, d['shield_max'] + UPS_CAP_STEP * g)
         elif st == UPS_REGULATOR:
             d['shield_delay'] = up_less(d['shield_delay'], 8 - g, 8, g, 0)
     for u in upg[6:8]:
-        st, g = u >> 4, u & 3
+        st, g = u >> 4, u & 15
         if st == UPP_OUTPUT:
             d['plant'] += g if MINSTEP else (1 if g >= 2 else 0)
         elif st == UPP_STORE:
@@ -1557,8 +1585,8 @@ def minstep_problems():
         sts = [x for x in range(1, 13) if up_fits(wid, x)]
         for st in sts:
             say, dirn = UP_SAYS[st]
-            cap = UP_CAP.get(st, UP_GRADE_MAX)
-            others = [0] + [up(x, g) for x in sts if x != st for g in range(1, UP_CAP.get(x, UP_GRADE_MAX) + 1)]
+            cap = UP_CAP[st]
+            others = [0] + [up(x, g) for x in sts if x != st for g in range(1, UP_CAP[x] + 1)]
             for o in others:
                 for first in (True, False):
                     for b in bonus:
@@ -1575,16 +1603,16 @@ def minstep_problems():
                                         WEAPONS[wid]['name'], UP_NAMES[st], g, prev, v, o, b))
                                 prev = v
     for k in range(len(CLASSES)):
-        for base, says, ps in ((4, UPS_SAYS, PS_SHIELD), (6, UPP_SAYS, PS_PLANT)):
+        for base, says, ps, caps in ((4, UPS_SAYS, PS_SHIELD, UPS_CAP), (6, UPP_SAYS, PS_PLANT, UPP_CAP)):
             pids = [0] + [i for i in range(1, PART_N) if PARTS[i] and PARTS[i]['slot'] == ps]
             for pid in pids:
                 parts = [0] * 6
                 parts[ps] = pid
                 for st, (fld, dirn) in says.items():
-                    others = [0] + [up(x, g) for x in says if x != st for g in range(1, UP_GRADE_MAX + 1)]
+                    others = [0] + [up(x, g) for x in says if x != st for g in range(1, caps[x] + 1)]
                     for o in others:
                         prev = None
-                        for g in range(UP_GRADE_MAX + 1):
+                        for g in range(caps[st] + 1):
                             upg = [0] * 8
                             upg[base], upg[base + 1] = (up(st, g) if g else 0), o
                             v = fitted(k, parts, upg)[0][fld]
@@ -1606,10 +1634,10 @@ def minstep_problems():
             parts[PS_DRIVE] = pid
             for st, fld in UPD_SAYS.items():
                 ot = [x for x in UPD_SAYS if x != st][0]
-                for og in range(UP_GRADE_MAX + 1):
+                for og in range(UPD_CAP[ot] + 1):
                     for cargo in loads:
                         prev = None
-                        for g in range(UP_GRADE_MAX + 1):
+                        for g in range(UPD_CAP[st] + 1):
                             upg = [0] * 8 + [drv_byte((up(st, g) if g else 0, up(ot, og) if og else 0))]
                             v = derive_fields(k, parts, cargo, upg)[fld]
                             if prev is not None and v <= prev:
@@ -1776,7 +1804,7 @@ def ship_clean(sh):
         parts[n] = w
         for j in (2 * n, 2 * n + 1):
             u = up_clean(SL_GUN, (upg[j],))[0]
-            if u and not (0 < w < W_N and up_fits(w, u >> 4) and u & 15 <= UP_CAP.get(u >> 4, UP_GRADE_MAX)):
+            if u and not (0 < w < W_N and up_fits(w, u >> 4) and u & 15 <= UP_CAP[u >> 4]):
                 u = 0
             upg[j] = u
     for slot in range(2, PART_SLOTS):
@@ -2257,11 +2285,11 @@ def ship_fresh(cls, parts=(0,) * PART_SLOTS):
 # The gauges FFFF (fl_shipin takes the least of the saved and the derived:
 # the derived ship's, full), the routing BAL, no reserve (a skirmish has no
 # run to reload from), no utility but the stock.
-SKIRM_TIER_MAX = 3
+SKIRM_TIER_MAX = 5                      # (12.7.5.3: five grades; 3 until 2026-12-14)
 SKIRM_WUPS = (UP_RATE, UP_POWER)        # a mount's two (26.15's ranking)
 SKIRM_SUPS = (UPS_CAPACITY, UPS_REGULATOR)
 SKIRM_PUPS = (UPP_OUTPUT, UPP_STORE)
-SKIRM_JINK = 3                          # the grade that adds JINK
+SKIRM_JINK = 5                          # the grade that adds JINK (the top: 3 until 12.7.5.3)
 
 
 def skirm_guns(cls):
@@ -2278,8 +2306,9 @@ def skirm_fit(cls, grade):
     if not grade:
         return None
     assert 1 <= grade <= SKIRM_TIER_MAX
-    w = [up(s, grade) for s in SKIRM_WUPS]
-    upg = w + w + [up(s, grade) for s in SKIRM_SUPS] + [up(s, grade) for s in SKIRM_PUPS]
+    w = [up(s, min(grade, UP_CAP[s])) for s in SKIRM_WUPS]     # (12.7.5.3: a stat
+    upg = w + w + [up(s, min(grade, UPS_CAP[s])) for s in SKIRM_SUPS] + \
+        [up(s, min(grade, UPP_CAP[s])) for s in SKIRM_PUPS]     # at its cap, never past)
     return dict(set=1, cls=cls, hull=0xFFFF, shield=0xFFFF, energy=0xFFFF, ammo=[0xFF, 0xFF],
                 flares=0xFF, route=0, parts=skirm_guns(cls) + [0] * (PART_SLOTS - 2), brk=0,
                 hdmg=0, jfuel=0, util=[0, 0], upg=upg, rsv=[0, 0], sfuel=0,
@@ -2354,7 +2383,7 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 21                     # 21: RR_ABI 183 - THE REAL PERKS AND UPGRADES (run_perks the PERK FLAGS, the upgrade flags and the tank level; perks_owned re-meant, REGULUS-SPEC 15.10.2); 20: RR_ABI 181 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 912, REGULUS-SPEC 28.18.4); 19: RR_ABI 180 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 880, REGULUS-SPEC 24.9.1); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 22                     # 22: RR_ABI 192 - FIVE UPGRADE GRADES (an upgrade byte's grade 1-3 re-meant: grade 5 the old 3's effect, REGULUS-SPEC 12.7.5.3); 21: RR_ABI 183 - THE REAL PERKS AND UPGRADES (run_perks the PERK FLAGS, the upgrade flags and the tank level; perks_owned re-meant, REGULUS-SPEC 15.10.2); 20: RR_ABI 181 - EACH PRODUCER ITS OWN GOOD (run_mplan 32: the RUN part 912, REGULUS-SPEC 28.18.4); 19: RR_ABI 180 - THE BOARDS' TAKEN ROWS (run_bmask 18: the RUN part 880, REGULUS-SPEC 24.9.1); 18: RR_ABI 179 - THE STATIONS BESIDE A SETTLEMENT (run_mnear 32: the RUN part 862, REGULUS-SPEC 28.17.5); 17: RR_ABI 167 - THE TRADE RECORDS and the stations' kinds (run_trade 64, run_mkind 32: the RUN part 830, REGULUS-SPEC 28.5-28.6); 16: RR_ABI 165 - JUMP FUEL IN UNITS (the ship record's jfuel and the stations' records' nibble in units, REGULUS-SPEC 27.11); 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
@@ -4051,10 +4080,21 @@ def slot_list(v, station=False):
 
 def up_clean(sl, ups):
     """Upgrade bytes as a reader takes them (the file is hostile): a stat the
-    slot's kind has (1..12 a weapon's, 1..2 a part's) and a grade 1..3, else
-    0 - no upgrade."""
+    slot's kind has (1..12 a weapon's, 1..2 a part's) and a grade 1 to its
+    CAP (12.7.5.3: up_cap), else 0 - no upgrade."""
     mx = 12 if sl in (SL_GUN, SL_ALT) else 2
-    return tuple(u if 1 <= u >> 4 <= mx and 1 <= u & 15 <= UP_GRADE_MAX else 0 for u in ups)
+    return tuple(u if 1 <= u >> 4 <= mx and 1 <= u & 15 <= up_cap(sl, u >> 4) else 0 for u in ups)
+
+
+def up_cap(sl, st):
+    """(12.7.5.3) a stat's top grade on a slot's kind"""
+    if sl == SL_SHIELD:
+        return UPS_CAP[st]
+    if sl == SL_PLANT:
+        return UPP_CAP[st]
+    if sl == SL_DRIVE:
+        return UPD_CAP[st]
+    return UP_CAP[st]
 
 
 def slot_ups(v, sl):
@@ -4087,12 +4127,12 @@ def up_words(sl, u):
     """An upgrade byte on a slot -> (its short word, its name, its cap)."""
     st = u >> 4
     if sl == SL_SHIELD:
-        return UPS_LABEL[st], UPS_NAMES[st], UP_GRADE_MAX
+        return UPS_LABEL[st], UPS_NAMES[st], UPS_CAP[st]
     if sl == SL_PLANT:
-        return UPP_LABEL[st], UPP_NAMES[st], UP_GRADE_MAX
+        return UPP_LABEL[st], UPP_NAMES[st], UPP_CAP[st]
     if sl == SL_DRIVE:
-        return UPD_LABEL[st], UPD_NAMES[st], UP_GRADE_MAX
-    return UP_LABEL[st], UP_NAMES[st], UP_CAP.get(st, UP_GRADE_MAX)
+        return UPD_LABEL[st], UPD_NAMES[st], UPD_CAP[st]
+    return UP_LABEL[st], UP_NAMES[st], UP_CAP[st]
 
 
 def slot_row(v, sl, form='lo'):
@@ -4113,7 +4153,7 @@ def slot_row(v, sl, form='lo'):
     for u in slot_ups(v, sl):
         if u:
             lab, _, cap = up_words(sl, u)
-            g = min(u & 3, cap)
+            g = min(u & 15, cap)
             t += (' ' + lab + '#' * g + '.' * (cap - g)) if form == 'herc' else lab + '%d' % g
     return t[:body_w(form)].ljust(body_w(form))
 
@@ -4154,7 +4194,7 @@ def slot_pane(v, sl, form='lo'):
     for u in slot_ups(v, sl):
         if u:
             _, nm, cap = up_words(sl, u)
-            L.append('%s %d/%d' % (nm, min(u & 3, cap), cap))
+            L.append('%s %d/%d' % (nm, min(u & 15, cap), cap))
     return L
 
 
@@ -4197,7 +4237,7 @@ STN_NUM = dict(
     # where it WANTS one (g2_kind; proposed, the owner's to tune)
     g2bias=20,
     swap_pct=SWAP_PCT, swap_min=SWAP_MIN,   # a fit or a swap: 10% of the value, 25 CR at least (12.3)
-    upg=UP_VALUE,                   # grade g of an upgrade costs upg x (2g - 1) at the level
+    upg=UP_VALUE,                   # (12.7.5.3: grade 1's price; the grades' are UP_PRICE, at the level)
     pirate=3,                       # the faction whose stations stock no jump fuel (rrnav.FACTIONS)
     yard=150,                       # % of its ordinary sell price a RECYCLING YARD pays for
                                     # SCRAP (19.18.12; proposed)
@@ -5372,7 +5412,7 @@ def _ups_of(v, sl):
 
 
 def _grade(ups, stat):
-    return next((u & 3 for u in ups if u and u >> 4 == stat), 0)
+    return next((u & 15 for u in ups if u and u >> 4 == stat), 0)
 
 
 def fit_cands(v, sl):
@@ -5425,8 +5465,9 @@ def fit_fee(v, st, it):
 
 
 def up_price(st, g):
-    """Grade g of an upgrade at the station: upg x (2g - 1) at the level."""
-    return price(st, STN_NUM['upg'] * (2 * g - 1))
+    """Grade g of an upgrade at the station: UP_PRICE[g - 1] at the level
+    (12.7.5.3; until 2026-12-14 upg x (2g - 1))."""
+    return price(st, UP_PRICE[g - 1])
 
 
 def slot_thing(v, sl):
@@ -5809,7 +5850,7 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
         else:
             it = v['hold'][d][0]
             x = item(it, v.get('arm'))
-            tag = ''.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in _inst_ups(v, it)
+            tag = ''.join(UP_LABEL[u >> 4] + '%d' % (u & 15) for u in _inst_ups(v, it)
                           if u and 0 < u >> 4 < 13)
             t = _lr(' %-10s%s' % (x['name'], tag), '%d' % fit_fee(v, st, it), w)
         if kind not in (O_HEADUP, O_HEADFIT, O_NONE):
@@ -6115,7 +6156,7 @@ def hold_count(v, it):
 
 
 def _ups_tag(ups):
-    return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in ups if u and 0 < u >> 4 < 13)
+    return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 15) for u in ups if u and 0 < u >> 4 < 13)
 
 
 def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None, hidden=False):
@@ -6483,7 +6524,17 @@ def emit_stn(outdir):
                     ('IP0', part_item(1) - 1), ('ITFW', ITF_WEAPON), ('ITFU', ITF_UTIL)):
         L.append('STN_N%s equ %d' % (nm, val))
     assert all(part_item(q) == part_item(1) - 1 + q for q in range(1, PART_N))
-    assert UP_CAP == {UP_FOCUS: 2} and len(UP_NAMES) == 13
+    assert len(UP_NAMES) == 13
+    # (12.7.5.3) FIVE GRADES: each stat's CAP in st_uwords' order (a weapon's
+    # 1..12, the SHIELD's 13-14, the PLANT's 15-16, the DRIVE's 17-18), the
+    # PRICE LADDER (st_uprice) and an upgrade's WORTH by grade (st_upval)
+    L.append('stn_upcap: db 0, %s' % ', '.join(str(c) for c in
+                                               [UP_CAP[x] for x in range(1, 13)] +
+                                               [UPS_CAP[x] for x in (1, 2)] + [UPP_CAP[x] for x in (1, 2)] +
+                                               [UPD_CAP[x] for x in (1, 2)]))
+    L.append('stn_uppr: dw %s' % ', '.join(str(x) for x in UP_PRICE))
+    L.append('stn_upw: dw %s' % ', '.join(str(x) for x in UP_WORTH))
+    L.append('STN_NGMAX equ %d' % UP_GRADE_MAX)
     # the names (10, NUL-padded) and short words (2): a weapon's stats 0..12,
     # then the SHIELD part's two (13, 14), then the PLANT part's (15, 16).
     # STN's WORDS - these and the detail panel's below - go to W, the file's
@@ -6576,10 +6627,15 @@ def emit_fence(outdir):
          '%endmacro']
     # (18.26.5.1) sh_ptfit writes each of its four pairs (the two mounts',
     # the SHIELD's, the PLANT's) as ONE word, (s1 << 4 | g) << 8 | s0 << 4 | g
-    assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one pair four times'
-    assert SKIRM_TIER_MAX == 3, 'SHL steps the row with AND 3'
+    assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one stat pair four times'
+    # (12.7.5.3) sh_ptfit's grades: the mounts' pair and the SHIELD's first
+    # to the tier, the SHIELD's second and the PLANT's pair at most RRSHP_SKC3
+    assert [UP_CAP[x] for x in SKIRM_WUPS] == [SKIRM_TIER_MAX] * 2 and \
+        UPS_CAP[SKIRM_SUPS[0]] == SKIRM_TIER_MAX and UPS_CAP[SKIRM_SUPS[1]] == 3 and \
+        [UPP_CAP[x] for x in SKIRM_PUPS] == [3, 3], 'sh_ptfit: the caps it assumes'
+    assert SKIRM_TIER_MAX == 5, 'SHL steps the row 0..RRSHP_SKMAX, wrapping (12.7.5.3)'
     L += ['RRSHP_SKUP0 equ %d' % SKIRM_WUPS[0], 'RRSHP_SKUP1 equ %d' % SKIRM_WUPS[1],
-          'RRSHP_SKMAX equ %d' % SKIRM_TIER_MAX, 'RRSHP_SKJINK equ %d' % SKIRM_JINK]
+          'RRSHP_SKMAX equ %d' % SKIRM_TIER_MAX, 'RRSHP_SKJINK equ %d' % SKIRM_JINK, 'RRSHP_SKC3 equ 3']
     # (RR_ABI 56, Wave H5) NEW RUN's pages and its first save: the unlock
     # costs, and by background its credits and the cargo hold_put leaves in
     # each class's hold - RRSHP_NHC (cell, item, count) triples, cell 0FFh
@@ -6829,10 +6885,18 @@ def emit_dtab(outdir):
     # grade-3 turn must be a byte
     assert all(up_den(c['turn_rate'], DRV_TURN_DEN, UP_GRADE_MAX, 0xFFFF) <= 255 for c in CLASSES), \
         'a class turns past 255 at TURN %d: STN\'s DRIVE pane needs its clamp back' % UP_GRADE_MAX
+    # (12.7.5.3) rd_wup's and rd_derive's caps as coded: RATE and POWER to
+    # RD_GMAX, FOCUS to RD_FOCUSCAP, every other weapon stat to 3; the
+    # SHIELD's CAPACITY to RD_CAPS, the rest of the parts' to 3; the DRIVE's
+    # two to RD_GMAX
+    assert [UP_CAP[x] for x in range(1, 13)] == [UP_GRADE_MAX] * 2 + [
+        UP_CAP[UP_FOCUS] if x == UP_FOCUS else 3 for x in range(3, 13)], 'rd_wup: the caps'
+    assert UPS_CAP == {UPS_CAPACITY: UP_GRADE_MAX, UPS_REGULATOR: 3} and \
+        UPP_CAP == {UPP_OUTPUT: 3, UPP_STORE: 3} and UPD_CAP == {UPD_TURN: UP_GRADE_MAX, UPD_SPEED: UP_GRADE_MAX}
     L = ['; rrdtab.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.13). DO NOT EDIT.',
          'RD_NCLASS equ %d' % CLASS_N, 'RD_NPART equ %d' % PART_N, 'RD_NITEM equ %d' % ITEM_N,
          'RD_NW equ %d' % W_N, 'RD_WAUTO equ %d' % W_THISTLE, 'RD_ARMMAX equ %d' % S.ARMOUR_MAX,
-         'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN, 'RD_PSPJINK equ %d' % S.PSP_JINK, 'RD_DTURN equ %d' % DRV_TURN_DEN, 'RD_CAPSTEP equ %d' % UPS_CAP_STEP, 'RD_DSPEED equ %d' % DRV_SPEED_DEN,
+         'RD_FMIN equ %d' % F_MIN, 'RD_LOADSH equ %d' % LOAD_SH, 'RD_TURNMIN equ %d' % TURN_MIN, 'RD_PSPJINK equ %d' % S.PSP_JINK, 'RD_DTURN equ %d' % DRV_TURN_DEN, 'RD_CAPSTEP equ %d' % UPS_CAP_STEP, 'RD_DSPEED equ %d' % DRV_SPEED_DEN, 'RD_DSTEP equ %d' % DRV_STEP, 'RD_DEN5 equ %d' % UP_DEN5, 'RD_STEP5 equ %d' % UP_STEP5, 'RD_GMAX equ %d' % UP_GRADE_MAX, 'RD_CAPS equ %d' % UPS_CAP[UPS_CAPACITY], 'RD_CAP3 equ 3',
          'RD_IARM equ %d' % I_ARMOURY, 'RD_ARMN equ %d' % ARMOURY_N, 'RD_IMSN0 equ %d' % I_MSN0, 'RD_MSNN equ %d' % MSN_SLOTS, 'RD_ICRATE equ %d' % I_CRATE, 'RD_ARMPART equ %d' % ARM_PART,
          'RD_FOCUS equ %d' % UP_FOCUS, 'RD_FOCUSCAP equ %d' % UP_CAP[UP_FOCUS]]
     assert [i for i in range(1, W_N) if WEAPONS[i]['form'] == WT_AUTO] == [W_THISTLE]
@@ -9467,11 +9531,14 @@ def selfcheck():
     # (refuses POWER) is caught
     bad = skirm_problems()
     check(not bad, 'the PLAYER TIER: %s' % bad[:4])
-    w3 = stat_of_fields(skirm_fit(0, 3))
+    # (12.7.5.3) grade 5 is the old grade 3: TURN 182, SPEED 3510, SHIELD 230,
+    # a cool of 8 - and a FLINT's damage 7 where the old grade 3 made 5: the
+    # MINIMUM STEP (+ g a grade) outruns 55/40 on a base of 2
+    w3 = stat_of_fields(skirm_fit(0, SKIRM_TIER_MAX))
     check((w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
-           w3['w'][0]['cool']) == (182, 3510, 230, 5, 8) and skirm_fit(0, 3)['jink']
-          and not skirm_fit(0, 2)['jink'] and skirm_fit(0, 0) is None,
-          'the PLAYER TIER on a WREN at grade 3: %r' % (
+           w3['w'][0]['cool']) == (182, 3510, 230, 7, 8) and skirm_fit(0, SKIRM_TIER_MAX)['jink']
+          and not skirm_fit(0, SKIRM_TIER_MAX - 1)['jink'] and skirm_fit(0, 0) is None,
+          'the PLAYER TIER on a WREN at grade %d: %r' % (SKIRM_TIER_MAX,
               (w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
                w3['w'][0]['cool']),))
     keep = CLASSES[0]['fit']
@@ -9534,12 +9601,12 @@ def selfcheck():
     for k in range(CLASS_N):
         check(derive_ship(ship_fresh(k)) == derive(k), 'derive_ship: %s stock' % CLASS_NAMES[k])
     sh = ship_fresh(MASTIFF)
-    sh['parts'][PS_GUN] = W_THRESHER
+    sh['parts'][PS_GUN] = W_FOWLER      # (12.7.5.3: a THRESHER takes no RATE now)
     sh['upg'][0:2] = [up(UP_RATE, 2), up(UP_SEEKER, 1)]       # (SEEKER: not a gun's)
     s_ = stat_of(derive_ship(sh))
-    w = weapon_rec(W_THRESHER, (up(UP_RATE, 2), 0))
+    w = weapon_rec(W_FOWLER, (up(UP_RATE, 2), 0))
     check(s_.w[0].cool == w['cool'] and s_.w[0].dmg == min(255, w['dmg'] + (w['dmg'] * 64 >> 8)),
-          'derive_ship: a fitted THRESHER with RATE 2, its SEEKER refused, the bonus')
+          'derive_ship: a fitted FOWLER with RATE 2, its SEEKER refused, the bonus')
     sh['parts'][PS_GUN], sh['parts'][PS_ALT] = 200, 0xFF
     s_ = stat_of(derive_ship(sh))
     check(s_.w[0].kind == 0 and s_.w[1].kind == 0, 'derive_ship: a hostile id and EMPTY: no weapon')
@@ -9912,7 +9979,10 @@ def selfcheck():
         check(run_ok(bytes(b), m_, SS_LIVE), 'the fence refuses an instance')
         b[a] = 0
         check(not run_ok(bytes(b), m_, SS_LIVE), 'the fence admits an instance with no entry')
-        check(up_price(dict(level=100), 3) == 1000, 'an upgrade grade 3 is not 1000 CR at level 100')
+        check([up_price(dict(level=100), g) for g in range(1, UP_GRADE_MAX + 1)] == list(UP_PRICE),
+              'the upgrade ladder at level 100 is not UP_PRICE (12.7.5.3)')
+        check(UP_WORTH[3] == sum(UP_PRICE[:3]) and up_value((up(UP_RATE, 5),)) == sum(UP_PRICE),
+              'an upgrade\'s worth is not the ladder\'s summed price (12.7.5.3)')
     # (REGULUS-SPEC 19.18.16.1, 2026-12-11) A STATION NEVER BUYS AN ITEM AT
     # WHAT IT SELLS IT FOR: over many stations - every tier, a yard, every
     # standing's price level - each stocked item's sell_price is below its

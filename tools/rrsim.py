@@ -6216,7 +6216,8 @@ def selfcheck():
     # ptier flies exactly what FLT's fl_shipin makes of the record SHL leaves
     # in the skirmish's RUN block (rrgal.ship_derive + ship_apply of
     # rrship.skirm_run), every class and grade - and RED ARM: the record's
-    # JINK dropped (player_stat blind to it) parts grade 3
+    # JINK dropped (player_stat blind to it) parts grade SKIRM_JINK (5 since
+    # 12.7.5.3's five grades)
     import rrship as _RS
     import rrgal as _G
     if LAYOUT == 22:
@@ -6236,7 +6237,7 @@ def selfcheck():
         check(bad is None, 'the PLAYER TIER: new_system(ptier) is fl_shipin of skirm_run (%s)'
               % bad)
         bad = skirm_ok(jink=False)
-        check(bad is not None and bad.endswith('grade 3'),
+        check(bad is not None and bad.endswith('grade %d' % _RS.SKIRM_JINK),
               'red arm: the PLAYER TIER\'s JINK left out of the block was not caught (%s)' % bad)
     st = new_system('fighter', 1)
     for _ in range(300):
@@ -9037,13 +9038,14 @@ def bal_fits(which='stock'):
     cls = base.split('+')[0]
     fl = R.WEAPONS[gun]['label']
     out = [(cls + '.' + fl, bal_fit(cls, gun), False),
-           ('TURN3', bal_fit(cls, gun, dup=3), False),
-           ('SPEED3', bal_fit(cls, gun, dup=3 << 4), False),
-           ('RATE3+PWR3', bal_fit(cls, gun, (u(R.UP_RATE, 3), u(R.UP_POWER, 3))), False),
-           ('SHLD CAP3', bal_fit(cls, gun, sup=(u(R.UPS_CAPACITY, 3),)), False),
+           # (12.7.5.3, 2026-12-14) the TOP grade, 5 - the old grade 3's effect
+           ('TURN5', bal_fit(cls, gun, dup=5), False),
+           ('SPEED5', bal_fit(cls, gun, dup=5 << 4), False),
+           ('RATE5+PWR5', bal_fit(cls, gun, (u(R.UP_RATE, 5), u(R.UP_POWER, 5))), False),
+           ('SHLD CAP5', bal_fit(cls, gun, sup=(u(R.UPS_CAPACITY, 5),)), False),
            ('JINK', bal_fit(cls, gun), True),
-           ('ALL', bal_fit(cls, gun, (u(R.UP_RATE, 3), u(R.UP_POWER, 3)),
-                           (u(R.UPS_CAPACITY, 3),), 0x33), True)]
+           ('ALL', bal_fit(cls, gun, (u(R.UP_RATE, 5), u(R.UP_POWER, 5)),
+                           (u(R.UPS_CAPACITY, 5),), 0x55), True)]
     return out
 
 

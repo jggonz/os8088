@@ -3027,18 +3027,19 @@ def selfcheck():
     # its max a no-op, said on the next node; `canup` greys it
     SC = UPGRADES["SHIELD_CAPACITY"]
     c = ctx_new()
-    for g in (1, 2, 3):
+    top = _RS.UPS_CAP[_RS.UPS_CAPACITY]             # (12.7.5.3: CAPACITY to grade 5)
+    for g in range(1, top + 1):
         assert cond(c, "canup", [SC])
         act(c, "upgrade", [SC])
         assert _RS.slot_ups(_view(c), _RS.SL_SHIELD)[0] == 0x10 | g and not c["maxed"], c["ship"]
     assert not cond(c, "canup", [SC]) and cond(c, "canup", [UPGRADES["PLANT_STORE"]])
     act(c, "upgrade", [SC])
-    assert c["maxed"] == 1 and _RS.slot_ups(_view(c), _RS.SL_SHIELD)[0] == 0x13, c
+    assert c["maxed"] == 1 and _RS.slot_ups(_view(c), _RS.SL_SHIELD)[0] == 0x10 | top, c
     nd = {0: dict(esc_end=False, choices=[("TUNE IT", [("upgrade", [SC])], 1)]),
           1: dict(esc_end=False, choices=[("BYE", [], END)])}
     c, tr = play(0, [1, 1], ctx_new(), nodes=nd)
     assert tr[2] == ("node", 1) and c["ship"]["upg"][4] == 0x11, tr
-    c["ship"]["upg"][4] = 0x13
+    c["ship"]["upg"][4] = 0x10 | top
     c, tr = play(0, [1], c, nodes=nd)
     assert tr[-1] == ("left", MAXED) and len(MAXED) <= 20, tr
     for src, why in (("need SOUP 2", "no resource"), ("need FOOD 0", "an amount"),

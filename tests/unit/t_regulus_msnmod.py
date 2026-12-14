@@ -80,6 +80,7 @@ import os88build                                            # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrmsn as M                                           # noqa: E402
+import rrnav as NV                                          # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_DI,  # noqa: E402
@@ -479,6 +480,9 @@ def backdone(m, seeds, rnd):
     return bad, n, nb
 
 
+ncap_ = [0]
+
+
 def boards(m, seeds, rnd):
     """(24.9, M4) STN's BOARD: st_bget's offers and labels are Run.board's and
     board_row's for random stations (the node, the POI, the faction, DRY,
@@ -491,6 +495,7 @@ def boards(m, seeds, rnd):
     global nd_
     bad, n, nb, taken, n3, nhi = [], 0, 0, 0, 0, 0
     nd_ = 0
+    ncap_[0] = 0
     echk = RUN - K["RRST_RUN"] + K["RRST_NAV"] + K["RRNV_ECHK"]
     for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
         _addr(m, lab)
@@ -512,6 +517,18 @@ def boards(m, seeds, rnd):
             node = rnd.randrange(len(g["nodes"]))
             poi, sfac, dry = rnd.randrange(12), rnd.randrange(7), rnd.random() < 0.4
             jumps = rnd.randrange(400)
+            # (24.9.4) HERE's system record in STATE, so THE SYSTEM'S CAP
+            # (st_bquota, rrmsn.board_quota) reads its stations: most boards
+            # at one of them, some at a POI that is none
+            sy_ = G.generate(G.node_context(g, node))
+            rec_ = bytearray(G.system_bytes(sy_))
+            m.poke(SYS, bytes(rec_))
+            run.rec, run.here = rec_, node
+            st_ = [i for i, p_ in enumerate(sy_["pois"]) if p_["kind"] == NV.K_STATION]
+            if st_ and rnd.random() < 0.8:
+                poi = rnd.choice(st_)
+            if M.board_quota(gs, node, rec_, poi) < M.BOARD_ROWS:
+                ncap_[0] += 1
             # (24.9.1) THE TAKEN ROWS: some other stations' records, most
             # boards this station's own, random nibbles
             stations(m, run, rnd, node, poi)
@@ -594,6 +611,8 @@ def boards(m, seeds, rnd):
         bad.append("no board of three rows: the groups went untested")
     if not nd_:                                 # (24.9.2: a destination elsewhere)
         bad.append("no offer to another system: {Dn}'s name and jumps went untested")
+    if not ncap_[0]:                            # (24.9.4: a station under the cap)
+        bad.append("no board under THE SYSTEM'S CAP: the cap went untested")
     if not nhi:                                 # (23.19.9: a full byte's index)
         bad.append("no offer of a header at pool index 128 or past it: the board's "
                    "index byte went untested")
@@ -1868,6 +1887,17 @@ def main():
     rb, _, _, _ = chains(red, seeds[:2], random.Random(241))
     check(bool(rb), "RED ARM: ms_lanes subtracts the slack, the log differs",
           "the lanes are not tested - the row cannot fail")
+    # (24.9.4) THE SYSTEM'S CAP's red arms: the cap, the rotation's salt
+    j = img.index(bytes([0xB8, M.BOARD_CAP, 0x00]), L["st_bquota"])     # mov ax, MS_BCAP
+    red = mod("rrstn", patch=[("st_bquota", j + 1 - L["st_bquota"], bytes([M.BOARD_CAP + 2]))])
+    rb = boards(red, seeds[:2], random.Random(249))[0]
+    check(bool(rb), "RED ARM: MS_BCAP doctored to %d, the boards differ" % (M.BOARD_CAP + 2),
+          "24.9.4: the cap is not tested - the row cannot fail")
+    j = img.index(bytes([0xB0, M.CAP_SALT]), L["st_bquota"])            # mov al, MS_CAPSALT
+    red = mod("rrstn", patch=[("st_bquota", j + 1 - L["st_bquota"], bytes([M.CAP_SALT ^ 0x5A]))])
+    rb = boards(red, seeds[:2], random.Random(249))[0]
+    check(bool(rb), "RED ARM: the cap's rotation salt doctored, the boards differ",
+          "24.9.4: the rotation is not tested - the row cannot fail")
     j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
     red = mod("rrstn", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
     rb = boards(red, seeds[:2], random.Random(249))[0]

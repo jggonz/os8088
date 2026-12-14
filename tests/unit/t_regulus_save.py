@@ -388,6 +388,15 @@ def spine_crates(img, S):
         if not keep and (want != R.SW_BAD or got != K["RRSW_BAD"]):
             bad.append("%s: not refused (rrship %d, guest %d)" % (name, want, got))
     own = open(OWNER_SAV, "rb").read()
+    # (12.7.5.3, REGULUS.SAV v22) the owner's file is a v21 one: refused as
+    # it stands by both (a grade byte re-meant); its version byte stepped
+    # and its sum re-made - no layout moved - it loads, crates and all
+    if R.load_file(own, 1)[0] != R.SW_BAD or spine_fence(sp, S, 1, own)[0] != K["RRSW_BAD"]:
+        bad.append("the owner's v21 save is not refused (REGULUS.SAV v22)")
+    own = bytearray(own)
+    own[4] = R.SL_VER
+    struct.pack_into("<H", own, R.SL_SUM, R.rol_sum(bytes(own), R.SL_SUM))
+    own = bytes(own)
     want = R.load_file(own, 1)[0]
     got, after = spine_fence(sp, S, 1, own)
     if want != R.SW_OK or got != K["RRSW_OK"] or after != own:
