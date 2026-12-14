@@ -7657,6 +7657,25 @@ SOAK = [
         "is pressed again. Red with a flushing restart (leg 3 comes up "
         "Cooperative). Measured 31-50s",
         needs=("marty", "mtools"), wants=("build/os8088-360.img",)),
+    Row("cpbakwide", "soak", py("tests/cpbakwide.py"), 30.0,
+        "SPEC.md 31.17.5: the Backup page CPWIDE.DRV draws itself on QEMU's "
+        "640x480 VGA (kern_big). The panel opens 618x408 on Backup; Back "
+        "Up... at the wide layout's place opens the Save form on "
+        "SETTINGS.CFG and writes B:\\SETTINGS.CFG (a SYSTEM.CFG, read on "
+        "the host); Restore... refuses JUNK.CFG; with the backup floppy "
+        "swapped into A: (QMP change) the file is HELD - the toast, and the "
+        "status line under Restore... turns into a blue bar (CWV_BAK); "
+        "with the system disk back, Restore... writes A:\\SYSTEM.CFG byte "
+        "for byte and the machine restarts. Red without cp_bk_show's "
+        "CWV_BAK call (0 blue pixels). Measured 13s",
+        needs=("qemu", "mtools"), wants=("build/os8088.img",)),
+    Row("cpbakwidemega", "soak", py("tests/cpbakwide.py", "--mega"), 40.0,
+        "cpbakwide on kern_mega (plain QEMU on build/mega.img, the listing "
+        "and dialog blocks read through their LDT selectors): CPWIDE.DRV "
+        "and CTRL.DRV's Backup page running from above 1MB, the same five "
+        "legs and checks. Measured 25s",
+        needs=("qemu", "mtools"),
+        wants=("build/mega.img", "build/megak/kernel.map")),
     Row("cpwmcga", "soak", py("tests/cpwmcga.py"), 60.0,
         "The wide Control Panel on an MCGA (SPEC.md 39.35.3, 135.2): a "
         "VIDEO=mcga kernel in a private tree on QEMU's mode 11h; vid_kind 5 "

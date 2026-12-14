@@ -153,6 +153,20 @@ wallpaper from outside the gallery gets no card: File information names it
 with **not in the gallery**. A file that is neither is refused with **Not a
 PNG, JPG or WAL**.
 
+## Backup
+
+The wide window draws the Backup page itself, with three boxes. **Back Up**
+says what a backup holds and where to keep it, above the **Back Up...**
+button. **Restore** says what restoring does and the steps for a machine with
+one floppy drive, above **Restore...**. **Moving to a new release** lists the
+three steps: back up on the old system disk, start from the new one, and
+restore there.
+
+The line under **Restore...** says that restoring restarts the machine. While
+the panel is holding a backup for a machine with one drive, it turns into a
+blue bar that says **Waiting: put the system disk in, then click
+Restore...**. The buttons work as on the compact page: see [[CTRL.DRV]].
+
 ## The other pages
 
 Scheduler, Date/Time, Keyboard, Floppy, Sound, Dock and the drivers' own pages

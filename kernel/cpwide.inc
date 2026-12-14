@@ -199,6 +199,7 @@ cpw_ev:
 cpw_evt:
     dw cpw_paint, cpw_click, cpw_up, cpw_drag, cpw_key
     dw cpw_tick, cpw_listev, cpw_close, cpw_open
+    dw cpw_bak_ev               ; CWV_BAK (cpw_bak.inc, SPEC.md 31.17.5)
 %if ($ - cpw_evt) / 2 != CWV_N
   %error "cpwide: cpw_evt and the CWV_* events disagree"
 %endif
@@ -985,6 +986,8 @@ cpw_page:
     mov byte [es:CPW_D_ON], 0   ; entry (135.5.1): any other page clears it
     cmp al, CP_ITHM
     je cpw_thm_paint            ; the Theme page is drawn natively (135.11)
+    cmp al, CP_IBAK
+    je cpw_bak_paint            ; ...and the Backup page (31.17.5)
     mov bx, [es:CPW_W_WIN]
     mov ah, CPG_HPAINT          ; the page FIRST: CF = 1 says it was a WIDE
     call cpw_gate               ; driver page, which lays its own ground over
@@ -1170,6 +1173,8 @@ cpw_click:
 %endif
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_click            ; the Theme page's own press (135.11)
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_click            ; the Backup page's (31.17.5)
     cmp byte [es:CPW_D_ON], 0   ; the Drivers page's own press (135.8)
     jne cpd_click
     mov ah, CPG_HCLICK          ; the page: the hosted page's own press
@@ -1299,6 +1304,8 @@ cpw_edge:
     je cpv_drag
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_drag
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_drag
 %ifdef WAL_PAGE
     cmp byte [cp_sel], CP_IWAL
     je cpw_wal_drag
@@ -1315,6 +1322,8 @@ cpw_edge:
 %endif
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_up
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_up
     jmp cpd_rel
 %ifdef OS88UI_SBDRAG
 .thumb:                         ; --- the table whose thumb the press took
@@ -1492,6 +1501,7 @@ cpw_s_st3:  db ' drivers loaded - settings saved when the panel closes', 0
 %endif
 
 %include "cpw_thm.inc"          ; the Theme page (SPEC.md 135.11), same image
+%include "cpw_bak.inc"          ; the Backup page (SPEC.md 31.17.5), same image
 %include "cpw_wal.inc"          ; the Wallpaper page (SPEC.md 136.7), same image
 
 ; KGO_PAIR's hop for this image (kernel.asm): cpw_kgo / cpw_cgo

@@ -76495,6 +76495,59 @@ on the same edition.
 | `CTRL.DRV` image, `kern_big` | +884 (18,651 → 19,535), bss +4; packed file 17,254 → 17,999 |
 | `CTRL.DRV` core, `kern_mega` | +903 with its bss (`MODC_SIZE` 19,429 → 20,332 of `MOD_MAX_KB`'s 31,744) |
 | `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
+| `CPWIDE.DRV`, the wide page (§31.17.5) | +1,182 (`MODV_SIZE` 30,090 on `kern_big`, 30,110 on `kern_mega`, of 31,744); `CTRL.DRV` +54 for `cp_bk_gate`/`cp_bk_show` (`MODC_SIZE` 19,875 / 20,385) |
+
+#### 31.17.5 The wide page (`kernel/cpw_bak.inc`)
+
+On the wide face (§135) the Backup page is drawn by `CPWIDE.DRV` itself and
+is not hosted. The hosted pane is 229 × 132 whatever the window, which left
+most of a 616 × 408 or 760 × 520 page area empty. The page area holds three
+group boxes (`cpk_group`), from `CPW_BY` + 12 down, each from `CPT_L` to the
+content's right edge − 9, 12 rows apart:
+
+| group | words | then |
+|---|---|---|
+| **Back Up** | what a backup holds (every setting and the desktop's shortcuts, unsaved changes included) and where to keep it | **Back Up...** |
+| **Restore** | what restoring does, and the one-drive steps | **Restore...**, then the status line |
+| **Moving to a new release** | the three steps, and to restore on the same kind of system disk | — |
+
+The words are `cpk_text`'s, one call a paragraph, set to the width the
+window has: `(right edge − 9 − 7 − x) / 8` characters from x =
+`(CPT_L + 11) & ~7`, 57 at 616 wide and 75 at 760. Each paragraph is at most
+two lines at 57, so the three groups end above the status rule at 616 × 408.
+A button is 104 × 18, under its group's words at x − 4. Its rect depends on
+how the words broke, so the paint lays both rects in the page block (§135.5.1,
+offsets 24 and 32), where `cpt_press`, `cpt_drag` and `cpt_up` (the Theme
+page's, §135.11) find them. A press always follows a paint of the page.
+
+**The status line** is one padded `cpk_text` run under **Restore...** and
+four `cpw_fill` spans round it (2 rows above and below, 4 columns either
+side), all in the text's paper, so either text replaces the other in one
+pass:
+
+- `Restoring restarts os8088; unsaved changes are not kept.`, black on
+  white; or
+- `Waiting: put the system disk in, then click Restore...`, white on a
+  12-row blue bar, while CTRL.DRV holds a checked backup (§31.17.3). Blue
+  reduces to black on a 1bpp wide face (§39.4), so the bar reads white on
+  black there.
+
+**Every action stays in CTRL.DRV.** The release over a button calls
+`CPG_BAK` (31) with AL = 0 for Back Up... and 1 for Restore...:
+
+- `cp_bk_act` opens the dialog and answers CF = 1, or writes a held backup
+  and answers CF = 0.
+- On CF = 0 the page draws its status line again. On CF = 1 it draws
+  nothing, because a dialog is now over it.
+- `CPG_BAK` with AL = 2 asks whether a backup is held, answering AL = 1 or 0.
+
+The dialog's answer (`cp_bk_done`) ends in `cp_bk_show` for every outcome.
+On the compact face that draws `cp_bak_note` at the pane. On the wide face it
+sends `CWV_BAK` (9), whose handler draws the status line when Backup is the
+page showing and the face fits (`cpw_big`).
+
+The compact page is unchanged, and it is what kern_small-sized windows, CGA,
+EGA and Hercules show.
 
 ## 32. softgfx.inc — the software renderer (§39's 1bpp driver)
 

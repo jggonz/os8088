@@ -313,11 +313,12 @@
    "kernel/cpwide.inc",
    "kernel/cpw_drv.inc",
    "kernel/cpw_vid.inc",
-   "kernel/cpw_thm.inc"
+   "kernel/cpw_thm.inc",
+   "kernel/cpw_bak.inc"
   ],
-  "stamped": "46c1df95c",
-  "strings": "cc82f9fe247c99e5",
-  "why": "cpwide.inc: the Backup row in the SYSTEM group and its header line; page's group list corrected"
+  "stamped": "db8b28f23",
+  "strings": "86096978a2f1c566",
+  "why": "cpw_bak.inc: the wide Backup page, its three boxes and the waiting bar"
  },
  "CTRL_DRV": {
   "sources": [

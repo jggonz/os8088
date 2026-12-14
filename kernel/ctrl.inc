@@ -1550,6 +1550,11 @@ cpg_tab:
     dw cpg_none, cpg_none       ; 27-28: reserved for S8, unused - refused
     dw cp_thm_pre               ; CPG_THMPRE   nothing
     dw cp_wall_gate             ; CPG_WALL     AL = 0/1/2, SI (SPEC.md 136.4.1)
+%ifdef OS88_DRIVERS
+    dw cp_bk_gate               ; CPG_BAK      AL = 0/1/2 (SPEC.md 31.17.5)
+%else
+    dw cpg_none
+%endif
 %if ($ - cpg_tab) / 2 != CPG_N
   %error "ctrl: cpg_tab and the CPG_* opcodes (cpwlay.inc) disagree"
 %endif

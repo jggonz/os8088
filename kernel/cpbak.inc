@@ -141,11 +141,43 @@ cp_bak_click:
     call cp_ctl
     jc .out                     ; probing: report the id and do nothing
     and al, 1                   ; AL = fdlg's mode: 1 Save for Back Up...,
-    jnz .dlg                    ; 0 Open for Restore...
+    call cp_bk_act              ; 0 Open for Restore...
+    jc .out                     ; a dialog: its answer draws the line
+    jmp cp_bak_note             ; ...else the line says whether it waits
+.out:
+    ret
+
+; -----------------------------------------------------------------------------
+; cp_bk_gate - CPG_BAK (SPEC.md 31.17.5): the wide face's Backup page
+; in:  AL = 0 Back Up..., 1 Restore..., 2 query
+; out: 0 / 1: CF = 1 a dialog opened (or none could), CF = 0 a held backup
+;      was written or still waits - the status line is the page's to draw
+;      again; 2: AL = 1 a checked backup waits for the system disk, else 0
+; -----------------------------------------------------------------------------
+cp_bk_gate:
+    cmp al, 2
+    jb .act
+    mov al, 0
+    cmp word [cs:cp_bk_seg], 0
+    je .r
+    inc ax
+.r:
+    ret
+.act:
+    xor al, 1                   ; AL = fdlg's mode: 1 Save, 0 Open
+    ; fall into cp_bk_act
+
+; cp_bk_act - a button's release, either face: AL = fdlg's mode. Restore...
+; while a checked backup is held writes it (cp_bk_sys, CF = 0); anything else
+; opens the dialog (CF = 1, opened or not: its answer draws what changes)
+cp_bk_act:
+    or al, al
+    jnz .dlg
     cmp word [cs:cp_bk_seg], 0
     je .dlg
     call cp_bk_sys              ; the held backup, onto the system disk now
-    jmp cp_bak_note             ; ...and the line says whether it still waits
+    clc
+    ret
 .dlg:
     push ax
     CPXC cp_live                ; DI = the panel's record (AL spent)
@@ -159,7 +191,8 @@ cp_bak_click:
 .go:
     mov di, cpf_cp_ondrag       ; the panel's own drag edge, a COLD offset:
     CPXC fdlg_open_x            ; modc_e_ondrag's head brings the answer to
-.out:                           ; cp_bk_done (CF = 1, one already up: nothing)
+.out:                           ; cp_bk_done (one already up: nothing)
+    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -235,11 +268,6 @@ cp_bk_done:
     CSDO mov [CSEG cp_bk_seg], dx   ; HELD: from here cp_bk_sys owns it
     CSDO mov [CSEG cp_bk_len], ax
     call cp_bk_sys              ; restarts, or says what it waits for
-    pop bx                      ; the window: the note line, which says
-    push bx                     ; whether the restore still waits
-    call cp_origin              ; DI/BP = the content origin...
-    add di, CP_RX               ; ...and the pane's
-    call cp_bak_note
     jmp short .out
 .rbad:
     mov si, cp_s_bkbad
@@ -251,9 +279,30 @@ cp_bk_done:
     xor ax, ax                  ; the claim back (DX)
     call sc_m_mem
 .out:
-    pop si
-    pop es
+    pop bx                      ; the window: the status line again, on
+    call cp_bk_show             ; whichever face - a new pick dropped what
+    pop es                      ; was held, a checked one may be held now
     jmp kretf_bp
+
+; cp_bk_show - the line that says whether a restore waits, drawn again: the
+; compact page's (cp_bak_note at the pane) or the wide one's (CWV_BAK).
+; in: BX = the panel's window. out: DI and BP kept (AX and DX are cp_origin's)
+cp_bk_show:
+    push di
+    push bp
+    cmp byte [cs:cp_wide], 0
+    je .c
+    mov bp, CWV_BAK
+    call far [CPWFP]
+    jmp short .r
+.c:
+    call cp_origin              ; DI/BP = the content origin...
+    add di, CP_RX               ; ...and the pane's
+    call cp_bak_note
+.r:
+    pop bp
+    pop di
+    ret
 
 ; cp_bk_ferr - say FERR_* AX in the file manager's own words (osapi_ferr_text:
 ; 'No disk', 'Write protected', 'Disk full', ...). Clobbers SI.
