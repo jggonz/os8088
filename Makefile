@@ -23914,7 +23914,7 @@ $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 	python3 tools/rrsong.py emit $(RRGEN) $(RRMUSIC)
 # SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
 # the attract demo, a shipped recording carried inside its image
-RRDEMO := tests/regulus/fighter-gunship-s7.rrc
+RRDEMO := tests/regulus/fighter-gunship-s7-person.rrc
 # ...kept PACKED (REGULUS-SPEC 19.11.6): LZB, unpacked by the spine's
 # RRSV_UNLZB into SHL's black-box buffer when the demo starts
 $(RRGEN)/rrdemo.inc: $(RRDEMO) tools/rrpack.py tools/os88lz.py | $(BUILD)

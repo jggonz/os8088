@@ -17,7 +17,7 @@
 ;           fight's result (-> RESULT) and writes the cockpit's NOTE
 ;   RESULT  won / destroyed / enemy escaped / contact lost and the fight's
 ;           time; Enter: setup. F9: save
-;   DEMO    a shipped recording (tests/regulus/fighter-gunship-s7.rrc, carried
+;   DEMO    a shipped recording (tests/regulus/fighter-gunship-s7-person.rrc, carried
 ;           in this image) played through FLT: its start state into STATE,
 ;           its inputs a tick at a time (RRSV_SETINP). Any key: the title
 ;

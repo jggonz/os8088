@@ -208,8 +208,11 @@ class HumanPilot(Pilot):
     def key(self):
         return 'H.a%g.l%g' % (self.aim, self.lapse)
 
+    def make(self):
+        return S.Human()
+
     def hands(self, seed, flee=False):
-        hum = S.Human()
+        hum = self.make()
         base = Pilot.hands(self, seed, flee)          # (the flight's stick: the bot's turned)
         rng = Rng(seed ^ 0x6A11)
         turn = S.IN_YAW_L | S.IN_YAW_R | S.IN_PITCH_UP | S.IN_PITCH_DN
@@ -235,9 +238,22 @@ class HumanPilot(Pilot):
         return f
 
 
+class PersonPilot(HumanPilot):
+    """rrsim's PERSON (REGULUS-SPEC 26.17: key presses held over ticks, a
+    person's reaction, the ship as the deadband, only what the screen shows -
+    so a fast turn OVERSHOOTS) as the hands; `aim` and `lapse` as HumanPilot's"""
+
+    def key(self):
+        return 'P.a%g.l%g' % (self.aim, self.lapse)
+
+    def make(self):
+        return S.Person()
+
+
 PILOTS = {'bot': Pilot(4, 0, 0), 'ace': Pilot(6, 0.05, 0.05), 'good': Pilot(8, 0.15, 0.1),
           'average': Pilot(10, 0.25, 0.2), 'novice': Pilot(14, 0.4, 0.35),
-          'human': HumanPilot(), 'rookie': HumanPilot(0.1, 0.15)}
+          'human': HumanPilot(), 'rookie': HumanPilot(0.1, 0.15),
+          'person': PersonPilot(), 'greenhorn': PersonPilot(0.1, 0.15)}
 
 
 def fit_of(run):
@@ -2604,7 +2620,7 @@ class Human(Careful):
     def __init__(self, mistakes=0.05, risk=0.4, w_tier=4.0, w_fuel=30.0, salvage=True, outfit=True,
                  missions=True, max_msn=2, reach=2, hunt=0.5, trade=True, trade_frac=0.5,
                  margin=1.25, smuggle=0.0, fuel_margin=1, flee=0.4, skim=True, land=True,
-                 docks=2, meta=None, perks=None, hands='human', tanks=2, forward=True):
+                 docks=2, meta=None, perks=None, hands='person', tanks=2, forward=True):
         Careful.__init__(self, mistakes, risk, w_tier, w_fuel, salvage, outfit, hands)
         self.tanks = tanks
         self.forward = bool(forward)    # (2026-12-13) FORWARD FIRST routing (0: the old)
@@ -3010,7 +3026,7 @@ Run.hold_goods_value = _hold_goods_value
 # every catalogue entry, ships among them, so a campaign measures the runs to
 # own everything; a run 1 of either buys a ship and one or two items)
 NOVICE = dict(mistakes=0.15, risk=0.6, max_msn=3, reach=3, hunt=0.8, fuel_margin=0, trade_frac=0.6,
-              docks=1, skim=False, smuggle=0.0, w_fuel=15.0, hands='rookie', tanks=1,
+              docks=1, skim=False, smuggle=0.0, w_fuel=15.0, hands='greenhorn', tanks=1,
               meta=('STARTER PURSE', 'NEST EGG', 'KITE', 'RESERVE CAN', 'JUMP TANK I', 'PILGRIM',
                     'PERK SLOT 2', 'HAGGLER', 'CORSAIR', 'JUMP TANK II', 'WIDE HOLD', 'MAGPIE', 'JINK',
                     'MEMORIAL I', 'LANTERN', 'JUMP TANK III', 'FUEL ATLAS', 'ATLAS', 'CONTRACTOR',
@@ -3018,7 +3034,7 @@ NOVICE = dict(mistakes=0.15, risk=0.6, max_msn=3, reach=3, hunt=0.8, fuel_margin
                     'HARDPOINT', 'MEMORIAL II'),
               perks=('NEST EGG', 'RESERVE CAN', 'HAGGLER', 'WIDE HOLD', 'JINK'))
 COMPETENT = dict(mistakes=0.03, risk=0.35, max_msn=2, reach=2, hunt=0.4, fuel_margin=1, flee=0.35,
-                 docks=2, skim=True, smuggle=0.15, w_fuel=30.0, hands='human', tanks=2,
+                 docks=2, skim=True, smuggle=0.15, w_fuel=30.0, hands='person', tanks=2,
                  meta=('JUMP TANK I', 'RESERVE CAN', 'PILGRIM', 'JUMP TANK II', 'PERK SLOT 2', 'CORSAIR',
                        'FUEL ATLAS', 'JUMP TANK III', 'CONTRACTOR', 'LANTERN', 'RESERVE II', 'STARTER PURSE',
                        'MEMORIAL I', 'MAGPIE', 'JINK', 'KITE', 'PERK SLOT 3', 'ATLAS', 'HAGGLER', 'KEEPSAKE',
@@ -3822,7 +3838,7 @@ def main(argv=None):
     ap.add_argument('--cls', default='WREN', help='class name(s) or ALL')
     ap.add_argument('--policy', default='careful', help="policy spec(s): 'careful', 'beeline:mistakes=0.1'")
     ap.add_argument('--pilot', default=None, choices=sorted(PILOTS),
-                    help="the fight hands (default: the policy's - novice rookie, competent human, else bot)")
+                    help="the fight hands (default: the policy's - novice greenhorn, competent and human person (26.17), else bot)")
     ap.add_argument('--runs', type=int, default=3, help='campaign: runs in sequence, META carried')
     ap.add_argument('--no-missions', action='store_true', help='no mission pool (the old playbot\'s game)')
     ap.add_argument('--omniscient', action='store_true', help='the policy sees hidden state (an upper bound)')

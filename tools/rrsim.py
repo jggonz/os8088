@@ -2185,6 +2185,16 @@ def putil_of(utils):
     return t[0] | t[1] << 4
 
 
+def turn_scale(ps, m):
+    """(Host only, REGULUS-SPEC 26.17's overshoot probe) a stat block's
+    turn rate times `m`, exactly: turn_rate / 256 half steps of 2^-(turn_k
+    + 1) a tick, so a rate past 255 halves and takes turn_k one lower."""
+    r, k = int(round(ps.turn_rate * m)), ps.turn_k
+    while r > 255 and k > 0:
+        r, k = (r + 1) >> 1, k - 1
+    ps.turn_rate, ps.turn_k = min(255, max(1, r)), k
+
+
 def _new_player(player, seed):
     """The block's start, whatever the encounter: the player's ship, the
     seed, W the identity, no enemy and no local object."""
@@ -2192,6 +2202,8 @@ def _new_player(player, seed):
     st.seed = seed & 0xFFFF
     set_stat(st.pstat, player_stat(player))
     ps = st.pstat
+    if isinstance(player, dict) and player.get('tscale'):
+        turn_scale(ps, player['tscale'])     # (host only: 26.17's probe)
     st.pspeed = ps.speed_max >> 1
     st.pshield, st.phull, st.penergy = ps.shield_max, ps.hull_max, ps.energy_max
     st.pammo = [ps.w[0].ammo, ps.w[1].ammo]   # rounds; flares
@@ -4618,6 +4630,239 @@ class Human:
         return self.word
 
 
+# THE PERSON (REGULUS-SPEC 26.17, 2026-12-14; the owner: "it JITTERS ... it
+# seems to have perfect knowledge of which way the enemy is flying when they
+# are offscreen, so it never overshoots"): a pilot made of KEY PRESSES, with
+# a person's reaction, a person's deadband and only what the screen shows.
+# Calibrated on the owner's seven F9 recordings (their input streams; RR_SIMVER
+# 65, which no longer replay but still read): the steering keys change 2.4-3.2
+# times a second, a turn press is a TAP - median 5-9 ticks, its tenth
+# percentile 2-3 - and one axis rests 11-25 ticks between presses. Ticks are
+# 36.41 a second (27.5 ms).
+PERSON_REACT = 5        # ticks from SEEING a change to the key moving (137 ms)...
+PERSON_JIT = 3          # ...plus 0..3 drawn from the pilot's own LCG (to 220 ms)
+PERSON_HOLD = 2         # a pressed key stays down at least this (55 ms: the tap)
+PERSON_GAP = 3          # a key's group rests at least this between changes
+PERSON_FIRE_HOLD = 9    # a fire key stays down at least this (0.25 s)
+PERSON_MID = 2          # a correction aims at the ship's middle (ext >> this)...
+PERSON_LEAD = 5         # ...and let go this many ticks of its OWN felt turn early
+PERSON_THR = 12         # the throttle is touched once the speed is this many accels off
+PERSON_GLANCE = 9       # off screen the scanner is READ every this (0.25 s)
+PERSON_FLOOR = 7        # the deadband's floor: z >> this (0.45 deg, ~2 px)
+SCAN_RX, SCAN_RY = 56, 36   # the scanner disc's radii in pixels (rrpanel, VGA)
+PERSON_OMNI = False     # (the red arm's switch: off screen it knows the truth)
+
+
+def ship_ext(r, hr, z):
+    """THE SHIP ON THE GLASS (26.17): the enemy's drawn half extent, hu at
+    depth z - beam_hits' apparent radius (A(r) x hr >> 5, the size the
+    renderer draws it at range r, without a weapon's area) - and z >>
+    PERSON_FLOOR at least."""
+    return max((((atab(r) * hr) >> 5) * z) >> 10, z >> PERSON_FLOOR, 1)
+
+
+class _Percept(object):
+    """What a PERSON knows of the fight at one tick - what the glass shows.
+    `vis`: the enemy is on the screen (on_screen 2): its place (P, the
+    player's frame, hu), its heading (Z) and speed - the ship is drawn, so a
+    person sees them. Off the screen only the SCANNER: its dot (`dot`,
+    pixels: the enemy's unit direction scaled to the disc, Elite's compass)
+    and whether it is ahead (a solid dot) or behind (a ring); P is made back
+    from the dot and the range, Z is unknown (zero). Always: the RANGE as the
+    HUD prints it (10 m: 20 hu), the MSL! warning (an enemy missile within
+    MSL_NEAR on every axis), and the player's own gauges (the real state)."""
+
+    def __init__(self, st, omni=None):
+        omni = PERSON_OMNI if omni is None else omni
+        self.st = st
+        x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+        r = max(1, rlen(x, y, z))
+        self.range = r // 20 * 20
+        self.vis = bool(st.flags & SF_ENEMY) and on_screen(st) == 2
+        self.hr = st.estat.hit_radius
+        if self.vis or omni:
+            self.P, self.Z, self.espeed = (x, y, z), tuple(st.Z), st.espeed
+            if omni and not self.vis:   # (the red arm: where it WILL be)
+                k = PERSON_REACT
+                self.P = tuple(self.P[c] + ((mul14(st.espeed, st.Z[c]) * k) >> 8) for c in range(3))
+            self.dot, self.ahead = None, z > 0
+        else:
+            self.dot = (x * SCAN_RX // r, y * SCAN_RY // r)
+            self.ahead = z > 0
+            zz = max(0, r * r - (self.dot[0] * r // SCAN_RX) ** 2 - (self.dot[1] * r // SCAN_RY) ** 2)
+            zz = int(math.isqrt(zz))
+            self.P = (self.dot[0] * r // SCAN_RX, self.dot[1] * r // SCAN_RY, zz if self.ahead else -zz)
+            self.Z, self.espeed = (0, 0, 0), 0
+        self.msl = any(b.life and b.flags & FK_MSL and b.flags & FK_ENEMY and not b.flags & FK_DECOY
+                       and max(iabs(b.pos[c] >> 8) for c in range(3)) < MSL_NEAR for b in st.bolt)
+
+    def key(self):
+        """The percept as a tuple (what a check compares)."""
+        return (self.vis, self.range, self.P, self.Z, self.espeed, self.dot, self.ahead, self.msl)
+
+
+class _PView(object):
+    """The percept dressed as a state for bot_input's throttle and fire
+    rules: the enemy's place, heading, speed and range the percept's, no
+    bolts (the flare is the MSL! warning's), the rest the player's own."""
+
+    def __init__(self, pc):
+        self._st = pc.st
+        self.P = [v << 8 for v in pc.P]
+        self.Z, self.espeed, self.range, self.bolt = list(pc.Z), pc.espeed, pc.range, []
+
+    def __getattr__(self, k):
+        return getattr(self._st, k)
+
+
+class Person:
+    """THE PERSON PILOT (REGULUS-SPEC 26.17; harness only): every key a
+    PRESS held over ticks, moved only by a decision a person's reaction
+    after what prompted it. Per key GROUP (yaw, pitch, throttle, each fire
+    key, the flare) one value held; a want that differs from it is
+    COMMITTED to (scheduled PERSON_REACT + 0..PERSON_JIT ticks on, the
+    jitter from its own LCG seeded off the fight's seed - deterministic,
+    no draw from the simulation) and carried out then whatever has happened
+    since; a pressed key stays down PERSON_HOLD ticks at least (fire
+    PERSON_FIRE_HOLD) and a group rests PERSON_GAP between two changes.
+
+    * THE DEADBAND IS THE SHIP: on screen a turn starts only once the aim
+      point has drifted OFF the enemy (past its drawn extent, ship_ext, on
+      that axis) and is let go once it is SEEN back on it - the
+      reaction later, so a fast turn carries past it: OVERSHOOT, as a
+      person's does. No braking ahead of time: nothing predicts.
+    * OFF SCREEN it steers by the SCANNER alone (_Percept): toward the
+      dot's side on each axis, hard over when the ring is centred behind;
+      the dot is re-read every PERSON_GLANCE ticks, and the heading of the
+      enemy is not known.
+    * Fire is bot_input's rule read off the percept (a beam when the enemy
+      sits in twice its lock zone, a missile on LOCK), the throttle its
+      speed with a person's band (_throttle), the flare the MSL! warning."""
+
+    GROUPS = ('yaw', 'pitch', 'thr', 'fire1', 'fire2', 'flare')
+
+    def __init__(self, react=None, jit=None, hold=None, gap=None, fire_hold=None, glance=None,
+                 lead=None, omni=None):
+        g = lambda v, d: d if v is None else v      # (the module's knobs, read now)
+        self.react, self.jit = g(react, PERSON_REACT), g(jit, PERSON_JIT)
+        self.lead = g(lead, PERSON_LEAD)
+        self.hold, self.gap = g(hold, PERSON_HOLD), g(gap, PERSON_GAP)
+        self.fire_hold, self.glance = g(fire_hold, PERSON_FIRE_HOLD), g(glance, PERSON_GLANCE)
+        self.omni = g(omni, PERSON_OMNI)
+        self.lcg = None
+        self.key = dict((n, 0) for n in self.GROUPS)
+        self.pend = dict((n, None) for n in self.GROUPS)
+        self.last = dict((n, -1000) for n in self.GROUPS)
+        self.scan, self.scan_t = None, -1000        # the last scanner reading
+        self.trace = None               # a list (tick, group, value) changes go to
+
+    def _draw(self):
+        self.lcg = (self.lcg * 25173 + 13849) & 0xFFFF
+        return self.lcg >> 8
+
+    def _delay(self):
+        return self.react + (self._draw() % (self.jit + 1) if self.jit else 0)
+
+    def _feel(self, st, n):
+        """The player's own turn rate on axis `n` as a person FEELS it
+        (their own ship, not the enemy): radians a tick held, x 2^16 -
+        turn_rate / 256 half steps of 2^-(turn_k + 1), pitch x (1 + 1 /
+        (PITCH_MASK + 1)) under PITCH_RULE."""
+        ps = st.pstat
+        w = (ps.turn_rate << 8) >> (ps.turn_k + 1)
+        if n == 'pitch' and PITCH_RULE:
+            w += w // (PITCH_MASK + 1)
+        return max(1, w)
+
+    def percept(self, st):
+        """-> this tick's _Percept; off screen the scanner as last READ."""
+        pc = _Percept(st, self.omni)
+        if pc.vis or self.omni:
+            self.scan = None
+            return pc
+        if self.scan is None or st.tick - self.scan_t >= self.glance:
+            self.scan, self.scan_t = pc, st.tick
+        return self.scan
+
+    def _err(self, pc):
+        """-> (yaw error, pitch error, the deadband) in hu at the percept's z."""
+        x, y, z = pc.P
+        return x, y, ship_ext(pc.range, pc.hr, z)
+
+    def wants(self, pc):
+        """-> {group: value} wanted on this percept (the turn groups -1, 0, +1)."""
+        w = {}
+        if not pc.st.flags & SF_ENEMY:
+            return dict((n, 0) for n in self.GROUPS)
+        if pc.vis or (self.omni and pc.ahead):
+            ex, ey, ext = self._err(pc)
+            for n, e in (('yaw', ex), ('pitch', ey)):
+                k = self.key[n]
+                lead = (pc.P[2] * self._feel(pc.st, n) * self.lead) >> 16
+                if k == 0:
+                    w[n] = 0 if abs(e) <= ext else (1 if e > 0 else -1)
+                elif e * k > (ext >> PERSON_MID) + lead:
+                    w[n] = k                # not yet at the middle of it
+                elif e * k < -ext:
+                    w[n] = -k               # SEEN past it: the other way
+                else:
+                    w[n] = 0                # SEEN on it (or about to be): let go
+        elif self.omni:                     # (red arm: behind, the truth)
+            x, y, _z = pc.P
+            w['yaw'] = 1 if x >= 0 else -1
+            w['pitch'] = 1 if y > 0 else -1 if y < 0 else 0
+        else:
+            dx, dy = pc.dot
+            w['yaw'] = 1 if dx > 0 else -1 if dx < 0 else (0 if pc.ahead else (self.key['yaw'] or 1))
+            w['pitch'] = 1 if dy > 0 else -1 if dy < 0 else 0
+        b = bot_input(_PView(pc))
+        w['thr'] = self._throttle(pc)
+        w['fire1'] = b & IN_FIRE1
+        w['fire2'] = b & IN_FIRE2
+        w['flare'] = IN_FLARE if pc.msl and pc.st.pflare and not pc.st.pfcool else 0
+        return w
+
+    def _throttle(self, pc):
+        """The throttle as a person sets it: bot_input's speed (the top
+        speed past 1.3 km on the HUD's range, half of it inside), a key
+        pressed only once the speed is PERSON_THR accels off it and let go
+        once it is within half of that - the speed gauge read, not held to
+        the accel."""
+        st = pc.st
+        ps = st.pstat
+        want = ps.speed_max if pc.range > 2600 else ps.speed_max >> 1
+        e = st.pspeed - want
+        k = self.key['thr']
+        band = PERSON_THR * ps.accel
+        if k == IN_THR_UP and e < -(band >> 1) or k == 0 and e < -band:
+            return IN_THR_UP
+        if k == IN_THR_DN and e > band >> 1 or k == 0 and e > band:
+            return IN_THR_DN
+        return 0
+
+    def __call__(self, st):
+        if self.lcg is None:
+            self.lcg = st.seed or 1
+        t = st.tick
+        w = self.wants(self.percept(st))
+        for n in self.GROUPS:
+            k, p = self.key[n], self.pend[n]
+            if p is None and w[n] != k:
+                p = self.pend[n] = (w[n], t + self._delay())
+            if p is not None and t >= p[1]:
+                rest = (self.fire_hold if n.startswith('fire') else self.hold) if k else self.gap
+                if t - self.last[n] >= rest:
+                    if p[0] != k:
+                        self.key[n], self.last[n] = p[0], t
+                        if self.trace is not None:
+                            self.trace.append((t, n, p[0]))
+                    self.pend[n] = None
+        k = self.key
+        out = (IN_YAW_R if k['yaw'] > 0 else IN_YAW_L if k['yaw'] < 0 else 0)
+        out |= IN_PITCH_UP if k['pitch'] > 0 else IN_PITCH_DN if k['pitch'] < 0 else 0
+        return out | k['thr'] | k['fire1'] | k['fire2'] | k['flare']
+
+
 def enemy_util(st):
     """(RR_SIMVER 36, A5) the ENEMY's one active utility, phase 2: its timer
     counts down; MANTLE, ready, with its shields under a quarter and the
@@ -5394,7 +5639,7 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
     stats = Stats()
     inputs = []
     wt = WorldTrace(st) if trace_png else None
-    bot = Bot(skill)
+    bot = Person() if skill == 'person' else Bot(skill)     # (26.17: 'person' the PERSON)
     uev = {}
     for _ in range(ticks):
         if st.result:
@@ -5962,6 +6207,8 @@ def selfcheck():
         check(False, msg)
     for msg in flee_selfcheck():
         check(False, msg)
+    for msg in person_selfcheck():      # (26.17) THE PERSON's promises
+        check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
 
@@ -6127,6 +6374,118 @@ def flee_selfcheck():
             bad.append('flee red arm: with the hold off the 1 km runner still did not jump')
     finally:
         FLEE_HOLD = True
+    return bad
+
+
+def _person_fight(pilot, fit='WREN', row='raider', tier=3, seed=1, n=2400, each=None):
+    """(26.17) A Skirmish's fight flown by `pilot` (a callable) for `n` ticks
+    -> [(tick, input word, state BEFORE the tick)] when `each` (a fn of the
+    state) is None, else each(st) every tick."""
+    st = _new_player(bal_fit(fit), seed)
+    d = draw(st)
+    spawn_record(st, SHIP_NAMES.index(row), ENEMY_SHIPS[row]['profile'],
+                 ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
+    take_spawn(st)
+    out = []
+    while st.tick < n and not st.result:
+        if each:
+            each(st)
+        w = pilot(st)
+        out.append((st.tick, w, _person_seen(st)))
+        tick(st, w)
+    return out
+
+
+def _person_seen(st):
+    """-> (yaw, pitch): the enemy ON THE SHIP on that axis as the glass shows
+    it (on screen and inside ship_ext), each True / False."""
+    if not st.flags & SF_ENEMY or on_screen(st) != 2:
+        return (False, False)
+    x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    ext = ship_ext(rlen(x, y, z) // 20 * 20, st.estat.hit_radius, z)
+    return (abs(x) <= ext, abs(y) <= ext)
+
+
+def person_presses(log):
+    """-> [(tick, axis 0 yaw / 1 pitch, rest ticks before it, seen on the ship
+    over the whole reaction window before it)] for every turn press made from
+    REST (the axis' key up) in a _person_fight log."""
+    out = []
+    lo = PERSON_REACT + PERSON_JIT
+    for a, (bits, ax) in enumerate(((IN_YAW_L | IN_YAW_R, 0), (IN_PITCH_UP | IN_PITCH_DN, 1))):
+        last = None
+        for i in range(1, len(log)):
+            p, w = log[i - 1][1] & bits, log[i][1] & bits
+            if p == w:
+                continue
+            if not p and i > lo:
+                on = all(log[j][2][ax] for j in range(i - lo, i - PERSON_REACT + 1))
+                out.append((log[i][0], a, log[i][0] - (last or 0), on))
+            last = log[i][0]
+    return out
+
+
+def person_selfcheck():
+    """(REGULUS-SPEC 26.17) THE PERSON's three promises, each with its red
+    arm: its keys move no faster than a person's (no turn key changes inside
+    min(PERSON_HOLD, PERSON_GAP) ticks of the last; RED: a Person with no
+    reaction, hold or rest does); it never RE-AIMS while on target (no turn
+    press from rest after a whole reaction window of the enemy seen on the
+    ship on that axis; RED: the BOT does); and off the screen it knows only
+    the scanner (its percept and its wants unchanged by the enemy's true
+    heading and speed; RED: PERSON_OMNI, fed them, changes)."""
+    import copy
+    bad = []
+    logs = [_person_fight(Person(), seed=s) for s in (1, 2)]
+    pr = [p for g in logs for p in person_presses(g)]
+    gaps = []
+    for g in logs:
+        for bits in (IN_YAW_L | IN_YAW_R, IN_PITCH_UP | IN_PITCH_DN):
+            at = None
+            for t, w, _s in g:
+                if at is None or w & bits != at[1]:
+                    if at is not None:
+                        gaps.append(t - at[0])
+                    at = (t, w & bits)
+    if not gaps or min(gaps) < min(PERSON_HOLD, PERSON_GAP):
+        bad.append('person: a turn key changed %s ticks after the last (at least %d)'
+                   % (min(gaps or [0]), min(PERSON_HOLD, PERSON_GAP)))
+    fast = _person_fight(Person(react=0, jit=0, hold=0, gap=0), seed=1)
+    fg = [b[0] - a[0] for a, b in zip(fast, fast[1:]) if (a[1] ^ b[1]) & STEER_KEYS]
+    if not fg or min(fg) >= min(PERSON_HOLD, PERSON_GAP):
+        bad.append('person RED ARM: no reaction, hold or rest still keeps the keys slow')
+    if not pr or any(on for _t, _a, _r, on in pr):
+        bad.append('person: %d of %d presses re-aimed with the enemy ON the ship'
+                   % (sum(on for _t, _a, _r, on in pr), len(pr)))
+    bp = person_presses(_person_fight(Bot(1), seed=1))
+    if not any(on for _t, _a, _r, on in bp):
+        bad.append('person RED ARM: the BOT never re-aims on the ship (the check sees nothing)')
+    # off the screen: the true heading and speed changed, nothing the pilot does is
+    same = diff = off = 0
+    pilots = [Person(), Person(omni=True)]
+
+    def each(st):
+        nonlocal same, diff, off
+        if on_screen(st) == 2 or not st.flags & SF_ENEMY:
+            return
+        st2 = st.copy()
+        st2.Z = [-v for v in st.Z]
+        st2.X = [-v for v in st.X]
+        st2.espeed = st.espeed // 2 + 400
+        for n, p in enumerate(pilots):
+            a, b = copy.deepcopy(p), copy.deepcopy(p)
+            wa, wb = a.wants(a.percept(st)), b.wants(b.percept(st2))
+            if n == 0:
+                off += 1
+                same += (a.percept(st).key() == b.percept(st2).key() and wa == wb)
+            else:
+                diff += (a.percept(st).key() != b.percept(st2).key())
+    _person_fight(pilots[0], seed=2, each=each)
+    if not off or same != off:
+        bad.append('person: off the screen the enemy\'s true heading changed what it knows '
+                   'or wants (%d of %d ticks the same)' % (same, off))
+    if not diff:
+        bad.append('person RED ARM: PERSON_OMNI fed the true heading sees nothing different')
     return bad
 
 
@@ -8192,18 +8551,28 @@ TTK_CHECK_SEEDS = 6
 HUMAN_K = 1.44
 HUMAN_K_FITTED = True           # the recordings' fit (26.11), not a placeholder
 
-# THE REFERENCE PILOT (REGULUS-SPEC 26.12, the owner's go-ahead 2026-12-12):
-# who flies the player's side of every ttk fight, and the factor that turns
-# its seconds into a person's. HUMAN (the default) is the damped human
-# reference - lagged, predicting, a person's input rate - whose times ARE a
-# person's (its own fit over the same five recordings, HUMAN_PILOT_K);
-# BOT is wave A0's ENGAGE bot, scaled by HUMAN_K (`ttk --pilot BOT`); LAG
-# is 26.11's undamped probe (no factor fitted: a red arm, not a measure).
+# THE REFERENCE PILOT (REGULUS-SPEC 26.12, the owner's go-ahead 2026-12-12;
+# 26.17, 2026-12-14): who flies the player's side of every ttk fight and
+# balance bench, and the factor that turns its seconds into a person's.
+# PERSON (the default since 26.17) is made of key presses with a person's
+# reaction, the enemy ship as its deadband and only what the screen shows,
+# so a fast turn overshoots as the owner's did; its factor is fitted
+# THROUGH the bot (the owner's recordings are RR_SIMVER 65 and no longer
+# replay): on their matchups (stock WREN v the tier-0 RAIDER x4 and
+# PROWLER, 120 fights) PERSON / BOT is 1.65 where the owner / BOT was
+# HUMAN_K 1.44, so PERSON_K = 1.44 / 1.65 - it is a little slower than the
+# owner. HUMAN is 26.12's damped reference - lagged, PREDICTING (it extrapolates the
+# enemy's world position even off the screen), a person's input rate - its
+# own fit over the five recordings, HUMAN_PILOT_K; BOT is wave A0's ENGAGE
+# bot, scaled by HUMAN_K (`ttk --pilot BOT`); LAG is 26.11's undamped probe
+# (no factor fitted: a red arm, not a measure).
 HUMAN_PILOT_K = 1.0
-TTK_PILOTS = {'HUMAN': (lambda: Human(), 'HUMAN_PILOT_K'),
+PERSON_K = 0.87
+TTK_PILOTS = {'PERSON': (lambda: Person(), 'PERSON_K'),
+              'HUMAN': (lambda: Human(), 'HUMAN_PILOT_K'),
               'BOT': (lambda: Bot(1), 'HUMAN_K'),
               'LAG': (lambda: LagBot(), None)}
-TTK_PILOT = 'HUMAN'
+TTK_PILOT = 'PERSON'
 
 
 def ttk_pilot():
@@ -8391,7 +8760,8 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
     take_spawn(st)
     bot = ttk_pilot()
     o = dict(ticks=0, res=RES_NONE, lost=0, dealt=0, scr=0, cone=0, eshots=0, ehits=0,
-             free=0, regen=0, pool=st.pshield + st.phull)
+             free=0, regen=0, pool=st.pshield + st.phull, keys=0, over=0, ontgt=0)
+    hands = HandStats()
     n = 0
     while n < cap and not st.result:
         if policy != 'PASSIVE':
@@ -8400,6 +8770,7 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
         inp = ttk_input(st, policy, bot)
         if policy != 'PASSIVE' and bot_burn(st):
             inp |= IN_BURN
+        hands.step(st, inp)
         s0, e0 = st.pshield + st.phull, st.eshield + st.ehull
         tick(st, inp)
         o['lost'] += max(0, s0 - st.pshield - st.phull)
@@ -8415,7 +8786,43 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
             o['regen'] += st.pshield < st.pstat.shield_max
         n += 1
     o['ticks'], o['res'] = n, st.result
+    o['keys'], o['over'], o['ontgt'] = hands.keys, hands.over, hands.ontgt
     return o
+
+
+class HandStats(object):
+    """THE HANDS' STATISTICS (26.17; host only), read off the TRUE state
+    whoever flies: `keys` the steering keys' changes (the four turn bits
+    as one value, as the owner's recordings are counted: a jitter measure),
+    `over` OVERSHOOTS - a turn key held toward an enemy off the ship on
+    that axis (past its drawn extent, ship_ext) until the
+    aim is past the ship's FAR side, once a press - and `ontgt` the ticks
+    the nose was on the ship on both axes."""
+
+    def __init__(self):
+        self.keys = self.over = self.ontgt = 0
+        self.prev = None
+        self.armed = [False, False]     # yaw, pitch: this press began off the ship
+
+    def step(self, st, inp):
+        s = inp & STEER_KEYS
+        if self.prev is not None and s != self.prev:
+            self.keys += 1
+        ds = held_axes(inp)
+        dp = held_axes(self.prev or 0)
+        self.prev = s
+        if not st.flags & SF_ENEMY:
+            return
+        x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+        ext = ship_ext(st.range, st.estat.hit_radius, z)
+        self.ontgt += z > 0 and abs(x) <= ext and abs(y) <= ext
+        for n, a, e in ((0, 1, x), (1, 0, y)):      # (held_axes: pitch 0, yaw 1)
+            d = ds[a]
+            if d != dp[a]:
+                self.armed[n] = bool(d) and z > 0 and e * d > ext
+            elif d and self.armed[n] and z > 0 and e * d < -ext:
+                self.over += 1
+                self.armed[n] = False
 
 
 # THE BALANCE BENCH (combat balance pass 1, 26.15): `rrsim.py balance` -
@@ -8508,7 +8915,10 @@ def bal_sum(v):
                 / max(1e-9, sum(o['ticks'] for o in v) / (36.41 * 60) * ttk_k()),
                 ehit=100.0 * sum(o['ehits'] for o in v) / max(1, sh),
                 free=100.0 * sum(o.get('free', 0) for o in v) / t,
-                regen=100.0 * sum(o.get('regen', 0) for o in v) / t)
+                regen=100.0 * sum(o.get('regen', 0) for o in v) / t,
+                keys=sum(o.get('keys', 0) for o in v) / (t / 36.41),
+                over=sum(o.get('over', 0) for o in v) / (t / (36.41 * 60)),
+                ontgt=100.0 * sum(o.get('ontgt', 0) for o in v) / t)
 
 
 def bal_pooled(out, fits, rows, tiers):
@@ -8526,6 +8936,22 @@ def bal_pooled(out, fits, rows, tiers):
             cells.append('%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f' % (
                 e['won'], e['lost'], e['scr'], e['dmg'], e['ehit'], e['free'], e['regen']))
         print('%-12s ' % name[:12] + ' '.join('%-27s' % c for c in cells))
+
+
+def bal_hands(out, fits, rows, tiers):
+    """THE HANDS' TABLE (26.17): a line a fit, every tier's cell pooled
+    over the rows - won % / on-screen % / on the ship % of the ticks /
+    steering key changes a second / overshoots a minute (HandStats)."""
+    print('cell: won%% / on-screen%% / on-ship%% / key changes a s / overshoots a min '
+          '(pilot %s)' % TTK_PILOT)
+    print('%-12s ' % 'fit' + ' '.join('%-22s' % ('tier %d' % t) for t in tiers))
+    for name, _f, _j in fits:
+        cells = []
+        for t in tiers:
+            e = bal_sum([o for r in rows for o in out.get((name, r, t), [])])
+            cells.append('%3.0f/%3.0f/%3.0f/%4.1f/%4.1f' % (
+                e['won'], e['scr'], e['ontgt'], e['keys'], e['over']))
+        print('%-12s ' % name[:12] + ' '.join('%-22s' % c for c in cells))
 
 
 def bal_print(out, fits, rows, tiers, by='row'):
@@ -8669,7 +9095,8 @@ def ttk_exploit(band, out):
         if not ev or not pv:
             continue
         e, k = ttk_summary(ev), ttk_summary(pv)
-        quick = (max(e['med'], k['med']) < EXPLOIT_QUICK and min(e['wonp'], k['wonp']) == 100
+        quick = (max(e['med'], k['med']) * ttk_k() < EXPLOIT_QUICK   # (human s: 26.17)
+                 and min(e['wonp'], k['wonp']) == 100
                  and max(e['lostp'], k['lostp']) == 0)
         # (74) ...and parking is not BETTER when it wins less or loses more,
         # or ties both under 100% won - the medians then time the runners'
@@ -8882,6 +9309,12 @@ def main():
     bl.add_argument('--route', choices=ROUTE_NAMES, default='BAL',
                     help='the ROUTING the player holds (26.16)')
     bl.add_argument('--pooled', action='store_true', help='only the pooled line a fit (26.16)')
+    bl.add_argument('--hands', action='store_true', help='the hands\' table: on the ship, key '
+                    'changes, overshoots (26.17)')
+    bl.add_argument('--pilot', choices=sorted(TTK_PILOTS), default=None,
+                    help='who flies the player (the reference pilot, TTK_PILOT, by default)')
+    bl.add_argument('--turn', type=float, default=None,
+                    help='every fit\'s turn rate times this (26.17\'s overshoot probe)')
     tk = sub.add_parser('ttk', help='time to kill by band, class and policy '
                         '(REGULUS-SPEC 26.5)')
     tk.add_argument('--seeds', type=int, default=0)
@@ -8890,7 +9323,8 @@ def main():
     tk.add_argument('--jobs', type=int, default=None)
     tk.add_argument('--k', type=float, default=None, help='the pilot\'s factor for this run')
     tk.add_argument('--pilot', choices=sorted(TTK_PILOTS), default=None,
-                    help='the reference pilot (HUMAN, the default; BOT: wave A0\'s x HUMAN_K)')
+                    help='the reference pilot (PERSON, the default, 26.17; HUMAN, 26.12\'s; '
+                    'BOT: wave A0\'s x HUMAN_K)')
     tk.add_argument('--lag', type=int, default=None, help='the HUMAN (and LAG) pilot\'s lag, ticks')
     tk.add_argument('--human', metavar='DIR', help='fit the pilot\'s factor from the .RRC '
                     'recordings in DIR (F9)')
@@ -8952,9 +9386,16 @@ def main():
         lo, _, hi = a.tiers.partition('-')
         tiers = list(range(int(lo), int(hi or lo) + 1))
         rows = [r for r in a.rows.split(',') if r]
+        global TTK_PILOT
+        if a.pilot:
+            TTK_PILOT = a.pilot
         fits = bal_fits(a.fits)
+        if a.turn:
+            fits = [(n, dict(f, tscale=a.turn), j) for n, f, j in fits]
         out = bal_run(fits, rows, tiers, a.seeds, a.jobs, route=ROUTE_NAMES.index(a.route))
-        if a.pooled:
+        if a.hands:
+            bal_hands(out, fits, rows, tiers)
+        elif a.pooled:
             bal_pooled(out, fits, rows, tiers)
         else:
             bal_print(out, fits, rows, tiers)
