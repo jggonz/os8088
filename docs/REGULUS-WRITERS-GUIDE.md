@@ -22,7 +22,7 @@ around it.
 | draft talks that do not ship (ops still reserved) | `apps/regulus/art/talks/drafts/*.txt` | `rrtalk.py --check` (drafts rules) | 20.10 |
 | ENCOUNTER talks, one file per SET | `apps/regulus/art/encounters/<set>.txt` | `rrenc.py pack`, into `REGULUS.ENC` | 23.6, 23.14 |
 | ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
-| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A`, `MSNS5B`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
+| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A`, `MSNS5B`, `MSNS6` (the generics), `MSNS7`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
 | the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
 | the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
 | the worked missions as designed | `docs/plans/regulus-missions/m1..m68-*.txt` | not built (design record) | 24.14 |
@@ -721,10 +721,13 @@ changes content costs players their missions in flight, not their run.
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
 where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
 a `DOCK` at a station, with a talk. Headers and steps are written in
-`MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A` and `MSNS5B` in `tools/rrenc.py`; each mission
-ships in one of its faction's MIXED content groups (part 4.8), named in
-that group's `msns` (`msns=_msns(...)`, or `MSNS4`'s, `MSNS5A`'s and `MSNS5B`'s
-slices for the later groups), and its talks open that group's file
+`MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A`, `MSNS5B`, `MSNS6` and `MSNS7` in
+`tools/rrenc.py`; each mission ships in one of its faction's MIXED content
+groups (part 4.8), named in that group's `msns` (`msns=_msns(...)`, or
+`MSNS4`'s, `MSNS5A`'s and `MSNS5B`'s slices for the later groups; `MSNS7`'s
+twelve are APPENDED to their groups' `msns`, so no `mission N` moves), the
+factionless generics (`MSNS6`) in ODDJOBS and ERRANDS (`oddjobs.txt`,
+`errands.txt`), and its talks open that group's file
 (`apps/regulus/art/encounters/guild.txt`, `mine.txt`, `local9.txt`,
 `tolls.txt`, `programme.txt`, `hall.txt`; `ledger.txt`, `shaft.txt`,
 `union.txt`, `bureau.txt`, `rewards.txt`, `sagas.txt`; `bazaar.txt`,
@@ -733,14 +736,18 @@ slices for the later groups), and its talks open that group's file
 `shipwright.txt`). A run whose roll does not load
 a group offers none of its missions. A talk-given mission's `mission N`
 counts headers in its
-OWN set, so its giving encounter goes in that set. The sixty-eight missions
+OWN set, so its giving encounter goes in that set. (Since
+REGULUS-SPEC §23.20 every mission loads every run, whichever group it
+rides.) The hundred missions
 are the examples to copy (m6-m15 use rolls, MISSION SITES and the
 negative outcomes; m16-m40 are the POSITIVE ones the owner asked for -
 "generally positive, with negatives either rolled for at a low rate or
 not present" - every negative a roll's outcome of 32/256 at most, beside
 a safe road, and most missions with none at all; m41-m68 are the same,
 mostly IN-SYSTEM - every step `here`, `scope` 0, part 5.2.2 - and m55-m68
-show how a cross-system mission refunds its lane in jump fuel).
+show how a cross-system mission refunds its lane in jump fuel; m69-m80 and
+the generics g11-g20 (REGULUS-SPEC §24.14 (24.14.6)) are the SHORT form - an
+offer, one or two step talks, about 305 bytes a mission in the pack).
 
 **A step talk needs an unconditional choice** (part 1.2's "every choice
 has a condition"): `need MCARGO 1` is a condition, so a step whose every
@@ -825,8 +832,8 @@ player left. Write in-system text as such ("IN THIS SYSTEM", "AT
 meetings', not the end missions) neither side may fall under
 `rrmsn.BALANCE_MIN_PCT` of the whole, and every faction that gives
 missions must give an in-system one (`BALANCE_WAIVED`, empty). The floor
-is 40%, and 34 of the 68 are in-system, 34 cross-system. A new
-cross-system mission may need an in-system one beside it.
+is 40%, and 60 of the 100 are in-system, 40 cross-system - exactly the
+floor. A new in-system mission needs a cross-system one beside it.
 
 #### 5.2.3 Choosing `places` (REGULUS-SPEC §24.4 (24.4.4), REGULUS-SPEC §24.14 (24.14.4))
 

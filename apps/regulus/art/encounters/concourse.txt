@@ -111,6 +111,80 @@ who pilot
 text I FEEL VERY WELCOMED. ALSO KNOWN. YOUR FEE IS WIRED.
 choice CLOSE CHANNEL : leave -> END
 
+# ---- m77-org-returns-desk (24.14.6)
+
+talk MG77OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, RETURNS. A VALUED MEMBER RETURNED HIS VALET DRONE BY
+text LEAVING IT ON A HULK IN THIS SYSTEM. THE DRONE IS STILL VALUED.
+para
+text FETCH IT TO ANY ORG DESK HERE. {0} CR.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE HULK IS NEAR {PLACE}. THE DRONE KNOWS YOU ARE COMING. IT IS POLITE.
+choice ON MY WAY -> END
+
+talk MG77HULK
+
+node HULK
+who none
+title THE VALET DRONE
+text A SMALL DRONE WAITS ON THE HULK, HOLDING A TOWEL. "WELCOME, VALUED
+text MEMBER," IT SAYS. "WE ALREADY KNOW YOU."
+choice NO ROOM, LEAVE IT : mstep open -> END
+choice TAKE IT ABOARD : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+
+talk MG77DESK
+
+node HAIL
+who station
+text {NAME}, THE ORG, RETURNS. THE DRONE, UNHARMED. IT HAS ALREADY
+text RATED YOUR FLYING. FIVE STARS. IT RATES EVERYONE FIVE STARS.
+choice HAND IT OVER : mstep done; givecr $0; rep ORG 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR AND A THOUSAND POINTS. POINTS ARE NOT MONEY. POINTS ARE BETTER.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m78-org-complimentary (24.14.6)
+
+talk MG78OFFER
+
+node OFFER
+who station
+text {NAME}, THE ORG, PLATINUM. A MEMBER ONE LANE ON HAS EARNED A
+text COMPLIMENTARY UPGRADE. HE HAS NOT ASKED FOR IT. HE WILL LOVE IT.
+para
+text CARRY IT. {0} CR, AND A UNIT OF JUMP FUEL. ALSO COMPLIMENTARY.
+choice CARRY THE GIFT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE MEMBER IS NEAR {PLACE}. SMILE. THE BOX IS RECORDING.
+choice ON MY WAY -> END
+
+talk MG78MEMBER
+
+node HAIL
+who pilot
+text {NAME}, PLATINUM MEMBER. A GIFT? A GOLD CUP HOLDER, ENGRAVED WITH
+text MY NAME, MY RANK, AND MY BIRTHDAY. HOW DID THEY KNOW MY BIRTHDAY?
+choice HAND IT OVER : mstep done; givecr $0; give JFUEL 1; rep ORG 1 -> PAID
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED, WITH JUMP FUEL. I WILL NOT ASK ABOUT THE
+text BIRTHDAY. I THINK I ALREADY KNOW.
+choice CLOSE CHANNEL : leave -> END
+
 # ---- the encounters (23.17.7): a factionless courier's fuel cell (an
 # event: nobody speaks), then THE ORG's premium fuel, a satisfaction call
 # (a multi-page talk), a tasting and a members' cache

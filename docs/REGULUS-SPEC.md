@@ -32221,7 +32221,8 @@ both (**151 -> 177 KB**); every card's roll spends the same home
 443 KB of the 454 KB ceiling (headroom 11 KB)**. The mission region is
 **42,501 bytes in 25 sets**; with its place and a read's 511-byte tail it
 uses **43,524 of 55,296 - 11,772 spare** (about 21 missions at today's
-size). `rrbudget` prints that line; `rrenc.py pack` (`emit_dir`) and
+size). *(24.14.6, 2026-12-14: twenty-two missions more took the region to
+**49,209 bytes**, **50,232 used, 5,064 spare** - 305 bytes a mission.)* `rrbudget` prints that line; `rrenc.py pack` (`emit_dir`) and
 `rrenc.inc`'s `%error` both STOP the build when `RRE_MPLACE + ENC_MBYTES +
 511` passes `RRE_MSEG`, naming the constant to raise.
 
@@ -32325,6 +32326,8 @@ owner asks.
 | THE KLANG | 12.6 -> **14.6** | 3.5 -> **6.2** |
 
 THE POOL: 214-227 records, mean 220.3 (from 252.9): ~28 indices free.
+*(24.14.6: 236-248, mean 241.6 - about seven free at the worst; `ENC_BOARDB`
+34; `ENC_MINMSN` 100.)*
 `ENC_BOARDB` is now ONE station's bound - its faction's station-offered
 headers and the generics', `st_bget`'s test before it keeps an entry,
 **22** (THE KLANG) of `ST_BELN` 64 - not a roll's (the pack holds 68, all
@@ -34149,6 +34152,85 @@ or step (3). `ENC_MINMSN` / `ENC_MINENC` 10 / 66 -> **20 / 64**;
 `ENC_STAGE` 5,120 and `ENC_ESSN` unchanged; set ids 62 and 63. A new
 content version (23.19.10), as any pack change. `RR_ABI`, `RR_SIMVER`
 and REGULUS.SAV do not move. BALANCE IS NOT SET.
+
+### 24.14.6 Twenty-two more in the mission segment's spare: m69-m80 and g11-g20 (2026-12-14, no `RR_ABI` move)
+
+The owner, on 23.20's 11,772 spare bytes: *"another 6 faction-specific
+in-system missions, 1 per faction; another 6 faction-specific
+cross-system missions, 1 per faction; and then ~10 generic in-system
+missions"*. Since 23.20 every mission loads every run, so the group a
+mission rides decides nothing but the file its talks open; each faction's
+two join its latest board group AFTER the group's own `msns` (`tools/rrenc.py`
+`MSNS7`), so no talk's `mission N` moves, and the ten generics extend
+`MSNS6`, five a group (ODDJOBS g11-g15, ERRANDS g16-g20). Every one is
+POSITIVE: no fight, no negative roll, every one pays; every cross-system
+one is forward over two systems (24.4.1.1) and refunds its lane with
+one unit of jump fuel at its last step (24.14.3's convention; 24.4.1.4's
+x3 pay and refund apply to a backward draw by themselves). Every crate a
+step gives is room-gated with a `NO ROOM, LEAVE IT : mstep open` exit
+(24.11.1: MG73HULK, MG77HULK, GJ14SKIP, GJ18BUOY, GJ20BULK). No step
+carries SUN (24.14.4). The generics are 24.14.5's in every respect -
+factionless, every tier, `GEN_BOARDW`, the dockmaster's voice, the five
+that come back to the posting desk (`giver dock`) moving its standing
+with `rep SPK 1` (g14, g15, g17, g18, g20).
+
+| | mission | faction | type | group | route (G the giver's system) | pay, and besides |
+|---|---|---|---|---|---|---|
+| m69 | THE HANDSHAKE | MERIDIAN | MEET | BAZAAR | here (the factor) | 230, MERIDIAN +1; or prices one lane out |
+| m70 | THE PRICE BOARD | MERIDIAN | SCAN | BAZAAR | near 1 (SITE, the price buoy) -> here DOCK | 430, 1 jump fuel, MERIDIAN +1 |
+| m71 | THE DUST COUNT | GORSE CO | SCAN | STRATA | here (nobody there: the dig) -> here DOCK | 250, GORSE +1 |
+| m72 | THE PAYROLL | GORSE CO | DELIVER | STRATA | near 1 (the camp's mattock) | 420, 1 jump fuel, GORSE +1 |
+| m73 | THE MINUTES | SCALLYWAGS | FETCH | CHAPEL | here (SITE, the meeting hulk) -> here DOCK | 240, SCALLYWAGS +1 |
+| m74 | STRANDED BROTHER | SCALLYWAGS | REFUEL | CHAPEL | near 1 (the dry brother) | 440, 1 jump fuel, SCALLYWAGS +1 |
+| m75 | THE PATROL TANK | THE FEDS | REFUEL | PERMITS | here (the picket) | 240, FEDS +1 |
+| m76 | THE LANE AUDIT | THE FEDS | SCAN | PERMITS | near 1 (nobody there: a gate) -> here DOCK | 430, 1 jump fuel, FEDS +1 |
+| m77 | THE RETURNS DESK | THE ORG | FETCH | CONCOURSE | here (SITE, the drone's hulk) -> here DOCK | 250, ORG +1 |
+| m78 | COMPLIMENTARY | THE ORG | DELIVER | CONCOURSE | near 1 (the platinum member) | 430, 1 jump fuel, ORG +1 |
+| m79 | LUNCH FOR TWO | THE KLANG | DELIVER | LONGHOUSE | here (the duellists) | 240, KLANG +1; or 3 subspace fuel |
+| m80 | THE BLOOD OATH | THE KLANG | MEET | LONGHOUSE | near 1 (the jarl) | 420, 1 jump fuel, KLANG +2 |
+| g11 | THE MAIL SACK | - | DELIVER | ODDJOBS | here (the liner) | 220 |
+| g12 | THE DRY PILOT | - | REFUEL | ODDJOBS | here (the jalopy) | 230; or 2 subspace fuel |
+| g13 | DRIFT READINGS | - | SCAN | ODDJOBS | here (nobody there: a comet, nebula or world) | 220 |
+| g14 | THE SHIP'S CAT | - | FETCH | ODDJOBS | here (the skip) -> the desk | 250, standing +1 |
+| g15 | THE LAMPLIGHTER | - | CHAIN | ODDJOBS | here (SITE, a beacon) -> here (nobody there: the approach lamp) -> the desk | 300, standing +1 |
+| g16 | THE MEDICINE RUN | - | DELIVER | ERRANDS | here (the mining camp) | 240 |
+| g17 | THE WRECK TAG | - | SCAN | ERRANDS | here (SITE, a wreck) -> the desk | 240, standing +1 |
+| g18 | THE STRAY BUOY | - | FETCH | ERRANDS | here (nobody there: the buoy) -> the desk | 250, standing +1 |
+| g19 | THE LATE FARE | - | MEET | ERRANDS | here (the liner) | 230 |
+| g20 | THE LONG ERRAND | - | CHAIN | ERRANDS | here (the bulker) -> here (the wren) -> the desk | 320, standing +1 |
+
+**The balance** (24.14.2): the regular missions are **60 in-system and
+40 cross-system** of 100 - 40% cross, exactly `BALANCE_MIN_PCT`'s floor,
+so the next in-system mission needs a cross-system one beside it.
+**Class-placed steps** (24.14.4): 117, the one SUN step still m67's
+(the cap's red arm in `t_regulus_msn` now puts SUN back on five, 6 of
+117). **A tier-0 station's in-system candidates** (24.14.5's measure,
+60 galaxies): 25-28 by faction in every galaxy (20 of them generics), so
+`GEN_MIN_INSYS` 10 holds with room.
+
+**Bytes and bounds.** The mission region 42,501 -> **49,209 bytes**
+(+6,708: **305 bytes a mission**, not 23.20.1's ~543 - short talks, one
+or two steps, few side pages) in the same 25 sets; THE MISSION SEGMENT
+**50,232 of 55,296 used, 5,064 spare** (`rrbudget`). `REGULUS.ENC`
+86,161 -> **92,869** bytes; `regulus360.img` 334 -> **340 of 354**
+clusters (14 KB free). `ENC_MROWS` 90 -> **112** (100 headers and the
+12 givers), `ENC_MCHG` 740 -> **872**, `ENC_BOARDB` 22 -> **34** of
+`ST_BELN` 64 (THE KLANG: 14 board headers of its own and the 20
+generics),
+`ENC_MINMSN` / `ENC_MINENC` 78 / 65 -> **100 / 65**. THE POOL (200
+galaxies, `ram_load`): **236-248 records, mean 241.6** (214-227, mean
+220.3, before) - 101-103 headers and 133-147 other records, the
+encounters a run holds unchanged (133-147); the worst case **248 of
+255**, so 23.20.8's *Open* (way C) is close: about seven indices left.
+NAV, STN, SHL, SCR and the spine do not move; `ENC_PKEY` moved by itself
+(23.19.10: a save's open missions end ABANDONED once). `RR_ABI`,
+`RR_SIMVER` and REGULUS.SAV do not move. **Tests moved with reasons**:
+`t_regulus_msn` (a hundred missions, 60 / 40, 117 class-placed steps,
+twenty generics; its forward-route walk now builds THE POOL the 23.20 way,
+a header's steps its `sraw`, since the inline form put header indices
+past 255) and `t_regulus_encmod` (THE POOL's doctored cap 100 -> 160: the
+region's 112 rows and THE BASE no longer fit under 100). BALANCE IS NOT
+SET.
 
 ### 24.15 Interfaces and versions
 

@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 63, THE ERRANDS (REGULUS-SPEC 24.14.5): the
-# second of the two GENERIC groups - five FACTIONLESS IN-SYSTEM missions
-# (g6-g10) that any station of any faction posts (`facs` 0). No
+# second of the two GENERIC groups - ten FACTIONLESS IN-SYSTEM missions
+# (g6-g10, and g16-g20 of 24.14.6) that any station of any faction posts (`facs` 0). No
 # encounters: the group is missions alone.
 #
 # The voice: as ODDJOBS - the dockmaster's own board, whoever runs the
@@ -240,3 +240,207 @@ node DONE
 who pilot
 text NEXT TIME I WILL BUY CHARTS. PROBABLY. FAIR LANES.
 choice CLOSE CHANNEL : leave -> END
+
+# ---- g16-the-medicine-run (24.14.6)
+
+talk GJ16OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A MINING CAMP IN THIS SYSTEM HAS A COLD GOING
+text ROUND, AND OUR INFIRMARY HAS A CRATE OF REMEDY.
+para
+text RUN IT OUT. {0} CR.
+choice RUN IT OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE CAMP IS AT {PLACE}. DO NOT SHAKE HANDS.
+choice ON MY WAY -> END
+
+talk GJ16CAMP
+
+node HAIL
+who pilot
+text {NAME}, MINING CAMP. *SNIFF* THE REMEDY? BLESS YOU. BLESS ME, TOO.
+text BLESS ALL OF US. WE ARE SNEEZING IN SHIFTS.
+choice HAND IT OVER : mstep done; givecr $0 -> PAID
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED, WITH A CAMP'S THANKS. STAND WELL BACK.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g17-the-wreck-tag (24.14.6)
+
+talk GJ17OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. AN OLD WRECK IN THIS SYSTEM HAS LOST ITS HAZARD
+text TAG, AND SHIPS KEEP STOPPING TO SALVAGE A HULL THAT IS ALL HOLE.
+para
+text TAG IT AND REPORT HERE. {0} CR.
+choice I'LL TAG IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE WRECK IS NEAR {PLACE}. THE TAG SAYS "NOTHING HERE". IT IS TRUE.
+choice ON MY WAY -> END
+
+talk GJ17WRECK
+
+node WRECK
+who none
+title AN OLD WRECK
+text THE WRECK IS PICKED CLEAN TO THE RIBS. YOU FIX THE TAG TO ITS BOW:
+text NOTHING HERE. IT BLINKS, HONESTLY.
+choice FIX THE TAG : mstep 2 -> END
+
+talk GJ17DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. THE WRECK IS TAGGED. SALVAGERS NOW STOP HERE TO
+text COMPLAIN INSTEAD, WHICH IS BETTER FOR TRADE.
+choice REPORT IN : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS IN THE LOG.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g18-the-stray-buoy (24.14.6)
+
+talk GJ18OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. ONE OF OUR LANE BUOYS SLIPPED ITS MOORING AND
+text WANDERED OFF ACROSS THIS SYSTEM. IT IS STILL BLINKING, BUT AT NOTHING.
+para
+text TOW IT BACK TO THIS DESK. {0} CR.
+choice I'LL FETCH IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text IT WAS LAST SEEN AT {PLACE}. FOLLOW THE BLINKING.
+choice ON MY WAY -> END
+
+talk GJ18BUOY
+
+node BUOY
+who none
+title A STRAY BUOY
+text THE BUOY BOBS ALONE, BLINKING EARNESTLY AT NOTHING. IT FOLDS SMALL
+text ENOUGH TO STOW.
+choice NO ROOM, LEAVE IT : mstep open -> END
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+
+talk GJ18DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. OUR BUOY! IT IS BLINKING AT US NOW. THAT IS
+text BETTER THAN NOTHING. JUST.
+choice HAND IT OVER : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS IN THE LOG.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g19-the-late-fare (24.14.6)
+
+talk GJ19OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A PASSENGER MISSED HER LINER BY A MINUTE. THE
+text LINER IS STILL IN THIS SYSTEM. SHE IS STILL AT OUR DESK, CROSS.
+para
+text FLY HER OUT TO IT. {0} CR.
+choice FLY HER OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE LINER IS AT {PLACE}. SHE WILL TELL YOU HOW TO FLY. NOD.
+choice ON MY WAY -> END
+
+talk GJ19LINER
+
+node HAIL
+who pilot
+text {NAME}, PASSENGER LINER. OUR LATE FARE! WE HELD HER CABIN, AND HER
+text CAKE. SHE PAID AHEAD. SO DID WE, FOR YOU.
+choice SEE HER ABOARD : mstep done; givecr $0 -> PAID
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED. SHE SAYS YOU FLY ADEQUATELY. FROM HER, A MEDAL.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g20-the-long-errand (24.14.6)
+
+talk GJ20OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A BULKER IN THIS SYSTEM OWES A WREN A SPARE
+text PART, AND NEITHER WILL FLY TO THE OTHER. WE ARE TIRED OF THE CALLS.
+para
+text CARRY IT BETWEEN THEM, THEN TELL US IT IS DONE. {0} CR.
+choice I'LL RUN IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BULKER IS AT {PLACE}. SHE HAS THE PART. SHE ALSO HAS OPINIONS.
+choice ON MY WAY -> END
+
+talk GJ20BULK
+
+node HAIL
+who pilot
+text {NAME}, BULK HAULER. THE WREN'S PART? HERE. TELL HIM HE IS WELCOME,
+text AND THAT HE STILL OWES ME A MUG.
+choice NO ROOM, LEAVE IT : mstep open -> END
+choice TAKE THE PART : room MCARGO 1; give MCARGO 1; mstep 2 -> TAKEN
+
+node TAKEN
+who pilot
+text THE WREN IS ON YOUR MAP. HE IS ALWAYS SOMEWHERE ELSE.
+choice CLOSE CHANNEL : leave -> END
+
+talk GJ20WREN
+
+node HAIL
+who pilot
+text {NAME}, WREN. MY PART! AND A MESSAGE ABOUT A MUG. TELL HER SHE IS
+text WELCOME, AND THAT SHE OWES ME A SPOON.
+choice HAND IT OVER : mstep 3 -> DONE
+
+node DONE
+who pilot
+text TELL THE OFFICE IT IS DONE. TELL HER NOTHING. SHE KNOWS.
+choice CLOSE CHANNEL : leave -> END
+
+talk GJ20DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. THE PART IS DELIVERED AND THE CALLS HAVE
+text STOPPED. NOW THEY CALL EACH OTHER. BLISS.
+choice REPORT IN : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS IN THE LOG.
+choice REQUEST DOCKING : dock -> END
