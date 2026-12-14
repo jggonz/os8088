@@ -23,7 +23,7 @@ combat balance is read off, so this row holds the instrument itself:
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
   * THE PERSON (26.17) is the default reference pilot (factor PERSON_K),
-    the BOT and the HUMAN still there; a KITE turning x1.6 makes the PERSON
+    the BOT and the HUMAN still there; a KITE turning x1.92 (pitch 2.4x) makes the PERSON
     overshoot more and win OV_WON points fewer fights - RED ARM: the BOT on
     the same fits loses nothing (it brakes on the target to the tick);
   * THE HUMAN REFERENCE PILOT (26.12) is DAMPED: across
@@ -200,11 +200,12 @@ def main():
         S.TTK_PILOT = "PERSON"
     # THE PERSON OVERSHOOTS A FAST TURN (26.17; the owner: KITE's turn grades
     # 'hurt my play because I would skip right past the entire enemy ship -
-    # something the bot wasn't doing'): a KITE whose turn is x1.6 (its grade
-    # 3, pitch 2.4x) overshoots more and wins less than a stock KITE under
+    # something the bot wasn't doing'): a KITE whose turn is x1.92 (pitch
+    # 2.4x at RR_SIMVER 75's x1.25 - the level the owner met: RR_SIMVER 74's
+    # grade 3 at x1.5) overshoots more and wins less than a stock KITE under
     # the PERSON; RED ARM: the BOT, flying the same fits, does not lose a fight
     tf = S.bal_fits("stock")[1:2]
-    tf = tf + [("KITE x1.6", dict(tf[0][1], tscale=1.6, name="KITE x1.6"), False)]
+    tf = tf + [("KITE x1.92", dict(tf[0][1], tscale=1.92, name="KITE x1.92"), False)]
     ov = {}
     for pil in ("PERSON", "BOT"):
         S.TTK_PILOT = pil
@@ -214,15 +215,15 @@ def main():
             S.TTK_PILOT = "PERSON"
         ov[pil] = {n: S.bal_sum([x for r in OV_ROWS for t in OV_TIERS for x in o[(n, r, t)]])
                    for n, _f, _j in tf}
-    a, b = ov["PERSON"]["KITE"], ov["PERSON"]["KITE x1.6"]
+    a, b = ov["PERSON"]["KITE"], ov["PERSON"]["KITE x1.92"]
     check(b["over"] >= 1.5 * a["over"] and b["won"] <= a["won"] - OV_WON,
-          "PERSON: a KITE turning x1.6 overshoots %.0f a minute (stock %.0f) and wins %.0f%% "
+          "PERSON: a KITE turning x1.92 (pitch 2.4x) overshoots %.0f a minute (stock %.0f) and wins %.0f%% "
           "(stock %.0f%%), on the ship %.0f%% of the fight (%.0f%%)" % (
               b["over"], a["over"], b["won"], a["won"], b["ontgt"], a["ontgt"]),
           "26.17: the reaction carries a fast turn past the ship, as it did the owner's")
-    a, b = ov["BOT"]["KITE"], ov["BOT"]["KITE x1.6"]
+    a, b = ov["BOT"]["KITE"], ov["BOT"]["KITE x1.92"]
     check(b["won"] >= a["won"] - OV_WON // 2,
-          "RED ARM: the BOT flying the same KITE x1.6 wins %.0f%% (stock %.0f%%), on the ship "
+          "RED ARM: the BOT flying the same KITE x1.92 wins %.0f%% (stock %.0f%%), on the ship "
           "%.0f%% (%.0f%%) - it brakes on the target to the tick" % (
               b["won"], a["won"], b["ontgt"], a["ontgt"]),
           "if the bot lost as much, the line above would not be the person's overshoot")

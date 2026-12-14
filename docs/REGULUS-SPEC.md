@@ -36615,7 +36615,8 @@ CORSAIR - the owner's 2.4-3.2 order, against the bot's 5-8 - and a KITE's
 grades cost it fights (84 -> 24% won) where they cost the bot none.
 
 **Wired in.** `TTK_PILOT` is **PERSON** (`ttk` and `balance` fly it by
-default); `--pilot HUMAN | BOT | LAG` keep 26.12's. **`PERSON_K` 0.87**,
+default); `--pilot HUMAN | BOT | LAG` keep 26.12's. **`PERSON_K` 0.87**
+(0.83 at `RR_SIMVER` 75, 26.17.1),
 fitted THROUGH the bot because the recordings no longer replay: on their
 matchups (stock WREN v the tier-0 RAIDER x4 and PROWLER, 120 fights) the
 PERSON takes 1.65 x the bot's time where the owner took `HUMAN_K` 1.44 x,
@@ -36646,6 +36647,78 @@ is the default (factor `PERSON_K`), HUMAN and BOT still there; a KITE
 turning x1.6 makes the PERSON overshoot 1.5 x as often and win 20 points
 fewer (RED: the BOT on the same fits loses at most 10).
 `t_regulus_sim` regenerates the demo from its name (`-person`).
+
+#### 26.17.1 RE-MEASURED at `RR_SIMVER` 75 (26.16.1's turn: pitch x1.25, TURN +10 / 20 / 30%; 2026-12-14)
+
+*Supersedes 26.17's tables, factor and demo figures; the model is unchanged.*
+The PERSON's felt pitch (`Person._feel`: yaw x (1 + 1 / (`PITCH_MASK` +
+1))) reads mask 3 as x1.25 - `pitch_ratio()`'s 5/4, the 5/8-step cadence.
+
+**The factor**: on the owner's matchups (120 fights) PERSON / BOT is now
+**1.74** (the WREN's pitch is slower for both), so **`PERSON_K` 0.83**
+(1.44 / 1.74). **`ttk --check`** (6 seeds; pilot s, x 0.83 human s):
+EARLY 64 / 116 (53 / 96), MID 80 / 139 (66 / 115), LATE 37 / 92 (31 / 77),
+END 97 / 141 (80 / 117) - every band MEETS its target and the exploit
+rule.
+
+**The turn-rate evidence** (`balance --hands --turn M`, tiers 3-5 pooled,
+8 rows x 3 seeds; M = 1, 1.2, 1.5, 1.92 is pitch 1.25x, 1.5x, 1.875x,
+2.4x; won % / on screen % / on ship % / keys a s / overshoots a min):
+
+| fit | PERSON | BOT |
+|---|---|---|
+| KITE pitch 1.25x (stock now) | 100/96/63/2.6/16 | 100/100/86/6.7/4 |
+| KITE pitch 1.5x (stock at 74) | 94/94/49/3.8/40 | 100/100/78/7.9/9 |
+| KITE pitch 1.875x | 21/82/32/5.1/72 | 100/98/69/7.5/38 |
+| KITE pitch 2.4x | **0**/59/18/6.1/116 | **100**/90/53/7.5/95 |
+| WREN pitch 1.25x (stock) | 53/87/63/1.5/2 | 81/95/85/4.6/0 |
+| WREN pitch 2.4x | 64/97/69/2.2/6 | 82/100/92/7.2/2 |
+
+The retune lands where the PERSON can fly it: a KITE's grades (pitch
+1.375x / 1.5x / 1.625x) now HELP it, **89 -> 90 -> 100 -> 100% won**
+pooled (they cost it 84 -> 24% at 74), its overshoots 17 -> 41 a minute;
+past ~1.6x the overshoot still takes over, and the bot still never loses.
+`t_regulus_ttk`'s probe is a KITE at x1.92 (pitch 2.4x, the owner's level).
+
+**BOT v PERSON over the Skirmish grades** (`balance --hands --fits
+skirm:<class>`, tiers 3-7 pooled, 8 rows x 3 seeds):
+
+| fit | PERSON | BOT |
+|---|---|---|
+| WREN | 46/88/64/1.5/1.3 | 67/96/87/4.6/0.0 |
+| WREN G1 | 67/88/67/1.4/3.0 | 75/96/88/4.5/0.0 |
+| WREN G2 | 88/88/67/1.4/3.4 | 94/97/89/4.6/0.0 |
+| WREN G3 | 98/89/68/1.5/3.5 | 100/98/91/4.7/0.0 |
+| KITE | 89/96/63/2.6/16.5 | 96/100/86/6.2/5.5 |
+| KITE G1 | 90/96/60/3.0/24.6 | 100/100/85/6.7/6.9 |
+| KITE G2 | 100/94/52/3.6/35.3 | 100/100/81/7.8/5.6 |
+| KITE G3 | 100/92/47/4.0/40.8 | 100/99/80/6.7/12.3 |
+| CORSAIR | 70/91/70/1.5/2.0 | 71/98/91/5.1/0.0 |
+| CORSAIR G1 | 75/92/72/1.4/3.2 | 82/98/92/5.0/0.0 |
+| CORSAIR G2 | 93/92/71/1.6/3.8 | 98/99/93/5.5/0.0 |
+| CORSAIR G3 | 99/94/71/1.7/4.3 | 100/100/94/6.1/0.2 |
+
+**The PERSON by tier** (won % / on screen % / on ship % / keys a s /
+overshoots a min):
+
+| fit | tier 3 | tier 4 | tier 5 | tier 6 | tier 7 |
+|---|---|---|---|---|---|
+| WREN | 71/80/53/1.7/2.9 | 38/89/66/1.5/1.5 | 50/90/67/1.4/0.9 | 46/90/67/1.4/0.8 | 25/90/67/1.4/0.8 |
+| WREN G1 | 100/82/57/1.7/4.1 | 88/87/65/1.5/3.2 | 58/88/67/1.4/3.2 | 50/90/69/1.4/2.7 | 38/90/69/1.4/2.5 |
+| WREN G2 | 100/87/62/1.6/4.0 | 100/87/65/1.5/4.4 | 100/87/66/1.5/4.0 | 88/88/67/1.5/3.2 | 54/91/71/1.3/2.6 |
+| WREN G3 | 100/90/66/1.5/3.3 | 100/89/68/1.5/4.4 | 100/89/68/1.5/3.3 | 100/88/67/1.5/4.0 | 92/90/71/1.4/2.9 |
+| KITE | 100/95/57/3.0/19.0 | 100/96/64/2.5/16.2 | 100/97/65/2.5/15.0 | 83/97/64/2.6/16.0 | 62/97/63/2.7/17.2 |
+| KITE G1 | 100/95/54/3.4/23.8 | 100/96/59/3.0/23.4 | 100/96/59/3.0/22.2 | 88/97/62/2.8/24.2 | 62/97/60/2.9/26.5 |
+| KITE G2 | 100/94/48/3.9/36.9 | 100/94/53/3.5/31.8 | 100/95/53/3.6/34.9 | 100/95/53/3.6/34.4 | 100/94/51/3.7/37.0 |
+| KITE G3 | 100/91/48/3.8/36.0 | 100/93/51/3.8/38.4 | 100/92/48/3.9/39.0 | 100/92/47/4.0/40.9 | 100/92/45/4.1/43.8 |
+| CORSAIR | 100/86/61/1.8/4.0 | 83/91/70/1.5/1.9 | 67/92/72/1.4/1.6 | 58/92/71/1.5/1.8 | 42/93/71/1.5/1.7 |
+| CORSAIR G1 | 96/88/64/1.7/4.3 | 88/91/71/1.4/3.3 | 79/91/71/1.4/3.4 | 71/92/72/1.4/3.3 | 42/93/74/1.4/2.5 |
+| CORSAIR G2 | 100/90/66/1.7/3.9 | 100/91/69/1.6/3.0 | 96/93/71/1.6/4.2 | 92/92/71/1.5/4.3 | 79/93/73/1.5/3.4 |
+| CORSAIR G3 | 100/94/68/1.8/3.9 | 100/93/70/1.6/4.8 | 100/93/70/1.7/3.8 | 100/93/69/1.7/4.7 | 96/95/74/1.6/4.3 |
+
+**The attract demo** re-made at 75 (`t_regulus_sim`'s `regenerate`):
+`fighter-gunship-s7-person.rrc`, 1,302 ticks, won; 1,320 bytes, 433
+packed; its keys change 2.2 times a second.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
