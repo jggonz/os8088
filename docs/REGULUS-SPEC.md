@@ -6733,7 +6733,7 @@ flare's); with none it is not launched and nothing is spent.
 `NEAR`, `NOLOCK`, `DRY` - in the block, and ORed between FRAMEs into RRSX.
 
 **The numbers** - ONE table, `rrsim.py`'s weapons table, first numbers and
-not a balance pass (the missile's damage 100 and an enemy's flare 64/256
+not a balance pass (the missile's damage 60 since `RR_SIMVER` 79 - 100 at 78 - and an enemy's flare 64/256
 since `RR_SIMVER` 78, 12.7.2.2):
 
 | | player | enemy |
@@ -6949,6 +6949,61 @@ sweep. `regulusflight`: five arms legs re-seeded (`kite.x.x.prt` s52,
 at tier 6 s52 - no tier-5 picket lives the leg) and the MAGPIE's class
 leg s26.
 
+#### 12.7.2.3 THE MISSILE RETUNED: the LURCHER at 60, a round 25 CR (`RR_SIMVER` 79; the owner, 2026-12-14)
+
+**The owner, on 12.7.2.2's numbers**: two literal changes - LURCHER damage
+**100 -> 60**, a round **15 -> 25 CR**; flares stay 10 CR, `DECOY_E` stays
+64. *Missiles should scale by UPGRADES, not by the target's tier* - a hit
+is a fixed share of an early pool and a small one of a late pool, and the
+MAGAZINE and the damage grades are what grow it. And *a full rack each
+fight is not the real state*: a player who fires both missiles is out
+until they restock, so the measurement carries the rack over between
+fights and restocks only at a docking. Table values only (`rrsim.MISSILE`,
+`WEAPONS[W_LURCHER]`): FLT's code is 12.7.2.2's; no `RR_ABI` change;
+`RR_SIMVER` 79 because every recording changes.
+
+**Measuring with the rack carried over.** Two host instruments learned it:
+
+- `rrsim.ttk_carry` flies `ttk_run`'s fights as CHAINS of `CARRY_N` (8)
+  fights between dockings - the honest player's fights a system - the alt
+  rack carried from fight to fight and refilled from its RESERVE between
+  them (12.7.11's rule), rack and reserve full again only at the next
+  docking. `ttk_fight` takes the alt rack's start (`alt=`).
+- `rrplay`'s fight table keys a MISSILE alt by the rounds the run holds
+  (`FightModel.alt_left`) and samples the fight with that many (`VERSION`
+  4): a fight sampled with a full rack and charged to a ship with an empty
+  one was the old model's error. The run already refilled the rack from
+  the reserve after a fight and REARMed at a docking.
+
+**Measured** (2026-12-14, `RR_SIMVER` 79):
+
+| `rrsim` TTK, the PERSON, ENGAGE, median / 90th human s | EARLY | MID | LATE |
+|---|---|---|---|
+| a full rack each fight (`ttk_run`, the check's) | 28 / 79 | 66 / 157 | 41 / 116 |
+| **the rack carried over** (`ttk_carry`, 24 chains of 8) | **53 / 100** | **75 / 168** | **42 / 116** |
+| 78 (LURCHER 100), a full rack | 11 / 61 | 60 / 155 | 39 / 115 |
+| 77 (LURCHER 40), a full rack | 57 / 96 | 72 / 168 | 42 / 119 |
+
+Carried over, EARLY is inside 26.5's 45-75 / 110 again; the check flies
+one fight with a fresh rack - the short end - so `TTK_TARGET['EARLY']`'s
+floor is **25** (8 at 78, 45 before). MID and LATE barely move: their
+fits' guns decide them. R3.5's missile bench (one fight, a fresh rack):
+the PERSON lands 71% (2.00 a fight, 8,191 ticks), the conservative player
+68% (1.75, 8,248), 56 / 64 won. The honest buying WREN (`rrecon play
+-n 100 --honest --buy --goods 2 --pilot person-c`, the rack carried):
+**rearm 2,238 CR a run, 34.0 CR a fight** over 65.8 fights, **20% of the
+encounter income** (talks 2,228 + kill pods 8,934 a run; 78's full-rack
+model said 13%, 77's 55%), fights won 93%, costs 10% of gross, deaths
+0.14 a run.
+
+**Checks.** Every recording re-made at 79; `kite.x.x.prt-raider` s2 -> s1
+(at s2 PORTCULLIS's red arm flew the same; no other recording carries it
+that parts). 78's re-seeds all still hold at 79 (the four fitted
+recordings, `regulusframe`'s and `regulusflight`'s legs, the flee
+chases with the rack emptied), so nothing else moved. The second demo
+`kite-raider-s7-person` is 882 ticks (24 s). `rrship --selfcheck`:
+MASTIFF's bonus 22 / 75.
+
 ### 12.7.3 THE WEAPON TABLE (`rrship.WEAPONS`, ids 1..18)
 
 One row a weapon: name (10), label (3), FORM (`WT_BEAM`, `WT_GUN`,
@@ -6963,7 +7018,7 @@ the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 |---|---|---|---|---|---|
 | 1 | FLINT | beam L | 2/14/9/20, area 14 (the WREN's beam, exactly) | - | |
 | 2 | SAKER | bolt M | 18/24/20/40, speed 32, life 150, lead 5, fuse 16 (the MASTIFF's bolt, exactly) | - | |
-| 3 | LURCHER | missile L | 100/36/0/32 (40 until `RR_SIMVER` 78, 12.7.2.2), speed 24, life 200, turn 2, cone 3, lock 18; a round 15 CR (60 until 78) | 3 x 4 (a class's stock rack is its own) | |
+| 3 | LURCHER | missile L | 60/36/0/32 (40 until `RR_SIMVER` 78, 100 at 78; 12.7.2.2, 12.7.2.3), speed 24, life 200, turn 2, cone 3, lock 18; a round 25 CR (60 until 78, 15 at 78) | 3 x 4 (a class's stock rack is its own) | |
 | 4 | VIGIL | beam M | 2/4/3/16, area 10, heat 8, split +2/-2 | - | HEAT |
 | 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32 | - | |
 | 6 | THRESHER | gun M | 2/4/0/20, area 20, pierce 32, split -2/+2 | 240 x 4 | |
@@ -11748,7 +11803,7 @@ file's final one and leaves `600Dh` (agrees) or
 
 **TWO DEMOS, IN TURN (2026-12-14; the owner: a second attract-demo fight
 with a faster ship, the attract screen alternating).** SHL carries a
-second recording, `tests/regulus/kite-raider-s7-person.rrc` (s4 until `RR_SIMVER` 78, 12.7.2.2: its fight became a 6.5 s opening volley; s7 is 703 ticks, 19.5 s, 475 bytes packed) - the PERSON
+second recording, `tests/regulus/kite-raider-s7-person.rrc` (s4 until `RR_SIMVER` 78, 12.7.2.2: its fight became a 6.5 s opening volley; s7 is 882 ticks, 24 s, at 79) - the PERSON
 in a KITE chasing a tier-0 RAIDER, the fastest enemy: 1,322 ticks (36 s),
 won, its keys changing about 3.5 times a second - packed beside the first
 (`sh_rrc2`, `RRDEMO2_RAW` / `RRDEMO2_PACKED` from `rrpack.py`, the
@@ -25200,7 +25255,7 @@ station pays `sell`% (75) of its own price for an item.
 |---|---|---|
 | a hull point / a breached section | 2 / 40 CR at the level | SHIPS-PLAN Q4 |
 | a flare (REARM) | 10 CR (30 until `RR_SIMVER` 78, 12.7.2.2) | the owner, 2026-12-14 |
-| a round | its weapon's `rnd` (LURCHER 15 - 60 until `RR_SIMVER` 78, 12.7.2.2 -, THRESHER 1, ...) | 12.7.3 |
+| a round | its weapon's `rnd` (LURCHER 25 - 60 until `RR_SIMVER` 78, 15 at 78, 12.7.2.3 -, THRESHER 1, ...) | 12.7.3 |
 | jump / subspace fuel, a unit | 5 / 2 CR | WEAPONS-PLAN 12.2 |
 | jump fuel stocked, by tier 0-7 | draw under 224, 224, 176, 176, 128, 128, 80, 80 | 12.2 (Q-F3) |
 | REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
@@ -35371,7 +35426,7 @@ The row `regulus-ttk` (`tests/unit/t_regulus_ttk.py`) holds the instrument.
 | LATE (5-7) | 180-300 | <= 380 | >= 1.2x | as MID |
 | END | 240-360 | <= 450 | >= 1.0x | as MID, and PARK must not win more often |
 
-(2026-12-14, `RR_SIMVER` 78: EARLY's median is 8-75 - the 100-point LURCHER's opening volley decides it, 12.7.2.2. The other bands' rows were re-targeted by 26.15 and 26.18.)
+(2026-12-14: EARLY's median is 25-75 at `RR_SIMVER` 79 - 8-75 at 78, when the 100-point LURCHER's opening volley decided it; 12.7.2.2, 12.7.2.3. The other bands' rows were re-targeted by 26.15 and 26.18.)
 
 `EXPLOIT_K` *proposed* 1.25; "loses more" is PARK's LOST share above
 ENGAGE's by 20 points or more. **The red arm**: `ttk --check` with
