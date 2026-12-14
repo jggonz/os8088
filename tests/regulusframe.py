@@ -68,18 +68,18 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("MASTIFF", "raider", 1, None, 1),
+FIGHTS = (("MASTIFF", "frigate", 1, None, 1),
           ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "gunship", 1, None, 0),   # dots; FOWLER's burst,
-          ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
-          ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
+          ("corsair.fwl", "gunship", 20, None, 0),  # dots; FOWLER's burst,
+          ("corsair.vgl", "frigate", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
+          ("corsair.arb", "gunship", 20, None, 0),  # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
-          ("pilgrim", "fighter", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
-          ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
+          ("pilgrim", "gunship", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
+          ("lantern.x.x.prt", "raider", 7, None, 0, "jam"),  # lamp and spray;
           ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
                                                     # the jammer's lamps, the
                                                     # NOTES - the bot's U and V)
-          ("corsair.thr", "raider", 4, None, 0, "etier6"),  # (12.7.10.4:
+          ("corsair.thr", "raider", 21, None, 0, "etier6"),  # (12.7.10.4:
                                                     # a tier-6 raider's
                                                     # THRESHER at you, yours
                                                     # at it - the enemy's
@@ -115,6 +115,18 @@ FIGHTS = (("MASTIFF", "raider", 1, None, 1),
 #  frame 29). Re-seeded to the first that live 400 there: s1, -, s1; FOWLER
 #  kills a raider inside 270 frames at every seed 1-59, so it faces the
 #  gunship (s1) - its burst is the subject, not the target)
+# (RR_SIMVER 78, REGULUS-SPEC 12.7.2.2, the LURCHER at 100 and an enemy's
+#  flare 64/256: the player's opening volley ends seven of the nine on the
+#  host's sweep - MASTIFF v raider s1 at frame 108, corsair.fwl v gunship s1
+#  at 317, corsair.vgl v fighter s1 at 210, corsair.arb v gunship s1 at 324,
+#  pilgrim v fighter s1 at 216, the jammed lantern's raider s2 at 184,
+#  corsair.thr's tier-6 raider s4 at 211. No seed 1-40 lives 400 against
+#  MASTIFF's raider or the fighters (two LURCHERs are a fighter's pool), so
+#  those face a heavier hull - MASTIFF a frigate (s1), VIGIL a frigate (s1),
+#  THISTLE's PILGRIM a gunship (s1): the weapon is the subject, not the
+#  target; the rest re-seeded to the first that live 400 with every WANT
+#  still shown (the lantern's COURSER lamp LIT: s7, not s6): fwl s20, arb
+#  s20, lantern s7, thr s21)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

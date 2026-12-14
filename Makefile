@@ -23923,7 +23923,7 @@ $(RRGEN)/rrdemo.inc: $(RRDEMO) tools/rrpack.py tools/os88lz.py | $(BUILD)
 $(RRGEN)/rrdemo.lzb: $(RRGEN)/rrdemo.inc ;
 # ...and a SECOND demo (REGULUS-SPEC 15.3, 2026-12-14: a faster enemy, the
 # RAIDER), the title's idle starting the two in turn
-RRDEMO2 := tests/regulus/kite-raider-s4-person.rrc
+RRDEMO2 := tests/regulus/kite-raider-s7-person.rrc
 $(RRGEN)/rrdemo2.inc: $(RRDEMO2) tools/rrpack.py tools/os88lz.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrpack.py $(RRDEMO2) $(RRGEN) RRDEMO2

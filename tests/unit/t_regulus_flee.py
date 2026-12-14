@@ -12,7 +12,8 @@ block compared after EVERY tick:
     line, a charged runner chased at a fixed 1 km does not jump, its
     countdown paused, a peaceful leave not held, and its red arm);
   * CHASES (rrsim's bot on a hostile spawn in a system flight, the raider
-    profile): gunship v raider s7 - held ~650 ticks inside 2.5 km, then
+    profile, the player's missile rack emptied since RR_SIMVER 78):
+    gunship v raider s3 - held ~650 ticks inside 2.5 km, then
     it opens the range and jumps (RES_E_ESCAPED) beyond ESCAPE_HU;
     fighter v lantern s2 and raider v raider s9 - killed while held;
   * BY HAND (a Skirmish block written as decide's inputs, the player
@@ -60,7 +61,13 @@ MOD, STATE, SCENE, STK = 0x1000, 0x3000, 0x5000, 0x7000
 RET = 0xFFF0
 NAVB = K["RRST_NAV"]
 # (player, enemy, seed, ticks after the spawn, the end wanted)
-CHASES = (("gunship", "raider", 7, 3600, S.RES_E_ESCAPED),    # (RR_SIMVER 62: the
+# (player, enemy, seed, ticks after the spawn, the end wanted). RR_SIMVER
+# 78 (the LURCHER 100 a hit, REGULUS-SPEC 12.7.2.2): every chase is flown
+# with the PLAYER'S MISSILE RACK EMPTIED (pammo[1] = 0, FLT's block alike) -
+# with it the gunship's and the fighter's missiles kill the runner before
+# it is held or in its back as it runs (gunship v raider: no escape in
+# seeds 1-39), and this row is about the HOLD, not the missile
+CHASES = (("gunship", "raider", 3, 3600, S.RES_E_ESCAPED),    # (RR_SIMVER 62: the
 #   tier-0 raider at 40% of its hull is killed by the fighter now; the
 #   gunship's chase still lets it go, beyond 2.5 km. RR_SIMVER 73, 26.15:
 #   s5's raider, turning on four bits in eight, is killed - s3 escapes.
@@ -68,8 +75,10 @@ CHASES = (("gunship", "raider", 7, 3600, S.RES_E_ESCAPED),    # (RR_SIMVER 62: t
 #   escapes, held 657 ticks. RR_SIMVER 75, the turn retuned (26.16's
 #   2026-12-14 note): s4's raider is killed, held 244 - s2 escapes, held 652.
 #   RR_SIMVER 76, the missile cooldown (12.7.2.1): s2's raider is killed -
-#   s7 escapes, held 645, jumping at 6,760 hu)
-          ("fighter", "lantern", 2, 2400, S.RES_WON),
+#   s7 escapes, held 645, jumping at 6,760 hu. RR_SIMVER 78, the rack
+#   emptied: s7 is still FIGHTING at 3,600 ticks - s3 escapes, held 652,
+#   jumping at 6,748 hu)
+          ("fighter", "lantern", 2, 2400, S.RES_WON),     # (78: held 108)
           ("raider", "raider", 9, 2900, S.RES_WON))   # (RR_SIMVER 61: s7's
 #   raider, PRESSED no more once held, is never killed - 26.3; s9 is)
 
@@ -120,6 +129,7 @@ def chase(img, labels, case):
     player, enemy, seed, n, _ = case
     f = Flt(img, labels)
     st = S.new_system(player, seed)
+    st.pammo = [st.pammo[0], 0]         # (RR_SIMVER 78) the rack emptied: CHASES
     f.put(st)
     rec = spawn_rec(enemy, seed, 0, None)
     bot = S.Bot(1)

@@ -144,17 +144,30 @@ def choose(fly=False, tier=2):
         run, names = model_of(s.gs, g, s.ld)
         st = s.station
         hf = s.rec[16 + 16 * st + 10]
+        # (2026-12-14) HERE's node and record, as open_board gives the Run on
+        # the glass: without them Run.board draws BOARD_ROWS - no 24.9.4 cap
+        # of 4 a system shared by its stations - and the pick read boards the
+        # guest never shows (regulus-mission-flown's FEDS board: one row)
+        run.here, run.rec = s.home, bytearray(s.rec)
 
-        def offers(fac, dry):
-            return [o["hdr"] for o in run.board(s.home, st, fac, dry)]
+        def offers(fac, dry, r=run):
+            return [o["hdr"] for o in r.board(s.home, st, fac, dry)]
         pump, wanted = names[NEEDS[0]], names[NEEDS[1]]
         for dry in (False, True):
             if pump in offers(hf, dry) or pump not in offers(GORSE, dry):
                 return None
         if fly:
             g["nodes"][s.home]["tier"] = tier
-            if not all(wanted in offers(FEDS, dry) for dry in (False, True)):
-                return None
+            for dry in (False, True):
+                # the row takes THE SPARE PUMP first, at this station: its DRAW
+                # row is TAKEN in the station's run record (24.9.1), and the
+                # FEDS board is the same station's rows - WANTED must be on
+                # another row than the pump's to be shown after it
+                r2 = copy.deepcopy(run)
+                o = next(o for o in r2.board(s.home, st, GORSE, dry) if o["hdr"] == pump)
+                r2.stns = R.board_take(r2.stns, r2.bmask, s.home, st, o["row"])
+                if wanted not in offers(FEDS, dry, r2):
+                    return None
         return True
     sd, _ok = RSD.pick(need, "regulus-mission%s" % ("-flown" if fly else ""))
     GSEED = sd.gs

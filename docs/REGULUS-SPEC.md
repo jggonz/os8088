@@ -6886,7 +6886,7 @@ the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 |---|---|---|---|---|---|
 | 1 | FLINT | beam L | 2/14/9/20, area 14 (the WREN's beam, exactly) | - | |
 | 2 | SAKER | bolt M | 18/24/20/40, speed 32, life 150, lead 5, fuse 16 (the MASTIFF's bolt, exactly) | - | |
-| 3 | LURCHER | missile L | 40/36/0/32, speed 24, life 200, turn 2, cone 3, lock 18 (today's missile, exactly) | 3 x 4 (a class's stock rack is its own) | |
+| 3 | LURCHER | missile L | 100/36/0/32 (40 until `RR_SIMVER` 78, 12.7.2.2), speed 24, life 200, turn 2, cone 3, lock 18; a round 15 CR (60 until 78) | 3 x 4 (a class's stock rack is its own) | |
 | 4 | VIGIL | beam M | 2/4/3/16, area 10, heat 8, split +2/-2 | - | HEAT |
 | 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32 | - | |
 | 6 | THRESHER | gun M | 2/4/0/20, area 20, pierce 32, split -2/+2 | 240 x 4 | |
@@ -25122,8 +25122,8 @@ station pays `sell`% (75) of its own price for an item.
 | what | value | from |
 |---|---|---|
 | a hull point / a breached section | 2 / 40 CR at the level | SHIPS-PLAN Q4 |
-| a flare (REARM) | 30 CR | proposed |
-| a round | its weapon's `rnd` (LURCHER 60, THRESHER 1, ...) | 12.7.3 |
+| a flare (REARM) | 10 CR (30 until `RR_SIMVER` 78, 12.7.2.2) | the owner, 2026-12-14 |
+| a round | its weapon's `rnd` (LURCHER 15 - 60 until `RR_SIMVER` 78, 12.7.2.2 -, THRESHER 1, ...) | 12.7.3 |
 | jump / subspace fuel, a unit | 5 / 2 CR | WEAPONS-PLAN 12.2 |
 | jump fuel stocked, by tier 0-7 | draw under 224, 224, 176, 176, 128, 128, 80, 80 | 12.2 (Q-F3) |
 | REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |

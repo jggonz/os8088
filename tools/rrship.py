@@ -133,7 +133,7 @@ WEAPONS = [
     _w('SAKER', 'SKR', WT_BOLT, SZ_M, 4, 500, S.W(_O, 18, 24, 20, 40, 32, 150, 5, area=S.BOLT_FUSE)),
     # LURCHER - today's missile; `area` its lock, LOCK_T; a class's rack is its own
     _w('LURCHER', 'LRC', WT_MSL, SZ_L, 3, 300,
-       S.W(_M, 40, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=60),
+       S.W(_M, 100, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=15),
     _w('VIGIL', 'VGL', WT_BEAM, SZ_M, 4, 1400,
        S.W(_B, 2, 4, 3, 16, lead=8, area=10, split=0x2E, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
     _w('LONGSHANKS', 'LSH', WT_BEAM, SZ_M, 5, 1600, S.W(_B, 18, 72, 30, 40, area=6, pierce=32), tier=1),
@@ -4223,7 +4223,7 @@ def parts_detail(v, form='lo'):
 STN_NUM = dict(
     repair_hull=REPAIR_HULL_CR,     # CR a hull point (SHIPS-PLAN Q4), at the level
     repair_cell=REPAIR_CELL_CR,     # CR a breached section (Q4), at the level
-    flare=30,                       # CR a flare (proposed: REARM fills them)
+    flare=10,                       # CR a flare (REARM fills them; 30 until RR_SIMVER 78)
     jfuel=FUEL['price_j'], sfuel=FUEL['price_s'],   # CR a unit (FUEL, the one table)
     # a service OFFERED if its draw is under this (/256): proposed, so that
     # most stations repair and trade, fewer rearm, fewer still outfit
@@ -4619,6 +4619,7 @@ def fsold_get(tbl, node, poi):
 
 def fsold_add(tbl, node, poi, lanes):
     """The table after `lanes` more were bought at (node, poi)."""
+    assert lanes >= 0, 'fsold_add: %d lanes (a purchase is never negative: afford)' % lanes
     return stnrec_put(tbl, node, poi, sold=fsold_get(tbl, node, poi) + lanes)
 
 
@@ -5013,8 +5014,15 @@ def qty_key(q, key, mx, step=1):
 
 
 def afford(credits, need, unit):
-    """As many of `need` units at `unit` as the credits buy: -> n."""
-    return min(need, credits // unit)
+    """As many of `need` units at `unit` as the credits buy: -> n, never
+    under 0. STN's st_afford divides an UNSIGNED dword bank, which cannot
+    go below 0; a host bank can (rrecon's measurement player is granted the
+    fuel a lane needs at the base unit, broke or not), and `credits // unit`
+    of a negative bank is NEGATIVE - a REFUEL of -1 lanes made fsold_add
+    write `poi << 4 | -1` (the "overflow" in 23 of round 3's 100 no-mission
+    runs) and a REARM of -n rounds refunded credits. 0 of anything, as the
+    guest buys with an empty bank."""
+    return max(0, min(need, credits // unit))
 
 
 def rearm_list(v):
@@ -9581,8 +9589,8 @@ def selfcheck():
         check([enemy_rec(e, n) for n in (0, 1)] == S.ENEMY_SHIPS[nm]['w'],
               'the enemy %s\'s mounts are not its ENEMY_FITS rows' % nm)
     # 3. the bonus and the load
-    m = stat_of(derive(MASTIFF))
-    check((m.w[0].dmg, m.w[1].dmg) == (22, 50), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
+    m = stat_of(derive(MASTIFF))  # (RR_SIMVER 78: the LURCHER's 100 x 1.25)
+    check((m.w[0].dmg, m.w[1].dmg) == (22, 125), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
     check(load_factor(120, 300) == 157 and load_factor(70, 120) == 179 and load_factor(40, 60) == 186,
           'the load factor\'s worked examples')
     check(load_factor(120, 60000) == F_MIN, 'the floor')
@@ -9883,6 +9891,15 @@ def selfcheck():
         t = fsold_add(t, *sp_(n), 2)
         t = fsold_add(t, *sp_(n), 1)
     t = greet(t, 5, 5)
+    # (round 3's no-mission overflow) a bank BELOW 0 - the host's alone: STN's
+    # is an unsigned dword - buys nothing, so no negative lanes reach the table
+    check(afford(-3, 5, 7) == 0 and afford(0, 5, 7) == 0 and afford(20, 5, 7) == 2
+          and afford(99, 5, 7) == 5, 'afford: a bank under the unit, or under 0, buys none')
+    try:
+        fsold_add(t, 1, 2, -1)
+        check(False, 'fsold_add takes a negative purchase')
+    except AssertionError:
+        pass
     check(fsold_get(t, 0, 0) == 0 and fsold_get(t, *sp_(STNREC_N + 2)) == 3
           and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
           and len(t) == STNREC_BYTES, 'the stations\' run records')

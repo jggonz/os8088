@@ -261,7 +261,7 @@ class PersonPilot(HumanPilot):
 def conserve_input(st, inp):
     """(REGULUS-CREDITS-PLAN round 3) A CONSERVATIVE player's missiles and
     flares on top of any hands: the ALT (a missile) only when it is likely
-    to LAND - the enemy has no flare left (its flares decoy DECOY_CH/256 of
+    to LAND - the enemy has no flare left (its flares decoy DECOY_E/256 of
     what chases it) - or to FINISH the fight (the enemy's shield + hull at
     most the rack's rounds x the missile's damage), and never the rack's
     last round but for a finish (a reserve); a flare only when an enemy
