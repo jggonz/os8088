@@ -845,7 +845,8 @@ def main():
     # whole, the rest drawn on). RED ARMS: the same guest against the model
     # at 255 (the cap binds), and .take's `js .tx` after `add bx, [es:di +
     # ES_PLEFT]` (26 03 5D 08 78) made a no-op (the room never refuses)
-    PCAP = 100
+    PCAP = 160                          # (24.14.6: the mission region's 112 rows and THE
+                                        # BASE under it, 100 no longer held them)
     room = E.pool_room(E.pack_dir(RAW)[1])      # (23.20: the mission region's rows off it)
     pat = bytes([0x26, 0xC7, 0x45, 0x08]) + struct.pack("<H", room)
     at = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"]) if img.startswith(pat, i)]

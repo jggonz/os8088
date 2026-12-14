@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 62, THE ODD JOBS (REGULUS-SPEC 24.14.5):
-# the first of the two GENERIC groups - five FACTIONLESS IN-SYSTEM missions
-# (g1-g5) that any station of any faction posts (`facs` 0), so a board
+# the first of the two GENERIC groups - ten FACTIONLESS IN-SYSTEM missions
+# (g1-g5, and g11-g15 of 24.14.6) that any station of any faction posts (`facs` 0), so a board
 # whose faction loaded little work of its own still has a job in this
 # system. No encounters: the group is missions alone.
 #
@@ -239,4 +239,189 @@ choice NOT YET : dock -> END
 node PAID
 who station
 text {0} CR, AND ONE UNIT OF YOUR OWN SKIM IN YOUR TANK. FAIR IS FAIR.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g11-the-mail-sack (24.14.6)
+
+talk GJ11OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. THE LINER LEFT WITHOUT ITS MAIL SACK. IT IS
+text STILL IN THIS SYSTEM, AND SO, LOUDLY, ARE ITS PASSENGERS' LETTERS.
+para
+text RUN IT OUT. {0} CR.
+choice RUN IT OUT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE LINER IS AT {PLACE}. HANDLE WITH CARE. ONE LETTER TICKS.
+choice ON MY WAY -> END
+
+talk GJ11LINER
+
+node HAIL
+who pilot
+text {NAME}, PASSENGER LINER. THE MAIL! TWO HUNDRED PASSENGERS THANK
+text YOU, AND ONE ASKS IF HIS CLOCK STILL TICKS.
+choice HAND IT OVER : mstep done; givecr $0 -> PAID
+
+node PAID
+who pilot
+text IT TICKS. YOUR FEE IS WIRED. GOOD LANES.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g12-the-dry-pilot (24.14.6)
+
+talk GJ12OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. A PILOT IN THIS SYSTEM RAN DRY BETWEEN HERE AND
+text THERE. HE HAS CALLED US SIX TIMES. WE HAVE A FUEL CELL.
+para
+text CARRY IT TO HIM. {0} CR.
+choice CARRY THE CELL : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text HE IS AT {PLACE}. HE WILL CALL A SEVENTH TIME. IGNORE IT.
+choice ON MY WAY -> END
+
+talk GJ12DRY
+
+node HAIL
+who pilot
+text {NAME}, IN A VERY QUIET JALOPY. A FUEL CELL! I WAS ABOUT TO CALL
+text THE DOCK OFFICE AGAIN.
+choice HAND IT OVER : mstep done; givecr $0 -> PAID
+choice SHARE HIS SNACKS : mstep done; givecr $0; givefuel 2 -> PAID
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED. MY ENGINE COUGHS, THEN SINGS. SO DO I. FAIR LANES.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- g13-drift-readings (24.14.6)
+
+talk GJ13OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. THE PILOTS' ALMANAC WANTS FRESH DRIFT READINGS
+text FROM THIS SYSTEM, AND WE PROMISED THEM BEFORE WE OWNED A SENSOR.
+para
+text TAKE ONE FOR US. {0} CR, WIRED WHEN IT IS LOGGED.
+choice I'LL TAKE IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE READING IS WANTED AT {PLACE}. HOLD STILL WHILE IT READS.
+choice ON MY WAY -> END
+
+talk GJ13READ
+
+node READ
+who none
+title DRIFT READINGS
+text YOU HOLD STILL. THE SENSOR WATCHES THE DUST DRIFT, MAKES A NOTE,
+text AND SENDS IT HOME. THE OFFICE WIRES YOUR FEE AT ONCE.
+choice LOG IT : mstep done; givecr $0 -> END
+
+# ---- g14-the-ships-cat (24.14.6)
+
+talk GJ14OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. THE OFFICE CAT HAS STOWED AWAY ON A SKIP IN
+text THIS SYSTEM. THE SKIPPER HAS SENT A PHOTOGRAPH. THE CAT LOOKS SMUG.
+para
+text FETCH HER HOME TO THIS DESK. {0} CR.
+choice I'LL FETCH HER : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE SKIP IS AT {PLACE}. BRING GLOVES. SHE IS ONLY POLITE TO US.
+choice ON MY WAY -> END
+
+talk GJ14SKIP
+
+node HAIL
+who pilot
+text {NAME}, SKIP. YOUR CAT HAS EATEN MY LUNCH AND TAKEN MY BUNK. I LIKE
+text HER. I CANNOT AFFORD HER. TAKE HER.
+choice NO ROOM, LEAVE HER : mstep open -> END
+choice TAKE THE CAT : room MCARGO 1; give MCARGO 1; mstep 2 -> GONE
+
+node GONE
+who pilot
+text SHE GOES WITHOUT LOOKING BACK. I WILL MISS HER. MY LUNCH WILL NOT.
+choice CLOSE CHANNEL : leave -> END
+
+talk GJ14DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. SHE IS HOME. SHE IS ALREADY ASLEEP ON THE FORMS.
+choice HAND HER OVER : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS. THE CAT'S THANKS ARE NOT OFFERED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- g15-the-lamplighter (24.14.6)
+
+talk GJ15OFFER
+
+node OFFER
+who station
+text {NAME} DOCK OFFICE. TWO LIGHTS IN THIS SYSTEM ARE OUT: A MARKER
+text BEACON AND THE APPROACH LAMP BY A GATE OR A WORLD. SHIPS SQUINT.
+para
+text LIGHT BOTH AND REPORT HERE. {0} CR.
+choice I'LL LIGHT THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE BEACON FIRST: NEAR {PLACE}. THE SPARE BULBS ARE IN ITS LOCKER.
+choice ON MY WAY -> END
+
+talk GJ15LAMP
+
+node LAMP
+who none
+title A DARK BEACON
+text THE BEACON IS DARK. THE LOCKER HOLDS TWO BULBS AND A NOTE: "THE
+text OTHER ONE IS FOR THE APPROACH LAMP." IT IS ON YOUR MAP.
+choice CHANGE THE BULB : mstep 2 -> END
+
+talk GJ15GATE
+
+node GATE
+who none
+title THE APPROACH LAMP
+text THE APPROACH LAMP SPUTTERS, CATCHES, AND SHINES. A PASSING SHIP
+text BLINKS ITS THANKS.
+choice ONWARD : mstep 3 -> END
+
+talk GJ15DESK
+
+node HAIL
+who station
+text {NAME} DOCK OFFICE. BOTH LIGHTS SHINE. NOBODY SQUINTS. A SHIP DOCKED
+text STRAIGHT ON FIRST TRY, AND WE CLAPPED.
+choice REPORT IN : mstep done; givecr $0; rep SPK 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND THE OFFICE'S THANKS IN THE LOG.
 choice REQUEST DOCKING : dock -> END

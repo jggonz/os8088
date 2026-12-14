@@ -184,6 +184,79 @@ text YOUR FEE IS WIRED, WITH OUR THANKS ON FORM 7B. IT IS THE ONLY FORM
 text WE HAVE.
 choice CLOSE CHANNEL : leave -> END
 
+# ---- m75-feds-patrol-tank (24.14.6)
+
+talk MG75OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, DISPATCH. A PICKET IN THIS SYSTEM FILED FORM 9F,
+text "FUEL, REQUEST FOR", AND WAITED. IT IS STILL WAITING. IT IS DRY.
+para
+text CARRY IT A FUEL CELL. {0} CR.
+choice CARRY THE CELL : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE PICKET IS AT {PLACE}. FORM 9F IS APPROVED. HAVE A REGULATED DAY.
+choice ON MY WAY -> END
+
+talk MG75PICKET
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION PICKET. FUEL, AS REQUESTED, IN ONLY THREE DAYS.
+text A RECORD. WE WILL FILE A COMMENDATION.
+choice HAND IT OVER : mstep done; givecr $0; rep FEDS 1 -> PAID
+
+node PAID
+who pilot
+text YOUR FEE IS WIRED. THE COMMENDATION FOLLOWS, IN TRIPLICATE, IN
+text THREE TO FIVE WEEKS.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m76-feds-lane-audit (24.14.6)
+
+talk MG76OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, STATISTICS. REGULATION 40 REQUIRES A COUNT OF THE
+text TRAFFIC AT A GATE ONE LANE ON. NOBODY HAS COUNTED IT SINCE 30.
+para
+text COUNT IT AND FILE IT THERE. {0} CR AND A UNIT OF JUMP FUEL.
+choice I'LL COUNT IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text THE GATE IS AT {PLACE}. COUNT EVERY SHIP. COUNT YOURSELF ONCE.
+choice ON MY WAY -> END
+
+talk MG76GATE
+
+node GATE
+who none
+title THE GATE
+text SHIPS COME THROUGH IN ONES AND TWOS. YOU COUNT THEM. THEN YOURSELF,
+text ONCE, AS REGULATION 40 REQUIRES.
+choice LOG THE COUNT : mstep 2 -> END
+
+talk MG76DESK
+
+node HAIL
+who station
+text {NAME}, FEEDERATION STATISTICS, BY TREATY. A GATE COUNT? FILED IN
+text TRIPLICATE, AND A FOURTH COPY FOR LUCK.
+choice FILE IT : mstep done; givecr $0; give JFUEL 1; rep FEDS 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR AND A UNIT OF JUMP FUEL. REGULATION 40 IS SATISFIED. RARELY.
+choice REQUEST DOCKING : dock -> END
+
 # ---- the encounters (23.17.7): THE FEDS' fuel ration, a rebate buoy and a
 # factionless fuel bowser (events: nobody speaks), then a survey cutter and
 # the licence exam (a multi-page talk)
