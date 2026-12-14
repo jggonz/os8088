@@ -492,8 +492,7 @@ nv_sarm:
     jae .x
     xor bh, bh
     mov al, [nv_sthr + bx]
-    and dh, 7
-    cmp dh, NV_LADB1
+    cmp dh, NV_LADB1            ; (DH 0..8: the END tier S late, 26.18)
     jb .b
     shr al, 1
     shr al, 1

@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 190         ; the spine refuses a module built with another
+RR_ABI          equ 191         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -820,6 +820,12 @@ RR_ABI          equ 190         ; the spine refuses a module built with another
                                 ; 2026-12-14): the talk op IFNOROOM (1Bh,
                                 ; ROOM's inverse; a failing one HIDES its
                                 ; choice, a node's LAST: st_tdraw)
+                                ; 191: THE END FIGHTS (REGULUS-SPEC 26.18,
+                                ; 2026-12-14): the spawn record's SHIP byte
+                                ; bit 6 SPAWN_END (an END MISSION's fight: the
+                                ; END TIER S, FS_etier 8, its row's own
+                                ; profile, no flee), the class its low six
+                                ; bits; FS_etier 0..8
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

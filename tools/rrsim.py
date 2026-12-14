@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 75          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 76          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -676,6 +676,18 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    step one cycle in four (PITCH_MASK 3) - x1.25;
                         #    the DRIVE's TURN +10/20/30% (DRV_TURN_DEN 10,
                         #    was 5: +20/40/60%)
+                        # 76: THE END FIGHTS AND THE TAIL RULE (REGULUS-
+                        #    SPEC 26.18): a ship that cannot outrun the
+                        #    player, the player behind it, is TAILED (FLT's
+                        #    SC_jam bit 2): APPROACH turns rather than
+                        #    extending, ATTACK's clock holds, BREAK's
+                        #    extension holds while it gains; ATTACK's
+                        #    head-on break wants the noses opposed (lz > 0
+                        #    too); THE END TIER S (TIER_END 8: a ninth row
+                        #    of TIER_SCALE, TIER_STEP, TIER_SKILL, AIT) for a
+                        #    spawn whose ship byte carries SPAWN_END (bit 6,
+                        #    RR_ABI 191), which flies its row's own profile
+                        #    and never flees; a kill pod's tier at most 7
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1549,6 +1561,27 @@ CURVE_DMG_MAX = 1.30
 CURVE_HULL_MAX = 1.65
 TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
               for t, p in enumerate(TS_HULL_PCT)]
+# THE END TIER, "S" (REGULUS-SPEC 26.18, RR_SIMVER 76, 2026-12-14; the
+# owner: the END fights "tuned on their own", tier 7 being also about five
+# ordinary systems a galaxy): a NINTH row of every tier table - TIER_SCALE,
+# TIER_STEP, TIER_SKILL, AIT - read by an END spawn alone. Its etier is
+# TIER_END (8): NAV's END steps carry SPAWN_END in the SHIP byte (the record's
+# own byte, copied as it is: no NAV code), take_spawn / FLT's fl_tspawn read
+# it - the node's tier in the faction byte is not read, and the ship flies its
+# ROW's own profile, not the spawn's. Its hull and shield scale is ONE OF the
+# tier rows' (TS_HULL_END in TS_HULL_PCT: the minimum step's ranks stay the
+# tiers', so fl_tsv's loop over tiers 0-7 is the closed form at S too); its
+# damage scale, skill and AI row are its own. Outside the climb rules
+# (tier_curve_problems, tier_skill_problems' monotone duty). The kill pod's
+# loot reads it as tier 7 (LOOT_KILL's three bits).
+TIER_END = 8
+TIER_ROWS = TIER_END + 1
+TS_HULL_END = 125       # (tier 4's: a lighter hull than tier 7's 280% - the
+TS_DMG_END = 120        #  END ships die in decided fights - hitting harder,
+TS_ARM_END = 32         #  /64, than tier 7's 104; armour + tier 4's 32)
+assert TS_HULL_END in TS_HULL_PCT, 'S shares a tier row\'s hull scale (the minimum step\'s ranks)'
+TIER_SCALE.append(((TS_HULL_END * 64 + 50) // 100, (TS_HULL_END * 64 + 50) // 100, TS_DMG_END,
+                   TS_ARM_END))
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
 
 
@@ -1576,11 +1609,11 @@ TS_STEPPED = (0, 1)     # the fields it steps: hull, shield (armour adds 8 t)
 
 
 def _tier_ranks(f):
-    up = sorted({r[f] for r in TIER_SCALE if r[f] > 64})
+    up = sorted({r[f] for r in TIER_SCALE[:TIER_MAX + 1] if r[f] > 64})
     return [up.index(r[f]) + 1 if r[f] > 64 else 0 for r in TIER_SCALE]
 
 
-TIER_STEP = [tuple(c) for c in zip(*[_tier_ranks(f) if f in TS_STEPPED else [0] * (TIER_MAX + 1)
+TIER_STEP = [tuple(c) for c in zip(*[_tier_ranks(f) if f in TS_STEPPED else [0] * TIER_ROWS
                                      for f in range(len(TS_FIELDS))])]
 assert all(0 <= v < 128 for r in TIER_STEP for v in r)
 
@@ -1594,6 +1627,7 @@ def tier_scaled(v, t, f):
     st = TIER_SCALE[t][f]
     x = (v * st) >> 6
     if TIER_MINSTEP and st > 64:
+        assert t <= TIER_MAX or TIER_SCALE[t][f] in [r[f] for r in TIER_SCALE[:TIER_MAX + 1]]
         acc = v
         for j in range(TIER_MAX + 1):
             sj = TIER_SCALE[j][f]
@@ -1698,12 +1732,13 @@ TIER_SKILL = [
     (0xFB, 16, 4, 160),
     (0xFB, 12, 4, 152),
     (0xFE, 8, 4, 144),
+    (0xFE, 8, 4, 144),          # S (26.18): the END fights'
 ]
 TIER_SKILL_TODAY = (0xFF, 0, 15, 0)     # RR_SIMVER 66: no trim, every beam that hits
 SKILL_RULE = True       # (the red arm's switch: every tier reads TIER_SKILL_TODAY)
 EVADE_RULE = True       # (...the miss's evasion term off: the base alone)
 EV_JK = 5               # the jink: (|pspeed| x turn_rate) >> (turn_k + this)
-assert len(TIER_SKILL) == TIER_MAX + 1 and all(len(r) == len(TS_SKILL) for r in TIER_SKILL)
+assert len(TIER_SKILL) == TIER_ROWS and all(len(r) == len(TS_SKILL) for r in TIER_SKILL)
 assert all(0 <= v < 256 for r in TIER_SKILL for v in r)
 
 
@@ -1721,7 +1756,7 @@ def tier_skill_problems(table=None):
     duties = sorted({ENEMY_SHIPS[n]['turn_duty'] for n in SHIP_NAMES[:CIVIL_FIRST + 6]})
     for d in duties:
         bits = [bin(d & r[0]).count('1') for r in tb]
-        for t in range(len(tb) - 1):
+        for t in range(min(len(tb), TIER_MAX + 1) - 1):     # (S outside, 26.18)
             if bits[t] > bits[t + 1]:
                 bad.append('duty %02Xh: tier %d keeps %d bits, tier %d %d' % (d, t, bits[t], t + 1,
                                                                              bits[t + 1]))
@@ -1730,7 +1765,7 @@ def tier_skill_problems(table=None):
             bad.append('tier %d: the mask %02Xh trims a heavy (0x92)' % (t, duty))
         if miss <= 0:
             bad.append('tier %d: a beam never misses at the base (miss %d)' % (t, miss))
-        if t and miss > tb[t - 1][1]:
+        if 0 < t <= TIER_MAX and miss > tb[t - 1][1]:
             bad.append('tier %d: misses more (%d) than tier %d (%d)' % (t, miss, t - 1, tb[t - 1][1]))
         if sh > 4 or mx <= miss:
             bad.append('tier %d: the evasion term is weak (ev_sh %d, ev_max %d)' % (t, sh, mx))
@@ -1738,7 +1773,7 @@ def tier_skill_problems(table=None):
 
 
 def tier_skill(t):
-    return TIER_SKILL[t & 7] if SKILL_RULE else TIER_SKILL_TODAY
+    return TIER_SKILL[t] if SKILL_RULE else TIER_SKILL_TODAY
 
 
 # FRACTIONAL DAMAGE (COMBAT BALANCE PASS 2, RR_SIMVER 74, REGULUS-SPEC 26.16;
@@ -1761,7 +1796,7 @@ def tier_hit(st, dmg):
     tier -> the points it does, the carry kept (FLT's fl_dmgt)."""
     if not FRAC_RULE:
         return dmg
-    v = dmg * TIER_SCALE[st.etier & 7][2] + (st.pfrac if FRAC_CARRY else 0)
+    v = dmg * TIER_SCALE[st.etier][2] + (st.pfrac if FRAC_CARRY else 0)
     st.pfrac = v & 63
     C(mul=1, mem=3, alu=6)
     return v >> 6
@@ -1774,7 +1809,7 @@ def enemy_tier(d, tier):
     over 100% and at least 1 under it (tier_scaled, RR_SIMVER 70) - armour
     + its add (at most ARMOUR_MAX). Tier 0 too: its row is a row like any
     other."""
-    assert 0 <= tier <= TIER_MAX
+    assert 0 <= tier <= TIER_END
     ad = TIER_SCALE[tier][3]
     d = dict(d)
     d['w'] = [dict(w) for w in d['w']]
@@ -1998,6 +2033,13 @@ CIVIL_FIRST = ENEMY_N   # (19.9.4: the civil flag is the row, >= this)
 # 15. The livery rides in the block (elivery, RRSOL_LIV's bits), set at the
 # spawn and kept past it, so the killed hull keeps its paint.
 SPAWN_LIV = 0x80
+# (RR_SIMVER 76, RR_ABI 191, REGULUS-SPEC 26.18) and its bit 6, SPAWN_END: an
+# END MISSION's fight - the END TIER (TIER_END, not the faction byte's
+# tier) and the row's OWN profile (not the profile byte's). rrenc's END steps
+# author it in the record's ship byte, which NAV copies as it is
+SPAWN_END = 0x40
+SPAWN_CMASK = 0x3F      # the class: the ship byte's low six bits
+END_RULE = True         # (the red arm's switch: the bit read as nothing)
 
 PROFILES = [
     # fighter: makes passes, breaks short, rarely circles, never flees
@@ -2044,6 +2086,7 @@ AIT = [   # resolve commit turnback park_t mode aim_sh lead msl_add
     (96, 14, 128, 18, PM_STRAFE, 1, 1, 16),
     (128, 16, 176, 12, PM_STRAFE, 1, 1, 24),
     (160, 18, 224, 12, PM_STANDOFF, 1, 1, 32),
+    (160, 18, 224, 12, PM_STANDOFF, 1, 1, 32),  # S (26.18): the END fights'
 ]
 AIT_TODAY = (0, 0, 0, 0, PM_NONE, 255, 0, 0)    # RR_SIMVER 60's AI, as a row
 AIT_RULE = True         # (the red arm's switch: every tier flies AIT_TODAY)
@@ -2055,7 +2098,7 @@ PARK_SH = 3             # PARKED: |pspeed| < speed_max >> this (an eighth)
 PARK_RULE = True        # (red arms: no park answer, every tier)
 TURN_RULE = True        # (...no turn and fight)
 LEAD_RULE = True        # (...no lateral lead)
-assert len(AIT) == TIER_MAX + 1 and all(len(r) == len(AIT_FIELDS) for r in AIT)
+assert len(AIT) == TIER_ROWS and all(len(r) == len(AIT_FIELDS) for r in AIT)
 assert all(0 <= v < 256 for r in AIT for v in r)
 
 
@@ -2071,7 +2114,7 @@ def ait_row(st):
     """The enemy's AIT record: its spawn tier's (etier), or AIT_TODAY with
     the rule off (AIT_RULE) or its tier among the red arm's AIT_OFF."""
     C(mem=2, alu=3)
-    t = st.etier & 7
+    t = st.etier
     return _Ait(AIT[t] if AIT_RULE and t not in AIT_OFF else AIT_TODAY)
 
 
@@ -2277,7 +2320,7 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eheat = [0, 0]
         st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
         st.eutim = 0
-        st.etier = tier & 7
+        st.etier = tier                 # (26.18: TIER_END too)
         if EXT_RULE and st.etier >= EXT_TIER:   # (RR_SIMVER 74, 26.16) THE
             st.prof.extend_t <<= 1      # EXTENSION, twice as long from EXT_TIER
             C(alu=3, mem=2)
@@ -2307,7 +2350,7 @@ def enemy_class(ship, fac):
     its livery 0..15): the ship byte's low seven bits, and with SPAWN_LIV
     the faction's low four bits (19.9.4)."""
     C(mem=1, alu=6)
-    return ship & 0x7F, (fac & SPAWN_FMASK & 15) if ship & SPAWN_LIV else 0
+    return ship & SPAWN_CMASK, (fac & SPAWN_FMASK & 15) if ship & SPAWN_LIV else 0
 
 
 TIER_FITS = True        # (A5's red arms' switches: t_regulus_sim)
@@ -2326,14 +2369,21 @@ def take_spawn(st):
         return False
     _, ship, prof, fac, x, y, z, pilot = struct.unpack_from(SPAWN_FMT, st.nav, o)
     st.nav[o] = 0
+    end = ship & SPAWN_END and LAYOUT == 22 and END_RULE    # (RR_SIMVER 76, 26.18)
     ship, liv = enemy_class(ship, fac)
     parley = prof & SPAWN_PARLEY and LAYOUT == 22   # (RR_SIMVER 38)
     civil = prof & SPAWN_CIVIL and LAYOUT == 22     # (RR_SIMVER 49)
     disp = (prof & (SPAWN_CIVIL | SPAWN_FIGHTS)) | (fac & 15)
     prof &= SPAWN_PMASK
-    spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
-                prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
-                pilot, liv)
+    ship = ship if ship < len(SHIP_NAMES) else 0
+    if end:                             # THE END TIER (26.18): the row's own
+        prof = ENEMY_SHIPS[SHIP_NAMES[ship]]['profile']     # profile, tier S
+        C(mem=2, alu=4)
+    spawn_enemy(st, ship, prof if prof < len(PROFILES) else 0, (x, y, z),
+                TIER_END if end else fac >> SPAWN_TSH, pilot, liv)
+    if end:                             # ...and an END ship never FLEES: every
+        st.prof.flee_shift = 0          # END fight is WON or lost (25.8)
+        C(mem=1)
     st.edisp = disp
     st.flags &= ~(SF_CIVIL | SF_CLOSE) & 0xFF   # (RR_SIMVER 57: not yet close)
     C(mem=4, alu=6)
@@ -3305,6 +3355,35 @@ EXT_TIER = 4
 # extension, doubling extend_t moved nothing - 85% of the breaks the player
 # was shooting at ended in the extension by the draw (tier 5, a stock WREN)
 EXT_HELD = True
+# THE TAIL RULE (REGULUS-SPEC 26.18, RR_SIMVER 76, 2026-12-14; the owner:
+# "the 'now I need to turn and shoot them' doesn't seem to be working"). A
+# ship that cannot OUTRUN the player - its top speed not over 9/8 of the
+# player's, the jammer's test (slower) - with the player BEHIND it (lz < 0)
+# is TAILED (FLT's SC_jam bit 2), and a tailed ship:
+#   1 APPROACH: does not answer with "tailed, close: extend" - it keeps
+#     turning at the player (a fast ship still extends);
+#   2 ATTACK: keeps its run - attack_t counts down only while it is not
+#     tailed, so a heavy still turning in is not sent off by the clock;
+# and for every ship, 3 ATTACK's head-on break wants the noses OPPOSED: the
+# player ahead of the enemy (lz > 0) as well as the enemy ahead of the
+# player (pzi > 0, which was as true with the player on its tail);
+#   4 BREAK: a tailed ship GAINING on the player (the player's speed under
+#     its own top speed) holds its extension at its last decision until the
+#     range passes break_r x 32 - BREAK's own other end - so it opens the
+#     range before it turns back; never forever: a player as fast as it
+#     stops the hold, and the range ends it.
+# Measured (26.18): with RR_SIMVER 75's rules a heavy flew BREAK 50-95% of
+# a fight and fired 0.6-1.6 times a minute at a tailing stock WREN from tier
+# 4; under the rule it comes back round on the bounded extension and fires
+# 3-6 times a minute at tiers 5-7.
+TAIL_RULE = True        # (the red arm's switch: RR_SIMVER 75's rules)
+
+
+def slower(st):
+    """The enemy cannot outrun the player: speed_max x 8 <= the player's
+    x 9 (the jammer's TURNS test; FLT's SC_jam bit 2)"""
+    C(alu=4, mem=2, mul=1)
+    return st.estat.speed_max * 8 <= st.pstat.speed_max * 9
 
 
 def decide(st):
@@ -3342,8 +3421,10 @@ def decide(st):
     # spool; one not more than 9/8 of your top speed TURNS and fights (no
     # flee while held), a faster one runs for the edge, its countdown paused
     jam = jammer_on(st) and r < uterms()['reach']
-    turns = jam and es.speed_max * 8 <= st.pstat.speed_max * 9
-    C(alu=4, mem=2)
+    slow_e = slower(st)             # (RR_SIMVER 76, 26.18: always taken)
+    turns = jam and slow_e
+    tail = TAIL_RULE and slow_e and lz < 0      # (26.18) TAILED
+    C(alu=6, mem=2)
     # (RR_SIMVER 49, REGULUS-SPEC 22.15.2) THE PROVOCATION: a civil ship the
     # player has DAMAGED (any hit through damage(): hit_age reset) is civil
     # no longer - it fights back (SPAWN_FIGHTS) or flees, LEAVE_T
@@ -3443,19 +3524,22 @@ def decide(st):
         C(alu=8)
         if r < pr.attack_r * 64 and lz > 0:
             ai, st.ai_timer = AI_ATTACK, pr.attack_t
-        elif lz < 0 and r < pr.break_r * 16:
-            # tailed, close: extend straight out, then come back round
+        elif lz < 0 and r < pr.break_r * 16 and not tail:
+            # tailed, close: extend straight out, then come back round - a
+            # ship that can outrun the player (26.18: a slower one turns)
             ai, st.ai_timer = AI_BREAK, pr.extend_t
             st.tyaw = st.tpitch = 0
     elif ai == AI_ATTACK:
         steer(st, lx, ly, lz)
         st.ewant = (slow if wide else
                     es.speed_max - (es.speed_max >> pr.cruise_shift))
-        st.ai_timer -= 1
-        # break after a head-on pass (the enemy ahead of the player), when
-        # about to collide from any side, or when the attack runs too long
-        if ((r < pr.break_r * 8 and pzi > 0) or r < pr.break_r * 4
-                or st.ai_timer == 0):
+        if not tail:                    # (26.18: a tailed ship keeps its run)
+            st.ai_timer -= 1
+        # break after a head-on pass (the enemy ahead of the player and,
+        # 26.18, the player ahead of it: the noses opposed), when about to
+        # collide from any side, or when the attack runs too long
+        if ((r < pr.break_r * 8 and pzi > 0 and (lz > 0 or not TAIL_RULE))
+                or r < pr.break_r * 4 or st.ai_timer == 0):
             ai = AI_BREAK
             d = draw(st)                                  # DRAW
             st.tyaw = 1 if d & 1 else -1
@@ -3470,7 +3554,8 @@ def decide(st):
         # passes four times break_r: a pass, not a loop
         st.ewant = es.speed_max
         C(alu=10, mem=2)
-        st.ai_timer -= 1
+        if not (tail and st.ai_timer == 1 and st.pspeed < es.speed_max):
+            st.ai_timer -= 1            # (26.18: tailed and gaining, held)
         if st.ai_timer <= pr.extend_t:
             st.tyaw = st.tpitch = 0
         if st.ai_timer == 0 or r > pr.break_r * 32:
@@ -5277,7 +5362,7 @@ def kill_pod(st, field):
     th.tseed = field.tseed
     th.T = list(field.T)
     th.trad = POD_RAD
-    th.tloot = LOOT_KILL | (st.etier & 7 if LAYOUT == 22 else 0)  # (RR_SIMVER 36:
+    th.tloot = LOOT_KILL | (min(st.etier, TIER_MAX) if LAYOUT == 22 else 0)  # (RR_SIMVER 36:
     th.trange = field.trange                                   # the tier, A5)
     if CIVIL_LOOT and getattr(st, 'edisp', 0) & SPAWN_CIVIL:    # (RR_SIMVER 58, 22.15.8)
         th.tloot |= LOOT_CIVIL
@@ -8423,6 +8508,9 @@ def emit(outdir):
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
     L.append('FSPAWN_LIV equ %d' % SPAWN_LIV)           # (RR_SIMVER 42, 19.9.4)
+    L.append('FSPAWN_END equ %d' % SPAWN_END)           # (RR_SIMVER 76, 26.18)
+    L.append('FSPAWN_CMASK equ %d' % SPAWN_CMASK)
+    L.append('FTIER_END equ %d' % TIER_END)
     L.append('FS_NPSHIP equ %d' % len(players))         # the PLAYER's (classes)
     L.append('FS_NPROF equ %d' % len(PROFILES))
     os.makedirs(outdir, exist_ok=True)
@@ -8571,7 +8659,7 @@ def sweep(seeds, ticks, skill):
 
 # THE BANDS: rrnav.LADDER_BANDS' cut (where the ladders' classes change), and
 # END - the REGULUS end missions' KILL steps (25.8) at the REGULUS node's tier
-TTK_BANDS = (('EARLY', (0, 1, 2)), ('MID', (3, 4)), ('LATE', (5, 6, 7)), ('END', (7,)))
+TTK_BANDS = (('EARLY', (0, 1, 2)), ('MID', (3, 4)), ('LATE', (5, 6, 7)), ('END', (TIER_END,)))
 TTK_POLICIES = ('ENGAGE', 'PARK', 'JOUST', 'PASSIVE')
 TTK_CAP = 450 * 36              # ticks: a fight still going at ~445 s is a TIMEOUT
 TTK_SEEDS = 24                  # `ttk`'s default; `--check` flies TTK_CHECK_SEEDS
@@ -8644,8 +8732,14 @@ TTK_TARGET = {
     'EARLY': dict(med=(45, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
     'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
     'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
-    'END': dict(med=(60, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
+    'END': dict(med=(10, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
+# (RR_SIMVER 76, REGULUS-SPEC 26.18) END's median floor 60 -> 10 human s: the
+# END fights are NIMBLE rosters at the END tier S now - a light hull (125%)
+# that hits hard (120 /64), where the heavies' 280% hull was the clock
+# (26.16) - and the band's fit is the UPGRADED one (a SCEPTRE at grade 2),
+# which decides them in ~15 s; the close END fights are the QUICK SKIRMISH
+# grades' (a class's own guns: 26.18's tables)
 EXPLOIT_K = 1.25
 EXPLOIT_LOST = 20               # points
 # (RR_SIMVER 74, 26.16) A FIGHT OVER BEFORE IT HAS TACTICS: a matchup the
@@ -8693,19 +8787,30 @@ def ttk_classes(band):
     """-> [(row, profile)] the band flies: every faction's ladder, its three
     slots (profile = slot, as every encounter table authors it) and two
     candidates; END the six end missions' fights (rrenc.PILOT_SETS: their
-    ship, its step's profile)."""
+    ship, its row's own profile - an END ship flies its own, 26.18)."""
     if band == 'END':
         import rrenc
         out = []
         for sd in rrenc.PILOT_SETS:
             for x in sd['msns'][0]['steps']:
                 if x.get('spawn'):
-                    out.append((x['ship'] & 0x7F, x.get('prof', 0)))
+                    out.append((x['ship'] & SPAWN_CMASK, ENEMY_SHIPS[SHIP_NAMES[
+                        x['ship'] & SPAWN_CMASK]]['profile']))     # (26.18: its own)
         return sorted(set(out))
     import rrnav
     b = [n for n, _ in TTK_BANDS].index(band)
     return sorted({(r & 0x7F, slot) for f in rrnav.LADDER.values()
                    for slot, cand in enumerate(f[b]) for r in cand})
+
+
+def spawn_end(st, row, prof, pos, tier):
+    """A ttk / bench fight's spawn record (faction 0): tier TIER_END is an END
+    fight (26.18) - the ship byte's SPAWN_END over the node's tier 7, as an
+    END step's"""
+    if tier == TIER_END:
+        spawn_record(st, row | SPAWN_END, prof, pos, 0, TIER_MAX)
+    else:
+        spawn_record(st, row, prof, pos, 0, tier)
 
 
 def ttk_input(st, policy, bot):
@@ -8734,7 +8839,7 @@ def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
     st = _new_player(fit, seed)
     d = draw(st)
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
-    spawn_record(st, row, prof, pos, 0, tier)
+    spawn_end(st, row, prof, pos, tier)
     take_spawn(st)
     bot = ttk_pilot()
     ai = [0] * len(AI_NAMES)
@@ -8793,11 +8898,11 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
     st.proute = route
     d = draw(st)
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
-    spawn_record(st, row, prof, pos, 0, tier)
+    spawn_end(st, row, prof, pos, tier)
     take_spawn(st)
     bot = ttk_pilot()
     o = dict(ticks=0, res=RES_NONE, lost=0, dealt=0, scr=0, cone=0, eshots=0, ehits=0,
-             free=0, regen=0, pool=st.pshield + st.phull, keys=0, over=0, ontgt=0)
+             free=0, regen=0, pool=st.pshield + st.phull, keys=0, over=0, ontgt=0, efire=0)
     hands = HandStats()
     n = 0
     while n < cap and not st.result:
@@ -8818,6 +8923,8 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
         if st.events & EV_E_BEAM:
             o['eshots'] += 1
             o['ehits'] += bool(st.events & EV_E_BEAM_HIT)
+        if st.events & (EV_E_BEAM | EV_E_BOLT) or st.events2 & EV2_E_MSL:
+            o['efire'] += 1             # (26.18) every mount's shot
         if not st.pdelay:
             o['free'] += 1
             o['regen'] += st.pshield < st.pstat.shield_max
@@ -8942,7 +9049,8 @@ def bal_sum(v):
     n = max(1, len(v))
     t = max(1, sum(o['ticks'] for o in v))
     sh = sum(o['eshots'] for o in v)
-    return dict(n=len(v), scr=100.0 * sum(o['scr'] for o in v) / t,
+    return dict(n=len(v), efpm=sum(o.get('efire', 0) for o in v) * 36.41 * 60 / t,
+                scr=100.0 * sum(o['scr'] for o in v) / t,
                 cone=100.0 * sum(o['cone'] for o in v) / t,
                 won=100.0 * sum(o['res'] == RES_WON for o in v) / n,
                 lost=100.0 * sum(o['res'] == RES_LOST for o in v) / n,

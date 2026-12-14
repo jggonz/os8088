@@ -20723,7 +20723,12 @@ debug package into a tree of its own, `build/rrendsk/regulus360.img` (and
   takes it once and spawns exactly as `ne_fire` places an `SP_FIGHT`
   step: `si_fight` with the record's faction in `SI_FAC` (the node's tier
   7, a fighter's profile, ENEMY_HU dead ahead, the faction's pilot), the
-  record's hull over the ladder's. What differs from the real end is the
+  record's hull over the ladder's. **Since 26.18** that hull byte carries
+  `SPAWN_END` (and the faction's paint) as the record authors it, so FLT
+  flies the END TIER S and the row's own profile, never fleeing - the arm
+  follows the rosters and the tier by construction (the record's byte
+  copied as it is, no code of its own); `emit_endskirm` refuses a fight
+  without `SPAWN_END`. What differs from the real end is the
   PLACE: a skirmish's random open-space point, not the REGULUS body or the
   APPROACH's stand-off, and no talk before the fight.
 - **ALL**: a fight WON with more to come (SHL's `sh_dchain`, at the
@@ -34658,19 +34663,23 @@ a jump from there to the star stops where it starts). `goal` and
 `MF_FIXED` are refused outside a pilot set. The set's staging stays under
 23's limit at every budget.
 
-### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`; AMENDED by 25.8)
+### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`; AMENDED by 25.8; the fights AMENDED by 26.18)
 
-| pilot | set | route through REGULUS (after any gate) | the hard fights | the ending at the sphere |
+| pilot | set | route through REGULUS (after any gate) | the fights (26.18's rosters; `+` the faction's paint) | the ending at the sphere |
 |---|---|---|---|---|
-| VANCE | 27 PAID IN FULL | LASTPORT (the ledger) - TAILINGS - QUARRY - the APPROACH - REGULUS | warden, frigate (ORG); the debt's buyer, gunship (SCALLYWAGS) | the swarm answers with a receipt: account settled |
-| BRAKA | 28 THE CLAN HONOUR | QUARRY (the duel) - TAILINGS - the APPROACH - REGULUS | talon, gunship; KHAN VORL, warden (KLANG) | Vorl's box opens in the plates' light, empty; the thank-you |
-| ODA | 29 SALVAGE RIGHTS | SPALL (the claim) - KEYSTONE (the claims office) - TAILINGS - the APPROACH - REGULUS | jalopy, bigbox (GORSE); the auditor, frigate (ORG) | the plates part, numbered: claim accepted |
-| MOREL | 30 THE LAST LANE | WAYMARK (the beacon) - QUARRY - TAILINGS - the APPROACH - REGULUS | talon, frigate; the guild's hunter, atlas (MERIDIAN) | the guild's last lane ends in a star, not a wreck |
-| TALIA | 31 NO EXTRADITION | KEYSTONE (no flag, no protection) - SPALL - QUARRY - the APPROACH - REGULUS | warden, frigate; the last gunship (FEDS) | the Feds channel goes to static: the warrant dies |
-| ISKRA | 32 OFF THE MAP | WAYMARK (the chart) - SPALL - TAILINGS - the APPROACH - REGULUS | bigbox, atlas; security's talon (ORG) | inside the shell, on no chart: X marks the spot |
+| VANCE | 27 PAID IN FULL | LASTPORT (the ledger) - TAILINGS - QUARRY - the APPROACH - REGULUS | fighter+, lantern+ (ORG); the debt's buyer, picket (SCALLYWAGS) | the swarm answers with a receipt: account settled |
+| BRAKA | 28 THE CLAN HONOUR | QUARRY (the duel) - TAILINGS - the APPROACH - REGULUS | raider+, gunship+; KHAN VORL, talon (KLANG) | Vorl's box opens in the plates' light, empty; the thank-you |
+| ODA | 29 SALVAGE RIGHTS | SPALL (the claim) - KEYSTONE (the claims office) - TAILINGS - the APPROACH - REGULUS | fighter+, magpie+ (GORSE); the auditor, picket (ORG) | the plates part, numbered: claim accepted |
+| MOREL | 30 THE LAST LANE | WAYMARK (the beacon) - QUARRY - TAILINGS - the APPROACH - REGULUS | fighter+, gunship+; the guild's hunter, talon (MERIDIAN) | the guild's last lane ends in a star, not a wreck |
+| TALIA | 31 NO EXTRADITION | KEYSTONE (no flag, no protection) - SPALL - QUARRY - the APPROACH - REGULUS | fighter+, prowler; the last line, picket (FEDS) | the Feds channel goes to static: the warrant dies |
+| ISKRA | 32 OFF THE MAP | WAYMARK (the chart) - SPALL - TAILINGS - the APPROACH - REGULUS | fighter+, lantern+; security's talon (ORG) | inside the shell, on no chart: X marks the spot |
 
-Every fight is `SP_FIGHT` at tier 7 (REGULUS's), so each hull is scaled
-as an endgame enemy (19.9); its talk's choice is `fight` alone and the
+(Until 26.18 the fights were the tier-7 heavies: VANCE warden, frigate,
+gunship; BRAKA talon, gunship, warden; ODA jalopy, bigbox, frigate;
+MOREL talon, frigate, atlas; TALIA warden, frigate, gunship; ISKRA bigbox,
+atlas, talon.) Every fight is `SP_FIGHT` at the END TIER S since 26.18
+(the step's ship byte's `SPAWN_END`; tier 7, REGULUS's, before), so each
+hull is scaled as the END's own (26.18); its talk's choice is `fight` alone and the
 step is `MF_KILL`, so the route moves on when the ship is shot down
 (25.8). The APPROACH is a SHORT step at REGULUS (`rrenc._eapproach`,
 `STAND_SHORT`): the last fight drops the player out on the way to the
@@ -36646,6 +36655,252 @@ is the default (factor `PERSON_K`), HUMAN and BOT still there; a KITE
 turning x1.6 makes the PERSON overshoot 1.5 x as often and win 20 points
 fewer (RED: the BOT on the same fits loses at most 10).
 `t_regulus_sim` regenerates the demo from its name (`-person`).
+
+### 26.18 AS BUILT: THE END FIGHTS AND THE TAIL RULE (`RR_SIMVER` 76, `RR_ABI` 191, 2026-12-14; normative: `tools/rrsim.py` `TAIL_RULE`, `slower`, `decide`'s `tail`, `TIER_END`, `TS_HULL_END`, `TS_DMG_END`, `SPAWN_END`, `SPAWN_CMASK`, `END_RULE`, `take_spawn`, `spawn_end`; `tools/rrenc.py` `PILOT_SETS`, `_ebody`; `tools/rrmsn.py` `check_end`, `hard_fight`, `heavy_fight`, `END_HEAVY`; FLT's `fl_jam`, `fd_approach`, `fd_attack`, `fd_break`, `fl_tspawn`; `tools/rrplay.py` `run_card`, `end_report`)
+
+**The owner (2026-12-14)**, after flying the six END fights through the
+debug build's END FIGHT (18.26.5.1): *"I don't see how these fights can be
+lost ... they are against the easiest ships in the game, and the 'now I
+need to turn and shoot them' doesn't seem to be working."*
+[REGULUS-END-FIGHTS-PLAN.md](plans/REGULUS-END-FIGHTS-PLAN.md) is the
+diagnosis (a heavy spent 60-93% of a fight flying straight away from a
+player on its tail; the playbot's END failures were all timeouts). The
+owner approved its steps 1-3: NIMBLE END ROSTERS, THE TAIL RULE, an END
+TIER. Step 4, turrets for the heavies, is the next pass. Every number
+below is the host model's (`rrsim`), which FLT equals tick for tick
+(`t_regulus_ait`), flown by THE PERSON (26.17) unless it says otherwise.
+
+#### 26.18.1 THE TAIL RULE (fights in general)
+
+A ship that cannot OUTRUN the player - its `speed_max x 8 <= ` the
+player's `x 9`, the jammer's test (`rrsim.slower`) - with the player
+BEHIND it (`lz < 0`) is **TAILED** (FLT: `SC_jam` bit 2, `fl_jam`, now
+taken on every decision rather than only inside PORTCULLIS's reach). A
+tailed ship:
+
+1. **APPROACH** - does not answer "tailed, close: extend" (`lz < 0` inside
+   `break_r x 16`): it keeps APPROACHing, turning at the player (a fast
+   ship still extends).
+2. **ATTACK** - keeps its run: `attack_t` counts down only while it is not
+   tailed, so a heavy still turning in is not sent away by the clock (a
+   heavy turns 180 degrees in about 11 s; `attack_t` was 3.3 s).
+3. **BREAK** - a tailed ship GAINING on the player (the player's speed
+   under its own top speed) holds its extension at its last decision
+   (`ai_timer` 1) until the range passes `break_r x 32` - BREAK's own
+   other end. It opens the range BEFORE it turns back. Never forever: a
+   player as fast as it ends the hold, and the range ends the break.
+
+And for every ship: 4. **ATTACK's head-on break wants the noses OPPOSED**
+- the player ahead of the enemy (`lz > 0`) as well as the enemy ahead of
+the player (`pzi > 0`, which was as true with the player on its tail).
+
+TURN AND FIGHT (26.3) and the held extension (26.16) are unchanged: the
+draw stays barred in a BREAK's extension, and at every tier with a
+turnback (3-7) the commitment still outlasts the break's turn, so the
+draw is not reached (0 turn-backs in every bench cell, before and after).
+The owner's cycle - attack, break and extend, turn back and attack - is
+the tail rule's: the extension is longer than before (it runs to the
+range, not the clock, while the heavy gains) and it ends.
+
+**Why not more.** A heavy turns at 16-22 degrees a second (duty 0x92 /
+0xB6); a WREN on its tail at 300-350 hu orbits it at ~33 degrees a second
+of line of sight. A heavy that turns at a player sitting on its tail can
+never bring its nose on it (measured host-only: tailed heavies kept
+APPROACHing 90% of the fight, the player in their cone 1.5%, and when they
+slowed to turn tighter the player rammed them - 100-145 bumps a fight).
+Only range first, then the turn, brings the nose round - rule 3 - and
+only a turret shoots what stays behind: step 4.
+
+**Measured** - the heavies (gunship, frigate, atlas, bigbox, warden,
+each on its own profile, a Skirmish's spawn, 6 seeds a cell, cap 445 s),
+RR_SIMVER 75's rules -> 76's, pooled over the five:
+
+| tier | v stock WREN: shots/min | in its cone + range | won/lost/timeout (of 30) | the WREN's pool taken | ATTACK % | BREAK % | v KITE grade 3: shots/min | won/lost/timeout | its pool taken | BREAK % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 6.8 -> 6.0 | 11.1 -> 9.7% | 30/0/0 -> 30/0/0 | 12 -> 18% | 7 -> 14 | 54 -> 73 | 18.9 -> 18.8 | 30/0/0 -> 30/0/0 | 19 -> 21% | 73 -> 58 |
+| 2 | 4.4 -> 4.1 | 7.1 -> 6.6% | 30/0/0 -> 30/0/0 | 17 -> 29% | 5 -> 13 | 56 -> 75 | 11.7 -> 11.2 | 30/0/0 -> 30/0/0 | 34 -> 38% | 81 -> 46 |
+| 3 | 1.8 -> 2.0 | 3.3 -> 3.4% | 27/0/3 -> 24/0/6 | 16 -> 39% | 2 -> 12 | 57 -> 76 | 7.0 -> 7.0 | 30/0/0 -> 30/0/0 | 58 -> 61% | 87 -> 52 |
+| 4 | 0.8 -> 1.2 | 1.7 -> 2.5% | 7/0/23 -> 6/0/24 | 18 -> 74% | 4 -> 11 | 62 -> 78 | 4.9 -> 4.7 | 30/0/0 -> 30/0/0 | 76 -> 82% | 90 -> 65 |
+| 5 | 1.0 -> 3.2 | 1.8 -> 5.6% | 0/0/30 -> 0/0/30 | 16 -> 167% | 3 -> 12 | 62 -> 78 | 5.0 -> 4.8 | 30/0/0 -> 30/0/0 | 96 -> 108% | 92 -> 64 |
+| 6 | 1.6 -> 4.4 | 1.8 -> 5.5% | 0/0/30 -> 0/0/30 | 15 -> 138% | 4 -> 11 | 62 -> 78 | 6.6 -> 6.3 | 30/0/0 -> 30/0/0 | 126 -> 138% | 93 -> 63 |
+| 7 | 1.6 -> 5.1 | 1.8 -> 6.2% | 0/0/30 -> 0/6/24 | 22 -> 132% | 3 -> 11 | 63 -> 78 | 4.8 -> 4.7 | 30/0/0 -> 30/0/0 | 186 -> 198% | 94 -> 66 |
+
+(Tier 1 sits between 0 and 2 on every column.) The heavies now come back
+round and shoot from tier 5: three times the fire, three times the time in
+their cone, and a stock WREN loses its pool over again in the fights it
+used to sit out (the gunship at tier 7 kills it 6 of 6). Its timeouts from
+tier 4 stand - the hull row is the clock (26.16), and those tiers' hulls
+are not the END's. At the early tiers a heavy's BREAK share rises (it now
+extends to the range before it turns, where it re-extended on the clock),
+its fire a little lower. Against a KITE grade 3, faster than every heavy,
+the hold never applies and BREAK falls by a third (rules 1 and 2): the
+same results. By ship, against the stock WREN, shots a minute at tiers
+3 / 5 / 7: gunship 4.4 / 4.9 / 8.2, frigate 0.9 / 2.2 / 5.3, atlas
+2.0 / 4.8 / 4.9, warden 1.2 / 2.4 / 5.5, bigbox 1.4 / 1.4 / 1.5 (the
+slowest turn and the slowest hull: still the one a player sits behind).
+
+#### 26.18.2 THE END TIER, "S"
+
+A NINTH row of every tier table - `TIER_SCALE`, `TIER_STEP`,
+`TIER_SKILL`, `AIT` (FLT's `fs_tscale`, `fs_tstep`, `fs_tskill`,
+`fs_ait`, +20 bytes) - read by an END spawn alone: `etier` **8**
+(`TIER_END`), so the END fights tune independently of tier 7, which is
+also about five ordinary systems a galaxy. The carrier is the SHIP byte:
+bit 6, **`SPAWN_END`** (`RR_ABI` 191; the class is the byte's low six bits,
+`SPAWN_CMASK`, and bit 7 the livery as before). rrenc's END steps author
+it in the record's ship byte (`_ebody`), which NAV's `ne_fire` copies
+into the spawn record as it is - **no NAV code**, and the debug END FIGHT
+(18.26.5.1), which copies the same byte, follows by construction. FLT's
+`fl_tspawn` (rrsim's `take_spawn`) reads the bit:
+
+- the tier is S, not the faction byte's (the node's 7);
+- the ship flies its ROW's own profile (the preset's `profile` byte - a
+  raider or a lantern jinks as it does elsewhere), not the spawn's (the
+  profile 0 `si_fight` writes);
+- it never FLEES (`flee_shift` 0 in its profile copy): every END fight is
+  won or lost (25.8). Before this line a raider fleeing was the commonest
+  end of a grade-2 WREN's fight with one (5 of 8 escaped);
+- its kill pod's tier reads as 7 (`LOOT_KILL`'s three bits);
+- the scan's THREAT reads the late band (NAV's `nv_sarm` no longer masks
+  the tier to three bits: -3 bytes in SCR); the HUD's target tier, `Tn`,
+  is blank at 8 (VID's `cmp al, 8`: no byte spent - "S" is the owner's to
+  ask for).
+
+**The S row** (`TS_HULL_END` must be one of the tier rows' hull scales -
+the minimum step's ranks stay the tiers', so `fl_tsv`'s closed form over
+tiers 0-7 holds at S with no code; `rrsim` asserts it):
+
+| row | hull, shield /64 | damage /64 | armour + | skill (duty, miss, ev_sh, ev_max) | AIT (resolve, commit_t, turnback, park_t, mode, aim_sh, lead, msl_add) |
+|---|---|---|---|---|---|
+| tier 7 | 179 (280%) | 104 | 56 | FE, 8, 4, 144 | 160, 18, 224, 12, STANDOFF, 1, 1, 32 |
+| **S** | **80 (125%, tier 4's)** | **120** | **32 (tier 4's)** | FE, 8, 4, 144 (tier 7's) | tier 7's |
+
+A light hull that hits hard: the END ships die in DECIDED fights. Tried
+against each pilot's chain (26.18.4) and against the playbot's own END
+(26.18.5): S at 210% / 86 left every playbot WREN with a stock-grade gun
+in a stalemate with the FIRST fight's fighter (its 220 s cap; 30 of the 33
+END timeouts of that campaign), and the KITE's fights a minute longer;
+at 160% / 120 a grade-2 WREN won 0-1 chains in 8; at 125% / 104 it won
+all eight (32-68% of its hull gone) and the stock WREN's gun the same. 125% / 120 leaves a stock WREN's
+gun killing the faction fighter, raider and magpie in 155-187 s (inside
+the playbot's 220), and a grade-2 WREN winning 5-7 chains in 8 with
+52-93% of its hull gone.
+
+#### 26.18.3 THE END ROSTERS
+
+Each pilot's three fights (25.6's table) are NIMBLE ships, escalating -
+a faction fighter or raider, a stronger ship, then the pilot's named ace
+in the fastest, hardest-turning hull (a picket or a talon) - with ONE
+heavy on two pilots for variety: BRAKA's band and MOREL's guild hauler, a
+GUNSHIP in the faction's paint (`+`), which the tail rule makes come back
+round and shoot (at S it kills a stock WREN 8 of 8 and a grade-1 one 3
+of 8). The talk words that named a hull follow it (TALIA's PATROL,
+PROWLER, PICKET; ODA's ARMED RIG; ISKRA's ESCORT PILOT); the owner edits
+the words. `rrmsn.check_end`'s ROSTER rules (were `HARD_SHIPS`, the
+tier-7 heavies): every END fight's ship byte carries `SPAWN_END` and an
+ENEMY row (`hard_fight`), three at least; at most `END_HEAVY` (1) HEAVY
+hull - a row of the gunship's profile, 1 - and the LAST fight, the ace,
+not one. RED ARMS (rrmsn's selfcheck, on VANCE's): a fight without
+`SPAWN_END`, a civil row, two heavies, the ace a heavy.
+
+**One fight at S** (the ship's own profile, `ENEMY_HU` dead ahead as an
+END step's, full health, 8 seeds, cap 445 s): won/lost/timeout, the
+median fight, the player's pool taken / its HULL lost (median). The fits
+are QUICK SKIRMISH's PLAYER TIER grades (`rrship.skirm_fit`: the class's
+own guns, every upgrade at the grade, JINK from grade 2; 18.26.5.1):
+
+| ship | stock WREN | WREN grade 1 | WREN grade 2 | WREN grade 3 | KITE grade 3 |
+|---|---|---|---|---|---|
+| fighter | 8/0/0, 158 s, 178% / 22% | 8/0/0, 85 s, 87% / 0% | 8/0/0, 60 s, 41% / 0% | 8/0/0, 43 s, 25% / 0% | 8/0/0, 38 s, 28% / 0% |
+| raider | 8/0/0, 155 s, 149% / 2% | 8/0/0, 79 s, 54% / 0% | 8/0/0, 48 s, 26% / 0% | 8/0/0, 37 s, 17% / 0% | 8/0/0, 37 s, 7% / 0% |
+| magpie | 8/0/0, 187 s, 177% / 0% | 8/0/0, 89 s, 77% / 0% | 8/0/0, 62 s, 50% / 0% | 8/0/0, 46 s, 22% / 0% | 8/0/0, 39 s, 29% / 0% |
+| lantern | 0/8/0, 67 s, 143% / 100% | 8/0/0, 55 s, 105% / 51% | 8/0/0, 41 s, 75% / 0% | 8/0/0, 28 s, 37% / 0% | 8/0/0, 29 s, 21% / 0% |
+| prowler | 3/5/0, 147 s, 193% / 100% | 8/0/0, 91 s, 115% / 11% | 8/0/0, 61 s, 70% / 0% | 8/0/0, 41 s, 26% / 0% | 8/0/0, 50 s, 38% / 0% |
+| gunship (heavy) | 0/8/0, 189 s, 312% / 100% | 5/3/0, 176 s, 271% / 88% | 7/1/0, 92 s, 107% / 14% | 8/0/0, 56 s, 17% / 0% | 8/0/0, 55 s, 63% / 0% |
+| picket | 0/8/0, 42 s, 114% / 100% | 0/8/0, 54 s, 126% / 100% | 7/1/0, 64 s, 135% / 63% | 8/0/0, 43 s, 57% / 0% | 8/0/0, 58 s, 52% / 0% |
+| talon | 0/8/0, 49 s, 124% / 100% | 0/8/0, 57 s, 145% / 100% | 7/1/0, 68 s, 170% / 83% | 8/0/0, 49 s, 106% / 20% | 8/0/0, 44 s, 73% / 0% |
+
+No cell is a timeout. Before (the plan's section 3 and 5, tier 7,
+profile 0, a stock WREN): every heavy timed out (0/0/6 at 450 s), the
+talon and picket killed it in 50-55 s.
+
+#### 26.18.4 THE CHAINS - each pilot's END, one fight after another
+
+The three fights in route order, the HULL carried (the shield and energy
+full at each, as the jump between bodies leaves them), a loss or a
+timeout ends the chain; 8 chains a cell: won / died / timed out, before
+(RR_SIMVER 75: the heavies at tier 7 on profile 0, 75's rules) -> after:
+
+| pilot | stock WREN | WREN grade 1 | WREN grade 2 | WREN grade 3 | KITE grade 3 |
+|---|---|---|---|---|---|
+| VANCE | 0/0/8 -> 0/8/0 | 0/0/8 -> 0/8/0 | 8/0/0 -> 7/1/0 | 8/0/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+| BRAKA | 0/8/0 -> 0/8/0 | 0/8/0 -> 0/8/0 | 0/8/0 -> 6/2/0 | 2/6/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+| ODA | 0/6/2 -> 0/8/0 | 0/0/8 -> 0/8/0 | 8/0/0 -> 6/2/0 | 8/0/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+| MOREL | 0/8/0 -> 0/8/0 | 0/8/0 -> 0/8/0 | 0/8/0 -> 5/3/0 | 4/4/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+| TALIA | 0/0/8 -> 0/8/0 | 0/0/8 -> 0/8/0 | 8/0/0 -> 6/2/0 | 8/0/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+| ISKRA | 0/0/8 -> 0/8/0 | 0/0/8 -> 0/8/0 | 0/8/0 -> 6/2/0 | 5/3/0 -> 8/0/0 | 8/0/0 -> 8/0/0 |
+
+After, the whole chain's median and the HULL lost in the chains won: a
+grade-2 WREN 157-220 s, 52-93% (VANCE 66, BRAKA 89, ODA 52, MOREL 93,
+TALIA 74, ISKRA 82); a grade-3 WREN 113-148 s, 0-31% (the talon pilots
+19-31); a KITE grade 3 125-151 s, none. Before: the grade-2 WREN won the
+heavy chains untouched in about eleven minutes (618-666 s) and died to a
+tier-7 talon in the first fight of BRAKA's and MOREL's; the grade-3 WREN
+took 414-458 s; the KITE 434-529 s; the stock and grade-1 WREN timed out.
+**Every chain now ends in a win or a death - no timeouts.** **A WREN that
+gets there is very hard pressed**: stock and grade 1 die at the ace (or,
+on BRAKA's and MOREL's, the S gunship); grade 2 wins three chains in four
+with the hull mostly gone; grade 3 wins every chain, the talon pilots
+taking a fifth to a third of its hull. **A KITE grade 3 has to fight** -
+two to two and a half minutes, its shield drained by the aces (52-73% of
+its pool a fight; 63% by the gunship) - **but it loses no hull**: its
+JINK and its turn outrun any damage row that leaves a grade-2 WREN a
+chance (S at 160% / 120: the KITE still whole, the grade-2 WREN dead in
+45 of 48 chains).
+
+#### 26.18.5 The playbot on the END, every pilot
+
+`rrplay.py campaign` flies every pilot's END now (`--cards all`, the
+default: run `i` of galaxy `g` flies card `(g + i) mod 6`, the card's
+pilot met; `--cards 0` is VANCE alone, as before), and `end_report`
+prints the END fights by pilot - the runs that reached one, the runs won
+through REGULUS, and every END fight (a fight record's `why` 'end') by
+its result: won, died, stalemate (`FIGHT_CAP`, 220 s: a timeout), other
+(escaped, fled).
+
+@@CAMPAIGN@@
+
+#### 26.18.6 Versions, bytes and checks
+
+`RR_SIMVER` 76 (every `tests/regulus/*.rrc` re-made by `t_regulus_sim`'s
+`regenerate()`, the PERSON demo `fighter-gunship-s7-person.rrc` with
+them - SHL's attract demo is packed from it); `RR_ABI` 191 (the spawn
+record's ship byte, `FS_etier` 0..8). Bytes: FLT 23,782 -> 23,887 (+105:
+the tail rule about 45 - `fl_jam`'s test taken always, APPROACH's and
+ATTACK's tests, BREAK's hold -, the END tier about 40 in `fl_tspawn` (the
+bit, the profile, the tier, the flee line) and the loot clamp, and the
+four tables' S rows 20; `fl_tspawn`'s livery `and` folded into the class
+mask); slot W1 24,304 -> 24,416, 13 idle; SCR 31,941 ->
+31,938 (-3); NAV unchanged (34,028, 11 idle). THE MODULE BLOCK 200,192 ->
+200,704 bytes (the image in place with 459 bytes to the worst slack, was
+59); REGULUS NEEDS 444 KB of 454.
+
+Checks: `t_regulus_ait` (the heavies' flights with a tailed ATTACK and a
+tailed extension SEEN held, every CASES flight equal; RED ARM: the
+reference with 75's rules parts a flight from the guest; END flights at
+S - etier 8, the row's own profile, no flee - equal; RED ARMS: the image's
+S row made tier 7's parts every END flight and no ordinary one, the
+reference reading `SPAWN_END` as nothing parts them); `t_regulus_ttk`
+(THE TAIL RULE's floor: the gunship, frigate, atlas and warden at tiers
+5-7 fire 5.0 shots a minute at least at a stock WREN - 6.5 measured;
+RED ARM: 75's rules 3.8; the END band's median floor 60 -> 10 human s:
+its fit is the UPGRADED one, a SCEPTRE at grade 2, which decides a
+nimble END ship at S in ~15 s (won 99%, the PARKED fit losing 57%) - the
+close END fights are the QUICK SKIRMISH grades' above; END's exploit red arm dropped: its nimble rosters punish a
+parked player under any AI table); `rrmsn --selfcheck` (the rosters'
+rules, four red arms); `rrenc --selfcheck` (the debug table is the
+pack's steps, `SPAWN_END` in each); `rrnav --selfcheck` group 20 (a host
+debug END FIGHT of ODA's new chain replayed).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

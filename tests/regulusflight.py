@@ -898,7 +898,10 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # arm flew the same and LODESTONE's s47 raider died inside 240 ticks;
         # the host's sweep - seed 55 and seed 49 the first whose every arm
         # parts with the fight still on)
-        ("corsair.cor", 0, 55, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 76, 26.18, THE TAIL RULE: seed 55's NOVA_MSL_RULE arm flew
+        # the same; the host's sweep - seed 63 the first of 56-63 whose every
+        # arm parts with the fight still on)
+        ("corsair.cor", 0, 63, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees

@@ -1527,7 +1527,15 @@ PEND0 = 27              # the sets' ids: 27 + the card (rrabi.inc's RRE_PEND0)
 SF_PILOT = 0x08         # (25.4) a set's flags: an END MISSION, bits 5-7 its CARD
 _REG = dict(REGULUS=0, LASTPORT=1, WAYMARK=2, KEYSTONE=3, QUARRY=4, TAILINGS=5, SPALL=6)
 _REGK = (N.K_SUN, N.K_STATION, N.K_BEACON, N.K_STATION, N.K_PLANET, N.K_BELT, N.K_WRECK)
-_GUNSHIP, _FRIGATE, _ATLAS, _BIGBOX, _WARDEN, _JALOPY, _TALON = 1, 5, 8, 11, 13, 14, 15
+# THE END ROSTERS (REGULUS-SPEC 26.18, 2026-12-14; the owner: the END fights
+# "against the easiest ships in the game" - heavies a player sits behind -
+# move to NIMBLE ships, per pilot, escalating, a single heavy on a pilot or
+# two "for variety"): rrsim.SHIP_NAMES' rows; `_LIV` flies the faction's
+# paint (rrsim SPAWN_LIV); every END fight's ship byte carries SPAWN_END
+# (_ebody), the END TIER and its row's own profile
+_FIGHTER, _GUNSHIP, _RAIDER, _CUTTER, _PICKET = 0, 1, 2, 3, 4
+_LANTERN, _MAGPIE, _PROWLER, _TALON = 9, 10, 12, 15
+_LIV, _EEND = 0x80, 0x40        # (rrsim's SPAWN_LIV, SPAWN_END)
 _EFIXED, _EKILL = 0x10, 0x04    # (rrmsn's MF_FIXED, MF_KILL)
 
 
@@ -1543,7 +1551,7 @@ def _ebody(body, talk, ship=0, sfac=0, spawn=SP_FIGHT, short=0):
     st = dict(kind=short, where='here', mflags=_EFIXED, model=k, places=_PC(_REGK[k]),
               talk=talk, atonce=True)
     if ship:
-        st.update(spawn=spawn, ship=ship, sfac=sfac, mflags=_EFIXED | _EKILL)
+        st.update(spawn=spawn, ship=ship | _EEND, sfac=sfac, mflags=_EFIXED | _EKILL)
     return st
 
 
@@ -1565,42 +1573,42 @@ PILOT_SETS = (
     _end(0, 'PAID IN FULL', 'endvance.txt', [
         _egate('EVAGATE'),
         _ebody('LASTPORT', 'EVALEDGER'),
-        _ebody('TAILINGS', 'EVACOLL', _WARDEN, FAC_ORG),
-        _ebody('QUARRY', 'EVAREPO', _FRIGATE, FAC_ORG),
-        _eapproach('EVALAST', _GUNSHIP, FAC_SCW),
+        _ebody('TAILINGS', 'EVACOLL', _FIGHTER | _LIV, FAC_ORG),
+        _ebody('QUARRY', 'EVAREPO', _LANTERN | _LIV, FAC_ORG),
+        _eapproach('EVALAST', _PICKET, FAC_SCW),
         _ebody('REGULUS', 'EVAEND')]),
     _end(1, 'THE CLAN HONOUR', 'endbraka.txt', [
         _egate('EBRGATE'),
-        _ebody('QUARRY', 'EBRDUEL', _TALON, FAC_KLANG),
-        _ebody('TAILINGS', 'EBRBAND', _GUNSHIP, FAC_KLANG),
-        _eapproach('EBRVORL', _WARDEN, FAC_KLANG),
+        _ebody('QUARRY', 'EBRDUEL', _RAIDER | _LIV, FAC_KLANG),
+        _ebody('TAILINGS', 'EBRBAND', _GUNSHIP | _LIV, FAC_KLANG),
+        _eapproach('EBRVORL', _TALON, FAC_KLANG),
         _ebody('REGULUS', 'EBREND')]),
     _end(2, 'SALVAGE RIGHTS', 'endoda.txt', [
         _egate('EODGATE'),
-        _ebody('SPALL', 'EODCLAIM', _JALOPY, FAC_GORSE),
+        _ebody('SPALL', 'EODCLAIM', _FIGHTER | _LIV, FAC_GORSE),
         _ebody('KEYSTONE', 'EODKEY'),
-        _ebody('TAILINGS', 'EODRIG', _BIGBOX, FAC_GORSE),
-        _eapproach('EODAUDIT', _FRIGATE, FAC_ORG),
+        _ebody('TAILINGS', 'EODRIG', _MAGPIE | _LIV, FAC_GORSE),
+        _eapproach('EODAUDIT', _PICKET, FAC_ORG),
         _ebody('REGULUS', 'EODEND')]),
     _end(3, 'THE LAST LANE', 'endmorel.txt', [
         _egate('EMOGATE'),
         _ebody('WAYMARK', 'EMOMARK'),
-        _ebody('QUARRY', 'EMOGUILD', _TALON, FAC_MERIDIAN),
-        _ebody('TAILINGS', 'EMOHAUL', _FRIGATE, FAC_MERIDIAN),
-        _eapproach('EMOSUN', _ATLAS, FAC_MERIDIAN),
+        _ebody('QUARRY', 'EMOGUILD', _FIGHTER | _LIV, FAC_MERIDIAN),
+        _ebody('TAILINGS', 'EMOHAUL', _GUNSHIP | _LIV, FAC_MERIDIAN),
+        _eapproach('EMOSUN', _TALON, FAC_MERIDIAN),
         _ebody('REGULUS', 'EMOEND')]),
     _end(4, 'NO EXTRADITION', 'endtalia.txt', [
         _egate('ETAGATE'),
         _ebody('KEYSTONE', 'ETAKEY'),
-        _ebody('SPALL', 'ETAWARD', _WARDEN, FAC_FEDS),
-        _ebody('QUARRY', 'ETAFRIG', _FRIGATE, FAC_FEDS),
-        _eapproach('ETAGUN', _GUNSHIP, FAC_FEDS),
+        _ebody('SPALL', 'ETAWARD', _FIGHTER | _LIV, FAC_FEDS),
+        _ebody('QUARRY', 'ETAFRIG', _PROWLER, FAC_FEDS),
+        _eapproach('ETAGUN', _PICKET, FAC_FEDS),
         _ebody('REGULUS', 'ETAEND')]),
     _end(5, 'OFF THE MAP', 'endiskra.txt', [
         _egate('EISGATE'),
         _ebody('WAYMARK', 'EISMARK'),
-        _ebody('SPALL', 'EISBOX', _BIGBOX, FAC_ORG),
-        _ebody('TAILINGS', 'EISHAUL', _ATLAS, FAC_ORG),
+        _ebody('SPALL', 'EISBOX', _FIGHTER | _LIV, FAC_ORG),
+        _ebody('TAILINGS', 'EISHAUL', _LANTERN | _LIV, FAC_ORG),
         _eapproach('EISTALON', _TALON, FAC_ORG),
         _ebody('REGULUS', 'EISEND')]),
 )
@@ -3049,10 +3057,12 @@ def emit_endskirm(raw):
                              'arm wants 1..3, the same for every pilot)'
                              % (R_PILOTS[card], len(fs), R_PILOTS[0], nf))
         for ship, sfac, sp in fs:
-            if sp != SP_FIGHT or not 1 <= sfac <= 15 or not 1 <= ship < 0x80:
+            if (sp != SP_FIGHT or not 1 <= sfac <= 15 or not ship & _EEND
+                    or (ship & 0x3F) >= len(N.S.SHIP_NAMES)):
                 raise SystemExit('rrenc endskirm: %s: spawn %d, faction %d, ship %d - '
                                  'the debug arm is si_fight\'s alone (ne_fire\'s '
-                                 'SP_FIGHT)' % (R_PILOTS[card], sp, sfac, ship))
+                                 'SP_FIGHT, an END ship: SPAWN_END)' % (R_PILOTS[card], sp, sfac,
+                                                                     ship))
     ln = ['; GENERATED by tools/rrenc.py endskirm out of the built REGULUS.ENC:',
           '; QUICK SKIRMISH\'s END FIGHTS (REGULUS-SPEC 18.26.5.1\'s DEBUG note,',
           '; 2026-12-14) - the RRDBG_ENDSKIRM build\'s alone; never edit, never commit',

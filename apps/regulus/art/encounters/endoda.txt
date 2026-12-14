@@ -7,7 +7,8 @@
 # must be WON to move on (25.8). tools/rrenc.py's PILOT_SETS holds the
 # route.
 #
-# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+# FIRST DRAFT (2026-12-10): the owner edits the words. THE FIGHTS: nimble
+# ships at the END TIER S since 2026-12-14 (REGULUS-SPEC 26.18).
 
 talk EODGATE
 esc last
@@ -46,7 +47,7 @@ esc last
 
 node HAIL
 who pilot
-text {NAME}, GORSE CO HEAVY RIG. COMPANY SAYS YOUR LITTLE BOOK OF
+text {NAME}, GORSE CO ARMED RIG. COMPANY SAYS YOUR LITTLE BOOK OF
 text UNLOGGED WRECKS COMES BACK TO HEAD OFFICE. WITH YOU IN IT.
 choice PRICED AND TAGGED : fight -> END
 

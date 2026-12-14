@@ -1,11 +1,19 @@
 # REGULUS RUN - the END fights: a diagnosis, and the pass it proposes
 
-**Status (2026-12-14): DIAGNOSIS - nothing in the game is changed by it.**
-No balance moved, `RR_SIMVER` 74 and `RR_ABI` 189 stand. The one change it
-made is a HOST model: the twin of the debug END FIGHT arm, so the owner's
-recordings replay (section 1, REGULUS-SPEC 18.26.5.1's DEBUG note). The
-pass in section 5 is a PROPOSAL with its costs, for the owner to choose
-from. [../REGULUS-SPEC.md](../REGULUS-SPEC.md) is the contract; 25.6 and
+**Status (2026-12-14): STEPS 1-3 BUILT - REGULUS-SPEC 26.18** (`RR_SIMVER`
+76, `RR_ABI` 191). The owner approved section 5's recommended order for
+"the end fights / fights in general", steps 1-3, and they are built: (b)
+the NIMBLE END ROSTERS (26.18.3), (0) THE TAIL RULE (26.18.1 - four rules,
+not the two estimated here: the two named alone did not move a heavy's
+fire, because a heavy turning at a player on its tail never brings its
+nose round; it must open the range first), and (a) the END TIER "S"
+(26.18.2 - carried in the SHIP byte's bit 6 rather than the profile
+byte, which costs NAV nothing: `ne_fire` copies the record's ship byte as
+it is). Measured results there; FLT +105 bytes, NAV 0, SCR -3. **Step 4,
+(c) turrets for the heavies, is OPEN** - the next pass: 26.18.1 says why
+only a turret shoots what stays behind a heavy. The rest of this file is
+the diagnosis as written before the pass (`RR_SIMVER` 74, `RR_ABI` 189);
+its numbers are that tree's. [../REGULUS-SPEC.md](../REGULUS-SPEC.md) is the contract; 25.6 and
 25.8 the end missions, 26.3 TURN AND FIGHT, 26.15 and 26.16 the two combat
 balance passes this one follows.
 
@@ -363,6 +371,8 @@ until HEAT_MAX, LOCKED until cold). The three rules asked for:
   beatable by the faster classes - the KITE and the CORSAIR out-turn a
   heavy 4-7x today. A GUNSHIP against a gunship-speed player may stay a
   slugfest, and that is acceptable.
+
+**Done (2026-12-14): (b), (0) and (a) - REGULUS-SPEC 26.18. Open: (c).**
 
 **A recommendation, for the owner to overrule.** (b) first - it costs no
 code and makes the END fights fights today; then (0), because without it

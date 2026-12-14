@@ -1207,7 +1207,7 @@ def ship_live(model, enemy=True, elivery=0, epilot=0, etier=0, kinds=(0, 0), rou
     if civil:
         out += bytes([TF["threat"]]) + CIVIL_THREAT.encode() + b"\0"
     elif i is not None:
-        band = N.ladder_band(etier & 7)
+        band = N.ladder_band(etier)      # (26.18: the END tier S, 8, is late)
         out += bytes([TF["threat"]]) + THREATS[thr_row()[i] >> (2 * band) & 3].encode() + b"\0"
     assert len(out) <= LIVE_MAX
     return bytes(out)

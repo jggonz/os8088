@@ -37,6 +37,14 @@ count:
     reference - FRACTIONAL DAMAGE (fl_dmgt), the doubled and HELD
     extension, the shield delay's step by routing, the player's pitch x1.25
     (x1.5 at 74; RR_SIMVER 75);
+  * (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies' flights
+    (every CASES row) equal the reference with a TAILED ship seen to hold
+    its ATTACK and its extension; RED ARM: the reference with RR_SIMVER
+    75's rules (TAIL_RULE off) parts a heavy's flight from the guest. THE
+    END TIER S: END flights (a spawn whose ship byte carries SPAWN_END)
+    equal the reference - etier 8, the row's own profile over the spawn's,
+    no flee; RED ARMS: fs_tscale's S row doctored to tier 7's, and the
+    reference reading the bit as nothing (SPAWN_END 0), each part one;
     RED ARMS, the reference's rule taken out, each part a flight from the
     guest: the carry (FRAC_CARRY), the hit's scaling (FRAC_RULE), the
     doubling (EXT_RULE), the hold (EXT_HELD - and with it off TURN AND
@@ -95,6 +103,16 @@ PASS2 = [
 ]                                       # red arm: two turn-backs in its extension)
 
 
+# (RR_SIMVER 76, REGULUS-SPEC 26.18) THE END TIER: (band, fit, enemy, the
+# spawn's profile - the row's own is flown -, 'S', seed, policy, ticks)
+ENDS = [
+    ("LATE", 0, "talon", 0, "S", 3, "ENGAGE", 3000),
+    ("END", 1, "raider", 0, "S", 2, "ENGAGE", 3000),
+    ("MID", 0, "gunship", 2, "S", 5, "ENGAGE", 3000),
+    ("END", 0, "picket", 1, "S", 1, "PARK", 2500),
+]
+
+
 class Seen(object):
     """What the reference did over the flights: the rules exercised."""
 
@@ -103,6 +121,7 @@ class Seen(object):
         self.miss = self.miss_mv = self.miss_jink = 0
         self.modes = set()
         self.tiers = set()
+        self.tail = self.ahold = self.bhold = 0      # (26.18) TAILED decisions
 
 
 def flight(img, labels, case, seen=None):
@@ -116,7 +135,9 @@ def flight(img, labels, case, seen=None):
     if case[9:]:                        # (26.16) the ROUTING held
         st.proute = case[9]
     d = S.draw(st)
-    S.spawn_record(st, N(enemy), prof, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
+    end = tier == "S"                   # (26.18) an END ship: SPAWN_END
+    S.spawn_record(st, N(enemy) | (S.SPAWN_END if end else 0), prof,
+                   ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, 7 if end else tier)
     f.put(st)                           # the record PENDING: both take it
     bot = S.Bot(1)
     lat0 = S.LEAD_RULE
@@ -140,6 +161,9 @@ def _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0):
     for i in range(n):
         inp = S.ttk_input(st, policy, bot) if st.flags & S.SF_ENEMY else 0
         ai0 = st.ai
+        t0 = st.ai_timer
+        tl = (st.flags & S.SF_ENEMY and st.cyc % 3 == 2 and st.T[2] < 0
+              and S.slower(st))         # (a phase-2 decision ahead, TAILED)
         nb = sum(1 for b in st.bolt if b.life)
         S.tick(st, inp)
         f.tick(inp)
@@ -155,12 +179,16 @@ def _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0):
                 seen.flee += 1
             if st.ai == S.AI_EVADE and ai0 != S.AI_EVADE:
                 seen.evade += 1
+            if tl and ai0 == st.ai:     # (26.18) the clock held, tailed
+                seen.tail += 1
+                seen.ahold += st.ai == S.AI_ATTACK and st.ai_timer == t0
+                seen.bhold += st.ai == S.AI_BREAK and st.ai_timer == t0 == 1
             if (a.lead and inp & 0x0F and st.events & S.EV_E_BOLT
                     and sum(1 for b in st.bolt if b.life) > nb):
                 seen.lat += 1
         bad = f.differs(st, i)
         if bad:
-            return "%s v %s t%d s%d %s: %s" % (fit["name"], enemy, tier, seed, policy, bad), st
+            return "%s v %s t%s s%d %s: %s" % (fit["name"], enemy, tier, seed, policy, bad), st
         if st.result:
             break
     assert S.LEAD_RULE == lat0
@@ -365,6 +393,57 @@ def main():
     check(len(parted) >= len(CASES) - 2, "RED ARM: fs_tscale's hull rows doctored to the old "
           "formula part %d of %d flights (the TIER SCALE)" % (len(parted), len(CASES)),
           "if not, the tier scale is checked by nothing")
+    # (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: seen in the CASES'
+    # flights (a TAILED ship's ATTACK clock and BREAK extension held), and
+    # RR_SIMVER 75's rules in the reference part a flight from the guest
+    print("t_regulus_ait: seen - tailed decisions %d (ATTACK held %d, the extension held %d)"
+          % (seen.tail, seen.ahold, seen.bhold))
+    check(seen.ahold >= 1 and seen.bhold >= 1, "THE TAIL RULE flown: a tailed ATTACK's clock "
+          "held %d times, a tailed extension held %d times" % (seen.ahold, seen.bhold),
+          "a flight set that never reached the rule does not pass for its proof")
+    keep = S.TAIL_RULE
+    S.TAIL_RULE = False
+    try:
+        parted = [c for c in CASES if flight(img, L, c)[0] is not None]
+    finally:
+        S.TAIL_RULE = keep
+    check(parted, "RED ARM: the reference with RR_SIMVER 75's rules (TAIL_RULE off) parts %d of "
+          "%d flights from the guest" % (len(parted), len(CASES)),
+          "if not, the tail rule is checked by nothing")
+    # THE END TIER S: END flights equal the reference (etier 8, the row's
+    # own profile, no flee); RED ARMS: fs_tscale's S row made tier 7's in
+    # the image, and the reference reading SPAWN_END as nothing
+    es = Seen()
+    for case in ENDS:
+        b, st = flight(img, L, case, es)
+        check(b is None and st.etier == S.TIER_END
+              and st.prof.attack_r == S.PROFILES[S.ENEMY_SHIPS[case[2]]["profile"]]["attack_r"]
+              and st.prof.flee_shift == 0,
+              "END %s v %s s%d %s: both blocks equal rrsim after every tick (%d ticks, %s), at "
+              "the END tier %d, its row's own profile, no flee" % (case[0], case[2], case[5],
+                                                                   case[6], st.tick,
+                                                                   S.RES_NAMES[st.result],
+                                                                   st.etier),
+              "26.18: FLT's fl_tspawn reads SPAWN_END as rrsim's take_spawn: %s" % b)
+    check(es.tiers == {S.TIER_END}, "the END flights flown at S alone: %s" % sorted(es.tiers))
+    red = bytearray(img)
+    red[L["fs_tscale"] + 4 * S.TIER_END:L["fs_tscale"] + 4 * S.TIER_END + 4] = bytes(
+        S.TIER_SCALE[S.TIER_MAX])
+    parted = [c for c in ENDS if flight(bytes(red), L, c)[0] is not None]
+    check(len(parted) == len(ENDS), "RED ARM: fs_tscale's S row made tier 7's in the image parts "
+          "%d of %d END flights (the END tier read)" % (len(parted), len(ENDS)),
+          "if not, the S row is read by nothing")
+    parted = [c for c in CASES if flight(bytes(red), L, c)[0] is not None]
+    check(not parted, "...and no ordinary flight (%d parted): the S row is the END spawns' "
+          "alone" % len(parted))
+    S.END_RULE = False                  # (the bit read as nothing)
+    try:
+        parted = [c for c in ENDS if flight(img, L, c)[0] is not None]
+    finally:
+        S.END_RULE = True
+    check(len(parted) == len(ENDS), "RED ARM: the reference reading SPAWN_END as nothing parts "
+          "%d of %d END flights from the guest" % (len(parted), len(ENDS)),
+          "if not, the END bit is checked by nothing")
     print("t_regulus_ait: %.0f s" % (time.time() - t0))
     done("t_regulus_ait")
 

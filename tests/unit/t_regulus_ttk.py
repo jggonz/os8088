@@ -59,6 +59,11 @@ import rrsim as S                                           # noqa: E402
 
 SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
+# (RR_SIMVER 76, REGULUS-SPEC 26.18) the bands whose exploit the AI tier
+# table is what punishes: not END - its NIMBLE rosters at the END tier kill
+# a parked player under any AI table (AIT_RULE off: END's PARK still lost
+# most of its fights), so its red arm has no exploit left to show
+RED_BANDS = ["MID", "LATE"]
 GREEN_BANDS = ["MID", "LATE", "END"]     # (A1 held MID and END; A2's tier
                                     # scale lengthened LATE's fights enough)
 # the time targets each band MEETS, in human seconds, flown by the reference
@@ -108,6 +113,21 @@ OV_WON = 20                 # points of won share the fast turn costs the PERSON
 UP_TTD = 36 * 120           # PASSIVE fights: two minutes at most
 UP_ARMS = ("TURN3", "SPEED3", "RATE3+PWR3")     # judged on the fight (ENGAGE)
 UP_GUARDS = ("SHLD CAP3", "JINK")               # judged on the time bought (PASSIVE)
+
+
+HV_ROWS = ("gunship", "frigate", "atlas", "warden")     # (26.18) the tail rule's floor
+HV_TIERS = (5, 6, 7)
+HV_SEEDS = 3
+HV_CAP = 36 * 180           # three minutes a fight: a rate, not a result
+HV_FLOOR = 5.0              # shots a minute (measured: RR_SIMVER 75 3.8, 76 6.5)
+
+
+def heavy_fire():
+    """(26.18) the heavies' fire at a stock WREN, PERSON-flown, at HV_TIERS:
+    every mount's shots a minute over all the fights, pooled"""
+    out = S.bal_run([("WREN", S.bal_fit("WREN"), False)], HV_ROWS, HV_TIERS, HV_SEEDS,
+                    min(4, os.cpu_count() or 1), "ENGAGE", HV_CAP)
+    return S.bal_sum([o for v in out.values() for o in v])["efpm"]
 
 
 def helps(e, st0):
@@ -274,11 +294,11 @@ def main():
     if keep is not None:
         S.AIT_RULE = False
     try:
-        out = S.ttk_run(SEEDS, LATE_BANDS, ("ENGAGE", "PARK"))
+        out = S.ttk_run(SEEDS, RED_BANDS, ("ENGAGE", "PARK"))
     finally:
         if keep is not None:
             S.AIT_RULE = keep
-    for band in LATE_BANDS:
+    for band in RED_BANDS:
         check(exploit_fails(out, band),
               "RED ARM: today's AI%s - parking is not punished at %s: %s" % (
                   " (AIT_RULE off)" if keep is not None else "", band,
@@ -376,6 +396,26 @@ def main():
           "than the grades built - %.0f%% against %.0f%% (stock %.0f%%)" % (
               UP_WON, e["won"], up["SPEED3"]["won"], st0["won"]),
           "if the old grade wins as much, the check cannot tell an upgrade that helps")
+    # (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies at the
+    # late tiers SHOOT - a stock WREN flown by the PERSON, the gunship, the
+    # frigate, the atlas and the warden at tiers 5-7 fire HV_FLOOR shots a
+    # minute at least (every mount: beam, bolt, missile); RED ARM: RR_SIMVER
+    # 75's rules (TAIL_RULE off) leave them under it - they flew away
+    hv = heavy_fire()
+    keep = S.TAIL_RULE
+    S.TAIL_RULE = False
+    try:
+        old = heavy_fire()
+    finally:
+        S.TAIL_RULE = keep
+    print("t_regulus_ttk: the heavies' fire at tiers %s: %.1f shots a minute (RR_SIMVER 75's "
+          "rules: %.1f)" % (list(HV_TIERS), hv, old))
+    check(hv >= HV_FLOOR, "THE TAIL RULE: the heavies fire %.1f shots a minute at a stock WREN "
+          "at tiers 5-7 (at least %.1f)" % (hv, HV_FLOOR),
+          "26.18: a heavy with the player on its tail comes back round and shoots")
+    check(old < HV_FLOOR, "RED ARM: RR_SIMVER 75's rules (TAIL_RULE off) leave the heavies at "
+          "%.1f shots a minute, under %.1f" % (old, HV_FLOOR),
+          "if not, the floor tells nothing about the rule")
     print("t_regulus_ttk: %.0f s" % (time.time() - t0))
     done("t_regulus_ttk")
 

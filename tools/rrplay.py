@@ -1114,7 +1114,7 @@ class Run(object):
         sb = ship if ship else N.pick_enemy(fac, tier, slot, seed)
         return dict(ship=sb, prof=prof & 3, tier=tier, faction=fac, pos=N.intercept_spawn(seed & 255),
                     pilot=N.pilot_for(fac, seed), slot=slot,
-                    name=S.SHIP_NAMES[sb & 0x7F] if (sb & 0x7F) < len(S.SHIP_NAMES) else '?')
+                    name=S.SHIP_NAMES[sb & S.SPAWN_CMASK] if (sb & S.SPAWN_CMASK) < len(S.SHIP_NAMES) else '?')
 
     def fight_rec(self, en, sy, why):
         fac = en['faction']
@@ -1130,7 +1130,7 @@ class Run(object):
         par = N.parley(fac, row[2], j.seed)
         en = dict(ship=ship, prof=row[3], tier=tier, faction=fac, pos=N.intercept_spawn(r3),
                   pilot=N.pilot_for(fac, j.seed), slot=row[2],
-                  name=S.SHIP_NAMES[ship & 0x7F] if (ship & 0x7F) < len(S.SHIP_NAMES) else '?')
+                  name=S.SHIP_NAMES[ship & S.SPAWN_CMASK] if (ship & S.SPAWN_CMASK) < len(S.SHIP_NAMES) else '?')
         rec = dict(col=self.g['nodes'][self.node]['col'], tier=tier, faction=fac,
                    fname=N.FACTIONS[fac] if fac < len(N.FACTIONS) else '?', enemy=en['name'],
                    zone=zi, parley=bool(par), why='intercept')
@@ -1198,7 +1198,7 @@ class Run(object):
             self.used['kill'] += 1
             self.kills += 1
             ship = en['ship']
-            model = S.ENEMY_SHIPS[S.SHIP_NAMES[ship & 0x7F]]['model'] if (ship & 0x7F) < len(S.SHIP_NAMES) else None
+            model = S.ENEMY_SHIPS[S.SHIP_NAMES[ship & S.SPAWN_CMASK]]["model"] if (ship & S.SPAWN_CMASK) < len(S.SHIP_NAMES) else None
             it, n = SH.kill_cargo(self.rng.u16(), SH.LOOT_KILL | min(en['tier'], 7), model)
             if it >= SH.I_ARMOURY or SH.ITEMS[it]['flags'] & SH.ITF_WEAPON:
                 self.used['weapon_drop'] += 1
@@ -1529,7 +1529,7 @@ class Run(object):
         ship = st['spawn'] in (E.SP_FIGHT, E.SP_CIVFIGHT) or out == 'fight'
         if ship and M.active(self.msn.m, k) and M.entry(self.msn.m, k)['step'] == e['step']:
             en = self.enemy(fac, st['ship'], st['prof'])
-            r = self.do_fight(en, self.fight_rec(en, sy, 'mission'),
+            r = self.do_fight(en, self.fight_rec(en, sy, 'end' if k == M.END_SLOT else 'mission'),
                               flee=k != M.END_SLOT and self.policy.on_intercept(self, en) == 'flee')
             if self.end is not None:
                 return
@@ -1813,7 +1813,7 @@ class Run(object):
         mins = self.ticks / TICKS_S / 60 + self.est_s / 60
         prof = sum(cr - cost for _, _, q, cr, cost in self.trades if q > 0)
         return dict(gseed=self.gseed, cls=SH.CLASS_NAMES[self.cls], policy=self.policy.name,
-                    pilot=self.pilot.key(), end=self.end, why=self.end_why, col=nd['col'],
+                    card=self.bg, pilot=self.pilot.key(), end=self.end, why=self.end_why, col=nd['col'],
                     tier=nd['tier'], lanes=self.lanes, systems=len(self.visited),
                     hops=G.hops(self.g)[self.g['regulus']], kills=self.kills,
                     fights=self.fights, ticks=self.ticks, minutes=round(mins, 2),
@@ -3186,6 +3186,15 @@ def meta_after(meta, award, end):
     return m
 
 
+def run_card(cards, gseed, i):
+    """(REGULUS-SPEC 26.18) the pilot CARD a run flies: None or 0 VANCE (every
+    run, as before), 'all' the six in turn - the galaxy and the run's index -
+    so a campaign's END fights are every pilot's, or a card's number"""
+    if cards == 'all':
+        return (gseed + i) % SH.PILOT_N
+    return int(cards or 0)
+
+
 def run_job(job):
     """One job (a worker's): job = (gseed, cls, policy spec, pilot (None:
     the policy's hands), omni, knobs, trace, meta jtank level, runs (a
@@ -3195,6 +3204,7 @@ def run_job(job):
     gseed, cls, pspec, pilot, omni, knobs, trace, jlevel = job[:8]
     runs = job[8] if len(job) > 8 else 1
     missions = job[9] if len(job) > 9 else True
+    cards = job[10] if len(job) > 10 else None
     meta = SH.meta_new()
     if jlevel:
         meta = dict(meta, store=bytes([jlevel]) + bytes(meta['store'][1:]))
@@ -3207,8 +3217,11 @@ def run_job(job):
         picks = pol.meta_picks(meta)
         t0 = time.time()
         gs = campaign_seed(gseed, i)
+        bg = run_card(cards, gseed, i)
+        if bg:                          # (26.18) the card flown is a pilot MET
+            meta = dict(meta, bg_unlocked=meta['bg_unlocked'] | 1 << bg)
         r = Run(gs, cls, pol, _FM, meta=meta, picks=picks, pilot=PILOTS[pilot or pol.hands],
-                omniscient=omni, knobs=knobs, trace=trace, missions=missions)
+                omniscient=omni, knobs=knobs, trace=trace, missions=missions, bg=bg)
         try:
             res = r.play()
         except Exception as e:      # a model refusing the bot's state is a FINDING, not a crash
@@ -3236,13 +3249,13 @@ def _stream(path, rs):
 
 def batch(seeds, classes, policies, pilot=None, omni=False, knobs=None, jobs=1, exact=False,
           samples=16, cache=None, trace=False, jlevel=0, progress=False, runs=1, missions=True,
-          stream=None):
+          stream=None, cards=None):
     """Every (policy, class, galaxy) job, serially or on `jobs` workers ->
     (results, wall seconds). `stream`: a file each job's results are
     appended to as JSON lines the moment it ends (a long batch stopped
     part-way keeps what it did)."""
     knobs = dict(knobs or {})
-    work = [(s, c, p, pilot, omni, knobs, trace, jlevel, runs, missions)
+    work = [(s, c, p, pilot, omni, knobs, trace, jlevel, runs, missions, cards)
             for p in policies for c in classes for s in seeds]
     if missions:
         enc_pack()                      # (built once, before the workers fork)
@@ -3445,6 +3458,37 @@ def report(results, title='', wall=None):
     unused = [k2 for k2 in MECHANICS if not tot.get(k2)]
     W('  NEVER USED: ' + (', '.join(unused) if unused else 'none'))
     W('')
+    return '\n'.join(L)
+
+
+def end_report(results):
+    """(REGULUS-SPEC 26.18) THE END FIGHTS by pilot card: the runs that met one,
+    the runs that won through REGULUS, and every END fight fought (the fight
+    record's why 'end') by its result - won, killed (a death), stalemate (the
+    FIGHT_CAP: a timeout), escaped or fled"""
+    L = ['THE END FIGHTS BY PILOT (the END MISSION\'s fights, every try)']
+    L.append('  %-6s %5s %7s %6s %7s %6s %6s %6s %6s %8s' % (
+        'pilot', 'runs', 'reached', 'won', 'fights', 'won', 'died', 't/o', 'other', 'med s'))
+    rows = {}
+    for r in results:
+        c = r.get('card', 0)
+        x = rows.setdefault(c, dict(runs=0, reach=0, win=0, res=[], ticks=[]))
+        x['runs'] += 1
+        fs = [f for f in r.get('fights') or [] if f.get('why') == 'end']
+        x['reach'] += bool(fs)
+        x['win'] += r['end'] == 'regulus'
+        x['res'] += [f['res'] for f in fs]
+        x['ticks'] += [f['ticks'] for f in fs]
+    for c in sorted(rows):
+        x = rows[c]
+        n = len(x['res'])
+        k = lambda *v: sum(1 for q in x['res'] if q in v)
+        tk = sorted(x['ticks'])
+        L.append('  %-6s %5d %7d %6d %7d %6d %6d %6d %6d %8.0f' % (
+            SH.PILOTS[c]['name'][:6] if c < len(SH.PILOTS) else c, x['runs'], x['reach'], x['win'],
+            n, k('won'), k('lost'), k('stalemate'), n - k('won', 'lost', 'stalemate'),
+            tk[len(tk) // 2] / TICKS_S if tk else 0))
+    L.append('')
     return '\n'.join(L)
 
 
@@ -3851,6 +3895,8 @@ def main(argv=None):
     ap.add_argument('--sweep', help='NAME=v1,v2,... : the batch once a value, a gradient table')
     ap.add_argument('--json', help='every run summary as JSON')
     ap.add_argument('--stream', help='each job\'s runs appended to this file as JSON lines as it ends')
+    ap.add_argument('--cards', default='all', help='the pilot card a run flies: all (the six '
+                    'in turn, so every pilot\'s END is flown; 26.18) or a card 0-5 (0 VANCE)')
     ap.add_argument('--csv', help='one row a run (and -cols: one row an arrival)')
     ap.add_argument('--trace', action='store_true', help='batch: print every run\'s trace')
     a = ap.parse_args(argv)
@@ -3918,7 +3964,7 @@ def main(argv=None):
     camp = a.cmd == 'campaign'
     res, wall = batch(seeds, classes, pols, a.pilot, a.omniscient, knobs, a.j, a.exact_fights,
                       a.samples, a.cache, a.trace, a.jlevel, progress=True, runs=a.runs if camp else 1,
-                      missions=not a.no_missions, stream=a.stream)
+                      missions=not a.no_missions, stream=a.stream, cards=a.cards)
     if a.trace:
         for r in res:
             print(trace_text(r))
@@ -3929,6 +3975,7 @@ def main(argv=None):
     print(report(res, title, wall))
     if camp:
         print(campaign_report(res, a.runs))
+    print(end_report(res))
     print('  (%.3f s a run on the host, %d runs; %d workers)' % (sum(r['wall'] for r in res) / max(1, len(res)),
                                                               len(res), a.j))
     write_outputs(res, a.json, a.csv)

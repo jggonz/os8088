@@ -297,9 +297,14 @@ REG_POIS = ('REGULUS', 'LASTPORT', 'WAYMARK', 'KEYSTONE', 'QUARRY', 'TAILINGS', 
 REG_SPHERE = 0                  # (25.8, 18.26.4's RG_FINAL: the run is WON there)
 REG_KINDS = None                # (rrnav.REGULUS_BODY's kinds, read on first use)
 REG_INSIDE = None               # ...and the bodies inside the swarm's stand
-HARD_SHIPS = (1, 5, 8, 11, 13, 14, 15)  # rrsim.SHIP_NAMES: gunship, frigate, atlas,
-                                # bigbox, warden, jalopy, talon - the tier-7 hulls
-END_FIGHTS = 3                  # an end mission's HARD fights at least
+# THE END ROSTERS (REGULUS-SPEC 26.18, 2026-12-14; were HARD_SHIPS, the
+# tier-7 heavies): an END fight's ship byte carries SPAWN_END (rrsim: the END
+# TIER S, its row's own profile) and an ENEMY row; a pilot's END flies at most
+# END_HEAVY HEAVY hulls - a row of the gunship's profile (1: it stands off and
+# circles; rrsim.ENEMY_SHIPS) - and its LAST fight, the ace, is not one
+END_SHIP = 0x40                 # (rrsim.SPAWN_END)
+END_FIGHTS = 3                  # an end mission's END fights at least
+END_HEAVY = 1
 SP_FIGHT, SP_HOLD = 1, 2        # (rrenc's spawn kinds)
 
 
@@ -316,8 +321,19 @@ def _reg_kinds():
 
 
 def hard_fight(s):
-    """an END MISSION step that is a HARD fight: a FIGHT or HOLD of a hard hull"""
-    return s.get('spawn', 0) in (SP_FIGHT, SP_HOLD) and s.get('ship', 0) in HARD_SHIPS
+    """an END MISSION step that is an END fight (26.18): a FIGHT or HOLD whose
+    ship byte carries END_SHIP and names an enemy row"""
+    import rrsim
+    sh = s.get('ship', 0)
+    return (s.get('spawn', 0) in (SP_FIGHT, SP_HOLD) and bool(sh & END_SHIP)
+            and (sh & rrsim.SPAWN_CMASK) < rrsim.ENEMY_N)
+
+
+def heavy_fight(s):
+    """(26.18) an END fight of a HEAVY hull: its row flies profile 1"""
+    import rrsim
+    return hard_fight(s) and rrsim.ENEMY_SHIPS[rrsim.SHIP_NAMES[
+        s['ship'] & rrsim.SPAWN_CMASK]]['profile'] == 1
 
 
 def _has_mstep(t):
@@ -425,8 +441,15 @@ def check_end(m, talks):
             bad.append('%s: step %d: no ship at a station (%s)' % (nm, k + 1, REG_POIS[poi]))
         bodies.append(poi)
     if fights < END_FIGHTS:
-        bad.append('%s: %d hard fights - an END MISSION has %d at least (25.5)'
-                   % (nm, fights, END_FIGHTS))
+        bad.append('%s: %d END fights (SPAWN_END, an enemy row) - an END MISSION has %d at '
+                   'least (25.5, 26.18)' % (nm, fights, END_FIGHTS))
+    if any(s.get('spawn') and not hard_fight(s) for s in st):
+        bad.append('%s: a fight without SPAWN_END - every END fight flies the END tier (26.18)'
+                   % nm)
+    fs = [s for s in st if hard_fight(s)]
+    if sum(heavy_fight(s) for s in fs) > END_HEAVY or (fs and heavy_fight(fs[-1])):
+        bad.append('%s: the END roster - at most %d heavy hull, and the last fight (the ace) '
+                   'not one (26.18)' % (nm, END_HEAVY))
     last, lt = st[-1], byname.get(st[-1].get('talk'))
     if bodies[-1] != REG_SPHERE or last['kind'] != MS_ARRIVE or last.get('spawn') \
             or lt is None or not any(('mstep', [0]) in c['ops'] for nd in lt['nodes']
@@ -2085,9 +2108,14 @@ def selfcheck():
             ('a later step not FIXED', ed(2, mflags=MF_KILL)),
             ('a body past REGULUS\'s seven', ed(2, model=7)),
             ('two fights, not three', ed(2, spawn=0, ship=0, mflags=MF_FIXED)),
-            ('a soft hull for a hard fight', ed(3, ship=6)),
+            ('a fight without SPAWN_END (the node\'s tier)', ed(3, ship=4)),
+            ('a civil row for an END fight', ed(3, ship=END_SHIP | 17)),
+            ('two heavies (the roster)', dict(em, steps=[dict(x, ship=END_SHIP | 13)
+                                                         if i in (2, 3) else x
+                                                         for i, x in enumerate(es)])),
+            ('the ace a heavy (the roster)', ed(4, ship=END_SHIP | 5)),
             ('the same body twice running', ed(3, model=5, places=es[2]['places'])),
-            ('a ship at a station', ed(1, spawn=SP_FIGHT, ship=13, sfac=5,
+            ('a ship at a station', ed(1, spawn=SP_FIGHT, ship=END_SHIP | 13, sfac=5,
                                        mflags=MF_FIXED | MF_KILL)),
             ('a fight that moves on unwon (no KILL: `mstep N; fight`)',
              ed(2, mflags=MF_FIXED)),
@@ -2098,7 +2126,7 @@ def selfcheck():
             ('the last step at KEYSTONE, not the sphere', ed(n_ - 1, model=3, places=pst)),
             ('the last step at QUARRY, not the sphere', ed(n_ - 1, model=4, places=pk)),
             ('a ship at the last step (the ending a fight)',
-             ed(n_ - 1, spawn=SP_FIGHT, ship=13, sfac=5, mflags=MF_FIXED | MF_KILL,
+             ed(n_ - 1, spawn=SP_FIGHT, ship=END_SHIP | 13, sfac=5, mflags=MF_FIXED | MF_KILL,
                 talk='EVALAST')),
             ('REGULUS before the end (a middle step at the sphere)', ed(2, model=0, places=ps)),
             ('the approach an ARRIVE, not a SHORT (REGULUS twice)', ed(n_ - 2, kind=MS_ARRIVE)),

@@ -5,7 +5,8 @@
 # the sphere; REGULUS itself, and the run WON. Every fight must be WON to
 # move on (25.8). tools/rrenc.py's PILOT_SETS holds the route.
 #
-# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+# FIRST DRAFT (2026-12-10): the owner edits the words. THE FIGHTS: nimble
+# ships at the END TIER S since 2026-12-14 (REGULUS-SPEC 26.18).
 
 talk EBRGATE
 esc last

@@ -1,12 +1,13 @@
 # Regulus Run - ENCOUNTER SET 32, ISKRA'S END MISSION (REGULUS-SPEC 25.4,
 # 25.8): OFF THE MAP. Always loaded for a run flown as ISKRA (card 5).
 # Through any gate into REGULUS; the beacon WAYMARK, where her map ends;
-# the Org's survey barge at SPALL; its hauler at TAILINGS; its talon on the
+# the Org's survey escort at SPALL; another at TAILINGS; its talon on the
 # approach to the sphere; REGULUS itself, the thing the map does not show,
 # and the run WON. Every fight must be WON to move on (25.8).
 # tools/rrenc.py's PILOT_SETS holds the route.
 #
-# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+# FIRST DRAFT (2026-12-10): the owner edits the words. THE FIGHTS: nimble
+# ships at the END TIER S since 2026-12-14 (REGULUS-SPEC 26.18).
 
 talk EISGATE
 esc last
@@ -44,7 +45,7 @@ esc last
 
 node HAIL
 who pilot
-text {NAME}, ORG HEAVY HAULER. THE SHELL ROUND THIS STAR IS ORG
+text {NAME}, ORG ESCORT PILOT. THE SHELL ROUND THIS STAR IS ORG
 text PROPERTY, PENDING PURCHASE. SO ARE YOU.
 choice X MARKS THE SPOT : fight -> END
 
