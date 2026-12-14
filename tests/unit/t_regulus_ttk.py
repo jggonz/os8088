@@ -17,12 +17,16 @@ combat balance is read off, so this row holds the instrument itself:
   * THE GREEN ARM (wave A1, RR_SIMVER 61; A2, 62): with the AI tier table
     on, the exploit rule HOLDS at MID, LATE and END, pooled and class by
     class; the tier scale puts every band's median and 90th inside the
-    acceptance table (MEETS; flown by the HUMAN reference pilot, 26.12 -
-    its seconds a person's, factor 1.0; MID, LATE and END re-targeted by
+    acceptance table (MEETS; flown by the reference pilot - 26.17's PERSON
+    since 2026-12-14, 26.12's HUMAN before; MID, LATE and END re-targeted by
     the combat balance pass, 26.15); and
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
-  * THE HUMAN REFERENCE PILOT (26.12) is the default and is DAMPED: across
+  * THE PERSON (26.17) is the default reference pilot (factor PERSON_K),
+    the BOT and the HUMAN still there; a KITE turning x1.6 makes the PERSON
+    overshoot more and win OV_WON points fewer fights - RED ARM: the BOT on
+    the same fits loses nothing (it brakes on the target to the tick);
+  * THE HUMAN REFERENCE PILOT (26.12) is DAMPED: across
     0.15-0.35 s of lag (HUMAN_LAG 6..13 ticks) it finishes every EARLY fight
     (no timeout), its input word changes at most once in HUMAN_GAP ticks,
     and the BOT pilot is still there at HUMAN_K; RED ARM: the undamped lag
@@ -57,8 +61,8 @@ SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
 GREEN_BANDS = ["MID", "LATE", "END"]     # (A1 held MID and END; A2's tier
                                     # scale lengthened LATE's fights enough)
-# the time targets each band MEETS, in human seconds, flown by the HUMAN
-# reference pilot (26.12): every band's median and 90th (26.15: the combat
+# the time targets each band MEETS, in human seconds, flown by the reference
+# pilot (26.17's PERSON; 26.12's HUMAN until 2026-12-14): every band's median and 90th (26.15: the combat
 # balance pass re-targeted MID, LATE and END - an upgraded fit's fight is
 # decided, not outlasted - and LATE and END meet theirs)
 MEETS = {"EARLY": ("med", "p90"), "MID": ("med", "p90"), "LATE": ("med", "p90"),
@@ -93,6 +97,12 @@ UP_DMG = 5                  # ...or points of the pool's damage it must save
 UP_RATE = 0.9               # PASSIVE: the share of the pool taken a minute x this...
 UP_EHIT = 15                # ...or points of the enemy's beam shots that hit
 UP_SCR = 10                 # TURN3: points of the fight the enemy is on screen
+
+
+OV_ROWS = ("picket", "prowler", "raider", "lantern")     # (26.17) the overshoot probe
+OV_TIERS = (3,)
+OV_SEEDS = 3
+OV_WON = 20                 # points of won share the fast turn costs the PERSON
 
 
 UP_TTD = 36 * 120           # PASSIVE fights: two minutes at most
@@ -173,16 +183,49 @@ def main():
           "26.5: PASSIVE measures the enemy's time to kill the player (TTD)")
     st, h = fly(fits["EARLY"][1], fighter, 0, 1, 3, "ENGAGE", 1500)
     check(st.fired > 0, "the control: ENGAGE fires (%d ticks with a shot)" % st.fired)
-    # --- THE HUMAN REFERENCE PILOT (26.12) --------------------------------
-    eq(S.TTK_PILOT, "HUMAN", "the ttk measure's default pilot is the HUMAN reference",
-       "26.12: the owner's go-ahead of 2026-12-12")
-    eq(S.ttk_k(), 1.0, "the HUMAN pilot's seconds are a person's (factor 1.0)")
+    # --- THE REFERENCE PILOT: the PERSON (26.17; 26.12's HUMAN before) ------
+    eq(S.TTK_PILOT, "PERSON", "the ttk measure's default pilot is the PERSON",
+       "26.17: key presses, a person's reaction, the ship as the deadband, the screen's "
+       "knowledge - the owner, 2026-12-14: 'what we measure will have more value'")
+    check(isinstance(S.ttk_pilot(), S.Person), "the PERSON pilot flies rrsim.Person")
+    eq(S.ttk_k(), S.PERSON_K, "its seconds are a person's x PERSON_K (fitted through the bot)")
     S.TTK_PILOT = "BOT"
     try:
         eq(S.ttk_k(), S.HUMAN_K, "the BOT pilot (wave A0's ENGAGE) is still there, x HUMAN_K")
         check(isinstance(S.ttk_pilot(), S.Bot), "the BOT pilot flies rrsim.Bot")
-    finally:
         S.TTK_PILOT = "HUMAN"
+        eq(S.ttk_k(), 1.0, "the HUMAN pilot (26.12) is still there, its seconds a person's")
+        check(isinstance(S.ttk_pilot(), S.Human), "the HUMAN pilot flies rrsim.Human")
+    finally:
+        S.TTK_PILOT = "PERSON"
+    # THE PERSON OVERSHOOTS A FAST TURN (26.17; the owner: KITE's turn grades
+    # 'hurt my play because I would skip right past the entire enemy ship -
+    # something the bot wasn't doing'): a KITE whose turn is x1.6 (its grade
+    # 3, pitch 2.4x) overshoots more and wins less than a stock KITE under
+    # the PERSON; RED ARM: the BOT, flying the same fits, does not lose a fight
+    tf = S.bal_fits("stock")[1:2]
+    tf = tf + [("KITE x1.6", dict(tf[0][1], tscale=1.6, name="KITE x1.6"), False)]
+    ov = {}
+    for pil in ("PERSON", "BOT"):
+        S.TTK_PILOT = pil
+        try:
+            o = S.bal_run(tf, OV_ROWS, OV_TIERS, OV_SEEDS, min(4, os.cpu_count() or 1))
+        finally:
+            S.TTK_PILOT = "PERSON"
+        ov[pil] = {n: S.bal_sum([x for r in OV_ROWS for t in OV_TIERS for x in o[(n, r, t)]])
+                   for n, _f, _j in tf}
+    a, b = ov["PERSON"]["KITE"], ov["PERSON"]["KITE x1.6"]
+    check(b["over"] >= 1.5 * a["over"] and b["won"] <= a["won"] - OV_WON,
+          "PERSON: a KITE turning x1.6 overshoots %.0f a minute (stock %.0f) and wins %.0f%% "
+          "(stock %.0f%%), on the ship %.0f%% of the fight (%.0f%%)" % (
+              b["over"], a["over"], b["won"], a["won"], b["ontgt"], a["ontgt"]),
+          "26.17: the reaction carries a fast turn past the ship, as it did the owner's")
+    a, b = ov["BOT"]["KITE"], ov["BOT"]["KITE x1.6"]
+    check(b["won"] >= a["won"] - OV_WON // 2,
+          "RED ARM: the BOT flying the same KITE x1.6 wins %.0f%% (stock %.0f%%), on the ship "
+          "%.0f%% (%.0f%%) - it brakes on the target to the tick" % (
+              b["won"], a["won"], b["ontgt"], a["ontgt"]),
+          "if the bot lost as much, the line above would not be the person's overshoot")
     # its input rate: the word changes at most once in HUMAN_GAP ticks
     hp, at, last, gaps = S.Human(), None, None, []
     st = S._new_player(fits["EARLY"][0], 3)
@@ -204,6 +247,7 @@ def main():
     # robust over 0.15-0.35 s of lag; the undamped probe is not (the red arm)
     keep_lag = S.HUMAN_LAG
     try:
+        S.TTK_PILOT = "HUMAN"
         for lag in (6, 13):
             S.HUMAN_LAG = lag
             e = S.ttk_summary(S._ttk_key_band(S.ttk_run(SEEDS, ["EARLY"], ("ENGAGE",)))[
@@ -224,7 +268,7 @@ def main():
               "if this passes, the robustness line above proves nothing")
     finally:
         S.HUMAN_LAG = keep_lag
-        S.TTK_PILOT = "HUMAN"
+        S.TTK_PILOT = "PERSON"
     # --- THE RED ARM: today's AI fails the exploit rule at MID and up -------
     keep = getattr(S, "AIT_RULE", None)
     if keep is not None:

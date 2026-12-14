@@ -17,7 +17,7 @@ moves the target every guest comparison is made against. This row holds:
     start state checks, and `rrsim.play` replays it with every checkpoint and
     the final CRC equal;
   * each recording is REGENERATED from its name (player-enemy-sN, -passive
-    for the passive bot, by `rrsim.fight`; system-player-enemy-sN by
+    for the passive bot, -person for the PERSON (26.17), by `rrsim.fight`; system-player-enemy-sN by
     `rrsim.system_fight`: RR_SIMVER 8's no-enemy flight, the station bumped,
     a SPAWN event and the fight, the encounter dissolved) and comes out
     byte-identical: the
@@ -27,7 +27,7 @@ moves the target every guest comparison is made against. This row holds:
     REGULUS-SPEC 12.7.9) start with the fit's records in the player's stat
     block, and where a fitted weapon has a SPLIT, an ARC or a BURST the
     reference with that rule taken out parts from the recording (red arms);
-  * SHL's attract demo is fighter-gunship-s7.rrc as shipped, packed by
+  * SHL's attract demo is fighter-gunship-s7-person.rrc as shipped, packed by
     rrpack.py and unpacking to it byte for byte (REGULUS-SPEC 15.3, 19.11.6),
     checked in a private-tree `make regulus` (red: a bit off is not carried);
   * the red arms: a recording with one input flipped, and one with a
@@ -49,7 +49,8 @@ from harness import check, eq, done                         # noqa: E402
 import rrsim                                                # noqa: E402
 
 RECS = sorted(glob.glob(os.path.join(ROOT, "tests", "regulus", "*.rrc")))
-NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+(?:\.t\d)?)-s(\d+)(-passive)?\.rrc$")
+NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+(?:\.t\d)?)-s(\d+)(-passive|-person)?\.rrc$")
+#   (-person: flown by the PERSON, REGULUS-SPEC 26.17 - the attract demo)
 #   (a player may be FITTED: class.gun[.alt] by WEAPONS labels, `x` the
 #   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
@@ -96,7 +97,7 @@ CIVILNAME = re.compile(r"^civil-([a-z]+)-([a-z]+)-s(\d+)-(pass|flees|fights)\.rr
 #   SPAWN_FIGHTS clear or set)
 CIVIL_FIRE = 60
 SYS_TICKS = 5000
-DEMO = "fighter-gunship-s7.rrc"
+DEMO = "fighter-gunship-s7-person.rrc"   # (26.17: flown by the PERSON)
 
 
 def hurt_on_tick(data):
@@ -240,10 +241,10 @@ def regenerate(path):
     m = NAME.match(os.path.basename(path))
     if not m:
         return None
-    pl, en, seed, passive = m.group(1), m.group(2), int(m.group(3)), m.group(4)
+    pl, en, seed, how = m.group(1), m.group(2), int(m.group(3)), m.group(4)
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "f.rrc")
-        rrsim.fight(pl, en, seed, 6000, 0 if passive else 1, out=out)
+        rrsim.fight(pl, en, seed, 6000, {"-passive": 0, "-person": "person"}.get(how, 1), out=out)
         return open(out, "rb").read()
 
 

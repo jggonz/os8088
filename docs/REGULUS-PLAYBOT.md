@@ -104,7 +104,7 @@ that reads a block is called.
 | combat | a fight (`--exact-fights`) | EXACT tick, scripted hands: EVASION, TIER_SKILL, the tier's minimum step, JINK's PSP_JINK - all inside `rrsim.tick` | `rrsim.tick`, the derived ship, the enemy's spawn record |
 | combat | a fight (default) | a SAMPLE of a fitted table (16 exact fights a key) | `FightModel` |
 | combat | FLEEING an interception | the tick EXACT; the hands MODELLED: the same stick turned away, throttle open, no fire, running for rrsim's break range (cargo slows the ship: a loaded hold is often caught) | `Pilot.hands(flee=True)`, `RES_P_ESCAPED` |
-| combat | the hands | `bot` (rrsim's Bot, superhuman), `ace`/`good`/`average`/`novice` (Bot + errors), `human` (rrsim's HUMAN REFERENCE PILOT, 26.12, fitted to the owner's recordings), `rookie` (HUMAN + stick and fire lapses) | `PILOTS` |
+| combat | the hands | `bot` (rrsim's Bot, superhuman), `ace`/`good`/`average`/`novice` (Bot + errors), `human` (rrsim's HUMAN REFERENCE PILOT, 26.12, fitted to the owner's recordings), `rookie` (HUMAN + stick and fire lapses), `person` (rrsim's PERSON, REGULUS-SPEC 26.17: key presses with a person's reaction, the enemy ship as the deadband, only what the screen shows - a fast turn overshoots), `greenhorn` (PERSON + the rookie's lapses) | `PILOTS` |
 | combat | racks refilled from reserves, breaches, a kill's pod | EXACT rules (the pod's seed the bot's) | `rrsim.reload`'s rule, `breach_apply`, `kill_cargo` |
 | salvage | a wreck or belt, a site's wreck or rock | EXACT | `work_key`, `work_units`, `hold_put`; sites as above |
 | time | jumps, lanes, fights | EXACT ticks | `JT_SPOOL + t + JT_DROP`, `CHARGE_T`, `lane_ticks` |
@@ -122,8 +122,9 @@ offers are walked only as far as `on_talk` picks.
 
 **Speed**: a run with the fight table warm is a few seconds on the host;
 a cold table pays 16 fights a new KEY (the fit, the cargo bucket, the
-enemy's hull, profile and tier, the pilot) and the HUMAN pilot is about
-twice the bot's cost a tick. A policy's look at a fight (`odds`: should it
+enemy's hull, profile and tier, the pilot) and the HUMAN and PERSON pilots
+are 15-25% dearer than the bot a tick (measured 2026-12-14; their fights are
+longer). A policy's look at a fight (`odds`: should it
 flee, should it pay) is a lighter table of `FightModel.JUDGE` (6) samples.
 The table is cached in `build/rrplay/fights.json`, keyed by a fingerprint
 of `rrsim.py`, `rrship.py` and `rrnav.py`; workers share new rows through
@@ -138,7 +139,8 @@ A policy is a class with one method per DECISION POINT. Shipped:
   taken without reading it, goods sold in a hurry), no fuel margin and a
   one-lane look ahead, takes up to three missions within three lanes, buys
   MADE HERE goods on the word alone, does not know to skim or to look round
-  a dry system, panics into a flight now and then; hands `rookie`. Its
+  a dry system, panics into a flight now and then; hands `greenhorn`
+  (`rookie` until 2026-12-14, REGULUS-SPEC 26.17). Its
   store: STARTER PURSE, NEST EGG, KITE, RESERVE CAN, JUMP TANK I, PILGRIM ...
   (every entry, ships among them: 15.10.7)
 - **`competent`** - a PRACTISED PLAYER (`Human`, COMPETENT preset): a lane
@@ -151,12 +153,13 @@ A policy is a class with one method per DECISION POINT. Shipped:
   (a hidden FUEL CACHE is found at its anchor); flees a fight the table
   reads as lost when the flight reads better; uses a back room for
   contraband it carries; buys guns, utilities and upgrades past its
-  reserve; hands `human`. Its store: JUMP TANK I, RESERVE CAN, PILGRIM,
+  reserve; hands `person` (`human` until 2026-12-14, REGULUS-SPEC 26.17).
+  Its store: JUMP TANK I, RESERVE CAN, PILGRIM,
   JUMP TANK II, PERK SLOT 2, CORSAIR ... (every entry)
 - **`human`** - the class both presets are; every field a parameter
   (`mistakes`, `risk`, `max_msn`, `reach`, `hunt`, `trade`, `trade_frac`,
   `margin`, `smuggle`, `fuel_margin`, `flee`, `skim`, `land`, `docks`,
-  `tanks`, `hands`, `meta`, `perks`, `forward`).
+  `tanks`, `hands` - `person` by default - `meta`, `perks`, `forward`).
   **FORWARD FIRST** (2026-12-13, the owner: it "sidetracks or goes back
   when it doesn't actually have the extra fuel capacity to do so"; "if it
   CAN save up for dry spots ahead? That is the play intent"): a `human`
@@ -237,8 +240,10 @@ The `in_system` loop asks `next_action` for one of `('dock', poi)`,
 ## Known gaps
 
 - The interdiction SEQUENCE is the bot's own stream; the ODDS are the game's.
-- A fight's hands are scripted (the HUMAN reference pilot is the best of
-  them); a FLIGHT's hands are a sketch.
+- A fight's hands are scripted (the PERSON, 26.17, is the most human of
+  them: it reacts late, overshoots a fast turn and knows only what the
+  screen shows; the HUMAN reference pilot, 26.12, wins more); a FLIGHT's
+  hands are a sketch.
 - The table samples at FULL hull, racks and flares; a fight from a damaged
   ship is judged by the hull it would take.
 - A SHORT (a stand-off fire) fires at its place on arrival; a mission site
@@ -250,7 +255,10 @@ The `in_system` loop asks `next_action` for one of `('dock', poi)`,
 **A STARTING LINE, not a verdict** - the numbers move with every balance
 change, which is the point: run the campaign again on the tree you have.
 The tree: `RR_SIMVER` 72 (JINK), the tanks of 2026-12-13 (WREN 3), jump fuel
-90 CR, the perks and upgrades as shipped. Fight table, 16 samples.
+90 CR, the perks and upgrades as shipped. Fight table, 16 samples. The
+presets' hands were `rookie` and `human` then; since 2026-12-14 they are
+`greenhorn` and `person` (REGULUS-SPEC 26.17), which lose more fights - run
+it again before quoting these.
 
 `campaign -n 20 --cls WREN --policy novice --runs 3 -j 4` (hands `rookie`):
 

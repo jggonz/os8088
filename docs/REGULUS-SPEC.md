@@ -11516,8 +11516,11 @@ is not counted).
 
 ### 15.3 The attract demo
 
-`tests/regulus/fighter-gunship-s7.rrc` rides inside SHL's image (`.RRC`
-format 2 since `RR_SIMVER` 8: 17.14). Its start state - both blocks, 512
+`tests/regulus/fighter-gunship-s7-person.rrc` rides inside SHL's image (`.RRC`
+format 2 since `RR_SIMVER` 8: 17.14) - since 2026-12-14 the PERSON's fight
+(26.17: key presses, a person's reaction and overshoot), so the demo looks
+flown by a person; it was the bot's `fighter-gunship-s7.rrc`, which stays
+a recording. Its start state - both blocks, 512
 bytes - goes to `RRST_RSTART` and `RRSNF_LOAD` is set; FLT's next tick
 takes it, and from the tick after SHL's `TICK` hands each record's input
 to `RRSV_SETINP`, checkpoints skipped (SHL reads no EVENT: the demo has
@@ -23079,7 +23082,8 @@ stream (`<name>.lzb`, round-tripped before it is written) and `<NAME>_RAW`,
 decoder.
 
 **The first user, SHL's attract demo** (15.3, the RAM audit's B7): the
-recording `sh_rrc` (`fighter-gunship-s7.rrc`) is carried packed, **2,775 ->
+recording `sh_rrc` (`fighter-gunship-s7.rrc`; since 26.17 the PERSON's
+`fighter-gunship-s7-person.rrc`, 1,293 -> 415 bytes) is carried packed, **2,775 ->
 768 bytes**, and `sh_demo_go` unpacks it into `sh_sbuf`, the black box's
 buffer (15.4.1: 7,024 bytes, idle in DEMO - the demo's frame takes no F9,
 any key ends it), before its checks; the stream is read from there as it
@@ -35198,6 +35202,9 @@ bits and the enemy's `etier` and hull ('kite' v 'picket.t2'). `rrship
 
 ### 26.12 AS BUILT: THE HUMAN REFERENCE PILOT - the ttk measure's default player (host only, 2026-12-12; normative: `tools/rrsim.py` `Human`, `LagBot`, `TTK_PILOTS`, `ttk_pilot`, `ttk_k`)
 
+*Amended by 26.17 (2026-12-14): the default reference pilot is the PERSON;
+the HUMAN below stays, `ttk --pilot HUMAN`.*
+
 **The decision** (the owner's go-ahead, 2026-12-12): the ttk measure (26.5)
 is flown by a SMOOTHED HUMAN reference pilot rather than by the bot scaled
 by `HUMAN_K`. 26.11's probe (the bot's steering with a 3.6 deg deadband,
@@ -36241,6 +36248,147 @@ No `RR_ABI` change (an equate's value in the generated includes).
 FLT **0 bytes** (23,782); STN **-12** (the DRIVE pane's clamp: 49,490 ->
 49,478 image, `t_regulus_budget`'s STN ratchet 58,446 -> 58,434); SCR,
 SHL, NAV 0; REGULUS NEEDS unchanged by this pass.
+
+### 26.17 AS BUILT: THE PERSON - a pilot of key presses, the reference since 2026-12-14 (host only; normative: `tools/rrsim.py` `Person`, `_Percept`, `ship_ext`, `HandStats`, `turn_scale`, `person_selfcheck`, `PERSON_*`, `TTK_PILOTS`, `PERSON_K`; `tools/rrplay.py` `PersonPilot`)
+
+**The owner (2026-12-14)**: *"Right now it JITTERS. It can instantly stop
+turning, and it seems to have perfect knowledge of which way the enemy is
+flying when they are offscreen (so it never overshoots) ... It shouldn't
+re-aim unless it has gone OFF the enemy ship, and then it can't re-aim
+until a humanish amount of time to press a key has passed."* And: *"Turn
+rate on a KITE helped the bot, but at the 2.4x level it hurt my play
+because I would skip right past the entire enemy ship - something the bot
+wasn't doing."* The reference pilot must be susceptible to the overshoot a
+person is. Nothing here is emitted; no guest byte, no `RR_SIMVER`, no
+`RR_ABI`: the guest only ever sees inputs.
+
+**The calibration** - the owner's seven F9 recordings (`RR_SIMVER` 65:
+they no longer replay, but their input streams still read): the steering
+keys change **2.4-3.2 times a second**; a turn press is a TAP, median 5-9
+ticks and its tenth percentile 2-3; one axis RESTS 11-25 ticks (median)
+between presses; the throttle changes 0.4 times a second; fire is held for
+seconds (median 96-173 ticks). The bot (`Bot`, re-deciding every 4 ticks
+on a 1.8 deg deadband) changes its steering keys **5-9 times a second**.
+
+**`rrsim.Person`** - every key a PRESS held over ticks. A key GROUP (yaw,
+pitch, throttle, each fire key, the flare) holds one value; a want that
+differs from it is COMMITTED to and carried out a reaction later, whatever
+happens meanwhile:
+
+| knob | value | what |
+|---|---|---|
+| `PERSON_REACT` + `PERSON_JIT` | 5 + 0..3 ticks (137-220 ms) | from SEEING a change to the key moving; the jitter from the pilot's own LCG, seeded off the fight's seed (no draw from the simulation: deterministic, and a recording replays) |
+| `PERSON_HOLD` | 2 ticks (55 ms) | a pressed key stays down at least this - the tap |
+| `PERSON_GAP` | 3 ticks (82 ms) | a group rests at least this between two changes |
+| `PERSON_FIRE_HOLD` | 9 ticks (0.25 s) | a fire key stays down at least this |
+| `PERSON_MID`, `PERSON_LEAD` | ext >> 2; 5 ticks | a correction aims at the middle of the ship and lets go 5 ticks of its OWN turn early (the feel of one's own ship - not knowledge of the enemy's) |
+| `PERSON_THR` | 12 accels | the throttle is touched once the speed is that far off bot_input's, let go within half |
+| `PERSON_GLANCE` | 9 ticks (0.25 s) | off the screen the scanner is READ every this |
+| `PERSON_FLOOR` | z >> 7 | the deadband's floor (0.45 deg, ~2 px) |
+
+- **THE DEADBAND IS THE SHIP** (`ship_ext`): the enemy's drawn half
+  extent at its range - beam_hits' apparent radius, A(r) x hit radius >>
+  5, without a weapon's area (about 6 deg at 2 km for a radius of 20). On
+  the screen a turn starts only once the aim point is OFF the ship on that
+  axis, and is let go once it is SEEN at the middle (less the lead) - a
+  reaction later. So a turn of more than (reaction - lead) x rate past the
+  ship's half width CARRIES PAST IT: the overshoot is not modelled, it
+  falls out. Nothing predicts the enemy's motion.
+- **OFF THE SCREEN** (`_Percept`): only what the HUD shows - the
+  SCANNER's dot (the enemy's unit direction scaled to the disc's 56 x 36
+  pixels, a solid dot ahead and a ring behind), the RANGE as printed
+  (10 m), the MSL! warning; the enemy's heading and speed are unknown. It
+  turns toward the dot's side on each axis (hard over when the ring is
+  centred behind) and re-reads the dot every glance. On the screen the
+  ship is drawn, so its place, heading and speed are seen.
+- **Fire** is `bot_input`'s rule read off the percept (a beam inside
+  twice its lock zone, a missile on LOCK); the flare is the MSL! warning.
+
+**`HandStats`** (`fight_stats`' `keys`, `over`, `ontgt`; host only, read
+off the TRUE state whoever flies): the steering keys' changes a second;
+OVERSHOOTS - a turn key held toward an enemy off the ship on that axis
+until the aim is past the ship's FAR side, once a press - a minute; and
+the share of the ticks the nose is ON the ship on both axes. `rrsim.py
+balance --hands [--pilot P] [--turn M]` prints them (`--turn` scales every
+fit's turn rate exactly, `turn_scale`: a rate past 255 halves and takes
+`turn_k` one lower).
+
+**THE TURN-RATE EVIDENCE** (`balance --hands --turn M`, tiers 3-5 pooled,
+the eight dogfight rows x 3 seeds; pitch is 1.5 x yaw under today's
+`PITCH_RULE`, so M = 5/6, 1, 1.25, 1.6 is pitch 1.25x, 1.5x, 1.875x and
+2.4x - the last a KITE at grade 3):
+
+| fit | PERSON won / on-ship / keys a s / overshoots a min | BOT | HUMAN (26.12) |
+|---|---|---|---|
+| KITE pitch 1.25x | 100% / 65% / 2.4 / 13 | 100% / 90% / 7.1 / 4 | 94% / 66% / 2.7 / 26 |
+| KITE pitch 1.5x (stock) | 100% / 54% / 3.3 / 30 | 99% / 83% / 6.2 / 19 | 100% / 61% / 3.3 / 21 |
+| KITE pitch 1.875x | 38% / 38% / 4.7 / 58 | 99% / 78% / 7.6 / 22 | 96% / 46% / 3.9 / 50 |
+| KITE pitch 2.4x | **1%** / 20% / 6.0 / 108 | **99%** / 61% / 8.5 / 14 | 25% / 30% / 4.3 / 106 |
+| WREN pitch 1.25x | 49% / 58% / 1.5 / 3 | 78% / 82% / 4.7 / 0 | 69% / 67% / 1.6 / 0 |
+| WREN pitch 2.4x | 62% / 68% / 2.1 / 8 | 81% / 92% / 6.9 / 4 | 81% / 78% / 2.3 / 3 |
+
+The owner's report reproduced: the KITE (turn_k 3, twice a WREN's rate)
+turning faster loses the PERSON fights - it skips past the ship - while
+the bot, which brakes on the target to the tick, wins them all. The WREN,
+slow to begin with, still gains from turn. (26.12's HUMAN, a lagged
+pilot, overshoots too at 2.4x; its prediction is what the owner named as
+omniscience.)
+
+**BOT v PERSON over the Skirmish grades** (`balance --hands`, tiers 3-7
+pooled, the eight rows x 3 seeds; won % / on-screen % / on-ship % / keys a
+second / overshoots a minute):
+
+| fit | PERSON | BOT | HUMAN |
+|---|---|---|---|
+| WREN | 49 / 90 / 66 / 1.5 / 2.4 | 68 / 97 / 88 / 5.2 / 0.0 | 62 / 90 / 76 / 1.8 / 0.4 |
+| WREN G1 | 65 / 92 / 69 / 1.6 / 3.8 | 74 / 98 / 91 / 5.3 / 0.2 | 67 / 93 / 75 / 1.7 / 0.6 |
+| WREN G2 | 84 / 93 / 70 / 1.7 / 5.7 | 96 / 99 / 92 / 6.3 / 0.1 | 84 / 95 / 73 / 1.8 / 1.3 |
+| WREN G3 | 99 / 95 / 69 / 1.9 / 8.8 | 100 / 100 / 92 / 6.1 / 3.2 | 92 / 97 / 65 / 2.4 / 17.0 |
+| KITE | 84 / 95 / 54 / 3.3 / 29.9 | 92 / 100 / 82 / 6.0 / 22.1 | 93 / 97 / 62 / 3.3 / 20.3 |
+| KITE G1 | 74 / 88 / 38 / 4.7 / 57.5 | 99 / 100 / 72 / 8.3 / 21.0 | 92 / 92 / 44 / 4.0 / 50.3 |
+| KITE G2 | 30 / 75 / 22 / 5.9 / 94.2 | 100 / 98 / 70 / 6.7 / 46.2 | 84 / 84 / 28 / 4.2 / 76.2 |
+| KITE G3 | 24 / 61 / 15 / 6.4 / 112.9 | 100 / 99 / 67 / 8.6 / 54.1 | 88 / 78 / 23 / 4.2 / 88.8 |
+| CORSAIR | 68 / 92 / 70 / 1.6 / 3.2 | 69 / 99 / 92 / 6.0 / 0.0 | 76 / 93 / 79 / 1.7 / 0.6 |
+| CORSAIR G1 | 75 / 94 / 71 / 1.7 / 6.2 | 84 / 99 / 93 / 6.1 / 0.3 | 72 / 96 / 72 / 1.7 / 2.1 |
+| CORSAIR G2 | 92 / 96 / 70 / 1.9 / 10.5 | 98 / 100 / 94 / 6.2 / 1.0 | 81 / 98 / 45 / 3.0 / 35.4 |
+| CORSAIR G3 | 98 / 96 / 68 / 2.1 / 9.9 | 100 / 100 / 93 / 7.5 / 0.8 | 92 / 98 / 49 / 2.9 / 29.0 |
+
+The PERSON moves its steering keys **1.5-2.1 times a second** on a WREN or
+CORSAIR - the owner's 2.4-3.2 order, against the bot's 5-8 - and a KITE's
+grades cost it fights (84 -> 24% won) where they cost the bot none.
+
+**Wired in.** `TTK_PILOT` is **PERSON** (`ttk` and `balance` fly it by
+default); `--pilot HUMAN | BOT | LAG` keep 26.12's. **`PERSON_K` 0.87**,
+fitted THROUGH the bot because the recordings no longer replay: on their
+matchups (stock WREN v the tier-0 RAIDER x4 and PROWLER, 120 fights) the
+PERSON takes 1.65 x the bot's time where the owner took `HUMAN_K` 1.44 x,
+so 1.44 / 1.65 - the PERSON is a little slower than the owner.
+`ttk_exploit`'s quick-fight rule (26.16, `EXPLOIT_QUICK` 60) now reads the
+medians in HUMAN seconds (x `ttk_k()`), as its text always said: with
+the HUMAN at 1.0 nothing moved. **`ttk --check`** under the PERSON (6
+seeds, human s): EARLY 54 / 95, MID 68 / 122, LATE 32 / 80, END 84 / 123 -
+every band MEETS its target and the exploit rule (the HUMAN's: 46 / 75, 62
+/ 105, 37 / 94, 97 / 141). The UPGRADES HELP lines of 26.15 hold under the
+PERSON (TURN3 72% won against the stock 62%, on screen 92 against 78%).
+**The playbot** (docs/REGULUS-PLAYBOT.md): `person` and `greenhorn` (the
+PERSON, and with the rookie's lapses) are new hands; the `human` policy
+and the COMPETENT preset fly `person`, NOVICE `greenhorn`. **The attract
+demo** (15.3) is `fighter-gunship-s7-person.rrc`, the PERSON's fight:
+1,193 ticks, won; 1,293 bytes, 415 packed (the bot's
+`fighter-gunship-s7.rrc`, kept as a recording, was 1,764 / 489); its keys
+change 2.1 times a second (the bot's 6.3).
+
+**The checks.** `rrsim --selfcheck` (`person_selfcheck`): no turn key of
+the PERSON changes inside min(`PERSON_HOLD`, `PERSON_GAP`) ticks of the
+last (RED: a Person with no reaction, hold or rest does); no turn press
+from rest follows a whole reaction window of the enemy seen ON the ship on
+that axis (RED: the BOT's presses do); off the screen its percept and its
+wants are unchanged by the enemy's true heading and speed (RED:
+`PERSON_OMNI`, fed them, changes every tick). `t_regulus_ttk`: the PERSON
+is the default (factor `PERSON_K`), HUMAN and BOT still there; a KITE
+turning x1.6 makes the PERSON overshoot 1.5 x as often and win 20 points
+fewer (RED: the BOT on the same fits loses at most 10).
+`t_regulus_sim` regenerates the demo from its name (`-person`).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 
