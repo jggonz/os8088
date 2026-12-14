@@ -802,6 +802,12 @@ DRV_PBLOB_SZ equ 1              ; ...and the PORT PIN, the sound row's and the
                                 ; FFh = do not look. Two more blobs of one byte
                                 ; each rather than a field in somebody else's,
                                 ; for DRV_RBLOB_SZ's reason
+DRV_SLVL_SZ equ 20              ; ...and the MIXER's levels (SPEC.md 34.15.2):
+                                ; left, right for channels 0..MIX_NCHAN-1,
+                                ; bit 7 of the left byte set once saved. Its
+                                ; own key ('SL') but the SOUND ROW's blob,
+                                ; after the pin. drivers/sound/mixer.inc's
+                                ; MIX_LVL_SZ, held equal by t_mirror
 CFR_HDR     equ 4
 
 ; The settings themselves, staged in a struct that is KERNEL-PRIVATE: only
@@ -914,13 +920,9 @@ CFG_ANS     equ CFG_FDR + 1     ; word: the rows the USER has answered, in
                                 ; default every boot, so a panel closed on a
                                 ; machine with no card or disk never saves
                                 ; that row as "off" for the next machine
-CFG_SPIN    equ CFG_ANS + 2     ; DRV_PBLOB_SZ: the sound row's blob - where
-                                ; its MPU-401 is (SPEC.md 51.9.2)
-CFG_EPIN    equ CFG_SPIN + DRV_PBLOB_SZ     ; ...and the Ethernet row's -
-                                ; where its card is. Both edited by the
-                                ; Drivers page's Ports view, read by the
-                                ; drivers AT ATTACH, before they probe
-CFG_THMP    equ CFG_EPIN + DRV_PBLOB_SZ     ; db: Color's preset, 0..7 (SPEC.md
+                                ; (the two port pins were here: they are
+                                ; the struct's TAIL now, CFG_EPIN below)
+CFG_THMP    equ CFG_ANS + 2     ; db: Color's preset, 0..7 (SPEC.md
                                 ; 76.14.14). CFG_FDD's shape - not a plain store
                                 ; and not in _map: NO KERNEL BYTE HOLDS IT.
                                 ; The boot reader installs its row into the
@@ -963,11 +965,26 @@ CFG_WP      equ CFG_PC1 + 1     ; db: the wallpaper, 0 none / 1 shown (SPEC.md
                                 ; (main's keys keep their place, the
                                 ; wallpaper's follows them)
 CFG_CGAINK  equ CFG_WP + 1      ; saved mode-6 RGBI, independent of the adapter
-CFG_NB      equ CFG_CGAINK + 1      ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5,
-                                ; 136.4)
-%if DRV_PBLOB_SZ != 1
-  %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
+CFG_EPIN    equ CFG_CGAINK + 1  ; DRV_PBLOB_SZ: the Ethernet row's blob -
+                                ; where its card is (SPEC.md 51.9.2)
+CFG_SPIN    equ CFG_EPIN + DRV_PBLOB_SZ     ; ...and the sound row's - where
+                                ; its MPU-401 is. Both edited by the Drivers
+                                ; page's Ports view, read by the drivers AT
+                                ; ATTACH, before they probe
+CFG_SLVL    equ CFG_SPIN + DRV_PBLOB_SZ     ; DRV_SLVL_SZ: the mixer's levels
+                                ; (SPEC.md 34.15.2), key 'SL'. The sound
+                                ; row's blob is its pin AND these, so a driver
+                                ; reads its pin with CX = 1 as before and its
+                                ; levels at blob offset 1. LAST in the struct:
+                                ; a key's OFFSET must sit under 128 (the cbw
+                                ; in %1_deser), and only this one's bytes run
+                                ; past it, which no table ever names
+CFG_NB      equ CFG_SLVL + DRV_SLVL_SZ  ; (SPEC.md 31.16, 9.16.4, 137.5,
+                                ; 138.1, 31.10.5, 136.4, 34.15.2)
+%if DRV_PBLOB_SZ != 1 || CFG_SPIN != CFG_EPIN + 1
+  %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte above the Ethernet row's"
 %endif
+%define CFG_LASTKEY CFG_SLVL
 %else
 CFG_THMP    equ CFG_DBLOB + DRV_BLOB_SZ     ; db: Color's preset - same field,
                                 ; appended last on this struct too, and only
@@ -976,6 +993,7 @@ CFG_THMP    equ CFG_DBLOB + DRV_BLOB_SZ     ; db: Color's preset - same field,
 CFG_THMS    equ CFG_THMP + 1    ; Color title stripes, appended without moving TP
 CFG_THMC    equ CFG_THMS + 1    ; ...and its five colours, carried the same way
 CFG_NB      equ CFG_THMC + 5    ; no RAM disk here, so no second
+%define CFG_LASTKEY CFG_THMC
 %endif                          ; blob and 24 fewer bytes of settings struct
                                 ; carried on the machine that has least of it
                                 ; (SPEC.md 62.9.15)
@@ -1142,16 +1160,24 @@ DRV_CFG_MAPN equ ($ - %1 %+ _map) / 3
     db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
     dw 'CI'                     ; mode-6 desktop ink (39.6)
     db 1, 1, CFG_CGAINK
+    dw 'SL'                     ; Sound Levels - the mixer's (34.15.2), the
+    db 1, DRV_SLVL_SZ, CFG_SLVL ; tail of the sound row's blob. Its own key,
+                                ; so an older file keeps its 'SP' pin. LAST,
+                                ; as every new key is: _ser writes in this
+                                ; order, and a kernel from before it reads
+                                ; its own CFG_FBUF (208) - a record put above
+                                ; 'JS' pushed JS..CI past that and an older
+                                ; boot lost all five
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
-CFG_NKEY    equ 21              ; Neither 'JS' nor 'ZP' is kern_emu's, which
+CFG_NKEY    equ 22              ; Neither 'JS' nor 'ZP' is kern_emu's, which
  %else                          ; DROPS an unknown key (51.5 rule 1): a big
-CFG_NKEY    equ 20              ; disk's stick settings and Zip pin do not
+CFG_NKEY    equ 21              ; disk's stick settings and Zip pin do not
  %endif                         ; survive a save there
 %elifdef DRV_JOY
-CFG_NKEY    equ 20
+CFG_NKEY    equ 21
 %else
-CFG_NKEY    equ 19              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
+CFG_NKEY    equ 20              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %endif
 %else
@@ -1174,7 +1200,11 @@ CFG_KESZ    equ 5               ; bytes per table entry
 ; expression anyone can evaluate is just .bss nothing can use - which, with
 ; KERN_CODE_MAX as tight as it now is, is memory somebody else needs.
 CFG_FBUF    equ CFG_REC0 + CFG_NKEY * CFR_HDR + CFG_NB + 2
+%ifdef KERN_BIG
+CFG_SC_MIN  equ CFG_FBUF - (CFR_HDR + 1) - (CFR_HDR + DRV_SLVL_SZ) ; the smallest old trailer cleared the pre-CI head
+%else                           ; (...and the pre-'SL' one, SPEC.md 34.15.2)
 CFG_SC_MIN  equ CFG_FBUF - (CFR_HDR + 1) ; the smallest old trailer cleared the pre-CI head
+%endif
 ; BOOT2_RES WAS HERE: the heap's floor while stage 2 lives, the blob's sectors
 ; plus, past them, SYSTEM.CFG's file buffer ovc_buf rounded up to a sector
 ; (kernel size pass 14). BOOT3-PLAN wave 2 took the buffer's readers into
@@ -1282,8 +1312,9 @@ CFG_SC_MIN  equ CFG_FBUF - (CFR_HDR + 1) ; the smallest old trailer cleared the 
 ; is what osapi_drv_cfg_x wanted. This is kern_big's alone
 ; (OS88_DRIVERS), which is the build that has all four.
 drv_blob_map:
-    db DRV_PBLOB_SZ
-    dw drv_cfg + CFG_SPIN       ; row 0: the sound driver's MPU-401 port
+    db DRV_PBLOB_SZ + DRV_SLVL_SZ
+    dw drv_cfg + CFG_SPIN       ; row 0: the sound driver's MPU-401 port,
+                                ; then its mixer's levels (34.15.2)
     db DRV_BLOB_SZ
     dw drv_cfg + CFG_DBLOB      ; row 1: the hard disk
     db DRV_PBLOB_SZ
@@ -4949,8 +4980,8 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
 ; self-describing. What a key the file does not carry falls back to is
 ; whatever this left behind, and at boot the live state IS the defaults - so
 ; there is no second copy of them to keep in step.
-%if CFG_NB > 128
-  %error "%1_pack/_unpack/_deser read a struct offset with cbw: every CFG_* field must sit under 128"
+%if CFG_LASTKEY >= 128
+  %error "%1_pack/_unpack/_deser read a struct offset with cbw: every key's CFG_* offset must sit under 128"
 %endif
 %1 %+ _pack:
     push ax

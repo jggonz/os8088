@@ -2360,21 +2360,9 @@ inst_task_die:
                                 ; record (the .orphan precedent); never
                                 ; returns
 
-; -----------------------------------------------------------------------------
-; inst_launch_post - post a deferred launch of a DISK WINDOW (SPEC.md 29.4)
-; in:  nothing (AL is not read); callable under the gfx lock (one atomic byte
-;      store). Drained by ui_task step 3 (SPEC.md 13); rapid posts coalesce.
-; out: nothing (all registers preserved, the flags spent)
-;
-; IT POSTS ONE KIND. It took AL = any kind while the Builtins menu posted the
-; Timer and Bounce through it too; since SPEC.md 14.8 its one caller is the
-; Disk window's New Window (fm_newwin), so the kind is a constant and the word
-; a byte (kernel size pass 13). ui_task's drain still takes it as kind + 1.
-; -----------------------------------------------------------------------------
-inst_launch_post:
-    mov byte [inst_launch], KIND_FILES + 1
-    inc byte [ui_post]          ; ...and SAY SO once (SPEC.md 13.13)
-    retf
+; (inst_launch_post, the deferred Disk-window launch, was a far-entered
+; .text thunk here with one caller in .cold; it is written in at that caller,
+; files.inc's fm_newwin, since PR 490's size pass: -10 .text, +3 .cold)
 
 ; =============================================================================
 ; osapi_sys_snapshot_x - a door cell's COLD body: the scheduler and the
