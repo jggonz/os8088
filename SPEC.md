@@ -261552,7 +261552,14 @@ task shows or raises while the box waits is over it for at most one turn. It is
 not in the image (kern_mega's image and bss are unchanged); a single task that
 raises its own window over its own system-modal box, in its own handler, is not
 covered (no pass of the turns runs between the call and the next key or paint).
-The press and key paths of §124.34.5 are unchanged.
+The press and key paths of §124.34.5 are unchanged. **Clicks** (checked on
+WordPerfect, kern_mega): a press on another window raises it at once (os8088's
+own raise), and the next pass of the turns puts the box back, so the box is
+never left covered; the press itself is still delivered to that window (Windows
+discards it). Dropping it needs a test in `w16_onclick`/`w16_mouse`, which are
+image code, and the image has no spare byte on kern_mega: left open, with the
+case of a task raising its own window over its own system-modal box inside a
+handler (the same image hook).
 
 **The text wraps where the box measured it (`w16d_wrap`).** MessageBox lays its
 text out in two steps: it wraps the text to five eighths of the screen less the
