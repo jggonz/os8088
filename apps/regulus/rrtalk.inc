@@ -135,9 +135,9 @@ st_tmld:
     mov al, [es:bx + ML_HDR]
     mov [ms_pi], al
     call ms_loadh
-    mov al, [es:bx + ML_STATE]
-    and al, MLS_STEP
-    add al, [ms_pi]
+    mov ah, [es:bx + ML_STATE]
+    and ah, MLS_STEP            ; (23.20: the header's record + 16 x the step)
+    mov al, [ms_pi]
     jmp ms_loads
 
 ; st_topen - the talk's first node (st_pgo's, every row as paper): the
@@ -2940,6 +2940,7 @@ st_tmoff:
     jc .x
     push cx
     mov al, [es:MS_NEREC]       ; THE SET: NE_REC's pool row's
+    mov ah, 0
     call ms_loads
     pop cx
     jc .x
@@ -2955,8 +2956,14 @@ st_tmoff:
     jc .p                       ; (past the pool: none)
     cmp [es:si + 2], bx
     jne .n
-    mov di, [es:si]
+    push es                     ; (23.20: the record out of its segment)
+    push ax
+    mov ax, [es:si]
+    call ms_seg
+    xchg ax, di
+    pop ax
     mov ah, [es:di]
+    pop es
     and ah, 7
     cmp ah, MS_TRIGM
     jne .n
@@ -3191,7 +3198,7 @@ st_tmpend:
     call ms_loadh
     mov [ms_soff], ax
     mov al, [ms_pi]
-    inc ax
+    mov ah, 1                   ; (23.20: step 1)
     jmp ms_loads
 .x:
     ret
@@ -3219,7 +3226,7 @@ st_tbrd:
     call ms_ram
     jc .x
     mov al, [si]                ; {PLACE} (the owner, 2026-12-11): step 1 as
-    inc ax                      ; the accept will place it - a DOCK the
+    mov ah, 1                   ; the accept will place it - a DOCK the
     call ms_loads               ; giver's station (`giver dock`) or none, a
                                 ; SITE its ANCHOR, any other on HERE's
     mov ah, [si + 5]            ; node RESOLVED NOW (ms_res: these bits are

@@ -58,6 +58,7 @@ K = rrprobe.K
 MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
 NAVSEG = 0x9000                         # (NAV beside SCR: rrnavx.link)
 SCRSEG = 0xA000                         # (SCR beside STN: its row 4, in_sent)
+MSEGSEG = 0xC000                        # (REGULUS-SPEC 23.20) THE MISSION SEGMENT, the harnesses'
 RET = 0xFFF0
 RUN = K["RRST_RUN"]
 SYS = K["RRST_SYS"]

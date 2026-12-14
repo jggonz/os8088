@@ -90,7 +90,8 @@ class Seed(object):
         if self._groups is None:
             _pk, d = E.pack_dir(raw())
             order = E.roll_sets(self.gs, self.g, d, E.build_least() - E.RAM_HEAD - E.enc_stage(d))
-            self._groups = {d[i]["id"] for i in order}
+            self._groups = {d[i]["id"] for i in order} | {x["id"] for x in E.msn_dir(d)}
+            # (23.20: THE MISSION REGION every run's)
         return self._groups
 
     @property

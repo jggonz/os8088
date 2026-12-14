@@ -1624,6 +1624,11 @@ rr_bcut:
     call rr_bpair
     jc .bad
     mov [rr_ckcs], ax
+    mov ax, [si + RRB_K]        ; (23.20) THE MISSION SEGMENT: behind the
+    add ax, RRE_ESEG / 16       ; home's RRE_ESEG bytes, every machine
+    call rr_bsub0
+    jz .bad
+    mov [rr_mseg], ax
     mov al, [rr_r3id]
     cmp al, [rr_bcutid]
     je .ok
@@ -4983,10 +4988,11 @@ rr_sv_runram:                   ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): the
     mov word [es:0], RRCK_LENT
     mov [bp - 4], es
     mov word [bp - 6], RRCK_LHEAD
-    mov bx, [rr_bcapk]          ; (this machine's home: to the block's
-    sub bx, RRCK_LHEAD          ; end, 2.4; AL is the answer)
-    mov [bp - 12], bx
-    mov word [bp - 14], RR_RUNRAM_LEAST ; (BX: the least machine's, 23.14.1)
+    mov bx, RR_RUNRAM_LEAST     ; (23.20: CX the home's bytes - RRE_ESEG on
+    mov [bp - 12], bx           ; every machine, THE MISSION SEGMENT behind
+    mov [bp - 14], bx           ; them; BX the least machine's, 23.14.1)
+    mov bx, [rr_mseg]           ; (DX THE MISSION SEGMENT, 23.20)
+    mov [bp - 10], bx
     clc
     ret
 .no:
@@ -5003,8 +5009,6 @@ rr_sv_encrd:
     mov [rr_ehead], ax
     mov ax, [bp - 12]
     mov [rr_en], al
-    mov ax, [bp - 14]
-    mov [rr_estg], ax
     mov word [rr_enck], 0FFFFh  ; (the window's chunk is another run's)
     call rr_sinrm
     jc .rm
@@ -5060,28 +5064,11 @@ rr_encrd:
     mov es, [rr_ckds]
     mov bx, [rr_ehead]
     mov byte [es:bx + RRE_HSTATE], RRES_BAD
-    lea si, [bx + RRE_HLIST]    ; THE FREE ROOM: from the sets' end (the
-    mov cl, [rr_en]             ; highest row's) to the least machine's
-    xor ch, ch                  ; end, in whole sectors
-    xor dx, dx
-.m:
-    mov ax, [es:si]
-    add ax, [es:si + 2]
-    cmp ax, dx
-    jb .m1
-    xchg ax, dx
-.m1:
-    add si, 8
-    loop .m
-    mov [rr_er0], dx
-    mov ax, [rr_estg]
-    add ax, ENC_STAGE
-    sub ax, dx
-    and ax, 0FE00h
-    mov [rr_ecap], ax
+    mov word [rr_er0], 0        ; THE FREE ROOM (23.20): THE MISSION SEGMENT,
+    mov word [rr_ecap], (RRE_MSEG - 1) & 0FE00h ; still empty, whole sectors
 .span:
     call .least                 ; SI = the first row of a span
-    jc .done
+    jc .msn
     mov byte [es:si + 7], 1
     mov ax, [es:si + 4]
     mov dx, [es:si + 6]
@@ -5123,6 +5110,7 @@ rr_encrd:
     and cx, 0FE00h              ; whole sectors
     mov bx, [rr_er0]
     mov si, op_name
+    mov es, [rr_mseg]
     call OSAPI_FILE_READ_AT     ; DX:AX = the bytes delivered
     jc .x
     or dx, dx
@@ -5145,8 +5133,7 @@ rr_encrd:
     mov di, [es:bx]
     mov cx, [es:bx + 2]
     push ds
-    push es
-    pop ds
+    mov ds, [rr_mseg]           ; (out of THE MISSION SEGMENT, 23.20)
     cld
     rep movsb
     pop ds
@@ -5155,6 +5142,31 @@ rr_encrd:
     dec dl
     jnz .mv
     jmp .span
+.msn:                           ; THE MISSION REGION (23.20): ONE read, in
+%if ENC_NMSETS                  ; place - its whole sectors into THE
+    mov ax, ENC_MOFF & 0FFFFh   ; MISSION SEGMENT at RRE_MPLACE less its head
+    mov dx, ENC_MOFF >> 16      ; slack, so every set lands where NAV's
+    add ax, [rr_epo]            ; list put it (RRE_MPLACE + its offset in
+    adc dx, [rr_epo + 2]        ; the region); every run, no roll
+    mov bx, ax
+    and bx, 511
+    sub ax, bx                  ; DX:AX the region's first sector
+    lea cx, [bx + ENC_MBYTES]
+    mov [rr_eneed], cx
+    add cx, 511
+    and cx, 0FE00h
+    neg bx
+    add bx, RRE_MPLACE
+    mov si, op_name
+    mov es, [rr_mseg]
+    call OSAPI_FILE_READ_AT
+    mov es, [rr_ckds]
+    jc .x
+    or dx, dx
+    jnz .done
+    cmp ax, [rr_eneed]
+    jb .x
+%endif
 .done:
     mov bx, [rr_ehead]
     lea si, [bx + RRE_HLIST]
@@ -5192,6 +5204,8 @@ rr_encrd:
 .lf:
     cmp byte [es:di + 7], 0
     jne .ln
+    test byte [es:di], RRE_MSEGB    ; (23.20: THE MISSION REGION's rows are
+    jnz .ln                         ; .msn's)
     or si, si
     jz .lt
     mov ax, [es:di + 4]
@@ -5228,12 +5242,16 @@ rr_sv_enctop:
     cmp byte [rr_info + RRI_TOPIC], RRK_ENC
     jne .rd
     cmp si, [rr_enck]
+    jne .rd
+    cmp ch, [rr_enck + 2]       ; (23.20: and its segment's bit)
     je .x                       ; (CF = 0: held)
 .rd:
     mov [rr_enck], si
+    mov [rr_enck + 2], ch
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov di, RRK_WIN
-    push ds
+    mov dx, [rr_mseg]           ; (23.20: THE MISSION SEGMENT's chunk -
+    push ds                     ; packed's bit 15 - the base still the home's)
     mov ds, [rr_ckds]
     mov ax, [RRCK_LHEAD + RRE_HBASE]
     or ax, ax
@@ -5246,6 +5264,11 @@ rr_sv_enctop:
     pop cx
     pop si
 .nb:
+    test ch, RRE_ECHKM >> 8
+    jz .nh
+    and ch, ~(RRE_ECHKM >> 8) & 0FFh
+    mov ds, dx
+.nh:
     push di
     call rr_unlzb               ; the chunk behind the base...
     pop si
@@ -6150,9 +6173,10 @@ rr_rlist:
     dw rr_tsseg                 ; THE TOPIC STORE (19.11.2)
     dw rr_ckds                  ; THE COMPOSER'S HOME (13.2.1), data and code
     dw rr_ckcs
+    dw rr_mseg                  ; (23.20) THE MISSION SEGMENT
     dw 0
 rr_rlist_bank:
-    times RR_NWORD + RR_NSLOT + 3 dw 0
+    times RR_NWORD + RR_NSLOT + 4 dw 0
 
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
@@ -6293,6 +6317,7 @@ RRVAR rr_dok, 1                 ; THE EVERYTHING PART's data had (7.6)
 RRVAR rr_ckrow, OP_ROW          ; rr_ckrd: the composer's own row
 RRVAR rr_ckds, 2                ; THE COMPOSER'S HOME: data, code (13.2.1)
 RRVAR rr_ckcs, 2
+RRVAR rr_mseg, 2                ; (23.20) THE MISSION SEGMENT: the home + RRE_ESEG
 RRVAR rr_bcapv, 2               ; THE ADAPTER'S BLOCK as cut (2.4): slot
 RRVAR rr_bcapw, 2               ; V's bytes, W2's, the composer's home's
 RRVAR rr_bcapk, 2
@@ -6330,7 +6355,6 @@ RRVAR rr_sldue, 1               ; RRRQ_LOAD kept for the return door
 RRVAR rr_edue, 1                ; RRSV_ENCRD kept for the return door (23.14.3)
 RRVAR rr_en, 1                  ; ...its rows left
 RRVAR rr_ehead, 2               ; ...the run's RAM's head (an offset in [rr_ckds])
-RRVAR rr_estg, 2                ; ...the staging room's offset
 RRVAR rr_erow, 2                ; ...the row being read
 RRVAR rr_eslk, 2                ; ...its head slack
 RRVAR rr_eneed, 2               ; ...the bytes that must arrive
@@ -6339,7 +6363,7 @@ RRVAR rr_epos, 4                ; ...a span's first sector's, in the file (23.19
 RRVAR rr_ef, 4                  ; ...its first row's offset in the pack
 RRVAR rr_er0, 2                 ; ...the free room behind the sets: where
 RRVAR rr_ecap, 2                ;    a span is read, and its whole sectors
-RRVAR rr_enck, 2                ; the chunk the topic window holds (RRK_ENC)
+RRVAR rr_enck, 3                ; the chunk the topic window holds (RRK_ENC)
 RRVAR rr_ddue, 2                ; a bit a slot: a DELETE a real-mode bracket kept
 RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
 RRVAR rr_wtseg, 2               ; THE WINDOW'S PICTURE (15.11): its claim, 0 none

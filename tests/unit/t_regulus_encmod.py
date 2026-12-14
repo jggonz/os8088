@@ -66,7 +66,7 @@ import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
-from unicorn.x86_const import (UC_X86_REG_BX, UC_X86_REG_AX, UC_X86_REG_CX,  # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_DX, UC_X86_REG_BX, UC_X86_REG_AX, UC_X86_REG_CX,  # noqa: E402
                                UC_X86_REG_DI, UC_X86_REG_ES, UC_X86_REG_EFLAGS)
 
 K = I.K
@@ -122,6 +122,7 @@ def spine(m, ram_bytes):
             uc.reg_write(UC_X86_REG_DI, 16)
             uc.reg_write(UC_X86_REG_CX, ram_bytes)
             uc.reg_write(UC_X86_REG_BX, ram_bytes)
+            uc.reg_write(UC_X86_REG_DX, I.MSEGSEG)     # (23.20: THE MISSION SEGMENT)
             uc.mem_write(RAMSEG << 4, b"RX")
         elif ah == K["RRSV_ENCRD"]:
             m.reads += 1
@@ -130,7 +131,10 @@ def spine(m, ram_bytes):
             base = es << 4
             for k in range(n):
                 at, ln, off = struct.unpack("<HHI", bytes(uc.mem_read(base + di + 16 + 8 * k, 8)))
-                uc.mem_write(base + at, RAW[off:off + ln])
+                if at & 1:              # (23.20: a mission row, THE MISSION SEGMENT's)
+                    uc.mem_write((I.MSEGSEG << 4) + (at & ~1), RAW[off:off + ln])
+                else:
+                    uc.mem_write(base + at, RAW[off:off + ln])
             # THE BASE (23.15.2), as rr_encrd: the first row's set's one chunk
             # unpacked at the head's RRE_HBASE place (0: none)
             bat = struct.unpack("<H", bytes(uc.mem_read(base + di + K["RRE_HBASE"], 2)))[0]
@@ -349,11 +353,13 @@ def fires(m, seeds, standing=None, stand=bytes(6), jumps=0):
                 if m.st(NE_HOST, 1)[0] != host:
                     bad.append("%s: NE_HOST %d, want %d" % (where, m.st(NE_HOST, 1)[0], host))
                     return bad, n, ships, talks, nothing
-                rs = rl["image"][r["soff"] - 16:]
-                c = E.chunk_at(rs, r["chunk"])
+                so = r["soff"] & ~1             # (23.20: a mission set's chunk is THE
+                rs = rl["mimage"][so:] if r["soff"] & 1 else rl["image"][so - 16:]  # MISSION
+                c = E.chunk_at(rs, r["chunk"])  # SEGMENT's - packed's bit 15)
                 chk = struct.unpack("<3H", m.st(NE_CHK, 6))
-                if chk != (r["soff"] + c[0], c[1], c[2]):
-                    bad.append("%s: NE_CHK %r, want %r" % (where, chk, (r["soff"] + c[0], c[1], c[2])))
+                wc = (so + c[0], c[1] | (E.ECHKM if r["soff"] & 1 else 0), c[2])
+                if chk != wc:
+                    bad.append("%s: NE_CHK %r, want %r" % (where, chk, wc))
                     return bad, n, ships, talks, nothing
                 if not (vis >> i) & 1 or not m.st(REC_FLAGS, 1)[0] & K["RRSRF_LOST"]:
                     bad.append("%s: the fire left the bit (%04X) or the recording" % (where, vis))
@@ -580,6 +586,15 @@ def main():
     check(not bad, "THE POOL: ne_pool's roll, read list and pool table are rrenc.ram_load's image "
           "byte for byte over %d galaxies at the least machine's %d bytes; one read a seed"
           % (len(seeds), lst), "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
+    # RED ARM (23.20): ne_aseg's bit test made 0 (`test al, 1` -> `test al,
+    # 0`: THE MISSION SEGMENT never chosen) - the pool table, built off the
+    # mission sets' heads, parts from ram_load's
+    red_a = I.Mod("rrnav", patch=(("ne_aseg", 1, b"\x00"),))
+    spine(red_a, lst)
+    red_a.verb(K["RRV_INIT"])
+    check(images(red_a, seeds[:2], lst), "RED ARM: NAV's ne_aseg never choosing THE MISSION "
+          "SEGMENT parts THE RUN'S RAM from ram_load", "if not, the segment bit is checked "
+          "by nothing")
     # (23.18) THE MEETINGS' ROLL: the pilots known at NEW RUN (RRST_NMET ->
     # RRRN_PKNOWN) leave their meeting sets out, MEET_MAX the cap - the
     # guest's image ram_load's with each known set, one after another on
@@ -831,14 +846,14 @@ def main():
     # at 255 (the cap binds), and .take's `js .tx` after `add bx, [es:di +
     # ES_PLEFT]` (26 03 5D 08 78) made a no-op (the room never refuses)
     PCAP = 100
-    room = 6 * E.POOL_MAX + E.BASE_BYTES
+    room = E.pool_room(E.pack_dir(RAW)[1])      # (23.20: the mission region's rows off it)
     pat = bytes([0x26, 0xC7, 0x45, 0x08]) + struct.pack("<H", room)
     at = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"]) if img.startswith(pat, i)]
     jat = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"])
            if img.startswith(bytes([0x26, 0x03, 0x5D, 0x08, 0x78]), i)]
     if check(len(at) == 1 and len(jat) == 1, "ne_pool's ES_PROOM (%d) and .take's sign test are "
              "in rrnav.bin once" % room, "no red arm (%d, %d)" % (len(at), len(jat))):
-        doc = ("ne_pool", at[0] - m.L["ne_pool"] + 4, struct.pack("<H", 6 * PCAP + E.BASE_BYTES))
+        doc = ("ne_pool", at[0] - m.L["ne_pool"] + 4, struct.pack("<H", E.pool_room(E.pack_dir(RAW)[1], PCAP)))
         capd = I.Mod("rrnav", patch=(doc,))
         spine(capd, lst)
         capd.verb(K["RRV_INIT"])

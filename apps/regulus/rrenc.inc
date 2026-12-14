@@ -45,6 +45,8 @@ ER_V1       equ 14
 ER_SIZE     equ 16
 TRIG_SHORT  equ 1
 TRIG_ARRIVE equ 2
+TRIG_STEP   equ 4                   ; (24.2) a mission STEP: no pool row (23.20)
+TRIG_MISSION equ 5                  ; (24.2) a mission HEADER
 EF_PLACED   equ 08h
 EF_ATONCE   equ 10h
 EF_CORE     equ 20h
@@ -109,12 +111,16 @@ ES_CAND     equ ES_ORD + MAX_LOAD   ; disp8, 23.19.5)
 ; are its CHARGE less its even bytes and its read list row (rrenc.charge), so
 ; the directory needs no record count - and THE BASE's unpacked bytes, in its
 ; charge, are on top of the cap (ENC_BASE: the base set is row 0, taken first)
-ES_PROOM    equ 6 * ENC_PCAP + ENC_BASE
-%if ENC_PCAP > 255 || ENC_POOLE > ENC_PCAP || ES_PROOM > 7FFFh
- %error "rrenc: THE POOL's cap past a byte's index, the essentials' records past it, or the room past .take's sign test"
+; (23.20) THE MISSION REGION's rows are every run's: off the room before the roll
+ES_PROOM    equ 6 * ENC_PCAP + ENC_BASE - 6 * ENC_MROWS
+%if ENC_PCAP > 255 || ENC_POOLE + ENC_MROWS > ENC_PCAP || ES_PROOM > 7FFFh
+ %error "rrenc: THE POOL's cap past a byte's index, the essentials' and the mission region's records past it, or the room past .take's sign test"
 %endif
-%if ENC_NSETS > 128 || ES_CAND + ENC_NSETS > ENC_STAGE
- %error "rrenc: the directory passes 128 rows (23.18's mark, bit 7) or the roll's scratch the staging room"
+%if ENC_NSETS > 128 || ES_CAND + ENC_NSETS > ENC_SCR || ENC_SCR > ENC_STAGE
+ %error "rrenc: the directory passes 128 rows (23.18's mark, bit 7) or the roll's scratch the home's reserve"
+%endif
+%if RRE_MPLACE + ENC_MBYTES + 511 > RRE_MSEG || ENC_MCHG + ENC_SCR != ENC_STAGE
+ %error "rrenc: THE MISSION REGION past THE MISSION SEGMENT (RRE_MSEG, REGULUS-SPEC 23.20)"
 %endif
 %if ES_CAND + 1 > 127
  %error "rrenc: the scratch's rows past a byte's displacement (ne_pool's .dm)"
@@ -134,6 +140,9 @@ ND_FL       equ 7                   ; row order - .lr sums them)
 ND_SIZE     equ 8
 ne_dir:
     ENC_DIR
+ne_mdir:                            ; (23.20) THE MISSION REGION: dw a set's bytes,
+    ENC_MDIR                        ; its offset the even bytes before it - every
+                                    ; run reads it all
 
 ; ne_reset - (nv_reinit: NEW RUN, CONTINUE, a fresh flight) no encounter
 ; live, and HERE is not an ARRIVAL (23.5.4's entry place: the player did not
@@ -285,7 +294,10 @@ ne_entry:
     mov si, [NE_PP]
     cmp si, [es:EH_END]
     jae .we
-    mov si, [es:si]                 ; ES:SI the pool's next record
+    mov ax, [es:si]                 ; ES:SI the pool's next record (23.20:
+    push es                         ; out of its segment)
+    call ne_aseg
+    xchg ax, si
     mov al, [es:si + ER_TRIG]
     test al, EF_PLACED
     jnz .wn
@@ -336,9 +348,13 @@ ne_entry:
 .wg:
     mov ch, cl                      ; (the last eligible: CH)
     cmp dx, ax
-    jbe .wf
+    ja .wg2
+    pop es
+    ret
+.wg2:
     sub dx, ax
 .wn:
+    pop es
     add word [NE_PP], 6
     inc cl
     jmp .wl
@@ -371,19 +387,24 @@ ne_placed:
     cmp si, [es:EH_END]
     jae .no
     push ax
-    mov di, [es:si]
+    push es
+    mov ax, [es:si]
+    mov dx, [es:si + 4]             ; (DL its node, DH its ordinal)
+    call ne_aseg                    ; (23.20: ES:DI the record, its segment's)
+    xchg ax, di
     test byte [es:di + ER_TRIG], EF_PLACED
     jz .n
-    mov al, [es:si + 4]
-    cmp al, [RN + RRRN_NODE]
+    cmp dl, [RN + RRRN_NODE]
     jne .n
     push si
+    push dx
     mov ah, 0FFh
     call .find                      ; DL = its classes' POIs here
+    pop ax                          ; (AH its ordinal)
     pop si
     or dl, dl
     jz .n
-    mov al, [es:si + 5]
+    mov al, ah
     xor ah, ah
     div dl                          ; AH = the ordinal mod them
     push si
@@ -391,10 +412,12 @@ ne_placed:
     pop si
     cmp bl, [NE_I]
     jne .n
+    pop es
     pop ax
     clc
     ret
 .n:
+    pop es
     pop ax
     inc ax
     add si, 6
@@ -431,16 +454,59 @@ ne_placed:
 .ff:
     ret
 
-; ne_rec - AL = a pool index -> ES = THE RUN'S RAM, SI its record, BX its set.
-; Clobbers AX
+; ne_rec - AL = a pool index -> ES its record's segment (23.20: THE RUN'S
+; RAM's home or THE MISSION SEGMENT, the row's bit), SI its record, BX its
+; set. Clobbers AX (ne_recs: AH = a STEP k of the header AL - its record
+; the header's + 16 x k; a step has no pool row)
 ne_rec:
+    xor ah, ah
+ne_recs:
     mov es, [NE_ESEG]
+    push ax
     mov ah, 6
     mul ah
     add ax, [es:EH_PTAB]
     xchg ax, bx
-    mov si, [es:bx]
+    mov ax, [es:bx]
     mov bx, [es:bx + 2]
+    and bl, ~RRE_MSEGB & 0FFh
+    call ne_aseg
+    xchg ax, si
+    pop ax
+    mov al, ER_SIZE
+    mul ah
+    add si, ax
+    ret
+
+; ne_rece - AL = NE_REC's pool index: ne_recs at the step of the log slot
+; NE_MPEND names (23.20: a step's fire - ne_mfind gives its header's
+; index), else the record. Clobbers AX
+ne_rece:
+    xor ah, ah
+    push bx
+    mov bl, [NE_MPEND]
+    cmp bl, ML_N
+    jae .r
+    push ax
+    mov al, ML_SIZE
+    mul bl
+    xchg ax, bx
+    pop ax
+    mov ah, [RN + RRRN_MLOG + bx + ML_STATE]
+    and ah, MLS_STEP
+.r:
+    pop bx
+    jmp short ne_recs
+
+; ne_aseg - (23.20) AX = a pool row's or a read list row's word -> ES THE
+; MISSION SEGMENT and AX less bit 0 when the bit names it, else ES kept.
+; DS = STATE. Keeps all else
+ne_aseg:
+    test al, RRE_MSEGB
+    jz .x
+    dec ax
+    mov es, [NE_MSEG]
+.x:
     ret
 
 ; ne_pkey - (23.19.10) THE CONTENT VERSION, rrmsn.content_fence: a log
@@ -507,7 +573,8 @@ ne_pool:
     pop ds
     jc .no
     mov [NE_ESEG], es
-    lea ax, [bx + EH - ENC_STAGE]   ; THE STAGING ROOM: at the least's end
+    mov [NE_MSEG], dx               ; (23.20) THE MISSION SEGMENT
+    lea ax, [bx + EH - ENC_STAGE]   ; THE ROLL'S SCRATCH: at the least's end
     mov [NE_PP], ax
     call ne_pkey                    ; (23.19.10) a log of another pack
     mov ax, [RN + RRRN_GSEED]
@@ -692,10 +759,13 @@ ne_pool:
     dec byte [es:di + ES_NMEET]     ; draw begins at ES_NMEET 0), or - below
     jns .dr                         ; 0 - the draw does
 .list:                              ; --- THE HEAD AND THE READ LIST ---
-    mov cl, [es:di + ES_NORD]       ; (the roll's order, 23.19.9)
-    mov [es:EH_NSETS], cl
+    mov cl, [es:di + ES_NORD]       ; (the roll's order, 23.19.9; then THE
+    mov al, cl                      ; MISSION REGION's sets, 23.20)
+    add al, ENC_NMSETS
+    mov [es:EH_NSETS], al
     xor ch, ch
     mov dx, cx
+    add dx, ENC_NMSETS
     shl dx, 1
     shl dx, 1
     shl dx, 1
@@ -740,6 +810,32 @@ ne_pool:
     inc ax
     jmp short .lr
 .le:
+    push dx                         ; (23.20) THE MISSION REGION's rows: each
+    mov si, ne_mdir                 ; set at RRE_MPLACE + its offset in the
+    xor dx, dx                      ; region (DX), in THE MISSION SEGMENT (bit 0)
+.lm:
+    cmp si, ne_mdir + 2 * ENC_NMSETS
+    jae .lme
+    mov ax, dx
+    add ax, RRE_MPLACE | RRE_MSEGB
+    mov [es:bx], ax
+    mov ax, dx                      ; (its offset in the pack: ENC_MOFF + it)
+    add ax, ENC_MOFF & 0FFFFh
+    mov [es:bx + 4], ax
+    mov ax, 0
+    adc ax, ENC_MOFF >> 16
+    mov [es:bx + 6], ax
+    mov ax, [cs:si]                 ; (NAV's own)
+    inc si
+    inc si
+    mov [es:bx + 2], ax
+    inc ax
+    and al, 0FEh
+    add dx, ax
+    add bx, 8
+    jmp short .lm
+.lme:
+    pop dx
 %if ENC_BASE
     mov [es:EH + RRE_HBASE], dx     ; THE BASE (23.15.2): its room behind the
     add dx, ENC_BASE                ; sets, the spine's read unpacks it there
@@ -762,30 +858,52 @@ ne_pool:
     cmp byte [es:EH_STATE], RRES_READ
     jne .no
 .tab:                               ; --- THE POOL TABLE ---
-    mov di, [es:EH_PTAB]            ; (23.19.9: TWO PASSES over the read
-    mov word [es:EH_NPOOL], 0       ; list, AH - every set's MISSION records,
-    mov ah, 4                       ; a trigger of 4 or 5, first; then the
-.tp:                                ; rest - so every mission header's pool
-    mov bx, EL                      ; index at the pool's front - a byte, STN's
-    mov cl, [es:EH_NSETS]           ; board list's whole; rrenc.ram_load's)
+    mov di, [es:EH_PTAB]            ; (23.19.9, 23.20: TWO PASSES over the
+    mov word [es:EH_NPOOL], 0       ; read list, AH - every set's mission
+    mov byte [es:EH_STATE], RRES_BAD    ; HEADERS first, then every record
+    mov ah, TRIG_MISSION            ; but the STEPS (none has a row: its
+.tp:                                ; header's record + 16 x k) - so every
+    mov bx, EL                      ; header's pool index at the pool's
+    mov cl, [es:EH_NSETS]           ; front; rrenc.ram_load's)
 .ts:
     or cl, cl
     jz .tq
-    mov si, [es:bx]
-    mov byte [es:EH_STATE], RRES_BAD
-    cmp byte [es:si], 'E'
-    jne .no
-    mov dx, si                      ; DX the set, SI its record
-    mov ch, [es:si + 2]
+    push ds
+    push ax                         ; (AH the pass)
+    push es
+    mov ax, [es:bx]                 ; (its place: bit 0 THE MISSION SEGMENT)
+    mov dx, ax                      ; DX the set word, SI its record
+    call ne_aseg
+    xchg ax, si
+    push es
+    pop ds                          ; DS the set's segment
+    pop es
+    pop ax
+    cmp byte [si], 'E'
+    jne .tbad
+    mov ch, [si + 2]
     add si, 8
 .tr:
     or ch, ch
     jz .tn
-    mov al, [es:si + ER_TRIG]       ; (a STEP 4 or a HEADER 5: bit 2)
-    and al, 4
-    cmp al, ah
-    jne .tt
+    mov al, [si + ER_TRIG]
+    and al, 7
+    cmp al, TRIG_STEP
+    je .tt
+    cmp al, TRIG_MISSION            ; (a HEADER in the first pass, the rest
+    je .th                          ; in the second)
+    or ah, ah
+    jnz .tt
+    jmp short .tw
+.th:
+    or ah, ah
+    jz .tt
+.tw:
     mov [es:di], si
+    test dl, RRE_MSEGB
+    jz .tw2
+    inc word [es:di]                ; (the record's word: the segment's bit)
+.tw2:
     mov [es:di + 2], dx
     mov word [es:di + 4], 0FFFFh
     add di, 6
@@ -794,12 +912,16 @@ ne_pool:
     add si, ER_SIZE
     dec ch
     jmp short .tr
+.tbad:
+    pop ds
+    jmp .no
 .tn:
+    pop ds
     add bx, 8
     dec cl
     jmp short .ts
 .tq:
-    sub ah, 4
+    sub ah, TRIG_MISSION
     jz .tp
 .pl0:
     mov [es:EH_END], di
@@ -811,30 +933,37 @@ ne_pool:
 .pl:
     cmp si, [es:EH_END]
     jae .pd
-    mov bx, [es:si]
+    push es
+    mov ax, [es:si]                 ; ES:BX the record (23.20: its segment)
+    call ne_aseg
+    xchg ax, bx
     test byte [es:bx + ER_TRIG], EF_PLACED
+    pop es
     jz .pn
     call ne_draw
     mov ch, al
     call ne_draw
     mov [es:si + 5], al
     push si
-    push cx
+    push es
+    mov ax, [es:si]
+    call ne_aseg
+    xchg ax, bx
     mov ah, 0FFh
+    push cx
     call ne_node                    ; DL = the nodes it suits
     pop cx
     mov al, ch
     mul dl
-    push cx
     or dl, dl
     jz .pz
     call ne_node                    ; AL = the AH-th of them
-    pop cx
+    pop es
     pop si
     mov [es:si + 4], al
     jmp short .pn
 .pz:
-    pop cx
+    pop es
     pop si
 .pn:
     add si, 6
@@ -1040,7 +1169,7 @@ ne_fire:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
     pop ax
     push es
-    call ne_rec                     ; ES:SI the record, BX its set
+    call ne_rece                    ; ES:SI the record, BX its set
     mov al, [es:si + ER_SPAWN]      ; (23.18) THE MEETING'S PILOT: ERS_PILOT,
     and al, ERS_PILOT               ; the set's card's (ENC_PILOTK
     jz .np                          ; + the card); a pool record's of a pilot
@@ -1102,6 +1231,11 @@ ne_fire:
 .cd:
     mov [NE_CHK], ax                ; dw where, dw packed, dw unpacked
     mov ax, [es:di]
+    mov dx, es                      ; (23.20: packed's bit 15 THE MISSION
+    cmp dx, [NE_ESEG]               ; SEGMENT's)
+    je .ch
+    or ah, RRE_ECHKM >> 8
+.ch:
     mov [NE_CHK + 2], ax
     mov ax, [es:di + 2]
     mov [NE_CHK + 4], ax
@@ -1290,7 +1424,7 @@ ne_arm:
     jc .x
     mov [NE_REC], al
     push es
-    call ne_rec
+    call ne_rece
     mov al, [es:si + ER_TRIG]
     mov ah, [es:si + ER_STAND]
     pop es
@@ -1334,13 +1468,10 @@ ne_mfind:
     test al, MLS_FIRED
     jnz .n
     and al, MLS_STEP
-    add al, [di + ML_HDR]
-    mov [NE_MPI], al
-    mov ah, 6
-    mul ah
-    add ax, [es:EH_PTAB]
-    xchg ax, bx
-    mov si, [es:bx]                 ; ES:SI the step
+    mov ah, al                      ; (23.20: the header's record + 16 x the
+    mov al, [di + ML_HDR]           ; step - a step has no pool row; NE_MPI
+    mov [NE_MPI], al                ; the header's index, ne_rece the step)
+    call ne_recs                    ; ES:SI the step
     cmp byte [es:si + MS_KIND], MS_DOCK
     je .n
     test byte [di + ML_STATE], MLS_RES
@@ -1385,12 +1516,14 @@ ne_mfind:
 .hit:
     mov [NE_MPEND], cl
     mov al, [NE_MPI]
+    mov es, [NE_ESEG]               ; (23.20: the home again for the caller)
     clc
     ret
 .n:
     inc cx
     cmp cl, ML_N
     jb .l
+    mov es, [NE_ESEG]
     stc
     ret
 
@@ -1645,10 +1778,11 @@ ne_mgone:
     mov al, [di + ML_STATE]
     and al, MLS_STEP
     mov cl, al                      ; CL the step
-    add al, [di + ML_HDR]
+    mov ah, al                      ; (23.20: its header's record + 16 x it)
+    mov al, [di + ML_HDR]
     push bx
     push es
-    call ne_rec
+    call ne_recs
     mov dl, [es:si + MS_FLAGS]
     mov al, [di + ML_HDR]
     call ne_rec

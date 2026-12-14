@@ -605,6 +605,7 @@ def spine_runram(img, S, cap):
     sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
     sp.wr(MOD, S["rr_bcapk"], struct.pack("<H", cap))       # (the home's bytes
                                                             # as rr_bcut cut it, 2.4)
+    sp.wr(MOD, S["rr_mseg"], struct.pack("<H", 0x7654))    # (23.20: THE MISSION SEGMENT)
     sp.wr(MOD, S["rr_vid"], bytes([K["RRM_VID"]]))          # Hercules: format 0
     scen = K["RRST_SCEN"]
     sp.wr(HOME, 0, b"RRH\x01")                              # the composer, home
@@ -612,10 +613,12 @@ def spine_runram(img, S, cap):
     bp = 0xE000
 
     def ask():
-        for o in (2, 4, 6, 12):
+        for o in (2, 4, 6, 10, 12):
             sp.wr(STK, bp - o, b"\xEE\xEE")
         ax, cf = sp.call(S["rr_sv_runram"], bp=bp)
-        es, di, cx = (struct.unpack("<H", sp.rd(STK, bp - o, 2))[0] for o in (4, 6, 12))
+        es, di, cx, dx = (struct.unpack("<H", sp.rd(STK, bp - o, 2))[0] for o in (4, 6, 12, 10))
+        if not cf and dx != 0x7654:
+            bad.append("the lend's DX %04X, not THE MISSION SEGMENT (23.20)" % dx)
         return ax & 0xFF, cf, es, di, cx
 
     def flags(f, player, key):
@@ -638,7 +641,7 @@ def spine_runram(img, S, cap):
         bad.append("lent while a recording plays")
     flags(run, 3, on | 3)
     al, cf, es, di, cx = ask()
-    want = (0, 0, HOME, K["RRCK_LHEAD"], cap - K["RRCK_LHEAD"])
+    want = (0, 0, HOME, K["RRCK_LHEAD"], K["RRE_ESEG"] - K["RRCK_LHEAD"])  # (23.20: the home's)
     if (al, cf, es, di, cx) != want:
         bad.append("the first lend: %r, not %r" % ((al, cf, es, di, cx), want))
     if sp.rd(HOME, 0, 2) != struct.pack("<H", K["RRCK_LENT"]):
@@ -686,9 +689,8 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
     sets may share), each whole sectors inside the free room behind the
     sets, and come to fewer than the sets. -> (bad, [(sets, reads)])"""
     import rrenc as E
-    HOME, PARA, ROW = 0x5000, 0x0123, 0xFE00
+    HOME, PARA, ROW, MSEG = 0x5000, 0x0123, 0xFE00, 0xC000
     pk, d = E.pack_dir(raw)
-    stage = E.enc_stage(d)
     blob = bytes(PARA * 16) + raw + bytes(1024)         # the package's file
     bad, counts = [], []
     for gs in gseeds:
@@ -699,12 +701,14 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
         sp = Near(img)                                  # the lent home as play leaves
         sp.wr(HOME, 0, bytes((k * 37 + 0xA5) & 0xFF     # it: the composer's bytes, not
                              for k in range(0x10000 - 16)))  # zeros (23.19.13, pads)
+        sp.wr(MSEG, 0, bytes((k * 53 + 0x3C) & 0xFF    # (23.20: THE MISSION SEGMENT,
+                             for k in range(E.MSEG)))   # stale too)
         sp.wr(HOME, E.RAM_BASE, im[:16 + 8 * n])        # the head and the list
         sp.wr(HOME, E.RAM_BASE + K["RRE_HSTATE"], bytes([K["RRES_ASKED"]]))
         sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
         sp.wr(MOD, S["rr_ehead"], struct.pack("<H", E.RAM_BASE))
         sp.wr(MOD, S["rr_en"], bytes([n]))
-        sp.wr(MOD, S["rr_estg"], struct.pack("<H", least + E.RAM_BASE - stage))
+        sp.wr(MOD, S["rr_mseg"], struct.pack("<H", MSEG))
         sp.wr(MOD, S["rr_hush"], b"\xC3")
         sp.wr(MOD, ROW, struct.pack("<HH", 0, PARA))    # (OP_R_OFF 2: paragraphs)
         sp.wr(MOD, S["op_row"], b"\xBE" + struct.pack("<H", ROW) + b"\xC3")
@@ -718,7 +722,7 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
                 off = mu.reg_read(UC_X86_REG_AX) | mu.reg_read(UC_X86_REG_DX) << 16
                 cx, bx = mu.reg_read(UC_X86_REG_CX), mu.reg_read(UC_X86_REG_BX)
                 es = mu.reg_read(UC_X86_REG_ES)
-                reads.append((off, cx, bx))
+                reads.append((off, cx, bx, es))
                 b = blob[off:off + cx]
                 mu.mem_write((es << 4) + bx, b)
                 mu.reg_write(UC_X86_REG_AX, len(b))
@@ -736,6 +740,11 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
         want = bytearray(im[:pt - E.RAM_BASE])
         want[K["RRE_HSTATE"]] = K["RRES_READ"]
         for a, ln, _o in (struct.unpack_from("<HHI", im, 16 + 8 * k) for k in range(n)):
+            if a & 1:                                   # (23.20: a mission set's - THE
+                if sp.rd(MSEG, a - 1, ln) != ld["mimage"][a - 1:a - 1 + ln]:    # MISSION
+                    bad.append("%04X: THE MISSION SEGMENT's set at %d is not ram_load's"
+                               % (gs, a - 1))          # SEGMENT's, in place)
+                continue
             if ln & 1:                                  # an odd set's PAD byte: no
                 got[a + ln - E.RAM_BASE] = 0            # set's, nothing reads it - the
                 want[a + ln - E.RAM_BASE] = 0           # guest leaves what was there
@@ -744,11 +753,17 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
             bad.append("%04X: THE RUN'S RAM at %d is %s (ram_load %s)"
                        % (gs, k + E.RAM_BASE, got[k:k + 8].hex(), want[k:k + 8].hex()))
         rows = [struct.unpack_from("<HHI", im, 16 + 8 * k) for k in range(n)]
-        r0 = max(a + b for a, b, _o in rows)
-        room = (least + E.RAM_BASE - r0) & ~511
-        if any(off & 511 or cx & 511 or bx != r0 or cx > room for off, cx, bx in reads):
-            bad.append("%04X: a read not whole sectors into the room behind the sets: %r"
-                       % (gs, reads[:4]))
+        room = (E.MSEG - 1) & ~511                      # (23.20: the free room THE
+        last = reads[-1:] or [(0, 0, 0, 0)]             # MISSION SEGMENT, still empty;
+                                                        # its own read last, in place)
+        mo = PARA * 16 + E.msn_dir(d)[0]["off"] if E.msn_dir(d) else 0
+        if any(off & 511 or cx & 511 or bx != 0 or cx > room or es != MSEG
+               for off, cx, bx, es in reads[:-1]) or \
+                last[0][0] != mo - (mo & 511) or last[0][2] != E.MPLACE - (mo & 511) \
+                or last[0][3] != MSEG or last[0][1] & 511:
+            bad.append("%04X: a read not whole sectors into THE MISSION SEGMENT's room, or the "
+                       "mission region's not its one read in place: %r" % (gs, reads[-3:]))
+        reads = [x[:3] for x in reads]
         if [o for o, _c, _b in reads] != sorted(o for o, _c, _b in reads) or \
                 any(reads[k][0] + reads[k][1] > reads[k + 1][0] + 512 for k in range(len(reads) - 1)):
             bad.append("%04X: the reads do not cross the file once, outward: %r" % (gs, reads))
@@ -1892,13 +1907,23 @@ def main():
           "rrenc.ram_load's sets and base on %d galaxies, the reads whole sectors in the room "
           "behind the sets, ascending, %s" % (len(gss), ", ".join(
               "%d sets in %d reads" % c for c in cn)), "REGULUS-SPEC 23.19.13: " + "; ".join(bad[:4]))
+    import rrenc as E
+    # RED ARM (23.20): the mission region's read with no head slack taken
+    # off its place (`neg bx` a no-op: BX = RRE_MPLACE + the slack) parts
+    # THE MISSION SEGMENT from ram_load's
+    k = spimg.index(b"\xF7\xDB\x81\xC3" + struct.pack("<H", E.MPLACE), SS["rr_encrd"])
+    rb, _c = spine_encrd(spimg[:k] + b"\x90\x90" + spimg[k + 2:], SS, gss[:2], enc, lst)
+    check(any("MISSION SEGMENT" in q for q in rb), "RED ARM: rr_encrd's mission region read "
+          "without its head slack taken off parts THE MISSION SEGMENT from ram_load's",
+          "if not, the mission region's read is checked by nothing")
     keep = spimg                        # RED ARM: the move's source a byte off
     mv = SS["rr_encrd"]                 # (`add si, [rr_eslk]` dropped: the
     k = spimg.index(b"\x03\x36" + struct.pack("<H", SS["rr_eslk"]), mv)  # head slack
     rb, _c = spine_encrd(spimg[:k] + b"\x90" * 4 + spimg[k + 4:], SS, gss[:1], enc, lst)
     check(any("THE RUN'S RAM at" in q for q in rb), "RED ARM: rr_encrd moving each set from the span without its head slack "
           "parts THE RUN'S RAM from ram_load's", "if not, the coalesced read is checked by nothing")
-    k = spimg.index(b"\x1E\x06\x1F\xFC\xF3\xA4", mv) + 3     # RED ARM: each set moved
+    k = spimg.index(b"\x1E\x8E\x1E" + struct.pack("<H", SS["rr_mseg"]) + b"\xFC\xF3\xA4",
+                    mv) + 5                     # RED ARM: each set moved
     rb, _c = spine_encrd(spimg[:k] + b"\x49" + spimg[k + 1:], SS, gss, enc, lst)  # a byte
     check(any("THE RUN'S RAM at" in q for q in rb), "RED ARM: rr_encrd moving each set one "
           "byte short (`cld` -> `dec cx`) parts THE RUN'S RAM from ram_load's - the pads "

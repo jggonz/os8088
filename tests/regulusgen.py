@@ -1850,15 +1850,18 @@ def enc_weights(m, p, w):
                     else [w] * np_ if not isinstance(w, dict) else []
                 recs = [struct.unpack("<H", bytes(m.read(base + pt + 6 * i, 2)))[0]
                         for i in range(np_)]
+                # (23.20: a word's bit 0 THE MISSION SEGMENT, the home's
+                # paragraph + RRE_ESEG / 16 on kern_big)
+                at = lambda x: base + (E.ESEG + x - 1 if x & 1 else x)   # noqa: E731
                 for i, r in enumerate(recs if isinstance(w, dict) else ()):
                     so = struct.unpack("<H", bytes(m.read(base + pt + 6 * i + 2, 2)))[0]
-                    sd = [x for x in E.SETS if x["id"] == m.read(base + so + 1, 1)[0]]
-                    k = (r - so - 8) // 16
+                    sd = [x for x in E.SETS if x["id"] == m.read(at(so) + 1, 1)[0]]
+                    k = ((r & ~1) - (so & ~1) - 8) // 16
                     ws.append(w.get(sd[0]["recs"][k]["talk"], 0)
                               if sd and k < len(sd[0]["recs"]) else 0)
-                old = [m.read(base + r + 6, 1)[0] for r in recs]
+                old = [m.read(at(r) + 6, 1)[0] for r in recs]
                 for i, r in enumerate(recs):
-                    m.write(base + r + 6, bytes([ws[i]]))
+                    m.write(at(r) + 6, bytes([ws[i]]))
                 return old
         finally:
             m.run()

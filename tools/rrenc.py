@@ -2868,8 +2868,13 @@ def emit_dir(raw):
                                                s['flags']))
     out.append('%endmacro')
     out.append('%macro ENC_MDIR 0')         # (23.20) THE MISSION REGION: dw a set's
-    for s in md:                            # offset in it, dw its bytes
-        out.append('    dw %d, %d ; set %d' % (s['off'] - md[0]['off'], s['bytes'], s['id']))
+    at = md[0]['off'] if md else 0          # bytes - its offset in the region the
+    for s in md:                            # even bytes of those before it (the
+        if s['off'] != at:                  # pack's pads, pack_build)
+            raise SystemExit('rrenc: mission set %d is not where the even bytes before it '
+                             'end - NAV\'s ne_mdir carries no offset (23.20)' % s['id'])
+        at += (s['bytes'] + 1) & ~1
+        out.append('    dw %d ; set %d' % (s['bytes'], s['id']))
     out.append('%endmacro')
     return '\n'.join(out) + '\n'
 

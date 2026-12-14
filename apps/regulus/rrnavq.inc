@@ -96,7 +96,8 @@ NE_HOST     equ NE + 37             ; db (RR_ABI 153, 23.16.2.1) 1: the fire tur
 NE_MPEND    equ NE + 38             ; db (REGULUS-SPEC 24.6) the entry's step: its
                                     ; slot, 0FFh none (ne_entry, ne_mfind)
 NE_MPI      equ NE + 39             ; db (scratch: ne_mfind's step)
-NE_SIZE     equ 40
+NE_MSEG     equ NE + 40             ; dw (23.20) THE MISSION SEGMENT (ne_pool, RRSV_RUNRAM's DX)
+NE_SIZE     equ 42
 NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
 NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once

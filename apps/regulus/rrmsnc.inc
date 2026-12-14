@@ -248,6 +248,7 @@ ms_ram:
     cmp byte [es:MSE_STATE], RRES_READY
     jne .no
     mov [ms_rs], es
+    mov [ms_ms], dx             ; (23.20) THE MISSION SEGMENT
     clc
     jmp short .x
 .no:
@@ -262,15 +263,19 @@ ms_ram:
     pop ax
     ret
 
-; ms_load - AL = a pool index, DI = 16 bytes of ours -> the record copied
-; there, AX its set's offset in THE RUN'S RAM; CF=1 past the pool. Keeps all
-; else (ms_loadh: DI = ms_hdr - STN's, size pass 3)
+; ms_load - AL = a pool index, AH = a STEP k of that header (0: the row's
+; own record - 23.20: a step has no pool row, it is its header's record +
+; 16 x k), DI = 16 bytes of ours -> the record copied there, AX its set's
+; word (its offset, bit 0 THE MISSION SEGMENT - ms_seg); CF=1 past the
+; pool. Keeps all else (ms_loadh: DI = ms_hdr, AH = 0 - STN's, size pass 3;
+; ms_loads: DI = ms_stp, the caller's AH)
 %ifdef MS_PLACE
 ms_loads:                       ; (DI = ms_stp)
     mov di, ms_stp
     jmp short ms_load
 ms_loadh:
     mov di, ms_hdr
+    mov ah, 0
 %endif
 ms_load:
     push bx
@@ -279,6 +284,7 @@ ms_load:
     push di
     push es
     mov es, [ms_rs]
+    mov cl, ah
     xor ah, ah
     cmp ax, [es:MSE_NPOOL]
     jae .no
@@ -286,8 +292,14 @@ ms_load:
     mul bl
     add ax, [es:MSE_PTAB]
     xchg ax, bx
-    mov si, [es:bx]
-    mov ax, [es:bx + 2]
+    mov ax, [es:bx]
+    mov bx, [es:bx + 2]
+    call ms_seg                 ; (ES the record's segment)
+    xchg ax, si
+    mov al, 16
+    mul cl
+    add si, ax
+    xchg ax, bx                 ; (AX the set's word, its bit kept)
     push ds
     push es
     pop ds
@@ -313,6 +325,18 @@ ms_load:
 
 %endif
 
+; ms_seg - (23.20) AX = a pool row's word or a read list row's place ->
+; ES its segment (THE MISSION SEGMENT when bit 0 is set, [ms_ms]; else THE
+; RUN'S RAM's home, [ms_rs]), AX less the bit. Keeps all else
+ms_seg:
+    mov es, [ms_rs]
+    test al, RRE_MSEGB
+    jz .x
+    dec ax
+    mov es, [ms_ms]
+.x:
+    ret
+
 %ifdef MS_NAME
 ; ms_name - AL = a header's pool index, DI -> 16 bytes of ours: its NAME
 ; (24.2.2: the set's end less 16 x (k + 1), k the headers before it in its
@@ -333,10 +357,28 @@ ms_name:
     add ax, [es:MSE_PTAB]
     xchg ax, bx
     mov dx, [es:bx]             ; the header
-    mov si, [es:bx + 2]         ; its set
+    mov si, [es:bx + 2]         ; its set (23.20: both words with the bit)
+    mov bx, MSE_HEAD + RRE_HLIST    ; the set's READ LIST row (the home's):
+    mov al, [es:MSE_HEAD + 3]   ; its bytes
+.r:
+    or al, al
+    jz .no
+    cmp [es:bx], si
+    je .e
+    add bx, 8
+    dec al
+    jmp short .r
+.e:
+    mov cx, [es:bx + 2]
+    mov ax, dx
+    call ms_seg                 ; (ES the set's segment)
+    xchg ax, dx
+    and si, ~RRE_MSEGB
+    add cx, si                  ; CX the set's end
     mov bx, dx
     mov al, [es:bx + 1]
     push ax
+    push cx
     lea bx, [si + 8]            ; the headers before it
     xor cx, cx
 .c:
@@ -351,18 +393,7 @@ ms_name:
     add bx, 16
     jmp short .c
 .cd:
-    mov bx, MSE_HEAD + RRE_HLIST    ; the set's READ LIST row: its bytes
-    mov al, [es:MSE_HEAD + 3]
-.r:
-    or al, al
-    jz .nop
-    cmp [es:bx], si
-    je .e
-    add bx, 8
-    dec al
-    jmp short .r
-.e:
-    add si, [es:bx + 2]
+    pop si
     inc cx
     mov ax, cx
     mov cl, 4
@@ -378,8 +409,6 @@ ms_name:
     pop ax
     pop es
     ret                         ; (CF=0: the SUB above)
-.nop:
-    pop ax
 .no:
     stc
     pop es
@@ -412,10 +441,12 @@ ms_chunk:
     inc di
     loop .sv
 .s:
-    pop bx
+    pop ax
     pop cx
     push es
-    mov es, [ms_rs]
+    push ax                     ; (23.20: the set's word, its bit)
+    call ms_seg
+    xchg ax, bx
     mov al, [es:bx + 2]         ; the set's chunk table past its records,
     mov ah, 16                  ; the packed streams past that
     mul ah
@@ -436,6 +467,11 @@ ms_chunk:
 .cd:
     mov dx, [es:di]
     mov si, [es:di + 2]
+    pop cx
+    test cl, RRE_MSEGB          ; (23.20: packed's bit 15 THE MISSION SEGMENT's)
+    jz .ch
+    or dh, RRE_ECHKM >> 8
+.ch:
     pop es
     mov [es:RRST_NAV + RRNV_ECHK], ax
     mov [es:RRST_NAV + RRNV_ECHK + 2], dx
@@ -1080,7 +1116,7 @@ ms_offer:
     call ms_loadh
     mov [ms_soff], ax
     mov al, [ms_pi]
-    inc ax
+    mov ah, 1                   ; (23.20: step 1, its header's record + 16)
     call ms_loads
     pop dx
     jc .x
@@ -1157,8 +1193,9 @@ ms_accept:
     mov [ms_slot], al
     call ms_ent
     push es
-    mov es, [ms_rs]
-    mov si, [ms_soff]
+    mov ax, [ms_soff]
+    call ms_seg                 ; (23.20: the set's segment)
+    xchg ax, si
     mov al, [es:si + 1]
     pop es
     mov [es:bx + ML_SET], al
@@ -1191,11 +1228,12 @@ ms_adv:
     mov [ms_s], cl
     call ms_ent
     mov al, [es:bx + ML_HDR]
+    mov ah, 0                   ; (23.20: the header's own record, step 0)
     mov [ms_pi], al
     mov di, ms_hdr
     call ms_load
     mov al, [ms_pi]
-    add al, [ms_s]
+    mov ah, [ms_s]              ; (23.20: the header's record + 16 x the step)
     mov di, ms_stp
     call ms_load
     mov al, [es:bx + ML_TNODE]
@@ -1242,7 +1280,8 @@ ms_s_lapse: db 'MISSION LAPSED', 0
 %endif
 %endif
 %ifdef MS_RAM
-ms_rs:      dw 0                ; THE RUN'S RAM's segment
+ms_rs:      dw 0                ; THE RUN'S RAM's segment (the home)
+ms_ms:      dw 0                ; (23.20) THE MISSION SEGMENT
 ms_hdr:     times 16 db 0       ; a header, a step: copies (ms_load)
 %endif
 %ifdef MS_ADV

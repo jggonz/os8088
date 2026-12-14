@@ -111,7 +111,8 @@ def shot(m, tag, name):
 def chunk_nodes(talk):
     """the mixed group's chunk holding `talk` (23.19.9), as REGULUS.ENC packs
     it -> ({chunk node id: node}, {node name: id} of the talk)"""
-    ch = next(c for sd in E.MSN_GROUPS for c in E.chunk_talks(E.set_talks(sd))
+    ch = next(c for sd in E.SETS if sd["flags"] & E.SF_MREG    # (23.20: its MISSION part)
+              for c in E.chunk_talks(E.set_talks(sd))
               if any(t["name"] == talk for t in c))
     ids = E.chunk_ids(ch)
     nodes = {ids[(t["name"], nd["name"])]: TK.read_node(TK.node_bytes(t, nd, ids), 0)

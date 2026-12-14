@@ -83,7 +83,7 @@ import rrmsn as M                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_DI,  # noqa: E402
-                               UC_X86_REG_SI,
+                               UC_X86_REG_SI, UC_X86_REG_DX,
                                UC_X86_REG_EFLAGS, UC_X86_REG_ES)
 
 K = I.K
@@ -115,6 +115,7 @@ def mod(name, patch=None, navpatch=None):
         if uc.reg_read(UC_X86_REG_AX) >> 8 == K["RRSV_RUNRAM"]:
             uc.reg_write(UC_X86_REG_ES, RAMSEG)
             uc.reg_write(UC_X86_REG_DI, 16)
+            uc.reg_write(UC_X86_REG_DX, I.MSEGSEG)     # (23.20: THE MISSION SEGMENT)
             uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
     return m
@@ -134,6 +135,7 @@ def setup(m, gs, open_facs=False, back=False):
     m.poke(MLOG, bytes(M.MSN_BYTES))
     ld = E.ram_load(gs, g, RAW, least())
     img = bytearray(ld["image"])
+    mimg = bytearray(ld["mimage"])      # (23.20: THE MISSION SEGMENT's image)
     if back:
         pt = struct.unpack_from("<H", img, 10)[0] - E.RAM_BASE      # (the head's
         nw = ([k for k, r in enumerate(ld["pool"]) if not E.msn_rec(r)]   # pool
@@ -158,11 +160,12 @@ def setup(m, gs, open_facs=False, back=False):
         raw = bytes(raw)
         if M.read_header(raw) != want:
             raise AssertionError("24.2's header moved: MD_FACS / MD_SCOPE")
-        o = r["roff"] - E.RAM_BASE
-        assert img[o:o + len(raw)] == pool[pi]["raw"]
-        img[o:o + len(raw)] = raw
+        tgt, o = (mimg, r["roff"] - 1) if r["roff"] & 1 else (img, r["roff"] - E.RAM_BASE)
+        assert tgt[o:o + len(raw)] == pool[pi]["raw"]
+        tgt[o:o + len(raw)] = raw
         pool[pi]["raw"] = bytes(raw)
     m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(img))
+    m.mu.mem_write(I.MSEGSEG << 4, bytes(mimg))
     for sd in E.SETS:                                   # (24.2.2: the names, in
         if not sd.get("msns"):                          # order, of every set
             continue                                    # with missions)
@@ -177,16 +180,21 @@ def setup(m, gs, open_facs=False, back=False):
     return g, run
 
 
-def as_gone(m, run, pi):
-    """(24.6.1) pool record `pi`, a KILL step, made GONE in the guest's RAM
-    and the model's pool alike: no shipped step is GONE any more (a fight
-    must be won), and ne_mgone's GONE arm is still the guest's to prove"""
-    raw = bytearray(run.pool[pi]["raw"])
+def as_gone(m, run, pi, s):
+    """(24.6.1) header `pi`'s step `s`, a KILL step, made GONE in the guest's
+    RAM and the model's pool alike: no shipped step is GONE any more (a fight
+    must be won), and ne_mgone's GONE arm is still the guest's to prove
+    (23.20: the step its header's record + 16 x s, in its header's segment)"""
+    raw = bytearray(run.pool[pi]["sraw"][s - 1])
     raw[5] = raw[5] & ~M.MF_KILL | M.MF_GONE                # (MS_FLAGS, 24.2.1)
     if M.read_step(bytes(raw))["mflags"] & (M.MF_KILL | M.MF_GONE) != M.MF_GONE:
         raise AssertionError("24.2.1's step moved: MS_FLAGS")
-    run.pool[pi]["raw"] = bytes(raw)
-    m.mu.mem_write((RAMSEG << 4) + run.roffs[pi], bytes(raw))
+    sr = list(run.pool[pi]["sraw"])
+    sr[s - 1] = bytes(raw)
+    run.pool[pi]["sraw"] = tuple(sr)
+    ro = run.roffs[pi]
+    m.mu.mem_write(((I.MSEGSEG << 4) + ro - 1 if ro & 1 else (RAMSEG << 4) + ro) + 16 * s,
+                   bytes(raw))
 
 
 def _addr(m, lab):
@@ -393,7 +401,8 @@ def talks(m, seeds, rnd):
         g, run = setup(m, gs)
         m.near("ms_ram")
         sid = next(sd["id"] for sd in E.MSN_GROUPS       # (23.19.9: a MIXED group's
-                   if any(r["set"] == sd["id"] for r in run.pool))  # encounter, loaded)
+                   if any(r["set"] == sd["id"] and r["raw"][0] & 7 not in (4, 5)  # encounter -
+                          for r in run.pool))           # 23.20: its GIVER, in THE MISSION REGION)
         enc = next(i for i, r in enumerate(run.pool) if r["set"] == sid and r["raw"][0] & 7 != 4
                    and r["raw"][0] & 7 != 5)
         m.poke(NE + 1, [enc])                                       # NE_REC
@@ -960,6 +969,7 @@ def twotargets(m, nav, seeds, rnd):
         g, run = setup(m, gs)
         setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         m.near("ms_ram")
         for nd in rnd.sample(range(len(g["nodes"])), min(6, len(g["nodes"]))):
             nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
@@ -1125,6 +1135,7 @@ def insystem(m, nav, seeds, rnd, red=False):
         g, run = setup(m, gs, True)
         setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         m.near("ms_ram")
         for nd in rnd.sample(range(len(g["nodes"])), min(8, len(g["nodes"]))):
             nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
@@ -1211,13 +1222,14 @@ def gone(nav, seeds, rnd):
     for gs, gone_arm in [(x, False) for x in seeds] + [(seeds[0], True)]:
         g, run = setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         for pi in run.headers():
             h = run.header(pi)
             for s in range(1, h["steps"] + 1):
                 if not run.step(pi, s)["mflags"] & (M.MF_KILL | M.MF_GONE):
                     continue
                 if gone_arm:                    # (the second pass: KILL as GONE)
-                    as_gone(nav, run, pi + s)
+                    as_gone(nav, run, pi, s)
                 for killed in (False, True):
                     node = rnd.randrange(len(g["nodes"]))
                     o = run.offer(pi, node, 0, rnd.randrange(65536), g["nodes"][node]["tier"])
@@ -1324,6 +1336,7 @@ def endgone(nav, seeds):
             pool = [dict(set=r["set"], raw=E.record_bytes(r), sraw=r["sraw"]) for r in ld["pool"]]
             run = M.Run(g, gs, pool)
             nav.poke(NE + 22, struct.pack("<H", RAMSEG))           # NE_ESEG
+            nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
             pi, reg = E.PEND_HDR, g["regulus"]
             if pool[pi]["set"] != E.PEND0 + card:
                 bad.append("%04X card %d: pool index %d is set %d" % (gs, card, pi, pool[pi]["set"]))
@@ -1457,6 +1470,7 @@ def mhere(nav, seeds, rnd):
     for gs in seeds:
         g, run = setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         for nd in rnd.sample(range(len(g["nodes"])), 6):
             nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
             nav.poke(RUN + K["RRRN_NODE"], [nd])
@@ -1516,6 +1530,7 @@ def stranded(nav, seeds):
     for gs in seeds:
         g, run = setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         nd = g["home"]
         nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
         nav.poke(RUN + K["RRRN_NODE"], [nd])
@@ -1568,6 +1583,7 @@ def shortstep(nav, seeds):
     for gs in seeds:
         g, run = setup(nav, gs)
         nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
         nd = g["home"]
         nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
         nav.poke(RUN + K["RRRN_NODE"], [nd])
@@ -1643,6 +1659,13 @@ def main():
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
     check(not bad and nt, "%d canmsn, %d missions taken: STN's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
+    # RED ARM (23.20): ms_seg's bit test made 0 (`test al, 1` -> `test al, 0`:
+    # every record read out of the home) - the offers part from Run.offer
+    red_s = mod("rrstn", patch=[("ms_seg", 5, b"\x00")])
+    bad_s, _n, _nb = offers(red_s, seeds[:2], random.Random(24))
+    check(bad_s, "RED ARM: STN's ms_seg reading every record out of the home parts its offers "
+          "from Run.offer (23.20: THE MISSION SEGMENT)", "if not, the segment bit is checked "
+          "by nothing")
     bad, n, nb = backdone(tlk, seeds, random.Random(2441))
     check(not bad and nb and nb < n, "%d missions DONE (%d deeper than given): STN's st_tmstep "
           "refunds MS_BACKJF units of jump fuel to the tank's capacity exactly as rrmsn's mstep "

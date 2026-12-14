@@ -322,18 +322,23 @@ def block_bad(bt, at0, blkp, need_of, store, ck):
     # largest machine's pieces, the paragraphs until EVERY machine's home -
     # the least's too - holds RUNRAM_TARGET, and no paragraph more (2.5)
     homes = [r[4] for r in bt if r[0] in r3]
-    runx = max([h + para(rrbudget.RUNRAM_TARGET) for h in homes] or [0])
+    runx = max([h + para(rrbudget.RUNRAM_TARGET) + para(rrbudget.RUNRAM_M)  # (23.20: the
+                for h in homes] or [0])                         # mission segment behind it)
     if blkp != max(top, runx):
         bad.append("the block is %d paragraphs and the largest machine needs "
                    "%d, the run's headroom %d" % (blkp, top, runx))
-    if homes and min((blkp - h) * 16 for h in homes) < rrbudget.RUNRAM_TARGET:
+    if homes and min((blkp - h) * 16 for h in homes) < rrbudget.RUNRAM_TARGET + rrbudget.RUNRAM_M:
         bad.append("a home short of THE RUN'S RAM's target (23.14.1)")
     return bad
 
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (151, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+BLK_KB = (177, "151 -> 177 KB (REGULUS-SPEC 23.20, the owner's 2026-12-14, RR_ABI 189: "
+              "THE RUN'S RAM two segments - the home RRE_ESEG 36 KB and THE MISSION "
+              "SEGMENT RRE_MSEG 54 KB behind it, every machine; spent out of the "
+              "ceiling's headroom on purpose, REGULUS NEEDS 416 -> 443 of 454 KB). "
+              "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
@@ -465,7 +470,8 @@ HELD2 = {
     # size pass, cross-module: STN far-calls NAV's ms_end through rrnavx.inc's
     # peer row - NAV LOADED in the hold, the one row STN runs in - MS_ENDNAV,
     # ms_end 132 and its two words 30 -> 960)
-    "rrmsnc.inc": 866,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851; ms_put's full-HERE test, 24.4.5: 866)
+    "rrmsnc.inc": 946,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851; ms_put's full-HERE test, 24.4.5: 866;
+                            # 23.20, RR_ABI 189: ms_seg and the two segments in ms_load / ms_name / ms_chunk / ms_accept, a step its header + 16 x k: 946)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
@@ -557,7 +563,7 @@ STORE_KB = (15, "(17 -> 15 KB at the disk pass of 2026-12-13, REGULUS-SPEC 19.11
             "approval; 16 -> 19 KB at RR_ABI 169 (REGULUS-SPEC 28.11.12, "
             "28.12.6): the SIDE topic - CUSTOMS, five back rooms, the "
             "settlements' greetings, first drafts - 19,408 bytes")
-STN_BYTES = (58375, "(`mstep open`, REGULUS-SPEC 24.11.1, the owner's 2026-12-13 - NO ROOM, LEAVE IT keeps the step: +12 image - st_tmstep's 0FEh arm, ms_ent and the FIRED bit cleared, its FAIL test folded into `ja` - 58,375; slot M4 57 -> 58 KB, the owner's \"Station can grow\".) (59,392 -> 58,363 at the STN size pass 3 of 2026-12-13, REGULUS-SPEC 19.13.4.2: -847 image - shared calls for loads and tests said many times, 32 strings the tails of others, st_srec's units a loop - and -182 bss, the pages' own fields over st_cpg; slot M4 58 -> 57 KB.) (RR_ABI 187, THE WAY BACK, REGULUS-SPEC 24.4.1.4, the owner's 2026-12-13: +40 image - st_tmstep's refund of MS_BACKJF units when a DONE ends deeper than its giver's node (in_hops, xlat, st_tjfuel.g: +38), ms_offer's x MS_BACKM 3 (+2); slot M4's 58 KB unchanged, 0 idle - 59,392.) (the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58446, "(THE SPLIT, REGULUS-SPEC 23.20, RR_ABI 189, the owner's 2026-12-14: +71 image - ms_seg (the row's bit 0 THE MISSION SEGMENT) and its callers in ms_load (a step its header's record + 16 x k: AH), ms_name (the read list the home's, the set the row's segment), ms_chunk (RRNV_ECHK's packed bit 15), ms_accept, st_tmoff's walk; the step loads AH = k - 58,446; slot M4's 58 KB, 2 idle.) (`mstep open`, REGULUS-SPEC 24.11.1, the owner's 2026-12-13 - NO ROOM, LEAVE IT keeps the step: +12 image - st_tmstep's 0FEh arm, ms_ent and the FIRED bit cleared, its FAIL test folded into `ja` - 58,375; slot M4 57 -> 58 KB, the owner's \"Station can grow\".) (59,392 -> 58,363 at the STN size pass 3 of 2026-12-13, REGULUS-SPEC 19.13.4.2: -847 image - shared calls for loads and tests said many times, 32 strings the tails of others, st_srec's units a loop - and -182 bss, the pages' own fields over st_cpg; slot M4 58 -> 57 KB.) (RR_ABI 187, THE WAY BACK, REGULUS-SPEC 24.4.1.4, the owner's 2026-12-13: +40 image - st_tmstep's refund of MS_BACKJF units when a DONE ends deeper than its giver's node (in_hops, xlat, st_tjfuel.g: +38), ms_offer's x MS_BACKM 3 (+2); slot M4's 58 KB unchanged, 0 idle - 59,392.) (the disk pass of 2026-12-13, docs/plans/completed/REGULUS-DISK-PASS-2.md: STN's code pass, 60,204 -> 59,352, slot M4 59 -> 58 KB.) THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
