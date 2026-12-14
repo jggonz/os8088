@@ -204,8 +204,20 @@ def fire_sets_bit(step):
     the owner: "an interdiction on the way somewhere is not 'got to that
     somewhere'") - the log's FIRED resolves the step, a SHORT step's
     stand-off is not BEEN AT, and an ARRIVE step's place gets the arrival's
-    own bit (si_tick, the same tick)"""
+    own bit (si_tick, the same tick) - unless the step fired ON that
+    arrival: arrival_sets_bit (23.5.5.1, 2026-12-14)"""
     return not step
+
+
+def arrival_sets_bit(step_fired):
+    """(23.5.5.1, 2026-12-14) whether AN ARRIVAL sets its place's WHERE YOU
+    HAVE BEEN bit (NAV's si_tick): yes - unless a mission's ARRIVE step
+    fired there on this arrival (ne_entry asks the log first, so the pool's
+    record was never rolled): then NAV's NE_KEEP withholds it for as long
+    as the ship stays, and the place's ENCOUNTER is still there on the next
+    arrival. The owner: a step must never use up its place's encounter -
+    the '.' is the ENCOUNTER resolved"""
+    return not step_fired
 
 
 def fire_values(r, tier, holder, standing=lambda f: 0):

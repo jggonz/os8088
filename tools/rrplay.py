@@ -82,13 +82,21 @@ import rrtalk as TK     # noqa: E402
 import rrfac as F       # noqa: E402
 import rrmsn as M       # noqa: E402
 
-VERSION = 2
+VERSION = 3                     # (3: FIGHT_CAP 8000 -> 30000, the credits plan's round 3)
 TICKS_S = N.TICKS_S             # 36.41 ticks a second
 DOCK_S = 25                     # ESTIMATE: seconds a person spends in a dock's menus
 WORK_S = 15                     # ESTIMATE: seconds to slow beside a wreck or belt and take it
 TALK_S = 10                     # ESTIMATE: a conversation read and answered
-FIGHT_CAP = 8000                # ticks (3.7 min): a fight not over by then is a STALEMATE -
-                                # the player drives off (ESCAPE_SPOOL) with what it took
+FIGHT_CAP = 30000               # ticks (13.7 min): a fight not over by then is a STALEMATE -
+                                # the player drives off (ESCAPE_SPOOL) with what it took.
+                                # (2026-12-14, REGULUS-CREDITS-PLAN round 3: 8,000 - 3.7 min -
+                                # until then, and it was the BOT giving up: a stock WREN
+                                # flown by the PERSON hands wins tier 5-7 fights at full hull
+                                # in 8,000-19,000 ticks, so 8,000 called a fight being won a
+                                # stalemate - most of round 2's "fled/escaped")
+STEP_EATS = False               # (a MEASUREMENT knob, REGULUS-CREDITS-PLAN round 3) True: the
+                                # guest before 23.5.5.1 - an ARRIVE step used up its place's
+                                # encounter (rrplay modelled both firing until then)
 END_TRIES = 3                   # the END MISSION's fight not won this often: the run STALLS
 LANE_CAP = 80                   # lanes: a run that has wandered this far GIVES UP
 ACT_CAP = 40                    # actions in one system before the run gives up there
@@ -250,10 +258,48 @@ class PersonPilot(HumanPilot):
         return S.Person()
 
 
+def conserve_input(st, inp):
+    """(REGULUS-CREDITS-PLAN round 3) A CONSERVATIVE player's missiles and
+    flares on top of any hands: the ALT (a missile) only when it is likely
+    to LAND - the enemy has no flare left (its flares decoy DECOY_CH/256 of
+    what chases it) - or to FINISH the fight (the enemy's shield + hull at
+    most the rack's rounds x the missile's damage), and never the rack's
+    last round but for a finish (a reserve); a flare only when an enemy
+    missile is actually inbound (within 1,200 hu, not decoyed: rrsim's bot's
+    own test) - not whenever one is in the air"""
+    if inp & S.IN_FIRE2:
+        w = st.pstat.w[1]
+        if w.kind & 7 == S.WK_MSL:
+            finish = st.ehull + st.eshield <= w.dmg * st.pammo[1]
+            if not (finish or (not st.eflare and st.pammo[1] > 1)):
+                inp &= ~S.IN_FIRE2
+    if inp & S.IN_FLARE:
+        if not any(b.life and b.flags & S.FK_MSL and b.flags & S.FK_ENEMY and not b.flags & S.FK_DECOY
+                   and max(abs(b.pos[c] >> 8) for c in range(3)) < 1200 for b in st.bolt):
+            inp &= ~S.IN_FLARE
+    return inp
+
+
+class ConservePilot(Pilot):
+    """Any pilot's hands with conserve_input's missile and flare discipline"""
+
+    def __init__(self, base):
+        Pilot.__init__(self, base.react, base.aim, base.lapse)
+        self.base = base
+
+    def key(self):
+        return self.base.key() + '.C'
+
+    def hands(self, seed, flee=False):
+        f = self.base.hands(seed, flee)
+        return lambda st: conserve_input(st, f(st))
+
+
 PILOTS = {'bot': Pilot(4, 0, 0), 'ace': Pilot(6, 0.05, 0.05), 'good': Pilot(8, 0.15, 0.1),
           'average': Pilot(10, 0.25, 0.2), 'novice': Pilot(14, 0.4, 0.35),
           'human': HumanPilot(), 'rookie': HumanPilot(0.1, 0.15),
           'person': PersonPilot(), 'greenhorn': PersonPilot(0.1, 0.15)}
+PILOTS['person-c'] = ConservePilot(PILOTS['person'])     # (round 3: missiles when they land)
 
 
 def fit_of(run):
@@ -1287,9 +1333,14 @@ class Run(object):
         """Arrived at POI `poi` (17.8's ARRIVE): the mission steps placed here
         fire (24.6), then THE ARRIVAL EVENT (rrenc.poi_entry: the pool's
         record waiting here, rolled once a place - the WHERE YOU HAVE BEEN
-        bit); a station's own business is its DOCK"""
+        bit); a station's own business is its DOCK. (23.5.5.1, 2026-12-14) An
+        ARRIVE step fired here pre-empts the roll (NAV's ne_entry asks the log
+        first) and keeps the bit clear: the place's encounter waits for the
+        next arrival"""
+        import rrenc as E
+        fired = 0
         if not docking:
-            self.fire_steps(poi, docked=False)
+            fired = self.fire_steps(poi, docked=False)
         if self.end is not None:
             return
         if self.sites:
@@ -1297,10 +1348,14 @@ class Run(object):
             if self.end is not None:
                 return
         vm = self.vmap.get(self.node, 0)
+        if fired and STEP_EATS:                 # (the guest before 2026-12-14: the step
+            self.vmap[self.node] = vm | (1 << poi)  # pre-empted the roll AND the arrival
+            return                              # set the bit - the encounter used up)
+        if not E.arrival_sets_bit(fired):       # (23.5.5.1: NAV's ne_entry asked the
+            return                              # log first; the encounter still to come)
         if not (vm >> poi) & 1 and self.pool:
             sy, rec = self.system(self.node)
             nd = self.g['nodes'][self.node]
-            import rrenc as E
             p = sy['pois'][poi]
             verb = None
             if p['kind'] == N.K_PLANET:
@@ -1493,6 +1548,9 @@ class Run(object):
             elif p != poi:
                 continue
             self.fire_step(k, poi)
+            if not docked:              # (NAV's ne_mfind: ONE step an arrival, the
+                return 1                # first in the log - 23.5.5.1)
+        return 0
 
     def fire_step(self, k, poi):
         import rrenc as E

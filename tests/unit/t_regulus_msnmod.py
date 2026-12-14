@@ -1647,6 +1647,94 @@ def shortstep(nav, seeds):
     return bad, n
 
 
+def arrivestep(nav, seeds, limit=None):
+    """(23.5.5.1, 2026-12-14) AN ARRIVE STEP NEVER USES UP ITS PLACE'S
+    ENCOUNTER - the owner: "go to that spot before you do its encounter,
+    then go back again, its marked '.' and thus, no encounter". A log
+    entry's ARRIVE step (MS_KIND 0, not a SITE's) resolved to POI i of
+    HERE's system: the ARRIVAL at i (ne_check) fires the STEP (FIRED,
+    NE_MSN its slot) and si_tick (the selftest's door 5) leaves i's WHERE
+    YOU HAVE BEEN bit CLEAR (rrenc.arrival_sets_bit(True)); the ship away
+    (HERE open space) and back, the arrival fires rrenc.poi_entry's pool
+    record - the encounter the step pre-empted - and only now is the bit
+    set. -> bad, steps, encounters had on the second arrival"""
+    import t_regulus_encmod as T
+    NAV = K["RRST_NAV"]
+    HEREB = NAV + T.V["NVB_HERE"]
+    bad, n, ne = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        nd = g["home"]
+        nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+        nav.poke(RUN + K["RRRN_NODE"], [nd])
+        nav.poke(RUN + K["RRRN_FLAGS"], [nav.st(RUN + K["RRRN_FLAGS"], 1)[0] | 1])
+        import rrship
+        sy = nav.st(SYS, 512)
+        nav.poke(RUN + K["RRRN_MKEY"] + 2 * nd, struct.pack("<H", rrship.market_key(bytes(sy))))
+        npoi = sy[3]
+        pois = [sy[16 + 16 * i:32 + 16 * i] for i in range(npoi)]
+        pool = E.ram_load(gs, g, RAW, least())["pool"]
+        for pi in run.headers():
+            for s_ in range(1, run.header(pi)["steps"] + 1):
+                st = run.step(pi, s_)
+                if st["kind"] != M.MS_ARRIVE or st["mflags"] & M.MF_SITE:
+                    continue
+                i = (pi + s_) % npoi
+                if pois[i][5] == NV.K_GATE:          # (the kind byte: a gate's
+                    continue                        # arrival is a lane's)
+                blk = M.new_block()
+                blk[M.ML_SET], blk[M.ML_HDR] = run.pool[pi]["set"], pi
+                blk[M.ML_STATE] = s_ | M.MLS_RES
+                blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, i, nd
+                struct.pack_into("<H", blk, M.O_PKEY, enc_pkey())
+                nav.poke(MLOG, bytes(blk))
+                nav.poke(VMAP_ + 2 * nd, b"\0\0")
+                nav.poke(NE, bytes(44))
+                nav.poke(NE + 22, struct.pack("<H", RAMSEG))           # NE_ESEG
+                nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))        # NE_MSEG
+                nav.poke(NE + 38, [0xFF])                               # NE_MPEND
+                nav.poke(NE + 4, [0xFF])                                # NE_LAST
+                nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
+                nav.poke(HEREB, [i])
+                nav.near("ne_check", ds_state=True)
+                fired = nav.st(MLOG, 3)[2] & M.MLS_FIRED and nav.st(NE + 27, 1)[0] == 0
+                nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)                 # si_tick
+                nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)                 # (every tick)
+                vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
+                n += 1
+                if not fired or (vis >> i) & 1 != E.arrival_sets_bit(True):
+                    bad.append("%04X header %d step %d (ARRIVE) at POI %d: fired %d, the entry %s, "
+                               "the bits %04X (want FIRED, slot 0, the bit %d)"
+                               % (gs, pi, s_, i, bool(fired), nav.st(MLOG, 10).hex(), vis,
+                                  E.arrival_sets_bit(True)))
+                    return bad, n, ne
+                # away (open space) and back: the place's encounter
+                nav.poke(NE, bytes(4))                                  # (the step's over)
+                nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
+                nav.poke(HEREB, [0xFF])
+                nav.near("ne_check", ds_state=True)
+                nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)
+                nav.poke(NE, bytes(4))
+                nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
+                nav.poke(HEREB, [i])
+                want = E.poi_entry(gs, nd, i, pois[i], sy[14], sy[13], pool, 0, pois=pois,
+                                   verb=T.verb_of(nav, sy, i))
+                nav.near("ne_check", ds_state=True)
+                got = nav.st(NE, 2)
+                nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)
+                vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
+                if (want is None and got[0]) or (want is not None and (not got[0] or got[1] != want)) \
+                        or not (vis >> i) & 1:
+                    bad.append("%04X header %d step %d at POI %d, the second arrival: NE %s, want "
+                               "record %s; the bits %04X (want set)" % (gs, pi, s_, i, got.hex(), want, vis))
+                    return bad, n, ne
+                ne += want is not None
+                if limit and n >= limit:
+                    return bad, n, ne
+    return bad, n, ne
+
+
 def main():
     nseeds = 4
     if "--seeds" in sys.argv:
@@ -1867,6 +1955,20 @@ def main():
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
           "no `.`" % n, "23.5.5, 17.12.1.4: " + "; ".join(bad))
+    bad, n, ne = arrivestep(nav, seeds)
+    check(not bad and n and ne, "%d ARRIVE steps fired on an arrival (%d places with an encounter): "
+          "NAV's si_tick withholds the place's WHERE YOU HAVE BEEN bit (NE_KEEP, "
+          "rrenc.arrival_sets_bit) and the next arrival fires the encounter the step pre-empted"
+          % (n, ne), "23.5.5.1: " + "; ".join(bad))
+    # RED ARM (23.5.5.1): si_tick's withhold made never (`je .kp` -> 2 NOPs) - the
+    # step's arrival sets the bit, the encounter is used up
+    LNV = I.labels(os88build.at("build/rrnav.lst"))
+    nimg2 = open(os88build.at("build/rrnav.bin"), "rb").read()
+    jk = nimg2.index(b"\x3A\x06" + struct.pack("<H", K["RRST_NAV"] + 134 + 42), LNV["si_tick"])
+    redk = mod("rrnav", patch=[("si_tick", jk + 4 - LNV["si_tick"], b"\x90\x90")])
+    redk.verb(K["RRV_INIT"])
+    check(bool(arrivestep(redk, seeds[:2], limit=3)[0]), "RED ARM: si_tick setting the bit at a "
+          "step's arrival uses up the place's encounter", "23.5.5.1")
     # RED ARMS
     L = I.labels(os88build.at("build/rrstn.lst"))
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
@@ -1972,7 +2074,9 @@ def main():
     check(bool(rb), "RED ARM: ne_mhere resolves nothing, the log differs",
           "the in-system resolution is not tested - the row cannot fail")
     j = nimg.index(bytes([0xEB, 0x07, 0x58, 0x50]), LN["ne_fire"])   # jmp short .l (a STEP)
-    red = mod("rrnav", patch=[("ne_fire", j - LN["ne_fire"], b"\x90\x90")])
+    assert nimg[j - 5] == 0x43                  # (23.5.5.1: inc bx; mov [NE_KEEP], bl - BL the
+    red = mod("rrnav", patch=[("ne_fire", j - 5 - LN["ne_fire"], b"\x90"),     # place again)
+                              ("ne_fire", j - LN["ne_fire"], b"\x90\x90")])
     red.verb(K["RRV_INIT"])
     rb = shortstep(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_fire sets a STEP's bit, a SHORT step's stand-off marks its "
