@@ -2626,6 +2626,17 @@ def thrust_rule(st, inp):
     st.pspeed = new
 
 
+# PITCH FASTER THAN YAW (COMBAT BALANCE PASS 2, RR_SIMVER 74, REGULUS-SPEC
+# 26.16; the owner, 2026-12-14: "gives the player the need to rotate, and
+# the feeling that they can make a difference"): a turn the player's tacc
+# pays is a half step on every held axis - and on PITCH a WHOLE step on the
+# cycles whose cyc & PITCH_MASK is 0: x1.5 at mask 1 (every other cycle),
+# x2 at mask 0. Yaw and roll as before. No state: the cycle count decides.
+PITCH_RULE = True
+PITCH_MASK = 1
+EPITCH_RULE = False     # (the ENEMY's pitch the same way: measured, 26.16)
+
+
 def turn_rule(st, inp):
     """Step 2: the player's turn (RR_SIMVER 54, the header's rule): each
     held axis owes turn_rate / 256 half steps a tick, one shared tacc; a
@@ -2650,6 +2661,9 @@ def turn_rule(st, inp):
         if not ds[a]:
             continue
         k = ps.turn_k + 1
+        if not a and PITCH_RULE and not st.cyc & PITCH_MASK:
+            k -= 1                      # (RR_SIMVER 74, 26.16) PITCH FASTER
+            C(alu=4, mem=1)
         C(mem=2, alu=16, shi=3, shb=4 * a + 2)
         if TURN_LOG is not None:
             TURN_LOG.append((a, ds[a], k))
@@ -3568,10 +3582,13 @@ def tick(st, inp):
     else:
         if es.turn_duty & duty_bit:
             if ph == 0 and st.tpitch:
+                k = es.turn_k           # (26.16, measured, NOT built: the
+                if EPITCH_RULE and not st.cyc & PITCH_MASK:     # enemy's
+                    k -= 1              # pitch faster too - EPITCH_RULE off)
                 if st.tpitch > 0:
-                    rot_pair(st.Y, st.Z, es.turn_k)
+                    rot_pair(st.Y, st.Z, k)
                 else:
-                    rot_pair(st.Z, st.Y, es.turn_k)
+                    rot_pair(st.Z, st.Y, k)
             elif ph == 1 and st.tyaw:
                 if st.tyaw > 0:
                     rot_pair(st.X, st.Z, es.turn_k)
@@ -7909,6 +7926,8 @@ def emit(outdir):
     assert len(ROUTE_DSTEP) == ROUTE_N and all(0 < v < 128 for v in ROUTE_DSTEP)
     L.append('%%define FROUTE_DSTEP %s' % ', '.join(str(v) for v in ROUTE_DSTEP))   # (74, 26.16)
     L.append('FEXT_TIER equ %d' % (EXT_TIER if EXT_RULE else 8))
+    assert PITCH_RULE and not EPITCH_RULE, 'FLT: the player\'s pitch faster, the enemy\'s not'
+    L.append('FPITCH_MASK equ %d' % PITCH_MASK)
     assert all(p['extend_t'] < 128 for p in PROFILES)  # (doubled in a byte)
     # THE ENEMY'S PRESETS: their mounts are rrship's ENEMY_FITS - rows of the
     # one weapon table, tuned (RR_SIMVER 25; rrship's selfcheck holds

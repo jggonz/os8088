@@ -1913,6 +1913,12 @@ fl_sim:
     shl bx, 1
     mov al, [FS_pstat + FSS_turn_k]
     inc ax                          ; a half step: shift turn_k + 1
+    or cl, cl                       ; (RR_SIMVER 74, 26.16) PITCH FASTER:
+    jnz .hs                         ; a whole step on the cycles whose
+    test byte [FS_cyc], FPITCH_MASK ; cyc & PITCH_MASK is 0
+    jnz .hs
+    dec ax
+.hs:
     mov cl, al                      ; its angle comes off the axis's dust
     mov dx, FL_TURNU                ; lag (12.5.1.1)
     shr dx, cl
