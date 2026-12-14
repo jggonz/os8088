@@ -21,7 +21,7 @@ text {NAME}, THE ORG. CONGRATULATIONS! YOU ARE A PREFERRED CUSTOMER.
 text NOBODY ELSE WAS NEAR.
 para
 text CARRY ONE LOYALTY PACKAGE TO A MERIDIAN STATION: {0} CR ON
-text DELIVERY, PLUS POINTS.
+text DELIVERY, PLUS POINTS. COLLECTORS ARE ARMED.
 choice SIGN ME UP : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> SIGNED
 choice WHAT'S IN IT? -> WHAT
 choice NO THANKS -> NO
@@ -66,9 +66,9 @@ node TRACKER
 who station
 text A TRACKING BEACON KEYED TO OUR VAULT. HOW... THOUGHTFUL. YOU MAY
 text TURN IT IN, WITH THE GUILD'S THANKS, OR WE MAY NOT HAVE SEEN IT.
-choice TURN IT IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
+choice TURN THE ORG IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
 choice YOU SAW NOTHING, {1} : ifcr $1; has MCARGO 1; takecr $1; take MCARGO 1; mstep 2 -> GONE
-choice DUMP IT AND GO : mstep fail; rep ORG -1; track -> END
+choice DUMP IT AND RUN : mstep fail; rep ORG -1; track -> END
 
 node THANKS
 who station
@@ -116,15 +116,15 @@ text {NAME}, THE ORG. A GORSE MINER NEARBY HAS LET HIS MEMBERSHIP LAPSE.
 text HIS DRILL WAS A MEMBER BENEFIT.
 para
 text HAND IT IN AT OUR DESK ON ANY STATION THERE. {0} CR. HE WILL
-text UNDERSTAND.
+text UNDERSTAND, OR ARGUE WITH HIS GUNS.
 choice SIGN ME UP : canmsn 2; mission 2 -> SIGNED
 choice AND IF HE WON'T? -> WONT
 choice NO THANKS -> NO
 
 node WONT
 who pilot
-text DENIAL IS POINTLESS. WE HAVE FOUND THAT IT IS ALSO EXPENSIVE. FOR
-text HIM.
+text DENIAL IS POINTLESS, EVEN ARMED DENIAL. WE HAVE FOUND THAT IT IS
+text ALSO EXPENSIVE. FOR HIM. BRING YOUR GUNS.
 choice SIGN ME UP : canmsn 2; mission 2 -> SIGNED
 choice NO THANKS -> NO
 
@@ -147,8 +147,10 @@ who pilot
 text {NAME}, GORSE CO, INDEPENDENT. ALMOST INDEPENDENT. YOU ARE FROM THE
 text ORG. NOBODY ELSE FLIES THAT POLITELY.
 para
-text THAT DRILL IS MY LIVING. I AM {1} CR BEHIND. I WAS GOING TO PAY.
-choice TAKE THE DRILL : room MCARGO 1; give MCARGO 1; mstep 2; rep GORSE -1 -> TAKEN
+text THAT DRILL IS MY LIVING. I AM {1} CR BEHIND. MY GUNS ARE PAID UP.
+choice TAKE THE DRILL : room MCARGO 1; give MCARGO 1 -> ROLL
+roll 192 : mstep 2; rep GORSE -1 -> TAKEN
+roll 64 -> DRAWN
 choice PAY HIS {1} CR : ifcr $1; room MCARGO 1; takecr $1; give MCARGO 1; mstep 2; rep GORSE 2 -> PAID
 choice NO ROOM, LEAVE IT : mstep open -> END
 choice LET HIM KEEP IT : mstep fail; rep GORSE 1; rep ORG -1 -> KEPT
@@ -157,6 +159,12 @@ node TAKEN
 who pilot
 text ...TAKE IT. TELL THEM IT WAS THE BEST MEMBER I EVER HAD.
 choice CLOSE CHANNEL : leave -> END
+
+node DRAWN
+who pilot
+text ...NO. I WAS GOING TO PAY, AND NOW I AM GOING TO SHOOT. KEEP IT,
+text IF YOU CAN.
+choice COME AND GET IT : fight -> END
 
 node PAID
 who pilot

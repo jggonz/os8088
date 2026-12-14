@@ -82,7 +82,7 @@ who station
 text {NAME}! A SKALD ONE LANE ON SAYS NO STRANGER CAN OUTSING HIM. THE
 text HALL WOULD LIKE A STRANGER TO TRY.
 para
-text SING HIM A VERSE. {0} CR, AND A UNIT OF FUEL FOR THE ROAD.
+text SING HIM A VERSE, OR STEEL. {0} CR, AND A UNIT OF FUEL FOR THE ROAD.
 choice I'LL SING : canmsn 0; mission 0 -> TAKEN
 choice I CAN'T SING -> SING
 choice NOT TODAY -> END
@@ -95,7 +95,8 @@ choice NOT TODAY -> END
 
 node TAKEN
 who station
-text THE SKALD IS NEAR {PLACE}. SING WITH YOUR CHEST.
+text THE SKALD IS NEAR {PLACE}. SING WITH YOUR CHEST. A SKALD WHO LOSES MAY
+text REACH FOR STEEL.
 choice ON MY WAY -> END
 
 talk MG65SKALD
@@ -103,11 +104,11 @@ talk MG65SKALD
 node HAIL
 who pilot
 text {NAME}, SKALD OF THE KLANG. A STRANGER COMES TO SING AT ME? THE
-text HALL'S FEE IS YOURS WHATEVER HAPPENS. THE GLORY IS NOT.
-choice SING YOUR VERSE : mstep done; givecr $0; give JFUEL 1 -> ROLL
-roll 176 [+48 ifrep KLANG 4] : rep KLANG 2 -> WON
+text HALL HERE PAYS WHATEVER HAPPENS. THE GLORY, AND THE STEEL, ARE MINE.
+choice SING YOUR VERSE -> ROLL
+roll 176 [+48 ifrep KLANG 4] : mstep 2; rep KLANG 2 -> WON
 roll 80 -> LOST
-choice LET HIM SING FIRST : mstep done; givecr $0; give JFUEL 1; rep KLANG 1 -> HEARD
+choice LET HIM SING FIRST : mstep 2; rep KLANG 1 -> HEARD
 
 node WON
 who pilot
@@ -116,14 +117,30 @@ choice GO IN GLORY : leave -> END
 
 node LOST
 who pilot
-text BRAVE, AND FLAT. I WIN, BUT YOU SANG. THE HALL LOVES A TRIER.
-choice GO IN GLORY : leave -> END
+text BRAVE, AND FLAT. I WIN. NOW, STRANGER: YIELD THE SONG, OR SETTLE IT
+text WITH STEEL. THE HALL LOVES A TRIER EITHER WAY.
+choice STEEL, THEN : fight -> END
+choice I YIELD : mstep 2 -> HEARD
 
 node HEARD
 who pilot
 text HE SINGS FOR AN HOUR. IT IS VERY GOOD. YOU APPLAUD, WHICH IS ALSO AN
 text ART.
 choice GO IN GLORY : leave -> END
+
+talk MG65HALL
+
+node HAIL
+who station
+text {NAME}! WORD OF YOUR VERSE CAME AHEAD OF YOU. OR OF YOUR STEEL.
+text EITHER WAY, A STORY, AND THE HALL PAYS FOR STORIES.
+choice TAKE YOUR FEE : mstep done; givecr $0; give JFUEL 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text {0} CR, AND JUMP FUEL FOR THE ROAD. GO IN GLORY.
+choice REQUEST DOCKING : dock -> END
 
 # ---- m66-klang-challenge
 
@@ -134,7 +151,7 @@ who station
 text {NAME}! A CHAMPION OF OUR RIVALS SITS IN THIS SYSTEM AND CALLS OUR
 text HALL A SHED. THE HALL IS NOT A SHED.
 para
-text ANSWER HIM, AND THE HALL PAYS {0} CR.
+text ANSWER HIM, IN STEEL OR MEAD, AND THE HALL PAYS {0} CR.
 choice I'LL ANSWER HIM : canmsn 0; mission 0 -> TAKEN
 choice NOT TODAY -> END
 

@@ -105,7 +105,7 @@ _BUYS = ("give", "upgrade", "givefuel", "learn", "site")
 def neg_ops(ops):
     trade = any(n in _BUYS for n, v in ops)
     return [n for n, v in ops if (n in _NEG and not (n == "takecr" and trade))
-            or (n == "rep" and v[1] < 0) or (n == "mstep" and v[0] == 0xFF)]
+            or (n == "rep" and (v[1] < 0 or v[1] >= 128)) or (n == "mstep" and v[0] == 0xFF)]
 
 
 def positive_bad(sets):
@@ -145,6 +145,9 @@ check(positive_bad([E.msn_group("DEAD AIR")])[0],
       "RED ARM: m7's DEAD AIR (a 14%% jam, a `rep -1` on LEAVE IT DARK) is not held to it")
 check(neg_ops([("takecr", None)]) == ["takecr"] and not neg_ops([("takecr", None), ("give", None)]),
       "RED ARM: a bare `takecr` on a choice is a negative; one that buys goods is a trade")
+check(neg_ops([("rep", [2, 255])]) == ["rep"] and not neg_ops([("rep", [2, 1])]),
+      "RED ARM: `rep GORSE -1` is a negative - the talk stores the amount as a BYTE (255), so the "
+      "old `v[1] < 0` test never saw a standing loss (24.14.7's audit)")
 
 # ---- (24.14.2, 2026-12-11) IN-SYSTEM AND CROSS-SYSTEM: the owner's "a good
 # number that start and end within the same system". The regular missions
@@ -205,28 +208,30 @@ check(any("scope" in b for b in M.check_mission(
 # the sun". Of the steps placed by class (no DOCK, no END MISSION's FIXED
 # body) at most rrmsn.SUN_MAX_PCT carry SUN, and a SUN-only step is named in
 # SUN_MEANT. Shipped: m67's blessing alone. RED ARMS: SUN put back on the
-# 48 other masks that carried it before (by mission and step) is refused by
+# 48 other masks that carried it before (by mission and step; 24.14.7's
+# inserted ambush steps moved four of them one step on) is refused by
 # the build; m67's step unnamed is refused
 _SUN_WAS = (("DEAD AIR", 1), ("THE PICKET LINE", 1), ("HOT CARGO", 1), ("HOT CARGO", 2),
             ("WANTED: 1 PIRATE", 1), ("PREFERRED CLIENT", 2), ("REPOSSESSION", 1),
             ("THE DRY FEAST", 1), ("THE THIN MEAD", 1), ("PRICE OF SALT", 1), ("A GOOD OMEN", 1),
-            ("THE STRIKE FUND", 2), ("SCAB WATCH", 1), ("THE NEW MEMBER", 1), ("THE CENSUS", 1),
-            ("SAFE CONDUCT", 1), ("PLATINUM TOP-UP", 1), ("THE BOAST", 1), ("THE INVITATION", 1),
+            ("THE STRIKE FUND", 3), ("SCAB WATCH", 1), ("THE NEW MEMBER", 1), ("THE CENSUS", 1),
+            ("SAFE CONDUCT", 2), ("PLATINUM TOP-UP", 1), ("THE BOAST", 1), ("THE INVITATION", 1),
             ("THE BRASS SCALES", 1), ("MARKET DAY", 1), ("MARKET DAY", 3), ("MARKET DAY", 4),
             ("THE SAFETY DRILL", 1), ("THE RAFFLE PRIZE", 1), ("THE BALLOT BOX", 1),
             ("SOLIDARITY RUN", 1), ("SOLIDARITY RUN", 2), ("SOLIDARITY RUN", 3), ("THE FORTUNE", 1),
-            ("THE TEA URN", 1), ("THE SURVEY LINE", 1), ("THE SPEED TRAP", 1),
+            ("THE TEA URN", 1), ("THE SURVEY LINE", 1), ("THE SPEED TRAP", 2),
             ("THE AUDIT TRAIL", 1), ("THE AUDIT TRAIL", 2), ("FORM 7B", 1), ("THE MANIFEST", 1),
             ("LOYALTY SURVEY", 2), ("THE WELCOME PACK", 1), ("THE GRAND PRIZE", 1),
             ("THE GRAND PRIZE", 4), ("DUEL OF SONGS", 1), ("THE CHALLENGE", 1),
-            ("THE FEAST ROAD", 1), ("THE DESERTER", 1), ("THE DESERTER", 2), ("EXIT INTERVIEW", 1),
+            ("THE FEAST ROAD", 2), ("THE DESERTER", 1), ("THE DESERTER", 2), ("EXIT INTERVIEW", 1),
             ("EXIT INTERVIEW", 2))
 _PG = E.placed_groups()
 _sn, _ss = M.sun_steps(_PG)
-eq((_sn, _ss, M.sun_bad(_PG)), (117, [("THE LONGSHIP", 3, 1)], []),
-   "117 class-placed steps, one at the SUN (m67's blessing, SUN_MEANT), the cap kept",
+eq((_sn, _ss, M.sun_bad(_PG)), (137, [("THE LONGSHIP", 3, 1)], []),
+   "137 class-placed steps, one at the SUN (m67's blessing, SUN_MEANT), the cap kept",
    why="before 2026-12-11: 49 of the 81 carried SUN; 24.14.5's generics twelve more, "
-       "24.14.6's twenty-two missions twenty-four more, none")
+       "24.14.6's twenty-two missions twenty-four more, 24.14.7's twenty AMBUSH steps "
+       "twenty more (SHORT, _NOSTN: no star), none")
 eq((M.SUN_MAX_PCT, M.SUN_MEANT), (5, (("THE LONGSHIP", 3),)), "the cap 5%, one step meant")
 
 
@@ -247,8 +252,8 @@ try:
 except ValueError as e:
     _red = "places" in str(e)
 check(_red, "RED ARM: the build (ship_pack) refuses the pack with SUN back on the old masks")
-check(M.sun_bad(E.placed_groups(_sunback(E.SETS, set(_SUN_WAS[:5])))),
-      "RED ARM: SUN back on five of them (6 of 117, 5.1%) is over the 5% cap")
+check(M.sun_bad(E.placed_groups(_sunback(E.SETS, set(_SUN_WAS[:6])))),
+      "RED ARM: SUN back on six of them (7 of 137, 5.1%) is over the 5% cap")
 check(M.sun_bad(_PG, meant=()), "RED ARM: m67's SUN-only step not named in SUN_MEANT is refused")
 
 raw, recs = E.build_set(E.msn_group("THE SPARE PUMP"), drafts=True)
@@ -546,4 +551,45 @@ _g784 = E.insys_floor(E.ship_pack(_SETS0), _SETS0, [0x784E], _LEAST)
 check(_g784[6] and _g784[6][0] < E.GEN_MIN_INSYS,
       "RED ARM: galaxy 784E without them - THE KLANG under the floor (%r: 1 while groups were "
       "rolled, 4 since 23.20 loads every mission)" % _g784[6])
+# ---- (24.14.7, 2026-12-14) THE FIGHT PASS: the owner's "missions need a LOT
+# more fights". Of the hundred regular missions at least rrmsn.FIGHT_POSSIBLE_PCT
+# can lead to a fight (a KILL step, or a `fight` in an offer's or a step's
+# talk, a choice or a ROLL outcome) and at least FIGHT_STEP_PCT have a fight
+# STEP - a KILL step whose talk moves on by no `mstep` but `mstep fail`, so
+# DONE needs the kill (the ambush, WANTED: 1 PIRATE's shape); every fight
+# mission pays FIGHT_PAY's floor for its kind and scope. RED ARMS: the
+# twenty ambush steps taken out falls under both shares (and the pass's
+# missions back at their old pay); one ambush mission at its old V0 is refused
+_TALKS = {}
+
+
+def _talks_of(sd):
+    if sd["name"] not in _TALKS:
+        _TALKS[sd["name"]] = E.set_talks(sd, drafts=True)
+    return _TALKS[sd["name"]]
+
+
+_FN, _FP, _FS = M.fight_census(_RG, _talks_of)
+eq((_FN, len(_FP), len(_FS), M.fight_bad(_RG, _talks_of)), (100, 33, 21, []),
+   "the fight pass: 33 of 100 missions can lead to a fight (>= %d%%), 21 have a fight STEP "
+   "(>= %d%%), every one paid its floor %r" % (M.FIGHT_POSSIBLE_PCT, M.FIGHT_STEP_PCT, M.FIGHT_PAY),
+   why="before 24.14.7: 11 possible, 1 step (WANTED: 1 PIRATE)")
+eq((M.FIGHT_POSSIBLE_PCT, M.FIGHT_STEP_PCT), (30, 18), "the owner's one in three and one in five, less a margin")
+
+
+def _no_ambush(groups):
+    return [dict(sd, msns=tuple(dict(m, steps=[x for x in m["steps"]
+                                               if not (x.get("spawn") == E.SP_FIGHT
+                                                       and x.get("mflags", 0) & M.MF_KILL
+                                                       and m["name"] != "WANTED: 1 PIRATE")])
+                                for m in sd["msns"])) for sd in groups]
+
+
+_red = M.fight_bad(_no_ambush(_RG), _talks_of)
+check(any("fight STEP" in b for b in _red) and any("lead to a fight" in b for b in _red),
+      "RED ARM: the twenty ambush steps taken out - both shares under the floor (%r)" % _red[:2])
+_red = M.fight_bad([dict(sd, msns=tuple(dict(m, v0=400) if m["name"] == "CUTTER 9" else m
+                                        for m in sd["msns"])) for sd in _RG], _talks_of)
+check(any("CUTTER 9" in b and "paid 400" in b for b in _red),
+      "RED ARM: CUTTER 9 (a cross-system fight step) paid 400 is under its floor")
 done("t_regulus_msn")

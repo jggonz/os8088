@@ -34318,6 +34318,117 @@ past 255) and `t_regulus_encmod` (THE POOL's doctored cap 100 -> 160: the
 region's 112 rows and THE BASE no longer fit under 100). BALANCE IS NOT
 SET.
 
+### 24.14.7 THE FIGHT PASS: twenty ambushes, two duels, the risk said (2026-12-14, no `RR_ABI` move)
+
+The owner: *"missions need a LOT more fights"* - about one in three with
+a fight as a POSSIBILITY (a roll, choosing to fight, or lacking the thing
+needed) and about one in five with a GUARANTEED one, built in as STEPS,
+the way WANTED: 1 PIRATE does it, and the offer saying so. Before the
+pass, of the 100 regular missions 11 could lead to a fight and 1
+(WANTED: 1 PIRATE) had a fight step; none of 24.14.6's twenty-two had
+either. **After: 33 can fight, 21 have a fight STEP** (`rrmsn.fight_census`).
+No mission was added or discarded: each of the twenty-two below was
+reworked in place, so no header, no giver and no pool row moved.
+
+**THE AMBUSH** (`rrenc._AMB`): a step `kind` SHORT (`STAND_SHORT`),
+`places` `_NOSTN` (no station, no star: 24.14.4's cap is untouched),
+`mflags` KILL, `spawn` SP_FIGHT, its faction named (or 0FFh, the giver's
+rival, for the factionless generics), and a one-page talk whose every
+choice is `fight -> END` - so by 24.6.1 it is WON or the mission FAILS
+(fled, jumped away from, or lost). It uses the STEP's own spawn fields:
+23.20's steps are not pool rows. The hull is the faction ladder's pick at
+the system's tier and the hit scales by 26.16's `TS_DMG`, so a tier-0 or
+tier-1 ambush is a stock WREN's fight (26.16: 89% won at tier 3). Placed
+by 24.2's rule: the step after a KILL step is `here` or `giver`, so an
+ambush comes either FIRST (a delivery or a meeting: the offer's `{PLACE}`
+is then the ambush's, and the TAKEN page says the target lies beyond it)
+or AFTER the pick-up (a hulk's crate: the scavenger who wants it, before
+the desk). Talks after an inserted step had their `mstep N` moved on one
+(MG8WRECK's `mstep 3`, MG68COOK's).
+
+| mission | faction | scope | the fight | V0 was -> is |
+|---|---|---|---|---|
+| THE LOST PARCEL (g1) | - | in | ambush first (the gun who wants the parcel) | 220 -> 400 |
+| THE MAIL SACK (g11) | - | in | ambush first (the mail thief) | 220 -> 400 |
+| THE MEDICINE RUN (g16) | - | in | ambush first (the remedy raider) | 240 -> 400 |
+| THE WRECK TAG (g17) | - | in | wreck -> ambush (the scrapper whose racket the tag ends) -> desk | 240 -> 400 |
+| THE SAMPLE CASE (m16) | MERIDIAN | in | ambush first (a SCALLYWAGS snatch) | 240 -> 400 |
+| THE DRILL BIT (m45) | GORSE CO | in | ambush first (the claim-jumper) | 240 -> 420 |
+| THE MINUTES (m73) | SCALLYWAGS | in | hulk -> ambush (the guild's "market research") -> desk | 240 -> 420 |
+| THE SPEED TRAP (m55) | THE FEDS | in | ambush first (the racer) -> the camera | 240 -> 420 |
+| THE RETURNS DESK (m77) | THE ORG | in | hulk -> ambush (the scavenger) -> desk | 250 -> 420 |
+| THE SAGA STONE (m38) | THE KLANG | in | ambush first (THE ORG's "heritage" ship) -> the stone | 240 -> 420 |
+| FUTURES CONTRACT (m11) | MERIDIAN | cross | ambush at the KLANG system (the bookmaker) -> the hall | 420 -> 650 |
+| THE PAYROLL (m72) | GORSE CO | cross | ambush first (payroll robbers) -> the camp | 420 -> 650 |
+| THE STRIKE FUND (m25) | SCALLYWAGS | cross | the box -> ambush (the guild's labour relations) -> the treasurer | 480 -> 680 |
+| STRANDED BROTHER (m74) | SCALLYWAGS | cross | ambush first (the scavenger circling him) -> the brother | 440 -> 650 |
+| CUTTER 9 (m8) | THE FEDS | cross | ambush first (whatever shot it) -> the wreck -> the office | 550 -> 750 |
+| SAFE CONDUCT (m31) | THE FEDS | cross | ambush first (the pirate at the stopped liner) -> the liner | 400 -> 650 |
+| THE RECALL (m34) | THE ORG | cross | hulk -> ambush (the fence) -> desk | 560 -> 750 |
+| COMPLIMENTARY (m78) | THE ORG | cross | ambush first (the armed non-member) -> the member | 430 -> 650 |
+| THE LOST HORN (m40) | THE KLANG | cross | hulk -> ambush (the freebooter) -> the feast | 500 -> 700 |
+| THE FEAST ROAD (m68) | THE KLANG | cross | ambush first (a rival hall) -> the cook -> the hall | 440 -> 650 |
+| REPOSSESSION (m10) | THE ORG | cross | POSSIBLE: TAKE THE DRILL rolls 64/256 that he draws (KILL, SP_HOLD) | 480 |
+| DUEL OF SONGS (m65) | THE KLANG | cross | POSSIBLE: lose the song and choose STEEL or YIELD (KILL, SP_HOLD); the pay moved to a new DOCK step (MG65HALL) | 420 -> 480 |
+
+Ten in-system and ten cross-system ambushes, every faction three or
+more fights (THE FEDS four with WANTED), so **the balance (24.14.2)
+stays 60 / 40** - no scope moved - and the generics stay 24.14.5's
+(factionless, in-system, every tier). **Class-placed steps** 117 ->
+**137** (the twenty ambushes; the star still m67's alone; the cap's red
+arm now puts SUN on six, 7 of 137).
+
+**THE PAY PREMIUM** is content, not code: `rrmsn.FIGHT_PAY` floors a
+fight mission's V0 - a fight STEP **400 in-system, 650 cross-system**
+(about +160 / +220 on the shapes it rides), a possible fight **300 /
+450** - and `ms_scale`, the pay rule and the guest do not move. Every
+existing fight mission already met it (THE PICKET LINE at 450 the
+lowest). The two pitches whose `{0}` reads the mission's pay moved with
+it (MG31PITCH 650, MG40PITCH 700).
+
+**THE RISK SAID** (the owner: *"make it clear in the mission
+description"*, and *"it doesn't need to destroy what is good today to
+signal risk"*): every pass mission's offer (or pitch) names the fight on
+its first page in the giver's voice (*"{0} CR, HAZARD RATE: A
+CLAIM-JUMPER SHOOTS."*, *"SING HIM A VERSE, OR STEEL."*), the details on
+the TAKEN page; and the older possible fights whose offer did not say so
+now do: AUDITOR'S BAGS (*"THE GUILD FORESEES TROUBLE"*), THE PICKET LINE
+(*"BY HAND OR BY GUN"*), PREFERRED CLIENT (*"COLLECTORS ARE ARMED"*),
+THE THIN MEAD (*"IN WORDS OR STEEL"*), THE CHALLENGE (*"IN STEEL OR
+MEAD"*), SOLIDARITY RUN (the question `THE YARD'S MUSCLE?`), REPOSSESSION
+(*"OR ARGUE WITH HIS GUNS"*). The writer's guide 5.3.1 is the rule.
+
+**THE NEGATIVES AUDIT.** Every choice of a regular mission's talks (its
+offer or pitch and its steps) that can end badly - `fight`, `mstep
+fail`, a standing loss, `takecr`, `lose`, `hurt`, `drain`, `jam`,
+`track`, `unrack`, in its ops or any roll outcome - was read against its
+words: **44 missions** carry one (25 before the pass; the integrator's
+census, by another reading of the ops, counted 31). All but two
+read as risky already (the hazard named in the page's text, as MG8WRECK's
+*"THE PLATE MAY SPRING INTO THE HULL"*, or a label that reads as quitting
+or betraying, `LEAVE IT`, `WHAT PUMP?`, `TEAR IT UP`). Fixed:
+PREFERRED CLIENT's `TURN IT IN` (fails the ORG's job) -> `TURN THE ORG
+IN`, and its tracker's `DUMP IT AND GO` (a tracker on the hull) -> `DUMP
+IT AND RUN`. The audit found **`t_regulus_msn`'s positive rule blind to
+standing**: a talk stores `rep F -1` as a byte (255), so its `v[1] < 0`
+never fired; it reads the byte now (no shipped positive mission broke
+it - MG28BCN's 32/256 roll is inside the rule) and a red arm holds it.
+
+**Bytes and bounds.** The mission region 49,209 -> **51,715** (+2,506:
+twenty one-page talks, two short offers' lines and twenty-two step
+records); THE MISSION SEGMENT **52,738 of 55,296 used, 2,558 spare**
+(`RRE_MSEG` not raised). `REGULUS.ENC` 92,869 -> **95,375**;
+`regulus360.img` 340 -> **343 of 354** clusters (11 KB free).
+`ENC_MROWS` 112, `ENC_BOARDB` 34 and THE POOL (**236-248, the worst
+248 of 255**) do not move: no header or giver was added. `RR_ABI`,
+`RR_SIMVER`, `GENVER` and REGULUS.SAV do not move; the pack's bytes moved,
+so `ENC_PKEY` moved by itself (23.19.10). **Tests**: `t_regulus_msn`
+(137 class-placed steps and the SUN arm's six, four `_SUN_WAS` steps
+renumbered past their ambush; the fight shares and floors pinned -
+`fight_bad` empty, 33 / 21 of 100 - with red arms: the twenty ambushes
+taken out fall under both shares, CUTTER 9 at 400 is under its floor;
+the `rep` byte). BALANCE IS NOT SET past the floors.
+
 ### 24.15 Interfaces and versions
 
 `RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two

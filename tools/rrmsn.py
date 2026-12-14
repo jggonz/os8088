@@ -510,6 +510,79 @@ def _scope_bad(nm, m, st):
     return []
 
 
+# ---------------------------------------------------------------- THE FIGHT PASS (24.14.7)
+# The owner (2026-12-14): "missions need a LOT more fights" - about one in
+# three with a fight as a POSSIBILITY (a roll, a choice to fight, a KILL
+# step) and about one in five with a GUARANTEED one, BUILT IN AS A STEP: a
+# KILL step whose talk moves the mission on by no `mstep` but `mstep fail`
+# (24.6.1: it must be WON to go on - the ambush, WANTED: 1 PIRATE's
+# shape). The regular missions (24.14.2's) keep each share at least, and
+# a fight PAYS: a mission's V0 is at least FIGHT_PAY's floor for its kind
+# and scope (content only: `ms_scale` and the pay rule do not move).
+FIGHT_POSSIBLE_PCT = 30         # of the regular missions, a fight possible at least
+FIGHT_STEP_PCT = 18             # ...and a fight STEP (a guaranteed fight) at least
+FIGHT_PAY = {'step': (400, 650), 'possible': (300, 450)}   # V0 floor: (in-system, cross)
+
+
+def fight_kind(m, byname):
+    """(24.14.7) a mission's fight -> 'step' (a KILL step whose talk steps
+    the mission on only by `mstep fail`: DONE needs the kill), 'possible'
+    (a KILL step, or a `fight` in its offer's or a step's talk - a choice
+    or a ROLL outcome), or None. `byname` its set's talks by name"""
+    import rrtalk
+    names = [m.get('offer')] + [s.get('talk') for s in m['steps']]
+
+    def ops(t):
+        return [o for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)
+                for o in c['ops']]
+    for s in m['steps']:
+        t = byname.get(s.get('talk'))
+        if s.get('mflags', 0) & MF_KILL and t is not None and not any(
+                n == 'mstep' and v[0] != MSTEP_FAIL for n, v in ops(t)):
+            return 'step'
+    if any(s.get('mflags', 0) & MF_KILL for s in m['steps']) or any(
+            n == 'fight' for tn in names if tn in byname for n, _ in ops(byname[tn])):
+        return 'possible'
+    return None
+
+
+def fight_census(groups, talks_of):
+    """(24.14.7) the regular missions of `groups` (their `msns`) ->
+    (count, [possible names], [step names]); `talks_of(sd)` a set's talks"""
+    n, pos, stp = 0, [], []
+    for sd in groups:
+        byname = {t['name']: t for t in talks_of(sd)}
+        for m in sd['msns']:
+            n += 1
+            k = fight_kind(m, byname)
+            if k:
+                pos.append(m['name'])
+            if k == 'step':
+                stp.append(m['name'])
+    return n, pos, stp
+
+
+def fight_bad(groups, talks_of):
+    """(24.14.7) -> [problem]: the shares under FIGHT_POSSIBLE_PCT /
+    FIGHT_STEP_PCT, and a fight mission paid under FIGHT_PAY's floor"""
+    n, pos, stp = fight_census(groups, talks_of)
+    bad = []
+    if len(pos) * 100 < FIGHT_POSSIBLE_PCT * n:
+        bad.append('%d of %d missions can lead to a fight - %d%% at least (24.14.7)'
+                   % (len(pos), n, FIGHT_POSSIBLE_PCT))
+    if len(stp) * 100 < FIGHT_STEP_PCT * n:
+        bad.append('%d of %d missions have a fight STEP - %d%% at least (24.14.7)'
+                   % (len(stp), n, FIGHT_STEP_PCT))
+    for sd in groups:
+        for m in sd['msns']:
+            k = 'step' if m['name'] in stp else 'possible' if m['name'] in pos else None
+            if k and m.get('v0', 0) < FIGHT_PAY[k][m.get('scope', 0) & SC_CROSS]:
+                bad.append('%s: a fight %s paid %d - %d at least (24.14.7)' % (
+                    m['name'], 'step' if k == 'step' else 'possibility', m.get('v0', 0),
+                    FIGHT_PAY[k][m.get('scope', 0) & SC_CROSS]))
+    return bad
+
+
 # ---------------------------------------------------------------- IN-SYSTEM / CROSS-SYSTEM (24.14.2)
 # The owner (2026-12-11): a good number of missions start and end in the
 # same system. Over the REGULAR missions - the content groups' (23.19.9),
@@ -620,6 +693,7 @@ ML_SET, ML_HDR, ML_STATE, ML_GNODE, ML_GPOI, ML_TNODE, ML_TPOI, ML_LANES, ML_PAY
     0, 1, 2, 3, 4, 5, 6, 7, 8
 MLS_STEP, MLS_CARGO, MLS_SITE, MLS_RES, MLS_FIRED, MLS_ANY = 7, 8, 0x10, 0x20, 0x40, 0x80
 MSTEP_OPEN = 0xFE               # (24.11.1) `mstep open`: the step left OPEN (rrtalk's)
+MSTEP_FAIL = 0xFF               # (24.6) `mstep fail` (rrtalk's)
 ML_INSYS, ML_NOLIM = 0xFE, 0xFF
 I_MSN0 = 232                    # (24.12) a slot's crate: I_MSN0 + slot
 
