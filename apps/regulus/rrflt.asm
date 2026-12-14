@@ -3380,6 +3380,21 @@ fl_spawnx:
     push cx
     mov cl, FSB_SIZE
     div cl
+    mov ch, al                      ; (RR_SIMVER 74, 26.16) a missile DECOYED
+    mov cl, FFK_FSHIFT              ; onto this slot: its pending aim was the
+    shl ch, cl                      ; flare that held it - the turn waits
+    or ch, FFK_MSL | FFK_DECOY      ; for an aim at what it holds now
+    mov di, FS_bolt
+.dk:
+    mov cl, [di + FSB_flags]
+    and cl, FFK_MSL | FFK_DECOY | FFK_FMASK
+    cmp cl, ch
+    jne .dn
+    mov word [di + FSB_aux], 0
+.dn:
+    add di, FSB_SIZE
+    cmp di, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .dk
     pop cx
     mov ah, al
     pop di

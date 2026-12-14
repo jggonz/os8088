@@ -7657,7 +7657,7 @@ start - as events and input bits in the recording.
 raider turns: won), `corsair.x.x.prt-raider-s2` (it outranged: escaped at
 143 s, 60 s without - until `RR_SIMVER` 58 held a runner inside 2.5 km and
 moved the flee line to a quarter, 17.8.4: now won at 62 s), `kite-raider-s3` (COURSER), `lantern-fighter-s3` (s6 since `RR_SIMVER` 67)
-(FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1`,
+(FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1` (s2 since `RR_SIMVER` 74),
 `magpie.x.x.x.gov-fighter-s4`, `wren.x.x.rpv-gunship-s2-passive`,
 `corsair.x.x.sqr-fighter-s1`; the stock classes' recordings regenerated
 (their utilities work now). `t_regulus_sim` checks each start's stat terms

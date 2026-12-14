@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 73          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 74          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -656,6 +656,20 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    the evasion at shift 4 everywhere; TS_DMG 60 70
                         #    78 86 92 at tiers 3-7; the DRIVE's TURN +20/40/
                         #    60%, SPEED +10/20/30%, CAPACITY +40 a grade
+                        # 74: COMBAT BALANCE PASS 2 (REGULUS-SPEC 26.16):
+                        #    FRACTIONAL DAMAGE - an enemy weapon's hit is
+                        #    scaled by its tier's dmg /64 as it lands, the
+                        #    1/64ths carried in the block's `pfrac` (was
+                        #    `tnext`; tier_hit, FLT's fl_dmgt), the mount's
+                        #    dmg no longer scaled at the spawn; TS_DMG 26 32
+                        #    40 50 60 72 86 104 and TS_HULL_PCT 40 50 62 100
+                        #    125 160 210 280 (tier_curve_problems); from tier
+                        #    4 the extension (extend_t) twice as long, and no
+                        #    turn-back in it (EXT_HELD); the player's shield
+                        #    delay counts down 3 / 6 / 2 a phase-2 tick by
+                        #    routing BAL / SHD / WPN (ROUTE_DSTEP); the
+                        #    player's PITCH a whole step on cycles whose cyc
+                        #    & PITCH_MASK (1) is 0 - x1.5
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1281,6 +1295,7 @@ WK_MFX_PAIR, WK_MFX_EMP, WK_MFX_TRUE = 1, 2, 3
 # a slot's flags (BOLT.flags)
 FK_ENEMY, FK_MSL, FK_FLARE, FK_DECOY = 0x01, 0x02, 0x04, 0x08
 FK_FSHIFT = 4             # bits 4-5: the slot of a decoyed missile's flare
+FK_FMASK = 3 << FK_FSHIFT  # (its mask; RR_SIMVER 74)
 FK_MOUNT1 = 0x40          # bit 6 (RR_SIMVER 25): fired by MOUNT 1 (the alt) -
 FK_MSH = 6                # its pierce and a bolt's fuse are that mount's
 
@@ -2840,6 +2855,15 @@ def spawn_special(st, flags, pos, vel, life, dmg):
     b.dmg = dmg
     b.aux = 0
     C(mem=17, alu=4)
+    # (RR_SIMVER 74, 26.16) a missile DECOYED onto this slot chased the
+    # flare that held it, now gone: its pending aim (aux, phase 1's) was at
+    # that flare, and turned at this slot's new tenant it overflowed a word
+    # (rrsim --selfcheck's extremes, gunship v magpie s3: want -83,003) -
+    # the turn waits for an aim at what the slot holds now
+    for o in st.bolt:
+        C(mem=1, alu=4)
+        if o.flags & (FK_MSL | FK_DECOY | FK_FMASK) == FK_MSL | FK_DECOY | n << FK_FSHIFT:
+            o.aux = 0
     return n
 
 
@@ -6255,7 +6279,7 @@ def layout_selfcheck(n=1200):
             if tier == 0 and t.estat.hull_max != (ENEMY_SHIPS['gunship']['hull_max']
                                                   * TIER_SCALE[0][0]) >> 6:
                 bad.append('tier 0 is not TIER_SCALE\'s row 0')    # (62: a row too)
-            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (625, 56):
+            if tier == 7 and (t.estat.hull_max, t.estat.armour) != (727, 56):   # (74: 280%)
                 bad.append('the gunship at tier 7: %d, %d' % (t.estat.hull_max, t.estat.armour))
         # THE TIER'S MINIMUM STEP (RR_SIMVER 70, REGULUS-SPEC 26.14): every
         # class's every scaled stat strictly ordered where its scale is;
@@ -6266,18 +6290,47 @@ def layout_selfcheck(n=1200):
         tb = tier_order_problems()
         if tb:
             bad.append('the tier minimum step: %d failures: %s' % (len(tb), tb[:4]))
+        # (RR_SIMVER 74, 26.16: the step is hull's and shield's - a mount's
+        # dmg is the HIT's, tier_hit; a stat of 2 on the hull row 1 1 1 2 3
+        # 4 5 6 by tier, the formula alone 0 1 1 2 2 3 4 5 - the red arm)
         pw = dict(ENEMY_SHIPS['prowler'], w=[dict(w, dmg=2) for w in ENEMY_SHIPS['prowler']['w']])
-        if [enemy_tier(pw, t)['w'][0]['dmg'] for t in range(TIER_MAX + 1)] != [1, 1, 1, 1, 3, 4, 5, 6]:
-            bad.append('the tier minimum step: a 2-damage beam by tier')
-        if not (TIER_STEP[7][:3] == (3, 3, 4) and TIER_STEP[6][:3] == (5, 5, 3)):
+        if [enemy_tier(pw, t)['w'][0]['dmg'] for t in range(TIER_MAX + 1)] != [2] * (TIER_MAX + 1):
+            bad.append('FRACTIONAL DAMAGE: a mount\'s dmg scaled at the spawn')
+        if [tier_scaled(2, t, 0) for t in range(TIER_MAX + 1)] != [1, 1, 1, 2, 3, 4, 5, 6]:
+            bad.append('the tier minimum step: a stat of 2 on the hull row by tier')
+        if not (TIER_STEP[7][:3] == (4, 4, 0) and TIER_STEP[4][:3] == (1, 1, 0)):
             bad.append('TIER_STEP: the rank of the scale over 100%, not the tier')
         TIER_MINSTEP = False
         try:
-            tb = tier_order_problems()
+            raw = [tier_scaled(2, t, 0) for t in range(TIER_MAX + 1)]
         finally:
             TIER_MINSTEP = True
-        if not any(x.startswith('prowler mount 0 dmg 2: tier 4 2, tier 7 2') for x in tb):
-            bad.append('red arm: the formula alone was not caught (the PROWLER\'s 2-damage beam)')
+        if raw[3] != raw[4]:
+            bad.append('red arm: the formula alone was not caught (a stat of 2, tiers 3-4)')
+        # FRACTIONAL DAMAGE (RR_SIMVER 74, 26.16): 64 hits of a 2-damage
+        # beam at a tier do exactly 2 x TS_DMG[t] points - the carry loses
+        # nothing; RED ARM: without the carry (FRAC_CARRY off) they do 64 x
+        # (2 x TS_DMG[t] >> 6); the curve's rule holds, RR_SIMVER 73's rows fail it
+        global FRAC_CARRY
+        for carry in (True, False):
+            FRAC_CARRY = carry
+            try:
+                for t in range(TIER_MAX + 1):
+                    fs = Rec(STATE)
+                    fs.etier = t
+                    got = sum(tier_hit(fs, 2) for _ in range(64))
+                    want = 2 * TS_DMG[t] if carry else 64 * ((2 * TS_DMG[t]) >> 6)
+                    if got != want:
+                        bad.append('tier_hit: 64 hits of 2 at tier %d did %d, not %d (carry %s)'
+                                   % (t, got, want, carry))
+            finally:
+                FRAC_CARRY = True
+        if [tier_hit(Rec(STATE), 2) for _ in range(1)] != [(2 * TS_DMG[0]) >> 6]:
+            bad.append('tier_hit: the first hit at tier 0')
+        if tier_curve_problems():
+            bad.append('the tier curve: %s' % tier_curve_problems()[:3])
+        if len(tier_curve_problems(TS_DMG_73, TS_HULL_PCT_73)) != 4:
+            bad.append('red arm: RR_SIMVER 73\'s cliffs not caught by the curve\'s rule')
         # COMBAT BALANCE PASS 1 (RR_SIMVER 73, 26.15): the tier's skill
         # table's rules hold; RED ARM: RR_SIMVER 72's table (no base miss
         # at tiers 5-7, the evasion at shift 5-6) is caught
@@ -8446,19 +8499,19 @@ def bal_sum(v):
 
 def bal_pooled(out, fits, rows, tiers):
     """COMBAT BALANCE PASS 2's table (26.16): a line a fit, every tier's
-    cell pooled over the rows - won % / on-screen % / damage taken % of the
+    cell pooled over the rows - won % / lost % / on-screen % / damage taken % of the
     pool / enemy beam hit % / the shield's delay run out % of the ticks /
     recharging % of the ticks."""
-    print('cell: won% / on-screen% / damage taken % of pool / enemy beam hit% / '
+    print('cell: won% / lost% / on-screen% / damage taken % of pool / enemy beam hit% / '
           'shield delay out% / recharging%')
-    print('%-12s ' % 'fit' + ' '.join('%-23s' % ('tier %d' % t) for t in tiers))
+    print('%-12s ' % 'fit' + ' '.join('%-27s' % ('tier %d' % t) for t in tiers))
     for name, _f, _j in fits:
         cells = []
         for t in tiers:
             e = bal_sum([o for r in rows for o in out.get((name, r, t), [])])
-            cells.append('%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f' % (
-                e['won'], e['scr'], e['dmg'], e['ehit'], e['free'], e['regen']))
-        print('%-12s ' % name[:12] + ' '.join('%-23s' % c for c in cells))
+            cells.append('%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f' % (
+                e['won'], e['lost'], e['scr'], e['dmg'], e['ehit'], e['free'], e['regen']))
+        print('%-12s ' % name[:12] + ' '.join('%-27s' % c for c in cells))
 
 
 def bal_print(out, fits, rows, tiers, by='row'):

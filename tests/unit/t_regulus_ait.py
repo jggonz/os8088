@@ -31,7 +31,17 @@ count:
     each part a flight;
   * (RR_SIMVER 73, REGULUS-SPEC 26.15) THE PERK JINK: flights with the
     player's PSP_JINK equal the reference (the evasion term x4); RED ARM:
-    the reference at x2 parts from the guest.
+    the reference at x2 parts from the guest;
+  * (RR_SIMVER 74, REGULUS-SPEC 26.16) COMBAT BALANCE PASS 2: flights at
+    tiers 4-7 with the player's ROUTING held BAL, SHD and WPN equal the
+    reference - FRACTIONAL DAMAGE (fl_dmgt), the doubled and HELD
+    extension, the shield delay's step by routing, the player's pitch x1.5;
+    RED ARMS, the reference's rule taken out, each part a flight from the
+    guest: the carry (FRAC_CARRY), the hit's scaling (FRAC_RULE), the
+    doubling (EXT_RULE), the hold (EXT_HELD - and with it off TURN AND
+    FIGHT is seen again: under the hold no tier's row reaches it, its
+    commitment outlasting the break's turn, 26.16), the step by routing
+    (ROUTE_DSTEP 3 3 3), the pitch (PITCH_RULE).
 
     python3 tests/unit/t_regulus_ait.py
 """
@@ -72,6 +82,15 @@ JINKS = [
     ("EARLY", 0, "picket", 0, 1, 1, "JOUST", 2500, True),
     ("MID", 0, "prowler", 0, 3, 2, "JOUST", 2500, True),
 ]
+# (RR_SIMVER 74, REGULUS-SPEC 26.16) COMBAT BALANCE PASS 2: (..., jink, the
+# player's ROUTING held)
+PASS2 = [
+    ("MID", 0, "picket", 0, 4, 1, "ENGAGE", 2500, False, S.ROUTE_BAL),
+    ("MID", 1, "prowler", 0, 5, 2, "ENGAGE", 2500, False, S.ROUTE_SHD),
+    ("LATE", 0, "cutter", 0, 6, 3, "ENGAGE", 2500, False, S.ROUTE_WPN),
+    ("LATE", 1, "fighter", 0, 7, 1, "JOUST", 2500, False, S.ROUTE_SHD),
+    ("MID", 1, "prowler", 0, 6, 2, "ENGAGE", 2500, False, S.ROUTE_BAL),   # (the hold's
+]                                       # red arm: two turn-backs in its extension)
 
 
 class Seen(object):
@@ -92,6 +111,8 @@ def flight(img, labels, case, seen=None):
     st = S._new_player(fit, seed)
     if case[8:] and case[8]:            # (26.15) the perk JINK
         st.pstat.profile |= S.PSP_JINK
+    if case[9:]:                        # (26.16) the ROUTING held
+        st.proute = case[9]
     d = S.draw(st)
     S.spawn_record(st, N(enemy), prof, ((d - 128) * 12, ((d & 15) - 8) * 40, 4000), 0, tier)
     f.put(st)                           # the record PENDING: both take it
@@ -217,16 +238,17 @@ def main():
     # for every tier, field and v; RED ARM: fs_tstep zeroed (the step's
     # rank gone) parts it - a tier-7 2-damage beam among the failures
     tb = tsv_problems(img, L)
-    check(not tb, "FLT's fl_tsv is rrsim.tier_scaled (every tier, hull/shield/dmg, v 0-300 "
+    check(not tb, "FLT's fl_tsv is rrsim.tier_scaled (every tier, hull/shield, v 0-300 "
           "and the hull rows to 2,000): %d differ %s" % (len(tb), tb[:3]),
           "REGULUS-SPEC 26.14: the guest's minimum step is the reference's")
     red = bytearray(img)
     red[L["fs_tstep"]:L["fs_tstep"] + 4 * len(S.TIER_STEP)] = bytes(4 * len(S.TIER_STEP))
     tb = tsv_problems(bytes(red), L)
-    check(any(x.startswith("field 2 tier 7 v 2: guest 2, rrsim %d" % S.tier_scaled(2, 7, 2))
-              for x in tb),
+    raw = (2 * S.TIER_SCALE[7][0]) >> 6     # (RR_SIMVER 74, 26.16: the step is
+    check(any(x.startswith("field 0 tier 7 v 2: guest %d, rrsim %d"   # hull's and
+                           % (raw, S.tier_scaled(2, 7, 0))) for x in tb),  # shield's)
           "RED ARM: fs_tstep zeroed in the image parts fl_tsv from tier_scaled (%d differ: a "
-          "tier-7 2-damage beam 2, not %d)" % (len(tb), S.tier_scaled(2, 7, 2)),
+          "tier-7 hull of 2 %d, not %d)" % (len(tb), raw, S.tier_scaled(2, 7, 0)),
           "if not, the step is checked by nothing")
     seen = Seen()
     for case in CASES:
@@ -240,8 +262,12 @@ def main():
           "flees %d, evades %d" % (seen.turn, seen.park, sorted(seen.modes), seen.lat, seen.flee,
                                    seen.evade))
     check(seen.tiers == set(range(S.TIER_MAX + 1)), "every tier flown: %s" % sorted(seen.tiers))
-    check(seen.turn >= 3, "TURN AND FIGHT seen: %d turn-backs out of BREAK or EVADE" % seen.turn,
-          "a flight that never turned back proves nothing about the draw")
+    # (RR_SIMVER 74, 26.16) THE EXTENSION HELD: no turn-back in a BREAK's
+    # extension, and every tier with a turnback (3-7) commits to a state
+    # for longer than the break's turn - so none is seen here; the PASS2
+    # red arm below (EXT_HELD off) is where TURN AND FIGHT is flown
+    check(seen.turn == 0, "TURN AND FIGHT under the held extension: %d turn-backs (none: the "
+          "commitment outlasts the break's turn at every tier with a turnback)" % seen.turn)
     check(seen.modes == {S.PM_BORESIGHT, S.PM_STRAFE, S.PM_STANDOFF},
           "every PARK answer flown: %s (%d decisions answered)" % (sorted(seen.modes), seen.park))
     check(seen.lat >= 3, "the LATERAL lead aimed: %d bolts fired at a turning player" % seen.lat)
@@ -277,7 +303,6 @@ def main():
     for field, cases, what in (
             ("resolve", eng, "the PRESSURE gate on EVADE and the flee line"),
             ("commit_t", eng, "the COMMITMENT"),
-            ("turnback", [c for c in CASES if c[4] >= 1 and c[6] == "ENGAGE"], "TURN AND FIGHT"),
             ("park_t", [c for c in CASES if c[6] == "PARK" and c[4] >= 2], "the park answers"),
             ("lead", [c for c in CASES if c[4] >= 4], "the lateral lead")):
         red = patched(img, L, field)
@@ -297,6 +322,37 @@ def main():
         check(parted, "RED ARM: fs_tskill's %s made %d in the image parts %d of %d flights (%s)"
               % (field, value, len(parted), len(cases), what),
               "if not, %s is checked by nothing" % what)
+    # (RR_SIMVER 74, REGULUS-SPEC 26.16) COMBAT BALANCE PASS 2: the flights
+    # equal, then each rule taken out of the REFERENCE parts one from the
+    # guest
+    for case in PASS2:
+        b, st = flight(img, L, case)
+        check(b is None, "PASS 2 %s %d v %s t%d s%d %s %s: both blocks equal rrsim after every "
+              "tick (%d ticks, %s)" % (case[0], case[1], case[2], case[4], case[5], case[6],
+                                       S.ROUTE_NAMES[case[9]], st.tick, S.RES_NAMES[st.result]),
+              "26.16: FLT's fl_dmgt, fl_tspawn's doubling, fl_decide's hold, the routed "
+              "delay and the pitch are rrsim's: %s" % b)
+    for nm, val, cases, what in (
+            ("FRAC_CARRY", False, PASS2, "the damage carry"),
+            ("FRAC_RULE", False, PASS2, "the hit's scaling"),
+            ("EXT_RULE", False, PASS2, "the extension doubled"),
+            ("EXT_HELD", False, PASS2, "the extension held"),
+            ("ROUTE_DSTEP", (3, 3, 3), [c for c in PASS2 if c[9] != S.ROUTE_BAL],
+             "the shield delay's step by routing"),
+            ("PITCH_RULE", False, PASS2, "the pitch x1.5")):
+        keep = getattr(S, nm)
+        setattr(S, nm, val)
+        tb = Seen()
+        try:
+            parted = [c for c in cases if flight(img, L, c, tb)[0] is not None]
+        finally:
+            setattr(S, nm, keep)
+        check(parted, "RED ARM: the reference without %s (%s %r) parts %d of %d PASS 2 flights "
+              "from the guest" % (what, nm, val, len(parted), len(cases)),
+              "if not, %s is checked by nothing" % what)
+        if nm == "EXT_HELD":
+            check(tb.turn >= 1, "TURN AND FIGHT flown with the hold off: %d turn-backs" % tb.turn,
+                  "the hold's red arm must reach the draw it gates")
     # RED ARM (A2): fs_tscale's hull scale of every tier made the formula's -
     # the spawn's hull is the table's, so the flights part
     red = bytearray(img)
