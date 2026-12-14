@@ -86,8 +86,8 @@ who station
 text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. PATROL CUTTER 9 FAILED TO
 text FILE ITS ARRIVAL. IT ALSO FAILED TO ARRIVE.
 para
-text ITS RECORDER IS NEAR {PLACE}. {0} CR AT A FEEDERATION OFFICE
-text FURTHER ON. NOT HERE.
+text ITS SHOOTER GUARDS ITS RECORDER NEAR {PLACE}. {0} CR, FILED
+text FURTHER ON.
 choice I'LL RECOVER IT : canmsn 0; mission 0 -> TAKEN
 choice WHAT HAPPENED? -> WHAT
 choice NOT MY LINE -> END
@@ -101,8 +101,8 @@ choice NOT MY LINE -> END
 
 node TAKEN
 who station
-text THE WRECK IS IN YOUR LOG. DO NOT OPEN THE RECORDER. IT IS SEALED BY
-text REGULATION, AND BY GLUE.
+text THE SHOOTER IS IN YOUR LOG. DO NOT OPEN THE RECORDER. IT IS SEALED
+text BY REGULATION, AND BY GLUE.
 choice ON MY WAY -> END
 
 talk MG8WRECK
@@ -127,7 +127,7 @@ who none
 title PATROL CUTTER 9
 text THE RECORDER COMES AWAY CLEAN. IT IS HEAVIER THAN IT LOOKS. MOST
 text REGULATIONS ARE.
-choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
 choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
 
@@ -136,7 +136,7 @@ who none
 title PATROL CUTTER 9
 text THE PLATE LETS GO ALL AT ONCE AND RINGS OFF YOUR HULL. THE RECORDER
 text FLOATS FREE, UNBOTHERED.
-choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
 choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
 
@@ -145,7 +145,7 @@ who none
 title PATROL CUTTER 9
 text THE PLATE SPRINGS LIKE A TRAP AND PUNCHES THROUGH YOUR OUTER HULL.
 text THE RECORDER, OF COURSE, IS FINE.
-choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
 choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
 
@@ -169,6 +169,14 @@ who station
 text RECEIVED. CUTTER 9'S LAST WORDS WERE "HOLD MY FORM." THEY WILL BE
 text FILED. HAVE A REGULATED DAY.
 choice REQUEST DOCKING : dock -> END
+
+talk MG8SHOT
+
+node HAIL
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9. CUTTER 9 ASKED ME FOR MY FORMS. I GAVE
+text IT MY GUNS. YOU WANT THE SAME PAPERWORK?
+choice IN DUPLICATE : fight -> END
 
 # ---- m14-feds-form-one
 

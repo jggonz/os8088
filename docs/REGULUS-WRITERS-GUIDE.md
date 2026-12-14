@@ -903,6 +903,37 @@ to the sun."*
   was ejected), ABANDONED (Del on the log page). Every ending removes the
   mission's crates from the hold.
 
+#### 5.3.1 Say the fight, and every risk, before the player says yes (REGULUS-SPEC §24.14 (24.14.7))
+
+The owner (2026-12-14): a mission with a fight says so in its
+description, "so the player chooses with eyes open", and a choice that
+can go badly reads as one. Two rules, both review rules (no check reads
+the words):
+
+- **The OFFER names the fight.** A mission with a fight STEP (an ambush,
+  `_AMB`) says on the offer's first page that there WILL be one; a
+  mission whose fight is a choice or a roll says there MAY be one. Say it
+  in the giver's voice rather than as a warning label: *"RUN IT OUT. {0}
+  CR, WITH DANGER MONEY: A MAIL THIEF WILL FIGHT."*, *"SING HIM A VERSE,
+  OR STEEL."*, *"COLLECTORS ARE ARMED."* A talk-given mission's pitch is
+  its offer. The details (who, where, the joke) can go on the TAKEN page,
+  which is also where `{PLACE}` now names the ambush's place, not the
+  delivery's - the offer's `{PLACE}` is always STEP 1's.
+- **A choice that can cost reads as one.** A choice whose ops, or any of
+  whose roll outcomes, `fight`, `mstep fail`, lower standing, take credits
+  or cargo, `hurt`, `drain`, `jam`, `track`, `unrack` or `lose` must say
+  so in its label or in the text on the same page (*"THE PLATE MAY SPRING
+  INTO THE HULL"*, *"MY GUNS ARE PAID UP"*, `TURN THE ORG IN`, `DUMP IT
+  AND RUN`). Quitting a job (`LEAVE IT`, `WALK AWAY`) reads as quitting.
+  Leave a line that already signals its risk alone: the risk goes INSIDE
+  the voice, a wry aside or a risky-sounding label, not over the joke.
+
+A fight pays: `rrmsn.FIGHT_PAY` is the floor of a fight mission's V0 (a
+fight step 400 in-system, 650 cross-system; a possible fight 300 / 450),
+and `t_regulus_msn` holds the shares (`FIGHT_POSSIBLE_PCT`,
+`FIGHT_STEP_PCT`). An ambush step's place classes are `_NOSTN` (no
+station, no star), and the step after it is `here` or `giver`.
+
 ### 5.4 The board, the log and standing (REGULUS-SPEC §24.9, REGULUS-SPEC §24.10, REGULUS-SPEC §24.13)
 
 - **The board** is the HAILS talk `BOARD`: up to 3 offers (row 1
@@ -1158,7 +1189,8 @@ levers.
 6. **Counts are pinned by tests.** `t_regulus_enc` expects 132
    standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five,
    REGULUS-SPEC §23.17 (23.17.6)'s good twenty-five and REGULUS-SPEC §23.17 (23.17.7)'s
-   thirty-two), `t_regulus_msn` fifty-four missions, and the five
+   thirty-two), `t_regulus_msn` a hundred missions and the fight shares (33 that can fight, 21 with a
+   fight step, REGULUS-SPEC §24.14 (24.14.7)), and the five
    meetings (REGULUS-SPEC §23.18: three encounters, two missions, at most three a galaxy). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per
