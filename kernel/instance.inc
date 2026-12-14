@@ -2362,7 +2362,7 @@ inst_task_die:
 
 ; (inst_launch_post, the deferred Disk-window launch, was a far-entered
 ; .text thunk here with one caller in .cold; it is written in at that caller,
-; files.inc's fm_newwin, since PR 490's size pass: -10 .text, +4 .cold)
+; files.inc's fm_newwin, since PR 490's size pass: -10 .text, +3 .cold)
 
 ; =============================================================================
 ; osapi_sys_snapshot_x - a door cell's COLD body: the scheduler and the

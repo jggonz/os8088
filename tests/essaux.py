@@ -111,6 +111,10 @@ class Machine:
         """The rare door, OSAPI_DRV_CFG alone: kernel/driver.inc's
         osapi_drv_cfg_x on row 0's blob, ES the fence."""
         r = mu.reg_read
+        if intno != RARE:               # a CPU fault (#DE from a hole's max
+            check(False, "int %02Xh raised" % intno)    # of 0): stop here,
+            mu.emu_stop()               # not one byte into the instruction
+            return
         ip = r(UC_X86_REG_IP)
         ix = mu.mem_read(r(UC_X86_REG_CS) * 16 + ip, 1)[0]
         mu.reg_write(UC_X86_REG_IP, ip + 1)
@@ -282,13 +286,19 @@ def level_cases(image, syms):
     check(set(m.outs(SB + 4)) == {0x22},
           "levels: nothing saved, nothing restored - the probe's master "
           "alone (%s)" % m.outs(SB + 4))
+    # ...the Ports view moves the pin, and something else writes a pair,
+    # after the probe staged the blob: a SET must write back the KERNEL's
+    m.blob[0] = 0x99
+    m.blob[5:7] = bytes((20, 20))               # channel 2, not marked saved
     _, _, _, cf = m.run("mix_set", ax=9, cx=0x3264, keep=(UC_X86_REG_CX,
                                                          UC_X86_REG_SI))
     check(not cf and m.cfgw == 1, "levels: Aux 100/50%% saved once (%d)" % m.cfgw)
     check(m.blob[19:21] == bytes((0x80 | 100, 50)),
           "levels: Aux's pair is blob 19..20 (%s)" % m.blob[19:21].hex())
-    check(m.blob[0] == 0x98 and not any(m.blob[1:19]),
-          "levels: the pin and the other pairs are untouched")
+    check(m.blob[0] == 0x99 and m.blob[5:7] == bytes((20, 20))
+          and not any(m.blob[1:5]) and not any(m.blob[7:19]),
+          "levels: the pin and the other pairs are the kernel's, untouched "
+          "(%s)" % m.blob.hex())
     m.run("mix_set", ax=9, cx=0x3264)
     check(m.cfgw == 1, "levels: the same pair again owes nothing")
     m.run("mix_set", ax=0, cx=0x4B4B)
@@ -304,7 +314,11 @@ def level_cases(image, syms):
                 mixer={0x22: 0x99, 0x04: 0x99, 0x26: 0x99, 0x28: 0x00,
                        0x2E: 0x00, 0x0A: 0x00, 0x3A: 0x00})
     p.run("sbl_ess_setup")
+    p.io.clear()
     p.run("mix_probe", keep=ALL)
+    check(p.outs(SB + 4).count(0x3A) == 1,
+          "levels: the saved Bass (3Ah's other name on an ESS) is skipped, "
+          "only Aux B selects 3Ah (%s)" % p.outs(SB + 4))
     check(p.mix[0x3A] == 0xF8, "levels: Aux B back at F8h after the power "
           "cycle (%02X)" % p.mix[0x3A])
     check(p.mix[0x22] == 0xAA, "levels: master back at 75%%, step 5 of 7 (%02X)" % p.mix[0x22])
@@ -314,7 +328,10 @@ def level_cases(image, syms):
     # a kernel from before the levels: the blob is the pin alone
     o = Machine(image, syms, blob=b"\x98")
     o.run("sbl_ess_setup")
-    o.run("mix_probe", keep=ALL)
+    o.mu.mem_write(BASE + syms["mix_lvbuf"] + 19, bytes((0x80 | 100, 50)))
+    o.run("mix_probe", keep=ALL)                # (a stale saved Aux B above)
+    check(o.mix[0x3A] == 0x00, "levels: an older kernel's short read "
+          "restores nothing, whatever the buffer held (%02X)" % o.mix[0x3A])
     _, _, _, cf = o.run("mix_set", ax=9, cx=0x3264)
     check(not cf and o.mix[0x3A] == 0xF8 and o.cfgw == 0 and o.blob == b"\x98",
           "levels: an older kernel - the SET is made, nothing is saved")
@@ -365,6 +382,15 @@ def mpu_cases(image, syms):
     print("essaux: MPU-401 UART-mode probe, stale input, close, detach and reload checked")
 
 
+def broken_restore(b, syms):
+    p, r = syms["mix_probe"], syms["mix_restore"]
+    at = next(i for i in range(p, syms["mix_probe.bad"])
+              if b[i] == 0xE8 and (i + 3 + int.from_bytes(b[i + 1:i + 3],
+                                   "little")) & 0xFFFF == r)
+    b[at:at + 3] = b"\x90\x90\x90"           # the probe's restore
+    return b
+
+
 def broken(image, syms):
     """The three fixes taken out again, byte by byte, at their own labels."""
     b = bytearray(image)
@@ -378,12 +404,7 @@ def broken(image, syms):
     at = bytes(b[d:syms["mix_get"]]).index(bytes((0x80, 0x7C, 0x03, 0x00))) + d + 4
     assert b[at] == 0x74, "mix_desc's missing-channel test moved"
     b[at:at + 2] = b"\x90\x90"
-    p, r = syms["mix_probe"], syms["mix_restore"]
-    at = next(i for i in range(p, syms["mix_probe.bad"])
-              if b[i] == 0xE8 and (i + 3 + int.from_bytes(b[i + 1:i + 3],
-                                   "little")) & 0xFFFF == r)
-    b[at:at + 3] = b"\x90\x90\x90"           # the probe's restore
-    return bytes(b)
+    return bytes(broken_restore(b, syms))
 
 
 def main():
@@ -402,11 +423,16 @@ def main():
         mixer_cases(bad, syms)
         level_cases(bad, syms)
         mpu_cases(bad, syms)
-        QUIET = False
         n = len(FAILS) - len(kept)
+        # ...and the restore's NOP ALONE, which the other three would hide
+        level_cases(bytes(broken_restore(bytearray(image), syms)), syms)
+        nr = len(FAILS) - len(kept) - n
+        QUIET = False
         FAILS[:] = kept
         check(n > 0, "--break's driver fails")
-        print("essaux: the broken arm failed %d assertions, as it must" % n)
+        check(nr > 0, "--break's restore NOP alone fails the levels")
+        print("essaux: the broken arm failed %d assertions, the restore's "
+              "NOP alone %d, as they must" % (n, nr))
     print("essaux: %d checks, %d failed (scripted ports; no physical card)"
           % (CHECKS, len(FAILS)))
     return bool(FAILS)

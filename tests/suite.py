@@ -24503,11 +24503,13 @@ SOAK = [
         "input, a close keeps UART mode, a detach leaves it and a reload "
         "finds it again. The levels' memory (34.15.2), with OSAPI_DRV_CFG "
         "modelled as row 0's blob: a SET saves its pair once and leaves the "
-        "pin, a refused one saves nothing, the probe puts a saved Aux B back "
-        "on a power-cycled card and saves nothing, and an older kernel's "
-        "one-byte blob is neither read nor written. The row runs --break "
-        "itself (the second RESET, the detach's RESET, the missing-channel "
-        "test and the probe's restore NOPed) and fails unless that arm fails",
+        "pin and the other pairs as the kernel holds them, a refused one saves "
+        "nothing, the probe puts a saved Aux B back on a power-cycled card, "
+        "skips a saved Bass (3Ah on an ESS) and saves nothing, and an older "
+        "kernel's one-byte blob restores nothing and is never written. The "
+        "row runs --break itself (the second RESET, the detach's RESET, the "
+        "missing-channel test and the probe's restore NOPed) and fails unless "
+        "that arm fails, and the restore's NOP alone must fail too",
         needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
     Row("sbirq5", "soak", py("tests/sbirq5.py"), 3.0,
         "SPEC.md 34.5.6: SOUND.DRV REFUSES a Sound Blaster on IRQ 5 when IRQ 5 "

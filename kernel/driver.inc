@@ -806,7 +806,7 @@ DRV_SLVL_SZ equ 20              ; ...and the MIXER's levels (SPEC.md 34.15.2):
                                 ; left, right for channels 0..MIX_NCHAN-1,
                                 ; bit 7 of the left byte set once saved. Its
                                 ; own key ('SL') but the SOUND ROW's blob,
-                                ; after the pin. drivers/sound/sndpkg.inc's
+                                ; after the pin. drivers/sound/mixer.inc's
                                 ; MIX_LVL_SZ, held equal by t_mirror
 CFR_HDR     equ 4
 
@@ -1134,9 +1134,6 @@ DRV_CFG_MAPN equ ($ - %1 %+ _map) / 3
     db 1, DRV_PBLOB_SZ, CFG_SPIN    ; pins (51.9.2), a key each because a blob
     dw 'EP'                     ; belongs to a ROW (51.9.1)
     db 1, DRV_PBLOB_SZ, CFG_EPIN
-    dw 'SL'                     ; Sound Levels - the mixer's (34.15.2), the
-    db 1, DRV_SLVL_SZ, CFG_SLVL ; tail of the sound row's blob. Its own key,
-                                ; so an older file keeps its 'SP' pin
     dw 'TP'                     ; Theme Preset - which of Color's eight, its
     db 1, 7, CFG_THMP           ; stripes and the five colours it puts in the
                                 ; Color row (SPEC.md 76.14.14): ONE record, so
@@ -1163,6 +1160,14 @@ DRV_CFG_MAPN equ ($ - %1 %+ _map) / 3
     db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
     dw 'CI'                     ; mode-6 desktop ink (39.6)
     db 1, 1, CFG_CGAINK
+    dw 'SL'                     ; Sound Levels - the mixer's (34.15.2), the
+    db 1, DRV_SLVL_SZ, CFG_SLVL ; tail of the sound row's blob. Its own key,
+                                ; so an older file keeps its 'SP' pin. LAST,
+                                ; as every new key is: _ser writes in this
+                                ; order, and a kernel from before it reads
+                                ; its own CFG_FBUF (208) - a record put above
+                                ; 'JS' pushed JS..CI past that and an older
+                                ; boot lost all five
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
 CFG_NKEY    equ 22              ; Neither 'JS' nor 'ZP' is kern_emu's, which

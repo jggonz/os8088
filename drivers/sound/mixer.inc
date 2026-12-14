@@ -106,6 +106,7 @@ mix_probe:
     ; NOTHING IS SAVED FOR A DETACH TO PUT BACK (SPEC.md 34.15): the levels
     ; are the user's and stay on the card when the driver goes, through DOS
     ; mode's suspend and its reload (51.11), whose probe starts from them
+    ; - for every channel the restore above did not just put back
     or word [snd_services+DSV_CAPS], SND_CAP_MIXER
     jmp short .out
 .bad:
