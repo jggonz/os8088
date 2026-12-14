@@ -2,7 +2,7 @@
 """rrecon.py - REGULUS RUN'S CREDITS ECONOMY, MEASURED (docs/plans/REGULUS-CREDITS-PLAN.md).
 
 A TESTING TOOL, never shipped, and a MEASUREMENT: it moves no balance
-number. Two instruments over the game's own host models:
+number. Instruments over the game's own host models:
 
   census   the BOARDS a "path player" docks at, structurally: the cheapest
            forward path home -> REGULUS (path_of), every station of every
@@ -11,7 +11,8 @@ number. Two instruments over the game's own host models:
            in-system offers and the cross-system ones whose step 1 lands
            on the path ahead (within the header's lane limit). What a
            player is OFFERED, many galaxies a second - and the cap-4 rules
-           (cap_pick) compared on the same boards.
+           (cap_pick: 'fair' the BUILT one, 24.9.4; 'row', 'stn', 'mix'
+           round 1's candidates) compared on the same boards.
   play     THE PATH PLAYER, flown whole on rrplay's Run (the real stations,
            talks, fights, salvage, pods, markets): it docks at every
            station on the path, takes every in-system offer and every
@@ -19,20 +20,27 @@ number. Two instruments over the game's own host models:
            steps, visits every POI (arrival events, sites), works every
            wreck and belt, and carries ONE STACK of a moderate good from a
            system that makes it to the next one that wants it. Every
-           credit is LEDGERED by source (missions, encounters, trade,
-           costs), per system; the ledger closes against the bank.
-           `--frac 0.75` is the 75% player (each mission, POI, salvage and
-           trade taken with that chance); `--cap 4` caps each system's
-           boards to 4 posted offers (cap_pick's row-major rule).
+           credit is LEDGERED by source per system and closes against the
+           bank; every REWARD is valued at its resale where it is got
+           (round 2: an item booked to missions, encounters, pods or
+           salvage as it enters the hold - attr()). `--frac 0.75` is the
+           75% player (each mission, POI, salvage and trade taken with
+           that chance); the boards are capped as built (24.9.4) unless
+           `--nocap`; `--stacks N` carries N trade stacks.
            IMMORTAL by design (a measurement of income, not of survival):
            a death is COUNTED and the ship patched up; jump and sub fuel a
            station did not sell is bought at the base unit price, counted.
   prices   the OUTFIT ladder: upgrade grades, weapons by shop tier, at the
            station price levels (rrship.up_price, item_price's level)
-  report   the tables of the plan from `play` / `census` JSON
+  slots    (round 2, A.2) the arrival rolls and the records fired on the
+           path's systems, with the pool as loaded and as if the mission
+           region took no room in it
+  report   the tables of the plan from `play` / `census` JSON, and the
+           END STATE (12.7.5.3) each run's worth at REGULUS buys
 
     python3 tools/rrecon.py census [-n 1000] [--json F]
-    python3 tools/rrecon.py play [-n 100] [--frac 1.0] [--cap 0] [-j 4] [--json F]
+    python3 tools/rrecon.py play [-n 100] [--frac 1.0] [--nocap] [--stacks 1] [-j 4] [--json F]
+    python3 tools/rrecon.py slots [-n 100]
     python3 tools/rrecon.py prices
     python3 tools/rrecon.py report F.json [G.json ...]
     python3 tools/rrecon.py --selfcheck
@@ -56,6 +64,7 @@ import rrmsn as M       # noqa: E402
 import rrplay as P      # noqa: E402
 
 CLS = 0                         # WREN: the first run's class
+CAP0 = M.BOARD_CAP              # (24.9.4) the built cap, 4
 CAP = 4                         # the owner's proposal: a system's boards post at most 4
 # "a moderate good": the legal goods of mid value (ITEMS value 60..150) -
 # ALLOYS 60, MACHINES 90, MEDICINE 120, CIRCUITS 150 (the thirteen run
@@ -99,6 +108,8 @@ def cap_pick(rows, cap=CAP, rule='row'):
     rule 'stn': STATION-MAJOR - the first station's three, then the next;
     rule 'mix': two in-system rows (row 0, POI order) then two cross rows
     (row 1, then 2) -> the kept rows"""
+    if rule == 'fair':                  # (24.9.4, BUILT: rrmsn.board_quota's quotas)
+        return [r for r in rows if r[1] < r[2]['quota']]
     if rule == 'row':
         order = sorted(rows, key=lambda r: (r[1], r[0]))
     elif rule == 'stn':
@@ -138,9 +149,17 @@ class Ctx(object):
         sy, rec = self.system(i)
         dry = not SH.sys_stocks(SH.record_sold(rec, bytes(SH.STNREC_BYTES), i), i == self.g['home'])
         out = []
-        for so, poi in enumerate(stations_of(sy)):
-            run = M.Run(self.g, self.gseed, self.pool, here=i, rec=bytearray(rec))
-            for o in run.board(i, poi, sy['pois'][poi].get('faction', 0), dry):
+        cap0, M.BOARD_CAP = M.BOARD_CAP, 0          # (the full boards: the cap is a prefix)
+        try:
+            bs = [(so, poi, M.Run(self.g, self.gseed, self.pool, here=i, rec=bytearray(rec)).board(
+                i, poi, sy['pois'][poi].get('faction', 0), dry)) for so, poi in enumerate(stations_of(sy))]
+        finally:
+            M.BOARD_CAP = cap0
+        run = M.Run(self.g, self.gseed, self.pool, here=i, rec=bytearray(rec))
+        for so, poi, b in bs:
+            q = M.board_quota(self.gseed, i, rec, poi, cap=CAP0)
+            for o in b:
+                o['quota'] = q
                 o['poi'], o['scope'] = poi, run.header(o['hdr'])['scope']
                 o['limit'] = run.header(o['hdr'])['limit']
                 o['name'] = self.pool[o['hdr']].get('name', '?')
@@ -148,7 +167,7 @@ class Ctx(object):
         return out
 
 
-def census_one(gseed, rules=('row', 'stn', 'mix')):
+def census_one(gseed, rules=('fair', 'row', 'mix')):
     """-> dict: the path, and per path system (the last, REGULUS, left out:
     its business is the END MISSION) the boards' offers - in-system pay,
     cross-on-path pay (credited where step 1 lands), the rest, and the same
@@ -208,7 +227,8 @@ class PathPolicy(P.Human):
 
     name = 'path'
 
-    def __init__(self, frac=1.0, **kw):
+    def __init__(self, frac=1.0, stacks=1, **kw):
+        self.stacks = stacks
         P.Human.__init__(self, mistakes=0.0, risk=0.4, outfit=False, max_msn=M.PLAYER_N, reach=9,
                          hunt=1.0, trade=True, docks=99, skim=False, land=False, flee=0.35,
                          fuel_margin=1, hands='person', **kw)
@@ -299,6 +319,9 @@ class PathPolicy(P.Human):
             run.led_add('trade_got', got)
             run.led_add('trade_paid', plan[1])
             run.led_add('trades', 1)
+            if run.led:
+                run.led[-1].setdefault('tradelog', []).append(
+                    (plan[0], plan[4], plan[1], got, run.path.index(run.node) - plan[3]))
             g0 += got
             run.plan = None
         dock.sell_goods(keep=keep)
@@ -321,6 +344,7 @@ class PathPolicy(P.Human):
             m = tr.get(it)
             if not m or m['role'] != SH.R_P or not m['stock'] or not m['ask']:
                 continue
+            run.led_add('trade_opp', 1)
             if not self.picks(run, ('t', run.node, it)):
                 continue
             ahead = None
@@ -329,11 +353,13 @@ class PathPolicy(P.Human):
                     ahead = j
                     break
             if ahead is None:
+                run.led_add('trade_nodest', 1)
                 continue
-            q = min(SH.ITEMS[it]['stack'], m['stock'])
+            q = min(SH.ITEMS[it]['stack'] * self.stacks, m['stock'])
             c0 = run.v['credits']
-            if dock.buy_goods(it, q):
-                run.plan = (it, c0 - run.v['credits'], ahead)
+            got = dock.buy_goods(it, q)
+            if got:
+                run.plan = (it, c0 - run.v['credits'], ahead, k, got)
                 run.led_add('trade_bought', c0 - run.v['credits'])
                 return
 
@@ -371,28 +397,67 @@ class PathRun(P.Run):
     the cap (24.9's boards cut to CAP a system), IMMORTAL (a death counted,
     the hull made whole), its run ended on REGULUS's arrival"""
 
-    def __init__(self, gseed, policy, fm, cap=0, cap_rule='row', **kw):
+    def __init__(self, gseed, policy, fm, **kw):
         P.Run.__init__(self, gseed, CLS, policy, fm, **kw)
         self.path = path_of(self.g)
         self.plan = None
-        self.cap, self.cap_rule = cap, cap_rule
         self.led = []
-        self._caps = {}
         self.credits0 = self.v['credits']
-        if cap:
-            self._wrap_board()
+        self._booked = 0
 
     # -- the ledger
     def led_add(self, k, n):
         if self.led:
             self.led[-1][k] = self.led[-1].get(k, 0) + n
 
+    def resale(self, hold=None):
+        """the hold's goods at what a station here would pay (A.1): an
+        item's value x STN_NUM sell % x this system's price level - the
+        mission crates nothing (rrship.sell_price's rule without a
+        station's own +-12% vary)"""
+        lv = SH.STN_NUM['level'][min(7, self.g['nodes'][self.node]['tier'])]
+        v = 0
+        for it, n in (self.v['hold'] if hold is None else hold):
+            if not it or SH.is_msn_item(it):
+                continue
+            x = SH.item(it, self.v.get('arm')) if it >= SH.I_ARMOURY else SH.ITEMS[it]
+            v += x['value'] * (1 if it >= SH.I_ARMOURY else n)
+        return v * SH.STN_NUM['sell'] * lv // 10000
+
+    def book(self, k, v):
+        """an item value acquired, booked to source k (A.1)"""
+        if v:
+            self.led_add(k, v)
+            if not k.endswith('_fuel'):     # (site_here nets the ITEMS booked inside it)
+                self._booked += v
+
     def talk_apply(self, c, kind=None):
         gain = c['credits'] - self.v['credits']
+        src = {'offer': 'msn', 'step': 'msn', 'event': 'enc', 'site': 'enc',
+               'hail': 'enc'}.get(kind, 'other')
         if gain:
-            self.led_add({'offer': 'msn', 'step': 'msn', 'event': 'enc_talk', 'site': 'enc_talk',
-                          'hail': 'enc_talk'}.get(kind, 'other_talk'), gain)
+            self.led_add({'msn': 'msn', 'enc': 'enc_talk'}.get(src, 'other_talk'), gain)
+        h0, j0, s0 = self.resale(), self.sh['jfuel'], self.sh['sfuel']
         P.Run.talk_apply(self, c, kind)
+        self.book(src + '_items', self.resale() - h0)
+        self.book(src + '_fuel', max(0, self.sh['jfuel'] - j0) * SH.FUEL['price_j']
+                  + max(0, self.sh['sfuel'] - s0) * SH.FUEL['price_s'])
+
+    def put(self, it, n, why):
+        h0 = self.resale()
+        r = P.Run.put(self, it, n, why)
+        self.book('pods' if why == 'pod' else 'other_items', self.resale() - h0)
+        return r
+
+    def work(self, poi):
+        h0 = self.resale()
+        P.Run.work(self, poi)
+        self.book('salvage', self.resale() - h0)
+
+    def site_here(self, poi):
+        h0, b0 = self.resale(), self._booked
+        P.Run.site_here(self, poi)
+        self.book('salvage', self.resale() - h0 - (self._booked - b0))
 
     def arrive(self, start=False):
         nd = self.g['nodes'][self.node]
@@ -401,7 +466,8 @@ class PathRun(P.Run):
         if self.node != self.g['regulus']:
             self.led.append(dict(node=self.node, col=nd['col'], tier=nd['tier'],
                                  stations=len(stations_of(sy)), pois=len(sy['pois']),
-                                 cr_in=self.v['credits'], sp0=dict(self.spent), er0=dict(self.earned)))
+                                 cr_in=self.v['credits'], sp0=dict(self.spent), er0=dict(self.earned),
+                                 us0=dict(self.used), held_in=self.resale()))
         P.Run.arrive(self, start)
         if not start and self.node == self.g['regulus']:
             self.finish('regulus', 'REGULUS reached')
@@ -413,8 +479,12 @@ class PathRun(P.Run):
         L = self.led[-1]
         for k in ('repair', 'rearm', 'fines', 'parley', 'fuel'):
             L[k] = L.get(k, 0) + self.spent[k] - L['sp0'][k]
+        for k in ('fight', 'kill', 'fight_won', 'fight_escaped', 'flee', 'parley_pay', 'event',
+                  'fight-event', 'hail-event', 'civil-event', 'site_visit', 'salvage_wreck',
+                  'salvage_belt', 'pod_pick', 'msn_step', 'weapon_drop'):
+            L['n_' + k] = self.used[k] - L['us0'].get(k, 0)
         L['cr_out'] = self.v['credits']
-        del L['sp0'], L['er0']
+        del L['sp0'], L['er0'], L['us0']
 
     def finish(self, why, detail):
         if why in ('killed', 'adrift', 'stranded', 'broke'):
@@ -460,37 +530,17 @@ class PathRun(P.Run):
                     out.append(it)
         return out
 
-    # -- the cap
-    def _wrap_board(self):
-        run, orig = self, self.msn.board
-
-        def board(node, poi, sfac, dry):
-            got = orig(node, poi, sfac, dry)
-            keep = run.cap_rows(node, dry)
-            return [o for o in got if (poi, o['row']) in keep]
-        self.msn.board = board
-
-    def cap_rows(self, node, dry):
-        """the (POI, row) a system's boards keep under the cap: every
-        station's board as rolled (no log, nothing taken), cap_pick"""
-        if node not in self._caps:
-            sy, rec = self.system(node)
-            rows = []
-            for so, poi in enumerate(stations_of(sy)):
-                m = M.Run(self.g, self.gseed, self.pool, here=node, rec=bytearray(rec))
-                for o in m.board(node, poi, sy['pois'][poi].get('faction', 0), dry):
-                    rows.append((so, o['row'], (poi, o['row'])))
-            self._caps[node] = {x[2] for x in cap_pick(rows, self.cap, self.cap_rule)}
-        return self._caps[node]
-
 
 def play_one(job):
-    gseed, frac, cap, rule, samples = job
+    """(gseed, frac, cap, stacks, samples) -> the run's ledger. cap 0: the
+    boards uncapped (rrmsn.BOARD_CAP 0, the tree before 24.9.4)"""
+    gseed, frac, cap, stacks, samples = job
     global _FM
     if _FM is None:
         _FM = P.FightModel(False, samples, CACHE)
-    pol = PathPolicy(frac)
-    r = PathRun(gseed, pol, _FM, cap=cap, cap_rule=rule, pilot=P.PILOTS['person'], seed=7)
+    M.BOARD_CAP = CAP0 if cap else 0
+    pol = PathPolicy(frac, stacks=stacks)
+    r = PathRun(gseed, pol, _FM, pilot=P.PILOTS['person'], seed=7)
     t0 = time.time()
     try:
         r.play()
@@ -503,15 +553,34 @@ def play_one(job):
     for L in r.led:
         if 'cr_out' not in L:
             L['cr_out'] = r.v['credits']
-            L.pop('sp0', None)
-            L.pop('er0', None)
+            for k in ('sp0', 'er0', 'us0'):
+                L.pop(k, None)
         sysl.append(L)
-    return dict(gseed=gseed, frac=frac, cap=cap, rule=rule, end=r.end, err=err, path=r.path,
+    return dict(gseed=gseed, frac=frac, cap=cap, stacks=stacks, end=r.end, err=err, path=r.path,
                 hops=len(r.path) - 1, credits0=r.credits0, credits=r.v['credits'], systems=sysl,
-                wall=round(time.time() - t0, 2), new=dict(_FM.new))
+                held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new))
 
 
 _FM = None
+
+
+SOURCES = ('missions', 'encounters', 'pods', 'salvage', 'trade')
+
+
+def attr(L):
+    """(A.1) a system's income by SOURCE, every reward at its resale value
+    where it was GOT (an item booked when it entered the hold, at what a
+    station here would pay; fuel at the base unit): -> dict(missions,
+    encounters (gross), pods, salvage, trade, costs (rearm, repair,
+    parleys, fines), fuel)"""
+    g = L.get
+    return dict(missions=g('msn', 0) + g('msn_items', 0) + g('msn_fuel', 0),
+                encounters=g('enc_talk', 0) + g('enc_items', 0) + g('enc_fuel', 0) + g('other_talk', 0)
+                + g('other_items', 0) + g('other_fuel', 0),
+                pods=g('pods', 0), salvage=g('salvage', 0),
+                trade=g('trade_got', 0) - g('trade_paid', 0),
+                costs=g('repair', 0) + g('rearm', 0) + g('parley', 0) + g('fines', 0),
+                fuel=g('fuel', 0))
 
 
 def sys_sums(L):
@@ -531,8 +600,8 @@ def price_table():
     rows = []
     for t in range(8):
         st = dict(level=lv[t])
-        g = [SH.up_price(st, k) for k in (1, 2, 3)]
-        rows.append(dict(tier=t, level=lv[t], g1=g[0], g2=g[1], g3=g[2], to3=sum(g),
+        g = [SH.up_price(st, k) for k in range(1, SH.UP_GRADE_MAX + 1)]
+        rows.append(dict(tier=t, level=lv[t], g=g, to3=sum(g[:3]), to5=sum(g),
                          weapons=[(SH.WEAPONS[w]['name'], SH.WEAPONS[w]['value'] * lv[t] // 100)
                                   for w in SH.shop_weapons(t)]))
     return rows
@@ -546,11 +615,13 @@ def costs_at(level):
     st = dict(level=level)
     g1 = SH.up_price(st, 1)
     to3 = sum(SH.up_price(st, k) for k in (1, 2, 3))
+    top = sum(SH.up_price(st, k) for k in range(1, SH.UP_GRADE_MAX + 1))
     n = len(IMPORTANT)
     mid = 1500 * level // 100                   # SERPENTINE / ARBALEST / STARLING, value 1500
     fee = max(SH.SWAP_MIN, 1500 * SH.SWAP_PCT // 100)
-    return dict(all_g1=n * g1, all_g3=n * to3, weapon_g3=mid + fee + n * to3,
-                weapon_rp3=mid + fee + 2 * to3)
+    end = sum(SH.UP_PRICE[g - 1] for _, g in END_ORDER) * level // 100
+    return dict(all_g1=n * g1, all_g3=n * to3, all_top=n * top, weapon_rp3=mid + fee + 2 * to3,
+                weapon_top=mid + fee + n * top, end_state=end)
 
 
 # ---------------------------------------------------------------- report
@@ -561,65 +632,98 @@ def _q(xs):
 
 
 def report_play(res, out=sys.stdout, title=''):
-    """per column and per jump: missions / encounters / trade / total, the
-    shares, cumulative; and by station count"""
+    """(A.1) per column and per jump, income by SOURCE (every reward at its
+    resale value where it was got), the costs, the net and the shares; by
+    station count; (A.3) the costs and the fights; the trades"""
     w = out.write
     ok = [r for r in res if not r['err']]
     w('## %s  (%d galaxies, %d errors)\n\n' % (title, len(ok), len(res) - len(ok)))
     bycol = {}
     for r in ok:
         for L in r['systems']:
-            bycol.setdefault(L['col'], []).append(sys_sums(L) + (L,))
-    w('| col | systems | missions mean/med | encounters mean/med | trade mean/med | TOTAL mean/med | '
-      'msn % | enc % | trade % | fuel spent | deaths/sys |\n|---|---|---|---|---|---|---|---|---|---|---|\n')
+            bycol.setdefault(L['col'], []).append((attr(L), L))
+    m = statistics.mean
+    w('| col | systems | missions | encounters (gross) | pods | salvage | trade | costs | NET mean / med | '
+      'msn % | enc % | pods+salv % | trade % |\n|' + '---|' * 13 + '\n')
     for c in sorted(bycol):
         xs = bycol[c]
-        ms, en, tr = [x[0] for x in xs], [x[1] for x in xs], [x[2] for x in xs]
-        tot = [a + b + d for a, b, d in zip(ms, en, tr)]
-        T = sum(ms) + sum(max(0, e) for e in en) + sum(max(0, t) for t in tr)
-        w('| %d | %d | %.0f / %.0f | %.0f / %.0f | %.0f / %.0f | %.0f / %.0f | %.0f | %.0f | %.0f | %.0f | %.2f |\n'
-          % ((c, len(xs)) + _q(ms) + _q(en) + _q(tr) + _q(tot) +
-             (100 * sum(ms) / T if T else 0, 100 * sum(max(0, e) for e in en) / T if T else 0,
-              100 * sum(max(0, t) for t in tr) / T if T else 0,
-              statistics.mean(x[3] for x in xs), statistics.mean(x[4].get('deaths', 0) for x in xs))))
-    # by jump: system k of the path (k = 0 home); cumulative earned BEFORE jump k
-    w('\n| jump k | cum. missions | cum. encounters | cum. trade | cum. TOTAL mean / median | bank on arrival mean / median |\n'
-      '|---|---|---|---|---|---|\n')
+        A = {k: [x[0][k] for x in xs] for k in SOURCES + ('costs',)}
+        net = [sum(x[0][k] for k in SOURCES) - x[0]['costs'] for x in xs]
+        G_ = sum(max(0, sum(A[k])) for k in SOURCES) or 1
+        w('| %d | %d | %.0f | %.0f | %.0f | %.0f | %.0f | %.0f | %.0f / %.0f | %.0f | %.0f | %.0f | %.0f |\n' % (
+            (c, len(xs)) + tuple(m(A[k]) for k in SOURCES) + (m(A['costs']),) + _q(net) +
+            (100 * sum(A['missions']) / G_, 100 * sum(A['encounters']) / G_,
+             100 * (sum(A['pods']) + sum(A['salvage'])) / G_, 100 * max(0, sum(A['trade'])) / G_)))
+    tot = {k: sum(attr(L)[k] for r in ok for L in r['systems']) for k in SOURCES + ('costs',)}
+    G_ = sum(max(0, tot[k]) for k in SOURCES) or 1
+    w('| all | | %s | **gross shares**: missions %.0f%%, encounters %.0f%%, pods %.0f%%, salvage %.0f%%, '
+      'trade %.0f%%; costs = %.0f%% of gross |\n\n' % (
+          ' | '.join('%.0f' % (tot[k] / max(1, len(ok))) for k in SOURCES), *[100 * max(0, tot[k]) / G_ for k in SOURCES],
+          100 * tot['costs'] / G_))
+    w('| jump k | cum. missions | cum. encounters | cum. pods+salvage | cum. trade | cum. costs | cum. NET mean / med '
+      '| WORTH on arrival (bank + hold at resale) mean / med |\n|---|---|---|---|---|---|---|---|\n')
     for k in range(1, 11):
-        cm, ce, ct, tt, bank = [], [], [], [], []
+        rows = []
         for r in ok:
             if len(r['systems']) < k:
                 continue
-            s = [sys_sums(L) for L in r['systems'][:k]]
-            cm.append(sum(x[0] for x in s))
-            ce.append(sum(x[1] for x in s))
-            ct.append(sum(x[2] for x in s))
-            tt.append(cm[-1] + ce[-1] + ct[-1])
-            bank.append(r['systems'][k - 1]['cr_out'])
-        if len(tt) < max(3, len(ok) // 4):
+            a = [attr(L) for L in r['systems'][:k]]
+            S_ = {q: sum(x[q] for x in a) for q in SOURCES + ('costs',)}
+            L = r['systems'][k - 1]
+            nxt = r['systems'][k] if len(r['systems']) > k else None
+            worth = (nxt['cr_in'] + nxt['held_in']) if nxt else (r['credits'] + r['held'])
+            rows.append((S_, worth))
+        if len(rows) < max(3, len(ok) // 4):
             break
-        w('| %d (n=%d) | %.0f | %.0f | %.0f | %.0f / %.0f | %.0f / %.0f |\n'
-          % ((k, len(tt), statistics.mean(cm), statistics.mean(ce), statistics.mean(ct)) + _q(tt) + _q(bank)))
-    # by station count
-    w('\n| stations | systems | missions mean/med | encounters mean | trade mean | TOTAL mean |\n|---|---|---|---|---|---|\n')
+        net = [sum(x[0][q] for q in SOURCES) - x[0]['costs'] for x in rows]
+        w('| %d (n=%d) | %.0f | %.0f | %.0f | %.0f | %.0f | %.0f / %.0f | %.0f / %.0f |\n' % (
+            (k, len(rows), m(x[0]['missions'] for x in rows), m(x[0]['encounters'] for x in rows),
+             m(x[0]['pods'] + x[0]['salvage'] for x in rows), m(x[0]['trade'] for x in rows),
+             m(x[0]['costs'] for x in rows)) + _q(net) + _q([x[1] for x in rows])))
+    w('\n| stations | systems | missions mean / med | encounters | pods+salvage | trade | costs | NET |\n'
+      '|---|---|---|---|---|---|---|---|\n')
     bys = {}
     for r in ok:
         for L in r['systems']:
-            bys.setdefault(min(4, L['stations']), []).append(sys_sums(L))
-    for s in sorted(bys):
-        xs = bys[s]
-        w('| %s | %d | %.0f / %.0f | %.0f | %.0f | %.0f |\n' % (
-            '4+' if s == 4 else s, len(xs), *_q([x[0] for x in xs]), statistics.mean(x[1] for x in xs),
-            statistics.mean(x[2] for x in xs), statistics.mean(x[0] + x[1] + x[2] for x in xs)))
+            bys.setdefault(min(4, L['stations']), []).append(attr(L))
+    for st_ in sorted(bys):
+        xs = bys[st_]
+        w('| %s | %d | %.0f / %.0f | %.0f | %.0f | %.0f | %.0f | %.0f |\n' % (
+            ('4+' if st_ == 4 else st_, len(xs)) + _q([x['missions'] for x in xs]) +
+            (m(x['encounters'] for x in xs), m(x['pods'] + x['salvage'] for x in xs), m(x['trade'] for x in xs),
+             m(x['costs'] for x in xs), m(sum(x[q] for q in SOURCES) - x['costs'] for x in xs))))
+    # (A.3) the costs and what earns them
+    w('\n| col | fights | kills | fled/escaped | parleys paid | deaths | rearm | repair | parley CR | events | '
+      'pods value | encounter talks | salvage |\n|' + '---|' * 13 + '\n')
+    for c in sorted(bycol):
+        xs = [x[1] for x in bycol[c]]
+        g = lambda k: m(L.get(k, 0) for L in xs)     # noqa: E731
+        w('| %d | %.2f | %.2f | %.2f | %.2f | %.2f | %.0f | %.0f | %.0f | %.2f | %.0f | %.0f | %.0f |\n' % (
+            c, g('n_fight'), g('n_kill'), g('n_fight_escaped'), g('n_parley_pay'), g('deaths'), g('rearm'),
+            g('repair'), g('parley'), g('n_event'), g('pods'), g('enc_talk') + g('enc_items') + g('enc_fuel'),
+            g('salvage')))
     tk = sum(L.get('msn_taken', 0) for r in ok for L in r['systems'])
     dn = sum(L.get('msn_done', 0) for r in ok for L in r['systems'])
-    lf = sum(L.get('log_full', 0) for r in ok for L in r['systems'])
-    tr = sum(L.get('trades', 0) for r in ok for L in r['systems'])
+    tl = [t for r in ok for L in r['systems'] for t in L.get('tradelog', [])]
+    opp = sum(L.get('trade_opp', 0) for r in ok for L in r['systems'])
+    nod = sum(L.get('trade_nodest', 0) for r in ok for L in r['systems'])
     dt = sum(L.get('deaths', 0) for r in ok for L in r['systems'])
-    w('\nmissions taken %d, DONE %d (%.0f%%), refused LOG FULL %d; trades %d (%.1f a run); deaths %d '
-      '(%.2f a run); ends %s\n\n' % (tk, dn, 100.0 * dn / tk if tk else 0, lf, tr, tr / max(1, len(ok)),
-                                     dt, dt / max(1, len(ok)),
-                                     {e: sum(1 for r in ok if r['end'] == e) for e in set(r['end'] for r in ok)}))
+    w('\nmissions taken %d, DONE %d (%.0f%%); deaths %d (%.2f a run); ends %s\n' % (
+        tk, dn, 100.0 * dn / tk if tk else 0, dt, dt / max(1, len(ok)),
+        {e: sum(1 for r in ok if r['end'] == e) for e in set(r['end'] for r in ok)}))
+    if tl:
+        w('trades: %d (%.2f a run); a trade %.1f units, paid %.0f, got %.0f, profit %.0f (%.0f a unit, %.0f%% '
+          'of the stake), %.1f systems from buy to sale; %d systems MADE a moderate good with stock, %d of '
+          'them had no WANTS ahead on the path\n' % (
+              len(tl), len(tl) / max(1, len(ok)), m(t[1] for t in tl), m(t[2] for t in tl), m(t[3] for t in tl),
+              m(t[3] - t[2] for t in tl), m((t[3] - t[2]) / max(1, t[1]) for t in tl),
+              100 * m((t[3] - t[2]) / max(1, t[2]) for t in tl), m(t[4] for t in tl), opp, nod))
+        bygood = {}
+        for t in tl:
+            bygood.setdefault(t[0], []).append(t[3] - t[2])
+        w('by good: %s\n' % ', '.join('%s %d x %.0f' % (SH.ITEMS[i]['name'], len(v), m(v))
+                                     for i, v in sorted(bygood.items())))
+    w('\n')
 
 
 def report_census(res, out=sys.stdout):
@@ -673,12 +777,12 @@ def report_census(res, out=sys.stdout):
 
 def report_prices(out=sys.stdout):
     w = out.write
-    w('| tier | level % | grade 1 | grade 2 | grade 3 | 0 -> 3 | 5 x (0 -> 3) | shop weapons (price at level) |\n'
-      '|---|---|---|---|---|---|---|---|\n')
+    G_ = SH.UP_GRADE_MAX
+    w('| tier | level %% | %s | 0 -> 3 | 0 -> %d | shop weapons (price at level) |\n|%s\n' % (
+        ' | '.join('grade %d' % g for g in range(1, G_ + 1)), G_, '---|' * (G_ + 5)))
     for r in price_table():
-        w('| %d | %d | %d | %d | %d | %d | %d | %s |\n' % (r['tier'], r['level'], r['g1'], r['g2'], r['g3'],
-                                                        r['to3'], 5 * r['to3'],
-                                                        ', '.join('%s %d' % x for x in r['weapons'])))
+        w('| %d | %d | %s | %d | %d | %s |\n' % (r['tier'], r['level'], ' | '.join(str(x) for x in r['g']),
+                                              r['to3'], r['to5'], ', '.join('%s %d' % x for x in r['weapons'])))
     w('\n')
 
 
@@ -690,7 +794,7 @@ def afford(res, level_of_jump=None):
     for r in res:
         if r['err']:
             continue
-        for ms in ('all_g1', 'all_g3', 'weapon_rp3', 'weapon_g3'):
+        for ms in ('all_g1', 'all_g3', 'weapon_rp3', 'all_top', 'end_state', 'weapon_top'):
             got = None
             for k, L in enumerate(r['systems']):
                 need = costs_at(SH.STN_NUM['level'][min(7, L['tier'])])[ms]
@@ -702,6 +806,56 @@ def afford(res, level_of_jump=None):
                     break
             out.setdefault(ms, []).append(got)
     return out
+
+
+# (12.7.5.3) THE OWNER'S END STATE at REGULUS for a path player: three
+# upgrades maxed and one weapon upgrade maxed (TURN, SPEED, CAPACITY; POWER),
+# a couple at grade 3 (RATE, the SHIELD's REGULATOR), everything else at
+# least grade 2 (the PLANT's OUTPUT and STORE). END_ORDER is how a player
+# who makes those choices buys: everything to grade 2, then the grade 3s,
+# then the four on to grade 4 and to 5 - (stat, grade) a purchase
+END_G5 = ('TURN', 'SPEED', 'CAPACITY', 'POWER')
+END_G3 = ('RATE', 'REGULATOR')
+END_G2 = ('OUTPUT', 'STORE')
+END_ORDER = ([(st, g) for g in (1, 2) for st in END_G5 + END_G3 + END_G2] +
+             [(st, 3) for st in END_G3 + END_G5] + [(st, 4) for st in END_G5] + [(st, 5) for st in END_G5])
+
+
+def end_state(worth, level):
+    """what END_ORDER's purchases `worth` buys at a price `level` % ->
+    (purchases made, the grades reached {stat: g}, CR left)"""
+    got, left = {}, worth
+    n = 0
+    for st, g in END_ORDER:
+        p = SH.UP_PRICE[g - 1] * level // 100
+        if p > left:
+            break
+        left -= p
+        got[st] = g
+        n += 1
+    return n, got, left
+
+
+def report_end(res, out=sys.stdout, title='', level=120):
+    """(12.7.5.3) the END STATE each run's worth at REGULAR's arrival buys
+    (no upgrade bought on the way, so none of its payback counted)"""
+    w = out.write
+    ok = [r for r in res if not r['err']]
+    worth = sorted(r['credits'] + r['held'] for r in ok)
+    tot = sum(SH.UP_PRICE[g - 1] for _, g in END_ORDER) * level // 100
+    w('END STATE (%s, prices at level %d%%: the whole basket %d CR; worth at REGULUS mean %.0f, median %.0f): '
+      '%d of %d runs buy all of it\n\n' % (title, level, tot, statistics.mean(worth), statistics.median(worth),
+                                          sum(1 for x in worth if end_state(x, level)[0] == len(END_ORDER)),
+                                          len(worth)))
+    w('| quantile | worth | grades reached (TURN SPEED CAPACITY POWER / RATE REGULATOR / OUTPUT STORE) | CR left |\n'
+      '|---|---|---|---|\n')
+    for q, lab in ((0.1, '10%'), (0.25, '25%'), (0.5, 'median'), (0.75, '75%'), (0.9, '90%')):
+        x = worth[min(len(worth) - 1, int(q * len(worth)))]
+        n, got, left = end_state(x, level)
+        w('| %s | %d | %s / %s / %s | %d |\n' % (lab, x, ' '.join(str(got.get(s_, 0)) for s_ in END_G5),
+                                                 ' '.join(str(got.get(s_, 0)) for s_ in END_G3),
+                                                 ' '.join(str(got.get(s_, 0)) for s_ in END_G2), left))
+    w('\n')
 
 
 def report_afford(res, out=sys.stdout, title=''):
@@ -717,6 +871,41 @@ def report_afford(res, out=sys.stdout, title=''):
         else:
             w('| %s | - | - | - | %d of %d |\n' % (ms, nv, len(xs)))
     w('\n')
+
+
+# ---------------------------------------------------------------- slots (A.2)
+def slots_one(gseed):
+    """(A.2) "are missions eating encounter locations?" - on the path's
+    systems: the arrival roll's hits (rrenc.arrival_roll, a function of the
+    place alone) and the POIs whose roll FIRES a record (rrenc.poi_entry
+    over the run's pool), with the pool the run loads and with a pool rolled
+    as if the mission region took no room in THE POOL's cap (POOL_MAX + its
+    records) -> {'hits', 'fire', 'fire0', 'enc', 'enc0', 'msn'} sums"""
+    import rrenc as E
+    raw = P.enc_pack()
+    _, d = E.pack_dir(raw)
+    nm = sum(x['nrec'] for x in E.msn_dir(d))
+    c = Ctx(gseed)
+    known = SH.run_known(SH.meta_new(), 0)
+    out = dict(sys=0, hits=0, fire=0, fire0=0, enc=0, enc0=0, msn=nm)
+    pools = {}
+    for tag, cap in (('', E.POOL_MAX), ('0', E.POOL_MAX + nm)):
+        ld = E.ram_load(gseed, c.g, raw, E.RUN_BUDGET, known, cap=cap)
+        pools[tag] = ld['pool']
+        out['enc' + tag] = sum(1 for r in ld['pool'] if r['trig'] != E.TRIG_MISSION)
+    for n in c.path[:-1]:
+        sy, _ = c.system(n)
+        nd = c.g['nodes'][n]
+        out['sys'] += 1
+        for i, p in enumerate(sy['pois']):
+            if p['kind'] == N.K_GATE:
+                continue
+            out['hits'] += bool(E.arrival_roll(gseed, n, i, p, False, None)[0])
+            for tag in ('', '0'):
+                if E.poi_entry(gseed, n, i, p, nd['faction'], sy['tier'], pools[tag], 0,
+                               pois=sy['pois']) is not None:
+                    out['fire' + tag] += 1
+    return out
 
 
 # ---------------------------------------------------------------- selfcheck
@@ -758,10 +947,15 @@ def selfcheck():
     chk(a == b and a['systems'], 'census is deterministic')
     # the price ladder is rrship's
     st = dict(level=100)
-    chk([SH.up_price(st, k) for k in (1, 2, 3)] == [200, 600, 1000] and SH.UP_GRADE_MAX == 3,
-        'the upgrade ladder is 200 / 600 / 1000 at level 100 (UP_VALUE x (2g - 1))')
+    chk([SH.up_price(st, k) for k in range(1, SH.UP_GRADE_MAX + 1)] == list(SH.UP_PRICE)
+        and SH.UP_GRADE_MAX == 5, 'the upgrade ladder is rrship.UP_PRICE at level 100 (12.7.5.3)')
+    # the end state's arithmetic: a worth of exactly the basket buys all of it, a CR less does not
+    tot = sum(SH.UP_PRICE[g - 1] for _, g in END_ORDER)
+    chk(end_state(tot, 100)[0] == len(END_ORDER) and end_state(tot - 1, 100)[0] == len(END_ORDER) - 1
+        and end_state(tot, 100)[1] == dict([(x, 5) for x in END_G5] + [(x, 3) for x in END_G3]
+                                         + [(x, 2) for x in END_G2]), 'the END STATE basket (%d CR)' % tot)
     # one path run: the ledger CLOSES against the bank
-    r = play_one((6, 1.0, 0, 'row', 2))
+    r = play_one((6, 1.0, 0, 1, 2))
     chk(r['err'] is None and r['end'] == 'regulus', 'a path run reaches REGULUS (%s %s)' % (r['end'], r['err']))
     if r['err'] is None:
         tot = sum(sum(sys_sums(L)[:3]) - L.get('fuel', 0) for L in r['systems'])
@@ -773,9 +967,22 @@ def selfcheck():
                 + L.get('trade_paid', 0) for L in r['systems']),
             'the ledger closes system by system')
     # the cap moves only boards: a capped run's boards hold at most CAP offers a system
-    r2 = play_one((6, 1.0, CAP, 'row', 2))
+    r2 = play_one((6, 1.0, 1, 1, 2))
     chk(r2['err'] is None and all(L.get('offers_seen', 0) <= CAP for L in r2['systems']),
-        'cap 4: no system shows more than 4 offers (%s)' % [L.get('offers_seen', 0) for L in r2['systems']])
+        'cap 4 (24.9.4): no system shows more than 4 offers (%s)' % [L.get('offers_seen', 0) for L in r2['systems']])
+    # (A.1) the attribution: items are booked where they are got
+    a = [attr(L) for L in r2['systems']]
+    chk(sum(x['pods'] + x['salvage'] for x in a) > 0 and all(x['salvage'] >= 0 for x in a),
+        'items booked by source: pods + salvage %d CR' % sum(x['pods'] + x['salvage'] for x in a))
+    # (A.1) red arm: the attribution with the hold valued at nothing books nothing
+    class _Z(PathRun):
+        def resale(self, hold=None):
+            return 0
+    pol = PathPolicy(1.0)
+    rz = _Z(6, pol, _FM, pilot=P.PILOTS['person'], seed=7)
+    rz.play()
+    chk(sum(attr(L)['pods'] + attr(L)['salvage'] for L in rz.led) == 0,
+        'RED ARM: the hold valued at nothing, no item is booked')
     print('rrecon selfcheck: %s' % ('FAILED: %d' % len(bad) if bad else 'OK'))
     return not bad
 
@@ -794,12 +1001,15 @@ def main(argv=None):
     a.add_argument('-n', type=int, default=100)
     a.add_argument('--start', type=int, default=1)
     a.add_argument('--frac', type=float, default=1.0)
-    a.add_argument('--cap', type=int, default=0)
-    a.add_argument('--rule', default='row')
+    a.add_argument('--nocap', action='store_true', help='the boards uncapped (before 24.9.4)')
+    a.add_argument('--stacks', type=int, default=1, help='trade stacks (hold cells) carried')
     a.add_argument('--samples', type=int, default=4)
     a.add_argument('-j', type=int, default=4)
     a.add_argument('--json')
     sub.add_parser('prices')
+    a = sub.add_parser('slots')
+    a.add_argument('-n', type=int, default=100)
+    a.add_argument('-j', type=int, default=4)
     a = sub.add_parser('report')
     a.add_argument('files', nargs='+')
     o = ap.parse_args(argv)
@@ -819,7 +1029,7 @@ def main(argv=None):
         seeds = range(o.start, o.start + o.n)
         P.enc_pack()
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-        jobs = [(s, o.frac, o.cap, o.rule, o.samples) for s in seeds]
+        jobs = [(s, o.frac, 0 if o.nocap else 1, o.stacks, o.samples) for s in seeds]
         import multiprocessing as mp
         t0 = time.time()
         with mp.get_context('fork').Pool(o.j) as pool:
@@ -833,16 +1043,30 @@ def main(argv=None):
             fm.table.update(r.pop('new', {}))
         fm.save()
         res.sort(key=lambda r: r['gseed'])
-        title = 'path player %d%%%s' % (round(100 * o.frac), ', cap %d (%s)' % (o.cap, o.rule) if o.cap else '')
+        title = 'path player %d%%, %s, %d trade stack%s' % (round(100 * o.frac), 'no cap' if o.nocap else
+                                                              'cap 4 (24.9.4)', o.stacks, 's' * (o.stacks > 1))
         report_play(res, title=title)
         report_afford(res, title=title)
+        report_end(res, title=title)
         if o.json:
             with open(o.json, 'w') as f:
                 json.dump(dict(kind='play', title=title, res=res), f)
+    elif o.cmd == 'slots':
+        import multiprocessing as mp
+        P.enc_pack()
+        with mp.get_context('fork').Pool(o.j) as pool:
+            res = list(pool.imap(slots_one, range(1, o.n + 1)))
+        S_ = {k: sum(r[k] for r in res) for k in res[0]}
+        print('slots (%d galaxies, %d path systems): the mission region %d records; encounter records in '
+              'the pool %.1f a run (%.1f were the missions to take no room); arrival hits %.2f a system, '
+              'records fired %.2f (%.2f)' % (o.n, S_['sys'], res[0]['msn'], S_['enc'] / o.n, S_['enc0'] / o.n,
+                                            S_['hits'] / S_['sys'], S_['fire'] / S_['sys'], S_['fire0'] / S_['sys']))
     elif o.cmd == 'prices':
         report_prices()
         for t in (0, 2, 4, 7):
             print('level %d%%: %s' % (SH.STN_NUM['level'][t], costs_at(SH.STN_NUM['level'][t])))
+        print('the END STATE basket (%s at 5, %s at 3, %s at 2): %d CR at level 100' % (
+            ' '.join(END_G5), ' '.join(END_G3), ' '.join(END_G2), sum(SH.UP_PRICE[g - 1] for _, g in END_ORDER)))
     elif o.cmd == 'report':
         for fn in o.files:
             with open(fn) as f:
@@ -852,6 +1076,7 @@ def main(argv=None):
             else:
                 report_play(d['res'], title=d['title'])
                 report_afford(d['res'], title=d['title'])
+                report_end(d['res'], title=d['title'])
     else:
         ap.print_help()
     return 0

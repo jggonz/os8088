@@ -102,7 +102,7 @@ SPEED_GAP = 8               # (26.18) RR_SIMVER 72's SPEED grades' red arm: the 
 UP_DMG = 5                  # ...or points of the pool's damage it must save
 UP_RATE = 0.9               # PASSIVE: the share of the pool taken a minute x this...
 UP_EHIT = 15                # ...or points of the enemy's beam shots that hit
-UP_SCR = 10                 # TURN3: points of the fight the enemy is on screen
+UP_SCR = 10                 # TURN5 (the old TURN3, 12.7.5.3): points of the fight the enemy is on screen
 
 
 OV_ROWS = ("picket", "prowler", "raider", "lantern")     # (26.17) the overshoot probe
@@ -112,8 +112,8 @@ OV_WON = 20                 # points of won share the fast turn costs the PERSON
 
 
 UP_TTD = 36 * 120           # PASSIVE fights: two minutes at most
-UP_ARMS = ("TURN3", "SPEED3", "RATE3+PWR3")     # judged on the fight (ENGAGE)
-UP_GUARDS = ("SHLD CAP3", "JINK")               # judged on the time bought (PASSIVE)
+UP_ARMS = ("TURN5", "SPEED5", "RATE5+PWR5")     # judged on the fight (ENGAGE)
+UP_GUARDS = ("SHLD CAP5", "JINK")               # judged on the time bought (PASSIVE)
 
 
 HV_ROWS = ("gunship", "frigate", "atlas", "warden")     # (26.18) the tail rule's floor
@@ -388,26 +388,26 @@ def main():
               "fire (stock %.0f%%), the enemy's beams hitting %.0f%% (%.0f%%)" % (
                   name, e["rate"], p0["rate"], e["ehit"], p0["ehit"]),
               "26.15: a shield or evasion upgrade is the time it buys to win the fight")
-    check(up["TURN3"]["scr"] >= st0["scr"] + UP_SCR, "TURN3 keeps the enemy on screen: %.0f%% "
-          "of the fight (stock %.0f%%)" % (up["TURN3"]["scr"], st0["scr"]),
+    check(up["TURN5"]["scr"] >= st0["scr"] + UP_SCR, "TURN5 keeps the enemy on screen: %.0f%% "
+          "of the fight (stock %.0f%%)" % (up["TURN5"]["scr"], st0["scr"]),
           "26.15: 'turn rate is king'")
     keep = R.DRV_SPEED_DEN
-    R.DRV_SPEED_DEN = 20
+    R.DRV_SPEED_DEN = 100               # (12.7.5.3: x (100 + 3g) / 100 - grade 5 the old +15%)
     try:
-        red = upgrade_effects(("SPEED3",))
+        red = upgrade_effects(("SPEED5",))
     finally:
         R.DRV_SPEED_DEN = keep
-    e = red["SPEED3"]
+    e = red["SPEED5"]
     # (RR_SIMVER 74, 26.16: with the flatter tier curve the old grades move a
     # MID fight a little too - 62 -> 75% won - so the arm is the gap: the
     # grades built win UP_WON points more than RR_SIMVER 72's)
     # (RR_SIMVER 77, 26.18: with the tail rule and the PERSON's anticipation
     # together the gap is 9 points - 72% against 81%, stock 66% - so the arm
     # asks for SPEED_GAP, still over half the built grades' gain)
-    check(e["won"] <= up["SPEED3"]["won"] - SPEED_GAP,
+    check(e["won"] <= up["SPEED5"]["won"] - SPEED_GAP,
           "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) win %d points fewer MID fights "
           "than the grades built - %.0f%% against %.0f%% (stock %.0f%%)" % (
-              SPEED_GAP, e["won"], up["SPEED3"]["won"], st0["won"]),
+              SPEED_GAP, e["won"], up["SPEED5"]["won"], st0["won"]),
           "if the old grade wins as much, the check cannot tell an upgrade that helps")
     # (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies at the
     # late tiers SHOOT - a stock WREN flown by the PERSON, the gunship, the

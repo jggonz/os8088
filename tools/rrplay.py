@@ -3104,6 +3104,15 @@ def _k_stn(name):
     return f
 
 
+def _k_upg(v):
+    """(12.7.5.3) the five grades' price ladder x v / 100 (and the worth
+    that follows it)"""
+    base = getattr(SH, '_UP_PRICE0', SH.UP_PRICE)
+    SH._UP_PRICE0 = base
+    SH.UP_PRICE = tuple(max(1, x * int(v) // 100) for x in base)
+    SH.UP_WORTH = tuple(sum(SH.UP_PRICE[:g]) for g in range(SH.UP_GRADE_MAX + 1))
+
+
 def _k_fuel(name):
     def f(v):
         SH.FUEL[name] = int(v)
@@ -3136,7 +3145,7 @@ KNOBS = {
     'jhome': (_k_fuel('jhome'), 'jump fuel units at each of the home\'s other stations (rrship FUEL jhome, 2)'),
     'jamt_lo': (_k_fuel('jamt_lo'), 'a stocking station\'s least jump fuel units (rrship FUEL jamt_lo, 1)'),
     'perk_jfuel': (_k_fuel('perk_jfuel'), 'RESERVE CAN\'s jump fuel (rrship FUEL perk_jfuel, 1)'),
-    'upg': (_k_stn('upg'), 'CR an upgrade grade costs before the level (rrship STN_NUM upg)'),
+    'upg': (_k_upg, '% the upgrade PRICE LADDER (rrship UP_PRICE, 12.7.5.3) scaled by'),
     'back_mult': (_k_mod(M, 'BACK_MULT'), 'x a backward mission\'s pay (rrmsn BACK_MULT, 2)'),
     'con_pay': (_k_mod(M, 'CON_PAY'), 'CONTRACTOR\'s pay %% (rrmsn CON_PAY, 125)'),
     'sites': (None, '0: the systems carry no SITES (run-level; 1 as shipped)'),

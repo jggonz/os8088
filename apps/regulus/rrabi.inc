@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 191         ; the spine refuses a module built with another
+RR_ABI          equ 192         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -826,6 +826,15 @@ RR_ABI          equ 191         ; the spine refuses a module built with another
                                 ; END TIER S, FS_etier 8, its row's own
                                 ; profile, no flee), the class its low six
                                 ; bits; FS_etier 0..8
+                                ; 192 (191 left to a sibling branch): THE
+                                ; SYSTEM'S CAP (24.9.4, 2026-12-14) - a
+                                ; system's boards draw at most MS_BCAP rows,
+                                ; a station's share seeded (st_bquota); FIVE
+                                ; UPGRADE GRADES (12.7.5.3) - RATE, POWER,
+                                ; CAPACITY, TURN, SPEED to grade 5 (grade 5
+                                ; the old 3's effect), the price ladder and
+                                ; the worth tables (stn_uppr, stn_upw), each
+                                ; stat's cap (stn_upcap); REGULUS.SAV v22
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2410,7 +2419,10 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 21          ;   (21: RR_ABI 183, THE REAL PERKS -
+RRRS_V          equ 22          ;   (22: RR_ABI 192, FIVE UPGRADE GRADES -
+                                ;   a grade 1-3 byte re-meant, so a v21
+                                ;   save is refused, SLOT DAMAGED;
+                                ;   21: RR_ABI 183, THE REAL PERKS -
                                 ;   run_perks and perks_owned re-meant;
                                 ;   20: RR_ABI 181, EACH PRODUCER ITS OWN
                                 ;   GOOD - RRRN_MPLAN, the RUN part 912;

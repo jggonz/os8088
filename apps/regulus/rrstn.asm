@@ -1964,10 +1964,14 @@ st_fit:
     mov bx, RRSH_UPG + 4        ; step, 12.7.5.1); STORE energy x (8 + 2g) / 8
 .u:
     mov al, [es:SHIP + bx]
-    mov ah, 2
+    mov ah, 12                  ; (12.7.5.3: the SHIELD's caps, then the
+    cmp bx, RRSH_UPG + 6        ; PLANT's)
+    jb .uc
+    mov ah, 14
+.uc:
     call st_uclean
     mov cl, al
-    and cl, 3
+    and cl, 0Fh
     call st_hi4
     cmp bx, RRSH_UPG + 6
     jae .pl
@@ -3021,14 +3025,8 @@ st_slots:
 st_uwords:
     mov bl, ah
     xor bh, bh
-    mov cl, 3
     cmp al, SL_ALT
-    ja .p
-    cmp ah, STN_NFOCUS
-    jne .i
-    mov cl, STN_NFOCUSCAP
-    jmp short .i
-.p:
+    jbe .i
     add bl, 12                  ; (the SHIELD's two after a weapon's twelve,
     cmp al, SL_SHIELD           ; the PLANT's after them, the DRIVE's
     je .i                       ; after those: 12.7.5.2)
@@ -3037,6 +3035,7 @@ st_uwords:
     je .i
     add bl, 2
 .i:
+    mov cl, [stn_upcap + bx]    ; (12.7.5.3: each stat's CAP)
     mov di, bx
     shl di, 1
     add di, stn_upl
@@ -3154,7 +3153,7 @@ st_slrow:
     mov al, [di + 1]
     call st_dch
     mov ah, [st_t1]
-    and ah, 3
+    and ah, 0Fh
     cmp ah, [st_t2]
     jbe .g
     mov ah, [st_t2]
@@ -3844,14 +3843,15 @@ st_fentry:
     mov cx, ax
     jmp st_canpay
 
-; st_uprice - AL = a grade -> AX = its price here: upg x (2g - 1) at the
-; level (rrship.up_price)
+; st_uprice - AL = a grade -> AX = its price here: the ladder's (stn_uppr,
+; rrship.UP_PRICE) at the level (rrship.up_price, 12.7.5.3)
 st_uprice:
-    shl al, 1
-    dec al
-    xor ah, ah
-    mov cx, STN_NUPG
-    mul cx
+    push bx
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [stn_uppr - 2 + bx]
+    pop bx
     jmp st_price
 
 ; st_ftake - Enter on a LIVE form row (rrship.outfit_take): an UPGRADE's
@@ -4209,7 +4209,7 @@ st_utag:
     mov al, [di + 1]
     call st_dch
     pop ax
-    and al, 3
+    and al, 0Fh
     add al, '0'
     jmp st_dch
 
@@ -4433,7 +4433,7 @@ st_pane:
     call st_pk
     jnz .ux
     mov ah, al
-    and al, 3
+    and al, 0Fh
     mov [st_t2], al
     mov cl, 4
     shr ah, cl
@@ -8733,7 +8733,6 @@ st_nvx2:
 
 st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
                                 ; dots, CGA's checker, mode 0Dh's flat navy
-st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)
 st_ulamp:                       ; a utility kind's lamp, its cooldown 0
     db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
     times 7 db 0

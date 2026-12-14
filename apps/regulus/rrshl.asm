@@ -1509,10 +1509,13 @@ sh_setup:
     and al, 0DFh
     cmp al, 'T'                     ; T the row's TIER: the ENEMY's 0..7
     jne .k2l                        ; (RR_ABI 170, REGULUS-SPEC 26.11), the
-    xor bh, bh                      ; YOU row's 0 STOCK..3 (the PLAYER TIER,
-    mov al, [sh_ptier + bx]         ; 18.26.5.1), round
+    xor bh, bh                      ; YOU row's 0 STOCK..5 (the PLAYER TIER,
+    mov al, [sh_ptier + bx]         ; 18.26.5.1, 12.7.5.3), round
     inc ax
-    and al, [sh_tmsk + bx]
+    cmp al, [sh_tmsk + bx]
+    jbe .k2t
+    xor al, al
+.k2t:
     mov [sh_ptier + bx], al
     jmp short .redraw
 .k2l:
@@ -1589,7 +1592,7 @@ sh_setup:
     mov dl, [sh_ptier]              ; THE PLAYER TIER (18.26.5.1; rrship.
     or dl, dl                       ; skirm_run): at grade g a SHIP RECORD in
     jz .stk                         ; the zeroed block, which FLT's fl_shipin
-%if RRSHP_SKMAX != 3 || RRSH_HULL != 2 || RRSH_ROUTE != 11 || RRSH_UPG != 26 || RRSH_DRVUP != 39
+%if RRSHP_SKMAX != 5 || RRSHP_SKC3 != 3 || RRSH_HULL != 2 || RRSH_ROUTE != 11 || RRSH_UPG != 26 || RRSH_DRVUP != 39
  %error "sh_ptfit: the record's layout or the row's mask moved"
 %endif
     mov di, RRST_RUN + RRRN_SHIP    ; derives (a CONTINUE's): SET, the class,
@@ -1606,11 +1609,22 @@ sh_setup:
     mov ax, [rrshp_sfit + bx]
     stosw
     mov di, RRST_RUN + RRRN_SHIP + RRSH_UPG
-    mov al, dl                      ; ...the eight upgrade bytes, the GUN's,
-    mov ah, dl                      ; the ALT's, the SHIELD's and the PLANT's
-    or ax, RRSHP_SKUP1 << 12 | RRSHP_SKUP0 << 4 ; each RATE g, POWER g (the
-    mov cl, 4                       ; same two stats each: emit-fence's
-    rep stosw                       ; assert)...
+    mov bl, dl                      ; ...the eight upgrade bytes, the GUN's
+    cmp bl, RRSHP_SKC3              ; and the ALT's RATE g, POWER g, the
+    jbe .c3                         ; SHIELD's first g, its second and the
+    mov bl, RRSHP_SKC3              ; PLANT's two at most 3 (12.7.5.3: each
+.c3:                                ; at its CAP; the same two stats each,
+    mov al, dl                      ; emit-fence's asserts)...
+    mov ah, dl
+    or ax, RRSHP_SKUP1 << 12 | RRSHP_SKUP0 << 4
+    stosw
+    stosw
+    mov ah, bl
+    or ah, RRSHP_SKUP1 << 4
+    stosw
+    mov al, bl
+    or al, RRSHP_SKUP0 << 4
+    stosw
     mov al, 11h                     ; ...the DRIVE's TURN g, SPEED g...
     mul dl
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_DRVUP], al
@@ -5025,7 +5039,7 @@ sh_s_shtier: db 'TIER ?  |T| TIER  |ENTER| FLY'  ; (...the YOU and ENEMY rows')
 SH_SHEND    equ $ - sh_s_shtier         ; (the YOU row's NUL here: 18.26.5.1)
             db '  |L| LIVERY', 0
 sh_shend:   db 0, ' '                   ; (sh_f_shint: by row)
-sh_tmsk:    db RRSHP_SKMAX, 7           ; (the row's TIER mask: sh_ptier + row)
+sh_tmsk:    db RRSHP_SKMAX, 7           ; (the row's TIER top: sh_ptier + row)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
@@ -5167,7 +5181,7 @@ SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
-SV sh_ptier, 1                      ; SETUP's PLAYER TIER, 0 STOCK..3 (18.26.5.1;
+SV sh_ptier, 1                      ; SETUP's PLAYER TIER, 0 STOCK..5 (18.26.5.1;
                                     ; sh_ar + 1: the area's word zeroes it)
 SV sh_tier, 1                       ; ...the enemy's TIER, 0..7 (sh_ptier + 1:
                                     ; the row's tier is sh_ptier + row; RR_ABI 170, 26.11)
