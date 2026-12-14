@@ -60,9 +60,11 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     item, and only behind its room. A choice that gives MCARGO (a
     mission's crate) carries `room MCARGO N` among its conditions,
     wherever it goes (REGULUS-SPEC 24.11.1: with no free cell it greys,
-    and its `mstep` never runs), and a step's node with one offers an
-    unconditional way that keeps the step: `mstep open` (the step left
-    OPEN, its pickup firing again on the way back). A label and its "(NEED N RES)"
+    and its `mstep` never runs), and a step's node with one offers a way
+    that keeps the step: `mstep open` (the step left OPEN, its pickup
+    firing again on the way back) - as its LAST choice behind `ifnoroom
+    MCARGO N` (room MCARGO N's inverse, the crate choice's N), which HIDES
+    it while the hold has room (2026-12-14). A label and its "(NEED N RES)"
     together are at most 23 cells.
 
     THE ROLL (REGULUS-SPEC 20.14): a choice that ends `-> ROLL` (or `-> ROLL
@@ -228,6 +230,11 @@ OPS = {
     "ifnews":   (0x1A, "", True),       # (21.15.7) the hailing station has news
                                         # (TF_NEWS) - failing, it HIDES its choice
                                         # (a node's first choice, its first op)
+    "ifnoroom": (0x1B, "rv", True),     # (24.11.1, 2026-12-14) `room`'s inverse: the
+                                        # hold does NOT take v more of MCARGO now -
+                                        # failing (room there), it HIDES its choice
+                                        # (a node's LAST choice, its only condition:
+                                        # NO ROOM, LEAVE IT)
     # actions
     "takecr":   (0x20, "v", True),      # credits - v (floor 0)
     "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
@@ -416,7 +423,8 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifkills": "NOT NOW",                                         # (20.14)
           "ifcontra": "NOTHING TO FIND", "iflaw": "NOT HERE",           # (28.11.7)
           "ifback": "NO ONE HERE", "iflot": "NOTHING THEY BUY",
-          "ifnews": "NOT NOW"}                  # (21.15.7: never shown - it hides)
+          "ifnews": "NOT NOW",                  # (21.15.7: never shown - it hides)
+          "ifnoroom": "NOT NOW"}                # (24.11.1: never shown - it hides)
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "), (0x10, "BACK ROOMS: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
@@ -659,6 +667,8 @@ def parse_ops(s, where):
                     raise SystemExit("%s: SFUEL is lose's alone (iffuel, takefuel, givefuel)" % where)
                 vals.append(RES[a][0])
                 continue
+            if k == "v" and name == "ifnoroom" and (vals[0] != R_MCARGO or not a.isdigit()):
+                raise SystemExit("%s: ifnoroom is MCARGO's, a literal amount (24.11.1)" % where)
             if k == "v" and name == "room" and vals[0] >= R_JFUEL:
                 raise SystemExit("%s: room names an item, not %s" % (where, RESNAME[vals[0]]))
             if k == "v" and vals and vals[0] != R_CR and not (
@@ -1493,6 +1503,8 @@ def cond(c, name, vals):
         return not c["svc_not"] & vals[0]
     if name == "has":                       # (20.13) a REQUIREMENT
         return have(c, vals[0]) >= amount(c, vals[1])
+    if name == "ifnoroom":                  # (24.11.1) room's inverse (it hides)
+        return not cond(c, "room", vals)
     if name == "room":                      # (20.13.1) the ship takes them now
         n, fit = fitmode(vals)
         n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
@@ -1847,9 +1859,24 @@ def hides(c, nd):
         and not cond(c, "ifnews", [])
 
 
+def hides_last(c, nd):
+    """(24.11.1, 2026-12-14) the node's LAST choice is HIDDEN: its first op
+    an `ifnoroom` that fails - the hold has room for the crate, so NO ROOM,
+    LEAVE IT is not offered (st_tdraw: st_tnch one fewer)"""
+    chs = nd["choices"]
+    return len(chs) > 1 and bool(chs[-1][1]) and chs[-1][1][0][0] == "ifnoroom" \
+        and not cond(c, "ifnoroom", chs[-1][1][0][1])
+
+
+def kept(c, nd, seq):
+    """SEQ (the node's choices, or anything a choice) as the guest keeps
+    them: a hidden first (ifnews) and a hidden last (ifnoroom) gone"""
+    return seq[int(hides(c, nd)):len(seq) - int(hides_last(c, nd))]
+
+
 def shown_choices(c, nd):
     """the choices the guest draws, keys and Esc count: a hidden one gone"""
-    return nd["choices"][1:] if hides(c, nd) else nd["choices"]
+    return kept(c, nd, nd["choices"])
 
 
 def greyed(c, ch):
@@ -1987,8 +2014,7 @@ def page(nd, form, c, sel=0):
     r += 1
     chs = []
     heads = nd.get("heads") or [None] * len(nd["choices"])
-    if hides(c, nd):                        # (21.15.7) the hidden first choice
-        heads = heads[1:]
+    heads = kept(c, nd, heads)              # (21.15.7, 24.11.1) the hidden ones
     for k, ch in enumerate(shown_choices(c, nd)):
         if heads[k]:                        # (24.9.2) its head, its row, a blank
             lines_h.append((r, x0, expand(heads[k], c)))
@@ -2080,7 +2106,8 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
         for nd in t["nodes"]:
             if not nd["choices"]:
                 bad.append("%s.%s: no choice (a dead end)" % (t["name"], nd["name"]))
-            if not any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"]) for c in nd["choices"]):
+            if not any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"]) for c in nd["choices"]) \
+                    and not noroom_pair(nd):        # (24.11.1: room n, or not)
                 bad.append("%s.%s: every choice has a condition (a dead end when all fail)"
                            % (t["name"], nd["name"]))
             if not drafts:                      # (the silent exit: shipped talks)
@@ -2093,6 +2120,11 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
                                    "with a choice after it (it hides)" % (t["name"], nd["name"]))
                 if any(n == "roll" and "'ifnews'" in repr(v) for n, v in c0["ops"]):
                     bad.append("%s.%s: ifnews in a roll (it hides a choice)" % (t["name"], nd["name"]))
+                if any(n == "roll" and "'ifnoroom'" in repr(v) for n, v in c0["ops"]):
+                    bad.append("%s.%s: ifnoroom in a roll (it hides a choice)" % (t["name"], nd["name"]))
+                if any(n == "ifnoroom" for n, _ in c0["ops"]) and not (
+                        k == len(nd["choices"]) - 1 and noroom_pair(nd)):
+                    bad.append("%s.%s: %s" % (t["name"], nd["name"], NOROOM_BAD))
             for c0 in nd["choices"]:
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in roll_bad(c0, drafts)]
                 # (20.15) the CHOICE's own ops: a takecr it offers asks ifcr;
@@ -2331,7 +2363,32 @@ def silent_selfcheck():
 # pickup fires again when the player comes back with room.
 MSTEP_OPEN = 0xFE                       # (24.11.1) `mstep open`: the step stays open
 MCARGO_UNGATED = "gives MCARGO without its room (room MCARGO n first: 24.11.1)"
-MCARGO_NOWAY = "a step's crate choice with no unconditional `mstep open` beside it (24.11.1)"
+MCARGO_NOWAY = "a step's crate choice with no way that keeps the step beside it (24.11.1)"
+MCARGO_SHOWN = "an unconditional `mstep open` beside a step's crate (hide it: ifnoroom MCARGO n, 24.11.1)"
+NOROOM_BAD = ("ifnoroom is a node's LAST choice's only condition, room MCARGO n's inverse: "
+              "another choice's only condition `room MCARGO n`, the same n (24.11.1)")
+
+
+def noroom_pair(nd):
+    """(24.11.1, 2026-12-14) the node's LAST choice is `ifnoroom MCARGO n`
+    and nothing else conditions it, and another choice's ONLY condition is
+    `room MCARGO n` - the same word, unswept: for every hold one of the two
+    is offered (room n: the crate; none: the way out, shown) -> bool"""
+    chs = nd["choices"]
+    if len(chs) < 2:
+        return False
+
+    def conds(c0):
+        out = []
+        for n, v in c0["ops"]:
+            if OPS[n][0] >= 0x20:
+                break
+            out.append((n, list(v)))
+        return out
+    last = conds(chs[-1])
+    if len(last) != 1 or last[0][0] != "ifnoroom":
+        return False
+    return any(conds(c0) == [("room", last[0][1])] for c0 in chs[:-1])
 
 
 def mcargo_node_bad(nd):
@@ -2344,10 +2401,18 @@ def mcargo_node_bad(nd):
     steps = any(any(n == "give" and v[0] == R_MCARGO for n, v in c["ops"])
                 and any(n == "mstep" for n, _ in c["ops"])
                 for c0 in nd["choices"] for c in variants(c0))
-    if not steps or any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"])
-                        and (any(n == "mstep" and v[0] != 0xFF for n, v in c["ops"])
-                             or [n for n, _ in c["ops"]] == ["dock"])
-                        for c0 in nd["choices"] for c in variants(c0)):
+    if not steps:
+        return []
+    if any([(n, list(v)) for n, v in c0["ops"]] == [("mstep", [MSTEP_OPEN])]
+           for c0 in nd["choices"]):        # (2026-12-14: the owner's "can those only
+        return [MCARGO_SHOWN]               # appear when you have no room?")
+    if any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"])
+           and (any(n == "mstep" and v[0] != 0xFF for n, v in c["ops"])
+                or [n for n, _ in c["ops"]] == ["dock"])
+           for c0 in nd["choices"] for c in variants(c0)):
+        return []
+    if noroom_pair(nd) and [(n, list(v)) for n, v in nd["choices"][-1]["ops"]][1:] == [
+            ("mstep", [MSTEP_OPEN])]:       # (2026-12-14) the way out, hidden with room
         return []
     return [MCARGO_NOWAY]
 
@@ -2416,41 +2481,63 @@ def mcargo_selfcheck():
         c, tr = play(ids_[(ts[0]["name"], "BEACON")], keys, ctx_new(hold=hold, msn=m), nodes=nodes)
         return c, tr, m
     labels = [shown(c["label"]) for c in talks[0]["nodes"][0]["choices"]]
-    assert labels == ["COPY EVERYTHING", "NO ROOM, LEAVE IT", "COPY THE TABLES"], labels
-    for k in (1, 3):                                            # full: both grey
+    assert labels == ["COPY EVERYTHING", "COPY THE TABLES", "NO ROOM, LEAVE IT"], labels
+
+    def offered(ts, free):              # (2026-12-14) the labels the guest shows
+        ids_ = number(ts)
+        nd = read_node(node_bytes(ts[0], ts[0]["nodes"][0], ids_), 0)
+        hold = [(_RS.I_ORE, 1)] * (_RS.CELLS - free)
+        c = ctx_new(hold=hold, msn=_M())
+        return [expand(ch[0], c) for ch in shown_choices(c, nd)]
+    assert offered(talks, 0) == labels, "full: NO ROOM, LEAVE IT offered, last"
+    assert offered(talks, 1) == labels[:2], "room: NO ROOM, LEAVE IT HIDDEN"
+    for k in (1, 2):                                            # full: both grey
         c, tr, m = run(talks, [k], 0)                           # (1 NOTHING NEW first
         assert tr[1][:2] == ("grey", k) and not m.ops, (k, tr, m.ops)   # with no galaxy)
     assert tr[1][2] == REASON["room"], tr
-    c, tr, m = run(talks, [2], 0)                               # ...the way out
-    assert m.ops == [("mstep", MSTEP_OPEN)] and tr[-1] == ("end", None), (tr, m.ops)
-    c, tr, m = run(talks, [3, 1], 1)                            # a free cell: on
+    for keys in ([3], ["esc"]):                                 # ...the way out, Esc's
+        c, tr, m = run(talks, keys, 0)
+        assert m.ops == [("mstep", MSTEP_OPEN)] and tr[-1] == ("end", None), (tr, m.ops)
+    c, tr, m = run(talks, [2, 1], 1)                            # a free cell: on
     assert m.ops == [("give", 1), ("mstep", 2)] and (_RS.I_MSN0, 1) in c["hold"], (tr, m.ops)
+    c, tr, m = run(talks, ["esc"], 1)                           # ...Esc COPY THE TABLES
+    assert tr[1] == ("take", 2) and m.ops == [("give", 1), ("mstep", 2)], (tr, m.ops)
+
+    def refused(red, why, what):
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                check(red, quiet=True)
+        except SystemExit:
+            assert why in out.getvalue(), out.getvalue()
+        else:
+            raise AssertionError("a red arm passed: MG17BCN's " + what)
     red = copy.deepcopy(talks)                                  # the shipped bug
     for ch in red[0]["nodes"][0]["choices"]:
         ch["ops"] = [o for o in ch["ops"] if o[0] != "room"]
-    out = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(out):
-            check(red, quiet=True)
-    except SystemExit:
-        assert "COPY THE TABLES " + MCARGO_UNGATED in out.getvalue(), out.getvalue()
-    else:
-        raise AssertionError("a red arm passed: MG17BCN's crate without its room")
-    c, tr, m = run(red, [3, 1], 0)
+    refused(red, "COPY THE TABLES " + MCARGO_UNGATED, "crate without its room")
+    c, tr, m = run(red, [2, 1], 0)
     assert ("mstep", 2) in m.ops and (_RS.I_MSN0, 1) not in c["hold"], (tr, m.ops)
     red = copy.deepcopy(talks)                                  # the exit a failure
-    for ch in red[0]["nodes"][0]["choices"]:
-        if shown(ch["label"]) == "NO ROOM, LEAVE IT":
-            ch["ops"] = []
+    red[0]["nodes"][0]["choices"][-1]["ops"] = []
     red[0]["failend"] = True
-    out = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(out):
-            check(red, quiet=True)
-    except SystemExit:
-        assert "MG17BCN.BEACON: " + MCARGO_NOWAY in out.getvalue(), out.getvalue()
-    else:
-        raise AssertionError("a red arm passed: MG17BCN's exit failing the step")
+    refused(red, "MG17BCN.BEACON: " + MCARGO_NOWAY, "exit failing the step")
+    red = copy.deepcopy(talks)                                  # the condition INVERTED
+    red[0]["nodes"][0]["choices"][-1]["ops"][0] = ("room", [R_MCARGO, 1])
+    refused(red, "MG17BCN.BEACON: " + MCARGO_NOWAY, "exit gated on room")
+    assert offered(red, 1) == labels and offered(red, 0) == labels      # shown both ways
+    c, tr, m = run(red, [3], 0)                                 # ...and full, trapped
+    assert tr[1][:2] == ("grey", 3) and not m.ops, (tr, m.ops)
+    red = copy.deepcopy(talks)                                  # 2026-12-13's: always shown
+    red[0]["nodes"][0]["choices"][-1]["ops"] = [("mstep", [MSTEP_OPEN])]
+    refused(red, "MG17BCN.BEACON: " + MCARGO_SHOWN, "exit shown with room")
+    red = copy.deepcopy(talks)                                  # not room 1's inverse
+    red[0]["nodes"][0]["choices"][-1]["ops"][0] = ("ifnoroom", [R_MCARGO, 2])
+    refused(red, "MG17BCN.BEACON: " + NOROOM_BAD, "exit for 2 crates")
+    red = copy.deepcopy(talks)                                  # not the last choice
+    chs = red[0]["nodes"][0]["choices"]
+    chs.insert(1, chs.pop())
+    refused(red, "MG17BCN.BEACON: " + NOROOM_BAD, "exit before the last choice")
     assert ids
 
 

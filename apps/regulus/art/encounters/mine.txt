@@ -189,8 +189,8 @@ roll 160 [+60 fitted MASTHEAD] -> DEEP
 roll 72 : hurt 10 -> SHRUG
 roll 24 : hurt 20 -> SLAM
 choice LOWER IT ON A LINE : room MCARGO 1; lose SFUEL 4; give MCARGO 1; mstep 2 -> DEEP
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node DEEP
 who none
@@ -227,8 +227,8 @@ roll 160 [+60 fitted MASTHEAD] -> DOWN
 roll 64 : jam ANY -> SURGE
 roll 32 : hurt 15 -> KICK
 choice LOWER IT BY HAND : room MCARGO 1; lose SFUEL 4; give MCARGO 1; mstep 3 -> DOWN
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node DOWN
 who none

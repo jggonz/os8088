@@ -143,8 +143,8 @@ who none
 title THE RECALLED BARGE
 text THE BARGE HANGS DARK, ITS HOLD STACKED WITH DRIVES IN ORG GREY. EACH
 text CRATE IS LABELLED "PERFECT".
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice PULL THE DRIVES : room MCARGO 1; give MCARGO 1; mstep 2 -> PULLED
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node PULLED
 who none

@@ -113,8 +113,8 @@ text HAS SIMPLY FORGOTTEN WHOM TO TELL.
 para
 text A FULL COPY ALSO CHARTS THE MARKETS AROUND IT.
 choice COPY EVERYTHING : canlearn prices near 2; room MCARGO 1; give MCARGO 1; learn prices near 2; mstep 2 -> FULL
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice COPY THE TABLES : room MCARGO 1; give MCARGO 1; mstep 2 -> COPIED
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node FULL
 who none
@@ -181,8 +181,8 @@ text SPARK AT THE HULL. THE CORRIDOR IS SAFE, AND REACHES ONLY THE BOOK.
 choice CUT IN : room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 [+24 fitted MASTHEAD] : givecr $1 -> CUT
 roll 32 : givecr $1; hurt 8 -> SPARK
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE THE CORRIDOR : room MCARGO 1; give MCARGO 1; mstep 2 -> CORRIDOR
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node CUT
 who none

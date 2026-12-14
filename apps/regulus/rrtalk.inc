@@ -368,6 +368,11 @@ st_tdraw:
     call st_tconds
     pop cx
     jnc .g1
+    cmp byte [st_top], RRTO_IFNOROOM    ; (24.11.1) an IFNOROOM failing HIDES
+    jne .gn                     ; its choice - the node's LAST (rrtalk --check):
+    dec byte [st_tnch]          ; one fewer, the loop's end (NO ROOM, LEAVE IT
+    jmp short .gr               ; with room for the crate)
+.gn:
     cmp byte [st_top], RRTO_IFNEWS  ; (21.15.7) an IFNEWS failing HIDES its
     jne .gm                     ; choice - the node's first (rrtalk --check):
     call st_tskops              ; the choices start past it, one fewer
@@ -1408,6 +1413,13 @@ st_troll:
 ; resource's amount in DX) -> CF=1 it fails. A reserved one passes
 ; (rrtalk.py --check refuses it)
 st_tcond:
+    cmp al, RRTO_IFNOROOM       ; (24.11.1) IFNOROOM: ROOM's inverse, the
+    jne .c00                    ; same operands (failing, it HIDES: st_tdraw)
+    mov al, RRTO_ROOM
+    call .c2
+    cmc
+    ret
+.c00:
     cmp al, RRTO_IFCONTRA       ; (28.11.7) IFCONTRA, IFLAW, IFBACK, IFLOT
     jb .c0
     cmp al, RRTO_IFLOT

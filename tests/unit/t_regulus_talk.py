@@ -574,7 +574,91 @@ def main():
         RS.first_rack = real
     check(c["hold"][1] != (AR, 1), "red arm: a grant without its rack is seen")
     rolls()
+    noroom()
     done("t_regulus_talk")
+
+
+def noroom():
+    """(REGULUS-SPEC 24.11.1, the owner 2026-12-14: "can those only appear
+    when you have no room?") every shipped NO ROOM, LEAVE IT is its node's
+    LAST choice behind `ifnoroom MCARGO n`: played with a hold that takes n
+    crates it is HIDDEN (Esc the node's last other choice); with one that
+    takes fewer it is offered last, Esc takes it and leaves the step OPEN
+    (`mstep open`) - and the crate choice greys SHIP FULL. RED ARM: the
+    condition read as `room` (not inverted) shows it with room"""
+    import rrenc
+    import rrship as RS
+
+    class _M:                           # the mission model's half play() asks
+        talk_slot = 0
+
+        def __init__(self):
+            self.ops = []
+
+        def give_cargo(self, c, n):
+            self.ops.append(("give", n))
+            return 0
+
+        def act(self, c, name, vals):
+            self.ops.append((name, vals[0]))
+
+        def cond(self, c, name, vals):
+            return True
+    n = 0
+    for sd in rrenc.SETS:
+        ts = rrenc.set_talks(sd)
+        ids = R.number(ts)
+        nodes = {ids[(t["name"], nd["name"])]: R.read_node(R.node_bytes(t, nd, ids), 0)
+                 for t in ts for nd in t["nodes"]}
+        for t in ts:
+            for nd0 in t["nodes"]:
+                if not any(o == "ifnoroom" for c in nd0["choices"] for o, _ in c["ops"]):
+                    continue
+                at = ids[(t["name"], nd0["name"])]
+                nd = nodes[at]
+                last = nd["choices"][-1]
+                lab = R.expand(last[0], R.ctx_new())
+                want = last[1][0][1][1]                 # (ifnoroom MCARGO n's n)
+                eq(last[1][0][0], "ifnoroom", "%s.%s: %s is ifnoroom's" % (t["name"], nd0["name"], lab))
+                check(lab.startswith("NO ROOM, LEAVE"), "%s.%s: the last choice %s"
+                      % (t["name"], nd0["name"], lab))
+                for free in (want, want - 1, 0):
+                    hold = [(RS.I_ORE, 1)] * (RS.CELLS - free)
+                    c = R.ctx_new(hold=hold, msn=_M())
+                    shown = [R.expand(ch[0], c) for ch in R.shown_choices(c, nd)]
+                    room = free >= want
+                    check((lab in shown) != room and len(shown) == len(nd["choices"]) - room,
+                          "%s.%s, %d free of %d: LEAVE shown %s" % (t["name"], nd0["name"], free,
+                                                                     want, lab in shown))
+                    c, tr = R.play(at, ["esc"], R.ctx_new(hold=hold, msn=_M()), nodes=nodes)
+                    m = c["msn"]
+                    if room:
+                        check(tr[1] == ("take", len(shown)) and ("mstep", R.MSTEP_OPEN) not in m.ops,
+                              "%s.%s with room: Esc the last other choice (%r)" % (t["name"], nd0["name"], tr))
+                    else:
+                        check(m.ops == [("mstep", R.MSTEP_OPEN)] and tr[-1] == ("end", None),
+                              "%s.%s full: Esc leaves it, the step OPEN (%r %r)"
+                              % (t["name"], nd0["name"], tr, m.ops))
+                        for k, ch in enumerate(R.shown_choices(c, nd)):
+                            if [o for o, _ in ch[1] if R.OPS[o][0] < 0x20] == ["room"]:
+                                c2, tr2 = R.play(at, [k + 1], R.ctx_new(hold=hold, msn=_M()), nodes=nodes)
+                                eq(tr2[1], ("grey", k + 1, R.REASON["room"]),
+                                   "%s.%s full: the crate greys SHIP FULL" % (t["name"], nd0["name"]))
+                    n += 1
+    check(n >= 90, "NO ROOM, LEAVE IT: %d holds played" % n)
+    keep = R.cond
+    R.cond = lambda c, nm, v: keep(c, "room" if nm == "ifnoroom" else nm, v)
+    try:
+        ts = [x for sd in rrenc.SETS for x in [rrenc.set_talks(sd)]
+              if any(t["name"] == "MG17BCN" for t in x)][0]
+        ids = R.number(ts)
+        t = [t for t in ts if t["name"] == "MG17BCN"][0]
+        nd = R.read_node(R.node_bytes(t, t["nodes"][0], ids), 0)
+        c = R.ctx_new(msn=_M())
+        shown = [R.expand(ch[0], c) for ch in R.shown_choices(c, nd)]
+    finally:
+        R.cond = keep
+    check("NO ROOM, LEAVE IT" in shown, "red arm: ifnoroom not inverted shows LEAVE IT with room")
 
 
 if __name__ == "__main__":

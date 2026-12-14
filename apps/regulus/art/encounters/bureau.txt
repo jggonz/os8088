@@ -151,8 +151,8 @@ text A FORM IS TAPED TO THE LID: 9-F, THE FINDER'S FEE.
 choice FILE FORM 9-F : room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 200 : givecr $1 -> FINDER
 roll 56 -> STAMP
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice JUST TOW THE LOCKER : room MCARGO 1; give MCARGO 1; mstep 2 -> TOWED
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node FINDER
 who none

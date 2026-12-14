@@ -43,6 +43,11 @@ credits:
     rrtalk.shown_choices for every station node, TF_NEWS clear and set -
     CLEARED's ANY NEWS? hidden or first (red arms: the hide's jump made
     unconditional, IFNEWS's flag doctored);
+  * (24.11.1, 2026-12-14) NO ROOM, LEAVE IT HIDDEN WITH ROOM: st_tdraw
+    over every shipped node with an `ifnoroom MCARGO n` keeps
+    rrtalk.shown_choices over random holds, and `ifnoroom` (st_tconds) is
+    `room`'s inverse (red arms: the hide's jump made unconditional, the
+    cmc NOPped);
   * RED ARMS: STN's load shift doctored (LOAD_SH 2 -> 1) makes SPD differ
     from inv_panel; REPAIR's 40 a section doctored makes repair differ; the
     cursor's tie to the left doctored (jae -> ja in st_step) makes an
@@ -2005,9 +2010,121 @@ def mcargoroom(s, lst, rnd, n=300):
         if fails:
             eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, why_room, "room MCARGO's reason: SHIP FULL")
         nfull += want
+        if not amt & TK.V_SWEEP:            # (2026-12-14) IFNOROOM: room's inverse
+            s.mu.mem_write(0x500, bytes([TK.OPS["ifnoroom"][0], TK.R_MCARGO]) + struct.pack("<H", amt)
+                           + bytes([0, 0]))
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tconds")
+            f2 = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+            eq(f2, not TK.cond(ctx, "ifnoroom", [TK.R_MCARGO, amt]),
+               "ifnoroom MCARGO %x in %r: fails (hides) iff room passes" % (amt, h))
+            eq(f2, not fails, "ifnoroom MCARGO %x is room's inverse" % amt)
     s.mu.mem_write(tmk_at, b"\xff")
     check(60 <= nfull <= n - 60, "room MCARGO greyed %d times of %d" % (nfull, n))
     return n
+
+
+def _rhold(rnd, cls, full):
+    """a random hold for the class: crates of any slot and goods, full or not"""
+    goods = [i for nm, (i, g) in __import__("rrtalk").RES.items()
+             if g and i < 0xFC and not __import__("rrtalk").is_thing(i)]
+    mask = RS.CLASSES[cls]["mask"]
+    h = RS.hold_empty()
+    for c in range(RS.CELLS):
+        if mask >> c & 1 and (full or rnd.random() < 0.6):
+            it = RS.I_MSN0 + rnd.randrange(RS.MSN_SLOTS) if rnd.random() < 0.3 else rnd.choice(goods)
+            h[c] = (it, 1 if it >= RS.I_MSN0 else rnd.randrange(1, RS.ITEMS[it]["stack"] + 1))
+    return h
+
+
+NOROOM_SEEN = {}
+
+
+def noroomhide(img, lst, rnd, per=8, patch=None):
+    """(24.11.1, the owner 2026-12-14: "can those only appear when you have
+    no room?") st_tdraw over EVERY shipped node with a NO ROOM, LEAVE IT
+    (`ifnoroom MCARGO n`, its LAST choice), each in a window of its own,
+    over random holds (classes, breaches, crates, goods, full or not): the
+    choices it keeps (st_tnch) are rrtalk.shown_choices' - LEAVE IT HIDDEN
+    while the hold takes the crate, offered last when it does not - and the
+    greying (st_tgrey) of the choices conditioned on `room`/`ifnoroom`
+    alone is rrtalk.greyed's: in every hold one of the two is open. -> the
+    mismatches (0 green)"""
+    import rrtalk as TK
+    import rrtext as TX
+    import rrenc
+    from unicorn.x86_const import UC_X86_REG_EFLAGS
+    win = TX.TOPIC_WIN
+    hold = K["RRST_RUN"] + K["RRRN_HOLD"]
+    armo = K["RRST_RUN"] + K["RRRN_ARMOURY"]
+    ship = K["RRST_RUN3"] + K["RRR3_SHIP"]
+    tmk_at = (MOD << 4) + lst.label("st_tmk")
+    nodes = []
+    for sd in rrenc.SETS:
+        ts = rrenc.set_talks(sd)
+        ids = TK.number(ts)
+        for t in ts:
+            for nd in t["nodes"]:
+                if any(n == "ifnoroom" for c in nd["choices"] for n, _ in c["ops"]):
+                    b = TK.node_bytes(t, nd, ids)
+                    nodes.append(("%s.%s" % (t["name"], nd["name"]), b, TK.read_node(b, 0)))
+    s = Stn(img, lst, "lo", patch=patch)
+
+    def svc(uc, n, ud):                     # (RRSV_TOPIC: the window holds it, CF=0)
+        uc.reg_write(UC_X86_REG_AX, 0)
+        uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
+    s.mu.hook_add(UC_HOOK_INTR, svc)
+    bad, seen = 0, set()
+
+    class _M:
+        talk_slot = None
+    for name, b, nd in nodes:
+        head = TX.TOPIC_HEAD + 4
+        w = (TX.TOPIC_MAGIC + struct.pack("<HBBBBH", head + len(b), 1, TX.TOPICS["HAILS"][0],
+                                          TK.WIDTHS[0], TK.WIDTHS[1], 0)
+             + struct.pack("<BBH", 1, 0, head) + b)
+        for k in range(per):
+            cls = rnd.randrange(RS.CLASS_N)
+            hdmg = rnd.choice((0, 0, rnd.getrandbits(32) & RS.CLASSES[cls]["mask"]))
+            h = _rhold(rnd, cls, rnd.random() < 0.5)
+            slot = rnd.choice((0, 3, 6, None))
+            s.poke(hold, RS.hold_bytes(h))
+            s.poke(armo, RS.armoury_bytes([RS.ARM_EMPTY] * RS.ARMOURY_N))
+            s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
+            s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
+            s.poke(ship + K["RRSH_UTIL"], bytes([0, 0]))
+            s.mu.mem_write(tmk_at, bytes([0xFF if slot is None else slot]))
+            sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+            m = _M()
+            m.talk_slot = slot
+            ctx = TK.ctx_new(hold=list(h), mask=RS.hold_mask(cls, sh0["util"]), hdmg=hdmg,
+                             arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=sh0, docked=True, msn=m)
+            s.mu.mem_write(win, w)
+            s.setb("st_tnode", 0)
+            s.setb("st_tspk", K["RRTS_STN"])
+            s.near("st_tdraw")
+            n = s.b("st_tnch", 1)[0] & 7
+            grey = s.b("st_tgrey", 1)[0]
+            chs = TK.shown_choices(ctx, nd)
+            ok = n == len(chs)
+            for j, ch in enumerate(chs):
+                cs = [o for o in ch[1] if TK.OPS[o[0]][0] < 0x20]
+                if cs and all(o[0] in ("room", "ifnoroom") and o[1][0] == TK.R_MCARGO for o in cs):
+                    ok &= bool(grey >> j & 1) == bool(TK.greyed(ctx, ch))
+            leave = TK.expand(nd["choices"][-1][0], ctx)
+            shown = TK.expand(chs[-1][0], ctx) == leave
+            seen.add(shown)
+            NOROOM_SEEN[shown] = NOROOM_SEEN.get(shown, 0) + 1
+            if not ok:
+                bad += 1
+                if patch is None:
+                    check(False, "%s: st_tdraw keeps %d (grey %02x), rrtalk %d (%s shown %s)"
+                          % (name, n, grey, len(chs), leave, shown))
+    s.mu.mem_write(tmk_at, b"\xff")
+    if patch is None:
+        check(len(nodes) >= 30 and seen == {True, False},
+              "%d nodes with a NO ROOM, LEAVE IT, hidden and shown: %r" % (len(nodes), seen))
+    return bad, len(nodes) * per
 
 
 def troll(s, rnd, n=600):
@@ -2636,6 +2753,16 @@ def main():
             check(newshide(timg, tlst) == 4 * 36, "the station's news: its cases")
             check(nreq == 1020, "the requirement's cases")    # (600 + 300 swept (20.13.1) + 120)
             check(mcargoroom(ts, tlst, random.Random(0x24B1)) == 300, "the mission crate's room cases")
+            import rrtalk as TK0
+            nb, nn = noroomhide(timg, tlst, random.Random(0x24B3))
+            check(nb == 0 and nn >= 240, "NO ROOM, LEAVE IT on the guest: %d cases, %d wrong" % (nn, nb))
+            hide = img.index(bytes([0x3E]) + struct.pack("<H", equs(timg, tlst)["st_top"])
+                             + bytes([TK0.OPS["ifnoroom"][0], 0x75]), tlst.label("st_tdraw")) + 4
+            check(noroomhide(timg, tlst, random.Random(0x24B4), 4, [(hide, bytes([0xEB]))])[0] > 0,
+                  "RED ARM: IFNOROOM's hide skipped (LEAVE IT always shown) - differs")
+            off, b = tlst.line(r"cmc", "st_tcond")
+            check(noroomhide(timg, tlst, random.Random(0x24B5), 4, [(off, b"\x90" * len(b))])[0] > 0,
+                  "RED ARM: IFNOROOM not inverted (room itself: LEAVE IT shown with room) - differs")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
