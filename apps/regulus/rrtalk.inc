@@ -25,6 +25,9 @@
 ; dockmaster's face, st_pbox: REGULUS-SPEC 21.8.1). Keeps AX
 st_tbg:
     push ax
+%ifdef RR_TLOG
+    mov byte [st_tsum], 0
+%endif
     mov byte [st_scr], 1        ; (st_pgo, next, makes it ST_PAGES)
     call st_srec
     call st_ess
@@ -56,6 +59,9 @@ st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
 ; values out of the talk block. Keeps AX
 st_tstate:
     mov word [st_bok], 0FF00h   ; (24.9: the board not drawn, none pending)
+%ifdef RR_TLOG
+    mov byte [st_tsum], 0       ; (no ledger up: its byte lies over st_cpg)
+%endif
     call st_ess
     mov bl, [es:RRST_TALK + RRTB_NODE]
     mov [st_tnode], bl
@@ -539,6 +545,11 @@ st_tdraw:
     mov [st_tsh], ax
     mov ax, [st_tnow]
     mov [st_tt0], ax
+%ifdef RR_TLOG
+    cmp byte [st_tsum], 0       ; (THE LEDGER up, the page made again - a
+    je st_tfoot                 ; new geometry: the ledger again)
+    jmp st_tlpage
+%endif
 ;   (falls into st_tfoot)
 
 ; st_tfoot - THE KEYS in the cockpit's foot strip: ENTER:ON ESC:SKIP for a
@@ -1028,6 +1039,12 @@ st_tch1:
 ; st_ktalk - AX = a key in a talk: Esc (the end, or the last choice),
 ; Enter (the rest of the text, or the choice), Up and Down (the choice)
 st_ktalk:
+%ifdef RR_TLOG
+    cmp byte [st_tsum], 0       ; (THE LEDGER up: any key goes on)
+    je .k00
+    jmp st_tlgo
+.k00:
+%endif
     cmp byte [st_twhy], 0       ; (a reason in the foot: the keys again)
     je .k
     push ax
@@ -1111,6 +1128,14 @@ st_ttake:
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
                                 ; 20.13.2: 2 an upgrade at its max; 21.15.3:
                                 ; 4 a learn's word in st_s_tlrn)
+%ifdef RR_TLOG
+    push si                     ; (THE LEDGER, a prototype: what the
+    push es                     ; page can say, before - rrtlog.inc)
+    xor bx, bx
+    call st_tlcp
+    pop es
+    pop si
+%endif
 .a:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
@@ -1123,15 +1148,25 @@ st_ttake:
     push si
     call st_tact
     pop si
+%ifdef RR_TLOG
+    jc .fin                     ; (AL the outcome)
+%else
     jc st_tfin                  ; (AL the outcome)
+%endif
     call st_esm
     call st_topnd
     jmp short .a
 .nx:
     mov al, [st_tgoto]          ; THE NEXT: a board's node (24.9), END, or
     cmp al, RRTK_END            ; the node
-    jne .go
+    jne .go0
     mov al, [es:si + 1]
+.go0:
+%ifdef RR_TLOG
+    xor ah, ah                  ; (THE LEDGER first, when a thing moved:
+    call st_tlshow              ; any key comes back at .go, st_tlgo)
+    jc .ret
+%endif
 .go:
     cmp al, RRTK_END
     je .end
@@ -1147,7 +1182,17 @@ st_ttake:
     mov si, st_s_tlrn           ; (21.15.3) A LEARN, SAID: CHART: NAME, or
     test al, 4                  ; NOTHING NEW (st_tlearn)
     jnz .wf
+.ret:
     ret
+%ifdef RR_TLOG
+.fin:                           ; AN ACTION ENDED THE TALK, AL the outcome
+    mov ah, al                  ; (THE LEDGER first: its key ends it)
+    mov al, RRTK_END
+    call st_tlshow
+    jc .ret
+    mov al, ah
+    jmp st_tfin
+%endif
 .end:
     xor al, al
 ;   (falls into st_tfin)
@@ -3656,3 +3701,7 @@ st_s_bnone: db '-', 0
 st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})
 st_s_djmp:  db ' JUMPS', 0
 st_s_jumps equ st_s_djmp + 1 ; (size pass 3: its tail)
+
+%ifdef RR_TLOG
+%include "rrtlog.inc"            ; THE LEDGER (make RRTLOG=1, a prototype)
+%endif

@@ -1673,6 +1673,103 @@ def act(c, name, vals):
         c.setdefault("reserved", []).append((name, vals))
 
 
+# ---------------------------------------------------------------- THE LEDGER
+# (a PROTOTYPE, STN's make RRTLOG=1: apps/regulus/rrtlog.inc, docs/plans/
+# REGULUS-TALK-CHANGES-PLAN.md) - what a choice GAVE and TOOK, said on a page
+# after its actions: a DIFF of what the page can say, taken before the first
+# action and after the last, never a hook in each op - so two givecr are one
+# line and a roll's, a lose's or a board's moves are caught alike. An entry is
+# (kind, id, amount) - the guest's db kind (bit 7 a loss), db id, dw |amount|
+# saturating at 65,535 - in THE ORDER: credits; the things by their first cell
+# (the hold before, then the hold after); jump fuel; sub fuel; the standings,
+# faction 1..6. LEDGER_N at most.
+TLK_CR, TLK_ITEM, TLK_JF, TLK_SF, TLK_REP, TLK_LOSS = 1, 2, 3, 4, 5, 0x80
+LEDGER_N = 8
+LEDGER_TITLE, LEDGER_GO = "LEDGER", "CONTINUE"
+
+
+def ledger_state(c):
+    """what the ledger can say of ctx c: (credits, the hold's 32 cells,
+    the six standings, jump fuel, sub fuel) - the guest's st_tlcp"""
+    hold = [tuple(x) for x in c["hold"]][:32]
+    hold += [(0, 0)] * (32 - len(hold))
+    if getattr(c.get("msn"), "m", None) is not None:   # (rrmsn's Run)
+        import rrmsn
+        st = [rrmsn.stand(c["msn"].m, f) for f in range(1, 7)]
+    else:
+        st = list(c.get("stand") or [0] * 6)
+    return (c["credits"], hold, st, c.get("jfuel", 0), c.get("sfuel", 0))
+
+
+def ledger(before, after):
+    """the entries, (kind, id, signed amount), in THE ORDER (st_tlbld)"""
+    out = [(TLK_CR, 0, after[0] - before[0])]
+    cells = before[1] + after[1]
+    seen = set()
+    for it, _n in cells:
+        if not it or it in seen:
+            continue
+        seen.add(it)
+        out.append((TLK_ITEM, it, sum(n for i, n in after[1] if i == it)
+                    - sum(n for i, n in before[1] if i == it)))
+    out.append((TLK_JF, 0, after[3] - before[3]))
+    out.append((TLK_SF, 0, after[4] - before[4]))
+    out += [(TLK_REP, f + 1, after[2][f] - before[2][f]) for f in range(6)]
+    return [e for e in out if e[2]][:LEDGER_N]
+
+
+def ledger_bytes(entries):
+    """the guest's st_tlog: 4 bytes an entry"""
+    return b"".join(bytes([k | (TLK_LOSS if v < 0 else 0), i]) + min(abs(v), 0xFFFF).to_bytes(2, "little")
+                    for k, i, v in entries)
+
+
+def ledger_words(e, arm=None):
+    """an entry's row on the page: `+555 CREDITS`, `-1 THE FEDS STANDING`"""
+    import rrfac
+    k, i, v = e
+    w = "%s%d" % ("-" if v < 0 else "+", min(abs(v), 0xFFFF))
+    if k == TLK_CR:
+        return w + " CREDITS"
+    if k == TLK_ITEM:
+        it = _RS.ITEMS[_RS.I_CRATE] if _RS.I_MSN0 <= i < _RS.I_MSN0 + _RS.MSN_SLOTS \
+            else _RS.item(i, arm)
+        return w + " " + it["name"][:10]
+    if k == TLK_REP:
+        return w + " " + rrfac.WORDS[i] + " STANDING"
+    return w + " " + ("JUMP FUEL" if k == TLK_JF else "SUB FUEL")
+
+
+def ledger_rows(entries, arm=None):
+    """THE LEDGER's page rows from row 0 (the text column's, the title's
+    from cell 0): ' LEDGER', '', the entries, '', '> CONTINUE'"""
+    return [" " + LEDGER_TITLE, ""] + [ledger_words(e, arm) for e in entries] + ["", "> " + LEDGER_GO]
+
+
+def ledger_selfcheck():
+    """the diff's laws, and a red arm: a ledger that did not merge fails"""
+    c = ctx_new(credits=100, hold=[(5, 2), (7, 1)], stand=[0, 0, 0, 1, 0, 0], jfuel=3)
+    b = ledger_state(c)
+    for n, v in (("givecr", [300]), ("givecr", [255]), ("takecr", [10])):
+        act(c, n, v)
+    c["hold"] = [(5, 1), (9, 1), (7, 1)]
+    c["stand"] = [0, 0, -1, 2, 0, 0]
+    c["jfuel"] = 5
+    e = ledger(b, ledger_state(c))
+    assert e == [(TLK_CR, 0, 545), (TLK_ITEM, 5, -1), (TLK_ITEM, 9, 1), (TLK_JF, 0, 2),
+                 (TLK_REP, 3, -1), (TLK_REP, 4, 1)], e
+    assert ledger_bytes(e)[:8] == bytes([1, 0, 545 & 255, 545 >> 8, 2 | 0x80, 5, 1, 0])
+    assert ledger_words(e[4]) == "-1 SCALLYWAGS STANDING" and ledger_words(e[0]) == "+545 CREDITS"
+
+    def unmerged(before, after):                # the red arm: an entry an op
+        return [(TLK_CR, 0, 300), (TLK_CR, 0, 255), (TLK_CR, 0, -10)] + ledger(before, after)[1:]
+    assert unmerged(b, ledger_state(c)) != e
+    assert ledger(b, b) == []
+    big = ledger((0, b[1], b[2], 0, 0), (70000, b[1], b[2], 0, 0))
+    assert ledger_bytes(big) == bytes([1, 0, 255, 255])     # (65,535 at most)
+    assert len(ledger(b, (0, [(i, 1) for i in range(1, 33)], [1] * 6, 9, 9))) == LEDGER_N
+
+
 def _visited(c):
     return c["visited"] if c["visited"] is not None else {c["here"]}
 
@@ -1818,9 +1915,11 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
         c["said"] = None                    # (21.15.3: a learn's word, this choice's)
         c["goto"] = None                    # (20.14: a roll's outcome's node)
         c["left"] = c["maxed"] = 0          # (20.13.1: a give's units left
+        before = ledger_state(c)            # (THE LEDGER: the choice's diff)
         for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
                 act(c, name, vals)
+        c["ledger"] = ledger(before, ledger_state(c))
         cur = ch[2] if c["goto"] is None else c["goto"]     # (a roll's wins)
         if c["outcome"] or cur == END:
             trace.append(("end", c["outcome"]))
@@ -2653,6 +2752,7 @@ def selfcheck():
                 [(n, [v[0], [[w, m, [[an, nv(an, av)] for an, av in a], node(x)]
                              for w, m, a, x in v[1]]] if n == "roll" else nv(n, v))
                  for n, v in c["ops"]] for c in nd["choices"]], (t["name"], nd["name"])
+    ledger_selfcheck()
     for b in (b"ABC DEF", bytes([T_V0]) + b" CREDITS NOW OR WE OPEN FIRE", b"X" * 60):
         for w in WIDTHS:
             ls = wrap(b, w)

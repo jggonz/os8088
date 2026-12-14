@@ -23703,6 +23703,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
 #> [Applications] regulusendskirm :: Regulus Run's TEMPORARY END FIGHT debug package (RRDBG_ENDSKIRM=1: QUICK SKIRMISH's E/N keys) in its own tree, build/rrendsk/regulus360.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
+#> [Knobs] RRTLOG=1 :: Regulus Run's talk LEDGER prototype - a page after a choice that gave or took credits, things, fuel or standing (docs/plans/REGULUS-TALK-CHANGES-PLAN.md); off as shipped, build it into a private tree
 #> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - TEMPORARY, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
@@ -23743,6 +23744,16 @@ regulusendskirm:
 	$(MAKE) BUILD=$(BUILD)/rrendsk RRDBG_ENDSKIRM=1 $(BUILD)/rrendsk/regulus360.img $(BUILD)/rrendsk/regulus720.img
 RRMDEF_rrnav = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
 RRMDEF_rrshl = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
+# RRTLOG=1 (a PROTOTYPE, docs/plans/REGULUS-TALK-CHANGES-PLAN.md): STN's
+# talk engine shows THE LEDGER - what a choice gave and took (credits,
+# things, fuel, standing) - as a page after the choice, before its next
+# node. Off as shipped; build it into a private tree (make BUILD=<dir>).
+RRTLOG ?=
+RRTLSTAMP := $(BUILD)/.rrtlog$(if $(RRTLOG),-1)
+$(RRTLSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrtlog $(BUILD)/.rrtlog-1
+	@touch $@
+RRMDEF_rrstn = $(if $(RRTLOG),-DRR_TLOG)
 RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn $(if $(RRDEBUG),rrdbg)
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a module that shares most of its
@@ -24040,7 +24051,7 @@ $(BUILD)/rrscr.bin: apps/regulus/rrkeys.inc apps/regulus/rrtrade.inc apps/regulu
 # the talks (TLK, slot M5, RR_ABI 117-145) and the station core (STC, slot M6,
 # RR_ABI 124-145) are STN's source again - one module, one copy of the core,
 # its tables and its bss
-$(BUILD)/rrstn.bin: apps/regulus/rrstnk.inc apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstnb.inc apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+$(BUILD)/rrstn.bin: $(RRTLSTAMP) apps/regulus/rrtlog.inc apps/regulus/rrstnk.inc apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstnb.inc apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
 $(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrship.py stn $(RRGEN)
