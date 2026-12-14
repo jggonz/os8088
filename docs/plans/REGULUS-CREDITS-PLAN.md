@@ -9,8 +9,9 @@ encounters, so first let's get numbers. We could also look at capping the
 mission gen to 4 per system (regardless of the number of stations), because
 it's the 'lots of stations' systems that earn so much."*
 
-**This pass is MEASUREMENT. No balance number moved**; part 6 is a
-proposal for the owner to react to. Every figure below is the host models'
+**Round 1 (parts 1-6) was MEASUREMENT** - no balance number moved, part 6
+a proposal; ROUND 2 (next) measured again with every reward valued and
+BUILT the cap and the five grades. Every figure below is the host models'
 (`rrmsn`, `rrship`, `rrgal`, `rrenc`, `rrplay`) on the tree of this commit,
 produced by `tools/rrecon.py` (new; `--selfcheck`). Nothing here is
 predicted for real hardware: it is an economy, not a timing.
@@ -18,6 +19,278 @@ predicted for real hardware: it is an economy, not a timing.
 Related: docs/REGULUS-SPEC.md 24.8 (pay), 24.9 (the board), 28 (trade);
 docs/plans/REGULUS-ECONOMY-PLAN.md (fuel and trade by role);
 docs/REGULUS-PLAYBOT.md (the playbot this rides on).
+
+## ROUND 2 (2026-12-14): the owner's facts, measured again, then built
+
+**What the owner added**: about 7,000 CR by jump 3 *without backtracking*,
+every system with 3 stations, many missions on his path - and he SOLD
+things: *"take into account pod drops and mission utility/weapon rewards -
+they can sell those too; I got a GOV on my run and sold it for ~950 CR"*.
+He approved, after round 1: **B1 the cap of 4 missions a system, fairly
+shared** and **B2 five upgrade grades** with a price ladder set to an END
+STATE (*"three upgrades maxed (G5) + one weapon upgrade to G5 + a couple of
+others at G3 + everything else at least G2"*). Both are BUILT
+(REGULUS-SPEC 24.9.4 and 12.7.5.3, `RR_ABI` 192, REGULUS.SAV v22).
+
+**The instrument moved** (`tools/rrecon.py`): every reward is valued at
+its RESALE where it is GOT and booked to its source - an item entering the
+hold from a mission talk is MISSIONS (the GOV), from an event or site talk
+ENCOUNTERS, a kill's pod PODS, a wreck, belt or site take SALVAGE - at what
+a station of that system pays (value x `STN_NUM` sell 75% x the level; a
+GOVERNOR's 1,200 is ~940 at a tier-1 station: the owner's 950). Fuel a talk
+grants counts at the base unit. COSTS (rearm, repair, parleys paid, fines)
+are their own column and NET is income less costs; selling only turns a
+booked item into cash (the cash ledger still closes against the bank, and
+a red arm - the hold valued at nothing - books nothing: `--selfcheck`).
+The cap is the BUILT one (`rrmsn.board_quota`); `--nocap` is the tree
+before it. Runs: 100 galaxies each (seeds 1-100, WREN, no perks) - the path
+player at 100% and 75% capped, at 100% uncapped, and at 100% with two trade
+stacks; the 75% run lost one galaxy to a playbot error (`fsold_add`
+overflow, seed 66).
+
+### A.1 Earnings with every reward valued - the path player, capped
+
+| col | systems | missions | encounters (gross) | pods | salvage | trade | costs | NET mean / med | msn % | enc % | pods+salv % | trade % |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 125 | 917 | 367 | 411 | 40 | 0 | 285 | 1449 / 1394 | 53 | 21 | 26 | 0 |
+| 1 | 114 | 1213 | 348 | 495 | 42 | 67 | 554 | 1610 / 1584 | 56 | 16 | 25 | 3 |
+| 2 | 120 | 1173 | 267 | 487 | 49 | 45 | 715 | 1305 / 1296 | 58 | 13 | 27 | 2 |
+| 3 | 123 | 1228 | 260 | 467 | 58 | 67 | 783 | 1298 / 1222 | 59 | 13 | 25 | 3 |
+| 4 | 114 | 1445 | 392 | 500 | 69 | 60 | 917 | 1549 / 1600 | 59 | 16 | 23 | 2 |
+| 5 | 115 | 1235 | 318 | 373 | 77 | 35 | 1033 | 1004 / 1031 | 61 | 16 | 22 | 2 |
+| 6 | 115 | 1204 | 472 | 9 | 90 | 44 | 1441 | 378 / 474 | 66 | 26 | 5 | 2 |
+| 7 | 59 | 1298 | 425 | 0 | 106 | 46 | 2005 | -130 / -101 | 69 | 23 | 6 | 2 |
+| all | | 10665 | 3102 | 3246 | 561 | 398 | **gross shares**: missions 59%, encounters 17%, pods 18%, salvage 3%, trade 2%; costs = 44% of gross |
+
+| jump k | cum. missions | cum. encounters | cum. pods+salvage | cum. trade | cum. costs | cum. NET mean / med | WORTH on arrival (bank + hold at resale) mean / med |
+|---|---|---|---|---|---|---|---|
+| 1 (n=100) | 819 | 356 | 459 | 0 | 208 | 1426 / 1384 | 1731 / 1697 |
+| 2 (n=100) | 2056 | 696 | 1001 | 24 | 788 | 2990 / 2902 | 3052 / 3018 |
+| 3 (n=100) | 3228 | 1030 | 1506 | 96 | 1382 | 4478 / 4552 | 4249 / 4324 |
+| 4 (n=100) | 4346 | 1279 | 2049 | 133 | 2118 | 5688 / 5746 | 5231 / 5247 |
+| 5 (n=100) | 5726 | 1580 | 2543 | 212 | 3003 | 7058 / 6791 | 6224 / 6210 |
+| 6 (n=100) | 7054 | 1858 | 2996 | 290 | 3957 | 8241 / 8326 | 7072 / 7086 |
+| 7 (n=100) | 8288 | 2270 | 3361 | 330 | 4996 | 9253 / 9423 | 7602 / 7702 |
+| 8 (n=87) | 9604 | 2721 | 3699 | 344 | 6311 | 10057 / 10151 | 7896 / 7917 |
+| 9 (n=57) | 10984 | 3171 | 4144 | 412 | 7735 | 10976 / 10572 | 8289 / 7951 |
+
+| stations | systems | missions mean / med | encounters | pods+salvage | trade | costs | NET |
+|---|---|---|---|---|---|---|---|
+| 1 | 388 | 1088 / 794 | 378 | 289 | 44 | 1209 | 589 |
+| 2 | 326 | 1301 / 1136 | 329 | 521 | 50 | 688 | 1514 |
+| 3 | 171 | 1287 / 1155 | 329 | 578 | 39 | 555 | 1678 |
+
+The 75% player, capped:
+
+| col | systems | missions | encounters (gross) | pods | salvage | trade | costs | NET mean / med | msn % | enc % | pods+salv % | trade % |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 124 | 663 | 287 | 365 | 31 | 0 | 203 | 1143 / 1176 | 49 | 21 | 29 | 0 |
+| 1 | 112 | 957 | 297 | 447 | 38 | 47 | 484 | 1300 / 1236 | 54 | 17 | 27 | 3 |
+| 2 | 119 | 859 | 279 | 450 | 39 | 43 | 599 | 1071 / 985 | 51 | 17 | 29 | 3 |
+| 3 | 121 | 883 | 231 | 457 | 53 | 57 | 681 | 1000 / 836 | 53 | 14 | 30 | 3 |
+| 4 | 113 | 1024 | 374 | 526 | 53 | 52 | 797 | 1231 / 1056 | 50 | 18 | 29 | 3 |
+| 5 | 114 | 999 | 290 | 371 | 60 | 20 | 884 | 857 / 604 | 57 | 17 | 25 | 1 |
+| 6 | 113 | 908 | 396 | 26 | 76 | 35 | 1379 | 61 / 217 | 63 | 27 | 7 | 2 |
+| 7 | 59 | 1094 | 395 | 0 | 84 | 34 | 1489 | 118 / 202 | 68 | 25 | 5 | 2 |
+| all | | 8033 | 2761 | 3118 | 458 | 317 | **gross shares**: missions 55%, encounters 19%, pods 21%, salvage 3%, trade 2%; costs = 46% of gross |
+
+| jump k | cum. missions | cum. encounters | cum. pods+salvage | cum. trade | cum. costs | cum. NET mean / med | WORTH on arrival (bank + hold at resale) mean / med |
+|---|---|---|---|---|---|---|---|
+| 1 (n=99) | 600 | 272 | 397 | 0 | 150 | 1119 / 1110 | 1437 / 1413 |
+| 2 (n=99) | 1546 | 569 | 883 | 13 | 620 | 2391 / 2370 | 2476 / 2452 |
+| 3 (n=99) | 2438 | 895 | 1318 | 71 | 1151 | 3571 / 3591 | 3390 / 3385 |
+| 4 (n=99) | 3286 | 1115 | 1855 | 96 | 1796 | 4556 / 4443 | 4126 / 4076 |
+| 5 (n=99) | 4242 | 1401 | 2331 | 174 | 2537 | 5610 / 5444 | 4847 / 4920 |
+| 6 (n=99) | 5253 | 1677 | 2786 | 241 | 3329 | 6628 / 6668 | 5547 / 5694 |
+| 7 (n=99) | 6165 | 2035 | 3177 | 266 | 4247 | 7396 / 7670 | 5916 / 6140 |
+| 8 (n=86) | 7194 | 2499 | 3441 | 278 | 5273 | 8138 / 8056 | 6335 / 6238 |
+| 9 (n=56) | 8222 | 2795 | 3998 | 334 | 6577 | 8772 / 8982 | 6591 / 6840 |
+
+The 100% player WITHOUT the cap (the tree before 24.9.4), for comparison:
+
+| jump k | cum. missions | cum. encounters | cum. pods+salvage | cum. trade | cum. costs | cum. NET mean / med | WORTH on arrival (bank + hold at resale) mean / med |
+|---|---|---|---|---|---|---|---|
+| 1 (n=100) | 846 | 328 | 438 | 0 | 212 | 1399 / 1395 | 1702 / 1675 |
+| 2 (n=100) | 2700 | 647 | 975 | 24 | 909 | 3437 / 3429 | 3444 / 3480 |
+| 3 (n=100) | 4665 | 961 | 1512 | 91 | 1652 | 5577 / 5621 | 5271 / 5260 |
+| 4 (n=100) | 6368 | 1216 | 2095 | 123 | 2476 | 7325 / 6980 | 6740 / 6369 |
+| 5 (n=100) | 8150 | 1490 | 2636 | 203 | 3390 | 9089 / 8636 | 8132 / 7860 |
+| 6 (n=100) | 9677 | 1771 | 3180 | 275 | 4434 | 10469 / 10576 | 9132 / 9482 |
+| 7 (n=100) | 11035 | 2163 | 3556 | 312 | 5446 | 11620 / 11672 | 9856 / 9836 |
+| 8 (n=87) | 12587 | 2545 | 3885 | 328 | 6717 | 12627 / 12357 | 10332 / 9998 |
+| 9 (n=57) | 14131 | 2831 | 4273 | 410 | 7947 | 13699 / 13936 | 10807 / 10619 |
+
+The cap costs the 100% path player about a fifth of its NET by jump 5
+(9,089 -> 7,058) and of its worth at REGULUS (9,740 -> 7,405, mean).
+Uncapped it holds **~5,300 CR by jump 3** (5,577 NET; 5,271 bank + hold) -
+the owner's ~7,000 is the same order: he took off-path offers too and
+outfitted, and an outfitted ship wins the fights a stock WREN flees (A.3).
+Pods are the second income (400-570 CR a system to column 5) and vanish at
+columns 6-7, where a stock WREN kills nothing.
+
+### A.2 Are missions eating encounter locations? No
+
+`rrecon.py slots` (100 galaxies, 885 path systems): the ARRIVAL ROLL hits
+**4.58 POIs a system** (`rrenc.arrival_roll`, a function of the place
+alone: missions cannot move it) and **4.39 of them FIRE a record**. With a
+pool rolled as if the mission region took no room in THE POOL (its cap
+raised by the region's 112 records) it is the same 4.39 and the same 139.3
+encounter records a run: the encounter sets are bound by THE RUN'S RAM
+budget, not by the pool's cap, and the missions live in THE MISSION SEGMENT
+(23.20). A mission STEP fired at a POI does not set its WHERE YOU HAVE BEEN
+bit (23.5.5), so the arrival still rolls there, and a MISSION SITE is a POI
+added, never one taken. The path player meets ~6 events a system in every
+column (the table below: arrivals plus sites).
+
+### A.3 Why encounters lose money from column 3, and why one stack is small
+
+| col | fights | kills | fled/escaped | parleys paid | deaths | rearm | repair | parley CR | events | pods value | encounter talks | salvage |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 3.34 | 3.29 | 0.05 | 0.00 | 0.00 | 280 | 1 | 0 | 5.77 | 411 | 367 | 40 |
+| 1 | 4.61 | 4.50 | 0.10 | 0.00 | 0.00 | 544 | 2 | 0 | 5.88 | 495 | 348 | 42 |
+| 2 | 5.64 | 4.25 | 1.12 | 0.10 | 0.24 | 624 | 34 | 43 | 6.23 | 487 | 267 | 49 |
+| 3 | 6.87 | 3.69 | 2.65 | 0.09 | 0.52 | 623 | 74 | 44 | 5.98 | 467 | 260 | 58 |
+| 4 | 7.27 | 2.71 | 4.20 | 0.15 | 0.35 | 718 | 74 | 117 | 6.04 | 500 | 392 | 69 |
+| 5 | 8.09 | 1.78 | 5.83 | 0.23 | 0.47 | 657 | 80 | 285 | 5.81 | 373 | 318 | 77 |
+| 6 | 9.03 | 0.10 | 8.17 | 0.55 | 0.76 | 621 | 117 | 686 | 5.90 | 9 | 472 | 90 |
+| 7 | 9.02 | 0.00 | 7.36 | 0.76 | 1.66 | 721 | 140 | 1144 | 6.36 | 0 | 425 | 106 |
+
+- **The loss is REARM, then parleys, against pods that collapse.** Rearm
+  is ~600-700 CR a system in every column (the WREN's missiles after each
+  fight); kills fall from 4.5 a system (column 1) to 1.8 (column 5) and 0
+  (6-7) while escapes rise to 6-8 - every fight fled is a rack spent for
+  nothing - and parleys paid grow to 700-1,100 CR a system at columns 6-7.
+  The encounter TALKS themselves pay 260-470 a system and never lose. The
+  path player never outfits, so this is the worst case: a ship with
+  upgrades wins more of the fights it pays for.
+- **Trade**: a trade, when it happens, is good -
+  trades: 77 (0.77 a run); a trade 8.1 units, paid 734, got 1252, profit 517 (69 a unit, 74% of the stake), 2.1 systems from buy to sale; 638 systems MADE a moderate good with stock, 535 of them had no WANTS ahead on the path -
+  but it happens 0.77 times a run: **84% of the path systems that MAKE a
+  moderate good have no station that WANTS or NEEDS it anywhere on the road
+  ahead** - a road is a thin sample of 28.18's market. And volume does not
+  scale: with TWO stacks the profit per trade FALLS (MEDICINE's second
+  stack sells under its cost), because `TRADE.d_fall` / `n_fall` cut the
+  bid 5 points a unit sold - trades: 78 (0.78 a run); a trade 14.8 units, paid 1342, got 1469, profit 128 (23 a unit, 24% of the stake), 2.1 systems from buy to sale; 636 systems MADE a moderate good with stock, 533 of them had no WANTS ahead on the path
+
+### A.4 Today's split against the owner's target (a WREN path player)
+
+| source | today, capped 100% (gross) | today, 75% | target | what moves it |
+|---|---|---|---|---|
+| missions | **59%** | 55% | 45% | `PAY_R` (round 1's knob), the cap (built), V0 content |
+| encounters | 17% | 19% | 20% | encounter V0/V1 (`rrenc` records, `scale_value`); fewer losses: parley prices (`rrnav.DEMAND`), rearm prices (`STN_NUM`, `rearm_list`) |
+| mining / scavenging / pods | 21% (pods 18, salvage 3) | 24% | 20% | `kill_cargo` (`LOOT_KILL`), `WORK_BASE`, item values (SCRAP 8, ROCK 5) |
+| trade | **2%** | 2% | 15% (a WREN with 2 cells for trade) | WANTS within a road's reach (`TRADE.node_d`, `FAC_WANTS`), a gentler bid fall (`d_fall`, `n_fall`) so 2 stacks pay, `ROLE_PCT` |
+| costs | 44% of gross | 46% | - | rearm, parleys, repairs |
+
+Missions are 14 points over, trade 13 under; encounters and pods are near
+the mark. The ATLAS (~60% trade, snowballing) is not measured here - it
+needs a hauling policy, not a road. **If missions stay as they are and the
+others rise to the target, gross income rises ~30%** (missions 59% -> 45%
+of a larger total): 12.7.5.3's prices would then scale x ~1.3, or `PAY_R`
+come down (28 -> ~21, x0.78) to keep the ladder where it is.
+
+### B.1 BUILT: four offers a system, shared fairly (REGULUS-SPEC 24.9.4)
+
+`rrmsn.board_quota` / TLK's `st_bquota`: a system's n stations share 4
+rows - 4 // n each, the 4 % n left over to the stations a seeded rotation
+picks (`in_hash(HERE << 8 | 0FFh)`), at most 3 a board: 1 station 3, 2
+stations 2 + 2, 3 stations 2 + 1 + 1 (the seed's which), 4 one each. A
+capped board is the full board's first rows, still rolled once a run. Over
+40 galaxies' 1,120 systems the larger share falls to each ordinal of a
+3-station system 62 / 61 / 63 times. Checks: `rrmsn --selfcheck`
+(`cap_check`; red arms: a fixed rotation, no cap) and `t_regulus_msnmod`
+(`st_bget` = `Run.board` with HERE's record in STATE; red arms: the cap and
+the salt doctored).
+
+### B.2 BUILT: five grades and the price ladder (REGULUS-SPEC 12.7.5.3)
+
+RATE, POWER, CAPACITY, TURN and SPEED go to grade 5, **grade 5 = the old
+grade 3's effect** (x (40 -+ 3g) / 40, + 24g, x (50 + 3g) / 50); every other
+stat keeps 3 grades. The minimum step makes two exceptions: a FLINT's grade
+5 damage is 7 (the old grade 3 made 5), and RATE is refused on a cool under
+6 (VIGIL, THRESHER: no room for five grades). The ladder:
+
+| grade | 1 | 2 | 3 | 4 | 5 | to 3 | to 5 |
+|---|---|---|---|---|---|---|---|
+| old (x level) | 200 | 600 | 1,000 | - | - | 1,800 | - |
+| **new** (`UP_PRICE`, x level) | **100** | **150** | **200** | **300** | **450** | 450 | 1,200 |
+
+It is priced to the owner's END STATE - TURN, SPEED, CAPACITY, POWER at 5;
+RATE, REGULATOR at 3; OUTPUT, STORE at 2: **6,200 CR at level 100, 7,440 at
+the late stations' 120%** - against the capped path player's worth at
+REGULUS (no upgrade bought on the way: their payback is not counted), 7,405
+mean and 7,563 median:
+
+END STATE (path player 100%, cap 4 (24.9.4), 1 trade stack, prices at level 120%: the whole basket 7440 CR; worth at REGULUS mean 7405, median 7563): 52 of 100 runs buy all of it
+
+| quantile | worth | grades reached (TURN SPEED CAPACITY POWER / RATE REGULATOR / OUTPUT STORE) | CR left |
+|---|---|---|---|
+| 10% | 3090 | 2 2 2 2 / 3 3 / 2 2 | 210 |
+| 25% | 4689 | 4 4 3 3 / 3 3 / 2 2 | 129 |
+| median | 7597 | 5 5 5 5 / 3 3 / 2 2 | 157 |
+| 75% | 9498 | 5 5 5 5 / 3 3 / 2 2 | 2058 |
+| 90% | 12004 | 5 5 5 5 / 3 3 / 2 2 | 4564 |
+
+END STATE (path player 75%, cap 4 (24.9.4), 1 trade stack, prices at level 120%: the whole basket 7440 CR; worth at REGULUS mean 5604, median 5689): 28 of 99 runs buy all of it
+
+| quantile | worth | grades reached (TURN SPEED CAPACITY POWER / RATE REGULATOR / OUTPUT STORE) | CR left |
+|---|---|---|---|
+| 10% | 1009 | 1 1 1 1 / 1 1 / 1 1 | 49 |
+| 25% | 3555 | 3 3 2 2 / 3 3 / 2 2 | 195 |
+| median | 5689 | 4 4 4 4 / 3 3 / 2 2 | 409 |
+| 75% | 7939 | 5 5 5 5 / 3 3 / 2 2 | 499 |
+| 90% | 9546 | 5 5 5 5 / 3 3 / 2 2 | 2106 |
+
+So the median path player arrives with the owner's end state and the 75%
+player with a GENERAL TIER-4 ship (4 4 4 4 / 3 3 / 2 2) - the owner's *"a
+general tier-4 ship, or some important things maxed"*. Uncapped, 75 of 100
+runs would buy all of it with ~2,500 CR over at the median. On the way (the
+bank on arrival at each system's level; `all_top` the five at 5, `end_state`
+the basket):
+
+| milestone (path player 100%, cap 4 (24.9.4), 1 trade stack) | median jump | 25% | 75% | never on the path |
+|---|---|---|---|---|
+| all_g1 | 0.0 | 0 | 0 | 0 of 100 |
+| all_g3 | 3.0 | 2 | 3 | 0 of 100 |
+| weapon_rp3 | 3.0 | 2 | 4 | 0 of 100 |
+| all_top | 6 | 5 | 7 | 51 of 100 |
+| end_state | 6.0 | 5 | 7 | 56 of 100 |
+| weapon_top | 7 | 6 | 7 | 77 of 100 |
+
+**The margin, stated.** The basket is priced at the path player's whole end
+worth with two things unpriced, both in the player's favour: upgrades bought
+on the way win fights the stock WREN flees (pods at columns 4-7, fewer racks
+spent) - unmeasured until a BUYING path player is flown - and A.4's raise of
+encounters and trade toward the target (~+30% gross if missions are held).
+When that raise lands, scale `UP_PRICE` by the measured gain (or move
+`PAY_R` instead); `rrplay`'s `upg` knob (a % on the ladder) sweeps it.
+
+**Bytes and versions.** `RR_ABI` 190 -> **192** (191 left to the sibling
+branch said to take it). **REGULUS.SAV v22** (`RRRS_V`, `SL_VER`): a v21
+save is refused - the owner's accepted reset - since a stored grade 1-3 is
+re-meant. `RR_SIMVER` unchanged (the grades are derive-side; no sim
+recording names a grade). STN **+289 image** (59,196 -> 59,485 with bss;
+slot M4 58 -> 59 KB, REPORTED), SHL **+22** (28,321 -> 28,343), FLT 0 (it
+assembles no derive). **Tests**: `make regulus`; `t_regulus_msn`,
+`t_regulus_msnmod` (61), `t_regulus_stn` (346,827), `t_regulus_save` (62:
+the owner's crate save refused as v21, loading once stepped),
+`t_regulus_ship` (453), `t_regulus_budget` (338), `t_regulus_play` (35),
+`t_regulus_ttk` (the UPGRADES HELP checks at grade 5: `TURN5`, `SPEED5`,
+`RATE5+PWR5`, `SHLD CAP5`; the red arm's old SPEED at `DRV_SPEED_DEN` 100);
+`rrmsn`, `rrship`, `rrsim`, `rrecon --selfcheck`; `checkdocs`, `os88index`.
+
+### What next
+
+- [ ] Raise TRADE toward 15%: WANTS within a road's reach and a gentler bid
+      fall (A.3), measured with `rrecon play --stacks 2`.
+- [ ] Raise ENCOUNTERS toward 20% and cut their losses (parley prices,
+      rearm), then re-price the ladder (or `PAY_R`) by the measured gain.
+- [ ] A BUYING path player (outfits along the way in END_ORDER) to price
+      the upgrades' own payback.
+- [ ] A FUEL-SCARCITY pass (the owner's): the path player buys every unit
+      it lacks at the base price today (`jf_grant`, `sf_grant` in the
+      ledger).
+- [ ] The ATLAS trade run (~60% trade): a hauling policy, not a road.
 
 ## How it was measured (and how to reproduce it)
 
@@ -64,8 +337,9 @@ Two instruments, both in `tools/rrecon.py`:
 
 ```
 python3 tools/rrecon.py census -n 1000 --json census.json
-python3 tools/rrecon.py play -n 100 --frac 1.0  [--cap 4 --rule row] -j 4 --json p100.json
-python3 tools/rrecon.py play -n 100 --frac 0.75 [--cap 4] -j 4 --json p75.json
+python3 tools/rrecon.py play -n 100 --frac 1.0  [--nocap] [--stacks 2] -j 4 --json p100.json
+python3 tools/rrecon.py play -n 100 --frac 0.75 -j 4 --json p75.json
+python3 tools/rrecon.py slots -n 100             # (ROUND 2, A.2)
 python3 tools/rrecon.py prices
 python3 tools/rrecon.py report census.json p100.json ...
 python3 tools/rrecon.py --selfcheck
@@ -392,7 +666,7 @@ at x3 - at the path player's 83% completion rate holds:
 - Backward offers are 15% of the posted pay (1,568 of 10,773 at jump 3);
   BACK_MULT 3 -> 2 trims 5%. Not the main lever.
 
-## 5. PROPOSAL: a 5-grade upgrade ladder (NOT implemented)
+## 5. PROPOSAL: a 5-grade upgrade ladder (round 1's; BUILT in ROUND 2, B.2, with the effects below and the end state's prices)
 
 The owner asked what happened to "5 tiers of in-game upgrades": it was
 deferred as its own pass after combat pass 2 and never started. Today
@@ -519,11 +793,13 @@ by 0.87: a projection, not a run.)
 - Trade is one stack on one road; the trade economy's own target (28.9) is
   measured elsewhere (`rrship` trade checks, the playbot's `campaign`).
 
-## Stories (none started: the owner chooses)
+## Stories
 
-- [ ] C1 the cap: `cap_pick`'s chosen rule in `rrmsn.Run.board` and TLK's
-      `st_bget`, the census re-run, 24.9 amended.
+- [x] C1 the cap: BUILT 2026-12-14 as a seeded fair share (REGULUS-SPEC
+      24.9.4; ROUND 2, B.1) - neither `row` nor `mix`.
 - [ ] C2 a `PAY_R` step if wanted after C1 (host + emitted, recordings).
-- [ ] C3 the 5-grade ladder (part 5): SPEC 12.7.5 / 26.15 amended first,
-      then rrship, rrderive.inc, STN, the save step.
-- [ ] C4 `rrecon play` re-run on the result; this file's tables replaced.
+- [x] C3 the 5-grade ladder: BUILT 2026-12-14 (REGULUS-SPEC 12.7.5.3;
+      ROUND 2, B.2), priced 100 / 150 / 200 / 300 / 450 to the owner's end
+      state, a save reset (v22) in place of a mapping.
+- [x] C4 `rrecon play` re-run on the result: ROUND 2's tables (parts 1-6
+      are round 1's, kept as measured then).

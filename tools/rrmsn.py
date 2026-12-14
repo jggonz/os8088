@@ -717,6 +717,14 @@ MOVE_MAX = 3                    # (24.4.1.2, 2026-12-11) a MOVE's candidate: at 
 BACK_MAX = 1                    # (24.4.1.3, the owner 2026-12-12) a BACKWARD
                                 # candidate: at most this much deeper than its
                                 # origin - one lane back, never a system mined out
+# (24.9.4, the owner 2026-12-14: "cap the boards at 4 missions per system,
+# fairly distributed across the system's stations") THE SYSTEM'S CAP: a
+# system's boards together draw at most BOARD_CAP rows - BOARD_CAP // n a
+# station, the BOARD_CAP % n left over given one each to the stations a
+# SEEDED rotation picks (board_quota), never more than BOARD_ROWS
+BOARD_CAP = 4
+BOARD_ROWS = 3                  # a station's board: rows 0..2 (24.9)
+CAP_SALT = 0xFF                 # w_cap's low byte: no station's w_board word
 PAY_R = 28                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7
 
 
@@ -814,6 +822,34 @@ def w_board(node, poi, row):
     """(24.9, 24.9.1) a board row's draw word: THE STATION's - rolled once a
     run, never by RRRN_JUMPS (the owner's correction, 2026-12-12)"""
     return ((node << 8 | poi) ^ row) & 0xFFFF
+
+
+def w_cap(node):
+    """(24.9.4) the system's quota draw word: (node << 8) | CAP_SALT - a
+    station's POI is under 16, so no w_board word (node << 8 | poi) XOR row
+    is it"""
+    return (node << 8 | CAP_SALT) & 0xFFFF
+
+
+def board_quota(gseed, node, rec, poi, cap=None, rot=None):
+    """(24.9.4) THE ROWS station `poi` of HERE's system record `rec` draws
+    under the system's cap: n the record's stations (kind K_STATION, the
+    record's order), k this one's place among them, base, extra =
+    divmod(BOARD_CAP, n), s = ((hi(in_hash(w_cap(node))) x n) >> 8 the
+    rotation's start; the station has base + 1 when (k - s) mod n < extra,
+    at most BOARD_ROWS. A POI that is no station of the record (none: a
+    tanker, a test's): BOARD_ROWS. cap 0: no cap (BOARD_ROWS)"""
+    cap = BOARD_CAP if cap is None else cap
+    if not cap or rec is None:
+        return BOARD_ROWS
+    import rrnav
+    st = [i for i in range(rec[3]) if rec[rrnav.SYS_HEAD + i * rrnav.POI_BYTES + 5] == rrnav.K_STATION]
+    if poi not in st:
+        return BOARD_ROWS
+    n, k = len(st), st.index(poi)
+    base, extra = divmod(cap, n)
+    sr = ((in_hash(gseed, w_cap(node)) >> 8) * n) >> 8 if rot is None else rot
+    return min(BOARD_ROWS, base + (1 if (k - sr) % n < extra else 0))
 
 
 def w_talk(node, here_poi, jumps):
@@ -1483,7 +1519,8 @@ class Run:
         ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]
         crs = [pi for pi in cand if self.header(pi)['scope'] & SC_CROSS]
         out = []
-        for r in range(3):
+        rec = self.rec if self.here == node else None
+        for r in range(board_quota(self.gseed, node, rec, poi)):
             grp = (ins or crs) if r == 0 else (crs or ins)
             grp = [pi for pi in grp if pi not in [o['hdr'] for o in out]]
             if not grp:
@@ -1636,7 +1673,8 @@ def emit(out_dir):
          'MS_MOVEMAX   equ %d' % MOVE_MAX,
          'MS_BACKMAX   equ %d' % BACK_MAX,
          'MS_POIMAX    equ %d' % _N().MAX_POI,
-         'MS_PAYR      equ %d' % PAY_R, 'MS_CONPAY    equ %d' % CON_PAY, 'MS_CONAB     equ %d' % CON_ABANDON,
+         'MS_PAYR      equ %d' % PAY_R, 'MS_BCAP      equ %d' % BOARD_CAP,
+         'MS_CAPSALT   equ %d' % CAP_SALT, 'MS_BROWS     equ %d' % BOARD_ROWS, 'MS_CONPAY    equ %d' % CON_PAY, 'MS_CONAB     equ %d' % CON_ABANDON,
          'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
          'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,
          'MS_FINE      equ %d' % FINE_CR, 'MS_SSALT     equ 0%04Xh' % MSITE_SALT,
@@ -2153,6 +2191,7 @@ def selfcheck():
                         assert not any(st['places'] >> k & 1 for k in cls), (seed, nd, st)
                         nwide += 1
                     nres += 1
+    ncap = cap_check()
     print('rrmsn selfcheck: %d resolutions (%d steps x the systems of 8 galaxies, every POI '
           'visited and none): every one a POI, %d outside the step\'s classes where the system '
           'has none of them' % (nres, len(steps), nwide))
@@ -2161,6 +2200,90 @@ def selfcheck():
           'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '
           'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the star\'s cap (24.14.4), the six END MISSIONS (ending at the sphere, every fight won, 25.8); %d red '
           'arms' % (nb_, nb_ + nf, nfw, 19 + nred))
+
+
+def cap_check(seeds=range(1, 41), quiet=False):
+    """(24.9.4) THE SYSTEM'S CAP over every system of `seeds`' galaxies:
+    the quotas sum to min(BOARD_CAP, BOARD_ROWS x n), each <= BOARD_ROWS;
+    a full board's rows (the cap 0) drawn, the capped board is its PREFIX
+    by row (the cap moves which rows are drawn, never what a row is) and
+    holds at most BOARD_CAP offers a system; FAIRNESS: over the systems of
+    n stations, every station ordinal gets the larger share about as often
+    (within 35% of the mean at n 3, the only n with a remainder that this
+    galaxy generator makes). RED ARMS: a rotation fixed at 0 is unfair; no
+    cap draws past BOARD_CAP -> the systems checked"""
+    import rrgal
+    import rrnav
+    global BOARD_CAP
+    share, nsys = {}, 0
+    for seed in seeds:
+        g = rrgal.galaxy(seed)
+        for nd in range(len(g['nodes'])):
+            sy = rrgal.generate(rrgal.node_context(g, nd))
+            rec = rrgal.system_bytes(sy)
+            st = [i for i, p in enumerate(sy['pois']) if p['kind'] == rrnav.K_STATION]
+            if not st:
+                continue
+            q = [board_quota(seed, nd, rec, i) for i in st]
+            assert sum(q) == min(BOARD_CAP, BOARD_ROWS * len(st)) and max(q) <= BOARD_ROWS, (seed, nd, q)
+            if len(st) % BOARD_CAP and BOARD_CAP % len(st):
+                d = share.setdefault(len(st), [0] * len(st))
+                for k, x in enumerate(q):
+                    d[k] += x > BOARD_CAP // len(st)
+            nsys += 1
+    for n, d in share.items():
+        m = sum(d) / float(len(d))
+        assert all(abs(x - m) <= 0.35 * m for x in d), ('unfair', n, d)
+    # the prefix rule and the cap held on real boards (a few galaxies, every pool)
+    import rrship
+    meta = rrship.meta_new()
+    nb = 0
+    for seed in list(seeds)[:4]:
+        g, blk, rec0 = rrship.new_run(0, 0, seed, meta)
+        import rrplay
+        pool = rrplay.run_pool(seed, g, rrship.run_known(meta, 0))
+        for nd in range(len(g['nodes'])):
+            sy = rrgal.generate(rrgal.node_context(g, nd))
+            rec = bytearray(rrgal.system_bytes(sy))
+            tot = 0
+            for i, p in enumerate(sy['pois']):
+                if p['kind'] != rrnav.K_STATION:
+                    continue
+                cap0, BOARD_CAP = BOARD_CAP, 0
+                try:
+                    full = Run(g, seed, pool, here=nd, rec=rec).board(nd, i, p.get('faction', 0), False)
+                finally:
+                    BOARD_CAP = cap0
+                cut = Run(g, seed, pool, here=nd, rec=rec).board(nd, i, p.get('faction', 0), False)
+                qq = board_quota(seed, nd, rec, i)
+                assert [o['row'] for o in cut] == [o['row'] for o in full if o['row'] < qq], (seed, nd, i)
+                tot += len(cut)
+                nb += 1
+            assert tot <= BOARD_CAP, (seed, nd, tot)
+    # RED ARMS
+    red = {}                                        # a rotation FIXED at 0 (no seed)
+    for seed in seeds:
+        g = rrgal.galaxy(seed)
+        for nd in range(len(g['nodes'])):
+            sy = rrgal.generate(rrgal.node_context(g, nd))
+            rec = rrgal.system_bytes(sy)
+            st = [i for i, p in enumerate(sy['pois']) if p['kind'] == rrnav.K_STATION]
+            if st and len(st) % BOARD_CAP and BOARD_CAP % len(st):
+                d = red.setdefault(len(st), [0] * len(st))
+                for k, i in enumerate(st):
+                    d[k] += board_quota(seed, nd, rec, i, rot=0) > BOARD_CAP // len(st)
+    assert red and any(not all(abs(x - sum(d) / float(len(d))) <= 0.35 * sum(d) / float(len(d))
+                                for x in d) for d in red.values()), ('red arm: a fixed rotation passes', red)
+    cap0, BOARD_CAP = BOARD_CAP, 0
+    try:
+        assert board_quota(1, 0, rec, 0) == BOARD_ROWS
+    finally:
+        BOARD_CAP = cap0
+    if not quiet:
+        print('rrmsn cap: %d systems of 40 galaxies, quotas sum to the cap, fair (%s); %d boards a '
+              'prefix of the full one, <= %d a system; red arms: a fixed rotation, no cap'
+              % (nsys, {n: d for n, d in share.items()}, nb, BOARD_CAP))
+    return nsys
 
 
 def main():

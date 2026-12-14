@@ -2820,8 +2820,8 @@ st_tinst:
 
 ; st_tcanup - (20.13.2) BL = a SHIP UPGRADE (slot << 4 | stat: rrtalk's
 ; UPGRADES, the SHIELD's and the PLANT's) -> CF=1 AT ITS MAX (rrship.up_can,
-; OUTFIT's grade cap 3); [st_fcode] the slot, [st_frw + 1] the stat, as
-; st_fup1 takes them. Clobbers AX BX CX DX ES
+; the stat's CAP: st_uwords, 12.7.5.3); [st_fcode] the slot, [st_frw + 1]
+; the stat, as st_fup1 takes them. Clobbers AX BX CX DX ES
 st_tcanup:
     mov al, bl
     and bl, 0Fh
@@ -2831,7 +2831,16 @@ st_tcanup:
     mov [st_fcode], al
     call st_slups               ; DL, DH its bytes as read
     call st_gradef
-    cmp al, 3
+    push ax
+    push si
+    push di
+    mov al, [st_fcode]
+    mov ah, [st_frw + 1]
+    call st_uwords              ; CL the stat's cap
+    pop di
+    pop si
+    pop ax
+    cmp al, cl
     cmc
     ret
 
@@ -3319,6 +3328,7 @@ st_bget:
     shr al, cl
     mov [st_bmk], al
 .nm:
+    call st_bquota              ; (24.9.4) THE SYSTEM'S CAP: [st_bq] the rows
     call ms_ram
     jc st_tbrd.zret
     call st_nodeal
@@ -3399,6 +3409,8 @@ st_bget:
     sub di, st_bel
     mov [st_beln], di
     mov byte [st_br], 0
+    cmp byte [st_bq], 0         ; (24.9.4) no row for this station: none
+    je .r
 .row:
     mov ah, 80h                 ; THE GROUP: row 0 the IN-SYSTEM, else the
     cmp byte [st_br], 0         ; CROSS-SYSTEM; none left: the other
@@ -3502,7 +3514,8 @@ st_bget:
 .nx:
     call st_ess
     inc byte [st_br]
-    cmp byte [st_br], 3
+    mov al, [st_br]             ; (24.9.4) the station's quota of rows
+    cmp al, [st_bq]
     jb .row
 .r:
     ret
@@ -3553,6 +3566,63 @@ st_bget:
 .iy:
     pop bx
 .ix:
+    ret
+
+; st_bquota - (24.9.4, rrmsn.board_quota) THE SYSTEM'S CAP: [st_bq] the
+; rows station [st_tsid] of HERE's record draws - n the record's stations,
+; k its place among them, s = (hi(in_hash(HERE << 8 | MS_CAPSALT)) x n)
+; >> 8; MS_BCAP / n, + 1 when (k - s) mod n < MS_BCAP mod n, at most
+; MS_BROWS (a POI that is no station of the record: MS_BROWS). Leaves ES =
+; STATE. Clobbers AX BX CX DX SI
+st_bquota:
+    call st_ess
+    mov byte [st_bq], MS_BROWS
+    mov cl, [es:RRST_SYS + 3]
+    xor ch, ch
+    mov si, RRST_SYS + 16
+    mov bx, 0FF00h              ; BL n, BH k (0FFh: not a station here)
+    xor dl, dl                  ; DL the POI
+    jcxz .x
+.c:
+    cmp byte [es:si + 5], STN_NKSTATION
+    jne .n
+    cmp dl, [st_tsid]
+    jne .s
+    mov bh, bl
+.s:
+    inc bx                      ; (BL: never past 16)
+.n:
+    add si, 16
+    inc dx
+    loop .c
+    cmp bh, 0FFh
+    je .x
+    call st_nodeal
+    mov ah, al
+    mov al, MS_CAPSALT
+    push bx
+    call in_hash
+    pop bx
+    mov al, ah
+    mul bl                      ; AH = s
+    mov dl, ah
+    mov ax, MS_BCAP
+    div bl                      ; AL MS_BCAP / n, AH the remainder
+    mov dh, bh
+    sub dh, dl                  ; (k - s) mod n: both under n
+    jnc .p
+    add dh, bl
+.p:
+    cmp dh, ah
+    jae .q
+    inc ax
+.q:
+    cmp al, MS_BROWS
+    jbe .w
+    mov al, MS_BROWS
+.w:
+    mov [st_bq], al
+.x:
     ret
 
 ; st_bmref - (24.9.1) ES:DI -> a station run record -> ES:DI its byte of
@@ -3661,6 +3731,7 @@ st_bok:     db 0                ; (24.9) THE BOARD drawn this talk,
 st_bk:      db 0FFh             ;   the pending offer (0FFh none),
 st_bn:      db 0                ;   its offers,
 st_br:      db 0                ;   (st_bget: the row, the eligible,
+st_bq:      db 0                ;   (24.9.4) the station's quota of rows
 st_beln:    dw 0                ;   their count, a group's weight)
 st_bwt:     dw 0
 st_bel:     times 2 * ST_BELN db 0  ;   db 80h CROSS | its weight, db the pool index

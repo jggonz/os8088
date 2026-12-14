@@ -214,7 +214,7 @@ st_item:
     add cl, STN_NIW0
 .b:
     mov [st_ibase], cl
-    mov ah, STN_NUPMAX          ; (the bytes as a reader takes them)
+    mov ah, 0                   ; (the bytes as a reader takes them: a weapon's caps)
     mov al, dl
     call st_uclean
     mov dl, al
@@ -1298,26 +1298,39 @@ st_ufit:
 .x:
     ret
 
-; st_uclean - AL = an upgrade byte, AH = its slot kind's last stat (12, 2)
-; -> AL the byte, or 0 when the file's byte is no upgrade (rrship.up_clean)
+; st_uclean - AL = an upgrade byte, AH = its slot kind's row base in
+; stn_upcap (0 a weapon's: stats 1..12; 12 the SHIELD's, 14 the PLANT's:
+; 1..2) -> AL the byte, or 0 when the file's byte is no upgrade: no stat
+; of the kind, or a grade 0 or past the stat's CAP (rrship.up_clean,
+; 12.7.5.3)
 st_uclean:
     push cx
+    push bx
     mov cl, al
-    and cl, 0Fh
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
+    shr cl, 1
     jz .no
-    cmp cl, 3
+    mov ch, 12
+    or ah, ah
+    jz .w
+    mov ch, 2
+.w:
+    cmp cl, ch
     ja .no
-    mov cl, al
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1
+    mov bl, cl
+    add bl, ah
+    xor bh, bh
+    mov ch, al
+    and ch, 0Fh
     jz .no
-    cmp cl, ah
+    cmp ch, [stn_upcap + bx]
     jbe .x
 .no:
     xor al, al
 .x:
+    pop bx
     pop cx
     ret
 
@@ -1334,16 +1347,18 @@ st_slups:
     jc .x
     mov [st_mwid], al
     mov dx, [st_mups]
-    mov ah, STN_NUPMAX
+    mov ah, 0                   ; (a weapon's caps: stn_upcap's 1..12)
     jmp short .c
 .p:
     call st_ess
     mov dx, [es:SHIP + RRSH_UPG + 4]
+    mov ah, 12                  ; (the SHIELD's caps: 13, 14)
     cmp al, SL_SHIELD
-    je .c2
+    je .c
     mov dx, [es:SHIP + RRSH_UPG + 6]
+    mov ah, 14                  ; (the PLANT's: 15, 16)
     cmp al, SL_PLANT
-    je .c2
+    je .c
     cmp al, SL_DRIVE            ; (12.7.5.2) THE DRIVE's: its byte's two
     jne .n                      ; nibbles as the two bytes the slots read
     mov al, [es:SHIP + RRSH_DRVUP]  ; (rrship.drv_ups: TURN, SPEED; a
@@ -1372,8 +1387,6 @@ st_slups:
     stc
 .x:
     ret
-.c2:
-    mov ah, 2
 .c:
     mov al, dl
     call st_uclean
@@ -1575,31 +1588,29 @@ st_grade:
     shr bl, 1
     cmp bl, ah
     jne .z
-    and al, 3
+    and al, 0Fh
     ret
 .z:
     xor al, al
 .x:
     ret
 
-; st_upval - DL, DH two upgrade bytes -> AX = their worth, UP_VALUE x the
-; grade squared each (rrship.up_value). Keeps SI
+; st_upval - DL, DH two upgrade bytes -> AX = their worth, the ladder's
+; summed price to each one's grade (rrship.up_value, UP_WORTH: stn_upw;
+; 12.7.5.3). Keeps SI DX
 st_upval:
     xor ax, ax
     mov bl, dl
     call .v
     mov bl, dh
 .v:
-    and bx, 3
-    push ax
-    mov al, [st_gsq + bx]
-    xor ah, ah
-    mov cx, STN_NUPVAL
-    push dx
-    mul cx
-    pop dx
-    pop cx
-    add ax, cx
+    and bx, 0Fh
+    cmp bl, STN_NGMAX
+    jbe .g
+    mov bl, STN_NGMAX
+.g:
+    shl bx, 1
+    add ax, [stn_upw + bx]
     ret
 
 ; st_afree -> CF=1 no ARMOURY entry is free; else AL = the first free one

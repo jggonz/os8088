@@ -40,7 +40,7 @@ One boot, the 5150's CGA, by keys throughout (two pokes where named):
      end FROZEN, FSF_SKIRM - a SYSTEM flight's would dissolve), Enter:
      SETUP; Enter again: another skirmish, at ANOTHER place (another
      seed), the PLAYER TIER still 3; Esc: SETUP, Up to the YOU row and T
-     once: STOCK again (sh_ptier 0); Esc: the title;
+     on to TIER 5 and once more: STOCK again (sh_ptier 0; 12.7.5.3); Esc: the title;
      Between the first skirmish's check and the poke: the fight flown
      546 ticks (15 s) - SCR's hail (nv_hk) empty and the message line free
      of C:ANSWER throughout (REGULUS-SPEC 18.26.5 5, the owner 2026-12-13:
@@ -316,9 +316,14 @@ def main():
             if shl_byte(m, p, "sh_row") == 0:
                 break
             key(p, "ArrowUp", 8)
-        key(p, "KeyT", 8)
-        check(shl_byte(m, p, "sh_ptier") == 0, "0. the YOU row's T after TIER 3: STOCK "
-              "(sh_ptier %d)" % shl_byte(m, p, "sh_ptier"))
+        import rrship as _RS            # (12.7.5.3: the PLAYER TIER 0 STOCK..5)
+        seen = []
+        for _ in range(_RS.SKIRM_TIER_MAX - PTIER + 1):
+            key(p, "KeyT", 8)
+            seen.append(shl_byte(m, p, "sh_ptier"))
+        check(seen == list(range(PTIER + 1, _RS.SKIRM_TIER_MAX + 1)) + [0],
+              "0. the YOU row's T after TIER %d: %s, then STOCK (sh_ptier %r)"
+              % (PTIER, ', '.join('TIER %d' % g for g in range(PTIER + 1, _RS.SKIRM_TIER_MAX + 1)), seen))
         M.keystroke(m, "Escape")
         if not in_mode(p, K["RRMO_TITLE"], "0. Esc: the title"):
             return

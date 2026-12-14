@@ -7010,6 +7010,8 @@ past the tier below it (`rrsim.tier_scaled`, `tier_order_problems`).
 
 #### 12.7.5.2 THE DRIVE's UPGRADES: TURN and SPEED (`RR_SIMVER` 69; the owner, 2026-12-13)
 
+*(Amended by 12.7.5.3, 2026-12-14: five grades, x (50 + 3g) / 50, grade 5 the +30% below; the price is the ladder's.)*
+
 The owner: *"I think we're missing a critical upgrade - TURN RATE. The
 most impactful thing in the game. It would probably fit under DRIVE, as
 upgrades. Top speed / turn rate?"* So the DRIVE part slot takes upgrades
@@ -7055,6 +7057,76 @@ against `rrship.outfit_take` (the record's `dup` byte compared) with a red
 arm (`st_fup1`'s write gone), and `t_regulus_save` holds `rd_derive` on
 random good and hostile `RRSH_DRVUP` bytes to `derive_ship`, with a red
 arm (`rd_dnib` a `ret`).
+
+#### 12.7.5.3 FIVE GRADES: grade 5 is the old grade 3 (BUILT 2026-12-14, `RR_ABI` 192, REGULUS.SAV v22; the owner)
+
+The owner (2026-12-14): *"5 tiers of in-game upgrades"* - deferred after
+combat pass 2 and planned in docs/plans/REGULUS-CREDITS-PLAN.md part 5 -
+approved as proposed: **grade 5 is today's grade 3** (the end-game fit
+26.15 and 26.16 were tuned on stays the top), the steps between finer, and
+a PRICE LADDER set to *"three upgrades maxed (G5) + one weapon upgrade to
+G5 + a couple of others at G3 + everything else at least G2"* for a path
+player at REGULUS (*"they will have needed to make choices: a general
+tier-4 ship, or some important things maxed"*).
+
+**Which stats.** The five that matter go to grade 5; every other stat keeps
+the three grades it was built with (`rrship.UP_CAP`, `UPS_CAP`, `UPP_CAP`,
+`UPD_CAP`; `up_cap`, `up_words`; the guest's `stn_upcap` and `rd_wup`'s,
+`rd_derive`'s and `rd_dnib`'s tests):
+
+| stat | cap | as flown (each still at least + g, 12.7.5.1) | grade 1 .. 5 (old 1 / 2 / 3) |
+|---|---|---|---|
+| RATE | 5 | cool x (40 - 3g) / 40 (`UP_DEN5`, `UP_STEP5`) | x 37 / 34 / 31 / 28 / 25 of 40 (x 7 / 6 / 5 of 8) |
+| POWER | 5 | dmg x (40 + 3g) / 40 | x 43 / 46 / 49 / 52 / 55 of 40 (x 9 / 10 / 11 of 8) |
+| CAPACITY | 5 | shield_max + 24g (`UPS_CAP_STEP` 40 -> 24) | + 24 / 48 / 72 / 96 / 120 (+ 40 / 80 / 120) |
+| TURN, SPEED | 5 | v x (50 + 3g) / 50 (`DRV_TURN_DEN`, `DRV_SPEED_DEN` 10 -> 50, `DRV_STEP` 3) | + 6 / 12 / 18 / 24 / 30% (+ 10 / 20 / 30%) |
+| the other weapon stats, REGULATOR, OUTPUT, STORE | 3 (FOCUS 2) | unchanged (12.7.5.1's table) | unchanged |
+
+A WREN's QUICK SKIRMISH grade 5 derives TURN 182, SPEED 3,510, SHIELD 230
+and a FLINT cool of 8 - the old grade 3's figures exactly - **but a FLINT's
+damage 7 where the old grade 3 made 5**: the minimum step (+ g a grade)
+outruns 55/40 on a base of 2, and five strictly rising grades from 2 cannot
+end at 5. The same rule REFUSES RATE on a cool under 6 (`up_fits`: VIGIL's
+and THRESHER's 4 have room for three grades, not five) - they keep their
+other stats; EFFICIENCY's room test stays at its three grades.
+
+**The price ladder** (`rrship.UP_PRICE`, the guest's `stn_uppr`; at the
+station's level as before): grade g costs **100 / 150 / 200 / 300 / 450**
+(until now `UP_VALUE x (2g - 1)` = 200 / 600 / 1,000). An upgrade's WORTH -
+an instance's value, a fit's fee, a take's rank - is the ladder's summed
+price to its grade (`UP_WORTH`, `stn_upw`: 100 / 250 / 450 / 750 / 1,200);
+`UP_VALUE x g^2` was exactly the old ladder's summed price and on five
+grades would not be (grade 5 at 5,000 against a price of 1,200). The
+pricing is docs/plans/REGULUS-CREDITS-PLAN.md part B: the owner's end state
+(TURN, SPEED, CAPACITY, POWER at 5; RATE, REGULATOR at 3; OUTPUT, STORE at
+2) costs 6,200 CR at level 100, 7,440 at the late stations' ~120% - what the
+median capped path player holds at REGULUS (7,563).
+
+**The screens.** OUTFIT's grade, `AT ITS MAX` and the Hercules pips read
+the stat's cap (`st_uwords` off `stn_upcap`), so a RATE row shows five pips
+and a REGULATOR row three; a talk's `canup` reads the same cap
+(`st_tcanup`). QUICK SKIRMISH's PLAYER TIER (18.26.5.1) is 0 STOCK..5 (T
+cycles, wrapping), each grade the five at it and the capped stats at
+min(g, 3); JINK joins at 5 (`SKIRM_JINK`).
+
+**The save.** No byte moved - the grade nibble held 5 already, and
+`RRSH_DRVUP`'s nibbles do - but a stored grade 1-3 now means less, so
+**REGULUS.SAV v21 is refused** (`RRRS_V` 22, `rrship.SL_VER` 22: SLOT
+DAMAGED), the owner's accepted reset, cheaper than a mapping pass. The
+grade masks are `& 0Fh` now (`weapon_rec`, `reserve`, `up_value`, the
+sayers; STN's `st_grade`, `st_upval`, `st_utag`, the panes), the file's
+grade past its stat's cap none (`up_clean`, `st_uclean` - which takes the
+kind's row in `stn_upcap` now, not its last stat).
+
+**Bytes.** STN +278 image (50,240 -> 50,518), SHL +22 (28,321 -> 28,343),
+FLT unchanged (it has no derive since `RR_ABI` 147); with 24.9.4's cap in
+the same count. **Checks**: `rrship --selfcheck` (the WREN's grade 5, the
+ladder and the worth, `minstep_problems` over every grade to each cap, the
+DRIVE's at every load), `t_regulus_ship`, `t_regulus_stn` (OUTFIT and the
+talks' `canup` / `upgrade` against `outfit_take` / `ship_upgrade` at the new
+caps), `t_regulus_save` (`rd_derive` against `derive_ship`; the PLAYER
+TIER's records), `rrsim --selfcheck` (the PLAYER TIER, its JINK red arm at
+grade 5).
 
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
@@ -11463,7 +11535,7 @@ the card outside the view and the present copies the view.
 | in | key | goes to |
 |---|---|---|
 | `TITLE` | Enter / O / Esc / 20 s (728 ticks) with no key | `SETUP` / the OPTIONS page (15.7) / quits / `DEMO` |
-| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; T: the row's TIER (YOU 0 STOCK..3, 18.26.5.1; the ENEMY 0..7, 26.11); L: the enemy's livery; Enter / Esc | -, -, -, -, `FLIGHT` / `TITLE` |
+| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; T: the row's TIER (YOU 0 STOCK..5, 18.26.5.1, 12.7.5.3; the ENEMY 0..7, 26.11); L: the enemy's livery; Enter / Esc | -, -, -, -, `FLIGHT` / `TITLE` |
 | `FLIGHT` | Esc / F9 / F1, F2 (a graphics option, 15.7); the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / - / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
@@ -20601,6 +20673,8 @@ into the run. Zeroed, a SETUP flight after a run is the one a fresh
 launch flies (`regulus-skirmish-after-run`).
 
 ##### 18.26.5.1 QUICK SKIRMISH's PLAYER TIER (2026-12-13; normative: `tools/rrship.py` `skirm_fit`, `skirm_run`, `skirm_guns`, `skirm_problems`, `SKIRM_*`; `tools/rrsim.py` `new_system`'s `ptier`)
+
+*(Amended by 12.7.5.3, 2026-12-14: the PLAYER TIER is 0 STOCK..5, the capped stats at min(g, 3), JINK at 5.)*
 
 The owner: *"Looks like we still may be overpowering late game ships. Can
 we add a 'tier' to the player ship in quick skirmish so I don't have to go
@@ -33210,6 +33284,8 @@ pay (or the step's own scaled V0).
 
 ### 24.9 THE BOARD (BUILT M4, `RR_ABI` 142; `rrmsn.board`; TLK's `st_bget`)
 
+*(Amended by 24.9.4, 2026-12-14: a system's boards draw at most 4 rows together, each station's share seeded.)*
+
 **The board is a TALK.** STN's MISSIONS row (`M_MISSIONS` 6) is live in a
 run (outside one, `NO MISSIONS YET`, greyed); Enter opens topic HAILS'
 talk **BOARD** with the station speaking (`RRTS_STN`, its POI the id), as
@@ -33424,6 +33500,44 @@ a surface market and the tanker (RED: the surface test NOPped, the row live
 again). **Not covered**: a pool ENCOUNTER rolled at a planet POI (a hail,
 a talk) may still give `mission N` or `learn` - that is the encounter
 pool's place classes (23.x), a content rule, not the surface record's.
+
+#### 24.9.4 THE SYSTEM'S CAP: four offers a system, shared fairly (BUILT 2026-12-14, `RR_ABI` 192)
+
+The owner (2026-12-14), on docs/plans/REGULUS-CREDITS-PLAN.md's census
+(posted pay grows with a system's stations almost linearly: column 2,
+2,356 / 4,331 / 5,610 CR for 1 / 2 / 3 stations): *"cap the boards at 4
+missions per system, fairly distributed across the system's stations (not
+'station 1 three, station 2 one, every time'; it needn't be round robin,
+but fair over the system - e.g. seeded per system)"*.
+
+**The rule** (`rrmsn.board_quota`, `BOARD_CAP` 4, `BOARD_ROWS` 3; TLK's
+`st_bquota`): HERE's system record's stations (POI kind STATION, in the
+record's order) are n, this station is the k-th; base, extra =
+divmod(4, n); a seeded rotation start s = (hi(in_hash(w_cap)) x n) >> 8,
+`w_cap` = `HERE << 8 | 0FFh` (`CAP_SALT`: no station's `w_board` word, a
+POI being under 16); the station draws **base + 1 rows when (k - s) mod n
+< extra, else base, at most 3**. So 1 station: 3 rows; 2: 2 + 2; 3: 2 + 1 + 1,
+the station with 2 the seed's; 4: one each; 5 and more: four stations one
+row each, the rest `NOTHING POSTED`. The board's draw is unchanged
+otherwise - row 0 the in-system group, rows 1-2 the cross-system - so a
+capped board is the full board's first rows (a prefix, never another
+offer), and a station's board is still rolled once a run (24.9.1): the
+quota is a function of the galaxy seed and HERE's record alone. A POI that
+is no station of the record (none today) draws 3.
+
+**Measured** (docs/plans/REGULUS-CREDITS-PLAN.md, `tools/rrecon.py`): no
+path system of 1,000 galaxies has more than 3 stations; the cap cuts a
+path player's mission income about a quarter and what the boards POST
+through jump 5 by 40-46%; 3-station systems keep two in-system rows and
+two cross. **Checks**: `rrmsn --selfcheck`'s `cap_check` (every system of
+40 galaxies: the quotas sum to min(4, 3n), the capped board the full one's
+prefix with at most 4 a system, FAIRNESS - each station ordinal of a
+3-station system gets the larger share 62 / 61 / 63 times - and RED ARMS:
+a rotation fixed at 0 is unfair, no cap draws 3); `t_regulus_msnmod`'s
+`boards` (STN's `st_bget` against `Run.board` with HERE's record in STATE,
+most boards at one of its stations; RED ARMS: `MS_BCAP` doctored to 6, the
+rotation's salt doctored - the boards differ). STN's bytes are 12.7.5.3's
+count (the two landed together).
 
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
