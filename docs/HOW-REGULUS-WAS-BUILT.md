@@ -7950,6 +7950,27 @@ subspace units from the start on average (10,234 su; worst 10, a KITE's
 tank 30). RESERVE CAN went from 1 unit to 3, because at 1 it skipped the
 flight only where the home's cheapest lane costs 1 (84.6%).
 
+## Two segments, and the pool that was already full (REGULUS-SPEC 23.20, 2026-12-14)
+
+The owner wanted missions to repeat less, and had a design: split THE
+RUN'S RAM into a mission segment (~55 KB) and an encounter segment
+(~25 KB) out of the launch claim's 38 KB of headroom, with mission sets
+balanced across the factions on their own region of the disk.
+
+Wave 0 measured before building, and the measurement changed the
+question. A run today loads 49.4 missions and 109 encounters on the mean
+galaxy - and **252.9 records of THE POOL's 255**. A pool index is a byte
+everywhere it is kept, so more RAM could only move records from
+encounters to missions: three mission sets would have cost a run 37% of
+its encounters. Two smaller surprises: a mission is ~543 bytes packed,
+not ~900, so all 78 fit in 43 KB; and the pool spends 139 of its rows on
+mission STEPS, which are never placed and lie 16 bytes apart behind their
+header anyway. Taking the steps out of the pool (way B) lets a run load
+all 78 missions and 119 encounters with ~30 indices to spare, in two disk
+reads instead of six. The choice between the ways, the sizes and three
+sets versus four is the owner's; nothing was built past the contract
+(docs/plans/REGULUS-MSN-SPLIT-PLAN.md).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

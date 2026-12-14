@@ -32103,6 +32103,226 @@ spine is unchanged (0 bytes). New RED ARM: each set moved one byte short
 (`cld` -> `dec cx` in the move) parts THE RUN'S RAM from ram_load's - a
 set's own last byte is not masked.
 
+### 23.20 THE SPLIT: a MISSION segment and an ENCOUNTER segment (PLANNED, wave 0 of docs/plans/REGULUS-MSN-SPLIT-PLAN.md; 2026-12-14; **awaits the owner's choice in 23.20.3** - nothing here is built)
+
+The owner (2026-12-13), agreed design: *THE RUN'S RAM (23.19.12) becomes
+TWO SEGMENTS - a MISSION segment of about 55 KB (room for ~60 missions)
+and an ENCOUNTER segment of about 25 KB (more than encounters get today),
+paid for out of the launch claim's headroom. On the disk, MISSION SETS and
+ENCOUNTER SETS each in a contiguous region of `REGULUS.ENC`: three or four
+mission sets of ~20 missions, each BALANCED across the six factions and
+the generics, two or three loaded a run; an encounter-giver's encounter
+travels in its mission's set. ONE POOL TABLE over both segments with a
+SEGMENT BIT a row; THE BASE reachable from both. Fewer separate disk
+regions, so fewer calls.* The aim: a faction offers more of its missions
+a run, so a run repeats fewer.
+
+This section is a CONTRACT in the making: every number is **MEASURED**
+(off this tree's build: `rrenc.ram_load` over galaxies 0-199, nobody
+known, `RUN_BUDGET` 65,519), **DERIVED** (arithmetic on those) or
+**ESTIMATED**. The measuring scripts' method is the plan's.
+
+#### 23.20.1 What a run loads today (MEASURED)
+
+| | galaxies 0-199 |
+|---|---|
+| sets a run loads | 22-27, mean 25.0 |
+| mission headers a run (the END MISSION's excluded, the meetings' counted) | **42-56, mean 49.4** of the pack's 78 content missions |
+| encounter records a run | **91-127, mean 109.0** |
+| THE POOL's records | **247-255, mean 252.9** of the cap's 255 |
+| board missions a run, per faction (its `MD_FACS` bit; the faction's galaxies) | MERIDIAN 5.6 of 11, GORSE CO 6.0 of 10, SCALLYWAGS 5.3 of 9, THE FEDS 6.2 of 10, THE ORG 3.5 of 6, THE KLANG 6.5 of 12 (means, galaxies 0-59) |
+| `READ_AT`s a run (23.19.13's span rule, modelled) | **5-8, mean 6.2**, 115-162 sectors, mean 138.6 (MEASURED on the glass at 2A17: 15 `int 13h`, 6.6 s) |
+
+**The split of the mixed groups' bytes** (each group's mission part - its
+headers, steps, the giver encounter and their talks - and its encounter
+part, each packed against THE BASE as a set of its own; MEASURED, DERIVED
+sums):
+
+| | bytes | records |
+|---|---|---|
+| the 78 content missions (25 groups' mission parts, givers included) | **42,340** | 229 (78 headers, 139 steps, 12 givers) |
+| the mixed groups' encounter parts (23 groups) | **25,154** | 120 |
+| the encounter-only groups (ARRIVALS, SKIES, DEBRIS, WAYSIDE, LANES, FINDS, CROSSINGS) | **10,259** | 47 |
+| THE ESSENTIALS (the base, the largest END set, three meetings) | 8,062 charged | 14 |
+
+A mission is **~543 bytes** packed with its records (DERIVED: 42,340 /
+78), not the ~900 the owner's "55 KB for ~60" assumed: the whole of
+today's 78 fits **42,912 bytes** with their read list rows and header
+pool rows (DERIVED).
+
+#### 23.20.2 THE FINDING: THE POOL, not THE RUN'S RAM, binds
+
+THE POOL's index is a byte everywhere it is kept (23.19.5: `ML_HDR`, the
+event entry, the walk's `CL`, `st_bel`), its cap 255 a run (23.19.11).
+Today's rolls already reach it - **252.9 records of 255 on the mean
+galaxy** - so RAM added by a second segment buys NOTHING the pool can
+index: a run that loads three mission sets of the plan's shape (58.5
+missions, 172 mission records) has **68.7 encounter records** left, **37%
+fewer** than today's 109 (MEASURED, the model below), and a run that loads
+all four has 11.6. More RAM moves records from encounters to missions; it
+does not add them.
+
+#### 23.20.3 The three ways (MEASURED, the plan's model: four mission sets, the encounter roll as 23.19.2's, galaxies 0-199)
+
+| | missions a run | encounters a run | THE POOL | what it changes |
+|---|---|---|---|---|
+| **today** | 49.4 (42-56) | 109.0 | 252.9 | - |
+| **A. the design as written** (one pool, steps in it), 3 sets | 58.5 (53-63) | **68.7** (59-78) | 254.6 | the segments, the read, the segment bit |
+| **B. STEPS OUT OF THE POOL** (a step is its header's record + 16 x k), 3 sets, 26.5 KB of encounter groups | 58.5 (53-63) | **119.3** (113-125) | 200.8 | A, and every `ML_HDR + step` reader (23.20.6) |
+| **B**, all 4 sets | **78.0** (every one) | **119.3** | 223.3 | as B |
+| **C. two index spaces** (a mission pool and an encounter pool, 255 each) | as B | as B | 297.8 / 355.0 rows | A, and every pool-index KEEPER told which space - the event entry needs a bit it has no room for |
+
+**RECOMMENDED: B.** A step never needs a pool row of its own: it is never
+placed (`EF_PLACED` is the pool's, a step the log's), its set is its
+header's, and its record lies `16 x k` behind its header's in the set
+(`rrenc.msn_records`: a header and then its steps) - so the 139 step rows
+are pure index cost. With them gone the 255 indices hold every mission
+header, every giver and all the encounters a run's RAM holds, with ~30
+to spare, and the owner's segments do what they were meant to. C indexes
+more but spends a bit the event entry (23.5.4, 0FFh none) does not have.
+
+#### 23.20.4 THE TWO SEGMENTS (B; sizes DERIVED, to be MEASURED in wave 2)
+
+**THE RUN'S RAM keeps its home and its head**: the composer's home,
+lent (13.2.2), is still where NAV writes the head, the read list, THE
+BASE (packed and unpacked), the END MISSION, the meetings, the ENCOUNTER
+sets and THE POOL TABLE - every reader that finds the head through
+`RRSV_RUNRAM` today finds it there. It becomes the **ENCOUNTER SEGMENT**,
+`RUNRAM_E` bytes. The **MISSION SEGMENT** is `RUNRAM_M` bytes directly
+behind it in THE ADAPTER'S BLOCK (its paragraph the home's + `RUNRAM_E` /
+16), holding the loaded MISSION SETS and nothing else. `rrbudget`'s
+`RUNRAM_TARGET` becomes their sum, `runx` grows the block to hold both on
+the least machine, and `RRSV_RUNRAM` answers the mission segment too
+(23.20.8).
+
+| | proposed | holds |
+|---|---|---|
+| `RUNRAM_E` (the home) | **36 KB** (36,864) | head 16, the list (~30 rows, 240), THE BASE 6,019 (1,923 packed + 4,096), the END set <= 752, three meetings <= 1,500, THE POOL TABLE <= 1,530, **~26.5 KB of encounter groups** (today's run spends ~23 KB on encounters, DERIVED) |
+| `RUNRAM_M` | **54 KB** (55,296) | the four mission sets, 42,340 bytes, and **~12.9 KB to grow** (about 23 missions more before a run loads three of four) |
+| the block | **+26 KB** against today's 64 KB | **REGULUS NEEDS 416 -> ~442 KB of 454 (headroom ~12 KB)**, DERIVED; the composer's own need of its home (13.2.1) is under 36 KB and is held by `rrbudget` |
+
+No staging room is reserved in either segment (23.20.7: the mission
+segment IS the encounter read's room before the missions are read), so
+`ENC_STAGE` leaves THE RUN'S RAM; the roll's scratch (ES_*) moves with it
+into the mission segment, read over afterwards as before.
+
+#### 23.20.5 THE DISK: two regions (B)
+
+`REGULUS.ENC` is head, directory, then **the ENCOUNTER REGION** - THE BASE,
+the six END sets, the meetings, then the ENCOUNTER SETS (every
+encounter-only group and every mixed group's encounter part, a set
+each, its faction's `facs`) - then **the MISSION REGION**: `MSET_N`
+MISSION SETS (4 today) in a row. A mission set is built from the mission
+parts of several groups (their headers, steps and giver encounters, the
+talks those name, out of each group's own file) and flagged `SF_MSN |
+SF_MREG`. The builder places each faction's missions round-robin over
+the sets and the generics after them; the plan's first cut (each faction's
+k-th group in set k) measures:
+
+| set | bytes | records | headers | per faction (MER GOR SCW FED ORG KLA) | generic |
+|---|---|---|---|---|---|
+| A | 11,560 | 49 | 15 | 2 3 2 3 2 3 | 0 |
+| B | 12,328 | 66 | 25 | 4 4 4 4 4 5 | 0 |
+| C | 11,028 | 66 | 23 | 4 3 3 3 2 3 | 5 |
+| D | 7,424 | 48 | 15 | 1 2 1 2 2 2 | 5 |
+
+Wave 1 balances it to ~20 missions a set, every set >= 2 of each
+faction and >= 2 generics (a mission moves alone, not its group). A
+giver's talk's `mission N` counts the headers of ITS set (24.11): the
+builder renumbers N when it places a group's missions behind another's,
+so no talk text moves.
+
+**THE ROLL** takes the mission sets first, a weighted draw without
+replacement while each fits `RUNRAM_M` (all four today), then 23.19.2's
+roll over the encounter region into `RUNRAM_E` - the CORE sets, the
+forced meetings, the draw. THE POOL's cap is still the run's (23.19.11);
+under B it no longer binds on the shipped pack.
+
+#### 23.20.6 ONE POOL TABLE, a SEGMENT BIT a row (B)
+
+The table keeps its place (the home), its row (6 bytes: dw the record,
+dw its set, db the placed node, db the ordinal) and its order (headers
+and givers of the mission sets first - 23.19.9's first pass, now without
+steps - then every other record). **Bit 0 of the record word is the
+SEGMENT** (1: the mission segment): a record is at an even offset in
+either segment (a set's place is even, `SET_HEAD` + 16 x k), so the bit
+is free and no row grows. Every reader resolves a row through ONE
+helper per module that already exists - NAV's `ne_rec`, the missions'
+`ms_load` / `ms_name` (rrmsnc.inc, STN SCR SHL) - which masks the bit
+and returns the right segment; the inline readers (`ne_mfind`, the
+arrival walk, the placement, `ne_fire`'s descriptor) go through them.
+
+**A STEP** is `(header index, k)`: the helper's AH, its record the
+header's + 16 x k in the header's segment. Every site that adds
+`ML_STATE`'s step to `ML_HDR` today (`ne_mfind`, `ne_mgone`, `ms_adv`,
+STN's and SCR's log readers, SHL's slot 6) passes the pair instead;
+`NE_MPI` keeps the header and a step byte beside it.
+
+**THE BASE** stays in the home; the talk engine's descriptor (23.14.4)
+names the chunk's segment by the row's bit and the base by the head's
+`RRE_HBASE` in the home, so a mission set's chunk unpacks behind the base
+exactly as an encounter's does (`rrenc.guest_open` takes the two
+segments).
+
+#### 23.20.7 THE READ PLAN (B): two `READ_AT`s a run
+
+1. **The encounter region, through the mission segment.** Before any
+mission set is read the mission segment is empty, so it is 23.19.13's
+FREE ROOM (54 KB, not 13-17 KB): the spine reads the encounter region's
+loaded rows as spans into it and moves each set to its place in the
+home. One span holds the whole region (MEASURED, the model: **1 `READ_AT`,
+82-85 sectors**; a gap rule - a span breaks over more than 4 unloaded
+sectors - gives 2-4 reads and 64-79 sectors; wave 2 measures which is
+faster on the XT).
+2. **The mission region, in place.** The loaded mission sets are read in
+FILE ORDER straight into the mission segment, whole sectors, each set
+landing at its file offset less the region's first sector: no move, no
+room. Contiguous sets are one span: **1 `READ_AT`** for all four (84
+sectors), 1-2 for three of four.
+
+| | `READ_AT`s a run | sectors | loaded |
+|---|---|---|---|
+| today | 5-8, mean 6.2 | 138.6 | 49 missions, 109 encounters |
+| B, all four mission sets | **2** | **~169** | 78 missions, 119 encounters |
+
+DERIVED: the start's read is bound by rotation (23.19.13), ~45 ms a sector
+on the 360 KB XT, so ~30 more sectors are **~+1.3 s** on 6.6 s, for 58%
+more missions; the calls fall from 15 `int 13h` to about one a track.
+
+#### 23.20.8 Interfaces and versions (PLANNED)
+
+- `RRSV_RUNRAM`: DX the MISSION segment (a paragraph, or on kern_mega a
+selector `OSAPI_SEG` derives for the home + `RUNRAM_E`, limit
+`RUNRAM_M` - the second selector a claim already yields, SPEC.md
+50.6.11), SI its bytes on the least machine. `RRSV_ENCRD` reads both
+regions (23.20.7). `RR_ABI` 188 -> **189**.
+- The head: a word for the mission segment's sets end (the room's start
+on a later read); the read list's rows for mission sets carry the
+segment in bit 0 of `where`.
+- `ENC_STAGE`, `ES_*`: in the mission segment.
+- `ST_BELN` stays 64: the build's bound `ENC_BOARDB` becomes the most
+station-offered headers ONE station can be offered (its faction's and
+the generics': **22**, THE KLANG's), not the pack's 68 - `st_bget`
+already filters by `MD_FACS` before an entry is kept.
+- **Saves**: `ML_HDR` is still a header's pool index and the step still
+`ML_STATE`'s, so `REGULUS.SAV` (`RRRS_V`) does NOT move. The pool moves
+(the pack, the budget and the pass order), so `ENC_PKEY` moves by itself
+and 23.19.10's fence ends a save's open missions ABANDONED once, at its
+first `ne_pool` - the owner's "another reset".
+- `RR_SIMVER` and `GENVER` do not move.
+
+#### 23.20.9 Open, for the owner
+
+1. **A, B or C** (23.20.3). B is recommended; A as written cuts a run's
+encounters by 37%.
+2. **The sizes** (23.20.4): 36 + 54 KB is the recommendation; the owner's
+25 + 55 (the encounter figure counting only the groups) is the same
+design with ~1.5 KB less encounter room.
+3. **Four sets loaded, or three.** At 54 KB every run loads all four (the
+whole of today's 78): repeats fall furthest, and the roll among mission
+sets only starts to choose once the missions pass ~100. Three of four
+(58.5 missions) needs `RUNRAM_M` ~36 KB and saves ~18 KB of claim.
+
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
 The owner (2026-12-09): *"I think all of this works, lets build the mission
