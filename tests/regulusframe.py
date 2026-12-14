@@ -68,10 +68,10 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("MASTIFF", "raider", 3, None, 1),
+FIGHTS = (("MASTIFF", "raider", 1, None, 1),
           ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 4, None, 0),    # dots; FOWLER's burst,
-          ("corsair.vgl", "fighter", 2, None, 0),   # (RR_SIMVER 30: VIGIL's
+          ("corsair.fwl", "gunship", 1, None, 0),   # dots; FOWLER's burst,
+          ("corsair.vgl", "fighter", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
           ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
           ("pilgrim", "fighter", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
@@ -108,6 +108,13 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  the player's pitch x1.25 ended corsair.fwl v raider s1 at frame 258,
 #  corsair.vgl v fighter s7 at 331 and corsair.arb v gunship s4 at 374 on
 #  the host's sweep - re-seeded to the first that live 400 there: s4, s2, s1)
+# (RR_SIMVER 76, REGULUS-SPEC 12.7.2.1, the missile cooldown: the player
+#  WINS sooner - MASTIFF v raider s3 at frame 342, corsair.fwl v raider s4
+#  at 197, corsair.vgl v fighter s2 at 288 on the host's sweep - and the
+#  next fight met SHL's result screen (a planet backdrop, no lines, at its
+#  frame 29). Re-seeded to the first that live 400 there: s1, -, s1; FOWLER
+#  kills a raider inside 270 frames at every seed 1-59, so it faces the
+#  gunship (s1) - its burst is the subject, not the target)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -
@@ -478,9 +485,16 @@ def one(tag, machine):
         r = p.command("host", 1)
         check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
         seen = {}
-        for pl, en, seed, weak, area, *mode in FIGHTS:
-            if fight(m, p, tag, pl, en, seed, seen, weak, area, *mode) is None:
+        for i, (pl, en, seed, weak, area, *mode) in enumerate(FIGHTS):
+            n = fight(m, p, tag, pl, en, seed, seen, weak, area, *mode)
+            if n is None:
                 return
+            if i < len(FIGHTS) - 1 and not check(n >= FRAMES, "%s: %s v %s seed %d "
+                    "ENDED at frame %d - only the last fight may end (SHL's result "
+                    "screen would meet the next): re-seed it on the host's sweep"
+                    % (tag, pl, en, seed, n)):
+                return              # (RR_SIMVER 76: the next fight failed at
+                                    # its frame 29 instead, naming nothing)
         want = [k for k in WANT if not (tag == "vga" and k == "_arm TRACER_STREAK")]
         missing = [k if not k.startswith("_arm") else "red arm: the reference without %s "
                    "frames the same" % k[5:] for k in want if not seen.get(k)]
