@@ -1360,13 +1360,20 @@ nv_pline:
     ret
 
 ; nv_ibare - AL = an item -> AL its BARE item (an UPGRADED INSTANCE, 240 +
-; n: its ARMOURY entry's weapon or part; unknown: 0). AH kept. ES = STATE.
-; Clobbers BX
+; n: its ARMOURY entry's weapon or part; a MISSION CRATE, I_MSN0 + slot:
+; CRATE, rrship's _Items - a breach's note names it; unknown: 0). AH kept.
+; ES = STATE. Clobbers BX
 nv_ibare:
     cmp al, RL_NITEM
     jb .x
     sub al, RL_IARM
-    jb .z
+    jae .a
+    add al, RL_IARM - RL_IMSN0  ; (2026-12-14, REGULUS-SPEC 19.5.2)
+    cmp al, RL_MSNN
+    jae .z
+    mov al, RL_ICRATE
+    ret
+.a:
     cmp al, RL_ARMN
     jae .z
     mov bl, al                  ; (an entry: RRARM_SIZE bytes)

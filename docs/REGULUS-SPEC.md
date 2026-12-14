@@ -21221,7 +21221,14 @@ first guesses.) The loss is `rrship.breach_note` of `breach_run`'s list:
 
 - one section with a stack: **`4 ORE LOST`** - the count and the item's
   3-letter LABEL (the pod scan's word, 17.12.3; an upgraded instance its
-  bare item's), at most `10 MED LOST`;
+  bare item's), at most `10 MED LOST`; a MISSION CRATE (`I_MSN0` + slot,
+  24.12) is CRATE's row, **`1 MSN LOST`** (2026-12-14: SCR's `nv_ibare`
+  took the crate ids 232-238 to item 0 and said `1     LOST`, a blank
+  label, where `rrship`'s `_Items` already read them as CRATE; the crate
+  ids now map in `nv_ibare` as they do in STN's `st_item` and
+  `rd_derive`. Found while sweeping every table indexed by item id for the
+  owner's hold-view freeze report, which this does not explain;
+  `t_regulus_drop` checks the seven crate ids);
 - one empty section: **`EMPTY SECTION LOST`**;
 - both thresholds in one frame (a hit that takes the hull past two
   thirds and one third at once): **`2 SECTIONS LOST`**.

@@ -157,6 +157,10 @@ def brnotes(img, at, Q):
     bad = []
     cases = [(2, 0, 0), (1, 0, 0)] + [(1, it, n) for it in range(1, R.ITEM_N) if R.ITEMS[it]
                                       for n in range(1, R.ITEMS[it]['stack'] + 1)]
+    # (2026-12-14) a MISSION CRATE, I_MSN0 + slot, read as CRATE (nv_ibare):
+    # its note said '1     LOST' with item 0's blank label; and the one id
+    # between the crates and the armoury, which no item is
+    cases += [(1, R.I_MSN0 + s, 1) for s in range(R.MSN_SLOTS)]
     for k, it, n in cases:
         uc = Uc(UC_ARCH_X86, UC_MODE_16)
         uc.mem_map(0, 0x100000)
