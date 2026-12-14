@@ -892,8 +892,12 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # (RR_SIMVER 73, 26.15: the late beam's miss and the duty trim moved
         # it once more - seed 43's NOVA_MSL_RULE arm flew the same; seed 45
         # is the first of 43-79 whose every arm parts, the host's sweep)
-        ("corsair.cor", 0, 45, 5, 0, 1800, "live", 900),
-        ("corsair.x.lod", 2, 47, 1, 1, 1800, "live", 240),
+        # (RR_SIMVER 74, 26.16, COMBAT BALANCE PASS 2: seed 45's NOVA_MSL_RULE
+        # arm flew the same and LODESTONE's s47 raider died inside 240 ticks;
+        # the host's sweep - seed 55 and seed 49 the first whose every arm
+        # parts with the fight still on)
+        ("corsair.cor", 0, 55, 5, 0, 1800, "live", 900),
+        ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
         # (a KITE: it turns), THISTLE, COURSER held and FETCH against live
