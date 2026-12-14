@@ -77,6 +77,9 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      with the class's stock mount in place of the fitted one. A2 (RR_SIMVER
      28): THRESHER, FOWLER's BURST, the ATLAS's WARDEN and SCEPTRE's ARC,
      STARLING's lock and turn, each with the FX rule out as a red arm.
+     RR_SIMVER 76 (REGULUS-SPEC 12.7.2.1): THE MISSILE COOLDOWN - the legs
+     that launch missiles are flown by FLT with MSL_COOL; red arm: the
+     reference without it (MSL_COOL 0, 75's rule) parts from them.
 
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
@@ -1026,7 +1029,7 @@ def arms(m, p, tag):
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg = d["segs"]["STATE"]
-    eparted = {}
+    eparted, mparted = {}, []
     for row in ARMS:
         spec, en, seed, tier, mnt = row[:5]
         z = row[5] if len(row) > 5 else 1800
@@ -1088,8 +1091,14 @@ def arms(m, p, tag):
                 ev_, _, _ = arm_ref(st0, nofx=(rule, False), script=script)
                 if ev_ != wants:
                     eparted.setdefault(rule, []).append(what)
+        if any(I.wk(x) == I.WK_MSL for x in st0.pstat.w + st0.estat.w):
+            cv, _, _ = arm_ref(st0, nofx=("MSL_COOL", 0), script=script)   # (RR_SIMVER
+            if cv != wants:                                                 # 76)
+                mparted.append(what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "
               "hit(s)" % (what, fin.tick - st0.tick, st0.ehull, fin.ehull, mh), flush=True)
+    check(mparted, "%s: red arm: the missile cooldown taken out (RR_SIMVER 75's: a launch "
+          "holds only its record's cool) parts from the guest in no leg" % tag)
     for rule in ERULES:
         check(eparted.get(rule), "%s: red arm: without %s no enemy-by-tier leg parts from "
               "the reference" % (tag, rule))

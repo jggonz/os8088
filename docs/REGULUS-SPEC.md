@@ -6803,6 +6803,68 @@ stays a constant. FLT reads every one of these from the stat block's
 record; the constants `LOCK_T`, `MSL_TURN` and `BOLT_FUSE` survive only as
 the values the table gives today's three.
 
+#### 12.7.2.1 THE MISSILE COOLDOWN: one launch, then MSL_COOL (`RR_SIMVER` 76; the owner, 2026-12-14; normative: `rrsim.MSL_COOL`, `player_fire`'s and `enemy_try_fire`'s launch, FLT's `.msl` and the enemy's missile branch)
+
+**The owner (2026-12-14)**, watching the PERSON's attract demo: *"it is
+firing all its missiles in the first seconds of the fight. We might need
+to put a cooldown on missiles so 'one opening volley' is one missile, not
+the whole rack."* A missile mount's record `cool` was a GUN's number -
+LURCHER 36 ticks (1 s), STARLING 54, LODESTONE 48, PALL 72, the RATE
+upgrades taking LURCHER to 22 - and the lock is back in about 18 ticks, so
+a locked player emptied a rack of three in two seconds.
+
+**The rule, player AND enemy**: a missile LAUNCH sets its mount's
+cooldown to **max(`cool`, `MSL_COOL`)**, `MSL_COOL` **110 ticks (3.0 s)**.
+A record's own `cool` above it stands (the enemy's LURCHER 120, ROOK
+144, the enemy-tier STARLING 120), so the rule moves the PLAYER's
+missiles and the enemy's PALL (72) and nothing else; enemies keep their
+cadence. **A PAIR is ONE launch** (STARLING's two missiles a press: its
+rack of 8 is four salvos, as designed). Nothing about the lock changes:
+it builds through the cooldown, so a mount that cools with the target
+held fires the moment it is ready. FLT: 6 bytes on the player's launch
+(`cmp al, FMSL_COOL` / `jae` / `mov al, FMSL_COOL`), 8 on the enemy's
+(`cmp byte [di], FMSL_COOL` / `jae` / `mov`), FLT's slot unmoved (its
+pad took them); `MSL_COOL` is emitted to `rrsim.inc` as `FMSL_COOL`.
+`RR_SIMVER` **76**; no `RR_ABI` change (no record, block or link moved).
+
+**Measured** (`rrsim.py balance`, the PERSON with 26.17.2, tiers 3-7, the
+eight rows x 3 seeds; won / lost / damage taken % of the pool / median
+human s): the launches (WREN, CORSAIR, KITE v the eight rows at tiers 3, 5,
+7, 2 seeds: ~330 player launches either way) were **1.0 s apart (median
+and least) and are 3.0 s**; the enemies' ~160 launches stay 9 s apart
+(median). The fights barely move - missiles are a small share of a
+stock fit's damage at these tiers, as they were:
+
+| fit | 75 (cool alone) | 76 (`MSL_COOL` 110) | 4 s (146), not taken | missiles never fired |
+|---|---|---|---|---|
+| WREN | 58/30/79/173 | 58/30/80/172 | 57/30/81/176 | 57/31/84/176 |
+| KITE | 94/3/90/179 | 93/4/91/178 | 93/4/91/180 | 92/3/85/195 |
+| CORSAIR | 72/17/69/132 | 71/17/68/132 | 69/17/69/137 | 72/21/76/134 |
+| CORSAIR G1 | 78/6/49/111 | 75/8/48/110 | 78/7/51/112 | |
+| CORSAIR G2 | 96/2/38/66 | 97/2/36/65 | 92/2/38/70 | |
+| CORSAIR G3 | 99/0/26/41 | 99/0/25/41 | 99/0/27/42 | |
+
+Missiles stay worth what they were (against never firing them: less
+damage taken, the KITE's fight 17 s shorter). **Where it does bite**: a
+RUNNER. The WREN with SCEPTRE against the LATE band's raider at tier 2 -
+a ship that flees and escapes - won 79% engaging at 75 (24 seeds) and
+58% at 76: the two-missile burst was its finisher, and spaced, the raider
+is gone before the second. 3 s was taken over 4 s because 3 s leaves the
+enemies' cadence alone (their records are 120 already) and moves the
+balance less; the owner's example asked "a few seconds". `ttk_exploit`'s
+per-class tie is now one fight wide (26.17.2).
+
+**The owner's own fight** (the T0 WREN v the T7 PROWLER, `RR_SIMVER` 75,
+5,117 ticks) replays to the same final CRC (03A0) under the rule: neither
+the owner nor the PROWLER ever launched twice inside 3 s - the rule is
+the bot's and the PERSON's volley, not a person's spaced shots.
+
+**Checks.** `t_regulus_sim`: every shipped recording re-made at 76, and
+RED: with `MSL_COOL` 0 (75's rule) some of them part from the reference.
+`regulusflight` (3d): the arms legs that launch missiles are flown by FLT
+tick for tick, and RED: the reference without the rule parts from at
+least one of them.
+
 ### 12.7.3 THE WEAPON TABLE (`rrship.WEAPONS`, ids 1..18)
 
 One row a weapon: name (10), label (3), FORM (`WT_BEAM`, `WT_GUN`,
@@ -36726,6 +36788,88 @@ overshoots a min):
 **The attract demo** re-made at 75 (`t_regulus_sim`'s `regenerate`):
 `fighter-gunship-s7-person.rrc`, 1,302 ticks, won; 1,320 bytes, 433
 packed; its keys change 2.2 times a second.
+
+#### 26.17.2 ANTICIPATION: a correction started while the ship is still on the reticle (2026-12-14; normative: `Person.see_drift`, `Person.anticipate`, `PERSON_DRIFT`, `PERSON_ANTIC`, `PERSON_ASH`)
+
+**The owner (2026-12-14)**, watching the PERSON's demo: *"This feels much
+better; there is no more constant jittering. It's actually turning a bit
+later than I would, because I can see that the ship is about to move off
+my cursor, and correct before it fully moves off."* 26.17's pilot started
+a correction only once the aim point was OFF the ship; a person watching
+the ship slide across the reticle starts it before.
+
+**The model.** While the ship is drawn and an axis' key is UP (and no
+change of that key is pending), the pilot notes the ship's ANGLE ON THE
+GLASS on that axis every tick - its error over its depth, `(e <<
+PERSON_ASH) // z` - and keeps the last `PERSON_DRIFT` (4) ticks' worth
+(110 ms); any tick it is not drawn, or the key is down, starts the reading
+afresh (one's own turn moves the ship on the glass too, and a person knows
+their own turn from the target's). On the ship (inside `ship_ext`), the
+drift over those ticks carried on `PERSON_ANTIC` (8) ticks - one reaction
+with its jitter, 220 ms - that lands PAST the outline on the side it is
+moving commits a turn that way NOW, while the ship is still on the
+reticle; the key then moves a reaction later, as every key does, about as
+the ship's middle reaches its edge: half of it still under the cursor -
+"before it fully moves off". The let-go is 26.17's (the middle, less the
+lead of one's own felt turn). It reads only POSITIONS on the glass - never
+the enemy's heading or speed - and the hold, rest and reaction are
+unchanged.
+
+**Measured** (`balance --hands`, tiers 3-7 pooled, the eight rows x 3
+seeds, at `RR_SIMVER` 76 with 12.7.2.1's missile rule; won % / on screen % /
+ON THE SHIP % / steering keys a second / overshoots a minute; 26.17.1's
+figures without it beside):
+
+| fit | 26.17.2 (anticipating, 76) | 26.17.1 (75) |
+|---|---|---|
+| WREN | 58/91/**79**/1.7/1.1 | 46/88/64/1.5/1.3 |
+| WREN G1 | 70/91/**79**/1.8/2.3 | 67/88/67/1.4/3.0 |
+| WREN G2 | 89/91/**79**/1.7/2.8 | 88/88/67/1.4/3.4 |
+| WREN G3 | 99/93/**79**/1.7/2.4 | 98/89/68/1.5/3.5 |
+| KITE | 93/96/**69**/3.3/16.4 | 89/96/63/2.6/16.5 |
+| KITE G1 | 98/96/**64**/3.6/22.4 | 90/96/60/3.0/24.6 |
+| KITE G2 | 100/92/**54**/4.4/35.3 | 100/94/52/3.6/35.3 |
+| KITE G3 | 100/90/**51**/4.4/38.8 | 100/92/47/4.0/40.8 |
+| CORSAIR | 71/93/**82**/1.8/1.9 | 70/91/70/1.5/2.0 |
+| CORSAIR G1 | 75/94/**83**/1.7/2.6 | 75/92/72/1.4/3.2 |
+| CORSAIR G2 | 97/95/**81**/1.9/2.6 | 93/92/71/1.6/3.8 |
+| CORSAIR G3 | 99/96/**81**/2.0/2.9 | 99/94/71/1.7/4.3 |
+
+The nose is on the ship **79-83%** of the fight on a WREN or CORSAIR (64-72% before; a KITE's 51-69%, 47-63% before), and the keys
+still move **1.7-2.0 times a second** on a WREN or CORSAIR (1.4-1.7 before) and 3.3-4.4 on a KITE's grades (2.6-4.0) - the owner's 2.4-3.2 order, nowhere
+near the bot's 4.6-7.8: anticipation is a press made EARLIER, not more
+presses (the pilot rests between them as before). The overshoots do not
+grow (a press that starts while the ship is still on the reticle carries
+less far past it). At pitch 2.4x (a KITE x1.92, `t_regulus_ttk`'s probe)
+the reaction still carries a fast turn past the ship: 0% won, on screen 56%, on the ship 17%, 6.3 keys a second and 116 overshoots a minute (0 / 59 / 18 / 6.1 / 116 before), the stock KITE 93% won - the probe's 20 points and 1.5x hold.
+
+**Its effect on the rest.** The PERSON is quicker: on the owner's
+matchups (stock WREN v the tier-0 RAIDER x4 and PROWLER, 120 fights, the
+median of the per-fight ratios) PERSON / BOT is **1.30** where it was 1.70,
+so **`PERSON_K` 1.10** (1.44 / 1.30; it was 0.83) - the PERSON is now a
+little QUICKER than the owner. **`ttk --check`** (6 seeds, before the
+missile rule; pilot s, x 1.10 human s): EARLY 48 / 79 (53 / 86), MID 65 /
+116 (72 / 127), LATE 37 / 91 (41 / 100), END 97 / 140 (106 / 154) - every
+band MEETS its target. A pilot that keeps the ship on its nose needs a
+TURN upgrade less: TURN3 at MID (the WREN with a FLINT, `t_regulus_ttk`'s
+UPGRADES HELP, 4 rows x tiers 3-4 x 8 seeds) won 55 -> 69% without
+anticipation and 67 -> 69% with it, on screen 75 -> 86% and 81 -> 90% -
+the check still passes at its 4 seeds, but by less; a combat pass that
+tunes TURN should read it. `ttk_exploit`'s tie for one CLASS is one fight
+wide (both under 100% won, parking losing no less, won shares within 100
+/ n): the LATE runners (WREN.SCP v raider/2 and prowler/2) flipped on one
+fight at 6 seeds once 12.7.2.1 spaced the missiles, while at 24 seeds
+ENGAGE is the better (58 / 58% won, lost 0 / 8%).
+
+**Checks** (`person_selfcheck`): an on-the-ship press from rest is
+allowed only with the ship SEEN drifting the press's way inside the
+reaction window (RED: the BOT presses on still ships), there are such
+presses (anticipation happens), and a Person with `antic` 0 makes none
+(26.17's promise kept under the knob); and on the screen the enemy's true
+heading and speed, changed, leave the anticipation unchanged (RED: the
+`truth` source, which projects them - what a person cannot see - changes
+it). `t_regulus_ttk`'s overshoot probe stands as it was. The two demos
+(15.3) are re-made with it.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

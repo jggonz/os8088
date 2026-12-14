@@ -77,7 +77,8 @@ CASES = [
     ("END", 1, "frigate", 0, 7, 4, "PARK", 2500),
     ("END", 0, "raider", 2, 7, 2, "ENGAGE", 3000),
     ("END", 1, "bigbox", 0, 7, 6, "ENGAGE", 2500),
-]
+    ("MID", 0, "gunship", 1, 4, 2, "ENGAGE", 2500),    # (RR_SIMVER 76: the cases above
+]                                                       # aim two LATERAL leads, this a third)
 # (RR_SIMVER 73, REGULUS-SPEC 26.15) the perk JINK flown: the player's block
 # with PSP_JINK, its evasion term << JINK_SH (x4) in both
 JINKS = [

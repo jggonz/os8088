@@ -681,6 +681,23 @@ def main():
               "the reference (%d tried)" % (nm, len(uarms.get(nm, []))),
               "no recording exercises the utility")
 
+    # --- THE MISSILE COOLDOWN (RR_SIMVER 76, REGULUS-SPEC 12.7.2.1): a launch
+    # holds its mount MSL_COOL at least; RED ARM: 75's rule (the record's own
+    # cool alone) parts from some shipped recording, the attract demo among
+    # them (a PERSON's opening volley) ----------------------------------------
+    parted = []
+    keep_mc = rrsim.MSL_COOL
+    rrsim.MSL_COOL = 0
+    try:
+        for path in RECS:
+            if NAME.match(os.path.basename(path)) and not play_any(open(path, "rb").read())[0]:
+                parted.append(os.path.basename(path))
+    finally:
+        rrsim.MSL_COOL = keep_mc
+    check(parted, "red arm: without the missile cooldown (MSL_COOL 0) %d recording(s) part "
+          "from the reference (%s)" % (len(parted), ", ".join(parted[:4])),
+          "no recording launches two missiles from one mount inside MSL_COOL")
+
     # --- THE ENEMIES' ARMS (RR_SIMVER 36, A5): a recording at a tier, each
     # rule taken out, must part from the reference -------------------------
     tiered = [p for p in RECS if NAME.match(os.path.basename(p))

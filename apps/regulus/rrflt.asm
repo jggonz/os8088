@@ -3913,6 +3913,10 @@ fl_pfire:
     call fl_spawnx
     jc .x
     mov al, [si + FSW_cool]
+    cmp al, FMSL_COOL               ; (RR_SIMVER 76) a launch holds the
+    jae .mc                         ; mount MSL_COOL at least
+    mov al, FMSL_COOL
+.mc:
     mov [di], al
     mov al, [si + FSW_energy]
     xor ah, ah
@@ -5795,6 +5799,10 @@ fl_efire:
     pop di
     jc .nx
     call .spend
+    cmp byte [di], FMSL_COOL        ; (RR_SIMVER 76) a launch holds the
+    jae .mk                         ; mount MSL_COOL at least
+    mov byte [di], FMSL_COOL
+.mk:
     dec byte [di + FS_eammo - FS_ecool]
     mov byte [FS_elock], 0
     or word [SC_ev2], FEV2_E_MSL
