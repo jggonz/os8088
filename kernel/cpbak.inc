@@ -192,7 +192,7 @@ cp_bk_done:
     mov si, cp_s_bkok           ; 'Settings backed up'
 .say:
     call sc_m_say
-    jmp short .out
+    jmp .out
 .nomem:
     mov si, fm_s_nomem          ; 'Out of memory', the kernel's own words
     call cp_toast
@@ -219,6 +219,8 @@ cp_bk_done:
     xor dx, dx                  ; a new claim
     call sc_m_mem               ; DX = it
     jc .nomem
+    or dx, dx                   ; never a zero claim into ES: on kern_mega 0
+    jz .nomem                   ; is the NULL selector (tests/seg0.txt)
     mov es, dx
     mov cx, bx                  ; CX = the capacity, exactly the size
     xor bx, bx
@@ -256,9 +258,13 @@ cp_bk_done:
 ; cp_bk_ferr - say FERR_* AX in the file manager's own words (osapi_ferr_text:
 ; 'No disk', 'Write protected', 'Disk full', ...). Clobbers SI.
 cp_bk_ferr:
-    push es
-    KDOOR osapi_ferr_text       ; ES:SI = them, ES = KERNEL_SEG = DS
-    pop es
+    mov si, ax                  ; osapi_ferr_text's lookup, inline as
+    cmp si, FM_NERR             ; compress.inc's cmz_jsayx has it: UNSIGNED,
+    jb .k                       ; and an unknown code is still a disk problem
+    mov si, FERR_IO
+.k:
+    add si, si
+    mov si, [fm_errtab+si]      ; the kernel's own words, through DS
     jmp cp_toast
 
 ; -----------------------------------------------------------------------------

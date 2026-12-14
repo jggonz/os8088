@@ -76492,8 +76492,8 @@ on the same edition.
 | | bytes |
 |---|---:|
 | resident, every kernel | **+0** (`kernsize`: every section unchanged) |
-| `CTRL.DRV` image, `kern_big` | +869 (18,651 → 19,520), bss +4; packed file 17,254 → 17,987 |
-| `CTRL.DRV` core, `kern_mega` | +887 with its bss (`MODC_SIZE` 19,429 → 20,316 of `MOD_MAX_KB`'s 31,744) |
+| `CTRL.DRV` image, `kern_big` | +884 (18,651 → 19,535), bss +4; packed file 17,254 → 17,999 |
+| `CTRL.DRV` core, `kern_mega` | +903 with its bss (`MODC_SIZE` 19,429 → 20,332 of `MOD_MAX_KB`'s 31,744) |
 | `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
 
 ## 32. softgfx.inc — the software renderer (§39's 1bpp driver)
