@@ -4125,7 +4125,7 @@ wm_snap_ax:
                                 ; Two instructions and a stack slot; the record
                                 ; is put back below before anything else can
                                 ; see it
-    mov ax, cx
+    xchg ax, cx                 ; (CX reloaded next: xchg is mov's 1 byte)
     mov cx, [bx+W_W]
     call wm_zoom_xmax           ; DX = the largest x this width may take on the
     pop word [bx+W_X]           ; window's OWN display (SPEC.md 39.17.2), and
@@ -4134,7 +4134,7 @@ wm_snap_ax:
     pop dx                      ; to walk 7px right and sat with the desktop's
     pop cx                      ; dither showing down its left (11.95.2.1).
     ja .pop                     ; `pop` writes no flags, so the cmp carries
-    mov ax, cx                  ; would hang off: leave it unsnapped, and it
+    xchg ax, cx                 ; would hang off: leave it unsnapped, and it
 .pop:                           ; simply misses the fast path
     pop cx
 .out:
@@ -4198,7 +4198,7 @@ wm_snap_w:
     push cx
     push dx
     push ax
-    mov cx, ax                  ; wm_flush_ck judges a CANDIDATE pair, which is
+    xchg cx, ax                 ; wm_flush_ck judges a CANDIDATE pair, which is
     mov ax, [bx+W_X]            ; what this width still is (SPEC.md 11.95.2)
     call wm_flush_ck
     pop ax                      ; (pop writes no flags, so CF carries out)
@@ -4257,7 +4257,7 @@ wm_snap_w:
     pop ax                      ; instead (pop writes no flags)
     jb .pop
 .take:
-    mov ax, dx
+    xchg ax, dx                 ; (DX popped next)
 .pop:
     pop dx
     pop cx
@@ -5150,11 +5150,8 @@ wm_dmg_union:
     jne .outside
     cmp dx, [si+6]
     jne .outside
-    clc
-    jmp short .out
-.outside:
-    stc
-.out:
+    CLC_OR_STC .outside         ; CF alone answers: rect_get's `inc`s
+.out:                           ; rewrite every other flag (PR 490)
     pop si
     call rect_get               ; preserves CF
     dw wm_cl_ox1

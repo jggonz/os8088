@@ -58,7 +58,7 @@ V2MAX = 63                      # ...which holds a cell below this, or 0xFF
 CFG_SIG = b"O88CFG\0\0"
 CFG_GEN_V = 3
 CFG_REC0 = 10
-CFG_FBUF = 208                  # Largest settings head written by kern_big.
+CFG_FBUF = 232                  # Largest settings head written by kern_big.
                                 # kern_big's - the only kernel that reads a
                                 # trailer - and DERIVED there (driver.inc), so
                                 # tests/unit/t_stik.py evaluates the kernel's
@@ -80,7 +80,10 @@ CFG_FBUF = 208                  # Largest settings head written by kern_big.
                                 # this at 164 when it landed) - and 198
                                 # until #413's 'P1' PC1 refresh byte (31.10.5,
                                 # five bytes; main's own 198 is 193 + 'P1',
-                                # 203 includes 'WP'), then 'CI' (39.6)
+                                # 203 includes 'WP'), then 'CI' (39.6) -
+                                # and 208 until SPEC.md 34.15.2's 'SL'
+                                # mixer levels (24: a CFR_HDR and
+                                # DRV_SLVL_SZ 20)
 CFG_SC_MIN = 203                # Keep reading trailers emitted before the CI key.
 CFG_MAXFILE = 4096              # ...and one this size or more is refused
 

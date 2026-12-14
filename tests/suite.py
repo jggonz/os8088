@@ -24532,7 +24532,7 @@ SOAK = [
         "claim physical ESS playback",
         needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
     Row("essaux", "soak", py("tests/essaux.py"), 1.5,
-        "SPEC.md 34.15, 34.13.3: the assembled SOUND.DRV on scripted ports. "
+        "SPEC.md 34.15, 34.15.2, 34.13.3: the assembled SOUND.DRV on scripted ports. "
         "An ESS AudioDrive (E7h 68h 8xh: ES688, ES1688, ES1868/69) keeps "
         "mixer kind 2 and gains channel 9, AuxB at 3Ah (packed, left high), "
         "with 6..8 refused before any port and 3Ah left as set at the unload; an SB "
@@ -24540,9 +24540,15 @@ SOAK = [
         "A real MPU-401 model (no ACK for a RESET in UART mode, which "
         "MartyPC's does send) is found when left in UART mode or with stale "
         "input, a close keeps UART mode, a detach leaves it and a reload "
-        "finds it again. The row runs --break itself (the second RESET, the "
-        "detach's RESET and the missing-channel test NOPed) and fails unless "
-        "that arm fails",
+        "finds it again. The levels' memory (34.15.2), with OSAPI_DRV_CFG "
+        "modelled as row 0's blob: a SET saves its pair once and leaves the "
+        "pin and the other pairs as the kernel holds them, a refused one saves "
+        "nothing, the probe puts a saved Aux B back on a power-cycled card, "
+        "skips a saved Bass (3Ah on an ESS) and saves nothing, and an older "
+        "kernel's one-byte blob restores nothing and is never written. The "
+        "row runs --break itself (the second RESET, the detach's RESET, the "
+        "missing-channel test and the probe's restore NOPed) and fails unless "
+        "that arm fails, and the restore's NOP alone must fail too",
         needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
     Row("sbirq5", "soak", py("tests/sbirq5.py"), 3.0,
         "SPEC.md 34.5.6: SOUND.DRV REFUSES a Sound Blaster on IRQ 5 when IRQ 5 "

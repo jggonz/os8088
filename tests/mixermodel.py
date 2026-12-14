@@ -18,11 +18,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INSN, UC_HOOK_CODE
+from unicorn import (Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INSN, UC_HOOK_CODE,
+    UC_HOOK_INTR)
 from unicorn.x86_const import (UC_X86_INS_IN, UC_X86_INS_OUT, UC_X86_REG_AX,
     UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SI, UC_X86_REG_DI,
     UC_X86_REG_BP, UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
-    UC_X86_REG_SS, UC_X86_REG_EFLAGS)
+    UC_X86_REG_SS, UC_X86_REG_EFLAGS, UC_X86_REG_IP)
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE, SEG, STACK, STOP = 0x20000, 0x2000, 0x9000, 0xFF00
@@ -102,8 +103,32 @@ class Driver:
         mu.hook_add(UC_HOOK_INSN,card.inp,None,1,0,UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN,card.out,None,1,0,UC_X86_INS_OUT)
         mu.hook_add(UC_HOOK_CODE,lambda u,a,z,d:u.emu_stop() if a==BASE+STOP else None)
+        # OSAPI_DRV_CFG, the rare door's 49h: the sound row's blob (SPEC.md
+        # 34.15.2), the pin and a left/right pair a channel. mix_set saves
+        # into it; tests/essaux.py is the row that checks what is saved
+        self.blob=bytearray(21)
+        mu.hook_add(UC_HOOK_INTR,self.door)
         self.put('sbl_base',struct.pack('<H',0x220))
         self.put('sbl_verhi',bytes([card.kind+1 if card.kind else 2]))
+
+    def door(self,mu,intno,_):
+        ip=mu.reg_read(UC_X86_REG_IP)
+        ix=mu.mem_read(mu.reg_read(UC_X86_REG_CS)*16+ip,1)[0]
+        mu.reg_write(UC_X86_REG_IP,ip+1)
+        assert intno==0x81 and ix==0x49, f'unexpected door {intno:x}/{ix:x}'
+        assert mu.reg_read(UC_X86_REG_ES)==SEG, 'a blob call with ES not the driver'
+        at=SEG*16+mu.reg_read(UC_X86_REG_SI)
+        cx=mu.reg_read(UC_X86_REG_CX)
+        fl=mu.reg_read(UC_X86_REG_EFLAGS)&~1
+        if mu.reg_read(UC_X86_REG_AX)&0xFF==0:
+            n=min(cx,len(self.blob))
+            mu.mem_write(at,bytes(self.blob[:n]))
+            mu.reg_write(UC_X86_REG_CX,n)
+        elif cx>len(self.blob):
+            mu.reg_write(UC_X86_REG_CX,0); fl|=1
+        else:
+            self.blob[:cx]=mu.mem_read(at,cx)
+        mu.reg_write(UC_X86_REG_EFLAGS,fl)
 
     def put(self,name,data): self.mu.mem_write(BASE+self.s[name],data)
     def read(self,name,n=1): return bytes(self.mu.mem_read(BASE+self.s[name],n))
