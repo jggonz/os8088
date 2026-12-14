@@ -77,6 +77,9 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      with the class's stock mount in place of the fitted one. A2 (RR_SIMVER
      28): THRESHER, FOWLER's BURST, the ATLAS's WARDEN and SCEPTRE's ARC,
      STARLING's lock and turn, each with the FX rule out as a red arm.
+     RR_SIMVER 76 (REGULUS-SPEC 12.7.2.1): THE MISSILE COOLDOWN - the legs
+     that launch missiles are flown by FLT with MSL_COOL; red arm: the
+     reference without it (MSL_COOL 0, 75's rule) parts from them.
 
 Out of scope while it is moving (the trailing-agent brief): the 16-colour
 path (VGA/EGA), the debug overlay (DBG, slot X1), and the recorder's
@@ -657,8 +660,12 @@ PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 # (RR_SIMVER 73, 26.15: TS_DMG's tier 3 60, was 76 - the KITE's s27 and the
 # LANTERN's s27 armour arms flew the same; the host's sweep's next seeds
 # whose every arm bites at tier 3: s28, s30)
-CLASSES = ((0, 1, 21, 1), (1, 1, 28, 3), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 30, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
+# (RR_SIMVER 76, the missile cooldown (12.7.2.1): the player's missiles a
+# launch per 3 s - the WREN's s21, the KITE's s28, the PILGRIM's s30 and the
+# LANTERN's s28 armour arms flew the same; the host's sweep's first seeds
+# from 21 whose every arm bites: s22, s35, s23, s48)
+CLASSES = ((0, 1, 22, 1), (1, 1, 35, 3), (2, 1, 23, 3), (3, 0, 24, 4),
+           (4, 3, 23, 3), (5, 5, 26, 4), (6, 1, 48, 1), (7, 4, 31, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
@@ -898,10 +905,13 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # arm flew the same and LODESTONE's s47 raider died inside 240 ticks;
         # the host's sweep - seed 55 and seed 49 the first whose every arm
         # parts with the fight still on)
-        # (RR_SIMVER 76, 26.18, THE TAIL RULE: seed 55's NOVA_MSL_RULE arm flew
-        # the same; the host's sweep - seed 63 the first of 56-63 whose every
-        # arm parts with the fight still on)
-        ("corsair.cor", 0, 63, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 76, the missile cooldown, 12.7.2.1: seed 55's
+        # NOVA_MSL_RULE arm flew the same; seed 43 is the first of 43-89
+        # whose every arm parts with the fight still on, the host's sweep)
+        # (RR_SIMVER 77, 26.18, THE TAIL RULE: seed 43's NOVA_MSL_RULE arm flew
+        # the same; seed 52 is the first of 44-52 whose every arm parts with
+        # the fight still on, the host's sweep)
+        ("corsair.cor", 0, 52, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
@@ -1029,7 +1039,7 @@ def arms(m, p, tag):
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg = d["segs"]["STATE"]
-    eparted = {}
+    eparted, mparted = {}, []
     for row in ARMS:
         spec, en, seed, tier, mnt = row[:5]
         z = row[5] if len(row) > 5 else 1800
@@ -1091,8 +1101,14 @@ def arms(m, p, tag):
                 ev_, _, _ = arm_ref(st0, nofx=(rule, False), script=script)
                 if ev_ != wants:
                     eparted.setdefault(rule, []).append(what)
+        if any(I.wk(x) == I.WK_MSL for x in st0.pstat.w + st0.estat.w):
+            cv, _, _ = arm_ref(st0, nofx=("MSL_COOL", 0), script=script)   # (RR_SIMVER
+            if cv != wants:                                                 # 76)
+                mparted.append(what)
         print("regulusflight: %s: %d ticks equal, enemy hull %d -> %d, %d missile "
               "hit(s)" % (what, fin.tick - st0.tick, st0.ehull, fin.ehull, mh), flush=True)
+    check(mparted, "%s: red arm: the missile cooldown taken out (RR_SIMVER 75's: a launch "
+          "holds only its record's cool) parts from the guest in no leg" % tag)
     for rule in ERULES:
         check(eparted.get(rule), "%s: red arm: without %s no enemy-by-tier leg parts from "
               "the reference" % (tag, rule))

@@ -23921,7 +23921,14 @@ $(RRGEN)/rrdemo.inc: $(RRDEMO) tools/rrpack.py tools/os88lz.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrpack.py $(RRDEMO) $(RRGEN) RRDEMO
 $(RRGEN)/rrdemo.lzb: $(RRGEN)/rrdemo.inc ;
-$(BUILD)/rrshl.bin: apps/regulus/rrkeys.inc apps/regulus/rrname.inc $(RRGEN)/rrnamet.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRGEN)/rrdemo.inc $(RRGEN)/rrdemo.lzb apps/regulus/rrshlpg.inc apps/regulus/rrshlnr.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrnewrun.inc
+# ...and a SECOND demo (REGULUS-SPEC 15.3, 2026-12-14: a faster enemy, the
+# RAIDER), the title's idle starting the two in turn
+RRDEMO2 := tests/regulus/kite-raider-s4-person.rrc
+$(RRGEN)/rrdemo2.inc: $(RRDEMO2) tools/rrpack.py tools/os88lz.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrpack.py $(RRDEMO2) $(RRGEN) RRDEMO2
+$(RRGEN)/rrdemo2.lzb: $(RRGEN)/rrdemo2.inc ;
+$(BUILD)/rrshl.bin: apps/regulus/rrkeys.inc apps/regulus/rrname.inc $(RRGEN)/rrnamet.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRGEN)/rrdemo.inc $(RRGEN)/rrdemo.lzb $(RRGEN)/rrdemo2.inc $(RRGEN)/rrdemo2.lzb apps/regulus/rrshlpg.inc apps/regulus/rrshlnr.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrnewrun.inc
 # the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
 # the crowns' and the portrait's tiles in each card's format, the colour
 # maps, the classes' stat bars and models, the title's planet

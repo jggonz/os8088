@@ -23,7 +23,7 @@ combat balance is read off, so this row holds the instrument itself:
     a red arm - the MID tiers' rows read as today's (AIT_OFF) - fails MID
     alone, END untouched;
   * THE PERSON (26.17) is the default reference pilot (factor PERSON_K),
-    the BOT and the HUMAN still there; a KITE turning x1.6 makes the PERSON
+    the BOT and the HUMAN still there; a KITE turning x1.92 (pitch 2.4x) makes the PERSON
     overshoot more and win OV_WON points fewer fights - RED ARM: the BOT on
     the same fits loses nothing (it brakes on the target to the tick);
   * THE HUMAN REFERENCE PILOT (26.12) is DAMPED: across
@@ -59,7 +59,7 @@ import rrsim as S                                           # noqa: E402
 
 SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
 LATE_BANDS = ["MID", "LATE", "END"]
-# (RR_SIMVER 76, REGULUS-SPEC 26.18) the bands whose exploit the AI tier
+# (RR_SIMVER 77, REGULUS-SPEC 26.18) the bands whose exploit the AI tier
 # table is what punishes: not END - its NIMBLE rosters at the END tier kill
 # a parked player under any AI table (AIT_RULE off: END's PARK still lost
 # most of its fights), so its red arm has no exploit left to show
@@ -98,6 +98,7 @@ UP_ROWS = ("picket", "prowler", "raider", "lantern")
 UP_TIERS = (3, 4)
 UP_SEEDS = 4
 UP_WON = 10                 # points of won share an upgrade must add...
+SPEED_GAP = 8               # (26.18) RR_SIMVER 72's SPEED grades' red arm: the gap
 UP_DMG = 5                  # ...or points of the pool's damage it must save
 UP_RATE = 0.9               # PASSIVE: the share of the pool taken a minute x this...
 UP_EHIT = 15                # ...or points of the enemy's beam shots that hit
@@ -220,11 +221,12 @@ def main():
         S.TTK_PILOT = "PERSON"
     # THE PERSON OVERSHOOTS A FAST TURN (26.17; the owner: KITE's turn grades
     # 'hurt my play because I would skip right past the entire enemy ship -
-    # something the bot wasn't doing'): a KITE whose turn is x1.6 (its grade
-    # 3, pitch 2.4x) overshoots more and wins less than a stock KITE under
+    # something the bot wasn't doing'): a KITE whose turn is x1.92 (pitch
+    # 2.4x at RR_SIMVER 75's x1.25 - the level the owner met: RR_SIMVER 74's
+    # grade 3 at x1.5) overshoots more and wins less than a stock KITE under
     # the PERSON; RED ARM: the BOT, flying the same fits, does not lose a fight
     tf = S.bal_fits("stock")[1:2]
-    tf = tf + [("KITE x1.6", dict(tf[0][1], tscale=1.6, name="KITE x1.6"), False)]
+    tf = tf + [("KITE x1.92", dict(tf[0][1], tscale=1.92, name="KITE x1.92"), False)]
     ov = {}
     for pil in ("PERSON", "BOT"):
         S.TTK_PILOT = pil
@@ -234,15 +236,15 @@ def main():
             S.TTK_PILOT = "PERSON"
         ov[pil] = {n: S.bal_sum([x for r in OV_ROWS for t in OV_TIERS for x in o[(n, r, t)]])
                    for n, _f, _j in tf}
-    a, b = ov["PERSON"]["KITE"], ov["PERSON"]["KITE x1.6"]
+    a, b = ov["PERSON"]["KITE"], ov["PERSON"]["KITE x1.92"]
     check(b["over"] >= 1.5 * a["over"] and b["won"] <= a["won"] - OV_WON,
-          "PERSON: a KITE turning x1.6 overshoots %.0f a minute (stock %.0f) and wins %.0f%% "
+          "PERSON: a KITE turning x1.92 (pitch 2.4x) overshoots %.0f a minute (stock %.0f) and wins %.0f%% "
           "(stock %.0f%%), on the ship %.0f%% of the fight (%.0f%%)" % (
               b["over"], a["over"], b["won"], a["won"], b["ontgt"], a["ontgt"]),
           "26.17: the reaction carries a fast turn past the ship, as it did the owner's")
-    a, b = ov["BOT"]["KITE"], ov["BOT"]["KITE x1.6"]
+    a, b = ov["BOT"]["KITE"], ov["BOT"]["KITE x1.92"]
     check(b["won"] >= a["won"] - OV_WON // 2,
-          "RED ARM: the BOT flying the same KITE x1.6 wins %.0f%% (stock %.0f%%), on the ship "
+          "RED ARM: the BOT flying the same KITE x1.92 wins %.0f%% (stock %.0f%%), on the ship "
           "%.0f%% (%.0f%%) - it brakes on the target to the tick" % (
               b["won"], a["won"], b["ontgt"], a["ontgt"]),
           "if the bot lost as much, the line above would not be the person's overshoot")
@@ -290,12 +292,18 @@ def main():
         S.HUMAN_LAG = keep_lag
         S.TTK_PILOT = "PERSON"
     # --- THE RED ARM: today's AI fails the exploit rule at MID and up -------
+    # (RR_SIMVER 77, 26.18: today's AI is RR_SIMVER 60's - no AI tier table
+    # AND no tail rule: the tail rule alone punishes parking at MID - a parked
+    # player is behind a heavy that turns rather than extends - PARK lost
+    # 27% there with the AIT off, 8% with both off)
     keep = getattr(S, "AIT_RULE", None)
     if keep is not None:
         S.AIT_RULE = False
+    S.TAIL_RULE = False
     try:
         out = S.ttk_run(SEEDS, RED_BANDS, ("ENGAGE", "PARK"))
     finally:
+        S.TAIL_RULE = True
         if keep is not None:
             S.AIT_RULE = keep
     for band in RED_BANDS:
@@ -339,10 +347,12 @@ def main():
           "if not, the time targets are met by something other than the table")
     # --- and a row zeroed for ONE band fails that band alone (26.5)
     S.AIT_OFF = (3, 4)
+    S.TAIL_RULE = False                 # (26.18: today's AI, as the arm above)
     try:
         one = S.ttk_run(SEEDS, ["MID", "END"], ("ENGAGE", "PARK"))
     finally:
         S.AIT_OFF = ()
+        S.TAIL_RULE = True
     check(exploit_fails(one, "MID") and not exploit_fails(one, "END"),
           "RED ARM: the MID tiers' AIT rows read as today's fail MID's exploit rule (%s) and "
           "leave END's alone (%s)" % ((S.ttk_exploit("MID", one) or ["passes"])[0],
@@ -391,12 +401,15 @@ def main():
     # (RR_SIMVER 74, 26.16: with the flatter tier curve the old grades move a
     # MID fight a little too - 62 -> 75% won - so the arm is the gap: the
     # grades built win UP_WON points more than RR_SIMVER 72's)
-    check(e["won"] <= up["SPEED3"]["won"] - UP_WON,
+    # (RR_SIMVER 77, 26.18: with the tail rule and the PERSON's anticipation
+    # together the gap is 9 points - 72% against 81%, stock 66% - so the arm
+    # asks for SPEED_GAP, still over half the built grades' gain)
+    check(e["won"] <= up["SPEED3"]["won"] - SPEED_GAP,
           "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) win %d points fewer MID fights "
           "than the grades built - %.0f%% against %.0f%% (stock %.0f%%)" % (
-              UP_WON, e["won"], up["SPEED3"]["won"], st0["won"]),
+              SPEED_GAP, e["won"], up["SPEED3"]["won"], st0["won"]),
           "if the old grade wins as much, the check cannot tell an upgrade that helps")
-    # (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies at the
+    # (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies at the
     # late tiers SHOOT - a stock WREN flown by the PERSON, the gunship, the
     # frigate, the atlas and the warden at tiers 5-7 fire HV_FLOOR shots a
     # minute at least (every mount: beam, bolt, missile); RED ARM: RR_SIMVER

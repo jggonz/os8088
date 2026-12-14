@@ -37,7 +37,7 @@ count:
     reference - FRACTIONAL DAMAGE (fl_dmgt), the doubled and HELD
     extension, the shield delay's step by routing, the player's pitch x1.25
     (x1.5 at 74; RR_SIMVER 75);
-  * (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies' flights
+  * (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies' flights
     (every CASES row) equal the reference with a TAILED ship seen to hold
     its ATTACK and its extension; RED ARM: the reference with RR_SIMVER
     75's rules (TAIL_RULE off) parts a heavy's flight from the guest. THE
@@ -85,7 +85,8 @@ CASES = [
     ("END", 1, "frigate", 0, 7, 4, "PARK", 2500),
     ("END", 0, "raider", 2, 7, 2, "ENGAGE", 3000),
     ("END", 1, "bigbox", 0, 7, 6, "ENGAGE", 2500),
-]
+    ("MID", 0, "gunship", 1, 4, 2, "ENGAGE", 2500),    # (RR_SIMVER 76: the cases above
+]                                                       # aim two LATERAL leads, this a third)
 # (RR_SIMVER 73, REGULUS-SPEC 26.15) the perk JINK flown: the player's block
 # with PSP_JINK, its evasion term << JINK_SH (x4) in both
 JINKS = [
@@ -103,7 +104,7 @@ PASS2 = [
 ]                                       # red arm: two turn-backs in its extension)
 
 
-# (RR_SIMVER 76, REGULUS-SPEC 26.18) THE END TIER: (band, fit, enemy, the
+# (RR_SIMVER 77, REGULUS-SPEC 26.18) THE END TIER: (band, fit, enemy, the
 # spawn's profile - the row's own is flown -, 'S', seed, policy, ticks)
 ENDS = [
     ("LATE", 0, "talon", 0, "S", 3, "ENGAGE", 3000),
@@ -393,7 +394,7 @@ def main():
     check(len(parted) >= len(CASES) - 2, "RED ARM: fs_tscale's hull rows doctored to the old "
           "formula part %d of %d flights (the TIER SCALE)" % (len(parted), len(CASES)),
           "if not, the tier scale is checked by nothing")
-    # (RR_SIMVER 76, REGULUS-SPEC 26.18) THE TAIL RULE: seen in the CASES'
+    # (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: seen in the CASES'
     # flights (a TAILED ship's ATTACK clock and BREAK extension held), and
     # RR_SIMVER 75's rules in the reference part a flight from the guest
     print("t_regulus_ait: seen - tailed decisions %d (ATTACK held %d, the extension held %d)"

@@ -1,7 +1,7 @@
 # REGULUS RUN - the END fights: a diagnosis, and the pass it proposes
 
 **Status (2026-12-14): STEPS 1-3 BUILT - REGULUS-SPEC 26.18** (`RR_SIMVER`
-76, `RR_ABI` 191). The owner approved section 5's recommended order for
+77, `RR_ABI` 191). The owner approved section 5's recommended order for
 "the end fights / fights in general", steps 1-3, and they are built: (b)
 the NIMBLE END ROSTERS (26.18.3), (0) THE TAIL RULE (26.18.1 - four rules,
 not the two estimated here: the two named alone did not move a heavy's

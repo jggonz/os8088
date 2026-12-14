@@ -183,7 +183,7 @@ SCV SC_ppos, 10                     ; (RR_SIMVER 30) a PAIR's second missile's
 SCV SC_burn, 1                      ; (RR_SIMVER 31) COURSER burns this tick
 SCV SC_dch, 1                       ; ...a flare's decoy chance (FETCH)
 SCV SC_jam, 1                       ; ...decide's jammer: 1 inside, 2 it turns,
-                                    ; 4 TAILED (RR_SIMVER 76, 26.18)
+                                    ; 4 TAILED (RR_SIMVER 77, 26.18)
 SCV SC_ecls, 1                      ; the spawn's class (fl_etfit, RR_SIMVER 36)
 SCV SC_firm, 1                      ; (RR_SIMVER 61, 26.3) decide: 0FFh PRESSED
 SCV SC_park, 1                      ; ...past its resolve; the park answer, PM_*
@@ -2830,7 +2830,7 @@ fl_field:
     mov byte [di + FST_tflags], 0
     mov byte [di + FST_trad], FPOD_RAD
     mov al, [FS_etier]              ; (RR_SIMVER 36) LOOT_KILL | the tier
-    cmp al, FTIER_MAX               ; (RR_SIMVER 76, 26.18: the END tier
+    cmp al, FTIER_MAX               ; (RR_SIMVER 77, 26.18: the END tier
     jbe .kq                         ; reads as tier 7)
     mov al, FTIER_MAX
 .kq:
@@ -3917,6 +3917,10 @@ fl_pfire:
     call fl_spawnx
     jc .x
     mov al, [si + FSW_cool]
+    cmp al, FMSL_COOL               ; (RR_SIMVER 76) a launch holds the
+    jae .mc                         ; mount MSL_COOL at least
+    mov al, FMSL_COOL
+.mc:
     mov [di], al
     mov al, [si + FSW_energy]
     xor ah, ah
@@ -4184,7 +4188,7 @@ fl_tusk:
     ret
 
 ; fl_jam - decide's jammer (RR_SIMVER 31, rrsim decide) and THE TAIL RULE's
-; test (RR_SIMVER 76, REGULUS-SPEC 26.18; rrsim slower): an enemy that cannot
+; test (RR_SIMVER 77, REGULUS-SPEC 26.18; rrsim slower): an enemy that cannot
 ; outrun you (its speed_max x 8 <= yours x 9) with you behind it (lz < 0) is
 ; TAILED, SC_jam bit 2; your PORTCULLIS ON and it inside the REACH bit 0, and
 ; bit 1 when it also cannot outrun you (it turns). Keeps AX
@@ -4764,7 +4768,7 @@ fl_tspawn:
     shl ah, 1
 .c:
     mov [FS_elivery], ah
-    mov dh, al                      ; (bit 6 FSPAWN_END, RR_SIMVER 76, 26.18:
+    mov dh, al                      ; (bit 6 FSPAWN_END, RR_SIMVER 77, 26.18:
     and al, FSPAWN_CMASK            ; DH the ship byte to the tier)
     cmp al, FS_NSHIP
     jb .s
@@ -4783,7 +4787,7 @@ fl_tspawn:
     or al, ah
     mov [FS_edisp], al
     and bl, FSPAWN_PMASK            ; (bit 7 the PARLEY's, 6-5 the civil's)
-    test dh, FSPAWN_END             ; (RR_SIMVER 76, 26.18) AN END SHIP:
+    test dh, FSPAWN_END             ; (RR_SIMVER 77, 26.18) AN END SHIP:
     jz .pe                          ; its row's own profile
     mov bl, [es:si + FSS_profile]
 .pe:
@@ -4813,7 +4817,7 @@ fl_tspawn:
     mov al, [FSIM_NAV + FSIM_SPAWN + 3] ; THE TIER RULE (RR_SIMVER 23, 19.9):
     mov cl, FSPAWN_TSH              ; the node's danger tier, the faction
     shr al, cl                      ; byte's top bits, scales the preset -
-    test dh, FSPAWN_END             ; (RR_SIMVER 76, 26.18) AN END SHIP:
+    test dh, FSPAWN_END             ; (RR_SIMVER 77, 26.18) AN END SHIP:
     jz .te                          ; THE END TIER, S, and it
     mov al, FTIER_END               ; never flees (every END fight is won or
     mov byte [FS_prof + FSP_flee_shift], 0  ; lost, 25.8)
@@ -5277,7 +5281,7 @@ fd_approach:
 .b:
     cmp word [SC_lz], 0             ; lz < 0 and r < break_r * 16
     jge .x
-    test byte [SC_jam], 4           ; (RR_SIMVER 76, 26.18) not TAILED: a
+    test byte [SC_jam], 4           ; (RR_SIMVER 77, 26.18) not TAILED: a
     jnz .x                          ; slower ship turns at you
     mov al, [FS_prof + FSP_break_r]
     xor ah, ah
@@ -5305,7 +5309,7 @@ fd_attack:
     call fd_slow
 .w:
     mov [FS_ewant], ax
-    test byte [SC_jam], 4           ; (RR_SIMVER 76, 26.18) TAILED: the run
+    test byte [SC_jam], 4           ; (RR_SIMVER 77, 26.18) TAILED: the run
     jnz .k                          ; kept, its clock held
     dec byte [FS_ai_timer]
 .k:
@@ -5427,7 +5431,7 @@ fl_ait:
 ; fs_tskill row (its etier's, 4 bytes, FTSK_*). Keeps everything else
 fl_tsk:
     mov bl, [FS_etier]
-    and bx, 15                      ; (RR_SIMVER 76: 0..8, the END tier S)
+    and bx, 15                      ; (RR_SIMVER 77: 0..8, the END tier S)
     shl bx, 1
     shl bx, 1
     add bx, fs_tskill
@@ -5538,7 +5542,7 @@ fl_tol:
 fd_break:
     mov ax, [FS_estat + FSS_speed_max]
     mov [FS_ewant], ax
-    test byte [SC_jam], 4           ; (RR_SIMVER 76, 26.18) TAILED and
+    test byte [SC_jam], 4           ; (RR_SIMVER 77, 26.18) TAILED and
     jz .d                           ; GAINING (your speed under its top
     cmp byte [FS_ai_timer], 1       ; speed): the extension held at its last
     jne .d                          ; decision, until the range passes
@@ -5835,6 +5839,10 @@ fl_efire:
     pop di
     jc .nx
     call .spend
+    cmp byte [di], FMSL_COOL        ; (RR_SIMVER 76) a launch holds the
+    jae .mk                         ; mount MSL_COOL at least
+    mov byte [di], FMSL_COOL
+.mk:
     dec byte [di + FS_eammo - FS_ecool]
     mov byte [FS_elock], 0
     or word [SC_ev2], FEV2_E_MSL

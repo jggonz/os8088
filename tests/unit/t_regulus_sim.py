@@ -98,6 +98,7 @@ CIVILNAME = re.compile(r"^civil-([a-z]+)-([a-z]+)-s(\d+)-(pass|flees|fights)\.rr
 CIVIL_FIRE = 60
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7-person.rrc"   # (26.17: flown by the PERSON)
+DEMO2 = "kite-raider-s4-person.rrc"      # (15.3, 2026-12-14: the second, in turn)
 
 
 def hurt_on_tick(data):
@@ -681,6 +682,23 @@ def main():
               "the reference (%d tried)" % (nm, len(uarms.get(nm, []))),
               "no recording exercises the utility")
 
+    # --- THE MISSILE COOLDOWN (RR_SIMVER 76, REGULUS-SPEC 12.7.2.1): a launch
+    # holds its mount MSL_COOL at least; RED ARM: 75's rule (the record's own
+    # cool alone) parts from some shipped recording, the attract demo among
+    # them (a PERSON's opening volley) ----------------------------------------
+    parted = []
+    keep_mc = rrsim.MSL_COOL
+    rrsim.MSL_COOL = 0
+    try:
+        for path in RECS:
+            if NAME.match(os.path.basename(path)) and not play_any(open(path, "rb").read())[0]:
+                parted.append(os.path.basename(path))
+    finally:
+        rrsim.MSL_COOL = keep_mc
+    check(parted, "red arm: without the missile cooldown (MSL_COOL 0) %d recording(s) part "
+          "from the reference (%s)" % (len(parted), ", ".join(parted[:4])),
+          "no recording launches two missiles from one mount inside MSL_COOL")
+
     # --- THE ENEMIES' ARMS (RR_SIMVER 36, A5): a recording at a tier, each
     # rule taken out, must part from the reference -------------------------
     tiered = [p for p in RECS if NAME.match(os.path.basename(p))
@@ -762,15 +780,30 @@ def main():
     import os88build
     t = os88build.tree(targets=("regulus.o88",))
     shl = open(os.path.join(t.dir, "rrshl.bin"), "rb").read()
-    demo = open(os.path.join(ROOT, "tests", "regulus", DEMO), "rb").read()
     import os88lz
     import rrpack                       # (kept PACKED since RR_ABI 122, 19.11.6)
-    z = rrpack.pack(demo)
-    check(shl.find(z) >= 0 and os88lz.decompress(z, os88lz.LZB, len(demo)) == demo,
-          "rrshl.bin carries %s packed (%d -> %d bytes), unpacking to it byte "
-          "for byte" % (DEMO, len(demo), len(z)),
-          "REGULUS-SPEC 15.3: the attract demo replays this file; a stale "
-          "copy plays a different fight and reports BAD0 in RRDB_TRACE")
+    at = []
+    for name in (DEMO, DEMO2):          # (15.3, 2026-12-14: two, in turn)
+        demo = open(os.path.join(ROOT, "tests", "regulus", name), "rb").read()
+        z = rrpack.pack(demo)
+        at.append(shl.find(z))
+        check(at[-1] >= 0 and os88lz.decompress(z, os88lz.LZB, len(demo)) == demo,
+              "rrshl.bin carries %s packed (%d -> %d bytes), unpacking to it byte "
+              "for byte" % (name, len(demo), len(z)),
+              "REGULUS-SPEC 15.3: the attract demo replays this file; a stale "
+              "copy plays a different fight and reports BAD0 in RRDB_TRACE")
+        okd, msgd, std = rrsim.play(demo)
+        check(okd and std.result == rrsim.RES_WON and std.tick <= 75 * 36,
+              "%s: the PERSON's fight, won inside 75 s (%s, %d ticks)" % (name, msgd, std.tick),
+              "15.3: a demo ends in a clear win in a watchable time")
+    # the alternation (sh_dalt): SHL's listing has the toggle choosing the
+    # second stream (RED: a SHL that always unpacks sh_rrc plays one fight)
+    lst = open(os.path.join(t.dir, "rrshl.lst")).read()
+    check(re.search(r"xor\s+byte \[sh_dalt\], 1", lst) and re.search(r"mov\s+si, sh_rrc2", lst)
+          and at[0] != at[1],
+          "SHL's sh_demo_go toggles sh_dalt and unpacks sh_rrc2 on every other start "
+          "(the two streams at %d and %d)" % tuple(at),
+          "15.3: the title's idle plays the two demos in turn (regulus-demo-idle sees it)")
     bad = bytearray(demo)
     bad[100] ^= 1
     check(shl.find(rrpack.pack(bytes(bad))) < 0, "RED ARM: a recording one bit "

@@ -4442,7 +4442,7 @@ SOAK = [
         "(RR_SIMVER 62) puts EARLY's and END's median and 90th and MID's "
         "median inside the acceptance table, and the old formula's rows "
         "fail EARLY; the PERSON (26.17) is the default at PERSON_K and a "
-        "KITE turning x1.6 makes it overshoot more and win 20 points fewer "
+        "KITE turning x1.92 (pitch 2.4x) makes it overshoot more and win 20 points fewer "
         "(red arm: the BOT on the same fits loses at most 10); the HUMAN "
         "reference pilot (26.12) stays at factor 1.0, its input word changes "
         "at most once in HUMAN_GAP ticks, "
@@ -4805,7 +4805,7 @@ SOAK = [
     # SOAK ONLY, and on purpose (the owner: soak rows take long and agents
     # must not run them all the time) - run it by name beside a change to
     # Regulus's mode rows, M2's residency or rr_npool
-    Row("regulus-demo-idle", "soak", py("tests/regulusdemo.py"), 35.0,
+    Row("regulus-demo-idle", "soak", py("tests/regulusdemo.py"), 55.0,
         "REGULUS-SPEC 15.3, 23.19.13: the attract DEMO from a title NOBODY "
         "touched, on the composing adapters (CGA and a lone Hercules, the "
         "5150 _gla twins): one boot each, the door, the TITLE left idle until "
@@ -4815,7 +4815,11 @@ SOAK = [
         "was merely LINKED in M2, not loaded: nv_svc far-called through a "
         "zero RRC_SVC and the machine hung a moment into the demo. Red (by "
         "hand, once): rr_npool back to testing NAV's LINK (062fbe927 reverted) - "
-        "both adapters fail, the demo's ticks frozen at its start, CS:IP 0000:0000",
+        "both adapters fail, the demo's ticks frozen at its start, CS:IP 0000:0000. "
+        "15.3 (2026-12-14): the TWO demos in turn - the title left idle again "
+        "after the first, and each demo's loaded start state (RRST_RSTART) "
+        "the expected recording's: fighter-gunship-s7-person, then "
+        "kite-raider-s4-person (red by construction: one stream played twice)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,

@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 76          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 77          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -676,7 +676,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    step one cycle in four (PITCH_MASK 3) - x1.25;
                         #    the DRIVE's TURN +10/20/30% (DRV_TURN_DEN 10,
                         #    was 5: +20/40/60%)
-                        # 76: THE END FIGHTS AND THE TAIL RULE (REGULUS-
+                        # 76: THE MISSILE COOLDOWN (REGULUS-SPEC 12.7.2.1;
+                        #    the owner: "one opening volley is one missile,
+                        #    not the whole rack"): a missile LAUNCH holds its
+                        #    mount max(cool, MSL_COOL 110) ticks, player and
+                        #    enemy (a PAIR's two are one launch)
+                        # 77: THE END FIGHTS AND THE TAIL RULE (REGULUS-
                         #    SPEC 26.18): a ship that cannot outrun the
                         #    player, the player behind it, is TAILED (FLT's
                         #    SC_jam bit 2): APPROACH turns rather than
@@ -1454,6 +1459,11 @@ HEAT_MAX = 192           # (RR_SIMVER 30) heat at or past it LOCKS the mount:
                          # the byte goes to 255 and cools one a phase-2 tick;
                          # under HEAT_MAX it is cold (0) - 192 ticks, 5.3 s
 PAIR_DX = 32             # hu: a PAIR's second missile starts this far right
+MSL_COOL = 110           # (RR_SIMVER 76, REGULUS-SPEC 12.7.2.1) a missile LAUNCH
+                         # holds its mount at least this (3 s), player and
+                         # enemy: one opening volley is one missile (a PAIR's
+                         # two are one launch); a record's own `cool` above it
+                         # stands
 EMP_DELAY = 255          # an EMP hit: the target's shield_delay counter (7 s)
 EMP_DRAIN = 100          # ...and the energy it takes (to 0)
 
@@ -1561,7 +1571,7 @@ CURVE_DMG_MAX = 1.30
 CURVE_HULL_MAX = 1.65
 TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
               for t, p in enumerate(TS_HULL_PCT)]
-# THE END TIER, "S" (REGULUS-SPEC 26.18, RR_SIMVER 76, 2026-12-14; the
+# THE END TIER, "S" (REGULUS-SPEC 26.18, RR_SIMVER 77, 2026-12-14; the
 # owner: the END fights "tuned on their own", tier 7 being also about five
 # ordinary systems a galaxy): a NINTH row of every tier table - TIER_SCALE,
 # TIER_STEP, TIER_SKILL, AIT - read by an END spawn alone. Its etier is
@@ -2033,7 +2043,7 @@ CIVIL_FIRST = ENEMY_N   # (19.9.4: the civil flag is the row, >= this)
 # 15. The livery rides in the block (elivery, RRSOL_LIV's bits), set at the
 # spawn and kept past it, so the killed hull keeps its paint.
 SPAWN_LIV = 0x80
-# (RR_SIMVER 76, RR_ABI 191, REGULUS-SPEC 26.18) and its bit 6, SPAWN_END: an
+# (RR_SIMVER 77, RR_ABI 191, REGULUS-SPEC 26.18) and its bit 6, SPAWN_END: an
 # END MISSION's fight - the END TIER (TIER_END, not the faction byte's
 # tier) and the row's OWN profile (not the profile byte's). rrenc's END steps
 # author it in the record's ship byte, which NAV copies as it is
@@ -2369,7 +2379,7 @@ def take_spawn(st):
         return False
     _, ship, prof, fac, x, y, z, pilot = struct.unpack_from(SPAWN_FMT, st.nav, o)
     st.nav[o] = 0
-    end = ship & SPAWN_END and LAYOUT == 22 and END_RULE    # (RR_SIMVER 76, 26.18)
+    end = ship & SPAWN_END and LAYOUT == 22 and END_RULE    # (RR_SIMVER 77, 26.18)
     ship, liv = enemy_class(ship, fac)
     parley = prof & SPAWN_PARLEY and LAYOUT == 22   # (RR_SIMVER 38)
     civil = prof & SPAWN_CIVIL and LAYOUT == 22     # (RR_SIMVER 49)
@@ -3198,7 +3208,8 @@ def enemy_try_fire(st, T, inp=0):
             if spawn_special(st, FK_ENEMY | FK_MSL | FK_MOUNT1, st.P, vel, w.life,
                              w.dmg) < 0:
                 continue
-            st.ecool[n] = w.cool
+            st.ecool[n] = max(w.cool, MSL_COOL)     # (RR_SIMVER 76)
+            C(alu=2)
             st.eenergy -= w.energy
             st.eammo[n] -= 1
             st.elock = 0
@@ -3355,7 +3366,7 @@ EXT_TIER = 4
 # extension, doubling extend_t moved nothing - 85% of the breaks the player
 # was shooting at ended in the extension by the draw (tier 5, a stock WREN)
 EXT_HELD = True
-# THE TAIL RULE (REGULUS-SPEC 26.18, RR_SIMVER 76, 2026-12-14; the owner:
+# THE TAIL RULE (REGULUS-SPEC 26.18, RR_SIMVER 77, 2026-12-14; the owner:
 # "the 'now I need to turn and shoot them' doesn't seem to be working"). A
 # ship that cannot OUTRUN the player - its top speed not over 9/8 of the
 # player's, the jammer's test (slower) - with the player BEHIND it (lz < 0)
@@ -3421,7 +3432,7 @@ def decide(st):
     # spool; one not more than 9/8 of your top speed TURNS and fights (no
     # flee while held), a faster one runs for the edge, its countdown paused
     jam = jammer_on(st) and r < uterms()['reach']
-    slow_e = slower(st)             # (RR_SIMVER 76, 26.18: always taken)
+    slow_e = slower(st)             # (RR_SIMVER 77, 26.18: always taken)
     turns = jam and slow_e
     tail = TAIL_RULE and slow_e and lz < 0      # (26.18) TAILED
     C(alu=6, mem=2)
@@ -4345,7 +4356,8 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi, burn=False):
                 continue
             vel = [0, 0, s16((w.speed << 8) + st.pspeed)]
             if spawn_special(st, FK_MSL | FK_MOUNT1, (0, 0, 0), vel, w.life, w.dmg) >= 0:
-                st.pcool[n] = w.cool
+                st.pcool[n] = max(w.cool, MSL_COOL)     # (RR_SIMVER 76)
+                C(alu=2)
                 st.penergy -= w.energy
                 st.pammo[n] -= 1
                 st.plock = 0
@@ -4760,6 +4772,17 @@ PERSON_GLANCE = 9       # off screen the scanner is READ every this (0.25 s)
 PERSON_FLOOR = 7        # the deadband's floor: z >> this (0.45 deg, ~2 px)
 SCAN_RX, SCAN_RY = 56, 36   # the scanner disc's radii in pixels (rrpanel, VGA)
 PERSON_OMNI = False     # (the red arm's switch: off screen it knows the truth)
+# ANTICIPATION (26.17.2, 2026-12-14; the owner: "it's actually turning a bit
+# later than I would, because I can see that the ship is about to move off
+# my cursor, and correct before it fully moves off"): on the ship, with the
+# axis' key UP, the ship's VISIBLE drift across the reticle - its angle on
+# the glass (error / z) over the last PERSON_DRIFT ticks - carried on
+# PERSON_ANTIC ticks; past the outline that way, the correction is
+# committed now, while it is still on the ship. Only seen positions: never
+# the enemy's heading.
+PERSON_DRIFT = 4        # ticks the drift is read over (110 ms), the key up all of them
+PERSON_ANTIC = 8        # ticks it is carried on: one reaction, jitter and all (220 ms)
+PERSON_ASH = 12         # an angle on the glass: error << this // z
 
 
 def ship_ext(r, hr, z):
@@ -4844,6 +4867,11 @@ class Person:
       dot's side on each axis, hard over when the ring is centred behind;
       the dot is re-read every PERSON_GLANCE ticks, and the heading of the
       enemy is not known.
+    * ANTICIPATION (26.17.2): on the ship with the axis' key up, the ship's
+      SEEN drift across the reticle (its angle on the glass over
+      PERSON_DRIFT ticks) carried PERSON_ANTIC ticks on past the outline
+      commits the correction while the ship is still on it (`anticipate`,
+      `see_drift`) - positions seen, never the enemy's heading.
     * Fire is bot_input's rule read off the percept (a beam when the enemy
       sits in twice its lock zone, a missile on LOCK), the throttle its
       speed with a person's band (_throttle), the flare the MSL! warning."""
@@ -4851,9 +4879,14 @@ class Person:
     GROUPS = ('yaw', 'pitch', 'thr', 'fire1', 'fire2', 'flare')
 
     def __init__(self, react=None, jit=None, hold=None, gap=None, fire_hold=None, glance=None,
-                 lead=None, omni=None):
+                 lead=None, omni=None, antic=None):
         g = lambda v, d: d if v is None else v      # (the module's knobs, read now)
         self.react, self.jit = g(react, PERSON_REACT), g(jit, PERSON_JIT)
+        # ANTICIPATION (26.17.2): ticks the seen drift is carried (0: none);
+        # `antic_src` 'seen' (the glass) or 'truth' (the red arm: the enemy's
+        # true heading and speed project it - what a person cannot see)
+        self.antic, self.antic_src = g(antic, PERSON_ANTIC), 'seen'
+        self.drift = ([], [])           # yaw, pitch: [(tick, angle on the glass)], key up
         self.lead = g(lead, PERSON_LEAD)
         self.hold, self.gap = g(hold, PERSON_HOLD), g(gap, PERSON_GAP)
         self.fire_hold, self.glance = g(fire_hold, PERSON_FIRE_HOLD), g(glance, PERSON_GLANCE)
@@ -4905,11 +4938,13 @@ class Person:
             return dict((n, 0) for n in self.GROUPS)
         if pc.vis or (self.omni and pc.ahead):
             ex, ey, ext = self._err(pc)
-            for n, e in (('yaw', ex), ('pitch', ey)):
+            for a, (n, e) in enumerate((('yaw', ex), ('pitch', ey))):
                 k = self.key[n]
                 lead = (pc.P[2] * self._feel(pc.st, n) * self.lead) >> 16
                 if k == 0:
                     w[n] = 0 if abs(e) <= ext else (1 if e > 0 else -1)
+                    if not w[n]:
+                        w[n] = self.anticipate(pc, a, e, ext)
                 elif e * k > (ext >> PERSON_MID) + lead:
                     w[n] = k                # not yet at the middle of it
                 elif e * k < -ext:
@@ -4930,6 +4965,50 @@ class Person:
         w['fire2'] = b & IN_FIRE2
         w['flare'] = IN_FLARE if pc.msl and pc.st.pflare and not pc.st.pfcool else 0
         return w
+
+    def see_drift(self, pc):
+        """(26.17.2) Note this tick's angle on the glass per axis while the
+        ship is drawn and that axis' key is up; anything else starts the
+        reading afresh (one's own turn moves the ship on the glass too)."""
+        z = pc.P[2]
+        for a, n in enumerate(('yaw', 'pitch')):
+            h = self.drift[a]
+            if not pc.vis or z <= 0 or self.key[n] or self.pend[n] is not None:
+                del h[:]
+                continue
+            h.append((pc.st.tick, (pc.P[a] << PERSON_ASH) // z))
+            if len(h) > PERSON_DRIFT + 1:
+                del h[0]
+
+    def anticipate(self, pc, a, e, ext):
+        """(26.17.2) -> the turn (-1, 0, +1) on axis `a` (0 yaw, 1 pitch)
+        that the ship's SEEN drift calls for while it is still on the ship:
+        its angle on the glass moved PERSON_DRIFT ticks' worth, carried on
+        `antic` ticks, lands past the outline (ext) on the side it is
+        going. 'truth' (the red arm) projects the enemy's true heading and
+        speed instead - hidden from a person."""
+        if not self.antic or not pc.vis:
+            return 0
+        z = pc.P[2]
+        if z <= 0:
+            return 0
+        if self.antic_src == 'truth':
+            st = pc.st
+            ang = (e << PERSON_ASH) // z
+            v = ((mul14(st.espeed, st.Z[a]) * self.antic) >> 8 << PERSON_ASH) // z
+            pred = ang + v
+        else:
+            h = self.drift[a]
+            if len(h) < PERSON_DRIFT + 1 or h[-1][0] - h[0][0] != PERSON_DRIFT:
+                return 0
+            v = h[-1][1] - h[0][1]
+            pred = h[-1][1] + v * self.antic // PERSON_DRIFT
+        lim = (ext << PERSON_ASH) // z
+        if v > 0 and pred > lim:
+            return 1
+        if v < 0 and pred < -lim:
+            return -1
+        return 0
 
     def _throttle(self, pc):
         """The throttle as a person sets it: bot_input's speed (the top
@@ -4953,7 +5032,9 @@ class Person:
         if self.lcg is None:
             self.lcg = st.seed or 1
         t = st.tick
-        w = self.wants(self.percept(st))
+        pc = self.percept(st)
+        self.see_drift(pc)
+        w = self.wants(pc)
         for n in self.GROUPS:
             k, p = self.key[n], self.pend[n]
             if p is None and w[n] != k:
@@ -6519,30 +6600,41 @@ def _person_fight(pilot, fit='WREN', row='raider', tier=3, seed=1, n=2400, each=
 
 
 def _person_seen(st):
-    """-> (yaw, pitch): the enemy ON THE SHIP on that axis as the glass shows
-    it (on screen and inside ship_ext), each True / False."""
+    """-> (yaw, pitch, yaw angle, pitch angle): the enemy ON THE SHIP on that
+    axis as the glass shows it (on screen and inside ship_ext), each True /
+    False, and its angle on the glass (error << PERSON_ASH // z; None off
+    the screen)."""
     if not st.flags & SF_ENEMY or on_screen(st) != 2:
-        return (False, False)
+        return (False, False, None, None)
     x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
     ext = ship_ext(rlen(x, y, z) // 20 * 20, st.estat.hit_radius, z)
-    return (abs(x) <= ext, abs(y) <= ext)
+    z = max(1, z)
+    return (abs(x) <= ext, abs(y) <= ext, (x << PERSON_ASH) // z, (y << PERSON_ASH) // z)
 
 
 def person_presses(log):
     """-> [(tick, axis 0 yaw / 1 pitch, rest ticks before it, seen on the ship
-    over the whole reaction window before it)] for every turn press made from
+    over the whole reaction window before it, the ship SEEN drifting the
+    press's way inside that window (26.17.2))] for every turn press made from
     REST (the axis' key up) in a _person_fight log."""
     out = []
     lo = PERSON_REACT + PERSON_JIT
     for a, (bits, ax) in enumerate(((IN_YAW_L | IN_YAW_R, 0), (IN_PITCH_UP | IN_PITCH_DN, 1))):
         last = None
+        pos = IN_YAW_R if a == 0 else IN_PITCH_UP
         for i in range(1, len(log)):
             p, w = log[i - 1][1] & bits, log[i][1] & bits
             if p == w:
                 continue
             if not p and i > lo:
                 on = all(log[j][2][ax] for j in range(i - lo, i - PERSON_REACT + 1))
-                out.append((log[i][0], a, log[i][0] - (last or 0), on))
+                d = 1 if w & pos else -1
+                drift = False
+                for j in range(max(PERSON_DRIFT, i - lo), i - PERSON_REACT + 1):
+                    g0, g1 = log[j - PERSON_DRIFT][2][2 + ax], log[j][2][2 + ax]
+                    if g0 is not None and g1 is not None and (g1 - g0) * d > 0:
+                        drift = True
+                out.append((log[i][0], a, log[i][0] - (last or 0), on, drift))
             last = log[i][0]
     return out
 
@@ -6551,11 +6643,15 @@ def person_selfcheck():
     """(REGULUS-SPEC 26.17) THE PERSON's three promises, each with its red
     arm: its keys move no faster than a person's (no turn key changes inside
     min(PERSON_HOLD, PERSON_GAP) ticks of the last; RED: a Person with no
-    reaction, hold or rest does); it never RE-AIMS while on target (no turn
-    press from rest after a whole reaction window of the enemy seen on the
-    ship on that axis; RED: the BOT does); and off the screen it knows only
-    the scanner (its percept and its wants unchanged by the enemy's true
-    heading and speed; RED: PERSON_OMNI, fed them, changes)."""
+    reaction, hold or rest does); it never RE-AIMS on a ship sitting still
+    (a turn press from rest after a whole reaction window of the enemy seen
+    on the ship on that axis is ANTICIPATION, 26.17.2: the ship seen
+    drifting the press's way inside that window - and with no anticipation
+    there is none; RED: the BOT re-aims on still ships); off the screen it
+    knows only the scanner (its percept and its wants unchanged by the
+    enemy's true heading and speed; RED: PERSON_OMNI, fed them, changes);
+    and its anticipation reads only the glass (unchanged by the true
+    heading and speed on the screen; RED: the 'truth' source changes)."""
     import copy
     bad = []
     logs = [_person_fight(Person(), seed=s) for s in (1, 2)]
@@ -6576,12 +6672,52 @@ def person_selfcheck():
     fg = [b[0] - a[0] for a, b in zip(fast, fast[1:]) if (a[1] ^ b[1]) & STEER_KEYS]
     if not fg or min(fg) >= min(PERSON_HOLD, PERSON_GAP):
         bad.append('person RED ARM: no reaction, hold or rest still keeps the keys slow')
-    if not pr or any(on for _t, _a, _r, on in pr):
-        bad.append('person: %d of %d presses re-aimed with the enemy ON the ship'
-                   % (sum(on for _t, _a, _r, on in pr), len(pr)))
+    # (26.17.2) a press with the ship still on it is ANTICIPATION: the ship
+    # seen drifting that way - never a re-aim on a ship sitting still
+    if not pr or any(on and not dr for _t, _a, _r, on, dr in pr):
+        bad.append('person: %d of %d presses re-aimed with the enemy ON the ship and not '
+                   'seen drifting that way' % (sum(on and not dr for _t, _a, _r, on, dr in pr),
+                                               len(pr)))
+    if not any(on for _t, _a, _r, on, _d in pr):
+        bad.append('person: no press anticipates the ship leaving the reticle (26.17.2)')
+    still = [p for g in (_person_fight(Person(antic=0), seed=s) for s in (1, 2))
+             for p in person_presses(g)]
+    if any(on for _t, _a, _r, on, _d in still):
+        bad.append('person: with no anticipation it still presses on the ship')
     bp = person_presses(_person_fight(Bot(1), seed=1))
-    if not any(on for _t, _a, _r, on in bp):
-        bad.append('person RED ARM: the BOT never re-aims on the ship (the check sees nothing)')
+    if not any(on and not dr for _t, _a, _r, on, dr in bp):
+        bad.append('person RED ARM: the BOT never re-aims on a still ship (the check sees nothing)')
+    # (26.17.2) the anticipation reads the GLASS: on the screen, the enemy's
+    # true heading and speed changed, its predicted exit is not (RED: the
+    # 'truth' source, which projects them, changes)
+    asame = aoff = adiff = 0
+    seen, truth = Person(), Person()
+    truth.antic_src = 'truth'
+
+    def each2(st):
+        nonlocal asame, aoff, adiff
+        if on_screen(st) != 2 or not st.flags & SF_ENEMY:
+            return
+        st2 = st.copy()
+        st2.Z = [-v for v in st.Z]
+        st2.X = [-v for v in st.X]
+        st2.espeed = st.espeed // 2 + 400
+        for n, p in enumerate((seen, truth)):
+            pa, pb = p.percept(st), p.percept(st2)
+            ex, ey, ext = p._err(pa)
+            for ax, e in enumerate((ex, ey)):
+                ra, rb = p.anticipate(pa, ax, e, ext), p.anticipate(pb, ax, e, ext)
+                if n == 0:
+                    aoff += 1
+                    asame += ra == rb
+                else:
+                    adiff += ra != rb
+    _person_fight(seen, seed=2, each=each2)
+    if not aoff or asame != aoff:
+        bad.append('person: the enemy\'s true heading changed its anticipation (%d of %d the same)'
+                   % (asame, aoff))
+    if not adiff:
+        bad.append('person RED ARM: anticipation from the true heading changes nothing')
     # off the screen: the true heading and speed changed, nothing the pilot does is
     same = diff = off = 0
     pilots = [Person(), Person(omni=True)]
@@ -8355,7 +8491,7 @@ def emit(outdir):
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_AREA', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
-              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
+              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'MSL_COOL', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
               'LOOT_KILL', 'LOOT_CIVIL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
@@ -8508,7 +8644,7 @@ def emit(outdir):
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
     L.append('FSPAWN_LIV equ %d' % SPAWN_LIV)           # (RR_SIMVER 42, 19.9.4)
-    L.append('FSPAWN_END equ %d' % SPAWN_END)           # (RR_SIMVER 76, 26.18)
+    L.append('FSPAWN_END equ %d' % SPAWN_END)           # (RR_SIMVER 77, 26.18)
     L.append('FSPAWN_CMASK equ %d' % SPAWN_CMASK)
     L.append('FTIER_END equ %d' % TIER_END)
     L.append('FS_NPSHIP equ %d' % len(players))         # the PLAYER's (classes)
@@ -8684,15 +8820,17 @@ HUMAN_K_FITTED = True           # the recordings' fit (26.11), not a placeholder
 # so a fast turn overshoots as the owner's did; its factor is fitted
 # THROUGH the bot (the owner's recordings are RR_SIMVER 65 and no longer
 # replay): on their matchups (stock WREN v the tier-0 RAIDER x4 and
-# PROWLER, 120 fights) PERSON / BOT is 1.65 where the owner / BOT was
-# HUMAN_K 1.44, so PERSON_K = 1.44 / 1.65 - it is a little slower than the
-# owner. HUMAN is 26.12's damped reference - lagged, PREDICTING (it extrapolates the
+# PROWLER, 120 fights) PERSON / BOT is 1.74 where the owner / BOT was
+# HUMAN_K 1.44, so PERSON_K = 1.44 / 1.74 (RR_SIMVER 75; 1.65 at 74) - slower than the
+# owner. 26.17.2's ANTICIPATION (2026-12-14) made it quicker: PERSON / BOT
+# 1.30 on the same 120 fights (the median of the ratios: 1.70 without it),
+# so PERSON_K = 1.44 / 1.30 = 1.10 - a little QUICKER than the owner. HUMAN is 26.12's damped reference - lagged, PREDICTING (it extrapolates the
 # enemy's world position even off the screen), a person's input rate - its
 # own fit over the five recordings, HUMAN_PILOT_K; BOT is wave A0's ENGAGE
 # bot, scaled by HUMAN_K (`ttk --pilot BOT`); LAG is 26.11's undamped probe
 # (no factor fitted: a red arm, not a measure).
 HUMAN_PILOT_K = 1.0
-PERSON_K = 0.87
+PERSON_K = 1.10
 TTK_PILOTS = {'PERSON': (lambda: Person(), 'PERSON_K'),
               'HUMAN': (lambda: Human(), 'HUMAN_PILOT_K'),
               'BOT': (lambda: Bot(1), 'HUMAN_K'),
@@ -8734,7 +8872,7 @@ TTK_TARGET = {
     'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
     'END': dict(med=(10, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
-# (RR_SIMVER 76, REGULUS-SPEC 26.18) END's median floor 60 -> 10 human s: the
+# (RR_SIMVER 77, REGULUS-SPEC 26.18) END's median floor 60 -> 10 human s: the
 # END fights are NIMBLE rosters at the END tier S now - a light hull (125%)
 # that hits hard (120 /64), where the heavies' 280% hull was the clock
 # (26.16) - and the band's fit is the UPGRADED one (a SCEPTRE at grade 2),
@@ -9247,8 +9385,15 @@ def ttk_exploit(band, out):
         # or ties both under 100% won - the medians then time the runners'
         # escapes, not the player's fight (WREN.SCP v the LATE raider/2:
         # 25 / 28 s, won 66% either way)
+        # (76, 26.17.2) ...and a CLASS's tie is ONE FIGHT wide: with both under
+        # 100% won and parking losing no less, a won share that differs by at
+        # most one fight (100 / n points) times the runners' escapes too -
+        # WREN.SCP v the LATE raider/2 and prowler/2 at 6 seeds, 66 / 50% and
+        # 50 / 33%, ENGAGE the better at 24 (58 / 58% lost 0 / 8)
+        tie = 100.0 / max(1, min(len(ev), len(pv))) if what != 'the band' else 0
         worse = (k['wonp'] < e['wonp'] or k['lostp'] > e['lostp']
-                 or (k['wonp'] == e['wonp'] < 100 and k['lostp'] == e['lostp']))
+                 or (max(k['wonp'], e['wonp']) < 100 and k['wonp'] - e['wonp'] <= tie + 1e-9
+                     and k['lostp'] >= e['lostp']))
         ok = (quick or worse or k['med'] >= e['med'] * EXPLOIT_K
               or k['lostp'] >= min(100, e['lostp'] + EXPLOIT_LOST)
               or k['wonp'] <= e['wonp'] - EXPLOIT_LOST)
