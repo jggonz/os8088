@@ -98,9 +98,11 @@ NE_MPEND    equ NE + 38             ; db (REGULUS-SPEC 24.6) the entry's step: i
 NE_MPI      equ NE + 39             ; db (scratch: ne_mfind's step)
 NE_MSEG     equ NE + 40             ; dw (23.20) THE MISSION SEGMENT (ne_pool, RRSV_RUNRAM's DX)
 NE_KEEP     equ NE + 42             ; db (23.5.5.1, 2026-12-14) HERE + 1 whose WHERE YOU
-                                    ; HAVE BEEN bit si_tick withholds: an ARRIVE step
-                                    ; fired there (ne_fire), the place's encounter
-                                    ; still to come; 0 none (an arrival clears it)
+                                    ; HAVE BEEN bit si_tick withholds: ne_entry found
+                                    ; a pool record waiting there (a step that fires
+                                    ; there pre-empts it: the encounter still to
+                                    ; come; a record's own fire sets the bit); 0 none
+                                    ; (an arrival clears it)
 NE_SIZE     equ 44
 NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI

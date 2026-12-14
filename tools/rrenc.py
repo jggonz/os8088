@@ -209,15 +209,20 @@ def fire_sets_bit(step):
     return not step
 
 
-def arrival_sets_bit(step_fired):
+def arrival_sets_bit(step_fired, waiting=True):
     """(23.5.5.1, 2026-12-14) whether AN ARRIVAL sets its place's WHERE YOU
     HAVE BEEN bit (NAV's si_tick): yes - unless a mission's ARRIVE step
-    fired there on this arrival (ne_entry asks the log first, so the pool's
-    record was never rolled): then NAV's NE_KEEP withholds it for as long
-    as the ship stays, and the place's ENCOUNTER is still there on the next
-    arrival. The owner: a step must never use up its place's encounter -
-    the '.' is the ENCOUNTER resolved"""
-    return not step_fired
+    fired there on this arrival AND a pool record WAITS there (`waiting`:
+    poi_entry(...) is not None - a PLACED record, or the arrival roll's hit
+    and a pick; NAV's ne_entry rolls first and the step pre-empts the
+    record): then NAV's NE_KEEP withholds it for as long as the ship stays,
+    and the place's ENCOUNTER is still there on the next arrival. The
+    owner: a step must never use up its place's encounter - the '.' is the
+    ENCOUNTER resolved. (2026-12-15) A place where nothing waits - a
+    MISSION SITE, a place no record can roll at, a roll that misses - gets
+    its bit on the step's arrival, as before: there is nothing to come
+    back to, and a miss sets the bit"""
+    return not (step_fired and waiting)
 
 
 def fire_values(r, tier, holder, standing=lambda f: 0):
