@@ -309,7 +309,16 @@ def main():
     img = open(TI.os88build.at("build/rrscr.bin"), "rb").read()
     mn = bytes([0x26, 0x8A, 0x87]) + struct.pack("<H", RUN + K["RRRN_MNEAR"])
     mnoff = img.index(mn, lst["tr_tail"]) - lst["tr_tail"]
-    for what, lab, off, b in (("a PRODUCES ask of 69", "tr_ask", 1, bytes([69])),
+    # (28.19) the THIRD want: the second `cmp byte [tr_dd], imm8` in
+    # tr_mpick is TR_DD3's - made 255, no node wants three
+    k1 = img.index(bytes([0x80, 0x3E]), lst["tr_mpick"])     # cmp byte [tr_dd], TR_DD2
+    k3 = img.index(img[k1:k1 + 4], k1 + 1) + 4 - lst["tr_mpick"]
+    check(img[lst["tr_mpick"] + k3] == R.dd_at(3) and R.TRADE["node_d"] == 3,
+          "(28.19) tr_mpick's third-want threshold is TR_DD3 %d (node_d 3)" % R.dd_at(3))
+    three = sum(1 for g in range(1, N + 1) for t in R.gal_trade(g)["nodes"] if len(t["demands"]) == 3)
+    check(three > 20, "(28.19) nodes that want THREE goods are met (%d in galaxies 1-%d)" % (three, N))
+    for what, lab, off, b in (("(28.19) no third want", "tr_mpick", k3, bytes([255])),
+                              ("a PRODUCES ask of 69", "tr_ask", 1, bytes([69])),
                               ("the back room's salt", "tr_brf", 5, bytes([0x80])),
                               ("the DEMANDS draws off", "tr_ndraw", 0, b"\xc3"),
                               ("(28.18.1) a producer's pick salt", "tr_mkh", 1, bytes([0x4C])),

@@ -289,6 +289,14 @@ def main():
         img[kd + k] = 0
     if not sweep(bytes(img), at):
         FAILS.append("red arm: with rl_kdrop zeroed the guest still equals the reference")
+    img = bytearray(open(BIN, "rb").read())        # (19.10.3.2) RED ARM: rl_kdch
+    kc = label("rl_kdch")                           # the table before 2026-12-14
+    for t in range(8):                              # (4 + ((t + 1) >> 1), mask 3)
+        img[kc + t] = (4 + ((t + 1) >> 1)) << 2 | 3
+    if not sweep(bytes(img), at):
+        FAILS.append("red arm: with rl_kdch the old drop and count the guest still equals the reference")
+    if list(R.DROP_CH[:3]) != [4] * 3 or list(R.KILL_MASK[:3]) != [3] * 3:
+        FAILS.append("the early pods moved: DROP_CH / KILL_MASK tiers 0-2 are not 4 / 3 (19.10.3.2)")
     img = bytearray(open(BIN, "rb").read())        # THE POD SCAN's line (17.12.3)
     pl = label("nv_pline")
     bad = lines(bytes(img), pl)

@@ -748,7 +748,9 @@ BACK_MAX = 1                    # (24.4.1.3, the owner 2026-12-12) a BACKWARD
 BOARD_CAP = 4
 BOARD_ROWS = 3                  # a station's board: rows 0..2 (24.9)
 CAP_SALT = 0xFF                 # w_cap's low byte: no station's w_board word
-PAY_R = 28                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7
+PAY_R = 20                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7 (28 until
+                                # 2026-12-14's round 4 of the credits plan: the owner's 24, then
+                                # 20 by the income split)
 
 
 def new_block():

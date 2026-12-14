@@ -491,8 +491,9 @@ tr_mkh:
     ret
 
 ; tr_mpick - (rrship._pick_from on a list in index order) AX = a mask of
-; goods, tr_dd the draws (two when the count's >= 128, d0, d1) -> BX the
-; picked goods' bits. Clobbers AX CX DX SI
+; goods, tr_dd the draws (the count's - two from TR_DD2, three from TR_DD3
+; (28.19: node_d 3) - d0, d1) -> BX the picked goods' bits; the third the
+; one after the second, cyclic, past the first. Clobbers AX CX DX SI
 tr_mpick:
     mov dx, ax
     call tr_pop
@@ -506,8 +507,8 @@ tr_mpick:
     mov bh, cl
     call tr_nth
     or si, ax
-    test byte [tr_dd], 80h
-    jz .x
+    cmp byte [tr_dd], TR_DD2
+    jb .x
     cmp ch, 1
     jbe .x
     mov al, [tr_dd + 2]         ; k2 = k + 1 + (d1 x (L - 1) >> 8), mod L
@@ -521,6 +522,26 @@ tr_mpick:
     jb .p
     sub cl, ch
 .p:
+    push cx                     ; (CL = k2, CH = L)
+    call tr_nth
+    or si, ax
+    pop cx
+    cmp byte [tr_dd], TR_DD3    ; (28.19) the THIRD want: k3 = k2 + 1, mod
+    jb .x                       ; L, past k (BH)
+    cmp ch, 2
+    jbe .x
+    inc cl
+    cmp cl, ch
+    jb .q
+    xor cl, cl
+.q:
+    cmp cl, bh
+    jne .r
+    inc cl
+    cmp cl, ch
+    jb .r
+    xor cl, cl
+.r:
     call tr_nth
     or si, ax
 .x:

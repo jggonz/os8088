@@ -237,8 +237,10 @@ UP_DEN5 = 40            # (12.7.5.3) RATE cool x (40 - 3g) / 40, POWER dmg x (40
 UP_STEP5 = 3
 # (12.7.5.3, docs/plans/REGULUS-CREDITS-PLAN.md) THE PRICE LADDER: grade g costs
 # UP_PRICE[g - 1] at the station's level (19.18.11); until 2026-12-14
-# UP_VALUE x (2g - 1) = 200 / 600 / 1000
-UP_PRICE = (100, 150, 200, 300, 450)
+# UP_VALUE x (2g - 1) = 200 / 600 / 1000, then 100 / 150 / 200 / 300 / 450
+# until round 4 (x1.5 the same day, jump fuel at 400 beside it: the owner's
+# "doesn't do absolutely everything")
+UP_PRICE = (150, 225, 300, 450, 675)
 # an upgrade's WORTH (an instance's value, a fit's fee, a take's rank): the
 # ladder's summed price to its grade (it was UP_VALUE x g^2 = the summed
 # 200 / 600 / 1000 exactly; on five grades g^2 would not be)
@@ -601,9 +603,11 @@ FUEL = dict(
     # a SUBSPACE jump costs (run_su >> sub_sh) + sub_add units (run: the
     # line's length to its stop point, 17.8): ~16 across a system, 1-3 a hop
     sub_sh=11, sub_add=1,
-    # CR a unit at a station (jump only where stocked). price_j is a
-    # PLACEHOLDER (27.1.9): the balance pass sets it against the whole economy
-    price_j=90, price_s=2,
+    # CR a unit at a station (jump only where stocked). price_j SET by the
+    # credits plan's round 4 (27.1.9, 27.10, 2026-12-14; the owner: "300-500
+    # per fuel... its supposed to be the driving factor of the game"): 90
+    # until then, a rounding error
+    price_j=400, price_s=2,
     # (27.5, 27.6) WHO SELLS: a FUEL NODE's first station always (rrgal's
     # NF_JFUEL; the system record's byte 15 rrgal.JSTOCK2, 0 elsewhere), its
     # other stations under that byte; nothing elsewhere. HOW MUCH: jamt_lo
@@ -3206,8 +3210,8 @@ PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 # the later pods makes more sense than the already somewhat scarce early
 # pods"). Until 2026-12-14: DROP_CH0 4 + ((tier + 1) >> 1) = 4..8, and 3
 # at every tier. ONE table in the guest (rl_kdch: db chance << 2 | mask)
-DROP_CH = (4, 4, 4, 4, 3, 3, 2, 2)
-KILL_MASK = (3, 3, 3, 3, 1, 1, 1, 1)
+DROP_CH = (4, 4, 4, 3, 2, 2, 1, 1)
+KILL_MASK = (3, 3, 3, 1, 1, 1, 0, 0)
 assert len(DROP_CH) == len(KILL_MASK) == 8 and max(DROP_CH) < 32 and all(m in (0, 1, 3) for m in KILL_MASK)
 SCEPTRE_TIER = 5
 DROP_RULE = True        # (a red arm's switch)
@@ -3245,8 +3249,8 @@ def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
     """A kill's pod's cargo: the thing it drops when it drops one
     (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
     (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
-    KILL_MASK[tier]) units (a stack at most; the mask 3 to tier 3, 1 from
-    tier 4 - 19.10.3.2); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
+    KILL_MASK[tier]) units (a stack at most; the mask 3 to tier 2, 1 at 3-5,
+    0 at 6-7 - 19.10.3.2); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
     CIVIL_KILL_ITEMS[tseed & 7] and CIVIL_MORE units more."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
@@ -7186,17 +7190,20 @@ def planet_make(cls, pseed):
 # wanted good no BACKWARD neighbour makes)
 R_NONE, R_P, R_R, R_T, R_D, R_N = range(6)
 ROLE_WORDS = ('BANNED', 'PRODUCES', 'RESELLS', 'TRADES', 'DEMANDS', 'NEEDS')
-ROLE_PCT = {R_P: (70, 45), R_R: (85, 55), R_T: (100, 84), R_D: (None, 125), R_N: (None, 155)}   # (28.18.7: NEEDED 150 -> 155)
+ROLE_PCT = {R_P: (70, 45), R_R: (85, 55), R_T: (100, 84), R_D: (None, 170), R_N: (None, 195)}   # (28.18.7: NEEDED 150 -> 155; 28.19, 2026-12-14: WANTED 125 -> 170, NEEDED 155 -> 195: VALUE x % in a word)
 TRADE = dict(
     vary_g=3,               # +- % a trade good's price at one station
     stock_p=20, stock_px=7, # PRODUCES: 20 + 0..7 (the stock draw's low bits)
     stock_r=10, stock_t=4,  # RESELLS, TRADES (STOCK_T; 0 in a node that DEMANDS it)
     stock_c=0,              # (28.11.3) a legal TRADES station's contraband
-    cap_t=12, cap_d=10,     # units taken before NOT BUYING
-    d_fall=5, d_floor=90,   # a DEMANDS bid: -5 a unit of NEED spent, to 90
-    cap_n=10, n_fall=5, n_floor=110,    # (28.17.4, 28.18.7) a NEEDED bid: 155, -5 a unit, to 110 (the cap's last)
-    restock={R_P: 4, R_R: 2, R_T: 1}, renew=2,     # a lane
-    node_p=2, node_d=2,     # a node PRODUCES / DEMANDS 1..this goods
+    # (28.19, round 4 of the credits plan, 2026-12-14: a buyer takes 20 and
+    # its bid falls 2 a unit, the need renewing ONE a lane - until then 10,
+    # 5 and 2 - so a hold sells and a loop does not pay)
+    cap_t=12, cap_d=20,     # units taken before NOT BUYING
+    d_fall=2, d_floor=90,   # a DEMANDS bid: -2 a unit of NEED spent, to 90
+    cap_n=20, n_fall=2, n_floor=110,    # (28.17.4, 28.18.7) a NEEDED bid: -2 a unit, to 110
+    restock={R_P: 4, R_R: 2, R_T: 1}, renew=1,     # a lane
+    node_p=2, node_d=3,     # a node PRODUCES / DEMANDS 1..this goods (28.19: DEMANDS 2 -> 3)
     tr_n=16,                # the trade records (run_trade, 4 bytes each)
     tr_drop_max=5,          # % of the records dropped unrecovered, at most
     target=((80, 250), (200, 600)),     # TRADE_TARGET CR a lane, early / late
@@ -7236,7 +7243,7 @@ RRFS_LOW = RRFS_SPARE   # (28.11.3) a STATION's record: its back room LIES LOW
 
 # 28.12: SURFACE MARKETS
 SURF = dict(settle_odds=(96, 192, 0),   # /256 by PLANET_CLASSES: ROCK, WORLD, GIANT never
-            stock=8, stock_x=3, restock=2, cap=6, renew=2)
+            stock=8, stock_x=3, restock=2, cap=6, renew=1)   # (renew: TRADE's, 28.19)
 ST_SALT = 0x5354        # 'ST'
 SURF_KINDS = ('CAMP', 'COLONY')         # by class: a rock's, a world's
 SURF_WORDS = {
@@ -7311,14 +7318,31 @@ def node_dd(gseed, node):
 
 
 def _pick_from(cand, n, d0, d1):
+    """n of `cand` (in index order): the d0-th, then (n > 1) the d1-th of
+    the rest after it, cyclic, then (n > 2, 28.19 - a buyer's THIRD want,
+    2026-12-14) the one after the second, cyclic, past the first - no draw
+    of its own (SCR's tr_mpick)"""
     if not cand:
         return []
-    k = (d0 * len(cand)) >> 8
+    L = len(cand)
+    k = (d0 * L) >> 8
     out = [cand[k]]
-    if n > 1 and len(cand) > 1:
-        k2 = k + 1 + ((d1 * (len(cand) - 1)) >> 8)
-        out.append(cand[k2 - len(cand) if k2 >= len(cand) else k2])
+    if n > 1 and L > 1:
+        k2 = k + 1 + ((d1 * (L - 1)) >> 8)
+        k2 = k2 - L if k2 >= L else k2
+        out.append(cand[k2])
+        if n > 2 and L > 2:
+            k3 = k2 + 1 if k2 + 1 < L else 0
+            if k3 == k:
+                k3 = k3 + 1 if k3 + 1 < L else 0
+            out.append(cand[k3])
     return out
+
+
+def dd_at(n):
+    """the least DEMANDS count draw d with 1 + (d x node_d >> 8) >= n (SCR's
+    TR_DD2, TR_DD3)"""
+    return next((d for d in range(256) if 1 + ((d * TRADE['node_d']) >> 8) >= n), 256)
 
 
 def _tvar(seed, it, v=None):
@@ -8820,6 +8844,7 @@ def emit_trade(outdir):
          'TR_ST equ %d' % T['stock_t'], 'TR_SC equ %d' % T['stock_c'],
          'TR_CAPT equ %d' % T['cap_t'], 'TR_CAPD equ %d' % T['cap_d'],
          'TR_DFALL equ %d' % T['d_fall'], 'TR_DFLOOR equ %d' % T['d_floor'],
+         'TR_DD2 equ %d' % dd_at(2), 'TR_DD3 equ %d' % min(255, dd_at(3)),   # (28.19) the count draw's
          'TR_RENEW equ %d' % T['renew'], 'TR_NOCAP equ %d' % TR_NOCAP, 'TR_RECN equ %d' % T['tr_n'],
          'TR_REC equ 8', 'TR_CMASK equ %d' % gmask(CONTRA_ITEMS), 'TR_BIDD equ %d' % BID_D,
          'TR_SECSALT equ %d' % 0x5300, 'TR_SECST equ %d' % _G_SEC_STATION(),

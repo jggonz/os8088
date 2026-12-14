@@ -447,12 +447,12 @@ CORE = (
          weight=8, spawn=SP_CIVFIGHT, sfac=FAC_MERIDIAN, v0=90),
     # E2: INTERCEPTS - SHORT, one ship that holds or cruises and hails
     dict(talk='ENCTRAD', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
-         weight=6, spawn=SP_CIVIL, sfac=FAC_MERIDIAN, v0=150, v1=110),
+         weight=6, spawn=SP_CIVIL, sfac=FAC_MERIDIAN, v0=665, v1=490),
     dict(talk='ENCPATR', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
          facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40, v1=40),
     dict(talk='ENCPROS', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT,
          places=(1 << (N.K_BELT - 1)) | (1 << (N.K_COMET - 1)) | (1 << (N.K_WRECK - 1)),
-         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60, rew=REW_V0),
+         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=180, rew=REW_V0),
 )
 # THE SETS REGULUS.ENC SHIPS (23.6.1): id, the talks' file, the set's own
 # tiers, factions, roll weight and flags (SF_CORE: ALWAYS LOADED, every run),
@@ -687,18 +687,18 @@ def _hail(talk, sp, fac, ship, w=6, places=None, **k):
 FIFTY = dict(
     SKIES=(
         _ev('EVFLARE', _SUN), _ev('EVCORONA', _SUN), _ev('EVPROBE', _PLA),
-        _ev('EVPOD', _PLA, _NEB, v0=40), _ev('EVRING', _PLA, v0=2), _ev('EVGIANT', _PLA, w=4),
+        _ev('EVPOD', _PLA, _NEB, v0=120), _ev('EVRING', _PLA, v0=2), _ev('EVGIANT', _PLA, w=4),
         _ev('EVGHOST', _NEB), _ev('EVSTORM', _NEB), _ev('EVTAIL', _COM),
-        _ev('EVHERMIT', _COM, v0=30)),
+        _ev('EVHERMIT', _COM, v0=90)),
     DEBRIS=(
         dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
              places=_pl(_GATE, _BELT, _WRK, _BCN), weight=4),
         dict(talk='EVSPILL', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
              places=_pl(_PLA, _BELT, _WRK, _COM, _GATE), weight=4, v0=2),
-        _ev('EVLOCKER', _WRK), _ev('EVSAFE', _WRK, w=5, v0=60), _ev('EVLOOP', _BCN),
+        _ev('EVLOCKER', _WRK), _ev('EVSAFE', _WRK, w=5, v0=180), _ev('EVLOOP', _BCN),
         _ev('EVVEIN', _BELT), _ev('EVNOTICE', _GATE)),
     GUILD=(
-        _hail('MERCOUR', SP_CIVIL, FAC_MERIDIAN, 6, v0=50, rew=REW_V0),
+        _hail('MERCOUR', SP_CIVIL, FAC_MERIDIAN, 6, v0=150, rew=REW_V0),
         _hail('MERAUDIT', SP_HOLD, FAC_MERIDIAN, 9, v0=25, v1=40),
         _hail('MERSEER', SP_CIVIL, FAC_MERIDIAN, 7, v0=30),
         _hail('MERCRATE', SP_CIVIL, FAC_MERIDIAN, 21, places=_pl(_PLA), v0=40, v1=1),
@@ -706,23 +706,23 @@ FIFTY = dict(
     MINE=(
         _hail('GORSAFE', SP_HOLD, FAC_GORSE, 13, places=_pl(_BELT), v0=30),
         _hail('GORSTRK', SP_CIVFIGHT, FAC_GORSE, 17, v0=40, v1=3),
-        _hail('GORLOST', SP_CIVIL, FAC_GORSE, 18, places=_pl(_PLA), v0=35, rew=REW_V0),
+        _hail('GORLOST', SP_CIVIL, FAC_GORSE, 18, places=_pl(_PLA), v0=105, rew=REW_V0),
         _hail('GORTUSK', SP_CIVIL, FAC_GORSE, 16, w=3, v0=150),
-        _ev('GORDRILL', _BELT, sfac=FAC_GORSE, v0=30, rew=REW_V0)),
+        _ev('GORDRILL', _BELT, sfac=FAC_GORSE, v0=90, rew=REW_V0)),
     LOCAL9=(
-        _hail('SCWTEA', SP_HOLD, FAC_SCW, 14, v0=35, rew=REW_V0),
+        _hail('SCWTEA', SP_HOLD, FAC_SCW, 14, v0=105, rew=REW_V0),
         _hail('SCWTIP', SP_HOLD, FAC_SCW, 10, v0=45),
         _hail('SCWDUES', SP_HOLD, FAC_SCW, 12, places=_pl(_BELT), v0=30),
         _hail('SCWPRIEST', SP_HOLD, FAC_SCW, 19, w=3, v0=140)),
     TOLLS=(
-        _ev('FEDFORM', _SUN, sfac=FAC_FEDS, v0=20, rew=REW_V0),
-        _hail('FEDCENS', SP_HOLD, FAC_FEDS, 4, v0=15, rew=REW_V0),
+        _ev('FEDFORM', _SUN, sfac=FAC_FEDS, v0=60, rew=REW_V0),
+        _hail('FEDCENS', SP_HOLD, FAC_FEDS, 4, v0=45, rew=REW_V0),
         dict(_hail('FEDSPEED', SP_HOLD, FAC_FEDS, 3, v0=30, v1=45), places=_pl(_GATE)),
         _hail('FEDREPR', SP_HOLD, FAC_FEDS, 5, w=3, v0=130)),
     PROGRAMME=(
-        _hail('ORGSURV', SP_HOLD, FAC_ORG, 8, v0=20, rew=REW_V0),
+        _hail('ORGSURV', SP_HOLD, FAC_ORG, 8, v0=60, rew=REW_V0),
         _hail('ORGSAMP', SP_HOLD, FAC_ORG, 11, v0=50, v1=2),
-        _hail('ORGRECALL', SP_HOLD, FAC_ORG, 1, places=_pl(_PLA), v0=45, rew=REW_V0),
+        _hail('ORGRECALL', SP_HOLD, FAC_ORG, 1, places=_pl(_PLA), v0=135, rew=REW_V0),
         _hail('ORGUPG', SP_HOLD, FAC_ORG, 0, w=3, v0=160)),
     HALL=(
         _ev('KLAPOET', _BCN), _ev('KLAWRECK', _WRK, w=4),
@@ -739,12 +739,12 @@ SHORTS = dict(
     WAYSIDE=(
         _ev('EVWIND', _SUN), _ev('EVSAIL', _SUN, w=4), _ev('EVCAIRN', _PLA),
         _ev('EVDUST', _PLA), _ev('EVECHO', _NEB), _ev('EVSOUP', _NEB),
-        _ev('EVCAPSULE', _COM, v0=45)),
+        _ev('EVCAPSULE', _COM, v0=135)),
     LANES=(
         dict(talk='EVCALVE', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
              places=_pl(_COM), weight=6),
         _ev('EVHONEST', _BCN, v0=25), _ev('EVTUMBLE', _BELT, v0=3),
-        _ev('EVBLADDER', _WRK, v0=1), _ev('EVGATEFIX', _GATE, v0=60),
+        _ev('EVBLADDER', _WRK, v0=1), _ev('EVGATEFIX', _GATE, v0=180),
         dict(talk='EVQUEUE', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
              places=_pl(_GATE), weight=4, v0=20)),
     GUILD=(
@@ -754,7 +754,7 @@ SHORTS = dict(
         _ev('GORBLAST', _BELT, sfac=FAC_GORSE),
         _hail('GORSTICK', SP_HOLD, FAC_GORSE, 13, v0=25)),
     LOCAL9=(
-        _hail('SCWRAFFLE', SP_HOLD, FAC_SCW, 0, v0=10, v1=120, rew=REW_V1),
+        _hail('SCWRAFFLE', SP_HOLD, FAC_SCW, 0, v0=10, v1=360, rew=REW_V1),
         _hail('SCWLEVY', SP_HOLD, FAC_SCW, 0, places=_pl(_WRK), v0=30)),
     TOLLS=(
         _ev('FEDQUAR', _PLA, sfac=FAC_FEDS, v0=25),
@@ -774,7 +774,7 @@ SHORTS = dict(
 C2_RECS = dict(
     GUILD=(_hail('ENCPATM', SP_HOLD, FAC_MERIDIAN, 9, v0=40, v1=40),),
     PROGRAMME=(_hail('ENCPATO', SP_HOLD, FAC_ORG, 8, w=4, v0=40, v1=30),),
-    LOCAL9=(_hail('ENCSMUG', SP_CIVIL, FAC_SCW, 10, v0=600, v1=600),),
+    LOCAL9=(_hail('ENCSMUG', SP_CIVIL, FAC_SCW, 10, v0=600, v1=1800),),
 )
 E6_SETS = (
     dict(id=4, name='SKIES', file='skies.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
@@ -824,12 +824,12 @@ def _fx(f):
 
 GOOD = dict(
     FINDS=(
-        _ev('EVRACE', _SUN, v0=80), _ev('EVORCHARD', _PLA, v0=2, v1=6),
-        _ev('EVCOLONY', _PLA, v0=180, v1=130), _ev('EVLAMP', _NEB, w=5),
+        _ev('EVRACE', _SUN, v0=240), _ev('EVORCHARD', _PLA, v0=2, v1=6),
+        _ev('EVCOLONY', _PLA, v0=180, v1=390), _ev('EVLAMP', _NEB, w=5),
         _ev('EVCHOIR', _NEB, w=3), _ev('EVPILGRIM', _COM),
-        _ev('EVASTRO', _COM, v0=40, v1=120)),
+        _ev('EVASTRO', _COM, v0=120, v1=360)),
     CROSSINGS=(
-        _ev('EVCASTAWAY', _WRK, v0=60), _ev('EVSWAP', _BCN), _ev('EVPODS', _BELT, v0=2),
+        _ev('EVCASTAWAY', _WRK, v0=180), _ev('EVSWAP', _BCN), _ev('EVPODS', _BELT, v0=2),
         _ev('EVKEEPER', _GATE), _ev('EVARMOUR', _WRK, w=3, tlo=2),
         dict(talk='EVCONVOY', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
              places=_pl(_GATE), weight=5, v0=3)),
@@ -840,22 +840,22 @@ GOOD = dict(
 # faction's m16-m40 missions, its talks a section of that group's file.
 GOODWILL = {
     FAC_MERIDIAN: (
-        _hail('MERFAIR', SP_CIVIL, FAC_MERIDIAN, 21, v0=300, v1=280, rew=REW_V1,
+        _hail('MERFAIR', SP_CIVIL, FAC_MERIDIAN, 21, v0=300, v1=840, rew=REW_V1,
               facs=_fx(FAC_MERIDIAN)),
-        _hail('MERAPPR', SP_HOLD, FAC_MERIDIAN, 7, v0=60, rew=REW_V0, facs=_fx(FAC_MERIDIAN))),
+        _hail('MERAPPR', SP_HOLD, FAC_MERIDIAN, 7, v0=180, rew=REW_V0, facs=_fx(FAC_MERIDIAN))),
     FAC_GORSE: (
-        _hail('GORPINNED', SP_HOLD, FAC_GORSE, 17, places=_pl(_BELT), v0=120, rew=REW_V0,
+        _hail('GORPINNED', SP_HOLD, FAC_GORSE, 17, places=_pl(_BELT), v0=360, rew=REW_V0,
               facs=_fx(FAC_GORSE)),
         _hail('GORISSUE', SP_CIVIL, FAC_GORSE, 16, w=4, facs=_fx(FAC_GORSE))),
     FAC_SCW: (
-        _hail('SCWFUND', SP_HOLD, FAC_SCW, 14, v0=180, rew=REW_V0, facs=_fx(FAC_SCW)),
+        _hail('SCWFUND', SP_HOLD, FAC_SCW, 14, v0=540, rew=REW_V0, facs=_fx(FAC_SCW)),
         _hail('SCWDO', SP_HOLD, FAC_SCW, 0, w=4, tlo=1, facs=_fx(FAC_SCW))),
     FAC_FEDS: (
-        _ev('FEDCLAIM', _GATE, sfac=FAC_FEDS, v0=2, v1=90, rew=REW_V1, facs=_fx(FAC_FEDS)),
-        _hail('FEDMEDAL', SP_HOLD, FAC_FEDS, 4, v0=75, rew=REW_V0, thi=4, facs=_fx(FAC_FEDS))),
+        _ev('FEDCLAIM', _GATE, sfac=FAC_FEDS, v0=2, v1=270, rew=REW_V1, facs=_fx(FAC_FEDS)),
+        _hail('FEDMEDAL', SP_HOLD, FAC_FEDS, 4, v0=225, rew=REW_V0, thi=4, facs=_fx(FAC_FEDS))),
     FAC_ORG: (
         _hail('ORGSILVER', SP_HOLD, FAC_ORG, 0, facs=_fx(FAC_ORG)),
-        _hail('ORGREFUND', SP_HOLD, FAC_ORG, 0, w=3, v0=250, facs=_fx(FAC_ORG))),
+        _hail('ORGREFUND', SP_HOLD, FAC_ORG, 0, w=3, v0=750, facs=_fx(FAC_ORG))),
     FAC_KLANG: (
         _hail('KLADEBT', SP_HOLD, FAC_KLANG, 2, tlo=1, facs=_fx(FAC_KLANG)),
         _hail('KLAJUDGE', SP_HOLD, FAC_KLANG, 15, places=_pl(_PLA), v0=2,
@@ -1111,30 +1111,30 @@ GOOD5A = {
     'BAZAAR': (
         _ev('MERTALLY', _BCN, facs=_MER), _ev('EVSTALL', _COM, _PLA), _ev('EVBOTTLE', _NEB, w=5),
         _hail('MERTASTE', SP_CIVIL, FAC_MERIDIAN, 6, v0=2, facs=_MER),
-        _hail('MERFUEL', SP_HOLD, FAC_MERIDIAN, 19, v0=160, facs=_MER),
-        _hail('MERAUCT', SP_HOLD, FAC_MERIDIAN, 21, w=4, v0=90, v1=140, facs=_MER),
-        _hail('MERCLERK', SP_CIVIL, FAC_MERIDIAN, 6, v0=90, rew=REW_V0, facs=_MER)),
+        _hail('MERFUEL', SP_HOLD, FAC_MERIDIAN, 19, v0=710, facs=_MER),
+        _hail('MERAUCT', SP_HOLD, FAC_MERIDIAN, 21, w=4, v0=90, v1=620, facs=_MER),
+        _hail('MERCLERK', SP_CIVIL, FAC_MERIDIAN, 6, v0=270, rew=REW_V0, facs=_MER)),
     'STRATA': (
         _ev('GORSURVEY', _BELT, facs=_GOR), _ev('EVGEODE', _BELT, _COM, v0=2),
         _ev('EVSOLAR', _SUN, w=5),
         _hail('GORCANTEEN', SP_HOLD, FAC_GORSE, 16, v0=3, facs=_GOR),
         _hail('GORQUIZ', SP_HOLD, FAC_GORSE, 0, w=4, facs=_GOR),
         _hail('GORSPARE', SP_CIVIL, FAC_GORSE, 16, v0=3, facs=_GOR),
-        _hail('GORBONUS', SP_HOLD, FAC_GORSE, 0, w=4, v0=120, rew=REW_V0, facs=_GOR)),
+        _hail('GORBONUS', SP_HOLD, FAC_GORSE, 0, w=4, v0=360, rew=REW_V0, facs=_GOR)),
     'CHAPEL': (
         _ev('EVWELL', _PLA, v0=3), _ev('EVNUMBERS', _NEB, w=5),
-        _hail('SCWFUEL', SP_HOLD, FAC_SCW, 19, v0=170, v1=110, facs=_SCW),
+        _hail('SCWFUEL', SP_HOLD, FAC_SCW, 19, v0=755, v1=490, facs=_SCW),
         _hail('SCWMEET', SP_HOLD, FAC_SCW, 0, w=4, facs=_SCW),
-        _hail('SCWBANNER', SP_CIVIL, FAC_SCW, 14, v0=80, rew=REW_V0, facs=_SCW),
+        _hail('SCWBANNER', SP_CIVIL, FAC_SCW, 14, v0=240, rew=REW_V0, facs=_SCW),
         _hail('SCWLEAF', SP_HOLD, FAC_SCW, 0, facs=_SCW),
         _hail('SCWRETIRE', SP_HOLD, FAC_SCW, 12, w=4, facs=_SCW)),
     'FAIRWAY': (
         _ev('EVSALVAGE', _WRK, w=4, v0=2), _ev('EVGARDEN', _PLA, v0=3),
         _ev('EVCELL', _WRK, _BELT, w=4),
-        _hail('EVTANKER', SP_CIVIL, 0, 19, v0=180),
+        _hail('EVTANKER', SP_CIVIL, 0, 19, v0=800),
         _hail('EVFERRY', SP_CIVIL, 0, 7, places=_pl(_GATE))),
     'WAYPOST': (
-        _ev('EVPOSTBOX', _BCN, v0=60), _ev('EVMOTHS', _NEB), _ev('EVLOGBOOK', _WRK),
+        _ev('EVPOSTBOX', _BCN, v0=180), _ev('EVMOTHS', _NEB), _ev('EVLOGBOOK', _WRK),
         _ev('EVGLASS', _COM, v0=2, v1=5),
         _hail('EVSMITH', SP_CIVIL, 0, 10, v0=150),
         _hail('EVRACERS', SP_CIVIL, 0, 6, places=_pl(_SUN))),
@@ -1254,34 +1254,34 @@ MSN_ENC5B = (   # the givers of m59 and m63: v0 the mission's, as MSN_ENC4's
 _F5, _O5, _K5 = _fx(FAC_FEDS), _fx(FAC_ORG), _fx(FAC_KLANG)
 ENC5B = dict(
     PERMITS=(
-        _ev('FEDFUEL', _GATE, sfac=FAC_FEDS, v0=90, facs=_F5),
+        _ev('FEDFUEL', _GATE, sfac=FAC_FEDS, v0=400, facs=_F5),
         _hail('FEDCHART', SP_HOLD, FAC_FEDS, 4, facs=_F5),
-        _hail('FEDEXAM', SP_HOLD, FAC_FEDS, 3, v0=60, rew=REW_V0, facs=_F5),
-        _ev('FEDREBATE', _BCN, sfac=FAC_FEDS, v0=70, rew=REW_V0, facs=_F5),
-        _ev('EVBOWSER', _COM, _NEB, w=5, v0=110)),
+        _hail('FEDEXAM', SP_HOLD, FAC_FEDS, 3, v0=180, rew=REW_V0, facs=_F5),
+        _ev('FEDREBATE', _BCN, sfac=FAC_FEDS, v0=210, rew=REW_V0, facs=_F5),
+        _ev('EVBOWSER', _COM, _NEB, w=5, v0=490)),
     CHECKPOINT=(
         _hail('FEDTOPUP', SP_HOLD, FAC_FEDS, 3, w=4, facs=_F5),
-        _hail('FEDWITNESS', SP_HOLD, FAC_FEDS, 4, v0=50, rew=REW_V0, facs=_F5),
+        _hail('FEDWITNESS', SP_HOLD, FAC_FEDS, 4, v0=150, rew=REW_V0, facs=_F5),
         _ev('FEDDETOUR', _GATE, sfac=FAC_FEDS, facs=_F5),
         _hail('FEDSURPLUS', SP_CIVIL, FAC_FEDS, 5, v0=140, v1=60, facs=_F5),
-        _hail('FEDTRAIN', SP_HOLD, FAC_FEDS, 3, v0=40, rew=REW_V0, facs=_F5),
+        _hail('FEDTRAIN', SP_HOLD, FAC_FEDS, 3, v0=120, rew=REW_V0, facs=_F5),
         _ev('EVOLDNAV', _BCN)),
     CONCOURSE=(
-        _hail('ORGFUEL', SP_HOLD, FAC_ORG, 0, v0=120, facs=_O5),
-        _hail('ORGQUIZ', SP_HOLD, FAC_ORG, 0, v0=60, rew=REW_V0, facs=_O5),
+        _hail('ORGFUEL', SP_HOLD, FAC_ORG, 0, v0=535, facs=_O5),
+        _hail('ORGQUIZ', SP_HOLD, FAC_ORG, 0, v0=180, rew=REW_V0, facs=_O5),
         _hail('ORGTASTE', SP_CIVIL, FAC_ORG, 10, places=_pl(_PLA), v0=2, facs=_O5),
         _hail('ORGCACHE', SP_HOLD, FAC_ORG, 0, w=4, facs=_O5),
         _ev('EVCOURIER', _WRK, w=5)),
     LOUNGE=(
         _hail('ORGGOLD', SP_HOLD, FAC_ORG, 0, w=4, facs=_O5),
         _hail('ORGREDEEM', SP_HOLD, FAC_ORG, 0, facs=_O5),
-        _hail('ORGBIRTH', SP_HOLD, FAC_ORG, 0, v0=80, rew=REW_V0, facs=_O5),
+        _hail('ORGBIRTH', SP_HOLD, FAC_ORG, 0, v0=240, rew=REW_V0, facs=_O5),
         _hail('ORGAUCTION', SP_CIVIL, FAC_ORG, 11, v0=160, facs=_O5),
         _hail('ORGTOUR', SP_CIVIL, FAC_ORG, 20, places=_pl(_PLA, _GATE), facs=_O5),
         _ev('EVMEDDROP', _PLA, v0=2)),
     LONGHOUSE=(
         _hail('KLARIDDLE', SP_HOLD, FAC_KLANG, 0, facs=_K5),
-        _hail('KLAFUEL', SP_HOLD, FAC_KLANG, 2, v0=100, facs=_K5),
+        _hail('KLAFUEL', SP_HOLD, FAC_KLANG, 2, v0=445, facs=_K5),
         _hail('KLAGIFT', SP_HOLD, FAC_KLANG, 0, v0=3, facs=_K5),
         _hail('KLATALE', SP_CIVIL, FAC_KLANG, 2, places=_pl(_PLA, _COM), facs=_K5),
         _ev('EVSHRINE', _SUN, w=5)),
@@ -1289,7 +1289,7 @@ ENC5B = dict(
         _hail('KLASMITH', SP_HOLD, FAC_KLANG, 0, w=4, v0=150, facs=_K5),
         _hail('KLAWAKE', SP_CIVIL, FAC_KLANG, 2, places=_pl(_WRK, _NEB), v0=2, facs=_K5),
         _hail('KLATOAST', SP_HOLD, FAC_KLANG, 0, facs=_K5),
-        _hail('KLAWAGER', SP_HOLD, FAC_KLANG, 15, v0=60, rew=REW_V0, facs=_K5),
+        _hail('KLAWAGER', SP_HOLD, FAC_KLANG, 15, v0=180, rew=REW_V0, facs=_K5),
         _hail('KLABARD', SP_HOLD, FAC_KLANG, 0, w=4, facs=_K5)),
 )
 MSN_BYNAME.update({m['name']: m for m in MSNS5B})
