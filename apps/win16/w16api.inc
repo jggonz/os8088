@@ -1139,7 +1139,20 @@ w16_missed:
     call w16_mslot                  ; DI -> its name
     mov si, di
     pop di
+%ifdef W16_MSTO
+    push es                         ; (a block of the store, 124.34.1.8)
+    mov es, [w16_mtxs]
+.mc:
+    es lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .mc
+    dec di
+    pop es
+%else
     call w16_strcpy
+%endif
     mov si, w16_r_notyet
     mov di, w16_l2
     call w16_strcpy

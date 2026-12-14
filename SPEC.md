@@ -260991,6 +260991,74 @@ key, run there and then removed.
 | the largest one `GlobalAlloc` (the probe: `w16_gnew` by halving, discarding as it does) | 69.1 KB | 98.9 KB |
 | 32 KB `GlobalAlloc`s granted in a row, then freed | 3 (96 KB) | 7 (224 KB): a fifth arena was made in the 65 KB run and given back when they were freed |
 
+##### 124.34.1.7 The store is empty when the last program ends
+
+On `kern_mega` the store (§124.34.1.1) holds blocks of WIN16's that the
+arenas used not to: a module's thunks, a library's module record, a
+discardable code segment (§124.34.4.11), the kept copy of part 5 and, since
+§124.34.1.8, a task's missing-import names. An arena goes back whole at the
+end of a program (`w16_gfreeall`); a store block does not, and `w16_freeprog`
+zeroed the library records ("their blocks go with the arenas") without
+giving theirs back. The blocks stayed in the store, and so did the program's
+own thunks, its stable selectors (§124.26.12) and its loaded code, because
+`w16t_codefree` runs for a task that dies with others left (`w16t_end`),
+never for the last.
+
+Every kind of block, who frees it, and when:
+
+| block | made by | freed |
+|---|---|---|
+| a module's thunks (`w16_cthk`) | `w16l_cmod` | with its module block: `w16l_cfreeall` (library end), `w16t_codefree` (a task's end), **`w16l_endall`** (the last program) |
+| a discardable code segment (`W16CLF_STO`) | `w16l_cstore` | `w16l_segdrop` (discarded), `w16t_codefree`, `w16l_cfreeall`, **`w16l_endall`** |
+| a library's module record (`W16L_MREC`) | the library's load | `w16l_mdrop` (its count 0), **`w16l_endall`** (the last program) |
+| the kept copy of part 5 (`w16_ldk`) | `w16l_keep` | **`w16l_endall`**, last |
+| a DOS with its window, a kept part, the 8087 emulator, the USER heap | `w16_dosup`, `w16_pkeeps`, `w16x_fpin`, `w16_mheap` | as before: `w16_dosend`, `w16_ptdrop`, `w16x_end`, `w16_icend` |
+| a task's missing-import names | `w16_missbind` | `w16l_mtxfree` (task end and last program) |
+
+**`w16l_endall`** (part 5, near, called by `w16_freeprog` last, through
+`w16_ldcall`, on the arm only): each library record that holds a module
+record goes through `w16l_mdrop`; the current module's block, if there is
+one, through `w16l_cfreeall` (its thunks, descriptors and loaded code); the
+task's names through `w16l_mtxfree`; and last the kept copy itself. Freeing
+the copy the routine runs in is safe because `w16l_tfree` only marks the
+block's row free: its selector is based in the store claim and stays valid
+until the routine returns (§50.6.11). `[w16_ldk]` is 0 afterwards, so the
+next program fetches part 5 afresh, with a bind table of its own, instead of
+keeping the last program's.
+
+**Measured** (a debug build of the arm's store: the rows in use and the
+paragraphs they hold, read from the table at the store's first paragraph):
+
+STORE-MEASURE
+
+##### 124.34.1.8 The missing-import names are in the store on the arm
+
+`w16_mtxt` (`W16_NMISS` x `W16_MTXT` bytes) is a block of the store on
+`kern_mega`, and `W16_NMISS` is **64** there again (§124.34.4.7 took it to
+32 to pay for the larger GDI tables).
+
+- **A selector in the context.** `w16_mtxs` (2 bytes of bss) takes `w16_mtxt`'s
+  place in the range of §124.28.2's context list that begins at `w16_nmiss`,
+  so each task has a block of its own, as it had names of its own.
+- **Made at the first missing import** (`w16_missbind`): `w16l_tnew` of
+  `W16_NMISS * W16_MTXT` bytes, 1,024 on the arm, two 512-byte units of the
+  store, zeroed. A program with no missing import makes no block. A refused
+  bind (no block) counts as the table being full (§124.12's refusal).
+- **Given back** at the task's end (`w16t_end`) and at the last program's
+  (`w16l_endall`), with `[w16_nmiss]` = 0, so a program started in the same
+  instance names its imports into a fresh block.
+- **Reading a name:** `w16_mslot` answers the slot's OFFSET in the block
+  (DI = slot * 16); the sites read it as `ES:DI` with ES = `[w16_mtxs]`
+  (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
+  name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
+  is `w16_mtxt`'s address, the segment DS.
+- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
+  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
+  selector would need the descriptor tables. A trace build already trades
+  `W16_NMISS` for its ring's room (§124.17.4).
+
+BYTES-8
+
 #### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
 
 WordPerfect's EXE and its WPCSHAR/WPCPRINT libraries import fifteen GDI functions WIN16 did not have, and one by name. Their handlers are PART 9's (§124.24.1), in `w16wpgdi.inc` (`W16SYS`, near, ending in `ret`; the image is `ICALL`, the library part `SLCALL`); their export rows follow `CombineRgn`'s in `w16api.inc`. They keep no state of their own: **0 image and 0 bss bytes** for the code (the by-name row below is 16 image bytes, §124.34.2's cost line). A region is still ONE rectangle (§124.25.6): a round-cornered or poly-polygon region is its bounding box, as `CreatePolygonRgn`'s is, and no call here makes a region that is more than a rectangle.

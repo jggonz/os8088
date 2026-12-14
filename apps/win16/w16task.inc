@@ -708,6 +708,15 @@ W16TSK w16t_end
     loop .h
     ICALL w16_dosend                ; its files closed, its DOS freed
     ICALL w16x_end                  ; its floating point
+%ifdef W16_MSTO
+    cmp word [w16_mtxs], 0          ; its missing-import names (124.34.1.8)
+    je .nomt
+    push bx
+    mov bx, w16l_mtxfree            ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop bx
+.nomt:
+%endif
     call w16t_codefree
     mov al, [cs:w16t_dead]
     call w16t_gfree
