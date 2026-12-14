@@ -23701,12 +23701,14 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
+#> [Applications] regulusendskirm :: Regulus Run's TEMPORARY END FIGHT debug package (RRDBG_ENDSKIRM=1: QUICK SKIRMISH's E/N keys) in its own tree, build/rrendsk/regulus360.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
+#> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - TEMPORARY, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
 #> [Knobs] RRCGAD=1 :: Regulus Run's CGA pilot store DERIVED at INIT from mode 0Dh's instead of shipped - 1,520 package bytes less, +1,739 resident and ~1.2 s at the CGA door (REGULUS-SPEC 21.8.2); off as shipped
 #> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
-.PHONY: regulus regulusdisk regulusdebug regulusguide
+.PHONY: regulus regulusdisk regulusdebug regulusendskirm regulusguide
 # THE GUIDE (the owner, 2026-12-09): a design reference, never shipped and
 # not in `all`. Every number, word and picture is read out of the sources
 # when it runs (tools/rrguidebook.py's docstring names them), so it is
@@ -23725,6 +23727,22 @@ $(RRDBGSTAMP): | $(BUILD)
 	@touch $@
 regulusdebug:
 	$(MAKE) BUILD=$(BUILD)/rrdebug RRDEBUG=1 $(BUILD)/rrdebug/regulus360.img $(BUILD)/rrdebug/regulus720.img
+# QUICK SKIRMISH's END FIGHT (REGULUS-SPEC 18.26.5.1's DEBUG note, the owner
+# 2026-12-14: "a temporary, DEBUG-BUILD-ONLY addition to quick skirmish that
+# sets up the exact END fights"): RRDBG_ENDSKIRM=1 assembles SHL's E / N
+# keys and NAV's spawn of an END step's ship (rrdbgend.inc, rrenc.py endskirm
+# out of the built REGULUS.ENC). TEMPORARY, and never the shipped package:
+# `regulusendskirm` builds it into a tree of its own; off, SHL and NAV are
+# byte for byte the shipped modules. Stamp-tracked like RRDEBUG.
+RRDBG_ENDSKIRM ?=
+RRDESTAMP := $(BUILD)/.rrdbgend$(if $(RRDBG_ENDSKIRM),-1)
+$(RRDESTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrdbgend $(BUILD)/.rrdbgend-1
+	@touch $@
+regulusendskirm:
+	$(MAKE) BUILD=$(BUILD)/rrendsk RRDBG_ENDSKIRM=1 $(BUILD)/rrendsk/regulus360.img $(BUILD)/rrendsk/regulus720.img
+RRMDEF_rrnav = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
+RRMDEF_rrshl = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
 RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn $(if $(RRDEBUG),rrdbg)
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a module that shares most of its
@@ -23983,6 +24001,10 @@ $(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal
 	@mkdir -p $(RRGEN)
 	python3 tools/rrenc.py pack $@
 $(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
+# (RRDBG_ENDSKIRM's END FIGHT table, above: out of the built pack)
+$(RRGEN)/rrdbgend.inc: $(RRGEN)/regulus.enc tools/rrenc.py
+	python3 tools/rrenc.py endskirm $@ --enc $(RRGEN)/regulus.enc
+$(BUILD)/rrnav.bin $(BUILD)/rrshl.bin: $(RRDESTAMP) $(if $(RRDBG_ENDSKIRM),$(RRGEN)/rrdbgend.inc)
 # THE ROLL'S MINIMUMS (REGULUS-SPEC 23.19.9): the worst roll on the least
 # machine must load 2 mission headers and 4 encounters. A step of its own,
 # AFTER the layout: RR_RUNRAM_LEAST is measured off the built slots, NAV's

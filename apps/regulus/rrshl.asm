@@ -54,6 +54,9 @@
 %include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 %include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
+%ifdef RRDBG_ENDSKIRM
+%include "rrdbgend.inc"              ; GENERATED: DEBUG BUILD ONLY, the END fights (18.26.5.1)
+%endif
 %include "rrgalv.inc"               ; GENERATED: RG_REGFIN, the run's end (18.26.4, 25.8)
 %define NVX_PEER                    ; (NAV's peer rows' offsets: sh_sysname, rrnavx.inc)
 %define NVX_NOCTX
@@ -124,6 +127,10 @@ sh_init:
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
     mov [sh_tier], ax               ; ...tier 0 (26.11), as authored (11.6.3)...
     mov [sh_ar], ax                 ; ...at REGULUS (18.26.5), STOCK (18.26.5.1)
+%ifdef RRDBG_ENDSKIRM
+    mov [sh_dend], ax               ; (DEBUG BUILD ONLY: no END FIGHT, ALL)
+    mov [sh_dleft], al
+%endif
     mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
     mov [sh_rsq], ax                ; (and sh_rsx: no run's save pending)
@@ -1205,6 +1212,10 @@ sh_fbar:
 
 sh_f_shint:                         ; (15.8.5) the hints as foot bars
     mov bl, [sh_row]                ; (the YOU and ENEMY rows: the row's TIER
+%ifdef RRDBG_ENDSKIRM
+    call sh_dhint                   ; (DEBUG BUILD ONLY: the END FIGHT's)
+    jc sh_fbar
+%endif
     cmp bl, 2                       ; and the keys that change it - RR_ABI
     jae .ns                         ; 170, 26.11; the YOU row's 18.26.5.1)
     xor bh, bh                      ; (one string: the YOU row's ends at
@@ -1506,6 +1517,10 @@ sh_setup:
 .k2l:
     or bl, bl                       ; (the YOU row: no livery)
     jz .k2b
+%ifdef RRDBG_ENDSKIRM
+    call sh_dkey                    ; (DEBUG BUILD ONLY: E and N, 18.26.5.1)
+    jc .redraw
+%endif
     cmp al, 'L'
     jne .k2b
     mov al, [sh_liv]
@@ -1602,7 +1617,13 @@ sh_setup:
     jb .stk
     or byte [es:RRST_RUN + RRRN_PERKS + RRPB_JINK], RRPM_JINK
 .stk:
+%ifdef RRDBG_ENDSKIRM
+    call sh_dgo                     ; (DEBUG BUILD ONLY: ZF=0 an END FIGHT)
+%endif
     mov al, RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_SKIRM  ; NAV's next tick
+%ifdef RRDBG_ENDSKIRM
+    jnz .reg                        ; (...always at REGULUS: its tier 7)
+%endif
     cmp byte [sh_ar], 0             ; sets it up (RRSNF_NEW): the player at
     je .reg                         ; a random place of the system, the
     or al, RRSNF_GEN                ; ENEMY row's ship a fight (FLT) - in
@@ -1616,6 +1637,147 @@ sh_setup:
     mov [es:RRST_SCEN + RRSN_AREA], al
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
+
+%ifdef RRDBG_ENDSKIRM
+; --- QUICK SKIRMISH's END FIGHT: DEBUG BUILD ONLY (RRDBG_ENDSKIRM) ------------
+; REGULUS-SPEC 18.26.5.1's DEBUG note (2026-12-14). On the ENEMY row E steps
+; the END pilot OFF / 1..RRDE_NPIL (rrenc's card order) and N the fight: ALL
+; (the pilot's RRDE_NF fights in route order, one after another) or one of
+; them. Enter then flies REGULUS (tier 7, as at the end) with no ENEMY-row
+; ship: NAV's nv_dend spawns the END step's ship as ne_fire does (rrenc.py
+; endskirm's table, read out of the built REGULUS.ENC). The YOU row's class
+; and PLAYER TIER stand.
+
+; sh_dkey - AL = the typed key (upper case), the ENEMY row: CF=1 taken
+; (AX BX clobbered), else CF=0 and every register kept
+sh_dkey:
+    push ax
+    push bx
+    mov bx, sh_dend
+    mov ah, RRDE_NPIL + 1
+    cmp al, 'E'
+    je .st
+    inc bx                          ; (sh_dfn)
+    mov ah, RRDE_NF + 1
+    cmp al, 'N'
+    je .st
+    pop bx
+    pop ax
+    clc
+    ret
+.st:
+    mov al, [bx]
+    inc ax
+    cmp al, ah
+    jb .p
+    xor al, al
+.p:
+    mov [bx], al
+    pop bx
+    pop ax
+    stc
+    ret
+
+; sh_dhint - BL = the row: CF=1 SI -> the END FIGHT's hint (the ENEMY row,
+; a pilot chosen), else CF=0 and SI, BX kept. Clobbers AX
+sh_dhint:
+    cmp bl, 1
+    jne .no
+    mov al, [sh_dend]
+    or al, al
+    jz .no
+    push bx
+    dec ax
+    mov ah, RRDE_NAMEW
+    mul ah
+    add ax, rrde_name
+    mov si, ax
+    mov bx, sh_s_dend + 4
+.n:
+    mov al, [si]
+    mov [bx], al
+    inc si
+    inc bx
+    cmp bx, sh_s_dend + 4 + RRDE_NAMEW
+    jb .n
+    mov word [bx + 1], 'AL'
+    mov byte [bx + 3], 'L'
+    mov al, [sh_dfn]
+    or al, al
+    jz .a
+    add al, '0'
+    mov ah, '/'
+    mov [bx + 1], ax
+    mov byte [bx + 3], '0' + RRDE_NF
+.a:
+    pop bx
+    mov si, sh_s_dend
+    stc
+    ret
+.no:
+    clc
+    ret
+
+; sh_dgo - ES = STATE, after sh_scen0: ZF=0 an END FIGHT asked for (the
+; request in RRSN_SYSSEED, no ENEMY-row ship, the sequence's rest in
+; sh_dleft / sh_dnext); ZF=1 none (RRSN_SYSSEED 0: no stale request).
+; Clobbers AX BX DX
+sh_dgo:
+    xor dx, dx
+    mov [sh_dleft], dl
+    mov bl, [sh_dend]
+    or bl, bl
+    jz .w
+    dec bx
+    mov al, RRDE_NF
+    mul bl
+    mov bl, [sh_dfn]
+    or bl, bl
+    jz .all
+    dec bx
+    add al, bl
+    jmp short .q
+.all:
+    mov byte [sh_dleft], RRDE_NF - 1
+.q:
+    mov dl, al
+    mov dh, RRDE_MAGIC
+    inc ax
+    mov [sh_dnext], al
+    mov byte [es:RRST_SCEN + RRSN_ENEMY], 0FFh  ; (FLT spawns nobody)
+.w:
+    mov [es:RRST_SCEN + RRSN_SYSSEED], dx
+    or dx, dx
+    ret
+
+; sh_dchain - AL = the flight's result, ES = STATE: an END sequence's fight
+; WON with more to come -> CF=1: the result cleared (the flight goes on),
+; the shield and the energy full again (the jump to the next body would
+; refill them; the hull, the racks and the flares stand) and the next
+; fight asked of NAV. Else CF=0. Clobbers AX
+sh_dchain:
+    cmp al, FRES_WON
+    jne .no
+    cmp byte [sh_dleft], 0
+    je .no
+    dec byte [sh_dleft]
+    mov byte [es:FS_result], FRES_NONE
+    mov al, [sh_dnext]
+    inc byte [sh_dnext]
+    mov ah, RRDE_MAGIC
+    mov [es:RRST_SCEN + RRSN_SYSSEED], ax
+    mov ax, [es:FS_pstat + FSS_shield_max]
+    mov [es:FS_pshield], ax
+    mov ax, [es:FS_pstat + FSS_energy_max]
+    mov [es:FS_penergy], ax
+    stc
+    ret
+.no:
+    clc
+    ret
+sh_s_dend:  db 'END ????? ??? |E| END |N| FIGHT |ENTER| FLY', 0
+    RRDE_NAMES
+%endif
 
 ; sh_scen0 - ES = STATE, RRST_SCEN set as every start sets it: SETUP's
 ; ships, a fresh seed off the tick counter, RRSNF_SET | RRSNF_NEW
@@ -2175,6 +2337,10 @@ sh_flight:
     mov al, [es:FS_result]
     or al, al
     jz .x
+%ifdef RRDBG_ENDSKIRM
+    call sh_dchain                  ; (DEBUG BUILD ONLY: CF=1 the END
+    jc .x                           ; sequence's next fight asked for)
+%endif
     cmp byte [sh_mode], RRMO_FLIGHT ; a SYSTEM flight's encounter that ends
     je .rs                          ; any way but your death dissolves (12.8):
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SKIRM  ; the flight goes on
@@ -4997,6 +5163,12 @@ SV sh_tier, 1                       ; ...the enemy's TIER, 0..7 (sh_ptier + 1:
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
                                     ; (sh_tier + 1: the tier's word zeroes it)
 SV sh_gseed, 2                      ; the generated system's seed (18.10)
+%ifdef RRDBG_ENDSKIRM
+SV sh_dend, 1                       ; (DEBUG BUILD ONLY, 18.26.5.1) the END
+SV sh_dfn, 1                        ; pilot 0 OFF / 1..6, its fight 0 ALL / 1..n
+SV sh_dleft, 1                      ; ...a sequence's fights still to come
+SV sh_dnext, 1                      ; ...and the next one's index
+%endif
 SV sh_nfp, 4                        ; sh_sysname's far pointer: NAV's nvx_sname
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_row, 1

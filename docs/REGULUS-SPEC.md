@@ -20687,6 +20687,53 @@ never live at once. So SHL needs 40,463 of slot M1's 40,464 (idle 4 -> 1;
 the slot does not move). FLT **+4** (23,730 -> 23,734; W1 idle 10 -> 6).
 REGULUS NEEDS unchanged (425 KB of 454).
 
+**DEBUG BUILD ONLY - QUICK SKIRMISH's END FIGHT (2026-12-14, TEMPORARY).**
+The owner: *"Can you make a temporary, DEBUG-BUILD-ONLY addition to quick
+skirmish that sets up the exact END fights?"* - the six pilots' end
+missions (25.6, 25.8) had never been reached in play, and the playbot's
+competent WREN failed them (26.16). A NASM build knob, **`RRDBG_ENDSKIRM`**
+(`make RRDBG_ENDSKIRM=1`, never set in a shipped build), assembles it;
+off, SHL and NAV are byte for byte the shipped modules (every Regulus
+module and image `cmp`-identical). **`make regulusendskirm`** builds the
+debug package into a tree of its own, `build/rrendsk/regulus360.img` (and
+`regulus720.img`), so `build/` is never a knob build.
+
+- **The fights** come out of the BUILT `REGULUS.ENC`, not a copy:
+  `rrenc.py endskirm` (`end_fights`, `emit_endskirm`) reads every END
+  set's (27..32) STEP records that spawn a ship - `ER_SHIP`, `ER_SFAC`,
+  `ER_SPAWN`, the bytes `ne_fire` reads - in route order into
+  `rrgen/rrdbgend.inc`, and refuses what the debug arm does not do (a
+  spawn other than `SP_FIGHT`, a giver's or rival's faction, unequal fight
+  counts). `rrenc --selfcheck` holds the table to the pilot sets' fight
+  steps (red arm: the faction misread).
+- **The keys**, on SETUP's ENEMY row: **E** steps the END pilot OFF /
+  VANCE / BRAKA / ODA / MOREL / TALIA / ISKRA (card order), **N** the
+  fight: **ALL** (the pilot's three, one after another) or **1/3..3/3**.
+  With a pilot chosen the row's hint is `END <PILOT> <ALL|n/3> |E| END |N|
+  FIGHT |ENTER| FLY`. The YOU row's class and PLAYER TIER (T) stand; the
+  ENEMY row's ship, tier and livery are not used.
+- **Enter** flies a skirmish at **REGULUS** whatever the SYSTEM row says
+  (tier 7, faction THE ORG - the end's system), `RRSN_ENEMY` 0FFh (FLT
+  spawns nobody) and the request in the REGULUS skirmish's otherwise
+  unread `RRSN_SYSSEED` (0EDh high, card x 3 + fight low; 0 when no END
+  fight, so no request is ever stale). NAV's first flying tick (`nv_dend`)
+  takes it once and spawns exactly as `ne_fire` places an `SP_FIGHT`
+  step: `si_fight` with the record's faction in `SI_FAC` (the node's tier
+  7, a fighter's profile, ENEMY_HU dead ahead, the faction's pilot), the
+  record's hull over the ladder's. What differs from the real end is the
+  PLACE: a skirmish's random open-space point, not the REGULUS body or the
+  APPROACH's stand-off, and no talk before the fight.
+- **ALL**: a fight WON with more to come (SHL's `sh_dchain`, at the
+  result) clears the frozen result, refills the SHIELD and ENERGY (the
+  jump to the next body would) and asks NAV for the next fight; the HULL,
+  the racks and the flares carry over, as they do on the route. The last
+  fight's WON, any loss, escape or lost contact is the skirmish's RESULT
+  as ever.
+- Costs, the debug build only: SHL +323 bytes, NAV +90; REGULUS NEEDS
+  443 KB of 454. Delete the knob's blocks (`%ifdef RRDBG_ENDSKIRM` in
+  `rrshl.asm` and `rrnav.asm`, the Makefile's `RRDBG_ENDSKIRM` lines,
+  `rrenc.py`'s `endskirm`) when the end fights are tuned.
+
 #### 18.26.6 Versions, bytes and checks
 
 `GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's

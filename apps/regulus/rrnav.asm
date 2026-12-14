@@ -42,6 +42,9 @@ NV_VER      equ 0x0400          ; INFO's answer: Wave N4
 %endif
 
 %include "rrnavq.inc"
+%ifdef RRDBG_ENDSKIRM
+%include "rrdbgend.inc"          ; (DEBUG BUILD ONLY: 18.26.5.1)
+%endif
 
     RR_MODULE RRM_NAV, RRS_M2
         RR_VERB nv_init         ; 0 INIT
@@ -268,6 +271,39 @@ nv_reinit:
     call nv_bstart
     call nv_bfinish
     jmp ne_reset                ; (23.5.4) no encounter live; HERE no arrival
+
+%ifdef RRDBG_ENDSKIRM
+; nv_dend - DEBUG BUILD ONLY (RRDBG_ENDSKIRM; REGULUS-SPEC 18.26.5.1's DEBUG
+; note, 2026-12-14): QUICK SKIRMISH's END FIGHT. SHL leaves the request in
+; a REGULUS skirmish's otherwise unread RRSN_SYSSEED - RRDE_MAGIC high, the
+; fight's index (card x RRDE_NF + fight) low; taken once, it is that END
+; step's spawn exactly as ne_fire places an SP_FIGHT: si_fight with the
+; record's faction (SI_FAC), the record's hull over the ladder's. The table
+; is rrenc.py endskirm's, read out of the built REGULUS.ENC. DS = STATE,
+; ES = ours. Clobbers AX BX CX DX SI
+nv_dend:
+    mov al, [RRST_SCEN + RRSN_FLAGS]
+    and al, RRSNF_SKIRM | RRSNF_GEN ; (REGULUS's: tier 7, as at the end)
+    cmp al, RRSNF_SKIRM
+    jne .x
+    mov bx, [RRST_SCEN + RRSN_SYSSEED]
+    cmp bh, RRDE_MAGIC
+    jne .x
+    mov word [RRST_SCEN + RRSN_SYSSEED], 0  ; (once)
+    cmp bl, RRDE_NPIL * RRDE_NF
+    jae .x
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:rrde_fight + bx]    ; AL the hull, AH the faction
+    mov [SI_FAC], ah
+    push ax
+    call si_fight
+    pop ax
+    mov [NV + NVB_SPAWN + 1], al
+.x:
+    ret
+    RRDE_FIGHTS
+%endif
 
 ; nv_skpos - SETUP's SKIRMISH (RR_ABI 162, REGULUS-SPEC 18.26.5; normative
 ; rrnav.skirm_place): NP_U = the player's place, su - an OPEN-SPACE point
@@ -1422,6 +1458,9 @@ nv_tick:
                                 ; si_tick sets HERE's bit)
     call si_tick                ; ...and its sites (22.9, 22.10)
     call nv_watch               ; (27.7) STRANDED's retest
+%ifdef RRDBG_ENDSKIRM
+    call nv_dend                ; (DEBUG BUILD ONLY: 18.26.5.1's END FIGHT)
+%endif
     ; 1 the keys
     mov al, [es:nv_inp + 1]
     and al, NV_KEYS
