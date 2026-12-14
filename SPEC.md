@@ -252007,7 +252007,7 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64; 32 on kern_mega from §124.34.4.7 until §124.34.1.8) different
+- more than `W16_NMISS` (64 on both arms; §124.34.1.8) different
   imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
@@ -261364,6 +261364,9 @@ with its own lifetime, an ES-addressed name at all three sites, and the
 host readers `w16trace.py` and `w16miss.py` to follow a protected-mode
 selector out of a memory dump. That is more code and risk than the bytes
 justify.
+
+§124.34.1.8 later did move `w16_mtxt` into the store, and `W16_NMISS` is
+64 on kern_mega again. The halving described above is history.
 
 Real mode keeps 16, 16 and 64: WordPerfect does not run there.
 
