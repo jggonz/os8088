@@ -315,17 +315,18 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "326856e52",
-  "strings": "52febd13c8643303",
-  "why": "merge of elendilon (byte-aligned layout, names carry a space) with the VESA/MCGA branch: wide face on MCGA, Force Color live on VESA, the Ink button and the gone restart note - page corrected for the first three; layout pixels are below its detail"
+  "stamped": "46c1df95c",
+  "strings": "cc82f9fe247c99e5",
+  "why": "cpwide.inc: the Backup row in the SYSTEM group and its header line; page's group list corrected"
  },
  "CTRL_DRV": {
   "sources": [
-   "kernel/ctrl.inc"
+   "kernel/ctrl.inc",
+   "kernel/cpbak.inc"
   ],
-  "stamped": "c3f78a768",
-  "strings": "841ecd84ecac7f67",
-  "why": "Checked the Dock page labels and controls and documented its initial CGA selections and saved choices."
+  "stamped": "46c1df95c",
+  "strings": "791c7ca518a9b259",
+  "why": "Backup page (SPEC 31.17): section written for Back Up/Restore, the one-drive hold and its toasts; intro names it"
  },
  "CWORD": {
   "sources": [],
@@ -1259,9 +1260,9 @@
  },
  "SYSTEM_CFG": {
   "sources": [],
-  "stamped": "e4576a70",
+  "stamped": "46c1df95c",
   "strings": null,
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "why": "Good-to-know bullet: the Control Panel's Backup page carries SYSTEM.CFG to a new disk"
  },
  "TALLX_F88": {
   "sources": [],

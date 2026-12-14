@@ -640,7 +640,7 @@ cpw_lbuild:
 ; the static layout: 80h|n is heading n, a byte below 80h a record, FEh the
 ; driver pages and FFh the end (SPEC.md 135.3)
 cpw_lay:
-    db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD
+    db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD, CP_IBAK
     db 0x81, CP_IDRV, CP_IVID, CP_ISND, 0xFE
 %ifdef WAL_PAGE
     db 0x82, CP_ITHM, CP_IWAL, CP_IDOCK, 0xFF   ; (SPEC.md 136.7.1)
@@ -880,6 +880,7 @@ cpw_rtab:
     CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
     CPWREC CP_IFDD,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dfdd
     CPWREC CP_IKEY,   CWI16_KEYB,   CWI32_KEYB,   cpw_s_dkey
+    CPWREC CP_IBAK,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dbak ; 31.17: a disk
 %if ($ - cpw_rtab) / 4 != CP_ITEMS
   %error "cpwide: cpw_rtab needs one row per static record (CP_ITEMS)"
 %endif
@@ -1480,6 +1481,7 @@ cpw_s_ddck: db 'Where the dock sits, and whether it hides.', 0
 cpw_s_dwal: db 'Cover the desktop with a repeating picture.', 0
 cpw_s_dfdd: db 'The floppy drives this machine has.', 0
 cpw_s_dkey: db 'The keyboard layout, and a place to try it.', 0
+cpw_s_dbak: db 'Copy the settings to a floppy, and back.', 0
 cpw_s_ddrv: db 'Settings this driver publishes.', 0
 cpw_s_small: db 'Close and reopen the Control Panel.', 0
 cpw_s_st1:  db 'K free - ', 0      ; these three END TO END: cpw_status

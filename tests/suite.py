@@ -7636,7 +7636,7 @@ SOAK = [
     Row("cpwide", "soak", py("tests/cpwide.py"), 10.0,
         "The wide Control Panel on a VGA desktop (SPEC.md 135): the panel "
         "opens 618x408 on 640x480; the page list selects Drivers, Theme, "
-        "Display and Dock (each answered by cp_sel); the Drivers page drawn "
+        "Display, Backup and Dock (each answered by cp_sel); the Drivers page drawn "
         "after Theme and after Display is pixel for pixel the one drawn "
         "first (QA-3, 135.5.1); the hosted Dock page puts the Dock on the "
         "left and the next open is COMPACT, whose Dock page puts it back and "
@@ -7644,6 +7644,19 @@ SOAK = [
         "drives the wide face - the compact rows are pinned (tests/cpface.py)",
         needs=("qemu", "nasm"), timeout=180,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("cpbackup", "soak", py("tests/cpbackup.py"), 50.0,
+        "SPEC.md 31.17: the Control Panel's Backup page, by its two buttons "
+        "and the Standard File dialog. Back Up... writes B:\\SETTINGS.CFG, "
+        "read on the host (os88flush) as an ordinary file and a SYSTEM.CFG "
+        "whose 'SM' is the live Pre-emptive; Restore... refuses a JUNK.CFG "
+        "with no restart; with Cooperative saved AND owed in the panel, "
+        "Restore... from B: writes the backup over A:\\SYSTEM.CFG byte for "
+        "byte and restarts WITHOUT the flush (it comes up Pre-emptive); and "
+        "with the backup floppy in A: (one drive) the checked file is HELD, "
+        "'Insert the system disk', until the system disk is back and Restore "
+        "is pressed again. Red with a flushing restart (leg 3 comes up "
+        "Cooperative). Measured 31-50s",
+        needs=("marty", "mtools"), wants=("build/os8088-360.img",)),
     Row("cpwmcga", "soak", py("tests/cpwmcga.py"), 60.0,
         "The wide Control Panel on an MCGA (SPEC.md 39.35.3, 135.2): a "
         "VIDEO=mcga kernel in a private tree on QEMU's mode 11h; vid_kind 5 "

@@ -571,7 +571,12 @@ CP_ITHM   equ 4
 %endif
 %endif
 
+%ifdef OS88_DRIVERS
+CP_IBAK   equ CP_ITEMS - 1      ; Backup appends after Keyboard (SPEC.md 31.17)
+CP_IKEY   equ CP_ITEMS - 2      ; Keyboard appends without renumbering peers
+%else
 CP_IKEY   equ CP_ITEMS - 1      ; Keyboard appends without renumbering peers
+%endif
 
 ; How many static rows the list is showing RIGHT NOW - CP_ITEMS, or one fewer
 ; when the Display page is hidden. It is the boundary between a static row and
@@ -2176,7 +2181,13 @@ modc_e_ondrag:                  ; CPE_ONDRAG, entered FAR (see kretf_bp)
     jne .drag                   ; COMPLETION (SPEC.md 136.12.1): fdlg_reap
     cmp di, fdlg_name           ; calls the drag edge we handed it, DI = its
     jne .drag                   ; answer - ahead of the wide face's forward,
-    jmp cp_brw_done             ; so both faces' Browse land here
+%ifdef OS88_DRIVERS             ; so both faces' Browse land here - and the
+    cmp byte [cp_sel], CP_IBAK  ; Backup page's two (SPEC.md 31.17): the
+    jne .brw                    ; chooser is modal, so the page that opened
+    jmp cp_bk_done              ; it is the page still selected
+.brw:
+%endif
+    jmp cp_brw_done
 .drag:
     CPWF CWV_DRAG
 cp_ondrag_x:
@@ -5132,6 +5143,8 @@ CPS cp_s_ksave, 'Until the next restart'
 %endif
 TOASTSTR cp_s_kfailed, 'Keyboard not loaded'
 
+%include "cpbak.inc"            ; the Backup page (SPEC.md 31.17), in .modu
+
 %ifdef OS88_DRIVERS
 ; =============================================================================
 ; The Floppy page (SPEC.md 31.14)
@@ -7434,6 +7447,9 @@ cp_flush_close_x:
     call COLD_SEG:kl_control_x
     pop dx
     pop ax
+%ifdef OS88_DRIVERS
+    call cp_bk_drop             ; a restore still waiting for the system disk
+%endif                          ; gives its claim back (SPEC.md 31.17)
 %ifdef OS88_RTC
     cmp byte [clk_dirty], 0     ; THE HARDWARE CLOCK FIRST (SPEC.md 37.94), and
     je .cfg                     ; before the floppy: this is port I/O in
@@ -9562,6 +9578,9 @@ cp_items:
 %endif                                                         ; reads none
 cp_items_key:
     CPITEM cp_s_key,   cp_key_paint,   cp_key_click,   cp_key_ctls
+%ifdef OS88_DRIVERS             ; SPEC.md 31.17: SYSTEM.CFG to a file and back,
+    CPITEM cp_s_bak,   cp_bak_paint,   cp_bak_click,   cp_bak_ctls ; which
+%endif                          ; kern_small, reading none, has no use for
 cp_items_end:
 CP_ITEMS  equ (cp_items_end - cp_items) / CP_ISTRIDE
 %if CP_IVID >= 8 || CP_ITEMS > 16
@@ -9592,6 +9611,7 @@ CPS cp_s_time,  'Date/Time'
 %ifdef OS88_DRIVERS
 CPS cp_s_drv,   'Drivers'
 CPS cp_s_fdd,   'Floppy'
+CPS cp_s_bak,   'Backup'
 %endif
 %ifdef VID_EXT                  ; 'Display' is the VESA row's title's TAIL,
 cp_s_vid    equ drvt_vesa + 5   ; 'VESA Display' (DRV_TITLES, driver.inc - in

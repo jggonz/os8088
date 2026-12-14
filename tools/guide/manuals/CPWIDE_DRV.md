@@ -40,7 +40,7 @@ Control Panel.** Do that and it opens in the layout that fits.
 ## The window
 
 The list on the left has three groups. **SYSTEM** holds Scheduler, Date/Time,
-Keyboard and Floppy. **HARDWARE** holds Drivers, Display and Sound, and the
+Keyboard, Floppy and Backup. **HARDWARE** holds Drivers, Display and Sound, and the
 page of each loaded driver that has one, such as Hard Drive or Ethernet.
 **APPEARANCE** holds Theme, Wallpaper and Dock. Click a page to show it.
 

@@ -50,8 +50,9 @@ from os88geom import (KERNEL_SEG, MAX_WIN,                       # noqa: E402
 # kernel/ctrl.inc's page records
 CP_ISCH, CP_ITIME, CP_IDRV, CP_IVID, CP_ISND = 0, 1, 2, 3, 4
 CP_ITHM, CP_IWAL, CP_IDOCK, CP_IFDD, CP_IKEY = 5, 6, 7, 8, 9   # 136.8.1: Wallpaper is 6
+CP_IBAK = 10                                    # 31.17: Backup, after Keyboard
 # kernel/cpwide.inc's list: cpw_lay, and the pitches cpw_lbuild lays it at
-LAY = [("head",), CP_ISCH, CP_ITIME, CP_IKEY, CP_IFDD,
+LAY = [("head",), CP_ISCH, CP_ITIME, CP_IKEY, CP_IFDD, CP_IBAK,
        ("head",), CP_IDRV, CP_IVID, CP_ISND,
        ("head",), CP_ITHM, CP_IWAL, CP_IDOCK]
 CPW_LT0, CPW_HH, CPW_HG, CPW_RH, CPW_GG = 4, 13, 3, 20, 6
@@ -224,6 +225,10 @@ def main():
     page(CP_IDRV, "Drivers")
     check("QA-3: Drivers after Display is Drivers as first drawn",
           drivers_area("04-drivers-after-display") == first)
+
+    # --- 3b. the Backup page, HOSTED (31.17, 135.3) ----------------------
+    page(CP_IBAK, "Backup")
+    dump("04b-backup")
 
     # --- 4. the work area (QA-1) -----------------------------------------
     page(CP_IDOCK, "Dock")

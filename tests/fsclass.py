@@ -159,11 +159,14 @@ with os88ui.boot(SYS, apps="build/apps360.img", machine=MACHINE,
 
     # --- M ------------------------------------------------------------------
     # The RAM disk's page is the SECOND driver page now: pages are listed by
-    # class and the cable's (5) comes before its (8). Eight static rows and
-    # two driver pages is ten, so the list SCROLLS (SPEC.md 31.1.5): eight
-    # rows from [cp_ltop] and the arrows in the ninth's place.
+    # class and the cable's (5) comes before its (8). The static rows
+    # ([cp_nst], eleven on kern_big since Backup, SPEC.md 31.17) and two driver
+    # pages overflow the pane, so the list SCROLLS (SPEC.md 31.1.5): eight
+    # rows from [cp_ltop] and the arrows in the ninth's place. Press until the
+    # row is in view, bounded by the list's length rather than a count that
+    # the next page record outgrows.
     want = m.read(m.sym("cp_nst"), 1)[0] + 1
-    for _ in range(4):
+    for _ in range(want):
         top = m.read(m.sym("cp_ltop"), 1)[0]
         if want < top + CP_LVIS:
             break
