@@ -182,6 +182,9 @@ def typed1(m, p, lst, press, cells, nrows):
         m.run()
     m.breakpoints([])
     m.run()
+    if RA.ledger_up(m, p, lst):         # (REGULUS-SPEC 20.17: THE LEDGER first -
+        RA.LEDGERS.append(canvas)       # THREAD THE FIELD's takefuel; passed,
+        return typed1(m, p, lst, lambda: m.key("Enter"), cells, nrows)  # the node)
     return (canvas, n, {c: t for c, t in paper.items() if t > 1},
             {c: t for c, t in typing.items() if t > 1})
 

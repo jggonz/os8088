@@ -91,7 +91,7 @@ def drawn(m, p, lst, site, press):
     return rows
 
 
-def typed(m, p, lst, press, cells, nrows):
+def typed(m, p, lst, press, cells, nrows, ledger=False):
     """THE TALK'S PUTS (REGULUS-SPEC 20.4): every st_tput from `press` until
     the node's typing is out (st_tdone) - its paper, its runs, its choices -
     laid onto a canvas of the view's text rows -> the rows as the card shows
@@ -127,7 +127,27 @@ def typed(m, p, lst, press, cells, nrows):
         m.run()
     m.breakpoints([])
     m.run()
-    return canvas, n
+    if not ledger and ledger_up(m, p, lst):     # (REGULUS-SPEC 20.17) THE LEDGER
+        LEDGERS.append({r: "".join(c).rstrip() for r, c in enumerate(canvas)})
+        return typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)  # passed: the
+    return canvas, n                            # node after it, as before it
+
+
+LEDGERS = []        # typed(): every LEDGER page passed (its rows), REGULUS-SPEC 20.17
+
+
+def ledger_up(m, p, lst):
+    """(REGULUS-SPEC 20.17) a talk's LEDGER page is up: the pages' stage
+    holds a talk and st_tsum (over st_cpg, past the pages' own fields) is 1"""
+    return (stn(m, p, lst, "st_scr")[0] == 2 and stn(m, p, lst, "st_pgk")[0] == 2
+            and stn(m, p, lst, "ST_POVEND")[0] == 1)
+
+
+def past_ledger(m, p, lst):
+    """a key on the LEDGER when it is up (a choice pressed by a bare key)"""
+    if ledger_up(m, p, lst):
+        m.key("Enter")
+        p.wait_ticks(4)
 
 
 NAME_YS = set()     # typed(): the view y of every put in text row 0
