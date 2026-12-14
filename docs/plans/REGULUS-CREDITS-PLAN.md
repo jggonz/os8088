@@ -10,8 +10,11 @@ mission gen to 4 per system (regardless of the number of stations), because
 it's the 'lots of stations' systems that earn so much."*
 
 **Round 1 (parts 1-6) was MEASUREMENT** - no balance number moved, part 6
-a proposal; ROUND 2 (next) measured again with every reward valued and
-BUILT the cap and the five grades. Every figure below is the host models'
+a proposal; ROUND 2 measured again with every reward valued and BUILT the
+cap and the five grades; **ROUND 3 (next) corrects round 2** with the
+owner's play - a step-eats-encounter bug BUILT, the fight cap and the
+trade look-ahead fixed in the instrument, an honest player flown, and a
+missile and re-balance PROPOSAL. Every figure below is the host models'
 (`rrmsn`, `rrship`, `rrgal`, `rrenc`, `rrplay`) on the tree of this commit,
 produced by `tools/rrecon.py` (new; `--selfcheck`). Nothing here is
 predicted for real hardware: it is an economy, not a timing.
@@ -19,6 +22,384 @@ predicted for real hardware: it is an economy, not a timing.
 Related: docs/REGULUS-SPEC.md 24.8 (pay), 24.9 (the board), 28 (trade);
 docs/plans/REGULUS-ECONOMY-PLAN.md (fuel and trade by role);
 docs/REGULUS-PLAYBOT.md (the playbot this rides on).
+
+## ROUND 3 (2026-12-14): the owner's play, a bit bug, and an honest player
+
+**What the owner said** (he plays the game constantly): a mission step
+DOES use up its place's encounter (*"when you go to a location, it gets
+marked '.' - so if you get a mission, go to that spot before you do its
+encounter, then go back again, its marked '.' and thus, no encounter"*);
+he never fires missiles (*"missiles are useless"*) and rarely a flare,
+so rearming is a cost he has almost forgotten; fights never end in a
+stalemate (*"at any tier vs any tier - I can always win them - so
+something is still up with the bot"*); he never pays a bribe; trade
+should work because the systems ahead roll their wants from what earlier
+systems make; and a second stack should be a DIFFERENT good. Then (the
+owner, through the integrator): **do not balance against a no-missile
+player** - missiles are meant to be useful, so the measurement player
+fires them CONSERVATIVELY, keeps a reserve and pays its rearm; the
+missile proposal must make a typical encounter's rearm not eat its
+gains.
+
+Round 3 found **one guest bug** (built: R3.1), **two instrument bugs** that
+round 2's numbers stood on (R3.3: the fight cap; R3.4: the trade
+look-ahead), and flew an **honest player** (R3.2). Every number below is
+the host models' on this commit, 100 galaxies (seeds 1-100), cap 4
+(24.9.4), `tools/rrecon.py` (amended; `--selfcheck`). Nothing is
+predicted for real hardware.
+
+### R3.1 BUILT: a mission step never uses up its place's encounter (REGULUS-SPEC 23.5.5.1)
+
+**The owner was right and A.2 was wrong.** In the guest, an ARRIVAL asks
+`ne_entry`, which asks the mission LOG first (`ne_mfind`, 24.4.4) - so an
+ARRIVE step at a place fires INSTEAD of the pool's roll there - and
+`si_tick` then sets the place's WHERE YOU HAVE BEEN bit (it sets HERE's
+bit every tick). `ne_fire` setting no bit for a step (23.5.5, 2026-12-11)
+did not help: the arrival's own bit did it. The place read `.` and its
+encounter was never had, on that visit or any later one. Round 2 missed
+it twice: `rrecon slots` measured the ROLL and the POOL (which missions
+do not move), and `rrplay.Run.at_poi` fired the step AND rolled the
+encounter on the same arrival - a host twin more generous than the guest.
+And `ne_mres` resolves a step to an UNVISITED place of its classes first
+(24.4.4), so steps land exactly on the places whose encounter is still to
+come.
+
+**The fix** (the owner's rule kept for the encounter itself: the `.`
+now means the place's ENCOUNTER is resolved, never that a step happened
+there): when a step fires, `NE_KEEP` (NE + 42, NAV's live NE block, not
+saved) holds its place + 1, and `si_tick` sets no bit for HERE while HERE
++ 1 is `NE_KEEP`; any arrival (`ne_check`'s HERE change, `ne_lane`) clears
+it. So after the step the place stays unvisited; away and back, the
+arrival rolls (the step is FIRED, the log no longer answers) and that fire
+- or the roll's miss - sets the bit. One step an arrival (`ne_mfind`'s
+first). A save while sitting at such a place forfeits the deferred
+encounter on CONTINUE (`ne_reset`: HERE is not an arrival), as 23.5.6
+forfeits an event in progress.
+
+- **Bytes**: NAV image **+24** (34,028 -> 34,052; slot M2's free 11 -> 3):
+  `ne_fire` 5 (`inc bx`, `mov [NE_KEEP], bl`), `ne_check` 5, `ne_lane` 5,
+  `si_tick` 9. `NE_SIZE` 42 -> 44 (inside `RRNV_MAX`).
+- **Versions**: none. No `RR_ABI` (NE is NAV's own; SCR includes
+  `rrnavq.inc` but reads no new byte), no `RR_SIMVER` (the bit is not the
+  simulation's, 17.12.1.4), no save version (NE is not saved). RR_ABI stays
+  192, RR_SIMVER 77, REGULUS.SAV v22.
+- **Host twin**: `rrenc.arrival_sets_bit(step_fired)`; `rrplay.Run.at_poi`
+  fires ONE step an arrival and, when one fired, neither rolls nor sets
+  the bit. `rrplay.STEP_EATS` (a measurement knob, off) models the old
+  guest.
+- **Test**: `t_regulus_msnmod`'s `arrivestep` (63 checks): 229 ARRIVE
+  steps over 4 galaxies placed at a POI of the home system - the arrival
+  (`ne_check`) fires the STEP, two `si_tick`s leave the bit clear; HERE
+  open space and back, the arrival fires `rrenc.poi_entry`'s record (73 of
+  the 229 places had one) and sets the bit. **Red arm**: `si_tick`'s `je`
+  made two NOPs - the step's arrival sets the bit and the row fails. The
+  SHORT-step red arm (`ne_fire`'s `jmp` NOPped) now NOPs the `inc bx` too.
+
+**What it was worth** (the honest player of R3.2 without buying, B,
+against the same player under the OLD rule, F; G takes no missions): the
+old rule cost **1.31 encounters a system - 4.53 events a system against
+5.84, 22% of them, ~11.6 a run** - and with no missions at all the player
+meets 5.98. So missions DID eat encounter locations, about one a system,
+on the very places steps prefer (unvisited ones). After the fix a path
+player meets 5.84, within 0.14 a system of a player taking no missions
+(the measurement player looks at every place once more after its steps;
+the guest asks for a re-arrival - leave the POI and come back).
+
+### R3.2 THE HONEST PLAYER: what it is, and what it earns
+
+`rrecon play` grew the owner's play (`--honest --buy --goods 2 --pilot
+person-c`):
+
+- **Fights every interception, never flees, pays no parley**
+  (`PathPolicy.on_intercept`, `on_parley`): *"I can always win them"*,
+  *"bribes - not a choice I have been making"*.
+- **Fires missiles CONSERVATIVELY** (`rrplay.ConservePilot`,
+  `conserve_input`, the pilot key `.C`): the ALT only when the missile is
+  likely to LAND (the enemy has no flare left) or to FINISH the fight (the
+  enemy's shield + hull at most the rack x the damage), never the rack's
+  last round but for a finish; a FLARE only when an enemy missile is
+  actually inbound (within 1,200 hu, rrsim's bot's own test) - the PERSON
+  hands drop one whenever an enemy missile is in the air. Rearm stays in
+  the books.
+- **Buys upgrades as it goes** (`outfit_buy`): END_ORDER's next grade (all
+  to 2, the 3s, then TURN SPEED CAPACITY POWER to 4 and 5) whenever the
+  bank holds its price and `BUY_RESERVE` 400 CR (at the level) past it.
+  Those grades are in the fight table's key, so they win the fights.
+- **Two DIFFERENT goods** (`--goods 2`): each a moderate good made here
+  that a system ahead wants; each sold where WANTED or NEEDED, else dumped
+  at a TRADED bid after `TIRED` 3 systems or at the last system before
+  REGULUS.
+- **The ATLAS trader** (`--cls 5 --bribe --buy --goods 3 --stacks 2`): may
+  pay a parley it reads as lost (Careful's rule) and flee one (Human's),
+  carries three goods, two stacks each.
+
+Runs (100 galaxies each; gross = every reward valued where got, as
+round 2; "encounter income" = event and site talks plus the kills' pods):
+
+| player | gross CR / run | missions | encounters | pods + salvage | trade | costs (% of gross) | rearm CR / run | rearm, % of encounter income | fights / system: won, stalemate or escaped, enemy fled | deaths / run (immortal: counted) | parleys paid / run | events / system |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **A honest WREN, buys, 2 goods** | 25106 | 52% | 9% | 34% | 4% | 24% | 5742 | 55% | 7.92: 91%, 4%, 5% | 0.15 | 0.00 | 5.83 |
+| B honest WREN, no buying, 1 good | 21616 | 54% | 12% | 30% | 4% | 28% | 5281 | 62% | 7.81: 66%, 23%, 0% | 7.87 | 0.00 | 5.84 |
+| C round 2's player (flees, bribes, fires every lock), the instruments fixed | 21924 | 53% | 12% | 31% | 4% | 38% | 5428 | 61% | 7.17: 71%, 22%, 0% | 4.58 | 1.85 | 5.85 |
+| D ATLAS trader (bribes, buys, 3 goods x 2 stacks) | 40542 | 34% | 12% | 53% | 2% | 17% | 6721 | 26% | 7.88: 96%, 4%, 0% | 0.03 | 0.00 | 5.89 |
+| E = A under R3.5's missile proposal | 25587 | 51% | 9% | 35% | 4% | 7% | 1525 | 14% | 7.88: 97%, 2%, 1% | 0.07 | 0.00 | 5.83 |
+| F = B under the OLD step rule (before R3.1) | 20743 | 54% | 11% | 31% | 4% | 28% | 5041 | 62% | 7.08: 66%, 23%, 0% | 7.36 | 0.00 | 4.53 |
+| G = B taking no missions (77 runs: 23 hit rrship's fsold_add overflow) | 8851 | 0% | 32% | 60% | 8% | 40% | 3180 | 42% | 5.81: 64%, 22%, 0% | 6.75 | 0.00 | 5.98 |
+| H = A, 2 stacks, under R3.4's trade proposal | 25468 | 51% | 9% | 33% | 6% | 24% | 5730 | 56% | 7.88: 91%, 4%, 5% | 0.18 | 0.00 | 5.82 |
+
+- **The honest buying WREN (A) reaches the owner's END STATE in 83 of 100
+  runs** (TURN SPEED CAPACITY POWER 5 / RATE REGULATOR 3 / OUTPUT STORE
+  2; the commonest end exactly that), completed at the **6th system of
+  the path** (median; 25% 6, 75% 7) - **and still holds ~8,566 CR
+  (median) at REGULUS** after spending 6,652 (median 6,758) on 29.6
+  grades. Round 2's ladder (B.2) was priced to the whole END
+  worth of a player that never bought and fled what it could not win;
+  the player that buys wins the fights (91% won against 66% for the same
+  player not buying, B), and every won fight drops a pod.
+- **Against the target** (missions ~45%, encounters ~20%, trade ~15%,
+  mining / scavenging / pods ~20%), the honest WREN is at **missions 52,
+  encounters 9, pods + salvage 34 (pods 32), trade 4**. Pods are the
+  surprise: a WREN that wins its fights earns a third of its income from
+  kill pods - 430 CR a system in column 0 rising to ~1,900 in column 7 -
+  and encounter TALKS are under half their target.
+- **Rearm is 55% of encounter income** for the honest WREN (5,742 CR a run,
+  65-120 CR a fight): under today's tuning even a conservative player
+  fires ~1 missile and ~1 flare a fight - the finishing shot, which an
+  enemy flare usually decoys (R3.5).
+
+### R3.3 THE STALEMATES were the bot giving up (FIXED: `rrplay.FIGHT_CAP`)
+
+Round 2's "fled/escaped" column (2.7 a system at column 3, 8.2 at column
+6) was mostly **`FIGHT_CAP` - rrplay's own 8,000-tick (3.7 min) limit**,
+which ends a fight as a STALEMATE. Measured on rrsim's tick (a stock
+WREN, the PERSON hands, full hull, the enemy at its spawn record, 8 fights
+a tier): at 8,000 ticks tiers 0-2 are won (15 of 16 at tiers 1-2), tier 3
+is 3 won / 5 capped, tier 4 4 / 4, **tiers 5-7 8 of 8 capped** - and in
+every capped fight **the WREN is at full hull (150 / 150)**, the enemy at
+a third to a half of its hull, still being hit in the last 20 ticks: the
+fight was being WON, slowly (the enemy spends ~45% of it in BREAK). With
+the cap lifted, tier 5 CUTTER / RAIDER / JALOPY die at 8,056-11,729 ticks
+and tier 7 at 13,446-18,845 (6-9 minutes), the WREN untouched. **The
+owner's "I can always win them" is the tick's answer too.** `FIGHT_CAP` is
+now 30,000 (13.7 min; `rrplay.VERSION` 3 refits the cached tables).
+
+**What is still a stalemate, and is a game rule**: a stock WREN cannot
+kill a tier-5 GUNSHIP - after 40,000 ticks it is at 347 / 414 hull, its
+shields regenerating as fast as the WREN's beam takes them. Upgrades end
+that (the honest buying WREN's stalemates are 4% of its fights, late
+columns). **The enemy's FLIGHT** (it breaks below its flee line and
+jumps: `RES_E_ESCAPED`, "enemy fled") is 5% of the honest WREN's fights -
+a real rule, and round 2 did not count it as a stalemate. **The PLAYER's
+escape** (`RES_P_ESCAPED`: more than `R_BREAK` for `BREAK_TICKS` while the
+enemy is NOT fleeing) only happens when the hands run (Human's `flee`
+rule, or the PERSON overshooting): the honest player never flees.
+*Proposal*: none for the rules - the GUNSHIP-on-a-stock-WREN wall is the
+reason to outfit; a fight that long (the honest WREN's late fights run
+4-9 minutes) is a pacing question for the owner, not an economy one.
+
+### R3.4 TRADE: the owner's model is the code's; round 2 read the wrong wants
+
+**What the code does** (REGULUS-SPEC 28.18.3, `rrship._econ`): a node's
+DEMANDS - 1-2 goods - are drawn from **what its BACKWARD neighbours make
+and it does not** (a neighbour in a lower galaxy column), else from its
+faction's WANTS. So *"systems ahead roll their wants from things previous
+systems made"* is TRUE, one lane deep: on the path (gal_trade, 40
+galaxies) a system demands 1.27 goods, **0.77 of them made by the path's
+previous system (61%)**; the previous system makes 2.16 goods. Looking
+the whole road ahead, **65% of (path system, good it makes) pairs have a
+station that WANTS or NEEDS it further on** (moderate goods 67%), 38% at
+the very next system, then 11%, 6%, 4% ...
+
+**Round 2's "84% unwanted ahead" was an instrument bug.** `rrecon`'s
+look-ahead read the trade roles of systems AHEAD off the run block, where
+a system not yet arrived at has no market key stamped (`run_mkey` 0,
+21.15.4) - so it saw the wrong goods (65 of 77 path systems over galaxies
+1-10 differ from the trade model; the stamped market at arrival is
+right). Fixed: `PathRun.wants_at` reads `rrship.gal_trade`'s demands;
+`--selfcheck` holds them equal, and its red arm (round 2's read) differs.
+With the fix the round-2 player (C) trades **2.0 times a run** (0.77 in
+round 2), ~7 units, **~490 CR profit a trade**.
+
+**Two different goods** (A: up to two held, each sold at a WANT or
+dumped at TRADED after 3 systems): 2.76 trades a run, 18% of them dumps,
+~390 CR a trade - trade is still **4% of gross**. Why it stays small:
+
+1. **A moderate good is wanted at ONE system ahead, usually the next**,
+   and a node demands 1-2 goods out of its backward neighbours' 2-5, so
+   a system's goods are wanted ahead about two times in three, and the
+   player meets 2-3 such chances a run.
+2. **The quantity**: a stack is `ITEMS[it]['stack']` units, the MADE HERE
+   stock 20 + 0..7, the WANTED cap 10 with the bid falling 5 points a
+   unit (round 2, A.3) - ~6-7 units a trade at ~70 CR profit a unit.
+3. The trade income is ~800-1,100 CR a run against ~25,000 gross.
+
+*Proposals (measured where marked; nothing shipped)*:
+
+| change | wanted somewhere ahead (moderate goods, gal_trade, 40 galaxies) | at the next system | demands a node |
+|---|---|---|---|
+| today (`node_d` 2: 1-2 demands) | 67% | 40% | 1.27 |
+| **+1 want** (`node_d` 3: 1-3, the draws as now) | **82%** | 51% | 1.63 |
+| every backward neighbour's good wanted | 84% | 58% | 1.88 |
+
+- **T1 - a buyer wants more than one thing** (the owner's offer):
+  `TRADE['node_d']` 2 -> 3. 67% -> 82% reach (static).
+- **T2 - volume**: a WANTED / NEEDED station takes 20 units (`cap_d`,
+  `cap_n` 10 -> 20) and its bid falls 2 a unit, not 5 (`d_fall`,
+  `n_fall`), so a second stack of the same good is not sold under cost
+  (round 2's A.3) - and the ATLAS, whose 3 goods x 2 stacks hit the
+  10-unit cap (9.3 units a trade, 284 CR), can sell a hold.
+- **Flown, T1 + T2 with two goods and two stacks** (H, host-patched by
+  `variant_trade.py`): trade **4% -> 6%** of gross, 2.89 trades a run,
+  7.7 units, **569 CR a trade** (390 today). **Not 15%.** A WREN carries
+  two trade cells - a stack of a moderate good is ~6-10 units at ~70 CR a
+  unit of margin - so even 3 trades a run is ~1,700 CR against ~25,000
+  gross. **15% for a WREN needs the margin, not the reach**: WANTED 125%
+  -> ~150% and NEEDED 155% -> ~185% of value (x ~1.5 a unit) and the
+  other incomes brought down (R3.6) - or a 15% target for the ATLAS
+  (which has the hold) and less for the WREN. *The owner's call*; the
+  wants seeded from the FORWARD route's makers (a node's demands drawn
+  from the path behind it) is not needed: 28.18.3 already draws them from
+  the backward neighbours, and 61% of a path system's demands are its
+  path predecessor's goods.
+
+### R3.5 MISSILES: why they are useless, and a retune (PROPOSAL)
+
+Measured on rrsim's tick, a stock WREN (LURCHER rack 2, dmg 40, speed 24,
+turn shift 2, life 200; 4 flares) against 64 enemies (tiers 0, 2, 4, 6;
+four factions; 30,000-tick cap):
+
+- **The player's missile lands 32% of the time** (the PERSON hands fire
+  every lock: 2.0 a fight). **With the enemy's flares taken away it lands
+  100%** (64 of 64). So the missile keeps up perfectly well with what it
+  chases; **it misses because the enemy flares it**: an enemy drops a flare
+  at every inbound missile within `FLARE_R` and each flare decoys at
+  `DECOY_CH` 160/256 (62.5%). A missile that does land does 40 against a
+  tier-4 enemy's ~400-600 shield + hull: 2 missiles x 40 x 32% = 26 damage
+  a fight, for 120 CR.
+- **The enemy's missile** (EMISSILE dmg 32, speed 22) against the WREN
+  with no flares: **30% hits a WREN flying straight at full throttle**;
+  holding a turn (the yaw key held 2, 4 or 8 ticks in 8) makes it WORSE -
+  81%, 90%, 93% - because the turn bleeds the run. *"Turn slightly and the
+  missile can't keep up"* is, in the tick, **"run and it can't keep up"**.
+  With flares: the PERSON hands drop one whenever an enemy missile is in
+  the air and the enemy lands 38-41%; dropped only when it is within
+  1,200 hu (the conservative player) **14%**. A flare's value is its
+  TIMING.
+- **A conservative player can't make them pay today**: holding the missile
+  until the enemy has no flare left almost never fires (enemies keep their
+  1-4 flares - they only spend them on missiles); its finishing shot is
+  fired into an enemy that still has flares and lands 22%.
+
+**The proposal** (asymmetric: the player's missile beats the enemy's
+flare more often, the enemy's missile still loses to a well-timed flare;
+`variant.py` below patches the host to measure it - nothing shipped):
+
+| knob | today | proposed |
+|---|---|---|
+| LURCHER damage (`WEAPONS[W_LURCHER]['rec']['dmg']`, = `rrsim.MISSILE`) | 40 | **100** (a hit is a quarter of a mid-tier pool) |
+| an ENEMY flare decoys a player missile (`DECOY_CH`, split by dropper) | 160/256 | **64/256** |
+| a PLAYER flare decoys an enemy missile | 160/256 | 160/256 (unchanged) |
+| a missile round (`WEAPONS[W_LURCHER]['rnd']`) | 60 CR | **15 CR** |
+| a flare (`STN_NUM['flare']`) | 30 CR | **10 CR** |
+| speed, turn, lock, life | 24, shift 2, 18 ticks, 200 | unchanged (they were never the problem) |
+
+Measured (64 fights, stock WREN, 30,000-tick cap):
+
+| | hit rate | missiles / fight | ticks / fight (TTK) | won | rearm / fight at level 100 |
+|---|---|---|---|---|---|
+| today, PERSON hands (every lock) | 32% | 2.00 | 9,366 (4.3 min) | 56 / 64 | 2 x 60 + 1.9 x 30 = **177 CR** |
+| today, conservative | 22% | 1.75 | 9,109 | 56 / 64 | 1.75 x 60 + 1.9 x 30 = **162 CR** |
+| proposed, PERSON hands | 71% | 1.98 | 7,204 (3.3 min, **-23%**) | 56 / 64 | 2 x 15 + 1.8 x 10 = **48 CR** |
+| proposed, conservative | 78% | 1.73 | 7,149 (**-22%**) | 56 / 64 | 1.73 x 15 + 1.8 x 10 = **44 CR** |
+
+Flown whole (E: the honest buying WREN under the proposal, its own fight
+table): **rearm falls from 5,742 to 1,525 CR a run - from 55% of the
+encounter income (talks + kill pods) to 14%** - fights won 91% -> 97%,
+costs 24% -> 7% of gross, and the END STATE is complete a system sooner
+(median the 5th system of the path, 97 of 100 runs) with 12,916 CR left
+(median) at REGULUS. A typical fight's rearm (~45 CR at level 100)
+against its pod (~100-250 CR) no longer eats it.
+
+*Why not speed or turn*: speed 36 or 48, or turn shift 1, moved the hit
+rate DOWN (25-33%: a faster missile overshoots into the enemy's flare),
+and the enemy's own missile shares the engine's rules. *Why split
+`DECOY_CH`*: lowering it for both sides lifts the enemy's hit rate on the
+WREN from 38% to 92% (measured, 64 at both) - the flare would stop
+working for the player. *Ballistic weapons* (the owner's "when we get to
+them") are out of this pass: none is a rack the WREN carries, and
+FOWLER's and STARLING's rounds (3 and 40 CR) wait on their own fit.
+*The bytes, if built*: the damage and the prices are table values (STN's
+and FLT's derived records - no code); the split decoy is one compare in
+FLT's decoy and rrsim's (`RR_SIMVER` 78 - a recorded fight's flares
+decoy differently), and a save is unaffected.
+
+### R3.6 THE PROPOSAL: what to retune against the honest player (not built)
+
+Against the honest buying WREN (A) - gross ~25,100 CR a run, missions 52%,
+encounters 9%, pods + salvage 34%, trade 4%; the END STATE bought by the
+6th system with ~8,600 CR over - **every source but trade is too generous
+and the ladder far too cheap**. Measured shares, then the moves (all
+host-side table values; none built):
+
+| source | today (A) | target | the move | its knob |
+|---|---|---|---|---|
+| missions | 52% (~13,000 CR) | 45% | x ~0.87 | `PAY_R` 28 -> 24 |
+| encounters (talks) | 9% (~2,300) | 20% | x ~2.2 | the records' V0 / V1 (`rrenc` SETS, `scale_value`) |
+| pods + salvage + mining | 34% (~8,600; pods 32%) | 20% | x ~0.58: the KILL POD halved | `kill_cargo`'s count 1 + 0..3 -> 1 + 0..1, `DROP_CH0` (weapon / utility drops) down |
+| trade | 4% (~1,000) | 15% | x ~3.7 | R3.4: T1 + T2 (+2 points, measured) and the WANTED / NEEDED margin x ~1.5 |
+| costs | 24% of gross (rearm 5,742) | - | rearm / 4 | R3.5 |
+
+- **Hold the total at ~25,000 a run** and the split lands on target with
+  those moves. **Then the ladder**: the honest player (E's costs) has
+  ~6,700 + ~12,900 = ~19,600 CR to spend by REGULUS against a basket of
+  ~6,700 at the paths' levels - so `UP_PRICE` **x ~2.5** (100 / 150 / 200 /
+  300 / 450 -> 250 / 375 / 500 / 750 / 1,125 at level 100) puts the median
+  honest player's END STATE at REGULUS rather than at the 6th system. The
+  owner's earlier read (*"bought all the tier 3 upgrades by the third
+  jump"*) is this player's: 1,800 CR outfitted by the 3rd system (median),
+  today and under E.
+- **Order**: R3.5 (missiles) first - it moves costs, not income, and it is
+  what makes a fight worth its rearm; then pods and encounters (the two
+  furthest from target); then `UP_PRICE` re-measured with this player, not
+  predicted.
+- **The ATLAS (D)** earns 40,500 a run, 51% of it pods: it wins 96% of its
+  fights (the model's ATLAS fights well - not the owner's "fights less
+  well") and its hold keeps every pod; with bribes allowed it paid none
+  (it never read a fight as lost). Trade is 2% - its volume capped by
+  the WANTED station's 10 units (T2). An ATLAS that trades needs T2 and a
+  margin; the pod cut above also brings it back.
+
+### R3.7 How it was measured, and what was run
+
+```
+python3 tools/rrecon.py play -n 100 -j 4 --honest --buy --goods 2 --pilot person-c   # A
+python3 tools/rrecon.py play -n 100 -j 4 --honest --pilot person-c                   # B
+python3 tools/rrecon.py play -n 100 -j 4                                             # C (round 2's player, the instrument fixed)
+python3 tools/rrecon.py play -n 100 -j 4 --cls 5 --bribe --buy --goods 3 --stacks 2 --pilot person-c  # D (ATLAS)
+python3 variant.py play -n 100 -j 4 --honest --buy --goods 2 --pilot person-c        # E (R3.5's proposal, host-patched)
+python3 tools/rrecon.py play -n 100 -j 4 --honest --pilot person-c --old-step        # F (the old step rule)
+python3 tools/rrecon.py play -n 100 -j 4 --honest --pilot person-c --nomsn           # G (no missions)
+python3 tools/rrecon.py --selfcheck
+```
+
+`variant.py` (kept out of the tree: a patch of the host's tables and
+`rrsim.decoy` with its own fight cache) is the R3.5 proposal; the
+missile measurements are rrsim fights scripted directly (the PERSON hands,
+`conserve_input`, the enemy's flares counted from `EV2_E_FLARE`,
+`EV2_DECOY`, `EV2_MSL_E`/`P`). Tests: `make` (fast tier); `t_regulus_msnmod`
+(63), `t_regulus_encmod` (48), `t_regulus_enc` (421), `t_regulus_site`
+(30), `t_regulus_isite` (15), `t_regulus_navmod` (73), `t_regulus_play`
+(35); `rrenc`, `rrplay`, `rrecon --selfcheck`; `checkdocs`, `os88index`.
+
+### R3 What next
+
+- [x] A step never uses up its place's encounter (R3.1, built).
+- [x] The measurement player made honest; the fight cap and the trade
+      look-ahead fixed (R3.2-R3.4).
+- [ ] The owner's call on R3.5 (the missile retune) and R3.6 (the
+      re-balance against the honest player); then build and re-measure.
+- [ ] The END MISSION and REGULUS itself are left out of every column
+      (round 1's rule); a pass that prices them.
 
 ## ROUND 2 (2026-12-14): the owner's facts, measured again, then built
 
@@ -128,7 +509,16 @@ outfitted, and an outfitted ship wins the fights a stock WREN flees (A.3).
 Pods are the second income (400-570 CR a system to column 5) and vanish at
 columns 6-7, where a stock WREN kills nothing.
 
-### A.2 Are missions eating encounter locations? No
+### A.2 Are missions eating encounter locations? No - WRONG, see ROUND 3 (R3.1)
+
+> **Corrected 2026-12-14 (ROUND 3, R3.1): the owner was right.** An ARRIVE
+> step pre-empted the pool's roll at its place (NAV's `ne_entry` asks the
+> log first) and the same arrival set the place's bit (`si_tick`), so the
+> place read `.` with its encounter never had. This section measured the
+> roll and the pool, which missions do not move, and `rrplay` modelled the
+> step and the encounter BOTH firing - neither looked at the arrival.
+> Fixed in the guest (REGULUS-SPEC 23.5.5.1); the text below is kept as
+> round 2 wrote it.
 
 `rrecon.py slots` (100 galaxies, 885 path systems): the ARRIVAL ROLL hits
 **4.58 POIs a system** (`rrenc.arrival_roll`, a function of the place
@@ -143,6 +533,11 @@ added, never one taken. The path player meets ~6 events a system in every
 column (the table below: arrivals plus sites).
 
 ### A.3 Why encounters lose money from column 3, and why one stack is small
+
+> **Corrected by ROUND 3**: the "fled/escaped" column below is mostly
+> rrplay's own FIGHT_CAP (R3.3: a fight being WON, called a stalemate at
+> 3.7 minutes), and the "84% with no WANTS ahead" was the look-ahead
+> reading unstamped markets (R3.4: the truth is 65% WANTED ahead).
 
 | col | fights | kills | fled/escaped | parleys paid | deaths | rearm | repair | parley CR | events | pods value | encounter talks | salvage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|

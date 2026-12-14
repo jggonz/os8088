@@ -1114,6 +1114,7 @@ ne_check:
     cmp bl, [NE_LAST]
     je .x
     mov [NE_LAST], bl
+    mov byte [NE_KEEP], 0           ; (23.5.5.1) an arrival: no bit withheld
     cmp bl, 0FFh
     je .x
     xor al, al
@@ -1128,6 +1129,7 @@ ne_check:
 ; gate arrived THROUGH rolls with the gate's odds and fires at once if hit
 ; (23.5.4 3). Clobbers all but DS ES BP
 ne_lane:
+    mov byte [NE_KEEP], 0           ; (23.5.5.1: another node's POI)
     call ne_mgone                   ; (24.6: its ship left behind)
     call ne_mlane                   ; (24.7) the log's lanes
     mov bl, [NV + NVB_HERE]
@@ -1159,7 +1161,9 @@ ne_fire:
     or byte [RN + RRRN_MLOG + di + ML_STATE], MLS_FIRED
     mov ax, [RN + RRRN_KILLS]
     mov [NE_KILLS], ax
-    jmp short .l                    ; (no bit: the arrival's own is si_tick's)
+    inc bx                          ; (23.5.5.1, 2026-12-14) NOR the arrival's:
+    mov [NE_KEEP], bl               ; si_tick withholds the place's bit, so its
+    jmp short .l                    ; ENCOUNTER is still there to come back to
 .m:
     pop ax
     push ax

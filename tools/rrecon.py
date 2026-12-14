@@ -30,6 +30,13 @@ number. Instruments over the game's own host models:
            IMMORTAL by design (a measurement of income, not of survival):
            a death is COUNTED and the ship patched up; jump and sub fuel a
            station did not sell is bought at the base unit price, counted.
+           ROUND 3 (2026-12-14): `--honest` fights every interception and
+           pays no parley, `--buy` outfits as it goes (END_ORDER), `--goods
+           N` carries N DIFFERENT goods (sold where wanted, else dumped at
+           TRADED), `--pilot person-c` fires missiles conservatively
+           (rrplay.ConservePilot), `--cls 5 --bribe` the ATLAS trader;
+           `--old-step` the guest before REGULUS-SPEC 23.5.5.1, `--nomsn`
+           no missions. The look-ahead reads rrship.gal_trade's demands.
   prices   the OUTFIT ladder: upgrade grades, weapons by shop tier, at the
            station price levels (rrship.up_price, item_price's level)
   slots    (round 2, A.2) the arrival rolls and the records fired on the
@@ -218,22 +225,75 @@ def census_one(gseed, rules=('fair', 'row', 'mix')):
 
 
 # ---------------------------------------------------------------- the path player
+# (round 3) the END STATE's stats as OUTFIT's rows: (slot, stat)
+UP_ROW = dict(TURN=(SH.SL_DRIVE, SH.UPD_TURN), SPEED=(SH.SL_DRIVE, SH.UPD_SPEED),
+              CAPACITY=(SH.SL_SHIELD, SH.UPS_CAPACITY), POWER=(SH.SL_GUN, SH.UP_POWER),
+              RATE=(SH.SL_GUN, SH.UP_RATE), REGULATOR=(SH.SL_SHIELD, SH.UPS_REGULATOR),
+              OUTPUT=(SH.SL_PLANT, SH.UPP_OUTPUT), STORE=(SH.SL_PLANT, SH.UPP_STORE))
+BUY_RESERVE = 400               # (round 3) CR the buying player keeps past an upgrade
+TIRED = 3                       # (round 3) systems a good is carried before it is dumped at TRADED
+
+
 class PathPolicy(P.Human):
     """THE PATH PLAYER (the brief): the path, every station, every
     in-system offer and every cross offer that lands on the path ahead,
-    every POI, every wreck and belt, one stack of a moderate good. `frac`
+    every POI, every wreck and belt, a trade stack of a moderate good. `frac`
     the share of those taken (0.75: the 75% player, each choice drawn once
-    on the run's stream). No outfitting: the bank is the measurement."""
+    on the run's stream).
+
+    ROUND 3 (the owner's play, 2026-12-14): `honest` - it FIGHTS every
+    interception (never flees: "I can always win them") and never pays a
+    parley (`bribe` False); `buy` - it OUTFITS as it goes, END_ORDER's next
+    grade whenever the bank holds its price and BUY_RESERVE past it, so the
+    upgrades feed back into the fights; `goods` - up to that many DIFFERENT
+    goods carried at once (the owner's "buy medicine and circuits, sell
+    medicine at B and circuits at C"), each sold where it is WANTED or
+    NEEDED, else dumped at a TRADED bid after TIRED systems or at the last
+    system before REGULUS. Round 2's player (`honest` False, no buying,
+    one good) is the default."""
 
     name = 'path'
 
-    def __init__(self, frac=1.0, stacks=1, **kw):
+    def __init__(self, frac=1.0, stacks=1, honest=False, bribe=None, buy=False, goods=1, **kw):
         self.stacks = stacks
         P.Human.__init__(self, mistakes=0.0, risk=0.4, outfit=False, max_msn=M.PLAYER_N, reach=9,
                          hunt=1.0, trade=True, docks=99, skim=False, land=False, flee=0.35,
                          fuel_margin=1, hands='person', **kw)
         self.frac = frac
+        self.honest, self.buy, self.goods = honest, buy, goods
+        self.bribe = (not honest) if bribe is None else bribe
         self._pick = {}
+
+    def on_parley(self, run, en, ways):
+        if not self.bribe:
+            return None                     # (fight: the owner pays no one off)
+        return P.Human.on_parley(self, run, en, ways)
+
+    def on_intercept(self, run, en):
+        if self.honest and not self.bribe:
+            return 'fight'                  # (the owner: "I can always win them")
+        return P.Human.on_intercept(self, run, en)
+
+    def outfit_buy(self, run, dock):
+        """(round 3) END_ORDER's next grade while the bank holds its price
+        and BUY_RESERVE (at the station's level) past it; a stat OUTFIT
+        refuses (RATE on a cool too short, a cap) is passed over"""
+        if not dock.offers(SH.SVC_OUTFIT):
+            return
+        lv = dock.st['level']
+        for st, g in END_ORDER:
+            if run.grades.get(st, 0) >= g or st in run.no_up:
+                continue
+            if run.v['credits'] - SH.up_price(dock.st, g) < BUY_RESERVE * lv // 100:
+                return
+            sl, stat = UP_ROW[st]
+            c0 = run.v['credits']
+            if dock.upgrade(sl, stat):
+                run.grades[st] = g
+                run.led_add('fit', c0 - run.v['credits'])
+                run.led_add('n_up', 1)
+            else:
+                run.no_up.add(st)
 
     def picks(self, run, key):
         """the 75% player's choice, once a thing (stable on revisits)"""
@@ -307,42 +367,58 @@ class PathPolicy(P.Human):
     def at_dock(self, run, dock):
         run.seen_market(dock)
         tr = dock.goods()
-        plan = run.plan
-        # sell everything but the plan's stack - and that where it is WANTED
-        keep = {plan[0]} if plan and not (plan[0] in tr and tr[plan[0]]['role'] in (SH.R_D, SH.R_N)
-                                         and tr[plan[0]]['bid']) else set()
+        k = run.path.index(run.node)
+        last = k >= len(run.path) - 2
+        keep = set()
         g0, s0 = run.earned['goods'], run.earned['sell']
-        if plan and not keep and SH.hold_units(run.v['hold'], plan[0]):
+        for pl in list(run.plans):
+            it, paid, ahead, k0, units = pl
+            if not SH.hold_units(run.v['hold'], it):
+                run.plans.remove(pl)
+                continue
+            m = tr.get(it)
+            wanted = m and m['role'] in (SH.R_D, SH.R_N) and m['bid']
+            dump = self.goods > 1 and m and m['bid'] and (last or k - k0 >= TIRED)
+            if not (wanted or dump):
+                keep.add(it)
+                continue
             c0 = run.v['credits']
-            dock.sell_goods(keep=set(i for i, n in run.v['hold'] if i and i != plan[0]))
+            dock.sell_goods(keep=set(i for i, n in run.v['hold'] if i and i != it))
             got = run.v['credits'] - c0
             run.led_add('trade_got', got)
-            run.led_add('trade_paid', plan[1])
+            run.led_add('trade_paid', paid)
             run.led_add('trades', 1)
+            run.led_add('trade_dumped', 0 if wanted else 1)
             if run.led:
-                run.led[-1].setdefault('tradelog', []).append(
-                    (plan[0], plan[4], plan[1], got, run.path.index(run.node) - plan[3]))
+                run.led[-1].setdefault('tradelog', []).append((it, units, paid, got, k - k0, bool(wanted)))
             g0 += got
-            run.plan = None
+            run.plans.remove(pl)
         dock.sell_goods(keep=keep)
         run.led_add('enc_sell', run.earned['goods'] - g0 + run.earned['sell'] - s0)
         dock.refuel()
         dock.repair()
         dock.rearm()
+        if self.buy:
+            self.outfit_buy(run, dock)
         self.take_missions(run, dock)
-        if run.plan is None:
+        if len(run.plans) < self.goods:
             self.buy_plan(run, dock)
         dock.refuel()
 
     def buy_plan(self, run, dock):
-        """ONE STACK of a moderate good MADE HERE (PRODUCES), when a system
-        on the path ahead has a station that WANTS (DEMANDS or NEEDS) it -
-        the market model's roles (rrship.sys_station's trade)"""
+        """A STACK of each moderate good MADE HERE (PRODUCES) that a system
+        on the path ahead WANTS or NEEDS (the market model's roles: round
+        3 reads them off rrship.gal_trade - the truth - where round 2 read
+        the run block's, whose systems ahead had no market key stamped yet,
+        so it saw the wrong wants), up to `goods` different goods held"""
         tr = dock.goods()
         k = run.path.index(run.node)
+        held = {pl[0] for pl in run.plans}
         for it in MODERATE:
+            if len(run.plans) >= self.goods:
+                return
             m = tr.get(it)
-            if not m or m['role'] != SH.R_P or not m['stock'] or not m['ask']:
+            if it in held or not m or m['role'] != SH.R_P or not m['stock'] or not m['ask']:
                 continue
             run.led_add('trade_opp', 1)
             if not self.picks(run, ('t', run.node, it)):
@@ -359,11 +435,12 @@ class PathPolicy(P.Human):
             c0 = run.v['credits']
             got = dock.buy_goods(it, q)
             if got:
-                run.plan = (it, c0 - run.v['credits'], ahead, k, got)
+                run.plans.append((it, c0 - run.v['credits'], ahead, k, got))
                 run.led_add('trade_bought', c0 - run.v['credits'])
-                return
 
     def take_missions(self, run, dock):
+        if getattr(self, 'nomsn', False):
+            return
         b = dock.board()
         k = run.path.index(run.node)
         ahead = {j: d for d, j in enumerate(run.path[k:-1])}
@@ -397,10 +474,12 @@ class PathRun(P.Run):
     the cap (24.9's boards cut to CAP a system), IMMORTAL (a death counted,
     the hull made whole), its run ended on REGULUS's arrival"""
 
-    def __init__(self, gseed, policy, fm, **kw):
-        P.Run.__init__(self, gseed, CLS, policy, fm, **kw)
+    def __init__(self, gseed, policy, fm, cls=CLS, **kw):
+        P.Run.__init__(self, gseed, cls, policy, fm, **kw)
         self.path = path_of(self.g)
-        self.plan = None
+        self.plans = []                 # (good, paid, the node ahead that wants it, k bought, units)
+        self.grades, self.no_up = {}, set()
+        self._gt = None
         self.led = []
         self.credits0 = self.v['credits']
         self._booked = 0
@@ -520,6 +599,18 @@ class PathRun(P.Run):
 
     # -- trade look-ahead (the market model's roles at a node on the path)
     def wants_at(self, j):
+        """(round 3) the goods node j's stations WANT or NEED - the trade
+        model's own demands (rrship.gal_trade), what the player finds on
+        arrival. Round 2 read rrship.sys_station off the run block, where a
+        system not yet arrived at has no market key stamped (21.15.4): the
+        wrong goods (A.3's '84% unwanted ahead' was that)"""
+        if self._gt is None:
+            self._gt = SH.gal_trade(self.gseed)
+        return list(self._gt['nodes'][j]['demands'])
+
+    def wants_at_r2(self, j):
+        """round 2's look-ahead (the run block's, unstamped ahead): kept for
+        the comparison"""
         sy, rec = self.system(j)
         out = []
         blk = bytes(self.sync())
@@ -534,13 +625,17 @@ class PathRun(P.Run):
 def play_one(job):
     """(gseed, frac, cap, stacks, samples) -> the run's ledger. cap 0: the
     boards uncapped (rrmsn.BOARD_CAP 0, the tree before 24.9.4)"""
-    gseed, frac, cap, stacks, samples = job
+    gseed, frac, cap, stacks, samples = job[:5]
+    opt = job[5] if len(job) > 5 else {}
     global _FM
     if _FM is None:
         _FM = P.FightModel(False, samples, CACHE)
     M.BOARD_CAP = CAP0 if cap else 0
-    pol = PathPolicy(frac, stacks=stacks)
-    r = PathRun(gseed, pol, _FM, pilot=P.PILOTS['person'], seed=7)
+    pol = PathPolicy(frac, stacks=stacks, honest=opt.get('honest', False), bribe=opt.get('bribe'),
+                     buy=opt.get('buy', False), goods=opt.get('goods', 1))
+    pol.nomsn = opt.get('nomsn', False)
+    P.STEP_EATS = opt.get('old_step', False)
+    r = PathRun(gseed, pol, _FM, cls=opt.get('cls', CLS), pilot=P.PILOTS[opt.get('pilot', 'person')], seed=7)
     t0 = time.time()
     try:
         r.play()
@@ -556,7 +651,8 @@ def play_one(job):
             for k in ('sp0', 'er0', 'us0'):
                 L.pop(k, None)
         sysl.append(L)
-    return dict(gseed=gseed, frac=frac, cap=cap, stacks=stacks, end=r.end, err=err, path=r.path,
+    return dict(gseed=gseed, frac=frac, cap=cap, stacks=stacks, opt=opt, grades=r.grades, end=r.end, err=err,
+                path=r.path,
                 hops=len(r.path) - 1, credits0=r.credits0, credits=r.v['credits'], systems=sysl,
                 held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new))
 
@@ -958,13 +1054,13 @@ def selfcheck():
     r = play_one((6, 1.0, 0, 1, 2))
     chk(r['err'] is None and r['end'] == 'regulus', 'a path run reaches REGULUS (%s %s)' % (r['end'], r['err']))
     if r['err'] is None:
-        tot = sum(sum(sys_sums(L)[:3]) - L.get('fuel', 0) for L in r['systems'])
+        tot = sum(sum(sys_sums(L)[:3]) - L.get('fuel', 0) - L.get('fit', 0) for L in r['systems'])
         held = sum(L.get('trade_bought', 0) for L in r['systems']) - sum(L.get('trade_paid', 0)
                                                                          for L in r['systems'])
         chk(r['credits0'] + tot - held == r['credits'],
             'the ledger closes: %d + %d - %d (a stack in the hold) == %d' % (r['credits0'], tot, held, r['credits']))
         chk(all(L['cr_out'] - L['cr_in'] == sum(sys_sums(L)[:3]) - L.get('fuel', 0) - L.get('trade_bought', 0)
-                + L.get('trade_paid', 0) for L in r['systems']),
+                + L.get('trade_paid', 0) - L.get('fit', 0) for L in r['systems']),
             'the ledger closes system by system')
     # the cap moves only boards: a capped run's boards hold at most CAP offers a system
     r2 = play_one((6, 1.0, 1, 1, 2))
@@ -983,6 +1079,26 @@ def selfcheck():
     rz.play()
     chk(sum(attr(L)['pods'] + attr(L)['salvage'] for L in rz.led) == 0,
         'RED ARM: the hold valued at nothing, no item is booked')
+    # (round 3) the HONEST BUYING player: fights, pays no parley, outfits, two goods - the
+    # ledger still closes (the outfit spend its own line)
+    r3 = play_one((6, 1.0, 1, 1, 2, dict(honest=True, buy=True, goods=2, pilot='person-c')))
+    if r3['err'] is None:
+        tot = sum(sum(sys_sums(L)[:3]) - L.get('fuel', 0) - L.get('fit', 0) for L in r3['systems'])
+        held = sum(L.get('trade_bought', 0) - L.get('trade_paid', 0) for L in r3['systems'])
+        chk(r3['credits0'] + tot - held == r3['credits'] and sum(L.get('n_up', 0) for L in r3['systems'])
+            and not sum(L.get('parley', 0) for L in r3['systems']),
+            'round 3: the honest buying player closes its ledger, buys %d grades, pays no parley (%s)'
+            % (sum(L.get('n_up', 0) for L in r3['systems']), r3['grades']))
+    else:
+        chk(False, 'round 3: the honest buying player ran (%s)' % r3['err'])
+    # (round 3) the look-ahead reads the trade model: the run block's picture of a system
+    # not yet arrived at (round 2's) differs from it - the red arm that made A.3's 84%
+    rw = PathRun(6, PathPolicy(1.0), None, pilot=P.PILOTS['person'], seed=7)
+    gt = SH.gal_trade(6)
+    ok = all(sorted(rw.wants_at(j)) == sorted(gt['nodes'][j]['demands']) for j in rw.path[1:-1])
+    red = sum(sorted(rw.wants_at_r2(j)) != sorted(gt['nodes'][j]['demands']) for j in rw.path[1:-1])
+    chk(ok and red, 'wants_at is the trade model\'s demands; RED ARM: round 2\'s unstamped read differs '
+        'at %d of %d path systems' % (red, len(rw.path) - 2))
     print('rrecon selfcheck: %s' % ('FAILED: %d' % len(bad) if bad else 'OK'))
     return not bad
 
@@ -1004,6 +1120,16 @@ def main(argv=None):
     a.add_argument('--nocap', action='store_true', help='the boards uncapped (before 24.9.4)')
     a.add_argument('--stacks', type=int, default=1, help='trade stacks (hold cells) carried')
     a.add_argument('--samples', type=int, default=4)
+    a.add_argument('--honest', action='store_true', help='(round 3) fights every interception, pays no parley')
+    a.add_argument('--bribe', action='store_true', help='(round 3) pays a parley it reads as lost (the ATLAS trader)')
+    a.add_argument('--buy', action='store_true', help='(round 3) outfits as it goes, END_ORDER')
+    a.add_argument('--goods', type=int, default=1, help='(round 3) different goods carried at once')
+    a.add_argument('--cls', type=int, default=CLS, help='the class (0 WREN, 5 ATLAS)')
+    a.add_argument('--pilot', default='person', help="the hands: 'person' (fires every lock), "
+                   "'person-c' (round 3: missiles when they land, flares when one is inbound)")
+    a.add_argument('--nomsn', action='store_true', help='(round 3) takes no mission')
+    a.add_argument('--old-step', action='store_true', help='(round 3) the guest before 23.5.5.1: '
+                   'a mission step uses up its place\'s encounter')
     a.add_argument('-j', type=int, default=4)
     a.add_argument('--json')
     sub.add_parser('prices')
@@ -1029,7 +1155,9 @@ def main(argv=None):
         seeds = range(o.start, o.start + o.n)
         P.enc_pack()
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-        jobs = [(s, o.frac, 0 if o.nocap else 1, o.stacks, o.samples) for s in seeds]
+        opt = dict(honest=o.honest, bribe=True if o.bribe else None, buy=o.buy, goods=o.goods, cls=o.cls,
+                   pilot=o.pilot, nomsn=o.nomsn, old_step=o.old_step)
+        jobs = [(s, o.frac, 0 if o.nocap else 1, o.stacks, o.samples, opt) for s in seeds]
         import multiprocessing as mp
         t0 = time.time()
         with mp.get_context('fork').Pool(o.j) as pool:
@@ -1043,8 +1171,11 @@ def main(argv=None):
             fm.table.update(r.pop('new', {}))
         fm.save()
         res.sort(key=lambda r: r['gseed'])
-        title = 'path player %d%%, %s, %d trade stack%s' % (round(100 * o.frac), 'no cap' if o.nocap else
-                                                              'cap 4 (24.9.4)', o.stacks, 's' * (o.stacks > 1))
+        title = '%s path player %d%%, %s, %d trade stack%s, %d good%s%s%s%s, %s' % (
+            SH.CLASS_NAMES[o.cls], round(100 * o.frac), 'no cap' if o.nocap else 'cap 4 (24.9.4)', o.stacks,
+            's' * (o.stacks > 1), o.goods, 's' * (o.goods > 1), ', honest' if o.honest else '',
+            ', bribes' if o.bribe else '', ', buys' if o.buy else '', o.pilot) + (
+            ', NO MISSIONS' if o.nomsn else '') + (', the old step rule' if o.old_step else '')
         report_play(res, title=title)
         report_afford(res, title=title)
         report_end(res, title=title)

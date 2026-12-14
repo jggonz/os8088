@@ -891,10 +891,14 @@ si_tick:
     xor bh, bh                      ; BEEN: HERE's bit in the run's node's
     shl bx, 1                       ; word (0FFh, open space: none). Kept a
     mov cl, [NV + NVB_HERE]         ; run, nothing cleared. Not the
+    mov al, cl                      ; (23.5.5.1, 2026-12-14) an ARRIVE step
+    inc ax                          ; fired at HERE (NE_KEEP): its bit withheld,
+    cmp al, [NE_KEEP]               ; the place's ENCOUNTER not had - the '.'
+    je .kp                          ; is the encounter resolved
     mov ax, 1                       ; simulation: nothing in the tick reads
     shl ax, cl                      ; it (RR_SIMVER stays). (0FFh: a shift of
     or [RN + RRRN_VMAP + bx], ax    ; 255, or 31 on a 286 and up - the bit
-                                    ; shifted out on every CPU, nothing set)
+.kp:                                ; shifted out on every CPU, nothing set)
     mov al, cl
     cmp al, [RN_LANE + RRLN_SHERE]
     jne .h

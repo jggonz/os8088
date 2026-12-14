@@ -30202,12 +30202,44 @@ rebuilt at every entry and never saved: a pure function of saved state.
   `ARRIVE` sets the bit the arrival would have set anyway; a `SHORT` sets
   it early, while the place is still ahead. **A mission STEP's fire sets
   no bit** (2026-12-11, 24.6; `rrenc.fire_sets_bit`): the log's FIRED
-  resolves the step, and a SHORT step's stand-off is not BEEN AT.
+  resolves the step, and a SHORT step's stand-off is not BEEN AT - and an
+  ARRIVE step's fire withholds the arrival's own bit too (23.5.5.1).
 - **An abort before the fire resolves nothing**: a jump turned away (a J
   elsewhere, an interception, a fuel drop-out) before the stand-off point
   leaves the bit clear and the entry waiting.
 - An event at a place the player never reaches is never had. Missions
   (`STEP`) will be the way to put one where the player must go.
+
+**23.5.5.1 A step never uses up its place's encounter (2026-12-14).** The
+owner: *"if you get a mission, go to that spot before you do its
+encounter, then go back again, its marked '.' and thus, no encounter."*
+Until this date that was so: `ne_entry` asks the LOG first (24.4.4), so an
+ARRIVE step at a place pre-empted the pool's roll there, and `si_tick` set
+the place's bit at the same arrival - the place read `.` with its
+encounter never had (`rrplay` modelled the two as both firing, which is
+why the credits plan's round 2 A.2 found nothing; its round 3 corrects
+it). **Now**: when a mission STEP fires (`ne_fire`, any step's fire),
+`NE_KEEP` (NAV's NE block, NE + 42, not saved) holds its place + 1, and
+`si_tick` sets no bit for HERE while HERE + 1 is `NE_KEEP`. Any arrival
+(`ne_check`'s HERE change, `ne_lane`) clears it. So the ship sits at the
+place with its bit clear; once it has been somewhere else and comes back,
+the arrival rolls (23.5.2) - the step is FIRED, so the log no longer
+answers - and THAT fire, or the roll's miss, sets the bit as any arrival
+does. **The `.` means the place's ENCOUNTER is resolved**, never that a
+step happened there; the owner's once-resolved rule is unchanged for the
+encounter itself. One step fires an arrival (`ne_mfind`'s first); a SHORT
+step's fire sets `NE_KEEP` too, harmlessly (HERE is not its place, and the
+arrival there clears it). A save or CONTINUE while sitting at such a place
+resumes with HERE not an arrival (`ne_reset`), so `si_tick` sets the bit:
+the deferred encounter is forfeited exactly as 23.5.6 forfeits an event in
+progress. NAV +24 bytes (`ne_fire` 5, `ne_check` 5, `ne_lane` 5, `si_tick`
+9); `NE_SIZE` 42 -> 44. No `RR_ABI` (NE is NAV's own; SCR reads no new
+byte), no `RR_SIMVER` (the bit is not the simulation's), no save version.
+Host twin: `rrenc.arrival_sets_bit`, `rrplay.Run.at_poi` (one step an
+arrival, the roll skipped and the bit kept when it fired). Test:
+`t_regulus_msnmod`'s `arrivestep` (the arrival fires the step and leaves
+the bit clear; away and back fires `rrenc.poi_entry`'s record and sets
+it), its red arm `si_tick`'s `je` made two NOPs.
 
 **23.5.6 Save and CONTINUE in the middle of an event.** The bit is in the
 RUN block's saved part, so it is saved. The LIVE state of the event (23.9:
