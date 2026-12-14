@@ -499,21 +499,30 @@ SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
                         # +50%): a field's load and a wreck's SCRAP (12.10.9,
                         # 12.10.10), not a belt's ROCK
 
+# THE TURN RETUNED BY CLASS (RR_SIMVER 80, REGULUS-SPEC 26.16.2; the owner,
+# 2026-12-14: "Kite and all the fast/semi-fast turning ships are still much
+# too fast ... Atlas feels about right ... Gunship is probably ok too"): the
+# pitch stays x1.25 the yaw on every class (PITCH_MASK 3), and each class's
+# turn_rate falls so that its PITCH is about x1.15 its pre-74 pitch (= its
+# yaw then): x0.92 for WREN, CORSAIR, PILGRIM, MAGPIE (140, 171, 128, 150
+# before); the two super-tuners, KITE and LANTERN (turn_k 3), x0.80 - their
+# pitch x1.0 the old (160, 144 before); the heavies MASTIFF and ATLAS
+# (turn_k 5) unchanged, x1.25
 CLASSES = [
     dict(name='WREN', role='STARTER', model=MDL_HULL['WREN'],
-         speed_max=2700, rev_max=700, accel=36, turn_k=4, turn_rate=140,
+         speed_max=2700, rev_max=700, accel=36, turn_k=4, turn_rate=129,
          shield_max=110, shield_delay=120, hull_max=150, armour=26, plant=4,
          energy_max=320, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=1, util=[0, 0],
          dmg_bonus=0, flares=4, drive=130, mass=40, mask=0x00000707, unlock=0),
     dict(name='KITE', role='LIGHT', model=S.SHIPS['raider']['model'],
-         speed_max=4200, rev_max=1000, accel=72, turn_k=3, turn_rate=160,
+         speed_max=4200, rev_max=1000, accel=72, turn_k=3, turn_rate=128,
          shield_max=80, shield_delay=80, hull_max=80, armour=13, plant=6,
          energy_max=360, hit_radius=16, bump=70,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1)]), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=1,
          util=[U_COURSER, 0], dmg_bonus=0, flares=6, drive=55, mass=25, mask=0x00000103, unlock=250),
     dict(name='CORSAIR', role='FIGHTER', model=S.SHIPS['fighter']['model'],
-         speed_max=3100, rev_max=800, accel=48, turn_k=4, turn_rate=171,
+         speed_max=3100, rev_max=800, accel=48, turn_k=4, turn_rate=157,
          shield_max=150, shield_delay=110, hull_max=120, armour=26, plant=5,
          energy_max=400, hit_radius=20, bump=75,
          fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
@@ -526,7 +535,7 @@ CLASSES = [
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
          dmg_bonus=64, flares=5, drive=145, mass=90, mask=0x00000707, unlock=800),
     dict(name='PILGRIM', role='RUNNER', model=MDL_HULL['PILGRIM'],
-         speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=128,
+         speed_max=2600, rev_max=700, accel=32, turn_k=4, turn_rate=118,
          shield_max=180, shield_delay=120, hull_max=180, armour=51, plant=6,
          energy_max=440, hit_radius=26, bump=85,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_L), uslots=2, large=1,
@@ -542,7 +551,7 @@ CLASSES = [
     # jump, the weakest guns there are, a small hold; its sensors (a lane's
     # danger before the jump, two lanes out on the map) are the map's later
     dict(name='LANTERN', role='SCOUT', model=MDL_HULL['LANTERN'],
-         speed_max=3800, rev_max=900, accel=60, turn_k=3, turn_rate=144,
+         speed_max=3800, rev_max=900, accel=60, turn_k=3, turn_rate=115,
          shield_max=100, shield_delay=90, hull_max=90, armour=13, plant=5,
          energy_max=380, hit_radius=18, bump=72,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=2,
@@ -551,7 +560,7 @@ CLASSES = [
     # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
     # hold, the best salvage yield (when salvage is built)
     dict(name='MAGPIE', role='SALVAGER', model=MDL_HULL['MAGPIE'],
-         speed_max=2900, rev_max=750, accel=40, turn_k=4, turn_rate=150,
+         speed_max=2900, rev_max=750, accel=40, turn_k=4, turn_rate=138,
          shield_max=140, shield_delay=120, hull_max=160, armour=38, plant=5,
          energy_max=420, hit_radius=24, bump=80,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_M, SZ_M), uslots=2,
@@ -9440,9 +9449,11 @@ def selfcheck():
           'the grid areas are not the art\'s')
     # 2. CORSAIR is today's player fighter but its armour (REGULUS-SHIPS-PLAN 3.2)
     s, f = stat_of(derive(CORSAIR)), S.SHIPS['fighter']
-    for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'turn_rate', 'shield_max', 'shield_delay',
+    for k in ('speed_max', 'rev_max', 'accel', 'turn_k', 'shield_max', 'shield_delay',
               'hull_max', 'energy_max', 'plant', 'hit_radius', 'bump', 'model', 'drive'):
         check(getattr(s, k) == f[k], 'CORSAIR %s %d, today\'s fighter %d' % (k, getattr(s, k), f[k]))
+    # (RR_SIMVER 80, 26.16.2) ...but its turn, x0.92 the fighter's 171
+    check(s.turn_rate == f['turn_rate'] * 92 // 100, 'CORSAIR turn_rate %d' % s.turn_rate)
     # ...but its flares, which plan 10.3 sized for four fights (RR_ABI 67, A3)
     check([c['flares'] for c in CLASSES] == [4, 6, 4, 5, 5, 12, 8, 4],
           'the classes\' flares are not plan 10.3\'s')
@@ -9509,11 +9520,11 @@ def selfcheck():
           and any(x.startswith('WREN plant grade 1') for x in red),
           'red arm: the formula alone was not caught (FLINT POWER, the WREN\'s OUTPUT 1)')
     # THE DRIVE's grades (the owner, 2026-12-13; REGULUS-SPEC 12.7.5.2): the
-    # worked values (a WREN's TURN 140 -> 168 / 196 / 224, SPEED 2700 -> 2970
-    # / 3240 / 3510 - 26.15's grades), the byte's nibbles both ways, a hostile nibble none -
+    # worked values (a WREN's TURN 129 -> 136 / 144 / 152, SPEED 2700 -> 2862
+    # / 3024 / 3186 - 12.7.5.3's grades 1-3, RR_SIMVER 80's WREN), the byte's nibbles both ways, a hostile nibble none -
     # and the red arm: a grade never applied (up_den the identity) is caught
     wd = [derive_fields(0, [0] * 6, 0, [0] * 8 + [g | g << 4]) for g in range(4)]
-    check([(x['turn_rate'], x['speed_max']) for x in wd] == [(140, 2700), (168, 2970), (196, 3240), (224, 3510)],
+    check([(x['turn_rate'], x['speed_max']) for x in wd] == [(129, 2700), (136, 2862), (144, 3024), (152, 3186)],
           'the DRIVE grades on a WREN: %r' % [(x['turn_rate'], x['speed_max']) for x in wd])
     check(drv_ups(0x32) == (0x12, 0x23) and drv_ups(0x4F) == (0, 0) and drv_byte((0x23, 0x11)) == 0x31
           and drv_byte(drv_ups(0xC1)) == 0x01, 'the DRIVE byte (RRSH_DRVUP) and its two upgrade bytes')
@@ -9528,7 +9539,7 @@ def selfcheck():
         red = minstep_problems()
     finally:
         globals()['up_den'] = sv
-    check(any(x.startswith('WREN DRIVE TURN grade 1: 140 -> 140') for x in red)
+    check(any(x.startswith('WREN DRIVE TURN grade 1: 129 -> 129') for x in red)
           and any(x.startswith('WREN DRIVE SPEED grade 1') for x in red),
           'red arm: a DRIVE grade never applied was not caught')
     # QUICK SKIRMISH's PLAYER TIER (REGULUS-SPEC 18.26.5.1): every class's
@@ -9539,12 +9550,13 @@ def selfcheck():
     # (refuses POWER) is caught
     bad = skirm_problems()
     check(not bad, 'the PLAYER TIER: %s' % bad[:4])
-    # (12.7.5.3) grade 5 is the old grade 3: TURN 182, SPEED 3510, SHIELD 230,
+    # (12.7.5.3) grade 5 is the old grade 3: TURN 167 (182 before RR_SIMVER
+    # 80's x0.92 WREN, 26.16.2), SPEED 3510, SHIELD 230,
     # a cool of 8 - and a FLINT's damage 7 where the old grade 3 made 5: the
     # MINIMUM STEP (+ g a grade) outruns 55/40 on a base of 2
     w3 = stat_of_fields(skirm_fit(0, SKIRM_TIER_MAX))
     check((w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
-           w3['w'][0]['cool']) == (182, 3510, 230, 7, 8) and skirm_fit(0, SKIRM_TIER_MAX)['jink']
+           w3['w'][0]['cool']) == (167, 3510, 230, 7, 8) and skirm_fit(0, SKIRM_TIER_MAX)['jink']
           and not skirm_fit(0, SKIRM_TIER_MAX - 1)['jink'] and skirm_fit(0, 0) is None,
           'the PLAYER TIER on a WREN at grade %d: %r' % (SKIRM_TIER_MAX,
               (w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],

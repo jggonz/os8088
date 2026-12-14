@@ -120,15 +120,24 @@ HV_ROWS = ("gunship", "frigate", "atlas", "warden")     # (26.18) the tail rule'
 HV_TIERS = (5, 6, 7)
 HV_SEEDS = 3
 HV_CAP = 36 * 180           # three minutes a fight: a rate, not a result
-HV_FLOOR = 5.0              # shots a minute (measured: RR_SIMVER 75 3.8, 76 6.5)
+HV_FLOOR = 5.0              # shots a minute (measured: RR_SIMVER 75 3.8, 76 6.5, 80 9.5)
+HV_AWAY = 70.0              # (26.19) % of a fight the player may sit behind a heavy
+                            # (measured at 80: WREN 60.5, KITE 60.9; RR_SIMVER 78's
+                            # rules 77.2, 94.9)
+
+
+def heavy_bench(cls="WREN"):
+    """(26.18) the heavies against a stock `cls`, PERSON-flown, at HV_TIERS,
+    pooled -> rrsim.bal_sum (efpm: every mount's shots a minute; away: the
+    share of the ticks the player was behind the heavy, 26.19)"""
+    out = S.bal_run([(cls, S.bal_fit(cls), False)], HV_ROWS, HV_TIERS, HV_SEEDS,
+                    min(4, os.cpu_count() or 1), "ENGAGE", HV_CAP)
+    return S.bal_sum([o for v in out.values() for o in v])
 
 
 def heavy_fire():
-    """(26.18) the heavies' fire at a stock WREN, PERSON-flown, at HV_TIERS:
-    every mount's shots a minute over all the fights, pooled"""
-    out = S.bal_run([("WREN", S.bal_fit("WREN"), False)], HV_ROWS, HV_TIERS, HV_SEEDS,
-                    min(4, os.cpu_count() or 1), "ENGAGE", HV_CAP)
-    return S.bal_sum([o for v in out.values() for o in v])["efpm"]
+    """(26.18) the heavies' fire at a stock WREN: shots a minute, pooled"""
+    return heavy_bench()["efpm"]
 
 
 def helps(e, st0):
@@ -304,11 +313,11 @@ def main():
     keep = getattr(S, "AIT_RULE", None)
     if keep is not None:
         S.AIT_RULE = False
-    S.TAIL_RULE = False
+    S.TAIL_RULE = S.SLOW_RULE = False   # (26.19: and no slow ship's rule)
     try:
         out = S.ttk_run(SEEDS, RED_BANDS, ("ENGAGE", "PARK"))
     finally:
-        S.TAIL_RULE = True
+        S.TAIL_RULE = S.SLOW_RULE = True
         if keep is not None:
             S.AIT_RULE = keep
     for band in RED_BANDS:
@@ -352,12 +361,12 @@ def main():
           "if not, the time targets are met by something other than the table")
     # --- and a row zeroed for ONE band fails that band alone (26.5)
     S.AIT_OFF = (3, 4)
-    S.TAIL_RULE = False                 # (26.18: today's AI, as the arm above)
+    S.TAIL_RULE = S.SLOW_RULE = False   # (26.18, 26.19: today's AI, as the arm above)
     try:
         one = S.ttk_run(SEEDS, ["MID", "END"], ("ENGAGE", "PARK"))
     finally:
         S.AIT_OFF = ()
-        S.TAIL_RULE = True
+        S.TAIL_RULE = S.SLOW_RULE = True
     check(exploit_fails(one, "MID") and not exploit_fails(one, "END"),
           "RED ARM: the MID tiers' AIT rows read as today's fail MID's exploit rule (%s) and "
           "leave END's alone (%s)" % ((S.ttk_exploit("MID", one) or ["passes"])[0],
@@ -439,6 +448,25 @@ def main():
     check(old < HV_FLOOR, "RED ARM: RR_SIMVER 75's rules (TAIL_RULE off) leave the heavies at "
           "%.1f shots a minute, under %.1f" % (old, HV_FLOOR),
           "if not, the floor tells nothing about the rule")
+    # (RR_SIMVER 80, REGULUS-SPEC 26.19) THE SLOW SHIP FIGHTS: with a stock
+    # WREN and a stock KITE on them the heavies at tiers 5-7 have the player
+    # BEHIND them at most HV_AWAY % of the fight - they turn at it rather
+    # than fly away; RED ARM: RR_SIMVER 78's rules (SLOW_RULE off) over it
+    for cls in ("WREN", "KITE"):
+        aw = heavy_bench(cls)["away"]
+        S.SLOW_RULE = False
+        try:
+            aw0 = heavy_bench(cls)["away"]
+        finally:
+            S.SLOW_RULE = True
+        print("t_regulus_ttk: a stock %s behind the heavies %.1f%% of the fight (RR_SIMVER 78's "
+              "rules: %.1f%%)" % (cls, aw, aw0))
+        check(aw <= HV_AWAY, "THE SLOW SHIP FIGHTS: a stock %s sits behind the heavies %.1f%% of "
+              "the fight at tiers 5-7 (at most %.0f%%)" % (cls, aw, HV_AWAY),
+              "26.19: a ship that cannot outrun the player turns to bring its guns round")
+        check(aw0 > HV_AWAY, "RED ARM: RR_SIMVER 78's rules (SLOW_RULE off) leave a stock %s "
+              "behind the heavies %.1f%% of the fight, over %.0f%%" % (cls, aw0, HV_AWAY),
+              "if not, the ceiling tells nothing about the rule")
     print("t_regulus_ttk: %.0f s" % (time.time() - t0))
     done("t_regulus_ttk")
 

@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 78          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 80          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -700,6 +700,17 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (was 40); an ENEMY's flare decoys a player's
                         #    missile DECOY_E (64)/256 (was DECOY_CH, 160) -
                         #    the player's flare an enemy's still DECOY_CH
+                        # 80: THE TURN BY CLASS AND THE SLOW SHIP FIGHTS
+                        #    (REGULUS-SPEC 26.16.2, 26.19; the owner,
+                        #    2026-12-14): the classes' turn_rate x0.92
+                        #    (WREN, CORSAIR, PILGRIM, MAGPIE), x0.80 (KITE,
+                        #    LANTERN), the heavies as they were - pitch still
+                        #    x1.25 the yaw; a ship that cannot outrun the
+                        #    player (slower) gets no doubled extension and no
+                        #    held one; a slow HEAVY no head-on break in
+                        #    ATTACK, and in CIRCLE outside break_r x 4 it
+                        #    ATTACKs (SLOW_RULE, HEAVY_K;
+                        #    79 is the economy pass's, numbered at the merge)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -2341,7 +2352,8 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
         st.eutim = 0
         st.etier = tier                 # (26.18: TIER_END too)
-        if EXT_RULE and st.etier >= EXT_TIER:   # (RR_SIMVER 74, 26.16) THE
+        if (EXT_RULE and st.etier >= EXT_TIER   # (RR_SIMVER 74, 26.16) THE
+                and not (SLOW_RULE and slower(st))):    # (26.19: a fast ship's)
             st.prof.extend_t <<= 1      # EXTENSION, twice as long from EXT_TIER
             C(alu=3, mem=2)
     st.epress = st.ecommit = st.ppark = 0   # (RR_SIMVER 61, 26.2)
@@ -3401,6 +3413,27 @@ EXT_HELD = True
 # 4; under the rule it comes back round on the bounded extension and fires
 # 3-6 times a minute at tiers 5-7.
 TAIL_RULE = True        # (the red arm's switch: RR_SIMVER 75's rules)
+# THE SLOW SHIP FIGHTS (REGULUS-SPEC 26.19, RR_SIMVER 80, 2026-12-14; the
+# owner: "gunships/large enemy ships are still not seeming to even try to
+# turn around ... Right now its 'fly directly away from me forever'. Maybe
+# that means fast ships keep that 'run time extended' and slow ships
+# don't?"). Measured (26.19): the PERSON on a heavy's tail at ~300 hu, the
+# heavy looped BREAK -> CIRCLE -> BREAK (CIRCLE breaks inside break_r x 8,
+# and the head-on break fired the moment its nose came round), 57-78% of a
+# fight in BREAK. A ship that cannot outrun the player (slower):
+#   1 is not given the doubled extension (EXT_RULE's x2 is a fast ship's);
+#   2 is not held in its extension (26.18's rule 3 gone: it was the slow
+#     ship's alone, and it was the 'run made longer');
+# and a SLOW HEAVY - one of those whose turn_k is HEAVY_K or more (the
+# gunship profile's six hulls; a nimble ship turning at the player that
+# close was a wall: measured, SPEED5 at MID lost 59% of its fights):
+#   3 ATTACK: no head-on break - only inside break_r x 4 or on the clock,
+#     so its nose stays on a player that sits in front of it;
+#   4 CIRCLE: inside break_r x 8 but not x 4 it ATTACKs (turns at the
+#     player) where another ship BREAKs.
+# A fast ship flies as before.
+HEAVY_K = 4             # (26.19: an enemy's turn_k from this, a HEAVY)
+SLOW_RULE = True        # (the red arm's switch: RR_SIMVER 78's rules)
 
 
 def slower(st):
@@ -3448,6 +3481,7 @@ def decide(st):
     slow_e = slower(st)             # (RR_SIMVER 77, 26.18: always taken)
     turns = jam and slow_e
     tail = TAIL_RULE and slow_e and lz < 0      # (26.18) TAILED
+    heavy = slow_e and es.turn_k >= HEAVY_K     # (26.19) a SLOW HEAVY
     C(alu=6, mem=2)
     # (RR_SIMVER 49, REGULUS-SPEC 22.15.2) THE PROVOCATION: a civil ship the
     # player has DAMAGED (any hit through damage(): hit_age reset) is civil
@@ -3562,7 +3596,8 @@ def decide(st):
         # break after a head-on pass (the enemy ahead of the player and,
         # 26.18, the player ahead of it: the noses opposed), when about to
         # collide from any side, or when the attack runs too long
-        if ((r < pr.break_r * 8 and pzi > 0 and (lz > 0 or not TAIL_RULE))
+        if ((r < pr.break_r * 8 and pzi > 0 and (lz > 0 or not TAIL_RULE)
+             and not (SLOW_RULE and heavy))
                 or r < pr.break_r * 4 or st.ai_timer == 0):
             ai = AI_BREAK
             d = draw(st)                                  # DRAW
@@ -3578,7 +3613,7 @@ def decide(st):
         # passes four times break_r: a pass, not a loop
         st.ewant = es.speed_max
         C(alu=10, mem=2)
-        if not (tail and st.ai_timer == 1 and st.pspeed < es.speed_max):
+        if not (tail and st.ai_timer == 1 and st.pspeed < es.speed_max and not SLOW_RULE):
             st.ai_timer -= 1            # (26.18: tailed and gaining, held)
         if st.ai_timer <= pr.extend_t:
             st.tyaw = st.tpitch = 0
@@ -3595,7 +3630,9 @@ def decide(st):
         st.ewant = es.speed_max if r > pr.hold_r * 64 else cruise
         st.ai_timer -= 1
         C(alu=8, shi=1, shb=1)
-        if r < pr.break_r * 8:
+        if SLOW_RULE and heavy and pr.break_r * 4 <= r < pr.break_r * 8:     # (26.19)
+            ai, st.ai_timer = AI_ATTACK, pr.attack_t
+        elif r < pr.break_r * 8:
             ai = AI_BREAK
             d = draw(st)                                  # DRAW
             st.tyaw = 1 if d & 1 else -1
@@ -8614,6 +8651,7 @@ def emit(outdir):
     assert len(ROUTE_DSTEP) == ROUTE_N and all(0 < v < 128 for v in ROUTE_DSTEP)
     L.append('%%define FROUTE_DSTEP %s' % ', '.join(str(v) for v in ROUTE_DSTEP))   # (74, 26.16)
     L.append('FEXT_TIER equ %d' % (EXT_TIER if EXT_RULE else 8))
+    L.append('FHEAVY_K equ %d' % HEAVY_K)   # (26.19) fl_jam's SLOW HEAVY
     assert PITCH_RULE and not EPITCH_RULE, 'FLT: the player\'s pitch faster, the enemy\'s not'
     L.append('FPITCH_MASK equ %d' % PITCH_MASK)
     assert all(p['extend_t'] < 128 for p in PROFILES)  # (doubled in a byte)
@@ -9049,7 +9087,8 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
     the STATISTICS a balance is read off -> dict: ticks, res (RES_*), lost
     (the player's shield + hull points taken), pool (its shield + hull at
     the start), dealt (the enemy's taken), scr / cone (ticks the enemy was
-    on screen / inside the 45-degree cone, on_screen), eshots / ehits (the
+    on screen / inside the 45-degree cone, on_screen), away (26.19: ticks
+    the player was behind the enemy, lz < 0), eshots / ehits (the
     enemy's beam shots and hits), free / regen (COMBAT BALANCE PASS 2,
     26.16: ticks the player's shield delay had run out / ...and its shield
     was under its max - the ticks it was RECHARGING). `jink`: the run's
@@ -9064,7 +9103,8 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
     take_spawn(st)
     bot = ttk_pilot()
     o = dict(ticks=0, res=RES_NONE, lost=0, dealt=0, scr=0, cone=0, eshots=0, ehits=0,
-             free=0, regen=0, pool=st.pshield + st.phull, keys=0, over=0, ontgt=0, efire=0)
+             free=0, regen=0, pool=st.pshield + st.phull, keys=0, over=0, ontgt=0, efire=0,
+             away=0)
     hands = HandStats()
     n = 0
     while n < cap and not st.result:
@@ -9087,6 +9127,7 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
             o['ehits'] += bool(st.events & EV_E_BEAM_HIT)
         if st.events & (EV_E_BEAM | EV_E_BOLT) or st.events2 & EV2_E_MSL:
             o['efire'] += 1             # (26.18) every mount's shot
+        o['away'] += st.T[2] < 0        # (26.19) the player behind the enemy
         if not st.pdelay:
             o['free'] += 1
             o['regen'] += st.pshield < st.pstat.shield_max
@@ -9213,6 +9254,7 @@ def bal_sum(v):
     t = max(1, sum(o['ticks'] for o in v))
     sh = sum(o['eshots'] for o in v)
     return dict(n=len(v), efpm=sum(o.get('efire', 0) for o in v) * 36.41 * 60 / t,
+                away=100.0 * sum(o.get('away', 0) for o in v) / t,
                 scr=100.0 * sum(o['scr'] for o in v) / t,
                 cone=100.0 * sum(o['cone'] for o in v) / t,
                 won=100.0 * sum(o['res'] == RES_WON for o in v) / n,

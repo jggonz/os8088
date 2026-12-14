@@ -68,14 +68,14 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("MASTIFF", "frigate", 1, None, 1),
+FIGHTS = (("MASTIFF", "warden", 1, None, 1),
           ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "gunship", 20, None, 0),  # dots; FOWLER's burst,
+          ("corsair.fwl", "frigate", 1, None, 0),   # dots; FOWLER's burst,
           ("corsair.vgl", "frigate", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
-          ("corsair.arb", "gunship", 20, None, 0),  # HEAT and lock, ARBALEST's
+          ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
           ("pilgrim", "gunship", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
-          ("lantern.x.x.prt", "raider", 7, None, 0, "jam"),  # lamp and spray;
+          ("lantern.x.x.prt", "raider", 8, None, 0, "jam"),  # lamp and spray;
           ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
                                                     # the jammer's lamps, the
                                                     # NOTES - the bot's U and V)
@@ -127,6 +127,14 @@ FIGHTS = (("MASTIFF", "frigate", 1, None, 1),
 #  target; the rest re-seeded to the first that live 400 with every WANT
 #  still shown (the lantern's COURSER lamp LIT: s7, not s6): fwl s20, arb
 #  s20, lantern s7, thr s21)
+# (RR_SIMVER 80, REGULUS-SPEC 26.16.2 and 26.19: the classes' slower turn and
+#  the slow heavy that turns at you ended four on the host's sweep - MASTIFF
+#  v frigate s1 at frame 341, corsair.fwl v gunship s20 at 166, corsair.arb
+#  v gunship s20 at 291, the jammed lantern's raider s7 at 259. No seed 1-30
+#  lives 400 for MASTIFF against a frigate, gunship, atlas or bigbox, nor for
+#  FOWLER against a gunship, so they face a WARDEN (s1) and a FRIGATE (s1) -
+#  the weapon the subject, not the target; arb and the lantern re-seeded to
+#  the first that live 400: s1, s8)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -
