@@ -79,7 +79,8 @@ n * turn_rate, a half or a whole step - so two held axes stepped pitch,
 yaw, pitch, yaw: the objects' staircase the owner chose to lose,
 2026-12-09; RR_SIMVER 5 and earlier turned an axis only on its own phase,
 in whole steps). Up to three turns a tick, the worst case (REGULUS-SPEC
-12.5.1, its cost accepted by the owner). `tnext` is no longer written.
+12.5.1, its cost accepted by the owner). `tnext`'s byte is `pfrac` since
+RR_SIMVER 74 (the damage carry, 26.16).
 Pairs (the first named is the one shifted first):
     pitch +1 (nose up)     rot3(y, z)       pitch -1  rot3(z, y)
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
@@ -922,7 +923,11 @@ def _mk_state(stat, spare):
              ('bump_cool', 'u8'),
              ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
              ('cyc', 'u8'),         # count of completed phase cycles, wraps
-             ('tnext', 'u8'),       # RR_SIMVER 6-53's round robin; not written since 54
+             ('pfrac', 'u8'),       # (RR_SIMVER 74, REGULUS-SPEC 26.16) the
+                                    # player's DAMAGE CARRY: the 1/64ths of a
+                                    # point an enemy's tiered hits left over
+                                    # (tier_hit; RR_SIMVER 6-53's `tnext`, the
+                                    # turn's round robin, unwritten 54-73)
              # player
              ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
              ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
@@ -1434,6 +1439,11 @@ DRIVE_STD = 109         # today's ESCAPE_SPOOL and CHARGE_T; JT_SPOOL 36 = (109 
 
 
 ROUTE_QG = (2, 4, 0)    # ...with a GOVERNOR (RR_SIMVER 31): routing all the way
+# THE SHIELD's DELAY BY ROUTING (COMBAT BALANCE PASS 2, RR_SIMVER 74, 26.16;
+# the owner, 2026-12-14): the player's shield_delay counts down by this a
+# phase-2 tick - SHD's 6 is half the delay (a 110-tick WREN's 55), BAL's 3
+# as ever, WPN's 2 half as long again (165): routing is a real choice
+ROUTE_DSTEP = (3, 6, 2)
 
 
 def power_split(ps, route=ROUTE_BAL, gov=False):
@@ -1486,7 +1496,15 @@ SPAWN_FMASK = (1 << SPAWN_TSH) - 1
 # damage and armour rows are the formula's, unchanged.
 TS_FIELDS = ('hull', 'shield', 'dmg', 'armour')
 TIER_SCALE_FORMULA = [(64 + 8 * t, 64 + 8 * t, 64 + 4 * t, 8 * t) for t in range(TIER_MAX + 1)]
-TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
+TS_HULL_PCT_73 = (40, 50, 62, 110, 130, 300, 340, 240)
+# COMBAT BALANCE PASS 2 (RR_SIMVER 74, 26.16; the owner, 2026-12-14: "the
+# enemy ships scale up too much for current player ships to handle"): the
+# hull and shield row a smooth climb, ~1.25x a tier from tier 3's 100% -
+# 130 -> 300% at tier 5 was the cliff a stock WREN fell off (2% won, its
+# tier-5 fights timing out at 445 s against a hull it could not wear down),
+# and tier 7 the top of the row again (it was held under tier 6 for the END
+# fights; `ttk`'s END band is re-measured against it)
+TS_HULL_PCT = (40, 50, 62, 100, 125, 160, 210, 280)
 # RR_SIMVER 65 (26.11, the owner's play report and his recording: a tier-0
 # raider stripped a stock WREN's shields in its first pass while losing
 # under a quarter of its own, and killed it in eleven): the damage scale /64
@@ -1496,7 +1514,18 @@ TS_HULL_PCT = (40, 50, 62, 110, 130, 300, 340, 240)
 # the formula's 76 at tier 3 nearly doubled tier 2's 40 (the cliff every
 # stock fit fell off: a WREN won 0% of its tier-3 PICKET fights), so the
 # row climbs in steps of 8-12 to the formula's 92 at tier 7
-TS_DMG = (26, 32, 40, 60, 70, 78, 86, 92)
+TS_DMG_73 = (26, 32, 40, 60, 70, 78, 86, 92)
+# COMBAT BALANCE PASS 2 (RR_SIMVER 74, 26.16): with FRACTIONAL DAMAGE (the
+# tier scales each HIT, tier_hit) the row is a curve, ~1.2x a tier - every
+# beam's average hit climbs with it (a 2-damage beam 0.81 1.0 1.25 1.56
+# 1.88 2.25 2.69 3.25 by tier, was the whole points 1 1 1 1 3 4 5 6)
+TS_DMG = (26, 32, 40, 50, 60, 72, 86, 104)
+# THE CURVE'S RULE (tier_curve_problems): each row climbs STRICTLY tier by
+# tier, the damage row by at most CURVE_DMG_MAX a tier and the hull row by
+# at most CURVE_HULL_MAX (its one wide step is the early cut's end, 62 ->
+# 100%) - no cliff
+CURVE_DMG_MAX = 1.30
+CURVE_HULL_MAX = 1.65
 TIER_SCALE = [((p * 64 + 50) // 100, (p * 64 + 50) // 100, TS_DMG[t], 8 * t)
               for t, p in enumerate(TS_HULL_PCT)]
 assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 for r in TIER_SCALE)
@@ -1519,7 +1548,10 @@ assert all(0 < r[0] < 256 and 0 < r[1] < 256 and 0 < r[2] < 256 and r[3] < 256 f
 # beams beyond what the table says), floored at 1 - a mount that hits keeps
 # hitting, a hull is never 0. A stat that is 0 stays 0 (no shields given).
 TIER_MINSTEP = True     # (the red arm's switch: the formula alone)
-TS_STEPPED = (0, 1, 2)  # the fields it steps: hull, shield, dmg (armour adds 8 t)
+# COMBAT BALANCE PASS 2 (RR_SIMVER 74, 26.16): a mount's dmg is no longer
+# scaled at the spawn - the tier scales each HIT, in 1/64ths of a point, the
+# remainder CARRIED (tier_hit) - so the step is hull's and shield's alone
+TS_STEPPED = (0, 1)     # the fields it steps: hull, shield (armour adds 8 t)
 
 
 def _tier_ranks(f):
@@ -1550,6 +1582,24 @@ def tier_scaled(v, t, f):
     return max(1, x) if TIER_MINSTEP else x
 
 
+def tier_curve_problems(dmg=None, hull=None):
+    """COMBAT BALANCE PASS 2's curve (REGULUS-SPEC 26.16) -> the failures:
+    TS_DMG and TS_HULL_PCT rise STRICTLY from tier to tier, by at most
+    CURVE_DMG_MAX and CURVE_HULL_MAX a tier. emit refuses FLT's tables on
+    one."""
+    dmg = TS_DMG if dmg is None else dmg
+    hull = TS_HULL_PCT if hull is None else hull
+    bad = []
+    for nm, row, mx in (('dmg', dmg, CURVE_DMG_MAX), ('hull', hull, CURVE_HULL_MAX)):
+        for t in range(1, len(row)):
+            if row[t] <= row[t - 1]:
+                bad.append('%s: tier %d %d not over tier %d %d' % (nm, t, row[t], t - 1, row[t - 1]))
+            elif row[t] > row[t - 1] * mx:
+                bad.append('%s: tier %d %d is a cliff over tier %d %d (x%.2f, at most x%.2f)'
+                           % (nm, t, row[t], t - 1, row[t - 1], row[t] / row[t - 1], mx))
+    return bad
+
+
 def tier_order_problems():
     """THE TIER'S MINIMUM STEP, proved (REGULUS-SPEC 26.14): for every enemy
     class (rrship.ENEMIES), its hull_max, shield_max, armour and the dmg of
@@ -1567,7 +1617,8 @@ def tier_order_problems():
         recs = {(m, w['dmg']) for t in range(TIER_MAX + 1)
                 for m, w in enumerate(rrship.enemy_trecs(e, t))}
         rows = [('hull', 0, None), ('shield', 1, None), ('armour', 3, None)] + \
-               [('mount %d dmg %d' % (m, v), 2, (m, v)) for m, v in sorted(recs)]
+               [('mount %d dmg %d' % (m, v), 2, (m, v)) for m, v in sorted(recs)
+                if not FRAC_RULE]       # (74: a mount's dmg is the hit's, tier_hit)
         for say, f, mv in rows:
             if mv is None:
                 d0 = base
@@ -1669,6 +1720,32 @@ def tier_skill(t):
     return TIER_SKILL[t & 7] if SKILL_RULE else TIER_SKILL_TODAY
 
 
+# FRACTIONAL DAMAGE (COMBAT BALANCE PASS 2, RR_SIMVER 74, REGULUS-SPEC 26.16;
+# the owner, 2026-12-14: "the enemy ships scale up too much"): a 2-damage
+# beam scaled at the spawn in whole points went 1 1 1 1 3 4 5 6 by tier -
+# no curve can be smooth in those steps. An enemy weapon's HIT on the player
+# (its beam, its bolt or missile) is scaled by the tier's dmg /64 when it
+# lands, the 1/64ths left over carried in the block's `pfrac` into the next:
+#     v = dmg x TIER_SCALE[etier][2] + pfrac;  pfrac = v & 63;  hit = v >> 6
+# so a 2-damage beam at 70/64 hits 2 2 2 2 2 2 2 2 3 ... - 2.1875 a hit on
+# the average, exactly. The mount's dmg stays its preset's (enemy_tier no
+# longer scales it); the hit's pierce, split and armour are as before, on the
+# scaled hit. The beam's fall-off is the preset's (beam_damage), then scaled.
+FRAC_RULE = True        # (the red arm's switch: the spawn's whole points, 73)
+FRAC_CARRY = True       # (...and the carry: each hit truncated alone)
+
+
+def tier_hit(st, dmg):
+    """An enemy weapon's hit of `dmg` (its preset's points) at the enemy's
+    tier -> the points it does, the carry kept (FLT's fl_dmgt)."""
+    if not FRAC_RULE:
+        return dmg
+    v = dmg * TIER_SCALE[st.etier & 7][2] + (st.pfrac if FRAC_CARRY else 0)
+    st.pfrac = v & 63
+    C(mul=1, mem=3, alu=6)
+    return v >> 6
+
+
 def enemy_tier(d, tier):
     """An enemy preset (a dict set_stat takes) at danger tier `tier`, by
     TIER_SCALE's row: hull_max and shield_max x its scale >> 6, each
@@ -1682,8 +1759,9 @@ def enemy_tier(d, tier):
     d['w'] = [dict(w) for w in d['w']]
     d['hull_max'] = tier_scaled(d['hull_max'], tier, 0)     # (RR_SIMVER 70: the
     d['shield_max'] = tier_scaled(d['shield_max'], tier, 1)  #  minimum step, 26.14)
-    for w in d['w']:
-        w['dmg'] = min(255, tier_scaled(w['dmg'], tier, 2))
+    if not FRAC_RULE:                   # (RR_SIMVER 74, 26.16: the tier scales
+        for w in d['w']:                # the HIT, tier_hit - not the mount)
+            w['dmg'] = min(255, tier_scaled(w['dmg'], tier, 2))
     d['armour'] = min(ARMOUR_MAX, d.get('armour', 0) + ad)
     d['turn_duty'] = d.get('turn_duty', 0) & tier_skill(tier)[0]     # (RR_SIMVER 67)
     return d
@@ -2167,6 +2245,9 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eutil = rrship.enemy_util(ship, tier) if EUTIL_RULE else 0
         st.eutim = 0
         st.etier = tier & 7
+        if EXT_RULE and st.etier >= EXT_TIER:   # (RR_SIMVER 74, 26.16) THE
+            st.prof.extend_t <<= 1      # EXTENSION, twice as long from EXT_TIER
+            C(alu=3, mem=2)
     st.epress = st.ecommit = st.ppark = 0   # (RR_SIMVER 61, 26.2)
     st.flags |= SF_ENEMY
     C(mem=63, alu=40, mul=3)
@@ -3061,7 +3142,7 @@ def enemy_try_fire(st, T, inp=0):
         if ((arc or beam_hits(rlen(T[0], T[1], 0), T[2], r, st.pstat.hit_radius,
                               w.area)) and not evaded(st, inp)):
             return (EV_E_BEAM | EV_E_BEAM_HIT
-                    | damage(st, 0, beam_damage(w, r), getattr(w, 'pierce', 0),
+                    | damage(st, 0, tier_hit(st, beam_damage(w, r)), getattr(w, 'pierce', 0),
                              getattr(w, 'split', 0))), 0
         return EV_E_BEAM, 0
     return 0, 0
@@ -3135,6 +3216,23 @@ def flee_held(st, r):
                 and not (st.flags & SF_PROV and not st.edisp & SPAWN_FIGHTS))
 
 
+# THE EXTENSION TWICE AS LONG (COMBAT BALANCE PASS 2, RR_SIMVER 74, 26.16;
+# the owner, 2026-12-14: "enemies extend twice as long before turning back
+# to attack"): from tier EXT_TIER the spawn doubles its profile's extend_t
+# in the block (16 -> 32 decisions, 1.3 -> 2.6 s flown straight out). Not
+# below it: measured at tier 3, a stock WREN won 75% -> 59% doubled - the
+# enemy's shield is back up before the WREN's gun has worn it down - while
+# at tiers 5-6 it won more (the player on target, the enemy off it)
+EXT_RULE = True
+EXT_TIER = 4
+# ...and THE EXTENSION IS HELD: no TURN AND FIGHT while a BREAK flies its
+# straight extension (ai_timer <= extend_t) - the turn-back draws in the
+# break's turn and in EVADE only. Measured: with the turn-back live in the
+# extension, doubling extend_t moved nothing - 85% of the breaks the player
+# was shooting at ended in the extension by the draw (tier 5, a stock WREN)
+EXT_HELD = True
+
+
 def decide(st):
     """The enemy's state machine, on every phase-2 tick (12.14 Hz).
     LCG draws, in order, only where marked DRAW. It steers by st.T, the
@@ -3195,7 +3293,8 @@ def decide(st):
     # its tier's turnback turns it back to ATTACK - this decision
     C(alu=4, mem=2)
     if (ai in (AI_BREAK, AI_EVADE) and a.turnback and TURN_RULE
-            and st.hit_age < pr.hit_mem and not firm and not st.ecommit):
+            and st.hit_age < pr.hit_mem and not firm and not st.ecommit
+            and not (EXT_HELD and ai == AI_BREAK and st.ai_timer <= pr.extend_t)):
         C(alu=6, mem=3)
         if draw(st) < a.turnback:                         # DRAW
             ai, st.ai_timer = AI_ATTACK, pr.attack_t
@@ -4209,7 +4308,7 @@ def slots(st, t, ph, ev, ev2, enemy):
                     ev2 |= EV2_NEAR
             if bolt_hit(st, b, 0, 0, 0, b.vel[0], b.vel[1],
                         b.vel[2] - st.pspeed, ps.hit_radius + fuse):
-                ev |= damage(st, 0, b.dmg, slot_pierce(st.estat, b.flags),
+                ev |= damage(st, 0, tier_hit(st, b.dmg), slot_pierce(st.estat, b.flags),
                              slot_split(st.estat, b.flags))
                 b.life = 0
                 if b.flags & FK_MSL:
@@ -4256,8 +4355,8 @@ def tick_end(st, t, ph, ev, ev2, enemy):
         st.bump_cool = max(0, st.bump_cool - 3)
         ssh, sen = power_split(ps, 0 if LAYOUT == 21 else st.proute,
                                LAYOUT == 22 and uslot(st, UK_GOVERNOR) >= 0)
-        if st.pdelay:
-            st.pdelay = max(0, st.pdelay - 3)
+        if st.pdelay:                   # (RR_SIMVER 74, 26.16: by ROUTING)
+            st.pdelay = max(0, st.pdelay - (ROUTE_DSTEP[st.proute] if LAYOUT == 22 else 3))
         elif (st.cyc & 3) == 0:
             st.pshield = min(ps.shield_max, st.pshield + ssh)
         st.penergy = min(ps.energy_max, st.penergy + sen)
@@ -7807,6 +7906,10 @@ def emit(outdir):
         flt('fs_putil: db %s' % ', '.join(        # utilities' tick kinds
             str(putil_of(rrship.CLASSES[k]['util'])) for k in range(rrship.CLASS_N)))
     assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
+    assert len(ROUTE_DSTEP) == ROUTE_N and all(0 < v < 128 for v in ROUTE_DSTEP)
+    L.append('%%define FROUTE_DSTEP %s' % ', '.join(str(v) for v in ROUTE_DSTEP))   # (74, 26.16)
+    L.append('FEXT_TIER equ %d' % (EXT_TIER if EXT_RULE else 8))
+    assert all(p['extend_t'] < 128 for p in PROFILES)  # (doubled in a byte)
     # THE ENEMY'S PRESETS: their mounts are rrship's ENEMY_FITS - rows of the
     # one weapon table, tuned (RR_SIMVER 25; rrship's selfcheck holds
     # ENEMY_SHIPS' records equal to them)
@@ -7824,6 +7927,8 @@ def emit(outdir):
     # the order breaks make
     _tb = tier_order_problems()
     assert not _tb, 'the tier minimum step: %d failures: %s' % (len(_tb), _tb[:4])
+    _tc = tier_curve_problems()         # (RR_SIMVER 74, 26.16)
+    assert not _tc, 'the tier curve: %s' % _tc[:4]
     assert len(TIER_STEP[0]) == 4 and all(r[3] == 0 for r in TIER_STEP)
     flt('fs_tstep: db %s' % ', '.join(str(v) for r in TIER_STEP for v in r))
     # (RR_SIMVER 67, REGULUS-SPEC 26.13) THE TIER'S SKILL: fs_tskill, 4
@@ -8178,24 +8283,29 @@ def on_screen(st):
     return 1 if max(abs(x), abs(y)) < z else 0
 
 
-def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=False):
+def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=False,
+                route=ROUTE_BAL):
     """One fight as ttk_fight flies it (a ship record against row `row`,
     profile `prof`, danger `tier`, a Skirmish's spawn, the ttk pilot), with
     the STATISTICS a balance is read off -> dict: ticks, res (RES_*), lost
     (the player's shield + hull points taken), pool (its shield + hull at
     the start), dealt (the enemy's taken), scr / cone (ticks the enemy was
     on screen / inside the 45-degree cone, on_screen), eshots / ehits (the
-    enemy's beam shots and hits). `jink`: the run's perk (PSP_JINK)."""
+    enemy's beam shots and hits), free / regen (COMBAT BALANCE PASS 2,
+    26.16: ticks the player's shield delay had run out / ...and its shield
+    was under its max - the ticks it was RECHARGING). `jink`: the run's
+    perk (PSP_JINK); `route` the player's ROUTING, held the whole fight."""
     st = _new_player(fit, seed)
     if jink:
         st.pstat.profile |= PSP_JINK
+    st.proute = route
     d = draw(st)
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
     spawn_record(st, row, prof, pos, 0, tier)
     take_spawn(st)
     bot = ttk_pilot()
     o = dict(ticks=0, res=RES_NONE, lost=0, dealt=0, scr=0, cone=0, eshots=0, ehits=0,
-             pool=st.pshield + st.phull)
+             free=0, regen=0, pool=st.pshield + st.phull)
     n = 0
     while n < cap and not st.result:
         if policy != 'PASSIVE':
@@ -8214,6 +8324,9 @@ def fight_stats(fit, row, prof, tier, seed, policy='ENGAGE', cap=TTK_CAP, jink=F
         if st.events & EV_E_BEAM:
             o['eshots'] += 1
             o['ehits'] += bool(st.events & EV_E_BEAM_HIT)
+        if not st.pdelay:
+            o['free'] += 1
+            o['regen'] += st.pshield < st.pstat.shield_max
         n += 1
     o['ticks'], o['res'] = n, st.result
     return o
@@ -8243,6 +8356,14 @@ def bal_fits(which='stock'):
     u = R.up
     if which == 'stock':
         return [(c, bal_fit(c), False) for c in ('WREN', 'KITE', 'CORSAIR')]
+    if which.startswith('skirm'):       # (26.16) QUICK SKIRMISH's PLAYER
+        cls = (which.split(':') + ['WREN'])[1].upper()  # TIER: STOCK, 1, 2, 3
+        k = R.CLASS_NAMES.index(cls)
+        out = [(cls, bal_fit(cls), False)]
+        for g in range(1, R.SKIRM_TIER_MAX + 1):
+            f = R.skirm_fit(k, g)
+            out.append(('%s G%d' % (cls, g), dict(f, name='%s G%d' % (cls, g)), bool(f['jink'])))
+        return out
     base = which.upper()
     gun = R.W_VIGIL if base.endswith('+V') else 1      # FLINT (its grades read)
     cls = base.split('+')[0]
@@ -8259,16 +8380,17 @@ def bal_fits(which='stock'):
 
 
 def _bal_job(a):
-    (name, fit, jink), row, tier, seed, pol, cap = a
+    (name, fit, jink), row, tier, seed, pol, cap, route = a
     return a, fight_stats(fit, SHIP_NAMES.index(row), ENEMY_SHIPS[row]['profile'], tier, seed,
-                          pol, cap, jink=jink)
+                          pol, cap, jink=jink, route=route)
 
 
 def bal_run(fits, rows=BAL_ROWS, tiers=range(TIER_MAX + 1), seeds=6, jobs=4, policy='ENGAGE',
-            cap=TTK_CAP):
+            cap=TTK_CAP, route=ROUTE_BAL):
     """-> {(fit name, row, tier): [fight_stats]} - the ttk pilot flying
-    `policy` (PASSIVE: the enemy's time to kill the player)."""
-    work = [(f, r, t, s, policy, cap) for f in fits for r in rows for t in tiers
+    `policy` (PASSIVE: the enemy's time to kill the player), the ROUTING
+    `route` held."""
+    work = [(f, r, t, s, policy, cap, route) for f in fits for r in rows for t in tiers
             for s in range(1, seeds + 1)]
     if jobs > 1:
         import multiprocessing
@@ -8277,7 +8399,7 @@ def bal_run(fits, rows=BAL_ROWS, tiers=range(TIER_MAX + 1), seeds=6, jobs=4, pol
     else:
         res = [_bal_job(a) for a in work]
     out = {}
-    for ((name, _f, _j), row, tier, _s, _p, _c), o in res:
+    for ((name, _f, _j), row, tier, _s, _p, _c, _r), o in res:
         out.setdefault((name, row, tier), []).append(o)
     return out
 
@@ -8298,7 +8420,26 @@ def bal_sum(v):
                 dmg=100.0 * sum(min(o['lost'], o['pool']) / max(1, o['pool']) for o in v) / n,
                 rate=100.0 * sum(min(o['lost'], o['pool']) / max(1, o['pool']) for o in v)
                 / max(1e-9, sum(o['ticks'] for o in v) / (36.41 * 60) * ttk_k()),
-                ehit=100.0 * sum(o['ehits'] for o in v) / max(1, sh))
+                ehit=100.0 * sum(o['ehits'] for o in v) / max(1, sh),
+                free=100.0 * sum(o.get('free', 0) for o in v) / t,
+                regen=100.0 * sum(o.get('regen', 0) for o in v) / t)
+
+
+def bal_pooled(out, fits, rows, tiers):
+    """COMBAT BALANCE PASS 2's table (26.16): a line a fit, every tier's
+    cell pooled over the rows - won % / on-screen % / damage taken % of the
+    pool / enemy beam hit % / the shield's delay run out % of the ticks /
+    recharging % of the ticks."""
+    print('cell: won% / on-screen% / damage taken % of pool / enemy beam hit% / '
+          'shield delay out% / recharging%')
+    print('%-12s ' % 'fit' + ' '.join('%-23s' % ('tier %d' % t) for t in tiers))
+    for name, _f, _j in fits:
+        cells = []
+        for t in tiers:
+            e = bal_sum([o for r in rows for o in out.get((name, r, t), [])])
+            cells.append('%3.0f/%3.0f/%3.0f/%3.0f/%3.0f/%3.0f' % (
+                e['won'], e['scr'], e['dmg'], e['ehit'], e['free'], e['regen']))
+        print('%-12s ' % name[:12] + ' '.join('%-23s' % c for c in cells))
 
 
 def bal_print(out, fits, rows, tiers, by='row'):
@@ -8644,6 +8785,9 @@ def main():
     bl.add_argument('--tiers', default='0-7')
     bl.add_argument('--seeds', type=int, default=6)
     bl.add_argument('-j', '--jobs', type=int, default=4)
+    bl.add_argument('--route', choices=ROUTE_NAMES, default='BAL',
+                    help='the ROUTING the player holds (26.16)')
+    bl.add_argument('--pooled', action='store_true', help='only the pooled line a fit (26.16)')
     tk = sub.add_parser('ttk', help='time to kill by band, class and policy '
                         '(REGULUS-SPEC 26.5)')
     tk.add_argument('--seeds', type=int, default=0)
@@ -8715,8 +8859,11 @@ def main():
         tiers = list(range(int(lo), int(hi or lo) + 1))
         rows = [r for r in a.rows.split(',') if r]
         fits = bal_fits(a.fits)
-        out = bal_run(fits, rows, tiers, a.seeds, a.jobs)
-        bal_print(out, fits, rows, tiers)
+        out = bal_run(fits, rows, tiers, a.seeds, a.jobs, route=ROUTE_NAMES.index(a.route))
+        if a.pooled:
+            bal_pooled(out, fits, rows, tiers)
+        else:
+            bal_print(out, fits, rows, tiers)
     elif a.cmd == 'ttk':
         sys.exit(ttk_main(a))
     else:
