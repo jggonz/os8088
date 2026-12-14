@@ -3810,6 +3810,178 @@ def play_system(data, events=None):
     return False, 'a system record this file does not know', None
 
 
+# QUICK SKIRMISH's END FIGHT - THE HOST TWIN OF A DEBUG BUILD'S ARM
+# (REGULUS-SPEC 18.26.5.1's DEBUG note; RRDBG_ENDSKIRM; docs/plans/REGULUS-END-
+# FIGHTS-PLAN.md 1). TEMPORARY: delete it with the knob. A debug build's END
+# FIGHT moves the simulation twice where no recording can see it, so
+# play_system diverges in its first 256 ticks on every one of them:
+#   1 NAV's nv_dend spawns the END step's ship on the first flying tick, off
+#     a request SHL left in RRSN_SYSSEED - the scenario packet, which the
+#     .RRC does not carry (the request: endskirm_play's card and fight)
+#   2 an ALL sequence's fight WON, SHL's sh_dchain clears the frozen result
+#     and fills the SHIELD and ENERGY between ticks (no EVENT records it) and
+#     asks NAV for the next fight, which the next tick spawns. WHEN it does is
+#     SHL's frame, not a tick: 0 to a few frozen ticks run first (the owner's
+#     recordings: 0, then 1), so the replay SEARCHES it per chain against the
+#     checkpoints, up to ENDSK_DELAY_MAX
+# Neither touches a real END mission (ne_fire's spawn, no chaining).
+ENDSK_DELAY_MAX = 8     # (the red arm: 0, no search - a chain late by a tick diverges)
+
+
+def endskirm_fights():
+    """-> per pilot card (rrenc.R_PILOTS), in route order, (ship, sfac) of its
+    END set's fight steps - what rrenc.py endskirm emits out of the built
+    pack (rrenc --selfcheck holds the two equal)."""
+    import rrenc
+    return [[(x['ship'], x['sfac']) for x in sd['msns'][0]['steps'] if x.get('ship')]
+            for sd in rrenc.PILOT_SETS]
+
+
+class EndSkirm(object):
+    """The debug arm on the host: `card` the pilot (0..5), `fight` 0 ALL
+    (the pilot's fights one after another) or 1..3 one of them; `delays` the
+    frozen ticks each chain waits (missing: 0). tick() is NAV's tick, then
+    FLT's, with nv_dend before and sh_dchain between; .chains the tick
+    count at each WON that chained."""
+
+    def __init__(self, sy, card, fight=0, delays=()):
+        fs = endskirm_fights()[card]
+        self.sy, self.fs = sy, fs
+        self.req = fight - 1 if fight else 0
+        self.left = 0 if fight else len(fs) - 1
+        self.delays, self.chains, self.won_at, self.n = list(delays), [], None, 0
+
+    def spawn(self, st, k):
+        """nv_dend: si_fight with SI_FAC the record's faction - the node's
+        tier, a fighter's profile (0), ENEMY_HU dead ahead, the faction's
+        pilot - the record's hull in the ship byte"""
+        ship, sfac = self.fs[k]
+        f = sfac & 15
+        S.spawn_record(st, ship, 0, (0, 0, ENEMY_HU), f, min(self.sy.get('tier', 0), S.TIER_MAX),
+                       pilot_for(f, st.seed))
+
+    def tick(self, st, inp, flt):
+        if self.won_at is not None:
+            d = self.delays[len(self.chains) - 1] if len(self.delays) >= len(self.chains) else 0
+            if self.n >= self.won_at + d:       # sh_dchain
+                self.won_at = None
+                self.left -= 1
+                st.result = S.RES_NONE  # (the refill is the guest's; a shield
+                st.pshield, st.penergy = st.pstat.shield_max, st.pstat.energy_max
+                #   that recharges to full before the next checkpoint hides it)
+                self.req = self.next
+        if self.req is not None:                # nv_dend (once a request)
+            self.spawn(st, self.req)
+            self.next, self.req = self.req + 1, None
+        out, ev = nav_tick(st, self.sy, inp)
+        r = flt(st, out)
+        self.n += 1
+        if self.won_at is None and self.left and st.result == S.RES_WON:
+            self.won_at = self.n
+            self.chains.append(self.n)
+        return out, r
+
+
+def _with_endskirm(es, fn, *a, **k):
+    """fn (rrsim.record or play) with every tick es.tick (_with_nav's
+    shape)."""
+    orig = S.tick
+    S.tick = lambda st, inp: es.tick(st, inp, orig)[1]
+    hook = S.EVENT_HOOKS.get(S.EVT_LAUNCH)
+    S.EVENT_HOOKS[S.EVT_LAUNCH] = lambda st, d: launch(st, es.sy, d[0]) if len(d) == 1 else None
+    try:
+        return fn(*a, **k)
+    finally:
+        S.tick = orig
+        if hook is None:
+            S.EVENT_HOOKS.pop(S.EVT_LAUNCH, None)
+        else:
+            S.EVENT_HOOKS[S.EVT_LAUNCH] = hook
+
+
+def endskirm_play(data, card, fight=0):
+    """Replays a debug build's END FIGHT .RRC (the request given: `card`,
+    `fight` as EndSkirm's) -> (ok, message, final, chain delays). A chain's
+    delay is searched: on a divergence in the window after a chain, that
+    chain's delay is raised by one and the flight replayed, up to
+    ENDSK_DELAY_MAX."""
+    import re
+    import rrgal
+    h = S.parse_rrc(data)
+    sy = rrgal.parse_record(bytes(h['sysrec']))
+    delays = []
+    while True:
+        es = EndSkirm(sy, card, fight, delays)
+        ok, msg, st = _with_endskirm(es, S.play, data)
+        if ok:
+            return True, msg, st, delays
+        m = re.search(r'ticks (\d+)\.\.(\d+)', msg)
+        if not m:
+            return False, msg, st, delays
+        k = max([i for i, t in enumerate(es.chains) if t <= int(m.group(2))], default=None)
+        if k is None:
+            return False, msg, st, delays
+        delays = (delays + [0] * (k + 1))[:k + 1]
+        if delays[k] >= ENDSK_DELAY_MAX:
+            return False, msg, st, delays
+        delays[k] += 1
+
+
+def endskirm_find(data):
+    """Which END FIGHT a debug build's .RRC flew: every pilot, ALL then each
+    single fight -> (card, fight, ok, message, final, delays) of the first
+    that replays, else (None, None, False, the last message, None, [])"""
+    msg = ''
+    for card in range(len(endskirm_fights())):
+        for fight in range(len(endskirm_fights()[card]) + 1):
+            ok, msg, st, dl = endskirm_play(data, card, fight)
+            if ok:
+                return card, fight, True, msg, st, dl
+    return None, None, False, msg, None, []
+
+
+def endskirm_check():
+    """The twin's check (rrnav --selfcheck): a host-made debug END FIGHT -
+    SETUP's REGULUS, a grade-3 KITE, ODA's ALL (her first fight, a JALOPY,
+    won by rrsim's ttk pilot, then 400 ticks of her second), the chain one
+    frozen tick late - recorded, then replayed by endskirm_play, which must
+    find the delay [1] and replay it whole. RED ARMS: play_system (no twin)
+    diverges in ticks 0..255; no search (ENDSK_DELAY_MAX 0: every chain on
+    the tick after its win) diverges after the win. -> the ticks recorded"""
+    global ENDSK_DELAY_MAX
+    import rrgal
+    import rrenc
+    card = rrenc.R_PILOTS.index('ODA')
+    sy = rrgal.generate(rrgal.regulus_context(0x1234))
+    st = S.new_system('kite', 7, kind=0, nav=nav_skirm(sy, 7), ptier=3)
+    st.flags |= S.SF_SKIRM
+    start = S.unpack_start(S.pack_start(st))
+    es = EndSkirm(sy, card, 0, [1])
+    bot = S.ttk_pilot()
+    words, after = [], None
+    while len(words) < 12000 and (after is None or len(words) < after + 400):
+        w = S.ttk_input(st, 'ENGAGE', bot)
+        w, _ = es.tick(st, w, S.tick)
+        words.append(w)
+        if es.chains and after is None:
+            after = len(words)
+    assert es.chains and st.flags & S.SF_ENEMY, ('the first END fight was not won', len(words))
+    data, _ = _with_endskirm(EndSkirm(sy, card, 0, [1]), S.record, start, words, scenario=0xFF,
+                             sysrec=rrgal.system_bytes(sy))
+    ok, msg, _, dl = endskirm_play(data, card)
+    assert ok and dl == [1], ('the END FIGHT twin', msg, dl)
+    assert endskirm_find(data)[:3] == (card, 0, True), 'endskirm_find'
+    ok, msg, _ = play_system(data)
+    assert not ok and 'ticks 0..255' in msg, ('RED ARM: replayed without the twin', msg)
+    keep, ENDSK_DELAY_MAX = ENDSK_DELAY_MAX, 0
+    try:
+        ok, msg, _, dl = endskirm_play(data, card)
+    finally:
+        ENDSK_DELAY_MAX = keep
+    assert not ok and 'ticks' in msg, ('RED ARM: the chain\'s delay not searched, replayed', msg, dl)
+    return len(words)
+
+
 def new_flight(sy, player='CORSAIR', seed=1):    # (SETUP's default class, RR_SIMVER 23)
     """A SYSTEM flight's start as the guest's setup tick leaves it: NAV's
     block (nav_init) and rrsim.new_system's simulation, its station the
@@ -4659,12 +4831,16 @@ def selfcheck():
     #     SF_CLOSE's set and clears, and the red arm - intd_proofs
     intd_proofs()
     n += 1
+    # 20. A DEBUG BUILD'S END FIGHT (RRDBG_ENDSKIRM, 18.26.5.1; TEMPORARY with
+    #     the knob): the host twin replays one, its two red arms - endskirm_check
+    nesk = endskirm_check()
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
           '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
           'nav_tick: %d ticks idempotent, recorded and replayed; %d arrivals, one phase each, the overlay off out of subspace; %d views, '
-          'one lit side, worst %.1f degrees past the holonomy)'
+          'one lit side, worst %.1f degrees past the holonomy; a debug END FIGHT of %d ticks replayed)'
           % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words), routes,
-             nviews, nworst))
+             nviews, nworst, nesk))
 
 
 def _fuel_fly(sy, sel, jfuel=None, sfuel=None, run=True, ticks=900, red=None, seed=1):
@@ -5402,6 +5578,15 @@ def main():
     if a.cmd == 'play':
         ok, msg, _ = play_system(open(a.file, 'rb').read())
         print(msg)
+        return 0 if ok else 1
+    if a.cmd == 'endskirm':             # (18.26.5.1's DEBUG note) a debug build's END FIGHT
+        card, fight, ok, msg, _, dl = endskirm_find(open(a.file, 'rb').read())
+        if ok:
+            import rrenc
+            print('%s %s, chain delays %s: %s' % (rrenc.R_PILOTS[card], 'ALL' if not fight else
+                                                  '%d/3' % fight, dl or 'none', msg))
+        else:
+            print('not a debug END FIGHT this replays: %s' % msg)
         return 0 if ok else 1
     if a.cmd == 'pics':
         for p in pics(a.out, tuple(a.adapters.split(','))):
