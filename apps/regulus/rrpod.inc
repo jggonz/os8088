@@ -857,11 +857,12 @@ nv_ptake:
 ; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed, BL its tloot
 ; (LOOT_KILL | the tier), BH its tsrc (the hull's model) -> AL = the item, AH
 ; = the count. A5's DROP first (rrship.kill_drop: d = (tseed >> 5) & 31 -
-; SCEPTRE at tier 5 up when d is 31, else, when d < 4 + ((tier + 1) >> 1),
-; one thing the dead row carries at its tier - its two weapons and, from
-; its tier, its utility (rl_kutil, 19.10.3.1) - candidate (tseed >> 10) mod
-; their number), else KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) (a
-; stack at most) - a CIVIL kill's (BL's LOOT_CIVIL, 22.15.8) out of
+; SCEPTRE at tier 5 up when d is 31, else, when d < the tier's chance
+; (rl_kdch's bits 2-7, 19.10.3.2), one thing the dead row carries at its
+; tier - its two weapons and, from its tier, its utility (rl_kutil,
+; 19.10.3.1) - candidate (tseed >> 10) mod their number), else
+; KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & the tier's mask) (rl_kdch's
+; bits 0-1; a stack at most) - a CIVIL kill's (BL's LOOT_CIVIL, 22.15.8) out of
 ; rl_kitem's second row, RL_CIVMORE more. Clobbers BX CX
 nv_kcargo:
     push ax
@@ -880,10 +881,13 @@ nv_kcargo:
     mov al, RL_SCEPTRE
     jmp short .w
 .r:
-    mov cl, ah
-    inc cl
+    push bx                     ; (19.10.3.2) CL = the tier's chance: rl_kdch's
+    mov bl, ah                  ; bits 2-7
+    xor bh, bh
+    mov cl, [rl_kdch + bx]
+    pop bx
     shr cl, 1
-    add cl, RL_DROPCH0
+    shr cl, 1
     cmp al, cl
     jae .c
     cmp bh, RL_NMODEL
@@ -937,6 +941,10 @@ nv_kcargo:
     mov ah, al
     shr ah, cl
     and ah, 3
+    push bx                     ; (19.10.3.2) and the tier's mask: rl_kdch's
+    and bx, 7                   ; bits 0-1 (BL's tier)
+    and ah, [rl_kdch + bx]
+    pop bx
     inc ah                      ; AH = the count
     and ax, 0FF07h              ; AL = KILL_ITEMS' index
     test bl, RL_LOOTCIV         ; (22.15.8) a CIVIL kill: the second row,

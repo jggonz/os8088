@@ -232,6 +232,8 @@ UP_ROW = dict(TURN=(SH.SL_DRIVE, SH.UPD_TURN), SPEED=(SH.SL_DRIVE, SH.UPD_SPEED)
               OUTPUT=(SH.SL_PLANT, SH.UPP_OUTPUT), STORE=(SH.SL_PLANT, SH.UPP_STORE))
 BUY_RESERVE = 400               # (round 3) CR the buying player keeps past an upgrade
 TIRED = 3                       # (round 3) systems a good is carried before it is dumped at TRADED
+FUEL_KEEP = 2                   # (round 4) jump fuel units more the sensible flyer keeps the CR for
+                                # (the lane after next: a system ahead may sell none and pay nothing)
 
 
 class PathPolicy(P.Human):
@@ -254,13 +256,15 @@ class PathPolicy(P.Human):
 
     name = 'path'
 
-    def __init__(self, frac=1.0, stacks=1, honest=False, bribe=None, buy=False, goods=1, **kw):
+    def __init__(self, frac=1.0, stacks=1, honest=False, bribe=None, buy=False, goods=1, fuel_first=None,
+                 **kw):
         self.stacks = stacks
         P.Human.__init__(self, mistakes=0.0, risk=0.4, outfit=False, max_msn=M.PLAYER_N, reach=9,
                          hunt=1.0, trade=True, docks=99, skim=False, land=False, flee=0.35,
                          fuel_margin=1, hands='person', **kw)
         self.frac = frac
         self.honest, self.buy, self.goods = honest, buy, goods
+        self.fuel_first = honest if fuel_first is None else fuel_first
         self.bribe = (not honest) if bribe is None else bribe
         self._pick = {}
 
@@ -281,10 +285,11 @@ class PathPolicy(P.Human):
         if not dock.offers(SH.SVC_OUTFIT):
             return
         lv = dock.st['level']
+        keep = BUY_RESERVE * lv // 100 + self.fuel_reserve(run, dock)
         for st, g in END_ORDER:
             if run.grades.get(st, 0) >= g or st in run.no_up:
                 continue
-            if run.v['credits'] - SH.up_price(dock.st, g) < BUY_RESERVE * lv // 100:
+            if run.v['credits'] - SH.up_price(dock.st, g) < keep:
                 return
             sl, stat = UP_ROW[st]
             c0 = run.v['credits']
@@ -294,6 +299,19 @@ class PathPolicy(P.Human):
                 run.led_add('n_up', 1)
             else:
                 run.no_up.add(st)
+
+    def fuel_reserve(self, run, dock):
+        """(round 4) THE SENSIBLE FLYER: CR kept for the jump fuel the next
+        lane still needs past the tank (at this station's unit) before any
+        upgrade or trade good is bought - jump fuel is the run's first call
+        on the bank (REGULUS-CREDITS-PLAN R4.4), and FUEL_KEEP units more"""
+        if not self.fuel_first:
+            return 0
+        k = run.path.index(run.node)
+        if k + 1 >= len(run.path):
+            return 0
+        short = max(0, G.cost_ab(run.g, run.node, run.path[k + 1]) - run.sh['jfuel'])
+        return (short + FUEL_KEEP) * SH.price(dock.st, SH.STN_NUM['jfuel'])
 
     def picks(self, run, key):
         """the 75% player's choice, once a thing (stable on revisits)"""
@@ -432,6 +450,10 @@ class PathPolicy(P.Human):
                 run.led_add('trade_nodest', 1)
                 continue
             q = min(SH.ITEMS[it]['stack'] * self.stacks, m['stock'])
+            if self.fuel_first:             # (round 4) the next lane's fuel first
+                q = min(q, max(0, run.v['credits'] - self.fuel_reserve(run, dock)) // max(1, m['ask']))
+                if q <= 0:
+                    continue
             c0 = run.v['credits']
             got = dock.buy_goods(it, q)
             if got:

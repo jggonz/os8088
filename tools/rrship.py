@@ -3189,8 +3189,9 @@ PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 # LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and what it
 # holds is still a pure function of the pod, worked out outside the tick: d
 # = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d is 31 (1
-# in 32), else ONE THING THE DEAD SHIP CARRIES when d < DROP_CH0 + ((tier +
-# 1) >> 1) (1 in 8 at tier 0, 1 in 4 at 7: plan 3.3's proposal), else the
+# in 32), else ONE THING THE DEAD SHIP CARRIES when d < DROP_CH[tier]
+# (19.10.3.2; until 2026-12-14 DROP_CH0 4 + ((tier + 1) >> 1): 1 in 8 at
+# tier 0, 1 in 4 at 7 - plan 3.3's proposal), else the
 # cargo as before. The things are its two weapons (enemy_fit at its tier)
 # and, from the tier it is fitted, its utility (ENEMY_UTIL: since
 # 2026-12-09, 19.10.3.1) - candidate (tseed >> 10) mod their number, so a
@@ -3198,7 +3199,16 @@ PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 # carries a PART. The loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK,
 # PALL, STARLING from the tiers that carry them) and MANTLE enter a run
 # this way.
-DROP_CH0 = 4
+# (REGULUS-SPEC 19.10.3.2, round 4 of docs/plans/REGULUS-CREDITS-PLAN.md,
+# 2026-12-14) BY TIER: the drop's chance in 32 (DROP_CH, d < it) and the
+# cargo's count mask (KILL_MASK: 1 + ((tseed >> 3) & it) units) - the late
+# pods scaled back, the early ones as they were (the owner: "scaling back
+# the later pods makes more sense than the already somewhat scarce early
+# pods"). Until 2026-12-14: DROP_CH0 4 + ((tier + 1) >> 1) = 4..8, and 3
+# at every tier. ONE table in the guest (rl_kdch: db chance << 2 | mask)
+DROP_CH = (4, 4, 4, 4, 3, 3, 2, 2)
+KILL_MASK = (3, 3, 3, 3, 1, 1, 1, 1)
+assert len(DROP_CH) == len(KILL_MASK) == 8 and max(DROP_CH) < 32 and all(m in (0, 1, 3) for m in KILL_MASK)
 SCEPTRE_TIER = 5
 DROP_RULE = True        # (a red arm's switch)
 _MODEL_ROW = {S.ENEMY_SHIPS[n]['model']: i for i, n in enumerate(S.SHIP_NAMES)}
@@ -3222,7 +3232,7 @@ def kill_drop(tsrc, tier, tseed):
     if tier >= SCEPTRE_TIER and d == 31:
         return weapon_item(W_SCEPTRE)
     e = _MODEL_ROW.get(tsrc)
-    if e is None or d >= DROP_CH0 + ((tier + 1) >> 1):
+    if e is None or d >= DROP_CH[tier & 7]:
         return 0
     c = kill_things(e, tier) if UTIL_DROP else kill_things(e, tier)[:2]
     return c[(tseed >> 10) % len(c)]
@@ -3235,7 +3245,8 @@ def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
     """A kill's pod's cargo: the thing it drops when it drops one
     (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
     (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
-    3) units (a stack at most); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
+    KILL_MASK[tier]) units (a stack at most; the mask 3 to tier 3, 1 from
+    tier 4 - 19.10.3.2); a CIVIL kill's (tloot LOOT_CIVIL, 22.15.8)
     CIVIL_KILL_ITEMS[tseed & 7] and CIVIL_MORE units more."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
@@ -3243,7 +3254,7 @@ def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
             return w, 1
     civ = tloot & LOOT_KILL and tloot & LOOT_CIVIL
     it = (CIVIL_KILL_ITEMS if civ else KILL_ITEMS)[tseed & 7]
-    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3) + (CIVIL_MORE if civ else 0))
+    return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & KILL_MASK[tloot & 7]) + (CIVIL_MORE if civ else 0))
 
 
 def pod_stacks(run, tloot, tseed, tsrc=None):
@@ -6816,7 +6827,9 @@ def emit_load(outdir):
          'rl_ival: dw %s' % ', '.join(str(0 if it is None else it['value']) for it in ITEMS),
          'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS + CIVIL_KILL_ITEMS),
          'RL_LOOTCIV equ %d' % LOOT_CIVIL, 'RL_CIVMORE equ %d' % CIVIL_MORE,   # (22.15.8)
-         'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
+         # (19.10.3.2) a tier's drop chance and cargo mask: chance << 2 | mask
+         'rl_kdch: db %s' % ', '.join(str(c << 2 | m) for c, m in zip(DROP_CH, KILL_MASK)),
+         'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
          'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's
                                        for m in range(max(_MODEL_ROW) + 1)),   # row)
