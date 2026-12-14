@@ -478,7 +478,9 @@ def system(m, p, tag):
     tg = I.enemy_tier(I.ENEMY_SHIPS["gunship"], STIER)
     check(ref.flags & I.SF_ENEMY and ref.estat.model == 1
           and (ref.estat.hull_max, ref.estat.armour) == (tg["hull_max"], tg["armour"])
-          and ref.estat.hull_max != I.ENEMY_SHIPS["gunship"]["hull_max"],
+          and (ref.estat.hull_max, ref.estat.armour)     # (RR_SIMVER 74, 26.16:
+          != (I.ENEMY_SHIPS["gunship"]["hull_max"],      # tier 3's hull is 100%
+              I.ENEMY_SHIPS["gunship"].get("armour", 0)),  # - its armour + 24)
           "%s: the spawn record set no gunship up at tier %d (flags %02X, "
           "hull_max %d, armour %d)" % (tag, STIER, ref.flags, ref.estat.hull_max,
                                        ref.estat.armour))

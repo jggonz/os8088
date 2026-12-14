@@ -35966,7 +35966,8 @@ raider is killed). `regulusflight`'s CORONA leg is seed **55** (45's
 NOVA_MSL_RULE arm flew the same) and LODESTONE's **49** (47's raider died
 inside 240 ticks); `regulusframe`'s ATLAS v talon **s2**, corsair.fwl v
 raider **s1**, corsair.arb v gunship **s4** (each ended inside its 400
-frames on the host's sweep). **No `RR_ABI` change**: no shared layout
+frames on the host's sweep). `regulusflight`'s spawned gunship at tier 3 is
+told from the preset by its armour (+24): tier 3's hull is 100% now. **No `RR_ABI` change**: no shared layout
 moved (`pfrac` is `tnext`'s byte; the new tables and equates are FLT's,
 emitted). FLT **23,703 -> 23,782 bytes (+79)**: `fl_dmgt` in and `fl_tier`'s
 `.d` out (+3 net), the hold, the doubling and the routed delay with its
