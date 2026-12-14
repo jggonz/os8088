@@ -6185,6 +6185,12 @@ over 18 ticks (12.3).
 
 ### 12.5.1 The player's turn (`RR_SIMVER` 54)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): PITCH is paid faster than yaw and roll** - a tick
+the shared `tacc` carries turns pitch a WHOLE step (shift `turn_k`) on the cycles whose
+`cyc & PITCH_MASK` (1) is 0 and a half step on the others, x1.5 on the average; yaw and
+roll as below. No state is added (the cycle count decides); the dust (12.5.1.1) publishes
+what is owed at the old rate and its lag folds the difference back in.
+
 The owner's report: holding a turn, the dust "jumps, jumps, pauses,
 jumps". Up to `RR_SIMVER` 5 an axis turned only on its own phase - pitch on
 phase 0, yaw on 1, roll on 2 - in whole steps (`2^-turn_k` rad), so a held
@@ -7657,7 +7663,7 @@ start - as events and input bits in the recording.
 raider turns: won), `corsair.x.x.prt-raider-s2` (it outranged: escaped at
 143 s, 60 s without - until `RR_SIMVER` 58 held a runner inside 2.5 km and
 moved the flee line to a quarter, 17.8.4: now won at 62 s), `kite-raider-s3` (COURSER), `lantern-fighter-s3` (s6 since `RR_SIMVER` 67)
-(FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1`,
+(FETCH), `pilgrim-fighter-s1` (THISTLE), `atlas.x.x.x.tsk-fighter-s1` (s2 since `RR_SIMVER` 74),
 `magpie.x.x.x.gov-fighter-s4`, `wren.x.x.rpv-gunship-s2-passive`,
 `corsair.x.x.sqr-fighter-s1`; the stock classes' recordings regenerated
 (their utilities work now). `t_regulus_sim` checks each start's stat terms
@@ -20810,6 +20816,11 @@ object or the enemy (19.9). The KITE and CORSAIR wear the pirates' colours
 today; a player livery is an open ART question, not a contract.
 
 ### 19.2 The stat block 22, power, routing, armour and the drive (`RR_SIMVER` 22)
+
+**AMENDED by 26.16 (`RR_SIMVER` 74): ROUTING moves the shield's DELAY too** - the player's
+`pdelay` counts down by `ROUTE_DSTEP` = 3 / 6 / 2 a phase-2 tick routed BAL / SHD / WPN
+(half the delay on SHD, half as long again on WPN; FLT's `fl_rdst`). The enemy flies
+BALANCED, its step 3 as before.
 
 **`STAT22`** (44 bytes; was 43): `shield_rech` and `energy_rech` are gone;
 `plant` takes `shield_rech`'s byte (10), `armour` takes `energy_rech`'s
@@ -34493,6 +34504,13 @@ hold's countdown) and `ppark` (the player's parked count).
 
 ### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (BUILT - wave A1; as built in 26.9)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): THE EXTENSION IS HELD** - no TURN AND FIGHT draw while a
+BREAK flies its straight extension (`ai_timer <= extend_t`). The turn-back is left to the
+break's turn and EVADE - and every tier whose `turnback` is over 0 (3-7) commits for
+longer (`commit_t` 10-18) than a break's turn (`break_t` 8-12) and EVADE is entered only
+PRESSED, so no tier's row reaches it today (measured: 0 turn-backs over more than 2,000 flights searched).
+The rule and the column are kept; whether to give it a window back is the owner's (26.16).
+
 - **Pressure.** `damage()` adds `(shield + hull points taken) >> 2`
   (saturating) to `epress` as it resets `hit_age`; phase 2 takes
   `PRESS_DECAY` (*proposed* 1) off it every decision. Chip damage is
@@ -34608,6 +34626,11 @@ HOST check (`t_regulus_sim`'s group, seconds of host time), not an
 emulator row.
 
 ### 26.6 The knobs (`rrsim.AIT`, `TIER_SCALE`; all host-side)
+
+**AMENDED by 26.16 (`RR_SIMVER` 74)**: `TIER_SCALE`'s dmg column scales each enemy HIT as it
+lands (FRACTIONAL DAMAGE, the 1/64ths carried), not the mount at the spawn; the hull/shield
+row is 40 50 62 100 125 160 210 280% and the dmg row 26 32 40 50 60 72 86 104 /64, held to
+`tier_curve_problems`; from tier 4 a profile's `extend_t` is doubled at the spawn.
 
 `AIT`, *proposed* starting values (tier 0..7):
 
@@ -35393,6 +35416,12 @@ integration tip (C1/C2, `RR_ABI` 174) the launch claim reads 401 KB
 
 ### 26.14 AS BUILT: THE TIER'S MINIMUM STEP - no tier rounds to nothing (`RR_SIMVER` 70, 2026-12-13; the owner's decision; normative: `tools/rrsim.py` `tier_scaled`, `TIER_STEP`, `tier_order_problems`, `enemy_tier`; FLT's `fl_tsv`, `fs_tstep`)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): the step is hull's and shield's only.** A mount's dmg is
+no longer scaled at the spawn - FRACTIONAL DAMAGE scales each hit with its 1/64ths carried, so
+no tier rounds a beam to nothing and the step has nothing left to do there (`TS_STEPPED` (0, 1),
+`fs_tstep`'s dmg column 0, `fl_tier`'s `.d` gone; `tier_order_problems` proves hull, shield
+and armour). The tables below are `RR_SIMVER` 70's.
+
 **The report** (the owner's tier-7 PROWLER v CORSAIR recording, 2026-12-13;
 docs/plans/REGULUS-ECONOMY-PLAN.md, *Tier damage rounds to nothing*):
 `TIER_SCALE`'s damage row left a 2-damage beam at 2 at every tier
@@ -35712,6 +35741,249 @@ JINK at 3) - and the ENEMY row's T its tier 0..7 (26.11), so a late
 fight (a grade-3 fit, a superset of the ALL fit above, against a tier 5-7
 PICKET or WARDEN) is one SETUP screen away. The host's is
 `rrsim.new_system(cls, enemy='picket.t6', ptier=3)`.
+
+### 26.16 AS BUILT: COMBAT BALANCE PASS 2 - fractional damage, a smooth tier curve, the long extension, routing's delay, the faster pitch (`RR_SIMVER` 74, 2026-12-14; normative: `tools/rrsim.py` `tier_hit`, `FRAC_RULE`, `FRAC_CARRY`, `TS_DMG`, `TS_HULL_PCT`, `tier_curve_problems`, `EXT_RULE`, `EXT_TIER`, `EXT_HELD`, `ROUTE_DSTEP`, `PITCH_RULE`, `PITCH_MASK`, `fight_stats`' `free` / `regen`, `bal_pooled`, `EXPLOIT_QUICK`; FLT's `fl_dmgt`, `fl_rdst`, `fl_tspawn`'s doubling, `fl_decide`'s hold, `fl_sim`'s pitch)
+
+**The report** (the owner, 2026-12-14): *"the early game combat is better,
+but the mid-late game combat still just murders everything. I think the
+core issue is the enemy ships scale up too much for current player ships to
+handle."* Pass 1 had measured a stock WREN at 73% won at tier 3, 45% at
+tier 4, 2% at tier 5. The owner's four points, in his order, each measured
+before the next; NOT in this pass: strafe/dodge, telegraphed shots, more
+upgrade grades, more tiers.
+
+**THE INSTRUMENT** (`rrsim.py balance`, 26.15's, grown): `--fits skirm`
+(or `skirm:KITE`) flies QUICK SKIRMISH's PLAYER TIER (18.26.5.1) - the
+class's stock fit, then `rrship.skirm_fit` at grades 1, 2 and 3 (JINK at
+3); `--route BAL|SHD|WPN` holds the player's ROUTING the whole fight;
+`--pooled` prints one line a fit, a cell a tier, pooled over the eight
+rows (PICKET, PROWLER, CUTTER, RAIDER, LANTERN, TALON, GUNSHIP, WARDEN):
+**won % / lost % / on screen % / damage taken, % of the pool / the enemy's
+beam hits % / the shield's delay run out, % of the ticks / RECHARGING, %
+of the ticks** (`fight_stats`' new `free` and `regen`: ticks with
+`pdelay` 0, and of those the ticks the shield was under its max). *Won*
+and *lost* do not add to 100: the rest fled, escaped or timed out.
+
+**1. FRACTIONAL DAMAGE and a FLATTER SCALE.** A mount's damage was scaled
+at the spawn in whole points, so a 2-damage beam went 1 1 1 1 3 4 5 6 by
+tier and no curve could be smooth in those steps. Now **the tier scales
+each HIT as it lands** (`tier_hit`, FLT's `fl_dmgt`, the enemy's beam and
+its bolts and missiles; a bump, a RAM and a talk's hurt are untiered as
+before):
+
+    v = dmg x TIER_SCALE[etier][2] + pfrac;   pfrac = v & 63;   hit = v >> 6
+
+with `pfrac` the player's carry in 1/64ths of a point - the block's byte
+`tnext` (RR_SIMVER 6-53's turn round robin, unwritten since 54), so no
+layout moves. The mount keeps its preset's dmg (`enemy_tier` no longer
+scales it); the fall-off of a beam (`beam_damage`) is the preset's, then
+scaled; pierce, split and armour act on the scaled hit as before. 64 hits
+of a 2-damage beam at a tier do exactly `2 x TS_DMG[t]` points. The
+minimum step (26.14) is left to hull and shield (`TS_STEPPED` (0, 1)).
+Then the rows, a smooth climb:
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| `TS_DMG` /64, was | 26 | 32 | 40 | 60 | 70 | 78 | 86 | 92 |
+| **`TS_DMG` /64** | 26 | 32 | 40 | **50** | **60** | **72** | **86** | **104** |
+| a 2-damage beam a hit, was | 1 | 1 | 1 | 1 | 3 | 4 | 5 | 6 |
+| **...on the average** | 0.81 | 1.0 | 1.25 | **1.56** | **1.88** | **2.25** | **2.69** | **3.25** |
+| hull and shield %, was | 40 | 50 | 62 | 110 | 130 | 300 | 340 | 240 |
+| **hull and shield %** | 40 | 50 | 62 | **100** | **125** | **160** | **210** | **280** |
+
+The hull row's 130 -> 300% at tier 5 was the cliff the stock WREN fell off
+(its tier-5 fights timing out at 445 s against hulls it could not wear
+down); tier 7 is the top of the row again (it was held under tier 6 for
+the END fights, which `ttk`'s END band re-measures below). **The curve's
+rule** (`tier_curve_problems`, `emit` refuses FLT's tables on a failure):
+each row rises strictly, the dmg row by at most x1.30 a tier, the hull row
+by at most x1.65 (its one wide step the early cut's end, 62 -> 100%);
+`RR_SIMVER` 73's rows fail it four ways (the red arm).
+
+**2. THE EXTENSION TWICE AS LONG, HELD; ROUTING MOVES THE DELAY.** From
+tier **4** (`EXT_TIER`) the spawn doubles its profile's `extend_t` in the
+block (16 -> 32 decisions: 1.3 -> 2.6 s flown straight out of a BREAK).
+Measured first (stock WREN v five rows at tier 5): doubling alone moved
+nothing - **85% of the breaks the player was shooting at ended in the
+extension by TURN AND FIGHT's draw**, which the doubled length only gave
+more chances. So **the extension is HELD** (`EXT_HELD`, amending 26.3): no
+turn-back draw while `ai_timer <= extend_t`. With the hold, every break
+runs its timer out (ATTACK 39 -> 30% of the enemy's decisions). Below tier
+4 the extension is not doubled: at tier 3 a stock WREN won 75% -> 59% with
+it (12 seeds) - the enemy's shield is back before the WREN's gun has worn
+it down. **A consequence to know**: every tier whose `turnback` is over 0
+(3-7) commits to a state for `commit_t` 10-18 decisions, longer than a
+break's turn (`break_t` 8-12), and EVADE is entered only PRESSED (past the
+resolve the turn-back needs to be under) - so under the hold **no tier's
+row reaches TURN AND FIGHT** (0 turn-backs over more than 2,000 flights searched).
+The rule and its column are kept; giving it a window back (for example the
+doubled half of the extension) is the owner's call.
+
+**Routing moves the shield's delay** (`ROUTE_DSTEP`, amending 19.2): the
+player's `pdelay` counts down **3 / 6 / 2** a phase-2 tick routed **BAL /
+SHD / WPN** - SHD halves the delay (a WREN's 110 ticks: 55), WPN makes it
+half as long again (165). The enemy flies BALANCED, its step 3.
+
+**3. PITCH FASTER THAN YAW** (the player; amending 12.5.1): a tick the
+turn accumulator carries turns PITCH a whole step on the cycles whose `cyc
+& PITCH_MASK` (1) is 0 and a half step on the others - **x1.5** - yaw and
+roll as before; no state. x2 (`PITCH_MASK` 0) was flown too: the enemy on
+screen 1-2 points longer than x1.5, but the grade-3 WREN won less (90 /
+94 / 83 at tiers 3-5 against 98 / 98 / 94 - the HUMAN pilot overshoots).
+**The enemy's pitch** the same way (`EPITCH_RULE`, a host-only switch,
+off) was measured twice: as it is, it took 2-10 points off every upgraded
+fit's wins and put the enemy's beam hits up 2-4 points; with the duty
+masks a step slower at tiers 3-7 (F2 F2 FA FA FB) to pay for it, the
+grade-3 WREN still lost 13 points at tier 4 and 2-11 late, and a duty trim
+slows the yaw too. Neither balances cleanly, so **the faster pitch is the
+player's only** (the owner: *"I doubt the player will notice visually"*).
+
+**4. ENEMY ENERGY: NOT BUILT.** Measured: no enemy at tier 6 ever ran its
+energy under one shot's cost - their mounts cost 0-30 energy a shot
+against a plant that refills ~36 a second, the pools' lowest 73-99% of
+`energy_max` over every fight (PICKET, PROWLER, CUTTER, TALON, RAIDER,
+LANTERN, GUNSHIP, WARDEN). Making energy bind means a per-tier energy cost
+on every enemy mount and a new AI trigger (break off when low), a fourth
+balance axis on top of the three this pass moved, plus FLT bytes for the
+trigger; the extension (2) already gives the enemy its time off target.
+Left for a pass of its own.
+
+**Measured, step by step** (`rrsim.py balance --fits skirm --pooled`; a
+WREN stock and at PLAYER TIER grades 1-3, tiers 3-7; won %; 6 seeds a row
+for the steps, 8 for the first and last lines):
+
+| fit | before (73) | 1: fractional + curve | 2: + extension, held | 2, routed SHD | 3: + pitch x1.5 | **after (74)** |
+|---|---|---|---|---|---|---|
+| WREN stock | 73 / 45 / 2 / 0 / 25 | 90 / 48 / 54 / 38 / 35 | 75 / 62 / 75 / 60 / 25 | 100 / 60 / 50 / 38 / 21 | 90 / 62 / 75 / 60 / 25 | **89 / 62 / 75 / 61 / 25** |
+| WREN G1 | 95 / 88 / 50 / 45 / 59 | 96 / 88 / 73 / 62 / 60 | 96 / 85 / 56 / 50 / 50 | 96 / 85 / 77 / 60 / 50 | 92 / 85 / 60 / 50 / 50 | **91 / 83 / 62 / 50 / 50** |
+| WREN G2 | 98 / 97 / 81 / 62 / 67 | 100 / 98 / 98 / 90 / 62 | 100 / 98 / 96 / 83 / 54 | 100 / 98 / 96 / 85 / 75 | 94 / 88 / 96 / 90 / 50 | **95 / 89 / 95 / 89 / 50** |
+| WREN G3 | 98 / 95 / 91 / 98 / 92 | 98 / 100 / 96 / 94 / 85 | 98 / 98 / 100 / 94 / 96 | 98 / 98 / 100 / 94 / 90 | 98 / 98 / 94 / 92 / 83 | **97 / 98 / 94 / 91 / 81** |
+
+**Before -> after, every column** (8 seeds a row; tiers 3 / 4 / 5 / 6 /
+7):
+
+| WREN | won % | lost % | on screen % | damage taken % | enemy beam hits % | delay out % | recharging % |
+|---|---|---|---|---|---|---|---|
+| stock, BAL | 73/45/2/0/25 -> **89/62/75/61/25** | 25/38/38/38/50 -> 11/38/25/27/50 | 70/74/78/80/85 -> **85/90/91/91/93** | 86/88/93/98/100 -> 76/80/80/80/83 | 65/65/54/54/60 -> 68/71/62/63/68 | 63/74/75/77/75 -> 62/70/70/69/71 | 32/23/23/23/26 -> 31/22/21/19/19 |
+| G1, BAL | 95/88/50/45/59 -> 91/83/62/50/50 | 0/0/25/25/27 -> 0/0/16/25/25 | 86/86/87/87/89 -> 92/93/93/93/94 | 46/60/76/80/85 -> 32/49/53/65/76 | 63/60/46/49/60 -> 67/61/57/58/62 | 81/81/82/82/77 -> 82/80/76/78/75 | 30/31/21/22/29 -> 25/26/23/21/24 |
+| G2, BAL | 98/97/81/62/67 -> 95/89/95/89/50 | 0/0/0/12/12 -> 0/0/0/2/25 | 91/91/90/90/92 -> 95/95/95/94/95 | 24/37/61/67/70 -> 19/29/44/48/65 | 66/65/55/56/63 -> 69/65/61/61/63 | 82/82/80/80/77 -> 82/82/77/76/75 | 22/26/25/25/29 -> 20/20/25/24/22 |
+| G3, BAL | 98/95/91/98/92 -> 97/98/94/91/81 | 0 -> 0 | 94/95/93/93/95 -> 97/96/96/97/97 | 16/24/45/50/52 -> 13/20/28/38/49 | 30/32/32/36/41 -> 29/30/31/38/38 | 82/84/85/84/82 -> 82/81/83/83/82 | 25/26/24/27/29 -> 21/25/22/24/23 |
+| stock, SHD | 86/17/0/0/14 -> **100/72/52/45/17** | 5/34/27/38/48 -> 0/3/23/25/25 | | 86/89/100/100/100 -> 78/83/81/81/83 | | 64/73/73/76/72 -> **79/81/80/80/79** | 26/20/22/30/36 -> 30/27/22/20/26 |
+| G1, SHD | 95/88/50/42/61 -> 91/83/78/62/50 | | | | | 81/81/81/81/77 -> **89/88/85/85/85** | 21/23/17/18/24 -> 18/20/24/22/20 |
+| stock, WPN | 56/45/2/0/12 -> 59/62/59/38/0 | 44/38/38/48/62 -> 41/38/41/50/75 | | | | 68/76/78/79/79 -> **51/61/59/62/70** | 43/37/35/36/40 -> 25/19/14/13/9 |
+
+(SHD and WPN: the rows the routing changes; the shield delay's share is
+the routing's own - SHD 79-90% against BAL's 62-83% and WPN's 51-77%.)
+
+So: (1) **a stock WREN wins a real share of the mid tiers** - 62 / 75%
+at tiers 4 / 5 (was 45 / 2), 89% at tier 3 - and **the late tiers stay
+dangerous for it**: 61% at 6 in fights of 4-5 minutes, 25% at 7, and the
+PICKET and the TALON kill it at every tier from 4 (0% won); (2) **grades
+2-3 win most mid-tier fights** - 89-98% at tiers 3-6, 50-81% at tier 7
+(the hardest tier now, as the curve says); (3) **the enemy is on screen
+more** - the stock WREN 70-85 -> 85-93% of the fight, grade 3 93-95 ->
+96-97%: the faster pitch and the held extension (the enemy ahead, flying
+away); (4) **its beams hit a little more** (stock 54-65 -> 62-71%): the
+player points at it more, so the bearing's evasion term (26.13) earns
+less; (5) **SHD is a real choice** - the delay out 79-81% of a stock
+WREN's ticks (BAL 62-71%), its tier-4 fights 72% won (BAL 62%) - and WPN
+costs the shield (recharging 9-25% of the ticks, BAL 19-31%). The
+recharging share is what the flying leaves: the HUMAN pilot keeps
+fighting, so the delay restarts at every hit whichever routing.
+
+**The stock fits** (`--fits stock`, 8 seeds; won %, tiers 0-7): WREN
+100/100/100/73/45/2/0/25 -> **100/100/100/89/62/75/61/25**; KITE
+95/97/98/95/95/81/66/91 -> **97/97/97/98/100/100/98/72**; CORSAIR
+100/98/95/98/95/62/52/69 -> **100/98/97/95/89/75/73/52**. **The KITE is now
+very strong** (the turn-rate king with a faster pitch wins 98-100% to tier
+6) - the next pass's (the upgrade grades) to weigh against its price.
+
+**Tiers: 8 are enough for the curve.** With fractional damage the steps
+are 1.2-1.25x a tier on the dmg row and 1.25-1.33x on the hull row past
+tier 3; nothing rounds, so the curve is as smooth as the table. A 9th or
+10th tier (the REGULUS fight as "S") would be for the CONTENT's pacing -
+more distinct danger bands across eight columns - not for smoothing; not
+needed by this pass's numbers.
+
+**`ttk --check`** (HUMAN, 6 seeds; the bands fly UPGRADED fits; 73 -> 74):
+
+| band | ENGAGE median / 90th s | ENGAGE won / lost % | PARK won / lost % | PASSIVE lost % | verdict |
+|---|---|---|---|---|---|
+| EARLY | 51 / 89 -> **46 / 75** | 99 / 0 -> **97 / 0** | 66 / 21 | 1 | MEETS |
+| MID | 69 / 112 -> **62 / 105** | 77 / 0 -> **79 / 0** | 20 / 75 | 28 | MEETS |
+| LATE | 54 / 127 -> **37 / 94** | 85 / 2 -> **92 / 3** | 34 / 56 | 23 | MEETS (re-targeted) |
+| END | 81 / 120 -> **97 / 141** | 95 / 5 -> **90 / 10** | 56 / 44 | 14 | MEETS |
+
+**Re-targeted** (`TTK_TARGET`, 26.5): LATE's median floor **30 s** (was
+45) - the upgraded LATE fit (SCEPTRE, grade 2) kills its tier-5-7 fights
+in 37 s on the median now the hull row is 160-280% (was 240-340%); the
+stock fits are the long ones there. **The exploit rule** (`ttk_exploit`)
+gained two exemptions, each a fight that has no better way: a matchup won
+EVERY time and lost NEVER under `EXPLOIT_QUICK` (60) human s both parked
+and engaged (the enemy dies before a parked answer can matter: the MID and
+LATE CORSAIR v the fighter, 36 / 47 s and 26 / 26 s, won 100%) - and a
+PARK that wins LESS or loses MORE than ENGAGE, or ties both under 100% won
+(the medians then time the runners' escapes: WREN.SCP v the LATE raider,
+25 / 28 s, won 66% either way). `t_regulus_ttk`'s **UPGRADES HELP** holds
+unchanged (each of TURN3, SPEED3, RATE3+PWR3 moves a MID fight; CAPACITY 3
+and JINK buy time under fire; TURN3 keeps the enemy on screen); its RED
+ARM is now the GAP - `RR_SIMVER` 72's SPEED grades win 75% of the MID
+fights against the built grades' 94% (stock 62%): the flatter curve lets
+the old grades move a fight a little too, so the arm asks for 10 points
+less, not none.
+
+**The playbot** (docs/REGULUS-PLAYBOT.md; `rrplay.py campaign -n 12 --runs
+3 --cls WREN`, the fight table, 36 runs, before -> after):
+
+| policy | win % | killed % | stranded % | adrift % | stalled at the END % | lanes | fights lost by tier (t3 / t4 / t5 / t6 / t7 / t8) | median fight s, hull lost a fight |
+|---|---|---|---|---|---|---|---|---|
+| competent | 5.6 -> 2.8 | **52.8 -> 27.8** | 16.7 -> 16.7 | 11.1 -> 16.7 | **13.9 -> 36.1** | 7.4 -> 8.2 | 0/108, 6/111, 5/113, 2/72, 2/90, 4/96 -> 0/120, **2/101, 3/116, 0/110, 1/140**, 4/162 | 144 -> 135, 7.5 -> 4.6 |
+| novice | 0 -> 0 | 69.4 -> 63.9 | 22.2 -> 33.3 | 5.6 -> 2.8 | 2.8 -> 0 | 4.8 -> 5.3 | 3/67, 8/48, 8/45, 3/22, 1/13, 1/6 -> 1/89, 10/74, 7/63, 2/29, 1/10, - | 136 -> 98, 12.1 -> 9.9 |
+
+The competent WREN dies half as often and gets further; the FEDS PICKET
+kills it in 7% of their fights (was 14%), the PROWLER never (was 15%). The
+novice's runs die a little less and meet the fuel wall more. **What it
+moved to**: the competent runs reaching the last column (20 of 36, was
+11) stall there more often - the END MISSION's fight not won in three
+tries ends 13 of the 20 (was 5 of 11). Those fights are tier 7, now the
+top of the hull row (280%, was held at 240% for them), and `ttk`'s END
+band loses 10% (was 5%). The next thing to look at: hold tier 7's hull
+lower for the END fights again, or tune the END fits.
+
+**A latent overflow found and closed** (`rrsim --selfcheck`'s extremes,
+STRICT): a missile DECOYED onto a flare's slot keeps the slot's number;
+when that flare burns out and a new flare (or missile) takes the slot
+between the missile's aim (phase 1) and its turn (phase 2), the aim's
+scale `q` was for the old flare and the turn's `D x q` overflowed a word
+(gunship v magpie s3: -83,003; the guest wrapped it silently, in lockstep).
+`spawn_special` (FLT's `fl_spawnx`) now zeroes the pending aim of every
+missile decoyed onto the slot it fills.
+
+**Lockstep, versions, bytes.** **`RR_SIMVER` 74** (one move for the pass);
+every `tests/regulus/*.rrc` re-made; one re-seeded so it still exercises
+its rule - `atlas.x.x.x.tsk-fighter-s2` (was s1: the TUSK ram no longer
+landed). `t_regulus_flee`'s held chase is gunship v raider **s4** (s3's
+raider is killed). `regulusflight`'s CORONA leg is seed **55** (45's
+NOVA_MSL_RULE arm flew the same) and LODESTONE's **49** (47's raider died
+inside 240 ticks); `regulusframe`'s ATLAS v talon **s2**, corsair.fwl v
+raider **s1**, corsair.arb v gunship **s4** (each ended inside its 400
+frames on the host's sweep). `regulusflight`'s spawned gunship at tier 3 is
+told from the preset by its armour (+24): tier 3's hull is 100% now. **No `RR_ABI` change**: no shared layout
+moved (`pfrac` is `tnext`'s byte; the new tables and equates are FLT's,
+emitted). FLT **23,703 -> 23,782 bytes (+79)**: `fl_dmgt` in and `fl_tier`'s
+`.d` out (+3 net), the hold, the doubling and the routed delay with its
+3-byte table (+28), the pitch (+12), the decoyed aim's loop (+36); W1
+24,224 -> 24,304 (6 idle). REGULUS NEEDS 416 KB of 454. STN, SCR, SHL, NAV 0.
+
+**The rows**: `t_regulus_sim`, `t_regulus_ait` (the PASS 2 flights - tiers
+4-7, routed BAL / SHD / WPN - equal the guest; RED ARMS, each rule out of
+the reference parts a flight: `FRAC_CARRY`, `FRAC_RULE`, `EXT_RULE`,
+`EXT_HELD` - with it off TURN AND FIGHT is flown again, two turn-backs -
+`ROUTE_DSTEP` 3 3 3, `PITCH_RULE`; `fs_tstep`'s red arm on a hull of 2,
+tier 7: 5, not 6), `t_regulus_flee`, `t_regulus_civil`, `t_regulus_ttk`;
+`rrsim --selfcheck` (64 hits of a 2-damage beam do `2 x TS_DMG[t]`, 64 x
+the truncation without the carry - its red arm; the curve, 73's rows
+failing it; the minimum step on a stat of 2, the formula alone its red arm).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

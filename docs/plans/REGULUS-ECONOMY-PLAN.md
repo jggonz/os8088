@@ -553,6 +553,29 @@ here so they are not lost. None of them is built.
   RESERVE CAN arriving by run 2-3, the competent player's run 4 strands less
   (33% -> 8%) and is killed more (67% -> 92%) - the fuel wall
   becomes the combat wall at tier 4 (the combat balance's business).
+- **COMBAT BALANCE PASS 2** (the owner, 2026-12-14: *"the mid-late game
+  combat still just murders everything ... the enemy ships scale up too
+  much for current player ships to handle"*). **DONE 2026-12-14
+  (REGULUS-SPEC 26.16, `RR_SIMVER` 74; `RR_ABI` unchanged; FLT +79 bytes)**.
+  FRACTIONAL DAMAGE - the tier scales each enemy HIT, its 1/64ths carried
+  (a 2-damage beam 1 1 1 1 3 4 5 6 by tier became 0.81 ... 3.25 on the
+  average) - and a smooth curve: `TS_DMG` 26 32 40 50 60 72 86 104, hull
+  and shield 40 50 62 100 125 160 210 280% (the tier-5 cliff 130 -> 300%
+  gone); from tier 4 the enemy's extension twice as long, and HELD (no
+  turn-back in it - which leaves TURN AND FIGHT reached by no tier's row:
+  the owner's call whether to give it a window back); the shield delay's
+  step by routing 3 / 6 / 2 (SHD halves it, WPN x1.5); the player's pitch
+  x1.5 (the enemy's measured both ways and left as it is); enemy energy
+  measured and NOT built (no enemy's pool ever fell under a shot). A stock
+  WREN's wins at tiers 3-7: 73 / 45 / 2 / 0 / 25 -> **89 / 62 / 75 / 61 /
+  25**; grade 2: 98 / 97 / 81 / 62 / 67 -> 95 / 89 / 95 / 89 / 50; grade 3
+  98 / 95 / 91 / 98 / 92 -> 97 / 98 / 94 / 91 / 81; the enemy on screen
+  70-85 -> 85-93% of a stock WREN's fight. The competent playbot's runs
+  killed 53% -> 28%, but the runs that now reach the END stall there more
+  (the END fight unwon ends 13 of 20, was 5 of 11: tier 7 is the top of
+  the hull row now) - **open**: tier 7's hull for the END fights, and the
+  KITE (stock: 98-100% won to tier 6) for the upgrade-grades pass. Eight
+  tiers are enough for the curve; more would be for the content's pacing.
 - **COMBAT BALANCE PASS 1** (the owner, 2026-12-13: *"turn rate is king;
   speed and dps after that, with the later beam weapons not missing ...
   the enemy is quite simply offscreen most of the game. Upgrades need to

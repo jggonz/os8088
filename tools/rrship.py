@@ -1394,7 +1394,9 @@ def enemy_rec(e, n):
 def enemy_stat(e, tier):
     """An enemy's preset at the node's danger tier: rrsim.enemy_tier -
     TIER_SCALE's row with the minimum step (tier_scaled, REGULUS-SPEC
-    26.14), armour + the row's add. -> a dict rrsim.set_stat takes."""
+    26.14) on hull and shield, armour + the row's add; its mounts' damage
+    the preset's (the tier scales each HIT, rrsim.tier_hit, 26.16). -> a
+    dict rrsim.set_stat takes."""
     assert 0 <= tier <= TIER_MAX
     return S.enemy_tier(S.ENEMY_SHIPS[ENEMIES[e]], tier)     # (the tick's own rule,
                         # applied at the spawn: rrsim.take_spawn, FLT's fl_tspawn)
@@ -9592,10 +9594,11 @@ def selfcheck():
                   and q['shield_max'] == S.tier_scaled(base['shield_max'], t, 1)
                   and q['armour'] == min(S.ARMOUR_MAX, base.get('armour', 0) + row[3]),
                   'enemy %d at tier %d: the TIER_SCALE row' % (e, t))
-        for t in range(TIER_MAX + 1):   # (RR_SIMVER 65, 26.11: tier 0 scales damage too)
-            check([w['dmg'] for w in enemy_stat(e, t)['w']]
-                  == [min(255, S.tier_scaled(w['dmg'], t, 2)) for w in base['w']],
-                  'enemy %d at tier %d: its mounts\' damage x the TIER_SCALE row' % (e, t))
+        for t in range(TIER_MAX + 1):   # (RR_SIMVER 74, 26.16: FRACTIONAL DAMAGE -
+            check([w['dmg'] for w in enemy_stat(e, t)['w']]     # the tier scales the
+                  == [w['dmg'] for w in base['w']],             # HIT, rrsim.tier_hit,
+                  'enemy %d at tier %d: its mounts\' damage the preset\'s (the tier '  # not
+                  'scales each hit)' % (e, t))                  # the mount)
     # 8. NEW RUN and the slot file: round trips in every position
     data = None
     recs = {}

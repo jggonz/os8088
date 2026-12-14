@@ -69,10 +69,10 @@ POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
-          ("ATLAS", "talon", 1, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 3, None, 0),    # dots; FOWLER's burst,
+          ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
+          ("corsair.fwl", "raider", 1, None, 0),    # dots; FOWLER's burst,
           ("corsair.vgl", "fighter", 7, None, 0),   # (RR_SIMVER 30: VIGIL's
-          ("corsair.arb", "gunship", 2, None, 0),   # HEAT and lock, ARBALEST's
+          ("corsair.arb", "gunship", 4, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
           ("pilgrim", "fighter", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
           ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
@@ -99,6 +99,11 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  v talon s4 at frame 354 and corsair.fwl v raider s10 at 191 on the host's
 #  sweep (the prelude and the bot, two ticks a frame) - re-seeded to the
 #  first that live 400 there: s1, s3)
+# (RR_SIMVER 74, REGULUS-SPEC 26.16, COMBAT BALANCE PASS 2: the faster pitch
+#  and the flatter curve ended ATLAS v talon s1 at frame 370, corsair.fwl v
+#  raider s3 at 233 and corsair.arb v gunship s2 at 287 on the host's sweep -
+#  re-seeded to the first that live 400 there, every WANT still shown: s2,
+#  s1, s4)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

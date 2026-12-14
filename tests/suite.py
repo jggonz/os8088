@@ -4445,22 +4445,28 @@ SOAK = [
         "factor 1.0, its input word changes at most once in HUMAN_GAP ticks, "
         "it ends every EARLY fight at 6 and 13 ticks of lag, and the "
         "undamped LAG probe at 12 caps out (its red arm)"),
-    Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 10.0,
+    # (2026-12-14, RR_SIMVER 74: the PASS 2 flights and their six red arms -
+    # measured 19.6 s wall on a 4-core box, idle)
+    Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 20.0,
         "REGULUS-SPEC 26.2-26.4 (RR_SIMVER 61): COMBAT BY TIER in the "
         "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
         "rrsim.tick, both blocks after every tick: fourteen ttk fights over "
         "every tier, ENGAGE and PARK, from a pending spawn (FLT's fl_tspawn "
         "zeroes the pressure, commitment and parked count) - the pressure "
-        "and its leak, the commitment, TURN AND FIGHT, the flee line and "
+        "and its leak, the commitment, the flee line and "
         "EVADE behind the resolve, BORESIGHT, STRAFE and STANDOFF, the "
         "lateral lead, the tier's cone and missile chance, each seen in the "
         "reference; fs_ait is rrsim.AIT and fs_tscale rrsim.TIER_SCALE. Red "
-        "arms: fs_ait's resolve, commit_t, turnback, park_t and lead zeroed "
+        "arms: fs_ait's resolve, commit_t, park_t and lead zeroed "
         "in the image each part a flight, and fs_tscale's hull rows made the "
         "old formula's part them; (RR_SIMVER 67, 26.13) fs_tskill is "
         "rrsim.TIER_SKILL, a beam's MISS seen (the player moving, a turn "
         "held), and fs_tskill's ev_max zeroed, ev_sh 15 and duty FFh each "
-        "part a flight",
+        "part a flight; (RR_SIMVER 74, 26.16) COMBAT BALANCE PASS 2's flights "
+        "at tiers 4-7 routed BAL, SHD and WPN equal the guest, and the "
+        "reference without the damage carry, the hit's scaling, the doubled "
+        "or the held extension (TURN AND FIGHT flown again with it off), the "
+        "routed delay or the faster pitch each parts one",
         needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "

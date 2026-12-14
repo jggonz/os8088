@@ -529,9 +529,13 @@ def hull_card(e, sc, lrow, crow_civ, hide):
     for t in range(SH.TIER_MAX + 1):
         q = S.enemy_tier(d, t)
         dm = S.enemy_tier(dict(d, w=SH.enemy_trecs(e, t)), t)["w"]
-        rows.append((t, q["hull_max"], q["shield_max"], q["armour"], " / ".join(str(w["dmg"]) for w in dm)))
-    out.append("<details><summary>By danger tier (rrsim.enemy_tier)</summary>"
-               + grid_table(("tier", "hull", "shield", "armour", "mount damage"), rows) + "</details>")
+        # (RR_SIMVER 74, REGULUS-SPEC 26.16: the tier scales each HIT, the
+        # 1/64ths carried - a mount's damage a hit on the average, rrsim.tier_hit)
+        rows.append((t, q["hull_max"], q["shield_max"], q["armour"],
+                     " / ".join("%.2f" % (w["dmg"] * S.TIER_SCALE[t][2] / 64.0) for w in dm)))
+    out.append("<details><summary>By danger tier (rrsim.enemy_tier, tier_hit)</summary>"
+               + grid_table(("tier", "hull", "shield", "armour", "mount damage a hit"), rows)
+               + "</details>")
     out.append("</div></div>")
     # who flies it
     fl = []

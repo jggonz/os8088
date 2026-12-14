@@ -1913,6 +1913,12 @@ fl_sim:
     shl bx, 1
     mov al, [FS_pstat + FSS_turn_k]
     inc ax                          ; a half step: shift turn_k + 1
+    or cl, cl                       ; (RR_SIMVER 74, 26.16) PITCH FASTER:
+    jnz .hs                         ; a whole step on the cycles whose
+    test byte [FS_cyc], FPITCH_MASK ; cyc & PITCH_MASK is 0
+    jnz .hs
+    dec ax
+.hs:
     mov cl, al                      ; its angle comes off the axis's dust
     mov dx, FL_TURNU                ; lag (12.5.1.1)
     shr dx, cl
@@ -2355,6 +2361,7 @@ fl_sim:
 .gv:
     mov bl, [FS_proute]
     xor bh, bh
+    mov ch, [es:fl_rdst + bx]       ; (RR_SIMVER 74, 26.16) the delay's step
     mov al, [es:si + bx]            ; q = 2, 3, 1 (BAL, SHD, WPN)
     mov cl, [FS_pstat + FSS_plant]
     mul cl                          ; plant x q
@@ -2364,11 +2371,11 @@ fl_sim:
     sub cl, al                      ; CL = w
     mov dl, [FS_cyc]
     and dl, 3                       ; shields gain when (cyc & 3) == 0
-%macro FL_RECH 4                    ; delay, shield, stat block, s (a byte reg)
-    mov al, [%1]
+%macro FL_RECH 5                    ; delay, shield, stat block, s (a byte reg),
+    mov al, [%1]                    ; the delay's step a phase-2 tick
     or al, al
     jz %%r0
-    sub al, 3
+    sub al, %5
     jae %%r1
     xor al, al
 %%r1:
@@ -2387,7 +2394,7 @@ fl_sim:
     mov [%2], ax
 %%x:
 %endmacro
-    FL_RECH FS_pdelay, FS_pshield, FS_pstat, bh
+    FL_RECH FS_pdelay, FS_pshield, FS_pstat, bh, ch
     mov ax, [FS_penergy]
     xor ch, ch                      ; CX = w
     add ax, cx
@@ -2421,7 +2428,7 @@ fl_sim:
     mov bh, cl                      ; 2) >> 2 = plant >> 1, w = plant - s
     shr bh, 1
     sub cl, bh
-    FL_RECH FS_edelay, FS_eshield, FS_estat, bh
+    FL_RECH FS_edelay, FS_eshield, FS_estat, bh, 3
     xor ch, ch
     mov ax, [FS_eenergy]
     add ax, cx
@@ -2931,8 +2938,9 @@ fl_etfit:
 
 ; fl_tier - rrsim enemy_tier (REGULUS-SPEC 26.6, wave A2): AL = the tier,
 ; fs_tscale's row scales the preset - hull_max and shield_max x the row's
-; /64, each mount's dmg x its /64 (to 255), each by fl_tsv (RR_SIMVER 70,
-; 26.14: the minimum step), armour + its add (to ARMOUR_MAX). Keeps DI
+; /64, each by fl_tsv (RR_SIMVER 70, 26.14: the minimum step), armour + its
+; add (to ARMOUR_MAX). A mount's dmg is NOT scaled here since RR_SIMVER 74
+; (26.16): the tier scales each hit, fl_dmgt. Keeps DI
 fl_tier:
     push di
     xor ah, ah
@@ -2945,10 +2953,6 @@ fl_tier:
     call .v
     mov bx, FS_estat + FSS_shield_max
     call .v
-    mov bx, FS_estat + FSS_w + FSW_dmg
-    call .d
-    mov bx, FS_estat + FSS_w + FSW_SIZE + FSW_dmg
-    call .d
     mov al, [es:si + 1]             ; armour + the add (SI at dmg's)
     add al, [FS_estat + FSS_armour]
     jc .am
@@ -2969,16 +2973,6 @@ fl_tier:
     mov [bx], ax
     inc si
     inc di
-    ret
-.d:                                 ; [BX] = the byte scaled, to 255
-    mov al, [bx]
-    xor ah, ah
-    call fl_tsv
-    or ah, ah
-    jz .dk
-    mov al, 255
-.dk:
-    mov [bx], al
     ret
 
 ; fl_tsv - rrsim tier_scaled (RR_SIMVER 70, REGULUS-SPEC 26.14; the owner's
@@ -3106,6 +3100,23 @@ fl_dsplit:
     pop cx
     ret
 
+; fl_dmgt - rrsim tier_hit (COMBAT BALANCE PASS 2, RR_SIMVER 74,
+; REGULUS-SPEC 26.16: FRACTIONAL DAMAGE): AX = an enemy weapon's hit, its
+; preset's points (AH 0) - x fs_tscale's dmg /64 at the enemy's tier, the
+; 1/64ths left over carried in FS_pfrac - then fl_dmgp. Keeps CX DX SI DI
+fl_dmgt:
+    call fl_tsk                     ; ES:BX -> fs_tskill's row; fs_tscale's
+    mov bl, [es:bx + fs_tscale - fs_tskill + 2]     ; is etier << 2 too
+    mul bl                          ; dmg x s (dmg < 256, s < 256)
+    add al, [FS_pfrac]
+    adc ah, 0                       ; + the carry
+    mov bl, al
+    and bl, 63
+    mov [FS_pfrac], bl              ; the 1/64ths kept
+    push cx
+    mov cl, 6
+    shr ax, cl                      ; the points
+    pop cx
 ; fl_dmgp / fl_dmge - rrsim damage(st, 0 | 1, AX, SC_pierce, SC_split) ->
 ; AX = the event bit
 fl_dmgp:
@@ -3369,6 +3380,21 @@ fl_spawnx:
     push cx
     mov cl, FSB_SIZE
     div cl
+    mov ch, al                      ; (RR_SIMVER 74, 26.16) a missile DECOYED
+    mov cl, FFK_FSHIFT              ; onto this slot: its pending aim was the
+    shl ch, cl                      ; flare that held it - the turn waits
+    or ch, FFK_MSL | FFK_DECOY      ; for an aim at what it holds now
+    mov di, FS_bolt
+.dk:
+    mov cl, [di + FSB_flags]
+    and cl, FFK_MSL | FFK_DECOY | FFK_FMASK
+    cmp cl, ch
+    jne .dn
+    mov word [di + FSB_aux], 0
+.dn:
+    add di, FSB_SIZE
+    cmp di, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .dk
     pop cx
     mov ah, al
     pop di
@@ -4387,7 +4413,7 @@ fl_bolts:
     pop si
     mov al, [bx + FSB_dmg]
     xor ah, ah
-    call fl_dmgp
+    call fl_dmgt                    ; (RR_SIMVER 74, 26.16: at its tier)
     or [SC_ev], ax
     pop bx
     mov ax, FEV2_MSL_P
@@ -4771,6 +4797,10 @@ fl_tspawn:
     call fl_etfit                   ; TIER, kept, with its utility
     mov al, [FS_etier]              ; (wave A2: TIER_SCALE's row, tier 0 a
     call fl_tier                    ; row like any other)
+    cmp byte [FS_etier], FEXT_TIER  ; (RR_SIMVER 74, 26.16) THE EXTENSION
+    jb .xt1                         ; twice as long from EXT_TIER
+    shl byte [FS_prof + FSP_extend_t], 1
+.xt1:
     mov ax, [FS_estat + FSS_shield_max]
     mov [FS_eshield], ax
     mov ax, [FS_estat + FSS_hull_max]
@@ -5034,12 +5064,16 @@ fl_decide:
 .fl2:
     ; (RR_SIMVER 61, 26.3) TURN AND FIGHT: in BREAK or EVADE, hit within
     ; hit_mem, under its resolve, its commitment out: ONE DRAW under its
-    ; tier's turnback turns it back to ATTACK, this decision
+    ; tier's turnback turns it back to ATTACK, this decision - not in a
+    ; BREAK's straight extension (RR_SIMVER 74, 26.16: the extension HELD)
     mov al, [SC_ai]
-    cmp al, FAI_BREAK
-    je .tb
     cmp al, FAI_EVADE
+    je .tb
+    cmp al, FAI_BREAK
     jne .tx
+    mov al, [FS_ai_timer]
+    cmp al, [FS_prof + FSP_extend_t]
+    jbe .tx
 .tb:
     call fl_ait
     mov bl, [es:bx + FAIT_turnback]
@@ -5889,7 +5923,7 @@ fl_efire:
     mov ax, [si + FSW_pierce]       ; (the beam's own pierce and split:
     mov [SC_pierce], ax             ; 19.2.1, RR_SIMVER 27)
     call fl_bdmg
-    call fl_dmgp
+    call fl_dmgt                    ; (RR_SIMVER 74, 26.16: at its tier)
     or ax, FEV_E_BEAM | FEV_E_BEAM_HIT
 .bx:
     ret
@@ -8891,6 +8925,8 @@ fl_fdfield:
 fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
 fd_atan:    db FFD_ATAN             ; rrsim FD_ATAN: round(atan(q / 64) 128 / pi)
 fl_rqg:     db 2, 4, 0              ; rrsim ROUTE_QG: a GOVERNOR's (RR_SIMVER 31)
+fl_rdst:    db FROUTE_DSTEP          ; rrsim ROUTE_DSTEP (RR_SIMVER 74, 26.16):
+                                    ; the shield delay's step, by routing
 fl_rq:      db 2, 3, 1              ; rrsim ROUTE_Q: the shield's quarters of the
                                     ; plant, BAL SHD WPN (RR_SIMVER 22, 19.2)
 
