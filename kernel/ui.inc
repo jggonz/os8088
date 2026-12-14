@@ -2340,7 +2340,7 @@ ui_grow:
     mov ax, [bx + W_W]
     sub ax, [ui_rzw]            ; `sub` sets the flags `cmp` would, and keeps
     ja .norz                    ; the difference: wider means the new columns
-    mov cx, ax                  ; were never drawn, and ZERO means this axis
+    xchg cx, ax                 ; were never drawn, and ZERO means this axis
     mov ax, [bx + W_H]          ; did not move at all. CX is dead here - the
     sub ax, [ui_rzh]            ; union below reloads it
     ja .norz
@@ -2364,7 +2364,7 @@ ui_grow:
     add dx, [bx + W_H]          ; the new last row...
     cmp dx, ax
     jae .uh
-    mov dx, ax                  ; ...or the old one, whichever is lower
+    xchg dx, ax                 ; ...or the old one, whichever is lower
 .uh:
     ; x is the union of BOTH rects, and it did not used to have to be: a width
     ; change never moved this origin until wm_snap_win above started answering
@@ -2423,8 +2423,8 @@ ui_grow_clamp:
     jle .high_ok
     mov ax, dx
 .high_ok:
-    mov cx, ax                  ; the clamped size, banked while AX carries
-    mov ax, dx                  ; the CAP into wm_min_axd...
+    xchg cx, ax                 ; the clamped size, banked while AX carries
+    xchg ax, dx                 ; the CAP into wm_min_axd...
     mov dx, di                  ; ...and DL selects the axis: 0 width, non-0
     call wm_min_axd             ; height - or WMIN_W/WMIN_H, which is what
     cmp cx, ax                  ; this always was

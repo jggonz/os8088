@@ -497,7 +497,7 @@ had added.
     "mscr": 1510,
     "ovl": 3270,
     "stk0": 512,
-    "text": 45157,
+    "text": 45159,
     "toppara": 0,
     "vga": 0,
     "vgabuf": 336,
@@ -534,7 +534,7 @@ had added.
     "minramkb": 128,
     "ovl": 1484,
     "stk0": 512,
-    "text": 28852,
+    "text": 28853,
     "toppara": 1510,
     "vga": 0,
     "vgabuf": 0,
@@ -976,12 +976,12 @@ there and nowhere else.
 <!-- kernsize:themes -->
 | theme | bytes | share |
 |---|---:|---:|
-| the file system, end to end | 29,319 | 38.0% |
-| the window system and its furniture | 22,372 | 29.0% |
+| the file system, end to end | 29,318 | 38.0% |
+| the window system and its furniture | 22,362 | 29.0% |
 | drawing: adapters, primitives, glyphs, icons | 10,706 | 13.9% |
 | hardware: drivers, clock, mouse, sound, CPU, XMS | 7,838 | 10.2% |
 | the kernel proper: API table, heap, scheduler, events | 6,287 | 8.1% |
-| the About box, the one built-in kind left in apps.inc | 360 | 0.5% |
+| the About box, the one built-in kind left in apps.inc | 371 | 0.5% |
 | the Control Panel | 282 | 0.4% |
 | kern_mega: protected mode, the pool, the DOS park | 0 | 0.0% |
 | **total** | **77,164** | |
@@ -991,13 +991,13 @@ there and nowhere else.
 | module | `.text` | `.cold` | code | `.bss` | `.lowbss` | `.boot2` |
 |---|---:|---:|---:|---:|---:|---:|
 | `files.inc` — the Disk window (§22) | 1,172 | 7,580 | **8,752** | 505 | — | — |
-| `wm.inc` — the window manager (§11) | 8,486 | 160 | **8,646** | 881 | — | — |
-| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 408 | 7,112 | **7,520** | 426 | — | — |
+| `wm.inc` — the window manager (§11) | 8,480 | 160 | **8,640** | 881 | — | — |
+| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 407 | 7,112 | **7,519** | 426 | — | — |
 | `vga12.inc` — the VGA planar primitives (§5) | 3,514 | 1,452 | **4,966** | 38 | 526 | — |
 | `diskw.inc` — the FAT write path (§18.4–18.6) | 24 | 4,868 | **4,892** | 168 | — | — |
 | `mouse.inc` — serial mouse and the cursor (§9) | 3,572 | 6 | **3,578** | 115 | 824 | — |
 | `memory.inc` — the claim heap (§50) | 283 | 2,584 | **2,867** | 28 | 324 | — |
-| `ui.inc` — the UI task and the event ladder (§13) | 2,800 | 9 | **2,809** | 54 | — | — |
+| `ui.inc` — the UI task and the event ladder (§13) | 2,796 | 9 | **2,805** | 54 | — | — |
 | `assoc.inc` — file type associations (§54) | 504 | 1,929 | **2,433** | 31 | — | — |
 | `menu.inc` — the menu bar and pull-downs (§12) | 2,245 | 149 | **2,394** | 205 | 84 | — |
 | `driver.inc` — loadable drivers + `SYSTEM.CFG` (§51) | 580 | 1,531 | **2,111** | 242 | — | 137 |
@@ -1023,7 +1023,7 @@ there and nowhere else.
 | `clock.inc` — the clock ladder (§37) | 447 | 30 | **477** | 59 | — | — |
 | `toast.inc` — the menu bar's transient message (§59) | 466 | — | **466** | 56 | — | — |
 | `blank.inc` — the idle screen blanker (§64) | 197 | 229 | **426** | — | — | — |
-| `apps.inc` — the three built-in kinds (§14) | 254 | 106 | **360** | — | — | — |
+| `apps.inc` — the three built-in kinds (§14) | 265 | 106 | **371** | — | — | — |
 | `hiber.inc` — hibernate, the resident half of `HIBER.DRV` (§87) | 59 | 276 | **335** | 31 | — | — |
 | `ctrl.inc` — the Control Panel (§31) | 107 | 175 | **282** | 28 | — | — |
 | `xmem.inc` — memory above 1MB (§41.4–41.5) | 273 | — | **273** | 24 | — | — |
