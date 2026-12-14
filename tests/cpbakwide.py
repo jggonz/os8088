@@ -67,10 +67,9 @@ LAY = [("head",), 0, 1, 9, 8, CP_IBAK, ("head",), 2, 3, 4, ("head",), 5, 6, 7]
 BTN_BAK = (183, 139)                    # (140..243, 168..185 on the glass)
 BTN_RES = (183, 245)                    # (140..243, 274..291)
 NOTE = (136, 259, 600, 267)             # the status line's rows, window-rel.
-SWAP = 3.0                              # after a `change`: os8088 sees a swap
-                                        # once the motor has stopped, 2.03 s
-                                        # (SPEC.md 18.9.1) - kern_mega needed
-                                        # it here; kern_big was quicker
+SWAP = 3.0                              # guest seconds after a `change`:
+                                        # os8088 sees a swap once the motor
+                                        # has stopped (SPEC.md 18.9.1)
 fails = []
 
 
@@ -137,10 +136,15 @@ class Q(heapmap.Qmp):
         self.hmp("sendkey " + {"ArrowDown": "down", "ArrowUp": "up",
                                "Enter": "ret", "Backspace": "backspace",
                                "Escape": "esc"}.get(k, k.lower()))
-        time.sleep(0.15)
+        os88qemu.ui_done(self, S, cap=2.0)
 
     def close(self):
         pass
+
+
+def gsleep(q, secs):
+    """`secs` of the GUEST's time: the swap is seen by its clock"""
+    os88qemu.acted(q, lambda: False, secs=secs, what="a disk swap to settle")
 
 
 def mtype(img, name):
@@ -187,7 +191,6 @@ def run(tmp):
     class QUI(hmacold.QUI):
         def still(self, frames=0.05):
             os88qemu.ui_done(self.m, self.sym, cap=2.0)
-            time.sleep(0.2)
             return self
 
         def _ui_done(self, what="", **kw):
@@ -297,7 +300,8 @@ def run(tmp):
     ui.chooser_gone()
     t = ui.wait_toast(says="backed up")
     dump("02-backed-up")
-    time.sleep(0.5)
+    os88qemu.acted(q, lambda: mtype(bimg, "SETTINGS.CFG") is not None,
+                   secs=5, what="B:\\SETTINGS.CFG on the host")
     bak = mtype(bimg, "SETTINGS.CFG")
     check("B:\\SETTINGS.CFG is a SYSTEM.CFG",
           bak is not None and bak[:8] == SIG
@@ -322,7 +326,7 @@ def run(tmp):
     hold = os.path.join(tmp, "hold.img")
     shutil.copyfile(bimg, hold)
     q.hmp('change floppy0 "%s" raw' % hold)
-    time.sleep(SWAP)
+    gsleep(q, SWAP)
     press(win, BTN_RES)
     w = ui.chooser()
     to_drive(w, 0)
@@ -339,7 +343,7 @@ def run(tmp):
 
     # --- 5: the system disk back: the held copy written, a restart ------
     q.hmp('change floppy0 "%s" raw' % sysimg)
-    time.sleep(SWAP)
+    gsleep(q, SWAP)
     press(win, BTN_RES)
     ok = os88qemu.acted(q, lambda: mtype(sysimg, "SYSTEM.CFG") == bak,
                         secs=30, what="A:\\SYSTEM.CFG = the backup")
