@@ -389,7 +389,14 @@ missile measurements are rrsim fights scripted directly (the PERSON hands,
 `EV2_DECOY`, `EV2_MSL_E`/`P`). Tests: `make` (fast tier); `t_regulus_msnmod`
 (63), `t_regulus_encmod` (48), `t_regulus_enc` (421), `t_regulus_site`
 (30), `t_regulus_isite` (15), `t_regulus_navmod` (73), `t_regulus_play`
-(35); `rrenc`, `rrplay`, `rrecon --selfcheck`; `checkdocs`, `os88index`.
+(35); `rrenc`, `rrplay` (82), `rrecon --selfcheck`; `checkdocs`, `os88index`.
+Emulator rows, once, at the end (MartyPC): `regulus-event` passes;
+`regulus-mission-flown` FAILS - and fails identically at the base
+eb7b27d81 (its home board shows THE SPARE PUMP alone and, taken, nothing:
+the row wants WANTED: 1 PIRATE there, which round 2's cap of 4 (24.9.4)
+took off that board) - not this change; the row needs re-pointing.
+`rrship.fsold_add` overflows (`poi << 4` past a byte) in 23 of G's 100
+runs - round 2's seed-66 error, a host model bug, open.
 
 ### R3 What next
 
