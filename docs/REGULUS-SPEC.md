@@ -30241,6 +30241,37 @@ arrival, the roll skipped and the bit kept when it fired). Test:
 the bit clear; away and back fires `rrenc.poi_entry`'s record and sets
 it), its red arm `si_tick`'s `je` made two NOPs.
 
+**Amended 2026-12-15: only when an encounter WAITS there.** The owner,
+playing: places with no encounter - mission-only places, a MISSION SITE -
+never got their `.`, because the rule above withheld the bit at every
+step's fire and only a later pool fire (or miss) set it, and at a place
+the pool will not roll for there is nothing to come back to. **What
+"waits" means is exactly the arrival's own answer** with the log left
+out (`rrenc.poi_entry`, not `None`): the bit clear, the pool loaded, and
+a PLACED record landing on the place (23.14.5) or the roll hitting
+(23.5.2) and the pick finding an eligible record (23.5.3). The roll is a
+pure function of the run's seed, the node and the place, so asking it
+early is the same answer the next arrival would get. **Now `ne_entry`
+asks the pool FIRST and the log LAST**: a record found sets `NE_KEEP` to
+the place + 1, and `ne_mfind`'s step, if any, is still the answer (it
+pre-empts the record exactly as before); nothing found, the log alone
+answers and `NE_KEEP` stays as the arrival cleared it. `ne_fire` no
+longer touches `NE_KEEP`. So a step at a place whose roll misses, or
+where nothing can roll, reads `.` on the step's own arrival, as the old
+rule had a miss set the bit; a step at a place with a record waiting
+still withholds it until that record has fired. A record's own fire sets
+the bit itself (`ne_vbit`), so the `NE_KEEP` it leaves is idle; a SHORT
+record's `ne_arm` leaves one at the destination, cleared by the arrival.
+A visited place (`.vis`) asks only the log, as before, and sets no
+`NE_KEEP`. NAV: `ne_entry` +5 bytes, `ne_fire` -5, `ne_check` -2 (one `xor al, al` for the clear and the entry's AL), `si_tick` -1 (`NE_KEEP` read and decremented rather than HERE incremented) - **-3 net** (34,052 -> 34,049); no
+`RR_ABI`, `RR_SIMVER` or save change. Host twin: `rrenc.arrival_sets_bit
+(step_fired, waiting)`, `rrplay.Run.at_poi` (`poi_entry` asked before the
+bit is decided). Test: `arrivestep` counts both kinds - a record waiting
+(bit clear, then the record and the bit on the second arrival) and none
+(the bit on the step's arrival, nothing on the second) - with a second
+red arm, `ne_entry`'s nothing-waits exit sent to the record arm (the
+2026-12-14 rule).
+
 **23.5.6 Save and CONTINUE in the middle of an event.** The bit is in the
 RUN block's saved part, so it is saved. The LIVE state of the event (23.9:
 four bytes in NAV's block) is not: a CONTINUE resumes with the place
