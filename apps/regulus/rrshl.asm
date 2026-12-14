@@ -54,6 +54,7 @@
 %include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 %include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
+%include "rrdemo2.inc"              ; GENERATED: the second demo's (15.3, 2026-12-14)
 %ifdef RRDBG_ENDSKIRM
 %include "rrdbgend.inc"              ; GENERATED: DEBUG BUILD ONLY, the END fights (18.26.5.1)
 %endif
@@ -3372,9 +3373,14 @@ sh_demo_go:
 .up:                                ; demo 20 s on
     push ds
     pop es
-    mov si, sh_rrc
+    mov si, sh_rrc                  ; (15.3, 2026-12-14) the TWO demos in
+    mov cx, RRDEMO_PACKED           ; turn: each start the other one
+    xor byte [sh_dalt], 1
+    jnz .d1
+    mov si, sh_rrc2
+    mov cx, RRDEMO2_PACKED
+.d1:
     mov di, sh_sbuf
-    mov cx, RRDEMO_PACKED
     RR_SVC RRSV_UNLZB
     cmp word [sh_sbuf], 'RR'
     jne .x
@@ -5120,6 +5126,11 @@ sh_rrc:
 %if $ - sh_rrc != RRDEMO_PACKED
  %error "sh_rrc: rrdemo.inc's size is not the stream's"
 %endif
+sh_rrc2:                            ; (15.3, 2026-12-14) the second demo, in
+    incbin "rrdemo2.lzb"            ; turn with the first (sh_dalt)
+%if $ - sh_rrc2 != RRDEMO2_PACKED
+ %error "sh_rrc2: rrdemo2.inc's size is not the stream's"
+%endif
 
 ; --- bss ---------------------------------------------------------------------
 %assign SB 0
@@ -5192,6 +5203,7 @@ SV sh_dh, 1                         ; ...ticks left of the one in hand
 SV sh_dinp, 2
 SV sh_ddone, 1
 SV sh_dtend, 2
+SV sh_dalt, 1                       ; the demo played last: 1 the first (15.3)
 SV sh_nn, 1                         ; the next FLIGHTnn to try
 SV sh_swait, 1
 SV sh_fck, 1
@@ -5213,6 +5225,9 @@ SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX *
 %assign SH_SBUF_END SB
 %if SH_SBUF_END - SH_SBUF_SB < RRDEMO_RAW
  %error "the attract demo's recording passes the black box's buffer (19.11.6)"
+%endif
+%if SH_SBUF_END - SH_SBUF_SB < RRDEMO2_RAW
+ %error "the second attract demo's recording passes the black box's buffer (19.11.6)"
 %endif
 %assign SB SH_SBUF_SB                ; NEW RUN's block OVER the black box's
                                     ; file: never live at once (15.4.1)

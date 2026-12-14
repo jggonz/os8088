@@ -11590,6 +11590,32 @@ none). At the stream's end SHL works out the blocks' CRC against the
 file's final one and leaves `600Dh` (agrees) or
 `BAD0h` in `RRDB_TRACE`. VID's message slot says DEMO - PRESS A KEY (15.5).
 
+**TWO DEMOS, IN TURN (2026-12-14; the owner: a second attract-demo fight
+with a faster ship, the attract screen alternating).** SHL carries a
+second recording, `tests/regulus/kite-raider-s4-person.rrc` - the PERSON
+in a KITE chasing a tier-0 RAIDER, the fastest enemy: 1,322 ticks (36 s),
+won, its keys changing about 3.5 times a second - packed beside the first
+(`sh_rrc2`, `RRDEMO2_RAW` / `RRDEMO2_PACKED` from `rrpack.py`, the
+Makefile's `RRDEMO2`). `sh_demo_go` flips one byte, `sh_dalt`, each time a
+demo starts, and unpacks the first stream when it reads 1, the second when
+0: the title's idle plays the gunship fight, then the raider fight, then
+the gunship again. The byte is SHL's bss (outside the black-box buffer
+NEW RUN overlays), so a SHL that is loaded afresh starts again from the
+first. Both recordings are re-made at `RR_SIMVER` 76 with 26.17.2's
+anticipation and 12.7.2.1's missile rule: `fighter-gunship-s7-person.rrc`
+1,593 ticks (44 s), won, 1,386 bytes, **469 packed** (433 at 75);
+`kite-raider-s4-person.rrc` 1,659 bytes, **616 packed**. SHL's image
+grows by 665 bytes (36 + 616 + 13 of code: `xor byte [sh_dalt], 1` /
+`jnz` / two `mov`s) and 1 of bss; the module block's slots by 672 bytes
+(200,192 -> 200,864); **REGULUS NEEDS 444 KB of 454, headroom 10 KB** (443
+and 11 before). Checks: `t_regulus_sim` - both streams in `rrshl.bin`,
+unpacking byte for byte (RED: a bit off is not carried), both the
+PERSON's fight won inside 75 s, and the listing's toggle choosing
+`sh_rrc2`; `regulus-demo-idle` - the title left idle TWICE, the first
+demo's loaded start state (`RRST_RSTART`) the gunship recording's and
+the second's the raider recording's (red by construction: one stream
+played twice loads the first file's start again).
+
 ### 15.4 The black box
 
 FLT records every tick's input into `RRST_REC` (12.3). For a save the ring

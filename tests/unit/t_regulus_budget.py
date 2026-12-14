@@ -369,7 +369,7 @@ BLK_KB = (177, "151 -> 177 KB (REGULUS-SPEC 23.20, the owner's 2026-12-14, RR_AB
               "own models' mid and far meshes and their conversion out, "
               "r3_hfp a row a model, RRP_GUEST 720 -> 352: the block "
               "156,096 -> 153,952 bytes")
-RAM_KB = {"M1": (39, "(48 -> 39 KB at the SHL size pass of 2026-12-13, REGULUS-SPEC 15.10.8: NEW RUN's descriptions and pilots' words kept PACKED, unpacked into NEW RUN's block - SHL's need 40,467 -> 39,717.) B1: the black box's buffer over NEW RUN's bss "
+RAM_KB = {"M1": (40, "(39 -> 40 KB, 2026-12-14, ACCEPTED by the owner: the SECOND attract demo, REGULUS-SPEC 15.3 - kite-raider-s4-person.rrc kept packed, 616 bytes, the first re-made 433 -> 469, and the 13-byte toggle: SHL's image +665.) (48 -> 39 KB at the SHL size pass of 2026-12-13, REGULUS-SPEC 15.10.8: NEW RUN's descriptions and pilots' words kept PACKED, unpacked into NEW RUN's block - SHL's need 40,467 -> 39,717.) B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
                      "(2026-12-09) for the RESULT scenes (SHL's image); "

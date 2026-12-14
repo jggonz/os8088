@@ -11,7 +11,12 @@ Enter through the door and leave the TITLE alone: no key at all, until its
 20 s (728 ticks) start the DEMO by themselves (15.2's table). Then, on the
 guest's own clock (RRDB_TICKS), the demo must RUN: about three seconds of
 it with the mode still DEMO, no RRDB_ERR, and the frame counter climbing.
-Then Esc: the TITLE again.
+Then Esc: the TITLE again. 15.3 (2026-12-14): the title has TWO demos and
+plays them in turn - so it is left alone a second time, and the second
+DEMO's start state (STATE's RRST_RSTART, what sh_demo_go loaded) must be
+the OTHER recording's: the first start is fighter-gunship-s7-person.rrc's,
+the second kite-raider-s4-person.rrc's (RED by construction: a SHL that
+always unpacks one stream loads the first file's start twice).
 
 The bug it holds (23.19.13, 062fbe927): rr_npool tested NAV's LINK, which
 rr_blink writes for an image M2 only HOLDS; the demo's mode row leaves M2 as
@@ -32,6 +37,7 @@ os.chdir(REPO)
 import os88ui            # noqa: E402
 import os88marty as M    # noqa: E402
 import rrprobe           # noqa: E402
+import rrsim             # noqa: E402
 
 K = rrprobe.K
 APPS = os.environ.get("RRDEMO_APPS", "build/regulus360.img")
@@ -39,6 +45,16 @@ MACHINES = {"cga": "os8088_5150_cga_gla", "herc": "os8088_5150_herc_gla"}
 RUN_TICKS = 110          # ~3 s of the demo (Regulus ticks are 36.4 Hz)
 MIN_FRAMES = 8           # the demo draws ~11 fps on the XT (REGULUS-SPEC 23)
 FAILS = []
+DEMOS = ("fighter-gunship-s7-person.rrc", "kite-raider-s4-person.rrc")   # (15.3: in turn)
+
+
+def demo_start(m, p):
+    """-> the start state the running demo was loaded from (STATE's
+    RRST_RSTART, rrsim.START_SIZE bytes), read paused and compactor-idle"""
+    def rd(mm):
+        seg = p.block()["segs"]["STATE"]
+        return bytes(mm.read((seg << 4) + K["RRST_RSTART"], rrsim.START_SIZE)) if seg else b""
+    return M.heap_read(m, rd, "the Regulus STATE segment")
 
 
 def check(ok, msg):
@@ -71,32 +87,49 @@ def one(ad):
         ui.press("Enter", done=False)
         p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 30.0)
-        # no key from here: the title's own 728 ticks start the demo
-        try:
-            d0 = p.wait(lambda d: d["mode"] == K["RRMO_DEMO"],
-                        "the attract DEMO from an idle title", 40.0)
-        except M.MartyError as e:
-            check(False, "%s: the demo never started: %s\n%s" % (ad, e, where(m, p)))
-            return
-        check(True, "%s: the idle title started the DEMO (tick %d)" % (ad, d0["ticks"]))
-        try:
-            d1 = p.wait_ticks(RUN_TICKS, guest=RUN_TICKS / 36.4 + 10.0)
-        except M.MartyError as e:
-            check(False, "%s: the demo's clock stopped: %s\n%s" % (ad, e, where(m, p)))
-            return
-        fr = d1["frames"] - d0["frames"]
-        check(d1["mode"] == K["RRMO_DEMO"] and d1["bracket"] and not d1["err"]
-              and fr >= MIN_FRAMES,
-              "%s: %d ticks of the demo: mode %d (DEMO %d), err %d, %d frames drawn (>= %d)%s"
-              % (ad, d1["ticks"] - d0["ticks"], d1["mode"], K["RRMO_DEMO"], d1["err"],
-                 fr, MIN_FRAMES, "" if fr >= MIN_FRAMES else "\n" + where(m, p)))
-        M.keystroke(m, "Escape")
-        try:
-            p.wait(lambda d: d["mode"] == K["RRMO_TITLE"] and d["bracket"],
-                   "TITLE after the demo", 15.0)
-            check(True, "%s: Esc: the TITLE again" % ad)
-        except M.MartyError as e:
-            check(False, "%s: Esc did not return to the title: %s\n%s" % (ad, e, where(m, p)))
+        starts = [rrsim.parse_rrc(open(os.path.join(REPO, "tests", "regulus", f), "rb")
+                                  .read())["start"] for f in DEMOS]
+        for n in range(2):
+            if not demo(ad, m, p, n, starts):
+                return
+
+
+def demo(ad, m, p, n, starts):
+    """The idle title's demo number `n` (0, 1): it starts, its start state is
+    DEMOS[n]'s, it runs ~3 s, and Esc gives the title back. -> carry on."""
+    # no key from here: the title's own 728 ticks start the demo
+    try:
+        d0 = p.wait(lambda d: d["mode"] == K["RRMO_DEMO"],
+                    "the attract DEMO from an idle title", 40.0)
+    except M.MartyError as e:
+        check(False, "%s: the demo never started: %s\n%s" % (ad, e, where(m, p)))
+        return False
+    check(True, "%s: the idle title started DEMO %d (tick %d)" % (ad, n + 1, d0["ticks"]))
+    got = demo_start(m, p)
+    if not check(got == starts[n], "%s: demo %d is %s (the start state loaded: %s)"
+                 % (ad, n + 1, DEMOS[n], "it" if got == starts[n] else
+                    "%s's" % DEMOS[1 - n] if got == starts[1 - n] else "neither")):
+        return False
+    try:
+        d1 = p.wait_ticks(RUN_TICKS, guest=RUN_TICKS / 36.4 + 10.0)
+    except M.MartyError as e:
+        check(False, "%s: the demo's clock stopped: %s\n%s" % (ad, e, where(m, p)))
+        return False
+    fr = d1["frames"] - d0["frames"]
+    check(d1["mode"] == K["RRMO_DEMO"] and d1["bracket"] and not d1["err"]
+          and fr >= MIN_FRAMES,
+          "%s: %d ticks of the demo: mode %d (DEMO %d), err %d, %d frames drawn (>= %d)%s"
+          % (ad, d1["ticks"] - d0["ticks"], d1["mode"], K["RRMO_DEMO"], d1["err"],
+             fr, MIN_FRAMES, "" if fr >= MIN_FRAMES else "\n" + where(m, p)))
+    M.keystroke(m, "Escape")
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_TITLE"] and d["bracket"],
+               "TITLE after the demo", 15.0)
+        check(True, "%s: Esc: the TITLE again" % ad)
+    except M.MartyError as e:
+        check(False, "%s: Esc did not return to the title: %s\n%s" % (ad, e, where(m, p)))
+        return False
+    return True
 
 
 def main():
