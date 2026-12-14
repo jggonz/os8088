@@ -358,6 +358,19 @@ cannot do it; 100 no-mission runs now 0 errors - and
 `regulus-mission-flown`'s pick models the board with the 24.9.4 cap and
 the pump's row taken (seed 2A45).
 
+**RETUNED 2026-12-14 (`RR_SIMVER` 79, REGULUS-SPEC 12.7.2.3; the owner):
+the LURCHER 60, a round 25 CR** (flares 10, `DECOY_E` 64 kept), measured
+with the rack CARRIED OVER between fights and restocked only at a docking
+(the owner: "a full rack each fight is not the real state") - `rrplay`'s
+fight table now keys a missile rack by what the run holds. The honest
+buying WREN: **rearm 2,238 CR a run, 34.0 CR a fight, 20% of the
+encounter income** (talks 2,228 + pods 8,934), won 93%, costs 10% of
+gross, deaths 0.14 a run. TTK (the PERSON, median / 90th human s) with
+the rack carried (chains of 8 fights between dockings): **EARLY 53 / 100,
+MID 75 / 168, LATE 42 / 116** - EARLY back inside 45-75; with a fresh rack
+each fight 28 / 79, 66 / 157, 41 / 116 (the check's, floor 25). The bench:
+71% landed (PERSON), 68% (conservative).
+
 ### R3.6 THE PROPOSAL: what to retune against the honest player (not built)
 
 Against the honest buying WREN (A) - gross ~25,100 CR a run, missions 52%,
@@ -428,7 +441,7 @@ runs - round 2's seed-66 error, a host model bug, open.
 - [x] A step never uses up its place's encounter (R3.1, built).
 - [x] The measurement player made honest; the fight cap and the trade
       look-ahead fixed (R3.2-R3.4).
-- [x] R3.5 (the missile retune): approved, BUILT and re-measured (`RR_SIMVER` 78).
+- [x] R3.5 (the missile retune): approved, BUILT and re-measured (`RR_SIMVER` 78); retuned by the owner (`RR_SIMVER` 79: LURCHER 60, a round 25 CR), measured with the rack carried over.
 - [ ] The owner's call on R3.6 (the re-balance against the honest player).
 - [ ] The END MISSION and REGULUS itself are left out of every column
       (round 1's rule); a pass that prices them.
