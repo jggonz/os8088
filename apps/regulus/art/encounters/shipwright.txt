@@ -42,8 +42,8 @@ who none
 title THE OLD KEEL
 text AN OLD HULK, ITS KEEL STILL SOUND. RUNES ALONG IT NAME EVERY FEAST
 text IT EVER CARRIED. THE KEEL COMES FREE IN ONE PIECE.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE THE KEEL : room MCARGO 1; give MCARGO 1; mstep 2 -> TAKEN
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node TAKEN
 who none

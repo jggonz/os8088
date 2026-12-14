@@ -132,8 +132,8 @@ who none
 title A DRIFTING POD
 text THE POD TURNS SLOWLY, ITS CLAMPS OPEN LIKE HANDS. THE SEAL HOLDS.
 text IT TOWS EASILY ONCE IT STOPS SPINNING.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE IT IN TOW : room MCARGO 1; give MCARGO 1; mstep 2 -> TOW
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node TOW
 who none
@@ -218,8 +218,8 @@ who none
 title THE SKIM
 text THIN STUFF, BUT FUEL. THE SCOOPS HUM AS YOU FLY SLOW THROUGH IT, AND
 text THE CANISTERS IN THE HOLD FILL ONE BY ONE.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice FILL THE CANISTERS : room MCARGO 1; give MCARGO 1; mstep 2 -> FULL
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node FULL
 who none
@@ -355,8 +355,8 @@ node HAIL
 who pilot
 text {NAME}, SKIP. YOUR CAT HAS EATEN MY LUNCH AND TAKEN MY BUNK. I LIKE
 text HER. I CANNOT AFFORD HER. TAKE HER.
-choice NO ROOM, LEAVE HER : mstep open -> END
 choice TAKE THE CAT : room MCARGO 1; give MCARGO 1; mstep 2 -> GONE
+choice NO ROOM, LEAVE HER : ifnoroom MCARGO 1; mstep open -> END
 
 node GONE
 who pilot

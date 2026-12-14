@@ -28627,7 +28627,8 @@ DOCKING, SOMETHING ELSE to the RE-HAIL, LEAVE).
 it passes when the run's talk flag **`TF_NEWS`** (14, `RRTK_TFNEWS`;
 RESERVED: `--check` refuses `set`, `clear`, `ifflag` and `ifnot` of it) is
 set, and **a failing `ifnews` HIDES its choice** rather than greying it -
-the one condition that does. `--check` holds it to a node's FIRST choice's
+the one condition that does (until 24.11.1's `ifnoroom`, 2026-12-14,
+which hides a node's LAST choice). `--check` holds it to a node's FIRST choice's
 FIRST op with a choice after it, never in a roll. On the guest `st_tdraw`'s
 greying loop, finding the first choice failing on `ifnews` (`st_top`),
 moves `st_tch0` past it and the count down one, so the rows, the keys,
@@ -33369,6 +33370,7 @@ reader calls; the station core reads the byte itself (it carries no
 | `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its place (below), `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
 | `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its place, below); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) - either sweeps the crates at once, so the choice's `room` is SWEEP-marked (20.13.1); 0FEh (`open`, 2026-12-13) the step left OPEN, unFIRED (24.11.1) |
 | `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
+| `ifnoroom MCARGO n` | 1Bh | b, w | C | (2026-12-14, `RR_ABI` 190) `room MCARGO n`'s INVERSE: the hold does NOT take n crates now; failing, it HIDES its choice - a node's LAST choice, its only condition (24.11.1) |
 | `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `unbar` | 3Bh | | E | (M4R) the speaking station's faction's standing set to `REP_BAR + 1` - the FINE's clearing (24.10); no station faction (0, past 6): nothing |
 | `branch P NODE` | 34h | b, b | E | **RETIRED at `RR_ABI` 144** (20.14: `-> ROLL PLACE` with outcome 1 NODE weighing P and outcome 2 the choice's next weighing 256 - P is the same test; MG2BARGE and MG5CUSTOMS so re-authored; the code reserved again). Was: 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
@@ -33382,7 +33384,7 @@ scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
 (`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
 JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
-codes after this: 12h-1Fh and 3Ch on (since `RR_ABI` 144, 20.14: 12h-15h
+codes after this (1Bh `ifnoroom` taken since `RR_ABI` 190): 12h-1Fh and 3Ch on (since `RR_ABI` 144, 20.14: 12h-15h
 the roll's conditions and 3Ch `roll` taken, 34h free again - 16h-1Fh, 34h
 and 3Dh on). **Tokens** (M4): `{B1}` `{B2}`
 `{B3}` (6, 7, 8) the board's offers (24.9), 22 cells.
@@ -33477,7 +33479,8 @@ crate (MG6PICKET's WAVE THEM ON, `mstep 2`), or a desk's NOT YET (`dock`
 alone: a DOCK step's talk ending with no `mstep` is open already, 24.6) -
 so a full hold never leaves the player only a failure. 31 nodes carry
 **`NO ROOM, LEAVE IT : mstep open -> END`**, placed before the node's last
-choice so Esc still takes that one: the 18 step nodes whose only choices
+choice so Esc still takes that one (moved LAST and hidden while the hold
+has room on 2026-12-14, below): the 18 step nodes whose only choices
 were crate gives (MG17BCN, MG18HULK, MG23RIG, MG30BUOY, MG34HULK, MG40HULK,
 MG44FARM, MG49VOTER, MG50MARSHAL, MG56BUOY, MG62HULK, MG63YACHT, MG64ICE,
 MG67KEEL, GJ3POD, GJ5SKIM, GJ6RELIEF, GJ9DRONE) and 13 whose other way was
@@ -33490,6 +33493,51 @@ stop. A step with a ship (a KILL) left open fires again on the way back,
 its ship with it. A run already advanced past its pickup with no crate
 aboard is not trapped: the desk's NOT YET leaves (24.6's 2026-12-13 note)
 and the log's Del abandons the mission (24.7).
+
+**Shown only when there is no room** (*the owner, 2026-12-14: "For the
+'No room, leave it' on missions - can those only appear when you have no
+room?"*; **`RR_ABI` 190**). The exit is now **`NO ROOM, LEAVE IT :
+ifnoroom MCARGO n; mstep open -> END`**, the node's **LAST** choice:
+`ifnoroom` (condition 1Bh, `room`'s operands) is `room MCARGO n`'s
+inverse, and a failing one **HIDES** its choice - the second hiding
+condition after 21.15.7's `ifnews`, every other condition greys. With room
+for the crate the node shows exactly the choices it had before 24.11.1, Esc
+the last of them as it always was; with none the crate choices grey `SHIP
+FULL` and LEAVE IT is offered last, so Esc takes the way out (the step
+OPEN) rather than a greyed crate or a failure. That is why it moved from
+before the last choice to the last: the guest hides a LAST choice by
+counting one fewer (`st_tdraw`: `dec st_tnch`, 13 bytes beside the
+`ifnews` hide that moves `st_tch0` past a FIRST), where a middle one
+would need every choice walker taught to skip it. `st_tcond`'s IFNOROOM
+calls ROOM's own arm and `cmc`s (11 bytes); `rrtk_why` a byte for 1Bh
+(`NOT NOW`, never shown): **STN +25 image, 58,434 -> 58,459**, slot M4's
+58 KB unchanged; SCR has no talk engine and does not move; `RR_SIMVER`,
+REGULUS.SAV and the talk store's layout unmoved (36 choices in 19 files
+moved and gained the condition: the 31 above, the ones written since and
+GJ14SKIP's `NO ROOM, LEAVE HER`; `hall.txt`'s TANKER, whose `LOAD THE
+CELLS` is `room MCARGO 3`, has `ifnoroom MCARGO 3`).
+
+**`--check`** (`rrtalk.noroom_pair`, `mcargo_node_bad`): `ifnoroom` is
+MCARGO's with a literal amount, never in a roll, and only as a node's LAST
+choice's ONLY condition, with another choice of the node whose only
+condition is `room MCARGO n` - the same word, so unswept: for EVERY hold
+one of the two is offered (room: the crate; none: the exit), and the pair
+counts as the node's way out of a dead end. A crate step's node may no
+longer carry an unconditional `mstep open` (refused: "hide it"); its way
+out is either the pair with `mstep open`, or an unconditional choice that
+keeps the step as before (WAVE THEM ON's step, a desk's NOT YET).
+Checks: `rrtalk --selfcheck` (MG17BCN with room: LEAVE IT hidden, Esc COPY
+THE TABLES; full: shown last, Esc `mstep open`; red arms: the exit gated
+on `room` - the condition inverted - shown both ways and greyed full,
+refused; the 2026-12-13 unconditional exit refused; `ifnoroom MCARGO 2`
+refused; the exit before the last choice refused); `t_regulus_talk`'s
+`noroom` (every shipped exit over holds of n, n - 1 and no free cells:
+hidden iff room, Esc's choice, the crate SHIP FULL; red: `ifnoroom` read
+as `room`); `t_regulus_stn`'s `noroomhide` (`st_tdraw` over every shipped
+exit's node in a window of its own, 8 random holds each: `st_tnch` and the
+room-conditioned greys are `rrtalk.shown_choices` / `greyed`; red arms:
+the hide's `jne` made a `jmp`, IFNOROOM's `cmc` NOPped) and `mcargoroom`
+(`ifnoroom MCARGO n` on `st_tconds` is `room`'s inverse over random holds).
 
 `rrtalk --selfcheck`'s `mcargo_selfcheck` plays MG17BCN full (both copies
 grey, no give, no mstep; the exit `mstep open`) and with a free cell (the

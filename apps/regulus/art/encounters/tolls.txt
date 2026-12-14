@@ -128,8 +128,8 @@ title PATROL CUTTER 9
 text THE RECORDER COMES AWAY CLEAN. IT IS HEAVIER THAN IT LOOKS. MOST
 text REGULATIONS ARE.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node SPRUNG
 who none
@@ -137,8 +137,8 @@ title PATROL CUTTER 9
 text THE PLATE LETS GO ALL AT ONCE AND RINGS OFF YOUR HULL. THE RECORDER
 text FLOATS FREE, UNBOTHERED.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node HOLED
 who none
@@ -146,8 +146,8 @@ title PATROL CUTTER 9
 text THE PLATE SPRINGS LIKE A TRAP AND PUNCHES THROUGH YOUR OUTER HULL.
 text THE RECORDER, OF COURSE, IS FINE.
 choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 2 -> END
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LEAVE IT : mstep fail; rep FEDS -1 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node LEFT
 who none

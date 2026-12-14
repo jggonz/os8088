@@ -150,8 +150,8 @@ para
 text THAT DRILL IS MY LIVING. I AM {1} CR BEHIND. I WAS GOING TO PAY.
 choice TAKE THE DRILL : room MCARGO 1; give MCARGO 1; mstep 2; rep GORSE -1 -> TAKEN
 choice PAY HIS {1} CR : ifcr $1; room MCARGO 1; takecr $1; give MCARGO 1; mstep 2; rep GORSE 2 -> PAID
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LET HIM KEEP IT : mstep fail; rep GORSE 1; rep ORG -1 -> KEPT
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node TAKEN
 who pilot

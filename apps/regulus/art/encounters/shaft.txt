@@ -227,8 +227,8 @@ text HULL. FROM OUTSIDE IT IS A SHORTER REPORT, AND JUST AS PAID.
 choice INSPECT INSIDE : room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 [+24 fitted MASTHEAD] -> THOROUGH
 roll 32 : hurt 8 -> BUMP
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice INSPECT FROM OUTSIDE : room MCARGO 1; give MCARGO 1; mstep 2 -> OUTSIDE
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node THOROUGH
 who none

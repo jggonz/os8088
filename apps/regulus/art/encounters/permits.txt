@@ -85,8 +85,8 @@ who none
 title A FILING BUOY
 text THE BUOY OPENS ON THE THIRD KNOCK. INSIDE: PART ONE, AND A NOTE.
 text "PART TWO IS WITH THE CLERK ON DUTY. THE CLERK IS NEARBY."
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE PART ONE : room MCARGO 1; give MCARGO 1; mstep 2 -> TAKEN
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node TAKEN
 who none

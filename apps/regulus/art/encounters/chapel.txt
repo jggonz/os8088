@@ -93,8 +93,8 @@ node HAIL
 who pilot
 text {NAME}, LOCAL 9. MY BALLOT? I FILLED IT IN A WEEK AGO. NOBODY CAME
 text FOR IT. I WAS STARTING TO THINK IT WAS A TEST.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE THE BALLOT : room MCARGO 1; give MCARGO 1; mstep 2 -> TAKEN
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node TAKEN
 who pilot
@@ -149,8 +149,8 @@ node HAIL
 who pilot
 text {NAME}, LOCAL 9 CONVOY MARSHAL. YOU ARE THE CONVOY. CONGRATULATIONS.
 text THE CRATE IS FOOD, BLANKETS AND A BANNER.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice LOAD IT : room MCARGO 1; give MCARGO 1; mstep 2 -> LOADED
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node LOADED
 who pilot
@@ -233,8 +233,8 @@ who none
 title THE MEETING HULK
 text CHAIRS IN A CIRCLE, A COLD URN, AND A TEA TIN MARKED "MINUTES - DO
 text NOT DRINK". IT IS FULL OF PAPER AND ONE BISCUIT.
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice TAKE THE TIN : room MCARGO 1; give MCARGO 1; mstep 2 -> END
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 talk MG73DESK
 

@@ -38,8 +38,8 @@ text CUT GIVES MORE, BUT THE ICE MAY SHIFT AGAINST THE HULL.
 choice CUT DEEP : room ICE $1; room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 : give ICE $1 -> DEEP
 roll 32 : hurt 5 -> SHIFTED
-choice NO ROOM, LEAVE IT : mstep open -> END
 choice CUT FROM THE EDGE : room MCARGO 1; give MCARGO 1; mstep 2 -> EDGE
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node DEEP
 who none
