@@ -21172,6 +21172,20 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpmbox", "soak", py("tests/win16wpmbox.py"), 90.0,
+        "SPEC.md 124.34.6, WIN16-WPWIN-PLAN round 3 (paint): WPMBOX.EXE (`make "
+        "win16fixtures`, tests/win16/wpmbox.c and wpmboxb.c) is a frame that "
+        "brings its window to the front on a timer and starts WPMBOXB.EXE, a "
+        "second task with a WH_MSGFILTER hook, which puts up MessageBox(NULL, "
+        "a long text, \"Error\", MB_SYSTEMMODAL | MB_ICONHAND). The row reads "
+        "the screen after the frame has fronted itself over and over: the box "
+        "is the frontmost window (w16t_systop), its first line reaches the "
+        "text control's right edge (the control wraps where the box measured, "
+        "w16d_wrap), three lines of text and the OK button are drawn, and "
+        "Enter closes it. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "
