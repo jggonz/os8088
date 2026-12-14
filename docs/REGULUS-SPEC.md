@@ -27055,6 +27055,9 @@ plan 8 T5).
 
 **The words** are `NAME -n` (`st_tsayn`: the name, 10 cells at most - an
 item's row, NUL-padded - then ` -` and the number), so 15 cells at most.
+*Amended by 20.17 (2026-12-14): a `lose` that lost something and a `rep
+SPK` loss say nothing in the foot any more - THE LEDGER says them;
+`HULL -n%` and NOTHING TO LOSE stay the foot's.*
 
 **State and versions.** No save version: `RRSL_HURT` is the link's
 (SCENE, bytes 53-54, taken by FLT's next tick), the rest writes what the
@@ -27217,6 +27220,85 @@ forgiveness's `ms_rep` gone, `unrack`'s halving gone, `pinch` taking a
 CRATE, the tracker's odds bit unset); `t_regulus_save`
 (`RRRN_TALKX` through SAVE and CONTINUE; red arm the field outside the
 saved part); `t_regulus_budget` (STN's ratchet at 58,069, M4 57 KB).
+
+### 20.17 THE LEDGER: what a choice gave and took (2026-12-14; normative: `rrtalk.ledger`, `ledger_state`, `ledger_bytes`, `ledger_rows`; STN's `apps/regulus/rrtlog.inc`)
+
+The owner (2026-12-14): *"When credits/items/faction are awarded or taken
+in a dialog, show that the player got or lost something ... it can be a
+screen that comes AFTER the change happens"* - and of the prototype's
+pictures, *"I think that looks good, for the ledger. Simple, and clear."*
+The prototype and its pictures were `docs/plans/completed/REGULUS-TALK-CHANGES-PLAN.md`.
+
+**What it says.** A choice whose actions moved credits, a thing in the
+hold, jump fuel, sub fuel or a faction's standing opens a PAGE after its
+actions and before its next node - or before the talk ends, when an action
+(`dock`, `leave`, `fight`, `fillsub`) or END ends it:
+
+```
+ LEDGER
+
++900 CREDITS
+-1 SCALLYWAGS STANDING
++1 THE FEDS STANDING
+
+> CONTINUE
+```
+
+A line an entry: `+n CREDITS`; `+n NAME` / `-n NAME`, the item's own name
+(10 cells at most; a mission crate CRATE); `+n JUMP FUEL`, `+n SUB FUEL`
+(units); `+n WORD STANDING`, the faction's `rrfac.WORDS`. THE ORDER:
+credits; the things, each at its first cell (the hold before the choice,
+then the hold after); jump fuel; sub fuel; the standings, faction 1
+(MERIDIAN) to 6 (THE KLANG). **Eight lines at most** (16 rows: the title,
+a blank, eight, a blank, CONTINUE). All in the value colour, the title in
+the label's, CONTINUE as a chosen choice (`AT_TTL`, `> `). Any key goes on
+(the foot `ENTER:ON`). A choice that moved none of them shows nothing.
+
+**How it knows: a DIFF, not a hook in each op.** `st_ttake` copies what the
+ledger can say out of STATE before the first action (`st_tlcp 0`: the 32
+hold cells, `RRRN_CREDITS`, `RRRN_STAND`, NAV's jump and sub fuel) and
+`st_tlbld` again after the last; each thing that moved is one entry, `db
+kind` (1 CR, 2 a thing - its id, 3 JF, 4 SF, 5 a standing - its faction;
+bit 7 a LOSS), `db id`, `dw |amount|` (at most 65,535). So every way a
+choice moves them is said - `givecr`, `takecr`, `give`, `take`, `lose`,
+`pinch`, `takecargo`, a `mission`'s crate, `mstep`, `rep`, `unbar`, a
+roll's outcome's actions - and the same thing moved twice is one line, its
+net. What is not in the diff stays the foot's: `HULL -n%`, a learn's
+`CHART: NAME`, `DEBT n CR`, `NAME OFFLINE`, `TRACKER ON THE HULL`,
+`NAME STOLEN`, `ROUNDS -k`, SHIP FULL and AT ITS MAX. **What the ledger
+says the foot no longer says** (20.15 amended): a `lose`'s `NAME -n` and a
+`rep SPK` loss's `STANDING -n`.
+
+**The page** is a talk page (20.4): its title row, then the rows in the
+text column the speaker's box left, each put over the cells it held
+(`st_plen`) in one pass (`st_tput`), the box not drawn again; the next
+node puts its rows over the ledger's the same way. A new geometry while it
+is up draws it again (`st_tdraw`'s end). The choice's next node and its
+outcome wait in `st_tlnx`/`st_tlout`; `st_ktalk` routes any key to
+`st_tlgo`. Its fields (188 bytes: `st_tsum`, the next, the outcome, the
+count, the eight entries, the two copies) lie over `st_cpg` past the
+pages' own fields (`ST_POVEND`): no bss. `st_tsum` is cleared when a talk
+opens (`st_tstate`, `st_tbg`).
+
+**Bytes (MEASURED, 2026-12-14).** STN's image **49,478 -> 50,215
+(+737)**: the ledger 724 (code and its words - LEDGER, CONTINUE, ENTER:ON
+and the six faction words STN did not carry) and the hooks, less the foot
+words it replaced in `st_tact` and `st_tlose`; bss unchanged. Slot M4
+58,448 -> 59,184 (57.8 KB of its 64KB segment, a WATCH); REGULUS NEEDS
+444 KB of the 454KB ceiling. The owner accepted STN's growth. No
+`RR_ABI` or `RR_SIMVER` step: no interface, no simulation, no save byte.
+
+**Checks.** `rrtalk.py --selfcheck` (`ledger_selfcheck`: the merge, the
+order, the 65,535 cap, the eight lines; red arm an unmerged ledger);
+`t_regulus_stn` (`negatives`: `st_tlcp`/`st_tact`/`st_tlbld` on the
+guest equal `rrtalk.ledger` over 500 random `hurt`/`drain`/`lose`/`rep
+SPK` states; red arms the things' before-counts added, a loss unmarked);
+the row `regulus-ledger` (`tests/regulustlog.py`: the crate, the bounty
+and the fine on CGA, Hercules and VGA - the page's rows `rrtalk.
+ledger_rows`, the guest's entries `ledger_bytes` of the run's state
+before and after; `TLOGRED=1` the red arm). The talk rows pass the ledger
+where a choice opens one (`regulusarrival.typed`, `regulusroll.typed1`,
+`regulusmsnfly.finish`).
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 

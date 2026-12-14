@@ -232,6 +232,7 @@ def finish(m, p, lst, tag, cells, nrows, keys, what, mode):
         else:
             NK.key(p, k, what)
             p.wait_ticks(2)
+            RA.past_ledger(m, p, lst)       # (REGULUS-SPEC 20.17)
     p.wait(lambda d: d["mode"] == mode, what, 20.0)
     p.wait_ticks(20)
 

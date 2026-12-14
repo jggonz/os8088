@@ -1,9 +1,9 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrtlog.inc - THE LEDGER (a PROTOTYPE behind make
-; RRTLOG=1, docs/plans/REGULUS-TALK-CHANGES-PLAN.md): what a talk's CHOICE
-; gave and took, said on a page of its own AFTER the choice's actions and
-; BEFORE its next node (or the talk's end). Included by rrtalk.inc under
-; %ifdef RR_TLOG; the shipped STN assembles none of it.
+; os8088 - apps/regulus/rrtlog.inc - THE LEDGER (REGULUS-SPEC 20.17,
+; 2026-12-14): what a talk's CHOICE gave and took, said on a page of its own
+; AFTER the choice's actions and BEFORE its next node (or the talk's end).
+; Included by rrtalk.inc. What it says, a lose's NAME -n and a `rep SPK`
+; loss's STANDING -n are no longer said in the foot.
 ;
 ; THE CHANGE LOG is a DIFF, not a hook in each op: st_ttake snapshots what
 ; the page can say (st_tlcp 0: the hold's 32 cells, the credits, the six
@@ -12,7 +12,7 @@
 ; db kind (TLK_*, bit 7 a LOSS), db id, dw the amount (saturating at
 ; 65,535) - so every op that moves one of them is caught however it got
 ; there (a roll's outcome, a lose, a pinch, a board's crate), and two givecr
-; are one line by construction. THE ORDER (tools/rrtalk.py changes() is the
+; are one line by construction. THE ORDER (tools/rrtalk.py ledger() is the
 ; same walk, so a host check holds the guest's buffer to it): credits; the
 ; things, by their first cell (the hold before, then the hold after); jump
 ; fuel; sub fuel; the standings, faction 1 to 6. ST_TLGN entries at most.

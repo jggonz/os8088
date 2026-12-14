@@ -25,9 +25,7 @@
 ; dockmaster's face, st_pbox: REGULUS-SPEC 21.8.1). Keeps AX
 st_tbg:
     push ax
-%ifdef RR_TLOG
     mov byte [st_tsum], 0
-%endif
     mov byte [st_scr], 1        ; (st_pgo, next, makes it ST_PAGES)
     call st_srec
     call st_ess
@@ -59,9 +57,7 @@ st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
 ; values out of the talk block. Keeps AX
 st_tstate:
     mov word [st_bok], 0FF00h   ; (24.9: the board not drawn, none pending)
-%ifdef RR_TLOG
     mov byte [st_tsum], 0       ; (no ledger up: its byte lies over st_cpg)
-%endif
     call st_ess
     mov bl, [es:RRST_TALK + RRTB_NODE]
     mov [st_tnode], bl
@@ -545,11 +541,9 @@ st_tdraw:
     mov [st_tsh], ax
     mov ax, [st_tnow]
     mov [st_tt0], ax
-%ifdef RR_TLOG
     cmp byte [st_tsum], 0       ; (THE LEDGER up, the page made again - a
     je st_tfoot                 ; new geometry: the ledger again)
     jmp st_tlpage
-%endif
 ;   (falls into st_tfoot)
 
 ; st_tfoot - THE KEYS in the cockpit's foot strip: ENTER:ON ESC:SKIP for a
@@ -1039,12 +1033,10 @@ st_tch1:
 ; st_ktalk - AX = a key in a talk: Esc (the end, or the last choice),
 ; Enter (the rest of the text, or the choice), Up and Down (the choice)
 st_ktalk:
-%ifdef RR_TLOG
     cmp byte [st_tsum], 0       ; (THE LEDGER up: any key goes on)
     je .k00
     jmp st_tlgo
 .k00:
-%endif
     cmp byte [st_twhy], 0       ; (a reason in the foot: the keys again)
     je .k
     push ax
@@ -1128,14 +1120,12 @@ st_ttake:
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
                                 ; 20.13.2: 2 an upgrade at its max; 21.15.3:
                                 ; 4 a learn's word in st_s_tlrn)
-%ifdef RR_TLOG
     push si                     ; (THE LEDGER, a prototype: what the
     push es                     ; page can say, before - rrtlog.inc)
     xor bx, bx
     call st_tlcp
     pop es
     pop si
-%endif
 .a:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
@@ -1148,11 +1138,7 @@ st_ttake:
     push si
     call st_tact
     pop si
-%ifdef RR_TLOG
     jc .fin                     ; (AL the outcome)
-%else
-    jc st_tfin                  ; (AL the outcome)
-%endif
     call st_esm
     call st_topnd
     jmp short .a
@@ -1162,11 +1148,9 @@ st_ttake:
     jne .go0
     mov al, [es:si + 1]
 .go0:
-%ifdef RR_TLOG
     xor ah, ah                  ; (THE LEDGER first, when a thing moved:
     call st_tlshow              ; any key comes back at .go, st_tlgo)
     jc .ret
-%endif
 .go:
     cmp al, RRTK_END
     je .end
@@ -1184,7 +1168,6 @@ st_ttake:
     jnz .wf
 .ret:
     ret
-%ifdef RR_TLOG
 .fin:                           ; AN ACTION ENDED THE TALK, AL the outcome
     mov ah, al                  ; (THE LEDGER first: its key ends it)
     mov al, RRTK_END
@@ -1192,7 +1175,6 @@ st_ttake:
     jc .ret
     mov al, ah
     jmp st_tfin
-%endif
 .end:
     xor al, al
 ;   (falls into st_tfin)
@@ -1800,19 +1782,8 @@ st_tact:
 .rep:                           ; (24.10) REP F D; (20.15) F SPK the speaker's
     cmp bl, RRTK_FSPK
     jne .rp
-    call st_tspkf               ; THE SPEAKER'S FACTION
-    call .rp                    ; (keeps BX)
-    or bh, bh                   ; A LOSS, SAID: STANDING -n
-    jns .ok
-    dec bl
-    cmp bl, 6
-    jae .ok
-    mov al, bh
-    neg al
-    xor ah, ah
-    mov si, st_s_trep
-    jmp st_tsayn
-.rp:
+    call st_tspkf               ; THE SPEAKER'S FACTION (a loss is the
+.rp:                            ; LEDGER's to say, 20.17: no foot word)
     mov al, bl
     mov ah, bh
     call ms_rep
@@ -1943,8 +1914,9 @@ st_thurt:
 ; RRTK_JFFLOOR lanes (st_tjfuel's take), SUB FUEL to RRTK_SFFLOOR units
 ; (st_tsub's), an item through st_tgood's take (bare first) - but never a
 ; MISSION GOOD (I_MSN0 and past - MCARGO, the armoury's instances, CR - nor
-; ITF_MISSION, ITF_KEEP: CRATE, EFFECTS), whatever --check let by. Said NAME
-; -n; nothing lost, NOTHING TO LOSE. CF=0, clobbers all but DS
+; ITF_MISSION, ITF_KEEP: CRATE, EFFECTS), whatever --check let by. What is
+; lost the LEDGER says (20.17); nothing lost, NOTHING TO LOSE in the foot.
+; CF=0, clobbers all but DS
 st_tlose:
     mov cx, dx
     cmp bl, RRTK_RSFUEL
@@ -1954,12 +1926,8 @@ st_tlose:
     jbe .no
     call .min
     mov bl, al
-    push ax
     mov al, RRTO_TAKEFUEL
-    call st_tsub
-    pop ax
-    mov si, st_s_tsub
-    jmp st_tsayn
+    jmp st_tsub                 ; (said by the LEDGER, 20.17)
 .j:
     cmp bl, RRTK_RJFUEL
     jne .i
@@ -1970,13 +1938,9 @@ st_tlose:
     sub al, RRTK_JFFLOOR
     jbe .no
     call .min
-    push ax
     xchg ax, dx
     mov al, RRTO_TAKE
-    call st_tjfuel
-    pop ax
-    mov si, st_s_tjmp
-    jmp short st_tsayn
+    jmp st_tjfuel               ; (said by the LEDGER, 20.17)
 .i:
     cmp bl, STN_IMSN0           ; MISSION GOODS NEVER (and the run's own)
     jae .no
@@ -2008,15 +1972,12 @@ st_tlose:
     or ax, ax
     jz .no
     call .it0
-    push si
-    push ax
     mov dx, ax
     mov al, RRTO_TAKE
     call st_tgood
     mov byte [st_tskh], 0
-    pop ax
-    pop si
-    jmp short st_tsayn
+    clc                         ; (said by the LEDGER, 20.17)
+    ret
 
 ; st_tsays - the foot's word SI (NUL-ended), said: st_tleft 4. CF=0
 st_tsays:
@@ -3702,6 +3663,4 @@ st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})
 st_s_djmp:  db ' JUMPS', 0
 st_s_jumps equ st_s_djmp + 1 ; (size pass 3: its tail)
 
-%ifdef RR_TLOG
-%include "rrtlog.inc"            ; THE LEDGER (make RRTLOG=1, a prototype)
-%endif
+%include "rrtlog.inc"            ; THE LEDGER (REGULUS-SPEC 20.17)

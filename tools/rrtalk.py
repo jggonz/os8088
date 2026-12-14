@@ -1078,7 +1078,7 @@ def lose(c, r, n):
     """(20.15) LOSE: as much of r as there is, up to n - JFUEL to JF_FLOOR
     lanes, SFUEL to SF_FLOOR units, a MISSION good (I_MSN0 .., CRATE,
     EFFECTS, ITF_MISSION | ITF_KEEP) and the run's other quantities never.
-    Said NAME -n; nothing lost NOTHING TO LOSE"""
+    Said by the LEDGER (20.17); nothing lost, NOTHING TO LOSE in the foot"""
     k, word = 0, None
     if r == R_JFUEL:
         k = min(n, max(0, c.get("jfuel", 0) // JF_LANE - JF_FLOOR))
@@ -1094,7 +1094,8 @@ def lose(c, r, n):
         if k:
             c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"], hcell(c))
         word = _RS.ITEMS[r]["name"][:10]
-    c["said"] = "%s -%d" % (word, k) if k else NOLOSS
+    c["said"] = None if k else NOLOSS       # (20.17: what is lost, the LEDGER says;
+    return word                             # the word kept for it)
 
 
 def _hidden_units(c, r):
@@ -1600,8 +1601,7 @@ def act(c, name, vals):
         if 1 <= f <= 6:
             if c.get("msn") is not None:
                 c["msn"].act(c, "rep", [f, vals[1]])
-            if vals[1] & 0x80:
-                c["said"] = "%s -%d" % (SAID_REP, 256 - vals[1])
+            # (a loss: the LEDGER says it, 20.17 - no foot word)
     elif name == "upgrade":                 # (20.13.2) a grade, free
         v, ok = _RS.ship_upgrade(_view(c), vals[0])
         c["ship"] = v["ship"]
@@ -1674,8 +1674,8 @@ def act(c, name, vals):
 
 
 # ---------------------------------------------------------------- THE LEDGER
-# (a PROTOTYPE, STN's make RRTLOG=1: apps/regulus/rrtlog.inc, docs/plans/
-# REGULUS-TALK-CHANGES-PLAN.md) - what a choice GAVE and TOOK, said on a page
+# (REGULUS-SPEC 20.17, STN's apps/regulus/rrtlog.inc) - what a choice GAVE
+# and TOOK, said on a page
 # after its actions: a DIFF of what the page can say, taken before the first
 # action and after the last, never a hook in each op - so two givecr are one
 # line and a roll's, a lose's or a board's moves are caught alike. An entry is
@@ -3190,9 +3190,9 @@ def negatives_selfcheck(talks):
     F, CR8 = _RS.I_FOOD, _RS.I_CRATE
     c = ctx_new(hold=[(F, 5), (CR8, 1), (_RS.I_MSN0 + 2, 1)])
     lose(c, F, 3)
-    assert c["said"] == "FOOD -3" and have(c, F) == 2, c
+    assert c["said"] is None and have(c, F) == 2, c
     lose(c, F, 9)                                   # as much as there is
-    assert c["said"] == "FOOD -2" and have(c, F) == 0, c
+    assert c["said"] is None and have(c, F) == 0, c
     lose(c, F, 1)
     assert c["said"] == NOLOSS, c
     for r in (CR8, _RS.I_MSN0 + 2, _RS.I_EFFECTS):  # MISSION GOODS NEVER
@@ -3201,11 +3201,11 @@ def negatives_selfcheck(talks):
             (CR8, 1), (_RS.I_MSN0 + 2, 1)], (r, c)
     c = ctx_new(jfuel=3, sfuel=9)
     lose(c, R_JFUEL, 9)                             # 3 units: 2 go, one stays
-    assert c["jfuel"] == 1 and c["said"] == "JUMP FUEL -2", c
+    assert c["jfuel"] == 1 and c["said"] is None, c
     lose(c, R_JFUEL, 1)
     assert c["jfuel"] == 1 and c["said"] == NOLOSS, c
     lose(c, R_SFUEL, 50)
-    assert c["sfuel"] == SF_FLOOR and c["said"] == "SUB FUEL -7", c
+    assert c["sfuel"] == SF_FLOOR and c["said"] is None, c
     c = ctx_new(docked=False, hurt=[90, 0])         # in flight: the link, saturating
     act(c, "hurt", [30])
     act(c, "drain", [100])

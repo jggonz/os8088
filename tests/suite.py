@@ -5169,6 +5169,20 @@ SOAK = [
         "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
+    # (2026-12-14: 117.6 s for the three adapters, a lane of 3, 4-core box)
+    Row("regulus-ledger", "soak", py("tests/regulustlog.py"), 120.0,
+        "REGULUS-SPEC 20.17 (THE LEDGER, 2026-12-14) on CGA, a lone Hercules "
+        "and VGA, down regulus-mission's road from NEW RUN: TAKE THE JOB "
+        "(+1 CRATE), CLAIM THE BOUNTY (+900 CREDITS, -1 SCALLYWAGS, +1 THE "
+        "FEDS STANDING) and BARRED's PAY (-100 CREDITS, +1 GORSE CO "
+        "STANDING) each open the ledger page before the choice's node: its "
+        "rows equal rrtalk.ledger_rows and STN's st_tlog equals "
+        "rrtalk.ledger_bytes of the run's state before and after the choice; "
+        "Enter goes on to the node. Breaks when a choice's change is unsaid, "
+        "misordered, unmerged or drawn wrong, or the page traps the talk. "
+        "TLOGRED=1 is the red arm (the state before read a credit high)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     # (2026-12-10: 270 s wall for the three adapters, 4-core box)
     Row("regulus-mission-flown", "soak", py("tests/regulusmsnfly.py"), 330.0,
         "REGULUS-SPEC 24.4, 24.6, 24.7 (missions M2/M4: a whole chain FLOWN) "

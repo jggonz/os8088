@@ -1,9 +1,16 @@
 # Regulus Run: the talk LEDGER - saying what a choice gave and took
 
-**Status: PROTOTYPE (2026-12-14), behind `make RRTLOG=1`; the shipped STN
-assembles none of it (byte-identical with the knob off). Screenshots for
-the owner to judge before anything ships. No `RR_ABI` or `RR_SIMVER`
-step.**
+**Status: SHIPPED (2026-12-14), REGULUS-SPEC 20.17 - always on, the
+`RRTLOG` knob gone.** The owner, of the pictures: *"I think that looks
+good, for the ledger. Simple, and clear."* The decisions on the open
+questions below: the wording and the `LEDGER` title as shown; the page
+AFTER the choice (not inline); faction order kept; the value colour for
+every line; the foot's duplicate words DROPPED where the ledger says them
+(a `lose`'s `NAME -n`, a `rep SPK` loss's `STANDING -n`); hull damage,
+charts and prices, debt, jams and trackers stay in the foot strip as
+before. What follows is the prototype as it was written; REGULUS-SPEC
+20.17 is the contract now, with the shipped bytes (+737 on STN's image,
+the dropped foot words netted).
 
 The owner's ask: *"When credits/items/faction are awarded or taken in a
 dialog, show that the player got or lost something. It can be '+555
@@ -125,7 +132,7 @@ could be read from a shared table, the two hold walks folded, and
 
 ## Screenshots
 
-`shots/ledger/` (2x, full screen and `-view` the view cropped), per
+The prototype's `shots/ledger/` (2x, not committed;, full screen and `-view` the view cropped), per
 adapter `cga`, `herc`, `vga` and moment `crate`, `bounty`, `fine`:
 `-before` the shipped game right after the choice, `-ledger` the ledger
 page, `-next` the node after it; `bounty-choice` and `fine-choice` the

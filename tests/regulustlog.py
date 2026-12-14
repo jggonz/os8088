@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
-"""regulustlog - THE TALK LEDGER PROTOTYPE on the glass (make RRTLOG=1,
-apps/regulus/rrtlog.inc, docs/plans/REGULUS-TALK-CHANGES-PLAN.md): a real
-NEW RUN on the emulated 5150 with CGA, a lone Hercules and an XT's VGA
-(mode 0Dh), driven down regulusmission's road (its seed, its board, its
-pokes) to the three talks that move what a ledger says:
+"""regulustlog - THE TALK LEDGER on the glass (REGULUS-SPEC 20.17, the row
+`regulus-ledger`): a real NEW RUN on the emulated 5150 with CGA, a lone
+Hercules and an XT's VGA (mode 0Dh), driven down regulusmission's road (its
+seed, its board, its pokes) to three talks that move what a ledger says:
 
   crate   TAKE THE JOB on THE SPARE PUMP: `mission 0` - the crate aboard
   bounty  CLAIM THE BOUNTY (MG3CLAIM): givecr $0; rep FEDS 1; rep
           SCALLYWAGS -1 - credits and standing gained, standing lost
   fine    BARRED's PAY: takecr $0; unbar - credits taken, standing raised
 
-With TLOG=1 (run it on a RRTLOG=1 tree: OS88_TREE=build/trees/tlog) each
-choice opens THE LEDGER: its rows laid on a canvas equal to
+Each choice opens THE LEDGER: its rows laid on a canvas equal to
 rrtalk.ledger_rows, and the guest's entries (st_tlog, st_tln) equal to
 rrtalk.ledger_bytes(rrtalk.ledger(before, after)) of the run's own state
-read before and after the choice - the LOCKSTEP; any key then goes on to
-the choice's node. TLOGRED=1 is the red arm: the state before taken with a
-credit more, so the lockstep FAILS. Without TLOG (the shipped tree) it
-keeps the same moments as they ship - the BEFORE pictures.
+read before and after the choice - the LOCKSTEP; Enter then goes on to the
+choice's node. TLOGRED=1 is the red arm: the state before read a credit
+high, so the lockstep FAILS. TLOGSHOTS=dir keeps each moment's glass, the
+full screen and the view cropped, both scaled 2x:
+<adapter>-<moment>-<ledger|next|choice>[-view].png
 
-TLOGSHOTS=dir (shots/ledger by default) gets each moment's full screen
-and its view cropped, both scaled 2x: <adapter>-<moment>-<what>[-view].png
-
-    OS88_TREE=build/trees/tlog TLOG=1 python3 tests/regulustlog.py [--only cga|herc|vga]
-    python3 tests/regulustlog.py [--only ...]          # the BEFORE pictures
+    python3 tests/regulustlog.py [--only cga|herc|vga]
 """
 import os
 import struct
@@ -48,7 +43,6 @@ import rrtalk as TK                                         # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-TLOG = os.environ.get("TLOG") == "1"
 RED = os.environ.get("TLOGRED") == "1"
 FAILS = []
 GORSE = 2
@@ -70,7 +64,9 @@ def view_rect(tag):
 
 def shot(m, tag, moment, what):
     from PIL import Image
-    d = os.environ.get("TLOGSHOTS") or os.path.join(ROOT, "shots", "ledger")
+    d = os.environ.get("TLOGSHOTS")
+    if not d:
+        return
     os.makedirs(d, exist_ok=True)
     wd, ht, data = m.fbuf(0)
     im = Image.frombytes("RGB", (wd, ht), bytes(data))
@@ -95,36 +91,36 @@ def state(m, p):
 
 
 def take(m, p, lst, tag, form, cells, nrows, moment):
-    """Enter on the chosen choice: the ledger (TLOG) checked and kept, then
-    the node after it; else the node as shipped"""
+    """Enter on the chosen choice: the ledger checked, then Enter: the node
+    after it"""
     s0 = state(m, p)
     if RED:
         s0 = (s0[0] + 1,) + s0[1:]
-    rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
-    if TLOG:
-        s1 = state(m, p)
-        want = TK.ledger(s0, s1)
-        povend = RA.tl().bss("ST_POVEND")
-        seg = p.block()["slots"]["M4"][0]
-        rd = lambda o, n: bytes(m.read((seg << 4) + povend + o, n))     # noqa: E731
-        tsum, tln = rd(0, 1)[0], rd(3, 1)[0]
-        log = rd(4, 4 * tln)
-        check(tsum == 1 and log == TK.ledger_bytes(want),
-              "%s: %s: the ledger up %d, the guest's entries %s (rrtalk.ledger %s: %r)"
-              % (tag, moment, tsum, log.hex(), TK.ledger_bytes(want).hex(), want))
-        got = MN.card(rows)
-        x0 = struct.unpack("<H", RA.stn(m, p, lst, "st_tx0", 2))[0]
-        wr = TK.ledger_rows(want)
-        for r, w in enumerate(wr):
-            g = got.get(r, "")
-            g = g if r == 0 else g[x0:]
-            check(g == w, "%s: %s: ledger row %d %r (rrtalk %r)" % (tag, moment, r, g, w))
-        print("regulustlog: %s: %s: the ledger %r" % (tag, moment, wr[2:-2]), flush=True)
-        shot(m, tag, moment, "ledger")
-        RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
-        shot(m, tag, moment, "next")
-    else:
-        shot(m, tag, moment, "before")
+    rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows, ledger=True)
+    s1 = state(m, p)
+    want = TK.ledger(s0, s1)
+    povend = RA.tl().bss("ST_POVEND")
+    seg = p.block()["slots"]["M4"][0]
+    rd = lambda o, n: bytes(m.read((seg << 4) + povend + o, n))     # noqa: E731
+    tsum, tln = rd(0, 1)[0], rd(3, 1)[0]
+    log = rd(4, 4 * tln)
+    check(tsum == 1 and log == TK.ledger_bytes(want),
+          "%s: %s: the ledger up %d, the guest's entries %s (rrtalk.ledger %s: %r)"
+          % (tag, moment, tsum, log.hex(), TK.ledger_bytes(want).hex(), want))
+    got = MN.card(rows)
+    x0 = struct.unpack("<H", RA.stn(m, p, lst, "st_tx0", 2))[0]
+    wr = TK.ledger_rows(want)
+    for r, w in enumerate(wr):
+        g = got.get(r, "")
+        g = g if r == 0 else g[x0:]
+        check(g == w, "%s: %s: ledger row %d %r (rrtalk %r)" % (tag, moment, r, g, w))
+    print("regulustlog: %s: %s: the ledger %r" % (tag, moment, wr[2:-2]), flush=True)
+    shot(m, tag, moment, "ledger")
+    RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+    check(rd(0, 1)[0] == 0 and RA.stn(m, p, lst, "st_tdone")[0] == 1,
+          "%s: %s: Enter on the ledger: still up %d (want the choice's node, typed)"
+          % (tag, moment, rd(0, 1)[0]))
+    shot(m, tag, moment, "next")
 
 
 def one(tag, machine, form, lst):

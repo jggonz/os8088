@@ -2102,7 +2102,7 @@ def negatives(s, rnd, n=500):
     armoury, the ship's hull, the tanks, the link, RRSL_REFIT, the
     standings and the foot's word (st_tleft 4, st_s_tlrn) alike. A MISSION
     GOOD is never lost, JUMP FUEL keeps a lane, SUB FUEL 2 units. -> cases"""
-    from unicorn.x86_const import UC_X86_REG_SI
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_BX
     import rrtalk as TK
     import rrmsn as MS
     run = K["RRST_RUN"]
@@ -2125,7 +2125,8 @@ def negatives(s, rnd, n=500):
 
         def act(self, c, name, vals):
             MS.rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
-    seen = dict(hurt=0, drain=0, lose=0, rep=0, crate=0, floor=0, said=0)
+    seen = dict(hurt=0, drain=0, lose=0, rep=0, crate=0, floor=0, said=0, ledger=0)
+    led_at = (MOD << 4) + s.E["ST_POVEND"]     # (20.17: the ledger's fields)
     for k in range(n):
         op = rnd.choice(("hurt", "hurt", "drain", "lose", "lose", "lose", "rep"))
         docked = rnd.random() < 0.5
@@ -2168,9 +2169,12 @@ def negatives(s, rnd, n=500):
         s.setb("st_tspk", spk)
         s.setb("st_tsid", sid)
         s.setb("st_sfac", sfac)
+        s.mu.reg_write(UC_X86_REG_BX, 0)            # (20.17) THE LEDGER: before
+        s.near("st_tlcp")
         s.mu.mem_write(0x500, TK.op_bytes(op, vals) + bytes(4))
         s.mu.reg_write(UC_X86_REG_SI, 0x500)
         s.near("st_tact")
+        s.near("st_tlbld")                          # ...and after: the entries
         m = bytearray(MS.O_STAND + 6)
         m[MS.O_STAND:] = st6
         c = TK.ctx_new(hold=list(cells), arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=dict(sh),
@@ -2179,6 +2183,7 @@ def negatives(s, rnd, n=500):
         c["ship"]["hull"] = sh["hull"]
         if op == "hurt" and docked:
             c["hull_max"] = struct.unpack("<H", s.state(hmax_at, 2))[0]
+        led0 = TK.ledger_state(c)
         TK.act(c, op, vals)
         what = "%s %r, docked %d, hull %d, hold %r, jfuel %d sfuel %d, link %r, spk %x/%d/%d" % (
             op, vals, docked, sh["hull"], [x for x in cells if x[1]], jfuel, sfuel, hu, spk, sid, sfac)
@@ -2192,13 +2197,18 @@ def negatives(s, rnd, n=500):
         lf = bytes(s.mu.mem_read(left_at, 1))[0]
         w = bytes(s.mu.mem_read(word_at, 21)).split(b"\0")[0].decode("latin-1")
         eq((lf & 4 and w) or None, c["said"], "the foot's word: " + what)
+        ln = bytes(s.mu.mem_read(led_at + 3, 1))[0]     # (20.17) st_tln, st_tlog
+        led = TK.ledger(led0, TK.ledger_state(c))
+        eq(bytes(s.mu.mem_read(led_at + 4, 4 * ln)), TK.ledger_bytes(led), "the ledger: " + what)
+        seen["ledger"] += bool(led)
         seen[op] += 1
         seen["crate"] += op == "lose" and vals[0] in crates and any(i == vals[0] for i, _ in cells)
         seen["floor"] += op == "lose" and vals[0] in (TK.R_JFUEL, TK.R_SFUEL) and \
             c["said"] == TK.NOLOSS and (jfuel or sfuel)
         seen["said"] += bool(c["said"])
     check(min(seen["hurt"], seen["lose"]) >= 100 and min(seen["drain"], seen["rep"]) >= 40
-          and seen["crate"] >= 10 and seen["floor"] >= 10 and seen["said"] >= 250,
+          and seen["crate"] >= 10 and seen["floor"] >= 10 and seen["said"] >= 150
+          and seen["ledger"] >= 100,
           "the negatives' cases: %r" % seen)
     return n
 
@@ -2825,7 +2835,9 @@ def main():
             ("a hurt's last point taken (the floor gone)", r"dec dx", "st_thurt", nop),
             ("a hurt in flight written to the record", r"jne \.dk", "st_thurt",
              lambda b: b"\xEB" + b[1:]),
-            ("rep SPK's word unsaid", r"jmp st_tsayn", "st_tact", nop)):
+            # (20.17) THE LEDGER: its things summed one way, a loss unmarked
+            ("the ledger's things not netted (before added)", r"neg cx", "st_tlbld", nop),
+            ("the ledger's loss unmarked", r"or cl, TLK_LOSS", "st_tlbld", nop)):
         red(timg, tlst, name, pat, after, new, ng)
     # (REGULUS-SPEC 27.13) a talk's fuel op that leaves the docked cockpit's
     # tanks as they were (st_htank never called): the grant shows only at LEAVE
