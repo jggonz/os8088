@@ -137,7 +137,9 @@ def helps(e, st0):
     with the LURCHER at 100 the stock WREN loses under UP_WON points of its
     MID fights - 9% - so NONE lost, where the stock loses some, is as far
     as fewer lost can go: SPEED5 loses 0%, its won share level with the
-    stock's, the rest the runners it does not catch.)"""
+    stock's, the rest the runners it does not catch. At 79, the LURCHER at
+    60, the stock loses 16% again and SPEED5 0%: the plain step holds; the
+    floor is kept for a stock that loses little.)"""
     return (e["won"] >= st0["won"] + UP_WON
             or e["lost"] <= max(0, st0["lost"] - UP_WON) < st0["lost"]
             or e["dmg"] <= st0["dmg"] - UP_DMG)
@@ -412,7 +414,8 @@ def main():
     # (RR_SIMVER 78, the LURCHER at 100: the won shares close up - 66% for
     # the old grades, 69% built and stock - and the built grades help by
     # losing none; so the arm is the check's own measure: the old grades do
-    # NOT help - they still lose 6% - where the built ones do)
+    # NOT help - they still lose 6% - where the built ones do; at 79 the old
+    # grades win 62% and lose 22%, the built 75% and 0%, stock 69% and 16%)
     check(not helps(e, st0) and helps(up["SPEED5"], st0),
           "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) do not help a MID fight where "
           "the grades built do - won %.0f%% lost %.0f%% against won %.0f%% lost %.0f%% "

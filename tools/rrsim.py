@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 78          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 79          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -700,6 +700,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (was 40); an ENEMY's flare decoys a player's
                         #    missile DECOY_E (64)/256 (was DECOY_CH, 160) -
                         #    the player's flare an enemy's still DECOY_CH
+                        # 79: THE MISSILE RETUNED (REGULUS-SPEC 12.7.2.3; the
+                        #    owner, 2026-12-14): the LURCHER hits for 60 (100
+                        #    at 78) - a missile scales by its UPGRADES, not
+                        #    by the target's tier; DECOY_E stays 64
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1879,7 +1883,7 @@ def lock_t(w):
 # `cool` ticks between two, `ammo` its rounds. FLARES: rounds a ship carries.
 BEAM_AREA = 16           # the player's beams (an upgrade widens it)
 EBEAM_AREA = 24          # the enemy's (they fire in a cone and can miss)
-MISSILE = W(WK_MSL, 100, 36, 0, 32, 24, 200, MSL_TURN << 4 | 3, ammo=3, area=LOCK_T)  # the player's
+MISSILE = W(WK_MSL, 60, 36, 0, 32, 24, 200, MSL_TURN << 4 | 3, ammo=3, area=LOCK_T)  # the player's
 EMISSILE = W(WK_MSL, 32, 120, 0, 32, 22, 200, MSL_TURN << 4 | 3, ammo=2, area=LOCK_T)  # an enemy's
 FLARES = {'fighter': 3, 'gunship': 4, 'raider': 5}          # the player's
 EFLARES = {'fighter': 2, 'gunship': 3, 'raider': 3}         # an enemy's
@@ -8885,11 +8889,16 @@ def ttk_k():
 # so the upgraded LATE fit (SCEPTRE, grade 2) kills its tier-5-7 fights in
 # 37 s on the median; the stock fits are the long fights there (175-265 s).
 TTK_TARGET = {
-    'EARLY': dict(med=(8, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
+    'EARLY': dict(med=(25, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
     'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
     'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
     'END': dict(med=(10, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
+# (RR_SIMVER 79, REGULUS-SPEC 12.7.2.3) EARLY's floor back up 8 -> 25: the
+# LURCHER at 60, the PERSON's median EARLY fight is 28 s with a FULL rack
+# (this table: one fight, a fresh rack each), 53 s with the rack carried over
+# between dockings (ttk_carry, CARRY_N 8) - inside the old 45-75. The check
+# stays on the fresh rack, the short end of the two.
 # (RR_SIMVER 78, REGULUS-SPEC 12.7.2.2) EARLY's median floor 45 -> 8 human s:
 # the EARLY fits are the stock WREN and CORSAIR, whose LURCHERs now hit for
 # 100 and are flared 64/256 - two that land are a tier-0/1 enemy's whole
@@ -8994,11 +9003,15 @@ def ttk_input(st, policy, bot):
     return inp
 
 
-def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
+def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP, alt=None):
     """One fight: `fit` (a ship record) against row `row` flown by profile
     `prof` at danger `tier`, spawned as a Skirmish's enemy is (draw 0, 2 km
-    ahead). -> (ticks, result, player points lost, AI state ticks)."""
+    ahead). -> (ticks, result, player points lost, AI state ticks). `alt`
+    (RR_SIMVER 79, ttk_carry): the ALT mount's rounds at the start in place
+    of a full rack - and the rounds left are returned as a fifth term."""
     st = _new_player(fit, seed)
+    if alt is not None:
+        st.pammo = [st.pammo[0], min(alt, st.pammo[1])]
     d = draw(st)
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
     spawn_end(st, row, prof, pos, tier)
@@ -9019,7 +9032,76 @@ def ttk_fight(fit, row, prof, tier, seed, policy, cap=TTK_CAP):
         lost += max(0, s0 - st.pshield - st.phull)
         ai[st.ai] += 1
         n += 1
+    if alt is not None:
+        return n, st.result, lost, ai, st.pammo[1]
     return n, st.result, lost, ai
+
+
+# THE RACK CARRIED OVER (RR_SIMVER 79; the owner, 2026-12-14: "a full rack
+# each fight is not the real state - a player who fires both missiles is out
+# until they restock"): ttk_run's fights flown as CHAINS of CARRY_N fights
+# between two dockings - the alt rack carried from fight to fight, refilled
+# from the RESERVE between fights (12.7.11: EVT_RELOAD, no enemy present),
+# rack and reserve full again only at a docking (REARM). CARRY_N is the honest
+# player's fights a system (rrecon, REGULUS-CREDITS-PLAN R3.2: ~7.9), a
+# system's one docking. A host instrument: no check reads it.
+CARRY_N = 8
+
+
+def _carry_alt(fit):
+    """-> (the alt mount's full rack, its reserve) for a ttk fit record"""
+    import rrship as R
+    parts, upg = fit['parts'], fit['upg']
+    f = R.mount_fit(fit['cls'], R.PS_ALT, parts[R.PS_ALT], upg[2:4])
+    if f is None:
+        return 0, 0
+    wid, ups, rack = f
+    full = R.WEAPONS[wid]['rack'] if rack is None else rack
+    return full, R.reserve(wid, ups, full) if full else 0
+
+
+def _carry_job(a):
+    band, fit, rows, tiers, s, pol, chain, cap = a
+    full, rsv = _carry_alt(fit)
+    rack, out = full, []
+    for i in range(chain):
+        row, prof = rows[(s * chain + i) % len(rows)]
+        r = ttk_fight(fit, row, prof, tiers[(s + i) % len(tiers)], s * 101 + i, pol, cap, alt=rack)
+        rack = r[4]
+        take = min(full - rack, rsv)        # the reserve refills the rack
+        rack, rsv = rack + take, rsv - take
+        out.append(((band, fit['name'], row, prof, pol), r[:4]))
+    return out
+
+
+def ttk_carry(seeds=TTK_SEEDS, bands=None, policies=('ENGAGE',), chain=CARRY_N, jobs=None,
+              cap=TTK_CAP):
+    """ttk_run's table flown as chains (above) -> the same {key: [(ticks,
+    result, lost, ai)]}: `seeds` chains of `chain` fights a fit and policy,
+    seed s starting at the band's matchup s x chain"""
+    fits = ttk_fits()
+    work = []
+    for band, tiers in TTK_BANDS:
+        if bands and band not in bands:
+            continue
+        rows = ttk_classes(band)
+        for fit in fits[band]:
+            for pol in policies:
+                for s in range(1, seeds + 1):
+                    work.append((band, fit, rows, tiers, s, pol, chain, cap))
+    if jobs is None:
+        jobs = min(4, os.cpu_count() or 1)
+    if jobs > 1:
+        import multiprocessing
+        with multiprocessing.Pool(jobs) as pool:
+            res = pool.map(_carry_job, work)
+    else:
+        res = [_carry_job(a) for a in work]
+    out = {}
+    for lst in res:
+        for k, r in lst:
+            out.setdefault(k, []).append(r)
+    return out
 
 
 # THE VIEW (combat balance pass 1, REGULUS-SPEC 26.15): the enemy is ON

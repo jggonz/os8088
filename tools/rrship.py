@@ -133,7 +133,7 @@ WEAPONS = [
     _w('SAKER', 'SKR', WT_BOLT, SZ_M, 4, 500, S.W(_O, 18, 24, 20, 40, 32, 150, 5, area=S.BOLT_FUSE)),
     # LURCHER - today's missile; `area` its lock, LOCK_T; a class's rack is its own
     _w('LURCHER', 'LRC', WT_MSL, SZ_L, 3, 300,
-       S.W(_M, 100, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=15),
+       S.W(_M, 60, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=25),
     _w('VIGIL', 'VGL', WT_BEAM, SZ_M, 4, 1400,
        S.W(_B, 2, 4, 3, 16, lead=8, area=10, split=0x2E, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
     _w('LONGSHANKS', 'LSH', WT_BEAM, SZ_M, 5, 1600, S.W(_B, 18, 72, 30, 40, area=6, pierce=32), tier=1),
@@ -9589,8 +9589,8 @@ def selfcheck():
         check([enemy_rec(e, n) for n in (0, 1)] == S.ENEMY_SHIPS[nm]['w'],
               'the enemy %s\'s mounts are not its ENEMY_FITS rows' % nm)
     # 3. the bonus and the load
-    m = stat_of(derive(MASTIFF))  # (RR_SIMVER 78: the LURCHER's 100 x 1.25)
-    check((m.w[0].dmg, m.w[1].dmg) == (22, 125), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
+    m = stat_of(derive(MASTIFF))  # (RR_SIMVER 79: the LURCHER's 60 x 1.25)
+    check((m.w[0].dmg, m.w[1].dmg) == (22, 75), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
     check(load_factor(120, 300) == 157 and load_factor(70, 120) == 179 and load_factor(40, 60) == 186,
           'the load factor\'s worked examples')
     check(load_factor(120, 60000) == F_MIN, 'the floor')

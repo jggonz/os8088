@@ -82,7 +82,8 @@ import rrtalk as TK     # noqa: E402
 import rrfac as F       # noqa: E402
 import rrmsn as M       # noqa: E402
 
-VERSION = 3                     # (3: FIGHT_CAP 8000 -> 30000, the credits plan's round 3)
+VERSION = 4                     # (3: FIGHT_CAP 8000 -> 30000, the credits plan's round 3;
+                                # 4: the missile rack in the fight table's key, RR_SIMVER 79)
 TICKS_S = N.TICKS_S             # 36.41 ticks a second
 DOCK_S = 25                     # ESTIMATE: seconds a person spends in a dock's menus
 WORK_S = 15                     # ESTIMATE: seconds to slow beside a wreck or belt and take it
@@ -308,7 +309,7 @@ def fit_of(run):
                 jink=SH.has_perk(run.blk, SH.PK_JINK))      # (15.10.3: the perk JINK)
 
 
-def fight_exact(fit, en, pilot, seed, full=False):
+def fight_exact(fit, en, pilot, seed, full=False, alt=None):
     """ONE FIGHT on rrsim's tick: a SYSTEM flight (no local object), the
     player's DERIVED ship (rrship.derive_fields of the record's cleaned fit,
     its cargo's load factor) with the record's hull, racks and flares and
@@ -316,7 +317,10 @@ def fight_exact(fit, en, pilot, seed, full=False):
     spawn record as NAV writes it (pick_enemy's ship byte, its profile, its
     tier, intercept_spawn's place); the pilot's hands and rrsim's utility
     keys and burn, until a result or FIGHT_CAP. `full`: the record's hull,
-    racks and flares replaced by the class's full (the table's samples).
+    racks and flares replaced by the class's full (the table's samples);
+    `alt` (RR_SIMVER 79) the ALT rack's rounds over that - the table keys a
+    MISSILE rack by what is left in it (alt_left), so a player who fired
+    both missiles flies the next fight without them until a REARM.
     -> dict(res, hull0, hull, ticks, ammo [2] used, flares used)"""
     sh = fit['ship']
     st = S.new_system(SH.CLASS_NAMES[fit['cls']].lower(), seed, kind=0)
@@ -329,6 +333,8 @@ def fight_exact(fit, en, pilot, seed, full=False):
     st.pshield, st.penergy = ps.shield_max, ps.energy_max
     if full:
         st.phull, st.pammo, st.pflare = ps.hull_max, [ps.w[0].ammo, ps.w[1].ammo], ps.flares
+        if alt is not None:
+            st.pammo[1] = min(alt, st.pammo[1])
     else:
         st.phull = min(sh['hull'], ps.hull_max)
         st.pammo = [min(sh['ammo'][n], 255) for n in (0, 1)]
@@ -392,9 +398,21 @@ class FightModel(object):
             except (ValueError, KeyError):
                 self.table = {}
 
+    @staticmethod
+    def alt_left(fit):
+        """(RR_SIMVER 79; the owner: "a full rack each fight is not the real
+        state") the ALT rack's rounds as the run holds them when the alt is
+        a MISSILE mount - the fight table's key and the sample's start - or
+        None (a beam, a gun's rounds: the class's full, as before)"""
+        f = SH.mount_now(dict(cls=fit['cls'], ship=fit['ship']), SH.PS_ALT)
+        if not f or SH.WEAPONS[f[0]]['form'] != SH.WT_MSL:
+            return None
+        return min(fit['ship']['ammo'][1], 255)
+
     def key(self, fit, en, pilot):
         parts, upg, utils = SH.ship_clean(fit['ship'])
-        return '%d|%s|%s|%s|c%d|e%d.%d.t%d|%s' % (
+        a = self.alt_left(fit)
+        return ('a%d|' % a if a is not None else '') + '%d|%s|%s|%s|c%d|e%d.%d.t%d|%s' % (
             fit['cls'], ','.join(map(str, parts)), ','.join(map(str, upg)),
             ','.join(map(str, utils)), min(fit['cargo'], 255) >> 5, en['ship'], en['prof'],
             en['tier'], pilot.key()) + ('|E' if en.get('engage') else '') + (
@@ -440,7 +458,8 @@ class FightModel(object):
             for i in range(n):
                 sd = (base + i * 7919) & 0xFFFF or 1
                 e = dict(en, pos=N.intercept_spawn((base >> 8) + i * 37 & 255))
-                r = fight_exact(dict(fit, cargo=fit['cargo'] & ~31), e, pilot, sd, full=True)
+                r = fight_exact(dict(fit, cargo=fit['cargo'] & ~31), e, pilot, sd, full=True,
+                                alt=self.alt_left(fit))
                 rows.append([r['res'], r['hull0'] - r['hull'], r['ticks'], r['ammo'][0], r['ammo'][1],
                              r['flares'], r['hull0']])
             self.table[k] = self.new[k] = rows
