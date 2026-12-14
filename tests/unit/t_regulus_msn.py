@@ -174,7 +174,8 @@ def _flip(groups, pick):
 
 # (the shares' red arms over the faction groups alone: 24.14.5's ten generic
 # in-system missions would hold either share's flip over the floor)
-_RG0 = [sd for sd in _RG if sd not in E.MSN_SETS6]
+_GENIDS = {sd["id"] for sd in E.MSN_SETS6}     # (23.20: SETS holds their MISSION parts)
+_RG0 = [sd for sd in _RG if sd["id"] not in _GENIDS]
 _new = {sd["id"] for sd in E.MSN_SETS5A}
 check(M.scope_balance(_flip(_RG0, lambda sd, m: sd["id"] in _new)),
       "RED ARM: m41-m54's in-system missions flipped to cross-system fall under the floor")
@@ -515,12 +516,13 @@ check(len(E.MSNS6) == 10 and all(
             for sd in E.MSN_SETS6),
       "the ten generics: factionless, in-system, every tier, board weight %d under a faction "
       "mission's %d; their groups rolled (never SF_CORE) at %d" % (E.GEN_BOARDW, _bw, E.GEN_WEIGHT))
-_SETS0 = tuple(sd for sd in E.SETS if sd not in E.MSN_SETS6)
+_SETS0 = tuple(sd for sd in E.SETS if sd["id"] not in _GENIDS)
 _fl0 = E.insys_floor(E.ship_pack(_SETS0), _SETS0, _GSEEDS, _LEAST)
 check(min(min(v) for v in _fl0.values() if v) < E.GEN_MIN_INSYS,
       "RED ARM: without the generic groups a faction's station falls under the floor "
       "(per faction %r)" % {f: min(v) for f, v in _fl0.items() if v})
 _g784 = E.insys_floor(E.ship_pack(_SETS0), _SETS0, [0x784E], _LEAST)
-check(_g784[6] == [1], "RED ARM: galaxy 784E without them - THE KLANG's one in-system mission "
-      "(%r)" % _g784[6])
+check(_g784[6] and _g784[6][0] < E.GEN_MIN_INSYS,
+      "RED ARM: galaxy 784E without them - THE KLANG under the floor (%r: 1 while groups were "
+      "rolled, 4 since 23.20 loads every mission)" % _g784[6])
 done("t_regulus_msn")

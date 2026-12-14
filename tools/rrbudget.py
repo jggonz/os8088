@@ -353,10 +353,23 @@ def block(lay, k, gen):
 # figure that moves with every module's size (rrenc.RUN_BUDGET is the same
 # number, folded into the content key, 23.19.10). A larger home is no use: it
 # is addressed from one segment, its capacity capped at 0FFFFh (btab)
-RUNRAM_TARGET = 0xFFFF            # (the owner, 2026-12-12: restored to the whole
-                                # segment by the size pass, REGULUS-SIZE-PASS;
-                                # wave C1 had taken it to 0FFFFh - 5KB while the
-                                # claim was at the ceiling)
+def _abi_n(name):
+    for line in open(ABI_INC, encoding="utf-8"):
+        m = re.match(r"^%s\s+equ\s+(\d+)" % name, line)
+        if m:
+            return int(m.group(1))
+    raise SystemExit("rrbudget: no %s in rrabi.inc" % name)
+
+
+# (REGULUS-SPEC 23.20, the owner 2026-12-14) THE RUN'S RAM is TWO segments
+# since RR_ABI 189: the HOME (RRE_ESEG, the encounter segment - the head, the
+# rolled sets, the base and THE POOL) and THE MISSION SEGMENT behind it
+# (RRE_MSEG, every mission a run, read whole) - each machine's home holds
+# both. RUNRAM_TARGET is the home's (RR_RUNRAM_LEAST is 16 less), RUNRAM_M
+# the mission segment's: ONE constant in rrabi.inc, raised toward 64 KB when
+# the launch claim has the room. (Until 23.20 one segment, 0FFFFh.)
+RUNRAM_TARGET = _abi_n("RRE_ESEG")
+RUNRAM_M = _abi_n("RRE_MSEG")
 RUNRAM_HEAD = 16                # RRCK_LHEAD: the lender's head, not the run's
 
 
@@ -365,7 +378,8 @@ def runx(rows):
     must reach so that THE RUN'S RAM (13.2.2, the composer's home lent in a
     run) is RUNRAM_TARGET on EVERY machine: the home of the machine with the
     MOST pieces (the least home) reaches it"""
-    return max(pcs[-1][1] + para(RUNRAM_TARGET) for _l, _i, pcs, _a in rows)
+    return max(pcs[-1][1] + para(RUNRAM_TARGET) + para(RUNRAM_M)
+               for _l, _i, pcs, _a in rows)
 
 
 def runram_least(bp, rows):
@@ -1189,11 +1203,30 @@ def main():
         if at * 16 > SEG64 * 4:
             bad.append("block, %s: %d bytes" % (label, at * 16))
     least = runram_least(bkb, brows)
-    print("rrbudget: THE RUN'S RAM (23.14.1): %s; RR_RUNRAM_LEAST %d of the "
-          "target %d (one segment less the lender's head)" % (", ".join(
-              "%s %d" % (label, min(0xFFFF, (bkb - pcs[-1][1]) * 16)
+    print("rrbudget: THE RUN'S RAM (23.14.1, 23.20): %s; RR_RUNRAM_LEAST %d of the "
+          "target %d (the home less the lender's head), THE MISSION SEGMENT %d "
+          "behind it" % (", ".join(
+              "%s %d" % (label, min(RUNRAM_TARGET, (bkb - pcs[-1][1]) * 16)
                          - RUNRAM_HEAD) for label, _r, pcs, _a in brows),
-              least, RUNRAM_TARGET - RUNRAM_HEAD))
+              least, RUNRAM_TARGET - RUNRAM_HEAD, RUNRAM_M))
+    for label, _r, pcs, _a in brows:
+        if (bkb - pcs[-1][1]) * 16 < RUNRAM_TARGET + RUNRAM_M:
+            bad.append("block, %s: the home holds %d bytes, not the run's RAM's two "
+                       "segments' %d (REGULUS-SPEC 23.20)" % (
+                           label, (bkb - pcs[-1][1]) * 16, RUNRAM_TARGET + RUNRAM_M))
+    encd = os.path.join(gen, "rrencdir.inc")
+    if os.path.exists(encd):                # (23.20) the mission region's use of it
+        mk = dict((m.group(1), int(m.group(2))) for m in re.finditer(
+            r"^(ENC_MBYTES|ENC_NMSETS)\s+equ\s+(\d+)", open(encd).read(), re.M))
+        if "ENC_MBYTES" in mk:
+            used = _abi_n("RRE_MPLACE") + mk["ENC_MBYTES"] + 511
+            print("rrbudget: THE MISSION SEGMENT (23.20): %d bytes, used %d (the place %d, "
+                  "the mission region %d in %d sets, a read's tail 511), spare %d"
+                  % (RUNRAM_M, used, _abi_n("RRE_MPLACE"), mk["ENC_MBYTES"],
+                     mk.get("ENC_NMSETS", 0), RUNRAM_M - used))
+            if used > RUNRAM_M:
+                bad.append("THE MISSION SEGMENT: the mission region needs %d of its %d "
+                           "bytes - raise RRE_MSEG (REGULUS-SPEC 23.20)" % (used, RUNRAM_M))
     if brows and least != RUNRAM_TARGET - RUNRAM_HEAD:
         bad.append("THE RUN'S RAM on the least machine is %d bytes, not the "
                    "target's %d (REGULUS-SPEC 23.14.1)"

@@ -141,7 +141,7 @@ def setup(m, gs, open_facs=False, back=False):
         rows = [bytes(img[pt + E.POOL_ROW * k:pt + E.POOL_ROW * (k + 1)]) for k in nw]
         img[pt:pt + E.POOL_ROW * len(nw)] = b"".join(rows)
         ld = dict(ld, pool=[ld["pool"][k] for k in nw])
-    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    pool = [dict(set=r["set"], raw=E.record_bytes(r), sraw=r["sraw"]) for r in ld["pool"]]
     moved = False                       # (and one CROSS-SYSTEM header made
     for pi, r in enumerate(ld["pool"]):  # IN-SYSTEM: two in each group)
         if not open_facs or r["trig"] != E.TRIG_MISSION:
@@ -1321,7 +1321,7 @@ def endgone(nav, seeds):
             nav.poke(RUN, blk)
             ld = E.ram_load(gs, g, RAW, least(), RS.run_known(dict(bg_unlocked=0x3F), card))
             nav.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(ld["image"]))
-            pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+            pool = [dict(set=r["set"], raw=E.record_bytes(r), sraw=r["sraw"]) for r in ld["pool"]]
             run = M.Run(g, gs, pool)
             nav.poke(NE + 22, struct.pack("<H", RAMSEG))           # NE_ESEG
             pi, reg = E.PEND_HDR, g["regulus"]

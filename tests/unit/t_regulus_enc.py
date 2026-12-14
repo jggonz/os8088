@@ -194,7 +194,8 @@ for gs in (3, 11, 29, 40):
               gs, BUDGET, len(full), len(o)))
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
-short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
+short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 + E.MREG_EID else sd
+         for sd in STANDALONE]          # (23.20: HALL's encounter part)
 check(fifty(short)[0] != 167, "RED ARM: a set one record short is not the 167")
 _page = R.page
 R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]
@@ -377,20 +378,22 @@ def groups(sd, gs, budget, known=0):
 
 
 inn, out_ = set(), set()
-for gs in range(40):
+ENCIDS = tuple(d["id"] for d in SD2 if d["id"] - E.MREG_EID in MSNIDS)   # (23.20: the
+for gs in range(40):                                                     # encounter parts)
     ids, o = groups(SD2, gs, _half)
     check(CORE0 <= ids and any(E.meet_card(SD2[i]["flags"]) for i in o),
           "galaxy %d at %d bytes: the CORE sets and the meetings load" % (gs, _half))
     ld = E.ram_load(gs, G.galaxy(gs), SHIP, _half + E.RAM_HEAD + E.enc_stage(SD2))
     hdr = {r["set"] for r in ld["pool"] if r["trig"] == E.TRIG_MISSION}
-    check(hdr <= ids and ld["image"] == E.ram_load(gs, G.galaxy(gs), SHIP, _half + E.RAM_HEAD
-                                                    + E.enc_stage(SD2))["image"],
-          "galaxy %d: the pool's mission headers are the loaded groups' alone, the same on "
-          "CONTINUE" % gs)
-    for m in MSNIDS:
+    check(hdr <= ids | set(MSNIDS) and set(MSNIDS) <= hdr
+          and ld["image"] == E.ram_load(gs, G.galaxy(gs), SHIP, _half + E.RAM_HEAD
+                                        + E.enc_stage(SD2))["image"],
+          "galaxy %d: every mission group's headers in the pool (23.20: THE MISSION REGION, "
+          "every run), the rest the loaded sets', the same on CONTINUE" % gs)
+    for m in ENCIDS:
         (inn if m in ids else out_).add(m)
-eq(sorted(inn & out_), list(MSNIDS), "at %d bytes every mission group loads in some galaxies "
-   "and not in others" % _half, why="the group roll is felt (23.19.2)")
+eq(sorted(inn & out_), sorted(ENCIDS), "at %d bytes every mixed group's ENCOUNTER part loads in "
+   "some galaxies and not in others" % _half, why="the group roll is felt (23.19.2, 23.20)")
 # RED ARM 8: MISSIONS back to SF_CORE - it loads in every galaxy, the group
 # roll no longer decides it
 _sd3 = [dict(d, flags=d["flags"] | E.SF_CORE) if d["id"] == MSNIDS[0] else d for d in SD2]

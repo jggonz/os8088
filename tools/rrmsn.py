@@ -956,7 +956,10 @@ class Run:
         return read_header(self.pool[pi]['raw'])
 
     def step(self, pi, s):
-        return read_step(self.pool[pi + s]['raw'])
+        e = self.pool[pi]               # (23.20: a step has no pool row - its
+        if 'sraw' in e:                 # header's record + 16 x s, THE POOL's
+            return read_step(e['sraw'][s - 1])  # rows its headers' `sraw`; a
+        return read_step(self.pool[pi + s]['raw'])  # pool of a set's records inline)
 
     def headers(self):
         return [pi for pi, r in enumerate(self.pool) if r['raw'][0] & 7 == TRIG_MISSION]

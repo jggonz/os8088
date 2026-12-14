@@ -99,7 +99,7 @@ def shot(m, tag, name):
 def model_of(gs, g, ld):
     """a roll's pool (rrenc.ram_load) as the guest loads it, the missions'
     names on the headers of every group it loaded -> (Run, {name: header})"""
-    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    pool = [dict(set=r["set"], raw=E.record_bytes(r), sraw=r["sraw"]) for r in ld["pool"]]
     names = {}
     for sd in E.SETS:           # every set with missions: the content groups (23.19.9),
         if not sd.get("msns"):  # and a MEETING's (23.18: THE DESERTER on a board)

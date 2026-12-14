@@ -545,11 +545,9 @@ def run_pool(gseed, g, known):
     import rrenc as E
     raw = enc_pack()
     ld = E.ram_load(gseed, g, raw, E.RUN_BUDGET, known)
-    img = ld['image']
     pool, nth = [], {}
-    for r in ld['pool']:
-        o = r['roff'] - E.RAM_BASE
-        x = dict(r, raw=bytes(img[o:o + E.REC_BYTES]))
+    for pi, r in enumerate(ld['pool']):
+        x = dict(r, raw=bytes(E.pool_rec(ld, pi)))      # (23.20: out of its segment)
         if r['trig'] == E.TRIG_MISSION:
             k = nth.get(r['set'], 0)
             nth[r['set']] = k + 1

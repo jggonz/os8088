@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 188         ; the spine refuses a module built with another
+RR_ABI          equ 189         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -808,6 +808,14 @@ RR_ABI          equ 188         ; the spine refuses a module built with another
                                 ; radius, its mesh (rrmodel BLOB_VER); RRSO_LEVEL's
                                 ; level bits 0 (R3D reads none); r3_hfp a row a
                                 ; model; RRP_ROOM 14464 -> 9632, RRP_GUEST 720 -> 352
+                                ; 189: THE SPLIT (REGULUS-SPEC 23.20, 2026-12-14):
+                                ; THE RUN'S RAM two segments - the home
+                                ; (RRE_ESEG) and THE MISSION SEGMENT (RRE_MSEG)
+                                ; behind it, RRSV_RUNRAM's DX; a pool row's
+                                ; record and set words bit 0 the segment; no
+                                ; STEP has a pool row (a step is its header's
+                                ; record + 16 x k); RRNV_ECHK's packed word
+                                ; bit 15 the mission segment
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2148,6 +2156,23 @@ RRE_HBASE       equ 12          ; (dw THE BASE's place, 0 none - 23.15.2: NAV
                                 ;   there, RRK_ENC's open copies it in front
                                 ;   of the chunk in the topic window)
 RRE_BASE        equ 4096        ; THE BASE's bytes, unpacked (rrenc.BASE_BYTES)
+RRE_ESEG        equ 36864       ; (23.20) THE RUN'S RAM's HOME, the encounter
+                                ;   segment: its bytes on the least machine,
+                                ;   the lender's head included (rrbudget's
+                                ;   RUNRAM_E; RR_RUNRAM_LEAST is 16 less)
+RRE_MSEG        equ 55296       ; (23.20) THE MISSION SEGMENT's bytes, at the
+                                ;   home's paragraph + RRE_ESEG / 16 on every
+                                ;   machine - THE ONE CONSTANT to raise it (to
+                                ;   65536 at most); the build stops when the
+                                ;   pack's mission region does not fit
+RRE_MPLACE      equ 512         ; (23.20) the mission region's place in it: its
+                                ;   sets at RRE_MPLACE + their offset in the
+                                ;   region (a read's head slack, < 512, below)
+RRE_MSEGB       equ 1           ; (23.20) a pool row's record / set word, a
+                                ;   read list row's place: bit 0 THE MISSION
+                                ;   SEGMENT (every place is even)
+RRE_ECHKM       equ 8000h       ; (23.20) RRNV_ECHK's packed word: the chunk
+                                ;   is in THE MISSION SEGMENT
 RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
                                 ;   STATE's NAV block RRNV_ECHK (dw the chunk's
                                 ;   offset in THE RUN'S RAM, dw packed, dw

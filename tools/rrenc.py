@@ -1492,6 +1492,52 @@ PILOT_SETS = (
         _ebody('REGULUS', 'EISEND')]),
 )
 SETS = PILOT_SETS + SETS
+SF_MREG = 0x10          # (23.20) a set's flags: THE MISSION REGION's - every
+                        # run loads it whole, in one read, into THE MISSION
+                        # SEGMENT; never rolled, never in NAV's directory
+MREG_EID = 128          # (23.20) a mixed group's ENCOUNTER part: id + this
+GIVER_RE = re.compile(r'^MG\d+PITCH$')     # (23.20) a talk-given mission's giver
+
+
+def msn_talks(sd):
+    """(23.20) the talks a group's MISSION part speaks: every mission's offer
+    and steps, and its givers' (a giver's talk `mission N`s the part's own
+    headers: build_set refuses one left in an encounter part)"""
+    out = set()
+    for m in sd.get('msns', ()):
+        if m.get('offer'):
+            out.add(m['offer'])
+        out.update(st['talk'] for st in m['steps'])
+    out.update(r['talk'] for r in sd['recs'] if GIVER_RE.match(r['talk']))
+    return out
+
+
+def split_groups(sets):
+    """(23.20, the owner 2026-12-14: "all missions, one region, one read")
+    every MIXED content group -> its ENCOUNTER part (the group's id + 128, its
+    other records and talks; none when it has no other record), rolled in the
+    encounter region as before, and its MISSION part (the group's id: its
+    missions, its givers and their talks), SF_MREG, in THE MISSION REGION at
+    the pack's end. The END MISSIONS and the meetings stay whole (the
+    essentials: always or force loaded, in the home)"""
+    head, enc, msn = [], [], []
+    for sd in sets:
+        core = sd['flags'] & 1              # (SF_CORE, defined below)
+        if not sd.get('msns') or 'endcard' in sd or sd.get('meet') or core:
+            (head if core else enc).append(sd)
+            continue
+        keep = msn_talks(sd)
+        grecs = tuple(r for r in sd['recs'] if GIVER_RE.match(r['talk']))
+        erecs = tuple(r for r in sd['recs'] if not GIVER_RE.match(r['talk']))
+        if erecs:
+            enc.append(dict(sd, id=sd['id'] + MREG_EID, name=sd['name'] + ' (E)', recs=erecs,
+                            msns=(), talk_drop=frozenset(keep), mpart=sd['id']))
+        msn.append(dict(sd, recs=grecs, flags=sd['flags'] | SF_MREG, talk_keep=frozenset(keep)))
+    return tuple(head + [sd for sd in enc if not sd.get('meet')] +
+                 [sd for sd in enc if sd.get('meet')] + msn)
+
+
+SETS = split_groups(SETS)
 PEND_HDR = 0            # the pilot header's pool index (23.19.3): the base and
                         # nothing else loads before it, every run
 
@@ -1534,6 +1580,10 @@ def set_talks(sd, path=None, drafts=False):
     ts = R.load(path, lines=lines)
     R.check(ts, quiet=True, drafts=drafts, meet=sd.get('meet', 0))
     lib_warn(path, uses)
+    if 'talk_keep' in sd:                   # (23.20) a group's MISSION part
+        ts = [t for t in ts if t['name'] in sd['talk_keep']]
+    if 'talk_drop' in sd:                   # ...and its ENCOUNTER part
+        ts = [t for t in ts if t['name'] not in sd['talk_drop']]
     return ts
 
 
@@ -1798,12 +1848,16 @@ def pack_build(sets):
             not i for i, s in zip(ids, sets) if not s[7] & SF_BASE):
         raise ValueError('the directory: %d sets (at most %d), ids %r - each id once, 0 the '
                          'base\'s alone (REGULUS-SPEC 23.19.5)' % (len(sets), DIR_MAX, ids))
-    d = bytearray()
+    d, blob = bytearray(), bytearray()
     off = PACK_HEAD + DIR_ROW * len(sets)
-    for s in sets:
+    for s in sets:                          # (23.20) THE MISSION REGION: each set
+        if s[7] & SF_MREG and off & 1:      # at an even offset (its place in the
+            blob += b'\0'                  # mission segment is, and bit 0 of a
+            off += 1                        # pool row's word is the segment)
         d += struct.pack('<IHBB', off, len(s), s[4], s[5])
         off += len(s)
-    body = bytes(d) + b''.join(sets)
+        blob += s
+    body = bytes(d) + bytes(blob)
     key = crc16(body)
     head = b'RRE\x01' + struct.pack('<HHI', len(sets), key, PACK_HEAD + len(body)) + bytes(4)
     return head + body
@@ -2112,13 +2166,18 @@ def guest_unlzb(src, si, cx, mem, di):
     return di + t
 
 
-def guest_open(ram, desc, base_at, copy_base=True):
+def guest_open(ram, desc, base_at, copy_base=True, mram=None):
     """the spine's talk open (rr_sv_enctop, 23.15.3) modelled: `ram` THE
-    RUN'S RAM's segment, `desc` NAV's chunk descriptor (place, packed,
-    unpacked), `base_at` the head's base word. The base copied to the
-    window's start, the chunk unpacked behind it, moved down to RRK_WIN ->
-    the window's bytes (what TLK reads). `copy_base` False: the red arm"""
+    RUN'S RAM's home segment, `mram` THE MISSION SEGMENT (23.20), `desc` NAV's
+    chunk descriptor (place, packed - bit 15 RRE_ECHKM: the chunk is in the
+    mission segment - unpacked), `base_at` the head's base word (the home's).
+    The base copied to the window's start, the chunk unpacked behind it, moved
+    down to RRK_WIN -> the window's bytes (what TLK reads). `copy_base` False:
+    the red arm"""
     place, packed, _ = desc
+    src = ram
+    if packed & ECHKM:
+        src, packed = mram, packed & ~ECHKM
     mem = bytearray(RRK_WIN + RRK_MAX)
     di = RRK_WIN
     if base_at:
@@ -2126,7 +2185,7 @@ def guest_open(ram, desc, base_at, copy_base=True):
             mem[di:di + BASE_BYTES] = ram[base_at:base_at + BASE_BYTES]
         di += BASE_BYTES
     start = di
-    di = guest_unlzb(ram, place, packed, mem, di)
+    di = guest_unlzb(src, place, packed, mem, di)
     if di > RRK_WIN + RRK_MAX:
         raise ValueError('a chunk past the topic window')
     n = di - start                      # (rr_kfix, 19.11.7: a stored image is moved
@@ -2224,7 +2283,24 @@ NDIR_ROW = 8        # NAV's generated DIRECTORY (rrencdir.inc): dw bytes, dw the
                     # before it (the sets lie in row order; NAV's ne_pool sums
                     # them), and the id is not read (size pass: 12 -> 8)
 RAM_BASE = 16       # RRSV_RUNRAM's DI: THE RUN'S RAM past the lender's head
-RUN_BUDGET = 0xFFFF - RAM_BASE  # RRSV_RUNRAM's BX on every build (23.14.1, 2026-12-11;
+def _abi(name):
+    """rrabi.inc's `name equ N` (a decimal or an h-suffixed hex)"""
+    for ln in open(os.path.join(ROOT, 'apps', 'regulus', 'rrabi.inc')):
+        m = re.match(r'%s\s+equ\s+([0-9A-Fa-f]+h?)\b' % name, ln)
+        if m:
+            v = m.group(1)
+            return int(v[:-1], 16) if v.endswith('h') else int(v)
+    raise SystemExit('rrenc: no %s in rrabi.inc' % name)
+
+
+ESEG = _abi('RRE_ESEG')     # (23.20) THE HOME's bytes (the encounter segment)
+MSEG = _abi('RRE_MSEG')     # (23.20) THE MISSION SEGMENT's bytes: ONE constant
+MPLACE = _abi('RRE_MPLACE')  # (23.20) the mission region's place in it
+ECHKM = _abi('RRE_ECHKM')    # (23.20) RRNV_ECHK's packed word: the mission segment
+SCRATCH = 256               # (23.20) the roll's scratch at the home's end (ES_*)
+RUN_BUDGET = ESEG - RAM_BASE    # RRSV_RUNRAM's BX on every build (23.20: the
+                    # home's, RRE_ESEG less the lender's head; until 23.20 a whole
+                    # segment, 0FFFFh less it (23.14.1, 2026-12-11;
                     # 5KB under the segment from wave C1 until the size pass gave
                     # it back, 2026-12-12 - rrbudget's RUNRAM_TARGET):
                     # the block grows until the least machine's home is a whole
@@ -2247,17 +2323,18 @@ MSN_IDX_MAX = POOL_MAX  # a mission HEADER's pool index is below it: STN's board
 
 
 def enc_stage(directory):
-    """THE STAGING ROOM at THE RUN'S RAM's end (23.14.3): the spine reads a
-    set's WHOLE SECTORS there (READ_AT's precondition, SPEC.md 18.4.4.2) and
-    moves its own bytes down to their place - the largest set, a head slack
-    of up to 511 bytes, the tail to its sector"""
-    return ((max([0] + [s['bytes'] for s in directory]) + 1022) // 512) * 512
+    """THE HOME'S RESERVE (23.20; ENC_STAGE): what the roll may not spend of
+    THE RUN'S RAM - the roll's SCRATCH at its end (ES_*: SCRATCH bytes) and
+    THE MISSION REGION's charge (its read list rows and pool rows: every run
+    has them). Until 23.20 the STAGING ROOM, the largest set and its sector
+    slack: the spine now reads through THE MISSION SEGMENT, still empty then"""
+    return SCRATCH + mreg_charge(directory)
 
 
 def charge(nbytes, nrec, flags=0):
     """what a set costs THE RUN'S RAM: its bytes (even), its read list row
-    and a pool row a record (23.14.3) - and THE BASE SET its unpacked base
-    too (23.15.2)"""
+    and a pool row a record - `nrec` its pool_rows, a step none since 23.20
+    (23.14.3) - and THE BASE SET its unpacked base too (23.15.2)"""
     return ((nbytes + 1) & ~1) + LIST_ROW + POOL_ROW * nrec + (BASE_BYTES if flags & SF_BASE else 0)
 
 
@@ -2297,7 +2374,8 @@ def pool_room(directory, cap=POOL_MAX):
     """(23.19.5) THE POOL's room at the roll's start as NAV keeps it (ES_PLEFT,
     ES_PROOM): POOL_ROW bytes a record of the cap, and THE BASE's unpacked
     bytes on top (they are in the base set's charge)"""
-    return POOL_ROW * cap + (BASE_BYTES if directory and directory[0]['flags'] & SF_BASE else 0)
+    return POOL_ROW * cap + (BASE_BYTES if directory and directory[0]['flags'] & SF_BASE else 0) \
+        - POOL_ROW * sum(s['nrec'] for s in msn_dir(directory))   # (23.20: every run's)
 
 
 def pool_take(s, room):
@@ -2323,9 +2401,11 @@ def pool_bound(directory, budget, nrecs):
     core = [k for k, s in enumerate(directory) if s['flags'] & SF_CORE]
     ends = [k for k in core if end_card(directory[k]['flags']) is not None]
     rest = [k for k in core if k not in ends]
-    out = sum(nrecs[k] for k in rest) + max([nrecs[k] for k in ends] or [0])
-    left = budget - sum(cost(directory[k]) for k in rest) - min(
-        [cost(directory[k]) for k in ends] or [0])
+    mreg = [k for k, s in enumerate(directory) if s['flags'] & SF_MREG]   # (23.20: every
+    out = sum(nrecs[k] for k in rest + mreg) + max([nrecs[k] for k in ends] or [0])  # run's,
+    left = budget - sum(cost(directory[k]) for k in rest) - min(        # its charge the
+        [cost(directory[k]) for k in ends] or [0])                       # reserve's)
+    core = core + mreg
     slots = MAX_LOAD - len(rest) - (1 if ends else 0)
     other = [k for k in range(len(directory)) if k not in core and nrecs[k]]
     frac, room = 0.0, left
@@ -2390,8 +2470,9 @@ def roll_minimums(directory, budget, nhdrs, nencs):
     def nrec(k):
         return directory[k].get('nrec', 0)
     room = budget - essential_charge(directory)
-    rroom = POOL_MAX - essential_records(directory)
-    grp = [k for k, s in enumerate(directory) if not s['flags'] & SF_CORE
+    mreg = [k for k, s in enumerate(directory) if s['flags'] & SF_MREG]
+    rroom = POOL_MAX - essential_records(directory) - sum(nrec(k) for k in mreg)
+    grp = [k for k, s in enumerate(directory) if not s['flags'] & (SF_CORE | SF_MREG)
            and not meet_card(s['flags'])]
 
     def least(ks, val, extra_b, extra_r, every):
@@ -2419,7 +2500,7 @@ def roll_minimums(directory, budget, nhdrs, nencs):
             e = least(use, nencs, 0, 0, sum(nencs[k] for k in use))
         msn_out = m if msn_out is None else min(msn_out, m)
         enc_out = e if enc_out is None else min(enc_out, e)
-    return msn_out or 0, enc_out or 0
+    return (msn_out or 0) + sum(nhdrs[k] for k in mreg), enc_out or 0   # (23.20: every run's)
 
 
 def content_key(key):
@@ -2494,7 +2575,7 @@ def roll_sets(gseed, g, directory, budget, known=0, cap=POOL_MAX):
     for i, s in enumerate(directory):       # (25.4: an END MISSION the run's card's alone)
         if s['flags'] & SF_CORE and end_card(s['flags']) in (None, card):
             take(i)
-    cand = [i for i, s in enumerate(directory) if not s['flags'] & SF_CORE
+    cand = [i for i, s in enumerate(directory) if not s['flags'] & (SF_CORE | SF_MREG)
             and (not s['facs'] or s['facs'] & facs)
             and any(s['tlo'] <= t <= s['thi'] for t in tiers)
             and not (meet_card(s['flags']) and known >> meet_card(s['flags']) & 1)]
@@ -2540,53 +2621,73 @@ def place_records(gseed, g, pool):
 
 
 def ram_load(gseed, g, raw, ram_bytes, known=0, cap=POOL_MAX):
-    """THE RUN'S RAM as NAV leaves it once the read is in (23.14.3) - the
-    guest's layout byte for byte from RAM_BASE: the HEAD (16: 'EN', db 1,
-    db the sets, dw gseed, db RS_READY, db `known` (23.18: RRRN_PKNOWN, the
-    roll's other input - a head of this seed AND this byte is the run's
-    already), dw the pool's records, dw the
-    pool table's offset, dw 0, dw the end), the READ LIST (a LIST_ROW a
-    set), the SETS (each at an even offset, verbatim; an odd set's pad byte
-    is 0 here and DON'T-CARE in the guest, which writes no pad: 23.19.13,
-    2026-12-13), the POOL TABLE (a
-    POOL_ROW a record, the placement in it). Offsets are the segment's
-    (RAM_BASE included). THE BASE (23.15.2), when the pack has one, stands
-    unpacked between the sets and the pool table, its place the head's word
-    at 12 (0: none). `ram_bytes` is RRSV_RUNRAM's BX: the least machine's
-    bytes past the lender's head -> dict(image, order (the ROLL's), rows
-    (the READ LIST's: the roll's order, 23.19.9), pool [record + set, k,
-    pnode, pord] - every MISSION record first (23.19.9: each set's headers
-    and steps in the read list's order, then every other record in it, so a
-    mission header's pool index is < MSN_IDX_MAX), placed, base). `cap`
-    THE POOL's (POOL_MAX; another for a test's doctored guest alone)"""
+    """THE RUN'S RAM as NAV leaves it once the read is in (23.14.3, 23.20) -
+    the guest's layout byte for byte. THE HOME from RAM_BASE: the HEAD (16:
+    'EN', db 1, db the read list's rows, dw gseed, db RS_READY, db `known`
+    (23.18: RRRN_PKNOWN, the roll's other input - a head of this seed AND
+    this byte is the run's already), dw the pool's records, dw the pool
+    table's offset, dw THE BASE's place (0 none), dw the end), the READ LIST
+    (a LIST_ROW a set: the roll's sets, then THE MISSION REGION's in file
+    order, their place's bit 0 RRE_MSEGB), the rolled SETS (each at an even
+    offset, verbatim; an odd set's pad byte is 0 here and DON'T-CARE in the
+    guest, which writes no pad: 23.19.13), THE BASE unpacked (23.15.2), the
+    POOL TABLE (a POOL_ROW a record: dw the record, dw its set - both with bit
+    0 the segment - db the node it is PLACED at, db its ordinal). THE
+    MISSION SEGMENT (23.20): every mission set at MPLACE + its offset in the
+    region (the region's pads 0 here, don't-care in the guest; everything
+    outside the sets don't-care). `ram_bytes` is RRSV_RUNRAM's BX: the least
+    machine's home past the lender's head -> dict(image (the home's), mimage
+    (the mission segment's, MSEG bytes), order (the ROLL's), rows (the READ
+    LIST's: the roll's order, then the mission region's), pool [record + set,
+    k, seg, pnode, pord] - every mission HEADER first (23.19.9, 23.20: each
+    set's headers in the read list's order), then every other record but the
+    STEPS (23.20: none has a row) - placed, base). `cap` THE POOL's (POOL_MAX;
+    another for a test's doctored guest alone)"""
     pk, d = pack_dir(raw)
     order = roll_sets(gseed, g, d, ram_bytes - RAM_HEAD - enc_stage(d), known, cap)
-    rows = list(order)                      # (23.19.9: the read list is the roll's)
-    at = RAM_BASE + RAM_HEAD + LIST_ROW * len(order)
-    lst, body, where = bytearray(), bytearray(), []
+    mrows = [i for i, s in enumerate(d) if s['flags'] & SF_MREG]
+    rows = list(order) + mrows              # (23.19.9: the roll's; 23.20: the region)
+    at = RAM_BASE + RAM_HEAD + LIST_ROW * len(rows)
+    lst, body, where = bytearray(), bytearray(), {}
+    mimage = bytearray(MSEG)
+    m0 = d[mrows[0]]['off'] if mrows else 0
     for i in rows:
         s = raw[d[i]['off']:d[i]['off'] + d[i]['bytes']]
+        if d[i]['flags'] & SF_MREG:
+            p = MPLACE + d[i]['off'] - m0
+            if p & 1 or p + len(s) > MSEG:
+                raise ValueError('the mission region does not fit THE MISSION SEGMENT')
+            mimage[p:p + len(s)] = s
+            lst += struct.pack('<HHI', p | 1, len(s), d[i]['off'])
+            where[i] = p | 1
+            continue
         lst += struct.pack('<HHI', at, len(s), d[i]['off'])
-        where.append(at)
+        where[i] = at
         body += s + (b'\0' if len(s) & 1 else b'')
         at += (len(s) + 1) & ~1
     bat = 0                                 # THE BASE (23.15.2): unpacked behind the
-    if rows and d[rows[0]]['flags'] & SF_BASE:      # sets, by the spine's read
+    if order and d[order[0]]['flags'] & SF_BASE:    # sets, by the spine's read
         bat = at
         body += pack_base(pk)
         at += BASE_BYTES
     elif any(x['flags'] & SF_BASE for x in d):
         raise ValueError('the base set is not loaded: the build holds it inside the least '
                          'machine (23.15.2)')
-    pool = []                               # (23.19.9) TWO PASSES over the read
-    for front in (True, False):             # list: every set's MISSION records (its
-        for k, i in enumerate(rows):        # headers and steps, in its order) first,
-            s = pk['sets'][i]               # then every other record - so a header's
-            for j, r in enumerate(s['recs']):   # pool index is < MSN_IDX_MAX
-                if msn_rec(r) == front:
-                    pool.append(dict(r, set=s['id'], k=j,
-                                     roff=where[k] + SET_HEAD + REC_BYTES * j,
-                                     soff=where[k], pnode=0xFF, pord=0xFF))
+    pool = []                               # (23.19.9, 23.20) TWO PASSES over the read
+    for front in (True, False):             # list: every set's HEADERS first, then
+        for i in rows:                      # every other record but the steps
+            s = pk['sets'][i]
+            seg = where[i] & 1
+            for j, r in enumerate(s['recs']):
+                if r['trig'] == TRIG_STEP or (r['trig'] == TRIG_MISSION) != front:
+                    continue
+                so = d[i]['off'] + SET_HEAD + REC_BYTES * j     # (23.20: a header's
+                sraw = tuple(raw[so + REC_BYTES * q:so + REC_BYTES * (q + 1)]  # steps, the
+                             for q in range(1, (r['stand'] & 7) + 1)) \
+                    if r['trig'] == TRIG_MISSION else ()        # records behind it)
+                pool.append(dict(r, set=s['id'], k=j, seg=seg, sraw=sraw,
+                                 roff=where[i] + SET_HEAD + REC_BYTES * j,
+                                 soff=where[i], pnode=0xFF, pord=0xFF))
     placed = place_records(gseed, g, pool)
     G = _gal()
     st = G.Stream(G.mix(gseed, ENC_SALT ^ 0x5A5A))
@@ -2600,10 +2701,20 @@ def ram_load(gseed, g, raw, ram_bytes, known=0, cap=POOL_MAX):
     for r in pool:
         body += struct.pack('<HHBB', r['roff'], r['soff'], r['pnode'], r['pord'])
         at += POOL_ROW
-    head = b'EN' + bytes([1, len(order)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY,
-                                                        known & 0xFF, len(pool), pt, bat, at)
-    return dict(image=head + bytes(lst) + bytes(body), order=order, rows=rows, pool=pool,
-                placed=placed, base=bat)
+    head = b'EN' + bytes([1, len(rows)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY,
+                                                       known & 0xFF, len(pool), pt, bat, at)
+    return dict(image=head + bytes(lst) + bytes(body), mimage=bytes(mimage), order=order,
+                rows=rows, pool=pool, placed=placed, base=bat)
+
+
+def pool_rec(ld, pi, k=0):
+    """(23.20) THE POOL's row `pi` -> its record's 16 bytes, + 16 x `k` (a
+    STEP: its header's record, k behind it) - out of the segment its bit
+    names. The ONE way a model reads a row (the guest's ne_recs, ms_load)"""
+    r = ld['pool'][pi]
+    img, base = (ld['mimage'], 0) if r['roff'] & 1 else (ld['image'], RAM_BASE)
+    o = (r['roff'] & ~1) - base + REC_BYTES * k
+    return img[o:o + REC_BYTES]
 
 
 def msn_rec(r):
@@ -2616,6 +2727,17 @@ def board_hdr(r):
     among its givers (the record's byte 2) and a weight - st_bget's test"""
     import rrmsn as M
     return r['trig'] == TRIG_MISSION and bool(r['places'] & M.G_STATION) and r['weight'] > 0
+
+
+def board_bound(pk):
+    """(23.19.5, 23.20) the most headers ONE station's board can be offered:
+    the station-offered headers (board_hdr) of every set the pack holds whose
+    MD_FACS is the station's faction's bit or 0 (st_bget's test before it
+    keeps an entry) - over the six factions. A roll loads THE MISSION REGION
+    whole, so the bound is the pack's, not a roll's (ENC_BOARDB)"""
+    hs = [r for st in pk['sets'] for r in st['recs'] if board_hdr(r)]
+    return max([0] + [sum(1 for r in hs if not r['facs'] or r['facs'] >> f & 1)
+                      for f in range(6)])
 
 
 def st_beln(path=None):
@@ -2684,23 +2806,43 @@ def emit_dir(raw):
                          '(REGULUS-SPEC 23.19.3)' % len(R_PILOTS))
     top = RUN_BUDGET - RAM_HEAD - enc_stage(d)   # (any card's budget: one segment)
     pe = essential_records(d)               # (23.19.5: THE POOL's cap is the roll's;
-    if pe > POOL_MAX:                       # the essentials must fit inside it)
+    if pe + sum(s['nrec'] for s in msn_dir(d)) > POOL_MAX:  # the essentials and THE
+                                            # MISSION REGION's rows must fit inside it)
         raise SystemExit('rrenc: THE ESSENTIALS can take %d records, past THE POOL\'s %d - a '
                          'pool index is a byte, and the roll skips no CORE set or forced '
                          'meeting (REGULUS-SPEC 23.19.5): fewer records in the always-loaded '
                          'sets' % (pe, POOL_MAX))
     if pool_room(d) > 0x7FFF:
         raise SystemExit('rrenc: THE POOL\'s room past NAV\'s sign test (23.19.5)')
-    bb = pool_bound(d, top, [sum(board_hdr(r) for r in s['recs']) for s in pk['sets']])
+    bb = board_bound(pk)
     beln = st_beln()
     if bb > beln:
-        raise SystemExit('rrenc: a roll could load %d headers a station\'s board may offer, '
-                         'past STN\'s ST_BELN %d - the board would not see them all: raise '
-                         'ST_BELN (rrtalk.inc, 2 bytes an entry) and rrmsn.BOARD_ELIG '
-                         '(REGULUS-SPEC 23.19.5)' % (bb, beln))
+        raise SystemExit('rrenc: a station\'s board could be offered %d headers, past STN\'s '
+                         'ST_BELN %d - the board would not see them all: raise ST_BELN '
+                         '(rrtalk.inc, 2 bytes an entry) and rrmsn.BOARD_ELIG (REGULUS-SPEC '
+                         '23.19.5, 23.20)' % (bb, beln))
+    mb = mreg_bytes(d)                      # (23.20) THE MISSION REGION in its segment:
+    if MPLACE + mb + 511 > MSEG:            # its place, its bytes and a read's tail
+        raise SystemExit('rrenc: THE MISSION REGION is %d bytes; at RRE_MPLACE %d with a '
+                         'read\'s tail of 511 it needs %d of THE MISSION SEGMENT\'s %d '
+                         '(RRE_MSEG, rrabi.inc - REGULUS-SPEC 23.20): raise RRE_MSEG (to '
+                         '65536 at most, the launch claim pays) or ship fewer missions'
+                         % (mb, MPLACE, MPLACE + mb + 511, MSEG))
+    md = msn_dir(d)
+    if md and (any(s['off'] & 1 for s in md) or md[0]['off'] - d[0]['off'] > 0xFFFF
+               or any(s['flags'] & SF_MREG for s in d[:len(d) - len(md)])):
+        raise SystemExit('rrenc: THE MISSION REGION is not the pack\'s last rows, its sets '
+                         'at even offsets (23.20)')
+    ed = enc_dir(d)
     out = ['; GENERATED by tools/rrenc.py dir: REGULUS.ENC\'s directory for NAV (REGULUS-SPEC',
-           '; 23.6.1, 23.14.2) - never edit, never commit',
-           'ENC_NSETS   equ %d' % len(d), 'ENC_KEY     equ 0%04Xh' % pk['key'],
+           '; 23.6.1, 23.14.2, 23.20) - never edit, never commit',
+           'ENC_NSETS   equ %d' % len(ed),
+           'ENC_NMSETS  equ %d' % len(md),
+           'ENC_MOFF    equ %d' % (md[0]['off'] if md else 0),
+           'ENC_MBYTES  equ %d' % mb,
+           'ENC_MROWS   equ %d' % sum(s['nrec'] for s in md),
+           'ENC_MCHG    equ %d' % mreg_charge(d),
+           'ENC_SCR     equ %d' % SCRATCH, 'ENC_KEY     equ 0%04Xh' % pk['key'],
            'ENC_PKEY    equ 0%04Xh' % content_key(pk['key']),  # (23.19.10: 0 is no pack's)
            'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
            'ENC_BASE    equ %d' % (BASE_BYTES if d and d[0]['flags'] & SF_BASE else 0),
@@ -2716,7 +2858,7 @@ def emit_dir(raw):
     at = d[0]['off'] if d else 0
     if at > 0xFFFF:
         raise SystemExit('rrenc: the first set past 64KB of the pack: ENC_DOFF is a word')
-    for s in d:
+    for s in ed:
         if s['off'] != at:                  # (NAV sums the rows' bytes: ne_pool .lr)
             raise SystemExit('rrenc: set %d is not where the rows before it end - NAV\'s '
                              'directory carries no offset (NDIR_ROW)' % s['id'])
@@ -2724,6 +2866,10 @@ def emit_dir(raw):
         out.append('    dw %d, %d ; set %d' % (s['bytes'], s['charge'], s['id']))
         out.append('    db %d, %d, %d, %d' % (s['tlo'] | (s['thi'] << 4), s['facs'], s['weight'],
                                                s['flags']))
+    out.append('%endmacro')
+    out.append('%macro ENC_MDIR 0')         # (23.20) THE MISSION REGION: dw a set's
+    for s in md:                            # offset in it, dw its bytes
+        out.append('    dw %d, %d ; set %d' % (s['off'] - md[0]['off'], s['bytes'], s['id']))
     out.append('%endmacro')
     return '\n'.join(out) + '\n'
 
@@ -2745,7 +2891,8 @@ def emit_min(raw, layout=None):
     least -= RAM_HEAD + enc_stage(d)
     mm, me = roll_minimums(d, least, [sum(r['trig'] == TRIG_MISSION for r in s['recs'])
                                       for s in pk['sets']],
-                           [sum(not msn_rec(r) for r in s['recs']) for s in pk['sets']])
+                           [sum(not msn_rec(r) for r in s['recs']) * (not s['flags'] & SF_MREG)
+                            for s in pk['sets']])
     if mm < ROLL_MIN_MSN or me < ROLL_MIN_ENC:
         raise SystemExit('rrenc: the worst roll on the least machine loads %d mission headers '
                          'and %d encounters, under %d and %d (REGULUS-SPEC 23.19.9): mix '
@@ -2957,9 +3104,38 @@ def pack_dir(raw):
     pk = pack_read(raw)
     d = [dict(id=s['id'], off=s['off'], bytes=s['bytes'], tlo=s['tlo'], thi=s['thi'],
               facs=s['facs'], weight=s['weight'], flags=s['flags'],
-              charge=charge(s['bytes'], len(s['recs']), s['flags']),
-              nrec=len(s['recs'])) for s in pk['sets']]
+              charge=charge(s['bytes'], pool_rows(s['recs']), s['flags']),
+              nrec=pool_rows(s['recs'])) for s in pk['sets']]
     return pk, d
+
+
+def pool_rows(recs):
+    """(23.20) a set's records that take a POOL row: all but the STEPS (a
+    step is its header's record + 16 x k, never placed, never picked)"""
+    return sum(1 for r in recs if r['trig'] != TRIG_STEP)
+
+
+def enc_dir(d):
+    """(23.20) the ENCOUNTER REGION's rows (NAV's directory, the roll's)"""
+    return [s for s in d if not s['flags'] & SF_MREG]
+
+
+def msn_dir(d):
+    """(23.20) THE MISSION REGION's rows, in file order"""
+    return [s for s in d if s['flags'] & SF_MREG]
+
+
+def mreg_charge(d):
+    """(23.20) what THE MISSION REGION costs THE HOME: a read list row a set
+    and a pool row a header and a giver (its bytes are the mission segment's)"""
+    return sum(LIST_ROW + POOL_ROW * s['nrec'] for s in msn_dir(d))
+
+
+def mreg_bytes(d):
+    """(23.20) the mission region's bytes on the disk, its first set's start
+    to its last's end (its pads included) - one read"""
+    m = msn_dir(d)
+    return m[-1]['off'] + m[-1]['bytes'] - m[0]['off'] if m else 0
 
 
 # ---------------------------------------------------------------- the counts
@@ -3167,6 +3343,7 @@ def print_counts(o):
 
 # ---------------------------------------------------------------- the selfcheck
 def selfcheck():
+    global MSEG                             # (23.20: a red arm shrinks it)
     G = _gal()
     bad = []
 
@@ -3367,13 +3544,17 @@ def selfcheck():
             import rrtext as X_
             for c, want in enumerate(raws):
                 at = struct.unpack_from('<H', ram, RAM_BASE + RAM_HEAD + LIST_ROW * k)[0]
-                p, pl, rl = chunk_at(ram[at:], c)
-                got = guest_open(ram, (at + p, pl, rl), ld['base'])
+                seg, at = at & 1, at & ~1           # (23.20: the place's bit 0)
+                sram = ld['mimage'] if seg else ram
+                p, pl, rl = chunk_at(sram[at:], c)
+                pl |= ECHKM if seg else 0
+                got = guest_open(ram, (at + p, pl, rl), ld['base'], mram=ld['mimage'])
                 chk(got == want and rl == len(X_.strip_lists(want)) and want[7] == ENC_TOPIC,
                     'a shipped chunk opened through the guest\'s open is its talks\' topic')
                 opened += 1
                 # RED ARM: the same open with no base copied parts from the talks
-                red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False) != want
+                red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False,
+                                  mram=ld['mimage']) != want
         # (every set the roll LOADED, a chunk at least, the base's row aside:
         # since m41-m68 the least machine no longer loads every group either
         # galaxy can use - the roll chooses, 23.19.9 - so the count is the
@@ -3467,7 +3648,7 @@ def selfcheck():
         chk(False, 'a ship at a beacon on arrival is refused')
     except ValueError:
         pass
-    chk(build_set(set_by(6))[1][set_by(6)['recs'].index(ENC_TRAD)]['places']
+    chk(build_set(set_by(6 + MREG_EID))[1][set_by(6 + MREG_EID)['recs'].index(ENC_TRAD)]['places']
         & (1 << (N.K_BELT - 1)),
         'a SHORT ship at a belt is allowed (the place stays distant)')
     # (E3) THE RUN'S RAM: the roll fits the budget, CONTINUE is the same bytes,
@@ -3478,14 +3659,15 @@ def selfcheck():
         chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
         chk(len(a['image']) + RAM_BASE <= LEAST + RAM_BASE, 'the load fits the budget')
         facs3, tiers3 = galaxy_facts(g3)
-        usable = [d['id'] for d in ds if d['id'] and end_card(d['flags']) in (None, 0) and (
+        usable = [d['id'] for d in ds if d['id'] and end_card(d['flags']) in (None, 0)
+                  and not d['flags'] & SF_MREG and (
             d['flags'] & SF_CORE or ((not d['facs'] or d['facs'] & facs3)
                                      and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
         meets = [d['id'] for d in ds if meet_card(d['flags'])]
         got = sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
         byid = {d['id']: d for d in ds}
         left_a = LEAST - RAM_HEAD - enc_stage(ds) - sum(ds[i]['charge'] for i in a['order'])
-        ne = 1 + len(PILOT_SETS[0]['msns'][0]['steps'])     # (25.4: VANCE's, known 0)
+        ne = 1                      # (25.4: VANCE's header, known 0 - 23.20: no step row)
         core_rows = [k for k, d in enumerate(ds) if d['flags'] & SF_CORE
                      and end_card(d['flags']) in (None, 0)]
         chk(a['order'][:len(core_rows)] == core_rows and PEND_HDR == 0
@@ -3525,14 +3707,17 @@ def selfcheck():
                           if r['trig'] == TRIG_MISSION] and all(k < POOL_MAX for k, _ in hd),
             'CONTINUE: every mission header at the same pool index, inside a byte (%d)' % len(hd))
         nm = sum(msn_rec(r) for r in a['pool'])
-        chk(a['rows'] == a['order'] and all(msn_rec(r) for r in a['pool'][:nm])
+        chk(a['rows'] == a['order'] + [k for k, x in enumerate(ds) if x['flags'] & SF_MREG]
+            and not any(r['trig'] == TRIG_STEP for r in a['pool'])
+            and all(msn_rec(r) for r in a['pool'][:nm])
             and not any(msn_rec(r) for r in a['pool'][nm:])
             and all(k < MSN_IDX_MAX for k, _ in hd)
             and nm <= len(a['pool']) <= POOL_MAX,
-            'the POOL puts every mission record first (%d): every header below %d, for STN\'s '
-            'board (23.19.9)' % (nm, MSN_IDX_MAX))
+            'the POOL puts every mission header first (%d), no step has a row (23.20): every '
+            'header below %d, for STN\'s board (23.19.9)' % (nm, MSN_IDX_MAX))
         chk(len(a['pool']) <= min(POOL_MAX, pool_bound(ds, LEAST - RAM_HEAD - enc_stage(ds),
-                                                       [len(x['recs']) for x in pks['sets']])),
+                                                       [pool_rows(x['recs'])
+                                                        for x in pks['sets']])),
             'the pool bound bounds the pool (%d records), and the cap a byte' % len(a['pool']))
         # (23.18) THE MEETINGS' CAP and the pilots KNOWN: never more than
         # MEET_MAX; none of a known pilot's; every one rolls with nobody known
@@ -3601,10 +3786,13 @@ def selfcheck():
     nh = [sum(r['trig'] == TRIG_MISSION for r in x['recs']) for x in pks['sets']]
     nen = [sum(not msn_rec(r) for r in x['recs']) for x in pks['sets']]
     mm, me = roll_minimums(ds, least, nh, nen)
-    chk(mm >= ROLL_MIN_MSN and me >= ROLL_MIN_ENC and all(
-        nh[k] and nen[k] for k, d in enumerate(ds) if d['facs'] and not d['flags'] & SF_CORE
-        and not meet_card(d['flags'])),
-        'every faction group is MIXED; the worst roll loads %d headers, %d encounters (23.19.9)'
+    chk(mm >= ROLL_MIN_MSN and me >= ROLL_MIN_ENC
+        and all(nh[k] for k, d in enumerate(ds) if d['flags'] & SF_MREG)
+        and not any(nh[k] for k, d in enumerate(ds) if not d['flags'] & (SF_MREG | SF_CORE)
+                    and not meet_card(d['flags']))
+        and mm >= sum(nh[k] for k, d in enumerate(ds) if d['flags'] & SF_MREG),
+        'every mixed group SPLIT (23.20): its missions in THE MISSION REGION, its encounters '
+        'rolled; the worst roll loads %d headers (every one of the region\'s), %d encounters'
         % (mm, me))
     for gs in range(60):
         g5 = G.galaxy(gs)
@@ -3621,15 +3809,17 @@ def selfcheck():
     # cannot: MAX_LOAD caps a roll at 64 sets, ST_BELN's own 64)
     import rrmsn as M_
     top = 0xFFFF - RAM_BASE - RAM_HEAD - enc_stage(ds)
-    bb = pool_bound(ds, top, [sum(board_hdr(r) for r in x['recs']) for x in pks['sets']])
+    bb = board_bound(pks)
     nst = sum(1 for sd in SETS for m in sd.get('msns', ())
               if m['givers'] & M_.G_STATION and m['weight'])
-    # (the bound is every station header the pack has while every group fits
-    # the budget; since m41-m68 they do not, so it is the knapsack's, below)
-    chk(bb <= st_beln() == M_.BOARD_ELIG and bb <= nst
-        and (bb == nst or sum(x.get('charge', x['bytes']) for x in ds) > top),
-        'the board\'s list holds every station header a roll can load (%d of ST_BELN %d; '
-        '%d in the pack)' % (bb, st_beln(), nst))
+    # (23.20: every run loads every mission, so the bound is ONE station's -
+    # its faction's headers and the generics', st_bget's test - not a roll's)
+    chk(bb <= st_beln() == M_.BOARD_ELIG and bb < nst
+        and bb == max(sum(1 for sd in SETS for m in sd.get('msns', ())
+                          if m['givers'] & M_.G_STATION and m['weight']
+                          and (not m.get('facs') or m['facs'] >> f & 1)) for f in range(6)),
+        'the board\'s list holds every header one station can be offered (%d of ST_BELN %d; '
+        '%d station headers in the pack)' % (bb, st_beln(), nst))
     nb = st_beln() // 2 + 4
     chk(pool_bound([dict(flags=4, charge=300, bytes=300)] * nb, top, [2] * nb) > st_beln(),
         'RED ARM: %d two-header groups pass ST_BELN' % nb)
@@ -3683,9 +3873,10 @@ def selfcheck():
     enc1 = next(raw_s[x['off'] + SET_HEAD + REC_BYTES * k:x['off'] + SET_HEAD + REC_BYTES * (k + 1)]
                 for x, sx in zip(ds, pks['sets']) if not sx['flags'] & SF_CORE
                 for k, r in enumerate(sx['recs']) if not msn_rec(r))
-    rich = [set_bytes(150 + k, [dict(raw=enc1)] * 20, [b'RICH'], 0, 7, 0, 16, 0)
+    rich = [set_bytes(200 + k, [dict(raw=enc1)] * 20, [b'RICH'], 0, 7, 0, 16, 0)
             for k in range(40)]
-    raw_r = pack_build(rows + rich)
+    km = next((k for k, x in enumerate(rows) if x[7] & SF_MREG), len(rows))
+    raw_r = pack_build(rows[:km] + rich + rows[km:])    # (23.20: the region last)
     pkr, dr = pack_dir(raw_r)
     old_pb = pool_bound(dr, 0xFFFF - RAM_BASE - RAM_HEAD - enc_stage(dr), [x['nrec'] for x in dr])
     try:
@@ -3705,7 +3896,7 @@ def selfcheck():
             lr = ram_load(gs, gr, raw_r, bud)
             nm_r = sum(msn_rec(r) for r in lr['pool'])
             cnt = Counter(r['set'] for r in lr['pool'])
-            ids_r = [pkr['sets'][i]['id'] for i in lr['order']]
+            ids_r = [pkr['sets'][i]['id'] for i in lr['rows']]
             chk(len(lr['pool']) <= POOL_MAX
                 and all(cnt[i] == byr[i]['nrec'] for i in ids_r) and set(cnt) <= set(ids_r)
                 and all(msn_rec(r) for r in lr['pool'][:nm_r])
@@ -3790,6 +3981,61 @@ def selfcheck():
         and held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BELT - 1)))
         and held_ok(dict(trig=TRIG_SHORT, spawn=SP_HOLD, places=PCM_SHORT)),
         'the held rule: no ship on an ARRIVE at a beacon; a belt holds')
+    # (23.20) THE SPLIT: THE MISSION REGION is the pack's last rows, every
+    # mission's set SF_MREG and never rolled; every run loads all of it into
+    # THE MISSION SEGMENT at MPLACE + its offset in the region (its pool rows'
+    # bit 0 set), no STEP has a row and pool_rec(header, k) IS the set's step
+    # k; the region fits RRE_MSEG. RED ARMS: a region past RRE_MSEG stops the
+    # pack; a giver left in its group's ENCOUNTER part (its `mission N` past
+    # that part's 0 headers) is refused; reading a mission row out of the home
+    # (the bit ignored) is not its record
+    md = msn_dir(ds)
+    nmsn = sum(len(sd['msns']) for sd in SETS if sd['flags'] & SF_MREG)
+    chk(md and ds[-len(md):] == md and all(not x['off'] & 1 for x in md)
+        and nmsn == sum(1 for sd in SETS if sd.get('msns') and 'endcard' not in sd
+                        and not sd.get('meet') for m in sd['msns'])
+        and MPLACE + mreg_bytes(ds) + 511 <= MSEG,
+        'THE MISSION REGION: %d sets, %d missions, %d bytes - the pack\'s last rows, even, '
+        'inside RRE_MSEG %d (23.20)' % (len(md), nmsn, mreg_bytes(ds), MSEG))
+    for gs in (7, 0x2A17, 0xC0DE):
+        ld = ram_load(gs, G.galaxy(gs), raw_s, LEAST)
+        mids = {x['id'] for x in md}
+        hs = [k for k, r in enumerate(ld['pool']) if r['trig'] == TRIG_MISSION and r['set'] in mids]
+        ok_s, red_s = True, 0
+        for k in hs:
+            r = ld['pool'][k]
+            sx = next(x for x in pks['sets'] if x['id'] == r['set'])
+            p0 = MPLACE + next(x['off'] for x in md if x['id'] == r['set']) - md[0]['off']
+            ok_s &= bool(r['roff'] & 1 and r['soff'] & 1) and (r['soff'] & ~1) == p0
+            for j in range((r['stand'] & 7) + 1):     # (MD_STEPS: byte 1's low bits)
+                ok_s &= pool_rec(ld, k, j) == raw_s[sx['off'] + SET_HEAD + REC_BYTES * (r['k'] + j):
+                                                    sx['off'] + SET_HEAD + REC_BYTES * (r['k'] + j + 1)]
+            o = (r['roff'] & ~1) - RAM_BASE
+            red_s += ld['image'][o:o + REC_BYTES] != pool_rec(ld, k)
+        chk(len(hs) == nmsn and ok_s and red_s == len(hs)
+            and not any(r['trig'] == TRIG_STEP for r in ld['pool']),
+            'galaxy %04X: every one of the %d missions loaded, in THE MISSION SEGMENT, a step '
+            'its header\'s record + 16 x k; RED ARM: read out of the home it is not (%d of %d)'
+            % (gs, nmsn, red_s, len(hs)))
+    keep_m = MSEG
+    MSEG = MPLACE + mreg_bytes(ds) + 510
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            emit_dir(raw_s)
+        chk(False, 'RED ARM: a mission region past RRE_MSEG stops the pack')
+    except SystemExit as e:
+        chk('RRE_MSEG' in str(e), 'RED ARM: a mission region past RRE_MSEG stops the pack')
+    finally:
+        MSEG = keep_m
+    gv = next(sd for sd in SETS if sd['flags'] & SF_MREG and sd['recs'])
+    ev = next(sd for sd in SETS if sd.get('mpart') == gv['id'])
+    try:
+        build_set(dict(ev, recs=ev['recs'] + gv['recs'],
+                       talk_drop=ev['talk_drop'] - {r['talk'] for r in gv['recs']}))
+        chk(False, 'RED ARM: a giver left in its group\'s encounter part is refused')
+    except ValueError as e:
+        chk('mission header' in str(e), 'RED ARM: a giver left in its group\'s encounter part '
+            'is refused (%s)' % e)
     # the shipped talks pack
     tf = text_figures(quiet=True)
     chk(tf['rows'][-1]['ratio'] < 0.6, 'the talks pack to under 60%% at a window-sized chunk')
