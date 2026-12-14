@@ -1653,15 +1653,20 @@ def arrivestep(nav, seeds, limit=None):
     then go back again, its marked '.' and thus, no encounter". A log
     entry's ARRIVE step (MS_KIND 0, not a SITE's) resolved to POI i of
     HERE's system: the ARRIVAL at i (ne_check) fires the STEP (FIRED,
-    NE_MSN its slot) and si_tick (the selftest's door 5) leaves i's WHERE
-    YOU HAVE BEEN bit CLEAR (rrenc.arrival_sets_bit(True)); the ship away
-    (HERE open space) and back, the arrival fires rrenc.poi_entry's pool
-    record - the encounter the step pre-empted - and only now is the bit
-    set. -> bad, steps, encounters had on the second arrival"""
+    NE_MSN its slot); si_tick (the selftest's door 5) then leaves i's WHERE
+    YOU HAVE BEEN bit CLEAR when a pool record WAITS there (rrenc.poi_entry
+    not None: rrenc.arrival_sets_bit(True, True)) - and the ship away (HERE
+    open space) and back, the arrival fires that record, the encounter the
+    step pre-empted, and only now is the bit set. (2026-12-15, the owner:
+    mission-only places never got their '.') NOTHING WAITING - no record
+    can roll there, or the roll misses - the step's own arrival sets the
+    bit (arrival_sets_bit(True, False)), and the second arrival fires
+    nothing. -> bad, steps, steps where a record waited, steps where none
+    did. `limit`: stop once both kinds have that many"""
     import t_regulus_encmod as T
     NAV = K["RRST_NAV"]
     HEREB = NAV + T.V["NVB_HERE"]
-    bad, n, ne = [], 0, 0
+    bad, n, ne, nn = [], 0, 0, 0
     nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
     for gs in seeds:
         g, run = setup(nav, gs)
@@ -1697,19 +1702,24 @@ def arrivestep(nav, seeds, limit=None):
                 nav.poke(NE + 4, [0xFF])                                # NE_LAST
                 nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
                 nav.poke(HEREB, [i])
+                want = E.poi_entry(gs, nd, i, pois[i], sy[14], sy[13], pool, 0, pois=pois,
+                                   verb=T.verb_of(nav, sy, i))
+                wait = want is not None
+                if limit and (ne if wait else nn) >= limit:
+                    continue
                 nav.near("ne_check", ds_state=True)
                 fired = nav.st(MLOG, 3)[2] & M.MLS_FIRED and nav.st(NE + 27, 1)[0] == 0
                 nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)                 # si_tick
                 nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)                 # (every tick)
                 vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
                 n += 1
-                if not fired or (vis >> i) & 1 != E.arrival_sets_bit(True):
-                    bad.append("%04X header %d step %d (ARRIVE) at POI %d: fired %d, the entry %s, "
-                               "the bits %04X (want FIRED, slot 0, the bit %d)"
-                               % (gs, pi, s_, i, bool(fired), nav.st(MLOG, 10).hex(), vis,
-                                  E.arrival_sets_bit(True)))
-                    return bad, n, ne
-                # away (open space) and back: the place's encounter
+                bit = E.arrival_sets_bit(True, wait)
+                if not fired or (vis >> i) & 1 != bit:
+                    bad.append("%04X header %d step %d (ARRIVE) at POI %d, record %s waiting: fired "
+                               "%d, the entry %s, the bits %04X (want FIRED, slot 0, the bit %d)"
+                               % (gs, pi, s_, i, want, bool(fired), nav.st(MLOG, 10).hex(), vis, bit))
+                    return bad, n, ne, nn
+                # away (open space) and back: the place's encounter, if one waits
                 nav.poke(NE, bytes(4))                                  # (the step's over)
                 nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
                 nav.poke(HEREB, [0xFF])
@@ -1718,21 +1728,22 @@ def arrivestep(nav, seeds, limit=None):
                 nav.poke(NE, bytes(4))
                 nav.poke(NAV + T.V["NVB_SPAWN"], bytes(11))
                 nav.poke(HEREB, [i])
-                want = E.poi_entry(gs, nd, i, pois[i], sy[14], sy[13], pool, 0, pois=pois,
-                                   verb=T.verb_of(nav, sy, i))
                 nav.near("ne_check", ds_state=True)
                 got = nav.st(NE, 2)
                 nav.verb(K["RRV_SELFTEST"], 0, 5 << 8)
                 vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
-                if (want is None and got[0]) or (want is not None and (not got[0] or got[1] != want)) \
+                if (not wait and got[0]) or (wait and (not got[0] or got[1] != want)) \
                         or not (vis >> i) & 1:
                     bad.append("%04X header %d step %d at POI %d, the second arrival: NE %s, want "
                                "record %s; the bits %04X (want set)" % (gs, pi, s_, i, got.hex(), want, vis))
-                    return bad, n, ne
-                ne += want is not None
-                if limit and n >= limit:
-                    return bad, n, ne
-    return bad, n, ne
+                    return bad, n, ne, nn
+                if wait:
+                    ne += 1
+                else:
+                    nn += 1
+                if limit and ne >= limit and nn >= limit:
+                    return bad, n, ne, nn
+    return bad, n, ne, nn
 
 
 def main():
@@ -1955,20 +1966,33 @@ def main():
     check(not bad and n, "%d SHORT steps fired at their stand-off: NAV's ne_fire sets no WHERE YOU "
           "HAVE BEEN bit for a STEP (rrenc.fire_sets_bit) - the place stays unvisited, its `!` "
           "no `.`" % n, "23.5.5, 17.12.1.4: " + "; ".join(bad))
-    bad, n, ne = arrivestep(nav, seeds)
-    check(not bad and n and ne, "%d ARRIVE steps fired on an arrival (%d places with an encounter): "
-          "NAV's si_tick withholds the place's WHERE YOU HAVE BEEN bit (NE_KEEP, "
-          "rrenc.arrival_sets_bit) and the next arrival fires the encounter the step pre-empted"
-          % (n, ne), "23.5.5.1: " + "; ".join(bad))
+    bad, n, ne, nn = arrivestep(nav, seeds)
+    check(not bad and n and ne and nn, "%d ARRIVE steps fired on an arrival: at %d places with a "
+          "record waiting NAV's si_tick withholds the place's WHERE YOU HAVE BEEN bit (NE_KEEP, "
+          "rrenc.arrival_sets_bit) and the next arrival fires the encounter the step pre-empted; "
+          "at %d with none (a miss, nothing to roll) the step's arrival sets it"
+          % (n, ne, nn), "23.5.5.1: " + "; ".join(bad))
     # RED ARM (23.5.5.1): si_tick's withhold made never (`je .kp` -> 2 NOPs) - the
     # step's arrival sets the bit, the encounter is used up
     LNV = I.labels(os88build.at("build/rrnav.lst"))
     nimg2 = open(os88build.at("build/rrnav.bin"), "rb").read()
-    jk = nimg2.index(b"\x3A\x06" + struct.pack("<H", K["RRST_NAV"] + 134 + 42), LNV["si_tick"])
-    redk = mod("rrnav", patch=[("si_tick", jk + 4 - LNV["si_tick"], b"\x90\x90")])
+    jk = nimg2.index(b"\xA0" + struct.pack("<H", K["RRST_NAV"] + 134 + 42), LNV["si_tick"]) + 6
+    assert nimg2[jk] == 0x74                    # (mov al, [NE_KEEP]; dec ax; cmp al, cl; je .kp)
+    redk = mod("rrnav", patch=[("si_tick", jk - LNV["si_tick"], b"\x90\x90")])
     redk.verb(K["RRV_INIT"])
     check(bool(arrivestep(redk, seeds[:2], limit=3)[0]), "RED ARM: si_tick setting the bit at a "
           "step's arrival uses up the place's encounter", "23.5.5.1")
+    # RED ARM (23.5.5.1, 2026-12-15): ne_entry's NOTHING WAITS arm (.no: call ne_mfind;
+    # jnc .h) sent to .hit instead - NE_KEEP whenever a step fires, the 2026-12-14 rule:
+    # a place where nothing waits never gets its '.'
+    jn = nimg2.index(b"\x07\xF9\xC3", LNV["ne_entry"]) - 2             # jnc .h; pop es; stc; ret
+    assert nimg2[jn] == 0x73 and nimg2[jn - 3] == 0xE8
+    jh = nimg2.index(b"\x50\xA0" + struct.pack("<H", K["RRST_NAV"] + 134 + 12), LNV["ne_entry"])
+    assert jh < jn                                                      # (.hit: push ax; mov al, [NE_I])
+    redn = mod("rrnav", patch=[("ne_entry", jn + 1 - LNV["ne_entry"], bytes([(jh - (jn + 2)) & 0xFF]))])
+    redn.verb(K["RRV_INIT"])
+    check(bool(arrivestep(redn, seeds[:2], limit=3)[0]), "RED ARM: NE_KEEP at every step's fire "
+          "leaves a place where nothing waits without its '.'", "23.5.5.1 (2026-12-15)")
     # RED ARMS
     L = I.labels(os88build.at("build/rrstn.lst"))
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
@@ -2041,11 +2065,12 @@ def main():
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_mfind's site id doctored, the arrivals differ",
           "the MISSION SITE's POI is not tested - the row cannot fail")
-    j = nimg.index(bytes([0xE8]), LN["ne_entry"])  # .vis: call ne_mfind; jnc .hit; jmp .no
-    while not (struct.unpack("<h", nimg[j + 1:j + 3])[0] + j + 3 == LN["ne_mfind"]
-               and nimg[j + 3] == 0x73 and nimg[j + 5] == 0xEB):
-        j = nimg.index(bytes([0xE8]), j + 1)
-    red = mod("rrnav", patch=[("ne_entry", j - LN["ne_entry"], b"\x90\x90\x90")])  # (the call)
+    # .vis: push es; mov es, [NE_ESEG] - falling into .no: call ne_mfind; jnc .h; pop es;
+    # .no0: stc; ret (23.5.5.1, 2026-12-15) - the push and the mov made `jmp short .no0`
+    j = nimg.index(b"\x07\xF9\xC3", LN["ne_entry"]) - 5             # (the call)
+    assert struct.unpack("<h", nimg[j + 1:j + 3])[0] + j + 3 == LN["ne_mfind"] \
+        and nimg[j - 5:j - 3] == b"\x06\x8E"
+    red = mod("rrnav", patch=[("ne_entry", j - 5 - LN["ne_entry"], b"\xEB\x09\x90\x90\x90")])
     red.verb(K["RRV_INIT"])
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_entry's BEEN HERE arm answers no step, the arrivals differ",
@@ -2074,9 +2099,7 @@ def main():
     check(bool(rb), "RED ARM: ne_mhere resolves nothing, the log differs",
           "the in-system resolution is not tested - the row cannot fail")
     j = nimg.index(bytes([0xEB, 0x07, 0x58, 0x50]), LN["ne_fire"])   # jmp short .l (a STEP)
-    assert nimg[j - 5] == 0x43                  # (23.5.5.1: inc bx; mov [NE_KEEP], bl - BL the
-    red = mod("rrnav", patch=[("ne_fire", j - 5 - LN["ne_fire"], b"\x90"),     # place again)
-                              ("ne_fire", j - LN["ne_fire"], b"\x90\x90")])
+    red = mod("rrnav", patch=[("ne_fire", j - LN["ne_fire"], b"\x90\x90")])
     red.verb(K["RRV_INIT"])
     rb = shortstep(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_fire sets a STEP's bit, a SHORT step's stand-off marks its "

@@ -189,7 +189,8 @@ ne_draw:
 ; ne_entry - BL = a POI of RRST_SYS, AL = 1 when it is arrived THROUGH (a
 ; lane's gate) -> CF=0 AL = the record waiting there (the pool's index); CF=1
 ; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3; a
-; mission STEP's place answers whatever the bit, 24.4.4).
+; mission STEP's place answers whatever the bit, 24.4.4, and pre-empts the
+; record: the record's place + 1 in NE_KEEP when one waits, 23.5.5.1).
 ; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 ne_entry:
     mov [NE_THRU], al
@@ -204,8 +205,6 @@ ne_entry:
     mov bl, [NE_I]
     call ne_cls                     ; THE CLASS
     mov [NE_CLS], al
-    call ne_mfind                   ; A MISSION'S STEP here (24.6): first of all
-    jnc .hit
     call ne_placed                  ; A PLACED record here (23.14.5): first
     jnc .hit                        ; in pool order, before the roll
     mov al, [NE_CLS]
@@ -265,23 +264,31 @@ ne_entry:
     inc di                          ; ...and the walk to it (x < w: x + 1 <= w)
     call .walk
     mov al, cl
-.hit:
+.hit:                               ; A RECORD WAITS HERE (AL): a step that
+    push ax                         ; fires here pre-empts it, so NE_KEEP
+    mov al, [NE_I]                  ; withholds the place's bit (23.5.5.1,
+    inc ax                          ; 2026-12-14/15: si_tick; a record's own
+    mov [NE_KEEP], al               ; fire sets the bit itself, ne_fire)
+    call ne_mfind                   ; A MISSION'S STEP here (24.6): first of all
+    pop dx
+    jnc .h                          ; (AL the step's)
+    xchg ax, dx                     ; (the record's)
+.h:
     pop es
     clc
-    ret
-.no:
-    pop es
-.no0:
-    stc
     ret
 .vis:                               ; BEEN HERE: no roll, no PLACED record -
     call ne_pool                    ; but the LOG is asked (24.4.4, 2026-12-11:
     jc .no0                         ; a step resolves to a visited POI when its
     push es                         ; classes have no other, and a MISSION
     mov es, [NE_ESEG]               ; SITE's index may have been another
-    call ne_mfind                   ; site's on another visit, 24.4.5)
-    jnc .hit
-    jmp short .no
+.no:                                ; site's on another visit, 24.4.5).
+    call ne_mfind                   ; NOTHING WAITS HERE: a step's fire leaves
+    jnc .h                          ; the bit to si_tick, as any arrival
+    pop es                          ; (23.5.5.1: nothing to come back to)
+.no0:
+    stc
+    ret
 ; .walk - DI = 0: the sum of the eligible weights -> DI; DI = x + 1 > 0: the
 ; record where the running weight first reaches DI -> CL its index (the
 ; last eligible when none: rrenc.pick's). Clobbers AX BX CX DX SI
@@ -1114,10 +1121,10 @@ ne_check:
     cmp bl, [NE_LAST]
     je .x
     mov [NE_LAST], bl
-    mov byte [NE_KEEP], 0           ; (23.5.5.1) an arrival: no bit withheld
+    xor al, al
+    mov [NE_KEEP], al               ; (23.5.5.1) an arrival: no bit withheld
     cmp bl, 0FFh
     je .x
-    xor al, al
     call ne_entry
     jc .x
     mov bl, [NE_I]
@@ -1161,9 +1168,8 @@ ne_fire:
     or byte [RN + RRRN_MLOG + di + ML_STATE], MLS_FIRED
     mov ax, [RN + RRRN_KILLS]
     mov [NE_KILLS], ax
-    inc bx                          ; (23.5.5.1, 2026-12-14) NOR the arrival's:
-    mov [NE_KEEP], bl               ; si_tick withholds the place's bit, so its
-    jmp short .l                    ; ENCOUNTER is still there to come back to
+    jmp short .l                    ; (23.5.5.1: nor the arrival's when a record
+                                    ; waits there - ne_entry's NE_KEEP)
 .m:
     pop ax
     push ax

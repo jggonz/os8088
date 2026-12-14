@@ -3407,12 +3407,14 @@ fl_spawnx:
 
 ; fl_decoy - rrsim decoy(): AL = the dropper (0 the player, 1 the enemy), AH
 ; = the flare's slot. Every live missile chasing the dropper, not decoyed,
-; takes ONE draw; under DECOY_CH it chases the flare. Keeps SI, DI.
+; takes ONE draw; under DECOY_CH (the player's flare) or DECOY_E (the
+; enemy's, RR_SIMVER 78) it chases the flare. Keeps SI, DI.
 fl_decoy:
-    mov byte [SC_dch], FDECOY_CH    ; (RR_SIMVER 31) the chance: FETCH's for
-    or al, al                       ; the player's flare
+    mov byte [SC_dch], FDECOY_E     ; (RR_SIMVER 78) the enemy's flare
+    or al, al
     jnz .c0
-    push ax
+    mov byte [SC_dch], FDECOY_CH    ; (RR_SIMVER 31) the chance: FETCH's for
+    push ax                         ; the player's flare
     mov al, FUK_FETCH
     call fl_uslot
     pop ax

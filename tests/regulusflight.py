@@ -664,8 +664,11 @@ PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 # launch per 3 s - the WREN's s21, the KITE's s28, the PILGRIM's s30 and the
 # LANTERN's s28 armour arms flew the same; the host's sweep's first seeds
 # from 21 whose every arm bites: s22, s35, s23, s48)
+# (RR_SIMVER 78, the LURCHER at 100 (12.7.2.2): the MAGPIE's s31 picket
+# died inside the script and its armour arm flew the same; the host's
+# sweep's first seed from 21 whose every arm bites: s26)
 CLASSES = ((0, 1, 22, 1), (1, 1, 35, 3), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 23, 3), (5, 5, 26, 4), (6, 1, 48, 1), (7, 4, 31, 2))
+           (4, 3, 23, 3), (5, 5, 26, 4), (6, 1, 48, 1), (7, 4, 26, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
@@ -919,21 +922,29 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # enemies, TUSK's ram, GOVERNOR routed SHD (REPRIEVE ends the fight,
         # which SHL's result screen takes: its leg is the host's recording)
         ("wren.x.x.mnt", 1, 50, 0, 0, 1800, "mantle"),
-        ("kite.x.x.prt", 2, 51, 0, 0, 1800, "jam", 200),
+        ("kite.x.x.prt", 2, 52, 0, 0, 1800, "jam", 200),
         ("pilgrim", 0, 52, 0, 0, 1800, "live", 400),
-        ("lantern", 0, 57, 0, 0, 4000, "live", 600),   # (62: s53's FETCH no
+        ("lantern", 0, 51, 0, 0, 4000, "live", 600),   # (62: s53's FETCH no
                                                         # longer decoys a missile;
-                                                        # 66: nor s55's - s57)
+                                                        # 66: nor s55's - s57;
+                                                        # 78: s57 won - s51)
         ("atlas.x.x.x.tsk", 0, 54, 0, 1, 300, "ram"),
         ("magpie.x.x.x.gov", 1, 56, 0, 0, 1800, "gov"),
         # A5 (RR_SIMVER 36): the ENEMIES' arms by tier, live - the fighter's
         # VIGIL (tier 2, its HEAT) and STARLING (5, its PAIR), the picket's
-        # WARDEN (5, the ARC: tier 4 until RR_SIMVER 73, 26.15), the
+        # WARDEN (6, the ARC: tier 4 until RR_SIMVER 73, 26.15, 5 until 78), the
         # gunship's SERPENTINE and MANTLE (4), the raider's PALL (3, its EMP
         # on you)
-        ("corsair", 0, 60, 2, 0, 1800, "live", 500), ("corsair", 0, 64, 5, 0, 1800, "live", 600),
-        ("corsair", 4, 62, 5, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
-        ("corsair", 2, 65, 3, 0, 1800, "live", 500))
+        # (RR_SIMVER 78, 12.7.2.2: the LURCHER at 100 won five legs inside
+        # their ticks - kite.x.x.prt s51, lantern s57, the tier-2 fighter s60,
+        # the tier-5 picket s62, the tier-3 raider s65; re-seeded on the
+        # host's sweep to the first from 50 with every arm parting and the
+        # fight still on: s52, s51, s90, s50 - and the picket at TIER 6 s52:
+        # no tier-5 picket of seeds 50-89 lives 250-500 ticks, and the tier-6
+        # one still parts EARC_RULE)
+        ("corsair", 0, 90, 2, 0, 1800, "live", 500), ("corsair", 0, 64, 5, 0, 1800, "live", 600),
+        ("corsair", 4, 52, 6, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
+        ("corsair", 2, 50, 3, 0, 1800, "live", 500))
 ERULES = ("EHEAT_RULE", "EARC_RULE", "EPAIR_RULE", "EUTIL_RULE")   # (A5's red arms)
 _F12 = I.IN_FIRE1 | I.IN_FIRE2
 ASCRIPT = ((_F12, 60), (_F12 | I.IN_PITCH_UP, 12), (_F12, 80), (_F12 | I.IN_YAW_L, 10),

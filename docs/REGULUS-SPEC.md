@@ -6733,7 +6733,8 @@ flare's); with none it is not launched and nothing is spent.
 `NEAR`, `NOLOCK`, `DRY` - in the block, and ORed between FRAMEs into RRSX.
 
 **The numbers** - ONE table, `rrsim.py`'s weapons table, first numbers and
-not a balance pass:
+not a balance pass (the missile's damage 100 and an enemy's flare 64/256
+since `RR_SIMVER` 78, 12.7.2.2):
 
 | | player | enemy |
 |---|---|---|
@@ -6872,6 +6873,82 @@ leg s55 -> s43 (NOVA_MSL_RULE's); `t_regulus_flee`'s escaping chase s2
 -> s7; `lantern-fighter-s3` back from s6 (FETCH's arm); one
 `t_regulus_ait` case added for the third LATERAL lead.
 
+#### 12.7.2.2 THE MISSILE REWORK: the LURCHER at 100, an enemy's flare at 64/256 (`RR_SIMVER` 78; the owner, 2026-12-14; normative: `rrsim.MISSILE`, `rrship.WEAPONS[W_LURCHER]`, `rrsim.DECOY_E`, `rrsim.decoy`, FLT's `fl_decoy`, `rrship.STN_NUM['flare']`)
+
+**Why** (REGULUS-CREDITS-PLAN round 3, R3.5, approved by the owner):
+the owner never fired missiles (*"missiles are useless"*). The player's
+LURCHER landed 32% of the time - with the enemy's flares taken away,
+100%: it missed because every enemy flares every inbound missile and a
+flare decoyed it 160/256 - and a hit did 40 against a mid-tier pool of
+~400-600, for a 60 CR round. Rearm was 55% of an honest player's
+encounter income.
+
+**The rule.** Four table values and one compare:
+
+| knob | until 77 | 78 |
+|---|---|---|
+| LURCHER damage (`rrsim.MISSILE`, `WEAPONS[W_LURCHER]`; a class's `dmg_bonus` on top - MASTIFF's 125) | 40 | **100** |
+| an ENEMY's flare decoys a player's missile (`DECOY_E`, new) | 160/256 | **64/256** |
+| the PLAYER's flare decoys an enemy's missile (`DECOY_CH`) | 160/256 | 160/256 |
+| a LURCHER round (`WEAPONS[W_LURCHER]['rnd']`, REARM) | 60 CR | **15 CR** |
+| a flare (`STN_NUM['flare']`, REARM) | 30 CR | **10 CR** |
+
+`rrsim.decoy`: the draw is compared with `DECOY_E` when the dropper is the
+enemy, else with FETCH's term (that utility fitted) or `DECOY_CH`. FLT's
+`fl_decoy` loads `FDECOY_E` first and `FDECOY_CH` only for the player's
+flare: **+5 bytes** (`rrflt.bin` 23,901 -> 23,906, its slot unmoved).
+`DECOY_E` is emitted to `rrsim.inc`. The enemy's missile (EMISSILE 32), the
+lock, speed, turn and life are unchanged (R3.5: a faster or tighter
+missile overshoots into the flare). The prices are STN's generated
+`STN_NFLARE` and the arms table's `rnd`; nothing buys rounds back, so
+there is no resale to match. No `RR_ABI` change (no record, block or link
+moved); REGULUS.SAV unchanged.
+
+**Measured** (2026-12-14, on the built tree):
+
+- *The missile* (R3.5's bench: a stock WREN against 64 enemies, tiers 0,
+  2, 4, 6, four factions, a 30,000-tick cap): the PERSON firing every lock
+  **lands 71%** (32% at 77), 1.98 a fight, **7,204 ticks a fight** (9,366),
+  56/64 won; the conservative player (`person-c`) **78%** (22%), 1.73 a
+  fight, 7,149 ticks; the enemy's missile on the WREN 36% / 15% (the
+  player's flare unchanged). Exactly the host patch's numbers.
+- *A run* (`rrecon play -n 100 --honest --buy --goods 2 --pilot person-c`,
+  the honest buying WREN): **rearm 1,489 CR a run** (5,742 at 77), 22.6 CR
+  a fight over 65.8 fights, **13% of the encounter income** (talks + kill
+  pods; 55% at 77), fights won 97% (91%), costs 7% of gross (24%), deaths
+  0.07 a run.
+- *Time to kill* (`rrsim.py ttk`, the PERSON, ENGAGE, median / 90th human
+  s): **EARLY 11 / 61** (57 / 96 at 77: the stock fits' two LURCHERs are a
+  tier-0/1 enemy's whole pool, so the opening volley decides it), MID 60 /
+  155 (72 / 168), LATE 39 / 115 (42 / 119), END 15 / 27 (18 / 28).
+  `TTK_TARGET['EARLY']`'s median floor is **8 s** (was 45; 26.5's table),
+  ceiling and 90th unchanged - **the owner's "a minute early" is no longer
+  met by the stock fits, and this is the place to say so.**
+
+**Checks moved.** `t_regulus_sim`: every recording re-made at 78; four
+fitted ones re-seeded where the fight ended before the weapon's rule told
+(`atlas.x.rok-fighter` s5, `corsair.scp-fighter` s8, `corsair.vgl-fighter`
+s2, `mastiff.srp-gunship` s5); a fight shorter than `CHECK_EVERY` carries
+no checkpoint, so its red arm alters the final CRC; the second attract
+demo is `kite-raider-s7-person.rrc` (s4 ended at tick 236, 6.5 s; s7 is
+703 ticks, 475 bytes packed against 616: SHL -312 bytes with both demos
+re-made). `rrsim --selfcheck`'s layout red arm flies seed 2 (seed 5's fight
+is over before a plant of 6 tells). `t_regulus_flee`'s chases fly with the
+player's rack emptied - with it no raider escapes the gunship in seeds
+1-39 - its escaping chase s3. `t_regulus_ttk`: the EARLY floor above;
+UPGRADES HELP's "fewer lost" bottoms at NONE lost where the stock loses
+some (the stock WREN loses 9% of the MID fights now, under the 10-point
+step: SPEED5 loses 0%); its SPEED red arm is RR_SIMVER 72's grades NOT
+helping by that measure where the built ones do. `rrship --selfcheck`:
+MASTIFF's bonus 22 / 125. `regulusframe`: seven of nine fights ended
+inside 400 frames - MASTIFF and VIGIL face a frigate, PILGRIM a gunship,
+the rest re-seeded (FOWLER s20, ARBALEST s20, the jammed lantern s7,
+THRESHER's tier-6 raider s21), every WANT still shown on the host's
+sweep. `regulusflight`: five arms legs re-seeded (`kite.x.x.prt` s52,
+`lantern` s51, the tier-2 fighter s90, the tier-3 raider s50, the picket
+at tier 6 s52 - no tier-5 picket lives the leg) and the MAGPIE's class
+leg s26.
+
 ### 12.7.3 THE WEAPON TABLE (`rrship.WEAPONS`, ids 1..18)
 
 One row a weapon: name (10), label (3), FORM (`WT_BEAM`, `WT_GUN`,
@@ -6886,7 +6963,7 @@ the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 |---|---|---|---|---|---|
 | 1 | FLINT | beam L | 2/14/9/20, area 14 (the WREN's beam, exactly) | - | |
 | 2 | SAKER | bolt M | 18/24/20/40, speed 32, life 150, lead 5, fuse 16 (the MASTIFF's bolt, exactly) | - | |
-| 3 | LURCHER | missile L | 40/36/0/32, speed 24, life 200, turn 2, cone 3, lock 18 (today's missile, exactly) | 3 x 4 (a class's stock rack is its own) | |
+| 3 | LURCHER | missile L | 100/36/0/32 (40 until `RR_SIMVER` 78, 12.7.2.2), speed 24, life 200, turn 2, cone 3, lock 18; a round 15 CR (60 until 78) | 3 x 4 (a class's stock rack is its own) | |
 | 4 | VIGIL | beam M | 2/4/3/16, area 10, heat 8, split +2/-2 | - | HEAT |
 | 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32 | - | |
 | 6 | THRESHER | gun M | 2/4/0/20, area 20, pierce 32, split -2/+2 | 240 x 4 | |
@@ -11671,7 +11748,7 @@ file's final one and leaves `600Dh` (agrees) or
 
 **TWO DEMOS, IN TURN (2026-12-14; the owner: a second attract-demo fight
 with a faster ship, the attract screen alternating).** SHL carries a
-second recording, `tests/regulus/kite-raider-s4-person.rrc` - the PERSON
+second recording, `tests/regulus/kite-raider-s7-person.rrc` (s4 until `RR_SIMVER` 78, 12.7.2.2: its fight became a 6.5 s opening volley; s7 is 703 ticks, 19.5 s, 475 bytes packed) - the PERSON
 in a KITE chasing a tier-0 RAIDER, the fastest enemy: 1,322 ticks (36 s),
 won, its keys changing about 3.5 times a second - packed beside the first
 (`sh_rrc2`, `RRDEMO2_RAW` / `RRDEMO2_PACKED` from `rrpack.py`, the
@@ -25122,8 +25199,8 @@ station pays `sell`% (75) of its own price for an item.
 | what | value | from |
 |---|---|---|
 | a hull point / a breached section | 2 / 40 CR at the level | SHIPS-PLAN Q4 |
-| a flare (REARM) | 30 CR | proposed |
-| a round | its weapon's `rnd` (LURCHER 60, THRESHER 1, ...) | 12.7.3 |
+| a flare (REARM) | 10 CR (30 until `RR_SIMVER` 78, 12.7.2.2) | the owner, 2026-12-14 |
+| a round | its weapon's `rnd` (LURCHER 15 - 60 until `RR_SIMVER` 78, 12.7.2.2 -, THRESHER 1, ...) | 12.7.3 |
 | jump / subspace fuel, a unit | 5 / 2 CR | WEAPONS-PLAN 12.2 |
 | jump fuel stocked, by tier 0-7 | draw under 224, 224, 176, 176, 128, 128, 80, 80 | 12.2 (Q-F3) |
 | REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
@@ -30241,6 +30318,37 @@ arrival, the roll skipped and the bit kept when it fired). Test:
 the bit clear; away and back fires `rrenc.poi_entry`'s record and sets
 it), its red arm `si_tick`'s `je` made two NOPs.
 
+**Amended 2026-12-15: only when an encounter WAITS there.** The owner,
+playing: places with no encounter - mission-only places, a MISSION SITE -
+never got their `.`, because the rule above withheld the bit at every
+step's fire and only a later pool fire (or miss) set it, and at a place
+the pool will not roll for there is nothing to come back to. **What
+"waits" means is exactly the arrival's own answer** with the log left
+out (`rrenc.poi_entry`, not `None`): the bit clear, the pool loaded, and
+a PLACED record landing on the place (23.14.5) or the roll hitting
+(23.5.2) and the pick finding an eligible record (23.5.3). The roll is a
+pure function of the run's seed, the node and the place, so asking it
+early is the same answer the next arrival would get. **Now `ne_entry`
+asks the pool FIRST and the log LAST**: a record found sets `NE_KEEP` to
+the place + 1, and `ne_mfind`'s step, if any, is still the answer (it
+pre-empts the record exactly as before); nothing found, the log alone
+answers and `NE_KEEP` stays as the arrival cleared it. `ne_fire` no
+longer touches `NE_KEEP`. So a step at a place whose roll misses, or
+where nothing can roll, reads `.` on the step's own arrival, as the old
+rule had a miss set the bit; a step at a place with a record waiting
+still withholds it until that record has fired. A record's own fire sets
+the bit itself (`ne_vbit`), so the `NE_KEEP` it leaves is idle; a SHORT
+record's `ne_arm` leaves one at the destination, cleared by the arrival.
+A visited place (`.vis`) asks only the log, as before, and sets no
+`NE_KEEP`. NAV: `ne_entry` +5 bytes, `ne_fire` -5, `ne_check` -2 (one `xor al, al` for the clear and the entry's AL), `si_tick` -1 (`NE_KEEP` read and decremented rather than HERE incremented) - **-3 net** (34,052 -> 34,049); no
+`RR_ABI`, `RR_SIMVER` or save change. Host twin: `rrenc.arrival_sets_bit
+(step_fired, waiting)`, `rrplay.Run.at_poi` (`poi_entry` asked before the
+bit is decided). Test: `arrivestep` counts both kinds - a record waiting
+(bit clear, then the record and the bit on the second arrival) and none
+(the bit on the step's arrival, nothing on the second) - with a second
+red arm, `ne_entry`'s nothing-waits exit sent to the record arm (the
+2026-12-14 rule).
+
 **23.5.6 Save and CONTINUE in the middle of an event.** The bit is in the
 RUN block's saved part, so it is saved. The LIVE state of the event (23.9:
 four bytes in NAV's block) is not: a CONTINUE resumes with the place
@@ -35262,6 +35370,8 @@ The row `regulus-ttk` (`tests/unit/t_regulus_ttk.py`) holds the instrument.
 | MID (3-4) | 105-210 | <= 280 | >= 1.5x | PARK's median >= ENGAGE's x `EXPLOIT_K`, or PARK loses more |
 | LATE (5-7) | 180-300 | <= 380 | >= 1.2x | as MID |
 | END | 240-360 | <= 450 | >= 1.0x | as MID, and PARK must not win more often |
+
+(2026-12-14, `RR_SIMVER` 78: EARLY's median is 8-75 - the 100-point LURCHER's opening volley decides it, 12.7.2.2. The other bands' rows were re-targeted by 26.15 and 26.18.)
 
 `EXPLOIT_K` *proposed* 1.25; "loses more" is PARK's LOST share above
 ENGAGE's by 20 points or more. **The red arm**: `ttk --check` with

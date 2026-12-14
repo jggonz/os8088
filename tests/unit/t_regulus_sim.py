@@ -97,8 +97,9 @@ CIVILNAME = re.compile(r"^civil-([a-z]+)-([a-z]+)-s(\d+)-(pass|flees|fights)\.rr
 #   SPAWN_FIGHTS clear or set)
 CIVIL_FIRE = 60
 SYS_TICKS = 5000
+FCRC_AT = struct.calcsize("<4sBBHHHHHI")    # the header's final CRC (RRC_HEAD)
 DEMO = "fighter-gunship-s7-person.rrc"   # (26.17: flown by the PERSON)
-DEMO2 = "kite-raider-s4-person.rrc"      # (15.3, 2026-12-14: the second, in turn)
+DEMO2 = "kite-raider-s7-person.rrc"      # (15.3, 2026-12-14: the second, in turn)
 
 
 def hurt_on_tick(data):
@@ -382,11 +383,22 @@ def main():
               "%s with one input flipped is refused (%s)" % (name, msgb),
               "the row's red arm: a replay that cannot fail proves nothing")
         s = bytearray(h["stream"])
-        ck = [i for i, k in recl if k == "ck"][0]
-        s[ck + 1] ^= 1
-        okc, msgc, _ = play_any(data[:h["head"]] + bytes(s))
-        check(not okc and "checkpoint" in msgc,
-              "%s with a checkpoint altered is refused (%s)" % (name, msgc))
+        cks = [i for i, k in recl if k == "ck"]
+        if cks:
+            s[cks[0] + 1] ^= 1
+            okc, msgc, _ = play_any(data[:h["head"]] + bytes(s))
+            check(not okc and "checkpoint" in msgc,
+                  "%s with a checkpoint altered is refused (%s)" % (name, msgc))
+        else:
+            # (RR_SIMVER 78) a fight over inside CHECK_EVERY ticks - two of
+            # the 100-damage LURCHERs kill a fighter by tick ~180 - carries
+            # no checkpoint: its FINAL CRC is the one there is to alter
+            bad = bytearray(data)
+            struct.pack_into("<H", bad, FCRC_AT, h["final"] ^ 1)
+            okc, msgc, _ = play_any(bytes(bad))
+            check(not okc and "final" in msgc.lower(),
+                  "%s (%d ticks, no checkpoint) with its final CRC altered is refused (%s)"
+                  % (name, h["ticks"], msgc))
 
     # --- the FITTED recordings: the arms waves' weapons flown -------------
     import rrship

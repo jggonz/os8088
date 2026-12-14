@@ -15,7 +15,7 @@ Then Esc: the TITLE again. 15.3 (2026-12-14): the title has TWO demos and
 plays them in turn - so it is left alone a second time, and the second
 DEMO's start state (STATE's RRST_RSTART, what sh_demo_go loaded) must be
 the OTHER recording's: the first start is fighter-gunship-s7-person.rrc's,
-the second kite-raider-s4-person.rrc's (RED by construction: a SHL that
+the second kite-raider-s7-person.rrc's (RED by construction: a SHL that
 always unpacks one stream loads the first file's start twice).
 
 The bug it holds (23.19.13, 062fbe927): rr_npool tested NAV's LINK, which
@@ -45,7 +45,7 @@ MACHINES = {"cga": "os8088_5150_cga_gla", "herc": "os8088_5150_herc_gla"}
 RUN_TICKS = 110          # ~3 s of the demo (Regulus ticks are 36.4 Hz)
 MIN_FRAMES = 8           # the demo draws ~11 fps on the XT (REGULUS-SPEC 23)
 FAILS = []
-DEMOS = ("fighter-gunship-s7-person.rrc", "kite-raider-s4-person.rrc")   # (15.3: in turn)
+DEMOS = ("fighter-gunship-s7-person.rrc", "kite-raider-s7-person.rrc")   # (15.3: in turn)
 
 
 def demo_start(m, p):

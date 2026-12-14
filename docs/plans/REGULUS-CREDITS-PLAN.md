@@ -333,6 +333,31 @@ and FLT's derived records - no code); the split decoy is one compare in
 FLT's decoy and rrsim's (`RR_SIMVER` 78 - a recorded fight's flares
 decoy differently), and a save is unaffected.
 
+**BUILT 2026-12-14 (`RR_SIMVER` 78, REGULUS-SPEC 12.7.2.2), re-measured
+on the built tree.** The guest and the host carry the four values and the
+split compare (FLT +5 bytes). R3.5's bench gives the patch's numbers to
+the fight: the PERSON hands land **71%** (1.98 a fight, 7,204 ticks), the
+conservative player **78%** (1.73, 7,149 ticks), 56 / 64 won either way.
+The honest buying WREN (A, `rrecon play -n 100 -j 4 --honest --buy
+--goods 2 --pilot person-c`, the mission-step '.' fix 2dc8beb02 merged):
+**rearm 1,489 CR a run** (5,742 before; E predicted 1,525), **22.6 CR a
+fight** over 65.8 fights, **13% of the encounter income** (talks 2,272 +
+kill pods 8,945 a run; 55% before), fights won 97%, costs 7% of gross,
+deaths 0.07 a run; shares missions 50, encounters 9, pods 35, salvage 2,
+trade 4. **One cost the bench did not show**: `rrsim.py ttk`'s EARLY band
+(the stock WREN and CORSAIR, the PERSON) went from a 57 s median to
+**11 s** - two 100-point LURCHERs are a tier-0/1 enemy's pool, so the
+opening volley ends it (90th 61 s); MID 72 -> 60, LATE 42 -> 39, END 18 ->
+15. `TTK_TARGET['EARLY']`'s floor was lowered 45 -> 8 s to keep the
+check honest about the rest; the owner's "a minute early" is not met
+while it stands. Two loose ends closed beside it: `rrship.afford` buys
+nothing with a bank below 0 - G's "fsold_add overflow" was a NEGATIVE
+lane count (rrecon's fuel grants overdraw the host bank; `credits //
+unit` is -1), not `poi << 4`; the guest's bank is an unsigned dword and
+cannot do it; 100 no-mission runs now 0 errors - and
+`regulus-mission-flown`'s pick models the board with the 24.9.4 cap and
+the pump's row taken (seed 2A45).
+
 ### R3.6 THE PROPOSAL: what to retune against the honest player (not built)
 
 Against the honest buying WREN (A) - gross ~25,100 CR a run, missions 52%,
@@ -403,8 +428,8 @@ runs - round 2's seed-66 error, a host model bug, open.
 - [x] A step never uses up its place's encounter (R3.1, built).
 - [x] The measurement player made honest; the fight cap and the trade
       look-ahead fixed (R3.2-R3.4).
-- [ ] The owner's call on R3.5 (the missile retune) and R3.6 (the
-      re-balance against the honest player); then build and re-measure.
+- [x] R3.5 (the missile retune): approved, BUILT and re-measured (`RR_SIMVER` 78).
+- [ ] The owner's call on R3.6 (the re-balance against the honest player).
 - [ ] The END MISSION and REGULUS itself are left out of every column
       (round 1's rule); a pass that prices them.
 

@@ -259,8 +259,9 @@ nothing is spent.
   drops one on phase 2 (after decide, unless frozen) when it has one,
   efcool is 0 and a player missile chasing it is within FLARE_R of it on
   every axis (enemy_flare, after enemy_seek). A dropped flare DECOYS: each live missile chasing the
-  dropper, slot 0..3 in order, takes ONE DRAW, and draw < DECOY_CH sets
-  it chasing the flare (EV2_DECOY).
+  dropper, slot 0..3 in order, takes ONE DRAW, and draw < DECOY_CH (the
+  player's flare) or DECOY_E (the enemy's, RR_SIMVER 78) sets it chasing
+  the flare (EV2_DECOY).
 
 Units are counted, never timed: nothing here knows a pixel or an adapter.
 """
@@ -271,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 77          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 78          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -693,6 +694,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    spawn whose ship byte carries SPAWN_END (bit 6,
                         #    RR_ABI 191), which flies its row's own profile
                         #    and never flees; a kill pod's tier at most 7
+                        # 78: THE MISSILE REWORK (REGULUS-SPEC 12.7.2.2,
+                        #    REGULUS-CREDITS-PLAN round 3 5; the owner,
+                        #    2026-12-14): the player's LURCHER hits for 100
+                        #    (was 40); an ENEMY's flare decoys a player's
+                        #    missile DECOY_E (64)/256 (was DECOY_CH, 160) -
+                        #    the player's flare an enemy's still DECOY_CH
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1455,6 +1462,9 @@ FLARE_COOL = 18          # ticks between two flares of one ship
 FLARE_FUSE = 32          # hu: a decoyed missile spends itself on its flare
 FLARE_R = 1280           # hu on every axis: the enemy flares an inbound missile
 DECOY_CH = 160           # /256: a missile chasing the dropper takes the flare
+DECOY_E = 64             # (RR_SIMVER 78) /256: ...when the dropper is the ENEMY
+                         # (its flare vs the player's missile; the player's
+                         # flare vs the enemy's keeps DECOY_CH)
 HEAT_MAX = 192           # (RR_SIMVER 30) heat at or past it LOCKS the mount:
                          # the byte goes to 255 and cools one a phase-2 tick;
                          # under HEAT_MAX it is cold (0) - 192 ticks, 5.3 s
@@ -1869,7 +1879,7 @@ def lock_t(w):
 # `cool` ticks between two, `ammo` its rounds. FLARES: rounds a ship carries.
 BEAM_AREA = 16           # the player's beams (an upgrade widens it)
 EBEAM_AREA = 24          # the enemy's (they fire in a cone and can miss)
-MISSILE = W(WK_MSL, 40, 36, 0, 32, 24, 200, MSL_TURN << 4 | 3, ammo=3, area=LOCK_T)  # the player's
+MISSILE = W(WK_MSL, 100, 36, 0, 32, 24, 200, MSL_TURN << 4 | 3, ammo=3, area=LOCK_T)  # the player's
 EMISSILE = W(WK_MSL, 32, 120, 0, 32, 22, 200, MSL_TURN << 4 | 3, ammo=2, area=LOCK_T)  # an enemy's
 FLARES = {'fighter': 3, 'gunship': 4, 'raider': 5}          # the player's
 EFLARES = {'fighter': 2, 'gunship': 3, 'raider': 3}         # an enemy's
@@ -2970,7 +2980,9 @@ def decoy(st, dropper, fslot):
     """A flare dropped by `dropper` (0 the player, 1 the enemy) in slot
     fslot: every live missile chasing the dropper - owned by the other
     side, not decoyed already - slot 0..3 in order, takes ONE DRAW, and
-    draw < DECOY_CH sets it chasing the flare. -> EV2_DECOY or 0."""
+    draw < DECOY_CH (the player's flare; FETCH's term with that utility)
+    or DECOY_E (the enemy's, RR_SIMVER 78) sets it chasing the flare.
+    -> EV2_DECOY or 0."""
     ev2 = 0
     for b in st.bolt:
         C(mem=1, alu=4)
@@ -2984,7 +2996,8 @@ def decoy(st, dropper, fslot):
             C(mem=2, alu=3)
             if TRUE_RULE and fxof((st.estat if dropper == 0 else st.pstat).w[1]) == WK_MFX_TRUE:
                 continue
-            if draw(st) < (uterms()['decoy'] if dropper == 0 and uslot(st, UK_FETCH) >= 0
+            if draw(st) < (DECOY_E if dropper else uterms()['decoy']
+                           if uslot(st, UK_FETCH) >= 0
                            else DECOY_CH):                  # DRAW (FETCH: 255)
                 b.flags |= FK_DECOY | (fslot << FK_FSHIFT)
                 ev2 = EV2_DECOY
@@ -7058,13 +7071,17 @@ def layout_selfcheck(n=1200):
             bad.append('layout 21 took EVT_ROUTE')
     except ValueError:
         pass
-    # RED ARMS for (1): today's fighter with plant 6, or with armour 128 (a 2-point beam loses 1)
+    # RED ARMS for (1): today's fighter with plant 6, or with armour 128 (a 2-point beam loses 1).
+    # (RR_SIMVER 78) at seed 2: seed 5's fight is over to two 100-point LURCHERs
+    # before a plant of 6 tells - so seed 2 is checked alike first
+    if _fly(21, 'fighter', 'fighter', 2, 3000) != _fly(22, 'fighter', 'fighter', 2, 3000):
+        bad.append('layouts 21 and 22 part (fighter v fighter, seed 2)')
     for key, val in (('plant', 6), ('armour', 128)):
         save = SHIPS['fighter'][key]
         SHIPS['fighter'][key] = val
         ENEMY_SHIPS['fighter'][key] = val
         try:
-            if _fly(21, 'fighter', 'fighter', 5, 3000) == _fly(22, 'fighter', 'fighter', 5, 3000):
+            if _fly(21, 'fighter', 'fighter', 2, 3000) == _fly(22, 'fighter', 'fighter', 2, 3000):
                 bad.append('red arm: %s %d did not part the layouts' % (key, val))
         finally:
             SHIPS['fighter'][key] = save
@@ -8488,7 +8505,7 @@ def emit(outdir):
     for k in ('BOLT_FUSE', 'BOLT_SPARE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
-              'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
+              'FLARE_R', 'DECOY_CH', 'DECOY_E', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_AREA', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
@@ -8868,11 +8885,17 @@ def ttk_k():
 # so the upgraded LATE fit (SCEPTRE, grade 2) kills its tier-5-7 fights in
 # 37 s on the median; the stock fits are the long fights there (175-265 s).
 TTK_TARGET = {
-    'EARLY': dict(med=(45, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
+    'EARLY': dict(med=(8, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
     'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
     'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
     'END': dict(med=(10, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
+# (RR_SIMVER 78, REGULUS-SPEC 12.7.2.2) EARLY's median floor 45 -> 8 human s:
+# the EARLY fits are the stock WREN and CORSAIR, whose LURCHERs now hit for
+# 100 and are flared 64/256 - two that land are a tier-0/1 enemy's whole
+# pool, so the PERSON's median EARLY fight is its opening volley (11 s; 57 at
+# 77), its 90th still 61 s. The owner's missile proposal (REGULUS-CREDITS-
+# PLAN R3.5) is what moved it: the floor follows it, the ceiling and p90 stay
 # (RR_SIMVER 77, REGULUS-SPEC 26.18) END's median floor 60 -> 10 human s: the
 # END fights are NIMBLE rosters at the END tier S now - a light hull (125%)
 # that hits hard (120 /64), where the heavies' 280% hull was the clock

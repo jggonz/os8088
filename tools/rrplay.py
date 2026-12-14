@@ -261,7 +261,7 @@ class PersonPilot(HumanPilot):
 def conserve_input(st, inp):
     """(REGULUS-CREDITS-PLAN round 3) A CONSERVATIVE player's missiles and
     flares on top of any hands: the ALT (a missile) only when it is likely
-    to LAND - the enemy has no flare left (its flares decoy DECOY_CH/256 of
+    to LAND - the enemy has no flare left (its flares decoy DECOY_E/256 of
     what chases it) - or to FINISH the fight (the enemy's shield + hull at
     most the rack's rounds x the missile's damage), and never the rack's
     last round but for a finish (a reserve); a flare only when an enemy
@@ -1335,8 +1335,9 @@ class Run(object):
         record waiting here, rolled once a place - the WHERE YOU HAVE BEEN
         bit); a station's own business is its DOCK. (23.5.5.1, 2026-12-14) An
         ARRIVE step fired here pre-empts the roll (NAV's ne_entry asks the log
-        first) and keeps the bit clear: the place's encounter waits for the
-        next arrival"""
+        first) and, when a record waits here (poi_entry), keeps the bit
+        clear: the place's encounter waits for the next arrival; nothing
+        waiting (a mission site, a miss), the bit is set at once (2026-12-15)"""
         import rrenc as E
         fired = 0
         if not docking:
@@ -1351,8 +1352,7 @@ class Run(object):
         if fired and STEP_EATS:                 # (the guest before 2026-12-14: the step
             self.vmap[self.node] = vm | (1 << poi)  # pre-empted the roll AND the arrival
             return                              # set the bit - the encounter used up)
-        if not E.arrival_sets_bit(fired):       # (23.5.5.1: NAV's ne_entry asked the
-            return                              # log first; the encounter still to come)
+        pi = None
         if not (vm >> poi) & 1 and self.pool:
             sy, rec = self.system(self.node)
             nd = self.g['nodes'][self.node]
@@ -1362,8 +1362,10 @@ class Run(object):
                 verb = E.place_verb(p, self.settled(poi))
             pi = E.poi_entry(self.gseed, self.node, poi, p, nd['faction'], sy['tier'], self.pool,
                              vm, pois=sy['pois'], verb=verb)
-            if pi is not None:
-                self.fire_record(pi, poi)
+        if not E.arrival_sets_bit(fired, pi is not None):   # (23.5.5.1: the step pre-empted
+            return                              # the record waiting; it is still to come)
+        if pi is not None and not fired:
+            self.fire_record(pi, poi)
         self.vmap[self.node] = self.vmap.get(self.node, 0) | (1 << poi)
 
     def site_here(self, poi):

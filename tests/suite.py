@@ -4819,7 +4819,7 @@ SOAK = [
         "15.3 (2026-12-14): the TWO demos in turn - the title left idle again "
         "after the first, and each demo's loaded start state (RRST_RSTART) "
         "the expected recording's: fighter-gunship-s7-person, then "
-        "kite-raider-s4-person (red by construction: one stream played twice)",
+        "kite-raider-s7-person (red by construction: one stream played twice)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,

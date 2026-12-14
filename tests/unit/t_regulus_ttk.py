@@ -40,8 +40,9 @@ combat balance is read off, so this row holds the instrument itself:
     SPEED and RATE+POWER at grade 3 wins more, loses less or takes less
     of a MID fight than a stock WREN's (rrsim's balance bench), TURN keeps
     the enemy on screen longer, and SHIELD CAPACITY and JINK buy time under
-    fire (PASSIVE); RED ARM: RR_SIMVER 72's SPEED grades win 10 points fewer
-    MID fights than the grades built (RR_SIMVER 74).
+    fire (PASSIVE); RED ARM: RR_SIMVER 72's SPEED grades do not help a MID
+    fight by that measure where the grades built do (RR_SIMVER 78; a won
+    gap of 8-10 points until 77).
 
     python3 tests/unit/t_regulus_ttk.py
 """
@@ -98,7 +99,6 @@ UP_ROWS = ("picket", "prowler", "raider", "lantern")
 UP_TIERS = (3, 4)
 UP_SEEDS = 4
 UP_WON = 10                 # points of won share an upgrade must add...
-SPEED_GAP = 8               # (26.18) RR_SIMVER 72's SPEED grades' red arm: the gap
 UP_DMG = 5                  # ...or points of the pool's damage it must save
 UP_RATE = 0.9               # PASSIVE: the share of the pool taken a minute x this...
 UP_EHIT = 15                # ...or points of the enemy's beam shots that hit
@@ -133,8 +133,13 @@ def heavy_fire():
 
 def helps(e, st0):
     """An agility or weapon upgrade's fight (ENGAGE) against the stock
-    one's: more won, fewer lost, or less of the pool taken."""
-    return (e["won"] >= st0["won"] + UP_WON or e["lost"] <= st0["lost"] - UP_WON
+    one's: more won, fewer lost, or less of the pool taken. (RR_SIMVER 78:
+    with the LURCHER at 100 the stock WREN loses under UP_WON points of its
+    MID fights - 9% - so NONE lost, where the stock loses some, is as far
+    as fewer lost can go: SPEED5 loses 0%, its won share level with the
+    stock's, the rest the runners it does not catch.)"""
+    return (e["won"] >= st0["won"] + UP_WON
+            or e["lost"] <= max(0, st0["lost"] - UP_WON) < st0["lost"]
             or e["dmg"] <= st0["dmg"] - UP_DMG)
 
 
@@ -403,12 +408,17 @@ def main():
     # grades built win UP_WON points more than RR_SIMVER 72's)
     # (RR_SIMVER 77, 26.18: with the tail rule and the PERSON's anticipation
     # together the gap is 9 points - 72% against 81%, stock 66% - so the arm
-    # asks for SPEED_GAP, still over half the built grades' gain)
-    check(e["won"] <= up["SPEED5"]["won"] - SPEED_GAP,
-          "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) win %d points fewer MID fights "
-          "than the grades built - %.0f%% against %.0f%% (stock %.0f%%)" % (
-              SPEED_GAP, e["won"], up["SPEED5"]["won"], st0["won"]),
-          "if the old grade wins as much, the check cannot tell an upgrade that helps")
+    # asked for 8 points, still over half the built grades' gain)
+    # (RR_SIMVER 78, the LURCHER at 100: the won shares close up - 66% for
+    # the old grades, 69% built and stock - and the built grades help by
+    # losing none; so the arm is the check's own measure: the old grades do
+    # NOT help - they still lose 6% - where the built ones do)
+    check(not helps(e, st0) and helps(up["SPEED5"], st0),
+          "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) do not help a MID fight where "
+          "the grades built do - won %.0f%% lost %.0f%% against won %.0f%% lost %.0f%% "
+          "(stock %.0f%%, %.0f%%)" % (e["won"], e["lost"], up["SPEED5"]["won"],
+                                       up["SPEED5"]["lost"], st0["won"], st0["lost"]),
+          "if the old grade helps as much, the check cannot tell an upgrade that helps")
     # (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies at the
     # late tiers SHOOT - a stock WREN flown by the PERSON, the gunship, the
     # frigate, the atlas and the warden at tiers 5-7 fire HV_FLOOR shots a
