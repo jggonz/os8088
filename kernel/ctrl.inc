@@ -8000,10 +8000,11 @@ cp_pty:
     ret
 
 ; cp_ppin - SI = row BX's byte in drv_cfg, BH = 0: row 0 is the Ethernet
-; row's blob and row 1 the sound row's, which is the byte BELOW it
+; row's blob and row 1 the sound row's, which is the byte ABOVE it (the
+; mixer's levels follow the sound pin, SPEC.md 34.15.2)
 cp_ppin:
     mov si, drv_cfg + CFG_EPIN
-    sub si, bx
+    add si, bx
     ret
                                 ; (driver.inc asserts it, at CFG_EPIN)
 

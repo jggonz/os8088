@@ -6277,8 +6277,20 @@ fm_newwin:
     call fm_seed                ; park the target for the new window's
                                 ; fm_kinit, then let ui_task do the launch -
                                 ; a DISK window's, which is the only launch
-                                ; inst_launch_post posts, so it reads no AL
-    call KERNEL_SEG:inst_launch_post    ; NOT app_launch: it takes the lock
+                                ; the deferred channel posts (inst_launch_post,
+                                ; SPEC.md 29.4, written in here: it was a
+                                ; far-entered .text thunk with this one
+                                ; caller - -10 .text, +3 .cold). NOT
+                                ; app_launch: it takes the lock we hold
+    mov al, KIND_FILES + 1      ; (a command body may clobber anything)
+    mov [inst_launch], al       ; one atomic byte store, so it is legal
+                                ; under the gfx lock; ui_task's drain takes
+    mov [ui_post], al           ; it as kind + 1, and the post SAYS SO once
+                                ; (SPEC.md 13.13): nonzero is all it means,
+                                ; files.inc's .package arm's own idiom
+%if KIND_FILES + 1 == 0 || KIND_FILES + 1 > 255
+  %error "fm_newwin posts kind + 1 through AL into [ui_post], which must not be 0"
+%endif
 fm_nw_none:                     ; we hold. The NEW window is what draws; this
     mov byte [fm_cmdchg], FMD_NONE  ; one is untouched, and so it is not
     ret                             ; redrawn (SPEC.md 22.13)

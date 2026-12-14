@@ -165,3 +165,16 @@ Detach restored the registers saved at attach, and the suspend is a detach.
 Since the follow-up change, detach writes no mixer register (§34.15), so
 Aux B keeps the level set in Mixer through DOS mode, and a level `ESSVOL`
 sets inside DOS survives the reload.
+
+## Aux B after a power cycle (2026-12-10)
+
+The same user reported that Aux B worked in Mixer but was lost after a
+reboot. Nothing remembered any mixer level: the card held them, and a power
+cycle or reset button puts an ES1868's registers back to its defaults, where
+Aux B is silent. SOUND.DRV now saves every level Mixer or the speaker popup
+sets in the sound row's blob in `SYSTEM.CFG` (key `SL`, §34.15.2), written
+at Restart, Shut Down or the Control Panel's close, and puts the saved levels
+back whenever it loads. A level `ESSVOL` sets inside DOS mode therefore
+lasts until DOS mode ends, if that channel was saved in Mixer. Checked on
+`tests/essaux.py`'s scripted ESS and once on QEMU's SB16; no physical
+ES1868 run is claimed.
