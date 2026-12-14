@@ -12,6 +12,10 @@ static FARPROC prevhook;
 
 LRESULT __export CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (msg == WM_TIMER) {              /* its own window over its own box */
+        BringWindowToTop(hwnd);
+        return 0;
+    }
     if (msg == WM_DESTROY) {
         PostQuitMessage(0);
         return 0;
@@ -41,6 +45,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     me = CreateWindow("WPMBOXB", "WPMBOXB", WS_OVERLAPPEDWINDOW,
                       60, 60, 240, 120, 0, 0, inst, NULL);
     ShowWindow(me, SW_SHOW);
+    SetTimer(me, 1, 300, NULL);
     MessageBox(NULL,
                "The most probable cause of this problem is that there is not "
                "enough memory to perform the requested operation. Close other "
@@ -49,6 +54,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     a = FindWindow("WPMBOXA", NULL);
     if (a)
         PostMessage(a, WM_CLOSE, 0, 0);
+    KillTimer(me, 1);
     DestroyWindow(me);
     while (GetMessage(&m, 0, 0, 0)) {
         TranslateMessage(&m);

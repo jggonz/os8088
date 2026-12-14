@@ -1005,6 +1005,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_ttab, W16_MAXTOP * W16_TTLSZ ; second windows' titles
     W16BSS w16_pfosw, 2         ; the os8088 window being painted (w16_ppaint)
     W16BSS w16_inmodal, 1       ; the innermost modal dialog's slot + 1
+    W16BSS w16_sysm, 1          ; nonzero: a system-modal box may be up (124.34.6)
     W16BSS w16_seq, 2           ; the next window's W16W_SEQ
     W16BSS w16_mdion, 1         ; 1 = an MDICLIENT was made (SPEC.md 124.27)
     W16BSS w16i_aold, 2         ; MDI activation's chain: the child leaving,

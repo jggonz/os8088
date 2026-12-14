@@ -261646,14 +261646,20 @@ task shows or raises while the box waits is over it for at most one turn. It is
 not in the image (kern_mega's image and bss are unchanged); a single task that
 raises its own window over its own system-modal box, in its own handler, is not
 covered (no pass of the turns runs between the call and the next key or paint).
-The press and key paths of §124.34.5 are unchanged. **Clicks** (checked on
-WordPerfect, kern_mega): a press on another window raises it at once (os8088's
-own raise), and the next pass of the turns puts the box back, so the box is
-never left covered; the press itself is still delivered to that window (Windows
-discards it). Dropping it needs a test in `w16_onclick`/`w16_mouse`, which are
-image code, and the image has no spare byte on kern_mega: left open, with the
-case of a task raising its own window over its own system-modal box inside a
-handler (the same image hook).
+The press and key paths of §124.34.5 are unchanged.
+
+**Clicks and a task's own raise (image hooks, 35 bytes).** A byte `w16_sysm`
+(bss) says "a system-modal box may be up": `w16u_msgbox_d` sets it, and
+`w16s_sysbox` (part 9) clears it when it walks the windows and finds none.
+While it is set, `w16_frontwnd` ends in `SCALL w16s_systop`, which fronts the
+box again when the window just fronted is another (so a task raising its OWN
+window over its own box inside a handler is covered at once, as is a
+`BringWindowToTop` from any task), and `w16_mouse` asks `w16s_sysclk` after it
+has found the window under the pointer: a message for a window that is not the
+box (or in it) is dropped and a press fronts the box, as Windows discards input
+to other windows while a system-modal box is up. A capture (`w16_capture`) is
+not asked. Only a MessageBox sets the flag: a template's `DS_SYSMODAL` dialog is
+kept in front by the turns' pass (`w16t_systop`) but its clicks are not dropped.
 
 **The text wraps where the box measured it (`w16d_wrap`).** MessageBox lays its
 text out in two steps: it wraps the text to five eighths of the screen less the
@@ -261671,11 +261677,11 @@ and the measure then break at the same places whatever the width limit, since
 the control's width is the widest measured line. Every wrapped static
 gets the same rule, Windows' own for a trailing space.
 
-*Cost.* kern_mega: image and bss 0 bytes (38,920 + 26,070); part 3 (`.w16dlg`)
-+14 bytes (64,635 -> 64,649: the style bit in `w16u_msgbox_d`, the space test in
-`w16d_wrap`); part 9 0; part 10 (`.w16tsk`) +69 (18,922 -> 18,991: `w16t_systop`,
-one call in `w16t_turns`). Real mode: image and bss 0; part 3 and part 10 the
-same sizes more.
+*Cost.* Both arms: image +34 bytes and bss +1 (`w16_sysm`: 16 in `w16_frontwnd`,
+18 in `w16_mouse`); part 3 +18 (kern_mega 64,635 -> 64,653); part 9 +149
+(kern_mega 42,876 -> 43,025, real mode 21,293 -> 21,442: `w16s_sysbox`,
+`w16s_systop`, `w16s_sysclk`); part 10 +69 (`w16t_systop`, one call in
+`w16t_turns`).
 
 Covered by `win16wpmbox` (`tests/win16wpmbox.py`, `tests/win16/wpmbox.c` and
 `wpmboxb.c`): the frame brings its window to the front on a timer while a

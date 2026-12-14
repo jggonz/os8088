@@ -123,6 +123,21 @@ def main():
                   "rows, %d button ink" % (bw.title, bw.x, bw.y, bw.w, bw.h,
                                            max(xs) if xs else None,
                                            cr - MARGIN, rows, btn))
+        # a press on the frame is dropped while the box is up: the frame's
+        # WM_LBUTTONDOWN would retitle it, and the box stays in front
+        fr = [w for w in ui.windows() if w.title.startswith("WPMBOX")
+              and w.visible and w.title != "WPMBOXB"]
+        if bw is not None and fr:
+            f = fr[0]
+            px_, py_ = f.x + f.w - 12, f.y + f.h - 12      # past the box
+            d.click(px_, py_)
+            d.idle(3.0)
+            titles = [w.title for w in ui.windows() if w.visible]
+            if "WPMBOX CLICK" in titles:
+                bad.append("a press on the frame reached it under the box")
+            front = ui.front()
+            if front is None or front.title != "Error":
+                bad.append("the box is not in front after a click on the frame")
         d.key("Enter")
         d.wait(lambda: box() is None, 60, "Enter to close the box")
         d.idle(2.0)
