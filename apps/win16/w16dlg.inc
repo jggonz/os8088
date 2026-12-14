@@ -1332,7 +1332,8 @@ w16d_strect:                    ; SS_BLACK*, SS_GRAY*, SS_WHITE*: their colour
 
 ; -----------------------------------------------------------------------------
 ; w16d_wrap - the line of [w16d_sbuf] from SI, CX characters left, that fits
-; DX pixels: broken after the last space that fits, or where it stops
+; DX pixels: broken at the last space the line before it fits (the space
+; itself is not drawn, and need not fit), or where it stops
 ; fitting if there is none, and at a line break. Out CX = its characters,
 ; AX = where the next begins (past the break, or the spaces it broke at).
 ; Keeps the rest.
@@ -1356,7 +1357,10 @@ w16d_wrap:
     push cx
     mov cx, bx
     sub cx, si
-    inc cx
+    cmp byte [w16d_sbuf + bx], ' '
+    je .sp0                         ; a space is a break, not drawn: the line
+    inc cx                          ;   BEFORE it is what must fit (a line
+.sp0:                               ;   measured at its widest must wrap there)
     call w16d_tw                    ; AX = the line's width with it
     pop cx
     cmp ax, dx
@@ -7119,7 +7123,11 @@ w16u_msgbox_d:
     mov [w16_cwproc], ax
     mov [w16_cwproc + 2], dx
     mov word [w16_cwhbr], COLOR_WINDOW + 1
-    mov word [w16_cwstyle], 0
+    mov ax, [w16d_mbt]              ; MB_SYSTEMMODAL (1000h) is DS_SYSMODAL (2)
+    and ax, 0x1000                  ;   (w16t_systop keeps it in front)
+    mov cl, 11
+    shr ax, cl
+    mov [w16_cwstyle], ax
     mov word [w16_cwstyle + 2], WS_POPUP_HI | WS_CAPTION_HI
     mov word [w16_cwid], 0
     mov ax, [w16d_par]

@@ -261501,9 +261501,12 @@ so when the focus is in a MODAL dialog (`WDF_MODAL`, of any task) the key is the
 focus's and the dialog comes to the front (`w16s_keymod`, part 9): the box's
 Enter closes it with the frame over it. A window the dialog disabled that has
 the key and no focus in a modal dialog still gets nothing, and the dialog is
-brought forward, as before. What is NOT done: a window another task shows is
-not kept from coming in front of a modal box (Windows' own rule for another
-application's window); the box is reachable by key and by a click on it.
+brought forward, as before. What is NOT done here: a window another task shows
+is not kept from coming in front of an application-modal box (Windows' own rule
+for another application's window); the box is reachable by key and by a click
+on it. A SYSTEM-modal box is kept in front, and its text wrapped as it was
+measured: §124.34.6 (the "unchanged" width above held for the width, not for
+where the text control wrapped).
 
 *Cost.* `w16_postact`'s clipboard-viewer notice, `DefWindowProc`'s focus walk
 and `w16_keywnd`'s disabled test moved to part 9 with this, so the image is 20
@@ -261519,6 +261522,68 @@ Covered by `win16wptask` (`tests/win16wptask.py`, `tests/win16/wptask.c` and
 `wptaskb.c`); it must not disturb `win16tasks`, `win16dde`, `win16pmdde`,
 `win16shx`, `win16mdi`, `win16cdlg`, `win16megactlproc`, `win16megamenu`
 and `win16wpusr`.
+
+#### 124.34.6 A system-modal box stays in front, and its text fits *(WIN16-WPWIN, paint)*
+
+WordPerfect 5.2's own error box (`USER.1 MessageBox` from WPCSHAR1 in the
+WPCDLL task, `wType` 1010h = `MB_SYSTEMMODAL | MB_ICONHAND`, with the task's
+`WH_MSGFILTER` hook set) showed its stop icon and a blank title, and neither
+its text nor its OK button; its text, when seen, was cut. Booted on kern_mega
+(QEMU, VGA) the box was in fact drawn whole - text, button and title - but
+**under** the splash and WordPerfect's frame, both windows of the OTHER task,
+which had been fronted after it: only the strip of the box left of the frame
+(the icon) showed. Dragging the frame aside then uncovered a complete box, so
+the "uncovered area left unpainted" was the same fault (the area was the box's,
+never painted over), not a missing `WM_PAINT`; the repaint of what a moved
+window uncovers was right. The text cut at the right edge was a second,
+independent fault (below).
+
+**System-modal means in front (`w16t_systop`).** On Windows 3.1 a system-modal
+box (`MB_SYSTEMMODAL`, or a dialog with `DS_SYSMODAL`) stays on top of every
+window while it is up: no other task's window may cover it. WIN16 now makes a
+MessageBox with `MB_SYSTEMMODAL` (1000h) a dialog whose style has `DS_SYSMODAL`
+(2) (`w16u_msgbox_d`; a template's `DS_SYSMODAL` is the same bit, in
+`W16W_STYLE`), and after each pass of the tasks' turns (`w16t_turns`, §124.28.4,
+part 10: the point where other tasks have run and may have raised their windows)
+`w16t_systop` fronts the innermost visible `DS_SYSMODAL` modal dialog again
+(`w16_frontwnd`: `wm_front` draws nothing when it is in front and unobscured, so
+a pass with nothing raised costs a table walk and one call). So a window another
+task shows or raises while the box waits is over it for at most one turn. It is
+not in the image (kern_mega's image and bss are unchanged); a single task that
+raises its own window over its own system-modal box, in its own handler, is not
+covered (no pass of the turns runs between the call and the next key or paint).
+The press and key paths of §124.34.5 are unchanged.
+
+**The text wraps where the box measured it (`w16d_wrap`).** MessageBox lays its
+text out in two steps: it wraps the text to five eighths of the screen less the
+margins and takes the widest line as the text control's width (`w16d_mtw`); the
+text control then wraps the same text inside that width when it paints. A line
+was broken "after the last space that fits", the space counted in the width, so
+a line whose widest form ended in a word followed by a space that did not fit
+in the control (the line at its measured width, plus the space) was broken
+before its last word: the measure, which had room for the space, counted three
+lines, the control drew four, the fourth was cut off below the box (the
+fixture's 164-character text; WordPerfect's boxes wrap the same way at the
+edge). A space is not drawn at a line's end, so it need not fit: `w16d_wrap`
+now measures the line BEFORE a space when the character is a space. The control
+and the measure then break at the same places whatever the width limit, since
+the control's width is the widest measured line. Every wrapped static
+gets the same rule, Windows' own for a trailing space.
+
+*Cost.* kern_mega: image and bss 0 bytes (38,920 + 26,070); part 3 (`.w16dlg`)
++14 bytes (64,635 -> 64,649: the style bit in `w16u_msgbox_d`, the space test in
+`w16d_wrap`); part 9 0; part 10 (`.w16tsk`) +69 (18,922 -> 18,991: `w16t_systop`,
+one call in `w16t_turns`). Real mode: image and bss 0; part 3 and part 10 the
+same sizes more.
+
+Covered by `win16wpmbox` (`tests/win16wpmbox.py`, `tests/win16/wpmbox.c` and
+`wpmboxb.c`): the frame brings its window to the front on a timer while a
+second task, with a `WH_MSGFILTER` hook, shows the system-modal box; the box
+must be the frontmost window, its first line must reach the control's right
+edge, its three lines of text and OK button must be drawn, and Enter closes it.
+It must not disturb `win16wptask`, `win16tasks` and the dialog rows that wrap
+a static (`win16cdlg`, `win16megactlproc`, `win16ctlproc`, `win16mines`,
+`win16write`, `win16calc` and `win16pbrush`).
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
