@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 74          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 75          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -670,6 +670,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    routing BAL / SHD / WPN (ROUTE_DSTEP); the
                         #    player's PITCH a whole step on cycles whose cyc
                         #    & PITCH_MASK (1) is 0 - x1.5
+                        # 75: THE TURN RETUNED (REGULUS-SPEC 26.16's
+                        #    2026-12-14 note; the owner, a KITE at tier 3:
+                        #    "much too quickly"): the player's PITCH a whole
+                        #    step one cycle in four (PITCH_MASK 3) - x1.25;
+                        #    the DRIVE's TURN +10/20/30% (DRV_TURN_DEN 10,
+                        #    was 5: +20/40/60%)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -2645,11 +2651,29 @@ def thrust_rule(st, inp):
 # 26.16; the owner, 2026-12-14: "gives the player the need to rotate, and
 # the feeling that they can make a difference"): a turn the player's tacc
 # pays is a half step on every held axis - and on PITCH a WHOLE step on the
-# cycles whose cyc & PITCH_MASK is 0: x1.5 at mask 1 (every other cycle),
+# cycles whose cyc & PITCH_MASK is 0: x1.25 at mask 3 (one cycle in four:
+# (3 x 1/2 + 1) / 4 = 5/8 of a step, a half step's 1.25), x1.5 at mask 1,
 # x2 at mask 0. Yaw and roll as before. No state: the cycle count decides.
+# (RR_SIMVER 75, the 2026-12-14 note: x1.5 turned a KITE "much too
+# quickly", and a frame's turn could step over the whole enemy on screen)
 PITCH_RULE = True
-PITCH_MASK = 1
+PITCH_MASK = 3
 EPITCH_RULE = False     # (the ENEMY's pitch the same way: measured, 26.16)
+
+
+def pitch_ratio():
+    """-> the player's paid pitch over its paid yaw (a Fraction), one held
+    axis a carrying tick on each of the cycle count's 256 values - 5/4 at
+    PITCH_MASK 3 (RR_SIMVER 75), 3/2 at 1, 2 at 0."""
+    from fractions import Fraction
+    paid = [0, 0]
+    for a, inp in ((0, IN_PITCH_UP), (1, IN_YAW_R)):
+        st = new_state('fighter', 'gunship', 1)
+        for c in range(256):
+            st.cyc, st.tacc = c, 255
+            got = turn_rule(st, inp)
+            paid[a] += Fraction(1, 1 << got[2])
+    return paid[0] / paid[1]
 
 
 def turn_rule(st, inp):
@@ -5962,6 +5986,19 @@ def selfcheck():
         check(False, msg)
     for msg in flee_selfcheck():
         check(False, msg)
+    # (RR_SIMVER 75, 26.16's 2026-12-14 note) the player's pitch is x1.25
+    # its yaw, exactly, over the cycle count's 256 - and PITCH_MASK 1 (74's
+    # x1.5) fails it: the red arm
+    global PITCH_MASK
+    from fractions import Fraction
+    pr = pitch_ratio()
+    check(pr == Fraction(5, 4), 'the player\'s pitch x%s its yaw, not x1.25' % pr)
+    keep, PITCH_MASK = PITCH_MASK, 1
+    try:
+        pr = pitch_ratio()
+    finally:
+        PITCH_MASK = keep
+    check(pr == Fraction(3, 2), 'RED ARM: PITCH_MASK 1 pitches x%s, not x1.5' % pr)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
 

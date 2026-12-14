@@ -70,9 +70,9 @@ POST = 40                       # in the guest's block and the reference's
                                 # debris FIELD after the result)
 FIGHTS = (("MASTIFF", "raider", 3, None, 1),
           ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
-          ("corsair.fwl", "raider", 1, None, 0),    # dots; FOWLER's burst,
-          ("corsair.vgl", "fighter", 7, None, 0),   # (RR_SIMVER 30: VIGIL's
-          ("corsair.arb", "gunship", 4, None, 0),   # HEAT and lock, ARBALEST's
+          ("corsair.fwl", "raider", 4, None, 0),    # dots; FOWLER's burst,
+          ("corsair.vgl", "fighter", 2, None, 0),   # (RR_SIMVER 30: VIGIL's
+          ("corsair.arb", "gunship", 1, None, 0),   # HEAT and lock, ARBALEST's
                                                     # DRAW - the shared gauge)
           ("pilgrim", "fighter", 1, None, 0),       # (A4, RR_ABI 79: THISTLE's
           ("lantern.x.x.prt", "raider", 2, None, 0, "jam"),  # lamp and spray;
@@ -104,6 +104,10 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
 #  raider s3 at 233 and corsair.arb v gunship s2 at 287 on the host's sweep -
 #  re-seeded to the first that live 400 there, every WANT still shown: s2,
 #  s1, s4)
+# (RR_SIMVER 75, the turn retuned - REGULUS-SPEC 26.16's 2026-12-14 note:
+#  the player's pitch x1.25 ended corsair.fwl v raider s1 at frame 258,
+#  corsair.vgl v fighter s7 at 331 and corsair.arb v gunship s4 at 374 on
+#  the host's sweep - re-seeded to the first that live 400 there: s4, s2, s1)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

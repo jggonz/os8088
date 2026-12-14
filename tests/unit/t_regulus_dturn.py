@@ -78,11 +78,12 @@ def host_turn(rate, k, sched, ticks):
     for t in range(ticks):
         inp = sched(t)
         log = []
-        S.TURN_LOG = log
-        S.turn_rule(st, inp)
-        S.TURN_LOG = None
-        for a, d, k in log:
-            paid[a] += d * (10430 >> k)
+        st.cyc = (t // 3) & 0xFF        # (RR_SIMVER 75: the cycle count a
+        S.TURN_LOG = log                # tick's, three ticks a cycle - the
+        S.turn_rule(st, inp)            # faster pitch (26.16) reads it; held
+        S.TURN_LOG = None               # at 0 since 74 it paid pitch a whole
+        for a, d, k in log:             # step EVERY tick and the lag ran
+            paid[a] += d * (10430 >> k)  # to 43.8 half steps)
         o = dt.tick(st.pstat, inp, log)
         for a in range(3):
             pub[a] += o[a]
