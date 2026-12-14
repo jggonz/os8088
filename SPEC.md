@@ -252007,7 +252007,7 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64, 32 on kern_mega, §124.34.4.7) different
+- more than `W16_NMISS` (64; 32 on kern_mega from §124.34.4.7 until §124.34.1.8) different
   imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
@@ -260990,6 +260990,97 @@ key, run there and then removed.
 | the largest free run | 69 KB | 98 KB |
 | the largest one `GlobalAlloc` (the probe: `w16_gnew` by halving, discarding as it does) | 69.1 KB | 98.9 KB |
 | 32 KB `GlobalAlloc`s granted in a row, then freed | 3 (96 KB) | 7 (224 KB): a fifth arena was made in the 65 KB run and given back when they were freed |
+
+##### 124.34.1.7 The store is empty when the last program ends
+
+On `kern_mega` the store (§124.34.1.1) holds blocks of WIN16's that the
+arenas used not to: a module's thunks, a library's module record, a
+discardable code segment (§124.34.4.11), the kept copy of part 5 and, since
+§124.34.1.8, a task's missing-import names. An arena goes back whole at the
+end of a program (`w16_gfreeall`); a store block does not, and `w16_freeprog`
+zeroed the library records ("their blocks go with the arenas") without
+giving theirs back. The blocks stayed in the store, and so did the program's
+own thunks, its stable selectors (§124.26.12) and its loaded code, because
+`w16t_codefree` runs for a task that dies with others left (`w16t_end`),
+never for the last.
+
+Every kind of block, who frees it, and when:
+
+| block | made by | freed |
+|---|---|---|
+| a module's thunks (`w16_cthk`) | `w16l_cmod` | with its module block: `w16l_cfreeall` (library end), `w16t_codefree` (a task's end), **`w16l_endall`** (the last program) |
+| a discardable code segment (`W16CLF_STO`) | `w16l_cstore` | `w16l_segdrop` (discarded), `w16t_codefree`, `w16l_cfreeall`, **`w16l_endall`** |
+| a library's module record (`W16L_MREC`) | the library's load | `w16l_mdrop` (its count 0), **`w16l_endall`** (the last program) |
+| the kept copy of part 5 (`w16_ldk`) | `w16l_keep` | **`w16l_endall`**, last |
+| a DOS with its window, a kept part, the 8087 emulator, the USER heap | `w16_dosup`, `w16_pkeeps`, `w16x_fpin`, `w16_mheap` | as before: `w16_dosend`, `w16_ptdrop`, `w16x_end`, `w16_icend` |
+| a task's missing-import names | `w16_missbind` | `w16l_mtxfree` (task end and last program) |
+
+**`w16l_endall`** (part 5, near, called by `w16_freeprog` last, through
+`w16_ldcall`, on the arm only): each library record that holds a module
+record goes through `w16l_mdrop`; the current module's block, if there is
+one, through `w16l_cfreeall` (its thunks, descriptors and loaded code); the
+task's names through `w16l_mtxfree`; and last the kept copy itself. Freeing
+the copy the routine runs in is safe because `w16l_tfree` only marks the
+block's row free: its selector is based in the store claim and stays valid
+until the routine returns (§50.6.11). `[w16_ldk]` is 0 afterwards, so the
+next program fetches part 5 afresh, with a bind table of its own, instead of
+keeping the last program's.
+
+**Measured** (a debug build of the arm's store: the rows in use and the
+paragraphs they hold, read from the table at the store's first paragraph):
+
+A debug probe (`W16DEFS=-DW16_STODBG`, not shipped) writes the rows in use
+and each row's start and paragraphs to port E9h (QEMU `-debugcon`) at the
+start of every `w16_load` (`B`) and at the end of `w16_freeprog` (`E`).
+`DLLUSE.EXE` (W16DLL.DLL and W16DLL2/3 loaded, `make win16fixtures`),
+kern_mega, QEMU 16 MB, the program ended with Enter:
+
+| | rows at `B` | rows at `E` |
+|---|---|---|
+| before (a8dcb0b64 plus the probe) | 0 | **1** (a library's module record, 10 paragraphs) |
+| after | 0 | **0** |
+
+`MSDOS.EXE` (Windows 3.0's, two imports WIN16 lacks, so its names are in
+the store) ended with File > Exit: 0 rows at `E`. WordPerfect itself
+cannot be ended today (its system-modal box, wall 12, is up), so its start
+only shows the growth: 0 rows at the launcher's load, 16 at WordPerfect's
+and 24 at the next.
+
+##### 124.34.1.8 The missing-import names are in the store on the arm
+
+`w16_mtxt` (`W16_NMISS` x `W16_MTXT` bytes) is a block of the store on
+`kern_mega`, and `W16_NMISS` is **64** there again (§124.34.4.7 took it to
+32 to pay for the larger GDI tables).
+
+- **A selector in the context.** `w16_mtxs` (2 bytes of bss) takes `w16_mtxt`'s
+  place in the range of §124.28.2's context list that begins at `w16_nmiss`,
+  so each task has a block of its own, as it had names of its own.
+- **Made at the first missing import** (`w16_missbind`): `w16l_tnew` of
+  `W16_NMISS * W16_MTXT` bytes, 1,024 on the arm, two 512-byte units of the
+  store, zeroed. A program with no missing import makes no block. A refused
+  bind (no block) counts as the table being full (§124.12's refusal).
+- **Given back** at the task's end (`w16t_end`) and at the last program's
+  (`w16l_endall`), with `[w16_nmiss]` = 0, so a program started in the same
+  instance names its imports into a fresh block.
+- **Reading a name:** `w16_mslot` answers the slot's OFFSET in the block
+  (DI = slot * 16); the sites read it as `ES:DI` with ES = `[w16_mtxs]`
+  (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
+  name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
+  is `w16_mtxt`'s address, the segment DS.
+- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
+  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
+  selector would need the descriptor tables. A trace build already trades
+  `W16_NMISS` for its ring's room (§124.17.4).
+
+**Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
+(`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot
+table that was there); image 38,920 -> 38,967 (+47: `w16_freeprog`'s two
+calls, the names' free at a task's end, `w16_missed`'s copy loop); image +
+bss 64,990 -> 64,527, **497 bytes spare** under `APP_MAX_SIZE` (was 34).
+Part 5 19,668 -> 19,818 (+150: `w16l_endall`, `w16l_mtxget`,
+`w16l_mtxfree`, and `w16l_missslot`'s 64 bytes); part 3 and part 9 are
+unchanged (64,635; 42,876). Real mode is **byte-identical** (`WIN16.O88`
+compares equal): every change is under `PKG_MEGA` or `W16_MSTO`.
 
 #### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
 
