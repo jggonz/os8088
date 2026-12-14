@@ -8596,15 +8596,15 @@ HUMAN_K_FITTED = True           # the recordings' fit (26.11), not a placeholder
 # so a fast turn overshoots as the owner's did; its factor is fitted
 # THROUGH the bot (the owner's recordings are RR_SIMVER 65 and no longer
 # replay): on their matchups (stock WREN v the tier-0 RAIDER x4 and
-# PROWLER, 120 fights) PERSON / BOT is 1.65 where the owner / BOT was
-# HUMAN_K 1.44, so PERSON_K = 1.44 / 1.65 - it is a little slower than the
+# PROWLER, 120 fights) PERSON / BOT is 1.74 where the owner / BOT was
+# HUMAN_K 1.44, so PERSON_K = 1.44 / 1.74 (RR_SIMVER 75; 1.65 at 74) - slower than the
 # owner. HUMAN is 26.12's damped reference - lagged, PREDICTING (it extrapolates the
 # enemy's world position even off the screen), a person's input rate - its
 # own fit over the five recordings, HUMAN_PILOT_K; BOT is wave A0's ENGAGE
 # bot, scaled by HUMAN_K (`ttk --pilot BOT`); LAG is 26.11's undamped probe
 # (no factor fitted: a red arm, not a measure).
 HUMAN_PILOT_K = 1.0
-PERSON_K = 0.87
+PERSON_K = 0.83
 TTK_PILOTS = {'PERSON': (lambda: Person(), 'PERSON_K'),
               'HUMAN': (lambda: Human(), 'HUMAN_PILOT_K'),
               'BOT': (lambda: Bot(1), 'HUMAN_K'),

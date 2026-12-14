@@ -4442,7 +4442,7 @@ SOAK = [
         "(RR_SIMVER 62) puts EARLY's and END's median and 90th and MID's "
         "median inside the acceptance table, and the old formula's rows "
         "fail EARLY; the PERSON (26.17) is the default at PERSON_K and a "
-        "KITE turning x1.6 makes it overshoot more and win 20 points fewer "
+        "KITE turning x1.92 (pitch 2.4x) makes it overshoot more and win 20 points fewer "
         "(red arm: the BOT on the same fits loses at most 10); the HUMAN "
         "reference pilot (26.12) stays at factor 1.0, its input word changes "
         "at most once in HUMAN_GAP ticks, "
