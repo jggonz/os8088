@@ -7020,7 +7020,7 @@ or sold leaves them; `slot_thing` carries none):
 
 | stat | as flown (`rrship.up_den`; the guest's `rd_mden`) | a WREN | a KITE |
 |---|---|---|---|
-| 1 TURN | `turn_rate`: `min(255, max(tr x (5 + g) / 5, tr + g))` - **+20 / 40 / 60%** (26.15; was +10 / 20 / 30%) | 140: 168 / 196 / 224 | 160: 192 / 224 / 255 |
+| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%** (`RR_SIMVER` 75, 26.16.1; 26.15's +20 / 40 / 60% beside the faster pitch turned a KITE "much too quickly") | 140: 154 / 168 / 182 | 160: 176 / 192 / 208 |
 | 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (10 + g) / 10, sp + g))` - +10 / 20 / 30% (26.15; was +5 / 10 / 15%) | 2700: 2970 / 3240 / 3510 | 4200: 4620 / 5040 / 5460 |
 
 Integers, floors, after the parts and the SHIELD's and PLANT's grades and
@@ -35630,7 +35630,8 @@ for JINK and `RD_CAPSTEP`):
    or slowing alone (cool 9-10) left it unbeatable from tier 5.
 5. **UPGRADES THAT MOVE A FIGHT** (`rrship`; 12.7.5.2, 11.2, 15.10.3): the
    DRIVE's **TURN +20 / 40 / 60%** (`DRV_TURN_DEN` 5, was +10/20/30%: "turn
-   rate is king"), **SPEED +10 / 20 / 30%** (`DRV_SPEED_DEN` 10, was
+   rate is king"; **back to +10 / 20 / 30% at `RR_SIMVER` 75, 2026-12-14**,
+   beside 26.16's faster pitch - 26.16.1), **SPEED +10 / 20 / 30%** (`DRV_SPEED_DEN` 10, was
    +5/10/15%, which moved no fight), the SHIELD's **CAPACITY +40 a grade**
    (`UPS_CAP_STEP`, `RD_CAPSTEP`, was 25; STN's OUTFIT panel and
    `rd_derive` read the one equate), and the perk **JINK x4** (`JINK_SH`
@@ -35827,7 +35828,8 @@ half as long again (165). The enemy flies BALANCED, its step 3.
 **3. PITCH FASTER THAN YAW** (the player; amending 12.5.1): a tick the
 turn accumulator carries turns PITCH a whole step on the cycles whose `cyc
 & PITCH_MASK` (1) is 0 and a half step on the others - **x1.5** - yaw and
-roll as before; no state. x2 (`PITCH_MASK` 0) was flown too: the enemy on
+roll as before; no state. (**x1.25 since `RR_SIMVER` 75, 2026-12-14:
+`PITCH_MASK` 3 - 26.16.1.**) x2 (`PITCH_MASK` 0) was flown too: the enemy on
 screen 1-2 points longer than x1.5, but the grade-3 WREN won less (90 /
 94 / 83 at tiers 3-5 against 98 / 98 / 94 - the HUMAN pilot overshoots).
 **The enemy's pitch** the same way (`EPITCH_RULE`, a host-only switch,
@@ -35984,6 +35986,132 @@ tier 7: 5, not 6), `t_regulus_flee`, `t_regulus_civil`, `t_regulus_ttk`;
 `rrsim --selfcheck` (64 hits of a 2-damage beam do `2 x TS_DMG[t]`, 64 x
 the truncation without the carry - its red arm; the curve, 73's rows
 failing it; the minimum step on a stat of 2, the formula alone its red arm).
+
+#### 26.16.1 AMENDED 2026-12-14: THE TURN RETUNED - pitch x1.25, TURN +10 / 20 / 30% (`RR_SIMVER` 75; normative: `tools/rrsim.py` `PITCH_MASK`, `pitch_ratio`; `tools/rrship.py` `DRV_TURN_DEN`, `emit_dtab`'s turn assert)
+
+**The report** (the owner, a KITE at tier 3, the same day): *"it is
+turning, as you would expect, much too quickly with the new tuning. Let's
+turn the up/down increase to 1.25x instead of 1.5, and then also, I think
+we retuned the turning upgrades so they were 20-40-60, which was probably
+needed at the time but less so now; 10-20-30 would mean the KITE's end
+turn rate, vertically, would be about the same as it was at a tier 3 being
+at 60? i.e. 1.25*1.3 = 1.625, instead of 1.6."* And at x1.5 one frame's
+turn could carry the crosshair over the whole enemy on screen - the shots
+are aimed, nothing snaps.
+
+**The changes** (no new state, no new code):
+
+1. **PITCH x1.25**: `PITCH_MASK` 1 -> **3** - a carried tick turns pitch a
+   WHOLE step on the cycles whose `cyc & 3` is 0 (one cycle in four) and a
+   half step on the other three: (3 x 1/2 + 1) / 4 = **5/8 of a step, a
+   half step's x1.25 exactly** over every four cycles (`pitch_ratio` = 5/4
+   over the cycle count's 256 values; `rrsim --selfcheck` holds it, and
+   holds `PITCH_MASK` 1 to 3/2 - its red arm). FLT's `test byte [FS_cyc],
+   FPITCH_MASK` reads the emitted equate: **0 bytes**.
+2. **TURN +10 / 20 / 30%**: `DRV_TURN_DEN` 5 -> **10** (`RD_DTURN`, the
+   guest's `rd_mden` reads it), SPEED's own 10 unchanged. With the two
+   denominators equal STN's DRIVE pane could no longer tell TURN from
+   SPEED by BX for its 255 clamp - and at +30% no class needs one (the
+   largest, the CORSAIR's and MASTIFF's 171, is 222 at grade 3), so the
+   clamp is gone and `rrship.emit_dtab` refuses a class whose grade-3 turn
+   passes 255 (`rd_derive` keeps its own clamp). QUICK SKIRMISH's PLAYER
+   TIER follows (`skirm_fit`: a grade-3 WREN TURN 224 -> **182**).
+
+**The effective turn** (degrees a second, unladen, scaled from 26.15's
+35.6 for the stock WREN; yaw / pitch, and x the class's stock yaw):
+
+| class | grade | before (74): turn_rate, yaw / pitch | **after (75)** |
+|---|---|---|---|
+| WREN (140, `turn_k` 4) | 0 | 140: 35.6 / 53.4 (x1.00 / x1.50) | 140: 35.6 / **44.5** (x1.00 / **x1.25**) |
+| | 1 | 168: 42.7 / 64.1 (x1.20 / x1.80) | 154: 39.2 / 48.9 (x1.10 / x1.375) |
+| | 2 | 196: 49.8 / 74.8 (x1.40 / x2.10) | 168: 42.7 / 53.4 (x1.20 / x1.50) |
+| | 3 | 224: 57.0 / 85.4 (x1.60 / x2.40) | 182: 46.3 / **57.9** (x1.30 / **x1.625**) |
+| KITE (160, `turn_k` 3) | 0 | 160: 81.4 / 122.1 (x1.00 / x1.50) | 160: 81.4 / **101.7** (x1.00 / **x1.25**) |
+| | 1 | 192: 97.6 / 146.5 (x1.20 / x1.80) | 176: 89.5 / 111.9 (x1.10 / x1.375) |
+| | 2 | 224: 113.9 / 170.9 (x1.40 / x2.10) | 192: 97.6 / 122.1 (x1.20 / x1.50) |
+| | 3 | 255: 129.7 / 194.5 (x1.59 / x2.39, capped) | 208: 105.8 / **132.2** (x1.30 / **x1.625**) |
+| CORSAIR (171, `turn_k` 4) | 0 | 171: 43.5 / 65.2 (x1.00 / x1.50) | 171: 43.5 / **54.4** (x1.00 / **x1.25**) |
+| | 1 | 205: 52.1 / 78.2 (x1.20 / x1.80) | 188: 47.8 / 59.8 (x1.10 / x1.37) |
+| | 2 | 239: 60.8 / 91.2 (x1.40 / x2.10) | 205: 52.1 / 65.2 (x1.20 / x1.50) |
+| | 3 | 255: 64.8 / 97.3 (x1.49 / x2.24, capped) | 222: 56.5 / **70.6** (x1.30 / **x1.62**) |
+
+So the grade-3 KITE's pitch is x1.625 its stock yaw - the owner's sum -
+against 26.15's grade-3 turn on both axes, x1.59 (the 255 cap), and 74's
+x2.39.
+
+**Measured** (`rrsim.py balance --pooled`, the HUMAN pilot, 8 rows x 8
+seeds a tier, 74 -> 75; won % / on screen %, tiers 3 / 4 / 5 / 6 / 7):
+
+| fit | won %, 74 -> 75 | on screen %, 74 -> 75 | damage taken %, 74 -> 75 |
+|---|---|---|---|
+| WREN stock | 89/62/75/61/25 -> 84/62/75/59/25 | 85/90/91/91/93 -> 82/88/90/90/92 | 76/80/80/80/83 -> 78/80/80/80/83 |
+| WREN G1 | 91/83/62/50/50 -> 88/84/53/50/50 | 92/93/93/93/94 -> 87/88/89/90/91 | 32/49/53/65/76 -> 38/56/57/68/76 |
+| WREN G2 | 95/89/95/89/50 -> 97/97/97/84/52 | 95/95/95/94/95 -> 90/91/89/90/91 | 19/29/44/48/65 -> 22/31/45/50/68 |
+| WREN G3 | 97/98/94/91/81 -> **100/100/100/97/94** | 97/96/96/97/97 -> 93/93/92/91/93 | 13/20/28/38/49 -> 14/19/29/39/49 |
+| KITE stock | 98/100/100/98/72 -> 95/95/97/100/77 | 96/97/97/97/96 -> 98/98/97/97/97 | 79/91/93/92/99 -> 74/86/91/91/98 |
+| KITE G1 | 94/94/95/95/83 -> 83/84/81/78/77 | 93/93/92/92/91 -> **98/98/98/98/97** | 56/75/84/89/98 -> 46/62/74/81/94 |
+| KITE G2 | 86/84/84/83/84 -> 94/94/89/81/86 | 87/85/84/84/81 -> **97/96/96/96/96** | 42/54/65/74/88 -> 32/43/55/65/79 |
+| KITE G3 | 95/91/94/88/81 -> **100/100/98/100/100** | 79/79/78/78/77 -> **91/90/91/90/90** | 29/39/50/56/71 -> 21/30/37/43/55 |
+| CORSAIR stock | 95/89/75/73/52 -> 92/94/75/75/50 | 91/93/94/94/95 -> 90/91/92/93/94 | 57/65/71/75/79 -> 58/68/72/76/79 |
+| CORSAIR G1 | 89/81/81/64/50 -> 91/86/81/64/50 | 96/96/96/96/96 -> 92/93/93/93/94 | 28/45/50/60/73 -> 30/46/50/61/74 |
+| CORSAIR G2 | 89/89/81/83/70 -> 98/95/95/92/78 | 99/98/98/98/98 -> 95/96/95/96/97 | 20/26/41/47/60 -> 20/27/42/47/59 |
+| CORSAIR G3 | 100/94/95/91/83 -> 100/97/98/94/83 | 97/99/98/98/99 -> 95/97/95/97/98 | 12/18/26/34/47 -> 13/19/27/35/46 |
+
+(G1-G3: QUICK SKIRMISH's PLAYER TIER, `--fits skirm:<class>`; the stock
+rows are `--fits stock`'s.) So: (1) **the over-turn was real and it is
+gone** - at 74 the KITE's graded fits kept the enemy on screen LESS the
+more TURN they bought (93 -> 85 -> 78%: the HUMAN pilot overshoots a pitch
+of x2.1-2.4), and now 96-98% at grades 0-2 and 90-91% at grade 3, the
+grade-3 KITE's wins 81-95 -> 98-100%; (2) the WREN and the CORSAIR lose
+2-6 points of on screen at grades 1-3 (the slower pitch) and win the same
+or more - grades 2-3 win 81-100% of every class's fights at tiers 3-6,
+the grade-3 WREN 94-100% at every tier; (3) the stock rows move up to 5
+points either way (the pitch alone): a stock WREN 89 -> 84% at tier 3;
+(4) the late tiers
+stay dangerous for stock and grade-1 fits (25-59% won at tiers 6-7 for a
+WREN). The grade-1 fits' won share falls where they turn back less (KITE
+G1 94 -> 77-84%: more fights end neither won nor lost, 0% lost at every
+tier).
+
+**The upgrades** (`--fits wren`, a FLINT WREN, 6 rows x 6 seeds, tiers 3 /
+4 / 5; won %, on screen % in brackets): stock 86/50/67 (84/89/91) ->
+78/50/67 (80/87/90); **TURN3 94/64/67 (96/97/97) -> 92/64/67 (91/93/95)**;
+SPEED3 100/94/69 -> 100/94/69; RATE3+PWR3 100/94/92 -> 97/100/94; SHLD
+CAP3 100/56/67 -> 94/56/67; JINK 97/50/67 -> 89/50/67; ALL 86/86/86 ->
+97/100/94. TURN3 still keeps the enemy on screen 5-11 points longer than
+the stock FLINT and wins 14 points more at tiers 3-4.
+
+**`t_regulus_ttk`'s UPGRADES HELP** (4 MID rows x tiers 3-4 x 4 seeds)
+holds at its old thresholds - no retarget: TURN3 against the stock FLINT
+WREN, 74 -> 75: won 65.6 / 62.5 -> 65.6 / 59.4, lost 31.2 / 37.5 -> 34.4 /
+40.6, damage 89.0 / 95.6 -> 91.3 / 97.1 (it takes **5.8** points less, the
+rule's `UP_DMG` 5), on screen 94.5 / 81.1 -> 89.1 / 78.3 (**+10.8**,
+`UP_SCR` 10). Both margins are thin now - a further cut to TURN should
+expect to move them. SPEED3 (93.8 / 6.2) and RATE3+PWR3 (100 / 0)
+unchanged in kind.
+
+**`ttk --check`** (HUMAN, 6 seeds, 74 -> 75; ENGAGE median / 90th s, won
+/ lost %): EARLY 46 / 75, 97 / 0 -> **47 / 79, 99 / 0**; MID 62 / 105, 79
+/ 0 -> **63 / 106, 75 / 0**; LATE 37 / 94, 92 / 3 -> **37 / 95, 92 / 3**;
+END 97 / 141, 90 / 10 -> **96 / 141, 92 / 8** - every band MEETS,
+`TTK_TARGET` unchanged.
+
+**Lockstep and versions.** **`RR_SIMVER` 75**; every `tests/regulus/*.rrc`
+re-made (58 of 59 moved; `t_regulus_sim`'s every rule still exercised).
+Re-seeded: `t_regulus_flee`'s held chase gunship v raider **s2** (s4's
+raider is killed now, held 244 ticks; s2 escapes, held 652);
+`regulusframe`'s corsair.fwl v raider **s4**, corsair.vgl v fighter **s2**,
+corsair.arb v gunship **s1** (s1, s7, s4 ended inside their 400 frames on
+the host's sweep). `t_regulus_ait`'s PASS 2 flights equal the guest; RED
+ARMS `PITCH_RULE` off and **`PITCH_MASK` 1** (74's x1.5) each part a
+flight. `t_regulus_dturn`'s host reference now steps the cycle count
+(three ticks a cycle, as `tick` does): held at 0 since 74 it paid pitch a
+whole step every tick and its lag bound (24 half steps) failed at 43.8;
+stepped, the worst lag is 12.3 half steps at x1.25 (22.8 at 74's x1.5).
+No `RR_ABI` change (an equate's value in the generated includes).
+FLT **0 bytes** (23,782); STN **-12** (the DRIVE pane's clamp: 49,490 ->
+49,478 image, `t_regulus_budget`'s STN ratchet 58,446 -> 58,434); SCR,
+SHL, NAV 0; REGULUS NEEDS unchanged by this pass.
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

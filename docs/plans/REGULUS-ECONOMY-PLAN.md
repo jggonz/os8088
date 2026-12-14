@@ -553,6 +553,21 @@ here so they are not lost. None of them is built.
   RESERVE CAN arriving by run 2-3, the competent player's run 4 strands less
   (33% -> 8%) and is killed more (67% -> 92%) - the fuel wall
   becomes the combat wall at tier 4 (the combat balance's business).
+- **THE TURN RETUNED** (the owner, a KITE at tier 3, 2026-12-14: *"it is
+  turning ... much too quickly with the new tuning"*). **DONE 2026-12-14
+  (REGULUS-SPEC 26.16.1, `RR_SIMVER` 75; `RR_ABI` unchanged; FLT 0 bytes,
+  STN -12)**: the player's pitch x1.5 -> **x1.25** (`PITCH_MASK` 3: a whole
+  step one cycle in four, 5/8 of a step exactly) and the DRIVE's TURN
+  +20/40/60% -> **+10/20/30%** (`DRV_TURN_DEN` 10), so a grade-3 KITE
+  pitches x1.625 its stock yaw (26.15's x1.59, 74's x2.39). At 74 the
+  graded KITE kept the enemy on screen LESS the more TURN it bought (93 ->
+  78%: the pilot overshot); now 90-98% at every grade and the grade-3
+  KITE wins 98-100% at tiers 3-7 (was 81-95). Grades 2-3 of every class
+  win 81-100% at tiers 3-6; stock fits move up to 5 points (a stock WREN
+  89 -> 84% at tier 3). TURN3 still helps a MID fight at the old
+  UPGRADES HELP thresholds, by thin margins (on screen +10.8 for 10,
+  damage -5.8 for 5). The KITE's strength (stock 95-100% to tier 6)
+  stays open for the grades' price.
 - **COMBAT BALANCE PASS 2** (the owner, 2026-12-14: *"the mid-late game
   combat still just murders everything ... the enemy ships scale up too
   much for current player ships to handle"*). **DONE 2026-12-14

@@ -35,13 +35,15 @@ count:
   * (RR_SIMVER 74, REGULUS-SPEC 26.16) COMBAT BALANCE PASS 2: flights at
     tiers 4-7 with the player's ROUTING held BAL, SHD and WPN equal the
     reference - FRACTIONAL DAMAGE (fl_dmgt), the doubled and HELD
-    extension, the shield delay's step by routing, the player's pitch x1.5;
+    extension, the shield delay's step by routing, the player's pitch x1.25
+    (x1.5 at 74; RR_SIMVER 75);
     RED ARMS, the reference's rule taken out, each part a flight from the
     guest: the carry (FRAC_CARRY), the hit's scaling (FRAC_RULE), the
     doubling (EXT_RULE), the hold (EXT_HELD - and with it off TURN AND
     FIGHT is seen again: under the hold no tier's row reaches it, its
     commitment outlasting the break's turn, 26.16), the step by routing
-    (ROUTE_DSTEP 3 3 3), the pitch (PITCH_RULE).
+    (ROUTE_DSTEP 3 3 3), the pitch (PITCH_RULE), and the pitch at 74's
+    x1.5 (PITCH_MASK 1: the guest's own mask is 75's).
 
     python3 tests/unit/t_regulus_ait.py
 """
@@ -339,7 +341,8 @@ def main():
             ("EXT_HELD", False, PASS2, "the extension held"),
             ("ROUTE_DSTEP", (3, 3, 3), [c for c in PASS2 if c[9] != S.ROUTE_BAL],
              "the shield delay's step by routing"),
-            ("PITCH_RULE", False, PASS2, "the pitch x1.5")):
+            ("PITCH_RULE", False, PASS2, "the pitch x1.25"),
+            ("PITCH_MASK", 1, PASS2, "the pitch x1.25, not 74's x1.5")):
         keep = getattr(S, nm)
         setattr(S, nm, val)
         tb = Seen()
