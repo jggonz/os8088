@@ -36,7 +36,8 @@ combat balance is read off, so this row holds the instrument itself:
     SPEED and RATE+POWER at grade 3 wins more, loses less or takes less
     of a MID fight than a stock WREN's (rrsim's balance bench), TURN keeps
     the enemy on screen longer, and SHIELD CAPACITY and JINK buy time under
-    fire (PASSIVE); RED ARM: RR_SIMVER 72's SPEED grades move no fight.
+    fire (PASSIVE); RED ARM: RR_SIMVER 72's SPEED grades win 10 points fewer
+    MID fights than the grades built (RR_SIMVER 74).
 
     python3 tests/unit/t_regulus_ttk.py
 """
@@ -323,10 +324,14 @@ def main():
     finally:
         R.DRV_SPEED_DEN = keep
     e = red["SPEED3"]
-    check(not helps(e, st0),
-          "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) move no MID fight - won %.0f%%, "
-          "damage %.0f%%, %.0f%% a minute" % (e["won"], e["dmg"], e["rate"]),
-          "if the old grade passes, the check cannot tell an upgrade that helps")
+    # (RR_SIMVER 74, 26.16: with the flatter tier curve the old grades move a
+    # MID fight a little too - 62 -> 75% won - so the arm is the gap: the
+    # grades built win UP_WON points more than RR_SIMVER 72's)
+    check(e["won"] <= up["SPEED3"]["won"] - UP_WON,
+          "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) win %d points fewer MID fights "
+          "than the grades built - %.0f%% against %.0f%% (stock %.0f%%)" % (
+              UP_WON, e["won"], up["SPEED3"]["won"], st0["won"]),
+          "if the old grade wins as much, the check cannot tell an upgrade that helps")
     print("t_regulus_ttk: %.0f s" % (time.time() - t0))
     done("t_regulus_ttk")
 

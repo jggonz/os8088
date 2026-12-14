@@ -6185,6 +6185,12 @@ over 18 ticks (12.3).
 
 ### 12.5.1 The player's turn (`RR_SIMVER` 54)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): PITCH is paid faster than yaw and roll** - a tick
+the shared `tacc` carries turns pitch a WHOLE step (shift `turn_k`) on the cycles whose
+`cyc & PITCH_MASK` (1) is 0 and a half step on the others, x1.5 on the average; yaw and
+roll as below. No state is added (the cycle count decides); the dust (12.5.1.1) publishes
+what is owed at the old rate and its lag folds the difference back in.
+
 The owner's report: holding a turn, the dust "jumps, jumps, pauses,
 jumps". Up to `RR_SIMVER` 5 an axis turned only on its own phase - pitch on
 phase 0, yaw on 1, roll on 2 - in whole steps (`2^-turn_k` rad), so a held
@@ -20811,6 +20817,11 @@ today; a player livery is an open ART question, not a contract.
 
 ### 19.2 The stat block 22, power, routing, armour and the drive (`RR_SIMVER` 22)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): ROUTING moves the shield's DELAY too** - the player's
+`pdelay` counts down by `ROUTE_DSTEP` = 3 / 6 / 2 a phase-2 tick routed BAL / SHD / WPN
+(half the delay on SHD, half as long again on WPN; FLT's `fl_rdst`). The enemy flies
+BALANCED, its step 3 as before.
+
 **`STAT22`** (44 bytes; was 43): `shield_rech` and `energy_rech` are gone;
 `plant` takes `shield_rech`'s byte (10), `armour` takes `energy_rech`'s
 (16), and **`drive`** is appended (43). Every other field keeps its offset:
@@ -34492,6 +34503,13 @@ hold's countdown) and `ppark` (the player's parked count).
 
 ### 26.3 PRESSURE, COMMITMENT and TURN-AND-FIGHT (BUILT - wave A1; as built in 26.9)
 
+**AMENDED by 26.16 (`RR_SIMVER` 74): THE EXTENSION IS HELD** - no TURN AND FIGHT draw while a
+BREAK flies its straight extension (`ai_timer <= extend_t`). The turn-back is left to the
+break's turn and EVADE - and every tier whose `turnback` is over 0 (3-7) commits for
+longer (`commit_t` 10-18) than a break's turn (`break_t` 8-12) and EVADE is entered only
+PRESSED, so no tier's row reaches it today (measured: 0 turn-backs over 1,800 flights).
+The rule and the column are kept; whether to give it a window back is the owner's (26.16).
+
 - **Pressure.** `damage()` adds `(shield + hull points taken) >> 2`
   (saturating) to `epress` as it resets `hit_age`; phase 2 takes
   `PRESS_DECAY` (*proposed* 1) off it every decision. Chip damage is
@@ -34607,6 +34625,11 @@ HOST check (`t_regulus_sim`'s group, seconds of host time), not an
 emulator row.
 
 ### 26.6 The knobs (`rrsim.AIT`, `TIER_SCALE`; all host-side)
+
+**AMENDED by 26.16 (`RR_SIMVER` 74)**: `TIER_SCALE`'s dmg column scales each enemy HIT as it
+lands (FRACTIONAL DAMAGE, the 1/64ths carried), not the mount at the spawn; the hull/shield
+row is 40 50 62 100 125 160 210 280% and the dmg row 26 32 40 50 60 72 86 104 /64, held to
+`tier_curve_problems`; from tier 4 a profile's `extend_t` is doubled at the spawn.
 
 `AIT`, *proposed* starting values (tier 0..7):
 
@@ -35391,6 +35414,12 @@ integration tip (C1/C2, `RR_ABI` 174) the launch claim reads 401 KB
 24,416.
 
 ### 26.14 AS BUILT: THE TIER'S MINIMUM STEP - no tier rounds to nothing (`RR_SIMVER` 70, 2026-12-13; the owner's decision; normative: `tools/rrsim.py` `tier_scaled`, `TIER_STEP`, `tier_order_problems`, `enemy_tier`; FLT's `fl_tsv`, `fs_tstep`)
+
+**AMENDED by 26.16 (`RR_SIMVER` 74): the step is hull's and shield's only.** A mount's dmg is
+no longer scaled at the spawn - FRACTIONAL DAMAGE scales each hit with its 1/64ths carried, so
+no tier rounds a beam to nothing and the step has nothing left to do there (`TS_STEPPED` (0, 1),
+`fs_tstep`'s dmg column 0, `fl_tier`'s `.d` gone; `tier_order_problems` proves hull, shield
+and armour). The tables below are `RR_SIMVER` 70's.
 
 **The report** (the owner's tier-7 PROWLER v CORSAIR recording, 2026-12-13;
 docs/plans/REGULUS-ECONOMY-PLAN.md, *Tier damage rounds to nothing*):

@@ -8229,14 +8229,28 @@ def ttk_k():
 # fight is short; the STOCK ship's at the same tiers is the long one
 # (`rrsim.py balance`: a stock WREN's MID fights 197-226 s, won 73% / 45%).
 # Was MID 105-210 / 280, LATE 180-300 / 380, END 240-360 / 450.
+# COMBAT BALANCE PASS 2 (RR_SIMVER 74, 26.16; the owner: "the enemy ships
+# scale up too much for current player ships to handle"): LATE's median
+# floor 45 -> 30 s - the hull row's tiers 5-6 are 160/210% (were 300/340%),
+# so the upgraded LATE fit (SCEPTRE, grade 2) kills its tier-5-7 fights in
+# 37 s on the median; the stock fits are the long fights there (175-265 s).
 TTK_TARGET = {
     'EARLY': dict(med=(45, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
     'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
-    'LATE': dict(med=(45, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
+    'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
     'END': dict(med=(60, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
 }
 EXPLOIT_K = 1.25
 EXPLOIT_LOST = 20               # points
+# (RR_SIMVER 74, 26.16) A FIGHT OVER BEFORE IT HAS TACTICS: a matchup the
+# player wins EVERY time and loses NOTHING in, under EXPLOIT_QUICK human s
+# on the median, both parked and engaged, has no better way to fight - the
+# enemy is dead before a parked answer (park_t) can matter. Measured: the
+# MID and LATE CORSAIR v the tier-3-7 fighter, 36 / 47 s and 26 / 26 s, won
+# 100%, lost 0% - parking 'beat' engaging by ten seconds of approach.
+# And parking is not the better way when it wins LESS or loses MORE (the
+# rule's other two lines judge by how much; this by which way)
+EXPLOIT_QUICK = 60
 
 
 def _ttk_rec(cls, gun=0, alt=0, gup=(), aup=(), sup=(), pup=()):
@@ -8655,7 +8669,15 @@ def ttk_exploit(band, out):
         if not ev or not pv:
             continue
         e, k = ttk_summary(ev), ttk_summary(pv)
-        ok = (k['med'] >= e['med'] * EXPLOIT_K
+        quick = (max(e['med'], k['med']) < EXPLOIT_QUICK and min(e['wonp'], k['wonp']) == 100
+                 and max(e['lostp'], k['lostp']) == 0)
+        # (74) ...and parking is not BETTER when it wins less or loses more,
+        # or ties both under 100% won - the medians then time the runners'
+        # escapes, not the player's fight (WREN.SCP v the LATE raider/2:
+        # 25 / 28 s, won 66% either way)
+        worse = (k['wonp'] < e['wonp'] or k['lostp'] > e['lostp']
+                 or (k['wonp'] == e['wonp'] < 100 and k['lostp'] == e['lostp']))
+        ok = (quick or worse or k['med'] >= e['med'] * EXPLOIT_K
               or k['lostp'] >= min(100, e['lostp'] + EXPLOIT_LOST)
               or k['wonp'] <= e['wonp'] - EXPLOIT_LOST)
         if tg['parkwin'] and k['wonp'] > e['wonp']:
