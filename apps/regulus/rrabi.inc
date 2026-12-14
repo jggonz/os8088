@@ -2129,6 +2129,9 @@ RRSV_RUNRAM     equ 30          ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): in a
                                 ;   No read, any bracket; ask again after a door.
                                 ;   BX: the LEAST machine's bytes of it (RR_ABI
                                 ;   133, 23.14.1: every card loads the same sets)
+                                ;   - RR_ABI 189, 23.20: CX the same (RRE_ESEG
+                                ;   less the head, every machine) and DX THE
+                                ;   MISSION SEGMENT (RRE_MSEG bytes behind it)
 RRSV_ENCRD      equ 31          ; THE ENCOUNTER SETS' READ (REGULUS-SPEC 23.14.3):
                                 ;   ES:DI -> THE RUN'S RAM's head ('EN', its list
                                 ;   of CX rows: dw where, dw bytes, dd the set's

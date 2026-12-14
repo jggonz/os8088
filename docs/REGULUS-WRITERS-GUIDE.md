@@ -567,6 +567,18 @@ the run, even a run that ends in death a minute later.
 
 ### 4.8 Content groups: what every run loads, and moving content between them (REGULUS-SPEC §23.19)
 
+**Since REGULUS-SPEC §23.20 (2026-12-14) EVERY RUN LOADS EVERY MISSION.** You
+still write a faction's missions in its group's file, beside its encounters,
+exactly as below - but the build splits each mixed group in two: its
+MISSIONS (the headers, steps, offer and step talks, and any `MG..PITCH`
+giver encounter that `mission N`s them) go into THE MISSION REGION, read
+whole into a segment of its own every run, and its ENCOUNTERS stay a group
+the roll draws. Two consequences for a writer: a giver encounter must be
+named `MG<n>PITCH` (the build finds givers by that name and refuses a
+`mission N` left in an encounter part), and the mission region has a size
+limit (`RRE_MSEG`, 54 KB; the build stops past it - `rrbudget` prints the
+spare). `mission N` still counts the headers of the talk's own group.
+
 The disk holds more content than a run's RAM. Every set is one of two
 kinds:
 

@@ -7971,6 +7971,23 @@ reads instead of six. The choice between the ways, the sizes and three
 sets versus four is the owner's; nothing was built past the contract
 (docs/plans/REGULUS-MSN-SPLIT-PLAN.md).
 
+The owner chose the next morning, and simplified it further than the plan
+had: *"If we can fit every mission, then that can become one read - one
+set. No rolls on which ones fit - because they all fit."* So there is no
+balanced split and no mission roll at all. The build cuts each faction's
+group in two - its missions go to a MISSION REGION at the end of the pack,
+its encounters stay a group the roll draws - and every run reads the whole
+region in one call straight into a 54 KB segment behind the 36 KB home.
+Two small tricks carry it: a set's place is always even, so bit 0 of a
+pool row's words is free to name the segment, and before the missions are
+read the mission segment is empty, so it serves as the encounter read's
+staging room (54 KB instead of 13-17 KB), which is why the encounter half
+also collapses to one read. Measured over 200 galaxies: every one of the
+78 missions in every run (49 before), 140 encounters (109), two reads
+(six), for 27 KB of the launch claim and about 30 more sectors on the
+disk. NAV grew 270 bytes, STN 71, SCR 45, the spine 91; old saves lose
+their open missions once, through the content fence that already existed.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -1,132 +1,115 @@
 # REGULUS RUN - THE SPLIT: a mission segment and an encounter segment
 
-**Status (2026-12-14): WAVE 0 DONE - the measurements and the contract
-draft (REGULUS-SPEC 23.20). STOPPED for the owner's decision**: measured,
-the design as written does not raise what a run offers, because THE POOL
-(255 records a run, a byte's index) is already full on the mean galaxy
-(252.9 of 255) - see *The finding* below. Waves 1-3 are planned against
-way B of SPEC 23.20.3 and wait on the owner's choice.
-
-Where this plan and REGULUS-SPEC differ, the SPEC is the contract (cited
-as `SPEC n`). The diary entry is in
-[../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md).
+**Status (2026-12-14): BUILT - waves 0-3 on one branch, `RR_ABI` 189.**
+REGULUS-SPEC 23.20 is the contract (cited as `SPEC n`); where this plan and
+the SPEC differ, the SPEC is right. The diary entry is in
+[../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md). What is left
+open is the last section; when the owner signs it off this plan moves to
+`completed/`.
 
 ## The brief (the owner, 2026-12-13)
 
-Two segments of THE RUN'S RAM - missions ~55 KB, encounters ~25 KB - out
-of the launch claim's headroom (REGULUS NEEDS 416 of 454 KB). Mission
-sets and encounter sets each in a contiguous region of `REGULUS.ENC`;
-3-4 mission sets of ~20 missions, each balanced over the six factions and
-the generics, 2-3 loaded a run; a giver encounter in its mission's set.
-One pool table with a segment bit a row; THE BASE reachable from both;
-fewer disk regions so fewer `int 13h` calls. kern_mega's second segment a
-second selector. The aim: missions repeat less.
+Two segments of THE RUN'S RAM - missions and encounters - out of the launch
+claim's headroom (REGULUS NEEDS 416 of 454 KB). Mission sets and encounter
+sets each in a contiguous region of `REGULUS.ENC`; a giver encounter in its
+mission's set; one pool table with a segment bit a row; THE BASE reachable
+from both; fewer disk regions so fewer `int 13h` calls; kern_mega's second
+segment a second selector. The aim: missions repeat less.
 
-## Measurements (wave 0, this tree: `RR_ABI` 188, `REGULUS.ENC` 85,153 bytes)
+## The decisions (the owner, 2026-12-14, on wave 0's numbers)
 
-Method: `rrenc.ram_load` at `RUN_BUDGET` (65,519) over galaxies 0-199,
-nobody known; each mixed group split by building its mission part
-(headers, steps, the giver encounter, the talks they name) and its
-encounter part as sets of their own against THE BASE; the read count by
-23.19.13's span rule over the rows' file offsets and the free room. The
-two-segment figures come from a model of the plan's layout (the
-encounter roll as `roll_sets`'; the mission sets drawn by the seed).
-Scratch scripts, not committed; wave 1 makes them `rrenc` functions.
+1. **Way B**: mission STEPS leave THE POOL (a step is its header's record +
+   16 x k).
+2. **All missions, one region, one read**: no balanced split, no mission
+   roll - every mission every run, one `READ_AT`.
+3. **The home 36 KB, the mission segment 54 KB**, the latter one build
+   constant (`RRE_MSEG`) to raise toward 64 KB later; the build fails
+   clearly past it; `rrbudget` prints its use.
 
-| | MEASURED today |
-|---|---|
-| missions a run (headers; END MISSION excluded) | 42-56, mean **49.4** of 78 |
-| encounter records a run | 91-127, mean **109.0** |
-| THE POOL | 247-255, mean **252.9** of 255 |
-| sets a run | 22-27, mean 25.0 |
-| `READ_AT`s a run | 5-8, mean **6.2**; 115-162 sectors, mean 138.6 |
-| board missions per faction (galaxies 0-59, means) | MER 5.6/11, GOR 6.0/10, SCW 5.3/9, FED 6.2/10, ORG 3.5/6, KLA 6.5/12 |
-| REGULUS NEEDS | 416 KB of 454 (headroom 38 KB) |
+## Measurements
 
-| bytes | MEASURED |
-|---|---|
-| the 78 missions' parts (229 records: 78 headers, 139 steps, 12 givers) | 42,340 - **~543 a mission** |
-| the mixed groups' encounter parts (120 records) | 25,154 |
-| the encounter-only groups (47 records) | 10,259 |
-| the essentials (charged) | 8,062 |
+Method: `rrenc.ram_load` over galaxies 0-199, nobody known; the reads by
+23.19.13's span rule over the rows' file offsets (MODELLED - the guest's
+algorithm in Python); the bytes off this tree's build.
 
-### The finding
+| | before (`RR_ABI` 188) | after (`RR_ABI` 189) |
+|---|---|---|
+| missions a run (headers, END excluded) | 42-56, mean **49.4** of 78 | 78-80, mean **79.2** (every one, and the meetings') |
+| encounter records a run | 91-127, mean **109.0** | 133-147, mean **140.1** |
+| THE POOL | 247-255, mean **252.9** of 255 | 214-227, mean **220.3** |
+| `READ_AT`s a run | 5-8, mean **6.2** (galaxies 0-59) | **2** |
+| sectors read | 115-162, mean 138.6 | 167-169, mean 168.5 |
+| REGULUS NEEDS | 416 KB of 454 | **443 KB** (headroom 11) |
+| THE ADAPTER'S BLOCK | 151 KB | 177 KB |
+| `REGULUS.ENC` | 85,153 bytes | 86,161 |
+| the mission segment | - | 55,296: the region 42,501 in 25 sets, used 43,524, **spare 11,772** |
 
-THE POOL binds, not RAM. Under the design as written (one pool, steps in
-it) three mission sets leave **68.7** encounters a run (from 109: -37%),
-four leave 11.6. The fix measured best is **B: steps out of the pool** (a
-step is its header's record + 16 x k; 139 rows freed): three sets give
-58.5 missions and 119.3 encounters (pool 200.8), all four give **78.0
-missions and 119.3 encounters** (pool 223.3). C (two index spaces) gives
-the same counts but needs a bit the event entry lacks. SPEC 23.20.3 has
-the table.
+A station's eligible board headers per faction (galaxies 0-199, every node),
+in-system / cross-system: MERIDIAN 12.6 / 3.2 -> **14.5 / 5.3**, GORSE CO
+13.6 / 1.6 -> **16.7 / 2.8**, SCALLYWAGS 12.2 / 2.5 -> **14.0 / 3.9**, THE
+FEDS 12.7 / 2.6 -> **14.6 / 4.1**, THE ORG 12.1 / 1.0 -> **13.8 / 1.7**, THE
+KLANG 12.6 / 3.5 -> **14.6 / 6.2**.
 
-### Sizes proposed (B; SPEC 23.20.4)
+Bytes (images): NAV 33,758 -> 34,028 (+270), SCR 31,896 -> 31,941 (+45),
+STN 49,419 -> 49,490 (+71), SHL 0, the spine 16,211 -> 16,302 (+91).
 
-`RUNRAM_E` 36 KB (the home: head, list, base, END set, meetings, pool
-table, ~26.5 KB of encounter groups) + `RUNRAM_M` 54 KB (the four mission
-sets, 42,340 bytes, ~12.9 KB to grow). The block +26 KB: REGULUS NEEDS
-**~442 of 454** (DERIVED; wave 2 measures it).
+**Wave 0's finding** (kept: it is why the design changed): THE POOL was
+already full, so a second segment alone would only have moved records -
+three mission sets with steps in the pool left 68.7 encounters a run (-37%).
 
-### Reads proposed (B; SPEC 23.20.7)
-
-The encounter region read through the still-empty mission segment (one
-span, 82-85 sectors), then the mission region in place (one span, 84
-sectors): **2 `READ_AT`s a run** against 6.2, ~169 sectors against 139 -
-~+1.3 s of rotation on the 360 KB XT (DERIVED) for 58% more missions.
-
-## The waves (B; each a commit on one branch)
+## The waves
 
 ### Wave 0 - the contract and the measurements
 - [x] Measure today: missions, encounters, pool, reads, per-faction offers.
 - [x] Measure the split: mission vs encounter bytes and records per group.
-- [x] Model the two segments under A, B and C; find what binds.
-- [x] Write SPEC 23.20 (PLANNED) and this plan.
-- [ ] **The owner chooses A, B or C, the sizes and three-vs-four sets** (SPEC 23.20.9).
+- [x] Model the two segments under A, B and C; find what binds (the pool).
+- [x] SPEC 23.20 and this plan; the owner's decisions.
 
 ### Wave 1 - the host model
-Outcome: `rrenc.py pack` builds the two regions and `ram_load` the two
-segments; `rrplay`, `rrmsn`, `rrtalk` read them.
-- [ ] `rrenc`: mission sets built from groups' mission parts, several
-  files a set, a giver's `mission N` renumbered by the builder; the pack's
-  two regions; `SF_MREG`.
-- [ ] `rrenc.roll_sets`/`ram_load` -> two images; the pool without steps,
-  bit 0 of the record word the segment; `pool_take`, `essential_*`,
-  `roll_minimums`, `ENC_BOARDB` per station.
-- [ ] `rrenc.guest_open` and the talk readers with two segments; `rrmsn`'s
-  step as (header, k); `rrplay` on the new pool.
-- [ ] Balance the sets: >= 2 of each faction and >= 2 generics a set,
-  ~20 missions; the selfcheck holds it. RED ARMS: an unbalanced set, a
-  step given a pool row, a giver's N not renumbered, a set past `RUNRAM_M`.
-- [ ] Measure, galaxies 0-199: missions a run and per faction, in-system
-  and cross-system offers per station, encounters a run, the pool, reads -
-  before and after, written here.
-- Verify: `rrenc/rrmsn/rrplay --selfcheck`, `rrtalk --check`, `make`,
-  `t_regulus_enc`, `t_regulus_msn*`, `t_regulus_talk`.
+- [x] `rrenc.split_groups`: each mixed group's ENCOUNTER part (id + 128,
+  rolled) and MISSION part (`SF_MREG`, the pack's last rows, even); talk
+  filters; a giver found by `MG<n>PITCH`.
+- [x] `ram_load` -> two images; the pool without steps, bit 0 the segment;
+  `pool_rec`; the headers' `sraw`; `enc_stage` the home's reserve.
+- [x] `emit_dir`: `ENC_MDIR`, `ENC_MOFF`, `ENC_MBYTES`, `ENC_MROWS`,
+  `ENC_MCHG`, `ENC_SCR`; the stop past `RRE_MSEG`; `ENC_BOARDB` one
+  station's (22 of 64); `roll_minimums` with the region (78 / 65).
+- [x] `rrbudget`: `RUNRAM_TARGET` the home's, `RUNRAM_M`, the block for
+  both, the mission segment's used / spare.
+- [x] `rrmsn` (a step through `sraw`), `rrplay`, selfchecks green; RED ARMS:
+  the region past `RRE_MSEG`, a giver left in an encounter part, a mission
+  row read out of the home.
+- [x] Measured (the table above).
 
 ### Wave 2 - the guest
-Outcome: a run loads the two segments in two reads; every reader follows
-the row's bit.
-- [ ] `rrbudget`: `RUNRAM_TARGET` = E + M, the block, `RRSV_RUNRAM`'s DX/SI;
-  the composer's need under E; REGULUS NEEDS measured.
-- [ ] The spine: the mission segment's paragraph (kern_big) / selector
-  (kern_mega, `OSAPI_SEG`); `rr_encrd` reads the encounter region through
-  the mission segment, then the mission region in place.
-- [ ] NAV: the roll in two segments; the pool table without steps, the
-  bit; `ne_rec` with (index, step); `ne_mfind`, `ne_mgone`, the walk, the
-  placement, `ne_fire`'s descriptor.
-- [ ] STN SCR SHL: `ms_load`/`ms_name` with the bit and the step; the
-  board, the log page, slot 6.
-- [ ] Lockstep (Unicorn), each with a RED ARM: `t_regulus_save`
-  (`spine_encrd` two segments), `t_regulus_encmod`, `t_regulus_msnmod`,
-  `t_regulus_stn`, `t_regulus_talk`, kern_mega's selector arm.
-- [ ] `RR_ABI` 189; bytes per module counted (`rrbudget`,
-  `t_regulus_budget`).
+- [x] The spine: `rr_mseg` (the home + `RRE_ESEG` / 16, `rr_bsub0`, in
+  `rr_rlist`); `RRSV_RUNRAM` DX and CX; `rr_encrd` stages through the
+  mission segment and reads the region in one span in place;
+  `rr_sv_enctop` on `RRNV_ECHK`'s bit 15.
+- [x] NAV: the region's rows (`ne_mdir`), the two-pass table without steps,
+  `ne_aseg`, `ne_recs` / `ne_rece`, the walk, `ne_placed`, the placement,
+  the fire's descriptor; `NE_MSEG`.
+- [x] `rrmsnc.inc` (NAV, SCR, STN): `ms_seg`, `ms_load` (AH the step),
+  `ms_name`, `ms_chunk`, `ms_accept`, `ms_adv`; STN's step loads and
+  `st_tmoff`.
+- [x] Lockstep, each with a RED ARM: `t_regulus_save` (`spine_encrd`,
+  `spine_runram`), `t_regulus_encmod` (`ne_aseg`), `t_regulus_msnmod`
+  (`ms_seg`).
 
 ### Wave 3 - saves, docs, ratchets
-- [ ] `ENC_PKEY` moved: the content fence ends a save's open missions once
-  (no `RRRS_V` move); SPEC 23.20 rewritten AS BUILT with measured figures.
-- [ ] Budget ratchets; the writer's guide's part 4.8 for mission sets; the
-  diary.
-- [ ] The final pass, at most three emulator rows and kern_mega's:
-  `regulus-newrun`, `regulus-mission`, `regulus-dock`, `regulusmega`.
+- [x] Saves: `ENC_PKEY` moved, the content fence (23.19.10) resets a save's
+  open missions once; `RRRS_V` not moved.
+- [x] SPEC 23.20 as built, `rrabi.inc`, the writer's guide 4.8, the diary.
+- [x] Ratchets: `BLK_KB` 177, `STN_BYTES` 58,446, held-twice `rrmsnc.inc`
+  946.
+- [x] The final pass: `regulus-newrun`, `regulus-mission`, `regulus-dock`
+  and kern_mega's `regulusmega` (results in the branch's report).
+
+## Open
+
+- The start's read time on the glass (MartyPC, 5150): MODELLED at 2 reads
+  and ~30 sectors more (~+1.3 s DERIVED); not yet measured.
+- THE POOL is a byte: ~28 indices free. The lift, should content need it,
+  is a header index space of the mission segment's own (SPEC 23.20.8).
+- `RRE_MSEG` can rise toward 65,536 when the claim has the room
+  (11 KB headroom today): ~21 more missions fit as it stands.
