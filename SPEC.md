@@ -252007,7 +252007,7 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64, 32 on kern_mega, §124.34.4.7) different
+- more than `W16_NMISS` (64; 32 on kern_mega from §124.34.4.7 until §124.34.1.8) different
   imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
@@ -261029,7 +261029,22 @@ keeping the last program's.
 **Measured** (a debug build of the arm's store: the rows in use and the
 paragraphs they hold, read from the table at the store's first paragraph):
 
-STORE-MEASURE
+A debug probe (`W16DEFS=-DW16_STODBG`, not shipped) writes the rows in use
+and each row's start and paragraphs to port E9h (QEMU `-debugcon`) at the
+start of every `w16_load` (`B`) and at the end of `w16_freeprog` (`E`).
+`DLLUSE.EXE` (W16DLL.DLL and W16DLL2/3 loaded, `make win16fixtures`),
+kern_mega, QEMU 16 MB, the program ended with Enter:
+
+| | rows at `B` | rows at `E` |
+|---|---|---|
+| before (a8dcb0b64 plus the probe) | 0 | **1** (a library's module record, 10 paragraphs) |
+| after | 0 | **0** |
+
+`MSDOS.EXE` (Windows 3.0's, two imports WIN16 lacks, so its names are in
+the store) ended with File > Exit: 0 rows at `E`. WordPerfect itself
+cannot be ended today (its system-modal box, wall 12, is up), so its start
+only shows the growth: 0 rows at the launcher's load, 16 at WordPerfect's
+and 24 at the next.
 
 ##### 124.34.1.8 The missing-import names are in the store on the arm
 
@@ -261057,7 +261072,15 @@ STORE-MEASURE
   selector would need the descriptor tables. A trace build already trades
   `W16_NMISS` for its ring's room (§124.17.4).
 
-BYTES-8
+**Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
+(`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot
+table that was there); image 38,920 -> 38,967 (+47: `w16_freeprog`'s two
+calls, the names' free at a task's end, `w16_missed`'s copy loop); image +
+bss 64,990 -> 64,527, **497 bytes spare** under `APP_MAX_SIZE` (was 34).
+Part 5 19,668 -> 19,818 (+150: `w16l_endall`, `w16l_mtxget`,
+`w16l_mtxfree`, and `w16l_missslot`'s 64 bytes); part 3 and part 9 are
+unchanged (64,635; 42,876). Real mode is **byte-identical** (`WIN16.O88`
+compares equal): every change is under `PKG_MEGA` or `W16_MSTO`.
 
 #### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
 
