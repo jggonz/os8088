@@ -16,6 +16,9 @@
 LRESULT __export CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
+    case WM_LBUTTONDOWN:                /* the row clicks on it: Windows drops it */
+        SetWindowText(hwnd, "WPMBOX CLICK");
+        return 0;
     case WM_TIMER:
         ShowWindow(hwnd, SW_SHOW);
         BringWindowToTop(hwnd);

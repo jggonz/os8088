@@ -7128,6 +7128,7 @@ w16u_msgbox_d:
     mov cl, 11
     shr ax, cl
     mov [w16_cwstyle], ax
+    or [w16_sysm], al
     mov word [w16_cwstyle + 2], WS_POPUP_HI | WS_CAPTION_HI
     mov word [w16_cwid], 0
     mov ax, [w16d_par]

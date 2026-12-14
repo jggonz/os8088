@@ -1366,6 +1366,9 @@ w16_frontwnd:
     call w16_lock
     call OSAPI_WM_FRONT
     call w16_unlock
+    cmp byte [w16_sysm], 0          ; a system-modal box goes back over it
+    je .out
+    SCALL w16s_systop
 .out:
     pop bx
     ret
