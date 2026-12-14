@@ -4410,16 +4410,11 @@ st_pane:
     and al, 0Fh
     mov bx, RD_DTURN
 .dv:
-    call rd_dnib
-    pop ax
-    jc .dn
-    call rd_mden
-    cmp bx, RD_DTURN
-    jne .dn
-    or ah, ah
-    jz .dn
-    mov ax, 255
-.dn:
+    call rd_dnib                ; (no 255 clamp on TURN since RR_SIMVER
+    pop ax                      ; 75: +30% of every class's turn is under
+    jc .dn                      ; 256 - rrship's emit refuses otherwise -
+    call rd_mden                ; and RD_DTURN = RD_DSPEED, BX tells
+.dn:                            ; neither apart)
     call st_dnumw
     jmp .lp
 .ups0:

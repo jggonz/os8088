@@ -12,7 +12,7 @@ block compared after EVERY tick:
     line, a charged runner chased at a fixed 1 km does not jump, its
     countdown paused, a peaceful leave not held, and its red arm);
   * CHASES (rrsim's bot on a hostile spawn in a system flight, the raider
-    profile): gunship v raider s4 - held ~650 ticks inside 2.5 km, then
+    profile): gunship v raider s2 - held ~650 ticks inside 2.5 km, then
     it opens the range and jumps (RES_E_ESCAPED) beyond ESCAPE_HU;
     fighter v lantern s2 and raider v raider s9 - killed while held;
   * BY HAND (a Skirmish block written as decide's inputs, the player
@@ -60,12 +60,13 @@ MOD, STATE, SCENE, STK = 0x1000, 0x3000, 0x5000, 0x7000
 RET = 0xFFF0
 NAVB = K["RRST_NAV"]
 # (player, enemy, seed, ticks after the spawn, the end wanted)
-CHASES = (("gunship", "raider", 4, 3600, S.RES_E_ESCAPED),    # (RR_SIMVER 62: the
+CHASES = (("gunship", "raider", 2, 3600, S.RES_E_ESCAPED),    # (RR_SIMVER 62: the
 #   tier-0 raider at 40% of its hull is killed by the fighter now; the
 #   gunship's chase still lets it go, beyond 2.5 km. RR_SIMVER 73, 26.15:
 #   s5's raider, turning on four bits in eight, is killed - s3 escapes.
 #   RR_SIMVER 74, 26.16: COMBAT BALANCE PASS 2 kills s3's raider - s4
-#   escapes, held 657 ticks)
+#   escapes, held 657 ticks. RR_SIMVER 75, the turn retuned (26.16's
+#   2026-12-14 note): s4's raider is killed, held 244 - s2 escapes, held 652)
           ("fighter", "lantern", 2, 2400, S.RES_WON),
           ("raider", "raider", 9, 2900, S.RES_WON))   # (RR_SIMVER 61: s7's
 #   raider, PRESSED no more once held, is never killed - 26.3; s9 is)
