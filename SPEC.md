@@ -109145,9 +109145,10 @@ was - by a selector - and not by its segment:
   `MEGA_LDT_FREE0`, the first entry past the GDT, and there are no static
   code aliases any more - an image's code is its pair's code half
   (`OS88_CODESEL` is `value - 8` under `CPU_F_PM`). `[mega_ldtn]` is
-  `MEGA_LDT_FREE0 + 512` plus one entry per 16KB of extended memory, the
-  IDT follows the LDT, and the block is `[mega_tblkb]` KB - 11 on a 1MB
-  machine where it was 82. A real segment the BIOS hands back across a
+  `MEGA_LDT_FREE0 + 2048` (512 until 2026-12-14, §124.34.4.17) plus one
+  entry per 16KB of extended memory to 15MB, rounded up to a 64-byte line,
+  the IDT follows the LDT, and the block is `[mega_tblkb]` KB - 24 on a
+  1MB machine (12 with the old 512) where it was 82, and 31 at 15MB. A real segment the BIOS hands back across a
   reflection becomes a selector on the way out (`mega_rseg`): itself only
   when it is an identity DATA entry (not 0008h-0038h, the kernel's own
   entries, nor KERNEL_SEG's or COLD_SEG's code), a claim's base its pair's
@@ -257933,12 +257934,13 @@ since its task has a stack. So a new block's live entry is marked
   the program, from another library or from WIN16, therefore needs no
   other patching, and none of the bound pointers ever names a block that
   has gone.
-- **A segment or offset alone** (types 2 and 5) to such an entry refuses
-  the importer: *A relocation WIN16 cannot apply.* A segment
-  number would be stale once the segment went, and keeping the segment
-  would mean loading it while the importer's relocations are applied, one
-  load inside another. None of the 26 folders of programs under
-  `win16ref/` has such an import.
+- **A segment or offset alone** (types 2 and 5) to such an entry takes
+  the thunk's segment or offset, as a program's own do (§124.34.4.16): a
+  pair of them to one entry builds the far pointer to the thunk. Until
+  2026-12-14 it refused the importer (*A relocation WIN16 cannot apply.*),
+  since a segment number would be stale once the segment went and keeping
+  the segment would mean loading it while the importer's relocations are
+  applied, one load inside another.
 
 **A library's exported callbacks.** A window procedure a library
 registers, a dialog procedure, a hook, a timer or an enumeration callback
@@ -261606,6 +261608,68 @@ is now in the task's context (§124.28.2), with `w16_nseg`.
 Cost of 124.34.4.14 and 124.34.4.15 together, on each arm: image +24,
 bss +162 (2 bytes in each of `W16_MAXWND` window records, and
 `w16_fend`), part 5 -7; the other parts 0.
+
+##### 124.34.4.16 A library's segment or offset alone takes its thunk
+
+WordPerfect's File > Open ended WPWINFIL.EXE with *A relocation WIN16
+cannot apply.* The dialog is WPCSHAR4.DLL's, and its segment 15 passes
+two callbacks as far pointers it builds on the stack, `push SEG` and
+`push OFFSET` of WPCSHAR3.DLL's exports 107 and 108: a segment relocation
+and an offset relocation (source types 2 and 5) to each, both of entries in
+WPCSHAR3's discardable segment 6. Write 3.1 does the same with its own
+entries, and those have taken the thunk since 2026-11-03 (§124.26.11), but
+an import from a library's discardable code still refused the importer.
+The relocation now takes the thunk's half as a program's own does, so the
+pair is the far pointer to the thunk that a type 3 relocation would have
+given, and `w16l_isthk`, which only that refusal asked, is gone. Of the
+WordPerfect for Windows 5.2 modules, WPCSHAR4.DLL has four such
+relocations into WPCSHAR3.DLL and WPWINFIL.EXE two into WPCSHAR1.DLL.
+
+Cost: part 5 -68 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.17 kern_mega's LDT floor is 2048 entries
+
+WordPerfect for Windows 5.2 ran kern_mega's LDT allocator dry. A stock 16MB
+guest (15,232KB extended) had 1,984 entries, 1,464 of them the allocator's
+(`MEGA_LDT_FREE0` 520 + `MEGA_LDT_BASE` 512 + 952, one per 16KB). Counted
+on a kernel with a larger floor, 2,005 entries were in use at WordPerfect's
+editor and 2,049 at File > Open, about 485 of them the kernel's own. On the
+stock kernel a `SEG_SUB` failed on the way to the editor, returned its
+input unchanged, and `w16vt_esax` loaded it: #GP 0D. More memory does not
+help much: a 32MB guest gets 1,992 entries, because the per-16KB term stops
+at 15MB.
+
+Owner decision (A), 2026-12-14: `MEGA_LDT_BASE` 512 -> 2048. The table on
+every machine (`mega_layoutf`, entries = `(520 + 2048 + min(KB, 15360) / 16
++ 7) & ~7`):
+
+| extended | entries | LDT bytes | block KB (was) |
+|---|---|---|---|
+| under 88KB (tables low) | 2,576 | 20,608 | 24 (12), conventional |
+| 1MB | 2,632 | 21,056 | 24 (12) |
+| 15,232KB (QEMU 16MB) | 3,520 | 28,160 | 31 (19) |
+| 15MB and over | 3,528 | 28,224 | 31 (19) |
+
+The largest machine's 3,528 entries are well under the CPU's 8,192
+(`MEGA_LDT_MAX`), and 28,224 + `MEGA_TBL_TAIL` stays a 16-bit byte count
+for every user (`mega_ldtend`, the DOS park's line sum, the hibernate run
+0), so no cap is needed. The smallest kern_mega machine with its tables
+above 1MB, a 386SX with 1MB extended, gives 12KB more of it to the
+tables: 24KB of the 162KB that the tables, the HMA and `MEGA_CODE_KB`
+take, out of 1,024KB, the rest stays the pool. A machine whose extended
+memory cannot hold the tables claims 24KB of conventional memory for them
+instead of 12KB. WordPerfect at File > Open leaves about 1,470 entries
+free on a 16MB guest. Booting `mega_dacc` and `mega_enter`'s clear walk
+the larger table once each. A hibernate image from a kernel with the
+old floor is refused on resume, because run 0's size differs (the
+existing check in `hbm_xruns`).
+
+WIN16's own selector economy, making stable code selectors lazily or
+releasing a pool block's header and middle SUBs, is a follow-up and not
+part of this change.
+
+Cost: kern_mega's sections, image and rungs +0 (one immediate changes);
+12KB more extended memory for the tables on every machine.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
