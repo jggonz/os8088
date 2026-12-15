@@ -252651,8 +252651,11 @@ os8088 UI pass (`OSAPI_WM_WAKE`) and is answered then, with a message if
 one arrived. A `PeekMessage` idle loop therefore gives the machine a pass a
 turn instead of owning it, which is also what Windows 3.x did, where it
 yielded to the other tasks; the Task Manager shows such a program near
-100% and the desktop stays live. S3 honours only the NULL filter (`hwnd`
-0, range 0–0); any other filter is treated as that one.
+100% and the desktop stays live. `GetMessage` honours only the NULL filter
+(`hwnd` 0, range 0–0) and treats any other as that one. `PeekMessage`
+honours its filter, but only over the posted messages: it answers the first
+one for that window in that range, wherever it is in the queue, and
+`PM_REMOVE` takes that one out (§124.34.4.19).
 
 The answer to a waiting `PeekMessage` (`w16_peekwake`) keeps the caller's
 `[w16_locked]`. It is 0 when the wake runs it, because `w16_wake` zeroes
@@ -253714,7 +253717,7 @@ they make that S10 did not answer, in `apps/win16/w16acc.inc`.
 | `AddFontResource`, `RemoveFontResource` (GDI.119, 136) | 0: no font file is loaded (§124.7) |
 | `UnrealizeObject(h)` (GDI.150) | TRUE: a brush has no origin to reset here |
 | `OffsetRect(lprc, dx, dy)`, `InflateRect(lprc, dx, dy)` (USER.77, 78) | the rectangle moved, or grown on each side |
-| `GetKeyState(vk)` (USER.106) | Shift, Ctrl and Alt (10h, 11h, 12h) read off the BIOS's shift flags, 8000h when down; any other key 0, as os8088 delivers no key's release (§9) |
+| `GetKeyState(vk)` (USER.106) | Shift, Ctrl and Alt (10h, 11h, 12h) read off the BIOS's shift flags, 8000h when down, together with the modifiers the key message the program was last handed was pressed with (§124.34.4.18); any other key 0, as os8088 delivers no key's release (§9) |
 | `SetCursorPos(x, y)` (USER.70) | nothing: no package moves os8088's pointer |
 | `GetModuleUsage(h)`, `GetInstanceData(h, p, n)` (KERNEL.48, 54) | 1, and 0 bytes: one instance of a program per WIN16, so there is no earlier one to copy from |
 
@@ -254334,7 +254337,7 @@ common half (S17), and end it with the usual toast when it reaches them.
 | `LoadLibrary`, `FreeLibrary` | 2, file not found, until a program's own DLLs load (S18); nothing to free |
 | `WNetGetCaps` and the other WNet calls (USER.512-520) | there is no network: `WNetGetCaps` answers 0 and the rest `WN_NOT_SUPPORTED` (1), what Windows answered without a network driver |
 | `OemToAnsi` | the string copied as it is: WIN16 does not translate between the OEM and ANSI sets, and what programs pass it is file names. **Until 2026-11-02 the source pointer was read through the destination's segment** (`les` of the destination took the ES the arguments are read through): Arcade's setup, copying its first file, loaded a segment register with what was there, `FAULT 0D` on kern_mega and a copy from nowhere in real mode. `AnsiToOem` is the same handler |
-| `EqualRect`, `GetAsyncKeyState` | as Windows; `GetAsyncKeyState` is `GetKeyState`'s answer |
+| `EqualRect`, `GetAsyncKeyState` | as Windows; `GetAsyncKeyState` is the BIOS's shift flags alone, without the last key message's (§124.34.4.18) |
 | `AdjustWindowRectEx` | `AdjustWindowRect`'s, and `WS_EX_DLGMODALFRAME` gives a frame the dialog frame |
 | `CreateFont` | the System font, as `CreateFontIndirect` (§124.17.1) |
 
@@ -254754,8 +254757,9 @@ need, because it is the first whose keys go to a CHILD:
   Up/Down `84h`/`76h`, Alt+1 through Alt+= `78h`-`83h`, Shift, Ctrl and Alt
   with F1-F10 `54h`-`71h`, F11 and F12 `85h`-`8Ch` and an enhanced keyboard's
   Ctrl and Alt cursor keys `8Dh`-`A3h`; every one is folded to the key's own
-  scan code (`w16_scanx`) before the virtual-key table, and the modifier is
-  the shift state's, as it was already. Before, each was dropped, so Ctrl+End
+  scan code (`w16s_scanx`, part 9, since §124.34.4.18) before the virtual-key
+  table, and the modifier is the shift state's together with the one the
+  code was made with (§124.34.4.18). Before, each was dropped, so Ctrl+End
   did nothing anywhere.
 - **Alt is known by the missing character** (S20 batch 3). The shift state
   is read when WIN16 takes the key from os8088, which for a program busy in
@@ -261670,6 +261674,73 @@ part of this change.
 
 Cost: kern_mega's sections, image and rungs +0 (one immediate changes);
 12KB more extended memory for the tables on every machine.
+
+##### 124.34.4.18 A folded key keeps its modifier, and GetKeyState answers the message's
+
+Alt+F4 reached WordPerfect as F4, so File > Open came up instead of Exit
+(QA Q7). There were two causes, and each was enough by itself. Both were
+measured: with only one half fixed, WordPerfect still opened File Open.
+
+- **The ROM's code says the modifier.** WIN16 read the BIOS's shift flags
+  (40:17h) when the kernel handed it the key. While a program is busy, the
+  key waits in the BIOS's ring (QA Q8), and QEMU's sendkey and a quick
+  hand let Alt go in about 100 ms, so the flags no longer said Alt. The
+  ROM's code (6Bh, Alt+F4) still did. The fold of a ROM code 59h-A3h to the
+  key's own scan now also gives the shift bits that code was made with
+  (Shift+F6-F10 2, Ctrl+F1-F10 4, Alt+F1-F10 8, Ctrl+the cursor keys 4,
+  Alt+1-= 8, Ctrl+PgUp 4, F11/F12 alone 0, then with Shift, Ctrl and Alt,
+  an enhanced keyboard's Ctrl keys 4 and its Alt cursor keys 8). They are
+  ORed into the key's `w16_kmods`. The key is then `WM_SYSKEYDOWN` with the
+  Alt context bit, as Windows sends it. The fold and its tables moved from
+  the image to part 9 (`w16s_scanx`, w16wpkey.inc, SCALL'd).
+- **GetKeyState is the message's state.** WordPerfect (WPWINFIL.EXE 16
+  sites, WPCSHAR1.DLL 6) asks `GetKeyState(VK_MENU)` while it handles
+  the key, about a second later on QEMU. Windows answers that from the
+  state the queue recorded with the message, not from the keyboard now.
+  `w16_putmsg`, which hands a program every message (`GetMessage`,
+  `PeekMessage`, a waiting program's kick), now records `w16_ksync`: the
+  key's `w16_kmods` for `WM_KEYFIRST` to `WM_KEYLAST` (100h-108h),
+  0 for any other message. `GetKeyState` ORs it into the BIOS's
+  flags. `GetAsyncKeyState` (USER.249, its own row now) is the flags alone.
+  A `PeekMessage` that finds nothing leaves it as it was.
+
+Fixture `tests/win16/wpkey.c`, row `win16wpkey`: 'a' keeps WPKEY busy
+three seconds, and Alt+F4 is pressed and let go meanwhile. It must arrive
+as `WM_SYSKEYDOWN VK_F4` with the context bit, and `GetKeyState(VK_MENU)`
+must be down after `GetAsyncKeyState(VK_MENU)` is up. The old WIN16
+reported `plainf4`.
+
+Cost, together with §124.34.4.19, on each arm: image -17, bss +1; part 3
++15 on kern_mega (`GetKeyState`), part 9 +266.
+
+##### 124.34.4.19 PeekMessage honours its filter
+
+WordPerfect asks whether input is waiting with filtered PeekMessages.
+WPWINFIL.EXE peeks for its own window's `WM_KEYDOWN` (segments 4, 10 and
+36), `WM_KEYUP` (26), `WM_LBUTTONUP` (31), `WM_MOUSEMOVE` (142), and with
+`PM_REMOVE` for its message 805h (182). WIN16 answered every filter with the
+queue's head. A key leaves its `WM_CHAR` and `WM_KEYUP` behind its
+`WM_KEYDOWN`, so the question "is a key down waiting?" was TRUE after every
+key. WordPerfect put off its status bar (QA Q2: Pos stayed at 1.5") and
+left its last keys for the next input event (QA Q1: the last 3 of 12 keys
+typed 0.7 s apart came only with a mouse move).
+
+`w16_peekmsg` hands a filter (a window, a range, or both) to part 9's
+`w16s_peekf`. It answers the first posted message for that window (0: any)
+whose number is in the range (0-0: any), wherever it is in the queue. With
+`PM_REMOVE` it takes that message out and moves the ones behind it up a
+place. The paint and the timers a queue makes are still answered only by
+`GetMessage` and an unfiltered `PeekMessage`. A filter that finds nothing
+yields as before (§124.8). `GetMessage` keeps treating every filter as the
+NULL one.
+
+Measured on QEMU, 16MB, 486: 12 keys 0.7 s apart all reach WordPerfect
+with no other input, and its status bar follows the caret (Pos 2.2" after
+12 characters, Ln 1.17" after Enter). WPKEY checks the filters on messages
+it posts itself: a `WM_KEYDOWN` filter FALSE with a `WM_CHAR` and a
+`WM_KEYUP` waiting, the `WM_KEYUP` taken from behind the `WM_CHAR` (which
+stays), and a window filter that passes another window's message by and
+then finds nothing. The old WIN16 failed all seven of these checks.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

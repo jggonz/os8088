@@ -21157,6 +21157,19 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpkey", "soak", py("tests/win16wpkey.py"), 60.0,
+        "SPEC.md 124.34.4.18-19, WIN16-WPWIN-PLAN Q1/Q2/Q7: WPKEY.EXE "
+        "(`make win16fixtures`, tests/win16/wpkey.c) checks PeekMessage's "
+        "filters on its own posted messages (a WM_KEYDOWN filter FALSE behind "
+        "a WM_CHAR and a WM_KEYUP, a WM_KEYUP taken from behind the WM_CHAR, a "
+        "window filter passing another window's message by); then 'a' keeps "
+        "it busy three seconds and Alt+F4 is pressed and let go meanwhile: it "
+        "must arrive as WM_SYSKEYDOWN VK_F4 with the Alt context bit, and "
+        "GetKeyState(VK_MENU) answer down after GetAsyncKeyState answers up. "
+        "Its MessageBox must be WPKEY OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16wptask", "soak", py("tests/win16wptask.py"), 90.0,
         "SPEC.md 124.34.5, WIN16-WPWIN-PLAN walls B and E: WPTASK.EXE (`make "
         "win16fixtures`, tests/win16/wptask.c and wptaskb.c) WinExecs "

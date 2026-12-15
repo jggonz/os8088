@@ -1013,7 +1013,7 @@ W16EXPORT W16M_USER,       70,      4,  w16u_setcurpos      ; SetCursorPos(word 
 W16EXPORT W16M_USER,       77,      8,  w16u_offrect        ; OffsetRect(ptr s_word s_word)
 W16EXPORT W16M_USER,       78,      8,  w16u_infrect        ; InflateRect(ptr s_word s_word)
 W16EXPORT W16M_USER,       106,     2,  w16u_getkeystate    ; GetKeyState(word)
-W16EXPORT W16M_USER,       249,     2,  w16u_getkeystate    ; GetAsyncKeyState(word)
+W16EXPORT W16M_USER,       249,     2,  w16u_getasync       ; GetAsyncKeyState(word)
 W16EXPORT W16M_USER,       244,     8,  w16u_eqrect         ; EqualRect(ptr ptr)
 W16EXPORT W16M_USER,       454,     14, w16u_adjrectex      ; AdjustWindowRectEx(ptr long word long)
 W16EXPORT W16M_USER,       512,     12, w16u_wnetno         ; WNetGetConnection(ptr ptr ptr)
