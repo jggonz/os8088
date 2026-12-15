@@ -824,7 +824,7 @@ CON_ABANDON = -1                # ...and an ABANDON costs the giver's faction th
 
 
 def pay(v0, tier, r, back=False, con=False):
-    """the PAY at acceptance: scale x (28 + r) / 32, x CON_PAY / 100 with
+    """the PAY at acceptance: scale x (PAY_R + r) / 32, x CON_PAY / 100 with
     CONTRACTOR (REGULUS-SPEC 15.10.3), x BACK_MULT backward"""
     p = scale(v0, tier) * (PAY_R + r) // 32
     if con:
@@ -1790,10 +1790,11 @@ def selfcheck():
     assert name_of(nb, 0) == 'ONE' and name_of(nb, 1) == 'TWO'
     # the rivals (24.4.2's table)
     assert RIVAL[1:] == [3, 3, 1, 3, 1, 5], RIVAL
-    # pay: x1 at tier 0, x2.75 at 7; the in-tier randomness 28..35 / 32
+    # pay: x1 at tier 0, x2.75 at 7; the in-tier randomness PAY_R..PAY_R + 7 / 32
+    # (20..27 since 2026-12-14's round 4; 28..35 until then)
     assert scale(100, 0) == 100 and scale(100, 7) == 275 and scale(65535, 7) == 65535
-    assert pay(220, 0, 4) == 220 and pay(220, 0, 0) == 192 and pay(220, 0, 7) == 240
-    assert pay(220, 0, 4, back=True) == 660
+    assert pay(256, 0, 4) == 8 * (PAY_R + 4) and pay(256, 0, 0) == 8 * PAY_R and pay(256, 0, 7) == 8 * (PAY_R + 7)
+    assert pay(256, 0, 4, back=True) == 8 * (PAY_R + 4) * BACK_MULT
     # (24.4.1.4) THE WAY BACK: a DONE deeper than the giver's node refunds
     # BACK_JF units of jump fuel (to the tank's cap) - RED: level, shallower
     import rrgal as _G

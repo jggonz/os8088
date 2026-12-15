@@ -344,8 +344,8 @@ for seed in (3, 77, 1234, 40001):
                 nall += 1
                 nback += o['back']
                 h = run.header(pi)
-                lo = M.scale(h['v0'], tier) * 28 // 32
-                hi = M.scale(h['v0'], tier) * 35 // 32 * (M.BACK_MULT if o['back'] else 1)
+                lo = M.scale(h['v0'], tier) * M.PAY_R // 32
+                hi = M.scale(h['v0'], tier) * (M.PAY_R + 7) // 32 * (M.BACK_MULT if o['back'] else 1)
                 check(lo <= o['pay'] <= hi, "the pay inside the tier's window", got=o['pay'])
                 check(o['back'] == (dep[o['tnode']] > dep[node]), "backward means deeper")
 check(nall > 500 and nback * 8 < nall, "most offers forward (%d of %d backward)" % (nback, nall))

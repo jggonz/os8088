@@ -9331,7 +9331,7 @@ def perks_selfcheck():
         ('PORT FRIENDS: +4 with the pilot\'s faction (VANCE: the home\'s)',
          lambda on: terms([P(PK_FRIEND)] if on else [], bg=0)['stand'] == (3, 4)
          and terms([P(PK_FRIEND)] if on else [], bg=1)['stand'] == (PILOT_FAC[1], 4)),
-        ('CONTRACTOR: the pay x 5/4', lambda on: M_.pay(220, 0, 4, con=on) == 275),
+        ('CONTRACTOR: the pay x 5/4', lambda on: M_.pay(256, 0, 4, con=on) == 8 * (M_.PAY_R + 4) * 5 // 4),
         ('WIDE HOLD: a PANNIER fitted', lambda on: U_PANNIER in terms([P(PK_HOLD)] if on else [])['utils']),
         ('HARDPOINT: a WREN\'s second slot', lambda on: uslots_of(WREN, on) == 2 and util_ok(WREN, 1, U_HUSH, on)),
         ('HARDPOINT: BRAKA\'s QUIVER and a PANNIER on a WREN',

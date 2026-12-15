@@ -7291,6 +7291,11 @@ end at 5. The same rule REFUSES RATE on a cool under 6 (`up_fits`: VIGIL's
 and THRESHER's 4 have room for three grades, not five) - they keep their
 other stats; EFFICIENCY's room test stays at its three grades.
 
+*(2026-12-14, the credits plan's round 4: the ladder x1.5 - **150 / 225 /
+300 / 450 / 675** at level 100 - beside jump fuel at 400 CR a unit
+(27.10); the owner: *"doesn't do absolutely everything"*. R4.6 measures
+it.)*
+
 **The price ladder** (`rrship.UP_PRICE`, the guest's `stn_uppr`; at the
 station's level as before): grade g costs **100 / 150 / 200 / 300 / 450**
 (until now `UP_VALUE x (2g - 1)` = 200 / 600 / 1,000). An upgrade's WORTH -
@@ -22752,6 +22757,29 @@ seeds over all sixteen bits (the candidate is bits 10 up), must see a
 MANTLE dropped, and parts with `rl_kutil` blinded and with the
 reference's `UTIL_DROP` off.
 
+#### 19.10.3.2 The late pods scaled back, by tier (2026-12-14; the credits plan's round 4)
+
+*Amends 19.10.3's drop odds and the cargo's count.* The owner: *"scaling
+back the later pods makes more sense than the already somewhat scarce
+early pods."* Measured (docs/plans/REGULUS-CREDITS-PLAN.md R4.1), kill
+pods were a third of an honest WREN's income, and the growth was all
+late: more kills a system (3.4 in column 0, ~9 in column 6), a drop
+chance rising 4 -> 8 in 32, and the late drops the dear loot weapons.
+Both the drop's chance and the cargo's count are now a TIER'S:
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| a drop when `d` < (`rrship.DROP_CH`; was 4 + ((tier + 1) >> 1)) | 4 | 4 | 4 | 3 | 2 | 2 | 1 | 1 |
+| cargo units 1 + ((tseed >> 3) & (`KILL_MASK`; was 3)) | 1-4 | 1-4 | 1-4 | 1-2 | 1-2 | 1-2 | 1 | 1 |
+
+Tiers 0-2 are as they were; SCEPTRE's 1 in 32 from tier 5 is unchanged;
+a CIVIL kill still adds `CIVIL_MORE`. SCR's table is **`rl_kdch`** (8
+bytes, `db chance << 2 | mask`, emitted by `rrship.py emit-fence`), read
+twice in `nv_kcargo` - SCR image +22 bytes. Outside the tick (the pod's
+contents are worked out by SCR), so no `RR_SIMVER`; nothing saved, so no
+save version. `t_regulus_drop` sweeps every tier and parts with
+`rl_kdch` put back to the old odds and count.
+
 #### 19.10.4 The pod on the radar, and the tow (`RR_ABI` 95)
 
 *"Cargo pods - tracked on the radar if one exists. Able to tow them into
@@ -31227,6 +31255,16 @@ sets' words and keeps the saving.
 
 ### 23.16 AS BUILT: the values, the rewards, the fuel ops and THE HELD PLACE (2026-12-09; `RR_ABI` 139)
 
+*(2026-12-14, the credits plan's round 4, R4.2: every encounter record's
+V0 / V1 that its talk spends ONLY on `givecr` - a CREDIT reward, 39
+values (`rrenc` SETS, the mission sets' offers and steps excepted) - x3;
+items, goods, jump and subspace fuel, standing and every cost are
+unchanged. The eleven values a talk takes as the PRICE of a unit of jump
+fuel (`takecr $n` in a choice that gives JFUEL: FEDFUEL, KLAFUEL,
+ORGFUEL, MERFUEL, SCWFUEL, EVTANKER, EVBOWSER, ENCTRAD, MERAUCT's
+second bid) x 400 / 90, with the station's price (27.10), so a hail
+still sells dearer than a station.)*
+
 The machinery the fifty standalone encounters (23.17) stand on. **Balance
 is not a goal of this wave**: every amount a record carries is a
 placeholder, and docs/plans/regulus-encounters/CATALOGUE.md marks the table
@@ -33566,6 +33604,11 @@ a lane's departure fails it. A CROSS-SYSTEM step placed on node T gets
 the shortest way, counted again from each new target.
 
 ### 24.8 Pay (BUILT M1; `rrmsn.scale`, `pay`; the guest's `ms_scale` is THE one routine - every module and the encounters' tier scaling share it)
+
+*(2026-12-14, the credits plan's round 4: `PAY_R` 28 -> **20** - the
+owner's 24, then by the income split, docs/plans/REGULUS-CREDITS-PLAN.md
+R4.3. Every `28` below now reads `PAY_R`: `pay = scale(V0, tier) x
+(PAY_R + r) / 32`, x0.625 to x0.844. The guest's `MS_PAYR` follows.)*
 
 *(15.10.3: with the perk CONTRACTOR the offer's pay x 5/4 after `scale x (28 + r) / 32`, before the backward doubling - `rrmsn.pay(con)`.)*
 
@@ -38021,7 +38064,7 @@ outcome, kept. No knob, byte or version of this section's.
 | `jstock2` (a fuel node's other stations) | (system odds 64..204, 21.10) | 96 |
 | `jnode_odds[class]` | - | 48 64 80 96 112 128 144 160 |
 | `jcache` (a FUEL CACHE's units) | `give JFUEL 2` = 20 units | 2 |
-| `price_j` CR a unit | 5 | 90 (placeholder: the balance pass, 27.1.9) |
+| `price_j` CR a unit | 5 | 90 (placeholder: the balance pass, 27.1.9); **400 since 2026-12-14** (the credits plan's round 4, R4.4: the balance pass) |
 | `GF_MIN` (the economic check) | - | 85% |
 | `LABEL_MIN` (digits placed) | - | 98% |
 | `JF_GRANT_MAX` | - | 3 |
@@ -40589,6 +40632,41 @@ deals, the same 16 records) and is a fifth of `TR_DROP_MAX`.
   generations as 28.18.5.
 - **kern_mega**: nothing of its own (module code, STATE and the save's
   bytes); `regulusmega` in the final pass.
+
+### 28.19 A BUYER WANTS MORE, AND A LOOP DOES NOT PAY (2026-12-14; the credits plan's round 4; normative: `tools/rrship.py` `TRADE`, `ROLE_PCT`, `_pick_from`, `dd_at`; `apps/regulus/rrtrade.inc` `tr_mpick`)
+
+The owner: *"go for the rebalance here too; slower falling bids is fine.
+The main thing that is there to prevent is 'trade loops'. This is a
+roguelite, not a trade route runner."* Amends 28.3, 28.4, 28.5 and
+28.18.3:
+
+- **A third want.** A node DEMANDS 1-3 goods (`node_d` 2 -> 3: the count
+  `1 + (d x 3 >> 8)`, so two from `d` >= `TR_DD2` 86, three from
+  `TR_DD3` 171). The third is the candidate after the second, cyclic,
+  past the first - no draw of its own (`_pick_from`; SCR's `tr_mpick`,
+  +39 bytes). A node with fewer than three candidates wants what it has.
+- **A larger buy, a slower fall.** A WANTED / NEEDED station takes 20
+  units before NOT BUYING (`cap_d`, `cap_n` 10 -> 20) and its bid falls 2
+  a unit of NEED spent (`d_fall`, `n_fall` 5 -> 2), floors unchanged.
+- **The margin.** WANTED's bid 125% -> **170%** of VALUE, NEEDED's 155% ->
+  **195%** (`ROLE_PCT`). 195 is the most a word holds: `tr_price`'s VALUE
+  x % with HAGGLER's 110% on GUN PARTS' 300 must stay under 65,536 (the
+  assertion beside `hag_pct`).
+- **THE ANTI-LOOP RULE: the need renews ONE unit a lane** (`renew` 2 ->
+  1, a surface market's with it). A loop between two adjacent systems on
+  the cheapest lanes (a unit each way) sells, steady, 2 x `renew` units a
+  round trip at the top of the bid; with jump fuel at 400 CR a unit
+  (27.10) the best loop - LUXURIES into a NEEDED station - loses 304 CR a
+  trip at level 100 and 396 at 130, and no legal good pays at either
+  (R4.5; under the old 90 CR and `renew` 2 four goods paid, LUXURIES +440
+  to +572 a trip). The producer's restock (4 a lane) is not the limit:
+  the buyer's renewal is.
+
+No saved byte moves (the records' `net` is a signed byte, 20 inside it),
+so no save version; no `RR_ABI` (SCR's own engine, the tables emitted);
+`t_regulus_tradeg` holds SCR's markets equal to the host's over twelve
+galaxies, meets nodes that want three, and fails with the third want's
+threshold made 255.
 
 ## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
 
