@@ -174,6 +174,7 @@ MSG_TIME    equ 10
 MSG_PT      equ 14
 
 WM_CREATE     equ 0x0001
+WM_NCCREATE   equ 0x0081
 WM_DESTROY    equ 0x0002
 WM_NULL       equ 0x0000
 WM_SIZE       equ 0x0005
@@ -663,38 +664,45 @@ w16u_createwnd:
     call w16_sizeto
 
 .create:
-    mov si, w16_cw_done             ; --- WM_CREATE, with its CREATESTRUCT
-    mov ax, [w16_cwslot]
-    mov cx, W16_CSSIZE
-    call w16_cbopen                 ; ES:DI = the block, zeroed
-    push ds
-    mov si, [w16_cwargs]
-    push es
-    pop ds                          ; both in the program's stack segment
-    mov cx, 15
-.cs:
-    mov ax, [si]
-    mov [es:di], ax
-    inc si
-    inc si
-    inc di
-    inc di
-    loop .cs
-    pop ds
-    sub di, 30
-    mov [w16_sm_lp], di
-    mov [w16_sm_lp + 2], es
+    mov si, w16_cw_nc               ; --- WM_NCCREATE, then WM_CREATE
+    mov ax, WM_NCCREATE             ;   (SPEC.md 124.34.4.13)
     mov cx, [w16_cwslot]
-    call w16_slot2rec
-    call w16_rec2hwnd
-    mov [w16_sm_hwnd], ax
-    mov word [w16_sm_msg], WM_CREATE
-    mov word [w16_sm_wp], 0
-    call w16_sendgo
+    call w16_cwmsg
 .out:
     pop di
     pop si
     ret
+
+; w16_cwmsg - AX = WM_NCCREATE or WM_CREATE, SI = its continuation, CX = the
+; new window's slot (the continuation's word): sent the window, lParam a
+; CREATESTRUCT copied from CreateWindow's arguments. The served import's, so
+; WM_NCCREATE's continuation finds them again
+w16_cwmsg:
+    push si
+    mov [w16_sm_msg], ax
+    push cx
+    call w16_args                   ; ES:BX = CreateWindow's arguments
+    push bx
+    mov ax, cx
+    mov cx, W16_CSSIZE
+    call w16_cbopen                 ; ES:DI = the block, zeroed
+    pop si
+    push ds
+    push es
+    pop ds                          ; both in the program's stack segment
+    mov cx, 15
+    rep movsw
+    pop ds
+    sub di, 30
+    mov [w16_sm_lp], di
+    mov [w16_sm_lp + 2], es
+    pop cx
+    call w16_slot2rec
+    call w16_rec2hwnd
+    mov [w16_sm_hwnd], ax
+    mov word [w16_sm_wp], 0
+    pop si
+    jmp w16_sendgo
 
 ; w16_popclient - [w16_cwx]..[w16_cwcy] = a program's popup as CreateWindow
 ; gave it (its window, on the screen) -> its client, on the screen: less the
@@ -792,6 +800,15 @@ w16_handover:
     pop bx
     pop ax
     ret
+
+; w16_cw_nc - WM_NCCREATE answered: FALSE refuses the window, as Windows'
+; CreateWindow; anything else and WM_CREATE follows. CX = the slot
+w16_cw_nc:
+    or ax, dx
+    jz w16_cw_done.refused
+    mov si, w16_cw_done
+    mov ax, WM_CREATE
+    jmp w16_cwmsg
 
 ; w16_cw_done - WM_CREATE answered: -1 refuses the window, anything else
 ; is followed by WM_SIZE, as Windows' CreateWindow follows it
@@ -2549,6 +2566,8 @@ w16u_defproc:
     call w16_args
     call w16_smargs
     mov cx, [w16_sm_msg]
+    cmp cx, WM_NCCREATE             ; TRUE: the window is made
+    je .one
     cmp cx, WM_SETTEXT              ; the window's text (SPEC.md 124.8)
     jb .nottext
     cmp cx, WM_GETTEXTLENGTH
@@ -2601,7 +2620,8 @@ w16u_defproc:
     jc .zero
     call w16_erasebg                ; a NULL class brush erases nothing and
     jc .zero                        ;   answers 0, so BeginPaint's fErase
-    mov ax, 1                       ;   tells the program to (CLIPBRD's)
+.one:                               ;   tells the program to (CLIPBRD's)
+    mov ax, 1
     xor dx, dx
     ret
 .noterase:

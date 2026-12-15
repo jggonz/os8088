@@ -457,8 +457,9 @@ w16s_clsadd:
 ; own class that calls one is a control of that class from this message on:
 ; Visual Basic's ThunderTextBox forwards to "Edit"'s, and the window keeps the
 ; program's procedure while its state lives in its record, as a subclassed
-; control's does. Windows made that state at WM_NCCREATE, which WIN16 does not
-; send, so it is made at the window's WM_CREATE - and, for a procedure that
+; control's does. Windows made that state at WM_NCCREATE; WIN16 makes it at
+; the window's WM_CREATE (WM_NCCREATE is answered TRUE and makes nothing,
+; SPEC.md 124.34.4.13) - and, for a procedure that
 ; answered WM_CREATE itself, before the first message it does forward (a
 ; control with no state would draw from, and type into, segment 0), and a
 ; WM_CREATE it forwards after that is answered 0 rather than made twice. A
@@ -474,6 +475,8 @@ W16SYS w16_ctlkrow
     ICALL w16_hwnd2rec
     pop ax
     jc .no
+    cmp word [w16_sm_msg], WM_NCCREATE
+    je .yes
     ICALL w16_dlgin                 ; the controls' part
     jc .no
     cmp byte [bx + W16W_KIND], W16Q_PROG
@@ -507,6 +510,11 @@ W16SYS w16_ctlkrow
 .no:
     xor ax, ax
     xor dx, dx
+    pop si
+    ret
+.yes:
+    mov ax, 1
+    cwd
     pop si
     ret
 .go:

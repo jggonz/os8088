@@ -252546,8 +252546,10 @@ VGA's: frame 4 for `WS_THICKFRAME`, 1 otherwise. The 19 is `SM_CYCAPTION`'s
   multiple of 8 itself; the snap then has nothing to do, and
   `OSAPI_WM_RESIZE`'s fit nudges the window left instead. A program gets at
   least the client it asked for, never less.
-- `CreateWindow` sends `WM_CREATE` (its `lParam` a CREATESTRUCT, which is
-  the call's own thirty argument bytes in order) and then `WM_SIZE` - for a
+- `CreateWindow` sends a window of the program's class `WM_NCCREATE`, then
+  `WM_CREATE` (each `lParam` a CREATESTRUCT, which is the call's own thirty
+  argument bytes in order; FALSE to the first refuses the window,
+  §124.34.4.13) and then `WM_SIZE` - for a
   child, a popup, or a window created `WS_VISIBLE`. **An overlapped window
   made hidden hears its first `WM_SIZE` from its first `ShowWindow`**
   instead (S15), which is what Windows did: Wine's `WIN_CreateWindowEx`
@@ -256718,8 +256720,9 @@ a subclassed control, which §124.13 already runs. A window that is already a
 control of some kind keeps that kind whichever entry was called.
 
 **The control's state is made at the window's `WM_CREATE`.** Windows made it
-at `WM_NCCREATE`, which WIN16 never sends, so a superclass could answer
-`WM_CREATE` itself and still have a working control. When the first message a
+at `WM_NCCREATE`, so a superclass could answer `WM_CREATE` itself and still
+have a working control. A class entry answers a forwarded `WM_NCCREATE` TRUE
+and makes nothing (§124.34.4.13), so the make stays at `WM_CREATE`. When the first message a
 `W16Q_PROG` window forwards is not `WM_CREATE`, `w16_ctlkrow` therefore runs
 the control's `WM_CREATE` first (lParam 0, as a dialog's control has it) and
 then the message; a `WM_CREATE` that refuses (no heap for the edit's block)
@@ -261527,6 +261530,34 @@ which is where Wine's `MENU_DrawMenuItem` breaks the text too. A leading
 08h is still the help item.
 
 Cost: part 3 +4 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.13 `CreateWindow` sends `WM_NCCREATE` before `WM_CREATE`
+
+WordPerfect for Windows makes a document in its document window's
+`WM_NCCREATE` (WPWINFIL segment 41): `DefMDIChildProc`, the window words 4,
+6 and 8, then the document itself, which resets the font table and runs
+the document's set-up, and that selects the printer: the `.PRS` file is
+opened and the font table loaded from it. Windows 3.1 sends `WM_NCCREATE`
+before `WM_CREATE` to every window, so the font table was ready before
+the `WM_MDICREATE` that made the window activated it. WIN16 sent only
+`WM_CREATE`. The document was never made, its window words stayed 0, and
+the `WM_MDIACTIVATE` that `WM_MDICREATE` sends laid the page out with font
+table handle 0FFFFh: WordPerfect's error 5 box ("WordPerfect cannot
+continue"), with or without a printer selected. A wrong `GlobalAlloc`,
+`GetFreeSpace` or settings-file answer was ruled out first.
+
+`w16u_createwnd` now sends a window of the program's class `WM_NCCREATE`,
+lParam the `CREATESTRUCT` as `WM_CREATE` has it, and `WM_CREATE` from that
+send's continuation (`w16_cw_nc`, through `w16_cwmsg`, which copies the
+block from the served import's arguments so a `CreateWindow` nested in the
+handler cannot disturb it). FALSE refuses the window, as Windows'
+`CreateWindow` does: it is freed and the answer is 0. `DefWindowProc` (and
+so `DefMDIChildProc`, `DefFrameProc`) answers it TRUE, and so does a class
+entry of WIN16's controls (`w16_ctlkrow`), which makes nothing at it. One
+of WIN16's own classes is still made at once and hears only `WM_CREATE`.
+Neither `WM_GETMINMAXINFO` nor `WM_NCCALCSIZE` is sent.
+
+Cost: image +18 and part 9 +14 on each arm; bss and the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
