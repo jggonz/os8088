@@ -2281,6 +2281,12 @@ w16_wwaddr:
 .ni:
     cmp cx, GWW_HINSTANCE
     jne .x
+    cmp word [bx + W16W_INST], 0    ; the one CreateWindow was given (a
+    je .dg                          ;   DLL's: WordPerfect's resources,
+    add bx, W16W_INST               ;   SPEC.md 124.34.4.14), else the
+    clc                             ;   program's
+    ret
+.dg:
     mov bx, w16_dgroup
     clc
     ret

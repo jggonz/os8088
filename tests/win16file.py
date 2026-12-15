@@ -46,7 +46,7 @@ NOTEPAD = "NOTEPAD.EXE"
 TYPED = "WIN16 was here"
 
 # WIN16's window record (apps/win16/w16user.inc, w16dlg.inc, w16edml.inc)
-W16W_SIZE = 102
+W16W_SIZE = 104
 W16W_FLAGS, W16W_KIND, W16W_SBV = 0, 68, 94
 W16WF_USED = 1
 W16Q_EDIT, W16Q_DIALOG = 2, 5

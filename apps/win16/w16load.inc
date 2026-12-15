@@ -1944,9 +1944,11 @@ w16_entrypt:
 ; An exported far function compiled for Windows begins `push ds / pop ax /
 ; nop` (1E 58 90) or `mov ax, ds / nop` (8C D8 90), then `inc bp / push bp /
 ; mov bp, sp / push ds / mov ds, ax`. Windows' loader rewrote the first three
-; bytes: to NOPs in a program with instance data, so the DS a caller sets in
-; AX survives into the function (WIN16 sets AX = DGROUP when it calls one -
-; S3); to `mov ax, DGROUP` where the entry is flagged as shared data.
+; bytes to `mov ax, DGROUP` where the entry is flagged as shared data, and to
+; NOPs in a program with instance data, whose MakeProcInstance thunk then
+; set AX. Each start here is its own copy (124.28.1) and MakeProcInstance
+; makes no thunk, so a program's exports get its DGROUP too: a library may
+; call one straight through a far pointer (SPEC.md 124.34.4.15).
 ; -----------------------------------------------------------------------------
 w16_prologs:
     push si
@@ -2060,17 +2062,15 @@ w16_prolog1:
     cmp word [es:di], 0xD88C
     jne .out
     test al, 2                      ; shared data: mov ax, DGROUP
-    jz .inst
+    jnz .dg
+    test dx, NEF_MULTI              ; instance data and exported: this copy's
+    jz .out                         ;   DGROUP too, as MakeProcInstance's
+    test al, 1                      ;   thunk gave it (SPEC.md 124.34.4.15)
+    jz .out
+.dg:
     mov byte [es:di], 0xB8
     mov bx, [w16_dgroup]
     mov [es:di + 1], bx
-    jmp short .out
-.inst:
-    test dx, NEF_MULTI              ; instance data and exported: the caller's
-    jz .out                         ; AX stands
-    test al, 1
-    jz .out
-    mov word [es:di], 0x9090
 .out:
     pop es
     pop si
@@ -6991,8 +6991,6 @@ section .text
 ; (declared here, in the image, rather than in w16_* bss: they are scratch
 ; for one load and a few bytes)
 w16l_ulen:  dw 0                    ; w16l_scanw's bound, less one
-w16_fend:   dw 0                    ; the NE tables' extent from the header,
-                                    ; = the tables claim's last valid offset + 1
 w16l_code:  dw 0                    ; a library's code block (w16l_laylib)
 w16l_dgb:   dd 0                    ; ...its DGROUP's bytes
 w16l_rp:    dw 0                    ; ...its record, being written

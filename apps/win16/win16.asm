@@ -89,7 +89,7 @@ W16Q_NDOS    equ 4              ; GlobalDOSAlloc's blocks at once (124.31.3)
 W16C_SIZE    equ 32             ; a class record...
 W16C_STRIDE  equ 33             ; ...and its task byte: a record in the class
                                 ;   block (SPEC.md 124.25.18.1)
-W16W_SIZE    equ 102            ; a window record
+W16W_SIZE    equ 104            ; a window record
 W16_MAXTASK  equ 4              ; Windows programs in one instance, its
                                 ;   tasks (SPEC.md 124.28.1)
 W16K_H       equ 0              ; a task: its handle (its DGROUP), the
@@ -386,6 +386,10 @@ section .w16dlg
     W16BSS w16_pseg, 2          ; the program's ONE claim
     W16BSS w16_ne, 2            ; the NE header's offset in [w16_fseg]: 0
     W16BSS w16_nseg, 2          ; segments
+    W16BSS w16_fend, 2          ; the NE tables' extent from the header, = the
+                                ;   tables' last valid offset + 1: a task's own,
+                                ;   which its later segment loads walk
+                                ;   (SPEC.md 124.34.4.15)
     W16BSS w16_sbase, 2 * W16_MAXSEG    ; each segment's paragraph
     W16BSS w16_slen, 2 * W16_MAXSEG     ; ...and its size in bytes (0 = 64KB)
     W16BSS w16_dgroup, 2        ; DGROUP's paragraph, which is hInstance
