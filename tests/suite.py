@@ -21186,6 +21186,18 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpctl", "soak", py("tests/win16wpctl.py"), 60.0,
+        "SPEC.md 124.34.7, WIN16-WPWIN-PLAN fix round (ctl, Q4-Q6): WPCTL.EXE "
+        "(`make win16fixtures`, tests/win16/wpctl.c) is a WS_CLIPCHILDREN window "
+        "with an EDIT whose text is all selected, two LISTBOXes with WS_VSCROLL "
+        "and a child window with WS_VSCROLL whose TextOut lines are far wider "
+        "than it. The row reads the screen: the selection is a dark block with "
+        "lit glyphs, nothing is drawn between the two list boxes (one scroll "
+        "bar each, inside the box: w16_sbhas, w16_ncpaint), and the document's "
+        "text stops at its bar and its child. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "

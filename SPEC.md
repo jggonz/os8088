@@ -261835,6 +261835,49 @@ It must not disturb `win16wptask`, `win16tasks` and the dialog rows that wrap
 a static (`win16cdlg`, `win16megactlproc`, `win16ctlproc`, `win16mines`,
 `win16write`, `win16calc` and `win16pbrush`).
 
+#### 124.34.7 Controls in WordPerfect's Open File dialog and document window *(WIN16-WPWIN, ctl)*
+
+The QA run (docs/plans/WIN16-WPWIN-PLAN.md, Q4-Q6) listed three drawing faults
+in WordPerfect 5.2's File Open dialog and document window. Booted on kern_mega
+(QEMU, VGA, 1bpp look), each was found by its root cause, not by what the
+program is:
+
+**Q5, a list box draws one scroll bar (fixed).** A LISTBOX with `WS_VSCROLL`
+keeps its bar *inside its own client* (§124.13): `w16d_lpaint` draws it when the
+items are more than show, and `w16d_ldown` hits it. The window frame's own
+scroll-bar code (`w16_ncpaint`, `w16_sbdraw`, `w16_sbhit`, all of them asking
+`w16_sbhas`) also saw `WS_VSCROLL` in the style and drew a second, non-client
+bar beside the box - to the right of its frame, over what lay there (the
+Directories box, the dialog), and answered presses on it. `w16_sbhas` now
+answers "no bar" for a `W16Q_LIST`, and `w16_ncpaint` returns at once for one
+(no corner either, when a box has both styles). `w16_sbcut` already left a
+list's client whole. A combo box's list is the same class and is the same.
+Part 3 grows 13 bytes; the image and bss do not.
+
+**Q4, an edit's selection (no fault in the drawing).** `w16d_epaint` draws the
+selected characters with `COLOR_HIGHLIGHTTEXT` on `COLOR_HIGHLIGHT` (white on
+black on a 1bpp screen, as Windows' monochrome palette), and does so: the
+fixture WPCTL's "SELECTED" shows lit glyphs on a dark block. WordPerfect's
+selected text is `*.*`, and the system dialog face's asterisk
+(`fonts/dlg13.txt` char 42, from Wine's strike) is three rows of the 13, so
+inverted it is a dark block with three small lit marks. It is the face's glyph,
+not a missing inversion; no code changed.
+
+**Q6, document text and its scroll bar (not reproduced).** A window with
+`WS_VSCROLL` has its bar *outside* its client (`w16_sbcut`): a DC from
+`BeginPaint`/`GetDC` is clipped to the client, so `TextOut` lines far wider than
+the window stop at the bar, and `WS_CLIPCHILDREN` keeps the parent's drawing off
+its children's rectangles (`w16_dcopen`). WordPerfect's README.WP, booted on
+this head (open, Page Down, typing on a long line), stops at the bar's left
+edge every time; the fixture WPCTL pins that for a window with a bar, and a
+STATIC child. No code changed. WordPerfect's document bar stands at x = 520 of
+a frame that reaches x = 633: the document window WordPerfect sizes is 377
+pixels wide, which is WordPerfect's own layout, not a clip.
+
+Rows: `win16wpctl` (tests/win16wpctl.py; fixture tests/win16/wpctl.c, `make
+win16fixtures`). It must not disturb `win16write`, `win16cdlg`, `win16ctlproc`
+and `win16mines` (list boxes and scroll bars).
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
