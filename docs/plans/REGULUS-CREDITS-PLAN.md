@@ -14,7 +14,8 @@ a proposal; ROUND 2 measured again with every reward valued and BUILT the
 cap and the five grades; **ROUND 3 (next) corrects round 2** with the
 owner's play - a step-eats-encounter bug BUILT, the fight cap and the
 trade look-ahead fixed in the instrument, an honest player flown, and a
-missile and re-balance PROPOSAL. Every figure below is the host models'
+missile and re-balance PROPOSAL; **ROUND 4 (first below) BUILDS the
+re-balance** to the owner's decisions. Every figure below is the host models'
 (`rrmsn`, `rrship`, `rrgal`, `rrenc`, `rrplay`) on the tree of this commit,
 produced by `tools/rrecon.py` (new; `--selfcheck`). Nothing here is
 predicted for real hardware: it is an economy, not a timing.
@@ -22,6 +23,254 @@ predicted for real hardware: it is an economy, not a timing.
 Related: docs/REGULUS-SPEC.md 24.8 (pay), 24.9 (the board), 28 (trade);
 docs/plans/REGULUS-ECONOMY-PLAN.md (fuel and trade by role);
 docs/REGULUS-PLAYBOT.md (the playbot this rides on).
+
+## ROUND 4 (2026-12-14): the re-balance, BUILT
+
+**The owner's decisions** (on R3.6): mission base pay to 24; encounter
+rewards up, *"though I think that only applies to credits"*; kill pods -
+*"scaling back the later pods makes more sense than the already somewhat
+scarce early pods"*; trade - *"go for the rebalance here too; slower
+falling bids is fine. The main thing that is there to prevent is 'trade
+loops'. This is a roguelite, not a trade route runner"*; upgrades *"try
+2x, lets balance for 'doesn't do absolutely everything'"*; and jump fuel
+*"300-500 per fuel... its supposed to be the driving factor of the game...
+maybe bringing [upgrades] down to 1.5x even"*. On mission FUEL (his final
+word): mission-granted jump fuel must not cover the trip ON AVERAGE;
+single jumps, a reserve across a dry system and an occasional backward
+jump are fine, and missions giving fuel are preferred over more fuel at
+stations.
+
+Every figure: the host models on this commit (RR_SIMVER 80: the missile
+retune of R3.5 and the turn by class landed first), 100 galaxies (seeds
+1-100), cap 4, `tools/rrecon.py`. **A** is R3.2's honest buying WREN
+(`--honest --buy --goods 2 --pilot person-c`); **before** is A on the
+session branch's tree without this round (87b2b36f0 + 6e345deaf), **after**
+A on this commit. Nothing is predicted for real hardware.
+
+### R4.0 What moved
+
+| knob | before | after | where |
+|---|---|---|---|
+| kill pod drop chance by tier (/32) | 4 + ((tier + 1) >> 1) = 4 5 5 6 6 7 7 8 | **4 4 4 3 2 2 1 1** | `rrship.DROP_CH`; SCR `rl_kdch` (19.10.3.2) |
+| kill pod cargo, 1 + (bits & mask) | mask 3 at every tier (1-4 units) | **3 3 3 1 1 1 0 0** (1-4 to tier 2, 1-2 at 3-5, 1 at 6-7) | `rrship.KILL_MASK`; SCR `rl_kdch` |
+| encounter CREDIT rewards (39 V0/V1 spent only by `givecr`) | as written | **x3** | `rrenc` records (23.16) |
+| encounter jump-fuel PRICES (11 values) | 90-180 | **x 400 / 90** (400-800) | `rrenc` records (23.16) |
+| `PAY_R` (24.8) | 28 | **20** | `rrmsn.PAY_R`, `MS_PAYR` |
+| jump fuel `price_j` | 90 | **400** | `rrship.FUEL`, `STN_NJF`, `NV_PRICEJ` (27.10) |
+| the upgrade ladder | 100 / 150 / 200 / 300 / 450 | **150 / 225 / 300 / 450 / 675** (x1.5) | `rrship.UP_PRICE`, `stn_uppr` (12.7.5.3) |
+| a node's DEMANDS | 1-2 | **1-3** (a third want) | `TRADE['node_d']`, `_pick_from`; SCR `tr_mpick` (28.19) |
+| a buyer's cap / bid fall | 10 / 5 a unit | **20 / 2 a unit** | `TRADE` (28.19) |
+| WANTED / NEEDED bid | 125% / 155% | **170% / 195%** (195: a word's limit) | `ROLE_PCT` (28.19) |
+| the need's renewal | 2 a lane | **1 a lane** (the anti-loop rule) | `TRADE['renew']`, `SURF['renew']` (28.19) |
+| the measurement player's reserve | 400 CR at the level | + the next lane's fuel short **and 2 units more** (`FUEL_KEEP`) before an upgrade or a trade good | `rrecon.PathPolicy.fuel_reserve` (instrument) |
+
+**Versions: none.** The pods and the trade engine are SCR's own (tables
+emitted, outside the tick - no `RR_SIMVER`, no `RR_ABI`); prices, pay and
+the encounter records are data; no saved byte changed meaning (a trade
+record's `net` is a signed byte, 20 inside it), so REGULUS.SAV stays v22,
+`RR_ABI` 192, `RR_SIMVER` 80. **Bytes**: SCR image 31,947 -> 32,008
+(**+61**: `nv_kcargo` +14 and `rl_kdch` 8; `tr_mpick` +39), slot M3 34,736;
+NAV and STN unchanged by this round; **REGULUS NEEDS 444 KB of 454**.
+
+### R4.1 Kill pods: where the third came from, and the cut
+
+Before (A, per system on the path, by column - the tier rises with it):
+
+| col | kills | pods drop a weapon / utility | a drop's value | cargo units a pod | pod CR / system |
+|---|---|---|---|---|---|
+| 0 | 3.39 | 11% | 203 | 2.50 | 391 |
+| 2 | 6.03 | 19% | 225 | 2.48 | 656 |
+| 4 | 7.94 | 22% | 329 | 2.45 | 1,043 |
+| 6 | 9.57 | 23% | 526 | 2.48 | 1,726 |
+| 7 | 8.19 | 28% | 616 | 2.55 | 1,866 |
+
+**Three things multiply late**: the kills (3.4 a system -> ~9: more
+fights in deeper systems), the drop CHANCE (4/32 -> 8/32 by tier) and the
+drop's VALUE (the loot-only weapons - PALL, STARLING, SERPENTINE, SCEPTRE
+- arrive from tier 4); the cargo's units and a unit's value hardly move.
+In columns 6-7 two thirds of the pod income was weapon drops. The cut
+leaves tiers 0-2 alone and takes the chance and the count down from tier
+3 (R4.0). After:
+
+| col | kills | drops | a drop's value | cargo units | pod CR / system (before) |
+|---|---|---|---|---|---|
+| 0 | 3.43 | 11% | 195 | 2.48 | **409** (391) |
+| 2 | 5.64 | 13% | 183 | 2.12 | **474** (656) |
+| 4 | 6.87 | 11% | 426 | 1.49 | **608** (1,043) |
+| 6 | 7.63 | 6% | 758 | 1.00 | **637** (1,726) |
+| 7 | 7.00 | 7% | 747 | 1.00 | **642** (1,866) |
+
+Pods fall from 8,600 to 4,900 CR a run (34% -> 21% of gross); SCEPTRE
+(1 in 32 from tier 5, unchanged) is now 44% of the drop value - the rare
+prize, as meant. (The early columns' small differences are the run: fewer
+upgrades, a few more fights lost.)
+
+### R4.2 Encounter rewards: credits only
+
+`rrenc`'s pool records (the mission sets' offers, steps and givers
+excepted) whose V0 or V1 the talk spends ONLY on `givecr` - 39 values:
+ENCPROS, ENCSMUG (V1), EVASTRO (both), EVCAPSULE, EVCASTAWAY, EVCOLONY
+(V1), EVGATEFIX, EVHERMIT, EVPOD, EVPOSTBOX, EVRACE, EVSAFE, FEDCENS,
+FEDCLAIM (V1), FEDEXAM, FEDFORM, FEDMEDAL, FEDREBATE, FEDTRAIN, FEDWITNESS,
+GORBONUS, GORDRILL, GORLOST, GORPINNED, KLAWAGER, MERAPPR, MERCLERK,
+MERCOUR, MERFAIR (V1), ORGBIRTH, ORGQUIZ, ORGRECALL, ORGREFUND, ORGSURV,
+SCWBANNER, SCWFUND, SCWRAFFLE (V1), SCWTEA - **x3** (x2.2 measured short of
+20%: 15% of gross in the first pass). Unchanged: every value a talk gives
+as goods or an item, jump or subspace fuel, standing, and every cost
+(`takecr`, `ifcr`, a debt). **The eleven jump-fuel PRICES** a hail or an
+event sells a unit at (FEDFUEL, KLAFUEL, ORGFUEL, MERFUEL, SCWFUEL x2,
+EVTANKER, EVBOWSER, ENCTRAD x2, MERAUCT's second bid) moved with the
+station's price (x 400 / 90) - left at 90-180 they would have sold fuel at
+a quarter of a station's. The classification is the talks' own ops
+(`givecr $n` only; `takecr $n` in a choice that gives JFUEL), read once
+and written into the records as literals.
+
+### R4.3 Missions: pay, and the fuel they hand out
+
+- **Pay**: `PAY_R` 28 -> 24 (the owner) measured missions at 52% of gross
+  with the rest of this round in; **20** puts them at 49% (the WREN's
+  trade stays at 8%, R4.5, so the others cannot carry 55%). x0.625-0.844
+  of `scale(V0)` where it was x0.875-1.094. *The owner's 24 was the
+  decision; 20 is the split's - his call to keep.*
+- **Mission jump fuel, measured as a share of the jump fuel the route
+  needs** (A buying only what the next lane needs - `lazy`, so a grant
+  displaces a purchase - its grants counted before the tank's cap):
+
+| | mean | 10% | 25% | median | 75% | 90% | max |
+|---|---|---|---|---|---|---|---|
+| missions' grants / fuel needed | **34%** | 14% | 21% | 35% | 44% | 53% | 86% |
+| missions + encounter talks | 57% | 41% | 47% | 55% | 67% | 75% | 105% |
+
+  By column, missions give 0.36 units a system in column 0 (26% of home
+  systems have a fuel-giving mission: the in-system rarity) and 0.56-0.68
+  after, against 1.5-2.5 used. **Before and after are the same** (no grant
+  moved), and **no run of 100 is covered by missions alone** (the most:
+  86%). The owner's rule holds in the model by a wide margin, so **no
+  grant was trimmed**. *A gap to note*: the owner saw missions cover every
+  jump but the first in several runs; the model's path player takes every
+  path offer it can (four a system, 24.9.4) and still lands at 34%. Either
+  his runs took offers off the path (back or across, which pay a refund,
+  24.4.1.4) or he counts the encounter talks' fuel too (57% mean, 105% at
+  the top). A seed from one of his runs would settle it.
+
+### R4.4 Jump fuel at 400, and stranding
+
+| | before (90) | after (400) |
+|---|---|---|
+| fuel CR / run (A) | 2,471 | **6,298** (the largest cost after upgrades: 27% of gross) |
+| fuel CR / system, column 0 / 4 / 7 | ~300 | 882 / 711 / 756 |
+| upgrades CR / run | 6,709 | 7,296 |
+
+Stranding (the model is immortal - "broke at a gate" counts a lane whose
+fuel the bank could not pay, the shortfall bought on credit; "gate-bought"
+a lane no station on the system sold enough for):
+
+| player | price | runs that met an unpayable lane | of them in the HOME system | gate-bought lanes / run | min bank at a gate, 10% |
+|---|---|---|---|---|---|
+| A (100%, the sensible flyer) | 400 | **1 of 100** | 0 | 0.91 | 56 |
+| A, lazy (next lane only) | 400 | 1 of 100 | 0 | 1.17 | 189 |
+| the 75% player | 300 | 6 of 100 | 2 | 1.69 | 38 |
+| the 75% player | 350 | 9 of 100 | 5 | 1.81 | 28 |
+| the 75% player | 400 | 8 of 99 | 4 | 1.89 | 13 |
+
+- **The sensible flyer is not soft-locked at 400.** Its first version did
+  strand (26 lanes in 98 runs, 11 at home): it spent the home system's
+  income on an upgrade and a trade stack before the station that sold
+  the fuel. Keeping the next lane's fuel and two units more
+  (`fuel_reserve`, R4.0) takes that to 1 in 100. It is the instrument's
+  fix, and it is the advice the game should give.
+- **The 75% player strands in 6-9% of runs at every price from 300 to
+  400** - the price is not the lever. One death spiral (seed 70: five
+  systems in a row short). **Half are in the home system**: a 2-3 unit
+  first lane (800-1,200 CR) against 500 CR of starting credits and a
+  home whose first station sells none (27.6.1).
+- **For the fuel SCARCITY pass** (not done here): (1) the home - the first
+  lane's cost against the starting credits, or a fuel-giving home mission
+  less rare; (2) "gate-bought" lanes (0.9 a run for A, 1.9 for the 75%
+  player): systems where no station sells enough for the lane out - at
+  400 these are the strandings that a price cannot fix; (3) a station's
+  stock (1-2 units) now matters to the bank, not only the tank.
+
+### R4.5 Trade: a third want, a bigger buy, and loops that do not pay
+
+| | before | after |
+|---|---|---|
+| trades / run (A, 2 goods) | 2.77 | 2.21 |
+| units a trade | 6.1 | 5.6 |
+| profit a trade | 391 | **835** (163 CR a unit) |
+| trade's share of gross | 4% | **8%** |
+
+- **15% is out of a WREN's reach** with two hold cells: a trade is a
+  stack (5-10 units), 2-3 trades a run, and the margin is capped at 195%
+  by `tr_price`'s word (VALUE x % x HAGGLER's 110% on GUN PARTS' 300). The
+  ATLAS, with the hold, is where 15% lives (not re-measured here).
+- **Loops** (`r4/loop.py`, kept out of the tree: two adjacent systems,
+  the cheapest lane each way, a good bought MADE HERE and sold WANTED or
+  NEEDED, the steady loop selling what the need renews):
+
+| | the best loop a round trip, level 100 | at level 130 | legal goods that pay |
+|---|---|---|---|
+| before (90 CR fuel, renew 2, 125% / 155%) | **+440** (LUXURIES, NEEDED) | +572 | 6 of 9 |
+| renew 2, 400 CR fuel, 175% / 215% (a candidate) | +336 | +435 | 3 of 9 |
+| **after** (renew 1, 400, 170% / 195%) | **-304** | **-396** | **0 of 9** |
+
+  The renewal is the anti-loop rule: a steady loop sells 2 x `renew`
+  units a trip at the top of the bid, whatever the cap; the cap and the
+  slower fall only let a FIRST visit sell a whole hold. A path player
+  never returns, so it loses nothing to it.
+
+### R4.6 The upgrade ladder
+
+| ladder (with jump fuel at 400) | END STATE complete | grades bought, median (10%-90%) | the owner's shape (3+ of TURN SPEED CAPACITY POWER at 5, RATE REGULATOR 3, OUTPUT STORE 2) | every END stat at 2+ | bank at REGULUS, median |
+|---|---|---|---|---|---|
+| before (x1, fuel 90) | 97 of 100 | 30 (30-30) | 97 | 100 | 10,655 |
+| x2 (a first pass, on the fight model before RR_SIMVER 79) | 22 of 100 | 26 (18-30) | - | - | 2,619 |
+| **x1.5, A** | **28 of 100** | **26 (12-30)** | **32** | **86** | 3,378 |
+| x1.5, A lazy | 34 of 100 | 27 (18-30) | 40 | 91 | 3,492 |
+| x1.5, the 75% player | 9 of 99 | 18 (3-29) | 12 | 56 | 2,347 |
+
+The owner's end state is reachable - about a third of honest path runs
+get there, more with careful fuel buying - and the median honest player
+stops short of the grade 5s (the commonest end: every stat at 4, RATE and
+REGULATOR 3, OUTPUT and STORE 2). x2 left it to a fifth with the 10%
+player outfitting almost nothing; x1.5 is the owner's alternative "with
+expensive fuel". (The measured END_ORDER buys no weapon; the owner's "and
+one weapon" is not in these columns.)
+
+### R4.7 The split, against the target
+
+| A, gross CR / run | missions | encounters | pods + salvage | trade | gross |
+|---|---|---|---|---|---|
+| target | 45% | 20% | 20% | 15% | - |
+| before | 51% | 9% | 36% (34 + 2) | 4% | 25,011 |
+| **after** | **49%** (11,205: credits 8,750, items 586, fuel 1,869) | **19%** (4,423: credits 1,373, items 2,165, fuel 886) | **23%** (21 + 2) | **8%** (1,846) | **22,872** |
+
+| A, spending CR / run | fuel | upgrades | rearm | repair | parleys + fines |
+|---|---|---|---|---|---|
+| before | 2,471 | 6,709 | 1,370 | 315 | 94 |
+| **after** | **6,298** | **7,296** | 1,347 | 486 | 131 |
+
+Fuel is valued at 400 wherever a talk or a mission hands it out, so the
+missions' and encounters' shares carry their fuel at its new price (the
+owner: "their value rises accordingly - that's fine"). Deaths (counted:
+the model is immortal) rise 0.42 -> 1.23 a run - fewer upgrades.
+
+### R4.8 How it was measured, and what was run
+
+```
+python3 tools/rrecon.py play -n 100 -j 4 --honest --buy --goods 2 --pilot person-c                # A
+python3 tools/rrecon.py play -n 100 -j 4 --honest --buy --goods 2 --pilot person-c --frac 0.75    # the 75% player
+```
+
+The ledger's diagnostics (each pod's tier, item and value; jump fuel by
+source; a lane's need; the bank at the gate; the lazy buyer; a talk's
+JFUEL grant before the tank's cap) and the candidate knobs came from a
+harness kept out of the tree (`r4/r4.py` over `rrecon`, as R3's
+`variant.py`). Tests: `make` (fast tier); every `t_regulus_*` (45) -
+`t_regulus_drop` (an `rl_kdch` red arm: the old odds and count), `t_regulus_tradeg` (nodes
+that want three; a red arm with TR_DD3 255), `t_regulus_msn` (the pay
+window at `PAY_R`); `rrship`, `rrmsn`, `rrenc`, `rrecon`, `rrplay`
+selfchecks; `checkdocs`, `os88index`; the encounter CATALOGUE regenerated.
 
 ## ROUND 3 (2026-12-14): the owner's play, a bit bug, and an honest player
 
@@ -1234,6 +1483,13 @@ by 0.87: a projection, not a run.)
   measured elsewhere (`rrship` trade checks, the playbot's `campaign`).
 
 ## Stories
+
+- [x] R4 the re-balance against the honest player: BUILT 2026-12-14
+      (ROUND 4) - pods by tier, encounter credits x3, `PAY_R` 20, jump
+      fuel 400, the trade's third want / margin / one-a-lane renewal, the
+      ladder x1.5.
+- [ ] R4 next: the fuel SCARCITY pass (R4.4's findings); the WREN's trade
+      share (8%, R4.5); the owner's call on `PAY_R` 20 against his 24.
 
 - [x] C1 the cap: BUILT 2026-12-14 as a seeded fair share (REGULUS-SPEC
       24.9.4; ROUND 2, B.1) - neither `row` nor `mix`.

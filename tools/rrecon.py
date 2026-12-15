@@ -252,7 +252,13 @@ class PathPolicy(P.Human):
     medicine at B and circuits at C"), each sold where it is WANTED or
     NEEDED, else dumped at a TRADED bid after TIRED systems or at the last
     system before REGULUS. Round 2's player (`honest` False, no buying,
-    one good) is the default."""
+    one good) is the default.
+
+    ROUND 4 (jump fuel at 400 CR): `fuel_first` (on with `honest`) - the
+    SENSIBLE FLYER keeps the CR for the next lane's fuel short and
+    FUEL_KEEP units more before it buys an upgrade or a trade good
+    (fuel_reserve); without it the honest player stranded itself in the
+    home system in one run in nine."""
 
     name = 'path'
 
