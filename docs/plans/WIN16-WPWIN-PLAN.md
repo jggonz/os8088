@@ -52,6 +52,7 @@ and `e9.log` stayed clean. Screenshots are kept outside git.
 | Q6 | Opened README.WP | Long lines paint over the document's vertical scroll bar | Text clipped before the scroll bar | WIN16: clipping |
 | Q7 | Pressed Alt+F4 | WordPerfect opened File Open (F4) | Exit (WM_SYSKEYDOWN VK_F4 with Alt) | WIN16: key translation |
 | Q8 | 25 keys in a burst while WordPerfect computes | 15 arrive; the BIOS ring is not drained | Every key | Kernel (scheduler or int 16h) |
+| Q9 | Typed, then File > Exit, Cancel at the save prompt, then Enter | Every later key is swallowed; WPWINFIL spins in its coroutine dispatcher (unfiltered PeekMessage, GetActiveWindow, GetWindowText) | Typing continues | WIN16: likely the active window after a cancelled box (found by push in the fix round) |
 
 ### Open
 
