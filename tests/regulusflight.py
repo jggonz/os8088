@@ -914,7 +914,13 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # (RR_SIMVER 77, 26.18, THE TAIL RULE: seed 43's NOVA_MSL_RULE arm flew
         # the same; seed 52 is the first of 44-52 whose every arm parts with
         # the fight still on, the host's sweep)
-        ("corsair.cor", 0, 52, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 80, 26.16.2 and 26.19, the classes' turn and the slow
+        # heavy: no fighter at tiers 3, 5, 6 or 7 of seeds 44-83 spends a
+        # missile in the nova now; the tier-5 GUNSHIP's s59 is the first of
+        # 44-79 on the host's sweep (RR_SIMVER 79's LURCHER 60 under it) whose
+        # every arm parts with the fight still on - the NOVA the subject, not
+        # the target)
+        ("corsair.cor", 1, 59, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
@@ -943,7 +949,10 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # no tier-5 picket of seeds 50-89 lives 250-500 ticks, and the tier-6
         # one still parts EARC_RULE)
         ("corsair", 0, 90, 2, 0, 1800, "live", 500), ("corsair", 0, 64, 5, 0, 1800, "live", 600),
-        ("corsair", 4, 52, 6, 0, 1800, "live", 500), ("corsair", 1, 63, 4, 0, 1800, "live", 700),
+        # (RR_SIMVER 80, 26.16.2 and 26.19: the tier-4 gunship s63 killed the
+        # player inside its 700 ticks - the slow heavy turns at you; s50 the host's sweep's
+        # first from 50 with every arm parting and the fight still on)
+        ("corsair", 4, 52, 6, 0, 1800, "live", 500), ("corsair", 1, 50, 4, 0, 1800, "live", 700),
         ("corsair", 2, 50, 3, 0, 1800, "live", 500))
 ERULES = ("EHEAT_RULE", "EARC_RULE", "EPAIR_RULE", "EUTIL_RULE")   # (A5's red arms)
 _F12 = I.IN_FIRE1 | I.IN_FIRE2

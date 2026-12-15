@@ -39,8 +39,10 @@ count:
     (x1.5 at 74; RR_SIMVER 75);
   * (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: the heavies' flights
     (every CASES row) equal the reference with a TAILED ship seen to hold
-    its ATTACK and its extension; RED ARM: the reference with RR_SIMVER
-    75's rules (TAIL_RULE off) parts a heavy's flight from the guest. THE
+    its ATTACK; RED ARM: the reference with RR_SIMVER 75's rules (TAIL_RULE
+    off) parts a heavy's flight from the guest. (RR_SIMVER 80, 26.19) THE
+    SLOW SHIP FIGHTS: a slow ship's close CIRCLE seen turning to ATTACK;
+    RED ARM: RR_SIMVER 78's rules (SLOW_RULE off) part a flight. THE
     END TIER S: END flights (a spawn whose ship byte carries SPAWN_END)
     equal the reference - etier 8, the row's own profile over the spawn's,
     no flee; RED ARMS: fs_tscale's S row doctored to tier 7's, and the
@@ -122,7 +124,8 @@ class Seen(object):
         self.miss = self.miss_mv = self.miss_jink = 0
         self.modes = set()
         self.tiers = set()
-        self.tail = self.ahold = self.bhold = 0      # (26.18) TAILED decisions
+        self.tail = self.ahold = 0      # (26.18) TAILED decisions
+        self.catk = 0                   # (26.19) a SLOW ship's CIRCLE -> ATTACK
 
 
 def flight(img, labels, case, seen=None):
@@ -183,7 +186,9 @@ def _flight(f, st, fit, bot, enemy, tier, seed, policy, n, seen, lat0):
             if tl and ai0 == st.ai:     # (26.18) the clock held, tailed
                 seen.tail += 1
                 seen.ahold += st.ai == S.AI_ATTACK and st.ai_timer == t0
-                seen.bhold += st.ai == S.AI_BREAK and st.ai_timer == t0 == 1
+            if (ai0 == S.AI_CIRCLE and st.ai == S.AI_ATTACK and t0 > 1
+                    and S.slower(st) and st.estat.turn_k >= S.HEAVY_K):  # (26.19)
+                seen.catk += 1
             if (a.lead and inp & 0x0F and st.events & S.EV_E_BOLT
                     and sum(1 for b in st.bolt if b.life) > nb):
                 seen.lat += 1
@@ -395,22 +400,27 @@ def main():
           "formula part %d of %d flights (the TIER SCALE)" % (len(parted), len(CASES)),
           "if not, the tier scale is checked by nothing")
     # (RR_SIMVER 77, REGULUS-SPEC 26.18) THE TAIL RULE: seen in the CASES'
-    # flights (a TAILED ship's ATTACK clock and BREAK extension held), and
-    # RR_SIMVER 75's rules in the reference part a flight from the guest
-    print("t_regulus_ait: seen - tailed decisions %d (ATTACK held %d, the extension held %d)"
-          % (seen.tail, seen.ahold, seen.bhold))
-    check(seen.ahold >= 1 and seen.bhold >= 1, "THE TAIL RULE flown: a tailed ATTACK's clock "
-          "held %d times, a tailed extension held %d times" % (seen.ahold, seen.bhold),
+    # flights (a TAILED ship's ATTACK clock held - its extension's hold is
+    # gone, 26.19), and RR_SIMVER 75's rules in the reference part a flight
+    # from the guest. (RR_SIMVER 80, 26.19) THE SLOW SHIP FIGHTS: a slow
+    # ship's CIRCLE seen turning to ATTACK inside break_r x 8, and RR_SIMVER
+    # 78's rules (SLOW_RULE off) part a flight
+    print("t_regulus_ait: seen - tailed decisions %d (ATTACK held %d); a slow ship's CIRCLE "
+          "turned to ATTACK %d" % (seen.tail, seen.ahold, seen.catk))
+    check(seen.ahold >= 1 and seen.catk >= 1, "THE TAIL RULE and THE SLOW SHIP flown: a tailed "
+          "ATTACK's clock held %d times, a slow ship's close CIRCLE turned to ATTACK %d times"
+          % (seen.ahold, seen.catk),
           "a flight set that never reached the rule does not pass for its proof")
-    keep = S.TAIL_RULE
-    S.TAIL_RULE = False
-    try:
-        parted = [c for c in CASES if flight(img, L, c)[0] is not None]
-    finally:
-        S.TAIL_RULE = keep
-    check(parted, "RED ARM: the reference with RR_SIMVER 75's rules (TAIL_RULE off) parts %d of "
-          "%d flights from the guest" % (len(parted), len(CASES)),
-          "if not, the tail rule is checked by nothing")
+    for nm, what in (("TAIL_RULE", "RR_SIMVER 75's rules"), ("SLOW_RULE", "RR_SIMVER 78's rules")):
+        keep = getattr(S, nm)
+        setattr(S, nm, False)
+        try:
+            parted = [c for c in CASES if flight(img, L, c)[0] is not None]
+        finally:
+            setattr(S, nm, keep)
+        check(parted, "RED ARM: the reference with %s (%s off) parts %d of %d flights from the "
+              "guest" % (what, nm, len(parted), len(CASES)),
+              "if not, %s is checked by nothing" % nm)
     # THE END TIER S: END flights equal the reference (etier 8, the row's
     # own profile, no flee); RED ARMS: fs_tscale's S row made tier 7's in
     # the image, and the reference reading SPAWN_END as nothing

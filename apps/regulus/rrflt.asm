@@ -183,7 +183,8 @@ SCV SC_ppos, 10                     ; (RR_SIMVER 30) a PAIR's second missile's
 SCV SC_burn, 1                      ; (RR_SIMVER 31) COURSER burns this tick
 SCV SC_dch, 1                       ; ...a flare's decoy chance (FETCH)
 SCV SC_jam, 1                       ; ...decide's jammer: 1 inside, 2 it turns,
-                                    ; 4 TAILED (RR_SIMVER 77, 26.18)
+                                    ; 4 TAILED (RR_SIMVER 77, 26.18), 8 a SLOW
+                                    ; HEAVY (RR_SIMVER 80, 26.19)
 SCV SC_ecls, 1                      ; the spawn's class (fl_etfit, RR_SIMVER 36)
 SCV SC_firm, 1                      ; (RR_SIMVER 61, 26.3) decide: 0FFh PRESSED
 SCV SC_park, 1                      ; ...past its resolve; the park answer, PM_*
@@ -4189,16 +4190,9 @@ fl_tusk:
     or [SC_ev], ax
     ret
 
-; fl_jam - decide's jammer (RR_SIMVER 31, rrsim decide) and THE TAIL RULE's
-; test (RR_SIMVER 77, REGULUS-SPEC 26.18; rrsim slower): an enemy that cannot
-; outrun you (its speed_max x 8 <= yours x 9) with you behind it (lz < 0) is
-; TAILED, SC_jam bit 2; your PORTCULLIS ON and it inside the REACH bit 0, and
-; bit 1 when it also cannot outrun you (it turns). Keeps AX
-fl_jam:
-    push ax
-    push bx
-    push cx
-    push dx
+; fl_slow - rrsim slower: -> CF clear when the enemy cannot outrun you (its
+; speed_max x 8 <= yours x 9), set when it can. Clobbers AX BX CX DX
+fl_slow:
     mov ax, [FS_estat + FSS_speed_max]
     mov cl, 3                       ; x 8, its low word (as the MUL's)
     shl ax, cl
@@ -4206,13 +4200,31 @@ fl_jam:
     mov ax, [FS_pstat + FSS_speed_max]
     mov cx, 9
     mul cx
+    cmp ax, bx
+    ret
+
+; fl_jam - decide's jammer (RR_SIMVER 31, rrsim decide) and THE TAIL RULE's
+; test (RR_SIMVER 77, REGULUS-SPEC 26.18; fl_slow): an enemy that cannot
+; outrun you with its turn_k FHEAVY_K or more is a SLOW HEAVY, SC_jam bit 3
+; (RR_SIMVER 80, 26.19), and one that cannot outrun you with you behind it
+; (lz < 0) TAILED, bit 2; your PORTCULLIS ON and it inside the REACH bit 0,
+; and bit 1 when it also cannot outrun you (it turns). Keeps AX
+fl_jam:
+    push ax
+    push bx
+    push cx
+    push dx
+    call fl_slow
     mov dl, 0
-    cmp bx, ax
-    ja .f                           ; (faster: no bit)
+    jb .f                           ; (faster: no bit)
     mov dl, 2                       ; slower: it turns, jammed...
+    cmp byte [FS_estat + FSS_turn_k], FHEAVY_K
+    jb .h
+    mov dl, 0Ah                     ; ...a SLOW HEAVY (its turn_k 4 up)...
+.h:
     cmp word [SC_lz], 0
     jge .f
-    mov dl, 6                       ; ...and with you behind it, TAILED
+    or dl, 4                        ; ...and with you behind it, TAILED
 .f:
     mov [SC_jam], dl
     mov al, FUK_PORTCULLIS
@@ -4223,7 +4235,7 @@ fl_jam:
     cmp word [FS_range], FUT_REACH
     jb .j
 .n:
-    and byte [SC_jam], 4            ; (not jammed: the tail's bit alone)
+    and byte [SC_jam], 0Ch          ; (not jammed: the tail's, slow's bits alone)
     jmp short .x
 .j:
     or byte [SC_jam], 1
@@ -4829,7 +4841,12 @@ fl_tspawn:
     mov al, [FS_etier]              ; (wave A2: TIER_SCALE's row, tier 0 a
     call fl_tier                    ; row like any other)
     cmp byte [FS_etier], FEXT_TIER  ; (RR_SIMVER 74, 26.16) THE EXTENSION
-    jb .xt1                         ; twice as long from EXT_TIER
+    jb .xt1                         ; twice as long from EXT_TIER...
+    call fl_slow                    ; ...but a SLOW HEAVY's (RR_SIMVER 80,
+    jb .xt2                         ; 26.19: one that cannot outrun you,
+    cmp byte [FS_estat + FSS_turn_k], FHEAVY_K  ; its turn_k FHEAVY_K up)
+    jae .xt1
+.xt2:
     shl byte [FS_prof + FSP_extend_t], 1
 .xt1:
     mov ax, [FS_estat + FSS_shield_max]
@@ -5321,6 +5338,8 @@ fd_attack:
     shl ax, cl                      ; break_r * 8
     cmp [SC_r], ax
     jae .c2
+    test byte [SC_jam], 8           ; (RR_SIMVER 80, 26.19) a SLOW HEAVY
+    jnz .c2                         ; keeps its nose on you
     cmp word [SC_pz], 0             ; the enemy ahead of you...
     jle .c2
     cmp word [SC_lz], 0             ; ...and you ahead of it: the noses
@@ -5543,16 +5562,8 @@ fl_tol:
 
 fd_break:
     mov ax, [FS_estat + FSS_speed_max]
-    mov [FS_ewant], ax
-    test byte [SC_jam], 4           ; (RR_SIMVER 77, 26.18) TAILED and
-    jz .d                           ; GAINING (your speed under its top
-    cmp byte [FS_ai_timer], 1       ; speed): the extension held at its last
-    jne .d                          ; decision, until the range passes
-    cmp [FS_pspeed], ax             ; break_r x 32
-    jl .s0
-.d:
-    dec byte [FS_ai_timer]
-.s0:
+    mov [FS_ewant], ax              ; (26.18's hold of a TAILED ship's
+    dec byte [FS_ai_timer]          ; extension gone, RR_SIMVER 80, 26.19)
     mov al, [FS_ai_timer]
     cmp al, [FS_prof + FSP_extend_t]
     ja .s
@@ -5606,11 +5617,17 @@ fd_circle:
     shl ax, cl
     cmp [SC_r], ax
     jae .t
+    test byte [SC_jam], 8           ; (RR_SIMVER 80, 26.19) a SLOW HEAVY
+    jz .b                           ; outside break_r x 4 turns at you
+    call fd_b4
+    jae .a
+.b:
     call fd_breakd
     jmp short .x
 .t:
     cmp byte [FS_ai_timer], 0
     jne .x
+.a:
     call fd_toatk
 .x:
     jmp fd_end
