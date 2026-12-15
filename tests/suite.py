@@ -21170,6 +21170,20 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpact", "soak", py("tests/win16wpact.py"), 60.0,
+        "SPEC.md 124.34.4.20, WIN16-WPWIN-PLAN Q9: WPACT.EXE (`make "
+        "win16fixtures`, tests/win16/wpact.c) puts up four boxes with the "
+        "focus in its edit control, each cancelled by a timer the box's loop "
+        "runs: over a frame it disabled itself (enabled after the box, then "
+        "before the box ends: WordPerfect's Save changes? box), over a frame "
+        "MessageBox disables, and MB_TASKMODAL with no owner. After each "
+        "GetActiveWindow must be its frame, and after the last three GetFocus "
+        "the edit control again; Windows 3.1 answers WPACT OK, the old WIN16 "
+        "foc2 foc4. Its last MessageBox must "
+        "be WPACT OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16wptask", "soak", py("tests/win16wptask.py"), 90.0,
         "SPEC.md 124.34.5, WIN16-WPWIN-PLAN walls B and E: WPTASK.EXE (`make "
         "win16fixtures`, tests/win16/wptask.c and wptaskb.c) WinExecs "
