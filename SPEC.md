@@ -76381,6 +76381,174 @@ glyph hold, without loading an absent module or writing settings.
 The page reuses the existing 28-byte kernel string staging buffer without
 expanding its backing.
 
+### 31.17 Backup page — SYSTEM.CFG to a file and back (`kernel/cpbak.inc`)
+
+`kern_big` only, which includes `kern_emu` and `kern_mega` (`OS88_DRIVERS`):
+`kern_small` reads no `SYSTEM.CFG` (§51.5). The record is appended after
+Keyboard, so no existing page record is renumbered (`CP_IBAK` =
+`CP_ITEMS` − 1, `CP_IKEY` = `CP_ITEMS` − 2). Its list name is `Backup`.
+On the wide face it is the SYSTEM group's last row, with the Floppy page's
+icons and the line *Copy the settings to a floppy, and back.* (§135.3).
+
+**What it is for.** The settings live in one hidden file on the system disk
+(§51.5), and a new release's system disk does not carry them. Before this
+page the only ways to carry them were a hard-disk upgrade (§52.10.13), the
+Mac imager (§80.4) or mtools on the host. The page lets the machine itself
+write the file to a floppy and restore it from one.
+
+#### 31.17.1 The page
+
+Pane-relative. A hosted page has no heading (§135.3); the compact one has
+the list name as its heading like every other page.
+
+| element | where | what |
+|---|---|---|
+| text | (2,22), (2,34) | `Copy every setting to a` / `floppy, or restore them.` |
+| **Back Up...** | (4,52)–(103,69) | control 1. On the release it opens the Standard File dialog's **Save** form, default name `SETTINGS.CFG` |
+| **Restore...** | (118,52)–(217,69) | control 2. On the release it opens the **Open** form. If a checked backup is being held for the system disk (§31.17.3), it writes that backup instead |
+| caption | (2,80) | `Restoring restarts os8088.` |
+| note | (2,96) | `Insert system disk; Restore` while a backup is held, and blank otherwise: one opaque run and its tail (`cp_drv_line`, §31.9.3) |
+
+Both buttons fire on the release (§13.8.3). Opening a dialog is not a safe
+prefix action. Nothing on the page greys, because whether a disk is in a
+drive is known only by trying (§47 rule 3).
+
+**The dialog answers at the panel's drag edge, as Browse does** (§136.12.1).
+`modc_e_ondrag`'s head sends a completion whose `DI` is `fdlg_name` to
+`cp_bk_done` when `[cp_sel]` is `CP_IBAK`, and to `cp_brw_done` otherwise.
+The chooser is modal (§38.2), so the page that opened it is still the
+selected page. The dialog's mode in AL tells Back Up from Restore. No flag
+is spent.
+
+#### 31.17.2 Back Up
+
+The file written is the file the panel's next close would write to
+`SYSTEM.CFG`. `cpc_pack`, `cpc_ser` and `sc_m_ser` are the save's own three
+steps (§51.5, §26.8.6), so the backup carries every setting, the desktop's
+shortcuts and placed items, and nothing else. It is written with `dskw_write`
+in the folder the dialog left current (§38.7 step 7). It is an ordinary
+file: listed, copied and deleted like any other, never hidden or system.
+Settings not yet saved are included, because the backup is composed from
+the live state rather than read from the system disk. No system disk is
+needed to back up.
+
+Answers are toasts. `Settings backed up`, `Out of memory` (no claim for the
+shortcuts' trailer, the save's own refusal) or the file manager's words
+for the `FERR_*` (`osapi_ferr_text`: `No disk`, `Write protected`,
+`Disk full`, ...).
+
+#### 31.17.3 Restore
+
+1. **Refused on the size**, before any read (§38.6): not under
+   `CFG_REC0` + 2 bytes and not 4,096 or over (`CPB_FMAX`; `ovl_sc_load`
+   reads nothing that large). A file outside that range is `Not a settings
+   backup`.
+2. **Read whole** into a pinned `MEM_K_SC` claim sized in KB to the file.
+3. **Checked** (`cp_bk_valid`): the signature; this kernel's container
+   generation (`CFG_GEN_V`); every record's header and data inside the file
+   and a `dw 0` terminator before its end; and, when bytes follow the
+   terminator, the shortcuts' footer (`'SC'`, `SC_VER`, at most `SC_MAX`
+   rows) with the rows and placed cells starting at or after the
+   terminator. The `SX` block between them is not walked. Keys and `ver`s
+   this kernel does not know are not refused either: the boot reader skips
+   them (§51.5 rules 1 and 2, §26.8.6.1). A file that fails is `Not a
+   settings backup`, and its claim is freed.
+4. **Written over `SYSTEM.CFG` by the save's own route** (`cp_bk_sys`): the
+   boot volume through `drv_vol_bank` / `drv_mounted`, identified by
+   `KERNEL.SYS` (§51.5.1), then `dskw_write_sys`, then `drv_vol_back` either
+   way (§51.5.2).
+5. **The restart is posted with AL = 1**, so it does not flush (§20.10).
+   The panel's close would write the live settings back over the restored
+   file. The toast says `Restored: restarting`.
+
+**The live settings are not changed in place.** A restart applies every key
+(the theme, the drivers, the display, the shortcuts) through the code that
+already applies them at boot. It is also the only route that cannot leave
+half a restore running beside half of the old settings.
+
+**One floppy drive.** The backup is read from A:, and the system disk is
+then not in A:. Step 4 finds no `KERNEL.SYS` and does not write. The checked
+file stays **held** in its claim (`cp_bk_seg` / `cp_bk_len`, four bytes of
+`CTRL.DRV`'s bss). The toast says `Insert the system disk` and the note line
+says `Insert system disk; Restore`. The next press of Restore... writes the
+held file without opening a second dialog. A write that fails also keeps it
+held, so that, for example, a write-protected system disk can be fixed and
+retried. A new Restore pick replaces a held file, and **closing the panel
+frees it** (`cp_flush_close_x` calls `cp_bk_drop`), so nothing leaks past
+the panel's life.
+
+**The boot sector's Cylinder byte is not written** (`cpc_fdbs`, §31.14).
+Each of its two copies is safe alone, and the next saved Floppy page
+change brings them back in step.
+
+**Editions.** A backup is a `SYSTEM.CFG`. Restoring it on another edition
+is the same as copying the file there by hand. §51.5's rules decide what is
+kept, and the `DW` bitmap follows each build's own `drv_tab` through
+`drv_cfgbit`, so a driver tick can land on another row. Back up and restore
+on the same edition.
+
+#### 31.17.4 What it cost
+
+| | bytes |
+|---|---:|
+| resident, every kernel | **+0** (`kernsize`: every section unchanged) |
+| `CTRL.DRV` image, `kern_big` | +884 (18,651 → 19,535), bss +4; packed file 17,254 → 17,999 |
+| `CTRL.DRV` core, `kern_mega` | +903 with its bss (`MODC_SIZE` 19,429 → 20,332 of `MOD_MAX_KB`'s 31,744) |
+| `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
+| `CPWIDE.DRV`, the wide page (§31.17.5) | +1,182 (`MODV_SIZE` 30,090 on `kern_big`, 30,110 on `kern_mega`, of 31,744); `CTRL.DRV` +54 for `cp_bk_gate`/`cp_bk_show` (`MODC_SIZE` 19,875 / 20,385) |
+
+#### 31.17.5 The wide page (`kernel/cpw_bak.inc`)
+
+On the wide face (§135) the Backup page is drawn by `CPWIDE.DRV` itself and
+is not hosted. The hosted pane is 229 × 132 whatever the window, which left
+most of a 616 × 408 or 760 × 520 page area empty. The page area holds three
+group boxes (`cpk_group`), from `CPW_BY` + 12 down, each from `CPT_L` to the
+content's right edge − 9, 12 rows apart:
+
+| group | words | then |
+|---|---|---|
+| **Back Up** | what a backup holds (every setting and the desktop's shortcuts, unsaved changes included) and where to keep it | **Back Up...** |
+| **Restore** | what restoring does, and the one-drive steps | **Restore...**, then the status line |
+| **Moving to a new release** | the three steps, and to restore on the same kind of system disk | — |
+
+The words are `cpk_text`'s, one call a paragraph, set to the width the
+window has: `(right edge − 9 − 7 − x) / 8` characters from x =
+`(CPT_L + 11) & ~7`, 57 at 616 wide and 75 at 760. Each paragraph is at most
+two lines at 57, so the three groups end above the status rule at 616 × 408.
+A button is 104 × 18, under its group's words at x − 4. Its rect depends on
+how the words broke, so the paint lays both rects in the page block (§135.5.1,
+offsets 24 and 32), where `cpt_press`, `cpt_drag` and `cpt_up` (the Theme
+page's, §135.11) find them. A press always follows a paint of the page.
+
+**The status line** is one padded `cpk_text` run under **Restore...** and
+four `cpw_fill` spans round it (2 rows above and below, 4 columns either
+side), all in the text's paper, so either text replaces the other in one
+pass:
+
+- `Restoring restarts os8088; unsaved changes are not kept.`, black on
+  white; or
+- `Waiting: put the system disk in, then click Restore...`, white on a
+  12-row blue bar, while CTRL.DRV holds a checked backup (§31.17.3). Blue
+  reduces to black on a 1bpp wide face (§39.4), so the bar reads white on
+  black there.
+
+**Every action stays in CTRL.DRV.** The release over a button calls
+`CPG_BAK` (31) with AL = 0 for Back Up... and 1 for Restore...:
+
+- `cp_bk_act` opens the dialog and answers CF = 1, or writes a held backup
+  and answers CF = 0.
+- On CF = 0 the page draws its status line again. On CF = 1 it draws
+  nothing, because a dialog is now over it.
+- `CPG_BAK` with AL = 2 asks whether a backup is held, answering AL = 1 or 0.
+
+The dialog's answer (`cp_bk_done`) ends in `cp_bk_show` for every outcome.
+On the compact face that draws `cp_bak_note` at the pane. On the wide face it
+sends `CWV_BAK` (9), whose handler draws the status line when Backup is the
+page showing and the face fits (`cpw_big`).
+
+The compact page is unchanged, and it is what kern_small-sized windows, CGA,
+EGA and Hercules show.
+
 ## 32. softgfx.inc — the software renderer (§39's 1bpp driver)
 
 **What it is.** A latch-free, port-free CPU implementation of `vga12.inc`'s

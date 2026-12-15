@@ -359,7 +359,7 @@ def free_bytes(img):
 
 CPW_LT0, CPW_HH, CPW_HG, CPW_RH, CPW_GG = 4, 13, 3, 20, 6   # cpw_lbuild's pitches
 CPW_LW = 120
-_LAY = [("head",), 0, 1, 9, 8, ("head",), 2, 3, 4, ("head",), 5, 6, 7]
+_LAY = [("head",), 0, 1, 9, 8, 10, ("head",), 2, 3, 4, ("head",), 5, 6, 7]
 
 
 def _wide_tops(hide):

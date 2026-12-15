@@ -199,6 +199,7 @@ cpw_ev:
 cpw_evt:
     dw cpw_paint, cpw_click, cpw_up, cpw_drag, cpw_key
     dw cpw_tick, cpw_listev, cpw_close, cpw_open
+    dw cpw_bak_ev               ; CWV_BAK (cpw_bak.inc, SPEC.md 31.17.5)
 %if ($ - cpw_evt) / 2 != CWV_N
   %error "cpwide: cpw_evt and the CWV_* events disagree"
 %endif
@@ -640,7 +641,7 @@ cpw_lbuild:
 ; the static layout: 80h|n is heading n, a byte below 80h a record, FEh the
 ; driver pages and FFh the end (SPEC.md 135.3)
 cpw_lay:
-    db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD
+    db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD, CP_IBAK
     db 0x81, CP_IDRV, CP_IVID, CP_ISND, 0xFE
 %ifdef WAL_PAGE
     db 0x82, CP_ITHM, CP_IWAL, CP_IDOCK, 0xFF   ; (SPEC.md 136.7.1)
@@ -880,6 +881,7 @@ cpw_rtab:
     CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
     CPWREC CP_IFDD,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dfdd
     CPWREC CP_IKEY,   CWI16_KEYB,   CWI32_KEYB,   cpw_s_dkey
+    CPWREC CP_IBAK,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dbak ; 31.17: a disk
 %if ($ - cpw_rtab) / 4 != CP_ITEMS
   %error "cpwide: cpw_rtab needs one row per static record (CP_ITEMS)"
 %endif
@@ -984,6 +986,8 @@ cpw_page:
     mov byte [es:CPW_D_ON], 0   ; entry (135.5.1): any other page clears it
     cmp al, CP_ITHM
     je cpw_thm_paint            ; the Theme page is drawn natively (135.11)
+    cmp al, CP_IBAK
+    je cpw_bak_paint            ; ...and the Backup page (31.17.5)
     mov bx, [es:CPW_W_WIN]
     mov ah, CPG_HPAINT          ; the page FIRST: CF = 1 says it was a WIDE
     call cpw_gate               ; driver page, which lays its own ground over
@@ -1169,6 +1173,8 @@ cpw_click:
 %endif
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_click            ; the Theme page's own press (135.11)
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_click            ; the Backup page's (31.17.5)
     cmp byte [es:CPW_D_ON], 0   ; the Drivers page's own press (135.8)
     jne cpd_click
     mov ah, CPG_HCLICK          ; the page: the hosted page's own press
@@ -1298,6 +1304,8 @@ cpw_edge:
     je cpv_drag
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_drag
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_drag
 %ifdef WAL_PAGE
     cmp byte [cp_sel], CP_IWAL
     je cpw_wal_drag
@@ -1314,6 +1322,8 @@ cpw_edge:
 %endif
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_up
+    cmp byte [cp_sel], CP_IBAK
+    je cpw_bak_up
     jmp cpd_rel
 %ifdef OS88UI_SBDRAG
 .thumb:                         ; --- the table whose thumb the press took
@@ -1480,6 +1490,7 @@ cpw_s_ddck: db 'Where the dock sits, and whether it hides.', 0
 cpw_s_dwal: db 'Cover the desktop with a repeating picture.', 0
 cpw_s_dfdd: db 'The floppy drives this machine has.', 0
 cpw_s_dkey: db 'The keyboard layout, and a place to try it.', 0
+cpw_s_dbak: db 'Copy the settings to a floppy, and back.', 0
 cpw_s_ddrv: db 'Settings this driver publishes.', 0
 cpw_s_small: db 'Close and reopen the Control Panel.', 0
 cpw_s_st1:  db 'K free - ', 0      ; these three END TO END: cpw_status
@@ -1490,6 +1501,7 @@ cpw_s_st3:  db ' drivers loaded - settings saved when the panel closes', 0
 %endif
 
 %include "cpw_thm.inc"          ; the Theme page (SPEC.md 135.11), same image
+%include "cpw_bak.inc"          ; the Backup page (SPEC.md 31.17.5), same image
 %include "cpw_wal.inc"          ; the Wallpaper page (SPEC.md 136.7), same image
 
 ; KGO_PAIR's hop for this image (kernel.asm): cpw_kgo / cpw_cgo

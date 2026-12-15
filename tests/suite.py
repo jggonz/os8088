@@ -7636,7 +7636,7 @@ SOAK = [
     Row("cpwide", "soak", py("tests/cpwide.py"), 10.0,
         "The wide Control Panel on a VGA desktop (SPEC.md 135): the panel "
         "opens 618x408 on 640x480; the page list selects Drivers, Theme, "
-        "Display and Dock (each answered by cp_sel); the Drivers page drawn "
+        "Display, Backup and Dock (each answered by cp_sel); the Drivers page drawn "
         "after Theme and after Display is pixel for pixel the one drawn "
         "first (QA-3, 135.5.1); the hosted Dock page puts the Dock on the "
         "left and the next open is COMPACT, whose Dock page puts it back and "
@@ -7644,6 +7644,38 @@ SOAK = [
         "drives the wide face - the compact rows are pinned (tests/cpface.py)",
         needs=("qemu", "nasm"), timeout=180,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("cpbackup", "soak", py("tests/cpbackup.py"), 50.0,
+        "SPEC.md 31.17: the Control Panel's Backup page, by its two buttons "
+        "and the Standard File dialog. Back Up... writes B:\\SETTINGS.CFG, "
+        "read on the host (os88flush) as an ordinary file and a SYSTEM.CFG "
+        "whose 'SM' is the live Pre-emptive; Restore... refuses a JUNK.CFG "
+        "with no restart; with Cooperative saved AND owed in the panel, "
+        "Restore... from B: writes the backup over A:\\SYSTEM.CFG byte for "
+        "byte and restarts WITHOUT the flush (it comes up Pre-emptive); and "
+        "with the backup floppy in A: (one drive) the checked file is HELD, "
+        "'Insert the system disk', until the system disk is back and Restore "
+        "is pressed again. Red with a flushing restart (leg 3 comes up "
+        "Cooperative). Measured 31-50s",
+        needs=("marty", "mtools"), wants=("build/os8088-360.img",)),
+    Row("cpbakwide", "soak", py("tests/cpbakwide.py"), 30.0,
+        "SPEC.md 31.17.5: the Backup page CPWIDE.DRV draws itself on QEMU's "
+        "640x480 VGA (kern_big). The panel opens 618x408 on Backup; Back "
+        "Up... at the wide layout's place opens the Save form on "
+        "SETTINGS.CFG and writes B:\\SETTINGS.CFG (a SYSTEM.CFG, read on "
+        "the host); Restore... refuses JUNK.CFG; with the backup floppy "
+        "swapped into A: (QMP change) the file is HELD - the toast, and the "
+        "status line under Restore... turns into a blue bar (CWV_BAK); "
+        "with the system disk back, Restore... writes A:\\SYSTEM.CFG byte "
+        "for byte and the machine restarts. Red without cp_bk_show's "
+        "CWV_BAK call (0 blue pixels). Measured 13s",
+        needs=("qemu", "mtools"), wants=("build/os8088.img",)),
+    Row("cpbakwidemega", "soak", py("tests/cpbakwide.py", "--mega"), 40.0,
+        "cpbakwide on kern_mega (plain QEMU on build/mega.img, the listing "
+        "and dialog blocks read through their LDT selectors): CPWIDE.DRV "
+        "and CTRL.DRV's Backup page running from above 1MB, the same five "
+        "legs and checks. Measured 25s",
+        needs=("qemu", "mtools"),
+        wants=("build/mega.img", "build/megak/kernel.map")),
     Row("cpwmcga", "soak", py("tests/cpwmcga.py"), 60.0,
         "The wide Control Panel on an MCGA (SPEC.md 39.35.3, 135.2): a "
         "VIDEO=mcga kernel in a private tree on QEMU's mode 11h; vid_kind 5 "
