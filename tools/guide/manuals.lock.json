@@ -1526,9 +1526,9 @@
   "sources": [
    "apps/win16"
   ],
-  "stamped": "492027cb4",
-  "strings": "60b62591a5fcb95f",
-  "why": "carried back the web guide's corrections: the system volume's drive letter in Needs Sys Disk / Not Saved (ctrl.inc appends it), and WIN16 runs Windows 3.1 programs too"
+  "stamped": "b59b4ecce",
+  "strings": "51e6d92bc8a17fb2",
+  "why": "checked against apps/win16 at the WordPerfect round: the protected-mode edition (megawin16.img) runs protected-mode-only programs such as WordPerfect 5.2 and refuses on the real-mode system with 'WIN16 needs kern_mega'; the two lines that said otherwise now say so. The rest (input, focus, MessageBox, list-box and memory fixes) is below the page's level of detail"
  },
  "WIN16_TXT": {
   "sources": [

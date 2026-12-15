@@ -22,9 +22,9 @@ off the program's stack, is "WPKEY OK" or names each check that failed.
 import argparse
 import os
 import shutil
+import struct
 import sys
 import tempfile
-import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools")]
@@ -54,15 +54,19 @@ def main():
         ui = os88ui.UI(d, mouse=object(), sym=xmcheck.sym, verbose=False)
         S = F.pkg_syms()
         dw = F.open_b(d, ui, xmcheck.sym)
-        st = {"step": 0, "t": 0.0}
+        st = {"step": 0, "t": 0}
+
+        def gticks():
+            # the guest's BIOS tick count (0040:006C, 18.2 a second)
+            return struct.unpack("<I", d.read(0x46C, 4))[0]
 
         def pump(p):
             # 'a' once WPKEY waits in GetMessage; Alt+F4 (QEMU holds it
-            # 100 ms) a second into the three-second wait 'a' starts
+            # 100 ms) a guest second into the three-second wait 'a' starts
             if st["step"] == 0 and p.pb("w16_inget") == 1:
                 d.hmp("sendkey a")
-                st["step"], st["t"] = 1, time.time()
-            elif st["step"] == 1 and time.time() - st["t"] > 1.0 \
+                st["step"], st["t"] = 1, gticks()
+            elif st["step"] == 1 and gticks() - st["t"] > 18 \
                     and p.pb("w16_inprog") == 1:
                 d.hmp("sendkey alt-f4")
                 st["step"] = 2

@@ -53,5 +53,6 @@
 3 apps/weave/hosttest/weavevm.asm  # DS = ES = 0: the boot sector's own segment in stage 1, and stage 2's "package" at segment 0 (WEAVE-SPEC 12.3)
 
 # --- apps/win16 (walked since KERN-MEGA-PLAN 14.164 put it in t_cswrite's TREES) ---
+1 apps/win16/w16mem.inc  # W16POPES: a saved ES that verr says is no longer readable (its arena was given back and kern_mega freed its selector) pops as the NULL selector, as Windows 3.1's GlobalFree zeroes a segment register naming a selector it freed (SPEC.md 124.34.4.21); nothing reads through it
 1 apps/win16/w16syslib.inc  # RegQueryValue's ES:SI = 0:0, "no subkey" - a NULL far pointer w16r_path tests (`mov ax, es / or ax, si / jz`) and never reads through
 1 apps/win16/w16w31.inc  # NOT segment 0: the `xor dx, dx` seven lines up is w16_gnew's size high word; DX is the new class block, W16TOSEL's selector in the arm, by the `mov es, dx`

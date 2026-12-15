@@ -591,6 +591,13 @@ X apps/win16/w16mem.inc @w16_garena      # NOT A CLAIM: OSAPI_MEM_HUGE with AX =
                                          # MEMH_AVAIL - the arm's ask for the pool's
                                          # best run, to SIZE the third arena; the
                                          # arena itself is claimed by W16VCLAIM
+X apps/win16/w16load.inc w16_tsto        # kern_mega's arm only: the STORE (SPEC.md
+                                         # 124.34.1), one OSAPI_MEM_HUGE claim,
+                                         # HUGE_NOBRIDGE, in the POOL above 1MB. Not
+                                         # a wall: the pool packs a huge block like
+                                         # any unpinned one, rebasing its windows,
+                                         # and OSAPI_MEM_MOVABLE refuses a selector
+                                         # above 1MB, so there is nothing to declare
 X apps/os88huge.inc @hw_claimfit         # NOT A CLAIM: OSAPI_MEM_HUGE with AX = 0,
                                          # the cell's ASK, first, so a hold too big
                                          # costs no claim and no pack of the pool
