@@ -7,7 +7,7 @@ run from B:. Each PNG is cropped to the program's window and zoomed 2x
 
 | File | Adapter | Emulator | Commit | Shows |
 |---|---|---|---|---|
-| wpctl-vga.png | VGA 640x480 | QEMU (kernel `VIDEO` auto) | 03f19f826 | AFTER: one scroll bar per list box, selected edit text inverted with a real `*` |
+| wpctl-vga.png | VGA 640x480 | QEMU (kernel `VIDEO` auto) | 03f19f826 | AFTER: one scroll bar per list box; the selected edit text is inverted (the edit draws in the System font, so the dialog fonts' `*` fix does not show here) |
 | wpctl-ega.png | EGA 640x350 | QEMU, `make BUILD=build-ega VIDEO=ega` kernel | 03f19f826 | AFTER, same |
 | wpctl-cga.png | CGA 640x200 mono | QEMU, `VIDEO=cga` kernel (dump 640x400 line-doubled, every second row dropped) | 03f19f826 | AFTER, same. The 292-row window is taller than the 200-row screen, so its lower part (the clipped document child) is off screen |
 | wpctl-herc.png | Hercules 720x348 | QEMU, `VIDEO=herc HERCSEG=0x7000` kernel, framebuffer read from guest RAM | 03f19f826 | AFTER, same (software renderer only; QEMU has no Hercules card) |
