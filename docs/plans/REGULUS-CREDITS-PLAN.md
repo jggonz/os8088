@@ -55,7 +55,7 @@ A on this commit. Nothing is predicted for real hardware.
 | kill pod cargo, 1 + (bits & mask) | mask 3 at every tier (1-4 units) | **3 3 3 1 1 1 0 0** (1-4 to tier 2, 1-2 at 3-5, 1 at 6-7) | `rrship.KILL_MASK`; SCR `rl_kdch` |
 | encounter CREDIT rewards (39 V0/V1 spent only by `givecr`) | as written | **x3** | `rrenc` records (23.16) |
 | encounter jump-fuel PRICES (11 values) | 90-180 | **x 400 / 90** (400-800) | `rrenc` records (23.16) |
-| `PAY_R` (24.8) | 28 | **20** | `rrmsn.PAY_R`, `MS_PAYR` |
+| `PAY_R` (24.8) | 28 | **24** (the owner's; R4.3 measured 20) | `rrmsn.PAY_R`, `MS_PAYR` |
 | jump fuel `price_j` | 90 | **400** | `rrship.FUEL`, `STN_NJF`, `NV_PRICEJ` (27.10) |
 | the upgrade ladder | 100 / 150 / 200 / 300 / 450 | **150 / 225 / 300 / 450 / 675** (x1.5) | `rrship.UP_PRICE`, `stn_uppr` (12.7.5.3) |
 | a node's DEMANDS | 1-2 | **1-3** (a third want) | `TRADE['node_d']`, `_pick_from`; SCR `tr_mpick` (28.19) |

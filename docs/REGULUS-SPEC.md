@@ -33605,10 +33605,11 @@ the shortest way, counted again from each new target.
 
 ### 24.8 Pay (BUILT M1; `rrmsn.scale`, `pay`; the guest's `ms_scale` is THE one routine - every module and the encounters' tier scaling share it)
 
-*(2026-12-14, the credits plan's round 4: `PAY_R` 28 -> **20** - the
-owner's 24, then by the income split, docs/plans/REGULUS-CREDITS-PLAN.md
-R4.3. Every `28` below now reads `PAY_R`: `pay = scale(V0, tier) x
-(PAY_R + r) / 32`, x0.625 to x0.844. The guest's `MS_PAYR` follows.)*
+*(2026-12-14, the credits plan's round 4: `PAY_R` 28 -> **24**, the
+owner's decision (round 4 measured 20 for the income split,
+docs/plans/REGULUS-CREDITS-PLAN.md R4.3; the owner's 24 stands). Every `28`
+below now reads `PAY_R`: `pay = scale(V0, tier) x (PAY_R + r) / 32`, x0.75
+to x0.97. The guest's `MS_PAYR` follows.)*
 
 *(15.10.3: with the perk CONTRACTOR the offer's pay x 5/4 after `scale x (28 + r) / 32`, before the backward doubling - `rrmsn.pay(con)`.)*
 
