@@ -12,7 +12,8 @@
  *    LocalInit(seg, 16, 512), and 60 blocks of 100 bytes are made in it by a
  *    LocalAlloc with DS set to that segment (first into the block's own tail,
  *    then, past 2 KB, by growing the block). Distinct, filled, read back; the
- *    block is then larger than it was.
+ *    block is then larger than it was. In real mode the block grows only
+ *    into the room that follows it (the layout's), so 30 blocks suffice.
  * 3. The same in a block whose neighbour is in use, so it cannot grow in
  *    place: on kern_mega (GetWinFlags WF_PMODE) it MOVES, its selector
  *    following it, and all 60 blocks must be had and keep their data at the
@@ -124,17 +125,28 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         seg = FP_SEG(f);
         size0 = GlobalSize(g);
         check(LocalInit(seg, 16, 512) != 0, "init2");
+        /* A locked block grows in place when room FOLLOWS it. Windows 3.1
+         * enhanced mode (and kern_mega) always has it: all 60. Real mode
+         * (here, nothing moves) has what the arena's layout leaves after
+         * the block, so it must get past the block's own tail (30 of 60,
+         * the block grown) and what it handed out must be intact. */
+        pm = (GetWinFlags() & WF_PMODE) != 0;
         ok = 1;
+        n = 60;
         for (i = 0; i < 60; i++) {
             r = lalloc_in(seg, 100);
-            if (r == 0) { ok = 0; break; }
+            if (r == 0) {
+                if (!pm && i >= 30) { n = i; break; }
+                ok = 0;
+                break;
+            }
             for (j = 0; j < i; j++)
                 if (ptrs[j] == r) ok = 0;
             ptrs[i] = r;
             _fmemset(MK_FP(seg, r), (int)(i + 1), 100);
         }
         check(ok, "alloc2");
-        for (i = 0; ok && i < 60; i++) {
+        for (i = 0; ok && i < n; i++) {
             f = (char far *)MK_FP(seg, ptrs[i]);
             for (j = 0; j < 100; j++)
                 if (f[j] != (char)(i + 1)) { ok = 0; break; }

@@ -256938,6 +256938,14 @@ block that grows in place, the same in a block whose neighbour is in use
 (on `kern_mega` it must move and keep its selector; in real mode it stops
 short with its data intact), and 70 window classes, past the class block's first 64 (§124.25.18.1).
 
+*What the fixture holds real mode to.* A locked block grows in place only
+when free room follows it. Windows 3.1 in enhanced mode extends the block's
+range under its selector and so always can (all 60 blocks, on kern_mega);
+real mode, where nothing moves, has what the arena's layout leaves after the
+block, which shrinks as the system-library part grows. `win16lheap` asks
+real mode for the block to grow and for at least 30 intact blocks, not for
+the whole 60.
+
 #### 124.25.20 Focus and enable reach the window's procedure, sent *(WIN16-NEXT `kindmsg`, DECISIONS 14:00)*
 
 Windows SENDS `WM_KILLFOCUS` and `WM_SETFOCUS` (SetFocus: the focus is the
