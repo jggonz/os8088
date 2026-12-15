@@ -21170,7 +21170,7 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
-    Row("win16wpact", "soak", py("tests/win16wpact.py"), 60.0,
+    Row("win16wpact", "soak", py("tests/win16wpact.py"), 16.2,
         "SPEC.md 124.34.4.20, WIN16-WPWIN-PLAN Q9: WPACT.EXE (`make "
         "win16fixtures`, tests/win16/wpact.c) puts up four boxes with the "
         "focus in its edit control, each cancelled by a timer the box's loop "
@@ -21180,7 +21180,7 @@ SOAK = [
         "GetActiveWindow must be its frame, and after the last three GetFocus "
         "the edit control again; Windows 3.1 answers WPACT OK, the old WIN16 "
         "foc2 foc4. Its last MessageBox must "
-        "be WPACT OK. The secs is an estimate",
+        "be WPACT OK. The secs is measured (QEMU, host soak, 2026-12-14)",
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),

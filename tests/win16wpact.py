@@ -18,6 +18,7 @@ as on Windows 3.1. Its last MessageBox, read off the program's stack, is
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -29,16 +30,19 @@ from win16mines import QDrive, b                              # noqa: E402
 import win16fpu as F                                          # noqa: E402
 
 NAME = "WPACT.EXE"
-BOX = "Save changes?"                   # the three boxes WPACT cancels itself
+FINAL = re.compile(r"WPACT OK|( (act|foc|nobox)[0-9])+")
 
 
 def final_box(orig):
-    """Prog.waiting_msgbox, passing over the boxes WPACT's timer cancels"""
+    """Prog.waiting_msgbox, passing over the "Save changes?" boxes WPACT's
+    timer cancels: only the last box's text - WPACT OK, or the checks that
+    failed - ends the wait. A read taken while a box comes or goes is
+    neither, and the wait goes on."""
     def wm(self, row):
         if not orig(self, row):
             return False
         return self.pb("w16_state") in (F.W16S_REFUSED, F.W16S_ENDED) \
-            or self.msgtext() != BOX
+            or FINAL.fullmatch(self.msgtext()) is not None
     return wm
 
 
