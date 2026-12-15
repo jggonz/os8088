@@ -2233,7 +2233,7 @@ st_erfx:                        ; ES = SCENE, the link's RRSL_REFIT 1
     mov byte [es:RRSL + RRSL_REFIT], 1
     ret
 
-; st_snd - THE SOUND SERVICE POINT (RR_SNDPOLL, once for its five sites)
+; st_snd - THE SOUND SERVICE POINT (RR_SNDPOLL, once for its sites)
 st_snd:
     RR_SNDPOLL
     ret

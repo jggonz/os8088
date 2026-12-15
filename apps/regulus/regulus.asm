@@ -986,6 +986,7 @@ rr_sndpt:
                                 ; poll must not find them owed for ever)
     ret
 .go:
+..@rr_sndpt_go:                 ; (a measurement's mark: a period taken)
     xor ax, ax
     xchg ax, [rr_sdue]          ; (one instruction: the hook cannot split it)
     add ax, [rr_sskip]          ; AX = every period since SERVICE's last call
@@ -1022,6 +1023,46 @@ rr_sndpt:
     add [rr_tsnd], ax
 ..@rr_sndpt_done:               ; (a measurement's mark: every way out)
 .x:
+    ret
+
+; rr_kpoll - THE SPINE'S OWN LONG LOOPS' service point (REGULUS-SPEC 14.2):
+; an unpack (rr_unlzb, a match at a time) and the line lists (rr_kfix, a
+; paragraph at a time) run with DS and ES any segment, so the sound-due word
+; and the flags are read through CS (the spine's image, as rr_kwrap's token
+; table is) and rr_sndpt is called with DS = CS - in a REAL-MODE bracket,
+; where CS is the spine's segment. The door and a protected-mode bracket (a
+; test build's) skip it. rr_kpgo: the word already found non-zero. Keeps
+; every register; the flags are lost
+rr_kpoll:
+    cmp word [cs:rr_sdue], 0
+    je rr_kpx
+rr_kpgo:
+    test byte [cs:rr_dbg + RRDB_FLAGS], RRDF_PM
+    jnz rr_kpx
+    test byte [cs:rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz rr_kpx
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push ds
+    push es
+    push cs
+    pop ds
+    call rr_sndpt
+    pop es
+    pop ds
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+rr_kpx:
     ret
 
 ; rr_hush - slot S's HUSH: every voice off before a gap nothing can service
@@ -5358,6 +5399,7 @@ rr_kfix:
     call rr_kwrap
     pop si
     pop cx
+    call rr_kpoll               ; (a paragraph: the sound keeps time, 14.2)
     loop .para
 .tail:
     pop cx                      ; the rest of the entry as it is

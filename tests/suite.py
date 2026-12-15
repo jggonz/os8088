@@ -5173,7 +5173,11 @@ SOAK = [
         "the fine, its LEAVE launches, PAY takes the fine and sets REP_BAR + "
         "1, REQUEST DOCKING the menu at rrmsn.price_level's level. MSNRED=1 "
         "is the red arm (the entry at its SHORT step: no talk on docking), "
-        "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED)",
+        "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED); and first (14.2, "
+        "2026-12-15) MISSIONS' opening keeps the sound: the longest gap between "
+        "rr_sndpt's periods taken under 100 ms across the HAILS unpack, its line "
+        "lists and the board (825 ms before on the CGA) - MSNGAPRED=1 its red arm, "
+        "the spine's rr_kpoll a bare ret",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     # (2026-12-14: 117.6 s for the three adapters, a lane of 3, 4-core box)
