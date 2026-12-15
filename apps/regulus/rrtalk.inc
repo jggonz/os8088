@@ -146,6 +146,7 @@ st_tmld:
 ; speaker's NAME and the services (a station: its record, st_srec), then
 ; the node drawn
 st_topen:
+    call st_snd                 ; (the record and the topic ahead: 14.2)
     mov byte [st_tname], 0
     mov al, [st_svc]
     or al, RRTK_NOYARD          ; (RR_ABI 95: no RECYCLING but a yard's)
@@ -3403,6 +3404,7 @@ st_bget:
     inc di
     inc di
 .en:
+    call st_snd                 ; (a header: the sound keeps time, 14.2)
     inc bx
     jmp .e
 .d:
@@ -3512,6 +3514,7 @@ st_bget:
 .wz:
     pop ax
 .nx:
+    call st_snd                 ; (a row drawn: the sound keeps time, 14.2)
     call st_ess
     inc byte [st_br]
     mov al, [st_br]             ; (24.9.4) the station's quota of rows

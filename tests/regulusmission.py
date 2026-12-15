@@ -35,6 +35,10 @@ Run.board - tests/regulusseed.py; `--pick-only` prints it):
      the standing REP_BAR + 1; REQUEST DOCKING: the menu, prices x (16 -
      s/4) / 16.
 
+And first (REGULUS-SPEC 14.2) MISSIONS' opening keeps the sound going: the
+longest gap between the sound's services under GAP_MS (sound_gap;
+MSNGAPRED=1 its red arm).
+
 MSNRED=1 is the red arm: slot 1 written at step 1 (the SHORT hunt, not the
 DOCK) - no talk opens on docking and step 3 FAILS. MSNRED=2 is step 4's
 (REGULUS-SPEC 24.10, M4R): the standing written REP_BAR + 1 - no BARRED. MSNSHOTS=dir keeps the
@@ -44,6 +48,7 @@ glass (build/regulus-proto/missions/ when unset).
 """
 import copy
 import os
+import re
 import struct
 import sys
 
@@ -254,6 +259,65 @@ def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
     return board, c, echk0
 
 
+GAP_MS = 100                        # (the board's opening: 825 ms on the CGA before)
+SPL = None
+
+
+def spine_label(name):
+    """a label of the spine's listing (build/regulus.lst) -> its offset (its
+    first line of code: a macro's expansion may lie between)"""
+    global SPL
+    if SPL is None:
+        import os88build
+        SPL = open(os88build.at("build/regulus.lst")).read().split("\n")
+    for k, ln in enumerate(SPL):
+        if re.search(r"\s%s:" % re.escape(name), ln):
+            for j in range(k, k + 80):
+                a = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", SPL[j])
+                if a:
+                    return int(a.group(1), 16)
+    raise SystemExit("regulusmission: no %s in the spine's listing" % name)
+
+
+def sound_gap(m, p, lst, tag, sel):
+    """(REGULUS-SPEC 14.2, the owner 2026-12-15: "when going into a mission
+    dialog the sound pauses") MISSIONS' first opening at the station - the
+    HAILS topic UNPACKED and its line lists made again, the board drawn -
+    with the sound's service point taking its periods all the way: the
+    longest gap between two of rr_sndpt's periods taken, from the Enter to
+    the typing, under GAP_MS (the rate's 27.5 ms a period; the typing's own
+    gaps are ~35 ms). Esc back to the menu. MSNGAPRED=1 is the red arm: the
+    spine's poll (rr_kpoll, rr_kpgo) made a bare `ret` - the stall again"""
+    d = p.block()
+    sp, seg4 = d["spine"], d["slots"]["M4"][0]
+    if os.environ.get("MSNGAPRED") == "1":
+        for nm in ("rr_kpoll", "rr_kpgo"):
+            p._write(spine_label(nm), b"\xC3")
+    while bytes(m.read((seg4 << 4) + sel, 1))[0] < R.M_MISSIONS:
+        NK.key(p, "ArrowDown", "to MISSIONS")
+        p.wait_ticks(2)
+    p.wait_ticks(4)
+    go = (sp << 4) + spine_label("..@rr_sndpt_go")
+    cp = (sp << 4) + spine_label("rr_tpcopy")
+    with M.bp_trace(m, go, cp, log=True, cap=20000) as tr:
+        m.key("Enter")
+        p.wait(lambda d: RA.stn(m, p, lst, "st_pgk")[0] == 2, "the BOARD talk", 20.0)
+        p.wait_ticks(20)
+    hs = tr.hits
+    gs = [h["cycles"] for h in hs if h["addr"] == go & 0xFFFFF]
+    unp = [h["cycles"] for h in hs if h["addr"] == cp & 0xFFFFF]
+    worst = max((b - a for a, b in zip(gs, gs[1:])), default=0) * 1000.0 / 4772727
+    print("regulusmission: %s: MISSIONS' opening: %d periods taken, the topic unpacked %d "
+          "time(s), the longest gap %.1f ms" % (tag, len(gs), len(unp), worst), flush=True)
+    check(unp and len(gs) > 10 and worst < GAP_MS,
+          "%s: MISSIONS' opening: the topic unpacked %d time(s), %d services, the longest "
+          "gap between the sound's services %.1f ms (want an unpack, and under %d)"
+          % (tag, len(unp), len(gs), worst, GAP_MS))
+    NK.key(p, "Escape", "Esc: NOTHING FOR ME")
+    p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu again", 20.0)
+    p.wait_ticks(6)
+
+
 def one(tag, machine, form, lst):
     red = os.environ.get("MSNRED") == "1"
     SP, SH = RG._maps()
@@ -275,6 +339,7 @@ def one(tag, machine, form, lst):
         p.wait_ticks(6)
         RG.intro_past(m, p)
         p.wait_ticks(4)
+        sound_gap(m, p, lst, tag, sel)
         # 0. the home station (MERIDIAN's): nothing of MISSIONS' posted
         # (MISSIONS B and C post MERIDIAN work there: open_board holds the
         # guest's rows to Run.board's either way)

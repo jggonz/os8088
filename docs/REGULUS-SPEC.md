@@ -11096,6 +11096,30 @@ R3D's raster (before each visible face), the run-entry cockpit composer
 (`ck_poll`, an op and an encoded row at a time: 13.2.1) and NAV's galaxy and
 system generators (`RG_SNDPOLL`, an attempt, a node, a candidate). A check that finds nothing owed is a compare.
 
+**THE SPINE'S OWN LONG LOOPS** (the owner, 2026-12-15: *"when going into a
+mission dialog the sound pauses"*). A talk's opening unpacks its topic or
+its chunk (19.11.5, `rr_unlzb`) and makes its line lists again (19.11.7,
+`rr_kfix`), and those run with DS and ES any segment; so `rr_kpoll` reads
+the sound-due word and `RRDB_FLAGS` through CS (the spine's image, as
+`rr_kwrap`'s token table is read) and calls `rr_sndpt` with DS = CS - in a
+real-mode bracket, where CS is the spine's segment; the door and a
+protected-mode bracket (a test build's) skip it. `rr_unlzb` asks after every
+match (an inline compare, the call only when a period is owed), `rr_kfix`
+after every paragraph - so every unpack (`RRSV_TOPIC`, `RRK_ENC`'s chunk,
+`RRSV_TENTRY`, `RRSV_UNLZB`) keeps the music. STN's `st_snd` runs at
+`st_topen` and through THE BOARD's draw (`st_bget`: a header of the
+eligible walk, a row drawn). Measured on MartyPC's 5150 CGA (the speaker),
+MISSIONS from the station menu, the gaps between `rr_sndpt`'s periods taken
+(`..@rr_sndpt_go`): **825 ms before** - 32 ms the station's record
+(`st_srec`), 208 ms the HAILS topic's unpack, 442 ms its line lists, 100 ms
+the board - **49 ms after** (the rest: `ms_offer`'s placement, 23 ms, and
+`rr_kfix`'s move of the stored image to the window's top, 33 ms; the typing's
+own gaps are ~35 ms); a DOCK step's talk, the ledger, a re-hail's talk 33-61
+ms. Spine +62 bytes, STN +9. `regulus-mission` holds the board's opening
+under 100 ms on every adapter (`MSNGAPRED=1`, the spine's poll a bare
+`ret`, its red arm: 458 ms). A first LEAVE of a NEW RUN writes the slot
+(18.22.1): a disk transfer, HUSHed as below.
+
 **SND keeps time by periods, not by calls.** Every due - a note's, a
 pattern's, an effect step's - is an absolute count of periods on SND's own
 clock (`sn_now`, advanced by AX), and the next due is the last one plus the

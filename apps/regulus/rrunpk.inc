@@ -18,7 +18,8 @@
 %endmacro
 
 ; rr_unlzb - DS:SI -> an LZB stream of CX bytes -> ES:DI. Out DI past the
-; last byte. Clobbers AX BX CX DX SI
+; last byte. The sound's service point after every match (rr_kpoll: a
+; topic's unpack is ~0.2 s on a 5150). Clobbers AX BX CX DX SI
 rr_unlzb:
     cld
     mov bx, si
@@ -61,6 +62,9 @@ rr_unlzb:
     rep movsb                   ; (byte by byte: a match may overlap itself)
     pop ds
     pop si
+    cmp word [cs:rr_sdue], 0    ; (a match at a time: the sound keeps time,
+    je .sym                     ; 14.2 - rr_kpoll)
+    call rr_kpgo
     jmp short .sym
 .tail:
     pop cx
