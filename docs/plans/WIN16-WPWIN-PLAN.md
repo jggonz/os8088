@@ -21,7 +21,10 @@ end to end:
 - Every menu item is enabled.
 - File > Open shows the Open File dialog and opens README.WP through
   WordPerfect's own ASCII-convert prompt.
-- File > Exit returns cleanly to the desktop.
+- File > Exit returns cleanly to the desktop. Alt+F4 reaches Exit, and
+  Cancel at "Save changes?" returns to typing.
+- Keys typed slowly while WordPerfect redraws all arrive, and the status bar
+  follows the caret.
 
 ### Third round (2026-12-14)
 
@@ -53,6 +56,45 @@ and `e9.log` stayed clean. Screenshots are kept outside git.
 | Q7 | Pressed Alt+F4 | WordPerfect opened File Open (F4) | Exit (WM_SYSKEYDOWN VK_F4 with Alt) | WIN16: key translation |
 | Q8 | 25 keys in a burst while WordPerfect computes | 15 arrive; the BIOS ring is not drained | Every key | Kernel (scheduler or int 16h) |
 | Q9 | Typed, then File > Exit, Cancel at the save prompt, then Enter | Every later key is swallowed; WPWINFIL spins in its coroutine dispatcher (unfiltered PeekMessage, GetActiveWindow, GetWindowText) | Typing continues | WIN16: likely the active window after a cancelled box (found by push in the fix round) |
+
+### Fix round (2026-12-15)
+
+| # | Outcome | SPEC | Row |
+|---|---|---|---|
+| Q1, Q2 | **Fixed.** WIN16 ignored PeekMessage's filters. WordPerfect asks whether a WM_KEYDOWN for its window is waiting (PM_NOREMOVE), and the WM_CHAR and WM_KEYUP each key leaves counted as another key, so it put off its status bar and its last keys. A filtered peek now answers the first message that passes the filter, and PM_REMOVE takes that one. | 124.34.4.19 | `win16wpkey` |
+| Q3 | **Open: kernel.** Testing only; move the mouse first. | - | - |
+| Q4 | **Fixed.** The selection was right; the dialog fonts drew `*` as a solid block. The glyph is redrawn in `dlg13`, `dlg10` and `dlg08`, which other packages' art tools also read. | 124.34.7 | - |
+| Q5 | **Fixed.** A list box's `WS_VSCROLL` is its own bar, not a non-client one. | 124.34.7 | `win16wpctl` |
+| Q6 | **Not a fault.** A zoomed look shows the text clipped at the bar. | - | - |
+| Q7 | **Fixed.** Two causes, each enough alone: the shift state was read after Alt was let go (the folded key now keeps the modifier of its own BIOS code), and GetKeyState now answers the modifiers of the key message last handed over. | 124.34.4.18 | `win16wpkey` |
+| Q8 | **Open: kernel.** | - | - |
+| Q9 | **Fixed.** WordPerfect disables its frame before its "Save changes?" box, so the box found no owner to enable and activated nothing when it ended; the focus was left at 0. A modal box that ends now activates its owner's top-level window even when it is disabled. Measured against Windows 3.1 with WPACT: 3.1 and the fixed WIN16 both say WPACT OK, the old WIN16 fails `foc2 foc4`. | 124.34.4.20 | `win16wpact` |
+
+The final pass found five failing rows. None was a round-3 regression in
+WordPerfect's paths:
+
+- `win16lheap` broke in round 2. The focus merge grew part 9, which shares
+  real mode's first 32 KB arena with the fixture's locked block, so the block
+  could no longer grow to 60 entries. Real-mode Windows 3.1 also grows a
+  locked block only into the room that follows it, so the fixture now asks
+  real mode for 30 and keeps 60 on kern_mega (124.25.19). An 8 KB larger
+  arena was measured and rejected.
+- `win16np` had not discarded anything since D8 (code lives in the store,
+  which a 16 MB machine never fills). The row now runs a 2 MB machine: 53
+  loads, 47 drops.
+- `win16wptask` had never passed: the row read the current task, which was
+  WPTASKB. It reads WPTASK's parked context now.
+- `win16wpact` could press Enter on a box that was closing; it waits for the
+  final text.
+- `win16megatrap`'s Program Manager, Solitaire and File Manager legs had
+  been skipped wherever `win16ref/` was missing, so two round-2 kern_mega
+  faults went unseen. `4a5763865`, the store holding WIN16's own blocks, made
+  arenas empty mid-run, and the ES that `w16_gfreeblk` and `w16_gfreeh` saved
+  could name a freed selector. It now pops as 0, as Windows 3.1 does. Wall 11
+  (`44c7c7be6`) put program code in the store, and `w16l_sbes` read only the
+  segment being filled through its selector, so `w16_prolog1` read the wrong
+  memory and closed Program Manager. Both are fixed (124.34.4.21), at +18
+  image bytes.
 
 ### Open
 
