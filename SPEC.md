@@ -257933,12 +257933,13 @@ since its task has a stack. So a new block's live entry is marked
   the program, from another library or from WIN16, therefore needs no
   other patching, and none of the bound pointers ever names a block that
   has gone.
-- **A segment or offset alone** (types 2 and 5) to such an entry refuses
-  the importer: *A relocation WIN16 cannot apply.* A segment
-  number would be stale once the segment went, and keeping the segment
-  would mean loading it while the importer's relocations are applied, one
-  load inside another. None of the 26 folders of programs under
-  `win16ref/` has such an import.
+- **A segment or offset alone** (types 2 and 5) to such an entry takes
+  the thunk's segment or offset, as a program's own do (§124.34.4.16): a
+  pair of them to one entry builds the far pointer to the thunk. Until
+  2026-12-14 it refused the importer (*A relocation WIN16 cannot apply.*),
+  since a segment number would be stale once the segment went and keeping
+  the segment would mean loading it while the importer's relocations are
+  applied, one load inside another.
 
 **A library's exported callbacks.** A window procedure a library
 registers, a dialog procedure, a hook, a timer or an enumeration callback
@@ -261606,6 +261607,24 @@ is now in the task's context (§124.28.2), with `w16_nseg`.
 Cost of 124.34.4.14 and 124.34.4.15 together, on each arm: image +24,
 bss +162 (2 bytes in each of `W16_MAXWND` window records, and
 `w16_fend`), part 5 -7; the other parts 0.
+
+##### 124.34.4.16 A library's segment or offset alone takes its thunk
+
+WordPerfect's File > Open ended WPWINFIL.EXE with *A relocation WIN16
+cannot apply.* The dialog is WPCSHAR4.DLL's, and its segment 15 passes
+two callbacks as far pointers it builds on the stack, `push SEG` and
+`push OFFSET` of WPCSHAR3.DLL's exports 107 and 108: a segment relocation
+and an offset relocation (source types 2 and 5) to each, both of entries in
+WPCSHAR3's discardable segment 6. Write 3.1 does the same with its own
+entries, and those have taken the thunk since 2026-11-03 (§124.26.11), but
+an import from a library's discardable code still refused the importer.
+The relocation now takes the thunk's half as a program's own does, so the
+pair is the far pointer to the thunk that a type 3 relocation would have
+given, and `w16l_isthk`, which only that refusal asked, is gone. Of the
+WordPerfect for Windows 5.2 modules, WPCSHAR4.DLL has four such
+relocations into WPCSHAR3.DLL and WPWINFIL.EXE two into WPCSHAR1.DLL.
+
+Cost: part 5 -68 on each arm; image, bss and the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

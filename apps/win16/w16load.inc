@@ -1440,21 +1440,10 @@ w16_reloc1:
     or cl, cl
     jz .missing
 .libord:
-    ICALL w16_libproc               ; -> DX:AX, CF=1 not exported
-    jc .missing
-    push ax                         ; a library's discardable code is a thunk:
-    mov al, [es:si]                 ;   a far pointer to it may be one, a
-    and al, 0x7F                    ;   segment or an offset alone may not
-    cmp al, 3                       ;   (SPEC.md 124.26.11)
-    pop ax
-    je .apply
-    call w16l_isthk
-    jnc .apply
-    pop di
-    pop si
-    pop bx
-    mov si, w16_r_reloc
-    jmp .refusal
+    ICALL w16_libproc               ; -> DX:AX, CF=1 not exported. A library's
+    jnc .apply                      ;   discardable code is a thunk, and a
+                                    ;   segment or an offset alone takes the
+                                    ;   thunk's half (SPEC.md 124.34.4.16)
 .missing:                           ; SPEC.md 124.12: bound to a stub that
     cmp byte [w16_rpass], 1         ;   ends the program, naming it, if it is
     jne .ok                         ;   ever CALLED
@@ -6206,33 +6195,6 @@ w16l_cfreeall:
     ICALL w16_kfree
 .out:
     pop dx
-    ret
-
-; w16l_isthk - BL = a library's record index, DX = a segment an import of it
-; was bound to: CF=1 it is the library's thunks' (SPEC.md 124.26.11). Keeps
-; all.
-w16l_isthk:
-    push ax
-    push bx
-    push es
-    mov al, bl
-    mov ah, W16L_SIZE
-    mul ah
-    add ax, w16_libs
-    mov bx, ax
-    W16SSEG es, [bx + W16L_MREC]
-    cmp word [es:W16LM_TCS], 0
-    je .no
-    cmp dx, [es:W16LM_TCS]
-    jne .no
-    stc
-    jmp short .out
-.no:
-    clc
-.out:
-    pop es
-    pop bx
-    pop ax
     ret
 
 ; w16l_libfree - SI = a library's record, at its end (w16l_drop): its module
