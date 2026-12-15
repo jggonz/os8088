@@ -261799,6 +261799,34 @@ Measured on QEMU, 16MB, 486. After typing "ab", Alt+F4, Cancel, Enter and
 same on Windows 3.0 in standard mode (the WordPerfect reference disk).
 Before the fix nothing after Enter appeared.
 
+##### 124.34.4.21 A store segment is read by its selector, and a freed ES pops as 0 *(fix round, `trap`)*
+
+Two kern_mega faults that `win16megatrap`'s Program Manager, Solitaire and
+File Manager legs found. They had gone unseen because a worktree without
+`win16ref/` skips those legs.
+
+- **The store's segments are read through their block selectors at any time.**
+  `w16l_sbes` gave ES = the store block's selector only for the segment being
+  filled from the store (`w16_fsto`). Any other store segment fell to
+  `W16SEG`, which took the selector for a map paragraph. `w16_prolog1`, which
+  reads the prologs of every loaded segment, then read map memory that was not
+  the segment and took a #GP in part 5 (`cmp byte [es:di+2],90h`). It closed
+  Program Manager. `w16l_sbes` now asks the live table's `W16CLF_STO` flag
+  (first bad: wall 11, §124.34.4.11).
+- **A freed ES pops as 0.** Since the store holds the DOS and the kept parts
+  (§124.34.1.1), an arena empties and is given back mid-run, and kern_mega
+  frees every selector based in that claim. The ES that `w16_gfreeblk` and
+  `w16_gfreeh` saved for their caller could be one of them, and its `pop es`
+  was a #GP the kernel had to fix up. On kern_mega both now pop it through
+  `verr` and give 0 when it is gone (`W16POPES`), as Windows 3.1's
+  GlobalFree zeroes a segment register that names a selector it freed. Real
+  mode is unchanged. Only those two routines give an arena back while a
+  program runs. `w16_gfreeall` does it at the program's end.
+
+Cost: kern_mega image+bss +18 bytes (`W16POPES`), 39,047 image and 25,724
+bss. Part 3 is unchanged, and `w16l_sbes`'s lookup is in the loader part.
+Real mode is unchanged.
+
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
 WordPerfect's WPCDLL task creates its own top-level window and shows it; the

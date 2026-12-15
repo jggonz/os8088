@@ -5099,8 +5099,9 @@ w16l_codeoldh:
     ret
 
 ; w16l_sbes - BX = a segment's index * 2: ES = its bytes, through the store
-; block's selector for the segment w16l_segfill is filling from the store
-; ([w16_fsto]), else its virtual paragraph. Keeps all.
+; block's selector for any segment the live table marks W16CLF_STO (not
+; only the one w16l_segfill is filling: w16_prolog1 reads every loaded
+; segment here, SPEC.md 124.34.4.21), else its virtual paragraph. Keeps all.
 w16l_sbes:
     push dx
     push si
