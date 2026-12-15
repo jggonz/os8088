@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """cpbakwide - the WIDE Backup page on a VGA desktop (SPEC.md 31.17.5).
 
-    make && python3 tests/cpbakwide.py [--mega] [--shots DIR]
+    make && python3 tests/cpbakwide.py [--mega] [--sys IMG] [--shots DIR]
 
 tests/cpbackup.py drives the compact page on MartyPC; this drives the page
 CPWIDE.DRV draws itself, on QEMU's 640x480 VGA (the shipped wide face; nothing
 here is a time), kern_big's build/os8088.img or with --mega kern_mega's
 build/mega.img, with a blank 1.44MB floppy in B: and every result read on the
-host:
+host. `--sys build/vesa.img` runs it on the 1024x768 VESA desktop, where the
+wide window is 760 wide and the words wrap at 75 characters (not a row).
 
-  1. the list selects Backup and the page is the wide one: its three groups'
-     buttons are where cpw_bak.inc lays them at 616x408 (a press at each
-     opens the dialog, which is the proof - a hosted page has none there);
+  1. the list selects Backup and the page is the wide one (a 618 or 762
+     wide frame). Its two buttons are found on the glass, as the 18-row
+     edges at x = CPWB_TX - 4 (their y depends on how the words wrapped),
+     and a press at each opens the dialog - a hosted page has none there;
   2. Back Up... opens the Save form on SETTINGS.CFG; Enter on B: writes
      B:\\SETTINGS.CFG, a SYSTEM.CFG by its signature and generation;
   3. Restore... on B:\\JUNK.CFG says 'Not a settings backup';
@@ -64,9 +66,12 @@ TI = 4                                  # a selector's table bit: the LDT
 # characters, Back Up... under two paragraphs, Restore... under two more
 CPW_LT0, CPW_HH, CPW_HG, CPW_RH, CPW_GG, CPW_LW = 4, 13, 3, 20, 6, 120
 LAY = [("head",), 0, 1, 9, 8, CP_IBAK, ("head",), 2, 3, 4, ("head",), 5, 6, 7]
-BTN_BAK = (183, 139)                    # (140..243, 168..185 on the glass)
-BTN_RES = (183, 245)                    # (140..243, 274..291)
-NOTE = (136, 259, 600, 267)             # the status line's rows, window-rel.
+BTN_X = 133                     # a button's left edge from the frame's:
+BTN_W, BTN_H = 104, 18          # the content box is 1 in, then cpw_bak.inc's
+                                # CPWB_TX - 4, CPWB_BW and CPWB_BH
+SYSIMG = None
+if "--sys" in sys.argv:
+    SYSIMG = sys.argv[sys.argv.index("--sys") + 1]
 SWAP = 3.0                              # guest seconds after a `change`:
                                         # os8088 sees a swap once the motor
                                         # has stopped (SPEC.md 18.9.1)
@@ -169,7 +174,8 @@ def run(tmp):
     open(junk, "wb").write(SIG + b"\x03\0" + b"\xff" * 40)
     subprocess.run(["mcopy", "-i", blank, junk, "::JUNK.CFG"], check=True)
     sock, _ = os88qemu.launch_test(
-        tmp, sysimg="build/mega.img" if MEGA else "build/os8088.img",
+        tmp, sysimg=SYSIMG or ("build/mega.img" if MEGA
+                               else "build/os8088.img"),
         apps=blank)
     sysimg, bimg = os.path.join(tmp, "sys.img"), os.path.join(tmp, "apps.img")
     q = Q(sock)
@@ -207,12 +213,28 @@ def run(tmp):
             shot.png(os.path.join(SHOTS, name + ".png"), w, h, pix)
         return w, h, pix
 
+    def buttons(win):
+        """[(x, y)] window-relative centres of the page's buttons: the
+        black runs BTN_H rows long down the column of their left edges"""
+        w, _h, pix = dump("find")
+        x, out, run = win[0] + BTN_X, [], 0
+        for y in range(win[1], win[1] + win[3] + 1):
+            k = (y * w + x) * 3
+            if y < win[1] + win[3] and not any(pix[k:k + 3]):
+                run += 1
+                continue
+            if run == BTN_H:
+                out.append((BTN_X + BTN_W // 2, y - win[1] - BTN_H // 2))
+            run = 0
+        return out
+
     def blue(win):
-        """pixels of the status line's rows that are blue, not white/black"""
+        """pixels of the status line's rows (under Restore...) that are
+        blue, not white or black"""
         w, _h, pix = dump("note")
-        n = 0
-        for y in range(win[1] + NOTE[1], win[1] + NOTE[3]):
-            for x in range(win[0] + NOTE[0], win[0] + NOTE[2]):
+        n, top = 0, win[1] + BTN_RES[1] + BTN_H // 2 + 5
+        for y in range(top, top + 8):
+            for x in range(win[0] + BTN_X + 4, win[0] + win[2] - 16):
                 r, g, b = pix[(y * w + x) * 3:(y * w + x) * 3 + 3]
                 n += b > 100 and r < 60 and g < 60
         return n
@@ -286,9 +308,15 @@ def run(tmp):
     win = open_backup()
     check("the list selects Backup (cp_sel %d)" % CP_IBAK,
           q.read(S("cp_sel"), 1)[0] == CP_IBAK)
-    check("...on the WIDE face (a 618x408 frame)", win[2:] == (618, 408),
-          "got %dx%d" % win[2:])
+    check("...on the WIDE face (a 618x408 or 762x520 frame)",
+          win[2:] in ((618, 408), (762, 520)), "got %dx%d" % win[2:])
     dump("01-backup-page")
+    found = buttons(win)
+    check("two buttons on the page", len(found) == 2, repr(found))
+    if len(found) != 2:
+        raise SystemExit("cpbakwide: FAIL - no buttons to press")
+    global BTN_BAK, BTN_RES
+    BTN_BAK, BTN_RES = found
     press(win, BTN_BAK)
     w = ui.chooser()
     name = bytes(q.read(S("fdlg_name"), 13)).split(b"\0")[0]
