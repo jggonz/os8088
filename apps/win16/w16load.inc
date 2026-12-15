@@ -5102,14 +5102,22 @@ w16l_codeoldh:
 ; block's selector for the segment w16l_segfill is filling from the store
 ; ([w16_fsto]), else its virtual paragraph. Keeps all.
 w16l_sbes:
-    push ax
-    lea ax, [bx + 1]
-    cmp ax, [w16_fsto]
-    pop ax
-    jne .v
+    push dx
+    push si
+    mov dx, bx                      ; its number
+    shr dx, 1
+    inc dx
+    call w16l_lent                  ; ES:SI = its live entry
+    jc .v
+    test byte [es:si + W16CL_FL], W16CLF_STO
+    jz .v                           ; a store segment's base is a selector, at
+    pop si                          ;   any time: the prologs of every loaded
+    pop dx                          ;   one (w16_prolog1) read it here too
     mov es, [w16_sbase + bx]
     ret
 .v:
+    pop si
+    pop dx
     W16SEG es, [w16_sbase + bx]
     ret
 %endif
