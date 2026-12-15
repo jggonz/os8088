@@ -286,14 +286,13 @@ def one(tag, machine, form, lst):
               "%s: after the talk: st_scr %d, run_intro %d (want the station, 0)"
               % (tag, stn(m, p, lst, "st_scr")[0], intro(m, p)))
         shot(m, tag, "a4-station")
-        # 3 T AND H AT THE STATION
-        NK.key(p, "KeyT", "T: the talk again")
+        # 3 T AND H AT THE STATION. T no longer reopens the intro talk (the
+        # owner, 2026-12-15: it is not one to go back to): it does NOTHING
+        NK.key(p, "KeyT", "T: nothing now")
         p.wait_ticks(4)
-        check(stn(m, p, lst, "st_pgk")[0] == 2 and stn(m, p, lst, "st_scr")[0] == 2 and intro(m, p) == 0,
-              "%s: T: kind %d, st_scr %d, run_intro %d (want the talk, 0)"
-              % (tag, stn(m, p, lst, "st_pgk")[0], stn(m, p, lst, "st_scr")[0], intro(m, p)))
-        NK.key(p, "Escape", "Esc: the station")
-        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_scr")[0] == 1 and intro(m, p) == 0,
+              "%s: T: st_scr %d, run_intro %d (want still the station, 0)"
+              % (tag, stn(m, p, lst, "st_scr")[0], intro(m, p)))
         NK.key(p, "KeyH", "H: the tutorial at the station")
         p.wait_ticks(4)
         check(stn(m, p, lst, "st_pgk")[0] == 1 and stn(m, p, lst, "st_scr")[0] == 2,

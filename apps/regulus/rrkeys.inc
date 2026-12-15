@@ -36,7 +36,7 @@ RRKY_FPS        equ 41h         ; F7  frames a second (the spine's: held, edge)
 RRKY_REC        equ 43h         ; F9  save the flight's recording
 RRKY_SAVE       equ 44h         ; F10 save the run now, in place
 ; --- the screens --------------------------------------------------------------
-RRKY_TALK       equ 14h         ; T   the station menu: the pilot's talk
+RRKY_TALK       equ 14h         ; T   (unbound since 2026-12-15: was the station menu's backstory talk)
 RRKY_EJECT      equ 12h         ; E   the hold: eject the stack (then Y)
 RRKY_LIVERY     equ 26h         ; L   SETUP's enemy row: the livery
 RRKY_LOG        equ 26h         ; L   a run's MISSIONS log (24.13; L again: back)

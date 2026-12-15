@@ -26577,8 +26577,9 @@ close, 19.13) exactly as H's tutorial does.
 | 3 `RRTB_OUT` | db the outcome the talk ended with, for the opener and a host: 0 none, 1 dock, 2 fight, 3 leave, 4 fill (`RR_ABI` 132; STN writes it at END) |
 | 4 `RRTB_V0`, 6 `RRTB_V1` | dw the two values (`{0}`, `{1}`, `$0`, `$1`) |
 
-**Openers**: STN's arrival (`run_intro` 2: `STORY<background>`) and T at a
-station (from 2: the station); SCR's station hail (20.7), pirate hail
+**Openers**: STN's arrival (`run_intro` 2: `STORY<background>`; T at a
+station reopened it until 2026-12-15, when the owner removed the key: the
+intro talk is not one to go back to); SCR's station hail (20.7), pirate hail
 (20.8) and gate hail (17.12.7: talk `GATE`, the gate speaking as a
 station, its one choice closing), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
 DROP-OUT**, the GAS CLOUD's (17.8.2) - the general shape for any talk a

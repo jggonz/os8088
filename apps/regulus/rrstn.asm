@@ -1665,13 +1665,11 @@ st_kstn:
     jz st_first.x
     jmp st_move
 .menu:
-    mov bl, PGK_HELP            ; H (F1) the tutorial, T the pilot's talk
-    cmp ah, RRKY_HELP_2         ; (the pages, back to the station)
-    je .pg
-    mov bl, PGK_TALK            ; (the run's backstory)
-    cmp ah, RRKY_TALK
-    je .pg
-    cmp ah, RRKY_BACK           ; (28.11.11) B: ASK AROUND / THE BACK ROOM
+    mov bl, PGK_HELP            ; H (F1) the tutorial (the pages, back to
+    cmp ah, RRKY_HELP_2         ; the station). T, the run's backstory
+    je .pg                      ; again, is gone (the owner, 2026-12-15:
+                                ; the intro talk is not one to go back to)
+    cmp ah, RRKY_BACK          ; (28.11.11) B: ASK AROUND / THE BACK ROOM
     jne .np
     jmp st_mback
 .pg:
