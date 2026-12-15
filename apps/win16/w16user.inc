@@ -1947,6 +1947,18 @@ w16_putmsg:
     inc di
     inc di
     loop .cp
+    mov ax, [w16_msg + MSG_MSG]     ; GetKeyState's modifiers are the ones
+    sub ax, WM_KEYDOWN              ;   this key message was pressed with;
+    cmp ax, 9                       ;   any other message delivered ends
+    mov al, 0                       ;   them (SPEC.md 124.34.4.18)
+    jae .ks
+    mov si, [w16_msg + MSG_LP + 2]
+    and si, 0xFF
+    cmp si, W16_NSCAN
+    jae .ks
+    mov al, [w16_kmods + si]
+.ks:
+    mov [w16_ksync], al
     xor ax, ax
     cmp word [w16_msg + MSG_MSG], WM_QUIT
     je .out
@@ -2031,9 +2043,17 @@ w16u_peekmsg:
 ; CF=1 nothing: AX = 0. CF=0: the MSG is filled and AX = 1.
 w16_peekmsg:
     call w16_args
+    mov ax, [es:bx + 2]             ; a filter - a window, a range - is
+    or ax, [es:bx + 4]              ;   the system part's: the first posted
+    or ax, [es:bx + 6]              ;   message that passes it, taken from
+    jz .all                         ;   where it is (SPEC.md 124.34.4.19)
+    SCALL w16s_peekf
+    jmp short .got
+.all:
     mov al, [es:bx]
     and al, PM_REMOVE
     call w16_nextmsg
+.got:
     mov ax, 0
     jc .out
     mov bx, 8
@@ -3349,24 +3369,21 @@ w16_hvwant:
 ; and an Alt+letter's WM_SYSCHAR is the letter (SPEC.md 124.11).
 w16_onkey:
     call w16_cbin                   ; its task first (SPEC.md 124.28.4)
+    xor dx, dx                      ; DL: the modifier the ROM's code says
     cmp ah, W16_NSCAN               ; the ROM's own codes for a shifted,
     jb .base                        ;   Ctrl or Alt key folded back to the
-    cmp ah, W16_SCANX               ;   key's: the modifier is the shift
-    jae .base                       ;   state's (124.22.6)
-    push bx
-    mov bl, ah
-    xor bh, bh
-    mov ah, [w16_scanx + bx - W16_NSCAN]
-    pop bx
-.base:
+    SCALL w16s_scanx                ;   key's, with that modifier (124.22.6,
+.base:                              ;   124.34.4.18)
     cmp byte [w16_mtrk], 0
     je .nt
     LJMP w16_mkey
 .nt:
     push di
     push ax
+    push dx
     call w16_keywnd                 ; who gets it
     mov [w16_sm_hwnd], ax
+    pop dx
     pop ax
     jc .out
     mov bl, ah
@@ -3379,6 +3396,7 @@ w16_onkey:
     mov cl, [es:0x417]              ; the BIOS's shift state, as pressed
     pop es
     and cl, 0x0F
+    or cl, dl
     mov [w16_kmods + bx], cl
     mov al, [w16_vktab + bx]
     or al, al
@@ -3528,22 +3546,6 @@ w16_vktab:
   %error "w16_vktab: one virtual key per scan code"
 %endif
 
-; w16_scanx - the scan code the ROM gives a key with Shift, Ctrl or Alt held
-; (59h on, to W16_SCANX) -> the key's own: Shift/Ctrl/Alt+F1-F10, Ctrl+the
-; cursor keys, Alt+1-=, F11/F12 with each, an enhanced keyboard's Ctrl+Up/
-; Down/Ins/Del and Alt+the cursor keys. 0FFh: not a key (dropped)
-w16_scanx:
-    db 0x40, 0x41, 0x42, 0x43, 0x44, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41
-    db 0x42, 0x43, 0x44, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43
-    db 0x44, 0xFF, 0x4B, 0x4D, 0x4F, 0x51, 0x47, 0x02, 0x03, 0x04, 0x05, 0x06
-    db 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x49, 0x57, 0x58, 0x57, 0x58
-    db 0x57, 0x58, 0x57, 0x58, 0x48, 0x4A, 0x4C, 0x4E, 0x50, 0x52, 0x53, 0x0F
-    db 0x35, 0x37, 0x47, 0x48, 0x49, 0xFF, 0x4B, 0xFF, 0x4D, 0xFF, 0x4F, 0x50
-    db 0x51, 0x52, 0x53
-W16_SCANX equ 0xA4
-%if ($ - w16_scanx) != W16_SCANX - W16_NSCAN
-  %error "w16_scanx: one key per ROM code"
-%endif
 
 ; =============================================================================
 ; The os8088 side: W_PAINT, the close box, and the lock

@@ -836,9 +836,19 @@ w16_rbr:
 
 ; GetKeyState (USER.106) - args: +0 nVirtKey. Shift, Ctrl and Alt are read
 ; off the BIOS's shift flags, down answering 8000h; any other key is up, as
-; os8088 delivers no key's release (SPEC.md 124.17.1)
+; os8088 delivers no key's release (SPEC.md 124.17.1). GetKeyState adds the
+; modifiers the key message last read was pressed with (w16_ksync): Windows'
+; state goes with the message, and a busy program reads it after the key is
+; let go. GetAsyncKeyState (USER.249) is the flags alone (124.34.4.18)
+W16LIB w16u_getasync
+    xor ax, ax
+    jmp short w16u_getkeystate.c
 W16LIB w16u_getkeystate
+    mov al, [w16_ksync]
+.c:
+    push ax
     ICALL w16_args
+    pop dx
     mov al, [es:bx]
     mov ah, 3                       ; either Shift
     cmp al, 0x10
@@ -853,8 +863,9 @@ W16LIB w16u_getkeystate
     push ds
     mov bx, 0x40
     mov ds, bx
-    test [0x17], ah
+    or dl, [0x17]
     pop ds
+    test dl, ah
     jz .up
     mov ax, 0x8000
     ret

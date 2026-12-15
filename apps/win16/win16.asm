@@ -893,6 +893,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_arec, 2
     W16BSS w16_ahm, 2
     W16BSS w16_kmods, W16_NSCAN ; each scan code's shift state when pressed
+    W16BSS w16_ksync, 1         ; the key message last read: its w16_kmods
     W16BSS w16_closeq, 1        ; 1 = a WM_CLOSE of ours is not taken yet
     W16BSS w16_ctop, 2          ; w16_ppaint: the client's top, screen
     ; --- S6: the dialog part (w16dlg.inc, SPEC.md 124.13) ---
@@ -2709,6 +2710,7 @@ w16_cputest:
 %include "win16/w16wpusr.inc"   ; WordPerfect's USER/KEYBOARD/spooler calls: part 9 (124.34.3)
 %include "win16/w16wpwin.inc"   ; what WordPerfect needs beyond its imports: part 9 (124.34.4)
 %include "win16/w16wpfoc.inc"   ; a shown window takes the focus from another task: part 9 (124.34.5)
+%include "win16/w16wpkey.inc"   ; WordPerfect's input path: folded keys, filtered PeekMessage: part 9 (124.34.4.18-19)
 %include "win16/w16mdi.inc"     ; MDI, File and Program Manager: part 10 (124.27)
 %include "win16/w16task.inc"    ; several programs in one instance: part 10 (124.28)
 %include "win16/w16progm.inc"   ; Program Manager's DDE server: part 10 (124.33.2)
