@@ -8,12 +8,16 @@ kern_mega (SPEC.md 124.26.12, 50.6.11 SEG_TYPE CX = 2 and 3, KERN-MEGA-PLAN
 Under Bochs, like win16np: kern_mega boots off C: with WIN16, its DOS.O88
 and PMNP.EXE (tests/win16/pmnp.c) in C:\\WIN16 and an \\AUTOSTRT link that
 opens it. PMNP is protected-mode-only with six discardable code segments named
-by their number (a far-pointer table in its data and direct far calls). It
-squeezes the global heap (GlobalAlloc until it refuses, so every segment not
-in use goes) before each way of touching a segment that is not present - a far
-call, a data read, a bare `mov es`, a pointer given to WIN16's lstrcpy, a
-LockSegment, a window procedure WIN16 calls - and writes PMNP.TXT beside
-itself:
+by their number (a far-pointer table in its data and direct far calls), each
+about 57 KB. Since 2026-12-10 the code is loaded into the STORE (SPEC.md
+124.34.4.11), and a GlobalAlloc's refusal discards none of it, so PMNP
+squeezes the pool once (GlobalAlloc until it refuses, on a 2 MB machine: see
+MEGS) before it loads all but one of them: the store, a 192 KB claim that
+cannot grow, holds three, and every load of a fourth discards another. It touches a segment that is not
+present in each way - a far call, a data read, a bare `mov es`, a pointer
+given to WIN16's lstrcpy, a LockSegment, a window procedure WIN16 calls (the
+last three with the room given back, they load on WIN16's own stack) - and
+writes PMNP.TXT beside itself:
 
   1. "pmnp: 0 wrong, ...": every touch reloaded the segment, and the bytes
      read after a reload are the bytes read before the first discard;
@@ -45,6 +49,11 @@ import os88bochs  # noqa: E402
 B = os.path.join(ROOT, "build")
 FIX = os.path.join(B, "win16", "PMNP.EXE")
 FAILS = []
+# A 2 MB machine: the pool above 1 MB is small enough that fill()'s GlobalAlloc
+# ends on it. On the default 16 MB one the map's 1,012 KB ends it first and the
+# store (192 KB, regrown from the pool to 960 KB) never runs short, so no code
+# is discarded at all (SPEC.md 124.34.4.11; w16_cndrop 0 at 3 MB and up)
+MEGS = 2
 
 
 def want(cond, what):
@@ -137,7 +146,8 @@ def main():
     out = tempfile.mkdtemp(prefix="w16np-")
     c = hd(out)
     box = os88bochs.Box(out, [], cimg=c, cgeom=os88bochs.GEOM, noa=True,
-                        bootc=True)
+                        bootc=True,
+                        megs=MEGS)
     try:
         try:
             box.up()
