@@ -448,6 +448,25 @@ w16_garena:
     pop ax
     ret
 
+; W16POPES - `pop es` of the ES a free saved, for the two frees that can take
+; the arena it was based in (SPEC.md 124.34.1): kern_mega frees every selector
+; based in a claim with it, so a caller's ES at a block of an arena that this
+; free emptied is a freed descriptor, and the pop was a #GP the kernel had to
+; fix up (win16megatrap's xfer rule). A selector the pop could not load is 0.
+; Clobbers AX (the caller pops it last). Real mode: pop es.
+%macro W16POPES 0
+%ifdef PKG_MEGA
+    pop ax
+    db 0x0F, 0x00, 0xE0             ; verr ax (cpu 8086: no mnemonic)
+    jz %%ok
+    xor ax, ax
+%%ok:
+    mov es, ax
+%else
+    pop es
+%endif
+%endmacro
+
 ; -----------------------------------------------------------------------------
 ; w16_gfreeblk - AX = a block's header: free it, merge its arena's free runs,
 ; and give the arena back if nothing in it is used. Keeps all.
@@ -525,12 +544,13 @@ w16_gfreeblk:
     mov word [w16_arena + si], 0
     mov word [w16_arenae + si], 0
 .out:
-    pop es
+    W16POPES
     pop si
     pop dx
     pop cx
     pop bx
     pop ax
+    ; STKBALANCE-OK: W16POPES is one pop (the ES's) in either arm
     ret
 
 ; -----------------------------------------------------------------------------
@@ -629,9 +649,10 @@ w16_gfreeh:
 .ok:
     clc
 .out:
-    pop es
+    W16POPES
     pop si
     pop ax
+    ; STKBALANCE-OK: W16POPES is one pop (the ES's) in either arm
     ret
 
 ; -----------------------------------------------------------------------------
