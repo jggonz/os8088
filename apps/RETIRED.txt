@@ -89,3 +89,11 @@ local      doom        # SPEC.md 141. 32-bit protected-mode DOOM for kern_mega o
                        # DOOM1.WAD, DOOM.WAD, DOOM2.WAD, FREEDOOM.WAD), neither of
                        # which is committed or redistributed on standard images.
                        # `make doom` / `make doomhdd` build it standalone.
+local      duke3d      # SPEC.md 144. 32-bit protected-mode Duke Nukem 3D for
+                       # kern_mega on 386+: requires the upstream GPLv2
+                       # chocolate_duke3D C source (fetched by
+                       # tools/setup-duke3d.sh into build/duke3d-src/ to
+                       # compile DUKE32.BIN) and DUKE3D.GRP (Shareware v1.3D or
+                       # full game), neither of which is committed or
+                       # redistributed on standard images. `make duke3d` /
+                       # `make duke3dhdd` build it standalone.

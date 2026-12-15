@@ -596,6 +596,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 141 | DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`) |
 | 142 | ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`) |
 | 143 | OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`) |
+| 144 | DUKE3D — 32-bit protected-mode Duke Nukem 3D for `kern_mega` on 386+ (`apps/duke3d/`, `DUKE3D.O88`) |
 
 ## docs/
 

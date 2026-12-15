@@ -273637,3 +273637,90 @@ own (`sbmix_*`) in the package's image.
   3,328-byte clip copied, 12.6 ms for a 450-byte clip mixed into it, 4.9 ms
   for 600 bytes mixed during a walk, 8.0 to 8.5 ms for 1,500 bytes and
   13.7 ms for 3,000 bytes. Every mixed call includes a verb 9 and a verb 1.
+
+## 144. DUKE3D — 32-bit protected-mode Duke Nukem 3D for `kern_mega` on 386+ (`apps/duke3d/`, `DUKE3D.O88`)
+
+Native port of 3D Realms' Duke Nukem 3D (`chocolate_duke3D`, Build engine +
+game, GPLv2) running as 32-bit flat protected-mode i386 code under
+`kern_mega` on 386+ machines (386SX, 386DX, 486, Pentium+), playable both
+inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
+(320×200×256) with runtime switching between the two.
+
+### 144.1 Build model and external source policy
+
+- **Nothing from upstream `chocolate_duke3D` or any GRP is vendored in git.**
+  `tools/setup-duke3d.sh` fetches the pinned upstream `chocolate_duke3D`
+  commit (`1cfa1909aa1f5a5ab159301044ca499673bc2283`) into `build/duke3d-src/`
+  and (with `--grp`) Shareware `DUKE3D.GRP` v1.3D (`CRC32 0x983AD923`) into
+  `build/duke3d-grp/`, verified by SHA-256. `make clean` spares both.
+- **On-demand targets only.** Plain `make` and `make mega` require neither
+  `clang` nor fetched Duke3D sources; `make duke3d` builds
+  `build/megak/apps/duke3d.o88` and `build/duke32.bin`, `make duke3dhdd`
+  assembles a bootable FAT16 hard-disk image (`build/duke3dhdd.img`) carrying
+  `DUKE3D.O88`, `DUKE32.BIN`, and `DUKE3D.GRP`, and `make duke3dauto` adds
+  `AUTOSTRT\DUKE3D.LNK` (`build/duke3dauto.img`).
+- **32-bit i386 compilation and linking.** `apps/duke3d/build32.py` compiles
+  upstream `Engine/src/` (`cache.c`, `draw.c`, `dummy_multi.c`, `engine.c`,
+  `filesystem.c`, `fixedPoint_math.c`, `tiles.c`), `Game/src/` (`actors.c`,
+  `animlib.c`, `config.c`, `console.c`, `control.c`, `cvar_defs.c`, `cvars.c`,
+  `game.c` with `-Dmain=duke_main`, `gamedef.c`, `global.c`, `keyboard.c`,
+  `menues.c`, `player.c`, `premap.c`, `rts.c`, `scriplib.c`, `sector.c`,
+  `sounds.c`), `Game/src/audiolib/` (`pitch.c`, `nodpmi.c`, `gmtimbre.c`), and
+  `apps/duke3d/` (`os88libc.c`, `os88float.c`, `os88_display.c`, `os88snd.c`,
+  `os88mus.c`) with `clang -target i386-none-elf -m32 -march=i386 -mno-80387
+  -mno-sse -mno-mmx -O2 -ffreestanding -nostdinc -fno-builtin -fno-pie
+  -fno-pic -fno-stack-protector` (`premap.c` compiled with `-O0` per upstream
+  `Game/src/Makefile.am`), rewrites `bswapl` via `fix_486`, enforces `check_386`
+  and `check_no_x87`, and links into `DUKE32.BIN` via `tools/elf32flat.py
+  --base 0x1000 --entry os88_duke_main`.
+
+### 144.2 Package layout, arena, and cooperative coroutine
+
+- `apps/duke3d/duke3d.asm` assembles `DUKE3D.O88` (`OS88_HIGH | OS88_HIGHMEM |
+  OS88_F_ICON | OS88_F_ASSOC`, `.GRP` association, `PKG_MEGA` arm). On non-mega
+  kernels or below `CPU_386` (`cmp al, CPU_386; jb`), `dk_entry` toasts
+  `"Needs kern_mega + 386+"` / `"Needs a 386+ CPU"` and returns `CF = 1`.
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`, sizing dynamically from
+  5,632 KB (`DK_MIN_KB`, 5.5 MB on 8 MB+ machines) up to 16,384 KB (`DK_MAX_KB`),
+  leaving 128 KB of the pool to the kernel.
+- Two-stack cooperative coroutine (`os88_coro_swap`): `host_esp` (16 KB at the
+  top of the arena) handles `SEG_CALL32` commands (`DUKE_CMD_INIT`,
+  `DUKE_CMD_STEP`, `DUKE_CMD_FSX_LOOP`), and `game_stack` (256 KB below it)
+  runs blocking `duke_main()`, yielding back at `_nextpage()`, `_idle()`, and
+  periodic startup progress. `exit()` / `Error()` escapes via `HC_EXIT` and
+  `os88_longjmp` back to `os88_duke_main`.
+- Heap headroom guard: `malloc()` reserves 768 KB for post-cache runtime
+  allocations when servicing requests > 1 MB so `tiles.c`'s `loadpics()`
+  cache-sizing loop settles cleanly without starving `horizlookup` or scripts.
+
+### 144.3 Display, input, and timer
+
+- Forces 320×200 (`_setgamemode` refuses non-320×200 requests so `game.c`
+  falls back cleanly to 320×200), presenting the 8bpp Build framebuffer in
+  Mode 13h (`OSAPI_FMT_VGA13`), VESA 8bpp (`OSAPI_FMT_VESA8`, DAC 16..255),
+  VGA/EGA 4bpp (`OSAPI_FMT_VGA4`, 4×4 Bayer ordered dither), or 1bpp
+  Hercules/CGA (`OSAPI_FMT_MONO1`).
+- `Alt+Enter` or `Game > Full Screen` switches between windowed and Mode 13h
+  fullscreen (`OSAPI_FSX_RUN` with `FSXM_VGA13`) without losing game state.
+- Keyboard (`OSAPI_KEY_MAP` + `W_ONKEY` latch) injects `0xE0` prefixes for
+  extended navigation keys (`0x47..0x53`) so `keyboard.c`'s `extscanToSC`
+  maps arrows and Home/End/PgUp/PgDn/Ins/Del. Fullscreen mouse motion uses
+  `OSAPI_MOUSE_REL`.
+- 120 Hz `sampletimer()` is driven by `HC_AUDIO_POLL`'s `pit_now` (1,193,182 Hz).
+
+### 144.4 Sound: effects on the Sound Blaster, MIDI music on the OPL chip
+
+- Effects (`apps/duke3d/os88snd.c`): implements Apogee Sound System `FX_*`
+  directly over `SOUND.DRV`'s external DMA ring (§141.6.2, `GUARD_BLOCKS = 3`,
+  10 s gap hold), negotiating SB16 16-bit stereo / SB Pro 8-bit stereo / SB
+  8-bit mono at 11,025 Hz from `OSAPI_SND_CAPS` (`DX` bit 1), with 16 voices,
+  VOC/WAV/raw/looped playback, 3D stereo panning, `PITCH_GetScale`,
+  `FX_SetCallBack`, and graceful silent fallback when no driver is present.
+- Music (`apps/duke3d/os88mus.c`): implements Apogee `MUSIC_*` / `PlayMusic`
+  as a Standard MIDI File (SMF 0 & 1) OPL2/OPL3 sequencer driving the 32 KB
+  `os88_musq_t` timed queue (750 ms lookahead, host `dk_mpump` in
+  `HC_AUDIO_POLL`, between windowed blit bands, and in `dk_mworker`), using
+  `ADLIB_TimbreBank` updated by `D3DTIMBR.TMB` via `MUSIC_RegisterTimbreBank`.
+- Row `duke3dsound` (soak tier, `tests/duke3dsound.py`) boots
+  `build/duke3dauto.img` on QEMU (`sb16` + `adlib`) and verifies the route line,
+  title music on `fm.wav`, menu SFX burst on `fx.wav`, and `os88mus: playing`.

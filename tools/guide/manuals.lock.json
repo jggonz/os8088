@@ -441,6 +441,14 @@
   "strings": "1a85ef959db6ffd7",
   "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
  },
+ "DUKE3D_O88": {
+  "sources": [
+   "apps/duke3d"
+  ],
+  "stamped": "449817b5f",
+  "strings": "7d22d4b999ec1af1",
+  "why": "Added os88mus song log and globalskillsound wait"
+ },
  "EMS_DRV": {
   "sources": [
    "drivers/ems"

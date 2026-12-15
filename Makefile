@@ -22350,6 +22350,7 @@ clean:
 	find $(BUILD) -mindepth 1 -maxdepth 1 ! -name martypc ! -name cc \
 		! -name apple2-rom ! -name nasm3 ! -name gbtest ! -name rgbds \
 		! -name watcom ! -name soak ! -name doom-src ! -name doom-wad \
+		! -name duke3d-src ! -name duke3d-grp \
 		-exec rm -rf {} + 2>/dev/null || true
 	@rm -f $(BUILD)/apple2-rom/APPLE2.ROM
 
@@ -24529,3 +24530,77 @@ $(BUILD)/roboches360.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
 #> [Applications] robochesdisk :: standalone RobotChess floppies (1.44MB / 720KB / 1.2MB / 360KB)
 robochesdisk: $(BUILD)/roboches.img $(BUILD)/roboches720.img $(BUILD)/roboches120.img $(BUILD)/roboches360.img
 # ==== END ROBOTCHESS ====
+
+# ==== DUKE3D for kern_mega on 386+ (SPEC.md 144) ====
+# On-demand only: plain `make` and `make mega` require neither clang nor
+# fetched Duke3D sources/GRPs. Run `tools/setup-duke3d.sh --grp` (or `make duke3dhdd`
+# which invokes it when missing) to fetch pinned chocolate_duke3D + Shareware DUKE3D.GRP.
+DUKE3D_SRC  := $(BUILD)/duke3d-src
+DUKE3D_GRP  := $(BUILD)/duke3d-grp/DUKE3D.GRP
+DUKE3D_HOST := apps/duke3d/os88duke.h apps/duke3d/os88libc.c apps/duke3d/os88float.c \
+               apps/duke3d/os88_display.c apps/duke3d/os88snd.c apps/duke3d/os88mus.c \
+               $(wildcard apps/duke3d/libc/*.h apps/duke3d/libc/sys/*.h)
+
+$(MEGAAPPDIR)/duke3d.bin: apps/duke3d/duke3d.asm apps/duke3d/dukeicon.inc \
+                          apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
+                          apps/os88alt.inc apps/os88ui.inc apps/os88pit.inc \
+                          drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
+	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/duke3d/ -I drivers/sound/ -o $@ $<
+
+$(MEGAAPPDIR)/duke3d.o88: $(MEGAAPPDIR)/duke3d.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
+
+$(BUILD)/duke32.bin: $(DUKE3D_HOST) apps/duke3d/build32.py tools/elf32flat.py | $(BUILD)
+	@if [ ! -f "$(DUKE3D_SRC)/Game/src/game.c" ]; then \
+		tools/setup-duke3d.sh --build-dir $(BUILD); \
+	fi
+	python3 apps/duke3d/build32.py --src $(DUKE3D_SRC) --app apps/duke3d \
+		--objdir $(BUILD)/duke32-obj -o $@ --map $(BUILD)/duke32.map
+
+#> [Applications] duke3d :: 32-bit Duke Nukem 3D for kern_mega on 386+ (DUKE3D.O88 + DUKE32.BIN, SPEC.md 144)
+duke3d: $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin
+
+$(BUILD)/duke3dcfg/system.cfg: | $(BUILD)
+	@mkdir -p $(BUILD)/duke3dcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1).to_bytes(2,'little') + b'\0\0')" > $@
+
+DUKE3DHDD_ARGS = --hdd \
+		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
+		--kernel $(MEGADIR)/kernel.sys \
+		$(MEGADRIVERS) \
+		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		$(BUILD)/duke3dcfg/system.cfg \
+		DUKE3D:$(MEGAAPPDIR)/duke3d.o88 \
+		DUKE3D:$(BUILD)/duke32.bin \
+		DUKE3D:$(DUKE3D_GRP)
+
+#> [Applications] duke3dhdd :: bootable kern_mega FAT16 hard-disk image with Duke3D + Shareware DUKE3D.GRP
+duke3dhdd: $(BUILD)/duke3dhdd.img
+$(BUILD)/duke3dhdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/duke3dhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin $(BUILD)/duke3dcfg/system.cfg tools/os88disk.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	python3 tools/os88disk.py -o $@ $(DUKE3DHDD_ARGS) --folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+	@echo "duke3dhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
+
+$(BUILD)/duke3dlnk/DUKE3D.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/duke3dlnk
+	python3 tools/os88lnk.py $@ 'DUKE3D\DUKE3D.O88'
+
+duke3dauto: $(BUILD)/duke3dauto.img
+$(BUILD)/duke3dauto.img: KMODDIR := $(MEGADIR)
+$(BUILD)/duke3dauto.img: $(BUILD)/duke3dhdd.img $(BUILD)/duke3dlnk/DUKE3D.LNK
+	python3 tools/os88disk.py -o $@ $(DUKE3DHDD_ARGS) AUTOSTRT:$(BUILD)/duke3dlnk/DUKE3D.LNK \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+
+$(BUILD)/duke3dsrc.zip: $(BUILD)/duke32.bin
+	git -C $(BUILD)/duke3d-src archive --format=zip --prefix=chocolate_duke3D/ -o $(abspath $@) HEAD
+duke3dhdd: $(BUILD)/duke3dsrc.zip
+
+.PHONY: duke3d duke3dhdd duke3dauto
+# ==== END DUKE3D ====

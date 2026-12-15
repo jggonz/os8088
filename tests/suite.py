@@ -1231,6 +1231,14 @@ FAST = [
         "burst) and with the adlib off (route, music, report), measured. "
         "SOAK: the subject is one on-demand application's sound",
         needs=("qemu", "clang"), wants=("build/doomauto.img",)),
+    Row("duke3dsound", "soak", py("tests/duke3dsound.py"), 49.0,
+        "SPEC.md 144.4: Duke3D's FX sound effects through SOUND.DRV's stream and "
+        "SMF MIDI music on the OPL, on QEMU's sb16 + adlib, each into a WAV of its "
+        "own - the route line on port E9h, title music level on the OPL, silent DSP "
+        "until menu navigation and effect burst after it, and sequencer timing "
+        "report. Red with sb16 off (route, burst) and adlib off (route, music, "
+        "report). SOAK: the subject is one on-demand application's sound",
+        needs=("qemu", "clang"), wants=("build/duke3dauto.img",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "
