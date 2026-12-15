@@ -261742,6 +261742,55 @@ it posts itself: a `WM_KEYDOWN` filter FALSE with a `WM_CHAR` and a
 stays), and a window filter that passes another window's message by and
 then finds nothing. The old WIN16 failed all seven of these checks.
 
+##### 124.34.4.20 A modal box that ends activates its owner, disabled or not
+
+WordPerfect disables its frame itself before its "Save changes to
+Document1?" box, so the box's modal loop finds the owner disabled already
+and records none to enable (`WD_OWNER` 0). When the
+box ended WIN16 therefore did nothing for the owner. The focus stayed on
+the box's button and went to 0 when the button was freed. WordPerfect then
+enabled its frame, but nothing activated it. With the focus nowhere, every
+key went to the frame's os8088 window as the frame's own `WM_KEYDOWN`, and
+WordPerfect's frame passes those to DefFrameProc. Only the keys its
+keyboard hook takes itself (Enter) still worked (QA Q9: after File > Exit
+and Cancel, Enter made a new line and nothing typed after it appeared).
+
+Windows activates the owner when a modal dialog ends, even when the owner
+is disabled. It activates the next top-level window when the dialog has no
+owner. `w16d_mrun`'s end now does the same when the box was active (the
+focus in it, or nowhere) and disabled no owner. `w16d_actown` picks the
+owner's top-level window, or the program's main window for a box with no
+owner (`MessageBox(NULL, ...)`). The focus is set to that window, as it was
+for an owner the box disabled, and `WM_ACTIVATE` is posted to it. A
+disabled owner refuses the focus. It takes the focus when its posted
+`WM_ACTIVATE` is handled, by which time it is enabled, through
+DefWindowProc (§124.22.6) or the program's own handler. A box whose focus
+has gone to another top-level window leaves it there.
+
+WPACT (row `win16wpact`) puts up four boxes with the focus in its edit
+control. Each is cancelled by a timer that the box's own loop runs:
+
+1. A frame WPACT disabled itself, enabled again after MessageBox returns.
+2. The same, but the timer enables the frame before it cancels the box.
+3. A frame MessageBox disables.
+4. `MB_TASKMODAL` with no owner.
+
+After each box GetActiveWindow must answer the frame. After boxes 2-4
+GetFocus must also answer the edit control, which WPACT's `WM_ACTIVATE`
+gives the focus to. Windows 3.1 (the reference machine, `win /s`) answers
+"WPACT OK". The old WIN16 failed `foc2 foc4`: the focus was 0.
+
+WIN16 is more generous than Windows 3.1 after box 1. Windows 3.1 sends its
+`WM_ACTIVATE` while the frame is still disabled, so the focus stays
+nowhere. WIN16 posts the message, and by the time it is handled the frame
+is enabled and takes the focus. WPACT therefore checks only the active
+window after box 1.
+
+Measured on QEMU, 16MB, 486. After typing "ab", Alt+F4, Cancel, Enter and
+"xyz", WordPerfect shows "xyz" on the second line with Pos 1.3". It ends the
+same on Windows 3.0 in standard mode (the WordPerfect reference disk).
+Before the fix nothing after Enter appeared.
+
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
 WordPerfect's WPCDLL task creates its own top-level window and shows it; the

@@ -5149,14 +5149,15 @@ w16d_mrun:
     xor cl, cl
     ret
 .end:
+    push bx
     mov ax, [bx + WD_OWNER]         ; the owner enabled, and the focus its
     or ax, ax
-    jz .noown
-    push bx
+    jz .own0
     push ax
     mov dx, 1
     ICALL w16_enable
     pop ax
+.own:
     push ax
     ICALL w16_setfocus
     pop ax
@@ -5165,6 +5166,11 @@ w16d_mrun:
     ICALL w16_postact
 .act:
     pop bx
+    jmp short .noown
+.own0:                              ; an owner it did not disable (the
+    call w16d_actown                ;   program had) is activated all the
+    jnc .own                        ;   same when the box was active
+    pop bx                          ;   (SPEC.md 124.34.4.20)
 .noown:
     mov al, [bx + WD_PREV]
     mov [w16_inmodal], al
@@ -5178,6 +5184,54 @@ w16d_mrun:
     ret
 .call:
     mov cl, 2
+    ret
+
+; w16d_actown - BX = a modal dialog ending that disabled no owner: CF=0 and
+; AX = the top-level window to activate in its place - its owner, disabled
+; or not (Windows' EndDialog activated the owner even then: WordPerfect
+; disables its frame around its own boxes and enables it after), else the
+; program's main window - when the dialog was active (the focus in it, or
+; nowhere). CF=1: none. Keeps BX. (SPEC.md 124.34.4.20)
+w16d_actown:
+    push bx
+    mov ax, [w16_focus]
+    or ax, ax
+    jz .was
+    push bx
+    ICALL w16_hwnd2rec
+    jc .gone
+    ICALL w16_toplevel
+    mov ax, bx
+.gone:
+    pop bx
+    jc .was                         ; (a stale focus is none)
+    cmp ax, bx
+    jne .no                         ; the focus is elsewhere: it stays
+.was:
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .no
+    mov ax, [bx + W16W_PARENT]
+    or ax, ax
+    jnz .rec
+    ICALL w16_toprec                ; no owner: the program's main window
+    jc .no
+.rec:
+    ICALL w16_hwnd2rec
+    jc .no
+    ICALL w16_toplevel
+    pop cx
+    push cx
+    cmp bx, cx                      ; (a program whose main window is the
+    je .no                          ;   dialog itself)
+    ICALL w16_rec2hwnd
+    test byte [bx + W16W_FLAGS], W16WF_VIS | W16WF_DYING
+    jz .no
+    test byte [bx + W16W_FLAGS], W16WF_DYING
+    jz .yes
+.no:
+    stc
+.yes:
+    pop bx
     ret
 
 ; w16d_mproc - the rest of w16d_mrun for [w16_msg], BX = the dialog: its
