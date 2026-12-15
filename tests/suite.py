@@ -22186,6 +22186,8 @@ SOAK = [
         "kern_mega FAULT. Red with the `push cs / pop ds` put back "
         "(ECHO 62, DIR 87, TYPE 802). 80s is 56 measured alone, 73 in three lanes",
         needs=("bochs", "nasm")),
+    # measured 2026-12-15 in Docker: 70 s on a8dcb0b64, 72 s at the head (the
+    # first run of a fresh tree adds ~110 s: its `make megatrap` kernel build)
     Row("win16megatrap", "soak", py("tests/win16megatrap.py"), 90.0,
         "docs/plans/KERN-MEGA-PLAN.md 14.164, 14.165: WIN16 on kern_mega with no "
         "completed #GP on its hot paths. MEGATRAP=1's census (a private "
