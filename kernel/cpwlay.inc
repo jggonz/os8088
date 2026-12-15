@@ -51,9 +51,13 @@ CWV_LIST  equ 6                 ; the page list's membership changed (cp_list)
 CWV_CLOSE equ 7                 ; the panel is closing: a Test reverts, and
                                 ; the compact template goes back
 CWV_OPEN  equ 8                 ; the panel is opening: size the window, zero
-CWV_N     equ 9                 ; the working area. out CF = 1 refused
+                                ; the working area. out CF = 1 refused
                                 ; (compact) - which CPWIDE.DRV, carrying its
                                 ; assets in its image, never answers
+CWV_BAK   equ 9                 ; the Backup page's status line again: a
+                                ; dialog's answer changed whether a restore
+                                ; waits for the system disk (SPEC.md 31.17.5)
+CWV_N     equ 10
 
 ; --- CPE_GATE's opcodes (SPEC.md 135.4): AH = one of these -------------------
 ; The first CPG_NFAR are the compact face's own FAR bodies, entered past their
@@ -100,4 +104,7 @@ CPG_THMPRE  equ 29              ; a preset row was installed: apply Color
                                 ; (SPEC.md 135.11)
 CPG_WALL    equ 30              ; AL = 0 query / 1 choose (SI = a path) / 2
                                 ; none: the wallpaper (SPEC.md 136.4.1)
-CPG_N       equ 31
+CPG_BAK     equ 31              ; AL = 0 Back Up..., 1 Restore... (CF = 1 a
+                                ; dialog opened), 2 query -> AL = 1 a checked
+                                ; backup waits for the system disk (31.17.5)
+CPG_N       equ 32

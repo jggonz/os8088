@@ -4,6 +4,7 @@
 schedules programs, the date and time, which drivers are loaded, which
 display it uses, the sound hardware, the look and ground of the desktop, where the dock
 stands, how the floppy drives are treated and which keyboard layout you use.
+Its Backup page copies all of those settings to a floppy and brings them back.
 
 ![The Control Panel open on its first page.](shot:ctrl-drv-scheduler)
 
@@ -188,6 +189,32 @@ An explicit layout loads [[KEYBOARD.DRV]] from the system disk. Native text
 uses CP850 accents; DOS and WIN16 keep their existing input. Close the
 panel to save the choice. On a small system the choice lasts until restart.
 If saving fails, the working layout stays active and closing again retries.
+
+## Backup
+
+![The Backup page.](shot:ctrl-drv-backup){right}
+
+**Back Up...** copies every setting to a file on a floppy, so you can bring
+them back after you write a new system disk. It opens the Save dialog with
+the name **SETTINGS.CFG**; choose the drive and folder and click **Save**. The
+file holds the settings as they are at that moment, including changes you
+have not closed the panel on yet, and the menu bar says **Settings backed up**.
+
+**Restore...** opens the Open dialog. Choose a backup file, and the panel
+checks it first: a file that is not one is refused with **Not a settings
+backup**, and nothing changes. A good backup replaces the system disk's
+settings, the menu bar says **Restored: restarting**, and the machine
+restarts with them. Changes made in the panel before the restore are not
+saved.
+
+With one floppy drive, put the backup floppy in, click **Restore...** and
+choose the file. The panel keeps a copy and says **Insert the system disk**.
+Put the system disk back and click **Restore...** again: it writes the copy
+without asking for the file a second time.
+
+Restore a backup on the same kind of system disk it was made on. On a
+different kind, some settings, the drivers switched on among them, may not
+come back as they were.
 
 ## Good to know
 

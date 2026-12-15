@@ -38,3 +38,6 @@ straight away, with no need to capture it.
   ignored.
 - When you install os8088 on a hard disk over an existing installation and
   keep its files, its `SYSTEM.CFG` is kept too.
+- To carry your settings to a new system disk, use the Control Panel's
+  **Backup** page: **Back Up...** copies them to a file on a floppy, and
+  **Restore...** on the new disk puts them back and restarts.

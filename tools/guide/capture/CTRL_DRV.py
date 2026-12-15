@@ -56,7 +56,7 @@ def capture(ui, shot):
     for page, sid in ((0, "ctrl-drv-scheduler"), (1, "ctrl-drv-datetime"),
                       (3, "ctrl-drv-display"), (4, "ctrl-drv-sound"),
                       (5, "ctrl-drv-theme"), (6, "ctrl-drv-dock"),
-                      (7, "ctrl-drv-floppy")):
+                      (7, "ctrl-drv-floppy"), (10, "ctrl-drv-backup")):
         _page(ui, page)
         shot(sid, window=CP, pad=6)
 
