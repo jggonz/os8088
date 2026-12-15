@@ -177,3 +177,90 @@ w16s_wt:
     ret
 
 section .text
+
+section .w16sys
+
+; w16s_sysbox - DI = the innermost visible system-modal dialog's record (the
+; style's DS_SYSMODAL, WDF_MODAL), CF=0; CF=1 none, and [w16_sysm] cleared
+; (it only says "maybe"). Keeps the rest (SPEC.md 124.34.6).
+w16s_sysbox:
+    push ax
+    push bx
+    push cx
+    xor di, di
+    mov bx, w16_wnd
+    mov cx, W16_MAXWND
+.w:
+    mov al, [bx + W16W_FLAGS]
+    and al, W16WF_USED | W16WF_VIS | W16WF_DYING
+    cmp al, W16WF_USED | W16WF_VIS
+    jne .n
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .n
+    test byte [bx + WD_FL], WDF_MODAL
+    jz .n
+    test byte [bx + W16W_STYLE], 2
+    jz .n
+    mov di, bx
+.n:
+    add bx, W16W_SIZE
+    loop .w
+    pop cx
+    pop bx
+    pop ax
+    or di, di
+    jnz .ok
+    mov byte [w16_sysm], 0
+    stc
+    ret
+.ok:
+    clc
+    ret
+
+; w16s_systop - w16_frontwnd's tail: BX = the os8088 window just fronted. The
+; system-modal box, if it is another window, is fronted again, so a task's own
+; raise cannot cover it. Keeps every register.
+W16SYS w16s_systop
+    push bx
+    push di
+    call w16s_sysbox
+    jc .out
+    cmp [di + W16W_OSW], bx
+    je .out
+    mov bx, di
+    ICALL w16_frontwnd
+.out:
+    pop di
+    pop bx
+    ret
+
+; w16s_sysclk - w16_mouse: BX = the record under the pointer. CF=1 the point
+; is not on the system-modal box (or a window in it): the mouse message is
+; dropped, and a press fronts the box. Keeps every register.
+W16SYS w16s_sysclk
+    push bx
+    push di
+    call w16s_sysbox
+    jc .ok
+    ICALL w16_toplevel
+    cmp bx, di
+    je .ok
+    cmp word [w16_sm_msg], WM_LBUTTONDOWN
+    jne .eat
+    mov bx, di
+    push word [w16_locked]
+    mov byte [w16_locked], 1
+    ICALL w16_frontwnd
+    pop word [w16_locked]
+.eat:
+    pop di
+    pop bx
+    stc
+    ret
+.ok:
+    pop di
+    pop bx
+    clc
+    ret
+
+section .text

@@ -126,6 +126,10 @@ w16_load:
     call w16l_tsto                  ;   a moveable block: its handles' ages
     pop es                          ;   are in it (SPEC.md 124.34.1.1)
 %endif
+%ifdef W16_STODBG
+    mov al, 'B'
+    ICALL w16_stodbg
+%endif
     mov dx, [w16_dir]
     mov bl, [w16_vol]
     call OSAPI_FILE_GOTO_QM
@@ -2261,6 +2265,14 @@ w16_missbind:
 .named:
     mov byte [di], 0
     mov byte [w16_mbtext + W16_MTXT - 1], 0
+%ifdef W16_MSTO
+    push es                         ; the names are a block of the store,
+    call w16l_mtxget                ;   made now if this is the first
+    jc .full
+%define W16MX es:
+%else
+%define W16MX
+%endif
     xor bx, bx                      ; BX = the slot
 .find:
     cmp bx, [w16_nmiss]
@@ -2269,7 +2281,7 @@ w16_missbind:
     ICALL w16_mslot                  ; DI -> slot BX's text
 .cmp:
     mov al, [si]
-    cmp al, [di]
+    cmp al, [W16MX di]
     jne .next
     inc si
     inc di
@@ -2285,7 +2297,15 @@ w16_missbind:
     inc word [w16_nmiss]
     mov si, w16_mbtext
     ICALL w16_mslot
+%ifdef W16_MSTO
+.cp:
+    lodsb                           ; (ES:DI: w16_strcpy writes through DS)
+    stosb
+    or al, al
+    jnz .cp
+%else
     ICALL w16_strcpy
+%endif
 .stub:                              ; name slot BX's bind slot (124.19.1):
     mov di, bx                      ;   given out on its first import
     shl di, 1
@@ -2314,14 +2334,82 @@ w16_missbind:
 .full:
     stc
 .out:
+%ifdef W16_MSTO
+    pop es
+%endif
     pop di
     pop si
     pop cx
     pop bx
     ret
 
+%ifdef W16_MSTO
+; w16l_mtxget - ES = the task's missing-import names (SPEC.md 124.34.1.8),
+; the block of the store made zeroed at the first ask. CF=1 no memory. Keeps
+; the rest.
+w16l_mtxget:
+    push ax
+    push dx
+    mov dx, [w16_mtxs]
+    or dx, dx
+    jnz .have
+    mov ax, W16_NMISS * W16_MTXT
+    call w16l_tnew                  ; DX = its selector, zeroed
+    jc .out
+    mov [w16_mtxs], dx
+.have:
+    mov es, dx                      ; (CF = 0: OR, or the carry w16l_tnew left)
+    clc
+.out:
+    pop dx
+    pop ax
+    ret
+
+; w16l_mtxfree - the task's names given back, [w16_nmiss] = 0 (the task's
+; end, w16l_endall). Keeps all.
+w16l_mtxfree:
+    push dx
+    xor dx, dx
+    xchg dx, [w16_mtxs]
+    mov [w16_nmiss], dx
+    call w16l_tfree                 ; (0: none)
+    pop dx
+    ret
+%endif
+
+%ifdef PKG_MEGA
+; w16l_endall - the LAST program has ended (w16_freeprog, SPEC.md 124.34.1.7):
+; what its libraries and its own module hold in the store given back, as
+; each one's end gives it back - the library records and their thunks, code
+; and module blocks (w16l_mdrop), then the program's module block, its stable
+; selectors, thunks and loaded code (w16l_cfreeall) - and the task's names
+; (w16l_mtxfree). Before the records are cleared and the arenas go. The kept
+; copy of this part is the image's to free, last. Keeps all.
+w16l_endall:
+    push cx
+    push si
+    mov si, w16_libs
+    mov cx, W16_NLIB
+.lib:
+    cmp byte [si + W16L_COUNT], 0   ; (0 = a free record: its MREC is stale)
+    je .ln
+    call w16l_mdrop
+    mov byte [si + W16L_COUNT], 0
+.ln:
+    add si, W16L_SIZE
+    loop .lib
+    call w16l_cfreeall              ; (no module block: nothing done)
+%ifdef W16_MSTO
+    call w16l_mtxfree
+%endif
+    pop si
+    pop cx
+    ret
+%endif
+
 section .text                       ; (w16api.inc's too)
-; w16_mslot - DI -> missing-import slot BX's text (W16_MTXT bytes each)
+; w16_mslot - DI -> missing-import slot BX's text (W16_MTXT bytes each); on the
+; arm an OFFSET in the block [w16_mtxs] (SPEC.md 124.34.1.8), read as ES:DI
 w16_mslot:
     push ax
     mov ax, bx
@@ -2339,8 +2427,10 @@ w16_mslot:
 %else
   %error "w16_mslot: W16_MTXT is 16 or 24"
 %endif
+%ifndef W16_MSTO
     add ax, w16_mtxt
-    mov di, ax
+%endif
+    mov di, ax                      ; (the arm's: the offset in w16_mtxs's block)
     pop ax
     ret
 

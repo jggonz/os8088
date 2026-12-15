@@ -115,7 +115,7 @@ W16_DTMAX    equ 255            ; DrawText's longest string (w16draw.inc)
 %ifdef PKG_MEGA                 ; brushes, pens and regions made at once, and
 W16_NOBJ     equ 52             ;   bitmaps (SPEC.md 124.15.2): the arm's are
 W16_NBMP     equ 42             ;   WordPerfect's, 48 and 38 live at its splash
-%else                           ;   (124.34.4.7), paid for by W16_NMISS's 32
+%else                           ;   (124.34.4.7), paid for by the names' move to
 W16_NOBJ     equ 16
 W16_NBMP     equ 16
 %endif
@@ -139,10 +139,11 @@ W16_GBUF     equ W16_BS * 20    ; the band (20 rows: a menu item is the
 W16_RRMAX    equ 127            ; RoundRect's largest corner radius: (2 r)^2
                                 ;   is a word in w16_rrtable
 %ifndef W16_NMISS               ; (a trace build may trade it for its ring)
-%ifdef PKG_MEGA                 ; different imports WIN16 lacks a program may
-W16_NMISS    equ 32             ;   import before the load refuses it: the
-%else                           ;   arm's half pays for W16_NOBJ and W16_NBMP
-W16_NMISS    equ 64             ;   (SPEC.md 124.34.4.7)
+W16_NMISS    equ 64             ; different imports WIN16 lacks a program may
+%endif                          ;   import before the load refuses it
+%ifdef PKG_MEGA                 ; THE ARM'S NAMES ARE A BLOCK OF THE STORE, one
+%ifndef W16_TRACE               ;   a task (SPEC.md 124.34.1.8); a trace build
+%define W16_MSTO                ;   keeps them in bss, for tools/w16trace.py
 %endif
 %endif
 %ifdef PKG_MEGA
@@ -780,7 +781,11 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_nmiss, 2         ; the missing imports bound (SPEC.md 124.12)
     W16BSS w16_missi, 2         ; ...the one called
     W16BSS w16_endmsg, 1        ; 1 = it ended with [w16_l1]/[w16_l2] to show
+%ifdef W16_MSTO
+    W16BSS w16_mtxs, 2          ; the names' block of the store (124.34.1.8)
+%else
     W16BSS w16_mtxt, W16_NMISS * W16_MTXT
+%endif
     W16BSS w16_heap, 2          ; ne_heap: InitTask's local heap
     W16BSS w16_arena, 2 * W16_NARENA    ; the global heap (w16mem.inc)
     W16BSS w16_arenae, 2 * W16_NARENA
@@ -1000,6 +1005,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_ttab, W16_MAXTOP * W16_TTLSZ ; second windows' titles
     W16BSS w16_pfosw, 2         ; the os8088 window being painted (w16_ppaint)
     W16BSS w16_inmodal, 1       ; the innermost modal dialog's slot + 1
+    W16BSS w16_sysm, 1          ; nonzero: a system-modal box may be up (124.34.6)
     W16BSS w16_seq, 2           ; the next window's W16W_SEQ
     W16BSS w16_mdion, 1         ; 1 = an MDICLIENT was made (SPEC.md 124.27)
     W16BSS w16i_aold, 2         ; MDI activation's chain: the child leaving,
@@ -1619,6 +1625,15 @@ w16_freeprog:
     mov word [w16_capture], 0
     mov word [w16_cbdl], 0          ; no list down, nothing owed (124.22.14)
     mov byte [w16_odn], 0
+%ifdef PKG_MEGA
+    cmp word [w16_tsto], 0          ; what the libraries and the program hold in
+    je .nostore                     ;   the store back, before their records
+    push bx                         ;   are cleared (124.34.1.7)
+    mov bx, w16l_endall             ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall
+    pop bx
+.nostore:
+%endif
     push di                         ; no hooks (124.22.16)
     push es
     push ds
@@ -1654,6 +1669,17 @@ w16_freeprog:
                                     ;   parts (124.24.1, 124.28.13, 124.25.16)
     call w16x_end                   ; its floating point (SPEC.md 124.5)
     call w16_dosend                 ; its files closed, the DOS freed (124.21)
+%ifdef PKG_MEGA
+    mov dx, [w16_ldk]               ; the kept copy of part 5 last, by itself
+    or dx, dx                       ;   (it frees its own row and returns
+    jz .nok                         ;   through the selector, 124.34.1.7)
+    push bx
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall
+    pop bx
+    mov word [w16_ldk], 0
+.nok:
+%endif
     call w16_gfreeall
     mov word [w16_rtlen], 0
     push ax
@@ -1690,7 +1716,92 @@ w16_freeprog:
     mov word [w16_sface], 0
     mov word [w16_dface], 0
 .out:
+%ifdef W16_STODBG
+    mov al, 'E'
+    call w16_stodbg
+%endif
     ret
+%ifdef W16_STODBG
+; w16_stodbg - a DEBUG build's probe (not shipped, W16DEFS=-DW16_STODBG): AL, the
+; store's rows in use and their paragraphs, then each row's start and size,
+; as hex to port E9h (QEMU -debugcon). Keeps all.
+w16_stodbg:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push es
+    mov dx, 0xE9
+    out dx, al
+    cmp word [w16_tsto], 0
+    je .nl
+    mov es, [w16_tsto]
+    xor si, si
+    xor bx, bx
+    xor cx, cx
+.r:
+    cmp word [es:si + 2], 0
+    je .n
+    inc bx
+    add cx, [es:si + 2]
+.n:
+    add si, 4
+    cmp si, W16TS_N * 4
+    jb .r
+    mov al, ' '
+    out dx, al
+    mov ax, bx
+    call .hex
+    mov al, ' '
+    out dx, al
+    mov ax, cx
+    call .hex
+    xor si, si
+.l:
+    cmp word [es:si + 2], 0
+    je .ln
+    mov al, ' '
+    out dx, al
+    mov ax, [es:si]
+    call .hex
+    mov al, ':'
+    out dx, al
+    mov ax, [es:si + 2]
+    call .hex
+.ln:
+    add si, 4
+    cmp si, W16TS_N * 4
+    jb .l
+.nl:
+    mov al, 10
+    out dx, al
+    pop es
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.hex:
+    mov cx, 4
+.h:
+    rol ax, 1
+    rol ax, 1
+    rol ax, 1
+    rol ax, 1
+    push ax
+    and al, 15
+    add al, '0'
+    cmp al, '9'
+    jbe .d
+    add al, 7
+.d:
+    out dx, al
+    pop ax
+    loop .h
+    ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; w16_onresize - W_ONRESIZE (SPEC.md 11.98, 124.7.2): the content box changed,

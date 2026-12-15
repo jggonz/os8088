@@ -2990,6 +2990,11 @@ w16_mouse:
 .hit:
     call w16_osw2rec                ; the window under it, in SI's
     jc .out
+    cmp byte [w16_sysm], 0          ; a system-modal box takes every press:
+    je .nsm                         ;   none for another window (124.34.6)
+    SCALL w16s_sysclk
+    jc .out
+.nsm:
     mov cx, [w16_mx]
     mov dx, [w16_my]
     call w16_hittest

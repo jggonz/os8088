@@ -252007,7 +252007,7 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64, 32 on kern_mega, §124.34.4.7) different
+- more than `W16_NMISS` (64 on both arms; §124.34.1.8) different
   imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
@@ -260994,6 +260994,97 @@ key, run there and then removed.
 | the largest one `GlobalAlloc` (the probe: `w16_gnew` by halving, discarding as it does) | 69.1 KB | 98.9 KB |
 | 32 KB `GlobalAlloc`s granted in a row, then freed | 3 (96 KB) | 7 (224 KB): a fifth arena was made in the 65 KB run and given back when they were freed |
 
+##### 124.34.1.7 The store is empty when the last program ends
+
+On `kern_mega` the store (§124.34.1.1) holds blocks of WIN16's that the
+arenas used not to: a module's thunks, a library's module record, a
+discardable code segment (§124.34.4.11), the kept copy of part 5 and, since
+§124.34.1.8, a task's missing-import names. An arena goes back whole at the
+end of a program (`w16_gfreeall`); a store block does not, and `w16_freeprog`
+zeroed the library records ("their blocks go with the arenas") without
+giving theirs back. The blocks stayed in the store, and so did the program's
+own thunks, its stable selectors (§124.26.12) and its loaded code, because
+`w16t_codefree` runs for a task that dies with others left (`w16t_end`),
+never for the last.
+
+Every kind of block, who frees it, and when:
+
+| block | made by | freed |
+|---|---|---|
+| a module's thunks (`w16_cthk`) | `w16l_cmod` | with its module block: `w16l_cfreeall` (library end), `w16t_codefree` (a task's end), **`w16l_endall`** (the last program) |
+| a discardable code segment (`W16CLF_STO`) | `w16l_cstore` | `w16l_segdrop` (discarded), `w16t_codefree`, `w16l_cfreeall`, **`w16l_endall`** |
+| a library's module record (`W16L_MREC`) | the library's load | `w16l_mdrop` (its count 0), **`w16l_endall`** (the last program) |
+| the kept copy of part 5 (`w16_ldk`) | `w16l_keep` | **`w16l_endall`**, last |
+| a DOS with its window, a kept part, the 8087 emulator, the USER heap | `w16_dosup`, `w16_pkeeps`, `w16x_fpin`, `w16_mheap` | as before: `w16_dosend`, `w16_ptdrop`, `w16x_end`, `w16_icend` |
+| a task's missing-import names | `w16_missbind` | `w16l_mtxfree` (task end and last program) |
+
+**`w16l_endall`** (part 5, near, called by `w16_freeprog` last, through
+`w16_ldcall`, on the arm only): each library record that holds a module
+record goes through `w16l_mdrop`; the current module's block, if there is
+one, through `w16l_cfreeall` (its thunks, descriptors and loaded code); the
+task's names through `w16l_mtxfree`; and last the kept copy itself. Freeing
+the copy the routine runs in is safe because `w16l_tfree` only marks the
+block's row free: its selector is based in the store claim and stays valid
+until the routine returns (§50.6.11). `[w16_ldk]` is 0 afterwards, so the
+next program fetches part 5 afresh, with a bind table of its own, instead of
+keeping the last program's.
+
+**Measured** (a debug build of the arm's store: the rows in use and the
+paragraphs they hold, read from the table at the store's first paragraph):
+
+A debug probe (`W16DEFS=-DW16_STODBG`, not shipped) writes the rows in use
+and each row's start and paragraphs to port E9h (QEMU `-debugcon`) at the
+start of every `w16_load` (`B`) and at the end of `w16_freeprog` (`E`).
+`DLLUSE.EXE` (W16DLL.DLL and W16DLL2/3 loaded, `make win16fixtures`),
+kern_mega, QEMU 16 MB, the program ended with Enter:
+
+| | rows at `B` | rows at `E` |
+|---|---|---|
+| before (a8dcb0b64 plus the probe) | 0 | **1** (a library's module record, 10 paragraphs) |
+| after | 0 | **0** |
+
+`MSDOS.EXE` (Windows 3.0's, two imports WIN16 lacks, so its names are in
+the store) ended with File > Exit: 0 rows at `E`. WordPerfect itself
+cannot be ended today (its system-modal box, wall 12, is up), so its start
+only shows the growth: 0 rows at the launcher's load, 16 at WordPerfect's
+and 24 at the next.
+
+##### 124.34.1.8 The missing-import names are in the store on the arm
+
+`w16_mtxt` (`W16_NMISS` x `W16_MTXT` bytes) is a block of the store on
+`kern_mega`, and `W16_NMISS` is **64** there again (§124.34.4.7 took it to
+32 to pay for the larger GDI tables).
+
+- **A selector in the context.** `w16_mtxs` (2 bytes of bss) takes `w16_mtxt`'s
+  place in the range of §124.28.2's context list that begins at `w16_nmiss`,
+  so each task has a block of its own, as it had names of its own.
+- **Made at the first missing import** (`w16_missbind`): `w16l_tnew` of
+  `W16_NMISS * W16_MTXT` bytes, 1,024 on the arm, two 512-byte units of the
+  store, zeroed. A program with no missing import makes no block. A refused
+  bind (no block) counts as the table being full (§124.12's refusal).
+- **Given back** at the task's end (`w16t_end`) and at the last program's
+  (`w16l_endall`), with `[w16_nmiss]` = 0, so a program started in the same
+  instance names its imports into a fresh block.
+- **Reading a name:** `w16_mslot` answers the slot's OFFSET in the block
+  (DI = slot * 16); the sites read it as `ES:DI` with ES = `[w16_mtxs]`
+  (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
+  name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
+  is `w16_mtxt`'s address, the segment DS.
+- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
+  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
+  selector would need the descriptor tables. A trace build already trades
+  `W16_NMISS` for its ring's room (§124.17.4).
+
+**Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
+(`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot
+table that was there); image 38,920 -> 38,967 (+47: `w16_freeprog`'s two
+calls, the names' free at a task's end, `w16_missed`'s copy loop); image +
+bss 64,990 -> 64,527, **497 bytes spare** under `APP_MAX_SIZE` (was 34).
+Part 5 19,668 -> 19,818 (+150: `w16l_endall`, `w16l_mtxget`,
+`w16l_mtxfree`, and `w16l_missslot`'s 64 bytes); part 3 and part 9 are
+unchanged (64,635; 42,876). Real mode is **byte-identical** (`WIN16.O88`
+compares equal): every change is under `PKG_MEGA` or `W16_MSTO`.
+
 #### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
 
 WordPerfect's EXE and its WPCSHAR/WPCPRINT libraries import fifteen GDI functions WIN16 did not have, and one by name. Their handlers are PART 9's (§124.24.1), in `w16wpgdi.inc` (`W16SYS`, near, ending in `ret`; the image is `ICALL`, the library part `SLCALL`); their export rows follow `CombineRgn`'s in `w16api.inc`. They keep no state of their own: **0 image and 0 bss bytes** for the code (the by-name row below is 16 image bytes, §124.34.2's cost line). A region is still ONE rectangle (§124.25.6): a round-cornered or poly-polygon region is its bounding box, as `CreatePolygonRgn`'s is, and no call here makes a region that is more than a rectangle.
@@ -261277,6 +261368,9 @@ host readers `w16trace.py` and `w16miss.py` to follow a protected-mode
 selector out of a memory dump. That is more code and risk than the bytes
 justify.
 
+§124.34.1.8 later did move `w16_mtxt` into the store, and `W16_NMISS` is
+64 on kern_mega again. The halving described above is history.
+
 Real mode keeps 16, 16 and 64: WordPerfect does not run there.
 
 Cost on kern_mega: bss 25,872 -> 26,068 (+196: objects +396, bitmaps +312,
@@ -261532,9 +261626,12 @@ so when the focus is in a MODAL dialog (`WDF_MODAL`, of any task) the key is the
 focus's and the dialog comes to the front (`w16s_keymod`, part 9): the box's
 Enter closes it with the frame over it. A window the dialog disabled that has
 the key and no focus in a modal dialog still gets nothing, and the dialog is
-brought forward, as before. What is NOT done: a window another task shows is
-not kept from coming in front of a modal box (Windows' own rule for another
-application's window); the box is reachable by key and by a click on it.
+brought forward, as before. What is NOT done here: a window another task shows
+is not kept from coming in front of an application-modal box (Windows' own rule
+for another application's window); the box is reachable by key and by a click
+on it. A SYSTEM-modal box is kept in front, and its text wrapped as it was
+measured: §124.34.6 (the "unchanged" width above held for the width, not for
+where the text control wrapped).
 
 *Cost.* `w16_postact`'s clipboard-viewer notice, `DefWindowProc`'s focus walk
 and `w16_keywnd`'s disabled test moved to part 9 with this, so the image is 20
@@ -261550,6 +261647,81 @@ Covered by `win16wptask` (`tests/win16wptask.py`, `tests/win16/wptask.c` and
 `wptaskb.c`); it must not disturb `win16tasks`, `win16dde`, `win16pmdde`,
 `win16shx`, `win16mdi`, `win16cdlg`, `win16megactlproc`, `win16megamenu`
 and `win16wpusr`.
+
+#### 124.34.6 A system-modal box stays in front, and its text fits *(WIN16-WPWIN, paint)*
+
+WordPerfect 5.2's own error box (`USER.1 MessageBox` from WPCSHAR1 in the
+WPCDLL task, `wType` 1010h = `MB_SYSTEMMODAL | MB_ICONHAND`, with the task's
+`WH_MSGFILTER` hook set) showed its stop icon and a blank title, and neither
+its text nor its OK button; its text, when seen, was cut. Booted on kern_mega
+(QEMU, VGA) the box was in fact drawn whole - text, button and title - but
+**under** the splash and WordPerfect's frame, both windows of the OTHER task,
+which had been fronted after it: only the strip of the box left of the frame
+(the icon) showed. Dragging the frame aside then uncovered a complete box, so
+the "uncovered area left unpainted" was the same fault (the area was the box's,
+never painted over), not a missing `WM_PAINT`; the repaint of what a moved
+window uncovers was right. The text cut at the right edge was a second,
+independent fault (below).
+
+**System-modal means in front (`w16t_systop`).** On Windows 3.1 a system-modal
+box (`MB_SYSTEMMODAL`, or a dialog with `DS_SYSMODAL`) stays on top of every
+window while it is up: no other task's window may cover it. WIN16 now makes a
+MessageBox with `MB_SYSTEMMODAL` (1000h) a dialog whose style has `DS_SYSMODAL`
+(2) (`w16u_msgbox_d`; a template's `DS_SYSMODAL` is the same bit, in
+`W16W_STYLE`), and after each pass of the tasks' turns (`w16t_turns`, §124.28.4,
+part 10: the point where other tasks have run and may have raised their windows)
+`w16t_systop` fronts the innermost visible `DS_SYSMODAL` modal dialog again
+(`w16_frontwnd`: `wm_front` draws nothing when it is in front and unobscured, so
+a pass with nothing raised costs a table walk and one call). So a window another
+task shows or raises while the box waits is over it for at most one turn. It is
+not in the image (kern_mega's image and bss are unchanged); a single task that
+raises its own window over its own system-modal box, in its own handler, is not
+covered (no pass of the turns runs between the call and the next key or paint).
+The press and key paths of §124.34.5 are unchanged.
+
+**Clicks and a task's own raise (image hooks, 35 bytes).** A byte `w16_sysm`
+(bss) says "a system-modal box may be up": `w16u_msgbox_d` sets it, and
+`w16s_sysbox` (part 9) clears it when it walks the windows and finds none.
+While it is set, `w16_frontwnd` ends in `SCALL w16s_systop`, which fronts the
+box again when the window just fronted is another (so a task raising its OWN
+window over its own box inside a handler is covered at once, as is a
+`BringWindowToTop` from any task), and `w16_mouse` asks `w16s_sysclk` after it
+has found the window under the pointer: a message for a window that is not the
+box (or in it) is dropped and a press fronts the box, as Windows discards input
+to other windows while a system-modal box is up. A capture (`w16_capture`) is
+not asked. Only a MessageBox sets the flag: a template's `DS_SYSMODAL` dialog is
+kept in front by the turns' pass (`w16t_systop`) but its clicks are not dropped.
+
+**The text wraps where the box measured it (`w16d_wrap`).** MessageBox lays its
+text out in two steps: it wraps the text to five eighths of the screen less the
+margins and takes the widest line as the text control's width (`w16d_mtw`); the
+text control then wraps the same text inside that width when it paints. A line
+was broken "after the last space that fits", the space counted in the width, so
+a line whose widest form ended in a word followed by a space that did not fit
+in the control (the line at its measured width, plus the space) was broken
+before its last word: the measure, which had room for the space, counted three
+lines, the control drew four, the fourth was cut off below the box (the
+fixture's 164-character text; WordPerfect's boxes wrap the same way at the
+edge). A space is not drawn at a line's end, so it need not fit: `w16d_wrap`
+now measures the line BEFORE a space when the character is a space. The control
+and the measure then break at the same places whatever the width limit, since
+the control's width is the widest measured line. Every wrapped static
+gets the same rule, Windows' own for a trailing space.
+
+*Cost.* Both arms: image +34 bytes and bss +1 (`w16_sysm`: 16 in `w16_frontwnd`,
+18 in `w16_mouse`); part 3 +18 (kern_mega 64,635 -> 64,653); part 9 +149
+(kern_mega 42,876 -> 43,025, real mode 21,293 -> 21,442: `w16s_sysbox`,
+`w16s_systop`, `w16s_sysclk`); part 10 +69 (`w16t_systop`, one call in
+`w16t_turns`).
+
+Covered by `win16wpmbox` (`tests/win16wpmbox.py`, `tests/win16/wpmbox.c` and
+`wpmboxb.c`): the frame brings its window to the front on a timer while a
+second task, with a `WH_MSGFILTER` hook, shows the system-modal box; the box
+must be the frontmost window, its first line must reach the control's right
+edge, its three lines of text and OK button must be drawn, and Enter closes it.
+It must not disturb `win16wptask`, `win16tasks` and the dialog rows that wrap
+a static (`win16cdlg`, `win16megactlproc`, `win16ctlproc`, `win16mines`,
+`win16write`, `win16calc` and `win16pbrush`).
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

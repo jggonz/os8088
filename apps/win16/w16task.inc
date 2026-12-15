@@ -436,6 +436,7 @@ W16TSK w16t_turns
     or bh, bh
     jnz .round
 .done:
+    call w16t_systop                ; a system-modal box back in front
     pop es
     pop si
     pop dx
@@ -444,6 +445,46 @@ W16TSK w16t_turns
     pop ax
     dec byte [cs:w16t_busy]
 .ret:
+    ret
+
+; w16t_systop - the system-modal dialog (MB_SYSTEMMODAL, DS_SYSMODAL: its
+; style's bit 1) that is up, if any, in front of every window again, as
+; Windows 3.1 kept it: another task's windows, shown or raised while the box
+; waited (WordPerfect's frame and splash over its error box, SPEC.md
+; 124.34.6), must not cover it. The last such box in the table is the
+; innermost. Keeps every register.
+w16t_systop:
+    push ax
+    push bx
+    push cx
+    push di
+    xor di, di
+    mov bx, w16_wnd
+    mov cx, W16_MAXWND
+.w:
+    mov al, [bx + W16W_FLAGS]
+    and al, W16WF_USED | W16WF_VIS | W16WF_DYING
+    cmp al, W16WF_USED | W16WF_VIS
+    jne .n
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .n
+    test byte [bx + WD_FL], WDF_MODAL
+    jz .n
+    test byte [bx + W16W_STYLE], 2  ; DS_SYSMODAL
+    jz .n
+    mov di, bx
+.n:
+    add bx, W16W_SIZE
+    loop .w
+    mov bx, di
+    or bx, bx
+    jz .out
+    ICALL w16_frontwnd
+.out:
+    pop di
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; w16t_work - SI = a parked task's record, ES = its context block: CF=1 it
@@ -708,6 +749,15 @@ W16TSK w16t_end
     loop .h
     ICALL w16_dosend                ; its files closed, its DOS freed
     ICALL w16x_end                  ; its floating point
+%ifdef W16_MSTO
+    cmp word [w16_mtxs], 0          ; its missing-import names (124.34.1.8)
+    je .nomt
+    push bx
+    mov bx, w16l_mtxfree            ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop bx
+.nomt:
+%endif
     call w16t_codefree
     mov al, [cs:w16t_dead]
     call w16t_gfree
