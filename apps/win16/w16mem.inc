@@ -19,7 +19,7 @@
 ; word is the data, so `*(char **)h` reads what LocalLock answers.
 ; =============================================================================
 
-W16_ARENAKB equ 32              ; the first arena's KB unless a request is
+W16_ARENAKB equ 40              ; the first arena's KB unless a request is
                                 ;   more; the second is twice it
 W16_LHROOM  equ 4096            ; a library's local heap, past its ne_heap
                                 ;   (SPEC.md 124.25.2)

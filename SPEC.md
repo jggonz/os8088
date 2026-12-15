@@ -252868,7 +252868,7 @@ version, which owed the free to the close, was +59 and one bss byte).
 ### 124.9 Memory: the global and local heaps *(shipped in S5)*
 
 **The global heap** is WIN16's, sub-allocated inside ARENAS, at most
-`W16_NARENA` (3) at once: the first a claim of `W16_ARENAKB` (32) KB, the
+`W16_NARENA` (3) at once: the first a claim of `W16_ARENAKB` (40, was 32) KB, the
 second 64 KB, the third the largest free run less `W16_ARKEEP` (32) KB, or
 each one the size of a larger request (§124.25.1; until S19b six arenas of
 16 KB doubling to 64, §124.20.2). Each block is whole paragraphs behind a one-paragraph
@@ -256937,6 +256937,16 @@ bytes), so a heap that never fills never fetches it. `LHEAP.EXE`
 block that grows in place, the same in a block whose neighbour is in use
 (on `kern_mega` it must move and keep its selector; in real mode it stops
 short with its data intact), and 70 window classes, past the class block's first 64 (§124.25.18.1).
+
+*The first arena is 40 KB, not 32 (round-3 fix `lheap`).* A locked block that
+grows (a local heap in a global block, above) grows in place in real mode,
+where nothing moves, and the first arena also holds the system-library part
+(part 9, about 21 KB). Every addition to that part took its room out of the
+tail the block grew into; at 32 KB the fixture's block stopped short at 6 KB
+(`win16lheap`, 58 of 60 blocks). The 8 KB is claimed only while a program
+runs, and the arena falls back by quarters like any other when it is not
+there; kern_mega's arenas are the pool's runs, so the constant is only a
+floor there.
 
 #### 124.25.20 Focus and enable reach the window's procedure, sent *(WIN16-NEXT `kindmsg`, DECISIONS 14:00)*
 
