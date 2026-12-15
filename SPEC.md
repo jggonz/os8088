@@ -261854,25 +261854,30 @@ answers "no bar" for a `W16Q_LIST`, and `w16_ncpaint` returns at once for one
 list's client whole. A combo box's list is the same class and is the same.
 Part 3 grows 13 bytes; the image and bss do not.
 
-**Q4, an edit's selection (no fault in the drawing).** `w16d_epaint` draws the
-selected characters with `COLOR_HIGHLIGHTTEXT` on `COLOR_HIGHLIGHT` (white on
-black on a 1bpp screen, as Windows' monochrome palette), and does so: the
-fixture WPCTL's "SELECTED" shows lit glyphs on a dark block. WordPerfect's
-selected text is `*.*`, and the system dialog face's asterisk
-(`fonts/dlg13.txt` char 42, from Wine's strike) is three rows of the 13, so
-inverted it is a dark block with three small lit marks. It is the face's glyph,
-not a missing inversion; no code changed.
+**Q4, an edit's selection (the face's asterisk, fixed).** `w16d_epaint` draws
+the selected characters with `COLOR_HIGHLIGHTTEXT` on `COLOR_HIGHLIGHT` (white
+on black on a 1bpp screen, as Windows' monochrome palette), and does so: the
+fixture WPCTL shows lit glyphs on a dark block. WordPerfect's selected text is
+`*.*`, and the dialog face's asterisk (`fonts/dlg13.txt` char 42, from Wine's
+strike) was three rows of the 13 (an hourglass), so inverted it read as a solid
+block with three marks. The owner approved redrawing it: char 42 in `dlg13`,
+`dlg10` and `dlg08` is now a 5-wide asterisk (five rows on the 13 face, three on
+the 10 and 8 faces, from the caps' top row), as Windows 3.1's System font draws
+it. Art only: the same advance, no code, no image bytes.
 
-**Q6, document text and its scroll bar (not reproduced).** A window with
-`WS_VSCROLL` has its bar *outside* its client (`w16_sbcut`): a DC from
-`BeginPaint`/`GetDC` is clipped to the client, so `TextOut` lines far wider than
-the window stop at the bar, and `WS_CLIPCHILDREN` keeps the parent's drawing off
-its children's rectangles (`w16_dcopen`). WordPerfect's README.WP, booted on
-this head (open, Page Down, typing on a long line), stops at the bar's left
-edge every time; the fixture WPCTL pins that for a window with a bar, and a
-STATIC child. No code changed. WordPerfect's document bar stands at x = 520 of
-a frame that reaches x = 633: the document window WordPerfect sizes is 377
-pixels wide, which is WordPerfect's own layout, not a clip.
+**Q6, a maximized document's text and its scroll bar (not reproduced).** A
+window with `WS_VSCROLL` has its bar *outside* its client (`w16_sbcut`): a DC
+from `BeginPaint`/`GetDC` is clipped to the client, so `TextOut` lines wider
+than the window stop at the bar, and `WS_CLIPCHILDREN` keeps the parent's
+drawing off its children. WordPerfect's README.WP was booted two ways on this
+head: opened over the empty Document1 (a 377-pixel document window whose bar
+stands at x = 520, WordPerfect's own layout) and as a second document, which
+WordPerfect maximizes (system-menu box and restore button in the menu bar, the
+bar at x = 615..631 at the frame's right edge). In both, long lines ("... for
+Windows (see") end at the bar's left border line and not a pixel inside its 16
+interior columns (a pixel dump of the rows beside the bar). The text touches
+the border, as Windows' does. The fixture WPCTL pins the clip for a window with
+a bar and a STATIC child. No code changed.
 
 Rows: `win16wpctl` (tests/win16wpctl.py; fixture tests/win16/wpctl.c, `make
 win16fixtures`). It must not disturb `win16write`, `win16cdlg`, `win16ctlproc`

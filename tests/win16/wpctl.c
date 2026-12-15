@@ -1,7 +1,7 @@
 /* wpctl.c - WIN16 fixture (SPEC.md 124.34.7, docs/plans/WIN16-WPWIN-PLAN.md,
  * QA run Q4-Q6): the three controls WordPerfect 5.2's Open File dialog and
  * document window draw. One window, WS_CLIPCHILDREN, with
- *   - an EDIT holding "SELECTED" with all of it selected and the focus
+ *   - an EDIT holding "*.* SELECTED" with all of it selected and the focus
  *     (Q4: inverted text, COLOR_HIGHLIGHTTEXT on COLOR_HIGHLIGHT);
  *   - two LISTBOXes with WS_VSCROLL and more items than show (Q5: ONE scroll
  *     bar each, inside the box's own client);
@@ -59,7 +59,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     RegisterClass(&wc);
     me = CreateWindow("WPCTLA", "WPCTL", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                       10, 30, 460, 300, 0, 0, inst, NULL);
-    ed = CreateWindow("EDIT", "SELECTED", WS_CHILD | WS_VISIBLE | WS_BORDER,
+    ed = CreateWindow("EDIT", "*.* SELECTED", WS_CHILD | WS_VISIBLE | WS_BORDER,
                       8, 8, 200, 24, me, (HMENU)1, inst, NULL);
     for (i = 0; i < 2; i++) {
         HWND lb = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE |
@@ -81,7 +81,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     ShowWindow(me, show);
     UpdateWindow(me);
     SetFocus(ed);
-    SendMessage(ed, EM_SETSEL, 0, MAKELPARAM(0, 8));
+    SendMessage(ed, EM_SETSEL, 0, MAKELPARAM(0, 12));
 
     while (GetMessage(&m, 0, 0, 0)) {
         TranslateMessage(&m);
