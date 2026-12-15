@@ -251940,8 +251940,11 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 
 **Prologs:**
 
-- an exported entry whose prolog is `1E 58 90` or `8C D8 90` is patched as
-  Windows' loader patched it;
+- an exported entry whose prolog is `1E 58 90` or `8C D8 90` is patched to
+  `mov ax, DGROUP` when it is a shared-data entry, as Windows' loader
+  patched it, and also when it is a program's with instance data, where
+  Windows wrote NOPs for a `MakeProcInstance` thunk to set AX
+  (§124.34.4.15);
 - callers of a callback set `AX = DGROUP`;
 - `hInstance` is the DGROUP paragraph.
 
@@ -261558,6 +261561,51 @@ of WIN16's own classes is still made at once and hears only `WM_CREATE`.
 Neither `WM_GETMINMAXINFO` nor `WM_NCCALCSIZE` is sent.
 
 Cost: image +18 and part 9 +14 on each arm; bss and the other parts 0.
+
+##### 124.34.4.14 `GetWindowWord(GWW_HINSTANCE)` answers `CreateWindow`'s `hInstance`
+
+WordPerfect for Windows greys its menu items with a callback that asks
+WPCSHAR1.DLL (export 801) what kind of command each one is. That export
+looks the command up in a type 100h resource, a table of command ranges
+and their kinds, found with `FindResource` on the `hInstance` that
+`GetWindowWord(hwnd, GWW_HINSTANCE)` answers for WordPerfect's main
+window. The table is in WPWPUS.DLL, and the window was made with
+WPWPUS.DLL's `hInstance`. WIN16 answered the program's DGROUP for every
+window, `FindResource` found no table, every command had kind 0, and
+every item of every menu was grey, File's Open and Exit included.
+
+`w16u_createwnd` keeps `CreateWindow`'s `hInstance` in the new window's
+record (`W16W_INST`, which makes `W16W_SIZE` 104) and `w16_wwaddr`
+answers it for `GWW_HINSTANCE`; 0, a window of WIN16's own making, still
+answers the program's DGROUP. `SetWindowWord` cannot change it, as
+before.
+
+##### 124.34.4.15 A program's exported prologs load its own DGROUP
+
+Windows' loader patched an exported prolog to NOPs in a program with
+instance data, and `MakeProcInstance` made a thunk that loaded the
+instance's DS into AX before it jumped there. WIN16 makes no thunk
+(§124.23.3): its gate enters every callback with AX = DGROUP, which is
+enough while WIN16 is the only caller. WordPerfect hands WPCSHAR1.DLL a
+far pointer to its menu callback (WPWINFIL segment 49, 0FA0h), and the
+DLL calls it itself. AX was the DLL's DS, so the callback read
+WPCSHAR1.DLL's data as WordPerfect's, took a nonzero byte there for
+WordPerfect's restricted mode, and enabled nothing but two commands.
+Each start of a program here is its own copy of its code (§124.28.1), so
+`w16_prolog1` now patches a program's exported prolog to
+`mov ax, DGROUP`, its own, as it patches a shared-data entry.
+
+The patch had not been reaching WordPerfect's later segments at all.
+`w16_fend`, the extent of the NE tables that the entry walk is bounded
+by, was one word in the image, so it held whichever program had loaded
+last. WPWINFIL.EXE is the instance's second task, and a segment it loaded
+after the first task ran walked WPCDLL.EXE's 205-byte extent: the walk
+ended before WPWINFIL's first entry and no prolog was patched. `w16_fend`
+is now in the task's context (§124.28.2), with `w16_nseg`.
+
+Cost of 124.34.4.14 and 124.34.4.15 together, on each arm: image +24,
+bss +162 (2 bytes in each of `W16_MAXWND` window records, and
+`w16_fend`), part 5 -7; the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

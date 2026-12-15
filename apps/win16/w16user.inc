@@ -59,7 +59,9 @@ W16W_SBH    equ W16W_SB         ;   SB_HORZ's position, minimum and maximum,
 W16W_SBV    equ W16W_SB + 6     ;   then SB_VERT's
 W16W_SEQ    equ 100             ; when it was made: siblings are in this
                                 ;   order, Windows' Z order (w16dlg.inc)
-%if W16W_SEQ + 2 != W16W_SIZE || W16W_EXTRA + W16_WEXTRA != W16W_MENU
+W16W_INST   equ 102             ; CreateWindow's hInstance, GWW_HINSTANCE's;
+                                ;   0 = the program's (SPEC.md 124.34.4.14)
+%if W16W_INST + 2 != W16W_SIZE || W16W_EXTRA + W16_WEXTRA != W16W_MENU
   %error "the window record's layout and W16W_SIZE disagree"
 %endif
 
@@ -611,6 +613,10 @@ w16u_createwnd:
 .mk:
     call w16_mkwnd                  ; BX = it, CX = its slot
     jc .fail
+    mov es, [w16_pss]
+    mov di, [w16_cwargs]
+    mov ax, [es:di + 4]             ; hInstance: GetWindowWord's
+    mov [bx + W16W_INST], ax        ;   GWW_HINSTANCE (SPEC.md 124.34.4.14)
     cmp byte [bx + W16W_KIND], W16Q_PROG
     je .prog
     mov word [w16_sm_msg], WM_CREATE    ; one of WIN16's: created at once
