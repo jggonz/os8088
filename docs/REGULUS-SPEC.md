@@ -7223,7 +7223,7 @@ or sold leaves them; `slot_thing` carries none):
 
 | stat | as flown (`rrship.up_den`; the guest's `rd_mden`) | a WREN | a KITE |
 |---|---|---|---|
-| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%** (`RR_SIMVER` 75, 26.16.1; 26.15's +20 / 40 / 60% beside the faster pitch turned a KITE "much too quickly") | 140: 154 / 168 / 182 | 160: 176 / 192 / 208 |
+| 1 TURN | `turn_rate`: `min(255, max(tr x (10 + g) / 10, tr + g))` - **+10 / 20 / 30%** (`RR_SIMVER` 75, 26.16.1; 26.15's +20 / 40 / 60% beside the faster pitch turned a KITE "much too quickly") | 129 (`RR_SIMVER` 80, 26.16.2; 140 before), grades 1-5 at x (50 + 3g) / 50 (12.7.5.3): 136 / 144 / 152 / 159 / 167 | 128 (160 before): 135 / 143 / 151 / 158 / 166 |
 | 2 SPEED | `speed_max`: `min(0FFFFh, max(sp x (10 + g) / 10, sp + g))` - +10 / 20 / 30% (26.15; was +5 / 10 / 15%) | 2700: 2970 / 3240 / 3510 | 4200: 4620 / 5040 / 5460 |
 
 Integers, floors, after the parts and the SHIELD's and PLANT's grades and
@@ -36928,6 +36928,55 @@ FLT **0 bytes** (23,782); STN **-12** (the DRIVE pane's clamp: 49,490 ->
 49,478 image, `t_regulus_budget`'s STN ratchet 58,446 -> 58,434); SCR,
 SHL, NAV 0; REGULUS NEEDS unchanged by this pass.
 
+#### 26.16.2 AMENDED 2026-12-14: THE TURN BY CLASS - each class's turn_rate cut, pitch still x1.25 (`RR_SIMVER` 80; normative: `tools/rrship.py` `CLASSES`' `turn_rate`)
+
+**The report** (the owner, 2026-12-14): *"Kite and all the fast/semi-fast
+turning ships are still much to fast for the player. Atlas feels about
+right where it is. Gunship is probably ok too."* And, the decision: KEEP
+the pitch at x1.25 the yaw on every class (26.16.1's `PITCH_MASK` 3) and
+cut each class's BASE `turn_rate` - yaw and pitch together - so that its
+PITCH is about **x1.15** its pre-74 pitch (which was its yaw) for most
+classes, about **x1.0** for the super-tuners, and the heavies as they
+are. So yaw falls x0.92 (1.15 / 1.25) for most and x0.80 for the
+super-tuners.
+
+**The grouping is the data's**: three clusters of stock yaw (degrees a
+second, `turn_rate x 2086 / (256 << (turn_k + 1))`) that are exactly the
+three `turn_k` values - the super-tuners at 73-82 (`turn_k` 3), the middle
+at 33-44 (4), the heavies at 16-22 (5). PILGRIM is a large hull but turns
+with the middle (33), so it takes x0.92. The player's classes alone: no
+enemy shares the player's pitch (`EPITCH_RULE` off since 26.16) or its
+class records (`ENEMY_SHIPS` carries its own turn).
+
+| class | `turn_k` | `turn_rate` | yaw / pitch, degrees a second (75-79) | **yaw / pitch (80)** | pitch over the old yaw | TURN grade 5 pitch, 79 -> 80 |
+|---|---|---|---|---|---|---|
+| KITE | 3 | 160 -> **128** | 81.5 / 101.9 | 65.2 / 81.5 | **x1.00** | 132.4 -> **105.7** |
+| LANTERN | 3 | 144 -> **115** | 73.3 / 91.7 | 58.6 / 73.2 | **x1.00** | 119.0 -> 94.9 |
+| CORSAIR | 4 | 171 -> **157** | 43.5 / 54.4 | 40.0 / 50.0 | **x1.15** | 70.7 -> 64.9 |
+| MAGPIE | 4 | 150 -> **138** | 38.2 / 47.7 | 35.1 / 43.9 | **x1.15** | 62.1 -> 57.0 |
+| WREN | 4 | 140 -> **129** | 35.6 / 44.6 | 32.8 / 41.1 | **x1.15** | 57.9 -> 53.2 |
+| PILGRIM | 4 | 128 -> **118** | 32.6 / 40.7 | 30.0 / 37.6 | **x1.15** | 52.8 -> 48.7 |
+| MASTIFF | 5 | 171 | 21.8 / 27.2 | 21.8 / 27.2 | x1.25 | 35.3 |
+| ATLAS | 5 | 128 | 16.3 / 20.4 | 16.3 / 20.4 | x1.25 | 26.4 |
+
+So a grade-5 KITE pitches 105.7 degrees a second - x1.30 its stock yaw of
+75-79, where it was x1.62 - the stock KITE's own pitch before this pass.
+The QUICK SKIRMISH grade-5 WREN's TURN is 167 (182). Nothing else moves:
+`PITCH_MASK` 3, `DRV_TURN_DEN` 50 (12.7.5.3), the dust's lag (a slower
+turn lags less). No code: FLT 0 bytes for this half (the class table's
+bytes are generated, `rrship.emit`), STN's bars follow the records.
+
+**The PERSON** (26.17) flies the ship it is given, so its turn follows the
+class. `PERSON_K` stands at 1.10: PERSON / BOT on a stock WREN against the
+tier-0 raider and prowler, 60 seeds each, is 1.079 before and 1.070 after
+(the median of the ratios) - the cut moves both pilots alike. `ttk
+--check` (6 seeds, PERSON, human s; ENGAGE median / 90th, won / lost %,
+RR_SIMVER 79 -> 80, both halves of 80 together): EARLY 28 / 79, 97 / 0 ->
+35 / 99, 96 / 0; MID 66 / 157, 78 / 0 -> 66 / 143, 80 / 0; LATE 41 / 116,
+87 / 3 -> 37 / 79, 86 / 9; END 16 / 27, 99 / 1 -> 15 / 21, 91 / 9 - every
+band MEETS, `TTK_TARGET` unchanged. The END fights can be lost again (9%
+of the upgraded fit's), which 26.18's report asked for.
+
 ### 26.17 AS BUILT: THE PERSON - a pilot of key presses, the reference since 2026-12-14 (host only; normative: `tools/rrsim.py` `Person`, `_Percept`, `ship_ext`, `HandStats`, `turn_scale`, `person_selfcheck`, `PERSON_*`, `TTK_PILOTS`, `PERSON_K`; `tools/rrplay.py` `PersonPilot`)
 
 **The owner (2026-12-14)**: *"Right now it JITTERS. It can instantly stop
@@ -37252,7 +37301,8 @@ tailed ship:
 2. **ATTACK** - keeps its run: `attack_t` counts down only while it is not
    tailed, so a heavy still turning in is not sent away by the clock (a
    heavy turns 180 degrees in about 11 s; `attack_t` was 3.3 s).
-3. **BREAK** - a tailed ship GAINING on the player (the player's speed
+3. **BREAK** (retired at `RR_SIMVER` 80, 26.19: no slow ship is held in
+   its extension) - a tailed ship GAINING on the player (the player's speed
    under its own top speed) holds its extension at its last decision
    (`ai_timer` 1) until the range passes `break_r x 32` - BREAK's own
    other end. It opens the range BEFORE it turns back. Never forever: a
@@ -37514,6 +37564,114 @@ parked player under any AI table); `rrmsn --selfcheck` (the rosters'
 rules, four red arms); `rrenc --selfcheck` (the debug table is the
 pack's steps, `SPAWN_END` in each); `rrnav --selfcheck` group 20 (a host
 debug END FIGHT of ODA's new chain replayed).
+
+### 26.19 AS BUILT: THE SLOW SHIP FIGHTS - no long run for a ship that cannot outrun you, and a heavy turns at you (`RR_SIMVER` 80, 2026-12-14; normative: `tools/rrsim.py` `SLOW_RULE`, `HEAVY_K`, `decide`'s `heavy`, `spawn_record`'s doubling, `fight_stats`' `away`; FLT's `fl_slow`, `fl_jam`'s `SC_jam` bit 3, `fl_tspawn`, `fd_attack`, `fd_break`, `fd_circle`)
+
+**The report** (the owner, 2026-12-14, after 26.18): *"gunships/large enemy
+ships are still not seeming to even try to turn around. We might still try
+the 'turrets' - but they can at least try to turn to get you in their
+sites? Right now its 'fly directly away from me forever'. Maybe that means
+fast ships keep that 'run time extended' and slow ships don't?"*
+
+**Why 26.18 did not fix it** (the host model, the PERSON on a heavy's tail;
+the stock KITE against the tier-5 gunship, seed 1, traced decision by
+decision): the PERSON sits 290-360 hu behind the heavy at about its speed.
+Every state the heavy enters sends it straight back to BREAK - CIRCLE
+breaks inside `break_r x 8` (480 hu for the gunship's profile) three ticks
+after it begins, and when an APPROACH does bring the nose round, ATTACK's
+head-on break (the noses opposed inside `break_r x 8`) fires on the tick
+the player comes ahead of it. So the fight is `BREAK 40 decisions, CIRCLE
+3 ticks, BREAK 40...`: 57-78% of every heavy fight in BREAK, ATTACK 1-13%,
+the player behind it 79-96% of the time (the table below's RR_SIMVER 79
+rows). The tail rule (26.18.1) fired - in APPROACH and ATTACK, which the
+heavy hardly ever reached; and its rule 3, the held extension, and 26.16's
+doubled extension were the "run time made longer". Neither is an END-fight
+matter: the bench is a Skirmish's spawn at tiers 3, 5 and 7.
+
+**The rules.** A ship that cannot outrun the player (`slower`, 26.18.1):
+
+1. **is not held in its extension** - 26.18.1's rule 3 is gone (it was a
+   slow ship's alone, and it was the run made longer). FLT: `fd_break`'s
+   hold gone.
+
+And a **SLOW HEAVY** - one of those whose `turn_k` is `HEAVY_K` (4) or
+more: the gunship profile's six hulls, gunship, frigate, pilgrim, atlas,
+bigbox and warden (FLT: `SC_jam` bit 3, `fl_jam`):
+
+2. **is not given the doubled extension** - 26.16's x2 from `EXT_TIER` is a
+   faster or nimbler ship's (`fl_tspawn`: `fl_slow`, the `jam` test made a
+   routine, and the hull's `turn_k`);
+3. **ATTACK: no head-on break** - it breaks only inside `break_r x 4` (a
+   collision) or on its clock, so its nose stays on a player that comes
+   round in front of it;
+4. **CIRCLE: inside `break_r x 8` but not `x 4` it ATTACKs** - turns at the
+   player - where any other ship BREAKs.
+
+Why rules 2-4 are a HEAVY's (measured, each with the rule on every slow
+ship): against a player as fast as a fighter, rules 3 and 4 made every
+nimble ship turn at it at close range - SPEED5 at MID **lost 59%** of its
+fights (9% stock) - and rule 2 made parking beat engaging at MID (the
+CORSAIR's fighter, 35 s parked against 60 s engaged). A fast ship flies as
+before: rules 1-4 never touch it.
+
+**Measured** - the heavies (gunship, frigate, atlas, warden, bigbox, each
+on its own profile, a Skirmish's spawn, 6 seeds a cell, the PERSON, cap
+445 s), RR_SIMVER 79 -> 80 (both of 80's halves, 26.16.2's turn too).
+"Behind": the share of the fight the player was behind the heavy (`lz <
+0`, the heavy pointed away); "cone": the player inside the heavy's fire
+cone; shots: every mount's, a minute:
+
+| fit | tier | behind % | cone % | shots/min | AI % AP/AT/BR/CI/EV | won/lost/timeout of 30 | median s |
+|---|---|---|---|---|---|---|---|
+| stock WREN | 3 | 79.3 -> **56.3** | 4.7 -> 7.1 | 3.3 -> 5.3 | 3/13/74/6/1 -> 25/57/12/0/3 | 24/0/6 -> 25/5/0 | 211 -> 146 |
+| | 5 | 81.4 -> **60.6** | 6.4 -> 3.5 | 4.3 -> 3.2 | 2/12/77/7/0 -> 24/58/13/0/2 | 0/0/30 -> 23/4/3 | 445 -> 366 |
+| | 7 | 82.6 -> **66.0** | 5.4 -> 3.7 | 4.6 -> 4.7 | 2/11/78/6/0 -> 20/63/13/0/1 | 0/6/24 -> 0/11/19 | 445 -> 445 |
+| stock KITE | 3 | 90.4 -> **58.7** | 4.9 -> 5.0 | 3.0 -> 3.2 | 35/3/58/1/0 -> 37/47/10/0/4 | 30/0/0 -> 30/0/0 | 115 -> 116 |
+| | 5 | 94.8 -> **60.6** | 2.7 -> 3.7 | 2.0 -> 3.0 | 22/2/73/1/0 -> 33/51/10/0/3 | 28/0/2 -> 26/4/0 | 252 -> 215 |
+| | 7 | 96.2 -> **64.2** | 1.5 -> 2.5 | 1.9 -> 3.0 | 24/1/72/1/0 -> 33/52/10/0/3 | 10/0/20 -> 12/10/8 | 445 -> 417 |
+| KITE grade 3 | 3 | 82.0 -> **55.0** | 10.7 -> 13.1 | 7.2 -> 9.1 | 28/7/61/2/0 -> 39/44/11/0/4 | 30/0/0 -> 29/1/0 | 50 -> 49 |
+| | 5 | 89.8 -> **58.5** | 7.1 -> 8.1 | 5.5 -> 7.0 | 20/4/73/1/0 -> 35/49/10/0/4 | 30/0/0 -> 29/1/0 | 92 -> 89 |
+| | 7 | 93.5 -> **60.3** | 3.7 -> 5.5 | 4.9 -> 7.1 | 22/2/73/1/0 -> 35/50/10/0/3 | 30/0/0 -> 22/8/0 | 162 -> 157 |
+
+So the heavy TURNS: ATTACK 44-63% of the fight where it was 1-13%, BREAK
+10-13% where it was 58-78%, and the player is behind it 55-66% of the
+time where it was 79-96% - the rest is the heavy's 16-22 degrees a second
+against a player orbiting on its tail, which only a turret answers (26.18
+step 4, still open). The fire rises against the KITEs (x1.1-1.5) and at
+tier 3 against the WREN; at tiers 5-7 a stock WREN is in the cone less
+(the heavy no longer opens the range to come round from afar - rule 1's
+price). The timeouts turn into results: a stock WREN's tier-5 heavy fights
+0/0/30 -> 23/4/3. They stay beatable: every fit wins most of its tier 3-5
+fights, and the losses that appear (1-11 of 30 a cell, the most for the
+stock fits at tier 7) are mostly the PERSON's own ramming - 77-94% of the damage it takes
+here is bumps (45-54 a minute: it chases the heavy's position with no
+collision sense, and a heavy slowing to turn is in its path; 30-46 a
+minute at 79 against the KITEs).
+
+**Versions, bytes and checks.** `RR_SIMVER` 80 (on the economy pass's 79,
+12.7.2.3); no `RR_ABI` change (an equate, `FHEAVY_K`, in the generated
+includes; no record moved). FLT 23,906 -> **23,931 (+25)**: `fl_slow`
+(the jammer's speed test made a routine), `fl_jam`'s heavy bit,
+`fl_tspawn`'s doubling test, ATTACK's and CIRCLE's tests, less BREAK's
+hold - slot W1 24,432 -> 24,448 (1 idle); SHL,
+NAV, SCR, STN 0; REGULUS NEEDS 444 KB unchanged. Every
+`tests/regulus/*.rrc` re-made (`regenerate()`, the two PERSON demos with
+them); re-seeded where a rule's red arm went quiet: `corsair.scp`'s
+fighter s8 -> **s12** (the ARC), `mastiff.srp`'s gunship s5 -> **s20**
+(the SPLIT), `kite.x.x.prt`'s raider s1 -> **s3** (PORTCULLIS);
+`regulusframe` and `regulusflight` legs re-seeded on the host's sweep
+(their comment blocks name each). Checks: `t_regulus_ait` (every flight
+equal; a slow heavy's close CIRCLE SEEN turning to ATTACK; RED ARM: the
+reference with `SLOW_RULE` off parts a flight; the BREAK hold's seen count
+retired with the hold); `t_regulus_ttk` (THE SLOW SHIP FIGHTS: a stock
+WREN and a stock KITE behind the heavies at tiers 5-7 at most `HV_AWAY`
+70% of the fight - 62.3% and 62.3%; RED ARM: `SLOW_RULE` off 78.0% and
+94.9%; the tail rule's fire floor 8.7 shots a minute, its red arm now
+`TAIL_RULE` and `SLOW_RULE` off together - 3.8 - since the slow heavy alone
+holds it over the floor; the two "today's AI" red arms take `SLOW_RULE`
+out with the tail rule; RR_SIMVER 72's SPEED red arm is the GAP in the
+lost share, 25% against 0% - the old grades now take `UP_DMG` less of the
+pool than stock, so "does not help" no longer separates them).
 
 ## 27. JUMP FUEL IN UNITS: a lane's cost, scarce stations, the guarantee and STRANDING (BUILT 2026-12-12, waves B0-B2 and skimming's guest - 27.13; the owner's decisions of 2026-12-11; normative: `tools/rrgal.py` `lane_costs` (27.3.1), `fuel_repair`, `fuel_walk`, `fuel_check`, `route_fuel`, `lane_labels`; `rrnav.stranded`, `strand_test`; `rrship.FUEL`, `strand_facts`, `station_jamt`)
 

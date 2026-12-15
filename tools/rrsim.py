@@ -710,10 +710,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (WREN, CORSAIR, PILGRIM, MAGPIE), x0.80 (KITE,
                         #    LANTERN), the heavies as they were - pitch still
                         #    x1.25 the yaw; a ship that cannot outrun the
-                        #    player (slower) gets no doubled extension and no
-                        #    held one; a slow HEAVY no head-on break in
-                        #    ATTACK, and in CIRCLE outside break_r x 4 it
-                        #    ATTACKs (SLOW_RULE, HEAVY_K)
+                        #    player (slower) is not held in its extension; a
+                        #    slow HEAVY (turn_k 4 up) gets no doubled
+                        #    extension, no head-on break in ATTACK, and in
+                        #    CIRCLE outside break_r x 4 it ATTACKs (SLOW_RULE,
+                        #    HEAVY_K)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -2356,7 +2357,8 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
         st.eutim = 0
         st.etier = tier                 # (26.18: TIER_END too)
         if (EXT_RULE and st.etier >= EXT_TIER   # (RR_SIMVER 74, 26.16) THE
-                and not (SLOW_RULE and slower(st))):    # (26.19: a fast ship's)
+                and not (SLOW_RULE and slower(st)       # (26.19: not a
+                         and st.estat.turn_k >= HEAVY_K)):  # slow HEAVY's)
             st.prof.extend_t <<= 1      # EXTENSION, twice as long from EXT_TIER
             C(alu=3, mem=2)
     st.epress = st.ecommit = st.ppark = 0   # (RR_SIMVER 61, 26.2)
@@ -3424,12 +3426,14 @@ TAIL_RULE = True        # (the red arm's switch: RR_SIMVER 75's rules)
 # heavy looped BREAK -> CIRCLE -> BREAK (CIRCLE breaks inside break_r x 8,
 # and the head-on break fired the moment its nose came round), 57-78% of a
 # fight in BREAK. A ship that cannot outrun the player (slower):
-#   1 is not given the doubled extension (EXT_RULE's x2 is a fast ship's);
-#   2 is not held in its extension (26.18's rule 3 gone: it was the slow
+#   1 is not held in its extension (26.18's rule 3 gone: it was the slow
 #     ship's alone, and it was the 'run made longer');
 # and a SLOW HEAVY - one of those whose turn_k is HEAVY_K or more (the
 # gunship profile's six hulls; a nimble ship turning at the player that
-# close was a wall: measured, SPEED5 at MID lost 59% of its fights):
+# close was a wall: measured, SPEED5 at MID lost 59% of its fights; and a
+# nimble one without the doubled extension made parking beat engaging at
+# MID, the CORSAIR's fighter 35 s against 60):
+#   2 is not given the doubled extension (EXT_RULE's x2);
 #   3 ATTACK: no head-on break - only inside break_r x 4 or on the clock,
 #     so its nose stays on a player that sits in front of it;
 #   4 CIRCLE: inside break_r x 8 but not x 4 it ATTACKs (turns at the

@@ -916,10 +916,11 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # the fight still on, the host's sweep)
         # (RR_SIMVER 80, 26.16.2 and 26.19, the classes' turn and the slow
         # heavy: no fighter at tiers 3, 5, 6 or 7 of seeds 44-83 spends a
-        # missile in the nova now; the tier-5 GUNSHIP's s49 is the first of
-        # the host's sweep whose every arm parts with the fight still on - the
-        # NOVA the subject, not the target)
-        ("corsair.cor", 1, 49, 5, 0, 1800, "live", 900),
+        # missile in the nova now; the tier-5 GUNSHIP's s59 is the first of
+        # 44-79 on the host's sweep (RR_SIMVER 79's LURCHER 60 under it) whose
+        # every arm parts with the fight still on - the NOVA the subject, not
+        # the target)
+        ("corsair.cor", 1, 59, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees

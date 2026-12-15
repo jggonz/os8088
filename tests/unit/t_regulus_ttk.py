@@ -425,7 +425,12 @@ def main():
     # losing none; so the arm is the check's own measure: the old grades do
     # NOT help - they still lose 6% - where the built ones do; at 79 the old
     # grades win 62% and lose 22%, the built 75% and 0%, stock 69% and 16%)
-    check(not helps(e, st0) and helps(up["SPEED5"], st0),
+    # (RR_SIMVER 80, 26.16.2 and 26.19: the slower WREN and the slow heavy
+    # that turns at it - the old grades win 56% and lose 25%, taking UP_DMG
+    # less of the pool than stock (66%, 28%), the built 69% and 0%; so the
+    # arm is the GAP in the lost share: the built grades lose UP_WON points
+    # fewer than RR_SIMVER 72's, and help)
+    check(e["lost"] >= up["SPEED5"]["lost"] + UP_WON and helps(up["SPEED5"], st0),
           "RED ARM: RR_SIMVER 72's SPEED grades (+5/10/15%%) do not help a MID fight where "
           "the grades built do - won %.0f%% lost %.0f%% against won %.0f%% lost %.0f%% "
           "(stock %.0f%%, %.0f%%)" % (e["won"], e["lost"], up["SPEED5"]["won"],
@@ -437,18 +442,17 @@ def main():
     # minute at least (every mount: beam, bolt, missile); RED ARM: RR_SIMVER
     # 75's rules (TAIL_RULE off) leave them under it - they flew away
     hv = heavy_fire()
-    keep = S.TAIL_RULE
-    S.TAIL_RULE = False
-    try:
+    S.TAIL_RULE = S.SLOW_RULE = False   # (26.19: its successor out with it - the
+    try:                                # slow heavy turns at you, and shoots)
         old = heavy_fire()
     finally:
-        S.TAIL_RULE = keep
+        S.TAIL_RULE = S.SLOW_RULE = True
     print("t_regulus_ttk: the heavies' fire at tiers %s: %.1f shots a minute (RR_SIMVER 75's "
           "rules: %.1f)" % (list(HV_TIERS), hv, old))
     check(hv >= HV_FLOOR, "THE TAIL RULE: the heavies fire %.1f shots a minute at a stock WREN "
           "at tiers 5-7 (at least %.1f)" % (hv, HV_FLOOR),
           "26.18: a heavy with the player on its tail comes back round and shoots")
-    check(old < HV_FLOOR, "RED ARM: RR_SIMVER 75's rules (TAIL_RULE off) leave the heavies at "
+    check(old < HV_FLOOR, "RED ARM: RR_SIMVER 75's rules (TAIL_RULE, SLOW_RULE off) leave the heavies at "
           "%.1f shots a minute, under %.1f" % (old, HV_FLOOR),
           "if not, the floor tells nothing about the rule")
     # (RR_SIMVER 80, REGULUS-SPEC 26.19) THE SLOW SHIP FIGHTS: with a stock

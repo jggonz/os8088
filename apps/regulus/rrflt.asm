@@ -4842,8 +4842,11 @@ fl_tspawn:
     call fl_tier                    ; row like any other)
     cmp byte [FS_etier], FEXT_TIER  ; (RR_SIMVER 74, 26.16) THE EXTENSION
     jb .xt1                         ; twice as long from EXT_TIER...
-    call fl_slow                    ; ...for a ship that can outrun you
-    jae .xt1                        ; alone (RR_SIMVER 80, 26.19)
+    call fl_slow                    ; ...but a SLOW HEAVY's (RR_SIMVER 80,
+    jb .xt2                         ; 26.19: one that cannot outrun you,
+    cmp byte [FS_estat + FSS_turn_k], FHEAVY_K  ; its turn_k FHEAVY_K up)
+    jae .xt1
+.xt2:
     shl byte [FS_prof + FSP_extend_t], 1
 .xt1:
     mov ax, [FS_estat + FSS_shield_max]
