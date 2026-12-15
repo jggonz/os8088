@@ -271,6 +271,11 @@ harness kept out of the tree (`r4/r4.py` over `rrecon`, as R3's
 that want three; a red arm with TR_DD3 255), `t_regulus_msn` (the pay
 window at `PAY_R`); `rrship`, `rrmsn`, `rrenc`, `rrecon`, `rrplay`
 selfchecks; `checkdocs`, `os88index`; the encounter CATALOGUE regenerated.
+Emulator rows, once, at the end (MartyPC): `regulus-pod`, `regulus-dock`,
+`regulus-fuel`, `regulus-mission`, `regulus-ledger`, `regulus-salvage` -
+all pass. `rrecon --selfcheck`'s "items booked by source" fails (a site's
+salvage booked -292 in seed 6) - identically on the session branch
+without this round: open, not this change.
 
 ## ROUND 3 (2026-12-14): the owner's play, a bit bug, and an honest player
 
