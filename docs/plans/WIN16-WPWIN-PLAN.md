@@ -11,16 +11,63 @@ task `WPCDLL.EXE`. Its program and libraries bind about 410 imports and have
 12,700 entry ordinals. No WordPerfect file is in this repository. Testing
 needs the user's own copy.
 
-## Where it stands (2026-12-10, paused)
+## Where it stands (2026-12-15)
 
-On `kern_mega` under QEMU, after the second round, WordPerfect gets this far:
+On `kern_mega` under QEMU (16 MB, 486), the release build runs WordPerfect
+end to end:
 
-- WPWIN.EXE, WPWINFIL.EXE, WPCDLL.EXE and every shared-code library load and run.
-- The main frame opens with its full menu bar.
-- WordPerfect creates its document window.
+- The editor opens. Its status bar reads *Font: Courier 10 Pitch, Pg 1 Ln 1".
+- Typing works.
+- Every menu item is enabled.
+- File > Open shows the Open File dialog and opens README.WP through
+  WordPerfect's own ASCII-convert prompt.
+- File > Exit returns cleanly to the desktop.
 
-It then shows its own *Not enough memory to perform the requested operation*
-(wall 12, below). It never reaches the editor.
+### Third round (2026-12-14)
+
+| Story | What changed | SPEC |
+|---|---|---|
+| Printer | The kit selects WordPerfect's `STANDARD.PRS`, chosen with WordPerfect's own Select Printer on the Windows 3.1 reference machine. This is a kit change; nothing enters the repository. | - |
+| Wall 12 | WordPerfect creates its document in `WM_NCCREATE`, and that also builds its font table. WIN16 never sent `WM_NCCREATE`; `CreateWindow` now sends it before `WM_CREATE`. Real Windows 3.1 runs WordPerfect even with no printer, so the printer was not the cause. | 124.34.4.13 |
+| Menus | A per-task export-entry table (`w16_fend`). A MULTIDATA program's exports load its own DGROUP. `GWW_HINSTANCE` answers `CreateWindow`'s `hInstance`. | 124.34.4.14-15 |
+| File > Open | A library import by segment and offset alone takes the thunk instead of refusing. | 124.34.4.16 |
+| LDT | kern_mega's `MEGA_LDT_BASE` was raised from 512 to 2048 (owner's decision, D14). The LDT tables use 12 KB more extended memory: 24 KB on a 1 MB-extended 386SX. A 16 MB guest has 3,520 entries, and about 1,470 are free with WordPerfect at File > Open. A hibernate image saved by an older kern_mega is refused on resume, because the table size differs. | 124.34.4.17 |
+| MessageBox | A system-modal box stays in front of every task's windows, and clicks on other windows are dropped while it is up. A wrapped static measures its lines the way it wraps them. This was the "empty" box: it was drawn whole, under WordPerfect's frame. The window-drag repaint had the same cause. | 124.34.6 |
+| Store | The store is empty after the last program ends. The missing-import names live in the store, so `W16_NMISS` is 64 on kern_mega again. | 124.34.1.7-8 |
+
+### QA run (2026-12-15, merged head 6eaa0ff95, QEMU 16 MB 486, VGA)
+
+The release build of the feature head was run on the kit image. The editor,
+typing, every File menu item, File > Open of README.WP through the
+ASCII-convert prompt, and File > Exit (No to save) to the desktop all passed,
+and `e9.log` stayed clean. Screenshots are kept outside git.
+
+| # | What was done | Seen | Expected | Owner |
+|---|---|---|---|---|
+| Q1 | Typed 12 keys 0.7 s apart while WordPerfect redrew | The last 3 appeared only when the next input event (a mouse move) came | Each key reaches WordPerfect without another event | WIN16: input wake |
+| Q2 | Typed to the end of a line | The status bar stays at "Pos 1.5"" | The position follows the caret | WIN16: likely WordPerfect's idle-time updates |
+| Q3 | Typed Space before the mouse had moved | The space was lost (the kernel's keyboard-mouse took it as a button) | A space in the text | Kernel |
+| Q4 | File > Open | The Filename field's selected text ("*.*") is a solid black block | Inverted text | WIN16: edit control |
+| Q5 | File > Open | The Files and Directories list boxes each draw a second scroll bar or frame beside their own | One scroll bar each | WIN16: list box |
+| Q6 | Opened README.WP | Long lines paint over the document's vertical scroll bar | Text clipped before the scroll bar | WIN16: clipping |
+| Q7 | Pressed Alt+F4 | WordPerfect opened File Open (F4) | Exit (WM_SYSKEYDOWN VK_F4 with Alt) | WIN16: key translation |
+| Q8 | 25 keys in a burst while WordPerfect computes | 15 arrive; the BIOS ring is not drained | Every key | Kernel (scheduler or int 16h) |
+
+### Open
+
+- **Fast typing.** Keys typed faster than WordPerfect consumes them while it
+  computes are lost beyond the BIOS's 15-key ring. The kernel does not drain
+  `int 16h` while a WIN16 program runs. The fix belongs in the kernel or the
+  scheduler, not WIN16. WIN16's own queue, 16 keys, is a second limit, and
+  `w16_onkey` ignores `w16_post`'s carry.
+- **Selectors.** WIN16 keeps a descriptor for each block header and each
+  interior paragraph it has touched: 173 + 197 at the editor. Releasing them
+  would leave more room than the raised LDT floor alone.
+- **System-modal template dialogs.** A template dialog with `DS_SYSMODAL`
+  stays in front, but clicks on other windows are not dropped. Only
+  MessageBox sets the flag.
+- **Keyboard-mouse.** Until a PS/2 mouse has moved, the kernel's
+  keyboard-mouse takes Space as a button. This affects testing only.
 
 ### Second round (SPEC §124.34)
 
@@ -30,28 +77,7 @@ It then shows its own *Not enough memory to perform the requested operation*
 | Libraries | `W16_NLIB` raised from 8 to 16. `GetModuleFileName` answers another task's file. | 124.34.1.3-4 |
 | Missing imports | 15 GDI functions, the by-name `SELECTOBJECT`, and 17 USER, KEYBOARD, KERNEL and spooler functions. | 124.34.2-3 |
 | Focus | A window another task shows takes the focus. Keys reach a modal box. | 124.34.5 |
-| Walls 1-10 | The `#32768` popup window. OBM bitmaps. Class names over 16 characters. `SetHandleCount`. Hidden top-level windows get their os8088 window at first show. A `WH_MSGFILTER` chain per task. GDI tables of 52 objects and 42 bitmaps on kern_mega, with `W16_NMISS` 32 there. `LoadMenuIndirect` reads the program's selector. A 32 KB USER heap in the store. A `WM_MDISETMENU` handler that wrote into WIN16's own code. A menu item's 08h byte starts its shortcut column. | 124.34.4.1-10, 124.34.4.12 |
-
-### Open (next round)
-
-- **Wall 12: no printer selected.** WordPerfect fills its font table from the
-  selected printer's `.PRS` file. The kit's `WP{WP}.SET` selects none, so the
-  table handle stays FFFFh and WordPerfect reports *Not enough memory*. Every
-  API call before that succeeds. The fix belongs in the kit, not WIN16: select
-  `STANDARD.PRS` with WordPerfect's own Select Printer, for example on the
-  Windows 3.1 reference machine, and copy the `.SET` file back. The owner
-  decides.
-- **The MessageBox that wall 12 shows** draws its icon but no text and no OK
-  button. It is system-modal (`MB_SYSTEMMODAL | MB_ICONHAND`) and appears
-  while a `WH_MSGFILTER` hook is set.
-- **Window drag.** Dragging WordPerfect's main window aside leaves the
-  uncovered area unpainted. Not yet investigated.
-- **Store blocks at program end.** `w16_freeprog` leaves library record and
-  thunk blocks in the store after the last program ends.
-- **W16_NMISS.** It is 32 on kern_mega, to pay for the larger GDI tables.
-  Moving `w16_mtxt` out of bss would bring it back to 64.
-- **Not run yet:** the new rows `win16wpgdi`, `win16wpusr` and `win16wptask`;
-  the soak union; `make test-full`.
+| Walls 1-10 | The `#32768` popup window. OBM bitmaps. Class names over 16 characters. `SetHandleCount`. Hidden top-level windows get their os8088 window at first show. A `WH_MSGFILTER` chain per task. GDI tables of 52 objects and 42 bitmaps on kern_mega, with `W16_NMISS` 32 there (64 again since round 3). `LoadMenuIndirect` reads the program's selector. A 32 KB USER heap in the store. A `WM_MDISETMENU` handler that wrote into WIN16's own code. A menu item's 08h byte starts its shortcut column. | 124.34.4.1-10, 124.34.4.12 |
 
 ### Fixed in the first round
 
