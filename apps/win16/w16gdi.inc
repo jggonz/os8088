@@ -113,7 +113,14 @@ w16_dcopen:
     cmp byte [w16_dcon], 0
     je .first
     call w16_dcpush                 ; CF=1: too deep, a new clip on this one
-    jnc .fresh
+    jc .deep
+    cmp bx, [w16_dcwnd]             ; BeginPaint on the window whose DC is
+    jne .fresh                      ;   open keeps that DC's state: one
+    test al, al                     ;   window DC handle, and WordPerfect
+    jz .fresh                       ;   draws with its GetDC DC's colours
+    mov [w16_dcpaint], al           ;   inside the BeginPaint (124.34.10.6)
+    jmp short .rearm
+.deep:
     mov [w16_dcwnd], bx
     mov [w16_dcpaint], al
     jmp .clip

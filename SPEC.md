@@ -262717,6 +262717,57 @@ Cost: part 3 +2 (kern_mega 64,972 -> 64,974; real mode 64,232 -> 64,234);
 image and bss unchanged. Rows: `win16wpmbox` and the WordPerfect rows that
 set hooks; no row yet unhooks and hooks again.
 
+##### 124.34.10.4 A popup with right-aligned accelerators is as wide as Windows 3.1 makes it *(WIN16-WPWIN UI, menu2)*
+
+A popup was laid out in two columns, the widest label and then the widest
+accelerator, so WordPerfect's Tools popup was 256 pixels border to border
+where Windows 3.1's is 173, and Edit's 240 where Windows' is 198. Windows 3.1
+(Wine's MENU_CalcItemSize and MENU_PopupMenuCalcSize) makes each item as wide
+as its whole text and the popup as wide as its widest item; an accelerator
+after '\b' (8, 124.34.10) is right-aligned inside it. `w16s_mlaypop` (part 9,
+moved there from part 3; part 3's `w16_mlaypop` is its entry through the
+image's `w16_mlayh`) now takes, for a popup with any right-aligned
+accelerator, the widest of: label + 30 (`W16_MLW_PL`), label + accelerator +
+33 (`W16_MLW_RA`, the label's 16 in, the gap and the accelerator's 14 from the
+border), each + 15 (`W16_MLW_AR`) for a popup item's arrow. The constants are
+measured against Windows 3.1 on VGA: File 185, Tools 173 and Edit 198 border
+to border, the same as Windows. A popup with only tab ('\t') or '\a' (7)
+accelerators keeps the two columns. The accelerator's right end (16 from the
+border) and the arrow's (3) were already Windows'.
+
+##### 124.34.10.5 A lit menu item or title is COLOR_HIGHLIGHT *(WIN16-WPWIN UI, menu2)*
+
+The lit popup item and the lit bar title were black. Windows 3.1 draws them
+white on COLOR_HIGHLIGHT, 000080. A popup item's band is now flushed white on
+`CBLUE`; on a 1bpp display `w16_mlit` makes blue unlit, so it stays white on
+black. The bar's line is one band: on a colour display `w16_mbaritem` keeps
+the lit title's span (`w16_mx0`/`w16_mx1`, the popups' frame, unused while
+the bar draws) instead of inverting it, and `w16_mbardraw` flushes that span
+again white on `CBLUE`; `w16_mbflush` starts at the band's byte for
+`[w16_rl]`, so a span of the band can be flushed. A 1bpp display still
+inverts. Open: on the EGA build the lit item shows black, as before; Windows
+3.1 on EGA shows it blue.
+
+##### 124.34.10.6 BeginPaint inside a GetDC on the same window keeps the DC's colours *(WIN16-WPWIN UI, menu2)*
+
+WordPerfect's status bar draws its help text with a GetDC DC: SetBkMode,
+SetTextColor and SetBkColor on it, then BeginPaint on the same window, then
+DrawText with the GetDC DC, then EndPaint and ReleaseDC. WIN16 has one window
+DC handle (`W16_HDC`), and a DC opened while one is open started from
+Windows' defaults (124.20.4), so the text was drawn black on an opaque white
+box where Windows draws it on the bar's grey. `w16_dcopen` now keeps the open
+DC's state for a BeginPaint on the window whose DC is open (the state is still
+pushed, and EndPaint pops it). Any other nested DC (Solitaire's timer GetDC)
+still starts from the defaults. On VGA the help line is on the bar's grey, as
+on Windows 3.1. On EGA WordPerfect asks for white itself, and Windows 3.1's
+EGA bar is white.
+
+Cost (both arms, against 1adfead77): image +24 (kern_mega 39,204 -> 39,228;
+real mode 37,015 -> 37,039), bss 0; part 3 -84 (kern_mega 65,002 -> 64,918;
+real mode 64,262 -> 64,178); part 9 +287 kern_mega (44,742 -> 45,029), +284
+real mode (23,156 -> 23,440). Rows: `win16menu`, `win16vbuser`, the
+WordPerfect rows whose pins hold a popup, a lit item or the status bar.
+
 #### 124.34.11 Dialogs ask WM_CTLCOLOR; a dialog's own control gets WM_NCCREATE *(WIN16-WPWIN UI, dlg2)*
 
 **WM_CTLCOLOR (U8).** On Windows 3.1, DefDlgProc erases a dialog with the brush
