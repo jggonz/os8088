@@ -2349,7 +2349,18 @@ RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_* (48 and
                                 ;    50 while slots M5 and M6 took a word of
                                 ;    SLOTSEG each, RR_ABI 117-145 - FSXM,
                                 ;    CROSS and NTICK moved to 78..80 then and
-                                ;    stay; 55..60 spare)
+                                ;    stay; 55..60 the WATCHDOG's since
+                                ;    2026-12-16, REGULUS-SPEC 19.10.10)
+RRDB_WBC        equ 55          ; dw THE LAST VERB CALLED: rr_mcall's BX (BL
+                                ;    the slot, BH the verb), BL | 80h once it
+                                ;    returned (the watchdog's breadcrumb)
+RRDB_WSV        equ 57          ; db THE LAST SERVICE: rr_svc's AH, | 80h once
+                                ;    it returned
+RRDB_WDC        equ 58          ; dw the watchdog's count: rate periods with no
+                                ;    sign of the foreground; 8000h a disk
+                                ;    transfer (rr_hush) until the next sign
+RRDB_WDOG       equ 60          ; db 1: THE WATCHDOG FIRED (latched for the
+                                ;    bracket's life; its breadcrumbs painted)
 RRDB_NMOD       equ 61          ; db rows of the module directory
 RRDB_MB         equ 62          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word

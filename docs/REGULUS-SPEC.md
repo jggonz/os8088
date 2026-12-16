@@ -23626,6 +23626,101 @@ runs inside one, so "no pass in 30 s" is the bracket's defined state - and
 every Regulus flight is a bracket. A freeze inside Regulus needs an
 instrument of the bracket's own: the rate hook keeps running when the
 foreground stops, and can see `rr_periods` pile up untaken.
+That instrument is 19.10.10.
+
+#### 19.10.10 THE WATCHDOG: a stopped foreground paints where it stopped (BUILT 2026-12-16; shipped build)
+
+The owner's choice after 19.10.9: the freeze comes once in two or three hours
+of play, so the watchdog is in the NORMAL build, always on.
+
+**What watches.** The spine's rate hook `rr_hook` (SPEC.md 53.2.2: IRQ0, no
+kernel call, 48 bytes of stack) adds every period it counts to the debug
+block's `RRDB_WDC` as well. The foreground's two SIGNS OF LIFE zero it: the
+frame loop's top (`.frame`, every pass, the idle FSX_WAIT one included) and
+the sound service point `rr_sndpt` (after every stage, and inside every long
+loop through `rr_kpoll` / RRSV_SNDPOLL). `RR_WDP` = 110 periods (3.0 s at
+36.41 Hz) with neither and the hook FIRES.
+
+**What never fires it** (the exclusions, each by construction):
+
+| stops or slows the frames by design | why the count never reaches 110 |
+|---|---|
+| a disk transfer inside the bracket (SAVE NOW, RRSV_FREAD/FWRITE, the encounter reads) | every one is preceded by `rr_hush` (14.2's rule), which sets `RRDB_WDC` to 8000h: the hook counts nothing until the next sign of life |
+| THE RETURN DOOR, the door's reads, a module load or a topic part read at a door | outside the bracket `rr_hookon` is 0 and the hook counts nothing; `rr_main` zeroes the count and the latch at every bracket |
+| PAUSE, a talk's typing, the title and its demo, the pages, the HOLD | the frame loop runs: `.frame` zeroes the count every frame |
+| a long stage (a mode set, an unpack, a page drawn, NEW RUN's galaxy) | well under 3 s on a 5150, and the long loops poll the sound (`rr_kpoll`), which is a sign of life |
+| the host stepping (RRDF_HOST), the emulator paused | frames run / no period is counted |
+
+What it cannot see, and says so: a stop with IRQ0 itself dead, or with the
+hook skipped for ever (SS not `LOW_SEG`, the ROM's chain) - neither paints.
+
+**What the breadcrumbs are.** Three cheap writes into the debug block's spare
+bytes 55-60 (rrabi.inc): `rr_mcall` stores its BX (`RRDB_WBC`: the slot, the
+verb) on entry and ORs 80h into the slot as the verb returns (`rr_mret`, the
+verb's flags kept by PUSHF/POPF); `rr_svc` stores its AH (`RRDB_WSV`) and ORs
+80h on the way out. `rr_lp` (the stage list's place) is already kept.
+
+**What it paints**, once (`RRDB_WDOG` 1 when it is done; the 8000h bit of the
+count stops a second), at column 2, rows 0-4 of text (8-pixel cells, the
+glyphs TABLES holds, 13.4), on RRG_VSEG and on RRG_VSEG1 when the mode flips -
+so on the page on the glass on a lone Hercules (both pages) and VP's 0Dh, as
+on the CGA's one page; on 0Dh the graphics controller is put in its resting
+state first (map mask 0Fh, write mode 0, bit mask FFh: white):
+
+    WD05 0705 8F 39D5 1668                 mode, slot+verb, service, rr_lp, SP
+    000E 32F6 0060 3567 3ECD 9078 0000     28 stack words from the hook's SP,
+    0226 39D5 000A 0239 02EA 0000 0119     RAW
+    3ECD F206 2112 9B60 9B60 0978 08E0
+    000E 3B19 0060 9B60 0060 0000 000F
+
+**The interrupted CS:IP** is not in SPEC.md 53.2.2's contract, so the guest
+does not read it: it paints the raw words of its own stack, and the HOST
+decodes them. On kern_big today words 13-15 are the stopped code's IP, CS and
+FLAGS (the dispatcher's return, sch_rhook's far return, sch_isr's return and
+its nine pushes below them) and words 16 on are the stopped code's own stack:
+its callers. `tools/rrwatch.py` takes the five rows and names the mode, the
+slot and verb, the service, the stage, the stopped routine (against the
+module listings: above, `rrscr sc_frame+0` in slot M3) and the return
+addresses (`rr_mret`, `rr_run.l`, `rr_main.hosted`). Making the guest name
+CS:IP itself would need 53.2.2 to hand the hook the frame - an ABI change,
+not made.
+
+**kern_mega**: Regulus has no `PKG_MEGA` arm. In kern_mega's REAL-MODE
+bracket (the shipped path, `regulusmega`) the hook runs the same code on the
+copy's segments; in a protected-mode bracket every segment it loads
+(RRG_VSEG/VSEG1, TABLES) is the selector the bracket already uses, and the
+ports are written as in real mode - only the raw stack words are a different
+frame, which `rrwatch` does not decode there.
+
+**Cost.** The spine's image **16,353 -> 16,793 bytes (+440)**: the paint
+(`rr_wdfire` .. `rr_wdput`, 361), the hook's test and count (15), the
+breadcrumbs (27: `rr_mcall` 9, `rr_mret` 7, `rr_svc` 11) and the four zeroing
+sites (~22), +10 bytes of bss (the pen and a glyph). No module changes; no
+`RR_ABI`, `RR_SIMVER` or save version moves. A frame pays it in the breadcrumbs and the hook's count -
+measured by `rrbench offcost` (planet scene, MartyPC, the base the commit
+before): **+1,793 cycles a frame on the Hercules 5150, +1,368 on its CGA,
++1,430 on the XT's VGA** (`rr_svc` 451 / 198 / 480, `rr_mret` 447 / 448 /
+451, `rr_mcall` 370 / 297 / 296, `rr_hook` 320 / 294 / 197, `rr_sndpt` 179 /
+105 / 0, `rr_main` 26): about 0.38 ms of a frame at 4.77 MHz, 1.4% of a
+37-frame second. The paint
+itself is ~1.2 million cycles (~0.25 s at IF = 0), once, on a machine that has
+stopped.
+
+**Tests**: `regulus-watchdog` (tests/reguluswatch.py): Hercules, CGA and VGA,
+no fire through PAUSE, SAVE NOW (its HUSH seen) and the HOLD; `jmp $` over
+SCR's `sc_frame` fires in 3.0-3.3 s (measured: 3.08 / 3.13 / 3.13 s), the
+breadcrumb `0705`, row 0 read back off the card, the IRQ0 frame naming
+`sc_frame` in M3's segment; red arm: a latched watchdog paints nothing. And
+`tools/rrprobe.py` now REFUSES a fired watchdog on every read of the block
+(`WatchdogFired`, unless a row sets `wd_ok`), so every Regulus row that runs a
+save, a load, a talk, a pause or the demo checks the exclusions too.
+
+**For the owner - when Regulus freezes**: if the top left corner of the
+screen shows five rows of letters and numbers starting `WD`, photograph them
+as sharply as you can (all five rows, every character - an 8 and a B, a 0 and
+a D matter) and send the photo. The machine stays frozen; a reset is still
+the way out. If the corner shows nothing after five seconds, say so: that is
+news too (IRQ0 itself stopped, or the hook never ran).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 

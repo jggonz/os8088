@@ -5531,6 +5531,21 @@ SOAK = [
         "the HOLD runs, the cargo once",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-watchdog", "soak", py("tests/reguluswatch.py"), 120.0,
+        "REGULUS-SPEC 19.10.10 (2026-12-16; the owner's freeze, the watchdog in "
+        "the shipped build): on the 5150's lone Hercules, its CGA and the XT's VGA "
+        "(VP's 0Dh), a NEW RUN flown - A. no fire through PAUSE held 6 s, SAVE NOW "
+        "(its disk write seen behind HUSH: the count 8000h) and the HOLD opened and "
+        "closed, every debug-block read refusing a fired watchdog (rrprobe's "
+        "WatchdogFired - which every Regulus row now inherits); B. jmp $ poked over "
+        "SCR's sc_frame in a system flight: it fires 2.5-4.5 s on, once, the "
+        "breadcrumb SCR's FRAME inside its call, row 0 of the paint read back off "
+        "the card against TABLES' glyphs, the raw stack rows' IRQ0 frame naming "
+        "sc_frame in slot M3's segment (tools/rrwatch.py's decode); a PNG at "
+        "build/reguluswatch-<adapter>.png. RED ARM (`reguluswatch.py red`): the "
+        "watchdog latched before the stop paints nothing and is reported",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-wrap", "soak", py("tests/regulusholdwrap.py"), 30.0,
         "REGULUS-SPEC 19.10.9 (2026-12-16; the owner's hard freeze, an hour and "
         "more in, the AdLib holding one note): on the 5150's lone Hercules with "

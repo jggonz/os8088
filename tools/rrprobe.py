@@ -141,9 +141,18 @@ class ProbeError(Exception):
     pass
 
 
+class WatchdogFired(ProbeError):
+    """THE WATCHDOG FIRED (REGULUS-SPEC 19.10.10): the spine's rate hook saw
+    the foreground stop for 3 s. Raised by every block() read unless the
+    probe was told to expect it (`wd_ok`), so every row that drives Regulus
+    through a Probe fails on a watchdog that fires where it must not - a
+    save, a load, a long talk, a pause, the title's demo."""
+
+
 class Probe(object):
     def __init__(self, m, win=None):
         self.m = m
+        self.wd_ok = False      # True: a row that stops the foreground on purpose
         if win is None:
             import os88ui
             win = os88ui.UI(m, verbose=False).window(TITLE)
@@ -217,7 +226,16 @@ class Probe(object):
             "nmod": b[K["RRDB_NMOD"]],
             "info": u16(K["RRDB_INFO"]), "sres": u16(K["RRDB_SRES"]),
             "mdir": u16(K["RRDB_MDIR"]),
+            "wdog": b[K["RRDB_WDOG"]], "wbc": u16(K["RRDB_WBC"]),
+            "wsv": b[K["RRDB_WSV"]], "wdc": u16(K["RRDB_WDC"]),
         }
+        if d["wdog"] and not self.wd_ok:
+            raise WatchdogFired(
+                "THE WATCHDOG FIRED (REGULUS-SPEC 19.10.10): the foreground stopped "
+                "3 s - mode %d, last verb slot %d verb %d%s, last service %d%s"
+                % (d["mode"], d["wbc"] & 0x7F, d["wbc"] >> 8,
+                   " (returned)" if d["wbc"] & 0x80 else " (INSIDE it)",
+                   d["wsv"] & 0x7F, " (returned)" if d["wsv"] & 0x80 else " (INSIDE it)"))
         return d
 
     def spine_read(self, off, n):

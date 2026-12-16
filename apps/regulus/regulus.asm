@@ -816,7 +816,212 @@ rr_hook:
     add [rr_periods], ax
     add [rr_sdue], ax           ; (the sound's periods owed: rr_sndpt)
     add [rr_clk], ax            ; (the clock's periods: rr_clock)
+    test byte [rr_dbg + RRDB_WDC + 1], 80h ; THE WATCHDOG (REGULUS-SPEC
+    jnz .n                      ; 19.10.10): not over a disk transfer, nor
+    add [rr_dbg + RRDB_WDC], ax ; once fired - else the periods with no sign
+    cmp word [rr_dbg + RRDB_WDC], RR_WDP ; of the foreground (.frame and
+    jae rr_wdfire               ; rr_sndpt zero the count)
 .n:
+    ret
+
+; THE WATCHDOG (REGULUS-SPEC 19.10.10, the owner, 2026-12-16): the frame
+; loop and the sound service point are the foreground's signs of life;
+; RR_WDP rate periods (3.0 s) with neither, and no disk transfer begun
+; (rr_hush's 8000h), and the foreground has STOPPED - the hook still runs,
+; so IT paints what the spine last knew in the screen's top left corner, on
+; every page the mode shows, once (RRDB_WDOG latched for the bracket), with
+; no kernel call and a few words of stack (SPEC.md 53.2.2):
+;   row 0  WD mm ssvv ee llll pppp - the mode row, the last verb called
+;          (slot, verb; slot | 80h: it returned), the last service (| 80h:
+;          returned), the frame stage list's place (rr_lp), the hook's SP
+;   rows 1-4  28 words of the stack from that SP, raw: the kernel's IRQ0
+;          frame and above it the stopped code's own (decoded on the host:
+;          tools/rrwatch.py)
+RR_WDP      equ 110             ; rate periods: 110 / 36.41 Hz = 3.0 s
+RR_WDW      equ 7               ; stack words a row
+RR_WDX      equ 2               ; the text's first column (a Hercules monitor
+                                ; can hide the first: MartyPC's glass does)
+rr_wdfire:                      ; (from rr_hook: SP its entry SP, DS ours)
+    or byte [rr_dbg + RRDB_WDC + 1], 80h ; (counted no more: one paint)
+    cmp byte [rr_dbg + RRDB_WDOG], 0
+    jne .x
+    mov bp, sp
+    cld
+    cmp byte [rr_geom + RRG_MODE], RRG_NOMODE
+    je .x                       ; (no mode on the card: nothing to paint on)
+    cmp byte [rr_geom + RRG_FMT], RRF_PLANAR16
+    jne .p
+    mov dx, 3C4h                ; mode 0Dh: the planar card's RESTING state
+    mov ax, 0F02h               ; (rrabi.inc), whatever the stopped verb
+    out dx, ax                  ; left - map mask 0Fh, write mode 0, no
+    mov dl, 0CEh                ; set/reset, no rotate, bit mask FFh
+    mov ax, 0005h
+    out dx, ax
+    mov al, 01h
+    out dx, ax
+    mov al, 03h
+    out dx, ax
+    mov ax, 0FF08h
+    out dx, ax
+.p:
+    mov ax, RR_WDX << 8
+    mov [rr_wdrc], ax           ; row 0, column RR_WDX
+    mov ax, 'W' | ('D' << 8)
+    call rr_wdp2
+    mov al, [rr_dbg + RRDB_MODE]
+    call rr_wdh2
+    call rr_wdsp
+    mov ax, [rr_dbg + RRDB_WBC]
+    push ax
+    call rr_wdh2
+    pop ax
+    mov al, ah
+    call rr_wdh2
+    call rr_wdsp
+    mov al, [rr_dbg + RRDB_WSV]
+    call rr_wdh2
+    call rr_wdsp
+    mov ax, [rr_lp]
+    call rr_wdh4
+    call rr_wdsp
+    mov ax, bp
+    call rr_wdh4
+    xor si, si
+.r:
+    call rr_wdsp                ; (the row's rest blank, over the art)
+    cmp byte [rr_wdrc + 1], RR_WDX + RR_WDW * 5
+    jb .r
+    mov ax, [rr_wdrc]
+    inc al                      ; the next row, column RR_WDX
+    mov ah, RR_WDX
+    mov [rr_wdrc], ax
+    mov cx, RR_WDW
+.w:
+    mov ax, [bp + si]           ; (SS: the stack)
+    call rr_wdh4
+    call rr_wdsp
+    inc si
+    inc si
+    loop .w
+    cmp si, 4 * RR_WDW * 2
+    jb .r
+    mov byte [rr_dbg + RRDB_WDOG], 1 ; (painted: a host reads it whole)
+.x:
+    ret
+
+; rr_wdh4 - AX in four hex digits at the pen; rr_wdh2 - AL in two;
+; rr_wdsp - a blank; rr_wdp2 - AL then AH. Keep BP SI CX
+rr_wdh4:
+    push ax
+    mov al, ah
+    call rr_wdh2
+    pop ax
+rr_wdh2:
+    push ax
+    push cx
+    mov cl, 4
+    shr al, cl
+    pop cx
+    call .d
+    pop ax
+.d:
+    and al, 0Fh
+    add al, '0'
+    cmp al, '9'
+    jbe rr_wdput
+    add al, 'A' - '9' - 1
+    jmp short rr_wdput
+rr_wdsp:
+    mov al, ' '
+    jmp short rr_wdput
+rr_wdp2:
+    push ax
+    call rr_wdput
+    pop ax
+    mov al, ah
+; rr_wdput - AL = a character at the pen (rr_wdrc: row, column), on RRG_VSEG
+; and RRG_VSEG1 when the mode flips; the pen moves on. Keeps BP SI CX
+rr_wdput:
+    push cx
+    push si
+    sub al, RR_GLYPH_FIRST
+    cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
+    jbe .g
+    mov al, '?' - RR_GLYPH_FIRST
+.g:
+    xor ah, ah
+    mov cl, 3
+    shl ax, cl
+    add ax, RR_GLYPH_OFF
+    xchg ax, si                 ; the glyph's eight rows, out of TABLES
+    push ds
+    pop es
+    mov di, rr_wdgl
+    push ds
+    mov ds, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
+    movsw
+    movsw
+    movsw
+    movsw
+    pop ds
+    mov es, [rr_geom + RRG_VSEG]
+    call .pg
+    mov ax, [rr_geom + RRG_VSEG1]
+    or ax, ax
+    jz .n
+    mov es, ax
+    call .pg
+.n:
+    inc byte [rr_wdrc + 1]
+    pop si
+    pop cx
+    ret
+.pg:                            ; ES = a page: the eight lines
+    xor si, si
+.l:
+    mov al, [rr_wdrc]           ; y = row x 8 + the line
+    mov cl, 3
+    shl al, cl
+    add ax, si
+    xor ah, ah
+    mov cl, [rr_geom + RRG_BANKS]
+    or cl, cl
+    jnz .b
+    inc cx
+.b:
+    div cl                      ; AL = the bank row, AH = the bank
+    mov ch, ah
+    xor ah, ah
+    mul word [rr_geom + RRG_SSTRIDE]
+    mov cl, 5
+    shl ch, cl
+    add ah, ch                  ; + the bank x 2000h
+    xchg ax, di
+    mov al, [rr_wdrc + 1]       ; + the column's card byte(s)
+    xor ah, ah
+    mov dl, [rr_wdgl + si]
+    cmp byte [rr_geom + RRG_FMT], RRF_2BPP
+    je .c2
+    add di, ax
+    mov [es:di], dl             ; 1bpp, and planar at rest: the byte itself
+    jmp short .nx
+.c2:
+    shl ax, 1
+    add di, ax
+    mov dh, dl                  ; 2bpp: each pixel's bit twice, colour 3
+    mov cx, 8
+.x2:
+    shl dl, 1
+    rcl ax, 1
+    shl dh, 1
+    rcl ax, 1
+    loop .x2
+    xchg al, ah
+    mov [es:di], ax
+.nx:
+    inc si
+    cmp si, 8
+    jb .l
     ret
 
 ; rr_main - the bracket's entry proc: SI = our window, ES = KERNEL_SEG
@@ -859,6 +1064,9 @@ rr_main:
     and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST | RRDF_RESUME) & 0xFF
     or [rr_dbg + RRDB_FLAGS], al
     call rr_bindall             ; every loaded module's cells, as they are now
+    xor ax, ax                  ; THE WATCHDOG (19.10.10): no count, not fired
+    mov [rr_dbg + RRDB_WDC], ax
+    mov [rr_dbg + RRDB_WDOG], al
     mov byte [rr_hookon], 1
     call rr_video               ; VID picks, the kernel sets, VID draws
     jc .leave
@@ -866,6 +1074,7 @@ rr_main:
     ; --- THE FRAME LOOP (overall plan 5) ----------------------------------
 .frame:
     xor ax, ax
+    mov [rr_dbg + RRDB_WDC], ax ; (a sign of life: the watchdog's count, 19.10.10)
     xchg ax, [rr_periods]       ; (one instruction: the hook cannot split it)
     or ax, ax
     jnz .have
@@ -975,6 +1184,7 @@ rr_run:
 ; simulation tick since the call (a frozen fight's). Nothing is dropped
 ; here: SND skips what a long gap missed (14.2). Clobbers everything but DS
 rr_sndpt:
+    mov word [rr_dbg + RRDB_WDC], 0 ; (a sign of life: the watchdog, 19.10.10)
     cmp word [rr_sdue], 0
     je .x
     test byte [rr_dbg + RRDB_FLAGS], RRDF_PAUSE
@@ -1069,7 +1279,8 @@ rr_kpx:
 ; through - a disk transfer (REGULUS-SPEC 14.2). Keeps BP; clobbers the rest
 ; but DS
 rr_hush:
-    push bp
+    mov word [rr_dbg + RRDB_WDC], 8000h ; (a disk transfer: the watchdog
+    push bp                     ; waits for the next sign of life, 19.10.10)
     mov bx, RRS_S | (RRV_S_HUSH << 8)
     call rr_mcall
     pop bp
@@ -3745,6 +3956,7 @@ rr_mcall:
     ; STKBALANCE-OK: a far CALL built by hand - the return (CS:rr_mret) and
     ; the target are pushed and RETF enters the module, whose own RETF comes
     ; back to rr_mret, which pops the DS pushed before them
+    mov [rr_dbg + RRDB_WBC], bx ; (the watchdog's breadcrumb, 19.10.10)
     push ds
     push cs
     push word [rr_mretv]
@@ -3767,6 +3979,7 @@ rr_mcall:
 .no:
     add sp, 4
     pop ds
+    or byte [rr_dbg + RRDB_WBC], 80h ; (returned)
     mov ax, RRE_NOVERB
     stc
     ret
@@ -3774,6 +3987,9 @@ rr_mret:
     ; STKBALANCE-OK: the far return of rr_mcall's verb lands here, one push
     ; deep, and this pops it
     pop ds
+    pushf                       ; (the verb's CF kept)
+    or byte [rr_dbg + RRDB_WBC], 80h ; (returned: the breadcrumb, 19.10.10)
+    popf
     cld
     ret
 rr_mretv:   dw rr_mret
@@ -3790,6 +4006,7 @@ rr_svc:
     mov bp, sp
     push ds
     mov ds, [bp + 6]
+    mov [rr_dbg + RRDB_WSV], ah ; (the watchdog's breadcrumb, 19.10.10)
     push es
     push di
     push si
@@ -3805,6 +4022,9 @@ rr_svc:
     shl bx, 1
     call [rr_svtab + bx]
 .out:
+    pushf                       ; (the service's flags kept)
+    or byte [rr_dbg + RRDB_WSV], 80h ; (returned)
+    popf
     pop bx
     pop cx
     pop dx
@@ -6331,6 +6551,8 @@ RRVAR rr_sres, RR_NSLOT         ; by slot: the module whose image it holds
                                 ; reads it through RRDB_SRES)
 RRVAR rr_dbs, 2                 ; rr_dapply: the delta's base's segment (7.5)
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
+RRVAR rr_wdrc, 2                ; THE WATCHDOG's pen: db the text row, db the column
+RRVAR rr_wdgl, 8                ; ...and the glyph it puts (19.10.10)
 RRVAR rr_gn, 1                  ; rr_gread (7.6): the entries left,
 RRVAR rr_gph, 1                 ; ...the section ('A', 'I'),
 RRVAR rr_gwk, 1                 ; ...the KIT wanted, SECTION A wanted
