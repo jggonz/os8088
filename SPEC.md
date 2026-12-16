@@ -262223,7 +262223,7 @@ column for both kinds). Measured against Windows 3.1 on VGA (the reference
 machine, File menu): row pitch 18, a separator 7 with its line on the fourth
 row, the check at (4, 3) and the arrow 7 from the border match. The
 popup is 5 to 6 pixels wider than Windows' (191 against 185), which is the
-System font's advance widths (§124.34.9's), not the menu.
+System font's advance widths (the font items U4 and U5), not the menu.
 
 **WM_MENUSELECT.** Whenever the menu loop has no call queued, `w16s_msel`
 (part 9, reached by the image's `w16_mselh` from `w16_mhpost` and
