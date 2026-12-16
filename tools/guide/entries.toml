@@ -2352,3 +2352,65 @@ title = "DOOM shareware episode"
 kind = "data"
 summary = "The game data of DOOM's first episode, Knee-Deep in the Dead, which id Software released as shareware in 1993. Double-click it to play."
 short = "DOOM's shareware levels"
+
+# --- Duke Nukem 3D (duke3dhdd.img / duke3d144-{1..4}.img) --------------------
+
+["DUKE3D/"]
+title = "Duke Nukem 3D"
+kind = "folder"
+summary = "Duke Nukem 3D, its engine, its shareware game data and licences."
+short = "Duke3D and its game data"
+
+["DUKE3D.O88"]
+title = "Duke Nukem 3D"
+kind = "program"
+summary = "3D Realms' Duke Nukem 3D, in a window or filling the screen. Needs the 286-and-later system on a 386 or later, with at least 5.5 MB of memory free above the first megabyte."
+short = "Duke3D for a 386"
+
+["DUKE32.BIN"]
+title = "Duke3D engine"
+kind = "data"
+summary = "The 32-bit Duke Nukem 3D engine that DUKE3D.O88 loads. It has to stay in the same folder."
+short = "Duke3D's engine"
+
+["DUKE3D.GRP"]
+title = "Duke3D shareware episode"
+kind = "data"
+summary = "The game data of Duke Nukem 3D Shareware v1.3D (L.A. Meltdown), released by 3D Realms in 1996. Double-click it to play."
+short = "Duke3D shareware levels"
+
+["BUILDLIC.TXT"]
+title = "Build Engine licence"
+kind = "document"
+summary = "Ken Silverman's Build Engine Source Code License Terms covering the Build Engine components of Duke Nukem 3D."
+short = "Build Engine licence"
+
+["DUKEINST.O88"]
+title = "Duke3D Setup"
+kind = "program"
+summary = "Installs Duke Nukem 3D (Shareware v1.3D) from the four 1.44 MB installer floppies into a DUKE3D folder on a hard disk."
+short = "Four-disk Duke3D installer"
+
+["DUKE3D.P1"]
+title = "Duke3D archive part 1"
+kind = "data"
+summary = "First of four compressed data parts read by DUKEINST.O88 during floppy installation."
+short = "Duke3D disk 1 data"
+
+["DUKE3D.P2"]
+title = "Duke3D archive part 2"
+kind = "data"
+summary = "Second of four compressed data parts read by DUKEINST.O88 during floppy installation."
+short = "Duke3D disk 2 data"
+
+["DUKE3D.P3"]
+title = "Duke3D archive part 3"
+kind = "data"
+summary = "Third of four compressed data parts read by DUKEINST.O88 during floppy installation."
+short = "Duke3D disk 3 data"
+
+["DUKE3D.P4"]
+title = "Duke3D archive part 4"
+kind = "data"
+summary = "Fourth of four compressed data parts read by DUKEINST.O88 during floppy installation."
+short = "Duke3D disk 4 data"

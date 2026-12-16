@@ -273637,3 +273637,177 @@ own (`sbmix_*`) in the package's image.
   3,328-byte clip copied, 12.6 ms for a 450-byte clip mixed into it, 4.9 ms
   for 600 bytes mixed during a walk, 8.0 to 8.5 ms for 1,500 bytes and
   13.7 ms for 3,000 bytes. Every mixed call includes a verb 9 and a verb 1.
+
+## 144. DUKE3D — 32-bit protected-mode Duke Nukem 3D for `kern_mega` on 386+ (`apps/duke3d/`, `DUKE3D.O88`)
+
+Native port of 3D Realms' Duke Nukem 3D (`chocolate_duke3D`, Build engine +
+game, GPLv2) running as 32-bit flat protected-mode i386 code under
+`kern_mega` on 386+ machines (386SX, 386DX, 486, Pentium+), playable both
+inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
+(320×200×256) with runtime switching between the two.
+
+### 144.1 Build model and external source policy
+
+- **Nothing from upstream `chocolate_duke3D` or any GRP is vendored in git.**
+  `tools/setup-duke3d.sh` fetches the pinned upstream `chocolate_duke3D`
+  commit (`1cfa1909aa1f5a5ab159301044ca499673bc2283`) into `build/duke3d-src/`
+  and (with `--grp`) Shareware `DUKE3D.GRP` v1.3D (`CRC32 0x983AD923`) into
+  `build/duke3d-grp/`, verified by SHA-256. `make clean` spares both.
+- **On-demand targets only.** Plain `make` and `make mega` require neither
+  `clang` nor fetched Duke3D sources; `make duke3d` builds
+  `build/megak/apps/duke3d.o88` and `build/duke32.bin`, `make duke3dhdd`
+  assembles a bootable FAT16 hard-disk image (`build/duke3dhdd.img`) carrying
+  `DUKE3D.O88`, `DUKE32.BIN`, and `DUKE3D.GRP`, and `make duke3dauto` adds
+  `AUTOSTRT\DUKE3D.LNK` (`build/duke3dauto.img`).
+- Every target that redistributes the GRP (`duke3dhdd.img`, `DUKE3D.WPK`, the
+  `duke3d144-*` floppies) re-checks its SHA-256 with `tools/setup-duke3d.sh
+  --grp --check` first and refuses any other `DUKE3D.GRP` (the registered
+  game's has the same name). `make duke3dhdd` and `make duke3dfloppies` both
+  build `build/duke3dsrc.zip`, the pinned commit the release ships beside them.
+- **32-bit i386 compilation and linking.** `apps/duke3d/build32.py` compiles
+  upstream `Engine/src/` (`cache.c`, `draw.c`, `dummy_multi.c`, `engine.c`,
+  `filesystem.c`, `fixedPoint_math.c`, `network.c`, `tiles.c`), `Game/src/`
+  (`actors.c`, `animlib.c`, `config.c`, `console.c`, `control.c`,
+  `cvar_defs.c`, `cvars.c`, `game.c` with `-Dmain=duke_main`, `gamedef.c`,
+  `global.c`, `keyboard.c`, `menues.c`, `player.c`, `premap.c`, `rts.c`,
+  `scriplib.c`, `sector.c`, `sounds.c`), `Game/src/audiolib/` (`pitch.c`, `nodpmi.c`, `gmtimbre.c`), and
+  `apps/duke3d/` (`os88libc.c`, `os88float.c`, `os88_display.c`, `os88snd.c`,
+  `os88mus.c`) with `BASE_CFLAGS` (`clang -target i386-pc-none-elf -m32
+  -march=i386 -mno-mmx -mno-sse -mno-sse2 -mno-80387 -msoft-float
+  -ffreestanding -nostdinc -fno-builtin -fno-pic -fno-pie -fno-stack-protector
+  -fno-asynchronous-unwind-tables -fno-unwind-tables -fomit-frame-pointer
+  -fcommon` and its `-D` platform defines) at `-O2` (`premap.c` compiled with
+  `-O0` per upstream `Game/src/Makefile.am`), rewrites `bswapl` as 386 rotates
+  inside `pushfl`/`popfl` via `fix_486`, runs `check_object(allow_x87)` on
+  every object (no 486+ opcode anywhere; no x87 opcode outside `os88float.c`,
+  whose x87 helpers are gated at run time), and links into `DUKE32.BIN` via
+  `tools/elf32flat.py --base 0x1000 --entry os88_duke_main`.
+
+### 144.2 Package layout, arena, and cooperative coroutine
+
+- `apps/duke3d/duke3d.asm` assembles `DUKE3D.O88` (`OS88_HIGH | OS88_HIGHMEM |
+  OS88_F_ICON | OS88_F_ASSOC`, `.GRP` association, `PKG_MEGA` arm). On non-mega
+  kernels or below `CPU_386` (`cmp al, CPU_386; jb`), `dk_entry` toasts
+  `"Needs kern_mega + 386+"` / `"Needs a 386+ CPU"` and returns `CF = 1`.
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`, sizing dynamically from
+  5,632 KB (`DK_MIN_KB`, 5.5 MB on 8 MB+ machines) up to 16,384 KB (`DK_MAX_KB`),
+  leaving 128 KB of the pool to the kernel.
+- Two-stack cooperative coroutine (`os88_coro_swap`): `host_esp` (16 KB at the
+  top of the arena) handles `SEG_CALL32` commands (`DUKE_CMD_INIT`,
+  `DUKE_CMD_STEP`, `DUKE_CMD_FSX_LOOP`), and `game_stack` (192 KB below it)
+  runs blocking `duke_main()`, yielding back at `_nextpage()`, `_idle()`, and
+  periodic startup progress. `exit()` / `Error()` escapes via `HC_EXIT` and
+  `os88_longjmp` back to `os88_duke_main`.
+- `dk_load_duke32` refuses a `DUKE32.BIN` that ends short of its DM32 header's
+  `bss_start` (a truncated copy), as well as one without the `DM32` magic.
+- Heap headroom guard: `malloc()` reserves 512 KB for post-cache runtime
+  allocations when it carves a request of 512 KB or more from the heap
+  (`BIG_ALLOC_RESERVE`), so `tiles.c`'s `loadpics()` cache-sizing loop settles
+  cleanly without starving `horizlookup` or scripts.
+- There is no positioned write. `HC_FILE_WRITE` at offset 0 creates or
+  truncates (`OSAPI_FILE_WRITE`), at the committed size appends
+  (`OSAPI_FILE_WRITE_SEQ`), and refuses any other offset; the runtime refuses
+  a write anywhere but a file's written end (a seek-back write fails and sets
+  the stream's error) rather than putting the bytes somewhere else.
+
+### 144.3 Display, input, and timer
+
+- Forces 320×200 (`_setgamemode` refuses non-320×200 requests so `game.c`
+  falls back cleanly to 320×200), presenting the 8bpp Build framebuffer in
+  Mode 13h (`OS88_FMT_VGA13`), VESA 8bpp (`OS88_FMT_VESA8`, DAC 16..255),
+  VGA/EGA 4bpp (`OS88_FMT_VGA4`, 4×4 Bayer ordered dither), or 1bpp
+  Hercules/CGA (`OS88_FMT_MONO1`).
+- `Alt+Enter` or `Game > Full Screen` switches between windowed and Mode 13h
+  fullscreen (`OSAPI_FSX_RUN` with `FSXM_VGA13`) without losing game state;
+  without a Mode 13h display the item toasts `"No Mode 13h display"`.
+- `dk_enter_fsx` holds the gfx lock across `OSAPI_FSX_RUN` (§53.1), and
+  nothing draws inside the bracket (`dk_bracket`): `HC_YIELD` and
+  `HC_SET_TITLE` do nothing, and a windowed `HC_PRESENT` (Alt+Enter out) only
+  stages its frame, which the restore's `dk_paint` draws in the desktop mode.
+  Leaving marks the VESA palette dirty; a quit or fault in full screen paints
+  the window's black body instead of the last Mode 13h frame.
+- Keyboard (`OSAPI_KEY_MAP` + `W_ONKEY` latch) injects `0xE0` prefixes for
+  extended navigation keys (`0x47..0x53`) so `keyboard.c`'s `extscanToSC`
+  maps arrows and Home/End/PgUp/PgDn/Ins/Del. Fullscreen mouse motion uses
+  `OSAPI_MOUSE_REL`.
+- 120 Hz `sampletimer()` is driven by `HC_AUDIO_POLL`'s `pit_now` (1,193,182 Hz).
+
+### 144.4 Sound: effects on the Sound Blaster, MIDI music on the OPL chip
+
+- Effects (`apps/duke3d/os88snd.c`): implements Apogee Sound System `FX_*`
+  directly over `SOUND.DRV`'s external DMA ring (§141.6.2, `GUARD_BLOCKS = 3`,
+  10 s gap hold), negotiating SB16 16-bit stereo / SB Pro 8-bit stereo / SB
+  8-bit mono at 11,025 Hz from `OSAPI_SND_CAPS` (`DX` bit 1), with 16 voices,
+  VOC/WAV/raw/looped playback, 3D stereo panning, `PITCH_GetScale`,
+  `FX_SetCallBack`, and graceful silent fallback when no driver is present.
+- Music (`apps/duke3d/os88mus.c`): implements Apogee `MUSIC_*` / `PlayMusic`
+  as a Standard MIDI File (SMF 0 & 1) OPL2/OPL3 sequencer driving the 32 KB
+  `os88_musq_t` timed queue (750 ms lookahead, host `dk_mpump` in
+  `HC_AUDIO_POLL`, between windowed blit bands, and in `dk_mworker`), using
+  `ADLIB_TimbreBank` updated by `D3DTIMBR.TMB` via `MUSIC_RegisterTimbreBank`.
+- Row `duke3dsound` (soak tier, `tests/duke3dsound.py`) boots
+  `build/duke3dauto.img` on QEMU (`sb16` + `adlib`) and verifies the route line,
+  title music on `fm.wav`, menu SFX burst on `fx.wav`, and `os88mus: playing`.
+
+### 144.5 The Wire bundle (`DUKE3D.WPK`)
+
+- `make duke3dbundle` packs `build/DUKE3D.WPK` (version-2 `big` archive, §92.13.1,
+  `tools/os88wire.py --archive --big`, `WIRE_BIGMAX = 16 MB`) with `home = DUKE3D`
+  and `program = DUKE3D.O88` (`WAH_PROGRAM`), containing `COPYING` (GPLv2),
+  `BUILDLIC.TXT` (Ken Silverman Build Engine license), `DUKE32.BIN`, Shareware
+  `DUKE3D.GRP` v1.3D, and `DUKE3D.O88` (~11.15 MB total), verified with
+  `tools/os88wire.py --verify --big`, plus `build/DUKE3D.PIC` (the
+  `WIRE_PICW`×`WIRE_PICH` 1bpp preview, §92.3, cropped at (200,150) from
+  `docs/duke3d/qemu-windowed-e1l1.png` by `tools/os88wire.py --pic`).
+- Intended for a `big` catalog (`WXC_BIG`, `tier = 2` for `386`) on The Wire so
+  users on `kern_mega` (`386+` with a hard disk) can install directly via **Add
+  to Disk**, receive a desktop shortcut (§92.17), and launch immediately.
+
+### 144.6 Multi-floppy installer (`DUKEINST.O88` + `duke3d144-{1..4}.img`)
+
+- `tools/duke3dflop.py` splits `DUKE32.BIN` (`file_idx = 0`) and `DUKE3D.GRP`
+  (`file_idx = 1`) into <=16 KB blocks, raw-DEFLATE compresses each block when
+  smaller (`method = 1`, else stored `method = 0`) with per-block Adler-32, and
+  packs whole blocks greedily across four 1.44 MB FAT12 floppy images
+  (`make duke3dfloppies` -> `build/duke3d144-{1..4}.img`) with no block spanning
+  a disk boundary:
+  - Disk 1 carries `DUKEINST.O88`, `DUKE3D.O88`, `COPYING`, `BUILDLIC.TXT`, and
+    `DUKE3D.P1`.
+  - Disks 2..4 carry `DUKE3D.P2`..`DUKE3D.P4`.
+- Archive part header `DUKE3D.Pk` (16 bytes, little-endian `<4sBBHII`):
+  `magic = "DKP1"`, `disk_num` (`1..4`), `total_disks` (`4`), `block_count` (`u16`),
+  `total_raw_bytes` (`u32`, `len(DUKE32.BIN) + len(DUKE3D.GRP)`), `reserved` (`0`).
+- Block record header (10 bytes, `<BBHHI`): `file_idx` (`u8`), `method` (`u8`,
+  `0 = stored`, `1 = raw deflate`), `comp_len` (`u16`), `raw_len` (`u16`),
+  `adler32` (`u32`), followed by `comp_len` payload bytes.
+- `apps/duke3d/dukeinst.asm` (`DUKEINST.O88`, pure 8086, `OS88_HIGH |
+  OS88_HIGHMEM`, `OS88_REGION_MOVABLE`) runs on both `kern_mega` and
+  `kern_big`, verifies >=12 MB free on the chosen fixed disk (`VK_FIXED`,
+  `AH != VT_FILE`), wraps the install in one `OSAPI_FS_OP`, copies
+  `DUKE3D.O88`/`COPYING`/`BUILDLIC.TXT`, inflates
+  (`apps/duke3d/di_inflate.inc`) and Adler-32 verifies every block
+  into `DUKE3D\DUKE32.BIN` and `DUKE3D\DUKE3D.GRP`, handles wrong-disk rejection
+  and floppy-swap remounts (`FERR_IO` retry), and prompts to add a desktop
+  shortcut (`OSAPI_DESK_ITEM`, §92.17).
+- The payload is appended in 16 KB `WRITE_SEQ` chunks and the small files go
+  through a 16 KB `os88wseq.inc` buffer (`di_outbuf`, idle then), so a target
+  whose cluster is over 16 KB (`OSAPI_FILE_DFREE` `BX` > 32) is refused before
+  anything is written (`"Cluster 32,768 too big"`, §18.4.9).
+- A set is one build's: disks 2..4 must carry disk 1's `total_raw_bytes`
+  (else wrong disk), `file_idx` may not go back, and the bytes written must
+  equal `total_raw_bytes` before `"Duke3D installed"` (else corrupt). An empty
+  drive is a wrong disk, not a bad part.
+- Once the copy has begun, every failure, `Cancel` and a close-box close
+  (refused, then finished from `ONWAKE`, §75.2) delete `DUKE3D.O88`,
+  `DUKE32.BIN` and `DUKE3D.GRP` from the target folder, so a partial install
+  is never launchable.
+- `di_inflate` (`apps/duke3d/di_inflate.inc`, its own `di_inf_*` / `DI_INF_*`
+  names, so it assembles beside `apps/os88inflate.inc`) decodes one raw
+  DEFLATE stream (one archive block, at most 16 KB in and out): `DS = ES` =
+  the package segment with its `DI_INF_WS_SZ`-byte workspace at `DI_INF_WS`
+  (the includer's BSS), `DS:SI` = stream, `DX` = its length, `ES:DI` =
+  output, `CX` = the exact raw length. `CF = 0` when exactly `CX` bytes came out; `CF = 1`
+  on a corrupt, truncated or mismatched stream, with `SP` restored. It
+  clobbers `AX BX CX DX BP SI DI`, keeps `DS`/`ES`, and writes nothing through
+  `CS`. Row `dinflate86` (soak tier, `tests/dinflate86.py`, Unicorn) runs the
+  shipped include against zlib.

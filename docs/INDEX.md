@@ -381,6 +381,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | DRMARCO | `apps/drmario/drmario.asm` | §100 | no |
 | Desk Calendar | `apps/deskcal/deskcal.asm` | §110.3 | yes |
 | Desk Clock | `apps/deskclok/deskclok.asm` | §110.14 | yes |
+| Duke3D Setup | `apps/duke3d/dukeinst.asm` |  | no |
 | EXCITEBIKE | `apps/excitebike/excitebike.asm` | §102 | no |
 | FONT VIEWER | `apps/fontview/fontview.asm` | §90 | yes |
 | FPTEST | `apps/fptest/fptest.asm` |  | no |
@@ -596,6 +597,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 141 | DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`) |
 | 142 | ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`) |
 | 143 | OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`) |
+| 144 | DUKE3D — 32-bit protected-mode Duke Nukem 3D for `kern_mega` on 386+ (`apps/duke3d/`, `DUKE3D.O88`) |
 
 ## docs/
 

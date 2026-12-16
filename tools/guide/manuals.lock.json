@@ -441,6 +441,24 @@
   "strings": "1a85ef959db6ffd7",
   "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
  },
+ "DUKE3D_O88": {
+  "sources": [
+   "apps/duke3d/duke3d.asm",
+   "apps/duke3d/dukeicon.inc"
+  ],
+  "stamped": "924d5304d",
+  "strings": "d1cdd306200fd641",
+  "why": "checked against duke3d.asm: the loading line reads 'Loading Duke Nukem 3D...', the GRP is the double-clicked DUKE3D*.GRP or DUKE3D.GRP in the launch folder (no root-of-C search), and Full Screen without a Mode 13h display toasts rather than greys; sources narrowed to the package itself so installer changes stop marking this page stale"
+ },
+ "DUKEINST_O88": {
+  "sources": [
+   "apps/duke3d/dukeinst.asm",
+   "apps/duke3d/di_inflate.inc"
+  ],
+  "stamped": "924d5304d",
+  "strings": "213df4c549770e1d",
+  "why": "checked against dukeinst.asm: a stopped or failed install removes DUKE3D.O88/DUKE32.BIN/DUKE3D.GRP, and the toasts (12 MB free, 32 KB clusters refused, wrong or empty disk, bad part/corrupt block, DUKE3D not a folder) are listed; di_inflate.inc added as a source"
+ },
  "EMS_DRV": {
   "sources": [
    "drivers/ems"
