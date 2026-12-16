@@ -4414,6 +4414,16 @@ SOAK = [
         "arms: the FS_etier read a byte on, and the vid_tgt test's je made "
         "a JMP, must each fail a case",
         needs=("nasm", "unicorn")),
+    Row("regulus-ammo", "soak", py("tests/unit/t_regulus_ammo.py"), 42.0,
+        "REGULUS-SPEC 13.3 (2026-12-16): THE COCKPIT SHOWS THE GUN'S ROUNDS - "
+        "rrpanel's TS_AMMO on every adapter (7 cells on 320 pixels, 10 on "
+        "Hercules, byte aligned, a cell clear of LOCK) and the ASSEMBLED "
+        "rrvid.bin's vid_ktext under unicorn equal to rrpanel.ammo_text over "
+        "a grid of gun, alt and flare counts at both widths, the field drawn "
+        "only when a count moves (the gun's alone included). Red arms: the "
+        "gun's read a byte on, and the KB compare's je made a JMP, must each "
+        "fail a case",
+        needs=("nasm", "unicorn")),
     Row("regulus-flee-exact", "soak", py("tests/unit/t_regulus_flee.py"), 5.0,
         "REGULUS-SPEC 17.8.4 (RR_SIMVER 58): THE RUNNER IS HELD in the "
         "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "

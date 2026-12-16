@@ -10290,7 +10290,31 @@ Wave 7's instruments (`tools/rrpanel.py`):
 | the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: 1 from the first frame `RRSX_PFLASH` is not 0 until `VID_THIT` = 5 ticks after the last, of 1), `lampon` / `lampoff` | the player was hit - the player's flash is the cockpit's (13.1.1), never the view's. FLT's `FL_FLASHN` is 2 frames, 110-170 ms at 12-18 frames a second and less than that on the glass of a mode that flips (a page shows the lamp in one frame of two), so VID holds it: measured in a flight by keys, lit on the glass for three frames on the CGA and four on a lone Hercules and in mode 0Dh, 7-9 ticks (0.4-0.5 s) from the hit, where it was two frames of a 2-row strip; under a beam that hits every 14 ticks it blinks |
 | `TS_WARN` | text, 4 cells | `MSL!` an enemy missile on you (`RRSXW_MSL`), else `LKD!` the enemy's seeker locked on you (`RRSXW_LOCK`), else blank |
 | `TS_LOCK` | text, 4 cells | your missile lock: blank, `LOCK` locked, and while locking its letters lit as the count rises - `L...`, `LO..`, `LOC.` (`RRSX_PLOCK` x 4 / `RRSX_LOCKT`) |
-| `TS_AMMO` | text, 5 cells | `M3 F2`: the ALT mount's rounds (`-` when it draws on energy) and the flares, a digit each (9 at most) |
+| `TS_AMMO` | text, 7 cells (10 on Hercules; 5 until 2026-12-16) | `R240 M3 F2`: the GUN mount's rounds when it is round-fed (`RRSX_PAMMO`, 0..255; nothing on energy), the ALT mount's rounds (`-` when it draws on energy: shown only with no fed gun) and the flares, a digit each (9 at most); the spaces squeezed out past the field, then the `R` too (`R37M2F5`, `240M2F5`) - `rrpanel.ammo_text` |
+
+**The GUN's rounds (2026-12-16, the owner: "I don't think we are showing
+round ammo ... else I have no idea when I am about to run out. We can take
+the space of M if there are no missiles").** A round-fed gun (THRESHER,
+FOWLER, WARDEN - the ATLAS's stock) shows its rack's count as `R<n>` where
+the ALT's `M-` stood: `R240 F5`. **Both a fed gun and missiles** show all
+three, the field widened for it - 7 cells on the 320-pixel screens (the
+LOCK, the shared gauge and the warning each 8 px right, WARN's end 4 px
+short of the well's; a text's x stays a multiple of 8, VP's bytes) and 10
+on Hercules (LOCK 24 px right in its well): `R240 M2 F5` on Hercules,
+`R240M2F5` would be 8 so the 320-pixel form drops the `R` as well there
+(`240M2F5`; `R37M2F5` below 100) - the counts' letters part them, and the
+gun's count is the one that leads. A count the field would not hold is
+never cut. **The key**: the ALT's rounds and the flares stay `RPC_KA`'s
+(two bytes and the no-producer 0FFFFh apart), the GUN's goes in `RPC_KB`,
+a new one making KA differ - so the field is looked at as before and drawn
+only when a count moves, and `vid_text` puts only the cells that changed:
+a burst of fire is one to three cells a frame of change, the same order as
+the flare digit's. Bytes: +106 in each of VID's three builds (`rrvid`
+9,839 -> 9,945, `rrvidc` 9,318 -> 9,424, `rrvp` 9,778 -> 9,884: the key
+arm's KB compare and the formatter's number, squeeze and R drop), read with
+the cockpit, never resident; `t_regulus_ammo` (the row `regulus-ammo`)
+holds the assembled field to `ammo_text` over 120 counts at both widths,
+with two red arms.
 
 The texts are `IT_STEXT` on 320x200 - the SMALL FONT (13.4) - and plain
 `IT_TEXT` on Hercules, whose 8x8 glyphs are its own small size. The first
@@ -25810,7 +25834,16 @@ utility's name and mode (`PASSIVE`); a part's name, `MASS` and its
 effects, the SHIELD's and PLANT's upgrades. The panel's GUN and ALT are the
 weapons' own words (`mount_word`: the LABEL and the rack's rounds, `LRC2`,
 on 320 pixels; the NAME on Hercules, `LURCHER 2`), the SHIP tab's GUN and
-ALT rows their names. The fitted ship's numbers on every page are
+ALT rows their names. *(2026-12-16, the owner: the panel's GUN and ALT show
+a racked mount's RESERVE (`RRSH_RSV`, 12.7: what refills the rack when an
+encounter ends, `EVT_RELOAD`) in place of the rack's rounds, which are the
+cockpit's `TS_AMMO` now (13.3): `LRC+4` on 320 pixels (the five-cell
+value; past it the reserve alone, `+720`), `LURCHER+4` on Hercules (past
+its ten cells the LABEL for the NAME, `THR+720`); an energy mount its
+word alone; on 320 pixels a five-cell value meets the label, `ALTLRC+4`,
+told apart by the label's ink as `FWL99` was. STN's `st_mword`, -2 bytes
+(the rack's arm it replaces was longer: `rrstn.bin` 50,644 -> 50,642; a
+first form with a space on Hercules was 11 more, past STN's ratchet).)* The fitted ship's numbers on every page are
 `fit_view` with the upgrades: CAPACITY's shield, OUTPUT's plant, STORE's
 energy (11.2).
 

@@ -3212,8 +3212,11 @@ st_mkind:
     ret
 
 ; st_mword - AL = a mount: the panel's word for it onto st_vb (rrship
-; mount_word): lo its LABEL and its rack's rounds (if both fit five), the
-; Hercules its NAME and the rounds (if both fit ten); NONE for an empty mount
+; mount_word): lo its LABEL, the Hercules its NAME; a mount with a rack its
+; RESERVE after it, '+n' (2026-12-16, the owner: what refills the rack when
+; a fight ends) - on 320 pixels the reserve alone past five cells ("LRC+4",
+; "+720"), on Hercules the LABEL for the NAME past ten ("LURCHER+4",
+; "THR+720"); NONE for an empty mount
 st_mword:
     mov [st_t2], al
     call st_dclr
@@ -3221,44 +3224,51 @@ st_mword:
     jc .none
     mov [st_t1], ah             ; (the rack's full: 0 none)
     call st_wnm                 ; (its item's NAME, LABEL)
+    push si
     call st_ishrc               ; (keeps SI)
     jne .lo
     call st_dcat10
-    cmp byte [st_t1], 0
-    je .v
-    call st_dblen
-    push cx                     ; (the name's length)
-    call st_dsp
-    call .n
-    call st_dblen
-    pop bx
-    cmp cx, 10                  ; the name alone past the field's ten cells
-    jbe .v                      ; (THRESHER 240 wrote over GUN's label)
-    mov byte [st_db + bx], 0
-    jmp short .v
+    call .rs
+    cmp cx, 10
+    jbe .p
+    pop si
+    push si
+    call st_dclr
+    call .lab
+    jmp short .r
 .lo:
-    add si, 10
-    mov cx, 3
-    call st_dcatn
-    cmp byte [st_t1], 0
-    je .v
-    call .n
-    call st_dblen
+    call .lab
+    call .rs
     cmp cx, 5
-    jbe .v
-    mov byte [st_db + 3], 0
+    jbe .p
+    call st_dclr
+.r:
+    call .rs
+.p:
+    pop si
     jmp short .v
 .none:
     mov si, st_s_none
     call st_dcat
 .v:
     jmp st_dbv
-.n:
+.lab:                           ; SI's row's LABEL
+    add si, 10
+    mov cx, 3
+    jmp st_dcatn
+.rs:                            ; the rack's reserve, if a rack -> CX = st_db's
+    cmp byte [st_t1], 0         ; length (SI, BX clobbered)
+    je .len
+    mov al, '+'
+    call st_dch
     call st_ess
     mov bl, [st_t2]
     xor bh, bh
-    mov al, [es:SHIP + RRSH_AMMO + bx]
-    jmp st_dnum
+    shl bx, 1
+    mov ax, [es:SHIP + RRSH_RSV + bx]
+    call st_dnumw
+.len:
+    jmp st_dblen
 
 ; st_ustats - AL = a slot: the stats it can buy a grade of, in the form's
 ; order (rrship._ups_of) -> st_ust, [st_usn] of them; DL, DH its bytes
