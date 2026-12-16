@@ -3657,7 +3657,7 @@ w16_ppaint:
 .bar:
     mov si, [w16_pfosw]
     cmp si, [w16_win]
-    jne .out
+    jne .pops                       ; (a dialog's: its TrackPopupMenu popup)
     mov ax, [w16_dmg + 2]           ; the bar, if the damage reaches it, and
     cmp ax, [w16_ctop]              ;   the menu loop's popups over it all
     jge .pops
@@ -3665,6 +3665,13 @@ w16_ppaint:
 .pops:
     cmp byte [w16_mtrk], 0
     je .out
+    mov ax, [w16_mosw]              ; only in the window the popups are in:
+    or ax, ax                       ;   a dialog's for its TrackPopupMenu
+    jnz .pw                         ;   (124.34.10.2), else the main one
+    mov ax, [w16_win]
+.pw:
+    cmp si, ax
+    jne .out
     LCALL w16_mrepaint
 .out:
     mov byte [w16_inwp], 0

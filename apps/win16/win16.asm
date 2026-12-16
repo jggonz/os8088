@@ -854,6 +854,8 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_msw, 2           ; the pending message's wParam, lParam
     W16BSS w16_msl, 4
     W16BSS w16_msli, 1          ;   its index + 1 (0: none)
+    W16BSS w16_mpn, 1           ; the WM_PAINTs this selection pumped
+    W16BSS w16_mosw, 2          ; the popups' os8088 window, 0: w16_win's
     W16BSS w16_maccr, 1         ; ...its accelerator is right-aligned ('\a')
     W16BSS w16_mlw, 2           ; layout: the width, a line's height
     W16BSS w16_mlh, 2

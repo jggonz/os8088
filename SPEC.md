@@ -262590,6 +262590,92 @@ image's `w16_mparsei`); part 9 +430 (kern_mega 43,305 -> 43,735; real mode
 Rows: `win16menu` and the WordPerfect boot rows that draw its menus; a fixture
 for the message sequence is not written.
 
+##### 124.34.10.1 The menu loop paints, names a title first, and BeginPaint on a valid window draws *(WIN16-WPWIN UI, menu2)*
+
+This supersedes the "open" notes above on the paint pump. Three changes make
+WordPerfect's help line appear while a menu is up (VGA, Tools opened with
+Alt+T: "Use tools to assist in creating and editing your document" at the
+status bar's left, where Windows 3.1 writes it).
+
+**The loop dispatches WM_PAINT.** Windows' menu loop (Wine's
+`MENU_TrackMenu`) dispatches every message it does not handle itself, the
+WM_PAINT that GetMessage makes for an invalid window included. WIN16's loop
+is driven by os8088's callbacks, not by a queue, so it does the one part that
+matters: when `w16s_msel` (part 9) finds the selection unchanged and the loop
+still running, `w16s_mpfind` picks the window GetMessage would paint
+(`w16_nextmsg`'s rule: the task's, invalid and shown, the highest invalid
+one it is in, the MDI children above it owed the overlap through
+`w16i_above`), and SENDS it `WM_PAINT` with the loop's continuation
+(`w16_mt_sel`), so the next turn looks again. Two limits: a window whose
+invalid part meets an open popup or its shadow (`w16s_mpunder`, screen
+coordinates, like `w16_cbunder` for a dropped list) waits for the loop's end,
+because WIN16's DC clips to one rectangle and would paint over the popup and
+its bank; and at most `W16_MPMAX` (4) paints are sent for one selection
+(`w16_mpn`, reset when the selection changes), so a window that never
+validates cannot hold the loop - the earlier pump's freeze was of that kind.
+Other queued messages (posted messages, timers) are still not dispatched
+during the loop.
+
+**A popup's title is named before its first item.** Windows sends
+`WM_MENUSELECT` for a bar title (MF_POPUP, wParam the popup's HMENU) and then
+for the item its popup opens on. WIN16 named only the deepest selection, so a
+keyboard open (Alt+T, F10 and arrows) skipped the title. WordPerfect's filter
+hook (`WPCSHAR1` segment 8, its `WM_MENUSELECT` case at 5C9h) keeps the help
+line's state from the title's message - it sets its "menu up" flag
+(DS:1394h) and calls the prompt function for the title - so without it no
+item ever had a prompt. `w16s_msel` now names, when the deepest selection is in
+a popup not yet named, the item that opened it (the bar's title, or the
+parent popup's item) first; the next turn names the item.
+
+**BeginPaint on a valid window clips to the client.** WordPerfect draws the
+prompt from inside its status bar's WM_PAINT with a nested
+`BeginPaint`/`DrawText`/`EndPaint` on a window that is no longer invalid.
+`w16_dcopen` gave such a DC an empty clip, so nothing was drawn and the bar
+went blank. Windows' BeginPaint with no update region answers an empty
+rcPaint but a DC that draws on the client; `w16_dcopen` now does the same
+(rcPaint 0,0,0,0, the clip the client cut by its ancestors and the children it
+clips; `w16_dcpaint` 2 marks it).
+
+**Open.** (1) The ITEM prompts (File > New: "Create a new document in a new
+window") do not appear yet: on an item, WordPerfect's hook goes on to
+`WPCSHAR1` 255:0572h with the MSG's point only when its "button was down"
+flag (DS:1396h) is clear and DS:1398h is not negative; the flag is set from
+`GetKeyState(VK_LBUTTON)` at the title and cleared only by a `WM_LBUTTONUP`
+the hook sees with MSGF_MENU, and its `WM_MOUSEMOVE` case follows the pointer
+only while the button is down. Feeding the hook the loop's mouse and key
+messages with their points (Windows calls `CallMsgFilter(MSGF_MENU)` for each)
+is the next step; the image needs the pointer kept during the loop
+(`w16_mx`/`w16_my` are not written while the loop runs). (2) The help text's
+ground is white where Windows' is the bar's grey. (3) A pointer moved
+without the button over a popup that a click opened does not select (os8088
+gives the loop drags, not hover moves).
+
+##### 124.34.10.2 A TrackPopupMenu popup from a dialog is drawn in the dialog's window *(WIN16-WPWIN UI, menu2)*
+
+The loop's popups were always drawn in, banked from, clipped to and hit-tested
+against the program's main os8088 window (`w16_win`), so a popup that a dialog
+asked for (WordPerfect's Open File > Options) lay under the dialog. Windows
+draws it on top. `w16u_trackpop` (part 11) now sets `w16_mosw`: the os8088
+window of the hWnd's top-level window when that is not the main one (a
+modeless or modal dialog), else - the main window, with a modal dialog up -
+the innermost modal dialog's (`w16_inmodal`), else 0 for the main window.
+`w16_mowin` (part 3) answers `w16_mosw` or `w16_win`, and `w16_mgon`,
+`w16_mpsave`, `w16_mpopopen` and `w16_mrel` use it, so the popup is placed in
+that window's content, banked and clipped there, and the screen point of a
+press is made relative to it. `w16_mpinval` invalidates the dialog (no bar)
+for a popup whose bank is stale; `w16_mbardraw` always draws the main
+window's bar; `w16_ppaint` redraws the popups only for a W_PAINT of their own
+window (`w16_mosw`, or `w16_win` when it is 0); the bar's loop
+(`w16_mtbegin`) sets `w16_mosw` 0. A popup still cannot leave its window
+(it is kept inside the content, §124.11). Rows: `win16vbuser` (TrackPopupMenu
+from a top-level window: unchanged path); no row yet calls it from a dialog.
+
+Cost (both arms, against 9579d743b): image +28 and bss +3 (kern_mega
+39,167 + 25,740 -> 39,195 + 25,743; real mode 36,978 + 27,578 -> 37,006 +
+27,581); part 3 +55 kern_mega (64,809 -> 64,864), +52 real mode (64,072 ->
+64,124); part 9 +378 (kern_mega 44,195 -> 44,573; real mode 22,609 ->
+22,987); part 11 +52 (kern_mega 1,050 -> 1,102; real mode 1,048 -> 1,100).
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
