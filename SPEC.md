@@ -262360,10 +262360,26 @@ disassembly (`WPCSHAR1.DLL` segment 13) and two experiments say:
   `DefFrameProc` and no child procedure running, so there is nothing for
   WIN16's `DefFrameProc` to forward.
 
-The next step is the hook procedure itself (`WPCSHAR1` segment 13, called from
-`SetWindowsHook(-1, ...)` in segment 27) and what it does with each message
-of a menu loop: the loop would call `w16d_mhook`'s way with MSGF_MENU for every
-message it handles. Not done.
+**The hook is the help line's route (found, last step open).** WordPerfect's
+app-wide filter hook (`APPHOOKFILTERFUNC`, `WPCSHAR1.DLL` ordinal 49,
+segment 8 offset 548h) takes nCode 0 or 2 (MSGF_MENU) and switches on
+`MSG.message`, with `WM_MENUSELECT` (11Fh) among its cases: wParam the item,
+lParam the flags and the HMENU, a zero HMENU with 0FFFFh flags the close. The
+menu manager's prompt callback (`MNUDEFAULTPROMPTFUNC`, kept in the app record
+at +22Ch) draws the text. So `w16s_msel` first calls the task's `WH_MSGFILTER`
+chain with nCode MSGF_MENU and a MSG of `WM_MENUSELECT` (hwnd the owner, wParam,
+lParam as below, `w16_mshk` marking that the send follows), then sends the
+message to the frame as before. With that, on a title's selection WordPerfect
+runs `LoadString`, `LockResource` and `InvalidateRect`, and on a later paint
+`GetWindowDC`, `SelectObject`, `SetBkMode` and `DrawText`: the prompt is made.
+It does not show during the loop: `InvalidateRect` only marks the window, and
+WM_PAINT reaches a program from its message loop, which is not running while
+`DefWindowProc` waits in the menu loop (Windows' loop dispatches paints). A
+pump that sent WM_PAINT to an invalid window of the task from the loop's tail
+drew the status bar blank and then left the screen frozen on the open menu, so
+it is not in the tree. Open: the paint pump (and WordPerfect's own
+`WM_MOUSEMOVE`/key cases of the same hook, which the loop would feed for each
+mouse and key message); the status text is therefore still not visible.
 
 **A release picks only the focused item.** `w16_mup` picks the item under the
 release only when it is that level's selected one (`MP_SEL`), as Wine's

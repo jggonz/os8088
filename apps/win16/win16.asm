@@ -844,6 +844,9 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_mmch, 1
     W16BSS w16_mhelp, 1
     W16BSS w16_mslm, 2          ; the item WM_MENUSELECT last named: its menu,
+    W16BSS w16_mshk, 1          ; the hook was called: the send is next
+    W16BSS w16_msw, 2           ; the pending message's wParam, lParam
+    W16BSS w16_msl, 4
     W16BSS w16_msli, 1          ;   its index + 1 (0: none)
     W16BSS w16_maccr, 1         ; ...its accelerator is right-aligned ('\a')
     W16BSS w16_mlw, 2           ; layout: the width, a line's height
