@@ -132,10 +132,33 @@ inside it, and the title's text, is compared with Windows.
 | U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu, **I** (124.34.10) |
 | U7 | Selecting a menu item shows its help line in the status bar (`WM_MENUSELECT`) | The status bar does not change | menu, menu2, **I** for a menu title (124.34.10.1). An item's own prompt needs popups that are windows (WordPerfect hit-tests #32768 windows): open |
 | U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg2, **I** (124.34.11) |
-| U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg2 (b00bb81ea, held for the popup-task fix) |
+| U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg2, menu2, **I** (124.34.11, 124.34.10.3: the hook chain fault Options exposed) |
 | U10 | Opening the Tools menu after the Layout menu works | `WPWIN 0D at 10C4:882C`: WordPerfect is closed | crash, **I** (124.34.4.22). Speller then reports "Unable to locate Speller": an IPC difference, open |
 
 Screenshots of both machines are in `~/Repos/wpwin-logs/ui/` (outside git).
+
+**The reference was Windows 3.0.** `win16ref/wpw` (every `w31-*` shot above)
+has Windows 3.0's USER, GDI and WIN.COM, and the shared `win16ref/w31` is an
+unfinished 3.1 install (Setup lost step with its disk prompts: no WIN.COM,
+`shell=setup.exe`). The QA pass below is against a complete Windows 3.1
+(Express Setup, no printer) with WordPerfect's directories and INI files
+copied on, VGA and EGA (`ega.drv`, the EGA "B" fonts; WordPerfect installed
+only its VGA display DLL, so the EGA machine runs `WPWPVGA.DLL` under the
+EGA name, as ours does). Inside WordPerfect, 3.0 and 3.1 differ only in the
+title's *- unmodified* and in 3.1 showing the help line.
+
+#### QA against Windows 3.1 (2026-12-16, merged head)
+
+| # | Seen on ours | Windows 3.1 | Adapter |
+|---|---|---|---|
+| Q1 | The help line is drawn on a white box | On the status bar's grey | VGA, EGA |
+| Q3 | A popup with right-aligned shortcuts is as wide as its widest label plus its widest shortcut (Tools 256 px, Edit 240) | As wide as its widest whole item (174, 199) | all |
+| Q4 | The Files list's scroll bar has no thumb | A thumb | all |
+| Q5 | WordPerfect's *Save changes* icon is blue | Green | VGA |
+| Q6 | WordPerfect's buttons have grey faces | White: on a screen 350 rows high WordPerfect turns its grey look off (NUMCOLORS > 2 and SM_CYSCREEN > 350) | EGA |
+| Q7 | The dialog face is larger and bolder | Windows' EGA strikes | EGA |
+| Q8 | The highlighted menu item is black | Dark blue (COLOR_HIGHLIGHT) | colour |
+| - | Menu greying, the editor, Courier, Open File's layout, the *Save changes* box's size, the maximized frame and document | Match | VGA |
 
 ### Second round (SPEC §124.34)
 
