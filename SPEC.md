@@ -262680,6 +262680,17 @@ window (`w16_mosw`, or `w16_win` when it is 0); the bar's loop
 (`w16_mtbegin`) sets `w16_mosw` 0. A popup still cannot leave its window
 (it is kept inside the content, §124.11). Rows: `win16vbuser` (TrackPopupMenu
 from a top-level window: unchanged path); no row yet calls it from a dialog.
+Checked by hand with dlg2's Options button (124.34.11) applied: WordPerfect's
+Options popup draws in the Open File dialog, on top, under the button.
+
+**Open.** Moving in that popup (Down), Esc or a pick still ends in a #GP
+("WPWIN 0D at ..."). It is NOT a second task's: WordPerfect (WPWINFIL.EXE) is
+one WIN16 task and the loop runs in it. The faulting CS is WIN16's own image
+(a wild return into it), and the last call is DefHookProc from WordPerfect's
+MSGF_MENU hook. TrackPopupMenu runs there inside the modal dialog loop, so
+the hook's callback and DefHookProc's nested one stand on three host waits;
+which frame `w16_cont_ret` / `w16_mhpost` resumes there is the next thing to
+check.
 
 Cost (both arms, against 9579d743b): image +28 and bss +3 (kern_mega
 39,167 + 25,740 -> 39,195 + 25,743; real mode 36,978 + 27,578 -> 37,006 +
