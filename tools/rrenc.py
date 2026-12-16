@@ -104,6 +104,9 @@ ODDS_GATE = 26          # 10.2%: a gate arrived at, or arrived THROUGH (a lane)
 
 ENC_SALT = 0xE7C3       # the run-start roll's stream (mix(gseed, ENC_SALT))
 ROLL_SALT = 0x3A5D      # the arrival roll's (mix(mix(gseed, node), poi ^ ROLL_SALT))
+BCN_SALT = 0x6B1E       # (23.4.3.1, 2026-12-16) A BEACON'S SHORT: its own stream
+ODDS_BSHORT = 77        # ...whose first draw < 77 (30.1%) keeps the interception;
+                        # else it is NOT ARMED and fires on the ARRIVAL, held
 STAND_UNIT = 64         # SHORT's `stand` byte in su (64 su = 6,400 km nominal)
 
 REC_BYTES = 16
@@ -425,11 +428,12 @@ PCM_SHORT = PCM_PLACES & ~(1 << (N.K_STATION - 1))  # a ship comes out short of 
 # guest slot - a belt, a beacon, a wreck, a comet, and every SITE (a site's
 # POI is one of those kinds). A SHIP there at the fire makes the place HELD
 # (built, 23.4.3, 23.16.5): no local object while the ship is here, the
-# place drawn as its FORM - so a BEACON, which has no form, takes no ship on
-# an ARRIVE (held_ok: the pack builder refuses it).
+# place drawn as its FORM. (23.4.3.1, 2026-12-16, the owner: "the standard
+# way to handle things") A BEACON, which has no form, is held all the same:
+# not drawn while the ship is here, placed ARRIVE_HU ahead once it is gone -
+# so an area never draws a beacon AND its backdrop AND a ship.
 PCM_PROPS = (1 << (N.K_BELT - 1)) | (1 << (N.K_BEACON - 1)) | (1 << (N.K_WRECK - 1)) | \
     (1 << (N.K_COMET - 1)) | (1 << PC_SITE)
-PCM_FORMLESS = 1 << (N.K_BEACON - 1)
 HELD_BUILT = True
 ENCDIR = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters')
 CHUNK_CAP = 4608        # a chunk's STORED bytes at most (the builder's cut, 23.6.1;
@@ -1686,13 +1690,61 @@ def set_by(sid):
     return next(sd for sd in SETS if sd['id'] == sid)
 
 
-def held_ok(r):
-    """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a place with no
-    FORM to hold it by (a beacon) - and at no PROP place at all while the
-    held place is unbuilt"""
+def held_ok(r, built=None):
+    """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a PROP place
+    while the held place is unbuilt (`built`: HELD_BUILT). (23.4.3.1,
+    2026-12-16) A beacon - no FORM to hold it by - was refused here until
+    this date; it is held like any prop place now (drawn as nothing while
+    the ship is here)"""
     if r['trig'] != TRIG_ARRIVE or r.get('spawn', SP_NONE) == SP_NONE:
         return True
-    return not r['places'] & (PCM_FORMLESS if HELD_BUILT else PCM_PROPS)
+    return (HELD_BUILT if built is None else built) or not r['places'] & PCM_PROPS
+
+
+def short_kept(gseed, node, poi_i, poi):
+    """(23.4.3.1, 2026-12-16; NAV's ne_arm) whether a pool SHORT record
+    waiting at POI `poi_i` (`poi` its dict or 16 bytes) is ARMED at the
+    departure - an INTERCEPTION at its stand-off. Every class but a BEACON:
+    yes. A beacon (class BEACON: a beacon SITE is class SITE, and a mission
+    STEP is armed as before): its own stream, mix(mix(gseed, node), poi ^
+    BCN_SALT), whose first draw < ODDS_BSHORT keeps it; else it is not armed
+    and the ARRIVAL fires it (23.13.2 8: a SHORT met as an arrival), its
+    ship placed as an arrival's and the beacon HELD (23.4.3). The owner:
+    an encounter at the beacon makes sense - a beacon is broadcasting -
+    with interceptions kept, but no longer nearly always"""
+    if place_class(poi) != N.K_BEACON - 1:
+        return True
+    G = _gal()
+    return G.Stream(G.mix(G.mix(gseed, node), poi_i ^ BCN_SALT)).draw() < ODDS_BSHORT
+
+
+def beacon_mix(gseeds, raw, ram_bytes):
+    """(23.4.3.1) THE BEACON MIX over galaxies `gseeds` off the built pack
+    `raw` at `ram_bytes`: every beacon POI (class BEACON) of every node, the
+    first arrival (no bits): -> Counter of 'beacons', 'none', 'short' (an
+    interception, short_kept), 'here' (the encounter AT the beacon: an
+    ARRIVE record, or a SHORT not armed), 'here_ship' (of those, a ship)"""
+    from collections import Counter
+    c = Counter()
+    for gs in gseeds:
+        g = _gal().galaxy(gs)
+        pool = ram_load(gs, g, raw, ram_bytes)['pool']
+        for nd in range(len(g['nodes'])):
+            sy, pois = system_places(g, gs, nd)
+            h, t = g['nodes'][nd]['faction'], g['nodes'][nd]['tier']
+            for i, p in enumerate(pois):
+                if place_class(p) != N.K_BEACON - 1:
+                    continue
+                c['beacons'] += 1
+                e = poi_entry(gs, nd, i, p, h, t, pool, 0, pois=pois)
+                if e is None:
+                    c['none'] += 1
+                elif pool[e]['trig'] == TRIG_SHORT and short_kept(gs, nd, i, p):
+                    c['short'] += 1
+                else:
+                    c['here'] += 1
+                    c['here_ship'] += bool(pool[e].get('spawn', SP_NONE) & 7)
+    return c
 
 
 RRMDL_OWN = 5           # (rrabi.inc) a model below it is R3D's own: the station, the pod
@@ -3903,14 +3955,21 @@ def selfcheck():
     chk([card_pilot(c) for c in range(6)] == [R_.rrfac.pilot_id(R_._RS.PILOTS[c]['name'])
                                                for c in range(6)],
         'a card\'s pilot id is rrfac\'s (ENC_PILOTK + the card, 25.1)')
-    # RED ARM: a SHIP on an ARRIVE at a place with no FORM (a beacon) is
-    # refused - the HELD place has nothing to draw it by (23.4.3)
+    # (23.4.3.1, 2026-12-16) a SHIP on an ARRIVE at a BEACON builds: the
+    # beacon is held as any prop place. RED ARM: the held place unbuilt
+    # (HELD_BUILT False) refuses it
+    global HELD_BUILT
     held = dict(set_by(1), recs=(dict(CORE[3], places=1 << (N.K_BEACON - 1)),))
+    chk(build_set(held)[1][0]['places'] == 1 << (N.K_BEACON - 1),
+        'a ship at a beacon on arrival builds (the beacon held, 23.4.3.1)')
+    HELD_BUILT = False
     try:
         build_set(held)
-        chk(False, 'a ship at a beacon on arrival is refused')
+        chk(False, 'RED ARM: with the held place unbuilt a ship at a beacon on arrival is refused')
     except ValueError:
         pass
+    finally:
+        HELD_BUILT = True
     chk(build_set(set_by(6 + MREG_EID))[1][set_by(6 + MREG_EID)['recs'].index(ENC_TRAD)]['places']
         & (1 << (N.K_BELT - 1)),
         'a SHORT ship at a belt is allowed (the place stays distant)')
@@ -4236,14 +4295,26 @@ def selfcheck():
         'the shipped records fire at planets and suns, never at a station (%s)' % dict(fires))
     # (23.4.3) THE HELD PLACE: a ship at the place arrived at whose object is a
     # prop; not R3D's own model, not elsewhere, not with no ship; a beacon
-    # (no form) takes no ship on an ARRIVE
+    # (no form) held as any prop place (23.4.3.1, 2026-12-16)
     chk(held_fire(SP_CIVIL, 6, 6, N.K_BELT, 16) and not held_fire(SP_CIVIL, 6, 6, N.K_STATION, 3)
         and not held_fire(SP_NONE, 6, 6, N.K_BELT, 16) and not held_fire(SP_HOLD, 6, 0xFF, N.K_BELT, 16)
         and not held_fire(SP_HOLD, 6, 6, 0, 0), "the held place: rrenc.held_fire")
-    chk(not held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BEACON - 1)))
+    chk(held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BEACON - 1)))
         and held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BELT - 1)))
         and held_ok(dict(trig=TRIG_SHORT, spawn=SP_HOLD, places=PCM_SHORT)),
-        'the held rule: no ship on an ARRIVE at a beacon; a belt holds')
+        'the held rule: a ship on an ARRIVE at a beacon or a belt holds it (23.4.3.1)')
+    chk(not held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BEACON - 1)), built=False)
+        and held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_NONE, places=PCM_PROPS), built=False),
+        'RED ARM: the held place unbuilt refuses a ship on an ARRIVE at a prop place')
+    # (23.4.3.1) A BEACON'S SHORT: kept an interception by its own stream
+    # (about 30%), every other class always; the share holds over 2,048 POIs
+    bp = dict(kind=N.K_BEACON)
+    kept = sum(short_kept(gs, nd, i, bp) for gs in (7, 0x2A17) for nd in range(64) for i in range(16))
+    chk(all(short_kept(7, nd, i, dict(kind=k)) for nd in range(8) for i in range(16)
+            for k in (N.K_PLANET, N.K_BELT, N.K_COMET))
+        and short_kept(7, 0, 0, dict(kind=N.K_BEACON, site=1))
+        and 0.25 < kept / 2048 < 0.35,
+        'a beacon\'s SHORT kept %d of 2048 (ODDS_BSHORT %d); every other class kept' % (kept, ODDS_BSHORT))
     # (23.20) THE SPLIT: THE MISSION REGION is the pack's last rows, every
     # mission's set SF_MREG and never rolled; every run loads all of it into
     # THE MISSION SEGMENT at MPLACE + its offset in the region (its pool rows'

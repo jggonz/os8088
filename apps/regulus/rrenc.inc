@@ -75,6 +75,10 @@ ODDS_NOTHING equ 205                ; (23.5.1: the owner's numbers, 256ths)
 ODDS_SOME   equ 26
 ODDS_GATE   equ 26
 ROLL_SALT   equ 3A5Dh
+BCN_SALT    equ 6B1Eh               ; (23.4.3.1, 2026-12-16) A BEACON'S SHORT:
+ODDS_BSHORT equ 77                  ; its own stream's first draw < 77 keeps the
+                                    ; interception (30%); else it fires on the
+                                    ; ARRIVAL, the beacon HELD (rrenc.short_kept)
 CHUNK_STORE equ 0FFh                ; (E1-E2: the topic store - no record since E3)
 STAND_SHORT equ 24                  ; x 64 su (STAND_UNIT)
 
@@ -186,6 +190,21 @@ ne_draw:
     mov al, ah
     ret
 
+; ne_strm - BX = a salt: THE STREAM mix(mix(gseed, node), [NE_I] ^ salt)
+; (rrgal.Stream, mix; 23.5.2) into NE_SEED -> AL its first draw. Clobbers
+; AX BX DX
+ne_strm:
+    push bx
+    mov ax, [RN + RRRN_GSEED]
+    mov bl, [RN + RRRN_NODE]
+    xor bh, bh
+    call g_mix
+    pop bx
+    xor bl, [NE_I]                  ; (a POI < 16: the salt's low byte)
+    call g_mix
+    mov [NE_SEED], ax
+    jmp short ne_draw
+
 ; ne_entry - BL = a POI of RRST_SYS, AL = 1 when it is arrived THROUGH (a
 ; lane's gate) -> CF=0 AL = the record waiting there (the pool's index); CF=1
 ; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3; a
@@ -239,16 +258,8 @@ ne_entry:
     mov ah, ODDS_NOTHING
 .o:
     mov [NE_ODDS], ah
-    mov ax, [RN + RRRN_GSEED]       ; THE STREAM: mix(mix(gseed, node), poi ^
-    mov bl, [RN + RRRN_NODE]        ; ROLL_SALT)
-    xor bh, bh
-    call g_mix
-    mov bl, [NE_I]
-    xor bh, bh
-    xor bx, ROLL_SALT
-    call g_mix
-    mov [NE_SEED], ax
-    call ne_draw                    ; THE ROLL
+    mov bx, ROLL_SALT               ; THE STREAM, and its first draw THE ROLL
+    call ne_strm
     cmp al, [NE_ODDS]
     jae .no
     xor di, di                      ; THE PICK: the eligible weights' sum...
@@ -1446,6 +1457,14 @@ ne_arm:
 .t:
     cmp al, TRIG_SHORT
     jne .x                          ; (an ARRIVE waits for the arrival)
+    cmp byte [NE_CLS], NVK_BEACON - 1   ; (23.4.3.1) A BEACON'S: kept an
+    jne .s                          ; interception when its own stream says,
+    push ax                         ; else NOT ARMED - the arrival fires it,
+    mov bx, BCN_SALT                ; the beacon HELD (rrenc.short_kept; a
+    call ne_strm                    ; step, a beacon SITE: as before)
+    cmp al, ODDS_BSHORT
+    pop ax
+    jae .x
 .s:
     mov [NE_STAND], ah              ; (the jump's ticks read it here)
     mov al, [NE_I]
