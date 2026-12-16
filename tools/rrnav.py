@@ -926,7 +926,37 @@ PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + seed bit PICK_BIT] -> pilot id
 # odds are about PARLEY_ODDS / 256 and a replay holds them.
 PARLEY = {f: (0, 2) for f in range(1, _F.F_N)}  # faction -> the ship rows that parley
 PARLEY_ODDS = 128               # ...of 256: about half of those interceptions
-DEMAND = (150, 200, 300, 400, 600, 800, 1100, 1500)    # V0: the demand by tier
+# THE DEMAND (V0) by the node's tier (REGULUS-SPEC 20.8.1). 150 .. 1500 until
+# 2026-12-16 - 60% of the poorest background's 250 CR start at tier 0, and
+# never moved when jump fuel went to 400 (round 4). The owner: "Bribes for
+# fights are too expensive at the start of the game; lets scale them by
+# tier ... paying at the wrong time ... might end your run". CHEAP EARLY,
+# BITING LATE (t_regulus_talk holds the shape): tier 0 at most a tenth of
+# the poorest start, tiers 0-2 at most a quarter of a jump-fuel unit, rising
+# every tier, tier 7 at least two units (the honest WREN's median bank on
+# arrival there ~2,500 CR: about a third of it).
+DEMAND = (25, 40, 75, 125, 200, 350, 550, 850)
+
+
+def demand_bad(d=DEMAND):
+    """(20.8.1) THE DEMAND's shape -> its faults (empty: cheap early, biting
+    late): tier 0 past a tenth of the poorest background's start; tiers 0-2
+    past a quarter of a station's jump-fuel unit; not rising every tier;
+    tier 7 under two units"""
+    import rrship as SH
+    pj, start = SH.FUEL['price_j'], min(b['credits'] for b in SH.BACKGROUNDS)
+    out = []
+    if len(d) != 8:
+        out.append("%d tiers, not 8" % len(d))
+    if d[0] * 10 > start:
+        out.append("tier 0's %d past a tenth of the poorest start (%d)" % (d[0], start))
+    out += ["tier %d's %d past a quarter of a jump-fuel unit (%d)" % (t, d[t], pj)
+            for t in range(3) if d[t] * 4 > pj]
+    out += ["tier %d's %d does not rise past tier %d's" % (t, d[t], t - 1)
+            for t in range(1, len(d)) if d[t] <= d[t - 1]]
+    if d[-1] < 2 * pj:
+        out.append("tier 7's %d under two jump-fuel units (%d)" % (d[-1], 2 * pj))
+    return out
 
 
 def parley(faction, ship, seed=0):

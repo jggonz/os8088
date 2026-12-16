@@ -36,6 +36,7 @@ text WITHOUT HER EXIT INTERVIEW. DENIAL IS POINTLESS.
 para
 text {1} CR BUYS YOUR MEMBERSHIP INSTEAD. OR WE INTERVIEW YOU.
 choice PAY {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+default
 choice NEVER SAW HER : mstep 2; leave -> END
 choice NO INTERVIEW : fight -> END
 

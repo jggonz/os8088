@@ -247,6 +247,7 @@ text WORKING IT PAYS THE DUES. ANYBODY LOOKING AT IT IS WORKING IT.
 para
 text {0} CREDITS, AND YOU GET A CARD.
 choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+default
 choice I'M JUST PASSING -> PASSING
 choice SCAB SAYS NO : fight -> END
 
@@ -261,6 +262,7 @@ who pilot
 text PASSING IS WORKING. WORKING IS DUES. IT'S IN THE RULES, AND I WROTE
 text THE RULES. {0} CREDITS.
 choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+default
 choice STILL NO : fight -> END
 
 talk SCWPRIEST
@@ -324,6 +326,7 @@ text AT IT COSTS A LEVY: {0} CREDITS, OR ROUNDS FOR THE PICKET'S GUNS. THE
 text PICKET IS VERY SHORT OF ROUNDS.
 choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
 choice PAY IN ROUNDS : unrack 10 -> PAID
+default
 choice LOOK ANYWAY : fight -> END
 
 node PAID

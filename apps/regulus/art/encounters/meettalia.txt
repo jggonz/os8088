@@ -36,6 +36,7 @@ text THE WAY OF THE SEEKING. THAT IS FORM 9.
 para
 text A FINE OF {1} CR CLEARS THE WAY. OR WE CLEAR IT.
 choice PAY {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+default
 choice SHE WENT THAT WAY : mstep 2; leave -> END
 choice MAKE ME : fight -> END
 

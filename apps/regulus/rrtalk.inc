@@ -541,10 +541,14 @@ st_tdraw:
     xor ax, ax                  ; THE TYPING from nothing
     mov [st_tcl], al
     mov [st_tcc], al
-    mov [st_tsel], al
     mov [st_tdone], al
     mov [st_tskip], al
     mov [st_tsh], ax
+    mov al, [st_tnch]           ; THE CURSOR on THE DEFAULT (20.8.2, the
+    mov cl, RRTK_DSHIFT         ; count byte's bits 3-4: a demand's refusal,
+    shr al, cl                  ; so a stray Enter fights, never pays)
+    and al, 3
+    mov [st_tsel], al
     mov ax, [st_tnow]
     mov [st_tt0], ax
     cmp byte [st_tsum], 0       ; (THE LEDGER up, the page made again - a

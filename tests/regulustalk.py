@@ -251,6 +251,7 @@ def one(tag, machine, form, lst):
               "redock's viewfinder, JUST PASSING" % tag, flush=True)
         # 3. THE PIRATE'S HAIL (20.8): a parley spawn, C, PAY / NO DEAL
         pirate(m, p, lst, tag, form, cells, nrows, pay=True)
+        busy(m, p, lst, tag, form, cells, nrows)
         pirate(m, p, lst, tag, form, cells, nrows, pay=False)
 
 
@@ -258,14 +259,69 @@ def u16(b):
     return struct.unpack("<H", bytes(b))[0]
 
 
+def busy(m, p, lst, tag, form, cells, nrows):
+    """(REGULUS-SPEC 20.8.3, the owner 2026-12-16: "hailed by Spork ... the
+    bribe text is Krag of the scallywags") a FEDS interceptor flown by
+    SPORK, its hail raised, then NOT holding (the fight on: its AI poked to
+    APPROACH, as its patience running out leaves it): C opens PARFED's BUSY
+    (rrtalk.pirate_talk), SPORK speaking - the page typed equal to
+    rrtalk.page with SPORK, no KRAG on it, the cursor on its one choice;
+    Enter, CLOSE CHANNEL: SYSTEM, no outcome, the enemy still there. Then
+    it is sent away (AI_FLEE, as LEAVE does) for the next leg"""
+    import rrsim as S
+    import rrnav as NV
+    import rrfac as F
+    spork = F.pilot_id("SPORK")
+    rec = struct.pack(S.SPAWN_FMT, 1, 2, S.ENEMY_SHIPS["raider"]["profile"] | NV.parley(4, 2),
+                      4, *NV.intercept_spawn(0x37), spork)
+    RG.state_poke(m, p, K["RRST_NAV"] + S.nvb()["SPAWN"], rec)
+    p.wait_ticks(150)                   # (the contact, the hail 1 s after it)
+    RG.state_poke(m, p, S.offs_of("ai"), bytes([S.AI_APPROACH]))    # (the fight on)
+    want, sid = TK.pirate_talk(spork, False)
+    rows, _n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
+    node = stn(m, p, lst, "st_tnode")[0]
+    name = stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
+    if not check(p.block()["mode"] == K["RRMO_HOLD"] and node == want and name == "SPORK",
+                 "%s: BUSY: C on SPORK's hail, not holding: mode %d, node %d, speaker %r (want "
+                 "HOLD, PARFED's BUSY %d, SPORK)" % (tag, p.block()["mode"], node, name, want)):
+        return
+    nd = TK.topic_nodes("PARLEY")[want]
+    ctx = TK.ctx_new(name="SPORK", v=[u16(stn(m, p, lst, "st_tv0", 2)), 0])
+    page, side, _l, _c = TK.page(nd, form, ctx)
+    x0, x1 = TK.box_cells(form, side)
+    for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+        rows[r][x0:x1] = [" "] * (x1 - x0)
+    got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+    for r, w in enumerate(page):
+        check(got.get(r, "") == w, "%s: BUSY row %d %r (rrtalk %r)" % (tag, r, got.get(r), w))
+    check(any("SPORK" in g for g in got.values()) and not any("KRAG" in g for g in got.values()),
+          "%s: BUSY names SPORK and not KRAG: %r" % (tag, got))
+    check(stn(m, p, lst, "st_tsel")[0] == nd["dflt"] == 0, "%s: BUSY: the cursor on CLOSE CHANNEL" % tag)
+    RA.shot(m, tag, "p1b-busy")
+    NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after BUSY", 20.0)
+    out = RG.state_read(m, p, TALK + 3, 1)[0]
+    enemy = RG.state_read(m, p, S.offs_of("flags"), 1)[0] & S.SF_ENEMY
+    check(out == 0 and enemy, "%s: BUSY's CLOSE CHANNEL: outcome %d, enemy %s (want none, still there)"
+          % (tag, out, bool(enemy)))
+    RG.state_poke(m, p, S.offs_of("ai"), bytes([S.AI_FLEE, S.LEAVE_T]))     # (sent away)
+    for _ in range(60):
+        p.wait_ticks(10)
+        if not RG.state_read(m, p, S.offs_of("flags"), 1)[0] & S.SF_ENEMY:
+            break
+    check(not RG.state_read(m, p, S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+          "%s: BUSY: SPORK sent away (AI_FLEE) is gone before the next leg" % tag)
+    print("regulustalk: %s: a fight already on: BUSY, SPORK speaking" % tag, flush=True)
+
+
 def pirate(m, p, lst, tag, form, cells, nrows, pay):
     """a PIRATES' raider spawned with SPAWN_PARLEY (as rrnav.parley's table
     makes it): it HOLDS (FLT's block AI_HOLD, no fight begun); its hail
     raised, C: STN's talk PARSCW (KRAG's faction's parley, 21.3), KRAG speaking, V0 the DEMAND by the node's
     tier, the DEMAND node typed equal to rrtalk.page, the greyed choices
-    rrtalk's. PAY: the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
+    rrtalk's, the cursor on NO DEAL (20.8.2: the default). PAY (Up, Up): the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
     LEAVE, the pirate jumps away (no enemy). NO DEAL is a ROLL (REGULUS-SPEC
-    20.14): rrtalk.roll's pick off the run's own seed, node, lanes, kills,
+    20.14), a bare Enter: rrtalk.roll's pick off the run's own seed, node, lanes, kills,
     tier and ship - REFUSED, WEAPONS FREE: the outcome FIGHT, it engages
     (no longer HOLD) and its fight is counted then (START means combat
     engaged); BLINKED, CLOSE CHANNEL: LEAVE, the pirate gone, nothing
@@ -310,14 +366,25 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
     wantg = sum(1 << k for k, c in enumerate(chs) if c[3])
     check(greys == wantg, "%s: %s: greyed %02X (rrtalk %02X: %r)" % (tag, what, greys, wantg,
                                                                       [c[3] for c in chs]))
+    # (20.8.2, the owner 2026-12-16: "make Refuse the default (selected)
+    # option") the cursor starts on NO DEAL, rrtalk's default: a stray
+    # Enter fights, never pays (the page above drew its `>` there too)
+    sel = stn(m, p, lst, "st_tsel")[0]
+    check(sel == nd["dflt"] == 2, "%s: %s: the cursor starts on %d (rrtalk's default %d, NO DEAL 2)"
+          % (tag, what, sel, nd["dflt"]))
     RA.shot(m, tag, "p0-demand" if pay else "p2-demand")
     if pay:
+        NK.key(p, "ArrowUp", "Up")      # (PAY is two up from the default)
+        NK.key(p, "ArrowUp", "Up: PAY")
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_tsel")[0] == 0, "%s: PAY: Up, Up: the cursor on %d (want PAY, 0)"
+              % (tag, stn(m, p, lst, "st_tsel")[0]))
         # (REGULUS-SPEC 20.17) PAY's `takecr $0` moved credits, so THE
         # LEDGER comes between the choice and PAID: `-v0 CREDITS` and
         # nothing else, the guest's entries (st_tlog) rrtalk.ledger's of
         # the run before and after; any key then types PAID, and Enter on
         # its CLOSE CHANNEL ends the talk
-        rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows, ledger=True)
+        rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows, ledger=True)    # Enter: PAY
         cr_l = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
         povend = RA.tl().bss("ST_POVEND")
         seg = p.block()["slots"]["M4"][0]
@@ -355,10 +422,7 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
                         tier=rb[K["RRRN_NODES"] + 8 * (here & 31) + 2] & 15)
         rv = next(v for n, v in nd["choices"][2][1] if n == "roll")
         rolled = TK.roll(rc, rv)[0]
-        NK.key(p, "ArrowDown", "Down")
-        NK.key(p, "ArrowDown", "Down: NO DEAL")
-        p.wait_ticks(4)
-        NK.key(p, "Enter", "Enter: NO DEAL")
+        NK.key(p, "Enter", "Enter: NO DEAL, the default (no arrow)")
         p.wait_ticks(30)
         RA.shot(m, tag, "p3-refused" if rolled == 0 else "p3-blinked")
         NK.key(p, "Enter", "Enter: WEAPONS FREE" if rolled == 0 else "Enter: CLOSE CHANNEL")

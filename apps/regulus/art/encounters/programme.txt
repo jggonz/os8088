@@ -92,6 +92,7 @@ text BEEN CREDITED AS POINTS. YOUR POINTS HAVE EXPIRED.
 para
 text TO RENEW YOUR MEMBERSHIP, A FEE OF {0} CREDITS IS DUE. NOW.
 choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+default
 choice WHERE'S MY PAY? -> PAY
 choice NO : fight -> END
 
@@ -100,6 +101,7 @@ who pilot
 text IT EXPIRED. EVERYTHING EXPIRES. THAT IS WHAT MAKES IT PRECIOUS. THE
 text FEE, OR WE CANCEL YOU. WE MEAN THE OTHER KIND OF CANCEL.
 choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+default
 choice NO : fight -> END
 
 node GOLD
