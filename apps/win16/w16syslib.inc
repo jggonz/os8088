@@ -1932,3 +1932,194 @@ w16_ofnpoll:
     mov word [w16_cderr], 0
     xor ax, ax
     jmp short w16_ofnresume
+
+; =============================================================================
+; MENUS: WM_MENUSELECT (SPEC.md 124.34.10)
+; =============================================================================
+
+WM_MENUSELECT equ 0x011F
+
+section .w16sys
+
+; w16s_msel - the menu loop's hook (w16_mselh, called where the loop has no
+; call queued): the item the loop has selected now - the deepest open popup's,
+; else the bar's - against the one WM_MENUSELECT last named; if it differs,
+; SEND the owner WM_MENUSELECT, wParam = the item's id (a popup's HMENU),
+; lParam = its MF_ flags (+ MF_MOUSESELECT 8000h for the mouse's loop) and
+; the HMENU holding it. Nothing selected, or the loop ended: 0, 0FFFFh, 0.
+; The continuation (w16_mt_sel) comes back through the loop's tail. Keeps
+; every register.
+w16s_msel:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    xor ax, ax                      ; AX = the menu, CL = its item + 1
+    xor cx, cx                      ;   (0: none)
+    cmp byte [w16_mtrk], 0
+    je .have
+    mov dl, [w16_mlev]
+.lv:
+    or dl, dl
+    jz .bar
+    dec dl
+    mov al, MP_SIZE
+    mul dl
+    add ax, w16_mpl
+    mov bx, ax
+    mov al, [bx + MP_SEL]
+    cmp al, 0xFF
+    je .lv
+    mov cl, al
+    inc cl
+    mov ax, [bx + MP_MENU]
+    jmp short .have
+.bar:
+    mov al, [w16_mbsel]
+    cmp al, 0xFF
+    je .none
+    mov cl, al
+    inc cl
+.none:
+    mov ax, [w16_mhbar]
+    or cl, cl
+    jnz .have
+    xor ax, ax
+.have:
+    cmp ax, [w16_mslm]
+    jne .diff
+    cmp cl, [w16_msli]
+    je .out
+.diff:
+    mov [w16_mslm], ax
+    mov [w16_msli], cl
+    mov word [w16_sm_lp], 0xFFFF    ; nothing: 0, 0FFFFh, 0
+    mov word [w16_sm_lp + 2], 0
+    mov word [w16_sm_wp], 0
+    or cl, cl
+    jz .send
+    mov dx, ax
+    SLCALL w16_mget                 ; ES:SI = the menu
+    jc .out
+    dec cl
+    xor ch, ch
+    mov al, MI_SIZE
+    mul cl
+    add ax, [es:si + MH_ITEMS]
+    mov bx, ax
+    mov ax, [es:bx + MI_ID]
+    mov [w16_sm_wp], ax
+    mov ax, [es:bx + MI_FLAGS]
+    and ax, MF_GRAYED | MF_DISABLED | MF_CHECKED | MF_POPUP | MF_BITMAP | MF_OWNERDRAW
+    or al, MF_HILITE                ; (the item is the lit one)
+    cmp byte [w16_mkbd], 0
+    jne .nm
+    or ah, 0x80                     ; MF_MOUSESELECT
+.nm:
+    mov [w16_sm_lp], ax
+    mov [w16_sm_lp + 2], dx
+.send:
+    mov ax, [w16_mhwnd]
+    mov [w16_sm_hwnd], ax
+    mov word [w16_sm_msg], WM_MENUSELECT
+    ICALL w16_hwnd2rec              ; BX = the window
+    jc .out
+    mov si, w16_mt_sel_c
+    xor ax, ax
+    ICALL w16_sendwnd
+.out:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; w16s_mparse - AX = an HMENU: append the MENUITEMTEMPLATEs at
+; [w16_mtps]:[w16_mtp] to it, down to the MF_END item, popups made and
+; parsed in turn (Wine's MENU_ParseResource). CF=1 failed. Keeps all but AX.
+w16s_mparse:
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov cx, ax
+.item:
+    W16SEG es, [w16_mtps]
+    mov si, [w16_mtp]
+    mov dx, [es:si]
+    add si, 2
+    xor bx, bx
+    test dl, MF_POPUP
+    jnz .str
+    mov bx, [es:si]
+    add si, 2
+.str:
+    mov [w16_mstr], si
+    mov [w16_mstr + 2], es
+.sk:
+    mov al, [es:si]
+    inc si
+    or al, al
+    jnz .sk
+    mov [w16_mtp], si
+    push dx                         ; MF_END, for after
+    and dx, ~MF_END
+    test dl, MF_POPUP
+    jz .plain
+    push cx
+    push word [w16_mstr]
+    push word [w16_mstr + 2]
+    SLCALL w16_mnew
+    mov bx, ax
+    or ax, ax
+    jz .nomem
+    call w16s_mparse
+.nomem:
+    pop word [w16_mstr + 2]
+    pop word [w16_mstr]
+    pop cx
+    jc .failsub
+    or bx, bx
+    jz .fail
+    jmp short .add
+.failsub:
+    mov ax, bx
+    SLCALL w16_mdestroy
+    jmp short .fail
+.plain:
+    les si, [w16_mstr]
+    cmp byte [es:si], 0
+    jne .add
+    mov dx, MF_SEPARATOR
+    mov word [w16_mstr + 2], 0
+.add:
+    mov ax, cx
+    SLCALL w16_mappend
+    pop dx
+    jc .out
+    test dl, MF_END
+    jz .item
+    clc
+    jmp short .out
+.fail:
+    pop dx
+    stc
+.out:
+    mov ax, cx
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+section .text

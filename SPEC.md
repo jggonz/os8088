@@ -262284,6 +262284,63 @@ WordPerfect rows (`win16wpusr`, `win16wpkey`, `win16wpact`, `win16wptask`,
 `win16wpmbox`, `win16wpctl`) boot the editor maximized. The frame and the
 splash were compared with Windows 3.1 by screenshot (the pull request).
 
+#### 124.34.10 A menu item's `\a` text is right-aligned, and the loop sends WM_MENUSELECT *(WIN16-WPWIN UI, menu)*
+
+**Right-aligned shortcuts.** WordPerfect's item strings put the shortcut after
+an 08h byte (the 16-bit resource compiler's `\a`, §124.34.4). Windows 3.1
+draws that text against the popup's right edge; a tab's text stays in its
+column. `w16_mprep` sets `w16_maccr` for an 08h, and `w16_mpitem` draws the
+accelerator so that its right end is 14 pixels in from the popup's right
+border (the client's width less 14, the width the layout already leaves to the
+right of the accelerator column). A submenu's arrow lives in those 14 pixels,
+so the text stops left of it, as in Windows (File > Preferences beside Print
+Preview's Shift+F5: both end at the same x). The popup's width is unchanged:
+the widest label + 8 + the widest accelerator + 29 (Wine's `xTab` rule, one
+column for both kinds). Measured against Windows 3.1 on VGA (the reference
+machine, File menu): row pitch 18, a separator 7 with its line on the fourth
+row, the check at (4, 3) and the arrow 7 from the border match. The
+popup is 5 to 6 pixels wider than Windows' (191 against 185), which is the
+System font's advance widths (the font items U4 and U5), not the menu.
+
+**WM_MENUSELECT.** Whenever the menu loop has no call queued, `w16s_msel`
+(part 9, reached by the image's `w16_mselh` from `w16_mhpost` and
+`w16_mt_tail`) compares the selected item - the deepest open popup's, else the
+bar's - with the one it last named (`w16_mslm`, `w16_msli`). A change SENDS the
+owner window `WM_MENUSELECT`: wParam the item's ID (a popup item's HMENU),
+LOWORD(lParam) its flags (`MF_GRAYED`, `MF_DISABLED`, `MF_CHECKED`,
+`MF_POPUP`, `MF_BITMAP`, `MF_OWNERDRAW`, plus `MF_HILITE`, and `MF_MOUSESELECT`
+(8000h) in a loop the mouse started), HIWORD(lParam) the HMENU that holds it.
+Nothing selected, or the loop over (`w16_mstop` ends `w16_mtrk`), sends
+wParam 0, LOWORD 0FFFFh, HIWORD 0, so a program can put its status text back.
+The send is the loop's host send (§124.2.2), its continuation `w16_mt_sel`
+returns to the loop's tail, which queues the next change; a popup item's
+`WM_INITMENUPOPUP` goes first and its `WM_MENUSELECT` follows. The message is
+SENT where the title opened or the item lit, so a program sees it while the
+menu is still up; it is not a posted message. `WM_INITMENU` and
+`WM_INITMENUPOPUP` were already sent; `WM_ENTERIDLE` is still not.
+
+**WordPerfect's help line does not follow (open).** On Windows 3.1,
+highlighting File > New writes "Create a new document in a new window" in
+WordPerfect's status bar. On a trace build here WordPerfect's frame procedure
+receives each `WM_MENUSELECT` (one per highlight) and answers with
+`CallWindowProc` to `DefFrameProc` only: no `LoadString`, `SetWindowText`,
+`InvalidateRect` or GDI call follows, so the status bar stays on its font line.
+It binds `SetWindowsHook`, and its task's `WH_MSGFILTER` hook (the DLL's
+filter, §124.34.4.6) answers a `MSGF_MENU` call with `DefHookProc` only. The
+strings are in `WPWPUS.DLL`'s string table. The condition that makes
+WordPerfect's handler act is not known and is for a disassembly of its
+`WM_MENUSELECT` case (`WPWINFIL.EXE`) or a Windows-side message trace.
+
+Cost: image +27 and bss +4 (kern_mega 39,047 + 25,724 -> 39,074 + 25,728; real
+mode 36,855 + 27,562 -> 36,882 + 27,566); part 3 -76 (kern_mega 64,805 ->
+64,729) and -71 (real mode 64,060 -> 63,989), because `w16_mparse`
+(LoadMenu's template walk) moved to part 9 (`w16s_mparse`, reached by the
+image's `w16_mparsei`); part 9 +430 (kern_mega 43,305 -> 43,735; real mode
+21,722 -> 22,149).
+
+Rows: `win16menu` and the WordPerfect boot rows that draw its menus; a fixture
+for the message sequence is not written.
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story

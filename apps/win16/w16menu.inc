@@ -597,6 +597,7 @@ w16_mprep:
     mov byte [w16_mmn], 0xFF
     mov byte [w16_mmch], 0
     mov byte [w16_mhelp], 0
+    mov byte [w16_maccr], 0
     xor cx, cx
     xor bx, bx
     mov si, [es:di + MI_TEXT]
@@ -617,7 +618,7 @@ w16_mprep:
     cmp al, 7
     je .acc
     cmp al, 8                       ; (16-bit rc's '\a', WordPerfect's)
-    je .acc
+    je .accr
     cmp al, '&'
     jne .put
     mov al, [es:si]
@@ -644,6 +645,8 @@ w16_mprep:
     inc di
     inc cx
     jmp short .l
+.accr:
+    mov byte [w16_maccr], 1         ; '\a': right-aligned (124.34.10)
 .acc:
     mov al, [es:si]
     inc si
@@ -669,88 +672,6 @@ w16_mprep:
 ; Templates: LoadMenu, LoadMenuIndirect
 ; =============================================================================
 
-; w16_mparse - AX = an HMENU: append the MENUITEMTEMPLATEs at
-; [w16_mtps]:[w16_mtp] to it, down to the MF_END item, popups made and
-; parsed in turn (Wine's MENU_ParseResource). CF=1 failed. Keeps all but AX.
-w16_mparse:
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push es
-    mov cx, ax
-.item:
-    W16SEG es, [w16_mtps]
-    mov si, [w16_mtp]
-    mov dx, [es:si]
-    add si, 2
-    xor bx, bx
-    test dl, MF_POPUP
-    jnz .str
-    mov bx, [es:si]
-    add si, 2
-.str:
-    mov [w16_mstr], si
-    mov [w16_mstr + 2], es
-.sk:
-    mov al, [es:si]
-    inc si
-    or al, al
-    jnz .sk
-    mov [w16_mtp], si
-    push dx                         ; MF_END, for after
-    and dx, ~MF_END
-    test dl, MF_POPUP
-    jz .plain
-    push cx
-    push word [w16_mstr]
-    push word [w16_mstr + 2]
-    call w16_mnew
-    mov bx, ax
-    or ax, ax
-    jz .nomem
-    call w16_mparse
-.nomem:
-    pop word [w16_mstr + 2]
-    pop word [w16_mstr]
-    pop cx
-    jc .failsub
-    or bx, bx
-    jz .fail
-    jmp short .add
-.failsub:
-    mov ax, bx
-    call w16_mdestroy
-    jmp short .fail
-.plain:
-    les si, [w16_mstr]
-    cmp byte [es:si], 0
-    jne .add
-    mov dx, MF_SEPARATOR
-    mov word [w16_mstr + 2], 0
-.add:
-    mov ax, cx
-    call w16_mappend
-    pop dx
-    jc .out
-    test dl, MF_END
-    jz .item
-    clc
-    jmp short .out
-.fail:
-    pop dx
-    stc
-.out:
-    mov ax, cx
-    pop es
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    ret
-
 ; w16_mtpl - a template at [w16_mtps]:[w16_mtp] (its header first) -> AX =
 ; the HMENU, 0 = refused. Keeps the rest.
 w16_mtpl:
@@ -764,7 +685,7 @@ w16_mtpl:
     call w16_mnew
     or ax, ax
     jz .out
-    call w16_mparse
+    ICALL w16_mparsei               ; (part 9's, 124.34.10)
     jnc .out
     call w16_mdestroy
     xor ax, ax
@@ -1314,6 +1235,10 @@ W16LIB w16u_sysmenu
     ret
 
 section .text
+w16_mselh:                          ; (the loop's WM_MENUSELECT, part 9's)
+    SJMP w16s_msel
+w16_mparsei:                        ; (a template's parse, part 9's)
+    SJMP w16s_mparse
 w16_systab:                     ; ID, flags, text: Windows 3.0's system menu
     dw 0xF120, MF_GRAYED, w16_s_sysrest
     dw 0xF010, 0, w16_s_sysmove
@@ -2189,8 +2114,21 @@ w16_mpitem:
     cmp word [w16_maccn], 0
     je .nacc
     mov dx, [w16_mpcl]
-    add dx, [es:si + MH_AX]
     push si
+    cmp byte [w16_maccr], 0
+    jne .rt
+    add dx, [es:si + MH_AX]
+    jmp short .go
+.rt:                                ; '\a': its right end 14 from the border
+    add dx, [es:si + MH_W]
+    sub dx, 14
+    mov si, w16_macc
+    mov cx, [w16_maccn]
+    push dx
+    ICALL w16_textw
+    pop dx
+    sub dx, ax
+.go:
     mov si, w16_macc
     mov cx, [w16_maccn]
     call w16_mbstr
@@ -2739,10 +2677,17 @@ LCONT w16_mt_popup
     call w16_mpopopen
     ; fall into w16_mt_tail
 
+; w16_mt_sel - WM_MENUSELECT answered
+LCONT w16_mt_sel
+    ; fall into w16_mt_tail
+
 ; w16_mt_tail - how every continuation of the loop ends: a call it queued
 ; is entered, a loop still running keeps DefWindowProc waiting, and one
 ; that has ended lets it answer 0
 w16_mt_tail:
+    cmp byte [w16_cbgo], 0
+    jne .ret
+    ICALL w16_mselh
     cmp byte [w16_cbgo], 0
     jne .ret
     cmp byte [w16_mtrk], 0
@@ -3242,7 +3187,11 @@ w16_mhpre:
 w16_mhpost:
     mov byte [w16_locked], 1
     cmp byte [w16_cbgo], 0
+    jne .send
+    ICALL w16_mselh                 ; WM_MENUSELECT, if the selection moved
+    cmp byte [w16_cbgo], 0
     je .nosend
+.send:
     ICALL w16_resumecb
     jmp short .after
 .nosend:
