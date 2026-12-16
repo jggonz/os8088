@@ -36,7 +36,9 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     moderate by the dice, barred always - each band counted); red arms: the
     model doctored a band at a time, and the guest's dice made a no-op;
   * THE SHORT INTERCEPT: ne_arm at a departure arms only a SHORT record's
-    destination; ne_stand does not fire outside the stand-off and fires
+    destination - at a BEACON only when rrenc.short_kept says (23.4.3.1,
+    2026-12-16: else the arrival fires it, the beacon held; red arms the
+    model arming every one, BCN_SALT doctored); ne_stand does not fire outside the stand-off and fires
     inside it (the bit, the ship); an abort's drop-out disarms;
   * THE CHUNK (23.14.4): every fire leaves NE_CHK = rrenc.chunk_at's
     descriptor of the record's chunk in THE RUN'S RAM;
@@ -489,9 +491,13 @@ def helds(m, seeds, red=False):
     return bad, nh, nk
 
 
-def shorts(m, seeds):
-    """a SHORT destination: armed at the departure, fired inside its stand-off"""
-    bad, n = [], 0
+def shorts(m, seeds, kept=None):
+    """a SHORT destination: armed at the departure - at a BEACON only when
+    rrenc.short_kept says (23.4.3.1; else the arrival fires it) - fired
+    inside its stand-off. `kept` the model's rule (a red arm's). -> (bad,
+    armed, a beacon's SHORT not armed)"""
+    kept = kept or E.short_kept
+    bad, n, nb = [], 0, 0
     for gs in seeds:
         g = G.galaxy(gs)
         pool = pool_of(gs, g)["pool"]
@@ -506,9 +512,13 @@ def shorts(m, seeds):
                 m.near("ne_arm", ds_state=True)
                 armed = m.st(NE_STATE, 1)[0] == NES_ARMED
                 short = want is not None and pool[want]["trig"] == E.TRIG_SHORT
+                if short and not kept(gs, nd, i, p):
+                    short = False               # (23.4.3.1: met as an arrival, held)
+                    nb += 1
                 if armed != short:
-                    bad.append("seed %04X node %d POI %d: armed %d, a SHORT there %d" % (gs, nd, i, armed, short))
-                    return bad, n
+                    bad.append("seed %04X node %d POI %d (kind %d): armed %d, a SHORT armed there %d"
+                               % (gs, nd, i, p[5], armed, short))
+                    return bad, n, nb
                 if not short:
                     continue
                 stand = pool[want]["stand"] * E.STAND_UNIT
@@ -519,7 +529,7 @@ def shorts(m, seeds):
                 _, cf = m.near("ne_stand", ds_state=True)
                 if cf or m.st(NE_STATE, 1)[0] != NES_ARMED:
                     bad.append("seed %04X node %d POI %d: fired outside the stand-off" % (gs, nd, i))
-                    return bad, n
+                    return bad, n, nb
                 m.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - stand + 8, ps[1], 0))
                 _, cf = m.near("ne_stand", ds_state=True)
                 vis = struct.unpack("<H", m.st(VMAP + 2 * nd, 2))[0]
@@ -531,9 +541,9 @@ def shorts(m, seeds):
                         m.st(NAV + V["NVB_SPAWN"], 1)[0] != (1 if ship else 0):
                     bad.append("seed %04X node %d POI %d: inside the stand-off: CF %d NE %d bits %04X"
                                % (gs, nd, i, cf, m.st(NE_STATE, 1)[0], vis))
-                    return bad, n
+                    return bad, n, nb
                 n += 1
-    return bad, n
+    return bad, n, nb
 
 
 def images(m, seeds, ram_bytes, knowns=(0,)):
@@ -775,16 +785,31 @@ def main():
         red.verb(K["RRV_INIT"])
         check(helds(red, seeds[:2])[0], "RED ARM: a module that holds nothing parts from "
               "rrenc.held_fire", "if not, the hold is checked by nothing")
-    bad, n = shorts(m, seeds)
-    check(not bad and n, "THE SHORT INTERCEPT: armed at %d SHORT destinations and no other, "
-          "not fired outside the stand-off, fired inside it (the bit, the ship)" % n,
+    bad, n, nb = shorts(m, seeds)
+    check(not bad and n and nb, "THE SHORT INTERCEPT: armed at %d SHORT destinations and no "
+          "other - %d beacons' SHORTs left to the arrival (rrenc.short_kept, 23.4.3.1) - not "
+          "fired outside the stand-off, fired inside it (the bit, the ship)" % (n, nb),
           "REGULUS-SPEC 23.4.3: " + "; ".join(bad))
-    # RED ARM 1: ROLL_SALT doctored (xor bx, 3A5Dh: 81 F3 5D 3A)
+    # RED ARMS (23.4.3.1): the model told every SHORT is armed (the guest
+    # leaves a beacon's to the arrival); BCN_SALT doctored in the guest
+    # (mov bx, 6B1Eh: BB 1E 6B) parts it from the model's stream
+    check(shorts(m, seeds, kept=lambda *a: True)[0], "RED ARM: a model arming every beacon's "
+          "SHORT parts from ne_arm", "if not, the beacon rule is checked by nothing")
     img = m.img
-    pat = bytes([0x81, 0xF3, 0x5D, 0x3A])
+    pat = bytes([0xBB]) + struct.pack("<H", E.BCN_SALT)
     at = [i for i in range(len(img)) if img.startswith(pat, i)]
-    if check(len(at) == 1, "ne_entry's `xor bx, ROLL_SALT` is in rrnav.bin once", "no red arm (%d)" % len(at)):
-        red = I.Mod("rrnav", patch=(("ne_entry", at[0] - m.L["ne_entry"] + 2, b"\x5E"),))
+    if check(len(at) == 1 and m.L["ne_arm"] < at[0] < m.L["ne_mfind"],
+             "ne_arm's `mov bx, BCN_SALT` is in rrnav.bin once", "no red arm (%r)" % at):
+        red = I.Mod("rrnav", patch=(("ne_arm", at[0] - m.L["ne_arm"] + 1, b"\x1F"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(shorts(red, seeds)[0], "RED ARM: BCN_SALT doctored parts ne_arm from "
+              "rrenc.short_kept", "if not, the beacon's stream is checked by nothing")
+    # RED ARM 1: ROLL_SALT doctored (mov bx, 3A5Dh: BB 5D 3A - ne_strm's salt)
+    pat = bytes([0xBB, 0x5D, 0x3A])
+    at = [i for i in range(len(img)) if img.startswith(pat, i)]
+    if check(len(at) == 1, "ne_entry's `mov bx, ROLL_SALT` is in rrnav.bin once", "no red arm (%d)" % len(at)):
+        red = I.Mod("rrnav", patch=(("ne_entry", at[0] - m.L["ne_entry"] + 1, b"\x5E"),))
         spine(red, lst)
         red.verb(K["RRV_INIT"])
         check(entries(red, seeds[:2])[0], "RED ARM: ROLL_SALT doctored parts ne_entry from "

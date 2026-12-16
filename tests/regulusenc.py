@@ -50,6 +50,12 @@ when the row was written.
      pilot's, RRTK_ENCTRAD, V0 and V1 rrenc.fire_values' (the talk block's); NO THANKS
      then CLOSE CHANNEL: LEAVE, the trader gone;
   2. J to the beacon again: it ARRIVES (HERE the beacon), nothing fires.
+  3. (23.4.3.1, 2026-12-16) ENCTRAD alone weighted, J to ANOTHER beacon
+     whose SHORT is not armed (rrenc.short_kept): the jump ARRIVES (HERE
+     the beacon), the trader there, the live state SHIP, the bit set, the
+     beacon HELD (NE_HOLD its POI + 1, no local object); NO THANKS: the
+     trader gone, the beacon placed again (the local object a beacon,
+     NE_HOLD 0).
 
 --leg fifty (the row `regulus-enc-fifty`, E6, REGULUS-SPEC 23.17): ten of
   the fifty FORCED in turn at the home system's places - their weight alone
@@ -266,15 +272,21 @@ def need_event(s):
 
 
 def need_hail(s):
-    """E2: a place whose entry is ENCTRAD (SHORT) with the shipped weights -
-    a BEACON first, as the row was written (any place but a station: a
-    ship comes out short of any)"""
+    """E2: a place whose entry is ENCTRAD (SHORT) with the shipped weights
+    and whose SHORT is ARMED (rrenc.short_kept, 23.4.3.1) - a BEACON first,
+    as the row was written (any place but a station: a ship comes out short
+    of any); and (23.4.3.1) `held`, another BEACON where ENCTRAD FORCED is
+    the entry and is NOT armed: the arrival fires it, the beacon held"""
     if not s.rolls("ENCTRAD"):
         return None
     tr = [i for i, t in s.entries(s.weighted(CORE_W)).items() if t == "ENCTRAD"
-          and s.kind(i) != E.N.K_STATION]
+          and s.kind(i) != E.N.K_STATION and E.short_kept(s.gs, s.home, i, s.pois[i])]
     tr.sort(key=lambda i: s.kind(i) != E.N.K_BEACON)
-    return tr and dict(beacon=tr[0])
+    if not tr:
+        return None
+    hb = [i for i in s.forced("ENCTRAD") if i != tr[0] and s.kind(i) == E.N.K_BEACON
+          and not E.short_kept(s.gs, s.home, i, s.pois[i])]
+    return hb and dict(beacon=tr[0], held=hb[0])
 
 
 def ship_of(r):
@@ -713,6 +725,46 @@ def leg_hail(m, p, tag, home, ent, red):
     check(nv.here == bc and not ship(m, p) and ne_state(m, p) == NES_NONE,
           "%s: the jump again: here %d, contact %d, NE %d (want ARRIVED at %d, no event)"
           % (tag, nv.here, bool(ship(m, p)), ne_state(m, p), bc))
+    # 3. (23.4.3.1) A BEACON'S ENCOUNTER AT THE BEACON: ENCTRAD alone, a
+    # beacon whose SHORT is not armed - the arrival fires it, the beacon held
+    hb = PLACES["held"]
+    if not red:
+        RG.enc_weights(m, p, {"ENCTRAD": CORE_W["ENCTRAD"]})
+    vclear(m, p, home, hb)
+    HA.jump1(m, p, tag, hb, npoi)
+    line = hail_line(m, p)
+    p.wait_ticks(20)
+    nv = NK.nav_now(m, p)
+    shot(m, tag, "e2-beacon-held")
+    check(nv.here == hb and ship(m, p) and ne_state(m, p) == NES_SHIP and vbit(m, p, home, hb)
+          and ne_hold(m, p) == hb + 1 and lkind(m, p) == 0 and line.endswith(b" C:ANSWER"),
+          "%s: AT THE BEACON %d (23.4.3.1): here %d, contact %d, NE %d, the bit %d, NE_HOLD %d, "
+          "the local object's kind %d, the line %r (want ARRIVED, the trader, SHIP, set, %d, "
+          "none, its hail)" % (tag, hb, nv.here, bool(ship(m, p)), ne_state(m, p),
+                               vbit(m, p, home, hb), ne_hold(m, p), lkind(m, p), line, hb + 1))
+    if not ship(m, p):
+        return
+    open_by_c(m, p, tag, "the free trader at the beacon")
+    talk_until(m, p, ["Enter", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter"],
+               "ENCTRAD")
+    esc_to_flight(m, p, tag)
+    gone = ship_gone(m, p)
+    p.wait_ticks(20)
+    shot(m, tag, "e2-beacon-released")
+    check(gone and ne_hold(m, p) == 0 and lkind(m, p) == E.N.K_BEACON,
+          "%s: the trader gone %d: NE_HOLD %d, the local object's kind %d (want 0, the beacon "
+          "%d placed again)" % (tag, gone, ne_hold(m, p), lkind(m, p), E.N.K_BEACON))
+
+
+def ne_hold(m, p):
+    """NAV's NE_HOLD (rrnavq.inc: NE + 36): the HELD place + 1, 0 none"""
+    return RG.state_read(m, p, NE + 36, 1)[0]
+
+
+def lkind(m, p):
+    """the sim's FS_lkind: the area's local object's kind (0: none)"""
+    sa = p.block()["segs"]["STATE"] << 4
+    return m.read(sa + S.offs_of("lkind"), 1)[0]
 
 
 # (E6, REGULUS-SPEC 23.17) THE FIFTY ON THE GLASS: ten of wave E6's records,

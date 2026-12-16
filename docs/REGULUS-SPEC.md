@@ -30288,6 +30288,82 @@ site's.
   A J from there resumes the jump; arriving is an ordinary arrival (the
   event has fired - the bit is set - so the place rolls nothing).
 
+**23.4.3.1 A BEACON'S ENCOUNTER HAPPENS AT THE BEACON** (2026-12-16; no
+`RR_ABI`, `RR_SIMVER`, `GENVER` or save move). The owner, playing: *"I'm
+also still not getting encounters at beacons"* - measured, the first
+arrival at an unvisited beacon was a SHORT interception 1,536 su out in
+open space 64% of the time (it reads as a random interception, and the
+beacon is then `.`), a talk on arrival 15%, a ship at the beacon never
+(no record placed one: `held_ok` refused it, 23.16.5). Asked whether the
+ship can be spawned AT the beacon, the answer was the guest slot: the
+beacon is a SMALL prop (18, never grown - not a large object), but it and
+every encounter hull (a prop, or a built-in in a livery, 11.6.3) need
+R3D's ONE guest slot (11.6, 19.9.4), so the two cannot both be drawn; the
+HELD place (23.4.3) draws a place as its FORM, and a beacon has none. The
+owner chose the HELD beacon: *"This is the standard way to handle things,
+and means we never have three things onscreen in the same area slowing
+down the frame rate (aka a beacon AND a nebula AND an enemy ship). And
+having the encounter at the beacon makes sense, because a beacon is
+broadcasting a signal. Keep interceptions as a possible option where it
+makes sense, even for beacons - just not practically always."* So:
+
+- **A beacon's SHORT record is armed only sometimes.** At the departure
+  (`ne_arm`), a pool `SHORT` record waiting at a place of class BEACON is
+  armed when its own stream - `mix(mix(gseed, node), poi ^ BCN_SALT
+  6B1Eh)`, `rrgal.Stream` as 23.5.2's roll, a pure function of the run's
+  seed and the place - draws below `ODDS_BSHORT` **77** (30.1%): an
+  interception at its stand-off, as before. Otherwise it is NOT armed, and
+  the arrival fires it (23.13.2 8: a SHORT met as an arrival) - its ship
+  placed as an arrival's, `ARRIVE_HU` off the beacon, and the beacon
+  **HELD** (23.4.3): no local object while the ship is there, drawn as
+  nothing (it has no form; the area's pick stands, 23.16.5), placed
+  `ARRIVE_HU` dead ahead once the ship is killed, fled or released.
+  `rrenc.short_kept` is the rule.
+- **Nothing else moves.** Every other class (sun, planet, nebula, comet,
+  belt, wreck, a beacon SITE - class SITE) arms every SHORT as before; a
+  mission STEP is armed as before; 17.8's zone interceptions on the way to
+  a beacon are untouched; the arrival roll, the pick and the bit are
+  23.5's. Mission steps at a beacon keep 23.5.5.1's deferral: a record
+  waiting there (now more often fired on arrival) is withheld by the
+  step's `NE_KEEP` exactly as an ARRIVE record is.
+- **The pack builder** (`held_ok`) no longer refuses a ship on an ARRIVE
+  at a beacon: a beacon is held like any prop place. It still refuses a
+  ship on an ARRIVE at every prop place while `HELD_BUILT` is False.
+
+**THE BEACON MIX, MEASURED** (`rrenc.beacon_mix`, galaxies 1-100, every
+class-BEACON POI of every node, the first arrival, off the built
+`REGULUS.ENC` at `RR_RUNRAM_LEAST`; 1,100 beacons):
+
+| at a beacon | before | after |
+|---|---|---|
+| nothing | 19.1% | 19.1% |
+| an INTERCEPTION at the stand-off | 65.8% | **19.9%** |
+| the encounter AT the beacon | 15.1% (no ship) | **61.0%** (44.8% with a ship, the beacon held; 16.2% a talk alone) |
+
+So of the beacon encounters, 24.6% are interceptions and 75.4% happen at
+the beacon (`ODDS_BSHORT` 64 would make it 20.9% / 79.1%; 51, 17.0%).
+
+**Bytes**: NAV 34,049 -> **34,066** (+17: `ne_strm` 26, the stream and its
+first draw now one routine that `ne_entry` and `ne_arm` share - `ne_entry`
+357, -28 - and `ne_arm` 109, +19); slot M2 34,224 -> 34,240, 5 bytes idle;
+the launch claim unchanged (444 of 454 KB). No `RR_ABI` (NE is NAV's own,
+no interface moved), no `RR_SIMVER` (the draw is not the simulation's,
+23.5.2; a fire marks the segment LOST, 23.5.7), no save version (nothing
+saved changed). **Host twin**: `rrenc.short_kept`, `beacon_mix`,
+`held_ok(built=)`; `rrplay.Run.at_poi` counts `beacon_intercept` and
+`beacon_here`. **Test**: `t_regulus_encmod`'s SHORT leg arms exactly the
+SHORTs `short_kept` keeps (every class; the beacons' others left to the
+arrival, which its HELD leg already fires and holds), with RED ARMS the
+model arming every SHORT and `BCN_SALT` doctored in the guest; the old
+ROLL_SALT arm now finds `mov bx, ROLL_SALT` (`ne_strm`'s salt). `rrenc
+--selfcheck`: the beacon builds, a red arm with the held place unbuilt,
+`short_kept`'s share over 2,048 POIs. **On the glass**:
+`regulus-intercept-hail` picks an ARMED SHORT for its interception (a
+beacon first) and gains a third part - ENCTRAD alone, the J to another
+beacon whose SHORT is not armed: the arrival, the trader there, the beacon
+HELD (`NE_HOLD`, no local object), and after NO THANKS the beacon placed
+again (its seed moved 2A17 -> 2A18: regulus-seedpick).
+
 ### 23.5 ARRIVAL EVENTS: the roll, the table and the bit (`rrenc.odds`, `arrival_roll`, `pick`, `entry_table`)
 
 **23.5.1 A place's class and its odds.** `place_class` is the POI's kind
@@ -31485,7 +31561,9 @@ reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
   place with **no form** (a hand-made system's belt, a formless wreck) is
   drawn as nothing: HERE is on no sphere, so 23.4.3's "map square" is not
   drawn (the area's pick stands). A **beacon** has no form at all, so
-  `held_ok` refuses a ship on an `ARRIVE` at one.
+  ~~`held_ok` refuses a ship on an `ARRIVE` at one~~ (**AMENDED 23.4.3.1,
+  2026-12-16**: it is held all the same, drawn as nothing while the ship
+  is here, and most of a beacon's SHORT records fire on the arrival).
 - **The ship gone** (`ne_check`: no enemy, no spawn pending - killed,
   fled past `FENCE`, a parley's release): the place's local object is
   placed as an arrival with no line places it - `nv_lobj`, L (0, 0,

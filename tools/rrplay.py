@@ -1384,7 +1384,12 @@ class Run(object):
         if not E.arrival_sets_bit(fired, pi is not None):   # (23.5.5.1: the step pre-empted
             return                              # the record waiting; it is still to come)
         if pi is not None and not fired:
-            self.fire_record(pi, poi)
+            if E.place_class(p) == N.K_BEACON - 1:  # (23.4.3.1, 2026-12-16) A BEACON'S
+                r = self.pool[pi]               # encounter: an interception at the
+                short = r['trig'] == E.TRIG_SHORT and E.short_kept(  # stand-off (ne_arm
+                    self.gseed, self.node, poi, p)  # armed it), else AT the beacon, held -
+                self.used['beacon_intercept' if short else 'beacon_here'] += 1  # one fire
+            self.fire_record(pi, poi)           # either way, modelled at the arrival
         self.vmap[self.node] = self.vmap.get(self.node, 0) | (1 << poi)
 
     def site_here(self, poi):
