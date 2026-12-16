@@ -23472,6 +23472,48 @@ take, S's line `SUB FUEL n`, flown into - `FUEL RECOVERED`, the tank up
 by n, the pod gone; and a pod poked onto a FULL tank - `SUB TANK FULL`,
 the pod stays, the tank full).
 
+#### 19.10.8 The link follows the list: a pick names a PLACE (2026-12-16)
+
+The owner's report (pc5150 on 86Box, a lone Hercules, the second time):
+*"slowly moving forward. Pressed R. Debris field collected. It had just
+disappeared when I collect the pod. The pod message showed up. I pressed I.
+Freeze."* - a hard freeze, the cockpit standing with CARGO TAKEN on the
+line and one AdLib note held (the first, days before: a full hold, a
+pirate, cargo dropped, I).
+
+**The freeze did not reproduce.** Swept on MartyPC's 5150 Hercules and the
+XT's VGA and on 86Box's `pc5150` (its profile less the hard disk, the SB
+2.0 kept, debug mode off): the R-to-pick gap across the field's last
+animation step and the pick-to-I delay 0 to 12 ticks, the ship stopped and
+at a crawl, the WREN and the MAGPIE, the tick counter across its 16-bit
+wrap - about 300 pick-ups then I, every HOLD opening and running. What the
+owner can capture next time is in the report that closed the sweep (the
+86Box GDB stub attaches only to an instance this tooling launches).
+
+**What the sequence did show** (6 of 60 pick-ups swept across the window): CARGO
+DUPLICATED. SCR's pick-up names the pod by its PLACE in the area's things
+(`RRSL_PICK` = the thing + 1, as `RRSL_SALV` names a field), and FLT applies
+the link at the END of its next tick (12.10, `fl_link`) - after that tick's
+thing pass has moved the list. A field whose last load's animation ends is
+dropped by the empty rule (`fl_tdrop`: the things after it move down a
+place) on exactly that tick when the pick came in the frame before: the pod
+moved from thing 1 to thing 0, the pick named thing 1 (empty: nothing
+dropped, no `EVT_PICK`), the pod stood with the ship inside it, and SCR's
+next frame - its latch `nv_podl` naming the old place - took the cargo A
+SECOND TIME.
+
+**The rule**: a request that names a thing by its place follows the list.
+`fl_tdrop` and `fl_thnew`'s every claim call `fl_lgone` (FLT, 63 bytes and
+10 at the two calls): a pending `RRSL_PICK` or `RRSL_SALV` (its thing form,
+under `SALV_LOCAL`) naming the thing dropped or replaced is cleared, one
+naming a thing after a dropped one moves down with it. The ring records
+`EVT_PICK` / `EVT_SALVAGE` at the place FLT really used, so `rrsim` replays
+unchanged and `RR_SIMVER` does not move. `t_regulus_plink` (FLT's routines
+under unicorn: the race, the load behind a dropped field, a request before
+the moved place, a replaced thing; red arm in the row) and
+`regulus-hold-race` (the race made exact at SCR's frame entry, then I after
+0 to 6 ticks; the owner's sequence at three spacings) hold it.
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,
