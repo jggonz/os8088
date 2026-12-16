@@ -381,6 +381,10 @@ make xmastreedisk                     # xmastree*.img -- Christmas Tree
                                       # Decorator, eight disks, PROGRAMS/XMASTREE
 make apple2rom && make apple2disk     # apple2*.img -- apple2rom fetches the
                                       # ROM once; `make clean` spares it
+tools/setup-duke3d.sh --grp           # the pinned chocolate_duke3D and the
+                                      # Shareware DUKE3D.GRP, an ~11MB fetch
+make duke3dhdd duke3dfloppies         # duke3dhdd.img + duke3d144-{1..4}.img,
+                                      # PROGRAMS/DUKE3D; needs clang
 make live                             # os8088-usb.img + os8088.iso -- the live
                                       # USB image and the live CD (SPEC.md 80),
                                       # the live zip. Needs the fetch on the

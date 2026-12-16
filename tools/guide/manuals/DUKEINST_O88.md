@@ -23,4 +23,19 @@ free.
    added to your desktop, then click **Close**.
 
 Click **Cancel** or press **Esc** at any time to stop the install and close
-the window.
+the window. An install that is stopped or fails part-way removes
+`DUKE3D.O88`, `DUKE32.BIN` and `DUKE3D.GRP` from the **DUKE3D** folder again,
+so a half-installed game is never left to start.
+
+## Good to know
+
+- **"Need 12 MB free on disk"** means the target hard disk is too full.
+- **"Cluster 32,768 too big"** means the target partition uses 32 KB
+  clusters, as a FAT16 partition over 1 GB does. Install to a smaller
+  partition.
+- **"Wrong disk inserted"** means the drive is empty or holds a disk that is
+  not the next one of this same set. Put in the disk Setup asks for.
+- **"Bad DUKE3D archive part"** or **"Corrupt archive block"** means a floppy
+  could not be read back correctly. Copy that disk again from its image.
+- **"DUKE3D is not a folder"** means the target disk has a file named
+  `DUKE3D` where the folder would go.

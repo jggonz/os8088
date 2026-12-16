@@ -24540,6 +24540,10 @@ DUKE3D_GRP  := $(BUILD)/duke3d-grp/DUKE3D.GRP
 DUKE3D_HOST := apps/duke3d/os88duke.h apps/duke3d/os88libc.c apps/duke3d/os88float.c \
                apps/duke3d/os88_display.c apps/duke3d/os88snd.c apps/duke3d/os88mus.c \
                $(wildcard apps/duke3d/libc/*.h apps/duke3d/libc/sys/*.h)
+# Every rule that redistributes the GRP re-hashes it first: each recipe fetches
+# it only when it is missing, and the registered game's GRP has the same name.
+DUKE3D_GRPOK = tools/setup-duke3d.sh --grp --check --build-dir $(BUILD) >/dev/null || \
+	{ echo 'DUKE3D.GRP is not the pinned Shareware v1.3D - refusing to redistribute it' >&2; exit 1; }
 
 $(MEGAAPPDIR)/duke3d.bin: apps/duke3d/duke3d.asm apps/duke3d/dukeicon.inc \
                           apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
@@ -24585,6 +24589,7 @@ $(BUILD)/duke3dhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/duke3d.
 	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
 		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
 	fi
+	@$(DUKE3D_GRPOK)
 	python3 tools/os88disk.py -o $@ $(DUKE3DHDD_ARGS) --folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify-hdd $@
 	@echo "duke3dhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
@@ -24622,6 +24627,7 @@ $(BUILD)/DUKE3D.WPK: $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
 	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
 		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
 	fi
+	@$(DUKE3D_GRPOK)
 	@rm -rf $(BUILD)/duke3d-stage && mkdir -p $(BUILD)/duke3d-stage
 	@cp $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke3d-stage/DUKE3D.O88
 	@cp $(BUILD)/duke32.bin $(BUILD)/duke3d-stage/DUKE32.BIN
@@ -24637,21 +24643,28 @@ $(BUILD)/DUKE3D.PIC: docs/duke3d/qemu-windowed-e1l1.png tools/os88wire.py | $(BU
 #> [Applications] duke3dbundle :: build and verify The Wire big archive (DUKE3D.WPK + DUKE3D.PIC)
 duke3dbundle: $(BUILD)/DUKE3D.WPK $(BUILD)/DUKE3D.PIC
 
-$(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img: \
+# ONE pack writes the four, behind a stamp: a grouped target (`&:`) is GNU
+# make 4.3, and the macOS make is 3.81. A failed verify deletes them.
+$(BUILD)/duke3dflop.stamp: \
     $(BUILD)/dukeinst.o88 $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
     apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/duke3dflop.py tools/os88disk.py
 	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
 		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
 	fi
+	@$(DUKE3D_GRPOK)
 	python3 tools/duke3dflop.py pack --inst $(BUILD)/dukeinst.o88 \
 		--pkg $(MEGAAPPDIR)/duke3d.o88 --bin $(BUILD)/duke32.bin \
 		--grp $(DUKE3D_GRP) --copying apps/duke3d/COPYING \
 		--buildlic apps/duke3d/BUILDLIC.TXT --outdir $(BUILD)
 	python3 tools/duke3dflop.py verify --outdir $(BUILD) \
-		--bin $(BUILD)/duke32.bin --grp $(DUKE3D_GRP)
+		--bin $(BUILD)/duke32.bin --grp $(DUKE3D_GRP) || \
+		{ rm -f $(BUILD)/duke3d144-[1-4].img; exit 1; }
+	touch $@
+$(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img: $(BUILD)/duke3dflop.stamp ;
 
 #> [Applications] duke3dfloppies :: pack and verify 4x 1.44 MB installer floppy images (DUKEINST.O88)
 duke3dfloppies: $(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img
+duke3dfloppies: $(BUILD)/duke3dsrc.zip
 
 .PHONY: duke3d duke3dhdd duke3dauto duke3dbundle duke3dfloppies
 # ==== END DUKE3D ====

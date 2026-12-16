@@ -822,7 +822,8 @@ ZIPGROUP = {"live": "live"}     # every other group goes in the main zip
 # THE C64 IS GPL-2-OR-LATER because VICE is, and C64-SPEC 1.2 says in
 # as many words that "the release zip carries COPYING". Its own floppies carry
 # it too -- this is the second copy, for a reader who unpacks the zip and never
-# mounts a disk. (trigger image, source path, path in the zip, description)
+# mounts a disk. (trigger image, source path, path in the zip, description);
+# a trigger may be a tuple of images, any of which brings the extra along.
 EXTRAS = [
     ("c64.img", "apps/c64/COPYING", "PROGRAMS/C64/COPYING",
      "The GNU General Public License version 2, which is the licence the "
@@ -851,15 +852,15 @@ EXTRAS = [
      "The source of the DOOM engine this build was compiled from: the "
      "doomgeneric commit it pins, as one zip. The os8088 side of DOOM is in "
      "the project's own source, under apps/doom."),
-    ("duke3dhdd.img", "apps/duke3d/COPYING", "PROGRAMS/DUKE3D/COPYING",
+    (("duke3dhdd.img", "duke3d144-1.img"), "apps/duke3d/COPYING", "PROGRAMS/DUKE3D/COPYING",
      "The GNU General Public License version 2, which covers the 3D Realms "
      "Duke Nukem 3D game and audiolib source. It applies to Duke3D and to "
      "nothing else here; the Shareware v1.3D DUKE3D.GRP data is 3D Realms', "
      "distributed unmodified."),
-    ("duke3dhdd.img", "apps/duke3d/BUILDLIC.TXT", "PROGRAMS/DUKE3D/BUILDLIC.TXT",
+    (("duke3dhdd.img", "duke3d144-1.img"), "apps/duke3d/BUILDLIC.TXT", "PROGRAMS/DUKE3D/BUILDLIC.TXT",
      "Ken Silverman's Build Engine Source Code License Terms, which cover "
      "the Build Engine portions of Duke Nukem 3D."),
-    ("duke3dhdd.img", "build/duke3dsrc.zip", "PROGRAMS/DUKE3D/DUKESRC.ZIP",
+    (("duke3dhdd.img", "duke3d144-1.img"), "build/duke3dsrc.zip", "PROGRAMS/DUKE3D/DUKESRC.ZIP",
      "The source of the Duke3D / Build engine this build was compiled from: "
      "the chocolate_duke3D commit it pins, as one zip. The os8088 side is in "
      "the project's own source, under apps/duke3d."),
@@ -1279,10 +1280,12 @@ def main():
     have = {name for _, fs in packed for _, name, _, _ in fs}
     extras = []
     for trigger, src, as_name, desc in EXTRAS:
-        if trigger in have:
+        hit = [t for t in ((trigger,) if isinstance(trigger, str) else trigger)
+               if t in have]
+        if hit:
             if not os.path.isfile(src):
                 print("mkzip: %s is in the zip and %s is missing -- refusing to "
-                      "ship it without its licence." % (trigger, src), file=sys.stderr)
+                      "ship it without its licence." % (hit[0], src), file=sys.stderr)
                 return 1
             extras.append((as_name, src, desc))
 

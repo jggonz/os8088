@@ -87,6 +87,7 @@ if [ "$WANT_GRP" = 1 ]; then
         echo "setup-duke3d: Shareware DUKE3D.GRP v1.3D ready at $GRP"
         exit 0
     fi
+    command -v unzip >/dev/null 2>&1 || { echo "setup-duke3d: needs unzip" >&2; exit 1; }
     mkdir -p "$GRPDIR"
     tmp="$GRPDIR/.duke3d.tmp"
     shr="$GRPDIR/.dn3dsw13.shr"
