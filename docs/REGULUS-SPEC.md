@@ -23566,6 +23566,67 @@ the moved place, a replaced thing; red arm in the row) and
 `regulus-hold-race` (the race made exact at SCR's frame entry, then I after
 0 to 6 ticks; the owner's sequence at three spacings) hold it.
 
+#### 19.10.9 The freeze audited: a held note is a stopped FOREGROUND (2026-12-16)
+
+The owner's new fact (the second freeze): *the AdLib holds ONE note
+forever*, nothing redraws, no key answers. An audit of every way a held
+note and a dead machine can come about in Regulus and the kernel paths it
+leans on. **No defect was found that explains it; the freeze stays open**,
+and what was learned narrows it.
+
+**The held note does not say IRQ0 stopped.** Regulus's music is serviced by
+the FOREGROUND (`rr_sndpt`, 14.2: after every stage, and from `rr_kpoll`
+inside an unpack). The rate hook `rr_hook` only COUNTS periods; the chip
+holds whatever was last keyed until the frame loop calls SND again. So any
+stop of the foreground - a loop in a module verb, a wild jump, the kernel's
+stack-overflow `hlt` (SPEC.md 8.8), or the frame loop idling because the
+hook stopped counting - gives exactly the owner's picture with IRQ0 running.
+
+What was checked, and found sound:
+
+- **Interrupts off.** The spine's one `cli` is `rr_clock`'s latch (`pushf`
+  / `cli` ... `popf` on every pass; its retry loop runs with IF restored).
+  No module disables interrupts; the other `pushf`/`popf` pairs in VID,
+  STN, NAV and FLT save flags across arithmetic. The kernel's side:
+  `sch_rhook` (the hook after the EOI, a re-entry byte, skips owed in
+  `sch_rpend`), `fsx_wait` (FSXW_FRAME waits on `[sch_subs]`, the retrace
+  waits bounded by a wrap-safe `[ticks]` delta), SOUND.DRV's `opl_wrp` (the
+  index and data writes one `pushf`/`cli` unit).
+- **`rr_kpoll`'s re-entry** (134496781). `rr_kpgo` keeps every register,
+  sets DS = CS, and runs only in a real-mode bracket; SND's SERVICE asks
+  only SNDINFO, FMCLAIM, SNDWAKE, FMREL, TONE and OPLW, none of which
+  unpacks, so `rr_sndpt` is never entered from inside itself. The two
+  headers that said `rr_unlzb` "calls nothing" now say it calls `rr_kpgo`.
+- **The HOLD's entry.** Every module is resident in a slot of its own
+  (7.4): I loads nothing and reads nothing; STN's INIT traces and returns;
+  the key loop in `st_frame` ends on RRSV_KEY's bounded queue.
+- **The 16-bit turns** (an hour in is two turns of the simulation's tick
+  word at 36.4 Hz and one of `rr_clock`'s 31-bit PIT-count clock). The
+  kernel's sleep wake and retrace timeouts compare by difference; SND's clock
+  is SN_DIFF's (14.2, its own row); `rr_sv_latch` treats a span that turned
+  as "not trusted" and waits, and is not reached on a Hercules. The new row
+  `regulus-hold-wrap` puts every one of them - `[ticks]`, `[sch_subs]`,
+  RRDB_TICKS, RRDB_FRAMES, `rr_clk`, `sn_now` - a second short of 0FFFFh's
+  turn and of 7FFFh's as CARGO TAKEN shows, presses I, and asks that each
+  runs past its turn while the HOLD's frames and SND's services go on; red
+  arm: `rr_hookon` cleared at I (the frame loop idles: the freeze's shape)
+  is reported.
+- **Task 0's stack** (512 bytes, SPEC.md 8.8: an overrun is the panel and
+  `hlt`, which on a Hercules showing page 1 would be drawn on the page not on
+  the glass). Filled with 0CCh at the frame loop's top on MartyPC's 5150
+  Hercules with its AdLib and read back after a NEW RUN, the pick-up race
+  and the owner's sequence: the frame loop stands 92 bytes down, the deepest
+  ever 330 (SND's OPLW batch through SOUND.DRV with an IRQ0 on top of it),
+  **180 bytes left** - more than the keyboard's interrupt nested under a
+  tick needs. Not the cause on that evidence, but the margin to watch.
+
+**Why the watchdog build could not have caught it**: the KFZ watchdog
+(SPEC.md 8.9.1) is SUPPRESSED while an fsx bracket is up - `ui_task` never
+runs inside one, so "no pass in 30 s" is the bracket's defined state - and
+every Regulus flight is a bracket. A freeze inside Regulus needs an
+instrument of the bracket's own: the rate hook keeps running when the
+foreground stops, and can see `rr_periods` pile up untaken.
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,
