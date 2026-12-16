@@ -812,6 +812,13 @@ assert (I_BOOTLEG, I_HOTGOODS) == (52, 55)
 assert all(not it.get('part') or it['flags'] & (ITF_PART | ITF_WEAPON | ITF_UTIL)
            or it['flags'] & ITF_CONTRA for it in ITEMS if it)
 assert ITEM_N <= I_ARMOURY
+# (19.18.16.2) EQUIPMENT - the items a station pays a % of the VALUE for and
+# never asks under buy_floor % of it - is ONE RUN of ids, so STN's test is a
+# range: every part, weapon and utility, and nothing else
+EQUIP_FLAGS = ITF_PART | ITF_WEAPON | ITF_UTIL
+_EQ = [i for i, it in enumerate(ITEMS) if it and it['flags'] & EQUIP_FLAGS]
+I_EQ0, I_EQ1 = _EQ[0], _EQ[-1] + 1
+assert _EQ == list(range(I_EQ0, I_EQ1)) and I_EQ1 <= 255
 # (REGULUS-SPEC 24.12, RR_ABI 138) MISSION CRATES: one item a log slot,
 # I_MSN0 + k, each with CRATE's row - the lookup maps them (the guest's
 # st_item), so no table grows. 240.. stay the armoury's instances
@@ -4295,6 +4302,16 @@ STN_NUM = dict(
     level=(100, 104, 108, 112, 116, 120, 125, 130),     # % the prices, by danger tier
     vary=12,                        # +- % an item's price at one station (its own draw)
     sell=75,                        # % of its own price a station pays for an item
+                                    # that is not EQUIPMENT (SCRAP, ROCK, a good
+                                    # where no role prices it: no station sells
+                                    # those at item_price in a run)
+    # (19.18.16.2, the owner 2026-12-16: buy and sell never CROSS) EQUIPMENT
+    # (a weapon, a utility, a part: EQUIP_FLAGS) is paid for at sell_eq +
+    # sell_eqk x the band % of its VALUE - the band the station's faction's
+    # standing >> 2 (-2..3, rrmsn.price_level's), no level and no draw - and
+    # never ASKED for under buy_floor % of it; so the best sale anywhere
+    # (85%) is under the cheapest buy anywhere (90%)
+    sell_eq=76, sell_eqk=3, buy_floor=90,
     goods=176,                      # a good is in a market's stock if its draw is under
     # (19.18.16) THE FIVE GOODS MORE: stocked as the five are (`goods`),
     # priced g2bias% under the level where a station MAKES one, over it
@@ -4497,7 +4514,8 @@ def sys_station(sysb, spoi, node, home, stands=None, run=None):
     if stands is not None and 1 <= f <= 6:
         import rrmsn as M_
         v = stands[f - 1]
-        st = dict(st, level=M_.price_level(st['level'], v - 256 if v & 0x80 else v))
+        v = v - 256 if v & 0x80 else v
+        st = dict(st, level=M_.price_level(st['level'], v), band=v >> 2)   # (19.18.16.2)
     if run is not None:
         st = with_trade(st, run, sysb)
     return st
@@ -5001,19 +5019,42 @@ def price(st, base):
     return max(1, base * st['level'] // 100)
 
 
+def is_equip(it):
+    """(19.18.16.2) EQUIPMENT: a bare weapon, utility or part (EQUIP_FLAGS;
+    the ids I_EQ0..I_EQ1 - 1, one run of the table, STN's range test)"""
+    return I_EQ0 <= it < I_EQ1
+
+
+def sell_eq(st):
+    """(19.18.16.2) the % of an EQUIPMENT item's VALUE a station pays: a
+    TANKER's tanker_sell, else sell_eq + sell_eqk x the standing's band
+    (st['band']: the station's faction's standing >> 2; none, 0)"""
+    if st.get('tanker'):
+        return FUEL['tanker_sell']
+    return STN_NUM['sell_eq'] + STN_NUM['sell_eqk'] * st.get('band', 0)
+
+
 def item_price(st, it, value=None):
     """What a station asks for an item (a unit): its value x (the level + the
     item's own variation at this station) / 100, at least 1. The variation
     is one LCG step of seed ^ item x 40503: -vary..+vary; (19.18.16) one of
     the five goods more g2bias under at a station that makes it, over at
-    one that wants it."""
+    one that wants it. (19.18.16.2) EQUIPMENT never under buy_floor % of
+    its value."""
     tr = st.get('trade')
     if tr and it in tr and value is None:   # (C1, 28.4) a trade good: its role's
         return tr[it]['ask']                # ask (g2bias retired)
     v = ITEMS[it]['value'] if value is None else value
     _, d = _lcg((st['seed'] ^ (it * 40503)) & 0xFFFF)
     var = ((d * (2 * STN_NUM['vary'] + 1)) >> 8) - STN_NUM['vary']
-    return max(1, v * (st['level'] + var) // 100)
+    p = max(1, v * (st['level'] + var) // 100)
+    if is_equip(it) and BUY_FLOOR:
+        p = max(p, v * STN_NUM['buy_floor'] // 100)
+    return p
+
+
+BUY_FLOOR = True        # (red arms' switches: 19.18.16.2's floor, its value rule)
+SELL_EQ_RULE = True
 
 
 def sell_price(st, it, value=None, arm=None):
@@ -5026,6 +5067,9 @@ def sell_price(st, it, value=None, arm=None):
     tr = st.get('trade')
     if tr and it in tr:                 # (C1, 28.4) a trade good: its role's bid
         return tr[it]['bid']            # for one more unit (0: not bought)
+    if SELL_EQ_RULE and (st.get('tanker') or is_equip(it)):    # (19.18.16.2) a %
+        v = ITEMS[it]['value'] if value is None else value    # of the VALUE (F2:
+        return v * sell_eq(st) // 100                         # the tanker's, all)
     p = item_price(st, it, value) * (FUEL['tanker_sell'] if st.get('tanker')
                                      else STN_NUM['sell']) // 100   # (F2: half value)
     if it == I_SCRAP and st.get('yard'):
@@ -5567,6 +5611,8 @@ def thing_price(st, th):
     a weapon bought here be sold back for more (a LURCHER: 300 with 180 of
     rounds)."""
     b, ups, _ = th
+    if SELL_EQ_RULE:                    # (19.18.16.2) equipment: a % of the value
+        return (ITEMS[b]['value'] + up_value(ups) // 2) * sell_eq(dict(st, tanker=False)) // 100
     return item_price(st, b, ITEMS[b]['value'] + up_value(ups) // 2) * STN_NUM['sell'] // 100
 
 
@@ -6543,6 +6589,10 @@ def emit_stn(outdir):
     assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)
     assert all(util_item(u) == STN_IU0 + u for u in range(1, U_N))
     assert len(STN_GOODS) == 5 and max(STN_NUM['level']) * 65535 // 100 < 1 << 20
+    # (19.18.16.2) st_srec's sell % is sell_eq + band x 3 (add al, al; add al,
+    # dl), a byte; st_iprice's floor value x buy_floor / 100 in a word
+    assert STN_NUM['sell_eqk'] == 3 and 0 < STN_NUM['sell_eq'] - 6 and STN_NUM['sell_eq'] + 9 < 128
+    assert max(it['value'] for it in ITEMS if it) * max(STN_NUM['buy_floor'], 100) < 1 << 24
     for nm, val in (('RHULL', STN_NUM['repair_hull']), ('RCELL', STN_NUM['repair_cell']),
                     ('FLARE', STN_NUM['flare']), ('JF', STN_NUM['jfuel']), ('SF', STN_NUM['sfuel']),
                     ('ODREP', STN_NUM['odds_repair']), ('ODARM', STN_NUM['odds_rearm']),
@@ -6553,6 +6603,8 @@ def emit_stn(outdir):
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
                     ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER),
                     ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),
+                    ('SELLEQ', STN_NUM['sell_eq']), ('BUYFL', STN_NUM['buy_floor']),
+                    ('IEQ0', I_EQ0), ('IEQ1', I_EQ1),
                     ('NTKSVC', TANKER_SVC)):
         L.append('STN_N%s equ %d' % (nm, val))
     # (19.18.16) THE STATION RECORD'S TABLES, the core's (st_srec): STN
@@ -9342,6 +9394,50 @@ TRADE_REDS = ('needback', 'nearany', 'mkown', 'surfsell', 'dstock', 'legal', 'br
 # ---------------------------------------------------------------------------
 
 
+def _var_seed(it, want):
+    """a station seed whose draw gives item `it` the variation `want`
+    (item_price's -vary..+vary), or None"""
+    vr = STN_NUM['vary']
+    for sd in range(0x10000):
+        _, d = _lcg((sd ^ (it * 40503)) & 0xFFFF)
+        if ((d * (2 * vr + 1)) >> 8) - vr == want:
+            return sd
+    return None
+
+
+def price_cross():
+    """(REGULUS-SPEC 19.18.16.2, the owner 2026-12-16: "they should never
+    cross") EVERY EQUIPMENT ITEM's dearest SALE anywhere against its
+    cheapest BUY anywhere: the buy over every tier's level, every docking
+    standing (REP_BAR + 1..REP_MAX, rrmsn.price_level) and the variation's
+    both ends, HAGGLER or not (a trade good's perk: it touches neither);
+    the sale over the same and at a TANKER; an instance's half-ladder
+    against the ladder bought at the cheapest level. -> (rows, bad): rows
+    [(item, min buy, max sell)], bad the rows (and the ladder) where the
+    sale reaches the buy."""
+    import rrmsn as M_
+    vr = STN_NUM['vary']
+    lvls = sorted({M_.price_level(STN_NUM['level'][t], sv) for t in range(TIER_MAX + 1)
+                   for sv in range(M_.REP_BAR + 1, M_.REP_MAX + 1)})
+    rows, bad = [], []
+    for it in range(I_EQ0, I_EQ1):
+        sds = [x for x in (_var_seed(it, -vr), _var_seed(it, vr)) if x is not None]
+        buy = min(item_price(dict(seed=sd, level=lv), it) for sd in sds for lv in lvls)
+        sts = [dict(seed=sd, level=lv, band=sv >> 2) for sd in sds for lv in (lvls[0], lvls[-1])
+               for sv in range(M_.REP_BAR + 1, M_.REP_MAX + 1)]
+        sts += [dict(seed=sd, level=lvls[-1], tanker=True) for sd in sds]
+        sell = max(sell_price(st, it) for st in sts)
+        rows.append((it, buy, sell))
+        if sell >= buy and ITEMS[it]['value']:
+            bad.append((ITEMS[it]['name'], buy, sell))
+    lad = sum(UP_PRICE)                 # (an instance: half its ladder paid -
+    paid = sum(up_price(dict(level=lvls[0]), g) for g in range(1, UP_GRADE_MAX + 1))
+    top = STN_NUM['sell_eq'] + STN_NUM['sell_eqk'] * (M_.REP_MAX >> 2)
+    if (lad // 2) * max(top, FUEL['tanker_sell']) // 100 >= paid:  # the ladder bought
+        bad.append(('LADDER', paid, lad // 2 * top // 100))       # at the cheapest)
+    return rows, bad
+
+
 def perks_selfcheck():
     """(REGULUS-SPEC 15.10.6) EVERY PERK AND UPGRADE CHANGES WHAT IT SAYS: each
     check is `seen(on)` - the effect measured with the perk or upgrade and
@@ -10165,6 +10261,22 @@ def selfcheck():
     S.work(st_, S.SALV_LOCAL | S.WORK_SKIM | 9)
     check(st_.nav[o_['SFUEL']] == 40 and not any(t_.tkind == S.TK_POD for t_ in st_.thing),
           'WORK_SKIM: the sub tank to its capacity, no pod')
+    # (REGULUS-SPEC 19.18.16.2, the owner 2026-12-16) BUY AND SELL NEVER
+    # CROSS: an equipment item's dearest sale anywhere is under its cheapest
+    # buy anywhere, by a margin (the sale at most 96% of it) - red arm: the
+    # old rule (75% of the station's own price, no floor) fails it
+    rows_, bad_ = price_cross()
+    check(not bad_, 'an equipment item sells for its cheapest buy or more: %r' % bad_[:4])
+    check(all(sl * 100 <= by * 96 for it_, by, sl in rows_ if ITEMS[it_]['value']),
+          'an equipment item sells within 4%% of its cheapest buy: %r' % [
+              r for r in rows_ if r[2] * 100 > r[1] * 96][:4])
+    global BUY_FLOOR, SELL_EQ_RULE
+    BUY_FLOOR = SELL_EQ_RULE = False
+    try:
+        rows_, bad_ = price_cross()
+    finally:
+        BUY_FLOOR = SELL_EQ_RULE = True
+    check(len(bad_) > 30, 'red arm: the old rule (75%% of the price here) crosses for %d items' % len(bad_))
     bad += perks_selfcheck()
     for b in bad:
         print('FAIL:', b)

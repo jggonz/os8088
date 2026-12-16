@@ -752,6 +752,7 @@ st_d16:                         ; AX -> the same
 ; so the units are the base prices (the panel's FIX)
 st_srec:
     mov word [st_lvl], 100
+    mov byte [st_spct], STN_NSELLEQ ; (19.18.16.2) the band 0's
     xor ax, ax
     mov [st_tnk], al            ; (F2) not the tanker
     mov [st_surf], al           ; (28.12.5) not a settled planet
@@ -1023,6 +1024,12 @@ st_srec:
     mov al, [es:RRST_RUN + RRRN_STAND + bx]
     sar al, 1
     sar al, 1
+    mov dl, al                  ; (19.18.16.2) EQUIPMENT's sell %: STN_NSELLEQ
+    add al, al                  ; + 3 x the band (rrship.sell_eq)
+    add al, dl
+    add al, STN_NSELLEQ
+    mov [st_spct], al
+    xchg ax, dx
     cbw
     neg ax
     add ax, 16

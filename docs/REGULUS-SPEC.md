@@ -25388,7 +25388,8 @@ station pays `sell`% (75) of its own price for an item.
 | REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
 | the price level, tier 0-7 | 100, 104, 108, 112, 116, 120, 125, 130% | proposed |
 | an item's variation at one station | +-12% | proposed |
-| what a station pays | 75% of its own price | proposed |
+| what a station pays | 75% of its own price; EQUIPMENT (a weapon, utility or part) 76% + 3% a standing band of its VALUE, no level or draw (19.18.16.2) | proposed; 2026-12-16 the owner |
+| the least a station asks for EQUIPMENT | 90% of its value (`buy_floor`, 19.18.16.2) | the owner, 2026-12-16 |
 | what a RECYCLING YARD pays for SCRAP | 150% of that (19.18.12) | proposed, 2026-12-08 |
 | a good in a market's stock | draw under 176 (69%), each of the ten (19.18.16) | proposed |
 | one of the five goods more, where made / where wanted | the level - 20 / + 20 points (`g2bias`, 19.18.16) | proposed, 2026-12-09 |
@@ -25686,6 +25687,11 @@ hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 at a time (since 19.18.15 the QUANTITY of it LEFT and RIGHT chose), `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
 SALE`; an instance sold frees its ARMOURY entry. In flight the detail
 line's value is the item's own (no station there).
+
+*Amended 2026-12-16 (19.18.16.2): EQUIPMENT - a weapon, a utility, a part,
+an instance of one - is paid for at a % of its VALUE set by the standing
+alone (70..85%), and never asked for under 90% of it; the 75% above is
+what is left for SCRAP, ROCK and a good no role prices.*
 
 #### 19.18.8 Costs as measured
 
@@ -26453,6 +26459,85 @@ and pays that for it. An encounter's below-price trade (a PRIESTHOLE's
 sale) is a talk's, not a station's, and is unchanged. `rrship.py
 --selfcheck` now compares the two over every tier, a yard, three standings
 and a seed sweep (a red arm: `sell` at 100 fails it 31,100 times).
+
+*2026-12-16: that was ONE station. Across stations it did not hold - see
+19.18.16.2.*
+
+#### 19.18.16.2 Buy and sell never cross, anywhere (the owner, 2026-12-16; no ABI change)
+
+The owner, on R1 of docs/plans/REGULUS-WEAPON-PRICES-PLAN.md (a weapon
+bought cheap and sold dear selling for +72%): *"How is that happening?
+Faction friendliness is supposed to decrease prices/increase sale prices,
+but they should never 'cross'. Aka, at the top friendliness level what you
+buy should still sell back for a few percent less. I don't like 'flat 65%'
+and that wouldn't help for like, utilities - and I do want there to be a
+benefit for improved relations."*
+
+**How +72% arose.** 19.18.16.1's rule held at one station, but a station
+paid 75% of ITS OWN ask, and the ask moved three ways: the tier's level
+(100..130%), the item's draw at that station (-12..+12 points), and the
+faction's standing (24.10: x (16 - s >> 2) / 16, x 0.8125 trusted .. x
+1.125 at -7). So the SALE rose with everything that made the ask dear -
+including a WORSE standing, which made a hostile station pay more. The
+cheapest buy was tier 0, trusted, the draw -12: 100 x 13/16 = 81, less 12,
+**69% of value**; the dearest sale tier 7 at standing -7, the draw +12: 130
+x 18/16 = 146, plus 12, = 158 x 75% = **118.5% of value** - 1.72 x the buy.
+No perk took part (HAGGLER prices trade goods' roles only, 15.10.3).
+
+**The rule** (`rrship.sell_price`, `thing_price`, `item_price`, `sell_eq`;
+STN's `st_sunit`, `st_thprice`, `st_iprice`, `st_srec`). EQUIPMENT is the
+items flagged a part, a weapon or a utility - one run of ids, `I_EQ0` ..
+`I_EQ1 - 1` (STN tests the range) - and an ARMOURY instance of one:
+
+- a station PAYS **`sell_eq` + `sell_eqk` x the band** % of its VALUE (an
+  instance's: the bare value and half its upgrades', 12.7.5 as before),
+  the band the station's faction's standing >> 2 - the level's own step
+  (24.10), -2 at the dockable worst .. 3 trusted; no faction (a surface
+  market, out of a run): band 0. No tier level, no draw. A TANKER pays
+  `tanker_sell` (50%) of the value for anything, as F2 always said it did;
+- a station never ASKS less than **`buy_floor` (90%)** of its value: the
+  ask is as before (level x standing + draw) with that floor.
+
+| standing (band) | the ask's level, x | a sale, % of value |
+|---|---|---|
+| -7..-5 (-2) | 1.125 | 70 |
+| -4..-1 (-1) | 1.0625 | 73 |
+| 0..3 (0) | 1 | 76 |
+| 4..7 (1) | 0.9375 | 79 |
+| 8..11 (2) | 0.875 | 82 |
+| 12..15 (3, TRUSTED) | 0.8125 (never under 90% of value) | 85 |
+
+So the dearest sale anywhere, 85%, is 94% of the cheapest buy anywhere,
+90%: what is bought at the best standing sells back for 6% less at best,
+and standing moves a sale 15 points of value (70 to 85) and the ask's
+level from x 1.125 to x 0.8125. The floor binds only where the old ask
+was lowest - a trusted standing at the early tiers, the draw low - so a
+trusted buy at tier 0 is 90-93% rather than 69-93%; from tier 5 up the
+trusted ask (x 0.8125 of 120..130, +-12) is mostly above it. Upgrades'
+resale, half the ladder at most 85%, is under the ladder
+bought at the cheapest level (81%) by construction (42.5% < 81%).
+
+**What it does not touch.** SCRAP, ROCK and a good sold where no role
+prices it keep 75% of the station's price: no station sells those at
+`item_price` in a run (SCRAP is in no stock, 19.18.16.1; a market's goods
+are trade goods since 28.14, every station of a node is in its key - a
+node has at most three - so a role prices it). A trade good's role ask and
+bid are 28's, with its cap and its need renewing one a lane (28.19). The
+TANKER now pays half the VALUE of a good, not half its ask: the trade ask
+at its cheapest (PRODUCES 70% x HAGGLER 0.9 x level 81 - 3) is 49.1% of
+value, under it by under a point, bounded by the producer's stock - so the
+tanker is no loop worth a jump.
+
+**Held by** `rrship.price_cross` (in `--selfcheck` and
+`tests/unit/t_regulus_ship.py`: every equipment item, every tier's level,
+every dockable standing, the draw's both ends, the tanker, the ladder; the
+dearest sale at most 96% of the cheapest buy; RED ARM the old rule, which
+crosses for all 36 valued items, the worst 1.72 x) and
+`tests/unit/t_regulus_stn.py`'s `crossing` (the guest docked in a run at
+160 stations of every tier and random standing: `[st_spct]`, every
+equipment item's ask and sale equal rrship's, no item's sale reaching its
+buy; RED ARMS the sale's % doctored and the floor's range emptied).
+Bytes: STN +57 image, no bss (`st_spct` is `st_ci`'s spare byte) - 59,553.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
@@ -34179,6 +34264,9 @@ count (the two landed together).
   -4..+3, so +25% .. -18.75%), before the services' units are priced - so
   the units, the market and the fits all move together. Faction 0 (no
   station, the tanker) and a faction past 6 are not moved;
+  *2026-12-16 (19.18.16.2): EQUIPMENT's SALE no longer follows the level
+  (which made a hostile station pay more): it is 76% + 3% a band (s >> 2)
+  of the value, so standing raises sales as it lowers asks;*
 - **docking** (BUILT M4R, STN's `st_mbar`, ahead of a DOCK step's talk):
   a station whose faction (1..6) stands at <= `REP_BAR` (-8) opens the
   HAILS talk `BARRED` IN PLACE OF the menu, {0} the FINE, `FINE_CR` x

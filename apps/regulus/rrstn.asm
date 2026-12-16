@@ -3436,15 +3436,14 @@ st_thval:
     ret
 
 ; st_thprice -> AX = what this station pays for the thing (rrship
-; thing_price): its price here at the instance's value, the sell rate.
+; thing_price): the instance's value x [st_spct] / 100 (19.18.16.2).
 ; Its rounds go unpaid (the first rack is free)
 st_thprice:
     call st_thval
     shr dx, 1
     add ax, dx
-    mov bl, [st_thit]
-    call st_iprice
-    mov dx, STN_NSELL
+    xor dx, dx                  ; (19.18.16.2) a % of the value, the
+    mov dl, [st_spct]           ; standing's (rrship.sell_eq)
     mul dx
     mov cx, 100
     div cx
@@ -4951,20 +4950,38 @@ st_iprice:
     add ax, [st_lvl]
     mov cx, ax
     pop ax
+    push ax
     mul cx
     mov cx, 100
     div cx
     or ax, ax
-    jnz .x
+    jnz .f
     inc ax
+.f:
+    pop dx                      ; (19.18.16.2) EQUIPMENT: at least the value
+    cmp bl, STN_NIEQ0           ; x buy_floor / 100 (rrship.item_price)
+    jb .x
+    cmp bl, STN_NIEQ1
+    jae .x
+    push ax
+    xchg ax, dx
+    mov dx, STN_NBUYFL
+    mul dx
+    mov cx, 100
+    div cx
+    pop cx
+    cmp ax, cx
+    jae .x
+    xchg ax, cx
 .x:
     pop dx
     pop cx
     ret
 
 ; st_sunit - BL = an item in the hold -> AX = what this station pays for a
-; unit: its price x sell / 100 (an instance's as its bare item's, at its
-; value). Keeps BX
+; unit: EQUIPMENT (an instance too, at its value) [st_spct]% of its value,
+; anything at the tanker STN_NNTSELL% of it (19.18.16.2), else its price x
+; sell / 100. Keeps BX
 st_sunit:
     push bx
     push si
@@ -4981,18 +4998,25 @@ st_sunit:
     push bx
     call st_item
     mov ax, [si + 18]
+    push dx
+    mov dx, STN_NNTSELL         ; (19.18.16.2) the tanker: STN_NNTSELL% of
+    call st_tnk0                ; the value, anything; EQUIPMENT [st_spct]%
+    jne .v                      ; (rrship.sell_price, sell_eq)
+    test byte [si + 15], STN_NITFW | STN_NITFU | ITF_PART
+    jz .l
+    mov dl, [st_spct]
+.v:
+    mul dx
+    jmp short .d
+.l:
     cmp bl, STN_NIARM
     jb .p
     mov bl, [st_ibase]
 .p:
     call st_iprice
-    push dx
     mov dx, STN_NSELL
-    call st_tnk0                ; (F2) the tanker: STN_NNTSELL%
-    je .t
-    mov dx, STN_NNTSELL
-.t:
     mul dx
+.d:
     push bx
     mov bx, 100
     div bx
