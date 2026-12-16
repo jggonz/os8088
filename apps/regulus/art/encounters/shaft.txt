@@ -228,6 +228,7 @@ choice INSPECT INSIDE : room MCARGO 1; give MCARGO 1; mstep 2 -> ROLL
 roll 224 [+24 fitted MASTHEAD] -> THOROUGH
 roll 32 : hurt 8 -> BUMP
 choice INSPECT FROM OUTSIDE : room MCARGO 1; give MCARGO 1; mstep 2 -> OUTSIDE
+default
 choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node THOROUGH

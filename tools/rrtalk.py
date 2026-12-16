@@ -1897,12 +1897,13 @@ def kept(c, nd, seq):
 
 def start_sel(c, nd):
     """(20.8.2, 20.8.4; NORMATIVE, st_tdraw's .foot) the choice the cursor
-    STARTS on, of the shown ones: the node's default, unless it is greyed -
-    then the next not greyed, round the choices; all greyed, the default"""
+    STARTS on, of the shown ones: the node's default (HIDDEN - past the
+    shown ones: the first), unless it is greyed - then the next not greyed,
+    round the choices; all greyed, that start"""
     chs = shown_choices(c, nd)
     d = nd.get("dflt", 0)
-    if d >= len(chs):
-        return d
+    if d >= len(chs):                       # (a HIDDEN default - NO ROOM, LEAVE IT
+        d = 0                               # with room, 24.11.1: from the first)
     for k in range(len(chs)):
         j = (d + k) % len(chs)
         if not greyed(c, chs[j]):
@@ -2164,8 +2165,11 @@ def default_bad(t, nd):
         # start on it
         conds = lambda ch: {(n, repr(v)) for n, v in ch["ops"] if OPS[n][0] < 0x20}  # noqa: E731
         seen = set()
-        for k in range(len(chs)):
-            ch = chs[(d + k) % len(chs)]
+        d0 = 0 if any(n == "ifnoroom" for n, _ in chs[d]["ops"]) else d   # (HIDDEN with
+        for k in range(len(chs)):                       # room, never greyed: from the first)
+            ch = chs[(d0 + k) % len(chs)]
+            if ch is chs[d] and d0 != d:
+                break
             if not conds(ch):
                 break
             if pays(ch) and not all(c0 <= conds(ch) for c0 in seen):

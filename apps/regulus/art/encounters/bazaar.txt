@@ -210,6 +210,7 @@ who pilot
 text {NAME}, FARMER. MARKET DAY ALREADY? HERE IS THE PRODUCE: BEANS,
 text MOSTLY. THE MINER IN THE BELT TRADES ORE FOR BEANS.
 choice LOAD THE PRODUCE : room MCARGO 1; give MCARGO 1; mstep 2 -> LOADED
+default
 choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node LOADED

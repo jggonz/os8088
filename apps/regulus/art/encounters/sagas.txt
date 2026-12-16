@@ -279,6 +279,7 @@ para
 text A WORD FOR THE CREW COSTS NOTHING. THE KLANG WILL HEAR OF IT.
 choice SAY A WORD, TAKE IT : room MCARGO 1; give MCARGO 1; mstep 2; rep KLANG 1 -> WORD
 choice TAKE THE HORN : room MCARGO 1; give MCARGO 1; mstep 2 -> TAKEN
+default
 choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
 
 node WORD

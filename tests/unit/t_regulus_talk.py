@@ -289,7 +289,7 @@ def defaults():
     # can we move the default selection off it?") the cursor never STARTS on
     # a greyed choice: CLEARED's ANY NEWS? greyed (NOTHING NEW) -> DOCK; with
     # news to learn it stays; MG10MINER's TAKE THE DRILL greyed (no room)
-    # skips PAY HIS CR (greyed with it) to LET HIM KEEP IT; red arm: the
+    # starts on NO ROOM, LEAVE IT (its `default`, 2026-12-16); red arm: the
     # MG2LOCAL refusal's `default` dropped - the cursor could start on PAY
     hn = R.topic_nodes("HAILS")
     cl = hn[R.START(F.FACTIONS[1]["stn"], "CLEARED")]
@@ -306,7 +306,7 @@ def defaults():
         eq(R.start_sel(c0, cl), 0, "news to tell: the cursor stays on ANY NEWS?")
     finally:
         R.cond = keep
-    for fn, tk, want in (("programme.txt", "MG10MINER", "LET HIM KEEP IT"),):
+    for fn, tk, want in (("programme.txt", "MG10MINER", "NO ROOM, LEAVE IT"),):
         ts = [x for sd in rrenc.SETS if sd["file"] == fn for x in rrenc.set_talks(sd)
               if x["name"] == tk][:1]
         ids = R.number(ts)
@@ -328,6 +328,44 @@ def defaults():
     red["nodes"][0]["dflt"] = 0
     check(R.default_bad(red, red["nodes"][0]), "red arm: HAND THEM OVER (greys without the crate) "
           "the default, PAY next - passes")
+    # (20.8.4, the owner 2026-12-16 on NO ROOM, LEAVE IT: "That is a good
+    # default") every node with a NO ROOM, LEAVE IT (ifnoroom): no room -> the
+    # cursor on it (the last); room (it hidden) -> the first not greyed, never
+    # a PAY. Red arm: its `default` dropped, no room starts elsewhere
+    import copy
+    nr, moved = 0, set()
+    for sd in rrenc.SETS:
+        for t in rrenc.set_talks(sd):
+            ids = R.number([t])
+            for nd0 in t["nodes"]:
+                if not any(n == "ifnoroom" for c in nd0["choices"] for n, _ in c["ops"]):
+                    continue
+                nr += 1
+                rn = R.read_node(R.node_bytes(t, nd0, R.number([t])), 0)
+                for room in (True, False):
+                    keep = R.cond
+                    R.cond = (lambda k, rm: lambda c, nm, v: rm if nm == "room" else
+                              (not rm) if nm == "ifnoroom" else k(c, nm, v))(keep, room)
+                    try:
+                        c0 = R.ctx_new(credits=5000)
+                        c0["msn"] = type("M", (), {"talk_slot": None})()
+                        chs = R.shown_choices(c0, rn)
+                        st = R.start_sel(c0, rn)
+                        lab = R.expand(chs[st][0], c0)
+                        if room:
+                            check(len(chs) == len(rn["choices"]) - 1 and not any(
+                                n == "takecr" for n, _ in chs[st][1]),
+                                "%s.%s, room: the cursor on %s (not a PAY)" % (t["name"], nd0["name"], lab))
+                        else:
+                            eq(st, len(chs) - 1, "%s.%s, no room: the cursor on NO ROOM, LEAVE IT (%s)"
+                               % (t["name"], nd0["name"], lab))
+                            if R.start_sel(c0, dict(rn, dflt=0)) != st:    # (red arm: the
+                                moved.add(t["name"])                    # mark dropped)
+                    finally:
+                        R.cond = keep
+    check(nr >= 30, "%d NO ROOM, LEAVE IT nodes" % nr)
+    check("MG10MINER" in moved, "red arm: the `default` marks dropped, a full hold's cursor still on "
+          "LEAVE IT everywhere (MG10MINER's on LET HIM KEEP IT): %r" % sorted(moved))
     # THE SPEAKER (20.8.3): C on every enemy pilot's hail, holding and not
     pn = R.topic_nodes("PARLEY")
     ft = R.faction_talks()

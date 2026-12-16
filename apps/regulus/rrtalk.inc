@@ -551,7 +551,11 @@ st_tdraw:
     mov ah, [st_tnch]           ; ...and NEVER ON A GREYED ONE (20.8.4, the
     and ah, 7                   ; owner's 2026-12-16 "When 'Any news' doesn't
     mov ch, ah                  ; have any news ... move the default
-    mov dl, al                  ; selection off it"): the next not greyed,
+    cmp al, ah                  ; selection off it"): the next not greyed,
+    jb .dk                      ; (a HIDDEN default, NO ROOM, LEAVE IT with
+    xor al, al                  ; room - st_tnch one fewer: from the first)
+.dk:
+    mov dl, al
 .dg:                            ; round; all greyed, the default
     mov cl, al
     mov bl, 1

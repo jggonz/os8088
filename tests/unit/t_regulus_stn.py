@@ -2161,6 +2161,17 @@ def noroomhide(img, lst, rnd, per=8, patch=None):
                     ok &= bool(grey >> j & 1) == bool(TK.greyed(ctx, ch))
             leave = TK.expand(nd["choices"][-1][0], ctx)
             shown = TK.expand(chs[-1][0], ctx) == leave
+            # (20.8.4, the owner 2026-12-16 on NO ROOM, LEAVE IT: "That is a
+            # good default") the cursor: on LEAVE IT when it is shown (a full
+            # hold), else from the first, past the greyed - never on a PAY
+            sel = s.b("st_tsel", 1)[0]
+            if shown:
+                wsel = n - 1
+            else:
+                wsel = next((k for k in range(n) if not grey >> k & 1), 0)
+            ok &= sel == wsel and nd["dflt"] == len(nd["choices"]) - 1 \
+                and not any(o[0] == "takecr" for o in chs[min(sel, len(chs) - 1)][1])
+            NOROOM_SEEN[("sel", shown)] = NOROOM_SEEN.get(("sel", shown), 0) + 1
             seen.add(shown)
             NOROOM_SEEN[shown] = NOROOM_SEEN.get(shown, 0) + 1
             if not ok:
@@ -2217,8 +2228,8 @@ def defaultsel(img, lst, patch=None):
     tf = K["RRST_RUN"] + K["RRRN_TFLAGS"]   # (21.15.7) TF_NEWS: ANY NEWS? shown
 
     def skip(d, g, n):
-        if d >= n:
-            return d
+        if d >= n:                  # (a hidden default: from the first)
+            d = 0
         for k in range(n):
             if not g >> ((d + k) % n) & 1:
                 return (d + k) % n
@@ -2885,7 +2896,9 @@ def main():
             check(mcargoroom(ts, tlst, random.Random(0x24B1)) == 300, "the mission crate's room cases")
             import rrtalk as TK0
             nb, nn = noroomhide(timg, tlst, random.Random(0x24B3))
-            check(nb == 0 and nn >= 240, "NO ROOM, LEAVE IT on the guest: %d cases, %d wrong" % (nn, nb))
+            check(nb == 0 and nn >= 240 and NOROOM_SEEN.get(("sel", True)) and NOROOM_SEEN.get(("sel", False)),
+                  "NO ROOM, LEAVE IT on the guest (its cursor with room and without): %d cases, %d wrong"
+                  % (nn, nb))
             hide = img.index(bytes([0x3E]) + struct.pack("<H", equs(timg, tlst)["st_top"])
                              + bytes([TK0.OPS["ifnoroom"][0], 0x75]), tlst.label("st_tdraw")) + 4
             check(noroomhide(timg, tlst, random.Random(0x24B4), 4, [(hide, bytes([0xEB]))])[0] > 0,
@@ -2893,6 +2906,9 @@ def main():
             off, b = tlst.line(r"cmc", "st_tcond")
             check(noroomhide(timg, tlst, random.Random(0x24B5), 4, [(off, b"\x90" * len(b))])[0] > 0,
                   "RED ARM: IFNOROOM not inverted (room itself: LEAVE IT shown with room) - differs")
+            off, b = tlst.line(r"jb \.dk", "st_tdraw")
+            check(noroomhide(timg, tlst, random.Random(0x24B6), 4, [(off, b"\xEB" + b[1:])])[0] > 0,
+                  "RED ARM: a hidden default kept (the cursor past the choices with room) - differs")
             db_, dd, dm, dn = defaultsel(timg, tlst)
             check(db_ == 0 and dn > 800 and dm >= 15 and dd > 3 * dn, "THE DEFAULT on the guest: %d "
                   "nodes, %d draws over every grey mask, %d marked (the demands' refusals), %d wrong"

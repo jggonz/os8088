@@ -86,10 +86,11 @@ def node_is(m, p, lst, tag, rows, node, form, what, topic="HAILS"):
     # (20.8.4) the cursor's start: the default, or the next choice the GUEST
     # greyed (st_tgrey: its run's intel, which a bare ctx cannot know), round
     g, nch = stn(m, p, lst, "st_tgrey")[0], stn(m, p, lst, "st_tnch")[0] & 7
-    sel = nd["dflt"]
+    d = nd["dflt"] if nd["dflt"] < nch else 0      # (a hidden default: from the first)
+    sel = d
     for k in range(nch):
-        if not g >> ((nd["dflt"] + k) % nch) & 1:
-            sel = (nd["dflt"] + k) % nch
+        if not g >> ((d + k) % nch) & 1:
+            sel = (d + k) % nch
             break
     want, side, _l, _c = TK.page(nd, form, ctx, sel=sel)
     if side is not None:

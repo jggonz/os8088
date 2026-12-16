@@ -1254,7 +1254,9 @@ visible and priced; `--check` refuses a paying default beside a fight
 (REGULUS-SPEC §20.8.2). The cursor never starts on a GREYED choice: it moves
 on to the next one that is not (REGULUS-SPEC §20.8.4), so a demand's
 default must have no condition, or `--check` asks you to make it so when a
-PAY could inherit the cursor.
+PAY could inherit the cursor. A `NO ROOM, LEAVE IT` choice (`ifnoroom`,
+always last) is marked `default`: a full hold starts on it, and while it is
+hidden the cursor starts from the first choice.
 **A decline is answered**: where the speaker asked for something (a price,
 a fee, goods, a job), the decline goes to a short page of its own - one
 to three lines in the speaker's voice saying why they go, and naming any

@@ -27351,14 +27351,31 @@ nodes met it: MG2LOCAL HAIL, whose HAND THEM OVER (`need MCARGO 1`) was
 the default with PAY THE TOLL next - its NO DEAL is now marked `default`;
 and MG10MINER HAIL, whose TAKE THE DRILL greys with no room exactly as PAY
 HIS {1} CR does (`room MCARGO 1` in both), so with no room the cursor
-skips both to LET HIM KEEP IT (the mission fails if taken; NO ROOM, LEAVE
-IT is the node's last choice, 24.11.1). The refusals the eighteen demands
+skipped both to LET HIM KEEP IT (the mission fails if taken) - until NO
+ROOM, LEAVE IT became the default, below. The refusals the eighteen demands
 start on are unconditional, so never skipped. Bytes: STN +36 image
 (59,636; slot M4's 59 KB unchanged); no `RR_ABI`. Held by `t_regulus_stn`
 (`st_tdraw` over every shipped node under EVERY grey mask of its choices,
 ANY NEWS? greyed and not; red arm the skip's `jz` made a `jmp`),
 `t_regulus_talk` (`start_sel` on CLEARED and MG10MINER; red arm MG2LOCAL's
 `default` dropped) and `regulus-talk`.
+
+**NO ROOM, LEAVE IT is the default (2026-12-16, later).** *The owner, on
+MG10MINER: "NO ROOM, LEAVE IT: Is the 'I'll come back later' choice right?
+That is a good default."* Every node with a NO ROOM, LEAVE IT (`ifnoroom
+MCARGO n; mstep open`, its last choice, 24.11.1) - 36 in the encounter and
+mission sets - marks it `default`. A HIDDEN default (the choice past the
+shown ones: LEAVE IT with room, `st_tnch` one fewer) starts the walk from
+the FIRST choice, then the rule above (`rrtalk.start_sel`; `st_tdraw`'s
+`.foot`, +6 code, STN 59,636 -> 59,640). So a full hold starts on NO ROOM,
+LEAVE IT (the step stays open - come back later) and a hold with room starts
+as before (MG10MINER: TAKE THE DRILL). The demand rule walks a hidden
+LEAVE IT's node from the first choice too, so MG10MINER's PAY HIS {1} CR
+still never takes the cursor. Held by `t_regulus_stn` (`noroomhide`: every
+such node over random holds, the cursor on LEAVE IT when shown and on the
+first not greyed when hidden, never a PAY; red arm the hidden default kept)
+and `t_regulus_talk` (every such node, room and none; red arm the marks
+dropped - MG10MINER's full hold back on LET HIM KEEP IT).
 
 #### 20.8.3 A fight already on: BUSY, the hailing pilot named (2026-12-16)
 
