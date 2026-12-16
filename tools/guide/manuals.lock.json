@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "2545efe52",
-  "strings": "1b06363e3192d459",
-  "why": "checked against today's Regulus changes (talk rolls and their outcomes, the tracker/jam hold statuses, the module merges): all below the page's level of detail - no change to starting, keys, the front screen or the save files (still one 1KB slot file each)"
+  "stamped": "2f61496d0",
+  "strings": "ac2049312fd27a1d",
+  "why": "checked against the lead pip's Hercules ink and Quick Skirmish's G (the YOU row's gun): below the page's level of detail - the page names QUICK SKIRMISH but none of its setup keys; no change to starting, keys in flight, the front screen or the save files"
  },
  "RLAPPLY_O88": {
   "sources": [
