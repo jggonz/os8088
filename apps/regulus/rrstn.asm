@@ -3213,10 +3213,10 @@ st_mkind:
 
 ; st_mword - AL = a mount: the panel's word for it onto st_vb (rrship
 ; mount_word): lo its LABEL, the Hercules its NAME; a mount with a rack its
-; RESERVE after it (2026-12-16, the owner: what refills the rack when a fight
-; ends) - '+n' on 320 pixels, the reserve alone past five cells ("LRC+4",
-; "+720"); ' +n' on Hercules, the LABEL for the NAME past ten ("LURCHER +4",
-; "THR +720"); NONE for an empty mount
+; RESERVE after it, '+n' (2026-12-16, the owner: what refills the rack when
+; a fight ends) - on 320 pixels the reserve alone past five cells ("LRC+4",
+; "+720"), on Hercules the LABEL for the NAME past ten ("LURCHER+4",
+; "THR+720"); NONE for an empty mount
 st_mword:
     mov [st_t2], al
     call st_dclr
@@ -3235,14 +3235,14 @@ st_mword:
     push si
     call st_dclr
     call .lab
-    call .rs
-    jmp short .p
+    jmp short .r
 .lo:
     call .lab
     call .rs
     cmp cx, 5
     jbe .p
     call st_dclr
+.r:
     call .rs
 .p:
     pop si
@@ -3259,10 +3259,6 @@ st_mword:
 .rs:                            ; the rack's reserve, if a rack -> CX = st_db's
     cmp byte [st_t1], 0         ; length (SI, BX clobbered)
     je .len
-    call st_ishrc
-    jne .pl
-    call st_dsp
-.pl:
     mov al, '+'
     call st_dch
     call st_ess

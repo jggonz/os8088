@@ -3160,16 +3160,15 @@ def mount_word(v, n, form='lo'):
     """The panel's GUN or ALT (19.18.5): the weapon's LABEL (lo) or NAME
     (Hercules); a mount with a rack its RESERVE after it (2026-12-16, the
     owner: what refills the rack when a fight ends; the rack itself is the
-    cockpit's TS_AMMO) - '+n' on 320 pixels, the reserve alone past the
-    field's five cells (LRC+4, +720); ' +n' on Hercules, the LABEL for the
-    NAME past ten (LURCHER +4, THR +720); NONE for an empty mount."""
+    cockpit's TS_AMMO), '+n' - on 320 pixels the reserve alone past the
+    field's five cells (LRC+4, +720), on Hercules the LABEL for the NAME
+    past ten (LURCHER+4, THR+720); NONE for an empty mount."""
     f = mount_now(v, n)
     if f is None:
         return 'NONE'
     r = WEAPONS[f[0]]
     rs = '+%d' % v['ship']['rsv'][n] if f[2] else ''
     if form == 'herc':
-        rs = ' ' + rs if rs else ''
         t = r['name'] + rs
         return t if len(t) <= 10 else r['label'] + rs
     t = r['label'] + rs

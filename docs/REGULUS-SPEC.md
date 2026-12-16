@@ -25838,11 +25838,12 @@ ALT rows their names. *(2026-12-16, the owner: the panel's GUN and ALT show
 a racked mount's RESERVE (`RRSH_RSV`, 12.7: what refills the rack when an
 encounter ends, `EVT_RELOAD`) in place of the rack's rounds, which are the
 cockpit's `TS_AMMO` now (13.3): `LRC+4` on 320 pixels (the five-cell
-value; past it the reserve alone, `+720`), `LURCHER +4` on Hercules (past
-its ten cells the LABEL for the NAME, `THR +720`); an energy mount its
+value; past it the reserve alone, `+720`), `LURCHER+4` on Hercules (past
+its ten cells the LABEL for the NAME, `THR+720`); an energy mount its
 word alone; on 320 pixels a five-cell value meets the label, `ALTLRC+4`,
-told apart by the label's ink as `FWL99` was. STN's `st_mword`, +9 bytes,
-50,644 -> 50,653.)* The fitted ship's numbers on every page are
+told apart by the label's ink as `FWL99` was. STN's `st_mword`, -2 bytes
+(the rack's arm it replaces was longer: `rrstn.bin` 50,644 -> 50,642; a
+first form with a space on Hercules was 11 more, past STN's ratchet).)* The fitted ship's numbers on every page are
 `fit_view` with the upgrades: CAPACITY's shield, OUTPUT's plant, STORE's
 energy (11.2).
 
