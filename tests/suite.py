@@ -4140,6 +4140,14 @@ SOAK = [
         "pip than by eye, and by eye than at the ship's middle (the knobs "
         "must move the rate); red arm: the lead out (PIP_LEAD) off the intercept "
         "(FLT's equality is regulusframe's, R3D's regulusexact's)"),
+    Row("t_regulus_jbox", "soak", py("tests/unit/t_regulus_jbox.py"), 1.5,
+        "REGULUS-SPEC 17.8.6 (the owner, 2026-12-16: the jump target jittering): "
+        "every jump tick of REGULUS' jumps to each POI and of the gen-/pjump- "
+        "recordings, on the three adapters' views - the destination's mark, "
+        "rrnav.nav_packet's, moves at most 1 px between ticks with the nose "
+        "still and drifts at most 1; red arm: MARK_LINE off (the true "
+        "direction from P, the rule before) jitters 8 px or more (53 measured) "
+        "(NAV's nv_jmdir is held to it by t_regulus_navmod's frames)"),
     Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
         "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
         "in the game, past the build's own art_check - the data group's "

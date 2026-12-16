@@ -14075,7 +14075,8 @@ the owner: "fake it is fine here ... keeping the box, and the background
 art, in place - and just actually ending up at the new place"). A jump
 shows the DESTINATION where the area it left showed it - its kept item's
 (nudged) direction when it was one, its true one otherwise
-(`rrnav.jump_dir`) - and every other POI at its true one; the drop-out
+(`rrnav.jump_dir`; its MARK, when it is no kept item, at the jump's line
+since 17.8.6) - and every other POI at its true one; the drop-out
 draws it there too, and the area built at the drop-out PINS it at that
 direction (`make_area`'s `pin_d`; `drop_pin`: here when it is a body, else
 the destination when it is one - an abort or an interception keep it as
@@ -15046,6 +15047,57 @@ the guest's NAV equal to `rrnav.nav_tick` every tick over its sessions -
 before 83 parts, the guest's `ja .no` after `cmp ax, [NVB_JT]` made a
 no-op parts. `t_regulus_msnmod`: a SHORT STEP not fired at `jump_min - 1`,
 fired at it.
+
+### 17.8.6 THE JUMP TARGET HOLDS STILL: the destination's mark at the jump's line (2026-12-16; display only, no `RR_SIMVER`; normative: `rrnav.jump_mark_dir`, `nav_packet`'s jump row; NAV's `nv_jmdir`, `nv_fjump`)
+
+The owner (2026-12-16): *"When jumping, the square jump target is
+jittering all around the screen again. Can that be a bit smoother without
+costing a ton of performance?"*
+
+**The cause.** A jump showed its destination's mark (the SELECT square, while
+the destination is no disc) at `jump_dir`: a kept item's direction - N6's
+"keeping the box in place", which fixed the mid-jump HOP (the left-handed
+re-base, 656b383a3) - and otherwise the TRUE direction from P, the frame's
+round-robin table. A station, a beacon, a wreck, a field or a gate is never a
+kept item (only bodies are), and a jump to one ends ON it (`stop_point`'s run
+is the whole range), so over its last ticks that true direction is `unit14(B
+- P)` with P rounded to the su and the range falling to nothing: it DANCES.
+Measured on the host (`t_regulus_jbox`: REGULUS' seven jumps and the
+recordings' eight, every tick, three adapters) the mark moved up to **53
+pixels between ticks with the nose still, and 102 from where it stood**; on
+MartyPC (CGA, REGULUS, LASTPORT to WAYMARK, every frame) it read 128,66
+for most of the jump, crept to 126,65, then 126,57 -> 126,52 -> 125,25 over
+its last three frames (after: 128,67 on every frame to the end). Nothing in the tree regressed it: it has been so since N4, and
+17.8.5 (no drop-out before 37.5% of a jump) lets more jumps run to their
+end, where it shows - the "again" was the same picture as N6's hop, a
+different cause.
+
+**The rule.** The mark of a destination that is not a kept item is drawn at
+the jump's LINE, `unit14(Ps - P0)` - P is on that line to within its
+rounding, so it is the destination's direction, and it does not move
+(`jump_mark_dir`; no line, P0 = Ps: the true one). A kept item keeps N6's
+direction; the disc, a drop-out's pinned body and the simulation's pin
+(`make_area`'s `pin_d`) are `jump_dir`'s as before. NAV's `nv_fjump` copies
+the mark's direction into the destination's entry of the direction table
+(as it did the item's), so the scanner's dot (`nv_scanpos`, after it in the
+frame) points the same steady way. `MARK_LINE` off is the rule before (the
+red arms' switch).
+
+**Costs.** Display only: no `RR_SIMVER`, no `RR_ABI`, no recording moves.
+NAV 34,202 -> **34,227** bytes (+25: `nv_jmdir`; slot M2 34,384 -> 34,400,
+the module block unchanged at 202,240). A jump frame to a non-item
+destination: the mark's direction **425 -> 1,570 cycles** (+1,145: `nv_line`
+and `nv_unit`'s memo hit - the line is the same vector every frame), measured
+on MartyPC at the call over 30 frames of a jump to KEYSTONE (0.4% of a CGA
+jump frame, about 276,000); to a kept item, a compare more.
+
+**Checks.** `t_regulus_jbox` (new): the mark's jitter at most 1 px and its
+drift at most 1 on every jump tick - 0 and 0 measured - **red arm**:
+`MARK_LINE` off jitters 53. `t_regulus_navmod`: the module's marker list
+equal to `nav_packet`'s every frame (3,806 jump frames) - **red arm**: the
+reference with `MARK_LINE` off parts from the guest at a jump's marker.
+`regulusnav` compares the guest's jump packets with `nav_packet` on CGA and
+Hercules.
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
