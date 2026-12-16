@@ -21249,6 +21249,20 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpdisc", "soak", py("tests/win16wpdisc.py"), 75.0,
+        "SPEC.md 124.34.4.22, WIN16-WPWIN-PLAN U10 (WordPerfect's Tools pick "
+        "closed it, WPWIN 0D): WPDISC.EXE (`make win16fixtures`, "
+        "tests/win16/wpdisc.c, wpdiscd.c) fills the global heap but for one "
+        "8 KB hole, has WIN16 cache its menu's 4.7 KB resource block there "
+        "and asks WPDISCD.DLL for a string whose 4 KB block fits only once "
+        "the menu's block is discarded - with the LIBRARY's table current. "
+        "The discard sweep must read the program's block in the program's "
+        "own table; its MessageBox must be WPDISC OK (the old WIN16: WPDISC "
+        "dllstr). The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88", "build/win16/WPDISC.EXE",
+               "build/win16/WPDISCD.DLL")),
     Row("win16wpmbox", "soak", py("tests/win16wpmbox.py"), 90.0,
         "SPEC.md 124.34.6, WIN16-WPWIN-PLAN round 3 (paint): WPMBOX.EXE (`make "
         "win16fixtures`, tests/win16/wpmbox.c and wpmboxb.c) is a frame that "
@@ -21693,6 +21707,17 @@ SOAK = [
         wants=("build/mega.img", "build/mbr.bin", "build/megak/kernel.sys",
                "build/megak/apps/win16.o88", "build/megak/kdos/DOS.O88",
                "build/win16/MEMDC.EXE")),
+    Row("win16megawpdisc", "soak", py("tests/win16mega.py", "WPDISC"), 120.0,
+        "SPEC.md 124.34.4.22, WIN16-WPWIN-PLAN U10: WPDISC.EXE and "
+        "WPDISCD.DLL on kern_mega, under Bochs (tests/win16mega.py), the arm "
+        "where reading a program's resource block in the wrong table was a "
+        "#GP (WordPerfect's Tools pick, WPWIN 0D). WPDISC.TXT must say "
+        "WPDISC OK (the old WIN16: WPDISC dllstr), with no fault line. The "
+        "secs is an estimate",
+        needs=("bochs", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/mega.img", "build/mbr.bin", "build/megak/kernel.sys",
+               "build/megak/apps/win16.o88", "build/megak/kdos/DOS.O88",
+               "build/win16/WPDISC.EXE", "build/win16/WPDISCD.DLL")),
     Row("win16megamenu", "soak", py("tests/win16mega.py", "MENU"), 120.0,
         "SPEC.md 124, WIN16-NEXT astexit (astexit-verify.md, Open: a "
         "kern_mega leg): MENU.EXE on kern_mega, under Bochs "

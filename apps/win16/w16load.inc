@@ -552,9 +552,10 @@ w16_lay1:
     cmp ax, [w16_nseg]
     jb .seg
     mov [w16_psp], bp               ; then the PSP-shaped block, 16 paragraphs
-    add bp, 16
+    add bp, W16_PSPP                ;   (the discard sweep finds the table
     jc .huge
     mov [w16_rtab], bp              ; then the kept resource table (w16res.inc)
+                                    ;   after it: w16_gdiscard, 124.34.4.22)
     ICALL w16_rlayout
     add bp, ax
     jc .huge

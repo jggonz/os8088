@@ -100,6 +100,9 @@ W16K_SIZE    equ 6              ;   global heap rather than a claim
 W16KS_FREE   equ 0
 W16KS_RUN    equ 1
 W16KS_NEW    equ 2              ; loaded, its first run owed
+W16_PSPP     equ 16             ; a program's PSP-shaped block, paragraphs:
+                                ;   its resource table follows it (w16_lay1,
+                                ;   w16_gdiscard, SPEC.md 124.34.4.22)
 W16_MAXTOP   equ 4              ; top-level windows in os8088 windows of
                                 ;   their own (dialogs, SPEC.md 124.8)
 W16_TTLSZ    equ 50

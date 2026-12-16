@@ -1727,6 +1727,10 @@ w16t_exec:
     mov al, [cs:w16t_new]
     xchg al, [w16_cur]
     mov [cs:w16t_old], al
+    call w16t_rec                   ; ...and the caller PARKED in it while
+    mov [si + W16K_CTX], es         ;   the new one loads: a post to it, a
+                                    ;   look at its stack or its resources
+                                    ;   reads the block (124.34.4.22)
     mov si, w16_mbtext
     mov di, w16_name
     ICALL w16_strcpy
@@ -1766,8 +1770,7 @@ w16t_exec:
     W16SEG es, [cs:w16t_blk]        ; the caller back, the new task parked
     call w16t_xchg                  ;   in the block
     mov [si + W16K_CTX], es
-    mov al, [cs:w16t_old]
-    mov [w16_cur], al
+    call w16t_back
     mov bx, [w16_win]               ; its first run, at the next pass
     call OSAPI_WM_WAKE
     pop ax
@@ -1775,8 +1778,7 @@ w16t_exec:
 .refused:
     W16SEG es, [cs:w16t_blk]
     call w16t_xchg
-    mov al, [cs:w16t_old]
-    mov [w16_cur], al
+    call w16t_back
     W16VOF ax, es
     ICALL w16_gfreeh
     mov ax, 11
@@ -1799,6 +1801,36 @@ w16t_exec:
     pop dx
     pop cx
     pop bx
+    ret
+
+; w16t_back - w16t_exec's caller current again: [w16_cur] = it, and its
+; record no longer parked. Clobbers AL and SI
+w16t_back:
+    mov al, [cs:w16t_old]
+    mov [w16_cur], al
+    call w16t_rec
+    mov word [si + W16K_CTX], 0
+    ret
+
+; w16t_psp - DL = a parked task's index -> DX = its [w16_psp], out of the
+; context block it is parked in: w16_gdiscard's way to that task's resource
+; table (SPEC.md 124.34.4.22). CF=1 it has none. Keeps the rest
+w16t_psp:
+    push ax
+    push si
+    push es
+    mov al, dl
+    call w16t_rec
+    mov dx, [si + W16K_CTX]
+    cmp dx, 1                       ; (not parked: none)
+    jb .out
+    mov es, dx
+    mov dx, [es:W16BO(w16_psp, w16_fseg)]
+    cmp dx, 1                       ; (not laid out yet: none)
+.out:
+    pop es
+    pop si
+    pop ax
     ret
 
 ; w16t_name - [cs:w16t_np] -> [w16_mbtext]: its file part, past the last \ /

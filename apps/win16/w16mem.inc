@@ -794,10 +794,15 @@ w16_gmine:
 ; -----------------------------------------------------------------------------
 ; w16_gdiscard - free every loaded resource block nobody is using (SPEC.md
 ; 124.9's "out of memory" rule). CF=1 there was none. Keeps all.
+; A program's block is looked up in the table of the task it was loaded for
+; (GH_TASK): the table after that task's PSP-shaped block, whatever table is
+; current - a library's in a resource call or a load, or the half-made one
+; of a task WinExec is loading (SPEC.md 124.34.4.22).
 ; -----------------------------------------------------------------------------
 w16_gdiscard:
     push ax
     push bx
+    push dx
     push si
     push es
     xor bx, bx                      ; BX = 1 once one went
@@ -824,6 +829,18 @@ w16_gdiscard:
     LCALL w16n_rdisc                ; a library's resource (SPEC.md 124.23.6)
     jmp short .disc
 .prog:
+    mov dl, [es:GH_TASK]            ; its task + 1
+    sub dl, 1
+    jc .disc                        ; nobody's (CF=1): kept
+    cmp dl, [w16_cur]
+    je .cur
+    TCALL w16t_psp                  ; a parked task's, out of its context
+    jc .disc                        ;   (part 10 is here: it parked it)
+    jmp short .tab
+.cur:
+    mov dx, [w16_psp]
+.tab:
+    add dx, W16_PSPP                ; DX = its table
     call w16_rdiscard               ; AX = the entry: CF=0 it was unused, and
 .disc:
     pop si                          ;   its block is gone; start the arena again
@@ -839,11 +856,12 @@ w16_gdiscard:
 .nexta:
     inc si
     inc si
-    jmp short .arena
+    jmp .arena
 .done:
     cmp bx, 1                       ; CF = no block went
     pop es
     pop si
+    pop dx
     pop bx
     pop ax
     ret
