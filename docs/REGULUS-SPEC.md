@@ -27297,6 +27297,36 @@ red arm the cursor on the first), `t_regulus_stn` (`st_tdraw`'s cursor
 over every shipped node is rrtalk's; red arm the shift NOPped) and
 `regulus-talk` (the cursor on NO DEAL, PAY two up).
 
+#### 20.8.4 The cursor never starts on a greyed choice (2026-12-16)
+
+*The owner: "When 'Any news' doesn't have any news, can we move the
+default selection off it? But leave it on that, if there is news?"* STN's
+`st_tdraw` (its `.foot`) starts the cursor on the node's default (20.8.2)
+unless that choice is GREYED (`st_tgrey`, the conditions as drawn): then on
+the next choice not greyed, round the shown choices; all greyed, the
+default. Normative `rrtalk.start_sel` (`page`'s `>`, `play`'s `enter`).
+Every talk has it: CLEARED's ANY NEWS? greyed NOTHING NEW (a station with
+news whose neighbours are all charted - always for ISKRA's, 25.2.1) starts
+on DOCK, and stays on ANY NEWS? while there is something to learn (hidden
+with no news at all, 21.15.7, DOCK was already first).
+
+**The demands keep their rule** (`rrtalk.default_bad`, every `--check`):
+walking from a demand node's default to its first unconditional choice, a
+PAY on the way must grey whenever every choice before it does (its
+conditions include theirs), or `--check` refuses the node. Two shipped
+nodes met it: MG2LOCAL HAIL, whose HAND THEM OVER (`need MCARGO 1`) was
+the default with PAY THE TOLL next - its NO DEAL is now marked `default`;
+and MG10MINER HAIL, whose TAKE THE DRILL greys with no room exactly as PAY
+HIS {1} CR does (`room MCARGO 1` in both), so with no room the cursor
+skips both to LET HIM KEEP IT (the mission fails if taken; NO ROOM, LEAVE
+IT is the node's last choice, 24.11.1). The refusals the eighteen demands
+start on are unconditional, so never skipped. Bytes: STN +36 image
+(59,636; slot M4's 59 KB unchanged); no `RR_ABI`. Held by `t_regulus_stn`
+(`st_tdraw` over every shipped node under EVERY grey mask of its choices,
+ANY NEWS? greyed and not; red arm the skip's `jz` made a `jmp`),
+`t_regulus_talk` (`start_sel` on CLEARED and MG10MINER; red arm MG2LOCAL's
+`default` dropped) and `regulus-talk`.
+
 #### 20.8.3 A fight already on: BUSY, the hailing pilot named (2026-12-16)
 
 *The owner: "I am hailed by 'Spork' - and the picture is right, it is

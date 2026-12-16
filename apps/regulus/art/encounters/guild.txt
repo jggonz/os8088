@@ -90,6 +90,7 @@ text OI. {NAME}, SCALLYWAGS LOCAL 9. YOU'RE CARRYING SOMEBODY'S RECEIPTS.
 text RECEIPTS ARE EVIDENCE. EVIDENCE IS OUR BUSINESS. HAND THEM OVER.
 choice HAND THEM OVER : need MCARGO 1; mstep 4 -> GIVEN
 choice PAY THE TOLL, {1} CR : ifcr $1; takecr $1; mstep 3 -> PAID
+default
 choice NO DEAL : fight -> END
 
 node GIVEN

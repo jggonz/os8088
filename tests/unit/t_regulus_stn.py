@@ -2180,7 +2180,13 @@ def defaultsel(img, lst, patch=None):
     option") st_tdraw over EVERY shipped node - the store's topics and every
     encounter set's - each in a window of its own: the cursor it starts on
     (st_tsel) is rrtalk's default (read_node's dflt; the first where none is
-    marked) and st_tnch keeps the count. -> (mismatches, nodes, marked)"""
+    marked) and st_tnch keeps the count. (20.8.4, the owner 2026-12-16:
+    "When 'Any news' doesn't have any news, can we move the default
+    selection off it?") and NEVER A GREYED ONE: st_tgrey is set, at the
+    skip's first instruction, to EVERY mask of the node's choices in turn,
+    and the cursor is the next not greyed from the default, round (all
+    greyed: the default) - rrtalk.start_sel's rule. -> (mismatches, draws,
+    marked, nodes)"""
     import rrtalk as TK
     import rrtext as TX
     import rrenc
@@ -2196,8 +2202,6 @@ def defaultsel(img, lst, patch=None):
         ids = TK.number(ts)
         for t in ts:
             for nd in t["nodes"]:
-                if any(n == "ifnews" for n, _ in nd["choices"][0]["ops"]):
-                    continue            # (21.15.7: the hidden first choice - no default there)
                 b = TK.node_bytes(t, nd, ids)
                 nodes.append(("%s.%s" % (t["name"], nd["name"]), b, TK.read_node(b, 0)))
     s = Stn(img, lst, "lo", patch=patch)
@@ -2206,25 +2210,50 @@ def defaultsel(img, lst, patch=None):
         uc.reg_write(UC_X86_REG_AX, 0)
         uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
     s.mu.hook_add(UC_HOOK_INTR, svc)
-    bad = marked = 0
+    at = (MOD << 4) + lst.line(r"NEVER ON A GREYED", "st_tdraw")[0]
+    mask = [0]
+    s.mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: uc.mem_write(
+        (MOD << 4) + s.at("st_tgrey"), bytes([mask[0]])), begin=at, end=at)
+    tf = K["RRST_RUN"] + K["RRRN_TFLAGS"]   # (21.15.7) TF_NEWS: ANY NEWS? shown
+
+    def skip(d, g, n):
+        if d >= n:
+            return d
+        for k in range(n):
+            if not g >> ((d + k) % n) & 1:
+                return (d + k) % n
+        return d
+    bad = marked = draws = 0
     for name, b, nd in nodes:
         head = TX.TOPIC_HEAD + 4
         w = (TX.TOPIC_MAGIC + struct.pack("<HBBBBH", head + len(b), 1, TX.TOPICS["HAILS"][0],
                                           TK.WIDTHS[0], TK.WIDTHS[1], 0)
              + struct.pack("<BBH", 1, 0, head) + b)
         s.mu.mem_write(win, w)
-        s.setb("st_tnode", 0)
-        s.setb("st_tspk", K["RRTS_STN"])
-        s.setb("st_tsel", 3)            # (a stale cursor: st_tdraw sets it)
-        s.near("st_tdraw")
-        sel, n = s.b("st_tsel", 1)[0], s.b("st_tnch", 1)[0] & 7
+        s.poke(tf, struct.pack("<H", 1 << TK.TF_NEWS if name.endswith(".CLEARED") else 0))
         marked += nd["dflt"] != 0
-        if sel != nd["dflt"] or n > len(nd["choices"]):
-            bad += 1
-            if patch is None:
-                check(False, "%s: st_tdraw's cursor %d, %d choices (rrtalk's default %d of %d)"
-                      % (name, sel, n, nd["dflt"], len(nd["choices"])))
-    return bad, len(nodes), marked
+        for g in range(1 << len(nd["choices"])):
+            mask[0] = g
+            s.setb("st_tnode", 0)
+            s.setb("st_tspk", K["RRTS_STN"])
+            s.setb("st_tsel", 3)        # (a stale cursor: st_tdraw sets it)
+            s.near("st_tdraw")
+            draws += 1
+            sel, n = s.b("st_tsel", 1)[0], s.b("st_tnch", 1)[0] & 7
+            want = skip(nd["dflt"], g & ((1 << n) - 1), n)
+            if sel != want or n > len(nd["choices"]):
+                bad += 1
+                if patch is None:
+                    check(False, "%s: greyed %02x: st_tdraw's cursor %d, %d choices (want %d, "
+                          "the default %d)" % (name, g, sel, n, want, nd["dflt"]))
+            if patch is None and name.startswith("STN") and name.endswith(".CLEARED") and g in (0, 1):
+                p0 = struct.unpack("<H", s.b("st_tch0", 2))[0]  # (ANY NEWS? first: shown)
+                lab = bytes(s.mu.mem_read(p0, 12)).split(b"\0")[0]
+                SKIP_NEWS.setdefault(g, set()).add((lab, n, sel))
+    return bad, draws, marked, len(nodes)
+
+
+SKIP_NEWS = {}
 
 
 def troll(s, rnd, n=600):
@@ -2864,12 +2893,19 @@ def main():
             off, b = tlst.line(r"cmc", "st_tcond")
             check(noroomhide(timg, tlst, random.Random(0x24B5), 4, [(off, b"\x90" * len(b))])[0] > 0,
                   "RED ARM: IFNOROOM not inverted (room itself: LEAVE IT shown with room) - differs")
-            db_, dn, dm = defaultsel(timg, tlst)
-            check(db_ == 0 and dn > 800 and dm >= 15, "THE DEFAULT on the guest: %d nodes, %d "
-                  "marked (the demands' refusals), %d wrong" % (dn, dm, db_))
+            db_, dd, dm, dn = defaultsel(timg, tlst)
+            check(db_ == 0 and dn > 800 and dm >= 15 and dd > 3 * dn, "THE DEFAULT on the guest: %d "
+                  "nodes, %d draws over every grey mask, %d marked (the demands' refusals), %d wrong"
+                  % (dn, dd, dm, db_))
+            check(SKIP_NEWS.get(0) == {(b"ANY NEWS?", 2, 0)} and SKIP_NEWS.get(1) == {(b"ANY NEWS?", 2, 1)},
+                  "ANY NEWS? greyed (NOTHING NEW): the cursor on the next choice, not greyed: on it %r"
+                  % SKIP_NEWS)
             off, b = tlst.line(r"shr al, cl\s+; so a stray", "st_tdraw")
             check(defaultsel(timg, tlst, [(off, b"\x90" * len(b))])[0] >= 18,
                   "RED ARM: the default bits not shifted down (the cursor off the refusal) - differs")
+            off, b = tlst.line(r"jz \.ds", "st_tdraw")
+            check(defaultsel(timg, tlst, [(off, b"\xEB" + b[1:])])[0] >= 100,
+                  "RED ARM: the grey skip off (the cursor left on a greyed choice) - differs")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")

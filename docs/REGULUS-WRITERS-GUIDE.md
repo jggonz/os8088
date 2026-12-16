@@ -1251,7 +1251,10 @@ a toll, a fine, a demand - write `default` before the refusal (`NO DEAL`,
 `REFUSE`, `NOT PAYING`), or before a free way out the talk offers
 (`LEAVE THE ZONE`), so a stray Enter fights or walks, never pays. Keep PAY
 visible and priced; `--check` refuses a paying default beside a fight
-(REGULUS-SPEC §20.8.2).
+(REGULUS-SPEC §20.8.2). The cursor never starts on a GREYED choice: it moves
+on to the next one that is not (REGULUS-SPEC §20.8.4), so a demand's
+default must have no condition, or `--check` asks you to make it so when a
+PAY could inherit the cursor.
 **A decline is answered**: where the speaker asked for something (a price,
 a fee, goods, a job), the decline goes to a short page of its own - one
 to three lines in the speaker's voice saying why they go, and naming any

@@ -83,13 +83,22 @@ def node_is(m, p, lst, tag, rows, node, form, what, topic="HAILS"):
     fl = u16(RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_TFLAGS"], 2))  # (21.15.7: TF_NEWS)
     ctx = TK.ctx_new(name=name, svc_not=stn(m, p, lst, "st_tsvn")[0], flags=fl)
     nd = TK.topic_nodes(topic)[node]
-    want, side, _l, _c = TK.page(nd, form, ctx)
+    # (20.8.4) the cursor's start: the default, or the next choice the GUEST
+    # greyed (st_tgrey: its run's intel, which a bare ctx cannot know), round
+    g, nch = stn(m, p, lst, "st_tgrey")[0], stn(m, p, lst, "st_tnch")[0] & 7
+    sel = nd["dflt"]
+    for k in range(nch):
+        if not g >> ((nd["dflt"] + k) % nch) & 1:
+            sel = (nd["dflt"] + k) % nch
+            break
+    want, side, _l, _c = TK.page(nd, form, ctx, sel=sel)
     if side is not None:
         x0, x1 = TK.box_cells(form, side)
         for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
             rows[r][x0:x1] = [" "] * (x1 - x0)
     got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
-    ok = True
+    ok = check(stn(m, p, lst, "st_tsel")[0] == sel, "%s: %s: the cursor starts on %d (greyed %02x: "
+               "want %d, 20.8.4)" % (tag, what, stn(m, p, lst, "st_tsel")[0], g, sel))
     for r, w in enumerate(want):
         ok &= check(got.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
     ok &= check(RA.NAME_YS == {TK.NAME_Y[form]}, "%s: %s: the name put at view y %s (want %d)"
@@ -176,9 +185,12 @@ def one(tag, machine, form, lst):
               "%s: the home station's news %s: TF_NEWS %d, CLEARED's choices %d (want %d, %d)"
               % (tag, news, fl >> TK.TF_NEWS & 1, nch, news, 1 + news))
         print("regulustalk: %s: the home station %s news" % (tag, "HAS" if news else "has no"), flush=True)
-        if news:
-            NK.key(p, "ArrowDown", "Down: past ANY NEWS?")
-            p.wait_ticks(2)
+        if news and not stn(m, p, lst, "st_tgrey")[0] & 1:
+            NK.key(p, "ArrowDown", "Down: past ANY NEWS?")    # (greyed: the cursor
+            p.wait_ticks(2)                                 # started on DOCK, 20.8.4)
+        print("regulustalk: %s: CLEARED's cursor on %d (ANY NEWS? %s)" % (
+            tag, stn(m, p, lst, "st_tsel")[0], "greyed" if news and stn(m, p, lst, "st_tgrey")[0] & 1
+            else "open" if news else "hidden"), flush=True)
         NK.key(p, "Enter", "Enter: DOCK")
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION by the talk's DOCK", 20.0)
         p.wait_ticks(6)

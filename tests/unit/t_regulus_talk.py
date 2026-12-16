@@ -285,6 +285,49 @@ def defaults():
         eq(1000 - c["credits"], v0, "PAY takes exactly the rolled demand (%d)" % v0)
     off = [(g, NV.demand(5, g, 3, 2, 1), NV.demand(5, g, 3, 2, 1, roll=False)) for g in range(0, 65536, 997)]
     check(any(a != b for _, a, b in off), "red arm: the roll off reads as the rolled demand everywhere")
+    # (20.8.4, the owner 2026-12-16: "When 'Any news' doesn't have any news,
+    # can we move the default selection off it?") the cursor never STARTS on
+    # a greyed choice: CLEARED's ANY NEWS? greyed (NOTHING NEW) -> DOCK; with
+    # news to learn it stays; MG10MINER's TAKE THE DRILL greyed (no room)
+    # skips PAY HIS CR (greyed with it) to LET HIM KEEP IT; red arm: the
+    # MG2LOCAL refusal's `default` dropped - the cursor could start on PAY
+    hn = R.topic_nodes("HAILS")
+    cl = hn[R.START(F.FACTIONS[1]["stn"], "CLEARED")]
+    keep = R.cond
+    try:
+        R.cond = (lambda k: lambda c, nm, v: True if nm == "ifnews" else
+                  (False if nm == "canlearn" else k(c, nm, v)))(keep)
+        c0 = R.ctx_new(docked=True)
+        eq(R.expand(R.shown_choices(c0, cl)[0][0], c0), "ANY NEWS?", "CLEARED: ANY NEWS? shown")
+        eq(R.start_sel(c0, cl), 1, "ANY NEWS? greyed (NOTHING NEW): the cursor starts on DOCK")
+        rows = R.page(cl, "lo", c0)[0]
+        check(any(r.strip().startswith("> DOCK") for r in rows), "the page's > on DOCK: %r" % rows)
+        R.cond = (lambda k: lambda c, nm, v: True if nm in ("ifnews", "canlearn") else k(c, nm, v))(keep)
+        eq(R.start_sel(c0, cl), 0, "news to tell: the cursor stays on ANY NEWS?")
+    finally:
+        R.cond = keep
+    for fn, tk, want in (("programme.txt", "MG10MINER", "LET HIM KEEP IT"),):
+        ts = [x for sd in rrenc.SETS if sd["file"] == fn for x in rrenc.set_talks(sd)
+              if x["name"] == tk][:1]
+        ids = R.number(ts)
+        rn = R.read_node(R.node_bytes(ts[0], ts[0]["nodes"][0], ids), 0)
+        c0 = R.ctx_new(credits=5000, hold=[], cls=0)
+        c0["msn"] = type("M", (), {"talk_slot": None})()
+        R.cond, keep = (lambda k: lambda c, nm, v: False if nm == "room" else
+                        (True if nm == "ifnoroom" else k(c, nm, v)))(keep), R.cond
+        try:
+            st = R.start_sel(c0, rn)
+            eq(R.expand(R.shown_choices(c0, rn)[st][0], c0), want, "%s: no room: the cursor" % tk)
+        finally:
+            R.cond = keep
+    import copy
+    g = [x for sd in rrenc.SETS if sd["file"] == "guild.txt" for x in rrenc.set_talks(sd)
+         if x["name"] == "MG2LOCAL"][0]
+    eq(R.default_bad(g, g["nodes"][0]), [], "MG2LOCAL: NO DEAL the default")
+    red = copy.deepcopy(g)
+    red["nodes"][0]["dflt"] = 0
+    check(R.default_bad(red, red["nodes"][0]), "red arm: HAND THEM OVER (greys without the crate) "
+          "the default, PAY next - passes")
     # THE SPEAKER (20.8.3): C on every enemy pilot's hail, holding and not
     pn = R.topic_nodes("PARLEY")
     ft = R.faction_talks()

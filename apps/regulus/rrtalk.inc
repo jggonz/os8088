@@ -548,6 +548,25 @@ st_tdraw:
     mov cl, RRTK_DSHIFT         ; count byte's bits 3-4: a demand's refusal,
     shr al, cl                  ; so a stray Enter fights, never pays)
     and al, 3
+    mov ah, [st_tnch]           ; ...and NEVER ON A GREYED ONE (20.8.4, the
+    and ah, 7                   ; owner's 2026-12-16 "When 'Any news' doesn't
+    mov ch, ah                  ; have any news ... move the default
+    mov dl, al                  ; selection off it"): the next not greyed,
+.dg:                            ; round; all greyed, the default
+    mov cl, al
+    mov bl, 1
+    shl bl, cl
+    test [st_tgrey], bl
+    jz .ds
+    inc ax
+    cmp al, ah
+    jb .dw
+    xor al, al
+.dw:
+    dec ch
+    jnz .dg
+    mov al, dl
+.ds:
     mov [st_tsel], al
     mov ax, [st_tnow]
     mov [st_tt0], ax

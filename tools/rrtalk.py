@@ -1895,6 +1895,21 @@ def kept(c, nd, seq):
     return seq[int(hides(c, nd)):len(seq) - int(hides_last(c, nd))]
 
 
+def start_sel(c, nd):
+    """(20.8.2, 20.8.4; NORMATIVE, st_tdraw's .foot) the choice the cursor
+    STARTS on, of the shown ones: the node's default, unless it is greyed -
+    then the next not greyed, round the choices; all greyed, the default"""
+    chs = shown_choices(c, nd)
+    d = nd.get("dflt", 0)
+    if d >= len(chs):
+        return d
+    for k in range(len(chs)):
+        j = (d + k) % len(chs)
+        if not greyed(c, chs[j]):
+            return j
+    return d
+
+
 def shown_choices(c, nd):
     """the choices the guest draws, keys and Esc count: a hidden one gone"""
     return kept(c, nd, nd["choices"])
@@ -1956,8 +1971,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
                 trace.append(("end", None))
                 return c, trace
             key = len(chs)
-        elif key == "enter":                # (20.8.2) the cursor where it starts
-            key = nd.get("dflt", 0) + 1
+        elif key == "enter":                # (20.8.2, 20.8.4) the cursor where it starts
+            key = start_sel(c, nd) + 1
         ch = chs[key - 1]
         why = greyed(c, ch)
         if why:
@@ -2014,7 +2029,7 @@ def page(nd, form, c, sel=None):
     None no box); lines: [(row, column, text)] the body lines in typing order
     (the choices after them are not typed, nor their heads: 24.9.2)"""
     f = FORMS[form]
-    sel = nd.get("dflt", 0) if sel is None else sel     # (20.8.2) the cursor's start
+    sel = start_sel(c, nd) if sel is None else sel      # (20.8.2, 20.8.4) the cursor's start
     side = None if nd["pic"] == PIC_NONE else (0 if nd["pic"] == PIC_FACE and nd["picid"] == 0 else 1)
     x0 = column(form, side if side is not None else 1)
     rows = [""] * f["rows"]
@@ -2141,6 +2156,23 @@ def default_bad(t, nd):
     if pays(chs[d]) and any(fights(c, names) for k, c in enumerate(chs) if k != d):
         out.append("%s pays credits and is the default beside a fight: mark the "
                    "refusal `default` (20.8.2)" % shown(chs[d]["label"]))
+    elif any(pays(c) for c in chs) and any(fights(c, names) for c in chs):
+        # (20.8.4) a greyed default moves the cursor on, round the choices,
+        # to the first not greyed: from the default to the first choice with
+        # no condition, a PAY on the way must grey whenever every choice
+        # before it does (its conditions include theirs), or the cursor can
+        # start on it
+        conds = lambda ch: {(n, repr(v)) for n, v in ch["ops"] if OPS[n][0] < 0x20}  # noqa: E731
+        seen = set()
+        for k in range(len(chs)):
+            ch = chs[(d + k) % len(chs)]
+            if not conds(ch):
+                break
+            if pays(ch) and not all(c0 <= conds(ch) for c0 in seen):
+                out.append("%s could take the cursor when the default greys (20.8.4): "
+                           "make the default unconditional" % shown(ch["label"]))
+                break
+            seen.add(frozenset(conds(ch)))
     return out
 
 
