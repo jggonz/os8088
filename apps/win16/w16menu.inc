@@ -1491,12 +1491,12 @@ w16_mgon:
 .clip:
     cmp byte [w16_dcclip], 0
     jne .org
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CLIP_SET
     jc .hide
     mov byte [w16_mclip], 1
 .org:
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CONTENT
     mov [w16_mcx0], ax
     mov [w16_mcy0], dx
@@ -1511,6 +1511,17 @@ w16_mgon:
     pop bx
     pop ax
     stc
+    ret
+
+; w16_mowin - BX = the os8088 window the loop's popups are drawn in: a
+; dialog's for a TrackPopupMenu called from one ([w16_mosw], 124.34.10.2),
+; else the program's main window. Keeps the rest.
+w16_mowin:
+    mov bx, [w16_mosw]
+    or bx, bx
+    jnz .r
+    mov bx, [w16_win]
+.r:
     ret
 
 ; w16_mgoff - give back what w16_mgon took. Keeps every register.
@@ -1910,6 +1921,8 @@ w16_mbardraw:
     push si
     push di
     push es
+    push word [w16_mosw]            ; the bar is the main window's, whatever
+    mov word [w16_mosw], 0          ;   window the popups are in
     ICALL w16_toprec
     jc .out
     mov ax, [bx + W16W_MENU]
@@ -1972,6 +1985,7 @@ w16_mbardraw:
     call OSAPI_GFX_FILL
     call w16_mgoff
 .out:
+    pop word [w16_mosw]
     pop es
     pop di
     pop si
@@ -2262,7 +2276,7 @@ w16_mpsave:
     mov byte [bx + MP_SAVED], 0
     mov [w16_mrec], bx
     call w16_mprect
-    mov bx, [w16_win]
+    call w16_mowin
     ICALL os88ui_bankpl             ; BX = the planes (bytes a column on VESA)
     xchg ax, bx                     ; - the DEEPEST display's: a popup can sit
                                     ; on the other card (SPEC.md 5.3.1)
@@ -2376,10 +2390,19 @@ w16_mpinval:
     push si
     push di
     mov di, bx
+    mov si, [w16_mosw]              ; a dialog's popup (124.34.10.2): the
+    or si, si                       ;   dialog, its client the content
+    jz .main
+    ICALL w16_osw2rec
+    jc .out
+    xor si, si
+    jmp short .top
+.main:
     call w16_mbarh
     mov si, ax                      ; SI = the bar's height
     ICALL w16_toprec                 ; BX = the window
     jc .out
+.top:
     mov ax, [di + MP_X]
     mov cx, [di + MP_Y]
     sub cx, si
@@ -2487,7 +2510,7 @@ w16_mpopopen:
     add cx, 2
     mov [bx + MP_H], cx
     push ax
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_GEOM              ; CX/DX = the content's size
     mov bx, [w16_mrec]
     mov ax, [w16_mnx]
@@ -2731,6 +2754,7 @@ w16_mtbegin:
     mov byte [w16_mbsel], 0xFF
     mov byte [w16_mlev], 0
     mov byte [w16_mstale], 0
+    mov word [w16_mosw], 0          ; the bar's loop: the main window's
     mov ax, [w16_idx]               ; the frame the loop waits in
     mov [w16_midx], ax
     mov ax, [w16_nargb]
@@ -3040,7 +3064,7 @@ w16_mrel:
     push ax
     push bx
     push dx
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CONTENT
     mov bx, dx
     pop dx

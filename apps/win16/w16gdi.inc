@@ -188,7 +188,10 @@ w16_dcopen:
     cmp byte [w16_dcpaint], 0
     je .screen
     test byte [bx + W16W_FLAGS], W16WF_INVAL
-    jz .empty                       ; nothing invalid: an empty rcPaint
+    jnz .inv                        ; nothing invalid: an empty rcPaint, but
+    mov byte [w16_dcpaint], 2       ;   the clip the client, as Windows'
+    jmp short .screen               ;   BeginPaint with no update region
+.inv:                               ;   (WordPerfect's help line, 124.34.10.1)
     mov ax, [bx + W16W_UL]          ; rcPaint = the invalid rectangle cut to
     or ax, ax                       ;   the client
     jl .l
@@ -239,17 +242,20 @@ w16_dcopen:
     mov ax, [w16_kb]
 .sb:
     mov [w16_cb], ax
+    cmp byte [w16_dcpaint], 2
+    je .noprc
     jmp short .out
 .empty:
+    mov word [w16_cl], 1
+    mov word [w16_cr], 0
+    mov word [w16_ct], 1
+    mov word [w16_cb], 0
+.noprc:
     xor ax, ax
     mov [w16_prc], ax
     mov [w16_prc + 2], ax
     mov [w16_prc + 4], ax
     mov [w16_prc + 6], ax
-    mov word [w16_cl], 1
-    mov word [w16_cr], 0
-    mov word [w16_ct], 1
-    mov word [w16_cb], 0
 .out:
     mov ax, [w16_cl]                ; the clip as made, which SelectClipRgn
     mov [w16_bcl], ax               ;   cuts afresh (SPEC.md 124.25.6)

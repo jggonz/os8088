@@ -445,6 +445,22 @@ W16RARE w16u_trackpop
     mov ax, [w16_mhwnd]
     ICALL w16_hwnd2rec              ; CF=1 it is no window
     jc .no
+    ICALL w16_toplevel              ; the popup goes in the os8088 window of
+    mov ax, [bx + W16W_OSW]         ;   the window's dialog, if it is in one,
+    cmp ax, [w16_win]               ;   else of the innermost modal dialog:
+    jne .osw                        ;   on top of it, not under it in the
+    mov cl, [w16_inmodal]           ;   main window (124.34.10.2)
+    xor ch, ch
+    jcxz .osw
+    dec cx
+    ICALL w16_slot2rec
+    mov ax, [bx + W16W_OSW]
+.osw:
+    cmp ax, [w16_win]
+    jne .mosw
+    xor ax, ax
+.mosw:
+    mov [w16_mosw], ax
     mov ax, [w16_mnmenu]
     SLCALL w16_mget    ; ES:SI = the menu, CF=1 it is none
     jc .no
