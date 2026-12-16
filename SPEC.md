@@ -262745,8 +262745,8 @@ the lit title's span (`w16_mx0`/`w16_mx1`, the popups' frame, unused while
 the bar draws) instead of inverting it, and `w16_mbardraw` flushes that span
 again white on `CBLUE`; `w16_mbflush` starts at the band's byte for
 `[w16_rl]`, so a span of the band can be flushed. A 1bpp display still
-inverts. Open: on the EGA build the lit item shows black, as before; Windows
-3.1 on EGA shows it blue.
+inverts. Checked on VGA and EGA (blue, as Windows 3.1 on both) and on CGA
+(white on black).
 
 ##### 124.34.10.6 BeginPaint inside a GetDC on the same window keeps the DC's colours *(WIN16-WPWIN UI, menu2)*
 
@@ -262758,9 +262758,9 @@ Windows' defaults (124.20.4), so the text was drawn black on an opaque white
 box where Windows draws it on the bar's grey. `w16_dcopen` now keeps the open
 DC's state for a BeginPaint on the window whose DC is open (the state is still
 pushed, and EndPaint pops it). Any other nested DC (Solitaire's timer GetDC)
-still starts from the defaults. On VGA the help line is on the bar's grey, as
-on Windows 3.1. On EGA WordPerfect asks for white itself, and Windows 3.1's
-EGA bar is white.
+still starts from the defaults. The help line is now on the bar's own ground
+on VGA and EGA. Windows 3.1's EGA bar is white because WordPerfect's grey
+look needs SM_CYSCREEN > 350; ours is grey there, which is not this item.
 
 Cost (both arms, against 1adfead77): image +24 (kern_mega 39,204 -> 39,228;
 real mode 37,015 -> 37,039), bss 0; part 3 -84 (kern_mega 65,002 -> 64,918;
