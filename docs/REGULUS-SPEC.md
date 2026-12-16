@@ -34401,12 +34401,12 @@ left; every one now moves forward and pays at its last step:
 | m2 | AUDITOR'S BAGS | near 2 (the barge) -> here (the toll, KILL 24.6.1) -> here DOCK (the guild's desk) -> here DOCK (the sorry desk) | 2 |
 | m3 | WANTED: 1 PIRATE | rival (KILL) -> here DOCK (the Feds' treaty desk) | 2 |
 | m4 | THE DRY FEAST | near 1 (the tanker) -> here DOCK (the ovens towed there) | 2 |
-| m5 | PREFERRED CLIENT | faction MERIDIAN DOCK -> here (the collector, KILL 24.6.1) | 2 |
+| m5 | PREFERRED CLIENT | near 2 DOCK (the Guild's desk; `faction MERIDIAN` until 2026-12-16) -> here (the collector, KILL 24.6.1) | 2 |
 | m6 | THE PICKET LINE | rival (KILL 24.6.1) -> here DOCK (the Local's drop box) | 2 |
 | m7 | DEAD AIR | here | 1 |
 | m8 | CUTTER 9 | near 2 (the lancer) -> faction FEDS DOCK (further on) | **3** |
 | m9 | THE THIN MEAD | near 2 (KILL) -> here DOCK (the feast comes to you) | 2 |
-| m10 | REPOSSESSION | faction GORSE -> here DOCK (the ORG's desk) | 2 |
+| m10 | REPOSSESSION | near 2 (the miner; `faction GORSE` until 2026-12-16) -> here DOCK (the ORG's desk) | 2 |
 | m11 | FUTURES CONTRACT | faction KLANG DOCK | 2 |
 | m12 | HOT CARGO | here -> here | 1 |
 | m13 | THE LONG TABLE | faction MERIDIAN DOCK -> near 1 (the ice) -> here DOCK (the wedding) | **3** |
@@ -34514,11 +34514,21 @@ pitch, all content, no guest code:
   step 1 is `faction MERIDIAN`, which needs another MERIDIAN system within
   `MOVE_MAX` lanes (24.4.1.2) - and at about a quarter of the places its
   pitch can fire there is none (60 galaxies: 121 of 467; REPOSSESSION's
-  `faction GORSE` 75 of 247; every other pitch 0-3 of about 280). **Not
-  built**: a pitch that does not fire where its mission cannot be placed -
+  `faction GORSE` 75 of 247; every other pitch 0-3 of about 280). A pitch
+  that does not fire where its mission cannot be placed is **not built** -
   NAV's pick knows a place's class, faction and tier, not 24.4.1's
   placement (STN's `ms_place`), and the pick is a pure function of the
-  place (23.5.4), which a log-dependent test would break.
+  place (23.5.4), which a log-dependent test would break. **The content
+  changed instead** (the owner, the same day: *"it doesn't strand the
+  missions most of the time"*): both first steps are `near 2` - PREFERRED
+  CLIENT's DOCK at any station one or two lanes on (every generated system
+  has a station), the MERIDIAN GUILD keeping *"A DESK AT EVERY STATION"*
+  (MG5PITCH's WHAT, MG5CUSTOMS's VISITING DESK; the pitch's *"ANY STATION
+  NEARBY"*, SIGNED's *"NEAREST PARTICIPATING STATION"*), and
+  REPOSSESSION's miner a GORSE ship near the pitch, wherever (its pitch
+  already said *"NEARBY"*). Over the same 60 galaxies: **0 of 467** and
+  **0 of 247**; every pitch now 0-3. `REGULUS.ENC` 95,407 -> 95,449 (+42,
+  the words; the WHERE bytes in place).
 
 ### 24.14.1 Fourteen more: m41-m54 (2026-12-11)
 
