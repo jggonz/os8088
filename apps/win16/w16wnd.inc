@@ -903,6 +903,10 @@ w16_ttlcopy:
     loop .cp
 .z:
     mov byte [di], 0
+    cmp byte [w16_mdimax], 0        ; a maximized child's text joins it
+    je .y                           ;   (124.34.8)
+    TCALL w16i_tmerge
+.y:
     pop es
     pop di
     pop si
@@ -2000,6 +2004,10 @@ w16_wsettext:
     call w16_unlock
     jmp short .out
 .inv:
+    test word [bx + W16W_STYLE + 2], WS_MAXIMIZE_HI
+    jz .nr
+    TCALL w16i_rtitle               ; a maximized child's text is in its
+.nr:                                ;   frame's title (124.34.8)
     xor ax, ax                      ; a program's child: invalid
     xor cx, cx
     mov dx, 0x7FFF
@@ -2041,17 +2049,7 @@ w16u_getwrect:
     add si, cx
     jmp short .put
 .none:
-    call w16_oframe
-    mov ax, [bx + W16W_X]
-    sub ax, [w16_fox]
-    mov cx, [bx + W16W_Y]
-    sub cx, [w16_foy]
-    mov dx, [bx + W16W_CX]
-    add dx, [w16_fdx]
-    add dx, ax
-    mov si, [bx + W16W_CY]
-    add si, [w16_fdy]
-    add si, cx
+    TCALL w16i_nonerect             ; AX/CX/DX/SI = that rectangle (124.34.8)
     jmp short .put
 .child:
     call w16_origin                 ; its client, then out by its border
