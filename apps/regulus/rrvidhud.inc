@@ -1412,7 +1412,7 @@ vid_ktext:
     jne .n4v                        ; FLT's FS_etier off STATE, as NAV's
     mov ax, 0FFFFh                  ; scan reads it, while a SHIP is the
     cmp byte [vid_tgt], 0           ; target - else blank (a place, a field,
-    je .key                         ; a pod: the name's 8 cells alone)
+    je .tk                          ; a pod: the name's 8 cells alone)
     push es
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:FS_etier]           ; (AH 0FFh: a key no tier makes blank)
@@ -1445,6 +1445,7 @@ vid_ktext:
     mov [bx + RPC_KB], dx
     mov [bx + RPC_KA], dx           ; (a new high word: draw)
     not word [bx + RPC_KA]
+.tk:                                ; (the TIER's je: .key past a short's reach)
     jmp .key
 .n4r:                               ; THE READOUT (13.5), off RRSX
     mov cl, al
@@ -1454,7 +1455,13 @@ vid_ktext:
     cmp cl, TS_AMMO
     jne .n5
     mov ah, [vid_iv + VIV_X + RRSX_PAMMO + 1]   ; the ALT mount's rounds,
-    mov al, [vid_iv + VIV_X + RRSX_PFLARE]      ; the flares
+    mov al, [vid_iv + VIV_X + RRSX_PFLARE]      ; the flares - and the GUN's
+    mov dl, [vid_iv + VIV_X + RRSX_PAMMO]       ; rounds (13.3, 2026-12-16)
+    cmp dl, [bx + RPC_KB]           ; in KB: a new count makes KA differ
+    je .key                         ; (two bytes and 0FFFFh, no producer,
+    mov [bx + RPC_KB], dl           ; would not stay apart in one word)
+    mov [bx + RPC_KA], ax
+    not word [bx + RPC_KA]
     jmp .key
 .n5:
     cmp cl, TS_LOCK
@@ -1721,16 +1728,64 @@ vid_format:
 .rd:                                ; THE READOUT (13.5): blank with no producer
     cmp ax, 0FFFFh
     je .rx
-    cmp cl, TS_AMMO
-    jne .r1
-    mov byte [di], 'M'              ; "M2 F5": the ALT mount's rounds ("-" a
-    mov byte [di + 3], 'F'          ; mount on energy), the flares
-    mov al, ah
+    cmp cl, TS_AMMO                 ; (13.3, 2026-12-16; rrpanel.ammo_text)
+    jne .r1                         ; "R240 M2 F5": the GUN's rounds when it
+    mov dl, [si + RPI_LEN]          ; is fed (0..255), the ALT's ("-" on
+    mov dh, ah                      ; energy: shown only with no fed gun),
+    mov al, [vid_iv + VIV_X + RRSX_PAMMO]   ; the flares, a digit each (9 at
+    cmp al, 0FFh                    ; most); the spaces dropped when that
+    je .am                          ; passes the field (below)
+    mov byte [di], 'R'
+    inc di
+    xor ah, ah
+    call vid_3dig                   ; (clobbers BX)
+    mov si, vid_dg
+    mov cx, 2
+.az:
+    cmp byte [si], '0'              ; (no leading zero)
+    jne .ad
+    inc si
+    loop .az
+.ad:
+    inc cx
+    rep movsb
+    cmp dh, 0FFh
+    je .af
+    mov al, ' '
+    stosb
+.am:
+    mov al, 'M'
+    stosb
+    mov al, dh
     call vid_dig
-    mov [di + 1], al
+    stosb
+.af:
+    mov ax, ' F'
+    stosw
     mov al, [vid_iv + VIV_X + RRSX_PFLARE]
     call vid_dig
-    mov [di + 4], al
+    stosb
+    mov cx, di
+    mov si, vid_tb
+    sub cx, si
+    mov al, cl
+    sub al, dl
+    jbe .rx
+    mov di, si                      ; past the field: the spaces squeezed out,
+    cmp al, 2                       ; and the R too past what they give back
+    jbe .aq                         ; (320 pixels: "R37M2F5", "240M2F5")
+    inc si
+    dec cx
+.aq:
+    lodsb
+    cmp al, ' '
+    je .as
+    stosb
+.as:
+    loop .aq
+    mov cl, 3                       ; (three at most were dropped)
+    mov al, ' '
+    rep stosb
 .rx:
     ret
 .r1:

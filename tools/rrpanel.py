@@ -117,6 +117,29 @@ def util_cells(nib):
     return [ord(c) | (0x80 if nib & 8 and nib & 7 else 0) for c in lab]
 
 
+def ammo_text(gun, alt, flares, n):
+    """TS_AMMO's cells (13.3; rrvidhud vid_format's TS_AMMO, 2026-12-16):
+    the GUN mount's rounds "R<n>" when it is fed (RRSX_PAMMO, 0FFh on
+    energy: none), the ALT's "M<d>" ("-" on energy, shown only with no fed
+    gun: the owner's "take the space of M"), the flares "F<d>" - a digit
+    each, 9 at most - joined by spaces, squeezed out when that passes the
+    field's n cells, and the R as well when that still does (the 320-pixel
+    screens' 7: "R37M2F5", "240M2F5"; Hercules' 10 has room for them all)."""
+    dig = lambda v: '-' if v == 0xFF else str(min(v, 9))
+    t = []
+    if gun != 0xFF:
+        t.append('R%d' % gun)
+    if gun == 0xFF or alt != 0xFF:
+        t.append('M' + dig(alt))
+    t.append('F' + dig(flares))
+    a = ' '.join(t)
+    if len(a) > n:
+        a = ''.join(t)
+    if len(a) > n:
+        a = a[1:]
+    return a.ljust(n)
+
+
 def pips_cells(jfuel, jcap, low, n=None):
     """TS_JUMP's cells (13.3.2): jcap pips to the field's n cells, the first
     jfuel filled; F1's RRFU_JLOW a '!' in the cell after the last pip
@@ -144,10 +167,10 @@ SRC = {"speed": 4, "energy": 8, "shield": 12, "hull": 16, "eshield": 20, "ehull"
        "subspace": RP_DV + 16}     # (RR_ABI 50: RRSX_SFUEL against 255, as the gauge)
 JPIPS = 12             # the JUMP field's cells: the most pips the cockpit draws
 TEXTLEN = {TS_RANGE: 6, TS_NAME: 8, TS_MSG: 20, TS_FPS: 4,      # each <= RP_TEXTMAX (22)
-           TS_AMMO: 5, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
+           TS_AMMO: 7, TS_LOCK: 4, TS_WARN: 4, TS_ROUTE: 18,
            TS_CRED: 8, TS_SYS: 20, TS_CARGO: 7, TS_GAUGE: 3, TS_JUMP: JPIPS,
            TS_UTIL0: 3, TS_UTIL1: 3, TS_TIER: 2}
-TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7}
+TEXTLEN_HERC = {TS_ROUTE: 21, TS_CRED: 7, TS_AMMO: 10}
 
 
 def textlen(layout, src):
@@ -742,7 +765,7 @@ def herc_layout(c):
                      combo="norm"))
     c.bevel(tx - 4, ty + 48, 232, 14, "well", "hilite", "shade", sunken=True)
     inst.append(dict(type=IT_TEXT, src=TS_AMMO, x=tx + 8, y=ty + 51, combo="norm"))
-    inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 72, y=ty + 51, combo="norm"))
+    inst.insert(1, dict(type=IT_TEXT, src=TS_LOCK, x=tx + 96, y=ty + 51, combo="norm"))
     inst.insert(1, dict(type=IT_TEXT, src=TS_WARN, x=tx + 176, y=ty + 51, combo="norm"))
     c.bevel(tx - 4, ty + 64, 232, 12, "well", "hilite", "shade", sunken=True)
     # THE SHARED GAUGE (13.3.1, RR_ABI 45): its label, then its bar
@@ -1122,12 +1145,15 @@ def lo_layout(c):
     # in from its right edge - byte aligned at 4 and 8 px a byte alike
     inst.append(dict(type=IT_TEXT, src=TS_TIER, x=tx + 108 - 4 - 2 * 8, y=ly + 1, combo="mag"))
     c.rect(tx, ly + 25, 108, 10, "well")
+    # (2026-12-16) the AMMO field 7 cells (the GUN's rounds: ammo_text), so
+    # the three after it 8 px right (a text's x a multiple of 8: VP's
+    # bytes), WARN's end 4 px short of the well's
     inst.append(dict(type=IT_STEXT, src=TS_AMMO, x=216 - ins, y=ly + 27, combo="white"))
-    inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=240 - ins, y=ly + 27, combo="cyan"))
-    inst.insert(1, dict(type=IT_STEXT, src=TS_WARN, x=288 - ins, y=ly + 27, combo="mag"))
+    inst.insert(1, dict(type=IT_STEXT, src=TS_LOCK, x=248 - ins, y=ly + 27, combo="cyan"))
+    inst.insert(1, dict(type=IT_STEXT, src=TS_WARN, x=296 - ins, y=ly + 27, combo="mag"))
     # THE SHARED GAUGE (13.3.1, RR_ABI 45): between LOCK and the warning
-    inst.append(dict(type=IT_STEXT, src=TS_GAUGE, x=256 - ins, y=ly + 27, combo="cyan"))
-    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=270 - ins, y=ly + 28, len=16, h=4,
+    inst.append(dict(type=IT_STEXT, src=TS_GAUGE, x=264 - ins, y=ly + 27, combo="cyan"))
+    inst.append(dict(type=IT_HBAR, src=SRC["gauge"], x=278 - ins, y=ly + 28, len=16, h=4,
                      fill="white", track="track"))
     # the freed outer strips: the console, with a bolted edge
     for x0 in (0, W - ins):
@@ -2622,7 +2648,7 @@ ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0,
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
               eshield=(20, 160), ehull=(70, 120), range=3460, name="GUNSHIP",
               msg="TARGET SHIELDS LOW", fps="12.5", dot=(0.45, -0.3, True),
-              hit=(1, 1), ammo="M2 F5", lock="LO..", warn="MSL!", route="SHD",
+              hit=(1, 1), ammo=ammo_text(0xFF, 2, 5, 7), lock="LO..", warn="MSL!", route="SHD",
               armour=(150, 192), earmour=(96, 192), gauge=(160, 255), glab="JMP",
               subspace=(160, 255), jump=(3, 6))
 
