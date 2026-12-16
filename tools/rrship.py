@@ -2359,28 +2359,47 @@ def skirm_guns(cls):
     return [f[0] if f else 0 for f in CLASSES[cls]['fit']]
 
 
-def skirm_fit(cls, grade):
+def skirm_gunsel(cls):
+    """(18.26.5.1's GUN, 2026-12-16) the weapons SETUP's G steps the YOU
+    row's GUN mount through after STOCK (0): every weapon mount_ok puts on
+    the class's GUN mount - its size or smaller, no missile, no AUTO - but
+    the class's own stock gun (that is STOCK). SHL's rrshp_sgun mask."""
+    stock = skirm_guns(cls)[PS_GUN]
+    return [w for w in range(1, W_N) if mount_ok(cls, PS_GUN, w) and w != stock]
+
+
+def skirm_fit(cls, grade, gun=0):
     """The SHIP RECORD (ship_unpack's dict, 'jink' the perk) QUICK
     SKIRMISH flies class `cls` at PLAYER TIER `grade` (1..SKIRM_TIER_MAX);
-    None at 0 (STOCK: no record - the class's preset)."""
-    if not grade:
+    None at 0 (STOCK: no record - the class's preset) with no GUN chosen.
+    `gun` (18.26.5.1's GUN, 2026-12-16: one of skirm_gunsel's, 0 the stock)
+    names the GUN mount's weapon (SHL's G, rrshp_sgun); at grade 0 with a gun the ALT mount stays
+    the STOCK (byte 0: the class's own rack) and every upgrade byte is its
+    stat at grade 0 - nothing, ship_clean's (sh_ptfit writes the same
+    words at any grade)."""
+    if not grade and not gun:
         return None
-    assert 1 <= grade <= SKIRM_TIER_MAX
-    w = [up(s, min(grade, UP_CAP[s])) for s in SKIRM_WUPS]     # (12.7.5.3: a stat
-    upg = w + w + [up(s, min(grade, UPS_CAP[s])) for s in SKIRM_SUPS] + \
-        [up(s, min(grade, UPP_CAP[s])) for s in SKIRM_PUPS]     # at its cap, never past)
+    assert 0 <= grade <= SKIRM_TIER_MAX and (not gun or gun in skirm_gunsel(cls))
+    w = [s << 4 | min(grade, UP_CAP[s]) for s in SKIRM_WUPS]   # (12.7.5.3: a stat
+    upg = w + w + [s << 4 | min(grade, UPS_CAP[s]) for s in SKIRM_SUPS] + \
+        [s << 4 | min(grade, UPP_CAP[s]) for s in SKIRM_PUPS]   # at its cap, never past)
+    mounts = skirm_guns(cls)
+    if gun:
+        mounts[PS_GUN] = gun
+    if not grade:
+        mounts[PS_ALT] = 0
     return dict(set=1, cls=cls, hull=0xFFFF, shield=0xFFFF, energy=0xFFFF, ammo=[0xFF, 0xFF],
-                flares=0xFF, route=0, parts=skirm_guns(cls) + [0] * (PART_SLOTS - 2), brk=0,
+                flares=0xFF, route=0, parts=mounts + [0] * (PART_SLOTS - 2), brk=0,
                 hdmg=0, jfuel=0, util=[0, 0], upg=upg, rsv=[0, 0], sfuel=0,
                 dup=grade | grade << 4, jink=grade >= SKIRM_JINK)
 
 
-def skirm_run(cls, grade, run_len=None):
+def skirm_run(cls, grade, run_len=None, gun=0):
     """The skirmish's RUN block as SHL leaves it at Enter: zeroed (sh_runz)
-    and, at a PLAYER TIER, skirm_fit's record at run_ship and JINK's bit at
-    grade SKIRM_JINK (sh_ptfit)."""
+    and, at a PLAYER TIER or a GUN, skirm_fit's record at run_ship and
+    JINK's bit at grade SKIRM_JINK (sh_ptfit)."""
     run = bytearray(run_len or run3_at('run_perks') + 4)
-    sh = skirm_fit(cls, grade)
+    sh = skirm_fit(cls, grade, gun)
     if sh:
         o = run3_at('run_ship')
         run[o:o + SHIP_SIZE] = ship_pack(sh)
@@ -2418,6 +2437,12 @@ def skirm_problems():
                 bad.append('%s grade %d: turn/speed/shield %s not past %s'
                            % (CLASSES[k]['name'], g, v, prev))
             prev = v
+        for gun in skirm_gunsel(k):      # (18.26.5.1's GUN) each gun G offers
+            for g in (0, SKIRM_TIER_MAX):   # is flown, whatever the grade,
+                parts, _u, _t = ship_clean(skirm_fit(k, g, gun))    # the ALT
+                if parts[:2] != [gun, skirm_guns(k)[PS_ALT] if g else 0]:  # stock at 0
+                    bad.append('%s grade %d gun %s: ship_clean flies %s'
+                               % (CLASSES[k]['name'], g, WEAPONS[gun]['label'], parts[:2]))
     return bad
 
 
@@ -6748,7 +6773,18 @@ def emit_fence(outdir):
          # (18.26.5.1) QUICK SKIRMISH's PLAYER TIER: the mounts' weapons
          # NAMED (skirm_guns), so sh_ptfit's upgrades are read
          'rrshp_sfit: db %s' % ', '.join(str(v) for k in range(CLASS_N) for v in skirm_guns(k)),
+         # (18.26.5.1's GUN, 2026-12-16) G's choices by class, bit w a
+         # weapon id (skirm_gunsel), and the weapons' 3-letter labels from
+         # id 1 (the YOU row's hint)
+         'rrshp_sgun: dw %s' % ', '.join(str(sum(1 << (w - 1) for w in skirm_gunsel(k)))
+                                         for k in range(CLASS_N)),
+         'rrshp_slab: db %s' % ', '.join("'%s'" % WEAPONS[w]['label'] for w in range(1, 17)),
          '%endmacro']
+    # (18.26.5.1's GUN) SHL steps an id 1..16 over a WORD mask (bit id - 1):
+    # every choice and every stock gun one of those, its label three letters
+    assert all(0 < w <= 16 for k in range(CLASS_N) for w in skirm_gunsel(k) + skirm_guns(k)[:1]), \
+        'rrshp_sgun: a GUN id past 16 (SHL steps a word mask, bit id - 1)'
+    assert all(len(WEAPONS[w]['label']) == 3 for w in range(1, 17)), 'rrshp_slab: 3 letters'
     # (18.26.5.1) sh_ptfit writes each of its four pairs (the two mounts',
     # the SHIELD's, the PLANT's) as ONE word, (s1 << 4 | g) << 8 | s0 << 4 | g
     assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one stat pair four times'

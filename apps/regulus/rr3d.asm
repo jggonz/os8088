@@ -6474,6 +6474,47 @@ r3_span:
     jmp short .t
 %endif
 
+%if R3_FMT == RRF_1BPP
+; r3_pipink - SI -> the LEAD PIP's mark, ES = the drawing's segment: its
+; bars' ink on 1bpp (13.7, 2026-12-16: the owner's "invert it on herc") -
+; the INVERSE of the ground under its point, which the meshes and lines are
+; already drawn over: black where the card byte holding the point has 4 lit
+; pixels or more (a lit hull, a dither's every density down to the 50%
+; checker, where a solid run of 3 shows), else lit (black space, a thin
+; dither); lit when the point is off the view. r3_lpat's four bytes, so
+; the bars are r3_span's like any mark's: one byte read and counted a pip,
+; nothing a span. Clobbers AX, BX, CX.
+r3_pipink:
+    mov bx, [si + RRSM_Y0]
+    cmp bx, [r3_h]
+    jae .l                          ; (off the view, or above it: lit)
+    mov cx, [si + RRSM_X0]
+    cmp cx, [r3_w]
+    jae .l
+    shl bx, 1
+    mov bx, [r3_rowtab + bx]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    add bx, cx
+    mov bl, [es:bx]
+    xor ax, ax                      ; AL black...
+    mov cx, 8                       ; ...AH its lit pixels
+.c:
+    shl bl, 1
+    adc ah, al
+    loop .c
+    cmp ah, 4                       ; 4 or more: black
+    jae .s
+.l:
+    mov al, 0FFh
+.s:
+    mov ah, al
+    mov [r3_lpat], ax
+    mov [r3_lpat + 2], ax
+    ret
+%endif
+
 ; =============================================================================
 ; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep counts them; r3_lndraw
 ; draws them, last, in the DOT colour, and keeps each one's PIECES
@@ -6517,7 +6558,14 @@ r3_mkdraw:
 .ms:
     mov di, r3_mkpip                ; (RR_ABI 193) the lead pip: no tail
     test al, RRMK_PIP
+%if R3_FMT == RRF_1BPP
+    jz .mm
+    call r3_pipink                  ; (1bpp: the ground's inverse, 13.7)
+    jmp short .sh
+.mm:
+%else
     jnz .sh
+%endif
     mov di, r3_mkmsl
     test al, RRMK_ENEMY
     jz .sh
