@@ -2014,6 +2014,7 @@ w16s_msel:
     mov [w16_sm_wp], ax
     mov ax, [es:bx + MI_FLAGS]
     and ax, MF_GRAYED | MF_DISABLED | MF_CHECKED | MF_POPUP | MF_BITMAP | MF_OWNERDRAW
+    or al, MF_HILITE                ; (the item is the lit one)
     cmp byte [w16_mkbd], 0
     jne .nm
     or ah, 0x80                     ; MF_MOUSESELECT
