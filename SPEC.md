@@ -261995,6 +261995,80 @@ Cost: kern_mega image+bss +18 bytes (`W16POPES`), 39,047 image and 25,724
 bss. Part 3 is unchanged, and `w16l_sbes`'s lookup is in the loader part.
 Real mode is unchanged.
 
+##### 124.34.4.22 A program's resource block is discarded through its own task's table *(WIN16-WPWIN UI, crash)*
+
+WordPerfect closed with `WPWIN 0D at 10C4:882C` when its Tools menu was
+clicked. The click picked Speller (how a release over a popup can pick an
+item is the menu's business, not this section's). Speller calls WPCSHAR1's
+IPCWINEXEC, which runs `WinExec("c:\wpc\spwin.exe", SW_HIDE)`. The
+new task's layout claim ran out of heap, and WIN16 ran its discard sweep to
+make room (§124.9's out-of-memory rule).
+
+**Windows 3.1.** A loaded resource's handle lives in its module's resource
+table, in the module database, and the global arena records each resource
+block's owner. When memory is short, the sweep that discards a block clears
+the handle in the table of the module that owns the block. It never uses the
+table of the module that happens to be running. LoadResource with a library's
+hInstance, a load during WinExec, and a second task's load all leave every
+other module's cached resources discardable and correct.
+
+**WIN16 before.** The sweep (`w16_gdiscard`) looked a program's block up in
+`[w16_rtab]`, the current table. That table is not the program's in three
+cases:
+
+- during a W16B_RES call with a library's hInstance (`w16_rin`);
+- during a library's load (`w16l_svtab`);
+- while WinExec loads a new task, when it is the new task's half-made table:
+  a relative paragraph, 1011h in WordPerfect's case, before the claim is
+  added.
+
+On kern_mega the third case was a #GP in `w16vt_esm` (`mov es, ax` with
+AX = 1011h), and WIN16 closed WordPerfect. In real mode it read paragraph
+1011h as a table and could clear a word there. In the first two cases WIN16
+read the right offset in the wrong table. It kept a block it could have
+discarded, so the load that needed the room failed, or it discarded the
+block of whichever entry sat at that offset in the current table.
+
+**WIN16 now.**
+
+- `w16_rload` marks a program's resource block with the task it was loaded
+  for (`GH_TASK` = `[w16_cur]` + 1). A library's block is still marked by its
+  owner record (§124.23.6).
+- `w16_gdiscard` reads a program's block in that task's own table. The table
+  is always the block after the task's PSP-shaped block, at `[w16_psp]` +
+  `W16_PSPP` (16 paragraphs, set by `w16_lay1`). For a parked task the PSP
+  comes out of its context block (`w16t_psp`, part 10). A block whose task has
+  no PSP yet, or a block marked by no task, is kept.
+- `w16_rdiscard` takes the table in DX. FreeResource and the library sweep
+  (`w16n_rdisc`) pass `[w16_rtab]`, which is the right table in their case.
+- `w16t_exec` parks its caller in the context block (`W16K_CTX`) while the
+  new task loads, so the sweep, or anything else, can find the caller's
+  state. `w16t_back` clears it again on both the success and the refusal
+  path.
+- A program's resource blocks now go with the other blocks of the task when
+  it ends (`w16t_gfree`). Before, they were nobody's and stayed allocated
+  until WIN16 ended.
+
+With the fix, the Tools click no longer closes WordPerfect. WinExec answers
+with an hInstance, SPWIN.EXE ends at once, and WordPerfect shows its own
+"Unable to locate Speller" box, which Cancel closes. Running the Speller
+inside WIN16 is a separate gap.
+
+`WPDISC.EXE` with `WPDISCD.DLL` (`tests/win16/wpdisc.c`, `wpdiscd.c`) covers
+the case of a library's table being current:
+
+1. It fills the global heap except for one 8 KB hole.
+2. WIN16 caches the program's 4.7 KB menu block in that hole.
+3. The program asks the library for a string whose 4 KB block fits only once
+   the menu block is discarded.
+
+The rows `win16wpdisc` (real mode, QEMU) and `win16megawpdisc` (kern_mega,
+Bochs) must see "WPDISC OK". The old WIN16 says "WPDISC dllstr".
+
+Cost: kern_mega image +45 bytes (39,092), part 3 +6 bytes, part 10
++44 bytes. Real mode: image +48 bytes (36,903), part 3 +6 bytes, part 10
++44 bytes. The bss and part 9 are unchanged.
+
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 
 WordPerfect's WPCDLL task creates its own top-level window and shows it; the
