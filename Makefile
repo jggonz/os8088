@@ -22479,12 +22479,14 @@ $(BUILD)/win16.bin: $(WIN16ASM) apps/os88api.inc apps/os88parts.inc apps/os88par
 # EGA and Hercules', dlg08 with CGA's - one part and one claim for both.
 W16FACES := $(BUILD)/win16/sys16.bin $(BUILD)/win16/sys12.bin $(BUILD)/win16/sys08.bin
 
-$(BUILD)/win16/sys16.bin: apps/win16/fonts/dlg13.txt
-$(BUILD)/win16/sys12.bin: apps/win16/fonts/dlg10.txt
-$(BUILD)/win16/sys08.bin: apps/win16/fonts/dlg08.txt
+# After the dialog face come the regular-weight dialog face (dlr*) and Courier
+# (cou*), SPEC.md 124.34.9: the part is the four faces in that order.
+$(BUILD)/win16/sys16.bin: apps/win16/fonts/dlg13.txt apps/win16/fonts/dlr13.txt apps/win16/fonts/cou13.txt
+$(BUILD)/win16/sys12.bin: apps/win16/fonts/dlg10.txt apps/win16/fonts/dlr10.txt apps/win16/fonts/cou10.txt
+$(BUILD)/win16/sys08.bin: apps/win16/fonts/dlg08.txt apps/win16/fonts/dlr08.txt apps/win16/fonts/cou08.txt
 $(BUILD)/win16/sys%.bin: apps/win16/fonts/sys%.txt tools/w16font.py
 	@mkdir -p $(@D)
-	python3 tools/w16font.py build $< $@ $(filter apps/win16/fonts/dlg%,$^)
+	python3 tools/w16font.py build $< $@ $(filter apps/win16/fonts/dlg%,$^) $(filter apps/win16/fonts/dlr%,$^) $(filter apps/win16/fonts/cou%,$^)
 
 # ...and part 3 is the dialog manager and the controls (SPEC.md 124.13):
 # win16.asm assembles them after the image in `section .w16dlg vstart=0`, and

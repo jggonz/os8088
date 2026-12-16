@@ -437,9 +437,10 @@ w16c_choose:
     jz .sel
     mov al, [es:si + 17]            ; lfPitchAndFamily
     add si, 18                      ; lfFaceName
-    SLCALL w16g_fontmap             ; the face CreateFont would give it
-    cmp ax, W16_HFDLG
-    je .sel
+    mov cx, 700                     ; (the list's faces are the bold one)
+    call w16f_fontmap               ; the face CreateFont would give it
+    cmp ax, W16_STOCK + SYSTEM_FONT
+    jne .sel                        ; any face of the dialog's: the first
     cmp word [w16_dface], 0         ; System: the second, after the dialog
     je .sel                         ;   face when there is one
     inc dx

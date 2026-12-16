@@ -252651,7 +252651,10 @@ saying so in the window.
 | +0 | 4 bytes | rows, ascent, average width, maximum width |
 | +4 | 4 bytes | internal leading, external leading, the first character (32), the count (95) |
 | +8 | 95 bytes | each glyph's advance, 1..16, then a pad byte |
-| +104 | 95 words | each glyph's bitmap, as an offset from the part's start |
+| +104 | word | `tmWeight` (700, or 400 for a regular face), §124.34.9 |
+| +106 | 2 bytes | `tmPitchAndFamily` (21h, or Courier's 30h), a pad |
+| +108 | 3 words | the System face's alone: the paragraphs, from the part's start, of the dialog face, the regular dialog face and Courier (§124.34.9); 0 in the others |
+| +114 | 95 words | each glyph's bitmap, as an offset from the face's start (the part's, for the first) |
 | | | the bitmaps: `rows` rows of `(advance + 7) / 8` bytes, bit 7 leftmost, 1 = ink |
 
 A glyph is never wider than its advance, so a glyph's cell is its advance,
@@ -255723,7 +255726,9 @@ gone before the answer. Gone without an answer is a Cancel.
 WIN16 has two faces (§124.22.17): the display's **System** font and the
 **dialog face**, Wine's MS Sans Serif drawn bold. `CreateFont` and the font
 dialog choose between those two and nothing else, and every size of either is
-its one strike.
+its one strike. **Since §124.34.9 there are four:** a regular-weight dialog
+face and Courier join them, `CreateFont` also reads `lfWeight` and the fixed
+pitch, and the table below is that section's for the faces it names.
 
 **A font a program makes.** `CreateFont` (GDI.56) and `CreateFontIndirect`
 (GDI.57) map the request as Windows' mapper would map it onto those two:
@@ -262206,6 +262211,116 @@ a bar and a STATIC child. No code changed.
 Rows: `win16wpctl` (tests/win16wpctl.py; fixture tests/win16/wpctl.c, `make
 win16fixtures`). It must not disturb `win16write`, `win16cdlg`, `win16ctlproc`
 and `win16mines` (list boxes and scroll bars).
+
+#### 124.34.9 Courier, the regular dialog face, and the faces' choosers *(WIN16-WPWIN UI, font)*
+
+WordPerfect 5.2 draws its document in a fixed-pitch raster face at regular
+weight on Windows 3.1 and the status bar's values in MS Sans Serif at regular
+weight (`ref/w31-editor.png`), and WIN16 drew both in its bold faces. A trace
+of what WordPerfect asks `CreateFont` for (a debug ring in a scratch build,
+not kept) shows two requests, repeated on every paint, and none while its
+dialogs open:
+
+| `CreateFont` | height | weight | pitch and family | face | what it is for |
+|---|---|---|---|---|---|
+| 1 | -13 | 400 | `FIXED_PITCH \| FF_MODERN` (31h) | none | the document |
+| 2 | 18 | 400 | `VARIABLE_PITCH \| FF_SWISS` (22h) | `Helv` | the status bar's values (its labels, `Font:`, are the System font's) |
+
+WIN16 now has **four faces** (§124.22.17, §124.24.4 said two).
+
+| face | handle | art | weight | what asks for it |
+|---|---|---|---|---|
+| System | `SYSTEM_FONT`'s | `sys16` / `sys12` / `sys08` | 700 | the default |
+| dialog face | `W16_HFDLG` 3120h | `dlg13` / `dlg10` / `dlg08` | 700 | `MS Sans Serif` or `Helv` at weight 600 and over; a `DS_SETFONT` dialog |
+| regular dialog face | `W16_HFDLR` 3121h | `dlr13` / `dlr10` / `dlr08` | 400 | `MS Sans Serif` or `Helv` below weight 600 (`FW_DONTCARE` is regular, as Windows' mapper reads it); family `FF_SWISS` likewise; `GetStockObject(ANSI_VAR_FONT)` |
+| Courier | `W16_HFCOU` 3122h | `cou13` / `cou10` / `cou08` | 400 | a face name beginning `Courier` (`Courier`, `Courier New`, `Courier 10 Pitch`); family `FF_MODERN`; `FIXED_PITCH`; `GetStockObject(ANSI_FIXED_FONT)` |
+
+**The art.** Wine's `fonts/ms_sans_serif.sfd` 13 px strike (the regular face:
+its rows as they are, so its advances are `SSERIFE.FON`'s own, 5 pixels
+average, which the bold face's `+1` an advance is made from: `tools/w16font.py
+check` asserts bold = regular + 1 for all 95 glyphs) and Wine's
+`fonts/courier.sfd` 13 px strike (8-pixel advances, 13 rows, ascent 11,
+internal leading 2: the 13-row Courier of the Windows 3.1 VGA screen, whose
+document text is 8 pixels a character and 13 a line, measured on
+`ref/w31-editor.png`), both at the commit §124.1 pins (LGPL-2.1-or-later, Huw
+D M Davies and Dmitry Timoshkov). Committed art, drafted by `tools/w16font.py
+dlgdraft2 MS_SANS_SERIF.SFD COURIER.SFD apps/win16/fonts/` and THE SOURCE from
+then on. **EGA and Hercules (10 rows, ascent 8) and CGA (8 rows, ascent 6) are
+derived**, resampled from the 13 by the rows the dialog face's own row plan
+keeps (§124.22.17): no Windows 3.1 EGA or CGA Courier is installed to measure.
+No Microsoft glyph is in any of them.
+
+**The part.** The four faces of a display are one part (`sys16`, `sys12`,
+`sys08`), each face at the paragraph after the last: the System face, the
+dialog face, the regular dialog face, Courier. The face header (§124.7.1) is
+now 114 bytes before the glyph offsets: after the advances and the pad byte,
+`tmWeight` (a word, 700 or 400), `tmPitchAndFamily` (a byte: 21h, or Courier's
+30h), a pad, and, in the System face's header alone, **three words: the
+paragraphs from the part's start of the three faces after it**, which
+`w16_facein` reads in place of working them out from the last glyph. The glyph
+offsets table is at +114 (`W16F_OFF`). The part is +4,861 bytes on VGA (7,059;
+3,673 packed), +3,980 on EGA/Hercules (5,702) and +3,354 on CGA (4,600): the
+`WIN16.O88` file +3,888 bytes real mode and +3,584 on kern_mega. A face's `tools/w16font.py`
+art line may say `face ROWS ASCENT [AVG] [regular] [fixed]`.
+
+**Choosing a face.** `CreateFont` and `CreateFontIndirect` (`w16g_crefont`,
+`w16f_fontmap`, now in part 9, `apps/win16/w16font.inc`) map the request by
+the face name first (`System` is the System font; `MS Sans Serif` and `Helv`
+the dialog faces; a name beginning `Courier` Courier), then by the
+pitch-and-family (`FF_SWISS` the dialog faces, `FF_MODERN` and `FIXED_PITCH`
+Courier, anything else the System font), and picks the bold dialog face or
+the regular one by `lfWeight` (`nWeight`) at 600. A machine whose part has no
+dialog face answers the System font to all. The two new handles are shared
+like `W16_HFDLG`: `SelectObject` takes them, `DeleteObject` answers TRUE and
+frees nothing, and `GetObject` fills the face's `LOGFONT` (weight from the
+header, `lfPitchAndFamily` the header's `tmPitchAndFamily` + 1, the name
+`MS Sans Serif` or `Courier`). `GetStockObject` answers the Windows
+`ANSI_FIXED_FONT` (11) and `ANSI_VAR_FONT` (12) with Courier and the regular
+dialog face, which every program saw as the System font before.
+
+**The DC's font picks the face, whatever face the DC came in.** The gate
+(`w16_gate`'s `W16B_DCF` path, §124.24.4) now swaps `[w16_face]` to the face of
+the selected font when it is one of the three handles, and puts the face it
+had back after the call, instead of only when the DC "came with the System
+font". A DC that came in the dialog face (an owner-drawn control's) used to
+ignore a font the program selected into it; it no longer does.
+`GetTextMetrics` answers `tmWeight` and `tmPitchAndFamily` from the face's
+header (400 and 30h, `TMPF_FIXED_PITCH` clear, for Courier: a fixed-pitch face's
+bit 0 is clear), `GetTextFace` the name, `GetTextExtent` and `GetCharWidth` the
+face's advances, as before.
+
+**`WM_SETFONT` and `WM_GETFONT` on a button, a static and a list box** (the
+controls whose own state has a free byte: `WC_FACE`, `W16W_CS + 11`). The
+control takes the face of the handle it is sent (a font of WIN16's three faces,
+0 or any other handle meaning the System font), `WM_GETFONT` answers it, and
+the control repaints. WordPerfect sends neither: Windows draws its Open File
+dialog's **Files** list in the dialog's MS Sans Serif, and WIN16 drew it in the
+System font, because the list is a control WordPerfect makes by
+`CreateWindow` after the template (a class of its own over `LISTBOX`, so its
+window record has no `W16W2_DFACE`). A button, static or list whose parent
+window has `W16W2_DFACE` (a `DS_SETFONT` dialog) now takes it too, the first
+time a message reaches it (`w16d_pdf`): the Files list, and the Current Dir's
+value static, draw in the dialog face, at the width of Windows' own
+(`install.dat`: 54 pixels of ink on Windows 3.1, 55 advance here; 63 in the
+System font).
+
+**Not done.** A combo box and an edit take no `WM_SETFONT` face (their own state
+has no free byte for it; WordPerfect's Filename edit is in the dialog face
+already). Windows' height-matching (`CreateFont`'s `lfHeight` picks the strike
+nearest to the size asked) is not done: each face is one strike a display.
+`EnumFontFamilies` still lists the System font alone. Courier at 12 or 10
+points, Courier bold or italic, and the other fixed faces `Fixedsys` and
+`Terminal` are Courier's strike.
+
+**Budgets (kern_mega / real mode, from base 24be50bc8).** Image 39,047 -> 39,059
+(+12) and bss 25,724 -> 25,728 (+4: `w16_rface`, `w16_cface`); real mode image
+36,855 -> 36,867 and bss 27,562 -> 27,566. Part 3 +67 / +70 (64,872 of the 65,024 a row without `OP_BIG` holds
+on kern_mega), part 9 +241 / +241, the font parts above. The `CreateFont` mapper, `GetTextMetrics`' flag read and
+the face-name tables moved to part 9 (`w16font.inc`), where the room is.
+
+Rows: `win16cdlg` (ChooseFont's list and `CreateFont` mapping), `win16wpctl`
+(the dialog's list), `win16wp` (the WordPerfect legs, which skip without the
+kit), the fast tier's `w16font check`.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

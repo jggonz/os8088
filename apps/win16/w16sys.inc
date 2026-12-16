@@ -2270,6 +2270,7 @@ w16g_lfill:
     push cx
     push si
     push di
+    push dx
     push di
     mov cx, LF_SIZE / 2
     xor ax, ax
@@ -2280,13 +2281,19 @@ w16g_lfill:
     W16SEG es, [w16_face]              ; its height and width
     mov al, [es:W16F_ROWS]
     mov cl, [es:W16F_AVG]
+    mov dx, [es:W16F_WGT]
+    mov si, [es:W16F_PIT]           ; (its pad byte after it is 0)
     pop es
     mov [es:di], ax                 ; lfHeight
     mov [es:di + 2], cx             ; lfWidth
-    mov word [es:di + 8], 700       ; lfWeight: bold
+    mov [es:di + 8], dx             ; lfWeight: 700, or a regular face's 400
     mov word [es:di + 14], 0x0201   ; lfOutPrecision OUT_STRING_PRECIS,
-    mov word [es:di + 16], 0x2201   ;   lfClipPrecision CLIP_STROKE_PRECIS,
-    add di, 18                      ;   lfQuality DRAFT, VARIABLE_PITCH |
+    inc si                          ;   lfClipPrecision CLIP_STROKE_PRECIS
+    mov ax, si
+    mov ah, al
+    mov al, 1                       ; lfQuality DRAFT, lfPitchAndFamily: the
+    mov [es:di + 16], ax            ;   TEXTMETRIC's + 1 (VARIABLE_PITCH |
+    add di, 18                      ;   FF_SWISS, FIXED_PITCH | FF_MODERN)
     call w16g_fname                 ;   FF_SWISS; lfFaceName
 .nm:
     mov al, [cs:si]
@@ -2296,6 +2303,7 @@ w16g_lfill:
     or al, al
     jnz .nm
     pop di
+    pop dx
     pop si
     pop cx
     pop ax
@@ -2309,9 +2317,17 @@ w16g_fname:
     mov ax, [w16_face]
     or ax, ax
     jz .s
+    cmp ax, [w16_cface]
+    je .c
     cmp ax, [w16_dface]
+    je .d
+    cmp ax, [w16_rface]
     jne .s
+.d:
     mov si, w16g_dlgname    ; XSEC-OK: read through cs:
+    jmp short .s
+.c:
+    mov si, w16g_courname   ; XSEC-OK: read through cs:
 .s:
     pop ax
     ret
@@ -2350,6 +2366,7 @@ W16LIB w16g_textface
 
 w16g_facename: db 'System', 0
 w16g_dlgname:  db 'MS Sans Serif', 0
+w16g_courname: db 'Courier', 0
 
 ; GetRasterizerCaps (GDI.313) - args: +0 cb, +2 lpraststat: no TrueType -
 ; nSize 6, wFlags 0, nLanguageID 0
