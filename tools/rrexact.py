@@ -167,17 +167,18 @@ def poses():
         sc["lines"] = lines
         out.append(("FX flash+marks", sc))
         PIP = 4                         # THE LEAD PIP (13.7, RR_ABI 193): two
-        sc = R.ship_scene("raider", 800, P[1], 0, (20, -6))     # bars, no tail,
-        sc["lines"] = lines[:2]         # over a ship and the crosshair, moved,
-        sc["marks"] = [[cx + 6, cy - 2, cx + 6, cy - 2, PIP, ipb]]  # beside a
-        out.append(("FX pip", sc))      # missile, at the view's edges
+        idot = T.ink(T.MAT["beam"], 1)  # bars, no tail, in the tracers' ink,
+        sc = R.ship_scene("raider", 800, P[1], 0, (20, -6))     # over a ship
+        sc["lines"] = lines[:2]         # and the lines, moved, beside a
+        sc["marks"] = [[cx + 6, cy - 2, cx + 6, cy - 2, PIP, idot]]     # missile,
+        out.append(("FX pip", sc))      # at the view's edges
         sc = R.ship_scene("raider", 800, P[1], 0, (24, -6))
         sc["lines"] = lines[:2]
-        sc["marks"] = mks(2, 1)[:3] + [[cx + 9, cy - 1, cx - 40, cy + 30, PIP, ipb]]
+        sc["marks"] = mks(2, 1)[:3] + [[cx + 9, cy - 1, cx - 40, cy + 30, PIP, idot]]
         out.append(("FX pip moved", sc))
         sc = {"objects": [], "light": L, "lines": lines[:2], "marks": [
-            [0, 0, 0, 0, PIP, ipb], [w - 1, h - 1, w - 1, h - 1, PIP, ipb],
-            [w, 5, w, 5, PIP, ipb], [7, -1, 7, -1, PIP, ipb]]}
+            [0, 0, 0, 0, PIP, idot], [w - 1, h - 1, w - 1, h - 1, PIP, idot],
+            [w, 5, w, 5, PIP, idot], [7, -1, 7, -1, PIP, idot]]}
         out.append(("FX pip edges", sc))
         out.append(("FX gone", R.ship_scene("gunship", 650, P[2], 0, (0, 0))))
         import random
