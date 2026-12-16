@@ -2140,10 +2140,10 @@ w16d_chkpaint:
     add si, 13 * 2                  ; 3-state's grey
 .shape:
     mov [w16d_pic], si
-    mov ax, 13
-    ICALL w16_rowsn
-    cmp ax, 16                      ; the box's rows: 13 on VGA, fewer on a
-    jae .bh                         ;   smaller font, never under 7
+    mov ax, [w16_capn]              ; the box's rows: the display's, as its
+    sub ax, 3                       ;   driver's bitmap: 13 on VGA in any
+    cmp ax, 16                      ;   face (WordPerfect's), fewer on a
+    jae .bh                         ;   smaller system font, never under 7
     sub ax, 3
     cmp ax, 7
     jae .bh
@@ -5575,6 +5575,8 @@ w16d_dux:
     push dx                         ;   (SPEC.md 124.22.17)
     mov cx, 7
     imul cx
+    add ax, 2                       ; rounded, as Windows' MulDiv: Open
+    adc dx, 0                       ;   File's buttons 67 wide, not 66
     mov cx, 4
     idiv cx
     pop dx
@@ -5590,6 +5592,8 @@ w16d_duy:
     mov cx, ax
     pop ax
     imul cx
+    add ax, 4                       ; rounded (MulDiv's)
+    adc dx, 0
     mov cx, 8
     idiv cx
     pop dx
