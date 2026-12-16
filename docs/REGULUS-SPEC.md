@@ -26539,6 +26539,17 @@ equipment item's ask and sale equal rrship's, no item's sale reaching its
 buy; RED ARMS the sale's % doctored and the floor's range emptied).
 Bytes: STN +57 image, no bss (`st_spct` is `st_ci`'s spare byte) - 59,553.
 
+**Measured** (`rrecon play -n 30 --honest --buy --goods 2 --pilot
+person-c`, before and after; the honest player buys no weapon, so the rule
+reaches it through the drops it sells): the bank at jump 8 (n=28) 19,211
+-> 18,527 CR mean (-3.6%), at jump 9 (n=16) 22,038 -> 21,167 (-4.0%);
+pods booked 5,349 -> 4,847 a run (22% -> 21% of gross); the worth at
+REGULUS 6,499 -> 5,724 mean, 5,540 -> 5,053 median - a late drop sold
+neutral now fetches 76% of its value where it fetched 87-97% at the tier
+5-7 levels. Columns 0-2 are unchanged within noise. A first try at a
+floor of 80% and sales of 67% + 3% a band cost twice that (-5.7% at jump
+8) and was not kept.
+
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
