@@ -166,3 +166,4 @@
 1 apps/inputchk/ui.inc          # Input Check's Refresh/Probe PS/2/Save Report/Copy/Quit through one record (SPEC.md 139.3); SDK init installs press/drag/release
 1 apps/syscheck/ui.inc          # System Check's Scan/Details/Save Report/Clean Up/Quit through one record (SPEC.md 118.6); SDK init installs press/drag/release
 2 apps/wallimp/wallimp.asm      # WALLIMP's one button (Open.../Cancel/OK) through one record (SPEC.md 136.12.6): the paint's draw and step 9's relabel to OK; SDK init installs press/drag/release, acts on release
+1 apps/duke3d/dukeinst.asm      # Install and Close through one record (di_btrec, SPEC.md 144.6); os88ui_btninit installs press/drag/release, acts on release

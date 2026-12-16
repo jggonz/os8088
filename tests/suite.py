@@ -1231,6 +1231,14 @@ FAST = [
         "burst) and with the adlib off (route, music, report), measured. "
         "SOAK: the subject is one on-demand application's sound",
         needs=("qemu", "clang"), wants=("build/doomauto.img",)),
+    Row("duke3dsound", "soak", py("tests/duke3dsound.py"), 49.0,
+        "SPEC.md 144.4: Duke3D's FX sound effects through SOUND.DRV's stream and "
+        "SMF MIDI music on the OPL, on QEMU's sb16 + adlib, each into a WAV of its "
+        "own - the route line on port E9h, title music level on the OPL, silent DSP "
+        "until menu navigation and effect burst after it, and sequencer timing "
+        "report. Red with sb16 off (route, burst) and adlib off (route, music, "
+        "report). SOAK: the subject is one on-demand application's sound",
+        needs=("qemu", "clang"), wants=("build/duke3dauto.img",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "
@@ -6106,6 +6114,16 @@ SOAK = [
         "corrupt streams refused with carry set and the stack restored. Host-only",
         needs=("unicorn",),
         wants=("build/arcade-rom/qbert.zip", "build/arcade-rom/invaders.zip")),
+    Row("dinflate86", "soak", py("tests/dinflate86.py"), 1.0,
+        "apps/duke3d/di_inflate.inc, the 9-bit LUT DEFLATE decoder the Duke3D "
+        "installer ships (SPEC.md 144.6), not os88inflate.inc: under Unicorn with "
+        "CS apart from DS = ES, on 91 zlib streams up to 16KB - stored, fixed, "
+        "dynamic, long codes, flushed - each byte for byte zlib's with no store "
+        "outside the output and DI_INF_WS, a hand-built 16 after a 17 and an 18 "
+        "decoded, and truncated, type-3, too-far, wrong-size streams refused. "
+        "Red with the code-16 fix or the stored block's `dec si` taken out. "
+        "Host-only",
+        needs=("unicorn",)),
     Row("arcimporthuge", "soak", py("tests/arcimporthuge.py"), 35.0,
         "ARCADE-SPEC 14 (MEGA-HUGE-PLAN 3): a zip past the 448KB cap, imported "
         "on kern_mega's arm, whose zip is one OSAPI_MEM_HUGE claim of 32KB "

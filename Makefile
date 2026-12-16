@@ -22350,6 +22350,7 @@ clean:
 	find $(BUILD) -mindepth 1 -maxdepth 1 ! -name martypc ! -name cc \
 		! -name apple2-rom ! -name nasm3 ! -name gbtest ! -name rgbds \
 		! -name watcom ! -name soak ! -name doom-src ! -name doom-wad \
+		! -name duke3d-src ! -name duke3d-grp \
 		-exec rm -rf {} + 2>/dev/null || true
 	@rm -f $(BUILD)/apple2-rom/APPLE2.ROM
 
@@ -24529,3 +24530,141 @@ $(BUILD)/roboches360.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
 #> [Applications] robochesdisk :: standalone RobotChess floppies (1.44MB / 720KB / 1.2MB / 360KB)
 robochesdisk: $(BUILD)/roboches.img $(BUILD)/roboches720.img $(BUILD)/roboches120.img $(BUILD)/roboches360.img
 # ==== END ROBOTCHESS ====
+
+# ==== DUKE3D for kern_mega on 386+ (SPEC.md 144) ====
+# On-demand only: plain `make` and `make mega` require neither clang nor
+# fetched Duke3D sources/GRPs. Run `tools/setup-duke3d.sh --grp` (or `make duke3dhdd`
+# which invokes it when missing) to fetch pinned chocolate_duke3D + Shareware DUKE3D.GRP.
+DUKE3D_SRC  := $(BUILD)/duke3d-src
+DUKE3D_GRP  := $(BUILD)/duke3d-grp/DUKE3D.GRP
+DUKE3D_HOST := apps/duke3d/os88duke.h apps/duke3d/os88libc.c apps/duke3d/os88float.c \
+               apps/duke3d/os88_display.c apps/duke3d/os88snd.c apps/duke3d/os88mus.c \
+               $(wildcard apps/duke3d/libc/*.h apps/duke3d/libc/sys/*.h)
+# Every rule that redistributes the GRP re-hashes it first: each recipe fetches
+# it only when it is missing, and the registered game's GRP has the same name.
+DUKE3D_GRPOK = tools/setup-duke3d.sh --grp --check --build-dir $(BUILD) >/dev/null || \
+	{ echo 'DUKE3D.GRP is not the pinned Shareware v1.3D - refusing to redistribute it' >&2; exit 1; }
+
+$(MEGAAPPDIR)/duke3d.bin: apps/duke3d/duke3d.asm apps/duke3d/dukeicon.inc \
+                          apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
+                          apps/os88alt.inc apps/os88ui.inc apps/os88pit.inc \
+                          drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
+	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/duke3d/ -I drivers/sound/ -o $@ $<
+
+$(MEGAAPPDIR)/duke3d.o88: $(MEGAAPPDIR)/duke3d.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
+
+$(BUILD)/duke32.bin: $(DUKE3D_HOST) apps/duke3d/build32.py tools/elf32flat.py | $(BUILD)
+	@if [ ! -f "$(DUKE3D_SRC)/Game/src/game.c" ]; then \
+		tools/setup-duke3d.sh --build-dir $(BUILD); \
+	fi
+	python3 apps/duke3d/build32.py --src $(DUKE3D_SRC) --app apps/duke3d \
+		--objdir $(BUILD)/duke32-obj -o $@ --map $(BUILD)/duke32.map
+
+#> [Applications] duke3d :: 32-bit Duke Nukem 3D for kern_mega on 386+ (DUKE3D.O88 + DUKE32.BIN, SPEC.md 144)
+duke3d: $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin
+
+$(BUILD)/duke3dcfg/system.cfg: | $(BUILD)
+	@mkdir -p $(BUILD)/duke3dcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1).to_bytes(2,'little') + b'\0\0')" > $@
+
+DUKE3DHDD_ARGS = --hdd \
+		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
+		--kernel $(MEGADIR)/kernel.sys \
+		$(MEGADRIVERS) \
+		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		$(BUILD)/duke3dcfg/system.cfg \
+		DUKE3D:$(MEGAAPPDIR)/duke3d.o88 \
+		DUKE3D:$(BUILD)/duke32.bin \
+		DUKE3D:$(DUKE3D_GRP) \
+		DUKE3D:apps/duke3d/COPYING \
+		DUKE3D:apps/duke3d/BUILDLIC.TXT
+
+#> [Applications] duke3dhdd :: bootable kern_mega FAT16 hard-disk image with Duke3D + Shareware DUKE3D.GRP
+duke3dhdd: $(BUILD)/duke3dhdd.img
+$(BUILD)/duke3dhdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/duke3dhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin $(BUILD)/duke3dcfg/system.cfg apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/os88disk.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	@$(DUKE3D_GRPOK)
+	python3 tools/os88disk.py -o $@ $(DUKE3DHDD_ARGS) --folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+	@echo "duke3dhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
+
+$(BUILD)/duke3dlnk/DUKE3D.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/duke3dlnk
+	python3 tools/os88lnk.py $@ 'DUKE3D\DUKE3D.O88'
+
+duke3dauto: $(BUILD)/duke3dauto.img
+$(BUILD)/duke3dauto.img: KMODDIR := $(MEGADIR)
+$(BUILD)/duke3dauto.img: $(BUILD)/duke3dhdd.img $(BUILD)/duke3dlnk/DUKE3D.LNK
+	python3 tools/os88disk.py -o $@ $(DUKE3DHDD_ARGS) AUTOSTRT:$(BUILD)/duke3dlnk/DUKE3D.LNK \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+
+386sx-duke3d: $(BUILD)/duke3dhdd.img
+	@mkdir -p vm/386sx-duke3d/nvr
+	@cp -n vm/386sx-duke3d/nvr-seed/* vm/386sx-duke3d/nvr/ 2>/dev/null || true
+	$(BOX) -P vm/386sx-duke3d -N
+
+$(BUILD)/duke3dsrc.zip: $(BUILD)/duke32.bin
+	git -C $(BUILD)/duke3d-src archive --format=zip --prefix=chocolate_duke3D/ -o $(abspath $@) HEAD
+duke3dhdd: $(BUILD)/duke3dsrc.zip
+
+$(BUILD)/dukeinst.bin: apps/duke3d/dukeinst.asm apps/duke3d/dukeicon.inc \
+                       apps/duke3d/di_inflate.inc apps/os88api.inc \
+                       apps/os88rseq.inc apps/os88wseq.inc apps/os88ui.inc | $(BUILD)
+	nasm -f bin -w+error -I apps/ -I apps/duke3d/ -o $@ $<
+
+$(BUILD)/dukeinst.o88: $(BUILD)/dukeinst.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
+
+$(BUILD)/DUKE3D.WPK: $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
+                     apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/os88wire.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	@$(DUKE3D_GRPOK)
+	@rm -rf $(BUILD)/duke3d-stage && mkdir -p $(BUILD)/duke3d-stage
+	@cp $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke3d-stage/DUKE3D.O88
+	@cp $(BUILD)/duke32.bin $(BUILD)/duke3d-stage/DUKE32.BIN
+	@cp $(DUKE3D_GRP) $(BUILD)/duke3d-stage/DUKE3D.GRP
+	@cp apps/duke3d/COPYING $(BUILD)/duke3d-stage/COPYING
+	@cp apps/duke3d/BUILDLIC.TXT $(BUILD)/duke3d-stage/BUILDLIC.TXT
+	python3 tools/os88wire.py --archive $@ --big --srcdir $(BUILD)/duke3d-stage --home DUKE3D --program DUKE3D.O88
+	@python3 tools/os88wire.py --verify $@ --big
+
+$(BUILD)/DUKE3D.PIC: docs/duke3d/qemu-windowed-e1l1.png tools/os88wire.py | $(BUILD)
+	python3 tools/os88wire.py --pic $< --crop 200,150 --out $@
+
+#> [Applications] duke3dbundle :: build and verify The Wire big archive (DUKE3D.WPK + DUKE3D.PIC)
+duke3dbundle: $(BUILD)/DUKE3D.WPK $(BUILD)/DUKE3D.PIC
+
+# ONE pack writes the four, behind a stamp: a grouped target (`&:`) is GNU
+# make 4.3, and the macOS make is 3.81. A failed verify deletes them.
+$(BUILD)/duke3dflop.stamp: \
+    $(BUILD)/dukeinst.o88 $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
+    apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/duke3dflop.py tools/os88disk.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	@$(DUKE3D_GRPOK)
+	python3 tools/duke3dflop.py pack --inst $(BUILD)/dukeinst.o88 \
+		--pkg $(MEGAAPPDIR)/duke3d.o88 --bin $(BUILD)/duke32.bin \
+		--grp $(DUKE3D_GRP) --copying apps/duke3d/COPYING \
+		--buildlic apps/duke3d/BUILDLIC.TXT --outdir $(BUILD)
+	python3 tools/duke3dflop.py verify --outdir $(BUILD) \
+		--bin $(BUILD)/duke32.bin --grp $(DUKE3D_GRP) || \
+		{ rm -f $(BUILD)/duke3d144-[1-4].img; exit 1; }
+	touch $@
+$(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img: $(BUILD)/duke3dflop.stamp ;
+
+#> [Applications] duke3dfloppies :: pack and verify 4x 1.44 MB installer floppy images (DUKEINST.O88)
+duke3dfloppies: $(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img
+duke3dfloppies: $(BUILD)/duke3dsrc.zip
+
+.PHONY: duke3d duke3dhdd duke3dauto duke3dbundle duke3dfloppies
+# ==== END DUKE3D ====

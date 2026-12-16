@@ -78,6 +78,9 @@ D apps/snddiag/sdlab.inc sl_buf+2     # ...and its high one, claimed from the
 D apps/doom/doom.asm dm_rseg            # DOOM's sound ring (SPEC.md 141.6.2): the
                                          # card's DMA reads it while the stream is
                                          # open; HC_SND_CLOSE frees it
+D apps/duke3d/duke3d.asm dk_rseg        # Duke3D's sound ring (SPEC.md 144.4): the
+                                         # card's DMA reads it while the stream is
+                                         # open; HC_SND_CLOSE frees it
 D kernel/diskops.inc MEM_K_CLONE         # the disk cloner's buffer: the int 13h
                                          # target for the whole of one clone,
                                          # freed at its end
@@ -628,6 +631,15 @@ X apps/doom/doom.asm dm_arena_sel        # kern_mega-only (SPEC.md 141): DOOM's 
                                          # rebases both its 64KB windows and its
                                          # SEG_FLAT32 LDT pair; OSAPI_MEM_MOVABLE
                                          # refuses selectors above 1MB
+X apps/duke3d/duke3d.asm @dk_entry       # NOT A CLAIM: OSAPI_MEM_HUGE with AX = 0,
+                                         # HUGE_NOBRIDGE - queries the largest
+                                         # contiguous pool run above 1MB before
+                                         # sizing Duke3D's 32-bit flat arena (SPEC.md 144)
+X apps/duke3d/duke3d.asm dk_arena_sel    # kern_mega-only (SPEC.md 144): Duke3D's
+                                         # 5.5-16MB 32-bit flat arena is an
+                                         # OSAPI_MEM_HUGE HUGE_NOBRIDGE block above
+                                         # 1MB; pool compaction rebases its SEG_FLAT32
+                                         # LDT pair and 64KB windows
 X apps/realdmg/rwaot.inc rw_aseg+bx      # a precompiled cartridge's CODE IMAGES,
                                          # each a CS the worker runs in: its frame
                                          # holds one at every pre-emption, which
