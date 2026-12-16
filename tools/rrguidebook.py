@@ -818,7 +818,8 @@ def pilot_card(pid, hide):
         eff = {SH.OP_NONE: DASH, SH.OP_CREDITS: "+%d credits" % card["arg"],
                SH.OP_JTANK: "jump tank level %d" % card["arg"],
                SH.OP_UTIL: "starts with " + link("util", SH.UTILITIES[card["arg"]]["name"]) if card["op"] == SH.OP_UTIL
-               else "", SH.OP_PSLOT: "perk slots %d" % card["arg"], SH.OP_CLASS: "class %d" % card["arg"]}
+               else "", SH.OP_PSLOT: "perk slots %d" % card["arg"], SH.OP_CLASS: "class %d" % card["arg"],
+               SH.OP_CHART: "the ORG's map: every system one lane on charted (its facts and markets, 25.2.1)"}
         rows = [("card title", card["title"]), ("starting difference", Raw(eff.get(card["op"], DASH))),
                 ("background", SH.BACKGROUNDS[card["bg"]]["name"] if card["bg"] is not None else DASH),
                 ("unlock", "met in a run (META bg_unlocked)")]

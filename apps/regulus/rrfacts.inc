@@ -202,6 +202,52 @@ fa_back:
     jb .l
     ret
 
+; fa_chart - (REGULUS-SPEC 25.2.1, rrship.chart_ahead) AL = a node: ISKRA'S
+; MAP. A run flown as card FA_CHART (ISKRA) knows the systems ONE LANE ON:
+; each neighbour of the node not VISITED gains IN_STATS | IN_PRICES, and
+; IN_PEND with in_due when its market key is not valid yet (a node already
+; stamped needs no generation) - in_resolve stamps them at the next safe
+; tick, as it does any grant. The ARRIVAL calls it for HERE, and the LAUNCH
+; (the run's first: NEW RUN's home). DS = STATE, ES = ours. Clobbers AX BX
+; CX SI
+FA_CHART    equ 5               ; (rrship.CHART_BG) ISKRA's card
+fa_chart:
+    cmp byte [RRST_RUN + RRRN_BG], FA_CHART
+    jne .x
+    xor ah, ah
+    mov si, ax
+    mov cl, 3
+    shl si, cl
+    add si, RRST_RUN + RRRN_NODES + 4
+    mov ch, 4
+.l:
+    lodsb                       ; a neighbour (0FFh: none)
+    cmp al, 32
+    jae .n
+    mov bl, al
+    xor bh, bh
+    mov cl, al                  ; VISITED: its facts are its own
+    and cl, 7
+    mov ah, 1
+    shl ah, cl
+    mov cl, 3
+    shr bl, cl
+    test [RRST_RUN + RRRN_VISITED + bx], ah
+    jnz .n
+    mov bl, al
+    or byte [RRST_RUN + RRRN_INTEL + bx], RRIN_STATS | RRIN_PRICES
+    shl bx, 1
+    test byte [RRST_RUN + RRRN_MKEY + 1 + bx], RRMK_VALID >> 8
+    jnz .n
+    shr bx, 1
+    or byte [RRST_RUN + RRRN_INTEL + bx], RRIN_PEND
+    mov byte [es:in_due], 1
+.n:
+    dec ch
+    jnz .l
+.x:
+    ret
+
 ; fa_kput - BX = a station's POI, fa_acc's low nibble its count (1..): the
 ; first three into fa_key (rrship.market_key) - the POI at 4 x (count - 1),
 ; a YARD's bit 12 + count - 1. Keeps all

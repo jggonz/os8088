@@ -24,10 +24,15 @@ rrgal.new_run and poked into STATE's RUN block:
     unstamped backward neighbours (28.18.5, fa_back) - IN_PEND and
     the link cleared, HERE's record (with its stamped byte 15s) restored
     byte for byte, the derived tables invalidated;
+  * (25.2.1) NAV's fa_chart, ISKRA's map: the systems one lane on told
+    (IN_STATS | IN_PRICES, IN_PEND and in_due where unstamped) equals
+    rrship.chart_ahead for every card, random places, visited sets, intel
+    bytes and stamped keys - and nothing for the other five cards;
   * (21.15.7) SCR's nv_news: the first hail's TF_NEWS is
     rrtalk.station_news (about one station in three), the other flags kept;
   * RED ARMS: the draw's LCG constant, a good's value, the key's POI,
-    the resolution's restore and nv_news's rate, each doctored in the
+    the resolution's restore, nv_news's rate and fa_chart's card and key
+    test, each doctored in the
     image, must differ.
 
     python3 tests/unit/t_regulus_intel.py [--seeds N]
@@ -421,6 +426,47 @@ def resolve(nav, made, rnd):
     return bad
 
 
+CHART_HITS = [0, 0]      # (25.2.1) nodes charted, of them left owed (IN_PEND)
+
+
+def chart(nav, seeds, rnd, n=60):
+    """(REGULUS-SPEC 25.2.1) NAV's fa_chart equals rrship.chart_ahead: the
+    run's intel bytes and NAV's in_due after it -> the mismatches"""
+    bad = []
+    img = nav.img
+    j = img.index(b"\x26\xC6\x06", nav.L["fa_chart"])        # mov byte [es:in_due], 1
+    due = (MOD << 4) + struct.unpack_from("<H", img, j + 3)[0]
+    for gs in seeds:
+        g, blk, _ = G.new_run(gs)
+        nn = len(g["nodes"])
+        for _ in range(n):
+            here = rnd.randrange(nn)
+            bg = rnd.choice((R.CHART_BG,) * 3 + tuple(range(R.PILOT_N)))
+            visited = {here} | {i for i in range(nn) if rnd.random() < 0.3}
+            intel = [rnd.choice((0, 0, 0, 1, 2, 3)) for _ in range(32)]
+            put_run(nav, blk, here, visited, intel)
+            nav.poke(RUN + K["RRRN_BG"], [bg])
+            nav.poke(RUN + K["RRRN_MKEY"], struct.pack("<32H", *[
+                (R.MK_VALID if rnd.random() < 0.3 else 0) | rnd.getrandbits(12) for _ in range(32)]))
+            nav.mu.mem_write(due, b"\0")
+            run0 = nav.st(RUN, K["RRRN_SIZE"])
+            nav.near("fa_chart", ax=here, ds_state=True)
+            want, owed = R.chart_ahead(run0, here)
+            ia = K["RRRN_INTEL"]
+            gi, wi = list(nav.st(RUN + ia, 32)), list(want[ia:ia + 32])
+            gd = nav.mu.mem_read(due, 1)[0]
+            if bg == R.CHART_BG:
+                CHART_HITS[0] += sum(1 for k in range(32) if wi[k] != intel[k])
+                CHART_HITS[1] += sum(1 for k in range(32) if wi[k] & G.IN_PEND)
+            if gi != wi or gd != int(owed):
+                bad.append("%04X here %d card %d: intel %s due %d, rrship %s due %d" % (
+                    gs, here, bg, [hex(gi[k]) for k in g["nodes"][here]["nb"]], gd,
+                    [hex(wi[k]) for k in g["nodes"][here]["nb"]], owed))
+            if len(bad) > 3:
+                return bad
+    return bad
+
+
 def news(scr, rnd, n=3000):
     """(REGULUS-SPEC 21.15.7) SCR's nv_news equals rrtalk.station_news: the
     run's TF_NEWS set exactly when the station at POI BL of the system whose
@@ -486,6 +532,21 @@ def main():
     check(not bad and cnt_back[0] > 0, "NAV's in_resolve: pending nodes stamped, and their backward "
           "neighbours (%d, 28.18.5's fa_back), IN_PEND and the link cleared, HERE's record restored, the "
           "tables invalidated" % cnt_back[0], "21.15.5: " + "; ".join(bad))
+    bad = chart(nav, seeds, random.Random(2516))
+    check(not bad and CHART_HITS[0] > 0 and CHART_HITS[1] > 0, "(25.2.1) NAV's fa_chart, ISKRA's map: the "
+          "systems one lane on told (%d nodes, %d of them owed a generation) exactly as rrship.chart_ahead, and "
+          "nothing for the other cards" % tuple(CHART_HITS), "25.2.1: " + "; ".join(bad))
+    nimg0 = open(os88build.at("build/rrnav.bin"), "rb").read()
+    nl0 = labels(os88build.at("build/rrnav.lst"))
+    j = nimg0.index(bytes([0x80, 0x3E]), nl0["fa_chart"]) + 4      # cmp byte [RRRN_BG], FA_CHART
+    red = Mod("rrnav", patch=[("fa_chart", j - nl0["fa_chart"], bytes([R.CHART_BG - 1]))])
+    check(bool(chart(red, seeds[:2], random.Random(2516), 20)), "RED ARM: fa_chart's card doctored "
+          "(TALIA's), the charts differ", "ISKRA's map is not tested - the row cannot fail")
+    j = nimg0.index(bytes([0xF6, 0x87]), nl0["fa_chart"])          # test byte [RRRN_MKEY + 1 + bx], 80h
+    red = Mod("rrnav", patch=[("fa_chart", j + 4 - nl0["fa_chart"], bytes([0]))])
+    check(bool(chart(red, seeds[:2], random.Random(2516), 20)), "RED ARM: fa_chart's stamped-key test "
+          "doctored (never stamped), the owed generations differ",
+          "the chart's IN_PEND is not tested - the row cannot fail")
     # RED ARMS: each doctored in the image, the comparison must fail
     # (the LCG step is in_hash's, rrhops.inc since the missions' M2 - shared
     # with them; STN far-calls NAV's since the size pass, rrnavx.inc's peer

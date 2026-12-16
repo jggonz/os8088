@@ -199,7 +199,8 @@ def pilot_story(p, w):
     return list(S.PILOTS[p]["story"])
 
 
-BRIEF = {0: ("COMPANY FOLDED. HE", "HAS A SHIP ON LOAN", "AND A RUMOUR.")}
+BRIEF = {0: ("COMPANY FOLDED. HE", "HAS A SHIP ON LOAN", "AND A RUMOUR."),
+         5: ("SHE STOLE IT. NOW", "EVERY SYSTEM ONE", "LANE ON IS KNOWN.")}   # (25.2.1)
 
 
 def pilot_brief(p):
@@ -231,6 +232,8 @@ def start_words(p):
         return "A %s FITTED" % S.UTILITIES[q["arg"]]["name"]
     if q["op"] == S.OP_JTANK:
         return "+%d JUMP TANK" % (S.JTANK_CROWN * q["arg"])
+    if q["op"] == S.OP_CHART:           # (25.2.1) ISKRA's map: a lane on charted
+        return "THE ORG'S MAP"
     return "NOTHING EXTRA YET"
 
 

@@ -29144,6 +29144,9 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   missions will sell or award charts there.)
 - **A BEACON** (BUILT, 22.14): S on a system's beacon grants `stats near
   1` - a free rumour a system, once a node.
+- **ISKRA'S MAP** (BUILT 2026-12-16, 25.2.1): a run flown as ISKRA is told
+  `stats+prices` of every neighbour not visited at each arrival and
+  launch - no talk, no draw (NAV's `fa_chart`, `rrship.chart_ahead`).
 
 ##### 21.15.7.1 THE STATION'S NEWS: on the first hail, at some stations, once (`RR_ABI` 184)
 
@@ -35229,7 +35232,7 @@ nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
 | 2 | ODA | SALVAGER | 450 | SCRAP 4, EFFECTS 1 | - (the credits are her kit) |
 | 3 | MOREL | LANE PILOT | 300 | EFFECTS 1 | the jump tank a level up |
 | 4 | TALIA | DESERTER | 250 | FOOD 2, EFFECTS 1 | MANTLE fitted |
-| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD was `UF_LATER` when this was set; sold since 2026-12-11, 12.7.6.1, and her kit is unchanged) |
+| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | **THE ORG'S MAP** (25.2.1, 2026-12-16): every system one lane on charted - no utility (until then `-`: MASTHEAD was `UF_LATER` when this was set) |
 
 The figures are `rrship`'s, invented for the play test; this table is
 their summary and the generator is the authority. The pilot card's
@@ -35242,6 +35245,79 @@ through the same fit test, so a kit the ship cannot take is skipped
 exactly as a perk would be; a JTANK kit adds levels to `run_perks[3]`
 (`rrshp_pjt`). `rrship.run_start_terms` is the host model and
 `t_regulus_ship` / `t_regulus_save` hold SHL to it.
+
+#### 25.2.1 ISKRA'S MAP: the systems one lane on, charted (BUILT 2026-12-16; `RR_ABI`, REGULUS.SAV, `RR_SIMVER`, `GENVER`, `GALVER` unmoved)
+
+The owner (2026-12-16): *"Iskra needs her pilot bonus, it looks like;
+something that lets her scan a lane ahead would seem to fit."* She had
+none: her card said `NOTHING EXTRA YET` (`OP_NONE`), the placeholder the
+factions plan left for "a scan perk when scanning lands". Her STORY talk
+is the reason it fits: *"THE ORG CHARTED EVERY SYSTEM IT MEANT TO BUY. I
+DREW THE LAST MAP"*.
+
+**The rule** (`rrship.chart_ahead`, NAV's `fa_chart` in `rrfacts.inc`): a
+run flown as card 5 (`rrship.CHART_BG`, NAV's `FA_CHART`) is TOLD the
+systems ONE LANE ON from wherever she is. Each neighbour of the node
+(its four lane bytes, 0FFh none) that is not VISITED gains `IN_STATS |
+IN_PRICES` - the HEARD state of 21.15.1 - and `IN_PEND` with NAV's
+`in_due` when its market key is not valid yet; a node already stamped
+(a heard node, a backward neighbour 28.18.5 owed) needs no generation.
+`in_resolve` (21.15.5) stamps the owed ones at the next safe tick, as it
+does any grant. Called at every ARRIVAL (`rrlane.inc`, after `fa_back`)
+and every LAUNCH from a dock (`rrnav.asm`, after the launch's
+`fa_stamp`), so NEW RUN's home's neighbours are charted at the run's
+first launch. Every other card: nothing.
+
+**What she sees** that the other five do not: on the galaxy map a
+neighbour is marked HEARD (the X, 21.15.6) instead of SCANNED, and its
+three stat lines are the system's ACTUAL facts (21.14) - the station
+count, **FUEL SOLD** (yes, none, or sold out, not a forecast %), REPAIR,
+REARM, OUTFIT and MARKET as it has them, the hazards - and the way's
+line `HEARD n LANES AWAY`; the INTEL page (`I`) shows what its markets
+MAKE and NEED (28.18.6). The DANGER tier was already every pilot's for a
+neighbour (the scan's reach is at least one lane, 21.11). With jump fuel
+the run's driving cost, knowing before the jump whether the next system
+sells it is what the perk buys.
+
+**Against the other cards** (25.2): VANCE +500 credits (DRIFTER); BRAKA a
+QUIVER fitted (+4 flares; it takes the hull's utility slot); ODA +450
+credits; MOREL the jump tank a level up; TALIA a MANTLE fitted (the
+slot); ISKRA 350 credits and the map - information, no stat, and no
+utility slot taken. What it does NOT give: a SITE (`IN_SITES` - a talk's
+or a chart's), the back rooms, anything two lanes out (BUY CHART's `near
+2` still sells that), or the scan's reach (MASTHEAD, the LANTERN). Its
+cost to her: the station's `ANY NEWS?` (`near 1`) and a beacon's `stats
+near 1` have nothing left to tell her, so they grey `NOTHING NEW` - she
+already has the map.
+
+**The card** (`rrnewrun.start_words`, `OP_CHART` 9 - a pilot's op alone,
+never a catalogue entry's): `STARTS WITH THE ORG'S MAP`; the story gains
+a third line, `EVERY SYSTEM ONE LANE ON IS CHARTED.` (the pilot page's
+36 cells), and the hub's brief is written for her (`rrnewrun.BRIEF[5]`:
+`SHE STOLE IT. NOW / EVERY SYSTEM ONE / LANE ON IS KNOWN.`).
+
+**The playbot** (`rrplay.Run.chart`, at its arrival as NAV's): a run of
+card 5 tells the neighbours, stamps them and puts their facts, and
+`Know.fuel` reads a HEARD node's facts as a visited node's - so its
+ISKRA chooses lanes on the truth where the others read a forecast.
+
+**Cost**: NAV **+94 bytes** of image (`fa_chart` 83, the arrival's call
+4 + 3, the launch's 6 - less two bytes the assembler's short jumps gave back),
+bss 0; SHL **+29** (the story's third line and the brief in the packed
+LZB streams, the start's words); slot M2 34,240 -> 34,336, M1 40,096 ->
+40,128 (derived, `rrbudget`); REGULUS NEEDS unchanged at 444 KB of 454.
+**In play** (predicted, not measured): each arrival owes one generation
+more per neighbour not yet stamped (71-205 ms each on the 8088, 18.16) -
+typically two or three, plus 28.18.5's backward neighbours of a told
+node - at the arrival's first safe tick, once a node; a launch owes none
+after the first.
+
+**Checks**: `t_regulus_intel` (row `regulus-intel`) runs NAV's `fa_chart`
+against `chart_ahead` for every card over random places, visited sets,
+intel bytes and stamped keys (the intel bytes and `in_due`), with two red
+arms (the card doctored to TALIA's; the stamped-key test doctored);
+`rrship --selfcheck`'s perk cases gain *ISKRA'S MAP* (measured with her
+card and without: the red arm built in).
 
 ### 25.3 The faces
 

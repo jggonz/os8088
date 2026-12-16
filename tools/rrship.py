@@ -947,7 +947,9 @@ OP_RULE = 7             # (15.10.3) A RULE CHANGED for the run: nothing at the
                         # 0-1) is read where the rule lives
 OP_STAND = 8            # (15.10.3) + `arg` standing with the pilot's own
                         # faction at the start (PILOT_FAC; VANCE's none: HOME's)
-OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL', 'JFUEL', 'RULE', 'STAND')
+OP_CHART = 9            # (25.2.1) a PILOT's alone - ISKRA's MAP: every system
+                        # one lane on charted (chart_ahead; NAV's fa_chart)
+OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL', 'JFUEL', 'RULE', 'STAND', 'CHART')
 PERK_SLOTS_MAX = 3      # the owner: one to start, a second and third bought
 # META's upgrade flags (store[1]), copied into the run's run_perks[2] at
 # NEW RUN (15.10.4: the run's own copy, so SCR and the RESULT read them)
@@ -1160,7 +1162,8 @@ PILOTS = [
         art='MOREL', bg=3),
     _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE DESERTED THE FEDS. HER', 'FINE IS STILL GROWING.'),
         art='TALIA', bg=4),
-    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.'),
+    _pl('ISKRA', 'CARTOGRAPHER', OP_CHART, 1, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.',
+                                                'EVERY SYSTEM ONE LANE ON IS CHARTED.'),
         art='ISKRA', bg=5),
 ]
 PILOT_N = len(PILOTS)
@@ -1172,7 +1175,7 @@ assert PILOT_N <= 16, "META bg_unlocked is a word"
 # a UTIL kit is a PERK's utility (it is fitted as a fourth pick), a JTANK
 # kit adds levels to the CROWNS tank
 assert BG_N == PILOT_N and all(p['bg'] == c for c, p in enumerate(PILOTS))
-assert all(p['op'] in (OP_NONE, OP_CREDITS, OP_UTIL, OP_JTANK) for p in PILOTS)
+assert all(p['op'] in (OP_NONE, OP_CREDITS, OP_UTIL, OP_JTANK, OP_CHART) for p in PILOTS)
 assert all(p['arg'] == BACKGROUNDS[c]['credits'] for c, p in enumerate(PILOTS) if p['op'] == OP_CREDITS)
 
 
@@ -1182,6 +1185,42 @@ def pilot_kit(c):
     jump-tank levels added) - SHL's rrshp_pkit and rrshp_pjt"""
     p = PILOTS[c]
     return (p['arg'] if p['op'] == OP_UTIL else 0), (p['arg'] if p['op'] == OP_JTANK else 0)
+
+
+# (REGULUS-SPEC 25.2.1, 2026-12-16) ISKRA'S MAP - the owner: "Iskra needs
+# her pilot bonus ... something that lets her scan a lane ahead would seem
+# to fit". The ORG's cartographer knows the systems ONE LANE ON from
+# wherever she is: at every arrival (and the launch, so NEW RUN's home's
+# too) each neighbour not visited is TOLD - IN_STATS | IN_PRICES, the
+# HEARD state of 21.15.1: its actual facts (stations, FUEL SOLD, the
+# services, the hazards) and its markets (MAKES / NEEDS) on the galaxy
+# map, where every other pilot reads a forecast. NAV's fa_chart.
+CHART_BG = [c for c, p in enumerate(PILOTS) if p['op'] == OP_CHART]
+assert CHART_BG == [5], CHART_BG        # (fa_chart's FA_CHART)
+CHART_BG = CHART_BG[0]
+
+
+def chart_ahead(run, node):
+    """(25.2.1; NAV's fa_chart) ISKRA's map at `node` on a RUN block
+    (rrgal's layout): -> (the block after it, owed - True when a node was
+    left IN_PEND, NAV's in_due). A run of another card is unchanged. Each
+    neighbour not VISITED gains IN_STATS | IN_PRICES; IN_PEND too when its
+    market key is not valid (a stamped node needs no generation)."""
+    import rrgal as G_
+    run = bytearray(run)
+    owed = False
+    if run[G_.run_at('run_bg')] != CHART_BG:
+        return bytes(run), owed
+    vis = struct.unpack_from('<I', run, G_.run_at('run_visited'))[0]
+    ia, ka = G_.run_at('run_intel'), G_.run_at('run_mkey')
+    for j in cache_node(run, node)['nb']:
+        if j >= 32 or vis >> j & 1:
+            continue
+        run[ia + j] |= G_.IN_STATS | G_.IN_PRICES
+        if not struct.unpack_from('<H', run, ka + 2 * j)[0] & MK_VALID:
+            run[ia + j] |= G_.IN_PEND
+            owed = True
+    return bytes(run), owed
 
 
 # (15.10.3) FRIENDS IN PORT's faction: the pilot's own (rrfac's PILOT_FAC;
@@ -9374,6 +9413,15 @@ def perks_selfcheck():
         r.abandon(0)
         return M_.stand(r.m, f) == CON_ABANDON and not M_.active(r.m, 0)
     cases.append(('CONTRACTOR: an ABANDON costs the giver 1 standing', abandon))
+
+    def chart(on):                      # (25.2.1) ISKRA's map, at NEW RUN's home
+        g, b, _r = new_run(WREN, CHART_BG if on else 0, 0x2A17)
+        b2, owed = chart_ahead(b, g['home'])
+        ia = G_.run_at('run_intel')
+        nb = g['nodes'][g['home']]['nb']
+        return (owed and bool(nb) and all(b2[ia + j] == G_.IN_STATS | G_.IN_PRICES | G_.IN_PEND for j in nb)
+                and all(b2[ia + j] == b[ia + j] for j in range(32) if j not in nb))
+    cases.append(("ISKRA'S MAP: the home's neighbours charted", chart))
     for name, seen in cases:
         try:
             ok_on, ok_off = seen(True), seen(False)
