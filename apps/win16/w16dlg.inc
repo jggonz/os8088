@@ -117,6 +117,14 @@ DLGC_STATIC      equ 0x0100
 DLGC_BUTTON      equ 0x2000
 
 WM_CTLCOLOR      equ 0x0019
+CTLCOLOR_BTN     equ 3          ; WM_CTLCOLOR's HIWORD(lParam): what asks
+CTLCOLOR_DLG     equ 4
+CTLCOLOR_STATIC  equ 6
+WD_CASK          equ W16W_EXTRA + 12    ; a dialog's WM_CTLCOLOR answers (SPEC.md
+WD_CCOL          equ W16W_EXTRA + 13    ;   124.34.11): 2 = asked, and the colour
+                                        ;   per CTLCOLOR_* (W16_NOCOL: Windows')
+W16D_GND         equ 0x3F       ; a COLOR_* of the controls' own: the ground
+                                ;   their dialog answered (w16d_gnd)
 WM_QUERYDRAGICON equ 0x0037
 WM_COMPAREITEM   equ 0x0039
 WM_VKEYTOASCII   equ 0x002E
@@ -851,6 +859,8 @@ w16d_pclose:
 ; light grey would be the 50% dither, under a caption it makes unreadable.
 ; AH = 0, as GetSysColor's. Keeps all but AX.
 w16d_syscol:
+    cmp al, W16D_GND
+    je w16d_gnd
     cmp byte [w16_mono], 0
     je .col
     cmp al, COLOR_BTNFACE
@@ -864,6 +874,40 @@ w16d_syscol:
     ret
 .col:
     ICALL w16_syscol
+    ret
+
+; w16d_gnd - AL = the ground of the control [w16d_rec] in AL: what its
+; dialog answered WM_CTLCOLOR for its kind (a static's CTLCOLOR_STATIC, a
+; button's CTLCOLOR_BTN; w16d_ccol), else COLOR_WINDOW's, Windows' default
+; (SPEC.md 124.34.11). AH = 0. Keeps all but AX.
+w16d_gnd:
+    push bx
+    mov bx, [w16d_rec]
+    mov al, CTLCOLOR_STATIC
+    cmp byte [bx + W16W_KIND], W16Q_STATIC
+    je .k
+    mov al, CTLCOLOR_BTN
+.k:
+    push ax
+    mov ax, [bx + W16W_PARENT]
+    ICALL w16_hwnd2rec
+    pop ax
+    jc .def
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .def
+    cmp byte [bx + WD_CASK], 2
+    jne .def
+    xor ah, ah
+    add bx, ax
+    mov al, [bx + WD_CCOL]
+    cmp al, W16_NOCOL
+    jne .have
+.def:
+    mov al, COLOR_WINDOW
+    pop bx
+    jmp w16d_syscol
+.have:
+    pop bx
     ret
 
 ; w16d_fill - AX/BX/CX/DX (screen, inclusive) in the COLOR_* SI. Keeps
@@ -897,7 +941,7 @@ w16d_colors:
 .col:
     push cx
     mov al, ah
-    ICALL w16_syscol                ; (AH = 0 after it)
+    call w16d_syscol                ; (AH = 0 after it)
     mov cl, al
     mov al, COLOR_GRAYTEXT
     ICALL w16_syscol
@@ -1225,7 +1269,7 @@ w16d_stpaint:
     call w16d_fill                  ; the right
     jmp .done
 .icon:
-    mov al, COLOR_WINDOW            ; SS_ICON (SPEC.md 124.18.4): the icon,
+    mov al, W16D_GND                ; SS_ICON (SPEC.md 124.18.4): the icon,
     call w16d_syscol                ;   its see-through pixels in the
     push bx                         ;   window's colour, one pass
     push si
@@ -1245,9 +1289,9 @@ w16d_stpaint:
     mov [w16d_n], cx
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND
     call w16d_colors
-    mov ax, COLOR_WINDOW
+    mov ax, W16D_GND
     call w16d_syscol
     mov [w16_gcol], al
     mov ax, [w16d_t]
@@ -1319,7 +1363,7 @@ w16d_stpaint:
     mov ax, [w16d_l]
     mov cx, [w16d_r]
     mov dx, [w16d_b]
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
 .done:
     call w16d_pclose
@@ -1791,7 +1835,7 @@ w16d_pushpaint:
     mov bx, [w16d_t]
     mov cx, ax
     mov dx, bx
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
     mov ax, [w16d_r]
     mov cx, ax
@@ -1996,7 +2040,7 @@ w16d_pushpaint:
 w16d_grppaint:
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND
     call w16d_colors
     mov bx, [w16d_rec]
     mov al, 1
@@ -2075,7 +2119,7 @@ w16d_grppaint:
 w16d_chkpaint:
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND                ; the box's inside too, as Windows 3.1's
     call w16d_colors
     mov bx, [w16d_rec]
     call w16d_bstyle
@@ -2122,7 +2166,7 @@ w16d_chkpaint:
     sub ax, 12
 .bx:
     mov [w16d_bxx], ax
-    mov si, COLOR_WINDOW            ; the white round the box: above, below
+    mov si, W16D_GND                ; the ground round the box: above, below
     mov ax, [w16d_bxx]
     mov bx, [w16d_t]
     mov cx, ax
@@ -2166,7 +2210,7 @@ w16d_chkpaint:
     mov [w16_bxt], ax
     mov ax, [w16d_b]
     mov [w16_bxb], ax
-    mov ax, COLOR_WINDOW
+    mov ax, W16D_GND
     call w16d_syscol
     mov [w16_gcol], al
     ICALL w16_tbox
@@ -2186,7 +2230,7 @@ w16d_chkpaint:
     jg .ul
     mov bx, [w16d_t]
     mov dx, [w16d_b]
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
 .ul:
     mov bx, [w16d_rec]
@@ -6915,6 +6959,21 @@ DCONT w16d_ddp
 ; message, DefDlgProc's args the waiting call's
 w16d_ddef:
     mov cx, [w16_sm_msg]
+    cmp cx, WM_PAINT                ; the first paint or erase: its
+    je .ask                         ;   WM_CTLCOLOR answers first, as
+    cmp cx, WM_ERASEBKGND           ;   DefDlgProc's erase asks for the
+    jne .nask                       ;   ground (w16s_cask)
+.ask:
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .nask
+    cmp byte [bx + WD_CASK], 0
+    jne .nask
+    inc byte [bx + WD_CASK]
+    mov al, CTLCOLOR_DLG
+    mov word [w16_sfn], w16s_cask   ; (part 9's)
+    ICALL w16_scall
+    retf
+.nask:
     cmp cx, WM_CLOSE
     jne .nclose
     ICALL w16_rec2hwnd              ; WM_CLOSE is Cancel
