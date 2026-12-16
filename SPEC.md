@@ -262683,20 +262683,39 @@ from a top-level window: unchanged path); no row yet calls it from a dialog.
 Checked by hand with dlg2's Options button (124.34.11) applied: WordPerfect's
 Options popup draws in the Open File dialog, on top, under the button.
 
-**Open.** Moving in that popup (Down), Esc or a pick still ends in a #GP
-("WPWIN 0D at ..."). It is NOT a second task's: WordPerfect (WPWINFIL.EXE) is
-one WIN16 task and the loop runs in it. The faulting CS is WIN16's own image
-(a wild return into it), and the last call is DefHookProc from WordPerfect's
-MSGF_MENU hook. TrackPopupMenu runs there inside the modal dialog loop, so
-the hook's callback and DefHookProc's nested one stand on three host waits;
-which frame `w16_cont_ret` / `w16_mhpost` resumes there is the next thing to
-check.
+Moving in that popup, Esc and a pick ended in a #GP until 124.34.10.3.
 
 Cost (both arms, against 9579d743b): image +28 and bss +3 (kern_mega
 39,167 + 25,740 -> 39,195 + 25,743; real mode 36,978 + 27,578 -> 37,006 +
 27,581); part 3 +55 kern_mega (64,809 -> 64,864), +52 real mode (64,072 ->
 64,124); part 9 +378 (kern_mega 44,195 -> 44,573; real mode 22,609 ->
 22,987); part 11 +52 (kern_mega 1,050 -> 1,102; real mode 1,048 -> 1,100).
+
+##### 124.34.10.3 SetWindowsHook answers the whole next hook *(WIN16-WPWIN UI, menu2)*
+
+`w16u_hookof` (the front of a hook chain, which SetWindowsHook answers as the
+caller's next hook and the loops call) tested each slot of the chain's key by
+loading its procedure's two words into DX. A later slot of the same key that
+was free (UnhookWindowsHook clears the procedure, not the key) or older than
+the front found so far left DX = 0 (or that slot's OR) under the front's AX.
+WordPerfect sets a WH_MSGFILTER hook before its Open File > Options
+TrackPopupMenu and unhooks it after, so its second hook in a run was told a
+next hook of `0000:0548` (WPCSHAR1's procedure with selector 0). The menu
+loop's WM_MENUSELECT through that hook called DefHookProc, whose callback's
+`retf` into selector 0 was "WPWIN 0D at <WIN16's code>" on Down, Esc or a
+pick. It was not a task mix-up: WordPerfect (WPWINFIL.EXE) is one WIN16 task
+and the loop runs in it. Found with a QEMU gdb breakpoint on the #GP handler:
+the faulting `retf` in `w16_resumecb` and, on the stack under it, `0548 0000`,
+`w16_cbret`, the hook's arguments, `w16_cont_ret` and DefHookProc's slot. The
+test now goes through AX (pushed and popped), so DX:AX is only ever the front.
+Checked with dlg2's Options button (124.34.11): Down lights Delete..., Esc
+closes the popup and the dialog stays, Create Directory... opens its dialog,
+and the File menu and its help line still work after. The same routine serves
+the modal dialog loop's MSGF_DIALOGBOX hook (`w16d_mhook`).
+
+Cost: part 3 +2 (kern_mega 64,972 -> 64,974; real mode 64,232 -> 64,234);
+image and bss unchanged. Rows: `win16wpmbox` and the WordPerfect rows that
+set hooks; no row yet unhooks and hooks again.
 
 #### 124.34.11 Dialogs ask WM_CTLCOLOR; a dialog's own control gets WM_NCCREATE *(WIN16-WPWIN UI, dlg2)*
 
