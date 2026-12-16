@@ -112,6 +112,31 @@ WordPerfect's paths:
 - **Keyboard-mouse.** Until a PS/2 mouse has moved, the kernel's
   keyboard-mouse takes Space as a button. This affects testing only.
 
+### UI parity round (2026-12-16)
+
+The owner asked for WordPerfect on WIN16 to look exactly like WordPerfect on
+Windows 3.1, with the comparison shown on the PR. The reference is
+`win16ref/wpw/c.img` (Windows 3.1, VGA, `win /s`, WordPerfect started from
+`C:\WPWIN`, the kit's `WP{WP}.SET` with STANDARD.PRS). Ours is kern_mega on
+QEMU, VGA, at `3ef4a1b02`. The os8088 window frame (title bar, close and
+minimize boxes) stays os8088's, as it is for every WIN16 program. Everything
+inside it, and the title's text, is compared with Windows.
+
+| # | Windows 3.1 | WIN16 today | Owner |
+|---|---|---|---|
+| U1 | The frame opens maximized | A 470 x 350 window at (160, 104) | mdi |
+| U2 | The document child is maximized: the title reads *WordPerfect - [Document1 - unmodified]*, the child's control box sits at the left of the menu bar and its restore button at the right, and the menu bar is one row | Title *WordPerfect*, no child controls in the bar. The bar wraps to two rows, and the document's scroll bar floats inside the client area | mdi |
+| U3 | The splash is a bare popup, centred | It has an os8088 frame and sits at the top left | mdi |
+| U4 | Document text is drawn in Courier, a fixed-pitch face, at regular weight | The bold System font | font |
+| U5 | The status bar's values, and list box items in dialogs, use MS Sans Serif at regular weight. *Font:* is bold | Everything is bold | font |
+| U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu |
+| U7 | Selecting a menu item shows its help line in the status bar (`WM_MENUSELECT`) | The status bar does not change | menu |
+| U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg |
+| U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg |
+| U10 | Opening the Tools menu after the Layout menu works | `WPWIN 0D at 10C4:882C`: WordPerfect is closed | crash |
+
+Screenshots of both machines are in `~/Repos/wpwin-logs/ui/` (outside git).
+
 ### Second round (SPEC §124.34)
 
 | Story | What changed | SPEC |
