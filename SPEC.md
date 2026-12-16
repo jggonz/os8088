@@ -262254,6 +262254,16 @@ strings are in `WPWPUS.DLL`'s string table. The condition that makes
 WordPerfect's handler act is not known and is for a disassembly of its
 `WM_MENUSELECT` case (`WPWINFIL.EXE`) or a Windows-side message trace.
 
+**A release picks only the focused item.** `w16_mup` picks the item under the
+release only when it is that level's selected one (`MP_SEL`), as Wine's
+`MENU_ButtonUp` does; a popup opened by a click has none until the pointer
+moves over an item, so a click on a title leaves the popup open. (Part 3 +7.)
+**Open:** Windows 3.1 places a popup with no room below the bar against the
+screen, never over the item's title; WIN16's popups are banked and clipped to
+the window's content (§124.11), so one that does not fit is still moved up over
+the bar. Placing it on the screen needs the clip, the bank, the hit test and
+the repaint reworked for coordinates outside the window - not done.
+
 Cost: image +27 and bss +4 (kern_mega 39,047 + 25,724 -> 39,074 + 25,728; real
 mode 36,855 + 27,562 -> 36,882 + 27,566); part 3 -76 (kern_mega 64,805 ->
 64,729) and -71 (real mode 64,060 -> 63,989), because `w16_mparse`

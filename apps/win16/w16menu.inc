@@ -3330,10 +3330,12 @@ w16_mup:
     cmp bl, 0xFF
     je .post
     mov al, ah
-    push bx
+    mov dl, bl
     call w16_mplev
-    mov ax, [bx + MP_MENU]
-    pop bx
+    cmp dl, [bx + MP_SEL]           ; only the level's focused item is
+    mov ax, [bx + MP_MENU]          ;   picked (Wine's MENU_ButtonUp, 124.34.10)
+    mov bl, dl
+    jne .post
 .item:
     call w16_mget
     jc .post
