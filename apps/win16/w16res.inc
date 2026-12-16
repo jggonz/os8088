@@ -376,6 +376,11 @@ w16_rload:
     or si, [w16_rown]               ; (a library's: its record, w16n_rset)
     mov [es:GH_OWNER], si
     pop si
+    js .lib                         ; a program's knows its task too: the
+    mov al, [w16_cur]               ;   sweep reads that task's table, and
+    inc ax                          ;   the block goes when the task ends
+    mov [es:GH_TASK], al            ;   (SPEC.md 124.34.4.22)
+.lib:
     or byte [es:GH_FLAGS], GHF_RES
     pop ax
     jmp short .out
@@ -596,14 +601,14 @@ w16_gcut:
     pop ax
     ret
 
-; w16_rdiscard - AX = an entry: CF=0 it was loaded and unused, and its block
-; is freed; CF=1 it stays. Keeps all.
+; w16_rdiscard - AX = an entry of the table at paragraph DX: CF=0 it was
+; loaded and unused, and its block is freed; CF=1 it stays. Keeps all.
 w16_rdiscard:
     push ax
     push si
     push es
     mov si, ax
-    W16SEG es, [w16_rtab]
+    W16SEG es, dx
     cmp word [es:si + RN_USAGE], 0
     jne .keep
     mov ax, [es:si + RN_HANDLE]
@@ -691,7 +696,8 @@ w16k_freeres:
     mov ax, [es:bx]
     call w16_rentry
     jc .no
-    W16SEG es, [w16_rtab]
+    mov dx, [w16_rtab]
+    W16SEG es, dx
     cmp word [es:si + RN_USAGE], 0
     je .z
     dec word [es:si + RN_USAGE]

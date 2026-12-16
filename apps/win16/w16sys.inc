@@ -686,8 +686,11 @@ w16n_rdisc:
     mov si, ax
     call w16n_rown
     push ax
+    push dx
     mov ax, si
+    mov dx, [w16_rtab]
     ICALL w16_rdiscard
+    pop dx
     pop ax
     pop word [w16_rown]
     pop word [w16_rfp]
