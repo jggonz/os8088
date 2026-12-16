@@ -2721,6 +2721,7 @@ w16_cputest:
 %include "win16/w16wpwin.inc"   ; what WordPerfect needs beyond its imports: part 9 (124.34.4)
 %include "win16/w16wpfoc.inc"   ; a shown window takes the focus from another task: part 9 (124.34.5)
 %include "win16/w16wpkey.inc"   ; WordPerfect's input path: folded keys, filtered PeekMessage: part 9 (124.34.4.18-19)
+%include "win16/w16ctlc.inc"    ; a dialog's WM_CTLCOLOR answers: part 9 (124.34.11)
 %include "win16/w16mdi.inc"     ; MDI, File and Program Manager: part 10 (124.27)
 %include "win16/w16task.inc"    ; several programs in one instance: part 10 (124.28)
 %include "win16/w16progm.inc"   ; Program Manager's DDE server: part 10 (124.33.2)

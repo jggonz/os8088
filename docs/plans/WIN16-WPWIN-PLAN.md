@@ -131,8 +131,8 @@ inside it, and the title's text, is compared with Windows.
 | U5 | The status bar's values, and list box items in dialogs, use MS Sans Serif at regular weight. *Font:* is bold | Everything is bold | font, **I** (124.34.9). Dialog list boxes are bold on Windows too: the Files list now takes the dialog face |
 | U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu, **I** (124.34.10) |
 | U7 | Selecting a menu item shows its help line in the status bar (`WM_MENUSELECT`) | The status bar does not change | menu |
-| U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg |
-| U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg |
+| U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg2, **I** (124.34.11) |
+| U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg2 (b00bb81ea, held for the popup-task fix) |
 | U10 | Opening the Tools menu after the Layout menu works | `WPWIN 0D at 10C4:882C`: WordPerfect is closed | crash, **I** (124.34.4.22). Speller then reports "Unable to locate Speller": an IPC difference, open |
 
 Screenshots of both machines are in `~/Repos/wpwin-logs/ui/` (outside git).
