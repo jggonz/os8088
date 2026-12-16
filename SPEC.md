@@ -262637,15 +262637,26 @@ rcPaint but a DC that draws on the client; `w16_dcopen` now does the same
 clips; `w16_dcpaint` 2 marks it).
 
 **Open.** (1) The ITEM prompts (File > New: "Create a new document in a new
-window") do not appear yet: on an item, WordPerfect's hook goes on to
-`WPCSHAR1` 255:0572h with the MSG's point only when its "button was down"
-flag (DS:1396h) is clear and DS:1398h is not negative; the flag is set from
-`GetKeyState(VK_LBUTTON)` at the title and cleared only by a `WM_LBUTTONUP`
-the hook sees with MSGF_MENU, and its `WM_MOUSEMOVE` case follows the pointer
-only while the button is down. Feeding the hook the loop's mouse and key
-messages with their points (Windows calls `CallMsgFilter(MSGF_MENU)` for each)
-is the next step; the image needs the pointer kept during the loop
-(`w16_mx`/`w16_my` are not written while the loop runs). (2) The help text's
+window") do not appear, and cannot until WIN16's popups are windows. Traced
+with the gdb stub on WordPerfect's own code: for an item, the hook's
+`WM_MENUSELECT` case reaches its prompt routine (`WPCSHAR1` ordinal 1394,
+segment 13 offset 20Eh; DS:1394h = 1, DS:1396h = 0, DS:1398h = 0), which asks
+ordinal 1379 which menu entry the MSG's POINT is in and redraws only when the
+answer differs from the last prompt's (a 6-byte compare with DS:3004h, ordinal
+1391); here the compare finds them equal. Ordinal 1379 walks WordPerfect's
+list of open menus (DS:1692h), drops a node whose popup WINDOW fails
+`IsWindow` (node + 4), hit-tests the point with `PtInRect` against each kept
+popup window's rectangle (node + 0Ah) and asks the node it keeps (segment 13
+offset 122Dh) for the entry. The node's window apparently comes from the
+ancestor walk with `GetClassName`/`lstrcmp` - Windows' popup menu windows
+(class `#32768`). WIN16 draws its popups into the owner's os8088 window and
+gives them no HWND, so no node survives and the answer stays the title's.
+Item prompts most likely need popups that are windows of class `#32768` with
+screen rectangles WordPerfect can find (a redesign of §124.11's popups), plus the
+MSG's point fed through the hook (`WM_MOUSEMOVE`, `WM_LBUTTONUP` with
+MSGF_MENU; DS:1396h is set from `GetKeyState(VK_LBUTTON)` at the title and
+cleared only by that `WM_LBUTTONUP`). A `WM_ENTERIDLE` (MSGF_MENU) to the owner
+once a selection was tried and changes nothing. (2) The help text's
 ground is white where Windows' is the bar's grey. (3) A pointer moved
 without the button over a popup that a click opened does not select (os8088
 gives the loop drags, not hover moves).
