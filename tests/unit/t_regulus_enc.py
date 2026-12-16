@@ -38,6 +38,12 @@ Host only:
     DO for a dock, a lane, a salvage or mine, a settled planet, a giant;
     NAV's PCM_NOTHING (rrenc.inc) names the host's kinds - red arm: the mask
     before 2026-12-13 (a beacon SOMETHING) breaks the rule.
+  * (2026-12-16, the owner's 2-FOR-1 report) A GIVER'S PITCH: every shipped
+    record whose talk names {0}/$0 ({1}/$1) carries that value
+    (rrenc.value_bad) and every talk-given `mission N` names a mission with
+    no offer talk, each such mission given by some talk (rrenc.given_bad) -
+    red arms: MG5PITCH without its V0 ("0 CR ON DELIVERY"), MG59PITCH's
+    `mission 1` (DIPLOMATIC BAG, the board's) as it shipped.
 """
 import os
 import struct
@@ -463,5 +469,34 @@ _kinds = {"SUN": N.K_SUN, "PLANET": N.K_PLANET, "NEBULA": N.K_NEBULA, "STATION":
 _gm = sum(1 << (_kinds[k] - 1) for k in re.findall(r"NVK_([A-Z]+)", _m.group(1))) if _m else -1
 eq(_gm, E.PCM_NOTHING, "NAV's PCM_NOTHING (rrenc.inc) names the host's NOTHING TO DO kinds",
    why="ne_entry rolls the guest's mask; regulus-enc-exact compares only the galaxies it walks")
+
+
+# ---- (2026-12-16) A GIVER'S PITCH NAMES ITS PAY, AND GIVES ITS OWN MISSION
+def _set(name):
+    return next(sd for sd in E.SETS if sd["name"] == name)
+
+
+_vbad = [(sd["name"], E.value_bad(sd["recs"], E.set_talks(sd)) or E.given_bad(sd, E.set_talks(sd)))
+         for sd in E.SETS]
+_vbad = [x for x in _vbad if x[1]]
+check(not _vbad, "every record names a value it carries; every talk-given mission is its "
+      "pitch's own%s" % ((": %s: %s" % _vbad[0]) if _vbad else ""))
+_pg = _set("PROGRAMME")
+_rec = next(r for r in _pg["recs"] if r["talk"] == "MG5PITCH")
+eq(_rec.get("v0", 0), next(m for m in _pg["msns"] if m["name"] == "PREFERRED CLIENT")["v0"],
+   "MG5PITCH's V0 is PREFERRED CLIENT's pay", why="its pitch reads {0} CR ON DELIVERY")
+_red = E.value_bad([dict(r, v0=0) if r is _rec else r for r in _pg["recs"]], E.set_talks(_pg))
+check(_red and "MG5PITCH" in _red, "RED ARM: MG5PITCH with no V0 (the owner's 0 CR) is refused",
+      got=_red)
+_cp = _set("CHECKPOINT")
+_ts = E.set_talks(_cp)
+for _t in _ts:
+    if _t["name"] == "MG59PITCH":
+        for _nd in _t["nodes"]:
+            for _c in _nd.get("choices", ()):
+                _c["ops"] = [(o, [1] if o in ("mission", "canmsn") else a) for o, a in _c["ops"]]
+_red = E.given_bad(_cp, _ts)
+check(_red and "DIPLOMATIC BAG" in _red, "RED ARM: MG59PITCH's `mission 1` (the board's "
+      "DIPLOMATIC BAG, as shipped until 2026-12-16) is refused", got=_red)
 
 done("t_regulus_enc")

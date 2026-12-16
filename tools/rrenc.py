@@ -530,7 +530,8 @@ MSNS = (
 MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
     dict(talk='MG5PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=(1 << 4) | (1 << 0), tlo=1, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=5),
+         weight=4, spawn=SP_HOLD, sfac=5, v0=500),   # (the pitch's {0}: PREFERRED CLIENT's pay;
+    #                                        unset until 2026-12-16, the pitch said 0 CR - value_bad)
 )
 
 # MISSIONS B and C (24.14): ten more, m6-m15 of docs/plans/regulus-missions/.
@@ -607,7 +608,7 @@ MSNS3 = (
 MSN_ENC3 = (    # m12's giver at a wreck, a belt or a SITE; m15's at a belt or comet
     dict(talk='MG12PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_WRECK, N.K_BELT) | (1 << PC_SITE), facs=(1 << 2) | (1 << 3), tlo=0,
-         thi=7, weight=4, spawn=SP_HOLD, sfac=3),
+         thi=7, weight=4, spawn=SP_HOLD, sfac=3, v0=380),   # (HOT CARGO's pay: 2026-12-16, as MG5PITCH)
     dict(talk='MG15PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_BELT, N.K_COMET), facs=1 << 1, tlo=0, thi=7,
          weight=4, spawn=SP_HOLD, sfac=2, v0=600),   # (the pitch's {0}: THE TREMOR's pay)
@@ -1806,7 +1807,7 @@ def build_set(sd, path=None, base=None, drafts=False):
                                          'set (REGULUS-SPEC 24.11, 23.19.6)' % (
                                              sd['name'], t['name'], nd['name'], op, a[0],
                                              len(names)))
-    why = meet_bad(sd, ts, recs + mrecs)
+    why = meet_bad(sd, ts, recs + mrecs) or value_bad(sd['recs'], ts) or given_bad(sd, ts)
     if why:
         raise ValueError('set %s: %s' % (sd['name'], why))
     raw = [chunk_of(ch) for ch in chunks]
@@ -1821,6 +1822,66 @@ def build_set(sd, path=None, base=None, drafts=False):
         | (sd['endcard'] << MEET_SHIFT if 'endcard' in sd else 0)
     return set_bytes(sd['id'], recs + mrecs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
                      flags, prefix=base, names=names), recs + mrecs
+
+
+def value_bad(recs, ts):
+    """(23.16, 2026-12-16) A VALUE A TALK NAMES IS SET: a pool record whose
+    talk prints {0} / {1} or spends $0 / $1 carries that V0 / V1 - else the
+    place's scaling of 0 is 0, and the talk says "0 CR" (the owner's field
+    report, 2026-12-16: 2-FOR-1's PREFERRED CUSTOMER pitch, MG5PITCH, offered
+    "0 CR ON DELIVERY"; MG12PITCH the same - 24.14's merge had set MG10PITCH's
+    and MG15PITCH's by hand). A mission record is not asked: a step's talk
+    reads its step's or its header's values (24.6). -> the first problem, or
+    None"""
+    import rrtalk as R
+    by = {t['name']: t for t in ts}
+    for r in recs:
+        if msn_rec(r) or r['talk'] not in by:
+            continue
+        for k in (0, 1):
+            if r.get('v%d' % k, 0):
+                continue
+            tok, amt = bytes([R.T_V0 + k]), R.V_V0 - k
+            for nd in by[r['talk']]['nodes']:
+                for c in nd.get('choices', ()):
+                    if tok in c['label'] or any(amt in (a or ()) for _, a in c['ops']):
+                        break
+                else:
+                    if not any(tok in p for p in nd.get('paras', ())):
+                        continue
+                return ('record %s: its talk names {%d} / $%d (node %s) and the record has '
+                        'no V%d - the talk would say 0 (REGULUS-SPEC 23.16)' % (
+                            r['talk'], k, k, nd['name'], k))
+    return None
+
+
+def given_bad(sd, ts):
+    """(24.11, 2026-12-16) A TALK GIVES A TALK-GIVEN MISSION: a talk's
+    `mission N` / `canmsn N` (N >= 1) names one of its set's missions with no
+    OFFER talk (`offer` None: nobody posts it), and every such mission is
+    named by one. MG59PITCH and MG63PITCH said `mission 1` from 2026-12-11
+    (553aa24b7) - DIPLOMATIC BAG and THE LOST CARD, the boards' own - so the
+    smuggler's patrol handed over an envoy's bag and THE MANIFEST and THE
+    GRAND PRIZE were never offered by anyone. -> the first problem, or None"""
+    ms = sd.get('msns', ())
+    given = set()
+    for t in ts:
+        for nd in t['nodes']:
+            for c in nd.get('choices', ()):
+                for op, a in c['ops']:
+                    if op not in ('mission', 'canmsn') or not a or not 1 <= a[0] <= len(ms):
+                        continue
+                    if ms[a[0] - 1].get('offer') is not None:
+                        return ('%s.%s: `%s %d` is %s, a board mission (its offer %s) - a talk '
+                                'gives a mission with no offer talk (24.11)' % (
+                                    t['name'], nd['name'], op, a[0], ms[a[0] - 1]['name'],
+                                    ms[a[0] - 1]['offer']))
+                    given.add(a[0])
+    for k, m in enumerate(ms):
+        if m.get('offer') is None and k + 1 not in given and 'endcard' not in sd:
+            return ('mission %d, %s, has no offer talk and no talk says `mission %d` - nobody '
+                    'can give it (24.11)' % (k + 1, m['name'], k + 1))
+    return None
 
 
 def meet_bad(sd, ts, recs):

@@ -34488,6 +34488,38 @@ of 17-19 - and the selfcheck's 64KB arm reads "loads WHILE IT FITS" too.
 The givers MG10PITCH and MG15PITCH, whose pitches read `{0}` with no V0,
 carry their missions' pay since this merge (480, 600).)*
 
+*Amended 2026-12-16 (the owner, real play: 2-FOR-1 at CYLA, "Offered 0CR,
+and I couldn't take it; hold had empty room").* Three faults of the giver's
+pitch, all content, no guest code:
+
+- **0 CR.** MG5PITCH (PREFERRED CLIENT) and MG12PITCH (HOT CARGO) were
+  missed by the merge above: no V0, so `{0}` scaled 0 to 0. They carry
+  their missions' pay now (500, 380), and `rrenc.value_bad` refuses the
+  build when ANY pool record's talk prints `{0}` / `{1}` or spends `$0` /
+  `$1` with that value unset (a mission record is not asked: a step's talk
+  reads its step's or header's, 24.6). As before, the pitch's `{0}` is the
+  header's V0 at the place's tier, the round number the offer's pay draws
+  under (24.8: x (PAY_R + r) / 32, x3 backward); SIGNED and after read the
+  taken offer's own pay (`st_tmsn`).
+- **The wrong mission.** MG59PITCH and MG63PITCH said `canmsn 1; mission 1`
+  since they shipped (553aa24b7) - their groups' FIRST headers, DIPLOMATIC
+  BAG and THE LOST CARD, the boards' own - so the patrol handed over an
+  envoy's bag, and THE MANIFEST and THE GRAND PRIZE (no offer talk) were
+  never given at all. They say `2` now; `rrenc.given_bad` refuses a talk's
+  `mission N` / `canmsn N` that names a mission WITH an offer talk, and a
+  mission with none that no talk names.
+- **SIGN ME UP greyed** is a true grey, not a fault: `canmsn 1`'s NO PLACE
+  FOR IT (or ALREADY TAKEN), said in the foot when it is taken, as every
+  reason but a requirement's `(NEED n RES)` is (20.13). PREFERRED CLIENT's
+  step 1 is `faction MERIDIAN`, which needs another MERIDIAN system within
+  `MOVE_MAX` lanes (24.4.1.2) - and at about a quarter of the places its
+  pitch can fire there is none (60 galaxies: 121 of 467; REPOSSESSION's
+  `faction GORSE` 75 of 247; every other pitch 0-3 of about 280). **Not
+  built**: a pitch that does not fire where its mission cannot be placed -
+  NAV's pick knows a place's class, faction and tier, not 24.4.1's
+  placement (STN's `ms_place`), and the pick is a pure function of the
+  place (23.5.4), which a log-dependent test would break.
+
 ### 24.14.1 Fourteen more: m41-m54 (2026-12-11)
 
 `tools/rrenc.py` `MSNS5A`, `GOOD5A`, `MSN_SETS5A`; talks in 23.19.9's
