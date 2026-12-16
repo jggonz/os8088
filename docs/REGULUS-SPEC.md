@@ -14427,7 +14427,8 @@ the first `shape | table << 4`:
 | 2 lane between two POIs | db a, b; db 0; dw half width; db danger; db 0 | with `ll` = max(isqrt32(\|b - a\|^2), 1): 0 <= floor((p - a) . (b - a) / ll) <= ll and floor(abs((p - a) x (b - a)) / ll) <= half width |
 
 **The rolls.** A decision point is every `SEG_TICKS` (64) ticks of a jump,
-never in its last `DROP_LOCK` (32). At one: if `grace` is not zero it is
+never in its last `DROP_LOCK` (32) - since `RR_SIMVER` 83 from the jump's
+first decision tick, `max(64, 3/8 of its ticks)` (17.8.5). At one: if `grace` is not zero it is
 decremented and nothing happens; else the zone at P, then ONE draw of the
 simulation's generator (`seed = seed * 25173 + 13849`; the draw is `seed >>
 8`) - an interception when the draw is below the zone's danger **under
@@ -14938,6 +14939,89 @@ does not fight are not held, one that fights is - and a **red arm**
 (`FLEE_HOLD` off: the 1 km runner jumps). `t_regulus_flee` (row
 `regulus-flee-exact`): FLT's tick against `rrsim.tick` byte for byte over
 held chases, no jump inside `ESCAPE_HU`, and red arms on the guest.
+
+### 17.8.5 NO DROP-OUT EARLY IN A JUMP: the first decision tick (`RR_SIMVER` 83, 2026-12-16; normative: `rrnav.jump_min`, `jump_step`, `risk_pct`, `rrenc.stand_fires`; NAV's `nv_jmin`, `nv_t_jump`, `ne_stand`, SCR's `nv_mcalc`)
+
+The owner (2026-12-16): *"I've noticed a lot of encounter interceptions are
+happening immediately after the jump starts. Can we put a minimum
+percentage of jump before intercept so it doesn't feel like 'jump,
+immediately intercepted for the encounter'?"*
+
+**Every way a jump to a place was cut short**, measured
+(`rrenc.drop_fractions`, galaxies 1-30, every third node, every ordered
+pair of its POIs from where an arrival at the first leaves the ship:
+33,500 jumps; the fraction is of the jump's TICKS, what the player
+waits through):
+
+- **the zone roll (17.8, `TRIG_ROUTE`)** - decision points at tick 64,
+  128, ... of a jump of 146 to 364 ticks: the first at 17.6% of a 10 s
+  crossing, 26% of the median jump (247 ticks), its POSITION about 11% of
+  the way (the ease is slow to start). Of the first interceptions'
+  expected share **5.9% fell before 20% of the jump, 34.6% before 30%,
+  46.6% before 40%** - the owner's "immediately";
+- **a SHORT record's stand-off (23.4.3) and a mission's SHORT step
+  (24.6)** - `ne_stand` fired on the first tick inside `stand` x 64 su of
+  the stop point: 1,536 su for every pool SHORT, so a jump shorter than
+  that (4.4% of these jumps, more in play - a hop to a neighbour) dropped
+  out **on its first tick**; the rest fired late (median 74%);
+- **the subspace tank running dry (17.8.2)** - where the tank empties,
+  only on a jump the player started past it (`SUB FUEL TOO LOW`, a
+  warning): a consequence of the player's fuel, not a roll, and left as
+  it is.
+
+**The rule.** A jump of n ticks has a FIRST DECISION TICK
+
+```
+jump_min(n) = max(SEG_TICKS, (n x DROP_MIN8) >> 3)     DROP_MIN8 = 3:
+              64 at a 4 s hop (44%), 92 at the median, 136 at a crossing (37%)
+```
+
+- **the zone roll's decision points are jump_min and every SEG_TICKS
+  after it**, never in the last `DROP_LOCK` (as before); grace counts
+  those points as it counted the old ones. Moving the schedule rather
+  than skipping the points before it keeps most of the odds: an
+  interception a jump at x1 odds 0.437 -> **0.398** (skipping them would
+  have been 0.32). The map's RISK (`risk_pct`, SCR's `nv_mcalc`) sums the
+  same points, so the odds shown are still the ones flown.
+- **a SHORT's stand-off reached before jump_min fires AT jump_min**, where
+  the ship is then (closer than the stand-off; the destination pinned,
+  23.4.3, unchanged), and from it on as before: `stand_fires` is the
+  stand-off AND `t >= jump_min(n)`. Once fired the bit and the record's
+  ONCE rule are 23.5's, unchanged; a beacon's SHORT is still armed by
+  23.4.3.1's stream (the beacon mix unchanged: it is decided at the
+  departure, not by when the drop-out comes).
+
+After (the same 33,500 jumps): **no drop-out before 37.5% of a jump** -
+the stand-off's earliest at 39% of a jump, the zone roll's first
+interceptions 50.0% at jump_min (between 37 and 40%) and the rest later.
+`MIN_RULE` off is the rule before (the red arms' switch).
+
+**Costs and versions.** `RR_SIMVER` **83** (82 was the MASTIFF's turn):
+the decision points move, so a SYSTEM flight with a jump replays
+differently. Every `tests/regulus/*.rrc` restamped by its generator: 57
+moved only the version; `gen-1234-s11` and `pjump-fight-s7` (which jump)
+changed course; the PARLEY's recording is now `pjump-parley-s23` (its
+seed found again by `rrnav.parley_jump`, was s13). No `RR_ABI` (no
+interface moved), no `GENVER`, no save version. Bytes: NAV 34,160 ->
+**34,202** (+42: `nv_jmin` 21, `nv_t_jump`'s point +12, `ne_stand` +9;
+slot M2 34,336 -> 34,384), SCR 32,065 -> **32,086** (+21: its own
+`nv_jmin`, NVM_SCR's - 21 bytes, cheaper than an export row and a far
+call; `rrnavm.inc`'s held-twice allowance 167 -> 188); the launch claim
+446 of 454 KB.
+
+**Checks.** `rrnav --selfcheck`: over every pair of KESTREL's POIs and 60
+seeds at four times the zones' danger, no interception before
+`floor(3n/8)` or `SEG_TICKS` - **red arm**: `MIN_RULE` off has some.
+`rrenc --selfcheck`: over two galaxies' jumps no stand-off before 0.36
+and no interception share in the first three tenths - **red arm**: the
+rule before fires a stand-off in the first tenth. `t_regulus_navmod`:
+the guest's NAV equal to `rrnav.nav_tick` every tick over its sessions -
+**red arm**: the reference with `MIN_RULE` off parts. `t_regulus_encmod`:
+`ne_stand` inside the stand-off at tick 1 and at `jump_min - 1` against
+`stand_fires`, fired at `jump_min` - **red arms**: the model's rule
+before 83 parts, the guest's `ja .no` after `cmp ax, [NVB_JT]` made a
+no-op parts. `t_regulus_msnmod`: a SHORT STEP not fired at `jump_min - 1`,
+fired at it.
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
@@ -30815,7 +30899,8 @@ site's.
   SUBJECT full with no enemy and FAST in contact, so the pinned place is
   the background the whole time.
 - **`SHORT`**: the jump to the place ends `stand` x 64 su short of it, on
-  the line to it, as 17.8's interception drop-out (`JT_DROP`, `SEG_GRACE`)
+  the line to it - never before the jump's first decision tick (17.8.5,
+  `RR_SIMVER` 83: a stand-off reached earlier fires there) - as 17.8's interception drop-out (`JT_DROP`, `SEG_GRACE`)
   with the destination PINNED (`nv_dpin`, 11.7.2): the place is drawn as the
   subject in the distance, the ship (if any) is spawned, and the talk opens.
   A J from there resumes the jump; arriving is an ordinary arrival (the

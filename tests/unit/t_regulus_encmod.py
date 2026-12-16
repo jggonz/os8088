@@ -39,7 +39,10 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     destination - at a BEACON only when rrenc.short_kept says (23.4.3.1,
     2026-12-16: else the arrival fires it, the beacon held; red arms the
     model arming every one, BCN_SALT doctored); ne_stand does not fire outside the stand-off and fires
-    inside it (the bit, the ship); an abort's drop-out disarms;
+    inside it (the bit, the ship) - and (RR_SIMVER 83, 17.8.5) not before
+    the jump's first decision tick, rrenc.stand_fires (red arms: the
+    model's rule before 83, the guest's jump_min test a no-op); an abort's
+    drop-out disarms;
   * THE CHUNK (23.14.4): every fire leaves NE_CHK = rrenc.chunk_at's
     descriptor of the record's chunk in THE RUN'S RAM;
   * THE BASE (E5, 23.15.2): the head's RRE_HBASE the place behind the sets,
@@ -66,6 +69,7 @@ from harness import check, done                             # noqa: E402
 import os88build                                            # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_DX, UC_X86_REG_BX, UC_X86_REG_AX, UC_X86_REG_CX,  # noqa: E402
@@ -525,13 +529,33 @@ def shorts(m, seeds, kept=None):
                 ps = (4000, -3000, 0)
                 m.poke(NAV + V["NVB_PS"], struct.pack("<3h", *ps))
                 m.poke(NAV + V["NVB_SPAWN"], bytes(11))
+                # (RR_SIMVER 83, 17.8.5) the jump's ticks: jn a hop's to a
+                # crossing's by the POI, jt from jump_min - 1 inside the
+                # stand-off (the model says whether it fires: stand_fires)
+                jn = N.JT_MIN + (i * 37 + nd * 11) % (N.JT_MAX - N.JT_MIN + 1)
+                tm = N.jump_min(jn)
+                m.poke(NAV + V["NVB_JN"], struct.pack("<H", jn))
+                m.poke(NAV + V["NVB_JT"], struct.pack("<H", tm + 20))
                 m.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - stand - 40, ps[1], 0))
                 _, cf = m.near("ne_stand", ds_state=True)
                 if cf or m.st(NE_STATE, 1)[0] != NES_ARMED:
                     bad.append("seed %04X node %d POI %d: fired outside the stand-off" % (gs, nd, i))
                     return bad, n, nb
                 m.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - stand + 8, ps[1], 0))
-                _, cf = m.near("ne_stand", ds_state=True)
+                for jt in (1, tm - 1):          # inside, before jump_min
+                    m.poke(NAV + V["NVB_JT"], struct.pack("<H", jt))
+                    _, cf = m.near("ne_stand", ds_state=True)
+                    want_f = E.stand_fires(jt, jn, (stand - 8) ** 2, pool[want]["stand"])
+                    if bool(cf) != want_f or (not cf and m.st(NE_STATE, 1)[0] != NES_ARMED):
+                        bad.append("seed %04X node %d POI %d: inside the stand-off at tick %d of "
+                                   "%d (jump_min %d): fired %d, the model %d"
+                                   % (gs, nd, i, jt, jn, tm, bool(cf), want_f))
+                        return bad, n, nb
+                    if cf:
+                        break
+                if not cf:
+                    m.poke(NAV + V["NVB_JT"], struct.pack("<H", tm))
+                    _, cf = m.near("ne_stand", ds_state=True)
                 vis = struct.unpack("<H", m.st(VMAP + 2 * nd, 2))[0]
                 # (E6, 23.17) a SHORT with no ship (EVMINES, EVSPILL: the talk at
                 # once, out in the open): the TALK state, no spawn
@@ -795,6 +819,25 @@ def main():
     # (mov bx, 6B1Eh: BB 1E 6B) parts it from the model's stream
     check(shorts(m, seeds, kept=lambda *a: True)[0], "RED ARM: a model arming every beacon's "
           "SHORT parts from ne_arm", "if not, the beacon rule is checked by nothing")
+    # RED ARMS (RR_SIMVER 83, 17.8.5): the model's rule before 83 (a
+    # stand-off fires at once, MIN_RULE off) parts from ne_stand; and the
+    # guest's `ja .no` after `cmp ax, [NV + NVB_JT]` made a no-op (77 00 ->
+    # 90 90: the stand-off alone) parts from the model
+    N.MIN_RULE = False
+    try:
+        check(shorts(m, seeds[:1])[0], "RED ARM: the model's stand-off before 83 (at once) "
+              "parts from ne_stand", "if not, 17.8.5's minimum is checked by nothing")
+    finally:
+        N.MIN_RULE = True
+    pat = bytes([0x3B, 0x06]) + struct.pack("<H", NAV + V["NVB_JT"]) + bytes([0x77])
+    at = [i for i in range(m.L["ne_stand"], m.L["ne_stand"] + 24) if m.img.startswith(pat, i)]
+    if check(len(at) == 1, "ne_stand's jump_min test (cmp ax, [NVB_JT]; ja .no) is in rrnav.bin",
+             "no red arm (%r)" % at):
+        red = I.Mod("rrnav", patch=(("ne_stand", at[0] - m.L["ne_stand"] + 4, b"\x90\x90"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(shorts(red, seeds[:1])[0], "RED ARM: a ne_stand blind to jump_min parts from "
+              "rrenc.stand_fires", "if not, the guest's minimum is checked by nothing")
     img = m.img
     pat = bytes([0xBB]) + struct.pack("<H", E.BCN_SALT)
     at = [i for i in range(len(img)) if img.startswith(pat, i)]

@@ -711,6 +711,24 @@ JT_MIN, JT_MAX, JT_SH = 146, 364, 7     # 4 s .. 10 s; + a tick every 128 su
 JT_DROP = 18            # ticks: the drop-out (the area is built here)
 SEG_TICKS = 64          # an interception decision every 1.76 s of jump
 SEG_GRACE = 2           # decisions skipped after a drop-out or a fight
+DROP_MIN8 = 3           # (RR_SIMVER 83, REGULUS-SPEC 17.8.5) no drop-out - an
+                        # interception, a SHORT's stand-off - before 3/8 of a
+                        # jump's ticks, nor before SEG_TICKS: jump_min
+MIN_RULE = True         # (the red arms' switch: off, the rule before 83 - the
+                        # first decision at SEG_TICKS, a stand-off at once)
+
+
+def jump_min(n):
+    """(RR_SIMVER 83, REGULUS-SPEC 17.8.5; NAV's nv_jmin) A jump of n ticks'
+    FIRST DECISION TICK: max(SEG_TICKS, (n x DROP_MIN8) >> 3) - 64 at a 4 s
+    hop (44%), 136 at a 10 s crossing (37%). Its decision points are this
+    tick and every SEG_TICKS after it (never in the last DROP_LOCK), and a
+    SHORT's stand-off reached before it fires at it (rrenc.stand_fires). The
+    owner: no "jump, immediately intercepted for the encounter". MIN_RULE
+    off: SEG_TICKS, the rule before (the points at every SEG_TICKS)"""
+    if not MIN_RULE:
+        return SEG_TICKS
+    return max(SEG_TICKS, (n * DROP_MIN8) >> 3)
 ENEMY_HU = 20000        # 10 km: where an interceptor appears
 ARRIVE_HU = 6000        # 3 km: where a station or a prop is on arrival
 
@@ -815,6 +833,33 @@ class Jump:
         return self.event
 
 
+def min_check(sy, seeds=60):
+    """(RR_SIMVER 83, REGULUS-SPEC 17.8.5) every ordered pair of `sy`'s
+    POIs, jumped from the first's stop point under `seeds` generator seeds
+    at the zones' danger x4 (so the rolls hit): -> (the interceptions
+    BEFORE floor(3/8) of the jump's ticks or SEG_TICKS, the interceptions at or
+    after it)"""
+    early = late = 0
+    pois = sy['pois']
+    syx = dict(sy, zones=[dict(z, danger=min(255, z['danger'] * 4)) for z in sy['zones']],
+               danger=min(255, sy['danger'] * 4))
+    for a in range(len(pois)):
+        P0 = stop_point(sy, ppos(pois[(a + 1) % len(pois)]), a)[0]
+        for b in range(len(pois)):
+            if a == b:
+                continue
+            for sd in range(1, seeds + 1):
+                j = Jump(syx, P0, b, sd * 2654 + 1)
+                while not j.tick():
+                    pass
+                if j.event[0] == 'intercept':
+                    if j.t < (3 * j.n) >> 3 or j.t < SEG_TICKS:
+                        early += 1
+                    else:
+                        late += 1
+    return early, late
+
+
 def odds_byte(cls, utils=None):
     """THE FIT'S INTERCEPTION ODDS (REGULUS-SPEC 12.7.12, 17.8; RR_SIMVER
     50) as the NAV block's `odds` byte: rrship.util_terms' fraction (WARHORN
@@ -872,7 +917,8 @@ def jump_step(j, sy, draw, mid=None, skirm=False):
         x = mid(j)                      # tank runs dry - before the decision point)
         if x is not None:
             return x
-    if j.t % SEG_TICKS or j.t > j.n - DROP_LOCK:
+    tm = jump_min(j.n)                  # (RR_SIMVER 83, 17.8.5)
+    if j.t < tm or (j.t - tm) % SEG_TICKS or j.t > j.n - DROP_LOCK:
         return None
     if skirm and SKIRM_RULE:            # (RR_SIMVER 71) a skirmish's jump
         return None                     # meets nobody
@@ -1846,7 +1892,7 @@ def risk_pct(sy, P, dest, odds=0):
     each zone's danger under the fit's `odds` (odds_danger)."""
     j = Jump(sy, P, dest, seed=1)
     q = 1.0
-    for t in range(SEG_TICKS, j.n - SEG_TICKS // 2 + 1, SEG_TICKS):
+    for t in range(jump_min(j.n), j.n - DROP_LOCK + 1, SEG_TICKS):  # (17.8.5)
         Pt, _ = jump_pos(j.P0, j.Ps, t, j.n)
         q *= 1 - odds_danger(zone_of(sy, Pt)[1], odds) / 256.0
     return int(round(100 * (1 - q)))
@@ -2159,6 +2205,7 @@ TUNABLES = [
     ('SEG_TICKS', SEG_TICKS, 'ticks', 'Q1: an interception decision every 1.76 s'),
     ('SEG_GRACE', SEG_GRACE, 'decisions', 'skipped after a drop-out'),
     ('DROP_LOCK', DROP_LOCK, 'ticks', 'never pulled out on arrival'),
+    ('DROP_MIN8', DROP_MIN8, 'eighths', 'no drop-out before 3/8 of a jump (owner, 2026-12-16)'),
     ('MAX_MARK', MAX_MARK, 'squares', 'Q4: six at a time (owner: fine, if all are reachable)'),
     ('MARK_HALF', MARK_HALF, 'rows', 'Q4: a square is 9 pixels high'),
     ('SEL_HALF', SEL_HALF, 'rows', 'Q4: the selection 13'),
@@ -4819,6 +4866,18 @@ def selfcheck():
         if hit and hit[0] == 'intercept':
             break
     assert hit and hit == ('intercept', SEG_GRACE), hit
+    #     (RR_SIMVER 83, 17.8.5) no interception before jump_min - 3/8 of
+    #     the ticks, and SEG_TICKS - over every pair of KESTREL's POIs and
+    #     many seeds; RED ARM: the rule before (MIN_RULE off) has some
+    early, late = min_check(sy)
+    assert not early and late > 50, (early, late)
+    global MIN_RULE
+    MIN_RULE = False
+    try:
+        early0, _ = min_check(sy)
+    finally:
+        MIN_RULE = True
+    assert early0, 'RED ARM: the rule before 83 intercepts no jump early'
     data, fin = record_system(start, words, sy)
     ok, msg, _ = play_system(data)
     assert ok and S.checksum(fin) == S.checksum(fl), msg

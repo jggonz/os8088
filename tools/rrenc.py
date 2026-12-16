@@ -1723,6 +1723,60 @@ def short_kept(gseed, node, poi_i, poi):
     return G.Stream(G.mix(G.mix(gseed, node), poi_i ^ BCN_SALT)).draw() < ODDS_BSHORT
 
 
+def stand_fires(t, n, d2, stand):
+    """(23.4.3; RR_SIMVER 83, REGULUS-SPEC 17.8.5; NAV's ne_stand) whether an
+    ARMED SHORT fires at jump tick `t` of `n`: the ship inside its stand-off
+    of the stop point (`d2` = |Ps - P|^2, `stand` the record's byte, x
+    STAND_UNIT su) AND not before the jump's first decision tick
+    (rrnav.jump_min). A stand-off reached earlier - every jump shorter than
+    it, until 83 a drop-out the tick after the departure - fires at
+    jump_min, where the ship is (the destination pinned). MIN_RULE off: the
+    rule before, the stand-off alone"""
+    s = stand * STAND_UNIT
+    return d2 <= s * s and t >= (N.jump_min(n) if N.MIN_RULE else 0)
+
+
+def drop_fractions(gseeds, every=3):
+    """(17.8.5) THE DROP-OUT'S PLACE IN A JUMP, measured: every ordered pair
+    of a node's POIs (every `every`th node of each galaxy), the jump from
+    where an arrival at the one before it leaves the ship. -> dict of
+    'jumps'; 'short' - the fraction of the jump's TICKS at which a SHORT
+    stand-off (STAND_SHORT) fires, a list; 'route' - the first interception's
+    expected share by tenth of the ticks (the zones' danger, x1 odds, no
+    grace), a list of 10; 'p_route' - the chance of one a jump"""
+    G = _gal()
+    out = dict(jumps=0, short=[], route=[0.0] * 10, p_route=0.0)
+    s2 = (STAND_SHORT * STAND_UNIT) ** 2
+    for gs in gseeds:
+        g = G.galaxy(gs)
+        for nd in range(0, len(g['nodes']), every):
+            sy = G.generate(G.node_context(g, nd))
+            pois = sy['pois']
+            for a in range(len(pois)):
+                P0 = N.stop_point(sy, N.ppos(pois[(a + 1) % len(pois)]), a)[0]
+                for b in range(len(pois)):
+                    if a == b:
+                        continue
+                    Ps, run, n = N.stop_point(sy, P0, b)
+                    out['jumps'] += 1
+                    t = n
+                    for k in range(1, n):
+                        P = N.jump_pos(P0, Ps, k, n)[0]
+                        if stand_fires(k, n, sum((Ps[c] - P[c]) ** 2 for c in range(3)),
+                                       STAND_SHORT):
+                            t = k
+                            break
+                    out['short'].append(t / n)
+                    alive, tm = 1.0, N.jump_min(n)
+                    for k in range(tm, n - N.DROP_LOCK + 1, N.SEG_TICKS):
+                        p = N.zone_of(sy, N.jump_pos(P0, Ps, k, n)[0])[1] / 256.0
+                        out['route'][min(9, 10 * k // n)] += alive * p
+                        alive *= 1 - p
+                    out['p_route'] += 1 - alive
+    out['p_route'] /= max(1, out['jumps'])
+    return out
+
+
 def beacon_mix(gseeds, raw, ram_bytes):
     """(23.4.3.1) THE BEACON MIX over galaxies `gseeds` off the built pack
     `raw` at `ram_bytes`: every beacon POI (class BEACON) of every node, the
@@ -4320,6 +4374,25 @@ def selfcheck():
         and short_kept(7, 0, 0, dict(kind=N.K_BEACON, site=1))
         and 0.25 < kept / 2048 < 0.35,
         'a beacon\'s SHORT kept %d of 2048 (ODDS_BSHORT %d); every other class kept' % (kept, ODDS_BSHORT))
+    # (RR_SIMVER 83, 17.8.5) NO DROP-OUT EARLY: over 2 galaxies' jumps, a
+    # SHORT's stand-off never fires before 3/8 of the jump's ticks (a jump
+    # shorter than its stand-off at jump_min, not the tick after the
+    # departure) and no interception's expected share falls there; RED ARM:
+    # MIN_RULE off (the rule before) fires a stand-off in the first tenth
+    df = drop_fractions((1, 2), every=6)
+    chk(df['jumps'] > 500 and min(df['short']) >= 0.36 and not sum(df['route'][:3]),
+        'no drop-out before 3/8 of a jump: %d jumps, the earliest stand-off at %.2f (17.8.5)'
+        % (df['jumps'], min(df['short'])))
+    N.MIN_RULE = False
+    try:
+        df0 = drop_fractions((1, 2), every=6)
+    finally:
+        N.MIN_RULE = True
+    chk(min(df0['short']) < 0.1 and sum(df0['route'][:3]) > 0,
+        'RED ARM: the rule before 83 drops out early (a stand-off at %.2f)' % min(df0['short']))
+    chk(stand_fires(N.jump_min(146), 146, 0, 1) and not stand_fires(N.jump_min(146) - 1, 146, 0, 1)
+        and not stand_fires(300, 364, (STAND_UNIT + 1) ** 2, 1),
+        'stand_fires: inside the stand-off AND from jump_min')
     # (23.20) THE SPLIT: THE MISSION REGION is the pack's last rows, every
     # mission's set SF_MREG and never rolled; every run loads all of it into
     # THE MISSION SEGMENT at MPLACE + its offset in the region (its pool rows'

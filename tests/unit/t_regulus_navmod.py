@@ -48,6 +48,9 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
     intercepted outside a skirmish - meet no interception, NAV equal to
     rrnav; RED ARMS: rrnav.SKIRM_RULE off, and the module's FSF_SKIRM test
     flipped;
+  * NO DROP-OUT EARLY (RR_SIMVER 83, 17.8.5): the sessions' jumps roll from
+    rrnav.jump_min; RED ARM: the reference with the rule before (MIN_RULE
+    off) parts;
   * RED ARM: the same module with its cosine table (nv_cosq, the packed
     runs `rrnav.py emit` wrote) every base word past the first off by 40 must DIVERGE from the reference
     within the session - the harness can fail.
@@ -934,6 +937,22 @@ def main():
         r = session(bytes(bad), "cga", 5, 1200, dict(ks), pwant=False, skirm=True)
         check(r is not None, "RED ARM: a module that rolls a skirmish's jumps parts from "
               "the reference", "18.26.5's guest half is untested")
+    # RED ARM (RR_SIMVER 83, REGULUS-SPEC 17.8.5): the reference with the
+    # rule before 83 (MIN_RULE off: decision points from SEG_TICKS, every
+    # SEG_TICKS) parts from the module, whose first is at jump_min - the
+    # fuzz's sessions above, equal every tick, are the rule's positive half
+    keep = N.MIN_RULE
+    N.MIN_RULE = False
+    try:
+        r = None
+        for seed in SEEDS:
+            r = session(img, "cga", seed, TICKS, dict(stats))
+            if r is not None:
+                break
+    finally:
+        N.MIN_RULE = keep
+    check(r is not None, "RED ARM: the reference rolling from SEG_TICKS (the rule before "
+          "RR_SIMVER 83) parts from the module", "17.8.5's minimum is untested")
     # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
     # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
     # body FULL in contact - must part from the reference
