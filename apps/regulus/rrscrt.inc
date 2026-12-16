@@ -193,7 +193,7 @@ nv_ktalk:
 ; nv_tkpir - C on a pirate's hail: in a run, an enemy there - its talk its
 ; PILOT's FACTION's parley (20.8, 21.3: rrtk_pfac, rrtk_fpar; topic PARLEY),
 ; its pilot speaking: HOLDING (a parley: FLT's block, rrsim AI_HOLD) its
-; first node, V0 its DEMAND by the node's danger tier; else (20.8.3, a fight
+; first node, V0 its DEMAND by the node's danger tier and its roll; else (20.8.3, a fight
 ; already on) the next, BUSY (rrtalk.pirate_talk) -> CF=0 opened; CF=1 the
 ; viewfinder's, as before (no run, no enemy)
 nv_tkpir:
@@ -213,6 +213,30 @@ nv_tkpir:
     xor bh, bh
     shl bx, 1
     mov dx, [nv_demand + bx]
+    push dx                     ; THE ROLL (20.8.1, rrnav.demand): + d x r
+    mov ah, [es:RRST_RUN + RRRN_NODE]   ; / 100, r the high nibble of
+    mov al, [es:FS_epilot]      ; in_hash(gseed, (NODE << 8 | pilot ^
+    xor al, NV_DSALT            ; NV_DSALT) ^ JUMPS << 3): 0..15%, this
+    mov dx, [es:RRST_RUN + RRRN_JUMPS]  ; interception's (a replay, a
+    shl dx, 1                   ; reload, C again: the same)
+    shl dx, 1
+    shl dx, 1
+    xor dx, ax
+    mov ax, [es:RRST_RUN + RRRN_GSEED]
+    call tr_mix
+    call tr_lcg
+    mov cl, 4
+    shr ah, cl
+    mov al, ah
+    xor ah, ah
+    pop bx                      ; (BX = d)
+    push bx
+    mul bx                      ; (d x r <= 320 x 15: DX 0)
+    mov cl, 100
+    div cl
+    xor ah, ah
+    pop dx
+    add dx, ax
     mov bl, [es:FS_epilot]
     push bx
     xor bh, bh

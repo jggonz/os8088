@@ -349,8 +349,13 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
         return
     v0 = u16(stn(m, p, lst, "st_tv0", 2))
     tier = min(7, RG.state_read(m, p, K["RRST_SYS"] + 13, 1)[0])
-    check(v0 == NV.DEMAND[tier], "%s: %s: the demand %d (rrnav.DEMAND[%d] %d)"
-          % (tag, what, v0, tier, NV.DEMAND[tier]))
+    rb0 = RG.run_block(m, p)            # (20.8.1) THE ROLL: + 0..15%, this interception's
+    epilot = RG.state_read(m, p, S.offs_of("epilot"), 1)[0]
+    dw = NV.demand(tier, struct.unpack_from("<H", rb0, K["RRRN_GSEED"])[0], rb0[K["RRRN_NODE"]],
+                   struct.unpack_from("<H", rb0, K["RRRN_JUMPS"])[0], epilot)
+    check(v0 == dw and NV.DEMAND[tier] <= v0 <= NV.DEMAND[tier] * 115 // 100,
+          "%s: %s: the demand %d (rrnav.demand: tier %d's %d rolled to %d)"
+          % (tag, what, v0, tier, NV.DEMAND[tier], dw))
     nd = TK.topic_nodes("PARLEY")[TK.START("PARSCW")]
     rb = RG.run_block(m, p)
     hold = [(rb[72 + 2 * i], rb[73 + 2 * i]) for i in range(32) if rb[72 + 2 * i] or rb[73 + 2 * i]]

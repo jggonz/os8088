@@ -930,19 +930,44 @@ PARLEY_ODDS = 128               # ...of 256: about half of those interceptions
 # 2026-12-16 - 60% of the poorest background's 250 CR start at tier 0, and
 # never moved when jump fuel went to 400 (round 4). The owner: "Bribes for
 # fights are too expensive at the start of the game; lets scale them by
-# tier ... paying at the wrong time ... might end your run". CHEAP EARLY,
-# BITING LATE (t_regulus_talk holds the shape): tier 0 at most a tenth of
-# the poorest start, tiers 0-2 at most a quarter of a jump-fuel unit, rising
-# every tier, tier 7 at least two units (the honest WREN's median bank on
-# arrival there ~2,500 CR: about a third of it).
-DEMAND = (25, 40, 75, 125, 200, 350, 550, 850)
+# tier ... paying at the wrong time ... might end your run". Then 25 .. 850,
+# and the same day (the owner): "lets cap those lower - we don't really
+# scale credits towards the end so much they can afford to pay the late
+# tier prices. So 25, 40, 75, 110, 155, 210, 260, 320 - and then lets add a
+# rng roll, so the pirate can demand up to 15% more". CHEAP EARLY, RISING,
+# CAPPED (demand_bad).
+DEMAND = (25, 40, 75, 110, 155, 210, 260, 320)
+DEMAND_RMAX = 15                # THE ROLL: + 0..15% (demand_roll)
+DEMAND_SALT = 0xE0              # the key's low byte: the pilot XOR this
+DEMAND_CAP = 400                # (demand_bad) the most a demand may roll to
+
+
+def demand_key(node, jumps, epilot):
+    """(20.8.1) the demand roll's key: (the run's node << 8 | the pilot ^
+    DEMAND_SALT) XOR the lanes crossed << 3 - a fact of this interception
+    (a replay, a reload, C again: the same)"""
+    return ((node & 255) << 8 | ((epilot ^ DEMAND_SALT) & 255)) ^ ((jumps << 3) & 0xFFFF)
+
+
+def demand_roll(gseed, node, jumps, epilot):
+    """(20.8.1) r, 0..DEMAND_RMAX: the high nibble of in_hash(gseed, key)"""
+    import rrtalk
+    return (rrtalk.in_hash(gseed, demand_key(node, jumps, epilot)) >> 12) & 15
+
+
+def demand(tier, gseed=0, node=0, jumps=0, epilot=0, roll=True):
+    """(20.8.1; NORMATIVE, SCR's nv_tkpir) V0, the parley's demand: the
+    tier's (DEMAND, tier clamped to 7) + d x r / 100, r demand_roll's
+    (roll False: none, the table's)"""
+    d = DEMAND[min(tier, 7)]
+    return d + (d * demand_roll(gseed, node, jumps, epilot)) // 100 if roll else d
 
 
 def demand_bad(d=DEMAND):
-    """(20.8.1) THE DEMAND's shape -> its faults (empty: cheap early, biting
-    late): tier 0 past a tenth of the poorest background's start; tiers 0-2
-    past a quarter of a station's jump-fuel unit; not rising every tier;
-    tier 7 under two units"""
+    """(20.8.1) THE DEMAND's shape -> its faults (empty: cheap early,
+    rising, capped): tier 0 past a tenth of the poorest background's start;
+    tiers 0-2 past a quarter of a station's jump-fuel unit; not rising every
+    tier; the most it rolls to (+ DEMAND_RMAX%) past DEMAND_CAP"""
     import rrship as SH
     pj, start = SH.FUEL['price_j'], min(b['credits'] for b in SH.BACKGROUNDS)
     out = []
@@ -954,8 +979,9 @@ def demand_bad(d=DEMAND):
             for t in range(3) if d[t] * 4 > pj]
     out += ["tier %d's %d does not rise past tier %d's" % (t, d[t], t - 1)
             for t in range(1, len(d)) if d[t] <= d[t - 1]]
-    if d[-1] < 2 * pj:
-        out.append("tier 7's %d under two jump-fuel units (%d)" % (d[-1], 2 * pj))
+    top = max(d) + max(d) * DEMAND_RMAX // 100
+    if top > DEMAND_CAP:
+        out.append("the most a demand rolls to, %d, past %d" % (top, DEMAND_CAP))
     return out
 
 
@@ -2376,6 +2402,7 @@ def emit(outdir):
     lines.append('NV_CIV_Z            equ %d        ; ...hu ahead' % CIV_Z)
     for t, v in enumerate(DEMAND):
         lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
+    lines.append('NV_DSALT            equ %d        ; (20.8.1) the demand roll key\'s salt' % DEMAND_SALT)
     for i, k in enumerate(KIND_NAMES[1:], 1):
         lines.append('NVK_%-15s equ %d' % (k.replace(' ', '_'), i))
     lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))

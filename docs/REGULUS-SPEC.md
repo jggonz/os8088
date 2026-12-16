@@ -26728,6 +26728,39 @@ this tree) the demand is ~5% of the median bank on arrival at tiers 0-1
 (500 / 749), ~4-11% at 2-4, and ~20-35% at 5-7 (median 1,689 / 2,844 /
 2,495 CR): cheap early, biting late. No version: the table is SCR's data.
 
+**CAPPED LOWER, AND ROLLED (2026-12-16, later).** *The owner: "lets cap
+those lower - we don't really scale credits towards the end so much they
+can afford to pay the late tier prices. So 25, 40, 75, 110, 155, 210, 260,
+320 - and then lets add a rng roll, so the pirate can demand up to 15%
+more, so it isn't always the same numbers."* `rrnav.DEMAND` is now **25 /
+40 / 75 / 110 / 155 / 210 / 260 / 320**, and V0 is ROLLED (normative
+`rrnav.demand`; SCR's `nv_tkpir`):
+
+    r  = hi(in_hash(gseed, (NODE << 8 | epilot ^ 0E0h) ^ JUMPS << 3)) >> 4   (0..15)
+    V0 = d + d x r / 100                                                     (d the tier's)
+
+`in_hash` is SCR's `tr_mix` then `tr_lcg` (rrtalk.in_hash), the docking
+scan's draw with its own key (`NV_DSALT` 0E0h XOR the pilot: E1h..F2h,
+clear of the scan's C0h..CFh). The roll is a fact of the interception - the
+galaxy, the node, the lanes crossed, the pilot - so a replay, a reload or C
+again gives the same demand; another system, another pilot or the next
+lane rolls again. Integer: d x r <= 320 x 15 fits a word, `div` by 100
+truncates.
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| until 2026-12-16 | 150 | 200 | 300 | 400 | 600 | 800 | 1,100 | 1,500 |
+| 20.8.1 above | 25 | 40 | 75 | 125 | 200 | 350 | 550 | 850 |
+| **now, min - max** | **25 - 28** | **40 - 46** | **75 - 86** | **110 - 126** | **155 - 178** | **210 - 241** | **260 - 299** | **320 - 368** |
+
+The SHAPE (`rrnav.demand_bad`) is now: tier 0 at most a tenth of the
+poorest start; tiers 0-2 at most a quarter of a jump-fuel unit; rising
+every tier; the most any demand ROLLS to at most `DEMAND_CAP` 400 (the
+"tier 7 at least two fuel units" rule is gone: the owner wants late
+demands payable). Red arms in `t_regulus_talk`: the first table and the
+uncapped 25 .. 850 (rolled to 977); the roll off. Bytes: SCR +56 image (the
+roll in `nv_tkpir`). No version: SCR's data and code, no saved byte.
+
 The ENCOUNTER sets' fines that a fight answers (FEDSPEED, GORSAFE,
 SCWDUES, SCWLEVY) are record values of 30 at tier 0 scaled `x (4 + tier) /
 4` (23.16.1: 30 .. 82) - already cheap, and round 4's x3 touched only

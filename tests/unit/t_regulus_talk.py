@@ -255,9 +255,36 @@ def defaults():
     c, tr = R.play(pr, ["enter"], R.ctx_new(credits=5000, v=[300, 0]), nodes={pr: rn})
     check(c["credits"] == 4700, "red arm: with the cursor on the first, Enter pays the pirate")
     # THE DEMAND (20.8.1)
-    eq(NV.demand_bad(), [], "the demand by tier: cheap early, biting late %r" % (NV.DEMAND,))
+    eq(NV.DEMAND, (25, 40, 75, 110, 155, 210, 260, 320), "the owner's table (2026-12-16)")
+    eq(NV.demand_bad(), [], "the demand by tier: cheap early, rising, capped %r" % (NV.DEMAND,))
     check(NV.demand_bad((150, 200, 300, 400, 600, 800, 1100, 1500)),
-          "red arm: the old demands (150 at tier 0) pass the curve's rule")
+          "red arm: the first demands (150 at tier 0) pass the curve's rule")
+    check(NV.demand_bad((25, 40, 75, 125, 200, 350, 550, 850)),
+          "red arm: the uncapped 25 .. 850 (rolled to 977) passes the cap")
+    # THE ROLL (20.8.1): + 0..15%, a fact of the interception; every r met,
+    # each tier within its band, and PAY takes exactly the rolled V0
+    rs, varied = set(), 0
+    pr = R.START("PARSCW")
+    for g in range(0, 65536, 2311):
+        for node in (0, 5, 17, 31):
+            for j in (0, 1, 7, 40):
+                for pid in F.ENEMY:
+                    r = NV.demand_roll(g, node, j, pid)
+                    rs.add(r)
+                    eq(r, NV.demand_roll(g, node, j, pid), "the roll is the same twice")
+                    t = (g >> 4 ^ node ^ j) & 7
+                    d, base = NV.demand(t, g, node, j, pid), NV.DEMAND[t]
+                    check(base <= d <= base + base * 15 // 100 and d == base + base * r // 100,
+                          "tier %d: %d rolled %d to %d" % (t, base, r, d))
+                    varied += d != base
+    eq(sorted(rs), list(range(16)), "the roll meets every r 0..15")
+    check(varied > 0, "the demand varies")
+    for g in (0x1234, 0xBEEF, 7):
+        v0 = NV.demand(7, g, 3, 2, 1)
+        c, tr = R.play(pr, [1, 1], R.ctx_new(credits=1000, v=[v0, 0]), topic="PARLEY")
+        eq(1000 - c["credits"], v0, "PAY takes exactly the rolled demand (%d)" % v0)
+    off = [(g, NV.demand(5, g, 3, 2, 1), NV.demand(5, g, 3, 2, 1, roll=False)) for g in range(0, 65536, 997)]
+    check(any(a != b for _, a, b in off), "red arm: the roll off reads as the rolled demand everywhere")
     # THE SPEAKER (20.8.3): C on every enemy pilot's hail, holding and not
     pn = R.topic_nodes("PARLEY")
     ft = R.faction_talks()
