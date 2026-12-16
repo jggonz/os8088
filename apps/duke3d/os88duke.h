@@ -19,7 +19,8 @@ static inline uint32_t os88_hostcall(uint32_t fn, uint32_t a1, uint32_t a2, uint
 #define HC_YIELD        3u  /* a1 = ms (0 = yield) */
 #define HC_FILE_OPEN    4u  /* a1 = &os88_open_req_t -> handle (1..16) or 0 */
 #define HC_FILE_READ    5u  /* a1 = &os88_io_req_t -> bytes read */
-#define HC_FILE_WRITE   6u  /* a1 = &os88_io_req_t -> bytes written */
+#define HC_FILE_WRITE   6u  /* a1 = &os88_io_req_t -> bytes written; offset 0 or
+                                the written end only, else 0 (no seek-back) */
 #define HC_FILE_CLOSE   7u  /* a1 = handle */
 #define HC_POLL_INPUT   8u  /* a1 = &os88_input_t -> flags */
 #define HC_PRESENT      9u  /* a1 = &os88_present_t -> 0 */

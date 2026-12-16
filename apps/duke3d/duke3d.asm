@@ -95,7 +95,7 @@ DUKE_CMD_STEP     equ 1
 DUKE_CMD_FSX_LOOP equ 2
 
 DK_MAXF         equ 16
-DK_FSLOT_SZ     equ 32              ; 1 used + 13 name + 1 write_mode + 1 pad + 16 FSEQ cursor/wtoken
+DK_FSLOT_SZ     equ 32              ; 1 used + 13 name + 1 write_mode + 1 pad + 16 FSEQ cursor/wtoken+size
 
 ; =============================================================================
 ; dk_entry - package entry point (SPEC.md 20.2)
@@ -444,11 +444,37 @@ dk_find_grp:
     mov al, [es:si]
     mov [di], al
     or al, al
-    jz .got
+    jz .chkarg
     inc si
     inc di
     loop .cparg
     mov byte [di], 0
+.chkarg:                            ; the engine's DUKE3D*.GRP rule (findGRPToUse)
+    mov si, dk_grp_name
+    mov di, dk_g1                   ; its 'DUKE3D' prefix
+    mov cx, 6
+.chkpre:
+    mov al, [si]
+    cmp al, 'a'
+    jb .chkup
+    cmp al, 'z'
+    ja .chkup
+    sub al, 32
+.chkup:
+    cmp al, [di]
+    jne .fail
+    inc si
+    inc di
+    loop .chkpre
+.chkdot:
+    lodsb
+    or al, al
+    jz .fail
+    cmp al, '.'
+    jne .chkdot
+    mov di, dk_ext_grp
+    call dk_stricmp
+    jne .fail
     jmp short .got
 
 .scan_names:
@@ -1117,6 +1143,8 @@ dk_host_cb:
 ; --- HC_FILE_WRITE: a1 = &os88_io_req_t -> bytes written ---------------------
 ; offset 0 uses OSAPI_FILE_WRITE (create/truncate); offset > 0 appends via
 ; OSAPI_FILE_WRITE_SEQ with token at [ds:bp + 16] (supports >32KB savegames).
+; There is no positioned write: an offset other than 0 or the committed size
+; kept at [ds:bp + 18] is refused (0), never written somewhere else.
 .hc_fwrite:
     mov ax, [dk_hc_a1]
     mov dx, [dk_hc_a1 + 2]
@@ -1157,9 +1185,17 @@ dk_host_cb:
     jc .ret0
     mov word [ds:bp + 16], 0        ; reset seq token
     mov ax, [dk_ioreq + 12]
+    mov [ds:bp + 18], ax            ; committed size = this write
+    mov word [ds:bp + 20], 0
     xor dx, dx
     jmp .done
 .fw_seq:
+    mov ax, [dk_ioreq + 4]
+    cmp ax, [ds:bp + 18]            ; only at the committed end
+    jne .ret0
+    mov ax, [dk_ioreq + 6]
+    cmp ax, [ds:bp + 20]
+    jne .ret0
     lea si, [bp + 1]
     mov di, [ds:bp + 16]
     xor al, al
@@ -1167,6 +1203,8 @@ dk_host_cb:
     jc .ret0
     mov [ds:bp + 16], di
     mov ax, [dk_ioreq + 12]
+    add [ds:bp + 18], ax
+    adc word [ds:bp + 20], 0
     xor dx, dx
     jmp .done
 

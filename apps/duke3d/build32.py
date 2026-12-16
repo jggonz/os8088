@@ -72,10 +72,11 @@ LOCAL_SRCS = [
 
 BASE_CFLAGS = [
     "-target", "i386-pc-none-elf",
+    "-m32",
     "-march=i386",
     "-mno-mmx", "-mno-sse", "-mno-sse2",
     "-mno-80387", "-msoft-float",
-    "-ffreestanding", "-fno-builtin",
+    "-ffreestanding", "-nostdinc", "-fno-builtin",
     "-fno-pic", "-fno-pie",
     "-fno-stack-protector",
     "-fno-asynchronous-unwind-tables",
@@ -105,9 +106,11 @@ def fix_486(asm_text):
         if m:
             r32 = m.group(1)
             r16 = REG16[r32]
+            out.append("\tpushfl")             # ROR writes CF/OF, BSWAP does not
             out.append(f"\trorw\t$8, %{r16}")
             out.append(f"\troll\t$16, %{r32}")
             out.append(f"\trorw\t$8, %{r16}")
+            out.append("\tpopfl")
         else:
             out.append(line)
     return "\n".join(out) + "\n"

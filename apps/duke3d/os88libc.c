@@ -663,6 +663,29 @@ int sscanf(const char *str, const char *fmt, ...)
             if (!any) break;
             matched++;
             fmt++;
+        } else if (*fmt == '[') {
+            /* %[set] / %[^set]: scriplib reads every quoted CFG string with
+             * "\"%[^\"]\"" in place - dest trails src, so a forward copy is safe */
+            const char *set = ++fmt;
+            int neg = (*set == '^');
+            if (neg) set++;
+            const char *end = set;
+            if (*end == ']') end++;             /* a leading ']' is literal */
+            while (*end && *end != ']') end++;
+            if (!*end) break;
+            char *out = va_arg(ap, char *);
+            int any = 0;
+            while (*s) {
+                const char *c = set;
+                while (c < end && *c != *s) c++;
+                if ((c < end) == neg) break;
+                *out++ = *s++;
+                any = 1;
+            }
+            *out = '\0';
+            if (!any) break;
+            matched++;
+            fmt = end + 1;
         } else {
             break;
         }
@@ -732,8 +755,8 @@ static const char *strip_path(const char *path)
 static int flush_wr_buf(void)
 {
     if (wr_handle == 0 || wr_fill == 0) return 0;
+    cache_handle = 0; cache_len = 0;    /* io_cache is the bounce: no reader's window */
     memcpy(io_cache, wr_buf, wr_fill);
-    if (cache_handle == wr_handle) { cache_handle = 0; cache_len = 0; }
     g_io_req.handle  = wr_handle;
     g_io_req.offset  = wr_off;
     g_io_req.buf_ptr = (uint32_t)(uintptr_t)io_cache;
@@ -821,9 +844,9 @@ static size_t read_slot(struct _OS88_FILE *fp, void *ptr, size_t total)
             fp->pos += take;
             continue;
         }
-        /* Refill 32KB cluster-aligned cache chunk from disk.
-         * Wait: if write-back buffer was active for another file, keep wr_buf untouched
-         * since wr_buf is separate from io_cache! */
+        /* Refill 32KB cluster-aligned cache chunk from disk. wr_buf is separate
+         * from io_cache, but flush_wr_buf bounces through io_cache and drops
+         * whatever window was cached there. */
         uint32_t sec_off = off & ~4095u;
         uint32_t req_len = (total <= 8192u) ? 16384u : IO_CHUNK;
         g_io_req.handle  = fp->handle;
@@ -856,6 +879,10 @@ static size_t write_slot(struct _OS88_FILE *fp, const void *ptr, size_t total)
         return total;
     }
     if (!fp->writable || fp->handle == 0) return 0;
+    if (fp->pos != fp->size) {          /* HC_FILE_WRITE only appends: refuse */
+        fp->err = 1;                    /* a seek-back write, never misplace it */
+        return 0;
+    }
     if (wr_handle != fp->handle) {
         if (wr_handle != 0) flush_wr_buf();
         wr_handle = fp->handle;
@@ -1130,30 +1157,44 @@ int usleep(unsigned int usec)
 struct _OS88_DIR {
     uint32_t token;
     int      done;
+    int      grp;       /* 1 = host's GRP still to list, 2 = listed (skip it) */
     struct dirent ent;
 };
 
 static struct _OS88_DIR g_dir;
 static char             g_dir_name_buf[16];
+static os88_sysinfo_t   g_dir_info;
 
 DIR *opendir(const char *name)
 {
     (void)name;
     g_dir.token = 0;
     g_dir.done = 0;
+    /* the GRP the host chose (double-clicked or found) lists first, so
+     * findGRPToUse's first duke3d*.grp is the one the user opened */
+    os88_hostcall(HC_GET_INFO, (uint32_t)(uintptr_t)&g_dir_info, 0, 0);
+    g_dir.grp = g_dir_info.grp_name[0] ? 1 : 0;
     return &g_dir;
 }
 
 struct dirent *readdir(DIR *dirp)
 {
     if (!dirp || dirp->done) return NULL;
-    uint32_t next = os88_hostcall(HC_FILE_LIST, dirp->token,
-                                  (uint32_t)(uintptr_t)g_dir_name_buf, 0);
-    if (next == 0) {
-        dirp->done = 1;
-        return NULL;
+    if (dirp->grp == 1) {
+        dirp->grp = 2;
+        memcpy(g_dir_name_buf, g_dir_info.grp_name, sizeof g_dir_name_buf);
+        g_dir_name_buf[sizeof g_dir_name_buf - 1] = '\0';
+    } else {
+        do {
+            uint32_t next = os88_hostcall(HC_FILE_LIST, dirp->token,
+                                          (uint32_t)(uintptr_t)g_dir_name_buf, 0);
+            if (next == 0) {
+                dirp->done = 1;
+                return NULL;
+            }
+            dirp->token = next;
+        } while (dirp->grp && strcasecmp(g_dir_name_buf, g_dir_info.grp_name) == 0);
     }
-    dirp->token = next;
     size_t len = strlen(g_dir_name_buf);
     if (len > 255) len = 255;
     memcpy(dirp->ent.d_name, g_dir_name_buf, len + 1);
