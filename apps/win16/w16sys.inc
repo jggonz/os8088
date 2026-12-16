@@ -2735,8 +2735,10 @@ w16u_hookof:
     jae .out
     cmp [si], di
     jne .n
-    mov dx, [si + 2]
-    or dx, [si + 4]
+    push ax                         ; (DX:AX is the front so far: a free or
+    mov ax, [si + 2]                ;   older slot after it must not touch it,
+    or ax, [si + 4]                 ;   or SetWindowsHook hands its caller a
+    pop ax                          ;   next hook of selector 0, 124.34.10.3)
     jz .n
     cmp [bx], cx
     jb .n
