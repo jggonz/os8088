@@ -573,9 +573,12 @@ CLASSES = [
     # get it on target enough to actually get rounds off") the MASTIFF turns
     # as a medium hull, turn_k 4 / 136 (34.6 degrees a second; turn_k 5 /
     # 171, 21.8, until then): the PERSON holds the target 6.7% -> ~15% of a
-    # fight with its SAKER (the WREN 14%, the CORSAIR 22%)
+    # fight with its SAKER (the WREN 14%, the CORSAIR 22%). (RR_SIMVER 82,
+    # 26.16.3's 2026-12-16 note, the owner: "possibly a bit too close to
+    # wren/magpie ... maybe 75% of the way inbetween") turn_rate 136 -> 123:
+    # 31.3 degrees a second, 75% of 81's gain kept
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
-         speed_max=2000, rev_max=600, accel=24, turn_k=4, turn_rate=136,
+         speed_max=2000, rev_max=600, accel=24, turn_k=4, turn_rate=123,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],

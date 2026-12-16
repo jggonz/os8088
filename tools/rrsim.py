@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 81          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 82          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -724,6 +724,8 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    kills), a DRAW's RATE on its draw, the NOVA
                         #    energy / 4 + dmg on 120, the MASTIFF's turn
                         #    turn_k 4 / 136 (26.16.3)
+                        # 82: the MASTIFF's turn_rate 136 -> 123 (31.3
+                        #    degrees a second: 75% of 81's gain; 26.16.3)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

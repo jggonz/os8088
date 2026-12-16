@@ -73,7 +73,7 @@ WEAKEN = 60                     # (a frame: the enemy's hull 1, shields 0 -
 POST = 40                       # in the guest's block and the reference's
                                 # alike: the kill, and POST frames of its
                                 # debris FIELD after the result)
-FIGHTS = (("MASTIFF", "jalopy", 7, None, 1),
+FIGHTS = (("MASTIFF", "jalopy", 59, None, 1),
           ("ATLAS", "talon", 2, None, 0),           # (RR_SIMVER 28: WARDEN's
           ("corsair.fwl", "frigate", 1, None, 0),   # dots; FOWLER's burst,
           ("corsair.vgl", "frigate", 1, None, 0),   # (RR_SIMVER 30: VIGIL's
@@ -146,6 +146,9 @@ FIGHTS = (("MASTIFF", "jalopy", 7, None, 1),
 #  269 - but for the JALOPY's s7 (it runs: 400 frames, 22 bolts, the pip
 #  shown 574 of 800 ticks, three missiles). The bolt and the pip are the
 #  subject, not the target: MASTIFF v jalopy s7)
+# (RR_SIMVER 82, 26.16.3's note: the MASTIFF's turn 136 -> 123 ended the
+#  jalopy s7 at frame 347; no hull of seeds 1-40 lives 400 - the jalopy's
+#  s59 is the first of 41-120 that does, 21 bolts, the pip 670 of 800 ticks)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
                                 # taken at the end of that step's first tick -

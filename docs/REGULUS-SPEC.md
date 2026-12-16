@@ -37876,6 +37876,31 @@ With a FLINT (hitscan) in the SAKER's place the MASTIFF is on target 48.7%
 before choosing: turn_k 5 / 196 (the most a byte allows under TURN grade
 5's 255) 7.3%; turn_k 4 / 110, 125, 132, 140 - 9.8, 14.2, 12.7, 20.1%.
 
+**AMENDED 2026-12-16 (`RR_SIMVER` 82): 75% of the way.** The owner, after
+flying it: *"Mastiff turns better, but possibly a bit too close to
+wren/magpie. Lets slightly lower it - not to where it was before but maybe
+75% of the way inbetween."* 75% of 81's gain is 21.8 + 0.75 x 12.8 = 31.4
+degrees a second: `turn_rate` 136 -> **123** (turn_k 4), yaw **31.3**,
+pitch **39.1**, TURN grade 5 159 -> 40.5 / 50.6 - under the WREN's 32.8 and
+the MAGPIE's 35.1 now. Re-measured on the same bench, 18 seeds (144
+fights a row):
+
+| class (yaw) | on target | bolt hits a minute | won | kill speed |
+|---|---|---|---|---|
+| MASTIFF 80 (21.8) | 6.3% | 4.3 | 42% | 0.48 |
+| MASTIFF 81 (34.6) | 15.1% | 11.5 | 69% | 1.75 |
+| **MASTIFF 82 (31.3)** | **15.6%** | **12.0** | **76%** | **2.21** |
+| WREN (32.8) | 14.3% | 11.6 | 64% | 1.13 |
+| MAGPIE (35.1) | 20.6% | 14.9 | 82% | 3.17 |
+| CORSAIR (40.0) | 23.8% | 15.5 | 83% | 3.66 |
+
+The PERSON holds the slower MASTIFF on target no less (a hair more: a
+quicker turn overshoots it more - 26.17's key presses); the change is to
+the feel the owner reported, and costs the fights nothing measurable.
+Recordings re-made; `regulusframe`'s MASTIFF v jalopy s7 ended at frame
+347, re-seeded to **s59** (no hull of seeds 1-40 lives 400 frames against
+it; s59 the first of 41-120, its pip on 670 of 800 ticks).
+
 ### 26.17 AS BUILT: THE PERSON - a pilot of key presses, the reference since 2026-12-14 (host only; normative: `tools/rrsim.py` `Person`, `_Percept`, `ship_ext`, `HandStats`, `turn_scale`, `person_selfcheck`, `PERSON_*`, `TTK_PILOTS`, `PERSON_K`; `tools/rrplay.py` `PersonPilot`)
 
 **The owner (2026-12-14)**: *"Right now it JITTERS. It can instantly stop
