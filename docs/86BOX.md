@@ -114,6 +114,14 @@ rows on 86Box*, below), and each is inert until something asks for it:
   off (`mega-deskzoom-86box`, "landed at (207,29)" for (207,30)). A host
   pointer on a visible window is scaled exactly as before.
 
+- **`09-automation-hw.patch`** - the automation verb `hw`: both PICs as
+  86Box holds them (IMR, IRR, ISR, the ICWs, OCW3, the pending line), the
+  PIT's three channels (mode, reload, count, OUT, GATE) and NMI - read with
+  none of the side effects a guest's port read has (the ISR needs an OCW3
+  written first, and changes what the next read of 20h gives). It is what a
+  freeze report needs to say whether IRQ0 is masked, stuck in service or
+  never raised: `snapshot` (*Playing on Windows*, below) records it.
+
 `build.sh` records the hash of the patches it applied in `86Box.patches`
 beside the binary, and the backend refuses a binary whose record does not
 match this tree's `tools/86box/patches/` (or that has none), naming the
@@ -130,6 +138,7 @@ python3 tools/os88box.py 286-mega to 594 112        # os8088's pointer, by pixel
 python3 tools/os88box.py 286-mega click 2           # double-click
 python3 tools/os88box.py 286-mega type "12*12"; python3 tools/os88box.py 286-mega key return
 python3 tools/os88box.py 286-mega faults            # what the CPU did that it should not
+python3 tools/os88box.py 286-mega snapshot DIR       # a hung machine, everything, one .tar.gz
 python3 tools/os88box.py 286-mega quit              # power off - SAVES THE CMOS
 ```
 
@@ -360,6 +369,118 @@ runs or launch with `--gdb-wait`, which starts it stopped at the reset vector
 `F000:FFF0` until GDB continues or detaches; and the stub reports `eip` as a
 LINEAR address (`0xfef1d` with `cs 0xf000`), not an offset.
 
+## Playing on Windows to catch a freeze
+
+For a hang that comes once in hours of play (the screen
+stops, a held AdLib note plays on, no key answers), the machine has to be
+the instrument WHILE it is played. Stock 86Box for Windows has no debugger
+and no memory dump, so the route is this tree's patched 86Box under WSL2:
+WSLg gives it a real window with sound on the Windows desktop, and the
+automation socket and the GDB stub are live in a window exactly as they are
+headless. `play` starts it on your own `86box.cfg` - its `D:/...` paths are
+read as `/mnt/d/...` and the disks are used IN PLACE, so saves are kept -
+and waits; `snapshot` captures the freeze into one file.
+
+1. In **PowerShell as administrator** (Windows 11, or Windows 10 21H2+ with
+   WSL from the Store), install WSL with Ubuntu, then reboot if it asks:
+
+   ```powershell
+   wsl --install -d Ubuntu-24.04
+   ```
+
+   ```powershell
+   wsl --update
+   ```
+
+2. In the **Ubuntu** terminal, install what the build needs:
+
+   ```bash
+   sudo apt-get update && sudo apt-get install -y git make python3 cmake ninja-build pkg-config extra-cmake-modules qtbase5-dev qtbase5-private-dev qttools5-dev libqt5opengl5-dev libsdl2-dev libslirp-dev libfreetype-dev libpng-dev libsndfile1-dev libevdev-dev libxkbcommon-x11-dev libzstd-dev zlib1g-dev libserialport-dev libvdeplug-dev libgl-dev libpcap-dev libfaudio-dev gdb
+   ```
+
+3. Get the tree, on the branch that carries these tools (a private fork
+   wants `gh auth login` first, or GitHub's *Download ZIP* unpacked into
+   `~/os8088`):
+
+   ```bash
+   git clone -b claude/space-combat-sim-plan-ghcnlx https://github.com/Elendilon/os8088.git ~/os8088
+   ```
+
+4. Build the patched 86Box and fetch its ROMs (a few minutes; ~250MB):
+
+   ```bash
+   cd ~/os8088 && python3 tools/os88box.py build
+   ```
+
+5. **Play.** Name your VM's own `86box.cfg` (86Box Manager: right-click the
+   VM, *Show in File Manager*; `C:\X\Y` is `/mnt/c/X/Y`, and quote a path
+   with spaces). The window opens on the Windows desktop; click into it to
+   give it the mouse, and its status bar names the keys that let go:
+
+   ```bash
+   cd ~/os8088 && python3 tools/os88box.py play "/mnt/c/Users/YOU/86Box VMs/os8088/86box.cfg"
+   ```
+
+   Do not run the Windows 86Box on the same disks at the same time.
+   `--copy` plays on copies instead (saves are then not kept).
+
+6. **When it freezes, leave 86Box open**, go back to that Ubuntu terminal
+   and press **Enter**. It records for about half a minute and prints the
+   file, `~/os88freeze-game-<date>-<time>.tar.gz`. (From a second Ubuntu
+   terminal the same is `cd ~/os8088 && python3 tools/os88box.py game snapshot`.)
+
+7. Open your Ubuntu home in Windows Explorer and send that file, saying
+   which disk set you were playing:
+
+   ```bash
+   cd ~ && explorer.exe .
+   ```
+
+**What the file holds** (`tools/os88boxsnap.py`'s docstring is the list):
+CS:IP sampled 40 times while it still ran and 32 times held, every register
+and FLAGS (IF), both PICs and the PIT (`hw`, patch 09), the kernel's
+`[ticks]` and the BIOS tick read a second apart, the full 640K, the
+screen, a single-step trace of up to 200 instructions through the GDB stub
+(the exact loop; a HLT shows as no progress), the fault log, the run's
+config and logs and the disk images' hashes - and, when 86Box ITSELF does
+not answer, its threads' backtraces (`gdb -p`; `sudo` if ptrace is
+refused), which tells an emulator hang from a guest one.
+
+**Reading it here**: `python3 tools/os88box.py analyse FILE.tar.gz --build
+DIR`, DIR the build that made the owner's disks (its `kernel.bin`, map,
+`*.bin` and `*.lst`). The summary's *kernel identity* line says whether
+that is the right build. CS:IP is resolved against the kernel's map
+(`.text`; `.cold` at the segment `[api_coldseg]` says it slid to) and
+anything else by FINDING THE IMAGE in the dump: every `build/**/*.bin` is
+looked for at every paragraph, so a package, a driver and each Regulus Run
+module is named wherever its slot was this time, and the IP becomes a line
+of that image's nasm listing. The table of images found and their bases,
+`inst_tab`, the heap claims and the plausible return addresses on the stack
+come with it.
+
+**Verified in a container, not on Windows** (2026-12-16): the owner's
+`86box.cfg` (`ibmpc82`, OTI-037C, SB 2.0, 640K) launched by `play` in a
+window under Xvfb, its `D:/DosDisks/...` paths mapped (`OS88_WSL_MNT` moved
+the root to a scratch tree) and mounted in place, os8088 booted and Regulus
+Run's demo flying; a `cli; hlt` poked into `sch_isr` and, separately, a
+`cli; jmp $` into R3D; Enter in the `play` terminal (and `os88box.py NAME
+snapshot` from another) gave `sch_isr+4` (`IF=0`, IRQ0 *in service*, both
+ticks stopped, the byte before CS:IP a HLT) and `rr3dp.bin +517A r3_fillbox:
+sub al, bl` (the poked offset's own source line), with the IRET frame
+under `sch_isr` naming the R3D line it interrupted. A SIGSTOPped 86Box gave
+a file too: the status timed out at 20 s and `host.txt` held every thread's
+backtrace. **Not verified**: WSLg's window, keyboard focus and mouse capture
+on a real Windows desktop, PulseAudio sound through WSLg, and real-time
+pacing on the owner's PC.
+
+**Why not a native Windows build**: Ubuntu packages no MinGW Qt5, SDL2 or
+libslirp, so cross-compiling means building those from source (MXE, hours)
+or building in MSYS2 on the Windows PC itself; and these tools talk to the
+socket over AF_UNIX, where 86Box on Windows serves TCP with a token
+(upstream's *Transports and security*) and Python there has no `/proc` -
+three ports for one hang. WSL2 runs the Linux build these tools already
+drive, unchanged.
+
 ## kern_big rows on 86Box
 
 `tools/os88box86api.py` serves the os88marty TEST API - `os88marty.Marty`,
@@ -562,8 +683,10 @@ refused rather than allowed to corrupt the new image (SPEC.md 18.9.1.3).
 
 ## Fallback: a window, xdotool and the keypad mouse
 
-`launch --window` runs the GUI on `$DISPLAY` instead (an `Xvfb :99` works).
-That is the route without the socket, and it is worse in every way: keys by
+`launch --window` runs the GUI on `$DISPLAY` instead (an `Xvfb :99` works),
+with the automation socket and the GDB stub as live as headless - `play`
+(above) is that. What follows is the route WITHOUT the socket, for an 86Box
+built without `-DAUTOMATION=ON`, and it is worse in every way: keys by
 `xdotool key` into the focused window, screenshots of the whole root window
 with the toolbar in them, the toolbar's reset button and a confirmation
 dialog for a reset, and **no injected mouse** - under Xvfb 86Box's XInput2

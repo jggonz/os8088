@@ -32,6 +32,14 @@
     os88box.py NAME faults [--all] [--map KERNEL.map]
                                            the CPU's exceptions and resets
                                            (patches/01-fault-log.patch)
+    os88box.py NAME snapshot [OUTDIR]      a frozen machine, everything about
+                                           it, in one .tar.gz (os88boxsnap.py)
+    os88box.py analyse FILE.tar.gz [--build DIR]
+                                           that file's summary, again
+    os88box.py play VM [--copy] [--a IMG ...]
+                                           a WINDOW to play in, disks in place,
+                                           this terminal waiting to snapshot
+                                           (docs/86BOX.md, Playing on Windows)
     os88box.py NAME raw 'COMMAND'          any automation request
     os88box.py NAME quit                   power off; saves the CMOS
 
@@ -573,7 +581,7 @@ def mount(order, secs, srcdir, run, slot, section, key, given, inplace):
         return None
     path = path[5:] if path.startswith("wp://") else path
     if not given:
-        path = os.path.normpath(os.path.join(srcdir, path))
+        path = os.path.normpath(os.path.join(srcdir, wsl_path(path)))
     if not os.path.isfile(path):
         print("os88box: %s: %s does not exist here - drive left empty" % (key, path), file=sys.stderr)
         cfg_set(order, secs, section, key, None)
@@ -584,6 +592,21 @@ def mount(order, secs, srcdir, run, slot, section, key, given, inplace):
         path = dst
     cfg_set(order, secs, section, key, os.path.abspath(path))
     return path
+
+
+def wsl_path(path):
+    """A Windows path in a config ("D:/DosDisks/x.img", "D:\\x.img") as WSL
+    sees it, "/mnt/d/DosDisks/x.img" - so `play` takes the owner's own
+    86box.cfg, written by 86Box on Windows, as it is (docs/86BOX.md,
+    *Playing on Windows to catch a freeze*). Anything else, and a drive
+    with no mount, comes back unchanged. OS88_WSL_MNT moves the root."""
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", path)
+    if not m:
+        return path
+    root = os.path.join(os.environ.get("OS88_WSL_MNT", "/mnt"), m.group(1).lower())
+    if not os.path.isdir(root):
+        return path
+    return os.path.join(root, *re.split(r"[\\/]+", m.group(2)))
 
 
 def alive(pid):
@@ -976,6 +999,66 @@ def faults(name, show_all=False, mapfile=None, segs=()):
         print("(%d BIOS-side faults and resets at F000:xxxx hidden - --all shows them)" % hidden)
 
 
+# --- play: a window to play in, and a freeze caught on the spot ---------------
+def play(argv):
+    """`os88box.py play VM`: the owner's machine in a WINDOW, at real speed,
+    with sound, the automation socket and the GDB stub live - and this
+    terminal waiting to take a snapshot (tools/os88boxsnap.py) the moment
+    the game freezes. Their disks are mounted IN PLACE, as their own 86Box
+    mounts them, so a save is kept (--copy protects them instead)."""
+    import argparse
+    import select
+    import os88boxsnap
+    ap = argparse.ArgumentParser(prog="os88box.py play", description=play.__doc__)
+    ap.add_argument("vm", help="a vm/ name, a directory holding 86box.cfg, or a .cfg file - "
+                               "your own 86box.cfg from Windows works as it is")
+    ap.add_argument("--name", default="game", help="the instance's name (default game)")
+    for o in ("--a", "--b", "--c", "--d", "--map"):
+        ap.add_argument(o)
+    ap.add_argument("--set", action="append", default=[])
+    ap.add_argument("--copy", action="store_true",
+                    help="copy the disks into the run directory (saves are NOT kept)")
+    ap.add_argument("--snapdir", default=os.path.expanduser("~"),
+                    help="where snapshots go (default: your home)")
+    ap.add_argument("--no-wait", action="store_true",
+                    help="start it and return; snapshot later with "
+                         "`os88box.py NAME snapshot`")
+    o = ap.parse_args(argv)
+    if o.name in ("play", "launch", "list", "reap", "build", "analyse"):
+        raise SystemExit("os88box: --name %s is one of this tool's own verbs" % o.name)
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise SystemExit("os88box: play needs a display ($DISPLAY): on Windows that is WSLg "
+                         "(Windows 11, `wsl --update`); in a container, Xvfb")
+    box = launch(o.vm, o.name, o.a, o.b, o.c, o.d, sets=o.set, window=True,
+                 inplace=not o.copy, kmap=o.map)
+    box.close()                         # the socket stays free for the snapshot
+    st = state(o.name)
+    print("os88box: %s is running in its window (gdb on 127.0.0.1:%d, run directory %s)"
+          % (o.name, st["gdb"], box.run))
+    print("os88box: if it FREEZES, take a snapshot BEFORE closing 86Box:")
+    print("           press Enter in this terminal, or in another one run")
+    print("           python3 %s %s snapshot" % (os.path.relpath(__file__), o.name))
+    if o.no_wait or not sys.stdin.isatty():
+        return 0
+    print("os88box: waiting - Enter = snapshot, Ctrl+C = stop waiting (86Box keeps running)")
+    try:
+        while alive(st["pid"]):
+            r, _, _ = select.select([sys.stdin], [], [], 1.0)
+            if not r:
+                continue
+            if not sys.stdin.readline():
+                break
+            p = os88boxsnap.snapshot(o.name, o.snapdir)
+            print("os88box: SEND THIS FILE: %s" % p)
+            if shutil.which("explorer.exe"):
+                print("         (explorer.exe . in %s opens it in Windows)" % o.snapdir)
+    except KeyboardInterrupt:
+        print()
+        return 0
+    print("os88box: 86Box has exited")
+    return 0
+
+
 # --- the command line ---------------------------------------------------------
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
@@ -994,6 +1077,11 @@ def main(argv):
                 print("%-16s %s  pid %d  %s" % (n, "running" if alive(st["pid"]) else "stopped",
                                                 st["pid"], st["vm"]))
         return 0
+    if argv[0] == "play":
+        return play(argv[1:])
+    if argv[0] == "analyse":
+        import os88boxsnap
+        return os88boxsnap.main(argv)
     if argv[0] == "launch":
         import argparse
         ap = argparse.ArgumentParser(prog="os88box.py launch")
@@ -1063,6 +1151,10 @@ def main(argv):
                              "package's code alias: build/video.map")
         o = ap.parse_args(rest)
         faults(name, o.all, o.map or box.kmap(), o.seg)
+    elif verb == "snapshot":
+        import os88boxsnap
+        box.close()
+        return os88boxsnap.main(["snapshot", name] + rest)
     elif verb == "raw":
         print(json.dumps(box.cmd(" ".join(rest))))
     elif verb == "quit":

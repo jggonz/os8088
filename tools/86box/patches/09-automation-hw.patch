@@ -1,0 +1,59 @@
+--- a/src/automation.c
++++ b/src/automation.c
+@@ -74,6 +74,8 @@
+ #include <86box/nvr.h>
+ #include <86box/acpi.h>
+ #include <86box/automation.h>
++#include <86box/pic.h>
++#include <86box/pit.h>
+ #ifdef USE_GDBSTUB
+ #    include <86box/gdbstub.h>
+ #endif
+@@ -825,6 +827,47 @@
+         thread_release_mutex(frame_mutex);
+         if (!ok)
+             respond_error(frame_buf ? "could not write file" : "no frame rendered yet");
++    } else if (!strcmp(argv[0], "hw")) {
++        /* os8088 (09-automation-hw.patch): the interrupt hardware as 86Box
++           holds it, read WITHOUT the side effects a guest's port read has
++           (an IN from 20h needs an OCW3 first to give the ISR, and changes
++           what the next one gives). What a freeze report wants: is IRQ0
++           masked, stuck in service, or never raised; is IF clear. */
++        extern int nmi, nmi_mask;
++        const pic_t *pp[2] = { &pic, &pic2 };
++        resp.len = 0;
++        sb_printf(&resp, "{\"ok\":true,\"ms\":%llu", (unsigned long long) emu_ms);
++        for (int i = 0; i < 2; i++) {
++            const pic_t *q = pp[i];
++            sb_printf(&resp, ",\"pic%d\":{\"icw1\":%u,\"icw2\":%u,\"icw3\":%u,\"icw4\":%u,"
++                      "\"imr\":%u,\"irr\":%u,\"isr\":%u,\"ocw2\":%u,\"ocw3\":%u,"
++                      "\"int_pending\":%u,\"state\":%u,\"priority\":%u,\"smm\":%u,"
++                      "\"auto_eoi_rotate\":%u,\"interrupt\":%u,\"edge_lines\":%u,\"lines\":[",
++                      i + 1, q->icw1, q->icw2, q->icw3, q->icw4, q->imr, q->irr, q->isr,
++                      q->ocw2, q->ocw3, q->int_pending, q->state, q->priority,
++                      q->special_mask_mode, q->auto_eoi_rotate, q->interrupt, q->edge_lines);
++            for (int l = 0; l < 8; l++)
++                sb_printf(&resp, "%s%u", l ? "," : "", q->lines[l]);
++            sb_printf(&resp, "]}");
++        }
++        sb_printf(&resp, ",\"nmi\":%d,\"nmi_mask\":%d,\"pit\":[", nmi, nmi_mask);
++        for (int c = 0; c < 3; c++) {
++            const pit_intf_t *pi = &pit_devs[0];
++            if (!pi->data || !pi->get_count) {
++                sb_printf(&resp, "%snull", c ? "," : "");
++                continue;
++            }
++            sb_printf(&resp, "%s{\"count\":%u,\"out\":%d", c ? "," : "",
++                      pi->get_count(pi->data, c),
++                      pi->get_outlevel ? pi->get_outlevel(pi->data, c) : -1);
++            if (pi->read == pit_classic_intf.read) {
++                const ctr_t *k = &((const pit_t *) pi->data)->counters[c];
++                sb_printf(&resp, ",\"mode\":%u,\"ctrl\":%u,\"reload\":%u,\"gate\":%d,\"enable\":%d",
++                          k->m, k->ctrl, k->l, k->gate, k->enable);
++            }
++            sb_printf(&resp, "}");
++        }
++        sb_printf(&resp, "]}");
+     } else if (!strcmp(argv[0], "fdc")) {
+         /* os8088 (06-fdc-counters.patch counts them): read and write commands completed */
+         extern uint32_t os88_fdc_reads, os88_fdc_writes;
