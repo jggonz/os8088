@@ -1590,7 +1590,9 @@ def flt_ship(img, S, stn, lnk=None):
 
 def shl_ptier(shimg, SH, flimg, stimg):
     """(REGULUS-SPEC 18.26.5.1) QUICK SKIRMISH's PLAYER TIER: SETUP's Enter
-    (sh_setup.fly, run to sh_mode_go) on every class and tier 0..3, the RUN
+    (sh_setup.fly, run to sh_mode_go) on every class and tier 0..5 - and
+    (18.26.5.1's GUN, 2026-12-16) every GUN the class's G offers at tiers 0,
+    2 and 5 - the RUN
     block full of junk before it -> the block SHL leaves is
     rrship.skirm_run's (zeroed; at a tier the record and JINK at 3), the
     scenario's flags a skirmish's - and FLT's fl_shipin on that block (STN's
@@ -1600,12 +1602,14 @@ def shl_ptier(shimg, SH, flimg, stimg):
     bad, n = [], 0
     for cls in range(R.CLASS_N):
         fresh = RS.pack(RS.new_system(cls, kind=0))
-        for g in range(R.SKIRM_TIER_MAX + 1):
+        for g, gun in [(g, 0) for g in range(R.SKIRM_TIER_MAX + 1)] + \
+                [(g, w) for w in R.skirm_gunsel(cls) for g in (0, 2, R.SKIRM_TIER_MAX)]:
             sh = Near(shimg)
             ctx = struct.unpack_from("<H", shimg, K["RRH_CTX"])[0]
             sh.wr(MOD, ctx + K["RRC_STATE"], struct.pack("<H", STATE))
             sh.wr(STATE, RUN, bytes([0xA5]) * rsz)
-            sh.wr(MOD, SH["sh_pl"], bytes([cls, 1, 0, g, 0, 0]))  # pl, en, ar, ptier, tier, liv
+            assert SH["sh_pgun"] == SH["sh_pl"] + 6
+            sh.wr(MOD, SH["sh_pl"], bytes([cls, 1, 0, g, 0, 0, gun]))  # pl, en, ar, ptier, tier, liv, pgun
             mu = sh.mu
             mu.reg_write(UC_X86_REG_SS, STK)
             mu.reg_write(UC_X86_REG_SP, 0xFF00)
@@ -1614,13 +1618,13 @@ def shl_ptier(shimg, SH, flimg, stimg):
             mu.emu_start((MOD << 4) + SH["sh_setup.fly"], (MOD << 4) + SH["sh_mode_go"],
                          count=100000)
             got = sh.rd(STATE, RUN, rsz)
-            want = R.skirm_run(cls, g, rsz)
+            want = R.skirm_run(cls, g, rsz, gun)
             flags = sh.rd(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
             n += 1
             if got != want:
                 j = next(i for i in range(rsz) if got[i] != want[i])
-                bad.append("class %d tier %d: the RUN block's byte %d is %02X, skirm_run's %02X"
-                           % (cls, g, j, got[j], want[j]))
+                bad.append("class %d tier %d gun %d: the RUN block's byte %d is %02X, skirm_run's "
+                           "%02X" % (cls, g, gun, j, got[j], want[j]))
                 continue
             if flags & ~K["RRSNF_GEN"] != (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
                                            | K["RRSNF_SKIRM"]):
@@ -1633,7 +1637,7 @@ def shl_ptier(shimg, SH, flimg, stimg):
             fl.wr(MOD, SF_["fl_sp"], bytes([cls, 0]))
             fl.call(SF_["fl_shipin"])
             st = RS.unpack_into(RS.Rec(RS.STATE), RS.STATE, fl.rd(STATE, 0, RS.STATE_SIZE))
-            ref = RS.new_system(cls, kind=0, ptier=g)
+            ref = RS.new_system(cls, kind=0, ptier=g, pgun=gun)
             if RS.pack(st) != RS.pack(ref):
                 bad.append("class %d tier %d: FLT's ship (turn %d speed %d shield %d) is not "
                            "new_system(ptier)'s (%d %d %d)" % (
@@ -2017,16 +2021,25 @@ def main():
     assert SH["sh_setup.fly"] < at < SH["sh_setup.stk"], at  # ignored - the
     red[at:at + 4] = b"\x30\xD2\x90\x90"                  # tier read as 0
     rb, _ = shl_ptier(bytes(red), SH, flimg, stimg)
-    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX, "RED ARM: SETUP's Enter ignoring the "
+    nguns = sum(len(R.skirm_gunsel(k)) for k in range(R.CLASS_N))
+    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX + 2 * nguns, "RED ARM: SETUP's Enter ignoring the "
           "PLAYER TIER row (sh_ptier read as 0) differs on every class at tiers 1-3 (%d)"
           % len(rb), "the row is not tested - it cannot fail")
     red = bytearray(flimg)                                  # RED ARM: fl_shipin
     assert red[SF["fl_shipin"] + 4] == 0xA8                 # without its SKIRM
     red[SF["fl_shipin"] + 5] = 0                            # door (test al, 0)
     rb, _ = shl_ptier(shimg, SH, bytes(red), stimg)
-    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX, "RED ARM: fl_shipin without its "
+    check(len(rb) == R.CLASS_N * R.SKIRM_TIER_MAX + 3 * nguns, "RED ARM: fl_shipin without its "
           "RRSNF_SKIRM door flies the stock ship at tiers 1-3 (%d differ)" % len(rb),
           "FLT's door is not tested - the row cannot fail")
+    red = bytearray(shimg)          # RED ARM (18.26.5.1's GUN): the mount's
+    at = shimg.find(b"\x8A\x0E" + struct.pack("<H", SH["sh_pgun"]), SH["sh_setup.fly"])
+    assert SH["sh_setup.fly"] < at < SH["sh_setup.stk"], at  # gun read as 0
+    red[at:at + 4] = b"\x30\xC9\x90\x90"
+    rb, _ = shl_ptier(bytes(red), SH, flimg, stimg)
+    check(len(rb) == 3 * nguns, "RED ARM: SETUP's Enter ignoring the YOU row's GUN (sh_pgun "
+          "read as 0 at the mount) differs on every GUN case (%d of %d)" % (len(rb), 3 * nguns),
+          "the GUN is not tested - it cannot fail")
     bad, n = flt_ship(flimg, SF, stimg)
     check(not bad, "FLT's fl_shipin (CONTINUE's ship: the DERIVED SHIP - STN's rd_derive, "
           "far-called through RRC_LSTN with STN never loaded, writing nothing of STN's and "

@@ -128,6 +128,7 @@ sh_init:
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
     mov [sh_tier], ax               ; ...tier 0 (26.11), as authored (11.6.3)...
     mov [sh_ar], ax                 ; ...at REGULUS (18.26.5), STOCK (18.26.5.1)
+    mov [sh_pgun], al               ; ...its STOCK gun (18.26.5.1's GUN)
 %ifdef RRDBG_ENDSKIRM
     mov [sh_dend], ax               ; (DEBUG BUILD ONLY: no END FIGHT, ALL)
     mov [sh_dleft], al
@@ -1219,13 +1220,30 @@ sh_f_shint:                         ; (15.8.5) the hints as foot bars
 %endif
     cmp bl, 2                       ; and the keys that change it - RR_ABI
     jae .ns                         ; 170, 26.11; the YOU row's 18.26.5.1)
-    xor bh, bh                      ; (one string: the YOU row's ends at
-    mov al, [sh_ptier + bx]         ; FLY, the ENEMY row's goes on to its
-    add al, '0'                     ; LIVERY)
+    xor bh, bh                      ; (the ENEMY row's goes on to its LIVERY,
+    mov al, [sh_ptier + bx]         ; the YOU row's names its GUN: 18.26.5.1's
+    add al, '0'                     ; GUN)
     mov si, sh_s_shtier
+    or bl, bl
+    jnz .tr
+    mov si, sh_s_shyou
+    mov bl, [sh_pgun]               ; the GUN's label: the chosen weapon's,
+    or bl, bl                       ; or the class's stock gun's
+    jnz .gl
+    mov bl, [sh_pl]
+    shl bx, 1
+    mov bl, [rrshp_sfit + bx]
+    xor bh, bh
+.gl:
+    mov ah, bl                      ; BX = 3 x (id - 1): its label
+    add bl, bl
+    add bl, ah
+    mov ah, [rrshp_slab - 3 + bx + 2]
+    mov [si + 9], ah
+    mov bx, [rrshp_slab - 3 + bx]
+    mov [si + 7], bx
+.tr:
     mov [si + 5], al
-    mov al, [sh_shend + bx]
-    mov [si + SH_SHEND], al
     jmp sh_fbar
 .ns:
     mov si, sh_s_shint
@@ -1517,10 +1535,32 @@ sh_setup:
     xor al, al
 .k2t:
     mov [sh_ptier + bx], al
-    jmp short .redraw
+    jmp .redraw
 .k2l:
     or bl, bl                       ; (the YOU row: no livery)
-    jz .k2b
+    jnz .k2e
+    cmp al, 'G'                     ; G the YOU row's GUN (18.26.5.1's GUN,
+    jne .k2b                        ; 2026-12-16): STOCK, then each weapon
+    xor bh, bh
+    mov bl, [sh_pl]                 ; the class's GUN mount takes (bit w of
+    shl bx, 1                       ; rrshp_sgun: bit w - 1), round
+    mov dx, [rrshp_sgun + bx]
+    mov cl, [sh_pgun]
+.g:
+    inc cx
+    cmp cl, 17
+    jb .gt
+    xor cl, cl                      ; (past id 16: STOCK)
+    jmp short .gp
+.gt:
+    mov ax, 1 << 15                 ; bit id - 1: ROL 1 + (id - 1)...
+    rol ax, cl                      ; (= bit id - 1 of the mask)
+    test ax, dx
+    jz .g
+.gp:
+    mov [sh_pgun], cl
+    jmp .redraw
+.k2e:
 %ifdef RRDBG_ENDSKIRM
     call sh_dkey                    ; (DEBUG BUILD ONLY: E and N, 18.26.5.1)
     jc .redraw
@@ -1534,7 +1574,7 @@ sh_setup:
     xor al, al
 .lv:
     mov [sh_liv], al
-    jmp short .redraw
+    jmp .redraw
 .k2a:                               ; the SYSTEM row on the generated one: a
     cmp byte [sh_ar], 1             ; typed hex digit or R (18.10, 18.26.5)
     jne .k2b
@@ -1572,6 +1612,9 @@ sh_setup:
     xor al, al
 .put:
     mov [sh_pl + bx], al
+    or bl, bl                       ; (a new class: its STOCK gun, 18.26.5.1's
+    jnz .redraw                     ; GUN - the mask is the class's)
+    mov [sh_pgun], bl
 .redraw:
     call sh_pdraw
     call sh_stats
@@ -1590,8 +1633,9 @@ sh_setup:
     call sh_scen0                   ; scenario, a fresh seed off the tick
     call sh_runz                    ; counter (no run: no RUN block), and
     mov dl, [sh_ptier]              ; THE PLAYER TIER (18.26.5.1; rrship.
-    or dl, dl                       ; skirm_run): at grade g a SHIP RECORD in
-    jz .stk                         ; the zeroed block, which FLT's fl_shipin
+    mov al, [sh_pgun]               ; skirm_run): at grade g a SHIP RECORD in
+    or al, dl                       ; the zeroed block, which FLT's fl_shipin
+    jz .stk                         ; (or a GUN chosen: 18.26.5.1's GUN)
 %if RRSHP_SKMAX != 5 || RRSHP_SKC3 != 3 || RRSH_HULL != 2 || RRSH_ROUTE != 11 || RRSH_UPG != 26 || RRSH_DRVUP != 39
  %error "sh_ptfit: the record's layout or the row's mask moved"
 %endif
@@ -1607,6 +1651,15 @@ sh_setup:
     xor bh, bh                      ; class's stock weapons NAMED (so their
     shl bx, 1                       ; upgrades are read: rrshp_sfit)...
     mov ax, [rrshp_sfit + bx]
+    mov cl, [sh_pgun]               ; (18.26.5.1's GUN: the chosen gun on the
+    or cl, cl                       ; GUN mount; at grade 0 the ALT the STOCK,
+    jz .sg                          ; byte 0 - its own rack)
+    mov al, cl
+.sg:
+    or dl, dl
+    jnz .sa
+    mov ah, dl
+.sa:
     stosw
     mov di, RRST_RUN + RRRN_SHIP + RRSH_UPG
     mov bl, dl                      ; ...the eight upgrade bytes, the GUN's
@@ -5035,10 +5088,8 @@ sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
 sh_s_shseed: db 'SEED ????  |0-F R| SEED  |ENTER| FLY', 0   ; (sh_f_shint: the seed)
-sh_s_shtier: db 'TIER ?  |T| TIER  |ENTER| FLY'  ; (...the YOU and ENEMY rows')
-SH_SHEND    equ $ - sh_s_shtier         ; (the YOU row's NUL here: 18.26.5.1)
-            db '  |L| LIVERY', 0
-sh_shend:   db 0, ' '                   ; (sh_f_shint: by row)
+sh_s_shtier: db 'TIER ?  |T| TIER  |ENTER| FLY  |L| LIVERY', 0   ; (...the ENEMY row's,
+sh_s_shyou: db 'TIER ? ???  |T| TIER  |G| GUN  |ENTER| FLY', 0 ; the YOU row's: 18.26.5.1)
 sh_tmsk:    db RRSHP_SKMAX, 7           ; (the row's TIER top: sh_ptier + row)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
@@ -5187,6 +5238,8 @@ SV sh_tier, 1                       ; ...the enemy's TIER, 0..7 (sh_ptier + 1:
                                     ; the row's tier is sh_ptier + row; RR_ABI 170, 26.11)
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
                                     ; (sh_tier + 1: the tier's word zeroes it)
+SV sh_pgun, 1                       ; SETUP's YOU GUN: 0 STOCK, else a weapon id
+                                    ; (18.26.5.1's GUN, 2026-12-16; sh_liv + 1)
 SV sh_gseed, 2                      ; the generated system's seed (18.10)
 %ifdef RRDBG_ENDSKIRM
 SV sh_dend, 1                       ; (DEBUG BUILD ONLY, 18.26.5.1) the END

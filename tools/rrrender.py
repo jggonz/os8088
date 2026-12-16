@@ -250,6 +250,16 @@ class Frame:
         if record:
             self.dots.append((y, x // self.ppb))
 
+    def pdot(self, x, y, ink, on):
+        """1bpp: the pixel lit or black (the lead pip's bars, 13.7) - not
+        recorded as a dot"""
+        if not (0 <= x < self.w and 0 <= y < self.h):
+            return
+        self._grow(y, x, x + 1)
+        i, m = y * self.stride + (x >> 3), 0x80 >> (x & 7)
+        self.buf[i] = self.buf[i] | m if on else self.buf[i] & ~m & 0xFF
+        self.spans.append((y, x, x + 1, ink))
+
     def planes(self):
         """planar16: the view as the card holds it - four planes (bit p of a
         pixel's role in plane p), w/8 bytes a row, bit 7 leftmost - one
@@ -1525,9 +1535,28 @@ def mark_box(mk, j, seq, g):
     return px_box(g, min(xs), min(ys), max(xe), max(ys) + 1)
 
 
+def pip_ink_lit(fr, x0, y0):
+    """(13.7) 1bpp: whether the lead pip's bars are lit - the ground's
+    inverse at its point (r3_pipink)"""
+    if not (0 <= x0 < fr.w and 0 <= y0 < fr.h):
+        return True
+    return bin(fr.buf[y0 * fr.stride + (x0 >> 3)]).count("1") < 4
+
+
 def draw_mark(fr, mk, j, seq):
     spans, tail = mark_shape(mk, j, seq)
     ink = mk[5]
+    if mk[4] & MK_PIP and fr.fmt == "1bpp":
+        # (13.7, 2026-12-16) on 1bpp the pip's bars are the INVERSE of the
+        # ground under its point (R3D's r3_pipink): black where the card
+        # byte holding (x0, y0) has 4 lit pixels or more, else lit - lit
+        # off the view - so it shows over a lit or dithered hull and over
+        # black alike
+        on = pip_ink_lit(fr, mk[0], mk[1])
+        for r, a, b in spans:
+            for x in range(a, b):
+                fr.pdot(x, r, ink, on)
+        return
     for r, a, b in spans:
         for x in range(a, b):
             fr.dot(x, r, ink, record=False)

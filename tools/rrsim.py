@@ -2502,7 +2502,7 @@ def _skirm_spawn(st, enemy):
 
 
 def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
-               dist=ARRIVE_HU, nav=None, enemy=None, ptier=0):
+               dist=ARRIVE_HU, nav=None, enemy=None, ptier=0, pgun=0):
     """A SYSTEM flight's start (RR_SIMVER 8): no enemy, the local object of
     POI kind `kind` (0: none - open space) dead ahead at `dist` hu, flags
     SF_SYS. `nav`: the NAV block as NAV left it (FLT does not touch it
@@ -2512,10 +2512,13 @@ def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
     ahead) - the NAV block's spawn record written over. `ptier` (REGULUS-
     SPEC 18.26.5.1: SETUP's PLAYER TIER, 1..3; 0 STOCK) flies the class as
     rrship.skirm_fit's record - what FLT's fl_shipin derives from the
-    record SHL's sh_ptfit leaves in the skirmish's RUN block."""
-    if ptier:
+    record SHL's sh_ptfit leaves in the skirmish's RUN block. `pgun`
+    (18.26.5.1's GUN, 2026-12-16: SETUP's G, a weapon id of
+    rrship.skirm_gunsel's; 0 the stock) the GUN mount's weapon - a record
+    at any tier, STOCK's too."""
+    if ptier or pgun:
         import rrship
-        player = rrship.skirm_fit(player_class(player), ptier)
+        player = rrship.skirm_fit(player_class(player), ptier, pgun)
     st = _new_player(player, seed)
     st.flags = SF_SYS
     if nav is not None:
@@ -6387,12 +6390,13 @@ def selfcheck():
             for k in range(_RS.CLASS_N):
                 fresh = pack(new_system(k, kind=0))
                 for g in range(_RS.SKIRM_TIER_MAX + 1):
-                    run = bytearray(_RS.skirm_run(k, g, _G.run_at(_G.RUN_SAVED)))
+                  for gun in [0] + _RS.skirm_gunsel(k):     # (18.26.5.1's GUN)
+                    run = bytearray(_RS.skirm_run(k, g, _G.run_at(_G.RUN_SAVED), gun))
                     if not jink:            # (the red arm: no JINK in the block)
                         run[_RS.run3_at('run_perks') + _RS.PK_JINK // 8] = 0
                     run = bytes(run)
                     want = _G.ship_apply(_G.ship_derive(fresh, run, k), run, k)
-                    if pack(new_system(k, kind=0, ptier=g)) != want[:STATE_SIZE]:
+                    if pack(new_system(k, kind=0, ptier=g, pgun=gun)) != want[:STATE_SIZE]:
                         return 'class %d grade %d' % (k, g)
             return None
         bad = skirm_ok()
