@@ -66,7 +66,7 @@ static uint8_t stage_pal[768];
 static uint8_t g_pal6[256][3];
 static uint8_t g_pal8[256][3];
 static uint8_t g_pal_changed = 1;
-static uint8_t g_pal_valid   = 0;
+static uint8_t g_lut_valid   = 0;   /* bit (1 << fmt): that format's LUT matches g_pal8 */
 static uint8_t g_last_fmt    = 0xFF;
 
 static os88_sysinfo_t g_info;
@@ -125,18 +125,33 @@ static uint8_t nearest_pal16(int r, int g, int b)
     return (uint8_t)best;
 }
 
-static void rebuild_palette_luts(void)
+/* Rebuild only the table the presented format reads; VGA13 needs none */
+static void rebuild_palette_luts(uint8_t fmt)
 {
-    for (int i = 0; i < 256; i++) {
-        int r = g_pal8[i][0];
-        int g = g_pal8[i][1];
-        int b = g_pal8[i][2];
-        mono_luma[i] = (uint8_t)((r * 77 + g * 150 + b * 29) >> 8);
-        for (int m = 0; m < 16; m++) {
-            int off = (int)bayer4[m] * 3;
-            vga4_dith[i][m] = nearest_pal16(r + off, g + off, b + off);
+    g_lut_valid |= (uint8_t)(1u << fmt);
+    if (fmt == OS88_FMT_MONO1) {
+        for (int i = 0; i < 256; i++) {
+            int r = g_pal8[i][0];
+            int g = g_pal8[i][1];
+            int b = g_pal8[i][2];
+            mono_luma[i] = (uint8_t)((r * 77 + g * 150 + b * 29) >> 8);
         }
+        return;
     }
+    if (fmt == OS88_FMT_VGA4) {
+        for (int i = 0; i < 256; i++) {
+            int r = g_pal8[i][0];
+            int g = g_pal8[i][1];
+            int b = g_pal8[i][2];
+            for (int m = 0; m < 16; m++) {
+                int off = (int)bayer4[m] * 3;
+                vga4_dith[i][m] = nearest_pal16(r + off, g + off, b + off);
+            }
+        }
+        return;
+    }
+    if (fmt != OS88_FMT_VESA8)
+        return;
 
     for (int i = 0; i < 240; i++) {
         stage_pal[i * 3 + 0] = g_pal8[i][0];
@@ -156,7 +171,6 @@ static void rebuild_palette_luts(void)
         }
         vesa8_lut[i] = (uint8_t)(best + 16);
     }
-    g_pal_valid = 1;
 }
 
 /* --- Keyboard & Mouse ------------------------------------------------------ */
@@ -331,11 +345,8 @@ uint32_t getticks(void)
 /* --- Frame presentation ---------------------------------------------------- */
 static void present_frame(void)
 {
-    int need_pal = g_pal_changed || !g_pal_valid;
-    if (need_pal) {
-        rebuild_palette_luts();
-        g_pal_changed = 0;
-    }
+    int need_pal = g_pal_changed;
+    g_pal_changed = 0;
 
     uint8_t fmt;
     if (g_in_fsx) {
@@ -347,6 +358,8 @@ static void present_frame(void)
     } else {
         fmt = OS88_FMT_VGA4;
     }
+    if (!(g_lut_valid & (1u << fmt)))
+        rebuild_palette_luts(fmt);
 
     int pal_dirty = need_pal || (fmt != g_last_fmt);
     g_last_fmt = fmt;
@@ -492,6 +505,7 @@ int VBE_setPalette(uint8_t *palettebuffer)
         g_pal8[i][2] = (uint8_t)((b << 2) | (b >> 4));
     }
     g_pal_changed = 1;
+    g_lut_valid = 0;
     return 1;
 }
 

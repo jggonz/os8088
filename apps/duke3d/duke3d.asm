@@ -855,7 +855,7 @@ dk_host_cb:
 
 ; --- HC_YIELD: yield to other tasks (only outside fullscreen bracket) --------
 .hc_yield:
-    cmp byte [dk_in_fsx], 0
+    cmp byte [dk_bracket], 0
     jne .ret0
     call OSAPI_TASK_YIELD
     jmp short .ret0
@@ -1305,6 +1305,8 @@ dk_host_cb:
     mov byte [dk_vesa_pal_dirty], 1
 
 .pres_win_go:
+    cmp byte [dk_bracket], 0        ; Alt+Enter out, still Mode 13h (SPEC.md
+    jne .ret0                       ; 53.7): stage only, restore's dk_paint draws
     call OSAPI_GFX_LOCK
     mov bx, [dk_win]
     call OSAPI_WM_CLIP_SET
@@ -1353,7 +1355,7 @@ cpu 8086
 
 ; --- HC_SET_TITLE ------------------------------------------------------------
 .hc_title:
-    cmp byte [dk_in_fsx], 0
+    cmp byte [dk_bracket], 0
     jne .ret0
     mov ax, [dk_hc_a1]
     mov dx, [dk_hc_a1 + 2]
@@ -1914,9 +1916,13 @@ dk_enter_fsx:
     mov dx, 1 << FSXM_VGA13
     call fsxw_pick
     jc .out
-    mov ax, dk_fsx_proc
+    call OSAPI_GFX_LOCK             ; W_ONWAKE holds none; fsx_run wants it
+    mov ax, dk_fsx_proc             ; held (SPEC.md 53.1, 53.6)
     mov cl, 0
     call OSAPI_FSX_RUN
+    pushf
+    call OSAPI_GFX_UNLOCK
+    popf
 .out:
     pop dx
     pop cx
@@ -1943,12 +1949,18 @@ dk_fsx_proc:
     OS88_ALTENTER_SEED
 
     mov byte [dk_in_fsx], 1
+    mov byte [dk_bracket], 1
     mov ax, DUKE_CMD_FSX_LOOP
     call dk_call32
     jnc .ran
     call dk_fault_line
 .ran:
     mov byte [dk_in_fsx], 0
+    mov byte [dk_bracket], 0
+    mov byte [dk_vesa_pal_dirty], 1 ; mode set reloads DAC 0..15 only
+    cmp byte [dk_last_fmt], OS88_FMT_VGA13
+    jne .out
+    mov byte [dk_has_frame], 0      ; quit/fault: no windowed frame staged
 
 .out:
     pop es
@@ -2280,12 +2292,18 @@ dk_mw_hire:
     jne .r
     push ax
     push bx
+    cmp byte [dk_bracket], 0        ; in the bracket dk_enter_fsx holds the
+    jne .hold                       ; lock already, and it is not re-entrant
     call OSAPI_GFX_LOCK
+.hold:
     mov ax, dk_mworker
     mov bx, [dk_win]
     call OSAPI_TASK_SPAWN
     pushf
+    cmp byte [dk_bracket], 0
+    jne .held
     call OSAPI_GFX_UNLOCK
+.held:
     popf
     pop bx
     pop ax
@@ -2592,7 +2610,8 @@ dk_mwon         equ dk_mbank + 1
 dk_clast        equ dk_mwon + 1
 dk_cseed        equ dk_clast + 4
 dk_mone         equ dk_cseed + 1
-dk_bss_total    equ (dk_mone + 1) - os88_image_end
+dk_bracket      equ dk_mone + 1                 ; dk_fsx_proc's call32 is running
+dk_bss_total    equ (dk_bracket + 1) - os88_image_end
 
     OS88_BSS dk_bss_total
     OS88_IMAGE_END
