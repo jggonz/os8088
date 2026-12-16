@@ -4317,6 +4317,16 @@ SOAK = [
         "rrsim.work; red arms: the last pass's RRFS_WORKED nop'd, FLT's skim arm "
         "skipped",
         wants=("build/rrscr.bin", "build/rrflt.bin"), needs=("unicorn",)),
+    Row("t_regulus_plink", "soak", py("tests/unit/t_regulus_plink.py"), 1.0,
+        "REGULUS-SPEC 19.10.8 (2026-12-16): THE LINK FOLLOWS THE LIST - FLT's "
+        "assembled fl_things, fl_plink, fl_slink and fl_thnew (rrflt.bin) under "
+        "unicorn's 8086: a field dropped by the empty rule on the tick a pod "
+        "behind it is taken (RRSL_PICK 2) - no thing stands, EVT_PICK 0; a load "
+        "from the field behind it (RRSL_SALV 2) lands on it, EVT_SALVAGE 0; a "
+        "request before the moved place untouched; fl_thnew over the oldest "
+        "takes its request with it; no request writes nothing. Red arm in the "
+        "row: fl_lgone's call in fl_tdrop NOP'd fails the first two",
+        wants=("build/rrflt.bin", "build/rrscr.bin"), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
         "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "
@@ -5506,6 +5516,19 @@ SOAK = [
         "selection's (the pod there); the local scan's RANGE the real distance "
         "(rrnav.here_range); the gunship killed, HERE poked to none: S is the "
         "DEBRIS FIELD's scan, LOADS and SCRAP rrship.field_lines",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-race", "soak", py("tests/regulusholdrace.py"), 45.0,
+        "REGULUS-SPEC 19.10.8 (2026-12-16; the owner's freeze report: R, the "
+        "field gone, the pod taken, I): on the 5150's lone Hercules and the XT's "
+        "VGA, a NEW RUN left docked - A. at SCR's frame entry (a breakpoint) a "
+        "field whose last load has ended and a kill's pod the ship is inside: "
+        "CARGO TAKEN, FLT's next tick drops the field, then I after 0, 1, 3, 6 "
+        "ticks - the HOLD opens and its frames run, the pod's cargo in the hold "
+        "ONCE (RED before the fix: twice, the pod standing after the pick) and no "
+        "thing after; B. the owner's sequence, R at a kill's field with its pod "
+        "just past it at a crawl (three spacings), I 2 ticks after CARGO TAKEN: "
+        "the HOLD runs, the cargo once",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,

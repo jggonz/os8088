@@ -1175,6 +1175,8 @@ fl_thnew:
     mov si, di
     jmp short .o
 .got:
+    xor ah, ah                      ; (2026-12-16) a thing REPLACED: a link
+    call fl_lgone                   ; request naming it is dropped
     push es
     push ds
     pop es
@@ -2727,6 +2729,8 @@ fl_things:
 ; fl_tdrop - rrsim thing_drop(): the thing at SI is gone, the ones after it
 ; move down a place and the last is cleared. Keeps SI, BP.
 fl_tdrop:
+    mov ah, 1                       ; (2026-12-16) the link's requests follow
+    call fl_lgone                   ; the things that move down
     push si
     push es
     push ds
@@ -2742,6 +2746,51 @@ fl_tdrop:
     rep stosb
     pop es
     pop si
+    ret
+
+; fl_lgone - THE LINK FOLLOWS THE LIST (2026-12-16, REGULUS-SPEC 19.10.8):
+; SI -> a thing DROPPED (AH = 1: the ones after it move down a place) or
+; REPLACED (AH = 0). SCR's requests that name a thing by its place - RRSL_PICK
+; (a pod taken) and RRSL_SALV's thing form (a field's load) - are applied at
+; the END of the next tick, after its things have moved: a request naming
+; this thing is dropped, one naming a thing after it moves down with it. The
+; owner's report: a field's last load ended (the field dropped) on the tick a
+; pod behind it was taken - the pick named the empty place, the pod stood,
+; and SCR took its cargo a second time. ES = ours. Keeps all but the flags
+fl_lgone:
+    push ax
+    push bx
+    push cx
+    push es
+    mov ch, ah                      ; CH = 1 dropped, 0 replaced
+    mov ax, si
+    sub ax, FS_thing - FST_SIZE
+    mov bl, FST_SIZE
+    div bl
+    mov cl, al                      ; CL = the thing + 1
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov bx, RRSL + RRSL_PICK
+    call .one
+    mov bx, RRSL + RRSL_SALV
+    call .one
+    pop es
+    pop cx
+    pop bx
+    pop ax
+    ret
+.one:
+    mov al, [es:bx]
+    cmp al, cl
+    jb .x                           ; (none, or a thing before it)
+    je .z                           ; (this thing: gone with it)
+    cmp al, FSALV_LOCAL
+    jae .x                          ; (RRSL_SALV's local object: no thing)
+    sub al, ch                      ; (after it: where it moved)
+    mov [es:bx], al
+    ret
+.z:
+    mov byte [es:bx], 0
+.x:
     ret
 
 ; fl_sloads - SI -> a field: CL = (rrsim salv_loads - 1) << 3, TF_LOADS'
