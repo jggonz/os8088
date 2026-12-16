@@ -262590,6 +262590,105 @@ image's `w16_mparsei`); part 9 +430 (kern_mega 43,305 -> 43,735; real mode
 Rows: `win16menu` and the WordPerfect boot rows that draw its menus; a fixture
 for the message sequence is not written.
 
+#### 124.34.11 Dialogs ask WM_CTLCOLOR; a dialog's own control gets WM_NCCREATE *(WIN16-WPWIN UI, dlg2)*
+
+**WM_CTLCOLOR (U8).** On Windows 3.1, DefDlgProc erases a dialog with the brush
+its procedure answers `WM_CTLCOLOR` (CTLCOLOR_DLG) with, and every static,
+button, check box and group box sends `WM_CTLCOLOR` to its parent before it
+paints and paints on the brush it gets. WordPerfect answers through the
+helper its dialog procedures share (`WPCSHAR1` segment 20, 0B92h): for
+CTLCOLOR_BTN, _DLG, _STATIC and _SCROLLBAR a `CreateSolidBrush(C0C0C0h)` made
+at start-up when `GetDeviceCaps(NUMCOLORS)` is above 2 (the stock white brush on
+a two-colour display), with `SetBkMode(TRANSPARENT)`, and `GetStockObject
+(WHITE_BRUSH)` for CTLCOLOR_EDIT, _LISTBOX and _MSGBOX. WIN16 sent no
+`WM_CTLCOLOR`, so its dialogs were white.
+
+WIN16's controls paint inside WIN16, where a send to the program and a wait
+for its answer cannot fit between two fills, so a dialog asks once per
+type and keeps the answers. At a dialog's first `WM_PAINT` or `WM_ERASEBKGND` that
+reaches DefDlgProc's default (`w16d_ddef`), `w16s_cask` (part 9,
+`apps/win16/w16ctlc.inc`) sends the dialog window `WM_CTLCOLOR` with
+wParam 0 (no DC) and lParam MAKELONG(the dialog's HWND, type), for
+CTLCOLOR_DLG, then _STATIC, then _BTN. The continuation `w16s_ccol` keeps
+each answer, then sends the paint or erase that was waiting:
+
+- CTLCOLOR_DLG: a brush that is not 0 becomes the dialog's own brush
+  (`W16W_HBR`), which `w16_erasebg` erases with.
+- _STATIC and _BTN: the brush's colour (`w16_brcol`, W16_NOCOL for 0) goes in the
+  dialog's record at `WD_CCOL` + type (`W16W_EXTRA` + 13.., bytes Windows'
+  DLGWINDOWEXTRA keeps for itself). `WD_CASK` (`W16W_EXTRA` + 12) is 2 once
+  all three are answered.
+
+A control draws its ground in `W16D_GND`, a COLOR_* of the controls' own that
+`w16d_syscol` resolves through `w16d_gnd`. If the parent is a dialog that has
+answered, the colour is its answer for the control's kind (a static's
+CTLCOLOR_STATIC, any button's CTLCOLOR_BTN). Otherwise it is COLOR_WINDOW's,
+DefWindowProc's default. The sites that use it are a static's text ground,
+the rest of its rectangle and an SS_ICON's see-through pixels; a push
+button's four corners; a group box's caption ground; and a check box's or
+radio button's ground, caption ground, gap and the inside of the box. On
+Windows 3.1 the box is grey inside on WordPerfect's grey, as measured. Edits,
+list boxes and SS_WHITE*/BLACK*/GRAY* keep their system colours (WordPerfect
+answers white for the first two). The drawing parameters of an answer (the
+DC's text colour and background mode) are not taken: no DC is passed.
+WordPerfect's own message box (`WPCSHAR1` dialog 200, `DBMMBOXDLGPROC`, the
+"Save changes to Document1?" box) paints itself with BeginPaint, so its ask
+comes from the `WM_ERASEBKGND` that BeginPaint sends.
+
+**WM_NCCREATE for a dialog's control of the program's class (U9).**
+WordPerfect's Open File dialog (`WPCSHAR4` dialog 101) names class `DBM_PopDown`
+for its Options control. `WPCSHAR1` registers that class (segment 15, the class
+procedure `DBMPOPUPBFRAMEWNDPROC`, segment 22). In `WM_NCCREATE` the procedure
+creates a BUTTON child over its whole client and subclasses it with
+`DBMPOPUPBSUBCLASSWNDPROC`. The subclass draws the button through the
+button's old procedure (WIN16's stub) after `BM_SETSTATE(0)`. It then draws
+the caption with `DrawText` (5 pixels in, `DT_VCENTER | DT_SINGLELINE`) and the
+arrow by `BitBlt` (ROP B8074Ah). Clicked, it opens a `TrackPopupMenu` of
+Delete..., Copy..., Move/Rename..., Find Files..., Create Directory... and
+Remove Directory..., as on Windows 3.1. WIN16 sent such a control only
+`WM_CREATE` (§124.22.12), so the button never existed. `w16d_owecr` now
+sends `WM_NCCREATE`, then `WM_CREATE`, each with the CREATESTRUCT. Bit 15
+of the continuation's word marks the `WM_NCCREATE` answer (`w16d_cc`). An
+answer of FALSE is not a refusal, as -1 from `WM_CREATE` is not.
+
+**Dialog units are rounded.** Windows converts a template's units with
+`MulDiv`, which rounds: x * 7 / 4 in a DS_SETFONT dialog (§124.22.17) and
+y * rows / 8. `w16d_dux` and `w16d_duy` truncated. Open File's 38-unit
+buttons were 66 pixels wide against Windows' 67, and its 129-unit edit
+225 against 226. A check box's square is the display's size, as the display
+driver's bitmap is: the system font's rows (13 on VGA) in any face. It was the
+current face's rows less 3, 10 on VGA in WordPerfect's dialog face.
+
+**Measured on VGA against Windows 3.1 (Open File).** The static labels,
+check boxes, the edit, the Directories list and the four buttons fall on the
+same pixels, once the client origins are aligned. The os8088 frame is os8088's
+(§124.34 scope), so the dialog's outer edge differs. The differences that
+remain are not this section's:
+
+- The Files list's row pitch (WordPerfect's `WM_SETFONT` on a list box:
+  the font items).
+- The faces of "Options" and "c:\wpwin": the dialog face's weight.
+- `DrawText` does not underline a prefixed letter, so Options' "t" has no
+  underline.
+
+**Open.** The popup Options opens is drawn into WIN16's main window, under
+the dialog's os8088 window. Choosing from it, or pressing Esc, faults
+WordPerfect ("WPWIN 0D at 10BC:084A"). The Open File dialog belongs to the
+second task, WPWINFIL.EXE. The menu loop's callbacks come in on the main
+window and make WPWIN the current task (`w16t_cbin`), and `w16_mhpost`
+resumes the `TrackPopupMenu` caller's frame on WPWIN's stack. That fix is
+the menu loop's (DECISIONS D11). WordPerfect's message box draws its "?" in
+light blue where Windows draws it green: not looked at.
+
+Cost (from 84fc6d836): image +9, bss 0 on both arms. Part 3 is +136 on
+kern_mega (64,742 -> 64,878) and +136 in real mode (64,002 -> 64,138). Part 9 is
++169 on both arms (kern_mega 43,735 -> 43,904; real mode 22,149 -> 22,318).
+
+Rows (not run here): `win16cdlg`, `win16ctlproc`, `win16megactlproc`,
+`win16wpctl`, `win16wpmbox`, `win16samples`, `win16calc`, `win16pbrush` and
+`win16write`, whose dialogs are drawn. A dialog's pixel positions move by at
+most one where units round up.
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
