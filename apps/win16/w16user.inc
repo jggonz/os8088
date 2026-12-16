@@ -1031,7 +1031,10 @@ w16_moveto:
     jnz .child
     mov ax, [bx + W16W_OSW]
     cmp ax, [w16_win]
-    jne .one                        ; a second top-level stays as it is made
+    je .own
+    TCALL w16i_topmove              ; a second top-level not yet shown goes
+    jmp short .one                  ;   where it is moved to (124.34.8); one
+.own:                               ;   shown stays as it is made
     test byte [w16_mvfl], SWP_NOSIZE
     jnz .one
     test word [bx + W16W_STYLE + 2], WS_MINIMIZE_HI
@@ -1059,6 +1062,10 @@ w16_moveto:
     mov ax, [w16_mvcy]
     mov [bx + W16W_CY], ax
 .inval:
+    cmp byte [bx + W16W_KIND], W16Q_MDI
+    jne .nm
+    TCALL w16i_refit                ; a maximized child follows its client
+.nm:
     xor ax, ax
     xor cx, cx
     mov dx, 0x7FFF
@@ -1168,6 +1175,7 @@ w16_wndfree:
 ; SW_RESTORE on a window created minimized restores it, with WM_SIZE, at the
 ; size CreateWindow gave it - what Windows 3.0 does (PUMP.EXE).
 SW_SHOWNORMAL equ 1
+SW_SHOWMAXIMIZED equ 3
 SW_RESTORE  equ 9
 
 w16u_showwnd:
@@ -1198,6 +1206,10 @@ w16u_showwnd:
     jmp short .done
 .show:
     or byte [bx + W16W_FLAGS], W16WF_VIS
+    cmp dx, SW_SHOWMAXIMIZED        ; WIN16's own window fills the desktop's
+    jne .nz                         ;   band (SPEC.md 124.34.8)
+    TCALL w16i_zoom
+.nz:
     or di, di
     jnz .shown
     test word [bx + W16W_STYLE + 2], WS_CHILD_HI | WS_MINIMIZE_HI
