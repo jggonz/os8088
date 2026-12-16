@@ -485,6 +485,11 @@ its own pass, `RR_SIMVER`, recordings and measurement.
   standing - so the cheapest possible buy (0.69) is always above the sell.
   It reaches every non-trade item (weapons, utilities, parts; SCRAP keeps
   the yard's 150%), so it is the economy's to decide with the utilities.
+  **R1 DONE 2026-12-16, not as proposed** (REGULUS-SPEC 19.18.16.2): the
+  owner refused the flat 65% ("I do want there to be a benefit for
+  improved relations"). Equipment now sells for 76% + 3% a standing band
+  of its value (70..85%, no level, no draw) and is never asked for under
+  90% of it - the dearest sale anywhere 94% of the cheapest buy.
 - **Loot: selling a drop versus using it.** A drop's value is its
   resale. At the proposed prices a kill's weapon drop is worth less from
   tier 3 (VIGIL ~410, PALL ~375, SERPENTINE ~225 sold), and SCEPTRE stays

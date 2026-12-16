@@ -162,6 +162,7 @@ st_oaf      equ st_od1 + 2      ; dw x 2: the span above's
 st_oat      equ st_oaf + 2
 st_ohd      equ st_oat + 2      ; dd the breaches before a REPAIR
 st_ci       equ st_ohd + 4      ; db the class's index
+st_spct     equ st_ci + 1       ; db (19.18.16.2) the % of EQUIPMENT's value paid
 st_nmb      equ st_ci + 2       ; 8: its name, NUL-ended
 st_lvl      equ st_nmb + 8      ; dw THE STATION (19.18, st_srec): the price
 st_tier     equ st_lvl + 2      ;   level, the tier, its POI, model, faction,

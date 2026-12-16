@@ -40,7 +40,10 @@ One boot, the 5150's CGA, by keys throughout (two pokes where named):
      end FROZEN, FSF_SKIRM - a SYSTEM flight's would dissolve), Enter:
      SETUP; Enter again: another skirmish, at ANOTHER place (another
      seed), the PLAYER TIER still 3; Esc: SETUP, Up to the YOU row and T
-     on to TIER 5 and once more: STOCK again (sh_ptier 0; 12.7.5.3); Esc: the title;
+     on to TIER 5 and once more: STOCK again (sh_ptier 0; 12.7.5.3); G on the
+     KITE (STOCK: nothing else fits), Right (CORSAIR), G through its guns
+     and back to STOCK, a class change resets it (18.26.5.1's GUN,
+     2026-12-16: gun_keys); Esc: the title;
      Between the first skirmish's check and the poke: the fight flown
      546 ticks (15 s) - SCR's hail (nv_hk) empty and the message line free
      of C:ANSWER throughout (REGULUS-SPEC 18.26.5 5, the owner 2026-12-13:
@@ -217,6 +220,40 @@ def skirmish(m, p, what):
     return P
 
 
+def gun_keys(m, p):
+    """(18.26.5.1's GUN, 2026-12-16) the YOU row's G: on a KITE (whose GUN
+    mount takes nothing but its stock FLINT) G stays STOCK and the hint
+    names FLN; Right x1 (CORSAIR): G steps rrship.skirm_gunsel's guns in
+    order (sh_pgun, the hint's label), the last G back to STOCK; and a class
+    change (Left) puts the GUN back to STOCK. (Its flight: t_regulus_save's
+    shl_ptier runs SETUP's Enter on every class, gun and three tiers.)"""
+    import rrship as R
+    lab = lambda: bytes(shl_byte(m, p, "sh_s_shyou+%d" % k) for k in (7, 8, 9)).decode()
+    key(p, "KeyG", 8)
+    check(shl_byte(m, p, "sh_pgun") == 0 and lab() == "FLN",
+          "0. G on a KITE: sh_pgun %d (want 0: nothing else fits), the hint's gun %r (FLN)"
+          % (shl_byte(m, p, "sh_pgun"), lab()))
+    key(p, "ArrowRight", 8)             # KITE -> CORSAIR
+    want = R.skirm_gunsel(R.CLASS_NAMES.index("CORSAIR"))
+    got = []
+    for w in want[:3]:
+        key(p, "KeyG", 8)
+        got.append((shl_byte(m, p, "sh_pgun"), lab()))
+    check(got == [(w, R.WEAPONS[w]["label"]) for w in want[:3]],
+          "0. G x3 on a CORSAIR: %r (want %r)"
+          % (got, [(w, R.WEAPONS[w]["label"]) for w in want[:3]]))
+    for _ in want[3:]:
+        key(p, "KeyG", 8)
+    key(p, "KeyG", 8)
+    check(shl_byte(m, p, "sh_pgun") == 0 and lab() == "FLN",
+          "0. G past the CORSAIR's last gun: STOCK (sh_pgun %d, the hint %r)"
+          % (shl_byte(m, p, "sh_pgun"), lab()))
+    key(p, "KeyG", 8)
+    key(p, "ArrowLeft", 8)              # CORSAIR -> KITE: the GUN STOCK again
+    check(shl_byte(m, p, "sh_pgun") == 0,
+          "0. a class change puts the GUN back to STOCK: sh_pgun %d" % shl_byte(m, p, "sh_pgun"))
+
+
 def no_hail(m, p, what, ticks=546):
     """REGULUS-SPEC 18.26.5 5 (the owner, 2026-12-13: "I'm getting HAILED in
     QUICK SKIRMISH"): the skirmish flown on `ticks` ticks (15 s, a hail's
@@ -268,9 +305,9 @@ def main():
         for _ in range(PTIER):          # (18.26.5.1) T: the PLAYER TIER
             key(p, "KeyT", 8)
         check(shl_byte(m, p, "sh_ptier") == PTIER
-              and shl_byte(m, p, "sh_s_shtier+5") == ord("0") + PTIER,
+              and shl_byte(m, p, "sh_s_shyou+5") == ord("0") + PTIER,
               "0. T x%d on the YOU row: SHL's sh_ptier %d, the hint's digit %r (want 'TIER %d')"
-              % (PTIER, shl_byte(m, p, "sh_ptier"), chr(shl_byte(m, p, "sh_s_shtier+5")), PTIER))
+              % (PTIER, shl_byte(m, p, "sh_ptier"), chr(shl_byte(m, p, "sh_s_shyou+5")), PTIER))
         key(p, "ArrowDown", 8)          # ENEMY: GUNSHIP -> PICKET
         for _ in range(3):
             key(p, "ArrowRight", 8)
@@ -324,6 +361,7 @@ def main():
         check(seen == list(range(PTIER + 1, _RS.SKIRM_TIER_MAX + 1)) + [0],
               "0. the YOU row's T after TIER %d: %s, then STOCK (sh_ptier %r)"
               % (PTIER, ', '.join('TIER %d' % g for g in range(PTIER + 1, _RS.SKIRM_TIER_MAX + 1)), seen))
+        gun_keys(m, p)
         M.keystroke(m, "Escape")
         if not in_mode(p, K["RRMO_TITLE"], "0. Esc: the title"):
             return

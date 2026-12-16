@@ -521,15 +521,19 @@ class PathRun(P.Run):
         """the hold's goods at what a station here would pay (A.1): an
         item's value x STN_NUM sell % x this system's price level - the
         mission crates nothing (rrship.sell_price's rule without a
-        station's own +-12% vary)"""
+        station's own +-12% vary); EQUIPMENT (19.18.16.2) at a neutral
+        standing's % of its value, no level"""
         lv = SH.STN_NUM['level'][min(7, self.g['nodes'][self.node]['tier'])]
-        v = 0
+        v = e = 0
         for it, n in (self.v['hold'] if hold is None else hold):
             if not it or SH.is_msn_item(it):
                 continue
             x = SH.item(it, self.v.get('arm')) if it >= SH.I_ARMOURY else SH.ITEMS[it]
-            v += x['value'] * (1 if it >= SH.I_ARMOURY else n)
-        return v * SH.STN_NUM['sell'] * lv // 10000
+            if it >= SH.I_ARMOURY or SH.is_equip(it):
+                e += x['value'] * (1 if it >= SH.I_ARMOURY else n)
+            else:
+                v += x['value'] * n
+        return v * SH.STN_NUM['sell'] * lv // 10000 + e * SH.sell_eq({}) // 100
 
     def book(self, k, v):
         """an item value acquired, booked to source k (A.1)"""

@@ -11219,8 +11219,8 @@ one - SAKER, SERPENTINE; never a beam, a gun or a missile) and the enemy
 fighting (`FSF_ENEMY`, no result), FRAME publishes the point where a bolt
 fired now meets the enemy, as the packet's LAST mark: kind `RRMK_PIP`, head
 and tail the same pixel, in the tracers' ink (`INK_DOT`: cyan on CGA, where
-the crosshair and the hulls are white; the beams' cyan on mode 0Dh; lit on
-Hercules). R3D draws it as two 3-pixel bars, the rows above and below the
+the crosshair and the hulls are white; the beams' cyan on mode 0Dh; on
+Hercules the ground's INVERSE, below). R3D draws it as two 3-pixel bars, the rows above and below the
 point, the point's own row left clear (`r3_mkpip`; `rrrender.MARK_SHAPES`'s
 `pip`), and no tail. It is a mark like a missile's, so it is erased and
 listed as a line's piece (11.3): nothing on the view is drawn twice for it
@@ -11279,6 +11279,50 @@ rrexact's FX pip scenes (over a ship and the crosshair, moved, beside a
 missile, at the view's edges) on all four cores exactly as rrrender;
 `t_regulus_pip` is the reference's own sense (above, the guards, the
 packet, and 26.17.3's PERSON).
+
+**HERCULES: THE GROUND'S INVERSE (2026-12-16; normative:
+`tools/rrrender.py` `pip_ink_lit`, `draw_mark`; R3D's `r3_pipink`, in the
+1bpp builds R3D and R3DH only).** The owner: *"The pip is good; though
+maybe we could invert it on herc so it stands out a bit more."* Lit on a
+lit hull, the pip was lost on Hercules. On 1bpp the bars are now the
+inverse of the ground UNDER THE POINT, read once a pip after the meshes
+and lines are drawn: R3D counts the lit pixels of the card byte holding
+the point (row y0 - the row the bars leave clear, so the pip never reads
+itself) - **4 or more: the bars BLACK, else LIT**; a point off the view:
+lit. Black on a lit hull and on every dither from the 50% checker up (a
+solid run of three is a run a checker never has), lit on black space and
+a thin dither. The bars are then `r3_span`'s like every mark's - the
+mark's four pattern bytes (`r3_lpat`) set to 00h or FFh - so the erase,
+the piece and the list are a missile's, unchanged.
+
+A per-pixel XOR was built and measured first (`r3_xspan`, two bytes XORed
+a bar): it is no dearer, but over the 50% checker - most of a Hercules
+hull at fighting range - XOR turns the bar into the checker's other phase
+and the pip all but disappears (MartyPC's glass, the bench below). The
+inverse of the ground is a SOLID run of three in every case, so it shows
+on all of them; it is cheaper in bytes too (a table-less count, the span
+reused). CGA (the cyan dot over white hulls) and mode 0Dh are unchanged.
+
+**What it costs** (MartyPC, the 5150's Hercules, `rrbench.py run h`,
+`RRBFIT=corsair.skr`, area EMPTY, 116 frames, a pip in every one, against
+the lit pip before it, frame by frame): **W2's draw -0.3k cycles a frame**
+(292.4k mean), the frame -1.0k (379.6k) - within the run's noise (the two
+runs' packets differ in a few bytes in 16 frames, the sound's -0.7k is
+none of R3D's). By the instructions `r3_pipink` is ~0.3k a frame (one
+byte, an 8-step count): no measurable cost. Bytes: R3D +66 (31,606 ->
+31,672) and R3DH +66 (31,566 -> 31,632; its need 44,891 -> 44,957, the
+lone Hercules' W2 piece 44,960); R3DC and R3DP the same size and code,
+their bss placed past R3D's image (`R3_BSS0`) and so moved with it.
+REGULUS NEEDS unchanged (445 KB).
+
+**Checked.** `t_regulus_pip`: over black and a thin dither the bars are
+lit, over a lit hull, the 50% checker both ways and a dense dither black,
+every bar pixel the pip's ink and nothing else touched, off the view lit
+(RED ARM: the pip in its DOT colour leaves a lit hull unchanged - the
+owner's report; the ink always lit fails the checker and the hull);
+`regulusexact` draws rrexact's FX pip scenes on both 1bpp cores (R3D into
+COMPOSE, R3DH into the hidden page) as `rrrender` - the pip over the
+raider's hull takes the BLACK branch, the moved and edge pips the lit one.
 
 ## 14. Sound (SND, slot S)
 
@@ -11995,7 +12039,7 @@ the card outside the view and the present copies the view.
 | in | key | goes to |
 |---|---|---|
 | `TITLE` | Enter / O / Esc / 20 s (728 ticks) with no key | `SETUP` / the OPTIONS page (15.7) / quits / `DEMO` |
-| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; T: the row's TIER (YOU 0 STOCK..5, 18.26.5.1, 12.7.5.3; the ENEMY 0..7, 26.11); L: the enemy's livery; Enter / Esc | -, -, -, -, `FLIGHT` / `TITLE` |
+| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; T: the row's TIER (YOU 0 STOCK..5, 18.26.5.1, 12.7.5.3; the ENEMY 0..7, 26.11); G: the YOU row's GUN (STOCK, then every gun its GUN mount takes, 18.26.5.1's GUN); L: the enemy's livery; Enter / Esc | -, -, -, -, `FLIGHT` / `TITLE` |
 | `FLIGHT` | Esc / F9 / F1, F2 (a graphics option, 15.7); the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / - / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
@@ -21250,6 +21294,56 @@ never live at once. So SHL needs 40,463 of slot M1's 40,464 (idle 4 -> 1;
 the slot does not move). FLT **+4** (23,730 -> 23,734; W1 idle 10 -> 6).
 REGULUS NEEDS unchanged (425 KB of 454).
 
+**THE YOU ROW's GUN (2026-12-16; normative: `tools/rrship.py`
+`skirm_gunsel`, `skirm_fit`'s and `skirm_run`'s `gun`; `tools/rrsim.py`
+`new_system`'s `pgun`).** The owner: *"I have not done balance tests on
+most of the other weapons due to needing to find them in a run. We
+probably need a way to set the primary weapon in skirmish, if we can do
+that cheaply."* On the YOU row **G** steps the GUN mount's weapon:
+**STOCK** (the class's own gun), then every weapon `mount_ok` puts on the
+class's GUN mount - its size or smaller, no missile, no AUTO - in id order
+but the stock one, then STOCK again (`sh_pgun`, SHL's bss after `sh_liv`:
+0 STOCK, else the weapon id; zeroed at INIT and by a class change, Left or
+Right on the YOU row, so a gun is always one the class takes). The mask is
+`rrshp_sgun` (a word a class, bit id - 1: every gun id is 1..16, which
+`emit-fence` asserts). A WREN, CORSAIR, PILGRIM or MAGPIE offers SKR VGL
+LSH THR FWL WRD SRP CST ARB COR SCP; the MASTIFF FLN in SKR's place, the
+ATLAS FLN in WRD's; the KITE's and LANTERN's GUN mounts are small and take
+only their FLINT, so G stays STOCK there. The YOU row's hint names the gun
+that will fly - `TIER n GUN |T| TIER |G| GUN |ENTER| FLY`, GUN its 3-letter
+label out of `rrshp_slab` (the stock's when STOCK) - its own string,
+`sh_s_shyou`, now that the two rows' hints differ by more than LIVERY (the
+ENEMY row's is `sh_s_shtier` whole: the NUL poke and `sh_shend` are gone).
+36 cells, inside CGA's 40.
+
+**What Enter writes.** A gun chosen writes the SHIP RECORD at any PLAYER
+TIER, STOCK's too: the GUN mount's byte is the chosen weapon, with RATE g,
+POWER g as above (`rd_derive` cleans a stat the weapon refuses - VIGIL's
+and THRESHER's RATE - as it would a run's). At grade 0 the record is the
+stock ship but the GUN: every upgrade byte is its stat at grade 0
+(nothing, `up_clean`'s), the DRIVE byte 0, no JINK, and the ALT mount's
+byte 0 - the STOCK missile and its class rack, not a named one's. STOCK
+with no gun writes no record, as before, so every recording, every row
+that sets a skirmish up and the attract demo are unchanged. Nothing in
+the record's layout moved: no `RR_ABI`, no `RR_SIMVER`, no save version.
+
+**Checked.** `t_regulus_save`'s `shl_ptier` runs SETUP's Enter under
+unicorn on every class at tiers 0..5 and on every gun the class offers at
+tiers 0, 2 and 5: the RUN block is `rrship.skirm_run(cls, g, gun=w)`'s and
+FLT's `fl_shipin` on it flies `rrsim.new_system(cls, ptier=g, pgun=w)`'s
+ship; RED ARM: `sh_pgun` read as 0 at the mount differs on every gun case.
+`rrsim --selfcheck`'s PLAYER TIER check runs every gun of every class and
+grade; `rrship --selfcheck`'s `skirm_problems` holds every gun flown at
+grades 0 and 5 (the ALT stock at 0); `regulus-skirmish-after-run` presses
+G on the glass (a KITE stays STOCK and names FLN; a CORSAIR steps SKR, VGL,
+LSH and wraps to STOCK; a class change resets it).
+
+**Bytes.** SHL image **+225** (28,795 -> 29,020): data +106 (`rrshp_sgun`
+16, `rrshp_slab` 48, `sh_s_shyou` 44, `sh_shend`'s 2 gone) and code +119
+(G's step, the hint's label, Enter's door and mount, the reset at a class
+change and at INIT); SHL's bss unchanged (11,369). Slot M1 40,176 ->
+40,400 (idle 11). REGULUS NEEDS unchanged (445 KB of 454).
+
 **DEBUG BUILD ONLY - QUICK SKIRMISH's END FIGHT (2026-12-14, TEMPORARY).**
 The owner: *"Can you make a temporary, DEBUG-BUILD-ONLY addition to quick
 skirmish that sets up the exact END fights?"* - the six pilots' end
@@ -25543,7 +25637,8 @@ station pays `sell`% (75) of its own price for an item.
 | REPAIR / REARM / OUTFIT / MARKET offered | draw under 240 / 208 / 160 / 224 (94 / 81 / 63 / 88%) | proposed |
 | the price level, tier 0-7 | 100, 104, 108, 112, 116, 120, 125, 130% | proposed |
 | an item's variation at one station | +-12% | proposed |
-| what a station pays | 75% of its own price | proposed |
+| what a station pays | 75% of its own price; EQUIPMENT (a weapon, utility or part) 76% + 3% a standing band of its VALUE, no level or draw (19.18.16.2) | proposed; 2026-12-16 the owner |
+| the least a station asks for EQUIPMENT | 90% of its value (`buy_floor`, 19.18.16.2) | the owner, 2026-12-16 |
 | what a RECYCLING YARD pays for SCRAP | 150% of that (19.18.12) | proposed, 2026-12-08 |
 | a good in a market's stock | draw under 176 (69%), each of the ten (19.18.16) | proposed |
 | one of the five goods more, where made / where wanted | the level - 20 / + 20 points (`g2bias`, 19.18.16) | proposed, 2026-12-09 |
@@ -25841,6 +25936,11 @@ hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 at a time (since 19.18.15 the QUANTITY of it LEFT and RIGHT chose), `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
 SALE`; an instance sold frees its ARMOURY entry. In flight the detail
 line's value is the item's own (no station there).
+
+*Amended 2026-12-16 (19.18.16.2): EQUIPMENT - a weapon, a utility, a part,
+an instance of one - is paid for at a % of its VALUE set by the standing
+alone (70..85%), and never asked for under 90% of it; the 75% above is
+what is left for SCRAP, ROCK and a good no role prices.*
 
 #### 19.18.8 Costs as measured
 
@@ -26608,6 +26708,96 @@ and pays that for it. An encounter's below-price trade (a PRIESTHOLE's
 sale) is a talk's, not a station's, and is unchanged. `rrship.py
 --selfcheck` now compares the two over every tier, a yard, three standings
 and a seed sweep (a red arm: `sell` at 100 fails it 31,100 times).
+
+*2026-12-16: that was ONE station. Across stations it did not hold - see
+19.18.16.2.*
+
+#### 19.18.16.2 Buy and sell never cross, anywhere (the owner, 2026-12-16; no ABI change)
+
+The owner, on R1 of docs/plans/REGULUS-WEAPON-PRICES-PLAN.md (a weapon
+bought cheap and sold dear selling for +72%): *"How is that happening?
+Faction friendliness is supposed to decrease prices/increase sale prices,
+but they should never 'cross'. Aka, at the top friendliness level what you
+buy should still sell back for a few percent less. I don't like 'flat 65%'
+and that wouldn't help for like, utilities - and I do want there to be a
+benefit for improved relations."*
+
+**How +72% arose.** 19.18.16.1's rule held at one station, but a station
+paid 75% of ITS OWN ask, and the ask moved three ways: the tier's level
+(100..130%), the item's draw at that station (-12..+12 points), and the
+faction's standing (24.10: x (16 - s >> 2) / 16, x 0.8125 trusted .. x
+1.125 at -7). So the SALE rose with everything that made the ask dear -
+including a WORSE standing, which made a hostile station pay more. The
+cheapest buy was tier 0, trusted, the draw -12: 100 x 13/16 = 81, less 12,
+**69% of value**; the dearest sale tier 7 at standing -7, the draw +12: 130
+x 18/16 = 146, plus 12, = 158 x 75% = **118.5% of value** - 1.72 x the buy.
+No perk took part (HAGGLER prices trade goods' roles only, 15.10.3).
+
+**The rule** (`rrship.sell_price`, `thing_price`, `item_price`, `sell_eq`;
+STN's `st_sunit`, `st_thprice`, `st_iprice`, `st_srec`). EQUIPMENT is the
+items flagged a part, a weapon or a utility - one run of ids, `I_EQ0` ..
+`I_EQ1 - 1` (STN tests the range) - and an ARMOURY instance of one:
+
+- a station PAYS **`sell_eq` + `sell_eqk` x the band** % of its VALUE (an
+  instance's: the bare value and half its upgrades', 12.7.5 as before),
+  the band the station's faction's standing >> 2 - the level's own step
+  (24.10), -2 at the dockable worst .. 3 trusted; no faction (a surface
+  market, out of a run): band 0. No tier level, no draw. A TANKER pays
+  `tanker_sell` (50%) of the value for anything, as F2 always said it did;
+- a station never ASKS less than **`buy_floor` (90%)** of its value: the
+  ask is as before (level x standing + draw) with that floor.
+
+| standing (band) | the ask's level, x | a sale, % of value |
+|---|---|---|
+| -7..-5 (-2) | 1.125 | 70 |
+| -4..-1 (-1) | 1.0625 | 73 |
+| 0..3 (0) | 1 | 76 |
+| 4..7 (1) | 0.9375 | 79 |
+| 8..11 (2) | 0.875 | 82 |
+| 12..15 (3, TRUSTED) | 0.8125 (never under 90% of value) | 85 |
+
+So the dearest sale anywhere, 85%, is 94% of the cheapest buy anywhere,
+90%: what is bought at the best standing sells back for 6% less at best,
+and standing moves a sale 15 points of value (70 to 85) and the ask's
+level from x 1.125 to x 0.8125. The floor binds only where the old ask
+was lowest - a trusted standing at the early tiers, the draw low - so a
+trusted buy at tier 0 is 90-93% rather than 69-93%; from tier 5 up the
+trusted ask (x 0.8125 of 120..130, +-12) is mostly above it. Upgrades'
+resale, half the ladder at most 85%, is under the ladder
+bought at the cheapest level (81%) by construction (42.5% < 81%).
+
+**What it does not touch.** SCRAP, ROCK and a good sold where no role
+prices it keep 75% of the station's price: no station sells those at
+`item_price` in a run (SCRAP is in no stock, 19.18.16.1; a market's goods
+are trade goods since 28.14, every station of a node is in its key - a
+node has at most three - so a role prices it). A trade good's role ask and
+bid are 28's, with its cap and its need renewing one a lane (28.19). The
+TANKER now pays half the VALUE of a good, not half its ask: the trade ask
+at its cheapest (PRODUCES 70% x HAGGLER 0.9 x level 81 - 3) is 49.1% of
+value, under it by under a point, bounded by the producer's stock - so the
+tanker is no loop worth a jump.
+
+**Held by** `rrship.price_cross` (in `--selfcheck` and
+`tests/unit/t_regulus_ship.py`: every equipment item, every tier's level,
+every dockable standing, the draw's both ends, the tanker, the ladder; the
+dearest sale at most 96% of the cheapest buy; RED ARM the old rule, which
+crosses for all 36 valued items, the worst 1.72 x) and
+`tests/unit/t_regulus_stn.py`'s `crossing` (the guest docked in a run at
+160 stations of every tier and random standing: `[st_spct]`, every
+equipment item's ask and sale equal rrship's, no item's sale reaching its
+buy; RED ARMS the sale's % doctored and the floor's range emptied).
+Bytes: STN +57 image, no bss (`st_spct` is `st_ci`'s spare byte) - 59,553.
+
+**Measured** (`rrecon play -n 30 --honest --buy --goods 2 --pilot
+person-c`, before and after; the honest player buys no weapon, so the rule
+reaches it through the drops it sells): the bank at jump 8 (n=28) 19,211
+-> 18,527 CR mean (-3.6%), at jump 9 (n=16) 22,038 -> 21,167 (-4.0%);
+pods booked 5,349 -> 4,847 a run (22% -> 21% of gross); the worth at
+REGULUS 6,499 -> 5,724 mean, 5,540 -> 5,053 median - a late drop sold
+neutral now fetches 76% of its value where it fetched 87-97% at the tier
+5-7 levels. Columns 0-2 are unchanged within noise. A first try at a
+floor of 80% and sales of 67% + 3% a band cost twice that (-5.7% at jump
+8) and was not kept.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
@@ -34334,6 +34524,9 @@ count (the two landed together).
   -4..+3, so +25% .. -18.75%), before the services' units are priced - so
   the units, the market and the fits all move together. Faction 0 (no
   station, the tanker) and a faction past 6 are not moved;
+  *2026-12-16 (19.18.16.2): EQUIPMENT's SALE no longer follows the level
+  (which made a hostile station pay more): it is 76% + 3% a band (s >> 2)
+  of the value, so standing raises sales as it lowers asks;*
 - **docking** (BUILT M4R, STN's `st_mbar`, ahead of a DOCK step's talk):
   a station whose faction (1..6) stands at <= `REP_BAR` (-8) opens the
   HAILS talk `BARRED` IN PLACE OF the menu, {0} the FINE, `FINE_CR` x

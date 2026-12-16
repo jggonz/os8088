@@ -30,6 +30,9 @@ Host only, no build:
     block's elivery and FRAME's object 0 (rrsim.frame_objects) - its RED ARM
     the reference without the livery bit, and the table's (a model id one off)
     seen;
+  * BUY AND SELL NEVER CROSS (REGULUS-SPEC 19.18.16.2, 2026-12-16): every
+    equipment item's dearest sale anywhere is under its cheapest buy
+    anywhere (rrship.price_cross); RED ARM: the old rule crosses by +72%;
   * A FITTED WEAPON'S PANEL IS COMBAT'S NUMBERS (the owner, 2026-12-12,
     REGULUS-SPEC 19.18.13): for every class, every weapon each mount takes
     (and the stock), bare and upgraded, the panel of what the slot holds
@@ -267,6 +270,27 @@ def size_check():
     check(diff, "red arm: a fits_ship asking only the GUN differs somewhere")
 
 
+def cross_check():
+    """(REGULUS-SPEC 19.18.16.2, the owner 2026-12-16) BUY AND SELL NEVER
+    CROSS: rrship.price_cross over every equipment item, tier, docking
+    standing, variation, HAGGLER and the tanker finds no sale at or above
+    the cheapest buy, and the dearest sale is at most 96% of it; RED ARM:
+    the old rule (75% of the station's own price, no floor) crosses - the
+    +72% of docs/plans/REGULUS-WEAPON-PRICES-PLAN.md section 6"""
+    rows, bad = R.price_cross()
+    eq(bad, [], "no equipment item sells for its cheapest buy or more")
+    worst = max(sl / by for it, by, sl in rows if R.ITEMS[it]['value'])
+    check(worst <= 0.96, "the dearest sale is at most 96%% of the cheapest buy (%.3f)" % worst)
+    R.BUY_FLOOR = R.SELL_EQ_RULE = False
+    try:
+        rows2, bad2 = R.price_cross()
+    finally:
+        R.BUY_FLOOR = R.SELL_EQ_RULE = True
+    old = max(sl / by for it, by, sl in rows2 if R.ITEMS[it]['value'])
+    check(len(bad2) > 30 and old > 1.7, "red arm: the old rule crosses (%d items, the worst %+.0f%%)"
+          % (len(bad2), (old - 1) * 100))
+
+
 def run(tool, *args, env=None):
     e = dict(os.environ)
     e.update(env or {})
@@ -316,6 +340,7 @@ def main():
     enemy_table()
     flown_check()
     size_check()
+    cross_check()
     done("t_regulus_ship")
 
 

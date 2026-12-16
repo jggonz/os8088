@@ -23,6 +23,10 @@ scenes - this row is the reference's own sense):
     tracers' ink, head and tail the same pixel, and it is left out when four
     marks came before it; its shape (rrrender.mark_shape) is two 3-pixel
     bars above and below the point, the point's row empty, and no tail;
+    on 1bpp (Hercules) its bars are the INVERSE of the ground under its
+    point (13.7, 2026-12-16): lit over black and a thin dither, black over
+    a lit hull and every dither from the 50% checker up, nothing else
+    touched (RED: the plain DOT ink over a lit hull changes nothing);
   * THE PERSON (26.17.3): on FIGHTS fights (a CORSAIR with RR_SIMVER 80's
     SAKER against a RAIDER and a GUNSHIP) the PERSON that aims at the pip
     lands a larger share of its bolts than the one aiming by eye, and that
@@ -177,6 +181,40 @@ def packet():
     px = {(x, r) for r, a, b in spans for x in range(a, b)}
     bars = {(50 + dx, 40 + dy) for dx in (-1, 0, 1) for dy in (-1, 1)}
     check(px == bars and not tail, "the pip's shape %r tail %r" % (sorted(px), tail))
+    hercules(px)
+
+
+def hercules(px):
+    """(13.7, 2026-12-16) on 1bpp the pip's bars are the INVERSE of the
+    ground under its point: over black lit, over a lit hull black, over a
+    dither's every density from the 50% checker up black (a solid run of 3
+    the checker never has) and over a thin one lit - every bar pixel the
+    pip's ink, nothing else touched; off the view lit. RED ARM: drawn in
+    its DOT colour as the other marks it is lost on a lit hull (none of
+    its pixels differ from the hull's)."""
+    g = {"w": 96, "h": 64, "fmt": "1bpp", "stride": 12}
+    mk = [50, 40, 50, 40, R.MK_PIP, S.INK_DOT]
+    for ground, lit in ((0x00, True), (0xFF, False), (0xAA, False), (0x55, False),
+                        (0xEE, False), (0x88, True), (0x92, True)):
+        fr = R.Frame(g)
+        fr.buf[:] = bytes([ground]) * len(fr.buf)
+        before = bytes(fr.buf)
+        R.draw_mark(fr, mk, 0, 0)
+        bit = lambda b, x, y: b[y * 12 + (x >> 3)] >> (7 - (x & 7)) & 1
+        wrong = [(x, y) for y in range(g["h"]) for x in range(g["w"])
+                 if bit(fr.buf, x, y) != ((x, y) in px and lit or (x, y) not in px
+                                          and bit(before, x, y))]
+        run = all(bit(fr.buf, x, y) == lit for x, y in px)
+        check(not wrong and run, "1bpp pip over %02X: want its bars %s, %d pixels wrong %r"
+              % (ground, "lit" if lit else "black", len(wrong), wrong[:6]))
+    check(R.pip_ink_lit(R.Frame(g), 96, 5) and R.pip_ink_lit(R.Frame(g), 7, -1),
+          "1bpp pip off the view: not lit")
+    fr = R.Frame(g)                     # RED: the plain dot ink over a lit hull
+    fr.buf[:] = b"\xff" * len(fr.buf)
+    for x, y in px:
+        fr.dot(x, y, S.INK_DOT, record=False)
+    check(fr.buf == b"\xff" * len(fr.buf) or not R.T.DOT_HERC[S.INK_DOT],
+          "RED ARM unseen: a DOT-colour pip shows on a lit 1bpp hull")
 
 
 def hits(rec=None, **knobs):

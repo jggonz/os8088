@@ -210,7 +210,7 @@ class Stn(object):
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
         uc.reg_write(UC_X86_REG_AX, 0)
 
-    def near(self, name, ax=0, es=0):
+    def near(self, name, ax=0, es=0, bx=None):
         mu = self.mu
         mu.reg_write(UC_X86_REG_SS, STK)
         mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 2)
@@ -218,6 +218,9 @@ class Stn(object):
         for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, es),
                      (UC_X86_REG_AX, ax)):
             mu.reg_write(r, v)
+        if bx is not None:
+            from unicorn.x86_const import UC_X86_REG_BX
+            mu.reg_write(UC_X86_REG_BX, bx)
         off = self.lst.label(name)
         mu.reg_write(UC_X86_REG_IP, off)
         mu.emu_start((MOD << 4) + off, (MOD << 4) + RET, count=20000000)
@@ -843,6 +846,51 @@ def records(s, rnd):
     check(moved > n // 4, "24.10: %d of %d station records with their level moved by "
           "standing" % (moved, n))
     return n
+
+
+def crossing(s, rnd, n=160):
+    """(REGULUS-SPEC 19.18.16.2, the owner 2026-12-16) BUY AND SELL NEVER
+    CROSS, on the guest: docked IN A RUN at stations of every tier with
+    random STANDING (the dockable -7..15; a third of them trusted, where
+    the floor binds), [st_spct] is rrship.sell_eq's, and for every
+    equipment item st_iprice (the ask) and st_sunit (the sale) are
+    rrship.item_price's and sell_price's - and over all of them each
+    item's dearest sale is under its cheapest buy. -> the docks made"""
+    from unicorn.x86_const import UC_X86_REG_AX
+    lo, hi, floored, n_ = {}, {}, 0, 0
+    fl0 = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+    s.setb("st_scr", 1)
+    for _ in range(n):
+        sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+        sv = [rnd.randrange(12, 16) if rnd.random() < 0.35 else rnd.randrange(-7, 16) for _ in range(6)]
+        st = dock(s, sysb, rnd.choice(sts) + 1, 5, 9, 0, [x & 255 for x in sv])
+        st.pop('trade', None)           # (equipment: no role prices it)
+        s.near("st_srec")
+        got = s.b("st_spct", 1)[0]
+        if not check(got == RS.sell_eq(st), "standing %r at %r: [st_spct] %d, rrship.sell_eq %d"
+                     % (sv, st['name'], got, RS.sell_eq(st))):
+            break
+        for it in range(RS.I_EQ0, RS.I_EQ1):
+            v = RS.ITEMS[it]['value']
+            s.near("st_iprice", ax=v, bx=it)
+            b = s.mu.reg_read(UC_X86_REG_AX)
+            s.near("st_sunit", bx=it)
+            p = s.mu.reg_read(UC_X86_REG_AX)
+            wb, wp = RS.item_price(st, it), RS.sell_price(st, it)
+            if not check((b, p) == (wb, wp), "%s at %r (tier %d, level %d, standing %r): asks %d pays %d, "
+                         "rrship %d %d" % (RS.ITEMS[it]['name'], st['name'], st['tier'], st['level'], sv,
+                                           b, p, wb, wp)):
+                break
+            floored += wb == v * RS.STN_NUM['buy_floor'] // 100 and v
+            lo[it] = min(lo.get(it, b), b)
+            hi[it] = max(hi.get(it, p), p)
+        n_ += 1
+    s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl0])
+    dock(s, SYSTEMS[0][0], 0, 5, 9, 0)
+    cross = [RS.ITEMS[it]['name'] for it in lo if RS.ITEMS[it]['value'] and hi[it] >= lo[it]]
+    check(not cross, "19.18.16.2: these sell for their cheapest buy or more: %r" % cross[:6])
+    check(floored > 20, "19.18.16.2: the buy floor met %d times - too rarely to say anything" % floored)
+    return n_
 
 
 def consumables(rnd, r3, k):
@@ -2799,6 +2847,7 @@ def main():
               % (form, (mx, my), RS.msg_slot(form)))
         if form == "lo":
             nrec = records(s, rnd)
+            check(crossing(s, random.Random(0x5E11)) == 160, "the crossing's docks")
             ts = Stn(timg, tlst, form)
             cargo(ts, random.Random(0xCA60))
             nreq = requirement(ts, tlst, random.Random(0x20D3))
@@ -2928,6 +2977,11 @@ def main():
         lambda s: records(s, random.Random(9)))
     red(img, lst, "standing's price level (24.10: x (17 - s) / 16)", r"add ax, 16", "st_srec",
         lambda b: b[:-1] + bytes([17]), lambda s: records(s, random.Random(9)))
+    # (19.18.16.2) the sale's % and the buy's floor, each doctored away
+    red(img, lst, "equipment's sell % (19.18.16.2)", r"add al, STN_NSELLEQ", "st_srec",
+        lambda b: b[:-1] + bytes([b[-1] + 12]), lambda s: crossing(s, random.Random(0x5E12), 12))
+    red(img, lst, "the buy's floor (19.18.16.2)", r"cmp bl, STN_NIEQ1", "st_iprice",
+        lambda b: b[:-1] + bytes([0]), lambda s: crossing(s, random.Random(0x5E13), 24))
     red(img, lst, "a station's price variation", r"mov ah, STN_NVARY \* 2 \+ 1", "st_iprice",
         lambda b: b[:-1] + bytes([b[-1] + 2]),
         lambda s: [market(s, c, "lo", random.Random(5)) for c in cs[::4]])
