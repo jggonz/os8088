@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 80          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 81          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -715,6 +715,15 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    extension, no head-on break in ATTACK, and in
                         #    CIRCLE outside break_r x 4 it ATTACKs (SLOW_RULE,
                         #    HEAVY_K)
+                        # 81: THE WEAPONS UP TO THE FLINT'S CURVE (docs/plans/
+                        #    REGULUS-WEAPON-PRICES-PLAN.md B1-B5, REGULUS-SPEC
+                        #    12.7.5.4; the owner, 2026-12-16): a weapon's
+                        #    POWER STEP (rrship `pstep`, rd_pstep), SAKER the
+                        #    fast bolt and SERPENTINE the heavy shell, the
+                        #    round guns' damage a round up (a rack is ~3
+                        #    kills), a DRAW's RATE on its draw, the NOVA
+                        #    energy / 4 + dmg on 120, the MASTIFF's turn
+                        #    turn_k 4 / 136 (26.16.3)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -4300,6 +4309,9 @@ def thistle(st, ev, ev2):
 
 DRAW_RULE = True       # (red arms' switches: t_regulus_sim, regulusflight)
 NOVA_MSL_RULE = True
+NOVA_SH = 2            # (B4, RR_SIMVER 81) a NOVA's damage: energy >> this, plus
+                       # the record's `dmg` (POWER's), to 255 - energy / 8 and
+                       # no `dmg` until 81: CORONA starved and won a quarter
 
 
 def nova(st, w, r):
@@ -4370,7 +4382,7 @@ def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi, burn=False):
                 continue
             st.pcool[n] = w.cool
             if fx == WK_FX_NOVA:        # (RR_SIMVER 30) all the energy
-                dmg = min(255, st.penergy >> 3)
+                dmg = min(255, (st.penergy >> NOVA_SH) + w.dmg)
                 st.penergy = 0
             else:
                 st.penergy -= w.energy
@@ -8635,7 +8647,7 @@ def emit(outdir):
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_AREA', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
-              'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'MSL_COOL', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
+              'FD_RMAX', 'HEAT_MAX', 'NOVA_SH', 'PAIR_DX', 'MSL_COOL', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
               'LOOT_KILL', 'LOOT_CIVIL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
@@ -9018,10 +9030,19 @@ def ttk_k():
 # 37 s on the median; the stock fits are the long fights there (175-265 s).
 TTK_TARGET = {
     'EARLY': dict(med=(25, 75), p90=110, ttd=2.0, exploit=False, parkwin=False),
-    'MID': dict(med=(55, 150), p90=240, ttd=1.5, exploit=True, parkwin=False),
-    'LATE': dict(med=(30, 180), p90=300, ttd=1.2, exploit=True, parkwin=False),
-    'END': dict(med=(10, 220), p90=300, ttd=1.0, exploit=True, parkwin=True),
+    'MID': dict(med=(25, 90), p90=180, ttd=1.5, exploit=True, parkwin=False),
+    'LATE': dict(med=(25, 90), p90=180, ttd=1.2, exploit=True, parkwin=False),
+    'END': dict(med=(10, 45), p90=90, ttd=1.0, exploit=True, parkwin=True),
 }
+# (RR_SIMVER 81, REGULUS-SPEC 26.5.1; the owner, 2026-12-16: "1 minute all
+# the way through, and then 1-2 for the Regulus battles, seems about right
+# now") MID and LATE (25, 90) / 180, END (10, 45) / 90 a fight - an END
+# mission is three of them, so 30-135 s a battle. Until 81: MID (55, 150) /
+# 240, LATE (30, 180) / 300, END (10, 220) / 300. Measured on these fits
+# (PERSON, a fresh rack, 6 seeds): EARLY 35 / 101, MID 39 / 102 (66 / 143
+# at 80: VIGIL up to the FLINT's curve), LATE 37 / 79, END 16 / 22. The
+# fits below are a BOUGHT weapon's; the owner's own fight - a FLINT graded
+# up the ladder - is TTK_MINUTE's (ttk_ladder)
 # (RR_SIMVER 79, REGULUS-SPEC 12.7.2.3) EARLY's floor back up 8 -> 25: the
 # LURCHER at 60, the PERSON's median EARLY fight is 28 s with a FULL rack
 # (this table: one fight, a fresh rack each), 53 s with the rack carried over
@@ -9079,6 +9100,33 @@ def ttk_fits():
             dict(_ttk_rec('CORSAIR', gun, R.W_STARLING, gup, (u(R.UP_MAGAZINE, g), u(R.UP_SEEKER, g)),
                           sup, pup),
                  name='CORSAIR.%s.STL' % R.WEAPONS[gun]['label'])]
+    return out
+
+
+# THE OWNER'S MINUTE (RR_SIMVER 81, REGULUS-SPEC 26.5.1): the FLINT graded up
+# the ladder band by band (RATE + POWER g, SHIELD CAPACITY g, OUTPUT
+# min(g, 3); the CORSAIR's stock LURCHER with POWER g) - EARLY stock, MID
+# grade 2, LATE 4, END 5 - flown by the PERSON with the rack CARRIED
+# (ttk_carry): the carried ENGAGE median of EARLY, MID and LATE in
+# TTK_MINUTE['band'] human s, END's a fight in TTK_MINUTE['end'] (three a
+# battle). Measured at 81: EARLY 62, MID 64, LATE 64, END 24 (72 a battle)
+TTK_LADDER = (('MID', 2), ('LATE', 4), ('END', 5))
+TTK_MINUTE = dict(band=(40, 90), end=(15, 40))
+
+
+def ttk_ladder():
+    """THE OWNER'S FIT by band (TTK_MINUTE): ttk_fits' shape, a FLINT on
+    the gun graded TTK_LADDER's grade."""
+    import rrship as R
+    u = R.up
+    out = {'EARLY': [_ttk_rec('WREN'), _ttk_rec('CORSAIR')]}
+    for band, g in TTK_LADDER:
+        gup = (u(R.UP_RATE, g), u(R.UP_POWER, g))
+        sup = (u(R.UPS_CAPACITY, g),)
+        pup = (u(R.UPP_OUTPUT, min(g, 3)),)
+        out[band] = [dict(_ttk_rec('WREN', R.W_FLINT, 0, gup, (), sup, pup), name='WREN.FLN%d' % g),
+                     dict(_ttk_rec('CORSAIR', R.W_FLINT, 0, gup, (u(R.UP_POWER, g),), sup, pup),
+                          name='CORSAIR.FLN%d' % g)]
     return out
 
 
@@ -9203,11 +9251,12 @@ def _carry_job(a):
 
 
 def ttk_carry(seeds=TTK_SEEDS, bands=None, policies=('ENGAGE',), chain=CARRY_N, jobs=None,
-              cap=TTK_CAP):
+              cap=TTK_CAP, fits=None):
     """ttk_run's table flown as chains (above) -> the same {key: [(ticks,
     result, lost, ai)]}: `seeds` chains of `chain` fights a fit and policy,
-    seed s starting at the band's matchup s x chain"""
-    fits = ttk_fits()
+    seed s starting at the band's matchup s x chain; `fits` ttk_fits()'s
+    shape (ttk_ladder's: TTK_MINUTE)"""
+    fits = fits or ttk_fits()
     work = []
     for band, tiers in TTK_BANDS:
         if bands and band not in bands:

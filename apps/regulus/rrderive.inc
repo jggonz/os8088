@@ -582,12 +582,24 @@ rd_wup:
     ret
 .tab:       dw .rate, .power, .sb, .hb, .eff, .x, .pierce, .range, .vel, .seek, .focus, .cool
 .rate:                          ; cool x (40 - 3g) / 40 (12.7.5.3), at most
-    call .g5                    ; cool - g (the minimum step), at least 1
+    mov al, FSW_cool            ; cool - g (the minimum step), at least 1
+    call .rt
+    mov al, [es:di + FSW_kind]  ; (B5, RR_SIMVER 81) a DRAW's full draw
+    and al, FWK_MASK | FWK_FXMASK   ; (`lead`) by the same rule
+    cmp al, FWK_BEAM | (FWK_FX_DRAW << FWK_FXSH)
+    jne .x
+    mov al, FSW_lead
+.rt:                            ; AL = the field
+    push ax
+    call .g5
     neg ch
     add ch, RD_DEN5
-    mov bx, FSW_cool
+    pop bx
+    xor bh, bh
+    push bx
     call .m5
-    sub si, bx                  ; SI = cool - g (signed)
+    sub si, bx                  ; SI = v - g (signed)
+    pop bx
     cmp ax, si
     jle .r1
     xchg ax, si
@@ -596,14 +608,19 @@ rd_wup:
     jge .r2
     mov ax, 1
 .r2:
-    mov [es:di + FSW_cool], al
+    mov [es:di + bx], al
     ret
 .power:                         ; dmg x (40 + 3g) / 40 (12.7.5.3), at least
-    call .g5                    ; dmg + g (the minimum step), to 255
-    add ch, RD_DEN5
-    mov bx, FSW_dmg
+    call .g5                    ; dmg + g x the weapon's POWER STEP (the
+    add ch, RD_DEN5             ; minimum step; rd_pstep, RR_SIMVER 81), to
+    mov bx, FSW_dmg             ; 255
     call .m5
-    add si, bx                  ; SI = dmg + g
+    push ax
+    mov al, bl
+    mov bl, dl
+    mul byte [rd_pstep + bx]
+    add si, ax                  ; SI = dmg + g x step
+    pop ax
     cmp ax, si
     jae .p1
     xchg ax, si

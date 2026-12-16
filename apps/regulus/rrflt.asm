@@ -3750,10 +3750,12 @@ fl_pfire:
     or [SC_ev], ax
     ret
 .nova:                              ; (RR_SIMVER 30, rrsim nova) DX = the
-    mov cl, 3                       ; energy it had: energy / 8, to 255, to
-    shr dx, cl                      ; the enemy inside range x 128, and every
-    or dh, dh                       ; enemy missile inside it on each axis
-    jz .nv                          ; spent
+    mov cl, FNOVA_SH                ; energy it had: energy / 4 + its dmg
+    shr dx, cl                      ; (B4, RR_SIMVER 81; / 8 and no dmg
+    add dl, [si + FSW_dmg]          ; until), to 255, to the enemy inside
+    adc dh, 0                       ; range x 128, and every enemy missile
+    or dh, dh                       ; inside it on each axis spent
+    jz .nv
     mov dl, 255
 .nv:
     push dx

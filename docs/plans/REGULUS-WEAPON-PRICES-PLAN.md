@@ -6,7 +6,19 @@ This isn't strictly dps - a human doesn't hit with non hitscan weapons
 always - so first make a plan for me. What should weapon credit costs be,
 and why?"*
 
-**Status: a PLAN. Nothing is built; no shipped byte and no game constant
+**Status (2026-12-16): BUILT at `RR_SIMVER` 81 - REGULUS-SPEC 12.7.5.4
+(the weapons, the rounds, the prices), 26.5.1 (the time targets) and
+26.16.3 (the MASTIFF's turn).** The owner's decisions on it: B1 resolved
+the other way round - FLINT and the grade rule kept, every other weapon
+brought UP to the upgraded FLINT's curve (a per-weapon POWER STEP);
+B2 (the bolts made two weapons, a wider fuse, the pip of 13.7), B3 (a rack
+of about three kills, rounds that break even against a kill's loot), B4
+and B5 built; prices "slightly higher than the proposals, though still
+lower than today's", FLINT 400 - section 9. R1 (resale) is not this
+plan's: it went to its own pass. Everything below this line is the plan
+as written on 28b853a78, kept for its measurements.
+
+**The plan's status as written: a PLAN. Nothing is built; no shipped byte and no game constant
 moved.** Every figure is the host models' on commit 28b853a78
 (`RR_SIMVER` 80: the missile retune of REGULUS-SPEC 12.7.2.3, the turn by
 class of 26.16.2, round 4 of docs/plans/REGULUS-CREDITS-PLAN.md), flown
@@ -550,3 +562,16 @@ would lower every aimed weapon's kill speed alike; SCEPTRE and WARDEN
 would lose least); weapons at grades 1-2 except the FLINT; the upgrade
 stats other than RATE and POWER (MAGAZINE and SEEKER on the missiles,
 BREAKERs, FOCUS); a weapon BOUGHT by the economy's player.
+
+## 9. As built (`RR_SIMVER` 81, 2026-12-16)
+
+REGULUS-SPEC 12.7.5.4 is the record: the POWER STEP (`rrship.WEAPONS`'
+`pstep`, the guest's `rd_pstep`), SAKER the fast bolt and SERPENTINE the
+heavy shell, the round guns' damage a round up, ARBALEST's RATE on its
+draw, CORONA's NOVA at energy / 4 + POWER on 120, the MASTIFF's turn
+(26.16.3), the time targets (26.5.1), the price table. The bench of
+section 8 was re-flown on the built tree (the same 72 fights a cell, the
+PERSON at the pip): every bought weapon now 1.0-2.0x a FLINT of the same
+grades at grade 0, 3 and 5 (the round guns 2.0-2.6x at their tiers), where
+section 2.2 had them falling to 0.5-0.9x by grade 3.
+

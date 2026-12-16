@@ -23,10 +23,11 @@ scenes - this row is the reference's own sense):
     tracers' ink, head and tail the same pixel, and it is left out when four
     marks came before it; its shape (rrrender.mark_shape) is two 3-pixel
     bars above and below the point, the point's row empty, and no tail;
-  * THE PERSON (26.17.3): on FIGHTS fights (a CORSAIR with a SAKER against
-    a RAIDER and a GUNSHIP) the PERSON that aims at the pip lands a larger
-    share of its bolts than the one aiming by eye, and that one more than
-    the PERSON before 26.17.3 (the ship's middle);
+  * THE PERSON (26.17.3): on FIGHTS fights (a CORSAIR with RR_SIMVER 80's
+    SAKER against a RAIDER and a GUNSHIP) the PERSON that aims at the pip
+    lands a larger share of its bolts than the one aiming by eye, and that
+    one more than the PERSON before 26.17.3 (the ship's middle); with 81's
+    fast SAKER (12.7.5.4) the pip still beats no lead;
   * RED ARMS: the lead taken out (PIP_LEAD: the pip on the ship) misses the
     intercept in most geometries; the PERSON blind to the pip (PERSON_PIP)
     lands less, and the one with no eye (PERSON_EYE 0) less again.
@@ -45,6 +46,14 @@ import rrsim as S                                           # noqa: E402
 GEOMS = 400
 PASS = 0.9                      # (first order: the closing on z alone; 92% measured)
 FIGHTS = [("raider", 1, s) for s in (1, 2, 3)] + [("gunship", 4, s) for s in (1, 2, 3)]
+# (RR_SIMVER 81, REGULUS-SPEC 12.7.5.4) the bolt these fights fly is the
+# SAKER of RR_SIMVER 80 - speed 32, fuse 16, 18 damage, 20 energy - so the
+# rule's order is read on a bolt that needs the lead. 81's SAKER is a fast
+# bolt with a fuse of 24: a half lead by eye lands MORE of it than the full
+# lead at the pip (86% to 64% here; 46% with none) - a guess short of the
+# intercept hedges a turning target and the wide fuse covers both - so on it
+# the pip is held only to beat no lead at all
+SAKER80 = dict(dmg=18, energy=20, speed=32, area=16)
 FAILS = []
 
 
@@ -170,8 +179,21 @@ def packet():
     check(px == bars and not tail, "the pip's shape %r tail %r" % (sorted(px), tail))
 
 
-def hits(**knobs):
-    """-> (bolt shots, bolt hits) the PERSON lands over FIGHTS."""
+def hits(rec=None, **knobs):
+    """-> (bolt shots, bolt hits) the PERSON lands over FIGHTS, the SAKER's
+    record with `rec` over it (SAKER80 by default)."""
+    import rrship
+    wr = rrship.WEAPONS[rrship.W_SAKER]["rec"]
+    keep = dict(wr)
+    wr.update(SAKER80 if rec is None else rec)
+    try:
+        return _hits(**knobs)
+    finally:
+        wr.clear()
+        wr.update(keep)
+
+
+def _hits(**knobs):
     import rrship
     old = dict((k, getattr(S, k)) for k in knobs)
     got = {"h": 0}
@@ -226,6 +248,14 @@ def main():
     check(rates["pip"] > rates["eye"] > rates["before"],
           "the PERSON's bolts: pip %.3f, by eye %.3f, before %.3f - not in that order"
           % (rates["pip"], rates["eye"], rates["before"]))
+    r81 = {}
+    for name, kn in (("pip", {}), ("before", {"PERSON_PIP": False, "PERSON_EYE": 0})):
+        sh, h = hits(rec={}, **kn)
+        r81[name] = h / max(1, sh)
+    print("t_regulus_pip: RR_SIMVER 81's SAKER: the pip %.1f%%, no lead %.1f%%"
+          % (100.0 * r81["pip"], 100.0 * r81["before"]))
+    check(r81["pip"] > r81["before"], "the fast SAKER: the pip %.3f not over no lead %.3f"
+          % (r81["pip"], r81["before"]))
     if FAILS:
         print("t_regulus_pip: %d FAILED" % len(FAILS))
         return 1

@@ -114,61 +114,95 @@ WF_LARGE = 0x08     # the large hulls only (THISTLE)
 # says so: CRESSET's and ARBALEST's value and mass, ARBALEST's cool and area
 
 
-def _w(name, label, form, size, mass, value, rec, rack=0, racks=0, flags=0, tier=0, rnd=0):
+def _w(name, label, form, size, mass, value, rec, rack=0, racks=0, flags=0, tier=0, rnd=0, pstep=1):
     """A WEAPONS row: its engine record (rrsim.W), its RACK (rounds a fight:
     the record's `ammo`), its RESERVE in racks (plan 10.3: a full load is
-    1 + racks fights), and what the shops and the hold need."""
+    1 + racks fights), what the shops and the hold need, and its POWER
+    STEP (12.7.5.1, RR_SIMVER 81: a POWER grade adds at least `pstep` x g
+    damage - FLINT's 1 on its 2 is +50% a grade, and every bought weapon's
+    step is set to keep it on that curve; rd_pstep in the guest)."""
     rec = dict(rec, ammo=rack)
+    assert 1 <= pstep <= 255
     return dict(name=name, label=label, form=form, size=size, mass=mass, value=value, rec=rec,
-                rack=rack, racks=racks, flags=flags, tier=tier, rnd=rnd)
+                rack=rack, racks=racks, flags=flags, tier=tier, rnd=rnd, pstep=pstep)
 
 
 _B, _G, _O, _M = S.WK_BEAM, S.WK_BEAM, S.WK_BOLT, S.WK_MSL
 _TURN = S.MSL_TURN << 4
+# THE PRICES (RR_SIMVER 81, docs/plans/REGULUS-WEAPON-PRICES-PLAN.md section
+# 9, the owner's 2026-12-16: "slightly higher than the proposals, though still
+# lower than today's. Flint can be 400"): a weapon's `value` is FLINT's 400 x
+# its kill speed over FLINT's (the PERSON, G0 / G3 / G5 at tiers 1 / 4 / 7),
+# less a round gun's running cost; a missile's round about what a kill loots
+# back (gun rounds) or up to ~25% over it (missiles: the owner's burst
+# premium). Until 81: FLINT 250, SAKER 500, VIGIL 1,400, LONGSHANKS 1,600,
+# THRESHER 1,200, FOWLER 900 (rounds 3), WARDEN 1,300, SERPENTINE 1,500,
+# STARLING 1,500 (rounds 40), ROOK 2,400 (200), PALL 1,800 (150), CRESSET
+# 1,300, ARBALEST 1,500, SCEPTRE 2,800
 WEAPONS = [
     None,                                                       # 0: none
     # FLINT - today's beam (WREN's): the class beams are FLINT + stock upgrades
-    _w('FLINT', 'FLN', WT_BEAM, SZ_L, 2, 250, S.W(_B, 2, 14, 9, 20, area=14)),
-    # SAKER - today's bolt (MASTIFF's); `area` its fuse, BOLT_FUSE
-    _w('SAKER', 'SKR', WT_BOLT, SZ_M, 4, 500, S.W(_O, 18, 24, 20, 40, 32, 150, 5, area=S.BOLT_FUSE)),
+    _w('FLINT', 'FLN', WT_BEAM, SZ_L, 2, 400, S.W(_B, 2, 14, 9, 20, area=14)),
+    # SAKER - the MASTIFF's: THE FAST BOLT (RR_SIMVER 81, the owner's
+    # "Saker/serpentine seem to be very close to the same weapon"): a quick
+    # bolt (48 hu a tick, little lead to find) and a long reach, a fuse of
+    # 24 (`area`: hu added to the target's radius; 16 until 81); 18 / 24 /
+    # 20, speed 32, until then
+    _w('SAKER', 'SKR', WT_BOLT, SZ_M, 4, 450, S.W(_O, 26, 24, 18, 40, 48, 150, 5, area=24), pstep=15),
     # LURCHER - today's missile; `area` its lock, LOCK_T; a class's rack is its own
     _w('LURCHER', 'LRC', WT_MSL, SZ_L, 3, 300,
        S.W(_M, 60, 36, 0, 32, 24, 200, _TURN | 3, area=S.LOCK_T), rack=3, racks=3, rnd=25),
-    _w('VIGIL', 'VGL', WT_BEAM, SZ_M, 4, 1400,
-       S.W(_B, 2, 4, 3, 16, lead=8, area=10, split=0x2E, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
-    _w('LONGSHANKS', 'LSH', WT_BEAM, SZ_M, 5, 1600, S.W(_B, 18, 72, 30, 40, area=6, pierce=32), tier=1),
-    _w('THRESHER', 'THR', WT_GUN, SZ_M, 6, 1200,
-       S.W(_G, 2, 4, 0, 20, area=20, pierce=32, split=0xE2, gun=True), rack=240, racks=3, tier=1, rnd=1),
-    _w('FOWLER', 'FWL', WT_GUN, SZ_M, 5, 900,
-       S.W(_G, 10, 24, 0, 8, lead=2, area=64, pierce=16, split=0xE2, fx=FX_BURST, gun=True),
-       rack=40, racks=3, rnd=3),
+    _w('VIGIL', 'VGL', WT_BEAM, SZ_M, 4, 600,
+       S.W(_B, 3, 4, 3, 16, lead=10, area=10, split=0x2E, fx=FX_HEAT), flags=WF_GAUGE, tier=2,
+       pstep=2),                # (RR_SIMVER 81: 2 a shot and heat 8 until then)
+    _w('LONGSHANKS', 'LSH', WT_BEAM, SZ_M, 5, 650, S.W(_B, 18, 72, 30, 40, area=6, pierce=32), tier=1,
+       pstep=9),
+    _w('THRESHER', 'THR', WT_GUN, SZ_M, 6, 800,
+       S.W(_G, 6, 18, 0, 20, area=20, pierce=32, split=0xE2, gun=True), rack=240, racks=3, tier=1, rnd=1,
+       pstep=4),                # (RR_SIMVER 81, B3: 2 a round every 4 ticks until then -
+                                # a rack's 240 emptied inside one fight; now about three
+                                # kills of its tier a rack, POWER keeping it so)
+    _w('FOWLER', 'FWL', WT_GUN, SZ_M, 5, 700,
+       S.W(_G, 12, 30, 0, 8, lead=2, area=64, pierce=16, split=0xE2, fx=FX_BURST, gun=True),
+       rack=120, racks=3, rnd=2, pstep=8),     # (RR_SIMVER 81, B3: 10 / 24, a rack of 40 at 3 CR)
     # WARDEN - the ATLAS's: self-aimed (the ARC, RR_SIMVER 28) - it fires
     # whenever the target is in the front hemisphere and in range (its
     # `area` 20 is unread: kept for a reader that would aim it)
-    _w('WARDEN', 'WRD', WT_GUN, SZ_M, 7, 1300,
-       S.W(_G, 2, 6, 0, 18, lead=0, area=20, fx=FX_ARC, gun=True), rack=240, racks=4, tier=2, rnd=1),
-    _w('SERPENTINE', 'SRP', WT_BOLT, SZ_M, 5, 1500,
-       S.W(_O, 22, 30, 30, 32, 28, 140, 5, area=S.BOLT_FUSE, split=0x4D)),
+    _w('WARDEN', 'WRD', WT_GUN, SZ_M, 7, 850,
+       S.W(_G, 4, 18, 0, 18, lead=0, area=20, fx=FX_ARC, gun=True), rack=240, racks=4, tier=2, rnd=1,
+       pstep=3),                # (RR_SIMVER 81, B3: 2 / 6 until then - the ATLAS "can
+                                # hardly kill a single ship before needing to rearm")
+    # SERPENTINE - THE HEAVY SHELL (RR_SIMVER 81): slow (24 hu a tick: the
+    # lead is long), a heavy hit and the widest fuse (44 hu), shields first
+    # (+4/-3), a short reach; 22 / 30 / 30, speed 28, fuse 16 until then
+    _w('SERPENTINE', 'SRP', WT_BOLT, SZ_M, 5, 650,
+       S.W(_O, 40, 48, 34, 32, 24, 140, 5, area=44, split=0x4D), pstep=26),
     # STARLING - a rack of 8 missiles is four salvos; its reserve two racks
-    _w('STARLING', 'STL', WT_MSL, SZ_M, 4, 1500,
-       S.W(_M, 14, 54, 0, 24, 30, 120, 1 << 4 | 2, area=9, fx=FX_PAIR), rack=8, racks=2, tier=3, rnd=40),
+    _w('STARLING', 'STL', WT_MSL, SZ_M, 4, 450,
+       S.W(_M, 14, 54, 0, 24, 30, 120, 1 << 4 | 2, area=9, fx=FX_PAIR), rack=8, racks=2, tier=3, rnd=12),
     # ROOK and LODESTONE: life 254, not the plan's 255 - a missile's life is
     # even (it moves two ticks at a time: rrsim.emit asserts it)
-    _w('ROOK', 'ROK', WT_MSL, SZ_H, 8, 2400,
+    _w('ROOK', 'ROK', WT_MSL, SZ_H, 8, 700,
        S.W(_M, 120, 144, 0, 40, 14, 254, 3 << 4 | 3, area=36, pierce=128, split=0xC4),
-       rack=2, racks=2, flags=WF_LOOT, tier=5, rnd=200),
-    _w('PALL', 'PAL', WT_MSL, SZ_M, 4, 1800,
+       rack=2, racks=2, flags=WF_LOOT, tier=5, rnd=45),
+    _w('PALL', 'PAL', WT_MSL, SZ_M, 4, 550,
        S.W(_M, 30, 72, 0, 32, 26, 200, _TURN | 3, area=S.LOCK_T, split=0x78, fx=FX_EMP),
-       rack=2, racks=3, flags=WF_LOOT, tier=3, rnd=150),
-    _w('CRESSET', 'CST', WT_BEAM, SZ_M, 4, 1300,
-       S.W(_B, 3, 6, 4, 8, lead=12, area=40, split=0x20, fx=FX_HEAT), flags=WF_GAUGE, tier=2),
+       rack=2, racks=3, flags=WF_LOOT, tier=3, rnd=40),
+    _w('CRESSET', 'CST', WT_BEAM, SZ_M, 4, 500,
+       S.W(_B, 3, 6, 4, 8, lead=12, area=40, split=0x20, fx=FX_HEAT), flags=WF_GAUGE, tier=2,
+       pstep=2),
     # ARBALEST - `lead` the full draw (64 ticks, 1.8 s), `pierce` its cap 128
     # (plan 12.5), `energy` a DRAWING tick's
-    _w('ARBALEST', 'ARB', WT_BEAM, SZ_M, 4, 1500,
-       S.W(_B, 6, 18, 1, 32, lead=64, area=10, pierce=128, fx=FX_DRAW), flags=WF_GAUGE, tier=2),
-    # CORONA - `energy` the least it fires on (200); its damage energy / 8
-    _w('CORONA', 'COR', WT_BEAM, SZ_M, 5, 0, S.W(_B, 0, 180, 200, 16, fx=FX_NOVA), flags=WF_RARE),
-    _w('SCEPTRE', 'SCP', WT_BEAM, SZ_M, 4, 2800, S.W(_B, 3, 8, 10, 20, lead=255, fx=FX_ARC),
+    _w('ARBALEST', 'ARB', WT_BEAM, SZ_M, 4, 750,
+       S.W(_B, 6, 18, 1, 32, lead=64, area=10, pierce=128, fx=FX_DRAW), flags=WF_GAUGE, tier=2,
+       pstep=10),               # (B5, RR_SIMVER 81: POWER grows the loosed hit as FLINT's,
+                                # RATE shortens the draw - weapon_rec)
+    # CORONA - `energy` the least it fires on (120; 200 until RR_SIMVER 81,
+    # B4); its damage energy / 4 plus `dmg` (rrsim.NOVA_SH; / 8 until 81),
+    # which POWER grows
+    _w('CORONA', 'COR', WT_BEAM, SZ_M, 5, 0, S.W(_B, 0, 180, 120, 16, fx=FX_NOVA), flags=WF_RARE,
+       pstep=14),
+    _w('SCEPTRE', 'SCP', WT_BEAM, SZ_M, 4, 2500, S.W(_B, 3, 8, 10, 20, lead=255, fx=FX_ARC),
        flags=WF_LOOT, tier=5),
     _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
        S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
@@ -262,12 +296,13 @@ def up_fits(wid, stat):
     (VIGIL's and THRESHER's 4 are refused: grades 4 and 5 would round to
     nothing), MAGAZINE on a weapon with a RESERVE (LODESTONE has none), a
     BREAKER on a nibble of 4 or less (minstep_problems proves the rest);
-    and never a stat the weapon's rule does not READ: POWER on CORONA (its
-    damage is its energy / 8), FOCUS on an ARC, a BURST or the NOVA (they
-    hit by arc, cone and range, never by the beam's area)."""
+    and never a stat the weapon's rule does not READ: FOCUS on an ARC, a
+    BURST or the NOVA (they hit by arc, cone and range, never by the
+    beam's area). (POWER on CORONA since RR_SIMVER 81, B4: its NOVA is its
+    energy / 4 plus its `dmg`, which POWER grows.)"""
     r = WEAPONS[wid]
     f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-    return {UP_RATE: f != WT_AUTO and r['rec']['cool'] > UP_CAP[UP_RATE], UP_POWER: f != WT_AUTO and not (f == WT_BEAM and fx == FX_NOVA),
+    return {UP_RATE: f != WT_AUTO and r['rec']['cool'] > UP_CAP[UP_RATE], UP_POWER: f != WT_AUTO,
             UP_SHIELDB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] >> 4) <= NIB_TOP - 3,
             UP_HULLB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] & 15) <= NIB_TOP - 3,
             UP_EFFIC: r['rec']['energy'] >= 3 and f != WT_AUTO,
@@ -367,8 +402,12 @@ def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
         k = w['kind'] & S.WK_MASK
         if st == UP_RATE:               # (12.7.5.3: five grades, grade 5 the old 3's 5/8)
             w['cool'] = up_less(w['cool'], UP_DEN5 - UP_STEP5 * g, UP_DEN5, g, 1)
-        elif st == UP_POWER:            # (...and its 11/8)
-            w['dmg'] = up_more(w['dmg'], UP_DEN5 + UP_STEP5 * g, g, 255, UP_DEN5)
+            if (w['kind'] & S.WK_FXMASK) >> S.WK_FXSH == FX_DRAW and k == S.WK_BEAM:
+                # (B5, RR_SIMVER 81) a DRAW's cycle is its draw: RATE
+                # shortens the full draw (`lead`) by the same rule
+                w['lead'] = up_less(w['lead'], UP_DEN5 - UP_STEP5 * g, UP_DEN5, g, 1)
+        elif st == UP_POWER:            # (...and its 11/8; at least + pstep x g, RR_SIMVER 81)
+            w['dmg'] = up_more(w['dmg'], UP_DEN5 + UP_STEP5 * g, g * r['pstep'], 255, UP_DEN5)
         elif st == UP_SHIELDB:
             w['split'] = _nib(w['split'] >> 4, g) << 4 | (w['split'] & 15)
         elif st == UP_HULLB:
@@ -530,8 +569,13 @@ CLASSES = [
          fit=[_fit(W_FLINT, [up(UP_RATE, 1), up(UP_RANGE, 1)]), _fit(W_LURCHER, rack=3)],
          mounts=(SZ_M, SZ_M), uslots=1, util=[0, 0], dmg_bonus=0, flares=4,
          drive=109, mass=45, mask=0x00000303, unlock=350),
+    # (RR_SIMVER 81, REGULUS-SPEC 26.16.3; the owner, 2026-12-16: "I can't
+    # get it on target enough to actually get rounds off") the MASTIFF turns
+    # as a medium hull, turn_k 4 / 136 (34.6 degrees a second; turn_k 5 /
+    # 171, 21.8, until then): the PERSON holds the target 6.7% -> ~15% of a
+    # fight with its SAKER (the WREN 14%, the CORSAIR 22%)
     dict(name='MASTIFF', role='GUNSHIP', model=S.SHIPS['gunship']['model'],
-         speed_max=2000, rev_max=600, accel=24, turn_k=5, turn_rate=171,
+         speed_max=2000, rev_max=600, accel=24, turn_k=4, turn_rate=136,
          shield_max=220, shield_delay=130, hull_max=240, armour=90, plant=7,
          energy_max=600, hit_radius=30, bump=80,
          fit=[_fit(W_SAKER), _fit(W_LURCHER, rack=3)], mounts=(SZ_H, SZ_M), uslots=1, util=[0, 0],
@@ -1333,34 +1377,40 @@ TIER_MAX = 7            # rrgal.TIERS' last
 # the guest's fs_eship blobs are generated from them (rrsim.emit)
 _EBEAM = dict(dmg=5, cool=9, energy=8, area=S.EBEAM_AREA)
 _EMSL = dict(dmg=32, cool=120, speed=22)
-_ELBOLT = (W_SAKER, dict(dmg=14, cool=30, energy=22, range=36, speed=38, life=120), None)  # light
+# (RR_SIMVER 81) the enemies' SAKER, SERPENTINE, THRESHER, WARDEN and VIGIL
+# keep the rows' numbers of RR_SIMVER 80 - the player's weapons were
+# retuned (the weapon prices plan's B1-B3), the enemies' are not: what a
+# row took from the table is pinned here (selfcheck: ENEMY_SHIPS, byte for
+# byte)
+_SKR0 = dict(energy=20, speed=32, area=S.BOLT_FUSE)     # SAKER's of RR_SIMVER 80
+_ELBOLT = (W_SAKER, dict(_SKR0, dmg=14, cool=30, energy=22, range=36, speed=38, life=120), None)  # light
 _EFBEAM = (W_FLINT, dict(_EBEAM, range=22), None)                       # the fighter's
-_EGBOLT = (W_SAKER, dict(dmg=19, cool=21), None)                        # the gunship's
-_ERBOLT = (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)  # raider's
+_EGBOLT = (W_SAKER, dict(_SKR0, dmg=19, cool=21), None)                 # the gunship's
+_ERBOLT = (W_SAKER, dict(_SKR0, dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)  # raider's
 ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, range=22), None), (W_LURCHER, _EMSL, 2)],             # fighter
-    [(W_SAKER, dict(dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
+    [(W_SAKER, dict(_SKR0, dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
     [(W_FLINT, dict(_EBEAM, range=20), None),
-     (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)],  # raider
+     (W_SAKER, dict(_SKR0, dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)],  # raider
     # THE NEW HULLS (RR_SIMVER 26, REGULUS-SPEC 19.9): the three enemy-only
     # classes, then the civil rows (models 30-34, nothing spawns them yet) -
     # FLINT, SAKER and LURCHER again, tuned beside the row each succeeds
     [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), (W_LURCHER, _EMSL, 2)],      # cutter
     [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), _ELBOLT],   # picket
-    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # frigate
+    [(W_SAKER, dict(_SKR0, dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # frigate
     # RR_SIMVER 42 (REGULUS-SPEC 19.9.3): the classes' hulls as ENEMIES, then
     # the faction hulls - the same three weapons, tuned as the rows above;
     # EVERY NUMBER INVENTED for the owner's play test
     [_EFBEAM, (W_LURCHER, _EMSL, 2)],                                              # wren
     [_EGBOLT, (W_LURCHER, _EMSL, 2)],                                              # pilgrim
-    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # atlas
+    [(W_SAKER, dict(_SKR0, dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # atlas
     [_EFBEAM, _ELBOLT],                                                            # lantern
     [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), (W_LURCHER, _EMSL, 2)],  # magpie
-    [(W_SAKER, dict(dmg=20, cool=21), None), (W_LURCHER, _EMSL, 3)],               # bigbox
+    [(W_SAKER, dict(_SKR0, dmg=20, cool=21), None), (W_LURCHER, _EMSL, 3)],               # bigbox
     [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), _ELBOLT],                     # prowler
-    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # warden
+    [(W_SAKER, dict(_SKR0, dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # warden
     [_ERBOLT, (W_LURCHER, _EMSL, 2)],                                              # jalopy
-    [(W_SAKER, dict(dmg=18, cool=21), None), (W_LURCHER, _EMSL, 2)],               # talon
+    [(W_SAKER, dict(_SKR0, dmg=18, cool=21), None), (W_LURCHER, _EMSL, 2)],               # talon
 ] + [[(W_FLINT, dict(area=S.EBEAM_AREA, **({'dmg': 8} if c == 'mattock' else {})), None),
       _ELBOLT] for c in S.SHIP_NAMES[S.CIVIL_FIRST:]]                              # civil
 assert len(ENEMY_FITS) == len(S.SHIP_NAMES)
@@ -1376,12 +1426,13 @@ assert len(ENEMY_FITS) == len(S.SHIP_NAMES)
 # at 5, the raider's PALL at 3, THRESHER from 6; CULVERIN was not taken, so
 # the gunship's tier-4 bolt is SERPENTINE) and its promoted rows' kin;
 # the TUNING and the racks are INVENTED here, for the owner's play test.
-_ETIER_VGL = (W_VIGIL, dict(area=S.EBEAM_AREA), None)
-_ETIER_THR = (W_THRESHER, dict(area=S.EBEAM_AREA), None)
+_ETIER_VGL = (W_VIGIL, dict(dmg=2, lead=8, area=S.EBEAM_AREA), None)   # (81: the row's 80)
+_ETIER_THR = (W_THRESHER, dict(dmg=2, cool=4, area=S.EBEAM_AREA), None)
 _ETIER_STL = (W_STARLING, dict(cool=120), 4)
+_SRP0 = dict(dmg=22, energy=30, speed=28, area=S.BOLT_FUSE)    # SERPENTINE's of RR_SIMVER 80
 ENEMY_TIERS = [
     ((2, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # fighter
-    ((4, 0, (W_SERPENTINE, dict(cool=24), None)), (5, 1, (W_ROOK, dict(dmg=64), 2))),  # gunship
+    ((4, 0, (W_SERPENTINE, dict(_SRP0, cool=24), None)), (5, 1, (W_ROOK, dict(dmg=64), 2))),  # gunship
     ((3, 1, (W_PALL, None, 1)), (6, 0, _ETIER_THR)),                             # raider
     ((4, 0, _ETIER_VGL), (6, 1, _ETIER_STL)),                                    # cutter
     # (COMBAT BALANCE PASS 1, RR_SIMVER 73, REGULUS-SPEC 26.15) the PICKET's
@@ -1389,7 +1440,7 @@ ENEMY_TIERS = [
     # profile's own +-14 degrees, was 0 - the whole front hemisphere, every
     # shot a hit) and slower (cool 8, was 6): a tier-4+ PICKET won 0% of its
     # fights against every WREN fit, every upgrade at grade 3 included
-    ((5, 0, (W_WARDEN, dict(lead=3, cool=8), None)),),                           # picket
+    ((5, 0, (W_WARDEN, dict(dmg=2, lead=3, cool=8), None)),),                           # picket
     ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # frigate
     # RR_SIMVER 42 (19.9.3; REGULUS-FACTION-SHIPS 3's for the faction hulls):
     # INVENTED
@@ -1402,7 +1453,7 @@ ENEMY_TIERS = [
     ((3, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # prowler
     ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # warden
     ((4, 0, _ETIER_VGL), (6, 1, (W_PALL, None, 1))),                             # jalopy
-    ((3, 0, (W_SERPENTINE, dict(cool=24), None)), (6, 1, _ETIER_STL)),           # talon
+    ((3, 0, (W_SERPENTINE, dict(_SRP0, cool=24), None)), (6, 1, _ETIER_STL)),           # talon
 ] + [()] * (len(S.SHIP_NAMES) - S.CIVIL_FIRST)                                   # civil
 assert len(ENEMY_TIERS) == len(S.SHIP_NAMES)
 # THE ENEMY'S ONE ACTIVE UTILITY (A5; plan 9.4's two bytes, 9.8's "one active
@@ -6988,6 +7039,9 @@ def emit_dtab(outdir):
     for lab, b in (('rd_cls', cl), ('rd_part', pt), ('rd_imass', im), ('rd_wmass', wm), ('rd_pmass', pm),
                    ('rd_utick', ut)):
         L.append('%s: db %s' % (lab, ', '.join(str(x) for x in b)))
+    # (RR_SIMVER 81, 12.7.5.1) each weapon's POWER STEP: rd_wup's minimum
+    # step is g x this (WEAPONS' `pstep`)
+    L.append('rd_pstep: db %s' % ', '.join(str(WEAPONS[i]['pstep'] if i else 1) for i in range(W_N)))
     L.append('%ifndef RD_UPFIT')
     L.append('%define RD_UPFIT rd_upfit')
     L.append('rd_upfit: dw %s' % ', '.join(str(struct.unpack_from('<H', uf, 2 * i)[0]) for i in range(W_N)))
@@ -9654,19 +9708,27 @@ def selfcheck():
           'the PLAYER TIER on a WREN at grade %d: %r' % (SKIRM_TIER_MAX,
               (w3['turn_rate'], w3['speed_max'], w3['shield_max'], w3['w'][0]['dmg'],
                w3['w'][0]['cool']),))
-    keep = CLASSES[0]['fit']
-    CLASSES[0]['fit'] = [_fit(W_CORONA), keep[1]]
+    # (RR_SIMVER 81: CORONA takes POWER now - B4 - so the red arm's stock
+    # gun is a FLINT that refuses it)
+    sv = globals()['up_fits']
+    globals()['up_fits'] = lambda w_, st_: False if st_ == UP_POWER and w_ == W_FLINT else sv(w_, st_)
     try:
         red = skirm_problems()
     finally:
-        CLASSES[0]['fit'] = keep
+        globals()['up_fits'] = sv
     check(any('does not take POWER' in x for x in red),
           'red arm: a stock gun that refuses POWER was not caught (%s)' % red[:2])
     check(weapon_rec(W_FLINT, (up(UP_POWER, 1), 0))['dmg'] == 3
           and weapon_rec(W_SERPENTINE, (up(UP_SHIELDB, 1), 0))['split'] == 0x5D
           and fitted(0, [0] * 6, [0] * 6 + [up(UPP_OUTPUT, 1), 0])[0]['plant'] == CLASSES[0]['plant'] + 1
           and not up_fits(W_ARBALEST, UP_EFFIC) and not up_fits(W_LODESTONE, UP_MAGAZINE)
-          and not up_fits(W_CORONA, UP_POWER) and not up_fits(W_WARDEN, UP_FOCUS),
+          and up_fits(W_CORONA, UP_POWER) and not up_fits(W_WARDEN, UP_FOCUS)
+          # (RR_SIMVER 81) the POWER STEP: LONGSHANKS' 18 + 9 a grade, and a
+          # DRAW's RATE on its draw (ARBALEST's 64 -> 59, cool 18 -> 16)
+          and weapon_rec(W_LONGSHANKS, (up(UP_POWER, 3), 0))['dmg'] == 45
+          and weapon_rec(W_ARBALEST, (up(UP_RATE, 1), 0))['lead'] == 59
+          and weapon_rec(W_ARBALEST, (up(UP_RATE, 1), 0))['cool'] == 16
+          and weapon_rec(W_CORONA, (up(UP_POWER, 2), 0))['dmg'] == 28,
           'the minimum step\'s worked grades and refusals')
     check(not up_fits(W_PALL, UP_SHIELDB) and not up_fits(W_FLINT, UP_MAGAZINE)
           and up_fits(W_THRESHER, UP_MAGAZINE) and not up_fits(W_SAKER, UP_SEEKER), 'what fits what')
@@ -9694,8 +9756,8 @@ def selfcheck():
         check([enemy_rec(e, n) for n in (0, 1)] == S.ENEMY_SHIPS[nm]['w'],
               'the enemy %s\'s mounts are not its ENEMY_FITS rows' % nm)
     # 3. the bonus and the load
-    m = stat_of(derive(MASTIFF))  # (RR_SIMVER 79: the LURCHER's 60 x 1.25)
-    check((m.w[0].dmg, m.w[1].dmg) == (22, 75), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
+    m = stat_of(derive(MASTIFF))  # (RR_SIMVER 79: the LURCHER's 60 x 1.25; 81: the SAKER's 26 x 1.25)
+    check((m.w[0].dmg, m.w[1].dmg) == (32, 75), 'MASTIFF\'s bonus: %d, %d' % (m.w[0].dmg, m.w[1].dmg))
     check(load_factor(120, 300) == 157 and load_factor(70, 120) == 179 and load_factor(40, 60) == 186,
           'the load factor\'s worked examples')
     check(load_factor(120, 60000) == F_MIN, 'the floor')

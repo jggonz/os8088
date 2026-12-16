@@ -7017,20 +7017,20 @@ the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 | id | weapon | form, size | dmg / cool / energy / range, the rest | rack x (1 + racks) | fx |
 |---|---|---|---|---|---|
 | 1 | FLINT | beam L | 2/14/9/20, area 14 (the WREN's beam, exactly) | - | |
-| 2 | SAKER | bolt M | 18/24/20/40, speed 32, life 150, lead 5, fuse 16 (the MASTIFF's bolt, exactly) | - | |
+| 2 | SAKER | bolt M | 26/24/18/40, speed 48, life 150, lead 5, fuse 24 - THE FAST BOLT (12.7.5.4; 18/24/20/40, speed 32, fuse 16 until `RR_SIMVER` 81); POWER step 15 | - | |
 | 3 | LURCHER | missile L | 60/36/0/32 (40 until `RR_SIMVER` 78, 100 at 78; 12.7.2.2, 12.7.2.3), speed 24, life 200, turn 2, cone 3, lock 18; a round 25 CR (60 until 78, 15 at 78) | 3 x 4 (a class's stock rack is its own) | |
-| 4 | VIGIL | beam M | 2/4/3/16, area 10, heat 8, split +2/-2 | - | HEAT |
-| 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32 | - | |
-| 6 | THRESHER | gun M | 2/4/0/20, area 20, pierce 32, split -2/+2 | 240 x 4 | |
-| 7 | FOWLER | gun M | 10/24/0/8, cone lead 2, pierce 16, split -2/+2 | 40 x 4 | BURST |
-| 8 | WARDEN | gun M | 2/6/0/18, the front hemisphere | 240 x 5 | ARC |
-| 9 | SERPENTINE | bolt M | 22/30/30/32, speed 28, life 140, fuse 16, split +4/-3 | - | |
+| 4 | VIGIL | beam M | 3/4/3/16, area 10, heat 10, split +2/-2 (2 and heat 8 until 81); POWER step 2 | - | HEAT |
+| 5 | LONGSHANKS | beam M | 18/72/30/40, area 6, pierce 32; POWER step 9 (81) | - | |
+| 6 | THRESHER | gun M | 6/18/0/20, area 20, pierce 32, split -2/+2 (2/4 until 81); POWER step 4 | 240 x 4 | |
+| 7 | FOWLER | gun M | 12/30/0/8, cone lead 2, pierce 16, split -2/+2 (10/24 until 81); POWER step 8; a round 2 CR (3) | 120 x 4 (40 until 81) | BURST |
+| 8 | WARDEN | gun M | 4/18/0/18, the front hemisphere (2/6 until 81); POWER step 3 | 240 x 5 | ARC |
+| 9 | SERPENTINE | bolt M | 40/48/34/32, speed 24, life 140, fuse 44, split +4/-3 - THE HEAVY SHELL (22/30/30/32, speed 28, fuse 16 until 81); POWER step 26 | - | |
 | 10 | STARLING | missile M | 14/54/0/24, speed 30, life 120, turn 1, cone 2, lock 9 | 8 (four salvos) x 3 | PAIR |
 | 11 | ROOK | missile H | 120/144/0/40, speed 14, life 254, turn 3, cone 3, lock 36, pierce 128, split -4/+4 | 2 x 3 | |
 | 12 | PALL | missile M | 30/72/0/32, speed 26, life 200, lock 18, split +7/-8 | 2 x 4 | EMP |
-| 13 | CRESSET | beam M | 3/6/4/8, area 40, heat 12, split +2/0 | - | HEAT |
-| 14 | ARBALEST | beam M | 6/18/1/32, area 10, full draw 64, pierce cap 128 (cool and area first-pass, no plan figure) | - | DRAW |
-| 15 | CORONA | beam M, rare | -/180/200/16 | - | NOVA |
+| 13 | CRESSET | beam M | 3/6/4/8, area 40, heat 12, split +2/0; POWER step 2 (81) | - | HEAT |
+| 14 | ARBALEST | beam M | 6/18/1/32, area 10, full draw 64, pierce cap 128 (cool and area first-pass, no plan figure); POWER step 10, RATE on the draw too (81) | - | DRAW |
+| 15 | CORONA | beam M, rare | energy / 4 + dmg (0; POWER step 14) /180/120/16 (energy / 8 on 200, no POWER, until 81) | - | NOVA |
 | 16 | SCEPTRE | beam M, loot | 3/8/10/20, all round | - | ARC |
 | 17 | LODESTONE | missile M, rare | 50/48/0/40, speed 26, life 254, lock 18 | 3, no reserve (a round back a jump) | TRUE |
 | 18 | THISTLE | auto L | 1 to a ship inside 800 hu (`area` x 16), a missile inside `range` x 128 killed under `lead` 208/256, cool 18, 6 energy | - | (the UTILITY's numbers) |
@@ -7189,7 +7189,8 @@ derives) - a raise is `min(top, max(v x num / 8, v + g))`, a cut
 weapon's rule never READS - EFFICIENCY under 3 energy a shot (ARBALEST's
 1), MAGAZINE with no reserve (LODESTONE: its rule is a round back a
 jump), a BREAKER on a nibble over 4 (none today but PALL's, refused
-already), POWER on CORONA (the NOVA's damage is its energy / 8) and
+already), POWER on CORONA (the NOVA's damage was its energy / 8 alone;
+taken since `RR_SIMVER` 81, 12.7.5.4: energy / 4 + the `dmg` POWER grows) and
 FOCUS on an ARC, a BURST or the NOVA (WARDEN, SCEPTRE, FOWLER, CORONA:
 they hit by arc, cone and range, never by the beam's area). A record
 naming one is cleaned to none as before (`ship_clean`, `rd_wup`).
@@ -7333,6 +7334,159 @@ talks' `canup` / `upgrade` against `outfit_take` / `ship_upgrade` at the new
 caps), `t_regulus_save` (`rd_derive` against `derive_ship`; the PLAYER
 TIER's records), `rrsim --selfcheck` (the PLAYER TIER, its JINK red arm at
 grade 5).
+
+#### 12.7.5.4 THE WEAPONS UP TO THE FLINT's CURVE (`RR_SIMVER` 81, 2026-12-16; the owner; normative: `rrship.WEAPONS`' rows and `pstep`, `weapon_rec`, `up_fits`; `rrsim.NOVA_SH`; STN's `rd_wup` and `rd_pstep`; FLT's `.nova`)
+
+docs/plans/REGULUS-WEAPON-PRICES-PLAN.md measured each weapon's worth to a
+PERSON and found an upgraded FLINT as good as any bought beam (its B1: the
+minimum step makes POWER +50% a grade on FLINT's 2 damage, +7.5% on
+LONGSHANKS' 18). The owner, 2026-12-16: *"where the flint currently is is
+about right - so we should balance to that, rather than decreasing it.
+This does mean TTK goes down - and I think that is good ... 1 minute all
+the way through, and then 1-2 for the Regulus battles"*; *"weapons with
+rounds ... need a much larger clip ... it needs to be able to kill ~3"*;
+*"Saker/serpentine seem to be very close to the same weapon"*; *"Wider hit
+radius - if that is cheap to calc"*; *"Mastiff: I think its turn radius
+again"* (26.16.3); *"Flint can be 400"*, the rest *"slightly higher than
+the proposals, though still lower than today's"*; rounds *"roughly break
+even"* against a kill's loot, missiles *"slightly more"*, *"ammo should be
+cheap, because otherwise you'd always just use energy weapons"*.
+
+**FLINT and the grade rule stay as they are.** The other weapons come UP:
+
+- **THE POWER STEP** (B1). A weapon row's `pstep`: POWER grade g makes its
+  damage `max(dmg x (40 + 3g) / 40, dmg + g x pstep)` - the minimum step
+  of 12.7.5.1 in the weapon's own unit. FLINT's is 1 (its curve as it
+  was: +50% a grade); a bought weapon's is set so its grades keep it on
+  that curve (LONGSHANKS 9 on 18, ARBALEST 10, SERPENTINE 26, SAKER 15,
+  CORONA 14, FOWLER 8, THRESHER 4, WARDEN 3, VIGIL and CRESSET 2); the
+  missiles keep 1 (12.7.2.3: they scale by MAGAZINE and POWER as built).
+  The guest's `rd_pstep` (rrdtab.inc, a byte a weapon) and `rd_wup`'s
+  `mul`.
+- **A DRAW's RATE on its draw** (B5): RATE shortens ARBALEST's full draw
+  (`lead`) by the cool's rule as well as its cool - its cycle is the draw.
+- **THE NOVA** (B4): CORONA fires on 120 energy (200), its damage `energy /
+  4 + dmg` (`NOVA_SH` 2; `energy / 8` and no `dmg` until 81), and takes
+  POWER (`dmg` 0 + 14 a grade).
+- **THE BOLTS, two weapons** (B2, the owner's "very close"): **SAKER the
+  FAST BOLT** - 26 / 24 / 18 / 40, 48 hu a tick, fuse 24: little lead to
+  find, a long reach, quick follow-ups; **SERPENTINE the HEAVY SHELL** - 40
+  / 48 / 34 / 32, 24 hu a tick, fuse 44, shields first (+4/-3): a long lead
+  and a slow cycle, but a hit that lands hard and a wide burst that
+  forgives the lead. Both land ~48% for the PERSON at the pip (33% and 31%
+  before). A rapid light bolt was tried and refused: the four bolt slots
+  (`MAX_BOLTS`, shared with the enemy's) live `range >> 5 + 40` ticks,
+  so a bolt under a ~24-tick cool fires into a full table.
+- **A WIDER FUSE is free**: a bolt's fuse is its record's `area` (hu added
+  to the target's hit radius, the one compare `bolt_hit` already makes),
+  so 16 -> 24 / 44 is data - no cycle and no byte.
+- **THE ROUND GUNS** (B3): damage a round up and the cool with it, so a
+  RACK (a byte: 255 rounds at most) kills about three ships of its tier,
+  and POWER keeps that true up the tiers: THRESHER 6 / 18 (2 / 4),
+  WARDEN 4 / 18 (2 / 6), FOWLER 12 / 30 with a rack of 120 (10 / 24, 40).
+- **THE ENEMIES are not moved**: an enemy row's SAKER, SERPENTINE,
+  THRESHER, WARDEN and VIGIL carry RR_SIMVER 80's numbers in their tuning
+  (`_SKR0`, `_SRP0`, `_ETIER_*`; selfcheck: `ENEMY_SHIPS`, byte for byte).
+- VIGIL 3 a shot, heat 10 (2, 8): it was worse than a bare FLINT.
+
+**Measured** (the plan's bench: each weapon alone on a CORSAIR, the PERSON,
+RAIDER, PROWLER, GUNSHIP and WARDEN rows at tiers 1, 4 and 7, six seeds,
+72 fights a cell; kill speed = enemy points destroyed a second, x FLINT in
+brackets). The last column is each grade at ITS tier - grade 0 at tier 1,
+3 at 4, 5 at 7 - the fight the grade is bought for:
+
+| weapon | G0 / G3 / G5, RR_SIMVER 80 | G0 / G3 / G5, 81 | 81 at its tier: G0 t1 / G3 t4 / G5 t7 |
+|---|---|---|---|
+| FLINT | 2.31 / 9.73 / 17.95 | 2.31 / 9.73 / 17.95 | 3.7 / 11.0 / 17.4 (median fight 71 / 58 / 58 s) |
+| SAKER | 0.78 (0.34) / 1.46 (0.15) / 2.49 (0.14) | 2.31 (1.00) / 11.86 (1.22) / 18.74 (1.04) | 4.8 (1.29) / 11.8 (1.08) / 17.9 (1.02) |
+| SERPENTINE | 0.90 (0.39) / 1.87 (0.19) / 3.11 (0.17) | 4.23 (1.83) / 17.58 (1.81) / 28.03 (1.56) | 4.8 (1.30) / 21.9 (2.00) / 26.1 (1.49) |
+| VIGIL | 1.63 (0.71) / 9.51 (0.98) / 13.63 (0.76) | 2.36 (1.03) / 16.26 (1.67) / 21.57 (1.20) | 4.5 (1.22) / 16.4 (1.50) / 18.0 (1.03) |
+| LONGSHANKS | 3.30 (1.43) / 8.30 (0.85) / 11.21 (0.62) | 3.30 (1.43) / 18.27 (1.88) / 30.20 (1.68) | 5.4 (1.45) / 18.4 (1.68) / 27.2 (1.56) |
+| CRESSET | 4.05 (1.76) / 8.51 (0.87) / 15.86 (0.88) | 4.05 (1.76) / 12.32 (1.27) / 21.74 (1.21) | 5.7 (1.55) / 13.2 (1.21) / 19.4 (1.11) |
+| ARBALEST | 6.07 (2.63) / 7.95 (0.82) / 8.52 (0.47) | 6.07 (2.63) / 17.21 (1.77) / 28.67 (1.60) | 7.5 (2.02) / 16.8 (1.53) / 27.1 (1.55) |
+| CORONA | 0.27 (0.12) / 0.27 (0.03) / 0.27 (0.02) | 2.90 (1.26) / 15.07 (1.55) / 20.95 (1.17) | 5.6 (1.52) / 17.1 (1.56) / 22.5 (1.29) |
+| THRESHER | 0.14 (0.06) / 1.99 (0.20) / 8.15 (0.45) | 1.30 (0.56) / 26.56 (2.73) / 44.82 (2.50) | 7.3 (1.99) / 27.8 (2.54) / 44.4 (2.54) |
+| FOWLER | 0.36 (0.15) / 0.46 (0.05) / 0.65 (0.04) | 3.35 (1.45) / 24.97 (2.57) / 35.21 (1.96) | 7.9 (2.14) / 26.7 (2.44) / 34.1 (1.96) |
+| WARDEN | 0.51 (0.22) / 8.58 (0.88) / 9.72 (0.54) | 1.22 (0.53) / 26.72 (2.75) / 41.71 (2.32) | 7.9 (2.14) / 28.5 (2.60) / 42.3 (2.42) |
+| SCEPTRE (unchanged) | 8.39 (3.64) / 21.50 (2.21) / 29.50 (1.64) | the same | 11.8 (3.20) / 25.3 (2.31) / 24.8 (1.42) |
+
+So every bought beam and bolt sits at 1.0-2.0x a FLINT of the same grades
+and stays there up the ladder; the round guns 2.0-2.6x at their tiers -
+they cost rounds - and drop at grade 0 against tier 4-7 heavies, where a
+rack still empties (the pooled G0 column). The stock ATLAS (WARDEN) goes
+0.44 -> 1.95 (tier 1: 9.7 -> 7.6 - its old rack's 240 rounds at 2 hit
+fast while they lasted; tier 4: 0.16 -> 5.6).
+
+**The rack and the rounds** (rounds a KILL at its tier, the same bench; a
+kill's LOOT is `rrship.py earn`'s CR a kill sold at a station - the
+fighter's, gunship's and raider's mean: ~73 CR at tier 1, ~69 at 4, ~92 at
+7):
+
+| gun | rounds a kill, G0 t1 / G3 t4 / G5 t7 (80 -> 81) | kills a rack (81) | CR a kill at a round's price |
+|---|---|---|---|
+| THRESHER, 1 CR | 335 / 233 / 357 -> **55 / 48 / 81** | 4.4 / 5.0 / 3.0 (240) | 55 / 48 / 81 |
+| WARDEN, 1 CR | 123 / 135 / 379 -> **57 / 52 / 92** | 4.2 / 4.6 / 2.6 (240) | 57 / 52 / 92 |
+| FOWLER, 2 CR (3) | 28 / 311 / 839 -> **23 / 21 / 42** | 5.2 / 5.7 / 2.9 (120) | 46 / 42 / 84 |
+
+A round's price at a station is `max(1, base x level / 100)`, so 1 CR at
+every tier: the guns break even against the loot, and no price under 1 CR
+was needed. **The missiles** (rounds a fight on the bench, a full rack;
+level 100): LURCHER 2.4 x 25 = 61 CR (unchanged, 12.7.2.3: 0.85x a
+kill's loot), STARLING 5.9 x **12** (40) = 71 CR (231), PALL 2.0 x **40**
+(150) = 80 CR (298), ROOK 2.0 x **45** (200) = 90 CR (392) - each at or up to
+~25% over the loot of the tiers that carry it (the owner's "slightly more"
+for burst damage).
+
+**THE PRICES** (`value`, CR at level 100; the rule: FLINT's 400 x the mean
+of a weapon's three at-its-tier ratios above, rounded to 50, less a round
+gun's running cost, more for a missile's special - and under RR_SIMVER
+80's in every row):
+
+| weapon | until 81 | the plan's proposal | **81** |
+|---|---|---|---|
+| FLINT | 250 | 250 | **400** |
+| SAKER | 500 | 300 | **450** |
+| LURCHER | 300 (round 25) | 300 (25) | **300 (25)** |
+| VIGIL | 1,400 | 550 | **600** |
+| LONGSHANKS | 1,600 | 400 | **650** |
+| THRESHER | 1,200 (round 1) | 300 (1) | **800 (1)** |
+| FOWLER | 900 (round 3) | 300 (3) | **700 (2)** |
+| WARDEN | 1,300 (round 1) | 300 (1) | **850 (1)** |
+| SERPENTINE | 1,500 | 300 | **650** |
+| STARLING | 1,500 (round 40) | 400 (8) | **450 (12)** |
+| ROOK | 2,400 (round 200) | 600 (60) | **700 (45)** |
+| PALL | 1,800 (round 150) | 500 (25) | **550 (40)** |
+| CRESSET | 1,300 | 400 | **500** |
+| ARBALEST | 1,500 | 650 | **750** |
+| CORONA, LODESTONE | 0 | 0 | **0** (a chain's) |
+| SCEPTRE | 2,800 | 2,400 | **2,500** |
+
+ROOK's round is under the plan's 60: at 60 a fight's two cost 120 CR,
+1.3-1.7x a kill's loot - over the owner's "slightly more". The resale and
+standing rules are 12.7.5's, unchanged here.
+
+**The run** (`rrecon play -n 30 --honest --buy --goods 2 --pilot
+person-c`, the honest WREN, before and after): the prices reach it through
+the kill drops alone (its END_ORDER buys no weapon) - **pods 5,349 -> 4,871
+CR a run, 22% -> 20% of gross** (the round-4 target 20%); missions,
+encounters, salvage and trade within a run's noise (12,686 -> 12,587;
+4,294 -> 4,368; 515 -> 492; 1,717 -> 1,760). No scrap, ore or salvage
+price was raised: the guns' rounds break even without it.
+
+**Versions, bytes and checks.** `RR_SIMVER` 81; no `RR_ABI` change (an
+equate, `FNOVA_SH`, and a generated table, `rd_pstep`; no record moved).
+STN 59,496 -> **59,543 (+47)**: `rd_pstep` 18, `rd_wup`'s POWER step (a
+`mul`, +11) and RATE made a field routine run on the cool and, for a DRAW,
+the `lead` (+18) - slot M4's 59 KB unchanged; FLT **+6** (`.nova`'s `add
+dl, [si + FSW_dmg]` / `adc dh, 0`); SHL, NAV, SCR 0. Every
+`tests/regulus/*.rrc` re-made; `mastiff.srp-gunship` re-seeded s20 -> **s5**
+(its SPLIT red arm). Checks: `rrship --selfcheck` (the POWER step's,
+the draw's and the NOVA's worked values; MASTIFF's bonus 32 / 75; the
+PLAYER TIER's red arm now a FLINT refusing POWER, CORONA taking it);
+`t_regulus_pip` (the pip's order on RR_SIMVER 80's SAKER, the bolt that
+needs the lead; on 81's fast SAKER a half lead by eye lands more - 86% to
+the pip's 64%, 46% with none - so there the pip is held to beat no lead);
+`t_regulus_ttk` (26.5.1); `t_regulus_budget` (STN's ratchet).
 
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
@@ -7779,8 +7933,9 @@ falling off with range as any beam), PIERCE `min(record's pierce, draw x
 plain shot. FLT's `fl_sim` enters the fire path while a heat byte is not 0
 even with no key down (the release).
 
-**NOVA** (`fx` 4, CORONA). On its key with at least `energy` (200) and
-cool 0: ALL the energy is spent, the damage `energy / 8` (to 255) to the
+**NOVA** (`fx` 4, CORONA). On its key with at least `energy` (200; 120
+since `RR_SIMVER` 81) and cool 0: ALL the energy is spent, the damage
+`energy / 8` (to 255; `energy / 4 + dmg` since 81, 12.7.5.4) to the
 enemy when it is inside `range x 128` (2 km) in ANY direction (no aim, no
 fall-off; the record's pierce and split), and every ENEMY MISSILE whose
 position is inside `range x 128` on each axis is spent (`EV2_FIZZLE`;
@@ -35915,6 +36070,36 @@ The row `regulus-ttk` (`tests/unit/t_regulus_ttk.py`) holds the instrument.
 
 (2026-12-14: EARLY's median is 25-75 at `RR_SIMVER` 79 - 8-75 at 78, when the 100-point LURCHER's opening volley decided it; 12.7.2.2, 12.7.2.3. The other bands' rows were re-targeted by 26.15 and 26.18.)
 
+#### 26.5.1 THE OWNER'S MINUTE (`RR_SIMVER` 81, 2026-12-16; normative: `rrsim.TTK_TARGET`, `TTK_MINUTE`, `TTK_LADDER`, `ttk_ladder`, `ttk_carry`'s `fits`)
+
+The owner, 2026-12-16, with a run of 141 minutes behind it: *"1 minute all
+the way through, and then 1-2 for the Regulus battles, seems about right
+now"* - with the FLINT where it is, so the other weapons came up to it
+(12.7.5.4) and the fights got shorter. Two measures hold it:
+
+- **THE OWNER'S MINUTE** - the owner's own fight: a FLINT graded up the
+  ladder band by band (`ttk_ladder`: EARLY the stock WREN and CORSAIR, MID
+  RATE + POWER 2, LATE 4, END 5, SHIELD CAPACITY the same, OUTPUT to 3,
+  the CORSAIR's LURCHER POWER g), flown by the PERSON with the rack
+  CARRIED between fights (`ttk_carry`, eight a chain): the median of
+  EARLY, MID and LATE in `TTK_MINUTE['band']` **40-90** human s, an END
+  fight in `['end']` **15-40** (an END mission is three: 45-120 s a
+  battle). Measured at 81 (6 chains a fit): **EARLY 60, MID 63, LATE 63,
+  END 23** (69 a battle) - RR_SIMVER 80's were the same (62 / 64 / 64 / 24:
+  the FLINT did not move). RED ARM: the LATE fights flown un-graded run
+  over 90.
+- **THE ACCEPTANCE TABLE** (`TTK_TARGET`; its fits are a BOUGHT weapon's -
+  VIGIL at grade 1, SCEPTRE at 2 - and a fresh rack): MID and LATE
+  **25-90 / 180** (were 55-150 / 240 and 30-180 / 300), END **10-45 / 90**
+  a fight (10-220 / 300); EARLY 25-75 / 110 unchanged (its red arm, the old
+  tier formula, reads its ceiling). Measured at 81 (6 seeds, PERSON):
+  EARLY 35 / 101, MID **39** / 102 (66 / 143 at 80 - VIGIL brought up),
+  LATE 37 / 79, END 16 / 22.
+
+A bought weapon's fights are quicker than the FLINT's of the same grades
+(12.7.5.4's 1.0-2.6x): LONGSHANKS up the same ladder, carried, is MID 36,
+LATE 37, END 11 s - the price of being ahead, which is what it is bought for.
+
 `EXPLOIT_K` *proposed* 1.25; "loses more" is PARK's LOST share above
 ENGAGE's by 20 points or more. **The red arm**: `ttk --check` with
 `AIT_RULE` off (26.2's table read as today's - no pressure, no commitment,
@@ -37463,6 +37648,40 @@ RR_SIMVER 79 -> 80, both halves of 80 together): EARLY 28 / 79, 97 / 0 ->
 87 / 3 -> 37 / 79, 86 / 9; END 16 / 27, 99 / 1 -> 15 / 21, 91 / 9 - every
 band MEETS, `TTK_TARGET` unchanged. The END fights can be lost again (9%
 of the upgraded fit's), which 26.18's report asked for.
+
+#### 26.16.3 AMENDED 2026-12-16: THE MASTIFF TURNS AS A MEDIUM HULL (`RR_SIMVER` 81; normative: `tools/rrship.py` `CLASSES`' MASTIFF)
+
+**The report** (the owner, 2026-12-16): *"Mastiff: I think its turn radius
+again. I thought we left it higher after the last pass (while lowering the
+other ships), but once again, I can't get it on target enough to actually
+get rounds off."* 26.16.2 left it as it was - and so the slowest-turning
+gunship there is after the ATLAS, whose gun aims itself.
+
+**The change**: `turn_k` 5 -> **4**, `turn_rate` 171 -> **136** - yaw 21.8
+-> **34.6** degrees a second, pitch 27.2 -> **43.3** (x1.25), TURN grade 5
+44.8 / 56.0: between the WREN (32.8) and the CORSAIR (40.0), a medium
+hull's turn on the heaviest gunship's hull. Its speed, its armour and its
+damage bonus are as they were.
+
+**Measured** (the PERSON, each class with RR_SIMVER 81's SAKER alone on the
+gun - the MASTIFF's stock bolt - against RAIDER, PROWLER, GUNSHIP and
+WARDEN at tiers 1 and 4, six seeds: 48 fights; ON TARGET = the share of
+the fight's ticks the PERSON holds the fire key, which it does with the
+aim - the pip - on the ship):
+
+| class (yaw) | on target | bolt hits a minute | won | kill speed |
+|---|---|---|---|---|
+| MASTIFF before (21.8) | 6.3% | 4.2 | 40% | 0.45 |
+| **MASTIFF after (34.6)** | **14.6%** | **11.4** | **67%** | **1.61** |
+| WREN (32.8) | 13.7% | 11.2 | 60% | 1.05 |
+| CORSAIR (40.0) | 22.2% | 15.2 | 88% | 3.69 |
+| MAGPIE (35.1) | 20.4% | 14.5 | 81% | 3.00 |
+| ATLAS (16.3) | 5.9% | - | 67% | 1.07 |
+
+With a FLINT (hitscan) in the SAKER's place the MASTIFF is on target 48.7%
+-> 85.3% of a fight and wins 10% -> 88% (the WREN 78.7%, 79%). Tried
+before choosing: turn_k 5 / 196 (the most a byte allows under TURN grade
+5's 255) 7.3%; turn_k 4 / 110, 125, 132, 140 - 9.8, 14.2, 12.7, 20.1%.
 
 ### 26.17 AS BUILT: THE PERSON - a pilot of key presses, the reference since 2026-12-14 (host only; normative: `tools/rrsim.py` `Person`, `_Percept`, `ship_ext`, `HandStats`, `turn_scale`, `person_selfcheck`, `PERSON_*`, `TTK_PILOTS`, `PERSON_K`; `tools/rrplay.py` `PersonPilot`)
 

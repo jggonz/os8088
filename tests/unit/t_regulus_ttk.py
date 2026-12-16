@@ -34,6 +34,12 @@ combat balance is read off, so this row holds the instrument itself:
   * THE RED ARM, the check's own: under today's AI (RR_SIMVER 60's - no AI
     tier table, or with it AIT_RULE off) the exploit rule FAILS at MID, LATE
     and END: parking is not punished, and the check can see it;
+  * THE OWNER'S MINUTE (RR_SIMVER 81, 26.5.1): a FLINT graded up the
+    ladder (rrsim.ttk_ladder: EARLY stock, MID 2, LATE 4, END 5), the rack
+    carried between fights, fights EARLY, MID and LATE in TTK_MINUTE's
+    40-90 human s on the median and an END fight in 15-40 (three a battle);
+    RED ARM: the LATE fights un-graded run over 90; the bands' own table
+    (MEETS) re-targeted to the minute (MID and LATE 25-90, END 10-45);
   * COMBAT BALANCE PASS 1 (RR_SIMVER 73, 26.15): TIER_SKILL holds its rules
     (the duty trim monotone, a base miss at every tier, the evasion live) -
     RED ARM: RR_SIMVER 72's table is refused; UPGRADES HELP - each of TURN,
@@ -59,6 +65,7 @@ import rrship as R                                          # noqa: E402
 import rrsim as S                                           # noqa: E402
 
 SEEDS = 6                   # rrsim.TTK_CHECK_SEEDS: the check's own count
+MIN_SEEDS = 6               # (RR_SIMVER 81) THE OWNER'S MINUTE's chains a fit (CARRY_N fights each)
 LATE_BANDS = ["MID", "LATE", "END"]
 # (RR_SIMVER 77, REGULUS-SPEC 26.18) the bands whose exploit the AI tier
 # table is what punishes: not END - its NIMBLE rosters at the END tier kill
@@ -374,6 +381,30 @@ def main():
           "leave END's alone (%s)" % ((S.ttk_exploit("MID", one) or ["passes"])[0],
                                       (S.ttk_exploit("END", one) or ["passes"])[0]),
           "26.5: a band's verdict is its own tiers' rows")
+    # --- THE OWNER'S MINUTE (RR_SIMVER 81, REGULUS-SPEC 26.5.1) -----------
+    # the FLINT up the ladder (ttk_ladder), the rack carried: EARLY, MID and
+    # LATE about a minute, an END fight a third of a 1-2 minute battle
+    def carried(fits, bands):
+        out = S.ttk_carry(MIN_SEEDS, bands, fits=fits)
+        return {b: S.ttk_summary(v)["med"] * S.ttk_k()
+                for (b, pol), v in S._ttk_key_band(out).items() if pol == "ENGAGE"}
+    mins = carried(S.ttk_ladder(), None)
+    print("t_regulus_ttk: the owner's minute (the FLINT up the ladder, the rack carried): %s"
+          % ", ".join("%s %.0f s" % (b, mins[b]) for b, _ in S.TTK_BANDS))
+    lo, hi = S.TTK_MINUTE["band"]
+    for b in ("EARLY", "MID", "LATE"):
+        check(lo <= mins[b] <= hi, "the owner's minute: %s's carried median %.0f human s in %d-%d"
+              % (b, mins[b], lo, hi), "the owner, 2026-12-16: about a minute all the way through")
+    lo, hi = S.TTK_MINUTE["end"]
+    check(lo <= mins["END"] <= hi, "the owner's minute: an END fight's carried median %.0f human s "
+          "in %d-%d (three a battle: 1-2 minutes)" % (mins["END"], lo, hi))
+    # RED ARM: the same ships un-graded at LATE (a stock FLINT at tiers 5-7)
+    stock = S.ttk_ladder()
+    stock["LATE"] = [dict(S._ttk_rec("WREN"), name="WREN"), dict(S._ttk_rec("CORSAIR"), name="CORSAIR")]
+    red = carried(stock, ["LATE"])["LATE"]
+    print("t_regulus_ttk: RED ARM: the LATE fights un-graded %.0f s" % red)
+    check(red > S.TTK_MINUTE["band"][1], "RED ARM: the LATE fights flown un-graded take %.0f human s, "
+          "over %d" % (red, S.TTK_MINUTE["band"][1]), "if not, the minute is not the ladder's")
     # --- COMBAT BALANCE PASS 1 (RR_SIMVER 73, REGULUS-SPEC 26.15) ----------
     ts = S.tier_skill_problems()
     check(not ts, "the tier's skill holds its rules: the duty trim monotone, a base miss "

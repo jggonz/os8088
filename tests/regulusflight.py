@@ -667,8 +667,12 @@ PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 # (RR_SIMVER 78, the LURCHER at 100 (12.7.2.2): the MAGPIE's s31 picket
 # died inside the script and its armour arm flew the same; the host's
 # sweep's first seed from 21 whose every arm bites: s26)
+# (RR_SIMVER 81, REGULUS-SPEC 12.7.5.4: the ATLAS's WARDEN at 4 every 18
+# ticks - 2 every 6 until then - never reaches the tier-4 frigate's hull in
+# the script at seeds 21-89; the host's sweep's first whose every arm bites:
+# a tier-4 GUNSHIP s23)
 CLASSES = ((0, 1, 22, 1), (1, 1, 35, 3), (2, 1, 23, 3), (3, 0, 24, 4),
-           (4, 3, 23, 3), (5, 5, 26, 4), (6, 1, 48, 1), (7, 4, 26, 2))
+           (4, 3, 23, 3), (5, 1, 23, 4), (6, 1, 48, 1), (7, 4, 26, 2))
 # THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
@@ -876,7 +880,12 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # A2 (RR_SIMVER 28): the guns - THRESHER on rounds, FOWLER's BURST
         # (a cone inside 1 km), WARDEN's and SCEPTRE's ARC - and STARLING's
         # own lock and turn (its PAIR is A3's)
-        ("corsair.thr", 1, 35, 1, 0), ("corsair.fwl", 0, 36, 0, 0, 700),
+        # (RR_SIMVER 81, 12.7.5.4: THRESHER 6 a round every 18 ticks and
+        # FOWLER 12 every 30 - the gunship's split and the fighter's burst
+        # arms flew the same at every seed 35-99 / 36-99; the host's sweep's
+        # first whose every arm parts: a tier-3 FRIGATE s35, and FOWLER's
+        # tier-0 frigate s36 at 500 hu)
+        ("corsair.thr", 5, 35, 3, 0), ("corsair.fwl", 5, 36, 0, 0, 500),
         ("atlas", 0, 37, 1, 0), ("corsair.scp", 1, 38, 2, 0),
         ("corsair.x.stl", 0, 39, 0, 1),
         # A3 (RR_SIMVER 30): VIGIL's and CRESSET's HEAT to the lock and the
@@ -920,7 +929,11 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         # 44-79 on the host's sweep (RR_SIMVER 79's LURCHER 60 under it) whose
         # every arm parts with the fight still on - the NOVA the subject, not
         # the target)
-        ("corsair.cor", 1, 59, 5, 0, 1800, "live", 900),
+        # (RR_SIMVER 81, 12.7.5.4: the NOVA at energy / 4 on 120 - s59's
+        # CORSAIR died inside its 900 ticks and its NOVA_MSL_RULE arm flew the
+        # same; s66 the host's sweep's first of 44-99 whose every arm parts
+        # with the fight still on)
+        ("corsair.cor", 1, 66, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 49, 1, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees
