@@ -24,7 +24,7 @@ RRKY_HOLD       equ 17h         ; I   the hold and status (I again: back)
 RRKY_HELP       equ 3Bh         ; F1  the tutorial pages, in every mode of a run
 RRKY_HELP_2      equ 23h         ; H   ...the same
 ; --- flying modes: SHL's sh_flight -------------------------------------------
-RRKY_ROUTE      equ 2Ch         ; Z   power routing BAL -> SHD -> WPN
+RRKY_ROUTE      equ 2Ch         ; Z   power routing SHD -> BAL -> WPN (the HUD's next)
 RRKY_UTIL1      equ 02h         ; 1   utility slot 1
 RRKY_UTIL2      equ 03h         ; 2   utility slot 2
 RRKY_PAUSE      equ 42h         ; F8  PAUSE; any key resumes

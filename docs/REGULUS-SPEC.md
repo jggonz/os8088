@@ -24064,7 +24064,7 @@ screens' grammar (rules 1-3 of the keymap document), never rebound.
 | F8, P | a flying mode | PAUSE (below) | free; P was the routing |
 | F9 | everywhere SHL reads keys | the flight's recording | flying modes and RESULT only |
 | F10 | every mode of a run | SAVE NOW, in place (below) | flying modes, the map, the dock screen |
-| Z | flying modes | power routing BAL -> SHD -> WPN (`EVT_ROUTE`) | P |
+| Z | flying modes | power routing, the HUD's NEXT: SHD -> BAL -> WPN -> SHD (`EVT_ROUTE`; a press is two steps of `proute` since 2026-12-16, the owner: it went BAL -> SHD -> WPN, the HUD's PREVIOUS) | P |
 | 1, 2 | flying modes | utility slot 1, 2 (`EVT_UTIL`) | U, V |
 | Esc | a RUN's flying modes | `LEAVE? Y/N` (below) | saved and left at once |
 | Y / Enter, N / Esc | every question | yes / no (below) | Y only; Enter and Esc on NEW RUN's |

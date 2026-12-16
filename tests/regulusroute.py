@@ -11,7 +11,8 @@ and from then on only keys, the game on its own clock:
      REGULUS-SPEC 18.26.5, where it was a FLIGHT against a gunship); the
      routing is BALANCED (FS_proute 0, RRSX_ROUTE 0);
   2. Z (P until REGULUS-SPEC 19.12.2) four times, each waited for in the GUEST's state: the routing walks
-     BAL -> SHD -> WPN -> BAL -> SHD (FLT took the link's press at a tick's
+     the HUD's NEXT, BAL -> WPN -> SHD -> BAL -> WPN (a press is two steps of
+     proute since 2026-12-16; it walked BAL -> SHD -> WPN, the HUD's PREVIOUS) (FLT took the link's press at a tick's
      end, RRSL_ROUTE back to 0), the NOTE says POWER TO SHIELDS / WEAPONS /
      BALANCED, and RRSX_ROUTE follows it;
   3. THE HUD FIELD (TS_ROUTE, rrpanel.py's place for this adapter): after
@@ -23,7 +24,7 @@ and from then on only keys, the game on its own clock:
   4. F9: FLIGHT00.RRC off B: replays (rrnav.play_system: rrsim with NAV,
      the record the file carries) to its final
      CRC, and its stream holds the four EVT_ROUTE events with the routings
-     1, 2, 0, 1 - a recording carries the player's choice.
+     2, 1, 0, 2 - a recording carries the player's choice.
 
 RED (break it on purpose): a FLT that ignores RRSL_ROUTE fails 2; a VID
 without the TS_ROUTE branch draws the WARN field's text there (blank) and
@@ -148,22 +149,23 @@ def one(tag, machine, adapter, sw, sh):
         want = [0]
         lag = []
         for k in range(1, PRESSES + 1):
+            kk = (2 * k) % 3            # a press is TWO steps since 2026-12-16
             key(p, rrprobe.keyname(K["RRKY_ROUTE"]), "Z: the routing (P until REGULUS-SPEC 19.12.2)")
             box = {}
 
             def took(mm, k=k):
                 box["r"] = route_now(mm, p)
-                return box["r"][0] == k % 3 and box["r"][2] == 0
+                return box["r"][0] == (2 * k) % 3 and box["r"][2] == 0
             try:
                 M.until(m, took, "FLT to take P %d" % k, guest=5.0)
             except M.MartyError:
                 pass
             r = box.get("r") or route_now(m, p)
-            check(r[0] == k % 3 and r[2] == 0 and r[3] == NOTES[k % 3],
+            check(r[0] == kk and r[2] == 0 and r[3] == NOTES[kk],
                   "%s: Z %d: routing %d (want %d), the link %d, the NOTE %r"
-                  % (tag, k, r[0], k % 3, r[2], r[3]))
+                  % (tag, k, r[0], kk, r[2], r[3]))
             r = route_now(m, p)
-            check(r[1] == k % 3 or r[1] == (k - 1) % 3, "%s: P %d: RRSX_ROUTE %d"
+            check(r[1] == kk or r[1] == (2 * (k - 1)) % 3, "%s: P %d: RRSX_ROUTE %d"
                   % (tag, k, r[1]))
             # VID looks at one instrument a pass (13.3's round robin): the
             # field changes within a lap of them - waited for, frame by frame
@@ -174,7 +176,7 @@ def one(tag, machine, adapter, sw, sh):
                     break
             lag.append(n + 1)
             crops.append(frames(m, 6))
-            want.append(k % 3)
+            want.append(kk)
             RF.shot(m, tag, "route-%d" % k)
         cells = []
         for k, fs in enumerate(crops):
@@ -211,8 +213,8 @@ def one(tag, machine, adapter, sw, sh):
         evs = []
         ok, msg, _ = N.play_system(data, events=evs)
         got = [e[2][0] for e in evs if e[1] == S.EVT_ROUTE]
-        check(ok and got == [1, 2, 0, 1], "%s: F9's flight: %s, EVT_ROUTE %r "
-              "(want [1, 2, 0, 1])" % (tag, msg, got))
+        check(ok and got == [2, 1, 0, 2], "%s: F9's flight: %s, EVT_ROUTE %r "
+              "(want [2, 1, 0, 2])" % (tag, msg, got))
         print("regulusroute: %s: P x%d walked BAL SHD WPN BAL SHD in the block, "
               "RRSX and the NOTE; the field at (%d, %d) on every frame, redrawn "
               "%r frames after each press; F9 replays: %s" % (tag, PRESSES, fx, fy,

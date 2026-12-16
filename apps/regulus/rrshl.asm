@@ -2334,8 +2334,11 @@ sh_flight:
     jne .kf1                        ; P until 19.12.2) in every flying mode -
                                     ; a press for FLT's next tick in the link
                                     ; (RRSL_ROUTE: it records EVT_ROUTE), and
-    mov es, [rr_ctx + RRC_SCENE]    ; the NOTE says what the routing will be
-    inc byte [es:RRSL + RRSL_ROUTE]
+    mov es, [rr_ctx + RRC_SCENE]    ; the NOTE says what the routing will be.
+    add byte [es:RRSL + RRSL_ROUTE], 2  ; A press is TWO steps (the owner,
+                                    ; 2026-12-16): proute 0 BAL, 1 SHD, 2 WPN,
+                                    ; so +2 is the HUD's left-to-right NEXT,
+                                    ; SHD -> BAL -> WPN -> SHD (+1 was PREVIOUS)
     mov al, [es:RRSL + RRSL_ROUTE]
     mov es, [rr_ctx + RRC_STATE]
     add al, [es:FS_proute]
