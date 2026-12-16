@@ -710,7 +710,7 @@ class Know(object):
                 rs = SH.record_sold(rec, r.tbl, i)
                 self._true[i] = 1.0 if SH.sys_stocks(rs, i == r.g['home']) else 0.0
             return self._true[i]
-        if i == r.node or i in r.visited:
+        if i == r.node or i in r.visited or r.intel[i] & G.IN_STATS:   # (25.2.1: HEARD too)
             f = SH.facts_get(r.facts, i)            # (None: no record yet)
             fu = (f[0] >> 2) & 3 if f else 0
             if fu:
@@ -973,6 +973,7 @@ class Run(object):
             self.stamp(j, self.system(j)[1])
         self.facts = SH.facts_put(self.facts, self.node,
                                   SH.node_facts(rec, self.tbl, self.node, self.home()))
+        self.chart()
         s = self.snap()
         self.cols.append(dict(col=nd['col'], tier=nd['tier'], **s))
         self.sys_log.append(dict(node=self.node, name=nd['name'], col=nd['col'], tier=nd['tier'],
@@ -989,6 +990,27 @@ class Run(object):
                 self.finish('regulus', 'REGULUS reached')
             return
         self.strand_test()
+
+    def chart(self):
+        """(25.2.1) ISKRA'S MAP - NAV's fa_chart at the arrival and the launch
+        (rrship.chart_ahead): every neighbour not visited TOLD its facts and
+        prices, IN_PEND ones stamped as in_resolve stamps them, so the map's
+        facts (Know.fuel) read the truth there. Another pilot: nothing."""
+        if self.bg != SH.CHART_BG:
+            return
+        ia = G.run_at('run_intel')
+        b = bytearray(self.sync())
+        for j in range(32):
+            b[ia + j] |= self.intel[j]
+        b2, _owed = SH.chart_ahead(bytes(b), self.node)
+        for j in range(32):
+            if b2[ia + j] & G.IN_PEND:
+                sy, rec = self.system(j)
+                self.stamp(j, rec)
+                self.facts = SH.facts_put(self.facts, j, SH.node_facts(rec, self.tbl, j, self.home()))
+            got = b2[ia + j] & ~G.IN_PEND & 0xFF
+            self.intel[j] |= got
+            self.blk[ia + j] |= got
 
     def strand_test(self):
         """THE STRANDED TEST (27.7, rrnav.stranded on rrship.strand_facts -

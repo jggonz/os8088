@@ -340,6 +340,9 @@ nv_larrive:
     pop ax                      ; (28.18.5) ...and its backward neighbours
     push ax                     ; owed their stamps (NEEDED's test)
     call fa_back
+    pop ax                      ; (25.2.1) ...and ISKRA's map: the systems
+    push ax                     ; one lane on
+    call fa_chart
     pop bx
     mov byte [RN_LANE + RRLN_GEN], 0
     call ne_lane                ; (23.5.4) the gate arrived THROUGH: its roll

@@ -1452,6 +1452,8 @@ nv_tick:
     jz .nl
     mov al, [RN + RRRN_NODE]    ; (21.14) a run's: the system's FACTS as the
     call fa_stamp               ; dock leaves them (what was bought there)
+    mov al, [RN + RRRN_NODE]    ; (25.2.1) ...and ISKRA's map, one lane on
+    call fa_chart               ; (the run's first launch: the home's)
 .nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
     call ne_check               ; ...an ARRIVAL's encounter (23.5.5: before
