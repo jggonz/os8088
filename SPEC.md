@@ -262473,6 +262473,34 @@ Rows: `win16cdlg` (ChooseFont's list and `CreateFont` mapping), `win16wpctl`
 (the dialog's list), `win16wp` (the WordPerfect legs, which skip without the
 kit), the fast tier's `w16font check`.
 
+##### 124.34.9.1 The EGA dialog face measured against Windows 3.1 *(WIN16-WPWIN UI, fixfont)*
+
+A fix round compared WordPerfect's Open File and "Save changes to Document1?"
+boxes on a real Windows 3.1 EGA machine (`ega.drv`, the EGA "B" font set,
+`EGASYS.FON`; `w31e-fileopen.png`, `w31e-exitq.png`) with WIN16's, which looked
+larger and bolder. Measured on the Windows shots (metrics only; no pixel or
+`.FON` glyph is copied): the dialog text is **10 rows tall, ascent 8, capital
+height 7, x-height 5, stems 2 pixels** (the bold MS Sans Serif), a list item
+10 pixels apart, and every string's width is the VGA bold face's advances
+(`Save changes to Document1?` 168 pixels of ink against `dlg10`'s 171 of
+advance; `Current Dir:` 62 against 65; `Change Default Dir` 108). Those are
+`dlg10`'s own figures, so **no new strike is needed**: the sfd carries 13, 16
+and 20 px strikes only, none of them nearer a 10-row cell than the 13 that
+`dlg10` is already drawn from, and every advance already matches. The
+difference the screenshots showed came from the face being *chosen* wrongly
+(the Files list and MessageBox's text in the 12-row System face, 193 pixels for
+the message) on the dlg2 branch the first EGA shot came from (it predates the font merge); §124.34.9's
+choosers fixed it, and this item re-measured it on the merged head (Open File's
+labels, both lists and the message are `dlg10`, 170 pixels for the message).
+
+What was left was the shape of the round letters after the 13-to-10 squeeze,
+where the dropped bottom wall's pixel was merged into the row above it and
+closed the mouth of `e` and the curve of `s` (`dlg10`, `dlr10`): both are
+re-fitted by hand from Wine's rows, as `sys12` was (§124.7). Windows' list box
+item pitch (10) is what the list draws now; the arrow beside `Options` is a
+bitmap WordPerfect draws (not a font matter) and the checkbox and scroll bar
+faces belong to the control work (§124.34.11).
+
 #### 124.34.10 A menu item's `\a` text is right-aligned, and the loop sends WM_MENUSELECT *(WIN16-WPWIN UI, menu)*
 
 **Right-aligned shortcuts.** WordPerfect's item strings put the shortcut after
