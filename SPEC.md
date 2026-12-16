@@ -262397,13 +262397,43 @@ menu is still up; it is not a posted message. `WM_INITMENU` and
 highlighting File > New writes "Create a new document in a new window" in
 WordPerfect's status bar. On a trace build here WordPerfect's frame procedure
 receives each `WM_MENUSELECT` (one per highlight) and answers with
-`CallWindowProc` to `DefFrameProc` only: no `LoadString`, `SetWindowText`,
-`InvalidateRect` or GDI call follows, so the status bar stays on its font line.
-It binds `SetWindowsHook`, and its task's `WH_MSGFILTER` hook (the DLL's
-filter, §124.34.4.6) answers a `MSGF_MENU` call with `DefHookProc` only. The
-strings are in `WPWPUS.DLL`'s string table. The condition that makes
-WordPerfect's handler act is not known and is for a disassembly of its
-`WM_MENUSELECT` case (`WPWINFIL.EXE`) or a Windows-side message trace.
+`CallWindowProc` to `DefFrameProc` only; none of the trace's calls
+(`LoadString`, `SetWindowText`, `InvalidateRect`, GDI) follows. What the
+disassembly (`WPCSHAR1.DLL` segment 13) and two experiments say:
+
+- WordPerfect keeps a stack of the open menus (`WPCSHAR1` segment 13, the
+  node list at DS:1692h) and a handler at 0EDBh takes (hWnd, hMenu, flags, item,
+  ...): it compares `GetMenu(hWnd)` with the menu, `GetSubMenu`/`GetSystemMenu`
+  for the system menu, and for `MF_POPUP` pushes the popup. A call of the
+  task's `WH_MSGFILTER` hook with `nCode` MSGF_MENU and a MSG whose message is
+  `WM_MENUSELECT` (wParam, lParam as sent) runs that code (`GetClassName`
+  ancestor walk, `GetMenu`, `IsWindow`), then `DefHookProc`. A real
+  `WM_MENUSELECT` sent to the frame does not (the trace shows no `GetMenu`,
+  `IsIconic` or ancestor walk), so WordPerfect gets its menu events through the
+  message-filter hook (Windows' menu loop calls `CallMsgFilter(MSGF_MENU)`),
+  not from the frame procedure.
+- A hook call with MSGF_MENU and a made-up `WM_MOUSEMOVE` is answered with
+  `DefHookProc` only. Calling the hook with the `WM_MENUSELECT`-shaped MSG
+  still wrote no help text; what makes WordPerfect then draw it (the MSG's
+  window, its `pt`, a following mouse or idle message) is not known. The
+  strings are in `WPWPUS.DLL`'s string table.
+- WH_KEYBOARD (2) and WH_JOURNALPLAYBACK (1) are also set (`WPCSHAR1`
+  segments 24 and 25). No `WH_CALLWNDPROC` or `WH_GETMESSAGE`.
+
+The next step is the hook procedure itself (`WPCSHAR1` segment 13, called from
+`SetWindowsHook(-1, ...)` in segment 27) and what it does with each message
+of a menu loop: the loop would call `w16d_mhook`'s way with MSGF_MENU for every
+message it handles. Not done.
+
+**A release picks only the focused item.** `w16_mup` picks the item under the
+release only when it is that level's selected one (`MP_SEL`), as Wine's
+`MENU_ButtonUp` does; a popup opened by a click has none until the pointer
+moves over an item, so a click on a title leaves the popup open. (Part 3 +7.)
+**Open:** Windows 3.1 places a popup with no room below the bar against the
+screen, never over the item's title; WIN16's popups are banked and clipped to
+the window's content (§124.11), so one that does not fit is still moved up over
+the bar. Placing it on the screen needs the clip, the bank, the hit test and
+the repaint reworked for coordinates outside the window - not done.
 
 Cost: image +27 and bss +4 (kern_mega 39,047 + 25,724 -> 39,074 + 25,728; real
 mode 36,855 + 27,562 -> 36,882 + 27,566); part 3 -76 (kern_mega 64,805 ->
