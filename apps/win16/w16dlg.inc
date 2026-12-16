@@ -6181,6 +6181,8 @@ w16d_make:
 ; w16d_initsend - BX = a dialog just made: WM_INITDIALOG, with the first
 ; control that takes Tab and [w16d_param], and w16d_init after it
 w16d_initsend:
+    mov ax, WM_NCCREATE
+.owe:
     call w16d_owecr                 ; a control's WM_CREATE first, then an
     jnc .wait                       ;   owner-drawn one's WM_MEASUREITEM: each
     call w16d_owemi                 ;   comes back here when it is answered
@@ -6214,14 +6216,18 @@ w16d_initsend:
     ICALL w16_sendwnd
     retf
 
-; w16d_owecr - BX = a dialog just made: the first of its controls whose
-; WM_CREATE is owed (w16d_mkprog) sent it, with a CREATESTRUCT as
+; w16d_owecr - BX = a dialog just made, AX = WM_NCCREATE or WM_CREATE: the
+; first of its controls whose WM_CREATE is owed (w16d_mkprog) sent AX - its
+; WM_NCCREATE and then its WM_CREATE, as CreateWindowEx sends them (WordPerfect's
+; DBM_PopDown makes its button in WM_NCCREATE, SPEC.md 124.34.11) - with a
+; CREATESTRUCT as
 ; CreateWindow's (its creation parameters and class NULL; its name the
 ; control's text, copied in after it, as the template gave it - Media
 ; Player's and Sound Recorder's buttons load their bitmaps by it, SPEC.md
 ; 124.33.1), and w16d_cc continues. CF=1 none is owed. Keeps BX.
 w16d_owecr:
     push bx
+    mov [w16_sm_msg], ax
     ICALL w16_rec2hwnd
     mov dx, ax                      ; DX = the dialog's HWND
     mov bx, w16_wnd
@@ -6240,7 +6246,10 @@ w16d_owecr:
     stc
     ret
 .send:
+    cmp word [w16_sm_msg], WM_CREATE
+    jne .nc
     and byte [bx + W16W_F2], ~W16W2_OWECR
+.nc:
     push si
     push di
     push es
@@ -6251,9 +6260,13 @@ w16d_owecr:
     add cx, W16_CSSIZE + 2          ; the struct, the text and its NUL, even
     and cl, 0xFE
     mov ax, dx                      ; the continuation's word: the dialog's
-    sub ax, W16_HWND0               ;   slot
+    sub ax, W16_HWND0               ;   slot, bit 15 after WM_NCCREATE
     shr ax, 1
     shr ax, 1
+    cmp word [w16_sm_msg], WM_CREATE
+    je .cw
+    or ah, 0x80
+.cw:
     mov si, w16d_cc_c
     ICALL w16_cbopen                ; ES:DI = the CREATESTRUCT, zeroed
     pop cx
@@ -6291,7 +6304,6 @@ w16d_owecr:
     mov [w16_sm_lp + 2], es
     ICALL w16_rec2hwnd
     mov [w16_sm_hwnd], ax
-    mov word [w16_sm_msg], WM_CREATE
     mov word [w16_sm_wp], 0
     ICALL w16_sendgo
     pop es
@@ -6301,16 +6313,23 @@ w16d_owecr:
     clc
     ret
 
-; w16d_cc - a control's WM_CREATE answered, CX = its dialog's slot: the next
-; one owed, then WM_INITDIALOG (w16d_initsend). An answer of -1 is not a
-; refusal here: the control stays, as nothing is left to unwind
+; w16d_cc - a control's WM_NCCREATE (CX bit 15) or WM_CREATE answered, CX =
+; its dialog's slot: its WM_CREATE, or the next one owed, then WM_INITDIALOG
+; (w16d_initsend). An answer of FALSE or -1 is not a refusal here: the
+; control stays, as nothing is left to unwind
 DCONT w16d_cc
+    mov ax, WM_NCCREATE             ; the next control's
+    shl cx, 1
+    jnc .next
+    mov al, WM_CREATE               ; ...or this one's WM_CREATE after its
+.next:                              ;   WM_NCCREATE (any answer)
+    shr cx, 1
     ICALL w16_slot2rec
     test byte [bx + W16W_FLAGS], W16WF_USED
     jz .gone
     cmp byte [bx + W16W_KIND], W16Q_DIALOG
     jne .gone
-    jmp w16d_initsend
+    jmp w16d_initsend.owe
 .gone:
     retf
 
