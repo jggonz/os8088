@@ -628,18 +628,23 @@ W16LIB w16g_getobj
     pop si
     ret
 
-; w16g_fontobj - AX = a handle, ES:DI -> CX bytes: if it is a font - the
-; dialog face's or a stock one - its LOGFONT there and AX = LF_SIZE (0 when
+; w16g_fontobj - AX = a handle, ES:DI -> CX bytes: if it is a font - a dialog
+; face's, Courier or a stock one - its LOGFONT there and AX = LF_SIZE (0 when
 ; CX is short of one), CF=0; CF=1 it is not. Keeps the rest.
 w16g_fontobj:
     push word [w16_face]
     push ax
-    cmp ax, W16_HFDLG
-    jne .stock
-    mov ax, [w16_dface]
+    sub ax, W16_HFDLG
+    cmp ax, W16_HFCOU - W16_HFDLG
+    ja .stock
+    push bx                         ; the dialog face, the regular one or
+    mov bx, ax                      ;   Courier (124.34.9)
+    shl bx, 1
+    mov ax, [w16_dface + bx]
+    pop bx
     jmp short .face
 .stock:
-    sub ax, W16_STOCK + OEM_FIXED_FONT
+    sub ax, W16_STOCK + OEM_FIXED_FONT - W16_HFDLG
     jb .not
     cmp ax, STOCK_LAST - OEM_FIXED_FONT
     ja .not

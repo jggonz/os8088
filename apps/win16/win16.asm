@@ -744,6 +744,9 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
                                 ;   a control of a DS_SETFONT dialog runs
     W16BSS w16_sface, 2         ; the System font's (the part's start), and
     W16BSS w16_dface, 2         ;   the dialog face after it (124.22.17)
+    W16BSS w16_rface, 2         ;   the regular dialog face after that, and
+    W16BSS w16_cface, 2         ;   Courier after it (124.34.9): the three
+                                ;   are W16_HFDLG, W16_HFDLR, W16_HFCOU's
     W16BSS w16d_dfon, 1         ; 1 while a DS_SETFONT dialog is made
     W16BSS w16_thalf, 1         ; 1: text's ink halved on 1bpp (grey text)
     W16BSS w16d_dfsv, 2         ; ...and the face before it
@@ -1727,7 +1730,8 @@ w16_freeprog:
     mov byte [w16_fpart], 0
     mov word [w16_face], 0
     mov word [w16_sface], 0
-    mov word [w16_dface], 0
+    mov word [w16_dface], 0         ; (the other two are read only while
+                                    ;   this is not 0)
 .out:
 %ifdef W16_STODBG
     mov al, 'E'
@@ -1877,27 +1881,19 @@ w16_facein:
     mov [w16_sface], ax
     push es
     push bx
-    push cx
-    W16SEG es, ax
-    mov bl, [es:W16F_COUNT]         ; the dialog face (124.22.17) is at the
-    xor bh, bh                      ;   paragraph after the System face's
-    shl bx, 1                       ;   last glyph
-    mov bx, [es:W16F_OFF - 2 + bx]
-    mov cl, [es:W16F_ADV - 1 + W16F_COUNT_N]
-    add cl, 7
-    shr cl, 1
-    shr cl, 1
-    shr cl, 1                       ; CL = its bytes a row
+    push dx
+    W16SEG es, ax                   ; the System face's header says where the
+    xor bx, bx                      ;   dialog face (124.22.17), the regular
+.nf:                                ;   one and Courier (124.34.9) are: the
+    mov dx, [es:W16F_NXT + bx]      ;   paragraphs from its own start
+    add dx, ax
+    mov [w16_dface + bx], dx
+    inc bx
+    inc bx
+    cmp bx, 6
+    jb .nf
     mov al, [es:W16F_ROWS]
-    mul cl
-    add ax, bx
-    add ax, 15
-    mov cl, 4
-    shr ax, cl
-    add ax, [w16_sface]
-    mov [w16_dface], ax
-    mov al, [es:W16F_ROWS]
-    pop cx
+    pop dx
     pop bx
     pop es
     xor ah, ah
@@ -2714,6 +2710,7 @@ w16_cputest:
 %include "win16/w16lzver.inc"   ; LZEXPAND and VER, part 9 too (124.24.8-9)
 %include "win16/w16rgn.inc"     ; Paintbrush's GDI, part 9 too (124.25.6)
 %include "win16/w16w31.inc"     ; Windows 3.1's programs' calls: part 9 (124.33)
+%include "win16/w16font.inc"    ; CreateFont's faces: part 9 (124.34.9)
 %include "win16/w16wpgdi.inc"   ; WordPerfect's GDI: part 9 (124.34.2)
 %include "win16/w16wpusr.inc"   ; WordPerfect's USER/KEYBOARD/spooler calls: part 9 (124.34.3)
 %include "win16/w16wpwin.inc"   ; what WordPerfect needs beyond its imports: part 9 (124.34.4)

@@ -311,24 +311,26 @@ w16_dispatch:
     mov [w16_missi], ax
     jmp w16_missed
 .dcf:                               ; a text call (SPEC.md 124.24.4): in the
-    push ax                         ;   dialog face while the DC holds its
-    mov ax, [w16_dface]             ;   font and came with the System font's
-    cmp word [w16_font], W16_HFDLG
-    jne .nof
-    or ax, ax
-    jz .nof
+    push ax                         ;   face of the DC's font when it is one
+    mov ax, [w16_font]              ;   of the three W16_HFDLG, W16_HFDLR,
+    sub ax, W16_HFDLG               ;   W16_HFCOU (124.34.9), whatever face
+    cmp ax, 2                       ;   the DC came with, and then the face
+    ja .nof                         ;   it had again
+    cmp word [w16_dface], 0
+    je .nof
+    push bx
+    mov bx, ax
+    shl bx, 1
+    mov ax, [w16_dface + bx]
+    pop bx
     xchg ax, [w16_face]
-    cmp ax, [w16_sface]
-    jne .back
-    pop ax
-    call .go
     push ax
-    mov ax, [w16_sface]
-    mov [w16_face], ax
-    pop ax
+    mov al, [bx + W16B_PART]
+    and al, ~(W16B_NORET | W16B_MDC | W16B_RES) & 0xFF
+    call .go
+    pop word [w16_face]
+    add sp, 2                       ; (the part's byte, kept for .nof)
     ret
-.back:
-    mov [w16_face], ax
 .nof:
     pop ax
     jmp .go

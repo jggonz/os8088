@@ -181,6 +181,9 @@ LC_DBL      equ W16W_CS + 12    ; ...the last press's time, for LBN_DBLCLK
 LC_ITEMH    equ W16W_CS + 14    ; ...an item's height: the System font's rows,
                                 ;   or WM_MEASUREITEM's answer
 LC_COMBO    equ W16W_CS + 16    ; ...the COMBOBOX it is the list of; 0 none
+WC_FACE     equ W16W_CS + 11    ; a control's face, WM_SETFONT's (124.34.9): the
+                                ;   dialog face (0), the regular one (1) or
+                                ;   Courier (2), when W16W2_DFACE says it has one
 LI_SIZE     equ 6               ; an item: its text (a USER heap block; 0
                                 ;   none) and its data, a dword
 
@@ -535,11 +538,26 @@ w16d_org:
 ; message (the HWND filled in) -> DX:AX. Keeps BX, SI, DI.
 w16d_ctlproc:
     test byte [bx + W16W_F2], W16W2_DFACE
-    jz w16d_ctlproc0
+    jnz .df
+    push ax                         ; a button, static or list made later by
+    call w16d_pdf                   ;   CreateWindow in a DS_SETFONT dialog
+    pop ax                          ;   (WordPerfect's Files list) is in the
+    jc w16d_ctlproc0                ;   dialog's face too (SPEC.md 124.34.9)
+.df:
     push word [w16_face]            ; a DS_SETFONT dialog's control: its
     push ax                         ;   message handled in the dialog face,
-    mov ax, [w16_dface]             ;   its text measured and drawn in it
-    mov [w16_face], ax              ;   (SPEC.md 124.22.17)
+    push bx                         ;   its text measured and drawn in it
+    call w16d_fk                    ;   (SPEC.md 124.22.17), or the face
+    mov al, 0                       ;   WM_SETFONT gave it (124.34.9)
+    jc .fc
+    mov al, [bx + WC_FACE]
+.fc:
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [w16_dface + bx]
+    pop bx
+    mov [w16_face], ax
     pop ax
     ; STKBALANCE-OK: push cs and a near call are a far call, and
     ; w16d_ctlproc0 ends in retf
@@ -593,6 +611,10 @@ w16d_ctlproc0:
     je .gettlen
     cmp cx, WM_ENABLE
     je .inval
+    cmp cx, WM_SETFONT              ; the control's face (SPEC.md 124.34.9)
+    je .setfont
+    cmp cx, WM_GETFONT
+    je .getfont
     mov al, [bx + W16W_KIND]
     cmp al, W16Q_BUTTON
     je .button
@@ -642,6 +664,68 @@ w16d_ctlproc0:
     pop di
     pop si
     retf
+.setfont:
+    call w16d_fk                    ; a button, static or list takes a face
+    jc .out
+    mov ax, [w16_sm_wp]             ; one of WIN16's three faces: the control
+    sub ax, W16_HFDLG               ;   is drawn in it; any other font (the
+    cmp ax, 2                       ;   System font, none) is the System font's
+    ja .sysf
+    cmp word [w16_dface], 0
+    je .sysf
+    mov [bx + WC_FACE], al
+    or byte [bx + W16W_F2], W16W2_DFACE
+    jmp .inval
+.sysf:
+    and byte [bx + W16W_F2], ~W16W2_DFACE
+    mov byte [bx + WC_FACE], 0
+    jmp .inval
+.getfont:
+    xor ax, ax                      ; WM_GETFONT: the face's handle, 0 for
+    xor dx, dx                      ;   the System font's
+    call w16d_fk
+    jc .out
+    test byte [bx + W16W_F2], W16W2_DFACE
+    jz .out
+    mov al, [bx + WC_FACE]
+    add ax, W16_HFDLG
+    jmp .out
+
+; w16d_pdf - BX = a control without a face of its own: CF=0, and it takes
+; W16W2_DFACE, when it is a button, static or list whose parent window has
+; it (a DS_SETFONT dialog). Keeps BX. Clobbers AX.
+w16d_pdf:
+    call w16d_fk
+    jc .out
+    push bx
+    mov ax, [bx + W16W_PARENT]
+    ICALL w16_hwnd2rec
+    jc .no
+    test byte [bx + W16W_F2], W16W2_DFACE
+    jz .no
+    pop bx
+    or byte [bx + W16W_F2], W16W2_DFACE
+    clc
+    ret
+.no:
+    pop bx
+    stc
+.out:
+    ret
+
+; w16d_fk - BX = a control: CF=0 when it can carry a face of WM_SETFONT's
+; (a button, a static or a list: WC_FACE is free in theirs). Clobbers AL.
+w16d_fk:
+    mov al, [bx + W16W_KIND]
+    cmp al, W16Q_BUTTON
+    je .y
+    cmp al, W16Q_STATIC
+    je .y
+    cmp al, W16Q_LIST
+    je .y
+    stc
+.y:
+    ret
 
 ; --- what every control shares ------------------------------------------------
 
