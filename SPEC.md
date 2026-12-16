@@ -262346,6 +262346,20 @@ disassembly (`WPCSHAR1.DLL` segment 13) and two experiments say:
 - WH_KEYBOARD (2) and WH_JOURNALPLAYBACK (1) are also set (`WPCSHAR1`
   segments 24 and 25). No `WH_CALLWNDPROC` or `WH_GETMESSAGE`.
 
+- `WPCSHAR1.DLL` exports the menu manager's names: `MNUMONITORPROC` (ordinal 1,
+  a stub that returns 1) and `MNUDEFAULTPROMPTFUNC` (ordinal 8, segment 30
+  offset 72Ch), which paints the prompt itself: `GetFocus`, `GetWindowDC`,
+  `CreateSolidBrush(COLOR_ACTIVECAPTION or INACTIVE)`, `SetTextColor`,
+  `GetWindowRect`/`ScreenToClient`, so a call to it would show `GetWindowDC` in
+  the trace; none does. Its first arguments are (command 11h, ... item 0FFFFh).
+  The menu code that calls it, and what makes it call it, was not found:
+  nothing calls the tracker's handler by ordinal (`WPCSHAR1.1395`), and the
+  hook at ordinal 25 (segment 22) is a key and button translator.
+- Wine's `DefFrameProc` does not pass `WM_MENUSELECT` to the MDI child, and the
+  trace shows the frame procedure itself calling `CallWindowProc` then
+  `DefFrameProc` and no child procedure running, so there is nothing for
+  WIN16's `DefFrameProc` to forward.
+
 The next step is the hook procedure itself (`WPCSHAR1` segment 13, called from
 `SetWindowsHook(-1, ...)` in segment 27) and what it does with each message
 of a menu loop: the loop would call `w16d_mhook`'s way with MSGF_MENU for every
