@@ -19,7 +19,7 @@ Two rules the entries exist to serve:
   audio report sat here for months as a 5150 report and had come off PCem;
   the 5150 has no sound card.
 
-**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, and one residual
+**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, 74, and one residual
 each in 33 and 37.
 
 ---
@@ -4571,3 +4571,54 @@ the fix; with it the probe runs to its end on the same machine. The
 PicoMEM, the XT-IDE and EMS are not involved. Not yet shown: that
 WordPerfect's and Lotus's `Exit code 000` is that wild return reaching a
 terminate door, which the reporter's run of the fixed build answers.
+
+## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - watchdog shipped to catch it, REGULUS-SPEC 19.10.9, 19.10.10)
+
+**The machine**: the owner's `pc5150` profile on 86Box (5150, a lone
+Hercules, Sound Blaster 2.0 / AdLib, 640KB), kern_big. About once in two or
+three hours of play, both times an hour and more into a session.
+
+**The reports.** (1) A full hold of mission crates, cargo dropped to a
+pirate, I: frozen. (2) 2026-12-16, with room in the hold: *"slowly moving
+forward. Pressed R. Debris field collected. It had just disappeared when I
+collect the pod. The pod message showed up. I pressed I. Freeze."* Nothing
+redraws, no key answers, and **the AdLib holds one note forever**. The
+cockpit stood with CARGO TAKEN on the message line.
+
+**What it means.** Regulus's music is serviced by the FOREGROUND (`rr_sndpt`;
+the rate hook only counts periods), so a held note says the frame loop
+stopped, not that IRQ0 did: a loop in a module verb, a wild jump, the
+kernel's stack-overflow `hlt`, or the frame loop idling because the hook
+stopped counting.
+
+**Ruled out, and on what evidence** (REGULUS-SPEC 19.10.9's audit):
+interrupts left off (the spine's one `cli`, `rr_clock`, is balanced on every
+pass; the kernel's `sch_rhook`, `fsx_wait` and SOUND.DRV's `opl_wrp` checked);
+`rr_kpoll`'s re-entry (SND's SERVICE unpacks nothing); a disk read at the
+HOLD (every module resident, no read); a 16-bit counter's turn (the
+`regulus-hold-wrap` row: `[ticks]`, `[sch_subs]`, RRDB_TICKS, RRDB_FRAMES,
+`rr_clk`, `sn_now` across 0FFFFh and 7FFFh with the pick-up and I); task 0's
+stack (330 of 512 bytes at the deepest measured on MartyPC's 5150 with the
+AdLib, 180 left). Not reproduced in ~300 pick-up-then-I sweeps on MartyPC and
+86Box. What those sweeps did find - **cargo taken twice** when the field's
+drop moved the pod a place under SCR's pick - is fixed (3255ac599, REGULUS-SPEC
+19.10.8, `regulus-hold-race`), and may or may not be the freeze's way in.
+
+**What is in place to catch the next one:**
+- **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
+  a stopped foreground and the game paints five rows of hex starting `WD` in
+  the screen's top left corner. **Photograph all five rows sharply and send
+  the photo**; `python3 tools/rrwatch.py "<row 0>" ... "<row 4>"` names the
+  mode, the verb and service it was in, and the stopped routine with its
+  callers. A blank corner after 5 s is news too (IRQ0 itself stopped, or the
+  hook never ran).
+- **86Box on Windows with a snapshot** (docs/86BOX.md, *Playing on Windows to
+  catch a freeze*): `tools/os88box.py ... snapshot` turns a frozen machine into
+  one `.tar.gz` - registers, PICs, 640K, a single-step trace - that `analyse`
+  resolves here.
+
+**THE WATCHDOG MUST BE SWITCHED OFF** - `RRWATCH ?= 0` in the Makefile, one
+line (REGULUS-SPEC 19.10.10) - **when this bug is found, or before a
+release, whichever comes first**; the release-os8088 skill blocks a release
+until the owner has decided.
+

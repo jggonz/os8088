@@ -23633,6 +23633,21 @@ That instrument is 19.10.10.
 The owner's choice after 19.10.9: the freeze comes once in two or three hours
 of play, so the watchdog is in the NORMAL build, always on.
 
+**The knob, and when it goes** (the owner, 2026-12-16: *"keep it as a
+reminder to me later; and keep it easy to gate back off"*). Every byte below
+is `%if RR_WATCH` in the spine, set by the make variable **`RRWATCH ?= 1`**
+(the Makefile, beside RRCGAD; a generated `rrwatchsw.inc`, stamp-tracked).
+**Turning it off is that one line: `RRWATCH ?= 0`** - and the spine and
+REGULUS.O88 are then the bytes they were before the watchdog: a private
+`make BUILD=build/rrw0 RRWATCH=0` tree's `regulus.o88` cmp'ed equal to
+d593e79e2's (the commit before it), 350,397 bytes. With it off, rrprobe's
+`WatchdogFired` guard is inert (RRDB_WDOG is never written) and
+`regulus-watchdog` SKIPS (it needs the `rrwatch` capability, probed from the
+generated include). **It must go off when the freeze is found, or before a
+release, whichever comes first**: docs/FIELD-NOTES.md note 74 carries the
+freeze and that condition, and the release-os8088 skill stops a release
+until the owner has decided.
+
 **What watches.** The spine's rate hook `rr_hook` (SPEC.md 53.2.2: IRQ0, no
 kernel call, 48 bytes of stack) adds every period it counts to the debug
 block's `RRDB_WDC` as well. The foreground's two SIGNS OF LIFE zero it: the

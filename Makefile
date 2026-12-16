@@ -23706,6 +23706,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - TEMPORARY, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
+#> [Knobs] RRWATCH=0 :: Regulus Run WITHOUT its watchdog (REGULUS-SPEC 19.10.10, docs/FIELD-NOTES.md's Regulus freeze): ON (1) while the freeze is open - switch the DEFAULT to 0 when it is found or before a release, whichever first
 #> [Knobs] RRCGAD=1 :: Regulus Run's CGA pilot store DERIVED at INIT from mode 0Dh's instead of shipped - 1,520 package bytes less, +1,739 resident and ~1.2 s at the CGA door (REGULUS-SPEC 21.8.2); off as shipped
 #> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
 .PHONY: regulus regulusdisk regulusdebug regulusendskirm regulusguide
@@ -23794,6 +23795,20 @@ $(RRCGADSTAMP): | $(BUILD)
 $(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
 	@mkdir -p $(BUILD)/rrgen
 	@echo "%define RR_CGAD $(if $(RRCGAD),1,0)" > $@
+# THE WATCHDOG (REGULUS-SPEC 19.10.10; the owner, 2026-12-16): in the spine
+# while the hard freeze is open (docs/FIELD-NOTES.md). TO TURN IT OFF, the
+# one line below becomes `RRWATCH ?= 0` - the spine then assembles to the
+# bytes it was before the watchdog (`%if RR_WATCH` round every byte), and
+# rrprobe's guard and `regulus-watchdog` skip. A release does not ship it
+# without the owner's word (.claude/skills/release-os8088).
+RRWATCH ?= 1
+RRWATCHSTAMP := $(BUILD)/.rrwatch-$(if $(filter 0,$(RRWATCH)),0,1)
+$(RRWATCHSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrwatch-0 $(BUILD)/.rrwatch-1
+	@touch $@
+$(BUILD)/rrgen/rrwatchsw.inc: $(RRWATCHSTAMP)
+	@mkdir -p $(BUILD)/rrgen
+	@echo "%define RR_WATCH $(if $(filter 0,$(RRWATCH)),0,1)" > $@
 RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
 RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
 RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrsnd,$(BUILD)/$(m).bin)
@@ -23831,7 +23846,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc $(RRGEN)/rrcgadsw.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrencmin.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrencmin.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRGEN)/rrwatchsw.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<

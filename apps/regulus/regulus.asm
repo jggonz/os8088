@@ -51,6 +51,7 @@
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
 %include "rrkits.inc"           ; THE KITS' table (rrgroup.py kits, 7.6)
 %include "rrcgadsw.inc"         ; RR_CGAD: make RRCGAD=1's (21.8.2), off shipped
+%include "rrwatchsw.inc"        ; RR_WATCH: make RRWATCH=1's, THE WATCHDOG (19.10.10)
 %include "rrev.inc"             ; THE EVERYTHING PART's sections (rrgroup.py every)
 %include "../kernel/lzfilt.inc" ; LZ_UNE8: THE IMAGE's modules' filter (7.6)
 %if RRK_WIN + RRK_ROOM > RRP_OFF
@@ -816,13 +817,16 @@ rr_hook:
     add [rr_periods], ax
     add [rr_sdue], ax           ; (the sound's periods owed: rr_sndpt)
     add [rr_clk], ax            ; (the clock's periods: rr_clock)
+%if RR_WATCH
     test byte [rr_dbg + RRDB_WDC + 1], 80h ; THE WATCHDOG (REGULUS-SPEC
     jnz .n                      ; 19.10.10): not over a disk transfer, nor
     add [rr_dbg + RRDB_WDC], ax ; once fired - else the periods with no sign
     cmp word [rr_dbg + RRDB_WDC], RR_WDP ; of the foreground (.frame and
     jae rr_wdfire               ; rr_sndpt zero the count)
+%endif
 .n:
     ret
+%if RR_WATCH
 
 ; THE WATCHDOG (REGULUS-SPEC 19.10.10, the owner, 2026-12-16): the frame
 ; loop and the sound service point are the foreground's signs of life;
@@ -1023,6 +1027,7 @@ rr_wdput:
     cmp si, 8
     jb .l
     ret
+%endif
 
 ; rr_main - the bracket's entry proc: SI = our window, ES = KERNEL_SEG
 rr_main:
@@ -1064,9 +1069,11 @@ rr_main:
     and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST | RRDF_RESUME) & 0xFF
     or [rr_dbg + RRDB_FLAGS], al
     call rr_bindall             ; every loaded module's cells, as they are now
+%if RR_WATCH
     xor ax, ax                  ; THE WATCHDOG (19.10.10): no count, not fired
     mov [rr_dbg + RRDB_WDC], ax
     mov [rr_dbg + RRDB_WDOG], al
+%endif
     mov byte [rr_hookon], 1
     call rr_video               ; VID picks, the kernel sets, VID draws
     jc .leave
@@ -1074,7 +1081,9 @@ rr_main:
     ; --- THE FRAME LOOP (overall plan 5) ----------------------------------
 .frame:
     xor ax, ax
+%if RR_WATCH
     mov [rr_dbg + RRDB_WDC], ax ; (a sign of life: the watchdog's count, 19.10.10)
+%endif
     xchg ax, [rr_periods]       ; (one instruction: the hook cannot split it)
     or ax, ax
     jnz .have
@@ -1184,7 +1193,9 @@ rr_run:
 ; simulation tick since the call (a frozen fight's). Nothing is dropped
 ; here: SND skips what a long gap missed (14.2). Clobbers everything but DS
 rr_sndpt:
+%if RR_WATCH
     mov word [rr_dbg + RRDB_WDC], 0 ; (a sign of life: the watchdog, 19.10.10)
+%endif
     cmp word [rr_sdue], 0
     je .x
     test byte [rr_dbg + RRDB_FLAGS], RRDF_PAUSE
@@ -1279,8 +1290,10 @@ rr_kpx:
 ; through - a disk transfer (REGULUS-SPEC 14.2). Keeps BP; clobbers the rest
 ; but DS
 rr_hush:
+%if RR_WATCH
     mov word [rr_dbg + RRDB_WDC], 8000h ; (a disk transfer: the watchdog
-    push bp                     ; waits for the next sign of life, 19.10.10)
+%endif                          ; waits for the next sign of life, 19.10.10)
+    push bp
     mov bx, RRS_S | (RRV_S_HUSH << 8)
     call rr_mcall
     pop bp
@@ -3956,7 +3969,9 @@ rr_mcall:
     ; STKBALANCE-OK: a far CALL built by hand - the return (CS:rr_mret) and
     ; the target are pushed and RETF enters the module, whose own RETF comes
     ; back to rr_mret, which pops the DS pushed before them
+%if RR_WATCH
     mov [rr_dbg + RRDB_WBC], bx ; (the watchdog's breadcrumb, 19.10.10)
+%endif
     push ds
     push cs
     push word [rr_mretv]
@@ -3979,7 +3994,9 @@ rr_mcall:
 .no:
     add sp, 4
     pop ds
+%if RR_WATCH
     or byte [rr_dbg + RRDB_WBC], 80h ; (returned)
+%endif
     mov ax, RRE_NOVERB
     stc
     ret
@@ -3987,9 +4004,11 @@ rr_mret:
     ; STKBALANCE-OK: the far return of rr_mcall's verb lands here, one push
     ; deep, and this pops it
     pop ds
+%if RR_WATCH
     pushf                       ; (the verb's CF kept)
     or byte [rr_dbg + RRDB_WBC], 80h ; (returned: the breadcrumb, 19.10.10)
     popf
+%endif
     cld
     ret
 rr_mretv:   dw rr_mret
@@ -4006,7 +4025,9 @@ rr_svc:
     mov bp, sp
     push ds
     mov ds, [bp + 6]
+%if RR_WATCH
     mov [rr_dbg + RRDB_WSV], ah ; (the watchdog's breadcrumb, 19.10.10)
+%endif
     push es
     push di
     push si
@@ -4022,9 +4043,11 @@ rr_svc:
     shl bx, 1
     call [rr_svtab + bx]
 .out:
+%if RR_WATCH
     pushf                       ; (the service's flags kept)
     or byte [rr_dbg + RRDB_WSV], 80h ; (returned)
     popf
+%endif
     pop bx
     pop cx
     pop dx
@@ -6551,8 +6574,10 @@ RRVAR rr_sres, RR_NSLOT         ; by slot: the module whose image it holds
                                 ; reads it through RRDB_SRES)
 RRVAR rr_dbs, 2                 ; rr_dapply: the delta's base's segment (7.5)
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
+%if RR_WATCH
 RRVAR rr_wdrc, 2                ; THE WATCHDOG's pen: db the text row, db the column
 RRVAR rr_wdgl, 8                ; ...and the glyph it puts (19.10.10)
+%endif
 RRVAR rr_gn, 1                  ; rr_gread (7.6): the entries left,
 RRVAR rr_gph, 1                 ; ...the section ('A', 'I'),
 RRVAR rr_gwk, 1                 ; ...the KIT wanted, SECTION A wanted

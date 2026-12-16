@@ -241,6 +241,14 @@ def one(tag, machine, base, banks, stride, gb, red):
 def main():
     need(RF.SYSIMG)
     need(RF.GAMEIMG)
+    try:
+        sw = open(os88build.at("build/rrgen/rrwatchsw.inc")).read()
+    except OSError:
+        sw = ""
+    if "RR_WATCH 1" not in sw:          # (the runner skips it first: needs rrwatch)
+        print("reguluswatch: SKIP - this tree's Regulus is built WITHOUT the watchdog "
+              "(RRWATCH=0, REGULUS-SPEC 19.10.10)")
+        return
     args = sys.argv[1:]
     red = "red" in args
     want = [a for a in args if a != "red"] or (["herc"] if red else [t for t, *_ in MACHINES])

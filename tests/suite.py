@@ -5543,8 +5543,9 @@ SOAK = [
         "the card against TABLES' glyphs, the raw stack rows' IRQ0 frame naming "
         "sc_frame in slot M3's segment (tools/rrwatch.py's decode); a PNG at "
         "build/reguluswatch-<adapter>.png. RED ARM (`reguluswatch.py red`): the "
-        "watchdog latched before the stop paints nothing and is reported",
-        needs=("marty", "nasm"),
+        "watchdog latched before the stop paints nothing and is reported. "
+        "SKIPS (needs rrwatch) in a tree built with RRWATCH=0",
+        needs=("marty", "nasm", "rrwatch"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-wrap", "soak", py("tests/regulusholdwrap.py"), 30.0,
         "REGULUS-SPEC 19.10.9 (2026-12-16; the owner's hard freeze, an hour and "

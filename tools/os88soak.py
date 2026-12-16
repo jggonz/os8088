@@ -344,6 +344,14 @@ def requirements(rows=None):
                 "wireflick and uilat. ONE OF THOSE IS A RATE ROW, so without "
                 "it a soak skips part of its rate lane silently.",
                 "make wiredisk"))
+    # Regulus Run's WATCHDOG, a build knob (REGULUS-SPEC 19.10.10): off by
+    # CHOICE once the owner turns it off, and then its row skips by design
+    add('cap:rrwatch', ("rrwatch", lambda: "RR_WATCH 1" in (
+                    open(B("rrgen", "rrwatchsw.inc")).read()
+                    if os.path.exists(B("rrgen", "rrwatchsw.inc")) else ""),
+                "regulus-watchdog - which asks about a spine built WITH the "
+                "watchdog; skipped by design when RRWATCH is 0.",
+                "make RRWATCH=1 (only if the watchdog is meant to be on)"))
     # PageDesk's package: a C package (SPEC.md 73) `all` does not build
     add('cap:pagedesk', ("pagedesk", lambda: os.path.exists(B("pagedesk.o88")),
                 "pd360, which repacks the 360KB PageDesk program disk from "

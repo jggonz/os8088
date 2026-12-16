@@ -177,6 +177,21 @@ hash a lie. If the user says go ahead, note it in the PR body.
 If the website repo has uncommitted changes, stop and ask; the release commits
 to a fresh branch off `main` and would otherwise sweep unrelated work into it.
 
+**BLOCKING: Regulus Run's WATCHDOG (`RRWATCH`).** While docs/FIELD-NOTES.md
+note 74 (the Regulus hard freeze) is open, the Makefile ships the watchdog
+ON (`RRWATCH ?= 1`, REGULUS-SPEC 19.10.10). Check it:
+
+```bash
+grep -n '^RRWATCH ?=' Makefile
+```
+
+If it reads `1`, **stop and ask the owner** whether this release ships the
+watchdog. The standing rule is that it goes OFF (`RRWATCH ?= 0`, one line)
+when the bug is found or before a release, whichever comes first; release
+with it on only on the owner's explicit word, and say so in the PR body.
+Turning it off rebuilds REGULUS.O88 byte for byte as it was before the
+watchdog (19.10.10 states the proof).
+
 ### 1a. Stamp the release (SPEC.md 117.10.1)
 
 INSTALL's network check compares releases, not builds: the release is the
