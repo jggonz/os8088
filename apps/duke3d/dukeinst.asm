@@ -1792,9 +1792,9 @@ di_inbuf        equ os88_image_end                  ; 16,384 bytes (512-aligned)
 di_outbuf       equ di_inbuf + 16384                ; 16,384 bytes (512-aligned)
 di_wseqbuf      equ di_outbuf                       ; the small-file copy's (idle then)
 di_rbuf         equ di_outbuf + 16384               ;  8,192 bytes (512-aligned)
-INF_WS          equ di_rbuf + DI_RBUF_SZ            ;  3,132 bytes
+DI_INF_WS       equ di_rbuf + DI_RBUF_SZ            ;  3,132 bytes
 
-di_win          equ INF_WS + INF_WS_SZ
+di_win          equ DI_INF_WS + DI_INF_WS_SZ
 di_ox           equ di_win + 2
 di_oy           equ di_ox + 2
 di_dstcl        equ di_oy + 2

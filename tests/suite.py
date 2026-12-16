@@ -6114,6 +6114,16 @@ SOAK = [
         "corrupt streams refused with carry set and the stack restored. Host-only",
         needs=("unicorn",),
         wants=("build/arcade-rom/qbert.zip", "build/arcade-rom/invaders.zip")),
+    Row("dinflate86", "soak", py("tests/dinflate86.py"), 1.0,
+        "apps/duke3d/di_inflate.inc, the 9-bit LUT DEFLATE decoder the Duke3D "
+        "installer ships (SPEC.md 144.6), not os88inflate.inc: under Unicorn with "
+        "CS apart from DS = ES, on 91 zlib streams up to 16KB - stored, fixed, "
+        "dynamic, long codes, flushed - each byte for byte zlib's with no store "
+        "outside the output and DI_INF_WS, a hand-built 16 after a 17 and an 18 "
+        "decoded, and truncated, type-3, too-far, wrong-size streams refused. "
+        "Red with the code-16 fix or the stored block's `dec si` taken out. "
+        "Host-only",
+        needs=("unicorn",)),
     Row("arcimporthuge", "soak", py("tests/arcimporthuge.py"), 35.0,
         "ARCADE-SPEC 14 (MEGA-HUGE-PLAN 3): a zip past the 448KB cap, imported "
         "on kern_mega's arm, whose zip is one OSAPI_MEM_HUGE claim of 32KB "
