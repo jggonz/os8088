@@ -86,6 +86,8 @@ The tools stop at the **first** error in a file. They name it with
 | `SELL spends FOOD twice (need already takes it)` | `need FOOD 1` already spends the food: drop the `take FOOD 1` (or `lose`) written after it |
 | `NO THANKS leaves with no reply to an offer or a demand` | a node that ASKS (a sibling spends, takes or offers a mission) ends on a bare `leave`: send the decline to a page where the speaker says why they go (REGULUS-SPEC §20.10 point 8) |
 | `takecr without ifcr` | a choice that spends credits must test them first (`ifcr`) |
+| `PAY {0} CR pays credits and is the default beside a fight` | write `default` before the refusal (or a free way out): a choice that spends credits to avoid danger is never the default (REGULUS-SPEC §20.8.2) |
+| `a pilot's words name KRAG: write {NAME}` / `a parley's entry does not name its speaker` | a pilot's line never names an enemy pilot by hand - the one speaking is `{NAME}` (REGULUS-SPEC §20.8.3) |
 | `give X ends the talk without its room` | an ending choice that gives an item needs `room` for it (part 2.3) |
 | `upgrade ends the talk without its canup` | likewise for `upgrade` |
 | `learn ends the talk: no node to say it on` | a `learn` or `site` must lead to a node, where its result is said |
@@ -115,6 +117,7 @@ para                         # a new paragraph (a blank row between)
 text THE FINE FOR SILENCE IS {0} CREDITS.
 choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
 choice TRADE -> TRADE
+default                      # the cursor starts here: a stray Enter fights, never pays
 choice NONE OF YOURS : fight -> END
 
 node TRADE
@@ -138,6 +141,7 @@ The keys (`rrtalk.py`'s docstring is the full list):
 | `text WORDS` / `para` | the text, typed out at 36 characters a second |
 | `services` | a paragraph the game makes: the station's services, one a line. It takes 7 rows |
 | `choice LABEL [: OPS] -> NODE\|END\|ROLL [PLACE]` | up to four. A node with one unconditional choice is a "continue" |
+| `default` | the NEXT choice is where the cursor starts, so a bare Enter takes it (else the first). Once a node, never on the first choice (REGULUS-SPEC §20.8.2) |
 
 **Tokens** in a text, title or label (each one counts at its widest):
 `{NAME}` the speaker (8 cells); `{0}` and `{1}` the opener's two values,
@@ -1239,6 +1243,15 @@ MERIDIAN GUILD, FREE TRADER."*).
 `HAND OVER CARGO`, `NONE OF YOURS`, `I'LL RISK IT`. Put the price in a
 paying label: `PAY {0} CR`, `BUY IT, {0} CR`. The decline is the LAST
 choice, so Esc takes it (`NOT TODAY`, `CLOSE CHANNEL`, `FLY ON`).
+**A choice that spends credits to avoid danger is never the default**
+(the owner, 2026-12-16: *"paying at the wrong time with a wrong button
+press might end your run, since you might not be able to buy fuel, where
+as combat is just danger/time"*). Where a node offers PAY beside a fight -
+a toll, a fine, a demand - write `default` before the refusal (`NO DEAL`,
+`REFUSE`, `NOT PAYING`), or before a free way out the talk offers
+(`LEAVE THE ZONE`), so a stray Enter fights or walks, never pays. Keep PAY
+visible and priced; `--check` refuses a paying default beside a fight
+(REGULUS-SPEC §20.8.2).
 **A decline is answered**: where the speaker asked for something (a price,
 a fee, goods, a job), the decline goes to a short page of its own - one
 to three lines in the speaker's voice saying why they go, and naming any

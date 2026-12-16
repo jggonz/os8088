@@ -347,6 +347,7 @@ choice THE SIGN IS HIDDEN -> ROLL
 roll 170 -> SIGN
 roll 56 [+64 ifrep FEDS 2] -> WAIVED
 roll 30 [-30 ifrep FEDS 2] : takecr $0; rep SPK -1 -> CONTEMPT
+default
 choice NOT PAYING : fight -> END
 
 node SIGN
@@ -354,6 +355,7 @@ who pilot
 text YOUR COMPLAINT ABOUT THE SIGN IS NOTED. A COMPLAINT IS FORM 31. THE
 text FILING FEE BRINGS THE TOTAL TO {1} CREDITS.
 choice PAY {1} : ifcr $1; takecr $1 -> PAID
+default
 choice WITHDRAW IT -> WITHDRAW
 
 node BILLED
@@ -380,6 +382,7 @@ who pilot
 text WITHDRAWING A COMPLAINT IS FORM 32. IT IS FREE. THE ORIGINAL FINE
 text STANDS: {0} CREDITS.
 choice PAY THE FINE : ifcr $0; takecr $0 -> PAID
+default
 choice NOT PAYING : fight -> END
 
 node PAID

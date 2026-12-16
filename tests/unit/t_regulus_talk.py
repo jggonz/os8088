@@ -212,7 +212,76 @@ def rolls():
     eq(got, {2}, "a WREN has no COURSER: WIN weighs 0 and is never picked")
 
 
+def defaults():
+    """(20.8.2, the owner 2026-12-16: "make Refuse the default (selected)
+    option") every shipped node - the store's and every encounter set's -
+    where a choice pays credits beside a choice that fights: its default
+    (the cursor's start, read back off the packed bytes) pays nothing, and
+    a bare Enter there takes no credits; (20.8.1) THE DEMAND's curve cheap
+    early and biting late; (20.8.3) C on every enemy pilot's hail opens its
+    own faction's parley, the demand holding and BUSY not, each naming the
+    pilot who hails - with red arms"""
+    import rrenc
+    import rrfac as F
+    import rrnav as NV
+    sets = [("store", R.load())]
+    seen = set()
+    for sd in rrenc.SETS:
+        if sd["file"] not in seen:
+            seen.add(sd["file"])
+            sets.append((sd["file"], rrenc.set_talks(sd)))
+    n = 0
+    for name, ts in sets:
+        ids = R.number(ts)
+        for t in ts:
+            names = {x["name"]: x for x in t["nodes"]}
+            for nd in t["nodes"]:
+                chs = nd["choices"]
+                if not (any(R.pays(c) for c in chs) and any(R.fights(c, names) for c in chs)):
+                    continue
+                n += 1
+                rn = R.read_node(R.node_bytes(t, nd, ids), 0)
+                d = rn["dflt"]
+                check(d == nd["dflt"] and not R.pays(chs[d]),
+                      "%s %s.%s: the default %d (%s) pays nothing"
+                      % (name, t["name"], nd["name"], d, R.shown(chs[d]["label"])))
+                c, tr = R.play(0, ["enter"], R.ctx_new(credits=5000, v=[300, 300]), nodes={0: rn})
+                check(c["credits"] == 5000, "%s %s.%s: a bare Enter took credits (%r)"
+                      % (name, t["name"], nd["name"], tr))
+    eq(n, 18, "the demands' nodes (6 parleys, 12 in the encounter sets)")
+    # red arm: the reader's default ignored (the cursor on the first) - PAY
+    pr = R.START("PARSCW")
+    rn = dict(R.topic_nodes("PARLEY")[pr], dflt=0)
+    c, tr = R.play(pr, ["enter"], R.ctx_new(credits=5000, v=[300, 0]), nodes={pr: rn})
+    check(c["credits"] == 4700, "red arm: with the cursor on the first, Enter pays the pirate")
+    # THE DEMAND (20.8.1)
+    eq(NV.demand_bad(), [], "the demand by tier: cheap early, biting late %r" % (NV.DEMAND,))
+    check(NV.demand_bad((150, 200, 300, 400, 600, 800, 1100, 1500)),
+          "red arm: the old demands (150 at tier 0) pass the curve's rule")
+    # THE SPEAKER (20.8.3): C on every enemy pilot's hail, holding and not
+    pn = R.topic_nodes("PARLEY")
+    ft = R.faction_talks()
+    for pid in F.ENEMY:
+        f = F.PILOTS[pid]["fac"]
+        for hold in (True, False):
+            node, sid = R.pirate_talk(pid, hold)
+            check(node == ft[f][1] + (0 if hold else 1) and sid == pid,
+                  "%s: %s talk %d (its faction's parley %d)" % (F.PILOTS[pid]["name"],
+                                                                "hold" if hold else "busy", node, ft[f][1]))
+            ctx = R.ctx_new(name=F.PILOTS[pid]["name"], v=[NV.DEMAND[0], 0], credits=1000)
+            rows = R.page(pn[node], "lo", ctx)[0]
+            body = " ".join(rows[1:])
+            check(F.PILOTS[pid]["name"] in body or F.PILOTS[pid]["name"] in rows[0],
+                  "%s: the %s page names its speaker" % (F.PILOTS[pid]["name"], "hold" if hold else "busy"))
+            others = [F.PILOTS[q]["name"] for q in F.ENEMY if q != pid]
+            check(not [o for o in others if o in body.split()],
+                  "%s: the page names another pilot" % F.PILOTS[pid]["name"])
+    check(R.pirate_talk(F.pilot_id("SPORK"), False)[0] != R.START("PARSCW"),
+          "SPORK's busy hail is not the Scallywags' demand (the owner's report)")
+
+
 def main():
+    defaults()
     for arg in ("--check", "--selfcheck"):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rrtalk.py"), arg],
                            capture_output=True, text=True)

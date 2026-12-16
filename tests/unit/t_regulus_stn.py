@@ -2127,6 +2127,58 @@ def noroomhide(img, lst, rnd, per=8, patch=None):
     return bad, len(nodes) * per
 
 
+def defaultsel(img, lst, patch=None):
+    """(20.8.2, the owner 2026-12-16: "make Refuse the default (selected)
+    option") st_tdraw over EVERY shipped node - the store's topics and every
+    encounter set's - each in a window of its own: the cursor it starts on
+    (st_tsel) is rrtalk's default (read_node's dflt; the first where none is
+    marked) and st_tnch keeps the count. -> (mismatches, nodes, marked)"""
+    import rrtalk as TK
+    import rrtext as TX
+    import rrenc
+    from unicorn.x86_const import UC_X86_REG_EFLAGS
+    win = TX.TOPIC_WIN
+    nodes, seen = [], set()
+    groups = [TK.load()]
+    for sd in rrenc.SETS:
+        if sd["file"] not in seen:
+            seen.add(sd["file"])
+            groups.append(rrenc.set_talks(sd))
+    for ts in groups:
+        ids = TK.number(ts)
+        for t in ts:
+            for nd in t["nodes"]:
+                if any(n == "ifnews" for n, _ in nd["choices"][0]["ops"]):
+                    continue            # (21.15.7: the hidden first choice - no default there)
+                b = TK.node_bytes(t, nd, ids)
+                nodes.append(("%s.%s" % (t["name"], nd["name"]), b, TK.read_node(b, 0)))
+    s = Stn(img, lst, "lo", patch=patch)
+
+    def svc(uc, n, ud):
+        uc.reg_write(UC_X86_REG_AX, 0)
+        uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
+    s.mu.hook_add(UC_HOOK_INTR, svc)
+    bad = marked = 0
+    for name, b, nd in nodes:
+        head = TX.TOPIC_HEAD + 4
+        w = (TX.TOPIC_MAGIC + struct.pack("<HBBBBH", head + len(b), 1, TX.TOPICS["HAILS"][0],
+                                          TK.WIDTHS[0], TK.WIDTHS[1], 0)
+             + struct.pack("<BBH", 1, 0, head) + b)
+        s.mu.mem_write(win, w)
+        s.setb("st_tnode", 0)
+        s.setb("st_tspk", K["RRTS_STN"])
+        s.setb("st_tsel", 3)            # (a stale cursor: st_tdraw sets it)
+        s.near("st_tdraw")
+        sel, n = s.b("st_tsel", 1)[0], s.b("st_tnch", 1)[0] & 7
+        marked += nd["dflt"] != 0
+        if sel != nd["dflt"] or n > len(nd["choices"]):
+            bad += 1
+            if patch is None:
+                check(False, "%s: st_tdraw's cursor %d, %d choices (rrtalk's default %d of %d)"
+                      % (name, sel, n, nd["dflt"], len(nd["choices"])))
+    return bad, len(nodes), marked
+
+
 def troll(s, rnd, n=600):
     """THE ROLL (REGULUS-SPEC 20.14): st_troll on the guest picks what
     rrtalk.roll picks, byte for byte - over random rolls (2..4 outcomes,
@@ -2763,6 +2815,12 @@ def main():
             off, b = tlst.line(r"cmc", "st_tcond")
             check(noroomhide(timg, tlst, random.Random(0x24B5), 4, [(off, b"\x90" * len(b))])[0] > 0,
                   "RED ARM: IFNOROOM not inverted (room itself: LEAVE IT shown with room) - differs")
+            db_, dn, dm = defaultsel(timg, tlst)
+            check(db_ == 0 and dn > 800 and dm >= 15, "THE DEFAULT on the guest: %d nodes, %d "
+                  "marked (the demands' refusals), %d wrong" % (dn, dm, db_))
+            off, b = tlst.line(r"shr al, cl\s+; so a stray", "st_tdraw")
+            check(defaultsel(timg, tlst, [(off, b"\x90" * len(b))])[0] >= 18,
+                  "RED ARM: the default bits not shifted down (the cursor off the refusal) - differs")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")

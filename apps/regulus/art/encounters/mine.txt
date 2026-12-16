@@ -345,6 +345,7 @@ para
 text THE FINE IS {0} CREDITS. OR YOU LEAVE THE ZONE. OR YOU BECOME THE
 text INCIDENT.
 choice PAY THE FINE, {0} : ifcr $0; takecr $0 -> PAID
+default
 choice LEAVE THE ZONE -> LEFT
 choice I'M NOT AFRAID : fight -> END
 

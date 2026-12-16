@@ -190,11 +190,12 @@ nv_ktalk:
     stc
     ret
 
-; nv_tkpir - C on a pirate's hail: in a run, the enemy HOLDING (a parley:
-; FLT's block, rrsim AI_HOLD) - its talk its PILOT's FACTION's parley (20.8,
-; 21.3: rrtk_pfac, rrtk_fpar; topic PARLEY), its pilot speaking,
-; V0 its DEMAND by the node's danger tier -> CF=0 opened; CF=1 the
-; viewfinder's, as before (a fight already on)
+; nv_tkpir - C on a pirate's hail: in a run, an enemy there - its talk its
+; PILOT's FACTION's parley (20.8, 21.3: rrtk_pfac, rrtk_fpar; topic PARLEY),
+; its pilot speaking: HOLDING (a parley: FLT's block, rrsim AI_HOLD) its
+; first node, V0 its DEMAND by the node's danger tier; else (20.8.3, a fight
+; already on) the next, BUSY (rrtalk.pirate_talk) -> CF=0 opened; CF=1 the
+; viewfinder's, as before (no run, no enemy)
 nv_tkpir:
     push bx
     push dx
@@ -204,8 +205,6 @@ nv_tkpir:
     jc .x
     test byte [es:FS_flags], FSF_ENEMY
     jz .no
-    cmp byte [es:FS_ai], FAI_HOLD
-    jne .no
     mov bl, [es:RRST_SYS + 13]  ; THE DEMAND: by the tier (rrnav.DEMAND)
     cmp bl, 7
     jbe .t
@@ -224,6 +223,10 @@ nv_tkpir:
     mov bl, [rrtk_pfac + bx]
     mov al, [rrtk_fpar + bx]
     pop bx
+    cmp byte [es:FS_ai], FAI_HOLD   ; (20.8.3) not holding: BUSY, the
+    je .h                       ; parley's second node (the owner's "hailed
+    inc ax                      ; by Spork ... the bribe text is Krag")
+.h:
     mov ah, RRTS_PILOT
     call nv_tkopen
     clc

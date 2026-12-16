@@ -26696,7 +26696,8 @@ link rule, as `RRSL_UTIL`'s).
 
 **The talk** (`PIRATE`): SCR raises the pirate's hail at contact as
 before; C (in a run, the enemy holding) opens it with V0 = the DEMAND by
-the node's danger tier (`rrnav.DEMAND`). PAY (`ifcr $0; takecr $0`) then
+the node's danger tier (`rrnav.DEMAND`; 20.8.1 since 2026-12-16; not
+holding: 20.8.3's BUSY). PAY (`ifcr $0; takecr $0`) then
 CLOSE CHANNEL (`leave`); HAND OVER CARGO (greyed `NO CARGO ABOARD`
 without trade goods, `takecargo` - the goods only - then `leave`; the hold's weight goes to FLT as an
 eject's does, `RRSL_PSTAT`); NO DEAL then WEAPONS FREE (`fight`). Credits
@@ -26705,6 +26706,82 @@ the run); only what moves the simulation is an event.
 
 **START** (13.5.2) is spoken when the fight begins - the parley's END (the
 engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
+
+#### 20.8.1 The demand by tier, cheap early (2026-12-16)
+
+*The owner: "Bribes for fights are too expensive at the start of the game;
+lets scale them by tier ... paying at the wrong time with a wrong button
+press might end your run, since you might not be able to buy fuel, where
+as combat is just danger/time."*
+
+`rrnav.DEMAND` (`NV_DEMAND0..7`, SCR's `nv_demand`) was **150 / 200 / 300 /
+400 / 600 / 800 / 1,100 / 1,500** from `RR_SIMVER` 38 and never moved
+when jump fuel went to 400 CR a unit (the credits plan's round 4): tier
+0's 150 was 30% of the DRIFTER's 500 CR start and **60%** of the EXILE's
+and DESERTER's 250. It is now **25 / 40 / 75 / 125 / 200 / 350 / 550 /
+850**, held to a SHAPE (`rrnav.demand_bad`, `t_regulus_talk` with the old
+table as its red arm): tier 0 at most a tenth of the poorest background's
+start; tiers 0-2 at most a quarter of a station's jump-fuel unit; rising
+every tier; tier 7 at least two units. Against the honest buying WREN
+(`rrecon play --honest --buy --goods 2 --pilot person-c`, 40 galaxies on
+this tree) the demand is ~5% of the median bank on arrival at tiers 0-1
+(500 / 749), ~4-11% at 2-4, and ~20-35% at 5-7 (median 1,689 / 2,844 /
+2,495 CR): cheap early, biting late. No version: the table is SCR's data.
+
+The ENCOUNTER sets' fines that a fight answers (FEDSPEED, GORSAFE,
+SCWDUES, SCWLEVY) are record values of 30 at tier 0 scaled `x (4 + tier) /
+4` (23.16.1: 30 .. 82) - already cheap, and round 4's x3 touched only
+`givecr` rewards, never a cost. The meetings' and PREFERRED CLIENT's
+demands are mission values (24.8), each beside a free way out.
+
+#### 20.8.2 The refusal is the default (2026-12-16)
+
+*The owner: "make Refuse the default (selected) option".* A talk node's
+choice count byte carries **THE DEFAULT** in bits 3-4 (`n | d << 3 |
+E_END`, `rrtalk.D_SHIFT`, `RRTK_DSHIFT`): STN's `st_tdraw` starts the
+cursor (`st_tsel`) on it rather than on the first choice, so a bare Enter
+takes it. The source marks it with a `default` line before the choice
+(rrtalk's format; never the first choice, at most one a node, never in a
+node an `ifnews` hides a choice of). Esc is unchanged (a hail's LAST
+choice). **THE RULE** (`rrtalk.default_bad`, every `--check`, the store's
+talks and every encounter set's): a choice that spends credits (`takecr`)
+is never the default in a node where another choice is a fight (`fight`
+among its ops or a roll outcome's, or the next node offers one). Eighteen
+nodes hold demands - the six parleys' (PARORG OFFER, PARFED FINE and
+CLEAN, PARSCW DEMAND, PARGOR INSPECT, PARMER ROUTE) and twelve in the
+encounter sets - and each starts on its refusal, or on a free way out
+where the talk has one (GORSAFE's LEAVE THE ZONE, the meetings' NEVER SAW
+HER / SHE WENT THAT WAY, SCWDUES' I'M JUST PASSING, MG5COLLECT's WHERE'S
+MY PAY?). PAY stays visible and priced. Bytes: STN +9 image (59,496;
+slot M4's 59 KB unchanged); no `RR_ABI` (old content reads default 0, an
+old STN masks the bits). Held by `rrtalk --selfcheck`, `t_regulus_talk`
+(every demand node's default pays nothing, a bare Enter takes no credits;
+red arm the cursor on the first), `t_regulus_stn` (`st_tdraw`'s cursor
+over every shipped node is rrtalk's; red arm the shift NOPped) and
+`regulus-talk` (the cursor on NO DEAL, PAY two up).
+
+#### 20.8.3 A fight already on: BUSY, the hailing pilot named (2026-12-16)
+
+*The owner: "I am hailed by 'Spork' - and the picture is right, it is
+Spork - but the bribe text is 'Krag of the scallywags'."* Every
+interception raises the pirate's hail at contact, parley or not; C on one
+that was NOT holding fell through to the viewfinder's packed comm
+`KRAG_HAIL` ("THIS IS KRAG, SHOP STEWARD OF SCALLYWAGS LOCAL 9 ... THE TOLL
+IS FIVE HUNDRED"), whatever pilot flew the ship, with the target's portrait
+beside it. Now SCR's `nv_tkpir` opens, in a run with an enemy there, its
+pilot's faction's parley either way: its first node while it HOLDS (the
+demand), else the NEXT - **BUSY**, every `PAR<f>`'s second node and a
+`start`, no table (`rrtalk.faction_talks` asserts the place) - its pilot
+speaking, `{NAME}` and the gang in its words, CLOSE CHANNEL ending it with
+no outcome (the fight goes on). Normative `rrtalk.pirate_talk(epilot,
+hold)`. **THE SPEAKER RULE** (`rrtalk.speaker_bad`, every `--check`): a
+node a pilot speaks names no enemy pilot in its words (the speaker is
+`{NAME}`), and a parley's entries name their speaker. The viewfinder's
+`KRAG_HAIL` remains for C outside a run only (a Skirmish raises no hail).
+Bytes: SCR +1 image. Held by `rrtalk --selfcheck` (BUSY written as KRAG
+refused, an opening without `{NAME}` refused), `t_regulus_talk` (every
+enemy pilot, holding and not: its own faction's node, its name on the
+page, no other pilot's) and `regulus-talk`.
 
 ### 20.9 Determinism: what is an event and what is not
 

@@ -84,6 +84,14 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     shown. Outcome 1 is the one an all-zero roll takes. A `fitted` mod that
     raised the outcome picked is SAID in its node's foot: HUSH HELPED.
 
+    `default` before a `choice` makes it THE DEFAULT (REGULUS-SPEC 20.8.2,
+    the owner, 2026-12-16): the cursor starts on it, so a bare Enter takes
+    it (else the node's first). At most one a node, never the first (it is
+    already), never in a node whose first choice an `ifnews` hides. THE
+    RULE (--check): a choice that SPENDS CREDITS (`takecr`) in a node where
+    another choice is a FIGHT (`fight`, a roll, or a node a fight is one
+    choice from) is never the default - a stray Enter fights, never pays.
+
     `head TEXT` before a `choice` gives it a HEAD (REGULUS-SPEC 24.9.2, the
     owner, 2026-12-13): TEXT a line of its own at the text column, then the
     choice's row under it (its label a cell in, at cell 3, `->` its mark
@@ -105,7 +113,8 @@ node's number; the head is every topic entry's, 19.11.1):
     db paragraphs, each: the text NUL-ended, the narrow and the wide line
        lists (rrtext's). A paragraph that is T_SVC (04h) alone is made by
        the guest (one line a service offered)
-    db n | E_END (80h: esc end) n = 1..4 choices, each:
+    db n | d << 3 | E_END (80h: esc end) n = 1..4 choices, d the DEFAULT
+       (0..3: the choice the cursor starts on, 20.8.2), each:
        the LABEL, NUL-ended (with a `head` line: the label, T_HEAD 0Ch,
        the head's text - 24.9.2's interleaved board)
        OPs: db op, its operand bytes (OPS[op]) ...; db 0
@@ -136,6 +145,7 @@ sys.path.insert(0, HERE)
 TALKDIR = os.path.join(ROOT, "apps", "regulus", "art", "talks")
 END = 0xFF
 E_END = 0x80            # the choice count byte: Esc ends the talk
+D_SHIFT = 3             # ...bits 3-4: THE DEFAULT, the choice the cursor starts on (20.8.2)
 MAXCH = 4
 T_NAME, T_V0, T_V1, T_SVC, T_PLACE = 1, 2, 3, 4, 5
 T_B1 = 6                # (REGULUS-SPEC 24.9, M4) {B1}..{B3}: the board's offers
@@ -795,7 +805,7 @@ def load(path=None, drafts=False, lines=None):
                 cur["starts"].append(val)
             elif key == "node":
                 node = dict(name=val, who="station", title=None, paras=[b""], choices=[],
-                            where=where)
+                            where=where, dflt=0)
                 if any(x["name"] == val for x in cur["nodes"]) or val in ("END", "ROLL"):
                     raise SystemExit("%s: node %s twice (or END, ROLL)" % (where, val))
                 cur["nodes"].append(node)
@@ -821,6 +831,10 @@ def load(path=None, drafts=False, lines=None):
                 if node["paras"][-1]:
                     node["paras"].append(b"")
                 node["paras"][-1] = bytes([T_SVC])
+            elif key == "default":      # (20.8.2) the next choice: the cursor's start
+                if val or node["dflt"] or "dmark" in node:
+                    raise SystemExit("%s: `default` (no value), once a node" % where)
+                node["dmark"] = True
             elif key == "head":         # (24.9.2) the next choice's head line
                 node["head"] = tokens(val, where)
                 if not node["head"] or len(shown(node["head"])) > WIDTHS[0]:
@@ -843,12 +857,18 @@ def load(path=None, drafts=False, lines=None):
                 elif len(to) > 1:
                     raise SystemExit("%s: PLACE is a roll's (-> ROLL PLACE)" % where)
                 node["choices"].append(ch)
+                if node.pop("dmark", False):
+                    if len(node["choices"]) == 1:
+                        raise SystemExit("%s: `default` on the first choice (it is already)" % where)
+                    node["dflt"] = len(node["choices"]) - 1
                 if len(node["choices"]) > MAXCH:
                     raise SystemExit("%s: more than %d choices" % (where, MAXCH))
             else:
                 raise SystemExit("%s: no key %r" % (where, key))
             if key != "head" and node is not None and "head" in node:
                 raise SystemExit("%s: a head is followed by its choice" % where)
+            if key not in ("default", "head") and node is not None and "dmark" in node:
+                raise SystemExit("%s: a `default` is followed by its choice" % where)
         if rolling is not None and len(rolling["ops"][-1][1][1]) < ROLL_MIN:
             raise SystemExit("%s: a roll has %d..%d outcomes" % (fn, ROLL_MIN, ROLL_MAX))
     return talks
@@ -884,7 +904,8 @@ def node_bytes(t, nd, ids, widths=WIDTHS):
             ls = [1] if p == bytes([T_SVC]) else wrap(p, w)
             b.append(len(ls))
             b += bytes(ls)
-    b.append(len(nd["choices"]) | (E_END if t["esc"] == "end" else 0))
+    b.append(len(nd["choices"]) | nd.get("dflt", 0) << D_SHIFT
+             | (E_END if t["esc"] == "end" else 0))
     node = lambda v: END if v == "END" else ids[(t["name"], v)]     # noqa: E731
     for c in nd["choices"]:
         b += c["label"] + (bytes([T_HEAD]) + c["head"] if c.get("head") else b"") + b"\0"
@@ -986,7 +1007,7 @@ def read_node(b, off):
     nb = b[at]
     at += 1
     chs, heads = [], []
-    for _ in range(nb & 0x7F):
+    for _ in range(nb & 7):
         lab, at = z(at)
         lab, _, hd = lab.partition(bytes([T_HEAD]))
         heads.append(hd or None)
@@ -998,7 +1019,7 @@ def read_node(b, off):
         chs.append((lab, ops, b[at]))
         at += 1
     return dict(pic=pic, picid=picid, title=title, paras=paras, esc_end=bool(nb & E_END),
-                choices=chs, heads=heads, size=at - off)
+                dflt=nb >> D_SHIFT & 3, choices=chs, heads=heads, size=at - off)
 
 
 def topic_nodes(topic="STORY"):
@@ -1914,7 +1935,9 @@ _TN = {}
 
 
 def play(start, keys, ctx=None, nodes=None, topic="STORY"):
-    """THE REFERENCE: from node `start`, keys - each 1..4 (a choice) or 'esc'.
+    """THE REFERENCE: from node `start`, keys - each 1..4 (a choice), 'esc'
+    or 'enter' (a bare Enter: THE DEFAULT, the choice the cursor starts on -
+    20.8.2).
     A greyed choice taken is refused (its reason in the trace, the node
     stays). -> (ctx, trace [('node', id) | ('grey', k, reason) | ('take', k)
     | ('left', LEFT): a give did not fit, said on the node | ('end', outcome)])"""
@@ -1933,6 +1956,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
                 trace.append(("end", None))
                 return c, trace
             key = len(chs)
+        elif key == "enter":                # (20.8.2) the cursor where it starts
+            key = nd.get("dflt", 0) + 1
         ch = chs[key - 1]
         why = greyed(c, ch)
         if why:
@@ -1982,13 +2007,14 @@ def expand(b, c):
     return out
 
 
-def page(nd, form, c, sel=0):
+def page(nd, form, c, sel=None):
     """THE PAGE (NORMATIVE, rrtalk.inc's st_tdraw): -> (rows, side, lines)
     rows: the view's text rows as the card shows them (trailing blanks
     dropped; the box's cells left blank); side: the box's (0 left, 1 right,
     None no box); lines: [(row, column, text)] the body lines in typing order
     (the choices after them are not typed, nor their heads: 24.9.2)"""
     f = FORMS[form]
+    sel = nd.get("dflt", 0) if sel is None else sel     # (20.8.2) the cursor's start
     side = None if nd["pic"] == PIC_NONE else (0 if nd["pic"] == PIC_FACE and nd["picid"] == 0 else 1)
     x0 = column(form, side if side is not None else 1)
     rows = [""] * f["rows"]
@@ -2081,6 +2107,43 @@ def jfuel_words_bad(c, nd, names):
     return bad
 
 
+def pays(ch):
+    """(20.8.2) a choice that SPENDS CREDITS: a `takecr` among its own ops"""
+    return any(n == "takecr" for n, _ in ch["ops"])
+
+
+def fights(ch, names):
+    """(20.8.2) a choice that is a FIGHT, or may be: `fight` among its ops
+    (a roll's outcomes' too), or its next node (any outcome's) one whose
+    choices include a `fight` - the refusal a demand is answered with"""
+    for v in variants(ch):
+        if any(n == "fight" for n, _ in v["ops"]):
+            return True
+        nx = names.get(v["to"])
+        if nx and any(n == "fight" for c in nx["choices"] for n, _ in c["ops"]):
+            return True
+    return False
+
+
+def default_bad(t, nd):
+    """(20.8.2, the owner 2026-12-16: "make Refuse the default (selected)
+    option") -> the node's faults: its DEFAULT a choice that pays CREDITS
+    while another fights (a stray Enter must fight, never pay); a default
+    past the choices; a default in a node whose first choice an ifnews hides
+    (the guest's index would slide)"""
+    names = {x["name"]: x for x in t["nodes"]}
+    chs, d = nd["choices"], nd.get("dflt", 0)
+    out = []
+    if d >= len(chs):
+        return ["the default (%d) past its %d choices" % (d, len(chs))]
+    if d and any(n == "ifnews" for n, _ in chs[0]["ops"]):
+        out.append("a default in a node an ifnews hides a choice of")
+    if pays(chs[d]) and any(fights(c, names) for k, c in enumerate(chs) if k != d):
+        out.append("%s pays credits and is the default beside a fight: mark the "
+                   "refusal `default` (20.8.2)" % shown(chs[d]["label"]))
+    return out
+
+
 def check(talks=None, quiet=False, drafts=False, meet=0):
     """every graph walked: every node reachable from its talk's start, every
     target a node, a way to END from every node, at least one unconditional
@@ -2113,6 +2176,8 @@ def check(talks=None, quiet=False, drafts=False, meet=0):
             if not drafts:                      # (the silent exit: shipped talks)
                 bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in silent_bad(t, nd)]
             bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in mcargo_node_bad(nd)]
+            bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in default_bad(t, nd)]
+            bad += ["%s.%s: %s" % (t["name"], nd["name"], x) for x in speaker_bad(t, nd)]
             for k, c0 in enumerate(nd["choices"]):     # (21.15.7) ifnews HIDES: the
                 for j, (n, _) in enumerate(c0["ops"]):  # node's first choice's first op
                     if n == "ifnews" and (k or j or len(nd["choices"]) < 2):
@@ -2721,7 +2786,7 @@ def emit_inc(talks=None):
     ops, the tokens, the reasons, the services' names"""
     talks = talks if talks is not None else load()
     ids = number(talks)
-    L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
+    L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_DSHIFT equ %d" % D_SHIFT, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
          "RRTK_PLACE equ %d" % T_PLACE, "RRTK_B1 equ %d" % T_B1, "RRTK_D1 equ %d" % T_D1,
          "RRTK_HEAD equ %d" % T_HEAD,
@@ -3211,10 +3276,58 @@ def selfcheck():
     faction_talks(talks)
     side_tables(talks)
     contra_selfcheck(talks)
+    default_selfcheck(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
     print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms and the roll's six, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
           "the ship's upgrades, the intel (21.15.3), the sites (22.14) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+
+
+def default_selfcheck(talks):
+    """(20.8.2, 20.8.3) THE DEFAULT and THE SPEAKER, red arms: PARSCW's
+    DEMAND as shipped (the cursor on NO DEAL) passes and a bare Enter pays
+    nothing; its `default` dropped - PAY first, the cursor on it - --check
+    refuses it and Enter pays; the count byte's default bits dropped read
+    back as the first; BUSY's {NAME} written as KRAG refused, and a
+    parley's opening without its {NAME} refused; pirate_talk opens the
+    demand holding, BUSY not, a pilot past the table the pirates'"""
+    import copy
+    t = next(x for x in talks if x["name"] == "PARSCW")
+    nd = t["nodes"][0]
+    assert nd["name"] == "DEMAND" and shown(nd["choices"][nd["dflt"]]["label"]) == "NO DEAL", nd["dflt"]
+    assert default_bad(t, nd) == [] and speaker_bad(t, t["nodes"][1]) == []
+    ids = number(talks)
+    rn = read_node(node_bytes(t, nd, ids), 0)
+    assert rn["dflt"] == 2 and len(rn["choices"]) == 3, rn["dflt"]
+    c, tr = play(START("PARSCW"), ["enter", "enter"], ctx_new(credits=5000, v=[300, 0], force=[1]),
+                 topic="PARLEY")
+    assert c["credits"] == 5000 and c["outcome"] == "fight", (c["credits"], tr)
+    red = copy.deepcopy(t)
+    red["nodes"][0]["dflt"] = 0                 # the `default` line dropped
+    assert default_bad(red, red["nodes"][0]), "red arm: PAY as the default passed"
+    b = bytearray(node_bytes(red, red["nodes"][0], ids))
+    nodes = {START("PARSCW"): read_node(bytes(b), 0)}
+    c, tr = play(START("PARSCW"), ["enter"], ctx_new(credits=5000, v=[300, 0]), nodes=nodes,
+                 topic="PARLEY")
+    assert c["credits"] == 4700, "red arm: Enter on a PAY default did not pay (%r)" % (tr,)
+    b = bytearray(node_bytes(t, nd, ids))       # the count byte's bits lost
+    k = b.index(bytes([3 | 2 << D_SHIFT]))
+    b[k] = 3
+    assert read_node(bytes(b), 0)["dflt"] == 0, "red arm: the default bits are not read"
+    red = copy.deepcopy(t)
+    bz = red["nodes"][1]
+    assert bz["name"] == "BUSY"
+    bz["paras"] = [p.replace(bytes([T_NAME]), b"KRAG") for p in bz["paras"]]
+    assert speaker_bad(red, bz), "red arm: a pilot's words naming KRAG passed"
+    red["nodes"][0]["paras"] = [p.replace(bytes([T_NAME]), b"YOU") for p in red["nodes"][0]["paras"]]
+    assert any("does not name" in x for x in speaker_bad(red, red["nodes"][0])), \
+        "red arm: a parley's opening without {NAME} passed"
+    spork = rrfac.pilot_id("SPORK")
+    fed = next(x for x in talks if x["name"] == "PARFED")
+    assert pirate_talk(spork, True, talks) == (ids[("PARFED", fed["nodes"][0]["name"])], spork)
+    assert pirate_talk(spork, False, talks) == (ids[("PARFED", "BUSY")], spork)
+    assert pirate_talk(250, True, talks)[0] == ids[("PARSCW", "DEMAND")]
+    assert pirate_talk(250, False, talks)[0] != ids[("PARSCW", "DEMAND")], "red arm: BUSY is the demand"
 
 
 def contra_selfcheck(talks):
@@ -3496,6 +3609,41 @@ def faction_talks(talks=None):
         assert hails == ["HAIL%d" % (k + 1) for k in range(rrfac.HAILS)] + ["REHAIL"], (stn[f], hails)
         assert sorted(st["starts"]) == sorted(hails[1:]), (stn[f], st["starts"])
         out.append((ids[(st["name"], "HAIL1")], ids[(pt["name"], pt["nodes"][0]["name"])]))
+        # (20.8.3) the parley's BUSY: its SECOND node, an entry - SCR's
+        # nv_tkpir opens the first + 1 when the interceptor is not holding
+        assert len(pt["nodes"]) > 1 and pt["nodes"][1]["name"] == "BUSY" \
+            and "BUSY" in pt["starts"], (par[f], "BUSY is not the second node, a start")
+    return out
+
+
+def pirate_talk(epilot, hold, talks=None):
+    """(20.8, 20.8.3; NORMATIVE, SCR's nv_tkpir) C on an interceptor's hail
+    in a run: its pilot `epilot` (FS_epilot; past the table: 0) -> (the
+    PARLEY node opened, the speaker id): its pilot's faction's parley
+    (rrfac.PILOT_FAC; NOBODY's the pirates'), its first node while it HOLDS
+    (`hold`, AI_HOLD: the demand), else the next - BUSY, the fight already
+    on - its pilot speaking either way"""
+    ft = faction_talks(talks)
+    f = rrfac.PILOT_FAC[epilot] if epilot < rrfac.P_N + 1 else 0
+    return ft[f][1] + (0 if hold else 1), epilot
+
+
+def speaker_bad(t, nd):
+    """(20.8.3, the owner 2026-12-16: "hailed by Spork ... the bribe text is
+    Krag of the scallywags") a node its PILOT speaks: no enemy pilot named
+    in its words (a pilot's name is {NAME}, the one speaking); a PARLEY
+    talk's entries (its first node, its `start`s) name the speaker"""
+    if nd["who"] != "pilot":
+        return []
+    out = []
+    words = b" ".join(p for p in nd["paras"] if p) + b" " + (nd["title"] or b"")
+    for i in rrfac.ENEMY:
+        nm = rrfac.PILOTS[i]["name"].encode()
+        if re.search(rb"(?<![A-Z0-9-])" + re.escape(nm) + rb"(?![A-Z0-9-])", words):
+            out.append("a pilot's words name %s: write {NAME} (the one speaking)" % nm.decode())
+    entry = nd is t["nodes"][0] or nd["name"] in t.get("starts", ())
+    if t["name"] in rrfac.talk_tables()[1] and entry and bytes([T_NAME]) not in words:
+        out.append("a parley's entry does not name its speaker ({NAME})")
     return out
 
 
