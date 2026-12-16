@@ -1958,6 +1958,17 @@ w16s_msel:
     push si
     push di
     push es
+    cmp byte [w16_mshk], 0          ; the hook answered: now the send
+    je .norm
+    mov byte [w16_mshk], 0
+    mov ax, [w16_msw]
+    mov [w16_sm_wp], ax
+    mov ax, [w16_msl]
+    mov [w16_sm_lp], ax
+    mov ax, [w16_msl + 2]
+    mov [w16_sm_lp + 2], ax
+    jmp .send
+.norm:
     xor ax, ax                      ; AX = the menu, CL = its item + 1
     xor cx, cx                      ;   (0: none)
     cmp byte [w16_mtrk], 0
@@ -2001,7 +2012,7 @@ w16s_msel:
     mov word [w16_sm_lp + 2], 0
     mov word [w16_sm_wp], 0
     or cl, cl
-    jz .send
+    jz .hk
     mov dx, ax
     SLCALL w16_mget                 ; ES:SI = the menu
     jc .out
@@ -2022,6 +2033,54 @@ w16s_msel:
 .nm:
     mov [w16_sm_lp], ax
     mov [w16_sm_lp + 2], dx
+.hk:
+    mov ax, [w16_sm_wp]             ; kept: the hook may send messages itself
+    mov [w16_msw], ax
+    mov ax, [w16_sm_lp]
+    mov [w16_msl], ax
+    mov ax, [w16_sm_lp + 2]
+    mov [w16_msl + 2], ax
+    mov ah, [w16_cur]               ; WordPerfect's menu help is its message
+    inc ah                          ;   filter hook's (nCode MSGF_MENU, a MSG
+    mov al, WH_MSGFILTER & 0xFF     ;   of WM_MENUSELECT, 124.34.10)
+    SLCALL w16u_hookof
+    mov cx, ax
+    or cx, dx
+    jz .send
+    push ax
+    push dx
+    mov si, w16_mt_sel_c
+    xor ax, ax
+    mov cx, MSG_SIZE
+    ICALL w16_cbopen                ; ES:DI = the MSG
+    push di
+    mov si, w16_msg
+    mov cx, MSG_SIZE / 2
+    cld
+    rep movsw
+    pop di
+    mov ax, [w16_mhwnd]
+    mov [es:di + MSG_HWND], ax
+    mov word [es:di + MSG_MSG], WM_MENUSELECT
+    mov ax, [w16_msw]
+    mov [es:di + MSG_WP], ax
+    mov ax, [w16_msl]
+    mov [es:di + MSG_LP], ax
+    mov ax, [w16_msl + 2]
+    mov [es:di + MSG_LP + 2], ax
+    mov ax, 2                       ; MSGF_MENU
+    ICALL w16_ppush
+    xor ax, ax
+    ICALL w16_ppush
+    mov ax, es
+    ICALL w16_ppush
+    mov ax, di
+    ICALL w16_ppush
+    pop dx
+    pop ax
+    ICALL w16_cbcall
+    mov byte [w16_mshk], 1
+    jmp .out
 .send:
     mov ax, [w16_mhwnd]
     mov [w16_sm_hwnd], ax
