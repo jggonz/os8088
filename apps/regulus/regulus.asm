@@ -1912,7 +1912,9 @@ rr_tpset:
 ; when the store holds it (rr_tokb) - UNPACKED from its 'RRZ' record
 ; (19.11.5), or copied when it is kept whole ('RRK': rrtext.UNPACKED) -
 ; legal inside any bracket on any kernel: both segments are words of
-; rr_rlist and rr_unlzb calls nothing. CF=1: not stored.
+; rr_rlist, and rr_unlzb and rr_kfix call nothing but rr_kpgo (the sound's
+; service, 14.2: slot S's SERVICE, nested here - REGULUS-SPEC 19.10.9).
+; CF=1: not stored.
 ; Keeps AL; clobbers BX CX SI DI
 rr_tpcopy:
     call rr_tbit
@@ -5267,7 +5269,8 @@ rr_encrd:
 ; rr_sv_enctop - RRSV_TOPIC's RRK_ENC (REGULUS-SPEC 23.14.4): the chunk NAV's fire
 ; named (STATE's RRNV_ECHK) unpacked out of THE RUN'S RAM into MODELS' topic
 ; window, as topic RRK_ENC - unless the window holds that chunk already. No
-; read, any bracket: rr_unlzb calls nothing. CF=1: the run's RAM not lent.
+; read, any bracket: rr_unlzb calls nothing but rr_kpgo (14.2, 19.10.9).
+; CF=1: the run's RAM not lent.
 ; THE BASE (23.15.3): copied to the window's start first, the chunk unpacked
 ; behind it - rr_unlzb's matches copy out of ES:DI - offset and check
 ; nothing, so they reach into the base unchanged - and moved down to RRK_WIN,

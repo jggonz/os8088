@@ -5531,6 +5531,18 @@ SOAK = [
         "the HOLD runs, the cargo once",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-wrap", "soak", py("tests/regulusholdwrap.py"), 30.0,
+        "REGULUS-SPEC 19.10.9 (2026-12-16; the owner's hard freeze, an hour and "
+        "more in, the AdLib holding one note): on the 5150's lone Hercules with "
+        "its AdLib, CARGO TAKEN, then every 16-bit counter the HOLD's way reads - "
+        "the kernel's [ticks] and [sch_subs], RRDB_TICKS and RRDB_FRAMES, rr_clk, "
+        "SND's sn_now - poked a second or two short of 0FFFFh's turn and again of "
+        "7FFFh's, I: the HOLD opens, every counter runs past its turn, the frames "
+        "and SND's services go on in the HOLD and in the flight after it. RED ARM "
+        "(`regulusholdwrap.py red`): rr_hookon cleared at I - the frame loop idles, "
+        "the freeze's shape - is reported",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,
         "REGULUS-SPEC 12.10.9, 12.10.10, 19.18.12 (RR_ABI 96, RR_SIMVER 40): the "
         "SALVAGE KEY, WRECKS, BELTS and the RECYCLING YARD on the 5150's CGA, its "
