@@ -272,6 +272,7 @@ static int voc_next_block(mixchan_t *ch)
     uint16_t ext_tc = 0;
     uint8_t pack = 0;
     uint8_t voice_mode = 0;
+    int wrapped = 0;            /* jumped back once with nothing playable */
 
     if (!p) return 0;
 
@@ -279,6 +280,11 @@ static int voc_next_block(mixchan_t *ch)
         uint8_t btype = *p++;
         if (btype == 0) {
             if (ch->loop_flag && ch->loop_blk) {
+                if (wrapped) {
+                    ch->next_blk = NULL;
+                    return 0;
+                }
+                wrapped = 1;
                 p = ch->loop_blk;
                 last_type = 0;
                 continue;
@@ -348,6 +354,13 @@ static int voc_next_block(mixchan_t *ch)
                         ch->loop_blk = NULL;
                 }
                 if (ch->loop_blk) {
+                    if (ch->voc_loop_count == 0xFFFFu) {
+                        if (wrapped) {
+                            ch->next_blk = NULL;
+                            return 0;
+                        }
+                        wrapped = 1;
+                    }
                     p = ch->loop_blk;
                     last_type = 0;
                     continue;
@@ -559,9 +572,11 @@ static void mix_frames(uint32_t frames)
                 ch->pos = end ? (ch->pos % end) : 0;
                 break;
             }
-            /* advance frame to where current block exhausted */
-            uint32_t used_f = (end - ((f - ch->start_f) * ch->step) + ch->step - 1u) / ch->step;
-            if (used_f == 0) used_f = 1;
+            /* advance frame to where current block exhausted (0 if already
+             * spent before f, as after a late start or a pitch change) */
+            uint32_t done = (f - ch->start_f) * ch->step;
+            uint32_t used_f = done >= end ? 0u : (end - done + ch->step - 1u) / ch->step;
+            if (used_f == 0 && done < end) used_f = 1;
             if (f + used_f > f0 + frames) break;
             f += used_f;
             if (ch->next_blk && voc_next_block(ch)) {
@@ -992,6 +1007,8 @@ static int parse_wav(const uint8_t *ptr, uint32_t *rate_out, uint8_t *is16_out,
     while (p + 8 <= end) {
         uint32_t csz = (uint32_t)p[4] | ((uint32_t)p[5] << 8) |
                        ((uint32_t)p[6] << 16) | ((uint32_t)p[7] << 24);
+        uint32_t room = (uint32_t)(end - p) - 8u;
+        if (csz > room) csz = room;     /* a chunk may not claim past the RIFF */
         if (memcmp(p, "fmt ", 4) == 0 && csz >= 16) {
             fmt_tag = (uint16_t)(p[8] | (p[9] << 8));
             chans = (uint16_t)(p[10] | (p[11] << 8));

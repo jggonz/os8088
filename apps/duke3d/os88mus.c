@@ -530,7 +530,7 @@ static int smf_step(void)
     }
 
     if (best < 0) {
-        if (g_looping) {
+        if (g_looping && g_cur_tick != 0) {     /* a tickless song stops */
             for (int c = 0; c < 16; c++) chan_off(c);
             chans_reset();
             rewind_tracks();
