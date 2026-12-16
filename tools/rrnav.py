@@ -4155,6 +4155,30 @@ def jump_dir(nv, i, d_true):
     return d_true
 
 
+MARK_LINE = True        # (17.8.6; the red arms' switch: off, the mark at
+                        # jump_dir's true direction from P, the rule before)
+
+
+def jump_mark_dir(nv, i, d_true):
+    """THE DIRECTION A JUMP SHOWS ITS DESTINATION'S MARK AT (REGULUS-SPEC
+    17.8.6, the owner 2026-12-16: "the square jump target is jittering all
+    around the screen"; NAV's nv_jmdir, the scanner's dot reading it after): a kept
+    item's, as jump_dir; else the jump's LINE, unit14(Ps - P0) - P is on it
+    to within the su it is rounded to, so the line IS the destination's
+    direction, steady, where the true one from P (that rounding against a
+    range falling to nothing at a station, a beacon or a gate) dances over
+    the jump's last ticks; no line (P0 = Ps): d_true. Display only: the
+    simulation's pin is jump_dir's."""
+    d = jump_dir(nv, i, None)
+    if d is not None:
+        return d
+    if MARK_LINE:
+        dl = unit14([nv.Ps[c] - nv.P0[c] for c in range(3)])
+        if dl is not None:
+            return dl
+    return d_true
+
+
 def nav_pick(st, sy):
     """The area's backdrop a SYSTEM frame shows (pick(): the item furthest
     ahead, inside FA_ZMIN) -> an item dict or None. In a drop-out none."""
@@ -4421,7 +4445,7 @@ def nav_packet(st, sy, g, row, tables=None, held=None):
             out['full'] = arrived_full(st, dest)
     dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
     if dest in dd:
-        dd[dest] = jump_dir(nv, dest, dd[dest])
+        dd[dest] = jump_mark_dir(nv, dest, dd[dest])
     out['marks'] = navx_markers(markers(sy, dd, W, g, sel, None, style=MK_GLARE))
     return out
 

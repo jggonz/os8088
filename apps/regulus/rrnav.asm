@@ -3237,7 +3237,7 @@ nv_scanpos:
 .j:
     cmp byte [NP_HAS + bx], 0
     je .x
-    call nv_jdir
+    call nv_jdir                ; (17.8.6: nv_fjump put the mark's there)
 .d:
     call nv_scn
     mov bx, FS_WX
@@ -3634,8 +3634,9 @@ nv_fjump:
     mov es, [NP_OWN]
     mov [es:nv_mskip], al
     mov bl, [NV + NVB_DEST]     ; the destination's entry at the direction the
-    xor bh, bh                  ; jump shows it (N6; the table is the tick's
-    call nv_jdir                ; cosmetic round robin, rewritten every tick)
+    xor bh, bh                  ; jump shows its MARK (N6, 17.8.6; the table is
+    call nv_jmdir               ; the tick's cosmetic round robin, rewritten
+                                ; every tick)
     push si
     call nv_tptr
     mov di, si
@@ -3708,6 +3709,30 @@ nv_jdir:
 .got:
     add si, 4
     add sp, 2
+    ret
+
+; nv_jmdir - BX = the destination: SI -> the direction a jump shows its MARK
+; at (rrnav.jump_mark_dir, 17.8.6, the owner 2026-12-16; nv_fjump copies it
+; into the table, where the scanner's dot - nv_scanpos, after it - reads it):
+; nv_jdir's item when it is one, else the jump's LINE, unit14(Ps
+; - P0) (NP_U: the true direction from P, rounded su against a range that
+; falls to nothing at a station, dances over the last ticks), else - no line
+; - nv_jdir's true one. Keeps BX. Clobbers AX CX DX DI
+nv_jmdir:
+    call nv_jdir
+    mov ax, si
+    call nv_tptr
+    cmp ax, si
+    jne .it                     ; the area's item: as N6 drew it
+    push bx
+    call nv_line                ; SI = NP_U
+    pop bx
+    jnc .x
+    call nv_tptr
+.x:
+    ret
+.it:
+    xchg ax, si
     ret
 
 ; nv_ddisc - BX = a POI: the backdrop at the near ceiling when it is a disc,

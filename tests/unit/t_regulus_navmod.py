@@ -708,6 +708,23 @@ def main():
             N.arrived_full = af
         check(r is not None, "red arm: the reference with %s parts from the guest"
               " (%s)" % (name, r[1][:70] if r else "-"), "11.7.2's rule is untested")
+    # THE JUMP TARGET HOLDS STILL (REGULUS-SPEC 17.8.6, 2026-12-16): a jump's
+    # destination mark, not a kept item, at the jump's LINE (NAV's nv_jmdir,
+    # rrnav.jump_mark_dir) - every jump frame above compared it; RED ARM:
+    # the reference marking it at the true direction from P (MARK_LINE off,
+    # the rule before) parts from the guest in one of the sessions
+    N.MARK_LINE = False
+    try:
+        r = None
+        for seed in SEEDS:
+            r = session(img, "cga", seed, TICKS, dict(stats))
+            if r is not None:
+                break
+    finally:
+        N.MARK_LINE = True
+    check(r is not None and "marker" in r[1], "red arm: the reference marking a jump's destination at "
+          "its true direction parts from the guest (%s)" % (r[1][:70] if r else "-"),
+          "17.8.6's mark is untested")
     # THE PARLEY'S CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): an interception
     # by a pirate row that can parley, forced each way - the guest's spawn
     # record (its SPAWN_PARLEY bit from the seed's low byte) equal to
