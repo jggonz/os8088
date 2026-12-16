@@ -24600,6 +24600,11 @@ $(BUILD)/duke3dauto.img: $(BUILD)/duke3dhdd.img $(BUILD)/duke3dlnk/DUKE3D.LNK
 		--folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify-hdd $@
 
+386sx-duke3d: $(BUILD)/duke3dhdd.img
+	@mkdir -p vm/386sx-duke3d/nvr
+	@cp -n vm/386sx-duke3d/nvr-seed/* vm/386sx-duke3d/nvr/ 2>/dev/null || true
+	$(BOX) -P vm/386sx-duke3d -N
+
 $(BUILD)/duke3dsrc.zip: $(BUILD)/duke32.bin
 	git -C $(BUILD)/duke3d-src archive --format=zip --prefix=chocolate_duke3D/ -o $(abspath $@) HEAD
 duke3dhdd: $(BUILD)/duke3dsrc.zip
