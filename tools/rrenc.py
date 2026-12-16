@@ -526,7 +526,10 @@ MSNS = (
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
-             dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION), sfac=1,
+             # (2026-12-16, the owner: "it doesn't strand the missions most of the
+             # time") a station NEAR, the Guild's desk at any: `faction MERIDIAN`
+             # had no candidate at a quarter of the pitch's places (24.14's note)
+             dict(kind=0xFF, where='near 2', places=_PC(N.K_STATION), sfac=1,
                   talk='MG5CUSTOMS'),
              dict(kind=0, where='here', mflags=2 | 4, places=_PCN, spawn=SP_HOLD,
                   sfac=5, talk='MG5COLLECT', v0=150, atonce=True)]),
@@ -568,8 +571,10 @@ MSNS2 = (
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG9FEAST')]),
     dict(name="REPOSSESSION", type='FETCH', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=480, v1=160, steps=[
-             dict(kind=_SHORT, where='faction GORSE', places=_NOSTN, mflags=4, spawn=SP_HOLD,
-                  sfac=2, talk='MG10MINER', atonce=True),   # (24.14.7: KILL - he may draw)
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
+                  sfac=2, talk='MG10MINER', atonce=True),   # (24.14.7: KILL - he may draw;
+             #   2026-12-16: a Gorse miner NEAR, not in GORSE space - `faction GORSE`
+             #   had no candidate at 30% of the pitch's places)
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG10BACK')]),
     dict(name="FUTURES CONTRACT", type='DELIVER', givers=8, facs=1 << 0, tlo=0, thi=7,
          weight=14, limit=5, scope=1, offer='MG11OFFER', v0=650, steps=[
