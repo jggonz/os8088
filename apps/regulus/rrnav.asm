@@ -2446,10 +2446,14 @@ nv_t_jump:
     jnc .se                     ; a drop-out where it is (the destination
     jmp nv_gdrop
 .se:
-    mov ax, [NV + NVB_JT]
-.dp:                            ; a DECISION POINT: every SEG_TICKS, never
-    test al, NV_SEG_TICKS - 1   ; in the last DROP_LOCK
+    call nv_jmin                ; (RR_SIMVER 83, 17.8.5) the first at
+    mov dx, [NV + NVB_JT]       ; jump_min - never before - then every
+    sub dx, ax                  ; SEG_TICKS
+    jb .x
+.dp:                            ; a DECISION POINT, never in the last
+    test dl, NV_SEG_TICKS - 1   ; DROP_LOCK
     jnz .x
+    mov ax, [NV + NVB_JT]
     add ax, NV_DROP_LOCK
     cmp ax, [NV + NVB_JN]
     ja .x

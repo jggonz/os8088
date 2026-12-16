@@ -473,7 +473,9 @@ HELD2 = {
     "rrmsnc.inc": 946,      # the missions' shared routines (24; ms_sfree and ms_sfind NAV's too: 960 -> 851; ms_put's full-HERE test, 24.4.5: 866;
                             # 23.20, RR_ABI 189: ms_seg and the two segments in ms_load / ms_name / ms_chunk / ms_accept, a step its header + 16 x k: 946)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
-    "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
+    "rrnavm.inc": 188,      # NVM_SCR's six small routines (N1 took 919); RR_SIMVER 83,
+                            # 17.8.5: nv_jmin, the map's RISK's first decision tick
+                            # (21 bytes, an export row and a far call would cost more)
     "rrdtab.inc": 16,       # rd_cutil, SHL's rd_reprieve's (F1 took FLT's 190; +3 C1's items
                             # 53-55; the size pass fenced the rest off SHL, RD_REPONLY: 155 -> 16)
     # (size pass, cross-module: SHL's SETUP far-calls NAV's rg_name through

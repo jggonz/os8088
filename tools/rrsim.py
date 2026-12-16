@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 82          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 83          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -726,6 +726,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    turn_k 4 / 136 (26.16.3)
                         # 82: the MASTIFF's turn_rate 136 -> 123 (31.3
                         #    degrees a second: 75% of 81's gain; 26.16.3)
+                        # 83: NO DROP-OUT EARLY IN A JUMP (REGULUS-SPEC
+                        #    17.8.5, the owner 2026-12-16): the decision
+                        #    points from rrnav.jump_min - max(SEG_TICKS,
+                        #    3/8 of the ticks) - and a SHORT's stand-off
+                        #    reached before it fires at it (rrenc.stand_fires)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

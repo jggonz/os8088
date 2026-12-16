@@ -6,7 +6,7 @@
 ; time and risk, a scan's range and danger) far-call NAV's copy through
 ; rrnavx.inc's thunks (REGULUS-SPEC 3 rule 2, 17.21.1, RR_ABI 145) and
 ; assemble here only what a crossing would cost more than (NVM_SCR: nv_poi,
-; nv_lmdl, nv_isqrt, nv_sq3, nv_sar14, nv_sdec - pure, a few bytes each, and
+; nv_lmdl, nv_isqrt, nv_sq3, nv_sar14, nv_sdec, nv_jmin - pure, a few bytes each, and
 ; called with DS and ES as each site has them). DS = STATE and ES = the
 ; module whose tables are read (nv_kclass, nv_cosq, nv_ease: NAV's, inside
 ; NAV or through an export's row) unless a routine says else
@@ -32,6 +32,24 @@ nv_poi:
     shl si, cl
     add si, SYP
     pop cx
+    ret
+
+; nv_jmin - AX = the jump's FIRST DECISION TICK (RR_SIMVER 83, REGULUS-SPEC
+; 17.8.5; rrnav.jump_min): max(SEG_TICKS, (jn x DROP_MIN8) >> 3). No drop-out
+; before it - the interception's decision points are it and every SEG_TICKS
+; after (nv_t_jump, the map's RISK), a SHORT's stand-off reached earlier fires
+; at it (ne_stand). Both modules' (the map's RISK: 21 bytes, no crossing).
+; DS = STATE. Clobbers CX DX
+nv_jmin:
+    mov ax, [NV + NVB_JN]
+    mov cx, NV_DROP_MIN8
+    mul cx
+    mov cl, 3
+    shr ax, cl
+    cmp ax, NV_SEG_TICKS
+    jae .r
+    mov ax, NV_SEG_TICKS
+.r:
     ret
 
 %ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)

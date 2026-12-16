@@ -1459,7 +1459,7 @@ nv_mcalc:
     div cx
     mov [es:nv_mjt], ax
     mov word [es:nv_mq], 65535  ; the misses, 0.16
-    mov ax, NV_SEG_TICKS
+    call nv_jmin                ; (RR_SIMVER 83, 17.8.5) the first at jump_min
 .r:
     mov cx, [NV + NVB_JN]
     sub cx, NV_SEG_TICKS / 2

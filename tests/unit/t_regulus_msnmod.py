@@ -1634,6 +1634,19 @@ def shortstep(nav, seeds):
                 nav.poke(NAV + V["NVB_PS"], struct.pack("<3h", *ps))
                 nav.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - st["kind"] * E.STAND_UNIT
                                                        + 8, ps[1], 0))
+                # (RR_SIMVER 83, 17.8.5) inside the stand-off one tick before
+                # the jump's first decision tick: not yet (rrenc.stand_fires);
+                # at it, FIRED
+                jn = NV.JT_MIN + (i * 37 + nd * 11) % (NV.JT_MAX - NV.JT_MIN + 1)
+                nav.poke(NAV + V["NVB_JN"], struct.pack("<H", jn))
+                nav.poke(NAV + V["NVB_JT"], struct.pack("<H", NV.jump_min(jn) - 1))
+                _, cf = nav.near("ne_stand", ds_state=True)
+                if cf or nav.st(NE, 1)[0] != T.NES_ARMED:
+                    bad.append("%04X header %d step %d (SHORT %d) at POI %d: fired before "
+                               "jump_min (%d of %d)" % (gs, pi, s_, st["kind"], i,
+                                                         NV.jump_min(jn) - 1, jn))
+                    return bad, n
+                nav.poke(NAV + V["NVB_JT"], struct.pack("<H", NV.jump_min(jn)))
                 _, cf = nav.near("ne_stand", ds_state=True)
                 vis = struct.unpack("<H", nav.st(VMAP_ + 2 * nd, 2))[0]
                 n += 1

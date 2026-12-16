@@ -1879,11 +1879,15 @@ ne_mlane:
 
 ; ne_stand - a JUMP tick (after its fuel): a SHORT armed for the jump's
 ; destination and the ship inside its stand-off of the stop point -> CF=1
-; FIRED (the caller drops out where it is, the destination pinned: 23.4.3).
-; Clobbers AX BX CX DX SI
+; FIRED (the caller drops out where it is, the destination pinned: 23.4.3),
+; never before the jump's first decision tick (RR_SIMVER 83, 17.8.5: reached
+; earlier, it fires there - rrenc.stand_fires). Clobbers AX BX CX DX SI
 ne_stand:
     cmp byte [NE_STATE], NES_ARMED
     jne .no
+    call nv_jmin
+    cmp ax, [NV + NVB_JT]
+    ja .no
     xor si, si
 .v:
     mov ax, [NV + NVB_PS + si]
