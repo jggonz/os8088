@@ -273689,6 +273689,8 @@ inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
   runs blocking `duke_main()`, yielding back at `_nextpage()`, `_idle()`, and
   periodic startup progress. `exit()` / `Error()` escapes via `HC_EXIT` and
   `os88_longjmp` back to `os88_duke_main`.
+- `dk_load_duke32` refuses a `DUKE32.BIN` that ends short of its DM32 header's
+  `bss_start` (a truncated copy), as well as one without the `DM32` magic.
 - Heap headroom guard: `malloc()` reserves 768 KB for post-cache runtime
   allocations when servicing requests > 1 MB so `tiles.c`'s `loadpics()`
   cache-sizing loop settles cleanly without starving `horizlookup` or scripts.
@@ -273762,3 +273764,15 @@ inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
   into `DUKE3D\DUKE32.BIN` and `DUKE3D\DUKE3D.GRP`, handles wrong-disk rejection
   and floppy-swap remounts (`FERR_IO` retry), and prompts to add a desktop
   shortcut (`OSAPI_DESK_ITEM`, §92.17).
+- The payload is appended in 16 KB `WRITE_SEQ` chunks and the small files go
+  through a 16 KB `os88wseq.inc` buffer (`di_outbuf`, idle then), so a target
+  whose cluster is over 16 KB (`OSAPI_FILE_DFREE` `BX` > 32) is refused before
+  anything is written (`"Cluster 32,768 too big"`, §18.4.9).
+- A set is one build's: disks 2..4 must carry disk 1's `total_raw_bytes`
+  (else wrong disk), `file_idx` may not go back, and the bytes written must
+  equal `total_raw_bytes` before `"Duke3D installed"` (else corrupt). An empty
+  drive is a wrong disk, not a bad part.
+- Once the copy has begun, every failure, `Cancel` and a close-box close
+  (refused, then finished from `ONWAKE`, §75.2) delete `DUKE3D.O88`,
+  `DUKE32.BIN` and `DUKE3D.GRP` from the target folder, so a partial install
+  is never launchable.

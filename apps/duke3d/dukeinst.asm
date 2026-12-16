@@ -37,7 +37,7 @@ ST_DONE     equ 3                   ; finished successfully
 ST_ERR      equ 4                   ; failed (user can Close)
 
 DI_BLK_N    equ 8                   ; blocks processed per ONWAKE turn (128 KB raw)
-DI_WSEQ_SZ  equ 4096
+DI_WSEQ_SZ  equ 16384               ; copy buffer = di_outbuf: a cluster multiple up to 16 KB
 DI_RBUF_SZ  equ 8192                ; sector-aligned read buffer for DKP1 (16 sectors)
 
 ACT_NONE    equ 0
@@ -136,6 +136,8 @@ TOASTSTR di_t_badpart,   'Bad DUKE3D archive part'
 TOASTSTR di_t_wrongdisk, 'Wrong disk inserted'
 TOASTSTR di_t_corrupt,   'Corrupt archive block'
 TOASTSTR di_t_writeerr,  'Write error on hard disk'
+TOASTSTR di_t_bigclus,   'Cluster 32,768 too big'
+TOASTSTR di_t_notdir,    'DUKE3D is not a folder'
 TOASTSTR di_t_done,      'Duke3D installed'
 
 di_btlbl:   dw di_s_install, di_s_cancel, di_s_drive
@@ -682,8 +684,18 @@ di_onkey:
     ret
 
 di_onclose:
+    cmp byte [di_wrote], 0
+    jne .defer
     call di_close_fsop              ; preserves all registers; no disk I/O under lock
     clc                             ; CF = 0 allows close
+    ret
+.defer:                             ; mid-install: the wake deletes the partial
+    push bx                         ; files, then closes (SPEC.md 75.2)
+    mov byte [di_pending_act], ACT_CANCEL
+    mov bx, [di_win]
+    call OSAPI_WM_WAKE
+    pop bx
+    stc                             ; CF = 1 refuses this close
     ret
 
 ; =============================================================================
@@ -754,6 +766,8 @@ di_act_start:
     jc .no_hdd
     call OSAPI_FILE_DFREE           ; DX:AX = free bytes, BX = secs/clus
     jc .no_hdd
+    cmp bx, 32                      ; payload appends 16 KB chunks: every chunk
+    ja .big_clus                    ; but the last a whole cluster (SPEC.md 18.4.9)
     cmp dx, 192
     jae .space_ok
     mov si, di_t_nospace
@@ -761,6 +775,10 @@ di_act_start:
     ret
 .no_hdd:
     mov si, di_t_writeerr
+    call di_toast
+    ret
+.big_clus:
+    mov si, di_t_bigclus            ; SecPerClus 64 is the only one above 32
     call di_toast
     ret
 
@@ -771,9 +789,15 @@ di_act_start:
     jnc .find_dir
     cmp ax, FERR_EXIST
     jne .no_hdd
+    call di_find_duke3d_dir         ; it exists: as a folder, or as a file
+    jnc .dir_ok
+    mov si, di_t_notdir
+    call di_toast
+    ret
 .find_dir:
     call di_find_duke3d_dir
     jc .no_hdd
+.dir_ok:
 
     ; Validate DUKE3D.P1 header on src_vol before starting
     mov byte [di_disk], 1
@@ -796,6 +820,7 @@ di_act_start:
     call di_set_status
     call di_redraw
 
+    mov byte [di_wrote], 1          ; from here a failure deletes what it wrote
     mov si, di_f_pkg
     call di_copy_small_file
     jc .copy_fail
@@ -1007,6 +1032,8 @@ di_onwake:
     je .same_file
     cmp byte [di_cur_file], 0xFF
     je .open_next
+    cmp al, [di_cur_file]           ; AL = record's file_idx: going back to an
+    jb .fidx_back                   ; earlier file would truncate it
     xor al, al                      ; final commit + close previous output file
     call di_w_flush
     jnc .open_next
@@ -1070,7 +1097,7 @@ di_onwake:
     call di_redraw_bar
     mov bx, [di_win]
     call OSAPI_WM_WAKE
-    jmp short .out
+    jmp .out
 
 .part_done:
     cmp byte [di_disk], 4
@@ -1085,7 +1112,16 @@ di_onwake:
     call di_redraw
     jmp short .out
 
+.fidx_back:
+    jmp .fail_corrupt
+
 .all_done:
+    mov ax, [di_done_raw + 0]       ; a short or mixed set passes every block's
+    cmp ax, [di_total_raw + 0]      ; Adler-32: the sum is what proves it whole
+    jne .fidx_back
+    mov ax, [di_done_raw + 2]
+    cmp ax, [di_total_raw + 2]
+    jne .fidx_back
     ; Close output stream on dst_vol:\DUKE3D and close batch + OSAPI_FS_OP
     xor al, al
     call di_w_flush
@@ -1093,6 +1129,7 @@ di_onwake:
     mov byte [di_cur_file], 0xFF
     call di_batch_end
     call di_close_fsop
+    mov byte [di_wrote], 0          ; complete: nothing left to take back
     mov byte [di_state], ST_DONE
     mov si, di_m_done
     call di_set_status
@@ -1215,6 +1252,23 @@ di_cleanup:
     mov byte [di_cur_file], 0xFF
 .no_f:
     call di_batch_end
+    cmp byte [di_wrote], 0
+    je .no_del
+    mov byte [di_wrote], 0          ; a partial install must not be launchable:
+    push si                         ; the launcher, the program and the GRP go
+    mov bl, [di_dstvol]
+    mov dx, [di_dstcl]
+    call OSAPI_FILE_GOTO_QM
+    jc .del_done
+    mov si, di_f_pkg
+    call OSAPI_FILE_DELETE          ; errors ignored: FERR_NOENT if never made
+    mov si, di_f_bin
+    call OSAPI_FILE_DELETE
+    mov si, di_f_grp
+    call OSAPI_FILE_DELETE
+.del_done:
+    pop si
+.no_del:
     call di_close_fsop
     pop di
     pop dx
@@ -1446,7 +1500,7 @@ di_open_part:
     call OSAPI_FILE_GOTO            ; unconditional remount (flushes dsk_rah + reads BPB/FAT/root)
     jnc .read
     cmp byte [di_retry], 0
-    je .bad
+    je .wrong                       ; no disk to read: not a bad part
     dec byte [di_retry]
     jmp short .try
 .read:
@@ -1480,11 +1534,19 @@ di_open_part:
     mov ax, [di_inbuf + 6]
     mov [di_blk_cnt], ax
     cmp byte [di_disk], 1
-    jne .ok
+    jne .same_set
     mov ax, [di_inbuf + 8]
     mov [di_total_raw + 0], ax
     mov ax, [di_inbuf + 10]
     mov [di_total_raw + 2], ax
+    jmp short .ok
+.same_set:
+    mov ax, [di_inbuf + 8]          ; disks 2..4 must be disk 1's set: another
+    cmp ax, [di_total_raw + 0]      ; build's total_raw_bytes differs
+    jne .wrong
+    mov ax, [di_inbuf + 10]
+    cmp ax, [di_total_raw + 2]
+    jne .wrong
 .ok:
     clc
     jmp short .out
@@ -1728,8 +1790,8 @@ di_adler32:
 
 di_inbuf        equ os88_image_end                  ; 16,384 bytes (512-aligned)
 di_outbuf       equ di_inbuf + 16384                ; 16,384 bytes (512-aligned)
-di_wseqbuf      equ di_outbuf + 16384               ;  4,096 bytes (512-aligned)
-di_rbuf         equ di_wseqbuf + DI_WSEQ_SZ         ;  8,192 bytes (512-aligned)
+di_wseqbuf      equ di_outbuf                       ; the small-file copy's (idle then)
+di_rbuf         equ di_outbuf + 16384               ;  8,192 bytes (512-aligned)
 INF_WS          equ di_rbuf + DI_RBUF_SZ            ;  3,132 bytes
 
 di_win          equ INF_WS + INF_WS_SZ
@@ -1776,8 +1838,9 @@ di_retry        equ di_copy_opened + 1
 di_reof         equ di_retry + 1
 di_in_batch     equ di_reof + 1
 di_pending_act  equ di_in_batch + 1
+di_wrote        equ di_pending_act + 1
 
-di_bss_total    equ (di_pending_act + 1) - os88_image_end
+di_bss_total    equ (di_wrote + 1) - os88_image_end
 
     OS88_BSS di_bss_total
     OS88_IMAGE_END

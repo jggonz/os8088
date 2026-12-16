@@ -350,6 +350,12 @@ dk_load_duke32:
     mov [dk_entry_eip + 2], dx
     mov ax, [es:DK_LOAD_OFF + 8]    ; bss_start
     mov dx, [es:DK_LOAD_OFF + 10]
+    cmp dx, [dk_tmp_dst + 2]        ; = DK_LOAD_OFF + file_size: a truncated
+    ja .fail                        ; file ends short of it, and its missing
+    jb .whole                       ; tail would run as stale arena bytes (SPEC.md 144.2)
+    cmp ax, [dk_tmp_dst]
+    ja .fail
+.whole:
     mov [dk_tmp_dst], ax
     mov [dk_tmp_dst + 2], dx
     mov ax, [es:DK_LOAD_OFF + 12]   ; bss_end
