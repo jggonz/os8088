@@ -197,6 +197,27 @@ is under the GNU General Public License version 2: COPYING is that licence,
 and DOOMSRC.ZIP is the engine's source, the exact commit this build was
 compiled from."""),
 
+    ("duke3d", "Duke Nukem 3D, on a hard disk or four floppies", """\
+PROGRAMS/DUKE3D/DUKEHDD.IMG is a 32MB hard disk that starts the protected-mode
+system above with Duke Nukem 3D on it. PROGRAMS/DUKE3D/DUKE144A.IMG through
+DUKE144D.IMG are four 1.44MB floppies that install Duke Nukem 3D into a
+DUKE3D folder on your hard disk (mount DUKE144A.IMG, open drive A, and run
+DUKEINST.O88). Both need a 386 or later with at least 5.5MB of contiguous
+extended memory free above the first megabyte, so an 8MB or larger machine has
+plenty. A 387 maths coprocessor is used when present and is not needed. The
+images carry the unmodified Shareware v1.3D DUKE3D.GRP from 1996.
+
+To run the hard-disk image in QEMU:
+
+    qemu-system-i386 -m 16 \\
+      -drive file=PROGRAMS/DUKE3D/DUKEHDD.IMG,format=raw,if=ide -boot c \\
+      -chardev msmouse,id=m0 -serial chardev:m0
+
+The game code and Apogee sound library are under the GNU General Public License
+version 2 (COPYING), the Build engine is under Ken Silverman's Build License
+(BUILDLIC.TXT), and DUKESRC.ZIP is the exact pinned chocolate_duke3D commit
+that DUKE32.BIN was compiled from."""),
+
     ("emu", "In an emulator or virtual machine: the pointer without a grab", """\
 1440K/VMSYS144.IMG is a system disk for running os8088 in an emulator or a
 virtual machine. It is OS88-144.IMG with one addition: a driver for the
@@ -671,6 +692,15 @@ ITEMS = [
      "DOOM for a 386 or later, in a window or filling the screen, on a "
      "hard disk that boots the protected-mode system.",
      [("doomhdd.img", "32MB", "hard disk")]),
+    ("duke3d", "Duke Nukem 3D", False,
+     "Duke Nukem 3D (Shareware v1.3D) for a 386 or later (8MB+ RAM), in a "
+     "window or fullscreen Mode 13h, as a bootable hard disk or 4-disk "
+     "1.44MB installer set.",
+     [("duke3dhdd.img", "32MB", "hard disk"),
+      ("duke3d144-1.img", "1.44MB", "disk 1 of 4 (installer)"),
+      ("duke3d144-2.img", "1.44MB", "disk 2 of 4"),
+      ("duke3d144-3.img", "1.44MB", "disk 3 of 4"),
+      ("duke3d144-4.img", "1.44MB", "disk 4 of 4")]),
 ]
 
 # --- WHERE EACH IMAGE GOES ---------------------------------------------------
@@ -742,6 +772,12 @@ DEST = {
     "vbattleh.img": "PROGRAMS/VBATTLE/VBATH144.IMG",
     # DOOM's hard disk, which is no floppy size
     "doomhdd.img": "PROGRAMS/DOOM/DOOMHDD.IMG",
+    # Duke Nukem 3D's hard disk and four-disk 1.44MB installer set
+    "duke3dhdd.img": "PROGRAMS/DUKE3D/DUKEHDD.IMG",
+    "duke3d144-1.img": "PROGRAMS/DUKE3D/DUKE144A.IMG",
+    "duke3d144-2.img": "PROGRAMS/DUKE3D/DUKE144B.IMG",
+    "duke3d144-3.img": "PROGRAMS/DUKE3D/DUKE144C.IMG",
+    "duke3d144-4.img": "PROGRAMS/DUKE3D/DUKE144D.IMG",
 }
 
 # The everything sets: disk N of a list goes in the folder of its size.
@@ -815,6 +851,18 @@ EXTRAS = [
      "The source of the DOOM engine this build was compiled from: the "
      "doomgeneric commit it pins, as one zip. The os8088 side of DOOM is in "
      "the project's own source, under apps/doom."),
+    ("duke3dhdd.img", "apps/duke3d/COPYING", "PROGRAMS/DUKE3D/COPYING",
+     "The GNU General Public License version 2, which covers the 3D Realms "
+     "Duke Nukem 3D game and audiolib source. It applies to Duke3D and to "
+     "nothing else here; the Shareware v1.3D DUKE3D.GRP data is 3D Realms', "
+     "distributed unmodified."),
+    ("duke3dhdd.img", "apps/duke3d/BUILDLIC.TXT", "PROGRAMS/DUKE3D/BUILDLIC.TXT",
+     "Ken Silverman's Build Engine Source Code License Terms, which cover "
+     "the Build Engine portions of Duke Nukem 3D."),
+    ("duke3dhdd.img", "build/duke3dsrc.zip", "PROGRAMS/DUKE3D/DUKESRC.ZIP",
+     "The source of the Duke3D / Build engine this build was compiled from: "
+     "the chocolate_duke3D commit it pins, as one zip. The os8088 side is in "
+     "the project's own source, under apps/duke3d."),
 ]
 
 # The Mac burner rides in the live zip under a name that says what it is for.
@@ -1206,7 +1254,8 @@ def main():
     # older than it. Its software disks carry no kernel, as APPS-144 does not
     mkern = os.path.join(bd, "megak", KERNFILE)
     mega_boot = {"mega.img", "mega120.img", "megasetup.img", "megasetup120.img",
-                 "megasetup-usb.img", "megasetup.iso", "doomhdd.img"}
+                 "megasetup-usb.img", "megasetup.iso", "doomhdd.img",
+                 "duke3dhdd.img"}
     megas = [os.path.join(bd, n) for _, fs in packed
              for _, n, _, _ in fs if n in mega_boot]
     if megas:
@@ -1217,7 +1266,9 @@ def main():
             if os.path.getmtime(p) < mk_t:
                 base = os.path.basename(p)
                 target = ("make setup-media" if base.startswith("megasetup")
-                          else "make doomhdd" if base == "doomhdd.img" else "make mega")
+                          else "make doomhdd" if base == "doomhdd.img"
+                          else "make duke3dhdd" if base == "duke3dhdd.img"
+                          else "make mega")
                 print("mkzip: %s is older than %s -- run `%s` again."
                       % (p, mkern, target), file=sys.stderr)
                 return 1

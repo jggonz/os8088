@@ -24574,12 +24574,14 @@ DUKE3DHDD_ARGS = --hdd \
 		$(BUILD)/duke3dcfg/system.cfg \
 		DUKE3D:$(MEGAAPPDIR)/duke3d.o88 \
 		DUKE3D:$(BUILD)/duke32.bin \
-		DUKE3D:$(DUKE3D_GRP)
+		DUKE3D:$(DUKE3D_GRP) \
+		DUKE3D:apps/duke3d/COPYING \
+		DUKE3D:apps/duke3d/BUILDLIC.TXT
 
 #> [Applications] duke3dhdd :: bootable kern_mega FAT16 hard-disk image with Duke3D + Shareware DUKE3D.GRP
 duke3dhdd: $(BUILD)/duke3dhdd.img
 $(BUILD)/duke3dhdd.img: KMODDIR := $(MEGADIR)
-$(BUILD)/duke3dhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin $(BUILD)/duke3dcfg/system.cfg tools/os88disk.py
+$(BUILD)/duke3dhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin $(BUILD)/duke3dcfg/system.cfg apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/os88disk.py
 	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
 		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
 	fi
@@ -24602,5 +24604,49 @@ $(BUILD)/duke3dsrc.zip: $(BUILD)/duke32.bin
 	git -C $(BUILD)/duke3d-src archive --format=zip --prefix=chocolate_duke3D/ -o $(abspath $@) HEAD
 duke3dhdd: $(BUILD)/duke3dsrc.zip
 
-.PHONY: duke3d duke3dhdd duke3dauto
+$(BUILD)/dukeinst.bin: apps/duke3d/dukeinst.asm apps/duke3d/dukeicon.inc \
+                       apps/duke3d/di_inflate.inc apps/os88api.inc \
+                       apps/os88rseq.inc apps/os88wseq.inc apps/os88ui.inc | $(BUILD)
+	nasm -f bin -w+error -I apps/ -I apps/duke3d/ -o $@ $<
+
+$(BUILD)/dukeinst.o88: $(BUILD)/dukeinst.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
+
+$(BUILD)/DUKE3D.WPK: $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
+                     apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/os88wire.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	@rm -rf $(BUILD)/duke3d-stage && mkdir -p $(BUILD)/duke3d-stage
+	@cp $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke3d-stage/DUKE3D.O88
+	@cp $(BUILD)/duke32.bin $(BUILD)/duke3d-stage/DUKE32.BIN
+	@cp $(DUKE3D_GRP) $(BUILD)/duke3d-stage/DUKE3D.GRP
+	@cp apps/duke3d/COPYING $(BUILD)/duke3d-stage/COPYING
+	@cp apps/duke3d/BUILDLIC.TXT $(BUILD)/duke3d-stage/BUILDLIC.TXT
+	python3 tools/os88wire.py --archive $@ --big --srcdir $(BUILD)/duke3d-stage --home DUKE3D --program DUKE3D.O88
+	@python3 tools/os88wire.py --verify $@ --big
+
+$(BUILD)/DUKE3D.PIC: docs/duke3d/qemu-windowed-e1l1.png tools/os88wire.py | $(BUILD)
+	python3 tools/os88wire.py --pic $< --crop 200,150 --out $@
+
+#> [Applications] duke3dbundle :: build and verify The Wire big archive (DUKE3D.WPK + DUKE3D.PIC)
+duke3dbundle: $(BUILD)/DUKE3D.WPK $(BUILD)/DUKE3D.PIC
+
+$(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img: \
+    $(BUILD)/dukeinst.o88 $(MEGAAPPDIR)/duke3d.o88 $(BUILD)/duke32.bin \
+    apps/duke3d/COPYING apps/duke3d/BUILDLIC.TXT tools/duke3dflop.py tools/os88disk.py
+	@if [ ! -f "$(DUKE3D_GRP)" ]; then \
+		tools/setup-duke3d.sh --grp --build-dir $(BUILD); \
+	fi
+	python3 tools/duke3dflop.py pack --inst $(BUILD)/dukeinst.o88 \
+		--pkg $(MEGAAPPDIR)/duke3d.o88 --bin $(BUILD)/duke32.bin \
+		--grp $(DUKE3D_GRP) --copying apps/duke3d/COPYING \
+		--buildlic apps/duke3d/BUILDLIC.TXT --outdir $(BUILD)
+	python3 tools/duke3dflop.py verify --outdir $(BUILD) \
+		--bin $(BUILD)/duke32.bin --grp $(DUKE3D_GRP)
+
+#> [Applications] duke3dfloppies :: pack and verify 4x 1.44 MB installer floppy images (DUKEINST.O88)
+duke3dfloppies: $(BUILD)/duke3d144-1.img $(BUILD)/duke3d144-2.img $(BUILD)/duke3d144-3.img $(BUILD)/duke3d144-4.img
+
+.PHONY: duke3d duke3dhdd duke3dauto duke3dbundle duke3dfloppies
 # ==== END DUKE3D ====

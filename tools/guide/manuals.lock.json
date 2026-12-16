@@ -445,9 +445,17 @@
   "sources": [
    "apps/duke3d"
   ],
-  "stamped": "449817b5f",
-  "strings": "7d22d4b999ec1af1",
-  "why": "Added os88mus song log and globalskillsound wait"
+  "stamped": "d96df8382",
+  "strings": "bb0fb56099b2dce8",
+  "why": "di_inflate.inc belongs to DUKEINST_O88 installer; DUKE3D_O88 unchanged"
+ },
+ "DUKEINST_O88": {
+  "sources": [
+   "apps/duke3d/dukeinst.asm"
+  ],
+  "stamped": "d96df8382",
+  "strings": "92669ee4108744ec",
+  "why": "Fast single-segment 9-bit LUT inflater for 4-disk installer"
  },
  "EMS_DRV": {
   "sources": [

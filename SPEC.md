@@ -273724,3 +273724,41 @@ inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
 - Row `duke3dsound` (soak tier, `tests/duke3dsound.py`) boots
   `build/duke3dauto.img` on QEMU (`sb16` + `adlib`) and verifies the route line,
   title music on `fm.wav`, menu SFX burst on `fx.wav`, and `os88mus: playing`.
+
+### 144.5 The Wire bundle (`DUKE3D.WPK`)
+
+- `make duke3dbundle` packs `build/DUKE3D.WPK` (version-2 `big` archive, §92.13.1,
+  `tools/os88wire.py --archive --big`, `WIRE_BIGMAX = 16 MB`) with `home = DUKE3D`
+  and `program = DUKE3D.O88` (`WAH_PROGRAM`), containing `COPYING` (GPLv2),
+  `BUILDLIC.TXT` (Ken Silverman Build Engine license), `DUKE32.BIN`, Shareware
+  `DUKE3D.GRP` v1.3D, and `DUKE3D.O88` (~11.15 MB total), verified with
+  `tools/os88wire.py --verify --big`, plus `build/DUKE3D.PIC` (`96×120` preview).
+- Intended for a `big` catalog (`WXC_BIG`, `tier = 2` for `386`) on The Wire so
+  users on `kern_mega` (`386+` with a hard disk) can install directly via **Add
+  to Disk**, receive a desktop shortcut (§92.17), and launch immediately.
+
+### 144.6 Multi-floppy installer (`DUKEINST.O88` + `duke3d144-{1..4}.img`)
+
+- `tools/duke3dflop.py` splits `DUKE32.BIN` (`file_idx = 0`) and `DUKE3D.GRP`
+  (`file_idx = 1`) into <=16 KB blocks, raw-DEFLATE compresses each block when
+  smaller (`method = 1`, else stored `method = 0`) with per-block Adler-32, and
+  packs whole blocks greedily across four 1.44 MB FAT12 floppy images
+  (`make duke3dfloppies` -> `build/duke3d144-{1..4}.img`) with no block spanning
+  a disk boundary:
+  - Disk 1 carries `DUKEINST.O88`, `DUKE3D.O88`, `COPYING`, `BUILDLIC.TXT`, and
+    `DUKE3D.P1`.
+  - Disks 2..4 carry `DUKE3D.P2`..`DUKE3D.P4`.
+- Archive part header `DUKE3D.Pk` (16 bytes, little-endian `<4sBBHII`):
+  `magic = "DKP1"`, `disk_num` (`1..4`), `total_disks` (`4`), `block_count` (`u16`),
+  `total_raw_bytes` (`u32`, `len(DUKE32.BIN) + len(DUKE3D.GRP)`), `reserved` (`0`).
+- Block record header (10 bytes, `<BBHHI`): `file_idx` (`u8`), `method` (`u8`,
+  `0 = stored`, `1 = raw deflate`), `comp_len` (`u16`), `raw_len` (`u16`),
+  `adler32` (`u32`), followed by `comp_len` payload bytes.
+- `apps/duke3d/dukeinst.asm` (`DUKEINST.O88`, pure 8086, `OS88_HIGH`,
+  `OS88_REGION_MOVABLE`) runs on both `kern_mega` and `kern_big`, verifies
+  >=12 MB free on the chosen fixed disk (`VK_FIXED`, `AH != VT_FILE`), wraps
+  the install in one `OSAPI_FS_OP`, copies `DUKE3D.O88`/`COPYING`/`BUILDLIC.TXT`,
+  inflates (`apps/os88inflate.inc`, `INF_DSWS`) and Adler-32 verifies every block
+  into `DUKE3D\DUKE32.BIN` and `DUKE3D\DUKE3D.GRP`, handles wrong-disk rejection
+  and floppy-swap remounts (`FERR_IO` retry), and prompts to add a desktop
+  shortcut (`OSAPI_DESK_ITEM`, §92.17).

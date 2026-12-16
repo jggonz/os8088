@@ -7,9 +7,11 @@ the two at any time without losing your place.
 
 ## Starting Duke Nukem 3D
 
-Duke Nukem 3D is in the **DUKE3D** folder of its hard disk. Double-click
-**DUKE3D.O88**, or double-click a `.GRP` file to start it. The window shows
-`Loading Duke3D...` while the engine and game data load.
+Duke Nukem 3D lives in the **DUKE3D** folder of a hard disk. You can install it
+there either from [[THEWIRE.O88]] using **Add to Disk** to a hard disk, or from
+the four 1.44 MB installer floppies using [[DUKEINST.O88]]. Double-click
+**DUKE3D.O88**, or double-click a `.GRP` file, to start the game. The window
+shows `Loading Duke3D...` while the engine and game data load.
 
 Duke Nukem 3D needs:
 
@@ -83,4 +85,6 @@ In full screen the mouse turns and fires as well.
 - **"No DUKE3D.GRP found"** means no `.GRP` data file was found in the folder
   or root directory.
 - Duke Nukem 3D (`chocolate_duke3D`) is distributed under the GNU General Public
-  License version 2.
+  License version 2 (`COPYING`), with Build Engine components under Ken
+  Silverman's Build License (`BUILDLIC.TXT`). The Shareware v1.3D data file is
+  distributed unmodified.
