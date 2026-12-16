@@ -124,9 +124,9 @@ inside it, and the title's text, is compared with Windows.
 
 | # | Windows 3.1 | WIN16 today | Owner |
 |---|---|---|---|
-| U1 | The frame opens maximized | A 470 x 350 window at (160, 104) | mdi |
-| U2 | The document child is maximized: the title reads *WordPerfect - [Document1 - unmodified]*, the child's control box sits at the left of the menu bar and its restore button at the right, and the menu bar is one row | Title *WordPerfect*, no child controls in the bar. The bar wraps to two rows, and the document's scroll bar floats inside the client area | mdi |
-| U3 | The splash is a bare popup, centred | It has an os8088 frame and sits at the top left | mdi |
+| U1 | The frame opens maximized | A 470 x 350 window at (160, 104) | mdi, **I** (124.34.8) |
+| U2 | The document child is maximized: the title reads *WordPerfect - [Document1 - unmodified]*, the child's control box sits at the left of the menu bar and its restore button at the right, and the menu bar is one row | Title *WordPerfect*, no child controls in the bar. The bar wraps to two rows, and the document's scroll bar floats inside the client area | mdi, **I** (124.34.8) |
+| U3 | The splash is a bare popup, centred | It has an os8088 frame and sits at the top left | mdi, **I**: Windows' place and size; os8088 cannot give a program a window without a title bar, so its title bar stays |
 | U4 | Document text is drawn in Courier, a fixed-pitch face, at regular weight | The bold System font | font |
 | U5 | The status bar's values, and list box items in dialogs, use MS Sans Serif at regular weight. *Font:* is bold | Everything is bold | font |
 | U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu |

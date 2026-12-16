@@ -552,6 +552,8 @@ section .w16dlg
     W16BSS w16_erase, 1
     W16BSS w16_take, 1
     W16BSS w16_titleptr, 2      ; what our title is when no alert is up
+    W16BSS w16_mdimax, 1        ; 1 once an MDI child has been maximized: a top-level
+                                ;   window's title may then carry its text (124.34.8)
     W16BSS w16_wtitle, 48       ; ...the program window's text
     W16BSS w16_namebuf, 16      ; a class name, folded
     W16BSS w16_cwargs, 2        ; CreateWindow's arguments, on its stack

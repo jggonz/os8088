@@ -257945,7 +257945,7 @@ WIN16 did not have. They are answered as follows:
 | `EnumTaskWindows` (USER.225) | `EnumWindows`: every top-level window here is the one task's |
 | `GetTopWindow` (USER.229), `GetNextWindow` (USER.230) | `GetWindow`'s `GW_CHILD`, and `GetWindow` itself |
 | `ChildWindowFromPoint` (USER.191) | of the parent's own children, shown or not, the one whose rectangle holds the point; of two, the first in Z order, which here is the one made first (§124.22.12). The parent when only its client holds it, 0 outside it |
-| `IsZoomed` (USER.272), `OpenIcon` (USER.44) | a child's `WS_MAXIMIZE` (124.27.5) and `TRUE`: os8088 neither maximizes nor minimizes a top-level window, so `IsZoomed` answers `FALSE` for one |
+| `IsZoomed` (USER.272), `OpenIcon` (USER.44) | the window's `WS_MAXIMIZE`, a child's (124.27.5) or WIN16's own window's after `ShowWindow(SW_SHOWMAXIMIZED)` (124.34.8), and `TRUE`: os8088 does not minimize a top-level window |
 | `GrayString` (USER.185) | with no output function, the string drawn at X, Y in grey, its ink alone. Windows greys the text's cell through the brush instead. With one, the function is called `(hDC, lpData, nCount)` as a call into the program (§124.2.2), it draws in the DC's colours, and its answer is the answer |
 | `CreateRectRgnIndirect` (GDI.65) | `CreateRectRgn` of the `RECT` |
 | `PtInRegion` (GDI.161) | whether the region's rectangle holds the point, its right and bottom edges outside |
@@ -258631,7 +258631,7 @@ are not followed and answer 0.
   restore box, reaches the frame as `WM_COMMAND`. `DefFrameProc` posts any
   command of `SC_SIZE` and above to the maximized child as
   `WM_SYSCOMMAND`. Restoring, minimizing or destroying the child takes both
-  items out again. The frame's title is not merged with the child's.
+  items out again. The frame's title carries the child's text, `Frame - [Child]` (124.34.8).
 - **Minimized**, a child is a 32-by-32 icon at the bottom of the client, to
   the right of those there already, 72 pixels apart, with its title under it
   in the caption's colours, cut to fit. The icon is its class's `hIcon`,
@@ -262206,6 +262206,83 @@ a bar and a STATIC child. No code changed.
 Rows: `win16wpctl` (tests/win16wpctl.py; fixture tests/win16/wpctl.c, `make
 win16fixtures`). It must not disturb `win16write`, `win16cdlg`, `win16ctlproc`
 and `win16mines` (list boxes and scroll bars).
+
+#### 124.34.8 A maximized frame and a maximized document, and a bare popup *(WIN16-WPWIN UI, mdi)*
+
+WordPerfect 5.2 opens on Windows 3.1 filling the screen, its one document
+maximized inside it, the frame's title reading *WordPerfect - [Document1 -
+unmodified]*, and its splash a bare, centred popup. Measured on the WIN16
+build's trace of what WordPerfect asks for, and on the Windows 3.1 reference
+(VGA):
+
+| What WordPerfect asks | Windows 3.1 | WIN16 before | WIN16 now |
+|---|---|---|---|
+| `CreateWindow` of the frame, `WS_OVERLAPPEDWINDOW \| WS_CLIPCHILDREN`, every one of x, y, cx and cy `CW_USEDEFAULT`; then `ShowWindow(frame, SW_SHOWMAXIMIZED)` | fills the screen | a window three quarters of the screen (124.8): `nCmdShow` was not read for a top-level window | fills the desktop's band (below) |
+| `WM_MDICREATE` of its document with `WS_MAXIMIZE` in the `MDICREATESTRUCT`'s style | maximized: its control box at the left of the bar, its restore box at the right, its scroll bar at the client's right edge | the style bit was kept and nothing else done: a child with a frame and a caption, `MC_MAX` 0 | maximized (below) |
+| the splash: `CreateWindow` `WS_POPUP \| WS_DISABLED`, 0, 0, 357 by 139, hidden; `GetWindowRect`; `MoveWindow` to the middle of the screen from the size it read; `ShowWindow(SW_SHOWNA)` | a 357 by 139 popup at 142, 171 | 359 by 158 at the top left: `GetWindowRect` added the frame os8088 would give the window, and `MoveWindow` of a window not yet shown was ignored | 357 by 139 at the same place, under os8088's title bar |
+
+**`SW_SHOWMAXIMIZED` fills the band (`w16i_zoom`, part 10).** `ShowWindow` with
+`nCmdShow` 3 on WIN16's own window (the first top-level window, 124.8) sizes
+its os8088 window with `OSAPI_WM_RESIZE` to what a zoomed window is
+(SPEC.md 11.95): the display's whole width (`OSAPI_WM_DISPLAY`, so a VESA mode
+wider than 640 fills too) and the rows from the band's first to one short of
+the dock's; the kernel moves it to the corner. `WS_MAXIMIZE` is in the style,
+so `IsZoomed` answers TRUE (it answered FALSE for any top-level window) and
+`GetWindowLong(GWL_STYLE)` shows it. The first show's `WM_SIZE` follows, with
+the new client, so WordPerfect lays out its client, status bar and scroll bars
+for it; its `wParam` is `SIZE_RESTORED`, not `SIZE_MAXIMIZED`. os8088's own
+frame stays: its title bar, boxes and border. A second top-level window, or a
+`SW_SHOWMAXIMIZED` to a window already shown, is not moved. A restore
+(`SW_RESTORE`) does not shrink it again.
+
+**A child created `WS_MAXIMIZE` is maximized (`w16i_mcr`).** `WM_MDICREATE`'s
+child with `WS_MAXIMIZE` is maximized as `SC_MAXIMIZE` does it (124.27.5):
+where it is saved, `MC_MAX` set, the system-menu and restore items merged into
+the frame's bar, and the child covering the client. The bar is one row because
+the frame is as wide as the desktop.
+
+**The child follows its client (`w16i_refit`).** `MoveWindow` or
+`SetWindowPos` of an `MDICLIENT` (`DefFrameProc`'s `WM_SIZE` too) that has a
+maximized child puts the child over the client's new size again, with
+`WM_SIZE`, unless it is there already (`w16i_fit`). Before, a client resized
+by the frame's `WM_SIZE` left its maximized child the size it had.
+
+**The frame's title carries the child's (`w16i_tmerge`, `w16i_retitle`,
+`w16i_rtitle`).** While a child of the frame's `MDICLIENT` is maximized, the
+text of the frame's os8088 title is the frame's, then ` - [`, the child's and
+`]`, as `DefFrameProc` builds it, cut to the 47 characters a title buffer
+holds (the child's text gives way). `w16_ttlcopy` does it for every title it
+copies once `w16_mdimax` (set when an MDI child is first maximized) is 1, so a
+program with no maximized child pays one byte compare. The title is made again
+when the child is maximized, restored, minimized or destroyed
+(`w16i_merge`/`w16i_unmerge`) and when `SetWindowText` changes the text of a
+maximized child (`w16_wsettext`). `GetWindowText` of the frame is the frame's
+own text, as on Windows.
+
+**A bare popup's window is its client (`w16i_nonerect`, `w16i_topmove`).**
+A second top-level window with none of `WS_BORDER`, `WS_DLGFRAME` and
+`WS_THICKFRAME` has no frame of Windows' to add: `GetWindowRect` of one that
+has no os8088 window yet (124.34.4.5) answers its client's rectangle, as the
+window of Windows is. (Any other window not yet shown is still its client and
+the frame os8088 would add.) `MoveWindow`, or `SetWindowPos` with neither
+`SWP_NOMOVE` nor `SWP_NOSIZE`, of such a window sets the place and size it
+will be shown at; one already shown is not moved. So WordPerfect's splash,
+which centres itself with the size it read, is shown at Windows' place and
+size. **What cannot match:** os8088 has no window without a title bar (only a
+desk window or a fullscreen one, SPEC.md 11.103 and 11.2, neither of which a
+program may make for a popup), so the splash has os8088's title bar above the
+rectangle Windows' bare popup fills. Its content, at Windows' place and size,
+is the nearest.
+
+**Budgets.** `kern_mega` image plus bss +37 bytes (39,083 + 25,725; one flag
+byte in bss), the real-mode arm +37 (36,891 + 27,563); the rest is part 10.
+
+**What checks it.** `win16mdi` (124.27.8) must keep passing: its children are
+not made `WS_MAXIMIZE`, and its frame is never shown `SW_SHOWMAXIMIZED`, so
+nothing it checks changes but `w16_moveto` and `w16_ttlcopy`'s paths. The
+WordPerfect rows (`win16wpusr`, `win16wpkey`, `win16wpact`, `win16wptask`,
+`win16wpmbox`, `win16wpctl`) boot the editor maximized. The frame and the
+splash were compared with Windows 3.1 by screenshot (the pull request).
 
 #### 124.34.10 A menu item's `\a` text is right-aligned, and the loop sends WM_MENUSELECT *(WIN16-WPWIN UI, menu)*
 
