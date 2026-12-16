@@ -22,14 +22,14 @@ emulated 5150 with CGA, a lone Hercules (1bpp) and an XT's VGA:
      rrship.hold_give say, eight are LEFT BEHIND, and FED's foot strip says
      SHIP FULL: SOME LEFT until a key.
   4. IN FLIGHT, AN INSTALL AND AN UPGRADE (20.13.1, 20.13.2; after 3): the
-     record's ALT poked EMPTY and its SHIELD CAPACITY to grade 2, FEED
-     THEM's eight bytes rewritten to `upgrade SHIELD_CAPACITY; upgrade
-     SHIELD_CAPACITY; give LURCHER 1 fit`: the first grade lands (3), the
-     second is AT ITS MAX and FED's foot says UPGRADE AT ITS MAX; the
-     LURCHER, given `fit` in a parley (not docked), lands in the HOLD and
-     the ALT stays empty; no RRSL_REFIT; the derived block (RRST_DSTAT) is
-     rrship.rederive's and, the channel closed, FLT FLIES it - the
-     upgrade's shield at once.
+     record's ALT poked EMPTY and its SHIELD CAPACITY to one grade under
+     its cap (rrship.UPS_CAP, 12.7.5.3), FEED THEM's eight bytes rewritten
+     to `upgrade SHIELD_CAPACITY; upgrade SHIELD_CAPACITY; give LURCHER 1
+     fit`: the first grade lands (the cap), the second is AT ITS MAX and
+     FED's foot says UPGRADE AT ITS MAX; the LURCHER, given `fit` in a
+     parley (not docked), lands in the HOLD and the ALT stays empty; no
+     RRSL_REFIT; the derived block (RRST_DSTAT) is rrship.rederive's and,
+     the channel closed, FLT FLIES it - the upgrade's shield at once.
 
 FEASTSHOTS=dir keeps the screens (the greyed row on every adapter).
 
@@ -242,6 +242,11 @@ def one(tag, machine, form, lst):
         # at once, its second grade at its max said
         shp = K["RRST_RUN3"] + K["RRR3_SHIP"]
         SC = TK.UPGRADES["SHIELD_CAPACITY"]
+        # CAPACITY's cap is rrship's (12.7.5.3: per-stat, 5 since RR_ABI 192),
+        # never a literal: poke one grade under it, so the first upgrade
+        # lands ON the cap and the second is AT ITS MAX
+        top = RS.UPS_CAP[RS.UPS_CAPACITY]
+        assert 2 <= top <= RS.UP_GRADE_MAX, top
         h = RS.hold_empty()
         for c in use[4:]:
             h[c] = (RS.I_ORE, 10)
@@ -249,7 +254,7 @@ def one(tag, machine, form, lst):
         RG.state_poke(m, p, K["RRST_RUN"] + 72, RS.hold_bytes(h))
         RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_ARMOURY"], bytes(RS.ARM_SIZE * RS.ARMOURY_N))
         RG.state_poke(m, p, shp + K["RRSH_PARTS"] + RS.SL_ALT, bytes([RS.W_EMPTY]))
-        RG.state_poke(m, p, shp + K["RRSH_UPG"] + 4, bytes([0x12, 0]))
+        RG.state_poke(m, p, shp + K["RRSH_UPG"] + 4, bytes([RS.UPS_CAPACITY << 4 | (top - 1), 0]))
         sh0 = RS.ship_unpack(RG.state_read(m, p, shp, RS.SHIP_SIZE))
         blk0 = RS.stat_of(RS.derive_ship(sh0))
         cr0 = credits(m, p)
@@ -282,7 +287,7 @@ def one(tag, machine, form, lst):
                                                                  + RS.ARM_SIZE * RS.ARMOURY_N])]
         check((sh1["upg"], sh1["parts"], hold_of(m, p), arm)
               == (ctx["ship"]["upg"], ctx["ship"]["parts"], TK._cells(ctx), ctx["arm"])
-              and sh1["upg"][4] == 0x13 and sh1["parts"][RS.SL_ALT] == RS.W_EMPTY
+              and sh1["upg"][4] == RS.UPS_CAPACITY << 4 | top and sh1["parts"][RS.SL_ALT] == RS.W_EMPTY
               and RS.hold_units(hold_of(m, p), LU, arm) == 1,
               "%s: in flight: SHIELD CAPACITY %02x, the ALT %02x, the LURCHER in the hold %d (rrtalk %02x)"
               % (tag, sh1["upg"][4], sh1["parts"][RS.SL_ALT], RS.hold_units(hold_of(m, p), LU, arm),
