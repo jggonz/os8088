@@ -4130,6 +4130,16 @@ SOAK = [
         "8-run batch identical serial and on two workers, every run ending "
         "with a known reason, the report's sections; red arms: sys_stocks "
         "always YES and rrtalk.greyed lost each fail the selfcheck"),
+    Row("t_regulus_pip", "soak", py("tests/unit/t_regulus_pip.py"), 6.0,
+        "REGULUS-SPEC 13.7 and 26.17.3 (RR_ABI 193): THE LEAD PIP's reference "
+        "- rrsim.lead_point within the hit radius plus fuse of the exact "
+        "intercept in 90% of 400 geometries; no pip without a bolt mount, "
+        "with the fight over, with no enemy, when the bolt cannot close or "
+        "would die first; the packet's last mark, left out past four; the "
+        "shape two bars and no tail - and the PERSON landing more bolts at the "
+        "pip than by eye, and by eye than at the ship's middle (the knobs "
+        "must move the rate); red arm: the lead out (PIP_LEAD) off the intercept "
+        "(FLT's equality is regulusframe's, R3D's regulusexact's)"),
     Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
         "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
         "in the game, past the build's own art_check - the data group's "

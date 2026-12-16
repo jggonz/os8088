@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 192         ; the spine refuses a module built with another
+RR_ABI          equ 193         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -835,6 +835,10 @@ RR_ABI          equ 192         ; the spine refuses a module built with another
                                 ; the old 3's effect), the price ladder and
                                 ; the worth tables (stn_uppr, stn_upw), each
                                 ; stat's cap (stn_upcap); REGULUS.SAV v22
+                                ; 193: THE LEAD PIP (REGULUS-SPEC 13.7,
+                                ; 2026-12-16) - a mark of kind RRMK_PIP (4):
+                                ; two 3-pixel bars above and below its head,
+                                ; no tail
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1125,6 +1129,7 @@ RRSM_INK        equ 9               ;   db an ink (material * 8 + shade)
 RRSM_SIZE       equ 10
 RRMK_MSL        equ 1               ; a missile
 RRMK_FLARE      equ 2               ; a flare
+RRMK_PIP        equ 4               ; the LEAD PIP (13.7, RR_ABI 193): two bars, no tail
 RRMK_ENEMY      equ 80h             ; ...the enemy's (else the player's)
 ; THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7, RR_ABI 16), read only in a packet
 ; whose RRSC_FLAGS has RRSF_FIELD: R3D draws each field's pieces from its

@@ -4840,6 +4840,16 @@ PERSON_OMNI = False     # (the red arm's switch: off screen it knows the truth)
 PERSON_DRIFT = 4        # ticks the drift is read over (110 ms), the key up all of them
 PERSON_ANTIC = 8        # ticks it is carried on: one reaction, jitter and all (220 ms)
 PERSON_ASH = 12         # an angle on the glass: error << this // z
+# THE LEAD (26.17.3, 2026-12-16; the owner: "I am not getting a 2% hitrate
+# with the non-instant weapons - more like 30-50%. I can see when I need to
+# shoot center, or when I need to slightly lead (though large leads usually
+# miss)"): with a BOLT mount the PERSON aims ahead of the ship it SEES - its
+# drawn heading and speed - by PERSON_EYE / 256 of the true lead (a person's
+# guess, short of the whole: "slightly"), and AT THE LEAD PIP (13.7) when
+# the glass shows one (PERSON_PIP): the pip is on the screen, so it is a
+# percept like the ship. Neither touches a beam or a missile's aim.
+PERSON_EYE = 128        # x/256 of the true lead by eye (0: the PERSON before)
+PERSON_PIP = True       # (aims at the pip the glass shows)
 
 
 def ship_ext(r, hr, z):
@@ -4884,6 +4894,15 @@ class _Percept(object):
             self.Z, self.espeed = (0, 0, 0), 0
         self.msl = any(b.life and b.flags & FK_MSL and b.flags & FK_ENEMY and not b.flags & FK_DECOY
                        and max(iabs(b.pos[c] >> 8) for c in range(3)) < MSL_NEAR for b in st.bolt)
+        self.aim, self.pip = self.P, False   # (26.17.3) where the nose is put
+        a = lead_point(st) if self.vis else None
+        if a is not None:
+            ax, ay, az = a
+            if PERSON_PIP and PIP_RULE and az > 0 and on_view(ax, ay, az):
+                self.aim, self.pip = (ax * z // az, ay * z // az, z), True
+            elif PERSON_EYE and az > 0:
+                self.aim = (x + (ax * z // az - x) * PERSON_EYE // 256,
+                            y + (ay * z // az - y) * PERSON_EYE // 256, z)
 
     def key(self):
         """The percept as a tuple (what a check compares)."""
@@ -4984,8 +5003,9 @@ class Person:
         return self.scan
 
     def _err(self, pc):
-        """-> (yaw error, pitch error, the deadband) in hu at the percept's z."""
-        x, y, z = pc.P
+        """-> (yaw error, pitch error, the deadband) in hu at the percept's z:
+        the error the AIM point's (26.17.3: the pip, a lead by eye)."""
+        x, y, z = pc.aim
         return x, y, ship_ext(pc.range, pc.hr, z)
 
     def wants(self, pc):
@@ -5033,7 +5053,7 @@ class Person:
             if not pc.vis or z <= 0 or self.key[n] or self.pend[n] is not None:
                 del h[:]
                 continue
-            h.append((pc.st.tick, (pc.P[a] << PERSON_ASH) // z))
+            h.append((pc.st.tick, (pc.aim[a] << PERSON_ASH) // z))
             if len(h) > PERSON_DRIFT + 1:
                 del h[0]
 
@@ -7645,6 +7665,65 @@ FL_ZN = 16                      # ...or to the plane z = 16, coming at you
 INK_X, INK_PB, INK_EB, INK_FL = 0 * 8 + 7, 10 * 8 + 0, 4 * 8 + 0, 8 * 8 + 7
 INK_DOT = RT.INK_TRACER         # 10 * 8 + 1: the guns' tracers (12.7.10.3)
 RRMK_MSL, RRMK_FLARE, RRMK_ENEMY = 1, 2, 0x80
+# THE LEAD PIP (REGULUS-SPEC 13.7, 2026-12-16; the owner: "If we can
+# *cheaply* calculate a lead pip when they have a weapon that would need one
+# mounted, then we can try that"): with a BOLT mount (the first, as bot_aim)
+# and an enemy fighting, the point its bolt meets the enemy if the nose is
+# put there now - first order, in the player's frame: the enemy's
+# displacement a tick E (8.8, the block's: phase 0 makes it), less the
+# player's own speed on z; the time t = range x 256 / (bolt speed x 256 -
+# that z), one DIV (the closing speed taken in, so a head-on target's t is
+# the meeting's); the point P + E t (x, y) and P.z + (E.z - pspeed) t, each
+# a MUL SAR 8. None when the bolt cannot close (the divisor under
+# PIP_DMIN), when it would not live to get there (t past the mount's life)
+# or when the point is off the view (frame_proj). Drawn as a MARK, kind
+# RRMK_PIP (two 3-pixel bars above and below the point), in the tracers'
+# ink INK_DOT (cyan on CGA, where the crosshair and hulls are white),
+# after every other mark (marks[:4]:
+# four missiles and flares at once leave it out that frame). Cosmetic: no
+# byte of the block moves, RR_SIMVER does not.
+RRMK_PIP = 4
+PIP_RULE = True                 # (the red arm's switch: no pip)
+PIP_LEAD = True                 # (the red arm's switch: the pip on the enemy)
+PIP_DMIN = 256                  # the divisor's floor: the bolt closing a hu a tick
+
+
+def pip_mount(ps):
+    """-> the first BOLT mount's record, or None."""
+    for w in ps.w:
+        if wk(w) == WK_BOLT:
+            return w
+    return None
+
+
+def lead_point(st):
+    """-> the lead point (x, y, z) in hu, the player's frame, or None
+    (FLT's fl_pip, word for word)."""
+    if not st.flags & SF_ENEMY or st.result != RES_NONE:
+        return None
+    w = pip_mount(st.pstat)
+    if w is None:
+        return None
+    vz = w16(st.E[2] - st.pspeed)
+    den = (w.speed << 8) - vz
+    if den < PIP_DMIN:
+        return None
+    t = (st.range << 8) // den
+    if t > w.life:
+        return None
+    x, y, z = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
+    if not PIP_LEAD:
+        return x, y, z
+    return (w16(x + ((st.E[0] * t) >> 8)), w16(y + ((st.E[1] * t) >> 8)),
+            w16(z + ((vz * t) >> 8)))
+
+
+def lead_pip(st, g):
+    """-> the pip's view pixel (x, y), or None."""
+    if not PIP_RULE:
+        return None
+    a = lead_point(st)
+    return None if a is None else frame_proj(a[0], a[1], a[2], g)
 # the comm codes (RRCM_*, 1..), in their priority order: the first that
 # happened since the last packet is published
 COMMS = ['DEATH', 'KILL', 'E_JUMP', 'MSL_IN', 'E_FLEE', 'P_SHDOWN',
@@ -8466,6 +8545,9 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
         frame_dots(st, fev, fs, g, add, fmt)
     # RR_SIMVER 10: the explosions, the fields and the player's death burst
     pdie = frame_things(st, fs, fev, g, add, marks, fields) if vw else False
+    h = lead_pip(st, g) if vw else None
+    if h:                               # THE LEAD PIP (13.7): the last mark
+        marks.append([h[0], h[1], h[0], h[1], RRMK_PIP, INK_DOT])
     # the flashes (the hull of a ship just killed: white; the player's
     # cockpit while its own death plays)
     fs.eflash = FL_FLASHN if fev & (EV_E_SHIELD | EV_E_HULL) else max(0, fs.eflash - 1)
@@ -8561,8 +8643,13 @@ def emit(outdir):
               'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'ESCAPE_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD', 'WORK_SKIM', 'EVT_HURT', 'HURT_HULL', 'HURT_SHIELD',
-              'HURT_MAX', 'JINK_SH'):
+              'HURT_MAX', 'JINK_SH', 'PIP_DMIN'):
         L.append('F%s equ %d' % (k, globals()[k]))
+    # (13.7) FLT's fl_pip takes a bolt's speed x 256 less E.z - pspeed in a
+    # SIGNED word: a player's bolt (rrship's weapons) at most 64 hu a tick
+    import rrship as _R
+    assert all(r['rec']['speed'] <= 64 for r in _R.WEAPONS
+               if r and r['rec']['kind'] & WK_MASK == WK_BOLT), 'a bolt past 64 hu a tick: fl_pip'
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     assert 0 < POD_SPREAD < 256 and POD_SPREAD > 2 * (POD_RAD << 4)
     L.append('FPOD_SPREAD equ %d' % POD_SPREAD)              # (RR_SIMVER 48)
@@ -9152,6 +9239,11 @@ def ttk_carry(seeds=TTK_SEEDS, bands=None, policies=('ENGAGE',), chain=CARRY_N, 
 # where a turn of a second or so puts it on screen. Host statistics only.
 VIEW_TV = (2, 5)                # |y| x 5 < z x 2: tan 0.40
 VIEW_TH = (8, 15)               # |x| x 15 < z x 8: tan 0.533
+
+
+def on_view(x, y, z):
+    """The point (hu, the player's frame) is on the player's screen."""
+    return z > 0 and abs(y) * VIEW_TV[1] < z * VIEW_TV[0] and abs(x) * VIEW_TH[1] < z * VIEW_TH[0]
 
 
 def on_screen(st):

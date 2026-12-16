@@ -6734,7 +6734,9 @@ fl_frame:
 .th:
     call fl_fdots                   ; RR_SIMVER 28: the guns' dots
     call fl_fthings                 ; RR_SIMVER 10: explosions, fields, and
-.ld:                                ; the player's own death
+                                    ; the player's own death
+    call fl_pip                     ; THE LEAD PIP (13.7): the last mark
+.ld:
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
     call fl_extras
@@ -7291,6 +7293,71 @@ fl_ablob:
     mov [es:di + RRSD_INK], al
     ret
 
+; fl_pip - rrsim lead_pip(): THE LEAD PIP (REGULUS-SPEC 13.7, RR_ABI 193).
+; With a BOLT mount (the first) and the enemy fighting: t = range x 256 /
+; (bolt speed x 256 - (E.z - pspeed)), one DIV, none under FPIP_DMIN or past
+; the mount's life; the point P + E t (x, y), P.z + (E.z - pspeed) t, each a
+; MUL SAR 8 (the block's E: phase 0's, the enemy's displacement a tick);
+; projected (fl_proj) and published as a mark of kind RRMK_PIP in the
+; tracers' ink (cyan on CGA, where the crosshair and the hulls are white). COSMETIC. DS = STATE, ES = SCENE. Clobbers AX, BX, CX, DX, SI. Falls
+; into fl_mark (its .x, no pip, the ret above).
+fl_pipx:
+    ret
+fl_pip:
+    test byte [FS_flags], FSF_ENEMY
+    jz fl_pipx
+    cmp byte [FS_result], FRES_NONE
+    jne fl_pipx
+    mov si, FS_pstat + FSS_w
+    mov al, [si + FSW_kind]
+    and al, FWK_MASK
+    cmp al, FWK_BOLT
+    je .m
+    add si, FSW_SIZE
+    mov al, [si + FSW_kind]
+    and al, FWK_MASK
+    cmp al, FWK_BOLT
+    jne fl_pipx
+.m:
+    mov bx, [FS_E + 4]              ; BX = E.z - pspeed: the z it closes by
+    sub bx, [FS_pspeed]
+    mov ch, [si + FSW_speed]        ; CX = speed x 256 - that (s16: rrsim
+    xor cl, cl                      ; emit holds a bolt's speed to 64)
+    sub cx, bx
+    cmp cx, FPIP_DMIN
+    jl fl_pipx
+    mov ax, [FS_range]              ; DX:AX = range x 256
+    mov dl, ah
+    xor dh, dh
+    mov ah, al
+    xor al, al
+    div cx                          ; AX = t (CX >= 256: no overflow)
+    mov cl, [si + FSW_life]
+    xor ch, ch
+    cmp ax, cx
+    ja fl_pipx
+    mov cx, ax
+%macro FL_PIPC 2                    ; AX = [%2] + (%1 x t) SAR 8 (CX = t)
+    mov ax, %1
+    imul cx
+    mov al, ah
+    mov ah, dl
+    add ax, [%2]
+%endmacro
+    FL_PIPC bx, FS_P + 7
+    push ax
+    FL_PIPC [FS_E + 2], FS_P + 4
+    push ax
+    FL_PIPC [FS_E], FS_P + 1
+    pop bx
+    pop cx
+    call fl_proj
+    jc fl_pipx
+    mov [SC_mk], ax
+    mov [SC_mk + 2], bx
+    mov [SC_mk + 4], ax
+    mov [SC_mk + 6], bx
+    mov ax, RRMK_PIP | FL_INKDOT << 8  ; (and on into fl_mark)
 ; fl_mark - a mark (RRSC_MARK): SC_mk its head and tail, AL its kind, AH its
 ; ink. ES = SCENE. Keeps SI, DI.
 fl_mark:

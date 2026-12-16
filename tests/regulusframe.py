@@ -12,7 +12,12 @@ show: a beam that MISSES drawn to the crosshair and one that hits drawn to
 the target, the lock count and its LOCKED state, the rounds and flares by
 mount, a missile as a MARK and a flare as one, the hit FLASH counting down,
 the cockpit's flash, the warning bits, the COMM and its serial, and the
-EV_*/EV2_* words ORed since the last packet.
+EV_*/EV2_* words ORed since the last packet - and THE LEAD PIP
+(REGULUS-SPEC 13.7, RR_ABI 193): the MASTIFF's SAKER puts a mark of kind
+RRMK_PIP last in the packet, fl_pip's point equal to rrsim.lead_pip's at
+PIPS distinct places at least (each frame's MARKS compared), and
+frame_publish without the pip (PIP_RULE) or without its lead (PIP_LEAD)
+must part from the guest's.
 
 THE LOCKSTEP: a breakpoint at the spine's rr_mailbox, which the frame loop
 calls after every FRAME - so exactly ONE frame separates two steps and the
@@ -258,12 +263,13 @@ def compare(sc, out, bd=None, seen=None):
     return errs
 
 
+PIPS = 20                       # (13.7) distinct places the lead pip is seen at
 POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
                                 # under its flee line (it flees, the bot jams it), a
                                 # "mantle" fight's shields 0 (the bot's MANTLE)
 ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE",   # (A4's red
         "TRACER_STREAK", "TRACER_INK",  # arms: frame_publish with each rule
-        "ETRACE", "EDOT_AFTER")
+        "ETRACE", "EDOT_AFTER", "PIP_RULE", "PIP_LEAD")
                                 # out, on the same block, must part from the
                                 # guest's; the tracers' two, 12.7.10.3: the
                                 # streak's only off mode 0Dh, which keeps dots)
@@ -333,7 +339,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                 before = set(seen)
                 note(seen, ref, fev, fev2, out, fs)
                 for k in set(seen) - before:    # ($RFSHOTS: the glass a few
-                    if k.startswith(("note", "lamp", "thistle", "a heat")):   # frames
+                    if k.startswith(("note", "lamp", "thistle", "a heat", "a lead pip")):
                         shots.append((f + 3, k))                    # after it)
                 for at, k in [x for x in shots if x[0] == f]:
                     shot(m, tag, "%s-%s" % (pl, k.replace(" ", "_")))
@@ -343,7 +349,8 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                         o2 = S.frame_publish(ref, fev, fev2, f2, g, fmt=gfmt)
                     finally:
                         setattr(S, a, True)
-                    if o2["lines"] != out["lines"] or o2["sx"] != out["sx"]:
+                    if (o2["lines"] != out["lines"] or o2["sx"] != out["sx"]
+                            or o2["marks"] != out["marks"]):    # (13.7: the pip)
                         seen["_arm " + a] = 1
                 if ref.result:
                     post = (post or 0) + 1
@@ -475,6 +482,12 @@ def note(seen, ref, fev, fev2, out, fs):
             if S.wk(w) == S.WK_BEAM and not w.kind & S.WK_GUN)
             and any(S.wk(w) == S.WK_BEAM and not w.kind & S.WK_GUN for w in ref.pstat.w)):
         add("a heat beam's one line")
+    for mk in out["marks"]:         # (13.7, RR_ABI 193) THE LEAD PIP: a
+        if mk[4] == S.RRMK_PIP:     # MASTIFF's SAKER, at PIPS places at least
+            add("a lead pip")
+            seen.setdefault("_pips", set()).add(tuple(mk[:2]))
+            if len(seen["_pips"]) >= PIPS:
+                seen["lead pip places"] = len(seen["_pips"])
     if sx["gauge"]:                 # (RR_SIMVER 30: the gauge weapon's)
         add({S.RRGA_DRW: "gauge DRW", S.RRGA_HOT: "gauge HOT",
              S.RRGA_HOTL: "gauge HOT locked"}[sx["gauge"]])
@@ -487,8 +500,8 @@ WANT = ("player beam miss", "player beam hit", "player locked",
         "gauge DRW", "gauge HOT", "gauge HOT locked",
         "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
         "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",
-        "a heat beam's one line", "enemy tracers", "both sides' tracers"
-        ) + tuple("_arm " + a for a in ARMS)
+        "a heat beam's one line", "enemy tracers", "both sides' tracers",
+        "a lead pip", "lead pip places") + tuple("_arm " + a for a in ARMS)
 
 
 def one(tag, machine):

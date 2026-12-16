@@ -3964,7 +3964,7 @@ R3D draws it (11.3.2):
 |---|---|
 | 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw. A producer that is not FLT (SHL's `sh_scene`: the title, NEW RUN, RESULT) writes 0 here and in `RRSC_NMARK`: FLT's last value is otherwise left standing with nobody counting it down, and the title's ship stayed white after a demo that ended on a flash (the owner, 2026-12-09) |
 | 422 `RRSC_NMARK` | db marks, 0..4 |
-| 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
+| 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_PIP` 4 - the LEAD PIP, 13.7, `RR_ABI` 193 - `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
 | 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 18), db `RRSFD_ROLL` (the view's roll, 0..255 a turn: where the world's up is on the view at the field, in its own frame; the pad byte until `RR_ABI` 19) - 12.10.7 |
 
@@ -11049,6 +11049,81 @@ drawn, from the same traces:
 | a small-font field's changed cell | ~0.2k (CGA, a byte); a mode 0Dh pair of cells ~0.8k (four planes) |
 | a frame with one missile's mark | ~3.2k (`r3_xtra` 0.6k, `r3_mkdraw` 2.3k with its three spans, `r3_lndrawx`): where the same missile as a line cost 4-5.5k (`r3_lapc`, `r3_line`, `r3_hrow`, `r3_lkof` - the base's trace of the same frames) |
 | a flashing object | cheaper than a lit one: two immediates for two loads a face, and one ink |
+
+### 13.7 The lead pip (`RR_ABI` 193, 2026-12-16; normative: `tools/rrsim.py` `lead_point`, `lead_pip`, `pip_mount`, `PIP_DMIN`, `RRMK_PIP`; `tools/rrrender.py` `MARK_SHAPES["pip"]`; FLT's `fl_pip`; R3D's `r3_mkpip`)
+
+**The owner (2026-12-16):** *"I am not getting a 2% hitrate with the
+non-instant weapons - more like 30-50%. I can see when I need to shoot
+center, or when I need to slightly lead (though large leads usually miss).
+If we can *cheaply* (in terms of frame time cost) calculate a lead pip when
+they have a weapon that would need one mounted, then we can try that too -
+it would be helpful."*
+
+**What is drawn.** With a BOLT mounted (the first of the two mounts that is
+one - SAKER, SERPENTINE; never a beam, a gun or a missile) and the enemy
+fighting (`FSF_ENEMY`, no result), FRAME publishes the point where a bolt
+fired now meets the enemy, as the packet's LAST mark: kind `RRMK_PIP`, head
+and tail the same pixel, in the tracers' ink (`INK_DOT`: cyan on CGA, where
+the crosshair and the hulls are white; the beams' cyan on mode 0Dh; lit on
+Hercules). R3D draws it as two 3-pixel bars, the rows above and below the
+point, the point's own row left clear (`r3_mkpip`; `rrrender.MARK_SHAPES`'s
+`pip`), and no tail. It is a mark like a missile's, so it is erased and
+listed as a line's piece (11.3): nothing on the view is drawn twice for it
+and nothing else is redrawn for it. Four missiles and flares at once leave
+it out that frame (`RRSC_MAXMARK`).
+
+**The point** (first order, the player's frame, hu). `E` is the block's
+enemy displacement a tick (8.8, made at phase 0, 12.4 - nothing new is
+kept), `vz = E.z - pspeed` its closing on z; `t = range x 256 / (speed x
+256 - vz)` (one `DIV`; the closing speed taken in, so a target coming at
+you is met sooner), and the point `P.x + (E.x t) SAR 8`, `P.y + (E.y t)
+SAR 8`, `P.z + (vz t) SAR 8` (three `IMUL`s), projected by `fl_proj` as
+every mark is. No pip when the bolt cannot close (the divisor under
+`PIP_DMIN`, 256: a hu a tick), when it would die first (`t` past the
+mount's `life`) or when the point is off the view. `rrsim.py emit` holds
+every player bolt to 64 hu a tick, so the divisor is a signed word.
+**Accuracy** (`t_regulus_pip`, 400 geometries: the enemy 300-3,000 hu
+ahead, 2-12 hu a tick any way, the player 0-10, a bolt of 32 or 40): the
+pip's direction is within a RAIDER's hit radius plus the bolt's fuse (34
+hu) of the exact intercept's at the target's range in **369 of 400**
+(92%; median 5 hu, 95th percentile 41). The misses are the first order's
+(the closing taken on z alone; `rlen`'s range is ~6% short on the axis):
+one refinement - `t` again from `rlen` of the first point - is 395 of 400
+(median 3.6, p95 22), for a second `rlen`, a `DIV` and three `IMUL`s more
+(~0.8k cycles a frame, not built).
+
+**What it costs** (MartyPC, the 5150 at 4.77 MHz; `tools/rrbench.py run`,
+the bad scene's fight with a CORSAIR carrying a SAKER - `RRBFIT=corsair.skr`,
+area EMPTY, 117 frames, every one with the pip - against the tree before it,
+frame by frame; cycles a frame, means):
+
+| | FLT `fl_pip` | R3D (lines / erase / list) | together | of the frame |
+|---|---|---|---|---|
+| Hercules | +2.9k | +4.9k (3.7k / 0.5k / 0) | **+7.8k** | 2.1% of 371k |
+| CGA | +3.0k | +5.6k (3.4k / 0.6k / 1.2k) | **+8.6k** | 2.6% of 330k |
+| VGA (mode 0Dh) | +3.0k | +3.9k (3.5k / 0.6k / 0) | **+6.9k** | 2.3% of 298k |
+
+FLT's ~0.15k of spread between the rows is where the timer's interrupts
+fell. A span is ~0.75k: a hollow 3x3 RING (four spans) measured +9.2k and
++10.2k on Hercules and CGA (2.5% and 3.1%), which is why the pip is two
+bars. Over the owner's "~1-2% of a frame": a pip OPTION (5.3, off-cost
+none) or no pip are the ways back. The rest of R3D's
+share is the mark's own (`r3_mkdraw`'s setup and its piece, 13.6's ~3.2k a
+missile). Frames with no bolt mount, no enemy or the pip off the view run
+`fl_pip`'s first tests alone (tens of cycles) and draw nothing. Bytes: FLT
++152 (`fl_pip` 149 and its call), each R3D build +18 (the shape and two
+tests) - R3D, R3DC, R3DP and R3DH alike; the package (`REGULUS.O88`) 349,085
+-> 349,197 (+112, packed).
+
+**Checked.** `tests/regulusframe.py` compares each frame's MARKS with
+`frame_publish`'s, so `fl_pip` equals `lead_pip` there - the MASTIFF's
+SAKER puts the pip at 20 distinct places at least (215 on the host's
+sweep), and `frame_publish` without the pip (`PIP_RULE`) or without its
+lead (`PIP_LEAD`) must part from the guest; `tests/regulusexact.py` draws
+rrexact's FX pip scenes (over a ship and the crosshair, moved, beside a
+missile, at the view's edges) on all four cores exactly as rrrender;
+`t_regulus_pip` is the reference's own sense (above, the guards, the
+packet, and 26.17.3's PERSON).
 
 ## 14. Sound (SND, slot S)
 
@@ -37684,6 +37759,49 @@ heading and speed, changed, leave the anticipation unchanged (RED: the
 `truth` source, which projects them - what a person cannot see - changes
 it). `t_regulus_ttk`'s overshoot probe stands as it was. The two demos
 (15.3) are re-made with it.
+
+#### 26.17.3 THE LEAD: by eye, and at the lead pip (2026-12-16; normative: `_Percept.aim`, `_Percept.pip`, `Person._err`, `PERSON_EYE`, `PERSON_PIP`, `on_view`)
+
+**The owner (2026-12-16):** *"I am not getting a 2% hitrate with the
+non-instant weapons - more like 30-50%. I can see when I need to shoot
+center, or when I need to slightly lead (though large leads usually
+miss)."* 26.17's PERSON never led a target: it aimed at the ship's middle,
+and landed **20.8%** of its SAKER bolts and **19.2%** of its SERPENTINE's
+(docs/plans/REGULUS-WEAPON-PRICES-PLAN.md B2) - the owner's own share by
+eye is half again to twice that.
+
+**The model.** With a bolt mounted and the ship drawn, the PERSON's AIM
+POINT (`_Percept.aim`; the deadband, the reaction and the anticipation are
+26.17's and 26.17.2's, read off the aim point in place of the ship's
+middle): the LEAD PIP's point (13.7) when the glass shows it (`PERSON_PIP`;
+the pip is on the screen, so it is a percept like the ship); else a lead BY
+EYE, `PERSON_EYE` / 256 = **half** of the same lead (the ship's heading and
+speed are drawn, so a person sees which way it goes; "slightly" - a person
+does not take the whole, and "large leads usually miss"). Beams, guns and
+missiles are aimed as before.
+
+**Measured** (a CORSAIR with the bolt on its gun and the alt empty, against
+the RAIDER, PROWLER, GUNSHIP and WARDEN at tiers 1, 4 and 7, seeds 1-6 - 72
+fights a weapon, `fight_stats`' spawn and policy ENGAGE; the share of the
+bolts fired that hit):
+
+| pilot | SAKER | SERPENTINE | won |
+|---|---|---|---|
+| PERSON before (the ship's middle) | 20.8% | 19.2% | 7 / 7 of 72 |
+| PERSON by eye, `PERSON_EYE` 64 / 128 / 192 | 23.1 / **29.5** / 33.2% | 21.6 / **29.5** / 35.4% | 11 / 14 at 128 |
+| PERSON at the pip | **32.6%** | **33.2%** | 29 / 30 |
+| BOT (`bot_aim`'s lead, perfect) | 49.3% | 39.8% | 43 / 45 |
+
+`PERSON_EYE` 128 puts the PERSON with no pip at the bottom of the owner's
+30-50% (a practised hand is the top of it), and the pip lifts it to a
+third, with four times the wins. A pip with a tighter deadband (the
+ship's extent halved or quartered while a pip is shown) landed LESS (20.5
+/ 16.4%): the reaction carries a finer correction past it - so the
+deadband stays the ship's. **The recordings do not move**: the PERSON's
+two demos (15.3) fly the fighter and the kite, whose guns are beams, and
+the PERSON is no part of the simulation (`RR_SIMVER` 80 stands); the ttk
+bands' fits carry no bolt. `t_regulus_pip` holds the order - at the pip
+over by eye over before, on twelve fights - and its red arms.
 
 ### 26.18 AS BUILT: THE END FIGHTS AND THE TAIL RULE (`RR_SIMVER` 77, `RR_ABI` 191, 2026-12-14; normative: `tools/rrsim.py` `TAIL_RULE`, `slower`, `decide`'s `tail`, `TIER_END`, `TS_HULL_END`, `TS_DMG_END`, `SPAWN_END`, `SPAWN_CMASK`, `END_RULE`, `take_spawn`, `spawn_end`; `tools/rrenc.py` `PILOT_SETS`, `_ebody`; `tools/rrmsn.py` `check_end`, `hard_fight`, `heavy_fight`, `END_HEAVY`; FLT's `fl_jam`, `fd_approach`, `fd_attack`, `fd_break`, `fl_tspawn`; `tools/rrplay.py` `run_card`, `end_report`)
 

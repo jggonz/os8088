@@ -1495,8 +1495,9 @@ MARK_SHAPES = {
     "emsl": [(0, -1, 2), (1, 0, 1)],                # the enemy's: a bar, a dot under it
     "fl0": [(-1, 0, 1), (0, -1, 2), (1, 0, 1)],     # a flare: '+'
     "fl1": [(0, 0, 1)],                             # ...and its twinkle: one dot
-}
-MK_FLARE, MK_ENEMY = 2, 0x80
+    "pip": [(-1, -1, 2), (1, -1, 2)],               # the LEAD PIP (13.7): two
+}                                                   # bars round its point, no tail
+MK_FLARE, MK_ENEMY, MK_PIP = 2, 0x80, 4
 
 
 def mark_shape(mk, j, seq):
@@ -1505,6 +1506,8 @@ def mark_shape(mk, j, seq):
     if kind & MK_FLARE:
         sh = MARK_SHAPES["fl%d" % (((seq >> 1) + j) & 1)]
         tail = []
+    elif kind & MK_PIP:
+        sh, tail = MARK_SHAPES["pip"], []
     else:
         sh = MARK_SHAPES["emsl" if kind & MK_ENEMY else "msl"]
         tdx = max(-MARK_TAIL, min(MARK_TAIL, x1 - x0))

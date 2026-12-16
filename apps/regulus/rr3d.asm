@@ -4715,6 +4715,9 @@ r3_mkmsl:   db 2, 0, 2, 0, 2, 0, 0, 2, 1, 0, 2              ; yours: 2x2
 r3_mkemsl:  db 2, -1, 2, 0, 2, 0, -1, 2, 1, 0, 1            ; the enemy's
 r3_mkfl0:   db 3, -1, 2, -1, 2, -1, 0, 1, 0, -1, 2, 1, 0, 1 ; a flare '+'
 r3_mkfl1:   db 1, 0, 1, 0, 1, 0, 0, 1                       ; ...twinkling
+r3_mkpip:   db 2, -1, 2, -1, 2, -1, -1, 2, 1, -1, 2   ; THE LEAD PIP (13.7):
+                                    ; two 3-pixel bars, the aim point between
+                                    ; (two spans: a ring's four cost ~1.5k more)
 
 ; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
 ; Keeps every register but AX.
@@ -6512,6 +6515,9 @@ r3_mkdraw:
     mov di, r3_mkfl1
     jmp short .sh
 .ms:
+    mov di, r3_mkpip                ; (RR_ABI 193) the lead pip: no tail
+    test al, RRMK_PIP
+    jnz .sh
     mov di, r3_mkmsl
     test al, RRMK_ENEMY
     jz .sh
@@ -6557,7 +6563,7 @@ r3_mkdraw:
     mov si, [r3_mkp]
     dec cl
     jnz .sp
-    test byte [si + RRSM_KIND], RRMK_FLARE
+    test byte [si + RRSM_KIND], RRMK_FLARE | RRMK_PIP
     jnz .box
     mov ax, [si + RRSM_Y1]          ; a missile's tail: one dot at head + the
     sub ax, [si + RRSM_Y0]          ; delta, clamped to +-R3_MKTAIL each way

@@ -421,6 +421,11 @@ its own pass, `RR_SIMVER`, recordings and measurement.
   9% with a FLINT in its place (BOT 50%) - so the slow hull is part of
   it. A flag for the owner's own feel of the MASTIFF before any number
   moves.
+  **2026-12-16, in part:** the owner lands 30-50% by eye, so the PERSON
+  now leads by eye (half the lead: 29.5% with either bolt) and the LEAD
+  PIP is built (REGULUS-SPEC 13.7, ~2.1-2.6% of a bad-scene frame) - the
+  PERSON at the pip lands 32.6% (SAKER) and 33.2% (SERPENTINE) and wins
+  29-30 of 72 fights where it won 7 (26.17.3). Prices not yet re-read.
 - **B3. The ammunition guns (THRESHER, FOWLER, WARDEN).** A rack is
   240 rounds (FOWLER 40) at 2 damage (FOWLER 10 in a burst), refilled
   only between fights - so every tier-4+ fight against a heavy is lost
