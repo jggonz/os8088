@@ -5,8 +5,10 @@ emulated 5150 with CGA, a lone Hercules (1bpp) and an XT's VGA. LEAVE, the
 zones calmed (RG.calm: no interception, every encounter's weight 0). Its
 seed is CHOSEN (choose(), tests/regulusseed.py): the first from 2A17 whose
 roll loads EVMINES' group (REGULUS-SPEC 23.19) and whose home holds a
-place EVMINES forced is the entry of - `the beacon` below (`--pick-only`
-prints it).
+place EVMINES forced is the entry of AND whose SHORT is armed there
+(rrenc.short_kept, 23.4.3.1: at a beacon only when its own stream keeps
+it, else the ARRIVAL fires it, the beacon held - 2A18's POI 7 is one of
+those) - `the beacon` below (`--pick-only` prints it).
 
   1. PARFED, converted in R1: RRRN_JUMPS FORCED to the lanes-crossed count
      whose draw rrtalk.roll says picks CONTEST IT's SECOND outcome, UPHELD
@@ -335,11 +337,15 @@ def choose():
     """the seed (REGULUS-SPEC 23.19: the pool is the roll's): the first from
     2A17 whose roll loads EVMINES' group and whose home system has a place
     EVMINES FORCED is the entry of (regulusseed.Seed.forced) - its class,
-    the place's arrival roll hit - set as RE's GSEED too (RE.premise's pool)"""
+    the place's arrival roll hit - and whose SHORT is ARMED there
+    (rrenc.short_kept, 23.4.3.1: a beacon's that its stream does not keep
+    fires ON ARRIVAL, the beacon held, so the J would not drop out) - set
+    as RE's GSEED too (RE.premise's pool)"""
     global GSEED, BEACON
 
     def need(s):
-        return s.rolls("EVMINES") and s.forced("EVMINES")
+        return s.rolls("EVMINES") and [i for i in s.forced("EVMINES")
+                                       if E.short_kept(s.gs, s.home, i, s.pois[i])]
     sd, at = RSD.pick(need, "regulus-roll")
     GSEED = RE.GSEED = sd.gs
     RE.SEED[:] = [sd]
