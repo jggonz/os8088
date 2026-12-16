@@ -5311,11 +5311,14 @@ SOAK = [
         "out SHORT of it - open space, the destination still the beacon, a "
         "MERIDIAN free trader (CIVIL) there, its bit already set - its "
         "pilot's hail on the line, the player untouched 6 s on, C its talk "
-        "(RRTK_ENCTRAD, V0 150, V1 110), NO THANKS: LEAVE, the trader gone; "
+        "(RRTK_ENCTRAD, V0 and V1 rrenc.fire_values' of the record NE fired "
+        "at the system's tier, holder and the run's standings), NO THANKS: "
+        "LEAVE, the trader gone; "
         "J again: the beacon ARRIVED at, nothing fires. E5 (23.15): the "
         "trader's talk's window THE BASE then the chunk, byte for byte. Red "
         "(ENCRED=1): the jump arrives at the beacon - FAIL; (ENCBASERED=1) "
-        "THE BASE blotted: the window FAILS. --machine for CGA and Hercules",
+        "THE BASE blotted: the window FAILS; (ENCVRED=1) the trader's V "
+        "expected at the next tier up: the V check FAILS. --machine for CGA and Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: about 3 min wall on the XT's VGA, 4-core box, beside a

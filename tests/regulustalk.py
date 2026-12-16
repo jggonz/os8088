@@ -312,8 +312,35 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
                                                                       [c[3] for c in chs]))
     RA.shot(m, tag, "p0-demand" if pay else "p2-demand")
     if pay:
-        NK.key(p, "Enter", "Enter: PAY")
-        p.wait_ticks(80)
+        # (REGULUS-SPEC 20.17) PAY's `takecr $0` moved credits, so THE
+        # LEDGER comes between the choice and PAID: `-v0 CREDITS` and
+        # nothing else, the guest's entries (st_tlog) rrtalk.ledger's of
+        # the run before and after; any key then types PAID, and Enter on
+        # its CLOSE CHANNEL ends the talk
+        rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows, ledger=True)
+        cr_l = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
+        povend = RA.tl().bss("ST_POVEND")
+        seg = p.block()["slots"]["M4"][0]
+        led = bytes(m.read((seg << 4) + povend, 4 + 4 * TK.LEDGER_N))
+        want = TK.ledger((cr0, [], [0] * 6, 0, 0), (cr_l, [], [0] * 6, 0, 0))
+        check(led[0] == 1 and want == [(TK.TLK_CR, 0, -v0)]
+              and led[4:4 + 4 * led[3]] == TK.ledger_bytes(want),
+              "%s: PAY: the ledger up %d, credits %d -> %d, the guest's entries %s (want "
+              "up, less %d: %s)" % (tag, led[0], cr0, cr_l, led[4:4 + 4 * led[3]].hex(), v0,
+                                    TK.ledger_bytes([(TK.TLK_CR, 0, -v0)]).hex()))
+        got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+        x0 = u16(stn(m, p, lst, "st_tx0", 2))
+        for r, w in enumerate(TK.ledger_rows([(TK.TLK_CR, 0, -v0)])):
+            g = got.get(r, "")
+            g = g if r == 0 else g[x0:]
+            check(g == w, "%s: PAY: ledger row %d %r (rrtalk %r)" % (tag, r, g, w))
+        RA.shot(m, tag, "p1-ledger")
+        rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        check(not RA.ledger_up(m, p, lst)
+              and stn(m, p, lst, "st_tnode")[0] == TK.START("PARSCW", "PAID"),
+              "%s: PAY: Enter on the ledger: still up %s, node %d (want PAID, %d)"
+              % (tag, RA.ledger_up(m, p, lst), stn(m, p, lst, "st_tnode")[0],
+                 TK.START("PARSCW", "PAID")))
         RA.shot(m, tag, "p1-paid")
         NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
     else:

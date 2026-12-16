@@ -47,7 +47,7 @@ when the row was written.
      destination still the beacon, a CIVIL Meridian free trader in contact,
      the live state SHIP, the beacon's bit already set; the trader HOLDS (the
      player's shield and hull untouched 6 s on); C opens its talk - the
-     pilot's, RRTK_ENCTRAD, V0 150 and V1 110 (the talk block's); NO THANKS
+     pilot's, RRTK_ENCTRAD, V0 and V1 rrenc.fire_values' (the talk block's); NO THANKS
      then CLOSE CHANNEL: LEAVE, the trader gone;
   2. J to the beacon again: it ARRIVES (HERE the beacon), nothing fires.
 
@@ -72,7 +72,8 @@ between the sun and the planet, so the tender's talk opens after CONTINUE.
 ENCRED=1 is the red arm: every encounter's weight left 0 (no record can be
 picked) - each leg's first check FAILS. ENCBASERED=1 zeroes THE BASE in
 THE RUN'S RAM before the talk that is checked - its window check FAILS.
-ENCSHOTS=dir keeps the glass.
+ENCVRED=1 (the hail leg) expects the trader's V scaled at the next tier up
+rather than the system's - the V check FAILS. ENCSHOTS=dir keeps the glass.
 
     python3 tests/regulusenc.py --leg event|hail|fifty [--machine os8088_xt_vga]
 """
@@ -634,6 +635,29 @@ def leg_event(m, p, tag, home, ent, red):
                            p.block()["mode"]))
 
 
+def fired_values(m, p, tag, talk):
+    """(23.16) the V0 and V1 the fire SHOULD carry: rrenc.fire_values of
+    the pool record NE says fired (its byte 1, the pool index), at the
+    system's tier and holder (RRST_SYS bytes 13, 14) and the run's own
+    standings (RRRN_STAND) - so the expectation follows the records'
+    tuning (round 4 re-valued the records: ENCTRAD's 150, 110 became 665,
+    490 at 2A17's home) instead of a literal. ENCVRED=1 is its red arm:
+    the values scaled at the NEXT tier up, the guest's system misread -
+    the V check FAILS"""
+    k = RG.state_read(m, p, NE + 1, 1)[0]
+    r = POOL[k] if k < len(POOL) else {}
+    check(r.get("talk") == talk, "%s: NE's record %d is %r (want %s: the premise moved)"
+          % (tag, k, r.get("talk"), talk))
+    sy = RG.state_read(m, p, K["RRST_SYS"], 16)
+    st = [b - 256 if b & 0x80 else b
+          for b in RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_STAND"], 6)]
+    red = 1 if os.environ.get("ENCVRED") else 0
+    want = E.fire_values(r, sy[13] + red, sy[14], lambda f: st[f - 1])
+    print("regulusenc: %s: %s fired, record %d: tier %d, holder %d -> V %r"
+          % (tag, talk, k, sy[13], sy[14], want), flush=True)
+    return want
+
+
 def leg_hail(m, p, tag, home, ent, red):
     tk = topic_ids()
     bc = PLACES["beacon"]               # (choose: the model's)
@@ -661,16 +685,17 @@ def leg_hail(m, p, tag, home, ent, red):
     print("regulusenc: %s: the line at the stand-off: %r" % (tag, line), flush=True)
     if not ship(m, p):
         return
+    want_v = fired_values(m, p, tag, "ENCTRAD")
     holds(m, p, tag, "the free trader")
     open_by_c(m, p, tag, "the free trader")
     shot(m, tag, "e2-trader-talk")
     window(m, p, tag, "ENCTRAD", "the trader's talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCTRAD"]
-          and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v == (150, 110),
+          and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v == want_v,
           "%s: C at the trader: mode %d, node %d, speaker %d, V %r (want HOLD, RRTK_ENCTRAD "
-          "%d, the pilot, (150, 110))" % (tag, p.block()["mode"], node, spk, v,
-                                         tk["RRTK_ENCTRAD"]))
+          "%d, the pilot, rrenc.fire_values %r)" % (tag, p.block()["mode"], node, spk, v,
+                                                    tk["RRTK_ENCTRAD"], want_v))
     talk_until(m, p, ["Enter", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter"],
                "ENCTRAD")
     out = talk_block(m, p)[2]
