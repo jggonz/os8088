@@ -35229,7 +35229,7 @@ nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
 |---|---|---|---|---|---|
 | 0 | VANCE | DRIFTER | 500 | FOOD 4, EFFECTS 1 | - |
 | 1 | BRAKA | EXILE | 250 | FOOD 3, EFFECTS 1 | QUIVER fitted (FLARE RACK's) |
-| 2 | ODA | SALVAGER | 450 | SCRAP 4, EFFECTS 1 | - (the credits are her kit) |
+| 2 | ODA | SALVAGER | **350** (450 until 2026-12-16) | SCRAP 4, EFFECTS 1 | **GLEANER fitted** (25.2.2; until then `-`, "the credits are her kit") |
 | 3 | MOREL | LANE PILOT | 300 | EFFECTS 1 | the jump tank a level up |
 | 4 | TALIA | DESERTER | 250 | FOOD 2, EFFECTS 1 | MANTLE fitted |
 | 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | **THE ORG'S MAP** (25.2.1, 2026-12-16): every system one lane on charted - no utility (until then `-`: MASTHEAD was `UF_LATER` when this was set) |
@@ -35318,6 +35318,43 @@ intel bytes and stamped keys (the intel bytes and `in_due`), with two red
 arms (the card doctored to TALIA's; the stamped-key test doctored);
 `rrship --selfcheck`'s perk cases gain *ISKRA'S MAP* (measured with her
 card and without: the red arm built in).
+
+#### 25.2.2 ODA'S GLEANER: a salvager's kit (BUILT 2026-12-16; no version moves)
+
+The owner (2026-12-16): *"Looks like Oda is the other odd one out. Less
+credits than Vance and no other bonus?"* Her card's op was `OP_CREDITS`
+450 - VANCE's kind of start, smaller. Her STORY talk is a WRECK STRIPPER
+(*"SIX YEARS STRIPPING WRECKS FOR GORSE CO ... I CAN PRICE IT FROM
+HERE"*), her title SALVAGE HAND and her hold four SCRAP - and the game
+already sells exactly her trade: the **GLEANER** utility (`rrship`
+UTILITIES, value 700 CR, `salvage` +64/256 - a field's load and a wreck's
+SCRAP a quarter more, 12.10.9, 12.10.10; MAGPIE's stock part).
+
+**The kit** (`rrship.PILOTS[2]`, `OP_UTIL U_GLEANER`): fitted at NEW RUN
+FIRST, before any perk (15.10.5, `pilot_kit` -> SHL's generated
+`rrshp_pkit` / `rrshp_pkfit`), in the first slot that takes it, exactly
+as BRAKA's QUIVER and TALIA's MANTLE; every hull takes a GLEANER in slot
+0 (`util_ok`), and on a one-slot hull it is the slot. **Her credits come
+down 450 -> 350** (`BACKGROUNDS[2]`), the top of the kit pilots' 250-350,
+so the kit is her start rather than a second one on top of VANCE's kind.
+No guest code: the kit tables are generated, and the salvage readers
+already count a fitted GLEANER (19.4.1).
+
+**The six side by side**: VANCE 500 CR, no kit; BRAKA 250 + QUIVER (+4
+flares, the slot); ODA 350 + GLEANER (+25% salvage, the slot) + 4 SCRAP;
+MOREL 300 + the jump tank a level up; TALIA 250 + MANTLE (the slot);
+ISKRA 350 + the map (25.2.1, no slot).
+
+**The card**: `STARTS WITH A GLEANER FITTED` (`start_words`' UTIL form);
+the story's third line `HER GLEANER STRIPS A QUARTER MORE.`; the hub's
+brief written for her (`rrnewrun.BRIEF[2]`: `SHE PRICES A WRECK / BY ITS
+SMELL, AND / STRIPS IT CLEANER.`).
+
+**Checks**: `t_regulus_save` (row `regulus-save-exact`) already holds SHL's
+`sh_nperk` to `run_start_terms` for every pilot and class; a new red arm
+takes ODA's byte out of `rrshp_pkit` and must differ. `rrship
+--selfcheck`'s perk cases gain *ODA'S GLEANER* (with her card and
+without: fitted before a perk, the salvage term +64).
 
 ### 25.3 The faces
 

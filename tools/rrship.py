@@ -907,7 +907,7 @@ def item_bytes(i):
 BACKGROUNDS = [
     dict(name='DRIFTER', credits=500, cargo=[(I_FOOD, 4), (I_EFFECTS, 1)]),            # VANCE
     dict(name='EXILE', credits=250, cargo=[(I_FOOD, 3), (I_EFFECTS, 1)]),              # BRAKA
-    dict(name='SALVAGER', credits=450, cargo=[(I_SCRAP, 4), (I_EFFECTS, 1)]),          # ODA
+    dict(name='SALVAGER', credits=350, cargo=[(I_SCRAP, 4), (I_EFFECTS, 1)]),          # ODA (25.2.2: 450 until her GLEANER)
     dict(name='LANE PILOT', credits=300, cargo=[(I_EFFECTS, 1)]),                      # MOREL
     dict(name='DESERTER', credits=250, cargo=[(I_FOOD, 2), (I_EFFECTS, 1)]),           # TALIA
     dict(name='CARTOGRAPHER', credits=350, cargo=[(I_MEDICINE, 2), (I_EFFECTS, 1)]),   # ISKRA
@@ -1156,7 +1156,8 @@ PILOTS = [
     _pl('VANCE', 'DRIFTER - OWED', OP_CREDITS, 500, None, art='VANCE', bg=0),
     _pl('BRAKA', 'KLANG EXILE', OP_UTIL, U_QUIVER, ('EXILED FOR SAYING SORRY. SHE', 'SAYS IT EVERY SHOT.'),
         art='BRAKA', bg=1),
-    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 450, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.'),
+    _pl('ODA', 'SALVAGE HAND', OP_UTIL, U_GLEANER, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.',
+                                                     'HER GLEANER STRIPS A QUARTER MORE.'),
         art='ODA', bg=2),
     _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('EX-GUILD. HE SAW HIS DEATH IN', 'THE COFFEE, AND QUIT.'),
         art='MOREL', bg=3),
@@ -9422,6 +9423,12 @@ def perks_selfcheck():
         return (owed and bool(nb) and all(b2[ia + j] == G_.IN_STATS | G_.IN_PRICES | G_.IN_PEND for j in nb)
                 and all(b2[ia + j] == b[ia + j] for j in range(32) if j not in nb))
     cases.append(("ISKRA'S MAP: the home's neighbours charted", chart))
+
+    def oda(on):                        # (25.2.2) ODA's GLEANER: fitted first, salvage +64
+        t = terms([P(PK_HOLD)], bg=2 if on else 0)
+        return (t['utils'][0] == U_GLEANER and util_terms(WREN, t['utils'])['salvage']
+                == CLASSES[WREN]['salvage'] + UTILITIES[U_GLEANER]['terms']['salvage'])
+    cases.append(("ODA'S GLEANER: fitted before a perk, salvage +64", oda))
     for name, seen in cases:
         try:
             ok_on, ok_off = seen(True), seen(False)

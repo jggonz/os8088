@@ -2134,6 +2134,11 @@ def main():
     rb, _ = shl_nperk(bytes(red), SH)
     check(bool(rb), "RED ARM: sh_nslot without HARDPOINT's second slot differs from run_start_terms",
           "the HARDPOINT start is not tested - the row cannot fail")
+    red = bytearray(shimg)                                 # (25.2.2) ODA's KIT gone
+    red[SH["rrshp_pkit"] + 2] = 0
+    rb, _ = shl_nperk(bytes(red), SH)
+    check(bool(rb) and R.pilot_kit(2)[0] == R.U_GLEANER, "RED ARM: ODA's KIT (rrshp_pkit, card 2: "
+          "the GLEANER) taken away differs from run_start_terms", "ODA's GLEANER is not tested")
     for lab, why in (("sh_nperk", "no start at all"), ("sh_nfit", "no utility fitted")):
         red = bytearray(shimg)
         red[SH[lab]] = 0xC3

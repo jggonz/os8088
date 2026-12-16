@@ -200,6 +200,7 @@ def pilot_story(p, w):
 
 
 BRIEF = {0: ("COMPANY FOLDED. HE", "HAS A SHIP ON LOAN", "AND A RUMOUR."),
+         2: ("SHE PRICES A WRECK", "BY ITS SMELL, AND", "STRIPS IT CLEANER."),   # (25.2.2)
          5: ("SHE STOLE IT. NOW", "EVERY SYSTEM ONE", "LANE ON IS KNOWN.")}   # (25.2.1)
 
 

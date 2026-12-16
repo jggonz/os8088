@@ -2214,10 +2214,15 @@ def map_one(tag, machine, full=False):
         ser0 = nser(m)
         NK.key(p, "KeyG", "G outside a run")
         p.wait_ticks(40)
-        check(p.block()["mode"] == SYSM and nser(m) == ser0,
+        # (a station's HAIL may land in these 40 ticks on its own clock -
+        # `<NAME> C:ANSWER`, 17.13 - which is no note of G's: only a note that
+        # is not a hail fails, so the row no longer races the station)
+        nt = note(m, p)
+        hail = b"C:ANSWER" in bytes(nt)
+        check(p.block()["mode"] == SYSM and (nser(m) == ser0 or hail),
               "%s: G in SETUP's SYS flight: mode %d, the note's serial %02X -> %02X, %r "
-              "(want SYSTEM and no note: 17.6.1)" % (tag, p.block()["mode"], ser0, nser(m),
-                                                     note(m, p)))
+              "(want SYSTEM and no note but a station's hail: 17.6.1)" % (
+                  tag, p.block()["mode"], ser0, nser(m), nt))
         RF.shot(m, tag, "g7-nochart")
         to_setup(p)
         NK.key(p, "Escape", "SETUP -> TITLE")
