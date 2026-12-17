@@ -1544,9 +1544,9 @@
   "sources": [
    "apps/win16"
   ],
-  "stamped": "b59b4ecce",
-  "strings": "51e6d92bc8a17fb2",
-  "why": "checked against apps/win16 at the WordPerfect round: the protected-mode edition (megawin16.img) runs protected-mode-only programs such as WordPerfect 5.2 and refuses on the real-mode system with 'WIN16 needs kern_mega'; the two lines that said otherwise now say so. The rest (input, focus, MessageBox, list-box and memory fixes) is below the page's level of detail"
+  "stamped": "e621c88bd",
+  "strings": "349c622ea013a955",
+  "why": "UI parity round (WordPerfect vs Windows 3.1): menus, dialog faces, Courier, EnumFonts; the Fonts paragraph corrected (WIN16 has Courier for programs that ask; the Font dialog still lists two faces); the rest unchanged at the page's detail"
  },
  "WIN16_TXT": {
   "sources": [
