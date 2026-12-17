@@ -124,14 +124,14 @@ inside it, and the title's text, is compared with Windows.
 
 | # | Windows 3.1 | WIN16 today | Owner |
 |---|---|---|---|
-| U1 | The frame opens maximized | A 470 x 350 window at (160, 104) | mdi, **I** (124.34.8) |
-| U2 | The document child is maximized: the title reads *WordPerfect - [Document1 - unmodified]*, the child's control box sits at the left of the menu bar and its restore button at the right, and the menu bar is one row | Title *WordPerfect*, no child controls in the bar. The bar wraps to two rows, and the document's scroll bar floats inside the client area | mdi, **I** (124.34.8) |
+| U1 | The frame opens maximized | A 470 x 350 window at (160, 104) | mdi, **S** (124.34.8) |
+| U2 | The document child is maximized: the title reads *WordPerfect - [Document1 - unmodified]*, the child's control box sits at the left of the menu bar and its restore button at the right, and the menu bar is one row | Title *WordPerfect*, no child controls in the bar. The bar wraps to two rows, and the document's scroll bar floats inside the client area | mdi, **S** (124.34.8) |
 | U3 | The splash is a bare popup, centred | It has an os8088 frame and sits at the top left | mdi, **I**: Windows' place and size; os8088 cannot give a program a window without a title bar, so its title bar stays |
-| U4 | Document text is drawn in Courier, a fixed-pitch face, at regular weight | The bold System font | font, **I** (124.34.9) |
-| U5 | The status bar's values, and list box items in dialogs, use MS Sans Serif at regular weight. *Font:* is bold | Everything is bold | font, **I** (124.34.9). Dialog list boxes are bold on Windows too: the Files list now takes the dialog face |
-| U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu, **I** (124.34.10) |
+| U4 | Document text is drawn in Courier, a fixed-pitch face, at regular weight | The bold System font | font, **S** (124.34.9) |
+| U5 | The status bar's values, and list box items in dialogs, use MS Sans Serif at regular weight. *Font:* is bold | Everything is bold | font, **S** (124.34.9). Dialog list boxes are bold on Windows too: the Files list now takes the dialog face |
+| U6 | Menu shortcuts after WordPerfect's 08h byte are right-aligned | Left-aligned in a column | menu, **S** (124.34.10) |
 | U7 | Selecting a menu item shows its help line in the status bar (`WM_MENUSELECT`) | The status bar does not change | menu, menu2, **I** for a menu title (124.34.10.1). An item's own prompt needs popups that are windows (WordPerfect hit-tests #32768 windows): open |
-| U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg2, **I** (124.34.11) |
+| U8 | WordPerfect's dialogs (Open File, *Save changes?*) have a grey ground | White | dlg2, **S** (124.34.11) |
 | U9 | Open File has an *Options* button with a drop-down arrow | No *Options* button | dlg2, menu2, **I** (124.34.11, 124.34.10.3: the hook chain fault Options exposed) |
 | U10 | Opening the Tools menu after the Layout menu works | `WPWIN 0D at 10C4:882C`: WordPerfect is closed | crash, **I** (124.34.4.22). Speller then reports "Unable to locate Speller": an IPC difference, open |
 
@@ -149,16 +149,20 @@ title's *- unmodified* and in 3.1 showing the help line.
 
 #### QA against Windows 3.1 (2026-12-16, merged head)
 
-| # | Seen on ours | Windows 3.1 | Adapter |
-|---|---|---|---|
-| Q1 | The help line is drawn on a white box | On the status bar's grey | VGA, EGA |
-| Q3 | A popup with right-aligned shortcuts is as wide as its widest label plus its widest shortcut (Tools 256 px, Edit 240) | As wide as its widest whole item (174, 199) | all |
-| Q4 | The Files list's scroll bar has no thumb | A thumb | all |
-| Q5 | WordPerfect's *Save changes* icon is blue | Green | VGA |
-| Q6 | WordPerfect's buttons have grey faces | White: on a screen 350 rows high WordPerfect turns its grey look off (NUMCOLORS > 2 and SM_CYSCREEN > 350) | EGA |
-| Q7 | The dialog face is larger and bolder | Windows' EGA strikes | EGA |
-| Q8 | The highlighted menu item is black | Dark blue (COLOR_HIGHLIGHT) | colour |
-| - | Menu greying, the editor, Courier, Open File's layout, the *Save changes* box's size, the maximized frame and document | Match | VGA |
+| # | Seen on ours | Windows 3.1 | Adapter | Status |
+|---|---|---|---|---|
+| Q1 | The help line is drawn on a white box | On the status bar's grey | VGA, EGA | Fixed (124.34.10.6, an approximation: a BeginPaint inside a GetDC on one window keeps the GetDC's state). On EGA our bar is grey where Windows' is white: WordPerfect's own 350-row rule, with Q6 |
+| Q3 | A popup with right-aligned shortcuts is as wide as its widest label plus its widest shortcut (Tools 256 px, Edit 240) | As wide as its widest whole item (174, 199) | all | Fixed (124.34.10.4): File 185, Tools 173, Edit 198, as Windows 3.1 |
+| Q4 | The Files list's scroll bar has no thumb | A thumb | all | Fixed (124.34.11.1). The track stays white where Windows 3.1's is light grey (`COLOR_SCROLLBAR` is pinned at Windows 3.0's) |
+| Q5 | WordPerfect's *Save changes* icon is blue | Green | VGA | Fixed (124.34.11.2) |
+| Q6 | WordPerfect's buttons have grey faces | White: on a screen 350 rows high WordPerfect turns its grey look off (NUMCOLORS > 2 and SM_CYSCREEN > 350) | EGA | Fixed (124.34.11.3): a button's face is its dialog's `CTLCOLOR_BTN` answer |
+| Q7 | The dialog face is larger and bolder | Windows' EGA strikes | EGA | Fixed (124.34.9.1): `e` and `s` refit; the rest measured equal |
+| Q8 | The highlighted menu item is black | Dark blue (COLOR_HIGHLIGHT) | colour | Fixed (124.34.10.5); CGA keeps white on black |
+| Q10 | Write could not save ("Low on memory") and Paintbrush drew in grey, at this round's head (`win16write`, `win16pbrush`) | - | all | Fixed (124.34.9.2): two defects of the font round, the mapper's fall-through and `w16g_lfill`'s pop order |
+| Q11 | With those fixed, WordPerfect drew its document in the System font | Courier | all | Fixed (124.34.9.2): `EnumFonts` lists System, MS Sans Serif and Courier |
+| - | Menu greying, the editor, Courier, Open File's layout, the *Save changes* box's size, the maximized frame and document | Match | VGA | Seen |
+
+Open after the round: the Options drop-down arrow is WordPerfect's 9 x 5 bitmap where Windows 3.1 draws the 7 x 4 one (WordPerfect picks by `LOGPIXELSY`; ours answers 96, so the cause needs a trace). WordPerfect places dialogs in screen coordinates, so under os8088's top bar the EGA Open File covers its menu bar. A menu item's own help line needs popups that are windows (U7). Menu titles sit 1-3 px off (the System font's widths).
 
 ### Second round (SPEC §124.34)
 
