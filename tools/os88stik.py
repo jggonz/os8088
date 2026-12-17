@@ -940,6 +940,45 @@ def parse_deskclok(p):
             "label": lab.decode("latin-1")}
 
 
+# --- Desk Calculator payload v1 (SPEC.md 110.16.5) ----------------------------
+DESKCALC_PAYLEN = 16
+DESKCALC_PAYVER = 1
+DESKCALC_FLAGS = 0
+DESKCALC_F_HEX = 1
+DESKCALC_F_TAPE = 2
+DESKCALC_F_INIT = 0x80
+DESKCALC_THEME = 1
+
+
+def deskcalc(hex_mode=False, tape=False, theme=0, init=True):
+    """A Desk Calculator payload accepted by ka_check_pay."""
+    if theme not in (0, 1):
+        raise DiaError("theme %d" % theme)
+    p = bytearray(DESKCALC_PAYLEN)
+    p[DESKCALC_FLAGS] = ((DESKCALC_F_HEX if hex_mode else 0) |
+                         (DESKCALC_F_TAPE if tape else 0) |
+                         (DESKCALC_F_INIT if init else 0))
+    p[DESKCALC_THEME] = theme
+    return bytes(p)
+
+
+def parse_deskcalc(p):
+    """Decode Desk Calculator payload v1, enforcing ka_check_pay rules."""
+    p = bytes(p)
+    if len(p) != DESKCALC_PAYLEN:
+        raise DiaError("%d bytes, not %d" % (len(p), DESKCALC_PAYLEN))
+    fl = p[DESKCALC_FLAGS]
+    if not (fl & DESKCALC_F_INIT):
+        raise DiaError("no INIT mark")
+    if fl & ~(DESKCALC_F_INIT | DESKCALC_F_HEX | DESKCALC_F_TAPE):
+        raise DiaError("unknown flag bits 0x%02X" % fl)
+    if p[DESKCALC_THEME] > 1:
+        raise DiaError("theme %d" % p[DESKCALC_THEME])
+    return {"hex": bool(fl & DESKCALC_F_HEX),
+            "tape": bool(fl & DESKCALC_F_TAPE),
+            "theme": p[DESKCALC_THEME]}
+
+
 def stiknote_wrap(body, w=STIKNOTE_TW, wb=STIKNOTE_BTW):
     """sntext.inc's WALK, mirrored: the body - its lines, or a str of them -
     cut into visual lines. A paragraph that does not fit breaks after its

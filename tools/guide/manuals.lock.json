@@ -1333,9 +1333,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "aa13a5ea9",
-  "strings": "ec77b93e5b25fd37",
-  "why": "the shortcut question after an Add to Disk onto a hard disk (SPEC.md 92.17): documented under Keeping a program"
+  "stamped": "d8cca7ea7",
+  "strings": "691baa84159082ee",
+  "why": "Documented Add to Disk Sticky App placement into STIKAPPS and skipped desktop shortcut prompt (SPEC.md 92.17.3)"
  },
  "THMPAL_DRV": {
   "sources": [

@@ -656,7 +656,7 @@ wr_arcwrite:
     call wr_fpin                    ; PINNED for the call (wr_fpin's reason)
     mov dx, -1                      ; at the file's END (SPEC.md 18.4.7.3)
     call OSAPI_FILE_WRITE_AT
-    jmp short .wrote
+    jmp .wrote
 .first:
     mov cl, [wr_ehdr + WA_DEPTH]    ; --- are we standing there already?
     cmp cl, [wr_ldep]
@@ -706,6 +706,16 @@ wr_arcwrite:
     mov es, [wr_dseg]
     xor bx, bx
     mov cx, [wr_asize]
+    test byte [wr_aflags], WAH_PROGRAM
+    jz .notstik
+    cmp cx, 4
+    jb .notstik
+    cmp word [es:0], 0x384F
+    jne .notstik
+    test byte [es:3], OS88_F_STIK
+    jz .notstik
+    mov byte [wr_isstik], 1         ; Sticky App archive (SPEC.md 92.17.3)
+.notstik:
     xor dx, dx
     call wr_fpin                    ; PINNED for the call (wr_fpin's reason)
     call OSAPI_FILE_WRITE

@@ -379,6 +379,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | DOS | `apps/dos/dosload.asm` | §96 | no |
 | DOTDEL | `apps/dotdel/dotdel.asm` | §93 | yes |
 | DRMARCO | `apps/drmario/drmario.asm` | §100 | no |
+| Desk Calculator | `apps/deskcalc/deskcalc.asm` | §110.16 | no |
 | Desk Calendar | `apps/deskcal/deskcal.asm` | §110.3 | yes |
 | Desk Clock | `apps/deskclok/deskclok.asm` | §110.14 | yes |
 | Duke3D Setup | `apps/duke3d/dukeinst.asm` |  | no |

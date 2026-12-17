@@ -197,6 +197,28 @@ wr_cfgparse:
 wr_cfg_name: db 'WIRE.CFG', 0
 wr_d_system: db 'SYSTEM', 0
 wr_d_appdat: db 'APPDATA', 0
+wr_d_stik:   db 'STIKAPPS', 0
+
+; -----------------------------------------------------------------------------
+; wr_stikdir - enter (creating if needed) <chosen-vol>:STIKAPPS (92.17.3)
+; in:  the UI task, standing on the volume the Save dialog picked; keeps all
+; -----------------------------------------------------------------------------
+wr_stikdir:
+    call wr_sv                          ; AX..DI and ES, given back by the ret
+    call OSAPI_FILE_HERE                ; BL = chosen volume
+    xor dx, dx
+    call OSAPI_FILE_GOTO_QM             ; root of chosen volume
+    jc .out
+    mov si, wr_d_stik
+    call wr_dive
+    jnc .out
+    mov si, wr_d_stik
+    call OSAPI_FILE_MKDIR
+    jc .out
+    mov si, wr_d_stik
+    call wr_dive
+.out:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; wr_scask - after a finished Add (wr_chaindone, which jumps here only when the
@@ -223,6 +245,8 @@ wr_scask:
 wr_scq:
     cmp byte [wr_ramjob], 0
     jne .out                            ; run from RAM: nothing on a disk
+    cmp byte [wr_isstik], 0
+    jne .out                            ; Sticky App: Sticky Apps menu (92.17.3)
     cmp word [os88ui_awin], 0
     jne .out                            ; one question at a time
     call wr_selrec                      ; ES:SI = the record

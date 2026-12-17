@@ -2579,6 +2579,7 @@ wr_do:
     jmp wr_dstat
 .go:
     mov byte [wr_ramjob], 0
+    mov byte [wr_isstik], 0
     or al, al
     jnz .add
     push ax
@@ -2724,6 +2725,7 @@ wr_saved:
 .room:
     mov byte [wr_job], WJ_ADD
     mov byte [wr_ramjob], 0
+    mov byte [wr_isstik], 0
     call wr_selrec
     test byte [es:si+WC_FLAGS], WF_ARC
     jz .chain
@@ -2999,7 +3001,12 @@ wr_chaindone:
     call wr_otitle
     mov si, wr_s_added
     cmp byte [wr_ramjob], 0             ; ...and WHERE it landed, which for an
-    je .say                             ; archive run from RAM is not a disk
+    jne .ram                            ; archive run from RAM is not a disk
+    cmp byte [wr_isstik], 0             ; (92.17.3): Sticky App in STIKAPPS
+    je .say
+    mov si, wr_s_addstik
+    jmp short .say
+.ram:
     mov si, wr_s_addram                 ; the user can put in a drawer (92.8)
 .say:
     call wr_sput
@@ -3373,12 +3380,18 @@ wr_write:
     push es                             ; ...and item 0 IS the package, so
     mov es, [wr_fseg]                   ; before it lands on anybody's disk:
     mov ax, [es:0]                      ; an os8088 package ('O8') of another
-    mov bl, [es:2]                      ; format is one this machine's loader
+    mov bx, [es:2]                      ; BL = PKG_FMT, BH = flags (92.17.3)
     pop es                              ; will refuse (SPEC.md 92.8). The
     cmp ax, 0x384F                      ; catalog's WC_PKGFMT said so first;
     jne .name                           ; this is the bytes themselves
     cmp bl, PKG_FMT
     jne .fmt
+    test bh, OS88_F_STIK                ; Sticky App? Put it in STIKAPPS dir
+    jz .name
+    mov byte [wr_isstik], 1
+    cmp byte [wr_ovlok], 0
+    je .name
+    call wr_stikdir
 .name:
     mov [wr_wname], si                  ; BANKED: on a DVK_FILE volume CX, SI
                                         ; and DI are the DRIVER's across this
@@ -4000,6 +4013,8 @@ wr_apiece   equ os88_image_end + WR_B7 + 52         ; byte: ...and how many of
                                                     ; them are written. The two
                                                     ; ARE ADJACENT: wr_aentck
                                                     ; clears both with one word
+wr_isstik   equ os88_image_end + WR_B7 + 53         ; byte: OS88_F_STIK Sticky
+                                                    ; App installed (92.17.3)
 wr_abrem    equ os88_image_end + WR_B7 + 54         ; dword: the big entry's
                                                     ; bytes not yet stored
 wr_catpara  equ os88_image_end + WR_B7 + 58         ; word: the paragraphs the

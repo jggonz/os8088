@@ -16654,6 +16654,27 @@ SOAK = [
         "segments dotted, and the ground at the face's corner the desktop's "
         "dither.",
         needs=("marty",), timeout=600, wants=("build/os8088-360.img",)),
+    Row("deskcalc", "soak", py("tests/deskcalc.py", "--leg", "vga"), 35.0,
+        "SPEC.md 110.16: Desk Calculator Sticky App on VGA - WF_DESK widget, "
+        "DEC 4-function (12.5+7.5=, 1/3=), top-emerging torn paper tape (T), "
+        "32-bit HEX programmer mode (H, FF&0F=, DEAD+BEEF=), Ctrl+C/V clipboard "
+        "round-trip, Amber LED -> Classic LCD pixel identity, zero idle redraws "
+        "over 2s, and saved SYSTEM\\APPDATA\\DESKCALC.DAT.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/os8088.img", "build/deskcalc.o88")),
+    Row("deskcalcwire", "soak", py("tests/deskcalc.py", "--leg", "wire"), 25.0,
+        "SPEC.md 92.17.3, 110.16: downloading DESKCALC.O88 via The Wire Add to "
+        "Disk lands automatically in C:\\STIKAPPS\\DESKCALC.O88, skips the "
+        "desktop shortcut alert (wr_isstik == 1), and appears immediately in "
+        "Locator's Sticky Apps menu and launches as a WF_DESK widget.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/deskcalc.o88")),
+    Row("deskcalcherc", "soak", py("tests/deskcalc.py", "--leg", "herc"), 20.0,
+        "SPEC.md 110.16: Desk Calculator on a Hercules 5150 (MID 1bpp layout, "
+        "162x156 base -> 162x208 with torn paper tape + HEX A-F row).",
+        needs=("marty", "mtools", "pil"), timeout=300,
+        wants=("build/os8088-360.img", "build/deskcalc.o88")),
     Row("deskcalgrid", "soak", py("tests/deskcalgrid.py"), 40.0,
         "SPEC.md 110.3: the Desk Calendar's 42-byte grid, read out of the "
         "running guest's bss, is Python calendar's - MONDAY FIRST since v2 "
