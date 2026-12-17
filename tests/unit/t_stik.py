@@ -358,6 +358,35 @@ def deskcalc_equs(tmp):
     return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
 
 
+def deskmix_equs(tmp):
+    """deskmix.asm's payload numbers, evaluated by NASM - deskcalc_equs' shape."""
+    names = ["DMP_LEN", "DMP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DMP_FLAGS",
+             "DMF_COMPACT", "DMF_MUTED", "DMF_INIT", "DMP_CH3",
+             "DMP_PRE_L", "DMP_PRE_R", "DMP_PRE_LVL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dmart.py"),
+                        "--out", os.path.join(tmp, "dmart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskmix", "deskmix.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskmix_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskmix_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/sound/", "-I", "apps/deskmix/",
+                        "-I", tmp + "/", "-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
 def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     """tests/stikprob/stikprob.asm's numbers, evaluated by NASM in the build
     `defines` makes - deskcal_equs' marker shape."""
@@ -370,6 +399,35 @@ def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     out = os.path.join(tmp, "stikprob_probe.bin")
     r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/"]
                        + list(defines) + ["-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
+def deskmix_equs(tmp):
+    """deskmix.asm's payload numbers, evaluated by NASM - deskcalc_equs' shape."""
+    names = ["DMP_LEN", "DMP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DMP_FLAGS",
+             "DMF_COMPACT", "DMF_MUTED", "DMF_INIT", "DMP_CH3",
+             "DMP_PRE_L", "DMP_PRE_R", "DMP_PRE_LVL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dmart.py"),
+                        "--out", os.path.join(tmp, "dmart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskmix", "deskmix.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskmix_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskmix_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/sound/", "-I", "apps/deskmix/",
+                        "-I", tmp + "/", "-o", out, path],
                        capture_output=True, text=True, cwd=ROOT)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[-400:])
@@ -788,6 +846,36 @@ def main():
                   got=kc.get(name), want=want,
                   why="tests/deskcalc.py writes and reads DESKCALC.DAT by "
                       "these numbers")
+
+        # M: the Mixer Sticky App (SPEC.md 110.17.5) ------------------------
+        try:
+            dm = deskmix_equs(tmp)
+        except (RuntimeError, ValueError) as ex:
+            dm = {}
+            check(False, "deskmix.asm assembles with the probe", got=str(ex))
+        for name, want in (
+                ("DMP_LEN", os88stik.DESKMIX_PAYLEN),
+                ("STIK_PAYLEN", os88stik.DESKMIX_PAYLEN),
+                ("DMP_VER", os88stik.DESKMIX_PAYVER),
+                ("STIK_PAYVER", os88stik.DESKMIX_PAYVER),
+                ("DMP_FLAGS", os88stik.DESKMIX_FLAGS),
+                ("DMF_COMPACT", os88stik.DESKMIX_F_COMPACT),
+                ("DMF_MUTED", os88stik.DESKMIX_F_MUTED),
+                ("DMF_INIT", os88stik.DESKMIX_F_INIT),
+                ("DMP_CH3", os88stik.DESKMIX_CH3),
+                ("DMP_PRE_L", os88stik.DESKMIX_PRE_L),
+                ("DMP_PRE_R", os88stik.DESKMIX_PRE_R),
+                ("DMP_PRE_LVL", os88stik.DESKMIX_PRE_LVL)):
+            check(dm.get(name) == want, "deskmix.asm's %s is "
+                  "tools/os88stik.py's (%s)" % (name, want),
+                  got=dm.get(name), want=want,
+                  why="tests/deskmix.py writes and reads DESKMIX.DAT by "
+                      "these numbers")
+        dmbin = os.path.join(build, "deskmix.bin")
+        if os.path.exists(dmbin):
+            fl = open(dmbin, "rb").read()[3]
+            check(fl & 0xC1 == 0xC1, "deskmix.bin's header carries an icon, "
+                  "OS88_F_DESK and OS88_F_STIK", got=hex(fl), want="0xc1 set")
 
         # G ----------------------------------------------------------------
         try:

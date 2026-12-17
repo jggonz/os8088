@@ -16696,6 +16696,46 @@ SOAK = [
         "162x156 base -> 162x208 with torn paper tape + HEX A-F row).",
         needs=("marty", "mtools", "pil"), timeout=300,
         wants=("build/os8088-360.img", "build/deskcalc.o88")),
+    Row("deskmix", "soak", py("tests/deskmix.py", "--leg", "vga"), 25.0,
+        "SPEC.md 110.17: Mixer Sticky App on VGA + SB16 - WF_DESK widget "
+        "(194x120), smooth Master/Wave drag, Mute/Unmute restoring pre-mute "
+        "levels, Up/Right focus & step, Channel > CD switch, Compact toggle "
+        "(194x46), zero idle redraws over 2.5s, [Mixer ^] launch of MIXER.O88, "
+        "saved DESKMIX.DAT, and NO SOUND MIXER fallback without SOUND.DRV. "
+        "Broken on purpose before fix: BH=0 in dmmix.inc dm_fetch loop reset "
+        "Wave and FM to 0% on every poll",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/os8088.img", "build/apps.img", "build/mixercfg/SYSTEM.CFG",
+               "build/deskmix.o88")),
+    Row("deskmixwire", "soak", py("tests/deskmix.py", "--leg", "wire"), 15.0,
+        "SPEC.md 92.17.3, 110.17: downloading DESKMIX.O88 via The Wire Add to "
+        "Disk lands automatically in C:\\STIKAPPS\\DESKMIX.O88, skips the "
+        "desktop shortcut alert (wr_isstik == 1), and appears in Locator's "
+        "Sticky Apps menu and launches as a WF_DESK widget.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/deskmix.o88")),
+    Row("deskmixwpk", "soak", py("tests/deskmix.py", "--leg", "wirewpk"), 15.0,
+        "SPEC.md 92.17.3, 110.17: DESKMIX.WPK (--home STIKAPPS) through The "
+        "Wire Add to Disk lands in C:\\STIKAPPS\\DESKMIX.O88 even with C:\\MEDIA "
+        "selected, skips shortcut alert, and launches from Sticky Apps menu.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/DESKMIX.WPK")),
+    Row("deskmixdraw", "soak", py("tests/deskmixdraw.py"), 1.0,
+        "SPEC.md 110.17.2: Mixer Sticky App composer (dmdraw.inc + dmmix.inc "
+        "dm_scale) under Unicorn - 42 stereo-ratio scaling cases, 462 "
+        "layout/state/mode cuts verifying whole-band vs slab-sliced and "
+        "row/button column-clipped redraws are byte-identical in VRAM, plus "
+        "dm_hit/dm_hit_x hit-testing.",
+        needs=("nasm", "unicorn")),
+    Row("deskmixherc", "soak", py("tests/deskmix.py", "--leg", "herc"), 20.0,
+        "SPEC.md 110.17: Mixer Sticky App on a Hercules 5150 with Sound Blaster "
+        "(MID 1bpp 194x101) - ArrowRight step and KeyM Mute/Unmute restoring "
+        "quantized Master level. Broken on purpose before fix: KeyM unmute on "
+        "SB 3-bit mixer restored 80% instead of 5% when dm_hw quantized to 0",
+        needs=("marty", "mtools", "pil"), timeout=300,
+        wants=("build/mixer360.img", "build/deskmix.o88")),
     Row("deskcalgrid", "soak", py("tests/deskcalgrid.py"), 40.0,
         "SPEC.md 110.3: the Desk Calendar's 42-byte grid, read out of the "
         "running guest's bss, is Python calendar's - MONDAY FIRST since v2 "

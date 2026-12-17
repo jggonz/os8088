@@ -239242,6 +239242,142 @@ Wire-downloadable (`make deskcalc` -> `build/deskcalc.o88`, `make deskcalc-wpk`
 | `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,269 resident (+116, 19 under 12,288), 1,344 `.modc` (+83), 10,432 packed (+0 clusters) |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
+### 110.17 Mixer (`apps/deskmix/`)
+
+The fifth Sticky App — a compact, single-card hardware mixer widget pinned
+directly to the desktop beside other windows with no dock tile and **zero idle
+redraws**. It ships exclusively as a Wire-downloadable Sticky App (`DESKMIX.O88`
+and `DESKMIX.WPK` with `--home STIKAPPS`, §92.17.3), omitted from the system
+floppies, built on the shared Sticky App library (`STIK_LIB`, `STIK_DESKONLY`,
+`STIK_VARFACE`, §110.15), with state in `SYSTEM\APPDATA\DESKMIX.DAT`. Label
+prefix `dm_` (art include `dmart_`). No CD transport panel or CD/MIX tab strip is
+built.
+
+```
+apps/deskmix/deskmix.asm    header, icon, card, payload, bss, entry, menus, keys, drag, wake launch
+apps/deskmix/dmmix.inc      SOUND.DRV polling, stereo ratio scaling, mute/unmute, zero-idle tick
+apps/deskmix/dmdraw.inc     1- or 4-plane RAM composer (BLITP / BLIT1), desktop ground sampler,
+                            Full / Compact layouts, incremental redraws, hit-test
+tools/os88dmart.py          host art generator -> build/dmart.inc (5x7 small caps + northeast arrow)
+```
+
+#### 110.17.1 Layouts, sizes and appearance
+
+ONE card (`STIK_FACE_W` = 192 px, 24 cells; outer frame 194 px, default
+`STIK_RIGHT` = 240). Height changes via `STIK_VARFACE` (`stik_resize`) when
+toggling **Compact** mode on TALL/MID; CGA (`COMPACT`) always shows the
+single-row bar:
+
+| layout | screen class | Full (Master, Wave, 3rd ch + Mute/Mixer) | Compact (Master + `[M]` + track + pct) |
+|---|---|---:|---:|
+| TALL | VGA (>= 400 rows) | 192 x 104 (outer 194 x 120) | 192 x 30 (outer 194 x 46) |
+| MID | EGA / Hercules (300..399) | 192 x 87 (outer 194 x 101) | 192 x 28 (outer 194 x 42) |
+| COMPACT | CGA (< 300 rows) | — (always Compact) | 192 x 27 (outer 194 x 41) |
+
+- **Skeuomorphic hardware face:** bevelled light-grey chassis (`CLGRAY` with
+  `CWHITE` top-left highlight and `CDGRAY` bottom-right shadow, 1px rounded
+  corners sampling the desktop ground; crisp white with black border on 1bpp
+  adapters), recessed horizontal rails with 5 engraved tick marks (0%, 25%, 50%,
+  75%, 100%), 9 px bevelled ridged thumbs, right-aligned percentage labels, and
+  3D bevelled `[ Mute ]` (bright red `CLRED` with `CWHITE` text when muted,
+  inverted black/white on 1bpp) and `[ Mixer ↗ ]` buttons.
+- **Unavailable state:** when `SOUND.DRV` is absent or reports no hardware mixer
+  (`dm_mask == 0`), the chassis renders `NO SOUND MIXER` / `LOAD SOUND.DRV` with
+  greyed buttons and remains draggable as a desk widget.
+
+#### 110.17.2 Drawing, art generator and zero idle redraws
+
+- **`tools/os88dmart.py`** generates `build/dmart.inc` deterministically from
+  pure Python: 42 5x7 small-caps glyphs (`A`–`Z`, `0`–`9`, space, `%`, `/`, `-`,
+  `.`, and northeast arrow `↗` mapped to `^`). `--selfcheck` verifies 5x7 bounds,
+  uniqueness, and determinism.
+- **Every pixel composed once** (`dmdraw.inc`), inheriting Desk Calculator's
+  XT optimizations (§110.16.2): slabs up to 36 rows composed in `dm_band` (3,456 B
+  for 4 planes x 24 bytes x 36 rows) and committed with ONE `OSAPI_GFX_BLITP`
+  (`DI | 4000h`) or ONE `OSAPI_GFX_BLIT1`. `dm_rect` walks all planes and rows
+  in one call; `dm_mblk` splits a 5x7 glyph across 2 byte columns once before
+  walking planes; `dm_pcard` composes and blits only the byte columns touched by
+  `[stik_dmg]`.
+- **Incremental redraw & zero idle redraws:**
+  - Dragging or stepping a slider redraws ONLY that slider's track + percentage
+    (`x = 48..183` on Full, `69..183` on Compact: 1 narrow card region), and is
+    a complete no-op when the pointer stays within the same integer percentage.
+  - Pressing/releasing a button redraws ONLY that button's columns (1 narrow
+    region).
+  - Toggling Mute on Compact redraws `[M]` + track + pct together in **1 blit**;
+    on Full/MID, Master row + Mute button schedule 2 narrow draws.
+  - `dm_tick` (`STIK_ONTICK`) polls `SOUND.DRV` every ~2 s (`STIK_TICKS`); when
+    nothing changed externally, it returns immediately with **zero drawing
+    calls** (`17,264`–`17,266` cycles = `3.62 ms` on 4.77 MHz XT, **0 blits**).
+
+#### 110.17.3 Hardware mixer control, mute and full Mixer launch
+
+- **Channels:** Slot 0 = Master (`0`), Slot 1 = Wave / PCM (`1`), Slot 2 = user-
+  selectable (`2` FM default, `3` CD, `4` Line, `9` Aux B, falling back to FM if
+  absent from `SNDV_MIXINFO`'s mask). Smooth 0..100 positions are preserved during
+  drags across quantized hardware steps while preserving stereo L/R ratio from
+  the drag-start baseline (`dm_scale`, §34.15).
+- **Mute:** saves current Master L/R pair and smooth level into `DESKMIX.DAT`
+  (`DMP_PRE_L/R/LVL`), writes `(0, 0)` to Master, and sets `DMF_MUTED`; unmuting
+  restores the exact pre-mute L/R pair. External non-zero writes to Master clear
+  `DMF_MUTED` on the next poll.
+- **Open Full Mixer (`[ Mixer ↗ ]`):** defers via `OSAPI_WM_WAKE` (`dm_wake`)
+  so the gfx lock is free (§21.5), scans fixed disks then removable volumes for
+  `APPS\MIXER.O88` (or root `MIXER.O88`), and starts it with `OSAPI_PKG_START`.
+
+#### 110.17.4 Menus and keys
+
+Menus while the widget owns the bar: **Mixer** (`Mute  M`, `Open Full Mixer...  O`,
+`Close`), **Channel** (`FM / MIDI`, `CD`, `Line`, `Aux B` — greyed when unavailable
+or Compact), **View** (`Compact  C` — greyed on CGA). About is a toast.
+
+| key | action |
+|---|---|
+| `Up` / `Down` / `Tab` | cycle focused slider (Full mode) |
+| `Left` / `Right` | step focused slider `-5%` / `+5%` |
+| `-` / `+` (`=`) | fine step `-1%` / `+1%` |
+| `Home` / `End` | set focused slider to `0%` / `100%` |
+| `M` | toggle Master Mute |
+| `C` | toggle Compact view (TALL/MID) |
+| `O` / `Enter` | launch full `MIXER.O88` |
+| `Esc` | hand menu bar back to Locator |
+
+#### 110.17.5 State file (`SYSTEM\APPDATA\DESKMIX.DAT`), payload v1
+
+| off | size | field |
+|---|---|---|
+| +0 | 1 | `DMP_FLAGS`: bit 0 `DMF_COMPACT`, bit 1 `DMF_MUTED`, bit 7 `DMF_INIT` |
+| +1 | 1 | `DMP_CH3`: 3rd channel ID (`2` FM, `3` CD, `4` Line, `9` Aux B) |
+| +2 | 1 | `DMP_PRE_L`: saved pre-mute Master left (0..100, default 80) |
+| +3 | 1 | `DMP_PRE_R`: saved pre-mute Master right (0..100, default 80) |
+| +4 | 1 | `DMP_PRE_LVL`: saved pre-mute Master smooth level (0..100, default 80) |
+| +5 | 11 | reserved (0, trimmed on save) |
+
+#### 110.17.6 Where it ships and what it costs
+
+Wire-downloadable (`make deskmix` -> `build/deskmix.o88`, `make deskmix-wpk`
+-> `build/DESKMIX.WPK` with `--home STIKAPPS`). Omitted from system floppies.
+**Zero kernel bytes.** Measured sizes:
+
+| artefact | bytes |
+|---|---:|
+| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 7,856 |
+| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,632 B total: 11.5 KB claim) |
+| `DESKMIX.O88` (LZB+E8 packed on disk: 11 clusters of 512 B) | 5,572 |
+| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,668 |
+| kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
+
+Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
+on `dm_onkey`, `dm_pcard`, `dm_tick` and kernel `OSAPI_GFX_BLIT*`):
+
+| operation | VGA TALL 4bpp (192x104) | Hercules MID 1bpp (192x87) | CGA COMPACT 1bpp (192x27) |
+|---|---:|---:|---:|
+| Slider step reaction (`dm_onkey` total) | 232,736 cyc (48.8 ms) | 122,068 cyc (25.6 ms) | 114,819 cyc (24.1 ms) |
+| Slider step paint (`dm_pcard`) | 202,132 cyc (42.4 ms) | 93,942 cyc (19.7 ms) | 82,578 cyc (17.3 ms) |
+| Mute toggle reaction (`dm_onkey` total) | 461,491 cyc (96.7 ms) | 230,125 cyc (48.2 ms) | 168,615 cyc (35.3 ms) |
+| Full / Compact card paint (`dm_pcard`) | 311.6 ms / 100.1 ms | 127.5 ms / 43.2 ms | — / 42.9 ms |
+| Idle poll (`dm_tick`, **0 blits**) | 17,264 cyc (3.62 ms) | 17,266 cyc (3.62 ms) | 17,266 cyc (3.62 ms) |
+
 ## 111. TIMER — the stopwatch (`apps/timer/timer.asm`)
 
 The kernel's Timer kind (§14) as a package since §14.8: `TIMER.O88`, in

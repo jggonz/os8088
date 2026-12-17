@@ -102,3 +102,8 @@ local      deskcalc    # SPEC.md 110.16. Desk Calculator Sticky App: distributed
                        # `make deskcalc-wpk` -> DESKCALC.WPK with --home
                        # STIKAPPS) rather than pre-installed on the tight
                        # system floppies or live payload.
+local      deskmix     # SPEC.md 110.17. Mixer Sticky App: distributed via The
+                       # Wire (`make deskmix` -> DESKMIX.O88, `make deskmix-wpk`
+                       # -> DESKMIX.WPK with --home STIKAPPS) rather than
+                       # pre-installed on the tight system floppies or live
+                       # payload.
