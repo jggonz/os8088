@@ -239118,13 +239118,32 @@ driven through one logical-colour table (`ka_lc`, Desk Clock's pattern):
 - **Every pixel composed once** (`kadraw.inc`): slabs up to 40 rows composed in
   RAM (`ka_band`, 3,200 bytes for 4 planes x 20 bytes x 40 rows) and committed
   with ONE `OSAPI_GFX_BLITP` (DI bit 14, colour) or ONE `OSAPI_GFX_BLIT1`
-  (1bpp). Rounded body corners and margins beside the narrower paper tape
+  (1bpp). A paint composes and puts down only the byte columns its damage
+  reaches (`[stik_dmg]`, widened to whole bytes: `[ka_cx0]`..`[ka_cx1]`,
+  Desk Clock's `dk_cols`), and keys outside them are not drawn. Each layer
+  fills only what stays visible: the body skips the LCD well, the well's black
+  is its frame around the glass, a key's black is its 1 px border and its face
+  is filled inside the bevel ring. A rectangle is ONE `ka_rect` call and a
+  digit or a 5x7 glyph ONE `ka_mblk` call, every plane's rows walked inside
+  it: a call per row was ~0.5 ms on a 4.77 MHz 8088, and a key row made ~400. Rounded body corners and margins beside the narrower paper tape
   sample the desktop ground off the include's left ground column (`ka_gsample`,
   handling both 4bpp planar and VESA 8bpp/16bpp packed displays).
 - **Incremental redraw & zero idle redraws:** a key press/release redraws ONLY
-  the rows of that one key (1 blit), a digit/result update redraws ONLY the LCD
-  well rows (1 blit), and a new tape entry redraws ONLY the tape rows (1 blit;
-  2 on TALL, whose 49-row tape is past the 40-row `KA_SLAB`).
+  that one key, its rows and its own 5 byte columns (4 on the HEX row) of the
+  20 (1 blit); a digit/result update redraws ONLY the LCD glass (x 8..151 of
+  the well rows, 1 blit); and a new tape entry redraws ONLY the printed rows
+  (`KL_TY0` + `KL_TROWS` x `KL_TRH`: 40 rows on TALL, 1 blit - the torn edge
+  and the feed slot never change). A typed key runs its action, and so paints
+  the LCD, BEFORE its key's flash, so the result shows a paint sooner.
+- **Measured** on MartyPC's 4.77 MHz XT (`os8088_xt_vga`, TALL, 4bpp) and
+  5150 (`os8088_5150_herc` MID, `os8088_5150_cga` COMPACT, 1bpp), per typed
+  key (one to four digits shown, and `+`) - the result on the glass, from
+  `W_ONKEY` to the LCD paint's end, and the three paints' sum (LCD, key down,
+  key up), after (before): VGA **52-86 ms / 123-161 ms** (~470 ms / ~700 ms);
+  Hercules 24-39 / 55-73 ms (~220 / 330 ms); CGA 22-36 / 50-67 ms (~170 /
+  255 ms). `=` with the tape shown on VGA: **0.20 s**
+  (1.0 s). A whole card with the tape (a mode toggle, an uncover): VGA
+  **0.96 s** (1.94 s), Hercules 0.39 s (0.92 s), CGA 0.35 s (0.72 s).
   `STIK_ONTICK` (`ka_tick`) checks only whether a keyboard flash (`KA_FLASH` =
   3 ticks) has expired; when idle (`[ka_fkey]` = 0FFh), it returns immediately
   with zero drawing calls.
@@ -239216,10 +239235,10 @@ Wire-downloadable (`make deskcalc` -> `build/deskcalc.o88`, `make deskcalc-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskcalc.bin` (unpacked image, incl. 1,981 B art + 288 B prefix + `STIK_LIB` block) | 12,944 |
-| bss (incl. 3,200 B 4-plane composer band + 256 B tape ring) | 3,952 (17 KB total claim) |
-| `DESKCALC.O88` (LZB+E8 packed on disk: 17 sectors, the 8,704 bytes a 360 KB system disk has free beside a new `STIKAPPS\` - LZ4's 9,400 does not fit, which `deskcalcherc` finds) | 8,211 (17 clusters of 512 B) |
-| `DESKCALC.WPK` (Wire archive, `--home STIKAPPS`) | 8,307 |
+| `deskcalc.bin` (unpacked image, incl. 1,981 B art + 288 B prefix + `STIK_LIB` block) | 13,392 |
+| bss (incl. 3,200 B 4-plane composer band + 256 B tape ring) | 4,016 (17 KB total claim, exactly: 17,408 B) |
+| `DESKCALC.O88` (LZB+E8 packed on disk: 17 sectors, of the 8,704 bytes a 360 KB system disk has free beside a new `STIKAPPS\` - LZ4's 9,400 does not fit, which `deskcalcherc` finds) | 8,533 (17 clusters of 512 B, 171 B spare) |
+| `DESKCALC.WPK` (Wire archive, `--home STIKAPPS`) | 8,629 |
 | `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,269 resident (+116, 19 under 12,288), 1,344 `.modc` (+83), 10,432 packed (+0 clusters) |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 

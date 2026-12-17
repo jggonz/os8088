@@ -120,6 +120,7 @@ KA_TAPE_N   equ 8
 KA_W        equ 160
 KA_STRIDE   equ 20
 KA_SLAB     equ 40
+KA_MBMAX    equ 18              ; ka_mblk's most rows: the TALL digit
 %assign KAB 0
 %macro KAV 2
 %1 equ os88_image_end + KAB
@@ -189,13 +190,18 @@ KA_SLAB     equ 40
     KAV ka_gsv, 32              ; OSAPI_GFX_SAVE scratch (up to 16bpp packed)
     KAV ka_gsx, 2               ; ground sample coords
     KAV ka_gsy, 2
-    KAV ka_sp_b0, 2             ; ka_span scratch
-    KAV ka_sp_b1, 2
+    KAV ka_sp_b0, 2             ; ka_rect scratch: row count
+    KAV ka_sp_b1, 2             ; whole middle bytes
+    KAV ka_sp_adv, 2            ; row advance from the last byte
+    KAV ka_sp_pl, 1             ; planes left
+    KAV ka_sp_par, 1            ; first row's pattern parity
+    KAV ka_cx0, 2               ; the paint's columns, card-local, whole bytes
+    KAV ka_cx1, 2
     KAV ka_sp_lm, 1
     KAV ka_sp_rm, 1
-    KAV ka_mr_m0, 1             ; ka_mrow scratch
-    KAV ka_mr_m1, 1
-    KAV ka_mr_m2, 1
+    KAV ka_mb_n, 2              ; ka_mblk scratch: rows
+    KAV ka_mb_k, 3              ; its 3 byte columns: inside the band (0FFh)
+    KAV ka_mb, KA_MBMAX * 3     ; each row's mask split across its 3 bytes
     KAV ka_bid, 1               ; ka_draw_key scratch
     KAV ka_bstyle, 1
     KAV ka_bprs, 1
@@ -578,8 +584,8 @@ ka_onkey:
 .kfound:
     mov al, [si+1]
 .do_act:
+    call ka_run_act             ; the LCD first: the digit shows a paint sooner
     call ka_flash_act           ; visually depress matching keypad button
-    call ka_run_act
 .out:
     pop si
     pop dx

@@ -266,18 +266,32 @@ ka_gwhite:
     ret
 
 ; ka_span - paint horizontal span AX..CX (inclusive, card-local X) at card-local
-; row DX using current [ka_pp]/[ka_par] into ka_band. Clips to slab [ka_y0..ka_y1]
-; and 0..KA_W-1. Preserves all registers.
+; row DX using current [ka_pp]/[ka_par] into ka_band: ka_rect's one-row case.
+; Preserves all registers.
 ka_span:
+    push bx
+    mov bx, dx
+    call ka_rect
+    pop bx
+    ret
+
+; ka_rect - fill inclusive card-local rect AX=x1, BX=y1, CX=x2, DX=y2 with
+; current ink. Clips to slab [ka_y0..ka_y1] and the paint's columns
+; [ka_cx0..ka_cx1] (whole bytes inside 0..KA_W-1: ka_pcard). The masks, the
+; byte columns and the start are worked out ONCE and every row of every plane
+; is a store loop (a 1-px vertical is 4 instructions a row): a call per row
+; was ~0.5 ms on a 4.77 MHz XT, and a keypad row made ~400 of them.
+; Preserves all registers.
+ka_rect:
+    cmp bx, [ka_y1]
+    jg .ret
     cmp dx, [ka_y0]
     jl .ret
-    cmp dx, [ka_y1]
-    jg .ret
     cmp ax, cx
     jg .ret
-    cmp cx, 0
+    cmp cx, [ka_cx0]
     jl .ret
-    cmp ax, KA_W - 1
+    cmp ax, [ka_cx1]
     jg .ret
     push ax
     push bx
@@ -286,121 +300,10 @@ ka_span:
     push si
     push di
     push bp
-    or ax, ax
-    jns .x0ok
-    xor ax, ax
-.x0ok:
-    cmp cx, KA_W - 1
-    jle .x1ok
-    mov cx, KA_W - 1
-.x1ok:
-    mov bx, cx                  ; BX = x2
-    ; Left mask (bits AX&7 .. 7)
-    mov cl, al
-    and cl, 7
-    mov ch, 0xFF
-    shr ch, cl
-    mov [ka_sp_lm], ch
-    ; Right mask (bits 0 .. BX&7)
-    mov cl, bl
-    and cl, 7
-    xor cl, 7                   ; 7 - (x2 & 7)
-    mov ch, 0xFF
-    shl ch, cl
-    mov [ka_sp_rm], ch
-    ; Byte columns b0 = AX >> 3, b1 = BX >> 3
-    mov si, ax
-    shr si, 1
-    shr si, 1
-    shr si, 1
-    mov di, bx
-    shr di, 1
-    shr di, 1
-    shr di, 1
-    mov [ka_sp_b0], si
-    mov [ka_sp_b1], di
-    ; Row offset inside plane 0: (DX - [ka_y0]) * KA_STRIDE (20)
-    mov ax, dx
-    sub ax, [ka_y0]
-    shl ax, 1
-    shl ax, 1                   ; *4
-    mov bp, ax
-    shl ax, 1
-    shl ax, 1                   ; *16
-    add bp, ax                  ; BP = row * 20
-    add bp, ka_band
-    add bp, si                  ; BP -> first byte in plane 0
-    ; Pattern row parity (0 or 1)
-    mov bx, dx
-    add bl, [ka_par]
-    and bx, 1
-    add bx, [ka_pp]             ; BX -> plane 0 pattern byte for this row parity
-    ; Single-byte or multi-byte span?
-    mov ax, [ka_sp_b1]
-    sub ax, [ka_sp_b0]          ; AX = b1 - b0 (0 if same byte)
-    mov dl, [ka_np]             ; plane loop counter
-.ploop:
-    mov dh, [bx]                ; DH = pattern byte for this plane/row
-    mov di, bp                  ; DI -> first byte in this plane
-    or ax, ax
-    jnz .multi
-    ; Single byte: mask = lm & rm
-    mov cl, [ka_sp_lm]
-    and cl, [ka_sp_rm]
-    mov ch, cl
-    not ch
-    and [di], ch
-    and cl, dh
-    or [di], cl
-    jmp short .nextp
-.multi:
-    ; First byte
-    mov cl, [ka_sp_lm]
-    mov ch, cl
-    not ch
-    and [di], ch
-    and cl, dh
-    or [di], cl
-    inc di
-    ; Middle whole bytes (AX - 1 of them)
-    mov cx, ax
-    dec cx
-    jcxz .lastb
-.mid:
-    mov [di], dh
-    inc di
-    loop .mid
-.lastb:
-    mov cl, [ka_sp_rm]
-    mov ch, cl
-    not ch
-    and [di], ch
-    and cl, dh
-    or [di], cl
-.nextp:
-    add bp, [ka_ps]             ; advance to next plane
-    add bx, 2                   ; next plane's pattern word
-    dec dl
-    jnz .ploop
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.ret:
-    ret
-
-; ka_rect - fill inclusive card-local rect AX=x1, BX=y1, CX=x2, DX=y2 with
-; current ink. Clips to slab [ka_y0..ka_y1]. Preserves all registers.
-ka_rect:
-    cmp bx, [ka_y1]
-    jg .ret
-    cmp dx, [ka_y0]
-    jl .ret
-    push bx
-    push dx
+    push es
+    push ds
+    pop es                      ; ES = DS for the middle's REP STOSB
+    cld
     cmp bx, [ka_y0]
     jge .y0ok
     mov bx, [ka_y0]
@@ -409,133 +312,128 @@ ka_rect:
     jle .y1ok
     mov dx, [ka_y1]
 .y1ok:
-    xchg bx, dx                 ; DX = cur y, BX = end y
-.lp:
-    cmp dx, bx
-    jg .done
-    call ka_span
+    sub dx, bx
+    jl .out                     ; y1 > y2: nothing
     inc dx
-    jmp short .lp
-.done:
-    pop dx
-    pop bx
-.ret:
-    ret
-
-; ka_mrow - stamp 16-bit ink mask (BX = mask, bit 15 leftmost) at card-local
-; X = AX, row Y = DX using current [ka_pp]/[ka_par]. Clips to slab and 0..159.
-; Preserves all registers.
-ka_mrow:
-    or bx, bx
-    jz .ret
-    cmp dx, [ka_y0]
-    jl .ret
-    cmp dx, [ka_y1]
-    jg .ret
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    ; Byte column & bit shift
-    mov si, ax
-    mov cl, al
-    and cl, 7                   ; shift right 0..7
-    sar si, 1
-    sar si, 1
-    sar si, 1                   ; SI = starting byte column (0..19)
-    ; Split 16-bit mask BX across up to 3 bytes: b0, b1, b2
-    ; b0 = BH >> cl
-    ; b1 = (BX >> cl) low byte
-    ; b2 = (BL << (8 - cl)) & 0xFF (if cl != 0)
-    mov al, bh
-    shr al, cl
-    mov [ka_mr_m0], al
-    mov ax, bx
-    shr ax, cl
-    mov [ka_mr_m1], al
-    xor al, al
-    or cl, cl
-    jz .m2z
-    mov al, bl
-    mov ch, 8
-    sub ch, cl
-    mov cl, ch
-    shl al, cl
-.m2z:
-    mov [ka_mr_m2], al
-    ; Row offset inside plane 0: (DX - ka_y0) * 20
-    mov ax, dx
-    sub ax, [ka_y0]
-    shl ax, 1
-    shl ax, 1
-    mov bp, ax
-    shl ax, 1
-    shl ax, 1
-    add bp, ax
+    mov [ka_sp_b0], dx          ; row count
+    cmp ax, [ka_cx0]
+    jge .x0ok
+    mov ax, [ka_cx0]
+.x0ok:
+    cmp cx, [ka_cx1]
+    jle .x1ok
+    mov cx, [ka_cx1]
+.x1ok:
+    ; Pattern row parity of the first row: (y + [ka_par]) & 1
+    mov dl, bl
+    add dl, [ka_par]
+    and dl, 1
+    mov [ka_sp_par], dl
+    ; BP -> first byte in plane 0: ka_band + (y - [ka_y0]) * KA_STRIDE + x1 >> 3
+    sub bx, [ka_y0]
+    shl bx, 1
+    shl bx, 1                   ; *4
+    mov bp, bx
+    shl bx, 1
+    shl bx, 1                   ; *16
+    add bp, bx                  ; *20
     add bp, ka_band
-    ; Pattern pointer
-    mov bx, dx
-    add bl, [ka_par]
-    and bx, 1
-    add bx, [ka_pp]
-    mov dl, [ka_np]
-.pl:
-    mov dh, [bx]
-    ; byte 0 at SI
-    mov al, [ka_mr_m0]
-    or al, al
-    jz .b1
-    cmp si, 0
-    jl .b1
-    cmp si, KA_STRIDE
-    jge .b1
+    mov si, ax
+    shr si, 1
+    shr si, 1
+    shr si, 1                   ; SI = b0
+    add bp, si
+    mov di, cx
+    shr di, 1
+    shr di, 1
+    shr di, 1                   ; DI = b1
+    ; Left mask (bits x1&7 .. 7), right mask (bits 0 .. x2&7)
+    mov bx, cx                  ; BL = x2
+    mov cl, al
+    and cl, 7
+    mov ch, 0FFh
+    shr ch, cl                  ; CH = left mask
+    mov cl, bl
+    and cl, 7
+    xor cl, 7
+    mov bl, 0FFh
+    shl bl, cl                  ; BL = right mask
+    sub di, si                  ; DI = b1 - b0
+    jnz .multi
+    and ch, bl                  ; one byte: lm & rm
+    mov cl, ch
+    not ch                      ; CL = mask, CH = keep
+    mov si, [ka_pp]
+    mov al, [ka_np]
+    mov [ka_sp_pl], al
+.sp:
+    mov dx, [si]                ; DL = even-parity byte, DH = odd
+    test byte [ka_sp_par], 1
+    jz .sp0
+    xchg dl, dh
+.sp0:
     mov di, bp
-    add di, si
-    mov ah, al
-    not ah
-    and [di], ah
-    and al, dh
+    mov bx, [ka_sp_b0]
+.srow:
+    mov al, dl
+    and al, cl
+    and [di], ch
     or [di], al
-.b1:
-    mov al, [ka_mr_m1]
-    or al, al
-    jz .b2
-    lea cx, [si+1]
-    cmp cx, 0
-    jl .b2
-    cmp cx, KA_STRIDE
-    jge .b2
-    mov di, bp
-    add di, cx
-    mov ah, al
-    not ah
-    and [di], ah
-    and al, dh
-    or [di], al
-.b2:
-    mov al, [ka_mr_m2]
-    or al, al
-    jz .np
-    lea cx, [si+2]
-    cmp cx, 0
-    jl .np
-    cmp cx, KA_STRIDE
-    jge .np
-    mov di, bp
-    add di, cx
-    mov ah, al
-    not ah
-    and [di], ah
-    and al, dh
-    or [di], al
-.np:
+    add di, KA_STRIDE
+    xchg dl, dh                 ; next row's parity
+    dec bx
+    jnz .srow
     add bp, [ka_ps]
-    add bx, 2
-    dec dl
-    jnz .pl
+    add si, 2
+    dec byte [ka_sp_pl]
+    jnz .sp
+    jmp short .out
+.multi:
+    mov [ka_sp_lm], ch
+    mov [ka_sp_rm], bl
+    dec di
+    mov [ka_sp_b1], di          ; whole middle bytes
+    neg di
+    add di, KA_STRIDE - 1       ; row advance from the last byte
+    mov [ka_sp_adv], di
+    mov si, [ka_pp]
+    mov al, [ka_np]
+    mov [ka_sp_pl], al
+.mp:
+    mov dx, [si]
+    test byte [ka_sp_par], 1
+    jz .mp0
+    xchg dl, dh
+.mp0:
+    mov di, bp
+    mov bx, [ka_sp_b0]
+.mrow:
+    mov al, [ka_sp_lm]
+    mov ah, al
+    not ah
+    and [di], ah
+    and al, dl
+    or [di], al
+    inc di
+    mov cx, [ka_sp_b1]
+    mov al, dl
+    rep stosb
+    mov al, [ka_sp_rm]
+    mov ah, al
+    not ah
+    and [di], ah
+    and al, dl
+    or [di], al
+    add di, [ka_sp_adv]
+    xchg dl, dh
+    dec bx
+    jnz .mrow
+    add bp, [ka_ps]
+    add si, 2
+    dec byte [ka_sp_pl]
+    jnz .mp
+.out:
+    pop es
     pop bp
     pop di
     pop si
@@ -544,6 +442,179 @@ ka_mrow:
     pop bx
     pop ax
 .ret:
+    ret
+
+; ka_mblk - stamp CL rows (at most KA_MBMAX) of ink masks from the table at BX
+; - CH = its stride: 1 = a byte a row, bit 7 leftmost; 2 = a big-endian word,
+; bit 15 leftmost - at card-local X = AX from row DX down, using current
+; [ka_pp]/[ka_par]. Clips to the slab and to byte columns 0..KA_STRIDE-1.
+; A digit or a glyph is ONE call: each row is split across its 3 bytes once
+; (ka_mb), then every plane walks the rows - a call per row was ~0.5 ms.
+; Preserves all registers.
+ka_mblk:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov si, bx                  ; SI = mask table
+    mov bl, ch
+    xor bh, bh                  ; BX = stride
+    xor ch, ch                  ; CX = rows
+    mov di, [ka_y0]
+    sub di, dx                  ; rows above the slab
+    jle .top
+    cmp di, cx
+    jge .x
+    sub cx, di
+    add dx, di                  ; DX = [ka_y0]
+    add si, di
+    cmp bl, 1
+    je .top
+    add si, di
+.top:
+    mov di, [ka_y1]
+    sub di, dx
+    jl .x                       ; below the slab
+    inc di                      ; rows left in it
+    cmp cx, di
+    jbe .rows
+    mov cx, di
+.rows:
+    jcxz .x
+    jmp short .go
+.x:
+    jmp .out
+.go:
+    mov [ka_mb_n], cx
+    ; Pattern row parity of the first row: (y + [ka_par]) & 1
+    mov cl, dl
+    add cl, [ka_par]
+    and cl, 1
+    mov [ka_sp_par], cl
+    ; BP -> ka_band + (y - [ka_y0]) * KA_STRIDE + b0
+    sub dx, [ka_y0]
+    shl dx, 1
+    shl dx, 1                   ; *4
+    mov bp, dx
+    shl dx, 1
+    shl dx, 1                   ; *16
+    add bp, dx                  ; *20
+    add bp, ka_band
+    mov dx, ax
+    sar dx, 1
+    sar dx, 1
+    sar dx, 1                   ; DX = b0
+    add bp, dx
+    ; Which of the 3 byte columns b0..b0+2 are inside the band
+    mov di, ka_mb_k
+    mov cx, 3
+.kc:
+    mov byte [di], 0
+    cmp dx, 0
+    jl .kn
+    cmp dx, KA_STRIDE
+    jge .kn
+    mov byte [di], 0FFh
+.kn:
+    inc di
+    inc dx
+    loop .kc
+    ; Split each row's mask across its 3 bytes, once for every plane
+    mov cl, al
+    and cl, 7                   ; CL = shift right 0..7
+    mov ch, 8
+    sub ch, cl                  ; CH = 8 - shift
+    mov di, ka_mb
+    push bp
+    mov bp, [ka_mb_n]
+.pre:
+    mov ah, [si]
+    xor al, al
+    cmp bl, 1
+    je .p1
+    mov al, [si+1]
+.p1:
+    mov dl, al                  ; DL = the mask's low byte
+    shr ax, cl                  ; AH = byte 0, AL = byte 1
+    and ah, [ka_mb_k]
+    and al, [ka_mb_k+1]
+    mov [di], ah
+    mov [di+1], al
+    xor al, al
+    or cl, cl
+    jz .p2
+    xchg cl, ch
+    shl dl, cl                  ; byte 2 = low byte << (8 - shift)
+    xchg cl, ch
+    mov al, dl
+.p2:
+    and al, [ka_mb_k+2]
+    mov [di+2], al
+    add di, 3
+    add si, bx
+    dec bp
+    jnz .pre
+    pop bp
+    ; Every plane: the rows, each byte's mask with this plane's pattern
+    mov si, [ka_pp]
+    mov al, [ka_np]
+    mov [ka_sp_pl], al
+.pl:
+    mov dx, [si]                ; DL = even-parity byte, DH = odd
+    test byte [ka_sp_par], 1
+    jz .pl0
+    xchg dl, dh
+.pl0:
+    mov di, bp
+    mov bx, ka_mb
+    mov cx, [ka_mb_n]
+.row:
+    mov al, [bx]
+    or al, al
+    jz .c1
+    mov ah, al
+    not ah
+    and [di], ah
+    and al, dl
+    or [di], al
+.c1:
+    mov al, [bx+1]
+    or al, al
+    jz .c2
+    mov ah, al
+    not ah
+    and [di+1], ah
+    and al, dl
+    or [di+1], al
+.c2:
+    mov al, [bx+2]
+    or al, al
+    jz .c3
+    mov ah, al
+    not ah
+    and [di+2], ah
+    and al, dl
+    or [di+2], al
+.c3:
+    add bx, 3
+    add di, KA_STRIDE
+    xchg dl, dh                 ; next row's parity
+    loop .row
+    add bp, [ka_ps]
+    add si, 2
+    dec byte [ka_sp_pl]
+    jnz .pl
+.out:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; ka_caps_str - draw NUL-terminated 5x7 small-caps string DS:SI at card-local
@@ -577,19 +648,9 @@ ka_caps_str:
     shl di, 1
     sub di, bx
     add di, kcart_caps
-    push dx
-    mov cx, 7
-.row:
-    mov bh, [di]
-    xor bl, bl
-    or bh, bh
-    jz .skipr
-    call ka_mrow
-.skipr:
-    inc di
-    inc dx
-    loop .row
-    pop dx
+    mov bx, di
+    mov cx, 0107h               ; 7 rows, a byte each
+    call ka_mblk
 .adv:
     add ax, 6
     jmp short .ch
@@ -642,16 +703,9 @@ ka_draw_dig:
     add si, ax
     pop dx
     mov ax, bx                  ; AX = x
-.row:
-    mov bh, [si]
-    mov bl, [si+1]
-    or bx, bx
-    jz .skip
-    call ka_mrow
-.skip:
-    add si, 2
-    inc dx
-    loop .row
+    mov bx, si
+    mov ch, 2                   ; CL rows, a big-endian word each
+    call ka_mblk
     pop si
     pop dx
     pop cx
@@ -911,6 +965,34 @@ ka_pcard:
     call ka_gwhite
 .gnd:
     call ka_fmt_lcd             ; ensure ka_dgts / ka_ctx match live state
+    ; The columns the damage reaches, card-local and widened to whole bytes:
+    ; a key's flash composes and puts down its own 5 bytes of the 20, and no
+    ; more (Desk Clock's dk_cols). The damage may be stik_redraw's 8000h ..
+    ; 7FFFh, so it is cut to the card BEFORE the subtraction
+    mov ax, [stik_dmg]
+    mov cx, [stik_dmg+4]
+    mov di, [stik_fx]
+    cmp ax, di
+    jge .a0
+    mov ax, di
+.a0:
+    sub ax, di
+    cmp cx, di
+    jge .c0
+    mov cx, di
+    dec cx                      ; wholly left of it: nothing
+.c0:
+    sub cx, di
+    and ax, 0FFF8h
+    or cx, 7
+    cmp cx, KA_W - 1
+    jle .c1
+    mov cx, KA_W - 1
+.c1:
+    mov [ka_cx0], ax
+    mov [ka_cx1], cx
+    cmp ax, cx
+    jg .done
     ; Loop over slabs of up to KA_SLAB rows covering [ka_r0..ka_r1]
     mov ax, [ka_r0]
 .slab:
@@ -939,17 +1021,25 @@ ka_pcard:
     add dx, cx                  ; *20
     mov [ka_ps], dx
     call ka_compose_slab
-    ; Blit slab to screen at (stik_fx, stik_cy + ka_y0), width KA_W, height ka_sh
+    ; Blit slab columns [ka_cx0..ka_cx1] to screen at (stik_fx + ka_cx0,
+    ; stik_cy + ka_y0), height ka_sh
     push ax
     push es
     push ds
     pop es
+    mov si, [ka_cx0]
     mov ax, [stik_fx]
+    add ax, si
     mov bx, [stik_cy]
     add bx, [ka_y0]
-    mov cx, KA_W
+    mov cx, [ka_cx1]
+    sub cx, si
+    inc cx
     mov dx, [ka_sh]
-    mov si, ka_band
+    shr si, 1
+    shr si, 1
+    shr si, 1
+    add si, ka_band
     mov bp, KA_STRIDE
     cmp byte [ka_np], 1
     je .b1
@@ -963,7 +1053,7 @@ ka_pcard:
     pop es
     pop ax
     add ax, [ka_sh]
-    jmp short .slab
+    jmp .slab
 .done:
     pop es
     pop bp
@@ -1194,12 +1284,37 @@ ka_draw_body_slab:
     mov bx, [ka_by]
     mov dx, [ka_ch]
     dec dx                      ; DX = bottom row
-    ; Fill full body interior with LC_BODY
+    ; Fill the body interior with LC_BODY - all but the LCD well (x 6..153
+    ; of its rows), which ka_draw_lcd_slab covers whole (frame, glass, lip):
+    ; every pixel once
     mov al, LC_BODY
     call ka_ink
+    push dx
+    mov si, [ka_lp]
+    mov dx, [ka_ly]
+    dec dx
+    xor ax, ax
+    mov cx, KA_W - 1
+    call ka_rect                ; above the well: the whole width
+    inc dx
+    mov bx, dx                  ; BX = the well's top
+    mov al, [si + KL_LCDH]
+    xor ah, ah
+    add dx, ax
+    dec dx                      ; DX = its bottom
+    xor ax, ax
+    mov cx, 5
+    call ka_rect                ; beside it, left...
+    mov ax, KA_W - 6
+    mov cx, KA_W - 1
+    call ka_rect                ; ...and right
+    mov bx, dx
+    inc bx                      ; below it to the bottom
+    pop dx
     xor ax, ax
     mov cx, KA_W - 1
     call ka_rect
+    mov bx, [ka_by]
     ; Inner top/left 1px highlight bevel (x=1, y=ka_by+1)
     mov al, LC_BHI
     call ka_ink
@@ -1481,12 +1596,34 @@ ka_draw_lcd_slab:
     cmp [ka_y1], bx
     jl .ret
     ; Sunken bezel frame: x=6..153, y=ka_ly..ka_ly+lcdh-1
-    ; Black top/left/all surround
+    ; Black top/left/all surround - the well less the glass (x 8..151 from
+    ; its top to the row above the lip) and the lip (the bottom row, x 153),
+    ; which cover the rest: every pixel once
     mov al, LC_BLK
     call ka_ink
+    push bx
+    push dx
+    mov dx, bx                  ; DX = the row above the glass: ka_ly + 1
+    cmp byte [stik_li], 2       ; (COMPACT: ka_ly)
+    je .bk1
+    inc dx
+.bk1:
     mov ax, 6
-    mov cx, 153
-    call ka_rect
+    mov cx, 152
+    call ka_rect                ; above the glass
+    inc dx
+    mov bx, dx                  ; BX = the glass's top
+    pop dx
+    push dx
+    dec dx                      ; DX = its bottom
+    mov ax, 6
+    mov cx, 7
+    call ka_rect                ; left of it
+    mov ax, 152
+    mov cx, ax
+    call ka_rect                ; right of it
+    pop dx
+    pop bx
     ; Bottom & right 1px highlight lip (makes well look recessed!)
     mov al, LC_BHI
     call ka_ink
@@ -1629,6 +1766,10 @@ ka_draw_hex_slab:
 .hlp:
     mov cx, ax
     add cx, 22
+    cmp cx, [ka_cx0]
+    jl .hnext                   ; outside the paint's columns
+    cmp ax, [ka_cx1]
+    jg .hnext
     push ax
     mov ax, di
     add al, KA_H_HEX0
@@ -1638,6 +1779,7 @@ ka_draw_hex_slab:
     lea si, [ka_hex_lbls + di]
     add si, di
     call ka_draw_key
+.hnext:
     add ax, 25
     inc di
     cmp di, 6
@@ -1692,6 +1834,10 @@ ka_draw_keypad_slab:
     push cx
     mov cx, ax
     add cx, 33
+    cmp cx, [ka_cx0]
+    jl .cnext                   ; outside the paint's columns
+    cmp ax, [ka_cx1]
+    jg .cnext
     push ax
     mov ax, di
     mov [ka_bid], al
@@ -1713,6 +1859,7 @@ ka_draw_keypad_slab:
     add si, di
     add si, di
     call ka_draw_key
+.cnext:
     add ax, 38
     inc di
     pop cx
@@ -1770,13 +1917,33 @@ ka_draw_key:
     mov [ka_ki], al
     pop bx
     mov ax, di                  ; restore x1
-    ; Outer 1px black border around full keycap
+    ; Outer 1px black border around full keycap: its 4 sides alone, the face
+    ; and the bevels cover the rest (every pixel once)
     push ax
     mov al, LC_BLK
     call ka_ink
     pop ax
-    call ka_rect
-    ; Inner key face (x1+1..x2-1, y1+1..y2-1)
+    push dx
+    mov dx, bx
+    call ka_span                ; top
+    pop dx
+    call ka_span                ; bottom
+    push bx
+    push dx
+    inc bx
+    dec dx
+    push cx
+    mov cx, ax
+    call ka_rect                ; left
+    pop cx
+    push ax
+    mov ax, cx
+    call ka_rect                ; right
+    pop ax
+    pop dx
+    pop bx
+    ; Inner key face (x1+1..x2-1, y1+1..y2-1): filled inside its 1px bevel
+    ; ring (x1+2..x2-2, y1+2..y2-2), which the bevel lines below draw
     inc ax
     dec cx
     inc bx
@@ -1785,7 +1952,19 @@ ka_draw_key:
     mov al, [ka_kf]
     call ka_ink
     pop ax
+    push ax
+    push bx
+    push cx
+    push dx
+    inc ax
+    dec cx
+    inc bx
+    dec dx
     call ka_rect
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ; 3D bevel: top/left highlight + bottom/right shadow (swapped when pressed!)
     cmp byte [ka_bprs], 0
     jne .bevel_p
@@ -1886,14 +2065,25 @@ ka_bstab:
 ; ka_rrows - redraw card-local rows BX..DX (inclusive) via stik_redrawr
 ka_rrows:
     push ax
+    push cx
+    xor ax, ax
+    mov cx, KA_W - 1
+    call ka_rrowsx
+    pop cx
+    pop ax
+    ret
+
+; ka_rrowsx - redraw card-local columns AX..CX of rows BX..DX (inclusive)
+ka_rrowsx:
+    push ax
     push bx
     push cx
     push dx
     push si
     push di
     push es
-    mov ax, KERNEL_SEG
-    mov es, ax
+    mov si, KERNEL_SEG          ; not through AX: it is the left column
+    mov es, si
     mov si, [ka_win]
     test byte [es:si + W_FLAGS], 2
     jz .x
@@ -1901,9 +2091,14 @@ ka_rrows:
     jnz .x
     mov di, dx                  ; DI = last card row
     push bx
+    push cx
+    push ax
     call stik_org               ; AX = fx, DX = fy (= card 0 screen top)
-    mov cx, ax
-    add cx, KA_W - 1            ; x2 = fx + 159
+    pop bx
+    add bx, ax                  ; x1 = fx + AX
+    pop cx
+    add cx, ax                  ; x2 = fx + CX
+    mov ax, bx
     pop bx
     add bx, dx                  ; y1 = fy + r0
     add dx, di                  ; y2 = fy + r1
@@ -1918,9 +2113,12 @@ ka_rrows:
     pop ax
     ret
 
-; ka_draw_lcd - redraw ONLY the LCD well rows (1 blit!)
+; ka_draw_lcd - redraw ONLY the LCD glass (x 8..151, bytes 1..18) of the LCD
+; well rows (1 blit!): the bezel and the body beside it never change
 ka_draw_lcd:
+    push ax
     push bx
+    push cx
     push dx
     push si
     mov si, [ka_lp]
@@ -1929,39 +2127,58 @@ ka_draw_lcd:
     xor dh, dh
     add dx, bx
     dec dx
-    call ka_rrows
+    mov ax, 8
+    mov cx, 151
+    call ka_rrowsx
     pop si
     pop dx
+    pop cx
     pop bx
+    pop ax
     ret
 
-; ka_draw_tape - redraw ONLY the paper tape rows (when tape is visible)
+; ka_draw_tape - redraw ONLY the paper tape's printed rows (when tape is
+; visible): KL_TY0 .. + KL_TROWS * KL_TRH - 1, 40 rows on TALL, 1 blit. The
+; torn edge above them and the feed slot below never change
 ka_draw_tape:
     test byte [KAP + KAP_FLAGS], KAF_TAPE
     jz .ret
-    push bx
-    push dx
-    xor bx, bx
-    mov dx, [ka_by]
-    dec dx
-    call ka_rrows
-    pop dx
-    pop bx
-.ret:
-    ret
-
-; ka_draw_onekey - redraw ONLY the row band of key ID AL (0..25), 1 blit!
-ka_draw_onekey:
-    cmp al, KA_H_MODE
-    jae .ret
     push ax
     push bx
     push dx
     push si
     mov si, [ka_lp]
+    mov bl, [si + KL_TY0]
+    xor bh, bh
+    mov al, [si + KL_TROWS]
+    mul byte [si + KL_TRH]      ; AX = the printed rows
+    mov dx, bx
+    add dx, ax
+    dec dx
+    call ka_rrows
+    pop si
+    pop dx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; ka_draw_onekey - redraw ONLY key ID AL (0..25): its rows and its own
+; columns, 1 blit of 5 bytes (4 on the HEX row) of the 20
+ka_draw_onekey:
+    cmp al, KA_H_MODE
+    jae .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov si, [ka_lp]
     cmp al, KA_H_HEX0
     jae .hex
-    ; Main keypad key 0..19 -> row = AL >> 2
+    ; Main keypad key 0..19 -> row = AL >> 2, x = 6 + (AL & 3) * 38, w = 34
+    mov cl, al
+    and cl, 3
     shr al, 1
     shr al, 1
     mov bl, [si + KL_KPITCH]
@@ -1972,20 +2189,33 @@ ka_draw_onekey:
     xor dh, dh
     add dx, bx
     dec dx
-    call ka_rrows
+    mov al, 38
+    mul cl
+    add ax, 6
+    mov cx, ax
+    add cx, 33
+    call ka_rrowsx
     jmp short .x
 .hex:
     test byte [KAP + KAP_FLAGS], KAF_HEX
     jz .x
+    ; HEX key i -> x = 6 + i * 25, w = 23
+    sub al, KA_H_HEX0
+    mov cl, 25
+    mul cl
+    add ax, 6
+    mov cx, ax
+    add cx, 22
     mov bx, [ka_hy]
     mov dl, [si + KL_HEXKH]
     xor dh, dh
     add dx, bx
     dec dx
-    call ka_rrows
+    call ka_rrowsx
 .x:
     pop si
     pop dx
+    pop cx
     pop bx
     pop ax
 .ret:
