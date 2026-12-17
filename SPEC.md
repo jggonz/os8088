@@ -262756,17 +262756,31 @@ DrawText with the GetDC DC, then EndPaint and ReleaseDC. WIN16 has one window
 DC handle (`W16_HDC`), and a DC opened while one is open started from
 Windows' defaults (124.20.4), so the text was drawn black on an opaque white
 box where Windows draws it on the bar's grey. `w16_dcopen` now keeps the open
-DC's state for a BeginPaint on the window whose DC is open (the state is still
-pushed, and EndPaint pops it). Any other nested DC (Solitaire's timer GetDC)
-still starts from the defaults. The help line is now on the bar's own ground
-on VGA and EGA. Windows 3.1's EGA bar is white because WordPerfect's grey
+DC's state for a BeginPaint whose window is the window of the open DC, when
+that DC is a GetDC one (its `w16_dcpaint` 0, below BeginPaint's 1). The state
+is still pushed, and EndPaint pops it. A BeginPaint inside a BeginPaint, and
+any GetDC inside an open DC (Solitaire's timer), still starts from the
+defaults.
+
+This is an APPROXIMATION. On Windows the two DCs are two handles: the
+BeginPaint DC starts from the defaults, and the GetDC DC keeps its own state.
+WIN16 gives every window DC the one handle `W16_HDC` and keeps one state at a
+time, so it cannot tell which handle a GDI call names. In this one nesting it
+takes the GetDC DC's state, which is what WordPerfect draws with. A program
+that draws through the BeginPaint handle in the same nesting, and counts on
+its defaults (OPAQUE, a white background, the System font), would get the
+GetDC DC's state instead. The real fix is a DC state per handle.
+
+The help line is now on the bar's own ground on VGA and EGA. Windows 3.1's EGA bar is white because WordPerfect's grey
 look needs SM_CYSCREEN > 350; ours is grey there, which is not this item.
 
-Cost (both arms, against 1adfead77): image +24 (kern_mega 39,204 -> 39,228;
-real mode 37,015 -> 37,039), bss 0; part 3 -84 (kern_mega 65,002 -> 64,918;
+Cost (both arms, against 1adfead77): image +23 (kern_mega 39,204 -> 39,227;
+real mode 37,015 -> 37,038), bss 0; part 3 -84 (kern_mega 65,002 -> 64,918;
 real mode 64,262 -> 64,178); part 9 +287 kern_mega (44,742 -> 45,029), +284
 real mode (23,156 -> 23,440). Rows: `win16menu`, `win16vbuser`, the
-WordPerfect rows whose pins hold a popup, a lit item or the status bar.
+WordPerfect rows whose pins hold a popup, a lit item or the status bar, and,
+for 124.34.10.6, the WIN16 paint and pin rows, `win16write`, `win16pbrush`,
+`win16calc` and `win16mines`.
 
 #### 124.34.11 Dialogs ask WM_CTLCOLOR; a dialog's own control gets WM_NCCREATE *(WIN16-WPWIN UI, dlg2)*
 
