@@ -68,4 +68,126 @@ SCONT w16s_ccol
     xor ax, ax
     xor dx, dx
     ret
+
+; w16s_gnd - AL = W16D_GND or W16D_FACE -> AL = the colour (AH = 0): the
+; ground of the control [w16d_rec] - what its dialog answered WM_CTLCOLOR for
+; its kind (a static's CTLCOLOR_STATIC, a button's CTLCOLOR_BTN), else
+; COLOR_WINDOW's, Windows' default - or, W16D_FACE, a push button's face: the
+; CTLCOLOR_BTN answer, else COLOR_BTNFACE's, as Windows 3.1's PB_Paint takes
+; its brush from the parent's WM_CTLCOLOR (SPEC.md 124.34.11.2). A 1bpp
+; display's face is white (w16d_syscol). Keeps all but AX. Moved out of part
+; 3, which is full.
+w16s_gnd:
+    push bx
+    push dx
+    mov bx, [w16d_rec]
+    mov dl, COLOR_BTNFACE
+    cmp al, W16D_FACE
+    mov al, CTLCOLOR_BTN
+    je .k
+    mov dl, COLOR_WINDOW
+    cmp byte [bx + W16W_KIND], W16Q_STATIC
+    jne .k
+    mov al, CTLCOLOR_STATIC
+.k:
+    push ax
+    mov ax, [bx + W16W_PARENT]
+    ICALL w16_hwnd2rec
+    pop ax
+    jc .def
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .def
+    cmp byte [bx + WD_CASK], 2
+    jne .def
+    xor ah, ah
+    add bx, ax
+    mov al, [bx + WD_CCOL]
+    cmp al, W16_NOCOL
+    jne .have
+.def:
+    mov al, dl
+    cmp byte [w16_mono], 0
+    je .sys
+    cmp al, COLOR_BTNFACE
+    jne .sys
+    mov al, CWHITE
+    jmp short .have
+.sys:
+    ICALL w16_syscol
+.have:
+    xor ah, ah
+    pop dx
+    pop bx
+    ret
+
+; w16s_thumb - a scroll bar's thumb, as Windows 3.1 draws it: AX/BX/CX/DX =
+; the box inside its black frame (screen, inclusive; w16d_sbox's .plain).
+; The face is COLOR_BTNFACE with a white edge up and left and a two-pixel
+; shadow down and right; a 1bpp display's is plain white as it was. Keeps
+; every register but flags. (SPEC.md 124.34.11.3; part 3 is full.)
+w16s_thumb:
+    push ax
+    push bx
+    push cx
+    push dx
+    push bp
+    push si
+    push di
+    mov bp, sp
+    mov al, COLOR_BTNFACE
+    cmp byte [w16_mono], 0
+    je .face
+    mov al, COLOR_WINDOW
+.face:
+    ICALL w16_syscol
+    mov [w16_gcol], al
+    mov ax, [bp + 12]                ; the whole box
+    mov bx, [bp + 10]
+    mov cx, [bp + 8]
+    mov dx, [bp + 6]
+    ICALL w16_gfill
+    cmp byte [w16_mono], 0
+    jne .out
+    mov al, COLOR_WINDOW            ; white: the top row, the left column
+    ICALL w16_syscol
+    mov [w16_gcol], al
+    mov si, [bp + 12]
+    mov di, [bp + 10]
+    mov cx, [bp + 8]
+    dec cx
+    mov dx, di
+    call .rect
+    mov cx, si
+    mov dx, [bp + 6]
+    sub dx, 2
+    call .rect
+    mov al, COLOR_BTNSHADOW         ; shadow: the right two columns, the
+    ICALL w16_syscol                ;   bottom two rows
+    mov [w16_gcol], al
+    mov si, [bp + 8]
+    dec si
+    mov di, [bp + 10]
+    inc di
+    mov cx, [bp + 8]
+    mov dx, [bp + 6]
+    call .rect
+    mov si, [bp + 12]
+    inc si
+    mov di, [bp + 6]
+    dec di
+    call .rect
+.out:
+    pop di
+    pop si
+    pop bp
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.rect:                              ; SI..CX across, DI..DX down
+    mov ax, si
+    mov bx, di
+    ICALL w16_gfill
+    ret
 section .text
