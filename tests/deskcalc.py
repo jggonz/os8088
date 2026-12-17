@@ -131,8 +131,9 @@ def run_qemu_video(mode, shots_dir):
         os88qemu.pace(m, 0.8)
 
         w = win()
-        check(w is not None and (w.flags & geom.WF_DESK),
-              f"[{mode}] Desk Calculator opens as WF_DESK widget")
+        if not check(w is not None and (w.flags & geom.WF_DESK),
+                     f"[{mode}] Desk Calculator opens as WF_DESK widget"):
+            return
         check(w.w == 162 and w.h == exp_base_h,
               f"[{mode}] base size 162x{exp_base_h} (got {w.w}x{w.h})")
 
@@ -248,8 +249,11 @@ def run_qemu_video(mode, shots_dir):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run_wire(shots_dir):
-    """End-to-end Wire download of DESKCALC.O88 -> C:\\STIKAPPS\\ + Sticky Apps menu."""
+def run_wire(shots_dir, wpk=False):
+    """End-to-end Wire download of DESKCALC.O88 -> C:\\STIKAPPS\\ + Sticky Apps menu.
+    wpk: the DESKCALC.WPK record (--home STIKAPPS) instead - its home is made
+    at the VOLUME's root by wr_stikhome, not under the dialog's folder (92.17.3)."""
+    tag = "wirewpk" if wpk else "wire"
     hd_src = os.path.join(ROOT, "build", "wireshort.img")
     dat_src = os.path.join(ROOT, "build", "thewiredata.img")
     if not os.path.exists(hd_src) or not os.path.exists(dat_src):
@@ -262,23 +266,31 @@ def run_wire(shots_dir):
     shutil.copyfile(hd_src, hd)
     shutil.copyfile(dat_src, dat)
     open(blank, "wb").write(bytes(1440 * 1024))
+    if wpk:
+        # C:\MEDIA, so the Save dialog opens IN it (SPEC.md 38.10) and an
+        # archive home made under the chosen folder would be C:\MEDIA\STIKAPPS
+        lba = struct.unpack_from("<I", open(hd, "rb").read(512), 446 + 8)[0]
+        subprocess.run(["mmd", "-i", f"{hd}@@{lba * 512}", "::/MEDIA"], check=True,
+                       env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
 
     dc_bytes = open(os.path.join(ROOT, "build", "deskcalc.o88"), "rb").read()
     pkgdir = os.path.join(tmp, "pkg")
     os.makedirs(pkgdir)
     open(os.path.join(pkgdir, "deskcalc.o88"), "wb").write(dc_bytes)
-
-    fixture = {
-        "date": "20261216",
-        "entries": [
-            {"stem": "DESKCALC", "title": "Desk Calculator", "kind": 2, "tier": 0,
+    entry = {"stem": "DESKCALC", "title": "Desk Calculator", "kind": 2, "tier": 0,
              "files": ["deskcalc.o88"],
-             "description": "Compact 80s desk calculator Sticky App with Hex/Dec & tape."},
-        ],
-    }
+             "description": "Compact 80s desk calculator Sticky App with Hex/Dec & tape."}
+    served = {"/wire/pkg/DESKCALC.O88": dc_bytes}
+    if wpk:
+        wpk_bytes = open(os.path.join(ROOT, "build", "DESKCALC.WPK"), "rb").read()
+        open(os.path.join(pkgdir, "DESKCALC.WPK"), "wb").write(wpk_bytes)
+        entry = dict(entry, archive={"file": "DESKCALC.WPK"})
+        del entry["files"]
+        served = {"/wire/pkg/DESKCALC.WPK": wpk_bytes}
+
+    fixture = {"date": "20261216", "entries": [entry]}
     cat = os88wire.pack(json.loads(json.dumps(fixture)), pkgdir, os.path.join(tmp, "nopic"))
-    srv = TW.Server({"/wire/catalog.bin": bytes(cat),
-                     "/wire/pkg/DESKCALC.O88": dc_bytes})
+    srv = TW.Server(dict(served, **{"/wire/catalog.bin": bytes(cat)}))
     srv.start()
 
     off = TW.bss_offsets()
@@ -316,7 +328,7 @@ def run_wire(shots_dir):
                        or b("wr_state")[0] == TW.WS_FAIL,
                        secs=40, what="Wire catalog")
         check(w("wr_n") == 1 and b("wr_ovlok")[0] == 1,
-              "[wire] catalog loaded with Desk Calculator and cold module in")
+              f"[{tag}] catalog loaded with Desk Calculator and cold module in")
         if shots_dir:
             save_shot(inst.sock, tmp, os.path.join(shots_dir, "wire-1-catalog.png"), zoom=1)
 
@@ -353,22 +365,22 @@ def run_wire(shots_dir):
                 break
             mo.click(*chooser_btn(slot, TW.CH_DRIVE))
             os88qemu.acted(m, lambda: chooser_drv() != was, secs=6, what="chooser drive")
-        check(chooser_drv() == VOL_C, "[wire] Save chooser on C:")
+        check(chooser_drv() == VOL_C, f"[{tag}] Save chooser on C:")
         nasked = len(srv.asked)
         mo.click(*chooser_btn(slot, TW.CH_SAVE))
         os88qemu.acted(m, lambda: chooser_slot() is None, secs=10, what="Save dialog closed")
-        os88qemu.acted(m, lambda: len(srv.asked) > nasked, secs=15, what="DESKCALC.O88 requested")
+        os88qemu.acted(m, lambda: len(srv.asked) > nasked, secs=15, what="DESKCALC requested")
 
         # Wait for Add to finish
         os88qemu.acted(m, lambda: b("wr_job")[0] == 0 and b("wr_state")[0] in (TW.WS_DONE, TW.WS_FAIL),
                        secs=25, what="Add to Disk finished")
-        check(b("wr_state")[0] == TW.WS_DONE, "[wire] DESKCALC.O88 download succeeded")
-        check(b("wr_isstik")[0] == 1, "[wire] The Wire detected OS88_F_STIK (wr_isstik == 1)")
+        check(b("wr_state")[0] == TW.WS_DONE, f"[{tag}] DESKCALC download succeeded")
+        check(b("wr_isstik")[0] == 1, f"[{tag}] The Wire detected OS88_F_STIK (wr_isstik == 1)")
 
         # Assert NO desktop shortcut alert opened in the next 3 guest seconds!
         os88qemu.pace(m, 3.0)
         check(len(dispcp.win_list(m, S)) == len(wins0) + 1,
-              "[wire] no desktop shortcut prompt opened for Sticky App")
+              f"[{tag}] no desktop shortcut prompt opened for Sticky App")
 
         # Close The Wire so Locator's Sticky Apps menu is on the menu bar
         w_wire = [o for o in geom.windows(m, S) if o.i == ww][0]
@@ -394,7 +406,7 @@ def run_wire(shots_dir):
                        secs=15, what="Desk Calculator launched from Sticky Apps menu")
         dc_w = [o for o in geom.windows(m, S) if o.title == TITLE]
         check(bool(dc_w) and (dc_w[0].flags & geom.WF_DESK),
-              "[wire] Locator's Sticky Apps menu listed and launched Desk Calculator!")
+              f"[{tag}] Locator's Sticky Apps menu listed and launched Desk Calculator!")
         if shots_dir and dc_w:
             os88qemu.pace(m, 0.8)
             save_shot(inst.sock, tmp, os.path.join(shots_dir, "wire-3-launched.png"), zoom=1)
@@ -410,7 +422,7 @@ def run_wire(shots_dir):
                             "::/STIKAPPS/DESKCALC.O88", out_f],
                            env=env, capture_output=True)
         check(r.returncode == 0 and os.path.exists(out_f) and open(out_f, "rb").read() == dc_bytes,
-              "[wire] C:\\STIKAPPS\\DESKCALC.O88 matches built package byte for byte")
+              f"[{tag}] C:\\STIKAPPS\\DESKCALC.O88 matches built package byte for byte")
     finally:
         inst.close()
         shutil.rmtree(tmp, ignore_errors=True)
@@ -437,7 +449,10 @@ def run_herc(shots_dir):
         ui.mo.to(40, 260)
         os88marty.guest_sleep(m, 1.0)
         w = ui.window(TITLE)
-        check(w is not None and (w.flags & geom.WF_DESK) and w.w == 162 and w.h == 156,
+        if not check(w is not None and (w.flags & geom.WF_DESK),
+                     "[herc] Desk Calculator opens as WF_DESK widget"):
+            return
+        check(w.w == 162 and w.h == 156,
               f"[herc] Desk Calculator MID 1bpp opened 162x156 (got {w.w}x{w.h})")
         ui.mo.click(w.x + 80, w.y + 24, settle=0)
         ui.still()
@@ -472,13 +487,13 @@ def run_herc(shots_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--leg", default="vga", choices=("vga", "wire", "ega", "cga", "herc"))
+    ap.add_argument("--leg", default="vga", choices=("vga", "wire", "wirewpk", "ega", "cga", "herc"))
     ap.add_argument("--shots", help="save screenshots to DIR")
     a = ap.parse_args()
     if a.leg in ("vga", "ega", "cga"):
         run_qemu_video(a.leg, a.shots)
-    elif a.leg == "wire":
-        run_wire(a.shots)
+    elif a.leg in ("wire", "wirewpk"):
+        run_wire(a.shots, wpk=a.leg == "wirewpk")
     elif a.leg == "herc":
         run_herc(a.shots)
     print("deskcalc[%s]: %s" % (a.leg, "PASS" if not fails else "FAIL (%d): %s" % (len(fails), fails)))

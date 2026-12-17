@@ -82,6 +82,7 @@ ka_reset:
     mov byte [ka_op], 0
     mov byte [ka_rop], 0
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_err], 0
     mov byte [ka_hdig], 0
@@ -214,6 +215,7 @@ ka_setmode:
     mov byte [ka_op], 0
     mov byte [ka_rop], 0
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
 .done:
@@ -247,6 +249,7 @@ ka_act:
     mov di, ka_cur
     call ka_vzero
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
     mov byte [ka_err], 0
@@ -512,26 +515,20 @@ ka_do_pct:
     call ka_dec_div
     jc .err
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 1       ; ...but it IS an operand (ka_do_binop)
     mov byte [ka_dot], 0
     mov byte [ka_dirty], 1
     ret
 .of_acc:
-    ; cur = acc * cur / 100
+    ; cur = acc * cur / 100: two more decimal places on the one product
     mov si, ka_acc
     mov bx, ka_cur
-    mov di, ka_tmp
-    call ka_dec_mul
-    jc .err
-    mov di, ka_tmp2
-    mov word [di+KV_M], 100
-    mov word [di+KV_M+2], 0
-    mov word [di+KV_D], 0
-    mov si, ka_tmp
-    mov bx, ka_tmp2
     mov di, ka_cur
-    call ka_dec_div
+    mov ch, 2
+    call ka_dec_mulx
     jc .err
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 1       ; ...but it IS an operand (ka_do_binop)
     mov byte [ka_dot], 0
     mov byte [ka_dirty], 1
     ret
@@ -548,6 +545,7 @@ ka_do_not:
     not word [ka_cur+KV_M]
     not word [ka_cur+KV_M+2]
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 1       ; ...but it IS an operand (ka_do_binop)
     mov al, KK_NOT
     call ka_tape_unary
     or byte [ka_dirty], 3
@@ -570,6 +568,7 @@ ka_do_shift:
     mov al, KK_SHR
 .done:
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 1       ; ...but it IS an operand (ka_do_binop)
     call ka_tape_unary
     or byte [ka_dirty], 3
     ret
@@ -579,8 +578,9 @@ ka_do_binop:
     mov bl, al                  ; BL = new op
     cmp byte [ka_op], 0
     je .start
-    cmp byte [ka_ent], 0
-    je .replace                 ; user changed mind on op before typing 2nd num
+    mov al, [ka_ent]
+    or al, [ka_opnd]            ; ...nor took one from %, NOT, a shift or the tape
+    jz .replace                 ; user changed mind on op before typing 2nd num
     ; Evaluate pending op first
     push bx
     call ka_eval_pending
@@ -598,6 +598,7 @@ ka_do_binop:
 .replace:
     mov [ka_op], bl
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
     or byte [ka_dirty], 1
@@ -617,6 +618,7 @@ ka_do_eq:
     call ka_eval_pending
     mov byte [ka_op], 0
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
     ret
@@ -634,6 +636,7 @@ ka_do_eq:
     call ka_eval_pending
     mov byte [ka_op], 0
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 0
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
 .x:
@@ -799,9 +802,11 @@ ka_u32mul32:
     mul cx                      ; AX = low(a_lo * b_hi)
     pop dx
     add dx, ax
+    mov si, dx                  ; SI = high word so far (MUL writes DX)
     mov ax, di
     mul bx                      ; AX = low(a_hi * b_lo)
-    add dx, ax
+    add si, ax
+    mov dx, si
     pop ax
     pop di
     pop si
@@ -934,9 +939,19 @@ ka_qfits:
     ret
 
 ; ka_qpack - pack 64-bit unsigned q[ka_q] with decimal places CL and sign BL
-; into KV at DS:DI, rounding half-up while > KA_MAXM or CL > KA_MAXD.
+; into KV at DS:DI, dropping digits while > KA_MAXM or CL > KA_MAXD and
+; rounding half-up ONCE, on the last digit dropped (never ...49 -> ...5 -> up).
 ; out: CF = 1 on overflow
 ka_qpack:
+    push bx
+    mov bh, 0                   ; nothing dropped yet
+    call ka_qpackr
+    pop bx
+    ret
+
+; ka_qpackr - ka_qpack with BH = the digit to round on if none is dropped
+; (ka_dec_div: 5 when its remainder is at least half the divisor, else 0)
+ka_qpackr:
     push ax
     push bx
     push cx
@@ -955,11 +970,16 @@ ka_qpack:
     jz .ovf                     ; integer part > 999,999,999 -> overflow
     call ka_qdiv10              ; DX = remainder 0..9
     dec cl
-    cmp dx, 5
-    jb .shrink
-    call ka_qadd1
+    mov bh, dl                  ; the last digit dropped decides the rounding
     jmp short .shrink
 .fit:
+    cmp bh, 5
+    jb .store
+    mov bh, 0
+    call ka_qadd1
+    call ka_qfits
+    jc .round                   ; 999,999,999.5 carried to 10^9: drop its 0
+.store:
     mov ax, [di+0]
     mov [si+KV_M], ax
     mov ax, [di+2]
@@ -988,9 +1008,11 @@ ka_vnorm:
     mov ax, [si+KV_M]
     mov dx, [si+KV_M+2]
     or ax, dx
-    jnz .lp
+    jnz .nz
     mov word [si+KV_D], 0       ; dp=0, sgn=0
     jmp short .x
+.nz:
+    mov ax, [si+KV_M]           ; the OR left AX = lo | hi (2.50000000)
 .lp:
     cmp byte [si+KV_D], 0
     je .x
@@ -1139,6 +1161,15 @@ ka_dec_addsub:
 
 ; ka_dec_mul - SI * BX -> DI (64-bit unsigned product)
 ka_dec_mul:
+    push cx
+    mov ch, 0
+    call ka_dec_mulx
+    pop cx
+    ret
+
+; ka_dec_mulx - ka_dec_mul with CH more decimal places (ka_do_pct: 2, so
+; a * b / 100 is one product and one rounding, never a 9-digit a * b first)
+ka_dec_mulx:
     push ax
     push bx
     push cx
@@ -1148,6 +1179,7 @@ ka_dec_mul:
     mov [ka_dst], di
     mov cl, [si+KV_D]
     add cl, [bx+KV_D]           ; total dp (0..16)
+    add cl, ch                  ; ...+ CH (0..18)
     mov dl, [si+KV_SGN]
     xor dl, [bx+KV_SGN]
     mov [ka_sa], dl
@@ -1282,7 +1314,9 @@ ka_dec_div:
     or byte [ka_q+0], 1
 .dno:
     loop .dlp
-    ; Half-up round using remainder: if rem * 2 >= divisor, q += 1
+    ; Half-up using remainder: if rem * 2 >= divisor, BH = 5 for ka_qpackr,
+    ; which rounds on it only if it drops no digit of q (else on that digit)
+    mov bh, 0
     shl word [ka_q2+0], 1
     rcl word [ka_q2+2], 1
     rcl word [ka_q2+4], 1
@@ -1296,10 +1330,16 @@ ka_dec_div:
     cmp ax, [ka_q3+0]
     jb .nornd
 .rnd1:
-    mov di, ka_q
-    call ka_qadd1
+    mov bh, 5
 .nornd:
     pop cx                      ; signed net dp
+    cmp cx, 0
+    jge .pack
+    cmp bh, 5                   ; net dp < 0: round q now, before scaling it
+    jb .fixneg
+    mov bh, 0
+    mov di, ka_q
+    call ka_qadd1
     ; If net dp < 0, multiply quotient by 10 until dp == 0 (checking overflow)
 .fixneg:
     cmp cx, 0
@@ -1313,7 +1353,7 @@ ka_dec_div:
 .pack:
     mov bl, [ka_sa]
     mov di, [ka_dst]
-    call ka_qpack
+    call ka_qpackr              ; BH = 5 if the remainder rounds up
     jmp short .x
 .ovf:
     stc
@@ -1760,6 +1800,10 @@ ka_tape_recall:
     push di
     cmp al, [ka_tn]
     jae .x
+    cmp byte [ka_err], 0        ; Err: start over first, as a typed digit
+    je .rok                     ; does (ka_reset keeps AX)
+    call ka_reset
+.rok:
     xor ah, ah
     mov cl, 5                   ; * 32 (KT_SZ)
     shl ax, cl
@@ -1774,6 +1818,7 @@ ka_tape_recall:
     pop si
     mov byte [ka_err], 0
     mov byte [ka_ent], 0
+    mov byte [ka_opnd], 1       ; ...but it IS an operand (ka_do_binop)
     mov byte [ka_dot], 0
     mov byte [ka_hdig], 0
     mov al, [si + KT_HEX]
@@ -1852,6 +1897,10 @@ ka_paste:
 .no0:
     jmp .no
 .got:
+    cmp ax, cx                  ; AX = the clipboard's whole length: more
+    jbe .fits                   ; than 31 bytes is no number this LCD holds,
+    jmp .perr                   ; and its first 31 would be a different one
+.fits:
     mov bx, cx
     mov byte [ka_cbuf + bx], 0
     mov si, ka_cbuf
@@ -1898,7 +1947,10 @@ ka_paste:
     cmp al, '9'
     ja .no
 .dgo:
-    mov byte [ka_err], 0
+    cmp byte [ka_err], 0        ; Err: start over, as a typed digit does,
+    je .dgo1                    ; not on the failed sum's pending operator
+    call ka_reset
+.dgo1:
     mov byte [ka_ent], 0
     mov byte [ka_dot], 0
     push bx                     ; save neg flag
@@ -1910,6 +1962,8 @@ ka_paste:
     je .dlp                     ; ignore thousands separator
     cmp al, '.'
     jne .ddig
+    cmp byte [ka_dot], 0        ; a second '.' (192.168.1.1) is no number
+    jne .dperr
     call ka_do_dot
     jmp short .dlp
 .ddig:
@@ -1918,8 +1972,21 @@ ka_paste:
     cmp al, '9'
     ja .ddone
     sub al, '0'
+    cmp byte [ka_ent], 0        ; an integer digit ka_dig_dec would DROP
+    je .dapp                    ; (1,000,000,000 is not 100,000,000) is Err;
+    cmp byte [ka_dot], 0        ; past the '.' the 9th place on is dropped
+    jne .dapp                   ; as typing drops it
+    cmp word [ka_cur+KV_M+2], (KA_ENTMAX >> 16)
+    ja .dperr
+    jb .dapp
+    cmp word [ka_cur+KV_M], (KA_ENTMAX & 0xFFFF)
+    ja .dperr
+.dapp:
     call ka_dig_dec
     jmp short .dlp
+.dperr:
+    pop bx
+    jmp .perr
 .ddone:
     pop bx
     or bl, bl
@@ -1954,7 +2021,10 @@ ka_paste:
     mov al, [si]
     call ka_asc2hex
     jc .no
-    mov byte [ka_err], 0
+    cmp byte [ka_err], 0        ; Err: start over (as .dgo)
+    je .hgo
+    call ka_reset
+.hgo:
     mov byte [ka_ent], 0
     mov byte [ka_hdig], 0
 .hlp:
@@ -1963,8 +2033,17 @@ ka_paste:
     dec cx
     call ka_asc2hex
     jc .ok
+    cmp byte [ka_ent], 0        ; a 9th digit ka_dig_hex would drop is Err
+    je .happ
+    test byte [ka_cur+KV_M+3], 0xF0
+    jnz .perr
+.happ:
     call ka_dig_hex
     jmp short .hlp
+.perr:
+    mov byte [ka_err], 1        ; the clipboard is not a number this LCD
+    mov byte [ka_ent], 0        ; can hold: say so rather than load another
+    mov byte [ka_dirty], 1
 .ok:
     stc
     jmp short .x

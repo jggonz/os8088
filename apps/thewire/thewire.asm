@@ -3388,10 +3388,11 @@ wr_write:
     jne .fmt
     test bh, OS88_F_STIK                ; Sticky App? Put it in STIKAPPS dir
     jz .name
-    mov byte [wr_isstik], 1
     cmp byte [wr_ovlok], 0
     je .name
     call wr_stikdir
+    jc .name                            ; not made: the chosen folder, asked
+    mov byte [wr_isstik], 1             ; ...and only now Sticky Apps' (92.17.3)
 .name:
     mov [wr_wname], si                  ; BANKED: on a DVK_FILE volume CX, SI
                                         ; and DI are the DRIVER's across this

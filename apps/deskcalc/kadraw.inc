@@ -854,10 +854,9 @@ ka_gsample:
     mov byte [ka_gok], 1
     jmp .keep
 .ix:
-    lodsb
+    mov ax, [si]                ; not LODSB: the caller steps SI (dkwid .ix)
     cmp byte [ka_dbpp], 8
     je .ixd
-    mov ah, [si]
     push cx
     push di
     mov di, ka_rgb565
@@ -1150,6 +1149,10 @@ ka_draw_tape_slab:
     pop dx
     add dx, ax
     mov al, LC_PRULE
+    cmp byte [ka_np], 1         ; 1bpp: LC_PRULE is a 50% stipple, which
+    jne .hink                   ; breaks 1px 5x7 caps up - ink them solid
+    mov al, LC_BLK
+.hink:
     call ka_ink
     mov si, ka_s_notape
     call ka_caps_w

@@ -330,6 +330,34 @@ def deskclok_equs(tmp):
     return e
 
 
+def deskcalc_equs(tmp):
+    """deskcalc.asm's payload numbers, evaluated by NASM - deskclok_equs'
+    shape. Its art include is generated, so the probe makes its own copy."""
+    names = ["KAP_LEN", "KAP_VER", "STIK_PAYLEN", "STIK_PAYVER", "KAP_FLAGS",
+             "KAF_HEX", "KAF_TAPE", "KAF_INIT", "KAP_THEME"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dcart.py"),
+                        "--out", os.path.join(tmp, "dcart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskcalc", "deskcalc.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskcalc_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskcalc_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "apps/deskcalc/", "-I", tmp + "/", "-o", out,
+                        path], capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
 def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     """tests/stikprob/stikprob.asm's numbers, evaluated by NASM in the build
     `defines` makes - deskcal_equs' marker shape."""
@@ -738,6 +766,28 @@ def main():
             fl = open(dkbin, "rb").read()[3]
             check(fl & 0xC1 == 0xC1, "deskclok.bin's header carries an icon, "
                   "OS88_F_DESK and OS88_F_STIK", got=hex(fl), want="0xc1 set")
+
+        # L: the Desk Calculator (SPEC.md 110.16.5) -------------------------
+        try:
+            kc = deskcalc_equs(tmp)
+        except (RuntimeError, ValueError) as ex:
+            kc = {}
+            check(False, "deskcalc.asm assembles with the probe", got=str(ex))
+        for name, want in (
+                ("KAP_LEN", os88stik.DESKCALC_PAYLEN),
+                ("STIK_PAYLEN", os88stik.DESKCALC_PAYLEN),
+                ("KAP_VER", os88stik.DESKCALC_PAYVER),
+                ("STIK_PAYVER", os88stik.DESKCALC_PAYVER),
+                ("KAP_FLAGS", os88stik.DESKCALC_FLAGS),
+                ("KAF_HEX", os88stik.DESKCALC_F_HEX),
+                ("KAF_TAPE", os88stik.DESKCALC_F_TAPE),
+                ("KAF_INIT", os88stik.DESKCALC_F_INIT),
+                ("KAP_THEME", os88stik.DESKCALC_THEME)):
+            check(kc.get(name) == want, "deskcalc.asm's %s is "
+                  "tools/os88stik.py's (%s)" % (name, want),
+                  got=kc.get(name), want=want,
+                  why="tests/deskcalc.py writes and reads DESKCALC.DAT by "
+                      "these numbers")
 
         # G ----------------------------------------------------------------
         try:

@@ -152,6 +152,7 @@ KA_SLAB     equ 40
     KAV ka_rop, 1               ; repeat '=' op
     KAV ka_top, 1               ; tape op
     KAV ka_ent, 1               ; 1 = actively typing a number
+    KAV ka_opnd, 1              ; 1 = %, NOT, a shift or the tape gave cur
     KAV ka_dot, 1               ; 1 = decimal point typed in DEC entry
     KAV ka_err, 1               ; 1 = Err state
     KAV ka_hdig, 1              ; HEX entry digit count
@@ -478,6 +479,8 @@ ka_onkey:
     ; Check special scancodes first (Delete = CE, F9 = +/-)
     cmp ah, KSC_DEL
     jne .not_del
+    cmp al, '.'                 ; keypad '.' with NumLock (532Eh) is '.'
+    je .not_del
     mov al, KK_CE
     jmp .do_act
 .not_del:
@@ -552,7 +555,7 @@ ka_onkey:
     jmp .do_act
 .other_let:
     cmp bl, 'n'
-    jne .out
+    jne .sym                    ; '|' '^' '~' fold above 'f' too
     mov al, KK_NEG
     jmp .do_act
 .k_hex:
@@ -896,6 +899,9 @@ TOASTSTR ka_s_nocopy, 'Clipboard full'
 %include "os88stik.inc"
 %include "kadraw.inc"
 %include "dcart.inc"
+%if KCART_DT_H != 18 || KCART_DM_H != 14 || KCART_DC_H != 10
+  %error "kadraw.inc ka_ltab's digit heights (18, 14, 10) are not dcart.inc's - tools/os88dcart.py DIGIT_SETS"
+%endif
 
     align 16, db 0              ; os88stik.inc's read lands on a paragraph
     OS88_BSS STIK_BSS_END

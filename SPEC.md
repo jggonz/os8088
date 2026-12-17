@@ -187155,15 +187155,25 @@ desktop shortcut icon. When **Add to Disk** lands one:
 
 - **Plain record (`DESKCALC.O88`).** Before writing chain item 0, `wr_write`
   checks `[es:0]` = `'O8'`, `[es:2]` = `PKG_FMT`, and `[es:3]` bit 7
-  (`OS88_F_STIK`). When set, it records `[wr_isstik]` = 1 and calls the cold
-  module's `wr_stikdir` (when `[wr_ovlok]` is non-zero): stand at the chosen
-  volume's root (`OSAPI_FILE_GOTO_QM`), create `STIKAPPS` if absent
-  (`OSAPI_FILE_MKDIR`), and enter it (`wr_dive`). The `.O88` therefore lands in
-  `<vol>:\STIKAPPS\` even when the user left the Save dialog at the root.
-- **Archive record (`DESKCALC.WPK`, `--home STIKAPPS`).** When `wr_arcwrite`
-  writes the first piece of a `WAH_PROGRAM` entry whose bytes begin with `'O8'`
-  and set `OS88_F_STIK`, it sets `[wr_isstik]` = 1; `--home STIKAPPS` already
-  places the file in `<vol>:\STIKAPPS\`.
+  (`OS88_F_STIK`). When set, and the cold module is in (`[wr_ovlok]`), it
+  calls `wr_stikdir`: bank the folder the Save dialog chose
+  (`OSAPI_FILE_HERE`), stand at that volume's root (`OSAPI_FILE_GOTO_QM`),
+  create `STIKAPPS` if absent (`OSAPI_FILE_MKDIR`), and enter it (`wr_dive`).
+  The `.O88` therefore lands in `<vol>:\STIKAPPS\` wherever the dialog stood.
+  **Only then** is `[wr_isstik]` = 1. When `STIKAPPS` cannot be entered or
+  made (a FILE of that name, a full root directory) `wr_stikdir` goes back to
+  the banked folder with CF = 1, and the package lands there as any other
+  would, shortcut question included - never at the root under a toast that
+  says Sticky Apps.
+- **Archive record (`DESKCALC.WPK`, `--home STIKAPPS`).** An archive's `home`
+  is made under the chosen folder (92.13), which is `MEDIA` until the user
+  picks another (§38.10) - and `MEDIA\STIKAPPS` is a folder the Sticky Apps
+  menu never reads. So `wr_arcbase` hands a `home` of `STIKAPPS` to the cold
+  module's `wr_stikhome` (a case-blind compare, then `wr_stikdir`), which
+  makes it at the volume's root; any other `home`, or a failure, is made as
+  before. When `wr_arcwrite` then writes the first piece of a `WAH_PROGRAM`
+  entry whose bytes begin with `'O8'` and set `OS88_F_STIK`, it sets
+  `[wr_isstik]` = 1.
 - **No desktop shortcut prompt.** `wr_scq` returns immediately when
   `[wr_isstik]` is non-zero: a Sticky App belongs to the Sticky Apps menu and
   pins its own `'D'` row when opened (§110.2), not a desktop shortcut.
@@ -239074,7 +239084,7 @@ CGA desktop band:
 | layout | screen class | base (DEC) | + HEX row | + Paper Tape | HEX + Tape | LCD digit | tape rows |
 |---|---|---:|---:|---:|---:|---|---:|
 | TALL | VGA (>= 400 rows) | 160 x 171 | 160 x 191 | 160 x 220 | 160 x 240 | 11 x 18 | 4 |
-| MID | EGA / Hercules (300..399) | 160 x 142 | 160 x 159 | 160 x 177 | 160 x 194 | 11 x 15 | 3 |
+| MID | EGA / Hercules (300..399) | 160 x 142 | 160 x 159 | 160 x 177 | 160 x 194 | 11 x 14 | 3 |
 | COMPACT | CGA (< 300 rows) | 160 x 109 | 160 x 122 | 160 x 133 | 160 x 146 | 11 x 10 | 2 |
 
 **Skeuomorphic hardware face & themes.** Two 4bpp themes (`View` menu, greyed on
@@ -239099,10 +239109,12 @@ driven through one logical-colour table (`ka_lc`, Desk Clock's pattern):
 
 - **`tools/os88dcart.py`** generates `build/dcart.inc` deterministically from
   pure Python: slanted 7-segment digits (`0`–`9`, `A`–`F`, `-`, `E`, `r`, ` `)
-  at 18, 15 and 10 rows (`mitre` for 18, `block` for 15 and 10), a 5x7
+  at 18, 14 and 10 rows (`mitre` for 18, `block` for 14 and 10), a 5x7
   small-caps font for bezel/LCD/tape/key legends, and key icons (`←`, `±`, `÷`,
   `×`, `−`, `+`, `=`, `%`, `~`, `&`, `|`). `--selfcheck` asserts every digit is
-  distinct, `8` is the union of all 7 segments, and every size matches its equ.
+  distinct, `8` is the union of all 7 segments, and every size matches its equ;
+  `kadraw.inc` refuses to assemble when `ka_ltab`'s digit heights are not
+  the generated `KCART_D?_H`.
 - **Every pixel composed once** (`kadraw.inc`): slabs up to 40 rows composed in
   RAM (`ka_band`, 3,200 bytes for 4 planes x 20 bytes x 40 rows) and committed
   with ONE `OSAPI_GFX_BLITP` (DI bit 14, colour) or ONE `OSAPI_GFX_BLIT1`
@@ -239111,7 +239123,8 @@ driven through one logical-colour table (`ka_lc`, Desk Clock's pattern):
   handling both 4bpp planar and VESA 8bpp/16bpp packed displays).
 - **Incremental redraw & zero idle redraws:** a key press/release redraws ONLY
   the rows of that one key (1 blit), a digit/result update redraws ONLY the LCD
-  well rows (1 blit), and a new tape entry redraws ONLY the tape rows (1 blit).
+  well rows (1 blit), and a new tape entry redraws ONLY the tape rows (1 blit;
+  2 on TALL, whose 49-row tape is past the 40-row `KA_SLAB`).
   `STIK_ONTICK` (`ka_tick`) checks only whether a keyboard flash (`KA_FLASH` =
   3 ticks) has expired; when idle (`[ka_fkey]` = 0FFh), it returns immediately
   with zero drawing calls.
@@ -239124,6 +239137,17 @@ driven through one logical-colour table (`ka_lc`, Desk Clock's pattern):
   magnitude 0..999,999,999, decimal places 0..8, sign byte, 64-bit unsigned
   intermediates with half-up rounding). Supports `+`, `-`, `*`, `/`, `=`,
   repeat-`=`, `.`, `±` (negate), `%` (percent), `←` (backspace), `CE`, `C`.
+  **Rounding happens once**: `ka_qpack` drops digits without rounding and
+  rounds half-up on the last one dropped, and `ka_dec_div` hands it its own
+  remainder's half-up as that digit (`ka_qpackr`, BH = 5) for the case where
+  none is dropped - so `0.00000449 / 100` is `0.00000004`, never the
+  `...49 -> ...5 -> up` of rounding each digit. With `+` or `-` pending, `%`
+  is `acc * cur / 100` as ONE product carrying two more decimal places
+  (`ka_dec_mulx`, CH = 2), so `100000000 + 10 %` is `10000000`, not an
+  overflow of the nine-digit product. A value that `%`, `NOT`, a shift or a
+  tape recall puts in the entry is an operand (`[ka_opnd]`): the next
+  operator evaluates with it rather than replacing the pending one
+  (`50 + 10 % + 1 =` is `56`).
 - **HEX programmer mode:** 32-bit unsigned integer (`0`..`FFFFFFFF`, up to 8
   hex digits). Adds the 6-key `A–F` row; relabels keypad `±`, `%`, `.` to `~`
   (bitwise NOT), `&` (bitwise AND), `|` (bitwise OR). Supports `+`, `-`, `*`,
@@ -239142,7 +239166,12 @@ driven through one logical-colour table (`ka_lc`, Desk Clock's pattern):
   and writes it with `OSAPI_CLIP_PUT`. `Edit > Paste` (`Ctrl+V`) reads with
   `OSAPI_CLIP_GET`, parses decimal (skipping whitespace and `,`) in DEC mode or
   hex (accepting optional `0x`/`0X`/`$` prefix) in HEX mode, and loads it into
-  the entry.
+  the entry. A clipboard that is not a number the LCD can hold shows `Err`
+  rather than loading another one: longer than the 31-byte buffer
+  (`OSAPI_CLIP_GET`'s AX > CX), a second `.`, an integer digit past nine, or
+  a ninth hex digit (decimals past the eighth are dropped, as typing drops
+  them). A paste or a tape recall in the `Err` state starts over first
+  (`ka_reset`), as a typed digit does.
 
 #### 110.16.4 Menus and keys
 
@@ -239157,11 +239186,11 @@ when empty, `Classic LCD`, `Amber LED` — themes greyed on 1bpp). About
 |---|---|
 | `0`–`9` | enter digit (both modes) |
 | `A`–`F` / `a`–`f` | enter hex digit (HEX mode) |
-| `.` | decimal point (DEC mode) |
+| `.` | decimal point (DEC mode); the keypad's with NumLock (AH = 53h, AL = `.`) too |
 | `+`, `-`, `*`, `/` | binary arithmetic operator |
 | `Enter`, `=` | evaluate (repeats last op on consecutive presses) |
 | `Backspace` | delete last digit |
-| `Delete` | Clear Entry (`CE`) |
+| `Delete` | Clear Entry (`CE`): AH = 53h with any AL but `.` |
 | `c` (without Ctrl) | Clear (`C`) |
 | `Esc` | Clear if non-zero/error/pending, else hand bar back |
 | `n` / `F9` | negate (`±`, DEC mode) |
@@ -239187,11 +239216,11 @@ Wire-downloadable (`make deskcalc` -> `build/deskcalc.o88`, `make deskcalc-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskcalc.bin` (unpacked image, incl. 1,981 B art + 288 B prefix + `STIK_LIB` block) | 12,752 |
-| bss (incl. 3,200 B 4-plane composer band + 256 B tape ring) | 3,936 (17 KB total claim) |
-| `DESKCALC.O88` (LZB+E8 packed on disk) | 8,091 (16 clusters of 512 B) |
-| `DESKCALC.WPK` (Wire archive, `--home STIKAPPS`) | 8,187 |
-| `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,252 resident (+99, 36 under 12,288), 1,316 `.modc` (+55), 10,404 packed (+0 clusters) |
+| `deskcalc.bin` (unpacked image, incl. 1,981 B art + 288 B prefix + `STIK_LIB` block) | 12,944 |
+| bss (incl. 3,200 B 4-plane composer band + 256 B tape ring) | 3,952 (17 KB total claim) |
+| `DESKCALC.O88` (LZB+E8 packed on disk: 17 sectors, the 8,704 bytes a 360 KB system disk has free beside a new `STIKAPPS\` - LZ4's 9,400 does not fit, which `deskcalcherc` finds) | 8,211 (17 clusters of 512 B) |
+| `DESKCALC.WPK` (Wire archive, `--home STIKAPPS`) | 8,307 |
+| `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,269 resident (+116, 19 under 12,288), 1,344 `.modc` (+83), 10,432 packed (+0 clusters) |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
 ## 111. TIMER — the stopwatch (`apps/timer/timer.asm`)
