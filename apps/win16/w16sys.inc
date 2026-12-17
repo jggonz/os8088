@@ -2305,8 +2305,8 @@ w16g_lfill:
     inc di
     or al, al
     jnz .nm
+    pop dx                          ; (pushed after DI: popped before it)
     pop di
-    pop dx
     pop si
     pop cx
     pop ax

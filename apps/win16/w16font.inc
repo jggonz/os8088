@@ -74,12 +74,13 @@ w16f_fontmap:
 .pfok:
     pop si
     jz .cou                         ; (the letters ran out matching)
-.family:
-    mov al, dl
-    and al, 0xF0
-    cmp al, FF_SWISS
+.family:                            ; (the name checks used AX: the System
+    mov ax, W16_STOCK + SYSTEM_FONT ;   font's again, else a fall-through
+    mov bl, dl                      ;   answered whatever AL and AH held)
+    and bl, 0xF0
+    cmp bl, FF_SWISS
     je .dlg
-    cmp al, FF_MODERN
+    cmp bl, FF_MODERN
     je .cou
     and dl, 3                       ; FIXED_PITCH
     dec dl
