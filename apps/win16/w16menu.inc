@@ -1239,6 +1239,8 @@ w16_mselh:                          ; (the loop's WM_MENUSELECT, part 9's)
     SJMP w16s_msel
 w16_mparsei:                        ; (a template's parse, part 9's)
     SJMP w16s_mparse
+w16_mlayh:                          ; (a popup's layout, part 9's)
+    SJMP w16s_mlaypop
 w16_systab:                     ; ID, flags, text: Windows 3.0's system menu
     dw 0xF120, MF_GRAYED, w16_s_sysrest
     dw 0xF010, 0, w16_s_sysmove
@@ -1348,84 +1350,9 @@ w16_mlaybar:
     ret
 
 ; w16_mlaypop - SI = a popup's record: the client's size, the accelerator
-; column and each item's row. Keeps every register.
+; column and each item's row. Keeps every register. Part 9's (w16s_mlaypop)
 w16_mlaypop:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-    xor bx, bx                      ; BX = the widest label, DX = accelerator
-    xor dx, dx
-    xor cx, cx
-.w:
-    cmp cl, [es:si + MH_N]
-    jae .wend
-    call w16_mitem
-    test word [es:di + MI_FLAGS], MF_SEPARATOR
-    jnz .wn
-    call w16_mprep
-    push si
-    push cx
-    mov si, w16_mlab
-    mov cx, [w16_mlabn]
-    ICALL w16_textw
-    cmp ax, bx
-    jbe .l
-    mov bx, ax
-.l:
-    mov si, w16_macc
-    mov cx, [w16_maccn]
-    ICALL w16_textw
-    cmp ax, dx
-    jbe .a
-    mov dx, ax
-.a:
-    pop cx
-    pop si
-.wn:
-    inc cx
-    jmp short .w
-.wend:
-    lea ax, [bx + 15 + 8]
-    mov [es:si + MH_AX], ax
-    lea ax, [bx + 15 + 14]
-    or dx, dx
-    jz .nacc
-    add ax, dx
-    add ax, 8
-.nacc:
-    mov [es:si + MH_W], ax
-    mov bx, ax
-    call w16_frows
-    add ax, 2
-    mov [w16_mlh], ax
-    xor dx, dx
-    xor cx, cx
-.y:
-    cmp cl, [es:si + MH_N]
-    jae .yend
-    call w16_mitem
-    mov word [es:di + MI_X], 0
-    mov [es:di + MI_Y], dx
-    mov [es:di + MI_W], bx
-    mov ax, 7
-    test word [es:di + MI_FLAGS], MF_SEPARATOR
-    jnz .h
-    mov ax, [w16_mlh]
-.h:
-    mov [es:di + MI_H], ax
-    add dx, ax
-    inc cx
-    jmp short .y
-.yend:
-    mov [es:si + MH_H], dx
-    and byte [es:si + MH_FL], ~MHF_DIRTY
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+    ICALL w16_mlayh
     ret
 
 ; w16_mbarh - AX = the bar's height in the top-level window's content, laid
@@ -1851,7 +1778,11 @@ w16_mbflush:
     call OSAPI_GFX_BLIT1_PEN
     push ds
     pop es
-    mov si, w16_gbuf + 2
+    mov si, [w16_rl]                ; the band's byte at [w16_rl] (a span
+    sub si, [w16_tb0]               ;   of it: the bar's lit title)
+    mov cl, 3
+    shr si, cl
+    add si, w16_gbuf
     mov bp, W16_BS
     mov ax, [w16_rl]
     mov cx, [w16_rr]
@@ -1941,6 +1872,7 @@ w16_mbardraw:
     mov [w16_mlh], ax
     xor dx, dx                      ; DX = the line's y
 .line:
+    mov word [w16_mx1], 0           ; (the lit title's span, w16_mbaritem)
     mov ax, [es:si + MH_H]
     dec ax
     cmp dx, ax
@@ -1970,6 +1902,20 @@ w16_mbardraw:
     mov bx, [w16_mcy0]
     add bx, dx
     call w16_mbflush
+    mov ax, [w16_mx1]               ; a lit title: its span again, white on
+    or ax, ax                       ;   COLOR_HIGHLIGHT (124.34.10.5)
+    jz .nlit
+    push word [w16_rl]
+    push word [w16_rr]
+    mov [w16_rr], ax
+    mov ax, [w16_mx0]
+    mov [w16_rl], ax
+    mov byte [w16_mink], CWHITE
+    mov byte [w16_mpap], CBLUE
+    call w16_mbflush
+    pop word [w16_rr]
+    pop word [w16_rl]
+.nlit:
     add dx, [w16_mlh]
     jmp short .line
 .last:
@@ -2034,8 +1980,14 @@ w16_mbaritem:
     je .out
     cmp bl, [w16_mbsel]
     jne .out
+    cmp byte [w16_mono], 0          ; colour: COLOR_HIGHLIGHT, its span
+    je .hl                          ;   flushed again (w16_mbardraw)
     mov bl, 1
     call w16_mbmask
+    jmp short .out
+.hl:
+    mov [w16_mx0], ax
+    mov [w16_mx1], cx
 .out:
     pop si
     pop dx
@@ -2174,8 +2126,8 @@ w16_mpitem:
     mov al, [w16_mpidx]
     cmp al, [w16_mpsel]
     jne .nsel
-    mov byte [w16_mink], CWHITE
-    mov byte [w16_mpap], CBLACK
+    mov byte [w16_mink], CWHITE     ; COLOR_HIGHLIGHT, 000080 (black on a
+    mov byte [w16_mpap], CBLUE      ;   1bpp display: w16_mlit, 124.34.10.5)
 .nsel:
     test word [es:di + MI_FLAGS], MF_GRAYED
     jz .flush

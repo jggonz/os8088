@@ -1942,6 +1942,139 @@ WM_MENUSELECT equ 0x011F
 
 section .w16sys
 
+; w16s_mlaypop - w16_mlaypop (part 3's entry): ES:SI = a popup's record ->
+; MH_W, MH_AX (a tab accelerator's column), MH_H and each item's row. A
+; popup with a right-aligned accelerator ('\b', WordPerfect's) is laid out
+; as Windows 3.1 lays it (Wine's MENU_CalcItemSize and
+; MENU_PopupMenuCalcSize): each item as wide as its whole text, label and
+; accelerator, and the popup as wide as its widest item; otherwise the label
+; and accelerator columns stand (124.34.10.4). Keeps every register.
+W16_MLW_PL  equ 30                  ; an item's margins: label alone
+W16_MLW_AR  equ 15                  ; ...and a popup's arrow on top
+W16_MLW_RA  equ 33                  ; ...label, gap, right-aligned accelerator
+w16s_mlaypop:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    push bp
+    xor bx, bx                      ; BX = the widest label, DX = accelerator,
+    xor dx, dx                      ;   BP = the widest whole item, bit 15 a
+    xor bp, bp                      ;   right-aligned accelerator seen
+    xor cx, cx
+.w:
+    cmp cl, [es:si + MH_N]
+    jae .wend
+    call .item
+    test word [es:di + MI_FLAGS], MF_SEPARATOR
+    jnz .wn
+    SLCALL w16_mprep
+    push si
+    push cx
+    mov si, w16_mlab
+    mov cx, [w16_mlabn]
+    ICALL w16_textw
+    cmp ax, bx
+    jbe .l
+    mov bx, ax
+.l:
+    push ax
+    mov si, w16_macc
+    mov cx, [w16_maccn]
+    ICALL w16_textw
+    cmp ax, dx
+    jbe .a
+    mov dx, ax
+.a:
+    pop cx                          ; CX = the label, AX = the accelerator
+    cmp byte [w16_maccr], 0
+    je .pl
+    add ax, cx
+    add ax, W16_MLW_RA
+    or bp, 0x8000
+    jmp short .ar
+.pl:
+    mov ax, cx
+    add ax, W16_MLW_PL
+.ar:
+    test word [es:di + MI_FLAGS], MF_POPUP
+    jz .cm
+    add ax, W16_MLW_AR
+.cm:
+    push bp
+    and bp, 0x7FFF
+    cmp ax, bp
+    pop bp
+    jbe .nb
+    and bp, 0x8000
+    or bp, ax
+.nb:
+    pop cx
+    pop si
+.wn:
+    inc cx
+    jmp .w
+.wend:
+    lea ax, [bx + 15 + 8]
+    mov [es:si + MH_AX], ax
+    lea ax, [bx + 15 + 14]
+    or dx, dx
+    jz .nacc
+    add ax, dx
+    add ax, 8
+.nacc:
+    or bp, bp
+    jns .cols
+    xchg ax, bp
+    and ah, 0x7F
+.cols:
+    mov [es:si + MH_W], ax
+    mov bx, ax
+    push es                         ; (w16_frows)
+    W16SEG es, [w16_face]
+    mov al, [es:W16F_ROWS]
+    xor ah, ah
+    pop es
+    add ax, 2
+    mov [w16_mlh], ax
+    xor dx, dx
+    xor cx, cx
+.y:
+    cmp cl, [es:si + MH_N]
+    jae .yend
+    call .item
+    mov word [es:di + MI_X], 0
+    mov [es:di + MI_Y], dx
+    mov [es:di + MI_W], bx
+    mov ax, 7
+    test word [es:di + MI_FLAGS], MF_SEPARATOR
+    jnz .h
+    mov ax, [w16_mlh]
+.h:
+    mov [es:di + MI_H], ax
+    add dx, ax
+    inc cx
+    jmp short .y
+.yend:
+    mov [es:si + MH_H], dx
+    and byte [es:si + MH_FL], ~MHF_DIRTY
+    pop bp
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.item:                              ; CX = an index -> DI = the item (w16_mitem)
+    mov ax, MI_SIZE
+    push dx
+    mul cx
+    pop dx
+    add ax, [es:si + MH_ITEMS]
+    mov di, ax
+    ret
+
 ; w16s_msel - the menu loop's hook (w16_mselh, called where the loop has no
 ; call queued): the item the loop has selected now - the deepest open popup's,
 ; else the bar's - against the one WM_MENUSELECT last named; if it differs,
