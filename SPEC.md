@@ -262747,7 +262747,7 @@ each answer, then sends the paint or erase that was waiting:
   all three are answered.
 
 A control draws its ground in `W16D_GND`, a COLOR_* of the controls' own that
-`w16d_syscol` resolves through `w16d_gnd`. If the parent is a dialog that has
+`w16d_syscol` resolves through `w16s_gnd` (part 9, 124.34.11.2). If the parent is a dialog that has
 answered, the colour is its answer for the control's kind (a static's
 CTLCOLOR_STATIC, any button's CTLCOLOR_BTN). Otherwise it is COLOR_WINDOW's,
 DefWindowProc's default. The sites that use it are a static's text ground,
@@ -262805,7 +262805,7 @@ second task, WPWINFIL.EXE. The menu loop's callbacks come in on the main
 window and make WPWIN the current task (`w16t_cbin`), and `w16_mhpost`
 resumes the `TrackPopupMenu` caller's frame on WPWIN's stack. That fix is
 the menu loop's (DECISIONS D11). WordPerfect's message box draws its "?" in
-light blue where Windows draws it green: not looked at.
+light blue where Windows draws it green: see 124.34.11.1.
 
 Cost (from 84fc6d836): image +9, bss 0 on both arms. Part 3 is +136 on
 kern_mega (64,742 -> 64,878) and +136 in real mode (64,002 -> 64,138). Part 9 is
@@ -262815,6 +262815,51 @@ Rows (not run here): `win16cdlg`, `win16ctlproc`, `win16megactlproc`,
 `win16wpctl`, `win16wpmbox`, `win16samples`, `win16calc`, `win16pbrush` and
 `win16write`, whose dialogs are drawn. A dialog's pixel positions move by at
 most one where units round up.
+
+##### 124.34.11.1 IDI_QUESTION is green *(WIN16-WPWIN UI, fixdlg)*
+
+WordPerfect's "Save changes to Document1?" box (`DBMMBOXDLGPROC`) shows
+`LoadIcon(NULL, IDI_QUESTION)`: no icon resource of its own is in
+`WPCSHAR1`/`WPWIN` that is a question mark. On Windows 3.1 that system icon is
+a "?" on a green disc, and WIN16's own art (`apps/win16/icons/question.txt`,
+not Microsoft's) had the disc blue (`c`). It is not a colour-mapping
+defect: `w16_icodraw` maps each RGBQUAD of the icon's colour table to the
+nearest of the sixteen, and a dark green (0, 128, 0) came out as it should.
+The disc is now `2`, Windows' dark green. Every program's
+`MB_ICONQUESTION` box and `IDI_QUESTION` follow it.
+
+##### 124.34.11.2 A push button's face is its parent's CTLCOLOR_BTN answer *(WIN16-WPWIN UI, fixdlg)*
+
+On Windows 3.1 (Wine's `button.c`, `PB_Paint`) a push button's face is the
+brush the parent returns to `WM_CTLCOLOR(CTLCOLOR_BTN)`, so WordPerfect's grey
+(VGA, 480 rows) or white (a 350-row screen: its look is grey only when
+`NUMCOLORS > 2` and `SM_CYSCREEN > 350`) decides the face. `W16D_FACE` (0x3E)
+is the pseudo-colour of a push button's face and its caption's paper;
+`w16s_gnd` (moved from part 3's `w16d_gnd` into part 9, `w16ctlc.inc`,
+which also answers `W16D_GND`) returns the dialog's CTLCOLOR_BTN answer, or
+COLOR_BTNFACE when the parent is not a dialog that has answered, and
+COLOR_BTNFACE is white on a 1bpp display (`w16d_syscol`'s rule, kept). The
+bevel's white and shadow edges and the black frame are unchanged, so on
+VGA, where WordPerfect answers C0C0C0, the faces are as they were, and
+Calculator's and Minesweeper's (no CTLCOLOR_BTN answer) too.
+
+##### 124.34.11.3 A scroll bar's thumb has a face *(WIN16-WPWIN UI, fixdlg)*
+
+The Files list's scroll bar was drawn with its thumb: a white box in a white
+track (COLOR_SCROLLBAR, `E0E0E0`, is nearest white), so only its two black
+frame rows showed. `w16d_sbox`'s plain box (the thumb) is now drawn by
+`w16s_thumb` (part 9): a COLOR_BTNFACE face, a white edge up and left and a
+two-pixel COLOR_BTNSHADOW shadow down and right inside the black frame, as
+Windows 3.1 draws it (a 1bpp display: white, as before). It applies to
+every scroll bar and list box WIN16 draws. **Open:** Windows 3.1's track is
+light grey, WIN16's is white (Windows 3.0's dithered `E0E0E0`, §124.8.1);
+the arrows' boxes stay white too.
+
+Cost (from 1adfead77): image +0, bss +0; part 3 -2 on kern_mega (64,972 ->
+64,970); part 9 +265 (44,742 -> 45,007). Rows (not run here): `win16cdlg`,
+`win16ctlproc`, `win16megactlproc`, `win16wpctl`, `win16wpmbox`,
+`win16samples`, `win16calc`, `win16mines`, `win16write` and any pin that
+holds a scroll-bar thumb or a question-mark icon.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

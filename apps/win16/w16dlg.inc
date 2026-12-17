@@ -124,7 +124,9 @@ WD_CASK          equ W16W_EXTRA + 12    ; a dialog's WM_CTLCOLOR answers (SPEC.m
 WD_CCOL          equ W16W_EXTRA + 13    ;   124.34.11): 2 = asked, and the colour
                                         ;   per CTLCOLOR_* (W16_NOCOL: Windows')
 W16D_GND         equ 0x3F       ; a COLOR_* of the controls' own: the ground
-                                ;   their dialog answered (w16d_gnd)
+                                ;   their dialog answered (w16s_gnd)
+W16D_FACE        equ 0x3E       ; ...and a push button's face: what its dialog
+                                ;   answered CTLCOLOR_BTN, else COLOR_BTNFACE
 WM_QUERYDRAGICON equ 0x0037
 WM_COMPAREITEM   equ 0x0039
 WM_VKEYTOASCII   equ 0x002E
@@ -943,8 +945,12 @@ w16d_pclose:
 ; light grey would be the 50% dither, under a caption it makes unreadable.
 ; AH = 0, as GetSysColor's. Keeps all but AX.
 w16d_syscol:
-    cmp al, W16D_GND
-    je w16d_gnd
+    cmp al, W16D_FACE
+    jb .nc
+    mov word [w16_sfn], w16s_gnd    ; W16D_GND, W16D_FACE: part 9's
+    ICALL w16_scall                 ;   (w16ctlc.inc)
+    ret
+.nc:
     cmp byte [w16_mono], 0
     je .col
     cmp al, COLOR_BTNFACE
@@ -958,40 +964,6 @@ w16d_syscol:
     ret
 .col:
     ICALL w16_syscol
-    ret
-
-; w16d_gnd - AL = the ground of the control [w16d_rec] in AL: what its
-; dialog answered WM_CTLCOLOR for its kind (a static's CTLCOLOR_STATIC, a
-; button's CTLCOLOR_BTN; w16d_ccol), else COLOR_WINDOW's, Windows' default
-; (SPEC.md 124.34.11). AH = 0. Keeps all but AX.
-w16d_gnd:
-    push bx
-    mov bx, [w16d_rec]
-    mov al, CTLCOLOR_STATIC
-    cmp byte [bx + W16W_KIND], W16Q_STATIC
-    je .k
-    mov al, CTLCOLOR_BTN
-.k:
-    push ax
-    mov ax, [bx + W16W_PARENT]
-    ICALL w16_hwnd2rec
-    pop ax
-    jc .def
-    cmp byte [bx + W16W_KIND], W16Q_DIALOG
-    jne .def
-    cmp byte [bx + WD_CASK], 2
-    jne .def
-    xor ah, ah
-    add bx, ax
-    mov al, [bx + WD_CCOL]
-    cmp al, W16_NOCOL
-    jne .have
-.def:
-    mov al, COLOR_WINDOW
-    pop bx
-    jmp w16d_syscol
-.have:
-    pop bx
     ret
 
 ; w16d_fill - AX/BX/CX/DX (screen, inclusive) in the COLOR_* SI. Keeps
@@ -1913,7 +1885,7 @@ w16d_bevel:
 w16d_pushpaint:
     mov al, COLOR_BTNTEXT
     call w16d_grey
-    mov ah, COLOR_BTNFACE
+    mov ah, W16D_FACE
     call w16d_colors
     mov ax, [w16d_l]                ; the four corners are the dialog's
     mov bx, [w16d_t]
@@ -2079,7 +2051,7 @@ w16d_pushpaint:
     add dx, [w16d_t]
     add dx, [w16d_sh]
     mov [w16_ty], dx
-    mov ax, COLOR_BTNFACE
+    mov ax, W16D_FACE
     call w16d_syscol
     mov [w16_gcol], al
     mov ax, [w16d_il]
@@ -4588,7 +4560,8 @@ w16d_sbox:
     ICALL w16_bmp
     jmp short .out
 .plain:
-    call w16d_fill
+    mov word [w16_sfn], w16s_thumb  ; the thumb: part 9's (w16ctlc.inc)
+    ICALL w16_scall
 .out:
     pop di
     pop si
