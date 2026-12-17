@@ -109313,9 +109313,10 @@ was - by a selector - and not by its segment:
   `MEGA_LDT_FREE0`, the first entry past the GDT, and there are no static
   code aliases any more - an image's code is its pair's code half
   (`OS88_CODESEL` is `value - 8` under `CPU_F_PM`). `[mega_ldtn]` is
-  `MEGA_LDT_FREE0 + 512` plus one entry per 16KB of extended memory, the
-  IDT follows the LDT, and the block is `[mega_tblkb]` KB - 11 on a 1MB
-  machine where it was 82. A real segment the BIOS hands back across a
+  `MEGA_LDT_FREE0 + 2048` (512 until 2026-12-14, §124.34.4.17) plus one
+  entry per 16KB of extended memory to 15MB, rounded up to a 64-byte line,
+  the IDT follows the LDT, and the block is `[mega_tblkb]` KB - 24 on a
+  1MB machine (12 with the old 512) where it was 82, and 31 at 15MB. A real segment the BIOS hands back across a
   reflection becomes a selector on the way out (`mega_rseg`): itself only
   when it is an identity DATA entry (not 0008h-0038h, the kernel's own
   entries, nor KERNEL_SEG's or COLD_SEG's code), a claim's base its pair's
@@ -196995,7 +196996,7 @@ sixteenth without moving it out of the PSP (`AH=67h`).
 The price is DOS's bss: 7 records of `FH_SIZEOF` (43) bytes, **301 bytes**,
 taken out of the arena a program is given. Nothing in the kernel moves.
 WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
-answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
+answers 20 now rather than 13 (since §124.34.4.4 it answers the ask, 20 at least). `DOS_NFH` is not visible from WIN16's
 assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
 follow.
 
@@ -252108,8 +252109,11 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 
 **Prologs:**
 
-- an exported entry whose prolog is `1E 58 90` or `8C D8 90` is patched as
-  Windows' loader patched it;
+- an exported entry whose prolog is `1E 58 90` or `8C D8 90` is patched to
+  `mov ax, DGROUP` when it is a shared-data entry, as Windows' loader
+  patched it, and also when it is a program's with instance data, where
+  Windows wrote NOPs for a `MakeProcInstance` thunk to set AX
+  (§124.34.4.15);
 - callers of a callback set `AX = DGROUP`;
 - `hInstance` is the DGROUP paragraph.
 
@@ -252175,7 +252179,8 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64) different imports the layer does not provide.
+- more than `W16_NMISS` (64 on both arms; §124.34.1.8) different
+  imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
 - a CPU the census rules out (§124.4);
@@ -252646,7 +252651,10 @@ saying so in the window.
 | +0 | 4 bytes | rows, ascent, average width, maximum width |
 | +4 | 4 bytes | internal leading, external leading, the first character (32), the count (95) |
 | +8 | 95 bytes | each glyph's advance, 1..16, then a pad byte |
-| +104 | 95 words | each glyph's bitmap, as an offset from the part's start |
+| +104 | word | `tmWeight` (700, or 400 for a regular face), §124.34.9 |
+| +106 | 2 bytes | `tmPitchAndFamily` (21h, or Courier's 30h), a pad |
+| +108 | 3 words | the System face's alone: the paragraphs, from the part's start, of the dialog face, the regular dialog face and Courier (§124.34.9); 0 in the others |
+| +114 | 95 words | each glyph's bitmap, as an offset from the face's start (the part's, for the first) |
 | | | the bitmaps: `rows` rows of `(advance + 7) / 8` bytes, bit 7 leftmost, 1 = ink |
 
 A glyph is never wider than its advance, so a glyph's cell is its advance,
@@ -252713,8 +252721,10 @@ VGA's: frame 4 for `WS_THICKFRAME`, 1 otherwise. The 19 is `SM_CYCAPTION`'s
   multiple of 8 itself; the snap then has nothing to do, and
   `OSAPI_WM_RESIZE`'s fit nudges the window left instead. A program gets at
   least the client it asked for, never less.
-- `CreateWindow` sends `WM_CREATE` (its `lParam` a CREATESTRUCT, which is
-  the call's own thirty argument bytes in order) and then `WM_SIZE` - for a
+- `CreateWindow` sends a window of the program's class `WM_NCCREATE`, then
+  `WM_CREATE` (each `lParam` a CREATESTRUCT, which is the call's own thirty
+  argument bytes in order; FALSE to the first refuses the window,
+  §124.34.4.13) and then `WM_SIZE` - for a
   child, a popup, or a window created `WS_VISIBLE`. **An overlapped window
   made hidden hears its first `WM_SIZE` from its first `ShowWindow`**
   instead (S15), which is what Windows did: Wine's `WIN_CreateWindowEx`
@@ -252812,8 +252822,11 @@ os8088 UI pass (`OSAPI_WM_WAKE`) and is answered then, with a message if
 one arrived. A `PeekMessage` idle loop therefore gives the machine a pass a
 turn instead of owning it, which is also what Windows 3.x did, where it
 yielded to the other tasks; the Task Manager shows such a program near
-100% and the desktop stays live. S3 honours only the NULL filter (`hwnd`
-0, range 0–0); any other filter is treated as that one.
+100% and the desktop stays live. `GetMessage` honours only the NULL filter
+(`hwnd` 0, range 0–0) and treats any other as that one. `PeekMessage`
+honours its filter, but only over the posted messages: it answers the first
+one for that window in that range, wherever it is in the queue, and
+`PM_REMOVE` takes that one out (§124.34.4.19).
 
 The answer to a waiting `PeekMessage` (`w16_peekwake`) keeps the caller's
 `[w16_locked]`. It is 0 when the wake runs it, because `w16_wake` zeroes
@@ -253254,6 +253267,7 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
 8x8 cell.
 
 - **Storage:** menus live in WIN16's USER heap, an 8 KB fixed global block
+  (on kern_mega a 32 KB block of the store, §124.34.4.9)
   with §124.9's local-heap format, made at the first menu call, as Windows
   kept them in USER's. A menu is a 14-byte record and each item 14 bytes
   more, its label a block of its own. An `HMENU` is the record's offset there
@@ -253262,7 +253276,8 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
   is in no window lives until the program ends.
 - **Calls:** `LoadMenu` (the Windows 3.x template: version, header size, then
   items of flags, ID unless `MF_POPUP`, and text; `MF_END` closes a level),
-  `LoadMenuIndirect`, `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
+  `LoadMenuIndirect` (on kern_mega its template's selector is read as the
+  block it names, §124.34.4.8), `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
   `InsertMenu`, `DeleteMenu`, `RemoveMenu`, `DestroyMenu`, `ChangeMenu`,
   `SetMenu`, `GetMenu`, `GetSubMenu`, `GetMenuItemCount`, `GetMenuItemID`,
   `GetMenuState`, `GetMenuString`, `CheckMenuItem`, `EnableMenuItem`,
@@ -253277,7 +253292,8 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
   the display's System font, the selection in `COLOR_HIGHLIGHT` and
   `COLOR_HIGHLIGHTTEXT`, a greyed item in `COLOR_GRAYTEXT` (on a 1bpp display
   its lit pixels are dithered), ✓ in the left margin, `\t` text
-  right-aligned, the mnemonic underlined; matched to the pixel against
+  right-aligned (and the text after `\a`, or after a `\b` past the first
+  character, 124.34.4.12), the mnemonic underlined; matched to the pixel against
   Windows 3.0 on VGA. Each item, and each bar line, is one band and one
   `OSAPI_GFX_BLIT1`. A popup is a framed box with a one-pixel shadow (black
   on a 1bpp display, where a dithered line reads as dots), under its title,
@@ -253479,7 +253495,9 @@ with `MB_DEFBUTTON1`–`3`, and the box centred on the screen. The box is
 never narrower than its caption in os8088's title bar: 8 pixels a letter
 plus 56 for the gaps and both boxes, as Windows widened a box for its
 caption *(WIN16 S24)*. Before, InstallShield 3's *Setup Initialization
-Error* ran past both edges of its box. It answers
+Error* ran past both edges of its box. It takes its
+keys from the focus even when another task's window was shown over it
+(§124.34.5). It answers
 `IDOK` to `IDNO`. Esc and the close box answer `IDCANCEL` when the box
 has a Cancel button, `IDOK` when OK is all it has, and nothing otherwise
 (a Yes/No box must be answered), as on Windows. It is modal like `DialogBox`, so a program can have
@@ -253671,7 +253689,7 @@ the screen: Solitaire's hearts and diamonds are 1-bit resources whose
 palette is red and white, and forcing every 1-bit bitmap to black and white
 drew them black. A black-and-white one is therefore drawn as Windows draws a
 monochrome bitmap with the DC's default text and background colours. Up to
-sixteen bitmaps at once (Solitaire holds twelve: three marks, three drag
+sixteen bitmaps at once, 42 on kern_mega (§124.34.4.7) (Solitaire holds twelve: three marks, three drag
 buffers, the back and a five-face cache), each at most 64,000 bytes
 converted. They are freed when the program ends.
 
@@ -253706,7 +253724,7 @@ with it (§124.25.6).
 | call | answers |
 |---|---|
 | `GetDesktopWindow` (USER.286) | a handle for the desktop. `GetDC` on it answers a DC that `GetDeviceCaps` reads but nothing draws on, so WinMine's *xyzzy* pixel at the screen's corner is not drawn over os8088's menu bar |
-| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0 |
+| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0. The class `#32768` with no title is the menu-popup window, which is always there (§124.34.4.1) |
 | `GetLastActivePopup(hWnd)` (USER.287) | the window itself. WinMine asks it only of the window `FindWindow` found, to front a previous instance, and there is never one (S12) |
 | `BringWindowToTop(hWnd)` (USER.45) | its os8088 window to the front |
 | `IsIconic(hWnd)` (USER.31) | a child's `WS_MINIMIZE`, an MDI child's (124.27.5); FALSE for a top-level window: os8088 does not minimize |
@@ -253870,7 +253888,7 @@ they make that S10 did not answer, in `apps/win16/w16acc.inc`.
 | `AddFontResource`, `RemoveFontResource` (GDI.119, 136) | 0: no font file is loaded (§124.7) |
 | `UnrealizeObject(h)` (GDI.150) | TRUE: a brush has no origin to reset here |
 | `OffsetRect(lprc, dx, dy)`, `InflateRect(lprc, dx, dy)` (USER.77, 78) | the rectangle moved, or grown on each side |
-| `GetKeyState(vk)` (USER.106) | Shift, Ctrl and Alt (10h, 11h, 12h) read off the BIOS's shift flags, 8000h when down; any other key 0, as os8088 delivers no key's release (§9) |
+| `GetKeyState(vk)` (USER.106) | Shift, Ctrl and Alt (10h, 11h, 12h) read off the BIOS's shift flags, 8000h when down, together with the modifiers the key message the program was last handed was pressed with (§124.34.4.18); any other key 0, as os8088 delivers no key's release (§9) |
 | `SetCursorPos(x, y)` (USER.70) | nothing: no package moves os8088's pointer |
 | `GetModuleUsage(h)`, `GetInstanceData(h, p, n)` (KERNEL.48, 54) | 1, and 0 bytes: one instance of a program per WIN16, so there is no earlier one to copy from |
 
@@ -253916,7 +253934,8 @@ trace build had to bind fewer imports than the shipped one (256, then 288
 on kern_mega) - fewer than VBRUN300.DLL's own 286 slots, and than the 310
 that Mozart, VBRUN300 and their VBXs bind together by `tools/os88ne.py`'s
 census. A trace build now binds
-exactly what the shipped one does: `W16_NBIND` is 384 on every build.
+exactly what the shipped one does: `W16_NBIND` is 384 in real mode and 448
+on kern_mega, trace or not.
 
 `W16_TRN` defaults to what each arm holds with room to spare, so a bare
 `-DW16_TRACE` assembles and packs on both: 256 in real mode (512 is the most
@@ -253924,7 +253943,12 @@ its one data segment holds) and 64 on kern_mega (`-DPKG_MEGA`), whose
 APP_MAX_SIZE leaves the trace arm 220 bytes at 64 and 92 at 128 on the tree
 of 2026-11-04. That leftover shrinks as WIN16 grows, so the ring is the
 trace's elastic: `W16DEFS='-DW16_TRACE -DW16_TRN=128'` while it still packs,
-and `W16_TRFIRST` keeps the first calls instead of the last. The shipped
+and `W16_TRFIRST` keeps the first calls instead of the last.
+`-DW16_TRSTOP=n` (2026-12-07) freezes the ring at the program's call *n*:
+the `W16_TRN` calls before it are kept, the ring's last entry takes every
+call after, and the count stops there, so a failure many thousand calls in
+is read with the calls that led to it. `-DW16_NMISS=n` trades missing-import
+slots (24 or 16 bytes each, §124.12) for ring room. The shipped
 build is unchanged to the byte. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
@@ -254171,7 +254195,11 @@ w16_stubs - 3) / 4`, then falls into `w16_gate` with the program's far
 call on top, as before. The stub is never returned to. Until the S24 room
 cut it was `mov ax, k / jmp near w16_gate`, six bytes: the four-byte stub
 gave both arms 768 image bytes, for one pop and three ALU instructions a
-call. There are `W16_NBIND` = 384 stubs. The largest import list
+call. There are `W16_NBIND` = 384 stubs, **448 on `kern_mega`** (2026-12-07:
+WordPerfect 5.2 for Windows' program and its six shared-code libraries bind
+about 410 in one instance; the 64 more slots are paid for by `W16_MTXT`, a
+missing import's name, being 16 bytes on that arm instead of 24, so a
+by-name import's name is cut there, §124.12). The largest import list
 in Windows 3.0's and 3.1's own programs is Paintbrush 3.1's, 270. Slots 0–3
 are fixed, because the image names their stubs: the control procedure
 (`W16_CTLROW`), the callee's return (`W16_CBROW`), the emulator's missing
@@ -254316,6 +254344,16 @@ reads the clusters that hold only resources.
    read them there. When the tables and every segment's records together
    pass 64 KB, the program is refused: *Its tables are larger than WIN16
    can read.* Windows 3.1's largest is Windows Help again, 13 + 18 KB.
+   **On `kern_mega` a discardable segment's records stay in the file**
+   (2026-12-07): its `w16_rtoff` is `W16_RTDEF` (1; a real offset is even),
+   and the check pass and the segment's every load read its count and
+   records again into the module block's relocation room (`w16l_drecs`),
+   which is sized for the most any one of them has. Only the fixed
+   segments' records are appended to the table claim, so the 64 KB limit is
+   the tables and the fixed segments' records. WordPerfect 5.2 for
+   Windows' `WPWINFIL.EXE` has 154 KB of tables and records, 5 KB of them
+   its fixed segments'. The real-mode arm keeps every segment's records in
+   the claim, as before.
 5. The cache is freed after the last segment, and the table claim when the
    load ends, as the whole file used to be.
 
@@ -254470,7 +254508,7 @@ common half (S17), and end it with the usual toast when it reaches them.
 | `LoadLibrary`, `FreeLibrary` | 2, file not found, until a program's own DLLs load (S18); nothing to free |
 | `WNetGetCaps` and the other WNet calls (USER.512-520) | there is no network: `WNetGetCaps` answers 0 and the rest `WN_NOT_SUPPORTED` (1), what Windows answered without a network driver |
 | `OemToAnsi` | the string copied as it is: WIN16 does not translate between the OEM and ANSI sets, and what programs pass it is file names. **Until 2026-11-02 the source pointer was read through the destination's segment** (`les` of the destination took the ES the arguments are read through): Arcade's setup, copying its first file, loaded a segment register with what was there, `FAULT 0D` on kern_mega and a copy from nowhere in real mode. `AnsiToOem` is the same handler |
-| `EqualRect`, `GetAsyncKeyState` | as Windows; `GetAsyncKeyState` is `GetKeyState`'s answer |
+| `EqualRect`, `GetAsyncKeyState` | as Windows; `GetAsyncKeyState` is the BIOS's shift flags alone, without the last key message's (§124.34.4.18) |
 | `AdjustWindowRectEx` | `AdjustWindowRect`'s, and `WS_EX_DLGMODALFRAME` gives a frame the dialog frame |
 | `CreateFont` | the System font, as `CreateFontIndirect` (§124.17.1) |
 
@@ -254876,6 +254914,10 @@ need, because it is the first whose keys go to a CHILD:
   looked for the nearest window with a menu, and that window is the one sent
   `WM_INITMENU` and the chosen `WM_COMMAND`: in batch 2 they still went to
   the child, so Write's File menu opened and choosing from it did nothing.
+- **Activation across tasks** (§124.34.5): a window shown while ANOTHER task
+  has the focus takes it at once, a `WM_ACTIVATE` that arrives after another
+  task's window took it is not obeyed, and a key goes to a modal dialog that
+  has the focus whichever window is in front.
 - **Activation gives the focus** (S17 batch 2). `DefWindowProc`'s
   `WM_ACTIVATE` with `WA_ACTIVE` sets the focus to the window unless it is
   in the window already, as Windows' did, and a program's own window is
@@ -254886,8 +254928,9 @@ need, because it is the first whose keys go to a CHILD:
   Up/Down `84h`/`76h`, Alt+1 through Alt+= `78h`-`83h`, Shift, Ctrl and Alt
   with F1-F10 `54h`-`71h`, F11 and F12 `85h`-`8Ch` and an enhanced keyboard's
   Ctrl and Alt cursor keys `8Dh`-`A3h`; every one is folded to the key's own
-  scan code (`w16_scanx`) before the virtual-key table, and the modifier is
-  the shift state's, as it was already. Before, each was dropped, so Ctrl+End
+  scan code (`w16s_scanx`, part 9, since §124.34.4.18) before the virtual-key
+  table, and the modifier is the shift state's together with the one the
+  code was made with (§124.34.4.18). Before, each was dropped, so Ctrl+End
   did nothing anywhere.
 - **Alt is known by the missing character** (S20 batch 3). The shift state
   is read when WIN16 takes the key from os8088, which for a program busy in
@@ -254904,8 +254947,9 @@ need, because it is the first whose keys go to a CHILD:
 `OBM_OLD_UPARROW`, `OBM_OLD_DNARROW`, `OBM_OLD_LFARROW` and
 `OBM_OLD_RGARROW` (32765 to 32762): Windows 2's arrows, each in its box,
 15 x 15 as Windows 3.0's VGA driver had them. Calendar draws its day
-buttons with them. Any other id answers NULL, as Windows answered an id it
-did not have.
+buttons with them. Since §124.34.4.3 `OBM_CHECK`, `OBM_CHECKBOXES` and
+`OBM_LFARROW` (32760, 32759, 32750) are drawn too, for WordPerfect. Any
+other id answers NULL, as Windows answered an id it did not have.
 
 The drawings are WIN16's own, as §124.18.4's icons are: one character a
 pixel in `apps/win16/icons/obm_*.txt`, with a `bitmap <id>` line where an
@@ -255124,7 +255168,7 @@ height).
 |---|---|
 | `MulDiv(a, b, c)` | a × b / c in 32 bits, rounded half away from 0; 32767 or -32768 by the sign when it does not fit or c is 0 |
 | `GetCharWidth(hDC, first, last, lpBuffer)` | each character's advance in the System font, a word each; FALSE for a range past 256 |
-| `EnumFontFamilies(hDC, lpszFamily, lpProc, lParam)` | the procedure called ONCE, for the one family WIN16 has - the display's System font, a raster font (`RASTER_FONTTYPE`) - with a `LOGFONT` (its height and average width, bold, `VARIABLE_PITCH \| FF_SWISS`, face `System`) and a `NEWTEXTMETRIC` that is `GetTextMetrics`' answer on the procedure's stack; its answer is the answer. A family named that is not `System` has no faces: nothing is called, and the answer is 1 |
+| `EnumFontFamilies(hDC, lpszFamily, lpProc, lParam)` | the procedure called once for each face WIN16 has (§124.34.9.2) - the display's System font, then MS Sans Serif (the regular dialog face) and Courier where the display has dialog faces, all raster fonts (`RASTER_FONTTYPE`) - each with a `LOGFONT` (its height and average width, weight, pitch and family, face name) and a `NEWTEXTMETRIC` that is `GetTextMetrics`' answer in that face, on the procedure's stack, until it answers 0. A family named is that face's call alone; a name WIN16 has no face for: nothing is called, and the answer is 1 |
 | `GetTextFace(hDC, n, lp)` | `System`, cut to the buffer; its length |
 | `VkKeyScan(ch)` | the key that types it on the US layout, with Shift (1) or Ctrl (2) in the high byte; -1 for a character no key types |
 | `GetMessagePos()` | where the pointer was when the last message was handed over, the screen's y:x |
@@ -255162,12 +255206,12 @@ programs here - renamed `.EXE`, since os8088 associates `.SCR` with nothing
 | `Polygon(hDC, lpPoints, n)` | its edges in the pen, the last point joined to the first, the current point left where it was. Its inside is filled with the brush since S19b, under the DC's fill mode (§124.25.4) |
 | `GetRasterizerCaps(lp, cb)` | no TrueType: `nSize` 6, `wFlags` 0 |
 | `AnimatePalette`, `GetNearestPaletteIndex` | 0 (the palettes of §124.22.13) |
-| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0 |
+| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0. A `WH_MSGFILTER` chain is the calling task's own (since §124.34.4.6) |
 | `UnhookWindowsHook(type, lpfn)` | out of the chain; TRUE when it was in it |
 | `DefHookProc(code, wParam, lParam, lplpfnNext)` | the next hook, `*lplpfnNext`, called with them and its answer the answer; 0 when there is none |
 
 **`WH_MSGFILTER` is called.** The modal dialog loop hands each message to
-the type's front hook before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
+the type's front hook (the current task's, §124.34.4.6) before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
 `lParam` a copy of the `MSG` on the program's stack - and a TRUE answer
 takes the message; FALSE passes the copy, which the hook may have changed,
 on as the message. The savers hook it for F1. **Every other type is kept
@@ -255306,6 +255350,15 @@ directory may import one its program ships beside itself (`CMDIALOG.VBX`
 imports `COMMDLG`, `MCI.VBX` `MMSYSTEM`; those two are WIN16's own, but a
 title's own DLL need not be).
 
+4. **the folder the caller stood in**, for a `LoadLibrary` of a BARE name
+   (no drive, no folder) that none of the three holds (2026-12-07,
+   `w16l_cwdlib`): Windows' current directory, its first place, which WIN16
+   tries last so that no program that already loads pays for it.
+   WordPerfect 5.2 for Windows' `WPWIN.EXE` changes into its shared-code
+   folder (`int 21h` 3Bh) and loads `WPCSHAR1.DLL` ... `WPCSHAR6.DLL` by
+   bare name; their own libraries are then looked for beside them, as any
+   library's library is.
+
 A library loaded from either folder keeps that folder as its own (the module
 block's folder and volume, §124.26.11), so its discardable segments and its
 resources are read from it later, and not from the program's, and
@@ -255342,7 +255395,7 @@ module handle is the same value: every call that takes an `HMODULE` or an
 | +21 | the reference count; 0 = a free record |
 | +22 | hInstance: the DGROUP's paragraph |
 | +24 | the code block's paragraph (0 = no segment but DGROUP) |
-| +26 | the module record block's paragraph |
+| +26 | the module record block's paragraph (on `kern_mega` a selector into the store, §124.34.1.5) |
 | +28 | `ne_heap` |
 | +30 | 1 = its `LibMain` is still owed a call |
 | +31 | spare |
@@ -255359,7 +255412,9 @@ non-resident names' offset and length, and `ne_csip`. Then come:
   segment;
 - each segment's paragraph, 0 for a discardable one;
 - the three tables as the file has them;
-- the resource table, on a paragraph of its own (§124.23.6).
+- the resource table, on a paragraph of its own (§124.23.6). On
+  `kern_mega` it is a heap block of its own instead, and `W16LM_RTAB`
+  holds that block's paragraph (§124.34.1.5).
 
 ##### 124.23.2.1 Cycles *(2026-11-02)*
 
@@ -255545,7 +255600,7 @@ state went in with S18, in the library part:
 | `Polyline` (GDI.37) | `Polygon`'s edges without the closing one; the current point neither used nor moved |
 | `SetBitmapDimension` (GDI.163) | 0, the old dimension; nothing kept |
 | `CreateDiscardableBitmap` (GDI.156) | `CreateCompatibleBitmap`: nothing is discarded |
-| `EnumFonts` (GDI.70) | `EnumFontFamilies`' walk (§124.22.15): the System font, once |
+| `EnumFonts` (GDI.70) | `EnumFontFamilies`' walk (§124.22.15, §124.34.9.2): each of WIN16's faces, once |
 | `EnumObjects` (GDI.71) | `OBJ_PEN` and `OBJ_BRUSH`: a solid one in each of the display's sixteen colours, its `LOGPEN` (1 wide) or `LOGBRUSH` in a block on the program's stack, `(lpLogObject, lpData)` as a call into the program (§124.2.2), until one answers 0. 1 when all sixteen were called; 0 when one stopped it, or for any other type |
 
 **What Paintbrush found that was not an import.** `GetMenuString` is in the
@@ -255671,7 +255726,9 @@ gone before the answer. Gone without an answer is a Cancel.
 WIN16 has two faces (§124.22.17): the display's **System** font and the
 **dialog face**, Wine's MS Sans Serif drawn bold. `CreateFont` and the font
 dialog choose between those two and nothing else, and every size of either is
-its one strike.
+its one strike. **Since §124.34.9 there are four:** a regular-weight dialog
+face and Courier join them, `CreateFont` also reads `lfWeight` and the fixed
+pitch, and the table below is that section's for the faces it names.
 
 **A font a program makes.** `CreateFont` (GDI.56) and `CreateFontIndirect`
 (GDI.57) map the request as Windows' mapper would map it onto those two:
@@ -255732,9 +255789,9 @@ the dialog manager's modal loop: a dialog flag, `WDF_CHOOSE`, ends it on OK
 or Cancel rather than on any `WM_COMMAND`. Before it ends, the list's
 selection is written into the program's structure.
 
-**Not done, pinned:** `EnumFonts` and `EnumFontFamilies` still enumerate the
-System font alone (§124.22.15). A program reaches the dialog face by naming
-it, by asking for the Swiss family, or through `ChooseFont`. A sample of the
+**Not done, pinned:** `EnumFonts` and `EnumFontFamilies` enumerate WIN16's
+three faces (§124.34.9.2), not the bold dialog face: a program reaches that
+one by naming it bold, by asking for the Swiss family, or through `ChooseFont`. A sample of the
 face is not shown in the dialog, and there are no style or size lists.
 
 #### 124.24.6 The registration database *(S19 batch 3)*
@@ -256283,6 +256340,7 @@ the window origin, and its base clip (`w16_bcl`..`w16_bcb`, what
 | `FloodFill` (GDI.25) | `ExtFloodFill` with `FLOODFILLBORDER`: the same handler, which finds `crColor`, `y` and `x` two bytes nearer on the stack (`w16_fsh`) because there is no type word. One export row and one byte of bss; none of the reference set's programs imports it (they call `ExtFloodFill`), so it is covered by `tests/win16/memdc.c` alone |
 | `ExtFloodFill` (GDI.372) | from the point, every pixel joined to it across its four sides that is not `crColor` (`FLOODFILLBORDER`) or that is (`FLOODFILLSURFACE`), painted in the brush a row at a time; `crColor` is the nearest of the sixteen. In a memory DC its bitmap is read. **On the window's DC** the clip's rectangle of the screen is read back first (`OSAPI_GFX_SAVE`, as `BitBlt` from the window reads it) into a MASK, a bit a pixel set where the fill may go (`w16r_snap`), and each row painted is cleared in it - so how the brush looks on the adapter is never asked, and a canvas costs an eighth of a 4bpp copy. The mask is an os8088 claim of its own, out of the room the global heap leaves (`W16_ARKEEP`, §124.25.1), never a global block: an allocation there could discard a block of the program's (§124.9), which Windows' GDI never did. The seeds wait in `w16_gbuf`; a seed past its room is dropped and that part is not filled. FALSE when the point is not one to fill, the brush is not one colour, or the screen cannot be read (a hidden DC, VESA) or the mask cannot be had |
 | `CreateRectRgn` (GDI.64), `CreatePolygonRgn` (GDI.63) | a region object (`W16K_RGN`), freed by `DeleteObject`, holding ONE rectangle: the polygon's bounding box, not the polygon |
+| `CreateRoundRectRgn` (GDI.444), `CreatePolyPolygonRgn` (GDI.451), `OffsetRgn` (GDI.101), `GetRgnBox` (GDI.134), `FrameRgn` (GDI.41), `InvertRgn` (GDI.42), `GetClipRgn` (GDI.173) | the same one rectangle: a round-cornered or poly-polygon region is its bounding box; the rest are §124.34.2's |
 | `SelectClipRgn` (GDI.44) | the DC's base clip cut to the region, in device coordinates; hRgn 0 is the base clip. `SIMPLEREGION`, `NULLREGION` when nothing is left, `ERROR` for a DC or region that is not one |
 | `ExcludeClipRect` (GDI.21) | the rectangle taken out of the clip as far as a rectangle can say it: one that misses leaves it, one that covers it leaves nothing, one that crosses it from edge to edge moves that edge. A hole in the middle is not cut: the answer is `COMPLEXREGION` and drawing there is not stopped |
 | `CreateHatchBrush` (GDI.58) | a solid brush of its colour: no hatch is drawn |
@@ -256568,7 +256626,7 @@ part's gate), GetUpdateRgn in the system-library part (9). The library part
 | function | contract on Windows 3.1 | WIN16 |
 |---|---|---|
 | `GetCurrentPDB` (KERNEL.37) | the current task's PSP segment | **exact**: InitTask's own ES, the selector on the kern_mega arm |
-| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 20, the five devices and the `DOS_NFH` = 15 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`, §96.11.12). So an ask of 20 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 20. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
+| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **Windows' answer** (since §124.34.4.4): the ask, never below 20 nor above 255. The one table WIN16's DOS holds is 20 - the five devices and the `DOS_NFH` = 15 files (`apps/dos/dos.asm`, §96.11.12) - so an ask of 20 or less is met as Windows meets one under 20, with more than was asked; a larger one is told it was met, as Windows grows the table, and an open past DOS's files is refused as before. (It answered 20 whatever was asked until WordPerfect, which asks 42 and gives up on any other answer.) VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size |
 | `FreeModule` (KERNEL.46) | lowers a module's count, frees it at 0; TRUE, FALSE for a handle that is no module | **FreeLibrary's** handler on the same row shape: a library's count lowered, its WEP called and blocks freed at 0, and TRUE (`FreeLibrary`, which shares it, is void). A module that is not a library (the program, WIN16's own) is left alone, and the answer is then not defined. VBRUN300's one call ignores the answer |
 | `GetCodeHandle` (KERNEL.93) | the handle of the code segment holding a function, reloading it if discarded | **approximate**: GlobalHandle's answer for the pointer's segment when that is a block of the global heap (a library's loaded code, a module block), else the segment itself, which is what a fixed segment's handle is in real-mode Windows. A discarded segment is not loaded by this call; its thunk is (§124.26.2), and the pointer a program has is a thunk's. VBRUN300 copies its own segment 1 with it: `GetCodeHandle`, `GlobalSize`, `GlobalLock`. A library's discardable segment is a block of its own (§124.26.11), so all three answer that segment; a segment in a program's own claim answers itself, and `GlobalSize` of that is 0 |
 | `GetClassWord`, `GetClassLong` (USER.129, .131) | a class field by `GCW_`/`GCL_` index | **exact** for `GCW_STYLE`, `GCL_WNDPROC`, `GCW_CBWNDEXTRA`, `GCW_HICON`, `GCW_HBRBACKGROUND`, `GCL_MENUNAME` and `GCW_ATOM` (the atom `GetClassInfo` takes); `GCW_HMODULE` is the current program's (a class record keeps no module, so a class a library registered answers the program too); `GCW_CBCLSEXTRA` and the class extra words are 0 (RegisterClass keeps none, as `GetClassInfo` says), `GCW_HCURSOR` is 0, and a WIN16 control class or a bad window answers 0. One handler: a word's DX is 0. VBRUN300 asks `GCW_CBWNDEXTRA` (and reads its own words at the end of a window's extra bytes) and `GCL_WNDPROC` (is this window one of its own classes?) |
@@ -256843,8 +256901,9 @@ a subclassed control, which §124.13 already runs. A window that is already a
 control of some kind keeps that kind whichever entry was called.
 
 **The control's state is made at the window's `WM_CREATE`.** Windows made it
-at `WM_NCCREATE`, which WIN16 never sends, so a superclass could answer
-`WM_CREATE` itself and still have a working control. When the first message a
+at `WM_NCCREATE`, so a superclass could answer `WM_CREATE` itself and still
+have a working control. A class entry answers a forwarded `WM_NCCREATE` TRUE
+and makes nothing (§124.34.4.13), so the make stays at `WM_CREATE`. When the first message a
 `W16Q_PROG` window forwards is not `WM_CREATE`, `w16_ctlkrow` therefore runs
 the control's `WM_CREATE` first (lParam 0, as a dialog's control has it) and
 then the message; a `WM_CREATE` that refuses (no heap for the edit's block)
@@ -257051,6 +257110,14 @@ bytes), so a heap that never fills never fetches it. `LHEAP.EXE`
 block that grows in place, the same in a block whose neighbour is in use
 (on `kern_mega` it must move and keep its selector; in real mode it stops
 short with its data intact), and 70 window classes, past the class block's first 64 (§124.25.18.1).
+
+*What the fixture holds real mode to.* A locked block grows in place only
+when free room follows it. Windows 3.1 in enhanced mode extends the block's
+range under its selector and so always can (all 60 blocks, on kern_mega);
+real mode, where nothing moves, has what the arena's layout leaves after the
+block, which shrinks as the system-library part grows. `win16lheap` asks
+real mode for the block to grow and for at least 30 intact blocks, not for
+the whole 60.
 
 #### 124.25.20 Focus and enable reach the window's procedure, sent *(WIN16-NEXT `kindmsg`, DECISIONS 14:00)*
 
@@ -257705,6 +257772,10 @@ segment's number. Then:
 3. its exported prologs are patched (§124.3);
 4. its thunks are pointed at it.
 
+**On `kern_mega` the store comes first** (2026-12-10, §124.34.4.11): the
+segment's block is taken from WIN16's store, outside the map, and from an
+arena only when the store cannot hold it even after discards.
+
 **When.** At launch: the segment holding the entry point, every segment
 marked PRELOAD (`NSF_PRELOAD`, 0040h), and every kept segment. On a CPU
 the census decides for (§124.4) every discardable segment is loaded at
@@ -257741,7 +257812,7 @@ records are read:
 | the NE tables | as the loader read them (§124.20.1): the header to the farthest table, so a later load reads the segment table, the entry table, the module references and the imported names here and not from the file |
 | the relocation room | after the tables: the largest discardable segment's records, a count word and 8 bytes each |
 | the live table | 6 bytes a segment: its paragraph (0 = not loaded), its age, and its flags: discardable, kept |
-| the thunks | 8 bytes an entry ordinal (§124.26.2) |
+| the thunks | 8 bytes an entry ordinal (§124.26.2). **On `kern_mega` they are not in this block** but a block of their own outside the map (the thunk store, §124.31.3), and `w16_cthk` is its selector (`W16THK`) |
 
 The tables are at the block's offset 0, so the loader reads them with the
 NE header at `ES:0`, as it reads the file's. Measured: Write 3.0's block is
@@ -257879,7 +257950,7 @@ WIN16 did not have. They are answered as follows:
 | `EnumTaskWindows` (USER.225) | `EnumWindows`: every top-level window here is the one task's |
 | `GetTopWindow` (USER.229), `GetNextWindow` (USER.230) | `GetWindow`'s `GW_CHILD`, and `GetWindow` itself |
 | `ChildWindowFromPoint` (USER.191) | of the parent's own children, shown or not, the one whose rectangle holds the point; of two, the first in Z order, which here is the one made first (§124.22.12). The parent when only its client holds it, 0 outside it |
-| `IsZoomed` (USER.272), `OpenIcon` (USER.44) | a child's `WS_MAXIMIZE` (124.27.5) and `TRUE`: os8088 neither maximizes nor minimizes a top-level window, so `IsZoomed` answers `FALSE` for one |
+| `IsZoomed` (USER.272), `OpenIcon` (USER.44) | the window's `WS_MAXIMIZE`, a child's (124.27.5) or WIN16's own window's after `ShowWindow(SW_SHOWMAXIMIZED)` (124.34.8), and `TRUE`: os8088 does not minimize a top-level window |
 | `GrayString` (USER.185) | with no output function, the string drawn at X, Y in grey, its ink alone. Windows greys the text's cell through the brush instead. With one, the function is called `(hDC, lpData, nCount)` as a call into the program (§124.2.2), it draws in the DC's colours, and its answer is the answer |
 | `CreateRectRgnIndirect` (GDI.65) | `CreateRectRgn` of the `RECT` |
 | `PtInRegion` (GDI.161) | whether the region's rectangle holds the point, its right and bottom edges outside |
@@ -258048,12 +258119,13 @@ since its task has a stack. So a new block's live entry is marked
   the program, from another library or from WIN16, therefore needs no
   other patching, and none of the bound pointers ever names a block that
   has gone.
-- **A segment or offset alone** (types 2 and 5) to such an entry refuses
-  the importer: *A relocation WIN16 cannot apply.* A segment
-  number would be stale once the segment went, and keeping the segment
-  would mean loading it while the importer's relocations are applied, one
-  load inside another. None of the 26 folders of programs under
-  `win16ref/` has such an import.
+- **A segment or offset alone** (types 2 and 5) to such an entry takes
+  the thunk's segment or offset, as a program's own do (§124.34.4.16): a
+  pair of them to one entry builds the far pointer to the thunk. Until
+  2026-12-14 it refused the importer (*A relocation WIN16 cannot apply.*),
+  since a segment number would be stale once the segment went and keeping
+  the segment would mean loading it while the importer's relocations are
+  applied, one load inside another.
 
 **A library's exported callbacks.** A window procedure a library
 registers, a dialog procedure, a hook, a timer or an enumeration callback
@@ -258144,6 +258216,13 @@ number of discards and loads.
 
 If no LDT entry can be had, the segment is kept as before (`W16CLF_KEEP`), so
 the arm degrades to §124.26.11 and not to a refusal.
+
+**A store segment's cell** (2026-12-10, §124.34.4.11). A discardable
+segment loaded into the store (`W16CLF_STO`) is reached through its cell
+too. A stable selector is re-aimed at the store block. Any other such
+segment has a `SEG_HND` descriptor of its own in the cell for as long as
+it is loaded, freed when it goes. `w16l_stabget` answers the cell for
+either flag.
 
 **Loading at the fault.** WIN16 registers `w16_npent` as its `#NP` handler
 (`SEG_TYPE` `CX` = 3, in `w16_lend`) before **every run of the program**:
@@ -258444,7 +258523,7 @@ empty, as Windows' were until a child reached past the client.
 | `WM_MDIACTIVATE` | the child is raised, `WM_MDIACTIVATE` goes to the one leaving (wParam FALSE) and to it (TRUE) with lParam the new and the old, and it takes the focus. Both captions are repainted |
 | `WM_MDINEXT` | the top child below the active one, which goes to the bottom, or the top one when none is below, round the Z order as Wine's `MDI_GetWindow` goes; with lParam not 0 the bottom one |
 | `WM_MDIGETACTIVE` | the active child, and in the high word 1 while a child is maximized, as Windows 3.0 answered |
-| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again; the old frame menu is the answer |
+| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again (taken out of the old Window menu first, §124.34.4.10); the old frame menu is the answer |
 
 **The Z order is `W16W_SEQ`.** A child raised gets the next sequence number.
 Inside an MDI client the pointer finds the higher one where two overlap. A
@@ -258557,7 +258636,7 @@ are not followed and answer 0.
   restore box, reaches the frame as `WM_COMMAND`. `DefFrameProc` posts any
   command of `SC_SIZE` and above to the maximized child as
   `WM_SYSCOMMAND`. Restoring, minimizing or destroying the child takes both
-  items out again. The frame's title is not merged with the child's.
+  items out again. The frame's title carries the child's text, `Frame - [Child]` (124.34.8).
 - **Minimized**, a child is a 32-by-32 icon at the bottom of the client, to
   the right of those there already, 72 pixels apart, with its title under it
   in the caption's colours, cut to fit. The icon is its class's `hIcon`,
@@ -258836,7 +258915,13 @@ library at run time (§124.23.5):
 3. The new task's context is saved, and the caller's is put back.
 4. The call answers the new task's hInstance.
 
-The new program first runs when the caller next waits.
+**The new program then runs at once** (2026-12-07, `w16t_xrun`): a
+started task is given a directed yield before the call answers, so the call
+answers when the new program first waits, as Windows' did. Until then it
+first ran when the caller next waited. WordPerfect 5.2 for Windows' shared
+code (`WPCSHAR5.DLL`) starts `WPCDLL.EXE` and, as soon as `WinExec`
+answers, looks for the window `WPCDLL` registers; not finding it, it said
+*Not enough local memory* and stopped.
 
 **The file is looked for as Windows looked**, and the first place that has
 it wins:
@@ -258916,8 +259001,9 @@ left frees a claim in `w16_freeprog` and leaves a block to the arenas.
 Real mode (`kern_big`) is the plain claim: `OSAPI_MEM_P`'s `MEMP_CLAIM`.
 
 **Its first top-level window is an os8088 window of its own** (a "second
-window", `W16_MAXTOP`), titled with its text. The instance's own window
-stays the first program's.
+window", `W16_MAXTOP`), titled with its text - made when the window is, or
+at its first show when it was made hidden (§124.34.4.5). The instance's own
+window stays the first program's.
 
 #### 124.28.6 Messages between tasks
 
@@ -259292,7 +259378,7 @@ byte of it.
 | `DOS.O88` | kern_mega's `DOS.O88` hands an NE to `WIN16.O88` as kern_big's does (§124.1's launch row): `-DDOS_WIN16` joins `-DDOS_MEGA`, and `apps/dos/dosw16.inc`'s refusal of the pair goes |
 | the shipped build on kern_mega | refuses at entry, as today, but in `OS88_MEGA_REFUSE`'s words (*Use the MEGA apps disk*, §20.18), now that there is a disk to send the user to |
 | class byte | `OS88_HIGH | OS88_HIGHMEM` in the arm, nothing in the shipped build (124.31.3's last step): the image and WIN16's own plain claims may go above 1 MB, the program's memory stays below it. `tests/megahigh.txt`'s two WIN16 lines are retired |
-| the arenas | at most `W16_NARENA` = **4**, as in real mode (§124.25.1). It was 3 until 2026-11-02, because each arena is four bytes of bss; S24 batch 6 freed the bytes. The fourth is limited by the **map** rather than by RAM: the map holds 1,012 KB of virtual paragraphs (960 KB until 2026-11-04, when `W16V_LO` fell from 1000h to 0300h, §124.31.3), and the third arena takes the largest free run less 96 KB. Arcade's setup asked for 408 KB for its fourth, got it from the kernel, and the map refused it. Before the stepped floor (§124.25.1), the fall back was the request's own 52 KB: MSCOMSTF's code went into it, and its DGROUP then had nowhere to go. Stepping down by quarters finds what the map still holds. The claim count: the program, the library part and four arenas are six. A running `LoadLibrary` holds the loader part, its read cache and one table claim for each library still loading. Arcade's setup loads its six DLLs this way with no claim refused (seen 2026-11-02; the peak was not counted) |
+| the arenas | at most `W16_NARENA` = **6** since 2026-12-10, two more than real mode's 4, because the last two are the map's holes (§124.34.1.6). It was 4, as in real mode (§124.25.1), and 3 until 2026-11-02, because each arena is four bytes of bss; S24 batch 6 freed the bytes. The fourth is limited by the **map** rather than by RAM: the map holds 1,012 KB of virtual paragraphs (960 KB until 2026-11-04, when `W16V_LO` fell from 1000h to 0300h, §124.31.3), and the third arena takes the largest free run less 96 KB. Arcade's setup asked for 408 KB for its fourth, got it from the kernel, and the map refused it. Before the stepped floor (§124.25.1), the fall back was the request's own 52 KB: MSCOMSTF's code went into it, and its DGROUP then had nowhere to go. Stepping down by quarters finds what the map still holds. The claim count: the program, the library part and four arenas are six. A running `LoadLibrary` holds the loader part, its read cache and one table claim for each library still loading. Arcade's setup loads its six DLLs this way with no claim refused (seen 2026-11-02; the peak was not counted) |
 | the third arena | leaves `W16_ARKEEP` = **96 KB** of the largest free run, not 32 (§124.25.1): a part's fetch is a conventional claim on kern_mega whatever the class byte says (`op_fetch`'s DMA door), and the library part's is 62 KB. With 32 a program that made its third arena before its first library call could not fetch the part at all: MMTEST did, once S23 batch 2 took the system-library part from 33 to 34 KB, and its closing `MessageBox` ended it with *WIN16's library part could not be read* (seen 2026-11-01; 96 cured it). A constant, so no byte of either image |
 | the third arena, from the POOL | **or the pool's best run, up to `W16_ARPOOL` = 512 KB, the better** (docs/plans/MEGA-HUGE-PLAN.md F6): an arena over 64 KB is `W16VCLAIM`'s `OSAPI_MEM_HUGE`, which tries the pool first, and `MEMP_AVAIL` counts conventional memory alone - so the arena was sized from the heap it did not come from, a 4MB machine's third arena no bigger than a 640KB one's. The ask is `MEMH_AVAIL`'s DX (§50.3.5); no keep is taken off it, the pool piece holding no conventional byte; 512 KB is half the arm's 1,012 KB virtual map, so the fourth arena and the bitmaps keep the rest. A refused ask (real mode) leaves the heap's figure |
 | the census | not in the arm: it decides whether an 8088 can run a program (§124.3), and kern_mega runs on a 286 or better. `w16cens.inc`, `w16optab.inc` and their 1,012 bytes of bss are what pay for the arm's own code |
@@ -259473,6 +259559,27 @@ what the numbers mean**:
   with the fixture `OVRTEST.EXE`). No entry to be had, the block is
   answered a SUB to its claim's end, as before. A block over 64 KB is
   answered its tiles (§124.31.6).
+- **The thunk store** (2026-12-07). A module's thunks, eight bytes an entry
+  ordinal (§124.26.2), are not in the map: WordPerfect 5.2 for Windows'
+  program and six libraries have 12,700 ordinals, 100 KB of the map's
+  1,012 KB. `w16l_tnew` carves each module's thunks from one plain claim of
+  WIN16's, `w16_tsto` (`OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`, 192 KB asked
+  for, then half down to 32 KB, claimed at the first module with thunks).
+  Its first `W16TS_HDR` paragraphs are a table of `W16TS_N` = 32 rows, a
+  block's first paragraph and its paragraphs, fitted first-fit. A block is
+  answered as a `SEG_SUB` selector into the store, which `w16_cthk` (and a
+  library's `W16LM_CD + 6`) holds, and its code half (`SEG_SUBC`'s, minus
+  8: `w16l_thkcs`, kept in `W16LM_TCS`) is what a program far-calls a thunk
+  through. A module whose thunks do not fit the store, or no store at all,
+  has them in a `w16_kclaim` block instead, answered a `w16_psel` selector.
+  `w16l_tfreec` gives a block back when its module's code is freed: a row
+  of the store is found by the difference of the two `SEG_LIN` bases; the
+  selector goes with the store (§50.6.11). **Since 2026-12-09 the store
+  holds more than thunks** - the parts WIN16 keeps, the loader's kept copy
+  and each task's DOS, and since 2026-12-10 a library's module record
+  (§124.34.1.5). Since 2026-12-10 it holds discardable code too, on
+  `kern_mega` (§124.34.4.11). It has 128 rows (64 before 2026-12-10),
+  starts every block on 512 bytes and grows to 960 KB: §124.34.1.
 - **Two walk descriptors** for WIN16's own touches. Every `W16SEG` of a
   paragraph nobody asked for before is an LDT entry until its arena goes,
   and the heap's walks - a fit, a merge, a discard, a zeroing, a split's
@@ -259831,14 +259938,18 @@ byte. What else the arm does is on WIN16's side of the door:
 - **The PSP** handed to `W16DH_INIT` is the program's selector (`W16PSP`):
   the core keeps the JFT at PSP:0018 and the DTA at PSP:0080 through it.
 - **The read window** is still laid out by the core's own arithmetic, from
-  a virtual paragraph. The window is only ever LOADED (`mov es, [dos_wseg]`,
-  eight places), so after `W16DH_INIT` returns the image rewrites that one
-  cell with a selector for the same paragraph. The host part tells it where
-  the cell is: `W16DH_WSEGP`, a word the arm's host table carries after
-  `W16DH_WKB` and the real-mode one does not.
+  a paragraph WIN16 hands it: since §124.34.1 the block is in the store,
+  outside the map, so that paragraph is the window's offset INTO the block
+  (`W16DH_KB` x 64), not a virtual one. The window is only ever LOADED
+  (`mov es, [dos_wseg]`, eight places), so after `W16DH_INIT` returns the
+  image rewrites that one cell with `SEG_SUB` of the block at the offset
+  the core computed. The host part tells it where the cell is:
+  `W16DH_WSEGP`, a word the arm's host table carries after `W16DH_WKB` and
+  the real-mode one does not.
 - **The forward on the program's stack** (`w16_i21dos`) loads the block
-  through `w16_dhsel`, its data selector, kept beside `w16_dhseg` because
-  `W16SEG` needs DS = ours there and it is the program's.
+  through `w16_dhsel`, its data selector, kept beside `w16_dhseg`. Both
+  hold the store block's selector now (§124.34.1); every other load of
+  either is `W16SSEG`, a `mov`, never `W16SEG`.
 
 The memory calls that would walk an arena are not forwarded (§124.21.2), so
 `dos_arena` is never loaded into a segment register.
@@ -260849,6 +260960,2034 @@ the ones named in `AddItem`. A desktop already holding 15 shortcuts
   (423 left), +110 each, 109 of handler and entry call and 1 of bss. The
   "92" this note gave before was stale: the arm had 533 when it was
   written over.
+
+### 124.34 WordPerfect 5.2 for Windows *(WIN16-WPWIN, docs/plans/WIN16-WPWIN-PLAN.md)*
+
+What WIN16 does for WordPerfect Corporation's WordPerfect 5.2 for Windows (1993), a protected-mode-only program that runs on the `kern_mega` arm alone. The first round's changes are in the sections they amend (§124.20.1, §124.23.1.1, §124.28.5, §124.31.3); the subsections below are the second round's.
+
+#### 124.34.1 Room in the map *(WIN16-WPWIN, plan stories 1, 2 and 4)*
+
+**What filled the map** (a host-side read of WIN16's bss and every arena
+header through QMP, QEMU, 16 MB, at WordPerfect's *Not enough local
+memory*, 2026-12-09). The map held 925 of its 1,012 KB: `WPWINFIL.EXE`'s
+own claim, 155 KB, and the four arenas `W16_NARENA` allows - 32, 64, 512
+and 162 KB, 770 KB with 65 KB free across them, none of it beside
+`WPCSHAR1.DLL`'s DGROUP. In the arenas, besides WordPerfect's own segments,
+DGROUPs and resources, were WIN16's own blocks:
+
+| block | KB | holder |
+|---|---|---|
+| the system-library part (§124.24.1) | 41 | `w16_sseg` |
+| the task part (§124.28.13) | 20 | `w16_tseg` |
+| the loader's kept copy (§124.26.3) | 19 | `w16_ldk` |
+| each task's DOS and its read window (§124.21.1) | about 32 each | `w16_dhseg`, per task |
+| the libraries' module records (§124.23.2) | about 70 in all | `W16L_MREC` |
+| the System font's and the icon part | 5 and 6 | `w16_face`, `w16_icseg` |
+
+The thunk store (§124.31.3) held 100 KB of thunks outside the map already.
+
+##### 124.34.1.1 The store holds WIN16's own blocks
+
+The thunk store is WIN16's **store** now: one plain claim of WIN16's
+outside the map (`w16_tsto`, `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`), its
+blocks handed out as `SEG_SUB` selectors based in it (`w16l_tnew`, bytes;
+`w16l_tnewp`, paragraphs) and given back by `w16l_tfree`. On `kern_mega` it
+holds every block of WIN16's that is only ever LOADED, never added to:
+
+- a module's thunks, as before;
+- the parts WIN16 keeps: the system-library, task and rare parts
+  (`w16_ptin`) and the 8087 emulator (`w16x_fpin`), through `w16_pkeeps`;
+- the loader's kept copy (`w16l_keep`);
+- each task's DOS with its read window (`w16_dosup`).
+
+What stays in the global heap, and why: the System font's part, because
+the dialog face is found by adding paragraphs to it (`w16_dface`); the
+icon part (4 KB); a profile's cache; the cluster cache; and a library's
+resource table, which is reached as a virtual paragraph (`w16_rtab`). The
+module records themselves moved to the store on 2026-12-10 (§124.34.1.5).
+
+- **The store grows.** It is claimed at the first ask, 192 KB, else half,
+  down to 32 KB. A block that fits nowhere grows it by its own size and
+  64 KB more, to `W16TS_MAXP` = 960 KB at most (512 KB before
+  §124.34.4.11) (`w16l_tgrow`,
+  `MEMP_REGROW`). The claim keeps one run (§50.3.5), and when a grow moves
+  it the selectors based in it follow (§50.6.11); `w16_tsto` takes the
+  claim's first selector as the regrow answers it. A block the store cannot
+  hold is a block of the global heap, handed out as a selector all the
+  same (`w16_psel`), so its holder never sees the difference.
+- **A block starts on 512 bytes** of the store (a DOS's window is read
+  into), behind a table of `W16TS_N` = 128 rows (64 before §124.34.4.11),
+  a block's first paragraph
+  and its paragraphs, in the store's first 16 paragraphs.
+- **A holder keeps a selector**, of one kind, never handed to `W16SEG`,
+  whose map would take its number for a virtual paragraph (§124.31.3's
+  one-kind rule). Each is loaded with `W16SSEG`, a `mov` in both arms,
+  and freed with `W16SFREE`: `w16_sfree` (`w16l_tfree` through
+  `w16_ldcall`) on the arm, `w16_kfree` in real mode. `w16_pcode` takes
+  such a selector and answers the code half of a `SEG_SUBC` pair based at
+  it, so a kept part and the DOS run there.
+- **The DOS's window** is handed to the core as paragraphs into the block
+  and made a selector with `SEG_SUB` after `W16DH_INIT` (§124.31.7).
+- **The moveable handles' ages** (§124.9.1's least-recently-used order,
+  `W16_NGH` words) are in the store's header too, paragraphs `W16TS_AGE`
+  to 63, on the arm: `w16_ghasel` is a `SEG_SUB` selector to them, made
+  when the store is claimed - which `w16_load` does first, before the
+  program can ask for a moveable block. `w16_gtouch` writes an age through
+  it, `w16_gage` reads one and `w16_gage0` clears one (part 9's
+  `w16k_gnask` and `w16k_glruold` reach them by `ICALL`); with no store
+  the ages are 0, and the order is the handles' own. Real mode keeps
+  `w16_ghage` in the bss.
+- **Real mode is unchanged**, byte for byte: there each holder has the
+  `w16_kclaim` block it had, `w16_pkeeps` is `w16_pkeep`, `W16SSEG` the
+  `mov` `W16SEG` was, `W16SFREE` `w16_kfree`, and the ages are where they
+  were.
+- **What it bought** (the same read at the same wall): the arenas' free
+  room went from 65 KB to 160 KB, WIN16's blocks above having left them.
+  The map itself is no smaller - the arenas `W16_NARENA` allows had been
+  made by then, and an arena is not given back while a block is in it.
+- **Cost:** the image +74 bytes and the bss -510 (the ages); part 5 +102,
+  part 3 -3 and part 10 -41 (`W16SSEG`'s `mov` is shorter than
+  `W16SEG`'s call). No new claim: the store is the one the thunks already
+  held, with 64 rows where it had 32.
+
+##### 124.34.1.2 A library's DGROUP grows by moving
+
+A library's DGROUP is a FIXED block (§124.23.4), and §124.25.19's grow of
+a full local heap asked `GlobalReAlloc` for it with no flags: in place or
+not at all. `WPCSHAR1.DLL`'s heap starts at 26 KB with every block around
+it taken. On the arm, when the heap's selector is the block's own handle
+descriptor - which `w16_pblk` hands every library's DGROUP, and which
+follows the block when it moves - `w16s_lgrow` asks with `GMEM_MOVEABLE`
+(`w16_lkmove` shifted left once: the flag is 2), so the block may move
+like a moveable one, its locks notwithstanding. The library's DS still
+names it afterwards. Seen at WordPerfect's start: `WPCSHAR1.DLL`'s DGROUP
+grew 26 KB -> 27 -> 36 -> 46 -> 60 -> 64 KB, the last grow a move to a
+new handle, and the library went on allocating in the same DS until the
+heap was 64 KB. Real mode is unchanged: there no locked block moves.
+Cost: part 9 +5 bytes.
+
+##### 124.34.1.3 Sixteen libraries
+
+`W16_NLIB`, a program's own libraries loaded at once, is 16 (8 before).
+WordPerfect 5.2 loads seven at its start - `WPCSHAR1` to `WPCSHAR6` and
+`WPCML` - and its kit has a dozen more it loads at run time: the printer
+and display libraries (`WPWPUS`, `WPWPVGA`), the speller's and
+thesaurus's, the macro facility's and the `[WPWP-3rd]` ones `WPC.INI`
+names (`WPWCMD`, `WPWPGM5`, `WPWPSQ`). An eighth and a ninth were one
+menu away from the refusal *It needs more libraries than WIN16 holds*.
+`w16_libs` is 16 records of `W16L_SIZE` (32) bytes, +256 bytes of bss in
+both arms, which the store's ages (§124.34.1.1) pay for on the arm, and
+the image +1 (the refusal's text says 16). Every walk of the table is bounded by
+`W16_NLIB` and none assumes 8: `w16_libof`, `w16_libfind`,
+`w16l_nextmod`, `w16l_lmfirst` and the loader's own.
+
+##### 124.34.1.4 Another task's module file name
+
+`GetModuleFileName` (KERNEL.49) answered the program's own file for any
+handle that is no library's. WordPerfect's shared code asks it for the
+handle of `WPCDLL.EXE`, the task `WPWINFIL.EXE` starts, and compares that
+file's folder with its own: answered `C:\WPWIN\WPWINFIL.EXE`, it said
+*Shared Code Module Conflict: WPCSHAR1 was loaded from C:\WPC instead of
+C:\WPWIN*. Now the handle is looked up among the tasks (`w16_modof`, the
+image's): a parked task's folder, volume and 8.3 name are read out of the
+context block it is parked in (the `w16_name` range, §124.28.5), the name
+copied to `w16_tname`; the current task, or a handle that is no task's,
+answers the program's own as before. Cost: the image +88 bytes, the bss
++14 and part 3 -10 in both arms (the library lookup moved into
+`w16_modof`).
+
+##### 124.34.1.5 A library's module record is in the store
+
+On `kern_mega` a library's **module record** (§124.23.2: its header, each
+segment's paragraph, its entry table and its resident and non-resident
+names) is a block of the store (§124.34.1.1), outside the map. It was a
+block of the global heap. WordPerfect's seven start-up libraries have
+68 KB of them, `WPCSHAR3.DLL`'s alone 26.6 KB (24,881 bytes of entry
+table). Only the **resource table** stays in the heap, because
+§124.23.6's code reaches it as a virtual paragraph (`w16_rtab`, `W16SEG`).
+It is now a block of its own, 4 KB in all for the seven.
+
+- **`W16L_MREC` holds the store's selector** on the arm, one kind
+  (§124.31.3's rule), loaded with `W16SSEG` everywhere: `w16_libproc`,
+  `w16k_getmodfn`, `w16n_rset`, `w16l_drop`, LibMain's call, the resource
+  read's folder, the discard sweep's live table, and the loader's eight
+  sites. `W16SSEG` is a `mov`, shorter than `W16SEG`'s call.
+- **`W16LM_RTAB` is the table block's paragraph** on the arm, not
+  paragraphs into the record, so `w16n_rset` and `w16l_mrec` no longer
+  add the record's base. It is 0 when there is no table. A library with
+  no DGROUP still gets the block, one byte at least, because its
+  hInstance was its module record's handle and is now this block's
+  (`w16_pblk`). `w16l_drop` compares that hInstance with the block
+  instead of with the record.
+- **Made and freed in the loader part.** `w16l_mrec` makes the table
+  block first (`w16_gnew`), then the record (`w16l_tnew`, zeroed). If the
+  record fails, it frees the block. `w16l_mrfree` frees both, and
+  `w16l_unreg` uses it. `w16l_drop`'s tail on the arm is one call through
+  `w16_ldcall` to `w16l_mdrop` in part 5, which frees the discardable
+  code, the code block, the DGROUP and the record. That moves 89 bytes
+  out of part 3, which is at its cap.
+- **The store's size.** The store held 297 KB at WordPerfect's wall
+  before and holds 379 KB now. The records are 70 KB, each rounded to
+  512 bytes, and a grow adds 64 KB more than it needs. That is still under
+  `W16TS_MAXP` (512 KB), and the records take 7 of its 64 rows. A record
+  the store cannot hold is a heap block answered as a selector
+  (`w16_psel`), the same kind of value.
+- **Real mode is unchanged**, byte for byte: the record is the heap block
+  it was, and `W16SSEG` is the `mov` `W16SEG` was.
+- **Cost (the arm):** image -9 bytes, part 3 -89, part 5 +92.
+
+##### 124.34.1.6 Six arenas on the arm, stepped by eighths
+
+At WordPerfect's wall, 87 KB of the map was free and unusable:
+
+- 65 KB below the first arena, where `WPWIN.EXE`, the launcher that
+  starts `WPWINFIL.EXE` and ends, had its claim;
+- 22 KB above the last arena.
+
+All four arenas `W16_NARENA` allowed had been made, so neither run could
+become one. On the arm `W16_NARENA` is now **6** (real mode keeps 4).
+
+- **Cost:** 8 bytes of bss. Every walk of the arenas is bounded by the
+  constant in an immediate, so no code changes.
+- **The claims are the pool's.** An arena over 64 KB is an
+  `OSAPI_MEM_HUGE` claim, and one of 64 KB or less goes to the pool first
+  (`OS88_HIGHMEM`). Both are pool blocks, which `MX_NBLK` (96) bounds for
+  the whole machine, not §50's twelve claims an owner. At the wall WIN16
+  held two conventional claims, so the transient claims of a
+  `LoadLibrary` (§124.25.1's count) are not put at risk.
+- **The map's rows** are `W16V_N` = 10. Six arenas and the two programs
+  that may hold a claim (§124.28.5) take eight, which leaves two for a
+  large DIB's bits (§124.15.2). When those are taken, the bits fall back
+  to the heap, as before.
+- **Eighth steps.** A fifth or sixth arena is what one of the map's holes
+  holds. The floor is tried and then stepped down to the request. On the
+  arm a step takes **an eighth** off, not a quarter (`w16_garena`, +2
+  bytes). With quarters the 65 KB hole got a 53 KB arena; with eighths it
+  gets 61 KB. A failed try is a claim that is made and given back, and
+  there is at most one round of them for each arena made.
+- **An arena is still made when a request finds no fit**, before anything
+  is discarded (§124.25.1), and an arena that becomes wholly free is
+  still given back.
+
+**What 124.34.1.5 and 124.34.1.6 bought.** Both builds were read the same
+way, by a host read of the map and the arenas through QMP, at the same
+wall (WordPerfect's frame with its first WPCSHAR1 error box behind it,
+QEMU, 16 MB, after `WPWIN.EXE` had ended). The probe was a debug build's
+key, run there and then removed.
+
+| | before | after |
+|---|---|---|
+| the map | 925 of 1,012 KB, 87 KB free that no arena could take | 939 KB, 73 KB free, and two arena slots for it |
+| the fourth arena | 162 KB (quarter steps in a 184 KB run) | 176 KB (eighth steps) |
+| the arenas' free room | 159 KB | 235 KB |
+| the largest free run | 69 KB | 98 KB |
+| the largest one `GlobalAlloc` (the probe: `w16_gnew` by halving, discarding as it does) | 69.1 KB | 98.9 KB |
+| 32 KB `GlobalAlloc`s granted in a row, then freed | 3 (96 KB) | 7 (224 KB): a fifth arena was made in the 65 KB run and given back when they were freed |
+
+##### 124.34.1.7 The store is empty when the last program ends
+
+On `kern_mega` the store (§124.34.1.1) holds blocks of WIN16's that the
+arenas used not to: a module's thunks, a library's module record, a
+discardable code segment (§124.34.4.11), the kept copy of part 5 and, since
+§124.34.1.8, a task's missing-import names. An arena goes back whole at the
+end of a program (`w16_gfreeall`); a store block does not, and `w16_freeprog`
+zeroed the library records ("their blocks go with the arenas") without
+giving theirs back. The blocks stayed in the store, and so did the program's
+own thunks, its stable selectors (§124.26.12) and its loaded code, because
+`w16t_codefree` runs for a task that dies with others left (`w16t_end`),
+never for the last.
+
+Every kind of block, who frees it, and when:
+
+| block | made by | freed |
+|---|---|---|
+| a module's thunks (`w16_cthk`) | `w16l_cmod` | with its module block: `w16l_cfreeall` (library end), `w16t_codefree` (a task's end), **`w16l_endall`** (the last program) |
+| a discardable code segment (`W16CLF_STO`) | `w16l_cstore` | `w16l_segdrop` (discarded), `w16t_codefree`, `w16l_cfreeall`, **`w16l_endall`** |
+| a library's module record (`W16L_MREC`) | the library's load | `w16l_mdrop` (its count 0), **`w16l_endall`** (the last program) |
+| the kept copy of part 5 (`w16_ldk`) | `w16l_keep` | **`w16l_endall`**, last |
+| a DOS with its window, a kept part, the 8087 emulator, the USER heap | `w16_dosup`, `w16_pkeeps`, `w16x_fpin`, `w16_mheap` | as before: `w16_dosend`, `w16_ptdrop`, `w16x_end`, `w16_icend` |
+| a task's missing-import names | `w16_missbind` | `w16l_mtxfree` (task end and last program) |
+
+**`w16l_endall`** (part 5, near, called by `w16_freeprog` last, through
+`w16_ldcall`, on the arm only): each library record that holds a module
+record goes through `w16l_mdrop`; the current module's block, if there is
+one, through `w16l_cfreeall` (its thunks, descriptors and loaded code); the
+task's names through `w16l_mtxfree`; and last the kept copy itself. Freeing
+the copy the routine runs in is safe because `w16l_tfree` only marks the
+block's row free: its selector is based in the store claim and stays valid
+until the routine returns (§50.6.11). `[w16_ldk]` is 0 afterwards, so the
+next program fetches part 5 afresh, with a bind table of its own, instead of
+keeping the last program's.
+
+**Measured** (a debug build of the arm's store: the rows in use and the
+paragraphs they hold, read from the table at the store's first paragraph):
+
+A debug probe (`W16DEFS=-DW16_STODBG`, not shipped) writes the rows in use
+and each row's start and paragraphs to port E9h (QEMU `-debugcon`) at the
+start of every `w16_load` (`B`) and at the end of `w16_freeprog` (`E`).
+`DLLUSE.EXE` (W16DLL.DLL and W16DLL2/3 loaded, `make win16fixtures`),
+kern_mega, QEMU 16 MB, the program ended with Enter:
+
+| | rows at `B` | rows at `E` |
+|---|---|---|
+| before (a8dcb0b64 plus the probe) | 0 | **1** (a library's module record, 10 paragraphs) |
+| after | 0 | **0** |
+
+`MSDOS.EXE` (Windows 3.0's, two imports WIN16 lacks, so its names are in
+the store) ended with File > Exit: 0 rows at `E`. WordPerfect itself
+cannot be ended today (its system-modal box, wall 12, is up), so its start
+only shows the growth: 0 rows at the launcher's load, 16 at WordPerfect's
+and 24 at the next.
+
+##### 124.34.1.8 The missing-import names are in the store on the arm
+
+`w16_mtxt` (`W16_NMISS` x `W16_MTXT` bytes) is a block of the store on
+`kern_mega`, and `W16_NMISS` is **64** there again (§124.34.4.7 took it to
+32 to pay for the larger GDI tables).
+
+- **A selector in the context.** `w16_mtxs` (2 bytes of bss) takes `w16_mtxt`'s
+  place in the range of §124.28.2's context list that begins at `w16_nmiss`,
+  so each task has a block of its own, as it had names of its own.
+- **Made at the first missing import** (`w16_missbind`): `w16l_tnew` of
+  `W16_NMISS * W16_MTXT` bytes, 1,024 on the arm, two 512-byte units of the
+  store, zeroed. A program with no missing import makes no block. A refused
+  bind (no block) counts as the table being full (§124.12's refusal).
+- **Given back** at the task's end (`w16t_end`) and at the last program's
+  (`w16l_endall`), with `[w16_nmiss]` = 0, so a program started in the same
+  instance names its imports into a fresh block.
+- **Reading a name:** `w16_mslot` answers the slot's OFFSET in the block
+  (DI = slot * 16); the sites read it as `ES:DI` with ES = `[w16_mtxs]`
+  (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
+  name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
+  is `w16_mtxt`'s address, the segment DS.
+- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
+  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
+  selector would need the descriptor tables. A trace build already trades
+  `W16_NMISS` for its ring's room (§124.17.4).
+
+**Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
+(`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot
+table that was there); image 38,920 -> 38,967 (+47: `w16_freeprog`'s two
+calls, the names' free at a task's end, `w16_missed`'s copy loop); image +
+bss 64,990 -> 64,527, **497 bytes spare** under `APP_MAX_SIZE` (was 34).
+Part 5 19,668 -> 19,818 (+150: `w16l_endall`, `w16l_mtxget`,
+`w16l_mtxfree`, and `w16l_missslot`'s 64 bytes); part 3 and part 9 are
+unchanged (64,635; 42,876). Real mode is **byte-identical** (`WIN16.O88`
+compares equal): every change is under `PKG_MEGA` or `W16_MSTO`.
+
+#### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
+
+WordPerfect's EXE and its WPCSHAR/WPCPRINT libraries import fifteen GDI functions WIN16 did not have, and one by name. Their handlers are PART 9's (§124.24.1), in `w16wpgdi.inc` (`W16SYS`, near, ending in `ret`; the image is `ICALL`, the library part `SLCALL`); their export rows follow `CombineRgn`'s in `w16api.inc`. They keep no state of their own: **0 image and 0 bss bytes** for the code (the by-name row below is 16 image bytes, §124.34.2's cost line). A region is still ONE rectangle (§124.25.6): a round-cornered or poly-polygon region is its bounding box, as `CreatePolygonRgn`'s is, and no call here makes a region that is more than a rectangle.
+
+| call | what WIN16 does |
+|---|---|
+| `FrameRgn` (GDI.41) | the region's rectangle (logical) framed in the brush: four `FillRgn`-style strips, `nWidth` wide at the sides and `nHeight` tall at the top and bottom, cut to the DC's clip, in the brush's colour (not under the ROP, as `FillRgn`). TRUE; FALSE for a DC or region that is not one; a width or height of 0 or less draws nothing and is TRUE |
+| `InvertRgn` (GDI.42) | `w16_gfill` with `W16_XOR` over the region's rectangle (the colour inverted), TRUE; FALSE for a DC or region that is not one |
+| `OffsetRgn` (GDI.101) | the rectangle moved by `x`, `y`; its type (`NULLREGION` when it is empty, else `SIMPLEREGION`), 0 (`ERROR`) for a handle that is not a region |
+| `GetRgnBox` (GDI.134) | the rectangle into the RECT, 0, 0, 0, 0 when it is empty; its type; 0 (`ERROR`) for a handle that is not a region |
+| `GetClipRgn` (GDI.173) | 0 ("no clip region") while the DC's clip is the one it was made with; once `SelectClipRgn` or `ExcludeClipRect` has changed it, a NEW region holding the clip, in the DC's own coordinates as `SelectClipRgn` reads them. It is the program's to delete, where Windows' was the DC's; but `W16_NOBJ` objects are few (16, 52 on kern_mega), so an unchanged clip makes none. The DC must be the open one, else 0 |
+| `CreateRoundRectRgn` (GDI.444) | `CreateRectRgn` of the four corners; the rounding is not kept |
+| `CreatePolyPolygonRgn` (GDI.451) | the box all the points of all the polygons fit in, right and bottom one past the points, as `CreatePolygonRgn`'s: the counts are added and the points taken as one run (`w16g_polyrgn.chk`). 0 when there are none |
+| `PolyPolygon` (GDI.450) | `Polygon` (GDI.36) for each polygon in turn, each filled under the DC's polygon-fill mode and outlined in the pen. The call's frame is reused: `Polygon`'s arguments (`nCount`, `lpPoints`, `hDC`) are this frame's from +4 on, so each polygon's count is written to +4, the points moved on, and `Polygon` run with `[w16_psp_]` moved by 4; the three words it overwrites are put back. TRUE |
+| `CreateDIBPatternBrush` (GDI.445) | WIN16's brushes are a colour, not a pattern (§124.25.6), so a SOLID brush of one colour of the packed DIB: a 1bpp pattern's the entry the majority of the set bits of its first eight rows' first bytes picks, a 4 or 8bpp one's colour table entry 0, a 24bpp one's first pixel, and mid grey for `DIB_PAL_COLORS`, another depth, a header shorter than 40 bytes or a block too short to hold what is read (the read is bounded by the block's size, as a selector's limit is on `kern_mega`). 0 for a handle that is not a block. A pattern that is one colour (WPGDI's) draws exactly; WordPerfect's greys draw as the colour of the larger share of their bits |
+| `GetBkMode` (GDI.76), `GetPolyFillMode` (GDI.84), `GetMapMode` (GDI.81) | what the open DC's `SetBkMode`, `SetPolyFillMode` and `SetMapMode` kept; for another DC or none open, what a DC begins with (`OPAQUE`, `ALTERNATE`, `MM_TEXT`), since the Set's keep nothing for them; a kept 0 (the window DC's polygon-fill mode before a memory DC has been made, which `w16_dcdef` does not set) is the default too |
+| `SetMapperFlags` (GDI.349) | the old flags, 0: none are kept (the font mapper is one face, §124.17.2) |
+| `SetPaletteEntries` (GDI.364) | the entries of a made palette (§124.25.8) from `iStart` replaced by the program's, as many as the palette has; the count set. 0 for the stock palette or a handle that is not a palette. Nothing is repainted: no palette is realized |
+| `ResetDC` (GDI.376) | the hDC, unchanged; the DEVMODE is not read |
+| `SELECTOBJECT` by name | WPCSHAR1.DLL imports GDI's `SelectObject` by name; `w16_bynm` (§124.5.2) binds it to GDI.45 |
+
+**Cost.** Part 9: +1,331 bytes real mode, +1,336 `kern_mega` (budget 6 KB each); the loader part's export rows +135 / +135; image +16 on both arms (the `w16_bynm` row is in `.text`, where the loader reads it through DS), bss 0. **Covered by** WPGDI.EXE (`tests/win16/wpgdi.c`, the `win16wpgdi` row), which calls each function and names each check that fails.
+
+#### 124.34.3 What WordPerfect imports from USER, KEYBOARD, KERNEL and GDI's spooler *(WIN16-WPWIN, user)*
+
+WordPerfect, its DLLs and its printer driver `WPCPRINT.DRV` bind sixteen
+calls WIN16 lacked. Six have a handler of their own in part 9
+(`apps/win16/w16wpusr.inc`, prefix `w16wp_`); the other ten are rows on a
+handler that already answers as they should. Their rows stand beside their
+neighbours' in `w16api.inc`. No image or bss byte on either arm. Part 9
+grew by 658 bytes on both (real mode 18,418 -> 19,076, kern_mega 39,991 ->
+40,649).
+
+| call | the answer |
+|---|---|
+| `GetSysModalWindow` (USER.189) | 0 (`w16_ans0`). WIN16 has no system-modal window (`SetSysModalWindow` is `w16_ans0` too) |
+| `GetMenuCheckMarkDimensions` (USER.417) | the DWORD 000A0008h: the check `w16menu.inc` draws is 8 by 10 (124.11) |
+| `SetMenuItemBitmaps` (USER.418) | TRUE (`w16_ans1`), the bitmaps ignored: the standard check mark is drawn, as before |
+| `IsCharLower` (USER.436) | TRUE for the low byte in a-z, 83h, 9Ah, 9Ch, 9Eh and DFh-FFh but F7h: `IsCharAlpha`'s ANSI set (124.25.10), its lower half |
+| `ToAscii` (KEYBOARD.4) | the count, 1 or 0, and the character stored as a word at `lpChar`; see below |
+| `LocalFlags` (KERNEL.12) | 0: the local heap keeps no lock count (`LocalUnlock` answers 0, 124.9) and has no discardable blocks |
+| `FindAtom` (KERNEL.69) | `GlobalFindAtom`'s handler: there is the one atom table (124.25.10), so a local and a global atom of a name are one |
+| `GetAtomHandle` (KERNEL.73) | the atom itself when it is in the table's range (0C000h + the place), else 0. An atom is not a local handle here, so `LocalLock` of the answer is 0; the table is the task part's and is not read |
+| `UnregisterClass` (USER.403) | see below |
+| `SetParent` (USER.233) | see below |
+| `OpenJob` (GDI.240), `WriteSpool` (241), `CloseJob` (243), `DeleteJob` (244), `StartSpoolPage` (246), `EndSpoolPage` (247) | SP_ERROR, -1 (`w16_ansm1`): there is no spooler, so a print attempt fails at its first call and the program's own error path runs. `GetSpoolJob` (245) stays 0 |
+| `WriteDialog` (GDI.242) | IDCANCEL, 2 (`w16_ans2`): the message is not shown and the job is given up |
+
+`ToAscii` reads the virtual key and the state table (Shift 10h, Ctrl 11h,
+Caps Lock 14h, high bit or bit 0 as Windows reads them; a NULL table is
+none held) and answers the US layout's character, the one `TranslateMessage`
+posts for the same key (124.8): a letter lower case, upper with Shift xor
+Caps Lock, 1-26 with Ctrl; the digits and Shift's symbols; the keypad's
+digits and `*+-./`; the punctuation keys BAh-C0h and DBh-DEh with Shift's
+character, and Ctrl+`[ \ ]` 1Bh-1Dh; Space, Backspace, Tab, Return, Escape
+as themselves. No character (0) for the rest - function and cursor keys,
+Ctrl and a digit - and for a key-up (bit 15 of wScanCode). There are no
+dead keys, so the count is never 2 or negative. `wFlags` and the scan code
+are not read.
+
+`UnregisterClass` takes the class `w16_findcls` finds for the caller - its
+task's own, or a global one (124.28.3) - and refuses (FALSE) when any window
+in use is of it (`W16W_CLS`) or the name is none, an atom or one of WIN16's
+own controls', which are not in the class table. Otherwise it zeroes the
+record's name, which is a free slot for `w16s_clsadd` (124.25.18.1): TRUE,
+and a second call FALSE. `hInstance` is not read: an instance is a task here
+and a class belongs to its task. The class's atom (0C000h + its index)
+becomes stale, as it does in Windows.
+
+`SetParent(hWnd, hWndNewParent)` moves a child (`WS_CHILD`) in the window
+tree (124.8): `W16W_PARENT` is the new parent's HWND; the window keeps its
+rectangle in the parent's client coordinates, as Windows does; its
+`W16W_SEQ` is a new one, so it is on top of its new siblings; the old
+parent's area it covered and the new parent's area it covers are invalid and
+erased (`w16_uncover`, once before and once after), and so is the child, with
+its own children (`w16_invaltree`), its frame owed. A top-level window is not
+a child, and moving it into one or a child out to the desktop would change
+its os8088 window, which WIN16 does not do; nor can a child hang on the
+desktop, which has no window record. So the answer is 0, and nothing is
+changed, for: a window that is not one, or is not `WS_CHILD`; hWndNewParent
+NULL or not a window; hWndNewParent the window itself or one of its
+descendants (a loop). Otherwise the answer is the old parent's HWND. No
+message is sent: Windows sends none either, bar `WM_CHILDACTIVATE`.
+
+Covered by `win16wpusr` (`tests/win16wpusr.py`, `tests/win16/wpusr.c`).
+
+#### 124.34.4 Toward WordPerfect's editor *(WIN16-WPWIN, push)*
+
+The walls WordPerfect met after its imports were all answered (§124.34.2,
+§124.34.3), in the order it meets them, each with what WIN16 does now. The
+handlers are part 9's (§124.24.1), in `apps/win16/w16wpwin.inc` unless a
+subsection names another file.
+
+##### 124.34.4.1 The menu-popup window, class #32768
+
+Windows 3.1 keeps one window of the system class `#32768` from its start:
+the window a popup menu is shown in, hidden while no menu is open.
+`WPCSHAR1.DLL`'s start, run in the `WPCDLL.EXE` task, asks
+`FindWindow("#32768", NULL)` for it, keeps the answer, and registers its
+own class `WpMenuMonitorWnd` (string 0A001h); answered 0, it gives up, and
+`WPCSHAR5.DLL` says *Not enough memory to load the WPCSHAR?.DLL file(s)*.
+Its menu code asks the same window again while a menu is open, and reads
+its client rectangle in screen coordinates (`GetClientRect`,
+`ClientToScreen`). WIN16 draws a popup inside the window it belongs to
+(§124.11) and has no such window, so:
+
+- `FindWindow` answers `W16_HPOPW` (1FF8h, below the first HWND
+  `W16_HWND0`, beside the desktop's `W16_HDESK`, §124.15.3) when the class
+  is `#32768` - by name, case blind, or as the integer atom 32768
+  (`MAKEINTATOM`, segment 0) - and the title is NULL. With a title it is
+  not found: the window has none.
+- It is a window WIN16 keeps no record of, like the desktop's: a call
+  that looks a window up finds none, so `GetClientRect` answers an empty
+  rectangle and `ClientToScreen` leaves the point as it was - what a
+  hidden menu window that has shown no menu answers.
+- `FindWindow` itself moved from the image to part 9 with this change
+  (`w16u_findwnd`, and its title compare, which was `w16_fwcmp`).
+
+Cost: the image -204 bytes in both arms; part 9 +285 (kern_mega 41,990 ->
+42,275; real mode 20,407 -> 20,692); bss 0.
+
+##### 124.34.4.2 A class name longer than sixteen characters
+
+WIN16 keeps a class name in sixteen bytes, upper case (§124.8, §124.23.8),
+and kept a longer one's first sixteen. `WPCSHAR1.DLL` registers
+`DBM_WPNameSearchListBox` and `DBM_WPNameSearchPopup`, alike in their first
+sixteen, so the second `RegisterClass` found the first's name and was
+refused, and `WPCDLL.EXE`'s start failed. Windows compares the whole name.
+
+`w16_farname` (w16user.inc) now keeps a name of up to sixteen characters
+as before. A longer one keeps its first fourteen, and the last two bytes
+are a hash of the rest, from the fifteenth character to the end. The hash
+starts at 0; for each character, case blind (`AND 0DFh`), it is rotated
+left by three and the character is XORed into its low byte. Both bytes
+then get their top bit (`OR 8080h`), so a hashed name is never equal to a
+name of sixteen characters or fewer. Two long names alike in their first
+fourteen are told apart unless their tails hash alike. `GetClassName` of
+such a class answers the kept bytes, not the name the program gave.
+
+Cost: the image +37 bytes in both arms (kern_mega 38,842 -> 38,879; real mode
+36,708 -> 36,745); bss and every part 0.
+
+##### 124.34.4.3 Three more system bitmaps
+
+Windows 3.1's display driver has `OBM_CHECK` (32760), `OBM_CHECKBOXES`
+(32759) and `OBM_LFARROW` (32750). `LoadBitmap(NULL, id)` answered NULL
+for each (§124.22.7), and WordPerfect's shared libraries treat a NULL as a
+failed start:
+
+- `WPCSHAR1.DLL`'s dialog manager loads `OBM_CHECK` for its menus and
+  `OBM_CHECKBOXES` for its check boxes. Its start, in the `WPCDLL.EXE`
+  task, failed and unregistered every class it had made.
+- `WPCSHAR5.DLL`'s start loads `OBM_LFARROW` and reads only its size
+  (`GetObject`), for its scroll buttons. Failing, it cleared the handshake
+  `WPWINFIL.EXE` waits on, which then said *Unable to execute WPCDLL.EXE*.
+
+They are drawn in the same form as §124.22.7's, 1 bit a pixel, at Windows
+3.1's VGA sizes:
+
+| bitmap | id | drawing |
+|---|---|---|
+| `OBM_CHECK` | 32760 | 8 x 10: the menu check mark WIN16 already draws (`w16_mchk`) |
+| `OBM_CHECKBOXES` | 32759 | 52 x 39: four across and three down, each 13 x 13. The rows are a check box, a radio button and a 3-state box (grey check). The columns are empty, checked, pushed, and pushed and checked |
+| `OBM_LFARROW` | 32750 | 17 x 17: a scroll-bar button with its left arrow |
+
+The files are `apps/win16/icons/obm_check.txt`, `obm_checkboxes.txt` and
+`obm_lfarrow.txt`, listed in `tools/w16icon.py`'s `BITMAPS`.
+
+Cost: part 6 +768 bytes (4,182 -> 4,950); the image, bss and every other
+part 0.
+
+##### 124.34.4.4 SetHandleCount answers the ask
+
+`SetHandleCount` answered 20 whatever was asked (§124.25.15), which was the
+size of the one handle table WIN16's DOS has. `WPWINFIL.EXE` asks for 42
+and stops at *Cannot initialize* unless it is told 42. Windows grows the
+task's table to the ask and answers it, never fewer than the 20 a PSP
+starts with and never more than 255. WIN16 now answers the same: the ask,
+clamped to the range 20 to 255. The table does not grow. An open past
+DOS's fifteen files is refused as it always was, and WordPerfect never
+holds that many.
+
+`win16vbuser`'s `SetHandleCount(10)` still reads 10 or more, and its
+`SetHandleCount(500)` reads fewer than 500.
+
+Cost: part 10 +26 bytes in both arms (kern_mega 18,854 -> 18,880; real mode
+17,768 -> 17,794); the image, bss and every other part 0.
+
+##### 124.34.4.5 A top-level window made hidden has no os8088 window until shown
+
+Every top-level window after the first got an os8088 window of its own as
+soon as it was made (§124.8, `W16_MAXTOP` = 4 of them). WordPerfect makes
+three hidden top-level helpers before its first dialog: `WPCDLL.EXE`'s
+`DDEINFO` and `CLPWINDOWCLASS` windows, and the copyright box. These are
+never shown, or shown late. So the fifth top-level window, the dialog
+manager's first dialog, found no title buffer and was refused. Its
+`DialogBoxParam` answered -1, and WordPerfect said *Cannot load resource*,
+then *Cannot display Ruler*, then *Cannot initialize*.
+
+A second top-level window made **without** `WS_VISIBLE` now gets no os8088
+window when it is made: its record's `W16W_OSW` is 0. It gets one at its
+first show (`w16_oswneed`, from `ShowWindow` and `w16_showwnd`), at the
+place and size its record has by then. A helper that is never shown never
+takes one of the four. Until it is shown:
+
+- `GetWindowRect` answers its client from the record, out by the frame an
+  os8088 window would add (`w16_oframe`).
+- `GetClientRect` already read the record.
+- Drawing into it draws nothing, because it is not visible (§124.22.6).
+- `w16_origin` answers it as not visible, as it does for §124.23.8's helper
+  that has no os8088 window.
+
+The first top-level window still takes WIN16's own window, shown or not
+(§124.8, §124.23.8), and one made visible gets its window when it is made,
+as before.
+
+Cost: the image +68 bytes in both arms (kern_mega 38,879 -> 38,947; real mode
+36,745 -> 36,813); bss and every part 0.
+
+##### 124.34.4.6 A WH_MSGFILTER hook is its task's
+
+`SetWindowsHook` kept one chain per hook type for the whole instance
+(§124.22.16). `WPCSHAR1.DLL` is shared by `WPWINFIL.EXE` and `WPCDLL.EXE`,
+and each task sets the DLL's one message-filter procedure. It keeps each
+task's answer, the next hook, in a record of its own and calls it through
+`DefHookProc`. With one chain, the second task was told that the first's
+hook, the same procedure, was its next. The procedure then called itself
+through `DefHookProc` until the task's stack ran out. The C runtime's stack
+check then ended the task (*C RUNTIME ERROR*, `FatalAppExit`), or a #GP at
+`WPCSHAR1` segment 8 closed WIN16.
+
+Windows 3.1 makes `WH_MSGFILTER` the one hook type that `SetWindowsHook`
+installs for the calling task alone (Wine's `SetWindowsHook16`). WIN16 now
+does the same:
+
+- A hook's key in `w16_hooks` is its type, as before. A `WH_MSGFILTER`
+  hook's key also carries its task, the task's owner byte (`w16_cur` + 1)
+  in the high byte (`w16u_hkkey`). `SetWindowsHook` answers the front of
+  the caller's own chain, and `UnhookWindowsHook` finds the hook by that
+  key.
+- The modal dialog loop calls the current task's chain (`w16d_mhook`).
+- A task that ends takes its own `WH_MSGFILTER` hooks with it
+  (`w16t_end`), as well as any hook whose procedure is in its segments.
+  An ended task's index can be reused, so without this a new task would
+  inherit the dead one's chain.
+
+Every other type is still one chain for the instance, as Windows' system
+hooks are, kept and not called. `SetWindowsHook`, `UnhookWindowsHook` and
+`DefHookProc` moved from the dialog part, which is full, to part 9.
+`w16u_hookof`, which the dialog loop also calls, stays in the dialog part.
+
+Cost: part 3 -300 bytes, part 9 +287 and part 10 +9, in both arms (kern_mega
+part 3 64,987 -> 64,687, part 9 42,275 -> 42,562; real mode part 3 64,170
+-> 63,870, part 9 20,692 -> 20,979); the image and bss 0.
+
+##### 124.34.4.7 kern_mega's object and bitmap tables are WordPerfect's
+
+WordPerfect's ruler is made at its start. Its setup loads the ruler's
+bitmaps and makes its brushes, and when either fails it unregisters the
+ruler's window classes and says *Cannot display Ruler. The most probable
+cause is insufficient memory.* The 17th `LoadBitmap` and the 17th
+`CreateSolidBrush` failed, because `W16_NBMP` and `W16_NOBJ` were 16. They
+were measured on an arm with room for 80 objects and 64 bitmaps: at the
+splash, before the ruler, 48 objects (brushes, pens and
+regions) and 38 bitmaps are alive.
+
+On kern_mega `W16_NOBJ` is now 52 and `W16_NBMP` is 42, which leaves four
+of each over the splash's count. An object slot costs 11 bytes of bss
+(`w16_objk`, `w16_objc`, `w16_objw` and `w16_orgn`'s 8) and a bitmap slot
+12 (`w16b_seg` to `w16b_mono`). Bitmap handles are `3300h` + 2 × slot below
+`W16_HSYSICO`'s `3380h`, so 64 slots stay the limit.
+
+The arm pays with `W16_NMISS`, the missing imports a program may bind
+before its load is refused (§124.3), halved to 32. A slot costs 16 bytes
+of bss in `w16_mtxt` and two in `w16l_missslot` in part 5. `w16_mtxt` is
+part of each task's context block, so every task's context claim shrinks
+by 512 bytes too. WordPerfect's own modules and DLLs ran with 16. Moving
+`w16_mtxt` into the store instead (D7's preference) needs a per-task block
+with its own lifetime, an ES-addressed name at all three sites, and the
+host readers `w16trace.py` and `w16miss.py` to follow a protected-mode
+selector out of a memory dump. That is more code and risk than the bytes
+justify.
+
+§124.34.1.8 later did move `w16_mtxt` into the store, and `W16_NMISS` is
+64 on kern_mega again. The halving described above is history.
+
+Real mode keeps 16, 16 and 64: WordPerfect does not run there.
+
+Cost on kern_mega: bss 25,872 -> 26,068 (+196: objects +396, bitmaps +312,
+missing names -512), image 0, part 5 -64; image + bss 64,988 of 65,024.
+Real mode 0.
+
+##### 124.34.4.8 LoadMenuIndirect reads the program's selector on kern_mega
+
+`WPWPUS.DLL` keeps its menus as resources of its own type, `107h`. The
+program locks one with `LockResource` and hands the pointer to
+`LoadMenuIndirect`. On kern_mega that pointer's segment is the selector
+`GlobalLock` gave the program (§124.31.3). The parser read it through
+`W16SEG`, which takes a virtual paragraph and passes anything outside the
+map through unchanged. The selector's value lay inside a claim's virtual
+range, so it was taken as a paragraph and the parser read unrelated memory.
+It saw zeros as separators and then the bytes of other data as popups,
+nested one level deeper for each, until WIN16's stack ran out. The result
+was the kernel's *STACK OVERFLOW* panel or a #GP in a later
+`W16SEG es, [w16_rtab]`.
+
+`LoadMenuIndirect` now turns the segment it is given into WIN16's value
+with `W16PIN` (`w16_pin`), as other calls that take a program's segment do.
+On the arm that is the selector's virtual paragraph, and in real mode no
+code is added. `LoadMenu`'s own template stays a virtual paragraph, as before.
+
+Cost: kern_mega part 3 64,614 -> 64,624 (+10); real mode 0; image and bss 0.
+
+##### 124.34.4.9 kern_mega's USER heap is 32 KB, in the store
+
+WordPerfect's main menu, `WPWPUS.DLL`'s resource `107h`/1, is 336 items in
+42 menus. Its records, items and labels take about 10.4 KB of the USER
+heap, which also holds window texts. The heap was 8 KB, so `LoadMenuIndirect`
+stopped at template offset `0D13h` and answered 0. `MnuSynchronizeMenu`
+was then never reached, and `WPCSHAR1`'s `MnuLoadDefMenu` fell back to type
+`101h`, name 1. No module of WordPerfect's has that resource, so it said
+*Unable to load the keyboard file*, first for the keyboard named in
+`WPWP.INI` and then for `*`, the built-in one.
+
+A 16 KB or 32 KB heap taken from the global heap made WordPerfect fail
+earlier, with *Not enough memory*. Its arenas had no room left for it.
+On kern_mega the heap is now a block of the store, like a library's module
+record (§124.34.1.5). It is outside the map, so it costs the arenas nothing.
+
+- **Size:** `W16_MHEAPB` is 32 KB on the arm. Real mode keeps its 8 KB fixed
+  global block.
+- **Allocation:** `w16_mheap` asks `w16l_tnew` (through `w16_ldcall`), which
+  returns the block's selector, zeroed. The local heap is laid on it as
+  before.
+- **Release:** `w16_icend` gives the block back with `w16_sfree` as the
+  program ends. The library part that holds the menu code stays loaded until
+  `w16_freeprog`'s `w16_dlgout`, which runs after that call, so a heap
+  exists only while that path can free it.
+
+Cost: kern_mega part 3 64,624 -> 64,631 (+7); real mode 0; image and bss 0.
+
+##### 124.34.4.10 `WM_MDISETMENU` writes the client's record, not WIN16's data
+
+WordPerfect's main window sends its MDI client `WM_MDISETMENU` with a new
+Window menu. `w16i_setmenu` takes the window list out of the old Window
+menu, then makes it again in the new one. To find the client's record it
+read `w16_hwnd2rec`'s answer from AX, but the routine answers in BX. The
+record pointer was therefore the client's `HWND`, so two words were
+written into WIN16's own data at the `HWND`'s offset (`MC_N` and
+`MC_WMENU`). The new menu was then lost.
+
+The `HWND`s of the first windows fall near `2050h`, so the write landed
+in the image's code at that offset. Which routine was hit depended on the
+build. In the release build it was `w16_libproc`'s entry walk, so a later
+segment load could not find any library export and bound each one as a
+missing import. The trace build faulted at `w16_i2f`'s `iret`.
+
+The handler now keeps the new menu on the stack, takes the record from
+BX, and does nothing when the client is not a window (CF from
+`w16_hwnd2rec`). Its last step, making the list again, does nothing in
+that case too. Both arms had the bug.
+
+Cost: part 10 +5 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.11 Discardable code lives in the store on kern_mega
+
+WordPerfect's `WPWINFIL` library has a 64 KB discardable segment, its
+fourth. When the program first called into it, the map was full. The
+arenas held the program's data and the earlier code, and no fifth arena
+could be had under the map's 1,012 KB (§124.31.3). WIN16 refused the
+segment, and with it the program, with *Not enough memory for its code*.
+
+On `kern_mega` a discardable code segment is now loaded into the **store**
+(§124.31.3, §124.34.1), outside the map. Only when the store cannot hold
+it does the segment take an arena block as before (§124.26.3).
+
+- **Where.** `w16l_segalloc` calls `w16l_cstore` first. That routine asks
+  the store for the segment's paragraphs through `w16l_tnews`, an entry of
+  `w16l_tnewp` that never falls back to a block of the global heap. The
+  live entry's `W16CL_BASE` and `[w16_sbase]` then hold the block's data
+  selector, not a virtual paragraph. The entry is flagged `W16CLF_STO`
+  (20h), and `W16CLF_CNT` (40h) when the segment is the program's, whose
+  paragraphs count in `w16_cused` (§124.26.6).
+- **When the store is full**, the least recently used discardable segment
+  of any module goes, through `w16l_codeold` and its stack scans
+  (§124.26.5), whether that segment is in the store or an arena. The ask
+  is then repeated, until it fits or nothing more can go. Then the arena
+  path runs, with its own discards. No discard happens while WIN16's own
+  stack faulted (`w16_nplod` bit 1, §124.26.12). A discard made for room
+  in an ARENA (`w16_gdold`) passes the store's segments over
+  (`w16l_codeoldh`, `w16_nplod` bit 2), since their going frees nothing
+  there.
+- **How it is reached.** The program never sees the data selector. A
+  segment that already has a stable selector (`W16CLF_STAB`, §124.26.12)
+  keeps it, re-aimed by `SEG_HND` at the store block (`w16l_stabaim`).
+  Any other segment is given its own `SEG_HND` descriptor over the block
+  in its selector cell, made not present and turned to code when the
+  segment is filled. `w16l_stabget` answers the cell for either flag, so
+  every fixup, thunk (`w16l_thkset`), `w16l_csel` and `w16l_dxsel` answer,
+  stack scan, `#NP` reload (the cell scan of `w16l_npfind`) and
+  `GetCodeHandle` (`w16_touch`) reaches the segment through that one
+  code selector. `w16l_whose` compares the thunk block, not the segment,
+  and is unchanged. The census is not built on the arm, and the trace
+  tools read bind slots, not the live table.
+- **Filling.** While `w16l_segfill` fills a store segment, `[w16_fsto]`
+  holds its index × 2 + 1. The macro `W16SBES` loads ES with the data
+  selector for that segment and with `W16SEG` for any other (`w16l_sbes`).
+  That covers the read, the zeroing, the relocations (`w16_reloc1`'s two
+  writes) and the prologs.
+- **Going.** `w16l_segdrop` parks a stable selector as before. For any
+  other store segment it frees the cell's descriptor (`SEG_HND`, SI = 0),
+  takes the budget's paragraphs back for a `W16CLF_CNT` segment, and
+  gives the block back to the store (`w16l_tfree`). At a task's end,
+  `w16t_codefree` frees the cells (`w16l_stabfree`) and gives back each
+  store block the same way.
+- **The store's limits.** `W16TS_N` is 128 rows (the header's first 16
+  paragraphs still hold them) and `W16TS_MAXP` is 960 KB. A machine whose
+  pool cannot grow the store that far loads the code in arenas, as
+  before.
+- **Real mode is unchanged**, byte for byte. `W16SBES` is `W16SEG` there.
+
+What it bought: WordPerfect loads `WPWINFIL`'s fourth segment, and its
+main window comes up with its menu bar (QEMU, 16 MB, release build).
+
+Cost on `kern_mega`: part 5 +411, part 10 +28, bss +2 (`w16_fsto`);
+image, part 3 and part 9 0. The image+bss margin goes from 36 to 34 bytes.
+Real mode: 0.
+
+Rows that load discardable code: `win16write`, `win16big`, `win16thunk`,
+`win16megatrap` and `win16megactlproc`.
+
+##### 124.34.4.12 A `\b` inside a menu item starts its accelerator
+
+The 16-bit resource compiler writes `\a` in a menu string as 08h, a
+backspace, and Windows 3.x right-aligns the text after it. WordPerfect's
+items are written that way: `&New` 08h `Shift+F4`. `w16_mprep` split an
+item's text only at a tab (09h) or 07h, and took 08h only as the first
+character, the right-aligned help item. So the 08h was drawn as an unknown
+glyph, "New?Shift+F4", and the accelerator was not in its column.
+
+An 08h past the first character now starts the accelerator, as a tab does,
+which is where Wine's `MENU_DrawMenuItem` breaks the text too. A leading
+08h is still the help item.
+
+Cost: part 3 +4 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.13 `CreateWindow` sends `WM_NCCREATE` before `WM_CREATE`
+
+WordPerfect for Windows makes a document in its document window's
+`WM_NCCREATE` (WPWINFIL segment 41): `DefMDIChildProc`, the window words 4,
+6 and 8, then the document itself, which resets the font table and runs
+the document's set-up, and that selects the printer: the `.PRS` file is
+opened and the font table loaded from it. Windows 3.1 sends `WM_NCCREATE`
+before `WM_CREATE` to every window, so the font table was ready before
+the `WM_MDICREATE` that made the window activated it. WIN16 sent only
+`WM_CREATE`. The document was never made, its window words stayed 0, and
+the `WM_MDIACTIVATE` that `WM_MDICREATE` sends laid the page out with font
+table handle 0FFFFh: WordPerfect's error 5 box ("WordPerfect cannot
+continue"), with or without a printer selected. A wrong `GlobalAlloc`,
+`GetFreeSpace` or settings-file answer was ruled out first.
+
+`w16u_createwnd` now sends a window of the program's class `WM_NCCREATE`,
+lParam the `CREATESTRUCT` as `WM_CREATE` has it, and `WM_CREATE` from that
+send's continuation (`w16_cw_nc`, through `w16_cwmsg`, which copies the
+block from the served import's arguments so a `CreateWindow` nested in the
+handler cannot disturb it). FALSE refuses the window, as Windows'
+`CreateWindow` does: it is freed and the answer is 0. `DefWindowProc` (and
+so `DefMDIChildProc`, `DefFrameProc`) answers it TRUE, and so does a class
+entry of WIN16's controls (`w16_ctlkrow`), which makes nothing at it. One
+of WIN16's own classes is still made at once and hears only `WM_CREATE`.
+Neither `WM_GETMINMAXINFO` nor `WM_NCCALCSIZE` is sent.
+
+Cost: image +18 and part 9 +14 on each arm; bss and the other parts 0.
+
+##### 124.34.4.14 `GetWindowWord(GWW_HINSTANCE)` answers `CreateWindow`'s `hInstance`
+
+WordPerfect for Windows greys its menu items with a callback that asks
+WPCSHAR1.DLL (export 801) what kind of command each one is. That export
+looks the command up in a type 100h resource, a table of command ranges
+and their kinds, found with `FindResource` on the `hInstance` that
+`GetWindowWord(hwnd, GWW_HINSTANCE)` answers for WordPerfect's main
+window. The table is in WPWPUS.DLL, and the window was made with
+WPWPUS.DLL's `hInstance`. WIN16 answered the program's DGROUP for every
+window, `FindResource` found no table, every command had kind 0, and
+every item of every menu was grey, File's Open and Exit included.
+
+`w16u_createwnd` keeps `CreateWindow`'s `hInstance` in the new window's
+record (`W16W_INST`, which makes `W16W_SIZE` 104) and `w16_wwaddr`
+answers it for `GWW_HINSTANCE`; 0, a window of WIN16's own making, still
+answers the program's DGROUP. `SetWindowWord` cannot change it, as
+before.
+
+##### 124.34.4.15 A program's exported prologs load its own DGROUP
+
+Windows' loader patched an exported prolog to NOPs in a program with
+instance data, and `MakeProcInstance` made a thunk that loaded the
+instance's DS into AX before it jumped there. WIN16 makes no thunk
+(§124.23.3): its gate enters every callback with AX = DGROUP, which is
+enough while WIN16 is the only caller. WordPerfect hands WPCSHAR1.DLL a
+far pointer to its menu callback (WPWINFIL segment 49, 0FA0h), and the
+DLL calls it itself. AX was the DLL's DS, so the callback read
+WPCSHAR1.DLL's data as WordPerfect's, took a nonzero byte there for
+WordPerfect's restricted mode, and enabled nothing but two commands.
+Each start of a program here is its own copy of its code (§124.28.1), so
+`w16_prolog1` now patches a program's exported prolog to
+`mov ax, DGROUP`, its own, as it patches a shared-data entry.
+
+The patch had not been reaching WordPerfect's later segments at all.
+`w16_fend`, the extent of the NE tables that the entry walk is bounded
+by, was one word in the image, so it held whichever program had loaded
+last. WPWINFIL.EXE is the instance's second task, and a segment it loaded
+after the first task ran walked WPCDLL.EXE's 205-byte extent: the walk
+ended before WPWINFIL's first entry and no prolog was patched. `w16_fend`
+is now in the task's context (§124.28.2), with `w16_nseg`.
+
+Cost of 124.34.4.14 and 124.34.4.15 together, on each arm: image +24,
+bss +162 (2 bytes in each of `W16_MAXWND` window records, and
+`w16_fend`), part 5 -7; the other parts 0.
+
+##### 124.34.4.16 A library's segment or offset alone takes its thunk
+
+WordPerfect's File > Open ended WPWINFIL.EXE with *A relocation WIN16
+cannot apply.* The dialog is WPCSHAR4.DLL's, and its segment 15 passes
+two callbacks as far pointers it builds on the stack, `push SEG` and
+`push OFFSET` of WPCSHAR3.DLL's exports 107 and 108: a segment relocation
+and an offset relocation (source types 2 and 5) to each, both of entries in
+WPCSHAR3's discardable segment 6. Write 3.1 does the same with its own
+entries, and those have taken the thunk since 2026-11-03 (§124.26.11), but
+an import from a library's discardable code still refused the importer.
+The relocation now takes the thunk's half as a program's own does, so the
+pair is the far pointer to the thunk that a type 3 relocation would have
+given, and `w16l_isthk`, which only that refusal asked, is gone. Of the
+WordPerfect for Windows 5.2 modules, WPCSHAR4.DLL has four such
+relocations into WPCSHAR3.DLL and WPWINFIL.EXE two into WPCSHAR1.DLL.
+
+Cost: part 5 -68 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.17 kern_mega's LDT floor is 2048 entries
+
+WordPerfect for Windows 5.2 ran kern_mega's LDT allocator dry. A stock 16MB
+guest (15,232KB extended) had 1,984 entries, 1,464 of them the allocator's
+(`MEGA_LDT_FREE0` 520 + `MEGA_LDT_BASE` 512 + 952, one per 16KB). Counted
+on a kernel with a larger floor, 2,005 entries were in use at WordPerfect's
+editor and 2,049 at File > Open, about 485 of them the kernel's own. On the
+stock kernel a `SEG_SUB` failed on the way to the editor, returned its
+input unchanged, and `w16vt_esax` loaded it: #GP 0D. More memory does not
+help much: a 32MB guest gets 1,992 entries, because the per-16KB term stops
+at 15MB.
+
+Owner decision (A), 2026-12-14: `MEGA_LDT_BASE` 512 -> 2048. The table on
+every machine (`mega_layoutf`, entries = `(520 + 2048 + min(KB, 15360) / 16
++ 7) & ~7`):
+
+| extended | entries | LDT bytes | block KB (was) |
+|---|---|---|---|
+| under 88KB (tables low) | 2,576 | 20,608 | 24 (12), conventional |
+| 1MB | 2,632 | 21,056 | 24 (12) |
+| 15,232KB (QEMU 16MB) | 3,520 | 28,160 | 31 (19) |
+| 15MB and over | 3,528 | 28,224 | 31 (19) |
+
+The largest machine's 3,528 entries are well under the CPU's 8,192
+(`MEGA_LDT_MAX`), and 28,224 + `MEGA_TBL_TAIL` stays a 16-bit byte count
+for every user (`mega_ldtend`, the DOS park's line sum, the hibernate run
+0), so no cap is needed. The smallest kern_mega machine with its tables
+above 1MB, a 386SX with 1MB extended, gives 12KB more of it to the
+tables: 24KB of the 162KB that the tables, the HMA and `MEGA_CODE_KB`
+take, out of 1,024KB, the rest stays the pool. A machine whose extended
+memory cannot hold the tables claims 24KB of conventional memory for them
+instead of 12KB. WordPerfect at File > Open leaves about 1,470 entries
+free on a 16MB guest. Booting `mega_dacc` and `mega_enter`'s clear walk
+the larger table once each. A hibernate image from a kernel with the
+old floor is refused on resume, because run 0's size differs (the
+existing check in `hbm_xruns`).
+
+WIN16's own selector economy, making stable code selectors lazily or
+releasing a pool block's header and middle SUBs, is a follow-up and not
+part of this change.
+
+Cost: kern_mega's sections, image and rungs +0 (one immediate changes);
+12KB more extended memory for the tables on every machine.
+
+##### 124.34.4.18 A folded key keeps its modifier, and GetKeyState answers the message's
+
+Alt+F4 reached WordPerfect as F4, so File > Open came up instead of Exit
+(QA Q7). There were two causes, and each was enough by itself. Both were
+measured: with only one half fixed, WordPerfect still opened File Open.
+
+- **The ROM's code says the modifier.** WIN16 read the BIOS's shift flags
+  (40:17h) when the kernel handed it the key. While a program is busy, the
+  key waits in the BIOS's ring (QA Q8), and QEMU's sendkey and a quick
+  hand let Alt go in about 100 ms, so the flags no longer said Alt. The
+  ROM's code (6Bh, Alt+F4) still did. The fold of a ROM code 59h-A3h to the
+  key's own scan now also gives the shift bits that code was made with
+  (Shift+F6-F10 2, Ctrl+F1-F10 4, Alt+F1-F10 8, Ctrl+the cursor keys 4,
+  Alt+1-= 8, Ctrl+PgUp 4, F11/F12 alone 0, then with Shift, Ctrl and Alt,
+  an enhanced keyboard's Ctrl keys 4 and its Alt cursor keys 8). They are
+  ORed into the key's `w16_kmods`. The key is then `WM_SYSKEYDOWN` with the
+  Alt context bit, as Windows sends it. The fold and its tables moved from
+  the image to part 9 (`w16s_scanx`, w16wpkey.inc, SCALL'd).
+- **GetKeyState is the message's state.** WordPerfect (WPWINFIL.EXE 16
+  sites, WPCSHAR1.DLL 6) asks `GetKeyState(VK_MENU)` while it handles
+  the key, about a second later on QEMU. Windows answers that from the
+  state the queue recorded with the message, not from the keyboard now.
+  `w16_putmsg`, which hands a program every message (`GetMessage`,
+  `PeekMessage`, a waiting program's kick), now records `w16_ksync`: the
+  key's `w16_kmods` for `WM_KEYFIRST` to `WM_KEYLAST` (100h-108h),
+  0 for any other message. `GetKeyState` ORs it into the BIOS's
+  flags. `GetAsyncKeyState` (USER.249, its own row now) is the flags alone.
+  A `PeekMessage` that finds nothing leaves it as it was.
+
+Fixture `tests/win16/wpkey.c`, row `win16wpkey`: 'a' keeps WPKEY busy
+three seconds, and Alt+F4 is pressed and let go meanwhile. It must arrive
+as `WM_SYSKEYDOWN VK_F4` with the context bit, and `GetKeyState(VK_MENU)`
+must be down after `GetAsyncKeyState(VK_MENU)` is up. The old WIN16
+reported `plainf4`.
+
+Cost, together with §124.34.4.19, on each arm: image -17, bss +1; part 3
++15 on kern_mega (`GetKeyState`), part 9 +266.
+
+##### 124.34.4.19 PeekMessage honours its filter
+
+WordPerfect asks whether input is waiting with filtered PeekMessages.
+WPWINFIL.EXE peeks for its own window's `WM_KEYDOWN` (segments 4, 10 and
+36), `WM_KEYUP` (26), `WM_LBUTTONUP` (31), `WM_MOUSEMOVE` (142), and with
+`PM_REMOVE` for its message 805h (182). WIN16 answered every filter with the
+queue's head. A key leaves its `WM_CHAR` and `WM_KEYUP` behind its
+`WM_KEYDOWN`, so the question "is a key down waiting?" was TRUE after every
+key. WordPerfect put off its status bar (QA Q2: Pos stayed at 1.5") and
+left its last keys for the next input event (QA Q1: the last 3 of 12 keys
+typed 0.7 s apart came only with a mouse move).
+
+`w16_peekmsg` hands a filter (a window, a range, or both) to part 9's
+`w16s_peekf`. It answers the first posted message for that window (0: any)
+whose number is in the range (0-0: any), wherever it is in the queue. With
+`PM_REMOVE` it takes that message out and moves the ones behind it up a
+place. The paint and the timers a queue makes are still answered only by
+`GetMessage` and an unfiltered `PeekMessage`. A filter that finds nothing
+yields as before (§124.8). `GetMessage` keeps treating every filter as the
+NULL one.
+
+Measured on QEMU, 16MB, 486: 12 keys 0.7 s apart all reach WordPerfect
+with no other input, and its status bar follows the caret (Pos 2.2" after
+12 characters, Ln 1.17" after Enter). WPKEY checks the filters on messages
+it posts itself: a `WM_KEYDOWN` filter FALSE with a `WM_CHAR` and a
+`WM_KEYUP` waiting, the `WM_KEYUP` taken from behind the `WM_CHAR` (which
+stays), and a window filter that passes another window's message by and
+then finds nothing. The old WIN16 failed all seven of these checks.
+
+##### 124.34.4.20 A modal box that ends activates its owner, disabled or not
+
+WordPerfect disables its frame itself before its "Save changes to
+Document1?" box, so the box's modal loop finds the owner disabled already
+and records none to enable (`WD_OWNER` 0). When the
+box ended WIN16 therefore did nothing for the owner. The focus stayed on
+the box's button and went to 0 when the button was freed. WordPerfect then
+enabled its frame, but nothing activated it. With the focus nowhere, every
+key went to the frame's os8088 window as the frame's own `WM_KEYDOWN`, and
+WordPerfect's frame passes those to DefFrameProc. Only the keys its
+keyboard hook takes itself (Enter) still worked (QA Q9: after File > Exit
+and Cancel, Enter made a new line and nothing typed after it appeared).
+
+Windows activates the owner when a modal dialog ends, even when the owner
+is disabled. It activates the next top-level window when the dialog has no
+owner. `w16d_mrun`'s end now does the same when the box was active (the
+focus in it, or nowhere) and disabled no owner. `w16d_actown` picks the
+owner's top-level window, or the program's main window for a box with no
+owner (`MessageBox(NULL, ...)`). The focus is set to that window, as it was
+for an owner the box disabled, and `WM_ACTIVATE` is posted to it. A
+disabled owner refuses the focus. It takes the focus when its posted
+`WM_ACTIVATE` is handled, by which time it is enabled, through
+DefWindowProc (§124.22.6) or the program's own handler. A box whose focus
+has gone to another top-level window leaves it there.
+
+WPACT (row `win16wpact`) puts up four boxes with the focus in its edit
+control. Each is cancelled by a timer that the box's own loop runs:
+
+1. A frame WPACT disabled itself, enabled again after MessageBox returns.
+2. The same, but the timer enables the frame before it cancels the box.
+3. A frame MessageBox disables.
+4. `MB_TASKMODAL` with no owner.
+
+After each box GetActiveWindow must answer the frame. After boxes 2-4
+GetFocus must also answer the edit control, which WPACT's `WM_ACTIVATE`
+gives the focus to. Windows 3.1 (the reference machine, `win /s`) answers
+"WPACT OK". The old WIN16 failed `foc2 foc4`: the focus was 0.
+
+WIN16 is more generous than Windows 3.1 after box 1. Windows 3.1 sends its
+`WM_ACTIVATE` while the frame is still disabled, so the focus stays
+nowhere. WIN16 posts the message, and by the time it is handled the frame
+is enabled and takes the focus. WPACT therefore checks only the active
+window after box 1.
+
+Measured on QEMU, 16MB, 486. After typing "ab", Alt+F4, Cancel, Enter and
+"xyz", WordPerfect shows "xyz" on the second line with Pos 1.3". It ends the
+same on Windows 3.0 in standard mode (the WordPerfect reference disk).
+Before the fix nothing after Enter appeared.
+
+##### 124.34.4.21 A store segment is read by its selector, and a freed ES pops as 0 *(fix round, `trap`)*
+
+Two kern_mega faults that `win16megatrap`'s Program Manager, Solitaire and
+File Manager legs found. They had gone unseen because a worktree without
+`win16ref/` skips those legs.
+
+- **The store's segments are read through their block selectors at any time.**
+  `w16l_sbes` gave ES = the store block's selector only for the segment being
+  filled from the store (`w16_fsto`). Any other store segment fell to
+  `W16SEG`, which took the selector for a map paragraph. `w16_prolog1`, which
+  reads the prologs of every loaded segment, then read map memory that was not
+  the segment and took a #GP in part 5 (`cmp byte [es:di+2],90h`). It closed
+  Program Manager. `w16l_sbes` now asks the live table's `W16CLF_STO` flag
+  (first bad: wall 11, §124.34.4.11).
+- **A freed ES pops as 0.** Since the store holds the DOS and the kept parts
+  (§124.34.1.1), an arena empties and is given back mid-run, and kern_mega
+  frees every selector based in that claim. The ES that `w16_gfreeblk` and
+  `w16_gfreeh` saved for their caller could be one of them, and its `pop es`
+  was a #GP the kernel had to fix up. On kern_mega both now pop it through
+  `verr` and give 0 when it is gone (`W16POPES`), as Windows 3.1's
+  GlobalFree zeroes a segment register that names a selector it freed. Real
+  mode is unchanged. Only those two routines give an arena back while a
+  program runs. `w16_gfreeall` does it at the program's end.
+
+Cost: kern_mega image+bss +18 bytes (`W16POPES`), 39,047 image and 25,724
+bss. Part 3 is unchanged, and `w16l_sbes`'s lookup is in the loader part.
+Real mode is unchanged.
+
+##### 124.34.4.22 A program's resource block is discarded through its own task's table *(WIN16-WPWIN UI, crash)*
+
+WordPerfect closed with `WPWIN 0D at 10C4:882C` when its Tools menu was
+clicked. The click picked Speller (how a release over a popup can pick an
+item is the menu's business, not this section's). Speller calls WPCSHAR1's
+IPCWINEXEC, which runs `WinExec("c:\wpc\spwin.exe", SW_HIDE)`. The
+new task's layout claim ran out of heap, and WIN16 ran its discard sweep to
+make room (§124.9's out-of-memory rule).
+
+**Windows 3.1.** A loaded resource's handle lives in its module's resource
+table, in the module database, and the global arena records each resource
+block's owner. When memory is short, the sweep that discards a block clears
+the handle in the table of the module that owns the block. It never uses the
+table of the module that happens to be running. LoadResource with a library's
+hInstance, a load during WinExec, and a second task's load all leave every
+other module's cached resources discardable and correct.
+
+**WIN16 before.** The sweep (`w16_gdiscard`) looked a program's block up in
+`[w16_rtab]`, the current table. That table is not the program's in three
+cases:
+
+- during a W16B_RES call with a library's hInstance (`w16_rin`);
+- during a library's load (`w16l_svtab`);
+- while WinExec loads a new task, when it is the new task's half-made table:
+  a relative paragraph, 1011h in WordPerfect's case, before the claim is
+  added.
+
+On kern_mega the third case was a #GP in `w16vt_esm` (`mov es, ax` with
+AX = 1011h), and WIN16 closed WordPerfect. In real mode it read paragraph
+1011h as a table and could clear a word there. In the first two cases WIN16
+read the right offset in the wrong table. It kept a block it could have
+discarded, so the load that needed the room failed, or it discarded the
+block of whichever entry sat at that offset in the current table.
+
+**WIN16 now.**
+
+- `w16_rload` marks a program's resource block with the task it was loaded
+  for (`GH_TASK` = `[w16_cur]` + 1). A library's block is still marked by its
+  owner record (§124.23.6).
+- `w16_gdiscard` reads a program's block in that task's own table. The table
+  is always the block after the task's PSP-shaped block, at `[w16_psp]` +
+  `W16_PSPP` (16 paragraphs, set by `w16_lay1`). For a parked task the PSP
+  comes out of its context block (`w16t_psp`, part 10). A block whose task has
+  no PSP yet, or a block marked by no task, is kept.
+- `w16_rdiscard` takes the table in DX. FreeResource and the library sweep
+  (`w16n_rdisc`) pass `[w16_rtab]`, which is the right table in their case.
+- `w16t_exec` parks its caller in the context block (`W16K_CTX`) while the
+  new task loads, so the sweep, or anything else, can find the caller's
+  state. `w16t_back` clears it again on both the success and the refusal
+  path.
+- A program's resource blocks now go with the other blocks of the task when
+  it ends (`w16t_gfree`). Before, they were nobody's and stayed allocated
+  until WIN16 ended.
+
+With the fix, the Tools click no longer closes WordPerfect. WinExec answers
+with an hInstance, SPWIN.EXE ends at once, and WordPerfect shows its own
+"Unable to locate Speller" box, which Cancel closes. Running the Speller
+inside WIN16 is a separate gap.
+
+`WPDISC.EXE` with `WPDISCD.DLL` (`tests/win16/wpdisc.c`, `wpdiscd.c`) covers
+the case of a library's table being current:
+
+1. It fills the global heap except for one 8 KB hole.
+2. WIN16 caches the program's 4.7 KB menu block in that hole.
+3. The program asks the library for a string whose 4 KB block fits only once
+   the menu block is discarded.
+
+The rows `win16wpdisc` (real mode, QEMU) and `win16megawpdisc` (kern_mega,
+Bochs) must see "WPDISC OK". The old WIN16 says "WPDISC dllstr".
+
+Cost: kern_mega image +45 bytes (39,092), part 3 +6 bytes, part 10
++44 bytes. Real mode: image +48 bytes (36,903), part 3 +6 bytes, part 10
++44 bytes. The bss and part 9 are unchanged.
+
+#### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
+
+WordPerfect's WPCDLL task creates its own top-level window and shows it; the
+DLL it calls (WPCSHAR1's message function) then picks a message-box owner
+from `GetFocus()`, else `GetActiveWindow()`, and refuses it when
+`GetWindowTask(owner)` is not `GetCurrentTask()`. WIN16 answered the frame
+of WPWINFIL, the first task's: the refusal is reported through the same
+function, recurses, and fills the DLL's heap (*Not enough local memory*,
+which is a symptom).
+
+**What WIN16 did.** The focus is ONE variable for the instance, `w16_focus`
+(§124.28.2: shared, not on the context list), so `GetFocus` is already
+system-wide and `GetActiveWindow` is the top-level window it is in (§124.22.6).
+What moved it was a program's own top-level window being **activated**:
+`ShowWindow` posted `WM_ACTIVATE` (`w16_postact`), and `DefWindowProc`'s
+handling of that message, run when the *shown window's own task* next pumped,
+set the focus. Until then the focus stayed in the other task's window, so
+the window's own task asked, before any pump, and was told another task's.
+
+**What it does now.** When a program's top-level window is shown with a
+command that activates (not `SW_SHOWNOACTIVATE` 4, `SW_SHOWMINNOACTIVE` 7 or
+`SW_SHOWNA` 8) or `CreateWindow` makes one visible, and the window with the
+focus belongs to ANOTHER task (`w16_wtask`, §124.28.3), the shown window
+takes the focus at once (`w16s_focgo`, part 9, `apps/win16/w16wpfoc.inc`),
+through `w16_setfocus`: the old window is posted `WM_KILLFOCUS`, the new one
+`WM_SETFOCUS`, its os8088 window comes to the front (`w16_focfront`), and the
+posted `WM_ACTIVATE` then finds the focus already in its window and does
+nothing more. So `GetFocus` is the shown window, `GetActiveWindow` its
+top-level, and `GetWindowTask` of each is the shown window's task, as on
+Windows 3.1 - and `GetFocus` from another task answers the same window.
+
+Nothing moves when no window has the focus, when the focus is already in a
+window of the shown window's own task (the same task's `ShowWindow` still
+waits for its `WM_ACTIVATE`, as before), when either window has no task
+(WIN16's own), or when the window is a child or created minimized. A
+disabled window does not take the focus (`w16_setfocus`'s own rule). A task
+that ends takes the focus with its windows (`w16_destroyx` sets it 0), as
+before; `SetFocus` and `SetActiveWindow` are unchanged.
+
+**A stale `WM_ACTIVATE` is not obeyed.** The `WM_ACTIVATE` posted to the first
+task's window when it was shown is handled when that task next pumps - which
+can be after the second task's window took the focus, and `DefWindowProc` then
+took it straight back (the fixture's `GetFocus` from the first task answered
+its own window, not the second's). `DefWindowProc`'s `WM_ACTIVATE`
+(`w16s_actdef`, part 9) now leaves the focus where it is when it is in a window
+of another task. A window of no task (WIN16's own) or none having the focus
+are taken as before.
+
+**`SetActiveWindow`** also takes the focus from another task's window
+(`w16s_focx`, from part 3): it only fronted the window before, so
+`GetActiveWindow` still answered the other task's.
+
+**MessageBox (wall E).** The three symptoms seen on WordPerfect's boxes were
+one: a MessageBox is a top-level window of its task, and a window of the
+OTHER task (WordPerfect's frame) was shown over it, so the box seemed cut off
+at the right, its title bar blank - both are under the frame - and a key never
+reached it. The width (the longest line wrapped within five eighths of the
+screen less margins, never narrower than the caption, §124.13) and the caption
+(`lpCaption`, "Error" for NULL) were right and are unchanged; the fixture's box
+with a long second line and a caption fits. What changed is the key: a key
+comes to the os8088 window in front, which was the other task's, and
+`w16_keywnd` gave it to that window, or dropped it when that window was
+disabled. Windows gives the keyboard to the FOCUS whichever window is in front,
+so when the focus is in a MODAL dialog (`WDF_MODAL`, of any task) the key is the
+focus's and the dialog comes to the front (`w16s_keymod`, part 9): the box's
+Enter closes it with the frame over it. A window the dialog disabled that has
+the key and no focus in a modal dialog still gets nothing, and the dialog is
+brought forward, as before. What is NOT done here: a window another task shows
+is not kept from coming in front of an application-modal box (Windows' own rule
+for another application's window); the box is reachable by key and by a click
+on it. A SYSTEM-modal box is kept in front, and its text wrapped as it was
+measured: §124.34.6 (the "unchanged" width above held for the width, not for
+where the text control wrapped).
+
+*Cost.* `w16_postact`'s clipboard-viewer notice, `DefWindowProc`'s focus walk
+and `w16_keywnd`'s disabled test moved to part 9 with this, so the image is 20
+bytes SMALLER on both arms (kern_mega 39,046 -> 39,026, real mode 36,912 ->
+36,892) and no bss byte; part 9 is 314 bytes larger on both arms (kern_mega
+41,990 -> 42,304, real mode 20,407 -> 20,721), part 3 16 bytes (kern_mega
+64,987 -> 65,003, real mode 64,170 -> 64,186: `SetActiveWindow`'s call). The
+hooks are `SJMP`s from `w16_postact`, `DefWindowProc` and `w16_keywnd`, and one
+`SCALL` where `CreateWindow` makes a second top-level window visible: each
+fetches part 9 if it is not there.
+
+Covered by `win16wptask` (`tests/win16wptask.py`, `tests/win16/wptask.c` and
+`wptaskb.c`); it must not disturb `win16tasks`, `win16dde`, `win16pmdde`,
+`win16shx`, `win16mdi`, `win16cdlg`, `win16megactlproc`, `win16megamenu`
+and `win16wpusr`.
+
+#### 124.34.6 A system-modal box stays in front, and its text fits *(WIN16-WPWIN, paint)*
+
+WordPerfect 5.2's own error box (`USER.1 MessageBox` from WPCSHAR1 in the
+WPCDLL task, `wType` 1010h = `MB_SYSTEMMODAL | MB_ICONHAND`, with the task's
+`WH_MSGFILTER` hook set) showed its stop icon and a blank title, and neither
+its text nor its OK button; its text, when seen, was cut. Booted on kern_mega
+(QEMU, VGA) the box was in fact drawn whole - text, button and title - but
+**under** the splash and WordPerfect's frame, both windows of the OTHER task,
+which had been fronted after it: only the strip of the box left of the frame
+(the icon) showed. Dragging the frame aside then uncovered a complete box, so
+the "uncovered area left unpainted" was the same fault (the area was the box's,
+never painted over), not a missing `WM_PAINT`; the repaint of what a moved
+window uncovers was right. The text cut at the right edge was a second,
+independent fault (below).
+
+**System-modal means in front (`w16t_systop`).** On Windows 3.1 a system-modal
+box (`MB_SYSTEMMODAL`, or a dialog with `DS_SYSMODAL`) stays on top of every
+window while it is up: no other task's window may cover it. WIN16 now makes a
+MessageBox with `MB_SYSTEMMODAL` (1000h) a dialog whose style has `DS_SYSMODAL`
+(2) (`w16u_msgbox_d`; a template's `DS_SYSMODAL` is the same bit, in
+`W16W_STYLE`), and after each pass of the tasks' turns (`w16t_turns`, §124.28.4,
+part 10: the point where other tasks have run and may have raised their windows)
+`w16t_systop` fronts the innermost visible `DS_SYSMODAL` modal dialog again
+(`w16_frontwnd`: `wm_front` draws nothing when it is in front and unobscured, so
+a pass with nothing raised costs a table walk and one call). So a window another
+task shows or raises while the box waits is over it for at most one turn. It is
+not in the image (kern_mega's image and bss are unchanged); a single task that
+raises its own window over its own system-modal box, in its own handler, is not
+covered (no pass of the turns runs between the call and the next key or paint).
+The press and key paths of §124.34.5 are unchanged.
+
+**Clicks and a task's own raise (image hooks, 35 bytes).** A byte `w16_sysm`
+(bss) says "a system-modal box may be up": `w16u_msgbox_d` sets it, and
+`w16s_sysbox` (part 9) clears it when it walks the windows and finds none.
+While it is set, `w16_frontwnd` ends in `SCALL w16s_systop`, which fronts the
+box again when the window just fronted is another (so a task raising its OWN
+window over its own box inside a handler is covered at once, as is a
+`BringWindowToTop` from any task), and `w16_mouse` asks `w16s_sysclk` after it
+has found the window under the pointer: a message for a window that is not the
+box (or in it) is dropped and a press fronts the box, as Windows discards input
+to other windows while a system-modal box is up. A capture (`w16_capture`) is
+not asked. Only a MessageBox sets the flag: a template's `DS_SYSMODAL` dialog is
+kept in front by the turns' pass (`w16t_systop`) but its clicks are not dropped.
+
+**The text wraps where the box measured it (`w16d_wrap`).** MessageBox lays its
+text out in two steps: it wraps the text to five eighths of the screen less the
+margins and takes the widest line as the text control's width (`w16d_mtw`); the
+text control then wraps the same text inside that width when it paints. A line
+was broken "after the last space that fits", the space counted in the width, so
+a line whose widest form ended in a word followed by a space that did not fit
+in the control (the line at its measured width, plus the space) was broken
+before its last word: the measure, which had room for the space, counted three
+lines, the control drew four, the fourth was cut off below the box (the
+fixture's 164-character text; WordPerfect's boxes wrap the same way at the
+edge). A space is not drawn at a line's end, so it need not fit: `w16d_wrap`
+now measures the line BEFORE a space when the character is a space. The control
+and the measure then break at the same places whatever the width limit, since
+the control's width is the widest measured line. Every wrapped static
+gets the same rule, Windows' own for a trailing space.
+
+*Cost.* Both arms: image +34 bytes and bss +1 (`w16_sysm`: 16 in `w16_frontwnd`,
+18 in `w16_mouse`); part 3 +18 (kern_mega 64,635 -> 64,653); part 9 +149
+(kern_mega 42,876 -> 43,025, real mode 21,293 -> 21,442: `w16s_sysbox`,
+`w16s_systop`, `w16s_sysclk`); part 10 +69 (`w16t_systop`, one call in
+`w16t_turns`).
+
+Covered by `win16wpmbox` (`tests/win16wpmbox.py`, `tests/win16/wpmbox.c` and
+`wpmboxb.c`): the frame brings its window to the front on a timer while a
+second task, with a `WH_MSGFILTER` hook, shows the system-modal box; the box
+must be the frontmost window, its first line must reach the control's right
+edge, its three lines of text and OK button must be drawn, and Enter closes it.
+It must not disturb `win16wptask`, `win16tasks` and the dialog rows that wrap
+a static (`win16cdlg`, `win16megactlproc`, `win16ctlproc`, `win16mines`,
+`win16write`, `win16calc` and `win16pbrush`).
+
+#### 124.34.7 Controls in WordPerfect's Open File dialog and document window *(WIN16-WPWIN, ctl)*
+
+The QA run (docs/plans/WIN16-WPWIN-PLAN.md, Q4-Q6) listed three drawing faults
+in WordPerfect 5.2's File Open dialog and document window. Booted on kern_mega
+(QEMU, VGA, 1bpp look), each was found by its root cause, not by what the
+program is:
+
+**Q5, a list box draws one scroll bar (fixed).** A LISTBOX with `WS_VSCROLL`
+keeps its bar *inside its own client* (§124.13): `w16d_lpaint` draws it when the
+items are more than show, and `w16d_ldown` hits it. The window frame's own
+scroll-bar code (`w16_ncpaint`, `w16_sbdraw`, `w16_sbhit`, all of them asking
+`w16_sbhas`) also saw `WS_VSCROLL` in the style and drew a second, non-client
+bar beside the box - to the right of its frame, over what lay there (the
+Directories box, the dialog), and answered presses on it. `w16_sbhas` now
+answers "no bar" for a `W16Q_LIST`, and `w16_ncpaint` returns at once for one
+(no corner either, when a box has both styles). `w16_sbcut` already left a
+list's client whole. A combo box's list is the same class and is the same.
+Part 3 grows 13 bytes; the image and bss do not.
+
+**Q4, an edit's selection (the face's asterisk, fixed).** `w16d_epaint` draws
+the selected characters with `COLOR_HIGHLIGHTTEXT` on `COLOR_HIGHLIGHT` (white
+on black on a 1bpp screen, as Windows' monochrome palette), and does so: the
+fixture WPCTL shows lit glyphs on a dark block. WordPerfect's selected text is
+`*.*`, and the dialog face's asterisk (`fonts/dlg13.txt` char 42, from Wine's
+strike) was three rows of the 13 (an hourglass), so inverted it read as a solid
+block with three marks. The owner approved redrawing it: char 42 in `dlg13`,
+`dlg10` and `dlg08` is now a 5-wide asterisk (five rows on the 13 face, three on
+the 10 and 8 faces, from the caps' top row), as Windows 3.1's System font draws
+it. Art only: the same advance, no code, no image bytes.
+
+**Q6, a maximized document's text and its scroll bar (not reproduced).** A
+window with `WS_VSCROLL` has its bar *outside* its client (`w16_sbcut`): a DC
+from `BeginPaint`/`GetDC` is clipped to the client, so `TextOut` lines wider
+than the window stop at the bar, and `WS_CLIPCHILDREN` keeps the parent's
+drawing off its children. WordPerfect's README.WP was booted two ways on this
+head: opened over the empty Document1 (a 377-pixel document window whose bar
+stands at x = 520, WordPerfect's own layout) and as a second document, which
+WordPerfect maximizes (system-menu box and restore button in the menu bar, the
+bar at x = 615..631 at the frame's right edge). In both, long lines ("... for
+Windows (see") end at the bar's left border line and not a pixel inside its 16
+interior columns (a pixel dump of the rows beside the bar). The text touches
+the border, as Windows' does. The fixture WPCTL pins the clip for a window with
+a bar and a STATIC child. No code changed.
+
+Rows: `win16wpctl` (tests/win16wpctl.py; fixture tests/win16/wpctl.c, `make
+win16fixtures`). It must not disturb `win16write`, `win16cdlg`, `win16ctlproc`
+and `win16mines` (list boxes and scroll bars).
+
+#### 124.34.8 A maximized frame and a maximized document, and a bare popup *(WIN16-WPWIN UI, mdi)*
+
+WordPerfect 5.2 opens on Windows 3.1 filling the screen, its one document
+maximized inside it, the frame's title reading *WordPerfect - [Document1 -
+unmodified]*, and its splash a bare, centred popup. Measured on the WIN16
+build's trace of what WordPerfect asks for, and on the Windows 3.1 reference
+(VGA):
+
+| What WordPerfect asks | Windows 3.1 | WIN16 before | WIN16 now |
+|---|---|---|---|
+| `CreateWindow` of the frame, `WS_OVERLAPPEDWINDOW \| WS_CLIPCHILDREN`, every one of x, y, cx and cy `CW_USEDEFAULT`; then `ShowWindow(frame, SW_SHOWMAXIMIZED)` | fills the screen | a window three quarters of the screen (124.8): `nCmdShow` was not read for a top-level window | fills the desktop's band (below) |
+| `WM_MDICREATE` of its document with `WS_MAXIMIZE` in the `MDICREATESTRUCT`'s style | maximized: its control box at the left of the bar, its restore box at the right, its scroll bar at the client's right edge | the style bit was kept and nothing else done: a child with a frame and a caption, `MC_MAX` 0 | maximized (below) |
+| the splash: `CreateWindow` `WS_POPUP \| WS_DISABLED`, 0, 0, 357 by 139, hidden; `GetWindowRect`; `MoveWindow` to the middle of the screen from the size it read; `ShowWindow(SW_SHOWNA)` | a 357 by 139 popup at 142, 171 | 359 by 158 at the top left: `GetWindowRect` added the frame os8088 would give the window, and `MoveWindow` of a window not yet shown was ignored | 357 by 139 at the same place, under os8088's title bar |
+
+**`SW_SHOWMAXIMIZED` fills the band (`w16i_zoom`, part 10).** `ShowWindow` with
+`nCmdShow` 3 on WIN16's own window (the first top-level window, 124.8) sizes
+its os8088 window with `OSAPI_WM_RESIZE` to what a zoomed window is
+(SPEC.md 11.95): the display's whole width (`OSAPI_WM_DISPLAY`, so a VESA mode
+wider than 640 fills too) and the rows from the band's first to one short of
+the dock's; the kernel moves it to the corner. `WS_MAXIMIZE` is in the style,
+so `IsZoomed` answers TRUE (it answered FALSE for any top-level window) and
+`GetWindowLong(GWL_STYLE)` shows it. The first show's `WM_SIZE` follows, with
+the new client, so WordPerfect lays out its client, status bar and scroll bars
+for it; its `wParam` is `SIZE_RESTORED`, not `SIZE_MAXIMIZED`. os8088's own
+frame stays: its title bar, boxes and border. A second top-level window, or a
+`SW_SHOWMAXIMIZED` to a window already shown, is not moved. A restore
+(`SW_RESTORE`) does not shrink it again.
+
+**A child created `WS_MAXIMIZE` is maximized (`w16i_mcr`).** `WM_MDICREATE`'s
+child with `WS_MAXIMIZE` is maximized as `SC_MAXIMIZE` does it (124.27.5):
+where it is saved, `MC_MAX` set, the system-menu and restore items merged into
+the frame's bar, and the child covering the client. The bar is one row because
+the frame is as wide as the desktop.
+
+**The child follows its client (`w16i_refit`).** `MoveWindow` or
+`SetWindowPos` of an `MDICLIENT` (`DefFrameProc`'s `WM_SIZE` too) that has a
+maximized child puts the child over the client's new size again, with
+`WM_SIZE`, unless it is there already (`w16i_fit`). Before, a client resized
+by the frame's `WM_SIZE` left its maximized child the size it had.
+
+**The frame's title carries the child's (`w16i_tmerge`, `w16i_retitle`,
+`w16i_rtitle`).** While a child of the frame's `MDICLIENT` is maximized, the
+text of the frame's os8088 title is the frame's, then ` - [`, the child's and
+`]`, as `DefFrameProc` builds it, cut to the 47 characters a title buffer
+holds (the child's text gives way). `w16_ttlcopy` does it for every title it
+copies once `w16_mdimax` (set when an MDI child is first maximized) is 1, so a
+program with no maximized child pays one byte compare. The title is made again
+when the child is maximized, restored, minimized or destroyed
+(`w16i_merge`/`w16i_unmerge`) and when `SetWindowText` changes the text of a
+maximized child (`w16_wsettext`). `GetWindowText` of the frame is the frame's
+own text, as on Windows.
+
+**A bare popup's window is its client (`w16i_nonerect`, `w16i_topmove`).**
+A second top-level window with none of `WS_BORDER`, `WS_DLGFRAME` and
+`WS_THICKFRAME` has no frame of Windows' to add: `GetWindowRect` of one that
+has no os8088 window yet (124.34.4.5) answers its client's rectangle, as the
+window of Windows is. (Any other window not yet shown is still its client and
+the frame os8088 would add.) `MoveWindow`, or `SetWindowPos` with neither
+`SWP_NOMOVE` nor `SWP_NOSIZE`, of such a window sets the place and size it
+will be shown at; one already shown is not moved. So WordPerfect's splash,
+which centres itself with the size it read, is shown at Windows' place and
+size. **What cannot match:** os8088 has no window without a title bar (only a
+desk window or a fullscreen one, SPEC.md 11.103 and 11.2, neither of which a
+program may make for a popup), so the splash has os8088's title bar above the
+rectangle Windows' bare popup fills. Its content, at Windows' place and size,
+is the nearest.
+
+**Budgets.** `kern_mega` image plus bss +37 bytes (39,083 + 25,725; one flag
+byte in bss), the real-mode arm +37 (36,891 + 27,563); the rest is part 10.
+
+**What checks it.** `win16mdi` (124.27.8) must keep passing: its children are
+not made `WS_MAXIMIZE`, and its frame is never shown `SW_SHOWMAXIMIZED`, so
+nothing it checks changes but `w16_moveto` and `w16_ttlcopy`'s paths. The
+WordPerfect rows (`win16wpusr`, `win16wpkey`, `win16wpact`, `win16wptask`,
+`win16wpmbox`, `win16wpctl`) boot the editor maximized. The frame and the
+splash were compared with Windows 3.1 by screenshot (the pull request).
+
+#### 124.34.9 Courier, the regular dialog face, and the faces' choosers *(WIN16-WPWIN UI, font)*
+
+WordPerfect 5.2 draws its document in a fixed-pitch raster face at regular
+weight on Windows 3.1 and the status bar's values in MS Sans Serif at regular
+weight (`ref/w31-editor.png`), and WIN16 drew both in its bold faces. A trace
+of what WordPerfect asks `CreateFont` for (a debug ring in a scratch build,
+not kept) shows two requests, repeated on every paint, and none while its
+dialogs open:
+
+| `CreateFont` | height | weight | pitch and family | face | what it is for |
+|---|---|---|---|---|---|
+| 1 | -13 | 400 | `FIXED_PITCH \| FF_MODERN` (31h) | none | the document |
+| 2 | 18 | 400 | `VARIABLE_PITCH \| FF_SWISS` (22h) | `Helv` | the status bar's values (its labels, `Font:`, are the System font's) |
+
+WIN16 now has **four faces** (§124.22.17, §124.24.4 said two).
+
+| face | handle | art | weight | what asks for it |
+|---|---|---|---|---|
+| System | `SYSTEM_FONT`'s | `sys16` / `sys12` / `sys08` | 700 | the default |
+| dialog face | `W16_HFDLG` 3120h | `dlg13` / `dlg10` / `dlg08` | 700 | `MS Sans Serif` or `Helv` at weight 600 and over; a `DS_SETFONT` dialog |
+| regular dialog face | `W16_HFDLR` 3121h | `dlr13` / `dlr10` / `dlr08` | 400 | `MS Sans Serif` or `Helv` below weight 600 (`FW_DONTCARE` is regular, as Windows' mapper reads it); family `FF_SWISS` likewise; `GetStockObject(ANSI_VAR_FONT)` |
+| Courier | `W16_HFCOU` 3122h | `cou13` / `cou10` / `cou08` | 400 | a face name beginning `Courier` (`Courier`, `Courier New`, `Courier 10 Pitch`); family `FF_MODERN`; `FIXED_PITCH`; `GetStockObject(ANSI_FIXED_FONT)` |
+
+**The art.** Wine's `fonts/ms_sans_serif.sfd` 13 px strike (the regular face:
+its rows as they are, so its advances are `SSERIFE.FON`'s own, 5 pixels
+average, which the bold face's `+1` an advance is made from: `tools/w16font.py
+check` asserts bold = regular + 1 for all 95 glyphs) and Wine's
+`fonts/courier.sfd` 13 px strike (8-pixel advances, 13 rows, ascent 11,
+internal leading 2: the 13-row Courier of the Windows 3.1 VGA screen, whose
+document text is 8 pixels a character and 13 a line, measured on
+`ref/w31-editor.png`), both at the commit §124.1 pins (LGPL-2.1-or-later, Huw
+D M Davies and Dmitry Timoshkov). Committed art, drafted by `tools/w16font.py
+dlgdraft2 MS_SANS_SERIF.SFD COURIER.SFD apps/win16/fonts/` and THE SOURCE from
+then on. **EGA and Hercules (10 rows, ascent 8) and CGA (8 rows, ascent 6) are
+derived**, resampled from the 13 by the rows the dialog face's own row plan
+keeps (§124.22.17): no Windows 3.1 EGA or CGA Courier is installed to measure.
+No Microsoft glyph is in any of them.
+
+**The part.** The four faces of a display are one part (`sys16`, `sys12`,
+`sys08`), each face at the paragraph after the last: the System face, the
+dialog face, the regular dialog face, Courier. The face header (§124.7.1) is
+now 114 bytes before the glyph offsets: after the advances and the pad byte,
+`tmWeight` (a word, 700 or 400), `tmPitchAndFamily` (a byte: 21h, or Courier's
+30h), a pad, and, in the System face's header alone, **three words: the
+paragraphs from the part's start of the three faces after it**, which
+`w16_facein` reads in place of working them out from the last glyph. The glyph
+offsets table is at +114 (`W16F_OFF`). The part is +4,861 bytes on VGA (7,059;
+3,673 packed), +3,980 on EGA/Hercules (5,702) and +3,354 on CGA (4,600): the
+`WIN16.O88` file +3,888 bytes real mode and +3,584 on kern_mega. A face's `tools/w16font.py`
+art line may say `face ROWS ASCENT [AVG] [regular] [fixed]`.
+
+**Choosing a face.** `CreateFont` and `CreateFontIndirect` (`w16g_crefont`,
+`w16f_fontmap`, now in part 9, `apps/win16/w16font.inc`) map the request by
+the face name first (`System` is the System font; `MS Sans Serif` and `Helv`
+the dialog faces; a name beginning `Courier` Courier), then by the
+pitch-and-family (`FF_SWISS` the dialog faces, `FF_MODERN` and `FIXED_PITCH`
+Courier, anything else the System font), and picks the bold dialog face or
+the regular one by `lfWeight` (`nWeight`) at 600. A machine whose part has no
+dialog face answers the System font to all. The two new handles are shared
+like `W16_HFDLG`: `SelectObject` takes them, `DeleteObject` answers TRUE and
+frees nothing, and `GetObject` fills the face's `LOGFONT` (weight from the
+header, `lfPitchAndFamily` the header's `tmPitchAndFamily` + 1, the name
+`MS Sans Serif` or `Courier`). `GetStockObject` answers the Windows
+`ANSI_FIXED_FONT` (11) and `ANSI_VAR_FONT` (12) with Courier and the regular
+dialog face, which every program saw as the System font before.
+
+**The DC's font picks the face, whatever face the DC came in.** The gate
+(`w16_gate`'s `W16B_DCF` path, §124.24.4) now swaps `[w16_face]` to the face of
+the selected font when it is one of the three handles, and puts the face it
+had back after the call, instead of only when the DC "came with the System
+font". A DC that came in the dialog face (an owner-drawn control's) used to
+ignore a font the program selected into it; it no longer does.
+`GetTextMetrics` answers `tmWeight` and `tmPitchAndFamily` from the face's
+header (400 and 30h, `TMPF_FIXED_PITCH` clear, for Courier: a fixed-pitch face's
+bit 0 is clear), `GetTextFace` the name, `GetTextExtent` and `GetCharWidth` the
+face's advances, as before.
+
+**`WM_SETFONT` and `WM_GETFONT` on a button, a static and a list box** (the
+controls whose own state has a free byte: `WC_FACE`, `W16W_CS + 11`). The
+control takes the face of the handle it is sent (a font of WIN16's three faces,
+0 or any other handle meaning the System font), `WM_GETFONT` answers it, and
+the control repaints. WordPerfect sends neither: Windows draws its Open File
+dialog's **Files** list in the dialog's MS Sans Serif, and WIN16 drew it in the
+System font, because the list is a control WordPerfect makes by
+`CreateWindow` after the template (a class of its own over `LISTBOX`, so its
+window record has no `W16W2_DFACE`). A button, static or list whose parent
+window has `W16W2_DFACE` (a `DS_SETFONT` dialog) now takes it too, the first
+time a message reaches it (`w16d_pdf`): the Files list, and the Current Dir's
+value static, draw in the dialog face, at the width of Windows' own
+(`install.dat`: 54 pixels of ink on Windows 3.1, 55 advance here; 63 in the
+System font).
+
+**Not done.** A combo box and an edit take no `WM_SETFONT` face (their own state
+has no free byte for it; WordPerfect's Filename edit is in the dialog face
+already). Windows' height-matching (`CreateFont`'s `lfHeight` picks the strike
+nearest to the size asked) is not done: each face is one strike a display.
+`EnumFontFamilies` lists the System font, MS Sans Serif and Courier
+(§124.34.9.2). Courier at 12 or 10
+points, Courier bold or italic, and the other fixed faces `Fixedsys` and
+`Terminal` are Courier's strike.
+
+**Budgets (kern_mega / real mode, from base 24be50bc8).** Image 39,047 -> 39,059
+(+12) and bss 25,724 -> 25,728 (+4: `w16_rface`, `w16_cface`); real mode image
+36,855 -> 36,867 and bss 27,562 -> 27,566. Part 3 +67 / +70 (64,872 of the 65,024 a row without `OP_BIG` holds
+on kern_mega), part 9 +241 / +241, the font parts above. The `CreateFont` mapper, `GetTextMetrics`' flag read and
+the face-name tables moved to part 9 (`w16font.inc`), where the room is.
+
+Rows: `win16cdlg` (ChooseFont's list and `CreateFont` mapping), `win16wpctl`
+(the dialog's list), `win16wp` (the WordPerfect legs, which skip without the
+kit), the fast tier's `w16font check`.
+
+##### 124.34.9.1 The EGA dialog face measured against Windows 3.1 *(WIN16-WPWIN UI, fixfont)*
+
+A fix round compared WordPerfect's Open File and "Save changes to Document1?"
+boxes on a real Windows 3.1 EGA machine (`ega.drv`, the EGA "B" font set,
+`EGASYS.FON`; `w31e-fileopen.png`, `w31e-exitq.png`) with WIN16's, which looked
+larger and bolder. Measured on the Windows shots (metrics only; no pixel or
+`.FON` glyph is copied): the dialog text is **10 rows tall, ascent 8, capital
+height 7, x-height 5, stems 2 pixels** (the bold MS Sans Serif), a list item
+10 pixels apart, and every string's width is the VGA bold face's advances
+(`Save changes to Document1?` 168 pixels of ink against `dlg10`'s 171 of
+advance; `Current Dir:` 62 against 65; `Change Default Dir` 108). Those are
+`dlg10`'s own figures, so **no new strike is needed**: the sfd carries 13, 16
+and 20 px strikes only, none of them nearer a 10-row cell than the 13 that
+`dlg10` is already drawn from, and every advance already matches. The
+difference the screenshots showed came from the face being *chosen* wrongly
+(the Files list and MessageBox's text in the 12-row System face, 193 pixels for
+the message) on the dlg2 branch the first EGA shot came from (it predates the font merge); §124.34.9's
+choosers fixed it, and this item re-measured it on the merged head (Open File's
+labels, both lists and the message are `dlg10`, 170 pixels for the message).
+
+What was left was the shape of the round letters after the 13-to-10 squeeze,
+where the dropped bottom wall's pixel was merged into the row above it and
+closed the mouth of `e` and the curve of `s` (`dlg10`, `dlr10`): both are
+re-fitted by hand from Wine's rows, as `sys12` was (§124.7). Windows' list box
+item pitch (10) is what the list draws now; the arrow beside `Options` is a
+bitmap WordPerfect draws (not a font matter) and the checkbox and scroll bar
+faces belong to the control work (§124.34.11).
+
+##### 124.34.9.2 The faces enumerated, and two defects of 124.34.9 *(WIN16-WPWIN UI, fix round)*
+
+`EnumFonts` and `EnumFontFamilies` (part 9, `w16font.inc`) call the program's
+procedure once a face: the System font, MS Sans Serif (the regular dialog
+face, weight 400) and Courier (fixed pitch, `FF_MODERN`), each `LOGFONT` and
+`TEXTMETRIC` filled in that face; a family named calls for that face alone.
+The bold dialog face is not listed, as Windows 3.1 lists no bold MS Sans
+Serif. Windows 3.1 lists more (Fixedsys, Terminal, MS Serif, Small Fonts and
+its TrueType faces); a program choosing among them chooses among these three.
+
+WordPerfect enumerates every family and builds its draft font from the list.
+Offered the System font alone it asked for `System` at fixed pitch eight
+times and drew its document in the System font; offered Courier it draws in
+Courier, as on Windows 3.1.
+
+The round also fixed two defects of §124.34.9, both found by `win16write` and
+`win16pbrush`:
+
+- `w16f_fontmap`'s Courier prefix test and family test loaded AL and AH, so a
+  request no name or family rule matched answered the leftover - 3100h,
+  `WHITE_BRUSH`, for an unnamed `FF_DONTCARE` face - not the System font's
+  handle. Write said "Low on memory" and could not save. The family test now
+  reloads the System font's handle.
+- `w16g_lfill` pushed DX after DI and popped it before, returning DI and DX
+  swapped. `EnumFontFamilies` then wrote its `TEXTMETRIC` through the
+  caller's DX and gave the procedure a stray `LOGFONT`; Paintbrush's default
+  colour came out grey and it saved 24-bit files.
+
+**Budgets (kern_mega / real mode).** Image 39,227 -> 39,236 (+9, the
+continuation's trampoline), bss unchanged; part 3 64,886 -> 64,661 (the walk
+left it) and part 9 45,294 -> 45,610 on kern_mega.
+
+Rows: `win16write`, `win16pbrush`, `win16cdlg`, `win16wpgdi`, `win16wpusr`.
+
+#### 124.34.10 A menu item's `\a` text is right-aligned, and the loop sends WM_MENUSELECT *(WIN16-WPWIN UI, menu)*
+
+**Right-aligned shortcuts.** WordPerfect's item strings put the shortcut after
+an 08h byte (the 16-bit resource compiler's `\a`, §124.34.4). Windows 3.1
+draws that text against the popup's right edge; a tab's text stays in its
+column. `w16_mprep` sets `w16_maccr` for an 08h, and `w16_mpitem` draws the
+accelerator so that its right end is 14 pixels in from the popup's right
+border (the client's width less 14, the width the layout already leaves to the
+right of the accelerator column). A submenu's arrow lives in those 14 pixels,
+so the text stops left of it, as in Windows (File > Preferences beside Print
+Preview's Shift+F5: both end at the same x). The popup's width is unchanged:
+the widest label + 8 + the widest accelerator + 29 (Wine's `xTab` rule, one
+column for both kinds). Measured against Windows 3.1 on VGA (the reference
+machine, File menu): row pitch 18, a separator 7 with its line on the fourth
+row, the check at (4, 3) and the arrow 7 from the border match. The
+popup is 5 to 6 pixels wider than Windows' (191 against 185), which is the
+System font's advance widths (the font items U4 and U5), not the menu.
+
+**WM_MENUSELECT.** Whenever the menu loop has no call queued, `w16s_msel`
+(part 9, reached by the image's `w16_mselh` from `w16_mhpost` and
+`w16_mt_tail`) compares the selected item - the deepest open popup's, else the
+bar's - with the one it last named (`w16_mslm`, `w16_msli`). A change SENDS the
+owner window `WM_MENUSELECT`: wParam the item's ID (a popup item's HMENU),
+LOWORD(lParam) its flags (`MF_GRAYED`, `MF_DISABLED`, `MF_CHECKED`,
+`MF_POPUP`, `MF_BITMAP`, `MF_OWNERDRAW`, plus `MF_HILITE`, and `MF_MOUSESELECT`
+(8000h) in a loop the mouse started), HIWORD(lParam) the HMENU that holds it.
+Nothing selected, or the loop over (`w16_mstop` ends `w16_mtrk`), sends
+wParam 0, LOWORD 0FFFFh, HIWORD 0, so a program can put its status text back.
+The send is the loop's host send (§124.2.2), its continuation `w16_mt_sel`
+returns to the loop's tail, which queues the next change; a popup item's
+`WM_INITMENUPOPUP` goes first and its `WM_MENUSELECT` follows. The message is
+SENT where the title opened or the item lit, so a program sees it while the
+menu is still up; it is not a posted message. `WM_INITMENU` and
+`WM_INITMENUPOPUP` were already sent; `WM_ENTERIDLE` is still not.
+
+**WordPerfect's help line does not follow (open).** On Windows 3.1,
+highlighting File > New writes "Create a new document in a new window" in
+WordPerfect's status bar. On a trace build here WordPerfect's frame procedure
+receives each `WM_MENUSELECT` (one per highlight) and answers with
+`CallWindowProc` to `DefFrameProc` only; none of the trace's calls
+(`LoadString`, `SetWindowText`, `InvalidateRect`, GDI) follows. What the
+disassembly (`WPCSHAR1.DLL` segment 13) and two experiments say:
+
+- WordPerfect keeps a stack of the open menus (`WPCSHAR1` segment 13, the
+  node list at DS:1692h) and a handler at 0EDBh takes (hWnd, hMenu, flags, item,
+  ...): it compares `GetMenu(hWnd)` with the menu, `GetSubMenu`/`GetSystemMenu`
+  for the system menu, and for `MF_POPUP` pushes the popup. A call of the
+  task's `WH_MSGFILTER` hook with `nCode` MSGF_MENU and a MSG whose message is
+  `WM_MENUSELECT` (wParam, lParam as sent) runs that code (`GetClassName`
+  ancestor walk, `GetMenu`, `IsWindow`), then `DefHookProc`. A real
+  `WM_MENUSELECT` sent to the frame does not (the trace shows no `GetMenu`,
+  `IsIconic` or ancestor walk), so WordPerfect gets its menu events through the
+  message-filter hook (Windows' menu loop calls `CallMsgFilter(MSGF_MENU)`),
+  not from the frame procedure.
+- A hook call with MSGF_MENU and a made-up `WM_MOUSEMOVE` is answered with
+  `DefHookProc` only. Calling the hook with the `WM_MENUSELECT`-shaped MSG
+  still wrote no help text; what makes WordPerfect then draw it (the MSG's
+  window, its `pt`, a following mouse or idle message) is not known. The
+  strings are in `WPWPUS.DLL`'s string table.
+- WH_KEYBOARD (2) and WH_JOURNALPLAYBACK (1) are also set (`WPCSHAR1`
+  segments 24 and 25). No `WH_CALLWNDPROC` or `WH_GETMESSAGE`.
+
+- `WPCSHAR1.DLL` exports the menu manager's names: `MNUMONITORPROC` (ordinal 1,
+  a stub that returns 1) and `MNUDEFAULTPROMPTFUNC` (ordinal 8, segment 30
+  offset 72Ch), which paints the prompt itself: `GetFocus`, `GetWindowDC`,
+  `CreateSolidBrush(COLOR_ACTIVECAPTION or INACTIVE)`, `SetTextColor`,
+  `GetWindowRect`/`ScreenToClient`, so a call to it would show `GetWindowDC` in
+  the trace; none does. Its first arguments are (command 11h, ... item 0FFFFh).
+  The menu code that calls it, and what makes it call it, was not found:
+  nothing calls the tracker's handler by ordinal (`WPCSHAR1.1395`), and the
+  hook at ordinal 25 (segment 22) is a key and button translator.
+- Wine's `DefFrameProc` does not pass `WM_MENUSELECT` to the MDI child, and the
+  trace shows the frame procedure itself calling `CallWindowProc` then
+  `DefFrameProc` and no child procedure running, so there is nothing for
+  WIN16's `DefFrameProc` to forward.
+
+**The hook is the help line's route (found, last step open).** WordPerfect's
+app-wide filter hook (`APPHOOKFILTERFUNC`, `WPCSHAR1.DLL` ordinal 49,
+segment 8 offset 548h) takes nCode 0 or 2 (MSGF_MENU) and switches on
+`MSG.message`, with `WM_MENUSELECT` (11Fh) among its cases: wParam the item,
+lParam the flags and the HMENU, a zero HMENU with 0FFFFh flags the close. The
+menu manager's prompt callback (`MNUDEFAULTPROMPTFUNC`, kept in the app record
+at +22Ch) draws the text. So `w16s_msel` first calls the task's `WH_MSGFILTER`
+chain with nCode MSGF_MENU and a MSG of `WM_MENUSELECT` (hwnd the owner, wParam,
+lParam as below, `w16_mshk` marking that the send follows), then sends the
+message to the frame as before. With that, on a title's selection WordPerfect
+runs `LoadString`, `LockResource` and `InvalidateRect`, and on a later paint
+`GetWindowDC`, `SelectObject`, `SetBkMode` and `DrawText`: the prompt is made.
+It does not show during the loop: `InvalidateRect` only marks the window, and
+WM_PAINT reaches a program from its message loop, which is not running while
+`DefWindowProc` waits in the menu loop (Windows' loop dispatches paints). A
+pump that sent WM_PAINT to an invalid window of the task from the loop's tail
+drew the status bar blank and then left the screen frozen on the open menu, so
+it is not in the tree. Open: the paint pump (and WordPerfect's own
+`WM_MOUSEMOVE`/key cases of the same hook, which the loop would feed for each
+mouse and key message); the status text is therefore still not visible.
+
+**A release picks only the focused item.** `w16_mup` picks the item under the
+release only when it is that level's selected one (`MP_SEL`), as Wine's
+`MENU_ButtonUp` does; a popup opened by a click has none until the pointer
+moves over an item, so a click on a title leaves the popup open. (Part 3 +7.)
+**Open:** Windows 3.1 places a popup with no room below the bar against the
+screen, never over the item's title; WIN16's popups are banked and clipped to
+the window's content (§124.11), so one that does not fit is still moved up over
+the bar. Placing it on the screen needs the clip, the bank, the hit test and
+the repaint reworked for coordinates outside the window - not done.
+
+Cost: image +27 and bss +4 (kern_mega 39,047 + 25,724 -> 39,074 + 25,728; real
+mode 36,855 + 27,562 -> 36,882 + 27,566); part 3 -76 (kern_mega 64,805 ->
+64,729) and -71 (real mode 64,060 -> 63,989), because `w16_mparse`
+(LoadMenu's template walk) moved to part 9 (`w16s_mparse`, reached by the
+image's `w16_mparsei`); part 9 +430 (kern_mega 43,305 -> 43,735; real mode
+21,722 -> 22,149).
+
+Rows: `win16menu` and the WordPerfect boot rows that draw its menus; a fixture
+for the message sequence is not written.
+
+##### 124.34.10.1 The menu loop paints, names a title first, and BeginPaint on a valid window draws *(WIN16-WPWIN UI, menu2)*
+
+This supersedes the "open" notes above on the paint pump. Three changes make
+WordPerfect's help line appear while a menu is up (VGA, Tools opened with
+Alt+T: "Use tools to assist in creating and editing your document" at the
+status bar's left, where Windows 3.1 writes it).
+
+**The loop dispatches WM_PAINT.** Windows' menu loop (Wine's
+`MENU_TrackMenu`) dispatches every message it does not handle itself, the
+WM_PAINT that GetMessage makes for an invalid window included. WIN16's loop
+is driven by os8088's callbacks, not by a queue, so it does the one part that
+matters: when `w16s_msel` (part 9) finds the selection unchanged and the loop
+still running, `w16s_mpfind` picks the window GetMessage would paint
+(`w16_nextmsg`'s rule: the task's, invalid and shown, the highest invalid
+one it is in, the MDI children above it owed the overlap through
+`w16i_above`), and SENDS it `WM_PAINT` with the loop's continuation
+(`w16_mt_sel`), so the next turn looks again. Two limits: a window whose
+invalid part meets an open popup or its shadow (`w16s_mpunder`, screen
+coordinates, like `w16_cbunder` for a dropped list) waits for the loop's end,
+because WIN16's DC clips to one rectangle and would paint over the popup and
+its bank; and at most `W16_MPMAX` (4) paints are sent for one selection
+(`w16_mpn`, reset when the selection changes), so a window that never
+validates cannot hold the loop - the earlier pump's freeze was of that kind.
+Other queued messages (posted messages, timers) are still not dispatched
+during the loop.
+
+**A popup's title is named before its first item.** Windows sends
+`WM_MENUSELECT` for a bar title (MF_POPUP, wParam the popup's HMENU) and then
+for the item its popup opens on. WIN16 named only the deepest selection, so a
+keyboard open (Alt+T, F10 and arrows) skipped the title. WordPerfect's filter
+hook (`WPCSHAR1` segment 8, its `WM_MENUSELECT` case at 5C9h) keeps the help
+line's state from the title's message - it sets its "menu up" flag
+(DS:1394h) and calls the prompt function for the title - so without it no
+item ever had a prompt. `w16s_msel` now names, when the deepest selection is in
+a popup not yet named, the item that opened it (the bar's title, or the
+parent popup's item) first; the next turn names the item.
+
+**BeginPaint on a valid window clips to the client.** WordPerfect draws the
+prompt from inside its status bar's WM_PAINT with a nested
+`BeginPaint`/`DrawText`/`EndPaint` on a window that is no longer invalid.
+`w16_dcopen` gave such a DC an empty clip, so nothing was drawn and the bar
+went blank. Windows' BeginPaint with no update region answers an empty
+rcPaint but a DC that draws on the client; `w16_dcopen` now does the same
+(rcPaint 0,0,0,0, the clip the client cut by its ancestors and the children it
+clips; `w16_dcpaint` 2 marks it).
+
+**Open.** (1) The ITEM prompts (File > New: "Create a new document in a new
+window") do not appear, and cannot until WIN16's popups are windows. Traced
+with the gdb stub on WordPerfect's own code: for an item, the hook's
+`WM_MENUSELECT` case reaches its prompt routine (`WPCSHAR1` ordinal 1394,
+segment 13 offset 20Eh; DS:1394h = 1, DS:1396h = 0, DS:1398h = 0), which asks
+ordinal 1379 which menu entry the MSG's POINT is in and redraws only when the
+answer differs from the last prompt's (a 6-byte compare with DS:3004h, ordinal
+1391); here the compare finds them equal. Ordinal 1379 walks WordPerfect's
+list of open menus (DS:1692h), drops a node whose popup WINDOW fails
+`IsWindow` (node + 4), hit-tests the point with `PtInRect` against each kept
+popup window's rectangle (node + 0Ah) and asks the node it keeps (segment 13
+offset 122Dh) for the entry. The node's window apparently comes from the
+ancestor walk with `GetClassName`/`lstrcmp` - Windows' popup menu windows
+(class `#32768`). WIN16 draws its popups into the owner's os8088 window and
+gives them no HWND, so no node survives and the answer stays the title's.
+Item prompts most likely need popups that are windows of class `#32768` with
+screen rectangles WordPerfect can find (a redesign of §124.11's popups), plus the
+MSG's point fed through the hook (`WM_MOUSEMOVE`, `WM_LBUTTONUP` with
+MSGF_MENU; DS:1396h is set from `GetKeyState(VK_LBUTTON)` at the title and
+cleared only by that `WM_LBUTTONUP`). A `WM_ENTERIDLE` (MSGF_MENU) to the owner
+once a selection was tried and changes nothing. (2) The help text's
+ground is white where Windows' is the bar's grey. (3) A pointer moved
+without the button over a popup that a click opened does not select (os8088
+gives the loop drags, not hover moves).
+
+##### 124.34.10.2 A TrackPopupMenu popup from a dialog is drawn in the dialog's window *(WIN16-WPWIN UI, menu2)*
+
+The loop's popups were always drawn in, banked from, clipped to and hit-tested
+against the program's main os8088 window (`w16_win`), so a popup that a dialog
+asked for (WordPerfect's Open File > Options) lay under the dialog. Windows
+draws it on top. `w16u_trackpop` (part 11) now sets `w16_mosw`: the os8088
+window of the hWnd's top-level window when that is not the main one (a
+modeless or modal dialog), else - the main window, with a modal dialog up -
+the innermost modal dialog's (`w16_inmodal`), else 0 for the main window.
+`w16_mowin` (part 3) answers `w16_mosw` or `w16_win`, and `w16_mgon`,
+`w16_mpsave`, `w16_mpopopen` and `w16_mrel` use it, so the popup is placed in
+that window's content, banked and clipped there, and the screen point of a
+press is made relative to it. `w16_mpinval` invalidates the dialog (no bar)
+for a popup whose bank is stale; `w16_mbardraw` always draws the main
+window's bar; `w16_ppaint` redraws the popups only for a W_PAINT of their own
+window (`w16_mosw`, or `w16_win` when it is 0); the bar's loop
+(`w16_mtbegin`) sets `w16_mosw` 0. A popup still cannot leave its window
+(it is kept inside the content, §124.11). Rows: `win16vbuser` (TrackPopupMenu
+from a top-level window: unchanged path); no row yet calls it from a dialog.
+Checked by hand with dlg2's Options button (124.34.11) applied: WordPerfect's
+Options popup draws in the Open File dialog, on top, under the button.
+
+Moving in that popup, Esc and a pick ended in a #GP until 124.34.10.3.
+
+Cost (both arms, against 9579d743b): image +28 and bss +3 (kern_mega
+39,167 + 25,740 -> 39,195 + 25,743; real mode 36,978 + 27,578 -> 37,006 +
+27,581); part 3 +55 kern_mega (64,809 -> 64,864), +52 real mode (64,072 ->
+64,124); part 9 +378 (kern_mega 44,195 -> 44,573; real mode 22,609 ->
+22,987); part 11 +52 (kern_mega 1,050 -> 1,102; real mode 1,048 -> 1,100).
+
+##### 124.34.10.3 SetWindowsHook answers the whole next hook *(WIN16-WPWIN UI, menu2)*
+
+`w16u_hookof` (the front of a hook chain, which SetWindowsHook answers as the
+caller's next hook and the loops call) tested each slot of the chain's key by
+loading its procedure's two words into DX. A later slot of the same key that
+was free (UnhookWindowsHook clears the procedure, not the key) or older than
+the front found so far left DX = 0 (or that slot's OR) under the front's AX.
+WordPerfect sets a WH_MSGFILTER hook before its Open File > Options
+TrackPopupMenu and unhooks it after, so its second hook in a run was told a
+next hook of `0000:0548` (WPCSHAR1's procedure with selector 0). The menu
+loop's WM_MENUSELECT through that hook called DefHookProc, whose callback's
+`retf` into selector 0 was "WPWIN 0D at <WIN16's code>" on Down, Esc or a
+pick. It was not a task mix-up: WordPerfect (WPWINFIL.EXE) is one WIN16 task
+and the loop runs in it. Found with a QEMU gdb breakpoint on the #GP handler:
+the faulting `retf` in `w16_resumecb` and, on the stack under it, `0548 0000`,
+`w16_cbret`, the hook's arguments, `w16_cont_ret` and DefHookProc's slot. The
+test now goes through AX (pushed and popped), so DX:AX is only ever the front.
+Checked with dlg2's Options button (124.34.11): Down lights Delete..., Esc
+closes the popup and the dialog stays, Create Directory... opens its dialog,
+and the File menu and its help line still work after. The same routine serves
+the modal dialog loop's MSGF_DIALOGBOX hook (`w16d_mhook`).
+
+Cost: part 3 +2 (kern_mega 64,972 -> 64,974; real mode 64,232 -> 64,234);
+image and bss unchanged. Rows: `win16wpmbox` and the WordPerfect rows that
+set hooks; no row yet unhooks and hooks again.
+
+##### 124.34.10.4 A popup with right-aligned accelerators is as wide as Windows 3.1 makes it *(WIN16-WPWIN UI, menu2)*
+
+A popup was laid out in two columns, the widest label and then the widest
+accelerator, so WordPerfect's Tools popup was 256 pixels border to border
+where Windows 3.1's is 173, and Edit's 240 where Windows' is 198. Windows 3.1
+(Wine's MENU_CalcItemSize and MENU_PopupMenuCalcSize) makes each item as wide
+as its whole text and the popup as wide as its widest item; an accelerator
+after '\b' (8, 124.34.10) is right-aligned inside it. `w16s_mlaypop` (part 9,
+moved there from part 3; part 3's `w16_mlaypop` is its entry through the
+image's `w16_mlayh`) now takes, for a popup with any right-aligned
+accelerator, the widest of: label + 30 (`W16_MLW_PL`), label + accelerator +
+33 (`W16_MLW_RA`, the label's 16 in, the gap and the accelerator's 14 from the
+border), each + 15 (`W16_MLW_AR`) for a popup item's arrow. The constants are
+measured against Windows 3.1 on VGA: File 185, Tools 173 and Edit 198 border
+to border, the same as Windows. A popup with only tab ('\t') or '\a' (7)
+accelerators keeps the two columns. The accelerator's right end (16 from the
+border) and the arrow's (3) were already Windows'.
+
+##### 124.34.10.5 A lit menu item or title is COLOR_HIGHLIGHT *(WIN16-WPWIN UI, menu2)*
+
+The lit popup item and the lit bar title were black. Windows 3.1 draws them
+white on COLOR_HIGHLIGHT, 000080. A popup item's band is now flushed white on
+`CBLUE`; on a 1bpp display `w16_mlit` makes blue unlit, so it stays white on
+black. The bar's line is one band: on a colour display `w16_mbaritem` keeps
+the lit title's span (`w16_mx0`/`w16_mx1`, the popups' frame, unused while
+the bar draws) instead of inverting it, and `w16_mbardraw` flushes that span
+again white on `CBLUE`; `w16_mbflush` starts at the band's byte for
+`[w16_rl]`, so a span of the band can be flushed. A 1bpp display still
+inverts. Checked on VGA and EGA (blue, as Windows 3.1 on both) and on CGA
+(white on black).
+
+##### 124.34.10.6 BeginPaint inside a GetDC on the same window keeps the DC's colours *(WIN16-WPWIN UI, menu2)*
+
+WordPerfect's status bar draws its help text with a GetDC DC: SetBkMode,
+SetTextColor and SetBkColor on it, then BeginPaint on the same window, then
+DrawText with the GetDC DC, then EndPaint and ReleaseDC. WIN16 has one window
+DC handle (`W16_HDC`), and a DC opened while one is open started from
+Windows' defaults (124.20.4), so the text was drawn black on an opaque white
+box where Windows draws it on the bar's grey. `w16_dcopen` now keeps the open
+DC's state for a BeginPaint whose window is the window of the open DC, when
+that DC is a GetDC one (its `w16_dcpaint` 0, below BeginPaint's 1). The state
+is still pushed, and EndPaint pops it. A BeginPaint inside a BeginPaint, and
+any GetDC inside an open DC (Solitaire's timer), still starts from the
+defaults.
+
+This is an APPROXIMATION. On Windows the two DCs are two handles: the
+BeginPaint DC starts from the defaults, and the GetDC DC keeps its own state.
+WIN16 gives every window DC the one handle `W16_HDC` and keeps one state at a
+time, so it cannot tell which handle a GDI call names. In this one nesting it
+takes the GetDC DC's state, which is what WordPerfect draws with. A program
+that draws through the BeginPaint handle in the same nesting, and counts on
+its defaults (OPAQUE, a white background, the System font), would get the
+GetDC DC's state instead. The real fix is a DC state per handle.
+
+The help line is now on the bar's own ground on VGA and EGA. Windows 3.1's EGA bar is white because WordPerfect's grey
+look needs SM_CYSCREEN > 350; ours is grey there, which is not this item.
+
+Cost (both arms, against 1adfead77): image +23 (kern_mega 39,204 -> 39,227;
+real mode 37,015 -> 37,038), bss 0; part 3 -84 (kern_mega 65,002 -> 64,918;
+real mode 64,262 -> 64,178); part 9 +287 kern_mega (44,742 -> 45,029), +284
+real mode (23,156 -> 23,440). Rows: `win16menu`, `win16vbuser`, the
+WordPerfect rows whose pins hold a popup, a lit item or the status bar, and,
+for 124.34.10.6, the WIN16 paint and pin rows, `win16write`, `win16pbrush`,
+`win16calc` and `win16mines`.
+
+#### 124.34.11 Dialogs ask WM_CTLCOLOR; a dialog's own control gets WM_NCCREATE *(WIN16-WPWIN UI, dlg2)*
+
+**WM_CTLCOLOR (U8).** On Windows 3.1, DefDlgProc erases a dialog with the brush
+its procedure answers `WM_CTLCOLOR` (CTLCOLOR_DLG) with, and every static,
+button, check box and group box sends `WM_CTLCOLOR` to its parent before it
+paints and paints on the brush it gets. WordPerfect answers through the
+helper its dialog procedures share (`WPCSHAR1` segment 20, 0B92h): for
+CTLCOLOR_BTN, _DLG, _STATIC and _SCROLLBAR a `CreateSolidBrush(C0C0C0h)` made
+at start-up when `GetDeviceCaps(NUMCOLORS)` is above 2 (the stock white brush on
+a two-colour display), with `SetBkMode(TRANSPARENT)`, and `GetStockObject
+(WHITE_BRUSH)` for CTLCOLOR_EDIT, _LISTBOX and _MSGBOX. WIN16 sent no
+`WM_CTLCOLOR`, so its dialogs were white.
+
+WIN16's controls paint inside WIN16, where a send to the program and a wait
+for its answer cannot fit between two fills, so a dialog asks once per
+type and keeps the answers. At a dialog's first `WM_PAINT` or `WM_ERASEBKGND` that
+reaches DefDlgProc's default (`w16d_ddef`), `w16s_cask` (part 9,
+`apps/win16/w16ctlc.inc`) sends the dialog window `WM_CTLCOLOR` with
+wParam 0 (no DC) and lParam MAKELONG(the dialog's HWND, type), for
+CTLCOLOR_DLG, then _STATIC, then _BTN. The continuation `w16s_ccol` keeps
+each answer, then sends the paint or erase that was waiting:
+
+- CTLCOLOR_DLG: a brush that is not 0 becomes the dialog's own brush
+  (`W16W_HBR`), which `w16_erasebg` erases with.
+- _STATIC and _BTN: the brush's colour (`w16_brcol`, W16_NOCOL for 0) goes in the
+  dialog's record at `WD_CCOL` + type (`W16W_EXTRA` + 13.., bytes Windows'
+  DLGWINDOWEXTRA keeps for itself). `WD_CASK` (`W16W_EXTRA` + 12) is 2 once
+  all three are answered.
+
+A control draws its ground in `W16D_GND`, a COLOR_* of the controls' own that
+`w16d_syscol` resolves through `w16s_gnd` (part 9, 124.34.11.2). If the parent is a dialog that has
+answered, the colour is its answer for the control's kind (a static's
+CTLCOLOR_STATIC, any button's CTLCOLOR_BTN). Otherwise it is COLOR_WINDOW's,
+DefWindowProc's default. The sites that use it are a static's text ground,
+the rest of its rectangle and an SS_ICON's see-through pixels; a push
+button's four corners; a group box's caption ground; and a check box's or
+radio button's ground, caption ground, gap and the inside of the box. On
+Windows 3.1 the box is grey inside on WordPerfect's grey, as measured. Edits,
+list boxes and SS_WHITE*/BLACK*/GRAY* keep their system colours (WordPerfect
+answers white for the first two). The drawing parameters of an answer (the
+DC's text colour and background mode) are not taken: no DC is passed.
+WordPerfect's own message box (`WPCSHAR1` dialog 200, `DBMMBOXDLGPROC`, the
+"Save changes to Document1?" box) paints itself with BeginPaint, so its ask
+comes from the `WM_ERASEBKGND` that BeginPaint sends.
+
+**WM_NCCREATE for a dialog's control of the program's class (U9).**
+WordPerfect's Open File dialog (`WPCSHAR4` dialog 101) names class `DBM_PopDown`
+for its Options control. `WPCSHAR1` registers that class (segment 15, the class
+procedure `DBMPOPUPBFRAMEWNDPROC`, segment 22). In `WM_NCCREATE` the procedure
+creates a BUTTON child over its whole client and subclasses it with
+`DBMPOPUPBSUBCLASSWNDPROC`. The subclass draws the button through the
+button's old procedure (WIN16's stub) after `BM_SETSTATE(0)`. It then draws
+the caption with `DrawText` (5 pixels in, `DT_VCENTER | DT_SINGLELINE`) and the
+arrow by `BitBlt` (ROP B8074Ah). Clicked, it opens a `TrackPopupMenu` of
+Delete..., Copy..., Move/Rename..., Find Files..., Create Directory... and
+Remove Directory..., as on Windows 3.1. WIN16 sent such a control only
+`WM_CREATE` (§124.22.12), so the button never existed. `w16d_owecr` now
+sends `WM_NCCREATE`, then `WM_CREATE`, each with the CREATESTRUCT. Bit 15
+of the continuation's word marks the `WM_NCCREATE` answer (`w16d_cc`). An
+answer of FALSE is not a refusal, as -1 from `WM_CREATE` is not.
+
+**Dialog units are rounded.** Windows converts a template's units with
+`MulDiv`, which rounds: x * 7 / 4 in a DS_SETFONT dialog (§124.22.17) and
+y * rows / 8. `w16d_dux` and `w16d_duy` truncated. Open File's 38-unit
+buttons were 66 pixels wide against Windows' 67, and its 129-unit edit
+225 against 226. A check box's square is the display's size, as the display
+driver's bitmap is: the system font's rows (13 on VGA) in any face. It was the
+current face's rows less 3, 10 on VGA in WordPerfect's dialog face.
+
+**Measured on VGA against Windows 3.1 (Open File).** The static labels,
+check boxes, the edit, the Directories list and the four buttons fall on the
+same pixels, once the client origins are aligned. The os8088 frame is os8088's
+(§124.34 scope), so the dialog's outer edge differs. The differences that
+remain are not this section's:
+
+- The Files list's row pitch (WordPerfect's `WM_SETFONT` on a list box:
+  the font items).
+- The faces of "Options" and "c:\wpwin": the dialog face's weight.
+- `DrawText` does not underline a prefixed letter, so Options' "t" has no
+  underline.
+
+**Open.** The popup Options opens is drawn into WIN16's main window, under
+the dialog's os8088 window. Choosing from it, or pressing Esc, faults
+WordPerfect ("WPWIN 0D at 10BC:084A"). The Open File dialog belongs to the
+second task, WPWINFIL.EXE. The menu loop's callbacks come in on the main
+window and make WPWIN the current task (`w16t_cbin`), and `w16_mhpost`
+resumes the `TrackPopupMenu` caller's frame on WPWIN's stack. That fix is
+the menu loop's (DECISIONS D11). WordPerfect's message box draws its "?" in
+light blue where Windows draws it green: see 124.34.11.1.
+
+Cost (from 84fc6d836): image +9, bss 0 on both arms. Part 3 is +136 on
+kern_mega (64,742 -> 64,878) and +136 in real mode (64,002 -> 64,138). Part 9 is
++169 on both arms (kern_mega 43,735 -> 43,904; real mode 22,149 -> 22,318).
+
+Rows (not run here): `win16cdlg`, `win16ctlproc`, `win16megactlproc`,
+`win16wpctl`, `win16wpmbox`, `win16samples`, `win16calc`, `win16pbrush` and
+`win16write`, whose dialogs are drawn. A dialog's pixel positions move by at
+most one where units round up.
+
+##### 124.34.11.1 IDI_QUESTION is green *(WIN16-WPWIN UI, fixdlg)*
+
+WordPerfect's "Save changes to Document1?" box (`DBMMBOXDLGPROC`) shows
+`LoadIcon(NULL, IDI_QUESTION)`: no icon resource of its own is in
+`WPCSHAR1`/`WPWIN` that is a question mark. On Windows 3.1 that system icon is
+a "?" on a green disc, and WIN16's own art (`apps/win16/icons/question.txt`,
+not Microsoft's) had the disc blue (`c`). It is not a colour-mapping
+defect: `w16_icodraw` maps each RGBQUAD of the icon's colour table to the
+nearest of the sixteen, and a dark green (0, 128, 0) came out as it should.
+The disc is now `2`, Windows' dark green. Every program's
+`MB_ICONQUESTION` box and `IDI_QUESTION` follow it.
+
+##### 124.34.11.2 A push button's face is its parent's CTLCOLOR_BTN answer *(WIN16-WPWIN UI, fixdlg)*
+
+On Windows 3.1 (Wine's `button.c`, `PB_Paint`) a push button's face is the
+brush the parent returns to `WM_CTLCOLOR(CTLCOLOR_BTN)`, so WordPerfect's grey
+(VGA, 480 rows) or white (a 350-row screen: its look is grey only when
+`NUMCOLORS > 2` and `SM_CYSCREEN > 350`) decides the face. `W16D_FACE` (0x3E)
+is the pseudo-colour of a push button's face and its caption's paper;
+`w16s_gnd` (moved from part 3's `w16d_gnd` into part 9, `w16ctlc.inc`,
+which also answers `W16D_GND`) returns the dialog's CTLCOLOR_BTN answer, or
+COLOR_BTNFACE when the parent is not a dialog that has answered, and
+COLOR_BTNFACE is white on a 1bpp display (`w16d_syscol`'s rule, kept). The
+bevel's white and shadow edges and the black frame are unchanged, so on
+VGA, where WordPerfect answers C0C0C0, the faces are as they were, and
+Calculator's and Minesweeper's (no CTLCOLOR_BTN answer) too.
+
+##### 124.34.11.3 A scroll bar's thumb has a face *(WIN16-WPWIN UI, fixdlg)*
+
+The Files list's scroll bar was drawn with its thumb: a white box in a white
+track (COLOR_SCROLLBAR, `E0E0E0`, is nearest white), so only its two black
+frame rows showed. `w16d_sbox`'s plain box (the thumb) is now drawn by
+`w16s_thumb` (part 9): a COLOR_BTNFACE face, a white edge up and left and a
+two-pixel COLOR_BTNSHADOW shadow down and right inside the black frame, as
+Windows 3.1 draws it (a 1bpp display: white, as before). It applies to
+every scroll bar and list box WIN16 draws. **Open:** Windows 3.1's track is
+light grey, WIN16's is white (Windows 3.0's dithered `E0E0E0`, §124.8.1);
+the arrows' boxes stay white too.
+
+Cost (from 1adfead77): image +0, bss +0; part 3 -2 on kern_mega (64,972 ->
+64,970); part 9 +265 (44,742 -> 45,007). Rows (not run here): `win16cdlg`,
+`win16ctlproc`, `win16megactlproc`, `win16wpctl`, `win16wpmbox`,
+`win16samples`, `win16calc`, `win16mines`, `win16write` and any pin that
+holds a scroll-bar thumb or a question-mark icon.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

@@ -102,6 +102,12 @@ w16_i21:
     jb short $+5
     mov bx, W16_TRN - 1
 %endif
+%ifdef W16_TRSTOP                  ; ...or the W16_TRN before call W16_TRSTOP:
+    cmp bx, W16_TRSTOP              ;   the ring frozen there (its last entry
+    jb short $+9                    ;   taking every call after), the count too
+    mov bx, W16_TRSTOP - 1
+    dec word [w16_trn]
+%endif
     and bx, W16_TRN - 1
     shl bx, 1
     mov al, ah

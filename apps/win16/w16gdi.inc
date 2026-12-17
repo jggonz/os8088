@@ -26,6 +26,8 @@ W16_OBJ0    equ 0x3200          ; a made brush or pen, W16_OBJ0 + slot
 W16_PAL0    equ 0x3400          ; a made logical palette, W16_PAL0 + 2 * slot
 W16_HFDLG   equ 0x3120          ; the dialog face, as a font (SPEC.md 124.24.4):
                                 ;   one handle, shared like a stock object
+W16_HFDLR   equ 0x3121          ; ...the regular-weight dialog face, and
+W16_HFCOU   equ 0x3122          ;   Courier (124.34.9): the same
 W16_NOCOL   equ 0xFF            ; a NULL brush or pen, or R2_NOP: draw nothing
 W16_XOR     equ 0xFE            ; ...or invert what is there (w16_ropcol)
 W16_GRAY    equ 0xFD            ; ...or the 50% checker a pattern brush is
@@ -40,6 +42,8 @@ W16K_RGN    equ 3               ; a region (w16rgn.inc, SPEC.md 124.25.6)
 WHITE_BRUSH equ 0
 BLACK_PEN   equ 7
 OEM_FIXED_FONT equ 10           ; the first stock font
+ANSI_FIXED_FONT equ 11
+ANSI_VAR_FONT equ 12
 SYSTEM_FONT equ 13
 DEFAULT_PALETTE equ 15          ; ...and the one stock object among them that is not
 STOCK_LAST  equ 16
@@ -74,7 +78,11 @@ W16F_EL     equ 5
 W16F_FIRST  equ 6
 W16F_COUNT  equ 7
 W16F_ADV    equ 8
-W16F_OFF    equ 104             ; 8 + 95 advances, to even
+W16F_WGT    equ 104             ; tmWeight (a word), after a pad byte (124.34.9)
+W16F_PIT    equ 106             ; tmPitchAndFamily: 21h, Courier's 30h
+W16F_NXT    equ 108             ; the System face's: three words, the paragraphs
+                                ;   from its start the other faces are at
+W16F_OFF    equ 114             ; 8 + 95 advances, the above, to even
 W16F_COUNT_N equ 95             ; the count every face has (tools/w16font.py)
 W16F_DEFCH  equ '?'             ; what a character the face has not is drawn as
 
@@ -105,7 +113,13 @@ w16_dcopen:
     cmp byte [w16_dcon], 0
     je .first
     call w16_dcpush                 ; CF=1: too deep, a new clip on this one
-    jnc .fresh
+    jc .deep
+    cmp bx, [w16_dcwnd]             ; BeginPaint inside a GetDC DC on the
+    jne .fresh                      ;   same window keeps that DC's state:
+    cmp [w16_dcpaint], al           ;   one window DC handle, and WordPerfect
+    jb .keep                        ;   draws with the GetDC DC's colours
+    jmp short .fresh                ;   inside it (124.34.10.6)
+.deep:
     mov [w16_dcwnd], bx
     mov [w16_dcpaint], al
     jmp .clip
@@ -113,9 +127,10 @@ w16_dcopen:
     mov byte [w16_dcon], 1
     mov byte [w16_svn], 0           ; SaveDC's states are this DC's
 .fresh:
-    mov [w16_dcwnd], bx
-    mov [w16_dcpaint], al
     call w16_dcdef
+    mov [w16_dcwnd], bx
+.keep:
+    mov [w16_dcpaint], al
 .rearm:
     xor ax, ax
     mov [w16_dchide], al
@@ -180,7 +195,10 @@ w16_dcopen:
     cmp byte [w16_dcpaint], 0
     je .screen
     test byte [bx + W16W_FLAGS], W16WF_INVAL
-    jz .empty                       ; nothing invalid: an empty rcPaint
+    jnz .inv                        ; nothing invalid: an empty rcPaint, but
+    mov byte [w16_dcpaint], 2       ;   the clip the client, as Windows'
+    jmp short .screen               ;   BeginPaint with no update region
+.inv:                               ;   (WordPerfect's help line, 124.34.10.1)
     mov ax, [bx + W16W_UL]          ; rcPaint = the invalid rectangle cut to
     or ax, ax                       ;   the client
     jl .l
@@ -231,17 +249,20 @@ w16_dcopen:
     mov ax, [w16_kb]
 .sb:
     mov [w16_cb], ax
+    cmp byte [w16_dcpaint], 2
+    je .noprc
     jmp short .out
 .empty:
+    mov word [w16_cl], 1
+    mov word [w16_cr], 0
+    mov word [w16_ct], 1
+    mov word [w16_cb], 0
+.noprc:
     xor ax, ax
     mov [w16_prc], ax
     mov [w16_prc + 2], ax
     mov [w16_prc + 4], ax
     mov [w16_prc + 6], ax
-    mov word [w16_cl], 1
-    mov word [w16_cr], 0
-    mov word [w16_ct], 1
-    mov word [w16_cb], 0
 .out:
     mov ax, [w16_cl]                ; the clip as made, which SelectClipRgn
     mov [w16_bcl], ax               ;   cuts afresh (SPEC.md 124.25.6)
@@ -1146,6 +1167,14 @@ w16g_stock:
     mov ax, [es:bx]
     cmp ax, STOCK_LAST
     ja .no
+    cmp ax, ANSI_FIXED_FONT         ; Windows' ANSI_FIXED_FONT is Courier and
+    jb .s                           ;   its ANSI_VAR_FONT MS Sans Serif at a
+    cmp ax, ANSI_VAR_FONT           ;   regular weight (SPEC.md 124.34.9)
+    ja .s
+    neg ax
+    add ax, W16_HFCOU + ANSI_FIXED_FONT
+    ret
+.s:
     add ax, W16_STOCK
     ret
 .no:
@@ -1277,8 +1306,10 @@ w16g_delobj:
 .stock:
     sub ax, W16_STOCK
     jb .no
-    cmp ax, W16_HFDLG - W16_STOCK   ; the dialog face: shared, never freed
-    je .yes
+    sub ax, W16_HFDLG - W16_STOCK   ; the dialog faces: shared, never freed
+    cmp ax, W16_HFCOU - W16_HFDLG
+    jbe .yes
+    add ax, W16_HFDLG - W16_STOCK
     cmp ax, STOCK_LAST
     ja .no
 .yes:
@@ -1349,8 +1380,9 @@ w16g_select:
     je .no
     cmp dx, STOCK_LAST
     jbe .swap                       ; 10-16 fonts (and the palette)
-    cmp dx, W16_HFDLG - W16_STOCK   ; ...and the dialog face (124.24.4)
-    je .swap
+    sub dx, W16_HFDLG - W16_STOCK   ; ...and the dialog faces (124.24.4)
+    cmp dx, W16_HFCOU - W16_HFDLG
+    jbe .swap
 .no:
     xor ax, ax
     ret
@@ -2129,7 +2161,7 @@ w16g_textext:
     ret
 
 ; GetTextMetrics (GDI.93) - args: +0 lpMetrics, +4 hDC. Windows 3.0's
-; TEXTMETRIC for its System font on this display, the .FON's own header (D4).
+; TEXTMETRIC for the face on this display, the .FON's own header (D4).
 TM_SIZE equ 31
 
 w16g_textmet:
@@ -2139,7 +2171,7 @@ w16g_textmet:
     mov ax, 1
     ret
 
-; w16_tmfill - ES:DI -> TM_SIZE bytes: the TEXTMETRIC. Clobbers AX, BX, DI.
+; w16_tmfill - ES:DI -> TM_SIZE bytes: the TEXTMETRIC. Clobbers AX, BX, DX, DI.
 w16_tmfill:
     push ds
     W16SEG ds, [w16_face]
@@ -2159,17 +2191,20 @@ w16_tmfill:
     stosw                           ; tmAveCharWidth
     mov al, [W16F_MAX]
     stosw                           ; tmMaxCharWidth
+    mov bx, [W16F_WGT]
+    mov dl, [W16F_PIT]
     pop ds
-    mov ax, 700
-    stosw                           ; tmWeight: bold
+    mov ax, bx
+    stosw                           ; tmWeight: 700, or a regular face's 400
     xor ax, ax
     stosw                           ; tmItalic, tmUnderlined
     mov ax, 32 << 8                 ; tmStruckOut, tmFirstChar
     stosw
     mov ax, 0x80FF                  ; tmLastChar, tmDefaultChar
     stosw
-    mov ax, 0x2120                  ; tmBreakChar, tmPitchAndFamily
-    stosw                           ;   (FF_SWISS, variable pitch)
+    mov ah, dl
+    mov al, 0x20                    ; tmBreakChar, tmPitchAndFamily
+    stosw                           ;   (FF_SWISS variable, or Courier's)
     xor ax, ax
     stosb                           ; tmCharSet: ANSI
     stosw                           ; tmOverhang

@@ -228,11 +228,17 @@ def fnt(d, p):
 # The art
 # --------------------------------------------------------------------------
 
-def write_art(path, rows, asc, glyphs, header):
+# the face header's flag byte (W16F_FLG, the pad after the advances): what
+# tmWeight and tmPitchAndFamily say of a face that is not bold and variable
+FLAGS = {"regular": 1, "fixed": 2}
+
+
+def write_art(path, rows, asc, glyphs, header, avg=None, flags=""):
     with open(path, "w") as f:
         for h in header:
             f.write("# %s\n" % h if h else "#\n")
-        f.write("face %d %d\n" % (rows, asc))
+        f.write("face %d %d%s%s\n" % (rows, asc, " %d" % avg if avg else "",
+                                      " " + flags if flags else ""))
         for code in range(FIRST, LAST + 1):
             adv, cell = glyphs[code]
             f.write("\nchar %d %s %d\n" % (code, repr(chr(code)), adv))
@@ -241,7 +247,8 @@ def write_art(path, rows, asc, glyphs, header):
 
 
 def read_art(path):
-    rows = asc = None
+    rows = asc = avg = None
+    flags = 0
     glyphs = {}
     cur = None
     for n, line in enumerate(open(path), 1):
@@ -251,7 +258,10 @@ def read_art(path):
         if not line and cur is None:    #   a row of art can start with `#`
             continue
         if line.startswith("face "):
-            rows, asc = (int(v) for v in line.split()[1:3])
+            f = line.split()
+            rows, asc = int(f[1]), int(f[2])
+            avg = int(f[3]) if len(f) > 3 else None     # tmAveCharWidth, if not the face's own
+            flags = sum(FLAGS[w] for w in f[4:])        # `regular`, `fixed`
             continue
         if line.startswith("char "):
             f = line.split()
@@ -278,6 +288,7 @@ def read_art(path):
         if not 1 <= glyphs[code][1] <= 16:
             raise SystemExit("%s: char %d's advance %d is outside 1..16"
                              % (path, code, glyphs[code][1]))
+    read_art.avg, read_art.flags = avg, flags
     return rows, asc, {c: (a, r) for c, (_, a, r) in glyphs.items()}
 
 
@@ -445,14 +456,49 @@ def dlgdraft(sfd, outdir):
         write_art(os.path.join(outdir, "dlg%02d.txt" % n), nrows, nasc, g, hdr)
 
 
+
+def dlgdraft2(sfd_sans, sfd_cour, outdir):
+    """The regular-weight dialog face (dlr*.txt) and Courier (cou*.txt), from
+    Wine's ms_sans_serif.sfd and courier.sfd 13 px strikes (SPEC.md 124.34.9):
+    the strike's rows as they are on VGA (no emboldening: the regular face's
+    advances are the strike's own), and resampled the way dlgdraft does for
+    EGA/Hercules (10 rows) and CGA (8)."""
+    for kind, sfd, tag in (("dlr", sfd_sans, "MS Sans Serif, regular weight"),
+                           ("cou", sfd_cour, "Courier")):
+        rows, asc, g13 = sfd_strike(sfd, 13)
+        assert (rows, asc) == DFACES[13][:2], (rows, asc)
+        for n in (13, 10, 8):
+            nrows, nasc = DFACES[n][:2]
+            if n == 13:
+                plan, g = None, g13
+            else:
+                plan = rowplan(g13, n, ZONES13, DFACES, DXHEIGHT)
+                g = {c: (a, resample(cell, plan, ZONES13)) for c, (a, cell) in g13.items()}
+            hdr = ["%s%02d.txt - WIN16's %s face for %s (SPEC.md 124.34.9)"
+                   % (kind, n, tag, {13: "VGA", 10: "EGA and Hercules", 8: "CGA"}[n]), "",
+                   "Wine's %s, fonts/%s.sfd's 13 px strike, at"
+                   % (tag.split(",")[0], "ms_sans_serif" if kind == "dlr" else "courier"),
+                   "wine-mirror/wine 0738d528db522f52d9d75f2aec712688dd31d1d2.",
+                   "Copyright (C) 2004 Huw D M Davies, Dmitry Timoshkov;",
+                   "LGPL-2.1-or-later. " + ("Its rows as they are." if n == 13 else
+                   "Its rows resampled to %d with %d above the baseline (derived; "
+                   "source rows kept, by zone: %s)." % (nrows, nasc, plan)),
+                   "Drafted by `tools/w16font.py dlgdraft2`; THE ART IS THE SOURCE from",
+                   "then on. No Microsoft glyph is in this file."]
+            write_art(os.path.join(outdir, "%s%02d.txt" % (kind, n)), nrows, nasc, g, hdr,
+                      avg=8 if kind == "cou" else 5,
+                      flags="regular fixed" if kind == "cou" else "regular")
+
 # --------------------------------------------------------------------------
 # The part
 # --------------------------------------------------------------------------
 
-def part(path, dialog=None):
-    """One face's bytes; with `dialog`, the dialog face's art appended at the
-    next paragraph (SPEC.md 124.22.17), where WIN16 finds it from the System
-    face's own last glyph."""
+def face_bytes(path):
+    """One face's bytes, its header as SPEC.md 124.7.1 and 124.34.9 give it:
+    the metrics, the advances, a pad, tmWeight (400 for a `regular` face, else
+    700), tmPitchAndFamily (30h for a `fixed` one, else 21h), a pad, three
+    words for the paragraph offsets of the faces that follow (the System
+    face's; 0 elsewhere), then the glyph offsets and the bitmaps."""
     rows, asc, g = read_art(path)
     face = FACES.get(rows)
     avg = 7                                                 # Windows' figure, D4
@@ -462,12 +508,18 @@ def part(path, dialog=None):
         if face is None or face[1] != asc:
             raise SystemExit("%s: a %d-row face with ascent %d is not one of WIN16's"
                              % (path, rows, asc))
+    avg = read_art.avg or avg
+    flags = read_art.flags
     advs = [g[c][0] for c in range(FIRST, LAST + 1)]
     hdr = bytes([rows, asc, avg, max(advs), face[2], face[3], FIRST, COUNT])
     body = bytearray(hdr + bytes(advs))
-    if len(body) & 1:
-        body.append(0)
+    assert len(body) == W16F_PAD
+    body += b"\0"                                           # the pad
+    body += struct.pack("<H", 400 if flags & 1 else 700)    # W16F_WGT
+    body += bytes([0x30 if flags & 2 else 0x21, 0])         # W16F_PIT, a pad
+    body += b"\0" * 6                                       # W16F_NXT
     offat = len(body)
+    assert offat == W16F_OFF
     body += b"\0" * (2 * COUNT)
     for k, c in enumerate(range(FIRST, LAST + 1)):
         adv, cell = g[c]
@@ -479,10 +531,28 @@ def part(path, dialog=None):
                 if ch == "#":
                     v |= 1 << (bpr * 8 - 1 - x)
             body += v.to_bytes(bpr, "big")
-    if dialog:
-        body += b"\0" * (-len(body) % 16)
-        body += part(dialog)
-    return bytes(body)
+    return body
+
+
+W16F_PAD = 103          # the byte after the advances (W16F_FLG's old home)
+W16F_NXT = 108
+W16F_OFF = 114
+
+
+def part(path, *more):
+    """One display's part: the System face, then each further face (the
+    dialog face, the regular dialog face, Courier: SPEC.md 124.22.17,
+    124.34.9) at the next paragraph. The System face's header says where."""
+    faces = [bytearray(face_bytes(p)) for p in (path,) + more]
+    out = bytearray()
+    at = []
+    for f in faces:
+        at.append(len(out) // 16)
+        out += f
+        out += b"\0" * (-len(out) % 16) if f is not faces[-1] else b""
+    for k, a in enumerate(at[1:]):
+        struct.pack_into("<H", out, W16F_NXT + 2 * k, a)
+    return bytes(out)
 
 
 def check(fontdir):
@@ -522,6 +592,30 @@ def check(fontdir):
         if len(set(a.values())) != 1:
             print("w16font: char %d's dialog advance differs between faces: %r" % (c, a))
             bad += 1
+    # the regular dialog face and Courier (SPEC.md 124.34.9)
+    for kind in ("dlr", "cou"):
+        fc = {}
+        for n in (13, 10, 8):
+            p = os.path.join(fontdir, "%s%02d.txt" % (kind, n))
+            rows, asc, g = read_art(p)
+            fc[n] = g
+            if (rows, asc) != DFACES[n][:2]:
+                print("w16font: %s is %d rows ascent %d, not %r" % (p, rows, asc, DFACES[n][:2]))
+                bad += 1
+            if read_art.flags != (3 if kind == "cou" else 1):
+                print("w16font: %s's flags are not %s" % (p, "regular fixed" if kind == "cou" else "regular"))
+                bad += 1
+        for c in range(FIRST, LAST + 1):
+            a = {n: fc[n][c][0] for n in fc}
+            if len(set(a.values())) != 1:
+                print("w16font: char %d's %s advance differs between faces: %r" % (c, kind, a))
+                bad += 1
+            if kind == "cou" and a[13] != 8:
+                print("w16font: Courier's char %d is not 8 wide" % c)
+                bad += 1
+            if kind == "dlr" and a[13] + 1 != dfaces[13][c][0]:
+                print("w16font: char %d: the bold dialog face is not the regular one's advance + 1" % c)
+                bad += 1
     return bad
 
 
@@ -535,8 +629,11 @@ def main(a):
     if a[0] == "dlgdraft" and len(a) == 3:
         dlgdraft(a[1], a[2])
         return 0
-    if a[0] == "build" and len(a) in (3, 4):
-        open(a[2], "wb").write(part(a[1], a[3] if len(a) == 4 else None))
+    if a[0] == "build" and len(a) >= 3:
+        open(a[2], "wb").write(part(a[1], *a[3:]))
+        return 0
+    if a[0] == "dlgdraft2" and len(a) == 4:
+        dlgdraft2(a[1], a[2], a[3])
         return 0
     if a[0] == "check":
         d = a[1] if len(a) > 1 else os.path.join(HERE, "..", "apps", "win16", "fonts")

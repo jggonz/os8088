@@ -117,6 +117,16 @@ DLGC_STATIC      equ 0x0100
 DLGC_BUTTON      equ 0x2000
 
 WM_CTLCOLOR      equ 0x0019
+CTLCOLOR_BTN     equ 3          ; WM_CTLCOLOR's HIWORD(lParam): what asks
+CTLCOLOR_DLG     equ 4
+CTLCOLOR_STATIC  equ 6
+WD_CASK          equ W16W_EXTRA + 12    ; a dialog's WM_CTLCOLOR answers (SPEC.md
+WD_CCOL          equ W16W_EXTRA + 13    ;   124.34.11): 2 = asked, and the colour
+                                        ;   per CTLCOLOR_* (W16_NOCOL: Windows')
+W16D_GND         equ 0x3F       ; a COLOR_* of the controls' own: the ground
+                                ;   their dialog answered (w16s_gnd)
+W16D_FACE        equ 0x3E       ; ...and a push button's face: what its dialog
+                                ;   answered CTLCOLOR_BTN, else COLOR_BTNFACE
 WM_QUERYDRAGICON equ 0x0037
 WM_COMPAREITEM   equ 0x0039
 WM_VKEYTOASCII   equ 0x002E
@@ -181,6 +191,9 @@ LC_DBL      equ W16W_CS + 12    ; ...the last press's time, for LBN_DBLCLK
 LC_ITEMH    equ W16W_CS + 14    ; ...an item's height: the System font's rows,
                                 ;   or WM_MEASUREITEM's answer
 LC_COMBO    equ W16W_CS + 16    ; ...the COMBOBOX it is the list of; 0 none
+WC_FACE     equ W16W_CS + 11    ; a control's face, WM_SETFONT's (124.34.9): the
+                                ;   dialog face (0), the regular one (1) or
+                                ;   Courier (2), when W16W2_DFACE says it has one
 LI_SIZE     equ 6               ; an item: its text (a USER heap block; 0
                                 ;   none) and its data, a dword
 
@@ -535,11 +548,26 @@ w16d_org:
 ; message (the HWND filled in) -> DX:AX. Keeps BX, SI, DI.
 w16d_ctlproc:
     test byte [bx + W16W_F2], W16W2_DFACE
-    jz w16d_ctlproc0
+    jnz .df
+    push ax                         ; a button, static or list made later by
+    call w16d_pdf                   ;   CreateWindow in a DS_SETFONT dialog
+    pop ax                          ;   (WordPerfect's Files list) is in the
+    jc w16d_ctlproc0                ;   dialog's face too (SPEC.md 124.34.9)
+.df:
     push word [w16_face]            ; a DS_SETFONT dialog's control: its
     push ax                         ;   message handled in the dialog face,
-    mov ax, [w16_dface]             ;   its text measured and drawn in it
-    mov [w16_face], ax              ;   (SPEC.md 124.22.17)
+    push bx                         ;   its text measured and drawn in it
+    call w16d_fk                    ;   (SPEC.md 124.22.17), or the face
+    mov al, 0                       ;   WM_SETFONT gave it (124.34.9)
+    jc .fc
+    mov al, [bx + WC_FACE]
+.fc:
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [w16_dface + bx]
+    pop bx
+    mov [w16_face], ax
     pop ax
     ; STKBALANCE-OK: push cs and a near call are a far call, and
     ; w16d_ctlproc0 ends in retf
@@ -593,6 +621,10 @@ w16d_ctlproc0:
     je .gettlen
     cmp cx, WM_ENABLE
     je .inval
+    cmp cx, WM_SETFONT              ; the control's face (SPEC.md 124.34.9)
+    je .setfont
+    cmp cx, WM_GETFONT
+    je .getfont
     mov al, [bx + W16W_KIND]
     cmp al, W16Q_BUTTON
     je .button
@@ -642,6 +674,68 @@ w16d_ctlproc0:
     pop di
     pop si
     retf
+.setfont:
+    call w16d_fk                    ; a button, static or list takes a face
+    jc .out
+    mov ax, [w16_sm_wp]             ; one of WIN16's three faces: the control
+    sub ax, W16_HFDLG               ;   is drawn in it; any other font (the
+    cmp ax, 2                       ;   System font, none) is the System font's
+    ja .sysf
+    cmp word [w16_dface], 0
+    je .sysf
+    mov [bx + WC_FACE], al
+    or byte [bx + W16W_F2], W16W2_DFACE
+    jmp .inval
+.sysf:
+    and byte [bx + W16W_F2], ~W16W2_DFACE
+    mov byte [bx + WC_FACE], 0
+    jmp .inval
+.getfont:
+    xor ax, ax                      ; WM_GETFONT: the face's handle, 0 for
+    xor dx, dx                      ;   the System font's
+    call w16d_fk
+    jc .out
+    test byte [bx + W16W_F2], W16W2_DFACE
+    jz .out
+    mov al, [bx + WC_FACE]
+    add ax, W16_HFDLG
+    jmp .out
+
+; w16d_pdf - BX = a control without a face of its own: CF=0, and it takes
+; W16W2_DFACE, when it is a button, static or list whose parent window has
+; it (a DS_SETFONT dialog). Keeps BX. Clobbers AX.
+w16d_pdf:
+    call w16d_fk
+    jc .out
+    push bx
+    mov ax, [bx + W16W_PARENT]
+    ICALL w16_hwnd2rec
+    jc .no
+    test byte [bx + W16W_F2], W16W2_DFACE
+    jz .no
+    pop bx
+    or byte [bx + W16W_F2], W16W2_DFACE
+    clc
+    ret
+.no:
+    pop bx
+    stc
+.out:
+    ret
+
+; w16d_fk - BX = a control: CF=0 when it can carry a face of WM_SETFONT's
+; (a button, a static or a list: WC_FACE is free in theirs). Clobbers AL.
+w16d_fk:
+    mov al, [bx + W16W_KIND]
+    cmp al, W16Q_BUTTON
+    je .y
+    cmp al, W16Q_STATIC
+    je .y
+    cmp al, W16Q_LIST
+    je .y
+    stc
+.y:
+    ret
 
 ; --- what every control shares ------------------------------------------------
 
@@ -851,6 +945,12 @@ w16d_pclose:
 ; light grey would be the 50% dither, under a caption it makes unreadable.
 ; AH = 0, as GetSysColor's. Keeps all but AX.
 w16d_syscol:
+    cmp al, W16D_FACE
+    jb .nc
+    mov word [w16_sfn], w16s_gnd    ; W16D_GND, W16D_FACE: part 9's
+    ICALL w16_scall                 ;   (w16ctlc.inc)
+    ret
+.nc:
     cmp byte [w16_mono], 0
     je .col
     cmp al, COLOR_BTNFACE
@@ -897,7 +997,7 @@ w16d_colors:
 .col:
     push cx
     mov al, ah
-    ICALL w16_syscol                ; (AH = 0 after it)
+    call w16d_syscol                ; (AH = 0 after it)
     mov cl, al
     mov al, COLOR_GRAYTEXT
     ICALL w16_syscol
@@ -1225,7 +1325,7 @@ w16d_stpaint:
     call w16d_fill                  ; the right
     jmp .done
 .icon:
-    mov al, COLOR_WINDOW            ; SS_ICON (SPEC.md 124.18.4): the icon,
+    mov al, W16D_GND                ; SS_ICON (SPEC.md 124.18.4): the icon,
     call w16d_syscol                ;   its see-through pixels in the
     push bx                         ;   window's colour, one pass
     push si
@@ -1245,9 +1345,9 @@ w16d_stpaint:
     mov [w16d_n], cx
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND
     call w16d_colors
-    mov ax, COLOR_WINDOW
+    mov ax, W16D_GND
     call w16d_syscol
     mov [w16_gcol], al
     mov ax, [w16d_t]
@@ -1319,7 +1419,7 @@ w16d_stpaint:
     mov ax, [w16d_l]
     mov cx, [w16d_r]
     mov dx, [w16d_b]
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
 .done:
     call w16d_pclose
@@ -1332,7 +1432,8 @@ w16d_strect:                    ; SS_BLACK*, SS_GRAY*, SS_WHITE*: their colour
 
 ; -----------------------------------------------------------------------------
 ; w16d_wrap - the line of [w16d_sbuf] from SI, CX characters left, that fits
-; DX pixels: broken after the last space that fits, or where it stops
+; DX pixels: broken at the last space the line before it fits (the space
+; itself is not drawn, and need not fit), or where it stops
 ; fitting if there is none, and at a line break. Out CX = its characters,
 ; AX = where the next begins (past the break, or the spaces it broke at).
 ; Keeps the rest.
@@ -1356,7 +1457,10 @@ w16d_wrap:
     push cx
     mov cx, bx
     sub cx, si
-    inc cx
+    cmp byte [w16d_sbuf + bx], ' '
+    je .sp0                         ; a space is a break, not drawn: the line
+    inc cx                          ;   BEFORE it is what must fit (a line
+.sp0:                               ;   measured at its widest must wrap there)
     call w16d_tw                    ; AX = the line's width with it
     pop cx
     cmp ax, dx
@@ -1781,13 +1885,13 @@ w16d_bevel:
 w16d_pushpaint:
     mov al, COLOR_BTNTEXT
     call w16d_grey
-    mov ah, COLOR_BTNFACE
+    mov ah, W16D_FACE
     call w16d_colors
     mov ax, [w16d_l]                ; the four corners are the dialog's
     mov bx, [w16d_t]
     mov cx, ax
     mov dx, bx
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
     mov ax, [w16d_r]
     mov cx, ax
@@ -1947,7 +2051,7 @@ w16d_pushpaint:
     add dx, [w16d_t]
     add dx, [w16d_sh]
     mov [w16_ty], dx
-    mov ax, COLOR_BTNFACE
+    mov ax, W16D_FACE
     call w16d_syscol
     mov [w16_gcol], al
     mov ax, [w16d_il]
@@ -1992,7 +2096,7 @@ w16d_pushpaint:
 w16d_grppaint:
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND
     call w16d_colors
     mov bx, [w16d_rec]
     mov al, 1
@@ -2071,7 +2175,7 @@ w16d_grppaint:
 w16d_chkpaint:
     mov al, COLOR_WINDOWTEXT
     call w16d_grey
-    mov ah, COLOR_WINDOW
+    mov ah, W16D_GND                ; the box's inside too, as Windows 3.1's
     call w16d_colors
     mov bx, [w16d_rec]
     call w16d_bstyle
@@ -2092,10 +2196,10 @@ w16d_chkpaint:
     add si, 13 * 2                  ; 3-state's grey
 .shape:
     mov [w16d_pic], si
-    mov ax, 13
-    ICALL w16_rowsn
-    cmp ax, 16                      ; the box's rows: 13 on VGA, fewer on a
-    jae .bh                         ;   smaller font, never under 7
+    mov ax, [w16_capn]              ; the box's rows: the display's, as its
+    sub ax, 3                       ;   driver's bitmap: 13 on VGA in any
+    cmp ax, 16                      ;   face (WordPerfect's), fewer on a
+    jae .bh                         ;   smaller system font, never under 7
     sub ax, 3
     cmp ax, 7
     jae .bh
@@ -2118,7 +2222,7 @@ w16d_chkpaint:
     sub ax, 12
 .bx:
     mov [w16d_bxx], ax
-    mov si, COLOR_WINDOW            ; the white round the box: above, below
+    mov si, W16D_GND                ; the ground round the box: above, below
     mov ax, [w16d_bxx]
     mov bx, [w16d_t]
     mov cx, ax
@@ -2162,7 +2266,7 @@ w16d_chkpaint:
     mov [w16_bxt], ax
     mov ax, [w16d_b]
     mov [w16_bxb], ax
-    mov ax, COLOR_WINDOW
+    mov ax, W16D_GND
     call w16d_syscol
     mov [w16_gcol], al
     ICALL w16_tbox
@@ -2182,7 +2286,7 @@ w16d_chkpaint:
     jg .ul
     mov bx, [w16d_t]
     mov dx, [w16d_b]
-    mov si, COLOR_WINDOW
+    mov si, W16D_GND
     call w16d_fill
 .ul:
     mov bx, [w16d_rec]
@@ -4456,7 +4560,8 @@ w16d_sbox:
     ICALL w16_bmp
     jmp short .out
 .plain:
-    call w16d_fill
+    mov word [w16_sfn], w16s_thumb  ; the thumb: part 9's (w16ctlc.inc)
+    ICALL w16_scall
 .out:
     pop di
     pop si
@@ -5145,14 +5250,15 @@ w16d_mrun:
     xor cl, cl
     ret
 .end:
+    push bx
     mov ax, [bx + WD_OWNER]         ; the owner enabled, and the focus its
     or ax, ax
-    jz .noown
-    push bx
+    jz .own0
     push ax
     mov dx, 1
     ICALL w16_enable
     pop ax
+.own:
     push ax
     ICALL w16_setfocus
     pop ax
@@ -5161,6 +5267,11 @@ w16d_mrun:
     ICALL w16_postact
 .act:
     pop bx
+    jmp short .noown
+.own0:                              ; an owner it did not disable (the
+    call w16d_actown                ;   program had) is activated all the
+    jnc .own                        ;   same when the box was active
+    pop bx                          ;   (SPEC.md 124.34.4.20)
 .noown:
     mov al, [bx + WD_PREV]
     mov [w16_inmodal], al
@@ -5174,6 +5285,54 @@ w16d_mrun:
     ret
 .call:
     mov cl, 2
+    ret
+
+; w16d_actown - BX = a modal dialog ending that disabled no owner: CF=0 and
+; AX = the top-level window to activate in its place - its owner, disabled
+; or not (Windows' EndDialog activated the owner even then: WordPerfect
+; disables its frame around its own boxes and enables it after), else the
+; program's main window - when the dialog was active (the focus in it, or
+; nowhere). CF=1: none. Keeps BX. (SPEC.md 124.34.4.20)
+w16d_actown:
+    push bx
+    mov ax, [w16_focus]
+    or ax, ax
+    jz .was
+    push bx
+    ICALL w16_hwnd2rec
+    jc .gone
+    ICALL w16_toplevel
+    mov ax, bx
+.gone:
+    pop bx
+    jc .was                         ; (a stale focus is none)
+    cmp ax, bx
+    jne .no                         ; the focus is elsewhere: it stays
+.was:
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .no
+    mov ax, [bx + W16W_PARENT]
+    or ax, ax
+    jnz .rec
+    ICALL w16_toprec                ; no owner: the program's main window
+    jc .no
+.rec:
+    ICALL w16_hwnd2rec
+    jc .no
+    ICALL w16_toplevel
+    pop cx
+    push cx
+    cmp bx, cx                      ; (a program whose main window is the
+    je .no                          ;   dialog itself)
+    ICALL w16_rec2hwnd
+    test byte [bx + W16W_FLAGS], W16WF_VIS | W16WF_DYING
+    jz .no
+    test byte [bx + W16W_FLAGS], W16WF_DYING
+    jz .yes
+.no:
+    stc
+.yes:
+    pop bx
     ret
 
 ; w16d_mproc - the rest of w16d_mrun for [w16_msg], BX = the dialog: its
@@ -5198,7 +5357,9 @@ w16d_mproc:
 ; MSGF_DIALOGBOX and a copy of [w16_msg], w16d_mhooked the continuation,
 ; CF=1. None, CF=0. Keeps BX
 w16d_mhook:
-    mov ax, WH_MSGFILTER
+    mov ah, [w16_cur]               ; the task's own chain (124.34.4.6):
+    inc ah                          ;   w16u_hkkey's key for WH_MSGFILTER
+    mov al, WH_MSGFILTER & 0xFF
     call w16u_hookof
     mov cx, ax
     or cx, dx
@@ -5471,6 +5632,8 @@ w16d_dux:
     push dx                         ;   (SPEC.md 124.22.17)
     mov cx, 7
     imul cx
+    add ax, 2                       ; rounded, as Windows' MulDiv: Open
+    adc dx, 0                       ;   File's buttons 67 wide, not 66
     mov cx, 4
     idiv cx
     pop dx
@@ -5486,6 +5649,8 @@ w16d_duy:
     mov cx, ax
     pop ax
     imul cx
+    add ax, 4                       ; rounded (MulDiv's)
+    adc dx, 0
     mov cx, 8
     idiv cx
     pop dx
@@ -6073,6 +6238,8 @@ w16d_make:
 ; w16d_initsend - BX = a dialog just made: WM_INITDIALOG, with the first
 ; control that takes Tab and [w16d_param], and w16d_init after it
 w16d_initsend:
+    mov ax, WM_NCCREATE
+.owe:
     call w16d_owecr                 ; a control's WM_CREATE first, then an
     jnc .wait                       ;   owner-drawn one's WM_MEASUREITEM: each
     call w16d_owemi                 ;   comes back here when it is answered
@@ -6106,14 +6273,18 @@ w16d_initsend:
     ICALL w16_sendwnd
     retf
 
-; w16d_owecr - BX = a dialog just made: the first of its controls whose
-; WM_CREATE is owed (w16d_mkprog) sent it, with a CREATESTRUCT as
+; w16d_owecr - BX = a dialog just made, AX = WM_NCCREATE or WM_CREATE: the
+; first of its controls whose WM_CREATE is owed (w16d_mkprog) sent AX - its
+; WM_NCCREATE and then its WM_CREATE, as CreateWindowEx sends them (WordPerfect's
+; DBM_PopDown makes its button in WM_NCCREATE, SPEC.md 124.34.11) - with a
+; CREATESTRUCT as
 ; CreateWindow's (its creation parameters and class NULL; its name the
 ; control's text, copied in after it, as the template gave it - Media
 ; Player's and Sound Recorder's buttons load their bitmaps by it, SPEC.md
 ; 124.33.1), and w16d_cc continues. CF=1 none is owed. Keeps BX.
 w16d_owecr:
     push bx
+    mov [w16_sm_msg], ax
     ICALL w16_rec2hwnd
     mov dx, ax                      ; DX = the dialog's HWND
     mov bx, w16_wnd
@@ -6132,7 +6303,10 @@ w16d_owecr:
     stc
     ret
 .send:
+    cmp word [w16_sm_msg], WM_CREATE
+    jne .nc
     and byte [bx + W16W_F2], ~W16W2_OWECR
+.nc:
     push si
     push di
     push es
@@ -6143,9 +6317,13 @@ w16d_owecr:
     add cx, W16_CSSIZE + 2          ; the struct, the text and its NUL, even
     and cl, 0xFE
     mov ax, dx                      ; the continuation's word: the dialog's
-    sub ax, W16_HWND0               ;   slot
+    sub ax, W16_HWND0               ;   slot, bit 15 after WM_NCCREATE
     shr ax, 1
     shr ax, 1
+    cmp word [w16_sm_msg], WM_CREATE
+    je .cw
+    or ah, 0x80
+.cw:
     mov si, w16d_cc_c
     ICALL w16_cbopen                ; ES:DI = the CREATESTRUCT, zeroed
     pop cx
@@ -6183,7 +6361,6 @@ w16d_owecr:
     mov [w16_sm_lp + 2], es
     ICALL w16_rec2hwnd
     mov [w16_sm_hwnd], ax
-    mov word [w16_sm_msg], WM_CREATE
     mov word [w16_sm_wp], 0
     ICALL w16_sendgo
     pop es
@@ -6193,16 +6370,23 @@ w16d_owecr:
     clc
     ret
 
-; w16d_cc - a control's WM_CREATE answered, CX = its dialog's slot: the next
-; one owed, then WM_INITDIALOG (w16d_initsend). An answer of -1 is not a
-; refusal here: the control stays, as nothing is left to unwind
+; w16d_cc - a control's WM_NCCREATE (CX bit 15) or WM_CREATE answered, CX =
+; its dialog's slot: its WM_CREATE, or the next one owed, then WM_INITDIALOG
+; (w16d_initsend). An answer of FALSE or -1 is not a refusal here: the
+; control stays, as nothing is left to unwind
 DCONT w16d_cc
+    mov ax, WM_NCCREATE             ; the next control's
+    shl cx, 1
+    jnc .next
+    mov al, WM_CREATE               ; ...or this one's WM_CREATE after its
+.next:                              ;   WM_NCCREATE (any answer)
+    shr cx, 1
     ICALL w16_slot2rec
     test byte [bx + W16W_FLAGS], W16WF_USED
     jz .gone
     cmp byte [bx + W16W_KIND], W16Q_DIALOG
     jne .gone
-    jmp w16d_initsend
+    jmp w16d_initsend.owe
 .gone:
     retf
 
@@ -6855,6 +7039,21 @@ DCONT w16d_ddp
 ; message, DefDlgProc's args the waiting call's
 w16d_ddef:
     mov cx, [w16_sm_msg]
+    cmp cx, WM_PAINT                ; the first paint or erase: its
+    je .ask                         ;   WM_CTLCOLOR answers first, as
+    cmp cx, WM_ERASEBKGND           ;   DefDlgProc's erase asks for the
+    jne .nask                       ;   ground (w16s_cask)
+.ask:
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .nask
+    cmp byte [bx + WD_CASK], 0
+    jne .nask
+    inc byte [bx + WD_CASK]
+    mov al, CTLCOLOR_DLG
+    mov word [w16_sfn], w16s_cask   ; (part 9's)
+    ICALL w16_scall
+    retf
+.nask:
     cmp cx, WM_CLOSE
     jne .nclose
     ICALL w16_rec2hwnd              ; WM_CLOSE is Cancel
@@ -7117,7 +7316,12 @@ w16u_msgbox_d:
     mov [w16_cwproc], ax
     mov [w16_cwproc + 2], dx
     mov word [w16_cwhbr], COLOR_WINDOW + 1
-    mov word [w16_cwstyle], 0
+    mov ax, [w16d_mbt]              ; MB_SYSTEMMODAL (1000h) is DS_SYSMODAL (2)
+    and ax, 0x1000                  ;   (w16t_systop keeps it in front)
+    mov cl, 11
+    shr ax, cl
+    mov [w16_cwstyle], ax
+    or [w16_sysm], al
     mov word [w16_cwstyle + 2], WS_POPUP_HI | WS_CAPTION_HI
     mov word [w16_cwid], 0
     mov ax, [w16d_par]

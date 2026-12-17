@@ -362,7 +362,7 @@ w16i_atomat:
     push cx
     push si
     push ds
-    W16SEG ds, [w16_tseg]           ; the table's segment: this part's
+    W16SSEG ds, [w16_tseg]          ; the table's segment: this part's
     xor bx, bx                      ; BX = the place
     mov si, w16i_atoms
 .f:
@@ -464,7 +464,7 @@ w16i_atomn:
     shl si, cl
     pop cx
     add si, w16i_atoms
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     cmp byte [si], 0
     je .out
     mov dx, es
@@ -542,7 +542,7 @@ W16TSK w16i_setprop
     or ax, ax
     jz .fail
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     xor di, di                      ; DI = the first free record
     mov dx, W16_NPROP
@@ -604,7 +604,7 @@ w16i_prop:
     or ax, ax
     jz .none
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov dx, W16_NPROP
 .s:
@@ -649,7 +649,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     ICALL w16_args
     mov dx, [es:bx + 4]             ; the window
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
 .rec:
     cmp cx, W16_NPROP
     jae .done
@@ -698,7 +698,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     shl si, cl
     add si, w16i_atoms
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov cx, 16
     cld
     rep movsw
@@ -741,7 +741,7 @@ w16i_propgone:
     push ds
     push bx
     push cx
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov cx, W16_NPROP
 .l:
@@ -2041,6 +2041,15 @@ TCONT w16i_mcr
     jc .none
     inc word [bx + MC_N]
     call w16i_ncowe
+    push bx                         ; a child made WS_MAXIMIZE is maximized
+    ICALL w16_hwnd2rec              ;   as Windows' CreateWindow did it
+    jc .nmx                         ;   (SPEC.md 124.34.8)
+    test word [bx + W16W_STYLE + 2], WS_MAXIMIZE_HI
+    jz .nmx
+    and word [bx + W16W_STYLE + 2], ~WS_MAXIMIZE_HI
+    call w16i_max
+.nmx:
+    pop bx
     jmp w16i_activate
 .none:
     xor ax, ax
@@ -2505,11 +2514,10 @@ w16i_setmenu:
     or ax, ax
     jz .list
     push bx
-    mov bx, [w16_sm_hwnd]
-    xchg ax, bx
-    ICALL w16_hwnd2rec
-    xchg ax, bx                     ; BX = the client, AX = the new menu
-    push ax
+    push ax                         ; the new menu
+    mov ax, [w16_sm_hwnd]
+    ICALL w16_hwnd2rec              ; BX = the client (it answers in BX:
+    jc .nocl                        ;   SPEC.md 124.34.4.10)
     xor ax, ax
     xchg ax, [bx + MC_N]            ; the list out of the old one
     push ax
@@ -2520,10 +2528,16 @@ w16i_setmenu:
 .list:
     mov ax, [w16_sm_hwnd]
     ICALL w16_hwnd2rec
+    jc .done
     call w16i_wmenu
+.done:
     pop ax
     xor dx, dx
     ret
+.nocl:
+    pop ax
+    pop bx
+    jmp short .done
 
 ; -----------------------------------------------------------------------------
 ; w16i_wmenu - BX = the client: the Window menu's list made again - a
@@ -3184,7 +3198,24 @@ w16i_max:
     or word [bx + W16W_STYLE + 2], WS_MAXIMIZE_HI
     ICALL w16_rec2hwnd
     mov [si + MC_MAX], ax
+    mov byte [w16_mdimax], 1        ; its text joins the frame's title
     call w16i_merge
+    call w16i_fit
+.out:
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; w16i_fit - BX = a maximized MDI child, SI = its client: the child covers
+; the client, its frame and caption outside it, and hears WM_SIZE - unless it
+; is there already. Keeps every register
+w16i_fit:
+    push ax
+    push cx
+    push dx
+    push si
     push bx
     mov bx, si
     ICALL w16_csize                 ; CX/DX = the client's size
@@ -3203,11 +3234,39 @@ w16i_max:
     push dx
     sub dx, ax                      ; Y = -frame - caption
     pop ax
+    cmp ax, [bx + W16W_X]           ; where it is already: nothing to tell
+    jne .p
+    cmp dx, [bx + W16W_Y]
+    jne .p
+    cmp cx, [bx + W16W_CX]
+    jne .p
+    cmp si, [bx + W16W_CY]
+    je .out
+.p:
     call w16i_place
 .out:
     pop si
     pop dx
     pop cx
+    pop ax
+    ret
+
+; w16i_refit - BX = a client that was moved or sized: the child maximized in
+; it follows. Keeps every register (SPEC.md 124.34.8)
+w16i_refit:
+    push ax
+    push bx
+    push si
+    mov si, bx
+    mov ax, [si + MC_MAX]
+    or ax, ax
+    jz .out
+    ICALL w16_hwnd2rec              ; BX = the child
+    jc .out
+    call w16i_fit
+.out:
+    pop si
+    pop bx
     pop ax
     ret
 
@@ -3314,6 +3373,222 @@ w16i_allin_of:
     ret
 
 ; -----------------------------------------------------------------------------
+; Windows 3.1's frame with a maximized child (SPEC.md 124.34.8): its title
+; reads "frame - [child]", and it fills the desktop's band
+; -----------------------------------------------------------------------------
+
+; w16i_tmerge - from w16_ttlcopy: BX = a record whose text is copied, DI = its
+; NUL in the title buffer. A frame with an MDI client with a maximized child
+; gets " - [" the child's text "]" after it, the text cut to what the buffer
+; holds, as DefFrameProc builds the title. Keeps BX and DX; AX, CX, SI, DI
+; and ES are the caller's to restore
+w16i_tmerge:
+    push dx
+    call w16i_tmerge1
+    pop dx
+    ret
+
+w16i_tmerge1:
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .out
+    ICALL w16_textptr               ; CX = its length, as w16_ttlcopy cut it
+    mov dx, W16_TTLSZ - 3
+    cmp cx, dx
+    jae .r
+    sub dx, cx
+    jmp short .rm
+.r:
+    xor dx, dx                      ; DX = the room left in the buffer
+.rm:
+    ICALL w16_rec2hwnd              ; AX = the frame
+    mov si, w16_wnd
+    mov cx, W16_MAXWND
+.f:
+    test byte [si + W16W_FLAGS], W16WF_USED
+    jz .n
+    cmp byte [si + W16W_KIND], W16Q_MDI
+    jne .n
+    cmp [si + W16W_PARENT], ax
+    je .got
+.n:
+    add si, W16W_SIZE
+    loop .f
+.out:
+    ret
+.got:
+    mov ax, [si + MC_MAX]           ; its maximized child
+    or ax, ax
+    jz .out
+    cmp dx, 6                       ; " - [" and "]", and a letter
+    jb .out
+    push bx
+    ICALL w16_hwnd2rec
+    jc .pop
+    ICALL w16_textptr               ; ES:SI = its text, CX = its length
+    mov word [di], 0x2D20           ; " -"
+    mov word [di + 2], 0x5B20       ; " ["
+    add di, 4
+    sub dx, 5
+    cmp cx, dx
+    jbe .c
+    mov cx, dx
+.c:
+    jcxz .e
+.cp:
+    mov al, [es:si]
+    mov [di], al
+    inc si
+    inc di
+    loop .cp
+.e:
+    mov word [di], 0x005D           ; "]"
+.pop:
+    pop bx
+    ret
+
+; w16i_retitle - SI = an MDI client: its frame's os8088 title made again
+; from the frame's text and the maximized child's. Keeps every register
+w16i_retitle:
+    push ax
+    push bx
+    push di
+    mov bx, si
+    ICALL w16_parent                ; BX = the frame
+    jc .out
+    mov ax, [bx + W16W_OSW]
+    or ax, ax
+    jz .out
+    ICALL w16_lock
+    cmp ax, [w16_win]
+    jne .own
+    push bx
+    mov di, w16_wtitle              ; WIN16's own window: w16_wtitle
+    ICALL w16_ttlcopy
+    mov bx, [w16_win]
+    mov ax, w16_wtitle
+    call OSAPI_WM_TITLE
+    pop bx
+    jmp short .u
+.own:
+    ICALL w16_ttlset
+.u:
+    ICALL w16_unlock
+.out:
+    pop di
+    pop bx
+    pop ax
+    ret
+
+; w16i_rtitle - BX = a maximized child whose text changed: its frame's title
+; made again. Keeps every register
+w16i_rtitle:
+    push si
+    push bx
+    ICALL w16_parent                ; BX = its client
+    mov si, bx
+    pop bx
+    jc .out
+    cmp byte [si + W16W_KIND], W16Q_MDI
+    jne .out
+    call w16i_retitle
+.out:
+    pop si
+    ret
+
+; w16i_zoom - BX = a record being shown SW_SHOWMAXIMIZED: WIN16's own window
+; becomes as large as the desktop's band allows - os8088's standard rectangle
+; of a zoomed window (SPEC.md 11.95) - and WS_MAXIMIZE is in its style.
+; Another window is os8088's to place. Keeps every register
+w16i_zoom:
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .ret
+    push ax
+    mov ax, [bx + W16W_OSW]
+    cmp ax, [w16_win]
+    jne .out
+    or word [bx + W16W_STYLE + 2], WS_MAXIMIZE_HI
+    push bx
+    push cx
+    push dx
+    push si
+    ICALL w16_lock
+    mov bx, ax
+    push bx
+    call OSAPI_WM_DISPLAY           ; AX = width, CX = the dock's first row,
+    mov dx, cx                      ;   SI = the band's first
+    sub dx, si
+    dec dx                          ; a row short of the dock (11.95)
+    mov cx, ax
+    pop bx
+    call OSAPI_WM_RESIZE
+    ICALL w16_unlock
+    pop si
+    pop dx
+    pop cx
+    pop bx
+.out:
+    pop ax
+.ret:
+    ret
+
+; w16i_nonerect - BX = a top-level record with no os8088 window yet: AX/CX =
+; the top left and DX/SI = the bottom right of the window Windows would have
+; for it: its client and the frame it asks for. A popup with no border and no
+; caption has none - WordPerfect's splash reads its size with GetWindowRect
+; and moves the window to the middle with it, so a frame os8088 would add (a
+; title bar for the window it will have) is not told - and any other is the
+; client and the frame an os8088 window would add. Keeps BX
+w16i_nonerect:
+    mov ax, [bx + W16W_X]
+    mov cx, [bx + W16W_Y]
+    mov dx, [bx + W16W_CX]
+    mov si, [bx + W16W_CY]
+    test word [bx + W16W_STYLE + 2], WS_BORDER_HI | WS_DLGFRAME_HI | WS_THICKFRAME_HI
+    jz .bare
+    ICALL w16_oframe
+    sub ax, [w16_fox]
+    sub cx, [w16_foy]
+    add dx, [w16_fdx]
+    add si, [w16_fdy]
+.bare:
+    add dx, ax
+    add si, cx
+    ret
+
+; w16i_topmove - BX = a top-level window with no os8088 window yet, being
+; moved and sized by MoveWindow: its place and size as it will be shown, so
+; WordPerfect's splash, made at 0, 0 and moved to the middle of the screen,
+; is shown there. A window already shown is not moved. Keeps every register
+w16i_topmove:
+    cmp word [bx + W16W_OSW], 0
+    jne .ret
+    cmp byte [w16_mvfl], 0
+    jne .ret
+    push ax
+    mov ax, [bx + W16W_STYLE + 2]
+    mov [w16_cwstyle + 2], ax
+    mov ax, [w16_mvx]
+    mov [w16_cwx], ax
+    mov ax, [w16_mvy]
+    mov [w16_cwy], ax
+    mov ax, [w16_mvcx]
+    mov [w16_cwcx], ax
+    mov ax, [w16_mvcy]
+    mov [w16_cwcy], ax
+    ICALL w16_popclient             ; the client of that window
+    mov ax, [w16_cwx]
+    mov [bx + W16W_X], ax
+    mov ax, [w16_cwy]
+    mov [bx + W16W_Y], ax
+    mov ax, [w16_cwcx]
+    mov [bx + W16W_CX], ax
+    mov ax, [w16_cwcy]
+    mov [bx + W16W_CY], ax
+    pop ax
+.ret:
+    ret
+
+; -----------------------------------------------------------------------------
 ; The frame's bar while a child is maximized: its system menu at the left, a
 ; restore box at the right (SPEC.md 124.27.5). Both are MF_BITMAP items with
 ; no text, drawn by w16i_mbglyph; the restore box is a help item, "\b"
@@ -3329,6 +3604,7 @@ w16i_merge:
     push si
     push di
     push es
+    call w16i_retitle               ; the frame's title takes the child's
     cmp word [si + MC_SYSM], 0
     jne .out
     push si
@@ -3399,6 +3675,7 @@ w16i_unmerge:
     push si
     push di
     push es
+    call w16i_retitle               ; ...or gives it back
     mov dx, [si + MC_SYSM]
     or dx, dx
     jz .out
@@ -4307,16 +4584,26 @@ W16TSK w16k_curpdb
     xor dx, dx
     ret
 
-; SetHandleCount (KERNEL.199) - args: +0 wNumber, not read. The answer is
-; the size of the handle table, as Windows' is (its PSP's, never below the
-; 20 a PSP starts with, so an ask under it gets more than it asked): here the
-; one table WIN16's DOS has, the five devices and DOS_NFH = 15 files
-; (apps/dos/dos.asm, SPEC.md 96.11.12 - not visible from this unit, so it
-; is restated here and must follow DOS_NFH). VBRUN300's own Windows 3.0 path reads the PSP's table
-; size the same way (SPEC.md 124.25.15)
+; SetHandleCount (KERNEL.199) - args: +0 wNumber. Windows' answer: the ask,
+; never below the 20 a PSP starts with nor above 255 (SPEC.md 124.25.15,
+; 124.34.4.4). WIN16's DOS keeps the one table of 20 - the five devices and
+; DOS_NFH = 15 files (apps/dos/dos.asm, SPEC.md 96.11.12; not visible from
+; this unit, so restated here, and it must follow DOS_NFH) - which is the
+; floor; a larger ask is told it was met, as Windows grows the table, and
+; an open past DOS's files is refused as it always was. WordPerfect asks 42
+; and stops at *Cannot initialize* on any other answer
 W16_NHANDLE equ 20
 W16TSK w16k_sethcount
+    ICALL w16_args
+    mov ax, [es:bx]
+    cmp ax, W16_NHANDLE
+    jae .lo
     mov ax, W16_NHANDLE
+.lo:
+    cmp ax, 255
+    jbe .out
+    mov ax, 255
+.out:
     xor dx, dx
     ret
 

@@ -6,7 +6,7 @@
  * not-present fault; kern_mega's WIN16 does the same (a stable selector, a
  * #NP routed to WIN16, w16_npent). Until O8 it kept all of it.
  *
- * Each of g0..g5 is about 9 KB: g(h) = h * 3 + n + 1 in the case that runs,
+ * g(h) = h * 3 + n + 1 in the case that runs,
  * and a branch that never does (h = BEEFh) holds the straight-line
  * arithmetic that makes the segment big. Then, in order:
  *
@@ -22,9 +22,17 @@
  *                   program SendMessage()s to it after the heap has been
  *                   filled, so the callee WIN16 enters is not present;
  *   6  LockSegment  of a selector that may be discarded, then a read;
- *   7  pressure     GlobalAlloc until it refuses, so everything not in use is
- *                   discarded for room; then the blocks are freed and steps
- *                   1-4 run again.
+ *   7  pressure     the pool is squeezed (GlobalAlloc until it refuses; win16np
+ *                   boots a 2 MB machine so the pool, not the 1,012 KB map, ends it) before
+ *                   all but one segment is loaded, so the store cannot grow;
+ *                   each segment is about 57 KB, the store holds three, and
+ *                   steps 1-3 discard on every load. For 4-6 (WIN16's own
+ *                   stack faults, where no code goes) the room is given back
+ *                   and three segments are left not present.
+ *
+ * Each of g0..g5 is about 57 KB (the store is a 192 KB claim, SPEC.md
+ * 124.34.4.11: since 2026-12-10 a GlobalAlloc's refusal discards no code on
+ * kern_mega, a store segment frees nothing for an arena).
  *
  * It writes PMNP.TXT beside itself, "pmnp: 0 wrong" or the failed tags and
  * the number of far calls made, and then a MessageBox with the same text
@@ -42,10 +50,12 @@
 #define S100(k) S10(k) S10(k+10) S10(k+20) S10(k+30) S10(k+40) \
                 S10(k+50) S10(k+60) S10(k+70) S10(k+80) S10(k+90)
 #define S500(k) S100(k) S100(k+100) S100(k+200) S100(k+300) S100(k+400)
+#define S3000(k) S500(k) S500(k+500) S500(k+1000) S500(k+1500) S500(k+2000) \
+                 S500(k+2500)
 
 #define SEGFN(n, name) \
 unsigned __far name(unsigned h) \
-{ if (h == 0xBEEF) { S500(n * 500) } return h * 3 + n + 1; }
+{ if (h == 0xBEEF) { S3000(n * 3000) } return h * 3 + n + 1; }
 
 #pragma code_seg("NP0_TEXT", "NPCODE")
 SEGFN(0, g0)
@@ -60,7 +70,7 @@ SEGFN(4, g4)
 /* g5's segment also holds a window procedure, step 5's callee */
 #pragma code_seg("NP5_TEXT", "NPCODE")
 unsigned __far g5(unsigned h)
-{ if (h == 0xBEEF) { S500(2500) } return h * 3 + 5 + 1; }
+{ if (h == 0xBEEF) { S3000(15000) } return h * 3 + 5 + 1; }
 long FAR PASCAL _export CbProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_USER + 7)
@@ -127,6 +137,14 @@ static void es_(const char *tag)
     }
 }
 
+static void api1(int i, const char *tag)
+{
+    static char buf[64];
+    buf[0] = buf[1] = 0;
+    lstrcpy(buf, (LPSTR)fns[i]);
+    check((unsigned char)buf[0] == (unsigned char)first[i], tag);
+}
+
 static void api_(const char *tag)
 {
     int i;
@@ -175,35 +193,46 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         line("pmnp: real mode, nothing to check");
         return 0;
     }
-    for (i = 0; i < N; i++)             /* read first of all: the bytes the */
-        first[i] = *(unsigned long __far *)fns[i];  /* reloads must restore */
-    calls_("call");                     /* 1: loaded, all of them */
-
-    fill();                             /* the heap full, all code gone... */
+    /* The store is what runs out, not the arena (SPEC.md 124.34.4.11): code
+     * is loaded into the store, a segment of WIN16's own heap is never what a
+     * GlobalAlloc's refusal gives back, and the store (a 192 KB claim that
+     * regrows from the pool) is full only when its claim cannot grow. So the
+     * pool is squeezed ONCE, before all but the first segment is loaded, and
+     * the 32 KB the program needs are all that is given back: every segment
+     * is then about 57 KB, the store holds three, and each load of a fourth
+     * discards the least recently loaded one in the store (w16l_cstore).
+     * Touching the six in turn then misses every time. */
+    first[0] = *(unsigned long __far *)fns[0];      /* the store claimed */
+    fill();                             /* the pool gone... */
     most = nb;
-    check(nb > 0, "alloc");
-    drain(nb - 6);                      /* ...and 24 KB back: two segments at
-                                         * a time, each load discards one:
-                                         * the segment a register holds is
-                                         * in use, so one segment of room
-                                         * would be too little (the program
-                                         * then ends: Not enough memory for
-                                         * its code) */
-    calls_("call2");
-    reads_("read2");                    /* 2: still tight */
-    drain(0);
-
-    fill(); drain(0);                   /* all code gone, all the room back */
+    check(nb > 8, "alloc");
+    drain(nb - 8);                      /* ...but 32 KB of heap */
+    for (i = 1; i < N; i++)             /* read first of all: the bytes the */
+        first[i] = *(unsigned long __far *)fns[i];  /* reloads must restore */
+    calls_("call");                     /* 1: loaded, each load a discard */
+    reads_("read");                     /* 2 */
     es_("es");                          /* 3 */
-    fill(); drain(0);
-    api_("api");                        /* 4 */
-    fill(); drain(0);
-    i = (int)LockSegment(FP_SEG(fns[1]));   /* 6 */
-    check(i == (int)FP_SEG(fns[1]), "lock");
-    check(*(unsigned long __far *)fns[1] == first[1], "lockread");
-    UnlockSegment(FP_SEG(fns[1]));
+    calls_("call2");
+    reads_("read2");
 
-    /* 5: a window class whose procedure is in segment 7, gone when the
+    /* 4-6 run on WIN16's own stack, where no code goes (w16_nplod bit 1): the
+     * pool back, so the store can grow for the segment each one loads, and
+     * three segments NOT present, for them to find. The cycle 0 2 4 leaves the
+     * store those three and the other three discarded */
+    for (i = 0; i < 2; i++) {
+        calls++; check(fns[0](7) == 7 * 3 + 0 + 1, "cyc");
+        calls++; check(fns[2](9) == 9 * 3 + 2 + 1, "cyc");
+        calls++; check(fns[4](11) == 11 * 3 + 4 + 1, "cyc");
+    }
+    drain(0);
+    api1(1, "api");                     /* 4: 1 loaded on WIN16's stack */
+
+    i = (int)LockSegment(FP_SEG(fns[3]));   /* 6 */
+    check(i == (int)FP_SEG(fns[3]), "lock");
+    check(*(unsigned long __far *)fns[3] == first[3], "lockread");
+    UnlockSegment(FP_SEG(fns[3]));
+
+    /* 5: a window class whose procedure is in segment 5, gone when the
      * message arrives: WIN16 touches the callee before it enters it */
     memset(&wc, 0, sizeof wc);
     wc.lpfnWndProc = (WNDPROC)CbProc;
@@ -212,13 +241,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     check(RegisterClass(&wc) != 0, "class");
     w = CreateWindow("PMNP", "x", WS_POPUP, 0, 0, 10, 10, NULL, NULL, inst, NULL);
     check(w != 0, "window");
-    fill(); drain(0);
     if (w) {
         check(SendMessage(w, WM_USER + 7, 11, 0L) == 58L, "callback");
         DestroyWindow(w);
     }
-    fill(); drain(0);
-    calls_("call3");                    /* and once more, from nothing */
+    calls_("call3");
     reads_("read3");
     es_("es3");
     api_("api3");

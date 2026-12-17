@@ -59,7 +59,9 @@ W16W_SBH    equ W16W_SB         ;   SB_HORZ's position, minimum and maximum,
 W16W_SBV    equ W16W_SB + 6     ;   then SB_VERT's
 W16W_SEQ    equ 100             ; when it was made: siblings are in this
                                 ;   order, Windows' Z order (w16dlg.inc)
-%if W16W_SEQ + 2 != W16W_SIZE || W16W_EXTRA + W16_WEXTRA != W16W_MENU
+W16W_INST   equ 102             ; CreateWindow's hInstance, GWW_HINSTANCE's;
+                                ;   0 = the program's (SPEC.md 124.34.4.14)
+%if W16W_INST + 2 != W16W_SIZE || W16W_EXTRA + W16_WEXTRA != W16W_MENU
   %error "the window record's layout and W16W_SIZE disagree"
 %endif
 
@@ -174,6 +176,7 @@ MSG_TIME    equ 10
 MSG_PT      equ 14
 
 WM_CREATE     equ 0x0001
+WM_NCCREATE   equ 0x0081
 WM_DESTROY    equ 0x0002
 WM_NULL       equ 0x0000
 WM_SIZE       equ 0x0005
@@ -183,6 +186,7 @@ WM_KILLFOCUS  equ 0x0008
 WM_ENABLE     equ 0x000A
 WM_SETTEXT    equ 0x000C
 WM_GETTEXT    equ 0x000D
+WM_GETFONT    equ 0x0031
 WM_GETTEXTLENGTH equ 0x000E
 WM_GETDLGCODE equ 0x0087
 WM_INITDIALOG equ 0x0110
@@ -302,7 +306,8 @@ w16_hwnd0:
 
 ; w16_farname - DX:AX = a far class name -> [w16_namebuf], upper case and
 ; NUL-padded to 16, or its first 16 with no NUL (SPEC.md 124.23.8: Recorder's
-; RecorderKeyXlate is 16). CF=1: NULL, an atom (segment 0) or empty.
+; RecorderKeyXlate is 16); a longer one its first 14 and a hash of the rest
+; (124.34.4.2). CF=1: NULL, an atom (segment 0) or empty.
 w16_farname:
     push cx
     push si
@@ -328,7 +333,27 @@ w16_farname:
     inc si
     inc di
     loop .cp
-    clc                             ; sixteen: kept, the rest not
+    cmp byte [es:si], 0             ; sixteen, the end (SPEC.md 124.34.4.2):
+    je .out                         ;   kept. Longer: the first fourteen, and
+    push dx                         ;   the rest - from the fifteenth on -
+    dec si                          ;   hashed into the last two, each with
+    dec si                          ;   its top bit, so two names alike in
+    xor dx, dx                      ;   their first sixteen are two classes
+.h:
+    mov al, [es:si]
+    or al, al
+    jz .hd
+    and al, 0xDF                    ; case blind (every letter as its capital)
+    mov cl, 3
+    rol dx, cl
+    xor dl, al
+    inc si
+    jmp short .h
+.hd:
+    or dx, 0x8080
+    mov [di - 2], dx
+    pop dx
+    clc
     jmp short .out
 .end:
     cmp di, w16_namebuf
@@ -589,6 +614,10 @@ w16u_createwnd:
 .mk:
     call w16_mkwnd                  ; BX = it, CX = its slot
     jc .fail
+    mov es, [w16_pss]
+    mov di, [w16_cwargs]
+    mov ax, [es:di + 4]             ; hInstance: GetWindowWord's
+    mov [bx + W16W_INST], ax        ;   GWW_HINSTANCE (SPEC.md 124.34.4.14)
     cmp byte [bx + W16W_KIND], W16Q_PROG
     je .prog
     mov word [w16_sm_msg], WM_CREATE    ; one of WIN16's: created at once
@@ -642,38 +671,45 @@ w16u_createwnd:
     call w16_sizeto
 
 .create:
-    mov si, w16_cw_done             ; --- WM_CREATE, with its CREATESTRUCT
-    mov ax, [w16_cwslot]
-    mov cx, W16_CSSIZE
-    call w16_cbopen                 ; ES:DI = the block, zeroed
-    push ds
-    mov si, [w16_cwargs]
-    push es
-    pop ds                          ; both in the program's stack segment
-    mov cx, 15
-.cs:
-    mov ax, [si]
-    mov [es:di], ax
-    inc si
-    inc si
-    inc di
-    inc di
-    loop .cs
-    pop ds
-    sub di, 30
-    mov [w16_sm_lp], di
-    mov [w16_sm_lp + 2], es
+    mov si, w16_cw_nc               ; --- WM_NCCREATE, then WM_CREATE
+    mov ax, WM_NCCREATE             ;   (SPEC.md 124.34.4.13)
     mov cx, [w16_cwslot]
-    call w16_slot2rec
-    call w16_rec2hwnd
-    mov [w16_sm_hwnd], ax
-    mov word [w16_sm_msg], WM_CREATE
-    mov word [w16_sm_wp], 0
-    call w16_sendgo
+    call w16_cwmsg
 .out:
     pop di
     pop si
     ret
+
+; w16_cwmsg - AX = WM_NCCREATE or WM_CREATE, SI = its continuation, CX = the
+; new window's slot (the continuation's word): sent the window, lParam a
+; CREATESTRUCT copied from CreateWindow's arguments. The served import's, so
+; WM_NCCREATE's continuation finds them again
+w16_cwmsg:
+    push si
+    mov [w16_sm_msg], ax
+    push cx
+    call w16_args                   ; ES:BX = CreateWindow's arguments
+    push bx
+    mov ax, cx
+    mov cx, W16_CSSIZE
+    call w16_cbopen                 ; ES:DI = the block, zeroed
+    pop si
+    push ds
+    push es
+    pop ds                          ; both in the program's stack segment
+    mov cx, 15
+    rep movsw
+    pop ds
+    sub di, 30
+    mov [w16_sm_lp], di
+    mov [w16_sm_lp + 2], es
+    pop cx
+    call w16_slot2rec
+    call w16_rec2hwnd
+    mov [w16_sm_hwnd], ax
+    mov word [w16_sm_wp], 0
+    pop si
+    jmp w16_sendgo
 
 ; w16_popclient - [w16_cwx]..[w16_cwcy] = a program's popup as CreateWindow
 ; gave it (its window, on the screen) -> its client, on the screen: less the
@@ -772,6 +808,15 @@ w16_handover:
     pop ax
     ret
 
+; w16_cw_nc - WM_NCCREATE answered: FALSE refuses the window, as Windows'
+; CreateWindow; anything else and WM_CREATE follows. CX = the slot
+w16_cw_nc:
+    or ax, dx
+    jz w16_cw_done.refused
+    mov si, w16_cw_done
+    mov ax, WM_CREATE
+    jmp w16_cwmsg
+
 ; w16_cw_done - WM_CREATE answered: -1 refuses the window, anything else
 ; is followed by WM_SIZE, as Windows' CreateWindow follows it
 w16_cw_done:
@@ -811,6 +856,7 @@ w16_cw_sized:
     cmp ax, [w16_win]
     je .out
     call w16_oswshow
+    SCALL w16s_focx                 ; another task may have the focus (124.34.5)
 .out:
     call w16_rec2hwnd
     xor dx, dx
@@ -986,7 +1032,10 @@ w16_moveto:
     jnz .child
     mov ax, [bx + W16W_OSW]
     cmp ax, [w16_win]
-    jne .one                        ; a second top-level stays as it is made
+    je .own
+    TCALL w16i_topmove              ; a second top-level not yet shown goes
+    jmp short .one                  ;   where it is moved to (124.34.8); one
+.own:                               ;   shown stays as it is made
     test byte [w16_mvfl], SWP_NOSIZE
     jnz .one
     test word [bx + W16W_STYLE + 2], WS_MINIMIZE_HI
@@ -1014,6 +1063,10 @@ w16_moveto:
     mov ax, [w16_mvcy]
     mov [bx + W16W_CY], ax
 .inval:
+    cmp byte [bx + W16W_KIND], W16Q_MDI
+    jne .nm
+    TCALL w16i_refit                ; a maximized child follows its client
+.nm:
     xor ax, ax
     xor cx, cx
     mov dx, 0x7FFF
@@ -1123,6 +1176,7 @@ w16_wndfree:
 ; SW_RESTORE on a window created minimized restores it, with WM_SIZE, at the
 ; size CreateWindow gave it - what Windows 3.0 does (PUMP.EXE).
 SW_SHOWNORMAL equ 1
+SW_SHOWMAXIMIZED equ 3
 SW_RESTORE  equ 9
 
 w16u_showwnd:
@@ -1153,6 +1207,10 @@ w16u_showwnd:
     jmp short .done
 .show:
     or byte [bx + W16W_FLAGS], W16WF_VIS
+    cmp dx, SW_SHOWMAXIMIZED        ; WIN16's own window fills the desktop's
+    jne .nz                         ;   band (SPEC.md 124.34.8)
+    TCALL w16i_zoom
+.nz:
     or di, di
     jnz .shown
     test word [bx + W16W_STYLE + 2], WS_CHILD_HI | WS_MINIMIZE_HI
@@ -1171,9 +1229,11 @@ w16u_showwnd:
     pop dx
     pop cx
     pop ax
-    call w16_ownosw                 ; a second top-level: shown at its
-    jc .shown                       ;   client. WIN16's own keeps its size: a
-    call w16_oswshow                ;   dialog was sized when made (w16d_ownwin)
+    call w16_oswneed                ; a second top-level: shown at its
+    jc .shown                       ;   client (its os8088 window made now
+    call w16_oswshow                ;   if it was made hidden, 124.34.4.5).
+                                    ;   WIN16's own keeps its size: a dialog
+                                    ;   was sized when made (w16d_ownwin)
 .shown:
     test byte [bx + W16W_F2], W16W2_NSIZE
     jz .sized                       ; its first show: the WM_SIZE that
@@ -1186,9 +1246,9 @@ w16u_showwnd:
     call w16_sendwnd
     jmp short .out
 .sized:
-    cmp dx, SW_SHOWNORMAL
+    dec dx                          ; SW_SHOWNORMAL (1), or SW_RESTORE (9)
     je .restore
-    cmp dx, SW_RESTORE
+    cmp dx, SW_RESTORE - 1
     jne .done
 .restore:
     test word [bx + W16W_STYLE + 2], WS_MINIMIZE_HI
@@ -1900,6 +1960,18 @@ w16_putmsg:
     inc di
     inc di
     loop .cp
+    mov ax, [w16_msg + MSG_MSG]     ; GetKeyState's modifiers are the ones
+    sub ax, WM_KEYDOWN              ;   this key message was pressed with;
+    cmp ax, 9                       ;   any other message delivered ends
+    mov al, 0                       ;   them (SPEC.md 124.34.4.18)
+    jae .ks
+    mov si, [w16_msg + MSG_LP + 2]
+    and si, 0xFF
+    cmp si, W16_NSCAN
+    jae .ks
+    mov al, [w16_kmods + si]
+.ks:
+    mov [w16_ksync], al
     xor ax, ax
     cmp word [w16_msg + MSG_MSG], WM_QUIT
     je .out
@@ -1984,9 +2056,17 @@ w16u_peekmsg:
 ; CF=1 nothing: AX = 0. CF=0: the MSG is filled and AX = 1.
 w16_peekmsg:
     call w16_args
+    mov ax, [es:bx + 2]             ; a filter - a window, a range - is
+    or ax, [es:bx + 4]              ;   the system part's: the first posted
+    or ax, [es:bx + 6]              ;   message that passes it, taken from
+    jz .all                         ;   where it is (SPEC.md 124.34.4.19)
+    SCALL w16s_peekf
+    jmp short .got
+.all:
     mov al, [es:bx]
     and al, PM_REMOVE
     call w16_nextmsg
+.got:
     mov ax, 0
     jc .out
     mov bx, 8
@@ -2525,6 +2605,8 @@ w16u_defproc:
     call w16_args
     call w16_smargs
     mov cx, [w16_sm_msg]
+    cmp cx, WM_NCCREATE             ; TRUE: the window is made
+    je .one
     cmp cx, WM_SETTEXT              ; the window's text (SPEC.md 124.8)
     jb .nottext
     cmp cx, WM_GETTEXTLENGTH
@@ -2567,19 +2649,7 @@ w16u_defproc:
     cmp word [w16_sm_wp], 0
     je .actz
     mov dx, ax
-    mov ax, [w16_focus]
-.inside:
-    or ax, ax
-    jz .take
-    cmp ax, dx
-    je .actz
-    call w16_hwnd2rec
-    jc .take
-    mov ax, [bx + W16W_PARENT]
-    jmp short .inside
-.take:
-    mov ax, dx
-    call w16_setfocus
+    SJMP w16s_actdef                ; (part 9: answers 0, as .zero does)
 .actz:
     jmp .zero
 .notact:
@@ -2589,7 +2659,8 @@ w16u_defproc:
     jc .zero
     call w16_erasebg                ; a NULL class brush erases nothing and
     jc .zero                        ;   answers 0, so BeginPaint's fErase
-    mov ax, 1                       ;   tells the program to (CLIPBRD's)
+.one:                               ;   tells the program to (CLIPBRD's)
+    mov ax, 1
     xor dx, dx
     ret
 .noterase:
@@ -2958,6 +3029,11 @@ w16_mouse:
 .hit:
     call w16_osw2rec                ; the window under it, in SI's
     jc .out
+    cmp byte [w16_sysm], 0          ; a system-modal box takes every press:
+    je .nsm                         ;   none for another window (124.34.6)
+    SCALL w16s_sysclk
+    jc .out
+.nsm:
     mov cx, [w16_mx]
     mov dx, [w16_my]
     call w16_hittest
@@ -3306,24 +3382,21 @@ w16_hvwant:
 ; and an Alt+letter's WM_SYSCHAR is the letter (SPEC.md 124.11).
 w16_onkey:
     call w16_cbin                   ; its task first (SPEC.md 124.28.4)
+    xor dx, dx                      ; DL: the modifier the ROM's code says
     cmp ah, W16_NSCAN               ; the ROM's own codes for a shifted,
     jb .base                        ;   Ctrl or Alt key folded back to the
-    cmp ah, W16_SCANX               ;   key's: the modifier is the shift
-    jae .base                       ;   state's (124.22.6)
-    push bx
-    mov bl, ah
-    xor bh, bh
-    mov ah, [w16_scanx + bx - W16_NSCAN]
-    pop bx
-.base:
+    SCALL w16s_scanx                ;   key's, with that modifier (124.22.6,
+.base:                              ;   124.34.4.18)
     cmp byte [w16_mtrk], 0
     je .nt
     LJMP w16_mkey
 .nt:
     push di
     push ax
+    push dx
     call w16_keywnd                 ; who gets it
     mov [w16_sm_hwnd], ax
+    pop dx
     pop ax
     jc .out
     mov bl, ah
@@ -3336,6 +3409,7 @@ w16_onkey:
     mov cl, [es:0x417]              ; the BIOS's shift state, as pressed
     pop es
     and cl, 0x0F
+    or cl, dl
     mov [w16_kmods + bx], cl
     mov al, [w16_vktab + bx]
     or al, al
@@ -3398,7 +3472,8 @@ w16_onkey:
 
 ; w16_keywnd - SI = the os8088 window a key came to -> AX = the window it is
 ; for: the focus when the focus is in that os8088 window, else the
-; top-level window there. CF=1 none, or that window is disabled (a modal
+; top-level window there - but the focus when a modal dialog is up and has it
+; (a MessageBox behind another window still gets its Enter, 124.34.5). CF=1 none, or that window is disabled (a modal
 ; dialog has it), and the dialog is brought to the front. Clobbers BX, CX.
 w16_keywnd:
     mov ax, [w16_focus]
@@ -3418,11 +3493,8 @@ w16_keywnd:
 .top:
     call w16_osw2rec                ; BX, AX
     jc .out
-    test byte [bx + W16W_FLAGS], W16WF_DIS
-    jz .out
-    call w16_modfront
-    stc
-.out:
+    SJMP w16s_keymod                ; (CF=0 and AX as given, or a window
+.out:                               ;   disabled: CF=1; part 9)
     ret
 
 ; SetCapture (USER.18) - args: +0 hWnd. Recorded; os8088 already tracks a
@@ -3487,22 +3559,6 @@ w16_vktab:
   %error "w16_vktab: one virtual key per scan code"
 %endif
 
-; w16_scanx - the scan code the ROM gives a key with Shift, Ctrl or Alt held
-; (59h on, to W16_SCANX) -> the key's own: Shift/Ctrl/Alt+F1-F10, Ctrl+the
-; cursor keys, Alt+1-=, F11/F12 with each, an enhanced keyboard's Ctrl+Up/
-; Down/Ins/Del and Alt+the cursor keys. 0FFh: not a key (dropped)
-w16_scanx:
-    db 0x40, 0x41, 0x42, 0x43, 0x44, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41
-    db 0x42, 0x43, 0x44, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43
-    db 0x44, 0xFF, 0x4B, 0x4D, 0x4F, 0x51, 0x47, 0x02, 0x03, 0x04, 0x05, 0x06
-    db 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x49, 0x57, 0x58, 0x57, 0x58
-    db 0x57, 0x58, 0x57, 0x58, 0x48, 0x4A, 0x4C, 0x4E, 0x50, 0x52, 0x53, 0x0F
-    db 0x35, 0x37, 0x47, 0x48, 0x49, 0xFF, 0x4B, 0xFF, 0x4D, 0xFF, 0x4F, 0x50
-    db 0x51, 0x52, 0x53
-W16_SCANX equ 0xA4
-%if ($ - w16_scanx) != W16_SCANX - W16_NSCAN
-  %error "w16_scanx: one key per ROM code"
-%endif
 
 ; =============================================================================
 ; The os8088 side: W_PAINT, the close box, and the lock
@@ -3601,7 +3657,7 @@ w16_ppaint:
 .bar:
     mov si, [w16_pfosw]
     cmp si, [w16_win]
-    jne .out
+    jne .pops                       ; (a dialog's: its TrackPopupMenu popup)
     mov ax, [w16_dmg + 2]           ; the bar, if the damage reaches it, and
     cmp ax, [w16_ctop]              ;   the menu loop's popups over it all
     jge .pops
@@ -3609,6 +3665,13 @@ w16_ppaint:
 .pops:
     cmp byte [w16_mtrk], 0
     je .out
+    mov ax, [w16_mosw]              ; only in the window the popups are in:
+    or ax, ax                       ;   a dialog's for its TrackPopupMenu
+    jnz .pw                         ;   (124.34.10.2), else the main one
+    mov ax, [w16_win]
+.pw:
+    cmp si, ax
+    jne .out
     LCALL w16_mrepaint
 .out:
     mov byte [w16_inwp], 0
@@ -3617,7 +3680,9 @@ w16_ppaint:
 
 ; w16_postact - BX = a program's top-level window: WM_ACTIVATE (WA_ACTIVE)
 ; posted to it, as Windows sent it when the window was activated (SPEC.md
-; 124.22.6). Keeps every register.
+; 124.22.6). DX = the nCmdShow that showed it, for what part 9 does after
+; (w16s_postx: the clipboard viewer, and the focus when another task has it,
+; SPEC.md 124.34.5). Keeps every register.
 w16_postact:
     cmp byte [bx + W16W_KIND], W16Q_PROG
     jne .ret
@@ -3630,14 +3695,8 @@ w16_postact:
     mov [w16_sm_lp], ax
     mov [w16_sm_lp + 2], ax
     call w16_post
-    mov ax, [w16_cbview]            ; os8088's clipboard says nothing when
-    or ax, ax                       ;   another program changes it: the
-    jz .nov                         ;   viewer looks again when it is
-    mov [w16_sm_hwnd], ax           ;   activated (SPEC.md 124.22.13)
-    mov word [w16_sm_msg], WM_DRAWCLIPBOARD
-    call w16_post
-.nov:
     pop ax
+    SJMP w16s_postx
 .ret:
     ret
 

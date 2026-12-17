@@ -21194,6 +21194,101 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpusr", "soak", py("tests/win16wpusr.py"), 60.0,
+        "SPEC.md 124.34.3, WIN16-WPWIN-PLAN: WPUSR.EXE (`make "
+        "win16fixtures`, tests/win16/wpusr.c) calls what WordPerfect 5.2 for "
+        "Windows imports and WIN16 lacked: GetSysModalWindow, IsCharLower, "
+        "GetMenuCheckMarkDimensions, SetMenuItemBitmaps, ToAscii (Shift, "
+        "Caps Lock, Ctrl, punctuation, keypad, function keys), LocalFlags, "
+        "FindAtom, GetAtomHandle, UnregisterClass (busy, free, again), "
+        "SetParent (old parent, loop, self, NULL, top-level) and GDI's "
+        "spooler (SP_ERROR, WriteDialog IDCANCEL); its MessageBox must be "
+        "WPUSR OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpkey", "soak", py("tests/win16wpkey.py"), 60.0,
+        "SPEC.md 124.34.4.18-19, WIN16-WPWIN-PLAN Q1/Q2/Q7: WPKEY.EXE "
+        "(`make win16fixtures`, tests/win16/wpkey.c) checks PeekMessage's "
+        "filters on its own posted messages (a WM_KEYDOWN filter FALSE behind "
+        "a WM_CHAR and a WM_KEYUP, a WM_KEYUP taken from behind the WM_CHAR, a "
+        "window filter passing another window's message by); then 'a' keeps "
+        "it busy three seconds and Alt+F4 is pressed and let go meanwhile: it "
+        "must arrive as WM_SYSKEYDOWN VK_F4 with the Alt context bit, and "
+        "GetKeyState(VK_MENU) answer down after GetAsyncKeyState answers up. "
+        "Its MessageBox must be WPKEY OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpact", "soak", py("tests/win16wpact.py"), 16.2,
+        "SPEC.md 124.34.4.20, WIN16-WPWIN-PLAN Q9: WPACT.EXE (`make "
+        "win16fixtures`, tests/win16/wpact.c) puts up four boxes with the "
+        "focus in its edit control, each cancelled by a timer the box's loop "
+        "runs: over a frame it disabled itself (enabled after the box, then "
+        "before the box ends: WordPerfect's Save changes? box), over a frame "
+        "MessageBox disables, and MB_TASKMODAL with no owner. After each "
+        "GetActiveWindow must be its frame, and after the last three GetFocus "
+        "the edit control again; Windows 3.1 answers WPACT OK, the old WIN16 "
+        "foc2 foc4. Its last MessageBox must "
+        "be WPACT OK. The secs is measured (QEMU, host soak, 2026-12-14)",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wptask", "soak", py("tests/win16wptask.py"), 90.0,
+        "SPEC.md 124.34.5, WIN16-WPWIN-PLAN walls B and E: WPTASK.EXE (`make "
+        "win16fixtures`, tests/win16/wptask.c and wptaskb.c) WinExecs "
+        "WPTASKB.EXE, which shows its own top-level window and, with no "
+        "message pumped, finds GetFocus and GetActiveWindow its own window "
+        "of its own task (Windows 3.1; WordPerfect's DLL refuses another "
+        "task's message-box owner); WPTASK sees the same system-wide, takes "
+        "them back with SetActiveWindow and SetFocus, and puts up a MessageBox "
+        "whose second line is long and whose caption is given while WPTASKB "
+        "brings its window over it: the row presses Enter, which must close "
+        "the box (a key goes to a modal dialog that has the focus); its text "
+        "must be WPTASK OK and the long line. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpdisc", "soak", py("tests/win16wpdisc.py"), 75.0,
+        "SPEC.md 124.34.4.22, WIN16-WPWIN-PLAN U10 (WordPerfect's Tools pick "
+        "closed it, WPWIN 0D): WPDISC.EXE (`make win16fixtures`, "
+        "tests/win16/wpdisc.c, wpdiscd.c) fills the global heap but for one "
+        "8 KB hole, has WIN16 cache its menu's 4.7 KB resource block there "
+        "and asks WPDISCD.DLL for a string whose 4 KB block fits only once "
+        "the menu's block is discarded - with the LIBRARY's table current. "
+        "The discard sweep must read the program's block in the program's "
+        "own table; its MessageBox must be WPDISC OK (the old WIN16: WPDISC "
+        "dllstr). The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88", "build/win16/WPDISC.EXE",
+               "build/win16/WPDISCD.DLL")),
+    Row("win16wpmbox", "soak", py("tests/win16wpmbox.py"), 90.0,
+        "SPEC.md 124.34.6, WIN16-WPWIN-PLAN round 3 (paint): WPMBOX.EXE (`make "
+        "win16fixtures`, tests/win16/wpmbox.c and wpmboxb.c) is a frame that "
+        "brings its window to the front on a timer and starts WPMBOXB.EXE, a "
+        "second task with a WH_MSGFILTER hook, which puts up MessageBox(NULL, "
+        "a long text, \"Error\", MB_SYSTEMMODAL | MB_ICONHAND). The row reads "
+        "the screen after the frame has fronted itself over and over: the box "
+        "is the frontmost window (w16t_systop), its first line reaches the "
+        "text control's right edge (the control wraps where the box measured, "
+        "w16d_wrap), three lines of text and the OK button are drawn, and "
+        "Enter closes it. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpctl", "soak", py("tests/win16wpctl.py"), 60.0,
+        "SPEC.md 124.34.7, WIN16-WPWIN-PLAN fix round (ctl, Q4-Q6): WPCTL.EXE "
+        "(`make win16fixtures`, tests/win16/wpctl.c) is a WS_CLIPCHILDREN window "
+        "with an EDIT whose text is all selected, two LISTBOXes with WS_VSCROLL "
+        "and a child window with WS_VSCROLL whose TextOut lines are far wider "
+        "than it. The row reads the screen: the selection is a dark block with "
+        "lit glyphs, nothing is drawn between the two list boxes (one scroll "
+        "bar each, inside the box: w16_sbhas, w16_ncpaint), and the document's "
+        "text stops at its bar and its child. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "
@@ -21281,6 +21376,17 @@ SOAK = [
         "ExcludeClipRect, copies screen to bitmap and back through a moved "
         "window origin, and flood-fills on the window's DC inside a frame "
         "and across the client; its MessageBox must be MEMDC OK",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpgdi", "soak", py("tests/win16wpgdi.py"), 60.0,
+        "SPEC.md 124.34.2: WPGDI.EXE (`make win16fixtures`, "
+        "tests/win16/wpgdi.c) calls the GDI functions WordPerfect 5.2 imports "
+        "that WIN16 lacked - GetRgnBox, OffsetRgn, FrameRgn, InvertRgn, "
+        "CreateRoundRectRgn, CreatePolyPolygonRgn, GetClipRgn, PolyPolygon, "
+        "CreateDIBPatternBrush, GetBkMode, GetMapMode, GetPolyFillMode, "
+        "SetMapperFlags, SetPaletteEntries, ResetDC - and reads the window's "
+        "pixels back through a memory DC; its MessageBox must be WPGDI OK",
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
@@ -21601,6 +21707,17 @@ SOAK = [
         wants=("build/mega.img", "build/mbr.bin", "build/megak/kernel.sys",
                "build/megak/apps/win16.o88", "build/megak/kdos/DOS.O88",
                "build/win16/MEMDC.EXE")),
+    Row("win16megawpdisc", "soak", py("tests/win16mega.py", "WPDISC"), 120.0,
+        "SPEC.md 124.34.4.22, WIN16-WPWIN-PLAN U10: WPDISC.EXE and "
+        "WPDISCD.DLL on kern_mega, under Bochs (tests/win16mega.py), the arm "
+        "where reading a program's resource block in the wrong table was a "
+        "#GP (WordPerfect's Tools pick, WPWIN 0D). WPDISC.TXT must say "
+        "WPDISC OK (the old WIN16: WPDISC dllstr), with no fault line. The "
+        "secs is an estimate",
+        needs=("bochs", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/mega.img", "build/mbr.bin", "build/megak/kernel.sys",
+               "build/megak/apps/win16.o88", "build/megak/kdos/DOS.O88",
+               "build/win16/WPDISC.EXE", "build/win16/WPDISCD.DLL")),
     Row("win16megamenu", "soak", py("tests/win16mega.py", "MENU"), 120.0,
         "SPEC.md 124, WIN16-NEXT astexit (astexit-verify.md, Open: a "
         "kern_mega leg): MENU.EXE on kern_mega, under Bochs "
@@ -22144,6 +22261,8 @@ SOAK = [
         "kern_mega FAULT. Red with the `push cs / pop ds` put back "
         "(ECHO 62, DIR 87, TYPE 802). 80s is 56 measured alone, 73 in three lanes",
         needs=("bochs", "nasm")),
+    # measured 2026-12-15 in Docker: 70 s on a8dcb0b64, 72 s at the head (the
+    # first run of a fresh tree adds ~110 s: its `make megatrap` kernel build)
     Row("win16megatrap", "soak", py("tests/win16megatrap.py"), 90.0,
         "docs/plans/KERN-MEGA-PLAN.md 14.164, 14.165: WIN16 on kern_mega with no "
         "completed #GP on its hot paths. MEGATRAP=1's census (a private "

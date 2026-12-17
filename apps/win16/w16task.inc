@@ -436,6 +436,7 @@ W16TSK w16t_turns
     or bh, bh
     jnz .round
 .done:
+    call w16t_systop                ; a system-modal box back in front
     pop es
     pop si
     pop dx
@@ -444,6 +445,46 @@ W16TSK w16t_turns
     pop ax
     dec byte [cs:w16t_busy]
 .ret:
+    ret
+
+; w16t_systop - the system-modal dialog (MB_SYSTEMMODAL, DS_SYSMODAL: its
+; style's bit 1) that is up, if any, in front of every window again, as
+; Windows 3.1 kept it: another task's windows, shown or raised while the box
+; waited (WordPerfect's frame and splash over its error box, SPEC.md
+; 124.34.6), must not cover it. The last such box in the table is the
+; innermost. Keeps every register.
+w16t_systop:
+    push ax
+    push bx
+    push cx
+    push di
+    xor di, di
+    mov bx, w16_wnd
+    mov cx, W16_MAXWND
+.w:
+    mov al, [bx + W16W_FLAGS]
+    and al, W16WF_USED | W16WF_VIS | W16WF_DYING
+    cmp al, W16WF_USED | W16WF_VIS
+    jne .n
+    cmp byte [bx + W16W_KIND], W16Q_DIALOG
+    jne .n
+    test byte [bx + WD_FL], WDF_MODAL
+    jz .n
+    test byte [bx + W16W_STYLE], 2  ; DS_SYSMODAL
+    jz .n
+    mov di, bx
+.n:
+    add bx, W16W_SIZE
+    loop .w
+    mov bx, di
+    or bx, bx
+    jz .out
+    ICALL w16_frontwnd
+.out:
+    pop di
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; w16t_work - SI = a parked task's record, ES = its context block: CF=1 it
@@ -687,14 +728,18 @@ W16TSK w16t_end
 .tn:
     add bx, W16T_SIZE
     loop .t
-    mov bx, w16_hooks               ; its hooks: a procedure in its segments
-    mov cx, W16_HKMAX
-.h:
+    mov bx, w16_hooks               ; its hooks: a procedure in its segments,
+    mov cx, W16_HKMAX               ;   or a WH_MSGFILTER one keyed to it
+.h:                                 ;   (124.34.4.6)
+    mov al, [cs:w16t_dead]
+    cmp [bx + 1], al
+    je .hk
     mov ax, [bx + 4]
     cmp ax, [w16_pseg]
     jb .hn
     cmp ax, [w16_ptop]
     jae .hn
+.hk:
     xor ax, ax
     mov [bx], ax
     mov [bx + 2], ax
@@ -704,6 +749,15 @@ W16TSK w16t_end
     loop .h
     ICALL w16_dosend                ; its files closed, its DOS freed
     ICALL w16x_end                  ; its floating point
+%ifdef W16_MSTO
+    cmp word [w16_mtxs], 0          ; its missing-import names (124.34.1.8)
+    je .nomt
+    push bx
+    mov bx, w16l_mtxfree            ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop bx
+.nomt:
+%endif
     call w16t_codefree
     mov al, [cs:w16t_dead]
     call w16t_gfree
@@ -754,8 +808,10 @@ w16t_codefree:
     cmp word [w16_cmb], 0
     je .out
 %ifdef PKG_MEGA
-    push bx                         ; its stable selectors given back first
+    push bx                         ; its stable selectors given back first,
     mov bx, w16l_stabfree           ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall                ; ...and its thunks' block (124.26.14)
+    mov bx, w16l_tfreec             ; XSEC-OK: part 5's, w16_ldcall calls it there
     ICALL w16_ldcall
     pop bx
 %endif
@@ -769,6 +825,19 @@ w16t_codefree:
     mov ax, [es:bx + W16CL_BASE]
     or ax, ax
     jz .n
+%ifdef PKG_MEGA
+    test byte [es:bx + W16CL_FL], W16CLF_STO
+    jz .gh
+    push bx                         ; a block of the store (124.34.4.11)
+    push dx
+    mov dx, ax
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop dx
+    pop bx
+    jmp short .n
+.gh:
+%endif
     ICALL w16_gfreeh                ; (a fixed block: its handle is its base)
 .n:
     add bx, W16CL_SIZE
@@ -940,8 +1009,24 @@ W16TSK w16t_winexec
 .go:
     mov [cs:w16t_tn], cx
     call w16t_exec
+    call w16t_xrun
     pop di
     pop si
+    ret
+
+; w16t_xrun - after w16t_exec in a program's WinExec or LoadModule: AX =
+; its answer. A task started (AX >= 32) has its first run now, a directed
+; yield, and the call answers when it first waits, as Windows' does
+; (SPEC.md 124.28.5): WordPerfect 5.2's shared code starts WPCDLL.EXE and
+; refuses to go on unless WPCDLL has registered itself by then. Keeps AX
+w16t_xrun:
+    cmp ax, 32
+    jb .out
+    push ax
+    mov al, [cs:w16t_new]
+    call w16t_drun
+    pop ax
+.out:
     ret
 
 ; LoadModule (KERNEL.45) - args: +0 lpParameterBlock, +4 lpModuleName. A
@@ -997,6 +1082,7 @@ W16TSK w16t_loadmod
     mov [cs:w16t_tn], cx
 .go:
     call w16t_exec
+    call w16t_xrun
     pop di
     pop si
     ret
@@ -1641,6 +1727,10 @@ w16t_exec:
     mov al, [cs:w16t_new]
     xchg al, [w16_cur]
     mov [cs:w16t_old], al
+    call w16t_rec                   ; ...and the caller PARKED in it while
+    mov [si + W16K_CTX], es         ;   the new one loads: a post to it, a
+                                    ;   look at its stack or its resources
+                                    ;   reads the block (124.34.4.22)
     mov si, w16_mbtext
     mov di, w16_name
     ICALL w16_strcpy
@@ -1680,8 +1770,7 @@ w16t_exec:
     W16SEG es, [cs:w16t_blk]        ; the caller back, the new task parked
     call w16t_xchg                  ;   in the block
     mov [si + W16K_CTX], es
-    mov al, [cs:w16t_old]
-    mov [w16_cur], al
+    call w16t_back
     mov bx, [w16_win]               ; its first run, at the next pass
     call OSAPI_WM_WAKE
     pop ax
@@ -1689,8 +1778,7 @@ w16t_exec:
 .refused:
     W16SEG es, [cs:w16t_blk]
     call w16t_xchg
-    mov al, [cs:w16t_old]
-    mov [w16_cur], al
+    call w16t_back
     W16VOF ax, es
     ICALL w16_gfreeh
     mov ax, 11
@@ -1713,6 +1801,36 @@ w16t_exec:
     pop dx
     pop cx
     pop bx
+    ret
+
+; w16t_back - w16t_exec's caller current again: [w16_cur] = it, and its
+; record no longer parked. Clobbers AL and SI
+w16t_back:
+    mov al, [cs:w16t_old]
+    mov [w16_cur], al
+    call w16t_rec
+    mov word [si + W16K_CTX], 0
+    ret
+
+; w16t_psp - DL = a parked task's index -> DX = its [w16_psp], out of the
+; context block it is parked in: w16_gdiscard's way to that task's resource
+; table (SPEC.md 124.34.4.22). CF=1 it has none. Keeps the rest
+w16t_psp:
+    push ax
+    push si
+    push es
+    mov al, dl
+    call w16t_rec
+    mov dx, [si + W16K_CTX]
+    cmp dx, 1                       ; (not parked: none)
+    jb .out
+    mov es, dx
+    mov dx, [es:W16BO(w16_psp, w16_fseg)]
+    cmp dx, 1                       ; (not laid out yet: none)
+.out:
+    pop es
+    pop si
+    pop ax
     ret
 
 ; w16t_name - [cs:w16t_np] -> [w16_mbtext]: its file part, past the last \ /

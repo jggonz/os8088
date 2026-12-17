@@ -437,9 +437,10 @@ w16c_choose:
     jz .sel
     mov al, [es:si + 17]            ; lfPitchAndFamily
     add si, 18                      ; lfFaceName
-    SLCALL w16g_fontmap             ; the face CreateFont would give it
-    cmp ax, W16_HFDLG
-    je .sel
+    mov cx, 700                     ; (the list's faces are the bold one)
+    call w16f_fontmap               ; the face CreateFont would give it
+    cmp ax, W16_STOCK + SYSTEM_FONT
+    jne .sel                        ; any face of the dialog's: the first
     cmp word [w16_dface], 0         ; System: the second, after the dialog
     je .sel                         ;   face when there is one
     inc dx
@@ -1932,3 +1933,556 @@ w16_ofnpoll:
     mov word [w16_cderr], 0
     xor ax, ax
     jmp short w16_ofnresume
+
+; =============================================================================
+; MENUS: WM_MENUSELECT (SPEC.md 124.34.10)
+; =============================================================================
+
+WM_MENUSELECT equ 0x011F
+
+section .w16sys
+
+; w16s_mlaypop - w16_mlaypop (part 3's entry): ES:SI = a popup's record ->
+; MH_W, MH_AX (a tab accelerator's column), MH_H and each item's row. A
+; popup with a right-aligned accelerator ('\b', WordPerfect's) is laid out
+; as Windows 3.1 lays it (Wine's MENU_CalcItemSize and
+; MENU_PopupMenuCalcSize): each item as wide as its whole text, label and
+; accelerator, and the popup as wide as its widest item; otherwise the label
+; and accelerator columns stand (124.34.10.4). Keeps every register.
+W16_MLW_PL  equ 30                  ; an item's margins: label alone
+W16_MLW_AR  equ 15                  ; ...and a popup's arrow on top
+W16_MLW_RA  equ 33                  ; ...label, gap, right-aligned accelerator
+w16s_mlaypop:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    push bp
+    xor bx, bx                      ; BX = the widest label, DX = accelerator,
+    xor dx, dx                      ;   BP = the widest whole item, bit 15 a
+    xor bp, bp                      ;   right-aligned accelerator seen
+    xor cx, cx
+.w:
+    cmp cl, [es:si + MH_N]
+    jae .wend
+    call .item
+    test word [es:di + MI_FLAGS], MF_SEPARATOR
+    jnz .wn
+    SLCALL w16_mprep
+    push si
+    push cx
+    mov si, w16_mlab
+    mov cx, [w16_mlabn]
+    ICALL w16_textw
+    cmp ax, bx
+    jbe .l
+    mov bx, ax
+.l:
+    push ax
+    mov si, w16_macc
+    mov cx, [w16_maccn]
+    ICALL w16_textw
+    cmp ax, dx
+    jbe .a
+    mov dx, ax
+.a:
+    pop cx                          ; CX = the label, AX = the accelerator
+    cmp byte [w16_maccr], 0
+    je .pl
+    add ax, cx
+    add ax, W16_MLW_RA
+    or bp, 0x8000
+    jmp short .ar
+.pl:
+    mov ax, cx
+    add ax, W16_MLW_PL
+.ar:
+    test word [es:di + MI_FLAGS], MF_POPUP
+    jz .cm
+    add ax, W16_MLW_AR
+.cm:
+    push bp
+    and bp, 0x7FFF
+    cmp ax, bp
+    pop bp
+    jbe .nb
+    and bp, 0x8000
+    or bp, ax
+.nb:
+    pop cx
+    pop si
+.wn:
+    inc cx
+    jmp .w
+.wend:
+    lea ax, [bx + 15 + 8]
+    mov [es:si + MH_AX], ax
+    lea ax, [bx + 15 + 14]
+    or dx, dx
+    jz .nacc
+    add ax, dx
+    add ax, 8
+.nacc:
+    or bp, bp
+    jns .cols
+    xchg ax, bp
+    and ah, 0x7F
+.cols:
+    mov [es:si + MH_W], ax
+    mov bx, ax
+    push es                         ; (w16_frows)
+    W16SEG es, [w16_face]
+    mov al, [es:W16F_ROWS]
+    xor ah, ah
+    pop es
+    add ax, 2
+    mov [w16_mlh], ax
+    xor dx, dx
+    xor cx, cx
+.y:
+    cmp cl, [es:si + MH_N]
+    jae .yend
+    call .item
+    mov word [es:di + MI_X], 0
+    mov [es:di + MI_Y], dx
+    mov [es:di + MI_W], bx
+    mov ax, 7
+    test word [es:di + MI_FLAGS], MF_SEPARATOR
+    jnz .h
+    mov ax, [w16_mlh]
+.h:
+    mov [es:di + MI_H], ax
+    add dx, ax
+    inc cx
+    jmp short .y
+.yend:
+    mov [es:si + MH_H], dx
+    and byte [es:si + MH_FL], ~MHF_DIRTY
+    pop bp
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.item:                              ; CX = an index -> DI = the item (w16_mitem)
+    mov ax, MI_SIZE
+    push dx
+    mul cx
+    pop dx
+    add ax, [es:si + MH_ITEMS]
+    mov di, ax
+    ret
+
+; w16s_msel - the menu loop's hook (w16_mselh, called where the loop has no
+; call queued): the item the loop has selected now - the deepest open popup's,
+; else the bar's - against the one WM_MENUSELECT last named; if it differs,
+; SEND the owner WM_MENUSELECT, wParam = the item's id (a popup's HMENU),
+; lParam = its MF_ flags (+ MF_MOUSESELECT 8000h for the mouse's loop) and
+; the HMENU holding it. Nothing selected, or the loop ended: 0, 0FFFFh, 0.
+; The continuation (w16_mt_sel) comes back through the loop's tail. Keeps
+; every register.
+w16s_msel:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    cmp byte [w16_mshk], 0          ; the hook answered: now the send
+    je .norm
+    mov byte [w16_mshk], 0
+    mov ax, [w16_msw]
+    mov [w16_sm_wp], ax
+    mov ax, [w16_msl]
+    mov [w16_sm_lp], ax
+    mov ax, [w16_msl + 2]
+    mov [w16_sm_lp + 2], ax
+    jmp .send
+.norm:
+    xor ax, ax                      ; AX = the menu, CL = its item + 1
+    xor cx, cx                      ;   (0: none)
+    cmp byte [w16_mtrk], 0
+    je .have
+    mov dl, [w16_mlev]
+.lv:
+    or dl, dl
+    jz .bar
+    dec dl
+    mov al, MP_SIZE
+    mul dl
+    add ax, w16_mpl
+    mov bx, ax
+    mov al, [bx + MP_SEL]
+    cmp al, 0xFF
+    je .lv
+    mov cl, al
+    inc cl
+    mov ax, [bx + MP_MENU]
+    cmp ax, [w16_mslm]              ; a popup not named yet: the item that
+    je .have                        ;   opened it first - the bar's title, or
+    mov si, [w16_mhbar]             ;   the parent popup's item - as Windows
+    mov ch, [w16_mbsel]             ;   names a title before the item its
+    or dl, dl                       ;   popup opened with (WordPerfect's
+    jz .par                         ;   help needs the title, 124.34.10.1)
+    mov si, [bx - MP_SIZE + MP_MENU]
+    mov ch, [bx - MP_SIZE + MP_SEL]
+.par:
+    inc ch
+    jz .have                        ; (none: TrackPopupMenu's level 0)
+    cmp si, [w16_mslm]
+    jne .parent
+    cmp ch, [w16_msli]
+    je .have
+.parent:
+    mov ax, si
+    mov cl, ch
+    xor ch, ch
+    jmp short .have
+.bar:
+    mov al, [w16_mbsel]
+    cmp al, 0xFF
+    je .none
+    mov cl, al
+    inc cl
+.none:
+    mov ax, [w16_mhbar]
+    or cl, cl
+    jnz .have
+    xor ax, ax
+.have:
+    cmp ax, [w16_mslm]
+    jne .diff
+    cmp cl, [w16_msli]
+    je .pump
+.diff:
+    mov [w16_mslm], ax
+    mov [w16_msli], cl
+    mov byte [w16_mpn], 0           ; the paints a selection may pump
+    mov word [w16_sm_lp], 0xFFFF    ; nothing: 0, 0FFFFh, 0
+    mov word [w16_sm_lp + 2], 0
+    mov word [w16_sm_wp], 0
+    or cl, cl
+    jz .hk
+    mov dx, ax
+    SLCALL w16_mget                 ; ES:SI = the menu
+    jc .out
+    dec cl
+    xor ch, ch
+    mov al, MI_SIZE
+    mul cl
+    add ax, [es:si + MH_ITEMS]
+    mov bx, ax
+    mov ax, [es:bx + MI_ID]
+    mov [w16_sm_wp], ax
+    mov ax, [es:bx + MI_FLAGS]
+    and ax, MF_GRAYED | MF_DISABLED | MF_CHECKED | MF_POPUP | MF_BITMAP | MF_OWNERDRAW
+    or al, MF_HILITE                ; (the item is the lit one)
+    cmp byte [w16_mkbd], 0
+    jne .nm
+    or ah, 0x80                     ; MF_MOUSESELECT
+.nm:
+    mov [w16_sm_lp], ax
+    mov [w16_sm_lp + 2], dx
+.hk:
+    mov ax, [w16_sm_wp]             ; kept: the hook may send messages itself
+    mov [w16_msw], ax
+    mov ax, [w16_sm_lp]
+    mov [w16_msl], ax
+    mov ax, [w16_sm_lp + 2]
+    mov [w16_msl + 2], ax
+    mov ah, [w16_cur]               ; WordPerfect's menu help is its message
+    inc ah                          ;   filter hook's (nCode MSGF_MENU, a MSG
+    mov al, WH_MSGFILTER & 0xFF     ;   of WM_MENUSELECT, 124.34.10)
+    SLCALL w16u_hookof
+    mov cx, ax
+    or cx, dx
+    jz .send
+    push ax
+    push dx
+    mov si, w16_mt_sel_c
+    xor ax, ax
+    mov cx, MSG_SIZE
+    ICALL w16_cbopen                ; ES:DI = the MSG
+    push di
+    mov si, w16_msg
+    mov cx, MSG_SIZE / 2
+    cld
+    rep movsw
+    pop di
+    mov ax, [w16_mhwnd]
+    mov [es:di + MSG_HWND], ax
+    mov word [es:di + MSG_MSG], WM_MENUSELECT
+    mov ax, [w16_msw]
+    mov [es:di + MSG_WP], ax
+    mov ax, [w16_msl]
+    mov [es:di + MSG_LP], ax
+    mov ax, [w16_msl + 2]
+    mov [es:di + MSG_LP + 2], ax
+    mov ax, 2                       ; MSGF_MENU
+    ICALL w16_ppush
+    xor ax, ax
+    ICALL w16_ppush
+    mov ax, es
+    ICALL w16_ppush
+    mov ax, di
+    ICALL w16_ppush
+    pop dx
+    pop ax
+    ICALL w16_cbcall
+    mov byte [w16_mshk], 1
+    jmp .out
+.send:
+    mov ax, [w16_mhwnd]
+    mov [w16_sm_hwnd], ax
+    mov word [w16_sm_msg], WM_MENUSELECT
+.sendm:
+    ICALL w16_hwnd2rec              ; BX = the window
+    jc .out
+    mov si, w16_mt_sel_c
+    xor ax, ax
+    ICALL w16_sendwnd
+.out:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.pump:                              ; the same item: a window the program
+    cmp byte [w16_mtrk], 0          ;   made invalid gets its WM_PAINT now,
+    je .out                         ;   as Windows' menu loop dispatches it
+    cmp byte [w16_mpn], W16_MPMAX   ;   (124.34.10.1); one that never
+    jae .out                        ;   validates is not sent it for ever
+    call w16s_mpfind
+    jc .out
+    inc byte [w16_mpn]
+    mov [w16_sm_hwnd], ax
+    mov word [w16_sm_msg], WM_PAINT
+    xor dx, dx
+    mov [w16_sm_wp], dx
+    mov [w16_sm_lp], dx
+    mov [w16_sm_lp + 2], dx
+    jmp .sendm
+
+W16_MPMAX equ 4                     ; WM_PAINTs one selection may pump
+
+; w16s_mpfind - the WM_PAINT GetMessage would make now (w16_nextmsg): a
+; window of the task's, invalid and shown, the highest invalid one it is in,
+; the MDI children above it owed what it paints over - but none whose
+; invalid part an open popup covers (w16s_mpunder): that one waits for the
+; loop's end, as one under a dropped list does. CF=0: BX = it, AX = its
+; HWND. CF=1 none. Keeps all but AX and BX.
+w16s_mpfind:
+    push cx
+    push si
+    xor cx, cx
+.pw:
+    ICALL w16_mine
+    jne .pn
+    ICALL w16_slot2rec
+    mov al, [bx + W16W_FLAGS]
+    and al, W16WF_USED | W16WF_INVAL | W16WF_DYING
+    cmp al, W16WF_USED | W16WF_INVAL
+    jne .pn
+    ICALL w16_pshown
+    jc .pn
+    call w16s_mpunder
+    jnc .hit
+.pn:
+    inc cx
+    cmp cx, W16_MAXWND
+    jb .pw
+    stc
+    jmp short .out
+.hit:
+    mov si, bx
+.up:
+    ICALL w16_parent
+    jc .top
+    test byte [bx + W16W_FLAGS], W16WF_INVAL
+    jz .up
+    call w16s_mpunder
+    jc .top
+    mov si, bx
+    jmp short .up
+.top:
+    mov bx, si
+    cmp byte [w16_mdion], 0
+    je .nma
+    mov word [w16_tfn], w16i_above
+    ICALL w16_tcall
+.nma:
+    ICALL w16_rec2hwnd
+    clc
+.out:
+    pop si
+    pop cx
+    ret
+
+; w16s_mpunder - BX = an invalid window: CF=1 its invalid part on the screen
+; meets an open popup of the loop's or its shadow, or a dropped list
+; (w16_cbunder). Keeps every register.
+w16s_mpunder:
+    ICALL w16_cbunder
+    jc .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    ICALL w16_origin                ; AX/DX = its client on the screen
+    jc .no
+    mov si, ax
+    add si, [bx + W16W_UL]          ; SI = left, DI = top
+    mov di, dx
+    add di, [bx + W16W_UT]
+    mov cx, [bx + W16W_UR]
+    cmp cx, 0x4000
+    jl .r
+    mov cx, 0x4000
+.r:
+    add ax, cx
+    push ax                         ; [bp + 2] = right (exclusive)
+    mov cx, [bx + W16W_UB]
+    cmp cx, 0x4000
+    jl .b
+    mov cx, 0x4000
+.b:
+    add dx, cx
+    push dx                         ; [bp] = bottom (exclusive)
+    mov bp, sp
+    xor cx, cx
+.l:
+    cmp cl, [w16_mlev]
+    jae .none
+    mov al, MP_SIZE
+    mul cl
+    add ax, w16_mpl
+    mov bx, ax
+    mov ax, [w16_mcx0]              ; the popup's columns, its shadow's too
+    add ax, [bx + MP_X]
+    cmp ax, [bp + 2]
+    jge .nx
+    add ax, [bx + MP_W]
+    inc ax
+    cmp ax, si
+    jle .nx
+    mov ax, [w16_mcy0]              ; ...and its rows
+    add ax, [bx + MP_Y]
+    cmp ax, [bp]
+    jge .nx
+    add ax, [bx + MP_H]
+    inc ax
+    cmp ax, di
+    jle .nx
+    add sp, 4
+    stc
+    jmp short .pop
+.nx:
+    inc cx
+    jmp short .l
+.none:
+    add sp, 4
+.no:
+    clc
+.pop:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; w16s_mparse - AX = an HMENU: append the MENUITEMTEMPLATEs at
+; [w16_mtps]:[w16_mtp] to it, down to the MF_END item, popups made and
+; parsed in turn (Wine's MENU_ParseResource). CF=1 failed. Keeps all but AX.
+w16s_mparse:
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov cx, ax
+.item:
+    W16SEG es, [w16_mtps]
+    mov si, [w16_mtp]
+    mov dx, [es:si]
+    add si, 2
+    xor bx, bx
+    test dl, MF_POPUP
+    jnz .str
+    mov bx, [es:si]
+    add si, 2
+.str:
+    mov [w16_mstr], si
+    mov [w16_mstr + 2], es
+.sk:
+    mov al, [es:si]
+    inc si
+    or al, al
+    jnz .sk
+    mov [w16_mtp], si
+    push dx                         ; MF_END, for after
+    and dx, ~MF_END
+    test dl, MF_POPUP
+    jz .plain
+    push cx
+    push word [w16_mstr]
+    push word [w16_mstr + 2]
+    SLCALL w16_mnew
+    mov bx, ax
+    or ax, ax
+    jz .nomem
+    call w16s_mparse
+.nomem:
+    pop word [w16_mstr + 2]
+    pop word [w16_mstr]
+    pop cx
+    jc .failsub
+    or bx, bx
+    jz .fail
+    jmp short .add
+.failsub:
+    mov ax, bx
+    SLCALL w16_mdestroy
+    jmp short .fail
+.plain:
+    les si, [w16_mstr]
+    cmp byte [es:si], 0
+    jne .add
+    mov dx, MF_SEPARATOR
+    mov word [w16_mstr + 2], 0
+.add:
+    mov ax, cx
+    SLCALL w16_mappend
+    pop dx
+    jc .out
+    test dl, MF_END
+    jz .item
+    clc
+    jmp short .out
+.fail:
+    pop dx
+    stc
+.out:
+    mov ax, cx
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+section .text

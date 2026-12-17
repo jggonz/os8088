@@ -50,6 +50,9 @@ w16_sbfld:
 w16_sbhas:
     cmp byte [bx + W16W_KIND], W16Q_SCROLL
     je .ctl
+    cmp byte [bx + W16W_KIND], W16Q_LIST
+    je .no                          ; a list box's bar is inside its client,
+                                    ;   drawn and hit by w16d_lpaint/ldown
     push ax
     mov ah, WS_HSCROLL_HI
     or al, al
@@ -562,6 +565,10 @@ w16_sbctl:
 ; -----------------------------------------------------------------------------
 w16_ncpaint:
     and byte [bx + W16W_F2], ~W16W2_NCDIRTY
+    cmp byte [bx + W16W_KIND], W16Q_LIST
+    jne .own
+    ret                             ; a list box's bars are w16d_lpaint's
+.own:
     push ax
     push cx
     cmp byte [w16_mdion], 0         ; the MDI children above it are owed

@@ -1,0 +1,17 @@
+# obm_check.txt - WIN16's OBM_CHECK (32760), SPEC.md 124.22.7: WIN16's own
+# drawing, not Microsoft's - the menu's check mark, 8 x 10, the one
+# w16menu.inc draws (w16_mchk) and GetMenuCheckMarkDimensions answers.
+# `0` black, `f` white.
+# THE ART IS THE SOURCE: tools/w16icon.py builds it into WIN16.O88's
+# icon part.
+bitmap 32760
+fffffff0
+fffffff0
+ffffff00
+ffffff0f
+fffff00f
+00fff0ff
+f00f0fff
+ff0f0fff
+ff000fff
+fff0ffff

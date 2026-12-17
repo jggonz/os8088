@@ -239,6 +239,22 @@ for n, (rows, asc, il, el) in sorted(w16font.FACES.items()):
     eq(off0, int(offs["W16F_OFF"]) + 2 * 95, "sys%02d: the offsets start at W16F_OFF "
        "and the first glyph right after them" % n)
     eq(b[int(offs["W16F_ADV"])], 4, "sys%02d: the space's advance at W16F_ADV" % n)
+    # SPEC.md 124.34.9: the System face's header carries tmWeight, the pitch
+    # byte and the paragraphs of the three faces after it, and each of them
+    # is a face of its own (the weight, pitch and advances the art says)
+    dn = {16: 13, 12: 10, 8: 8}[n]
+    arts = [os.path.join(FONTS, f) for f in ("dlg%02d.txt" % dn, "dlr%02d.txt" % dn, "cou%02d.txt" % dn)]
+    b = w16font.part(os.path.join(FONTS, "sys%02d.txt" % n), *arts)
+    nxt = [int.from_bytes(b[int(offs["W16F_NXT"]) + 2 * k:int(offs["W16F_NXT"]) + 2 * k + 2], "little")
+           for k in range(3)]
+    eq(int.from_bytes(b[int(offs["W16F_WGT"]):int(offs["W16F_WGT"]) + 2], "little"), 700,
+       "sys%02d: tmWeight 700" % n)
+    for k, (want_w, want_p, want_avg) in enumerate(((700, 0x21, 6), (400, 0x21, 5), (400, 0x30, 8))):
+        at = 16 * nxt[k]
+        eq((b[at + 2], int.from_bytes(b[at + int(offs["W16F_WGT"]):at + int(offs["W16F_WGT"]) + 2], "little"),
+            b[at + int(offs["W16F_PIT"])]), (want_avg, want_w, want_p),
+           "sys%02d: face %d's average width, weight and pitch byte" % (n, k + 1))
+    check(nxt[0] < nxt[1] < nxt[2] and nxt[0] > 0, "sys%02d: the three faces follow in order" % n)
 broken = os.path.join(tempfile.mkdtemp(), "bad.txt")
 with open(os.path.join(FONTS, "sys08.txt")) as f, open(broken, "w") as g:
     g.write(f.read().replace("char 65 'A' 8\n........", "char 65 'A' 8\n.......", 1))
