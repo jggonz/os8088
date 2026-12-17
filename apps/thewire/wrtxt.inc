@@ -134,6 +134,7 @@ wr_s_adding: db 'Adding ', 0
 wr_s_file:   db ' file', 0
 wr_s_files:  db ' files', 0
 wr_s_added:  db ' added to your disk', 0
+wr_s_addstik: db ' added to Sticky Apps', 0         ; OS88_F_STIK (92.17.3)
 wr_s_addram: db ' added to the RAM disk', 0      ; ...and where an archive with
                                                 ; no WAH_PROGRAM lands (92.8)
 wr_s_loaded: db 'Loaded ', 0

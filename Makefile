@@ -8655,6 +8655,40 @@ $(BUILD)/deskclok.bin: $(DESKCLOKSRC) | $(BUILD)
 $(BUILD)/deskclok.o88: $(BUILD)/deskclok.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/deskclok.bin -o $@
 
+# Desk Calculator (SPEC.md 110.16): the fourth STICKY APP - compact 80s
+# skeuomorphic 4-function + Hex/Dec programmer keypad with optional top-emerging
+# paper tape and zero idle redraws. Wire-downloadable (DESKCALC.O88 and
+# DESKCALC.WPK with --home STIKAPPS), omitted from the system floppies.
+.PHONY: deskcalc deskcalc-wpk
+#> [Applications] deskcalc :: Desk Calculator Sticky App (DESKCALC.O88, Wire-downloadable, SPEC.md 110.16)
+deskcalc: $(BUILD)/deskcalc.o88
+#> [Applications] deskcalc-wpk :: Wire archive DESKCALC.WPK (--home STIKAPPS) for Desk Calculator
+deskcalc-wpk: $(BUILD)/DESKCALC.WPK
+
+$(BUILD)/dcart.inc: tools/os88dcart.py | $(BUILD)
+	python3 tools/os88dcart.py --selfcheck
+	python3 tools/os88dcart.py --out $@
+
+DESKCALCSRC := apps/deskcalc/deskcalc.asm apps/deskcalc/kamath.inc \
+               apps/deskcalc/kadraw.inc $(BUILD)/dcart.inc \
+               apps/os88stik.inc apps/os88stikc.inc apps/os88gfx.inc \
+               apps/os88api.inc
+$(BUILD)/deskcalc.bin: $(DESKCALCSRC) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/deskcalc/ -I $(BUILD)/ \
+		-o $@ apps/deskcalc/deskcalc.asm
+	@echo "deskcalc: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/deskcalc.o88: $(BUILD)/deskcalc.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $(BUILD)/deskcalc.bin -o $@
+
+$(BUILD)/DESKCALC.WPK: $(BUILD)/deskcalc.o88 tools/os88wire.py | $(BUILD)
+	@rm -rf $(BUILD)/deskcalc-wpk
+	@mkdir -p $(BUILD)/deskcalc-wpk
+	@cp $(BUILD)/deskcalc.o88 $(BUILD)/deskcalc-wpk/DESKCALC.O88
+	python3 tools/os88wire.py --archive $@ --srcdir $(BUILD)/deskcalc-wpk \
+		--home STIKAPPS --program DESKCALC.O88
+	python3 tools/os88wire.py --verify $@
+
 # Browser: the text-and-table HTML viewer. Step 1 of
 # that document is the RENDERER, with no network in the machine - it opens a
 # .HTM through the Standard File dialog. tools/htmsim.py is its reference

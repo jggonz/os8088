@@ -97,3 +97,8 @@ local      duke3d      # SPEC.md 144. 32-bit protected-mode Duke Nukem 3D for
                        # full game), neither of which is committed or
                        # redistributed on standard images. `make duke3d` /
                        # `make duke3dhdd` build it standalone.
+local      deskcalc    # SPEC.md 110.16. Desk Calculator Sticky App: distributed
+                       # via The Wire (`make deskcalc` -> DESKCALC.O88,
+                       # `make deskcalc-wpk` -> DESKCALC.WPK with --home
+                       # STIKAPPS) rather than pre-installed on the tight
+                       # system floppies or live payload.

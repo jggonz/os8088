@@ -197,6 +197,55 @@ wr_cfgparse:
 wr_cfg_name: db 'WIRE.CFG', 0
 wr_d_system: db 'SYSTEM', 0
 wr_d_appdat: db 'APPDATA', 0
+wr_d_stik:   db 'STIKAPPS', 0
+
+; -----------------------------------------------------------------------------
+; wr_stikdir - enter (creating if needed) <chosen-vol>:STIKAPPS (92.17.3)
+; in:  the UI task, standing on the volume the Save dialog picked; keeps all
+; out: CF = 0 standing in it; CF = 1 back where the dialog stood (a FILE
+;      named STIKAPPS, a full root) - the package lands there, as any other
+; -----------------------------------------------------------------------------
+wr_stikdir:
+    call wr_sv                          ; AX..DI and ES, given back by the ret
+    call OSAPI_FILE_HERE                ; BL = chosen volume, DX = its folder
+    push bx
+    push dx                             ; ...banked for a failure
+    xor dx, dx
+    call OSAPI_FILE_GOTO_QM             ; root of chosen volume
+    jc .back
+    mov si, wr_d_stik
+    call wr_dive
+    jnc .in
+    mov si, wr_d_stik
+    call OSAPI_FILE_MKDIR
+    jc .back
+    mov si, wr_d_stik
+    call wr_dive
+    jnc .in
+.back:
+    pop dx
+    pop bx
+    call OSAPI_FILE_GOTO_QM             ; where the Save dialog stood
+    stc
+    ret
+.in:
+    pop dx                              ; (POPs: CF = 0 from wr_dive stays)
+    pop dx
+    ret
+
+; --- wr_stikhome - an archive whose `home` is STIKAPPS (DESKCALC.WPK) is
+; made at the VOLUME's root, the one \STIKAPPS the Sticky Apps menu reads
+; (110.12.2), not under the folder the dialog chose (MEDIA by default, 38.10)
+; in:  SI = the terminated home name. CF = 0 standing in \STIKAPPS; CF = 1
+;      not that name, or not made - the caller makes `home` as before
+wr_stikhome:
+    call wr_sv
+    mov di, wr_d_stik
+    call wr_ieq
+    jc .x
+    call wr_stikdir
+.x:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; wr_scask - after a finished Add (wr_chaindone, which jumps here only when the
@@ -223,6 +272,8 @@ wr_scask:
 wr_scq:
     cmp byte [wr_ramjob], 0
     jne .out                            ; run from RAM: nothing on a disk
+    cmp byte [wr_isstik], 0
+    jne .out                            ; Sticky App: Sticky Apps menu (92.17.3)
     cmp word [os88ui_awin], 0
     jne .out                            ; one question at a time
     call wr_selrec                      ; ES:SI = the record

@@ -164,7 +164,9 @@ program's icon appears on the desktop, where a double-click starts it; it is
 still there after a restart. Click **No** (or press `Esc`) for no icon.
 Adding the same program again and answering Yes again keeps one icon, not
 two. The question is not asked for a floppy, which may not be in the drive
-next time, for a video, or for a bundle with no program in it.
+next time, for a video, for a bundle with no program in it, or for a Sticky
+App: adding a Sticky App puts it in the disk's `STIKAPPS` folder and says
+**added to Sticky Apps**, where Locator's **Sticky Apps** menu lists it.
 
 Before it writes anything, The Wire checks there is room. If there is not, it
 says **Not enough room on that disk** and writes nothing. If something goes
