@@ -2192,78 +2192,11 @@ w16kb_vksh:                         ; the shifted ones': virtual key, character
     db 0xBC, '<', 0xBD, '_', 0xBE, '>', 0xBF, '?', 0xC0, '~', 0xDB, '{'
     db 0xDC, '|', 0xDD, '}', 0xDE, '"', 0
 
-; EnumFontFamilies (GDI.330) - args: +0 lParam, +4 lpEnumFontFamProc,
-; +8 lpszFamily, +12 hDC: the program's procedure called once for each
-; family - WIN16 has one, the display's System font, a raster font - with a
-; LOGFONT and a NEWTEXTMETRIC on its stack. A family that is not System has
-; no faces: nothing is called, and the answer is 1 (SPEC.md 124.22.15)
+; The LOGFONT and NEWTEXTMETRIC EnumFontFamilies hands over (SPEC.md
+; 124.22.15, 124.34.9.2), and GetObject's and ChooseFont's LOGFONT
 LF_SIZE  equ 50
 NTM_SIZE equ 42
-W16LIB w16g_enumfam
-    push si
-    push di
-    ICALL w16_args
-    les si, [es:bx + 8]             ; a family named: System's only
-    mov ax, es
-    or ax, si
-    jz .all
-    mov di, w16g_sysname    ; XSEC-OK: read through cs:
-.cmp:
-    mov al, [es:si]
-    mov ah, [cs:di]
-    call w16d_fold
-    cmp al, ah
-    jne .none
-    or al, al
-    jz .all
-    inc si
-    inc di
-    jmp short .cmp
-.none:
-    mov ax, 1
-    xor dx, dx
-    pop di
-    pop si
-    ret
-.all:
-    ICALL w16_args
-    push word [es:bx + 6]           ; the procedure
-    push word [es:bx + 4]
-    push word [es:bx + 2]           ; lParam
-    push word [es:bx]
-    mov si, w16_cont_ret            ; its answer, EnumFontFamilies'
-    xor ax, ax
-    mov cx, LF_SIZE + NTM_SIZE
-    ICALL w16_cbopen                ; ES:DI = the LOGFONT, then the metrics
-    call w16g_lfill
-    push di
-    add di, LF_SIZE
-    ICALL w16_tmfill                ; the TEXTMETRIC; the rest 0
-    pop di
-    mov ax, es                      ; the procedure's arguments, pascal:
-    ICALL w16_ppush                 ;   lplf,
-    mov ax, di
-    ICALL w16_ppush
-    mov ax, es                      ;   lpntm,
-    ICALL w16_ppush
-    mov ax, di
-    add ax, LF_SIZE
-    ICALL w16_ppush
-    mov ax, 1                       ;   RASTER_FONTTYPE,
-    ICALL w16_ppush
-    pop cx                          ;   lParam, its high word first
-    pop ax
-    ICALL w16_ppush
-    mov ax, cx
-    ICALL w16_ppush
-    pop ax
-    pop dx
-    ICALL w16_cbcall
-    pop di
-    pop si
-    ret
-
-w16g_sysname: db 'SYSTEM', 0
+; (EnumFonts and EnumFontFamilies are part 9's now: w16font.inc, 124.34.9.2)
 
 ; w16g_lfill - ES:DI -> LF_SIZE bytes: the LOGFONT of the face in [w16_face]
 ; (EnumFontFamilies', GetObject's and ChooseFont's, SPEC.md 124.24.4). Keeps

@@ -34,6 +34,116 @@ W16SYS w16g_crefont
     pop si
     ret
 
+; EnumFonts (GDI.70) and EnumFontFamilies (GDI.330) - args: +0 lpData, +4
+; the procedure, +8 lpszFace, +12 hDC. The procedure is called once a face -
+; the System font, MS Sans Serif (the regular dialog face) and Courier, or
+; the one named - with its LOGFONT and TEXTMETRIC in a block on the
+; program's stack, until it answers 0 (SPEC.md 124.22.15, 124.34.9.2). A
+; name WIN16 has no face for: no call, and 1. Windows 3.1 lists more
+; (Fixedsys, Terminal, MS Serif...); a program choosing among them -
+; WordPerfect its draft font - chooses among these.
+W16SYS w16g_enumfam
+    push si
+    ICALL w16_args
+    les si, [es:bx + 8]
+    xor cx, cx                      ; every face, from the System font's
+    mov ax, es
+    or ax, si
+    jz .go
+    push di
+    mov cx, 0x80                    ; ...or the named one's only (bit 7)
+    mov di, w16f_facename   ; XSEC-OK: read through cs:
+    call w16f_fcmp
+    je .one
+    mov cl, 0x82
+    mov di, w16f_dlgname    ; XSEC-OK: read through cs:
+    call w16f_fcmp
+    je .one
+    inc cx
+    mov di, w16f_cour       ; XSEC-OK: read through cs:
+    call w16f_fcmp
+    je .one
+    mov cl, 0x84                    ; none of WIN16's
+.one:
+    pop di
+.go:
+    pop si
+w16f_efgo:                          ; CX = the face, as w16_sface + 2 * CX
+    push si                         ;   (0 System, 2 regular, 3 Courier)
+    mov al, cl
+    and al, 0x7F
+    cmp al, 4
+    jae .done
+    or al, al
+    jz .ok
+    cmp word [w16_dface], 0         ; no dialog faces: the System font's only
+    je .done
+.ok:
+    ICALL w16_args                  ; (before cbopen moves the frame)
+    push word [es:bx + 6]           ; the procedure
+    push word [es:bx + 4]
+    push word [es:bx + 2]           ; lpData
+    push word [es:bx]
+    mov ax, cx                      ; the next face, the continuation's word:
+    inc ax                          ;   none after a named one, and never the
+    test al, 0x80                   ;   bold dialog face (1)
+    jz .nx
+    mov al, 4
+.nx:
+    cmp al, 1
+    jne .w
+    inc ax
+.w:
+    push cx
+    mov si, w16f_efnext_c
+    mov cx, LF_SIZE + NTM_SIZE
+    ICALL w16_cbopen                ; ES:DI = the LOGFONT, then the metrics
+    pop bx
+    and bx, 0x7F
+    shl bx, 1
+    mov ax, [w16_sface + bx]        ; described in that face
+    xchg ax, [w16_face]
+    push ax
+    SLCALL w16g_lfill
+    push di
+    add di, LF_SIZE
+    ICALL w16_tmfill
+    pop di
+    pop word [w16_face]
+    mov ax, es                      ; pascal: lplf, lpntm, RASTER_FONTTYPE,
+    ICALL w16_ppush                 ;   lpData
+    mov ax, di
+    ICALL w16_ppush
+    mov ax, es
+    ICALL w16_ppush
+    mov ax, di
+    add ax, LF_SIZE
+    ICALL w16_ppush
+    mov ax, 1
+    ICALL w16_ppush
+    pop ax                          ; lpData's low word
+    pop cx                          ;   ...high
+    xchg ax, cx
+    ICALL w16_ppush
+    mov ax, cx
+    ICALL w16_ppush
+    pop ax                          ; the procedure: AX offset, DX segment
+    pop dx
+    ICALL w16_cbcall
+    pop si
+    ret
+.done:
+    mov ax, 1
+    xor dx, dx
+    pop si
+    ret
+
+SCONT w16f_efnext
+    or ax, ax
+    jnz w16f_efgo
+    xor dx, dx
+    ret
+
 ; w16f_fontmap - ES:SI = a face name (or NULL), AL = the pitch and family,
 ; CX = the weight: AX = the font, W16_HFDLG (bold), W16_HFDLR (regular),
 ; W16_HFCOU or the System font's. Keeps the rest.

@@ -255168,7 +255168,7 @@ height).
 |---|---|
 | `MulDiv(a, b, c)` | a × b / c in 32 bits, rounded half away from 0; 32767 or -32768 by the sign when it does not fit or c is 0 |
 | `GetCharWidth(hDC, first, last, lpBuffer)` | each character's advance in the System font, a word each; FALSE for a range past 256 |
-| `EnumFontFamilies(hDC, lpszFamily, lpProc, lParam)` | the procedure called ONCE, for the one family WIN16 has - the display's System font, a raster font (`RASTER_FONTTYPE`) - with a `LOGFONT` (its height and average width, bold, `VARIABLE_PITCH \| FF_SWISS`, face `System`) and a `NEWTEXTMETRIC` that is `GetTextMetrics`' answer on the procedure's stack; its answer is the answer. A family named that is not `System` has no faces: nothing is called, and the answer is 1 |
+| `EnumFontFamilies(hDC, lpszFamily, lpProc, lParam)` | the procedure called once for each face WIN16 has (§124.34.9.2) - the display's System font, then MS Sans Serif (the regular dialog face) and Courier where the display has dialog faces, all raster fonts (`RASTER_FONTTYPE`) - each with a `LOGFONT` (its height and average width, weight, pitch and family, face name) and a `NEWTEXTMETRIC` that is `GetTextMetrics`' answer in that face, on the procedure's stack, until it answers 0. A family named is that face's call alone; a name WIN16 has no face for: nothing is called, and the answer is 1 |
 | `GetTextFace(hDC, n, lp)` | `System`, cut to the buffer; its length |
 | `VkKeyScan(ch)` | the key that types it on the US layout, with Shift (1) or Ctrl (2) in the high byte; -1 for a character no key types |
 | `GetMessagePos()` | where the pointer was when the last message was handed over, the screen's y:x |
@@ -255600,7 +255600,7 @@ state went in with S18, in the library part:
 | `Polyline` (GDI.37) | `Polygon`'s edges without the closing one; the current point neither used nor moved |
 | `SetBitmapDimension` (GDI.163) | 0, the old dimension; nothing kept |
 | `CreateDiscardableBitmap` (GDI.156) | `CreateCompatibleBitmap`: nothing is discarded |
-| `EnumFonts` (GDI.70) | `EnumFontFamilies`' walk (§124.22.15): the System font, once |
+| `EnumFonts` (GDI.70) | `EnumFontFamilies`' walk (§124.22.15, §124.34.9.2): each of WIN16's faces, once |
 | `EnumObjects` (GDI.71) | `OBJ_PEN` and `OBJ_BRUSH`: a solid one in each of the display's sixteen colours, its `LOGPEN` (1 wide) or `LOGBRUSH` in a block on the program's stack, `(lpLogObject, lpData)` as a call into the program (§124.2.2), until one answers 0. 1 when all sixteen were called; 0 when one stopped it, or for any other type |
 
 **What Paintbrush found that was not an import.** `GetMenuString` is in the
@@ -255789,9 +255789,9 @@ the dialog manager's modal loop: a dialog flag, `WDF_CHOOSE`, ends it on OK
 or Cancel rather than on any `WM_COMMAND`. Before it ends, the list's
 selection is written into the program's structure.
 
-**Not done, pinned:** `EnumFonts` and `EnumFontFamilies` still enumerate the
-System font alone (§124.22.15). A program reaches the dialog face by naming
-it, by asking for the Swiss family, or through `ChooseFont`. A sample of the
+**Not done, pinned:** `EnumFonts` and `EnumFontFamilies` enumerate WIN16's
+three faces (§124.34.9.2), not the bold dialog face: a program reaches that
+one by naming it bold, by asking for the Swiss family, or through `ChooseFont`. A sample of the
 face is not shown in the dialog, and there are no style or size lists.
 
 #### 124.24.6 The registration database *(S19 batch 3)*
@@ -262459,7 +262459,8 @@ System font).
 has no free byte for it; WordPerfect's Filename edit is in the dialog face
 already). Windows' height-matching (`CreateFont`'s `lfHeight` picks the strike
 nearest to the size asked) is not done: each face is one strike a display.
-`EnumFontFamilies` still lists the System font alone. Courier at 12 or 10
+`EnumFontFamilies` lists the System font, MS Sans Serif and Courier
+(§124.34.9.2). Courier at 12 or 10
 points, Courier bold or italic, and the other fixed faces `Fixedsys` and
 `Terminal` are Courier's strike.
 
@@ -262500,6 +262501,40 @@ re-fitted by hand from Wine's rows, as `sys12` was (§124.7). Windows' list box
 item pitch (10) is what the list draws now; the arrow beside `Options` is a
 bitmap WordPerfect draws (not a font matter) and the checkbox and scroll bar
 faces belong to the control work (§124.34.11).
+
+##### 124.34.9.2 The faces enumerated, and two defects of 124.34.9 *(WIN16-WPWIN UI, fix round)*
+
+`EnumFonts` and `EnumFontFamilies` (part 9, `w16font.inc`) call the program's
+procedure once a face: the System font, MS Sans Serif (the regular dialog
+face, weight 400) and Courier (fixed pitch, `FF_MODERN`), each `LOGFONT` and
+`TEXTMETRIC` filled in that face; a family named calls for that face alone.
+The bold dialog face is not listed, as Windows 3.1 lists no bold MS Sans
+Serif. Windows 3.1 lists more (Fixedsys, Terminal, MS Serif, Small Fonts and
+its TrueType faces); a program choosing among them chooses among these three.
+
+WordPerfect enumerates every family and builds its draft font from the list.
+Offered the System font alone it asked for `System` at fixed pitch eight
+times and drew its document in the System font; offered Courier it draws in
+Courier, as on Windows 3.1.
+
+The round also fixed two defects of §124.34.9, both found by `win16write` and
+`win16pbrush`:
+
+- `w16f_fontmap`'s Courier prefix test and family test loaded AL and AH, so a
+  request no name or family rule matched answered the leftover - 3100h,
+  `WHITE_BRUSH`, for an unnamed `FF_DONTCARE` face - not the System font's
+  handle. Write said "Low on memory" and could not save. The family test now
+  reloads the System font's handle.
+- `w16g_lfill` pushed DX after DI and popped it before, returning DI and DX
+  swapped. `EnumFontFamilies` then wrote its `TEXTMETRIC` through the
+  caller's DX and gave the procedure a stray `LOGFONT`; Paintbrush's default
+  colour came out grey and it saved 24-bit files.
+
+**Budgets (kern_mega / real mode).** Image 39,227 -> 39,236 (+9, the
+continuation's trampoline), bss unchanged; part 3 64,886 -> 64,661 (the walk
+left it) and part 9 45,294 -> 45,610 on kern_mega.
+
+Rows: `win16write`, `win16pbrush`, `win16cdlg`, `win16wpgdi`, `win16wpusr`.
 
 #### 124.34.10 A menu item's `\a` text is right-aligned, and the loop sends WM_MENUSELECT *(WIN16-WPWIN UI, menu)*
 
