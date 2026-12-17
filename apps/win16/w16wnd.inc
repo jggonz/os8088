@@ -796,6 +796,24 @@ w16_newosw:
     pop ax
     ret
 
+; w16_oswneed - BX = a record: CF=0 it is a top-level window with an os8088
+; window of its own (w16_ownosw), which a second top-level made hidden is
+; given now, at its first show (SPEC.md 124.34.4.5); CF=1 it is not - a
+; child, WIN16's own window, or os8088 had none to give. Keeps every
+; register.
+w16_oswneed:
+    call w16_ownosw
+    jnc .ret
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .no
+    cmp word [bx + W16W_OSW], 0
+    jne .no
+    jmp w16_newosw
+.no:
+    stc
+.ret:
+    ret
+
 ; w16_oswshow - BX = a top-level record with an os8088 window of its own:
 ; show it in front, its content then fitted to the client it asked for (the
 ; frame is measured, not assumed). Keeps every register.
@@ -885,6 +903,10 @@ w16_ttlcopy:
     loop .cp
 .z:
     mov byte [di], 0
+    cmp byte [w16_mdimax], 0        ; a maximized child's text joins it
+    je .y                           ;   (124.34.8)
+    TCALL w16i_tmerge
+.y:
     pop es
     pop di
     pop si
@@ -1099,6 +1121,10 @@ w16_mkwnd:
     pop cx
     jmp short .done
 .second:
+    test word [si + W16W_STYLE + 2], WS_VISIBLE_HI
+    jz .done                        ; made hidden: its os8088 window comes
+                                    ;   when it is first shown (w16_oswneed,
+                                    ;   SPEC.md 124.34.4.5)
     mov bx, si                      ; --- a second: an os8088 window of its own
     call w16_newosw
     jc .undo
@@ -1323,10 +1349,8 @@ w16_showwnd:
     mov si, dx
     mov byte [w16_erase], 1
     call w16_invaltree
-    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
-    jnz .out
-    cmp word [bx + W16W_OSW], 0
-    je .out
+    call w16_oswneed                ; a top-level of its own: made now if
+    jc .out                         ;   it was made hidden
     call w16_oswshow
 .out:
     pop si
@@ -1346,6 +1370,9 @@ w16_frontwnd:
     call w16_lock
     call OSAPI_WM_FRONT
     call w16_unlock
+    cmp byte [w16_sysm], 0          ; a system-modal box goes back over it
+    je .out
+    SCALL w16s_systop
 .out:
     pop bx
     ret
@@ -1977,6 +2004,10 @@ w16_wsettext:
     call w16_unlock
     jmp short .out
 .inv:
+    test word [bx + W16W_STYLE + 2], WS_MAXIMIZE_HI
+    jz .nr
+    TCALL w16i_rtitle               ; a maximized child's text is in its
+.nr:                                ;   frame's title (124.34.8)
     xor ax, ax                      ; a program's child: invalid
     xor cx, cx
     mov dx, 0x7FFF
@@ -2001,6 +2032,8 @@ w16u_getwrect:
     jc .zero
     test word [bx + W16W_STYLE + 2], WS_CHILD_HI
     jnz .child
+    cmp word [bx + W16W_OSW], 0     ; none yet (124.34.4.5): its client and
+    je .none                        ;   the frame an os8088 window would add
     push es
     push bx
     mov bx, [bx + W16W_OSW]
@@ -2014,6 +2047,9 @@ w16u_getwrect:
     pop es
     add dx, ax
     add si, cx
+    jmp short .put
+.none:
+    TCALL w16i_nonerect             ; AX/CX/DX/SI = that rectangle (124.34.8)
     jmp short .put
 .child:
     call w16_origin                 ; its client, then out by its border
@@ -2243,6 +2279,12 @@ w16_wwaddr:
 .ni:
     cmp cx, GWW_HINSTANCE
     jne .x
+    cmp word [bx + W16W_INST], 0    ; the one CreateWindow was given (a
+    je .dg                          ;   DLL's: WordPerfect's resources,
+    add bx, W16W_INST               ;   SPEC.md 124.34.4.14), else the
+    clc                             ;   program's
+    ret
+.dg:
     mov bx, w16_dgroup
     clc
     ret

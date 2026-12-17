@@ -100,7 +100,10 @@ MEGA_LDT_FREE0  equ MEGA_GDT_N      ; the LDT's allocator (mega_ldt_alloc): its
                                     ; Every identity selector is below it, so a
                                     ; TI-and-range test still tells a kernel
                                     ; segment from an allocator selector
-MEGA_LDT_BASE   equ 512             ; allocator entries every machine gets...
+MEGA_LDT_BASE   equ 2048            ; allocator entries every machine gets
+                                    ; (512 until a WIN16 program - WordPerfect
+                                    ; 5.2's ~1,540 selectors - ran it dry,
+                                    ; SPEC.md 124.34.4.17)...
 MEGA_LDT_PER16  equ 1               ; ...and one more per 16KB of extended
                                     ; memory: OSAPI_MEM_HUGE's finest step over
                                     ; all of it, beside the pairs, SUBs, windows
@@ -434,7 +437,7 @@ mega_enterf:
     jz .room
 
     ; --- THE TABLES IN CONVENTIONAL MEMORY, for a machine whose extended
-    ; memory cannot hold them (KERN-MEGA-PLAN 14.1 answer 16, 14.17): 82KB,
+    ; memory cannot hold them (KERN-MEGA-PLAN 14.1 answer 16, 14.17): 24KB,
     ; no minimum beyond FITTING. [mega_tblkb] claimed top-down and pinned
     ; (MEM_K_MTBL), laid out exactly as above 1MB - the GDT at its base, the
     ; LDT on it, the IDT after. No pool and `.cold` stays low: mega_xminit and

@@ -1,0 +1,82 @@
+/* wpdisc.rc - WPDISC's menu (WIN16 fixture, SPEC.md 124.34.4.22): 72 items
+ * with long labels, so the menu's resource block is about 4.7 KB. WIN16
+ * keeps it loaded and unused after LoadMenu, and the discard sweep may take
+ * it back.
+ */
+#include <windows.h>
+
+WPDISC MENU
+BEGIN
+    MENUITEM "Item 00 of the menu that is long on purpose: its block is big", 100
+    MENUITEM "Item 01 of the menu that is long on purpose: its block is big", 101
+    MENUITEM "Item 02 of the menu that is long on purpose: its block is big", 102
+    MENUITEM "Item 03 of the menu that is long on purpose: its block is big", 103
+    MENUITEM "Item 04 of the menu that is long on purpose: its block is big", 104
+    MENUITEM "Item 05 of the menu that is long on purpose: its block is big", 105
+    MENUITEM "Item 06 of the menu that is long on purpose: its block is big", 106
+    MENUITEM "Item 07 of the menu that is long on purpose: its block is big", 107
+    MENUITEM "Item 08 of the menu that is long on purpose: its block is big", 108
+    MENUITEM "Item 09 of the menu that is long on purpose: its block is big", 109
+    MENUITEM "Item 10 of the menu that is long on purpose: its block is big", 110
+    MENUITEM "Item 11 of the menu that is long on purpose: its block is big", 111
+    MENUITEM "Item 12 of the menu that is long on purpose: its block is big", 112
+    MENUITEM "Item 13 of the menu that is long on purpose: its block is big", 113
+    MENUITEM "Item 14 of the menu that is long on purpose: its block is big", 114
+    MENUITEM "Item 15 of the menu that is long on purpose: its block is big", 115
+    MENUITEM "Item 16 of the menu that is long on purpose: its block is big", 116
+    MENUITEM "Item 17 of the menu that is long on purpose: its block is big", 117
+    MENUITEM "Item 18 of the menu that is long on purpose: its block is big", 118
+    MENUITEM "Item 19 of the menu that is long on purpose: its block is big", 119
+    MENUITEM "Item 20 of the menu that is long on purpose: its block is big", 120
+    MENUITEM "Item 21 of the menu that is long on purpose: its block is big", 121
+    MENUITEM "Item 22 of the menu that is long on purpose: its block is big", 122
+    MENUITEM "Item 23 of the menu that is long on purpose: its block is big", 123
+    MENUITEM "Item 24 of the menu that is long on purpose: its block is big", 124
+    MENUITEM "Item 25 of the menu that is long on purpose: its block is big", 125
+    MENUITEM "Item 26 of the menu that is long on purpose: its block is big", 126
+    MENUITEM "Item 27 of the menu that is long on purpose: its block is big", 127
+    MENUITEM "Item 28 of the menu that is long on purpose: its block is big", 128
+    MENUITEM "Item 29 of the menu that is long on purpose: its block is big", 129
+    MENUITEM "Item 30 of the menu that is long on purpose: its block is big", 130
+    MENUITEM "Item 31 of the menu that is long on purpose: its block is big", 131
+    MENUITEM "Item 32 of the menu that is long on purpose: its block is big", 132
+    MENUITEM "Item 33 of the menu that is long on purpose: its block is big", 133
+    MENUITEM "Item 34 of the menu that is long on purpose: its block is big", 134
+    MENUITEM "Item 35 of the menu that is long on purpose: its block is big", 135
+    MENUITEM "Item 36 of the menu that is long on purpose: its block is big", 136
+    MENUITEM "Item 37 of the menu that is long on purpose: its block is big", 137
+    MENUITEM "Item 38 of the menu that is long on purpose: its block is big", 138
+    MENUITEM "Item 39 of the menu that is long on purpose: its block is big", 139
+    MENUITEM "Item 40 of the menu that is long on purpose: its block is big", 140
+    MENUITEM "Item 41 of the menu that is long on purpose: its block is big", 141
+    MENUITEM "Item 42 of the menu that is long on purpose: its block is big", 142
+    MENUITEM "Item 43 of the menu that is long on purpose: its block is big", 143
+    MENUITEM "Item 44 of the menu that is long on purpose: its block is big", 144
+    MENUITEM "Item 45 of the menu that is long on purpose: its block is big", 145
+    MENUITEM "Item 46 of the menu that is long on purpose: its block is big", 146
+    MENUITEM "Item 47 of the menu that is long on purpose: its block is big", 147
+    MENUITEM "Item 48 of the menu that is long on purpose: its block is big", 148
+    MENUITEM "Item 49 of the menu that is long on purpose: its block is big", 149
+    MENUITEM "Item 50 of the menu that is long on purpose: its block is big", 150
+    MENUITEM "Item 51 of the menu that is long on purpose: its block is big", 151
+    MENUITEM "Item 52 of the menu that is long on purpose: its block is big", 152
+    MENUITEM "Item 53 of the menu that is long on purpose: its block is big", 153
+    MENUITEM "Item 54 of the menu that is long on purpose: its block is big", 154
+    MENUITEM "Item 55 of the menu that is long on purpose: its block is big", 155
+    MENUITEM "Item 56 of the menu that is long on purpose: its block is big", 156
+    MENUITEM "Item 57 of the menu that is long on purpose: its block is big", 157
+    MENUITEM "Item 58 of the menu that is long on purpose: its block is big", 158
+    MENUITEM "Item 59 of the menu that is long on purpose: its block is big", 159
+    MENUITEM "Item 60 of the menu that is long on purpose: its block is big", 160
+    MENUITEM "Item 61 of the menu that is long on purpose: its block is big", 161
+    MENUITEM "Item 62 of the menu that is long on purpose: its block is big", 162
+    MENUITEM "Item 63 of the menu that is long on purpose: its block is big", 163
+    MENUITEM "Item 64 of the menu that is long on purpose: its block is big", 164
+    MENUITEM "Item 65 of the menu that is long on purpose: its block is big", 165
+    MENUITEM "Item 66 of the menu that is long on purpose: its block is big", 166
+    MENUITEM "Item 67 of the menu that is long on purpose: its block is big", 167
+    MENUITEM "Item 68 of the menu that is long on purpose: its block is big", 168
+    MENUITEM "Item 69 of the menu that is long on purpose: its block is big", 169
+    MENUITEM "Item 70 of the menu that is long on purpose: its block is big", 170
+    MENUITEM "Item 71 of the menu that is long on purpose: its block is big", 171
+END

@@ -5,7 +5,7 @@ mode) and so never run the arm that changed.
 
     make && make mega && make win16fixtures && python3 tests/win16mega.py FIXTURE [--keep]
 
-FIXTURE is one of BIGBMP, CTLPROC, DGROUP, HUGEGA, MEMDC, MENU. kern_mega boots off C:
+FIXTURE is one of BIGBMP, CTLPROC, DGROUP, HUGEGA, MEMDC, MENU, WPDISC. kern_mega boots off C:
 with WIN16, its DOS.O88 and the fixture in C:\\WIN16 and an \\AUTOSTRT link that
 opens it (tests/win16csalias.py's rig). Bochs cannot read a MessageBox off a
 stack the way the kern_big rows do, so each fixture also writes <NAME>.TXT
@@ -35,12 +35,15 @@ the row reads that file:
            SEG_TILE huge pointers and linear-base cache assume one run, so
            w16_vclaim asks HUGE_NOBRIDGE. Red with the WIN16.O88 from before
            (it asked BX = 0): the arena a bridge;
+  WPDISC   "WPDISC OK": the discard sweep reads a program's resource block
+           in the program's own table while a library's is current (SPEC.md
+           124.34.4.22), with WPDISCD.DLL beside it in C:\\WIN16;
   MENU     File > Exit (SPEC.md 124, astexit): MENU.EXE writes "menu: up" and,
            when its message loop ends, "menu: ended". The row presses Alt+F,
            X; the program must end, WIN16's instance be gone and the machine
            take no fault (no "kern_mega CLOSED").
 
-For all five: no fault line ("kern_mega FAULT" / "CLOSED") and the fixture not
+For all of them: no fault line ("kern_mega FAULT" / "CLOSED") and the fixture not
 built is a SKIP.
 """
 import os
@@ -61,7 +64,8 @@ import os88bochs  # noqa: E402
 B = os.path.join(ROOT, "build")
 FIXTURES = {"BIGBMP": "BIGBMP OK", "CTLPROC": "CTLPROC OK",
             "DGROUP": "DGROUP OK", "HUGEGA": "HUGEGA OK", "MEMDC": "MEMDC OK",
-            "MENU": None}
+            "MENU": None, "WPDISC": "WPDISC OK"}
+EXTRA = {"WPDISC": ["WPDISCD.DLL"]}  # (files the fixture needs beside it)
 MEGS = {"HUGEGA": 2}                # (a machine its block must bridge on)
 MX_NBLK, MX_BLKSZ, MX_FHUGE, MX_FBRIDGE = 96, 10, 1, 0x40
 FAILS = []
@@ -103,6 +107,7 @@ def hd(out, name):
     args += ["WIN16:" + os.path.join(B, "megak", "apps", "win16.o88"),
              "WIN16:" + os.path.join(B, "megak", "kdos", "DOS.O88"),
              "WIN16:" + fix, "AUTOSTRT:" + lnk]
+    args += ["WIN16:" + os.path.join(B, "win16", x) for x in EXTRA.get(name, ())]
     c = os.path.join(out, "c.img")
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "os88disk.py"),
                     "-o", c, "--hdd", "--mbr", os.path.join(B, "mbr.bin"),

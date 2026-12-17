@@ -155,6 +155,11 @@ copies out of an ISO 9660 or High Sierra image. QEMU takes
 
 ## Traps, each one already paid for
 
+- **`install31` can leave an unfinished Windows 3.1.** Its keys run on fixed
+  waits; once Setup lost its place at a disk prompt and left no `WIN.COM` and
+  `shell=setup.exe`. A 3.0 disk also passed for 3.1 for three rounds of
+  WordPerfect work. Check every reference disk with the `port-win16-app`
+  skill's `w16app.py refcheck` before comparing against it.
 - **QEMU's `fat:rw:` directory drive pauses the VM on Windows' first write.**
   `info status` says `paused`, and the screen looks like a hang after
   `WIN.COM`. It is why every disk here is a real raw image.

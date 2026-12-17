@@ -31,7 +31,11 @@
 ; invalid instead and the program repaints it.
 ; =============================================================================
 
-W16_MHEAPB  equ 8192            ; the USER heap
+%ifdef PKG_MEGA                 ; the USER heap: WordPerfect's main menu
+W16_MHEAPB  equ 32768           ;   alone is 336 items in 42 menus, past 8 KB
+%else                           ;   (SPEC.md 124.34.4.9)
+W16_MHEAPB  equ 8192
+%endif
 W16_HMB     equ 0x5000          ; HMENU = the record's offset + this, above
                                 ;   the command IDs programs choose
                                 ; (W16_MDEPTH, W16_MLAB, W16_MACC and MP_SIZE
@@ -128,13 +132,18 @@ w16_mheap:
     push bx
     push cx
     mov ax, W16_MHEAPB
+%ifdef PKG_MEGA                     ; the arm's is a block of the store,
+    mov bx, w16l_tnew               ;   outside the map (124.34.4.9). XSEC-OK:
+    ICALL w16_ldcall                ;   part 5's, w16_ldcall calls it there
+    jc .fail                        ;   (DX = its selector, zeroed); w16_icend
+%else                               ;   gives it back
     xor dx, dx
     xor cl, cl                      ; fixed
     ICALL w16_gnew                   ; AX = the handle, DX = the segment
     or ax, ax
     jz .fail
     mov [w16_mhh], ax
-    W16TOSEL dx                     ; (the arm: a selector, 124.31.3)
+%endif
     mov [w16_mseg], dx
     mov ax, dx
     mov bx, 16
@@ -576,8 +585,9 @@ w16_mloc:
 
 ; w16_mprep - DI = an item: its label into w16_mlab ([w16_mlabn] characters,
 ; the '&'s gone and [w16_mmn] the one underlined, 0FFh none, [w16_mmch] it in
-; upper case), the text after a tab into w16_macc ([w16_maccn]), and
-; [w16_mhelp] = 1 for a '\b' item. Keeps every register.
+; upper case), the text after a tab, '\a' or a '\b' past the first character
+; into w16_macc ([w16_maccn]), and [w16_mhelp] = 1 for a leading '\b' item
+; (SPEC.md 124.11, 124.34.4.12). Keeps every register.
 w16_mprep:
     push ax
     push bx
@@ -587,6 +597,7 @@ w16_mprep:
     mov byte [w16_mmn], 0xFF
     mov byte [w16_mmch], 0
     mov byte [w16_mhelp], 0
+    mov byte [w16_maccr], 0
     xor cx, cx
     xor bx, bx
     mov si, [es:di + MI_TEXT]
@@ -606,6 +617,8 @@ w16_mprep:
     je .acc
     cmp al, 7
     je .acc
+    cmp al, 8                       ; (16-bit rc's '\a', WordPerfect's)
+    je .accr
     cmp al, '&'
     jne .put
     mov al, [es:si]
@@ -632,6 +645,8 @@ w16_mprep:
     inc di
     inc cx
     jmp short .l
+.accr:
+    mov byte [w16_maccr], 1         ; '\a': right-aligned (124.34.10)
 .acc:
     mov al, [es:si]
     inc si
@@ -657,88 +672,6 @@ w16_mprep:
 ; Templates: LoadMenu, LoadMenuIndirect
 ; =============================================================================
 
-; w16_mparse - AX = an HMENU: append the MENUITEMTEMPLATEs at
-; [w16_mtps]:[w16_mtp] to it, down to the MF_END item, popups made and
-; parsed in turn (Wine's MENU_ParseResource). CF=1 failed. Keeps all but AX.
-w16_mparse:
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push es
-    mov cx, ax
-.item:
-    W16SEG es, [w16_mtps]
-    mov si, [w16_mtp]
-    mov dx, [es:si]
-    add si, 2
-    xor bx, bx
-    test dl, MF_POPUP
-    jnz .str
-    mov bx, [es:si]
-    add si, 2
-.str:
-    mov [w16_mstr], si
-    mov [w16_mstr + 2], es
-.sk:
-    mov al, [es:si]
-    inc si
-    or al, al
-    jnz .sk
-    mov [w16_mtp], si
-    push dx                         ; MF_END, for after
-    and dx, ~MF_END
-    test dl, MF_POPUP
-    jz .plain
-    push cx
-    push word [w16_mstr]
-    push word [w16_mstr + 2]
-    call w16_mnew
-    mov bx, ax
-    or ax, ax
-    jz .nomem
-    call w16_mparse
-.nomem:
-    pop word [w16_mstr + 2]
-    pop word [w16_mstr]
-    pop cx
-    jc .failsub
-    or bx, bx
-    jz .fail
-    jmp short .add
-.failsub:
-    mov ax, bx
-    call w16_mdestroy
-    jmp short .fail
-.plain:
-    les si, [w16_mstr]
-    cmp byte [es:si], 0
-    jne .add
-    mov dx, MF_SEPARATOR
-    mov word [w16_mstr + 2], 0
-.add:
-    mov ax, cx
-    call w16_mappend
-    pop dx
-    jc .out
-    test dl, MF_END
-    jz .item
-    clc
-    jmp short .out
-.fail:
-    pop dx
-    stc
-.out:
-    mov ax, cx
-    pop es
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    ret
-
 ; w16_mtpl - a template at [w16_mtps]:[w16_mtp] (its header first) -> AX =
 ; the HMENU, 0 = refused. Keeps the rest.
 w16_mtpl:
@@ -752,7 +685,7 @@ w16_mtpl:
     call w16_mnew
     or ax, ax
     jz .out
-    call w16_mparse
+    ICALL w16_mparsei               ; (part 9's, 124.34.10)
     jnc .out
     call w16_mdestroy
     xor ax, ax
@@ -817,7 +750,8 @@ W16LIB w16u_loadmenuind
     mov ax, [es:bx]
     mov [w16_mtp], ax
     mov ax, [es:bx + 2]
-    mov [w16_mtps], ax
+    W16PIN                          ; the arm: the program's selector, its
+    mov [w16_mtps], ax              ;   virtual paragraph (124.34.4.8)
     jmp w16_mtpl
 
 ; =============================================================================
@@ -1301,6 +1235,12 @@ W16LIB w16u_sysmenu
     ret
 
 section .text
+w16_mselh:                          ; (the loop's WM_MENUSELECT, part 9's)
+    SJMP w16s_msel
+w16_mparsei:                        ; (a template's parse, part 9's)
+    SJMP w16s_mparse
+w16_mlayh:                          ; (a popup's layout, part 9's)
+    SJMP w16s_mlaypop
 w16_systab:                     ; ID, flags, text: Windows 3.0's system menu
     dw 0xF120, MF_GRAYED, w16_s_sysrest
     dw 0xF010, 0, w16_s_sysmove
@@ -1410,84 +1350,9 @@ w16_mlaybar:
     ret
 
 ; w16_mlaypop - SI = a popup's record: the client's size, the accelerator
-; column and each item's row. Keeps every register.
+; column and each item's row. Keeps every register. Part 9's (w16s_mlaypop)
 w16_mlaypop:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-    xor bx, bx                      ; BX = the widest label, DX = accelerator
-    xor dx, dx
-    xor cx, cx
-.w:
-    cmp cl, [es:si + MH_N]
-    jae .wend
-    call w16_mitem
-    test word [es:di + MI_FLAGS], MF_SEPARATOR
-    jnz .wn
-    call w16_mprep
-    push si
-    push cx
-    mov si, w16_mlab
-    mov cx, [w16_mlabn]
-    ICALL w16_textw
-    cmp ax, bx
-    jbe .l
-    mov bx, ax
-.l:
-    mov si, w16_macc
-    mov cx, [w16_maccn]
-    ICALL w16_textw
-    cmp ax, dx
-    jbe .a
-    mov dx, ax
-.a:
-    pop cx
-    pop si
-.wn:
-    inc cx
-    jmp short .w
-.wend:
-    lea ax, [bx + 15 + 8]
-    mov [es:si + MH_AX], ax
-    lea ax, [bx + 15 + 14]
-    or dx, dx
-    jz .nacc
-    add ax, dx
-    add ax, 8
-.nacc:
-    mov [es:si + MH_W], ax
-    mov bx, ax
-    call w16_frows
-    add ax, 2
-    mov [w16_mlh], ax
-    xor dx, dx
-    xor cx, cx
-.y:
-    cmp cl, [es:si + MH_N]
-    jae .yend
-    call w16_mitem
-    mov word [es:di + MI_X], 0
-    mov [es:di + MI_Y], dx
-    mov [es:di + MI_W], bx
-    mov ax, 7
-    test word [es:di + MI_FLAGS], MF_SEPARATOR
-    jnz .h
-    mov ax, [w16_mlh]
-.h:
-    mov [es:di + MI_H], ax
-    add dx, ax
-    inc cx
-    jmp short .y
-.yend:
-    mov [es:si + MH_H], dx
-    and byte [es:si + MH_FL], ~MHF_DIRTY
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+    ICALL w16_mlayh
     ret
 
 ; w16_mbarh - AX = the bar's height in the top-level window's content, laid
@@ -1553,12 +1418,12 @@ w16_mgon:
 .clip:
     cmp byte [w16_dcclip], 0
     jne .org
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CLIP_SET
     jc .hide
     mov byte [w16_mclip], 1
 .org:
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CONTENT
     mov [w16_mcx0], ax
     mov [w16_mcy0], dx
@@ -1573,6 +1438,17 @@ w16_mgon:
     pop bx
     pop ax
     stc
+    ret
+
+; w16_mowin - BX = the os8088 window the loop's popups are drawn in: a
+; dialog's for a TrackPopupMenu called from one ([w16_mosw], 124.34.10.2),
+; else the program's main window. Keeps the rest.
+w16_mowin:
+    mov bx, [w16_mosw]
+    or bx, bx
+    jnz .r
+    mov bx, [w16_win]
+.r:
     ret
 
 ; w16_mgoff - give back what w16_mgon took. Keeps every register.
@@ -1902,7 +1778,11 @@ w16_mbflush:
     call OSAPI_GFX_BLIT1_PEN
     push ds
     pop es
-    mov si, w16_gbuf + 2
+    mov si, [w16_rl]                ; the band's byte at [w16_rl] (a span
+    sub si, [w16_tb0]               ;   of it: the bar's lit title)
+    mov cl, 3
+    shr si, cl
+    add si, w16_gbuf
     mov bp, W16_BS
     mov ax, [w16_rl]
     mov cx, [w16_rr]
@@ -1972,6 +1852,8 @@ w16_mbardraw:
     push si
     push di
     push es
+    push word [w16_mosw]            ; the bar is the main window's, whatever
+    mov word [w16_mosw], 0          ;   window the popups are in
     ICALL w16_toprec
     jc .out
     mov ax, [bx + W16W_MENU]
@@ -1990,6 +1872,7 @@ w16_mbardraw:
     mov [w16_mlh], ax
     xor dx, dx                      ; DX = the line's y
 .line:
+    mov word [w16_mx1], 0           ; (the lit title's span, w16_mbaritem)
     mov ax, [es:si + MH_H]
     dec ax
     cmp dx, ax
@@ -2019,6 +1902,20 @@ w16_mbardraw:
     mov bx, [w16_mcy0]
     add bx, dx
     call w16_mbflush
+    mov ax, [w16_mx1]               ; a lit title: its span again, white on
+    or ax, ax                       ;   COLOR_HIGHLIGHT (124.34.10.5)
+    jz .nlit
+    push word [w16_rl]
+    push word [w16_rr]
+    mov [w16_rr], ax
+    mov ax, [w16_mx0]
+    mov [w16_rl], ax
+    mov byte [w16_mink], CWHITE
+    mov byte [w16_mpap], CBLUE
+    call w16_mbflush
+    pop word [w16_rr]
+    pop word [w16_rl]
+.nlit:
     add dx, [w16_mlh]
     jmp short .line
 .last:
@@ -2034,6 +1931,7 @@ w16_mbardraw:
     call OSAPI_GFX_FILL
     call w16_mgoff
 .out:
+    pop word [w16_mosw]
     pop es
     pop di
     pop si
@@ -2082,8 +1980,14 @@ w16_mbaritem:
     je .out
     cmp bl, [w16_mbsel]
     jne .out
+    cmp byte [w16_mono], 0          ; colour: COLOR_HIGHLIGHT, its span
+    je .hl                          ;   flushed again (w16_mbardraw)
     mov bl, 1
     call w16_mbmask
+    jmp short .out
+.hl:
+    mov [w16_mx0], ax
+    mov [w16_mx1], cx
 .out:
     pop si
     pop dx
@@ -2176,8 +2080,21 @@ w16_mpitem:
     cmp word [w16_maccn], 0
     je .nacc
     mov dx, [w16_mpcl]
-    add dx, [es:si + MH_AX]
     push si
+    cmp byte [w16_maccr], 0
+    jne .rt
+    add dx, [es:si + MH_AX]
+    jmp short .go
+.rt:                                ; '\a': its right end 14 from the border
+    add dx, [es:si + MH_W]
+    sub dx, 14
+    mov si, w16_macc
+    mov cx, [w16_maccn]
+    push dx
+    ICALL w16_textw
+    pop dx
+    sub dx, ax
+.go:
     mov si, w16_macc
     mov cx, [w16_maccn]
     call w16_mbstr
@@ -2209,8 +2126,8 @@ w16_mpitem:
     mov al, [w16_mpidx]
     cmp al, [w16_mpsel]
     jne .nsel
-    mov byte [w16_mink], CWHITE
-    mov byte [w16_mpap], CBLACK
+    mov byte [w16_mink], CWHITE     ; COLOR_HIGHLIGHT, 000080 (black on a
+    mov byte [w16_mpap], CBLUE      ;   1bpp display: w16_mlit, 124.34.10.5)
 .nsel:
     test word [es:di + MI_FLAGS], MF_GRAYED
     jz .flush
@@ -2311,7 +2228,7 @@ w16_mpsave:
     mov byte [bx + MP_SAVED], 0
     mov [w16_mrec], bx
     call w16_mprect
-    mov bx, [w16_win]
+    call w16_mowin
     ICALL os88ui_bankpl             ; BX = the planes (bytes a column on VESA)
     xchg ax, bx                     ; - the DEEPEST display's: a popup can sit
                                     ; on the other card (SPEC.md 5.3.1)
@@ -2425,10 +2342,19 @@ w16_mpinval:
     push si
     push di
     mov di, bx
+    mov si, [w16_mosw]              ; a dialog's popup (124.34.10.2): the
+    or si, si                       ;   dialog, its client the content
+    jz .main
+    ICALL w16_osw2rec
+    jc .out
+    xor si, si
+    jmp short .top
+.main:
     call w16_mbarh
     mov si, ax                      ; SI = the bar's height
     ICALL w16_toprec                 ; BX = the window
     jc .out
+.top:
     mov ax, [di + MP_X]
     mov cx, [di + MP_Y]
     sub cx, si
@@ -2536,7 +2462,7 @@ w16_mpopopen:
     add cx, 2
     mov [bx + MP_H], cx
     push ax
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_GEOM              ; CX/DX = the content's size
     mov bx, [w16_mrec]
     mov ax, [w16_mnx]
@@ -2726,10 +2652,17 @@ LCONT w16_mt_popup
     call w16_mpopopen
     ; fall into w16_mt_tail
 
+; w16_mt_sel - WM_MENUSELECT answered
+LCONT w16_mt_sel
+    ; fall into w16_mt_tail
+
 ; w16_mt_tail - how every continuation of the loop ends: a call it queued
 ; is entered, a loop still running keeps DefWindowProc waiting, and one
 ; that has ended lets it answer 0
 w16_mt_tail:
+    cmp byte [w16_cbgo], 0
+    jne .ret
+    ICALL w16_mselh
     cmp byte [w16_cbgo], 0
     jne .ret
     cmp byte [w16_mtrk], 0
@@ -2773,6 +2706,7 @@ w16_mtbegin:
     mov byte [w16_mbsel], 0xFF
     mov byte [w16_mlev], 0
     mov byte [w16_mstale], 0
+    mov word [w16_mosw], 0          ; the bar's loop: the main window's
     mov ax, [w16_idx]               ; the frame the loop waits in
     mov [w16_midx], ax
     mov ax, [w16_nargb]
@@ -3082,7 +3016,7 @@ w16_mrel:
     push ax
     push bx
     push dx
-    mov bx, [w16_win]
+    call w16_mowin
     call OSAPI_WM_CONTENT
     mov bx, dx
     pop dx
@@ -3229,7 +3163,11 @@ w16_mhpre:
 w16_mhpost:
     mov byte [w16_locked], 1
     cmp byte [w16_cbgo], 0
+    jne .send
+    ICALL w16_mselh                 ; WM_MENUSELECT, if the selection moved
+    cmp byte [w16_cbgo], 0
     je .nosend
+.send:
     ICALL w16_resumecb
     jmp short .after
 .nosend:
@@ -3368,10 +3306,12 @@ w16_mup:
     cmp bl, 0xFF
     je .post
     mov al, ah
-    push bx
+    mov dl, bl
     call w16_mplev
-    mov ax, [bx + MP_MENU]
-    pop bx
+    cmp dl, [bx + MP_SEL]           ; only the level's focused item is
+    mov ax, [bx + MP_MENU]          ;   picked (Wine's MENU_ButtonUp, 124.34.10)
+    mov bl, dl
+    jne .post
 .item:
     call w16_mget
     jc .post

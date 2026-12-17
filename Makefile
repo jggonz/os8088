@@ -22429,13 +22429,14 @@ distclean: clean clean-marty clean-cc clean-nasm3 clean-gb clean-watcom
 # it with the default 1KB - "Not enough memory to allocate file structures").
 # A tests/win16/<name>.wcl adds its options to the compile: BIG is medium
 # model, so its sixteen code_seg functions are far (SPEC.md 124.20).
-WIN16FIX := MSGBOX WINDOW MENU DIALOG MODELESS PROFILE INIFILE BITMAP FPU FPX PUMP GDICARD ICONS WRITER BIG FILES DLLUSE CDLG REGDB LZT SHX MEMDC MDI TASKS TASKB SELTEST MMTEST MCITEST WITEST TMTEST MOTEST PMDDE XVOL OVRTEST MSCDX VBUSER PROPS DGROUP CSALIAS CTLPROC LONGNAME BIGBMP LHEAP DOSENV PMNP DDEUSE HUGEGA VESAPX VESADIB
+WIN16FIX := MSGBOX WINDOW MENU DIALOG MODELESS PROFILE INIFILE BITMAP FPU FPX PUMP GDICARD ICONS WRITER BIG FILES DLLUSE CDLG REGDB LZT SHX MEMDC MDI TASKS TASKB SELTEST MMTEST MCITEST WITEST TMTEST MOTEST PMDDE XVOL OVRTEST MSCDX VBUSER PROPS DGROUP CSALIAS CTLPROC LONGNAME BIGBMP LHEAP DOSENV PMNP DDEUSE HUGEGA VESAPX VESADIB WPGDI WPUSR WPTASK WPTASKB WPMBOX WPMBOXB WPCTL WPKEY WPACT WPDISC
 # ...and the LIBRARIES (SPEC.md 124.23): -bd, linked as windows_dll with
 # their exports and ordinals in tests/win16/<name>.wlk. DLLUSE imports them
 # by the import lines in its own .wlk, so it links without them. W16DLL3 it
 # loads by a FULL PATH only (SPEC.md 124.25.22), so it rides in a LIBS\
-# folder below the program's: $(WIN16LIBSFIX).
-WIN16DLLFIX := W16DLL W16DLL2 W16DLL3
+# folder below the program's: $(WIN16LIBSFIX). A library with a
+# tests/win16/<name>.rc has it bound as a program's is (WPDISCD's strings).
+WIN16DLLFIX := W16DLL W16DLL2 W16DLL3 WPDISCD
 WIN16LIBSFIX := W16DLL3
 WIN16SRC := $(wildcard tests/win16/*.c tests/win16/*.h tests/win16/*.rc tests/win16/*.wlk tests/win16/*.wcl) \
             tests/win16/mkbmp.py
@@ -22480,6 +22481,10 @@ $(BUILD)/win16/.watcom: $(WIN16SRC) tools/setup-watcom.sh
 	      $(CURDIR)/tests/win16/$$l.c >/dev/null && \
 	  wlink op q system windows_dll $$(cat $(CURDIR)/tests/win16/$$l.wlk) \
 	      file $$l.obj name $$p.DLL >/dev/null || exit 1; \
+	  if [ -f $(CURDIR)/tests/win16/$$l.rc ]; then \
+	    wrc -q -bt=windows -30 -r -i=$(CURDIR)/tests/win16 -i=. -fo=$$l.res \
+	        $(CURDIR)/tests/win16/$$l.rc && wrc -q -bt=windows -30 $$l.res $$p.DLL || exit 1; \
+	  fi; \
 	done
 	@touch $@
 	@echo "win16fixtures: TINY16 $(WIN16FIX) $(WIN16DLLFIX) built into $(BUILD)/win16/"
@@ -22513,12 +22518,14 @@ $(BUILD)/win16.bin: $(WIN16ASM) apps/os88api.inc apps/os88parts.inc apps/os88par
 # EGA and Hercules', dlg08 with CGA's - one part and one claim for both.
 W16FACES := $(BUILD)/win16/sys16.bin $(BUILD)/win16/sys12.bin $(BUILD)/win16/sys08.bin
 
-$(BUILD)/win16/sys16.bin: apps/win16/fonts/dlg13.txt
-$(BUILD)/win16/sys12.bin: apps/win16/fonts/dlg10.txt
-$(BUILD)/win16/sys08.bin: apps/win16/fonts/dlg08.txt
+# After the dialog face come the regular-weight dialog face (dlr*) and Courier
+# (cou*), SPEC.md 124.34.9: the part is the four faces in that order.
+$(BUILD)/win16/sys16.bin: apps/win16/fonts/dlg13.txt apps/win16/fonts/dlr13.txt apps/win16/fonts/cou13.txt
+$(BUILD)/win16/sys12.bin: apps/win16/fonts/dlg10.txt apps/win16/fonts/dlr10.txt apps/win16/fonts/cou10.txt
+$(BUILD)/win16/sys08.bin: apps/win16/fonts/dlg08.txt apps/win16/fonts/dlr08.txt apps/win16/fonts/cou08.txt
 $(BUILD)/win16/sys%.bin: apps/win16/fonts/sys%.txt tools/w16font.py
 	@mkdir -p $(@D)
-	python3 tools/w16font.py build $< $@ $(filter apps/win16/fonts/dlg%,$^)
+	python3 tools/w16font.py build $< $@ $(filter apps/win16/fonts/dlg%,$^) $(filter apps/win16/fonts/dlr%,$^) $(filter apps/win16/fonts/cou%,$^)
 
 # ...and part 3 is the dialog manager and the controls (SPEC.md 124.13):
 # win16.asm assembles them after the image in `section .w16dlg vstart=0`, and

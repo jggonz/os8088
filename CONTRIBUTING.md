@@ -299,8 +299,8 @@ npm install -g @openai/codex      # or: brew install codex
 
 Then run `codex` from the repo root. It reads the tracked
 [AGENTS.md](AGENTS.md), which carries the same repository rules as
-`CLAUDE.md`. The tracked `.agents/skills/` symlinks expose all eight shared
-skills without a separate installation or copied instructions. For example:
+`CLAUDE.md`. The tracked `.agents/skills/` symlinks expose every shared
+skill without a separate installation or copied instructions. For example:
 
 ```
 codex

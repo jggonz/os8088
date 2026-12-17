@@ -411,8 +411,11 @@ w16_garena:
     cmp ax, cx                      ;   the request (the arm's map is 1,012
     jbe .no1                        ;   KB, so a fourth arena is what it
     mov dx, ax                      ;   has left: halving left a third of
-    shr dx, 1                       ;   that unused)
-    shr dx, 1
+    shr dx, 1                       ;   that unused). The arm steps by
+    shr dx, 1                       ;   EIGHTHS: its last arenas are what
+%ifdef PKG_MEGA                     ;   the map's holes hold, and a quarter
+    shr dx, 1                       ;   left 12 KB of a 65 KB one unused
+%endif                              ;   (SPEC.md 124.34.1.6)
     inc dx
     sub ax, dx
     cmp ax, cx
@@ -444,6 +447,25 @@ w16_garena:
     pop cx
     pop ax
     ret
+
+; W16POPES - `pop es` of the ES a free saved, for the two frees that can take
+; the arena it was based in (SPEC.md 124.34.1): kern_mega frees every selector
+; based in a claim with it, so a caller's ES at a block of an arena that this
+; free emptied is a freed descriptor, and the pop was a #GP the kernel had to
+; fix up (win16megatrap's xfer rule). A selector the pop could not load is 0.
+; Clobbers AX (the caller pops it last). Real mode: pop es.
+%macro W16POPES 0
+%ifdef PKG_MEGA
+    pop ax
+    db 0x0F, 0x00, 0xE0             ; verr ax (cpu 8086: no mnemonic)
+    jz %%ok
+    xor ax, ax
+%%ok:
+    mov es, ax
+%else
+    pop es
+%endif
+%endmacro
 
 ; -----------------------------------------------------------------------------
 ; w16_gfreeblk - AX = a block's header: free it, merge its arena's free runs,
@@ -522,12 +544,13 @@ w16_gfreeblk:
     mov word [w16_arena + si], 0
     mov word [w16_arenae + si], 0
 .out:
-    pop es
+    W16POPES
     pop si
     pop dx
     pop cx
     pop bx
     pop ax
+    ; STKBALANCE-OK: W16POPES is one pop (the ES's) in either arm
     ret
 
 ; -----------------------------------------------------------------------------
@@ -626,9 +649,10 @@ w16_gfreeh:
 .ok:
     clc
 .out:
-    pop es
+    W16POPES
     pop si
     pop ax
+    ; STKBALANCE-OK: W16POPES is one pop (the ES's) in either arm
     ret
 
 ; -----------------------------------------------------------------------------
@@ -656,7 +680,11 @@ w16_gdold:
     W16SEG es, ax
     cmp byte [es:GH_LOCK], 0
     jne .n
+%ifdef PKG_MEGA
+    call w16_gage
+%else
     mov ax, [w16_ghage + si]
+%endif
     cmp di, 0xFFFF
     je .take
     cmp ax, dx
@@ -678,7 +706,11 @@ w16_gdold:
     mov dx, 0xFFFF                  ; no data block: any age
 .lim:
     push bx
+%ifdef PKG_MEGA                     ; (an arena's room: not the store's code,
+    mov bx, w16l_codeoldh           ;   SPEC.md 124.34.4.11) XSEC-OK: part 5's
+%else
     mov bx, w16l_codeold            ; XSEC-OK: part 5's, w16_ldcall calls it there
+%endif
     call w16_ldcall                 ; CF=0: a segment went
     pop bx
     jnc .out
@@ -709,10 +741,40 @@ w16_gtouch:
     push ax
     inc word [w16_gclock]
     mov ax, [w16_gclock]
+%ifdef PKG_MEGA
+.set:                               ; (w16_gage0's, AX = 0)
+    cmp word [w16_ghasel], 0
+    je .none
+    push es
+    mov es, [w16_ghasel]
+    mov [es:si], ax
+    pop es
+.none:
+%else
     mov [w16_ghage + si], ax
+%endif
     pop ax
 .ret:
     ret
+%ifdef PKG_MEGA
+; w16_gage - SI = a moveable handle's entry -> AX = its last use (0 with no
+; table yet); w16_gage0 - its last use made 0. The kern_mega arm's: the
+; table is in the store's header (SPEC.md 124.34.1.1). Keep the rest.
+w16_gage:
+    xor ax, ax
+    cmp word [w16_ghasel], 0
+    je .out
+    push es
+    mov es, [w16_ghasel]
+    mov ax, [es:si]
+    pop es
+.out:
+    ret
+w16_gage0:
+    push ax
+    xor ax, ax
+    jmp short w16_gtouch.set
+%endif
 
 ; w16_gmine - DX = a block's data: the current task's, freed when it ends
 ; (SPEC.md 124.28.3). Keeps every register
@@ -732,10 +794,15 @@ w16_gmine:
 ; -----------------------------------------------------------------------------
 ; w16_gdiscard - free every loaded resource block nobody is using (SPEC.md
 ; 124.9's "out of memory" rule). CF=1 there was none. Keeps all.
+; A program's block is looked up in the table of the task it was loaded for
+; (GH_TASK): the table after that task's PSP-shaped block, whatever table is
+; current - a library's in a resource call or a load, or the half-made one
+; of a task WinExec is loading (SPEC.md 124.34.4.22).
 ; -----------------------------------------------------------------------------
 w16_gdiscard:
     push ax
     push bx
+    push dx
     push si
     push es
     xor bx, bx                      ; BX = 1 once one went
@@ -762,6 +829,18 @@ w16_gdiscard:
     LCALL w16n_rdisc                ; a library's resource (SPEC.md 124.23.6)
     jmp short .disc
 .prog:
+    mov dl, [es:GH_TASK]            ; its task + 1
+    sub dl, 1
+    jc .disc                        ; nobody's (CF=1): kept
+    cmp dl, [w16_cur]
+    je .cur
+    TCALL w16t_psp                  ; a parked task's, out of its context
+    jc .disc                        ;   (part 10 is here: it parked it)
+    jmp short .tab
+.cur:
+    mov dx, [w16_psp]
+.tab:
+    add dx, W16_PSPP                ; DX = its table
     call w16_rdiscard               ; AX = the entry: CF=0 it was unused, and
 .disc:
     pop si                          ;   its block is gone; start the arena again
@@ -777,11 +856,12 @@ w16_gdiscard:
 .nexta:
     inc si
     inc si
-    jmp short .arena
+    jmp .arena
 .done:
     cmp bx, 1                       ; CF = no block went
     pop es
     pop si
+    pop dx
     pop bx
     pop ax
     ret
@@ -1051,7 +1131,7 @@ w16_gcan:
     mov ah, W16L_SIZE
     mul ah
     mov si, ax
-    W16SEG es, [si + w16_libs + W16L_MREC]
+    W16SSEG es, [si + w16_libs + W16L_MREC]
     pop si
     mov ax, [es:W16LM_CD + 4]       ; its w16_clive
 .prog:

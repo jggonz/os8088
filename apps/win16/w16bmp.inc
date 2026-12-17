@@ -19,6 +19,7 @@ W16_BMSTK   equ 0x3180          ; the 1 x 1 stock bitmap a new memory DC holds
 W16_MDC0    equ 0x3010          ; a memory DC: W16_MDC0 + 2 * slot
 W16_HDESKDC equ 0x3004          ; the desktop's DC: read, never drawn on
 W16_HDESK   equ 0x1FFC          ; the desktop window (no record of ours)
+W16_HPOPW   equ 0x1FF8          ; the menu-popup window, class #32768 (none)
 W16_BMMAX   equ 64000           ; a bitmap's converted bytes, at most
 
 CBM_INIT    equ 4
@@ -627,18 +628,23 @@ W16LIB w16g_getobj
     pop si
     ret
 
-; w16g_fontobj - AX = a handle, ES:DI -> CX bytes: if it is a font - the
-; dialog face's or a stock one - its LOGFONT there and AX = LF_SIZE (0 when
+; w16g_fontobj - AX = a handle, ES:DI -> CX bytes: if it is a font - a dialog
+; face's, Courier or a stock one - its LOGFONT there and AX = LF_SIZE (0 when
 ; CX is short of one), CF=0; CF=1 it is not. Keeps the rest.
 w16g_fontobj:
     push word [w16_face]
     push ax
-    cmp ax, W16_HFDLG
-    jne .stock
-    mov ax, [w16_dface]
+    sub ax, W16_HFDLG
+    cmp ax, W16_HFCOU - W16_HFDLG
+    ja .stock
+    push bx                         ; the dialog face, the regular one or
+    mov bx, ax                      ;   Courier (124.34.9)
+    shl bx, 1
+    mov ax, [w16_dface + bx]
+    pop bx
     jmp short .face
 .stock:
-    sub ax, W16_STOCK + OEM_FIXED_FONT
+    sub ax, W16_STOCK + OEM_FIXED_FONT - W16_HFDLG
     jb .not
     cmp ax, STOCK_LAST - OEM_FIXED_FONT
     ja .not
