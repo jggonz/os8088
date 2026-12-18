@@ -2029,16 +2029,14 @@ r3_proj:
     cmp ax, [r3_z]
     jae .no
     mov ax, [si]
-    mov dx, 4096
-    imul dx
+    R3SHL12                         ; (x * 4096: shifts, under half an IMUL)
     idiv word [r3_z]
     mov [r3_tx], ax                 ; (r3_turn's p)
     imul word [r3_fx16]
     call r3_sar12
     mov [r3_cx16], ax
     mov ax, [si + 2]
-    mov dx, 4096
-    imul dx
+    R3SHL12
     idiv word [r3_z]
     mov [r3_ty], ax
     imul word [r3_fy16]
@@ -2300,11 +2298,12 @@ r3_abs4:
 
 ; r3_sar12 - AX = DX:AX >> 12, arithmetic (the result fits 16 bits)
 r3_sar12:
-    mov cl, 12
+    mov al, ah                      ; (bits 8..23 into AX, then four places:
+    mov ah, dl                      ; a 12-place shift is 48 cycles of
+    mov cl, 4                       ; counting; DH's low nibble is the top)
     shr ax, cl
-    mov cl, 4
-    shl dx, cl
-    or ax, dx
+    shl dh, cl
+    or ah, dh
     ret
 
 ; r3_shr6 - AX = DX:AX >> 6 (the result fits 16 bits)
