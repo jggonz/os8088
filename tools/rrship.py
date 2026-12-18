@@ -129,7 +129,7 @@ def _w(name, label, form, size, mass, value, rec, rack=0, racks=0, flags=0, tier
 
 _B, _G, _O, _M = S.WK_BEAM, S.WK_BEAM, S.WK_BOLT, S.WK_MSL
 _TURN = S.MSL_TURN << 4
-# THE PRICES (RR_SIMVER 81, docs/plans/REGULUS-WEAPON-PRICES-PLAN.md section
+# THE PRICES (RR_SIMVER 81, docs/plans/completed/REGULUS-WEAPON-PRICES-PLAN.md section
 # 9, the owner's 2026-12-16: "slightly higher than the proposals, though still
 # lower than today's. Flint can be 400"): a weapon's `value` is FLINT's 400 x
 # its kill speed over FLINT's (the PERSON, G0 / G3 / G5 at tiers 1 / 4 / 7),
@@ -9744,9 +9744,11 @@ def selfcheck():
           'the classes\' flares are not plan 10.3\'s')
     # ...and its mounts are FLINT + RATE 1 + RANGE 1 and LURCHER x3 (plan
     # 9.3, RR_ABI 53): today's fighter's numbers but FLINT's energy (9, was
-    # 8) and area (14, was 16) - the re-fit, on purpose
+    # 8) and area (14, was 16) - the re-fit, on purpose; the LURCHER the
+    # missile as RR_SIMVER 79 retuned it (60 a hit, was 40: S.MISSILE)
     check([(w.dmg, w.cool, w.energy, w.range, w.ammo, w.area) for w in s.w] ==
-          [(2, 12, 9, 22, 0, 14), (40, 36, 0, 32, 3, S.LOCK_T)], 'CORSAIR\'s mounts')
+          [(2, 12, 9, 22, 0, 14), (S.MISSILE['dmg'], 36, 0, 32, 3, S.LOCK_T)]
+          and S.MISSILE['dmg'] == 60, 'CORSAIR\'s mounts')
     check([(w['dmg'], w['cool'], w['range'], w['ammo']) for w in f['w']] ==
           [(w.dmg, w.cool, w.range, w.ammo) for w in s.w], 'CORSAIR\'s mounts are not today\'s fighter\'s')
     # 2a. THE ARMS (REGULUS-SPEC 12.7, RR_ABI 53). The three that existed are
@@ -9754,7 +9756,13 @@ def selfcheck():
     # FLINT the WREN's beam, SAKER the MASTIFF's bolt (its fuse BOLT_FUSE),
     # LURCHER the missile (its lock LOCK_T, its turn MSL_TURN)
     check(weapon_rec(W_FLINT) == S.W(S.WK_BEAM, 2, 14, 9, 20, area=14), 'FLINT is not the WREN\'s beam')
-    check(weapon_rec(W_SAKER) == S.SHIPS['gunship']['w'][0], 'SAKER is not the gunship\'s bolt')
+    # (RR_SIMVER 81, 12.7.5.4: SAKER is THE FAST BOLT now - 26/24, 48 hu a
+    # tick, fuse 24 - and the gunship's old bolt is the ENEMIES' SAKER base,
+    # _SKR0, kept at RR_SIMVER 80's numbers)
+    check(weapon_rec(W_SAKER) == S.W(S.WK_BOLT, 26, 24, 18, 40, 48, 150, 5, area=24),
+          'SAKER is not RR_SIMVER 81\'s fast bolt')
+    check(weapon_rec(W_SAKER, over=dict(_SKR0, dmg=18, cool=24)) == S.SHIPS['gunship']['w'][0],
+          'the enemies\' SAKER base (_SKR0) is not the gunship\'s bolt')
     check(weapon_rec(W_LURCHER) == S.MISSILE, 'LURCHER is not the missile')
     check(W_N - 1 == 18 and U_N - 1 == 17, 'eighteen weapons and seventeen utilities')
     check(len({r['name'] for r in WEAPONS[1:]}) == 18 and len({r['label'] for r in WEAPONS[1:]}) == 18
@@ -9779,12 +9787,13 @@ def selfcheck():
     check(weapon_rec(W_FLINT, (up(UP_RATE, 1), up(UP_RANGE, 1)))['cool'] == 12
           and weapon_rec(W_FLINT, (up(UP_RANGE, 1), 0))['range'] == 22
           and weapon_rec(W_FLINT, (up(UP_POWER, 3), 0))['dmg'] == fl['dmg'] + 3     # (the minimum step)
-          and weapon_rec(W_SAKER, (up(UP_POWER, 3), 0))['dmg'] == 18 * 11 // 8
+          and weapon_rec(W_SAKER, (up(UP_POWER, 3), 0))['dmg'] == 26 + 3 * 15     # (its pstep, RR_SIMVER 81)
           and weapon_rec(W_FLINT, (up(UP_FOCUS, 2), 0))['area'] == 22
           and weapon_rec(W_THRESHER, (up(UP_PIERCE, 2), 0))['pierce'] == 96
           and weapon_rec(W_THRESHER, (up(UP_SHIELDB, 1), 0))['split'] == 0x02
           and weapon_rec(W_LURCHER, (up(UP_SEEKER, 3), 0))['area'] == S.LOCK_T // 4
-          and weapon_rec(W_VIGIL, (up(UP_COOLANT, 2), 0))['lead'] == 6, 'the upgrades\' rules')
+          and weapon_rec(W_VIGIL, (up(UP_COOLANT, 2), 0))['lead'] == WEAPONS[W_VIGIL]['rec']['lead'] - 2,
+          'the upgrades\' rules')
     try:
         weapon_rec(W_FLINT, (up(UP_FOCUS, 3), 0))
         check(False, 'red arm: FOCUS 3 was accepted (11.6: grade 2 at most)')
@@ -9793,8 +9802,8 @@ def selfcheck():
     # THE MINIMUM STEP (the owner, 2026-12-12; REGULUS-SPEC 12.7.5.1): every
     # grade of every stat on every weapon and part changes it as flown - and
     # the red arm: the formula alone (MINSTEP off) leaves FLINT's POWER at 2
-    bad = minstep_problems()
-    check(not bad, 'the minimum step: %d grades change nothing: %s' % (len(bad), bad[:4]))
+    mbad = minstep_problems()        # (its own name: `bad` is the selfcheck's list)
+    check(not mbad, 'the minimum step: %d grades change nothing: %s' % (len(mbad), mbad[:4]))
     global MINSTEP
     MINSTEP = False
     try:
@@ -9811,7 +9820,7 @@ def selfcheck():
     wd = [derive_fields(0, [0] * 6, 0, [0] * 8 + [g | g << 4]) for g in range(4)]
     check([(x['turn_rate'], x['speed_max']) for x in wd] == [(129, 2700), (136, 2862), (144, 3024), (152, 3186)],
           'the DRIVE grades on a WREN: %r' % [(x['turn_rate'], x['speed_max']) for x in wd])
-    check(drv_ups(0x32) == (0x12, 0x23) and drv_ups(0x4F) == (0, 0) and drv_byte((0x23, 0x11)) == 0x31
+    check(drv_ups(0x32) == (0x12, 0x23) and drv_ups(0x6F) == (0, 0) and drv_byte((0x23, 0x11)) == 0x31
           and drv_byte(drv_ups(0xC1)) == 0x01, 'the DRIVE byte (RRSH_DRVUP) and its two upgrade bytes')
     v_ = dict(cls=0, ship=ship_fresh(0), hold=hold_empty())
     for st_, g_ in ((UPD_TURN, 1), (UPD_SPEED, 1), (UPD_TURN, 2)):
@@ -9833,8 +9842,8 @@ def selfcheck():
     # below (a WREN's grade 3: TURN 182 (224 before RR_SIMVER 75), SPEED 3510, SHIELD 230, a FLINT 5
     # damage every 8 ticks, JINK); RED ARM: a class's stock gun a CORONA
     # (refuses POWER) is caught
-    bad = skirm_problems()
-    check(not bad, 'the PLAYER TIER: %s' % bad[:4])
+    sbad = skirm_problems()          # (likewise: never rebind the selfcheck's `bad`)
+    check(not sbad, 'the PLAYER TIER: %s' % sbad[:4])
     # (12.7.5.3) grade 5 is the old grade 3: TURN 167 (182 before RR_SIMVER
     # 80's x0.92 WREN, 26.16.2), SPEED 3510, SHIELD 230,
     # a cool of 8 - and a FLINT's damage 7 where the old grade 3 made 5: the
