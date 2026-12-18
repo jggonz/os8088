@@ -207,7 +207,7 @@ WEAPONS = [
     _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
        S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
     # THISTLE - flak, a UTILITY's numbers (no mount takes an AUTO): 1 to a
-    # ship inside `area` x 16 hu (800), a missile inside `range` x 128 (1 km)
+    # ship inside `area` x 16 hu (800, 400 m), a missile inside `range` x 128 (1,024 hu, 512 m)
     # killed on a draw under `lead`, cool 18, 6 energy (plan 9.2)
     _w('THISTLE', 'THS', WT_AUTO, SZ_L, 3, 800, S.W(S.WK_NONE, 1, 18, 6, 8, lead=208, area=50),
        flags=WF_LARGE),

@@ -7129,6 +7129,11 @@ SHIELD part's: 1 CAPACITY (`shield_max + 40g`, 26.15; was 25g), 2 REGULATOR (`sh
 12.7.5.2): 1 TURN (`turn_rate x (5 + g) / 5`), 2 SPEED (`speed_max x
 (10 + g) / 10`), 26.15.* Integers, floors, in the record's order,
 before the class bonus. A part's value is 200 x grade squared CR.
+*(Amended 2026-12-14 by 12.7.5.3: FIVE grades for RATE, POWER, CAPACITY,
+TURN and SPEED - RATE `x (40 - 3g) / 40`, POWER `x (40 + 3g) / 40` (at
+least `pstep x g`, 12.7.5.4), CAPACITY `+ 24g`, TURN and SPEED `x (50 +
+3g) / 50` - and an upgrade's worth the price ladder's sum (`UP_WORTH`),
+not 200 x g squared; the formulas above stand for the other stats.)*
 
 **Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
 `part` byte the weapon id) and every utility one (`ITF_UTIL` 20h); the
@@ -7500,7 +7505,7 @@ given by three encounters, 12.7.6.1)*; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
-cells (19.4.1: none on the PILGRIM and ATLAS; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
+cells (19.4.1: none on the ATLAS - *the PILGRIM's two since `RR_ABI` 176, 19.4.1*; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
 hull; GOVERNOR; COURSER x3/2 speed, 3 energy a tick; FETCH decoy 255, life
 x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
@@ -7956,7 +7961,10 @@ before A5. Its split +7/-8 is A1's: shields only.
 **TRUE** (`fx` 3, LODESTONE): a missile whose owner's alt is TRUE takes NO
 decoy draw when a flare is dropped - no flare decoys it, and the generator
 moves one draw less. LODESTONE's other rule, a round back each jump, is
-NAV's and A6's (given with the chain).
+NAV's and A6's (given with the chain). *(The arms audit, 2026-12-18: NOT
+BUILT - nothing gives a round back at a jump, and no chain gives a
+LODESTONE or a CORONA (`WF_RARE`: never sold, given by no encounter or
+mission; the Skirmish's G reaches CORONA alone). The owner's to decide.)*
 
 **The racks' refill** (plan 10.3; `rrsim.reload`, FLT's `fl_reload`): at
 the END of a tick (FLT's link, after the checkpoint copy, as `EVT_ROUTE`),
@@ -8068,7 +8076,7 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
 weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 (`derive_fields(utils=)`); PANNIER's cells (+2, none on the
-PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
+ATLAS - read since `RR_ABI` 127, 19.4.1; *the PILGRIM's two since `RR_ABI` 176*), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds (NAV's rolls since
 `RR_SIMVER` 50, 17.8), PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
