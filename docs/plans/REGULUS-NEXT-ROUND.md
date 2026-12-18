@@ -15,7 +15,7 @@ pass, the installer and inventory) is NOT here: it is
 `docs/plans/` until the release is cut.
 
 **Decisions already made for the first release** (the owner, 2026-12-18):
-the freeze (docs/FIELD-NOTES.md entry 74) ships OPEN with the watchdog OFF
+the freeze (docs/FIELD-NOTES.md entry 75) ships OPEN with the watchdog OFF
 (`RRWATCH ?= 0`); the candidate music is held for later; the debug END
 skirmish stays on its flag (`RRDBG_ENDSKIRM`, `make regulusendskirm`) for
 balancing before the second release; balance is *"not perfect but
@@ -32,7 +32,7 @@ design record.
 
 ## 1. Bugs
 
-- [ ] **The freeze** (docs/FIELD-NOTES.md entry 74; REGULUS-SPEC 19.10.9,
+- [ ] **The freeze** (docs/FIELD-NOTES.md entry 75; REGULUS-SPEC 19.10.9,
       19.10.10, 19.10.10.1): a hard freeze on I (the inventory) after a
       pick-up or a purchase, the AdLib holding one note; not reproduced in
       emulation. Shipped open.

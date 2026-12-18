@@ -19,7 +19,7 @@ Two rules the entries exist to serve:
   audio report sat here for months as a 5150 report and had come off PCem;
   the 5150 has no sound card.
 
-**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, 74, and one residual
+**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, 74, 75, and one residual
 each in 33 and 37.
 
 ---
@@ -4659,4 +4659,3 @@ round."*): `RRWATCH ?= 0` in the Makefile, so the first release ships
 without it and the bug still OPEN. **Turn it back on (`RRWATCH ?= 1`) at
 the start of the next development round** and keep hunting - a WD / WT / WH
 photo, or the 86Box snapshot, is what this entry waits for.
-

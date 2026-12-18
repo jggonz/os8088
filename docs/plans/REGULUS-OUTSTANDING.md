@@ -25,7 +25,7 @@ re-quote from the release build.)
 ## Done for the release (2026-12-18)
 
 - [x] **The watchdog OFF** (`RRWATCH ?= 0`, REGULUS-SPEC 19.10.10): the
-      freeze (docs/FIELD-NOTES.md entry 74) ships OPEN, not reproduced;
+      freeze (docs/FIELD-NOTES.md entry 75) ships OPEN, not reproduced;
       the watchdog goes back on in the next round (NEXT-ROUND 1).
 - [x] **The behaviour audit**: the arms audit and the words-against-ops
       audit landed as fixes (every grade does something as flown, no row

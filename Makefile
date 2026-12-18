@@ -23804,7 +23804,7 @@ $(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
 # rrprobe's guard and `regulus-watchdog` skip. A release does not ship it
 # without the owner's word (.claude/skills/release-os8088). OFF since
 # 2026-12-18 for the first release (the owner); back to 1 for the next
-# development round while FIELD-NOTES 74 is open.
+# development round while FIELD-NOTES 75 is open.
 RRWATCH ?= 0
 RRWATCHSTAMP := $(BUILD)/.rrwatch-$(if $(filter 0,$(RRWATCH)),0,1)
 $(RRWATCHSTAMP): | $(BUILD)

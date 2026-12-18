@@ -23996,7 +23996,7 @@ d593e79e2's (the commit before it), 350,397 bytes. With it off, rrprobe's
 `WatchdogFired` guard is inert (RRDB_WDOG is never written) and
 `regulus-watchdog` SKIPS (it needs the `rrwatch` capability, probed from the
 generated include). **It must go off when the freeze is found, or before a
-release, whichever comes first**: docs/FIELD-NOTES.md note 74 carries the
+release, whichever comes first**: docs/FIELD-NOTES.md note 75 carries the
 freeze and that condition, and the release-os8088 skill stops a release
 until the owner has decided.
 
@@ -24093,7 +24093,7 @@ news too (IRQ0 itself stopped, or a loop with interrupts off - 19.10.10.1).
 
 #### 19.10.10.1 The THIRD freeze painted nothing: the two blind spots closed (2026-12-18)
 
-The owner's third freeze (docs/FIELD-NOTES.md 74, now on a CGA-colour
+The owner's third freeze (docs/FIELD-NOTES.md 75, now on a CGA-colour
 cockpit): bought at VANERAN's surface market, LIFT OFF, I at once - one note
 held, nothing drawn, no key answered, and **the corner stayed blank for 60
 s** on a build that had the watchdog in it (the disk's REGULUS.O88 is

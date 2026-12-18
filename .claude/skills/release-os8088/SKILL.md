@@ -178,7 +178,7 @@ If the website repo has uncommitted changes, stop and ask; the release commits
 to a fresh branch off `main` and would otherwise sweep unrelated work into it.
 
 **BLOCKING: Regulus Run's WATCHDOG (`RRWATCH`).** While docs/FIELD-NOTES.md
-note 74 (the Regulus hard freeze) is open, the Makefile ships the watchdog
+note 75 (the Regulus hard freeze) is open, the Makefile ships the watchdog
 ON (`RRWATCH ?= 1`, REGULUS-SPEC 19.10.10). Check it:
 
 ```bash
