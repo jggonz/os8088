@@ -24779,3 +24779,26 @@ duke3dfloppies: $(BUILD)/duke3dsrc.zip
 
 .PHONY: duke3d duke3dhdd duke3dauto duke3dbundle duke3dfloppies
 # ==== END DUKE3D ====
+
+# Volt Rally (§145). All editions share the fixed-step race simulation.
+VOLT_NAMES := voltcga volt640 voltherc voltmega
+VOLT_PKGS := $(addprefix $(BUILD)/,$(addsuffix .o88,$(VOLT_NAMES)))
+VOLT_BINS := $(VOLT_PKGS:.o88=.bin)
+VOLT_DISKS := $(addprefix $(BUILD)/,volt.img volt360.img volt720.img volt120.img)
+.PHONY: volt voltdisk
+volt: $(VOLT_PKGS)
+voltdisk: $(VOLT_DISKS)
+$(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
+$(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
+$(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
+$(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
+$(VOLT_BINS): apps/volt/volt.asm $(wildcard apps/volt/*.inc apps/volt/art/*.inc) apps/volt/art/roads.bin apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ $<
+$(VOLT_PKGS): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/volt.img: VOLT_SIZE = 1440
+$(BUILD)/volt120.img: VOLT_SIZE = 1200
+$(BUILD)/volt720.img: VOLT_SIZE = 720
+$(BUILD)/volt360.img: VOLT_SIZE = 360
+$(VOLT_DISKS): $(VOLT_PKGS) apps/volt/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) apps/volt/README.TXT

@@ -1,0 +1,9 @@
+VOLT RALLY     /     Four cars. Three laps. Five rockets per lap.
+
+VOLTCGA   CGA 320 x 200 color          VOLT640    CGA 640 x 200 mono
+VOLTHERC  Hercules 720 x 348 wire      VOLTMEGA   VGA 256, kern_mega
+
+Press Enter in the window. Tab selects a circuit. D runs a demo.
+Press Enter to race. Up accelerates, Down brakes, Left and Right steer.
+Space fires forward. Stay on the road and pass the gates in order.
+P pauses or resumes. Escape returns to the title, then the desktop.
