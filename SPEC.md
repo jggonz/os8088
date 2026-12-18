@@ -276698,6 +276698,8 @@ channel 8 for the router. No racing disk reads, worker or audio IRQ.
 Music and effects default on. M switches music and S switches effects
 independently throughout fullscreen play. Settings last until close.
 Drive the score from the 18.2 Hz simulation clock, including demos.
+In a demo the computer drives and Space still fires. Changing the
+course or car gives a brief tone when effects are enabled.
 Pause silences play and freezes the score. A retry starts at bar one.
 A finite result cue replaces race audio at the finish. Release all
 channels on return to the title or desktop.

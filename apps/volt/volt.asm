@@ -254,6 +254,7 @@ page_zero:
 .done:
     ret
 title:
+    call audio_close
     call page_zero
     mov byte [phase],0
     call paint_palette
@@ -274,9 +275,30 @@ poll:
     cmp byte [phase],0
     jne title
 quit:
+    call audio_close
     call page_zero
     ret
 .command:
+    mov dl,al
+    or dl,20h
+    cmp dl,'m'
+    jne .effects
+    xor byte [audio_music],1
+    jnz poll
+    mov cx,0500h
+    call audio_quiet
+    jmp poll
+.effects:
+    cmp dl,'s'
+    jne .other_key
+    xor byte [audio_effects],1
+    jnz poll
+    call audio_mute_fx
+    cmp byte [phase],3
+    jne poll
+    call audio_close
+    jmp poll
+.other_key:
     cmp byte [phase],4
     je choose_car
 %if MODE = FSXM_CGA320
@@ -301,6 +323,13 @@ quit:
     cmp al,'p'
     jne poll
     xor byte [phase],3
+    cmp byte [phase],2
+    jne .resume
+    call audio_close
+    jmp .reset
+.resume:
+    call audio_claim
+.reset:
     call reset_clock
     call present
     jmp idle
@@ -320,7 +349,10 @@ quit:
 %endif
     cmp al,9
     jne .start
+    call audio_close
     call next_course
+    mov ax,660
+    call audio_click
     jmp title
 .start:
     mov byte [demo],0
@@ -328,6 +360,7 @@ quit:
     jne .retry
     cmp byte [phase],3
     jne garage
+    call audio_close
     call next_course
     jmp garage
 .retry:
@@ -355,6 +388,10 @@ choose_car:
     dec byte [model]
 .wrap:
     and byte [model],7
+    mov al,48
+    mul byte [model]
+    add ax,330
+    call audio_click
     call garage_card
     jmp idle
 garage:
@@ -363,6 +400,7 @@ garage:
     call garage_screen
     jmp idle
 start:
+    call audio_close
     call race_init
     mov byte [phase],1
     mov word [frames],0
@@ -387,6 +425,7 @@ start:
 %endif
     call paint_palette
     call present
+    call audio_start
     call reset_clock
     jmp poll
 reset_clock:
@@ -400,6 +439,11 @@ reset_clock:
     ret
 
 simulate:
+    cmp byte [phase],3
+    jne .play
+    call audio_result
+    jmp idle
+.play:
     cmp byte [phase],1
     jne idle
 %ifdef PKG_MEGA
@@ -460,23 +504,16 @@ simulate:
     inc word [steps]
     cmp byte [finished],0
     jne .finish
+    call audio_tick
     dec byte [pending]
     jnz .advance
-    jmp .sound
+    jmp .draw
 .finish:
 %ifdef PKG_MEGA
     mov word [fraction],4
 %endif
     mov byte [phase],3
-.sound:
-    xor cx,cx
-    mov cl,[sfx]
-    jcxz .draw
-    mov byte [sfx],0
-    mov ax,130
-    mul cx
-    mov dl,40h
-    call OSAPI_SND_TONE
+    call audio_finish
 .draw:
     call present
     jmp poll
@@ -485,7 +522,7 @@ read_controls:
     mov al,[demo]
     mov [controls],al
     or al,al
-    jnz .done
+    jnz .fire
     mov di,keys
     call OSAPI_KEY_MAP
     jc .legacy
@@ -514,6 +551,7 @@ read_controls:
     HELD KSC_DOWN,2
     HELD KSC_LEFT,4
     HELD KSC_RIGHT,8
+.fire:
     HELD KSC_SPACE,16
     ret
 
@@ -615,6 +653,7 @@ pending db 0
 %include "os88fsxw.inc"
 %include "os88alt.inc"
 %include "volt/race.inc"
+%include "volt/audio.inc"
 %include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"

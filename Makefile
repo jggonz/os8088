@@ -24793,7 +24793,9 @@ $(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
 $(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
 $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
-VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
+$(BUILD)/volt-score.inc: tools/voltscore.py | $(BUILD)
+	python3 $< $@
+VOLT_SRC := apps/volt/audio.inc $(BUILD)/volt-score.inc apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
             apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
@@ -24804,7 +24806,7 @@ VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin)
 $(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png | $(BUILD)
 	python3 tools/voltpack.py $* $@
 $(VOLT_BINS): | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I $(BUILD)/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
 $(BUILD)/voltmega.o88: $(BUILD)/voltmega.bin $(VOLT_ART) tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $< -o $@ $(foreach file,$(VOLT_ART),--part $(file)) --part-compress lz4
 $(filter-out $(BUILD)/voltmega.o88,$(VOLT_PKGS)): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)

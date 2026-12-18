@@ -359,3 +359,36 @@ were candidates for composing online. The game uses original patterns
 written for the Sound Blaster FM voices. No third-party recording, online
 service or music download is needed to build or run it. Excitebike's
 claim and fallback paths illustrate how to share the sound router.
+
+[The score source](../tools/voltscore.py) spells out melodies in scale
+degrees. The compiler shares identical bars and writes a note table
+and a pattern directory. Each arrangement lasts 24 bars. The keyboard
+takes the lead during an instrumental break, then a higher melody
+answers the first phrase. The last lap adds eight beats per minute.
+
+| Circuit | Score | BPM | Lead |
+|---|---|---:|---|
+| Dock Run | Breakwater | 144 | Brass |
+| Ridge Cut | Switchback | 158 | Overdriven synth |
+| Pine Pass | Timberline | 132 | Pipes |
+| Neon Bay | Ultraviolet | 150 | Glassy synth |
+| Ferry Point GT | Wake Rider | 140 | Mallets |
+| Afterhours V8 | Last Freight | 126 | Reed |
+| Washout Rally | Flash Flood | 154 | Plucked string |
+
+[The sequencer](../apps/volt/audio.inc) runs on the physics clock.
+Each step can carry a rocket launch and a hit together. The engine
+changes pitch without a new attack, drops at two gear changes and
+revs higher over a ramp. A second effects voice handles bumps, hard
+stops, landings, skids, gravel and water. The third plays launch
+sweeps, lap signals and the finish call. Music gets five voices of
+its own. On the speaker the strongest cue takes priority over the motor.
+M and S independently mute music and effects.
+
+The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The new
+color package uses 51,983 bytes plus 10,789 of scratch. Its decoded map
+and the scroll buffers are still directly addressable. The new image
+size also lets the Hercules package compress in place. This explains
+why the disk uses fewer clusters even with seven scores in each edition.
+`make voltdisk volt-wire` produced 283 clusters on 360 and 720 KB media
+and 560 on both larger sizes. All seven archives verified.

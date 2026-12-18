@@ -98,10 +98,10 @@ for replay links, timing and disk checks.
 
 - [x] Map the seven course identities and the sound router. Define §145.2
   and measure the original disk and CGA segment.
-- [ ] Give each circuit an original FM score, keep combat and driving
+- [x] Give each circuit an original FM score, keep combat and driving
   audible over it, and verify independent controls and speaker fallback.
-- [ ] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
-  Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
+- [x] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
+- [ ] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
   heapcheck, audio checks, budget-check and test-full.
 - [ ] Record all seven races with sound from the guest. Check audiovisual
   timing, channel release and active XT simulation and presentation rates.

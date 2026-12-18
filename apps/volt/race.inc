@@ -2,6 +2,15 @@
 ; DS = package. Entry points preserve BP, DS, ES, SP. No API or video calls.
 ; Objects 0..3 = cars, 4 = rocket. Centers in logical pixels, +x east.
 ; Heading increases clockwise in sixteenths of a turn. Hidden rocket x = 0.
+; Publish simultaneous events without issuing calls from physics.
+FX_BUMP equ 1
+FX_FIRE equ 2
+FX_LAP  equ 4
+FX_HIT  equ 8
+FX_JUMP equ 16
+FX_LAND equ 32
+FX_WALL equ 64
+
 race_init:
     xor ax,ax
     mov bx,vr_clear
@@ -108,6 +117,7 @@ unpack_cells:
 race_tick:
     cmp byte [finished],0
     jne .done
+    mov byte [sfx],0
     inc byte [vr_clock]
     xor si,si
     xor di,di
@@ -232,7 +242,7 @@ vr_gate:
     or si,si
     jnz .ret
     mov byte [ammo],5
-    mov byte [sfx],3
+    or byte [sfx],FX_LAP
     ret
 
 vr_drive:
@@ -250,6 +260,10 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .ai_flight
+    cmp byte [altitude],0
+    jne .flying
+    or byte [sfx],FX_LAND
+.flying:
     mov ax,[vr_vx]
     mov dx,[vr_vy]
     jmp .go
@@ -320,6 +334,10 @@ vr_drive:
     shr ax,cl
     add bx,ax
     mov al,[bx]
+    or si,si
+    jnz .surface
+    mov [vr_surface],al
+.surface:
     cmp al,113
     jb .move
     cmp al,120
@@ -341,7 +359,7 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .move
-    mov byte [sfx],6
+    or byte [sfx],FX_JUMP
     jmp .move
 .verge:
     mov al,[vr_rough+si]
@@ -371,9 +389,14 @@ vr_drive:
 .go:
     call vr_move
     jnc .done
+    mov al,[vr_speed+si]
     mov byte [vr_speed+si],0
     or si,si
     jnz .done
+    cmp al,8                     ; ignore pushing against a wall
+    jb .stop
+    or byte [sfx],FX_WALL
+.stop:
     mov word [vr_vx],0
     mov word [vr_vy],0
 .done:
@@ -520,7 +543,7 @@ vr_combat:
     cmp byte [ammo],0
     je .bumper
     dec byte [ammo]
-    mov byte [sfx],2
+    or byte [sfx],FX_FIRE
     mov ax,[sx]
     mov [sx+8],ax
     mov ax,[sy]
@@ -555,7 +578,7 @@ vr_combat:
     mov byte [vr_stun+si],22
     mov byte [vr_speed+si],0
     mov word [sx+8],0
-    mov byte [sfx],5
+    or byte [sfx],FX_HIT
     jmp .next
 .body:
     cmp byte [altitude],0
@@ -566,7 +589,7 @@ vr_combat:
     call vr_touch
     ja .next
     mov byte [vr_bump],16
-    mov byte [sfx],1
+    or byte [sfx],FX_BUMP
     mov al,[vr_speed+si]
     cmp al,[vr_speed]
     ja .slow_ai
@@ -626,6 +649,7 @@ place db 0
 ammo db 0
 finished db 0
 sfx db 0
+vr_surface db 0
 vr_clock db 0
 vr_bump db 0
 vr_lock db 0

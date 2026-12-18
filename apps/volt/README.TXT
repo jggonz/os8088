@@ -8,6 +8,7 @@ full background detail when the extra 104 KB of memory is available.
 C cycles the color CGA palette, even during a race. The first three
 use yellow for your car. The classic cyan and magenta set uses white.
 Press Enter in the window. Tab selects a circuit. D runs a demo.
+You can still fire rockets while the computer drives.
 Enter opens the garage. Left and Right choose a car. Enter starts.
 Up accelerates, Down brakes, Left and Right steer.
 On mono, drive the white car. On VGA, follow the gold pointer.
@@ -17,6 +18,10 @@ Hit a striped ramp at speed to fly over traffic. Look for AIR in the HUD.
 Each lap has two ramps. The small map on the title shows their locations.
 Finish a race and press Enter for the next level or R to retry.
 P pauses or resumes. Escape returns to the title, then the desktop.
+
+M toggles race music. S toggles sound effects. P silences both while
+paused. Choose Sound Blaster or AdLib in Sound for seven FM scores.
+On the PC speaker you hear the engine and race cues one at a time.
 
 Night racing has moving headlights on VGA. In Washout Rally, take
 the longer dry path on the left or ford the water on the right.
