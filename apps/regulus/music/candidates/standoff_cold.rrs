@@ -1,0 +1,78 @@
+# Regulus Run - CANDIDATE standoff song "COLD OPEN": what could play from an
+# interception until the fight starts or the talk ends it (REGULUS-SPEC 20.8's
+# hold). An original composition for this game; not built (candidates/ is not
+# in RRMUSIC).
+#
+# E minor with its tritone (A#) and the dominant's D#, at SYSTEM's 68.3 BPM
+# (a unit a sixteenth, 8 ticks: exactly half COMBAT's grid); a bar is 16
+# units, 3.52 s. 8 bars, 28.1 s, looping from the top.
+#   Em  Em  F/E  Em | Em  F/E  G  B7  - and B7 is SYSTEM's own way home to Em
+# Quiet rather than loud: SYSTEM's voices (sub, swell, glass, flute) made
+# uneasy - the sub's E sliding up a half step and back, the glass bell
+# striking the tritone, a heartbeat (the low thud, lub-dub) that quickens in
+# the last two bars, the flute asking a question. A peaceful end slides back
+# into SYSTEM in key and tempo; WEAPONS FREE doubles the pulse into COMBAT.
+# On the speaker the flute plays, the bell where it rests.
+include cpatches.rrs
+
+song standoff_cold
+unit 8
+key E-minor e f# g a b c d a# f d#
+meter 16 4
+channel 0 sub
+channel 1 flute spk
+channel 2 swell
+channel 3 glass spk2
+channel 4 thud fixed
+
+def hb  (e3/1 b2/1 r/6)x2
+def hb2 (e3/1 b2/1 r/2)x4
+
+pattern c1
+  0: e2/16
+  2: b3/16
+  3: e4/8 b4/8
+  4: $hb
+pattern c2
+  0: -/16
+  2: -/16
+  3: e4/8 a#4/8
+  4: $hb
+pattern c3
+  0: ~f2/16
+  2: ~c4/16
+  3: f4/8 b4/8
+  1: r/8 b4/4 a#4/4
+  4: $hb
+pattern c4
+  0: ~e2/16
+  2: ~b3/16
+  3: e4/8 a#4/8
+  1: g4/12 r/4
+  4: $hb
+pattern c5
+  0: -/16
+  2: -/16
+  3: e4/8 b4/8
+  1: r/8 e5/4 d5/4
+  4: $hb
+pattern c6
+  0: ~f2/16
+  2: ~c4/16
+  3: f4/8 c5/8
+  1: c5/8 b4/8
+  4: $hb
+pattern c7
+  0: ~g2/16
+  2: ~d4/16
+  3: g4/8 d5/8
+  1: a#4/16
+  4: $hb2
+pattern c8
+  0: ~b1/16
+  2: ~d#4/16
+  3: f#4/8 a4/8
+  1: b4/16
+  4: $hb2
+
+order c1 c2 c3 c4 c5 c6 c7 c8
