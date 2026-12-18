@@ -9,10 +9,11 @@ from unicorn.x86_const import UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP, UC_X8
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import os88sym
+import os88build
 
 
 def check(package):
-    build = ROOT / 'build'
+    build = (ROOT / os88build.at('build/voltcga.bin')).parent
     labels, _, constants = os88sym._parse_map(build / (package + '.map'))
     offsets = constants | labels
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)

@@ -13,8 +13,9 @@ import tempfile
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / 'build'
 sys.path.insert(0, str(ROOT / 'tools'))
+import os88build
+BUILD = (ROOT / os88build.at('build/volt.img')).parent
 
 
 def symbols(package):
@@ -157,7 +158,7 @@ def xt(package, course):
                                  f"camera {(x, y)} -> {(val('cam_x', 2), val('cam_y', 2))}")
         m.go()
         if package == 'voltcga':
-            M.until(m, lambda _: val('phase') == 3, 'finish', guest=180, poll=.5)
+            M.until(m, lambda _: val('phase') == 3, 'finish', guest=180)
             assert val('lap') == 3
             M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
