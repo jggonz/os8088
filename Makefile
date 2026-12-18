@@ -24017,8 +24017,10 @@ $(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
 # chunks - the package's LAST part, read by the spine into THE RUN'S RAM at
 # a run's start - and NAV's copy of its directory (the roll reads nothing).
 # Since E5 (23.15) every chunk is packed against THE BASE, a 4KB preset
-# dictionary GENERATED here from encounters/library.txt and the store's
-# talks (apps/regulus/art/talks/) - so those are inputs too
+# dictionary GENERATED here - since 23.15.8 from the sets' own chunks, the
+# bytes they share the most; the library (encounters/library.txt) and the
+# store's talks (apps/regulus/art/talks/) are inputs still, for the
+# library's expansion and the corpus-wide rules
 $(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py tools/rrtext.py $(wildcard apps/regulus/art/encounters/*.txt) $(wildcard apps/regulus/art/talks/*.txt) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrenc.py pack $@

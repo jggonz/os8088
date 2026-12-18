@@ -4090,14 +4090,18 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
-    # (2026-12-09: measured 2.1 s wall on a 4-core box)
-    Row("t_regulus_basetext", "soak", py("tests/unit/t_regulus_basetext.py"), 2.5,
-        "REGULUS-SPEC 23.15 (THE BASE, wave E5): the base-text prototype's "
-        "corpus (docs/plans/regulus-base-text/, never shipped) packed through "
-        "rrenc's own packer against the SHIPPED base - the 33 natural "
-        "encounters at least 20% smaller (22.3% measured), the 6 held out "
-        "20% (23.9%), the reuse-written words through rrenc.expand at least "
-        "25% under the natural ones (26.4%), every chunk opened through "
+    # (2026-12-18: measured 2.8 s wall on a 4-core box - the base is chosen
+    # from the shipped sets' chunks now, 23.15.8, so the row parses them)
+    Row("t_regulus_basetext", "soak", py("tests/unit/t_regulus_basetext.py"), 3.5,
+        "REGULUS-SPEC 23.15 (THE BASE, wave E5; 23.15.8: chosen from the "
+        "shipped sets' chunks): the base-text prototype's corpus "
+        "(docs/plans/regulus-base-text/, never shipped, so text this base "
+        "has never seen) packed through rrenc's own packer against the "
+        "SHIPPED base - the 33 natural encounters at least 20% smaller "
+        "(24.6% measured), the 6 held out 20% (28.1%), the reuse-written "
+        "words through rrenc.expand 20% too (24.6%) but no smaller than the "
+        "natural ones (the library is in the base only where shipped "
+        "chunks use it, and none does), every chunk opened through "
         "rrenc.guest_open to its bytes, the expansion the prototype's byte "
         "for byte; red arm: a base of zeros saves under 2%"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)

@@ -32149,7 +32149,7 @@ builder refuses one anywhere else, `pack_build`):
 | id | `BASE_ID` 0 (no other set has it) |
 | flags | `SF_CORE` 1 \| **`SF_BASE` 2** |
 | records | none |
-| chunks | ONE: the base, 4,096 bytes, LZB packed ALONE (nothing stands in front of it) - 1,889 bytes on the shipped tree |
+| chunks | ONE: the base, 4,096 bytes, LZB packed ALONE (nothing stands in front of it) - 1,889 bytes on the tree E5 shipped, 2,324 since 23.15.8 |
 | tiers, factions, weight | 0-7, 0, 0 (a CORE set is not drawn) |
 
 Every OTHER chunk of the pack is packed against the base as a PRESET
@@ -32162,23 +32162,24 @@ another pack (23.6.7).
 **23.15.2 The base: GENERATED, and where it lives.**
 
 *Its bytes* (`rrenc.base_build`, run by `make` as part of `rrenc.py pack`;
-nobody edits it by hand):
-- **nearest the chunk, LAST**: the LIBRARY rendered as a chunk would copy it
-  (`rrenc.library_bytes`: every shared page's node entry, every stock line
-  in one paragraph, every stock choice's label and ops) - 3,211 bytes of
-  `apps/regulus/art/encounters/library.txt`;
-- **in front of it**: the STORE'S TALKS' most shared bytes
-  (`apps/regulus/art/talks/`: the six factions' hails and parleys, the
-  sites, the story), chosen by COVER (`rrenc.cover`: 32-byte pieces scored
-  by the 6-byte strings the most talks share, the best nearest);
-- zeros at the far end, if the two came short of 4,096 (they do not).
+nobody edits it by hand) - **AMENDED 23.15.8 (2026-12-18)**: the 4,096
+bytes THE SHIPPED SETS' OWN CHUNKS share the most, chosen by COVER
+(`rrenc.cover`: 32-byte pieces of the chunks as stored, scored by the
+6-byte strings the most chunks share, the best nearest the chunk), zeros at
+the far end if they come short (they do not).
 
-**Not the sets' words**: authoring or rolling an encounter never moves the
-base, and every chunk meets a base made before it was written (the
-report's held-out case). Changing the library or a store talk re-packs
-every chunk - free at build time, deterministic, and harmless to a save,
-which points into no chunk (23.5.6). The Makefile's `regulus.enc` rule
-names the library, the store's talks and `rrtext.py` as its inputs.
+*As E5 built it, and until 23.15.8*, the base was the LIBRARY rendered as a
+chunk would copy it (`rrenc.library_bytes`, 3,211 bytes) nearest, the
+STORE'S TALKS' most shared bytes in front of it, and **not the sets'
+words**: authoring an encounter never moved it, and every chunk met a base
+made before it was written (the report's held-out case). 23.15.8 says why
+that rule was right then and is not now.
+
+Changing any set's words re-packs every chunk - free at build time,
+deterministic, and no worse for a save than the edit alone, which moves the
+pack's key by itself (23.19.10); a save points into no chunk (23.5.6). The
+Makefile's `regulus.enc` rule names the encounters, the library, the
+store's talks and `rrtext.py` as its inputs.
 
 *Its place: THE RUN'S RAM* (23.14.3's layout AMENDED):
 
@@ -32260,10 +32261,15 @@ prototype's; the owner edits the words. An encounter file may write:
 | `choice @KEY -> NODE` | a stock choice's label and ops (or a stock line as the label) |
 | `use NODE KEY [P=V ...]` | the shared page KEY as the node NODE, `{%P}` and `-> %P` bound (`_` a space in V) |
 
-Each use is a COPY in the chunk - which the base makes nearly free, the
-library's bytes being the base's nearest - so there is **no run-time token
+Each use is a COPY in the chunk, so there is **no run-time token
 and no run-time shared page**: no guest code, no resident table, nothing
-TLK reads. An unknown key or an unbound parameter is REFUSED. **The rule**
+TLK reads. **AMENDED 23.15.8**: as E5 built it the base made each copy
+nearly free, the library's bytes being its nearest 3.2 KB by right. Since
+23.15.8 the library is in the base only where the shipped chunks make its
+bytes shared text - an entry used in several chunks is picked like any
+other words they share, one used once is not - so the rule's "a library
+entry earns its place with three uses" is now also what puts it in the
+base. An unknown key or an unbound parameter is REFUSED. **The rule**
 (the report's, adopted): write the encounter's own words naturally; a stock
 line only where the meaning is exactly the stock line's; a shared page only
 where it carries no story, **at most one an encounter and never the same
@@ -32316,6 +32322,78 @@ through rrenc's own packer against the SHIPPED base:
 (The base set's 1,909 bytes on top, once.) The report measured -22.4% and
 -26.6% with a base that also held the corpus; this base holds none of the
 sets' words and keeps the saving.
+
+**23.15.8 The base from the shipped sets' own words** (2026-12-18, the
+owner's disk pass before the first release: *"I'd like to have ~15kb free
+... without compromising load times or performance"*; no `RR_ABI` change, no
+guest code; normative `rrenc.base_build`, `rrenc.stored_chunks`).
+
+*Why the rule changed.* E5 fixed the base before the encounters were
+written, from the library and the store's talks, so that its saving was
+measured on text it had never seen (23.15.2, 23.15.7). Two things have
+happened since. The corpus is written: 66 sets, 76 chunks, 187,954 bytes
+stored. And it uses **none of the library** - no `{@KEY}`, no `choice @`,
+no `use` in any file under `apps/regulus/art/encounters/` - so 3,211 of the
+base's 4,096 bytes were words no chunk copies. A base may now be chosen
+from the text it serves.
+
+*The base.* `base_build()` is COVER over every shipped set's chunks as
+`set_bytes` stores them (`stored_chunks`: 19.11.7's stored form, without
+line lists), 4,096 bytes, the same `rrenc.cover` and the same parameters
+E5 used on the store's talks. Nothing else: not the library's bytes as
+such and not the store's talks'. The same sets make the same base.
+
+*What it bought* (MEASURED, this tree against fdab1d9c5, both built):
+
+| | before | after | |
+|---|---:|---:|---|
+| the 76 chunks, packed alone | 96,813 | 96,813 | |
+| ...against the base | 82,120 | 72,895 | **-9,225**: 15.2% under alone before, 24.7% now |
+| the base, packed (its set) | 1,910 (1,922) | 2,324 (2,336) | +414: chosen words pack worse than a library's paragraphs |
+| `REGULUS.ENC` | 95,533 | 86,722 | **-8,811** |
+| `REGULUS.O88` | 350,781 | 341,954 | **-8,827** |
+| `regulus360.img`, clusters free of 354 | 8 | 17 | |
+| THE MISSION SEGMENT's region (23.20), 25 sets | 51,843, spare 2,430 | 46,028, spare 8,245 | |
+| the base set's charge (`ENC_BCHG`) | 6,026 | 6,440 | of THE RUN'S RAM's 65,519 |
+| a run's start reads (`rrenc.ram_load`, galaxies 1-40, the least machine's budget) | 82,180 bytes, 52.7 sets, 241.6 pool records | 76,247 bytes, 54.4 sets, 251.2 records | fewer bytes off the disk, and more of the pack in the run |
+| every module's image | | | unchanged in size; NAV's generated directory alone differs (162 bytes of its 34,227: the sets' sizes and the key); the spine, SCR, STN, SHL, FLT, SND, VID, R3D byte for byte |
+| `rrenc.py pack` | | +1.8 s | the choosing, once a build of the pack |
+
+*Load time and play.* No guest instruction changed, so nothing is slower by
+construction: the read at a run's start moves fewer bytes (above); the
+base's unpack makes the same 4,096 bytes; a talk's open copies the same
+base and unpacks the same chunk bytes from a shorter stream. None of these
+was re-timed on MartyPC for this change - 23.15.6's times stand as the
+measurement, and the direction is DERIVED from the byte counts.
+
+*The content key moves* (`ENC_PKEY` 0F96Eh -> 076E1h), as it does at any
+change of the pack: a save from a build before this one has its mission log
+reset at CONTINUE (23.19.10). And from now on an edit to one set's words
+can move every chunk's stream - but never a chunk's unpacked bytes, the
+records, or anything a save or a recording names.
+
+*What it gave up.* The library's copies are no longer nearly free by right
+(23.15.4 AMENDED). On the prototype's corpus (`t_regulus_basetext`; text
+neither base has seen): natural words save 24.6% against this base where
+they saved 22.3% against E5's, the six held out 28.1% where 23.9%; the
+reuse-written words save 24.6% where they saved 28.2%, and no longer beat
+the natural ones. The shipped sets are written in natural words, so the
+trade is the one the corpus chose.
+
+*Held in reserve* (measured, not built): ranking a 8 KB pool of COVER's
+pieces by the match bytes the real parse takes from each and keeping the
+best 128 packs the pack **460 bytes smaller** again, for a second packing
+pass (some 5 s) in every process that builds the base.
+
+*Checks.* `rrenc.py --selfcheck` (`t_regulus_enc`): the base is 4,096
+bytes, the same twice, every 32-byte piece of it some shipped chunk's own
+bytes, and the chunks pack at least 20% smaller against it than alone with
+its own packed bytes counted (24.7% less). RED ARM, watched go red on both:
+E5's base in its place is in no chunk piece by piece and saves 13.2%.
+`t_regulus_basetext` holds the prototype's figures above;
+tests/regulusenc.py's rows (`regulus-event`, `regulus-intercept-hail`,
+`regulus-enc-fifty`) hold the guest's base in THE RUN'S RAM to
+`base_build()` and open chunks behind it.
 
 ### 23.16 AS BUILT: the values, the rewards, the fuel ops and THE HELD PLACE (2026-12-09; `RR_ABI` 139)
 

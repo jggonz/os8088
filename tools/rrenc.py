@@ -20,8 +20,8 @@ This module is NORMATIVE for:
     and the PLACEMENT of placed records over the galaxy (`place_records`;
     23.6), and the RAM's layout (`ram_image`; 23.6.4);
   * THE BASE (E5, 23.15): the 4,096-byte PRESET DICTIONARY every chunk is
-    packed against (`base_build`: the LIBRARY's bytes nearest, the store's
-    most-shared bytes behind them), the BASE SET that carries it
+    packed against (`base_build`: the bytes the shipped sets' own chunks
+    share the most, 23.15.8), the BASE SET that carries it
     (`base_set`), the library's build-time EXPANSION (`expand`), and the
     guest's talk open modelled statement for statement (`guest_unlzb`,
     `guest_open`).
@@ -2211,10 +2211,15 @@ def pack_read(b):
 # and checks nothing against where it started, so the base only has to be
 # THERE: the spine copies it to the topic window's start, unpacks the chunk
 # behind it and moves the chunk down (23.15.3). GENERATED here, never by
-# hand: the LIBRARY's own bytes nearest the chunk, the store's talks' most
-# shared bytes (COVER) behind them. Not the sets' words - so authoring an
-# encounter never moves the base, and every new chunk meets a base made
-# before it was written (the prototype's held-out case).
+# hand: the bytes THE SHIPPED SETS' OWN CHUNKS share the most (COVER over
+# the chunks as stored, 23.15.8; the owner's disk pass, 2026-12-18). Until
+# then it was the LIBRARY's bytes nearest and the store's talks' behind them
+# and "not the sets' words", so that text not yet written met a base made
+# before it - but the shipped sets copy nothing out of the library, which
+# was 3,211 of the 4,096 bytes, and the corpus that rule waited for is
+# written. An edit to any set's words now moves the base and re-packs every
+# chunk: free at build time, deterministic, and no worse for a save than
+# the edit alone, which moves the pack's key by itself (23.19.10).
 LIBRARY = os.path.join(ENCDIR, 'library.txt')
 BASE_BYTES = 4096       # the base, unpacked (the report: the return falls off past 4 KB)
 SF_BASE = 2             # a set's flags: THE BASE SET (23.15.1) - no records, one chunk
@@ -2399,18 +2404,28 @@ def cover(docs, size, k=6, seg=32, step=4):
     return b''.join(reversed(picked))[-size:] if size > 0 else b''
 
 
+def stored_chunks(sd):
+    """a set's chunks as REGULUS.ENC stores them (23.6.4: without their line
+    lists) - the bytes `set_bytes` packs, and so the bytes THE BASE is
+    chosen from (23.15.8)"""
+    import rrtext as X
+    out = []
+    for ch in chunk_talks(set_talks(sd)):
+        c = chunk_of(ch)
+        out.append(X.strip_lists(c) if c[:4] == X.TOPIC_MAGIC and not c[X.RRKH_FLAGS] else c)
+    return out
+
+
 @functools.lru_cache(maxsize=None)
-def base_build(lib_path=LIBRARY):
-    """THE BASE (23.15.2): BASE_BYTES, the library's bytes LAST (nearest the
-    chunk), the store's talks' most-shared bytes in front of them, zeros at
-    the far end if both together come short. A pure function of the
-    library and the store's talks (apps/regulus/art/talks/), not of the sets"""
-    import rrtalk as R
-    lb = library_bytes(_library(lib_path))
-    store = R.load()
-    ids = R.number(store)
-    docs = [b''.join(R.node_bytes(t, nd, ids, widths=()) for nd in t['nodes']) for t in store]  # (19.11.7: as stored)
-    base = (cover(docs, BASE_BYTES - len(lb)) + lb)[-BASE_BYTES:]
+def base_build():
+    """THE BASE (23.15.2, AMENDED 23.15.8): BASE_BYTES, the bytes the SHIPPED
+    SETS' own stored chunks share the most, chosen by COVER - the best
+    nearest the chunk - and zeros at the far end if they come short. A pure
+    function of SETS' words (apps/regulus/art/encounters/): the same sets,
+    the same base. Not the library's bytes as such and not the store's
+    talks': a stock line or a shared page is in it when the chunks that use
+    it make it shared text, on the same score as any other words"""
+    base = cover([c for sd in SETS for c in stored_chunks(sd)], BASE_BYTES)
     return bytes(BASE_BYTES - len(base)) + base
 
 
@@ -2516,23 +2531,23 @@ def base_figures_e5(quiet=False):
     """THE BASE as built (23.15.6): its bytes, packed; the shipped chunks
     packed with and without it; the pack before and after"""
     base = base_build()
-    lb = library_bytes(_library())
     rows = []
-    for sd in SETS:
-        ts = set_talks(sd)
-        for ch in chunk_talks(ts):
-            c = chunk_of(ch)
+    for sd in SETS:                         # (as stored: what set_bytes packs)
+        for c in stored_chunks(sd):
             rows.append((sd['name'], len(c), len(lzb(c)), len(lzb(c, prefix=base))))
     plain = pack_build([build_set(sd, base=b'')[0] for sd in SETS])
     ship = ship_pack()
-    out = dict(base=len(base), base_packed=len(lzb(base)), library=len(lb), rows=rows,
-               pack_plain=len(plain), pack=len(ship), base_set=len(base_set(base)))
+    out = dict(base=len(base), base_packed=len(lzb(base)), rows=rows,
+               pack_plain=len(plain), pack=len(ship), base_set=len(base_set(base)),
+               chunks_plain=sum(r[2] for r in rows), chunks=sum(r[3] for r in rows))
     if not quiet:
-        print('THE BASE: %d bytes (the library %d nearest), %d packed; its set %d bytes' % (
-            out['base'], out['library'], out['base_packed'], out['base_set']))
+        print('THE BASE: %d bytes (the shipped chunks\' most shared, 23.15.8), %d packed; its '
+              'set %d bytes' % (out['base'], out['base_packed'], out['base_set']))
         for r in rows:
             print('  set %-6s chunk %5d raw: %5d packed alone, %5d against the base (%+.1f%%)' % (
                 r[0], r[1], r[2], r[3], 100.0 * (r[3] / r[2] - 1)))
+        print('the chunks: %d bytes packed alone, %d against the base (%+.1f%%)' % (
+            out['chunks_plain'], out['chunks'], 100.0 * (out['chunks'] / out['chunks_plain'] - 1)))
         print('REGULUS.ENC: %d bytes without the base, %d with it (the base set and its '
               'directory row included)' % (out['pack_plain'], out['pack']))
     return out
@@ -3878,7 +3893,20 @@ def selfcheck():
     base = base_build()
     chk(len(base) == BASE_BYTES and base == base_build.__wrapped__(), 'the base: 4,096 bytes, '
         'the same twice')
-    chk(base.endswith(library_bytes(_library())), 'the library is the base\'s nearest bytes')
+    # (23.15.8) ...and chosen from THE SHIPPED SETS' stored chunks: every
+    # 32-byte piece of it is some chunk's own bytes, and the chunks pack at
+    # least a fifth smaller against it than alone, its own packed bytes
+    # counted against the saving. RED ARM, watched go red on both (2026-12-18):
+    # the base this one replaced - the library nearest, the store's talks
+    # behind - is in no chunk piece by piece, and saved 13.2%
+    docs_ = [c for sd in SETS for c in stored_chunks(sd)]
+    chk(all(any(base[i:i + 32] in d for d in docs_) for i in range(len(base) - 32, -1, -32)),
+        'the base is the shipped chunks\' own bytes, piece by piece (23.15.8)')
+    c_base = sum(len(lzb(d, prefix=base)) for d in docs_) + len(lzb(base))
+    c_none = sum(len(lzb(d)) for d in docs_)
+    chk(c_base <= 0.80 * c_none, 'the shipped chunks pack at least 20%% smaller against the '
+        'base, its own bytes counted: %d alone, %d with it (%.1f%% less; 23.15.8)'
+        % (c_none, c_base, 100 - 100.0 * c_base / c_none))
     b0 = pks['sets'][0]
     chk(b0['flags'] == SF_CORE | SF_BASE and not b0['recs'] and len(b0['chunks']) == 1
         and pack_base(pks) == base, 'the base set: SF_CORE | SF_BASE, no records, the base')

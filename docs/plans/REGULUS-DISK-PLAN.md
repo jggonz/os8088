@@ -38,6 +38,36 @@ and 11 file reads, 3.4 s of decoding.
 | CGA portraits derived from the 16-colour store | BUILT, GATED OFF behind `make RRCGAD=1` (RR_ABI 137, REGULUS-SPEC 21.8.2; the owner, 2026-12-09: LZB left more room than estimated and it costs ~2 s, so keep it as a switch). Under the knob: no CGA store on the disk, VIDC's INIT derives it byte-identical (`t_regulus_cgad`, which builds the option's VIDC in a private tree while it is off); 1,520 package bytes (1,536 on the tree that gated it) and one 360KB cluster saved; +1,739 resident bytes on CGA; `RR_RUNRAM_LEAST` 49,888 -> 47,632; the converter 1.167 s on the 5150, the CGA door 25.18 -> 27.20 s. Untried speed-up: skip overlay bytes equal to the base's (60% of them) |
 | Window picture stored chunky | DROPPED after measuring: chunky needs BLIT4 on dithered art, about 1.38 s a paint against BLITP's 106 ms; LZB alone saves 1.6KB over three parts and adds about 0.8 s to every window read |
 
+## The release pass (2026-12-18)
+
+The owner, before the first release: *"there are 8-9kb free, and I'd like
+to have ~15kb free; a little more room for bugfixes, and then enough for
+their savegames and a recording ... without compromising load times or
+performance."* `REGULUS.O88` was 350,781 bytes, 343 clusters, 8 free of the
+360KB disk's 354.
+
+Where the bytes were, by part of the package:
+
+| part | on disk | what |
+|---|---:|---|
+| the everything part | 187,874 | THE IMAGE 129,558 (FLT, NAV, SCR, SHL, STN, SND: 177,739 of code and tables); section A 58,316 (the VID and R3D bases 29,084, the props 8,358, the art 3,860, the panel text 2,058, the seven topics 14,720, its table 236) |
+| the encounter pack | 95,533 | 76 chunks of talk text 82,120, the base 1,910, 523 records 8,368, heads, rows and names 3,135 |
+| the kits | 45,083 | five deltas 15,499, three pilot stores 15,863, two cockpit composers 13,646 |
+| the spine | 13,156 | LZB |
+| three window pictures | 9,074 | LZ4 |
+
+| item | state |
+|---|---|
+| The encounters' base chosen from the shipped sets' own chunks | **LANDED** (REGULUS-SPEC 23.15.8). `REGULUS.ENC` 95,533 -> 86,722, `REGULUS.O88` 350,781 -> 341,954 (**-8,827**), 17 clusters free. No guest code, no RAM; a run's start reads 82,180 -> 76,247 bytes on average. Three quarters of the old base was a library no shipped encounter uses. The trade: library-written text no longer packs better than natural words |
+| The watchdog out of the release build (`RRWATCH=0`) | the owner's call at the release, already planned (19.10.10): 384 bytes of package measured (the spine 16,793 -> 16,364) |
+| LZB's deeper parse (`os88lz` `deep`) on the door's streams | DROPPED after measuring: 53 bytes over the whole everything part. The default parse already costs every nearer match |
+| The base's pieces ranked by the match bytes the parse takes from them | held in reserve: 460 bytes more, for some 5 s in every process that builds the base |
+
+Everything under *Held in reserve* below still costs load time for its
+bytes and was not taken: the normals (5.5KB, +3.2 s at the door), the low
+composer as a delta (1,939, +0.6 s), `RRCGAD=1` (1,520, +1.2 s at the CGA
+door), the window pictures in LZB (1.6KB, +0.8 s a window read).
+
 ## Evictions (checked 2026-12-09)
 
 The only thing evicted in play is the cockpit composer: in a run its home is lent as THE RUN'S RAM (13.2.2). It is a kit member with a stream of its own and is read back ALONE (`rr_ckrd`, one READ_AT of 8 to 9KB), never the kit and never THE IMAGE. No module of THE IMAGE is evicted by anything but a test's `RRMB_EVICT`; topics are held in RAM; encounter sets are read from their own part. A window moved to another adapter's display is a first door again, as it was before.

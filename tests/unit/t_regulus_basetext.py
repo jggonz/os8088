@@ -4,10 +4,11 @@ the prototype corpus's saving holds in the REAL packer.
 
 docs/reports/REGULUS-BASE-TEXT-2026-12-09.md measured the preset dictionary
 with a prototype (tools/rrproto_basetext.py). The base the build SHIPS is
-not the prototype's (it is made from the library and the store's talks
-only, never the sets' words - 23.15.2), and the packer is rrenc's own. This
-row packs the prototype's corpus - never shipped content - through
-rrenc's own path (chunk_talks, chunk_of, set_bytes with the shipped
+not the prototype's: since 23.15.8 it is the bytes THE SHIPPED SETS' own
+chunks share the most (until then the library and the store's talks, never
+the sets' words - 23.15.2). The prototype's corpus is in neither, so it is
+text this base has never seen. This row packs it - never shipped content -
+through rrenc's own path (chunk_talks, chunk_of, set_bytes with the shipped
 base_build() as the prefix, base_set, pack_build) and holds:
 
   * the 33-encounter NATURAL corpus (7 sets: the lone encounters six to a
@@ -15,11 +16,14 @@ base_build() as the prefix, base_set, pack_build) and holds:
     base set's own bytes counted once - and every prefixed chunk opens
     through rrenc.guest_open (the spine's open, statement for statement) to
     its own bytes;
-  * the 6 HELD-OUT encounters (written after the library and the base were
-    fixed) save at least 20% too;
+  * the 6 HELD-OUT encounters save at least 20% too;
   * the REUSE corpus through rrenc.expand (the packer's own library
-    expansion) is the prototype's expansion byte for byte, and packs at
-    least 25% under the natural corpus without a base;
+    expansion) is the prototype's expansion byte for byte, and saves at
+    least 20% as well - but NO MORE than the natural words do: the library
+    is no part of this base by right (23.15.8), only where the shipped
+    chunks make its bytes shared text, and they use none of it. If the
+    reuse-written corpus ever packs SMALLER than the natural one, the
+    shipped sets have taken the library up: measure 23.15.8 again;
   * RED ARM, watched go red: a base of zeros (a base made of nothing the
     talks share) saves under 2%.
 
@@ -115,15 +119,19 @@ def main():
     hn = corpus("corpus", ("heldout.txt",))
     hr = corpus("reuse", ("heldout.txt",))
     f_ho = saving("HELD-OUT six, natural", [hn], base, 0.20)
-    f_hr = saving("HELD-OUT six, reuse-written", [hr], base, 0.25)
-    f_reu = saving("REUSE corpus (the library expanded by the packer)", sets_of(reu), base, 0.25)
-    # against the NATURAL words without a base: what writing to the library
-    # and the base buy together
-    check(1 - f_reu["based"] / f_nat["plain"] >= 0.25, "the library and the base together: %d -> "
-          "%d bytes (%.1f%% under the natural corpus without a base)"
-          % (f_nat["plain"], f_reu["based"], 100 * (1 - f_reu["based"] / f_nat["plain"])))
-    check(1 - f_hr["based"] / f_ho["plain"] >= 0.25, "held out, the library and the base: %d -> %d "
-          "(%.1f%%)" % (f_ho["plain"], f_hr["based"], 100 * (1 - f_hr["based"] / f_ho["plain"])))
+    f_hr = saving("HELD-OUT six, reuse-written", [hr], base, 0.20)
+    f_reu = saving("REUSE corpus (the library expanded by the packer)", sets_of(reu), base, 0.20)
+    # (23.15.8) the library is in the base only where the SHIPPED chunks use
+    # it, and they use none: writing to it no longer beats the natural words
+    # (it did, 26.4% and 28.9% under them, while the library was the base's
+    # nearest 3.2 KB by right - 23.15.7)
+    check(f_nat["based"] <= f_reu["based"], "the natural words pack no larger than the "
+          "reuse-written ones against a base of the shipped chunks: %d and %d bytes"
+          % (f_nat["based"], f_reu["based"]),
+          "if not, the shipped sets use the library now: measure REGULUS-SPEC 23.15.8 again")
+    check(f_ho["based"] <= f_hr["based"], "held out, the same: %d and %d"
+          % (f_ho["based"], f_hr["based"]),
+          "if not, the shipped sets use the library now: measure REGULUS-SPEC 23.15.8 again")
     # the packer's expansion is the prototype's
     try:
         import rrproto_basetext as P
