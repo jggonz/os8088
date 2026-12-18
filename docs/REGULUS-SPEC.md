@@ -10855,7 +10855,10 @@ SHL, SCR and DBG at each one's INIT, four copies; the service answers CF=1
 now). A kernel with no table leaves zeros there: blank text. VID and DBG
 take a character's eight rows with `rr_glyph8` (`RR_GLYPH8` in rrabi.inc,
 an 8-byte buffer of the module's own: their loops hold DS for their tables
-and ES for the card), SHL reads a row with DS swapped, SCR through ES.
+and ES for the card) - but for VIDC, whose `vid_text` pushes the four
+words out of TABLES and pops a pair of rows at a time (2026-12-18,
+docs/plans/REGULUS-PERF-PLAN.md 7.9) - SHL reads a row with DS swapped,
+SCR through ES.
 Lower case is drawn as upper case; anything else as `?`.
 
 **The SMALL FONT** (Wave 7; the owner: *full-size text is huge on CGA*):
