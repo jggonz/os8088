@@ -8172,12 +8172,23 @@ normative (`NOVA_LOOK` the red arm's switch), FLT's `fl_nvsee` and
 `fl_fthings` (+97 bytes; the scratch +5: `SC_npc`, `SC_ndt`, `SC_nvf`,
 STATE 10,531 -> 10,536 of 10,544). The lines are the existing scene
 lines (8 at most, the crosshair's two first), drawn by R3D as any line,
-so `regulusexact` needs no scene of its own. **Frame cost**: a burst's
-lines are R3D's line cost - six lines for the ~24 frames a burst plays,
-every 5 s at best (the NOVA's cool), exactly one kill's explosion, which
-replaces the two beam lines of the shot; FRAME's own detect (`fl_nvsee`)
-is a two-pass loop of a few compares a frame (about 150 cycles,
-predicted from its 24 instructions - not measured).
+so `regulusexact` needs no scene of its own. **Frame cost**, measured
+(MartyPC, CGA, `rrbench.py run c` area 6, `RRBFIT=corsair.cor`, FIRE1 held
+so a NOVA every 180 ticks - two in the 137 frames, their bursts about a
+third of the frames; the session branch at `RR_SIMVER` 84 against this):
+
+| cycles a frame, mean / worst 10% | 84 (two beam lines) | 85 (the burst) |
+|---|---|---|
+| W1.FRAME (FRAME's projection, `fx_burst`) | 21,093 / 21,875 | 25,424 / 36,869 |
+| R3D's lines | 7,613 / 8,753 | 11,448 / 36,569 |
+| erase | 14,014 / 17,863 | 15,489 / 28,335 |
+| V.PRESENT | 33,599 / 44,067 | 36,134 / 59,822 |
+| A FRAME | 358,632 / 422,764 | 372,444 / 475,622 |
+
++13.8k cycles a frame on the mean (+3.9%), +52.9k (+12.5%) on the worst
+tenth - the frames a burst plays, the same as one kill's explosion (which
+is what it draws). Accepted as the look's price: it plays 1.3 s of every
+5 s at most, only while a CORONA is fired.
 `regulusframe` flies a CORSAIR with a CORONA on its gun (the prelude's
 primary fires four NOVAs in 400 frames): "a nova's burst" must be seen and
 `frame_publish` without `NOVA_LOOK` must part from the guest's.
