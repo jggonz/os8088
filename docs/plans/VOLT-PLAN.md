@@ -98,16 +98,19 @@ for replay links, timing and disk checks.
 
 - [x] Map the seven course identities and the sound router. Define §145.2
   and measure the original disk and CGA segment.
-- [x] Give each circuit an original FM score, keep combat and driving
-  audible over it, and verify independent controls and speaker fallback.
+- [x] Play the selected course's score on the title, car selection,
+  pause and results screens. Keep its position through a race or demo.
+- [x] Give each car its own engine and leave the grid quiet at rest.
+  Play driving and combat effects during races. Check M and S separately.
 - [x] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
-- [x] Rework the seven songs with guitar riffs, sustained leads and
-  snare fills. Compare a recorded mix with the Amiga menu reference.
-  Check that race signals yield the shared chord voice back to music.
+- [x] Compare the seven songs with the Amiga menu reference. Bring the
+  guitar and synth hooks into the opening bars and replace the noisy
+  percussion with pitched drums.
 - [x] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
   heapcheck, audio checks, budget-check and test-full.
-- [x] Record all seven races with sound from the guest. Check audiovisual
-  timing, channel release and active XT simulation and presentation rates.
+- [x] Record the title, garage, race, pause and results for all seven
+  courses. Check audiovisual timing, channel release and active XT
+  simulation and presentation rates.
 
 The [recordings and measurements](../HOW-VOLT-WAS-BUILT.md#recording-the-seven-races)
 cover all seven circuits. Eight scoped checks passed. The full suite had

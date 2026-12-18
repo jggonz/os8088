@@ -374,13 +374,13 @@ lists tracker pieces such as Digital Rendezvous and Neon Techno.
 arranges its music in code. We used these as listening and design
 references. All seven Volt Rally scores and instruments are original.
 
-[The score source](../tools/voltscore.py) spells out the melodies in
-scale degrees. Each 24-bar arrangement opens with guitar and fifths.
-The drums build into the verse, the lead stretches out over the chorus
-and the band drops back before the solo. The last lap adds eight beats
-per minute. Sharing the opening guitar pattern across chord changes
-saved 14 patterns, or 224 bytes, leaving room for the VGA package to
-decompress in place.
+[The score source](../tools/voltscore.py) spells out each melody in
+scale degrees. The player might spend just a few seconds in the
+garage, so each song opens with its own synth hook, picked bass and
+guitar rhythm. Stay on the screen to hear all 24 bars, including the
+breakdown, solo and final chorus. The old snare and hi-hat used heavy
+FM feedback that sounded like static. A pitched tom and a quieter rim
+tap now share that voice. The kick has a voice of its own.
 
 | Circuit | Score | BPM |
 |---|---|---:|
@@ -392,18 +392,22 @@ decompress in place.
 | Afterhours V8 | Freight Train | 132 |
 | Washout Rally | Storm Chase | 154 |
 
-[The sequencer](../apps/volt/audio.inc) runs on the physics clock.
-The lead, rhythm guitar, bass and kick each get a voice. The snare
-and hi-hat take turns on a fifth. A sixth plays the upper chords
-between race signals. The engine changes pitch without a new attack,
-drops at two gear changes and revs with the height of a jump. The
-last voice handles contact, braking, gravel, water and the rush of air.
-One step can carry both a launch and a hit. On the speaker the strongest
-cue takes priority over the motor. M and S independently mute music
-and effects.
+[The sequencer](../apps/volt/audio.inc) advances on the 18.2 Hz
+fullscreen clock while the title, garage, pause or results screen
+is up. Changing the course starts a new song. Starting a race or a
+demo saves the position in the bar and releases all six music voices.
+Pause or finish and the song picks up where it left off.
+
+The physics loop drives three effects voices during the race. Each
+of the eight cars has its own FM engine. It stays quiet on the grid,
+drops in pitch at gear changes, eases off when the driver lifts and
+revs over jumps. A second voice carries skids, bumps, gravel, water
+and impacts. The third lets a rocket launch and a hit sound together.
+On the PC speaker a race cue takes priority over the engine. M toggles
+screen music and S toggles effects.
 
 The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
-package uses 52,449 bytes plus 10,789 of scratch. Its decoded map and
+package uses 52,441 bytes plus 10,789 of scratch. Its decoded map and
 scroll buffers are still directly addressable. Both the Hercules and
 VGA packages compress in place. `make voltdisk volt-wire` produced 284
 clusters on 360 and 720 KB media and 562 on both larger sizes. All
@@ -412,35 +416,41 @@ seven archives verified.
 ### Recording the seven races
 
 The [video gallery](https://github.com/jggonz/os8088/pull/500) uses
-the VGA game running under QEMU with SB16 and AdLib devices. The
-[recorder](../tests/voltreplay.py) timestamps the frames against the
-sample count from QEMU's OPL output. Each clip starts with the course
-selector. The computer steers while the recorder taps Space. The encoder
-matches the level across clips and fades the final second. All sound
-comes from the running guest.
+the VGA game under QEMU with SB16 and AdLib devices. Each clip opens
+on the title. At three seconds the recorder enters the garage to browse
+the cars. At 14 seconds the race starts and the music stops. The demo
+driver steers while the recorder fires rockets. A four-second pause
+brings the song back. After the third lap it resumes over the results.
 
-After building the game and system disks with `make voltdisk build/mega.img`,
-run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
+The [recorder](../tests/voltreplay.py) timestamps each frame against
+QEMU's OPL sample count. All sound comes from the guest. The encoder
+sets playback level and fades the final second. The seven clips have
+640×400 H.264 video at 30 fps and 44.1 kHz stereo AAC.
+
+Build the game and system disks with `make voltdisk build/mega.img`.
+Run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
 AAC available. For one track, append its number from 0 to 6. The MP4s
-stay under `build/volt-video/`. The finished files have 640×400 H.264
-video at 30 fps and 44.1 kHz stereo AAC.
+stay under `build/volt-video/`.
 
 The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
-MartyPC's 4.77 MHz 5150 with Sound Blaster. Every circuit used all
-eight voices. These counts cover active play on color CGA.
+MartyPC's 4.77 MHz 5150 with Sound Blaster. Each title used all six
+music voices. The demos held the song position and claimed only the
+three effects channels. These counts cover active play on color CGA.
 
 | Circuit | Guest seconds | Frames | Simulation steps |
 |---|---:|---:|---:|
-| Dock Run | 3.008 | 50 | 55 |
-| Ridge Cut | 3.008 | 49 | 55 |
-| Pine Pass | 3.009 | 50 | 54 |
-| Neon Bay | 3.008 | 51 | 55 |
-| Ferry Point GT | 3.008 | 50 | 54 |
-| Afterhours V8 | 3.007 | 51 | 55 |
-| Washout Rally | 3.008 | 50 | 55 |
+| Dock Run | 3.008 | 52 | 54 |
+| Ridge Cut | 3.009 | 52 | 55 |
+| Pine Pass | 3.008 | 50 | 54 |
+| Neon Bay | 3.008 | 50 | 54 |
+| Ferry Point GT | 3.008 | 51 | 54 |
+| Afterhours V8 | 3.007 | 51 | 54 |
+| Washout Rally | 3.006 | 52 | 55 |
 
 Deliberately expecting the next circuit's score failed on Ferry Point.
-The corrected check also samples the isolated music, effects and silence,
-tracks pause position, tests a busy FM channel and checks release on
-finish and exit. The three XT display tests check speaker fallback.
-Physical Sound Blaster hardware remains untested.
+A check for silence on the starting grid also caught a rival bumping the
+parked car at step 13. The test now samples the quiet interval after
+that contact. It checks the independent switches, pause, results,
+retry, partial FM allocation and release on exit. The three XT display
+tests cover speaker fallback. Physical Sound Blaster hardware remains
+untested.

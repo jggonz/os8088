@@ -276688,23 +276688,26 @@ Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
 AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
 use the Ferry Point score. VRC1 is unchanged.
 
-With the driver route selected and SND_CAP_FM present, use OSAPI_SND_FM
-(§34, §51.4) on the foreground task. Channels 0..4 play lead, rhythm
-guitar, bass and two percussion parts. Channels 5 and 6 carry the engine
-and road or impact sounds. On channel 7 race signals take precedence over
-the chord accompaniment. Muting either group leaves the other audible.
-A refused patch releases the instance's partial set. With no FM set use
-finite OSAPI_SND_TONE effects. Reserve channel 8 for the router. No racing
-disk reads, worker or audio IRQ.
+On the driver route with SND_CAP_FM, use OSAPI_SND_FM (§34, §51.4)
+from the foreground task. During the fullscreen title, garage, pause
+and results screens, channels 0..5 play lead, rhythm guitar, bass, kick,
+pitched percussion and synth chords. Advance on FSXW_TICK at 18.2 Hz.
+Start the selected course's score at its first bar on entering fullscreen
+or changing course. Keep its position across the other screens.
 
-Music and effects default on. M switches music and S switches effects
-independently throughout fullscreen play. Settings last until close.
-Drive the score from the 18.2 Hz simulation clock, including demos.
-In a demo the computer drives and Space still fires. Changing the
-course or car gives a brief tone when effects are enabled.
-Pause silences play and freezes the score. A retry starts at bar one.
-A finite result cue replaces race audio at the finish. Release all
-channels on return to the title or desktop.
+During races and demos, freeze the score and play only driving, contact
+and race effects. Channels 5..7 carry engine, road and event sounds.
+The engine is silent at rest. In a demo the computer drives and Space
+still fires. Release the previous set before switching modes and release
+all voices on leaving fullscreen. A refused patch releases this instance's
+partial set. Keep channel 8 for the router. Use finite OSAPI_SND_TONE
+effects without FM. No racing disk reads, worker or audio IRQ.
+
+Music and effects default on. M toggles screen music and S toggles
+effects independently. Both switches work throughout fullscreen play
+and settings last until close. Course and car changes give a short cue
+when effects are enabled. Pause stops race effects and resumes the
+course music. Unpausing or retrying stops music before racing.
 
 On both CGA editions the compressed built-in maps initially occupy the
 start of the display scratch region. Copy them to one movable CPU claim
