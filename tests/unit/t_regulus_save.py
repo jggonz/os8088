@@ -1445,24 +1445,31 @@ def shl_seed(img, S):
     our rng seed") NEW RUN'S GALAXY SEED outside debug mode: sh_newrun's
     open, right after its debug test (mov [sh_ndbg], al / or al, al / jnz),
     asks the spine's STIRRED RRSV_RAND and ADDS the word, made ODD, to the
-    last seed - mov ah, RRSV_RAND, push word [rr_ctx + RRC_SDS], call far
-    [rr_ctx + RRC_SVC], or al, 1, add [sh_rseed], ax - so no NEW RUN repeats
-    the galaxy before it; until then it was one LCG step of sh_now, the
-    bracket's ticks. -> the faults"""
+    last seed - mov ah, RRSV_RAND, call sh_svc (SHL's one RR_SVC since the
+    release size pass, 2026-12-18: push word [rr_ctx + RRC_SDS], call far
+    [rr_ctx + RRC_SVC], ret - read here too), or al, 1, add [sh_rseed], ax -
+    so no NEW RUN repeats the galaxy before it; until then it was one LCG
+    step of sh_now, the bracket's ticks. -> the faults"""
     bad = []
     ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
-    want = (b"\xA2" + struct.pack("<H", S["sh_ndbg"]) + b"\x08\xC0\x75"
-            + b"\xB4" + bytes([K["RRSV_RAND"]])
-            + b"\xFF\x36" + struct.pack("<H", ctx + K["RRC_SDS"])
-            + b"\xFF\x1E" + struct.pack("<H", ctx + K["RRC_SVC"])
-            + b"\x0C\x01" + b"\x01\x06" + struct.pack("<H", S["sh_rseed"]))
+    svc = (b"\xFF\x36" + struct.pack("<H", ctx + K["RRC_SDS"])
+           + b"\xFF\x1E" + struct.pack("<H", ctx + K["RRC_SVC"]) + b"\xC3")
+    if bytes(img[S["sh_svc"]:S["sh_svc"] + len(svc)]) != svc:
+        bad.append("sh_svc is not RR_SVC's push and far call, then ret")
+    head = b"\xA2" + struct.pack("<H", S["sh_ndbg"]) + b"\x08\xC0\x75"
+    tail = b"\x0C\x01" + b"\x01\x06" + struct.pack("<H", S["sh_rseed"])
+    roll = 2 + 3 + len(tail)            # mov ah / call sh_svc / the tail
     lo = S["sh_newrun"]
     at, ok = lo, False
     while True:                         # (the jnz's displacement any: it skips
-        j = img.find(want[:6], at, lo + 0x200)  # exactly the roll's 16 bytes)
+        j = img.find(head, at, lo + 0x200)      # exactly the roll's 11 bytes)
         if j < 0:
             break
-        if img[j + 7:j + 7 + len(want) - 6] == want[6:] and img[j + 6] == len(want) - 6:
+        c = j + len(head) + 1           # past the jnz's displacement
+        if (img[c - 1] == roll and bytes(img[c:c + 2]) == b"\xB4" + bytes([K["RRSV_RAND"]])
+                and img[c + 2] == 0xE8
+                and (c + 5 + struct.unpack_from("<h", img, c + 3)[0]) & 0xFFFF == S["sh_svc"]
+                and bytes(img[c + 5:c + 5 + len(tail)]) == tail):
             ok = True
             break
         at = j + 1
