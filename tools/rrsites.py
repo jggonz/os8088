@@ -19,7 +19,8 @@ listing and image:
     listing's encoding names it), a byte or a word by its operand;
   - the sites R3D reaches through its own tables: r3_iltab (dw site, plain,
     aware: a word), r3_lctab (dw the entry, ...: four bytes, a JMP over
-    them) and r3_ppat (two words a plot);
+    them) and r3_ppat (two words a plot), and the planar cores' slope
+    bytes and segment end (r3_skslt: r3_pcore points the stores at them);
   - NOT r3_conv (the models stay converted: INIT converts once an image) and
     nothing the spine writes (rr_ds, rr_ctx).
 
@@ -100,7 +101,9 @@ def sites(lst, binf):
                 break
             add(a, True)
             p += 6
-    if lab.get("r3_lctab") is not None and lab.get("r3p_vclip") is not None:
+    if lab.get("r3_lctab") is not None and lab.get("r3_skslt") is not None:   # (r3_skslt: the
+                                        # planar build's alone - its cores' own labels are a
+                                        # macro's parameter, which the listing does not name)
         p = lab["r3_lctab"]             # (the planar cores', rr3dp.inc: four
         for k in range(4):              # rows of five words, the first the site)
             add(img[p + 10 * k] | img[p + 10 * k + 1] << 8, True)
@@ -111,6 +114,14 @@ def sites(lst, binf):
             a = img[p + 4 * k] | img[p + 4 * k + 1] << 8
             add(a, True)
             add(a + 2, True)
+    if lab.get("r3_skslt") is not None:
+        p = lab["r3_skslt"]             # (the planar cores' slope bytes and
+        for k in range(4):              # end: stored through [r3_sksl] and
+            a = img[p + 2 * k] | img[p + 2 * k + 1] << 8    # r3_sbe's patched
+            for j in (0, 3, 6, 9):      # operand, r3_pcore - four bytes 3
+                add(a + j, False)       # apart, then ADD BX, stride and the
+            assert img[a + 13] == 0x81 and img[a + 14] == 0xFB, hex(a)  # CMP
+            add(a + 15, True)           # BX, imm16 whose immediate is the end)
     if lab.get("r3_kp0") is not None:   # (COMPOSE's cores' slope and end
         p = lab["r3_kp0"]               # sites, R3SLOPE's and R3SEGEND's
         while img[p] == 0xC7:           # stores addressed per core: r3_kp0..,
