@@ -69,7 +69,7 @@
     OS88_STIKROW '................................'
     OS88_STIKCARD_END
 
-; --- Payload v1 (SPEC.md 110.18.5) -------------------------------------------
+; --- Payload v1 (SPEC.md 110.18.3) -------------------------------------------
 ; Mirrored in tools/os88stik.py (DESKCD_*); tests/unit/t_stik.py pins them.
 DKP_FLAGS   equ 0               ; db DKF_*
 DKF_COMPACT equ 1               ; single-row compact bar (TALL/MID)

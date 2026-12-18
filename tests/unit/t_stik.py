@@ -415,34 +415,6 @@ def deskmix_equs(tmp):
     return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
 
 
-def deskcd_equs(tmp):
-    """deskcd.asm's payload numbers, evaluated by NASM."""
-    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
-             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "os88dkart.py"),
-                        "--out", os.path.join(tmp, "dkart.inc")],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
-    probe = ("\n    db 'T_STIK_PROBE'\n" +
-             "".join("    dw %s\n" % n for n in names))
-    at = src.rindex("    align 16, db 0")
-    path = os.path.join(tmp, "deskcd_probe.asm")
-    open(path, "w").write(src[:at] + probe + src[at:])
-    out = os.path.join(tmp, "deskcd_probe.bin")
-    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
-                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
-                        "-I", tmp + "/", "-o", out, path],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    b = open(out, "rb").read()
-    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
-    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
-
-
 def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     """tests/stikprob/stikprob.asm's numbers, evaluated by NASM in the build
     `defines` makes - deskcal_equs' marker shape."""
@@ -455,91 +427,6 @@ def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     out = os.path.join(tmp, "stikprob_probe.bin")
     r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/"]
                        + list(defines) + ["-o", out, path],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    b = open(out, "rb").read()
-    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
-    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
-
-
-def deskcd_equs(tmp):
-    """deskcd.asm's payload numbers, evaluated by NASM."""
-    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
-             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "os88dkart.py"),
-                        "--out", os.path.join(tmp, "dkart.inc")],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
-    probe = ("\n    db 'T_STIK_PROBE'\n" +
-             "".join("    dw %s\n" % n for n in names))
-    at = src.rindex("    align 16, db 0")
-    path = os.path.join(tmp, "deskcd_probe.asm")
-    open(path, "w").write(src[:at] + probe + src[at:])
-    out = os.path.join(tmp, "deskcd_probe.bin")
-    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
-                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
-                        "-I", tmp + "/", "-o", out, path],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    b = open(out, "rb").read()
-    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
-    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
-
-
-def deskmix_equs(tmp):
-    """deskmix.asm's payload numbers, evaluated by NASM - deskcalc_equs' shape."""
-    names = ["DMP_LEN", "DMP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DMP_FLAGS",
-             "DMF_COMPACT", "DMF_MUTED", "DMF_INIT", "DMP_CH3",
-             "DMP_PRE_L", "DMP_PRE_R", "DMP_PRE_LVL"]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "os88dmart.py"),
-                        "--out", os.path.join(tmp, "dmart.inc")],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    src = open(os.path.join(ROOT, "apps", "deskmix", "deskmix.asm")).read()
-    probe = ("\n    db 'T_STIK_PROBE'\n" +
-             "".join("    dw %s\n" % n for n in names))
-    at = src.rindex("    align 16, db 0")
-    path = os.path.join(tmp, "deskmix_probe.asm")
-    open(path, "w").write(src[:at] + probe + src[at:])
-    out = os.path.join(tmp, "deskmix_probe.bin")
-    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
-                        "-I", "drivers/sound/", "-I", "apps/deskmix/",
-                        "-I", tmp + "/", "-o", out, path],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    b = open(out, "rb").read()
-    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
-    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
-
-
-def deskcd_equs(tmp):
-    """deskcd.asm's payload numbers, evaluated by NASM."""
-    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
-             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "os88dkart.py"),
-                        "--out", os.path.join(tmp, "dkart.inc")],
-                       capture_output=True, text=True, cwd=ROOT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[-400:])
-    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
-    probe = ("\n    db 'T_STIK_PROBE'\n" +
-             "".join("    dw %s\n" % n for n in names))
-    at = src.rindex("    align 16, db 0")
-    path = os.path.join(tmp, "deskcd_probe.asm")
-    open(path, "w").write(src[:at] + probe + src[at:])
-    out = os.path.join(tmp, "deskcd_probe.bin")
-    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
-                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
-                        "-I", tmp + "/", "-o", out, path],
                        capture_output=True, text=True, cwd=ROOT)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[-400:])
