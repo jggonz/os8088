@@ -276605,5 +276605,17 @@ FSI_SEG inside FSX_RUN. No new kernel interface.
 Enter opens the title. Tab selects a circuit, Enter races, D demonstrates.
 Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
-The renderer saves the road under moving objects independently per page.
+The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
+Bay. Tab cycles courses. After a finish Enter advances and R retries.
+A fast approach to a striped launch pad carries the car above traffic.
+The camera follows in 8-pixel steps. Each level is a 96×64 byte map of
+8×8 logical tiles. IDs 0..119 are track, 120..127 launch pads and the
+rest reduce grip. The AI, player and renderer share that map.
+
+On native CGA and Hercules the 6845 start address advances within a
+4096-word ring per bank. The renderer restores old sprite footprints
+from the map and writes entering strips, tracking each page separately.
+Linear VGA and emulated CGA without native wrap repaint the viewport
+when it moves. Race exit resets the start address before the title or
+desktop takes over.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).
