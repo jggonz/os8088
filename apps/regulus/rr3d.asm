@@ -5068,39 +5068,20 @@ r3_drawob0:
     mov si, [bx + O_LV]
     mov al, [si + 9]
     mov [r3_cext], al
-    mov word [r3_ax], 0
-.mt:
-    mov bx, [r3_pob]
-    add bx, [r3_ax]
-    mov ax, [bx + O_ZT]
-    mov di, [r3_ax]                 ; 31 words a zt table
-    mov cx, di
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    sub di, cx
-    add di, r3_zt0 + 15 * 2
+    mov bp, bx                      ; (r3_mult keeps BP: the object; the
+%assign r3_k 0                      ; three axes unrolled, every table's
+%rep 3                              ; place an immediate)
+    mov ax, [ds:bp + O_ZT + 2 * r3_k]
+    mov di, r3_zt0 + 62 * r3_k + 15 * 2 ; (31 words a zt table)
     mov cl, [r3_cext]
     xor ch, ch
     call r3_mult
-    mov bx, [r3_pob]
-    add bx, [r3_ax]
-    mov ax, [bx + O_LO]
-    mov di, [r3_ax]                 ; 15 words a lo table
-    mov cx, di
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    sub di, cx
-    add di, r3_lo0 + 7 * 2
+    mov ax, [ds:bp + O_LO + 2 * r3_k]
+    mov di, r3_lo0 + 30 * r3_k + 7 * 2  ; (15 words a lo table)
     mov cx, 7
     call r3_mult
-    add word [r3_ax], 2
-    cmp word [r3_ax], 6
-    jb .mt
+ %assign r3_k r3_k + 1
+%endrep
     ; every face, once: visible = cn . zt < 0; a visible one's ink, its
     ; shade SHADE[clamp((sn . lo + 2048) >> 6, 0, 63)], into r3_fink (0FFh:
     ; not drawn)
@@ -5213,20 +5194,20 @@ r3_drawob0:
     mov al, cl
     xor ah, ah
     add ax, r3_fink
-    mov [r3_fkp], ax
     mov cl, ch
     xor ch, ch
     add bx, [di + O_HFP]
     mov si, [bx]                    ; its first face
+    xchg ax, bx                     ; BX -> the faces' inks (r3_fink)
     jcxz .hull
-    mov [r3_fc], cx
-.face:
-    mov bx, [r3_fkp]
-    inc word [r3_fkp]
-    mov al, [bx]
+.face:                              ; (a face not drawn is register work: the
+    mov al, [bx]                    ; count, the ink's place and the face are
+    inc bx                          ; on the stack round one that is)
     cmp al, 0FFh
     je .next
-    mov [r3_fp], si
+    push bx
+    push cx
+    push si
 %if R3_P16
     mov bl, [r3_core]               ; the core's patterns already this ink?
 ..@r3_skfh:                          ; (a JMP r3_skface while a ship is RECORDED
@@ -5241,27 +5222,28 @@ r3_drawob0:
     add ax, [r3_inks]
     xchg ax, si
     call [R3_PATV + bx]
-    mov si, [r3_fp]
 .pt:
 %else
     R3KINK ..@r3_kwt                ; the object's core for this ink: a WHITE
                                     ; one, or its patterns patched (r3_kink)
-    mov si, [r3_fp]
 %endif
     RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
+    pop si
+    push si
     mov cl, [si + 1]
     xor ch, ch
     add si, 8
     call r3_poly                    ; (r3_ppoly for a PERSP object)
 ..@r3_pcl:
-    mov si, [r3_fp]
+    pop si
+    pop cx
+    pop bx
 .next:
     mov al, [si + 1]
     xor ah, ah
     add si, ax
     add si, 8
-    dec word [r3_fc]
-    jnz .face
+    loop .face
     jmp .hull
 .x:
     ret
@@ -5313,7 +5295,6 @@ r3_lnext:
 %if R3_P16 == 0
     push bx                         ; (BX is the right edge's)
 %endif
-    mov cx, [r3_n]
     mov bx, [r3_cl]
 .l:
     mov al, [bx]                    ; vertex i: this corner's
@@ -5331,9 +5312,8 @@ r3_lnext:
     mov ax, [si + V_ROW]
     sub ax, [di + V_ROW]            ; dy
     jg .dn
-    jl .up                          ; up: the chain is done
-    loop .l                         ; level: on round
-.up:
+    je .l                           ; level: on round (it ends: r3_poly and
+.up:                                ; r3_trec pass no polygon of one row)
 %if R3_P16 == 0
     pop bx
 %endif
@@ -5379,7 +5359,6 @@ r3_lnext:
     ret
 
 r3_rnext:                           ; (DL is free until it is set)
-    mov cx, [r3_n]
     mov bx, [r3_cr]
 .l:
     mov al, [bx]                    ; vertex i: this corner's
@@ -5397,8 +5376,7 @@ r3_rnext:                           ; (DL is free until it is set)
     mov ax, [ds:bp + V_ROW]
     sub ax, [di + V_ROW]
     jg .dn
-    jl .up
-    loop .l
+    je .l
 .up:
     stc
     ret
@@ -5589,7 +5567,6 @@ r3_trec:
     mov cl, [r3_dn]
     xor ch, ch
     mov si, r3_dix
-    mov [r3_n], cx
     mov [r3_fi], si
     mov di, r3_dvb
     mov dx, 7FFFh                   ; DX = the top row
@@ -6826,7 +6803,6 @@ r3_t_end:
 ; visible face, and keeping the cache cost more than the IMULs it saved.)
 ; =============================================================================
 r3_poly:
-    mov [r3_n], cx
     mov [r3_fi], si
     mov di, [r3_vb]
     mov dx, 7FFFh                   ; DX = the top row
@@ -8837,22 +8813,18 @@ R3VAR r3_rmax, 2
 R3VAR r3_pln, 2
 R3VAR r3_vb, 2
 R3VAR r3_op, 2
-R3VAR r3_fp, 2
-R3VAR r3_n, 2
 R3VAR r3_fi, 2
 R3VAR r3_fend, 2
 R3VAR r3_ylim, 2
 R3VAR r3_cl, 2                      ; the chains' corners
 R3VAR r3_cr, 2
 R3VAR r3_cn, 2
-R3VAR r3_fkp, 2
 R3VAR r3_ly1, 2                     ; the edges' bottom rows
 R3VAR r3_ry1, 2
 %if R3_P16
  R3FMT
 R3VARF r3_cvtp, 2
 %endif
-R3VAR r3_fc, 2
 R3VAR r3_bend, 2
 R3VAR r3_y, 2
 R3VAR r3_move, 2                    ; the dust step (r3_dsh's move)
