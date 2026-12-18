@@ -151,9 +151,7 @@ nv_sitet:
     pop bx
     jc .x
     xor bh, bh
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     cmp byte [es:SYP + si + 5], NVK_NEBULA
     jbe .x
     mov al, [es:SYP + si + 9]
@@ -196,9 +194,7 @@ nv_sitet:
 ; recording LOST. nv_sitet's and nv_kwork's. ES = STATE. Clobbers AX BX CX SI
 nv_sspend:
     xor bh, bh
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     or byte [es:SYP + si + 9], SIF_SPENT
     mov ah, [es:SYP + si + 11]  ; THE TABLE: the id SPENT (3)
     test ah, SI_RT

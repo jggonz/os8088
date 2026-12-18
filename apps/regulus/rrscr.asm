@@ -81,6 +81,36 @@ nv_poll:
     pop ax
 .no:
     ret
+; (the release size pass, 2026-12-18) sequences the screens repeated, once
+; each. DS = ours; the flags are the last instruction's, as inline
+nv_esfuel:                      ; ES = STATE; ZF=0 a run's place sells fuel
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    ret
+nv_esenemy:                     ; ES = STATE; ZF=0 an enemy present
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:FS_flags], FSF_ENEMY
+    ret
+nv_esrun:                       ; ES = STATE; ZF=0 the scenario is a RUN's
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    ret
+nv_espod:                       ; ES = STATE; SI = AX = [nv_podi] x FST_SIZE
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_podi]
+    mov ah, FST_SIZE
+    mul ah
+    mov si, ax
+    ret
+nv_esgi:                        ; ES = STATE; AL = [nv_gi]
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_gi]
+    ret
+nv_si16:                        ; SI = BX x 16. CL 4
+    mov si, bx
+    mov cl, 4
+    shl si, cl
+    ret
 ; sc_door - SELFTEST, the EXPANDER's door for a host (18.9; the spine never
 ; calls it): BL = RRT_TK_POI or RRT_TK_HAIL, BH = a POI of the record in
 ; STATE -> nv_tfind's answer, AX = the entry's offset in MODELS

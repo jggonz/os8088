@@ -1152,9 +1152,7 @@ tr_here:
     jb .s2
     jmp .se
 .s2:
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     add si, RRST_SYS + 16
     cmp byte [es:si + 5], TR_KSTATION
     je .s3
@@ -1363,6 +1361,14 @@ tr_legk:
 .x:
     ret
 
+; tr_gitem - (size pass) BX = [tr_gi], DX = its item (tr_item's byte)
+tr_gitem:
+    mov bl, [tr_gi]
+    xor bh, bh
+    mov dl, [tr_item + bx]
+    xor dh, dh
+    ret
+
 ; tr_good - [tr_gi]'s record at station [tr_ks] into tr_out (rrship._roles
 ; and here_market: the role, the stock left, the units it takes, the net,
 ; the ask, the bid)
@@ -1408,10 +1414,7 @@ tr_good:
     inc bx
     jmp short .fk
 .nf:
-    mov bl, [tr_gi]             ; none fits: legal[mix(sysseed, item) mod n]
-    xor bh, bh
-    mov dl, [tr_item + bx]
-    xor dh, dh
+    call tr_gitem               ; none fits: legal[mix(sysseed, item) mod n]
     mov ax, [tr_sys]
     call tr_mix
     xor dx, dx
@@ -1439,10 +1442,7 @@ tr_good:
     mov dh, TR_NOCAP            ; (contraband STOCK_C, a demanded good 0);
     cmp al, R_P                 ; THE CAP: TRADES CAP_T, DEMANDS CAP_D
     jne .r1
-    mov bl, [tr_gi]
-    xor bh, bh
-    mov dl, [tr_item + bx]
-    xor dh, dh
+    call tr_gitem
     mov ax, [tr_seed]
     call tr_mix
     mov dl, al
@@ -1649,10 +1649,7 @@ tr_surf:
     call tr_bit
     test ax, [tr_hav]
     jz .w
-    mov bl, [tr_gi]             ; SOLD: R_P, its stock
-    xor bh, bh
-    mov dl, [tr_item + bx]
-    xor dh, dh
+    call tr_gitem               ; SOLD: R_P, its stock
     mov ax, [tr_seed]
     call tr_mix
     and al, TR_SFSX

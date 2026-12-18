@@ -1451,9 +1451,7 @@ nv_texp:
 .n:
     cmp bl, [es:SY + 3]
     jae .n3
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     mov al, [es:SYP + si + 5]
     cmp al, NVK_PLANET
     jne .n1

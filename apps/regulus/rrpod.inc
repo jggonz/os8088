@@ -28,8 +28,7 @@ SCP_PEND    equ SCP_PODS + RRPOD_N * RRPOD_ENT
 
 ; nv_pods - every SYSTEM frame (sc_frame). Clobbers everything but DS
 nv_pods:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call nv_esrun
     jz .x
     push es
     mov es, [rr_ctx + RRC_SCENE]
@@ -235,8 +234,7 @@ nv_pldel:
 ; (12.10.10.1: TOO FAST, TOO FAR, ENEMY NEAR - TO SALVAGE - or NOTHING TO
 ; SALVAGE; nothing while a load's animation runs)
 nv_ksalv:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call nv_esrun
     jz .x
     push es
     mov es, [rr_ctx + RRC_SCENE]
@@ -1183,11 +1181,7 @@ nv_hrng:
 ; scan says what R gives. A READING: nothing is taken.
 ; Clobbers AX BX CX DX SI ES; DI advanced
 nv_flive:
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_podi]
-    mov ah, FST_SIZE
-    mul ah
-    mov si, ax
+    call nv_espod
     add si, FS_thing
     xor ax, ax
     mov [nv_fsc], ax
@@ -1251,11 +1245,7 @@ nv_flive:
 ; (ours), DS = ours: db RRT_F_CARGO, '4 ORE  8T', 0 a stack. Clobbers AX BX
 ; CX DX SI; DI advanced
 nv_plive:
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_podi]
-    mov ah, FST_SIZE
-    mul ah
-    mov si, ax
+    call nv_espod
     add si, FS_thing
     cmp byte [es:si + FST_tkind], FTK_POD
     jne .x

@@ -650,8 +650,8 @@ nv_mrow:
     call nv_gstr
     mov byte [nv_link2], NVC_LAB
 .c:
-    mov es, [rr_ctx + RRC_STATE]    ; (F1, 17.12.1) A RUN'S: the place's
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; subspace COST in cells 10-11
+    call nv_esfuel              ; (F1, 17.12.1) A RUN'S: the place's
+                                ; subspace COST in cells 10-11
     jz .e                           ; (rrnav.place_cost), the row in the
     mov bl, [nv_mrw]                ; warning ink when the tank is short of
     cmp bl, [es:NV + NVB_HERE]      ; it, a station's too (F2, 17.8.2: a J
@@ -747,8 +747,8 @@ nv_minfo:
     call nv_scat
     mov ax, NVC_VAL << 8 | 0
     call .ln
-    mov es, [rr_ctx + RRC_STATE]    ; (17.8.2) A RUN'S CHOICE PAST THE TANK:
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; the JMP line reads OUT OF
+    call nv_esfuel              ; (17.8.2) A RUN'S CHOICE PAST THE TANK:
+                                ; the JMP line reads OUT OF
     jz .jm                          ; REACH in the warning ink (the row's
     mov bl, [nv_mcho]               ; ink, 17.12.1, is the list's; this is
     cmp bl, [es:NV + NVB_HERE]      ; the words - RNG's 12 cells at most)
@@ -1658,9 +1658,7 @@ nv_fmap:
     push cx
     push bx
     mov es, [rr_ctx + RRC_STATE]
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     mov al, [es:SYP + si + 5]
     mov dl, [es:SYP + si + 9]
     call nv_msitg               ; (22.3) a SITE: its own marker, SI, AH
@@ -1721,8 +1719,7 @@ nv_fmap:
 ; round it in HOT, a SHAPE, so a 1bpp card reads it as every other one does.
 ; Clobbers all but DS BP
 nv_mtgt:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    call nv_esfuel
     jz .x
     mov al, bl
     mov ah, [es:RRST_RUN + RRRN_NODE]
@@ -1755,9 +1752,7 @@ nv_kmap:
     jne .ng
     call nv_grun
     jc .x
-    mov byte [nv_gal], 1
-    mov byte [nv_mst], 0
-    ret
+    jmp ..@nv_togal             ; (the galaxy map, whole: rrscrm.inc)
 .ng:
     cmp ah, RRKY_LOG            ; L: the LOG page (24.13), Esc back here
     jne .nl

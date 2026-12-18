@@ -736,15 +736,17 @@ nv_klog:
     call nv_ltpoi
     inc ax
     mov [nv_mwant], al
-    mov byte [nv_gal], 0
+..@nv_tomap:                    ; (size pass: nv_kgal's tail too) the system
+    mov byte [nv_gal], 0        ; map, whole, this frame
+..@nv_mst0:
     mov byte [nv_mst], 0
     ret
 .ng:
     inc ax
     mov [nv_gwant], al
+..@nv_togal:                    ; (nv_kmap's tail too)
     mov byte [nv_gal], 1
-    mov byte [nv_mst], 0
-    ret
+    jmp short ..@nv_mst0
 .mv:
     mov dl, 1                   ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 50h                 ; Down
