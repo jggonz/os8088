@@ -276613,7 +276613,8 @@ sixteenths of a pixel per tick. These are game settings.
 Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
-Neon Bay. Ferry Point GT ships as FERRY.VRC. After a finish Enter advances to the garage
+Neon Bay. Ferry Point GT, Afterhours V8 and Washout Rally ship in
+FERRY.VRC, NIGHT.VRC and WASHOUT.VRC respectively. After a finish Enter advances to the garage
 for the next circuit and R retries with the same car. On external courses
 the shoulder ends at the harbour rail. A car centre must remain on
 the road or within two cells of it along either grid axis. Hitting
@@ -276658,11 +276659,22 @@ for The Wire (§92). File reads occur only between races (§53.1).
 | 18 | Word count of ordered gates, 3..20, including finish |
 | 20 | Pairs of words x=16..751 and y=36..495, last (320,112) |
 | 100 | Eight word lengths of the compressed VGA bands in order |
+| 116 | VGA effect byte. 0 standard, 1 headlamps, 2 dirt and spray |
+| 117 | First of two consecutive fork gates, one-based. Zero disables |
+| 118 | Word alternate x for both fork gates, west of the primary targets |
 | 128 | 76 RGB DAC triplets, slots 116..191, six bits per component. The last four animate |
 | 512 | 6,144 tile IDs in row order from the v1 Volt atlas, shared by all adapters |
 | 6656 | Eight consecutive §20.13 LZ4 streams, each exactly 768×64 bytes after expansion |
 
-Writers zero unused header bytes. The XT reads the prefix only. VGA checks
+Writers zero unused header bytes. VRC1 files with no extensions work
+unchanged. The seven formerly unused road tiles 113..119 are reserved
+for wet surfaces. A ford limits speed to the car's rough-ground ceiling
+plus 16. Standard road is 0..112, jumps 120..127 and verge 128..255.
+The fork replaces neither the approach nor the finish. Both branches
+visit the same two gate numbers at the same y positions. The driver can
+take either line. Odd-numbered rivals aim for the alternate x. On VGA
+index 165 is the tire ink, 169 is pavement, 170 and 171 light it,
+172 and 179 are the HUD ground and text. The XT reads the prefix only. VGA checks
 the stream boundaries and decodes each band into its own 48 KB view of
 one reusable 384 KB claim. Failure skips the file. No course supplies code,
 pointers or executable map tokens. Release the input and scenery claims
