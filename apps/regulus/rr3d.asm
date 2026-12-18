@@ -7038,30 +7038,26 @@ r3_fillbox:
     xor ch, ch
     mov bp, cx                      ; BP = rows
     xor ax, ax
-%if R3_P16                         ; PLANAR: the odd byte decided once a box,
-    shr bx, 1                       ; not once a row (BX = words)
-    jnc .row
-.ro:
+%if R3_PG                          ; A PAGE: the odd byte decided once a box,
+    shr bx, 1                       ; not once a row (BX = words) - the card's
+    jnc .row                        ; rows too (R3DK: a row's SHR, ADC and REP
+.ro:                                ; STOSB of none were 25 cycles of its 80)
     mov cx, bx
     rep stosw
     stosb
     add di, dx
+ %if R3_HC
+    jns .ko                         ; (the bank step's wrap, as below)
+    sub di, R3_HWRAP
+.ko:
+ %endif
     dec bp
     jnz .ro
     jmp short .rx
 %endif
 .row:
     mov cx, bx
-%if R3_P16
     rep stosw
-%elif R3_PG
-    shr cx, 1
-    rep stosw
-    adc cx, cx                      ; (REP STOSW keeps SHR's carry)
-    rep stosb
-%else
-    rep stosw
-%endif
     add di, dx
 %if R3_HC
     jns .k                          ; the card: the bank step's wrap (R3HSTEP;
