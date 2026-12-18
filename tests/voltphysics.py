@@ -178,8 +178,15 @@ if __name__ == '__main__':
         race.step(GAS, 46)
         assert race.get('vr_speed') == race.get('vr_max')
         race.reset(4)
-        race.put('sy', 48, size=2)
+        race.put('sy', 64, size=2)
         race.step(GAS, 22)
         assert race.get('vr_speed') == race.get('vr_rough')
         tunes.add(tuple(race.get(k) for k in ('vr_max','vr_accel','vr_rough')))
     assert len(tunes) == 8
+    race.reset(4)
+    race.put('heading',4)
+    race.step(GAS,70)
+    assert 152 <= race.get('sy',size=2) < 176, 'harbor rail'
+    race.put('heading',12)
+    race.step(GAS,20)
+    assert race.get('sy',size=2)<145, 'steer back from quay'

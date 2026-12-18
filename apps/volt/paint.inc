@@ -3,6 +3,7 @@
     %include "volt/art/vga.inc"
     %include "volt/art/terrain-vga.inc"
     %include "volt/art/extra-dac.inc"
+    %include "volt/art/coast.inc"
     vp_colors db 14,13,11,10,13
 %elif MODE = FSXM_HERC
     %include "volt/art/herc.inc"
@@ -54,7 +55,7 @@ paint_palette:
     out dx,al
     inc dx
     mov si,vp_dac
-    mov cx,dac_end-vp_dac
+    mov cx,vp_colors-vp_dac
 .dac:
     lodsb
     out dx,al
@@ -200,6 +201,7 @@ stamp:
 %endif
     mov di,[obj_x]
 %if MODE = FSXM_VGA13
+    sub ax,16
     mov cx,400
     mul cx
     add ax,vp_cars
@@ -314,8 +316,12 @@ draw_model:
     jl .out
     mov bp,bx
     ; A grounded contact patch separates the body from the road.
+    add word [obj_x],4
+    add word [obj_y],7
     mov ax,24
     call stamp
+    sub word [obj_x],4
+    sub word [obj_y],7
     sub [obj_y],bp
     mov si,[obj_idx]
     shr si,1
@@ -335,16 +341,15 @@ draw_model:
     xor ah,ah
     mov cx,900
     mul cx
-    mov dx,ax
+    mov di,ax
     mov ax,320
-    mov di,dx
     mul word [obj_y]
     add ax,[obj_x]
-    xchg ax,di
-    mov cx,ax
-    mov ah,[vr_stun+si]
+    mov cl,[vr_stun+si]
+    mov si,di
+    mov di,ax
+    mov ah,cl
     and ah,2
-    mov si,cx
     jmp .blit
 .out:
     ret
@@ -387,4 +392,127 @@ draw_model:
     mov word [es:di+654],0e0eh
     ret
 field db 0,2,3,7
+%endif
+
+%ifdef PKG_MEGA
+; A braking or steering tyre lays a pair of short marks. Queue in world
+; coordinates once per physics step. Clean road replaces them after 32
+; steps, independent of presentation rate. No writes to the source art.
+track_head dw 0
+last_heading db 0
+rubber_x times 32 dw 0
+rubber_y times 32 dw 0
+rubber_dx times 32 dw 0
+rubber_dy times 32 dw 0
+tyre_sample:
+    mov bx,[track_head]
+    mov word [rubber_x+bx],0
+    add word [track_head],2
+    and word [track_head],62
+    mov al,[heading]
+    xchg al,[last_heading]
+    cmp byte [altitude],0
+    jne .done
+    cmp byte [vr_speed],48
+    jb .done
+    cmp al,[heading]
+    jne .skid
+    test byte [controls],2
+    jz .done
+.skid:
+    mov ax,[sx]
+    mov [rubber_x+bx],ax
+    mov ax,[sy]
+    mov [rubber_y+bx],ax
+    ; Normal to the heading, four pixels either side of the centre.
+    xor di,di
+    mov si,di
+    mov cl,64
+    push bx
+    call vr_vector
+    pop bx
+    mov al,ah
+    cbw
+    mov [rubber_dy+bx],ax
+    mov al,dh
+    cbw
+    neg ax
+    mov [rubber_dx+bx],ax
+.done:
+    ret
+tyre_paint:
+    push bp
+    mov si,62
+    mov bp,0a5a5h
+    cmp byte [course],4
+    je .each
+    mov bp,0101h
+.each:
+    mov ax,[rubber_x+si]
+    sub ax,[cam_x]
+    sub ax,5
+    cmp ax,309
+    ja .next
+    mov bx,ax
+    mov ax,[rubber_y+si]
+    sub ax,[cam_y]
+    sub ax,13
+    cmp ax,181
+    ja .next
+    mov cx,320
+    mul cx
+    add ax,bx
+    add ax,13*320+5
+    mov di,ax
+    mov ax,[rubber_dy+si]
+    imul cx
+    add ax,[rubber_dx+si]
+    add di,ax
+    call .mark
+    sub di,ax
+    sub di,ax
+    call .mark
+.next:
+    sub si,2
+    jnc .each
+    pop bp
+    ret
+.mark:
+    mov [es:di],bp
+    mov [es:di+320],bp
+    ret
+
+; Rotate the four glint inks without touching the other DAC registers.
+tide_phase db 0
+tide:
+    cmp byte [course],4
+    jne .done
+    mov al,[steps]
+    and al,12
+    cmp al,[tide_phase]
+    je .done
+    mov [tide_phase],al
+    mov bl,al
+    mov dx,03c8h
+    mov al,188
+    out dx,al
+    inc dx
+    mov cx,4
+.rgb:
+    mov al,bl
+    shr al,1
+    shr al,1
+    mov ah,3
+    mul ah
+    mov si,ax
+%rep 3
+    mov al,[coast_dac+72*3+si]
+    out dx,al
+    inc si
+%endrep
+    add bl,4
+    and bl,12
+    loop .rgb
+.done:
+    ret
 %endif

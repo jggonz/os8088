@@ -203,3 +203,28 @@ title now expands into the map buffer before the selected map loads.
 Shifts zero and two were already in the image, so the smooth renderer
 only needs to generate one and three. The full-detail mirror now sets
 the 16 KB scratch requirement.
+
+## Drawing the harbor
+
+![The indexed Ferry Point world](../apps/volt/art/ferry.png)
+
+A course-wide image gives each bend its own scenery. Reusing the XT
+tile vocabulary for the VGA image left room for just seven more road
+tiles and no more verge tiles. Instead the 256-color edition draws a
+320-pixel slice of the indexed scene per scanline. Water highlights
+cycle four palette entries. The course image stays clean. Turning or
+braking at speed writes two marks into a 32-step history, projected
+behind the cars on each presentation. They disappear over a straight
+or during a jump as the history fills with empty entries.
+
+The large image introduced a second constraint. The standard eager
+PARTS loader stages an entire carve in conventional memory. The five
+art parts total 568,320 bytes before rounding, so we fetch them in
+sequence and ask the standard to lift each above 1 MB. Two 192 KB
+halves supply the eight 64-line windows. Each one uses a selector
+granted by SEG_SUB. The other three parts hold the profiles and cars.
+The two halves cost 54,297 bytes packed together on disk. All four
+editions fit on the 360 KB image at 163 of 354 clusters.
+
+The other circuits remain tile-based. The [course recipe](../apps/volt/art/README.md#authoring-a-course)
+describes the route, palette and bank limits for the next scene.

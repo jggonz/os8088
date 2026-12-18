@@ -24797,10 +24797,10 @@ VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
 $(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc apps/volt/art/terrain-herc.inc
-$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc \
+$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc apps/volt/art/coast.inc \
                        apps/os88parts.inc apps/os88partsbody.inc
-VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin)
-$(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png | $(BUILD)
+VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin harbor0.bin harbor1.bin)
+$(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png apps/volt/art/ferry.png | $(BUILD)
 	python3 tools/voltpack.py $* $@
 $(VOLT_BINS): | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm

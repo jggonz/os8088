@@ -276612,7 +276612,10 @@ Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The five 768×512 courses are Dock Run, Ridge Cut, Pine Pass, Neon
 Bay and Ferry Point GT. After a finish Enter advances to the garage
-for the next circuit and R retries with the same car.
+for the next circuit and R retries with the same car. At Ferry Point
+the shoulder ends at the harbour rail. A car centre must remain on
+the road or within two cells of it along either grid axis. Hitting
+the rail stops the car and the driver can steer away in place.
 A fast approach to a striped launch pad carries the car above traffic.
 In VOLTCGA, C cycles the display palette on the title or during play,
 including pause. The default uses bright green, red and yellow on black.
@@ -276638,9 +276641,9 @@ claim fails, rendering proceeds in the offered framebuffer.
 VGA clips the outer tiles to the exact viewport. For Ferry Point GT
 the 8×8 grid still decides grip, launches and the title map. VGA draws
 the corresponding indexed scenery at pixel resolution. VOLTMEGA uses
-a movable PARTS carve (§20.12) with eight bands of 64 rows, two banks
-of four 16-heading cars (30×30) and a garage sheet. The carve belongs
-to the window. No filesystem access occurs during a race. Emulated CGA without
+five movable compressed PARTS (§20.12) with two groups of four 64-row bands, two banks
+of four 16-heading cars (30×30) and a garage sheet. Load each into
+high memory where available. The five claims belong to the window. No filesystem access occurs during a race. Emulated CGA without
 native wrap repaints the viewport when it moves. Race exit resets the
 start address before the title or desktop takes over.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).

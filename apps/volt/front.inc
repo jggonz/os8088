@@ -57,6 +57,7 @@ glyph:
     shl ah,1
     sbb al,al
     and al,[ink]
+    xor al,[ground]
     stosb
     dec cl
     jnz .vga_bit
@@ -350,6 +351,13 @@ draw_hud:
     xor bx,bx
     xor dx,dx
     mov byte [ink],14
+    cmp si,running
+    jne .standard
+    cmp byte [course],4
+    jne .standard
+    call ferry_hud
+    ret
+.standard:
     mov cx,40
 .char:
     cmp cx,35
@@ -509,4 +517,38 @@ logo:
     %include "volt/art/title-cga.inc"
 %else
     %include "volt/art/title-vga.inc"
+%endif
+
+%ifdef PKG_MEGA
+ground db 0
+ferry_hud:
+    mov al,[lap_digit]
+    mov [harbor_lap],al
+    mov al,[rank_digit]
+    mov [harbor_rank],al
+    mov al,[ammo_digit]
+    mov [harbor_ammo],al
+    mov ax,[flight]
+    mov [harbor_air],ax
+    mov al,[flight+2]
+    mov [harbor_air+2],al
+    mov ax,[running+1]
+    mov [harbor_driver],ax
+    ; The XOR in glyph composes the foreground with the green ground.
+    mov byte [ground],172
+    LINE 0,0,harbor,31
+    mov byte [ground],0
+    mov di,2560
+    mov ax,0b3b3h
+    mov cx,160
+    rep stosw
+    ret
+harbor db ' FERRY POINT GT '
+harbor_driver db 'P1 L'
+harbor_lap db '1/3 P'
+harbor_rank db '1/4 RKT '
+harbor_ammo db '5 '
+harbor_air db '   '
+    times 40-($-harbor) db ' '
+    db 0
 %endif

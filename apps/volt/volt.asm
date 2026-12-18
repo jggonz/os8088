@@ -2,7 +2,9 @@
 %include "os88api.inc"
 %ifdef PKG_MEGA
     OS88_HEADER 'Volt Rally', entry, OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
-    %define OP_ONMOVE bind_art
+    %define OP_ONMOVE art_moved
+    %define OP_WANT_HIFETCH
+    %define OP_NO_LAZYOK
     %include "os88parts.inc"
 %else
     OS88_HEADER 'Volt Rally', entry, 0, OS88_HIGH | OS88_HIGHMEM
@@ -34,12 +36,9 @@
 entry:
 %ifdef PKG_MEGA
     push es
-    call op_load
+    call load_art
     pop es
     jc .return
-    call bind_art
-    mov al,OP_CARVE
-    call op_movable
 %endif
     mov si, template
     call OSAPI_WM_CREATE
@@ -342,6 +341,17 @@ start:
     mov word [page_base],0
     call scroll_reset
 %ifdef PKG_MEGA
+    mov word [track_head],0
+    mov byte [tide_phase],0
+    push es
+    push ds
+    pop es
+    mov di,rubber_x
+    xor ax,ax
+    mov cx,32
+    rep stosw
+    pop es
+    mov byte [last_heading],0
     mov byte [armed],1
     call save_positions
 %endif
@@ -413,6 +423,9 @@ simulate:
     inc word [last_tick]
 %endif
     call race_tick
+%ifdef PKG_MEGA
+    call tyre_sample
+%endif
     inc word [steps]
     cmp byte [finished],0
     jne .finish
@@ -474,6 +487,9 @@ read_controls:
     ret
 
 present:
+%ifdef PKG_MEGA
+    call tide
+%endif
 %if MODE = FSXM_CGA320
     ; On the cached course all composition is in RAM. Use the time
     ; before retrace to finish both halves of each vehicle.
@@ -528,6 +544,9 @@ present:
 
 draw_view:
     call follow
+%ifdef PKG_MEGA
+    call tyre_paint
+%endif
     call paint_sprites
 %if MODE = FSXM_CGA320
     cmp byte [road_fine],0
@@ -572,30 +591,98 @@ pending db 0
     OS88_BSS 16384
 %endif
 %ifdef PKG_MEGA
-; Cache all selectors before entering FSX. The standard rebinds the
-; carve before calling this hook if a compaction moves our artwork.
-bind_art:
+; Fetch separately so each conventional staging claim can move above
+; 1 MB before the next read. Never read a disk or claim memory in FSX.
+load_art:
+    call OSAPI_CPU_INFO
+    test ah,CPU_F_PM
+    jz .real
+    call op_load
+    jc .out
+    xor cx,cx
+    xor di,di
+    mov si,op_table+OP_T_ROWS
+.total:
+    call op_pkx
+    add cx,ax
+    adc di,dx
+    add si,OP_ROW
+    cmp si,op_table+OP_T_ROWS+5*OP_ROW
+    jb .total
+    mov dx,di
+    call OSAPI_FS_OP
+    pushf
+    xor ax,ax
+.fetch:
     push ax
-    push bx
-    xor bx,bx
-.next:
-    mov ax,bx
-    shr ax,1
-    call op_seg
-    mov [assets+bx],ax
-    add bx,2
-    cmp bx,ASSETS*2
-    jb .next
-    pop bx
+    call op_fetch
     pop ax
+    jc .end
+    call op_movable
+    inc ax
+    cmp ax,5
+    jb .fetch
+    call art_moved
+    ; Fixed selectors follow their parent even if it moves (§50.6.11).
+    xor di,di
+.band:
+    mov ax,di
+    mov cl,3
+    shr ax,cl
+    add al,3
+    call op_seg
+    mov dx,ax
+    mov ax,di
+    and ax,6
+    mov cl,9
+    shl ax,cl
+    mov bx,ax
+    shl ax,1
+    add ax,bx                   ; (band % 4) * 3072 paragraphs
+    mov cx,3072
+    mov bl,SEG_SUB
+    call OSAPI_SEG
+    jc .end
+    mov [ferry_seg+di],dx
+    add di,2
+    cmp di,16
+    jb .band
+    clc
+.end:
+    pop ax
+    pushf
+    test al,1
+    jnz .kept
+    xor cx,cx
+    xor dx,dx
+    call OSAPI_FS_OP
+.kept:
+    popf
+.out:
     ret
-ASSETS equ 3
-assets:
+.real:
+    clc                         ; launch will explain the required edition
+    ret
+art_moved:
+    xor al,al
+    call op_seg
+    mov [cars_seg],ax
+    mov al,1
+    call op_seg
+    mov [cars_seg+2],ax
+    mov al,2
+    call op_seg
+    mov [portrait_seg],ax
+    ret
 cars_seg times 2 dw 0
 portrait_seg dw 0
-    OS88_PARTS_BEGIN ASSETS
-%rep ASSETS
-    OS88_PART OP_ASSET, OP_COMP
+ferry_seg times 8 dw 0
+    OS88_PARTS_BEGIN 5
+%rep 3
+    OS88_PART OP_ASSET, OP_LAZY | OP_COMP
+%endrep
+%rep 2
+    OS88_PART OP_ASSET, OP_BIG | OP_LAZY | OP_COMP
 %endrep
     OS88_PARTS_END
     OS88_BSS OP_BSS

@@ -309,6 +309,10 @@ vr_drive:
     call vr_move
     jnc .done
     mov byte [vr_speed+si],0
+    or si,si
+    jnz .done
+    mov word [vr_vx],0
+    mov word [vr_vy],0
 .done:
     ret
 
@@ -354,6 +358,37 @@ vr_move:
     jb .edge
     cmp ax,495
     ja .edge
+    cmp byte [course],4
+    jne .ok
+    cmp si,4
+    je .ok
+    ; The quay is two cells wide. The 16-pixel world inset above
+    ; makes all four lookups safe. Rockets can cross the rail.
+    push ax
+    mov bx,[sx+di]
+    mov cl,3
+    shr bx,cl
+    and ax,-8
+    mov cx,12
+    mul cx
+    add bx,ax
+    add bx,[vr_map]
+    pop ax
+    cmp byte [bx],128
+    jb .ok
+    cmp byte [bx-2],128
+    jb .ok
+    cmp byte [bx+2],128
+    jb .ok
+    cmp byte [bx-192],128
+    jb .ok
+    cmp byte [bx+192],128
+    jb .ok
+    mov ax,[vr_before+di]
+    mov [sx+di],ax
+    stc
+    ret
+.ok:
     mov [sy+di],ax
     clc
     ret

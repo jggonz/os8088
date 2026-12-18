@@ -245,31 +245,48 @@ def mega(package, course, replay=False):
         def shot(self, label):
             save(self.capture(), package + label)
 
-        def record(self):
-            # Read completed presentations and retain guest tick spacing.
+        def record(self, name, end):
+            # Sample at most every three quarter ticks. Preserve guest pacing
+            # when a capture spans several updates. Shrink doubled VGA pixels.
             frames, times = [], []
-            previous = self.value('frames', 2)
-            while self.value('steps', 2) < 130:
-                assert Q.acted(self, lambda: self.value('frames', 2) != previous,
-                               what='next presentation', poll=.002)
-                previous = self.value('frames', 2)
-                times.append(round(self.value('quarters', 2)*100/72.826))
-                frames.append(self.capture())
-            delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [300]
-            frames[0].save(BUILD / 'voltmega.gif', save_all=True, loop=0,
+            previous = self.value('quarters', 2)
+            while self.value('steps', 2) < end:
+                assert Q.acted(self, lambda: self.value('quarters', 2)-previous >= 3,
+                               what='next sample', poll=.002)
+                previous = self.value('quarters', 2)
+                times.append(round(previous*100/72.826))
+                frames.append(self.capture().resize((320,200),Image.Resampling.NEAREST))
+            delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [50]
+            frames[0].save(BUILD / name, save_all=True, loop=0,
                            duration=delays, append_images=frames[1:])
-            print(len(frames), 'QEMU captures')
+            print(name, len(frames), 'QEMU captures',flush=True)
 
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
         m = Machine(Path(tmp), 0, app=package, filename='VOLTMEGA.O88',
                     disk=str(BUILD / 'volt.img'))
         try:
+            assert Q.acted(m, lambda: m.value('window',2) != 0, secs=20,
+                           what='artwork and launch window')
+            for name,count in [('cars_seg',2),('portrait_seg',1),('ferry_seg',8)]:
+                raw = m.readseg(m.seg,m.sy[name],2*count)
+                bases = [m.sel_base(int.from_bytes(raw[i:i+2],'little'))
+                         for i in range(0,len(raw),2)]
+                assert min(bases)>=0x100000, (name,bases)
+                print(name, [hex(base) for base in bases],flush=True)
             m.press('ret')
             m.shot('-title')
             m.press('ret')
             assert m.value('phase') == 4
             m.shot('-garage')
+            if replay:
+                cards = []
+                for car in range(8):
+                    assert m.value('model') == car
+                    cards.append(m.capture())
+                    m.press('right')
+                cards[0].save(BUILD / 'garage.gif',save_all=True,loop=0,
+                              duration=850,append_images=cards[1:])
             m.press('left')
             assert m.value('model') == 7
             m.press('ret')
@@ -286,7 +303,8 @@ def mega(package, course, replay=False):
             assert Q.acted(m, lambda: m.value('phase') == 1, what='race')
             assert m.value('canvas',2), 'VGA staging allocation'
             if replay:
-                m.record()
+                m.record('voltmega.gif', 125)
+                m.record('quay.gif', 250)
                 return
             first = m.value('frames', 2), m.value('steps', 2)
             x, y = m.value('cam_x', 2), m.value('cam_y', 2)

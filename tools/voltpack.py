@@ -7,6 +7,14 @@ ART = Path('apps/volt/art')
 
 
 def part(name):
+    if name in ('harbor0','harbor1'):
+        start = int(name[-1])*4
+        return b''.join(part('ferry'+str(i)) for i in range(start,start+4))
+    if name.startswith('ferry'):
+        top = int(name[5:])*64
+        with Image.open(ART/'ferry.png') as im:
+            assert im.mode == 'P' and im.size == (768,512) and 0<=top<=448
+            return im.crop((0,top,768,top+64)).tobytes()
     if name == 'garage':
         with Image.open(ART/'garage.png') as im:
             assert im.mode == 'P' and im.size == (144,416)

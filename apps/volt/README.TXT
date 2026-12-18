@@ -10,7 +10,8 @@ use yellow for your car. The classic cyan and magenta set uses white.
 Press Enter in the window. Tab selects a circuit. D runs a demo.
 Enter opens the garage. Left and Right choose a car. Enter starts.
 Up accelerates, Down brakes, Left and Right steer.
-Your car is white on mono with a gold pointer on VGA. Hit rivals flash while stopped.
+On mono, drive the white car. On VGA, follow the gold pointer.
+If you hit the harbor rail, turn away before accelerating again.
 Space fires forward. Stay on the road and pass the gates in order.
 Hit a striped ramp at speed to fly over traffic. Look for AIR in the HUD.
 Each lap has two ramps. The small map on the title shows their locations.
