@@ -3844,6 +3844,12 @@ SOAK = [
         "play on to the end with the same digest at every revision",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/byteopoly.img", "build/os8088.img")),
+    Row("voltaudio", "soak", py("tests/voltaudio.py"), 50.8,
+        "Volt Rally (§145.2) on the Sound Blaster 5150: catch duplicate or "
+        "misassigned scores, silent effects, lost pause position and leaked "
+        "OPL claims on partial refusal, finish, retry and exit",
+        needs=("marty", "pil", "nasm"),
+        wants=("build/volt360.img", "build/os8088-360.img", "build/sound.bin")),
     Row("voltcga", "soak", py("tests/volt.py", "voltcga"), 23.3,
         "Volt Rally CGA color: drive, pause, jump, scroll, finish and advance from Dock Run",
         needs=("marty", "pil"), wants=("build/volt360.img", "build/os8088-360.img")),

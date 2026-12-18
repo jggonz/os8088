@@ -408,3 +408,39 @@ scroll buffers are still directly addressable. Both the Hercules and
 VGA packages compress in place. `make voltdisk volt-wire` produced 284
 clusters on 360 and 720 KB media and 562 on both larger sizes. All
 seven archives verified.
+
+### Recording the seven races
+
+The [video gallery](https://github.com/jggonz/os8088/pull/500) uses
+the VGA game running under QEMU with SB16 and AdLib devices. The
+[recorder](../tests/voltreplay.py) timestamps the frames against the
+sample count from QEMU's OPL output. Each clip starts with the course
+selector. The computer steers while the recorder taps Space. The encoder
+matches the level across clips and fades the final second. All sound
+comes from the running guest.
+
+After building the game and system disks with `make voltdisk build/mega.img`,
+run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
+AAC available. For one track, append its number from 0 to 6. The MP4s
+stay under `build/volt-video/`. The finished files have 640×400 H.264
+video at 30 fps and 44.1 kHz stereo AAC.
+
+The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
+MartyPC's 4.77 MHz 5150 with Sound Blaster. Every circuit used all
+eight voices. These counts cover active play on color CGA.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.008 | 50 | 55 |
+| Ridge Cut | 3.008 | 49 | 55 |
+| Pine Pass | 3.009 | 50 | 54 |
+| Neon Bay | 3.008 | 51 | 55 |
+| Ferry Point GT | 3.008 | 50 | 54 |
+| Afterhours V8 | 3.007 | 51 | 55 |
+| Washout Rally | 3.008 | 50 | 55 |
+
+Deliberately expecting the next circuit's score failed on Ferry Point.
+The corrected check also samples the isolated music, effects and silence,
+tracks pause position, tests a busy FM channel and checks release on
+finish and exit. The three XT display tests check speaker fallback.
+Physical Sound Blaster hardware remains untested.

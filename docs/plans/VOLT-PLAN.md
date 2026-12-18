@@ -104,7 +104,11 @@ for replay links, timing and disk checks.
 - [x] Rework the seven songs with guitar riffs, sustained leads and
   snare fills. Compare a recorded mix with the Amiga menu reference.
   Check that race signals yield the shared chord voice back to music.
-- [ ] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
+- [x] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
   heapcheck, audio checks, budget-check and test-full.
-- [ ] Record all seven races with sound from the guest. Check audiovisual
+- [x] Record all seven races with sound from the guest. Check audiovisual
   timing, channel release and active XT simulation and presentation rates.
+
+The [recordings and measurements](../HOW-VOLT-WAS-BUILT.md#recording-the-seven-races)
+cover all seven circuits. Eight scoped checks passed. The full suite had
+79 passes and five skips for unavailable C and PageDesk prerequisites.
