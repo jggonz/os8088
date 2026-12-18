@@ -140,11 +140,18 @@ def _says(rec):
     """The panel's numbers for an engine record (rrsim Rec of a mount):
     DAMAGE, RATE, RANGE, NRG, SPEED, DPS as rrship.item_panel words them."""
     t = lambda x: '%d.%d' % (x // 10, x % 10)
-    out = ['DAMAGE %d' % rec.dmg, 'RATE %s/S' % t(364 // rec.cool),
-           'RANGE %sKM' % t(rec.range * 64 // 100),
-           ('NRG %d/SHOT' % rec.energy) if rec.energy else 'NO NRG',
-           ('SPEED %dM/S' % (rec.speed * 3641 // 200)) if rec.speed else 'INSTANT HIT']
-    return out, 'DPS %s' % t(min(65535, rec.dmg * 364 // rec.cool))
+    # (REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18) the record as
+    # a PRESS flies it (rrship.wpanel: a missile's MSL_COOL, a bolt's reach,
+    # a DRAW's full draw, a NOVA's least hit; a PAIR's DPS two missiles)
+    rec = R.wpanel({f: getattr(rec, f) for f in ('kind', 'dmg', 'cool', 'energy', 'range', 'speed',
+                                                 'life', 'lead')})
+    pair = (R.PANEL_RULE and rec['kind'] & S.WK_MASK == S.WK_MSL
+            and (rec['kind'] & S.WK_FXMASK) >> S.WK_FXSH == R.FX_PAIR)
+    out = ['DAMAGE %d' % rec['dmg'], 'RATE %s/S' % t(364 // rec['cool']),
+           'RANGE %sKM' % t(rec['range'] * 64 // 100),
+           ('NRG %d/SHOT' % rec['energy']) if rec['energy'] else 'NO NRG',
+           ('SPEED %dM/S' % (rec['speed'] * 3641 // 200)) if rec['speed'] else 'INSTANT HIT']
+    return out, 'DPS %s' % t(min(65535, rec['dmg'] * (2 if pair else 1) * 364 // rec['cool']))
 
 
 def _missing(want, txt):
@@ -198,7 +205,9 @@ def panel_flown():
                             _, L = R.item_panel(v, None, R.weapon_item(w), form, 'hold', ups, 0, now=now)
                             txt = ' '.join(L)
                             miss = _missing(want, txt)
-                            d = 'DMG %d %d.%d/S' % ((rec.dmg,) + divmod(364 // rec.cool, 10))
+                            pw = R.wpanel({f: getattr(rec, f) for f in ('kind', 'dmg', 'cool', 'energy',
+                                                                        'range', 'speed', 'life', 'lead')})
+                            d = 'DMG %d %d.%d/S' % ((pw['dmg'],) + divmod(364 // pw['cool'], 10))
                             if 'DMG' in L[-1] and d not in L[-1]:
                                 miss.append(d)
                             if miss:
@@ -218,6 +227,27 @@ def flown_check():
         R.wflown = keep
     check(any(b[0] == 'MASTIFF' for b in red),
           "red arm: the panel saying the weapon's base record (no hull bonus) is seen", repr(red[:3]))
+    # (REGULUS-SPEC 19.18.13.2, the arms audit) red arm: the panel saying the
+    # RAW record (wstats and wdps without wpanel - a missile's RATE 364 /
+    # cool, a bolt's unread range) parts from the press's numbers
+    keep = R.wstats, R.wdps
+
+    def raw_stats(wid, ups=(0, 0), cls=None):
+        w = R.wflown(wid, ups, cls)
+        return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
+
+    def raw_dps(wid, ups=(0, 0), cls=None):
+        w = R.wflown(wid, ups, cls)
+        return min(65535, w['dmg'] * 364 // w['cool'])
+    R.wstats, R.wdps = raw_stats, raw_dps
+    try:
+        red = panel_flown()
+    finally:
+        R.wstats, R.wdps = keep
+    names = {R.WEAPONS[b[2]]['name'] for b in red if b[2]}
+    check({'LURCHER', 'SAKER', 'ARBALEST', 'CORONA', 'STARLING'} <= names,
+          "red arm: the panel saying the raw record (no wpanel) is seen on a missile, a bolt, the DRAW, "
+          "the NOVA and the PAIR", repr(sorted(names)))
 
 
 def size_check():

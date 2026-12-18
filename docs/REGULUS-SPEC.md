@@ -7130,6 +7130,11 @@ SHIELD part's: 1 CAPACITY (`shield_max + 40g`, 26.15; was 25g), 2 REGULATOR (`sh
 12.7.5.2): 1 TURN (`turn_rate x (5 + g) / 5`), 2 SPEED (`speed_max x
 (10 + g) / 10`), 26.15.* Integers, floors, in the record's order,
 before the class bonus. A part's value is 200 x grade squared CR.
+*(Amended 2026-12-14 by 12.7.5.3: FIVE grades for RATE, POWER, CAPACITY,
+TURN and SPEED - RATE `x (40 - 3g) / 40`, POWER `x (40 + 3g) / 40` (at
+least `pstep x g`, 12.7.5.4), CAPACITY `+ 24g`, TURN and SPEED `x (50 +
+3g) / 50` - and an upgrade's worth the price ladder's sum (`UP_WORTH`),
+not 200 x g squared; the formulas above stand for the other stats.)*
 
 **Items.** Every weapon but the AUTO is an ITEM (`ITF_WEAPON` 10h, its
 `part` byte the weapon id) and every utility one (`ITF_UTIL` 20h); the
@@ -7501,7 +7506,7 @@ given by three encounters, 12.7.6.1)*; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
-cells (19.4.1: none on the PILGRIM and ATLAS; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
+cells (19.4.1: none on the ATLAS - *the PILGRIM's two since `RR_ABI` 176, 19.4.1*; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
 hull; GOVERNOR; COURSER x3/2 speed, 3 energy a tick; FETCH decoy 255, life
 x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
@@ -7957,7 +7962,10 @@ before A5. Its split +7/-8 is A1's: shields only.
 **TRUE** (`fx` 3, LODESTONE): a missile whose owner's alt is TRUE takes NO
 decoy draw when a flare is dropped - no flare decoys it, and the generator
 moves one draw less. LODESTONE's other rule, a round back each jump, is
-NAV's and A6's (given with the chain).
+NAV's and A6's (given with the chain). *(The arms audit, 2026-12-18: NOT
+BUILT - nothing gives a round back at a jump, and no chain gives a
+LODESTONE or a CORONA (`WF_RARE`: never sold, given by no encounter or
+mission; the Skirmish's G reaches CORONA alone). The owner's to decide.)*
 
 **The racks' refill** (plan 10.3; `rrsim.reload`, FLT's `fl_reload`): at
 the END of a tick (FLT's link, after the checkpoint copy, as `EVT_ROUTE`),
@@ -8059,7 +8067,7 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 | MANTLE (U or V) | `EVT_UTIL` (10, 1 byte: the slot), applied at the end of a tick as `EVT_ROUTE`: ready (`utim` 0) and 160 energy - the shield + 40 to its max, `pdelay` 0, `utim` 182 (546 ticks) |
 | PORTCULLIS (U or V, toggle) | `EVT_UTIL` toggles `UT_ON`; ON it drains 2 energy a phase-2 tick (OFF without them). In `decide`, the enemy inside 8,000 hu (4 km) is JAMMED: one whose `speed_max x 8 <= yours x 9` TURNS - it does not enter FLEE, and a fleeing one goes back to APPROACH; a faster one keeps fleeing with its jump countdown PAUSED (not reset) while inside (and, since `RR_SIMVER` 58, inside `ESCAPE_HU` whatever the jammer: 17.8.4). NAV refuses your own J and stops a spool while it is ON (`DRIVE JAMMED`; `rrnav`, `nv_jammer`) |
 | COURSER (B held: input bit 15, `IN_BURN`) | step 3: with 3 energy it BURNS - the energy spent, the speed + accel up to `speed_max x 3 / 2`, the thrust latch cleared, the thrust keys not read and NO mount touched (nothing fires, a draw is held; a flare still drops); not burning, a speed above `speed_max` falls by accel to it |
-| FETCH (auto) | your flare lives `FLARE_LIFE x 2` and decoys a chasing missile on a draw under 255 (`DECOY_CH` 160); a TRUE missile still takes none |
+| FETCH (auto) | your flare lives `FLARE_LIFE x 2` and decoys a chasing missile on a draw under 255 (`DECOY_CH` 160); a TRUE missile still takes none. *Nothing is launched by itself (the arms audit, 2026-12-18: its panel said `A DECOY FOR MISSILES` / `LAUNCHED BY ITSELF`; now `FLARES NEARLY ALWAYS` / `DECOY AND LAST X2`, `UTIL_DESC`)* |
 | THISTLE (auto; PILGRIM, ATLAS) | step 10b, phase 0, with an enemy: ready and with 6 energy, a BURST when an enemy missile chasing you (not decoyed) is inside 1,024 hu on every axis or the enemy inside 800 hu - the energy, `utim` 6 (18 ticks), the first such missile killed on a draw under 208, and 1 damage to the enemy inside 800 hu |
 | TUSK (passive) | an ENEMY bump (not a local object's): the enemy takes 30 (`damage`: shields, then hull, armour); you take the bump's 4 from your shields while they hold, else 15 on the hull |
 | GOVERNOR (passive) | the routing's split `ROUTE_QG` (2, 4, 0): SHD all to the shields, WPN all to the guns |
@@ -8069,7 +8077,7 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
 weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 (`derive_fields(utils=)`); PANNIER's cells (+2, none on the
-PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
+ATLAS - read since `RR_ABI` 127, 19.4.1; *the PILGRIM's two since `RR_ABI` 176*), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds (NAV's rolls since
 `RR_SIMVER` 50, 17.8), PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
@@ -26903,6 +26911,31 @@ fills it white. A chosen row (`AT_SEL`), a greyed one and the bars are
 untouched. The market's and the hold's lists are untouched (an item's
 name IS its value there). On Hercules both are lit alike (19.14.4's
 underline was tried and withdrawn). Cost: STN +235 bytes of image.
+
+#### 19.18.13.2 A weapon's numbers as a PRESS flies them (the arms audit, 2026-12-18)
+
+The panel said each weapon's ENGINE RECORD - its `dmg`, 364 / `cool`, its
+`range` - and four kinds of weapon fly something else (the owner's audit:
+*"double check that each weapon ... do what they say they will do"*):
+
+| weapon | the panel said | a press flies (`rrsim.player_fire`) | the panel says now |
+|---|---|---|---|
+| a MISSILE (LURCHER, STARLING, PALL, LODESTONE) | `RATE` 364 / `cool` - LURCHER 1.0/S, DPS 60.6 | a launch holds the mount `max(cool, MSL_COOL)` (12.7.2.1, `RR_SIMVER` 76) | `RATE 0.3/S`, DPS 19.8; a PAIR's DPS counts its two missiles a press (STARLING 9.2) |
+| a BOLT (SAKER, SERPENTINE) | `RANGE` the record's `range` - SAKER 2.5KM | no player shot reads `range` (the enemy's alone): a bolt flies `life` ticks at `speed` | `RANGE` life x speed hu: SAKER 3.5KM, SERPENTINE 1.6KM (VELOCITY moves it) |
+| a DRAW (ARBALEST) | `DAMAGE 6`, `RATE 2.0/S`, `NRG 1/SHOT` | a full draw looses `dmg + lead / 3`, the cycle `cool + lead`, `energy` a drawing tick | `DAMAGE 27`, `RATE 0.4/S`, `NRG 64/SHOT` |
+| the NOVA (CORONA) | `DAMAGE 0`, `DPS 0.0` | `energy >> NOVA_SH` + `dmg`, on at least its `energy` | `DAMAGE 30` (its least shot), DPS 6.0 |
+
+`rrship.wpanel` (NORMATIVE; `wstats` and `wdps` read it, so the design
+guide's tables say the same) and STN's `st_weff`, called after `st_wbon`
+wherever the panel reads `st_wrec` (the weapon's lines and OUTFIT's `NOW`
+comparison); the PAIR's double in STN's DPS line. A HEAT weapon's `RATE`
+and DPS stay the burst's, before the lock: its `OVERHEATS` says the rest.
+STN +142 bytes (50,846 -> 50,988, the DRIVE line below with it;
+`t_regulus_stn` holds every panel line to
+`item_panel`, so the guest is the reference's). The same audit made a DRIVE
+part's line its SPOOL - `DRIVE 2.2S` (`drv_sec`, STN's `st_dseca`): it
+said `DRIVE +80`, and a part SETS the drive (19.3: `drive = n`), it adds
+nothing.
 
 #### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
 

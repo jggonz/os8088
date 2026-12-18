@@ -6852,6 +6852,11 @@ st_ppart:
     mov si, [st_pfn + si]
     call st_dcat
     pop ax
+    cmp dx, 4                   ; (the arms audit, 2026-12-18) a DRIVE part
+    jne .w0                     ; SETS the spool: its seconds, st_dsec's
+    call st_dseca
+    jmp short .w3
+.w0:
     xor ah, ah
     cmp dx, 2
     jne .w1
@@ -6883,7 +6888,7 @@ st_s_pm equ st_s_fmass ; (size pass 3: its tail)
 st_s_fplant: db 'PLANT +', 0
 st_s_farm:  db 'ARMOUR +', 0
 st_s_fshd:  db 'SHIELD +', 0
-st_s_fdrv:  db 'DRIVE +', 0
+st_s_fdrv:  db 'DRIVE ', 0
 st_s_stock: db 'STOCK', 0
 st_s_nopart: db 'NO PART FITTED', 0
 st_s_dtrn:  db 'TURN ', 0
@@ -7237,6 +7242,7 @@ st_p5:
     call st_dcat
 st_dsec:                        ; the drive's escape in tenths of a second:
     mov al, [st_fdrv]           ; (drive x 1000 + 1820) / 3641
+st_dseca:                       ; (AL a drive: a DRIVE part's, st_ppart)
     xor ah, ah
     mov cx, 1000
     mul cx

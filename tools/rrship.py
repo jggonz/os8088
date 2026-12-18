@@ -207,7 +207,7 @@ WEAPONS = [
     _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
        S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
     # THISTLE - flak, a UTILITY's numbers (no mount takes an AUTO): 1 to a
-    # ship inside `area` x 16 hu (800), a missile inside `range` x 128 (1 km)
+    # ship inside `area` x 16 hu (800, 400 m), a missile inside `range` x 128 (1,024 hu, 512 m)
     # killed on a draw under `lead`, cool 18, 6 energy (plan 9.2)
     _w('THISTLE', 'THS', WT_AUTO, SZ_L, 3, 800, S.W(S.WK_NONE, 1, 18, 6, 8, lead=208, area=50),
        flags=WF_LARGE),
@@ -3133,8 +3133,13 @@ def inv_panel(v, form='lo'):
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
+def drv_sec(drive):
+    """A drive's spool in seconds, a place of tenths (the guest's st_dsec)."""
+    return '%d.%dS' % divmod((drive * 1000 + 1820) // 3641, 10)
+
+
 def drive_secs(d):
-    return '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10)
+    return drv_sec(d['drive'])
 
 
 def mount_now(v, n):
@@ -4337,9 +4342,11 @@ def slot_pane(v, sl, form='lo'):
             p_ = PARTS[pid]
             L.append('MASS %dT' % p_['mass'])
             for key, lab, f_ in (('plant', 'PLANT +', '%d'), ('armour', 'ARMOUR +', '%d%%'),
-                                 ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE +', '%d')):
-                if p_.get(key, 0):
-                    L.append(lab + f_ % (armour_pct(p_[key]) if key == 'armour' else p_[key]))
+                                 ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE ', '%s')):
+                if p_.get(key, 0):      # (the arms audit, 2026-12-18: a DRIVE part SETS the
+                    L.append(lab + f_ % (armour_pct(p_[key]) if key == 'armour'     # spool - it
+                                         else drv_sec(p_[key]) if key == 'drive'   # said DRIVE +80
+                                         else p_[key]))
         if sl == SL_DRIVE:              # (12.7.5.2) the DRIVE's as flown, unladen:
             d = fit_view(v['cls'], [0, 0] + list(sh['parts'][2:]),  # its TURN and
                          [0] * 8 + [sh.get('dup', 0)])[0]          # SPEED grades
@@ -6267,7 +6274,10 @@ UTIL_DESC = {
     U_HAUBERK: ('HULL +%d' % _ut(U_HAUBERK, 'hull'), 'HEAVY PLATE'),
     U_GOVERNOR: ('POWER ROUTED FURTHER', ''),
     U_COURSER: ('SPEED X%d/%d WHILE HELD' % _ut(U_COURSER, 'speed'), '%d NRG A TICK' % _ut(U_COURSER, 'energy')),
-    U_FETCH: ('A DECOY FOR MISSILES', 'LAUNCHED BY ITSELF'),
+    U_FETCH: ('FLARES NEARLY ALWAYS', 'DECOY AND LAST X%d' % _ut(U_FETCH, 'life')),    # (the arms
+                # audit, 2026-12-18: it said A DECOY FOR MISSILES LAUNCHED BY ITSELF -
+                # nothing launches by itself; your flares decoy on a draw under 255
+                # and live x2, rrsim.decoy, REGULUS-SPEC 12.7.12)
     U_QUIVER: ('FLARES +%d' % _ut(U_QUIVER, 'flares'), ''),
     U_THISTLE: ('FLAK: SHOOTS DOWN', 'MISSILES CLOSE IN'),
     U_TUSK: ('A RAM: %d DAMAGE' % _ut(U_TUSK, 'ram'), 'TO WHAT YOU HIT'),
@@ -6314,21 +6324,56 @@ def wflown(wid, ups=(0, 0), cls=None):
     return w
 
 
+PANEL_RULE = True       # (the arms audit, 2026-12-18: wpanel; False only in a red arm)
+
+
+def wpanel(w):
+    """(REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18) A flown
+    record AS THE PANEL SAYS IT - what a press of the key does in the
+    tick (rrsim.player_fire), not the record's raw fields where the two
+    part: a MISSILE's cooldown at least MSL_COOL (RR_SIMVER 76: a launch
+    holds the mount 3 s - the panel said LURCHER 1.0/S); a BOLT's RANGE
+    its reach, life x speed hu (its record's `range` is read by no player
+    shot: the enemy's alone); a DRAW's FULL draw - dmg + lead / 3, the
+    cycle cool + lead, the energy lead x energy; a NOVA's least hit, dmg +
+    its least energy >> NOVA_SH (the panel said DAMAGE 0). The guest's
+    st_weff (STN)."""
+    if not PANEL_RULE:
+        return w
+    w = dict(w)
+    k, fx = w['kind'] & S.WK_MASK, (w['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+    if k == S.WK_MSL:
+        w['cool'] = max(w['cool'], S.MSL_COOL)
+    elif k == S.WK_BOLT:
+        w['range'] = (w['life'] * w['speed']) >> 7
+    elif k == S.WK_BEAM and fx == FX_DRAW:
+        w['dmg'] = min(255, w['dmg'] + w['lead'] // 3)
+        w['cool'] = min(255, w['cool'] + w['lead'])
+        w['energy'] = min(255, w['energy'] * w['lead'])
+    elif k == S.WK_BEAM and fx == FX_NOVA:
+        w['dmg'] = min(255, w['dmg'] + (w['energy'] >> S.NOVA_SH))
+    return w
+
+
 def wstats(wid, ups=(0, 0), cls=None):
     """A weapon's numbers as the panel says them: (damage, rate in tenths a
     second, range in tenths of a km, speed m/s (0 instant), energy a shot)
     - the engine record with its upgrades (wflown: on hull `cls`, as
-    flown), a tick 1/36.41 s, a range unit 128 hu, a hu half a metre."""
-    w = wflown(wid, ups, cls)
+    flown) as a press flies it (wpanel), a tick 1/36.41 s, a range unit
+    128 hu, a hu half a metre."""
+    w = wpanel(wflown(wid, ups, cls))
     return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
 
 
 def wdps(wid, ups=(0, 0), cls=None):
     """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
-    room"): damage x 364 / cool - a hit's damage at the rate - at most
-    65535 (the guest's word); on hull `cls` as flown (wflown)."""
-    w = wflown(wid, ups, cls)
-    return min(65535, w['dmg'] * 364 // w['cool'])
+    room"): damage x 364 / cool - a hit's damage at the rate, a PAIR's two
+    missiles a press (the arms audit, 2026-12-18) - at most 65535 (the
+    guest's word); on hull `cls` as flown (wflown, wpanel)."""
+    w = wpanel(wflown(wid, ups, cls))
+    pair = (PANEL_RULE and w['kind'] & S.WK_MASK == S.WK_MSL
+            and (w['kind'] & S.WK_FXMASK) >> S.WK_FXSH == FX_PAIR)
+    return min(65535, w['dmg'] * (2 if pair else 1) * 364 // w['cool'])
 
 
 # (2026-12-12) the panel's contexts that say a weapon AS FLOWN on the ship's

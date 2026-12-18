@@ -292,6 +292,65 @@ st_wbon:
     mov [st_wrec + FSW_dmg], al
     ret
 
+; st_weff - (REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18)
+; st_wrec AS THE PANEL SAYS IT, what a press flies (rrship.wpanel): a
+; MISSILE's cool at least MSL_COOL, a BOLT's range its reach (life x
+; speed / 128), a DRAW's full draw (dmg + lead / 3, cool + lead, energy x
+; lead), a NOVA's least hit (dmg + energy >> NOVA_SH). Clobbers AX CX
+st_weff:
+    mov al, [st_wrec + FSW_kind]
+    mov ah, al
+    and ax, FWK_FXMASK << 8 | FWK_MASK
+    cmp al, FWK_MSL
+    jne .b
+    cmp byte [st_wrec + FSW_cool], FMSL_COOL
+    jae .x
+    mov byte [st_wrec + FSW_cool], FMSL_COOL
+.x:
+    ret
+.b:
+    cmp al, FWK_BOLT
+    jne .d
+    mov al, [st_wrec + FSW_life]
+    mul byte [st_wrec + FSW_speed]
+    mov cl, 7
+    shr ax, cl
+    mov [st_wrec + FSW_range], al
+    ret
+.d:
+    cmp al, FWK_BEAM
+    jne .x
+    mov al, [st_wrec + FSW_energy]
+    cmp ah, FWK_FX_NOVA << FWK_FXSH
+    jne .dr
+%rep FNOVA_SH
+    shr al, 1
+%endrep
+    jmp short .dm
+.dr:
+    cmp ah, FWK_FX_DRAW << FWK_FXSH
+    jne .x
+    mov cl, [st_wrec + FSW_lead]
+    mul cl                      ; the energy x lead, at most 255
+    or ah, ah
+    jz .de
+    mov al, 255
+.de:
+    mov [st_wrec + FSW_energy], al
+    add [st_wrec + FSW_cool], cl    ; the cycle cool + lead, at most 255
+    jnc .dc
+    mov byte [st_wrec + FSW_cool], 255
+.dc:
+    mov al, cl                  ; the hit dmg + lead / 3
+    xor ah, ah
+    mov cl, 3
+    div cl
+.dm:
+    add [st_wrec + FSW_dmg], al     ; (at most 255)
+    jnc .x
+    mov byte [st_wrec + FSW_dmg], 255
+    ret
+
 ; st_wrate -> AX = st_wrec's rate in tenths a second (364 / cool)
 st_wrate:
     mov cl, [st_wrec + FSW_cool]
@@ -478,6 +537,7 @@ st_plast:
     mov dx, [st_pnup]
     call st_wstat
     call st_wbon                ; (what the slot flies now: as flown)
+    call st_weff
     mov si, st_s_dmg
     call st_dcatsp
     mov al, [st_wrec + FSW_dmg]
@@ -560,6 +620,7 @@ st_pwpn:
     ja .nb
     call st_wbon
 .nb:
+    call st_weff
     pop si
     mov bl, [st_pwid]
     mov al, RRW_ROWSZ
@@ -727,7 +788,13 @@ st_pwpn:
 .l5x:
     call st_pl0                 ; ...and DAMAGE A SECOND at the right where it
     mov al, [st_wrec + FSW_dmg] ; fits (dmg x 364 / cool tenths, 65535 at
-    mov ah, 0                   ; most: rrship.wdps)
+    mov ah, 0                   ; most: rrship.wdps - a PAIR's two a press)
+    mov cl, [st_wrec + FSW_kind]
+    and cl, FWK_FXMASK | FWK_MASK
+    cmp cl, FWK_MFX_PAIR << FWK_FXSH | FWK_MSL
+    jne .l5q
+    shl ax, 1
+.l5q:
     mov dx, 364
     mul dx
     mov cl, [st_wrec + FSW_cool]
