@@ -1894,24 +1894,33 @@ r3_xform:
     mov dx, 8000h
     mov bp, bx
     mov di, dx
+    jmp short .bb
+.n1:                                ; (a new least or most is the rare case
+    mov bx, ax                      ; among twenty vertices: out of line, so
+    jmp short .b1                   ; a vertex that is neither takes no jump -
+.n2:                                ; a taken one is 12 cycles more than one
+    mov dx, ax                      ; that is not. Tried in r3_poly's scan
+    jmp short .b2                   ; too, where a face has four corners and
+.n3:                                ; half of them are a new end: no gain)
+    mov bp, ax
+    jmp short .b3
+.n4:
+    mov di, ax
+    jmp short .b4
 .bb:
     lodsw
     cmp ax, bx
-    jge .b1
-    mov bx, ax
+    jl .n1
 .b1:
     cmp ax, dx
-    jle .b2
-    mov dx, ax
+    jg .n2
 .b2:
     lodsw
     cmp ax, bp
-    jge .b3
-    mov bp, ax
+    jl .n3
 .b3:
     cmp ax, di
-    jle .b4
-    mov di, ax
+    jg .n4
 .b4:
     loop .bb
     mov cl, 4
