@@ -4129,9 +4129,17 @@ rr_oload:
     repe cmpsb
     jne .x
     mov di, rr_opt
+%ifdef RR_DEBUG
     mov cx, RRO_NOPT
-.c:
-    lodsb
+%else
+%if RRO_DEBUG != RRO_NOPT - 1
+ %error "RRO_DEBUG must be the last option byte: a release package reads one fewer"
+%endif
+.nodbg:                         ; a RELEASE package has no debug mode, so it
+    mov cx, RRO_NOPT - 1        ; does not READ the byte: a REGULUS.CFG a debug
+%endif                          ; package wrote with it set loads as off and,
+.c:                             ; nothing else setting it, is never saved set
+    lodsb                       ; (19.12)
     cmp di, rr_opt + RRO_SLOT   ; the slot less one, 0..8 (19.7)...
     jne .one
     cmp al, RRSS_N - 1

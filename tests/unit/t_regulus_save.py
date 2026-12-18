@@ -33,6 +33,9 @@ routines can be entered NEAR:
     another adapter's; lent fresh then kept, and `rr_ckpose` then READING
     the composer inside the bracket (kern_mega's real-mode bracket: asking
     the return door) rather than calling into the lent home;
+    and `rr_oload` in a RELEASE spine (19.12): a REGULUS.CFG with
+    RRO_DEBUG set loads debug mode OFF, the other options kept, and
+    `rr_osave` writes the byte 0;
   * SHL (rrshl.bin): `nr_buy` (the Crown Exchange) against `cat_buy` on
     every entry, and `sh_award` against `meta_award` (visited, lanes, kills,
     REGULUS, and the saturation; 19.7.1's EFFECTS bonus - REGULUS with the
@@ -73,8 +76,9 @@ routines can be entered NEAR:
     48 bytes off FLT's image must each fail,
     `rr_sv_runram` without its cockpit
     check must lend too early, rr_rload listing a 512-byte file as a slot's,
-    rr_rwrite with one stamp for nine files, and the record's slot byte
-    another's must each fail - the row can fail.
+    rr_rwrite with one stamp for nine files, the record's slot byte
+    another's and rr_oload reading all eight option bytes (debug mode
+    loaded in a release package) must each fail - the row can fail.
 
     python3 tests/unit/t_regulus_save.py [--seeds N]
 """
@@ -1009,6 +1013,34 @@ def spine_load(img, S):
             or fn(3) in folder or folder.get(fn(6)) != want or dk.codes()[-1] != 0x18 \
             or sp.rd(MOD, S["rr_ddue"], 3) != b"\0\0\0":
         bad.append("rr_rflush: calls %r" % dk.calls)
+    return bad
+
+
+def spine_opts(img, S):
+    """rr_oload AS ASSEMBLED in a RELEASE package (REGULUS-SPEC 5.3, 19.12):
+    a REGULUS.CFG a debug package wrote with RRO_DEBUG set loads with the
+    other seven options and debug mode OFF, and rr_osave then writes it 0"""
+    bad = []
+    if "rr_oload.nodbg" not in S:
+        return ["the spine is a DEBUG package's (no rr_oload.nodbg): build the release one"]
+    nopt = K["RRO_NOPT"]
+    opts = bytes([1, 1, 0, 0, 1, 1, 4, 1])[:nopt]
+    sp = Near(img)
+    folder = {"REGULUS.CFG": b"RRO\3" + opts}
+    Disk(sp, S, folder)
+    sp.call(S["rr_oload"])
+    got = sp.rd(MOD, K["RR_OPT_OFF"], K["RRO_SIZE"])
+    if got[K["RRO_DEBUG"]] != 0:
+        bad.append("RRO_DEBUG %d after loading a CFG with it set" % got[K["RRO_DEBUG"]])
+    want = bytearray(opts)
+    want[K["RRO_DEBUG"]] = 0
+    if bytes(got[:nopt]) != bytes(want) or got[K["RRO_DEFS"]] != 0:
+        bad.append("the options %r (want %r, DEFS 0)" % (bytes(got[:nopt]), bytes(want)))
+    sp.wr(MOD, K["RR_OPT_OFF"] + K["RRO_DIRTY"], b"\x01")
+    sp.call(S["rr_osave"])
+    f = folder.get("REGULUS.CFG", b"")
+    if len(f) != 4 + nopt or f[4 + K["RRO_DEBUG"]] != 0:
+        bad.append("rr_osave wrote %r" % f)
     return bad
 
 
@@ -1971,6 +2003,18 @@ def main():
           "all zero, unreadable, copied; kern_big's LOAD, a slot's first write whole and later "
           "in place, DEL, and rr_rflush's kept deletes and write",
           "REGULUS-SPEC 19.7.4: " + "; ".join(bad[:4]))
+    bad = spine_opts(spimg, SS)
+    check(not bad, "rr_oload in a RELEASE package: a REGULUS.CFG with RRO_DEBUG set "
+          "(a debug package's) loads with debug mode OFF and the other options kept, and "
+          "rr_osave writes the byte 0", "REGULUS-SPEC 19.12: " + "; ".join(bad[:4]))
+    k = SS["rr_oload.nodbg"]            # RED ARM: the release spine reading all
+    red = bytearray(spimg)              # eight bytes (`mov cx, RRO_NOPT - 1` ->
+    if red[k] == 0xB9:                  # RRO_NOPT) loads debug mode
+        red[k + 1] += 1
+    rb = spine_opts(bytes(red), SS)
+    check(any("RRO_DEBUG 1" in q for q in rb), "RED ARM: rr_oload reading the debug byte "
+          "loads debug mode in a release package", "if not, the release clear is "
+          "checked by nothing")
     bad = window_guest(spimg, SS)
     check(not bad, "rr_rwrite -> od_write_at as assembled: each slot file's first write of "
           "the session whole under its own stamp, then ONE OSAPI_FILE_WRITE_AT of 1,024 bytes "
