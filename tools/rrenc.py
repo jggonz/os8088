@@ -390,7 +390,8 @@ def entry_table(gseed, node, pois, holder, tier, pool, placed, vis, entry=None, 
     return tab
 
 
-def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=None, verb=None):
+def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=None, verb=None,
+              pg=None):
     """ONE POI's entry of the EVENT TABLE, computed when it is asked (23.5.4
     as built: NAV's ne_entry). It is exactly entry_table(...)[i] for a POI
     the ship did not enter AT - the selfcheck holds that - so NAV keeps no
@@ -400,6 +401,10 @@ def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=
     -> the pool index, or None"""
     if i < 16 and (vis >> i) & 1:
         return None
+    if pg is not None:                  # (23.18.7) THE GUARANTEED MEETING here
+        k = pg_entry(pg, node, i, pool)
+        if k is not None:
+            return k
     if pois is not None:
         for k, r in enumerate(pool):
             if r['flags'] & EF_PLACED and r.get('pnode', 0xFF) == node:
@@ -2607,33 +2612,100 @@ def set_card(sid):
     return 0 if 'endcard' in sd else sd.get('meet', 0)
 
 
-def pg_lane(pguar, node, dist, pool, pmeet, station):
-    """(REGULUS-SPEC 23.18.7, the owner 2026-12-18) THE GUARANTEED MEETING at
-    a LANE'S ARRIVAL (NAV's ne_pg, before the gate's own roll): run_pguar
-    `pguar` PENDING (1..31: D) and the system entered `node` `dist` lanes from
-    REGULUS -> (run_pguar after, the pool index to fire AT THE GATE arrived
-    through, or None). D reached: the first record of THE POOL (pool order)
-    that is a MEETING's ARRIVE (ERS_PILOT, not PLACED) of a pilot not met
-    this run (`pmeet`, RRRN_PMEET) fires there - arriving through the gate IS
-    the arrival, so entering the system is meeting the pilot - and run_pguar
-    is 80h | node: USED, once. No such record (the run's meetings are
-    missions, or every loaded pilot is met): a system with a `station` takes
-    the BOARD's arm (C0h | node: rrmsn.Run.board puts the meeting mission on
-    the rotation start's last row); none, the guarantee waits for the next
-    system one lane nearer (D - 1), or is spent at D 1. Any other arrival:
-    unchanged. The forced pick (23.18.3) keeps loading the meetings as it
-    did: this chooses among what it loaded, so it never doubles one"""
-    if not 1 <= pguar <= 31 or dist != pguar:
-        return pguar, None
+PG_WPILOT = 0xE1        # (23.18.7 AMENDED) the pilot's draw word: in_hash(node << 8 | this)
+PG_WPLACE = 0xE2        # ...and its place's: (a POI is under 16, CAP_SALT 0FFh - no
+                        # board or cap word is either)
+
+
+def pg_cands(pool, pmeet):
+    """(23.18.7 AMENDED) the MEETINGS the run can still have: THE POOL's rows
+    (pool order) that are a meeting set's ARRIVE (not PLACED) or MISSION
+    header - its set's card (set_card, not an END MISSION's) not met this
+    run (`pmeet`) -> [(pool index, card, is a mission)]. Every kind alike:
+    the encounters are not preferred to the missions"""
+    out = []
     for k, r in enumerate(pool):
-        if r['trig'] == TRIG_ARRIVE and not r['flags'] & EF_PLACED and r.get('pilot') \
-                and not pmeet >> set_card(r['set']) & 1:
-            return _G().PG_USED | node, k
-    if station:
-        return _G().PG_USED | _G().PG_BOARD | node, None
-    if pguar > 1:
-        return pguar - 1, None
-    return _G().PG_USED | node, None
+        if not (r['trig'] == TRIG_ARRIVE and not r['flags'] & EF_PLACED or r['trig'] == TRIG_MISSION):
+            continue
+        c = set_card(r['set'])
+        if c and not pmeet >> c & 1:
+            out.append((k, c, r['trig'] == TRIG_MISSION))
+    return out
+
+
+def _hi_pick(gseed, w, n):
+    import rrmsn
+    return ((rrmsn.in_hash(gseed, w) >> 8) * n) >> 8
+
+
+def pg_places(r, rec, here, gseed, node):
+    """(23.18.7 AMENDED) where the chosen meeting may go in system `rec` (its
+    bytes; HERE the gate arrived through): an ENCOUNTER on a POI of its
+    record's classes - never the gate arrived through, never a station, a
+    POI under 16 - else (none of its classes) on any such POI; a MISSION on
+    a station whose board draws a row under the system's cap (24.9.4: the
+    rotation's first min(n, 4) from its start s) -> [POI]"""
+    import rrnav
+    n = min(rec[3], 16)
+    pois = [rec[rrnav.SYS_HEAD + i * rrnav.POI_BYTES:rrnav.SYS_HEAD + (i + 1) * rrnav.POI_BYTES]
+            for i in range(n)]
+    if r['trig'] == TRIG_MISSION:
+        st = [i for i in range(rec[3]) if rec[rrnav.SYS_HEAD + i * rrnav.POI_BYTES + 5] == rrnav.K_STATION]
+        if not st:
+            return []
+        import rrmsn
+        s = _hi_pick(gseed, rrmsn.w_cap(node), len(st))
+        return [st[(s + k) % len(st)] for k in range(min(len(st), rrmsn.BOARD_CAP))]
+    ok = [i for i, p in enumerate(pois) if i != here and p[5] != rrnav.K_STATION]
+    cl = [i for i in ok if r['places'] >> place_class(pois[i]) & 1]
+    return cl or ok
+
+
+def pg_lane(pguar, pgsel, gseed, node, dist, pool, pmeet, rec, here, pick=None):
+    """(REGULUS-SPEC 23.18.7, AMENDED 2026-12-18: the owner - "We still want
+    it to FEEL like they discovered it") THE GUARANTEED MEETING at a LANE'S
+    ARRIVAL (NAV's ne_pg): run_pguar PENDING (1..31: D) and the system
+    entered `node` `dist` lanes from REGULUS -> (run_pguar, run_pgsel) after.
+    D reached: WHICH pilot is a uniform draw among pg_cands (encounter and
+    mission meetings alike: hi(in_hash(node << 8 | PG_WPILOT)) x n >> 8);
+    WHERE is a uniform draw among pg_places (hi(in_hash(node << 8 |
+    PG_WPLACE)) x m >> 8). run_pguar 80h | node (an encounter waiting at the
+    POI) or C0h | node (a mission on that station's board), run_pgsel the
+    card | the POI << 3. Nothing to meet: spent (80h | node, 0). No place
+    (a mission and no station): D - 1 (the next system a lane nearer), spent
+    at D 1. `pick`: the pilot's draw (a red arm's)"""
+    if not 1 <= pguar <= 31 or dist != pguar:
+        return pguar, pgsel
+    c = pg_cands(pool, pmeet)
+    if not c:
+        return _G().PG_USED | node, 0
+    k, card, msn = (pick or _pg_pick)(gseed, node, c)
+    pl = pg_places(pool[k], rec, here, gseed, node)
+    if not pl:
+        return (pguar - 1, pgsel) if pguar > 1 else (_G().PG_USED | node, 0)
+    p = pl[_hi_pick(gseed, node << 8 | PG_WPLACE, len(pl))]
+    return _G().PG_USED | (_G().PG_BOARD if msn else 0) | node, card | p << 3
+
+
+def _pg_pick(gseed, node, c):
+    return c[_hi_pick(gseed, node << 8 | PG_WPILOT, len(c))]
+
+
+def pg_entry(pg, node, poi, pool):
+    """(23.18.7 AMENDED) the GUARANTEED encounter waiting at POI `poi` of
+    `node`: `pg` (run_pguar, run_pgsel, run_pmeet) - run_pguar 80h | node
+    and run_pgsel's POI this one, its card not met - -> the pool's first
+    meeting ARRIVE of that card (it pre-empts the place's roll and its
+    PLACED records, as NAV's ne_pgat in ne_entry), or None"""
+    pguar, pgsel, pmeet = pg
+    card = pgsel & 7
+    if pguar & 0xC0 != _G().PG_USED or pguar & _G().PG_NODE != node or not card \
+            or pgsel >> 3 != poi or pmeet >> card & 1:
+        return None
+    for k, r in enumerate(pool):
+        if r['trig'] == TRIG_ARRIVE and not r['flags'] & EF_PLACED and set_card(r['set']) == card:
+            return k
+    return None
 
 
 def _G():

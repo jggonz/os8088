@@ -761,6 +761,7 @@ class Run(object):
         self.pguar = self.blk[SH.run3_at('run_pguar')]     # (23.18.7) the guaranteed meeting
         if self.knobs.get('pg', 1) == 0:                    # (the knob: the run before it)
             self.pguar = self.blk[SH.run3_at('run_pguar')] = 0
+        self.pgsel = 0                  # RRRN_PGSEL: its card | its POI << 3
         self.pmeet = 0                  # (23.18) RRRN_PMEET: the pilots met this run
         self.meets = []                 # ...each meeting had: (node, card, 'enc'|'msn', guaranteed)
         self.mlog = []                  # the missions' story: (event, name, detail)
@@ -1368,7 +1369,8 @@ class Run(object):
             self.pmeet |= new
             for card in range(1, 8):
                 if new >> card & 1:
-                    self.meets.append((self.node, card, kind, bool(c.get('pg'))))
+                    pg = bool(self.pguar & G.PG_USED and self.pgsel & 7 == card)
+                    self.meets.append((self.node, card, kind, pg))
                     self.used['pilot_met'] += 1
 
     def run_talk(self, kind, ways, apply=True):
@@ -1414,7 +1416,7 @@ class Run(object):
             if p['kind'] == N.K_PLANET:
                 verb = E.place_verb(p, self.settled(poi))
             pi = E.poi_entry(self.gseed, self.node, poi, p, nd['faction'], sy['tier'], self.pool,
-                             vm, pois=sy['pois'], verb=verb)
+                             vm, pois=sy['pois'], verb=verb, pg=(self.pguar, self.pgsel, self.pmeet))
         if not E.arrival_sets_bit(fired, pi is not None):   # (23.5.5.1: the step pre-empted
             return                              # the record waiting; it is still to come)
         if pi is not None and not fired:
@@ -1498,7 +1500,7 @@ class Run(object):
         """(28.12) a settled planet: the trade model's own test"""
         return SH.settled_sys(bytes(self.sync()), self.system(self.node)[1], poi)
 
-    def fire_record(self, pi, poi, pg=False):
+    def fire_record(self, pi, poi):
         """THE FIRE of pool record `pi` at POI `poi` (23.5, 23.16): its V0 and
         V1 (rrenc.fire_values, the standing's nudge), its spawn
         (fire_spawn: a HOLD turned HOSTILE by a bad standing), its talk
@@ -1523,7 +1525,7 @@ class Run(object):
         out = None
         if not host and r.get('node', 0xFF) != 0xFF:
             ways = talk_ways(r['node'], None, self.talk_ctx(False, v=[v0, v1], sfac=fac if fac <= 6 else 0,
-                                                              spk=2, pg=pg),
+                                                              spk=2),
                              nodes=enc_nodes(r['set'], r['chunk']), share=(self.g,))
             w = self.run_talk('event', ways)
             out = w and w['outcome']
@@ -1875,24 +1877,23 @@ class Run(object):
             self.pg_lane()
 
     def pg_lane(self):
-        """(REGULUS-SPEC 23.18.7) THE GUARANTEED MEETING at a lane's arrival
-        (NAV's ne_pg, rrenc.pg_lane): D reached, the first meeting ARRIVE of
-        the pool of a pilot not met fires at the gate arrived through - the
-        bot's model of that gate rolls nothing else (the entry gate: no roll)
-        - or the board's arm is taken (rrmsn.Run.board)"""
+        """(REGULUS-SPEC 23.18.7, AMENDED) THE GUARANTEED MEETING at a lane's
+        arrival (NAV's ne_pg, rrenc.pg_lane): D reached, a pilot drawn
+        uniformly among the meetings left and a place for it in the system -
+        an encounter's POI (at_poi's poi_entry, pg_entry) or a mission's
+        station board (rrmsn.Run.board) - to be FOUND, nothing fired here"""
         import rrenc as E
         if not self.pool or not 1 <= self.pguar <= 31:
             return
-        sy, _ = self.system(self.node)
+        _, rec = self.system(self.node)
         dist = G.hops(self.g, self.g['regulus'])[self.node]
-        st = any(p['kind'] == N.K_STATION for p in sy['pois'])
-        self.pguar, pi = E.pg_lane(self.pguar, self.node, dist, self.pool, self.pmeet, st)
+        self.pguar, self.pgsel = E.pg_lane(self.pguar, self.pgsel, self.gseed, self.node, dist,
+                                           self.pool, self.pmeet, bytes(rec), self.here)
         self.blk[SH.run3_at('run_pguar')] = self.pguar
+        self.blk[SH.run3_at('run_pgsel')] = self.pgsel
         if self.pguar & G.PG_USED:
-            self.used['pg_board' if self.pguar & G.PG_BOARD else 'pg_used'] += 1
-        if pi is not None:
-            self.used['pg_fire'] += 1
-            self.fire_record(pi, self.here, pg=True)
+            self.used['pg_board' if self.pguar & G.PG_BOARD else
+                      ('pg_placed' if self.pgsel else 'pg_spent')] += 1
 
     # --- the end ---------------------------------------------------------------
     # --- what the player has SEEN of markets (the screens, nothing hidden) -------
@@ -2203,7 +2204,7 @@ class Dock(object):
         sfac = sy['pois'][self.poi].get('faction', 0)
         r.msn_in()
         dry = not SH.sys_stocks(SH.record_sold(r.system(r.node)[1], r.tbl, r.node), r.home())
-        r.msn.pguar, r.msn.pmeet = r.pguar, r.pmeet     # (23.18.7: the board's arm)
+        r.msn.pguar, r.msn.pgsel, r.msn.pmeet = r.pguar, r.pgsel, r.pmeet   # (23.18.7)
         offers = r.msn.board(r.node, self.poi, sfac, dry)
         r.msn_out()
         out = []

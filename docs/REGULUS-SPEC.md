@@ -33007,7 +33007,7 @@ after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
 meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
 count without a save change.
 
-**23.18.7 THE GUARANTEED MEETING** (2026-12-18, `RR_ABI` 195, BUILT;
+**23.18.7 THE GUARANTEED MEETING** (2026-12-18, `RR_ABI` 195, BUILT - **AMENDED the same day by 23.18.7.1**: the pilot drawn uniformly, PLACED to be found; the gate's fire and the rotation start below are superseded;
 REGULUS.SAV v22 unchanged, no `RR_SIMVER`; normative `tools/rrgal.py`
 `pg_roll`, `tools/rrenc.py` `pg_lane`, `tools/rrmsn.py` `Run.pg_header`,
 `pg_station`). The owner: *"Right now I think we roll 3 per galaxy, but
@@ -33086,6 +33086,101 @@ REGULUS.O88 341,954 -> 342,290 (+336). **Tests**:
 - `t_regulus_msnmod`'s `boards` checks `st_bget` against `Run.board` with
   `RRRN_PGUAR` and `RRRN_PMEET` random. Red arm: `st_bgr` made `stc; ret`.
 - `t_regulus_save` carries the byte through SAVE and CONTINUE.
+
+**23.18.7.1 AMENDED: DISCOVERED, NOT HANDED** (2026-12-18, `RR_ABI` 196,
+BUILT; REGULUS.SAV v22 unchanged, no `RR_SIMVER`; normative `tools/rrenc.py`
+`pg_cands`, `pg_places`, `pg_lane`, `pg_entry`, `tools/rrmsn.py`
+`Run.pg_header`). The owner, on 23.18.7 as built: *"We still want it to
+FEEL like they discovered it; not like they were handed it ... I just want
+them to not miss pilots because there were none on their path, not be
+directly handed one. It can still be at a random spot in the system (or the
+missions; I don't want those to be the very last two they get, so roll for
+which pilot randomly of the ones left, then decide where it goes in
+system)."*
+
+The roll of D, the once-only rule and the forfeit note are unchanged. The
+lane's arrival still binds the guarantee (NAV's `ne_pg`), but it no longer
+FIRES anything:
+
+- **WHICH PILOT** is now one uniform draw over THE POOL's meetings that are
+  left (`pg_cands`). That means a meeting set's ARRIVE (not PLACED) or its
+  MISSION header, whose card is not in `RRRN_PMEET`. Encounters and
+  missions are treated alike. The draw is the k-th of the n left, where
+  k = hi(`in_hash`(node << 8 | `PG_WPILOT` E1h)) x n >> 8.
+  - It draws among the LOADED meetings because only a loaded set can be
+    met.
+  - 23.18.3's forced pick is itself an equal-weight draw (16 each) among
+    the usable unmet pilots. Taking it and then drawing uniformly among
+    what it loaded is therefore uniform over the usable still-locked
+    pilots. Measured over 100 galaxies with a fresh slot: BRAKA 25,
+    ISKRA 20, MOREL 19, ODA 19, TALIA 17.
+- **WHERE** is a second draw, k-th of m with `PG_WPLACE` (E2h), over
+  `pg_places`:
+  - An ENCOUNTER goes on a POI of its record's place classes. It is never
+    the gate arrived through, never a station, and always under 16. If the
+    system has none of its classes, any such POI is used. It is placed
+    there and is not fired.
+  - A MISSION goes on a station the system's cap gives a row: the
+    rotation's first min(n, 4) from its start s (24.9.4).
+  - The state is **`RRRN_PGUAR`** `RRPG_USED` (| `RRPG_BOARD` for a
+    mission) | the node, and the new **`RRRN_PGSEL`** (282) holds the card
+    | the POI << 3. `RRRN_HOOKS` is now 283, 1 byte.
+  - If nothing is left to meet, the guarantee is spent (`RRPG_USED` | node,
+    `RRRN_PGSEL` 0). If there is no place (a mission in a system with no
+    station), it waits for D - 1, and is spent at D 1.
+  - A save from 23.18.7 as built reads `RRRN_PGSEL` 0, which means spent.
+- **FOUND** happens like any discovery:
+  - An encounter waits at its POI. `ne_entry` asks `ne_pgat` first, after
+    the been-there bit and ahead of PLACED records and the roll. At that
+    POI, while its card is not met, the pool's ARRIVE of that card is the
+    entry (`pg_entry`, `poi_entry`'s `pg`). It fires on the arrival there,
+    which sets the place's bit as any fire does. A player who never goes
+    there never meets it.
+  - A mission is the LAST row of `RRRN_PGSEL`'s station's board (STN's
+    `st_bget`, `st_bgt` and `st_bgr`). The header of that card replaces the
+    station's last draw unless it was already drawn there, so the 4-row cap
+    holds. Taken rows and the log hide it as for any row.
+
+**Measured.** Structurally (`rrecon.py meets -n 100`):
+
+| slot | before: a meeting waits on the path | ...or a meeting mission on a path board | placed | FINDABLE by a player who visits every POI and board |
+|---|---|---|---|---|
+| fresh | 20% | 55% | 63 encounters, 37 missions | **100%** |
+| ODA, MOREL, BRAKA met | 0% | 60% | 100 missions (ISKRA 52, TALIA 48) | **100%** |
+
+An encounter picks from 2.3 places on average and a mission from 1.5. D
+spans 1..7. Played results (`rrecon.py play -n 24`, the path player's
+whole run) are in the table below. A met pilot is "guaranteed" when its
+card is `RRRN_PGSEL`'s:
+
+| player (24 galaxies, a fresh slot) | met a locked pilot | met THE GUARANTEED one | placed: encounter / board |
+|---|---|---|---|
+| the path player, 100% (every POI, every board) | 24 (100%) | **24 (100%)**: 17 encounters, 7 missions | 17 / 7 |
+| the 75% player (each place, offer and salvage taken with 75%) | 20 (83%) | **20 (83%)** | 16 / 7 (one run never reached D) |
+| the 75% player, `--nopg` (before 23.18.7) | 4 (17%) | - | - |
+
+**Bytes** (against 23.18.7 as built):
+- NAV 34,439 -> 34,775 (+336). `ne_pg` is 410 bytes (the two draws, the
+  three walks), `ne_pgat` 98, `ne_entry` +5, and the gate's fire is gone.
+  Slot M2 is 34,944. The whole guarantee is +548 on NAV against the tree
+  before it.
+- STN 50,839 -> 50,846 (+7). The arm reads `RRRN_PGSEL`'s station and card
+  instead of the rotation start. `STN_BYTES` is 59,802.
+- REGULUS.O88 is 342,514 bytes.
+
+**Tests**:
+- `t_regulus_enc`: D's range; used exactly once over 40 galaxies x 4 routes
+  x 2 slots; an encounter on a POI of its classes, never the arrival gate
+  nor a station; a mission on a station with a row; the pilot uniform over
+  200 galaxies, with a mission drawn where both kinds are loaded;
+  `pg_entry` only at its POI. Red arms: the encounter forced on the arrival
+  gate, a guarantee never marked USED, the encounters drawn first.
+- `t_regulus_encmod`: `ne_pg` against `pg_lane` (`RRRN_PGUAR` and
+  `RRRN_PGSEL`) at every node, and `ne_entry` at every POI against
+  `poi_entry` with the guarantee. Red arms: `ne_pgat` never answering, and
+  the model forcing the gate.
+- `t_regulus_msnmod`: the board with `RRRN_PGSEL` random. Red arm: `st_bgr`.
+- `t_regulus_save`: both bytes through SAVE and CONTINUE.
 
 ### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `essential_records`, `pool_take`, `pool_bound`)
 

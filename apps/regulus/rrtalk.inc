@@ -3358,14 +3358,25 @@ st_bget:
 .nm:
     call st_bquota              ; (24.9.4) THE SYSTEM'S CAP: [st_bq] the rows
     mov byte [st_bgu], 0FFh     ; (23.18.7) THE GUARANTEED MEETING's board
-    mov al, [es:RRST_RUN + RRRN_PGUAR]  ; arm: C0h | HERE's node, at the
-    xor al, RRPG_USED | RRPG_BOARD  ; rotation start (st_bquota's st_bgk 0)
-    test al, RRPG_USED | RRPG_BOARD
-    jnz .gn
-    xor al, [es:RRST_RUN + RRRN_NODE]
+    mov byte [st_bgk], 0FFh     ; arm: C0h | HERE's node, RRRN_PGSEL's
+    mov al, [es:RRST_RUN + RRRN_PGUAR]  ; station this one, its card's
+    xor al, RRPG_USED | RRPG_BOARD  ; pilot not met -> st_bgk the card
+    cmp al, [es:RRST_RUN + RRRN_NODE]
+    jne .gy
+    mov al, [es:RRST_RUN + RRRN_PGSEL]
+    mov ah, al
+    mov cl, 3
+    shr al, cl
+    cmp al, [st_tsid]
+    jne .gy
+    and ah, 7
     jz .gy
-.gn:
-    mov byte [st_bgk], 0FFh
+    mov cl, ah
+    mov al, 1
+    shl al, cl
+    test al, [es:RRST_RUN + RRRN_PMEET]
+    jnz .gy
+    mov [st_bgk], ah
 .gy:
     call ms_ram
     jc st_tbrd.zret
@@ -3620,7 +3631,6 @@ st_bget:
 ; STATE. Clobbers AX BX CX DX SI
 st_bquota:
     call st_ess
-    mov byte [st_bgk], 0FFh     ; (23.18.7: not the rotation start)
     mov byte [st_bq], MS_BROWS
     mov cl, [es:RRST_SYS + 3]
     xor ch, ch
@@ -3658,7 +3668,6 @@ st_bquota:
     jnc .p
     add dh, bl
 .p:
-    mov [st_bgk], dh            ; (23.18.7: 0 the ROTATION START)
     cmp dh, ah
     jae .q
     inc ax
@@ -3671,18 +3680,15 @@ st_bquota:
 .x:
     ret
 
-; st_bgt - (REGULUS-SPEC 23.18.7, rrmsn.Run.pg_header) THE GUARANTEED
-; MEETING's board arm, a header of the board's walk: BL its pool index, AX
-; its set's word (ms_load's), [ms_hdr] the record. While st_bgk is 0 (the
-; arm HERE, this station the rotation start) and st_bgu none: a MISSION
-; header of a MEETING set (its flags' card, not an END MISSION's) whose
-; pilot is not met this run (RRRN_PMEET) -> st_bgu. ES = STATE. Keeps all
-; but AX
+; st_bgt - (REGULUS-SPEC 23.18.7 AMENDED, rrmsn.Run.pg_header) THE
+; GUARANTEED MEETING's board arm, a header of the board's walk: BL its pool
+; index, AX its set's word (ms_load's), [ms_hdr] the record. While st_bgk is
+; a card (the arm at this station: st_bget) and st_bgu none: a MISSION
+; header of that card's MEETING set (not an END MISSION's) -> st_bgu.
+; Keeps all but AX
 STB_SFPILOT equ 08h                 ; (rrenc.SF_PILOT: an END MISSION's card)
 STB_MSHIFT  equ 5                   ; (rrenc.MEET_SHIFT: the card, bits 5-7)
 st_bgt:
-    cmp byte [st_bgk], 0
-    jne .x
     cmp byte [st_bgu], 0FFh
     jne .x
     push cx
@@ -3695,18 +3701,12 @@ st_bgt:
     call ms_seg                 ; (ES:AX the set)
     xchg ax, si
     mov al, [es:si + 7]
-    pop es
-    push es
     test al, STB_SFPILOT
     jnz .p
     mov cl, STB_MSHIFT
     shr al, cl
-    jz .p
-    mov cl, al
-    mov al, 1
-    shl al, cl
-    test al, [es:RRST_RUN + RRRN_PMEET]
-    jnz .p
+    cmp al, [st_bgk]
+    jne .p
     mov [st_bgu], bl
 .p:
     pop es
@@ -3858,7 +3858,7 @@ st_bor:     times 3 db 0        ;   (24.9.1) each offer's DRAW row (0..2),
 st_bpk:     times 3 db 0        ;   the headers drawn (shown or not),
 st_bpn:     db 0                ;   their count,
 st_bmk:     db 0                ;   the station's taken rows
-st_bgk:     db 0FFh             ;   (23.18.7) 0: the guaranteed meeting's arm here
+st_bgk:     db 0FFh             ;   (23.18.7) the guaranteed meeting's card here (0FFh none)
 st_bgu:     db 0FFh             ;   ...and its header (0FFh none)
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0

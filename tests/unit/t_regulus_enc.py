@@ -44,15 +44,16 @@ Host only:
     no offer talk, each such mission given by some talk (rrenc.given_bad) -
     red arms: MG5PITCH without its V0 ("0 CR ON DELIVERY"), MG59PITCH's
     `mission 1` (DIPLOMATIC BAG, the board's) as it shipped.
-  * (23.18.7, 2026-12-18) THE GUARANTEED MEETING: rrgal.pg_roll's D inside
-    1 .. the home's lanes from REGULUS less PG_IN (both ends reached), and
-    rrenc.pg_lane over the path and random routes (wandering, doubling
-    back) of 40 galaxies with a fresh slot and with the three encounter
-    pilots met: USED exactly once, at least PG_IN lanes in, at D's system
-    (a lane nearer when it has none of a station), never REGULUS; a fresh
-    slot always met at the gate, the other slot by the board's arm; a pilot
-    met before D skipped; 0 and USED never fire - red arm: a guarantee
-    never marked USED meets again.
+  * (23.18.7, AMENDED 2026-12-18) THE GUARANTEED MEETING: rrgal.pg_roll's
+    D inside 1 .. the home's lanes from REGULUS less PG_IN, and
+    rrenc.pg_lane over the path and random routes of 40 galaxies (a fresh
+    slot, the three encounter pilots met): USED exactly once, at least
+    PG_IN lanes in, at D's system; an encounter on a POI of its classes,
+    never the gate arrived through nor a station; a mission on a station
+    the cap gives a row. The pilot UNIFORM over the meetings left (200
+    galaxies). pg_entry only at its POI - red arms: the encounter forced
+    on the arrival gate, a guarantee never marked USED, the encounters
+    drawn first.
 """
 import os
 import struct
@@ -509,28 +510,39 @@ check(_red and "DIPLOMATIC BAG" in _red, "RED ARM: MG59PITCH's `mission 1` (the 
       "DIPLOMATIC BAG, as shipped until 2026-12-16) is refused", got=_red)
 
 
-# ---- (23.18.7, the owner 2026-12-18) THE GUARANTEED MEETING: at NEW RUN the
-# run rolls D (rrgal.pg_roll) - 1 <= D <= the home's lanes from REGULUS less
-# PG_IN - and the FIRST system a lane enters at D lanes from REGULUS meets a
-# pilot not met (rrenc.pg_lane): a meeting ARRIVE fired at the gate, or the
-# board's arm. Over routes of every shape - the path, and random walks that
-# wander, double back and re-enter systems - it is USED EXACTLY ONCE, never
-# sooner than PG_IN lanes in and never at REGULUS
+# ---- (23.18.7, the owner 2026-12-18, AMENDED the same day: "We still want it
+# to FEEL like they discovered it") THE GUARANTEED MEETING: at NEW RUN the run
+# rolls D (rrgal.pg_roll) - 1 <= D <= the home's lanes from REGULUS less
+# PG_IN - and the FIRST system a lane enters at D lanes from REGULUS takes a
+# pilot drawn UNIFORMLY among the meetings left (encounters and missions
+# alike) and PLACES it (rrenc.pg_lane): an encounter on a random POI of the
+# system (never the gate arrived through), a mission on a random station's
+# board the cap gives a row. Over routes of every shape it is USED EXACTLY
+# ONCE, never sooner than PG_IN lanes in and never at REGULUS
 import random                                               # noqa: E402
+import rrnav as NV                                          # noqa: E402
+import rrmsn as MS                                          # noqa: E402
 _SYS = {}
 
 
-def _station(g, gs, n):
+def _rec(g, gs, n):
     k = (gs, n)
     if k not in _SYS:
-        _SYS[k] = any(p["kind"] == G.N.K_STATION for p in G.generate(G.node_context(g, n))["pois"])
+        _SYS[k] = G.system_bytes(G.generate(G.node_context(g, n)))
     return _SYS[k]
 
 
+def _gate(g, gs, n, came):
+    rec = _rec(g, gs, n)
+    sy = G.generate(G.node_context(g, n))
+    return [i for i, p in enumerate(sy["pois"]) if p["kind"] == NV.K_GATE
+            and G.gate_node(g, n, p["name"]) == came][0]
+
+
 def pg_routes(gs, known, model=E.pg_lane, routes=4):
-    """-> [(uses: [(lanes, node, dist, fired?, pguar)], D, home's dist)] - each
-    route walked until REGULUS (or 80 lanes): the first forward, the rest
-    random walks; a fired meeting is met at once (its card into PMEET)"""
+    """-> [(uses: [(lanes, node, dist, pguar, pgsel, arrival gate)], D, home's
+    dist, pool)] - each route walked until REGULUS (or 80 lanes): the first
+    forward, the rest random walks"""
     g = G.galaxy(gs)
     pool = E.ram_load(gs, g, SHIP, E.RUN_BUDGET, known)["pool"]
     to = G.hops(g, g["regulus"])
@@ -538,70 +550,132 @@ def pg_routes(gs, known, model=E.pg_lane, routes=4):
     rng = random.Random(gs * 7919 + known)
     out = []
     for k in range(routes):
-        pg, pmeet, node, lanes, uses = d0, 0, g["home"], 0, []
+        pg, sel, node, lanes, uses = d0, 0, g["home"], 0, []
         while node != g["regulus"] and lanes < 80:
             nb = g["nodes"][node]["nb"]
             fw = [j for j in nb if to[j] < to[node]]
-            node = rng.choice(fw) if k == 0 or rng.random() < 0.6 else rng.choice(nb)
+            came, node = node, (rng.choice(fw) if k == 0 or rng.random() < 0.6 else rng.choice(nb))
             lanes += 1
-            p2, pi = model(pg, node, to[node], pool, pmeet, _station(g, gs, node))
-            if pi is not None:
-                pmeet |= 1 << E.set_card(pool[pi]["set"])
-            if (p2 != pg and p2 & G.PG_USED) or pi is not None:
-                uses.append((lanes, node, to[node], pi is not None, p2))
-            pg = p2
-        out.append((uses, d0, to[g["home"]]))
+            here = _gate(g, gs, node, came)
+            p2, s2 = model(pg, sel, gs, node, to[node], pool, 0, _rec(g, gs, node), here)
+            if p2 != pg and p2 & G.PG_USED:
+                uses.append((lanes, node, to[node], p2, s2, here))
+            pg, sel = p2, s2
+        out.append((uses, d0, to[g["home"]], pool))
     return out
 
 
-_ds, _bad, _fire, _board, _n = set(), [], 0, 0, 0
+def pg_check(gs, kn, model=E.pg_lane, routes=4):
+    bad, n, kinds = [], 0, {}
+    for uses, d0, dh, pool in pg_routes(gs, kn, model, routes):
+        n += 1
+        if not 1 <= d0 <= dh - G.PG_IN:
+            bad.append("galaxy %d: D %d outside 1..%d" % (gs, d0, dh - G.PG_IN))
+        if len(uses) != 1:
+            bad.append("galaxy %d known %02X: used %d times %r" % (gs, kn, len(uses), uses))
+            continue
+        la, nd, di, p2, s2, here = uses[0]
+        card, poi = s2 & 7, s2 >> 3
+        rec = _rec(G.galaxy(gs), gs, nd)
+        kind = rec[16 + 16 * poi + 5] if poi < rec[3] else None
+        if la < G.PG_IN or not 1 <= di <= d0 or p2 & G.PG_NODE != nd or not card:
+            bad.append("galaxy %d: used %d lanes in at node %d, %d from REGULUS (D %d), %02X %02X"
+                       % (gs, la, nd, di, d0, p2, s2))
+        elif p2 & G.PG_BOARD:
+            st = [i for i in range(rec[3]) if rec[16 + 16 * i + 5] == NV.K_STATION]
+            s_ = ((MS.in_hash(gs, MS.w_cap(nd)) >> 8) * len(st)) >> 8
+            if poi not in [st[(s_ + j) % len(st)] for j in range(min(len(st), MS.BOARD_CAP))]:
+                bad.append("galaxy %d: the mission on POI %d, no station the cap gives a row" % (gs, poi))
+            kinds["msn"] = kinds.get("msn", 0) + 1
+        else:
+            r = next(x for x in pool if x["trig"] == E.TRIG_ARRIVE and E.set_card(x["set"]) == card)
+            cls = [i for i in range(min(rec[3], 16)) if i != here and rec[16 + 16 * i + 5] != NV.K_STATION
+                   and r["places"] >> E.place_class(rec[16 + 16 * i:32 + 16 * i]) & 1]
+            if poi == here or kind == NV.K_STATION or poi >= 16 or (cls and poi not in cls):
+                bad.append("galaxy %d: the encounter on POI %d (the gate arrived through %d, kind %r, its "
+                           "classes' POIs %r)" % (gs, poi, here, kind, cls))
+            kinds["enc"] = kinds.get("enc", 0) + 1
+        kinds.setdefault("cards", {})
+        kinds["cards"][card] = kinds["cards"].get(card, 0) + 1
+    return bad, n, kinds
+
+
+_bad, _n, _enc, _msn, _cards = [], 0, 0, 0, {}
 for gs in range(1, 41):
-    for kn, tag in ((0, "fresh"), (0x0E, "ODA MOREL BRAKA met")):
-        for uses, d0, dh in pg_routes(gs, kn):
-            _n += 1
-            _ds.add((d0, dh))
-            if not 1 <= d0 <= dh - G.PG_IN:
-                _bad.append("galaxy %d: D %d outside 1..%d" % (gs, d0, dh - G.PG_IN))
-            if len(uses) != 1:
-                _bad.append("galaxy %d (%s): used %d times %r" % (gs, tag, len(uses), uses))
-                continue
-            la, nd, di, fired, p2 = uses[0]
-            if la < G.PG_IN or not 1 <= di <= d0 or p2 & G.PG_NODE != nd:
-                _bad.append("galaxy %d (%s): used %d lanes in at node %d, %d from REGULUS (D %d), "
-                            "%02X" % (gs, tag, la, nd, di, d0, p2))
-            if kn == 0 and not fired:
-                _bad.append("galaxy %d: a fresh slot's guarantee met no pilot at the gate" % gs)
-            _fire += fired
-            _board += bool(p2 & G.PG_BOARD)
+    for kn in (0, 0x0E):
+        b_, n_, k_ = pg_check(gs, kn)
+        _bad += b_
+        _n += n_
+        _enc += k_.get("enc", 0)
+        _msn += k_.get("msn", 0)
 check(not _bad, "THE GUARANTEED MEETING: over 40 galaxies x 4 routes x 2 slots (%d runs) used EXACTLY "
-      "ONCE, at least %d lanes in, at D's system (or a lane nearer when it has no station), never "
-      "REGULUS - %d fired at the gate, %d the board's arm" % (_n, G.PG_IN, _fire, _board),
+      "ONCE, at least %d lanes in, at D's system (a lane nearer with no place), never REGULUS; an "
+      "encounter on a POI of its classes - never the gate arrived through, never a station - a mission "
+      "on a station the cap gives a row (%d encounters, %d missions)" % (_n, G.PG_IN, _enc, _msn),
       got=_bad[:3])
-check(any(d == 1 for d, _ in _ds) and any(d == dh - G.PG_IN for d, dh in _ds),
-      "D's range is reached at both ends (1, and the home's lanes less %d)" % G.PG_IN,
-      got=sorted(_ds))
-check(_fire and _board, "both arms are taken: the gate's (a meeting encounter loaded) and the "
-      "board's (only meeting missions left)", got=(_fire, _board))
+check(_enc and _msn, "both kinds are placed", got=(_enc, _msn))
 
 
-def _never_used(pg, node, dist, pool, pmeet, station):     # RED ARM 8: no USED mark
-    p2, pi = E.pg_lane(pg, node, dist, pool, pmeet, station)
-    return (pg if p2 & G.PG_USED else p2), pi
+def _forced_gate(pg, sel, gs, node, dist, pool, pmeet, rec, here):   # RED ARM: the gate
+    p2, s2 = E.pg_lane(pg, sel, gs, node, dist, pool, pmeet, rec, here)
+    return (p2, (s2 & 7) | here << 3) if p2 != pg and s2 and not p2 & G.PG_BOARD else (p2, s2)
 
 
-_twice = sum(1 for gs in range(1, 21) for uses, _, _ in pg_routes(gs, 0, _never_used)
-             if len(uses) > 1)
-check(_twice > 0, "RED ARM: a guarantee never marked USED meets again at a second system at D "
-      "(or the same one entered again)", got=_twice)
+check(any(pg_check(gs, 0, _forced_gate, 1)[0] for gs in range(1, 21)),
+      "RED ARM: an encounter forced on the gate arrived through is refused")
+
+
+def _never_used(pg, sel, gs, node, dist, pool, pmeet, rec, here):    # RED ARM: no USED mark
+    p2, s2 = E.pg_lane(pg, sel, gs, node, dist, pool, pmeet, rec, here)
+    return (pg if p2 & G.PG_USED else p2), s2
+
+
+check(any(pg_check(gs, 0, _never_used, 2)[0] for gs in range(1, 21)),
+      "RED ARM: a guarantee never marked USED is placed again at a second system at D")
+
+# WHICH PILOT: UNIFORM among the meetings left - every kind alike. Over 200
+# galaxies (a fresh slot, the path's system at D), each of the five is drawn,
+# none more than twice as often as another, and where an encounter AND a
+# mission are both loaded the mission is drawn in some of them. RED ARM: the
+# encounters first (a mission only when none is left) draws no mission there
+
+
+def picks(pick=None):
+    cnt, mixed_msn, mixed = {}, 0, 0
+    for gs in range(1, 201):
+        g = G.galaxy(gs)
+        pool = E.ram_load(gs, g, SHIP, E.RUN_BUDGET, 0)["pool"]
+        c = E.pg_cands(pool, 0)
+        k = (pick or E._pg_pick)(gs, 7, c)
+        cnt[k[1]] = cnt.get(k[1], 0) + 1
+        if any(x[2] for x in c) and not all(x[2] for x in c):
+            mixed += 1
+            mixed_msn += k[2]
+    return cnt, mixed, mixed_msn
+
+
+_cnt, _mx, _mm = picks()
+check(sorted(_cnt) == [1, 2, 3, 4, 5] and max(_cnt.values()) <= 2 * min(_cnt.values()) and _mm,
+      "WHICH PILOT: uniform over the meetings left - each of the five drawn, none twice another (%r); a "
+      "mission drawn in %d of the %d galaxies that load both kinds" % (_cnt, _mm, _mx))
+
+
+def _enc_first(gseed, node, c):
+    e = [x for x in c if not x[2]] or c
+    return e[E._hi_pick(gseed, node << 8 | E.PG_WPILOT, len(e))]
+
+
+check(picks(_enc_first)[2] == 0, "RED ARM: the encounters first draw no mission where both are loaded")
 _g = G.galaxy(5)
 _pool = E.ram_load(5, _g, SHIP, E.RUN_BUDGET, 0)["pool"]
-_pi = E.pg_lane(3, 7, 3, _pool, 0, True)[1]
-_card = E.set_card(_pool[_pi]["set"])
-eq(E.pg_lane(3, 7, 3, _pool, 1 << _card, True)[1] != _pi, True,
-   "a pilot met before D is not the one the guarantee picks (the next unmet, pool order)")
-eq(E.pg_lane(0, 7, 3, _pool, 0, True), (0, None), "run_pguar 0 (none: a save from before it) "
-   "never fires", why="an old save's reserved byte reads 0")
-eq(E.pg_lane(G.PG_USED | 7, 7, 3, _pool, 0, True), (G.PG_USED | 7, None),
-   "a USED guarantee never fires again, even at its own system")
+_k = next(k for k, r in enumerate(_pool) if r["trig"] == E.TRIG_ARRIVE and E.set_card(r["set"]))
+_c = E.set_card(_pool[_k]["set"])
+eq(E.pg_entry((G.PG_USED | 7, _c | 4 << 3, 0), 7, 4, _pool), _k,
+   "the guaranteed encounter waits at its POI (pg_entry: the card's ARRIVE)")
+eq([E.pg_entry(x, 7, 4, _pool) for x in ((G.PG_USED | 7, _c | 4 << 3, 1 << _c), (G.PG_USED | 7, _c | 5 << 3, 0),
+                                          (G.PG_USED | 6, _c | 4 << 3, 0), (0xC0 | 7, _c | 4 << 3, 0),
+                                          (3, _c | 4 << 3, 0), (G.PG_USED | 7, 4 << 3, 0))],
+   [None] * 6, "...and nowhere else: its pilot met, another POI, another node, the board's arm, pending, "
+   "spent")
 
 done("t_regulus_enc")

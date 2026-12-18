@@ -695,7 +695,8 @@ def play_one(job):
                 hops=len(r.path) - 1, credits0=r.credits0, credits=r.v['credits'], systems=sysl,
                 held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new),
                 pmeet=r.pmeet, meets=r.meets, pguar=r.pguar,
-                pg=dict((k, r.used[k]) for k in ('pg_fire', 'pg_board', 'pg_used', 'meet_quiet')))
+                pgsel=r.pgsel,
+                pg=dict((k, r.used[k]) for k in ('pg_placed', 'pg_board', 'pg_spent', 'meet_quiet')))
 
 
 _FM = None
@@ -709,14 +710,21 @@ def report_meets(res, title=''):
     met = sum(1 for r in res if r.get('pmeet'))
     by = {}
     for r in res:
-        for _nd, _card, kind, pg in r.get('meets', ()):
-            k = ('guaranteed ' if pg else '') + kind
+        for _nd, _card, kind, pgm in r.get('meets', ()):
+            k = ('guaranteed ' if pgm else '') + kind
             by[k] = by.get(k, 0) + 1
-    pg = {k: sum(r.get('pg', {}).get(k, 0) for r in res) for k in ('pg_fire', 'pg_board', 'pg_used', 'meet_quiet')}
-    print('\nMEETINGS (%s): %d of %d runs met a locked pilot (%.0f%%); meetings by kind %s; the guarantee '
-          'fired %d, took the board %d, spent %d; quiet fires %d' % (
-              title, met, n, 100.0 * met / max(1, n), by, pg['pg_fire'], pg['pg_board'], pg['pg_used'],
-              pg['meet_quiet']))
+    pg = {k: sum(r.get('pg', {}).get(k, 0) for r in res) for k in ('pg_placed', 'pg_board', 'pg_spent',
+                                                                       'meet_quiet')}
+    gm = sum(1 for r in res if any(m[3] for m in r.get('meets', ())))
+    cards = {}
+    for r in res:
+        if r.get('pgsel'):
+            nm = SH.PILOTS[r['pgsel'] & 7]['name']
+            cards[nm] = cards.get(nm, 0) + 1
+    print('\nMEETINGS (%s): %d of %d runs met a locked pilot (%.0f%%), %d met THE GUARANTEED one (%.0f%%); '
+          'meetings by kind %s; the guarantee placed an encounter %d, a board row %d, spent %d; its pilot %s; '
+          'quiet fires %d' % (title, met, n, 100.0 * met / max(1, n), gm, 100.0 * gm / max(1, n), by,
+                              pg['pg_placed'], pg['pg_board'], pg['pg_spent'], cards, pg['meet_quiet']))
 
 
 SOURCES = ('missions', 'encounters', 'pods', 'salvage', 'trade')
@@ -1067,14 +1075,15 @@ MEET_KNOWN = (('a fresh slot', 0), ('ODA, MOREL and BRAKA met', (1 << 1) | (1 <<
 
 
 def meets_one(job):
-    """(REGULUS-SPEC 23.18.7) THE MEETINGS on THE PATH, structurally - the
-    path player's forward route home -> REGULUS (path_of), every POI of every
-    path system arrived at (the gate a lane arrives through rolled with the
-    gate's odds, 23.5.4), every station's board (24.9, capped as built):
-    BEFORE, a meeting's ARRIVE record waiting at a place (rrenc.poi_entry)
-    and a meeting MISSION offered on a board; AFTER, the guarantee
-    (rrenc.pg_lane at each lane's arrival, then the board's arm on the bound
-    system's boards). (gseed, bg_unlocked) -> dict"""
+    """(REGULUS-SPEC 23.18.7, AMENDED) THE MEETINGS on THE PATH, structurally -
+    the path player's forward route home -> REGULUS (path_of), every POI of
+    every path system arrived at (the gate a lane arrives through rolled with
+    the gate's odds, 23.5.4), every station's board (24.9, capped as built):
+    BEFORE, a meeting's ARRIVE waiting at a place (rrenc.poi_entry) and a
+    meeting MISSION offered on a board; THE GUARANTEE (rrenc.pg_lane at each
+    lane's arrival): its pilot, its kind, and whether it is FINDABLE - the
+    encounter waiting at its POI (poi_entry with it) or the mission on its
+    station's board. (gseed, bg_unlocked) -> dict"""
     import rrenc as E
     gseed, unl = job
     meta = dict(SH.meta_new(), bg_unlocked=1 | unl)
@@ -1082,8 +1091,9 @@ def meets_one(job):
     pool = P.run_pool(gseed, g, SH.run_known(meta, 0))
     path = path_of(g)
     to = G.hops(g, g['regulus'])
-    out = dict(gseed=gseed, enc=0, msn=0, pg=None, pgd=blk[SH.run3_at('run_pguar')], pgnode=None)
-    pguar = blk[SH.run3_at('run_pguar')]
+    out = dict(gseed=gseed, enc=0, msn=0, pg=None, card=0, found=False, pgd=blk[SH.run3_at('run_pguar')],
+               places=0)
+    pguar, pgsel = blk[SH.run3_at('run_pguar')], 0
     for k, n in enumerate(path[:-1]):
         sy = G.generate(G.node_context(g, n))
         rec = G.system_bytes(sy)
@@ -1092,39 +1102,57 @@ def meets_one(job):
         if k:                                   # the gate arrived through
             thru = [i for i, p in enumerate(sy['pois']) if p['kind'] == N.K_GATE
                     and G.gate_node(g, n, p['name']) == path[k - 1]][0]
-            st = any(p['kind'] == N.K_STATION for p in sy['pois'])
-            pguar, pi = E.pg_lane(pguar, n, to[n], pool, 0, st)
-            if pi is not None:
-                out['pg'], out['pgnode'] = 'enc', n
+            p0 = pguar
+            pguar, pgsel = E.pg_lane(pguar, pgsel, gseed, n, to[n], pool, 0, rec, thru)
+            if p0 != pguar and pguar & G.PG_USED and pgsel:
+                out['pg'], out['card'] = 'board' if pguar & G.PG_BOARD else 'enc', pgsel & 7
+                out['places'] = len(E.pg_places(pool[[c[0] for c in E.pg_cands(pool, 0)
+                                                      if c[1] == pgsel & 7][0]], rec, thru, gseed, n))
         for i, p in enumerate(sy['pois']):
             pi = E.poi_entry(gseed, n, i, p, nd['faction'], sy['tier'], pool, 0, i == thru, pois=sy['pois'])
             if pi is not None and pool[pi].get('pilot'):
                 out['enc'] += 1
+            if E.poi_entry(gseed, n, i, p, nd['faction'], sy['tier'], pool, 0, i == thru, pois=sy['pois'],
+                           pg=(pguar, pgsel, 0)) is not None and E.pg_entry((pguar, pgsel, 0), n, i, pool) \
+                    is not None:
+                out['found'] = True
         run = M.Run(g, gseed, pool, here=n, rec=bytearray(rec))
-        run.pguar = pguar
         dry = not SH.sys_stocks(SH.record_sold(rec, bytes(SH.STNREC_BYTES), n), n == g['home'])
         for poi in stations_of(sy):
             for o in run.board(n, poi, sy['pois'][poi].get('faction', 0), dry):
                 if E.set_card(pool[o['hdr']]['set']):
                     out['msn'] += 1
-                    if pguar & G.PG_BOARD and pguar & G.PG_NODE == n and out['pg'] is None:
-                        out['pg'], out['pgnode'] = 'board', n
+            run.pguar, run.pgsel = pguar, pgsel
+            if any(E.set_card(pool[o['hdr']]['set']) == pgsel & 7 for o in run.board(
+                    n, poi, sy['pois'][poi].get('faction', 0), dry)) and pguar & G.PG_BOARD \
+                    and pguar & G.PG_NODE == n:
+                out['found'] = True
+            run.pguar = run.pgsel = 0
     out['pguar'] = pguar
     return out
 
 
 def report_meets_s(res, title):
     n = len(res)
-    bef = sum(1 for r in res if r['enc'] or r['msn'])
     bef_e = sum(1 for r in res if r['enc'])
-    aft = sum(1 for r in res if r['enc'] or r['msn'] or r['pg'])
+    bef = sum(1 for r in res if r['enc'] or r['msn'])
     pg_e = sum(1 for r in res if r['pg'] == 'enc')
     pg_b = sum(1 for r in res if r['pg'] == 'board')
-    print('MEETINGS ON THE PATH (%s, %d galaxies): BEFORE a meeting waits at a path place in %d (%.0f%%), '
-          'one or a meeting mission offered on a path board in %d (%.0f%%); THE GUARANTEE met at the gate in '
-          '%d (%.0f%%), on a board in %d, none in %d -> AFTER %d (%.0f%%) - D %s' % (
-              title, n, bef_e, 100.0 * bef_e / n, bef, 100.0 * bef / n, pg_e, 100.0 * pg_e / n, pg_b,
-              n - pg_e - pg_b, aft, 100.0 * aft / n, sorted(set(r['pgd'] for r in res))))
+    found = sum(1 for r in res if r['found'])
+    cards = {}
+    for r in res:
+        if r['card']:
+            nm = SH.PILOTS[r['card']]['name']
+            cards[nm] = cards.get(nm, 0) + 1
+    exp75 = sum((0.75 if r['pg'] == 'enc' else 0.75) for r in res if r['found']) / n
+    print('MEETINGS ON THE PATH (%s, %d galaxies): BEFORE a meeting waits at a path place in %d (%.0f%%), one '
+          'or a meeting mission offered on a path board in %d (%.0f%%); THE GUARANTEE an encounter at a random '
+          'POI in %d, a mission on a station board in %d, none in %d; FINDABLE by a player who visits every POI '
+          'and board in %d (%.0f%%) - one who takes each place with 75%% would find it in about %.0f%%; its '
+          'pilot %s (places a pick from: mean %.1f) - D %s' % (
+              title, n, bef_e, 100.0 * bef_e / n, bef, 100.0 * bef / n, pg_e, pg_b, n - pg_e - pg_b, found,
+              100.0 * found / n, 100.0 * exp75, dict(sorted(cards.items())),
+              sum(r['places'] for r in res) / max(1, pg_e + pg_b), sorted(set(r['pgd'] for r in res))))
 
 
 # ---------------------------------------------------------------- selfcheck

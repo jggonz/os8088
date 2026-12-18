@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 195         ; the spine refuses a module built with another
+RR_ABI          equ 196         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -844,6 +844,11 @@ RR_ABI          equ 195         ; the spine refuses a module built with another
                                 ; 2026-12-18) - RRRN_PGUAR (281, a hook's
                                 ; byte: RRRN_HOOKS 282, 2 bytes), NAV's ne_pg
                                 ; at a lane's arrival, STN's board row
+                                ; 196: THE GUARANTEED MEETING AMENDED (23.18.7,
+                                ; the owner's "FEEL like they discovered it")
+                                ; - RRRN_PGSEL (282: the card | the POI << 3),
+                                ; NAV's ne_pg a uniform pilot and a random
+                                ; place, ne_pgat in ne_entry; RRRN_HOOKS 283
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2883,16 +2888,20 @@ RRRN_PGUAR      equ 281         ; db (RR_ABI 195, REGULUS-SPEC 23.18.7) THE
                                 ;   lanes from REGULUS of the system it waits
                                 ;   for (rg_newrun rolls it); 80h | node
                                 ;   USED there (NAV's ne_pg at the lane's
-                                ;   arrival); C0h | node USED by the BOARD's
-                                ;   arm (STN's st_bget: the node's meeting
-                                ;   mission on a board)
+                                ;   arrival): an ENCOUNTER waits at
+                                ;   RRRN_PGSEL's POI (ne_pgat); C0h | node:
+                                ;   a MISSION on RRRN_PGSEL's station's board
+                                ;   (STN's st_bget); RRRN_PGSEL 0: spent
 RRPG_USED       equ 80h
 RRPG_BOARD      equ 40h
 RRPG_NODE       equ 1Fh
-RRRN_HOOKS      equ 282         ; 2 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_PGSEL      equ 282         ; db (RR_ABI 196, 23.18.7 AMENDED) its choice:
+                                ;   bits 0-2 the pilot's CARD, 3-6 the POI
+RRRN_HOOKS      equ 283         ; 1 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP;
                                 ;   RRRN_BTAKE 281-282 RR_ABI 177-178;
-                                ;   281 RRRN_PGUAR since RR_ABI 195)
+                                ;   281 RRRN_PGUAR since RR_ABI 195, 282
+                                ;   RRRN_PGSEL since 196)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

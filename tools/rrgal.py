@@ -1713,9 +1713,11 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_pguar', 1, 'THE GUARANTEED MEETING (RR_ABI 195, REGULUS-SPEC 23.18.7): 0 none; 1..31 PENDING, '
                      'the lanes from REGULUS of the system it waits for (pg_roll at NEW RUN); 80h | node '
                      'used there (rrenc.pg_lane, NAV\'s ne_pg), C0h | node by the board\'s arm'),
-    ('run_hooks', 2, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+    ('run_pgsel', 1, 'THE GUARANTEED MEETING\'s choice (RR_ABI 196, 23.18.7 AMENDED): the pilot\'s card | '
+                     'the POI << 3 (an encounter\'s place, or a mission\'s station) - rrenc.pg_lane'),
+    ('run_hooks', 1, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
                      'meetings 279-280 since RR_ABI 154; the board taken 281-282 RR_ABI 177-178; '
-                     '281 run_pguar since RR_ABI 195)'),
+                     '281 run_pguar since RR_ABI 195, 282 run_pgsel since 196)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1810,8 +1812,8 @@ def use_run(v):
 # distance takes it (rrenc.pg_lane), whichever route led there.
 PG_SALT = 0x5A71        # the roll's word: mix(gseed, PG_SALT)'s high byte
 PG_IN = 3               # lanes into the run at the soonest
-PG_USED = 0x80          # run_pguar: 80h | node used there (the encounter's arm),
-PG_BOARD = 0x40         # C0h | node the board's arm (rrmsn.Run.board)
+PG_USED = 0x80          # run_pguar: 80h | node used there (an encounter at run_pgsel's POI),
+PG_BOARD = 0x40         # C0h | node a mission on run_pgsel's station's board
 PG_NODE = 0x1F
 
 
@@ -4632,10 +4634,10 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_mnear', 'run_mplan', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_pguar', 'run_hooks', 'run_lcost', 'run_bmask')] == [
+                                   'run_pguar', 'run_pgsel', 'run_hooks', 'run_lcost', 'run_bmask')] == [
                                        22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332, 362, 410,
                                        490, 522, 586, 650, 730, 734, 798, 830, 880, 912, 1424, 2464, 2512,
-                                       279, 280, 281, 282, 2576, 862]
+                                       279, 280, 281, 282, 283, 2576, 862]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1424 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']

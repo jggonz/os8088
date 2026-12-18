@@ -64,10 +64,10 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     part the guest from the model.
 
     python3 tests/unit/t_regulus_msnmod.py [--seeds N]
-  * (23.18.7) THE GUARANTEED MEETING's board arm: `boards` with RRRN_PGUAR
-    and RRRN_PMEET random - the rotation start's last row the meeting
-    mission (rrmsn.Run.pg_header) - st_bget's = Run.board's; red arm:
-    st_bgr made `stc; ret`.
+  * (23.18.7, AMENDED) THE GUARANTEED MEETING's board arm: `boards` with
+    RRRN_PGUAR, RRRN_PGSEL and RRRN_PMEET random - RRRN_PGSEL's station's
+    last row the meeting mission of its card (rrmsn.Run.pg_header) -
+    st_bget's = Run.board's; red arm: st_bgr made `stc; ret`.
 """
 import os
 import random
@@ -539,16 +539,20 @@ def boards(m, seeds, rnd):
             # (24.9.1) THE TAKEN ROWS: some other stations' records, most
             # boards this station's own, random nibbles
             stations(m, run, rnd, node, poi)
-            # (23.18.7) THE GUARANTEED MEETING's board arm: most boards with
-            # it HERE (C0h | node), some elsewhere, pending or used; the
-            # pilots met nobody, the encounter ones, one mission's, all
+            # (23.18.7, AMENDED) THE GUARANTEED MEETING's board arm: most
+            # boards with it HERE (C0h | node) at this station, some at
+            # another station or node, pending or an encounter's; the card
+            # a meeting's (or any); the pilots met nobody, the encounter
+            # ones, one mission's, all
             both = G.PG_USED | G.PG_BOARD
             run.pguar = rnd.choice((both | node, both | node, both | ((node + 1) & 31),
                                     G.PG_USED | node, 3, 0))
+            run.pgsel = rnd.choice((4, 5, 4, 5, rnd.randrange(8))) | \
+                (poi if rnd.random() < 0.8 else rnd.randrange(16)) << 3
             run.pmeet = rnd.choice((0, 0x0E, 0x10, 0x20, 0x3E))
-            m.poke(RUN + K["RRRN_PGUAR"], [run.pguar])
+            m.poke(RUN + K["RRRN_PGUAR"], [run.pguar, run.pgsel])
             m.poke(RUN + K["RRRN_PMEET"], [run.pmeet])
-            gu = run.pg_header(node, poi, rec_)
+            gu = run.pg_header(node, poi)
             m.poke(RUN + K["RRRN_NODE"], [node])
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             put(m, "st_tsid", [poi])
@@ -1827,9 +1831,10 @@ def main():
           "doctored to 0 units parts the guest from rrmsn", "24.4.1.4")
     npg_[0] = 0
     bad, n, nb, nt, nhi = boards(tlk, seeds, random.Random(249))
-    check(not bad and npg_[0], "THE GUARANTEED MEETING's board arm (23.18.7): %d boards show the "
-          "meeting mission on the rotation start's last row, every board st_bget's = Run.board's "
-          "with RRRN_PGUAR and RRRN_PMEET random" % npg_[0], "23.18.7: " + "; ".join(bad))
+    check(not bad and npg_[0], "THE GUARANTEED MEETING's board arm (23.18.7 AMENDED): %d boards "
+          "show the meeting mission on RRRN_PGSEL's station's last row, every board st_bget's = "
+          "Run.board's with RRRN_PGUAR, RRRN_PGSEL and RRRN_PMEET random" % npg_[0],
+          "23.18.7: " + "; ".join(bad))
     check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
           "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "
           "(the rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "

@@ -59,7 +59,7 @@ routines can be entered NEAR:
     the node's RRST_SYS - over galaxy seeds and nodes, a node past the
     galaxy's count (held to home), and a SECOND call with the cache made,
     which must not regenerate the galaxy (instructions a fraction); THE
-    GUARANTEED MEETING (RRRN_PGUAR, 23.18.7) pending and used through a
+    GUARANTEED MEETING (RRRN_PGUAR, RRRN_PGSEL: 23.18.7) pending and used through a
     SAVE (the spine's record rrgal.save_slot's) and a CONTINUE (kept);
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
     `sh_award` with RRMT_SYS + 1 must differ from meta_award, the
@@ -493,6 +493,7 @@ def spine_svc(img, S):
         tx = G.run_at("run_talkx")      # (RR_ABI 149, 20.16) the talks'
         b2[tx:tx + 4] = txmark(k)       # lasting costs: in it too
         b2[G.run_at("run_pguar")] = (G.PG_USED | G.PG_BOARD | (3 + k)) if k & 1 else 2 + k
+        b2[G.run_at("run_pgsel")] = (4 + (k & 1)) | (2 + k) << 3     # (196: its choice)
         #                               # (RR_ABI 195, 23.18.7: THE GUARANTEED
         #                               # MEETING, bound and pending - saved)
         sp.wr(STATE, RUN, bytes(b2))
@@ -1746,7 +1747,8 @@ def nav_cont(img, seeds):
             blk[G.run_at("run_flags")] |= G.RUNF_ALIVE
             blk[G.run_at("run_ship")] = 1           # (a ship record, WREN's)
             pgv = G.PG_USED | (node & G.PG_NODE) if node & 1 else blk[G.run_at("run_pguar")]
-            blk[G.run_at("run_pguar")] = pgv        # (23.18.7: kept, used or pending)
+            blk[G.run_at("run_pguar")] = pgv        # (23.18.7: kept, used or pending,
+            blk[G.run_at("run_pgsel")] = (node & 7) | (node & 15) << 3   # its choice)
             rec = R.load_slot(R.slot_bytes(1, R.SS_LIVE, R.meta_new(), bytes(blk), b"X"), 1)[1]
             if rec is None:
                 bad.append("seed %04X node %d: the reference refused its own record" % (s, node))
@@ -1758,7 +1760,7 @@ def nav_cont(img, seeds):
             got = bytes(nav.mu.mem_read((T.STATE << 4) + RUN, KEPT))
             sy = bytes(nav.mu.mem_read((T.STATE << 4) + SYS, 512))
             _, wb, wr = G.continue_run(rec)
-            if wb[G.run_at("run_pguar")] != pgv:
+            if wb[G.run_at("run_pguar")] != pgv or wb[G.run_at("run_pgsel")] != (node & 7) | (node & 15) << 3:
                 bad.append("seed %04X node %d: THE GUARANTEED MEETING %02X lost by the save "
                            "(%02X back)" % (s, node, pgv, wb[G.run_at("run_pguar")]))
                 continue

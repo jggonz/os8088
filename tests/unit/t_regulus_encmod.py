@@ -26,12 +26,13 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     CIVIL + FIGHTS, the parley's HOLD); a second tick at the same place
     nothing; LEAVING AND COMING BACK (HERE away and back) nothing; a place
     with no record nothing at all;
-  * (23.18.7) THE GUARANTEED MEETING: NEW RUN's RRRN_PGUAR is
-    rrgal.pg_roll's; ne_lane's ne_pg equals rrenc.pg_lane at every node of
-    SEEDS galaxies with the guarantee pending there, one lane off, none and
-    used, and nobody / the encounter pilots / everybody met - a fire the
-    record's at the gate arrived through, flown by its pilot; red arms:
-    ne_pg's USED mark made NOPs, the model never marking;
+  * (23.18.7, AMENDED) THE GUARANTEED MEETING: NEW RUN's RRRN_PGUAR is
+    rrgal.pg_roll's; ne_lane's ne_pg (the pilot drawn, its place) equals
+    rrenc.pg_lane - RRRN_PGUAR and RRRN_PGSEL - at every node of SEEDS
+    galaxies, pending there, one lane off, none and used, with nobody / the
+    encounter pilots / everybody met; where an encounter is placed,
+    ne_entry at every POI is poi_entry's with it (ne_pgat); red arms:
+    ne_pgat never answering, the model forcing the arrival gate;
   * THE STANDING (23.16.2): with six different standings poked into the
     run's RRRN_STAND, every fire's rewards are rrenc.fire_values' nudge;
     ne_rep's old neutral body and its faction off by one each go red, and
@@ -303,16 +304,18 @@ def entries(m, seeds):
 
 
 def pguars(m, seeds, model=None):
-    """(23.18.7) THE GUARANTEED MEETING on the guest: NEW RUN's RRRN_PGUAR is
-    rrgal.pg_roll's; then at every node, a lane's ARRIVAL (ne_lane, HERE the
-    node's first gate) with RRRN_PGUAR pending at the node's own distance,
-    one lane off, none (0) and used, and RRRN_PMEET nobody, the encounter
-    pilots, everybody: RRRN_PGUAR after is rrenc.pg_lane's, and when it
-    fires, NE the record's at the gate (NE_REC its pool index, NE_POI the
-    gate, flown by its pilot) -> (bad, asks, fired, board)"""
+    """(23.18.7, AMENDED) THE GUARANTEED MEETING on the guest: NEW RUN's
+    RRRN_PGUAR is rrgal.pg_roll's; then at every node, a lane's ARRIVAL
+    (ne_lane, HERE the node's first gate) with RRRN_PGUAR pending at the
+    node's own distance, one lane off, none (0) and used, and RRRN_PMEET
+    nobody, the encounter pilots, everybody: RRRN_PGUAR and RRRN_PGSEL after
+    are rrenc.pg_lane's - nothing fired for it at the gate - and where an
+    encounter was placed, ne_entry at every POI of the node is
+    rrenc.poi_entry with the guarantee (ne_pgat: the meeting's ARRIVE at its
+    POI alone) -> (bad, asks, encounters placed, missions placed)"""
     model = model or E.pg_lane
-    bad, n, fired, board = [], 0, 0, 0
-    pg_at = RUN + K["RRRN_PGUAR"]
+    bad, n, enc, msn = [], 0, 0, 0
+    pg_at, sel_at = RUN + K["RRRN_PGUAR"], RUN + K["RRRN_PGSEL"]
     for gs in seeds:
         g = G.galaxy(gs)
         to = G.hops(g, g["regulus"])
@@ -321,46 +324,50 @@ def pguars(m, seeds, model=None):
         if m.st(pg_at, 1)[0] != G.pg_roll(gs, g):
             bad.append("seed %04X: NEW RUN's RRRN_PGUAR %d, rrgal.pg_roll %d" % (
                 gs, m.st(pg_at, 1)[0], G.pg_roll(gs, g)))
-            return bad, n, fired, board
+            return bad, n, enc, msn
         for nd in range(len(g["nodes"])):
             if nd == g["regulus"]:
                 continue
             sy, pois = run_up(m, gs, nd)
             gates = [i for i, p in enumerate(pois) if p[5] == N.K_GATE]
-            st = any(p[5] == N.K_STATION for p in pois)
             if not gates:
                 continue
             for pg in (to[nd], to[nd] + 1, 0, G.PG_USED | nd):
                 for pmeet in (0, 0x0E, 0x3E):
-                    m.poke(pg_at, [pg])
+                    m.poke(pg_at, [pg, 0])
                     m.poke(RUN + K["RRRN_PMEET"], [pmeet])
                     m.poke(VMAP + 2 * nd, b"\0\0")
                     m.poke(NE, bytes(22))
                     m.poke(NAV + V["NVB_HERE"], [gates[0]])
                     m.poke(NAV + V["NVB_SPAWN"], bytes(11))
                     m.near("ne_lane", ds_state=True)
-                    want, pi = model(pg, nd, to[nd], pool, pmeet, st)
-                    got = m.st(pg_at, 1)[0]
+                    want = model(pg, 0, gs, nd, to[nd], pool, pmeet, bytes(sy), gates[0])
+                    got = tuple(m.st(pg_at, 2))
                     n += 1
                     where = "seed %04X node %d (%d from REGULUS) PGUAR %02X PMEET %02X" % (
                         gs, nd, to[nd], pg, pmeet)
                     if got != want:
-                        bad.append("%s: RRRN_PGUAR %02X after, rrenc.pg_lane %02X" % (where, got, want))
-                        return bad, n, fired, board
-                    board += bool(want & G.PG_BOARD and want != pg)
-                    if pi is None:
+                        bad.append("%s: RRRN_PGUAR, PGSEL %02X %02X after, rrenc.pg_lane %02X %02X"
+                                   % (where, got[0], got[1], want[0], want[1]))
+                        return bad, n, enc, msn
+                    if want[0] == pg or not want[1]:
                         continue
-                    fired += 1
-                    ne = m.st(NE, 3)
-                    sp = m.st(NAV + V["NVB_SPAWN"], 11)
-                    card = E.set_card(pool[pi]["set"])
-                    if ne[1] != pi or ne[2] != gates[0] or not ne[0] \
-                            or sp[V["FSPAWN_PILOT"]] != E.card_pilot(card):
-                        bad.append("%s: the fire NE %s pilot %d, want record %d at gate %d flown by %d"
-                                   % (where, ne.hex(), sp[V["FSPAWN_PILOT"]], pi, gates[0],
-                                      E.card_pilot(card)))
-                        return bad, n, fired, board
-    return bad, n, fired, board
+                    if want[0] & G.PG_BOARD:
+                        msn += 1
+                        continue
+                    enc += 1
+                    m.poke(VMAP + 2 * nd, b"\0\0")
+                    for i, p in enumerate(pois):
+                        if i == gates[0]:
+                            continue
+                        w = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois,
+                                        verb=verb_of(m, sy, i), pg=(want[0], want[1], pmeet))
+                        gi = entry(m, i, 0)
+                        if gi != w:
+                            bad.append("%s POI %d: ne_entry %r, rrenc.poi_entry with the guarantee %r"
+                                       % (where, i, gi, w))
+                            return bad, n, enc, msn
+    return bad, n, enc, msn
 
 
 NUDGED = [0]                    # rewards fires() saw a standing move
@@ -731,28 +738,26 @@ def main():
           "bit, LOST, NE, the chunk (NE_CHK) and the spawn record the record's; again, and away and "
           "back, nothing; %d places with no record untouched" % (n, ships, talks, none_),
           "REGULUS-SPEC 23.5.5, 23.14.4: " + "; ".join(bad))
-    # (23.18.7) THE GUARANTEED MEETING: NEW RUN's D and ne_lane's ne_pg are
-    # rrgal.pg_roll's and rrenc.pg_lane's. RED ARMS: ne_pg's USED mark (the
-    # fire arm's `call .set`) made NOPs - the guarantee would meet again -
-    # and the model never marking it each part the guest from the model
-    bad, n, pf, pb = pguars(m, seeds)
-    check(not bad and pf and pb, "THE GUARANTEED MEETING (23.18.7): NEW RUN's RRRN_PGUAR is "
-          "rrgal.pg_roll's, and ne_lane's ne_pg is rrenc.pg_lane's at %d arrivals (%d fired at the "
-          "gate with the meeting's pilot, %d the board's arm) over %d galaxies' every node"
-          % (n, pf, pb, len(seeds)), "REGULUS-SPEC 23.18.7: " + "; ".join(bad))
-    fo = m.img.find(b"\x07\xB0\x80\xE8", m.L["ne_pg"], m.L["ne_pg"] + 120) - m.L["ne_pg"]
-    if check(fo > 0, "ne_pg's fire arm: pop es, mov al, RRPG_USED, call .set", "no USED arm"):
-        nomark = I.Mod("rrnav", patch=(("ne_pg", fo + 3, b"\x90\x90\x90"),))
-        spine(nomark, lst)
-        nomark.verb(K["RRV_INIT"])
-        check(pguars(nomark, seeds[:2])[0], "RED ARM: ne_pg never marking the guarantee USED parts "
-              "the guest from rrenc.pg_lane", "if not, the once-only rule is checked by nothing")
+    # (23.18.7, AMENDED) THE GUARANTEED MEETING: NEW RUN's D, ne_lane's ne_pg
+    # and ne_entry's ne_pgat are rrgal.pg_roll's, rrenc.pg_lane's and
+    # poi_entry's. RED ARMS: ne_pgat made `stc; ret` (the placed encounter
+    # never waits), and a model forcing the encounter on the arrival gate
+    bad, n, pe, pm = pguars(m, seeds)
+    check(not bad and pe and pm, "THE GUARANTEED MEETING (23.18.7 AMENDED): NEW RUN's RRRN_PGUAR is "
+          "rrgal.pg_roll's, ne_lane's ne_pg is rrenc.pg_lane's at %d arrivals (%d encounters placed - "
+          "ne_entry at every POI then poi_entry's with it - %d missions on a board) over %d galaxies"
+          % (n, pe, pm, len(seeds)), "REGULUS-SPEC 23.18.7: " + "; ".join(bad))
+    nowait = I.Mod("rrnav", patch=(("ne_pgat", 0, b"\xF9\xC3"),))
+    spine(nowait, lst)
+    nowait.verb(K["RRV_INIT"])
+    check(pguars(nowait, seeds[:2])[0], "RED ARM: ne_pgat never answering parts ne_entry from "
+          "poi_entry with the guarantee", "if not, the placed encounter is checked by nothing")
 
-    def unmarked(pg, node, dist, pool, pmeet, station):
-        p2, pi = E.pg_lane(pg, node, dist, pool, pmeet, station)
-        return (pg if p2 & G.PG_USED else p2), pi
-    check(pguars(m, seeds[:2], unmarked)[0], "RED ARM: a model that never marks the guarantee "
-          "USED parts from the guest", "if not, the model's mark is checked by nothing")
+    def at_gate(pg, sel, gs_, node, dist, pool, pmeet, rec, here):
+        p2, s2 = E.pg_lane(pg, sel, gs_, node, dist, pool, pmeet, rec, here)
+        return (p2, (s2 & 7) | here << 3) if p2 != pg and s2 and not p2 & G.PG_BOARD else (p2, s2)
+    check(pguars(m, seeds[:2], at_gate)[0], "RED ARM: a model forcing the encounter on the gate "
+          "arrived through parts from the guest", "if not, the place is checked by nothing")
     # (23.16.2) THE VALUES: the tier's scale is in every fire above (the
     # run's standing 0); a reward NUDGED by the run's STANDING - ne_rep
     # reading RRRN_STAND (24.10) - as fire_values says, with every faction's

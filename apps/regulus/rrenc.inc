@@ -224,6 +224,8 @@ ne_entry:
     mov bl, [NE_I]
     call ne_cls                     ; THE CLASS
     mov [NE_CLS], al
+    call ne_pgat                    ; (23.18.7) THE GUARANTEED encounter here
+    jnc .hit
     call ne_placed                  ; A PLACED record here (23.14.5): first
     jnc .hit                        ; in pool order, before the roll
     mov al, [NE_CLS]
@@ -1150,14 +1152,12 @@ ne_lane:
     mov byte [NE_KEEP], 0           ; (23.5.5.1: another node's POI)
     call ne_mgone                   ; (24.6: its ship left behind)
     call ne_mlane                   ; (24.7) the log's lanes
+    call ne_pg                      ; (23.18.7) THE GUARANTEED MEETING placed
     mov bl, [NV + NVB_HERE]
     mov [NE_LAST], bl
-    call ne_pg                      ; (23.18.7) THE GUARANTEED MEETING first:
-    jnc .pg                         ; it replaces the gate's own roll
     mov al, 1
     call ne_entry
     jc ne_check.x
-.pg:
     mov bl, [NE_I]
 ;   (falls into ne_fire)
 
@@ -1358,91 +1358,290 @@ ne_fire:
 .x:
     ret
 
-; ne_pg - (REGULUS-SPEC 23.18.7, rrenc.pg_lane) THE GUARANTEED MEETING at
-; a lane's arrival: RRRN_PGUAR PENDING (1..31, D) and RRRN_NODE D lanes from
-; REGULUS -> CF=0 AL = the first record of THE POOL that is a MEETING's
-; ARRIVE (ERS_PILOT, not PLACED) of a pilot not met this run (RRRN_PMEET),
-; to fire at the gate arrived through (NE_I = HERE, NE_MPEND none), and
-; RRRN_PGUAR = RRPG_USED | the node. CF=1 none: no such record - the
-; BOARD's arm (RRPG_USED | RRPG_BOARD | the node) where the system has a
-; station, else D - 1 (the next system a lane nearer), spent (RRPG_USED |
-; the node) at D 1; not D's system, or no pool: nothing moves. DS = STATE,
-; ES = ours. Clobbers AX BX CX DX SI DI
+; ne_pg - (REGULUS-SPEC 23.18.7 AMENDED 2026-12-18, rrenc.pg_lane) THE
+; GUARANTEED MEETING at a lane's arrival, PLACED to be found: RRRN_PGUAR
+; PENDING (1..31, D) and RRRN_NODE D lanes from REGULUS -> WHICH pilot: a
+; uniform draw among THE POOL's meetings left (a meeting set's ARRIVE or
+; MISSION header, its card not in RRRN_PMEET: .cw), hi(in_hash(node << 8 |
+; PG_WPILOT)) x n >> 8; WHERE: an encounter on a POI of its classes (not
+; the gate arrived through, no station, under 16; none of them: any such
+; POI: .pw), a mission on a station the cap gives a row (the rotation's
+; first min(n, 4) from s: .sw), hi(in_hash(node << 8 | PG_WPLACE)) x m >> 8.
+; RRRN_PGUAR RRPG_USED (| RRPG_BOARD: a mission) | the node, RRRN_PGSEL the
+; card | the POI << 3. Nothing left to meet: spent (RRPG_USED | the node,
+; RRRN_PGSEL 0); no place: D - 1, spent at 1. Nothing is fired here: the
+; encounter waits for its place's arrival (ne_pgat), the mission for its
+; board (STN's st_bget). DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+PG_WPILOT   equ 0E1h                ; (rrenc.PG_WPILOT, PG_WPLACE: the draws'
+PG_WPLACE   equ 0E2h                ; words' low bytes)
 ne_pg:
     mov al, [RN + RRRN_PGUAR]
     dec ax                          ; (1..31 PENDING: 0..30)
     cmp al, RRPG_NODE
-    jae .no
+    jae .x
     mov al, [RN + RRRN_GAL + 2]
     MSCALL in_hops                  ; in_dist: the lanes from REGULUS
     mov bl, [RN + RRRN_NODE]
     xor bh, bh
     mov al, [es:in_dist + bx]
     cmp al, [RN + RRRN_PGUAR]
-    jne .no
+    jne .x
     call ne_pool
-    jc .no
-    xor cx, cx                      ; CX the pool index
-.l:
+    jc .x
+    mov dx, 0FFFFh                  ; THE PILOT
+    call .cw
+    or cx, cx
+    jnz .pi
+    jmp .sp
+.pi:
+    mov al, PG_WPILOT
+    call .draw
+    call .cw                        ; AL its pool index, AH its card
+    push ax
+    push es
+    call ne_rec
+    mov al, [es:si + ER_TRIG]
+    mov dx, [es:si + ER_PLACES]
+    pop es
+    mov [NE_SEED], dx               ; (the classes: .pw's)
+    and al, 7
+    cmp al, TRIG_MISSION
+    je .ms
+    mov dx, 0FFFFh                  ; AN ENCOUNTER: a POI of its classes...
+    call .pw
+    jcxz .pa
+    jmp short .pk
+.pa:
+    mov [NE_SEED], dx               ; ...else any
+    call .pw
+    jcxz .np
+.pk:
+    mov al, PG_WPLACE
+    call .draw
+    call .pw
+    mov al, RRPG_USED
+    jmp short .w
+.ms:
+    mov dx, 0FFFFh                  ; A MISSION: a station the cap gives a row
+    call .sw
+    jcxz .np
+    push cx
+    mov al, MS_CAPSALT
+    call .draw                      ; DX = s
+    pop cx
+    push cx
+    push dx
+    cmp cx, MS_BCAP
+    jbe .m4
+    mov cx, MS_BCAP
+.m4:
+    mov al, PG_WPLACE
+    call .draw
+    pop ax
+    add ax, dx
+    pop cx
+    div cl
+    mov dl, ah                      ; (s + r) mod n
+    call .sw
+    mov al, RRPG_USED | RRPG_BOARD
+.w:
+    pop dx                          ; (DH the card)
+    or al, [RN + RRRN_NODE]
+    mov [RN + RRRN_PGUAR], al
+    mov cl, 3
+    shl bl, cl
+    or bl, dh
+    mov [RN + RRRN_PGSEL], bl
+.x:
+    ret
+.np:
+    pop dx
+    dec byte [RN + RRRN_PGUAR]      ; no place: a lane nearer, spent at 1
+    jnz .x
+.sp:
+    mov al, RRPG_USED
+    or al, [RN + RRRN_NODE]
+    mov [RN + RRRN_PGUAR], al
+    mov byte [RN + RRRN_PGSEL], 0
+    ret
+; .draw - AL = a word's low byte, CL = n -> DX = hi(in_hash(node << 8 | AL))
+; x n >> 8. Clobbers AX
+.draw:
+    mov ah, [RN + RRRN_NODE]
+    push es
+    push ds
+    pop es
+    call in_hash
+    pop es
+    mov al, ah
+    mul cl
+    mov dl, ah
+    xor dh, dh
+    ret
+; .cw - DX = k (0FFFFh: count them) -> the pool's meetings left: CX the
+; count, CF=1; or CF=0 at the k-th, AL its pool index, AH its card.
+; Clobbers BX SI DI
+.cw:
+    xor cx, cx
+    xor di, di
+.wl:
     push es
     mov es, [NE_ESEG]
-    cmp cx, [es:EH_NPOOL]
-    jae .m
-    mov al, cl
-    call ne_rec                     ; ES:SI the record, BX its set
+    cmp di, [es:EH_NPOOL]
+    jae .we
+    mov ax, di
+    call ne_rec
     mov al, [es:si + ER_TRIG]
     and al, 7 | EF_PLACED
     cmp al, TRIG_ARRIVE
-    jne .n
-    test byte [es:si + ER_SPAWN], ERS_PILOT
-    jz .n
+    je .wc
+    and al, 7
+    cmp al, TRIG_MISSION
+    jne .wn
+.wc:
+    mov al, [es:bx + 7]
+    test al, SF_PILOT
+    jnz .wn
     push cx
-    mov al, [es:bx + 7]             ; (the set's card: ne_fire's)
     mov cl, MEET_SHIFT
     shr al, cl
+    mov ah, al
     mov cl, al
     mov al, 1
     shl al, cl
     pop cx
+    or ah, ah
+    jz .wn
     test al, [RN + RRRN_PMEET]
-    jz .f
+    jnz .wn
+    cmp cx, dx
+    je .wf
+    inc cx
+.wn:
+    pop es
+    inc di
+    jmp short .wl
+.wf:
+    pop es
+    mov bx, di
+    mov al, bl
+    ret                             ; (CF=0: the CMP's equal)
+.we:
+    pop es
+    stc
+    ret
+; .pw - DX = k (0FFFFh: count) -> the POIs an encounter may wait at (under
+; 16, not HERE, no station, [NE_SEED]'s classes): CX the count, CF=1; or
+; CF=0 BL the k-th. Clobbers AX BX SI DI
+.pw:
+    xor cx, cx
+    xor di, di
+.pl:
+    mov ax, di
+    cmp al, [SY + 3]
+    jae .pe
+    cmp al, 16
+    jae .pe
+    cmp al, [NV + NVB_HERE]
+    je .pn
+    mov bl, al
+    call ne_cls
+    cmp byte [si + 5], NVK_STATION
+    je .pn
+    push cx
+    mov cl, al
+    mov ax, [NE_SEED]
+    shr ax, cl
+    pop cx
+    test al, 1
+    jz .pn
+    cmp cx, dx
+    je .pf
+    inc cx
+.pn:
+    inc di
+    jmp short .pl
+.pf:
+    mov bx, di
+    ret
+.pe:
+    stc
+    ret
+; .sw - DX = k (0FFFFh: count) -> the system's stations: CX the count,
+; CF=1; or CF=0 BL the k-th's POI. Clobbers SI
+.sw:
+    xor cx, cx
+    xor bx, bx
+    mov si, SY + 16 + 5
+.sl:
+    cmp bl, [SY + 3]
+    jae .pe
+    cmp byte [si], NVK_STATION
+    jne .sn
+    cmp cx, dx
+    je .sf
+    inc cx
+.sn:
+    add si, 16
+    inc bx
+    jmp short .sl
+.sf:
+    ret
+
+; ne_pgat - (23.18.7 AMENDED, rrenc.pg_entry) ES = THE RUN'S RAM: THE
+; GUARANTEED encounter at POI [NE_I] - RRRN_PGUAR RRPG_USED | this node,
+; RRRN_PGSEL's POI this one, its card not met (RRRN_PMEET) -> CF=0 AL = the
+; pool's first meeting ARRIVE (not PLACED) of that card; CF=1 none.
+; Clobbers AX BX CX DX SI
+ne_pgat:
+    mov al, [RN + RRRN_PGUAR]
+    xor al, RRPG_USED               ; (80h | node -> node: nothing else is)
+    cmp al, [RN + RRRN_NODE]
+    jne .no
+    mov al, [RN + RRRN_PGSEL]
+    mov ah, al
+    mov cl, 3
+    shr al, cl
+    cmp al, [NE_I]
+    jne .no
+    and ah, 7
+    jz .no
+    mov cl, ah
+    mov al, 1
+    shl al, cl
+    test al, [RN + RRRN_PMEET]
+    jnz .no
+    xor cx, cx
+.l:
+    cmp cx, [es:EH_NPOOL]
+    jae .no
+    push es
+    mov al, cl
+    push ax
+    call ne_rec
+    pop ax
+    mov dl, [es:si + ER_TRIG]
+    and dl, 7 | EF_PLACED
+    cmp dl, TRIG_ARRIVE
+    jne .n
+    mov dl, [es:bx + 7]
+    test dl, SF_PILOT
+    jnz .n
+    push cx
+    mov cl, MEET_SHIFT
+    shr dl, cl
+    pop cx
+    cmp dl, ah
+    je .f
 .n:
     pop es
     inc cx
     jmp short .l
 .f:
     pop es
-    mov al, RRPG_USED
-    call .set
-    mov al, [NV + NVB_HERE]
-    mov [NE_I], al
-    mov byte [NE_MPEND], 0FFh
-    xchg ax, cx                     ; (CF=0: the OR in .set)
-    ret
-.m:
-    pop es
-    mov al, RRPG_USED | RRPG_BOARD  ; THE BOARD's arm: a station here
-    mov si, SY + 16 + 5
-    mov cl, [SY + 3]
-    xor ch, ch
-    jcxz .ns
-.st:
-    cmp byte [si], NVK_STATION
-    je .s
-    add si, 16
-    loop .st
-.ns:
-    mov al, RRPG_USED               ; none: a lane nearer, or spent at 1
-    dec byte [RN + RRRN_PGUAR]
-    jnz .no
-.s:
-    call .set
+    ret                             ; (CF=0, AL the index)
 .no:
     stc
-    ret
-.set:
-    or al, [RN + RRRN_NODE]
-    mov [RN + RRRN_PGUAR], al
     ret
 
 ; ne_scale - (REGULUS-SPEC 23.16.1-2; rrenc.scale_value) AX = a record's
