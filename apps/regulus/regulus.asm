@@ -6292,9 +6292,9 @@ rr_mdir:
 %ifdef RR_DEBUG
     db RRM_DBG,  RRS_X1, RR_ROW_MOD, RRMC_PIN               ; a DEBUG build's
 %endif
-    db RRM_FLT,  RRS_W1, RR_ROW_EV,  RRMC_GRP      ; THE IMAGE (7.6), in
-    db RRM_NAV,  RRS_M2, RR_ROW_EV,  RRMC_GRP      ; THE MODULE BLOCK's
-    db RRM_SCR,  RRS_M3, RR_ROW_EV,  RRMC_GRP      ; order
+    db RRM_FLT,  RRS_W1, RR_ROW_EV,  RRMC_GRP      ; THE IMAGE (7.6): found
+    db RRM_NAV,  RRS_M2, RR_ROW_EV,  RRMC_GRP      ; by id (rr_mfind), THE
+    db RRM_SCR,  RRS_M3, RR_ROW_EV,  RRMC_GRP      ; BLOCK's order: MBLOCK
     db RRM_SHL,  RRS_M1, RR_ROW_EV,  RRMC_GRP
     db RRM_STN,  RRS_M4, RR_ROW_EV,  RRMC_GRP
     db RRM_SND,  RRS_S,  RR_ROW_EV,  RRMC_GRP

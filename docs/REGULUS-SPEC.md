@@ -97,7 +97,9 @@ until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays THE
-MODULE BLOCK's slots side by side (7.6: W1 M2 M3 M1 M4 S since `RR_ABI` 146;
+MODULE BLOCK's slots side by side (7.6: W1 M2 M4 M3 M1 S since the release
+size pass, 2026-12-18, 7.6's note - no `RR_ABI`, a slot's place is the
+spine's alone; W1 M2 M3 M1 M4 S from `RR_ABI` 146 until then;
 W1 M2 M3 M1 M4 M5 M6 S, one run since `RR_ABI` 135 - the groups' blocks in
 that order before it; M1 S M4 until `RR_ABI` 117, S M5 until 124), and the spine's `rr_srow` maps a slot to its
 row (`rrbudget.py`'s `CARVE`, `MBLOCK`).
@@ -582,7 +584,7 @@ by paragraphs `rrbudget.py --emit` writes into `rrlayout.inc`:
 
 | piece | at (paragraphs) | size |
 |---|---|---|
-| THE MODULE BLOCK: W1 M2 M3 M1 M4 S (`RRS_*_AT`) | 0 | each slot its largest occupant's need in whole paragraphs (`RRS_*_N`); the block (`RR_MBLK`) rounded up to a SECTOR |
+| THE MODULE BLOCK: W1 M2 M4 M3 M1 S (`RRS_*_AT`) | 0 | each slot its largest occupant's need in whole paragraphs (`RRS_*_N`); the block (`RR_MBLK`) rounded up to a SECTOR |
 | THE ADAPTER'S BLOCK (2.4, `RR_BLK_AT`) | the module block's end | `RR_BLK_P`: the largest machine's pieces, or THE RUN'S RAM target past the least home (23.14.1) - paragraphs, no KB |
 | STATE, SCENE, MODELS (`RR_*_AT`) | one after another | STATE FLT's scratch end (2.1), SCENE `RR_SCENE_USED`, MODELS `RR_MODELS_KB` - each in paragraphs |
 | THE TOPIC STORE (19.11.2, `RR_TOPICS_AT`) | after MODELS | `RRK_STORE` |
@@ -2751,10 +2753,19 @@ machine loads, in TWO SECTIONS a door reads in that order:
   is shorter. Its length is `RREV_ALEN`, assembled into the spine
   (`build/rrgen/rrev.inc`).
 - **THE IMAGE** - ONE stream of **THE MODULE BLOCK**, the carve's rows W1 M2
-  M3 M1 M4 S (`rrbudget.py`'s `MBLOCK`, laid together by `CARVE`; M5 and
+  M4 M3 M1 S (`rrbudget.py`'s `MBLOCK`, laid together by `CARVE`; W1 M2 M3
+  M1 M4 S until the release size pass, 2026-12-18; M5 and
   M6 between M4 and S, `RR_ABI` 135-145),
-  exactly as the carve lays them: FLT, NAV, SCR, SHL, STN and SND,
-  each at its slot's offset, ZEROS between (a module's bss, its slot's idle
+  exactly as the carve lays them: FLT, NAV, STN, SCR, SHL and SND,
+  each at its slot's offset. **The order is chosen for the stream** (the
+  release size pass, 2026-12-18): a match reaches 65,535 bytes back and a
+  far one costs more bits, so which module lies behind which decides what
+  each can copy. MEASURED over all 120 orders of the five modules before
+  SND (each module filtered, its bss zeros, LZB): this one packs THE IMAGE
+  130,120 -> 129,520 bytes, **600 fewer**, `REGULUS.O88` 339,870 -> 339,262;
+  no byte of any module, no RAM and no time moved (a slot's place is the
+  spine's `RRS_*_AT`, derived; W1 stays first and S last, 7.6.2). Each
+  module still at its slot's offset, ZEROS between (a module's bss, its slot's idle
   room - a run LZ packs to nothing). Each module is near-call FILTERED by
   the host where that makes its own stream shorter (`RRGE_FE8`): the kernel
   undoes a filter only for an output under 64KB (SPEC.md 20.13.9.4), so the

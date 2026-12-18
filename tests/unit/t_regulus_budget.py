@@ -212,7 +212,7 @@ BLOCKED = ("V", "W2")      # slots that are pieces of THE ADAPTER'S BLOCK
                             # (REGULUS-SPEC 2.4, RR_ABI 125): no row
 
 
-MBLOCK = ("W1", "M2", "M3", "M1", "M4", "S")   # THE MODULE BLOCK (7.6)
+MBLOCK = ("W1", "M2", "M4", "M3", "M1", "S")   # THE MODULE BLOCK (7.6)
 
 
 def carve_bad(sp, sn, want, blkp, segs, tsp, total, zkb):
