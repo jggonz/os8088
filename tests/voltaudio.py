@@ -63,7 +63,7 @@ def run(ui, wav, driver):
         return val('phase') == phase and allocated(0, 6) and any(keyed()[:5])
 
     def driving():
-        return val('phase') == 1 and allocated(5, 8) and val('steps', 2) >= 3
+        return val('phase') == 1 and allocated(4, 8) and val('steps', 2) >= 3
 
     assert m.read(chip('sbl_up'), 1) == b'\x01'
     free = bytes([255]) * 8
@@ -76,6 +76,7 @@ def run(ui, wav, driver):
                                           m.readseg(seg, offsets['course_title'], 14))
                   and val('audio_song') == level and music(0))
         assert val('audio_song') == level
+        assert val('audio_tempo', 2) == 128, (level, 'screen tempo')
         m.pause()
         lead, voices = [], set()
         for _ in range(54):
@@ -103,8 +104,24 @@ def run(ui, wav, driver):
             # Sample the quiet grid once that contact sound has decayed.
             parked = cursor()
             M.until(m, lambda _: val('steps', 2) >= 22, 'rivals past grid', guest=4)
-            assert not val('vr_speed') and not keyed()[5], 'idling at rest'
+            assert not val('vr_speed') and not any(keyed()[4:6]), 'idling at rest'
             assert capture(.4) < 60 and cursor() == parked, 'music leaked onto the grid'
+            # Drive the first straight before the ramp. Lifting removes
+            # the exhaust, then braking adds rubber on the road channel.
+            m.pause()
+            try:
+                m.key('ArrowUp', up=False)
+                advance(1.75)
+                assert val('vr_speed') >= 56 and all(keyed()[4:6]), 'under power'
+                m.key('ArrowUp', down=False)
+                advance(.2)
+                assert keyed()[4:6] == [True, False], 'coasting'
+                m.key('ArrowDown', up=False)
+                advance(.2)
+                assert keyed()[6] and not keyed()[5], 'braking'
+                m.key('ArrowDown', down=False)
+            finally:
+                m.go()
             press('Escape', lambda: music(0))
 
         press('KeyD', driving)
@@ -121,17 +138,17 @@ def run(ui, wav, driver):
         print('course', level, 'BPM', val('audio_tempo', 2), 'frames', frames,
               'steps', steps, f'in {elapsed:.3f}s', 'race voices', sorted(effects), flush=True)
         assert 17 < steps / elapsed < 19 and frames > 20
-        assert 5 in effects and effects <= {5, 6, 7} and frozen == cursor()
+        assert {4, 5} <= effects <= {4, 5, 6, 7} and frozen == cursor()
         m.go()
         if level == 4:
             press('Space', lambda: val('ammo') < 5)
             press('KeyM', lambda: not val('audio_music'))
-            assert driving() and keyed()[5] and capture(.5) > 100
+            assert driving() and all(keyed()[4:6]) and capture(.5) > 100
             press('KeyS', lambda: not val('audio_effects') and owners() == free)
             press('KeyM', lambda: val('audio_music'))
             M.guest_sleep(m, .5)
             assert capture(.4) < 60 and cursor() == frozen, 'race must have no music'
-            press('KeyS', lambda: driving() and keyed()[5])
+            press('KeyS', lambda: driving() and all(keyed()[4:6]))
             press('KeyP', lambda: music(2))
             stopped = val('steps', 2)
             assert capture(.7) > 500 and not any(keyed()[6:])
@@ -154,7 +171,7 @@ def run(ui, wav, driver):
     M.until(m, lambda _: music(3), 'results music', guest=170)
     assert capture(.7) > 500, 'silent result'
     press('KeyR', driving)
-    assert not keyed()[5] and not any(keyed()[:5]), 'retry must start quietly'
+    assert not any(keyed()[:6]), 'retry must start quietly'
     press('Escape', lambda: music(0))
     press('Escape', lambda: m.read(m.sym('fsx_task'), 1) == b'\xff')
     assert owners() == free and not any(keyed()), 'stuck channels'

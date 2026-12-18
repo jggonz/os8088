@@ -68,6 +68,12 @@ def movie(m, wav, output, level):
     def samples():
         return max(0, wav.stat().st_size - 44) // 4
 
+    def position():
+        # A bar contains sixteen sixteenths and occupies seven bytes.
+        bars = (m.value('audio_bar', 2) - m.value('audio_first', 2)) // 7
+        return bars * 16 + m.value('audio_cell')
+
+    first = position()
     base = samples()
     written = 0
     fire = paused = False
@@ -86,6 +92,12 @@ def movie(m, wav, output, level):
                 _, key = menu.pop(0)
                 if key == 'd':
                     assert m.value('model') == level
+                    # Under heavy host load the guest can fall behind the
+                    # WAV clock. Check the actual score advance before launch.
+                    played = (position() - first) % (24 * 16)
+                    expected = (samples() - base) / RATE * 128 * 4 / 60
+                    print(name, 'sixteenths', played, 'expected', round(expected, 1))
+                    assert abs(played - expected) <= 2, (name, 'capture tempo', played, expected)
                 m.press(key)
             phase = m.value('phase')
             steps = m.value('steps', 2)
