@@ -3959,7 +3959,7 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/wireball360.img", "build/os8088-360.img")),
     # Regulus Run (docs/REGULUS-SPEC.md). One on-demand package, so soak
-    # (WRITING-TESTS 2.1 rule 1) although docs/plans/REGULUS-COMBAT-PLAN.md
+    # (WRITING-TESTS 2.1 rule 1) although docs/plans/completed/REGULUS-COMBAT-PLAN.md
     # 11 named the three host rows `fast`: `soak -k 't_regulus*' -k
     # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
     # (2026-12-10, the held-twice ratchet: measured 59 s wall on a 4-core
@@ -4095,7 +4095,7 @@ SOAK = [
     Row("t_regulus_basetext", "soak", py("tests/unit/t_regulus_basetext.py"), 3.5,
         "REGULUS-SPEC 23.15 (THE BASE, wave E5; 23.15.8: chosen from the "
         "shipped sets' chunks): the base-text prototype's corpus "
-        "(docs/plans/regulus-base-text/, never shipped, so text this base "
+        "(docs/plans/completed/regulus-base-text/, never shipped, so text this base "
         "has never seen) packed through rrenc's own packer against the "
         "SHIPPED base - the 33 natural encounters at least 20% smaller "
         "(24.6% measured), the 6 held out 20% (28.1%), the reuse-written "
@@ -4199,7 +4199,7 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # Regulus Run's navigation (Phase 2) and the rest of the trailing test
-    # agent's rows (docs/plans/REGULUS-NAV-PLAN.md 11.1, REGULUS-COMBAT-PLAN
+    # agent's rows (docs/plans/completed/REGULUS-NAV-PLAN.md 11.1, REGULUS-COMBAT-PLAN
     # 11): soak, as above - `soak -k 't_regulus*' -k 'regulus*'`
     Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 22.0,
         "REGULUS-SPEC 17: tools/rrnav.py, NORMATIVE for NAV's tick - its "

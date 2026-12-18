@@ -6,7 +6,7 @@
 # record's V0 / V1, SCALED by the place's tier (23.16.1).
 #
 # FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET:
-# every amount is a placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+# every amount is a placeholder (docs/plans/completed/regulus-encounters/CATALOGUE.md).
 
 talk EVWIND
 esc last

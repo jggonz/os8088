@@ -2,7 +2,7 @@
 """t_regulus_navmod - Regulus Run's ASSEMBLED NAV module (build's rrnav.bin)
 equals the reference's `rrnav.nav_tick` and `nav_packet` over fuzzed
 sessions, on an 8086 emulated by unicorn (REGULUS-SPEC 17.7 and 17.9, in
-docs/REGULUS-SPEC.md; docs/plans/REGULUS-NAV-PLAN.md 11.1).
+docs/REGULUS-SPEC.md; docs/plans/completed/REGULUS-NAV-PLAN.md 11.1).
 
 Host only (unicorn), no MartyPC: the module is a flat real-mode image with a
 header (RRH_*), a context block (RRC_*) and a verb table, and it reaches the

@@ -2,7 +2,7 @@
 """regulusnav - Regulus Run's NAVIGATION on the emulated 5150, CGA and
 Hercules: the guest's NAV and FLT stepped by the host beside
 rrnav.spine_step, block for block, through a whole session in REGULUS (18.26)
-(docs/REGULUS-SPEC.md 17; docs/plans/REGULUS-NAV-PLAN.md 11.1's
+(docs/REGULUS-SPEC.md 17; docs/plans/completed/REGULUS-NAV-PLAN.md 11.1's
 `regulus-nav-replay` and `regulus-nav-overlay`).
 
 For each adapter (os8088_5150_cga_gla, os8088_5150_herc_gla): boot, open

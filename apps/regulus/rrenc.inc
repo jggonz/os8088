@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrenc.inc - NAV's ENCOUNTERS (REGULUS-SPEC 23; waves
-; E1 and E2 of docs/plans/REGULUS-ENCOUNTERS-PLAN.md): the EVENT on a first
+; E1 and E2 of docs/plans/completed/REGULUS-ENCOUNTERS-PLAN.md): the EVENT on a first
 ; ARRIVAL at a place, and the SHORT INTERCEPT that pulls a jump out short of
 ; one. tools/rrenc.py is the reference - `poi_entry` the roll and the pick,
 ; CORE the built-in records - and tests/unit/t_regulus_encmod.py holds this

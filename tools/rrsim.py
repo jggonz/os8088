@@ -8777,7 +8777,7 @@ def emit(outdir):
     # the salvage reach (rrship.salv_reach, nv_fsalvq) adds tage >> FD_DRIFT
     # in a BYTE: trad << 4 + 255 >> FD_DRIFT stays under 256
     assert max(FIELD_RAD + [POD_RAD]) < 16 and (max(FIELD_RAD) << 4) + (255 >> FD_DRIFT) < 256
-    # FSIM_PRESETS (SHL's, plans/REGULUS-SHARED-RAM-PLAN.md H1): the presets
+    # FSIM_PRESETS (SHL's, plans/completed/REGULUS-SHARED-RAM-PLAN.md H1): the presets
     # alone - every other table FLT's, fenced out of a module that names none
     def flt(line):
         L.extend(['%ifndef FSIM_PRESETS', line, '%endif'])

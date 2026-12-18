@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_gal - Regulus Run's SYSTEM GENERATOR reference, tools/rrgal.py,
 is the specification NAV's `rrgen` is held to (docs/REGULUS-SPEC.md 18;
-docs/plans/REGULUS-GALAXY-PLAN.md 11.1).
+docs/plans/completed/REGULUS-GALAXY-PLAN.md 11.1).
 
 Host only, and the FAST configuration of the reference's own proofs: the
 full `rrgal.py --selfcheck` (200 seeds, 64 galaxies) is minutes; this row

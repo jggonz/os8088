@@ -1,5 +1,5 @@
 # Regulus Run - CONTENT GROUP 52, THE WAYPOST (REGULUS-SPEC 23.19.9, 24.14):
-# GORSE CO's survey line (m54 of docs/plans/regulus-missions/, CROSS-SYSTEM,
+# GORSE CO's survey line (m54 of docs/plans/completed/regulus-missions/, CROSS-SYSTEM,
 # paid in jump fuel at its end) and six factionless encounters of the
 # lanes between: an armourer, a post box, a glowing cloud, a dead ship's
 # log, a glass comet and a sundiver race. The one negative is the comet's

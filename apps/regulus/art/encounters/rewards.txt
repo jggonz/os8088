@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 44, THE REWARDS (REGULUS-SPEC 23.19.9, 24.14):
 # THE ORG's second MIXED group - four missions (m32-m35 of
-# docs/plans/regulus-missions/) and the agent who gives m35 - and two
+# docs/plans/completed/regulus-missions/) and the agent who gives m35 - and two
 # GOODWILL encounters (23.17.6). The voice: a rewards programme with a dark
 # side - valued members, points, denial is pointless.
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrpanel.py - Regulus Run's cockpit: the art SOURCE and its converter
-(docs/REGULUS-SPEC.md 13; docs/plans/REGULUS-COMBAT-PLAN.md 3.2, 3.4).
+(docs/REGULUS-SPEC.md 13; docs/plans/completed/REGULUS-COMBAT-PLAN.md 3.2, 3.4).
 
     python3 tools/rrpanel.py --emit DIR      build/rrgen/rrpanel.inc (+ the planar asset)
     python3 tools/rrpanel.py --png DIR       previews: every adapter, with sample values

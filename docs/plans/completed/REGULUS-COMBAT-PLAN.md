@@ -1,9 +1,11 @@
 # REGULUS RUN - space combat and the 3D engine (Phases 0 and 1)
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Phases 0 and 1 are BUILT and shipped. Wave 6 (the final pass) is the release's, in [../REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md); locked playback, `REGULUS.DBS` / `RRBENCH.TXT` and the frame dump are DROPPED (out of "finished" by the owner's words), the REC module RETIRED (Q69), the manual's full page and the 5150 field run carried to the next round. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (re-synced 2026-12-07): Phases 0 and 1 are BUILT - Waves 0 to 5
 and Wave 7 - and Wave 6 is OPEN.** Skirmish is playable on Hercules, CGA
 and VGA or EGA in sixteen colours, with the speaker or AdLib, the black box
-and the debugger; [../REGULUS-SPEC.md](../REGULUS-SPEC.md) is the contract
+and the debugger; [../REGULUS-SPEC.md](../../REGULUS-SPEC.md) is the contract
 for all of it, and where this plan and the SPEC differ the SPEC is right.
 What remains is Wave 6 - the final pass, which plan 10.1 defers to once
 before the merge and the other phases share - the section 12 acceptance
@@ -15,7 +17,7 @@ remainders are in REGULUS-PLAN's *Owed* list. Notes marked *As built*
 below are the re-sync's; the text around them is the plan as written.
 
 The whole-game plan is
-[REGULUS-PLAN.md](REGULUS-PLAN.md); read its sections 4 (segments), 5 (the
+[REGULUS-PLAN.md](../REGULUS-PLAN.md); read its sections 4 (segments), 5 (the
 frame loop) and 6 (determinism) first, because this document builds on them
 and does not repeat them.
 

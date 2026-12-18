@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rrecon.py - REGULUS RUN'S CREDITS ECONOMY, MEASURED (docs/plans/REGULUS-CREDITS-PLAN.md).
+"""rrecon.py - REGULUS RUN'S CREDITS ECONOMY, MEASURED (docs/plans/completed/REGULUS-CREDITS-PLAN.md).
 
 A TESTING TOOL, never shipped, and a MEASUREMENT: it moves no balance
 number. Instruments over the game's own host models:

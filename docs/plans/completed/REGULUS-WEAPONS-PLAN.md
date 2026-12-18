@@ -1,5 +1,7 @@
 # REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** The menus, the owner's picks, A0-A5, fuel F1 and F2, the parts swapped, the passives' readers, and the rares' looks (CORONA's burst, LODESTONE's round back a jump, `RR_SIMVER` 85) are BUILT. Carried: A4's KITS (no kit item exists), the 8 km scan's tiers, a known destination's jump-fuel stock on the galaxy map. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status re-synced 2026-12-08 (`7bd0f1d6f`, `RR_ABI` 111, `RR_SIMVER`
 48):** unchanged in what is built and not, with three moves since: the
 keymap put the utilities on **1 and 2** (U and V before) and the routing on
@@ -32,11 +34,11 @@ weight); **section 13 is what the waves BUILT** (A0 to A5 and F1, 2026-12-07). W
 differ, the later is right. The file keeps its name so links to it hold. Written against `RR_SIMVER` 23 and
 `RR_ABI` 38 at `e94fb4bef` (Wave H2 of
 [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md)). The contract this plan would
-amend is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`: 12.7 (the
+amend is [../REGULUS-SPEC.md](../../REGULUS-SPEC.md), cited `SPEC n`: 12.7 (the
 weapons as they are), 19.2 (the stat block, power, armour, PIERCE), 19.3
 (parts) and 19.4 (items). Where this plan and the SPEC differ, the SPEC is
 right; the first wave of section 6 writes this plan's choices into it before
-any guest code. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md).
+any guest code. The whole-game plan is [REGULUS-PLAN.md](../REGULUS-PLAN.md).
 
 **The owner's request (2026-12-07), verbatim:**
 

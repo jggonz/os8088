@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrflt.asm - REGULUS RUN, module FLT (slot W1)
 ;
-; The flight and combat simulation (docs/plans/REGULUS-COMBAT-PLAN.md 6) and
+; The flight and combat simulation (docs/plans/completed/REGULUS-COMBAT-PLAN.md 6) and
 ; the SCENE packet it publishes (docs/REGULUS-SPEC.md 11, 12).
 ;
 ; THE SPECIFICATION IS tools/rrsim.py. For the same start state and the same

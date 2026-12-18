@@ -822,7 +822,7 @@ PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps"
                         "regulus", "models", "props")
 SHIP_DIR = os.path.join(os.path.dirname(PROP_DIR), "ships")
 assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
-# THE EMPTY ROWS (plans/REGULUS-SHARED-RAM-PLAN.md P1, REGULUS-SPEC 11.6):
+# THE EMPTY ROWS (plans/completed/REGULUS-SHARED-RAM-PLAN.md P1, REGULUS-SPEC 11.6):
 # an id whose model R3D carries in its own image has a directory row of
 # length 0 in the PROPS - the ids stay fixed and contiguous, the bytes are
 # held once. The pod (29) is RRMDL_POD 4 since RR_ABI 73; nothing generated

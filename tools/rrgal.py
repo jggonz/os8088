@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrgal.py - Regulus Run, Phase 3: the host-side reference of SYSTEM
-GENERATION and of the GALAXY (docs/plans/REGULUS-GALAXY-PLAN.md).
+GENERATION and of the GALAXY (docs/plans/completed/REGULUS-GALAXY-PLAN.md).
 
     python3 tools/rrgal.py --selfcheck [--seeds N]   generator + galaxy proofs
     python3 tools/rrgal.py system SEED [--tier T]    one generated system, dumped

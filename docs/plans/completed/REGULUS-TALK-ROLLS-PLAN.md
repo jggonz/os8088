@@ -11,7 +11,7 @@ decisions of that day, section 8, follows.) Whatever is not in the tree is **PRO
 `SPEC n` means [REGULUS-SPEC](../../REGULUS-SPEC.md) section n: the talk
 engine is SPEC 20 (20.13's requirements, 23.8's encounter ops, 24.11's
 mission ops); encounters are SPEC 23, listed in
-[regulus-encounters/CATALOGUE.md](../regulus-encounters/CATALOGUE.md).
+[regulus-encounters/CATALOGUE.md](regulus-encounters/CATALOGUE.md).
 
 **Where the code lives.** TLK is slot M5 today; the owner has decided it
 is **to be merged into STN (one module, slot M4)**, and that co-resident

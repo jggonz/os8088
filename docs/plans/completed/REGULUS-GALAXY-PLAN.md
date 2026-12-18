@@ -1,5 +1,7 @@
 # REGULUS RUN - system generation, the galaxy and the run (Phase 3)
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Stage 1 and stage 2 are BUILT. Carried: G-S5's guest half (the title's demo from a generated system), G-S12's memorial screen, and G8's kern_mega session beyond VGA; the soak union and `test-full` are the release's final pass. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (re-synced 2026-12-07): BUILT, except two stories and the pass.**
 Stage 1 (G0-G3, REGULUS-SPEC 18.1-18.16) and stage 2 (G4-G7, 18.17-18.22),
 the owed items after G6 and G7 (18.23), and the owner's changes of
@@ -18,10 +20,10 @@ REGULUS-PLAN's *Owed* list.
 The host reference is: `tools/rrgal.py` generates systems and galaxies, proves
 them against `tools/rrnav.py`'s proofs, prices them, and draws every
 picture this plan cites. The whole-game plan is
-[REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 8 and 9 are the galaxy and
+[REGULUS-PLAN.md](../REGULUS-PLAN.md) (sections 8 and 9 are the galaxy and
 the roguelite). Phase 2 is [REGULUS-NAV-PLAN.md](REGULUS-NAV-PLAN.md),
 and its section 18.4 is the owner's decision that this plan starts from.
-What exists today is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited
+What exists today is [../REGULUS-SPEC.md](../../REGULUS-SPEC.md), cited
 below as `SPEC n`. This document builds on all three and does not repeat
 them.
 

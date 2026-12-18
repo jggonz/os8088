@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 61, THE SHIPWRIGHT (REGULUS-SPEC 23.19.9,
 # 24.14): THE KLANG's fourth MIXED group - two missions (m67-m68 of
-# docs/plans/regulus-missions/: a four-step longship built in one system,
+# docs/plans/completed/regulus-missions/: a four-step longship built in one system,
 # and a feast led across two) - and five encounters (23.17.7) in the
 # KLANG's voice. The voice: a mead hall - feasts, duels, boasts, go in
 # glory.

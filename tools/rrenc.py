@@ -563,7 +563,7 @@ MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
     #                                        unset until 2026-12-16, the pitch said 0 CR - value_bad)
 )
 
-# MISSIONS B and C (24.14): ten more, m6-m15 of docs/plans/regulus-missions/.
+# MISSIONS B and C (24.14): ten more, m6-m15 of docs/plans/completed/regulus-missions/.
 # Sets of their own rather than MISSIONS' records, so that no set grows
 # past MISSIONS' bytes and THE STAGING ROOM (23.14.3, the largest set) does
 # not grow with them. CONTENT GROUPS like MISSIONS (23.19): a board offers
@@ -689,7 +689,7 @@ def msn_records(sd, ts, where):
 # the MISSIONS set's, 24.14; the seven of E1-E2 above make fifty). BALANCE IS NOT SET - every V0 / V1 a placeholder
 # for a tier-0 place (the fire scales it, 23.16.1); `rew` marks a REWARD
 # (23.16.2). `ship` a hull row (11.6.1) where the faction's ladder would
-# not show it (0: the ladder's pick). docs/plans/regulus-encounters/
+# not show it (0: the ladder's pick). docs/plans/completed/regulus-encounters/
 # CATALOGUE.md is the table, generated (`rrenc.py catalogue`).
 FAC_SCW, FAC_ORG, FAC_KLANG = 3, 5, 6
 
@@ -910,7 +910,7 @@ def msn_group(name):
 
 
 # THE TWENTY-FIVE MISSIONS (2026-12-11, REGULUS-SPEC 24.14, m16-m40 of
-# docs/plans/regulus-missions/): the owner's "another 25 missions ... these
+# docs/plans/completed/regulus-missions/): the owner's "another 25 missions ... these
 # should generally be positive, with negatives either rolled for at a low
 # rate or not present". Six MIXED groups more, a faction's second each
 # (ids 40-45, out of the way of the encounter sets'): its missions - three
@@ -1187,7 +1187,7 @@ MSN_GROUPS = MSN_GROUPS + MSN_SETS5A
 
 # ---- MSN_SETS5B (2026-12-11, REGULUS-SPEC 24.14 and 23.17.7): THE FEDS, THE
 # ORG and THE KLANG - fourteen missions more (m55-m68 of
-# docs/plans/regulus-missions/) and thirty-two encounters (nine a faction,
+# docs/plans/completed/regulus-missions/) and thirty-two encounters (nine a faction,
 # five factionless), in six MIXED groups (ids 56-61), two a faction. The
 # owner: generally POSITIVE (a negative a roll's 32/256 at most, beside a
 # safe road); a good number IN-SYSTEM (ten of the fourteen start and end in
@@ -4846,7 +4846,7 @@ def talk_outcomes(path):
 
 
 def catalogue():
-    """the CATALOGUE (docs/plans/regulus-encounters/CATALOGUE.md): a row per
+    """the CATALOGUE (docs/plans/completed/regulus-encounters/CATALOGUE.md): a row per
     shipped pool record, set by set - GENERATED, `rrenc.py catalogue`"""
     import rrfac as F
     import rrsim as S

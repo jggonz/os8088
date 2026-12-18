@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 48, THE BAZAAR (REGULUS-SPEC 23.19.9, 24.14):
 # the MERIDIAN GUILD's third MIXED group - four missions (m41-m44 of
-# docs/plans/regulus-missions/), three of them IN-SYSTEM and one, MARKET
+# docs/plans/completed/regulus-missions/), three of them IN-SYSTEM and one, MARKET
 # DAY, five steps long - and seven encounters: five in the Guild's voice
 # (each record's `facs` the Guild's) and two factionless. The Guild sells
 # a lane of jump fuel dear (MERFUEL) and auctions one (MERAUCT).

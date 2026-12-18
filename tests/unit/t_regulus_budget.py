@@ -70,7 +70,7 @@ caught by something that is not the gate:
     box's buffer - read off a symbol map of rrshl.asm assembled again, and
     refused on a copy with the overlay taken out.
 
-  * THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1, plans/REGULUS-SHARED-RAM-
+  * THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1, plans/completed/REGULUS-SHARED-RAM-
     PLAN.md D6): tools/rrdups.py's bytes per include held twice by the
     co-resident modules, off the build's listings, each at HELD2 exactly -
     more fails, fewer fails until HELD2 is lowered. Red arms: SND with
@@ -437,7 +437,7 @@ RAM_KB = {"M1": (40, "(39 -> 40 KB, 2026-12-14, ACCEPTED by the owner: the SECON
                      "owner's correction: each station's taken rows - +84, "
                      "59,376 -> 59,460, 68 past 58 KB; growing the slot allowed "
                      "by the brief, REPORTED)")}
-# THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
+# THE HELD-TWICE RATCHET (plans/completed/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
 # build's listings). It turns ONE way: more fails (an include newly

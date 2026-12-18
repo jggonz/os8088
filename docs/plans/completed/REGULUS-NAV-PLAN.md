@@ -1,5 +1,7 @@
 # REGULUS RUN - systems, subspace navigation and interception (Phase 2)
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** BUILT through N7 and N8's waste items; the dock's launch (S9, `LAUNCH_HU`) since. Carried: the N8 design levers not pulled (with the frame-rate plan), and kern_mega's session beyond VGA. "A choice's outcome that changes the run" is met by the encounters and missions (SPEC 23, 24). Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (re-synced 2026-12-07): BUILT through Wave N7; N8 is MEASURED,
 its waste items fixed, and its DESIGN LEVERS UNDECIDED - so this plan stays
 in `docs/plans/` until they are.** Built: **N0** (the contracts,
@@ -21,10 +23,10 @@ final pass. The stories below carry their state; none is ticked, because
 each one's acceptance includes kern_mega, which has run only part of this
 phase (17.15).
 Where this plan and REGULUS-SPEC differ, the SPEC is the contract: the
-differences are listed in 18.3. The whole-game plan is [REGULUS-PLAN.md](REGULUS-PLAN.md)
+differences are listed in 18.3. The whole-game plan is [REGULUS-PLAN.md](../REGULUS-PLAN.md)
 (read its sections 4, 5, 6 and 8 first); Phase 1 is
 [REGULUS-COMBAT-PLAN.md](REGULUS-COMBAT-PLAN.md); what exists today is
-[../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited below as `SPEC n`. This
+[../REGULUS-SPEC.md](../../REGULUS-SPEC.md), cited below as `SPEC n`. This
 document builds on all three and does not repeat them. Wave N0 turns its
 binding parts into REGULUS-SPEC sections before any assembly is written.
 

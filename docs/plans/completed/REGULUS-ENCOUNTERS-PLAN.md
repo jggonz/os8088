@@ -1,5 +1,7 @@
 # REGULUS RUN - ENCOUNTERS: the INTERCEPT, the EVENT and the text sets
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** E1-E3, E5 (the base, measured) and E6 (the fifty standalone encounters) are BUILT; E4's fold was evaluated and not made. Carried: the `ROUTE` hail intercept, the op `branch`, a formless place's missing backdrop while held, the encounters' amounts against play, and authoring past the shipped library. Its corpus and catalogue moved with it ([regulus-base-text/](regulus-base-text/), [regulus-encounters/](regulus-encounters/)). Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (2026-12-09): E1, E2 and E3 BUILT; E4 EVALUATED (the fold not
 made - its figures in E4 below); the ROUTE hail intercept to come.**
 - REGULUS-SPEC 23, the contract, with 23.13 what E1-E2 built, 23.14 what
@@ -11,11 +13,11 @@ made - its figures in E4 below); the ROUTE hail intercept to come.**
   `tests/regulusenc.py` (`regulus-event`, `regulus-intercept-hail`).
 
 The counts behind the numbers below are in
-[../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md](../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md).
+[../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md](../../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md).
 Where this plan and REGULUS-SPEC differ, the SPEC is the contract, cited
 below as `SPEC n`. E1 and E2's stories are ticked below with what was
 built instead where it differs; the diary is
-[../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md).
+[../HOW-REGULUS-WAS-BUILT.md](../../HOW-REGULUS-WAS-BUILT.md).
 
 The owner's brief (2026-12-09) is quoted at the top of SPEC 23.
 
@@ -327,7 +329,7 @@ measurements to report are:
 
 The owner asked for a decision on the BASE text before authoring. The answer
 is a prototype, measured in
-[../reports/REGULUS-BASE-TEXT-2026-12-09.md](../reports/REGULUS-BASE-TEXT-2026-12-09.md):
+[../reports/REGULUS-BASE-TEXT-2026-12-09.md](../../reports/REGULUS-BASE-TEXT-2026-12-09.md):
 - a 33-encounter corpus in the owner's mix, plus six held out;
 - a library of stock lines, choices and shared pages;
 - `tools/rrproto_basetext.py`, which is not in `make`.
@@ -395,7 +397,7 @@ need to be able to scale themselves, and prep them for modifying rewards
 slightly based on reputation with the faction (if it is a positive
 interaction with the faction). Lets start by building out 50 different
 standalone encounters."* Balance is NOT a goal: every amount is a
-placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+placeholder (docs/plans/completed/regulus-encounters/CATALOGUE.md).
 
 **Part A - the machinery (SPEC 23.16, `RR_ABI` 137):**
 - [x] SCALING: one rule, V x (4 + tier) / 4 (the missions' D5), at the fire

@@ -1,5 +1,7 @@
 # Regulus Run: the lanegate's passage, options to make it fast (2026-12-16)
 
+**Kept LIVE at the first-release wrap-up (2026-12-18)**: nothing here was picked or built for the first release; its options are the next round's to choose from, listed in [REGULUS-NEXT-ROUND.md](REGULUS-NEXT-ROUND.md) section 3.
+
 **Status: PROPOSED. Nothing here is built and nothing in REGULUS-SPEC changes
 until the owner picks.** Every figure is marked MEASURED (MartyPC's cycle
 counter, the 5150 twins and `os8088_xt_vga` at 4.77 MHz, this tree at

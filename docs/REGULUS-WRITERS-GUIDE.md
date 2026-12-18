@@ -24,8 +24,8 @@ around it.
 | ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
 | MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`, `MSNS2`, `MSNS3`, `MSNS4`, `MSNS5A`, `MSNS5B`, `MSNS6` (the generics), `MSNS7`; talks open their group's `encounters/*.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
 | the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
-| the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
-| the worked missions as designed | `docs/plans/regulus-missions/m1..m68-*.txt` | not built (design record) | 24.14 |
+| the generated table of every encounter | `docs/plans/completed/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
+| the worked missions as designed | `docs/plans/completed/regulus-missions/m1..m68-*.txt` | not built (design record) | 24.14 |
 
 **New content goes in an ENCOUNTER SET, not the topic store.** The topic
 store's talks are resident, and its HAILS topic is already 8,608 bytes of
@@ -1124,7 +1124,7 @@ choice SORRY. EN GARDE : fight -> END
 The fight talk opens again on every retry, so write it to be read twice.
 The player's own lines are `who player` with the pilot's name as
 `title`: say it in their voice (the flight lines of
-docs/plans/REGULUS-FACTIONS-PLAN.md 4 are the voice's sample). The
+docs/plans/completed/REGULUS-FACTIONS-PLAN.md 4 are the voice's sample). The
 ending, at the sphere, is the pilot's climax - the shipped six open on
 the SWARM answering (`who none`, `title REGULUS`: the plates turn to the
 ship) and close in the pilot's own voice:
@@ -1188,7 +1188,7 @@ levers.
    --selfcheck` (missions).
 4. `make regulus`. Read `rrenc: ... N sets and the base, N records, N
    bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
-5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
+5. Regenerate `docs/plans/completed/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
 6. **Counts are pinned by tests.** `t_regulus_enc` expects 132
    standalone encounters (the fifty, REGULUS-SPEC §23.17 (23.17.5)'s twenty-five,

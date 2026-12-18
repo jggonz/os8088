@@ -52,7 +52,7 @@ Started 2026-12-13. Nothing below was built when this was written. It records wh
 was measured on the tree at `13494c60`, what is proposed, and what is only
 estimated. `docs/REGULUS-SPEC.md` stays the contract and is amended before
 each wave lands. The first disk plan is
-[REGULUS-DISK-PLAN.md](../REGULUS-DISK-PLAN.md); the RAM size pass is
+[REGULUS-DISK-PLAN.md](REGULUS-DISK-PLAN.md); the RAM size pass is
 [REGULUS-SIZE-PASS.md](REGULUS-SIZE-PASS.md).
 
 ## The ask

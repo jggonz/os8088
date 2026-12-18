@@ -275,7 +275,7 @@ UPP_CAP = {UPP_OUTPUT: 3, UPP_STORE: 3}
 UPD_CAP = {UPD_TURN: 5, UPD_SPEED: 5}
 UP_DEN5 = 40            # (12.7.5.3) RATE cool x (40 - 3g) / 40, POWER dmg x (40 + 3g) / 40
 UP_STEP5 = 3
-# (12.7.5.3, docs/plans/REGULUS-CREDITS-PLAN.md) THE PRICE LADDER: grade g costs
+# (12.7.5.3, docs/plans/completed/REGULUS-CREDITS-PLAN.md) THE PRICE LADDER: grade g costs
 # UP_PRICE[g - 1] at the station's level (19.18.11); until 2026-12-14
 # UP_VALUE x (2g - 1) = 200 / 600 / 1000, then 100 / 150 / 200 / 300 / 450
 # until round 4 (x1.5 the same day, jump fuel at 400 beside it: the owner's
@@ -3410,7 +3410,7 @@ PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 # carries a PART. The loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK,
 # PALL, STARLING from the tiers that carry them) and MANTLE enter a run
 # this way.
-# (REGULUS-SPEC 19.10.3.2, round 4 of docs/plans/REGULUS-CREDITS-PLAN.md,
+# (REGULUS-SPEC 19.10.3.2, round 4 of docs/plans/completed/REGULUS-CREDITS-PLAN.md,
 # 2026-12-14) BY TIER: the drop's chance in 32 (DROP_CH, d < it) and the
 # cargo's count mask (KILL_MASK: 1 + ((tseed >> 3) & it) units) - the late
 # pods scaled back, the early ones as they were (the owner: "scaling back
