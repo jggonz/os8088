@@ -9305,6 +9305,26 @@ pick-up is: SCR took a load the frame the conditions held.
   1.35-1.54 s. While it runs no load is taken. When it ends on an EXHAUSTED
   field (no `TF_SALV`) the field is CONSUMED: `thing_drop`, the last pieces
   gone into the hold.
+- **An EMPTY field is not DRAWN (2026-12-18).** The owner: *"When salvaging
+  debris, can we stop drawing the debris when they are empty immediately,
+  instead of after the last salvage animation finishes?"* FRAME
+  (`rrsim.frame_things`, FLT's `fl_fthings`) writes no 12.10.7 field record
+  for a field whose `TF_SALV` is clear - from the frame after its last load
+  is taken - while the thing stands for its animation's pieces (below),
+  which still fly into the hatch. DISPLAY ONLY: the thing is not dropped
+  early, so the block, the recordings and `RR_SIMVER` are unchanged, and
+  19.10.8's pick-up rule (`fl_lgone`: a pending `RRSL_PICK` /
+  `RRSL_SALV` follows the thing list when a thing drops) is untouched - the
+  drop still happens where it did, at the animation's end. Nothing else
+  that reads the field changes: the radar contact (12.10.8) and the HUD's
+  DEBRIS name stay until the drop, and NAV's offer and SCR's pod list
+  already read an exhausted field as nothing to take. FLT +6 bytes (a
+  `test` and a `jz` before `fl_fdfield`); held by `t_regulus_salv` (FLT's
+  FRAME under unicorn: the field drawn with a load left, no record and its
+  pieces equal `frame_publish`'s the frame after `fl_slink` takes the last;
+  RED ARM the `jz` NOP'd draws it), `rrsim --selfcheck` (each load: drawn
+  before, not after the last) and `regulusframe` (the first field drawn is
+  salvaged dry in both blocks: "an emptied field undrawn").
 - **The event**: SCR writes the link's `RRSL_SALV` (25: the thing + 1,
   `RRSL_SIZE` 26) and `RRSL_PSTAT` 2; FLT's link takes `RRSL_SALV` after
   `RRSL_PICK` (`fl_slink`): `rrsim.salvage`, `EVT_SALVAGE` (14, one byte:

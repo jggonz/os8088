@@ -18,7 +18,11 @@ SALVAGE) change nothing (RR_SIMVER 46, 12.10.10.1: rrship.salv_pick; THE
 REACH, the field's drawn radius, swept at its edge); outside a run SILENCE (no note, 17.6.1). Red arms: rl_csalv zeroed
 (MAGPIE's bonus gone) and RL_GLNB's add skipped must part from the
 reference, and so must RL_WKBELT made the wreck's base and the reach
-without the pieces' drift (the rule before RR_SIMVER 46).
+without the pieces' drift (the rule before RR_SIMVER 46). (2026-12-18,
+12.10.9) FLT's FRAME (build's rrflt.bin, fl_frame to fl_ok) draws a field
+with a load left as frame_publish does and, the frame after fl_slink takes
+its LAST load, no field record at all - its pieces' lines frame_publish's;
+RED ARM: fl_fthings' `jz` past fl_fdfield NOP'd draws the empty field.
 """
 import os
 import re
@@ -416,6 +420,99 @@ def flt_skims(img):
     return bad
 
 
+
+FG = (160, 100, 100, 100)           # (vw, vh, fx, fy): a view for FLT's FRAME
+
+
+def flt_frame(uc, lab_f, lab_ok, sc_size=1024):
+    """FLT's FRAME (fl_frame to fl_ok's retf; DS = ES = ours) -> the SCENE
+    packet's (RRSF_FIELD, the field records, the lines)"""
+    uc.mem_write((STK << 4) + 0xFFFE - 4, struct.pack("<HH", 0xFFF0, SEG))
+    for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
+                 (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 4)):
+        uc.reg_write(r, v)
+    uc.emu_start((SEG << 4) + lab_f, (SEG << 4) + 0xFFF0, count=2000000)
+    sc = bytes(uc.mem_read(SCENE << 4, sc_size))
+    fl = bool(sc[Q["RRSC_FLAGS"]] & Q["RRSF_FIELD"])
+    fd = [list(struct.unpack_from("<2hBBHBBBBBB", sc, Q["RRSC_FIELD"] + j * Q["RRSFD_SIZE"]))
+          for j in range(sc[Q["RRSC_NFIELD"]])] if fl else []
+    ln = [list(struct.unpack_from("<4hB", sc, Q["RRSC_LINE"] + j * Q["RRSC_LINESZ"]))
+          for j in range(sc[Q["RRSC_NLINE"]])]
+    return fl, fd, ln
+
+
+def flt_fempty(img):
+    """(2026-12-18, REGULUS-SPEC 12.10.9) THE FIELD UNDRAWN THE TICK IT
+    EMPTIES: a gunship's field (three loads) with its last load to take,
+    ahead of a stopped ship. FLT's FRAME draws it (RRSF_FIELD, one record,
+    rrsim.frame_publish's); FLT's fl_slink takes the load (RRSL_SALV 1 -
+    the block equal rrsim.salvage's: TF_SALV clear, the animation running);
+    the next FRAME has NO field record and no RRSF_FIELD, frame_publish
+    likewise, and its lines - the salvage's pieces among them - equal
+    frame_publish's. -> the misses"""
+    bad = []
+    lf, lok, ls = label("fl_frame", FLT_LST), label("fl_ok", FLT_LST), label("fl_slink", FLT_LST)
+    hb = struct.unpack_from("<H", img, Q["RRH_BSS"])[0]
+    ctx = struct.unpack_from("<H", img, Q["RRH_CTX"])[0]
+    st = S.new_system("WREN", 3)
+    st.pspeed = 0
+    th = st.thing[0]
+    th.tkind, th.tflags, th.trad, th.tseed, th.tage = S.TK_FIELD, S.TF_SALV | (2 << 3), 12, 0x4000, 60
+    th.T, th.trange = [0, 0, 100 << 8], 100
+    uc = Uc(UC_ARCH_X86, UC_MODE_16)
+    uc.mem_map(0, 0x100000)
+    uc.mem_write(SEG << 4, img + bytes(hb + 64))
+    uc.mem_write((SEG << 4) + 0xFFF0, b"\x90")
+    uc.mem_write((SEG << 4) + ctx, struct.pack("<HH", STATE, SCENE))
+    geo = bytearray(Q["RRG_SIZE"])
+    geo[Q["RRG_MODE"]] = 0
+    geo[Q["RRG_FMT"]] = S.RRF_2BPP
+    for n, v in zip(("RRG_VW", "RRG_VH", "RRG_FX", "RRG_FY"), FG):
+        struct.pack_into("<H", geo, Q[n], v)
+    uc.mem_write((SEG << 4) + ctx + Q["RRC_GEOM"], bytes(geo))
+    uc.mem_write(STATE << 4, S.pack(st))
+    uc.mem_write((STATE << 4) + Q["RRST_NAV"], bytes(st.nav))
+    # FLT's INIT's cosmetic scratch (a fresh FrameState): no dots, no
+    # burst, shields up, the AI approaching, FX_DIR and FD_SHARD in place
+    if "flt" not in LAST:       # (the tree's image: a red arm's is doctored)
+        import t_regulus_save as TS
+        LAST["flt"] = TS.mapped("apps/regulus/rrflt.asm", [
+            os.path.join(ROOT, "apps"), os.path.join(ROOT, "apps", "regulus"), GEN],
+            open(FLT_BIN, "rb").read(), equs=True)
+    L = LAST["flt"]
+    sb = STATE << 4
+    uc.mem_write(sb + L["SC_dots"], b"\xFF\x00" * 4)
+    uc.mem_write(sb + L["SC_burst"], b"\xFF\x00")
+    uc.mem_write(sb + L["SC_aip"], struct.pack("<H", L["FAI_APPROACH"]))
+    uc.mem_write(sb + L["SC_psh"], b"\x01\x01")
+    uc.mem_write(sb + L["SC_ckpos"], b"\xFF\xFF")
+    uc.mem_write(sb + L["SC_fxdir"], img[L["fx_dir"]:L["fx_dir"] + 64])
+    fs = S.FrameState()
+    fl, fd, _ = flt_frame(uc, lf, lok)
+    out = S.frame_publish(st, 0, 0, fs, FG)
+    if not fl or len(fd) != 1 or fd != out["fields"]:
+        bad.append("a field with a load left: guest RRSF_FIELD %d %r, rrsim %r" % (fl, fd, out["fields"]))
+    # the last load: FLT's fl_slink (RRSL_SALV = thing 0 + 1), rrsim.salvage
+    uc.mem_write((SCENE << 4) + Q["RRSL"] + Q["RRSL_SALV"], b"\x01")
+    uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
+    for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, STATE), (UC_X86_REG_ES, SEG),
+                 (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2)):
+        uc.reg_write(r, v)
+    uc.emu_start((SEG << 4) + ls, (SEG << 4) + 0xFFF0, count=200000)
+    S.salvage(st, 0)
+    if bytes(uc.mem_read(STATE << 4, S.STATE_SIZE)) != S.pack(st)[:S.STATE_SIZE]:
+        bad.append("fl_slink's last load: the block differs from rrsim.salvage's")
+    if st.thing[0].tflags & S.TF_SALV or not st.thing[0].tflags & S.TF_ANIM:
+        bad.append("rrsim.salvage: the last load leaves TF_SALV %02X" % st.thing[0].tflags)
+    fl, fd, ln = flt_frame(uc, lf, lok)
+    out = S.frame_publish(st, 0, 0, fs, FG)
+    if fl or fd or out["fields"]:
+        bad.append("an EMPTY field drawn: guest RRSF_FIELD %d %r, rrsim %r" % (fl, fd, out["fields"]))
+    if ln != out["lines"] or len(ln) < S.SALV_NP:
+        bad.append("an emptied field's lines (its pieces): guest %r, rrsim %r" % (ln, out["lines"]))
+    return bad
+
+
 def main():
     if not os.path.exists(BIN):
         print("t_regulus_salv: SKIP (no build/rrscr.bin)")
@@ -584,6 +681,21 @@ def main():
             hit += 1
     if hit != 1 or not flt_skims(bytes(red)):
         FAILS.append("red arm: FLT's skim arm skipped must part (%d found)" % hit)
+    bf = flt_fempty(fimg)       # (2026-12-18, 12.10.9) the field undrawn the tick it empties
+    if bf:
+        FAILS.append("FLT's emptied field: %r" % bf)
+    red = bytearray(fimg)   # RED ARM: fl_fthings' `jz .nx` past fl_fdfield NOP'd - drawn
+    hit = 0
+    lstf = open(FLT_LST, errors="replace").read().split("\n")
+    for i, ln in enumerate(lstf):
+        if re.search(r"test byte \[si \+ FST_tflags\], FTF_SALV\s+; \(2026-12-18", ln):
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) (74[0-9A-F]{2})\s", lstf[i + 1])
+            if m:
+                o = int(m.group(1), 16)
+                red[o:o + 2] = b"\x90\x90"
+                hit += 1
+    if hit != 1 or not any("EMPTY field drawn" in b for b in flt_fempty(bytes(red))):
+        FAILS.append("red arm: an emptied field still drawn must part (%d found)" % hit)
     for f in FAILS:
         print("t_regulus_salv: FAIL " + f)
     if FAILS:
@@ -594,7 +706,8 @@ def main():
           "hold change nothing, each with its reason; the reach at its edge; at a SITE (22.16) "
           "the take SPENT and no run record in %d (then NOTHING TO TAKE); a GAS GIANT "
           "skimmed as rrship.skim_take in %d (27.12: FULL, DRY, too fast), its scan line "
-          "and FLT's tick; the eight red arms part" % (n, nw, ns, nk))
+          "and FLT's tick; an EMPTIED field undrawn on the tick its last load goes (12.10.9, "
+          "2026-12-18), its pieces still flying; the nine red arms part" % (n, nw, ns, nk))
 
 
 if __name__ == "__main__":

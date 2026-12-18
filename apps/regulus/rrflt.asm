@@ -8516,7 +8516,8 @@ fl_fxhull:
     ret
 
 ; fl_fthings - rrsim frame_things(): each live field's explosion or the
-; field, then the player's own death burst (SC_pdie)
+; field (not an EMPTY one, TF_SALV clear: 2026-12-18), then the player's
+; own death burst (SC_pdie)
 fl_fthings:
     mov si, FS_thing
 .l:
@@ -8542,7 +8543,9 @@ fl_fthings:
     call fl_fxburst
     jmp short .nx
 .fd:
-    call fl_fdfield
+    test byte [si + FST_tflags], FTF_SALV   ; (2026-12-18, 12.10.9) an EMPTY
+    jz .nx                          ; field - its last load taken - is not
+    call fl_fdfield                 ; drawn: its salvage's pieces still fly
 .nx:
     pop si
 .an:
