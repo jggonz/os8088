@@ -2275,7 +2275,8 @@ since `RR_ABI` 36** (it was FRESH, a pristine copy in the cache, 23-24KB):
   own image, with its value as assembled - and writes them back: the
   cores' inks, slopes, ends, view and stride, the dust's, the field's and
   the lines' immediates, the doors a frame patches (`r3_xtra`, NAVX, the
-  PERSP object's, the interlace's `r3_iltab` and `r3_lctab`, the walks'
+  PERSP object's, the interlace's `r3_iltab` and `r3_lace`'s entries, a
+  kept ship's replay (the cores' exits, its loop's immediates), the walks'
   `r3_ppat`), and the words that cache what the code holds (`r3_fdks`,
   `r3_fska`, `r3_fskb`, `r3_gen`). The table is GENERATED
   (`tools/rrsites.py`): R3D is assembled TWICE (the Makefile), the first
@@ -4142,8 +4143,9 @@ What it saves is real in all three stages:
 - **Raster: half the rows.** One on, one off on every format, because that
   is what the cores make free. The 1bpp and 2bpp cores are two rows already
   (row & 1, 6.4): while the backdrop is drawn (`r3_lace`, round
-  `r3_bddraw` in `r3_bddrawil`) each core's PHASE-1 entry - its first three bytes, kept in
-  `r3_lsv` - is a `JMP` to a skip stub (`.k1`) that steps both edges a row
+  `r3_bddraw` in `r3_bddrawil`) each core's PHASE-1 entry - its first three bytes, which
+  `R3ROW` pins (`R3LE_*`) so that `r3_lace` is ten immediate stores each way and saves
+  nothing - is a `JMP` to a skip stub (`.k1`) that steps both edges a row
   and the row offset a stride and goes to phase 0: an odd row costs some 60
   cycles where a drawn one is ~430, and the meshes after it run the cores
   untouched. The planar cores are one row, ending in the `jne .p` back to
@@ -4518,7 +4520,13 @@ were weighed and NOT built: neither pays at these spans.
   `r3_le`/`r3_re` in memory; `r3_lnext`/`r3_rnext` now patch the slopes
   into the card's and the object's core (`R3PSLOPE`, as `R3SLOPE` does on
   1bpp and 2bpp): 16 self-patched sites, put back at EXIT from `rrsites`'
-  table like every other (137 sites in R3DP; `R3_NSITE` stays 168). The
+  table like every other (137 sites in R3DP; `R3_NSITE` stays 168).
+  (Since REGULUS-PERF-PLAN 7.9 the stores go through `[r3_sksl]`, which
+  `r3_pcore` sets once an object or a disc with the core's entries and
+  the operand of `r3p_seg`'s end store - a planar core's end is its own
+  `CMP BX, imm16` now, not a word of memory a row - so an edge pays no
+  dispatch on the card and the core; `rrsites` reads the sixteen bytes
+  and four ends out of `r3_skslt`.) The
   free planar cores index the tables by SI and BP straight.
 
 **Where a clipped face goes** (frame 577, CGA; Hercules and VGA within 2%:
@@ -4915,7 +4923,7 @@ face's hook sits on the two instructions after `MOV BL, [r3_core]`; and
 its `r3_skdraw` picks the card's core by the object's `O_NC` as
 `r3_drawob0` does, stores a segment's four slope bytes through
 `r3_skslt` (a core's are 3 apart, as the others'), and gives a face's ink
-to set/reset (`r3p_patch`). `R3_NSITEB` is 472 there (179 sites).
+to set/reset (`r3p_patch`). `R3_NSITEB` is 504 there (193 sites).
 
 **Who sets it.** FLT, with FAST BACKDROPS (`RRO_FACET`, F5) while this is
 an experiment: `fl_optap` ors `FL_SHIPKEEP` beside `RRSF_FACET`. The

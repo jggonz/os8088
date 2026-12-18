@@ -558,27 +558,14 @@ R3LE_FRB    equ 7Dh
 ; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
 ; rows above the view (r3p_seg's .st) and the planar cores.
 %macro R3PSLOPE 1                   ; the planar cores' (one row): the card's
-    cmp byte [r3_vga], 0            ; and the object's core alone (11.3.3.2)
-    je %%e
-    cmp byte [r3_core], 0
-    jne %%vf
-    mov [r3p_vclip.%1f - 1], dl
-    mov [r3p_vclip.%1i - 1], al
-    jmp short %%x
-%%vf:
-    mov [r3p_vfree.%1f - 1], dl
-    mov [r3p_vfree.%1i - 1], al
-    jmp short %%x
-%%e:
-    cmp byte [r3_core], 0
-    jne %%ef
-    mov [r3p_eclip.%1f - 1], dl
-    mov [r3p_eclip.%1i - 1], al
-    jmp short %%x
-%%ef:
-    mov [r3p_efree.%1f - 1], dl
-    mov [r3p_efree.%1i - 1], al
-%%x:
+    mov bx, [r3_sksl]               ; and the object's core alone (11.3.3.2) -
+ %ifidn %1, l                       ; its four slope bytes, 3 apart, where
+    mov [bx], dl                    ; r3_pcore said (no dispatch an edge)
+    mov [bx + 3], al
+ %else
+    mov [bx + 6], dl
+    mov [bx + 9], al
+ %endif
 %endmacro
 %macro R3SLOPE1 2                   ; %1 = the core, %2 = l or r
     mov [%1.%2f0 - 1], dl
@@ -5005,7 +4992,7 @@ r3_tgen:
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
 %if R3_P16
-R3_NSITEB   equ 472                 ; the table's bytes (R3DP's 179 sites: 469)
+R3_NSITEB   equ 504                 ; the table's bytes (R3DP's 193 sites: 503)
 %else
 R3_NSITEB   equ 676                 ; (R3DH's and R3DC's 271 sites: 673, R3DK's less)
 %endif
@@ -5059,11 +5046,7 @@ r3_drawob0:
     mov [r3_vb], ax
 %if R3_P16
     mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
-    mov [r3_core], al
-    mov ah, 4                       ; (two phases a core)
-    mul ah
-    add ax, R3_CVT                  ; (the format's)
-    mov [r3_cvtp], ax
+    call r3_pcore
 %else                               ; (r3_kink's, a face: its core by ink,
     mov ax, r3_wht                  ; out of the object's table - clamping
     cmp byte [bx + O_NC], 0         ; or not)
@@ -6086,11 +6069,14 @@ r3_skseg:
  %endif
 %endmacro
 %if R3_P16
+; r3_pcore - THE PLANAR BUILD'S: AL = the core the next polygons run (0 clamps
+; x, 1 does not): [r3_core], its rows' entries ([r3_cvtp]), where the card's
+; core of that kind keeps its four slope bytes ([r3_sksl]: R3PSLOPE's and
+; r3_skdraw's stores) and its segment's end (r3p_seg's store, its operand
+; patched: r3_sbe). Once an object or a disc, so an edge and a segment pay
+; no dispatch. Clobbers AX, SI
 r3_skslt:   dw r3p_eclip.lf - 1, r3p_efree.lf - 1, r3p_vclip.lf - 1, r3p_vfree.lf - 1
-%endif
-r3_skdraw:
-    mov al, [bx + O_NC]
-%if R3_P16
+r3_pcore:
     mov [r3_core], al
     xor ah, ah
     mov si, ax
@@ -6105,6 +6091,14 @@ r3_skdraw:
 .eg:
     mov ax, [r3_skslt + si]
     mov [r3_sksl], ax
+    add ax, R3P_BEO
+    mov [r3_sbe - 2], ax
+    ret
+%endif
+r3_skdraw:
+    mov al, [bx + O_NC]
+%if R3_P16
+    call r3_pcore
 %else
     mov [r3_sknc], al
 %endif
@@ -6217,13 +6211,10 @@ r3_dpoly:
     mov word [r3_vb], r3_dvb
     mov ah, [r3_dcore]
 %if R3_P16
-    mov [r3_core], ah
-    mov bl, ah
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, R3_CVT
-    mov [r3_cvtp], bx
+    push ax
+    mov al, ah
+    call r3_pcore
+    pop ax
     shl ah, 1
     mov bl, ah
     xor bh, bh
@@ -6894,7 +6885,8 @@ r3p_segk:                           ; (r3_skdraw's: AX = y, CX = the row after
     shl di, 1
     mov di, [r3_rowtab + di]
 %if R3_P16
-    mov [r3_bend], di
+    mov [r3p_vclip.be - 2], di      ; (the core's CMP immediate: the operand
+r3_sbe:                             ; patched for the card's core, r3_pcore)
 %else
  %if R3_HC                          ; (the face's core's two phases: the
     mov [r3c_clip.be0 - 2], di      ; card's CMP immediate, COMPOSE's row
@@ -8830,7 +8822,6 @@ R3VAR r3_ry1, 2
  R3FMT
 R3VARF r3_cvtp, 2
 %endif
-R3VAR r3_bend, 2
 R3VAR r3_y, 2
 R3VAR r3_move, 2                    ; the dust step (r3_dsh's move)
 R3VAR r3_mvok, 1                    ; r3_dsh holds r3_move's table
@@ -8865,11 +8856,7 @@ R3VARF r3_tkn, 2                    ; the oldest's place (x 2)
 R3VARF r3_trp, 2                    ; r3_trec: the table, and the next row's
 R3VARF r3_trq, 2                    ; place in it
 R3VARF r3_tgz, 8                    ; ...and its disc's geometry at (0, 0)
-%if R3_P16
-R3VARF r3_trn, 2                    ; r3_tdisc (planar): the rows to draw, a
-R3VARF r3_tstp, 2                   ; drawn row's step on the page and in the
-R3VARF r3_tskp, 2                   ; table (INTERLACED: two rows')
-%else
+%if R3_P16 == 0
 R3VARF r3_tpink, 1                  ; the ink r3c_tab's sites hold
 %endif
     R3FMT

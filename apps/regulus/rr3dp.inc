@@ -527,7 +527,8 @@ r3p_patch:
 .ri:
 .sb:
     add bx, byte 0                  ; STRIDE (the card's)
-    cmp bx, [r3_bend]
+    cmp bx, strict word 0           ; the segment's end, PATCHED (r3p_seg: an
+.be:                                ; immediate, not a word of memory a row)
  %if %3
 .pj:
     jne .p                          ; PATCHED (r3_lace): its displacement to .k
@@ -547,7 +548,7 @@ r3p_patch:
     mov al, 0FFh                    ; (the free core's middle byte)
  %endif
     add bx, [r3_stride]
-    cmp bx, [r3_bend]
+    cmp bx, [.be - 2]               ; (the row's own immediate, read)
     je .e
     jmp .p
  %if %3 && (.k - (.pj + 2)) > 127
@@ -562,6 +563,10 @@ r3p_patch:
 %if r3p_vclip.li - r3p_vclip.lf != 3 || r3p_vclip.rf - r3p_vclip.lf != 6 || r3p_vclip.ri - r3p_vclip.lf != 9 || r3p_vfree.ri - r3p_vfree.lf != 9 || r3p_eclip.ri - r3p_eclip.lf != 9 || r3p_efree.li - r3p_efree.lf != 3 || r3p_efree.ri - r3p_efree.lf != 9
  %error "r3_skdraw: a planar core's four slope bytes are 3 apart"
 %endif
+R3P_BEO     equ (r3p_vclip.be - 2) - (r3p_vclip.lf - 1) ; (r3_pcore: the end's
+%if (r3p_vfree.be - r3p_vfree.lf) != (r3p_vclip.be - r3p_vclip.lf) || (r3p_eclip.be - r3p_eclip.lf) != (r3p_vclip.be - r3p_vclip.lf) || (r3p_efree.be - r3p_efree.lf) != (r3p_vclip.be - r3p_vclip.lf)
+ %error "r3_pcore: a planar core's end is the same distance from its slope bytes in all four"
+%endif                              ; immediate from the slope bytes)
 
 ; r3_tdisc - a KEPT disc put down, THE PLANAR BUILD'S (R3DP): SI -> its table
 ; (dw the first row less cyp, dw the rows, then a row's x1 and x0 less cxp,
@@ -572,7 +577,13 @@ r3p_patch:
 ; are skipped in the table, those below it not run. INTERLACED (the cores'
 ; odd-row entry is their skip, r3_lace): the even rows alone, as the cores
 ; draw them.
-%macro R3PTAB 1                     ; %1 = 1 a VGA's row, 0 an EGA's
+%macro R3PTAB 1                     ; %1 = 1 a VGA's row, 0 an EGA's. In: CX =
+    mov [%%is - 2], dx              ; the rows to draw, DX = a drawn row's step
+    mov ax, di                      ; on the page, DI = a skipped row's table
+    mov [%%ik - 1], al              ; bytes: the row's IMMEDIATES, patched a
+    mov ax, [r3_w]                  ; disc (they were three words of memory a
+    mov [%%iw - 2], ax              ; row, and the count a fourth: 85 cycles
+    mov dx, cx                      ; a row); DX = the rows (R3PBODY keeps it)
 %%row:
     lodsb                           ; x1, then x0: less cxp, signed bytes
     cbw
@@ -584,7 +595,8 @@ r3p_patch:
     jns %%a
     xor ax, ax
 %%a:
-    cmp cx, [r3_w]
+    cmp cx, strict word 0           ; the view's w
+%%iw:
     jle %%b
     mov cx, [r3_w]
 %%b:
@@ -601,9 +613,11 @@ r3p_patch:
     add di, bx
     R3PBODY %1
 %%s:
-    add bx, [r3_tstp]               ; the next row drawn: its offset, its
-    add si, [r3_tskp]               ; table entry
-    dec word [r3_trn]
+    add bx, strict word 0           ; the next row drawn: its offset, its
+%%is:
+    add si, strict byte 0           ; table entry
+%%ik:
+    dec dx
     jnz %%row
     ret
 %endmacro
@@ -658,9 +672,6 @@ r3_tdisc:
     inc cx
     shr cx, 1
 .rn:
-    mov [r3_trn], cx
-    mov [r3_tstp], dx
-    mov [r3_tskp], di
     mov bx, ax
     shl bx, 1
     mov bx, [r3_rowtab + bx]        ; BX = the first row's offset
