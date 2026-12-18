@@ -7494,6 +7494,56 @@ needs the lead; on 81's fast SAKER a half lead by eye lands more - 86% to
 the pip's 64%, 46% with none - so there the pip is held to beat no lead);
 `t_regulus_ttk` (26.5.1); `t_regulus_budget` (STN's ratchet).
 
+#### 12.7.5.5 EVERY GRADE DOES SOMETHING AS FLOWN: the arms audit's decisions (`RR_SIMVER` 84, 2026-12-18; the owner; normative: `rrship.up_fits`, `weapon_rec`, `fitted`, `effect_problems`, `SKIRM_AUPS`; STN's `rd_wup`, `rd_derive`, `st_ppart`; SHL's `sh_ptfit`)
+
+The arms audit (19.18.13.2) found grades the minimum step (12.7.5.1) could
+not see - each moved its record field, and the tick did not read the field
+as it was moved - and two words the hulls did not keep. The owner's
+decisions:
+
+| what | was | now |
+|---|---|---|
+| RATE on a MISSILE | sold and fitted: a launch holds the mount `max(cool, MSL_COOL)` (12.7.2.1), so no grade moved a LURCHER, STARLING, PALL or LODESTONE, and ROOK's grade 5 equalled its 4 | **refused** (`up_fits`, as VIGIL's: the shop, OUTFIT, a talk's `canup`, `ship_clean` and the guest's `RD_UPFIT` / `stn_upfit` tables, generated) |
+| RANGE on a BOLT | moved `range`, which no player bolt reads | **lengthens its flight**: `life` by RANGE's rule too, `max(life x (8 + g) / 8, life + g)` to 255 (`RANGE_LIFE`; STN's `rd_wup` `.range`) - SAKER 150 -> 168 / 187 / 206, a reach of 3.5 -> 4.9 km at grade 3 (19.18.13.2's panel) |
+| PIERCING on a DRAW | sold: ARBALEST's loosed pierce is `min(pierce, draw x 2)`, and a full draw's 128 is its own cap | **refused** |
+| a DRIVE part | SET the drive: a QUICK DRV (80) slowed a KITE (55) and a LANTERN (70) | **the quicker of the two** (`DRV_QUICKER`; `rd_derive`'s `cmp` / `jae`); the part's line says the spool that results (`st_ppart` against the class's stock, `RD_STOCK`) |
+| the ATLAS's armour | 90, the MASTIFF's - "the heaviest armour" (the SHIPS topic) a tie | **95** (heaviest alone; its hull 300 the most as before) |
+| QUICK SKIRMISH's ALT | RATE g, POWER g - the RATE a nothing | **POWER g, SEEKER min(g, 3)** (`SKIRM_AUPS`, `RRSHP_SKA0` / `SKA1`); the GUN keeps RATE, POWER |
+| the LANTERN's words | THE WEAKEST GUNS (its stock is the WREN's) | LIGHT WEAPONS ONLY (its two mounts are L) |
+
+The MASTIFF keeps SLOW TO TURN (the owner: *"it should still be slow to
+turn, just not so slow it can't fight"*: 31.3 degrees a second, 26.16.3).
+
+**The proof** (`rrship.effect_problems`, in `--selfcheck` and refusing
+`emit-fence` beside `minstep_problems`): every grade of RATE moves the
+cooldown a launch holds, every PIERCING grade the pierce a hit lands, every
+RANGE grade on a bolt its reach (life x speed); no DRIVE part slows a
+class; the ATLAS the heaviest armour alone. RED ARMS: RATE and PIERCING
+allowed again (LURCHER's and ARBALEST's grade 1 seen), `RANGE_LIFE` and
+`DRV_QUICKER` off and the ATLAS at 90 (SAKER's RANGE 1, a QUICK DRV on a
+KITE, the tie seen). Guest: `t_regulus_save` (`rd_derive` against
+`ship_derive`; RED ARMS: `rd_wup` without the bolt's life, `rd_derive`
+taking the part's spool, SETUP's Enter giving the ALT RATE),
+`t_regulus_stn` (the panel's spool line; RED ARM: `st_fit` taking the part's spool over a KITE's).
+
+**Measured** (host, `rrsim.ttk_fight`, ENGAGE, the eight rows x tiers 1 / 4
+/ 7 x 3 seeds): the stock ATLAS at 95 against 90 - 107 won and 7 lost
+either way, damage taken 41,740 -> 41,712 (-0.07%), the fight time
++0.06%. QUICK SKIRMISH grades 3 and 5 (WREN, CORSAIR, KITE x the eight rows
+x 2 seeds), the ALT's POWER alone (what RATE + POWER flew) against POWER +
+SEEKER: won 166 -> 167, lost 15 -> 14. The recordings: every `.rrc`
+restamped 84; the three ATLAS ones (`atlas-fighter-s1`,
+`atlas.x.rok-fighter-s5`, `atlas.x.x.x.tsk-fighter-s2`) re-made by name,
+the same results and lengths.
+
+**Bytes**: STN +52 (50,987 -> 51,039: `st_fit`'s and the part's spool against the
+class's, the bolt's life, the quicker drive), SHL +26 (+10 the ALT's pair,
++16 the SHIPS topic part's paragraph), VID, VIDC and VP +4 each (the
+topic's offsets), FLT the same size (its ATLAS preset's armour byte).
+`RR_SIMVER` 84; no `RR_ABI` change (no record, block or link moved); a
+saved RATE on a missile or PIERCING on ARBALEST is cleaned to none
+(`ship_clean`, `rd_wup`) as every refused stat is.
+
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
 One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
@@ -26935,7 +26985,8 @@ STN +142 bytes (50,846 -> 50,988, the DRIVE line below with it;
 `item_panel`, so the guest is the reference's). The same audit made a DRIVE
 part's line its SPOOL - `DRIVE 2.2S` (`drv_sec`, STN's `st_dseca`): it
 said `DRIVE +80`, and a part SETS the drive (19.3: `drive = n`), it adds
-nothing.
+nothing. *(12.7.5.5, `RR_SIMVER` 84: the QUICKER of the part's and the class's,
+and the line says the spool that results.)*
 
 #### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
 

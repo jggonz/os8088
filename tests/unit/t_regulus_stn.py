@@ -1516,8 +1516,12 @@ def red(img, lst, name, pat, after, new, fn):
     import harness
     n0 = len(harness._FAILED)
     s = Stn(img, lst, "lo", patch=pa)
-    fn(s)
-    caught = len(harness._FAILED) > n0
+    try:
+        fn(s)
+        refused = False
+    except AssertionError:              # (the reference refusing the doctored
+        refused = True                  # state outright - a part in another
+    caught = refused or len(harness._FAILED) > n0   # slot's - differs too)
     del harness._FAILED[n0:]
     check(caught, "RED ARM %s: the doctored image still agrees with rrship" % name)
     return ok
@@ -3183,6 +3187,11 @@ def main():
     red(img, lst, "a DRIVE part's line as a number", r"call st_dseca", "st_ppart",
         lambda b: b"\x90" * len(b),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    # (REGULUS-SPEC 12.7.5.5, RR_SIMVER 84) a DRIVE part keeps the QUICKER
+    # spool: the panel's DRV taking the part's over a KITE's or LANTERN's
+    red(img, lst, "a DRIVE part's spool over a quicker class's", r"cmp al, \[st_fdrv\]", "st_fit",
+        lambda b: b"\xF9" + b"\x90" * (len(b) - 1),
+        lambda s: [inventory(s, c, "lo") for c in cs])
     red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
         lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
