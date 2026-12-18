@@ -210,6 +210,11 @@ W16M_LIB     equ 0x80           ; [w16_modid]: ORed with a library's record
 W16_LSVSZ    equ 104            ; ...one module's loader state, saved (w16load.inc)
 W16B_SIZE    equ 4              ; a slot: the argument bytes, the part, the
 W16B_ARGB    equ 0              ;   handler's offset in it
+W16B_DRAW    equ 0x40           ; ...ORed into W16B_ARGB: the handler draws on
+                                ;   the DC it is given (SPEC.md 124.35.1). A
+                                ;   count is 0 to 32, or InitTask's -2 (FEh),
+                                ;   so a row draws when bit 6 is set and bit 7
+                                ;   is not, and w16_argb strips it
 W16B_PART    equ 1
 W16B_PROC    equ 2
 W16B_MISS    equ 0x7F           ; W16B_PART: an import WIN16 lacks, PROC its
@@ -745,8 +750,9 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_sface, 2         ; the System font's (the part's start), and
     W16BSS w16_dface, 2         ;   the dialog face after it (124.22.17)
     W16BSS w16_rface, 2         ;   the regular dialog face after that, and
-    W16BSS w16_cface, 2         ;   Courier after it (124.34.9): the three
-                                ;   are W16_HFDLG, W16_HFDLR, W16_HFCOU's
+    W16BSS w16_cface, 2         ;   Courier after it (124.34.9), and
+    W16BSS w16_tface, 2         ;   Terminal (124.35.2): the four are
+                                ;   W16_HFDLG, W16_HFDLR, W16_HFCOU, W16_HFTRM's
     W16BSS w16d_dfon, 1         ; 1 while a DS_SETFONT dialog is made
     W16BSS w16_thalf, 1         ; 1: text's ink halved on 1bpp (grey text)
     W16BSS w16d_dfsv, 2         ; ...and the face before it
@@ -1895,7 +1901,7 @@ w16_facein:
     mov [w16_dface + bx], dx
     inc bx
     inc bx
-    cmp bx, 6
+    cmp bx, 8
     jb .nf
     mov al, [es:W16F_ROWS]
     pop dx
@@ -2722,6 +2728,7 @@ w16_cputest:
 %include "win16/w16wpfoc.inc"   ; a shown window takes the focus from another task: part 9 (124.34.5)
 %include "win16/w16wpkey.inc"   ; WordPerfect's input path: folded keys, filtered PeekMessage: part 9 (124.34.4.18-19)
 %include "win16/w16ctlc.inc"    ; a dialog's WM_CTLCOLOR answers: part 9 (124.34.11)
+%include "win16/w16hole.inc"    ; a WS_CLIPCHILDREN window's child is a hole: part 9 (124.35.1)
 %include "win16/w16mdi.inc"     ; MDI, File and Program Manager: part 10 (124.27)
 %include "win16/w16task.inc"    ; several programs in one instance: part 10 (124.28)
 %include "win16/w16progm.inc"   ; Program Manager's DDE server: part 10 (124.33.2)
@@ -2765,6 +2772,9 @@ section .w16ld
     %assign w16pt w16pt | W16B_MDC
   %endif
   %assign w16x_t_%[k] w16pt
+  %ifdef w16draw_%[w16x_p_%[k]]
+    %assign w16x_a_%[k] w16x_a_%[k] | W16B_DRAW
+  %endif
 %assign k k + 1
 %endrep
 %macro W16XCOL 3                ; label, field (w16x_<field>_k), shift

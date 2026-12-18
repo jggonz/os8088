@@ -679,7 +679,7 @@ w16d_ctlproc0:
     jc .out
     mov ax, [w16_sm_wp]             ; one of WIN16's three faces: the control
     sub ax, W16_HFDLG               ;   is drawn in it; any other font (the
-    cmp ax, 2                       ;   System font, none) is the System font's
+    cmp ax, 3                       ;   System font, none) is the System font's
     ja .sysf
     cmp word [w16_dface], 0
     je .sysf

@@ -635,7 +635,7 @@ w16g_fontobj:
     push word [w16_face]
     push ax
     sub ax, W16_HFDLG
-    cmp ax, W16_HFCOU - W16_HFDLG
+    cmp ax, W16_HFTRM - W16_HFDLG
     ja .stock
     push bx                         ; the dialog face, the regular one or
     mov bx, ax                      ;   Courier (124.34.9)

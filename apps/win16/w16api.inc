@@ -468,6 +468,36 @@ W16EXPORT W16M_GDI,        176,     12, w16_ans0            ; PlayMetaFileRecord
 %define w16dcf_w16u_drawtext
 %define w16dcf_w16u_tabtext
 %define w16dcf_w16u_tabext
+; the calls that draw on the DC they are given: their rows carry W16B_DRAW,
+; and on a WS_CLIPCHILDREN window's DC each runs once a band around the
+; child inside the clip (SPEC.md 124.35.1). Not FloodFill, ExtFloodFill or
+; ScrollDC, which read the screen, nor GrayString, which calls back
+%define w16draw_w16g_patblt
+%define w16draw_w16g_bitblt
+%define w16draw_w16g_stretch
+%define w16draw_w16g_setdib
+%define w16draw_w16g_textout
+%define w16draw_w16g_exttext
+%define w16draw_w16u_drawtext
+%define w16draw_w16u_tabtext
+%define w16draw_w16u_fillrect
+%define w16draw_w16u_framerect
+%define w16draw_w16u_invrect
+%define w16draw_w16u_drawfocus
+%define w16draw_w16u_drawicon
+%define w16draw_w16g_rect
+%define w16draw_w16g_roundrect
+%define w16draw_w16g_ellipse
+%define w16draw_w16g_arc
+%define w16draw_w16g_pie
+%define w16draw_w16g_polygon
+%define w16draw_w16g_polyline
+%define w16draw_w16g_polypoly
+%define w16draw_w16g_lineto
+%define w16draw_w16g_setpixel
+%define w16draw_w16g_fillrgn
+%define w16draw_w16g_framergn
+%define w16draw_w16g_invrgn
 ; the calls that draw on, or read or set the state of, the DC they are given:
 ; their rows carry W16B_MDC, and one given a memory DC runs in that DC's state
 ; and draws into its bitmap (SPEC.md 124.25.3). SelectObject, BitBlt, PatBlt

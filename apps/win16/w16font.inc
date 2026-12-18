@@ -146,7 +146,7 @@ SCONT w16f_efnext
 
 ; w16f_fontmap - ES:SI = a face name (or NULL), AL = the pitch and family,
 ; CX = the weight: AX = the font, W16_HFDLG (bold), W16_HFDLR (regular),
-; W16_HFCOU or the System font's. Keeps the rest.
+; W16_HFCOU, W16_HFTRM or the System font's. Keeps the rest.
 w16f_fontmap:
     push bx
     push dx
@@ -169,6 +169,9 @@ w16f_fontmap:
     mov di, w16f_helv       ; XSEC-OK: read through cs:
     call w16f_fcmp
     je .dlg
+    mov di, w16f_trm        ; XSEC-OK: read through cs:
+    call w16f_fcmp          ; "Terminal" (124.35.2)
+    je .trm
     push si                         ; "Courier", "Courier New", "Courier 10
     mov di, w16f_cour       ; XSEC-OK: read through cs:
 .pf:                            ;   Pitch": by its first seven letters
@@ -197,6 +200,9 @@ w16f_fontmap:
     jnz .out
 .cou:
     mov ax, W16_HFCOU
+    jmp short .out
+.trm:
+    mov ax, W16_HFTRM
     jmp short .out
 .dlg:
     mov ax, W16_HFDLG
@@ -233,6 +239,7 @@ w16f_fcmp:
 
 w16f_helv:    db 'HELV', 0
 w16f_cour:    db 'COURIER', 0
+w16f_trm:     db 'TERMINAL', 0
 
 
 w16f_fold:                          ; AL and AH in upper case (w16d_fold's)
