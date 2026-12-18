@@ -389,7 +389,10 @@ rg_cont:
     jmp rg_cent
 
 ; --- the helpers --------------------------------------------------------------
-; g_fill - DI -> CX words of DS: AX. Clobbers CX DI
+; g_fill - DI -> CX words of DS: AX. Clobbers CX DI. g_fill16 - 16 of them
+; (size pass)
+g_fill16:
+    mov cx, 16
 g_fill:
     push es
     push ds
@@ -769,8 +772,7 @@ g_lc:
 g_lcost:
     xor ax, ax
     mov di, RN + RRRN_LCOST
-    mov cx, 16
-    call g_fill
+    call g_fill16
     mov bl, [G_REG]
     call g_hops
     xor bx, bx                  ; THE HOP TREE
@@ -904,13 +906,11 @@ g_att:
     call g_fill
     mov ax, 0101h               ; every cell kept
     mov di, G_KEEP
-    mov cx, 16
-    call g_fill
+    call g_fill16
     mov byte [G_NL], 0
     xor ax, ax
     mov di, G_DEG
-    mov cx, 16
-    call g_fill
+    call g_fill16
     RG_RNG RG_GROWS             ; home's row, REGULUS's
     mov [G_HR], al
     RG_RNG RG_GROWS
@@ -989,12 +989,10 @@ g_att:
     ; (the lower index on a tie), its lane, then every distance to it
     mov ax, 0FFFFh
     mov di, G_VIA
-    mov cx, 16
-    call g_fill
+    call g_fill16
     xor ax, ax
     mov di, G_IN
-    mov cx, 16
-    call g_fill
+    call g_fill16
     xor bx, bx
 .p0:
     mov word [G_BEST + bx], 0
@@ -1003,9 +1001,7 @@ g_att:
     cmp bx, 128
     jb .p0
     mov bl, [G_HOME]
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     mov word [G_BEST + bx + 2], 0
     mov al, [G_N]
     mov [G_K], al
@@ -1122,9 +1118,7 @@ g_att:
     mov [G_HI], ax
     jmp short .try
 .c3:
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     mov [G_CAND + bx], ax
     mov ah, [G_I]
     mov al, [G_J]
@@ -1178,9 +1172,7 @@ g_att:
     mov bl, [G_M]
     cmp bl, [G_NC]
     jae .t9
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     mov ax, [G_CAND + bx + 2]
     mov [G_J], al
     mov [G_I], ah
@@ -1526,8 +1518,7 @@ g_hops:
     push bx
     mov ax, 0FFFFh
     mov di, G_KEEP
-    mov cx, 16
-    call g_fill
+    call g_fill16
     pop bx
     xor bh, bh
     mov byte [G_KEEP + bx], 0

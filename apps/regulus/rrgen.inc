@@ -107,6 +107,11 @@ RGK_COMET   equ 9
 %macro RG_SNDPOLL 0
     call rg_poll
 %endmacro
+rg_bx4:                         ; (size pass) BX = BL x 4: the generators',
+    xor bh, bh                  ; the sites' and the encounters' record index
+    shl bx, 1
+    shl bx, 1
+    ret
 rg_poll:
     push ds
     push es
@@ -803,9 +808,7 @@ rg_attempt:
     cmp byte [RG_BELT], 0
     je .bcn
     mov bl, [RG_BB]
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     mov ax, [es:rg_bands + bx]
     add ax, [es:rg_bands + bx + 2]
     shr ax, 1
@@ -1015,9 +1018,7 @@ rg_attempt:
     mov [di], al
     mov byte [di + 1], 0
     mov bl, [RG_BB]
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     mov ax, [es:rg_bands + bx]
     sub ax, 300
     mov [di + 2], ax
@@ -1303,9 +1304,7 @@ rg_zfac:
     cmp dl, 0FFh
     je .o
     mov bl, dl
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     shl bx, 1
     mov al, [SYP + si + bx]
     mov cl, 4
