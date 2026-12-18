@@ -16761,11 +16761,12 @@ SOAK = [
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
                "build/DESKCD.WPK")),
-    Row("deskcddraw", "soak", py("tests/deskcddraw.py"), 1.0,
+    Row("deskcddraw", "soak", py("tests/deskcddraw.py"), 4.0,
         "SPEC.md 110.18.2: Desk CD Sticky App composer (dkdraw.inc) under "
-        "Unicorn - 1,802 state cuts across Full/MID/Compact verifying whole-band "
+        "Unicorn - 1,952 cases across Full/MID/Compact verifying whole-band "
         "vs slab-sliced and LCD/button/vol incremental redraws are byte-identical "
-        "while preserving ES = KERNEL_SEG, plus dk_hit/dk_vol_x/dk_seek_x.",
+        "while preserving ES = KERNEL_SEG, that dk_refresh's narrow MM:SS / bar / "
+        "R rects cover every pixel a change moves, plus dk_hit/dk_vol_x/dk_seek_x.",
         needs=("nasm", "unicorn")),
     Row("deskcdherc", "soak", py("tests/deskcd.py", "--leg", "herc"), 10.0,
         "SPEC.md 110.18: Desk CD Sticky App on a Hercules 5150 (MID 1bpp "

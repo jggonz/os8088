@@ -22,7 +22,9 @@ Legs:
   cga     QEMU CGA 640x200 (BUILD=build-cga VIDEO=cga): COMPACT 1bpp (178x70).
   herc    MartyPC Hercules 720x348 1bpp: MID 1bpp (178x104), NO CD DRIVER,
           Repeat & Compact toggles.
-  perf    MartyPC 4.77 MHz XT cycle benchmarks across VGA, Hercules, CGA.
+  perf    MartyPC 4.77 MHz XT cycle benchmarks across VGA, Hercules, CGA:
+          Repeat toggle, idle tick, a seconds-only tick (dk_secs poked) and
+          the Full / Compact card paint.
 """
 import argparse
 import json
@@ -646,9 +648,7 @@ def run_perf():
     pcard_off = syms["dk_pcard"]
     pcard_end = syms["dk_compose_slab"] - 1
     tick_off = syms["dk_tick"]
-    tick_end = syms["dk_tick.idle"]
-    while tick_end < len(raw) and raw[tick_end] != 0xC3:
-        tick_end += 1
+    tick_end = syms["dk_snap"] - 1          # dk_tick's last ret; dk_snap follows
     assert raw[onkey_end] == 0xC3, f"dk_onkey end 0x{raw[onkey_end]:02x} != 0xC3"
     assert raw[pcard_end] == 0xC3, f"dk_pcard end 0x{raw[pcard_end]:02x} != 0xC3"
     assert raw[tick_end] == 0xC3, f"dk_tick end 0x{raw[tick_end]:02x} != 0xC3"
@@ -725,7 +725,24 @@ def run_perf():
                 idle_blits = sum(1 for h in tr.hits if h["addr"] in (blitp, blit1))
                 check(idle_blits == 0, f"[{leg}] idle dk_tick makes 0 blits (got {idle_blits})")
 
-                # 3. Full / Compact card paint
+                # 3. The seconds-only update a playing disc makes each beat:
+                # with no CD driver every poll's dk_disc sets dk_secs = 0, so a
+                # poked nonzero dk_secs is a seconds-only change, and dk_refresh
+                # takes dk_draw_secs' MM:SS columns (the bar holds: width 0).
+                def secs_done():
+                    pr = [h["cycles"] for h in tr.hits if h["addr"] == a_pcard_ret]
+                    return bool(pr) and any(h["addr"] == a_tick_ret and h["cycles"] > pr[0]
+                                            for h in tr.hits)
+                with os88marty.bp_trace(m, *addrs, log=True) as tr:
+                    m.write(base + syms["dk_secs"], bytes([42, 0]))
+                    tr.until(secs_done, "dk_tick_ret after the secs paint", limit=15.0)
+                sec_tick = [max(pair_ms(tr.hits, a_tick, a_tick_ret))]
+                sec_draw = pair_ms(tr.hits, a_pcard, a_pcard_ret)
+                sec_blits = sum(1 for h in tr.hits if h["addr"] in (blitp, blit1))
+                check(len(sec_draw) == 1,
+                      f"[{leg}] a seconds-only change paints once (got {len(sec_draw)})")
+
+                # 4. Full / Compact card paint
                 if leg in ("vga", "herc"):
                     with os88marty.bp_trace(m, *addrs, log=True) as tr:
                         m.key("KeyC")
@@ -764,6 +781,7 @@ def run_perf():
                     "full_draw": full_draw, "full_blits": full_blits,
                     "comp_draw": comp_draw, "comp_blits": comp_blits,
                     "idle_tick": idle_tick, "idle_blits": idle_blits,
+                    "sec_tick": sec_tick, "sec_draw": sec_draw, "sec_blits": sec_blits,
                 }
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

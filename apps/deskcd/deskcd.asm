@@ -143,13 +143,14 @@ DK_MBMAX    equ 11
     DKV dk_volok, 1             ; 1 if drive supports CDV_VOLUME
     DKV dk_secs, 2              ; elapsed seconds in track
     DKV dk_tlen, 2              ; selected track length in seconds
-    DKV dk_ost, 1               ; dk_tick snapshot fields
+    DKV dk_ost, 1               ; dk_snap snapshot fields
     DKV dk_oplay, 1
     DKV dk_osel, 1
     DKV dk_olast, 1
     DKV dk_ovol, 1
     DKV dk_ovolok, 1
     DKV dk_osecs, 2
+    DKV dk_ofw, 1               ; progress fill width (px) at the snapshot
     DKV dk_isaud, 13            ; DK_SETSZ: audio-track bitmap (1..99)
     DKV dk_tlens, 200           ; 100 words: track length by track index
     ; Interaction & CDRACK.O88 launch state

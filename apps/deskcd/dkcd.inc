@@ -391,6 +391,7 @@ dk_act:
     push di
     call dk_bok
     jc .out
+    call dk_snap                ; before the drive call: dk_refresh compares
     cmp al, B_OPEN
     je .open
     cmp al, B_REPEAT
@@ -479,7 +480,7 @@ dk_act:
     call dk_poll
     call dk_soon
     call dk_menulive
-    call dk_rall
+    call dk_refresh             ; only what changed, not the whole card
     jmp short .out
 .repeat:
     xor byte [KAP + DKP_FLAGS], DKF_REPEAT
@@ -509,12 +510,13 @@ dk_seek:
     push di
     cmp byte [dk_state], CPS_AUDIO
     jne .out
+    call dk_snap
     mov al, [dk_sel]
     call dk_playt
     call dk_poll
     call dk_soon
     call dk_menulive
-    call dk_rall
+    call dk_refresh
 .out:
     pop di
     pop si
@@ -590,7 +592,25 @@ dk_tick:
     clc
     ret
 .poll:
-    ; Snapshot state before polling
+    call dk_snap
+    call dk_poll
+
+    ; Fast ~1s polling only while actively playing; 36-tick ~2s beat when idle
+    cmp byte [dk_play], CDS_PLAYING
+    jne .slow_beat
+    mov byte [stik_nx], DK_PLAYNX
+    jmp short .cmp
+.slow_beat:
+    mov byte [stik_nx], 0
+.cmp:
+    call dk_refresh
+    clc
+    ret
+
+; dk_snap - snapshot what the face shows, before a poll or an action, for
+; dk_refresh. Preserves all registers.
+dk_snap:
+    push ax
     mov al, [dk_state]
     mov [dk_ost], al
     mov al, [dk_play]
@@ -605,18 +625,18 @@ dk_tick:
     mov [dk_ovol], al
     mov al, [dk_volok]
     mov [dk_ovolok], al
+    call dk_fillw
+    mov [dk_ofw], al
+    pop ax
+    ret
 
-    call dk_poll
-
-    ; Fast ~1s polling only while actively playing; 36-tick ~2s beat when idle
-    cmp byte [dk_play], CDS_PLAYING
-    jne .slow_beat
-    mov byte [stik_nx], DK_PLAYNX
-    jmp short .cmp
-.slow_beat:
-    mov byte [stik_nx], 0
-.cmp:
-    ; Compare state/play/sel/last/secs/vol/volok
+; dk_refresh - compare against dk_snap and redraw only what changed: the
+; whole card on a state or volok change, the LCD and Play/Stop on a play
+; change, the slider on a volume change, the LCD on a track change, and on a
+; seconds-only change just the MM:SS cells and the bar's moved columns.
+; Every draw goes through stik_redrawr, clipped to what shows: a covered
+; corner must not drop a change the snapshot has already taken. Clobbers AX.
+dk_refresh:
     mov al, [dk_state]
     cmp al, [dk_ost]
     jne .dirty_full
@@ -637,32 +657,21 @@ dk_tick:
     jne .dirty_lcd
     mov ax, [dk_secs]
     cmp ax, [dk_osecs]
-    jne .dirty_lcd
-.idle:
-    clc
+    jne .dirty_secs
     ret
-
-; Every draw goes through stik_redrawr, clipped to what shows: a covered
-; corner must not drop a change the snapshot above has already taken.
+.dirty_secs:
+    jmp dk_draw_secs            ; 1 narrow blit, 2 when the bar moved
 .dirty_lcd:
-    call dk_draw_lcd            ; 1 narrow blit for time/track/bar!
-    clc
-    ret
+    jmp dk_draw_lcd             ; 1 narrow blit for track/time/bar
 .dirty_vol:
-    call dk_draw_vol            ; 1 narrow blit
-    clc
-    ret
+    jmp dk_draw_vol             ; 1 narrow blit
 .dirty_play:
     call dk_menulive
     call dk_draw_lcd
     mov al, B_PLAY
     call dk_draw_btn
     mov al, B_STOP
-    call dk_draw_btn
-    clc
-    ret
+    jmp dk_draw_btn
 .dirty_full:
     call dk_menulive
-    call dk_rall
-    clc
-    ret
+    jmp dk_rall

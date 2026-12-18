@@ -13,7 +13,14 @@ and dk_seek_x under Unicorn 8086:
      compose byte-identical bytes across all 3 layouts (TALL, MID, COMPACT),
      1bpp & 4bpp, Full & Compact, Green & Amber LCD, all 6 dk_state values,
      CDS_IDLE/PLAYING/PAUSED, Repeat ON/OFF, volok 0/1, and pressed buttons.
-  3. Hit-testing & coordinate mapping (dk_hit, dk_vol_x, dk_seek_x) across
+  3. Change coverage: from a composed old face, a state change (seconds
+     only, with and without the progress fill moving, a seek back, a track
+     change, play/pause, volume, Repeat) goes through dk_snap + dk_refresh
+     (or dk_draw_btn(B_REPEAT)); every rect it hands stik_redrawr, composed
+     in the new state over the old face, must give the new state's full
+     compose byte for byte - so the narrow MM:SS / bar / 'R' redraws miss
+     no changed pixel.
+  4. Hit-testing & coordinate mapping (dk_hit, dk_vol_x, dk_seek_x) across
      Full and Compact layouts.
 """
 import argparse
@@ -27,7 +34,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 try:
-    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (
         UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX,
         UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS,
@@ -46,7 +53,7 @@ STUB = 0xFF00
 
 NAMES = [
     "dk_compose_slab", "dk_draw_lcd", "dk_draw_btn", "dk_draw_vol",
-    "dk_hit", "dk_vol_x", "dk_seek_x", "dk_sizeup",
+    "dk_hit", "dk_vol_x", "dk_seek_x", "dk_sizeup", "dk_snap", "dk_refresh",
     "dk_ltab", "dk_lp", "dk_ch", "dk_y0", "dk_y1", "dk_cx0", "dk_cx1",
     "dk_ps", "dk_np", "dk_gnd", "dk_gpar", "dk_band",
     "dk_state", "dk_play", "dk_first", "dk_last", "dk_sel",
@@ -206,6 +213,55 @@ def probe_redraw_rect(uc, sym, proc, arg_al):
     return (ax - fx, bx - cy, cx - fx, dx - cy)
 
 
+def collect_redraws(uc, sym, proc, regs=None):
+    """Run proc to its return with stik_redrawr a plain ret; return every
+    card-relative rect it was handed."""
+    rects = []
+    fx = struct.unpack("<H", uc.mem_read(BASE + sym["stik_fx"], 2))[0]
+    cy = struct.unpack("<H", uc.mem_read(BASE + sym["stik_cy"], 2))[0]
+
+    def hook(u, addr, size, _):
+        rects.append((u.reg_read(UC_X86_REG_AX) - fx, u.reg_read(UC_X86_REG_BX) - cy,
+                      u.reg_read(UC_X86_REG_CX) - fx, u.reg_read(UC_X86_REG_DX) - cy))
+
+    at = BASE + sym["stik_redrawr"]
+    uc.mem_write(at, b"\xC3")
+    h = uc.hook_add(UC_HOOK_CODE, hook, begin=at, end=at)
+    try:
+        call_near(uc, sym[proc], regs)
+    finally:
+        uc.hook_del(h)
+        uc.mem_write(at, b"\xF4")
+    return rects
+
+
+def poke(uc, sym, name, val, size=1):
+    uc.mem_write(BASE + sym[name], struct.pack("<B" if size == 1 else "<H", val))
+
+
+def check_change(uc, sym, ch, np, s, what, mutate, proc="dk_refresh", regs=None):
+    """Compose the old face, mutate, run proc, patch its rects, compare."""
+    old, _ = compose_canvas(uc, sym, ch, slab_h=sym["DK_SLAB"])
+    call_near(uc, sym["dk_snap"])
+    mutate()
+    rects = collect_redraws(uc, sym, proc, regs)
+    new, _ = compose_canvas(uc, sym, ch, slab_h=sym["DK_SLAB"])
+    for x0, y0, x1, y1 in rects:
+        assert 0 <= x0 <= x1 < sym["DK_W"] and 0 <= y0 <= y1 < ch, (
+            f"{what} state={s}: bad redraw rect {(x0, y0, x1, y1)}")
+        part, (b0, b1, r0, r1) = compose_canvas(
+            uc, sym, ch, slab_h=sym["DK_SLAB"], x0=x0, x1=x1, r0=y0, r1=y1)
+        for p in range(np):
+            for y in range(r0, r1 + 1):
+                old[p][y][b0:b1 + 1] = part[p][y][b0:b1 + 1]
+    for p in range(np):
+        for y in range(ch):
+            assert old[p][y] == new[p][y], (
+                f"{what} state={s} rects={rects} p={p} y={y}: patched "
+                f"{bytes(old[p][y]).hex()} != full {bytes(new[p][y]).hex()}")
+    return rects
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -265,6 +321,60 @@ def main():
                             f"got {got_sl.hex()} != ref {ref_sl.hex()}"
                         )
                 checks += 1
+
+        # Change coverage: dk_refresh's narrow rects cover every changed pixel
+        A, PL, PA = sym["CPS_AUDIO"], sym["CDS_PLAYING"], sym["CDS_PAUSED"]
+        for li in (0, 1, 2):
+            for np in (1, 4):
+                for compact in ((True,) if li == 2 else (False, True)):
+                    for amber in ((False, True) if np == 4 else (False,)):
+                        s = (li, np, compact, amber)
+
+                        def fresh(secs=138, play=PL, rep=False):
+                            return setup_state(uc, sym, li, np, compact, A, play, rep,
+                                               amber, secs=secs, tlen=240)
+                        cases = (
+                            ("secs+1 bar still", 138, lambda: poke(uc, sym, "dk_secs", 139, 2), 1),
+                            ("secs+1 bar moves", 139, lambda: poke(uc, sym, "dk_secs", 140, 2), 2),
+                            ("seek forward", 138, lambda: poke(uc, sym, "dk_secs", 200, 2), 2),
+                            ("seek back", 200, lambda: poke(uc, sym, "dk_secs", 20, 2), 2),
+                            ("to zero", 1, lambda: poke(uc, sym, "dk_secs", 0, 2), 1),
+                            ("track", 138, lambda: (poke(uc, sym, "dk_sel", 5),
+                                                    poke(uc, sym, "dk_secs", 0, 2)), 1),
+                            ("pause", 138, lambda: poke(uc, sym, "dk_play", PA), 3),
+                            ("volume", 138, lambda: poke(uc, sym, "dk_vol", 40), None),
+                        )
+                        for what, secs, mut, want_n in cases:
+                            ch = fresh(secs)
+                            rects = check_change(uc, sym, ch, np, s, what, mut)
+                            if compact or li == 2:
+                                if what.startswith("secs") or what in ("seek forward",
+                                                                       "seek back", "to zero"):
+                                    want_n = 1          # Compact has no bar
+                                if what == "volume":
+                                    want_n = 0          # no Compact slider
+                            elif what == "volume":
+                                want_n = 1
+                            assert len(rects) == want_n, (
+                                f"{what} {s}: {len(rects)} redraws, want {want_n}: {rects}")
+                            if what.startswith("secs") or what == "to zero":
+                                w = (rects[0][2] | 7) - (rects[0][0] & ~7) + 1
+                                assert w <= 40, f"{what} {s}: MM:SS rect {rects[0]} too wide"
+                            checks += 1
+                        for rep in (False, True):
+                            ch = fresh(rep=rep)
+                            flip = lambda: uc.mem_write(
+                                BASE + sym["KAP"] + sym["DKP_FLAGS"],
+                                bytes([uc.mem_read(BASE + sym["KAP"] + sym["DKP_FLAGS"], 1)[0]
+                                       ^ sym["DKF_REPEAT"]]))
+                            rects = check_change(uc, sym, ch, np, s, "repeat", flip,
+                                                 proc="dk_draw_btn",
+                                                 regs={UC_X86_REG_AX: sym["B_REPEAT"]})
+                            assert len(rects) == 1, f"repeat {s}: {rects}"
+                            if not (compact or li == 2):
+                                assert rects[0][0] >= 72 and rects[0][2] <= 87, (
+                                    f"repeat {s}: Full redraw {rects[0]} wider than the R cell")
+                            checks += 1
 
         # Hit-testing & coordinate mapping (Full TALL)
         setup_state(uc, sym, 0, 4, False, sym["CPS_AUDIO"], sym["CDS_PLAYING"], False, False)

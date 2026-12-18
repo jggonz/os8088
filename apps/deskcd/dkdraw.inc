@@ -51,7 +51,7 @@ dk_lc:
     DKLC LC_TRKHI,  CWHITE,   CWHITE,   DKM_WHT  ; recessed slider rail highlight
     DKLC LC_THM,    CLGRAY,   CLGRAY,   DKM_WHT  ; slider thumb face
     DKLC LC_BTN,    CLGRAY,   CLGRAY,   DKM_WHT  ; 3D button face
-    DKLC LC_DIS,    CDGRAY,   CDGRAY,   DKM_BLK  ; disabled ink
+    DKLC LC_DIS,    CDGRAY,   CDGRAY,   DKM_50   ; disabled button: frame, shadow, ink
     DKLC LC_LCD,    CBLACK,   CBLACK,   DKM_BLK  ; dark LCD glass
     DKLC LC_LCDG,   CLGREEN,  CLGREEN,  DKM_WHT  ; green LCD segments/bar
     DKLC LC_LCDA,   CYELLOW,  CYELLOW,  DKM_WHT  ; amber LCD segments/bar
@@ -1037,14 +1037,14 @@ dk_draw_body_slab:
     pop dx
     mov bx, 2
     mov cx, 1
+    dec dx                      ; left highlight ends above the shadow row
     call dk_rect
+    inc dx
     mov al, LC_BSH
     call dk_ink
     mov ax, 1
     mov cx, DK_W - 2
-    inc dx
-    call dk_span
-    dec dx
+    call dk_span                ; bottom shadow at H-2, inside the black H-1
     mov ax, DK_W - 2
     mov cx, DK_W - 2
     dec bx
@@ -1054,6 +1054,7 @@ dk_draw_body_slab:
     mov ax, 2
     mov cx, DK_W - 3
     inc bx
+    dec dx
     call dk_rect
     ret
 
@@ -1249,40 +1250,54 @@ dk_draw_lcd_slab:
     mov ax, cx
     call dk_rect                ; right border
     pop ax
-    ; Compute filled width inside x=13..162 (0..150 px)
-    cmp byte [dk_state], CPS_AUDIO
-    jne .done_lcd
-    mov cx, [dk_tlen]
-    or cx, cx
-    jz .done_lcd
-    mov ax, [dk_secs]
+    ; Filled width inside x=13..162 (0..150 px)
+    call dk_fillw
     or ax, ax
     jz .done_lcd
-    cmp ax, cx
-    jbe .sc_ok
-    mov ax, cx
-.sc_ok:
-    push bx
-    push dx
-    push cx
-    mov cx, DK_PROG_W
-    mul cx                      ; DX:AX = secs * 150
-    pop cx
-    div cx                      ; AX = filled pixels 0..150 (never overflows)
-    pop dx
-    pop bx
-    or ax, ax
-    jz .done_lcd
-    cmp ax, DK_PROG_W
-    jbe .fw_ok
-    mov ax, DK_PROG_W
-.fw_ok:
     mov cx, DK_PROG_X0
     add cx, ax
     dec cx
     mov ax, DK_PROG_X0
     call dk_rect
 .done_lcd:
+    ret
+
+; dk_fillw - AX = the progress bar's filled width, 0..DK_PROG_W px (0 unless
+; an audio disc). Preserves the rest.
+dk_fillw:
+    push cx
+    push dx
+    xor ax, ax
+    cmp byte [dk_state], CPS_AUDIO
+    jne .x
+    mov cx, [dk_tlen]
+    jcxz .x
+    mov ax, [dk_secs]
+    cmp ax, cx
+    jbe .sc_ok
+    mov ax, cx
+.sc_ok:
+    mov dx, DK_PROG_W
+    mul dx                      ; DX:AX = secs * 150
+    div cx                      ; AX = filled pixels 0..150 (never overflows)
+.x:
+    pop dx
+    pop cx
+    ret
+
+; dk_lcd_ty - BX = the Full/MID LCD text's top row (LCD top + 5 on TALL, + 4
+; on MID), as dk_draw_lcd_slab places it. Preserves the rest.
+dk_lcd_ty:
+    push si
+    mov si, [dk_lp]
+    mov bl, [si + DL_LCDY0]
+    xor bh, bh
+    add bx, 4
+    cmp byte [stik_li], 0
+    jne .x
+    inc bx
+.x:
+    pop si
     ret
 
 ; --- 3. Full / MID 5 transport buttons ---------------------------------------
@@ -1503,11 +1518,15 @@ dk_draw_btn_bevel:
 .st_dis:
     mov byte [dk_bf], LC_BTN
     mov byte [dk_bh], LC_BHI
-    mov byte [dk_bs], LC_BSH
+    mov byte [dk_bs], LC_DIS
     mov byte [dk_bi], LC_DIS
+    push ax
+    mov al, LC_DIS              ; the frame greys with the icon (SPEC.md 47)
+    jmp short .frame
 .draw:
     push ax
     mov al, LC_BLK
+.frame:
     call dk_ink
     pop ax
     push dx
@@ -2075,8 +2094,8 @@ dk_draw_lcd:
     xor bh, bh
     mov dl, [si + DL_LCDY1]
     xor dh, dh
-    mov ax, 7
-    mov cx, 168
+    mov ax, 8                   ; inside the glass's fixed x=7 and x=168:
+    mov cx, 167                 ; 20 byte columns, not the chassis's 22
     call dk_rrowsx
     jmp short .x
 .cmp:
@@ -2084,6 +2103,57 @@ dk_draw_lcd:
     mov cx, 123
     mov bx, 7
     mov dx, 20
+    call dk_rrowsx
+.x:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; dk_draw_secs - a seconds-only change: redraw ONLY the MM:SS cells, and the
+; progress fill's columns between [dk_ofw] and the new width when it moved
+; (1 px or less a second on a track over 150 s). One narrow blit, or two
+; when the bar moved. Preserves all registers.
+dk_draw_secs:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    call dk_is_compact
+    jnz .cmp
+    call dk_lcd_ty
+    mov dx, bx
+    add dx, 6
+    mov ax, 112                 ; 'MM:SS' at x=112..140
+    mov cx, 140
+    call dk_rrowsx
+    call dk_fillw
+    mov cl, [dk_ofw]
+    xor ch, ch
+    cmp ax, cx
+    je .x
+    jb .lo
+    xchg ax, cx                 ; AX = the narrower width, CX the wider
+.lo:
+    add ax, DK_PROG_X0
+    add cx, DK_PROG_X0 - 1
+    mov si, [dk_lp]
+    mov bl, [si + DL_PROGY0]
+    xor bh, bh
+    inc bx
+    mov dl, [si + DL_PROGY1]
+    xor dh, dh
+    dec dx
+    call dk_rrowsx
+    jmp short .x
+.cmp:
+    mov ax, 69                  ; Compact 'MM:SS' at x=69..97, y=10..16
+    mov cx, 97
+    mov bx, 10
+    mov dx, 16
     call dk_rrowsx
 .x:
     pop si
@@ -2126,8 +2196,12 @@ dk_draw_btn:
 .rep:
     call dk_is_compact
     jnz .cmp_r
-    call dk_draw_lcd
-    jmp short .x
+    call dk_lcd_ty              ; Full: ONLY the LCD's 'R' cell, x=78..82
+    mov dx, bx
+    add dx, 6
+    mov ax, 78
+    mov cx, 82
+    jmp short .go
 .cmp_r:
     mov ax, DK_CR_X0
     mov cx, DK_CR_X1

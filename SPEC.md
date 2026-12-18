@@ -239462,17 +239462,33 @@ Fixed 176 px client width (`STIK_FACE_W 176`, frame `178` px):
   `CDRACK.O88` button over 5 compact 9x9 transport buttons (volume adjusted via
   the `+`/`-` keys only; the `CD` menu has no volume item).
 
+A disabled transport button's frame, shadow and icon all take `LC_DIS` (§47
+rule 2): `CDGRAY` on colour, the 50% checkerboard on 1bpp (rule 3), as Desk
+Mixer's greyed buttons (§110.17.1). `VOL`, its rail and `--%` take it too when
+the drive has no volume control.
+
 `apps/deskcd/dkdraw.inc` composes rectangles (`dk_rect`) and glyphs/icons
 (`dk_mblk`/`dk_mblk16`) into the 3,344 B `dk_band` buffer (`22x38x4`) and
-flushes column-clipped `OSAPI_GFX_BLIT1` slabs (`dk_draw_lcd`, `dk_draw_btn`,
-`dk_draw_vol`, `dk_rall`) while preserving `ES = KERNEL_SEG` across callbacks.
+flushes column-clipped `OSAPI_GFX_BLIT1` slabs (`dk_draw_lcd`, `dk_draw_secs`,
+`dk_draw_btn`, `dk_draw_vol`, `dk_rall`) while preserving `ES = KERNEL_SEG`
+across callbacks. What changed decides the region: `dk_snap` records the face
+before a poll or a transport action and `dk_refresh` compares after it. A
+state or volume-control change repaints the card. A play change repaints the
+LCD (`x = 8..167`, inside the glass's fixed edge columns) plus Play and Stop. A
+volume change repaints the slider row, and a track change repaints the LCD. A
+seconds-only change (`dk_draw_secs`) repaints just the `MM:SS` cells, plus the
+progress fill's columns between the old and new widths when the bar moved (1 px
+or less a second on a track over 150 s). Repeat in Full repaints only the LCD's
+`R` cell. Play, Stop, Prev, Next, Eject and a seek take the same comparison, so
+none of them repaints the whole card unless the state changed.
 
 #### 110.18.3 Idle budget and state persistence (`DESKCD.DAT`)
 
 When `dk_play` is `CDS_IDLE` or `CDS_PAUSED`, `dk_tick` skips redraws (`0 blits`)
 and lets `STIK_LIB` tick at idle cadence; when `CDS_PLAYING`, `stik_nx`
-schedules updates at 18 ticks (~1 s), redrawing only the LCD slab on track/second
-changes. A Play, Resume, track change or seek brings the next beat to 18 ticks
+schedules updates at 18 ticks (~1 s), redrawing the LCD on a track change and
+only the `MM:SS` cells (and the bar's moved columns) on a seconds change
+(§110.18.2). A Play, Resume, track change or seek brings the next beat to 18 ticks
 out at once (`dk_soon`). Every redraw goes through `stik_redrawr`, clipped to
 what shows: an overlapped widget still draws its visible part, so no change is
 lost to a covered corner.
@@ -239493,10 +239509,10 @@ Wire-downloadable (`make deskcd` -> `build/deskcd.o88`, `make deskcd-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskcd.bin` (unpacked image, incl. 643 B art + 288 B prefix + `STIK_LIB` block) | 9,008 |
-| bss (incl. 3,344 B 4-plane composer band) | 3,904 (12,912 B total: 13.0 KB claim) |
-| `DESKCD.O88` (LZB+E8 packed on disk: 13 clusters of 512 B) | 6,328 |
-| `DESKCD.WPK` (Wire archive, `--home STIKAPPS`) | 6,424 |
+| `deskcd.bin` (unpacked image, incl. 643 B art + 288 B prefix + `STIK_LIB` block) | 9,152 |
+| bss (incl. 3,344 B 4-plane composer band) | 3,904 (13,056 B total: 13.0 KB claim) |
+| `DESKCD.O88` (LZB+E8 packed on disk: 13 clusters of 512 B) | 6,430 |
+| `DESKCD.WPK` (Wire archive, `--home STIKAPPS`) | 6,526 |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
 Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
@@ -239504,10 +239520,26 @@ on `dk_onkey`, `dk_pcard`, `dk_tick` and kernel `OSAPI_GFX_BLIT*`):
 
 | operation | VGA TALL 4bpp (176x104) | Hercules MID 1bpp (176x90) | CGA COMPACT 1bpp (176x56) |
 |---|---:|---:|---:|
-| Repeat toggle reaction (`dk_onkey` total) | 499,051 cyc (104.6 ms) | 179,503 cyc (37.6 ms) | 149,767 cyc (31.4 ms) |
-| Repeat toggle paint (`dk_pcard`) | 478,212 cyc (100.2 ms, 3 blits) | 161,150 cyc (33.8 ms, 1 blit) | 127,610 cyc (26.7 ms, 1 blit) |
-| Full / Compact card paint (`dk_pcard`) | 343.9 ms (5 blits) / 287.0 ms (4 blits) | 125.5 ms (4 blits) / 119.2 ms (3 blits) | — / 119.0 ms (3 blits) |
-| Idle poll (`dk_tick`, **0 blits**) | 2,059 cyc (0.43 ms) | 2,062 cyc (0.43 ms) | 2,062 cyc (0.43 ms) |
+| Repeat toggle reaction (`dk_onkey` total) | 171,407 cyc (35.9 ms) | 100,481 cyc (21.1 ms) | 154,487 cyc (32.4 ms) |
+| Repeat toggle paint (`dk_pcard`, Full: the `R` cell only) | 150,252 cyc (31.5 ms, 3 blits) | 81,806 cyc (17.1 ms, 1 blit) | 127,626 cyc (26.7 ms, 1 blit) |
+| Seconds-only update while playing (`dk_tick` total / `dk_pcard`) | 170,835 cyc (35.8 ms) / 32.0 ms (3 blits) | 97,867 cyc (20.5 ms) / 17.3 ms (1 blit) | 113,617 cyc (23.8 ms) / 19.8 ms (1 blit) |
+| Full / Compact card paint (`dk_pcard`) | 343.6 ms (5 blits) / 285.6 ms (4 blits) | 124.5 ms (4 blits) / 119.1 ms (3 blits) | — / 119.8 ms (3 blits) |
+| Idle poll (`dk_tick`, **0 blits**) | 2,426 cyc (0.51 ms) | 2,421 cyc (0.51 ms) | 2,429 cyc (0.51 ms) |
+
+The blit counts are hits on the `OSAPI_GFX_BLIT*` entries. On VGA a one-slab
+paint counts 3: the slab's blit and two fixed hits that every 4bpp paint makes,
+`dk_mode`'s `OSAPI_GFX_BLITP` probe among them. On 1bpp it counts 1.
+
+The seconds row is measured with no CD driver. `dk_secs` is poked, so the
+poll's `dk_disc` makes the change a seconds-only one, and it gets the same
+`MM:SS` rect a playing disc gets while the bar holds. A beat where the bar
+moves adds one more narrow paint, about the same cost again (estimate).
+
+A transport action has no measurement, because MartyPC has no CD drive. These
+figures are estimates from the rows above. Next or Prev repaints the LCD in one
+paint, no more than the old whole-LCD Repeat paint (100.2 ms on VGA).
+Play/Pause adds the Play and Stop buttons, about 170 ms on VGA. Before this
+change every action repainted the whole card (343.6 ms).
 
 ## 111. TIMER — the stopwatch (`apps/timer/timer.asm`)
 
