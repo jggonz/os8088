@@ -1726,9 +1726,12 @@ vid_format:
     ret
 .f3c:
     cmp cl, TS_TIER                 ; THE TIER (13.3, 2026-12-13): "Tn",
-    jne .f3u                        ; blank for the key 0FFFFh
-    cmp al, 8
-    jae .rx
+    jne .f3u                        ; blank for the key 0FFFFh; the END
+    cmp al, 8                       ; tier (FS_etier 8, 26.18) "TS"
+    ja .rx
+    jb .f3t
+    mov al, 'S' - '0'
+.f3t:
     add al, '0'
     mov ah, al
     mov al, 'T'

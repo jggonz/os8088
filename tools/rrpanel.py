@@ -103,7 +103,7 @@ TS_UTIL0, TS_UTIL1 = 13, 14     # THE UTILITY LAMPS (13.3.4, RR_ABI 79): a slot'
                        # lamp - RRSX_UTIL's nibble: its label, INVERSE when
                        # LIT - URGENT (13.3), each in a little well either
                        # side of the scanner's top
-TS_TIER = 15           # THE TARGET'S TIER (13.3, 2026-12-13): "T0".."T7",
+TS_TIER = 15           # THE TARGET'S TIER (13.3, 2026-12-13): "T0".."T7" and "TS" (END, 8),
                        # right in the TARGET well beside the name - FLT's
                        # FS_etier off STATE (NAV's scan reads it so), only
                        # with a SHIP targeted (vid_tgt); blank otherwise

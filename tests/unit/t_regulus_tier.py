@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_tier - Regulus Run's TARGET'S TIER (REGULUS-SPEC 13.3,
-2026-12-13): the cockpit's TARGET well shows "T0".."T7" right of a SHIP's
-name, as ASSEMBLED in VID (a private tree's rrvid.bin, entered by label
+2026-12-13): the cockpit's TARGET well shows "T0".."T7" - and "TS" for the
+END tier, FS_etier 8 (26.18) - right of a SHIP's name, as ASSEMBLED in VID (a private tree's rrvid.bin, entered by label
 under unicorn's 8086). The row `regulus-tier`.
 
 Host only, no MartyPC:
@@ -12,16 +12,17 @@ Host only, no MartyPC:
     inside the TARGET well's right half;
   * VID's vid_ktext on a TS_TIER record: with a ship targeted (vid_tgt) and
     FLT's FS_etier = t in STATE (rr_ctx's RRC_STATE) the field's cells are
-    "T" and the digit, for every t; nobody targeted - a place, a field, a
+    "T" and the digit, for every t of 0-7, "TS" at 8, blank past it; nobody targeted - a place, a field, a
     pod - blank; the same tier again draws nothing (CF clear: the key
     holds), a new one draws;
   * RED ARMS: the FS_etier read moved a byte on (the tier VID shows is not
-    FLT's), and the vid_tgt test's `je` made a JMP (never a tier) - each
-    must fail a case.
+    FLT's), the vid_tgt test's `je` made a JMP (never a tier), and the END
+    tier's 'S' made the digit '8' again - each must fail a case.
 
     python3 tests/unit/t_regulus_tier.py
 """
 import os
+import re
 import struct
 import sys
 import time
@@ -104,10 +105,16 @@ def run(img, L):
     """The cases -> a list of what went wrong"""
     bad = []
     v = Vid(img, L)
-    for t in list(range(8)) + [7, 3]:
+    for t in list(range(9)) + [7, 8, 3]:
         got = v.look(1, t)
-        if got[0] != b"T%d" % t:
-            bad.append("tier %d targeted: %r" % (t, got[0]))
+        want = b"TS" if t == 8 else b"T%d" % t          # (8: the END tier S, 26.18)
+        if got[0] != want:
+            bad.append("tier %d targeted: %r, want %r" % (t, got[0], want))
+    for t in (9, 0xFE):
+        v.look(1, 2)
+        got = v.look(1, t)
+        if got[0] != b"  ":
+            bad.append("tier %d (past S) targeted: %r, want blank" % (t, got[0]))
     for t in (5, 0):
         got = v.look(0, t)
         if got[0] != b"  ":
@@ -130,8 +137,17 @@ def main():
     L = TS.mapped("apps/regulus/rrvid.asm", ["apps", "apps/regulus",
                                              os.path.join(t.dir, "rrgen")], img, equs=True)
     bad = run(img, L)
-    check(not bad, "VID's vid_ktext: 'T0'..'T7' from FLT's FS_etier with a ship targeted, "
-          "blank with none, drawn only when it changes", "REGULUS-SPEC 13.3: %s" % bad)
+    check(not bad, "VID's vid_ktext: 'T0'..'T7' and 'TS' (the END tier, 8) from FLT's FS_etier "
+          "with a ship targeted, blank past S and with none, drawn only when it changes",
+          "REGULUS-SPEC 13.3: %s" % bad)
+    k = [m.end() - 2 for m in re.finditer(     # (cmp al, 8; ja - short, or NASM's
+        b"\x3C\x08(?:\x77.|\x76\x03\xE9..)\x72\x02\xB0\x23", img, re.S)]  # jbe+jmp; jb)
+    if check(len(k) == 1, "the TIER's cmp al, 8 / mov al, 'S' - '0' found once",
+             "no red arm (%d)" % len(k)):
+        red = bytearray(img)            # RED ARM: the END tier's 'S' lost
+        red[k[0] + 1] = 8               # ('8' again, the old digit)
+        check(any("tier 8" in q for q in run(bytes(red), L)), "RED ARM: VID showing 'T8' for "
+              "the END tier fails a case", "if not, the S is checked by nothing")
     a, z = L["vid_ktext"], L["vid_format"]
     pat = b"\x26\xA0" + struct.pack("<H", L["FS_etier"])
     at = [i for i in range(a, z) if img.startswith(pat, i)]
