@@ -276592,3 +276592,18 @@ inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
   clobbers `AX BX CX DX BP SI DI`, keeps `DS`/`ES`, and writes nothing through
   `CS`. Row `dinflate86` (soak tier, `tests/dinflate86.py`, Unicorn) runs the
   shipped include against zlib.
+
+## 145. Volt Rally — fullscreen combat racing (`apps/volt/`)
+
+`make voltdisk` packs four independent native packages on a game disk.
+VOLTCGA uses FSXM_CGA320 (four colors). VOLT640 uses FSXM_CGA640
+(two colors). VOLTHERC uses FSXM_HERC with wireframe art and a second
+page only when granted. VOLTMEGA requires CPU_F_PM and FSXM_VGA13
+(320×200 indexed color). All use the same 8086 simulation and the offered
+FSI_SEG inside FSX_RUN. No new kernel interface.
+
+Enter opens the title. Tab selects a circuit, Enter races, D demonstrates.
+Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
+Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
+The renderer saves the road under moving objects independently per page.
+See the [delivery plan](docs/plans/VOLT-PLAN.md).
