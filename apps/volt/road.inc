@@ -45,9 +45,10 @@ road_release:
     ret
 
 ; Expand the leftmost alignment of each angle into the three other
-; positions within a byte. The first 640 bytes of shadow hold at most
-; ten undo records. The fallback uses the same space as a CGA mirror.
-road_masks equ shadow+640
+; positions within a byte. The first nine records hold four cars,
+; four shadows and a single rocket, which has no altitude. The fallback uses the same space as a CGA mirror.
+ROAD_UNDO equ 9*(10*6+4)
+road_masks equ shadow+ROAD_UNDO
 road_expand:
     mov si,vp_cars
     mov di,road_masks
@@ -172,7 +173,7 @@ road_build:
     mov byte [road_status],0
 .done:
     ret
-road_old times 20 dw 0
+road_old times 18 dw 0
 road_new dw 0
 road_end dw road_old
 

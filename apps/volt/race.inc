@@ -144,6 +144,26 @@ vr_target:
     mov bl,[vr_next+si]
     add bx,[vr_path]
     mov ax,[bx]
+    ; A pair of gates can span two separate paths. Only external gate
+    ; pointers can match this interval. Odd rivals take the western line.
+    mov dx,bx
+    sub dx,[fork_gate]
+    cmp dx,4
+    ja .chosen
+    test si,1
+    jnz .west
+    or si,si
+    jnz .chosen
+    test byte [controls],32
+    jnz .chosen
+    mov dx,ax
+    add dx,[fork_x]
+    shr dx,1
+    cmp [sx],dx
+    jae .chosen
+.west:
+    mov ax,[fork_x]
+.chosen:
     mov dx,[bx+2]
     sub ax,[sx+di]
     sub dx,[sy+di]
@@ -282,8 +302,14 @@ vr_drive:
     shr ax,cl
     add bx,ax
     mov al,[bx]
-    cmp al,120
+    cmp al,113
     jb .move
+    cmp al,120
+    jae .pad
+    mov al,[vr_rough+si]
+    add al,16
+    jmp .cap
+.pad:
     cmp al,128
     jae .verge
     ; 3 px/tick is the minimum takeoff speed. Velocity is in quarters
@@ -301,6 +327,7 @@ vr_drive:
     jmp .move
 .verge:
     mov al,[vr_rough+si]
+.cap:
     cmp [vr_speed+si],al
     jbe .move
     mov [vr_speed+si],al
@@ -558,6 +585,8 @@ vr_spoke db 0,8,0,8,4,4,12,12
 vr_lane dw -10,10,-4,4
 ; Player tune in slot zero. The opposition retains its pace on all courses.
 course_data dw 0
+fork_gate dw 0
+fork_x dw 0
 course_path times 41 dw 0
 model db 0
 top_speed db 90,95,92,89,93,88,80,82

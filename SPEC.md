@@ -276614,11 +276614,11 @@ Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
 Neon Bay. Ferry Point GT, Afterhours V8 and Washout Rally ship in
-FERRY.VRC, NIGHT.VRC and WASHOUT.VRC respectively. After a finish Enter advances to the garage
-for the next circuit and R retries with the same car. On external courses
-the shoulder ends at the harbour rail. A car centre must remain on
-the road or within two cells of it along either grid axis. Hitting
-the rail stops the car and the driver can steer away in place.
+FERRY.VRC, NIGHT.VRC and WASHOUT.VRC respectively. After a finish
+Enter advances to the garage for the next circuit and R retries with
+the same car. On external courses a car centre must remain on the road
+or within two cells of it along either grid axis. Hitting the outside
+edge stops the car and the driver can steer away in place.
 A fast approach to a striped launch pad carries the car above traffic.
 In VOLTCGA, C cycles the display palette on the title or during play,
 including pause. The default uses bright green, red and yellow on black.
@@ -276670,7 +276670,7 @@ Writers zero unused header bytes. VRC1 files with no extensions work
 unchanged. The seven formerly unused road tiles 113..119 are reserved
 for wet surfaces. A ford limits speed to the car's rough-ground ceiling
 plus 16. Standard road is 0..112, jumps 120..127 and verge 128..255.
-The fork replaces neither the approach nor the finish. Both branches
+A fork starts at gate 2 or later and ends before the finish. Both branches
 visit the same two gate numbers at the same y positions. The driver can
 take either line. Odd-numbered rivals aim for the alternate x. On VGA
 index 165 is the tire ink, 169 is pavement, 170 and 171 light it,

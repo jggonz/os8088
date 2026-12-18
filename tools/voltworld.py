@@ -232,6 +232,15 @@ def tiles():
         table[start:start+len(match)]=match
         for number,tile in enumerate(match):
             ids[group,tile] = start+number
+    # Two ripple patterns for wet driving. Unused road IDs remain
+    # stable for VRC1 clients. These inks survive both mono conversions.
+    assert not any(113<=i<120 for i in ids.values())
+    for i in range(113,120):
+        ripple = np.full((8,8),16,np.uint8)
+        ripple[2,1:5] = 35
+        ripple[4,4:7] = 21
+        ripple[5,2:4] = 35
+        table[i] = np.roll(ripple, 4*(i%2),axis=1).tobytes()
     return bytes(ids[t] for t in raw),table
 
 

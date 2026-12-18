@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import os88build
 
 SYMBOLS = ('race_init race_tick course controls sx sy heading lap place ammo '
-           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data').split()
+           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data fork_gate fork_x').split()
 GAS, BRAKE, LEFT, RIGHT, FIRE, DEMO = 1, 2, 4, 8, 16, 32
 
 
@@ -38,7 +38,10 @@ class Race:
         data = (ROOT / os88build.at(f'build/{name}.vrc')).read_bytes()
         assert data[:4]==b'VRC1'
         count = int.from_bytes(data[18:20],'little')
+        self.name = name
         self.cpu.mem_write(65536,data)
+        self.put('fork_gate', self.offset['course_path'] + 4*(data[117]-1) if data[117] else 0, size=2)
+        self.put('fork_x', int.from_bytes(data[118:120],'little'), size=2)
         self.put('course_data',0x1000,size=2)
         self.cpu.mem_write(self.offset['course_path'],data[20:20+4*count]+bytes(2))
 
@@ -171,7 +174,7 @@ def check_race(r, course):
     assert r.get('place') == 1 + sum(r.get('lap', i) == 4 for i in (1, 2, 3))
     assert all(r.get('lap', i) >= 2 for i in (1, 2, 3)), 'stranded rival'
     assert launches == 6 and min(airborne) > 0, ('missed ramps', launches, airborne)
-    print(f'Volt Rally circuit {course + 1} finished in {tick} steps, airborne {airborne}')
+    print(f'Volt Rally {r.name if course==4 else course + 1} finished in {tick} steps, airborne {airborne}')
 
 
 if __name__ == '__main__':
@@ -208,7 +211,32 @@ if __name__ == '__main__':
     assert race.get('sy',size=2)<145, 'steer back from quay'
 
 
-    race.load('night')
-    for model in range(8):
+    for name in ('night', 'washout'):
+        race.load(name)
+        for model in range(8):
+            race.put('model',model)
+            check_race(race,4)
+
+    # Approach each branch as a human driver and pass the same two gates.
+    for x in (88,240):
+        race.reset(4)
+        race.put('vr_next',20)
+        race.put('sx',x,size=2)
+        race.put('sy',330,size=2)
+        race.put('heading',12)
+        for _ in range(110):
+            race.step(GAS)
+            if race.get('vr_next')==28:
+                break
+        assert race.get('vr_next') == 28, ('fork',x)
+    # Ford grip depends on the off-road setting. The bypass stays dry.
+    for model,limit in ((0,32),(6,52)):
         race.put('model',model)
-        check_race(race,4)
+        for x in (88,240):
+            race.reset(4)
+            race.put('sx',x,size=2)
+            race.put('sy',256,size=2)
+            race.put('heading',12)
+            race.put('vr_speed',race.get('vr_max'))
+            race.step(GAS)
+            assert race.get('vr_speed') == (limit if x==240 else race.get('vr_max'))

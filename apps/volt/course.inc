@@ -117,6 +117,32 @@ vrc_scan:
     jb .next
     cmp cx,20
     ja .next
+    mov word [fork_gate],0
+    xor ax,ax
+    mov al,[es:117]
+    or al,al
+    jz .single
+    cmp al,2
+    jb .next
+    add al,2
+    jc .next
+    cmp al,cl
+    ja .next
+    mov dx,[es:118]
+    cmp dx,16
+    jb .next
+    sub ax,3
+    shl ax,1
+    shl ax,1
+    mov di,ax
+    cmp dx,[es:di+20]
+    jae .next
+    cmp dx,[es:di+24]
+    jae .next
+    add ax,course_path
+    mov [fork_gate],ax
+    mov [fork_x],dx
+.single:
     mov di,20
 .gate:
     mov ax,[es:di]

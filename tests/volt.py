@@ -2,7 +2,7 @@
 """Volt Rally captures and input smoke test. Run from the checkout after
 make voltdisk build/os8088-360.img build/mega.img and make marty.
 Pass one package stem, e.g. python3 tests/volt.py voltcga. Each package
-shows a different course by default. Override with --course 0..5.
+shows a different course by default. Override with --course 0..6.
 """
 import argparse
 import os
@@ -19,6 +19,9 @@ import os88build
 BUILD = (ROOT / os88build.at('build/volt.img')).parent
 
 
+CAPTURES = BUILD
+
+
 def symbols(package):
     import os88sym
     labels, _, constants = os88sym._parse_map(BUILD / (package + '.map'))
@@ -33,7 +36,7 @@ PALETTES.append({(0, 0, 0), (85, 255, 255), (255, 85, 255), WHITE})
 
 
 def save(image, name):
-    image.save(BUILD / (name + '.png'))
+    image.save(CAPTURES / (name + '.png'))
     colors = image.getcolors(65536)
     assert colors and max(n for n, _ in colors) < image.width * image.height * .99, name
     if name == 'voltcga-garage':
@@ -51,7 +54,7 @@ def save(image, name):
 COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 4}
 
 
-EXTERNAL = [b'FERRY POINT GT',b'AFTERHOURS V8 ']
+EXTERNAL = [b'FERRY POINT GT',b'AFTERHOURS V8 ',b'WASHOUT RALLY ']
 ORDER = list(range(4,4+len(EXTERNAL))) + list(range(4))
 
 
@@ -132,9 +135,15 @@ def xt(package, course):
         m.key('ArrowUp', up=False)
         m.advance(cycles=round(M.GUEST_HZ / 3))
         m.key('Space', up=False)
-        m.advance(cycles=round(M.GUEST_HZ / 6))
+        # Release on the first shot. Held fire repeats if an early hit
+        # clears the rocket before the next simulation step.
+        for _ in range(12):
+            m.advance(cycles=round(M.GUEST_HZ / 36))
+            if val('ammo') != 5:
+                break
         m.key('Space', down=False)
-        assert val('ammo') == 4 and val('sx', 2) > initial_x, 'fire and accelerate'
+        assert val('ammo') == 4, ('fire',val('ammo'),val('steps',2))
+        assert val('sx', 2) > initial_x, ('accelerate',initial_x,val('sx',2))
         m.key('ArrowRight', up=False)
         m.advance(cycles=round(M.GUEST_HZ / 6))
         m.key('ArrowRight', down=False)
@@ -170,6 +179,8 @@ def xt(package, course):
             M.keystroke(m, 'Tab')
             M.until(m, lambda _: on_course(selection), 'select track', guest=8)
             M.pace(m, 1)
+        if course >= 5:
+            save(screen(), package + '-title')
         M.keystroke(m, 'KeyD')
         M.until(m, lambda _: val('phase') == 1 and val('steps', 2) >= 2,
                 'demonstration', guest=12, poll=.01)
@@ -205,6 +216,11 @@ def xt(package, course):
                 landed = True
             if (tick >= 54 and landed and abs(val('cam_x', 2) - x) >= 48
                     and abs(val('cam_y', 2) - y) >= 40):
+                # Compare the same landmark on all displays.
+                if course >= 5 and not 245 <= val('sy',2) <= 265:
+                    continue
+                if course == 6 and val('sx',2) > 300:
+                    continue
                 race_shot('')
                 break
         else:
@@ -273,28 +289,33 @@ def mega(package, course, replay=False, addons=False):
             # Sample at most every three quarter ticks. Preserve guest pacing
             # when a capture spans several updates. Shrink doubled VGA pixels.
             frames, times = [], []
+            still = {5:110,6:240}.get(course)
             previous = self.value('quarters', 2)
             while self.value('steps', 2) < end:
                 assert Q.acted(self, lambda: self.value('quarters', 2)-previous >= 3,
                                what='next sample', poll=.002)
                 previous = self.value('quarters', 2)
                 times.append(round(previous*100/72.826))
-                frames.append(self.capture().resize((320,200),Image.Resampling.NEAREST))
+                full = self.capture()
+                if still and self.value('steps',2) >= still:
+                    save(full,package)
+                    still = None
+                frames.append(full.resize((320,200),Image.Resampling.NEAREST))
             delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [50]
-            frames[0].save(BUILD / name, save_all=True, loop=0,
+            frames[0].save(CAPTURES / name, save_all=True, loop=0,
                            duration=delays, append_images=frames[1:])
             print(name, len(frames), 'QEMU captures',flush=True)
 
     def check_downloads(directory):
         # Exercise the same game binary first on its own and then beside
-        # a bad gate, a broken LZ4 stream, and two distinct add-ons.
+        # a bad gate, a broken stream, an invalid fork and two distinct add-ons.
         data = (BUILD / 'ferry.vrc').read_bytes()
         files = [BUILD / 'voltmega.o88']
         disk = directory / 'addons.img'
         for installed in (False, True):
             if installed:
                 for name, offset, value in [('a',18,b'\xff\xff'),('b',100,b'\x02\0'),
-                                            ('c',4,b'FIRST DOWNLOAD'),('d',4,b'SECOND CIRCUIT')]:
+                                            ('badfork',117,b'\xff'),('c',4,b'FIRST DOWNLOAD'),('d',4,b'SECOND CIRCUIT')]:
                     file = directory / (name+'.vrc')
                     file.write_bytes(data[:offset]+value+data[offset+len(value):])
                     files.append(file)
@@ -361,7 +382,7 @@ def mega(package, course, replay=False, addons=False):
                     assert m.value('model') == car
                     cards.append(m.capture())
                     m.press('right')
-                cards[0].save(BUILD / 'garage.gif',save_all=True,loop=0,
+                cards[0].save(CAPTURES / 'garage.gif',save_all=True,loop=0,
                               duration=850,append_images=cards[1:])
             m.press('left')
             assert m.value('model') == 7
@@ -391,7 +412,13 @@ def mega(package, course, replay=False, addons=False):
             assert Q.acted(m, lambda: m.value('phase') == 1, what='race')
             assert m.value('canvas',2), 'VGA staging allocation'
             if replay:
-                if course == 5:
+                if course >= 5:
+                    assert m.value('scene_effect') == course-4
+                if course == 6:
+                    assert Q.acted(m,lambda: m.value('steps',2)>=142,
+                                   secs=30,what='approach the split')
+                    m.record('washout.gif', 294)
+                elif course == 5:
                     m.record('night.gif', 157)
                 else:
                     m.record('voltmega.gif', 125)
@@ -430,6 +457,9 @@ if __name__ == '__main__':
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course
+    if level >= 5:
+        CAPTURES = BUILD / ('night' if level==5 else 'washout')
+        CAPTURES.mkdir(exist_ok=True)
     if args.package == 'voltmega':
         mega(args.package, level, args.replay, args.addons)
     elif args.replay or args.addons:

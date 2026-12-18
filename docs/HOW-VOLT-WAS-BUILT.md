@@ -289,3 +289,58 @@ still light the road under them.
 The first NIGHT.VRC is 41,098 bytes. All eight cars finished the new route
 in the 8086 simulation. The Trans Am takes the first ramp in this
 [QEMU demonstration](volt/night/night.gif).
+
+## Following the wash
+
+The [canyon](../apps/volt/art/washout.png) uses a common approach and
+exit. The two intermediate gates at y=320 and y=192 accept either
+x=88 or x=240. A driver can choose the dirt track on one lap and the
+river on another. Two rivals take the western bypass. The remaining
+rival and the demonstration car take the ford.
+
+The river mask feeds the VGA scene and the traction grid. At the
+centre of the crossing the Fiero is limited to 2 pixels per tick. The
+Wrangler holds 3.25. The wake stores the surface under a tire at the
+time of contact, keeping spray in the water as new puffs of dust start
+on dry land. Airborne cars leave a gap in the trail.
+
+The first draft took 74,426 bytes. Drawing cliff edges in two-pixel
+steps and using two pairs of ruts brought WASHOUT.VRC down to 53,385
+bytes. In the game the two intensities of a headlight span fit in one
+bit alongside its length. With shorter bright cores, the VGA loader
+can expand the package in place. The executable went from 81,175 to
+51,655 bytes. The CGA undo log needs nine records for four cars, their
+four shadows and one rocket. The rocket always travels at ground level.
+
+The [authoring guide](../apps/volt/art/README.md#freight-lights-and-a-canyon-fork)
+gives the commands to reproduce both maps. The three course archives
+can each be installed separately with any of the four editions.
+
+![Jeep running the ford in QEMU](volt/washout/washout.gif)
+
+## Comparing the two new circuits
+
+QEMU ran the Trans Am on Afterhours and the Jeep on Washout. Below are
+MartyPC captures from a 4.77 MHz 5150. Both runs counted presentations
+and steps over three guest seconds of active racing. Each linked
+count opens a frame from the run. The XT
+uses its tile atlas for the warehouses, rocks and river ripples.
+
+| Display | Night frames | Steps | Washout frames | Steps |
+| --- | ---: | ---: | ---: | ---: |
+| CGA color | [52](volt/night/voltcga.png) | 55 | [52](volt/washout/voltcga.png) | 55 |
+| CGA mono | [55](volt/night/volt640.png) | 55 | [54](volt/washout/volt640.png) | 55 |
+| Hercules | [49](volt/night/voltherc.png) | 55 | [49](volt/washout/voltherc.png) | 54 |
+| QEMU VGA | [Railway](volt/night/voltmega.png) | | [Ford](volt/washout/voltmega.png) | |
+
+All eight cars completed three laps and six launches on each new track
+in Unicorn. The driving checks also drive through both branches and
+measure wet and dry speed separately. A held fire key can fire again
+after an early hit. The XT capture test now releases it on the first
+ammo change. All six XT captures passed with that input sequence.
+
+The seven scoped checks passed, including heap movement. Reading the
+four editions and three .VRC files back from each of the four disk
+sizes reproduced the original bytes. The 360 KB disk now uses 304
+of 354 clusters. The Wire verifier accepted seven separate archives.
+QEMU skipped an invalid fork, malformed gates and bad compressed data.

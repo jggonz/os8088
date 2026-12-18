@@ -524,7 +524,10 @@ night_lights:
     cbw
     add ax,[obj_y]
     mov di,ax
-    lodsw
+    lodsb
+    shr al,1
+    mov ah,170
+    adc ah,0
     or al,al
     jz .next
     cmp di,8

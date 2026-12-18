@@ -338,6 +338,7 @@ start:
     mov word [page_base],0
     call scroll_reset
 %ifdef PKG_MEGA
+    call trail_reset
     mov word [track_head],0
     mov byte [tide_phase],0
     push es
@@ -422,6 +423,7 @@ simulate:
     call race_tick
 %ifdef PKG_MEGA
     call tyre_sample
+    call trail_sample
 %endif
     inc word [steps]
     cmp byte [finished],0
@@ -544,6 +546,7 @@ draw_view:
 %ifdef PKG_MEGA
     call night_lights
     call tyre_paint
+    call trail_paint
 %endif
     call paint_sprites
 %if MODE = FSXM_CGA320
@@ -585,11 +588,12 @@ pending db 0
 %include "volt/paint.inc"
 %include "volt/front.inc"
 %if MODE = FSXM_CGA320
-    OS88_BSS 640+16*3*360
+    OS88_BSS ROAD_UNDO+16*3*360
 %elif MODE = FSXM_CGA640
     OS88_BSS 16384
 %endif
 %ifdef PKG_MEGA
+    %include "volt/trail.inc"
 ; Fetch separately so each conventional staging claim can move above
 ; 1 MB before the next read. The optional course loads between races.
 load_art:

@@ -37,6 +37,12 @@ def course(source):
     for i,(x,y) in enumerate(gates):
         struct.pack_into('<HH',header,20+i*4,x,y)
     header[116] = ('standard','headlamps','dust').index(data.get('effect','standard'))
+    if 'fork' in data:
+        first, west = data['fork']['first'], data['fork']['x']
+        if not (2 <= first <= len(gates)-2 and
+                16 <= west < min(gates[first-1][0],gates[first][0])):
+            raise ValueError('invalid fork gates or alternate x')
+        struct.pack_into('<BH',header,117,first,west)
     with Image.open(source.parent/data['grid']) as grid:
         if grid.mode!='L' or grid.size!=(96,64):
             raise ValueError('expected 96x64 tile IDs')

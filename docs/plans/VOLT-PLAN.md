@@ -68,8 +68,7 @@ and [art sources](../../apps/volt/art/README.md).
 For each later circuit, define the route and its decision points, prove
 the driveable map first, then author a themed scene against the same
 coordinates. Review the moving viewport on each display before starting
-the next course. The night warehouses and a desert ford with two routes
-are future briefs. The latter needs separate wet grip and gate rules.
+the next course. The next two courses exercise this workflow below.
 
 
 The [guest captures and results](../HOW-VOLT-WAS-BUILT.md#driving-ferry-point)
@@ -84,9 +83,13 @@ rerun without changing any of the four assembled programs.
 - [x] Build Afterhours V8 first. Check a complete lap through the freight
   district, light pools, moving headlights, jumps, turns and rail crossings.
   Ship NIGHT.VRC as a separate Wire archive.
-- [ ] Build Washout Rally on a second route. Follow the dry branch or ford
+- [x] Build Washout Rally on a second route. Follow the dry branch or ford
   the stream between sandstone cliffs. Check shared gates, slower crossings,
   off-road advantage and tire effects. Ship WASHOUT.VRC separately.
-- [ ] Install all three courses, select each and wrap to the four original
+- [x] Install all three courses, select each and wrap to the four original
   tracks. Race on all adapters, check 360 KB fit, verify all archives,
   capture both courses in motion and repeat the affected checks.
+
+
+See the [two-course results](../HOW-VOLT-WAS-BUILT.md#comparing-the-two-new-circuits)
+for replay links, timing and disk checks.

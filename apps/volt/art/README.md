@@ -9,7 +9,7 @@ Run `python3 tools/volttitle.py` from the repository root with Pillow to
 regenerate packed title rows. Run `python3 tools/voltart.py` for the vehicle
 rotations and ground shadows. Run `python3 tools/voltworld.py` with Pillow
 and NumPy for the map streams, gates, 8×8 tiles and adapter palettes.
-The five circuits and the car designs are original pixel artwork. The build uses only the checked-in results.
+The seven circuits and the car designs are original pixel artwork. The build uses only the checked-in results.
 
 ## The garage
 
@@ -61,3 +61,44 @@ No network access or executable change is needed on race day.
    course archives for the shipped set. All use home VOLT. Use Add to Disk
    on the same disk for the game and its courses. Load Program by itself
    runs against its own temporary folder. Publishing is a separate step.
+
+## Freight lights and a canyon fork
+
+The [night](night.json) and [washout](washout.json) recipes use
+[voltscene.py](../../../tools/voltscene.py) to share the rounded road,
+grid markings and ramp geometry. Each recipe supplies its gates and
+launch positions once. The generator chooses matching 8×8 cells from
+the v1 atlas within each surface class. The VGA master and the lower
+resolution map use the same coordinate system.
+
+Run these from the repository root to rebuild the editable sources.
+All new art is drawn by deterministic host code.
+
+```sh
+python3 tools/voltworld.py
+python3 tools/voltbeams.py
+python3 tools/voltnight.py
+python3 tools/voltwashout.py
+make voltdisk volt-wire
+```
+
+- Use `"effect": "headlamps"` with asphalt in slots 168 and 169. Reserve
+  170 and 171 for the two brighter colors. Curb lights use 188..191.
+- Use `"effect": "dust"` with dirt in 180..183 and spray in 184..187,
+  darkest first. Put 113..119 on the wet cells in the tile grid. Water
+  elsewhere can be scenery. The two new ripple patterns in the XT atlas
+  occupy formerly unused slots.
+- To fork, give `fork.first` the one-based position of the first of two
+  branch gates. List the right path in `gates` and set `fork.x` to the x
+  of the two left gates. Connect the branches at the preceding and
+  following gates. The shared approach and exit keep the race ranking
+  comparable. Include enough separation for a clear steering choice.
+- Each VRC still travels alone. To add a new course to the combined disk
+  and its own verified Wire archive, include its stem in `VOLT_COURSES`
+  in the Makefile. Keep paths in the recipe relative to its directory.
+
+Run `python3 tests/volt.py voltmega --course 5 --replay` for Afterhours
+and use `--course 6` with the same command for Washout. The output
+directories are `build/night` and `build/washout`. The course numbers
+are test choices for the shipped disk. The game uses the directory
+order on the player's disk.
