@@ -1,0 +1,530 @@
+; Volt Rally, SPEC §145. One resident package per display.
+%include "os88api.inc"
+    OS88_HEADER 'Volt Rally', entry, 0, OS88_HIGH | OS88_HIGHMEM
+%if MODE = FSXM_HERC
+    %define EDITION 'Hercules   /   Wireframe'
+    %define ROW_BYTES 80
+    %define LEFT_PAD 5
+    %define CELL 2
+    %define SCALE 2
+%elif MODE = FSXM_VGA13
+    %define EDITION 'VGA 256    /   kern_mega'
+    %define ROW_BYTES 320
+    %define LEFT_PAD 0
+    %define CELL 8
+    %define SCALE 1
+%else
+    %if MODE = FSXM_CGA320
+        %define EDITION 'CGA 320    /   Color'
+    %else
+        %define EDITION 'CGA 640    /   Monochrome'
+    %endif
+    %define ROW_BYTES 80
+    %define LEFT_PAD 0
+    %define CELL 2
+    %define SCALE 1
+%endif
+
+entry:
+    mov si, template
+    call OSAPI_WM_CREATE
+    jc .return
+    mov [window], bx
+    OS88_REGION_MOVABLE
+    OS88_ALTENTER_ARM
+    clc
+.return:
+    ret
+template: dw 32,28,284,88,caption,window_class
+    OS88_CLASS window_class, 0, PAINT, desktop, ONKEY, key, ONCLICK, launch
+caption db 'Volt Rally',0
+edition db EDITION,0
+hint db 'Enter or click to play',0
+help db 'Arrows drive   Space fires',0
+    TOASTSTR unavailable, 'Display unavailable'
+    TOASTSTR needmega, 'Requires kern_mega'
+desktop:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+%macro LABEL_LINE 2
+    mov bx,[window]
+    call OSAPI_WM_CONTENT
+    mov cx,ax
+    add cx,12
+    add dx,%1
+    mov si,%2
+    mov ax,0f00h
+    call OSAPI_FONT_RUN
+%endmacro
+    LABEL_LINE 8,edition
+    LABEL_LINE 25,hint
+    LABEL_LINE 42,help
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+key:
+    cmp ax,KEY_ALTENTER
+    je launch
+    cmp al,13
+    je launch
+    ret
+launch:
+%ifdef PKG_MEGA
+    call OSAPI_CPU_INFO
+    mov si,needmega
+    test ah,CPU_F_PM
+    jz .toast
+%endif
+    call load_font
+    mov bx,[window]
+    mov dx,1 << MODE
+    xor cx,cx
+    call fsxw_pick
+    jc .failed
+    mov [adapter],dl
+%if MODE = FSXM_CGA320
+    push cx
+    call road_claim
+    pop cx
+    mov bx,[window]
+%endif
+%ifdef PKG_MEGA
+    ; Stage a complete mode 13h frame above conventional memory if the
+    ; heap allows it. No claim or API call while ES names the canvas.
+    push cx
+    mov word [canvas],0
+    mov ax,64000/16
+    mov bl,MEMP_CLAIM | MEMP_CPU
+    call OSAPI_MEM_P
+    jc .direct
+    mov [canvas],dx
+    mov ax,canvas_moved
+    call OSAPI_MEM_MOVABLE
+.direct:
+    pop cx
+    mov bx,[window]
+    or cl,FSXF_RATE
+    mov dx,16384
+    mov di,quarter_tick
+    mov byte [armed],0
+%endif
+    mov ax,fullscreen
+    call OSAPI_FSX_RUN
+%if MODE = FSXM_CGA320
+    pushf
+    call road_release
+    popf
+%endif
+%ifdef PKG_MEGA
+    mov byte [armed],0
+    pushf
+    mov dx,[canvas]
+    or dx,dx
+    jz .released
+    call OSAPI_MEM_FREE
+    mov word [canvas],0
+.released:
+    popf
+%endif
+    jnc .done
+.failed:
+    mov si,unavailable
+.toast:
+    push es
+    push ds
+    pop es
+    xor cx,cx
+    call OSAPI_TOAST
+    pop es
+.done:
+    ret
+
+%ifdef PKG_MEGA
+; IRQ0 only publishes time. No stack use or calls inside the hook.
+quarter_tick:
+    cmp byte [armed],0
+    je .done
+    add [quarters],ax
+.done:
+    ret
+armed db 0
+quarters dw 0
+fraction dw 4
+canvas dw 0
+canvas_moved:
+    mov [canvas],dx
+    ret
+%endif
+
+fullscreen:
+    OS88_ALTENTER_SEED
+    push ds
+    pop es
+    mov al,MODE
+    mov di,fsi
+    call OSAPI_FSX_MODE
+    jc .return
+    cmp word [fsi+FSI_STRIDE],ROW_BYTES + LEFT_PAD*2
+    jne .return
+%if MODE = FSXM_HERC
+    cmp word [fsi+FSI_H],348
+%else
+    cmp word [fsi+FSI_H],200
+%endif
+    jne .return
+    mov es,[fsi+FSI_SEG]
+    mov word [page_flip],0
+%if MODE = FSXM_HERC
+    cmp byte [fsi+FSI_PAGES],2
+    jb .single
+    mov al,1
+    call OSAPI_FSX_PAGE
+    jc .single
+    mov word [page_flip],8000h
+.single:
+%endif
+    jmp title
+.return:
+    ret
+
+page_zero:
+    mov word [origin],0
+    call set_start
+    mov word [page_base],0
+    cmp word [page_flip],0
+    je .done
+    xor al,al
+    call OSAPI_FSX_PAGE
+.done:
+    ret
+title:
+    call page_zero
+    mov byte [phase],0
+    call paint_palette
+    call title_screen
+idle:
+    mov al,FSXW_TICK
+    call OSAPI_FSX_WAIT
+poll:
+    call os88alt_edge
+    jc quit
+    mov ah,1
+    int 16h
+    jz simulate
+    xor ah,ah
+    int 16h
+    cmp al,27
+    jne quit.command
+    cmp byte [phase],0
+    jne title
+quit:
+    call page_zero
+    ret
+.command:
+%if MODE = FSXM_CGA320
+    mov ah,al
+    or ah,20h
+    cmp ah,'c'
+    jne .other
+    inc byte [palette_index]
+    cmp byte [palette_index],PALETTE_COUNT
+    jb .apply
+    mov byte [palette_index],0
+.apply:
+    call paint_palette
+    jmp poll
+.other:
+%endif
+    cmp byte [phase],2
+    ja .menu
+    cmp byte [phase],0
+    je .menu
+    or al,20h
+    cmp al,'p'
+    jne poll
+    xor byte [phase],3
+    call reset_clock
+    call present
+    jmp idle
+.menu:
+%if MODE = FSXM_CGA320
+    cmp byte [phase],0
+    jne .tab
+    cmp word [road_banks+2],0
+    je .tab
+    mov ah,al
+    or ah,20h
+    cmp ah,'f'
+    jne .tab
+    xor byte [road_detail],1
+    jmp title
+.tab:
+%endif
+    cmp al,9
+    jne .start
+    call next_course
+    jmp title
+.start:
+    mov byte [demo],0
+    cmp al,13
+    jne .retry
+    cmp byte [phase],3
+    jne start
+    call next_course
+    jmp start
+.retry:
+    or al,20h
+    cmp al,'r'
+    je start
+    cmp al,'d'
+    jne poll
+    mov byte [demo],32
+    jmp start
+next_course:
+    inc byte [course]
+    and byte [course],3
+    ret
+start:
+    call race_init
+    mov byte [phase],1
+    mov word [frames],0
+    mov word [steps],0
+    mov word [page_base],0
+    call scroll_reset
+%ifdef PKG_MEGA
+    mov byte [armed],1
+    call save_positions
+%endif
+    call paint_palette
+    call present
+    call reset_clock
+    jmp poll
+reset_clock:
+%ifdef PKG_MEGA
+    mov word [fraction],4
+    mov ax,[quarters]
+%else
+    call OSAPI_GET_TICKS
+%endif
+    mov [last_tick],ax
+    ret
+
+simulate:
+    cmp byte [phase],1
+    jne idle
+%ifdef PKG_MEGA
+    ; Wait only if the previous presentation finished in this same
+    ; quarter. If drawing ran long, skip directly to the latest sample.
+    mov ax,[quarters]
+    sub ax,[last_tick]
+    cmp ax,4
+    jae .tick
+    cmp ax,[fraction]
+    je .wait
+    cmp word [fraction],4
+    jne .between
+.wait:
+    mov al,FSXW_FRAME
+    call OSAPI_FSX_WAIT
+    jmp poll
+.between:
+    mov [fraction],ax
+    jmp .draw
+.tick:
+    mov dx,ax
+    and dx,3
+    mov [fraction],dx
+    shr ax,1
+    shr ax,1
+%else
+    call OSAPI_GET_TICKS
+    sub ax,[last_tick]
+    jz idle
+%endif
+    ; Cap catch-up after a stop in the debugger.
+    cmp ax,4
+    jbe .time
+    call reset_clock
+%ifdef PKG_MEGA
+    sub word [last_tick],16
+    mov word [fraction],0
+%else
+    sub word [last_tick],4
+%endif
+    mov ax,4
+.time:
+    mov [pending],al
+    call read_controls
+.advance:
+%ifdef PKG_MEGA
+    call save_positions
+    add word [last_tick],4
+%else
+    inc word [last_tick]
+%endif
+    call race_tick
+    inc word [steps]
+    cmp byte [finished],0
+    jne .finish
+    dec byte [pending]
+    jnz .advance
+    jmp .sound
+.finish:
+%ifdef PKG_MEGA
+    mov word [fraction],4
+%endif
+    mov byte [phase],3
+.sound:
+    xor cx,cx
+    mov cl,[sfx]
+    jcxz .draw
+    mov byte [sfx],0
+    mov ax,130
+    mul cx
+    mov dl,40h
+    call OSAPI_SND_TONE
+.draw:
+    call present
+    jmp poll
+
+read_controls:
+    mov al,[demo]
+    mov [controls],al
+    or al,al
+    jnz .done
+    mov di,keys
+    call OSAPI_KEY_MAP
+    jc .legacy
+%macro DRIVE 2
+    KEYMAP_TEST keys,%1
+    jz %%up
+    or byte [controls],%2
+%%up:
+%endmacro
+    DRIVE KSC_UP,1
+    DRIVE KSC_DOWN,2
+    DRIVE KSC_LEFT,4
+    DRIVE KSC_RIGHT,8
+    DRIVE KSC_SPACE,16
+.done:
+    ret
+.legacy:
+%macro HELD 2
+    mov al,%1
+    call OSAPI_KEY_DOWN
+    jnc %%up
+    or byte [controls],%2
+%%up:
+%endmacro
+    HELD KSC_UP,1
+    HELD KSC_DOWN,2
+    HELD KSC_LEFT,4
+    HELD KSC_RIGHT,8
+    HELD KSC_SPACE,16
+    ret
+
+present:
+%if MODE = FSXM_CGA320
+    ; On the cached course all composition is in RAM. Use the time
+    ; before retrace to finish both halves of each vehicle.
+    cmp byte [road_fine],0
+    je .normal
+    call follow
+    call paint_sprites
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
+    call road_show
+    jmp .shown
+.normal:
+%endif
+%ifndef PKG_MEGA
+    cmp word [page_flip],0
+    jne .draw
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
+.draw:
+%else
+    cmp word [canvas],0
+    je .direct
+    mov es,[canvas]
+    call draw_view
+    mov es,[fsi+FSI_SEG]
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
+    push ds
+    mov ds,[canvas]
+    xor si,si
+    xor di,di
+    mov cx,32000
+    rep movsw
+    pop ds
+    jmp .shown
+.direct:
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
+%endif
+    call draw_view
+.shown:
+    inc word [frames]
+    cmp word [page_flip],0
+    je .done
+    call set_start
+    mov ax,[page_base]
+    rol ax,1
+    call OSAPI_FSX_PAGE
+    xor word [page_base],8000h
+.done:
+    ret
+
+draw_view:
+    call follow
+    call paint_sprites
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    je .regular
+    jmp road_show
+.regular:
+%endif
+%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+    call flush_patches
+%endif
+    call draw_hud
+    ; Publish the new origin only after its top row has been filled.
+    cmp word [page_flip],0
+    jne .hidden
+    call set_start
+.hidden:
+    ret
+
+window dw 0
+fsi times FSI_SIZE db 0
+keys times KEYMAP_BYTES db 0
+page_base dw 0
+page_flip dw 0
+phase db 0
+course db 0
+controls db 0
+demo db 0
+frames dw 0
+steps dw 0
+last_tick dw 0
+pending db 0
+
+%include "os88fsxw.inc"
+%include "os88alt.inc"
+%include "volt/race.inc"
+%include "volt/scroll.inc"
+%include "volt/paint.inc"
+%include "volt/front.inc"
+%if MODE = FSXM_CGA320
+    OS88_BSS 640+16*3*360
+%elif MODE = FSXM_CGA640
+    OS88_BSS 16384
+%endif
+    OS88_IMAGE_END

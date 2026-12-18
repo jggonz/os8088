@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Compare incremental camera movement with freshly painted Volt Rally frames."""
+from pathlib import Path
+import sys
+
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+from unicorn.x86_const import UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import os88sym
+import os88build
+
+
+def check(package):
+    build = (ROOT / os88build.at('build/voltcga.bin')).parent
+    labels, _, constants = os88sym._parse_map(build / (package + '.map'))
+    offsets = constants | labels
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x50000)
+    cpu.mem_write(0, (build / (package + '.bin')).read_bytes())
+    cpu.reg_write(UC_X86_REG_SS, 0x1000)
+    cpu.reg_write(UC_X86_REG_ES, 0x2000)
+
+    def run(proc):
+        cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+        cpu.mem_write(0x1fffe, b'\xff\xff')
+        cpu.emu_start(offsets[proc], 65535, count=1500000)
+        assert cpu.reg_read(UC_X86_REG_IP) == 65535, proc
+        assert not cpu.reg_read(UC_X86_REG_SP), proc
+
+    def write(name, n, size=2):
+        cpu.mem_write(offsets[name], n.to_bytes(size, 'little'))
+
+    def word(name):
+        return int.from_bytes(cpu.mem_read(offsets[name], 2), 'little')
+
+    herc = package == 'voltherc'
+    vga = package == 'voltmega'
+    banks = 4 if herc else 2
+
+    def draw():
+        run('draw_view')
+        start = 0x20000 + word('page_base')
+        if vga:
+            return cpu.mem_read(start, 64000)
+        out = bytearray()
+        for bank in range(banks):
+            raw = cpu.mem_read(start + bank*8192, 8192)
+            origin = word('origin')
+            out.extend((raw+raw)[origin:origin+(7830 if herc else 8000)])
+        return out
+
+    write('adapter', 1 if herc else 2, 1)
+    write('course', 2, 1)
+    write('controls', 32, 1)
+    run('race_init')
+    run('scroll_reset')
+    if vga:
+        # A four-quarter eastbound move crossing an 8-pixel tile edge.
+        # Compare the clipped rows to the source map, independent of the
+        # drawing code. Exercise both ends of the horizontal viewport.
+        tiles = offsets['vp_tiles']
+        grid = word('vr_map')
+        for x, y, dx, dy in [(300, 210, 5, -4), (606, 414, 4, 3),
+                             (162, 105, -5, -3), (322, 290, -6, 4)]:
+            write('sx', x)
+            write('sy', y)
+            run('save_positions')
+            write('sx', x + dx)
+            write('sy', y + dy)
+            for q in range(5):
+                write('fraction', q)
+                run('follow')
+                left = max(0, min(448, x + dx*q//4 - 160))
+                top = max(0, min(312, y + dy*q//4 - 104))
+                assert (word('cam_x'), word('cam_y')) == (left, top)
+                for row in (8, 9, 50, 117, 198, 199):
+                    ty, line = divmod(top + row, 8)
+                    ids = cpu.mem_read(grid + 96*ty, 96)
+                    full = b''.join(cpu.mem_read(tiles + i*64 + line*8, 8) for i in ids)
+                    assert cpu.mem_read(0x20000 + row*320, 320) == full[left:left+320]
+        # With 0.75 pixels carried over, the first quarter of a
+        # 5.5-pixel step already crosses two whole pixels.
+        write('sx', 300)
+        write('vr_fx', 192, 1)
+        run('save_positions')
+        write('sx', 306)
+        write('vr_fx', 64, 1)
+        write('fraction', 1)
+        run('follow')
+        assert word('cam_x') == 142
+        print(package, 'quarter steps and clipped tile rows match the map')
+        return
+    phases = set()
+    # Cover the elevated sprite footprint, both scroll directions, the wrap
+    # inside a tile, and car removal as opponents go off screen.
+    for t in range(295):
+        run('race_tick')
+        if herc:
+            write('page_base', (t & 1)*32768)
+        got = draw()
+        phases.add(word('cam_y') % 8)
+        center = 180 if herc else 160
+        assert word('sprite_camera') == min(768 - 2*center, max(0, word('sx') - center))
+        assert abs(word('sprite_camera') - word('cam_x')) <= 4
+        if t % 5 and not 38 <= t <= 54:
+            continue
+        cpu.mem_write(word('active'), b'\xff\xff')
+        fresh = draw()
+        if got != fresh:
+            i = next(i for i, (a,b) in enumerate(zip(got, fresh)) if a != b)
+            raise AssertionError((package,t,word('cam_x'),word('cam_y'),i,got[i],fresh[i]))
+    assert phases == {0, 2, 4, 6}, phases
+    if package == 'voltcga':
+        # No claims above exercises the low-memory path. Now offer two
+        # 48 KB banks and verify the permanent map after overlapping stamps.
+        write('road_banks', 0x40003000, 4)
+        write('fsi', 0x2000)
+        run('race_init')
+        run('scroll_reset')
+        assert cpu.mem_read(offsets['road_fine'], 1) == b'\x01'
+        base = cpu.mem_read(0x30000, 49152)
+        shifted = cpu.mem_read(0x40000, 49151)
+        assert shifted == bytes(((a << 4) & 255) | (b >> 4)
+                                for a, b in zip(base, base[1:]))
+        phases = set()
+        for t in range(280):
+            run('race_tick')
+            draw()
+            x, y = word('cam_x'), word('cam_y')
+            phases.add(x % 8)
+            assert not (y & 1) and x <= 448 and y <= 312
+            assert cpu.mem_read(0x30000, 49152) == base
+            assert cpu.mem_read(0x40000, 49151) == shifted
+            # No car can occupy this first scanline if all cars are
+            # near the start grid. Check nibble alignment in both phases.
+            if t < 30:
+                i = (y + 8)*96 + x//4
+                row = shifted if x & 2 else base
+                assert cpu.mem_read(0x20000 + 320, 80) == row[i:i+80]
+        assert phases == {0, 2, 4, 6}
+        # Isolate a car against black near the northwest map boundary.
+        # Check every within-byte position and both scanline parities.
+        # Comparing the whole playfield catches stale odd lines as well.
+        from voltart import pixel
+        run('race_init')
+        cpu.mem_write(0x30000, bytes(49152))
+        cpu.mem_write(0x40000, bytes(49152))
+        cpu.mem_write(offsets['sx'] + 2, bytes(8))
+        write('cam_x', 0)
+        write('cam_y', 0)
+        for angle in range(16):
+            write('heading', angle, 1)
+            dots = [(x, y) for y in range(-10, 10) for x in range(-10, 11)
+                    if pixel(x, y, angle) in 'CWHR']
+            for x in range(60, 64):
+                for y in (60, 61):
+                    write('sx', x)
+                    write('sy', y)
+                    frame = draw()
+                    expected = bytearray(16000)
+                    for dx, dy in dots:
+                        row, col = y + dy, x + dx
+                        address = (row & 1)*8000 + (row//2)*80 + col//4
+                        expected[address] |= 192 >> (2*(col % 4))
+                    for start in (0, 8000):
+                        ground = slice(start + 320, start + 8000)
+                        assert frame[ground] == expected[ground], (angle, x, y, start)
+        print(package, 'pixel placement matches art at all 128 alignments')
+        write('road_detail', 1, 1)
+        run('scroll_reset')
+        assert cpu.mem_read(offsets['road_fine'], 1) == b'\x00'
+        print(package, 'both course buffers restored and all byte phases covered')
+    print(package, 'incremental frames match fresh draws')
+
+
+if __name__ == '__main__':
+    for stem in ('voltcga', 'volt640', 'voltherc', 'voltmega'):
+        check(stem)

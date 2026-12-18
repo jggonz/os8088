@@ -20266,7 +20266,9 @@ N1942SCENES = $(if $(strip $(N1942_ROM)),WORLD.V42 WORLD.C42,SEA.V42 REEF.V42 PO
 # rides GAMES\ in the set below rather than a folder of its own.
 N1942PARTS = $(addprefix $(BUILD)/,1942V.GFX 1942VX.GFX 1942L.GFX 1942C.GFX 1942CX.GFX 1942.SFX $(N1942SCENES))
 N1942LIVE := $(BUILD)/1942.o88
-ALLAPPSFILES := $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
+# §145. Include every display edition on the complete media.
+VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
+ALLAPPSFILES := $(VOLT_PKGS) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20294,7 +20296,7 @@ ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
                                  $(BUILD)/frotz.o88 \
                                  $(BUILD)/MIDIRACK.BNK) \
-               $(addprefix GAMES:,$(APPS_GAMES) $(RDG_SHIP) $(N1942LIVE) \
+               $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(RDG_SHIP) $(N1942LIVE) \
                                   $(WA_SHIP)) \
                $(addprefix MEDIA:,$(APPS_DATA) $(RDG_DEMO)) \
                $(addprefix WORD:,$(BUILD)/word.o88 $(BUILD)/WELCOME.DOC) \
@@ -24779,3 +24781,30 @@ duke3dfloppies: $(BUILD)/duke3dsrc.zip
 
 .PHONY: duke3d duke3dhdd duke3dauto duke3dbundle duke3dfloppies
 # ==== END DUKE3D ====
+
+# Volt Rally (§145). All editions share the fixed-step race simulation.
+VOLT_BINS := $(VOLT_PKGS:.o88=.bin)
+VOLT_DISKS := $(addprefix $(BUILD)/,volt.img volt360.img volt720.img volt120.img)
+.PHONY: volt voltdisk
+volt: $(VOLT_PKGS)
+voltdisk: $(VOLT_DISKS)
+$(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
+$(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
+$(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
+$(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
+VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc \
+            apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
+$(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
+$(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
+$(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc apps/volt/art/terrain-herc.inc
+$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc
+$(VOLT_BINS): | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
+$(VOLT_PKGS): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/volt.img: VOLT_SIZE = 1440
+$(BUILD)/volt120.img: VOLT_SIZE = 1200
+$(BUILD)/volt720.img: VOLT_SIZE = 720
+$(BUILD)/volt360.img: VOLT_SIZE = 360
+$(VOLT_DISKS): $(VOLT_PKGS) apps/volt/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) apps/volt/README.TXT

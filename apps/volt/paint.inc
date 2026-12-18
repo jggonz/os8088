@@ -1,0 +1,283 @@
+; Vehicle stamps, drawn back to front. The track itself is in scroll.inc.
+%if MODE = FSXM_VGA13
+    %include "volt/art/vga.inc"
+    %include "volt/art/terrain-vga.inc"
+    vp_colors db 14,13,11,10,13
+%elif MODE = FSXM_HERC
+    %include "volt/art/herc.inc"
+    %include "volt/art/terrain-herc.inc"
+    vp_colors db 255,0,0,0,255
+%elif MODE = FSXM_CGA640
+    %include "volt/art/mono.inc"
+    %include "volt/art/terrain-mono.inc"
+    vp_colors db 255,0,0,0,255
+%else
+    %include "volt/art/cga.inc"
+    %include "volt/art/terrain-cga.inc"
+    vp_colors db 255,170,85,170,170
+    ; Bit 5 selects the ink trio, bit 4 boosts intensity. The low
+    ; nibble supplies the road and border color.
+    palette_index db 0
+    palette_choices db 10h,18h,11h,30h
+    PALETTE_COUNT equ $-palette_choices
+%endif
+
+paint_palette:
+%if MODE = FSXM_CGA320
+    xor bx,bx
+    mov bl,[palette_index]
+    mov bl,[palette_choices+bx]
+    cmp byte [adapter],VID_CGA
+    jne .bios
+    mov dx,03d9h
+    mov al,bl
+    out dx,al
+    ret
+.bios:
+    ; EGA/VGA mode 4 takes its palette through the adapter BIOS.
+    push es
+    push bx
+    mov bh,1
+    mov cl,5
+    shr bl,cl
+    mov ax,0b00h
+    int 10h
+    pop bx
+    and bl,1fh
+    mov ax,0b00h
+    int 10h
+    pop es
+%elif MODE = FSXM_VGA13
+    mov dx,03c8h
+    xor al,al
+    out dx,al
+    inc dx
+    mov si,vp_dac
+    mov cx,64*3
+.dac:
+    lodsb
+    out dx,al
+    loop .dac
+%endif
+    ret
+
+obj_x dw 0
+obj_y dw 0
+obj_tint db 0
+obj_idx dw 0
+paint_sprites:
+    push bp
+    mov si,8
+.object:
+    mov [obj_idx],si
+    mov ax,[render_x+si]
+    sub ax,[sprite_camera]
+    sub ax,12
+    cmp ax,COLS*8-24
+    ja .skip
+    mov [obj_x],ax
+    mov dx,[render_y+si]
+%if MODE = FSXM_CGA320
+    sub dx,[sprite_camera_y]
+%else
+    sub dx,[cam_y]
+%endif
+    sub dx,10
+    cmp dx,ROWS*8-22
+    ja .skip
+%ifndef PKG_MEGA
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne .exact
+%endif
+    and dx,-2
+.exact:
+%endif
+    mov [obj_y],dx
+    shr si,1
+    xor bx,bx
+    mov bl,[render_z+si]
+%ifndef PKG_MEGA
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne .height
+%endif
+    and bl,0feh
+.height:
+%endif
+    sub dx,bx
+    cmp dx,8
+    jl .skip
+%ifdef PKG_MEGA
+    mov bp,bx
+%else
+%if MODE = FSXM_CGA320
+    mov bp,bx
+    cmp byte [road_fine],0
+    jne .recorded
+%endif
+    add dx,[tile_y]
+    ; Record the full union of car and shadow, rounded out to tile edges.
+    mov di,[obj_idx]
+    shl di,1
+    add di,[active]
+    ; Match the rounded word address used by stamp exactly.
+    add ax,4
+    mov bp,bx
+    mov bx,dx
+    and bx,7
+    add bx,bp
+    add bx,27
+%rep 3
+    shr ax,1
+    shr dx,1
+    shr bx,1
+%endrep
+    mov cl,3
+    mov ah,dl
+    mov ch,bl
+    mov [di+4],ax
+    mov [di+6],cx
+%endif
+.recorded:
+    or bp,bp
+    jz .body
+    mov byte [obj_tint],0
+    mov ax,24
+    call stamp
+    sub [obj_y],bp
+.body:
+    mov si,[obj_idx]
+    shr si,1
+    mov dl,[vp_colors+si]
+    xor ax,ax
+    mov al,[heading+si]
+    cmp si,4
+    jne .car
+    shr al,1
+    add al,16
+    jmp .tint
+.car:
+    test byte [vr_stun+si],2
+    jz .tint
+%if MODE = FSXM_VGA13
+    mov dl,15
+%else
+    mov dl,255
+%endif
+.tint:
+    mov [obj_tint],dl
+    call stamp
+    jmp .next
+.skip:
+    mov si,[obj_idx]
+    shl si,1
+    add si,[active]
+    mov word [si+6],0
+.next:
+    mov si,[obj_idx]
+    sub si,2
+    jc .done
+    jmp .object
+.done:
+    pop bp
+    ret
+
+; VGA has a byte per pixel. 254 is transparent, 255 takes the body tint.
+; XT variants use pre-shifted masks for the two sub-word positions.
+stamp:
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne road_stamp
+%endif
+    mov di,[obj_x]
+%if MODE = FSXM_VGA13
+    mov cx,400
+    mul cx
+    add ax,vp_cars
+    mov si,ax
+    mov ax,320
+    mul word [obj_y]
+    add di,ax
+    add di,2
+    mov ah,[obj_tint]
+    mov ch,20
+.line:
+    mov cl,20
+.pixel:
+    lodsb
+    cmp al,254
+    je .clear
+    jb .solid
+    mov al,ah
+.solid:
+    mov [es:di],al
+.clear:
+    inc di
+    dec cl
+    jnz .pixel
+    add di,300
+    dec ch
+    jnz .line
+%else
+    add di,4
+    shr di,1
+    shr di,1
+    shr di,1
+    ; The small rocket and the shadow share a single alignment.
+    rcl ax,1
+    cmp ax,32
+    jb .aligned
+    shr ax,1
+    add ax,16
+.aligned:
+    shl di,1
+    mov cx,360
+    mul cx
+    add ax,vp_cars
+    mov si,ax
+    mov ax,PITCH/2
+    mul word [obj_y]
+    add di,ax
+    add di,[origin]
+    add di,[page_base]
+    mov dl,[obj_tint]
+    mov dh,dl
+    mov cx,10
+.pair:
+%assign OFFSET 0
+%rep 2
+    push di
+%rep 3
+    and di,9fffh
+    lodsw
+    mov bx,ax
+%ifdef CGA_BUFFER
+    and bx,[shadow+di+OFFSET]
+%else
+    and bx,[es:di+OFFSET]
+%endif
+    lodsw
+    and ax,dx
+    or bx,ax
+    lodsw
+    or ax,bx
+%ifdef CGA_BUFFER
+    mov [shadow+di+OFFSET],ax
+%endif
+    mov [es:di+OFFSET],ax
+%if MODE = FSXM_HERC
+    mov [es:di+OFFSET+8192],ax
+%endif
+    add di,2
+%endrep
+    pop di
+%assign OFFSET BANKS*4096
+%endrep
+    add di,PITCH
+    dec cx
+    jz .done
+    jmp .pair
+.done:
+%endif
+    ret

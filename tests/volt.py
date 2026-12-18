@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Volt Rally captures and input smoke test. Run from the checkout after
+make voltdisk build/os8088-360.img build/mega.img and make marty.
+Pass one package stem, e.g. python3 tests/volt.py voltcga. Each package
+shows a different course by default. Override with --course 0..3.
+"""
+import argparse
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import os88build
+BUILD = (ROOT / os88build.at('build/volt.img')).parent
+
+
+def symbols(package):
+    import os88sym
+    labels, _, constants = os88sym._parse_map(BUILD / (package + '.map'))
+    return constants | labels
+
+
+GOLD = (255, 255, 85)
+WHITE = (255, 255, 255)
+RACING = {(85, 255, 85), (255, 85, 85), GOLD}
+PALETTES = [RACING | {bg} for bg in [(0, 0, 0), (85, 85, 85), (0, 0, 170)]]
+PALETTES.append({(0, 0, 0), (85, 255, 255), (255, 85, 255), WHITE})
+
+
+def save(image, name):
+    image.save(BUILD / (name + '.png'))
+    colors = image.getcolors(65536)
+    assert colors and max(n for n, _ in colors) < image.width * image.height * .99, name
+    if name.startswith('voltcga'):
+        assert {rgb for _, rgb in colors} == PALETTES[0], 'default CGA palette'
+    elif name.startswith('voltmega'):
+        assert len(colors) > 4, 'VGA palette'
+    else:
+        assert len(colors) == 2, ('monochrome palette', colors[:12])
+    print(name, image.size, len(colors), 'colors', flush=True)
+
+
+# Every adapter exercises a different circuit in the default capture set.
+COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 3}
+
+
+def xt(package, course):
+    import dispapps
+    import os88marty as M
+    import os88ui
+    adapter = 'herc' if package == 'voltherc' else 'cga'
+    with os88ui.boot(str(BUILD / 'os8088-360.img'), apps=str(BUILD / 'volt360.img'),
+                     machine=f'os8088_5150_{adapter}_gla', quick=True) as ui:
+        ui.path('B:/' + package.upper() + '.O88')
+        ui.still()
+        m = ui.m
+        seg = dispapps.pkg_seg(m, 0)[1]
+        offsets = symbols(package)
+
+        def val(name, n=1):
+            return int.from_bytes(m.readseg(seg, offsets[name], n), 'little')
+
+        def screen():
+            w, h, pixels = m.fbuf()
+            return Image.frombytes('RGB', (w, h), pixels)
+
+        def race_shot(label):
+            # One simulation step spans several CRT scans. Find a complete
+            # scan with the bright player visible near the projected centre.
+            # In hires CGA, MartyPC can mark catch-up pixels bright red
+            # (CGA_DEBUG2_COLOR). Do not publish a debug overlay.
+            for _ in range(8):
+                frame = screen()
+                x = (val('sx', 2) - val('cam_x', 2)) * 2
+                y = val('sy', 2) - val('cam_y', 2) - val('altitude')
+                scale = 2 if adapter == 'herc' else 1
+                car = frame.crop((x-21, (y-10)*scale, x+21, (y+10)*scale))
+                bright = GOLD if package == 'voltcga' else WHITE
+                driver = sum(n for n, rgb in car.getcolors() if rgb == bright)
+                # The HUD and world must both have reached the scanout.
+                hud = frame.crop((0,0,640,8*scale))
+                status = sum(n for n, rgb in hud.getcolors() if rgb != (0, 0, 0))
+                tag = hud.crop((0, 0, 64, 8*scale))
+                tag_pixels = sum(n for n, rgb in tag.getcolors() if rgb == bright)
+                if (driver >= 115 * scale and status > 470 * scale and tag_pixels >= 85 * scale
+                        and (package != 'volt640' or frame.getcolors(2))):
+                    save(frame, package + label)
+                    return
+                m.advance(cycles=round(M.GUEST_HZ / 60))
+            raise AssertionError(f'player missing from {package}{label}')
+
+        M.keystroke(m, 'Enter')
+        M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) != b'\xff',
+                'fullscreen', guest=8)
+        M.pace(m, 2)
+        save(screen(), package + '-title')
+        if package == 'voltcga':
+            assert val('road_banks', 4) >> 16
+            M.keystroke(m, 'KeyF')
+            M.until(m, lambda _: val('road_detail') == 1, 'full detail', guest=4)
+            M.pace(m, 1)
+        M.keystroke(m, 'Enter')
+        M.until(m, lambda _: val('phase') == 1 and val('frames', 2) >= 4,
+                'race started', guest=8)
+        m.pause()
+        initial_x = val('sx', 2)
+        m.key('ArrowUp', up=False)
+        m.advance(cycles=round(M.GUEST_HZ / 3))
+        m.key('Space', up=False)
+        m.advance(cycles=round(M.GUEST_HZ / 6))
+        m.key('Space', down=False)
+        assert val('ammo') == 4 and val('sx', 2) > initial_x, 'fire and accelerate'
+        m.key('ArrowRight', up=False)
+        m.advance(cycles=round(M.GUEST_HZ / 6))
+        m.key('ArrowRight', down=False)
+        assert val('heading') > 0, 'turn'
+        m.key('ArrowUp', down=False)
+        m.go()
+        M.keystroke(m, 'KeyP')
+        M.until(m, lambda _: val('phase') == 2, 'pause', guest=3)
+        if package == 'voltcga':
+            M.pace(m, 1)
+            paused = screen()
+            for choice in (1, 2, 3, 0):
+                M.keystroke(m, 'KeyC')
+                M.until(m, lambda _: val('palette_index') == choice, 'cycle colors', guest=3)
+                M.pace(m, 1)
+                colors = {rgb for _, rgb in screen().getcolors(256)}
+                assert colors == PALETTES[choice], (choice, colors)
+            assert screen().tobytes() == paused.tobytes(), 'color cycle changed paused scene'
+        M.keystroke(m, 'KeyP')
+        M.until(m, lambda _: val('phase') == 1, 'resume', guest=3)
+        M.keystroke(m, 'Escape')
+        M.until(m, lambda _: val('phase') == 0, 'title', guest=4)
+        M.pace(m, 1)
+        if package == 'voltcga':
+            assert not val('road_fine')
+            M.keystroke(m, 'KeyF')
+            M.until(m, lambda _: not val('road_detail'), 'fine scrolling', guest=4)
+            M.pace(m, 1)
+        for selection in range(1, course + 1):
+            M.keystroke(m, 'Tab')
+            M.until(m, lambda _: val('course') == selection, 'select track', guest=5)
+            M.pace(m, 1)
+        M.keystroke(m, 'KeyD')
+        M.until(m, lambda _: val('phase') == 1 and val('steps', 2) >= 2,
+                'demonstration', guest=12, poll=.01)
+        assert val('course') == course and val('demo'), 'selected demo'
+        if package == 'voltcga':
+            assert val('road_fine')
+        m.pause()
+        x, y = val('cam_x', 2), val('cam_y', 2)
+        counters = ('frames', 'steps')
+        before = [val(n, 2) for n in counters]
+        start = m.status()['cycles']
+        jump = False
+        landed = False
+        # Follow the game clock closely enough to capture the apex even if
+        # the host runs the guest faster than real time. Sample the scanout
+        # a little later than the simulation to let the frame reach glass.
+        for tick in range(1, 18 * 25 + 1):
+            target = start + round(tick * M.GUEST_HZ / 18)
+            remaining = target - m.status()['cycles']
+            if remaining > 0:
+                m.advance(cycles=remaining)
+            if tick == 54:
+                elapsed = (m.status()['cycles'] - start) / M.GUEST_HZ
+                for name, initial in zip(counters, before):
+                    delta = (val(name, 2) - initial) & 65535
+                    assert delta > 0, name
+                    print(package, name, delta, f'{delta / elapsed:.2f}/s', flush=True)
+            height = val('altitude')
+            if not jump and height >= 12:
+                race_shot('-jump')
+                jump = True
+            if jump and not height:
+                landed = True
+            if (tick >= 54 and landed and abs(val('cam_x', 2) - x) >= 48
+                    and abs(val('cam_y', 2) - y) >= 40):
+                race_shot('')
+                break
+        else:
+            raise AssertionError(f'demo did not scroll and jump: {jump=} {landed=} '
+                                 f"camera {(x, y)} -> {(val('cam_x', 2), val('cam_y', 2))}")
+        m.go()
+        if package == 'voltcga':
+            M.until(m, lambda _: val('phase') == 3, 'finish', guest=180)
+            assert val('lap') == 3
+            M.keystroke(m, 'Enter')
+            M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
+                    'advance after finish', guest=8)
+            assert val('course') == (course + 1) % 4, 'next level'
+        M.keystroke(m, 'Escape')
+        M.until(m, lambda _: val('phase') == 0, 'return from demonstration', guest=4)
+        M.pace(m, 1)
+        M.keystroke(m, 'Escape')
+        M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) == b'\xff',
+                'desktop restored', guest=5)
+        if package == 'voltcga':
+            M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
+
+
+def mega(package, course, replay=False):
+    # Use WireBall's QMP desktop driver and the selector decoder from walink.
+    os.environ['OS88_BUILD'] = str(BUILD / 'megak')
+    import wireball as W
+    import os88sym
+    import os88qemu as Q
+    from pciether import MQemu
+    os88sym.default_defines('KERN_BIG', 'KERN_MEGA')
+    W.SYS_OVERRIDE = str(BUILD / 'mega.img')
+
+    class Machine(W.Machine):
+        _gdt = _ldt = None
+        _tables, sel_base = MQemu._tables, MQemu.sel_base
+        lin, readseg = MQemu.lin, MQemu.readseg
+
+        def press(self, name):
+            self.key_state(name, True)
+            Q.pace(self, .1)
+            self.key_state(name, False)
+            Q.pace(self, .2)
+
+        def capture(self):
+            path = self.directory / 'screen.ppm'
+            self.hmp(f'screendump "{path}"')
+            with Image.open(path) as frame:
+                return frame.convert('RGB')
+
+        def shot(self, label):
+            save(self.capture(), package + label)
+
+        def record(self):
+            # Read completed presentations and retain guest tick spacing.
+            frames, times = [], []
+            previous = self.value('frames', 2)
+            while self.value('steps', 2) < 130:
+                assert Q.acted(self, lambda: self.value('frames', 2) != previous,
+                               what='next presentation', poll=.002)
+                previous = self.value('frames', 2)
+                times.append(round(self.value('quarters', 2)*100/72.826))
+                frames.append(self.capture())
+            delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [300]
+            frames[0].save(BUILD / 'voltmega.gif', save_all=True, loop=0,
+                           duration=delays, append_images=frames[1:])
+            print(len(frames), 'QEMU captures')
+
+    with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+        W.dispapps._map = symbols
+        m = Machine(Path(tmp), 0, app=package, filename='VOLTMEGA.O88',
+                    disk=str(BUILD / 'volt.img'))
+        try:
+            m.press('ret')
+            m.shot('-title')
+            for selection in range(1, course + 1):
+                m.press('tab')
+                assert m.value('course') == selection, 'track selection'
+            m.press('d')
+            assert Q.acted(m, lambda: m.value('phase') == 1, what='race')
+            assert m.value('canvas',2), 'VGA staging allocation'
+            if replay:
+                m.record()
+                return
+            first = m.value('frames', 2), m.value('steps', 2)
+            x, y = m.value('cam_x', 2), m.value('cam_y', 2)
+            assert m.value('course') == course and m.value('demo'), 'selected demo'
+            assert Q.acted(m, lambda: m.value('altitude') >= 12,
+                           secs=25, what='ramp takeoff', poll=.01)
+            m.shot('-jump')
+            assert Q.acted(m, lambda: m.value('altitude') == 0
+                           and abs(m.value('cam_x', 2) - x) >= 48
+                           and abs(m.value('cam_y', 2) - y) >= 40,
+                           secs=25, what='landing and camera movement')
+            shown = m.value('frames', 2) - first[0]
+            ticks = m.value('steps', 2) - first[1]
+            print('VGA presentations', shown, 'physics steps', ticks)
+            assert shown > 2*ticks > 0, 'VGA should present between physics ticks'
+            m.shot('')
+            m.press('esc')
+            m.press('esc')
+            assert Q.acted(m, lambda: m.read(W.S('fsx_task'), 1) == b'\xff',
+                           what='desktop restored')
+            assert Q.acted(m, lambda: not m.value('canvas',2), what='release staging allocation')
+        finally:
+            m.cleanup()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('package', choices=('voltcga', 'volt640', 'voltherc', 'voltmega'))
+    parser.add_argument('--course', type=int, choices=range(4))
+    parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
+    args = parser.parse_args()
+    level = COURSES[args.package] if args.course is None else args.course
+    if args.package == 'voltmega':
+        mega(args.package, level, args.replay)
+    elif args.replay:
+        parser.error('--replay needs voltmega')
+    else:
+        xt(args.package, level)

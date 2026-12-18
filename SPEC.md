@@ -276592,3 +276592,44 @@ inside a standard os8088 desktop window and in fullscreen VGA Mode 13h
   clobbers `AX BX CX DX BP SI DI`, keeps `DS`/`ES`, and writes nothing through
   `CS`. Row `dinflate86` (soak tier, `tests/dinflate86.py`, Unicorn) runs the
   shipped include against zlib.
+
+## 145. Volt Rally — fullscreen combat racing (`apps/volt/`)
+
+`make voltdisk` packs four independent native packages on a game disk.
+VOLTCGA uses FSXM_CGA320 (four colors). VOLT640 uses FSXM_CGA640
+(two colors). VOLTHERC uses FSXM_HERC with wireframe art and a second
+page only when granted. VOLTMEGA requires CPU_F_PM and FSXM_VGA13
+(320×200 indexed color). All use the same 8086 simulation and the offered
+FSI_SEG inside FSX_RUN. No new kernel interface.
+
+Enter opens the title. Tab selects a circuit, Enter races, D demonstrates.
+Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
+Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
+The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
+Bay. Tab cycles courses. After a finish Enter advances and R retries.
+A fast approach to a striped launch pad carries the car above traffic.
+In VOLTCGA, C cycles the display palette on the title or during play,
+including pause. The default uses bright green, red and yellow on black.
+The selection lasts until the package closes.
+VGA interpolates positions on a quarter-tick clock with pixel scrolling.
+Native XT start addresses use eight logical pixels horizontally and two
+vertically. VOLTCGA defaults to two-pixel scrolling and single-pixel car
+placement. The movable claims hold a 48 KB course image each. The
+first also holds 8 KB for odd scanlines, totalling 104 KB. Terrain uses
+alternate scanlines, leaving cars and instruments at full resolution. F on the title toggles full detail.
+If either claim fails, the game uses the full-detail renderer. Native
+word scrolling keeps objects on an unsnapped horizontal reference. Each level
+is a 96×64 byte map of 8×8 logical tiles. IDs 0..119 are track,
+120..127 launch pads and the rest reduce grip. The AI, player and renderer share that map.
+
+On full-detail native CGA and Hercules the 6845 start address advances within a
+4096-word ring per bank. The renderer restores old sprite footprints
+from the map and writes entering strips, tracking each page separately.
+CGA keeps a 16 KB mirror in the package. Only the selected map
+is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
+64000-byte staging buffer and releases it on return from FSX. If that
+claim fails, rendering proceeds in the offered framebuffer.
+VGA clips the outer tiles to the exact viewport. Emulated CGA without
+native wrap repaints the viewport when it moves. Race exit resets the
+start address before the title or desktop takes over.
+See the [delivery plan](docs/plans/VOLT-PLAN.md).
