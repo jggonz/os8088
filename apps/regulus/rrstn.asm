@@ -4299,6 +4299,12 @@ st_pane:
     call st_dnsl
     mov al, [st_t1]
     call st_dnum
+    mov si, st_s_ajmp           ; (RR_SIMVER 85, 12.7.11.2) LODESTONE: no
+    cmp byte [st_mwid], RRW_LOD ; reserve - +1 A JUMP
+    jne .m3
+    call st_dcat
+    jmp .lp
+.m3:
     mov si, st_s_rsv
     call st_dcat
     mov bl, [st_fcode]

@@ -739,6 +739,9 @@ st_pwpn:
     mov al, [st_prack]
     call st_dnum
     call st_pl0
+    mov si, st_s_ajmp + 2       ; (RR_SIMVER 85, 12.7.11.2) LODESTONE - a TRUE
+    cmp byte [st_wrec + FSW_kind], FWK_MSL | FWK_MFX_TRUE << FWK_FXSH
+    je .l4s                     ; missile: no reserve, +1 A JUMP
     mov si, st_s_rsv + 2
     call st_dcat
     mov bl, [st_psl]
@@ -1089,6 +1092,8 @@ st_s_1st:    db '1ST RACK FREE', 0
 st_s_empty:  db 'ARRIVES EMPTY', 0
 st_s_dempty equ st_s_empty + 8 ; (size pass 3: its tail)
 st_s_carr:   db 'CARRIES ', 0
+st_s_ajmp:   db '  +1 A JUMP', 0    ; (RR_SIMVER 85: LODESTONE's rack, fitted;
+                                    ; the panel's from +2, the pane's whole)
 st_s_ularge: db 'LARGE HULLS', 0
 st_s_uonce:  db 'USED ONCE', 0
 st_s_gmsn:   db 'MISSION CARGO', 0

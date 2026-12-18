@@ -703,7 +703,7 @@ def play_one(job):
                 hops=len(r.path) - 1, credits0=r.credits0, credits=r.v['credits'], systems=sysl,
                 held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new),
                 pmeet=r.pmeet, meets=r.meets, pguar=r.pguar,
-                pgsel=r.pgsel,
+                pgsel=r.pgsel, kdrops=r.kdrops,
                 pg=dict((k, r.used[k]) for k in ('pg_placed', 'pg_board', 'pg_spent', 'meet_quiet')))
 
 
@@ -733,6 +733,25 @@ def report_meets(res, title=''):
           'meetings by kind %s; the guarantee placed an encounter %d, a board row %d, spent %d; its pilot %s; '
           'quiet fires %d' % (title, met, n, 100.0 * met / max(1, n), gm, 100.0 * gm / max(1, n), by,
                               pg['pg_placed'], pg['pg_board'], pg['pg_spent'], cards, pg['meet_quiet']))
+
+
+def report_rares(res, title=''):
+    """(REGULUS-SPEC 19.10.3.3, RR_SIMVER 85) THE RARES AS LOOT: the runs
+    whose kill pods held a CORONA or a LODESTONE (rrship.kill_drop), of the
+    runs with a kill at RARE_TIER or more, and SCEPTRE's beside them"""
+    rare = {SH.weapon_item(w): SH.WEAPONS[w]['name'] for w in SH.RARE_DROP}
+    late = [r for r in res if any(t >= SH.RARE_TIER for t, _ in r.get('kdrops', ()))]
+    got = [[rare[it] for _, it in r['kdrops'] if it in rare] for r in late]
+    by = {}
+    for g in got:
+        for k in g:
+            by[k] = by.get(k, 0) + 1
+    sc = sum(1 for r in res for _, it in r.get('kdrops', ()) if it == SH.weapon_item(SH.W_SCEPTRE))
+    nk = sum(1 for r in late for t, _ in r['kdrops'] if t >= SH.RARE_TIER)
+    print('\nRARES (%s): %d of %d runs with a kill at tier %d+ had a rare in a kill pod (%.0f%%; %s); '
+          'kills there %d (%.1f a run); SCEPTREs %d' % (title, sum(1 for g in got if g), len(late),
+                                                        SH.RARE_TIER + 1, 100.0 * sum(1 for g in got if g)
+                                                        / max(1, len(late)), by, nk, nk / max(1, len(late)), sc))
 
 
 SOURCES = ('missions', 'encounters', 'pods', 'salvage', 'trade')
@@ -1344,6 +1363,7 @@ def main(argv=None):
         report_afford(res, title=title)
         report_end(res, title=title)
         report_meets(res, title=title + (', NO GUARANTEE' if o.nopg else ''))
+        report_rares(res, title=title)
         if o.json:
             with open(o.json, 'w') as f:
                 json.dump(dict(kind='play', title=title, res=res), f)

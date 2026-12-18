@@ -629,7 +629,12 @@ def weapon_card(wid, src, hide):
             "%s%s" % (link("hull", S.SHIP_NAMES[e]), (" from tier %d" % t) if t else "") for e, t in s["enemies"]) + ".")
     if wid == SH.W_SCEPTRE:
         got.append("Any kill at tier %d or more: 1 in 32 (rrship.kill_drop)." % SH.SCEPTRE_TIER)
-    if not st and not s["start"] and not s["enemies"] and wid != SH.W_SCEPTRE:
+    if wid in SH.RARE_DROP:             # (19.10.3.3, RR_SIMVER 85) rare loot
+        got.append("RARE LOOT: any kill at tier %d or more, 1 in %d (rrship.kill_drop, 19.10.3.3)."
+                   % (SH.RARE_TIER, 32 * (SH.RARE_MASK + 1) * len(SH.RARE_DROP)))
+    if wid == SH.W_LODESTONE:
+        got.append("No reserve: its rack takes a round back at each jump between systems (12.7.11.2).")
+    if not st and not s["start"] and not s["enemies"] and wid != SH.W_SCEPTRE and wid not in SH.RARE_DROP:
         got.append("No shop, loadout or drop in today's tables gives it.")
     out.append("<h4>Where it comes from</h4>" + "".join("<p>%s</p>" % g for g in got))
     out.append("</div></div></section>")

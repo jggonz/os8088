@@ -106,7 +106,7 @@ def lane_frame(h, ref, g):
 
 
 def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, vfull=False,
-            credits=0, owed=False):
+            credits=0, owed=False, lode=False):
     """Three lanes; -> None or (tick, what differed). `jfuel`: the run's
     jump tank at the start (F1, 27.3: a lane dearer than it refused NO JUMP
     FUEL; one taken strands or not at the arrival - 27.7). `vfull`: every
@@ -121,7 +121,9 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, 
     (nv_dkhide, REGULUS-SPEC 23.19.13), which rrnav.nav_packet does not
     model: that is the station screen's moment, never a flown frame. `owed`
     (a RED ARM): the set-up left owed, nv_dkhide's empty view - which must
-    part a FRAME at once"""
+    part a FRAME at once. `lode` (RR_SIMVER 85, 12.7.11.2): the CORSAIR's ALT a
+    LODESTONE with its rack EMPTY, both sides - each lane's entry gives it a
+    round back (rrnav.lode_jump), stats["lode"] the guest's rack after each"""
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
@@ -133,6 +135,9 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, 
     r = G.Run(gseed, seed=1, jfuel=jfuel, level=4)
     if track:
         N.NavView(r.st.nav).odds |= N.ODDS_TRACK
+    if lode:                            # (RR_SIMVER 85) LODESTONE fitted, empty
+        S.set_stat(r.st.pstat, S.player_stat("corsair.x.lod"))
+        r.st.pammo = [r.st.pstat.w[0].ammo, 0]
     M.put_sim(h, r.st)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
@@ -196,6 +201,8 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False, 
         box["tick"] += 1
         if ev.event:
             stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+        if lode and ev.event and ev.event[0] == "lane":     # (12.7.11.2)
+            stats.setdefault("lode", []).append(gst.pammo[1])
         if ev.refuse == N.RF_NOJFUEL:
             stats["nojfuel"] = stats.get("nojfuel", 0) + 1
         if ev.strand:
@@ -584,6 +591,26 @@ def main():
               "if not, the facts compare nothing (%r)" % (r,))
         if r:
             print("t_regulus_lanemod: red arm (facts): tick %d: %s" % (r[0], r[1][:90]))
+    # LODESTONE'S ROUND BACK A JUMP (RR_SIMVER 85, REGULUS-SPEC 12.7.11.2):
+    # the three lanes with the ALT a LODESTONE, its rack empty - the guest's
+    # rack 1, 2, 3 after each entry, the blocks equal rrnav's every tick;
+    # RED ARM: rrnav without the rule (LODE_RULE) parts a TICK at the first lane
+    ls = dict(stats)
+    r, _, _ = session(img, "cga", ls, gap=40, lode=True)
+    check(r is None and ls.get("lode") == [1, 2, 3],
+          "LODESTONE (an empty rack) takes a round back at each of three lanes' entry, "
+          "the guest's rack 1, 2, 3 (%r), the blocks rrnav.lode_jump's" % ls.get("lode"),
+          "REGULUS-SPEC 12.7.11.2: %s" % (r,))
+    N.LODE_RULE = False
+    try:
+        r, _, _ = session(img, "cga", dict(stats), gap=40, lode=True)
+    finally:
+        N.LODE_RULE = True
+    check(r is not None and "FRAME" not in r[1] and "differ" in r[1],
+          "RED ARM: rrnav without LODESTONE's rule parts the blocks at a lane's entry",
+          "if not, the rule is checked by nothing")
+    if r:
+        print("t_regulus_lanemod: red arm (lodestone): tick %d: %s" % (r[0], r[1][:90]))
     # RED ARMS
     bend = b"".join(struct.pack("<HH", *G.lane_bend(T.ADAPTERS[a])) for a in ("herc", "cga", "planar16"))
     at = img.find(bend)

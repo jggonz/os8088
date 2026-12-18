@@ -7011,7 +7011,7 @@ One row a weapon: name (10), label (3), FORM (`WT_BEAM`, `WT_GUN`,
 `WT_BOLT`, `WT_MSL`, `WT_AUTO`), mount SIZE (L 0, M 1, H 2), mass (t, in
 the hold), value (CR), the engine record (12.7.2), its RACK (= the record's
 `ammo`) and its RESERVE in racks, flags (`WF_GAUGE` 1 heat or draw, at most
-one fitted; `WF_RARE` 2 a chain's; `WF_LOOT` 4 wrecks only; `WF_LARGE` 8),
+one fitted; `WF_RARE` 2 never sold - rare kill loot since `RR_SIMVER` 85, 19.10.3.3; `WF_LOOT` 4 wrecks only; `WF_LARGE` 8),
 the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 9.2, 9.6, 10.3, 12.5) unless the row says otherwise.
 
@@ -7031,9 +7031,9 @@ the shop tier, a round's price. Numbers are the plan's first pass (its 2.x,
 | 12 | PALL | missile M | 30/72/0/32, speed 26, life 200, lock 18, split +7/-8 | 2 x 4 | EMP |
 | 13 | CRESSET | beam M | 3/6/4/8, area 40, heat 12, split +2/0; POWER step 2 (81) | - | HEAT |
 | 14 | ARBALEST | beam M | 6/18/1/32, area 10, full draw 64, pierce cap 128 (cool and area first-pass, no plan figure); POWER step 10, RATE on the draw too (81) | - | DRAW |
-| 15 | CORONA | beam M, rare | energy / 4 + dmg (0; POWER step 14) /180/120/16 (energy / 8 on 200, no POWER, until 81) | - | NOVA |
+| 15 | CORONA | beam M, rare loot (19.10.3.3), value 600 | energy / 4 + dmg (0; POWER step 14) /180/120/16 (energy / 8 on 200, no POWER, until 81) | - | NOVA (drawn as its burst, 12.7.11.3) |
 | 16 | SCEPTRE | beam M, loot | 3/8/10/20, all round | - | ARC |
-| 17 | LODESTONE | missile M, rare | 50/48/0/40, speed 26, life 254, lock 18 | 3, no reserve (a round back a jump) | TRUE |
+| 17 | LODESTONE | missile M, rare loot (19.10.3.3), value 600 | 50/48/0/40, speed 26, life 254, lock 18 | 3, no reserve: a round back each jump (12.7.11.2, `RR_SIMVER` 85) | TRUE |
 | 18 | THISTLE | auto L | 1 to a ship inside 800 hu (`area` x 16), a missile inside `range` x 128 killed under `lead` 208/256, cool 18, 6 energy | - | (the UTILITY's numbers) |
 
 ROOK's and LODESTONE's life is 254, not the plan's 255 (a missile's life is
@@ -7194,7 +7194,7 @@ derives) - a raise is `min(top, max(v x num / 8, v + g))`, a cut
 `stn_upfit`, `rd_upfit`): a grade that cannot have room, and a stat the
 weapon's rule never READS - EFFICIENCY under 3 energy a shot (ARBALEST's
 1), MAGAZINE with no reserve (LODESTONE: its rule is a round back a
-jump), a BREAKER on a nibble over 4 (none today but PALL's, refused
+jump, 12.7.11.2), a BREAKER on a nibble over 4 (none today but PALL's, refused
 already), POWER on CORONA (the NOVA's damage was its energy / 8 alone;
 taken since `RR_SIMVER` 81, 12.7.5.4: energy / 4 + the `dmg` POWER grows) and
 FOCUS on an ARC, a BURST or the NOVA (WARDEN, SCEPTRE, FOWLER, CORONA:
@@ -7464,7 +7464,7 @@ gun's running cost, more for a missile's special - and under RR_SIMVER
 | PALL | 1,800 (round 150) | 500 (25) | **550 (40)** |
 | CRESSET | 1,300 | 400 | **500** |
 | ARBALEST | 1,500 | 650 | **750** |
-| CORONA, LODESTONE | 0 | 0 | **0** (a chain's) |
+| CORONA, LODESTONE | 0 | 0 | **0** (a chain's; **600** each since `RR_SIMVER` 85 - rare loot, 19.10.3.3) |
 | SCEPTRE | 2,800 | 2,400 | **2,500** |
 
 ROOK's round is under the plan's 60: at 60 a fight's two cost 120 CR,
@@ -7945,8 +7945,8 @@ since `RR_SIMVER` 81) and cool 0: ALL the energy is spent, the damage
 enemy when it is inside `range x 128` (2 km) in ANY direction (no aim, no
 fall-off; the record's pierce and split), and every ENEMY MISSILE whose
 position is inside `range x 128` on each axis is spent (`EV2_FIZZLE`;
-`rrsim.nova`, FLT's `fl_nova`). Drawn, for now, as a beam's two lines (the
-plan's burst of lines is a look for A6, when CORONA is given).
+`rrsim.nova`, FLT's `fl_nova`). Drawn as a BURST OF LINES round the ship
+since `RR_SIMVER` 85 (12.7.11.3; a beam's two lines until then).
 
 **PAIR** (a missile's `fx` 1, STARLING): a launch that succeeded launches a
 SECOND missile `PAIR_DX` (32 hu) to the right, the same velocity, life and
@@ -7962,10 +7962,10 @@ before A5. Its split +7/-8 is A1's: shields only.
 **TRUE** (`fx` 3, LODESTONE): a missile whose owner's alt is TRUE takes NO
 decoy draw when a flare is dropped - no flare decoys it, and the generator
 moves one draw less. LODESTONE's other rule, a round back each jump, is
-NAV's and A6's (given with the chain). *(The arms audit, 2026-12-18: NOT
-BUILT - nothing gives a round back at a jump, and no chain gives a
-LODESTONE or a CORONA (`WF_RARE`: never sold, given by no encounter or
-mission; the Skirmish's G reaches CORONA alone). The owner's to decide.)*
+NAV's: BUILT at `RR_SIMVER` 85 (12.7.11.2). *(The arms audit, 2026-12-18,
+found it not built and the two rares given by nothing; the owner the same
+day: "CORONA and LODESTONE become RARE LOOT" - both drop from late kills,
+19.10.3.3, and LODESTONE's round back a jump is 12.7.11.2.)*
 
 **The racks' refill** (plan 10.3; `rrsim.reload`, FLT's `fl_reload`): at
 the END of a tick (FLT's link, after the checkpoint copy, as `EVT_ROUTE`),
@@ -8049,6 +8049,57 @@ mean because a locked VIGIL draws no lines for 5.3 s in every 10; its worst
 tenth is +7.7k (R3D's lines +3.5k and the HUD +3.8k: the gauge's bar and
 label redrawn as the heat moves). DRAW, NOVA, PAIR, EMP and TRUE are events
 (a release, a shot every 5 s, a launch, a hit, a flare): not measured apart.
+
+#### 12.7.11.2 LODESTONE's round back a jump (`RR_SIMVER` 85, 2026-12-18)
+
+*The weapons plan's 28 ("regains one round each jump (no station
+needed)"), never built until the owner made the two rares LOOT (19.10.3.3).*
+At a LANE's ENTRY - the jump between systems, the one a run counts
+(`RRRN_JUMPS`, `RRMT_JUMP`) - the ALT mount whose record's kind is a TRUE
+missile (`WK_MSL | WK_MFX_TRUE << WK_FXSH`: LODESTONE, and missiles sit on
+the ALT alone) and whose rack (`pammo[1]`) is short of its record's `ammo`
+(3: MAGAZINE is refused on it) takes ONE round. No reserve is read or
+spent: LODESTONE has none. An in-system jump gives nothing (a few hops a
+system would refill it for free). It is NAV's tick, so in the block and
+the recording: `rrnav.lode_jump` (normative; `LODE_RULE` its red arm's
+switch), NAV's `nv_t_lane0` (rrlane.inc, +20 bytes); the economy model
+(`rrplay.Run.travel`) the same. **The panels**: a fitted LODESTONE's rack
+line reads `RACK a/3  +1 A JUMP` in place of the reserve - the PARTS pane
+(`rrship.slot_pane`, STN's `st_pane`) and the detail panel
+(`rrship.panel_lines`' fitted rack, STN's `.l4`) - STN +38 bytes (the
+word, `st_s_ajmp`, shared). `t_regulus_lanemod`: three lanes with an
+empty LODESTONE - the guest's rack 1, 2, 3 after each entry and the blocks
+`rrnav`'s every tick; RED ARM: `rrnav` without `LODE_RULE` parts the
+blocks at the first entry.
+
+#### 12.7.11.3 CORONA's look: the NOVA's burst (`RR_SIMVER` 85, 2026-12-18)
+
+The weapons plan's look for the NOVA ("the death burst's lines, 4
+frames") is BUILT with the machinery the player's own death already has:
+FRAME sees a NOVA fire when a mount whose record is a NOVA beam had its
+COOLDOWN RISE since the last FRAME (a cooldown only falls unless the mount
+fires, and the NOVA's 180 ticks outlast any packet's), keeping each
+mount's `pcool` in its scratch (`SC_npc`); the tick it was seen
+(`SC_ndt`) starts a BURST - `fx_burst` at `(0, 0, PD_Z)`, the death
+burst's six (`FX_NFRAG`) fragment lines flying out past the glass for
+`EXPL_T` (48) ticks and its fireball mark for the first 16 (`FX_CORE`),
+seeded by that tick so no two look alike - and that FRAME
+draws NO beam lines for the player (a NOVA has no aim; a gun fired in the
+same packet loses its two lines for that one frame). Cosmetic (FLT's
+FrameState), but frame-exact: `rrsim.frame_nova` and `frame_things` are
+normative (`NOVA_LOOK` the red arm's switch), FLT's `fl_nvsee` and
+`fl_fthings` (+96 bytes; the scratch +5: `SC_npc`, `SC_ndt`, `SC_nvf`,
+STATE 10,531 -> 10,536 of 10,544). The lines are the existing scene
+lines (8 at most, the crosshair's two first), drawn by R3D as any line,
+so `regulusexact` needs no scene of its own. **Frame cost**: a burst's
+lines are R3D's line cost - six lines for the ~24 frames a burst plays,
+every 5 s at best (the NOVA's cool), exactly one kill's explosion, which
+replaces the two beam lines of the shot; FRAME's own detect (`fl_nvsee`)
+is a two-pass loop of a few compares a frame (about 150 cycles,
+predicted from its 24 instructions - not measured).
+`regulusframe` flies a CORSAIR with a CORONA on its gun (the prelude's
+primary fires four NOVAs in 400 frames): "a nova's burst" must be seen and
+`frame_publish` without `NOVA_LOOK` must part from the guest's.
 
 ### 12.7.12 ARMS A3u: the utilities' effects (`RR_SIMVER` 31, `RR_ABI` 69)
 
@@ -23327,7 +23378,9 @@ model in `tsrc`, and what it holds stays a pure function of the pod, worked
 out outside the tick (`rrship.kill_drop`, SCR's `nv_kcargo`): with `d =
 (tseed >> 5) & 31`,
 
-- SCEPTRE when the tier is 5 or more and `d` is 31 (1 in 32);
+- SCEPTRE when the tier is 5 or more and `d` is 31 (1 in 32); *(since
+  `RR_SIMVER` 85, d 30 at the same tiers is CORONA's or LODESTONE's -
+  19.10.3.3)*
 - else ONE of the dead row's two weapons at its tier (`enemy_fit`, the mount
   `tseed` bit 10) when `d < 4 + ((tier + 1) >> 1)` - 1 in 8 at tier 0, 1 in 4
   at tier 7 (plan 3.3's proposal);
@@ -23397,6 +23450,59 @@ twice in `nv_kcargo` - SCR image +22 bytes. Outside the tick (the pod's
 contents are worked out by SCR), so no `RR_SIMVER`; nothing saved, so no
 save version. `t_regulus_drop` sweeps every tier and parts with
 `rl_kdch` put back to the old odds and count.
+
+#### 19.10.3.3 The rares as loot: CORONA and LODESTONE (2026-12-18, `RR_SIMVER` 85)
+
+*Amends 19.10.3.* The arms audit (2026-12-18) found the two `WF_RARE`
+weapons given by nothing - never sold, no chain, no encounter, no mission;
+the Skirmish's G alone reached CORONA. The owner, the same day: *"CORONA
+and LODESTONE become RARE LOOT."* They drop from KILL PODS beside SCEPTRE,
+in the same pure function of the pod (`rrship.kill_drop`, SCR's
+`nv_kcargo`), with `d = (tseed >> 5) & 31` as before:
+
+- SCEPTRE when the tier is 5 or more and `d` is 31 (unchanged, 1 in 32);
+- **a RARE when the tier is `RARE_TIER` (5, SCEPTRE's) or more, `d` is
+  `RARE_D` (30 - under no tier's `DROP_CH`, so no weapon or utility drop
+  is taken from) and `(tseed >> 11) & RARE_MASK` is 0 (`RARE_MASK` 1):
+  CORONA, or LODESTONE when `tseed` bit 10 is set** - 1 in 64 a late kill
+  for either, 1 in 128 each. The bits are the cargo's and the
+  candidate's, free in this branch;
+- else as 19.10.3.1 and 19.10.3.2 say.
+
+**Measured** (`rrecon play -n 100 --honest --buy --goods 2 --pilot
+person-c`, the honest WREN that fights every interception, galaxies 1-100,
+every run reaching REGULUS): 19.0 kills a run at tier 5 or more; **27 of
+100 runs had a rare in a kill pod** (17 LODESTONE, 16 CORONA, 33 in all)
+- about one run in four, the coordinator's "one of the two in ~1 of every
+3-4 runs that reach the late columns". The model before the run predicted
+25% (`1 - (63/64)^k` over each run's late kills: `RARE_MASK` 0 would be
+43%, 3 14%). SCEPTRE 57 both ways; the bank's mean 4,198 -> 4,214 CR (the
+resale). A person who flees or parleys kills fewer and sees fewer: the
+honest bot is the ceiling. `rrecon play` prints the line (`RARES`).
+
+**Their value** (it was 0, "unsellable"): the price rule's - CORONA
+**600** (FLINT's 400 x its at-its-tier ratios' mean, 1.52 / 1.56 / 1.29
+= 1.46, rounded to 50), LODESTONE **600** (the best missile, unflared and
+a round back a jump: over PALL's 550, under ROOK's 700). Still `WF_RARE`:
+in no shop's pool, so only RESALE reads it - a station pays its band's %
+of 600 like any equipment, under the cheapest buy (19.18.16.2's rule holds:
+`price_cross` sees both), and a pod's scan values one at 600.
+
+Outside the tick (SCR works a pod's contents out), so the drop alone needs
+no `RR_SIMVER`; 85 is LODESTONE's round back a jump (12.7.11.2) and
+CORONA's burst (12.7.11.3). Nothing saved changes: no save version, no
+`RR_ABI`. **Bytes**: SCR image 32,086 -> **32,087 (+1)** - the rare branch
+(+12: SCEPTRE's compare made `jb`/`ja` round d 30 and 31, the mask and
+bit 10 one `and`, one compare, `shr`, `add`), paid for by `nv_kcargo`'s
+cargo index and `nv_pline`'s mass each an `xlat` (-4, -4), the cargo
+index's `and ax, 0FF07h` an `and al, 7` (-1) and `nv_breach`'s `and bx,
+0FFFh` before a shift of 4 that drops those bits itself (-4); slot M3's
+34,816 unchanged (3 idle). `t_regulus_drop`'s sweep takes d 30 with every
+mask and bit-10 case, must see both rares at tier 5 up and never under it,
+and parts with the reference without the rule (`RARE_RULE`) and with the
+guest's `cmp al, RL_RARED` doctored; `t_regulus_ship` holds the values
+(600, 600), a station's price for each above 0 and under its buy, both in
+no shop's pool, and parts with CORONA's value put back to 0.
 
 #### 19.10.4 The pod on the radar, and the tow (`RR_ABI` 95)
 

@@ -518,9 +518,8 @@ nv_breach:
     mov cx, 9E37h
     mul cx                      ; AX = k x 9E37h (its low word)
     mov bx, [es:RRST_RUN + RRRN_JUMPS]
-    and bx, 0FFFh
-    mov cl, 4
-    shl bx, cl
+    mov cl, 4                   ; ((jumps & 0FFFh) << 4: the shift drops
+    shl bx, cl                  ; the top nibble itself - RR_SIMVER 85's bytes)
     xor ax, bx
     xor ax, [es:RRST_RUN + RRRN_GSEED]
     push ax
@@ -857,7 +856,8 @@ nv_ptake:
 ; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed, BL its tloot
 ; (LOOT_KILL | the tier), BH its tsrc (the hull's model) -> AL = the item, AH
 ; = the count. A5's DROP first (rrship.kill_drop: d = (tseed >> 5) & 31 -
-; SCEPTRE at tier 5 up when d is 31, else, when d < the tier's chance
+; SCEPTRE at tier 5 up when d is 31, CORONA or LODESTONE (bit 10) when d
+; is 30 and (tseed >> 11) & RL_RAREM is 0 (19.10.3.3), else, when d < the tier's chance
 ; (rl_kdch's bits 2-7, 19.10.3.2), one thing the dead row carries at its
 ; tier - its two weapons and, from its tier, its utility (rl_kutil,
 ; 19.10.3.1) - candidate (tseed >> 10) mod their number), else
@@ -874,11 +874,21 @@ nv_kcargo:
     and al, 31                  ; AL = d
     mov ah, bl
     and ah, 7                   ; AH = the tier
+%if RL_RARETIER != RL_SCPTIER || RL_RARED != 30 || RL_RARE1 != RL_RARE0 + 2
+ %error "nv_kcargo: the rares are SCEPTRE's tier, the d below its 31, two ids apart"
+%endif
     cmp ah, RL_SCPTIER
     jb .r
-    cmp al, 31
-    jne .r
-    mov al, RL_SCEPTRE
+    cmp al, RL_RARED            ; (19.10.3.3, RR_SIMVER 85) d 30 or 31 at
+    jb .r                       ; tier 5 up: 31 SCEPTRE, 30 THE RARES -
+    mov al, RL_SCEPTRE          ; (tseed >> 11) & RL_RAREM 0, else the
+    ja .w                       ; cargo (.c: d is under no tier's chance),
+    mov al, dh                  ; and CORONA, or LODESTONE by bit 10 (AL
+    and al, (RL_RAREM << 3) | 4 ; 0 or 4 when no mask bit: one compare)
+    cmp al, 4
+    ja .c
+    shr al, 1
+    add al, RL_RARE0
     jmp short .w
 .r:
     push bx                     ; (19.10.3.2) CL = the tier's chance: rl_kdch's
@@ -946,14 +956,13 @@ nv_kcargo:
     and ah, [rl_kdch + bx]
     pop bx
     inc ah                      ; AH = the count
-    and ax, 0FF07h              ; AL = KILL_ITEMS' index
+    and al, 7                   ; AL = KILL_ITEMS' index
     test bl, RL_LOOTCIV         ; (22.15.8) a CIVIL kill: the second row,
     jz .c1                      ; RL_CIVMORE units more
     add ax, (RL_CIVMORE << 8) | 8
 .c1:
-    mov bl, al
-    xor bh, bh
-    mov al, [rl_kitem + bx]
+    mov bx, rl_kitem            ; (RR_SIMVER 85's bytes: xlat, -4)
+    xlatb
     push ax
     call nv_istack
     pop ax
@@ -1346,9 +1355,8 @@ nv_pline:
     inc di
     pop ax
     push ax
-    mov bl, al
-    xor bh, bh
-    mov al, [rl_imass + bx]
+    mov bx, rl_imass            ; (RR_SIMVER 85's bytes: xlat, -4)
+    xlatb
     mul ah
     call nv_sdec
     mov word [di], 'T '         ; (17.12.3) its VALUE: count x the bare

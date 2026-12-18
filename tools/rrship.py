@@ -103,11 +103,11 @@ FX_BURST = 5    # FOWLER: FX_ARC's cone tested at once, a burst of dots (A2)
 # ...missiles:
 FX_PAIR = 1     # STARLING: two at a press, each its own decoy draw (A3)
 FX_EMP = 2      # PALL: shields, a stalled recharge, energy taken (A3)
-FX_TRUE = 3     # LODESTONE: no flare decoys it; a round back each jump (A3/A6)
+FX_TRUE = 3     # LODESTONE: no flare decoys it; a round back each jump (A3; RR_SIMVER 85)
 # a weapon's FLAGS
 WF_GAUGE = 0x01     # a GAUGE weapon (heat or draw: the cockpit's shared gauge,
                     # RRSX_GAUGE 2-4) - at most one fitted (plan 12.5)
-WF_RARE = 0x02      # a mission chain's reward, never sold (CORONA, LODESTONE)
+WF_RARE = 0x02      # never sold: rare kill loot (CORONA, LODESTONE; 19.10.3.3)
 WF_LOOT = 0x04      # never in a shop: wrecks only (ROOK, PALL, SCEPTRE)
 WF_LARGE = 0x08     # the large hulls only (THISTLE)
 # where the numbers are a FIRST pass with no plan figure behind them the row
@@ -200,11 +200,17 @@ WEAPONS = [
     # CORONA - `energy` the least it fires on (120; 200 until RR_SIMVER 81,
     # B4); its damage energy / 4 plus `dmg` (rrsim.NOVA_SH; / 8 until 81),
     # which POWER grows
-    _w('CORONA', 'COR', WT_BEAM, SZ_M, 5, 0, S.W(_B, 0, 180, 120, 16, fx=FX_NOVA), flags=WF_RARE,
+    # (RR_SIMVER 85, 19.10.3.3: RARE LOOT, the owner's 2026-12-18 - a value
+    # at last, its resale: the rule, FLINT's 400 x its at-its-tier ratios'
+    # mean 1.46 (1.52 / 1.56 / 1.29), rounded to 50; 0 until then)
+    _w('CORONA', 'COR', WT_BEAM, SZ_M, 5, 600, S.W(_B, 0, 180, 120, 16, fx=FX_NOVA), flags=WF_RARE,
        pstep=14),
     _w('SCEPTRE', 'SCP', WT_BEAM, SZ_M, 4, 2500, S.W(_B, 3, 8, 10, 20, lead=255, fx=FX_ARC),
        flags=WF_LOOT, tier=5),
-    _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
+    # LODESTONE (RR_SIMVER 85, rare loot): 600 - the best missile (kill speed
+    # 8.0 at tier 1 against LURCHER's 7.2), unflared, a round back each jump
+    # (12.7.11.2): over PALL's 550, under ROOK's heavy 700; 0 until then
+    _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 600,
        S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
     # THISTLE - flak, a UTILITY's numbers (no mount takes an AUTO): 1 to a
     # ship inside `area` x 16 hu (800, 400 m), a missile inside `range` x 128 (1,024 hu, 512 m)
@@ -3358,6 +3364,18 @@ KILL_MASK = (3, 3, 3, 1, 1, 1, 0, 0)
 assert len(DROP_CH) == len(KILL_MASK) == 8 and max(DROP_CH) < 32 and all(m in (0, 1, 3) for m in KILL_MASK)
 SCEPTRE_TIER = 5
 DROP_RULE = True        # (a red arm's switch)
+# THE RARES' DROP (REGULUS-SPEC 19.10.3.3, RR_SIMVER 85; the owner, 2026-12-18:
+# "CORONA and LODESTONE become RARE LOOT"): at tier RARE_TIER or more, d
+# RARE_D (the value beside SCEPTRE's 31, which no tier's DROP_CH reaches)
+# and (tseed >> 11) & RARE_MASK 0, a kill's pod holds RARE_DROP[(tseed >>
+# 10) & 1] - CORONA or LODESTONE, each 1 in 32 x (RARE_MASK + 1) x 2 a kill.
+# The bits are the cargo's and the candidate's, free in this branch
+RARE_TIER = 5
+RARE_D = 30
+RARE_MASK = 1
+RARE_DROP = (W_CORONA, W_LODESTONE)
+RARE_RULE = True        # (a red arm's switch: the rares not dropped)
+assert all(DROP_CH[t] <= RARE_D < 31 for t in range(RARE_TIER, 8)) and RARE_MASK < 32
 _MODEL_ROW = {S.ENEMY_SHIPS[n]['model']: i for i, n in enumerate(S.SHIP_NAMES)}
 
 
@@ -3378,6 +3396,8 @@ def kill_drop(tsrc, tier, tseed):
     d = (tseed >> 5) & 31
     if tier >= SCEPTRE_TIER and d == 31:
         return weapon_item(W_SCEPTRE)
+    if RARE_RULE and tier >= RARE_TIER and d == RARE_D and not (tseed >> 11) & RARE_MASK:
+        return weapon_item(RARE_DROP[(tseed >> 10) & 1])
     e = _MODEL_ROW.get(tsrc)
     if e is None or d >= DROP_CH[tier & 7]:
         return 0
@@ -4327,7 +4347,8 @@ def slot_pane(v, sl, form='lo'):
         r = WEAPONS[f[0]]
         L = [_lr(r['name'], WT_NAMES[r['form']] + ' ' + SZ_NAMES[r['size']], w)]
         if f[2]:
-            L.append('RACK %d/%d  RSV %d/%d' % (sh['ammo'][sl], f[2], sh['rsv'][sl], reserve(f[0], f[1], f[2])))
+            L.append('RACK %d/%d  +1 A JUMP' % (sh['ammo'][sl], f[2]) if f[0] == W_LODESTONE else
+                     'RACK %d/%d  RSV %d/%d' % (sh['ammo'][sl], f[2], sh['rsv'][sl], reserve(f[0], f[1], f[2])))
     elif sl in (SL_UT1, SL_UT2):
         u = util_now(v, sl - SL_UT1)
         if not u:
@@ -6442,7 +6463,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             L.append(_pl('RACK %d' % rack, 'CARRIES %d' % rnd if rnd else 'ARRIVES EMPTY', w))
         else:
             sh = v['ship']
-            L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
+            L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack),     # (RR_SIMVER 85:
+                         '+1 A JUMP' if wid == W_LODESTONE else 'RSV %d' % sh['rsv'][sl], w))  # 12.7.11.2)
         fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
         L.append(_pl(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''),
                      'DPS %s' % _tenths(wdps(wid, ups, hc)), w))
@@ -7082,6 +7104,9 @@ def emit_load(outdir):
          'rl_kdch: db %s' % ', '.join(str(c << 2 | m) for c, m in zip(DROP_CH, KILL_MASK)),
          'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
+         # (19.10.3.3, RR_SIMVER 85) the rares: tier, d, mask, the two weapons
+         'RL_RARETIER equ %d' % RARE_TIER, 'RL_RARED equ %d' % RARE_D, 'RL_RAREM equ %d' % RARE_MASK,
+         'RL_RARE0 equ %d' % RARE_DROP[0], 'RL_RARE1 equ %d' % RARE_DROP[1],
          'rl_kmodel: db %s' % ', '.join(str(_MODEL_ROW.get(m, 0xFF))   # (A5: a hull's
                                        for m in range(max(_MODEL_ROW) + 1)),   # row)
          # (size pass) a row's tier its two mounts' weapons as nibbles: mount
@@ -7201,6 +7226,7 @@ def emit_arms(outdir):
     rec, wr, ur, cf = arms_bytes()
     L = ['; rrarms.inc - generated by tools/rrship.py emit-fence (REGULUS-SPEC 12.7.7). DO NOT EDIT.',
          'RRW_N equ %d' % W_N, 'RRU_N equ %d' % U_N, 'RRW_EMPTY equ %d' % W_EMPTY,
+         'RRW_LOD equ %d' % W_LODESTONE,     # (RR_SIMVER 85: the pane's +1 A JUMP)
          'RRU_EMPTY equ %d' % U_EMPTY, 'RRW_RECSZ equ %d' % S._size(S.WEAPON22),
          'RRW_ROWSZ equ %d' % struct.calcsize(ARMS_W_FMT), 'RRU_ROWSZ equ %d' % struct.calcsize(ARMS_U_FMT),
          'RRC_FITSZ equ %d' % (len(cf) // CLASS_N), 'RRUP_VALUE equ %d' % UP_VALUE,

@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 83          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 85          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -731,6 +731,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    points from rrnav.jump_min - max(SEG_TICKS,
                         #    3/8 of the ticks) - and a SHORT's stand-off
                         #    reached before it fires at it (rrenc.stand_fires)
+                        # 84: (another branch's: RATE refused on missiles,
+                        #    RANGE lengthens player bolts, ...)
+                        # 85: THE RARES AS LOOT (REGULUS-SPEC 19.10.3.3, the
+                        #    owner 2026-12-18): LODESTONE's round back a jump
+                        #    (rrnav.lode_jump, 12.7.11.2) - NAV's lane entry;
+                        #    and CORONA's NOVA drawn as its BURST (frame_nova,
+                        #    12.7.11.3 - FLT's FrameState, cosmetic)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -8196,6 +8203,9 @@ def frame_things(st, fs, fev, g, add, marks, fields=None):
             fd_field(st, th, c, g, fields)  # (2026-12-18, 12.10.9) EMPTY: not drawn
         if th.tflags & TF_ANIM:
             fx_salv(st, th, g, add)
+    a = (st.tick - fs.ndt) & 0xFFFF     # (RR_SIMVER 85, 12.7.11.3) THE NOVA'S
+    if a < EXPL_T:                      # BURST: the death burst's lines at
+        fx_burst([0, 0, PD_Z], a, fs.ndt, g, add, marks)    # PD_Z, seeded by its tick
     if fev & EV_P_DEAD:
         fs.pdt = st.tick
     a = (st.tick - fs.pdt) & 0xFFFF
@@ -8228,6 +8238,31 @@ class FrameState:
         self.uprev = [0, 0]             # ...each utility slot's `utim`
         self.jc = 0                     # ...the jammed runner's choice (RRUN_*)
         self.unote = self.unoten = 0    # ...the utility NOTE, frames it is held
+        self.npc = [0xFF, 0xFF]         # (RR_SIMVER 85) each mount's pcool the last
+        self.ndt = -EXPL_T & 0xFFFF     # FRAME saw; the tick a NOVA was seen
+
+
+NOVA_LOOK = True        # (a red arm's switch: the NOVA drawn as a beam's two lines)
+NOVA_KIND = WK_BEAM | WK_FX_NOVA << WK_FXSH
+
+
+def frame_nova(st, fs):
+    """CORONA'S NOVA SEEN (RR_SIMVER 85, REGULUS-SPEC 12.7.11.3): a mount whose
+    record is a NOVA beam fired since the last FRAME exactly when its
+    cooldown ROSE (a cooldown only falls, a tick at a time, unless the mount
+    fires; its 180 ticks outlast any packet's). Every FRAME keeps each
+    mount's pcool (fs.npc); a NOVA seen sets fs.ndt, the burst's tick and
+    seed (frame_things), and its frame draws no beam lines. -> seen."""
+    seen = False
+    for n in (0, 1):
+        c = st.pcool[n]
+        if (NOVA_LOOK and st.pstat.w[n].kind & (WK_MASK | WK_FXMASK | WK_GUN) == NOVA_KIND
+                and c > fs.npc[n]):
+            seen = True
+        fs.npc[n] = c
+    if seen:
+        fs.ndt = st.tick
+    return seen
 
 
 def egun_only(st):
@@ -8586,10 +8621,11 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
                 if not mklines:
                     continue
             add(ln, ink)
+        nova = frame_nova(st, fs)       # (RR_SIMVER 85) CORONA's NOVA seen
         if fev & (EV_P_BEAM | EV_E_BEAM):
             e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g)
             bm = [w for w in ps.w if wk(w) == WK_BEAM and not w.kind & WK_GUN]
-            if fev & EV_P_BEAM and bm:
+            if fev & EV_P_BEAM and bm and not nova:     # (RR_SIMVER 85: a NOVA's look is its burst)
                 t = list(e) if e and fev & EV_P_BEAM_HIT else [x0, y0]
                 if HEAT_ONE and all(fxof(w) == WK_FX_HEAT for w in bm):
                     # (A4, RR_ABI 79; plan 1.4) a HEAT beam - VIGIL held,

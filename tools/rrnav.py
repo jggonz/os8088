@@ -2952,6 +2952,22 @@ def depart(st):
     st.lfc = st.lfs = 0
 
 
+LODE_RULE = True        # (a red arm's switch: LODESTONE's round back a jump)
+LODE_KIND = S.WK_MSL | S.WK_MFX_TRUE << S.WK_FXSH
+
+
+def lode_jump(st):
+    """LODESTONE'S ROUND BACK A JUMP (RR_SIMVER 85, REGULUS-SPEC 12.7.11.2;
+    WEAPONS-PLAN 28: "regains one round each jump (no station needed)"): at
+    a LANE's entry (the jump between systems, the one a run counts), the
+    ALT mount whose record's kind is a TRUE missile (LODESTONE: missiles sit
+    on the ALT alone) and whose rack is short of its record's `ammo` takes
+    one round. No reserve is read - LODESTONE has none."""
+    w = st.pstat.w[1]
+    if LODE_RULE and w.kind == LODE_KIND and st.pammo[1] < w.ammo:
+        st.pammo[1] += 1
+
+
 class NavEv:
     """What a tick says besides its state: the mode row asked for (the spine's,
     RRSV_MODEREQ), a refusal (a note and a tone: cosmetic), an interception,
@@ -3090,6 +3106,7 @@ def nav_tick(st, sy, inp):
         depart(st)                      # 18.20): the door's request, before N, J,
         if nv.flags & NVF_FUEL:         # the offer
             nv.jfuel -= lane_jcost(nv)  # (27.3.1: its cost, at its entry)
+        lode_jump(st)                   # (RR_SIMVER 85, 12.7.11.2) LODESTONE's round
         nv.mode = NM_LANE
         nv.jt, nv.jn = 0, lane_ticks(nv.llen)
         nv.here = nv.sel = nv.dest = nv.tbest = 0xFF

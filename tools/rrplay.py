@@ -771,6 +771,7 @@ class Run(object):
         self.know = Know(self, omniscient)
         self.ticks, self.est_s, self.lanes, self.kills, self.jumps = 0, 0.0, 0, 0, 0
         self.used = Used(dict.fromkeys(MECHANICS, 0))
+        self.kdrops = []                    # (tier, item) a kill pod's, in order (12.7.5.6)
         self.fights, self.cols, self.sys_log = [], [], []
         self.bought, self.wanted = {}, {}
         self.trace = trace
@@ -1293,6 +1294,7 @@ class Run(object):
             ship = en['ship']
             model = S.ENEMY_SHIPS[S.SHIP_NAMES[ship & S.SPAWN_CMASK]]["model"] if (ship & S.SPAWN_CMASK) < len(S.SHIP_NAMES) else None
             it, n = SH.kill_cargo(self.rng.u16(), SH.LOOT_KILL | min(en['tier'], 7), model)
+            self.kdrops.append((min(en['tier'], 7), it))
             if it >= SH.I_ARMOURY or SH.ITEMS[it]['flags'] & SH.ITF_WEAPON:
                 self.used['weapon_drop'] += 1
             if self.policy.pick_pod(self, it, n):
@@ -1859,6 +1861,9 @@ class Run(object):
         self.msn_said()
         self.sh['jfuel'] -= c
         self.jf_add('lanes', c)
+        lo = SH.mount_now(self.v, 1)                # (RR_SIMVER 85, 12.7.11.2)
+        if lo and lo[0] == SH.W_LODESTONE and self.sh['ammo'][1] < lo[2]:
+            self.sh['ammo'][1] += 1                 # LODESTONE's round back a jump
         ln = G.lane_len(self.g, self.node, node)
         self.ticks += G.lane_ticks(ln)
         self.lanes += 1

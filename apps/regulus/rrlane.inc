@@ -149,6 +149,13 @@ nv_t_lane0:
     jmp nv_t_sel
 .go:
     call nv_depart
+    cmp byte [FS_pstat + FSS_w + FSW_SIZE + FSW_kind], FWK_MSL | FWK_MFX_TRUE << FWK_FXSH
+    jne .lo                     ; (RR_SIMVER 85, 12.7.11.2) LODESTONE's round
+    mov al, [FS_pammo + 1]      ; back a jump (rrnav.lode_jump): the ALT's
+    cmp al, [FS_pstat + FSS_w + FSW_SIZE + FSW_ammo]    ; rack short of its
+    jae .lo                     ; record's - one round
+    inc byte [FS_pammo + 1]
+.lo:
     xor ax, ax                  ; (RR_ABI 104, 19.10.5) the system's pods
     mov di, RN + RRRN_PODS      ; are left with it: the list emptied
     mov cx, RRPOD_N * RRPOD_ENT / 2

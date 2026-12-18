@@ -3,12 +3,14 @@
 REGULUS-SPEC 19.10.3): the assembled module's nv_kcargo (build's
 rrscr.bin, apps/regulus/rrpod.inc) equals rrship.kill_cargo - one thing the
 dead ship carries at its tier's odds (its two weapons and, from the tier it
-is fitted, its utility: 19.10.3.1), SCEPTRE at tier 5 up, else the cargo -
+is fitted, its utility: 19.10.3.1), SCEPTRE at tier 5 up, CORONA and
+LODESTONE at tier 5 up (19.10.3.3, RR_SIMVER 85), else the cargo -
 for every hull row, every tier and a sweep of seeds, on an 8086 emulated by
 unicorn (host only); the sweep must see a MANTLE dropped. Red arms:
 rl_kdrop zeroed in the image, rl_kutil's tiers made 0FFh (the utility never
-a candidate), and the reference without the utility (rrship.UTIL_DROP) -
-each must part.
+a candidate), the reference without the utility (rrship.UTIL_DROP), the
+reference without the rares (RARE_RULE) and the guest's rare d doctored -
+each must part; the sweep must see both rares, never under RARE_TIER.
 
 And the POD SCAN's line (REGULUS-SPEC 17.12.3): nv_pline equals
 rrship.pod_lines' text - '4 FOD  4T  100CR', the count, the label, the mass
@@ -223,7 +225,9 @@ def sweep(img, at, civs=(0, R.LOOT_CIVIL)):
                 if civ and m not in models[:2] + [7]:   # (the civil row is the
                     continue                            # cargo's: three hulls)
                 for ts in list(range(0, 2048, 23)) + list(range(2048, 65536, 251)) \
-                        + [31 << 5, (31 << 5) | 1024, 5 << 5, (2 << 10) | (1 << 5)]:   # (19.10.3.1:
+                        + [31 << 5, (31 << 5) | 1024, 5 << 5, (2 << 10) | (1 << 5),
+                           30 << 5, (30 << 5) | 1024, (30 << 5) | 2048,     # (19.10.3.3:
+                           (30 << 5) | 3072, (30 << 5) | 0xF400]:   # THE RARES) (19.10.3.1:
                     # bits 10 up, the candidate - mod 3 where a utility is one)
                     tl = R.LOOT_KILL | civ | tier
                     it, n = R.kill_cargo(ts, tl, m)
@@ -284,6 +288,35 @@ def main():
             FAILS.append("red arm: the reference with no utility drop still equals the guest")
     finally:
         R.UTIL_DROP = True
+    # (19.10.3.3, RR_SIMVER 85) THE RARES: CORONA and LODESTONE each dropped
+    # in the sweep at tier RARE_TIER up and never under it; the reference
+    # without the rule (RARE_RULE) and the guest's `cmp al, RL_RARED` doctored
+    # each part
+    rare = {R.weapon_item(w): w for w in R.RARE_DROP}
+    got = {}
+    for m in R._MODEL_ROW:
+        for tier in range(8):
+            for ts in [(30 << 5) | (b << 10) for b in range(64)] + list(range(0, 65536, 97)):
+                it = R.kill_cargo(ts, R.LOOT_KILL | tier, m)[0]
+                if it in rare:
+                    got.setdefault(rare[it], set()).add(tier)
+    if set(got) != set(R.RARE_DROP) or min(min(v) for v in got.values()) < R.RARE_TIER:
+        FAILS.append("the rares' drop: %r (want CORONA and LODESTONE, tier %d up)" % (got, R.RARE_TIER))
+    R.RARE_RULE = False
+    try:
+        if not sweep(bytes(img), at, (0,)):
+            FAILS.append("red arm: the reference with no rare drop still equals the guest")
+    finally:
+        R.RARE_RULE = True
+    pat = bytes([0x3C, R.RARE_D, 0x72])             # cmp al, RL_RARED; jb
+    k0 = img.find(pat, at)
+    if k0 < 0 or k0 > at + 80:
+        FAILS.append("nv_kcargo's `cmp al, RL_RARED` not found: no red arm")
+    else:
+        red = bytearray(img)
+        red[k0 + 1] = R.RARE_D + 1              # (31: d 30 the cargo's)
+        if not sweep(bytes(red), at, (0,)):
+            FAILS.append("red arm: with the guest's rare d doctored it still equals the reference")
     kd = label("rl_kdrop")
     for k in range(len(S.SHIP_NAMES) * 8):          # RED ARM: the table zeroed (nibbles)
         img[kd + k] = 0

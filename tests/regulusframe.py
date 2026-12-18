@@ -17,7 +17,11 @@ EV_*/EV2_* words ORed since the last packet - and THE LEAD PIP
 RRMK_PIP last in the packet, fl_pip's point equal to rrsim.lead_pip's at
 PIPS distinct places at least (each frame's MARKS compared), and
 frame_publish without the pip (PIP_RULE) or without its lead (PIP_LEAD)
-must part from the guest's.
+must part from the guest's. CORONA'S NOVA (REGULUS-SPEC 12.7.11.3,
+RR_SIMVER 85): a CORSAIR with a CORONA on its GUN mount fires the NOVA in
+the prelude; its frames draw the burst (rrsim.frame_nova, the death burst's
+lines at PD_Z seeded by the tick) and no beam lines - "a nova's burst" must
+be seen, and frame_publish without NOVA_LOOK must part from the guest's.
 
 THE LOCKSTEP: a breakpoint at the spine's rr_mailbox, which the frame loop
 calls after every FRAME - so exactly ONE frame separates two steps and the
@@ -100,6 +104,10 @@ FIGHTS = (("MASTIFF", "jalopy", 59, None, 1),
                                                     # at it - the enemy's
                                                     # tracers in the shared
                                                     # four slots)
+          ("corsair.cor", "gunship", 1, None, 0),   # (RR_SIMVER 85: CORONA's
+                                                    # NOVA BURST - the prelude's
+                                                    # primary fires it, four in
+                                                    # 400 frames, the host's sweep)
           ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
 # (RR_SIMVER 62, REGULUS-SPEC 26.10: the tier-0 enemy at 40% of its hull -
 #  ATLAS v fighter s11, corsair.fwl v raider s13 and corsair.arb v gunship
@@ -288,7 +296,8 @@ POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
                                 # "mantle" fight's shields 0 (the bot's MANTLE)
 ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE",   # (A4's red
         "TRACER_STREAK", "TRACER_INK",  # arms: frame_publish with each rule
-        "ETRACE", "EDOT_AFTER", "PIP_RULE", "PIP_LEAD")
+        "ETRACE", "EDOT_AFTER", "PIP_RULE", "PIP_LEAD",
+        "NOVA_LOOK")            # (RR_SIMVER 85: the NOVA drawn as two lines)
                                 # out, on the same block, must part from the
                                 # guest's; the tracers' two, 12.7.10.3: the
                                 # streak's only off mode 0Dh, which keeps dots)
@@ -554,6 +563,8 @@ def note(seen, ref, fev, fev2, out, fs):
             seen.setdefault("_pips", set()).add(tuple(mk[:2]))
             if len(seen["_pips"]) >= PIPS:
                 seen["lead pip places"] = len(seen["_pips"])
+    if (ref.tick - fs.ndt) & 0xFFFF < S.EXPL_T:     # (RR_SIMVER 85, 12.7.11.3)
+        add("a nova's burst")       # CORONA's NOVA: the burst's lines, no beam's
     if sx["gauge"]:                 # (RR_SIMVER 30: the gauge weapon's)
         add({S.RRGA_DRW: "gauge DRW", S.RRGA_HOT: "gauge HOT",
              S.RRGA_HOTL: "gauge HOT locked"}[sx["gauge"]])
@@ -568,7 +579,7 @@ WANT = ("player beam miss", "player beam hit", "player locked",
         "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
         "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",
         "a heat beam's one line", "enemy tracers", "both sides' tracers",
-        "a lead pip", "lead pip places") + tuple("_arm " + a for a in ARMS)
+        "a lead pip", "lead pip places", "a nova's burst") + tuple("_arm " + a for a in ARMS)
 
 
 def one(tag, machine):

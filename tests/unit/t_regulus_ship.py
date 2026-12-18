@@ -311,6 +311,27 @@ def cross_check():
     eq(bad, [], "no equipment item sells for its cheapest buy or more")
     worst = max(sl / by for it, by, sl in rows if R.ITEMS[it]['value'])
     check(worst <= 0.96, "the dearest sale is at most 96%% of the cheapest buy (%.3f)" % worst)
+    # (19.10.3.3, RR_SIMVER 85) THE RARES' RESALE: CORONA and LODESTONE are
+    # rare loot now - a value by the price rule (600 each; 0 until 85), so a
+    # station pays for one (> 0, under the cheapest buy as every item), and
+    # still RARE: in no station's shop pool
+    rr = {it: (by, sl) for it, by, sl in rows if it in (R.weapon_item(R.W_CORONA),
+                                                         R.weapon_item(R.W_LODESTONE))}
+    eq([R.WEAPONS[w]['value'] for w in R.RARE_DROP], [600, 600], "the rares' value (CORONA, LODESTONE)")
+    check(len(rr) == 2 and all(0 < sl < by for by, sl in rr.values()),
+          "a station pays for a CORONA and a LODESTONE, under its cheapest buy (%r)" % rr)
+    check(all(R.WEAPONS[w]['flags'] & R.WF_RARE for w in R.RARE_DROP)
+          and not any(w in R.shop_weapons(t) for w in R.RARE_DROP for t in range(R.TIER_MAX + 1)),
+          "the rares are WF_RARE and in no tier's shop pool")
+    ri = R.weapon_item(R.W_CORONA)                  # RED ARM: CORONA's value 0 (the
+    keep = R.ITEMS[ri]['value']                     # tree before 85) - a station
+    R.ITEMS[ri]['value'] = 0                        # pays nothing for it
+    try:
+        z = max(R.sell_price(dict(seed=sd, level=lv, band=b), ri) for sd in range(0, 256, 17)
+                for lv in (50, 200) for b in range(4))
+    finally:
+        R.ITEMS[ri]['value'] = keep
+    check(z == 0, "red arm: CORONA at value 0 sells for nothing (%d)" % z)
     R.BUY_FLOOR = R.SELL_EQ_RULE = False
     try:
         rows2, bad2 = R.price_cross()

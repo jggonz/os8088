@@ -157,7 +157,9 @@ supply and demand, prices known ahead (the INTEL contract, SPEC 21.15, and
 the SITES contract, SPEC 22, are written, not built); **non-combat
 encounters beyond the parley** (a seller, a stranded ship: row 22);
 **fuel's outcomes, F2** (drift, ADRIFT, the tanker); **the rare weapons,
-A6** (CORONA's look, LODESTONE's round back a jump); **the Crown Store's
+A6** (BUILT 2026-12-18, `RR_SIMVER` 85: CORONA and LODESTONE rare kill
+loot, LODESTONE's round back a jump, CORONA's burst - SPEC 19.10.3.3,
+12.7.11.2-3); **the Crown Store's
 real catalogue and the perks** (Q1, after missions); A4's rest (kits,
 parts swapped, the passives' readers but GLEANER's, the 8 km scan's
 tiers); the memorial screen; the full manual page (Q184). **The
@@ -497,7 +499,7 @@ story, WEAPONS-PLAN 13 per arms wave.
 | 10 | H7, THE ARRIVAL: NEW RUN and CONTINUE docked, LAUNCH, the dock opening STN's station screen; the tutorial (once a slot) and the backstory talk (once a run), H and T | SHIPS-PLAN H-S22, H-S24 to H-S26; SPEC 17.10, 18.22, 19.13.1, 19.18.6 | **BUILT** (`RR_ABI` 72, 76, 78). Not built: H on the title, the owner's own words for the talk (the dockmaster's portrait: BUILT 2026-12-09, SPEC 21.8.1) | the owner: Q56-Q61 |
 | 11 | Weapons A1: the SPLIT; LONGSHANKS, SERPENTINE, ROOK | WEAPONS-PLAN 13; SPEC 12.7.9 | **BUILT** (`RR_SIMVER` 27, `RR_ABI` 60) | - |
 | 12 | Weapons A2: the guns (tracer dots), WARDEN's and SCEPTRE's arcs, FOWLER's burst, STARLING's lock and turn | WEAPONS-PLAN 13; SPEC 12.7.10 | **BUILT** (`RR_SIMVER` 28, `RR_ABI` 61) | the owner: Q6, Q10 |
-| 13 | Weapons A3: HEAT, DRAW, PAIR, EMP, TRUE, NOVA, the racks' refill, the flares; `DRW` and `HOT` on the gauge | WEAPONS-PLAN 13; SPEC 12.7.11 | **BUILT** (`RR_SIMVER` 30, `RR_ABI` 67). Not built: LODESTONE's round back a jump, CORONA's own look (A6) | the owner: Q11, Q12 |
+| 13 | Weapons A3: HEAT, DRAW, PAIR, EMP, TRUE, NOVA, the racks' refill, the flares; `DRW` and `HOT` on the gauge | WEAPONS-PLAN 13; SPEC 12.7.11 | **BUILT** (`RR_SIMVER` 30, `RR_ABI` 67); LODESTONE's round back a jump and CORONA's own look BUILT at `RR_SIMVER` 85 (SPEC 12.7.11.2-3) | the owner: Q11, Q12 |
 | 14 | Utilities' EFFECTS (A3u), the keys U, V, B; the HUD's lamps and NOTEs | WEAPONS-PLAN 13; SPEC 12.7.12, 13.3.4 | **BUILT** (`RR_SIMVER` 31, `RR_ABI` 69; the lamps and notes `RR_ABI` 79) | the owner: Q13-Q16 |
 | 15 | Weapons A4, the PARTS: upgrades bought, weapons and utilities fitted for the fee, the ARMOURY, REARM, the derived ship flown; kits, parts swapped, the passives' readers (PANNIER, GLEANER, WARHORN, HUSH, PRIESTHOLE), the 8 km scan's tiers | WEAPONS-PLAN 11.8, 12.3, 12.8, 13; SPEC 19.18.5, 12.7.13 | PARTLY: STN's half and the flight's half BUILT (`RR_ABI` 62, 72, 79); weight as cargo only BUILT. Not built: kits (no kit items exist), parts swapped, the passives' readers, the 8 km scan's tiers | the owner: Q7, Q19, Q30 |
 | 16 | F1, FUEL: two tanks, a lane's and a jump's costs, the refusals, STRANDED, the interim guard, the instruments live, the maps' and pages' fuel lines | WEAPONS-PLAN 12.2, 13; SPEC 13.3.2, 17.8.1, 18.20.1, 19.18.4 | **BUILT** (`RR_ABI` 77, `RR_SIMVER` 35); the owner's bug (the SUB bar not refilled until LEAVE) FIXED (`RR_ABI` 82, SPEC 19.18.9); jump fuel's STOCK limited (`RR_ABI` 83, 19.18.10); 2026-12-08: the galaxy scan's `FUEL SOLD` and the tank in lanes (21.14). Not built: F2 | the owner: Q4, Q38-Q43 |
@@ -523,7 +525,7 @@ story, WEAPONS-PLAN 13 per arms wave.
 |---|---|---|---|
 | Factions and the market's depth (supply and demand), parts bought and swapped, MISSIONS at a station | 4b | SHIPS-PLAN 9 | the station record, prices by tier, BUY and SELL, OUTFIT (SPEC 19.18) |
 | F2, running out of subspace fuel: drift and ADRIFT, the distress beacon, the TANKER, the pirate's fuel drop, the gas cloud | after shops | WEAPONS-PLAN 12.2, 12.8 | F1's `nv_sdry` hook, the pods, `EVT_FUEL` reserved |
-| A6, the chains' rare weapons (CORONA's own look, LODESTONE's round back a jump) | with Phase 5 | WEAPONS-PLAN 10.6 | both in the table and in the simulation (A3) |
+| A6, the rare weapons (CORONA's own look, LODESTONE's round back a jump) - **BUILT 2026-12-18** (`RR_SIMVER` 85: rare KILL LOOT rather than a chain's, the owner's; SPEC 19.10.3.3, 12.7.11.2-3) | with Phase 5 | WEAPONS-PLAN 10.6 | both in the table and in the simulation (A3) |
 | Salvage's next steps: the loot record's PARTS / WEAPON / MODULE classes, missions, trade routes and bounties as further ways to earn (a WRECK or BELT worked is BUILT, row 26) | 4b, 5 | SHIPS-PLAN 8, 9; SPEC 12.10.4, 12.10.9 | row 26: salvage of a kill's field into SCRAP, MAGPIE and GLEANER's bonus, the recycling yard |
 | DEAD-DROP missions (a pod's loot record kept by node and put back on a return) | 5 | SHIPS-PLAN 9; SPEC 19.10 | the loot record outlives the area |
 | MISSION CARGO (an eject asks twice and cancels its mission) | 5 | SPEC 19.4 | STN's second question is built; the mission record is Phase 5's |

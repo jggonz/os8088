@@ -283,6 +283,10 @@ SCV SC_uprev, 2                     ; each utility slot's utim, the same
 SCV SC_jc, 1                        ; the jammed runner's choice (RRUN_*)
 SCV SC_unote, 1                     ; the utility NOTE held, and the frames
 SCV SC_unoten, 1                    ; left to hold it
+; COSMETIC (RR_SIMVER 85, rrsim frame_nova: CORONA's NOVA, its burst)
+SCV SC_npc, 2                       ; each mount's pcool the last FRAME saw
+SCV SC_ndt, 2                       ; the tick a NOVA was seen (its seed)
+SCV SC_nvf, 1                       ; this FRAME saw one: no beam lines
 %if FTH_N != 2
  %error "rrflt: the pod contact (fl_frame) reads things 0 and 1"
 %endif
@@ -584,6 +588,13 @@ fl_setup:
     stosw
     stosw
     stosb
+    dec ax                          ; (RR_SIMVER 85) SC_npc 0FFh each, SC_ndt
+    stosw                           ; EXPL_T ticks back: no burst
+    mov ax, -FEXPL_T
+    stosw
+%if SC_npc != SC_unoten + 1 || SC_ndt != SC_npc + 2
+ %error "the NOVA's FRAME words: the setup writes them after A4's"
+%endif
 %if SC_tprev != SC_vside + 1 || SC_uprev != SC_tprev + 1 || SC_jc != SC_uprev + 2 || SC_unote != SC_jc + 1 || SC_unoten != SC_unote + 1
  %error "A4's FRAME words: the setup clears them as one run"
 %endif
@@ -6677,6 +6688,7 @@ fl_frame:
     jae .be0
     jmp .b
 .be0:
+    call fl_nvsee                   ; (RR_SIMVER 85) a NOVA seen: SC_nvf
     ; --- the beams fired since the last packet: the player's from the
     ; view's lower corners to the enemy when it LOCKED, else to the
     ; crosshair (its true aim, the nose); the enemy's from itself to the
@@ -6696,6 +6708,8 @@ fl_frame:
     mov [SC_epj], ax                ; 1: the enemy is on the view
     test byte [SC_fev], FEV_P_BEAM
     jz .be
+    test byte [SC_nvf], 1           ; (RR_SIMVER 85) a NOVA's look is its
+    jnz .be                         ; burst (fl_fthings), not two lines
     mov al, [FS_pstat + FSS_w + FSW_kind]   ; (RR_SIMVER 28) a GUN draws
     and al, FWK_MASK | FWK_GUN              ; dots: the lines need a beam
     cmp al, FWK_BEAM                        ; that is not one
@@ -8562,6 +8576,13 @@ fl_fthings:
     cmp si, FS_thing + FTH_N * FST_SIZE
     jb .l
 .pd:
+    mov ax, [FS_tick]               ; (RR_SIMVER 85, 12.7.11.3) THE NOVA'S
+    sub ax, [SC_ndt]                ; BURST: the death burst's lines at PD_Z,
+    cmp ax, FEXPL_T                 ; seeded by the tick it was seen
+    jae .pd0
+    mov bx, [SC_ndt]
+    call .burst
+.pd0:
     test byte [SC_fev + 1], FEV_P_DEAD >> 8
     jz .pa
     mov ax, [FS_tick]
@@ -8573,15 +8594,49 @@ fl_fthings:
     sub ax, [SC_pdt]
     cmp ax, FEXPL_T
     jae .x
+    mov bx, [FS_seed]
+    call .burst
+    mov byte [SC_pdie], 1
+.x:
+    ret
+.burst:                             ; AX the age, BX the seed: a burst at
+    mov [SC_fsd], bx                ; (0, 0, PD_Z)
     xor bx, bx
     mov [SC_fc], bx
     mov [SC_fc + 2], bx
     mov word [SC_fc + 4], FPD_Z
-    mov bx, [FS_seed]
-    mov [SC_fsd], bx
-    call fl_fxburst
-    mov byte [SC_pdie], 1
+    jmp fl_fxburst
+
+; fl_nvsee - rrsim frame_nova() (RR_SIMVER 85, REGULUS-SPEC 12.7.11.3): SC_nvf
+; 1 when a mount whose record is a NOVA beam had its cooldown RISE since the
+; last FRAME (it fired), SC_ndt the tick then; SC_npc each mount's pcool now.
+; Keeps SI DI ES; clobbers AX BX CX
+fl_nvsee:
+    push si
+    xor cx, cx                      ; CL: seen
+    mov bx, FS_pstat + FSS_w
+    xor si, si
+.l:
+    mov al, [FS_pcool + si]
+    xchg al, [SC_npc + si]          ; AL: the last FRAME's, the new one kept
+    mov ah, [bx + FSW_kind]
+    and ah, FWK_MASK | FWK_FXMASK | FWK_GUN
+    cmp ah, FWK_BEAM | (FWK_FX_NOVA << FWK_FXSH)
+    jne .n
+    cmp [FS_pcool + si], al
+    jbe .n
+    mov cl, 1
+.n:
+    add bx, FSW_SIZE
+    inc si
+    cmp si, 2
+    jb .l
+    mov [SC_nvf], cl
+    jcxz .x
+    mov ax, [FS_tick]
+    mov [SC_ndt], ax
 .x:
+    pop si
     ret
 
 ; fl_fsalv - rrsim fx_salv() (RR_SIMVER 39, REGULUS-SPEC 12.10.9): the field
