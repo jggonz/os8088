@@ -276679,3 +276679,207 @@ the stream boundaries and decodes each band into its own 48 KB view of
 one reusable 384 KB claim. Failure skips the file. No course supplies code,
 pointers or executable map tokens. Release the input and scenery claims
 on leaving FSX. The Wire program and data archives share home `VOLT`.
+
+## 146. MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`)
+
+Music Wire is The Wire (§92) for music: a window that searches, browses and
+downloads ProTracker modules from **The Mod Archive** (modarchive.org)
+through a proxy on `os8088.com`, drawn in the manner of a 2004 music store
+(the brushed-metal bar, the LCD lozenge, a source list and a striped song
+list). A downloaded module opens in Tracker (§45) on **Play**.
+
+`docs/plans/MUSWIRE-PLAN.md` holds the stories, the waves and the evidence;
+`docs/HOW-MUSWIRE-WAS-BUILT.md` the diary. This section is the contract.
+
+### 146.1 The parts, and what each owns
+
+```
+ drivers/wirezone.inc        kernel (CTRL.DRV)           apps/muswire/        ../os8088-web
+ the Music link record --AL=3--> an 'N' row (26.9.6)  <--  MUSWIRE.O88  <--HTTP-- /music/v1/list
+ (ETHER.DRV, NET.DRV)          live while the driver       list, info, get        /music/v1/info
+                               is; never persisted          (The Wire's client)   /music/v1/get --> modarchive.org
+```
+
+- **The machine never talks to modarchive.org.** It speaks plain HTTP/1.0 to
+  the host The Wire uses; the proxy (`../os8088-web/src/music.js`) speaks
+  HTTPS to The Mod Archive, turns its answers into the fixed records below and
+  hands a module's bytes over with a `Content-Length`.
+- **The HTTP client IS The Wire's.** `apps/muswire/muswire.asm` `%include`s
+  `apps/thewire/wrhttp.inc` unchanged and supplies the names it reads (its
+  header lists them): a list or an info reply is fetched as the client's
+  `WK_CAT` kind (one claim, a body no longer than the claim), a module as its
+  `WK_ARC` kind, whose bytes go one at a time to a `wr_afeed` of Music Wire's
+  own - a 32-bit count, the pause that lets the UI task write a full buffer
+  to disk, and the resume. **`build/thewire.o88` is byte-identical before and
+  after this section**, which is the test that the sharing changed nothing
+  for The Wire.
+- **Host and port are The Wire's**: `SYSTEM/APPDATA/WIRE.CFG` (§92.4), read
+  the way `wrsc.inc` reads it; the PATH PREFIX is always `/music/v1/`, so one
+  file points both programs at the same server and a test disk's
+  `10.0.2.2:8092/wire/` sends Music Wire to `10.0.2.2:8092/music/v1/`.
+
+### 146.2 The HTTP profile
+
+§92.4's request exactly (`User-Agent: os8088 Wire 1.0`), and §92.4's rules for
+the reply: `Content-Length` required, no chunking, no redirect, one socket.
+Three GETs, every parameter ASCII:
+
+| path | answers |
+|---|---|
+| `/music/v1/list?src=S&p=P` and `&q=Q` | an `MWL1` list (146.3) |
+| `/music/v1/info?id=N` | an `MWI1` record (146.4) |
+| `/music/v1/get?id=N` | the module's bytes, `application/octet-stream` |
+
+`S` is one of `search` (with `q`, the user's text), `genre` (with `q`, a
+genre number from 146.5's table), `tophits`, `topscore`, `featured`, `new`,
+`random`. `P` is the page, from 1. `Q` is encoded by the machine: `A-Z a-z 0-9
+- _ .` as they are, a space as `+`, every other byte `%XX`; at most 24 typed
+characters. Every list is **4-channel-playable `.MOD` files only** - the
+proxy filters, so the machine never lists a song Tracker cannot open.
+
+An error is a status other than 200 with a short `text/plain` body the machine
+does not read: `400` a bad parameter, `404` no such module, `413` a module
+past the proxy's limit (`MW_MAXGET`, 1,048,576 bytes), `415` not a ProTracker
+module, `502`/`504` The Mod Archive failed or timed out, `503` the proxy is
+resting. The machine says `Music Wire did not answer (NNN)` for all of them.
+
+**Everything off the wire is hostile**, exactly as §92.4 says: every count is
+bounded by the claim it lands in and every text field is clamped to `0x20..0x7E`
+by the reader before it is drawn.
+
+### 146.3 `MWL1` - a list
+
+Little-endian, fixed offsets, read with `mov`:
+
+```
+HEADER, 16 bytes
+ +0   4  'MWL1'
+ +4   1  version, 1
+ +5   1  record count N, 0..40
+ +6   2  this page, from 1
+ +8   2  pages, >= 1
+ +10  2  songs in the whole result, 0 = not known
+ +12  4  zero
+
+RECORD i, 64 bytes at 16 + 64*i
+ +0   4  The Mod Archive's module id
+ +4   32 the song's title, ASCII 0x20..0x7E, NUL-padded (<= 31)
+ +36  12 the 8.3 name to save it as, upper case, NUL-padded ('ELYSIUM.MOD')
+ +48  1  rating 0..10, 0xFF not rated
+ +49  1  channels, 0 = not known
+ +50  2  size in KB, rounded up, 0 = not known
+ +52  12 the artist, NUL-padded (<= 11), empty = not known
+```
+
+The body is exactly `16 + 64*N` bytes and the reader refuses any other length
+with `Music Wire list not understood`. The 8.3 name is unique within one list.
+A title is never empty: the proxy uses the file name when the song has none.
+
+### 146.4 `MWI1` - one song
+
+```
+ +0   4  'MWI1'
+ +4   4  id
+ +8   32 title (<= 31)
+ +40  24 artist (<= 23), 'Unknown artist' when none is registered
+ +64  24 genre (<= 23), empty = none
+ +88  12 the 8.3 name, as in the list
+ +100 4  size in bytes
+ +104 4  downloads at The Mod Archive
+ +108 1  channels
+ +109 1  rating 0..10, 0xFF not rated
+ +110 1  flags: bit 0 MI_PLAY (4 channels, ProTracker), bit 1 MI_BIG (past
+          128KB, Tracker's blob - §45 - may refuse it), bit 2 MI_TOOBIG (past
+          MW_MAXGET: /get refuses it)
+ +111 1  zero
+ +112 4  favourited, count
+ +116 12 zero
+ +128 128 four lines of 32 characters - the module's song text (its sample
+          names), space-padded, 0x20..0x7E
+```
+
+Exactly 256 bytes.
+
+### 146.5 The browse table is the machine's
+
+The genres are The Mod Archive's numbers and do not change; the table is in
+the package (`mwtxt.inc`) and costs no request. Shipped: Chiptune 54, Demo
+Style 55, Electronic 1, Techno 7, Trance 71, Ambient 2, Drum & Bass 6, Video
+Game 8, Soundtrack 43, Jazz 29, Funk 32, Rock 13, Pop 12, Classical 20,
+Orchestral 50, Piano 59, Christmas 72.
+
+### 146.6 The window
+
+Title `Music Wire`. Three faces, chosen from the content box as `retro-face`
+picks them (the adapter's bits per pixel decide the palette, the box decides
+the layout):
+
+- **wide** (VGA 640x480, VESA, Hercules 720x348): the metal bar with the
+  three transport buttons, the LCD lozenge and the search field; the source
+  list (STORE, GENRES, LIBRARY); the striped song list with `Name`, `File`,
+  `Rating`; the detail strip; the status line with the page buttons.
+- **mid** (EGA 640x350): the wide face with fewer list rows and a two-line
+  detail strip.
+- **compact** (CGA 640x200): no source list - a one-line `Store:` chooser
+  beside the search field; `Name` and `Rating` only; the LCD a one-line
+  inverted bar.
+
+Colour on a 4bpp display (light grey metal, a yellow LCD, white and light-cyan
+stripes, a blue selection); black and white with dithers on a 1bpp one. Every
+text run is one `font_run` over its own ground (§6.6); a selection change
+repaints two rows, a fetch's progress repaints the LCD's bar alone.
+
+### 146.7 What each action does
+
+- **Search** (Enter in the field) and a **source-list row** fetch page 1 of
+  that list. **Prev / Next** fetch the neighbouring page.
+- **Selecting a song** fetches its `MWI1` and fills the detail strip.
+- **Download...** opens the Save chooser (§38) on `MEDIA/` with the 8.3 name,
+  then fetches `/get` into a 16KB buffer that the UI task writes out with
+  `os88wseq.inc` each time it fills (the archive pause, 146.1) - a module of
+  any size up to `MW_MAXGET` reaches the disk in pieces, with an
+  `OSAPI_FS_OP` progress bar over the whole transfer.
+- **Play** opens the downloaded file in Tracker through `OSAPI_PKG_START`'s
+  document arm (§21.5.3) - the extension names the program - downloading it
+  first, exactly as Download... does, when it has not been yet.
+- **LIBRARY > Downloaded** lists the `.MOD` files in `MEDIA/` of the volume
+  the last download went to; Play opens one.
+
+### 146.8 No driver, no network
+
+§92.9's rule: no `ETHER.DRV`/`NET.DRV` is an ordinary state, never a modal
+alert. The window opens with the LCD saying `No network`, the lists empty and
+the buttons grey, and the detail strip says what to do (`Music Wire needs
+ETHER.DRV and a network card. Control Panel > Drivers turns it on.`).
+
+### 146.9 The desktop item - a NETWORK LINK a driver adds
+
+The Wire's zone is §26.7's one driver SERVICE item, and a second is refused by
+design. Music Wire's icon is therefore a **link** (§26.8) - drawn, opened,
+moved and removed by every route a shortcut has - that a **driver** adds:
+
+- `OSAPI_DESK_ITEM` from a published driver with **`AL = 3` adds and `AL = 2`
+  removes a package link** (the record of §26.9.6's package half) instead of
+  the service item. Six bytes of resident kernel: the driver half sends AL 2
+  and 3 down the package half's path.
+- The record's mark (`+3`) is **`'N'` (`OSAPI_NET_MARK`)**, and CTRL.DRV
+  treats an `'N'` row as **the network's**: it is never written to
+  SYSTEM.CFG's shortcuts (the boot reader takes one in as a free row, so a
+  save that caught one brings nothing back); its volume is the BOOT volume
+  whatever the record said; an add whose file is not on the boot volume is
+  refused without a word (the 360KB system disk carries no `MUSWIRE.O88`, so
+  it gets no icon); an add of a row that is already there is the answer and
+  nothing else. Its remove is by its path's final component.
+- `drivers/wirezone.inc` adds `SYSTEM\MUSWIRE.O88` captioned `Music` after it
+  registers the Wire, and removes it before it withdraws. A driver whose
+  service registration was refused (the second network driver) adds nothing.
+
+So the icon appears when a network driver attaches, goes when it detaches,
+and costs a machine without one nothing at all.
+
+### 146.10 Where it ships
+
+`SYSTEM/MUSWIRE.O88` on the system disks that have room - 720KB, 1.2MB,
+1.44MB, kern_mega's, the live media - and at the root of `network360.img`.
+Not the 360KB system disk (no room, no icon: 146.9), not kern_small (no NIC).
+It is also a record on The Wire, so a 360KB machine fetches it from there.
