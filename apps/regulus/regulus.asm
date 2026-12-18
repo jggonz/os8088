@@ -1160,12 +1160,12 @@ rr_run:
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
     call rr_mcall
-    mov al, [rr_tapn]
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG   ; (no debugger: no tap, and
+    jz .nt                      ; its number is not counted - DBG comes and
+    mov al, [rr_tapn]           ; goes between frames, never inside a list)
     or al, al
     jz .nt
     inc byte [rr_tapn]
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
-    jz .nt
     mov si, [rr_lp]             ; AH = the stage just run: slot << 4 | verb
     mov ah, [si - 2]
     mov cl, 4
