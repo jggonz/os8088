@@ -227,6 +227,20 @@ quit:
     call page_zero
     ret
 .command:
+%if MODE = FSXM_CGA320
+    mov ah,al
+    or ah,20h
+    cmp ah,'c'
+    jne .other
+    inc byte [palette_index]
+    cmp byte [palette_index],PALETTE_COUNT
+    jb .apply
+    mov byte [palette_index],0
+.apply:
+    call paint_palette
+    jmp poll
+.other:
+%endif
     cmp byte [phase],2
     ja .menu
     cmp byte [phase],0

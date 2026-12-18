@@ -276608,6 +276608,9 @@ Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
 Bay. Tab cycles courses. After a finish Enter advances and R retries.
 A fast approach to a striped launch pad carries the car above traffic.
+In VOLTCGA, C cycles the display palette on the title or during play,
+including pause. The default uses bright green, red and yellow on black.
+The selection lasts until the package closes.
 VGA interpolates positions on a quarter-tick clock with pixel scrolling.
 Native XT start addresses use eight logical pixels horizontally and two
 vertically. VOLTCGA defaults to two-pixel scrolling and single-pixel car

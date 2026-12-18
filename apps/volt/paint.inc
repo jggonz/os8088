@@ -15,13 +15,38 @@
     %include "volt/art/cga.inc"
     %include "volt/art/terrain-cga.inc"
     vp_colors db 255,170,85,170,170
+    ; Bit 5 selects the ink trio, bit 4 boosts intensity. The low
+    ; nibble supplies the road and border color.
+    palette_index db 0
+    palette_choices db 10h,18h,11h,30h
+    PALETTE_COUNT equ $-palette_choices
 %endif
 
 paint_palette:
 %if MODE = FSXM_CGA320
+    xor bx,bx
+    mov bl,[palette_index]
+    mov bl,[palette_choices+bx]
+    cmp byte [adapter],VID_CGA
+    jne .bios
     mov dx,03d9h
-    mov al,30h
+    mov al,bl
     out dx,al
+    ret
+.bios:
+    ; EGA/VGA mode 4 takes its palette through the adapter BIOS.
+    push es
+    push bx
+    mov bh,1
+    mov cl,5
+    shr bl,cl
+    mov ax,0b00h
+    int 10h
+    pop bx
+    and bl,1fh
+    mov ax,0b00h
+    int 10h
+    pop es
 %elif MODE = FSXM_VGA13
     mov dx,03c8h
     xor al,al

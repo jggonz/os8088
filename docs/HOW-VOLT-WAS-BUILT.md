@@ -5,6 +5,33 @@
 The preview shows seven seconds from the Pine Pass demo. We took every
 other sample of the 60 Hz QEMU recording for this 30 fps GIF.
 
+## Choosing the color CGA palette
+
+Press **C** on the title, in a race or while paused. Each press changes
+the palette without repainting the course. The choice stays active
+until the package closes. These are four MartyPC captures of the same
+paused Pine Pass race, in cycling order.
+
+| Black (default) | Gray |
+| --- | --- |
+| ![Black road](volt/palette-0.png) | ![Gray road](volt/palette-1.png) |
+| Blue | Classic |
+| ![Blue road](volt/palette-2.png) | ![Cyan and magenta](volt/palette-3.png) |
+
+The first three choices use bright green, red and yellow. Black keeps
+the red rivals legible and yellow approximates the VGA driver's gold.
+The gray option gives the asphalt a lighter tone. The last option
+restores the original cyan, magenta and white inks. The title lettering
+and ramp arrows now use the driver's ink. The HUD colors separate
+position from ammunition.
+
+On native CGA, one write to the color-select register changes the
+display. EGA and VGA mode 4 use BIOS palette calls. The test cycles all
+four choices and compares the returned screen byte for byte. The first
+HUD pass measured 17.83 presentations/s in the Pine Pass run. Checking
+whether the car is airborne instead of redrawing the same AIR text at
+every height restored 18.02 presentations/s.
+
 ## Removing camera judder
 
 The [earlier scrolling build](https://github.com/jggonz/os8088/commit/7e030ab9fb0d0b9d856f0c58b2eaf735a056c954)
@@ -57,7 +84,7 @@ stretches at the map edge.
 
 After the first rewrite, the full-detail camera changed 15.1 times per
 second and still moved by eight pixels horizontally. The final color
-CGA recording showed 21 two-pixel moves, 134 four-pixel moves and 130
+CGA recording showed 19 two-pixel moves, 135 four-pixel moves and 130
 six-pixel moves, measured on the larger axis.
 
 Both simulations held 18.2 steps/s. MartyPC sampling used guest cycles.

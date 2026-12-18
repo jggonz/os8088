@@ -359,6 +359,9 @@ road_show:
     mov ah,[lap]
     mov dx,[place]              ; place and ammo
     mov cl,[altitude]
+    ; Only takeoff and landing change the AIR indicator.
+    neg cl
+    sbb cl,cl
     cmp ax,[road_status]
     jne .hud
     cmp dx,[road_status+2]

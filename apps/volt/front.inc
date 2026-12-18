@@ -358,9 +358,29 @@ draw_hud:
     xor di,di
 .char:
     lodsb
+%if MODE = FSXM_CGA320
+    ; Keep the tint in the spare cache byte. A pause or finish can
+    ; change the ink even when the same letter stays in the same cell.
+    mov ah,0ffh
+    cmp byte [phase],1
+    jne .ready
+    cmp di,2*(rank_digit-running-4)
+    jb .ready
+    mov ah,55h
+    cmp di,2*(ammo_digit-running-4)
+    jb .ready
+    mov ah,0aah
+.ready:
+    cmp [hud_text+di],ax
+    je .next
+    mov [hud_text+di],ax
+    mov dl,ah
+    mov dh,ah
+%else
     cmp [hud_text+di],al
     je .next
     mov [hud_text+di],al
+%endif
     push si
     sub al,32
     xor ah,ah
@@ -376,6 +396,9 @@ draw_hud:
     shl ax,1
     mov bx,ax
     mov ax,[expand+bx]
+%if MODE = FSXM_CGA320
+    and ax,dx
+%endif
     mov [hud_bits+di+L*PITCH],ax
 %assign L L+1
 %endrep
@@ -437,7 +460,11 @@ ridge_line db '02  RIDGE CUT   [TAB]',0
 play_line db 'ENTER  RACE    D DEMO',0
 drive_line db 'ARROWS DRIVE   P PAUSE',0
 fire_line db 'SPACE  FIRE    5 / LAP',0
+%if MODE = FSXM_CGA320
+exit_line db 'ESC    BACK    C COLORS',0
+%else
 exit_line db 'ESC    BACK',0
+%endif
 format_line db '2 RAMPS/LAP',0
 running db ' P1  LV'
 level_digit db '1  LAP '

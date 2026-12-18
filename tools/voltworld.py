@@ -284,6 +284,9 @@ def convert(mode,patterns):
         0,0,1,1,3,0,2,2,0,0,1,2,3,3,2,3,
         0,0,1,1,2,2,3,0,0,0,2,2,3,0,2,2],dtype=np.uint8)
     if mode=='cga':
+        # The VGA gold arrows use the same bright ink as the driver.
+        # Keep their red leading edge and leave the mono dithering alone.
+        cga[14] = 3
         return cga[src]
     mono = (cga[src]==3).astype(np.uint8).repeat(2,axis=2)
     mono[:,:,::2] |= cga[src]==1
@@ -312,7 +315,7 @@ def render(mode,patterns,maps,preview):
             img = data[index[level]].transpose(0,2,1,3).reshape(64*data.shape[1],96*data.shape[2])
             out = Image.fromarray(img)
             out.putpalette(PALETTE if mode=='vga' else bytes.fromhex(
-                '000000 55ffff ff55ff ffffff' if mode=='cga' else '000000 ffffff'))
+                '000000 55ff55 ff5555 ffff55' if mode=='cga' else '000000 ffffff'))
             out.save(f'{preview}-{mode}{level}.png')
 
 

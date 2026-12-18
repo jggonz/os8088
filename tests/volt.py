@@ -24,12 +24,19 @@ def symbols(package):
     return constants | labels
 
 
+GOLD = (255, 255, 85)
+WHITE = (255, 255, 255)
+RACING = {(85, 255, 85), (255, 85, 85), GOLD}
+PALETTES = [RACING | {bg} for bg in [(0, 0, 0), (85, 85, 85), (0, 0, 170)]]
+PALETTES.append({(0, 0, 0), (85, 255, 255), (255, 85, 255), WHITE})
+
+
 def save(image, name):
     image.save(BUILD / (name + '.png'))
     colors = image.getcolors(65536)
     assert colors and max(n for n, _ in colors) < image.width * image.height * .99, name
     if name.startswith('voltcga'):
-        assert len(colors) == 4, 'CGA color palette'
+        assert {rgb for _, rgb in colors} == PALETTES[0], 'default CGA palette'
     elif name.startswith('voltmega'):
         assert len(colors) > 4, 'VGA palette'
     else:
@@ -72,13 +79,14 @@ def xt(package, course):
                 y = val('sy', 2) - val('cam_y', 2) - val('altitude')
                 scale = 2 if adapter == 'herc' else 1
                 car = frame.crop((x-21, (y-10)*scale, x+21, (y+10)*scale))
-                white = dict((rgb, n) for n, rgb in car.getcolors()).get((255, 255, 255), 0)
+                bright = GOLD if package == 'voltcga' else WHITE
+                driver = sum(n for n, rgb in car.getcolors() if rgb == bright)
                 # The HUD and world must both have reached the scanout.
                 hud = frame.crop((0,0,640,8*scale))
-                status = dict((rgb,n) for n,rgb in hud.getcolors()).get((255,255,255),0)
+                status = sum(n for n, rgb in hud.getcolors() if rgb != (0, 0, 0))
                 tag = hud.crop((0, 0, 64, 8*scale))
-                tag_pixels = dict((rgb,n) for n,rgb in tag.getcolors()).get((255,255,255),0)
-                if (white >= 115 * scale and status > 470 * scale and tag_pixels >= 85 * scale
+                tag_pixels = sum(n for n, rgb in tag.getcolors() if rgb == bright)
+                if (driver >= 115 * scale and status > 470 * scale and tag_pixels >= 85 * scale
                         and (package != 'volt640' or frame.getcolors(2))):
                     save(frame, package + label)
                     return
@@ -114,6 +122,16 @@ def xt(package, course):
         m.go()
         M.keystroke(m, 'KeyP')
         M.until(m, lambda _: val('phase') == 2, 'pause', guest=3)
+        if package == 'voltcga':
+            M.pace(m, 1)
+            paused = screen()
+            for choice in (1, 2, 3, 0):
+                M.keystroke(m, 'KeyC')
+                M.until(m, lambda _: val('palette_index') == choice, 'cycle colors', guest=3)
+                M.pace(m, 1)
+                colors = {rgb for _, rgb in screen().getcolors(256)}
+                assert colors == PALETTES[choice], (choice, colors)
+            assert screen().tobytes() == paused.tobytes(), 'color cycle changed paused scene'
         M.keystroke(m, 'KeyP')
         M.until(m, lambda _: val('phase') == 1, 'resume', guest=3)
         M.keystroke(m, 'Escape')

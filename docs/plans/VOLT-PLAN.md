@@ -34,3 +34,8 @@
 - [x] Check one-pixel movement on both axes, including odd scanlines,
   overlapping sprites, and restoration of both cached courses.
 - [x] Compare 60 Hz Pine Pass captures and presentation rates on the 5150.
+
+## Color CGA palettes
+
+- [x] Match the VGA player and launch-pad colors where possible, and
+  verify in-game palette switching and the original colors on MartyPC.

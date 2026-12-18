@@ -32,6 +32,6 @@ def convert(name, width, height, bits, inks):
 
 if __name__ == '__main__':
     convert('vga', 320, 72, 8, [0, 11, 12, 14, 15])
-    convert('cga', 320, 72, 2, [0, 1, 2, 1, 3])
+    convert('cga', 320, 72, 2, [0, 1, 2, 3, 3])
     convert('mono', 640, 72, 1, [0, 1, 1, 1, 1])
     convert('herc', 640, 126, 1, [0, 1, 1, 1, 1])
