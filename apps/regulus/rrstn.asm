@@ -1222,9 +1222,7 @@ st_vclear:
     shl bx, 1
 .o:
     add di, bx
-    and ax, [st_bmask]
-    mov bx, [st_bmask]
-    sub bx, ax
+    call st_bmrem
     mov dx, [G(RRG_VW)]         ; the view's card bytes a row, in words
     mov cl, 4                   ; (1bpp: / 16; CGA: / 8)
     cmp byte [st_cpb], 1
@@ -1564,9 +1562,7 @@ st_step:
     cmp cl, 8
     jae .none                   ; (0FFh too)
     mov al, bh
-    shl al, 1
-    shl al, 1
-    shl al, 1
+    call st_al8
     add al, cl
     call st_inmask
     jnc .h2
@@ -1586,9 +1582,7 @@ st_step:
     xor cl, cl                  ; on a tie): DH its distance, [st_t0] it
 .v3:
     mov al, ch
-    shl al, 1
-    shl al, 1
-    shl al, 1
+    call st_al8
     add al, cl
     call st_inmask
     jnc .v4
@@ -1608,9 +1602,7 @@ st_step:
     cmp dh, 0FFh
     je .v2
     mov al, ch
-    shl al, 1
-    shl al, 1
-    shl al, 1
+    call st_al8
     add al, [st_t0]
     ret
 .none:
@@ -2098,9 +2090,7 @@ st_pline1:
     mov byte [st_latt], AT_LAB
     pop ax
     push ax
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
+    call st_bxal2
     cmp bl, ST_PNL * 2
     jae .put
     mov si, st_fl
@@ -2436,14 +2426,13 @@ st_count:
 ; the station's lines (rrship.stn_panel): the menu, CR and the bank, NEW and
 ; the bank after the choice, HULL, the two tanks
 st_sl:  dw st_m, st_m, st_m, st_m, st_m, st_m, st_m, st_m
-        dw st_s8, st_f10, st_s11, st_s13, st_s14, st_s15
+        dw st_s8, st_f10, st_s11, st_g8, st_s14, st_s15 ; (st_g8: HULL n, the
+                                ; ship's - the row st_s13 was, size pass)
 ST_PNEW equ 10                  ; (the NEW line)
 ST_PNL  equ 14                  ; (19.14.5) the panel's lines: CR and NEW share
                                 ; a label line, CR>NEW, the bank and NEW under it
 st_m:                           ; AL = the entry: greyed when it is not live
-    mov bl, al                  ; (st_ent: a fact)
-    xor bh, bh
-    shl bx, 1
+    call st_bxal2               ; (st_ent: a fact)
     mov dx, [st_mnames + bx]
     cmp al, M_LEAVE             ; (28.12.6) a settlement's LEAVE: LIFT OFF
     jne .lb
@@ -2481,10 +2470,6 @@ st_s11:                         ; NEW: the bank after the choice, or blank
     call st_new
     jc st_nop
     jmp st_vnum
-st_s13:
-    mov word [st_lab], st_s_hull
-    mov bx, SHIP + RRSH_HULL
-    jmp st_vst
 st_s14:                         ; JMP n, SUB n: the tanks (RRSH_JFUEL, SFUEL)
     mov word [st_lab], st_s_jmp
     mov bx, SHIP + RRSH_JFUEL
@@ -2802,10 +2787,7 @@ st_rlist:
     or ah, ah                   ; (on energy: nothing to buy)
     jz .x
     mov [st_t1], ah             ; the rack's full
-    mov bl, RRW_ROWSZ
-    mul bl
-    mov si, ax
-    add si, rrw_row
+    call st_wrowsi
     mov al, [si + RRWR_RND]
     xor ah, ah
     call st_price
@@ -3180,10 +3162,7 @@ st_slrow:
 ; NAME (10 bytes, at 0) and LABEL (3, at 10) it shows (rrship.arms_item);
 ; .r: SI = its arms row already. Clobbers AX BX
 st_wnm:
-    mov bl, RRW_ROWSZ
-    mul bl
-    mov si, ax
-    add si, rrw_row
+    call st_wrowsi
 .r:
     mov bl, [si + RRWR_ITEM]
     jmp st_item
@@ -3854,9 +3833,7 @@ st_fentry:
 ; rrship.UP_PRICE) at the level (rrship.up_price, 12.7.5.3)
 st_uprice:
     push bx
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
+    call st_bxal2
     mov ax, [stn_uppr - 2 + bx]
     pop bx
     jmp st_price
@@ -3867,10 +3844,7 @@ st_uprice:
 ; RRSL_REFIT, the load, and what changed redrawn
 st_ftake:
     call st_ess
-    mov ax, [st_enew]           ; THE BANK (st_fentry worked it out)
-    mov [es:RRST_RUN + RRRN_CREDITS], ax
-    mov ax, [st_enew + 2]
-    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    call st_crnew               ; THE BANK (st_fentry worked it out)
     cmp byte [st_frw], O_SELL   ; SELL, REMOVE (19.18.11): the bank is NEW;
     jb .nsr                     ; REMOVE's thing into the hold; the slot
     call st_thingf              ; emptied
@@ -4069,9 +4043,7 @@ st_opline:
     cmp al, [st_frn]
     jae .zj7
     mov [st_fri], al
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
+    call st_bxal2
     mov bx, [st_fr + bx]
     mov [st_frw], bx
     cmp bl, O_HEADUP
@@ -4261,10 +4233,7 @@ st_pane:
     mov [st_mwid], al
     call st_pk
     jnz .m2
-    mov bl, RRW_ROWSZ           ; NAME ... BEAM M
-    mul bl
-    mov si, ax
-    add si, rrw_row
+    call st_wrowsi              ; NAME ... BEAM M
     push si
     call st_wnm.r
     call st_d10l
@@ -4293,16 +4262,14 @@ st_pane:
     jnz .zj8
     mov si, st_s_rack
     call st_dcates
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     mov al, [es:SHIP + RRSH_AMMO + bx]
     call st_dnsl
     mov al, [st_t1]
     call st_dnum
     mov si, st_s_rsv
     call st_dcat
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     shl bx, 1
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnwsl
@@ -4352,8 +4319,7 @@ st_pane:
     call st_slname
     jmp .lp
 .p1:
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     mov bl, [st_slpart + bx - SL_SHIELD]
     call st_ess
     mov al, [es:SHIP + RRSH_PARTS + bx]
@@ -5301,10 +5267,7 @@ st_kmkt:
     call st_hput1               ; bank
     pop cx
     loop .b
-    mov ax, [st_enew]
-    mov [es:RRST_RUN + RRRN_CREDITS], ax
-    mov ax, [st_enew + 2]
-    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    call st_crnew
     mov al, [st_fitem]          ; (28.5) a trade good's record: - q
     mov cx, [st_qty]
     neg cx
@@ -5762,8 +5725,8 @@ st_title:
     call st_scr0
     jne .r
     mov bl, [st_tab]            ; the tab in front: a BLOCK, a cell either
-    xor bh, bh                  ; side, sitting on the strip's rule
-    shl bx, 1
+    xor bh, bh
+    shl bx, 1                 ; side, sitting on the strip's rule
     mov ax, [st_tabat + bx]
     mov bl, al
     xor bh, bh
@@ -6492,9 +6455,7 @@ st_prow:
     call st_pcell
     pop si
 .t:
-    call st_lyb
-    mov ax, [bx + LT_RX]
-    add ax, 8
+    call st_lyrx8
     mov cx, [bx + LT_DN]
     dec cx
     mov bx, [st_ry]
@@ -6516,9 +6477,7 @@ st_prow:
 ; bar between - [st_bv] of [st_bm] in the value's ink, the rest in the
 ; hull's - black above and below it; every pixel once
 st_bar:
-    call st_lyb
-    mov ax, [bx + LT_RX]
-    add ax, 8
+    call st_lyrx8
     mov bx, [st_ry]
     mov cx, 4
     call st_tput0
@@ -6617,9 +6576,7 @@ st_prulen:                      ; (BL: the GAP row - the market's and
     mov cx, [si + LT_RX]
     add cx, [si + LT_RW]
     xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     add bx, [si + LT_Y0]
     add bx, 3
     mov dx, 1
@@ -6990,9 +6947,7 @@ st_outl:
     mov [st_bx], ax
     mov ax, [st_obw]
     mov [st_bss], ax
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    call st_ax8
     mov [st_bw], ax
     mov word [st_bsrc], st_cv
     mov byte [st_ink], R_FRM
@@ -7312,9 +7267,7 @@ st_grid:
     xor dx, dx
 .vi:
     mov al, cl                  ; cell (DX - 1, CX) or (DX, CX) in the mask?
-    shl al, 1
-    shl al, 1
-    shl al, 1
+    call st_al8
     add al, dl
     cmp dl, [si + STNC_LATC]
     jae .v1
@@ -7421,11 +7374,7 @@ st_vln:
     mov [es:di], al
     call .nx
     loop .rv
-    mov ax, 0FF08h
-    out dx, ax
-    mov ax, 0001h
-    out dx, ax
-    ret
+    jmp st_gcrest               ; (the controller at rest: rrstnc.inc)
 .h:
     and dh, dl                  ; 1BPP: DL the pixel, DH its value
     not dl
@@ -8481,9 +8430,7 @@ st_rcopy:
     pop cx
     pop ax
     add di, cx
-    and ax, [st_bmask]
-    mov bx, [st_bmask]
-    sub bx, ax
+    call st_bmrem
     mov ax, 0105h
     call .wm
     mov al, [st_fmt]

@@ -124,17 +124,13 @@ st_pdraw:
     call st_pline               ; a body row: the next line
 .put:                           ; AX = the row's length: put what it is and
     call st_t3bx                ; what it was, the larger
-    mov cl, [st_plen + bx]
-    mov [st_plen + bx], al
-    xor ch, ch
+    call st_plsw
     cmp cx, ax
     jae .p1
     mov cx, ax
 .p1:
     jcxz .nx
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     xor ax, ax
     call st_tput0
 .nx:
@@ -424,9 +420,7 @@ st_pbox:
     mov es, [rr_ctx + RRC_TABLES]
     cmp word [es:RRF_OFF], 'RR' ; (no PILOT STORE: the placeholder)
     jne .zj14
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
+    call st_bxal2
     mov si, [es:RRF_OFF + RRF_DIR + bx]
     mov [st_fa], si
     mov al, [es:si + RRFA_NB]   ; the face's pixels across: bytes x 8, or

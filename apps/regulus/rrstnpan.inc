@@ -172,9 +172,7 @@ st_picput:
     pop ds
     mov word [st_bsrc], st_picb
     mov word [st_bss], 3
-    call st_lyb
-    mov ax, [bx + LT_RX]
-    add ax, 8
+    call st_lyrx8
     mov [st_bx], ax
     mov ax, [st_ry]
     mov [st_by], ax
@@ -682,7 +680,7 @@ st_pwpn:
     call st_dcat
     mov bl, [st_psl]
     xor bh, bh
-    shl bx, 1                   ; (ES is STATE yet)
+    shl bx, 1                 ; (ES is STATE yet)
     mov ax, [es:SHIP + RRSH_RSV + bx]
     call st_dnumw
     jmp st_plr
@@ -1230,9 +1228,7 @@ st_poprow:
     call st_pcell
     pop si
 .t:
-    call st_lyb
-    mov ax, [bx + LT_RX]
-    add ax, 8
+    call st_lyrx8
     mov cx, [bx + LT_DN]
     dec cx
     mov bx, [st_ry]
