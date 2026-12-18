@@ -257,8 +257,25 @@ title_screen:
     LINE TOP+GAP*2+6,16,drive_line,11
     LINE TOP+GAP*3+6,16,fire_line,15
     LINE TOP+GAP*4+8,16,exit_line,13
+%if MODE = FSXM_CGA320
+    cmp word [road_banks+2],0
+    je .normal
+    cmp byte [road_detail],0
+    jne .smooth
+    LINE TOP+GAP*4+8,2,detail_line,15
+    ret
+.smooth:
+    LINE TOP+GAP*4+8,2,smooth_line,15
+    ret
+.normal:
     LINE TOP+GAP*4+8,2,format_line,15
     ret
+detail_line db 'F FULL DETAIL',0
+smooth_line db 'F SMOOTH',0
+%else
+    LINE TOP+GAP*4+8,2,format_line,15
+    ret
+%endif
 
 %if MODE != FSXM_VGA13
 ; The same two bits per pixel draw either white CGA or doubled mono.

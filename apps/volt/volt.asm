@@ -88,6 +88,12 @@ launch:
     call fsxw_pick
     jc .failed
     mov [adapter],dl
+%if MODE = FSXM_CGA320
+    push cx
+    call road_claim
+    pop cx
+    mov bx,[window]
+%endif
 %ifdef PKG_MEGA
     ; Stage a complete mode 13h frame above conventional memory if the
     ; heap allows it. No claim or API call while ES names the canvas.
@@ -110,6 +116,11 @@ launch:
 %endif
     mov ax,fullscreen
     call OSAPI_FSX_RUN
+%if MODE = FSXM_CGA320
+    pushf
+    call road_release
+    popf
+%endif
 %ifdef PKG_MEGA
     mov byte [armed],0
     pushf
@@ -228,6 +239,19 @@ quit:
     call present
     jmp idle
 .menu:
+%if MODE = FSXM_CGA320
+    cmp byte [phase],0
+    jne .tab
+    cmp word [road_banks+2],0
+    je .tab
+    mov ah,al
+    or ah,20h
+    cmp ah,'f'
+    jne .tab
+    xor byte [road_detail],1
+    jmp title
+.tab:
+%endif
     cmp al,9
     jne .start
     call next_course
@@ -434,6 +458,12 @@ present:
 draw_view:
     call follow
     call paint_sprites
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    je .regular
+    jmp road_show
+.regular:
+%endif
 %if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
     call flush_patches
 %endif

@@ -276609,12 +276609,16 @@ The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
 Bay. Tab cycles courses. After a finish Enter advances and R retries.
 A fast approach to a striped launch pad carries the car above traffic.
 VGA interpolates positions on a quarter-tick clock with pixel scrolling.
-XT start addresses use eight logical pixels horizontally and two vertically.
-Moving objects share an unsnapped horizontal reference on XT. Each level
+Native XT start addresses use eight logical pixels horizontally and two
+vertically. VOLTCGA defaults to two-pixel scrolling with two movable 48 KB
+course buffers. Terrain occupies alternate scanlines, leaving cars and
+instruments at full resolution. F on the title toggles full detail.
+If either claim fails, the game uses the full-detail renderer. Native
+word scrolling keeps objects on an unsnapped horizontal reference. Each level
 is a 96×64 byte map of 8×8 logical tiles. IDs 0..119 are track,
 120..127 launch pads and the rest reduce grip. The AI, player and renderer share that map.
 
-On native CGA and Hercules the 6845 start address advances within a
+On full-detail native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
 from the map and writes entering strips, tracking each page separately.
 CGA keeps a 16 KB mirror in the package. Only the selected map

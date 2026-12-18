@@ -38,6 +38,9 @@ delta_x dw 0
 delta_y dw 0
 
 scroll_reset:
+%if MODE = FSXM_CGA320
+    call road_build
+%endif
     mov word [cache],-1
     mov word [cache+CACHE_SIZE],-1
     mov word [origin],0
@@ -272,11 +275,18 @@ visible_rows db 0
 %%set:
     mov [%5],ax
 %endmacro
+%if MODE = FSXM_CGA320
+    %include "volt/road.inc"
+%endif
 follow:
     ; Keep all moving objects in the same continuous coordinate
     ; system. Only the road is quantized to a 6845 word. Otherwise
     ; the driver oscillates from side to side on a straight.
     CAMERA sx,COLS*4,1,768-COLS*8,sprite_camera
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne road_follow
+%endif
     add ax,4
     and ax,-8
     mov [cam_x],ax

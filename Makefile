@@ -24794,7 +24794,7 @@ $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
 VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc \
             apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
-$(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
+$(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
 $(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc apps/volt/art/terrain-herc.inc
 $(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc

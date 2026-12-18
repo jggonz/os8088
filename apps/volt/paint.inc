@@ -141,6 +141,10 @@ paint_sprites:
 ; VGA has a byte per pixel. 254 is transparent, 255 takes the body tint.
 ; XT variants use pre-shifted masks for the two sub-word positions.
 stamp:
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne road_stamp
+%endif
     mov di,[obj_x]
 %if MODE = FSXM_VGA13
     mov cx,400

@@ -2,9 +2,68 @@
 
 ![Pine Pass on kern_mega, captured in QEMU](volt/pine-pass.gif)
 
-Four cars round the first bend of Pine Pass. This sequence was captured
-from the VGA demo with `python3 tests/volt.py voltmega --replay --course 2`.
-The GIF follows guest step counts. It is a visual record, not a clock test.
+The preview shows seven seconds from the Pine Pass demo. We took every
+other sample of the 60 Hz QEMU recording for this 30 fps GIF.
+
+## Removing camera judder
+
+The [earlier scrolling build](https://github.com/jggonz/os8088/commit/7e030ab9fb0d0b9d856f0c58b2eaf735a056c954)
+advanced the camera a whole tile at a time. Steering also changed the
+camera lead, so a turn could move the scenery twice as far as a straight.
+
+VGA now samples the previous and current 8.8 positions at quarter ticks.
+IRQ0 adds elapsed periods to a counter. The foreground loop advances
+physics every four periods, skips missed presentations and interpolates
+the cars, jumps and rocket. A scanline contains 39 whole tiles plus
+two clipped edges that add up to eight pixels. The camera tracks a
+fixed point on the car and clamps at the map boundaries.
+
+![Pine Pass in the default color CGA mode, captured on MartyPC](volt/pine-cga.gif)
+
+For VOLTCGA, copying every line of a full-detail map gave 11.8 fps on the
+5150. Writing one CGA bank at a time also left alternating rows at different
+positions during the copy. Pairing scanlines and skipping empty margins
+gave 11.1 fps. We dropped both experiments.
+
+The default color CGA renderer keeps two 48 KB course images, offset by
+two pixels. Each packs two terrain lines into one, leaving the other
+scanline for vehicle detail. Each frame transfers 7,680 background bytes
+plus the second bank's moving objects and any changed HUD. Stamping the
+cars into the cached course before copying, then undoing the changes in
+reverse order, keeps overlapping cars from leaving tracks. A scan can
+still catch part of a sprite update on single-page CGA.
+
+Press F on the title for full background detail. This mode also works
+when either memory request fails. In full detail and on the monochrome
+XT editions, the 6845 advances one word horizontally and one bank row
+vertically. Vertical scrolling now uses two logical pixels per unit.
+Only the road snaps to a horizontal word. The cars and rocket share
+the driver's exact horizontal reference, so passing a word boundary
+does not make the driver oscillate on a straight. Road markings can
+be up to four pixels away from their ideal horizontal position.
+The HUD reuses expanded glyphs and copies contiguous scanlines, split
+at bank wrap. The old sprite damage width now matches the three words
+that the blitter actually writes.
+
+We sampled 16 seconds of the Pine Pass demo at 60 Hz on both builds.
+Presentations come from the game counter. Camera changes count pairs
+of successive samples with different origins, including stationary
+stretches at the map edge.
+
+| Emulator | Presentations/s before → after | Camera changes/s before → after | Largest sampled change on either axis |
+| --- | ---: | ---: | ---: |
+| QEMU VGA | 18.2 → 72.8 | 12.7 → 57.0 | 16 → 3 px |
+| MartyPC 4.77 MHz CGA | 17.7 → 18.0 | 12.1 → 17.9 | 16 → 6 px |
+
+After the first rewrite, the full-detail camera changed 15.1 times per
+second and still moved by eight pixels horizontally. The final color
+CGA recording showed 20 two-pixel moves, 134 four-pixel moves and 132
+six-pixel moves, measured on the larger axis.
+
+Both simulations held 18.2 steps/s. MartyPC sampling used guest cycles.
+QEMU sampling used host time with encoding deferred until after capture.
+Two of 960 new QEMU reads missed their deadlines by over one frame.
+QEMU throughput does not predict the frame rate of a physical 286.
 
 ## From a fixed track to a moving camera
 
@@ -13,9 +72,7 @@ fit a whole lap on screen. In three seconds it presented 55 frames on
 each XT adapter. A larger track needed the camera to follow in two axes
 without copying an entire screen over the 5150 bus each tick.
 
-The new 768×512 courses use 8×8 cells. The camera moves in whole cells,
-looking ahead according to the car's velocity. Turning at rest keeps the
-camera steady. The course selector draws the actual road and launch flags
+The 768×512 courses use 8×8 cells. The course selector draws the actual road and launch flags
 from the same 96×64 array that the tires sample. The host generator packs
 four maps. Only the selected map occupies a 6144-byte decode buffer.
 
@@ -56,7 +113,7 @@ The HUD shows AIR. Each circuit has two ramps per lap.
 
 Run `make voltdisk` for 360, 720, 1200 and 1440 KB disk images. With the
 system disks and MartyPC built, run `python3 tests/volt.py` followed by
-each package stem. Measurements cover three guest seconds during each
+each package stem. The original scrolling measurements below cover three guest seconds during each
 demo, including the first launch. A sample can begin or end between a
 simulation step and presentation.
 

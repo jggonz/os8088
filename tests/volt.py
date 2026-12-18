@@ -90,6 +90,11 @@ def xt(package, course):
                 'fullscreen', guest=8)
         M.pace(m, 2)
         save(screen(), package + '-title')
+        if package == 'voltcga':
+            assert val('road_banks', 4) >> 16
+            M.keystroke(m, 'KeyF')
+            M.until(m, lambda _: val('road_detail') == 1, 'full detail', guest=4)
+            M.pace(m, 1)
         M.keystroke(m, 'Enter')
         M.until(m, lambda _: val('phase') == 1 and val('frames', 2) >= 4,
                 'race started', guest=8)
@@ -114,6 +119,11 @@ def xt(package, course):
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: val('phase') == 0, 'title', guest=4)
         M.pace(m, 1)
+        if package == 'voltcga':
+            assert not val('road_fine')
+            M.keystroke(m, 'KeyF')
+            M.until(m, lambda _: not val('road_detail'), 'fine scrolling', guest=4)
+            M.pace(m, 1)
         for selection in range(1, course + 1):
             M.keystroke(m, 'Tab')
             M.until(m, lambda _: val('course') == selection, 'select track', guest=5)
@@ -122,6 +132,8 @@ def xt(package, course):
         M.until(m, lambda _: val('phase') == 1 and val('steps', 2) >= 2,
                 'demonstration', guest=12, poll=.01)
         assert val('course') == course and val('demo'), 'selected demo'
+        if package == 'voltcga':
+            assert val('road_fine')
         m.pause()
         x, y = val('cam_x', 2), val('cam_y', 2)
         counters = ('frames', 'steps')
@@ -170,6 +182,8 @@ def xt(package, course):
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) == b'\xff',
                 'desktop restored', guest=5)
+        if package == 'voltcga':
+            M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
 
 
 def mega(package, course, replay=False):

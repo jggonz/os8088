@@ -17,7 +17,7 @@ def check(package):
     labels, _, constants = os88sym._parse_map(build / (package + '.map'))
     offsets = constants | labels
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
-    cpu.mem_map(0, 0x40000)
+    cpu.mem_map(0, 0x50000)
     cpu.mem_write(0, (build / (package + '.bin')).read_bytes())
     cpu.reg_write(UC_X86_REG_SS, 0x1000)
     cpu.reg_write(UC_X86_REG_ES, 0x2000)
@@ -25,7 +25,7 @@ def check(package):
     def run(proc):
         cpu.reg_write(UC_X86_REG_SP, 0xfffe)
         cpu.mem_write(0x1fffe, b'\xff\xff')
-        cpu.emu_start(offsets[proc], 65535, count=300000)
+        cpu.emu_start(offsets[proc], 65535, count=1500000)
         assert cpu.reg_read(UC_X86_REG_IP) == 65535, proc
         assert not cpu.reg_read(UC_X86_REG_SP), proc
 
@@ -112,6 +112,38 @@ def check(package):
             i = next(i for i, (a,b) in enumerate(zip(got, fresh)) if a != b)
             raise AssertionError((package,t,word('cam_x'),word('cam_y'),i,got[i],fresh[i]))
     assert phases == {0, 2, 4, 6}, phases
+    if package == 'voltcga':
+        # No claims above exercises the low-memory path. Now offer two
+        # 48 KB banks and verify the permanent map after overlapping stamps.
+        write('road_banks', 0x40003000, 4)
+        write('fsi', 0x2000)
+        run('race_init')
+        run('scroll_reset')
+        assert cpu.mem_read(offsets['road_fine'], 1) == b'\x01'
+        base = cpu.mem_read(0x30000, 49152)
+        shifted = cpu.mem_read(0x40000, 49151)
+        assert shifted == bytes(((a << 4) & 255) | (b >> 4)
+                                for a, b in zip(base, base[1:]))
+        phases = set()
+        for t in range(280):
+            run('race_tick')
+            draw()
+            x, y = word('cam_x'), word('cam_y')
+            phases.add(x % 8)
+            assert not (y & 1) and x <= 448 and y <= 312
+            assert cpu.mem_read(0x30000, 49152) == base
+            assert cpu.mem_read(0x40000, 49151) == shifted
+            # No car can occupy this first scanline if all cars are
+            # near the start grid. Check nibble alignment in both phases.
+            if t < 30:
+                i = (y + 8)*96 + x//4
+                row = shifted if x & 2 else base
+                assert cpu.mem_read(0x20000 + 320, 80) == row[i:i+80]
+        assert phases == {0, 2, 4, 6}
+        write('road_detail', 1, 1)
+        run('scroll_reset')
+        assert cpu.mem_read(offsets['road_fine'], 1) == b'\x00'
+        print(package, 'both course buffers restored and all byte phases covered')
     print(package, 'incremental frames match fresh draws')
 
 

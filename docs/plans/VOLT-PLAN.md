@@ -24,4 +24,7 @@
   against independent 60 Hz captures on Pine Pass.
 - [x] Scroll XT banks by scanline pairs, reduce HUD work and check
   dirty strips against a full repaint, including wrap and page flips.
-- [ ] Compare presentation and simulation rates and refresh the PR captures.
+- [x] Compare presentation and simulation rates and refresh the PR captures.
+
+- [x] Measure byte scrolling on the 5150 and verify two-pixel alignment,
+  both packed course buffers, and the full-detail fallback.

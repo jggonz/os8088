@@ -3,6 +3,8 @@ VOLT RALLY     /     Four cars. Three laps. Five rockets per lap.
 VOLTCGA   CGA 320 x 200 color          VOLT640    CGA 640 x 200 mono
 VOLTHERC  Hercules 720 x 348 wire      VOLTMEGA   VGA 256, kern_mega
 
+On color CGA, F on the title switches between smoother scrolling and
+full background detail when the extra 96 KB of memory is available.
 Press Enter in the window. Tab selects a circuit. D runs a demo.
 Press Enter to race. Up accelerates, Down brakes, Left and Right steer.
 Your car is white on XT and gold on VGA. Hit rivals flash while stopped.
