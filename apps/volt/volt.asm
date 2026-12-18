@@ -35,36 +35,40 @@
 
 %if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
     %define CGA_BUFFER 1
-; Keep the four compressed maps for this window, across FSX entries.
-; Their original file bytes become scratch for the CGA renderer.
-map_bank dw 0
-maps_moved:
-    mov [map_bank],dx
+%endif
+%ifndef PKG_MEGA
+; Store the sound bank across FSX entries. CGA keeps the compressed
+; maps in this same claim. Rendering reuses the original file bytes.
+bank_seg dw 0
+bank_moved:
+    mov [bank_seg],dx
     ret
-save_maps:
-    mov ax,(MAP_BYTES+15)/16
+save_bank:
+    mov ax,(BANK_BYTES+15)/16
     mov bl,MEMP_CLAIM | MEMP_CPU
     call OSAPI_MEM_P
     jc .done
-    call maps_moved
+    call bank_moved
     push es
     mov es,dx
-    mov si,map0
+    mov si,bank_start
     xor di,di
-    mov cx,MAP_BYTES
+    mov cx,BANK_BYTES
     cld
     rep movsb
     pop es
-    mov ax,maps_moved
+    mov ax,bank_moved
     call OSAPI_MEM_MOVABLE
 .done:
     ret
 %endif
 
 entry:
+%ifndef PKG_MEGA
+    call save_bank
 %ifdef CGA_BUFFER
-    call save_maps
-    jc .return
+    jc .return                  ; maps required, samples optional on Hercules
+%endif
 %endif
 %ifdef PKG_MEGA
     push es
@@ -673,6 +677,7 @@ pending db 0
 %include "volt/race.inc"
 %include "volt/audio.inc"
 %include "volt/pcm.inc"
+%include "volt/engine.inc"
 %include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
@@ -680,12 +685,23 @@ pending db 0
 %ifdef CGA_BUFFER
     ; Keep paths and the offset table. Everything from map0 is reusable.
     %include "volt/art/world.inc"
-    MAP_BYTES equ $-map0
+    bank_start equ map0
+%else
+    bank_start equ $
+%endif
+    engine_samples:
+    %include "volt/art/engines.inc"
+    ENGINE_BYTES equ $-engine_samples
+    %if ENGINE_BYTES != 8*512
+        %error "two crank cycles per garage car"
+    %endif
+    BANK_BYTES equ $-bank_start
+%ifdef CGA_BUFFER
     shadow equ map0
 %if MODE = FSXM_CGA320
-    VOLT_SCRATCH equ ROAD_UNDO+16*3*360-MAP_BYTES
+    VOLT_SCRATCH equ ROAD_UNDO+16*3*360-BANK_BYTES
 %else
-    VOLT_SCRATCH equ 16384-MAP_BYTES
+    VOLT_SCRATCH equ 16384-BANK_BYTES
 %endif
 %elifdef PKG_MEGA
     %include "volt/trail.inc"
@@ -757,7 +773,7 @@ ferry_seg times 8 dw 0
     OS88_PARTS_END
     VOLT_SCRATCH equ OP_BSS
 %else
-    VOLT_SCRATCH equ 0
+    VOLT_SCRATCH equ -ENGINE_BYTES  ; Hercules reuses the samples for the map
 %endif
     ; The loader can use the empty map buffer to decompress in place.
     ; Keep it beyond both the CGA mirror and the VGA parts workspace.

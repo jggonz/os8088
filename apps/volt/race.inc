@@ -72,7 +72,7 @@ race_init:
     push ds
     pop es
     push ds
-    mov ds,[map_bank]
+    mov ds,[bank_seg]
     jmp unpack_cells.decode
 %endif
 unpack_cells:

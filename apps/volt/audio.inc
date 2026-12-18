@@ -119,6 +119,8 @@ audio_fm_claim:
     cmp cl,ch
     jb .patch
     mov byte [audio_fm],1
+    cmp byte [phase],1
+    je engine_open
 .done:
     ret
 .refused:
@@ -425,6 +427,8 @@ audio_tick:
     or al,al
     jnz .rev
     mov [audio_motor],ax
+    cmp word [pcm_ring],0
+    jne .sampled
     xor bx,bx
     mov cl,4
     call audio_glide
@@ -474,6 +478,13 @@ audio_tick:
     inc ax
     shr ax,1
 .first:
+    cmp word [pcm_ring],0
+    je .fm
+    mov [audio_motor],ax
+.sampled:
+    call engine_tick
+    jmp audio_layers
+.fm:
     cmp ax,[audio_motor]
     je .check_throttle
     mov [audio_motor],ax

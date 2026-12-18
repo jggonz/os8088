@@ -137,7 +137,7 @@ See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-r
   360 KB image uses 285 of 354 clusters.
 - [x] Render power and overrun cycles for eight cars with Antonio-R1's
   generator. Regenerate twice and compare the shipped data byte for byte.
-- [ ] Drive the Sound Blaster from the race clock. Check shifts, braking,
+- [x] Drive the Sound Blaster from the race clock. Check shifts, braking,
   silence at rest, FM fallback, stream ownership and return to the menus.
 - [ ] Measure active XT play, check all four disk sizes and Wire archives,
   run the Volt and heap checks, kernel budgets and full suite. Record

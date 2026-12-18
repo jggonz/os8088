@@ -276711,8 +276711,9 @@ file, unsupported stream, unavailable memory or playback failure leaves
 the built-in score available. No recording ships on the standard disks.
 
 During races and demos, freeze the score and play only driving, contact
-and race effects. On a selected Sound Blaster with SND_CAP_PCM_BG and
-SND_CAP_EXTBLK, play the chosen car's built-in four-stroke cycles through
+and race effects. After acquiring the FM effects channels, a selected
+Sound Blaster with SND_CAP_PCM_BG and SND_CAP_EXTBLK plays the
+chosen car's built-in four-stroke cycles through
 a 4 KiB external ring at 11,111 Hz with 256-byte blocks (§34.5.3). Follow
 the gears, load, jumps and limiter. Keep crank phase across changes
 between power and overrun. Silence the engine at rest. The foreground

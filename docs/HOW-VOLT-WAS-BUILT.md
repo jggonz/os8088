@@ -403,7 +403,7 @@ Pause or finish and the song picks up where it left off.
 ### Giving the engine a second voice
 
 The first version held a single pitch down long straights and squealed
-on every steering correction. Now one FM voice follows engine speed
+on every steering correction. On AdLib one FM voice follows engine speed
 through three gears. The pitch eases into each shift, dips under cornering
 load, varies at the rev limit and rises in the air. A second voice adds
 a lower exhaust pulse under throttle. Lift or brake and it drops away.
@@ -465,7 +465,7 @@ The floppy and Wire targets never pick up local recordings automatically.
 In QEMU with VGA and SB16, a trial floppy held 19.17 and 23.96 seconds
 of audio. Both recordings looped while browsing. A FAT16 disk held
 two full recordings totaling 15,368,192 bytes. In both captures the
-recordings stopped at race entry. The game used FM for the race effects.
+recordings stopped at race entry. That build used FM for the race effects.
 
 The `voltpcm` check builds a temporary disk with two generated tones.
 QEMU's SB16 output measured about 347 Hz on the title and 694 Hz
@@ -483,7 +483,8 @@ driver steers while the recorder fires rockets. A four-second pause
 brings the song back. After the third lap it resumes over the results.
 
 The [recorder](../tests/voltreplay.py) timestamps each frame against
-QEMU's OPL sample count. Before launching a race it compares the music
+QEMU's audio sample count. The recorder now sends the SB16 and AdLib
+devices to the same WAV output. Before launching a race it compares the music
 position with the elapsed audio time. The recorder rejects a take
 more than two sixteenths off tempo. All sound comes from the guest. The encoder
 sets playback level and fades the final second. The seven clips have
@@ -546,3 +547,29 @@ Filter in the frequency domain to keep the end of each loop continuous
 with its start. Mix the intake, block and outlet twice, once for a
 closed throttle and once under power. The two 256-byte cycles per car
 take 4 KiB for all eight cars. The tunings are creative choices for Volt.
+
+### Playing a four-stroke cycle on the XT
+
+The [engine player](../apps/volt/engine.inc) keeps pitch and throttle
+separate. The high byte of the crank angle selects one of 256 samples.
+Adding a larger increment advances the crank faster. Each unit of that
+increment represents roughly 20 rpm at 11,111 samples per second. The
+target comes from the same speed, gear, turn, ramp and limiter calculation
+as the FM engine. Every 32 samples the increment moves toward that target.
+A small variation in timing keeps a sustained note from locking to one pitch.
+
+When a race starts, the player blends three intermediate cycles between
+the selected car's overrun and power samples. The five cycles and a
+page of silence sit behind the DMA ring in a single 6 KiB claim after
+rounding. Lifting the throttle, braking or shifting up moves through
+the blends toward overrun, keeping the crank angle. The foreground
+writes 256-byte blocks and tops up to five blocks ahead of the completed
+count. Stopping, muting, pausing or changing screens needs no disk access
+to the engine samples. A refused stream leaves the two FM voices available.
+
+On CGA the samples travel with the 7,067 packed map bytes in one
+movable 11 KiB bank. On Hercules only the samples move, making room
+for the decoded map. VGA keeps the samples alongside the code. The
+color CGA package occupies 51,848 bytes plus 12,837 bytes of scratch,
+leaving 339 bytes in its segment. The 360 KB and 720 KB disks use
+299 clusters each. The 1.2 MB and 1.44 MB disks use 592 each.
