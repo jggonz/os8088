@@ -15,8 +15,9 @@ use:
     and restores; the perfect-play bound finds a route;
   * a small BATCH (two galaxies, two classes, both policies, a fitted table
     of two samples, no cache) gives the same results run serially and on two
-    workers, every run ends with a known reason, and the report carries its
-    sections;
+    workers, every run ends with a known reason (a death in the home system
+    included - it played), most of it leaves home, and the report carries
+    its sections;
   * RED ARMS: the stranded rule made always-stocked (`rrship.sys_stocks` ->
     True) fails the selfcheck's fuel proof; a talk whose greying is lost
     (`rrtalk.greyed` -> None) lets a broke player 'pay', and the selfcheck
@@ -57,11 +58,23 @@ strip = lambda rs: json.dumps([dict(r, wall=0) for r in rs], sort_keys=True)
 eq(len(one), 8, "the batch ran every (galaxy, class, policy)")
 check(strip(one) == strip(two), "a batch on two workers is the serial batch",
       "runs are deterministic from their seeds whatever the process")
+# (RR_SIMVER 82/83: galaxy 6's careful WREN is KILLED IN ITS HOME SYSTEM by a
+#   tier-0 SCALLYWAGS gunship - a run, not a fault, as galaxy 5's was at
+#   RR_SIMVER 61. This batch is about the MACHINERY - deterministic on any
+#   number of workers, known ends, the report's sections - not about one
+#   seed surviving a balance pass, so a death at home is a legitimate end:
+#   such a run must still have PLAYED (flown, fought, earned CROWNS), and
+#   most of the batch must leave home so the report reads travelled runs.
+#   Re-picking a seed at every balance change hides nothing and fixes nothing.)
 for r in one:
     check(r["end"] in ENDS, "run %04X %s %s ends with a known reason" % (r["gseed"], r["cls"], r["policy"]),
           got=r["end"])
-    check(r["lanes"] >= 1 and r["cols"] and r["crowns"] > 0,
-          "run %04X %s %s left home and earned CROWNS" % (r["gseed"], r["cls"], r["policy"]))
+    home = r["end"] == "killed" and r["lanes"] == 0 and r["hops"] >= 1 and r["ticks"] > 0
+    check((r["lanes"] >= 1 and r["cols"] or home) and r["crowns"] > 0,
+          "run %04X %s %s left home (or was killed fighting at home) and earned CROWNS"
+          % (r["gseed"], r["cls"], r["policy"]))
+check(sum(1 for r in one if r["lanes"] >= 1) >= 6, "at least 6 of the batch's 8 runs left home",
+      got=sum(1 for r in one if r["lanes"] >= 1))
 txt = P.report(one, "t_regulus_play")
 for sec in ("WIN RATE", "TOP REASONS", "RESOURCES ON ARRIVAL", "MONEY", "FIGHTS", "MECHANICS USED"):
     check(sec in txt, "the report has its %s section" % sec)
