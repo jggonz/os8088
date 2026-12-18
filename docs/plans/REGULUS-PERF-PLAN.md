@@ -1,6 +1,6 @@
 # Regulus Run: the combat frame-rate plan (CGA first)
 
-**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay, both on VGA and EGA too).** Branch
+**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay, both on VGA and EGA too; 7.9 is the 3D module's instruction-level pass of 2026-12-18).** Branch
 `claude/regulus-perf-experiment-ghcnlx`, cut from
 `claude/space-combat-sim-plan-ghcnlx` at `2511479c` (2026-12-13).
 Every figure is marked MEASURED (MartyPC's cycle counter, the 5150 CGA
@@ -651,3 +651,98 @@ build; the bench is 0.1% apart (a nebula frame 315.2k -> 315.5k). The
 block is 153 KB and `t_regulus_budget`'s ratchet is 153, by the owner.
 Pinned again on all four builds: `tpl`, `prims`, and `ship` on CGA and
 VGA.
+
+### 7.9 The 3D module, instruction by instruction (2026-12-18)
+
+A pass over R3D alone before the first release (`rr3d.asm`, `rr3dp.inc`),
+looking for what was left once nothing was one routine's fault. Every
+figure is MEASURED by `rrbench.py` (239 frames, `il=1,dust=1,neb=1`, the
+three machines; areas 0, 6, 7 and 9) unless it says PREDICTED; a stage's
+figure is the stage's own cycles, the mean and the mean over the BASE's
+heaviest tenth of frames. Two runs of one build differ by 100 to 250
+cycles in a stage at the mean (the kernel's timer interrupt and SND's
+service land in a stage by chance, and the dust of two runs differs), so
+nothing under that is claimed. Every picture is the same: `rrexact` `all`,
+`ship`, `tpl`, `keep`, `fx`, `nav`, `fd`, `lane` and `props` on CGA, VGA
+and the lone Hercules, `all`, `ship`, `keep`, `tpl` on R3DH into
+COMPOSE (`RRPRIMARY=herc`), and `ship`, `tpl`, `prims`, `keep` on the
+EGA's cores (a VGA run as an EGA, `RR_EGATEST`, in a tree of its own).
+
+| what | where it shows | cycles a frame, mean / heaviest tenth | bytes |
+|---|---|---|---|
+| a kept ship's replay loop (`r3_skdraw`): the cores' exits aimed at the loop for the replay, the move and the view's height its immediates, the record in the order it is read, the segment's end, offset and phase `r3p_seg`'s own code (`r3p_segk`) | meshes, a replayed frame | CGA -3.7k / -0.6k, Hercules -3.5k / 0, VGA -4.3k / 0 | R3DC +2, R3DH +2, R3DK +4, R3DP +13 |
+| `r3_lace` as ten immediate stores (a table walk that saved and restored four bytes a core, twice a frame) | backdrop, an interlaced frame | CGA -1.5k / -1.1k, Hercules -1.6k / -1.8k | +51 (R3DC, R3DH, R3DK) |
+| `r3_proj`'s two x 4096 by shifts, `r3_sar12` without a 12-place count | transform | nebula -1.1k / -1.1k on all three; one projection -0.2k | +16 |
+| a full draw: `r3_lnext` / `r3_rnext` without the corner count, `r3_drawob0`'s face loop in registers, its multiples unrolled | meshes, a frame drawn in full | CGA -1.4k / -3.8k to -4.8k, Hercules -1.8k / -3.2k to -4.3k, VGA -1.1k / -3.5k to -4.3k | -52 |
+| `r3_xform`'s box: no jump for a vertex that is no end | transform, a full frame | PREDICTED -0.4k; measured -0.07k / -0.23k, inside the noise | +10 |
+| R3DK: a page erase decides a box's odd byte once | erase, a lone Hercules | -2.3k / -2.6k (area 7), -1.9k / -2.7k (area 0) | R3DK +16 |
+| R3DP: `r3_pcore` (no dispatch an edge), a core's end an immediate, a kept disc's row off memory | meshes and backdrop, VGA | meshes -2.4k / -4.2k; backdrop (kept discs) -0.9k / -1.7k | R3DP -58 |
+| an interlaced row passed by the row's own step (`.s1`), the four skip stubs gone | backdrop, a polygon under the interlace | planet: CGA -0.9k / -2.0k, Hercules -1.5k / -3.5k; a template: -0.7k / -1.1k and -1.0k / -1.4k | R3DC, R3DH -107, R3DK -157 |
+
+**All of it, the base tree (`e6d17dcb`) against this pass** (a frame's
+whole work, thousands of cycles; the frame rates PREDICTED by section 1's
+formula from each run's own tick):
+
+| adapter | backdrop | frame mean | heaviest tenth | fps mean (PREDICTED) | fps heaviest tenth (PREDICTED) |
+|---|---|---|---|---|---|
+| CGA | none | 287.6k -> 281.6k (-6.1k) | 375.6k -> 371.8k (-3.8k) | 16.41 -> 16.80 | 12.21 -> 12.36 |
+| CGA | planet | 336.4k -> 327.1k (-9.3k) | 447.7k -> 436.1k (-11.6k) | 13.80 -> 14.23 | 10.08 -> 10.37 |
+| CGA | nebula | 328.2k -> 320.3k (-7.9k) | 422.0k -> 416.1k (-5.9k) | 14.18 -> 14.56 | 10.76 -> 10.92 |
+| CGA | template | 337.7k -> 328.8k (-8.8k) | 445.8k -> 436.4k (-9.4k) | 13.74 -> 14.15 | 10.12 -> 10.36 |
+| Hercules | none | 332.4k -> 324.6k (-7.8k) | 422.3k -> 409.4k (-12.9k) | 13.98 -> 14.35 | 10.76 -> 11.13 |
+| Hercules | planet | 387.0k -> 374.7k (-12.3k) | 516.0k -> 501.9k (-14.1k) | 11.84 -> 12.27 | 8.65 -> 8.92 |
+| Hercules | nebula | 376.0k -> 365.4k (-10.6k) | 480.6k -> 471.5k (-9.1k) | 12.22 -> 12.61 | 9.36 -> 9.58 |
+| Hercules | template | 385.1k -> 373.8k (-11.3k) | 504.5k -> 494.5k (-10.0k) | 11.91 -> 12.30 | 8.88 -> 9.08 |
+| VGA | none | 252.0k -> 242.8k (-9.1k) | 332.7k -> 332.5k (-0.2k) | 19.04 -> 19.86 | 13.97 -> 13.97 |
+| VGA | planet | 292.5k -> 283.8k (-8.7k) | 392.1k -> 383.0k (-9.1k) | 16.11 -> 16.66 | 11.65 -> 11.94 |
+| VGA | nebula | 286.7k -> 276.6k (-10.0k) | 375.6k -> 361.9k (-13.7k) | 16.47 -> 17.14 | 12.21 -> 12.73 |
+| VGA | template | 291.8k -> 284.6k (-7.2k) | 397.2k -> 380.4k (-16.8k) | 16.15 -> 16.60 | 11.47 -> 12.01 |
+
+The modules after it: R3DC 31,112 -> 31,032 bytes, R3DH 31,672 -> 31,592,
+R3DK 31,632 -> 31,520, R3DP 30,778 -> 30,710; bss 8 to 41 bytes less.
+`tools/rrbench.base.json` is NOT moved (it is the options' off-cost
+base, 5.4, and this pass changes no option's cost).
+
+**Tried and not kept** (each built and measured):
+
+- *The cores RET, `r3p_seg` CALLs them* (so a replayed segment skips
+  `r3p_segend` with no patch): the replay gained 1.0k to 1.4k at the mean
+  and a frame drawn in full LOST some 0.4k to 0.9k on Hercules (a CALL
+  and a RET a segment where a JMP was). The patched exits gain more on a
+  replay and cost a full frame nothing.
+- *`r3_poly`'s scan and the chain walks laid out so the common case
+  falls through*: a face has four corners and half of them are a new
+  least or most, and a wrap or a chain's end pays the jump a level edge
+  saved. No gain in ten runs; not kept (the box in `r3_xform`, twenty
+  vertices, is the one place it pays).
+
+**Looked at and left** (what a trace of a replayed and a full frame says
+of each; the first figures are a CGA nebula frame's):
+
+- The rows (63k to 76k, 40% of R3D): 74 bytes a row, fetch-bound. Each
+  byte-saving idea costs a memory read or a register the row does not
+  have (the left byte and mask as one word needs x doubled; one 8.8
+  register an edge needs two index moves). At its floor, as section 2
+  said.
+- An ink's patch (`r3c_*_patch`): 14 sites, ~420 cycles a face, some 3k
+  a frame on every frame. The sites are the row's price; fewer sites is
+  a longer row.
+- The cores' switch between a WHITE ink and another (`R3KP`: ten stores,
+  388 cycles, four a frame with a gunship: 1.5k). A replay needs four of
+  the ten; a second set of routines for it is ~160 bytes for ~0.6k on a
+  replayed frame. Not built.
+- `r3_skseg` (a recorded segment, 360 cycles, 6.8k of a full frame): 13
+  instructions, the bound check 60 of them; it cannot be once a face
+  without holding a face's worst case back from the record (which
+  changes what replays).
+- The planar interlace stub (`.k`, six memory operands a passed row):
+  the row's own jump back is what the interlace patches, so the 1bpp
+  answer (`.s1`) loops. Doubling the slopes instead overflows the
+  signed-byte step on an edge of over 64 px a row and overshoots an odd
+  segment's end. PREDICTED -1k to -2k on a VGA planet frame; not built.
+- A kept disc's passed row on CGA and Hercules (`r3c_tab.k1`, ~60 cycles,
+  32 a nebula frame): the skip written over the phase-1 entry itself
+  would save ~0.8k a frame for ten more stores a frame. Not built.
+- The dust step (13k, ~1,000 cycles a particle), the erase (16 to 24
+  cycles a word), the lines (33 cycles a pixel): at the card's or the
+  arithmetic's price.
