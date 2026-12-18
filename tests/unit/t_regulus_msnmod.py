@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-  * (23.18.7) THE GUARANTEED MEETING's board arm: `boards` with RRRN_PGUAR
-    and RRRN_PMEET random - the rotation start's last row the meeting
-    mission (rrmsn.Run.pg_header) - st_bget's = Run.board's; red arm:
-    st_bgr made `stc; ret`.
 """t_regulus_msnmod - Regulus Run's MISSIONS as ASSEMBLED (apps/regulus/
 rrmsnc.inc in build/rrstn.bin and build/rrnav.bin) equal their reference,
 tools/rrmsn.py, on an 8086 emulated by unicorn (REGULUS-SPEC 24, wave M2;
@@ -68,6 +64,10 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     part the guest from the model.
 
     python3 tests/unit/t_regulus_msnmod.py [--seeds N]
+  * (23.18.7) THE GUARANTEED MEETING's board arm: `boards` with RRRN_PGUAR
+    and RRRN_PMEET random - the rotation start's last row the meeting
+    mission (rrmsn.Run.pg_header) - st_bget's = Run.board's; red arm:
+    st_bgr made `stc; ret`.
 """
 import os
 import random
