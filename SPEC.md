@@ -276610,9 +276610,10 @@ Bay. Tab cycles courses. After a finish Enter advances and R retries.
 A fast approach to a striped launch pad carries the car above traffic.
 VGA interpolates positions on a quarter-tick clock with pixel scrolling.
 Native XT start addresses use eight logical pixels horizontally and two
-vertically. VOLTCGA defaults to two-pixel scrolling with two movable 48 KB
-course buffers. Terrain occupies alternate scanlines, leaving cars and
-instruments at full resolution. F on the title toggles full detail.
+vertically. VOLTCGA defaults to two-pixel scrolling and single-pixel car
+placement. The movable claims hold a 48 KB course image each. The
+first also holds 8 KB for odd scanlines, totalling 104 KB. Terrain uses
+alternate scanlines, leaving cars and instruments at full resolution. F on the title toggles full detail.
 If either claim fails, the game uses the full-detail renderer. Native
 word scrolling keeps objects on an unsnapped horizontal reference. Each level
 is a 96×64 byte map of 8×8 logical tiles. IDs 0..119 are track,

@@ -416,6 +416,19 @@ read_controls:
     ret
 
 present:
+%if MODE = FSXM_CGA320
+    ; On the cached course all composition is in RAM. Use the time
+    ; before retrace to finish both halves of each vehicle.
+    cmp byte [road_fine],0
+    je .normal
+    call follow
+    call paint_sprites
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
+    call road_show
+    jmp .shown
+.normal:
+%endif
 %ifndef PKG_MEGA
     cmp word [page_flip],0
     jne .draw
@@ -495,7 +508,9 @@ pending db 0
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
-%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+%if MODE = FSXM_CGA320
+    OS88_BSS 640+16*3*360
+%elif MODE = FSXM_CGA640
     OS88_BSS 16384
 %endif
     OS88_IMAGE_END

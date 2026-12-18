@@ -53,17 +53,43 @@ stretches at the map edge.
 | Emulator | Presentations/s before → after | Camera changes/s before → after | Largest sampled change on either axis |
 | --- | ---: | ---: | ---: |
 | QEMU VGA | 18.2 → 72.8 | 12.7 → 57.0 | 16 → 3 px |
-| MartyPC 4.77 MHz CGA | 17.7 → 18.0 | 12.1 → 17.9 | 16 → 6 px |
+| MartyPC 4.77 MHz CGA | 17.7 → 18.0 | 12.1 → 17.8 | 16 → 6 px |
 
 After the first rewrite, the full-detail camera changed 15.1 times per
 second and still moved by eight pixels horizontally. The final color
-CGA recording showed 20 two-pixel moves, 134 four-pixel moves and 132
+CGA recording showed 21 two-pixel moves, 134 four-pixel moves and 130
 six-pixel moves, measured on the larger axis.
 
 Both simulations held 18.2 steps/s. MartyPC sampling used guest cycles.
 QEMU sampling used host time with encoding deferred until after capture.
 Two of 960 new QEMU reads missed their deadlines by over one frame.
 QEMU throughput does not predict the frame rate of a physical 286.
+
+## Moving the cars one pixel at a time
+
+![Earlier CGA renderer on the left and revised cars on the right](volt/cga-cars.gif)
+
+Watch the cyan rival at the first ramp. The left side shows
+[the previous build](https://github.com/jggonz/os8088/commit/3e1687d82d75b626ab1eb4803c096479680f78c5).
+The right side shows the same demo with the cars drawn at pixel
+resolution. We aligned the recordings by their simulation counters.
+Both recordings sampled the screen at 60 Hz. The preview runs at 30 fps.
+
+The old cars jumped between two horizontal positions per display word
+and could only start on an even line. The new renderer expands each
+heading into four masks per byte at race start. On an odd start it
+reverses the source row order and advances the even destination by one
+line. All cars share a camera reference that retains the one-pixel
+offset discarded by the terrain.
+
+Clearing the old cars directly in CGA memory made them flicker. The
+first movable buffer now includes an 8 KB area for odd scanlines. Both
+course claims together use 104 KB, and the package scratch space grew
+by 1,536 bytes. The first implementation switched banks for every pair
+of rows and measured 17.52 presentations/s. Drawing each bank in one
+pass per car restored the previous 18.02 presentations/s on the 4.77 MHz
+5150 demo. A host check compares all 16 headings at four horizontal
+offsets and both row parities against the original vehicle art.
 
 ## From a fixed track to a moving camera
 

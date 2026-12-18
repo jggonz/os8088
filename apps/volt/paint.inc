@@ -52,19 +52,33 @@ paint_sprites:
     ja .skip
     mov [obj_x],ax
     mov dx,[render_y+si]
+%if MODE = FSXM_CGA320
+    sub dx,[sprite_camera_y]
+%else
     sub dx,[cam_y]
+%endif
     sub dx,10
     cmp dx,ROWS*8-22
     ja .skip
 %ifndef PKG_MEGA
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne .exact
+%endif
     and dx,-2
+.exact:
 %endif
     mov [obj_y],dx
     shr si,1
     xor bx,bx
     mov bl,[render_z+si]
 %ifndef PKG_MEGA
+%if MODE = FSXM_CGA320
+    cmp byte [road_fine],0
+    jne .height
+%endif
     and bl,0feh
+.height:
 %endif
     sub dx,bx
     cmp dx,8
@@ -72,6 +86,11 @@ paint_sprites:
 %ifdef PKG_MEGA
     mov bp,bx
 %else
+%if MODE = FSXM_CGA320
+    mov bp,bx
+    cmp byte [road_fine],0
+    jne .recorded
+%endif
     add dx,[tile_y]
     ; Record the full union of car and shadow, rounded out to tile edges.
     mov di,[obj_idx]
@@ -95,6 +114,7 @@ paint_sprites:
     mov [di+4],ax
     mov [di+6],cx
 %endif
+.recorded:
     or bp,bp
     jz .body
     mov byte [obj_tint],0

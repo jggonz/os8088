@@ -28,3 +28,9 @@
 
 - [x] Measure byte scrolling on the 5150 and verify two-pixel alignment,
   both packed course buffers, and the full-detail fallback.
+
+## Color CGA car motion
+
+- [x] Check one-pixel movement on both axes, including odd scanlines,
+  overlapping sprites, and restoration of both cached courses.
+- [x] Compare 60 Hz Pine Pass captures and presentation rates on the 5150.

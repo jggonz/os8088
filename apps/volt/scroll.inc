@@ -291,6 +291,9 @@ follow:
     and ax,-8
     mov [cam_x],ax
     CAMERA sy,ROWS*4+4,2,512-ROWS*8,cam_y
+%if MODE = FSXM_CGA320
+    mov [sprite_camera_y],ax
+%endif
     mov bx,cache
     cmp word [page_base],0
     je .first

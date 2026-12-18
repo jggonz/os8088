@@ -140,6 +140,34 @@ def check(package):
                 row = shifted if x & 2 else base
                 assert cpu.mem_read(0x20000 + 320, 80) == row[i:i+80]
         assert phases == {0, 2, 4, 6}
+        # Isolate a car against black near the northwest map boundary.
+        # Check every within-byte position and both scanline parities.
+        # Comparing the whole playfield catches stale odd lines as well.
+        from voltart import pixel
+        run('race_init')
+        cpu.mem_write(0x30000, bytes(49152))
+        cpu.mem_write(0x40000, bytes(49152))
+        cpu.mem_write(offsets['sx'] + 2, bytes(8))
+        write('cam_x', 0)
+        write('cam_y', 0)
+        for angle in range(16):
+            write('heading', angle, 1)
+            dots = [(x, y) for y in range(-10, 10) for x in range(-10, 11)
+                    if pixel(x, y, angle) in 'CWHR']
+            for x in range(60, 64):
+                for y in (60, 61):
+                    write('sx', x)
+                    write('sy', y)
+                    frame = draw()
+                    expected = bytearray(16000)
+                    for dx, dy in dots:
+                        row, col = y + dy, x + dx
+                        address = (row & 1)*8000 + (row//2)*80 + col//4
+                        expected[address] |= 192 >> (2*(col % 4))
+                    for start in (0, 8000):
+                        ground = slice(start + 320, start + 8000)
+                        assert frame[ground] == expected[ground], (angle, x, y, start)
+        print(package, 'pixel placement matches art at all 128 alignments')
         write('road_detail', 1, 1)
         run('scroll_reset')
         assert cpu.mem_read(offsets['road_fine'], 1) == b'\x00'
