@@ -66,6 +66,13 @@ audio_select:
 audio_switch:
     call audio_close
 audio_claim:
+    cmp byte [pcm_files],0
+    je audio_fm_claim
+    cmp byte [audio_music],0
+    je audio_fm_claim
+    call pcm_open
+    jnc audio_fm_claim.done
+audio_fm_claim:
     call OSAPI_SND_CAPS
     test ax,SND_CAP_FM
     jz .done
@@ -120,6 +127,7 @@ audio_claim:
     ret
 
 audio_close:
+    call pcm_close
     mov word [audio_signal],0
     mov word [audio_road],0
     mov byte [audio_load],0
@@ -173,6 +181,8 @@ audio_note:
 ; One sixteenth each 273/BPM screen ticks. No clock catch-up after
 ; racing. The next screen picks up at the saved fractional beat.
 audio_score:
+    cmp word [pcm_ring],0
+    jne pcm_tick
     cmp byte [audio_fm],0
     je .done
     mov ax,[audio_beat]

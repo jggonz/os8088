@@ -24795,7 +24795,7 @@ $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
 $(BUILD)/volt-score.inc: tools/voltscore.py | $(BUILD)
 	python3 $< $@
-VOLT_SRC := apps/volt/audio.inc $(BUILD)/volt-score.inc apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
+VOLT_SRC := apps/volt/audio.inc apps/volt/pcm.inc $(BUILD)/volt-score.inc apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
             apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc

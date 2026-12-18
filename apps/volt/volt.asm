@@ -238,6 +238,7 @@ fullscreen:
     mov word [page_flip],8000h
 .single:
 %endif
+    call pcm_scan
     call vrc_first
     call audio_select
     jmp title
@@ -348,8 +349,8 @@ quit:
 %endif
     cmp al,9
     jne .start
-    call change_course
     mov byte [phase],0
+    call change_course
     jmp title.draw
 .start:
     mov byte [demo],0
@@ -357,8 +358,9 @@ quit:
     jne .retry
     cmp byte [phase],3
     jne garage
+    mov byte [phase],4
     call change_course
-    jmp garage
+    jmp garage.draw
 .retry:
     or al,20h
     cmp al,'r'
@@ -372,10 +374,16 @@ quit:
     mov byte [demo],32
     jmp start
 change_course:
+    cmp word [pcm_ring],0
+    jne .change
     call audio_close
+.change:
     call next_course
     call audio_select
+    cmp word [pcm_ring],0
+    jne .click
     call audio_claim
+.click:
     mov ax,660
     jmp audio_click
 choose_car:
@@ -398,8 +406,12 @@ choose_car:
     call garage_card
     jmp idle
 garage:
-    call page_zero
     mov byte [phase],4
+    cmp byte [pcm_files],0
+    je .draw
+    call audio_switch
+.draw:
+    call page_zero
     call garage_screen
     jmp idle
 start:
@@ -660,6 +672,7 @@ pending db 0
 %include "os88alt.inc"
 %include "volt/race.inc"
 %include "volt/audio.inc"
+%include "volt/pcm.inc"
 %include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
