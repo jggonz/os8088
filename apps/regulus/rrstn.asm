@@ -3694,14 +3694,7 @@ st_fentry:
     call st_dfee
     jmp .tl
 .up:
-    call st_slupsf              ; an UPGRADE: its grade, its price
-    call st_gradef
-    mov [st_t2], al
-    mov al, [st_fcode]
-    mov ah, [st_frw + 1]
-    call st_uwords
-    mov [st_t1], cl
-    call st_dcat10
+    call st_upgw                ; an UPGRADE: its grade, its price
     mov al, [st_t2]
     cmp al, [st_t1]
     jb .u1
@@ -3837,6 +3830,19 @@ st_uprice:
     mov ax, [stn_uppr - 2 + bx]
     pop bx
     jmp st_price
+
+; st_upgw - (size pass) an UPGRADE's row begun, st_fentry's and st_opline's
+; alike: its slot's name (st_slupsf), [st_t2] its grade, [st_t1] its cap
+; (st_uwords' CL), the words catenated (st_dcat10)
+st_upgw:
+    call st_slupsf
+    call st_gradef
+    mov [st_t2], al
+    mov al, [st_fcode]
+    mov ah, [st_frw + 1]
+    call st_uwords
+    mov [st_t1], cl
+    jmp st_dcat10
 
 ; st_ftake - Enter on a LIVE form row (rrship.outfit_take): an UPGRADE's
 ; grade bought onto the slot's weapon or part, or a FIT - the old one into
@@ -4095,14 +4101,7 @@ st_opline:
     call st_dsp
     cmp bl, O_UP
     jne .fit
-    call st_slupsf              ; ' NAME       ##+.' ... the price, or MAX
-    call st_gradef
-    mov [st_t2], al
-    mov al, [st_fcode]
-    mov ah, [st_frw + 1]
-    call st_uwords
-    mov [st_t1], cl
-    call st_dcat10
+    call st_upgw                ; ' NAME       ##+.' ... the price, or MAX
     mov cx, 12
     call st_dpad
     xor cx, cx

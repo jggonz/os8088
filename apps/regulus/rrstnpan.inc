@@ -404,6 +404,9 @@ st_pname:
 
 ; st_pmass - SI = an item's record: 'MASS nT' at the right
 st_pmass:
+    call st_pmasw
+    jmp st_plr
+st_pmasw:                       ; (size pass: st_pgood's too) 'MASS nT' built
     mov al, [si + 13]
     push ax
     mov si, st_s_pm
@@ -411,8 +414,7 @@ st_pmass:
     pop ax
     call st_dnum
     mov al, 'T'
-    call st_dch
-    jmp st_plr
+    jmp st_dch
 
 ; st_plast - the last line: IN THE HOLD n (the market's), the comparison
 ; with what the slot holds (a FIT row's), or the fitted weapon's upgrades
@@ -821,14 +823,7 @@ st_pgood:
     jmp st_plrs
 .l1:
     push si
-    mov al, [si + 13]
-    push ax
-    mov si, st_s_pm
-    call st_dcat
-    pop ax
-    call st_dnum
-    mov al, 'T'
-    call st_dch
+    call st_pmasw
     call st_pl3
     pop si
     mov al, [si + 14]
