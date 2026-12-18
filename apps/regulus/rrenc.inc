@@ -552,7 +552,7 @@ ne_pkey:
     adc bh, 0
     mov al, bl
     mov ah, MSX_ABANDON
-    MSCALL ms_end
+    call ne_msend
 .n:
     add di, ML_SIZE
     inc bx
@@ -2043,9 +2043,7 @@ ne_msfac:
     mul bl
     xchg ax, di
     mov bl, [RN + RRRN_MLOG + di + ML_GNODE]
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
+    call rg_bx4
     shl bx, 1
     mov bl, [RN + RRRN_NODES + 3 + bx]
     and bx, 7                       ; BX the giver's holder
@@ -2131,6 +2129,12 @@ ne_mgone:
     je .ad                          ; step CL again, never FAILED
 .e:
     mov al, bl
+    call ne_msend
+    ret
+
+; ne_msend - (size pass) MSCALL ms_end, once for its three callers: AL = a
+; slot, AH = an ending. Keeps what the macro kept (the flags too)
+ne_msend:
     MSCALL ms_end
     ret
 
@@ -2158,7 +2162,7 @@ ne_mlane:
 .e:
     mov al, bl
     push bx
-    MSCALL ms_end
+    call ne_msend
     pop bx
 .n:
     inc bx

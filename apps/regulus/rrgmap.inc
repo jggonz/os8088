@@ -27,15 +27,18 @@ nv_s_gjmp:  db '  JUMPS ', 0
 nv_s_gdang: db '  DANGER ', 0
 nv_s_galso: db '  ALSO ', 0
 nv_s_gcom:  db ', ', 0
-nv_s_ghere: db 'YOU ARE HERE', 0
-nv_s_ghops: db ' HOPS TO REGULUS', 0
-nv_s_gsel:  db '> ', 0
-nv_s_g2sp:  db '  ', 0
+nv_s_ghere: db 'YOU ARE '
+nv_s_lhere: db 'HERE', 0    ; (size pass: the tail a word of its own too)
+nv_s_ghops: db ' HOPS TO '
+nv_s_greg: db 'REGULUS', 0    ; (size pass: the tail a word of its own too)
+nv_s_gsel:
+nv_s_lgt: db '> ', 0    ; (size pass: the tail a word of its own too)
 nv_s_glane: db 'LANE ', 0
-nv_s_gsecs: db ' S  ', 0
+nv_s_gsecs: db ' S'
+nv_s_l2:
+nv_s_g2sp: db '  ', 0    ; (size pass: the tail a word of its own too)
 nv_s_gvis:  db 'VISITED  ', 0
 nv_s_gaway: db ' LANES AWAY', 0
-nv_s_greg:  db 'REGULUS', 0
 nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0
@@ -64,8 +67,7 @@ nv_g_ring:  db -4,0, 4,0, 0,-4, 0,4, -3,-3, 3,-3, -3,3, 3,3, -4,-2, 4,-2, -4,2, 
 ; nv_grun - CF=0: this flight is a RUN's (RRSNF_RUN and the block's 'RN'):
 ; there is a galaxy. ES = STATE
 nv_grun:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    call nv_esrun
     jz .no
     cmp word [es:GM_RUN + RRRN_MAGIC], 'RN'
     jne .no
@@ -467,8 +469,7 @@ nv_gdigs:
     call nv_gxy                 ; B = the higher node's pixel
     mov [nv_gx1], ax
     mov [nv_gy1], bx
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
     call nv_gxy                 ; A = the lower's
     mov [nv_gx0], ax
     mov [nv_gy0], bx
@@ -625,8 +626,7 @@ nv_gdput:
     jne .i
 .h:
     mov dl, NVC_VAL
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    call nv_esfuel
     jz .i
     mov al, [es:NV + NVB_JFUEL]
     cmp al, [nv_gb]
@@ -727,6 +727,11 @@ nv_gsecs:
 .s6:
     mov ax, 6
     ret
+
+; nv_g2sp - (size pass) nv_gcats of the two spaces
+nv_g2sp:
+    mov si, nv_s_g2sp
+    jmp nv_gcats
 
 ; --- building a line in nv_gtb: DI the cursor, DS = ES = ours --------------
 nv_gcats:                       ; SI -> a NUL-ended string of ours: appended
@@ -1157,8 +1162,7 @@ nv_glanes:
     mov byte [nv_gj], 0
 .b:
     call nv_poll
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
     call nv_grec
     mov al, [nv_gj]
     xor ah, ah
@@ -1241,8 +1245,7 @@ nv_glabs:
     mov cx, 8
     xor dx, dx
     call nv_gstr
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
     call nv_gxy
     add ax, 4
     shr ax, 1
@@ -1292,15 +1295,13 @@ nv_gnodes:
     call nv_gdots
     mov al, NVC_VAL
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
     cmp al, [nv_ghome]
     jne .h
     call nv_gxy
     mov si, nv_g_ring           ; home ringed
     call nv_gdots
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
 .h:
     mov ah, al                  ; (24.13) A LOG TARGET: the site's diamond,
     mov al, 0FFh                ; twice its size, round it
@@ -1310,8 +1311,7 @@ nv_gnodes:
     push ax
     mov al, NVC_HOT
     call nv_mcol
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_gi]
+    call nv_esgi
     call nv_gxy
     inc byte [nv_gk]
     mov si, nv_g_site
@@ -1372,8 +1372,7 @@ nv_gtop:
     inc di
     pop cx
     loop .h
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     mov al, [nv_gat]
     call nv_gcatn
     mov si, nv_s_gjmp
@@ -1482,8 +1481,7 @@ nv_ginfo:
     push ax                     ; (the tier)
     inc ax
     call nv_gcatd
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     mov al, [nv_gsel]
     mov ah, 3
     call nv_gnby
@@ -1660,8 +1658,7 @@ nv_ginfo:
     jne .o
     mov si, nv_s_ghere          ; YOU ARE HERE  n HOPS TO REGULUS
     call nv_scat
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     jmp .hp
 .o:
     mov es, [rr_ctx + RRC_STATE]
@@ -1692,8 +1689,7 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_gaway
     call nv_gcats
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     jmp short .hp
 .ln:
     mov ah, [nv_gat]            ; LANE L  s S  m HOPS TO REGULUS
@@ -1708,8 +1704,7 @@ nv_ginfo:
     pop ax
     push ax
     call nv_gcatd
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     pop ax
     call nv_gsecs
     call nv_gcatd
@@ -1724,8 +1719,7 @@ nv_ginfo:
     mov ah, [nv_gsel]           ; tank short of the FIRST lane of the
     cmp ah, [nv_gat]            ; fuel-cheapest way - and the line is the
     je .l3d                     ; warning's, with its words for a 1bpp card
-    mov es, [rr_ctx + RRC_STATE]    ; (rrgal.node_info, route_fuel)
-    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    call nv_esfuel              ; (rrgal.node_info, route_fuel)
     jz .l3d
     push di
     call nv_gwayc
@@ -1859,8 +1853,7 @@ nv_ginfo:
     mov si, si_iwords
     call nv_gnth
     call nv_gcatv
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     pop dx
     pop bx
 .in:
@@ -1916,8 +1909,7 @@ nv_ginfo:
     pop si
 .imp:
     push si
-    mov si, nv_s_g2sp
-    call nv_gcats
+    call nv_g2sp
     pop si
     pop cx
     pop dx
@@ -2258,9 +2250,7 @@ nv_kgal:
 .nl:
     cmp ah, RRKY_MAP
     jne .mv
-    mov byte [nv_gal], 0        ; the system map, whole, this frame
-    mov byte [nv_mst], 0
-    ret
+    jmp ..@nv_tomap             ; the system map, whole, this frame (rrscrm.inc)
 .mv:
     mov dh, 4
     cmp al, 9                   ; Tab

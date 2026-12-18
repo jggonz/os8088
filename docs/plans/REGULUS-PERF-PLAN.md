@@ -1,6 +1,6 @@
 # Regulus Run: the combat frame-rate plan (CGA first)
 
-**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay, both on VGA and EGA too).** Branch
+**Status: sections 1 to 6 are the PLAN as first written; section 7 is what has been BUILT and measured since (3.1, 3.3, the template box, the first replay, both on VGA and EGA too; 7.9 is the 3D module's instruction-level pass of 2026-12-18).** Branch
 `claude/regulus-perf-experiment-ghcnlx`, cut from
 `claude/space-combat-sim-plan-ghcnlx` at `2511479c` (2026-12-13).
 Every figure is marked MEASURED (MartyPC's cycle counter, the 5150 CGA
@@ -651,3 +651,219 @@ build; the bench is 0.1% apart (a nebula frame 315.2k -> 315.5k). The
 block is 153 KB and `t_regulus_budget`'s ratchet is 153, by the owner.
 Pinned again on all four builds: `tpl`, `prims`, and `ship` on CGA and
 VGA.
+
+### 7.9 Outside the 3D module: the tick, VID and the spine (2026-12-18)
+
+One of two frame-rate passes run side by side before the first release
+(the other is R3D's and writes its own subsection). This one's lane is
+everything in a combat frame that is NOT the 3D module: the tick and
+FLT's FRAME, V.PRESENT and V.HUD, the spine's frame loop. MEASURED with
+`tools/rrbench.py` (MartyPC, `il=1,dust=1,neb=1`, 237 frames a run,
+every run's cosmetic rules EXACT), `diff` against a snapshot of the
+branch at `e6d17dcb`; a frame traced instruction by instruction
+(`TRACE=... TRACESEQ=1`, 76 frames of the nebula run) is where each item
+was found. Real frame rates are PREDICTED by section 1's formula.
+
+**What the lane holds** (CGA, nebula, a mean frame of 328k before the
+pass): two ticks 29.6k, W1.FRAME 23.2k, V.PRESENT 35.2k, V.HUD 12.6k, the
+spine and the keys 12.6k, SHL 2.6k, sound 2.3k - 118k, a third of the
+frame. On a lone Hercules and on VGA the present is a flip (2k) and the
+lane is 80k.
+
+| built | cycles a frame (two ticks) | bytes |
+|---|---|---|
+| FLT `fl_link`: one look at the link's five request words on a quiet tick (seven routines each loaded SCENE and XCHGed a byte: 1,580 cycles a tick with nothing asked) | **-1,370 a TICK**: -2.7k to -2.9k of the bench's frame on all three adapters, -3.8k to -4.7k of a real frame at 2.8 to 3.4 ticks | +33 FLT |
+| VID: the cockpit's row step (`VNEXT`) by constants - a panel exists on one interleave only - and VIDC's `vid_text` a pair of rows at a time: the glyph's rows pushed out of TABLES (no `rr_glyph8` copy), one shift by CL a nibble, ONE word written a row; `vid_stext` the same way | V.HUD -350 to -600 on CGA, -230 to -470 on Hercules (area 0: nothing); a CGA glyph about 700 cycles cheaper of 2,400 (PREDICTED from the stage's saving and the 256 glyphs the run drew), so a 17-cell message line's frame some 12k lighter | -12 VIDC, -24 VIDH |
+| VIDC `vid_rce` / `vid_rci`: the row pairs step DI from a row's end, no line pointer | V.PRESENT -570 to -870 at the mean, -940 to -1,610 in the heaviest tenth (CGA) | +21 VIDC |
+| the spine: `rr_run` asks for the debugger before it counts a tap; `rr_input`'s sixteen keys through XLAT; `rr_mcall`'s return offset from a register | -650 to -820 on all three adapters | -4 spine |
+
+**Before and after**, the bench's frame and the predicted real rate
+(`C` and `t` from each run's own stages):
+
+| adapter | backdrop | mean frame | heaviest tenth | a tick | fps, mean | fps, heaviest tenth |
+|---|---|---|---|---|---|---|
+| CGA | nebula | 327.7k -> 323.3k | 420.7k -> 415.4k | 14.81k -> 13.42k | 14.20 -> 14.45 | 10.81 -> 10.99 |
+| CGA | none | 287.6k -> 283.1k | 373.7k -> 370.4k | 14.84k -> 13.42k | 16.41 -> 16.72 | 12.28 -> 12.46 |
+| CGA | template (9) | 337.7k -> 333.3k | 444.2k -> 438.3k | 14.85k -> 13.51k | 13.74 -> 13.98 | 10.17 -> 10.37 |
+| CGA | planet | 335.9k -> 331.2k | 447.5k -> 436.9k | 14.94k -> 13.42k | 13.82 -> 14.08 | 10.08 -> 10.40 |
+| Hercules | nebula | 376.4k -> 371.9k | 478.9k -> 472.2k | 14.84k -> 13.47k | 12.21 -> 12.41 | 9.38 -> 9.57 |
+| Hercules | none | 332.5k -> 328.9k | 418.1k -> 408.0k | 14.85k -> 13.45k | 13.98 -> 14.18 | 10.89 -> 11.23 |
+| Hercules | template (9) | 384.8k -> 380.9k | 508.5k -> 505.8k | 14.97k -> 13.54k | 11.91 -> 12.10 | 8.81 -> 8.92 |
+| Hercules | planet | 386.8k -> 382.5k | 517.5k -> 512.7k | 14.89k -> 13.47k | 11.85 -> 12.04 | 8.64 -> 8.78 |
+| VGA | nebula | 286.0k -> 283.1k | 368.3k -> 360.6k | 14.91k -> 13.44k | 16.51 -> 16.72 | 12.47 -> 12.82 |
+| VGA | none | 250.8k -> 247.3k | 338.6k -> 328.7k | 14.81k -> 13.41k | 19.14 -> 19.43 | 13.71 -> 14.20 |
+| VGA | template (9) | 293.7k -> 288.3k | 390.8k -> 380.6k | 14.82k -> 13.41k | 16.03 -> 16.38 | 11.68 -> 12.07 |
+| VGA | planet | 292.1k -> 288.4k | 396.4k -> 380.9k | 14.90k -> 13.41k | 16.13 -> 16.38 | 11.51 -> 12.08 |
+
+The mean is the trustworthy column: -4.4k to -4.7k on CGA, -3.6k to
+-4.5k on Hercules, -2.9k to -5.4k on VGA (two runs of one build differ by
+some 300 cycles a frame on the 5150s and up to 3k on VGA, whose flip
+waits for the retrace; the heaviest tenth is 23 frames and noisier
+still). So the pass is worth **about a quarter of a frame a second**,
+most of it the tick's. The navigation bench (`rrbench.py nav c`) moves
+with it: the overlay's turn 241.6k -> 237.8k, the station at dock scale
+369.3k -> 364.8k, the jump's streaks 280.9k -> 278.1k.
+
+**Exactness.** The tick: `fl_link` reads or writes no state differently
+when a request is there (`t_regulus_sim` green, the bench's W and
+backdrop equal `rrsim`'s on every frame of every run). Pixels: the
+bench's glass cannot be compared between two builds of different speed
+(the frames before the host takes the clock differ, and the HUD's round
+robin and the dust with them: two runs of ONE build agree, base against
+any faster build does not), so each drawing change was checked in a
+throwaway build that draws with the new code and compares with the old:
+every glyph `vid_text` and `vid_stext` drew over the bench against the
+old loop's bytes read back off the card (149 + 107 glyphs on the CGA,
+446 on Hercules for the row step), and every rectangle `vid_rects`
+copied against COMPOSE (1,403 + 877 rectangles; red - the run hangs -
+with the pair's step two bytes out). `rrexact`'s glass check and the
+`regulus*` rows are the final pass's.
+
+**A lesson for the next pass here.** The bytes-times-4.34 rule
+over-predicts after a LONG instruction: `REP MOVSW`, a `MUL`, a shift by
+CL run long enough for the 8088 to fill its queue, so the four bytes
+behind them are nearly free already. `vid_rce`'s pairs lost six bytes of
+code a pair and were predicted -2.2k a frame; they MEASURED -0.6k.
+
+**Tried and left out.**
+
+- *The generic row loops working out their own row pointer*
+  (`vid_rects` stores `vid_p` and `vid_xb` for a loop no card we draw
+  takes). -250 a frame in a fight, -300 to -970 in the heaviest tenth,
+  -1.5k in the jump's streaks (27 pieces a frame), for +37 bytes of VIDC
+  and +36 of VIDH. A poor trade in a fight; it is a commit of its own on
+  the branch `...-optional-vidrgset`, verified (the generic loops forced
+  and compared, 1,232 rectangles), for the owner to take or leave.
+- *The dust bytes' loop* (4.9k a frame, 205 cycles a byte): it needs
+  three segments (the list and the pixel in COMPOSE, the row tables in
+  ours, the card) with two registers to hold them, and every other shape
+  tried on paper costs what it saves.
+
+**Looked at and left** (each with what it would take):
+
+- **The HUD every other frame** (3.6). On the CGA a pass is 12k: 5.5k of
+  it runs every frame whatever the rule (the block's compare and copy
+  1.4k, the derive, the OWN well, the urgent instruments), so the round
+  robin on alternate frames is about -1.7k a frame and the whole pass on
+  alternate frames -5.5k, with the lamps a frame late. The owner asked
+  on 2026-12-18 for the shields and hull to be looked at SOONER; this
+  goes the other way. Not built.
+- **The tick** is flat: after `fl_link` the largest piece is the
+  player's turn (2,540 cycles an axis a turning tick: seven `FL_ROTM`s
+  at 290, of which 92 are the three shifts by CL), then nothing over
+  1.1k. A cycle here is still worth 2.8 to 3.4 of a frame's.
+- **W1.FRAME** (15k, 23k with a nebula) is straight-line copies and the
+  area's rule; no routine over 5k, nothing repeated.
+- **The present is bound by the card**: 560 words a frame at 41 cycles
+  on the CGA is 23k of its 34k, and what is left is 33 cycles a row and
+  620 a rectangle.
+- **The kernel's timer interrupt**: 3.0k cycles on a period that chains
+  to the ROM's tick and 1.6k on the one between (sch_isr, the ROM's int
+  8, the rate hook), 36.4 a second: 2.3% of the processor, 8k of a frame
+  at 13 a second - the largest single item this pass met, and the
+  kernel's (3.11).
+- **The watchdog's breadcrumbs** (`RR_WATCH`, on while the hard freeze is
+  open): some 650 cycles a frame in `rr_mcall`, `rr_svc` and `rr_sndpt`.
+  They go with `RRWATCH ?= 0`.
+- **VGA's latch wait** (3.9k a frame at the mean, 5.8k in the heaviest
+  tenth): R3DP waits for the flip before it draws the other page. A
+  third page would draw through the wait; it needs a third damage
+  history in R3DP and VP.
+- **Hercules beside a colour card** presents COMPOSE through `vid_rhe`,
+  which could take `vid_rce`'s pairs (four rows a group); the bench's
+  Hercules is the lone one, which flips, so it was not measurable here.
+
+### 7.10 The 3D module, instruction by instruction (2026-12-18)
+
+A pass over R3D alone before the first release (`rr3d.asm`, `rr3dp.inc`),
+looking for what was left once nothing was one routine's fault. Every
+figure is MEASURED by `rrbench.py` (239 frames, `il=1,dust=1,neb=1`, the
+three machines; areas 0, 6, 7 and 9) unless it says PREDICTED; a stage's
+figure is the stage's own cycles, the mean and the mean over the BASE's
+heaviest tenth of frames. Two runs of one build differ by 100 to 250
+cycles in a stage at the mean (the kernel's timer interrupt and SND's
+service land in a stage by chance, and the dust of two runs differs), so
+nothing under that is claimed. Every picture is the same: `rrexact` `all`,
+`ship`, `tpl`, `keep`, `fx`, `nav`, `fd`, `lane` and `props` on CGA, VGA
+and the lone Hercules, `all`, `ship`, `keep`, `tpl` on R3DH into
+COMPOSE (`RRPRIMARY=herc`), and `ship`, `tpl`, `prims`, `keep` on the
+EGA's cores (a VGA run as an EGA, `RR_EGATEST`, in a tree of its own).
+
+| what | where it shows | cycles a frame, mean / heaviest tenth | bytes |
+|---|---|---|---|
+| a kept ship's replay loop (`r3_skdraw`): the cores' exits aimed at the loop for the replay, the move and the view's height its immediates, the record in the order it is read, the segment's end, offset and phase `r3p_seg`'s own code (`r3p_segk`) | meshes, a replayed frame | CGA -3.7k / -0.6k, Hercules -3.5k / 0, VGA -4.3k / 0 | R3DC +2, R3DH +2, R3DK +4, R3DP +13 |
+| `r3_lace` as ten immediate stores (a table walk that saved and restored four bytes a core, twice a frame) | backdrop, an interlaced frame | CGA -1.5k / -1.1k, Hercules -1.6k / -1.8k | +51 (R3DC, R3DH, R3DK) |
+| `r3_proj`'s two x 4096 by shifts, `r3_sar12` without a 12-place count | transform | nebula -1.1k / -1.1k on all three; one projection -0.2k | +16 |
+| a full draw: `r3_lnext` / `r3_rnext` without the corner count, `r3_drawob0`'s face loop in registers, its multiples unrolled | meshes, a frame drawn in full | CGA -1.4k / -3.8k to -4.8k, Hercules -1.8k / -3.2k to -4.3k, VGA -1.1k / -3.5k to -4.3k | -52 |
+| `r3_xform`'s box: no jump for a vertex that is no end | transform, a full frame | PREDICTED -0.4k; measured -0.07k / -0.23k, inside the noise | +10 |
+| R3DK: a page erase decides a box's odd byte once | erase, a lone Hercules | -2.3k / -2.6k (area 7), -1.9k / -2.7k (area 0) | R3DK +16 |
+| R3DP: `r3_pcore` (no dispatch an edge), a core's end an immediate, a kept disc's row off memory | meshes and backdrop, VGA | meshes -2.4k / -4.2k; backdrop (kept discs) -0.9k / -1.7k | R3DP -58 |
+| an interlaced row passed by the row's own step (`.s1`), the four skip stubs gone | backdrop, a polygon under the interlace | planet: CGA -0.9k / -2.0k, Hercules -1.5k / -3.5k; a template: -0.7k / -1.1k and -1.0k / -1.4k | R3DC, R3DH -107, R3DK -157 |
+
+**All of it, the base tree (`e6d17dcb`) against this pass** (a frame's
+whole work, thousands of cycles; the frame rates PREDICTED by section 1's
+formula from each run's own tick):
+
+| adapter | backdrop | frame mean | heaviest tenth | fps mean (PREDICTED) | fps heaviest tenth (PREDICTED) |
+|---|---|---|---|---|---|
+| CGA | none | 287.6k -> 281.6k (-6.1k) | 375.6k -> 371.8k (-3.8k) | 16.41 -> 16.80 | 12.21 -> 12.36 |
+| CGA | planet | 336.4k -> 327.1k (-9.3k) | 447.7k -> 436.1k (-11.6k) | 13.80 -> 14.23 | 10.08 -> 10.37 |
+| CGA | nebula | 328.2k -> 320.3k (-7.10k) | 422.0k -> 416.1k (-5.9k) | 14.18 -> 14.56 | 10.76 -> 10.92 |
+| CGA | template | 337.7k -> 328.8k (-8.8k) | 445.8k -> 436.4k (-9.4k) | 13.74 -> 14.15 | 10.12 -> 10.36 |
+| Hercules | none | 332.4k -> 324.6k (-7.8k) | 422.3k -> 409.4k (-12.9k) | 13.98 -> 14.35 | 10.76 -> 11.13 |
+| Hercules | planet | 387.0k -> 374.7k (-12.3k) | 516.0k -> 501.9k (-14.1k) | 11.84 -> 12.27 | 8.65 -> 8.92 |
+| Hercules | nebula | 376.0k -> 365.4k (-10.6k) | 480.6k -> 471.5k (-9.1k) | 12.22 -> 12.61 | 9.36 -> 9.58 |
+| Hercules | template | 385.1k -> 373.8k (-11.3k) | 504.5k -> 494.5k (-10.0k) | 11.91 -> 12.30 | 8.88 -> 9.08 |
+| VGA | none | 252.0k -> 242.8k (-9.1k) | 332.7k -> 332.5k (-0.2k) | 19.04 -> 19.86 | 13.97 -> 13.97 |
+| VGA | planet | 292.5k -> 283.8k (-8.7k) | 392.1k -> 383.0k (-9.1k) | 16.11 -> 16.66 | 11.65 -> 11.94 |
+| VGA | nebula | 286.7k -> 276.6k (-10.0k) | 375.6k -> 361.9k (-13.7k) | 16.47 -> 17.14 | 12.21 -> 12.73 |
+| VGA | template | 291.8k -> 284.6k (-7.2k) | 397.2k -> 380.4k (-16.8k) | 16.15 -> 16.60 | 11.47 -> 12.01 |
+
+The modules after it: R3DC 31,112 -> 31,032 bytes, R3DH 31,672 -> 31,592,
+R3DK 31,632 -> 31,520, R3DP 30,778 -> 30,710; bss 8 to 41 bytes less.
+`tools/rrbench.base.json` is NOT moved (it is the options' off-cost
+base, 5.4, and this pass changes no option's cost).
+
+**Tried and not kept** (each built and measured):
+
+- *The cores RET, `r3p_seg` CALLs them* (so a replayed segment skips
+  `r3p_segend` with no patch): the replay gained 1.0k to 1.4k at the mean
+  and a frame drawn in full LOST some 0.4k to 0.9k on Hercules (a CALL
+  and a RET a segment where a JMP was). The patched exits gain more on a
+  replay and cost a full frame nothing.
+- *`r3_poly`'s scan and the chain walks laid out so the common case
+  falls through*: a face has four corners and half of them are a new
+  least or most, and a wrap or a chain's end pays the jump a level edge
+  saved. No gain in ten runs; not kept (the box in `r3_xform`, twenty
+  vertices, is the one place it pays).
+
+**Looked at and left** (what a trace of a replayed and a full frame says
+of each; the first figures are a CGA nebula frame's):
+
+- The rows (63k to 76k, 40% of R3D): 74 bytes a row, fetch-bound. Each
+  byte-saving idea costs a memory read or a register the row does not
+  have (the left byte and mask as one word needs x doubled; one 8.8
+  register an edge needs two index moves). At its floor, as section 2
+  said.
+- An ink's patch (`r3c_*_patch`): 14 sites, ~420 cycles a face, some 3k
+  a frame on every frame. The sites are the row's price; fewer sites is
+  a longer row.
+- The cores' switch between a WHITE ink and another (`R3KP`: ten stores,
+  388 cycles, four a frame with a gunship: 1.5k). A replay needs four of
+  the ten; a second set of routines for it is ~160 bytes for ~0.6k on a
+  replayed frame. Not built.
+- `r3_skseg` (a recorded segment, 360 cycles, 6.8k of a full frame): 13
+  instructions, the bound check 60 of them; it cannot be once a face
+  without holding a face's worst case back from the record (which
+  changes what replays).
+- The planar interlace stub (`.k`, six memory operands a passed row):
+  the row's own jump back is what the interlace patches, so the 1bpp
+  answer (`.s1`) loops. Doubling the slopes instead overflows the
+  signed-byte step on an edge of over 64 px a row and overshoots an odd
+  segment's end. PREDICTED -1k to -2k on a VGA planet frame; not built.
+- A kept disc's passed row on CGA and Hercules (`r3c_tab.k1`, ~60 cycles,
+  32 a nebula frame): the skip written over the phase-1 entry itself
+  would save ~0.8k a frame for ten more stores a frame. Not built.
+- The dust step (13k, ~1,000 cycles a particle), the erase (16 to 24
+  cycles a word), the lines (33 cycles a pixel): at the card's or the
+  arithmetic's price.

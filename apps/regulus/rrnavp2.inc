@@ -282,8 +282,7 @@ nv_live:
 .sh:
     cmp byte [nv_pkind], RRT_TK_SHIP
     jne .x
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY  ; THE FACTION FLYING IT (RR_ABI 102,
+    call nv_esenemy             ; THE FACTION FLYING IT (RR_ABI 102,
     jz .ct                      ; 19.11.3): its LIVERY's when it flies one
     mov al, [es:FS_elivery]     ; (11.6.3, bits 2-5), else its PILOT's
     shr al, 1                   ; (rrtk_pfac, 21.2), else no line
@@ -322,8 +321,7 @@ nv_live:
     mov al, RRT_F_SHIELD
     call .vm
 .ar:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY
+    call nv_esenemy
     jz .x
     call nv_sarm                ; ITS WEAPONS AND THREAT (19.11.4)
 .x:
@@ -565,8 +563,7 @@ nv_rngz:
     sub ax, [NV + NVB_P + 4]
     mov [NP_V + 4], ax
     mov si, NP_V
-    call nv_sq3
-    call nv_isqrt
+    call nv_rng3e               ; (DS = STATE: NAV's, a state row - rrnavx.inc)
     mov [es:nv_rsu], ax         ; (the su: a HERE body's range, 17.12.5)
     xor dx, dx
     mov bx, 10
@@ -898,11 +895,7 @@ nv_cupd:
     jb .fl1                     ; or the thing gone (taken, fenced, a jump)
     cmp ax, NVP_CTIME
     jae .cl
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, [nv_podi]
-    mov ah, FST_SIZE
-    mul ah
-    mov si, ax
+    call nv_espod
     mov al, [nv_podk]
     cmp [es:FS_thing + si + FST_tkind], al
     jne .cl
@@ -927,8 +920,7 @@ nv_cupd:
 .fight:
     cmp ax, NVP_CTIME
     jae .cl
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY  ; (OBJECT, 22.15.3: a Skirmish's,
+    call nv_esenemy             ; (OBJECT, 22.15.3: a Skirmish's,
     jz .cl                      ; a system's, a civil ship's alike)
     ret
 .cl:
@@ -1214,8 +1206,7 @@ nv_kscan:
     mov al, NVRF_SCANJAM
     jmp nv_refuse2
 .o1:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY ; (OBJECT, 22.15.3: S scans a civil
+    call nv_esenemy             ; (OBJECT, 22.15.3: S scans a civil
     jz .deep                    ; ship as a hostile)
     mov es, [rr_ctx + RRC_SCENE]
     mov bh, [es:RRSI + RRSI_MODEL]
@@ -1292,8 +1283,7 @@ nv_skir:
     jz .u
     cmp byte [nv_pform], RRPF_CONSOLE
     je nv_cclose
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:FS_flags], FSF_ENEMY
+    call nv_esenemy
     jz .x
     mov es, [rr_ctx + RRC_SCENE]
     mov bh, [es:RRSI + RRSI_MODEL]

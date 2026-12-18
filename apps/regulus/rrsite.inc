@@ -403,14 +403,7 @@ si_enter:
     cmp bl, [SI_GN]
     jae .rt
     mov [SI_I], bl
-    shl bx, 1
-    shl bx, 1
-    mov al, [SI_GL + bx]
-    mov [SI_KIND], al
-    mov al, [SI_GL + bx + 1]
-    mov [SI_FAC], al
-    mov ax, [SI_GL + bx + 2]
-    mov [SI_SEED], ax
+    call si_gl4
     mov al, [SI_I]
     mov [SI_ID], al
     call .one
@@ -1246,6 +1239,19 @@ si_civil:
     mov word [NV + NVB_SPAWN + 8], NV_CIV_Z
     jmp si_pilot
 
+; si_gl4 - (size pass) BX = a generated site's index: SI_KIND, SI_FAC and
+; SI_SEED its SI_GL row's. BX x 4; clobbers AX
+si_gl4:
+    shl bx, 1
+    shl bx, 1
+    mov al, [SI_GL + bx]
+    mov [SI_KIND], al
+    mov al, [SI_GL + bx + 1]
+    mov [SI_FAC], al
+    mov ax, [SI_GL + bx + 2]
+    mov [SI_SEED], ax
+    ret
+
 ; si_find - AL = a site's id of HERE's node (RRRN_NODE) -> CF=0 SI_ID,
 ; SI_KIND, SI_FAC, SI_SEED its; CF=1 no such site. Clobbers all but DS ES BP
 si_find:
@@ -1258,14 +1264,7 @@ si_find:
     cmp bl, [SI_GN]
     jae .no
     xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    mov al, [SI_GL + bx]
-    mov [SI_KIND], al
-    mov al, [SI_GL + bx + 1]
-    mov [SI_FAC], al
-    mov ax, [SI_GL + bx + 2]
-    mov [SI_SEED], ax
+    call si_gl4
     clc
     ret
 .r:

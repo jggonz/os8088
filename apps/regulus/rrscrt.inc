@@ -18,11 +18,7 @@ nv_tkopen:
     mov word [es:RRST_TALK + RRTB_V1], 0
     mov byte [es:RRST_PGREQ], PGREQ_TALK
     call nv_hdrop               ; (the hail answered)
-    call nv_cclose
-    mov es, [rr_ctx + RRC_SCENE]
-    mov byte [es:RRSL + RRSL_HOLD], 1
-    mov al, RRMO_HOLD
-    jmp nv_mreq
+    jmp ..@nv_tohold            ; (the scan closed, the hold asked: rrscri.inc)
 PGREQ_TALK  equ 2               ; (STN's PGK_TALK)
 
 ; nv_gas - THE GAS CLOUD'S TALK (RR_SIMVER 53, 17.8.2): SYSTEM's frame, NAV
@@ -347,9 +343,7 @@ nv_dscan:
     call tr_here                ; (the law, ES = STATE)
     pop bx
     push bx
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     mov al, [es:SYP + si + 10]  ; the station's faction
     and al, 7
     mov [nv_sfac], al

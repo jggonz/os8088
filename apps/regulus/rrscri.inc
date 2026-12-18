@@ -15,6 +15,7 @@ nv_kinv:
     jnz nv_refuse2
     call nv_grun                ; (a run: RRSNF_RUN and the block's 'RN';
     jc nv_khelp.x               ; none: silence, 17.6.1)
+..@nv_tohold:                   ; (size pass: nv_khelp's and nv_tkopen's tail too)
     call nv_cclose
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_HOLD], 1
@@ -42,10 +43,7 @@ nv_khelp:
     jc .x
     mov es, [rr_ctx + RRC_STATE]
     mov byte [es:RRST_PGREQ], 1 ; (STATE: the ask outlives a door - a
-    call nv_cclose              ; Skirmish's first H loads STN - the link
-    mov es, [rr_ctx + RRC_SCENE] ; does not)
-    mov byte [es:RRSL + RRSL_HOLD], 1
-    mov al, RRMO_HOLD
-    jmp nv_mreq
+    jmp ..@nv_tohold            ; Skirmish's first H loads STN - the link
+                                ; does not): the scan closed, the hold asked
 .x:
     ret

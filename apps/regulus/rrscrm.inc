@@ -736,15 +736,17 @@ nv_klog:
     call nv_ltpoi
     inc ax
     mov [nv_mwant], al
-    mov byte [nv_gal], 0
+..@nv_tomap:                    ; (size pass: nv_kgal's tail too) the system
+    mov byte [nv_gal], 0        ; map, whole, this frame
+..@nv_mst0:
     mov byte [nv_mst], 0
     ret
 .ng:
     inc ax
     mov [nv_gwant], al
+..@nv_togal:                    ; (nv_kmap's tail too)
     mov byte [nv_gal], 1
-    mov byte [nv_mst], 0
-    ret
+    jmp short ..@nv_mst0
 .mv:
     mov dl, 1                   ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 50h                 ; Down
@@ -802,10 +804,7 @@ nv_s_ldone: db '/6   DONE ', 0
 nv_s_lnone: db 'NO MISSIONS', 0
 nv_s_lkeys: db 'ENTER MAP   DEL ABANDON   ESC BACK', 0
 nv_s_lask:  db 'ABANDON? Y/N', 0
-nv_s_lgt:   db '> ', 0
-nv_s_l2:    db '  ', 0
 nv_s_lprep: db ' TO ', 0, ' AT ', 0, ' IN ', 0  ; (rrmsn.prep: 0 1 2)
-nv_s_lhere: db 'HERE', 0
 nv_s_ljmp:  db ' JUMPS', 0
 nv_s_lstay: db 'STAY IN SYSTEM  ', 0
 nv_s_lcargo: db 'CARGO ABOARD  ', 0

@@ -1061,9 +1061,7 @@ st_srec:
 
 ; st_poi - BX = a POI of the system record -> BX its offset in STATE
 st_poi:
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     shl bx, 1
     add bx, RRST_SYS + 16
     ret
@@ -1549,8 +1547,7 @@ st_flegal:
     stc
     ret
 .m1:
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     mov al, [di + RRWR_SIZE]
     cmp al, [si + bx + 10]
     jbe .m2
@@ -1750,8 +1747,7 @@ st_fit1:
     call st_thput
 .f1:
     push ax
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     mov cl, [st_fwid]
     cmp bl, SL_ALT
     ja .fu
@@ -1769,8 +1765,7 @@ st_fit1:
     mov ax, dx
 .f2:
     sub dx, ax
-    mov bl, [st_fcode]
-    xor bh, bh
+    call st_fcbx
     mov [es:SHIP + RRSH_AMMO + bx], al
     shl bx, 1
     mov [es:SHIP + RRSH_RSV + bx], dx
@@ -2213,6 +2208,67 @@ st_esm:                         ; ES = MODELS (size pass 3)
 st_pw2:                         ; CF=1: a page's narrow form (size pass 3)
     cmp byte [st_pwide], 2
     ret
+; (the release size pass, 2026-12-18) the shifts and the byte-to-index
+; moves the screens repeat, once each: the flags are the last shift's (the
+; XOR's in st_bxal), as inline. Never called from a row's inner loop
+st_bx8:                         ; BX x 8
+    shl bx, 1
+st_bx4:                         ; BX x 4
+    shl bx, 1
+    shl bx, 1
+    ret
+st_ax8:                         ; AX x 8
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    ret
+st_al8:                         ; AL x 8
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    ret
+st_bxal2:                       ; BX = AL x 2
+    mov bl, al
+st_bx2:                         ; BX = BL x 2
+    xor bh, bh
+    shl bx, 1
+    ret
+st_crnew:                       ; ES = STATE: THE BANK = [st_enew]. AX its high word
+    mov ax, [st_enew]
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov ax, [st_enew + 2]
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    ret
+st_wrowsi:                      ; AL = a weapon type -> SI its rrw_row. BL RRW_ROWSZ
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    add si, rrw_row
+    ret
+st_d16cp:                       ; AX said in decimal (st_d16), then copied to DI
+    push di                     ; (st_tsword.cp): keeps what the pair kept
+    call st_d16
+    pop di
+    jmp st_tsword.cp
+st_fcbx:                        ; BX = [st_fcode]
+    mov bl, [st_fcode]
+    xor bh, bh
+    ret
+st_bmrem:                       ; AX &= [st_bmask], BX = [st_bmask] - AX
+    and ax, [st_bmask]
+    mov bx, [st_bmask]
+    sub bx, ax
+    ret
+st_plsw:                        ; CX = [st_plen + BX], which becomes AL
+    mov cl, [st_plen + bx]
+    mov [st_plen + bx], al
+    xor ch, ch
+    ret
+st_lyrx8:                       ; BX = the layout, AX = its LT_RX + 8
+    mov bx, [st_ly]
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    ret
 st_t3bx:                        ; BX = [st_t3] (size pass 3)
     mov bx, [st_t3]
     ret
@@ -2480,9 +2536,7 @@ st_blit:
     mov es, [st_pg0]
     mov si, [st_bsrc]
     mov ax, [st_sy]
-    and ax, [st_bmask]
-    mov bx, [st_bmask]
-    sub bx, ax                  ; BX = the banks after this row's in its line
+    call st_bmrem               ; BX = the banks after this row's in its line
     mov bp, [st_bh]
     cld
     call st_snd                 ; (once a put: a put is a few ms at most)
@@ -2665,11 +2719,7 @@ st_bsol:
     call .nx
     dec bp
     jnz .rv
-    mov ax, 0FF08h              ; the controller at rest
-    out dx, ax
-    mov ax, 0001h
-    out dx, ax
-    ret
+    jmp st_gcrest               ; the controller at rest
 .mv:                            ; the column at DI through mask AH
     mov al, 8
     out dx, ax
@@ -2922,6 +2972,7 @@ st_r4:                          ; mode 0Dh: SET/RESET, the paper through
     mov bh, 0FFh
     dec bp
     jnz .c
+st_gcrest:                      ; (size pass: st_bsol's and st_vln's tail too)
     mov ax, 0FF08h              ; the controller at rest: bit mask FFh,
     out dx, ax                  ; set/reset off
     mov ax, 0001h

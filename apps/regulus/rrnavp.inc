@@ -147,8 +147,8 @@ nv_s_high:  db 'HIGH', 0
 nv_s_sev:   db 'SEVERE', 0                   ; (a ship's THREAT: nv_sarm, 19.11.4)
 nv_s_civ:   db 'NONE - CIVIL', 0             ; (RR_ABI 116: a civil ship's, 22.15.6)
 nv_s_beam:  db 'BEAM', 0                     ; a ship's WEAPONS, live (19.11.4)
-nv_s_gun:   db 'GUN', 0
-nv_s_bolt:  db 'BOLT GUN', 0
+nv_s_bolt: db 'BOLT '
+nv_s_gun: db 'GUN', 0    ; (size pass: the tail a word of its own too)
 nv_s_msl:   db ' MISSILE', 0
 nv_s_flare: db ' FLARE', 0
 nv_s_rmt:   db ' (REMOTE)', 0                ; a drone's PILOT (RRT_DRONE)
@@ -1451,9 +1451,7 @@ nv_texp:
 .n:
     cmp bl, [es:SY + 3]
     jae .n3
-    mov si, bx
-    mov cl, 4
-    shl si, cl
+    call nv_si16
     mov al, [es:SYP + si + 5]
     cmp al, NVK_PLANET
     jne .n1
@@ -1485,8 +1483,7 @@ nv_texp:
     mov [nv_xv + 2], ax
     mov word [nv_xv + 4], 0
     mov si, nv_xv
-    call nv_sq3
-    call nv_isqrt
+    call nv_rng3                ; (DS = ours: NAV's, a state row - rrnavx.inc)
     xor bx, bx
 .b:
     cmp bl, RRT_NBAND - 1

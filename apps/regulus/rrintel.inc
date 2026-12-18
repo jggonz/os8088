@@ -39,15 +39,7 @@ in_lacks:
     jz .si
     cmp bl, [es:RRST_RUN + RRRN_NODE]
     je .si
-    mov cl, bl
-    and cl, 7
-    mov ah, 1
-    shl ah, cl
-    push bx
-    mov cl, 3
-    shr bl, cl
-    test [es:RRST_RUN + RRRN_VISITED + bx], ah
-    pop bx
+    call in_visq
     jnz .si
     mov ah, [es:RRST_RUN + RRRN_INTEL + bx]
     not ah
@@ -244,6 +236,20 @@ in_draw:
     mov al, ah
     ret
 
+; in_visq - (size pass: in_lacks's and in_grant's) BX = a node -> ZF=0 it
+; has been VISITED (RRRN_VISITED's bit). ES = STATE. Clobbers AH CL
+in_visq:
+    mov cl, bl
+    and cl, 7
+    mov ah, 1
+    shl ah, cl
+    push bx
+    mov cl, 3
+    shr bl, cl
+    test [es:RRST_RUN + RRRN_VISITED + bx], ah
+    pop bx
+    ret
+
 ; in_grant - AL = a node, AH = KINDS: granted (rrgal.intel_grant) - the
 ; kinds' bits in its intel byte; STATS or PRICES on a node neither HERE nor
 ; VISITED: IN_PEND too, and the link's RRSL_INTEL, NAV's to resolve
@@ -261,15 +267,7 @@ in_grant:
     jz .nm
     cmp bl, [es:RRST_RUN + RRRN_NODE]
     je .nm
-    mov cl, bl
-    and cl, 7
-    mov ah, 1
-    shl ah, cl
-    push bx
-    mov cl, 3
-    shr bl, cl
-    test [es:RRST_RUN + RRRN_VISITED + bx], ah
-    pop bx
+    call in_visq
     jnz .nm
     or byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_PEND
     push es
@@ -784,7 +782,6 @@ in_skd:     db 0                ; kind (the foot's word)
 in_s1:      db 0                ; (in_slearn's the one)
 %endif
 %ifdef IN_MARKET
-in_node:    db 0
 in_mkt:     db 0
 in_ask:     times IN_NGOODS dw 0
 in_bid:     times IN_NGOODS dw 0

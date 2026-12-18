@@ -57,9 +57,7 @@ st_kfmsk:
     call st_ess
     mov bl, [es:RRST_RUN + RRRN_NODE]
     xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     mov dx, [es:RRST_RUN + RRRN_NODES + 2 + bx]  ; DL tier | sec2 << 4, DH
     xor al, al                  ; primary | sec1 << 3
     mov cl, dh
@@ -581,10 +579,7 @@ st_tkact:
     jmp short .s
 .m:
     mov ax, [st_tv1]            ; SEIZED n UNITS
-    push di
-    call st_d16
-    pop di
-    call st_tsword.cp
+    call st_d16cp
     mov si, st_s_kunit
     call st_tsword.cp
 .s:
@@ -605,10 +600,7 @@ st_ksay:
     push ax
     mov al, ah
     xor ah, ah
-    push di
-    call st_d16
-    pop di
-    call st_tsword.cp
+    call st_d16cp
     mov byte [di], ' '
     inc di
     pop ax
@@ -808,10 +800,7 @@ st_kroom:
     inc di
     inc di
     mov ax, [st_kcr]
-    push di
-    call st_d16
-    pop di
-    call st_tsword.cp
+    call st_d16cp
     mov si, st_s_tcr
     call st_tsword.cp
     cmp byte [st_kfp], 0

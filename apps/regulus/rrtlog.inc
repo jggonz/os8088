@@ -284,16 +284,12 @@ st_tlpage:
 .c2:
     mov [st_plen + bx], al
     jcxz .nx
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     jnz .py
     mov bl, [st_pwide]          ; (the title clear of the view's top frame)
 .py:
     mov ax, dx
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    call st_ax8
     call st_tput0
 .nx:
     inc word [st_t3]

@@ -427,9 +427,7 @@ st_tdraw:
     call st_texp
     mov ax, di
     call st_t3bx
-    mov cl, [st_plen + bx]
-    mov [st_plen + bx], al
-    xor ch, ch
+    call st_plsw
     cmp cx, ax
     jae .t1
     mov cx, ax
@@ -481,9 +479,7 @@ st_tdraw:
     push dx
     mov cx, ax
     call st_t3bx
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     push bx
     xor ax, ax
     call st_tput0               ; left of the box
@@ -491,9 +487,7 @@ st_tdraw:
     pop ax
     call st_pccx
     sub cx, ax
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    call st_ax8
     call st_tput0               ; right of it
     jmp short .nul
 .whole:                         ; (the side changed: from cell 0)
@@ -511,15 +505,11 @@ st_tdraw:
 .put:                           ; AX = the first cell, CX cells
     jcxz .nul
     call st_t3bx
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_bx8
     jnz .py                     ; row 0, THE NAME: st_pwide (1, Hercules 2)
     mov bl, [st_pwide]          ; pixel rows clear of the view's top frame
 .py:
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    call st_ax8
     call st_tput0
 .nul:
     call st_t3bx
@@ -822,12 +812,8 @@ st_ttype:
     mov dl, al
     add dl, cl
     mov [st_plen + bx], dl      ; (the row's end on the card)
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_ax8
+    call st_bx8
     call st_tput0
     pop bx
     jmp .l
@@ -1042,9 +1028,7 @@ st_tch1:
 .put:                           ; BX = a row, DI its cells in st_tb
     mov ax, [st_tx0]
     add ax, di                  ; (its end on the card)
-    mov cl, [st_plen + bx]
-    mov [st_plen + bx], al
-    xor ch, ch
+    call st_plsw
     sub cx, [st_tx0]
     ja .c
     xor cx, cx
@@ -1054,12 +1038,8 @@ st_tch1:
     mov cx, di
 .p:
     mov ax, [st_tx0]
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
+    call st_ax8
+    call st_bx8
     xor si, si
     jmp st_tput
 
@@ -2022,7 +2002,8 @@ st_tlose:
 ; st_tsays - the foot's word SI (NUL-ended), said: st_tleft 4. CF=0
 st_tsays:
     mov di, st_s_tlrn
-    call st_tsword.cp
+st_tsayz:                       ; (size pass) the word copied and the foot
+    call st_tsword.cp           ; ended: five more tails jump here
     jmp st_tlearn.z
 
 ; st_tsnm - SI = a NAME (NUL-ended, 10 cells at most - an item's row
@@ -2062,8 +2043,7 @@ st_tsayn:
 st_tsnw:
     call st_tsnm
     mov si, bx
-    call st_tsword.cp
-    jmp st_tlearn.z
+    jmp st_tsayz
 
 ; st_tsayc - (20.16.3) the word NAME n CR: SI = the NAME, AX = n
 st_tsayc:
@@ -2072,14 +2052,10 @@ st_tsayc:
     mov byte [di], ' '
     inc di
     pop ax
-    push di
-    call st_d16                 ; (SI the digits)
-    pop di
-    call st_tsword.cp
+    call st_d16cp               ; (SI the digits)
     mov bx, st_s_tcr
     mov si, bx
-    call st_tsword.cp
-    jmp st_tlearn.z
+    jmp st_tsayz
 
 ; ------------------------------------------------ THE LASTING COSTS (20.16)
 ; st_ttrack - (20.16.1) TRACK, ES = STATE: RRTX_TRACK in the RUN block's
@@ -2271,8 +2247,7 @@ st_tpinch:
     call st_pstat
     pop di
     mov si, st_s_tstl
-    call st_tsword.cp
-    jmp st_tlearn.z
+    jmp st_tsayz
 
 ; st_tdock - (20.16.2, 20.16.3) A FRESH DOCK (st_dock, the run's DOCK byte
 ; 0 before it), ES = STATE, [st_sfac] the station's faction: the JAMMED
@@ -2473,8 +2448,7 @@ st_tsword:
     mov bl, [in_skd]
     dec bl
     call st_strn
-    call .cp
-    jmp st_tlearn.z
+    jmp st_tsayz
 .m:
     cmp al, 10                  ; n SITES (n <= 11)
     jb .m1
@@ -2486,8 +2460,7 @@ st_tsword:
     mov [di], al
     inc di
     mov si, st_s_tsits
-    call .cp
-    jmp st_tlearn.z
+    jmp st_tsayz
 .cp:
     lodsb
     or al, al
