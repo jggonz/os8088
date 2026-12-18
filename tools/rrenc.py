@@ -62,6 +62,23 @@ import rrnav as N       # noqa: E402
 
 VERSION = 1
 
+
+@functools.lru_cache(maxsize=None)
+def pitch_v0(v0):
+    """(24.8, 24.11; the owner 2026-12-18: "double check that each ... mission
+    outcome etc do what they say") a TALK-GIVEN mission's giver record's V0:
+    the pitch prints `{0}` before `mission N`, and an encounter's `{0}` is
+    its V0 at the place's tier (ne_scale: x (4 + tier) / 4), while the
+    mission then pays `scale(V0) x (PAY_R + r) / 32` (x0.75 .. x0.97) - so a
+    pitch carrying the mission's own V0 promised up to a third more than it
+    paid. The pitch carries THE LEAST PAY instead: the largest V whose scale
+    at every tier is at most the pay at r = 0 there (CONTRACTOR's x5/4 and a
+    backward x3 only add to it), so `{0} CR` is a floor the mission keeps.
+    pitch_bad holds every giver record to it."""
+    import rrmsn as M
+    return max(v for v in range(v0 + 1)
+               if all(M.scale(v, t) <= M.pay(v0, t, 0) for t in range(8)))
+
 # ---------------------------------------------------------------- the names (23.1)
 # ENCOUNTER is the umbrella: any authored or generated thing that HAPPENS to
 # the ship in a system. Its trigger names the two kinds the owner described:
@@ -525,7 +542,7 @@ MSNS = (
                   sfac=0xFF, talk='MG3TAUNT', atonce=True),
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG3CLAIM')]),
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
-         limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
+         limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, steps=[
              dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
                   places=_PC(N.K_WRECK, N.K_GATE, N.K_PLANET)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG4HALL')]),
@@ -542,7 +559,7 @@ MSNS = (
 MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
     dict(talk='MG5PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=(1 << 4) | (1 << 0), tlo=1, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=5, v0=500),   # (the pitch's {0}: PREFERRED CLIENT's pay;
+         weight=4, spawn=SP_HOLD, sfac=5, v0=pitch_v0(500)),   # (the pitch's {0}: PREFERRED CLIENT's pay;
     #                                        unset until 2026-12-16, the pitch said 0 CR - value_bad)
 )
 
@@ -591,7 +608,7 @@ MSN_ENC2 = (    # m10's giver: an ORG agent in the ORG's own nodes (23.3); the
     #             drill goes to the ORG's desk at a station of the miner's node
     dict(talk='MG10PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=1 << 4, tlo=1, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=5, v0=480),   # (the pitch's {0}: REPOSSESSION's pay)
+         weight=4, spawn=SP_HOLD, sfac=5, v0=pitch_v0(480)),   # (the pitch's {0}: REPOSSESSION's pay)
 )
 MSNS3 = (
     dict(name="HOT CARGO", type='DELIVER', givers=0, facs=0, tlo=0, thi=7, weight=0,
@@ -622,10 +639,10 @@ MSNS3 = (
 MSN_ENC3 = (    # m12's giver at a wreck, a belt or a SITE; m15's at a belt or comet
     dict(talk='MG12PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_WRECK, N.K_BELT) | (1 << PC_SITE), facs=(1 << 2) | (1 << 3), tlo=0,
-         thi=7, weight=4, spawn=SP_HOLD, sfac=3, v0=380),   # (HOT CARGO's pay: 2026-12-16, as MG5PITCH)
+         thi=7, weight=4, spawn=SP_HOLD, sfac=3, v0=pitch_v0(380)),   # (HOT CARGO's pay: 2026-12-16, as MG5PITCH)
     dict(talk='MG15PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_BELT, N.K_COMET), facs=1 << 1, tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=2, v0=600),   # (the pitch's {0}: THE TREMOR's pay)
+         weight=4, spawn=SP_HOLD, sfac=2, v0=pitch_v0(600)),   # (the pitch's {0}: THE TREMOR's pay)
 )
 MSN_BYNAME = {m['name']: m for m in MSNS + MSNS2 + MSNS3}
 
@@ -716,7 +733,7 @@ FIFTY = dict(
         _hail('MERCOUR', SP_CIVIL, FAC_MERIDIAN, 6, v0=150, rew=REW_V0),
         _hail('MERAUDIT', SP_HOLD, FAC_MERIDIAN, 9, v0=25, v1=40),
         _hail('MERSEER', SP_CIVIL, FAC_MERIDIAN, 7, v0=30),
-        _hail('MERCRATE', SP_CIVIL, FAC_MERIDIAN, 21, places=_pl(_PLA), v0=40, v1=1),
+        _hail('MERCRATE', SP_CIVIL, FAC_MERIDIAN, 21, places=_pl(_PLA), v0=40),
         _hail('MERPURSE', SP_CIVIL, FAC_MERIDIAN, 20, w=3, v0=120)),
     MINE=(
         _hail('GORSAFE', SP_HOLD, FAC_GORSE, 13, places=_pl(_BELT), v0=30),
@@ -1016,22 +1033,22 @@ MSN_ENC4 = (    # the talk-given missions' givers (23.3), each in its group: v0 
     #             mission's, so the pitch's {0} reads the pay before `mission N`
     dict(talk='MG19PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_NEBULA, N.K_COMET), facs=1 << (FAC_MERIDIAN - 1), tlo=0,
-         thi=7, weight=4, spawn=SP_HOLD, sfac=FAC_MERIDIAN, ship=7, v0=380),
+         thi=7, weight=4, spawn=SP_HOLD, sfac=FAC_MERIDIAN, ship=7, v0=pitch_v0(380)),
     dict(talk='MG23PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_BELT, N.K_PLANET), facs=1 << (FAC_GORSE - 1), tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=FAC_GORSE, ship=13, v0=480),
+         weight=4, spawn=SP_HOLD, sfac=FAC_GORSE, ship=13, v0=pitch_v0(480)),
     dict(talk='MG27PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_PLANET, N.K_SUN), facs=1 << (FAC_SCW - 1), tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=FAC_SCW, ship=14, v0=220),
+         weight=4, spawn=SP_HOLD, sfac=FAC_SCW, ship=14, v0=pitch_v0(220)),
     dict(talk='MG31PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_GATE, N.K_SUN), facs=1 << (FAC_FEDS - 1), tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=FAC_FEDS, ship=3, v0=650),
+         weight=4, spawn=SP_HOLD, sfac=FAC_FEDS, ship=3, v0=pitch_v0(650)),
     dict(talk='MG35PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_SUN, N.K_PLANET), facs=1 << (FAC_ORG - 1), tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=FAC_ORG, ship=8, v0=360),
+         weight=4, spawn=SP_HOLD, sfac=FAC_ORG, ship=8, v0=pitch_v0(360)),
     dict(talk='MG40PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=_PC(N.K_COMET, N.K_SUN), facs=1 << (FAC_KLANG - 1), tlo=0, thi=7,
-         weight=4, spawn=SP_HOLD, sfac=FAC_KLANG, ship=2, v0=700),
+         weight=4, spawn=SP_HOLD, sfac=FAC_KLANG, ship=2, v0=pitch_v0(700)),
 )
 MSN_BYNAME.update({m['name']: m for m in MSNS4})
 MSN_SETS4 = tuple(
@@ -1261,10 +1278,10 @@ MSNS5B = (
 MSN_ENC5B = (   # the givers of m59 and m63: v0 the mission's, as MSN_ENC4's
     dict(talk='MG59PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_PC(N.K_GATE, N.K_SUN),
          facs=_fx(FAC_FEDS), tlo=1, thi=7, weight=4, spawn=SP_HOLD, sfac=FAC_FEDS, ship=3,
-         v0=600),
+         v0=pitch_v0(600)),
     dict(talk='MG63PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_PC(N.K_SUN, N.K_PLANET),
          facs=_fx(FAC_ORG), tlo=0, thi=7, weight=4, spawn=SP_HOLD, sfac=FAC_ORG, ship=8,
-         v0=540),
+         v0=pitch_v0(540)),
 )
 _F5, _O5, _K5 = _fx(FAC_FEDS), _fx(FAC_ORG), _fx(FAC_KLANG)
 ENC5B = dict(
@@ -1923,7 +1940,8 @@ def build_set(sd, path=None, base=None, drafts=False):
                                          'set (REGULUS-SPEC 24.11, 23.19.6)' % (
                                              sd['name'], t['name'], nd['name'], op, a[0],
                                              len(names)))
-    why = meet_bad(sd, ts, recs + mrecs) or value_bad(sd['recs'], ts) or given_bad(sd, ts)
+    why = (meet_bad(sd, ts, recs + mrecs) or value_bad(sd['recs'], ts) or given_bad(sd, ts)
+           or pitch_bad(sd, ts))
     if why:
         raise ValueError('set %s: %s' % (sd['name'], why))
     raw = [chunk_of(ch) for ch in chunks]
@@ -1997,6 +2015,29 @@ def given_bad(sd, ts):
         if m.get('offer') is None and k + 1 not in given and 'endcard' not in sd:
             return ('mission %d, %s, has no offer talk and no talk says `mission %d` - nobody '
                     'can give it (24.11)' % (k + 1, m['name'], k + 1))
+    return None
+
+
+def pitch_bad(sd, ts):
+    """(24.8, 2026-12-18) A PITCH PROMISES WHAT ITS MISSION PAYS AT LEAST: a
+    giver record (its talk `mission N`s one of its set's missions) carries
+    pitch_v0 of that mission's V0 - its `{0}` the least the mission pays,
+    never the round number the pay draws under. -> the first problem, or None"""
+    ms = sd.get('msns', ())
+    by = {t['name']: t for t in ts}
+    for r in sd['recs']:
+        t = by.get(r['talk'])
+        if not GIVER_RE.match(r['talk']) or t is None:
+            continue
+        ns = {a[0] for nd in t['nodes'] for c in nd.get('choices', ())
+              for op, a in c['ops'] if op == 'mission' and a and 1 <= a[0] <= len(ms)}
+        for n in sorted(ns):
+            want = pitch_v0(ms[n - 1]['v0'])
+            if r.get('v0', 0) != want:
+                return ('record %s: V0 %d, but its pitch\'s {0} must be %s\'s LEAST pay, %d '
+                        '(pitch_v0 of its V0 %d: the pay is x (PAY_R + r) / 32 of the scale, '
+                        'REGULUS-SPEC 24.8)' % (r['talk'], r.get('v0', 0), ms[n - 1]['name'],
+                                                 want, ms[n - 1]['v0']))
     return None
 
 

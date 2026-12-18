@@ -69,7 +69,7 @@ node REHAIL
 who station
 text {NAME} CONTROL. WELCOME BACK, VALUED MEMBER. YOUR POINTS HAVE EXPIRED. DOCKING IS OPEN AND SO ARE WE, ALWAYS.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -142,7 +142,7 @@ node REHAIL
 who station
 text {NAME} TOLLHOUSE. RETURNING VESSEL ON FILE. YOUR FILE IS ALSO ON FILE. CLEARANCE IS OPEN; THE FEES ARE POSTED.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -215,7 +215,7 @@ node REHAIL
 who station
 text {NAME}. OH, IT'S YOU. FINE. COME IN, WIPE YOUR FEET, DON'T TOUCH THE LOOT.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -288,7 +288,7 @@ node REHAIL
 who station
 text {NAME} DISPATCH. PAD OPEN. DAYS WITHOUT AN INCIDENT: STILL 0.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -361,7 +361,7 @@ node REHAIL
 who station
 text {NAME}. THE GUILD KNEW YOU WOULD RETURN. IT ALWAYS KNOWS. A BERTH IS OPEN; THE CARGO MUST FLOW.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -434,7 +434,7 @@ node REHAIL
 who station
 text {NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.
 choice REQUEST DOCKING : dock -> END
-choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
+choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER

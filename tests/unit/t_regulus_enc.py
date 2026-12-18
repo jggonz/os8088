@@ -486,15 +486,28 @@ def _set(name):
     return next(sd for sd in E.SETS if sd["name"] == name)
 
 
-_vbad = [(sd["name"], E.value_bad(sd["recs"], E.set_talks(sd)) or E.given_bad(sd, E.set_talks(sd)))
-         for sd in E.SETS]
+_vbad = [(sd["name"], E.value_bad(sd["recs"], E.set_talks(sd)) or E.given_bad(sd, E.set_talks(sd))
+          or E.pitch_bad(sd, E.set_talks(sd))) for sd in E.SETS]
 _vbad = [x for x in _vbad if x[1]]
 check(not _vbad, "every record names a value it carries; every talk-given mission is its "
       "pitch's own%s" % ((": %s: %s" % _vbad[0]) if _vbad else ""))
 _pg = _set("PROGRAMME")
 _rec = next(r for r in _pg["recs"] if r["talk"] == "MG5PITCH")
-eq(_rec.get("v0", 0), next(m for m in _pg["msns"] if m["name"] == "PREFERRED CLIENT")["v0"],
-   "MG5PITCH's V0 is PREFERRED CLIENT's pay", why="its pitch reads {0} CR ON DELIVERY")
+_pcv = next(m for m in _pg["msns"] if m["name"] == "PREFERRED CLIENT")["v0"]
+eq(_rec.get("v0", 0), E.pitch_v0(_pcv), "MG5PITCH's V0 is PREFERRED CLIENT's LEAST pay (pitch_v0)",
+   why="its pitch reads {0} CR ON DELIVERY, and a pitch promises no more than the mission pays")
+# (24.8, 2026-12-18) THE PITCH'S {0} IS A FLOOR: at every tier its scale is at
+# most the mission's pay at the worst draw (r = 0), and one more is not
+import rrmsn as _M  # noqa: E402
+for _v in sorted({m["v0"] for sd in E.SETS for m in sd.get("msns", ()) if m.get("v0")}):
+    _p = E.pitch_v0(_v)
+    check(all(_M.scale(_p, _t) <= _M.pay(_v, _t, 0) for _t in range(8))
+          and any(_M.scale(_p + 1, _t) > _M.pay(_v, _t, 0) for _t in range(8)),
+          "pitch_v0(%d) = %d is the largest V0 no tier's pitch overstates the pay of" % (_v, _p))
+_red = E.pitch_bad(_pg, E.set_talks(_pg)) or E.pitch_bad(
+    dict(_pg, recs=[dict(r, v0=_pcv) if r is _rec else r for r in _pg["recs"]]), E.set_talks(_pg))
+check(_red and "MG5PITCH" in _red, "RED ARM: MG5PITCH carrying the mission's own V0 (the round "
+      "number the pay draws under, as shipped until 2026-12-18) is refused", got=_red)
 _red = E.value_bad([dict(r, v0=0) if r is _rec else r for r in _pg["recs"]], E.set_talks(_pg))
 check(_red and "MG5PITCH" in _red, "RED ARM: MG5PITCH with no V0 (the owner's 0 CR) is refused",
       got=_red)
