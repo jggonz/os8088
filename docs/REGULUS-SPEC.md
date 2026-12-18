@@ -8169,7 +8169,7 @@ draws NO beam lines for the player (a NOVA has no aim; a gun fired in the
 same packet loses its two lines for that one frame). Cosmetic (FLT's
 FrameState), but frame-exact: `rrsim.frame_nova` and `frame_things` are
 normative (`NOVA_LOOK` the red arm's switch), FLT's `fl_nvsee` and
-`fl_fthings` (+96 bytes; the scratch +5: `SC_npc`, `SC_ndt`, `SC_nvf`,
+`fl_fthings` (+97 bytes; the scratch +5: `SC_npc`, `SC_ndt`, `SC_nvf`,
 STATE 10,531 -> 10,536 of 10,544). The lines are the existing scene
 lines (8 at most, the crosshair's two first), drawn by R3D as any line,
 so `regulusexact` needs no scene of its own. **Frame cost**: a burst's

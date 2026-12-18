@@ -592,6 +592,7 @@ fl_setup:
                                     ; EXPL_T ticks back: no burst
     mov ax, -FEXPL_T
     stosw
+    xor ax, ax                      ; (the ring's header below: AX 0)
 %if SC_npc != SC_unoten + 1 || SC_ndt != SC_npc + 2
  %error "the NOVA's FRAME words: the setup writes them after A4's"
 %endif
