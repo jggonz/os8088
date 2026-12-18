@@ -28,10 +28,36 @@ race_init:
     shl bx,1
     mov ax,[vr_paths+bx]
     mov [vr_path],ax
-    mov ax,96*64/2
-    mul bx
-    add ax,world_maps
-    mov [vr_map],ax
+    ; Only one level is live. Its decoded tiles feed the camera and
+    ; tyre grip. DS and ES are different on entry, including on mega.
+    mov si,[world_maps+bx]
+    push es
+    push ds
+    pop es
+    cld
+    mov di,vr_cells
+    mov [vr_map],di
+    xor cx,cx
+.token:
+    lodsb
+    or al,al
+    jz .ready
+    js .copy
+    mov cl,al
+    rep movsb
+    jmp .token
+.copy:
+    sub al,124
+    mov cl,al
+    lodsw
+    push si
+    add ax,vr_cells
+    mov si,ax
+    rep movsb
+    pop si
+    jmp .token
+.ready:
+    pop es
     ret
 
 race_tick:
@@ -497,3 +523,4 @@ vr_map dw 0
 vr_vx dw 0
 vr_vy dw 0
 vr_end:
+vr_cells times 96*64 db 0

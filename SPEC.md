@@ -276615,6 +276615,10 @@ rest reduce grip. The AI, player and renderer share that map.
 On native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
 from the map and writes entering strips, tracking each page separately.
+CGA keeps a 16 KB mirror in the package. Only the selected map
+is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
+64000-byte staging buffer and releases it on return from FSX. If that
+claim fails, rendering proceeds in the offered framebuffer.
 Linear VGA and emulated CGA without native wrap repaint the viewport
 when it moves. Race exit resets the start address before the title or
 desktop takes over.

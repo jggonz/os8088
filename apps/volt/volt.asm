@@ -88,8 +88,34 @@ launch:
     call fsxw_pick
     jc .failed
     mov [adapter],dl
+%ifdef PKG_MEGA
+    ; Stage a complete mode 13h frame above conventional memory if the
+    ; heap allows it. No claim or API call while ES names the canvas.
+    push cx
+    mov word [canvas],0
+    mov ax,64000/16
+    mov bl,MEMP_CLAIM | MEMP_CPU
+    call OSAPI_MEM_P
+    jc .direct
+    mov [canvas],dx
+    mov ax,canvas_moved
+    call OSAPI_MEM_MOVABLE
+.direct:
+    pop cx
+    mov bx,[window]
+%endif
     mov ax,fullscreen
     call OSAPI_FSX_RUN
+%ifdef PKG_MEGA
+    pushf
+    mov dx,[canvas]
+    or dx,dx
+    jz .released
+    call OSAPI_MEM_FREE
+    mov word [canvas],0
+.released:
+    popf
+%endif
     jnc .done
 .failed:
     mov si,unavailable
@@ -102,6 +128,13 @@ launch:
     pop es
 .done:
     ret
+
+%ifdef PKG_MEGA
+canvas dw 0
+canvas_moved:
+    mov [canvas],dx
+    ret
+%endif
 
 fullscreen:
     OS88_ALTENTER_SEED
@@ -301,9 +334,24 @@ present:
     mov al,FSXW_VSYNC
     call OSAPI_FSX_WAIT
 .draw:
-    call follow
-    call paint_sprites
-    call draw_hud
+%ifdef PKG_MEGA
+    cmp word [canvas],0
+    je .direct
+    mov es,[canvas]
+    call draw_view
+    mov es,[fsi+FSI_SEG]
+    push ds
+    mov ds,[canvas]
+    xor si,si
+    xor di,di
+    mov cx,32000
+    rep movsw
+    pop ds
+    jmp .shown
+.direct:
+%endif
+    call draw_view
+.shown:
     inc word [frames]
     cmp word [page_flip],0
     je .done
@@ -313,6 +361,20 @@ present:
     call OSAPI_FSX_PAGE
     xor word [page_base],8000h
 .done:
+    ret
+
+draw_view:
+    call follow
+    call paint_sprites
+%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+    call flush_patches
+%endif
+    call draw_hud
+    ; Publish the new origin only after its top row has been filled.
+    cmp word [page_flip],0
+    jne .hidden
+    call set_start
+.hidden:
     ret
 
 window dw 0
@@ -335,4 +397,7 @@ pending db 0
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
+%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+    OS88_BSS 16384
+%endif
     OS88_IMAGE_END

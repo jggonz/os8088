@@ -3844,6 +3844,11 @@ SOAK = [
         "play on to the end with the same digest at every revision",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/byteopoly.img", "build/os8088.img")),
+    Row("voltscroll", "soak", py("tests/voltscroll.py"), 0.90,
+        "Volt Rally (§145): detect sprite trails, corrupt entering strips and "
+        "page history errors by comparing scrolling and full renders",
+        needs=("nasm", "unicorn"),
+        wants=("build/voltcga.bin", "build/volt640.bin", "build/voltherc.bin", "build/voltmega.bin")),
     Row("voltphysics", "soak", py("tests/voltphysics.py"), 0.32,
         "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
         "lap gates, ramp launches and all four finishes",

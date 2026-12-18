@@ -13,6 +13,9 @@
     %define PITCH 80
     %define BANKS 2
     %define CRTC 03d4h
+%if MODE != FSXM_VGA13
+    %define CGA_BUFFER 1
+%endif
 %endif
 %if MODE = FSXM_VGA13
     %define TILE_BYTES 64
@@ -71,11 +74,13 @@ set_start:
     ret
 
 ; Follow the car with a small lead in its direction of travel.
-%macro CAMERA 5
-    mov al,[vr_sin+bx+%1]
-    cbw
-    shl ax,1
-    add ax,[%2]
+%macro CAMERA 6
+    ; Use the filtered velocity. Turning the wheels at rest must not
+    ; swing the whole view. Keep more of the short axis behind the car.
+    mov ax,[%1]
+    mov cl,%2
+    sar ax,cl
+    add ax,[%6]
     sub ax,%3-4
     jns %%positive
     xor ax,ax
@@ -88,10 +93,8 @@ set_start:
     mov [%5],ax
 %endmacro
 follow:
-    xor bx,bx
-    mov bl,[heading]
-    CAMERA 4,sx,COLS*4,768-COLS*8,cam_x
-    CAMERA 0,sy,ROWS*4+4,512-ROWS*8,cam_y
+    CAMERA vr_vx,5,COLS*4,768-COLS*8,cam_x,sx
+    CAMERA vr_vy,6,ROWS*4+4,512-ROWS*8,cam_y,sy
     mov bx,cache
     cmp word [page_base],0
     je .first
@@ -115,6 +118,9 @@ follow:
     mov ax,[bx]
     mov dx,[bx+2]
     call locate
+%ifdef CGA_BUFFER
+    mov word [defer],patches
+%endif
     mov bx,[active]
     mov si,5
 .old:
@@ -132,6 +138,11 @@ follow:
     add bx,4
     dec si
     jnz .old
+%ifdef CGA_BUFFER
+    mov ax,[defer]
+    mov [patch_end],ax
+    mov word [defer],0
+%endif
     mov ax,[delta_x]
     or ax,[delta_y]
     jz .ret
@@ -145,15 +156,12 @@ follow:
     push si
     call locate
     pop si
-    cmp word [page_flip],0
-    jne .hidden
-    call set_start
-.hidden:
     cmp si,-1
     je .all
     cmp byte [pitch_ring],0
     je .all
-    ; A top strip scrolling down into view includes the previous HUD.
+    ; The top row is always redrawn by the HUD. When scrolling up,
+    ; replace its old position and the rest of the newly visible band.
     mov ax,[delta_y]
     mov cl,3
     sar ax,cl
@@ -167,9 +175,8 @@ follow:
     jmp .band
 .top:
     neg al
-    inc al
     mov ch,al
-    xor ax,ax
+    mov ax,0100h
 .band:
     mov cl,COLS
     call rectangle
@@ -189,11 +196,12 @@ follow:
     mov cl,al
     xor ax,ax
 .strip:
-    mov ch,ROWS
+    mov ah,1
+    mov ch,ROWS-1
     jmp rectangle
 .all:
-    xor ax,ax
-    mov cx,ROWS*256+COLS
+    mov ax,0100h
+    mov cx,(ROWS-1)*256+COLS
     jmp rectangle
 .ret:
     ret
@@ -224,17 +232,16 @@ locate:
 
 ; AL,AH = column,row. CL,CH = width,height. All units are map cells.
 rectangle:
-    push bp
     mov bl,al
     xor bh,bh
     mov di,bx
+    mov dl,ah
     mov al,96
     mul ah
     add bx,ax
     add bx,[view]
-    ; The row can be recovered from the map delta before adding the column.
-    mov dl,96
-    div dl
+    mov al,dl
+    xor ah,ah
     mov dx,TILE_PITCH
     mul dx
 %if MODE = FSXM_VGA13
@@ -267,13 +274,34 @@ rectangle:
     add bx,96
     dec ch
     jnz .rows
-    pop bp
     ret
 
 ; The 6845 discards carries out of bit 12, independently in each bank.
 ; Each store is one aligned word. No word can straddle a bank boundary.
 plot_cell:
     push di
+%ifdef CGA_BUFFER
+    ; Queue only the cells that used to contain a car. Restore their
+    ; background in RAM, leaving the previous complete car on the card.
+    cmp word [defer],0
+    je .direct
+    push bx
+    mov bx,[defer]
+    mov [bx],di
+    add word [defer],2
+    pop bx
+%rep 4
+    and di,1fffh
+    lodsw
+    mov [shadow+di],ax
+    lodsw
+    mov [shadow+di+8192],ax
+    add di,80
+%endrep
+    pop di
+    ret
+.direct:
+%endif
 %if MODE = FSXM_VGA13
 %rep 8
     movsw
@@ -288,6 +316,9 @@ plot_cell:
 %assign BANK 0
 %rep BANKS
     lodsw
+%ifdef CGA_BUFFER
+    mov [shadow+di+BANK*8192],ax
+%endif
     mov [es:di+BANK*8192],ax
 %assign BANK BANK+1
 %endrep
@@ -296,3 +327,32 @@ plot_cell:
 %endif
     pop di
     ret
+
+%ifdef CGA_BUFFER
+; A maximum of four columns by five rows per stamp, including its shadow.
+; Flush after compositing, so cells common to two cars contain both.
+shadow equ os88_image_end
+defer dw 0
+patch_end dw patches
+patches times 5*4*5 dw 0
+flush_patches:
+    mov si,patches
+    mov cx,[patch_end]
+    mov word [patch_end],patches
+.cell:
+    cmp si,cx
+    jae .done
+    lodsw
+    mov di,ax
+%rep 4
+    and di,1fffh
+    mov ax,[shadow+di]
+    mov [es:di],ax
+    mov ax,[shadow+di+8192]
+    mov [es:di+8192],ax
+    add di,80
+%endrep
+    jmp .cell
+.done:
+    ret
+%endif

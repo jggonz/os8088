@@ -32,7 +32,7 @@ class Race:
     def call(self, proc):
         self.cpu.reg_write(UC_X86_REG_SP, 0xf000)
         self.cpu.mem_write(0xf000, b'\xff\xff')
-        self.cpu.emu_start(self.offset[proc], 65535, count=5000)
+        self.cpu.emu_start(self.offset[proc], 65535, count=30000 if proc == "race_init" else 5000)
         assert self.cpu.reg_read(UC_X86_REG_IP) == 65535, proc
         assert self.cpu.reg_read(UC_X86_REG_SP) == 0xf002, proc
 

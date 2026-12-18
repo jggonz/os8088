@@ -195,12 +195,19 @@ stamp:
     and di,9fffh
     lodsw
     mov bx,ax
+%ifdef CGA_BUFFER
+    and bx,[shadow+di+OFFSET]
+%else
     and bx,[es:di+OFFSET]
+%endif
     lodsw
     and ax,dx
     or bx,ax
     lodsw
     or ax,bx
+%ifdef CGA_BUFFER
+    mov [shadow+di+OFFSET],ax
+%endif
     mov [es:di+OFFSET],ax
 %if MODE = FSXM_HERC
     mov [es:di+OFFSET+8192],ax

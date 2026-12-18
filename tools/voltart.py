@@ -36,14 +36,21 @@ def pixel(x, y, angle):
     return '.'
 
 
-def sprite(angle, shift, vga):
+def sprite(angle, shift, mode):
     data = bytearray()
     for y in range(-10,10):
-        if vga:
+        if mode == 'vga':
             data.extend(VGA[pixel(x,y,angle)] for x in range(-10,10))
             continue
         for first in (-12,-4,4):
             row = [pixel(x-shift,y,angle) for x in range(first,first+8)]
+            if mode in ('mono', 'herc') and angle < 16:
+                # A continuous wire contour keeps hollow rivals readable.
+                for i,c in enumerate(row):
+                    x = first+i-shift
+                    if c == 'C' and any(pixel(x+a,y+b,angle) in '.K'
+                                        for a,b in ((0,1),(0,-1))):
+                        row[i] = 'W'
             if angle == 32:
                 # Dotted ground marker remains visible on black asphalt.
                 row = ['W' if c == 'K' and (i+y)%3 == 0 else c
@@ -68,7 +75,7 @@ def generate(mode):
         table('rows',b''.join(pack('<H',y%banks*8192+y//banks*stride)
                               for y in range(rows)))
         angles = [*range(16),*range(16,33,2)]
-        table('cars',b''.join(sprite(a,s,mode=='vga') for a in angles
+        table('cars',b''.join(sprite(a,s,mode) for a in angles
                               for s in ([0] if mode=="vga" or a>=16 else [-2,2])))
 
 

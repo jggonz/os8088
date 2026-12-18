@@ -20266,7 +20266,9 @@ N1942SCENES = $(if $(strip $(N1942_ROM)),WORLD.V42 WORLD.C42,SEA.V42 REEF.V42 PO
 # rides GAMES\ in the set below rather than a folder of its own.
 N1942PARTS = $(addprefix $(BUILD)/,1942V.GFX 1942VX.GFX 1942L.GFX 1942C.GFX 1942CX.GFX 1942.SFX $(N1942SCENES))
 N1942LIVE := $(BUILD)/1942.o88
-ALLAPPSFILES := $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
+# §145. Include every display edition on the complete media.
+VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
+ALLAPPSFILES := $(VOLT_PKGS) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20294,7 +20296,7 @@ ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
                                  $(BUILD)/frotz.o88 \
                                  $(BUILD)/MIDIRACK.BNK) \
-               $(addprefix GAMES:,$(APPS_GAMES) $(RDG_SHIP) $(N1942LIVE) \
+               $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(RDG_SHIP) $(N1942LIVE) \
                                   $(WA_SHIP)) \
                $(addprefix MEDIA:,$(APPS_DATA) $(RDG_DEMO)) \
                $(addprefix WORD:,$(BUILD)/word.o88 $(BUILD)/WELCOME.DOC) \
@@ -24781,8 +24783,6 @@ duke3dfloppies: $(BUILD)/duke3dsrc.zip
 # ==== END DUKE3D ====
 
 # Volt Rally (§145). All editions share the fixed-step race simulation.
-VOLT_NAMES := voltcga volt640 voltherc voltmega
-VOLT_PKGS := $(addprefix $(BUILD)/,$(addsuffix .o88,$(VOLT_NAMES)))
 VOLT_BINS := $(VOLT_PKGS:.o88=.bin)
 VOLT_DISKS := $(addprefix $(BUILD)/,volt.img volt360.img volt720.img volt120.img)
 .PHONY: volt voltdisk

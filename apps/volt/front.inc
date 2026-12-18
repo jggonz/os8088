@@ -53,13 +53,13 @@ glyph:
     mov ah,al
 %if MODE = FSXM_VGA13
     mov cl,8
-.pixel:
+.vga_bit:
     shl ah,1
     sbb al,al
     and al,[ink]
     stosb
     dec cl
-    jnz .pixel
+    jnz .vga_bit
 %else
     push dx
     xor dx,dx
@@ -157,12 +157,94 @@ title_screen:
     %assign TOP 98
     %assign GAP 16
 %endif
+    ; The course selector reads the actual grip map. Each cell becomes
+    ; one logical pixel, with a separate ink for the launch pads.
+    call race_init
+    mov si,vr_cells
+    mov bx,(TOP+2)*2
+    mov dx,64
+.rowmap:
+    mov di,[vp_rows+bx]
+    add di,LEFT_PAD+CELL*2
+    add bx,2
+    mov cx,24
+.byte:
+%if MODE = FSXM_VGA13
+    mov cx,96
+.vpixel:
+    lodsb
+    cmp al,120
+    jb .vga_track
+    cmp al,128
+    jae .vga_edge
+    mov al,14
+    jmp .vga_write
+.vga_track:
+    mov al,11
+    jmp .vga_write
+.vga_edge:
+    mov al,2
+.vga_write:
+    stosb
+    loop .vpixel
+%else
+    push dx
+    mov dl,4
+.pixel:
+    lodsb
+    cmp al,120
+    jb .asphalt
+    cmp al,128
+    jae .outside
+%if MODE = FSXM_CGA320
+    mov al,2
+%else
+    xor al,al
+%endif
+    jmp .store
+.asphalt:
+%if MODE = FSXM_CGA320
+    mov al,1
+%else
+    mov al,3
+%endif
+    jmp .store
+.outside:
+    xor al,al
+.store:
+    shl ah,1
+    shl ah,1
+    or ah,al
+    dec dl
+    jnz .pixel
+    mov al,ah
+    stosb
+    pop dx
+    loop .byte
+%if MODE = FSXM_HERC
+    push si
+    mov si,di
+    sub si,24
+    mov di,[vp_rows+bx]
+    add di,LEFT_PAD+CELL*2
+    add bx,2
+    push ds
+    push es
+    pop ds
+    mov cx,12
+    rep movsw
+    pop ds
+    pop si
+%endif
+%endif
+    dec dx
+    jnz .rowmap
     xor bx,bx
     mov bl,[course]
     shl bx,1
     mov si,[course_names+bx]
-    mov dx,TOP
-    mov bx,LEFT_PAD+6*CELL
+    mov dx,TOP+4
+    mov bx,LEFT_PAD+16*CELL
 %if MODE = FSXM_VGA13
     mov byte [ink],14
 %elif MODE = FSXM_CGA320
@@ -171,11 +253,11 @@ title_screen:
     mov byte [ink],3
 %endif
     call write_line
-.buttons:
-    LINE TOP+GAP+4,5,play_line,15
-    LINE TOP+GAP*2+4,4,drive_line,13
-    LINE TOP+GAP*3+4,4,fire_line,15
-    LINE TOP+GAP*4+8,6,exit_line,13
+    LINE TOP+GAP+6,16,play_line,15
+    LINE TOP+GAP*2+6,16,drive_line,11
+    LINE TOP+GAP*3+6,16,fire_line,15
+    LINE TOP+GAP*4+8,16,exit_line,13
+    LINE TOP+GAP*4+8,2,format_line,15
     ret
 
 %if MODE != FSXM_VGA13
@@ -295,14 +377,15 @@ draw_hud:
     ret
 
 course_names dw dock_line,ridge_line,pine_line,neon_line
-pine_line db '03   /   PINE PASS     [TAB]',0
-neon_line db '04   /   NEON BAY      [TAB]',0
-dock_line db '01   /   DOCK RUN      [TAB]',0
-ridge_line db '02   /   RIDGE CUT     [TAB]',0
-play_line db '[ENTER]  RACE       [D]  DEMO',0
-drive_line db 'UP  GAS    DOWN  BRAKE    <> TURN',0
-fire_line db 'SPACE  FIRE    5 ROCKETS PER LAP',0
-exit_line db 'P  PAUSE         ESC  EXIT',0
+pine_line db '03  PINE PASS   [TAB]',0
+neon_line db '04  NEON BAY    [TAB]',0
+dock_line db '01  DOCK RUN    [TAB]',0
+ridge_line db '02  RIDGE CUT   [TAB]',0
+play_line db 'ENTER  RACE    D DEMO',0
+drive_line db 'ARROWS DRIVE   P PAUSE',0
+fire_line db 'SPACE  FIRE    5 / LAP',0
+exit_line db 'ESC    BACK',0
+format_line db '2 RAMPS/LAP',0
 running db ' P1  LV'
 level_digit db '1  LAP '
 lap_digit db '1/3  POS '
