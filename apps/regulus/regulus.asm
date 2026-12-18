@@ -220,8 +220,10 @@ rr_paint:
     mov si, rr_ablines
     call os88ui_about_d
 .x:
-    pop es
+..@rr_pop8:                     ; (size pass: rr_fly's and rr_tpset's tail,
+    pop es                      ; and from DI rr_repaint's)
     pop bp
+..@rr_pop6:
     pop di
     pop si
     pop dx
@@ -557,13 +559,7 @@ rr_repaint:
     jc .n
     call rr_paint
 .n:
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp ..@rr_pop6
 
 ; rr_onup - the release of a press in the content (WC_ONMOUSEUP; the press's
 ; WC_ONCLICK is rr_ret): CX, DX on the screen. Inside the content it is the
@@ -792,15 +788,7 @@ rr_fly:
     jz .pp
     call rr_repaint
 .pp:
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp ..@rr_pop8
 
 ; =============================================================================
 ; the bracket
@@ -2118,19 +2106,9 @@ rr_tpset:
     jnz .x
     cmp al, [rr_tfail]
     je .x                       ; (this door could not read it)
-    inc word [rr_info + RRI_CMISS] ; THE RETURN DOOR, after this frame
-    mov byte [rr_redo], 1
-    mov byte [rr_quit], 1
+    call rr_doorm               ; THE RETURN DOOR, after this frame
 .x:
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp ..@rr_pop8
 
 ; rr_tpcopy - AL = a topic (RRK_*): out of THE TOPIC STORE into the window,
 ; when the store holds it (rr_tokb) - UNPACKED from its 'RRZ' record
@@ -4808,9 +4786,7 @@ rr_sv_run:
     mov ax, 1                   ; a real-mode bracket: kept for its exit
     shl ax, cl
     or [rr_ddue], ax            ; (bit n: slot n)
-    mov ax, RRSV_DEFER
-    clc
-    ret
+    jmp ..@rr_defer
 .sel:                           ; SEL: the caller's DL, remembered with the
     mov al, [bp - 10]           ; options (written when they are, 5.3)
     dec ax
@@ -4837,7 +4813,9 @@ rr_sv_run:
     jmp rr_sload
 .ld:
     mov byte [rr_sldue], 1
-    call rr_door
+..@rr_doordef:                  ; (size pass) THE RETURN DOOR asked, and
+    call rr_door                ; ..@rr_defer: RRSV_DEFER answered, CF=0
+..@rr_defer:
     mov ax, RRSV_DEFER
     clc
     ret
@@ -4867,7 +4845,10 @@ rr_sv_run:
     ret
 
 ; rr_door - THE RETURN DOOR after this frame (7.4): the save slots' kept
-; work (rr_rflush, rr_sdload) made there. Keeps all but flags
+; work (rr_rflush, rr_sdload) made there. Keeps all but flags.
+; rr_doorm - the same, counted in RRI_CMISS (size pass: three sites' words)
+rr_doorm:
+    inc word [rr_info + RRI_CMISS]
 rr_door:
     mov byte [rr_redo], 1
     mov byte [rr_quit], 1
@@ -4900,9 +4881,7 @@ rr_swrite:
     call rr_sdbit
     not ax
     and [rr_ddue], ax           ; (a delete kept before it is moot)
-    mov ax, RRSV_DEFER
-    clc
-    ret
+    jmp ..@rr_defer
 .now:
     call rr_hush                ; a disk transfer: the voices off first (14.2)
 rr_rwrite:                      ; [rr_sslot]'s file from rr_srec
@@ -5210,9 +5189,7 @@ rr_sv_fwrite:                   ; inside a REAL-MODE bracket on kern_mega the
     mov cx, 13
     rep movsb
     mov byte [rr_dfon], 1
-    mov ax, RRSV_DEFER
-    clc
-    ret
+    jmp ..@rr_defer
 .now:
     call rr_hush                ; a disk transfer: the voices off first (14.2)
     call rr_sv_name
@@ -5245,9 +5222,7 @@ rr_dwrite:
 rr_sv_flush:                    ; a kept write wanted NOW (REGULUS-SPEC
     cmp byte [rr_dfon], 0       ; 15.4.1): CF=0 none is kept; CF=1 THE RETURN
     je .x                       ; DOOR after this frame - rr_dwrite writes it
-    inc word [rr_info + RRI_CMISS] ; before the bracket is entered again
-    mov byte [rr_redo], 1
-    mov byte [rr_quit], 1
+    call rr_doorm               ; before the bracket is entered again
     stc
     ret
 .x:
@@ -5315,10 +5290,7 @@ rr_sv_encrd:
     jmp rr_encrd                ; kern_big, a protected bracket: now
 .rm:
     mov byte [rr_edue], 1       ; A REAL-MODE BRACKET: the return door's
-    call rr_door
-    mov ax, RRSV_DEFER
-    clc
-    ret
+    jmp ..@rr_doordef
 
 ; rr_edload - at the return door: the read RRSV_ENCRD kept
 rr_edload:
@@ -6031,9 +6003,7 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
     jz .no
     mov [rr_twant], al          ; THE RETURN DOOR reads it, and the caller
     mov [rr_tland], dl          ; finds its landing again
-    inc word [rr_info + RRI_CMISS]
-    mov byte [rr_redo], 1
-    mov byte [rr_quit], 1
+    call rr_doorm
 .no:
     stc
 .x:
