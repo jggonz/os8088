@@ -100,8 +100,9 @@ for replay links, timing and disk checks.
   and measure the original disk and CGA segment.
 - [x] Play the selected course's score on the title, car selection,
   pause and results screens. Keep its position through a race or demo.
-- [x] Give each car its own engine and leave the grid quiet at rest.
-  Play driving and combat effects during races. Check M and S separately.
+- [x] Keep every score at 128 BPM. Give each car its own engine tone
+  and a second voice under throttle. Check power, coasting, braking,
+  impacts and silence at rest. Check M and S separately.
 - [x] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
 - [x] Compare the seven songs with the Amiga menu reference. Bring the
   guitar and synth hooks into the opening bars and replace the noisy

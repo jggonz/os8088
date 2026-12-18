@@ -19,7 +19,7 @@ Each lap has two ramps. The small map on the title shows their locations.
 Finish a race and press Enter for the next level or R to retry.
 P pauses or resumes. Escape returns to the title, then the desktop.
 
-Choose Sound Blaster or AdLib in Sound for seven FM scores.
+Choose Sound Blaster or AdLib in Sound for seven FM scores at 128 BPM.
 M toggles music on the title, garage, pause and results screens.
 Races and demos play effects only. S toggles sound effects.
 On the PC speaker you hear the engine and race cues one at a time.
