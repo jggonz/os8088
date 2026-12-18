@@ -32769,6 +32769,12 @@ cost or overstate a gift. What moved, all text or values:
 `rrtalk --check` holds the widths; the RE-HAIL's own selfcheck reads the
 new label and its grey (`NOT ENOUGH CREDITS`).
 
+**Kept on purpose (the owner, 2026-12-18: "Keep the joke")**: PREFERRED
+CLIENT (MG5) promises `{0} CR ON DELIVERY` and never pays it - the
+collector says the pay "expired" and charges a fee; paying it earns a
+GOVERNOR (worth more than the fee), fighting completes the mission with
+no money. It is the ORG's joke, not a defect: a later audit leaves it.
+
 ### 23.17 AS BUILT: THE FIFTY (wave E6 part B, 2026-12-09; `RR_ABI` 139; no new code)
 
 The owner: *"Lets start by building out 50 different standalone
