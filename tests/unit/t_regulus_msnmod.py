@@ -64,6 +64,10 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     part the guest from the model.
 
     python3 tests/unit/t_regulus_msnmod.py [--seeds N]
+  * (23.18.7) THE GUARANTEED MEETING's board arm: `boards` with RRRN_PGUAR
+    and RRRN_PMEET random - the rotation start's last row the meeting
+    mission (rrmsn.Run.pg_header) - st_bget's = Run.board's; red arm:
+    st_bgr made `stc; ret`.
 """
 import os
 import random
@@ -483,6 +487,9 @@ def backdone(m, seeds, rnd):
 ncap_ = [0]
 
 
+npg_ = [0]                      # (23.18.7) boards showing the guaranteed meeting's row
+
+
 def boards(m, seeds, rnd):
     """(24.9, M4) STN's BOARD: st_bget's offers and labels are Run.board's and
     board_row's for random stations (the node, the POI, the faction, DRY,
@@ -532,6 +539,16 @@ def boards(m, seeds, rnd):
             # (24.9.1) THE TAKEN ROWS: some other stations' records, most
             # boards this station's own, random nibbles
             stations(m, run, rnd, node, poi)
+            # (23.18.7) THE GUARANTEED MEETING's board arm: most boards with
+            # it HERE (C0h | node), some elsewhere, pending or used; the
+            # pilots met nobody, the encounter ones, one mission's, all
+            both = G.PG_USED | G.PG_BOARD
+            run.pguar = rnd.choice((both | node, both | node, both | ((node + 1) & 31),
+                                    G.PG_USED | node, 3, 0))
+            run.pmeet = rnd.choice((0, 0x0E, 0x10, 0x20, 0x3E))
+            m.poke(RUN + K["RRRN_PGUAR"], [run.pguar])
+            m.poke(RUN + K["RRRN_PMEET"], [run.pmeet])
+            gu = run.pg_header(node, poi, rec_)
             m.poke(RUN + K["RRRN_NODE"], [node])
             m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             put(m, "st_tsid", [poi])
@@ -571,6 +588,7 @@ def boards(m, seeds, rnd):
             n += 1
             nb += len(want)
             n3 += len(want) == 3
+            npg_[0] += gu is not None and any(o["hdr"] == gu for o in want)
             nhi += sum(o["hdr"] >= 128 for o in want)
             if got != wk or rows != c["board_rows"]:
                 bad.append("%04X node %d poi %d fac %d dry %d jumps %d: guest %r %r rrmsn %r %r"
@@ -1807,7 +1825,11 @@ def main():
     redb = mod("rrstn", patch=[("st_tmstep", j0 + 1 - L0["st_tmstep"], b"\x00")])
     check(bool(backdone(redb, seeds[:2], random.Random(2441))[0]), "RED ARM: st_tmstep's refund "
           "doctored to 0 units parts the guest from rrmsn", "24.4.1.4")
+    npg_[0] = 0
     bad, n, nb, nt, nhi = boards(tlk, seeds, random.Random(249))
+    check(not bad and npg_[0], "THE GUARANTEED MEETING's board arm (23.18.7): %d boards show the "
+          "meeting mission on the rotation start's last row, every board st_bget's = Run.board's "
+          "with RRRN_PGUAR and RRRN_PMEET random" % npg_[0], "23.18.7: " + "; ".join(bad))
     check(not bad and nb and nt, "%d boards, %d offers (%d of a header at pool index 128 or "
           "past it, the pool's passes reversed: 23.19.9), %d taken: STN's st_bget is Run.board "
           "(the rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
@@ -2037,6 +2059,12 @@ def main():
     rb = boards(red, seeds[:2], random.Random(249))[0]
     check(bool(rb), "RED ARM: the cap's rotation salt doctored, the boards differ",
           "24.9.4: the rotation is not tested - the row cannot fail")
+    # (23.18.7) st_bgr made `stc; ret` (the guaranteed meeting never takes
+    # the row): the boards differ from Run.board's
+    red = mod("rrstn", patch=[("st_bgr", 0, b"\xF9\xC3")])
+    rb = boards(red, seeds[:2], random.Random(249))[0]
+    check(bool(rb), "RED ARM: the guaranteed meeting's row never taken (st_bgr stc), the boards "
+          "differ", "23.18.7: the board's arm is not tested - the row cannot fail")
     j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
     red = mod("rrstn", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
     rb = boards(red, seeds[:2], random.Random(249))[0]

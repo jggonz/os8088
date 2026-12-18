@@ -33007,6 +33007,86 @@ after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
 meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
 count without a save change.
 
+**23.18.7 THE GUARANTEED MEETING** (2026-12-18, `RR_ABI` 195, BUILT;
+REGULUS.SAV v22 unchanged, no `RR_SIMVER`; normative `tools/rrgal.py`
+`pg_roll`, `tools/rrenc.py` `pg_lane`, `tools/rrmsn.py` `Run.pg_header`,
+`pg_station`). The owner: *"Right now I think we roll 3 per galaxy, but
+that means in galaxies with big, useless extensions (things not on the
+path to regulus) they are easy to miss. Can we guarantee one pilot
+spawning in a system that the player enters? At least 3 jumps in, at
+most the system before regulus."* 23.18.3's pick is unchanged - it still
+loads min(3, the usable unmet) meetings, and their encounters and boards
+still roll as before. The guarantee chooses AMONG what the pick loaded,
+so it never loads a fourth meeting or doubles one.
+
+- **THE ROLL** (NEW RUN, NAV's `rg_newrun`; `rrgal.pg_roll`): D = 1 +
+  (hi(mix(gseed, `PG_SALT` 5A71h)) x (h - `PG_IN`)) >> 8, where h is the
+  home's lanes from REGULUS over the lane graph (`rrgal.hops`, NAV's
+  `G_KEEP` after `g_lcost`). `PG_IN` is 3. A lane moves the distance by one
+  at most, so a system D lanes from REGULUS is at least 3 lanes into the
+  run, whatever the route. D >= 1 is the system before REGULUS.
+  `G_MINHOPS` (7) > `PG_IN`, so the span is never empty. If it were, D
+  would be 1.
+- **THE STATE**: the RUN block's **`RRRN_PGUAR`** (281, saved). It is the
+  first byte of the old reserved `RRRN_HOOKS`, which is now 282, 2 bytes.
+  0 means none. Every save made before this has a 0 there, so an old save
+  continues with no guarantee and needs no version change. 1..31 means
+  PENDING (D). **`RRPG_USED` | node** (80h) means used at that node.
+  **`RRPG_USED | RRPG_BOARD` | node** (C0h) means used by the board's arm.
+- **THE ARRIVAL** (NAV's `ne_pg`, `rrenc.pg_lane`): at a LANE's arrival,
+  before the gate's own roll. If PENDING and the node is D lanes from
+  REGULUS, the first record of THE POOL, in pool order, that is a
+  meeting's ARRIVE (`ERS_PILOT`, not `EF_PLACED`) of a pilot not in
+  `RRRN_PMEET` FIRES AT THE GATE ARRIVED THROUGH (23.5.4 3). It replaces
+  whatever the gate would have rolled, so entering the system is meeting
+  the pilot. That encounter fires once and sets `RRPG_USED`. With no such
+  record (the run's unmet meetings are TALIA's or ISKRA's missions, or
+  every loaded pilot is met), a system with a station takes the BOARD's
+  arm. A system without one passes the guarantee on to D - 1 (the next
+  system a lane nearer). At D 1 it is spent. Either way it is used once:
+  a second system at the same distance gets nothing.
+- **THE BOARD's arm** (STN's `st_bget`, `st_bgt`, `st_bgr`;
+  `rrmsn.Run.board`). This applies at the bound node's ROTATION START, the
+  station 24.9.4's quota seeds first (`(k - s) mod n = 0`, `pg_station`),
+  which always draws a row. That station's LAST row is the first MEETING
+  header in the pool whose pilot is not met. The row is placed as any
+  offer is, with `in_hash(w_board)`. The system's 4-row cap holds: the row
+  REPLACES the station's last draw, unless the header was already drawn
+  on that board. Taken rows and the log hide it, as for any row (24.9.1).
+  Once the pilot is met (`unlock`), the row is no longer forced. The walk
+  now loads every header, so it reads the meeting's past `ST_BELN`
+  eligible ones as well. The list it draws from is unchanged.
+- **Not covered**: a CONTINUE in the middle of the meeting's talk forfeits
+  the meeting (23.5.6), and the guarantee is spent with it.
+
+**Measured** (`rrecon.py meets -n 100`, the path player's forward route,
+every POI arrived at, every board read):
+
+| slot | BEFORE: a meeting waits at a path place | ...or a meeting mission offered on a path board | THE GUARANTEE |
+|---|---|---|---|
+| fresh (VANCE known) | 20% | 55% | **100%** met at the gate on entering D's system |
+| ODA, MOREL, BRAKA met | 0% | 100% | **100%** on D's system's board (0 spent) |
+
+D spans 1..7 over those galaxies. `rrecon play` reports what the path
+player HAD (`report_meets`). `--nopg` gives the run before the guarantee.
+
+**Bytes**: NAV 34,227 -> 34,439 (+212: `ne_pg` 175, `rg_newrun`'s roll
++30, `ne_lane` +3; slot M2 34,400 -> 34,608). STN 50,684 -> 50,839
+(+155: `st_bgt`, `st_bgr`, the arm's test, `st_bquota`'s `st_bgk`).
+REGULUS.O88 341,954 -> 342,290 (+336). **Tests**:
+
+- `t_regulus_enc` checks D's range at both ends, and checks that the
+  guarantee is used EXACTLY ONCE over 40 galaxies x 4 routes (the path,
+  and random walks that wander and double back) x 2 slots. It also checks
+  that a met pilot is skipped, and that 0 and USED never fire. Red arm:
+  a model that never marks USED meets again.
+- `t_regulus_encmod` checks that NEW RUN's `RRRN_PGUAR` and `ne_lane` are
+  the model's at every node. Red arms: `ne_pg`'s mark NOPped, and the
+  model never marking.
+- `t_regulus_msnmod`'s `boards` checks `st_bget` against `Run.board` with
+  `RRRN_PGUAR` and `RRRN_PMEET` random. Red arm: `st_bgr` made `stc; ret`.
+- `t_regulus_save` carries the byte through SAVE and CONTINUE.
+
 ### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `essential_records`, `pool_take`, `pool_bound`)
 
 The owner (2026-12-10): *"The plan here was always to have more content

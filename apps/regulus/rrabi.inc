@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 193         ; the spine refuses a module built with another
+RR_ABI          equ 195         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -839,6 +839,11 @@ RR_ABI          equ 193         ; the spine refuses a module built with another
                                 ; 2026-12-16) - a mark of kind RRMK_PIP (4):
                                 ; two 3-pixel bars above and below its head,
                                 ; no tail
+                                ; 195 (194 left to a sibling branch): THE
+                                ; GUARANTEED MEETING (REGULUS-SPEC 23.18.7,
+                                ; 2026-12-18) - RRRN_PGUAR (281, a hook's
+                                ; byte: RRRN_HOOKS 282, 2 bytes), NAV's ne_pg
+                                ; at a lane's arrival, STN's board row
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2872,9 +2877,22 @@ RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
                                 ;   the run began (META's, VANCE's bit 0 always):
                                 ;   NAV's rg_newrun copies RRST_NMET; THE
                                 ;   ROLL leaves their MEETING sets out
-RRRN_HOOKS      equ 281         ; 3 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_PGUAR      equ 281         ; db (RR_ABI 195, REGULUS-SPEC 23.18.7) THE
+                                ;   GUARANTEED MEETING: 0 none (or a save
+                                ;   from before it); 1..31 PENDING - D, the
+                                ;   lanes from REGULUS of the system it waits
+                                ;   for (rg_newrun rolls it); 80h | node
+                                ;   USED there (NAV's ne_pg at the lane's
+                                ;   arrival); C0h | node USED by the BOARD's
+                                ;   arm (STN's st_bget: the node's meeting
+                                ;   mission on a board)
+RRPG_USED       equ 80h
+RRPG_BOARD      equ 40h
+RRPG_NODE       equ 1Fh
+RRRN_HOOKS      equ 282         ; 2 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP;
-                                ;   RRRN_BTAKE 281-282 RR_ABI 177-178)
+                                ;   RRRN_BTAKE 281-282 RR_ABI 177-178;
+                                ;   281 RRRN_PGUAR since RR_ABI 195)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

@@ -42,12 +42,18 @@ number. Instruments over the game's own host models:
   slots    (round 2, A.2) the arrival rolls and the records fired on the
            path's systems, with the pool as loaded and as if the mission
            region took no room in it
+  meets    (REGULUS-SPEC 23.18.7) the MEETINGS on the path: a meeting
+           waiting at a place or offered on a board before THE GUARANTEED
+           MEETING, and where the guarantee meets one (a fresh slot, and a
+           slot with the three encounter pilots met); `play` reports the
+           meetings a path player HAD (`--nopg`: the run before it)
   report   the tables of the plan from `play` / `census` JSON, and the
            END STATE (12.7.5.3) each run's worth at REGULUS buys
 
     python3 tools/rrecon.py census [-n 1000] [--json F]
     python3 tools/rrecon.py play [-n 100] [--frac 1.0] [--nocap] [--stacks 1] [-j 4] [--json F]
     python3 tools/rrecon.py slots [-n 100]
+    python3 tools/rrecon.py meets [-n 100]
     python3 tools/rrecon.py prices
     python3 tools/rrecon.py report F.json [G.json ...]
     python3 tools/rrecon.py --selfcheck
@@ -667,7 +673,8 @@ def play_one(job):
                      buy=opt.get('buy', False), goods=opt.get('goods', 1))
     pol.nomsn = opt.get('nomsn', False)
     P.STEP_EATS = opt.get('old_step', False)
-    r = PathRun(gseed, pol, _FM, cls=opt.get('cls', CLS), pilot=P.PILOTS[opt.get('pilot', 'person')], seed=7)
+    r = PathRun(gseed, pol, _FM, cls=opt.get('cls', CLS), pilot=P.PILOTS[opt.get('pilot', 'person')], seed=7,
+                knobs=dict(pg=0) if opt.get('nopg') else None)
     t0 = time.time()
     try:
         r.play()
@@ -686,10 +693,30 @@ def play_one(job):
     return dict(gseed=gseed, frac=frac, cap=cap, stacks=stacks, opt=opt, grades=r.grades, end=r.end, err=err,
                 path=r.path,
                 hops=len(r.path) - 1, credits0=r.credits0, credits=r.v['credits'], systems=sysl,
-                held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new))
+                held=r.resale(), wall=round(time.time() - t0, 2), new=dict(_FM.new),
+                pmeet=r.pmeet, meets=r.meets, pguar=r.pguar,
+                pg=dict((k, r.used[k]) for k in ('pg_fire', 'pg_board', 'pg_used', 'meet_quiet')))
 
 
 _FM = None
+
+
+def report_meets(res, title=''):
+    """(REGULUS-SPEC 23.18.7) THE MEETINGS a path player had: the runs that
+    met a locked pilot (RRRN_PMEET), how (an encounter, a mission step), and
+    the guarantee's arm"""
+    n = len(res)
+    met = sum(1 for r in res if r.get('pmeet'))
+    by = {}
+    for r in res:
+        for _nd, _card, kind, pg in r.get('meets', ()):
+            k = ('guaranteed ' if pg else '') + kind
+            by[k] = by.get(k, 0) + 1
+    pg = {k: sum(r.get('pg', {}).get(k, 0) for r in res) for k in ('pg_fire', 'pg_board', 'pg_used', 'meet_quiet')}
+    print('\nMEETINGS (%s): %d of %d runs met a locked pilot (%.0f%%); meetings by kind %s; the guarantee '
+          'fired %d, took the board %d, spent %d; quiet fires %d' % (
+              title, met, n, 100.0 * met / max(1, n), by, pg['pg_fire'], pg['pg_board'], pg['pg_used'],
+              pg['meet_quiet']))
 
 
 SOURCES = ('missions', 'encounters', 'pods', 'salvage', 'trade')
@@ -1036,6 +1063,70 @@ def slots_one(gseed):
     return out
 
 
+MEET_KNOWN = (('a fresh slot', 0), ('ODA, MOREL and BRAKA met', (1 << 1) | (1 << 2) | (1 << 3)))
+
+
+def meets_one(job):
+    """(REGULUS-SPEC 23.18.7) THE MEETINGS on THE PATH, structurally - the
+    path player's forward route home -> REGULUS (path_of), every POI of every
+    path system arrived at (the gate a lane arrives through rolled with the
+    gate's odds, 23.5.4), every station's board (24.9, capped as built):
+    BEFORE, a meeting's ARRIVE record waiting at a place (rrenc.poi_entry)
+    and a meeting MISSION offered on a board; AFTER, the guarantee
+    (rrenc.pg_lane at each lane's arrival, then the board's arm on the bound
+    system's boards). (gseed, bg_unlocked) -> dict"""
+    import rrenc as E
+    gseed, unl = job
+    meta = dict(SH.meta_new(), bg_unlocked=1 | unl)
+    g, blk, _ = SH.new_run(CLS, 0, gseed, meta)
+    pool = P.run_pool(gseed, g, SH.run_known(meta, 0))
+    path = path_of(g)
+    to = G.hops(g, g['regulus'])
+    out = dict(gseed=gseed, enc=0, msn=0, pg=None, pgd=blk[SH.run3_at('run_pguar')], pgnode=None)
+    pguar = blk[SH.run3_at('run_pguar')]
+    for k, n in enumerate(path[:-1]):
+        sy = G.generate(G.node_context(g, n))
+        rec = G.system_bytes(sy)
+        nd = g['nodes'][n]
+        thru = None
+        if k:                                   # the gate arrived through
+            thru = [i for i, p in enumerate(sy['pois']) if p['kind'] == N.K_GATE
+                    and G.gate_node(g, n, p['name']) == path[k - 1]][0]
+            st = any(p['kind'] == N.K_STATION for p in sy['pois'])
+            pguar, pi = E.pg_lane(pguar, n, to[n], pool, 0, st)
+            if pi is not None:
+                out['pg'], out['pgnode'] = 'enc', n
+        for i, p in enumerate(sy['pois']):
+            pi = E.poi_entry(gseed, n, i, p, nd['faction'], sy['tier'], pool, 0, i == thru, pois=sy['pois'])
+            if pi is not None and pool[pi].get('pilot'):
+                out['enc'] += 1
+        run = M.Run(g, gseed, pool, here=n, rec=bytearray(rec))
+        run.pguar = pguar
+        dry = not SH.sys_stocks(SH.record_sold(rec, bytes(SH.STNREC_BYTES), n), n == g['home'])
+        for poi in stations_of(sy):
+            for o in run.board(n, poi, sy['pois'][poi].get('faction', 0), dry):
+                if E.set_card(pool[o['hdr']]['set']):
+                    out['msn'] += 1
+                    if pguar & G.PG_BOARD and pguar & G.PG_NODE == n and out['pg'] is None:
+                        out['pg'], out['pgnode'] = 'board', n
+    out['pguar'] = pguar
+    return out
+
+
+def report_meets_s(res, title):
+    n = len(res)
+    bef = sum(1 for r in res if r['enc'] or r['msn'])
+    bef_e = sum(1 for r in res if r['enc'])
+    aft = sum(1 for r in res if r['enc'] or r['msn'] or r['pg'])
+    pg_e = sum(1 for r in res if r['pg'] == 'enc')
+    pg_b = sum(1 for r in res if r['pg'] == 'board')
+    print('MEETINGS ON THE PATH (%s, %d galaxies): BEFORE a meeting waits at a path place in %d (%.0f%%), '
+          'one or a meeting mission offered on a path board in %d (%.0f%%); THE GUARANTEE met at the gate in '
+          '%d (%.0f%%), on a board in %d, none in %d -> AFTER %d (%.0f%%) - D %s' % (
+              title, n, bef_e, 100.0 * bef_e / n, bef, 100.0 * bef / n, pg_e, 100.0 * pg_e / n, pg_b,
+              n - pg_e - pg_b, aft, 100.0 * aft / n, sorted(set(r['pgd'] for r in res))))
+
+
 # ---------------------------------------------------------------- selfcheck
 def selfcheck():
     bad = []
@@ -1162,10 +1253,15 @@ def main(argv=None):
     a.add_argument('--nomsn', action='store_true', help='(round 3) takes no mission')
     a.add_argument('--old-step', action='store_true', help='(round 3) the guest before 23.5.5.1: '
                    'a mission step uses up its place\'s encounter')
+    a.add_argument('--nopg', action='store_true', help='(REGULUS-SPEC 23.18.7) no GUARANTEED MEETING: '
+                   'the run before it')
     a.add_argument('-j', type=int, default=4)
     a.add_argument('--json')
     sub.add_parser('prices')
     a = sub.add_parser('slots')
+    a.add_argument('-n', type=int, default=100)
+    a.add_argument('-j', type=int, default=4)
+    a = sub.add_parser('meets')
     a.add_argument('-n', type=int, default=100)
     a.add_argument('-j', type=int, default=4)
     a = sub.add_parser('report')
@@ -1188,7 +1284,7 @@ def main(argv=None):
         P.enc_pack()
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         opt = dict(honest=o.honest, bribe=True if o.bribe else None, buy=o.buy, goods=o.goods, cls=o.cls,
-                   pilot=o.pilot, nomsn=o.nomsn, old_step=o.old_step)
+                   pilot=o.pilot, nomsn=o.nomsn, old_step=o.old_step, nopg=o.nopg)
         jobs = [(s, o.frac, 0 if o.nocap else 1, o.stacks, o.samples, opt) for s in seeds]
         import multiprocessing as mp
         t0 = time.time()
@@ -1211,6 +1307,7 @@ def main(argv=None):
         report_play(res, title=title)
         report_afford(res, title=title)
         report_end(res, title=title)
+        report_meets(res, title=title + (', NO GUARANTEE' if o.nopg else ''))
         if o.json:
             with open(o.json, 'w') as f:
                 json.dump(dict(kind='play', title=title, res=res), f)
@@ -1224,6 +1321,13 @@ def main(argv=None):
               'the pool %.1f a run (%.1f were the missions to take no room); arrival hits %.2f a system, '
               'records fired %.2f (%.2f)' % (o.n, S_['sys'], res[0]['msn'], S_['enc'] / o.n, S_['enc0'] / o.n,
                                             S_['hits'] / S_['sys'], S_['fire'] / S_['sys'], S_['fire0'] / S_['sys']))
+    elif o.cmd == 'meets':
+        import multiprocessing as mp
+        P.enc_pack()
+        for title, unl in MEET_KNOWN:
+            with mp.get_context('fork').Pool(o.j) as pool:
+                res = list(pool.imap(meets_one, [(s, unl) for s in range(1, o.n + 1)]))
+            report_meets_s(res, title)
     elif o.cmd == 'prices':
         report_prices()
         for t in (0, 2, 4, 7):

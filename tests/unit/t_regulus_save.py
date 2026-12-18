@@ -58,7 +58,9 @@ routines can be entered NEAR:
     CONT leaves, against `rrgal.continue_run` - the block [0, run_lane) and
     the node's RRST_SYS - over galaxy seeds and nodes, a node past the
     galaxy's count (held to home), and a SECOND call with the cache made,
-    which must not regenerate the galaxy (instructions a fraction);
+    which must not regenerate the galaxy (instructions a fraction); THE
+    GUARANTEED MEETING (RRRN_PGUAR, 23.18.7) pending and used through a
+    SAVE (the spine's record rrgal.save_slot's) and a CONTINUE (kept);
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
     `sh_award` with RRMT_SYS + 1 must differ from meta_award, the
     catalogue's JUMP TANK III one CROWN dearer or `nr_buy` made a `ret`
@@ -490,6 +492,9 @@ def spine_svc(img, S):
         b2[vm:vm + 64] = vmark(k)       # words: in the saved part
         tx = G.run_at("run_talkx")      # (RR_ABI 149, 20.16) the talks'
         b2[tx:tx + 4] = txmark(k)       # lasting costs: in it too
+        b2[G.run_at("run_pguar")] = (G.PG_USED | G.PG_BOARD | (3 + k)) if k & 1 else 2 + k
+        #                               # (RR_ABI 195, 23.18.7: THE GUARANTEED
+        #                               # MEETING, bound and pending - saved)
         sp.wr(STATE, RUN, bytes(b2))
         ax, cf = req("RRRQ_SAVE")
         want = G.save_slot(files, n, bytes(b2), meta)
@@ -1740,6 +1745,8 @@ def nav_cont(img, seeds):
             blk[G.run_at("run_node")] = node
             blk[G.run_at("run_flags")] |= G.RUNF_ALIVE
             blk[G.run_at("run_ship")] = 1           # (a ship record, WREN's)
+            pgv = G.PG_USED | (node & G.PG_NODE) if node & 1 else blk[G.run_at("run_pguar")]
+            blk[G.run_at("run_pguar")] = pgv        # (23.18.7: kept, used or pending)
             rec = R.load_slot(R.slot_bytes(1, R.SS_LIVE, R.meta_new(), bytes(blk), b"X"), 1)[1]
             if rec is None:
                 bad.append("seed %04X node %d: the reference refused its own record" % (s, node))
@@ -1751,6 +1758,10 @@ def nav_cont(img, seeds):
             got = bytes(nav.mu.mem_read((T.STATE << 4) + RUN, KEPT))
             sy = bytes(nav.mu.mem_read((T.STATE << 4) + SYS, 512))
             _, wb, wr = G.continue_run(rec)
+            if wb[G.run_at("run_pguar")] != pgv:
+                bad.append("seed %04X node %d: THE GUARANTEED MEETING %02X lost by the save "
+                           "(%02X back)" % (s, node, pgv, wb[G.run_at("run_pguar")]))
+                continue
             if got != wb or sy[:len(wr)] != wr or any(sy[len(wr):]):
                 k = next((i for i in range(KEPT) if got[i] != wb[i]), -1)
                 bad.append("seed %04X node %d: block byte %d / the system" % (s, node, k))

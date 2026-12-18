@@ -877,6 +877,22 @@ def board_quota(gseed, node, rec, poi, cap=None, rot=None):
     return min(BOARD_ROWS, base + (1 if (k - sr) % n < extra else 0))
 
 
+def pg_station(gseed, node, rec, poi):
+    """(REGULUS-SPEC 23.18.7) station `poi` of HERE's record `rec` is the
+    system's ROTATION START (board_quota's s: (k - s) mod n = 0) - the one
+    station whose board THE GUARANTEED MEETING's board arm takes a row of;
+    it always draws a row (base + 1 when 4 mod n, else base >= 1). No
+    record, or a POI no station of it: never"""
+    if rec is None:
+        return False
+    import rrnav
+    st = [i for i in range(rec[3]) if rec[rrnav.SYS_HEAD + i * rrnav.POI_BYTES + 5] == rrnav.K_STATION]
+    if poi not in st:
+        return False
+    n = len(st)
+    return (st.index(poi) - (((in_hash(gseed, w_cap(node)) >> 8) * n) >> 8)) % n == 0
+
+
 def w_talk(node, here_poi, jumps):
     return ((node << 8 | here_poi) ^ (jumps << 3) ^ 7) & 0xFFFF
 
@@ -1085,6 +1101,8 @@ class Run:
         self.bmask = bytearray(rrship.BMASK_BYTES)
         self.lost = False               # the segment's recording LOST (a POI spent)
         self.con = False                # (15.10.3) the run has CONTRACTOR (its PERK FLAGS)
+        self.pguar = 0                  # (23.18.7) RRRN_PGUAR: the guaranteed meeting
+        self.pmeet = 0                  # (23.18) RRRN_PMEET: the pilots met this run
 
     # -- the pool
     def header(self, pi):
@@ -1529,6 +1547,25 @@ class Run:
             return False
         return True
 
+    def pg_header(self, node, poi, rec):
+        """(REGULUS-SPEC 23.18.7) THE GUARANTEED MEETING's BOARD arm: run_pguar
+        is C0h | node (rrenc.pg_lane found no meeting ARRIVE to fire at the
+        lane's gate, the system has a station) and `poi` is the system's
+        ROTATION START (pg_station: the station 24.9.4's quota seeds first,
+        a row always) -> the first MEETING header of THE POOL (pool order,
+        eligible or not) whose pilot is not met this run (pmeet), or None"""
+        import rrgal
+        both = rrgal.PG_USED | rrgal.PG_BOARD
+        if self.pguar & both != both or self.pguar & rrgal.PG_NODE != node \
+                or not pg_station(self.gseed, node, rec, poi):
+            return None
+        import rrenc
+        for pi in self.headers():
+            c = rrenc.set_card(self.pool[pi]['set'])
+            if c and not self.pmeet >> c & 1:
+                return pi
+        return None
+
     def board(self, node, poi, sfac, dry):
         """-> up to 3 offers (dict as offer(), 'row' its DRAW row 0..2). THE
         STATION's board, rolled once a run (24.9.1, the owner's correction of
@@ -1545,7 +1582,9 @@ class Run:
         crs = [pi for pi in cand if self.header(pi)['scope'] & SC_CROSS]
         out = []
         rec = self.rec if self.here == node else None
-        for r in range(board_quota(self.gseed, node, rec, poi)):
+        q = board_quota(self.gseed, node, rec, poi)
+        gu = self.pg_header(node, poi, rec)     # (23.18.7) the guaranteed meeting
+        for r in range(q):
             grp = (ins or crs) if r == 0 else (crs or ins)
             grp = [pi for pi in grp if pi not in [o['hdr'] for o in out]]
             if not grp:
@@ -1554,12 +1593,15 @@ class Run:
                 break
             w = w_board(node, poi, r)
             x = in_hash(self.gseed, w)
-            tot = sum(self.header(pi)['weight'] for pi in grp)
-            y = ((x >> 8) * tot) >> 8
-            for pi in grp:
-                if y < self.header(pi)['weight']:
-                    break
-                y -= self.header(pi)['weight']
+            if gu is not None and r == q - 1 and gu not in [o['hdr'] for o in out]:
+                pi = gu                         # (23.18.7: the LAST row, replaced)
+            else:
+                tot = sum(self.header(pi)['weight'] for pi in grp)
+                y = ((x >> 8) * tot) >> 8
+                for pi in grp:
+                    if y < self.header(pi)['weight']:
+                        break
+                    y -= self.header(pi)['weight']
             o = self.offer(pi, node, poi, x, tier)
             if o is not None:
                 o['row'] = r

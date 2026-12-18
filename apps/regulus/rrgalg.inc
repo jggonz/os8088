@@ -74,6 +74,17 @@ rg_newrun:
     mov [RN + RRRN_GAL], ax
     mov ax, [G_REG]
     mov [RN + RRRN_GAL + 2], ax
+    mov ax, [RN + RRRN_GSEED]   ; (23.18.7) THE GUARANTEED MEETING's D:
+    mov bx, RG_PGSALT           ; 1 + (hi(mix(gseed, PG_SALT)) x (the home's
+    call g_mix                  ; lanes from REGULUS - PG_IN)) >> 8 (rrgal.
+    mov al, ah                  ; pg_roll; G_KEEP g_lcost's hops to REGULUS,
+    mov bl, [G_HOME]            ; and G_MINHOPS > PG_IN: the span >= 1)
+    xor bh, bh
+    mov ah, [G_KEEP + bx]
+    sub ah, RG_PGIN
+    mul ah
+    inc ah
+    mov [RN + RRRN_PGUAR], ah
     mov cl, [G_HOME]
     mov [RN + RRRN_NODE], cl
     mov byte [RN + RRRN_FROM], 0FFh
