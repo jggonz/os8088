@@ -14,6 +14,7 @@ audio_on times 8 db 0
 audio_motor dw 0
 audio_noise dw 0
 audio_signal dw 0
+audio_kit db 0
 audio_turn db 0
 audio_ground db 0
 audio_tone db 0
@@ -86,6 +87,7 @@ audio_claim:
     inc cl
     cmp cl,8
     jb .patch
+    mov byte [audio_kit],SCORE_SNARE
     inc byte [audio_fm]
 .done:
     ret
@@ -103,11 +105,26 @@ audio_quiet:
     cmp cl,ch
     jb .loop
     ret
+; Race calls borrow the upper chord voice. Leave it alone when the
+; group being silenced does not own it.
+audio_mute_music:
+    mov cx,0500h
+    call audio_quiet
+    cmp word [audio_signal],0
+    jne .done
+    mov cl,7
+    jmp audio_note
+.done:
+    ret
 audio_mute_fx:
+    mov cx,0705h
+    cmp word [audio_signal],0
+    je .clear
+    inc ch
+.clear:
     mov word [audio_signal],0
     mov word [audio_noise],0
     mov word [audio_motor],0
-    mov cx,0805h
     call audio_quiet
     cmp byte [audio_tone],0
     je .done
@@ -122,8 +139,7 @@ audio_close:
     call audio_mute_fx
     cmp byte [audio_fm],0
     je .done
-    mov cx,0500h
-    call audio_quiet
+    call audio_mute_music
     mov al,3
     call OSAPI_SND_FM
     mov byte [audio_fm],0
@@ -182,15 +198,35 @@ audio_score:
     je .next                     ; tie
     mov bx,0
     jb .send                     ; rest
-    cmp cl,1
-    jne .bass
-    add al,12
-.bass:
-    cmp cl,1
-    jb .pitch
-    cmp cl,2
-    ja .pitch
+    cmp cl,4
+    je .kit
+    cmp cl,7
+    jne .lower
+    add al,12                    ; upper chords, an octave above bass
+    jmp .transpose
+.lower:
+    cmp al,32                    ; lower codes are relative to the chord
+    jae .pitch
+.transpose:
     add al,dl
+    jmp .pitch
+.kit:
+    ; The snare and closed hi-hat share one percussion channel. Only
+    ; replace the instrument on a transition between the two.
+    cmp al,[audio_kit]
+    je .pitch
+    mov [audio_kit],al
+    push ax
+    push si
+    mov si,snare_patch
+    cmp al,SCORE_HAT
+    jne .patch
+    mov si,hat_patch
+.patch:
+    mov al,2
+    call OSAPI_SND_FM
+    pop si
+    pop ax
 .pitch:
     xor ah,ah
     shl ax,1
@@ -202,13 +238,20 @@ audio_score:
     inc cl
     cmp cl,5
     jb .voice
+    cmp cl,8
+    je .advance
+    mov cl,7
+    cmp word [audio_signal],0
+    je .voice
+    inc si                       ; skip the borrowed voice, keep bar sync
+.advance:
     inc byte [audio_cell]
     cmp byte [audio_cell],16
     jb .read
     mov byte [audio_cell],0
     mov ax,si
     sub ax,[audio_first]
-    cmp ax,24*6
+    cmp ax,24*7
     jb .bar
     mov si,[audio_first]
 .bar:
@@ -252,12 +295,8 @@ audio_tick:
 .events:
     ; A rocket may strike in the very step that fired it.
     test al,FX_FIRE
-    jz .jump
-    mov word [audio_signal],cue_fire
-.jump:
-    test al,FX_JUMP
     jz .lap
-    mov word [audio_signal],cue_jump
+    mov word [audio_signal],cue_fire
 .lap:
     test al,FX_LAP
     jz .contact
@@ -265,6 +304,9 @@ audio_tick:
 .contact:
     mov bx,cue_blast
     test al,FX_HIT
+    jnz .noise
+    mov bx,cue_exhaust
+    test al,FX_FIRE
     jnz .noise
     mov bx,cue_crash
     test al,FX_WALL
@@ -274,6 +316,9 @@ audio_tick:
     jnz .noise
     mov bx,cue_land
     test al,FX_LAND
+    jnz .noise
+    mov bx,cue_wind
+    test al,FX_JUMP
     jnz .noise
     cmp word [audio_noise],0
     jne .motor
@@ -324,14 +369,19 @@ audio_tick:
     and bl,31
     add ax,bx
     add ax,bx
-    add ax,46
+    add ax,36
     xor bx,bx
     mov bl,[model]
     add ax,bx
     add ax,bx
     cmp byte [altitude],0
     je .drive
-    add ax,32
+    ; Unload the wheels. Let the pitch follow the arc of the jump.
+    xor bx,bx
+    mov bl,[altitude]
+    shl bx,1
+    add ax,bx
+    add ax,12
 .drive:
     mov bx,ax
     cmp byte [audio_fm],0
@@ -359,6 +409,8 @@ audio_layers:
     je .mono
     mov cl,6
     call audio_note
+    cmp word [audio_signal],0
+    je audio_click.done
     mov di,audio_signal
     call audio_sample
     cmp bx,1
@@ -393,8 +445,7 @@ audio_click:
 
 audio_finish:
     call audio_mute_fx
-    mov cx,0500h
-    call audio_quiet
+    call audio_mute_music
     cmp byte [audio_effects],0
     je audio_close
     mov ax,cue_win
@@ -422,37 +473,41 @@ audio_result:
 .done:
     ret
 
-cue_go     dw 523,659,784,1047,1,0
-cue_fire   dw 1520,880,510,295,134,0
-cue_jump   dw 330,415,523,659,831,988,1,0
-cue_lap    dw 784,1,988,1,1175,1,1568,1,0
-cue_win    dw 523,1,659,1,784,1,1047,1,784,1047,1319,1,1568,1,1,1047,1,1,0
-cue_finish dw 659,1,784,1,659,1,523,1,392,1,1,0
-cue_blast  dw 245,93,157,69,113,55,72,41,32,0
-cue_crash  dw 159,84,196,69,51,0
-cue_bump   dw 126,76,49,0
-cue_land   dw 84,51,38,0
-cue_splash dw 183,492,731,617,834,428,263,0
-cue_spray  dw 608,381,0
-cue_gravel dw 103,166,0
-cue_skid   dw 772,833,747,0
-cue_brake  dw 968,914,829,670,0
+cue_go      dw 110,1,165,0
+cue_fire    dw 310,175,90,52,0
+cue_lap     dw 294,1,440,1,1,0
+cue_win     dw 196,1,247,294,1,392,1,1,294,392,494,1,587,1,1,1,0
+cue_finish  dw 294,1,247,1,196,1,1,0
+cue_blast   dw 160,75,43,93,48,35,51,42,29,25,0
+cue_exhaust dw 624,312,149,76,0
+cue_crash   dw 116,61,87,54,37,0
+cue_bump    dw 96,59,0
+cue_land    dw 71,42,31,0
+cue_wind    dw 174,263,356,388,0
+cue_splash  dw 127,317,510,392,243,168,0
+cue_spray   dw 368,199,0
+cue_gravel  dw 81,153,0
+cue_skid    dw 454,485,398,0
+cue_brake   dw 617,554,411,324,0
 
 ; OPL modulator and carrier (20h,40h,60h,80h,E0h), then feedback.
 lead_patches:
-    db 21h,20h,0f4h,45h,0, 21h,0bh,0f3h,28h,0, 06h ; brass
-    db 21h,15h,0f3h,36h,1, 21h,0eh,0f5h,28h,0, 08h ; drive
-    db 62h,27h,0a5h,46h,0, 21h,09h,0c4h,28h,0, 02h ; pipes
-    db 23h,1dh,0f6h,57h,0, 21h,0bh,0f4h,28h,0, 06h ; glass
-    db 22h,1ah,0f7h,55h,0, 21h,0bh,0f4h,27h,0, 04h ; mallets
-    db 21h,1bh,0b4h,35h,2, 61h,0ch,0d3h,28h,0, 04h ; reed
-    db 23h,19h,0f6h,46h,1, 21h,0dh,0f5h,28h,0, 08h ; twang
+    db 0x61,0x14,0xf3,0x19,0x01,0x61,0x0c,0xd3,0x19,0x00,0x08 ; Pier
+    db 0x62,0x12,0xf4,0x29,0x01,0x61,0x0b,0xe2,0x19,0x00,0x06 ; Fault
+    db 0x61,0x18,0xd3,0x29,0x00,0x61,0x0a,0xc3,0x18,0x01,0x08 ; Pines
+    db 0x63,0x19,0xf3,0x28,0x00,0x61,0x0b,0xe2,0x29,0x00,0x08 ; Night
+    db 0x62,0x16,0xe4,0x28,0x01,0x61,0x0b,0xd3,0x18,0x00,0x08 ; Slipstream
+    db 0x61,0x10,0xd3,0x28,0x00,0x61,0x0c,0xe2,0x19,0x01,0x08 ; Freight
+    db 0x61,0x11,0xf3,0x19,0x01,0x61,0x0d,0xf3,0x29,0x00,0x0a ; Storm
 band_patches:
-    db 03h,21h,0f8h,67h,0, 01h,12h,0f6h,47h,0, 04h ; keys
-    db 21h,1ch,0f6h,35h,0, 21h,08h,0f4h,18h,0, 04h ; bass
-    db 02h,08h,0fah,89h,0, 01h,04h,0f8h,88h,0, 0ah ; kick
-    db 0dh,02h,0f9h,89h,0, 03h,0fh,0f9h,89h,0, 0eh ; snare / hat
-    db 22h,15h,0f0h,0ah,0, 21h,16h,0f0h,0ah,0, 0ah ; motor
-    db 0bh,03h,0f6h,57h,0, 02h,0fh,0f6h,38h,0, 0eh ; road
-    db 22h,17h,0f6h,58h,0, 21h,09h,0f3h,18h,0, 06h ; signals
+    db 0x23,0x0a,0xf4,0x39,0x00,0x22,0x0c,0xf3,0x27,0x00,0x0c ; guitar
+    db 0x21,0x0f,0xf6,0x49,0x00,0x21,0x09,0xf4,0x17,0x00,0x08 ; bass
+    db 0x02,0x04,0xfa,0x8c,0x00,0x01,0x07,0xf7,0x9b,0x00,0x08 ; kick
+snare_patch:
+    db 0x0c,0x00,0xf5,0x87,0x00,0x01,0x0a,0xf5,0x87,0x00,0x0e ; snare
+    db 0x21,0x09,0xf2,0x19,0x00,0x21,0x1d,0xf0,0x0a,0x00,0x0c ; motor
+    db 0x0d,0x04,0xf5,0x47,0x00,0x02,0x14,0xf5,0x38,0x00,0x0e ; road
+    db 0x21,0x0e,0xf6,0x79,0x01,0x22,0x0b,0xf6,0x6a,0x00,0x0b ; keys / signals
+hat_patch:
+    db 0x0e,0x00,0xfa,0x8a,0x00,0x08,0x18,0xf9,0x8a,0x00,0x0e ; hat
 %include "volt-score.inc"

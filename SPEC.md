@@ -276689,11 +276689,13 @@ AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
 use the Ferry Point score. VRC1 is unchanged.
 
 With the driver route selected and SND_CAP_FM present, use OSAPI_SND_FM
-(§34, §51.4) on the foreground task. Channels 0..4 play lead, harmony,
-bass and two percussion parts. Channels 5..7 carry the engine, road and
-impact sounds, and signals. A refused patch releases the instance's
-partial set. With no FM set use finite OSAPI_SND_TONE effects. Reserve
-channel 8 for the router. No racing disk reads, worker or audio IRQ.
+(§34, §51.4) on the foreground task. Channels 0..4 play lead, rhythm
+guitar, bass and two percussion parts. Channels 5 and 6 carry the engine
+and road or impact sounds. On channel 7 race signals take precedence over
+the chord accompaniment. Muting either group leaves the other audible.
+A refused patch releases the instance's partial set. With no FM set use
+finite OSAPI_SND_TONE effects. Reserve channel 8 for the router. No racing
+disk reads, worker or audio IRQ.
 
 Music and effects default on. M switches music and S switches effects
 independently throughout fullscreen play. Settings last until close.

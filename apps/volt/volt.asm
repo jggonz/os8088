@@ -255,6 +255,7 @@ page_zero:
     ret
 title:
     call audio_close
+.draw:
     call page_zero
     mov byte [phase],0
     call paint_palette
@@ -285,8 +286,7 @@ quit:
     jne .effects
     xor byte [audio_music],1
     jnz poll
-    mov cx,0500h
-    call audio_quiet
+    call audio_mute_music
     jmp poll
 .effects:
     cmp dl,'s'
@@ -349,19 +349,15 @@ quit:
 %endif
     cmp al,9
     jne .start
-    call audio_close
-    call next_course
-    mov ax,660
-    call audio_click
-    jmp title
+    call change_course
+    jmp title.draw                 ; let the selection tone ring out
 .start:
     mov byte [demo],0
     cmp al,13
     jne .retry
     cmp byte [phase],3
     jne garage
-    call audio_close
-    call next_course
+    call change_course
     jmp garage
 .retry:
     or al,20h
@@ -375,6 +371,11 @@ quit:
     jne poll
     mov byte [demo],32
     jmp start
+change_course:
+    call audio_close
+    call next_course
+    mov ax,660
+    jmp audio_click
 choose_car:
     cmp al,13
     je start

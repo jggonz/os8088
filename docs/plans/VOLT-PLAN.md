@@ -101,6 +101,9 @@ for replay links, timing and disk checks.
 - [x] Give each circuit an original FM score, keep combat and driving
   audible over it, and verify independent controls and speaker fallback.
 - [x] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
+- [x] Rework the seven songs with guitar riffs, sustained leads and
+  snare fills. Compare a recorded mix with the Amiga menu reference.
+  Check that race signals yield the shared chord voice back to music.
 - [ ] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
   heapcheck, audio checks, budget-check and test-full.
 - [ ] Record all seven races with sound from the guest. Check audiovisual

@@ -360,35 +360,51 @@ written for the Sound Blaster FM voices. No third-party recording, online
 service or music download is needed to build or run it. Excitebike's
 claim and fallback paths illustrate how to share the sound router.
 
-[The score source](../tools/voltscore.py) spells out melodies in scale
-degrees. The compiler shares identical bars and writes a note table
-and a pattern directory. Each arrangement lasts 24 bars. The keyboard
-takes the lead during an instrumental break, then a higher melody
-answers the first phrase. The last lap adds eight beats per minute.
+### Moving from short notes to guitar riffs
 
-| Circuit | Score | BPM | Lead |
-|---|---|---:|---|
-| Dock Run | Breakwater | 144 | Brass |
-| Ridge Cut | Switchback | 158 | Overdriven synth |
-| Pine Pass | Timberline | 132 | Pipes |
-| Neon Bay | Ultraviolet | 150 | Glassy synth |
-| Ferry Point GT | Wake Rider | 140 | Mallets |
-| Afterhours V8 | Last Freight | 126 | Reed |
-| Washout Rally | Flash Flood | 154 | Plucked string |
+The first mix had a rising chime on every jump and a busy lead that
+left little room for percussion. In the
+[Super Cars II menu recording](https://www.youtube.com/watch?v=hAN1ole9WnU)
+the guitar sets the rhythm, a snare fill brings in the band and a long
+lead arrives later. [Supercars 3](https://github.com/jotd666/supercars3/tree/master/music)
+has Amiga modules, including music from other racers.
+[Megacars](https://github.com/Fidreus/megacars/blob/main/public/music/CREDITS.md)
+lists tracker pieces such as Digital Rendezvous and Neon Techno.
+[Turbo Mayhem](https://github.com/pietrorosa77/turbo-mayhem/blob/main/src/core/musicData.ts)
+arranges its music in code. We used these as listening and design
+references. All seven Volt Rally scores and instruments are original.
+
+[The score source](../tools/voltscore.py) spells out the melodies in
+scale degrees. Each 24-bar arrangement opens with guitar and fifths.
+The drums build into the verse, the lead stretches out over the chorus
+and the band drops back before the solo. The last lap adds eight beats
+per minute. Sharing the opening guitar pattern across chord changes
+saved 14 patterns, or 224 bytes, leaving room for the VGA package to
+decompress in place.
+
+| Circuit | Score | BPM |
+|---|---|---:|
+| Dock Run | Redline Pier | 150 |
+| Ridge Cut | Fault Line | 156 |
+| Pine Pass | Over The Pines | 137 |
+| Neon Bay | Night Circuit | 146 |
+| Ferry Point GT | Slipstream | 148 |
+| Afterhours V8 | Freight Train | 132 |
+| Washout Rally | Storm Chase | 154 |
 
 [The sequencer](../apps/volt/audio.inc) runs on the physics clock.
-Each step can carry a rocket launch and a hit together. The engine
-changes pitch without a new attack, drops at two gear changes and
-revs higher over a ramp. A second effects voice handles bumps, hard
-stops, landings, skids, gravel and water. The third plays launch
-sweeps, lap signals and the finish call. Music gets five voices of
-its own. On the speaker the strongest cue takes priority over the motor.
-M and S independently mute music and effects.
+The lead, rhythm guitar, bass and kick each get a voice. The snare
+and hi-hat take turns on a fifth. A sixth plays the upper chords
+between race signals. The engine changes pitch without a new attack,
+drops at two gear changes and revs with the height of a jump. The
+last voice handles contact, braking, gravel, water and the rush of air.
+One step can carry both a launch and a hit. On the speaker the strongest
+cue takes priority over the motor. M and S independently mute music
+and effects.
 
-The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The new
-color package uses 51,983 bytes plus 10,789 of scratch. Its decoded map
-and the scroll buffers are still directly addressable. The new image
-size also lets the Hercules package compress in place. This explains
-why the disk uses fewer clusters even with seven scores in each edition.
-`make voltdisk volt-wire` produced 283 clusters on 360 and 720 KB media
-and 560 on both larger sizes. All seven archives verified.
+The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
+package uses 52,449 bytes plus 10,789 of scratch. Its decoded map and
+scroll buffers are still directly addressable. Both the Hercules and
+VGA packages compress in place. `make voltdisk volt-wire` produced 284
+clusters on 360 and 720 KB media and 562 on both larger sizes. All
+seven archives verified.
