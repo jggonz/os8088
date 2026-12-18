@@ -571,6 +571,14 @@ class PathRun(P.Run):
         P.Run.work(self, poi)
         self.book('salvage', self.resale() - h0)
 
+    def breach(self):
+        """a fight's breaches (rrplay.breach): the cargo a breached cell held
+        is LOST - booked as such (never income), so a site's fight does not
+        read the loss as negative salvage in site_here's residual"""
+        h0 = self.resale()
+        P.Run.breach(self)
+        self.book('breach_lost', self.resale() - h0)
+
     def site_here(self, poi):
         h0, b0 = self.resale(), self._booked
         P.Run.site_here(self, poi)
