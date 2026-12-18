@@ -227,8 +227,8 @@ def wrap(text, w):
 def start_words(p):
     """a pilot's STARTING DIFFERENCE, out of its op"""
     q = S.PILOTS[p]
-    if q["op"] == S.OP_CREDITS:
-        return "+%d CREDITS" % q["arg"]
+    if q["op"] == S.OP_CREDITS:         # (the background's credits: the whole
+        return "%d CREDITS" % q["arg"]   # start, not a sum on top of one - 25.2)
     if q["op"] == S.OP_UTIL:
         return "A %s FITTED" % S.UTILITIES[q["arg"]]["name"]
     if q["op"] == S.OP_JTANK:
