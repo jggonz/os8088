@@ -51,74 +51,111 @@ def run(ui, wav, driver):
         finally:
             m.go()
 
+    def cursor():
+        return val('audio_bar', 2), val('audio_cell'), val('audio_beat', 2)
+
+    def allocated(start, end):
+        ids = owners()
+        return (ids[:start] == free[:start] and ids[end:] == free[end:]
+                and ids[start] != 255 and len(set(ids[start:end])) == 1)
+
+    def music(phase):
+        return val('phase') == phase and allocated(0, 6) and any(keyed()[:5])
+
+    def driving():
+        return val('phase') == 1 and allocated(5, 8) and val('steps', 2) >= 3
+
     assert m.read(chip('sbl_up'), 1) == b'\x01'
     free = bytes([255]) * 8
     assert owners() == free
-    press('Enter', lambda: val('course_data', 2))
+    press('Enter', lambda: music(0))
     heard = set()
     for level in ORDER:
         if level != ORDER[0]:
             press('Tab', lambda: selected(level, val('course'),
-                                          m.readseg(seg, offsets['course_title'], 14)))
-        press('KeyD', lambda: val('phase') == 1 and val('audio_fm') and val('steps', 2) >= 3)
-        assert val('audio_song') == level, (level, val('audio_song'))
-        assert len(set(owners())) == 1 and owners() != free
+                                          m.readseg(seg, offsets['course_title'], 14))
+                  and val('audio_song') == level and music(0))
+        assert val('audio_song') == level
         m.pause()
-        start = m.status()['cycles']
-        frames, steps = val('frames', 2), val('steps', 2)
-        lead = []
-        effects = set()
+        lead, voices = [], set()
         for _ in range(54):
             advance(1/18)
             lead.append(m.read(chip('opl_b0'), 1)[0])
+            voices.update(i for i, on in enumerate(keyed()) if on)
+        assert voices == set(range(6)), (level, 'title instruments', voices)
+        heard.add(tuple(lead))
+        m.go()
+        if level == 4:
+            assert capture(.5) > 500, 'silent title'
+            before = cursor()
+            press('Enter', lambda: music(4))
+            press('ArrowRight', lambda: val('model') == 1)
+            assert music(4) and cursor() != before, 'garage music'
+            press('KeyS', lambda: not val('audio_effects'))
+            assert music(4), 'effects toggle silenced the score'
+            press('KeyS', lambda: val('audio_effects'))
+            press('KeyM', lambda: not val('audio_music') and owners() == free)
+            M.guest_sleep(m, .5)
+            assert capture(.4) < 60, 'garage mute still audible'
+            press('KeyM', lambda: music(4))
+            press('Enter', driving)
+            # On Ferry Point a rival bumps the stationary car at step 13.
+            # Sample the quiet grid once that contact sound has decayed.
+            parked = cursor()
+            M.until(m, lambda _: val('steps', 2) >= 22, 'rivals past grid', guest=4)
+            assert not val('vr_speed') and not keyed()[5], 'idling at rest'
+            assert capture(.4) < 60 and cursor() == parked, 'music leaked onto the grid'
+            press('Escape', lambda: music(0))
+
+        press('KeyD', driving)
+        m.pause()
+        frozen = cursor()
+        start = m.status()['cycles']
+        frames, steps = val('frames', 2), val('steps', 2)
+        effects = set()
+        for _ in range(54):
+            advance(1/18)
             effects.update(i for i, on in enumerate(keyed()) if on)
         elapsed = (m.status()['cycles'] - start) / M.GUEST_HZ
         frames, steps = val('frames', 2) - frames, val('steps', 2) - steps
         print('course', level, 'BPM', val('audio_tempo', 2), 'frames', frames,
-              'steps', steps, f'in {elapsed:.3f}s', 'voices', sorted(effects), flush=True)
+              'steps', steps, f'in {elapsed:.3f}s', 'race voices', sorted(effects), flush=True)
         assert 17 < steps / elapsed < 19 and frames > 20
-        assert set(range(6)) <= effects and 7 in effects, 'missing band, motor or jump'
-        heard.add(tuple(lead))
+        assert 5 in effects and effects <= {5, 6, 7} and frozen == cursor()
         m.go()
         if level == 4:
             press('Space', lambda: val('ammo') < 5)
-            # The launcher takes voice 7. Chords regain it on a new note.
-            M.until(m, lambda _: not val('audio_signal', 2) and keyed()[7],
-                    'chord after rocket', guest=3)
             press('KeyM', lambda: not val('audio_music'))
-            assert not any(keyed()[:5]) and keyed()[5] and not keyed()[7]
-            assert capture(.5) > 100, 'effects silent'
-            press('KeyS', lambda: not val('audio_effects'))
-            assert not any(keyed())
+            assert driving() and keyed()[5] and capture(.5) > 100
+            press('KeyS', lambda: not val('audio_effects') and owners() == free)
+            press('KeyM', lambda: val('audio_music'))
             M.guest_sleep(m, .5)
-            assert capture(.4) < 60, 'mute still audible'
-            press('KeyM', lambda: val('audio_music') and any(keyed()[:5]))
-            M.until(m, lambda _: keyed()[7], 'upper chords without effects', guest=3)
-            assert capture(.7) > 500 and not any(keyed()[5:7]), 'music alone'
-            press('KeyS', lambda: val('audio_effects') and keyed()[5])
-            press('KeyP', lambda: val('phase') == 2 and owners() == free)
-            frozen = val('audio_beat', 2), val('audio_bar', 2), val('audio_cell')
-            M.guest_sleep(m, .5)
-            assert not any(keyed()) and capture(.4) < 60
-            assert frozen == (val('audio_beat', 2), val('audio_bar', 2), val('audio_cell'))
-            press('KeyP', lambda: val('phase') == 1 and val('audio_fm') and keyed()[5])
-        press('Escape', lambda: val('phase') == 0 and owners() == free)
-        assert not any(keyed())
-    assert len(heard) == 7, 'duplicate melody traces'
-    # One busy channel must unwind even a nearly complete claim.
+            assert capture(.4) < 60 and cursor() == frozen, 'race must have no music'
+            press('KeyS', lambda: driving() and keyed()[5])
+            press('KeyP', lambda: music(2))
+            stopped = val('steps', 2)
+            assert capture(.7) > 500 and not any(keyed()[6:])
+            assert cursor() != frozen and stopped == val('steps', 2)
+            press('KeyP', driving)
+            frozen = cursor()
+            assert capture(.5) > 100 and frozen == cursor(), 'resume plays effects only'
+        press('Escape', lambda: music(0))
+    assert len(heard) == len(ORDER), 'duplicate melody traces'
+
+    # A busy race channel must unwind even a partially loaded engine.
     m.write(chip('opl_own') + 6, b'\xfe')
     press('KeyD', lambda: val('phase') == 1 and val('steps', 2) > 8)
     assert not val('audio_fm') and owners() == free[:6] + b'\xfe\xff'
     assert val('audio_tone'), 'no fallback effect'
-    press('Escape', lambda: val('phase') == 0 and not val('audio_tone'))
-    assert owners() == free[:6] + b'\xfe\xff'
+    press('Escape', lambda: val('phase') == 0 and val('audio_fm') and not val('audio_tone'))
+    assert owners()[6:] == b'\xfe\xff'
     m.write(chip('opl_own') + 6, b'\xff')
-    press('KeyD', lambda: val('audio_fm'))
-    M.until(m, lambda _: val('phase') == 3 and owners() == free, 'finish cue ends', guest=170)
-    assert not any(keyed())
-    press('KeyR', lambda: val('phase') == 1 and val('audio_fm'))
-    assert val('audio_bar', 2) == val('audio_first', 2)
-    press('Escape', lambda: val('phase') == 0)
+    press('KeyD', driving)
+    M.until(m, lambda _: music(3), 'results music', guest=170)
+    assert capture(.7) > 500, 'silent result'
+    press('KeyR', driving)
+    assert not keyed()[5] and not any(keyed()[:5]), 'retry must start quietly'
+    press('Escape', lambda: music(0))
     press('Escape', lambda: m.read(m.sym('fsx_task'), 1) == b'\xff')
     assert owners() == free and not any(keyed()), 'stuck channels'
 
