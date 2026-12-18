@@ -129,3 +129,16 @@ and five skipped for unavailable C and PageDesk prerequisites.
   without recordings. Keep local music and recordings out of the archives.
 
 See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-recordings).
+
+## Sampled engines
+
+- [x] Check §34.5.3, §145.2, the four package budgets and the recorder.
+  The original color CGA build uses 64,143 bytes including BSS. The
+  360 KB image uses 285 of 354 clusters.
+- [x] Render power and overrun cycles for eight cars with Antonio-R1's
+  generator. Regenerate twice and compare the shipped data byte for byte.
+- [ ] Drive the Sound Blaster from the race clock. Check shifts, braking,
+  silence at rest, FM fallback, stream ownership and return to the menus.
+- [ ] Measure active XT play, check all four disk sizes and Wire archives,
+  run the Volt and heap checks, kernel budgets and full suite. Record
+  gameplay with guest PCM and FM together and verify the attached clips.

@@ -518,3 +518,31 @@ that contact. It checks the independent switches, pause, results,
 retry, partial FM allocation and release on exit. The three XT display
 tests cover speaker fallback. Physical Sound Blaster hardware remains
 untested.
+
+### Rendering the engines
+
+[Antonio-R1's engine sound generator](https://github.com/Antonio-R1/engine-sound-generator/tree/c76c5adb9e63f5a54fb0def3b97e8e0ac1a7dea1)
+runs on the build host when authoring sounds. The [renderer](../tools/voltengine.mjs)
+uses the MIT-licensed JavaScript worklet with a seeded noise source.
+Normal builds assemble the [sample values](../apps/volt/art/engines.inc)
+offline. To reproduce them with Node, run these commands from the repository root.
+
+```sh
+git clone https://github.com/Antonio-R1/engine-sound-generator build/engine-sound-generator
+git -C build/engine-sound-generator checkout c76c5adb9e63f5a54fb0def3b97e8e0ac1a7dea1
+node tools/voltengine.mjs build/engine-sound-generator > build/engines.inc
+cmp build/engines.inc apps/volt/art/engines.inc
+```
+
+Each car has its own intake, exhaust, ignition and muffler settings.
+The two banks of a V8 feed different header lengths. Centering the
+worklet's crank jitter keeps its mean from shifting successive firing
+times. Too much pipe reflection produced runaway feedback in early
+renders, so the renderer checks the worklet output before normalizing it.
+
+At 3,600 rpm, two revolutions take 1,470 samples at 44.1 kHz. Skip the
+first eight cycles and average the next eight at the same crank angles.
+Filter in the frequency domain to keep the end of each loop continuous
+with its start. Mix the intake, block and outlet twice, once for a
+closed throttle and once under power. The two 256-byte cycles per car
+take 4 KiB for all eight cars. The tunings are creative choices for Volt.
