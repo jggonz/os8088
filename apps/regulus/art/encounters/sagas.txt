@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 45, THE SAGAS (REGULUS-SPEC 23.19.9, 24.14):
 # THE KLANG's second MIXED group - five missions (m36-m40 of
-# docs/plans/regulus-missions/) and the skald who gives m40 - and two
+# docs/plans/completed/regulus-missions/) and the skald who gives m40 - and two
 # GOODWILL encounters (23.17.6). The voice: a mead hall - feasts, duels,
 # boasts, go in glory.
 #

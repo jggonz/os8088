@@ -1,5 +1,7 @@
 # REGULUS RUN - the END fights: a diagnosis, and the pass it proposes
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Steps 1-3 are BUILT (SPEC 26.18). Step 4, turrets for the heavies, and the END tier's balance with the END skirmish (`RRDBG_ENDSKIRM`, kept on its flag) are carried to the next round. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (2026-12-14): STEPS 1-3 BUILT - REGULUS-SPEC 26.18** (`RR_SIMVER`
 77, `RR_ABI` 191). The owner approved section 5's recommended order for
 "the end fights / fights in general", steps 1-3, and they are built: (b)
@@ -13,7 +15,7 @@ it is). Measured results there; FLT +105 bytes, NAV 0, SCR -3. **Step 4,
 (c) turrets for the heavies, is OPEN** - the next pass: 26.18.1 says why
 only a turret shoots what stays behind a heavy. The rest of this file is
 the diagnosis as written before the pass (`RR_SIMVER` 74, `RR_ABI` 189);
-its numbers are that tree's. [../REGULUS-SPEC.md](../REGULUS-SPEC.md) is the contract; 25.6 and
+its numbers are that tree's. [../REGULUS-SPEC.md](../../REGULUS-SPEC.md) is the contract; 25.6 and
 25.8 the end missions, 26.3 TURN AND FIGHT, 26.15 and 26.16 the two combat
 balance passes this one follows.
 

@@ -11,7 +11,7 @@ packed again with `tools/os88lz.py`, the packer the kernel's decoder copies.
 against the doors REGULUS-SPEC 2.3 and 7.4 measured. True of that tree; not
 maintained.
 
-It answers the owner's Q8 (docs/plans/REGULUS-OPEN-QUESTIONS.md), 2026-12-08:
+It answers the owner's Q8 (docs/plans/completed/REGULUS-OPEN-QUESTIONS.md), 2026-12-08:
 *"Set an agent to do a study on what our version of wire arena (aka no
 network, multiplier, desktop interface) would take in ram. FPS is still a
 'maybe' - but my guess is we're going to need to free and reload that

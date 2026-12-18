@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrproto_missions.py - MEASURES the five worked missions of
-docs/plans/REGULUS-MISSIONS-PLAN.md (docs/plans/regulus-missions/*.txt).
+docs/plans/completed/REGULUS-MISSIONS-PLAN.md (docs/plans/completed/regulus-missions/*.txt).
 A DESIGN PROTOTYPE like tools/rrproto_basetext.py: not in `make`, nothing
 in the guest reads it, every op and record in it is PROPOSED.
 

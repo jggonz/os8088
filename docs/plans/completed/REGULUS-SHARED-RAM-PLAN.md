@@ -1,5 +1,7 @@
 # Regulus Run: the shared-RAM plan - what is held twice, and how each copy goes
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Waves 0-5 are BUILT (TLK back in STN, NAV as SCR's library, FLT calling the derivation, H2). DROPPED: STN's `stn_stats` (not taken, SPEC 3.2 records why), the crossing counter (the crossings are counted from the call sites, SPEC 17.21.1), the old rule-2 comments (rewritten or gone). The soak union and the quoted figures are the release's final pass. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 Started 2026-12-10 on `1bfcf11b4` (`RR_ABI` 143, the branch
 `claude/space-combat-sim-plan-ghcnlx`). This is a plan: it records what
 was measured, what each copy would cost to remove, and what the owner

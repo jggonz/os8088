@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 59, THE LOUNGE (REGULUS-SPEC 23.19.9, 24.14):
 # THE ORG's fourth MIXED group - two missions (m62-m63 of
-# docs/plans/regulus-missions/: one in-system, one a five-step prize run
+# docs/plans/completed/regulus-missions/: one in-system, one a five-step prize run
 # across two systems) and the concierge who gives m63 - and six
 # encounters (23.17.7): five in the ORG's voice and one factionless. The
 # voice: a rewards programme with a dark side - valued members, points.

@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 56, THE PERMITS (REGULUS-SPEC 23.19.9, 24.14):
 # THE FEDS' third MIXED group - three IN-SYSTEM missions (m55-m57 of
-# docs/plans/regulus-missions/) - and five encounters (23.17.7): four in
+# docs/plans/completed/regulus-missions/) - and five encounters (23.17.7): four in
 # the FEEDERATION's voice and one factionless. The voice: a tollhouse
 # bureaucracy - stamped and filed in triplicate, have a regulated day.
 #

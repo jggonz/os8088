@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rrnav.py - Regulus Run, Phase 2: the host-side reference PROTOTYPE of
 systems, the sky, the subspace overlay, the jump and interception
-(docs/plans/REGULUS-NAV-PLAN.md).
+(docs/plans/completed/REGULUS-NAV-PLAN.md).
 
     python3 tools/rrnav.py --selfcheck
     python3 tools/rrnav.py sky  [--at POI]          the sky from a point of interest
@@ -3932,8 +3932,8 @@ def play_system(data, events=None):
 
 
 # QUICK SKIRMISH's END FIGHT - THE HOST TWIN OF A DEBUG BUILD'S ARM
-# (REGULUS-SPEC 18.26.5.1's DEBUG note; RRDBG_ENDSKIRM; docs/plans/REGULUS-END-
-# FIGHTS-PLAN.md 1). Kept with the knob, on its flag for balancing rounds. A debug build's END
+# (REGULUS-SPEC 18.26.5.1's DEBUG note; RRDBG_ENDSKIRM;
+# docs/plans/completed/REGULUS-END-FIGHTS-PLAN.md 1). Kept with the knob, on its flag for balancing rounds. A debug build's END
 # FIGHT moves the simulation twice where no recording can see it, so
 # play_system diverges in its first 256 ticks on every one of them:
 #   1 NAV's nv_dend spawns the END step's ship on the first flying tick, off

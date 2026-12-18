@@ -1,5 +1,5 @@
 # Regulus Run - combat COMMUNICATIONS: the first prototype set
-# (docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Taunts and communications").
+# (docs/plans/completed/REGULUS-COMBAT-PLAN.md Wave 7, "Taunts and communications").
 # VID reads it, through REGULUS.ART (`tools/rrface.py --art`, REGULUS-SPEC 13.5);
 # `python3 tools/rrface.py --selfcheck` checks it.
 #

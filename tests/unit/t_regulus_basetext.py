@@ -40,7 +40,7 @@ from harness import check, done                             # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrtalk as R                                          # noqa: E402
 
-PDIR = os.path.join(ROOT, "docs", "plans", "regulus-base-text")
+PDIR = os.path.join(ROOT, "docs", "plans", "completed", "regulus-base-text")
 VERBOSE = "-v" in sys.argv
 MISSIONS = ("XM1", "XM2", "XM3")
 
@@ -114,7 +114,7 @@ def main():
     nat = corpus("corpus", ("lone.txt", "missions.txt"))
     reu = corpus("reuse", ("lone.txt", "missions.txt"))
     check(len(nat) == 33 and len(reu) == 33, "the corpus: 33 encounters, natural and reuse-written",
-          "docs/plans/regulus-base-text/ moved", got=(len(nat), len(reu)))
+          "docs/plans/completed/regulus-base-text/ moved", got=(len(nat), len(reu)))
     f_nat = saving("NATURAL corpus", sets_of(nat), base, 0.20)
     hn = corpus("corpus", ("heldout.txt",))
     hr = corpus("reuse", ("heldout.txt",))

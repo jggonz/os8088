@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 42, THE UNION (REGULUS-SPEC 23.19.9, 24.14):
 # the SCALLYWAGS' second MIXED group - four missions (m24-m27 of
-# docs/plans/regulus-missions/) and the shop steward who gives m27 - and two
+# docs/plans/completed/regulus-missions/) and the shop steward who gives m27 - and two
 # GOODWILL encounters (23.17.6). The voice: pirates organised as a union
 # local - union rates, fly safe, now.
 #

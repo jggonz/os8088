@@ -1,5 +1,7 @@
 # REGULUS RUN - ships, the hold, credits and the save slots (Phase 4a)
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Waves H0-H7 are BUILT; H9 (the final pass) is the release's. Carried as polish: the title's DEBUG corner (H-S11), the inventory's several-cell marking and icons (H-S18), SHIP's call-outs, the dockmaster's art. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (2026-12-07): REVISED with the owner's answers of 2026-12-07 (section
 8). Wave H0 (contracts and host references) is built; Wave H2 (the ships in
 the guest's simulation, `RR_SIMVER` 23, `RR_ABI` 38) is built - EIGHT
@@ -9,8 +11,8 @@ PIERCE in the weapon record. The eight hulls are WIRED (`RR_SIMVER` 26,
 fly their own, and CUTTER, PICKET and FRIGATE are enemies promoted from
 an encounter's fighter and gunship by faction and tier.** Written against `RR_ABI` 36 and `RR_SIMVER` 21 at `10b88f83e`;
 H0 moves the reference to `RR_SIMVER` 22 (section 6). The whole-game plan is
-[REGULUS-PLAN.md](REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The contract
-is [../REGULUS-SPEC.md](../REGULUS-SPEC.md), cited `SPEC n`; **this phase's
+[REGULUS-PLAN.md](../REGULUS-PLAN.md) (sections 9 and 10, *Owed*). The contract
+is [../REGULUS-SPEC.md](../../REGULUS-SPEC.md), cited `SPEC n`; **this phase's
 contract is SPEC 19**, written in H0. Where this plan and the SPEC differ, the
 SPEC is right. The model for how a phase plan is written is
 [REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md).
@@ -27,7 +29,7 @@ play-testing and has asked for the NEW RUN screens to be redesigned** (a
 New Run hub, a Crown Store with items, a pilot picker, a perk select:
 REGULUS-PLAN 16.1, *Open work* row 25). Every question still open for the
 owner is in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md);
-[REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Open work, in order* is everything
+[REGULUS-PLAN.md](../REGULUS-PLAN.md)'s *Open work, in order* is everything
 left, in order, with the weapons plan's waves beside it.
 
 This phase moves a step back from the overall plan's Phase 4 (Stations: trade,

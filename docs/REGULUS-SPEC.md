@@ -15,7 +15,7 @@ everything" (docs/plans/REGULUS-PLAN.md 10.1).
 
 The plans say why: [REGULUS-PLAN.md](plans/REGULUS-PLAN.md) (the whole game,
 section 4 for this architecture) and
-[REGULUS-COMBAT-PLAN.md](plans/REGULUS-COMBAT-PLAN.md) (Phase 1). This file
+[REGULUS-COMBAT-PLAN.md](plans/completed/REGULUS-COMBAT-PLAN.md) (Phase 1). This file
 says only what is pinned. Cited as `REGULUS-SPEC N`. SPEC.md has no section
 for the game yet.
 
@@ -26,7 +26,7 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 **Planned, not built (2026-12-11, for the owner's review)**: sections 26
 (combat by tier and time-to-kill), 27 (jump fuel in units, the guarantee
 and STRANDING), 28 (trade by role) and 29 (how the three meet, and their
-order) - the story list is docs/plans/REGULUS-ECONOMY-PLAN.md.
+order) - the story list is docs/plans/completed/REGULUS-ECONOMY-PLAN.md.
 
 ---
 
@@ -655,7 +655,7 @@ SCENE 2,048 -> 1,616, the topic store 19,456 -> 19,408; the spine's image
    modules is for code two modules that are BOTH needed share, never a way
    to split one module's work. Until 2026-12-10 the rule was "no
    module-to-module call", STC its one named exception;
-   plans/REGULUS-SHARED-RAM-PLAN.md applies the new one.)
+   plans/completed/REGULUS-SHARED-RAM-PLAN.md applies the new one.)
 3. **Nothing through CS.** No `cs:` override, read or write, anywhere. Under
    kern_mega's protected mode a module's code and data are two selectors.
    No exception since `RR_ABI` 146 (19.13.4): STC's reads of its own code
@@ -682,7 +682,7 @@ Two modules that assemble the same source each carry its bytes, and when
 both are resident (rule 2's set: THE MODULE BLOCK, and one occupant each of
 slots V and W2) the second copy is RAM spent for nothing. It builds, it
 passes every behaviour row, and only a KB rung ever shows it - which is how
-~15KB accrued (plans/REGULUS-SHARED-RAM-PLAN.md 1). So it is measured and
+~15KB accrued (plans/completed/REGULUS-SHARED-RAM-PLAN.md 1). So it is measured and
 held:
 
 - **`tools/rrdups.py`** reads every resident module's NASM listing (FLT,
@@ -2716,7 +2716,7 @@ everything they share at ONE offset in every build:
 
 ### 7.6 The everything part and the kits: what every machine loads, as one part (`RR_ABI` 135; the groups `RR_ABI` 87-134)
 
-The owner (2026-12-08, answering [REGULUS-OPEN-QUESTIONS](plans/REGULUS-OPEN-QUESTIONS.md)
+The owner (2026-12-08, answering [REGULUS-OPEN-QUESTIONS](plans/completed/REGULUS-OPEN-QUESTIONS.md)
 Q2): *"I have what I think is a better disk structure to solve many
 problems. Right now we do, if I'm counting my bars on game load right, ~14
 individual disk reads. We always load everything except the individual
@@ -7296,7 +7296,7 @@ arm (`rd_dnib` a `ret`).
 #### 12.7.5.3 FIVE GRADES: grade 5 is the old grade 3 (BUILT 2026-12-14, `RR_ABI` 192, REGULUS.SAV v22; the owner)
 
 The owner (2026-12-14): *"5 tiers of in-game upgrades"* - deferred after
-combat pass 2 and planned in docs/plans/REGULUS-CREDITS-PLAN.md part 5 -
+combat pass 2 and planned in docs/plans/completed/REGULUS-CREDITS-PLAN.md part 5 -
 approved as proposed: **grade 5 is today's grade 3** (the end-game fit
 26.15 and 26.16 were tuned on stays the top), the steps between finer, and
 a PRICE LADDER set to *"three upgrades maxed (G5) + one weapon upgrade to
@@ -7337,7 +7337,7 @@ an instance's value, a fit's fee, a take's rank - is the ladder's summed
 price to its grade (`UP_WORTH`, `stn_upw`: 100 / 250 / 450 / 750 / 1,200);
 `UP_VALUE x g^2` was exactly the old ladder's summed price and on five
 grades would not be (grade 5 at 5,000 against a price of 1,200). The
-pricing is docs/plans/REGULUS-CREDITS-PLAN.md part B: the owner's end state
+pricing is docs/plans/completed/REGULUS-CREDITS-PLAN.md part B: the owner's end state
 (TURN, SPEED, CAPACITY, POWER at 5; RATE, REGULATOR at 3; OUTPUT, STORE at
 2) costs 6,200 CR at level 100, 7,440 at the late stations' ~120% - what the
 median capped path player holds at REGULUS (7,563).
@@ -8395,7 +8395,7 @@ game's disk 187 of 354 clusters.
 
 ### 12.7.13.1 FLT far-calls STN's derivation (`RR_ABI` 147, 2026-12-10)
 
-The shared-RAM plan's F1 (plans/REGULUS-SHARED-RAM-PLAN.md, D4), under
+The shared-RAM plan's F1 (plans/completed/REGULUS-SHARED-RAM-PLAN.md, D4), under
 section 3's rule 2: STN is RESIDENT whenever FLT runs (THE MODULE BLOCK),
 so FLT calls STN's copy of the derivation instead of carrying its own.
 
@@ -13733,7 +13733,7 @@ goals at 1,200 (PERK SLOT 3, MEMORIAL II). The whole store is 10,100 CROWNS
 
 **Measured** (the playbot, `rrplay.py campaign -n 12 --runs 4 --cls WREN
 --policy 'novice competent'`, 48 campaigns, the same galaxies before and
-after; docs/plans/REGULUS-ECONOMY-PLAN.md has the tables): run 1 paid a
+after; docs/plans/completed/REGULUS-ECONOMY-PLAN.md has the tables): run 1 paid a
 NOVICE 104 CROWNS before and **509** now (200-1,006), a COMPETENT player 157
 and **738** (266-1,286); runs 2-4 paid 340-600 (novice) and 570-675
 (competent). A run of 0-4 lanes pays about 300 (62 before), 5-9 lanes 575
@@ -14017,7 +14017,7 @@ and the once-a-second refresh. The stages it shows exclude all of it.
 ## 17. The system: navigation, the jump and interception (NAV, slot M2)
 
 **Phase 2's contract** (Wave N0; the plan is
-[REGULUS-NAV-PLAN.md](plans/REGULUS-NAV-PLAN.md), whose open questions the
+[REGULUS-NAV-PLAN.md](plans/completed/REGULUS-NAV-PLAN.md), whose open questions the
 owner answered on 2026-12-06: its section 18). `tools/rrnav.py` is to this
 section what `rrsim.py` is to section 12 and `rrrender.py` to section 11:
 the functions named below are NORMATIVE, in the 8086's integer arithmetic,
@@ -18152,7 +18152,7 @@ gunship's class in the form, S, the form down - on CGA and VGA.
 
 ### 17.21.1 NAV's exports: SCR far-calls NAV's arithmetic (`RR_ABI` 145, 2026-12-10)
 
-The shared-RAM plan's N1 (plans/REGULUS-SHARED-RAM-PLAN.md, D3), under
+The shared-RAM plan's N1 (plans/completed/REGULUS-SHARED-RAM-PLAN.md, D3), under
 section 3's rule 2: NAV is RESIDENT whenever SCR runs (THE MODULE BLOCK),
 so SCR calls NAV's copy of the arithmetic instead of carrying its own.
 `apps/regulus/rrnavx.inc` is the whole mechanism, %included by both.
@@ -18328,7 +18328,7 @@ could not take, each now one module's, far-called under rule 2. MEASURED
 ## 18. System generation (GEN): a system from a seed (Phase 3, stage 1)
 
 **This section is the contract for stage 1** (Wave G0, 2026-12-06). The
-plan is [REGULUS-GALAXY-PLAN.md](plans/REGULUS-GALAXY-PLAN.md). The owner
+plan is [REGULUS-GALAXY-PLAN.md](plans/completed/REGULUS-GALAXY-PLAN.md). The owner
 answered its questions the same day, and section 13 of the plan records
 the answers. The owner's brief: "we'll implement the random system
 generation work before we move to galaxy. This will cover all future
@@ -21846,7 +21846,7 @@ debug package into a tree of its own, `build/rrendsk/regulus360.img` (and
   `rrshl.asm` and `rrnav.asm`), the Makefile's `RRDBG_ENDSKIRM` lines,
   `rrenc.py`'s `endskirm`, and `rrnav.py`'s `EndSkirm` / `endskirm_*` with
   its selfcheck group 20.
-- **Replaying one** (2026-12-14, [REGULUS-END-FIGHTS-PLAN.md](plans/REGULUS-END-FIGHTS-PLAN.md)
+- **Replaying one** (2026-12-14, [REGULUS-END-FIGHTS-PLAN.md](plans/completed/REGULUS-END-FIGHTS-PLAN.md)
   1): `rrnav.play_system` DIVERGES in ticks 0..255 on every debug END FIGHT
   - not a lockstep fault: the arm moves the simulation where the `.RRC`
   cannot see it. The request rides in `RRSN_SYSSEED` (the scenario
@@ -21923,7 +21923,7 @@ all), so `play_system` can regenerate it.
 
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
-[REGULUS-SHIPS-PLAN](plans/REGULUS-SHIPS-PLAN.md) before any guest code;
+[REGULUS-SHIPS-PLAN](plans/completed/REGULUS-SHIPS-PLAN.md) before any guest code;
 19.6 and 19.7 BUILT in Wave H1 (`RR_ABI` 40: the RUN block v3, the nine
 slots, the front screen - 19.7.1 to 19.7.3 are as built and measured).
 The host references are built: `tools/rrship.py` (new, NORMATIVE for this
@@ -23363,7 +23363,7 @@ its 5,632 bytes (`rrtext.MAXSIZE`, MODELS' first 7KB less the loader's
 shield, weapons, speed, threat and a sentence or two) pack to **1,737
 bytes**; the five military hulls alone to 935; even a title and a class
 each is ~319. They are authored and kept in
-plans/REGULUS-FACTION-SHIPS 6. Making room is a layout decision, not a
+plans/completed/REGULUS-FACTION-SHIPS 6. Making room is a layout decision, not a
 trim: `RR_TEXT_MAX` 7,168 -> ~9KB moves `NVP_SAVE` and `RRP_OFF` up by
 2KB (MODELS 45 -> 47KB, the claim +2KB, an `RR_ABI` step), or the ship
 entries move to the SHIPS topic (its CLASS kind, 8,704 bytes a topic)
@@ -23568,7 +23568,7 @@ reference's `UTIL_DROP` off.
 
 *Amends 19.10.3's drop odds and the cargo's count.* The owner: *"scaling
 back the later pods makes more sense than the already somewhat scarce
-early pods."* Measured (docs/plans/REGULUS-CREDITS-PLAN.md R4.1), kill
+early pods."* Measured (docs/plans/completed/REGULUS-CREDITS-PLAN.md R4.1), kill
 pods were a third of an honest WREN's income, and the growth was all
 late: more kills a system (3.4 in column 0, ~9 in column 6), a drop
 chance rising 4 -> 8 in 32, and the late drops the dear loot weapons.
@@ -24326,7 +24326,7 @@ text to go - a TOPIC - and MODELS' offsets do not move.
   scan's drawer wraps it to its box as it wraps every scan. The source is
   still `scantext.txt`'s `ship` blocks; `rrtext.py` packs them into SHIPS
   and no longer into the TEXT part. The eleven faction hulls (BIGBOX 38 ...
-  BULKER 48) have their blocks (plans/REGULUS-FACTION-SHIPS 6, plain).
+  BULKER 48) have their blocks (plans/completed/REGULUS-FACTION-SHIPS 6, plain).
 - **`RRSV_TENTRY`** (26, `RRSV_COUNT` 27): AL = a topic, BL = a kind, BH =
   an id, ES:DI -> a room of CX bytes -> CF=0, CX = the entry's bytes, copied
   there; CF=1 the store lacks the topic (its door read failed: 19.11.2), it
@@ -25581,7 +25581,7 @@ and the price was paid three times: the core's tables in THE FRONT, held
 in every caller; part A of the bss, zeros in two images; 42 thunks and
 their far pointers; and the shared includes assembled into STN and TLK
 alike (3.1). The shared-RAM plan's S1 and S1b
-(plans/REGULUS-SHARED-RAM-PLAN.md) put them back together.
+(plans/completed/REGULUS-SHARED-RAM-PLAN.md) put them back together.
 
 **The module.** `apps/regulus/rrstn.asm` assembles what TLK's
 `rrtlk.asm` and STC's `rrstc.asm` assembled: the pages (`rrstnpg.inc`),
@@ -29099,7 +29099,7 @@ where a choice opens one (`regulusarrival.typed`, `regulusroll.typed1`,
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
-The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
+The design is `docs/plans/completed/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
 is fine."* This section is the contract for what is BUILT (21.1-21.11; 21.5's areas since
 `GENVER` 6) and what is still only proposed (21.10's second table, 21.5's
@@ -30519,7 +30519,7 @@ station's first hail: `TF_NEWS` set when `hi(mix(sysseed, RRTK_NEWSALT <<
 8 | poi)) < RRTK_NEWSRATE`, else cleared - `sysseed` the system record's
 word 10 (the run's `mix(gseed, node)`), `NEWSALT` 4Eh, **`NEWSRATE` 85:
 85/256, about one station in three** (`rrtalk.station_news`; a BALANCE
-KNOB, docs/plans/REGULUS-ECONOMY-PLAN.md's notes). Per station and per
+KNOB, docs/plans/completed/REGULUS-ECONOMY-PLAN.md's notes). Per station and per
 run, the same at every hail and every reload; no save state - the flag
 is made again at every first hail (it rides in `RRRN_TFLAGS`, saved, and
 nothing else reads it). No faction varies the rate.
@@ -31532,7 +31532,7 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
 
-## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14; E5 (THE BASE) BUILT, 23.15 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14; E5 (THE BASE) BUILT, 23.15 - docs/plans/completed/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
 
 The owner (2026-12-09), condensed: *an encounter is being pulled out of a
 jump - at a random or a predefined spot - and a preset hail or event
@@ -32762,7 +32762,7 @@ before it exists still gains (24% held out) and text written knowing the
 library gains more.
 
 **23.15.7 The corpus in the real packer** (`t_regulus_basetext`). The
-prototype's corpus (docs/plans/regulus-base-text/; NOT shipped content)
+prototype's corpus (docs/plans/completed/regulus-base-text/; NOT shipped content)
 through rrenc's own packer against the SHIPPED base:
 
 | | without the base | with it | |
@@ -32862,7 +32862,7 @@ still sells dearer than a station.)*
 
 The machinery the fifty standalone encounters (23.17) stand on. **Balance
 is not a goal of this wave**: every amount a record carries is a
-placeholder, and docs/plans/regulus-encounters/CATALOGUE.md marks the table
+placeholder, and docs/plans/completed/regulus-encounters/CATALOGUE.md marks the table
 unbalanced.
 
 **23.16.1 ONE SCALING RULE** (`rrenc.scale_value`, `fire_values`; NAV's
@@ -33131,7 +33131,7 @@ The owner: *"Lets start by building out 50 different standalone
 encounters."* Content only: records in `tools/rrenc.py` (`FIFTY`, `E6_SETS`)
 and talks in `apps/regulus/art/encounters/`; NAV, TLK and the spine are as
 23.16 left them. **BALANCE IS NOT SET** - every value a placeholder;
-docs/plans/regulus-encounters/CATALOGUE.md (GENERATED, `rrenc.py
+docs/plans/completed/regulus-encounters/CATALOGUE.md (GENERATED, `rrenc.py
 catalogue`) is the row-per-encounter table.
 
 **23.17.1 THE SETS.** Eight sets join E1-E2's two; id 3 stays the MISSIONS
@@ -34806,7 +34806,7 @@ MISSION SEGMENT's sets equal `ram_load`'s on six galaxies, the region's
 read at `ENC_MZPLACE` less its slack; RED ARMS the slack not taken off,
 and a set's head a word short.
 
-## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
+## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/completed/REGULUS-MISSIONS-PLAN.md)
 
 The owner (2026-12-09): *"I think all of this works, lets build the mission
 system out"* - the plan's design, with seven decisions that override it
@@ -35092,7 +35092,7 @@ differ).
 twice. `BACK_MULT`'s number (3 since 24.4.1.4; 2 before) is held to this
 rule: a backward mission's EXTRA pay must exceed the extra jump fuel
 it costs at the run's fuel price (27.13) by a clear margin, at every tier
-(docs/plans/REGULUS-ECONOMY-PLAN.md, *Notes for the balance pass*).
+(docs/plans/completed/REGULUS-ECONOMY-PLAN.md, *Notes for the balance pass*).
 
 #### 24.4.1.4 THE WAY BACK: a backward mission pays x3 and refunds part of its lane (BUILT 2026-12-13, `RR_ABI` 187)
 
@@ -35511,7 +35511,7 @@ the shortest way, counted again from each new target.
 
 *(2026-12-14, the credits plan's round 4: `PAY_R` 28 -> **24**, the
 owner's decision (round 4 measured 20 for the income split,
-docs/plans/REGULUS-CREDITS-PLAN.md R4.3; the owner's 24 stands). Every `28`
+docs/plans/completed/REGULUS-CREDITS-PLAN.md R4.3; the owner's 24 stands). Every `28`
 below now reads `PAY_R`: `pay = scale(V0, tier) x (PAY_R + r) / 32`, x0.75
 to x0.97. The guest's `MS_PAYR` follows.)*
 
@@ -35773,7 +35773,7 @@ pool's place classes (23.x), a content rule, not the surface record's.
 
 #### 24.9.4 THE SYSTEM'S CAP: four offers a system, shared fairly (BUILT 2026-12-14, `RR_ABI` 192)
 
-The owner (2026-12-14), on docs/plans/REGULUS-CREDITS-PLAN.md's census
+The owner (2026-12-14), on docs/plans/completed/REGULUS-CREDITS-PLAN.md's census
 (posted pay grows with a system's stations almost linearly: column 2,
 2,356 / 4,331 / 5,610 CR for 1 / 2 / 3 stations): *"cap the boards at 4
 missions per system, fairly distributed across the system's stations (not
@@ -35795,7 +35795,7 @@ offer), and a station's board is still rolled once a run (24.9.1): the
 quota is a function of the galaxy seed and HERE's record alone. A POI that
 is no station of the record (none today) draws 3.
 
-**Measured** (docs/plans/REGULUS-CREDITS-PLAN.md, `tools/rrecon.py`): no
+**Measured** (docs/plans/completed/REGULUS-CREDITS-PLAN.md, `tools/rrecon.py`): no
 path system of 1,000 galaxies has more than 3 stations; the cap cuts a
 path player's mission income about a quarter and what the boards POST
 through jump 5 by 40-46%; 3-station systems keep two in-system rows and
@@ -36134,7 +36134,7 @@ call of it and `nv_mwant`'s read 19, the log's Enter 34 and its POI hint
 
 ### 24.13.1 Concept A: clearer words, fixed columns (BUILT 2026-12-11; `rrmsn.entry_rows`)
 
-The owner's pick of docs/plans/REGULUS-MISSION-SCREEN-CONCEPT.md: the same
+The owner's pick of docs/plans/completed/REGULUS-MISSION-SCREEN-CONCEPT.md: the same
 three rows an entry and the same keys, with fixed columns - text on the
 left, a RIGHT FIELD ending at cell 39 (`NV_LW` - 1; `nv_lrt` pads with
 spaces, a space at least before it).
@@ -36275,7 +36275,7 @@ move equals the page put whole byte for byte on all three
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 
-The five worked missions of the plan (docs/plans/regulus-missions/), as
+The five worked missions of the plan (docs/plans/completed/regulus-missions/), as
 the set MISSIONS (id 3, `apps/regulus/art/encounters/missions.txt`) with
 m5's giving encounter in it, packed against THE BASE (23.15). The
 decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE (KILL since 24.6.1) and its
@@ -36287,7 +36287,7 @@ and MISSIONS C are gone - each mission ships in its faction's MIXED group
 and its talks open that group's file, `guild.txt` .. `hall.txt`; 24.6.1:
 the GONE steps below whose talk could fight are KILL.)*
 
-**Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
+**Ten more** (2026-12-10, m6-m15 of docs/plans/completed/regulus-missions/), as two
 more CORE sets with missions (**AMENDED 23.19**: all three mission sets are
 CONTENT GROUPS now, rolled like any other; a board offers only what is
 loaded), MISSIONS B (id 20, `missions2.txt`: m6-m11
@@ -36327,7 +36327,7 @@ Ten of fifteen span two systems, two span three, three stay in one. A
 origin excluded) falls back to `here` (24.4.1): m8's office and m13's ice
 are then in the system before, which is still forward.
 
-**Twenty-five more** (2026-12-11, m16-m40 of docs/plans/regulus-missions/;
+**Twenty-five more** (2026-12-11, m16-m40 of docs/plans/completed/regulus-missions/;
 `tools/rrenc.py` `MSNS4`, `MSN_ENC4`, `MSN_SETS4`). The owner: *"Another
 25 missions ... These should generally be positive, with negatives either
 rolled for at a low rate or not present."* Six MIXED groups more, each
@@ -36443,7 +36443,7 @@ pitch, all content, no guest code:
 
 `tools/rrenc.py` `MSNS5A`, `GOOD5A`, `MSN_SETS5A`; talks in 23.19.9's
 five groups 48-52 beside 23.17.7's thirty-two encounters; one design note
-each in docs/plans/regulus-missions/. The owner: generally POSITIVE (no
+each in docs/plans/completed/regulus-missions/. The owner: generally POSITIVE (no
 negative but SOLIDARITY RUN's optional fight, a KILL step 24.6.1 with a
 peaceful roll of 224/256 beside it); **most IN-SYSTEM** (24.14.2: ten of
 the fourteen start and end in the giver's system); **two long** (MARKET
@@ -36508,7 +36508,7 @@ mission flipped, THE CANARY's scope flipped: each refused).
 ### 24.14.3 Fourteen more again: m55-m68 (2026-12-11)
 
 THE FEDS, THE ORG and THE KLANG (m55-m68 of
-docs/plans/regulus-missions/; `tools/rrenc.py` `MSNS5B`, `MSN_ENC5B`,
+docs/plans/completed/regulus-missions/; `tools/rrenc.py` `MSNS5B`, `MSN_ENC5B`,
 `MSN_SETS5B`, beside 23.17.7's thirty-two encounters in the same six MIXED
 groups, ids 56-61, 23.19.9's table). The owner's asks: generally
 POSITIVE; a good number that START AND END IN ONE SYSTEM - of the
@@ -36947,7 +36947,7 @@ segment LOST) and nothing in the tick reads the log.
 
 ## 25. THE PILOTS: six backgrounds, their faces and their END MISSIONS (`RR_ABI` 155; normative `tools/rrship.py` BACKGROUNDS/PILOTS, `tools/rrenc.py` the pilot sets, `tools/rrmsn.py` `check_end`; docs/plans/completed/REGULUS-PILOTS-PLAN.md)
 
-The six player pilots of docs/plans/REGULUS-FACTIONS-PLAN.md 4 were
+The six player pilots of docs/plans/completed/REGULUS-FACTIONS-PLAN.md 4 were
 playable as one: VANCE was the only background, and the five met through
 23.18 unlocked a card that could not be started. This section finishes
 them: every pilot is a BACKGROUND with its own start, its own face on the
@@ -37329,7 +37329,7 @@ the tier's skill and the early FEEDERATION after his next report: 26.13,
 `RR_SIMVER` 67. A3 PLANNED.** A contract the owner reviewed (2026-12-11). Every claim about TODAY cites where it is true; every
 number marked *proposed* is a starting value in a host table (26.6), the
 owner's to tune. The story list is
-[REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
+[REGULUS-ECONOMY-PLAN.md](plans/completed/REGULUS-ECONOMY-PLAN.md), waves A0-A3.
 
 The owner (2026-12-11, paraphrased by the coordinator): *today the way to win
 is to stop dead and pelt the enemy with small damage - it keeps running and
@@ -38412,7 +38412,7 @@ no tier rounds a beam to nothing and the step has nothing left to do there (`TS_
 and armour). The tables below are `RR_SIMVER` 70's.
 
 **The report** (the owner's tier-7 PROWLER v CORSAIR recording, 2026-12-13;
-docs/plans/REGULUS-ECONOMY-PLAN.md, *Tier damage rounds to nothing*):
+docs/plans/completed/REGULUS-ECONOMY-PLAN.md, *Tier damage rounds to nothing*):
 `TIER_SCALE`'s damage row left a 2-damage beam at 2 at every tier
 (2 x 92 >> 6 = 2), so a tier-7 PROWLER hit like a tier-0 one while its pool
 was 817. **The owner's decision**: the upgrades' minimum step (12.7.5.1)
@@ -39555,7 +39555,7 @@ over by eye over before, on twelve fights - and its red arms.
 debug build's END FIGHT (18.26.5.1): *"I don't see how these fights can be
 lost ... they are against the easiest ships in the game, and the 'now I
 need to turn and shoot them' doesn't seem to be working."*
-[REGULUS-END-FIGHTS-PLAN.md](plans/REGULUS-END-FIGHTS-PLAN.md) is the
+[REGULUS-END-FIGHTS-PLAN.md](plans/completed/REGULUS-END-FIGHTS-PLAN.md) is the
 diagnosis (a heavy spent 60-93% of a fight flying straight away from a
 player on its tail; the playbot's END failures were all timeouts). The
 owner approved its steps 1-3: NIMBLE END ROSTERS, THE TAIL RULE, an END
@@ -39964,7 +39964,7 @@ listed first (27.1), with the owner's answers to the plan's questions of
 the same day; the rest was the proposal, kept as written. It amends 13.3.2,
 17.8.1, 18.20.1, 19.18.10 and 21.10 where marked there (17.8.2, ADRIFT,
 is unchanged: 27.9). Waves
-B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md).
+B0-B2 of [REGULUS-ECONOMY-PLAN.md](plans/completed/REGULUS-ECONOMY-PLAN.md).
 
 ### 27.1 The owner's decisions (binding)
 
@@ -40831,7 +40831,7 @@ decision, the same day). **28.17 orders the roles by distance and 28.18
 makes EACH PRODUCER MAKE ITS OWN GOOD** (the owner's decisions of
 2026-12-12: a station by its KIND, a settled planet by its CLASS; the INTEL
 page's MAKES / NEEDS / WANTS). Waves C0-C2 of
-[REGULUS-ECONOMY-PLAN.md](plans/REGULUS-ECONOMY-PLAN.md), after jump fuel's
+[REGULUS-ECONOMY-PLAN.md](plans/completed/REGULUS-ECONOMY-PLAN.md), after jump fuel's
 (both touch the station's market and the save).
 
 ### 28.1 The owner's decisions (binding)

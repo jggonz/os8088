@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 40, THE LEDGER (REGULUS-SPEC 23.19.9, 24.14):
 # the MERIDIAN GUILD's second MIXED group - four missions (m16-m19 of
-# docs/plans/regulus-missions/) and the seer who gives m19 - and two
+# docs/plans/completed/regulus-missions/) and the seer who gives m19 - and two
 # GOODWILL encounters (23.17.6). The guild's voice: the cargo must flow,
 # everything was foreseen, every kindness is invoiced.
 #

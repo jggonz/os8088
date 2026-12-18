@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrscanproto.py - Regulus Run's SCAN and COMMS panels: a host-side
-PROTOTYPE (docs/plans/REGULUS-NAV-PLAN.md, "Scan and communication panels:
+PROTOTYPE (docs/plans/completed/REGULUS-NAV-PLAN.md, "Scan and communication panels:
 prototype"). Pictures and numbers for a design decision; nothing in the game
 reads any of it.
 

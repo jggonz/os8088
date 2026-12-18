@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 49, THE STRATA (REGULUS-SPEC 23.19.9, 24.14):
 # GORSE CO's third MIXED group - three missions (m45-m47 of
-# docs/plans/regulus-missions/), two of them IN-SYSTEM - and seven
+# docs/plans/completed/regulus-missions/), two of them IN-SYSTEM - and seven
 # encounters: five in the company's voice (each record's `facs` Gorse's)
 # and two factionless. The safety board quizzes (GORQUIZ, several pages);
 # a misdirected bonus pays in jump fuel (GORBONUS).

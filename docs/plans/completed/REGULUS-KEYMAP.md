@@ -21,7 +21,7 @@ the routing went to Z, not 3), section 4's byte figures are the
 proposal's estimates, and sections 5 and 6 are the AUDIT of the tip
 BEFORE WASD, kept as the record of where the map came from - their
 "today" is that tip, not this one. The answers are Q160-Q169 in
-`docs/plans/REGULUS-OPEN-QUESTIONS.md`; the questions building it left
+`docs/plans/completed/REGULUS-OPEN-QUESTIONS.md`; the questions building it left
 are Q170 and Q171-Q174, all answered "as built" (2026-12-08).
 
 Pictures: `docs/plans/` carries no images; the keyboard pictures (the map

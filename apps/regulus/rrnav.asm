@@ -2,7 +2,7 @@
 ; os8088 - apps/regulus/rrnav.asm - REGULUS RUN's NAV module (slot M2)
 ;
 ; THE SYSTEM: Subspace Navigation, the jump and interception (docs/REGULUS-
-; SPEC.md 17; docs/plans/REGULUS-NAV-PLAN.md). Wave N4 (and N5's
+; SPEC.md 17; docs/plans/completed/REGULUS-NAV-PLAN.md). Wave N4 (and N5's
 ; interception): this module EQUALS tools/rrnav.py's nav_tick, tick for tick
 ; - the order of the steps is that function's docstring, and every number is
 ; rrnav.py's (`rrnav.py emit` -> build/rrgen/rrnav.inc, with the tables and

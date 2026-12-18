@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 57, THE CHECKPOINT (REGULUS-SPEC 23.19.9,
 # 24.14): THE FEDS' fourth MIXED group - two missions (m58-m59 of
-# docs/plans/regulus-missions/: one across two systems, one in-system with
+# docs/plans/completed/regulus-missions/: one across two systems, one in-system with
 # a fight) and the patrol that gives m59 - and six encounters (23.17.7):
 # five in the FEEDERATION's voice and one factionless. The voice: a
 # tollhouse bureaucracy - stamped and filed in triplicate.

@@ -1,5 +1,7 @@
 # Regulus Run: factions and pilots - a proposal
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** BUILT: the factions, their areas, hulls and liveries, the station talks and parleys, the eighteen pilots and their faces - and F6's met pilots since (the meetings' `unlock`, all six backgrounds in `rrship.BACKGROUNDS`, SPEC 23.18). Q108-Q110 go to the owner's open-questions triage. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 Status: **APPROVED (the owner, 2026-12-08) and PARTLY BUILT** - REGULUS-SPEC
 21 is the contract for what was built. Built (`RR_ABI` 101, `RR_SIMVER` 43,
 `GENVER` 3, `GALVER` 2): the faction table (`tools/rrfac.py`), the six

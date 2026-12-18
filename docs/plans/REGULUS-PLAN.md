@@ -1,14 +1,19 @@
 # REGULUS RUN - the overall plan
 
-**HISTORICAL STATUS (marked 2026-12-18).** The status, *Where we are*,
-*Owed*, *Open work* and the *Not built* list below were last re-synced on
-2026-12-08 (`RR_ABI` 111) and are kept as that day's record; since then
-missions, encounters, trade and contraband, fuel in units, perks and the
-Crown Store, the pilots' end missions and the END fights have all been
-built (REGULUS-SPEC 23-28, 15.10, 25, 26.18). **The CURRENT pre-release
-list is [REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md)'s top part**; the
-contract is REGULUS-SPEC; sections 1-16 below remain the plan's design
-record.
+**STATUS: FIRST RELEASE (2026-12-18).** Regulus Run goes out in its
+first release with Phases 0 to 4 built - combat and the 3D engine,
+navigation, generated systems and the galaxy, ships and the hold,
+factions and pilots, encounters, missions, trade and contraband, fuel in
+units, perks and the Crown Store, the pilots' end missions and the END
+fights (REGULUS-SPEC is the contract for all of it). The phase plans are
+in [completed/](completed/); **everything left for the next development
+round is ONE list, [REGULUS-NEXT-ROUND.md](REGULUS-NEXT-ROUND.md)**, and
+what the release itself still owes is
+[REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md). This plan stays in
+`docs/plans/` as the whole game's design record: the status, *Where we
+are*, *Owed*, *Open work* and *Not built* below are the record of
+2026-12-08 (`RR_ABI` 111), superseded where they differ by NEXT-ROUND and
+the SPEC; sections 1-16 remain the design as written and decided.
 
 **Status (re-synced 2026-12-08, at `7bd0f1d6f`, `RR_ABI` 111,
 `RR_SIMVER` 48): Phases 0 to 3 are BUILT and playable; Phase 4a (ships,
@@ -22,21 +27,21 @@ work, in order* are the work lists, re-marked on 2026-12-08; sections 1 to
 now built or was decided differently (each correction names the
 REGULUS-SPEC section that is now the authority), and 16.1 is every
 decision the owner has made since. **Every question still open for the
-owner is in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)** (146
+owner is in [REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md)** (146
 entries, Q1-Q184; its *Open now* lists the 84 still open). **Everything
 still outstanding to a finished game, costed in RAM, disk and waves, and
 whether it fits, is [REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md)**
 (2026-12-09).
 
 This is the plan for the whole game. Its phase plans:
-[REGULUS-COMBAT-PLAN.md](REGULUS-COMBAT-PLAN.md) (Phases 0 and 1, space
-combat and the 3D engine), [REGULUS-NAV-PLAN.md](REGULUS-NAV-PLAN.md)
-(Phase 2, systems and subspace), [REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md)
+[REGULUS-COMBAT-PLAN.md](completed/REGULUS-COMBAT-PLAN.md) (Phases 0 and 1, space
+combat and the 3D engine), [REGULUS-NAV-PLAN.md](completed/REGULUS-NAV-PLAN.md)
+(Phase 2, systems and subspace), [REGULUS-GALAXY-PLAN.md](completed/REGULUS-GALAXY-PLAN.md)
 (Phase 3, system generation, the galaxy and the run),
-[REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md) (Phase 4a, ships, the hold,
+[REGULUS-SHIPS-PLAN.md](completed/REGULUS-SHIPS-PLAN.md) (Phase 4a, ships, the hold,
 credits and the save slots) with its art
 [REGULUS-SHIPS-ART.md](completed/REGULUS-SHIPS-ART.md),
-[REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md) (the weapons, utilities,
+[REGULUS-WEAPONS-PLAN.md](completed/REGULUS-WEAPONS-PLAN.md) (the weapons, utilities,
 upgrades and fuel that come before shops) and the model catalogue
 [REGULUS-PROPS.md](completed/REGULUS-PROPS.md). They are plans, not contracts: the
 contract is [../REGULUS-SPEC.md](../REGULUS-SPEC.md) (cited `SPEC n`), and
@@ -66,7 +71,7 @@ areas and the galaxy scan, eleven new backdrop kinds, kern_mega checked in
 both brackets, the windowed title, the save at launch and CONTINUE at the
 saved place, the system's pods, the keymap, and the disks in the shipped
 set. The owner is still play-testing; what he has not answered is
-[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)'s* Open now.
+[REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md)'s* Open now.
 
 ### What is built and playable today
 
@@ -329,7 +334,7 @@ open in the current phase (4a and the arms before shops) is not here**: it
 is *Open work, in order*, after this list, and the items that moved there
 (the dock's launch, the pod, the keyboard rework, the front screen's open)
 are named there once. **The items here that wait on the owner's word are
-questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
+questions in [REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md)**
 (Q71-Q83 mostly, and Q130-Q131); this list keeps the work.
 
 ### Performance
@@ -470,12 +475,12 @@ the parts of weapons wave A4 that need content nobody has made (kits) or a
 later wave (the 8 km scan's tiers, the passives' readers) and F2, which
 the weapons plan puts after shops. **The owner is now play-testing**, has
 asked for the New Run screens to be redesigned (row 25), and has a list of
-questions to answer ([REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)).
+questions to answer ([REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md)).
 
-The current phase is **4a** ([REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md):
+The current phase is **4a** ([REGULUS-SHIPS-PLAN.md](completed/REGULUS-SHIPS-PLAN.md):
 ships, the hold, credits, the slots, and the cockpit and front-screen work
 that grew out of it) together with **the arms that come before shops**
-([REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md) 12.8: "Before shops:
+([REGULUS-WEAPONS-PLAN.md](completed/REGULUS-WEAPONS-PLAN.md) 12.8: "Before shops:
 A0-A4 and F1"). Phases 0-3's remainders are *Owed*, above. A status is one
 of **BUILT** (merged at `9fba4e30b`), **IN PROGRESS** (on a branch, not
 merged), **PARTLY** (part merged; the rest named), **NOT STARTED**
@@ -1263,8 +1268,8 @@ draft PR, by CLAUDE.md's *Building an app or game in waves*.
 |---|---|---|---|
 | **0 Foundations** | the spine, the module ABI, the arena, the build and budget gates, video bring-up on Hercules, CGA, VGA and EGA, the debug block and `rrprobe`, the recording skeleton, kernel items K1, K2 and K3a. Ends with a ship model turning in the view | spine, `VID`, `DBG`, `REC` | **BUILT** (combat plan Wave 0); `REC` and K1 not built; VID became VIDH, VIDC and VP |
 | **1 Combat** | **Skirmish**: pick a ship and an enemy, fight among backdrops, with speaker and AdLib sound and the black box. The combat plan | `R3D`, `FLT`, `SHL`, `SND` | **BUILT** (Waves 1-5, 7); Wave 6's final pass open; R3D is four builds |
-| **2 Areas and subspace** | a system of points of interest, the subspace overlay and jump, stations as backdrops and a docking stub. Planned in [REGULUS-NAV-PLAN.md](REGULUS-NAV-PLAN.md) | `NAV` | **BUILT** (N0-N7) with `SCR` (slot M3) and the PROPS; N8 measured, its levers open; the dock's launch BUILT with Phase 4a (`RR_ABI` 72) |
-| **3 Galaxy and the run** ([REGULUS-GALAXY-PLAN.md](REGULUS-GALAXY-PLAN.md): system generation first, then the galaxy) | the lane map, the seeded galaxy, the run loop from start to death | `GAL` | **BUILT** (G0-G7 and the owner's changes of 2026-12-07) with NO `GAL` module: the generators ride in NAV, the map in SCR; G-S5's guest half, G-S12's memorial and G8 open |
+| **2 Areas and subspace** | a system of points of interest, the subspace overlay and jump, stations as backdrops and a docking stub. Planned in [REGULUS-NAV-PLAN.md](completed/REGULUS-NAV-PLAN.md) | `NAV` | **BUILT** (N0-N7) with `SCR` (slot M3) and the PROPS; N8 measured, its levers open; the dock's launch BUILT with Phase 4a (`RR_ABI` 72) |
+| **3 Galaxy and the run** ([REGULUS-GALAXY-PLAN.md](completed/REGULUS-GALAXY-PLAN.md): system generation first, then the galaxy) | the lane map, the seeded galaxy, the run loop from start to death | `GAL` | **BUILT** (G0-G7 and the owner's changes of 2026-12-07) with NO `GAL` module: the generators ride in NAV, the map in SCR; G-S5's guest half, G-S12's memorial and G8 open |
 | **4 Stations** | trade, outfitting and ship design, the economy, factions | `STN`, `OUT` | split in two (SHIPS-PLAN 9): **4a** ships, the hold, credits and the save slots, with the arms before shops (WEAPONS-PLAN) - **NEARLY BUILT** (H0-H7, the stations, the arms A0-A5 and fuel F1, `STN` in slot M4; the owner is play-testing; the rest is *Open work, in order*); **4b** stations proper (the market, prices, parts bought, factions) - not started |
 | **5 Missions and story** | the mission interpreter, events and encounters, the storyline | `MIS` | not started |
 | **6 Meta** | perks, unlocks, balance, attract demos, the manual | - | the META store and award built in Phase 3; one attract demo; nothing else |
@@ -1517,7 +1522,7 @@ REGULUS-WEAPONS-PLAN 9.0, 10, 11 and 12.0, each in the owner's words; the
 first two rows below point at them. *Where it landed* is as of
 `9fba4e30b`; "in progress" means on a branch not merged yet. What the
 owner has NOT decided yet is
-[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md).
+[REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md).
 
 | decided | the owner's words, where the record has them | written in | landed |
 |---|---|---|---|
@@ -1587,10 +1592,10 @@ owner has NOT decided yet is
 | The run's first save happens during LOADING | "can this happen during 'Loading' so it isn't as jarring a pause? Right now everything draws, then it just pauses." | SPEC 13.2.1 | built: SHL's RRDF_VHOLD, the save in the system's first frame under LOADING... (`RR_ABI` 50); superseded (`RR_ABI` 104, SPEC 18.22.1): no save at a run's start, the launch's is the first |
 | The owner's order for the stretch: weapons, new run pages, pods, docking and stations (shops, services), fuel, utilities, hull breach | "Work though weapons, new run pages, pods, station docking/stations in general (shops, services), fuel, utilities, hull breach. I'll be mostly away, and will give feedback when I get back. You can work in your preferred order, and a reasonable level of parallelizing agents. Handle issues and followons as they come up. Keep doc up to date." | *Open work, in order* | BUILT but A4's kits, swaps and passives' readers; F2 after shops |
 | Agents do not run soaks they did not just write; soaks find regressions, and those are fixed every few rounds | "agents should not be running soaks they didn't just write ... Soaks find regressions, and those can be fixed every few rounds" | this table; 10.1 | the rule the waves work to; when the rounds fall is Q81 |
-| The play test has started; the questions hit go to the owner as one list | "Started testing ... please compile a list of questions you hit" | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) | Q1-Q83 then; 146 entries by 2026-12-08, its *Open now* first |
+| The play test has started; the questions hit go to the owner as one list | "Started testing ... please compile a list of questions you hit" | [REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md) | Q1-Q83 then; 146 entries by 2026-12-08, its *Open now* first |
 | A bug: the subspace bar does not refill on a purchase until the station is left | "Buying Sub fuel doesn't refill the meter bar until I exit the station" | *Open work* row 16 | IN PROGRESS (a fix) |
 | The NEW RUN and Crown Store screens redesigned, with more screen estate: a New Run hub showing the current choices and moving between the Crown Store, Ship Select, Pilot Select and Perk Select; a store of items, not a list of text; a pilot picker; a perk select showing the perks owned and letting the player pick this run's | "The ship selection having the ship in view for a new run is very good. The rest of the new run/crown store screens will need more screen estate ... a 'New Run' screen that lets you move between the other screens and shows your current choices (Crown Store, Ship Select, Pilot Select, Perk Select). A Store with items (not just a list of text), A pilot picker, and a perk select screen (showing what perks you own, and letting you select the ones you want for this run)." | *Open work* row 25 | IN PROGRESS: prototypes; what the store sells is Q1 |
-| The Crown Store's stock and the perks are their own design and balance work, after missions and encounters (Q1) | "This will be its own set of design and balance work; not ready for it quite yet (likely comes after missions/encounters)." | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) Q1 | DEFERRED; the New Run screens are built round a PLACEHOLDER catalogue as the framework |
+| The Crown Store's stock and the perks are their own design and balance work, after missions and encounters (Q1) | "This will be its own set of design and balance work; not ready for it quite yet (likely comes after missions/encounters)." | [REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md) Q1 | DEFERRED; the New Run screens are built round a PLACEHOLDER catalogue as the framework |
 | Run entry (Q2): neither choice - a new disk structure, everything but the renderer build and the cockpit art as ONE part (or two halves), the inventory (STN) read with the rest | "I have what I think is a better disk structure to solve many problems. Right now we do, if I'm counting my bars on game load right, ~14 individual disk reads. We always load everything except the individual renderer type and the cockpit art, so we can store the rest as one 'part' on disk. Or two parts (if FPS only needs half our ram, see below). Inventory isn't some special consideration is it? It can load along with everything else." | Q2 | IN PROGRESS (an agent is building it) |
 | The small scan stays up through a missile lock (Q3, Form B); prototype art first for anything that LOOKS different | "Having the scan not close because you got a missile lock would be good. Get me prototype art if we are changing the way anything looks and not just behavior, though." | Q3; SPEC 17.12.2 | IN PROGRESS: mock-ups |
 | Fuel balance waits for missions, salvage and encounters (Q4) | "We don't have missions/salvage/encounters with outcomes yet. Current balance of getting to regulus thus barely matters, until we have those systems." | Q4 | DEFERRED; today's numbers stand |

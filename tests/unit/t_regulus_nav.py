@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_nav - Regulus Run's navigation REFERENCE, tools/rrnav.py, is the
 specification NAV's tick is held to, and NAV's data is what it emits
-(docs/REGULUS-SPEC.md 17; docs/plans/REGULUS-NAV-PLAN.md 11.1).
+(docs/REGULUS-SPEC.md 17; docs/plans/completed/REGULUS-NAV-PLAN.md 11.1).
 
 Host only. rrnav.py is NORMATIVE for the NAV tick (17.7: the guest's
 rrnav.asm equals `nav_tick` tick for tick), so a reference that drifts moves

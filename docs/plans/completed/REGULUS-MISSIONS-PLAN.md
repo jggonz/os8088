@@ -1,8 +1,10 @@
 # REGULUS RUN - MISSIONS: the chain, the log and the board
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** BUILT: the chain, the log and the board (SPEC 24), mission sites, standing (24.10) and the later batches written in [regulus-missions/](regulus-missions/); M2, M4 and MS were flown in the owner's two full runs (2026-12-18). Mission-pool headroom and more content are listed in the next round. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **Status (2026-12-09): APPROVED by the owner with seven decisions (21
 below), which override this plan where they differ; the contract is now
-[REGULUS-SPEC 24](../REGULUS-SPEC.md), and the story checklist (22) says
+[REGULUS-SPEC 24](../../REGULUS-SPEC.md), and the story checklist (22) says
 what is built.** The text below is the design as it was approved. Every name,
 code, offset and number that does not exist in the tree today is marked
 **PROPOSED**. Each figure is labelled:
@@ -11,7 +13,7 @@ code, offset and number that does not exist in the tree today is marked
 - **DERIVED**: arithmetic on measured figures;
 - **GUESS**: an estimate by analogy with something built.
 
-This plan is the item [REGULUS-OUTSTANDING 2.A](REGULUS-OUTSTANDING.md)
+This plan is the item [REGULUS-OUTSTANDING 2.A](../REGULUS-OUTSTANDING.md)
 (the engine) together with A9 (jump-fuel missions). It builds on things
 already built:
 - ENCOUNTERS (REGULUS-SPEC 23, [REGULUS-ENCOUNTERS-PLAN.md](REGULUS-ENCOUNTERS-PLAN.md));
@@ -163,7 +165,7 @@ piece, and amends 20.5 and 23.8 at the same time.
   TAILINGS 3, LASTPORT 4, WAYMARK 5, SPALL 6.
 
 **Free keys**
-- U, V, K, O and L are free on the screens ([REGULUS-KEYMAP.md](completed/REGULUS-KEYMAP.md)).
+- U, V, K, O and L are free on the screens ([REGULUS-KEYMAP.md](REGULUS-KEYMAP.md)).
 
 **Slot idle bytes (MEASURED, `make regulus`, rrbudget):**
 
@@ -1002,7 +1004,7 @@ on Hercules)**
 - The run's end test today is `sh_runtk`'s KEYSTONE test.
 - That test becomes "slot 6 DONE": `RRRN_MFLAGS` bit 1, set by its
   `mstep done`.
-- The hook in [REGULUS-SYSTEM-PLAN.md](completed/REGULUS-SYSTEM-PLAN.md) 8 is this
+- The hook in [REGULUS-SYSTEM-PLAN.md](REGULUS-SYSTEM-PLAN.md) 8 is this
   one.
 
 **What the pilot's set may do**
@@ -1238,7 +1240,7 @@ places; comedy in the writing only.
   shipped talk may not name them) until M2's guest code, so the MISSIONS
   set (`rrenc.MSN_SET`, art/encounters/missions.txt) is built by the host
   row in drafts mode and is NOT in REGULUS.ENC yet.
-- [ ] M2: a talk-given mission (m5's shape) is taken, its step fires at its
+- [x] M2 *(ticked at the wrap-up, 2026-12-18: built, and played in the owner's two full runs)*: a talk-given mission (m5's shape) is taken, its step fires at its
   place, it completes; eject cancels; lanes lapse; leaving fails an
   in-system one. **BUILT, held exact on the host, NOT YET SEEN IN PLAY**:
   the guest's ops (TLK), firing, resolution, KILL/GONE and the lanes
@@ -1250,7 +1252,7 @@ places; comedy in the writing only.
   Del abandons. **Seen in play** on CGA, Hercules and VGA by
   `regulus-mission-log` (the log poked, not taken: a real take waits on
   M4's DOCK steps). SCR +1,453 bytes, against 900-1,300 planned.
-- [ ] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
+- [x] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
   steps; m1-m4 play. **BUILT; the board and the DOCK step SEEN IN PLAY**
   on CGA, Hercules and VGA by `regulus-mission` (SPEC 24.9 changed first:
   the board is TLK's BOARD talk, not an STN page). A take off the board,
@@ -1271,7 +1273,7 @@ places; comedy in the writing only.
   docked menu SEEN on CGA, Hercules and VGA by `regulus-mission`. TRUSTED
   rows and `ifrep` were built in M4 and M2. 150 bytes of code (core +46,
   STN +73, TLK +31) and 112 of talk; launch headroom 20 KB.
-- [ ] MS: a mission step names a SPECIFIC place made for it - a MISSION
+- [x] MS: a mission step names a SPECIFIC place made for it - a MISSION
   SITE (SPEC 24.4.5, the owner 2026-12-10: "it should be a thing ... marked
   in the system map"). BUILT at `RR_ABI` 150, held exact on the host
   (`regulus-msn-exact`: the site table, the spend, the full-table refusal,

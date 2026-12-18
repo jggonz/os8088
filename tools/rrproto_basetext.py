@@ -14,7 +14,7 @@ name, syntax and number it invents is PROPOSED.
                                                  its source, natural vs reuse
     python3 tools/rrproto_basetext.py --json F   the figures as JSON too
 
-THE CORPUS (docs/plans/regulus-base-text/): `corpus/*.txt` the encounters as
+THE CORPUS (docs/plans/completed/regulus-base-text/): `corpus/*.txt` the encounters as
 an author writes them FIRST (rrtalk's source, the drafts rules); `reuse/*.txt`
 the SAME encounters rewritten to the library; the library (since E5 a build
 input: apps/regulus/art/encounters/library.txt) -
@@ -54,7 +54,7 @@ sys.path.insert(0, HERE)
 import rrtalk as R      # noqa: E402
 import rrenc as E       # noqa: E402
 
-PDIR = os.path.join(ROOT, 'docs', 'plans', 'regulus-base-text')
+PDIR = os.path.join(ROOT, 'docs', 'plans', 'completed', 'regulus-base-text')
 LIBRARY = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters', 'library.txt')  # (a build
                                                 # input since E5, REGULUS-SPEC 23.15)
 FILES = ('lone.txt', 'missions.txt')

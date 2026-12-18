@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 58, THE CONCOURSE (REGULUS-SPEC 23.19.9,
 # 24.14): THE ORG's third MIXED group - two IN-SYSTEM missions (m60-m61 of
-# docs/plans/regulus-missions/) - and five encounters (23.17.7): four in
+# docs/plans/completed/regulus-missions/) - and five encounters (23.17.7): four in
 # the ORG's voice and one factionless. The voice: a rewards programme with
 # a dark side - valued members, points, denial is pointless.
 #

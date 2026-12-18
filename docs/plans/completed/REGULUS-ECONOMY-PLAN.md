@@ -1,5 +1,7 @@
 # REGULUS: combat by tier, jump fuel in units, trade by role
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Waves A (combat by tier), B (jump fuel in units, skimming included - SPEC 27.12-27.13, 17.6.1) and C (trade by role, contraband, the back rooms, the SIDE topic's drafts, the settlements) are BUILT; their boxes ticked at the wrap-up where the code shows them built. Carried: the final rebalance and its knobs, and `ttk --check` where a band still misses (re-measure under the PERSON pilot, SPEC 26.17). Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 The owner, 2026-12-11 (the coordinator's paraphrase): the enemy must stop
 being beaten by a parked ship and fights must run about a minute early,
 today's length mid-game and longer at the end; jump fuel becomes scarce
@@ -70,7 +72,7 @@ after the last wave, then `test-full` once.
       percentile, WON/LOST/ESCAPED, damage taken, AI states (26.5).
 - [x] The BASELINE table at `RR_SIMVER` 60 (the tree's, three versions on
       from the plan's 57), written into 26.1.1 beside the scratch probe.
-- [ ] `HUMAN_K` calibrated from the owner's recordings (F9; the owner
+- [x] `HUMAN_K` calibrated *(ticked at the wrap-up, 2026-12-18: the owner's figure 1.44, PERSON fitted through it - SPEC 26.17)* from the owner's recordings (F9; the owner
       makes them - open question 4) and the bot's on the same matchups
       and seeds. **The hook is built** (`rrsim.py ttk --human DIR`) and
       `HUMAN_K` is a PROVISIONAL 1.6 until the recordings arrive.
@@ -197,15 +199,15 @@ after the last wave, then `test-full` once.
       arm (the sub tank only - never `jfuel`), `rrnav.offer_text`'s
       `R:SKIM <NAME>` - the HOST MODEL, held by `rrship --selfcheck` (a giant
       runs dry, red arm the WORKED write off; WORK_SKIM never moves jfuel).
-- [ ] A recording `skim-wren-*.rrc` (needs the guest).
-- [ ] The guest: NAV's offer, SCR's pass (`nv_ksalv` -> a skim beside
+- [x] A recording `skim-wren-*.rrc` *(ticked at the wrap-up, 2026-12-18: `tests/regulus/skim-wren-s3.rrc`)* (needs the guest).
+- [x] The guest: NAV's offer, SCR's pass *(ticked at the wrap-up, 2026-12-18: built, `nv_kskim`, `RF_SKIM`, `RRCUE_SKIM` - SPEC 17.6.1)* (`nv_ksalv` -> a skim beside
       `nv_kwork`; the units in EVT_SALVAGE's byte, no `RRSL_SKIM`) and the
       scan panel's `SKIM n PASSES` / `SKIMMED DRY`, FLT's tick arm, the
       note `FUEL SKIMMED` (RF_TEXT is full at 32: a note of its own or a
       retired code); `RR_SIMVER` +1, `RR_ABI` +1. (The note: `FUEL SKIMMED` since `RR_ABI` 173,
       `RF_SKIM` 6, a retired code's slot, with a tone - REGULUS-SPEC
       17.6.1.)
-- [ ] The checks on the guest: `skim_take` equals the tick; a giant runs
+- [x] The checks on the guest: `skim_take` *(ticked at the wrap-up, 2026-12-18: `t_regulus_salv`)* equals the tick; a giant runs
       dry; `jfuel` never moves.
 - Rows to name: `regulus-gal-mapx` (`t_regulus_galmap.py`), `regulus-gal-map`,
   `regulus-enc-fifty`, `regulus-talk`; for the skim (when its guest lands)
@@ -230,7 +232,7 @@ with C1.
       (28.13 item 11): re-take once B lands. **TRADE_TARGET is not met
       at the starting values** (28.13 item 9).
 - **Contraband (28.11), on the host:**
-- [ ] (C1: the host rows are `rrship.CONTRA`, ITEMS is the guest's table)
+- [x] (C1: the host rows are `rrship.CONTRA`, ITEMS is the guest's table)
       BOOTLEG made contraband and GIGGLEGAS, GUN PARTS, HOT GOODS
       appended (53-55): `ITF_CONTRA`, the BAN MASK in the `part` byte
       (`rrship` asserts no reader of a good's `part`), `FAC_MAKES` /
@@ -247,7 +249,7 @@ with C1.
       `contra_find`, the fine, `DOCK_ODDS` and the dock draw (28.11.4-6).
 - [x] `hidden_cell(cls)`; `hold_surrender`, `hold_goods`, `breach_run`,
       `pinch`, `lose` skip it (28.11.9).
-- [ ] (C1: `rrtalk`'s op table is held against `rrabi.inc`) `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
+- [x] (C1: `rrtalk`'s op table is held against `rrabi.inc`) `rrtalk`: `ifcontra` 16h, `iflaw` 17h, `ifback` 18h, `iflot` 19h,
       `scan` 45h, `backroom` 46h and the KIND `back` in the reference,
       speaker kind 3 (a back room) and the SIDE topic, `--check`'s rules,
       `--selfcheck` against `scan_apply` and `backroom_sale`, and the
@@ -383,10 +385,10 @@ binding question).
       `ENCSMUG` (with its `learn back` tip); the STASH's contraband
       choice (28.16, first drafts). `rrtalk --check` green. Not yet: the
       smuggling missions; the RE-HAIL's `WHO BUYS QUIET?` (HAILS is full).
-- [ ] THE SIDE TOPIC: the five banning factions' back-room talks - ASK,
+- [x] THE SIDE TOPIC *(ticked at the wrap-up, 2026-12-18: first drafts in `apps/regulus/art/talks/side.txt`; the owner's edit is the next round's)*: the five banning factions' back-room talks - ASK,
       three GREETs, OFFER, DEAL, FLUSH, STING - each in its voice, the
       OFFER's words hinting at the lot's and the place's risk (28.11.12).
-- [ ] The settlements' six greetings (COLONY, CAMP) and `SURF_WORDS`; the
+- [x] The settlements' six greetings *(ticked at the wrap-up, 2026-12-18: COLONY and CAMP in `side.txt`, `rrship.SURF_WORDS`)* (COLONY, CAMP) and `SURF_WORDS`; the
       scan's `SETTLED` fact word (28.12.6).
 - [ ] The balance pass includes `DOCK_ODDS`, `FINE_PCT`, `SCAN_REP`,
       `SCAN_STAND`, the `BR_*` table, `PRH_VALUE` against

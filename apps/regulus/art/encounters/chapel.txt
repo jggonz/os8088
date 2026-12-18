@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 50, THE CHAPEL (REGULUS-SPEC 23.19.9, 24.14):
 # the SCALLYWAGS' third MIXED group - three missions (m48-m50 of
-# docs/plans/regulus-missions/), two IN-SYSTEM and one, SOLIDARITY RUN,
+# docs/plans/completed/regulus-missions/), two IN-SYSTEM and one, SOLIDARITY RUN,
 # four steps across two systems with the group's one fight (a KILL step,
 # 24.6.1) - and seven encounters: five in Local 9's voice (each record's
 # `facs` the Scallywags') and two factionless. The Local sells a lane of

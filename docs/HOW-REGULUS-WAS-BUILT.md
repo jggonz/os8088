@@ -9,8 +9,8 @@ item 6). It records what the owner asked for and decided, what was built,
 what was found on the way, and what was measured, with the source of every
 figure. It is not the contract - [REGULUS-SPEC.md](REGULUS-SPEC.md) is - and
 not the plan; those are [REGULUS-PLAN.md](plans/REGULUS-PLAN.md),
-[REGULUS-COMBAT-PLAN.md](plans/REGULUS-COMBAT-PLAN.md) and
-[REGULUS-NAV-PLAN.md](plans/REGULUS-NAV-PLAN.md).
+[REGULUS-COMBAT-PLAN.md](plans/completed/REGULUS-COMBAT-PLAN.md) and
+[REGULUS-NAV-PLAN.md](plans/completed/REGULUS-NAV-PLAN.md).
 
 **How to read the numbers.** Every figure is marked **measured** (on
 MartyPC's cycle counter, an emulated 4.77 MHz 8088, unless it says
@@ -5568,7 +5568,7 @@ a topic as it opens - no disk read, about 1.4x the words a byte.
 
 ## Every faction's hulls fly (`RR_ABI` 99, `RR_SIMVER` 42, 2026-12-08)
 
-**The story.** The faction-ship prototypes (plans/REGULUS-FACTION-SHIPS)
+**The story.** The faction-ship prototypes (plans/completed/REGULUS-FACTION-SHIPS)
 were twelve hulls the owner could pick from, built so that nothing in the
 game moved. This round wired them: eleven became props 38-48, every hull
 became a row of the enemy table, and an interception now picks its hull
@@ -7827,7 +7827,7 @@ dead and pelt the enemy with small damage - it keeps running and never
 turns to face you.* Fights ran 1:45 to 3:30 whatever the stage of the run;
 they should be about a minute early, about today's mid-game, and harder
 for the last systems and the end fights. REGULUS-SPEC 26 is the contract
-(waves A0-A3 of docs/plans/REGULUS-ECONOMY-PLAN.md); A0 builds nothing on
+(waves A0-A3 of docs/plans/completed/REGULUS-ECONOMY-PLAN.md); A0 builds nothing on
 the guest. It builds the ruler.
 
 **Decisions.** `rrsim.py ttk` flies the RUN's ships, not the three host

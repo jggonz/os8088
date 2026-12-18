@@ -1,5 +1,7 @@
 # REGULUS RUN: the CREDITS economy - measured, then a proposal
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Rounds 1-4 are BUILT (the cap, the five-grade ladder, the missile retune, the re-balance against the honest player). Still open and carried: the fuel-scarcity pass, TRADE toward 15% and ENCOUNTERS toward 20%, the ATLAS trade run, a buying path player, the END MISSION priced, and the owner's call on `PAY_R` 20 against 24 (C2). Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 The owner, 2026-12-14 (in-game CREDITS, CR - not the meta CROWNS):
 *"Right now I am earning far too much; I can have bought all the tier 3
 upgrades I want by the third jump, and a weapon included with tier 3
@@ -21,7 +23,7 @@ produced by `tools/rrecon.py` (new; `--selfcheck`). Nothing here is
 predicted for real hardware: it is an economy, not a timing.
 
 Related: docs/REGULUS-SPEC.md 24.8 (pay), 24.9 (the board), 28 (trade);
-docs/plans/REGULUS-ECONOMY-PLAN.md (fuel and trade by role);
+docs/plans/completed/REGULUS-ECONOMY-PLAN.md (fuel and trade by role);
 docs/REGULUS-PLAYBOT.md (the playbot this rides on).
 
 ## ROUND 4 (2026-12-14): the re-balance, BUILT

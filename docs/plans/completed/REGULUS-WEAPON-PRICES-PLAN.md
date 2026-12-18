@@ -21,7 +21,7 @@ as written on 28b853a78, kept for its measurements.
 **The plan's status as written: a PLAN. Nothing is built; no shipped byte and no game constant
 moved.** Every figure is the host models' on commit 28b853a78
 (`RR_SIMVER` 80: the missile retune of REGULUS-SPEC 12.7.2.3, the turn by
-class of 26.16.2, round 4 of docs/plans/REGULUS-CREDITS-PLAN.md), flown
+class of 26.16.2, round 4 of docs/plans/completed/REGULUS-CREDITS-PLAN.md), flown
 by the PERSON (REGULUS-SPEC 26.17, `PERSON_K` 1.10) - the pilot made of key
 presses that overshoots and never leads a target, because the owner's
 point is what a person lands. The BOT (wave A0's perfect-aim pursuit) is
@@ -32,7 +32,7 @@ timing.
 Related: REGULUS-SPEC 12.7.3 (the weapon table), 12.7.5 (upgrades and
 resale), 12.7.5.1 (the minimum step), 12.7.5.3 (the five grades and the
 ladder), 12.7.2.3 (the LURCHER at 60, a round 25 CR), 19.10.3.2 (kill
-drops by tier), 26.17 (the PERSON); docs/plans/REGULUS-CREDITS-PLAN.md
+drops by tier), 26.17 (the PERSON); docs/plans/completed/REGULUS-CREDITS-PLAN.md
 round 4 (the income this prices against).
 
 ## Summary

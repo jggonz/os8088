@@ -1,6 +1,6 @@
 # Regulus Run - WORKED MISSION 1 (PROPOSED, NOT BUILT, NOT SHIPPED):
 # GORSE CO, "THE SPARE PUMP" - an IN-SYSTEM DELIVERY with MISSION CARGO.
-# The design is docs/plans/REGULUS-MISSIONS-PLAN.md; its 7 says how these
+# The design is docs/plans/completed/REGULUS-MISSIONS-PLAN.md; its 7 says how these
 # files are measured (tools/rrproto_missions.py). rrtalk's source format,
 # under the drafts rules, plus the PROPOSED ops of the plan's 6
 # (`canmsn`, `mission`, `mstep`, `rep`, the resource MCARGO).

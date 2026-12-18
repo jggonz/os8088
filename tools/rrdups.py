@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrdups.py - what Regulus Run's co-resident modules hold TWICE, read off
-their NASM listings (docs/plans/REGULUS-SHARED-RAM-PLAN.md 1, REGULUS-SPEC
+their NASM listings (docs/plans/completed/REGULUS-SHARED-RAM-PLAN.md 1, REGULUS-SPEC
 3.1).
 
 Every byte a module's listing emits is charged to the innermost `%include`

@@ -2,7 +2,7 @@
 ; os8088 - apps/regulus/rr3d.asm - REGULUS RUN, module R3D (slot W2)
 ;
 ; The space renderer: SCENE in, COMPOSE and its dirty list out
-; (docs/REGULUS-SPEC.md 11, docs/plans/REGULUS-COMBAT-PLAN.md 4). THE
+; (docs/REGULUS-SPEC.md 11, docs/plans/completed/REGULUS-COMBAT-PLAN.md 4). THE
 ; SPECIFICATION IS tools/rrrender.py: for the same scene this module writes the
 ; same COMPOSE pixels, byte for byte, and the same dirty list, and advances the
 ; packet's dust exactly as rrrender.advance does. Every rounding rule below

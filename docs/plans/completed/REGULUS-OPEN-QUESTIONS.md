@@ -1,11 +1,13 @@
 # Regulus Run: the open questions for the owner
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** The owner's TRIAGE of the entries still marked open (84 at the last re-sync, many since built round or answered by later plans) is carried to the next round as a release follow-up; this file is the record of what was asked and answered. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 **HISTORICAL (marked 2026-12-18).** This list was last re-synced on
 2026-12-08 (`RR_ABI` 111); many of its *Open now* entries have since been
 built round, answered in later plans, or left as built while the owner
 played (two full runs by 2026-12-18, balance judged workable). It is kept
 as the record of what was asked and answered. **What is still owed before
-the release is [REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md)'s top
+the release is [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s top
 part**; a new question goes there, or to the live plan it belongs to.
 
 **Re-synced 2026-12-08 at `7bd0f1d6f` (`RR_ABI` 111, `RR_SIMVER` 48,
@@ -126,11 +128,11 @@ BOT (it does not aim like a person) or invented for the play test.
 **Where they came from**: the plans' own question lists
 ([REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md) 7,
 [REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md) 11.8 and 12.8,
-[REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Owed*), the disk and RAM study's
-questions ([../reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md)
+[REGULUS-PLAN.md](../REGULUS-PLAN.md)'s *Owed*), the disk and RAM study's
+questions ([../reports/REGULUS-DISK-RAM-2026-12-07.md](../../reports/REGULUS-DISK-RAM-2026-12-07.md)
 8), the diary's and the SPEC's "for the owner" notes
-([../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md),
-[../REGULUS-SPEC.md](../REGULUS-SPEC.md)), and the waves' reports.
+([../HOW-REGULUS-WAS-BUILT.md](../../HOW-REGULUS-WAS-BUILT.md),
+[../REGULUS-SPEC.md](../../REGULUS-SPEC.md)), and the waves' reports.
 
 **Not questions** (so not here): reported bugs, which are fixed as they
 come, and work that is decided and simply not built yet (REGULUS-PLAN's
@@ -290,7 +292,7 @@ compiled; all but Q1, Q4 and Q8 are answered now.
     'everything part' - or the 'half of everything part' at least. Wire
     Arena may be 60k on disk with some amount of that not applying to us,
     but its not 60k in ram."* The study is
-    [../reports/REGULUS-FPS-MEMORY-2026-12-08.md](../reports/REGULUS-FPS-MEMORY-2026-12-08.md).
+    [../reports/REGULUS-FPS-MEMORY-2026-12-08.md](../../reports/REGULUS-FPS-MEMORY-2026-12-08.md).
     - Wire Arena: 127-132KB in RAM against 59.7KB on the disk.
     - Our version: 99-121KB of RAM and 45-61KB packed.
     - The mode in its own slots fits today but not the plan's forecast.

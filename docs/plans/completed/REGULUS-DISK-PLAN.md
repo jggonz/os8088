@@ -1,5 +1,7 @@
 # Regulus Run: the disk plan
 
+**COMPLETED for the first release - open items moved to [../REGULUS-NEXT-ROUND.md](../REGULUS-NEXT-ROUND.md) (2026-12-18).** Every DECIDED item and the release pass of 2026-12-18 LANDED (`REGULUS.O88` 335 clusters of 354). The items *Held in reserve* (they cost load time) and the encounter region's records packed a set at a time are carried as size options; the watchdog's 384 bytes leave the release build with `RRWATCH ?= 0`. Where this plan and [../../REGULUS-SPEC.md](../../REGULUS-SPEC.md) differ, the SPEC is right.
+
 Started 2026-12-09 from a fresh inventory of `REGULUS.O88` (283,998 bytes,
 278 clusters of a 360KB disk's 354). This is a plan: it records what was
 measured, what the owner decided, and what is held in reserve. It is not
@@ -126,7 +128,7 @@ saves about 5.5KB packed (estimated; 4.0KB measured on the props alone).
 | LZB as shipped | −12.8% | 3.00 to 3.14 | 156 |
 
 The codec work is not Regulus work and is handed off in
-[LZ-CODEC-HANDOFF.md](LZ-CODEC-HANDOFF.md). In short: a point between LZ4 and LZB exists but is small. Adopting LZSA1 OS-wide
+[LZ-CODEC-HANDOFF.md](../LZ-CODEC-HANDOFF.md). In short: a point between LZ4 and LZB exists but is small. Adopting LZSA1 OS-wide
 would need a package-header format change, because all eight flag bits are
 taken. Two cheaper findings came out of the same work: a token-priced LZ4
 parse decodes 3 to 11% faster for +0.1% bytes with no format change, and

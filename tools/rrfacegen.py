@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrfacegen.py - Regulus Run's FACTION PILOT PORTRAITS, drawn as code
-(REGULUS-SPEC 21.2, 13.5; docs/plans/REGULUS-FACTIONS-PLAN.md
+(REGULUS-SPEC 21.2, 13.5; docs/plans/completed/REGULUS-FACTIONS-PLAN.md
 section 3). It WRITES the art source - apps/regulus/art/pilots/<face>.face,
 rrface.py's own format, one file a pilot - and is run by hand, never by
 `make`: the .face files it writes are committed and are the source the

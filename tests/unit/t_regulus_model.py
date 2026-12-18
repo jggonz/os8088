@@ -331,7 +331,7 @@ def main():
     for pr in bad:
         check(False, "the PROPS part: " + pr, "REGULUS-SPEC 11.6")
     eq(len(rows), len(rrmodel.PROP_IDS), "the PROPS part: every prop read back")
-    # P1 (plans/REGULUS-SHARED-RAM-PLAN.md, REGULUS-SPEC 11.6): the pod's row
+    # P1 (plans/completed/REGULUS-SHARED-RAM-PLAN.md, REGULUS-SPEC 11.6): the pod's row
     # is empty - R3D carries it (RRMDL_POD) - and the red arm is the part as
     # it was, the pod's blob in it
     eq(rrmodel.PROP_EMPTY, (29,), "P1: the pod (29) is the one empty PROPS row")

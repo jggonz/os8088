@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 41, THE SHAFT (REGULUS-SPEC 23.19.9, 24.14):
 # GORSE CO's second MIXED group - four missions (m20-m23 of
-# docs/plans/regulus-missions/) and the safety inspector who gives m23 - and
+# docs/plans/completed/regulus-missions/) and the safety inspector who gives m23 - and
 # two GOODWILL encounters (23.17.6). The company's voice: safety-board
 # fatalism, days without an incident.
 #

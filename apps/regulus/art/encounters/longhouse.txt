@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 60, THE LONGHOUSE (REGULUS-SPEC 23.19.9,
 # 24.14): THE KLANG's third MIXED group - three missions (m64-m66 of
-# docs/plans/regulus-missions/: two in-system, one of them a fight, and
+# docs/plans/completed/regulus-missions/: two in-system, one of them a fight, and
 # one across two systems) - and five encounters (23.17.7): four in the
 # KLANG's voice and one factionless. The voice: a mead hall - feasts,
 # duels, boasts, go in glory.

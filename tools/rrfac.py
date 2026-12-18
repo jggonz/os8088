@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrfac.py - Regulus Run's FACTIONS and PILOTS: the one table
-(docs/REGULUS-SPEC.md 21; docs/plans/REGULUS-FACTIONS-PLAN.md, approved by
+(docs/REGULUS-SPEC.md 21; docs/plans/completed/REGULUS-FACTIONS-PLAN.md, approved by
 the owner 2026-12-08). Every other tool reads its faction and pilot facts
 here - rrnav's FACTIONS (the map's and the panel's word), rrgal's
 FACTION_WORDS and FACTION_STATION and its node roll (21.1), rrtalk's pilot names and

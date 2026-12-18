@@ -1,17 +1,14 @@
 # Regulus Run: what is still outstanding before the first release
 
-**Re-synced 2026-12-18 to the tree at `f31787c08` and this round's fixes
-(`RR_ABI` 196, `RR_SIMVER` 83, REGULUS.SAV v22).** This top part is the
-CURRENT pre-release list; the survey of 2026-12-09 that this file used to
-be is kept below it, unchanged, as the HISTORICAL record of how the work
-was sized (its "now" is `RR_ABI` 115, and nearly every MUST it lists has
-since been built: missions (REGULUS-SPEC 24), encounters (23), trade and
-contraband (28), fuel in units (27), perks and the Crown Store (15.10),
-the pilots' end missions (25), the END fights (26.18), standing (24.10)).
-The open questions' file ([REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md))
-and the overall plan's status ([REGULUS-PLAN.md](REGULUS-PLAN.md)) were last
-re-synced on 2026-12-08 and are historical in the same way; where they
-and this list differ, this list and REGULUS-SPEC are right.
+**The pre-release status, 2026-12-18** (the plan wrap-up; the owner: *"Lets
+wrap up the plan docs, complete them, and then head for a first
+release."*). Everything deferred past the release is in ONE list,
+[REGULUS-NEXT-ROUND.md](REGULUS-NEXT-ROUND.md); the phase plans moved to
+[completed/](completed/) the same day with notes pointing there. This file
+keeps only what the release itself still owes, and moves to `completed/`
+when the release is cut. Below it, unchanged, is the survey of 2026-12-09,
+kept as the HISTORICAL record of how the work was sized (its "now" is
+`RR_ABI` 115; nearly every MUST it lists has since been built).
 
 ## Where it stands (MEASURED, 2026-12-18)
 
@@ -22,81 +19,53 @@ and this list differ, this list and REGULUS-SPEC are right.
 | the topic store | 14,736 bytes, 7 topics | 65,536 |
 | THE MISSION SEGMENT | 47,051 of 55,296 bytes | - |
 
-## The pre-release list
+(Measured before the release's last size pass and the watchdog's removal;
+re-quote from the release build.)
 
-**Owner-directed, in flight or last:**
+## Done for the release (2026-12-18)
 
-- [ ] **THE WATCHDOG** (`RRWATCH`, REGULUS-SPEC 19.10.10, docs/FIELD-NOTES.md
-      entry 74): ON while the Regulus freeze is open. Switch the Makefile's
-      default to `RRWATCH=0` when the freeze is found or before the release,
-      whichever comes first - **the LAST item before the release** (the
-      owner, 2026-12-18: not yet reproduced with it in).
-- [ ] **The behaviour audit** (the owner, 2026-12-18): every weapon,
-      utility, pilot bonus, ship ability and mission outcome checked to do
-      in the game what its words say - running as its own agent; its
-      findings land as fixes or as rows here.
-- [x] **Own SHIELD and HULL on a slow frame rate** (the owner, on
-      Hercules): THE OWN WELL out of turn - SHD and HUL looked at in every
-      pass their values moved (REGULUS-SPEC 13.3, `85101046a`). Owed: the
-      owner's look on the 5150.
-- [x] **This round's pre-release fixes** (2026-12-18): a release build
-      ignores REGULUS.CFG's debug byte (19.7's note on `RRO_DEBUG`; `regulus-save-exact`);
-      the HUD's target tier shows `TS` for the END tier (13.3,
-      `regulus-tier`); `rrship --selfcheck` no longer drops its own
-      failures (four stale expectations corrected); `rrecon --selfcheck`'s
-      salvage attribution (a fight's breach loss inside a site booked as
-      LOST, not as negative salvage); `t_regulus_play` accepts a death in
-      the home system as a played run; the END skirmish kept on its flag
-      (`RRDBG_ENDSKIRM`, off by default, the shipped SHL and NAV
-      byte-identical with its blocks removed).
+- [x] **The watchdog OFF** (`RRWATCH ?= 0`, REGULUS-SPEC 19.10.10): the
+      freeze (docs/FIELD-NOTES.md entry 74) ships OPEN, not reproduced;
+      the watchdog goes back on in the next round (NEXT-ROUND 1).
+- [x] **The behaviour audit**: the arms audit and the words-against-ops
+      audit landed as fixes (every grade does something as flown, no row
+      that can never be picked - REGULUS-SPEC 12.7.5.6 - the panels' and
+      pitches' words corrected).
+- [x] **The pre-release fixes**: the own SHIELD and HULL wells on a slow
+      frame rate (13.3); a release build ignores REGULUS.CFG's debug byte
+      (19.7); the HUD's `TS` for the END tier; the selfchecks' stale
+      expectations; the END skirmish kept on its flag (`RRDBG_ENDSKIRM`,
+      off by default).
+- [x] **The release size pass** (completed/REGULUS-DISK-PLAN.md, *The
+      release pass*).
+- [x] **Balance judged workable** (the owner, two full runs): the open
+      knobs are NEXT-ROUND 2, with the END skirmish as the instrument.
 
-**The release itself** (CLAUDE.md, the `release-os8088` skill):
+## Still owed by the release itself
+
+(CLAUDE.md, the `release-os8088` skill.)
 
 - [ ] `make budget-check`: every budgeted kernel EXACTLY in budget (the
       branch's `KERN_GRACE` ends at the release).
 - [ ] The final pass, once: the deduplicated union of the Regulus soak rows
-      this branch's work reaches - including the pilots plan's owed rows
+      this branch's work reaches - including the phase plans' owed rows
       (`regulussys`, `regulus-newrun`, `regulustitle`,
       `regulus-mission-site`, `regulus-mission-flown`, `regulusdockface`,
       `regulusgatehail`, `regulus-system`, `regulus-run-save`,
       `regulus-enc-exact`), kern_mega's (`regulusmega`) - then `test-full`.
       The whole soak tier only if the owner asks for it.
+      *Known before it runs (found at the wrap-up, 2026-12-18, the same at
+      `927886028`):* `t_regulus_basetext` fails - `rrtalk`'s 20.8.2 rule
+      refuses four corpus talks (XGORSAFE, XSCWDUES, XFEDSPEED .HAIL and
+      .APPEAL: a credits choice beside a fight not marked `default`); the
+      corpus is never shipped, so the fix is to the corpus or the rule.
 - [ ] The installer, the release inventory and the manual: `regulus360.img`
       is in `$(SHIPIMGS)`; the Install manual, Imager's entries and the
       release archive name it; the guide page (`REGULUS_O88`) re-stamped
       2026-12-18.
-- [ ] A run on the owner's 5150 (docs/FIELD-MACHINES.md) with the release
-      candidate: the start's read time is still MODELLED (the mission
-      region's two reads and ~30 sectors more, ~+1.3 s DERIVED, from the
-      mission-split plan) and has not been measured on the glass.
 
-**Balance - workable, the owner's (2026-12-18: two runs played):** not a
-release blocker. The open knobs are the credits plan's R3.6 and R4 (the
-re-balance against the honest player, the fuel-scarcity pass, TRADE toward
-15%, ENCOUNTERS toward 20%), the economy plan's final rebalance, the
-encounters plan's balance line, and the END fights' tuning - for which the
-END skirmish stays on its flag (`make regulusendskirm`) for a balancing
-round before the second release.
-
-**Known NOT built, and not release blockers** (kept so nobody re-discovers
-them; the plans that recorded them are in `completed/`):
-
-- CIVIL TRAFFIC: the civil hull rows have no traffic hook and the freighter
-  prop flies nowhere (completed/REGULUS-FACTION-SHIPS.md,
-  completed/REGULUS-PROPS.md); the WASP's kill spawning two pickets is a
-  "later".
-- THE UPGRADE KIT as loot (12.7.5's "a looted kit installs for 10% of its
-  value"): no kit item exists; and the deferred PERK UPGRADE (a perk's
-  rank of its own) has no reserved row (completed/REGULUS-PERKS-UPGRADES.md).
-- A PLAYER LIVERY (KITE and CORSAIR wear the pirates' colours; Q62,
-  completed/REGULUS-SHIPS-ART.md).
-- THE MISSION POOL is a byte (~28 indices free; the lift is a header index
-  space of the mission segment's own, 23.20.8) and `RRE_MSEG` can rise
-  toward 65,536 (~21 more missions) - headroom for content, not work
-  (completed/REGULUS-MSN-SPLIT-PLAN.md).
-- Out of "finished" by the owner's own words: the first-person mode, Tier
-  B, moons as places, the demo inside the title's view, the joystick,
-  locked playback.
+The 5150 field run, kern_mega beyond VGA and the owner's triage of the
+open questions are release FOLLOW-UPS (NEXT-ROUND 6), not blockers.
 
 ---
 
@@ -113,7 +82,7 @@ was run. It answers the owner, 2026-12-08: *"Do an in depth survey of what
 is left in total outstanding. Perks list I know is only a prototype. Cost
 estimate it so we know what we are working towards."* Linked from
 [REGULUS-PLAN.md](REGULUS-PLAN.md); the open questions themselves stay in
-[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md), and section 4 here
+[REGULUS-OPEN-QUESTIONS.md](completed/REGULUS-OPEN-QUESTIONS.md), and section 4 here
 lists only the design decisions this survey found that gate whole areas.
 
 Every number says what it is:
@@ -364,7 +333,7 @@ unknowns**, **basis**.
 
 ### 2.A Missions: the engine (Phase 5; MUST)
 
-**The design (2026-12-09)**: [REGULUS-MISSIONS-PLAN.md](REGULUS-MISSIONS-PLAN.md)
+**The design (2026-12-09)**: [REGULUS-MISSIONS-PLAN.md](completed/REGULUS-MISSIONS-PLAN.md)
 covers A1-A5, A7-A9 and the endgame's host. Its main points:
 - missions are records in the encounter sets;
 - a 10-byte log entry, with 6 slots plus 1 for the endgame;
@@ -372,7 +341,7 @@ covers A1-A5, A7-A9 and the endgame's host. Its main points:
 - waves M1-M7.
 
 It also has five worked missions in
-[regulus-missions/](regulus-missions/), MEASURED at 5,092 bytes packed in
+[regulus-missions/](completed/regulus-missions/), MEASURED at 5,092 bytes packed in
 all.
 
 **Today**:

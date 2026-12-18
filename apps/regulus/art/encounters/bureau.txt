@@ -1,6 +1,6 @@
 # Regulus Run - CONTENT GROUP 43, THE BUREAU (REGULUS-SPEC 23.19.9, 24.14):
 # THE FEDS' second MIXED group - four missions (m28-m31 of
-# docs/plans/regulus-missions/) and the clerk who gives m31 - and two
+# docs/plans/completed/regulus-missions/) and the clerk who gives m31 - and two
 # GOODWILL encounters (23.17.6). The voice: the FEEDERATION, a tollhouse
 # bureaucracy - stamped and filed in triplicate, have a regulated day.
 #
