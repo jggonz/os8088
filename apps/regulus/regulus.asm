@@ -1387,13 +1387,13 @@ rr_input:
     mov di, rr_kmap
     call OSAPI_KEY_MAP          ; (kern_small refuses it, and never gets here)
     xor dx, dx
-    xor bh, bh
+    mov bx, rr_kmap
     mov si, rr_keys
     mov cx, RR_NHELD
 .k:
     lodsw                       ; AL = the key's byte in the map, AH = its bit
-    mov bl, al
-    test [rr_kmap + bx], ah
+    xlat                        ; (the map's byte: a byte of code for four)
+    test al, ah
     lodsw                       ; AX = its bit in the input word
     jz .n
     or dx, ax
