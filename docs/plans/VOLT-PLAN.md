@@ -11,9 +11,9 @@
 
 ## Scrolling circuits
 
-- [ ] Replace the static tracks with four selectable levels and distinct
+- [x] Replace the static tracks with four selectable levels and distinct
   scenery. Verify route order, surface flags, launch pads and demo finishes.
-- [ ] Follow the driver in both axes. Check wrap at bank boundaries and
+- [x] Follow the driver in both axes. Check wrap at bank boundaries and
   restore the desktop. Count active frames and physics steps separately.
-- [ ] Show jumping, traffic and new courses in guest captures for each
+- [x] Show jumping, traffic and new courses in guest captures for each
   adapter. Compare against the first PR revision.
