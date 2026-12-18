@@ -39,3 +39,31 @@
 
 - [x] Match the VGA player and launch-pad colors where possible, and
   verify in-game palette switching and the original colors on MartyPC.
+
+## Ferry Point GT and the garage
+
+Build one complete circuit first. The third supplied image sets the
+palette, viewpoint, ferry, quay and racing line. The [video](https://www.youtube.com/watch?v=iXk3iOZpGK4)
+at 5m54s and 7m05s shows how a painted braking cue, alternating kerbs
+and tyre marks help a driver read a turn. Use original pixel art and
+make the player's own tyres leave marks. See the [diary](../HOW-VOLT-WAS-BUILT.md)
+and [art sources](../../apps/volt/art/README.md).
+
+- [x] Define the garage, fifth circuit and VGA asset contract in §145.
+- [ ] Choose a car before a race, see its strengths and keep it on a
+  retry. Check menu transitions on every adapter and drive each tune.
+- [ ] Follow the ferry past the dock, jump the main straight, brake
+  into the eastern bend and clear the western dogleg. Check all five
+  routes, launches, AI finishes and map boundaries.
+- [ ] See the selected model in motion on VGA and follow its tyre
+  tracks. Check the viewport against the master across bank boundaries,
+  verify cleanup and fit the game on all four disk sizes.
+- [ ] Record gameplay, compare guest frames with the previous build and
+  run voltphysics, voltscroll, voltcga, volt640, voltherc and voltmega,
+  budget-check and the full gate.
+
+For each later circuit, define the route and its decision points, prove
+the driveable map first, then author a themed scene against the same
+coordinates. Review the moving viewport on each display before starting
+the next course. The night warehouses and a desert ford with two routes
+are future briefs. The latter needs separate wet grip and gate rules.

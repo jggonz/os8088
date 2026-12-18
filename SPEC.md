@@ -276602,11 +276602,17 @@ page only when granted. VOLTMEGA requires CPU_F_PM and FSXM_VGA13
 (320×200 indexed color). All use the same 8086 simulation and the offered
 FSI_SEG inside FSX_RUN. No new kernel interface.
 
-Enter opens the title. Tab selects a circuit, Enter races, D demonstrates.
+Enter opens the title on Ferry Point GT. Tab selects a circuit. Enter
+opens the garage (phase 4), Left and Right cycle eight cars and Enter
+starts the race. Escape returns to the title. D demonstrates with the
+current choice. The choice persists until the package closes. Each car
+specifies a speed ceiling, acceleration per step and off-road ceiling in
+sixteenths of a pixel per tick. These are game settings.
 Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
-The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
-Bay. Tab cycles courses. After a finish Enter advances and R retries.
+The five 768×512 courses are Dock Run, Ridge Cut, Pine Pass, Neon
+Bay and Ferry Point GT. After a finish Enter advances to the garage
+for the next circuit and R retries with the same car.
 A fast approach to a striped launch pad carries the car above traffic.
 In VOLTCGA, C cycles the display palette on the title or during play,
 including pause. The default uses bright green, red and yellow on black.
@@ -276629,7 +276635,12 @@ CGA keeps a 16 KB mirror in the package. Only the selected map
 is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
 64000-byte staging buffer and releases it on return from FSX. If that
 claim fails, rendering proceeds in the offered framebuffer.
-VGA clips the outer tiles to the exact viewport. Emulated CGA without
+VGA clips the outer tiles to the exact viewport. For Ferry Point GT
+the 8×8 grid still decides grip, launches and the title map. VGA draws
+the corresponding indexed scenery at pixel resolution. VOLTMEGA uses
+a movable PARTS carve (§20.12) with eight bands of 64 rows, two banks
+of four 16-heading cars (30×30) and a garage sheet. The carve belongs
+to the window. No filesystem access occurs during a race. Emulated CGA without
 native wrap repaints the viewport when it moves. Race exit resets the
 start address before the title or desktop takes over.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).
