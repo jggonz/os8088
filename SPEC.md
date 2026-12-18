@@ -239417,7 +239417,7 @@ mute paints here carry one that the comparison run did not.
 
 Desktop CD audio remote (`DESKCD.O88`, `DESKCD.WPK`), a Wire-downloadable
 `STIK_WIDGET` sibling to CDRack (§119) built on `STIK_LIB` + `STIK_VARFACE`
-(`DESK.DRV` §110.10) with Desk Calculator's XT RAM-composer optimizations
+(`DESK.DRV` §110.15) with Desk Calculator's XT RAM-composer optimizations
 (§110.16.2). Label prefix `dk_`.
 
 #### 110.18.1 Driver boundary and honest degraded states
@@ -239432,24 +239432,35 @@ with `OS88_HIGH | OS88_HIGHMEM`.
 - Empty tray -> `NO DISC`; only Eject stays enabled.
 - Data disc (first track is data and 0 audio tracks) -> `DATA DISC`; only Eject active.
 - Drive reports `CDE_NOAUDIO` (e.g. QEMU ATAPI `cdromsim`) on `CDV_STATUS` when
-  playing/starting -> `NO CD AUDIO`. While `CDS_IDLE`, `dk_poll` queries
-  `CDV_DISC` so recognized audio TOCs stay visible until Play or tray change.
+  playing/starting -> `NO CD AUDIO`. While `CDS_IDLE`, `dk_poll` still asks
+  `CDV_STATUS`, so a play CDRack started is adopted (track, time, Pause and
+  Stop); a `CDE_NOAUDIO` answer there falls back to `CDV_DISC`'s media
+  generation, so a recognized audio TOC stays visible until Play or a tray
+  change. A `CDS_IDLE` answer during a play (a stop from elsewhere, or a
+  completion another poller read first) clears the time and the play as Desk
+  CD's own, so it does not wrap for Repeat.
+- Drive not ready or not answering -> `DRIVE ERROR`. The probe runs again only
+  every 15th beat (`DK_ERRN`, ~30 s) or at once on Eject: a not-ready drive
+  holds `cd_cmd` ~15 s and a silent one 20 s (`CD_CMD_T`) on the UI task with
+  the gfx lock held, so a probe every 2 s beat would leave the desktop frozen
+  most of the time.
 
 #### 110.18.2 Layout, themes, and incremental redraw
 
 Fixed 176 px client width (`STIK_FACE_W 176`, frame `178` px):
 
-- **TALL (`176x104` client, `vid_h >= 340`)**: top dark LCD bezel (`Green` or
+- **TALL (`176x104` client, `vid_h >= 400`)**: top dark LCD bezel (`Green` or
   `Amber` theme on VGA/EGA; inverted on 1bpp) showing `TRK XX/YY`, `R`, `MM:SS`,
   7x7 status marker, and clickable progress/seek bar; 5 transport buttons
   (`Prev`, `Play/Pause`, `Stop`, `Next`, `Eject` — 11x11 icons from
   `tools/os88dkart.py`); bottom `VOL` slider rail and `XX%`.
-- **MID (`176x90` client, `240 <= vid_h < 340`)**: same LCD + 5 buttons + `VOL`
+- **MID (`176x90` client, `300 <= vid_h < 400`)**: same LCD + 5 buttons + `VOL`
   strip sized cleanly for 350/348-line EGA and Hercules.
-- **COMPACT (`176x56` client, `vid_h < 240` or `Options -> Compact View`)**:
+- **COMPACT (`176x56` client, `vid_h < 300`; `View -> Compact` gives the same
+  face on TALL at `176x58` and on MID at `176x56`)**:
   single-row `TRK XX/YY MM:SS` readout + `[R]` Repeat toggle + `[↗]` open
   `CDRACK.O88` button over 5 compact 9x9 transport buttons (volume adjusted via
-  `+`/`-` keys or `CD` menu).
+  the `+`/`-` keys only; the `CD` menu has no volume item).
 
 `apps/deskcd/dkdraw.inc` composes rectangles (`dk_rect`) and glyphs/icons
 (`dk_mblk`/`dk_mblk16`) into the 3,344 B `dk_band` buffer (`22x38x4`) and
@@ -239461,12 +239472,18 @@ flushes column-clipped `OSAPI_GFX_BLIT1` slabs (`dk_draw_lcd`, `dk_draw_btn`,
 When `dk_play` is `CDS_IDLE` or `CDS_PAUSED`, `dk_tick` skips redraws (`0 blits`)
 and lets `STIK_LIB` tick at idle cadence; when `CDS_PLAYING`, `stik_nx`
 schedules updates at 18 ticks (~1 s), redrawing only the LCD slab on track/second
-changes and skipping draws while `OSAPI_WM_OBSCURED` is set.
+changes. A Play, Resume, track change or seek brings the next beat to 18 ticks
+out at once (`dk_soon`). Every redraw goes through `stik_redrawr`, clipped to
+what shows: an overlapped widget still draws its visible part, so no change is
+lost to a covered corner.
 
 State persists in `SYSTEM/APPDATA/DESKCD.DAT` (`DKP_LEN = 16`, version 1):
-compact flag, repeat flag, amber LCD theme, active channel volume, and saved
-window position. Opening `CDRACK.O88` (`o` key, `[↗]`, or `CD -> Open CDRack...`)
-posts `OSAPI_WM_WAKE` so `dk_wake` launches it via `OSAPI_PKG_START`.
+compact flag, repeat flag, amber LCD theme, and saved window position.
+`DKP_VOL` holds the last level Desk CD set, written with the next save for
+another reason; it is not applied, because the drive owns its volume (CDRack
+sets it too), so a volume change marks no save. Opening `CDRACK.O88` (`o` key,
+`[↗]`, or `CD -> Open CDRack...`) posts `OSAPI_WM_WAKE` so `dk_wake` launches
+it via `OSAPI_PKG_START`.
 
 #### 110.18.4 Where it ships and what it costs
 
@@ -239476,10 +239493,10 @@ Wire-downloadable (`make deskcd` -> `build/deskcd.o88`, `make deskcd-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskcd.bin` (unpacked image, incl. 643 B art + 288 B prefix + `STIK_LIB` block) | 8,960 |
-| bss (incl. 3,344 B 4-plane composer band) | 3,904 (12,864 B total: 13.0 KB claim) |
-| `DESKCD.O88` (LZB+E8 packed on disk: 13 clusters of 512 B) | 6,295 |
-| `DESKCD.WPK` (Wire archive, `--home STIKAPPS`) | 6,391 |
+| `deskcd.bin` (unpacked image, incl. 643 B art + 288 B prefix + `STIK_LIB` block) | 9,008 |
+| bss (incl. 3,344 B 4-plane composer band) | 3,904 (12,912 B total: 13.0 KB claim) |
+| `DESKCD.O88` (LZB+E8 packed on disk: 13 clusters of 512 B) | 6,328 |
+| `DESKCD.WPK` (Wire archive, `--home STIKAPPS`) | 6,424 |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
 Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints

@@ -30,6 +30,8 @@ DK_H_NONE   equ 0FFh
 
 DK_SETSZ    equ 13              ; 104 track bits / 8
 DK_BACK     equ 3               ; seconds after which Prev restarts current track
+DK_ERRN     equ 15              ; CPS_ERR re-probes every 15th beat (~30 s)
+DK_PLAYNX   equ 18              ; ticks between readouts while playing (~1 s)
 
 ; CD_CALL - invoke CDROM.DRV (BH = DRVC_CD, BL = verb). Never assumes BH!
 %macro CD_CALL 1
@@ -234,6 +236,7 @@ dk_disc:
     cmp ax, CDE_NODISC
     je .out
     mov byte [dk_state], CPS_ERR
+    mov byte [dk_errn], DK_ERRN
     jmp .out
 
 ; dk_poll - ask drive for live play state / media generation.
@@ -241,6 +244,12 @@ dk_disc:
 dk_poll:
     cmp byte [dk_state], CPS_AUDIO
     je .ask
+    cmp byte [dk_state], CPS_ERR
+    jne .noaud
+    dec byte [dk_errn]          ; a probe of a stuck drive holds the UI up
+    jz .again                   ; to 20 s: only every DK_ERRN beats
+    ret                         ; (SPEC.md 110.18.1)
+.noaud:
     cmp byte [dk_state], CPS_NOAUD
     jne .again
     CD_CALL CDV_DISC
@@ -250,16 +259,18 @@ dk_poll:
 .again:
     jmp dk_disc
 .ask:
+    CD_CALL CDV_STATUS          ; AL=CDS_*, AH=track, CX=secs, SI=gen; idle
+    jnc .status                 ; too, so a play CDRack started is seen
     cmp byte [dk_play], CDS_IDLE
-    jne .ask_status
-    CD_CALL CDV_DISC            ; while idle, watch media generation cleanly
-    jc .changed                 ; without sending READ SUB-CHANNEL
+    jne .refused
+    cmp ax, CDE_NOAUDIO
+    jne .changed
+    CD_CALL CDV_DISC            ; no audio commands (QEMU): while idle keep
+    jc .changed                 ; the TOC up and watch the media generation
     cmp dh, [dk_gen]
     jne .changed
     ret
-.ask_status:
-    CD_CALL CDV_STATUS          ; AL=CDS_*, AH=track, CX=secs, SI=gen
-    jc .refused
+.status:
     mov bx, si
     cmp bl, [dk_gen]
     jne .changed
@@ -271,7 +282,9 @@ dk_poll:
     cmp al, CDS_DONE
     je .done
     cmp al, CDS_ERROR
-    jne .out
+    je .ended
+    mov word [dk_secs], 0       ; CDS_IDLE: stopped elsewhere, or an end
+.ended:                         ; another poller read first
     mov byte [dk_ours], 0
     ret
 .done:
@@ -455,6 +468,7 @@ dk_act:
     mov byte [dk_ours], 0
     mov byte [dk_play], CDS_IDLE
     mov word [dk_secs], 0
+    mov byte [dk_errn], 1       ; CPS_ERR too: the poll below re-probes
     xor al, al                  ; 0 = open tray
     cmp byte [dk_state], CPS_NODISC
     jne .ej_go
@@ -463,6 +477,7 @@ dk_act:
     CD_CALL CDV_EJECT
 .done_poll:
     call dk_poll
+    call dk_soon
     call dk_menulive
     call dk_rall
     jmp short .out
@@ -497,6 +512,7 @@ dk_seek:
     mov al, [dk_sel]
     call dk_playt
     call dk_poll
+    call dk_soon
     call dk_menulive
     call dk_rall
 .out:
@@ -506,6 +522,25 @@ dk_seek:
     pop cx
     pop bx
     pop ax
+    ret
+
+; dk_soon - while playing, bring the next beat to DK_PLAYNX ticks out, as
+; dk_tick's cadence does, so the first readout after Play is not a slow beat
+; away. A 1-tick timer lets stik_tick re-arm at the soonest deadline.
+; Clobbers AX, BX.
+dk_soon:
+    cmp byte [dk_play], CDS_PLAYING
+    jne .out
+    call OSAPI_GET_TICKS
+    add ax, DK_PLAYNX
+    mov bx, ax
+    sub bx, [stik_tbeat]
+    jns .out                    ; the armed beat is as soon already
+    mov [stik_tbeat], ax
+    mov bx, [dk_win]
+    mov ax, 1
+    call OSAPI_WM_TIMER
+.out:
     ret
 
 ; dk_set_vol - set drive volume to DL (0..100) and redraw slider+pct only.
@@ -537,8 +572,7 @@ dk_set_vol:
     pop dx
     jc .out
     mov [dk_vol], dl
-    mov [KAP + DKP_VOL], dl
-    call stik_touch
+    mov [KAP + DKP_VOL], dl     ; the last level set, not applied: no save
     call dk_draw_vol            ; 1 narrow blit
 .out:
     pop dx
@@ -577,7 +611,7 @@ dk_tick:
     ; Fast ~1s polling only while actively playing; 36-tick ~2s beat when idle
     cmp byte [dk_play], CDS_PLAYING
     jne .slow_beat
-    mov byte [stik_nx], 18
+    mov byte [stik_nx], DK_PLAYNX
     jmp short .cmp
 .slow_beat:
     mov byte [stik_nx], 0
@@ -608,32 +642,18 @@ dk_tick:
     clc
     ret
 
-.chk_vis:
-    mov bx, [dk_win]
-    call OSAPI_WM_OBSCURED
-    jc .skip_vis
-    clc
-    ret
-.skip_vis:
-    stc
-    ret
-
+; Every draw goes through stik_redrawr, clipped to what shows: a covered
+; corner must not drop a change the snapshot above has already taken.
 .dirty_lcd:
-    call .chk_vis
-    jc .idle
     call dk_draw_lcd            ; 1 narrow blit for time/track/bar!
     clc
     ret
 .dirty_vol:
-    call .chk_vis
-    jc .idle
     call dk_draw_vol            ; 1 narrow blit
     clc
     ret
 .dirty_play:
     call dk_menulive
-    call .chk_vis
-    jc .idle
     call dk_draw_lcd
     mov al, B_PLAY
     call dk_draw_btn
@@ -643,8 +663,6 @@ dk_tick:
     ret
 .dirty_full:
     call dk_menulive
-    call .chk_vis
-    jc .idle
     call dk_rall
     clc
     ret

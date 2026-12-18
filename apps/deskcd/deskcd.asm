@@ -138,6 +138,7 @@ DK_MBMAX    equ 11
     DKV dk_sel, 1               ; current / selected track
     DKV dk_gen, 1               ; CDV_DISC media generation
     DKV dk_ours, 1              ; 1 if active play was started by us
+    DKV dk_errn, 1              ; CPS_ERR: beats until the next probe
     DKV dk_vol, 1               ; 0..100 CD audio volume
     DKV dk_volok, 1             ; 1 if drive supports CDV_VOLUME
     DKV dk_secs, 2              ; elapsed seconds in track
