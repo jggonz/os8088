@@ -2598,6 +2598,49 @@ def fire_quiet(spawn_byte, set_flags, pmeet, step=False):
     no ship, no talk - a meeting is had once a run. A mission STEP's never
     (its log entry waits on the ship: a mission taken again meets again)"""
     return bool(spawn_byte & ERS_PILOT) and bool(pmeet >> meet_card(set_flags) & 1) and not step
+
+
+def set_card(sid):
+    """(23.18) set `sid`'s MEETING card (0: no meeting set - an END MISSION's
+    card is its pilot's, 25.4): meet_card of its packed flags"""
+    sd = set_by(sid)
+    return 0 if 'endcard' in sd else sd.get('meet', 0)
+
+
+def pg_lane(pguar, node, dist, pool, pmeet, station):
+    """(REGULUS-SPEC 23.18.7, the owner 2026-12-18) THE GUARANTEED MEETING at
+    a LANE'S ARRIVAL (NAV's ne_pg, before the gate's own roll): run_pguar
+    `pguar` PENDING (1..31: D) and the system entered `node` `dist` lanes from
+    REGULUS -> (run_pguar after, the pool index to fire AT THE GATE arrived
+    through, or None). D reached: the first record of THE POOL (pool order)
+    that is a MEETING's ARRIVE (ERS_PILOT, not PLACED) of a pilot not met
+    this run (`pmeet`, RRRN_PMEET) fires there - arriving through the gate IS
+    the arrival, so entering the system is meeting the pilot - and run_pguar
+    is 80h | node: USED, once. No such record (the run's meetings are
+    missions, or every loaded pilot is met): a system with a `station` takes
+    the BOARD's arm (C0h | node: rrmsn.Run.board puts the meeting mission on
+    the rotation start's last row); none, the guarantee waits for the next
+    system one lane nearer (D - 1), or is spent at D 1. Any other arrival:
+    unchanged. The forced pick (23.18.3) keeps loading the meetings as it
+    did: this chooses among what it loaded, so it never doubles one"""
+    if not 1 <= pguar <= 31 or dist != pguar:
+        return pguar, None
+    for k, r in enumerate(pool):
+        if r['trig'] == TRIG_ARRIVE and not r['flags'] & EF_PLACED and r.get('pilot') \
+                and not pmeet >> set_card(r['set']) & 1:
+            return _G().PG_USED | node, k
+    if station:
+        return _G().PG_USED | _G().PG_BOARD | node, None
+    if pguar > 1:
+        return pguar - 1, None
+    return _G().PG_USED | node, None
+
+
+def _G():
+    import rrgal
+    return rrgal
+
+
 LIST_ROW = 8        # THE READ LIST (23.14.3): dw the set's place in THE RUN'S RAM, dw
                     # its bytes, dd its offset in the pack
 POOL_ROW = 6        # THE POOL TABLE: dw the record, dw its set, db the node it is

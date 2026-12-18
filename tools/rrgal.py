@@ -1710,8 +1710,12 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
     ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
                       'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
-    ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
-                     'meetings 279-280 since RR_ABI 154; the board taken 281-282 RR_ABI 177-178)'),
+    ('run_pguar', 1, 'THE GUARANTEED MEETING (RR_ABI 195, REGULUS-SPEC 23.18.7): 0 none; 1..31 PENDING, '
+                     'the lanes from REGULUS of the system it waits for (pg_roll at NEW RUN); 80h | node '
+                     'used there (rrenc.pg_lane, NAV\'s ne_pg), C0h | node by the board\'s arm'),
+    ('run_hooks', 2, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+                     'meetings 279-280 since RR_ABI 154; the board taken 281-282 RR_ABI 177-178; '
+                     '281 run_pguar since RR_ABI 195)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1797,6 +1801,33 @@ def use_run(v):
     return old
 
 
+# (REGULUS-SPEC 23.18.7, the owner 2026-12-18) THE GUARANTEED MEETING: at NEW
+# RUN the run rolls D, the lanes from REGULUS (hops over the lanes) of the
+# system where a still-locked pilot WILL be met - at least PG_IN lanes into
+# the run (a lane moves the distance by one at most, so a system D lanes
+# from REGULUS is PG_IN lanes from home at the soonest) and at most the
+# system before REGULUS (D >= 1). The first system ENTERED by a lane at that
+# distance takes it (rrenc.pg_lane), whichever route led there.
+PG_SALT = 0x5A71        # the roll's word: mix(gseed, PG_SALT)'s high byte
+PG_IN = 3               # lanes into the run at the soonest
+PG_USED = 0x80          # run_pguar: 80h | node used there (the encounter's arm),
+PG_BOARD = 0x40         # C0h | node the board's arm (rrmsn.Run.board)
+PG_NODE = 0x1F
+
+
+def pg_span(dhome):
+    """(23.18.7) the D a run may roll with home `dhome` lanes from REGULUS:
+    1 .. dhome - PG_IN; a galaxy too small for PG_IN lanes rolls D = 1 (the
+    system before REGULUS) - G_MINHOPS (7) makes that none today"""
+    return max(1, dhome - PG_IN)
+
+
+def pg_roll(gseed, g):
+    """(23.18.7) NEW RUN's D: 1 + (hi(mix(gseed, PG_SALT)) x span) >> 8, the
+    span pg_span(the home's lanes from REGULUS) - rg_newrun's"""
+    return 1 + (((mix(gseed, PG_SALT) >> 8) * pg_span(hops(g, g['regulus'])[g['home']])) >> 8)
+
+
 def new_run(gseed, known=0):
     """NEW RUN (REGULUS-SPEC 18.17): -> (galaxy, the RUN block's bytes up to
     RUN_KEPT as NAV leaves them, the home system's record). The block: 'RN',
@@ -1814,6 +1845,7 @@ def new_run(gseed, known=0):
     b[run_at('run_gal'):run_at('run_gal') + 4] = bytes([n, g['home'], g['regulus'], g['tries']])
     if RUN_V == 3:
         b[run_at('run_pknown')] = known & 0xFF
+        b[run_at('run_pguar')] = pg_roll(gseed, g)     # (23.18.7) THE GUARANTEED MEETING
     cb = galaxy_bytes(g)
     b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
     b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
@@ -4600,12 +4632,10 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_trade', 'run_mkind',
                                    'run_mnear', 'run_mplan', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
-                                   'run_hooks', 'run_lcost', 'run_bmask')] == [22, 26, 66, 70, 71, 72, 136,
-                                                                               140, 204, 276, 284, 324, 332,
-                                                                               362, 410, 490, 522, 586, 650,
-                                                                               730, 734, 798, 830, 880, 912,
-                                                                               1424, 2464, 2512, 279, 280, 281,
-                                                                               2576, 862]
+                                   'run_pguar', 'run_hooks', 'run_lcost', 'run_bmask')] == [
+                                       22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332, 362, 410,
+                                       490, 522, 586, 650, 730, 734, 798, 830, 880, 912, 1424, 2464, 2512,
+                                       279, 280, 281, 282, 2576, 862]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1424 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
@@ -4789,6 +4819,9 @@ def emit_tables(outdir):
     eq('RG_GEXTRA', G_EXTRA)
     eq('RG_GDEG', G_DEG)
     eq('RG_GMINHOPS', G_MINHOPS)
+    eq('RG_PGSALT', PG_SALT, '(23.18.7) THE GUARANTEED MEETING\'s roll: mix(gseed, this)')
+    eq('RG_PGIN', PG_IN, 'its system at least this many lanes into the run')
+    assert G_MINHOPS > PG_IN        # (rg_newrun takes the span unclamped: never below 1)
     eq('RG_GATE_SEP', GATE_SEP)
     assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32
     # THE NODE'S ROLL (GALVER 3, 21.5, 21.10)

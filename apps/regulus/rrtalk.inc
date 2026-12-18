@@ -3357,6 +3357,16 @@ st_bget:
     mov [st_bmk], al
 .nm:
     call st_bquota              ; (24.9.4) THE SYSTEM'S CAP: [st_bq] the rows
+    mov byte [st_bgu], 0FFh     ; (23.18.7) THE GUARANTEED MEETING's board
+    mov al, [es:RRST_RUN + RRRN_PGUAR]  ; arm: C0h | HERE's node, at the
+    xor al, RRPG_USED | RRPG_BOARD  ; rotation start (st_bquota's st_bgk 0)
+    test al, RRPG_USED | RRPG_BOARD
+    jnz .gn
+    xor al, [es:RRST_RUN + RRRN_NODE]
+    jz .gy
+.gn:
+    mov byte [st_bgk], 0FFh
+.gy:
     call ms_ram
     jc st_tbrd.zret
     call st_nodeal
@@ -3373,12 +3383,13 @@ st_bget:
     jb .zs17
 .zj17: jmp .d
 .zs17:
-    cmp di, st_bel + 2 * ST_BELN
-    jae .zj17
     mov al, bl
     push di
     call ms_loadh
+    call st_bgt                 ; (23.18.7) every header: the meeting's
     pop di
+    cmp di, st_bel + 2 * ST_BELN
+    jae .en                     ; (the list full: no more taken)
     mov al, [ms_hdr]
     and al, 7
     cmp al, MS_TRIGM
@@ -3461,6 +3472,8 @@ st_bget:
     call in_hash
     pop cx                      ; (CH the group)
     push ax
+    call st_bgr                 ; (23.18.7) the last row the meeting's
+    jnc .wpf
     mov al, ah                  ; y = ((x >> 8) x total) >> 8
     xor ah, ah
     mul word [st_bwt]
@@ -3484,6 +3497,7 @@ st_bget:
     jmp short .w
 .wp:
     mov al, [st_bel + si + 1]   ; (the pool index)
+.wpf:
     pop dx
     push ax
     xchg ax, dx
@@ -3606,6 +3620,7 @@ st_bget:
 ; STATE. Clobbers AX BX CX DX SI
 st_bquota:
     call st_ess
+    mov byte [st_bgk], 0FFh     ; (23.18.7: not the rotation start)
     mov byte [st_bq], MS_BROWS
     mov cl, [es:RRST_SYS + 3]
     xor ch, ch
@@ -3643,6 +3658,7 @@ st_bquota:
     jnc .p
     add dh, bl
 .p:
+    mov [st_bgk], dh            ; (23.18.7: 0 the ROTATION START)
     cmp dh, ah
     jae .q
     inc ax
@@ -3653,6 +3669,78 @@ st_bquota:
 .w:
     mov [st_bq], al
 .x:
+    ret
+
+; st_bgt - (REGULUS-SPEC 23.18.7, rrmsn.Run.pg_header) THE GUARANTEED
+; MEETING's board arm, a header of the board's walk: BL its pool index, AX
+; its set's word (ms_load's), [ms_hdr] the record. While st_bgk is 0 (the
+; arm HERE, this station the rotation start) and st_bgu none: a MISSION
+; header of a MEETING set (its flags' card, not an END MISSION's) whose
+; pilot is not met this run (RRRN_PMEET) -> st_bgu. ES = STATE. Keeps all
+; but AX
+STB_SFPILOT equ 08h                 ; (rrenc.SF_PILOT: an END MISSION's card)
+STB_MSHIFT  equ 5                   ; (rrenc.MEET_SHIFT: the card, bits 5-7)
+st_bgt:
+    cmp byte [st_bgk], 0
+    jne .x
+    cmp byte [st_bgu], 0FFh
+    jne .x
+    push cx
+    push si
+    push es
+    mov cl, [ms_hdr]
+    and cl, 7
+    cmp cl, MS_TRIGM
+    jne .p
+    call ms_seg                 ; (ES:AX the set)
+    xchg ax, si
+    mov al, [es:si + 7]
+    pop es
+    push es
+    test al, STB_SFPILOT
+    jnz .p
+    mov cl, STB_MSHIFT
+    shr al, cl
+    jz .p
+    mov cl, al
+    mov al, 1
+    shl al, cl
+    test al, [es:RRST_RUN + RRRN_PMEET]
+    jnz .p
+    mov [st_bgu], bl
+.p:
+    pop es
+    pop si
+    pop cx
+.x:
+    ret
+
+; st_bgr - (23.18.7) st_bget's row [st_br]: the station's LAST (st_bq - 1)
+; and a meeting header in st_bgu not drawn yet (st_bpk) -> CF=0 AL = it (the
+; row's pick, the walk skipped); CF=1 the walk's. Keeps all but AX
+st_bgr:
+    mov al, [st_br]
+    inc ax
+    cmp al, [st_bq]
+    jne .no
+    mov al, [st_bgu]
+    cmp al, 0FFh
+    je .no
+    push bx
+    mov bl, [st_bpn]
+    xor bh, bh
+.c:
+    dec bx
+    js .y
+    cmp al, [st_bpk + bx]
+    jne .c
+    pop bx
+.no:
+    stc
+    ret
+.y:
+    pop bx
+    clc
     ret
 
 ; st_bmref - (24.9.1) ES:DI -> a station run record -> ES:DI its byte of
@@ -3770,6 +3858,8 @@ st_bor:     times 3 db 0        ;   (24.9.1) each offer's DRAW row (0..2),
 st_bpk:     times 3 db 0        ;   the headers drawn (shown or not),
 st_bpn:     db 0                ;   their count,
 st_bmk:     db 0                ;   the station's taken rows
+st_bgk:     db 0FFh             ;   (23.18.7) 0: the guaranteed meeting's arm here
+st_bgu:     db 0FFh             ;   ...and its header (0FFh none)
 st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
 st_s_bnone: db '-', 0
 st_s_dhere: db 'IN THIS SYSTEM', 0  ; (24.9.2: {Dn})

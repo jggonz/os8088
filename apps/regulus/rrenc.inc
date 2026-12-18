@@ -1152,9 +1152,12 @@ ne_lane:
     call ne_mlane                   ; (24.7) the log's lanes
     mov bl, [NV + NVB_HERE]
     mov [NE_LAST], bl
+    call ne_pg                      ; (23.18.7) THE GUARANTEED MEETING first:
+    jnc .pg                         ; it replaces the gate's own roll
     mov al, 1
     call ne_entry
     jc ne_check.x
+.pg:
     mov bl, [NE_I]
 ;   (falls into ne_fire)
 
@@ -1353,6 +1356,93 @@ ne_fire:
     mov [NE_HDIR + 4], ax
     jmp nv_lnone
 .x:
+    ret
+
+; ne_pg - (REGULUS-SPEC 23.18.7, rrenc.pg_lane) THE GUARANTEED MEETING at
+; a lane's arrival: RRRN_PGUAR PENDING (1..31, D) and RRRN_NODE D lanes from
+; REGULUS -> CF=0 AL = the first record of THE POOL that is a MEETING's
+; ARRIVE (ERS_PILOT, not PLACED) of a pilot not met this run (RRRN_PMEET),
+; to fire at the gate arrived through (NE_I = HERE, NE_MPEND none), and
+; RRRN_PGUAR = RRPG_USED | the node. CF=1 none: no such record - the
+; BOARD's arm (RRPG_USED | RRPG_BOARD | the node) where the system has a
+; station, else D - 1 (the next system a lane nearer), spent (RRPG_USED |
+; the node) at D 1; not D's system, or no pool: nothing moves. DS = STATE,
+; ES = ours. Clobbers AX BX CX DX SI DI
+ne_pg:
+    mov al, [RN + RRRN_PGUAR]
+    dec ax                          ; (1..31 PENDING: 0..30)
+    cmp al, RRPG_NODE
+    jae .no
+    mov al, [RN + RRRN_GAL + 2]
+    MSCALL in_hops                  ; in_dist: the lanes from REGULUS
+    mov bl, [RN + RRRN_NODE]
+    xor bh, bh
+    mov al, [es:in_dist + bx]
+    cmp al, [RN + RRRN_PGUAR]
+    jne .no
+    call ne_pool
+    jc .no
+    xor cx, cx                      ; CX the pool index
+.l:
+    push es
+    mov es, [NE_ESEG]
+    cmp cx, [es:EH_NPOOL]
+    jae .m
+    mov al, cl
+    call ne_rec                     ; ES:SI the record, BX its set
+    mov al, [es:si + ER_TRIG]
+    and al, 7 | EF_PLACED
+    cmp al, TRIG_ARRIVE
+    jne .n
+    test byte [es:si + ER_SPAWN], ERS_PILOT
+    jz .n
+    push cx
+    mov al, [es:bx + 7]             ; (the set's card: ne_fire's)
+    mov cl, MEET_SHIFT
+    shr al, cl
+    mov cl, al
+    mov al, 1
+    shl al, cl
+    pop cx
+    test al, [RN + RRRN_PMEET]
+    jz .f
+.n:
+    pop es
+    inc cx
+    jmp short .l
+.f:
+    pop es
+    mov al, RRPG_USED
+    call .set
+    mov al, [NV + NVB_HERE]
+    mov [NE_I], al
+    mov byte [NE_MPEND], 0FFh
+    xchg ax, cx                     ; (CF=0: the OR in .set)
+    ret
+.m:
+    pop es
+    mov al, RRPG_USED | RRPG_BOARD  ; THE BOARD's arm: a station here
+    mov si, SY + 16 + 5
+    mov cl, [SY + 3]
+    xor ch, ch
+    jcxz .ns
+.st:
+    cmp byte [si], NVK_STATION
+    je .s
+    add si, 16
+    loop .st
+.ns:
+    mov al, RRPG_USED               ; none: a lane nearer, or spent at 1
+    dec byte [RN + RRRN_PGUAR]
+    jnz .no
+.s:
+    call .set
+.no:
+    stc
+    ret
+.set:
+    or al, [RN + RRRN_NODE]
+    mov [RN + RRRN_PGUAR], al
     ret
 
 ; ne_scale - (REGULUS-SPEC 23.16.1-2; rrenc.scale_value) AX = a record's

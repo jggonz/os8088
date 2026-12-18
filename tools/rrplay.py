@@ -758,6 +758,11 @@ class Run(object):
                         sites=bytearray(self.blk[SH.run3_at('run_sites'):SH.run3_at('run_sites') + 80]),
                         here=self.g['home'], rec=bytearray(rec))
         self.msn.con = SH.has_perk(self.blk, SH.PK_CON)
+        self.pguar = self.blk[SH.run3_at('run_pguar')]     # (23.18.7) the guaranteed meeting
+        if self.knobs.get('pg', 1) == 0:                    # (the knob: the run before it)
+            self.pguar = self.blk[SH.run3_at('run_pguar')] = 0
+        self.pmeet = 0                  # (23.18) RRRN_PMEET: the pilots met this run
+        self.meets = []                 # ...each meeting had: (node, card, 'enc'|'msn', guaranteed)
         self.mlog = []                  # the missions' story: (event, name, detail)
         self.mpay = 0
         self.node, self.prev = self.g['home'], None
@@ -1358,6 +1363,13 @@ class Run(object):
             self.intel = list(c['intel'])
         if c.get('msn') is not None:
             self.msn_out(c['msn'])
+        new = c.get('pmeet', 0) & ~self.pmeet   # (23.18) `unlock`: the card MET
+        if new:
+            self.pmeet |= new
+            for card in range(1, 8):
+                if new >> card & 1:
+                    self.meets.append((self.node, card, kind, bool(c.get('pg'))))
+                    self.used['pilot_met'] += 1
 
     def run_talk(self, kind, ways, apply=True):
         """The policy picks a way (on_talk) -> the way (applied) or None"""
@@ -1486,7 +1498,7 @@ class Run(object):
         """(28.12) a settled planet: the trade model's own test"""
         return SH.settled_sys(bytes(self.sync()), self.system(self.node)[1], poi)
 
-    def fire_record(self, pi, poi):
+    def fire_record(self, pi, poi, pg=False):
         """THE FIRE of pool record `pi` at POI `poi` (23.5, 23.16): its V0 and
         V1 (rrenc.fire_values, the standing's nudge), its spawn
         (fire_spawn: a HOLD turned HOSTILE by a bad standing), its talk
@@ -1494,6 +1506,10 @@ class Run(object):
         ship fought when it comes to that (SP_FIGHT, or the talk's 'fight')"""
         import rrenc as E
         r = self.pool[pi]
+        if r.get('pilot') and E.fire_quiet(E.ERS_PILOT, (E.set_card(r['set']) << E.MEET_SHIFT),
+                                           self.pmeet):
+            self.used['meet_quiet'] += 1    # (23.18: a pilot met already - nothing)
+            return
         sy, _ = self.system(self.node)
         nd = self.g['nodes'][self.node]
         holder = nd['faction']
@@ -1507,7 +1523,7 @@ class Run(object):
         out = None
         if not host and r.get('node', 0xFF) != 0xFF:
             ways = talk_ways(r['node'], None, self.talk_ctx(False, v=[v0, v1], sfac=fac if fac <= 6 else 0,
-                                                              spk=2),
+                                                              spk=2, pg=pg),
                              nodes=enc_nodes(r['set'], r['chunk']), share=(self.g,))
             w = self.run_talk('event', ways)
             out = w and w['outcome']
@@ -1855,6 +1871,28 @@ class Run(object):
         self.vmap[node] = self.vmap.get(node, 0) | (1 << self.here)     # (the entry gate: no roll)
         self.P = list(N.ppos(sy['pois'][self.here]))
         self.arrive()
+        if self.end is None:
+            self.pg_lane()
+
+    def pg_lane(self):
+        """(REGULUS-SPEC 23.18.7) THE GUARANTEED MEETING at a lane's arrival
+        (NAV's ne_pg, rrenc.pg_lane): D reached, the first meeting ARRIVE of
+        the pool of a pilot not met fires at the gate arrived through - the
+        bot's model of that gate rolls nothing else (the entry gate: no roll)
+        - or the board's arm is taken (rrmsn.Run.board)"""
+        import rrenc as E
+        if not self.pool or not 1 <= self.pguar <= 31:
+            return
+        sy, _ = self.system(self.node)
+        dist = G.hops(self.g, self.g['regulus'])[self.node]
+        st = any(p['kind'] == N.K_STATION for p in sy['pois'])
+        self.pguar, pi = E.pg_lane(self.pguar, self.node, dist, self.pool, self.pmeet, st)
+        self.blk[SH.run3_at('run_pguar')] = self.pguar
+        if self.pguar & G.PG_USED:
+            self.used['pg_board' if self.pguar & G.PG_BOARD else 'pg_used'] += 1
+        if pi is not None:
+            self.used['pg_fire'] += 1
+            self.fire_record(pi, self.here, pg=True)
 
     # --- the end ---------------------------------------------------------------
     # --- what the player has SEEN of markets (the screens, nothing hidden) -------
@@ -1929,6 +1967,7 @@ class Run(object):
                     picks=[SH.CATALOGUE[SH.PERK_IDS[p - 1]]['name'] for p in self.picks if p],
                     jlevel=self.jlevel, trade_profit=prof, salvage=self.salvage_cr,
                     msn_pay=self.mpay, mlog=self.mlog, jfl=self.jfl, jfcol=self.jfcol,
+                    pmeet=self.pmeet, meets=self.meets, pguar=self.pguar,
                     log=self.sys_log if self.trace else None)
 
 
@@ -2164,6 +2203,7 @@ class Dock(object):
         sfac = sy['pois'][self.poi].get('faction', 0)
         r.msn_in()
         dry = not SH.sys_stocks(SH.record_sold(r.system(r.node)[1], r.tbl, r.node), r.home())
+        r.msn.pguar, r.msn.pmeet = r.pguar, r.pmeet     # (23.18.7: the board's arm)
         offers = r.msn.board(r.node, self.poi, sfac, dry)
         r.msn_out()
         out = []
@@ -3257,6 +3297,7 @@ KNOBS = {
     'sites': (None, '0: the systems carry no SITES (run-level; 1 as shipped)'),
     'danger_scale': (None, 'x every zone\'s and system\'s interdiction danger (run-level)'),
     'credits_add': (None, '+ CR at the run\'s start (run-level)'),
+    'pg': (None, '0: no GUARANTEED MEETING (REGULUS-SPEC 23.18.7; run-level, 1 as shipped)'),
 }
 
 
