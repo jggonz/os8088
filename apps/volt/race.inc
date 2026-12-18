@@ -1,0 +1,449 @@
+; Volt Rally simulation. One fixed 18.2 Hz step, regardless of presentation.
+; DS = package. Entry points preserve BP, DS, ES, SP. No API or video calls.
+; Objects 0..3 = cars, 4 = rocket. Centers in logical pixels, +x east.
+; Heading increases clockwise in sixteenths of a turn. Hidden rocket x = 0.
+race_init:
+    xor ax,ax
+    mov bx,vr_clear
+.zero:
+    mov [bx],al
+    inc bx
+    cmp bx,vr_end
+    jb .zero
+    mov word [sx],148
+    mov word [sx+2],148
+    mov word [sx+4],134
+    mov word [sx+6],134
+    mov word [sy],36
+    mov word [sy+2],50
+    mov word [sy+4],36
+    mov word [sy+6],50
+    mov byte [place],1
+    mov byte [ammo],5
+    mov word [lap],0101h
+    mov word [lap+2],0101h
+    mov word [vr_path],vr_dock
+    mov word [vr_mask],vr_road
+    cmp byte [course],0
+    je .done
+    mov word [vr_path],vr_ridge
+    add word [vr_mask],500
+.done:
+    ret
+
+race_tick:
+    cmp byte [finished],0
+    jne .done
+    inc byte [vr_clock]
+    xor si,si
+    xor di,di
+.car:
+    call vr_drive
+    call vr_gate
+    inc si
+    add di,2
+    cmp si,4
+    jb .car
+    cmp byte [vr_bump],0
+    je .combat
+    dec byte [vr_bump]
+.combat:
+    call vr_combat
+    ; Compare completed laps and ordered gates, then distance to the next
+    ; target. Finishers stay ahead even as they drive a cooldown lap.
+    mov byte [place],1
+    mov si,3
+.rank:
+    mov al,[lap+si]
+    cmp al,[lap]
+    ja .ahead
+    jb .behind
+    cmp al,4
+    je .ahead
+    mov al,[vr_next+si]
+    cmp al,[vr_next]
+    ja .ahead
+    jb .behind
+    mov bx,si
+    shl bx,1
+    mov ax,[vr_dist+bx]
+    cmp ax,[vr_dist]
+    jae .behind
+.ahead:
+    inc byte [place]
+.behind:
+    dec si
+    jnz .rank
+    cmp byte [lap],4
+    jb .done
+    dec byte [lap]
+    mov byte [finished],1
+.done:
+    ret
+
+; SI = car, DI = twice car. Gates are visited in order, including both
+; sides of the hairpin. The final gate requires an eastbound crossing.
+vr_target:
+    xor bx,bx
+    mov bl,[vr_next+si]
+    add bx,[vr_path]
+    mov ax,[bx]
+    mov dx,[bx+2]
+    sub ax,[sx+di]
+    sub dx,[sy+di]
+    ret
+
+vr_gate:
+    call vr_target
+    mov cx,ax
+    or ax,ax
+    jns .posx
+    neg ax
+.posx:
+    or dx,dx
+    jns .posy
+    neg dx
+.posy:
+    mov [vr_dist+di],ax
+    add [vr_dist+di],dx
+    cmp word [bx+4],0
+    je .line
+    mov cx,24
+    or si,si
+    jnz .narrow
+    test byte [controls],32
+    jz .gate
+.narrow:
+    mov cx,10
+.gate:
+    cmp ax,cx
+    ja .ret
+    cmp dx,cx
+    ja .ret
+    add byte [vr_next+si],4
+.ret:
+    ret
+.line:
+    cmp dx,19
+    ja .ret
+    or cx,cx
+    jg .ret
+    cmp word [vr_before+di],160
+    jae .ret
+    cmp byte [lap+si],4
+    je .again
+    inc byte [lap+si]
+.again:
+    mov byte [vr_next+si],0
+    or si,si
+    jnz .ret
+    mov byte [ammo],5
+    mov byte [sfx],3
+    ret
+
+vr_drive:
+    mov ax,[sx+di]
+    mov [vr_before+di],ax
+    cmp byte [vr_stun+si],0
+    je .active
+    dec byte [vr_stun+si]
+    ret
+.active:
+    or si,si
+    jnz .auto
+    mov al,[controls]
+    test al,32
+    jnz .auto
+    cmp byte [vr_lock],0
+    je .turn
+    dec byte [vr_lock]
+    jmp .pedals
+.turn:
+    test al,12
+    jz .pedals
+    mov byte [vr_lock],1
+    test al,4
+    jz .right
+    dec byte [heading]
+    jmp .wrap
+.right:
+    inc byte [heading]
+.wrap:
+    and byte [heading],15
+.pedals:
+    test al,2
+    jnz .brake
+    test al,1
+    jnz .gas
+    test byte [vr_clock],1
+    jnz .limit
+    cmp byte [vr_speed],0
+    je .limit
+    dec byte [vr_speed]
+    jmp .limit
+.brake:
+    sub byte [vr_speed],2
+    jnc .limit
+    mov byte [vr_speed],0
+    jmp .limit
+.auto:
+    call vr_steer
+.gas:
+    mov al,[vr_max+si]
+    cmp [vr_speed+si],al
+    jae .limit
+    add byte [vr_speed+si],2
+.limit:
+    ; Sample one 4x4 ground cell. A verge caps traction and top speed.
+    mov ax,[sy+di]
+    shr ax,1
+    shr ax,1
+    shl ax,1
+    mov bx,ax
+    shl ax,1
+    shl ax,1
+    add bx,ax
+    add bx,[vr_mask]
+    mov ax,[sx+di]
+    mov cl,5
+    shr ax,cl
+    add bx,ax
+    mov cl,[sx+di]
+    shr cl,1
+    shr cl,1
+    and cl,7
+    mov al,80h
+    shr al,cl
+    test [bx],al
+    jnz .move
+    cmp byte [vr_speed+si],12
+    jbe .move
+    mov byte [vr_speed+si],12
+.move:
+    mov cl,[vr_speed+si]
+    call vr_vector
+    ; Player tyres shed half of the old velocity each tick.
+    or si,si
+    jnz .go
+    or cl,cl
+    jnz .drift
+    ; At rest, discard residue. Arithmetic shifts alone keep -1 forever.
+    mov [vr_vx],ax
+    mov [vr_vy],dx
+    ret
+.drift:
+    add ax,[vr_vx]
+    sar ax,1
+    mov [vr_vx],ax
+    add dx,[vr_vy]
+    sar dx,1
+    mov [vr_vy],dx
+.go:
+    call vr_move
+    jnc .done
+    mov byte [vr_speed+si],0
+.done:
+    ret
+
+; Signed 8.8 displacement in AX,DX. The sprite extents always fit the playfield.
+vr_vector:
+    xor bx,bx
+    mov bl,[heading+si]
+    mov al,[vr_sin+bx]
+    imul cl
+    mov dx,ax
+    mov al,[vr_sin+4+bx]
+    imul cl
+    ret
+
+vr_move:
+    add [vr_fx+si],al
+    mov al,ah
+    cbw
+    adc ax,[sx+di]
+    cmp ax,8
+    jb .edge
+    cmp ax,311
+    ja .edge
+    mov [sx+di],ax
+    add [vr_fy+si],dl
+    mov al,dh
+    cbw
+    adc ax,[sy+di]
+    cmp ax,22
+    jb .edge
+    cmp ax,193
+    ja .edge
+    mov [sy+di],ax
+    clc
+    ret
+.edge:
+    stc
+    ret
+
+; Aim along one of sixteen headings. Delay changing aim until near each apex,
+; independently of the wider gates used for scoring. Each driver has a
+; lane offset to keep the cars from converging into one sprite.
+vr_steer:
+    call vr_target
+    cmp word [bx+4],0
+    jne .offset
+    add ax,16
+.offset:
+    add dx,[vr_lane+di]
+    xor cx,cx
+    or ax,ax
+    jns .east
+    neg ax
+    or cl,1
+.east:
+    or dx,dx
+    jns .south
+    neg dx
+    or cl,2
+.south:
+    cmp ax,dx
+    jae .wide
+    xchg ax,dx
+    or cl,4
+.wide:
+    mov bx,cx
+    ; Ratio of small:large determines the nearest 22.5 degree spoke.
+    mov cl,3
+    shl dx,cl
+    mov cx,ax
+    shl ax,1
+    add ax,cx
+    shl ax,1
+    cmp dx,ax
+    jae .diag
+    shr ax,1
+    shr ax,1
+    cmp dx,ax
+    jb .set
+    add bx,8
+    jmp .set
+.diag:
+    add bx,16
+.set:
+    mov al,[vr_spoke+bx]
+    mov [heading+si],al
+    ret
+
+; Contact within a car length costs the faster car speed. A bolt hits
+; one rival, stopping it for just over a second. Hold fire to repeat.
+vr_combat:
+    cmp word [sx+8],0
+    jne .fly
+    test byte [controls],16
+    jz .bumper
+    cmp byte [ammo],0
+    je .bumper
+    dec byte [ammo]
+    mov byte [sfx],2
+    mov ax,[sx]
+    mov [sx+8],ax
+    mov ax,[sy]
+    mov [sy+8],ax
+    mov al,[heading]
+    mov [heading+4],al
+    mov byte [vr_range],21
+.fly:
+    dec byte [vr_range]
+    jz .expire
+    mov si,4
+    mov di,8
+    mov cl,96
+    call vr_vector
+    call vr_move
+    jnc .bumper
+.expire:
+    mov word [sx+8],0
+.bumper:
+    mov si,3
+    mov di,6
+.rival:
+    cmp byte [vr_stun+si],0
+    jne .next
+    cmp word [sx+8],0
+    je .body
+    mov bx,8
+    call vr_touch
+    ja .body
+    mov byte [vr_stun+si],22
+    mov byte [vr_speed+si],0
+    mov word [sx+8],0
+    mov byte [sfx],5
+    jmp .next
+.body:
+    cmp byte [vr_bump],0
+    jne .next
+    xor bx,bx
+    call vr_touch
+    ja .next
+    mov byte [vr_bump],16
+    mov byte [sfx],1
+    mov al,[vr_speed+si]
+    cmp al,[vr_speed]
+    ja .slow_ai
+    cmp byte [vr_speed],8
+    jbe .next
+    mov byte [vr_speed],8
+    jmp .next
+.slow_ai:
+    cmp al,8
+    jbe .next
+    mov byte [vr_speed+si],8
+.next:
+    sub di,2
+    dec si
+    jnz .rival
+    ret
+vr_touch:
+    mov ax,[sx+bx]
+    sub ax,[sx+di]
+    add ax,7
+    cmp ax,14
+    ja .ret
+    mov ax,[sy+bx]
+    sub ax,[sy+di]
+    add ax,6
+    cmp ax,12
+.ret:
+    ret
+
+vr_sin db 0,6,11,15,16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6,0,6,11,15
+vr_spoke db 0,8,0,8,4,4,12,12
+         db 1,7,15,9,3,5,13,11
+         db 2,6,14,10,2,6,14,10
+vr_lane dw -5,6,-2,2
+vr_max db 56,42,38,36
+vr_dock dw 250,43,284,74,284,143,246,172,76,172,36,136,36,80,76,43,160,43,0
+vr_ridge dw 250,43,284,74,284,143,246,172,207,172,167,117,126,117,76,172,36,136,36,80,76,43,160,43,0
+vr_road incbin "apps/volt/art/roads.bin"
+
+vr_clear:
+sx times 5 dw 0
+sy times 5 dw 0
+heading times 5 db 0
+lap times 4 db 0
+place db 0
+ammo db 0
+finished db 0
+sfx db 0
+vr_clock db 0
+vr_bump db 0
+vr_lock db 0
+vr_speed times 4 db 0
+vr_next times 4 db 0
+vr_stun times 4 db 0
+vr_fx times 5 db 0
+vr_fy times 5 db 0
+vr_dist times 4 dw 0
+vr_before times 4 dw 0
+vr_range db 0
+vr_path dw 0
+vr_mask dw 0
+vr_vx dw 0
+vr_vy dw 0
+vr_end:

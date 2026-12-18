@@ -3844,6 +3844,10 @@ SOAK = [
         "play on to the end with the same digest at every revision",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/byteopoly.img", "build/os8088.img")),
+    Row("voltphysics", "soak", py("tests/voltphysics.py"), 0.15,
+        "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
+        "lap gates and three-lap finishes on both circuits",
+        needs=("nasm", "unicorn")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,
         "WireBall 8088 physics: center/end contact, paddle motion, ball extent, "
         "rally acceleration, swept end contact and remaining substep motion (SPEC.md 109)",
