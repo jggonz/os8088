@@ -10,25 +10,28 @@ race_init:
     inc bx
     cmp bx,vr_end
     jb .zero
-    mov word [sx],148
-    mov word [sx+2],148
-    mov word [sx+4],134
-    mov word [sx+6],134
-    mov word [sy],36
-    mov word [sy+2],50
-    mov word [sy+4],36
-    mov word [sy+6],50
+    ; The same eastbound grid and finish stripe on all four maps.
+    mov word [sx],300
+    mov word [sx+2],300
+    mov word [sx+4],272
+    mov word [sx+6],272
+    mov word [sy],101
+    mov word [sy+2],123
+    mov word [sy+4],101
+    mov word [sy+6],123
     mov byte [place],1
     mov byte [ammo],5
     mov word [lap],0101h
     mov word [lap+2],0101h
-    mov word [vr_path],vr_dock
-    mov word [vr_mask],vr_road
-    cmp byte [course],0
-    je .done
-    mov word [vr_path],vr_ridge
-    add word [vr_mask],500
-.done:
+    xor bx,bx
+    mov bl,[course]
+    shl bx,1
+    mov ax,[vr_paths+bx]
+    mov [vr_path],ax
+    mov ax,96*64/2
+    mul bx
+    add ax,world_maps
+    mov [vr_map],ax
     ret
 
 race_tick:
@@ -108,13 +111,13 @@ vr_gate:
     add [vr_dist+di],dx
     cmp word [bx+4],0
     je .line
-    mov cx,24
+    mov cx,42
     or si,si
     jnz .narrow
     test byte [controls],32
     jz .gate
 .narrow:
-    mov cx,10
+    mov cx,16
 .gate:
     cmp ax,cx
     ja .ret
@@ -124,11 +127,11 @@ vr_gate:
 .ret:
     ret
 .line:
-    cmp dx,19
+    cmp dx,40
     ja .ret
     or cx,cx
     jg .ret
-    cmp word [vr_before+di],160
+    cmp word [vr_before+di],320
     jae .ret
     cmp byte [lap+si],4
     je .again
@@ -144,10 +147,23 @@ vr_gate:
 vr_drive:
     mov ax,[sx+di]
     mov [vr_before+di],ax
+    cmp byte [altitude+si],0
+    jne .air
     cmp byte [vr_stun+si],0
     je .active
     dec byte [vr_stun+si]
     ret
+    ; Preserve takeoff velocity and heading in flight. The launch impulse
+    ; varies with speed. Gravity takes half a pixel/tick off it each step.
+.air:
+    call vr_flight
+    or si,si
+    jnz .ai_flight
+    mov ax,[vr_vx]
+    mov dx,[vr_vy]
+    jmp .go
+.ai_flight:
+    jmp .move
 .active:
     or si,si
     jnz .auto
@@ -182,7 +198,7 @@ vr_drive:
     dec byte [vr_speed]
     jmp .limit
 .brake:
-    sub byte [vr_speed],2
+    sub byte [vr_speed],4
     jnc .limit
     mov byte [vr_speed],0
     jmp .limit
@@ -192,33 +208,47 @@ vr_drive:
     mov al,[vr_max+si]
     cmp [vr_speed+si],al
     jae .limit
-    add byte [vr_speed+si],2
+    add byte [vr_speed+si],3
+    cmp [vr_speed+si],al
+    jbe .limit
+    mov [vr_speed+si],al
 .limit:
-    ; Sample one 4x4 ground cell. A verge caps traction and top speed.
+    ; Rendering and grip sample the very same 8x8 tile. Row*96 is
+    ; (world_y & ~7) * 12, computed without MUL on the 8088.
     mov ax,[sy+di]
-    shr ax,1
-    shr ax,1
+    and ax,0fff8h
+    shl ax,1
     shl ax,1
     mov bx,ax
     shl ax,1
-    shl ax,1
     add bx,ax
-    add bx,[vr_mask]
+    add bx,[vr_map]
     mov ax,[sx+di]
-    mov cl,5
+    mov cl,3
     shr ax,cl
     add bx,ax
-    mov cl,[sx+di]
-    shr cl,1
-    shr cl,1
-    and cl,7
-    mov al,80h
+    mov al,[bx]
+    cmp al,120
+    jb .move
+    cmp al,128
+    jae .verge
+    ; 3 px/tick is the minimum takeoff speed. Velocity is in quarters
+    ; of a pixel, 8..13. The largest apex is 49/4 pixels.
+    mov al,[vr_speed+si]
+    cmp al,48
+    jb .move
     shr al,cl
-    test [bx],al
+    add al,2
+    mov [vr_lift+si],al
+    call vr_flight
+    or si,si
     jnz .move
-    cmp byte [vr_speed+si],12
+    mov byte [sfx],6
+    jmp .move
+.verge:
+    cmp byte [vr_speed+si],16
     jbe .move
-    mov byte [vr_speed+si],12
+    mov byte [vr_speed+si],16
 .move:
     mov cl,[vr_speed+si]
     call vr_vector
@@ -245,6 +275,19 @@ vr_drive:
 .done:
     ret
 
+vr_flight:
+    mov al,[vr_lift+si]
+    sub byte [vr_lift+si],2
+    add al,[vr_z+si]
+    jg .above
+    xor al,al
+.above:
+    mov [vr_z+si],al
+    shr al,1
+    shr al,1
+    mov [altitude+si],al
+    ret
+
 ; Signed 8.8 displacement in AX,DX. The sprite extents always fit the playfield.
 vr_vector:
     xor bx,bx
@@ -261,18 +304,18 @@ vr_move:
     mov al,ah
     cbw
     adc ax,[sx+di]
-    cmp ax,8
+    cmp ax,16
     jb .edge
-    cmp ax,311
+    cmp ax,751
     ja .edge
     mov [sx+di],ax
     add [vr_fy+si],dl
     mov al,dh
     cbw
     adc ax,[sy+di]
-    cmp ax,22
+    cmp ax,36
     jb .edge
-    cmp ax,193
+    cmp ax,495
     ja .edge
     mov [sy+di],ax
     clc
@@ -335,6 +378,8 @@ vr_steer:
 vr_combat:
     cmp word [sx+8],0
     jne .fly
+    cmp byte [altitude],0
+    jne .bumper
     test byte [controls],16
     jz .bumper
     cmp byte [ammo],0
@@ -353,7 +398,7 @@ vr_combat:
     jz .expire
     mov si,4
     mov di,8
-    mov cl,96
+    mov cl,124
     call vr_vector
     call vr_move
     jnc .bumper
@@ -363,6 +408,8 @@ vr_combat:
     mov si,3
     mov di,6
 .rival:
+    cmp byte [altitude+si],0
+    jne .next
     cmp byte [vr_stun+si],0
     jne .next
     cmp word [sx+8],0
@@ -376,6 +423,8 @@ vr_combat:
     mov byte [sfx],5
     jmp .next
 .body:
+    cmp byte [altitude],0
+    jne .next
     cmp byte [vr_bump],0
     jne .next
     xor bx,bx
@@ -402,13 +451,13 @@ vr_combat:
 vr_touch:
     mov ax,[sx+bx]
     sub ax,[sx+di]
-    add ax,7
-    cmp ax,14
+    add ax,12
+    cmp ax,24
     ja .ret
     mov ax,[sy+bx]
     sub ax,[sy+di]
-    add ax,6
-    cmp ax,12
+    add ax,10
+    cmp ax,20
 .ret:
     ret
 
@@ -416,11 +465,9 @@ vr_sin db 0,6,11,15,16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6,0,6,11,15
 vr_spoke db 0,8,0,8,4,4,12,12
          db 1,7,15,9,3,5,13,11
          db 2,6,14,10,2,6,14,10
-vr_lane dw -5,6,-2,2
-vr_max db 56,42,38,36
-vr_dock dw 250,43,284,74,284,143,246,172,76,172,36,136,36,80,76,43,160,43,0
-vr_ridge dw 250,43,284,74,284,143,246,172,207,172,167,117,126,117,76,172,36,136,36,80,76,43,160,43,0
-vr_road incbin "apps/volt/art/roads.bin"
+vr_lane dw -10,10,-4,4
+vr_max db 90,78,74,70
+%include "volt/art/world.inc"
 
 vr_clear:
 sx times 5 dw 0
@@ -437,13 +484,16 @@ vr_lock db 0
 vr_speed times 4 db 0
 vr_next times 4 db 0
 vr_stun times 4 db 0
+vr_z times 4 db 0
+vr_lift times 4 db 0
+altitude times 5 db 0
 vr_fx times 5 db 0
 vr_fy times 5 db 0
 vr_dist times 4 dw 0
 vr_before times 4 dw 0
 vr_range db 0
 vr_path dw 0
-vr_mask dw 0
+vr_map dw 0
 vr_vx dw 0
 vr_vy dw 0
 vr_end:

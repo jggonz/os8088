@@ -87,6 +87,7 @@ launch:
     xor cx,cx
     call fsxw_pick
     jc .failed
+    mov [adapter],dl
     mov ax,fullscreen
     call OSAPI_FSX_RUN
     jnc .done
@@ -134,6 +135,8 @@ fullscreen:
     ret
 
 page_zero:
+    mov word [origin],0
+    call set_start
     mov word [page_base],0
     cmp word [page_flip],0
     je .done
@@ -179,30 +182,36 @@ quit:
 .menu:
     cmp al,9
     jne .start
-    xor byte [course],1
+    call next_course
     jmp title
 .start:
     mov byte [demo],0
     cmp al,13
-    je start
+    jne .retry
+    cmp byte [phase],3
+    jne start
+    call next_course
+    jmp start
+.retry:
     or al,20h
+    cmp al,'r'
+    je start
     cmp al,'d'
     jne poll
     mov byte [demo],32
+    jmp start
+next_course:
+    inc byte [course]
+    and byte [course],3
+    ret
 start:
     call race_init
     mov byte [phase],1
     mov word [frames],0
     mov word [steps],0
     mov word [page_base],0
-    mov word [hud_valid],0
-    call paint_track
-    cmp word [page_flip],0
-    je .ready
-    mov word [page_base],8000h
-    call paint_track
-    mov word [page_base],0
-.ready:
+    call scroll_reset
+    call paint_palette
     call present
     call reset_clock
     jmp idle
@@ -292,12 +301,13 @@ present:
     mov al,FSXW_VSYNC
     call OSAPI_FSX_WAIT
 .draw:
-    call erase_sprites
+    call follow
     call paint_sprites
     call draw_hud
     inc word [frames]
     cmp word [page_flip],0
     je .done
+    call set_start
     mov ax,[page_base]
     rol ax,1
     call OSAPI_FSX_PAGE
@@ -322,6 +332,7 @@ pending db 0
 %include "os88fsxw.inc"
 %include "os88alt.inc"
 %include "volt/race.inc"
+%include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
     OS88_IMAGE_END
