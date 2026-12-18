@@ -168,12 +168,12 @@ garage_portrait:
     push ds
     mov ds,[portrait_seg]
     mov dx,52
-.row:
+.vga_row:
     mov cx,72
     rep movsw
     add di,320-144
     dec dx
-    jnz .row
+    jnz .vga_row
     pop ds
 %else
     ; Double the 56-dot profile in both axes. Hercules doubles again

@@ -61,7 +61,7 @@ and [art sources](../../apps/volt/art/README.md).
 - [x] Ship Ferry Point as an optional .VRC beside any edition. Verify a
   program and a data-only archive with a common VOLT home for The Wire.
   Test a missing course, invalid input and cycling multiple downloads.
-- [ ] Record gameplay, compare guest frames with the previous build and
+- [x] Record gameplay, compare guest frames with the previous build and
   run voltphysics, voltscroll, voltcga, volt640, voltherc and voltmega,
   budget-check and the full gate.
 
@@ -70,3 +70,11 @@ the driveable map first, then author a themed scene against the same
 coordinates. Review the moving viewport on each display before starting
 the next course. The night warehouses and a desert ford with two routes
 are future briefs. The latter needs separate wet grip and gate rules.
+
+
+The [guest captures and results](../HOW-VOLT-WAS-BUILT.md#driving-ferry-point)
+include all four adapters. All seven targeted rows and the four kernel
+budgets passed. The full gate had 78 passes, one stack analysis finding
+and five skips for missing C and PageDesk prerequisites. Distinguishing
+the VGA portrait loop from the XT loop by name cleared the finding on
+rerun without changing any of the four assembled programs.
