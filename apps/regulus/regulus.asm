@@ -1148,12 +1148,12 @@ rr_run:
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
     call rr_mcall
-    mov al, [rr_tapn]
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG   ; (no debugger: no tap, and
+    jz .nt                      ; its number is not counted - DBG comes and
+    mov al, [rr_tapn]           ; goes between frames, never inside a list)
     or al, al
     jz .nt
     inc byte [rr_tapn]
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
-    jz .nt
     mov si, [rr_lp]             ; AH = the stage just run: slot << 4 | verb
     mov ah, [si - 2]
     mov cl, 4
@@ -1375,13 +1375,13 @@ rr_input:
     mov di, rr_kmap
     call OSAPI_KEY_MAP          ; (kern_small refuses it, and never gets here)
     xor dx, dx
-    xor bh, bh
+    mov bx, rr_kmap
     mov si, rr_keys
     mov cx, RR_NHELD
 .k:
     lodsw                       ; AL = the key's byte in the map, AH = its bit
-    mov bl, al
-    test [rr_kmap + bx], ah
+    xlat                        ; (the map's byte: a byte of code for four)
+    test al, ah
     lodsw                       ; AX = its bit in the input word
     jz .n
     or dx, ax
@@ -3952,7 +3952,8 @@ rr_mcall:
 %endif
     push ds
     push cs
-    push word [rr_mretv]
+    mov bp, rr_mret             ; (an offset: no word of memory read for it)
+    push bp
     mov bp, ax                  ; (the verb's AX)
     mov al, bh
     cbw
@@ -3989,7 +3990,6 @@ rr_mret:
 %endif
     cld
     ret
-rr_mretv:   dw rr_mret
 
 ; =============================================================================
 ; rr_svc - THE SERVICE ENTRY (far; a module's RR_SVC). AH = an RRSV_*, the

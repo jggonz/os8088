@@ -99,11 +99,25 @@ RP_CFAIL    equ RP_CFC
     inc di
 %endmacro
 
+; A PANEL IS ONE INTERLEAVE'S (vid_panel: no panel unless vid_fast, and the
+; art's stride the mode's), so in a build of one format the wrap and the way
+; back are CONSTANTS - Hercules' four banks of 90 (an offset under 8000h: the
+; wrap is the sign), the CGA's two of 80 - and no word of memory a row (the
+; frame-rate pass, 2026-12-18: a row of text 215 -> 140 cycles on the CGA)
 %macro VNEXT 0                      ; DI = a card offset -> the same column
     add di, 2000h                   ; one line down: the next bank, and from
-    cmp di, [vid_wrap]              ; the last bank the first bank's next row
+ %ifdef VIDB_HERC                   ; the last bank the first bank's next row
+    jns %%k
+    sub di, 8000h - 90
+ %elifdef VIDB_CGA
+    cmp di, 4000h
+    jb %%k
+    sub di, 4000h - 80
+ %else
+    cmp di, [vid_wrap]
     jb %%k
     sub di, [vid_back]
+ %endif
 %%k:
 %endmacro
 
@@ -2238,6 +2252,7 @@ vid_cardxy:
 ; time down its eight rows: the 8x8 glyphs copied at INIT, opaque (ground and
 ; ink in one write). CF=1 = something changed.
 vid_text:
+    ; STKBALANCE-LOOP: VIDC pushes a glyph's four words and the row loop pops one a pair; the count is in CH
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
     mov es, [vid_dseg]
@@ -2283,10 +2298,10 @@ vid_text:
     xor ah, ah
     mov cl, 3
     shl ax, cl
+%ifdef VIDB_HERC
     call rr_glyph8                  ; SI -> the glyph (TABLES': 13.4)
 .gl:
     mov cx, 8
-%ifdef VIDB_HERC
     mov ah, [vid_hx]
     xor ah, dh
 .h:                                 ; Hercules: a byte a row
@@ -2296,23 +2311,47 @@ vid_text:
     VNEXT
     loop .h
 %else
-    mov bx, [vid_ct]                ; CGA: two, through the nibble table
+    ; CGA: the glyph's eight rows PUSHED out of TABLES (13.4), the last pair
+    ; first, and popped a pair at a time - two rows are two banks, so the
+    ; lower one is BP from the upper and a pair is a line of 80 on; a row is
+    ; its two nibbles through the combination's table and ONE word written
+    xchg ax, si
+    mov es, [rr_ctx + RRC_TABLES]
+    push word [es:si + RR_GLYPH_OFF + 6]
+    push word [es:si + RR_GLYPH_OFF + 4]
+    push word [es:si + RR_GLYPH_OFF + 2]
+    push word [es:si + RR_GLYPH_OFF]
+    mov es, [vid_dseg]
+    mov dl, dh                      ; (the INVERSE cell's byte, both rows)
+    mov bx, [vid_ct]
+    mov bp, 2000h
+    cmp di, bp
+    jb .cb
+    mov bp, 80 - 2000h              ; (from bank 1: bank 0's next line)
+.cb:
+    mov cx, 0404h                   ; CH = pairs, CL = a nibble's shift
 .cg:
-    lodsb
-    xor al, dh
+    pop ax                          ; AL = the upper row, AH = the lower
+    xor ax, dx
+    mov si, ax
     mov ah, al
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    and al, 0Fh
     xlat
-    mov [es:di], al
+    xchg al, ah
+    shr al, cl
+    xlat
+    mov [es:di], ax
+    mov ax, si
     mov al, ah
     and al, 0Fh
     xlat
-    mov [es:di + 1], al
-    VNEXT
-    loop .cg
+    xchg al, ah
+    shr al, cl
+    xlat
+    mov [es:bp + di], ax
+    add di, 80
+    dec ch
+    jnz .cg
 %endif
 .done:
     pop di
@@ -3087,24 +3126,26 @@ vid_stext:
     mov dh, ah
     call vid_sglyph                 ; SI -> its three bytes
     mov bx, [vid_ct]
-    mov cx, 3
+    mov bp, 2000h                   ; (vid_text's pairs: the lower row BP
+    cmp di, bp                      ; from the upper, a pair a line of 80)
+    jb .gb
+    mov bp, 80 - 2000h
+.gb:
+    mov cx, 0304h                   ; CH = pairs, CL = a nibble's shift
 .g:
     lodsb                           ; two rows: the high nibble, the low
     xor al, dh
     mov ah, al
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    shr al, cl
     xlat
     mov [es:di], al
-    VNEXT
     mov al, ah
     and al, 0Fh
     xlat
-    mov [es:di], al
-    VNEXT
-    loop .g
+    mov [es:bp + di], al
+    add di, 80
+    dec ch
+    jnz .g
     pop di
     pop bx
     pop si
@@ -3938,7 +3979,9 @@ vid_redo:
 ; next INIT takes the image this EXIT leaves, and INIT saves the message
 ; line's doors (vid_artld) from it - a door left patched would be saved as
 ; the door. The hit lamp's JNE and the first pass's CALL are put back too.
-    RR_GLYPH8 vid_glyph             ; (rr_glyph8: one glyph out of TABLES)
+%ifndef VIDB_CGA                    ; (VIDC's vid_text takes a glyph's rows
+    RR_GLYPH8 vid_glyph             ; itself; rr_glyph8: one glyph out of TABLES)
+%endif
 vid_rest:
     cmp byte [vid_cspk], 0
     je .d
