@@ -206,11 +206,11 @@ def mega(package, course, replay=False):
             # Read completed presentations and retain guest tick spacing.
             frames, times = [], []
             previous = self.value('frames', 2)
-            while previous < 130:
+            while self.value('steps', 2) < 130:
                 assert Q.acted(self, lambda: self.value('frames', 2) != previous,
                                what='next presentation', poll=.002)
                 previous = self.value('frames', 2)
-                times.append(round(self.value('steps', 2)*100/18.2065))
+                times.append(round(self.value('quarters', 2)*100/72.826))
                 frames.append(self.capture())
             delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [300]
             frames[0].save(BUILD / 'voltmega.gif', save_all=True, loop=0,
@@ -233,6 +233,7 @@ def mega(package, course, replay=False):
             if replay:
                 m.record()
                 return
+            first = m.value('frames', 2), m.value('steps', 2)
             x, y = m.value('cam_x', 2), m.value('cam_y', 2)
             assert m.value('course') == course and m.value('demo'), 'selected demo'
             assert Q.acted(m, lambda: m.value('altitude') >= 12,
@@ -242,6 +243,10 @@ def mega(package, course, replay=False):
                            and abs(m.value('cam_x', 2) - x) >= 48
                            and abs(m.value('cam_y', 2) - y) >= 40,
                            secs=25, what='landing and camera movement')
+            shown = m.value('frames', 2) - first[0]
+            ticks = m.value('steps', 2) - first[1]
+            print('VGA presentations', shown, 'physics steps', ticks)
+            assert shown > 2*ticks > 0, 'VGA should present between physics ticks'
             m.shot('')
             m.press('esc')
             m.press('esc')

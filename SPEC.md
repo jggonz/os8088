@@ -276608,9 +276608,11 @@ Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
 Bay. Tab cycles courses. After a finish Enter advances and R retries.
 A fast approach to a striped launch pad carries the car above traffic.
-The camera follows in 8-pixel steps. Each level is a 96×64 byte map of
-8×8 logical tiles. IDs 0..119 are track, 120..127 launch pads and the
-rest reduce grip. The AI, player and renderer share that map.
+VGA interpolates positions on a quarter-tick clock with pixel scrolling.
+XT start addresses use eight logical pixels horizontally and two vertically.
+Moving objects share an unsnapped horizontal reference on XT. Each level
+is a 96×64 byte map of 8×8 logical tiles. IDs 0..119 are track,
+120..127 launch pads and the rest reduce grip. The AI, player and renderer share that map.
 
 On native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
@@ -276619,7 +276621,7 @@ CGA keeps a 16 KB mirror in the package. Only the selected map
 is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
 64000-byte staging buffer and releases it on return from FSX. If that
 claim fails, rendering proceeds in the offered framebuffer.
-Linear VGA and emulated CGA without native wrap repaint the viewport
-when it moves. Race exit resets the start address before the title or
-desktop takes over.
+VGA clips the outer tiles to the exact viewport. Emulated CGA without
+native wrap repaints the viewport when it moves. Race exit resets the
+start address before the title or desktop takes over.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).

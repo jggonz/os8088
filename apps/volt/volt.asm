@@ -103,10 +103,15 @@ launch:
 .direct:
     pop cx
     mov bx,[window]
+    or cl,FSXF_RATE
+    mov dx,16384
+    mov di,quarter_tick
+    mov byte [armed],0
 %endif
     mov ax,fullscreen
     call OSAPI_FSX_RUN
 %ifdef PKG_MEGA
+    mov byte [armed],0
     pushf
     mov dx,[canvas]
     or dx,dx
@@ -130,6 +135,16 @@ launch:
     ret
 
 %ifdef PKG_MEGA
+; IRQ0 only publishes time. No stack use or calls inside the hook.
+quarter_tick:
+    cmp byte [armed],0
+    je .done
+    add [quarters],ax
+.done:
+    ret
+armed db 0
+quarters dw 0
+fraction dw 4
 canvas dw 0
 canvas_moved:
     mov [canvas],dx
@@ -244,40 +259,88 @@ start:
     mov word [steps],0
     mov word [page_base],0
     call scroll_reset
+%ifdef PKG_MEGA
+    mov byte [armed],1
+    call save_positions
+%endif
     call paint_palette
     call present
     call reset_clock
-    jmp idle
+    jmp poll
 reset_clock:
+%ifdef PKG_MEGA
+    mov word [fraction],4
+    mov ax,[quarters]
+%else
     call OSAPI_GET_TICKS
+%endif
     mov [last_tick],ax
     ret
 
 simulate:
     cmp byte [phase],1
     jne idle
+%ifdef PKG_MEGA
+    ; Wait only if the previous presentation finished in this same
+    ; quarter. If drawing ran long, skip directly to the latest sample.
+    mov ax,[quarters]
+    sub ax,[last_tick]
+    cmp ax,4
+    jae .tick
+    cmp ax,[fraction]
+    je .wait
+    cmp word [fraction],4
+    jne .between
+.wait:
+    mov al,FSXW_FRAME
+    call OSAPI_FSX_WAIT
+    jmp poll
+.between:
+    mov [fraction],ax
+    jmp .draw
+.tick:
+    mov dx,ax
+    and dx,3
+    mov [fraction],dx
+    shr ax,1
+    shr ax,1
+%else
     call OSAPI_GET_TICKS
     sub ax,[last_tick]
     jz idle
+%endif
     ; Cap catch-up after a stop in the debugger.
     cmp ax,4
     jbe .time
     call reset_clock
+%ifdef PKG_MEGA
+    sub word [last_tick],16
+    mov word [fraction],0
+%else
     sub word [last_tick],4
+%endif
     mov ax,4
 .time:
     mov [pending],al
     call read_controls
 .advance:
+%ifdef PKG_MEGA
+    call save_positions
+    add word [last_tick],4
+%else
+    inc word [last_tick]
+%endif
     call race_tick
     inc word [steps]
-    inc word [last_tick]
     cmp byte [finished],0
     jne .finish
     dec byte [pending]
     jnz .advance
     jmp .sound
 .finish:
+%ifdef PKG_MEGA
+    mov word [fraction],4
+%endif
     mov byte [phase],3
 .sound:
     xor cx,cx
@@ -329,17 +392,20 @@ read_controls:
     ret
 
 present:
+%ifndef PKG_MEGA
     cmp word [page_flip],0
     jne .draw
     mov al,FSXW_VSYNC
     call OSAPI_FSX_WAIT
 .draw:
-%ifdef PKG_MEGA
+%else
     cmp word [canvas],0
     je .direct
     mov es,[canvas]
     call draw_view
     mov es,[fsi+FSI_SEG]
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
     push ds
     mov ds,[canvas]
     xor si,si
@@ -349,6 +415,8 @@ present:
     pop ds
     jmp .shown
 .direct:
+    mov al,FSXW_VSYNC
+    call OSAPI_FSX_WAIT
 %endif
     call draw_view
 .shown:

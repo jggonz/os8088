@@ -1,6 +1,6 @@
 ; 8x8 logical map cells. An XT cell spans one 6845 word in each
-; bank, four character rows high. The final Hercules cell row extends
-; four physical scanlines into the spare space at the foot of the page.
+; bank, four character rows high. A partial bottom cell can extend
+; into the spare bank space or the HUD, which is always written last.
 %if MODE = FSXM_HERC
     %define COLS 45
     %define ROWS 22
@@ -17,11 +17,7 @@
     %define CGA_BUFFER 1
 %endif
 %endif
-%if MODE = FSXM_VGA13
-    %define TILE_BYTES 64
-    %define TILE_STEP 8
-    %define TILE_PITCH 2560
-%else
+%if MODE != FSXM_VGA13
     %define TILE_BYTES (8*BANKS)
     %define TILE_STEP 2
     %define TILE_PITCH (4*PITCH)
@@ -73,19 +69,203 @@ set_start:
 %endif
     ret
 
-; Follow the car with a small lead in its direction of travel.
-%macro CAMERA 6
-    ; Use the filtered velocity. Turning the wheels at rest must not
-    ; swing the whole view. Keep more of the short axis behind the car.
+%ifdef PKG_MEGA
+; Interpolate in display storage only. World state, AI and collision
+; tests always see whole physics steps, including on slow machines.
+sprite_camera equ cam_x
+previous times 10 dw 0
+previous_sub times 10 db 0
+previous_z times 5 db 0
+render_z times 5 db 0
+render_x times 5 dw 0
+render_y times 5 dw 0
+save_positions:
+    push es
+    push ds
+    pop es
+    mov si,sx
+    mov di,previous
+    mov cx,10
+    rep movsw
+    mov si,vr_fx
+    mov cx,5
+    rep movsw
+    mov si,altitude
+    mov cx,5
+    rep movsb
+    pop es
+    ret
+
+follow:
+    mov word [active],cache
+    xor si,si
+.height:
+    xor ax,ax
+    mov al,[altitude+si]
+    sub al,[previous_z+si]
+    cbw
+    imul word [fraction]
+    add ax,2
+    sar ax,1
+    sar ax,1
+    add al,[previous_z+si]
+    mov [render_z+si],al
+    inc si
+    cmp si,5
+    jb .height
+    xor si,si
+    xor bx,bx
+.sample:
+    mov ax,[sx+si]
+    cmp word [fraction],4
+    je .snap
+    ; Never interpolate a projectile from or to the hidden sentinel.
+    cmp si,8
+    je .rocket
+    cmp si,18
+    jne .blend
+.rocket:
+    cmp word [previous+8],0
+    je .snap
+    cmp word [sx+8],0
+    je .snap
+.blend:
+    ; Interpolate the small signed 8.8 displacement, preserving the
+    ; tyre fractions even when two consecutive whole pixels coincide.
+    sub ax,[previous+si]
+    mov ah,al
+    mov al,[vr_fx+bx]
+    xor cx,cx
+    mov cl,[previous_sub+bx]
+    sub ax,cx
+    imul word [fraction]
+    sar ax,1
+    sar ax,1
+    add ax,cx
+    mov al,ah
+    cbw
+    add ax,[previous+si]
+.snap:
+    mov [render_x+si],ax
+    inc bx
+    add si,2
+    cmp si,20
+    jb .sample
+    ; A fixed tracking point avoids velocity-induced camera kicks.
+    mov ax,[render_x]
+    sub ax,160
+    jns .right
+    xor ax,ax
+.right:
+    cmp ax,448
+    jbe .x
+    mov ax,448
+.x:
+    mov [cam_x],ax
+    mov ax,[render_y]
+    sub ax,104
+    jns .bottom
+    xor ax,ax
+.bottom:
+    cmp ax,312
+    jbe .y
+    mov ax,312
+.y:
+    mov [cam_y],ax
+
+; Draw exactly 320 pixels per line. The two edges together contribute
+; one tile. At a tile boundary skip the empty right edge entirely,
+; especially at the east edge of the world.
+    mov di,8*320
+    mov bx,[cam_x]
+    mov ax,bx
+    and ax,7
+    mov [cut],ax
+    mov cl,3
+    shr bx,cl
+    add bx,[vr_map]
+    mov ax,[cam_y]
+    add ax,8
+    mov dx,ax
+    and dx,7
+    shl dx,1
+    shl dx,1
+    shl dx,1
+    add dx,vp_tiles
+    and ax,-8
+    mov cx,12
+    push dx
+    mul cx
+    pop dx
+    add bx,ax
+.row:
+    xor ax,ax
+    mov al,[bx]
+    mov cl,6
+    shl ax,cl
+    mov si,ax
+    add si,dx
+    add si,[cut]
+    mov cx,8
+    sub cx,[cut]
+    rep movsb
+    mov cl,6
+    mov ch,3
+.middle:
+%assign I 1
+%rep 13
+    xor ax,ax
+    mov al,[bx+I]
+    shl ax,cl
+    mov si,ax
+    add si,dx
+    movsw
+    movsw
+    movsw
+    movsw
+%assign I I+1
+%endrep
+    add bx,13
+    dec ch
+    jnz .middle
+    sub bx,39
+    cmp word [cut],0
+    je .next
+    xor ax,ax
+    mov al,[bx+40]
+    shl ax,cl
+    mov si,ax
+    add si,dx
+    mov cx,[cut]
+    rep movsb
+.next:
+    add dx,8
+    cmp dx,vp_tiles+64
+    jb .same
+    mov dx,vp_tiles
+    add bx,96
+.same:
+    cmp di,64000
+    jb .row
+    ret
+cut dw 0
+%else
+sprite_camera dw 0
+render_z equ altitude
+render_x equ sx
+render_y equ sy
+; Screen addresses move in whole words. Track position directly so
+; steering changes cannot add a second, velocity-driven camera jump.
+tile_y dw 0
+tile_origin dw 0
+visible_rows db 0
+%macro CAMERA 5
     mov ax,[%1]
-    mov cl,%2
-    sar ax,cl
-    add ax,[%6]
-    sub ax,%3-4
+    sub ax,%2-%3/2
     jns %%positive
     xor ax,ax
 %%positive:
-    and ax,-8
+    and ax,-%3
     cmp ax,%4
     jbe %%set
     mov ax,%4
@@ -93,8 +273,14 @@ set_start:
     mov [%5],ax
 %endmacro
 follow:
-    CAMERA vr_vx,5,COLS*4,768-COLS*8,cam_x,sx
-    CAMERA vr_vy,6,ROWS*4+4,512-ROWS*8,cam_y,sy
+    ; Keep all moving objects in the same continuous coordinate
+    ; system. Only the road is quantized to a 6845 word. Otherwise
+    ; the driver oscillates from side to side on a straight.
+    CAMERA sx,COLS*4,1,768-COLS*8,sprite_camera
+    add ax,4
+    and ax,-8
+    mov [cam_x],ax
+    CAMERA sy,ROWS*4+4,2,512-ROWS*8,cam_y
     mov bx,cache
     cmp word [page_base],0
     je .first
@@ -160,21 +346,29 @@ follow:
     je .all
     cmp byte [pitch_ring],0
     je .all
-    ; The top row is always redrawn by the HUD. When scrolling up,
-    ; replace its old position and the rest of the newly visible band.
+    ; A strip can start and end within different cells. Round both
+    ; ends outwards. Only the HUD can overlap the discarded rows.
     mov ax,[delta_y]
-    mov cl,3
-    sar ax,cl
     or ax,ax
     jz .columns
     js .top
-    mov ah,ROWS
-    sub ah,al
-    mov ch,al
+    neg ax
+    add ax,[tile_y]
+    mov cl,3
+    sar ax,cl
+    add al,ROWS
+    mov ch,[visible_rows]
+    inc ch
+    sub ch,al
+    mov ah,al
     xor al,al
     jmp .band
 .top:
-    neg al
+    neg ax
+    add ax,[tile_y]
+    add ax,7
+    mov cl,3
+    shr ax,cl
     mov ch,al
     mov ax,0100h
 .band:
@@ -197,11 +391,12 @@ follow:
     xor ax,ax
 .strip:
     mov ah,1
-    mov ch,ROWS-1
+    mov ch,[visible_rows]
     jmp rectangle
 .all:
     mov ax,0100h
-    mov cx,(ROWS-1)*256+COLS
+    mov ch,[visible_rows]
+    mov cl,COLS
     jmp rectangle
 .ret:
     ret
@@ -213,6 +408,13 @@ locate:
     shr si,cl
     mov ax,dx
     mov di,dx
+    and dx,7
+    mov [tile_y],dx
+    mov byte [visible_rows],ROWS-1
+    jz .aligned
+    inc byte [visible_rows]
+.aligned:
+    and ax,-8
     mov dx,12
     mul dx
     add ax,si
@@ -228,6 +430,12 @@ locate:
     and ax,1fffh
 .linear:
     mov [origin],ax
+    mov cx,ax
+    mov ax,PITCH/2
+    mul word [tile_y]
+    sub cx,ax
+    and cx,1fffh
+    mov [tile_origin],cx
     ret
 
 ; AL,AH = column,row. CL,CH = width,height. All units are map cells.
@@ -244,13 +452,9 @@ rectangle:
     xor ah,ah
     mov dx,TILE_PITCH
     mul dx
-%if MODE = FSXM_VGA13
-    shl di,1
-    shl di,1
-%endif
     shl di,1
     add di,ax
-    add di,[origin]
+    add di,[tile_origin]
     add di,[page_base]
 .rows:
     push cx
@@ -302,15 +506,6 @@ plot_cell:
     ret
 .direct:
 %endif
-%if MODE = FSXM_VGA13
-%rep 8
-    movsw
-    movsw
-    movsw
-    movsw
-    add di,312
-%endrep
-%else
 %rep 4
     and di,9fffh
 %assign BANK 0
@@ -324,17 +519,16 @@ plot_cell:
 %endrep
     add di,PITCH
 %endrep
-%endif
     pop di
     ret
 
 %ifdef CGA_BUFFER
-; A maximum of four columns by five rows per stamp, including its shadow.
+; A maximum of three columns by five rows per stamp, including its shadow.
 ; Flush after compositing, so cells common to two cars contain both.
 shadow equ os88_image_end
 defer dw 0
 patch_end dw patches
-patches times 5*4*5 dw 0
+patches times 5*3*5 dw 0
 flush_patches:
     mov si,patches
     mov cx,[patch_end]
@@ -355,4 +549,5 @@ flush_patches:
     jmp .cell
 .done:
     ret
+%endif
 %endif

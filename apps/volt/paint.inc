@@ -45,33 +45,40 @@ paint_sprites:
     mov si,8
 .object:
     mov [obj_idx],si
-    mov ax,[sx+si]
-    sub ax,[cam_x]
+    mov ax,[render_x+si]
+    sub ax,[sprite_camera]
     sub ax,12
     cmp ax,COLS*8-24
     ja .skip
     mov [obj_x],ax
-    mov dx,[sy+si]
+    mov dx,[render_y+si]
     sub dx,[cam_y]
     sub dx,10
     cmp dx,ROWS*8-22
     ja .skip
+%ifndef PKG_MEGA
     and dx,-2
+%endif
     mov [obj_y],dx
     shr si,1
     xor bx,bx
-    mov bl,[altitude+si]
+    mov bl,[render_z+si]
+%ifndef PKG_MEGA
     and bl,0feh
+%endif
     sub dx,bx
     cmp dx,8
     jl .skip
+%ifdef PKG_MEGA
+    mov bp,bx
+%else
+    add dx,[tile_y]
     ; Record the full union of car and shadow, rounded out to tile edges.
     mov di,[obj_idx]
     shl di,1
     add di,[active]
-    mov cx,ax
-    and cx,7
-    add cx,31
+    ; Match the rounded word address used by stamp exactly.
+    add ax,4
     mov bp,bx
     mov bx,dx
     and bx,7
@@ -81,12 +88,13 @@ paint_sprites:
     shr ax,1
     shr dx,1
     shr bx,1
-    shr cx,1
 %endrep
+    mov cl,3
     mov ah,dl
     mov ch,bl
     mov [di+4],ax
     mov [di+6],cx
+%endif
     or bp,bp
     jz .body
     mov byte [obj_tint],0

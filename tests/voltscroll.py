@@ -56,6 +56,43 @@ def check(package):
     write('controls', 32, 1)
     run('race_init')
     run('scroll_reset')
+    if vga:
+        # A four-quarter eastbound move crossing an 8-pixel tile edge.
+        # Compare the clipped rows to the source map, independent of the
+        # drawing code. Exercise both ends of the horizontal viewport.
+        tiles = offsets['vp_tiles']
+        grid = word('vr_map')
+        for x, y, dx, dy in [(300, 210, 5, -4), (606, 414, 4, 3),
+                             (162, 105, -5, -3), (322, 290, -6, 4)]:
+            write('sx', x)
+            write('sy', y)
+            run('save_positions')
+            write('sx', x + dx)
+            write('sy', y + dy)
+            for q in range(5):
+                write('fraction', q)
+                run('follow')
+                left = max(0, min(448, x + dx*q//4 - 160))
+                top = max(0, min(312, y + dy*q//4 - 104))
+                assert (word('cam_x'), word('cam_y')) == (left, top)
+                for row in (8, 9, 50, 117, 198, 199):
+                    ty, line = divmod(top + row, 8)
+                    ids = cpu.mem_read(grid + 96*ty, 96)
+                    full = b''.join(cpu.mem_read(tiles + i*64 + line*8, 8) for i in ids)
+                    assert cpu.mem_read(0x20000 + row*320, 320) == full[left:left+320]
+        # With 0.75 pixels carried over, the first quarter of a
+        # 5.5-pixel step already crosses two whole pixels.
+        write('sx', 300)
+        write('vr_fx', 192, 1)
+        run('save_positions')
+        write('sx', 306)
+        write('vr_fx', 64, 1)
+        write('fraction', 1)
+        run('follow')
+        assert word('cam_x') == 142
+        print(package, 'quarter steps and clipped tile rows match the map')
+        return
+    phases = set()
     # Cover the elevated sprite footprint, both scroll directions, the wrap
     # inside a tile, and car removal as opponents go off screen.
     for t in range(295):
@@ -63,6 +100,10 @@ def check(package):
         if herc:
             write('page_base', (t & 1)*32768)
         got = draw()
+        phases.add(word('cam_y') % 8)
+        center = 180 if herc else 160
+        assert word('sprite_camera') == min(768 - 2*center, max(0, word('sx') - center))
+        assert abs(word('sprite_camera') - word('cam_x')) <= 4
         if t % 5 and not 38 <= t <= 54:
             continue
         cpu.mem_write(word('active'), b'\xff\xff')
@@ -70,6 +111,7 @@ def check(package):
         if got != fresh:
             i = next(i for i, (a,b) in enumerate(zip(got, fresh)) if a != b)
             raise AssertionError((package,t,word('cam_x'),word('cam_y'),i,got[i],fresh[i]))
+    assert phases == {0, 2, 4, 6}, phases
     print(package, 'incremental frames match fresh draws')
 
 

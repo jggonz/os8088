@@ -336,13 +336,15 @@ draw_hud:
     add bx,8
     loop .char
 %else
-    mov di,[origin]
-    add di,[page_base]
-    mov cx,COLS
+    ; Re-expand only glyphs that changed. Keep the result in bank
+    ; order, so a normal HUD scanline is just one REP MOVSW.
+    xor di,di
 .char:
     lodsb
+    cmp [hud_text+di],al
+    je .next
+    mov [hud_text+di],al
     push si
-    push di
     sub al,32
     xor ah,ah
     shl ax,1
@@ -350,31 +352,65 @@ draw_hud:
     shl ax,1
     mov si,font
     add si,ax
-    mov dl,4
-.pair:
-    and di,9fffh
-%assign BANK 0
-%rep 2
+%assign L 0
+%rep 8
     lodsb
     xor ah,ah
     shl ax,1
     mov bx,ax
     mov ax,[expand+bx]
-    mov [es:di+BANK],ax
-%if MODE = FSXM_HERC
-    mov [es:di+BANK+8192],ax
+    mov [hud_bits+di+L*PITCH],ax
+%assign L L+1
+%endrep
+    pop si
+.next:
+    add di,2
+    cmp di,PITCH
+    jb .char
+    mov si,hud_bits
+    mov di,[origin]
+    mov dl,4
+.pair:
+%macro HUD_LINE 2
+    push di
+    mov cx,COLS
+    mov ax,8192
+    sub ax,di
+    add di,[page_base]
+    add di,%1*BANKS*4096+%2*8192
+    cmp ax,PITCH
+    jae %%copy
+    mov cx,ax
+    shr cx,1
+    rep movsw
+    sub di,8192
+    mov cx,PITCH
+    sub cx,ax
+    shr cx,1
+%%copy:
+    rep movsw
+    pop di
+%endmacro
+%assign B 0
+%rep 2
+    HUD_LINE B,0
+%if BANKS = 4
+    sub si,PITCH
+    HUD_LINE B,1
 %endif
-%assign BANK BANKS*4096
+%assign B B+1
 %endrep
     add di,PITCH
+    and di,1fffh
     dec dl
     jnz .pair
-    pop di
-    pop si
-    add di,2
-    loop .char
 %endif
     ret
+
+%ifndef PKG_MEGA
+hud_text times PITCH db 0
+hud_bits times PITCH*8 db 0
+%endif
 
 course_names dw dock_line,ridge_line,pine_line,neon_line
 pine_line db '03  PINE PASS   [TAB]',0
