@@ -588,8 +588,8 @@ fl_setup:
     stosw
     stosw
     stosb
-    dec ax                          ; (RR_SIMVER 85) SC_npc 0FFh each, SC_ndt
-    stosw                           ; EXPL_T ticks back: no burst
+    stosw                           ; (RR_SIMVER 85) SC_npc 0 each, SC_ndt
+                                    ; EXPL_T ticks back: no burst
     mov ax, -FEXPL_T
     stosw
 %if SC_npc != SC_unoten + 1 || SC_ndt != SC_npc + 2

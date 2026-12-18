@@ -8129,7 +8129,8 @@ frames") is BUILT with the machinery the player's own death already has:
 FRAME sees a NOVA fire when a mount whose record is a NOVA beam had its
 COOLDOWN RISE since the last FRAME (a cooldown only falls unless the mount
 fires, and the NOVA's 180 ticks outlast any packet's), keeping each
-mount's `pcool` in its scratch (`SC_npc`); the tick it was seen
+mount's `pcool` in its scratch (`SC_npc`, 0 at FLT's setup - a flight
+starts cold, and a FRAME before the first step then reads 0 too); the tick it was seen
 (`SC_ndt`) starts a BURST - `fx_burst` at `(0, 0, PD_Z)`, the death
 burst's six (`FX_NFRAG`) fragment lines flying out past the glass for
 `EXPL_T` (48) ticks and its fireball mark for the first 16 (`FX_CORE`),

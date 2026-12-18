@@ -8241,7 +8241,7 @@ class FrameState:
         self.uprev = [0, 0]             # ...each utility slot's `utim`
         self.jc = 0                     # ...the jammed runner's choice (RRUN_*)
         self.unote = self.unoten = 0    # ...the utility NOTE, frames it is held
-        self.npc = [0xFF, 0xFF]         # (RR_SIMVER 85) each mount's pcool the last
+        self.npc = [0, 0]               # (RR_SIMVER 85) each mount's pcool the last
         self.ndt = -EXPL_T & 0xFFFF     # FRAME saw; the tick a NOVA was seen
 
 
