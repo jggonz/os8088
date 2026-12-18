@@ -215,6 +215,47 @@ def panel_flown():
     return bad
 
 
+def never_rows():
+    """(REGULUS-SPEC 12.7.5.6) -> the OUTFIT rows naming a stat the mount's
+    weapon never takes, over every class, mount, weapon it takes and every
+    never-taken stat sitting OWNED in a byte (an older save's) beside none,
+    or the slot bare; and the stats OUTFIT's upgrade bought onto such a
+    slot writes (it must reuse the dead byte)."""
+    bad = []
+    for k in range(len(R.CLASSES)):
+        for n in (R.PS_GUN, R.PS_ALT):
+            for w in [w for w in range(1, R.W_N) if R.mount_ok(k, n, w)]:
+                for x in [0] + [x for x in range(1, 13) if not R.up_fits(w, x)]:
+                    sh = R.ship_fresh(k)
+                    sh['parts'][n] = w
+                    sh['upg'][2 * n:2 * n + 2] = [x << 4 | 1 if x else 0, 0]
+                    v = dict(ship=sh, cls=k, hold=R.hold_empty(), arm=None, credits=99999)
+                    ups = [d for kd, d in R.outfit_rows(v, None, n) if kd == R.O_UP]
+                    bad += [(R.CLASS_NAMES[k], R.WEAPONS[w]['name'], R.UP_NAMES[d]) for d in ups
+                            if not R.up_fits(w, d)]
+                    try:
+                        tag = R.thing_panel(v, None, n, 'herc')[1][-1]
+                    except AssertionError:      # (the panel refusing it outright)
+                        tag = 'REFUSED ' + R.UP_LABEL[x] + '1'
+                    if x and R.UP_LABEL[x] + '1' in tag:
+                        bad.append((R.CLASS_NAMES[k], R.WEAPONS[w]['name'], 'tag ' + tag.strip()))
+    return bad
+
+
+def never_check():
+    bad = never_rows()
+    check(not bad, "OUTFIT lists or tags no stat a weapon never takes (12.7.5.6): %d" % len(bad), repr(bad[:4]))
+    R.NEVER_HIDE = False
+    try:
+        red = never_rows()
+    finally:
+        R.NEVER_HIDE = True
+    check(any(b[1] == 'LURCHER' and b[2] == 'RATE' for b in red)
+          and any(b[1] == 'ARBALEST' and b[2] == 'PIERCING' for b in red),
+          "red arm: an owned never-taken stat listed (NEVER_HIDE off) is seen on a LURCHER's RATE "
+          "and ARBALEST's PIERCING", repr(red[:4]))
+
+
 def flown_check():
     bad = panel_flown()
     check(not bad, "a fitted weapon's panel says derive_ship's mount record (%d mismatches)" % len(bad),
@@ -369,6 +410,7 @@ def main():
         check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
     enemy_table()
     flown_check()
+    never_check()
     size_check()
     cross_check()
     done("t_regulus_ship")

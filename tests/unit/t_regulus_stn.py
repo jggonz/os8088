@@ -393,6 +393,35 @@ def pannier_cases(rnd):
     return out
 
 
+def never_cases():
+    """(REGULUS-SPEC 12.7.5.6, the owner 2026-12-18: "we shouldn't show
+    options they can never pick") a ship per class whose mounts each NAME a
+    weapon carrying, in one byte, a stat it NEVER takes (an older save's
+    RATE on a missile, PIERCING on the DRAW, RATE on VIGIL, FOCUS on an ARC
+    ...) beside one it does: OUTFIT must list no row of the never-taken
+    stat, and its cursor must never land on one."""
+    out = []
+    for k in range(len(RS.CLASSES)):
+        parts, upg = [0] * 6, [0] * 8
+        for n in (0, 1):
+            ws = [w for w in range(1, RS.W_N) if RS.mount_ok(k, n, w)
+                  and any(not RS.up_fits(w, x) for x in range(1, 13))]
+            if not ws:
+                continue
+            w = ws[(k * 5 + n * 3) % len(ws)]
+            if n == 1 and parts[0] and RS.WEAPONS[parts[0]]['flags'] & RS.WF_GAUGE and RS.WEAPONS[w]['flags'] & RS.WF_GAUGE:
+                continue
+            nev = [x for x in range(1, 13) if not RS.up_fits(w, x)]
+            yes = [x for x in range(1, 13) if RS.up_fits(w, x)]
+            parts[n] = w
+            upg[2 * n] = nev[k % len(nev)] << 4 | 1
+            upg[2 * n + 1] = yes[k % len(yes)] << 4 | 1
+        f = Fit(parts)
+        f.upg = tuple(upg)
+        out.append((k, RS.hold_empty(), 0, 99999, RS.CLASSES[k]['hull_max'], 0, f))
+    return out
+
+
 def cases(rnd):
     """(class, hold, breached cells, credits, hull, routing, parts) - every
     class the tables hold, several holds each."""
@@ -2973,6 +3002,14 @@ def main():
             outfit(s, c, form, orng)
             leave(s, form, orng)
             market(s, c, form, orng, nofit=i % 6 == 5)  # (a sixth seeks a WON'T FIT row)
+        for c in never_cases():         # (12.7.5.6) a never-taken stat: no row
+            v_ = view(run3(c[0], list(c[1]), c[3], c[4], c[2], c[5], c[6]))
+            for sl in (RS.SL_GUN, RS.SL_ALT):
+                f_ = RS.mount_now(v_, sl)
+                ups_ = [x for kd, x in RS.outfit_rows(v_, None, sl) if kd == RS.O_UP]
+                check(f_ is None or all(RS.up_fits(f_[0], x) for x in ups_),
+                      "%s %s: OUTFIT lists a stat its weapon never takes: %r" % (form, RS.CLASS_NAMES[c[0]], ups_))
+            outfit(s, c, form, orng)
         check(kept(s, cs[::3], random.Random(0x5E1 + len(form))) > 10,
               "%s: (19.18.3.1) too few stations kept their selections to say anything" % form)
     # (19.4.1) the PANNIER cases mean what they say, on the host's side:
@@ -3192,6 +3229,11 @@ def main():
     red(img, lst, "a DRIVE part's spool over a quicker class's", r"cmp al, \[st_fdrv\]", "st_fit",
         lambda b: b"\xF9" + b"\x90" * (len(b) - 1),
         lambda s: [inventory(s, c, "lo") for c in cs])
+    # (REGULUS-SPEC 12.7.5.6) a stat its weapon NEVER takes listed: STN's
+    # st_slups without its .f (the byte read as the file has it)
+    red(img, lst, "a never-taken stat listed on OUTFIT", r"call \.f", "st_slups",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(9 + i)) for i, c in enumerate(never_cases())])
     red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
         lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
