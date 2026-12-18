@@ -2252,6 +2252,7 @@ vid_cardxy:
 ; time down its eight rows: the 8x8 glyphs copied at INIT, opaque (ground and
 ; ink in one write). CF=1 = something changed.
 vid_text:
+    ; STKBALANCE-LOOP: VIDC pushes a glyph's four words and the row loop pops one a pair; the count is in CH
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
     mov es, [vid_dseg]
