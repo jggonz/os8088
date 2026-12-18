@@ -3280,6 +3280,8 @@ def emit_dir(raw):
            'ENC_NMSETS  equ %d' % len(md),
            'ENC_MOFF    equ %d' % (md[0]['off'] if md else 0),
            'ENC_MBYTES  equ %d' % mb,
+           'ENC_MZBYTES equ %d' % len(mreg_disk(raw)),     # (23.20.9: as the part
+           'ENC_MZPLACE equ %d' % mz_place(raw),           # stores it, and its read's place)
            'ENC_MROWS   equ %d' % sum(s['nrec'] for s in md),
            'ENC_MCHG    equ %d' % mreg_charge(d),
            'ENC_SCR     equ %d' % SCRATCH, 'ENC_KEY     equ 0%04Xh' % pk['key'],
@@ -3632,6 +3634,109 @@ def mreg_bytes(d):
     to its last's end (its pads included) - one read"""
     m = msn_dir(d)
     return m[-1]['off'] + m[-1]['bytes'] - m[0]['off'] if m else 0
+
+
+# ---------------------------------------------------------------- THE MISSION REGION ON THE DISK (23.20.9)
+# REGULUS.ENC (build/rrgen/regulus.enc) is the pack as THE RUN'S RAM holds
+# it, and every host reader reads that. The PART the package ships
+# (regulus.enz, `disk_form`) is the same bytes but for THE MISSION REGION,
+# which is the pack's last rows and so moves no other offset: there each
+# set's RECORDS and NAMES - 16-byte records and 16-byte names, all of them
+# like one another and stored raw - are LZB streams packed against THE
+# REGION AS ASSEMBLED SO FAR (the sets before them, the set's own head and
+# chunks), which is exactly what stands behind the spine's DI as it unpacks
+# them. The talk text was packed already (against THE BASE, 23.15.8).
+def mreg_split(s):
+    """a mission set's bytes -> (head, records, chunk rows + streams, names)"""
+    nr, nc = s[2], s[3]
+    rs = SET_HEAD + REC_BYTES * nr
+    p = rs + CHUNK_ROW * nc + sum(struct.unpack_from('<H', s, rs + CHUNK_ROW * k)[0]
+                                  for k in range(nc))
+    return s[:SET_HEAD], s[SET_HEAD:rs], s[rs:p], s[p:]
+
+
+def mreg_region(raw):
+    """-> (the region's offset in the pack, its bytes as THE MISSION SEGMENT
+    holds them from RRE_MPLACE - pads 0, as pack_build writes them and the
+    spine stores them, [(offset in the region, set bytes)])"""
+    _pk, d = pack_dir(raw)
+    md = msn_dir(d)
+    if not md:
+        return 0, b'', []
+    m0 = md[0]['off']
+    return m0, raw[m0:m0 + mreg_bytes(d)], [(s['off'] - m0, raw[s['off']:s['off'] + s['bytes']])
+                                            for s in md]
+
+
+@functools.lru_cache(maxsize=8)
+def mreg_disk(raw):
+    """THE MISSION REGION as the part stores it (23.20.9): a set at a time,
+    its head (8 bytes), dw + the RECORDS' LZB stream, dw + its chunk rows and
+    streams as they are, dw + the NAMES' LZB stream (b'\\0\\0' none) - each
+    stream packed against the region's bytes in front of where it unpacks
+    (RRE_MPLACE onwards: a match never reaches below the region). No pads:
+    the spine makes a set's place even with a 0 byte, as pack_build did"""
+    _m0, reg, sets = mreg_region(raw)
+    out = bytearray()
+    for o, s in sets:
+        hd, recs, mid, names = mreg_split(s)
+        rz = lzb(recs, prefix=reg[:o + SET_HEAD])
+        nz = lzb(names, prefix=reg[:o + SET_HEAD + len(recs) + len(mid)])
+        out += hd + struct.pack('<H', len(rz)) + rz + struct.pack('<H', len(mid)) + mid + \
+            struct.pack('<H', len(nz)) + nz
+    return bytes(out)
+
+
+def mz_place(raw):
+    """where the spine reads the packed region into THE MISSION SEGMENT
+    (ENC_MZPLACE): its end a read's tail (511) under RRE_MSEG, so the read's
+    whole sectors stay inside the segment, and the unpack runs FORWARD from
+    RRE_MPLACE below it - safe while the region fits as before (23.20.9)"""
+    return MSEG - 511 - len(mreg_disk(raw))
+
+
+def disk_form(raw):
+    """REGULUS.ENC -> the part REGULUS.O88 ships (23.20.9): the head, the
+    directory and the encounter region byte for byte (the key is the
+    pack's, over REGULUS.ENC's bytes - the content key does not move with
+    the disk form), THE MISSION REGION packed (`mreg_disk`)"""
+    m0, reg, _s = mreg_region(raw)
+    return raw[:m0] + mreg_disk(raw) + raw[m0 + len(reg):] if reg else raw
+
+
+def guest_mload(raw, mz=None, place=None, stale=0x3C, pad=True):
+    """the spine's unpack of THE MISSION REGION (rr_encrd's .msn, 23.20.9),
+    STATEMENT FOR STATEMENT, IN PLACE: THE MISSION SEGMENT stale, the packed
+    region `mz` (mreg_disk's) read to `place` (mz_place's), then a set at a
+    time from RRE_MPLACE - a 0 byte if DI is odd, the head's 4 words, the
+    records' stream (guest_unlzb, out of the very segment it writes), the
+    rows and streams copied, the names' stream. -> THE MISSION SEGMENT"""
+    mz = mreg_disk(raw) if mz is None else mz
+    place = mz_place(raw) if place is None else place
+    mem = bytearray((k * 53 + stale) & 0xFF for k in range(MSEG))
+    mem[place:place + len(mz)] = mz
+    si, di = place, MPLACE
+    for _k in range(len(mreg_region(raw)[2])):
+        if di & 1:
+            if pad:                         # (pad=False: a red arm's)
+                mem[di] = 0
+            di += 1
+        mem[di:di + SET_HEAD] = mem[si:si + SET_HEAD]
+        si += SET_HEAD
+        di += SET_HEAD
+        for part in range(3):
+            cx = mem[si] | mem[si + 1] << 8
+            si += 2
+            if part == 1:
+                mem[di:di + cx] = mem[si:si + cx]      # (rep movsb forward: DI below SI)
+                si += cx
+                di += cx
+            else:
+                di = guest_unlzb(mem, si, cx, mem, di)
+                si += cx
+            if di > si:
+                raise ValueError('the mission region\'s unpack overtook its stream (23.20.9)')
+    return mem
 
 
 # ---------------------------------------------------------------- the counts
@@ -4572,6 +4677,27 @@ def selfcheck():
             'galaxy %04X: every one of the %d missions loaded, in THE MISSION SEGMENT, a step '
             'its header\'s record + 16 x k; RED ARM: read out of the home it is not (%d of %d)'
             % (gs, nmsn, red_s, len(hs)))
+    # (23.20.9) THE PART'S MISSION REGION: the sets' records and names LZB
+    # streams against the region in front of them, the rest of the pack byte
+    # for byte, and the spine's in-place unpack (guest_mload) the region
+    # exactly. RED ARMS: read to RRE_MPLACE + 64 the unpack overtakes its own
+    # stream; an odd set's pad not written (stale) the region is not the pack's
+    m0z, regz, _sz = mreg_region(raw_s)
+    mz, dz = mreg_disk(raw_s), disk_form(raw_s)
+    okz = bytes(guest_mload(raw_s)[MPLACE:MPLACE + len(regz)]) == regz
+    try:
+        red1 = bytes(guest_mload(raw_s, place=MPLACE + 64)[MPLACE:MPLACE + len(regz)]) != regz
+    except ValueError:
+        red1 = True
+    red2 = bytes(guest_mload(raw_s, pad=False)[MPLACE:MPLACE + len(regz)]) != regz
+    chk(okz and red1 and red2 and dz[:m0z] == raw_s[:m0z] and dz[m0z + len(mz):] == b''
+        and len(dz) == len(raw_s) - len(regz) + len(mz) and len(mz) + 2048 <= len(regz)
+        and mz_place(raw_s) >= MPLACE,
+        'THE MISSION REGION on the disk (23.20.9): %d -> %d bytes (%d saved, at least 2,048), '
+        'the spine\'s in-place unpack from %d gives the pack\'s region; RED ARMS: read %s, a '
+        'pad left stale %s' % (len(regz), len(mz), len(regz) - len(mz), mz_place(raw_s),
+                              'too low overtakes' if red1 else 'too low UNSEEN',
+                              'differs' if red2 else 'UNSEEN'))
     keep_m = MSEG
     MSEG = MPLACE + mreg_bytes(ds) + 510
     try:
@@ -4732,13 +4858,20 @@ def main():
         show(int(a.arg or '7', 0))
     elif a.cmd == 'text':
         text_figures()
-    elif a.cmd == 'pack':                   # the build's: REGULUS.ENC, then NAV's
-        raw = ship_pack()                   # directory (written after it: newer)
-        for path, data in ((a.arg, raw), (os.path.join(os.path.dirname(a.arg), 'rrencdir.inc'),
-                                          emit_dir(raw).encode())):
+    elif a.cmd == 'pack':                   # the build's: REGULUS.ENC, the part
+        raw = ship_pack()                   # (23.20.9), then NAV's directory
+        _m0, reg, _s = mreg_region(raw)     # (written after them: newer)
+        if bytes(guest_mload(raw)[MPLACE:MPLACE + len(reg)]) != reg:
+            raise SystemExit('rrenc: THE MISSION REGION as the part stores it does not unpack '
+                             'to the pack\'s in THE MISSION SEGMENT (23.20.9)')
+        dz = disk_form(raw)
+        for path, data in ((a.arg, raw), (os.path.splitext(a.arg)[0] + '.enz', dz),
+                           (os.path.join(os.path.dirname(a.arg), 'rrencdir.inc'),
+                            emit_dir(raw).encode())):
             open(path, 'wb').write(data)
-        print('rrenc: %s: %d sets and the base, %d records, %d bytes' % (a.arg, len(SETS), sum(
-            len(sd['recs']) for sd in SETS), len(raw)))
+        print('rrenc: %s: %d sets and the base, %d records, %d bytes (the part %d: the mission '
+              'region %d -> %d)' % (a.arg, len(SETS), sum(len(sd['recs']) for sd in SETS),
+                                    len(raw), len(dz), len(reg), len(mreg_disk(raw))))
     elif a.cmd == 'minroll':                # (23.19.9) after the pack and the layout
         txt = emit_min(open(a.enc, 'rb').read(), a.layout)
         open(a.arg, 'w').write(txt)

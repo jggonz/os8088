@@ -706,7 +706,8 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
     import rrenc as E
     HOME, PARA, ROW, MSEG = 0x5000, 0x0123, 0xFE00, 0xC000
     pk, d = E.pack_dir(raw)
-    blob = bytes(PARA * 16) + raw + bytes(1024)         # the package's file
+    blob = bytes(PARA * 16) + E.disk_form(raw) + bytes(1024)  # the package's file
+                                                        # (23.20.9: the PART's form)
     bad, counts = [], []
     for gs in gseeds:
         ld = E.ram_load(gs, G.galaxy(gs), raw, least)
@@ -774,7 +775,7 @@ def spine_encrd(img, S, gseeds, raw, least, cap_test=None):
         mo = PARA * 16 + E.msn_dir(d)[0]["off"] if E.msn_dir(d) else 0
         if any(off & 511 or cx & 511 or bx != 0 or cx > room or es != MSEG
                for off, cx, bx, es in reads[:-1]) or \
-                last[0][0] != mo - (mo & 511) or last[0][2] != E.MPLACE - (mo & 511) \
+                last[0][0] != mo - (mo & 511) or last[0][2] != E.mz_place(raw) - (mo & 511) \
                 or last[0][3] != MSEG or last[0][1] & 511:
             bad.append("%04X: a read not whole sectors into THE MISSION SEGMENT's room, or the "
                        "mission region's not its one read in place: %r" % (gs, reads[-3:]))
@@ -1935,13 +1936,21 @@ def main():
               "%d sets in %d reads" % c for c in cn)), "REGULUS-SPEC 23.19.13: " + "; ".join(bad[:4]))
     import rrenc as E
     # RED ARM (23.20): the mission region's read with no head slack taken
-    # off its place (`neg bx` a no-op: BX = RRE_MPLACE + the slack) parts
-    # THE MISSION SEGMENT from ram_load's
-    k = spimg.index(b"\xF7\xDB\x81\xC3" + struct.pack("<H", E.MPLACE), SS["rr_encrd"])
+    # off its place (`neg bx` a no-op: BX = ENC_MZPLACE + the slack, 23.20.9)
+    # parts THE MISSION SEGMENT from ram_load's
+    k = spimg.index(b"\xF7\xDB\x81\xC3" + struct.pack("<H", E.mz_place(enc)), SS["rr_encrd"])
     rb, _c = spine_encrd(spimg[:k] + b"\x90\x90" + spimg[k + 2:], SS, gss[:2], enc, lst)
     check(any("MISSION SEGMENT" in q for q in rb), "RED ARM: rr_encrd's mission region read "
           "without its head slack taken off parts THE MISSION SEGMENT from ram_load's",
           "if not, the mission region's read is checked by nothing")
+    # RED ARM (23.20.9): the mission region unpacked with a set's head one
+    # word short (a `movsw` of the four a `nop`) parts THE MISSION SEGMENT
+    k = spimg.index(b"\xA5\xA5\xA5\xA5\xE8", SS["rr_encrd"])
+    rb, _c = spine_encrd(spimg[:k] + b"\x90" + spimg[k + 1:], SS, gss[:1], enc, lst)
+    check(any("MISSION SEGMENT" in q or "ran off" in q for q in rb), "RED ARM: rr_encrd "
+          "unpacking the mission region with a set's head a word short parts THE MISSION "
+          "SEGMENT from ram_load's", "if not, the mission region's unpack (23.20.9) is "
+          "checked by nothing")
     keep = spimg                        # RED ARM: the move's source a byte off
     mv = SS["rr_encrd"]                 # (`add si, [rr_eslk]` dropped: the
     k = spimg.index(b"\x03\x36" + struct.pack("<H", SS["rr_eslk"]), mv)  # head slack

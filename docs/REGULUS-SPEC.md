@@ -34172,7 +34172,10 @@ still empty at that moment (`(RRE_MSEG - 1) & 0FE00h`: 54,784 bytes, not
 home; **(2) the mission region** - ONE `READ_AT` of its whole sectors
 straight into THE MISSION SEGMENT at `RRE_MPLACE` less the region's head
 slack, so every set lands at the place NAV's list gave it: no move, no
-room, no roll. Then THE BASE is unpacked as before.
+room, no roll. Then THE BASE is unpacked as before. *(AMENDED 23.20.9,
+2026-12-18: the region is stored with its sets' records and names packed;
+the one read lands at `ENC_MZPLACE` and the spine unpacks it forward to
+the same places.)*
 
 | | `READ_AT`s a run | sectors | loaded |
 |---|---|---|---|
@@ -34255,6 +34258,98 @@ content outgrow them, the cheap lift is THE MISSION SEGMENT's own index
 space (way C) for headers - every header keeper already knows it holds a
 header (`ML_HDR`, `st_bel`) - leaving the one byte that cannot tell (the
 event entry) to name encounters alone; not needed yet.
+
+#### 23.20.9 THE MISSION REGION ON THE DISK: records and names packed (2026-12-18, no `RR_ABI` move; normative `rrenc.mreg_disk`, `disk_form`, `guest_mload`)
+
+The owner (2026-12-18), after 23.15.8: *"The other session found a better
+way to pack the encounters; can you check that the missions are also
+optimally packed?"*
+
+*What was already packed.* THE MISSION REGION is 25 sets of the same pack,
+and every one of its chunks was packed against THE BASE, which 23.15.8
+chooses over all 76 chunks - 34 of them the missions'. The missions' talk
+text packs 24.8% under alone (52,112 -> 39,185 bytes), as the encounters'
+do. MEASURED and not taken: a base chosen from the missions' chunks alone
+packs them 568 bytes smaller (and one from the encounters' alone theirs
+1,077 smaller), but two bases cost a second packed base (~2,300 bytes)
+and 4,096 bytes more of RAM; COVER's parameters (`k` 5-8, pieces 16-64
+bytes, steps 2-4) move the pack by 36 bytes at best.
+
+*What was not.* A set's RECORDS (16 bytes each, 23.3) and its missions'
+NAMES (16 bytes each, 24.2.2) were stored raw: 6,496 of the region's 46,028
+bytes, very like one another and like the sets' before them.
+
+*The part's form* (`rrenc.mreg_disk`). `build/rrgen/regulus.enc` stays the
+pack as THE RUN'S RAM holds it - every host reader reads it, and the
+pack's KEY (and so `ENC_PKEY`, 23.19.10) is over it. The PART `REGULUS.O88`
+ships is `regulus.enz` (`disk_form`, the same `rrenc.py pack`): the head,
+the directory and the encounter region byte for byte, and THE MISSION
+REGION - the pack's last rows, so no other offset moves - a set at a time:
+
+| | |
+|---|---|
+| the set's head | its 8 bytes |
+| `dw` + the RECORDS' stream | LZB (19.11.5), packed against the region's bytes in front of where they unpack - the sets before it and its own head |
+| `dw` + its chunk rows and streams | as they are (the streams are packed against THE BASE already) |
+| `dw` + the NAMES' stream | LZB, against everything in front of it; `dw 2, dw 0` a set with none |
+
+No pads: a set's place is even, and the spine writes the 0 byte
+`pack_build` wrote. A match reaches no further back than `RRE_MPLACE`, so
+nothing below the region is read.
+
+*The read and the unpack* (`rr_encrd`'s `.msn`, the spine). The region's
+ONE `READ_AT` (23.20.5) takes `ENC_MZBYTES` from the same file offset,
+whole sectors, to `ENC_MZPLACE` (= `RRE_MSEG` - 511 - `ENC_MZBYTES`: a read's
+tail under the segment's end); then, DS = ES = THE MISSION SEGMENT, SI
+there and DI at `RRE_MPLACE`, `ENC_NMSETS` times: a 0 byte if DI is odd,
+the head's four words, `rr_unlzb` (rrunpk.inc) the records, the rows and
+streams `rep movsw`, `rr_unlzb` the names. It runs FORWARD in place: DI
+starts 11 KB below SI and gains on it only by what the streams expand
+(about 3.2 KB), so it is safe whenever the region fits as 23.20.2 already
+requires (`RRE_MPLACE + ENC_MBYTES + 511 <= RRE_MSEG`); `rrenc.py pack`
+runs `guest_mload` - the unpack statement for statement, out of the very
+segment it writes - and refuses a part that does not give the region
+back, and `rrenc.inc` refuses `ENC_MZPLACE` below `RRE_MPLACE`. Every set
+lands where it did; NAV, the pool, the missions' code and every save are
+unchanged.
+
+*What it bought* (MEASURED, this tree against 71ee441a6, both built):
+
+| | before | after | |
+|---|---:|---:|---|
+| the records and names, 25 sets | 6,496 raw | 3,324 | packed, the length words counted |
+| THE MISSION REGION on the disk | 46,028 | 42,995 | **-3,033** |
+| the part (`regulus.enz` / `REGULUS.ENC`) | 86,722 | 83,689 | |
+| `REGULUS.O88` | 342,514 | 339,529 | **-2,985** |
+| `regulus360.img`, clusters free of 354 | 16 | 19 | |
+| the spine's image | 16,793 | 16,852 | +59, resident |
+| THE MISSION SEGMENT | 47,051 used, spare 8,245 | the same | the region unpacked is the same bytes at the same places |
+| every module's image | | | byte for byte (`rrencdir.inc` gains two equates only the spine reads) |
+
+*Load time* (DERIVED, not re-timed on MartyPC): the read is 3,033 bytes -
+6 sectors - shorter, about -0.27 s on the 360 KB XT at 23.20.5's ~45 ms a
+sector; the unpack makes 6,496 bytes at `rr_unlzb`'s measured 127-152
+cycles a byte (0.17-0.21 s) and copies ~39.5 KB of rows and streams a word
+at a time (~0.1 s), the sound served after every match (14.2). About even;
+nothing changes in play - a mission talk opens exactly as before.
+
+*Also measured and not taken.* The ENCOUNTER region's records the same way
+save about 1.1 KB (3,472 -> 2,340, a set at a time: the rolled sets land in
+the home in the roll's order, so there is no region in front of them), at
+the cost of the coalesced read's move becoming an unpack per set. The
+TOPICS (19.11.5) are packed against THE TEXT already; a cover of the other
+topics in front of each saves at most 428 of 12,748 bytes before its own
+storage is paid for.
+
+*Checks.* `rrenc.py --selfcheck` (`t_regulus_enc`): the part's region
+unpacks through `guest_mload` to the pack's byte for byte, the rest of the
+part is the pack's, at least 2,048 bytes saved; RED ARMS read to
+`RRE_MPLACE` + 64 the unpack overtakes its own stream, an odd set's pad
+left stale the region differs. `t_regulus_save`'s `spine_encrd` runs the
+ASSEMBLED `rr_encrd` against a REGULUS.O88 holding the part's form: THE
+MISSION SEGMENT's sets equal `ram_load`'s on six galaxies, the region's
+read at `ENC_MZPLACE` less its slack; RED ARMS the slack not taken off,
+and a set's head a word short.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 

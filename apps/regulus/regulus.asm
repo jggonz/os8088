@@ -5437,21 +5437,51 @@ rr_encrd:
     mov bx, ax
     and bx, 511
     sub ax, bx                  ; DX:AX the region's first sector
-    lea cx, [bx + ENC_MBYTES]
-    mov [rr_eneed], cx
-    add cx, 511
-    and cx, 0FE00h
-    neg bx
-    add bx, RRE_MPLACE
+    lea cx, [bx + ENC_MZBYTES]  ; (23.20.9: the region as the part stores
+    mov [rr_eneed], cx          ; it - each set's records and names packed -
+    add cx, 511                 ; read to ENC_MZPLACE, a read's tail under
+    and cx, 0FE00h              ; the segment's end, and unpacked FORWARD
+    neg bx                      ; from RRE_MPLACE below it)
+    add bx, ENC_MZPLACE
     mov si, op_name
     mov es, [rr_mseg]
     call OSAPI_FILE_READ_AT
-    mov es, [rr_ckds]
-    jc .x
+    jc .mx
     or dx, dx
-    jnz .done
+    jnz .mz
     cmp ax, [rr_eneed]
-    jb .x
+    jb .mx
+.mz:
+    push ds
+    push es
+    pop ds                      ; DS = ES = THE MISSION SEGMENT
+    mov si, ENC_MZPLACE
+    mov di, RRE_MPLACE
+    mov al, ENC_NMSETS
+.ms:                            ; A SET: its place even (a 0 byte, as the
+    push ax                     ; pack's pad), its head's 4 words, its
+    test di, 1                  ; records' stream, its chunk rows and
+    jz .me                      ; streams as they are, its names' stream
+    mov byte [di], 0
+    inc di
+.me:
+    movsw
+    movsw
+    movsw
+    movsw
+    call .mzs
+    lodsw
+    xchg ax, cx
+    shr cx, 1                   ; (the rows and streams a word at a time:
+    rep movsw                   ; ~39 KB a run)
+    adc cx, cx
+    rep movsb
+    call .mzs
+    pop ax
+    dec al
+    jnz .ms
+    pop ds
+    mov es, [rr_ckds]
 %endif
 .done:
     mov bx, [rr_ehead]
@@ -5479,6 +5509,17 @@ rr_encrd:
 .x:
     xor ax, ax
     ret
+%if ENC_NMSETS
+.mx:
+    mov es, [rr_ckds]
+    jmp short .x
+; .mzs - DS:SI a dw + an LZB stream of that many bytes -> ES:DI (rr_unlzb:
+; SI past it, the sound served a match at a time)
+.mzs:
+    lodsw
+    xchg ax, cx
+    jmp rr_unlzb
+%endif
 ; .least - ES = the run's RAM -> SI the unread row (its mark 0) whose set
 ; lies first in the pack; CF=1 none left. Clobbers AX CX DX DI
 .least:

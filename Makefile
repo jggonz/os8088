@@ -24024,6 +24024,10 @@ $(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
 $(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py tools/rrtext.py $(wildcard apps/regulus/art/encounters/*.txt) $(wildcard apps/regulus/art/talks/*.txt) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrenc.py pack $@
+# ...and THE PART REGULUS.O88 ships (23.20.9), the same invocation's: the
+# pack but for THE MISSION REGION, whose sets' records and names are LZB
+# streams there; every host reader reads regulus.enc, the RAM's form
+$(RRGEN)/regulus.enz: $(RRGEN)/regulus.enc ;
 $(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
 # (RRDBG_ENDSKIRM's END FIGHT table, above: out of the built pack)
 $(RRGEN)/rrdbgend.inc: $(RRGEN)/regulus.enc tools/rrenc.py
@@ -24092,9 +24096,9 @@ RRGPADSTAMP := $(BUILD)/.rrgpad$(RRGPAD)
 $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRGEN)/regulus.enc tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP) $(RRGEN)/rrcgadsw.inc
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRGEN)/regulus.enz tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP) $(RRGEN)/rrcgadsw.inc
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) --every $(BUILD)/rrev.rrg --kits $(BUILD)/rrkit.rrg --fmt $(RRZFMT) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRWTBINS) $(RRGEN)/regulus.enc) --part-compress $(RRPARTZ)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRWTBINS) $(RRGEN)/regulus.enz) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

@@ -123,7 +123,7 @@ ES_PROOM    equ 6 * ENC_PCAP + ENC_BASE - 6 * ENC_MROWS
 %if ENC_NSETS > 128 || ES_CAND + ENC_NSETS > ENC_SCR || ENC_SCR > ENC_STAGE
  %error "rrenc: the directory passes 128 rows (23.18's mark, bit 7) or the roll's scratch the home's reserve"
 %endif
-%if RRE_MPLACE + ENC_MBYTES + 511 > RRE_MSEG || ENC_MCHG + ENC_SCR != ENC_STAGE
+%if RRE_MPLACE + ENC_MBYTES + 511 > RRE_MSEG || ENC_MCHG + ENC_SCR != ENC_STAGE || ENC_MZPLACE < RRE_MPLACE
  %error "rrenc: THE MISSION REGION past THE MISSION SEGMENT (RRE_MSEG, REGULUS-SPEC 23.20)"
 %endif
 %if ES_CAND + 1 > 127
