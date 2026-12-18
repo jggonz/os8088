@@ -276679,3 +276679,30 @@ the stream boundaries and decodes each band into its own 48 KB view of
 one reusable 384 KB claim. Failure skips the file. No course supplies code,
 pointers or executable map tokens. Release the input and scenery claims
 on leaving FSX. The Wire program and data archives share home `VOLT`.
+
+### 145.2 Race audio
+
+All editions carry seven original looping scores. Courses 0..3 select
+Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
+14-byte title, independent of filename and directory order. FERRY POINT GT,
+AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
+use the Ferry Point score. VRC1 is unchanged.
+
+With the driver route selected and SND_CAP_FM present, use OSAPI_SND_FM
+(§34, §51.4) on the foreground task. Channels 0..4 play lead, harmony,
+bass and two percussion parts. Channels 5..7 carry the engine, road and
+impact sounds, and signals. A refused patch releases the instance's
+partial set. With no FM set use finite OSAPI_SND_TONE effects. Reserve
+channel 8 for the router. No racing disk reads, worker or audio IRQ.
+
+Music and effects default on. M switches music and S switches effects
+independently throughout fullscreen play. Settings last until close.
+Drive the score from the 18.2 Hz simulation clock, including demos.
+Pause silences play and freezes the score. A retry starts at bar one.
+A finite result cue replaces race audio at the finish. Release all
+channels on return to the title or desktop.
+
+On both CGA editions the compressed built-in maps initially occupy the
+start of the display scratch region. Copy them to one movable CPU claim
+before the first draw. The claim lasts until the package closes. Keep
+the decoded map and all live rendering buffers in the primary segment.

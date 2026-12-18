@@ -344,3 +344,18 @@ four editions and three .VRC files back from each of the four disk
 sizes reproduced the original bytes. The 360 KB disk now uses 304
 of 354 clusters. The Wire verifier accepted seven separate archives.
 QEMU skipped an invalid fork, malformed gates and bad compressed data.
+
+## Scoring seven circuits
+
+The original color CGA image used 47,124 bytes plus 17,856 bytes of
+scratch. Only 44 bytes remained under the 65,024-byte package limit.
+The original 360 KB game disk used 304 of 354 clusters. Reusing the
+CGA scratch area for the packed maps at load time leaves room for the
+same sequencer across the four displays.
+
+[BeepBox](https://www.beepbox.co/3_0/) and
+[Abundant Music](https://pernyblom.github.io/abundant-music/index.html)
+were candidates for composing online. The game uses original patterns
+written for the Sound Blaster FM voices. No third-party recording, online
+service or music download is needed to build or run it. Excitebike's
+claim and fallback paths illustrate how to share the sound router.
