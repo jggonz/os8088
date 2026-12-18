@@ -16669,7 +16669,8 @@ SOAK = [
         "Locator's Sticky Apps menu and launches as a WF_DESK widget.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/deskcalc.o88")),
+               "build/deskcalc.o88"),
+        locks=("port:8092",)),
     Row("deskcalcwpk", "soak", py("tests/deskcalc.py", "--leg", "wirewpk"), 22.0,
         "SPEC.md 92.17.3: the DESKCALC.WPK record (--home STIKAPPS) through The "
         "Wire's Add to Disk - wr_stikhome makes the home at the VOLUME's root, "
@@ -16680,7 +16681,8 @@ SOAK = [
         "C:\\MEDIA\\STIKAPPS, the menu cannot launch it and the copy check fails",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/DESKCALC.WPK")),
+               "build/DESKCALC.WPK"),
+        locks=("port:8092",)),
     Row("deskcalcmath", "soak", py("tests/deskcalcmath.py"), 0.7,
         "SPEC.md 110.16.3: Desk Calculator's key engine (kamath.inc) run under "
         "Unicorn through ka_act and read back through ka_fmt_val, 29 cases "
@@ -16714,14 +16716,16 @@ SOAK = [
         "Sticky Apps menu and launches as a WF_DESK widget.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/deskmix.o88")),
+               "build/deskmix.o88"),
+        locks=("port:8092",)),
     Row("deskmixwpk", "soak", py("tests/deskmix.py", "--leg", "wirewpk"), 15.0,
         "SPEC.md 92.17.3, 110.17: DESKMIX.WPK (--home STIKAPPS) through The "
         "Wire Add to Disk lands in C:\\STIKAPPS\\DESKMIX.O88 even with C:\\MEDIA "
         "selected, skips shortcut alert, and launches from Sticky Apps menu.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/DESKMIX.WPK")),
+               "build/DESKMIX.WPK"),
+        locks=("port:8092",)),
     Row("deskmixdraw", "soak", py("tests/deskmixdraw.py"), 1.0,
         "SPEC.md 110.17.2: Mixer Sticky App composer (dmdraw.inc + dmmix.inc "
         "dm_scale) under Unicorn - 42 stereo-ratio scaling cases, 462 "
@@ -16753,14 +16757,16 @@ SOAK = [
         "Sticky Apps menu and launches as a WF_DESK widget.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/deskcd.o88")),
+               "build/deskcd.o88"),
+        locks=("port:8092",)),
     Row("deskcdwpk", "soak", py("tests/deskcd.py", "--leg", "wirewpk"), 11.0,
         "SPEC.md 92.17.3, 110.18: DESKCD.WPK (--home STIKAPPS) through The "
         "Wire Add to Disk lands in C:\\STIKAPPS\\DESKCD.O88 even with C:\\MEDIA "
         "selected, skips shortcut alert, and launches from Sticky Apps menu.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/DESKCD.WPK")),
+               "build/DESKCD.WPK"),
+        locks=("port:8092",)),
     Row("deskcddraw", "soak", py("tests/deskcddraw.py"), 4.0,
         "SPEC.md 110.18.2: Desk CD Sticky App composer (dkdraw.inc) under "
         "Unicorn - 1,952 cases across Full/MID/Compact verifying whole-band "
