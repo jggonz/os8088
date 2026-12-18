@@ -276638,9 +276638,9 @@ On full-detail native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
 from the map and writes entering strips, tracking each page separately.
 CGA keeps a 16 KB mirror in the package. Only the selected map
-is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
-64000-byte staging buffer and releases it on return from FSX. If that
-claim fails, rendering proceeds in the offered framebuffer.
+is expanded into a 6144-byte buffer in package BSS. VOLTMEGA requests
+a temporary movable 64000-byte staging buffer and releases it on return
+from FSX. If that claim fails, rendering proceeds in the offered framebuffer.
 VGA clips the outer tiles to the exact viewport. Three movable compressed
 PARTS (§20.12) hold two banks of four 16-heading cars (30×30) and the
 garage sheet for the window's lifetime. Emulated CGA without native wrap
@@ -276682,8 +276682,8 @@ on leaving FSX. The Wire program and data archives share home `VOLT`.
 
 ### 145.2 Race audio
 
-All editions carry seven original looping scores. Courses 0..3 select
-Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
+All editions carry seven original looping scores at 128 BPM. Courses 0..3
+select Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
 14-byte title, independent of filename and directory order. FERRY POINT GT,
 AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
 use the Ferry Point score. VRC1 is unchanged.
@@ -276696,9 +276696,12 @@ Start the selected course's score at its first bar on entering fullscreen
 or changing course. Keep its position across the other screens.
 
 During races and demos, freeze the score and play only driving, contact
-and race effects. Channels 5..7 carry engine, road and event sounds.
-The engine is silent at rest. In a demo the computer drives and Space
-still fires. Release the previous set before switching modes and release
+and race effects. Channel 4 follows engine speed and gear changes.
+Channel 5 adds exhaust under throttle. Both are silent at rest. Channel 6
+carries surface, skid and impact sounds. Channel 7 carries rockets and
+lap signals so a launch and a hit can sound together. In a demo the
+computer drives and Space still fires.
+Release the previous set before switching modes and release
 all voices on leaving fullscreen. A refused patch releases this instance's
 partial set. Keep channel 8 for the router. Use finite OSAPI_SND_TONE
 effects without FM. No racing disk reads, worker or audio IRQ.

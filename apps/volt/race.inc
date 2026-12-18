@@ -669,4 +669,4 @@ vr_map dw 0
 vr_vx dw 0
 vr_vy dw 0
 vr_end:
-vr_cells times 96*64 db 0
+VR_CELLS_BYTES equ 96*64

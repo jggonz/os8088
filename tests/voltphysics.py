@@ -24,7 +24,8 @@ class Race:
             asm = Path(tmp) / 'fixture.asm'
             binary = asm.with_suffix('.bin')
             asm.write_text('cpu 8086\norg 0\ndw ' + ','.join(SYMBOLS) +
-                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n')
+                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n'
+                           'vr_cells times VR_CELLS_BYTES db 0\n')
             subprocess.run(['nasm', '-f', 'bin', '-w+error', '-I', 'apps/', '-o', binary, asm],
                            cwd=ROOT, check=True)
             code = binary.read_bytes()

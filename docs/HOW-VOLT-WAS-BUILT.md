@@ -382,15 +382,17 @@ breakdown, solo and final chorus. The old snare and hi-hat used heavy
 FM feedback that sounded like static. A pitched tom and a quieter rim
 tap now share that voice. The kick has a voice of its own.
 
-| Circuit | Score | BPM |
-|---|---|---:|
-| Dock Run | Redline Pier | 150 |
-| Ridge Cut | Fault Line | 156 |
-| Pine Pass | Over The Pines | 137 |
-| Neon Bay | Night Circuit | 146 |
-| Ferry Point GT | Slipstream | 148 |
-| Afterhours V8 | Freight Train | 132 |
-| Washout Rally | Storm Chase | 154 |
+All seven themes run at 128 BPM. Each 24-bar loop lasts about 45 seconds.
+
+| Circuit | Score |
+|---|---|
+| Dock Run | Redline Pier |
+| Ridge Cut | Fault Line |
+| Pine Pass | Over The Pines |
+| Neon Bay | Night Circuit |
+| Ferry Point GT | Slipstream |
+| Afterhours V8 | Freight Train |
+| Washout Rally | Storm Chase |
 
 [The sequencer](../apps/volt/audio.inc) advances on the 18.2 Hz
 fullscreen clock while the title, garage, pause or results screen
@@ -398,20 +400,31 @@ is up. Changing the course starts a new song. Starting a race or a
 demo saves the position in the bar and releases all six music voices.
 Pause or finish and the song picks up where it left off.
 
-The physics loop drives three effects voices during the race. Each
-of the eight cars has its own FM engine. It stays quiet on the grid,
-drops in pitch at gear changes, eases off when the driver lifts and
-revs over jumps. A second voice carries skids, bumps, gravel, water
-and impacts. The third lets a rocket launch and a hit sound together.
-On the PC speaker a race cue takes priority over the engine. M toggles
-screen music and S toggles effects.
+### Giving the engine a second voice
 
+The first version held a single pitch down long straights and squealed
+on every steering correction. Now one FM voice follows engine speed
+through three gears. The pitch eases into each shift, dips under cornering
+load, varies at the rev limit and rises in the air. A second voice adds
+a lower exhaust pulse under throttle. Lift or brake and it drops away.
+All eight models have their own engine tone. Both voices stop at rest.
+
+Two turns within four simulation steps can start a skid at speed. Hard
+braking has its own higher squeal. The road channel also handles gravel,
+water and impacts. A light bump gets a short knock. A faster collision
+gets a crunch, and landing after a jump produces a quieter rebound.
+A fourth voice lets a rocket launch and hit sound together. The PC
+speaker gives race cues priority over the engine. M toggles screen
+music and S toggles effects.
+
+The new effects pushed Hercules and VGA past the room available for
+decompressing their images in place. Every edition already had 6,144
+bytes of zeros for the decoded course. Putting those bytes in BSS lets
+the loader use that space before the game unpacks the selected course.
 The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
-package uses 52,441 bytes plus 10,789 of scratch. Its decoded map and
-scroll buffers are still directly addressable. Both the Hercules and
-VGA packages compress in place. `make voltdisk volt-wire` produced 284
-clusters on 360 and 720 KB media and 562 on both larger sizes. All
-seven archives verified.
+package uses 46,710 bytes plus 16,933 of scratch. All four packages
+compress in place. `make voltdisk volt-wire` used 284 clusters on
+360 and 720 KB media and 563 on both larger sizes. All seven archives verified.
 
 ### Recording the seven races
 
@@ -423,7 +436,9 @@ driver steers while the recorder fires rockets. A four-second pause
 brings the song back. After the third lap it resumes over the results.
 
 The [recorder](../tests/voltreplay.py) timestamps each frame against
-QEMU's OPL sample count. All sound comes from the guest. The encoder
+QEMU's OPL sample count. Before launching a race it compares the music
+position with the elapsed audio time. The recorder rejects a take
+more than two sixteenths off tempo. All sound comes from the guest. The encoder
 sets playback level and fades the final second. The seven clips have
 640×400 H.264 video at 30 fps and 44.1 kHz stereo AAC.
 
@@ -434,18 +449,20 @@ stay under `build/volt-video/`.
 
 The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
 MartyPC's 4.77 MHz 5150 with Sound Blaster. Each title used all six
-music voices. The demos held the song position and claimed only the
-three effects channels. These counts cover active play on color CGA.
+music voices at 128 BPM. A drive down the first straight checked that
+lifting cut the exhaust while the engine kept running, then braking
+keyed the tire sound. The demos held the song position and used
+only the four effects channels. These counts cover active play on color CGA.
 
 | Circuit | Guest seconds | Frames | Simulation steps |
 |---|---:|---:|---:|
-| Dock Run | 3.008 | 52 | 54 |
-| Ridge Cut | 3.009 | 52 | 55 |
-| Pine Pass | 3.008 | 50 | 54 |
+| Dock Run | 3.006 | 51 | 55 |
+| Ridge Cut | 3.009 | 51 | 54 |
+| Pine Pass | 3.009 | 51 | 54 |
 | Neon Bay | 3.008 | 50 | 54 |
-| Ferry Point GT | 3.008 | 51 | 54 |
-| Afterhours V8 | 3.007 | 51 | 54 |
-| Washout Rally | 3.006 | 52 | 55 |
+| Ferry Point GT | 3.010 | 51 | 54 |
+| Afterhours V8 | 3.007 | 51 | 55 |
+| Washout Rally | 3.008 | 51 | 54 |
 
 Deliberately expecting the next circuit's score failed on Ferry Point.
 A check for silence on the starting grid also caught a rival bumping the

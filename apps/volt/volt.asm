@@ -670,12 +670,11 @@ pending db 0
     MAP_BYTES equ $-map0
     shadow equ map0
 %if MODE = FSXM_CGA320
-    OS88_BSS ROAD_UNDO+16*3*360-MAP_BYTES
+    VOLT_SCRATCH equ ROAD_UNDO+16*3*360-MAP_BYTES
 %else
-    OS88_BSS 16384-MAP_BYTES
+    VOLT_SCRATCH equ 16384-MAP_BYTES
 %endif
-%endif
-%ifdef PKG_MEGA
+%elifdef PKG_MEGA
     %include "volt/trail.inc"
 ; Fetch separately so each conventional staging claim can move above
 ; 1 MB before the next read. The optional course loads between races.
@@ -743,6 +742,12 @@ ferry_seg times 8 dw 0
     OS88_PART OP_ASSET, OP_LAZY | OP_COMP
 %endrep
     OS88_PARTS_END
-    OS88_BSS OP_BSS
+    VOLT_SCRATCH equ OP_BSS
+%else
+    VOLT_SCRATCH equ 0
 %endif
+    ; The loader can use the empty map buffer to decompress in place.
+    ; Keep it beyond both the CGA mirror and the VGA parts workspace.
+    vr_cells equ os88_image_end + VOLT_SCRATCH
+    OS88_BSS VOLT_SCRATCH + VR_CELLS_BYTES
     OS88_IMAGE_END

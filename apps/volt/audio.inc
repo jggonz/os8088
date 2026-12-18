@@ -12,8 +12,10 @@ audio_bar dw 0
 audio_cell db 0
 audio_on times 8 db 0
 audio_motor dw 0
-audio_noise dw 0
-audio_signal dw 0
+audio_road dw 0,0               ; cursor and patch on channel 6
+audio_signal dw 0,0             ; cursor and patch on channel 7
+audio_load db 0
+audio_speed db 0
 audio_kit db 0
 audio_turn db 0
 audio_ground db 0
@@ -59,7 +61,7 @@ audio_select:
     mov byte [audio_cell],0
     ret
 
-; Drop the previous set before reusing channel 5. A race never has
+; Drop the previous set before reusing channels 4 and 5. A race never has
 ; the score patches loaded, even when the player toggles M mid-lap.
 audio_switch:
     call audio_close
@@ -89,15 +91,17 @@ audio_claim:
     mul bl
     mov si,motor_patches
     add si,ax
-    mov cx,0805h
+    mov word [audio_road+2],rubber_patch
+    mov word [audio_signal+2],launch_patch
+    mov cx,0804h
 .patch:
     mov al,2
     call OSAPI_SND_FM
     jc .refused
     add si,11
-    cmp cl,5
+    cmp cx,0804h
     jne .band
-    mov si,fx_patches
+    mov si,exhaust_patch
     jmp .next
 .band:
     or cl,cl
@@ -117,7 +121,11 @@ audio_claim:
 
 audio_close:
     mov word [audio_signal],0
-    mov word [audio_noise],0
+    mov word [audio_road],0
+    mov byte [audio_load],0
+    mov byte [audio_speed],0
+    mov al,[heading]
+    mov [audio_turn],al
     mov word [audio_motor],0
     cmp byte [audio_fm],0
     je audio_stop_tone
@@ -249,14 +257,33 @@ audio_score:
 .done:
     ret
 
-; Both effect lanes use terminated Hz contours. Signals outrank motor
-; and noise on a one-voice machine. Zero releases, 1 holds for a tick.
-; DI points to a cursor, returns BX = Hz, ZF set for silence.
+; BX points at a patch address followed by a pitch contour. DI points
+; at the channel's cursor and last patch. A patch costs eleven OPL writes,
+; so a second bump or another patch of gravel reuses the instrument.
+audio_trigger:
+    mov si,[bx]
+    add bx,2
+    mov [di],bx
+    cmp byte [audio_fm],0
+    je .done
+    xor bx,bx
+    call audio_note
+    cmp si,[di+2]
+    je .done
+    mov [di+2],si
+    mov al,2
+    call OSAPI_SND_FM
+.done:
+    ret
+
+; Bend the current note without a new attack. A negative pitch strikes
+; again (e.g. the suspension rebounding). Zero ends the contour.
+; Return the frequency in BX even on a one-voice machine. Preserve DX.
 audio_sample:
     xor bx,bx
     mov si,[di]
     or si,si
-    jz .done
+    jz audio_trigger.done
     lodsw
     mov bx,ax
     or ax,ax
@@ -264,43 +291,87 @@ audio_sample:
     xor si,si
 .store:
     mov [di],si
+    or bx,bx
+    jns audio_glide
+    neg bx
+    cmp byte [audio_fm],0
+    je audio_trigger.done
+    jmp audio_note
+
+audio_glide:
+    cmp byte [audio_fm],0
+    je .done
+    or bx,bx
+    jz .off
+    xor ch,ch
+    mov di,cx
+    mov byte [audio_on+di],1
+    xor al,al
+    call OSAPI_SND_FM
 .done:
     ret
+.off:
+    jmp audio_note
 
 audio_tick:
-    mov al,[sfx]
     cmp byte [audio_effects],0
     jne .events
     ret
 .events:
     ; A rocket may strike in the very step that fired it.
-    test al,FX_FIRE
-    jz .lap
-    mov word [audio_signal],cue_fire
-.lap:
-    test al,FX_LAP
+    mov bx,cue_fire
+    test byte [sfx],FX_FIRE
+    jnz .signal
+    mov bx,cue_lap
+    test byte [sfx],FX_LAP
     jz .contact
-    mov word [audio_signal],cue_lap
+.signal:
+    mov di,audio_signal
+    mov cl,7
+    call audio_trigger
 .contact:
+    ; Two turns within four steps break traction. A single correction
+    ; still loads the engine. Let it wind back up as the car straightens.
+    xor dx,dx
+    cmp byte [audio_load],0
+    je .turn
+    dec byte [audio_load]
+.turn:
+    mov al,[heading]
+    xchg al,[audio_turn]
+    cmp al,[heading]
+    je .events_ready
+    cmp byte [altitude],0
+    jne .events_ready
+    mov dl,[audio_load]
+    mov byte [audio_load],8
+.events_ready:
+    mov al,[sfx]
     mov bx,cue_blast
     test al,FX_HIT
-    jnz .noise
-    mov bx,cue_exhaust
-    test al,FX_FIRE
-    jnz .noise
+    jnz .road
     mov bx,cue_crash
     test al,FX_WALL
-    jnz .noise
-    mov bx,cue_bump
+    jnz .road
     test al,FX_BUMP
-    jnz .noise
+    jz .landing
+    ; Physics has already slowed the car. Use its approach speed.
+    mov bx,cue_bump
+    cmp byte [audio_speed],48
+    jb .road
+    mov bx,cue_shunt
+    jmp .road
+.landing:
     mov bx,cue_land
     test al,FX_LAND
-    jnz .noise
+    jnz .road
+    mov bx,cue_exhaust
+    test al,FX_FIRE
+    jnz .road
     mov bx,cue_wind
     test al,FX_JUMP
-    jnz .noise
-    cmp word [audio_noise],0
+    jnz .road
+    cmp word [audio_road],0
     jne .motor
     cmp byte [altitude],0
     jne .motor
@@ -314,99 +385,120 @@ audio_tick:
     jae .dry
     mov bx,cue_splash
     cmp al,113
-    jb .noise
+    jb .road
     cmp al,120
-    jae .noise
+    jae .road
     mov bx,cue_spray
-    jmp .rumble
+    jmp .road
 .dry:
     cmp byte [vr_surface],128
     jb .motor
     mov bx,cue_gravel
-.rumble:
-    test byte [vr_clock],3
-    jnz .motor
-    jmp .noise
+    jmp .road
 .skid:
-    cmp byte [vr_speed],45
+    cmp byte [vr_speed],48
     jb .motor
     mov bx,cue_brake
     test byte [controls],2
-    jnz .noise
+    jnz .road
+    cmp dl,4
+    jb .motor
     mov bx,cue_skid
-    mov al,[heading]
-    cmp al,[audio_turn]
-    je .motor
-.noise:
-    mov [audio_noise],bx
+.road:
+    mov di,audio_road
+    mov cl,6
+    call audio_trigger
 .motor:
-    mov al,[heading]
-    mov [audio_turn],al
-    ; Drop the fundamental at each upshift. Free revs over jumps.
     xor ax,ax
     mov al,[vr_speed]
+    mov [audio_speed],al
     or al,al
     jnz .rev
     mov [audio_motor],ax
-    mov cl,5
     xor bx,bx
-    call audio_note               ; off only if the motor was running
-    jmp audio_layers
+    mov cl,4
+    call audio_glide
+    jmp .exhaust
 .rev:
+    ; Each gear spans 32 speed units. The crank slows on an upshift
+    ; and spins freely when the tyres leave the ground.
     mov bx,ax
     and bl,31
+    shr ax,1
     add ax,bx
     add ax,bx
     xor bx,bx
     mov bl,[model]
     add al,[motor_base+bx]
-    test byte [controls],1 | 32   ; throttle or demo driver
+    test byte [controls],1 | 32
     jnz .power
-    sub ax,14                     ; coast under engine braking
+    sub ax,9
 .power:
     cmp byte [altitude],0
-    je .drive
-    ; Unload the wheels. Let the pitch follow the arc of the jump.
+    je .wheels
     xor bx,bx
     mov bl,[altitude]
     shl bx,1
     add ax,bx
     add ax,12
+    jmp .drive
+.wheels:
+    cmp byte [vr_speed],48
+    jb .drive
+    mov bl,[audio_load]
+    shl bl,1
+    sub al,bl
+    ; Uneven rev cuts only at the limit, never during a normal pull.
+    mov bl,[vr_speed]
+    cmp bl,[vr_max]
+    jne .drive
+    mov bl,[vr_clock]
+    and bl,15
+    sub al,[limiter+bx]
 .drive:
+    ; Ease halfway to the target each step. A gear change no longer
+    ; jumps an octave in one tick. Never start below the FM floor.
+    cmp word [audio_motor],0
+    je .first
+    add ax,[audio_motor]
+    inc ax
+    shr ax,1
+.first:
+    cmp ax,[audio_motor]
+    je .check_throttle
+    mov [audio_motor],ax
     mov bx,ax
+    mov cl,4
+    call audio_glide
+.check_throttle:
     cmp byte [audio_fm],0
-    je .speaker
-    cmp bx,[audio_motor]
     je audio_layers
-    mov [audio_motor],bx
+    ; Cut the second voice under engine braking. The exhaust runs a
+    ; few Hz below the crank to give the firing pulses a slow beat.
+    xor bx,bx
+    test byte [controls],2
+    jnz .exhaust
+    test byte [controls],1 | 32
+    jz .exhaust
+    mov bx,[audio_motor]
+    mov al,[vr_clock]
+    and al,3
+    add al,4
+    sub bl,al
+.exhaust:
     mov cl,5
-    mov byte [audio_on+5],1
-    xor al,al                    ; glide without key-off
-    call OSAPI_SND_FM
-    jmp audio_layers
-.speaker:
-    ; Short leases on the speaker.
-    shl bx,1
-    mov [audio_motor],bx
+    call audio_glide
 audio_layers:
-    mov di,audio_noise
-    call audio_sample
-    cmp byte [audio_fm],0
-    je .mono
+    mov di,audio_road
     mov cl,6
-    call audio_note
-    cmp word [audio_signal],0
-    je audio_click.done
-    mov di,audio_signal
     call audio_sample
-    cmp bx,1
-    je audio_click.done
-    mov cl,7
-    jmp audio_note
-.mono:
     mov dx,bx
     mov di,audio_signal
+    mov cl,7
     call audio_sample
+    cmp byte [audio_fm],0
+    jne audio_click.done
+    or bx,bx
     jnz .play
     mov bx,dx
     or bx,bx
@@ -414,9 +506,9 @@ audio_layers:
     test byte [vr_clock],1
     jnz audio_click.done
     mov bx,[audio_motor]
+    shl bx,1
+    jz audio_click.done
 .play:
-    cmp bx,1
-    jbe audio_click.done
     mov ax,bx
 audio_click:
     cmp byte [audio_effects],0
@@ -429,19 +521,20 @@ audio_click:
 .done:
     ret
 
-cue_fire    dw 310,175,90,52,0
-cue_lap     dw 330,1,0
-cue_blast   dw 160,75,43,93,48,35,51,42,29,25,0
-cue_exhaust dw 624,312,149,76,0
-cue_crash   dw 116,61,87,54,37,0
-cue_bump    dw 96,59,0
-cue_land    dw 71,42,31,0
-cue_wind    dw 174,263,356,388,0
-cue_splash  dw 127,317,510,392,243,168,0
-cue_spray   dw 368,199,0
-cue_gravel  dw 81,153,0
-cue_skid    dw 454,485,398,0
-cue_brake   dw 617,554,411,324,0
+cue_fire    dw launch_patch,176,86,51,39,36,0
+cue_lap     dw lap_patch,494,494,-740,740,0
+cue_blast   dw blast_patch,104,68,44,40,36,31,32,28,27,25,0
+cue_exhaust dw air_patch,166,135,112,89,0
+cue_crash   dw crash_patch,98,51,53,-64,36,-44,32,0
+cue_shunt   dw crash_patch,117,72,48,35,0
+cue_bump    dw thud_patch,92,48,33,0
+cue_land    dw landing_patch,87,52,34,-46,30,0
+cue_wind    dw air_patch,78,92,103,107,98,0
+cue_splash  dw splash_patch,90,93,85,102,99,92,91,89,0
+cue_spray   dw air_patch,114,143,126,115,0
+cue_gravel  dw gravel_patch,79,-103,-66,-116,0
+cue_skid    dw rubber_patch,772,806,871,901,886,844,778,0
+cue_brake   dw rubber_patch,1021,1070,1090,1041,983,940,798,0
 
 ; OPL modulator and carrier (20h,40h,60h,80h,E0h), then feedback.
 ; Keep both drum attacks pitched. The former maximum-feedback
@@ -463,19 +556,39 @@ tom_patch:
     db 0x21,0x10,0xe3,0x26,0x00,0x62,0x10,0xc3,0x16,0x00,0x07 ; synth chords
 rim_patch:
     db 0x04,0x13,0xfa,0x8a,0x00,0x02,0x1a,0xfa,0x89,0x00,0x06 ; rim tap
-; Same order as garage_names. Lower idle pitches and different
-; harmonics distinguish the trucks from the sports cars.
-motor_base db 42,34,36,33,35,47,37,32
+; Same order as garage_names. The exhaust beats below the crank.
+limiter db 0,1,0,5,7,3,1,0,2,0,1,0,4,6,2,1
+motor_base db 34,29,31,30,32,38,33,28
 motor_patches:
-    db 0x22,0x10,0xf2,0x19,0x00,0x21,0x14,0xf0,0x0b,0x00,0x08 ; Fiero
-    db 0x21,0x0d,0xf1,0x19,0x00,0x21,0x14,0xf0,0x0b,0x00,0x0a ; Trans Am
-    db 0x22,0x0e,0xf2,0x29,0x00,0x21,0x13,0xf0,0x0b,0x00,0x08 ; Firebird
-    db 0x21,0x0e,0xf2,0x19,0x00,0x22,0x14,0xf0,0x0b,0x00,0x08 ; Mustang
-    db 0x21,0x10,0xf2,0x29,0x00,0x21,0x13,0xf0,0x0b,0x00,0x0a ; Camaro
-    db 0x23,0x16,0xf1,0x19,0x00,0x21,0x13,0xf0,0x0b,0x00,0x06 ; BMW
-    db 0x22,0x10,0xf2,0x19,0x00,0x21,0x14,0xf0,0x0b,0x00,0x0a ; Jeep
-    db 0x21,0x0c,0xf2,0x19,0x00,0x21,0x14,0xf0,0x0b,0x00,0x08 ; G-Class
-fx_patches:
-    db 0x03,0x0d,0xf8,0x57,0x00,0x01,0x11,0xf6,0x58,0x00,0x08 ; road
-    db 0x02,0x10,0xf7,0x69,0x00,0x01,0x0e,0xf5,0x38,0x00,0x06 ; rocket / lap
+    db 0x21,0x05,0xf2,0x19,0x00,0x22,0x1a,0xf1,0x1b,0x00,0x0a ; Fiero
+    db 0x21,0x06,0xf0,0x09,0x00,0x21,0x1a,0xf0,0x0b,0x00,0x0a ; Trans Am
+    db 0x21,0x04,0xf2,0x19,0x00,0x22,0x1a,0xf1,0x1b,0x00,0x0a ; Firebird
+    db 0x21,0x06,0xf1,0x19,0x00,0x23,0x1a,0xf0,0x0b,0x00,0x0a ; Mustang
+    db 0x21,0x07,0xf1,0x19,0x00,0x22,0x19,0xf0,0x0b,0x00,0x0a ; Camaro
+    db 0x21,0x08,0xf2,0x19,0x00,0x23,0x1a,0xf0,0x0b,0x00,0x0a ; BMW
+    db 0x21,0x05,0xf2,0x19,0x00,0x21,0x19,0xf1,0x1b,0x00,0x0a ; Jeep
+    db 0x21,0x04,0xf1,0x19,0x00,0x21,0x1a,0xf0,0x0b,0x00,0x0a ; G-Class
+; The next three patches are consecutive for audio_claim.
+exhaust_patch:
+    db 0x20,0x07,0xc1,0x19,0x00,0x21,0x18,0xe1,0x1a,0x00,0x0a
+rubber_patch:
+    db 0x21,0x11,0xc0,0x0b,0x00,0x21,0x19,0x94,0x59,0x00,0x0e
+launch_patch:
+    db 0x04,0x08,0xf4,0x6a,0x00,0x01,0x0e,0xf5,0x6a,0x00,0x0c
+landing_patch:
+    db 0x03,0x06,0xfa,0x8b,0x00,0x01,0x0d,0xf5,0x7a,0x00,0x0a
+thud_patch:
+    db 0x07,0x02,0xfa,0x8a,0x00,0x01,0x0a,0xf6,0x69,0x00,0x0a
+crash_patch:
+    db 0x0e,0x03,0xf6,0x7a,0x00,0x01,0x0c,0xf5,0x6a,0x00,0x0c
+blast_patch:
+    db 0x04,0x08,0xf5,0x7a,0x00,0x01,0x08,0xf3,0x6a,0x00,0x0c
+air_patch:
+    db 0x03,0x05,0xd2,0x6b,0x00,0x02,0x1b,0xc5,0x5b,0x00,0x0c
+splash_patch:
+    db 0x05,0x0b,0x91,0x3a,0x00,0x02,0x19,0xb5,0x69,0x00,0x0e
+gravel_patch:
+    db 0x07,0x03,0xfa,0x8b,0x00,0x01,0x15,0xf9,0x9c,0x00,0x0c
+lap_patch:
+    db 0x02,0x14,0xf7,0x69,0x00,0x01,0x14,0xf5,0x38,0x00,0x06
 %include "volt-score.inc"
