@@ -4333,12 +4333,23 @@ def up_cap(sl, st):
     return UP_CAP[st]
 
 
+NEVER_HIDE = True       # (12.7.5.6) a never-taken stat reads as none - False only in a red arm
+
+
 def slot_ups(v, sl):
     """A slot's two upgrade bytes (a mount's fit's; the SHIELD's and the
     PLANT's the record's 30..33), () for a slot that takes none."""
     if sl in (SL_GUN, SL_ALT):
         f = mount_now(v, sl)
-        return up_clean(sl, f[1]) if f else ()
+        if not f:
+            return ()
+        # (REGULUS-SPEC 12.7.5.6, the owner 2026-12-18: "we shouldn't show
+        # options they can never pick") a stat the weapon NEVER takes reads
+        # as none - a byte an older save left (RATE on a missile, PIERCING
+        # on the DRAW, RR_SIMVER 84) is no OUTFIT row, no tag, and the
+        # stat's byte is free to buy into; the guest's st_slups .f
+        return tuple(u if not NEVER_HIDE or not u or up_fits(f[0], u >> 4) else 0
+                     for u in up_clean(sl, f[1]))
     if sl == SL_SHIELD:
         return up_clean(sl, v['ship']['upg'][4:6])
     if sl == SL_PLANT:

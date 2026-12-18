@@ -7544,6 +7544,36 @@ topic's offsets), FLT the same size (its ATLAS preset's armour byte).
 saved RATE on a missile or PIERCING on ARBALEST is cleaned to none
 (`ship_clean`, `rd_wup`) as every refused stat is.
 
+#### 12.7.5.6 NEVER A ROW THAT CAN NEVER BE PICKED (2026-12-18; the owner; normative: `rrship.slot_ups`, STN's `st_slups`)
+
+The owner, on 12.7.5.5's refusals: *"did we take that option out and not
+just add a message when they try to pick it? We shouldn't show options
+they can never pick."* **The rule**: an upgrade an item can NEVER take is
+not shown at all - no row, no cursor stop; one it could take but cannot
+now (no credits, at its max) stays greyed with its reason (`NEED nCR`,
+`... AT ITS MAX`), as it was.
+
+**What was there.** Every place an upgrade is offered was looked at:
+
+| place | before | now |
+|---|---|---|
+| OUTFIT's upgrade rows, a stat the slot does not own | never shown: `_ups_of`'s free stats are `up_fits`'s (STN: `stn_upfit`, generated), so RATE on a missile, PIERCING on the DRAW, RATE on VIGIL, FOCUS on an ARC / BURST / NOVA, a BREAKER on PALL ... had no row and no cursor stop since 12.7.5.1 / 12.7.5.5 | unchanged |
+| OUTFIT's upgrade rows, a stat the slot OWNS that its weapon never takes - a byte an older save left (RATE on a missile, PIERCING on ARBALEST before `RR_SIMVER` 84) | **SHOWN as a live row**: its pips, its price, buyable (`up_clean` fenced the stat's range and grade, not the weapon) - credits for a grade that flies nothing; its tag on the panel (`UPGRADES RT1`); and it held one of the mount's two bytes (beside a real stat, no second real stat could be bought) | **read as none** (`slot_ups`, STN's `st_slups` `.f` off `stn_upfit`): no row, no tag, its byte free - the next stat bought writes over it, as `rd_derive` always ignored it |
+| a talk's `canup` / `upgrade` (20.13.2) | `SHIP_UPS` names the SHIELD's and the PLANT's stats alone - every one takes all its stats | unchanged |
+| the playbot (`rrplay`) | buys off `outfit_rows`: what is shown | follows the rows |
+| loot and rewards | no upgrade KIT exists; an ARMOURY instance keeps its two bytes as saved (its FIT row's tag says them) until it is fitted, where they read as above | unchanged |
+
+**Checks.** `t_regulus_ship` (`never_rows`: every class, mount, weapon it
+takes and every never-taken stat OWNED in a byte - no OUTFIT row, no tag;
+RED ARM: `NEVER_HIDE` off lists LURCHER's RATE and ARBALEST's PIERCING),
+`t_regulus_stn` (`never_cases`: a ship per class whose mounts carry a
+never-taken stat beside a taken one, OUTFIT's every page, cursor, detail,
+foot and take equal to `outfit_page` / `outfit_take`; RED ARM: `st_slups`'s
+first `.f` NOP'd differs). **Bytes**: STN +44 (51,039 -> 51,083); slot M4
+60,000 -> 60,048 (`t_regulus_budget`'s STN ratchet 59,995 -> 60,039). No
+`RR_ABI`, no `RR_SIMVER` (nothing flown moves: the derivation already
+ignored the byte).
+
 ### 12.7.6 THE UTILITY TABLE (`rrship.UTILITIES`, ids 1..17)
 
 One row a utility: name, label, MODE (`UM_PASSIVE`, `UM_AUTO`,
