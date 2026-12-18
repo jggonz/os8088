@@ -6274,7 +6274,10 @@ UTIL_DESC = {
     U_HAUBERK: ('HULL +%d' % _ut(U_HAUBERK, 'hull'), 'HEAVY PLATE'),
     U_GOVERNOR: ('POWER ROUTED FURTHER', ''),
     U_COURSER: ('SPEED X%d/%d WHILE HELD' % _ut(U_COURSER, 'speed'), '%d NRG A TICK' % _ut(U_COURSER, 'energy')),
-    U_FETCH: ('A DECOY FOR MISSILES', 'LAUNCHED BY ITSELF'),
+    U_FETCH: ('FLARES NEARLY ALWAYS', 'DECOY AND LAST X%d' % _ut(U_FETCH, 'life')),    # (the arms
+                # audit, 2026-12-18: it said A DECOY FOR MISSILES LAUNCHED BY ITSELF -
+                # nothing launches by itself; your flares decoy on a draw under 255
+                # and live x2, rrsim.decoy, REGULUS-SPEC 12.7.12)
     U_QUIVER: ('FLARES +%d' % _ut(U_QUIVER, 'flares'), ''),
     U_THISTLE: ('FLAK: SHOOTS DOWN', 'MISSILES CLOSE IN'),
     U_TUSK: ('A RAM: %d DAMAGE' % _ut(U_TUSK, 'ram'), 'TO WHAT YOU HIT'),
