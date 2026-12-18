@@ -4,8 +4,8 @@
     python3 tests/deskmixdraw.py [-v]
 
 Assembles apps/deskmix/deskmix.asm whole in a scratch directory, probes
-dm_compose_slab, dm_draw_row, dm_draw_btn, dm_draw_mute_and_master, dm_hit,
-dm_hit_x, and dm_scale under Unicorn 8086:
+dm_compose_slab, dm_draw_row, dm_draw_btn, dm_draw_mute_and_master,
+dm_focus, dm_hit, dm_hit_x, and dm_scale under Unicorn 8086:
   1. Slab-cut equivalence: composing in arbitrary slab heights (7, 13, 36)
      produces byte-identical pixels to composing all rows at once.
   2. Partial/column-clipped equivalence: the exact (x1, y1, x2, y2) damage
@@ -14,6 +14,9 @@ dm_hit_x, and dm_scale under Unicorn 8086:
      (TALL, MID, COMPACT), 1bpp & 4bpp, Full & Compact, Muted & Unmuted,
      pressed buttons, levels 0/37/80/100, CH3 in (FM, CD, Line, Aux B), and
      unavailable (dm_mask = 0).
+  2b. Focus wedge: dm_focus moving dm_sel between any two Full rows changes
+     pixels, only inside the rect it redraws, and that rect recomposes
+     byte-identically; refocusing the same row redraws nothing.
   3. Stereo scaling: dm_scale matches mixui_scale across centered, panned,
      silent-baseline, 0%, and 100% inputs.
   4. Hit-testing & coordinate mapping across Full and Compact layouts.
@@ -56,6 +59,7 @@ NAMES = [
     "DM_H_MUTE", "DM_H_MIXER", "DM_H_NONE",
     "stik_li", "stik_fx", "stik_cy", "stik_fl", "stik_redrawr",
     "stik_org", "W_FLAGS", "dm_check_pay", "dm_sizeup",
+    "dm_focus", "dm_sel",
 ]
 
 
@@ -123,8 +127,9 @@ def call_near(uc, addr, regs=None):
     assert ip == STUB, f"call_near(0x{addr:x}) stopped at 0x{ip:x} instead of STUB"
 
 
-def setup_state(uc, sym, li, np, compact, muted, ch3, lvls, press, mask=0x03FF):
+def setup_state(uc, sym, li, np, compact, muted, ch3, lvls, press, mask=0x03FF, sel=0):
     uc.mem_write(BASE + sym["stik_li"], bytes([li]))
+    uc.mem_write(BASE + sym["dm_sel"], bytes([sel]))
     flags = sym["DMF_INIT"]
     if compact:
         flags |= sym["DMF_COMPACT"]
@@ -247,9 +252,10 @@ def main():
                     states.append((li, np, compact, False, 2, (0, 0, 0), 0xFF, 0x0000))
 
         checks = 0
-        for st in states:
+        for idx, st in enumerate(states):
             li, np, compact, muted, ch3, lvls, press, mask = st
-            ch = setup_state(uc, sym, li, np, compact, muted, ch3, lvls, press, mask)
+            ch = setup_state(uc, sym, li, np, compact, muted, ch3, lvls, press, mask,
+                             sel=idx % 3)
             ref, _ = compose_canvas(uc, sym, ch, slab_h=sym["DM_SLAB"])
             # Check arbitrary slab heights (7, 13, 21) against DM_SLAB
             for sh in (7, 13, 21):
@@ -279,6 +285,36 @@ def main():
                             f"{proc}({arg}) state={st} p={p} y={y} bytes {b0}..{b1}: "
                             f"got {got_sl.hex()} != ref {ref_sl.hex()}"
                         )
+                checks += 1
+            if compact or li == 2:
+                continue
+            # The focus wedge moves only inside the rect dm_focus redraws
+            canv = []
+            for s in range(3):
+                uc.mem_write(BASE + sym["dm_sel"], bytes([s]))
+                canv.append(compose_canvas(uc, sym, ch, slab_h=sym["DM_SLAB"])[0])
+            for a in range(3):
+                uc.mem_write(BASE + sym["dm_sel"], bytes([a]))
+                # An unchanged focus returns without reaching stik_redrawr (a HLT)
+                call_near(uc, sym["dm_focus"], {UC_X86_REG_AX: a})
+                b = (a + 1) % 3
+                rect = probe_redraw_rect(uc, sym, "dm_focus", b)
+                assert rect is not None, f"dm_focus {a}->{b} did not redraw on {st}"
+                sel = uc.mem_read(BASE + sym["dm_sel"], 1)[0]
+                assert sel == b, f"dm_focus {a}->{b} left dm_sel = {sel} on {st}"
+                x0, y0, x1, y1 = rect
+                diff = [(p, y, x) for p in range(np) for y in range(ch)
+                        for x in range(sym["DM_STRIDE"]) if canv[a][p][y][x] != canv[b][p][y][x]]
+                assert diff, f"focus {a}->{b} changed no pixel on {st}"
+                for p, y, x in diff:
+                    assert y0 <= y <= y1 and (x0 >> 3) <= x <= (x1 >> 3), (
+                        f"focus {a}->{b} changed byte {x} row {y} outside {rect} on {st}")
+                part, (b0, b1, r0, r1) = compose_canvas(
+                    uc, sym, ch, slab_h=sym["DM_SLAB"], x0=x0, x1=x1, r0=y0, r1=y1)
+                for p in range(np):
+                    for y in range(r0, r1 + 1):
+                        assert part[p][y][b0:b1 + 1] == canv[b][p][y][b0:b1 + 1], (
+                            f"dm_focus {a}->{b} p={p} y={y} recomposes differently on {st}")
                 checks += 1
 
         # 3. Verify dm_hit & dm_hit_x

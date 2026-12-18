@@ -311,7 +311,8 @@ dm_oncard:
     pop cx
     jz .drag
     mov [dm_drag], bl
-    mov [dm_sel], bl
+    mov al, bl
+    call dm_focus               ; the wedge follows the pressed slider
     mov byte [dm_press], 0FFh
     shl bx, 1
     mov ax, [dm_hw + bx]
@@ -617,7 +618,7 @@ dm_onkey:
     jb .sel_ok
     xor al, al
 .sel_ok:
-    mov [dm_sel], al
+    call dm_focus               ; move the wedge: 2 narrow blits
     jmp short .out
 .k_m5:
     mov cl, -5

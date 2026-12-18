@@ -239285,9 +239285,15 @@ single-row bar:
   75%, 100%), 9 px bevelled ridged thumbs, right-aligned percentage labels, and
   3D bevelled `[ Mute ]` (bright red `CLRED` with `CWHITE` text when muted,
   inverted black/white on 1bpp) and `[ Mixer ↗ ]` buttons.
+- **Keyboard focus:** in Full mode a 3 px black wedge at `x = 3..5` points at the
+  focused slider's label (`dm_sel`, §110.17.4), so the arrow keys' target is
+  visible on every adapter.
 - **Unavailable state:** when `SOUND.DRV` is absent or reports no hardware mixer
   (`dm_mask == 0`), the chassis renders `NO SOUND MIXER` / `LOAD SOUND.DRV` with
-  greyed buttons and remains draggable as a desk widget.
+  greyed buttons and remains draggable as a desk widget. A greyed button's frame,
+  shadow and caption all take `LC_DIS` (§47 rule 2): `CDGRAY` on colour, the 50%
+  checkerboard on 1bpp (rule 3). The `LOAD SOUND.DRV` hint is an instruction,
+  not a control, and stays solid black on 1bpp (`LC_BSH`'s ink).
 
 #### 110.17.2 Drawing, art generator and zero idle redraws
 
@@ -239308,6 +239314,10 @@ single-row bar:
     a complete no-op when the pointer stays within the same integer percentage.
   - Pressing/releasing a button redraws ONLY that button's columns (1 narrow
     region).
+  - Moving the keyboard focus (`Up`/`Down`/`Tab`, or pressing another slider)
+    redraws ONLY the wedge + label columns (`x = 0..42`) of the three rows
+    (`dm_focus`: 1 narrow region, 2 blits, what the old and new rows cost
+    apart); an unchanged focus draws nothing.
   - Toggling Mute on Compact redraws `[M]` + track + pct together in **1 blit**;
     on Full/MID, Master row + Mute button schedule 2 narrow draws.
   - `dm_tick` (`STIK_ONTICK`) polls `SOUND.DRV` every ~2 s (`STIK_TICKS`); when
@@ -239350,7 +239360,7 @@ mixer answers (`dm_mask == 0`) the `[ Mixer ↗ ]` button is greyed, and so are
 
 | key | action |
 |---|---|
-| `Up` / `Down` / `Tab` | cycle focused slider (Full mode) |
+| `Up` / `Down` / `Tab` | cycle focused slider (Full mode; the wedge left of its label moves) |
 | `Left` / `Right` | step focused slider `-5%` / `+5%` |
 | `-` / `+` (`=`) | fine step `-1%` / `+1%` |
 | `Home` / `End` | set focused slider to `0%` / `100%` |
@@ -239378,10 +239388,10 @@ Wire-downloadable (`make deskmix` -> `build/deskmix.o88`, `make deskmix-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 7,920 |
-| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,696 B total: 11.5 KB claim) |
-| `DESKMIX.O88` (LZB+E8 packed on disk: 11 clusters of 512 B) | 5,613 |
-| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,709 |
+| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 8,000 |
+| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,776 B total: 11.5 KB claim) |
+| `DESKMIX.O88` (LZB+E8 packed on disk: 12 clusters of 512 B) | 5,681 |
+| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,777 |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
 Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
@@ -239389,15 +239399,19 @@ on `dm_onkey`, `dm_pcard`, `dm_tick` and kernel `OSAPI_GFX_BLIT*`):
 
 | operation | VGA TALL 4bpp (192x104) | Hercules MID 1bpp (192x87) | CGA COMPACT 1bpp (192x27) |
 |---|---:|---:|---:|
-| Slider step reaction (`dm_onkey` total) | 232,736 cyc (48.8 ms) | 122,068 cyc (25.6 ms) | 114,819 cyc (24.1 ms) |
-| Slider step paint (`dm_pcard`) | 202,132 cyc (42.4 ms) | 93,942 cyc (19.7 ms) | 82,578 cyc (17.3 ms) |
-| Mute toggle reaction (`dm_onkey` total) | 461,491 cyc (96.7 ms) | 230,125 cyc (48.2 ms) | 168,615 cyc (35.3 ms) |
-| Full / Compact card paint (`dm_pcard`) | 311.6 ms / 100.1 ms | 127.5 ms / 43.2 ms | — / 42.9 ms |
+| Slider step reaction (`dm_onkey` total) | 250,088 cyc (52.4 ms) | 143,636 cyc (30.1 ms) | 136,347 cyc (28.6 ms) |
+| Slider step paint (`dm_pcard`) | 202,132 cyc (42.4 ms) | 98,118 cyc (20.6 ms) | 86,754 cyc (18.2 ms) |
+| Mute toggle reaction (`dm_onkey` total) | 478,771 cyc (100.3 ms) | 247,539 cyc (51.9 ms) | 190,247 cyc (39.9 ms) |
+| Full / Compact card paint (`dm_pcard`) | 313.1 ms / 100.9 ms | 128.2 ms / 43.2 ms | — / 42.9 ms |
 | Idle poll (`dm_tick`, **0 blits**) | 17,264 cyc (3.62 ms) | 17,266 cyc (3.62 ms) | 17,266 cyc (3.62 ms) |
 
-The two reaction rows were measured before the gesture's `dm_sync` (§110.17.3).
-It adds one idle poll to each, an estimated ~17,300 cycles (about 3.6 ms), not
-yet remeasured. The paint rows do not change.
+Both reaction rows include the gesture's `dm_sync` (§110.17.3), one idle poll
+of about 17,300 cycles. Against the same build without the focus wedge and the
+greyed button frame (§110.17.1), the step and Compact paints are unchanged and
+a Full card paint costs 3,312 cycles (0.7 ms) more on Hercules and 6,912
+(1.4 ms) more on VGA. A timer tick of about 4,200 cycles that lands inside a
+measured window moves a figure by about 0.9 ms between runs: the CGA step and
+mute paints here carry one that the comparison run did not.
 
 ### 110.18 Desk CD (`apps/deskcd/`)
 

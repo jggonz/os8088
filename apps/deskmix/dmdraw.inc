@@ -55,8 +55,9 @@ dm_lc:
     DMLC LC_MUTE,  CLRED,    CLRED,    DMM_BLK  ; active muted button face
     DMLC LC_MUTES, CRED,     CRED,     DMM_BLK  ; active muted button shadow
     DMLC LC_MUTET, CWHITE,   CWHITE,   DMM_WHT  ; active muted button text
-    DMLC LC_DIS,   CDGRAY,   CDGRAY,   DMM_BLK  ; disabled / secondary text
+    DMLC LC_DIS,   CDGRAY,   CDGRAY,   DMM_50   ; disabled button: frame, shadow, text
 dm_mpat:    dw 00000h, 0FFFFh, 055AAh
+dm_wedge:   db 80h, 0C0h, 0E0h, 0C0h, 80h   ; keyboard focus mark (dm_mblk)
 
 ; =============================================================================
 ; Layout tables (TALL=0 VGA, MID=1 EGA/Herc, COMPACT=2 CGA)
@@ -1127,7 +1128,7 @@ dm_draw_unavail_slab:
     mov ax, cx
     call dm_caps_str
     add dx, 14
-    mov al, LC_DIS
+    mov al, LC_BSH              ; a hint, not a control: solid on 1bpp
     call dm_ink
     mov si, dm_s_loadsnd
     call dm_caps_w
@@ -1194,6 +1195,15 @@ dm_draw_fslider_slab:
     call dm_slot_lbl            ; DS:SI = label
     mov ax, 8
     call dm_caps_str
+    mov ax, di
+    cmp al, [dm_sel]
+    jne .nofoc
+    mov al, 3                   ; keyboard focus: a wedge at x = 3..5
+    mov bx, dm_wedge
+    mov cl, 5
+    inc dx                      ; text rows 1..5
+    call dm_mblk
+.nofoc:
     pop dx
     pop bx
 .track:
@@ -1628,12 +1638,16 @@ dm_draw_btn_rect:
 .st_dis:
     mov byte [dm_bf], LC_BTN
     mov byte [dm_bh], LC_BHI
-    mov byte [dm_bs], LC_BSH
+    mov byte [dm_bs], LC_DIS
     mov byte [dm_bi], LC_DIS
+    push ax
+    mov al, LC_DIS              ; the frame greys with the caption (SPEC.md 47)
+    jmp short .frame
 .draw:
     ; Outer 1px black frame (4 sides)
     push ax
     mov al, LC_BLK
+.frame:
     call dm_ink
     pop ax
     push dx
@@ -1907,6 +1921,37 @@ dm_draw_row:
     call dm_rrowsx
 .x:
     pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; dm_focus - focus slider slot AL (0..2). On a live Full card a change
+; redraws ONLY the wedge + label columns of the three rows, which is the 2
+; narrow blits the old and new rows would cost apart. Preserves all registers.
+dm_focus:
+    push ax
+    push bx
+    push cx
+    push dx
+    cmp al, [dm_sel]
+    mov [dm_sel], al
+    je .x
+    cmp word [dm_mask], 0
+    je .x
+    call dm_is_compact
+    jnz .x
+    mov bx, [dm_lp]
+    mov dl, [bx + DL_BTNY]
+    mov bl, [bx + DL_ROW0Y]
+    xor bh, bh
+    xor dh, dh
+    dec dx                      ; rows ROW0Y .. BTNY-1
+    xor ax, ax
+    mov cx, 42
+    call dm_rrowsx
+.x:
     pop dx
     pop cx
     pop bx
