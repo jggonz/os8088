@@ -27,15 +27,18 @@ nv_s_gjmp:  db '  JUMPS ', 0
 nv_s_gdang: db '  DANGER ', 0
 nv_s_galso: db '  ALSO ', 0
 nv_s_gcom:  db ', ', 0
-nv_s_ghere: db 'YOU ARE HERE', 0
-nv_s_ghops: db ' HOPS TO REGULUS', 0
-nv_s_gsel:  db '> ', 0
-nv_s_g2sp:  db '  ', 0
+nv_s_ghere: db 'YOU ARE '
+nv_s_lhere: db 'HERE', 0    ; (size pass: the tail a word of its own too)
+nv_s_ghops: db ' HOPS TO '
+nv_s_greg: db 'REGULUS', 0    ; (size pass: the tail a word of its own too)
+nv_s_gsel:
+nv_s_lgt: db '> ', 0    ; (size pass: the tail a word of its own too)
 nv_s_glane: db 'LANE ', 0
-nv_s_gsecs: db ' S  ', 0
+nv_s_gsecs: db ' S'
+nv_s_l2:
+nv_s_g2sp: db '  ', 0    ; (size pass: the tail a word of its own too)
 nv_s_gvis:  db 'VISITED  ', 0
 nv_s_gaway: db ' LANES AWAY', 0
-nv_s_greg:  db 'REGULUS', 0
 nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0

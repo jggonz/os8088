@@ -804,10 +804,7 @@ nv_s_ldone: db '/6   DONE ', 0
 nv_s_lnone: db 'NO MISSIONS', 0
 nv_s_lkeys: db 'ENTER MAP   DEL ABANDON   ESC BACK', 0
 nv_s_lask:  db 'ABANDON? Y/N', 0
-nv_s_lgt:   db '> ', 0
-nv_s_l2:    db '  ', 0
 nv_s_lprep: db ' TO ', 0, ' AT ', 0, ' IN ', 0  ; (rrmsn.prep: 0 1 2)
-nv_s_lhere: db 'HERE', 0
 nv_s_ljmp:  db ' JUMPS', 0
 nv_s_lstay: db 'STAY IN SYSTEM  ', 0
 nv_s_lcargo: db 'CARGO ABOARD  ', 0

@@ -5058,28 +5058,27 @@ sh_s_newr:  db 'NEW RUN       '     ; the choices (SH_CHW each)
 sh_s_contn: db 'CONTINUE      '
 sh_s_abrun: db 'ABANDON RUN   '
 sh_s_qskirm: db 'QUICK SKIRMISH'
-sh_s_slot:  db 'SLOT ', 0           ; the box (rrship.box_lines)
 sh_s_bnread: db 'SAVE NOT READ', 0
 sh_s_bdmg:  db 'SLOT DAMAGED', 0
-sh_s_bempty: db 'EMPTY', 0
 sh_s_bnew:  db 'NEW PILOT', 0
 sh_s_babnd: db 'ABANDONED', 0
 sh_s_ships: db 'SHIPS ', 0
 sh_s_brun2: db 'RUN: ', 0           ; the card (15.9, rrtitle.licence_lines)
-sh_s_bat:   db 'AT ', 0
 sh_s_bnopil: db 'NO PILOT', 0
-sh_s_isempt: db 'SLOT # IS EMPTY', 0 ; the hint row's ('#' the slot)
+sh_s_isempt: db 'SLOT # IS '    ; the hint row's ('#' the slot)
+sh_s_bempty: db 'EMPTY', 0    ; (size pass: the tail a word of its own too)
 sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  N KEEPS', 0
 sh_s_deled: db 'SLOT # DELETED', 0
-sh_s_aband: db 'RUN ABANDONED  CROWNS +', 0
-sh_s_abq:   db 'ABANDON THE RUN AT ', 0
+sh_s_aband: db 'RUN ABANDONED'
+sh_s_crowns: db '  CROWNS +', 0    ; RESULT's award too (19.15; size pass: the tail a word of its own)
+sh_s_abq: db 'ABANDON THE RUN '
+sh_s_bat: db 'AT ', 0    ; (size pass: the tail a word of its own too)
 sh_s_abq2:  db '?  Y/N', 0
 sh_s_tgen:  db 'GENERATING...', 0  ; (the foot bar centres it)
 sh_s_jumps: db '  JUMPS ', 0
 sh_s_sys2:  db '  SYSTEMS ', 0
 sh_s_kills: db 'KILLS ', 0
 sh_s_rtime: db '  TIME ', 0
-sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
 sh_s_efx:   db ' +20%', 0          ; ...and the EFFECTS bonus (19.7.1)
 %if RRMT_SYS > 255 || RRMT_SYS * 32 > 0FFFFh
  %error "sh_award multiplies the systems by RRMT_SYS in a byte"
@@ -5101,7 +5100,8 @@ sh_s_rrhint: db '|ENTER| TITLE  |F9| SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
 sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
-sh_s_rsfail: db 'RUN SAVE FAILED E', 0
+sh_s_rsfail: db 'RUN '
+sh_s_fail: db 'SAVE FAILED E', 0    ; (size pass: the tail a word of its own too)
 sh_s_noapp: db 'NO SYSTEM\APPDATA', 0  ; (FERR_NOENT: no folder to save in)
 sh_s_norun: db 'NOT IN A RUN', 0
 sh_s_pwr:   db 'POWER BALANCED', 0, 0, 0    ; P's NOTE by the routing to come
@@ -5145,7 +5145,6 @@ sh_s_demo:  db 'DEMO - PRESS A KEY', 0
 sh_s_pend:  db 'SAVING', 0
 sh_s_none:  db 'NOTHING TO SAVE', 0
 sh_s_noname: db 'NO FREE NAME', 0
-sh_s_fail:  db 'SAVE FAILED E', 0
 sh_s_saved: db 'FLIGHT SAVED ', 0
 sh_s_exit:  db 'SAVED AT EXIT ', 0
 sh_fname:   db 'FLIGHT00.RRC', 0

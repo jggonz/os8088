@@ -771,7 +771,9 @@ nr_hpg:     db NP_SHIPS, NP_PILOT, NP_PERKS, NP_UPG
 nr_cheat:   db 'XYZZY'              ; rrnewrun.CHEAT (15.10.1)
 NR_CHEATN   equ $ - nr_cheat
 NR_CHEATC   equ 5000                ; rrnewrun.CHEAT_GIFT
-sh_s_cheat: db '+5000 CROWNS', 0
+sh_s_cheat: db '+5000'
+sh_s_crowns2:
+sh_s_crowns3: db ' CROWNS', 0    ; (size pass: the tail a word of its own too)
 
 ; nr_leave - Esc to the title. A purchase made on the pages is written now
 ; (RRRQ_META: META's totals into the slot's record, its sum, the disk), as
@@ -2642,16 +2644,13 @@ nr_fverb:   dw sh_s_vbuy, sh_s_vtake, 0, sh_s_vbuy, sh_s_vfit
 
 ; --- the pages' words (rrnewrun.py's, as it writes them) ---------------------
 sh_s_strip: db 'SHIPS', 0, 'PILOT', 0, 'UPGRADES', 0, 'PERKS', 0
-sh_s_ship:  db 'SHIP', 0
-sh_s_pilot: db 'PILOT', 0
 sh_s_perks: db 'PERKS', 0
-sh_s_upg:   db 'UPGRADES', 0
 sh_s_owned: db 'SHIPS OWNED ', 0
 sh_s_of:    db ' OF ', 0
-sh_s_nowned: db ' NOT OWNED', 0
+sh_s_nowned: db ' NOT '
+sh_s_owned2: db 'OWNED', 0    ; (size pass: the tail a word of its own too)
 sh_s_startsw: db 'STARTS WITH', 0
 sh_s_startsw2: db 'STARTS WITH ', 0
-sh_s_crowns2: db ' CROWNS', 0
 sh_s_lastp: db 'LAST RUN PAID ', 0
 sh_s_jtank: db 'JUMP TANK      ', 0
 sh_s_pslots: db 'PERK SLOTS     ', 0
@@ -2661,10 +2660,12 @@ sh_s_seed:  db 'SEED ', 0
 sh_s_start0: db '  START RUN   ', 0
 sh_s_start1: db '< START RUN > ', 0
 sh_s_debug: db 'DEBUG', 0
-sh_s_slotn: db 'SLOT ', 0
-sh_s_empty: db 'EMPTY SLOT ', 0
+sh_s_empty: db 'EMPTY '
+sh_s_slotn:
+sh_s_slot: db 'SLOT ', 0    ; (size pass: the tail a word of its own too)
 sh_s_locked: db ' LOCKED', 0
-sh_s_upgs:  db ' UPGRADES', 0
+sh_s_upgs: db ' '
+sh_s_upg: db 'UPGRADES', 0    ; (size pass: the tail a word of its own too)
 sh_s_upgrade: db 'UPGRADE', 0
 sh_s_perk:  db 'PERK', 0
 sh_s_thisslot: db 'THIS SLOT HAS', 0
@@ -2672,16 +2673,12 @@ sh_s_jtank2: db 'JUMP TANK  ', 0
 sh_s_pslot2: db 'PERK SLOTS ', 0
 sh_s_purse: db 'PURSE      ', 0
 sh_s_yes:   db 'YES', 0
-sh_s_no:    db 'NO', 0
 sh_s_fitting: db 'FITTING  ', 0
-sh_s_owned2: db 'OWNED', 0
 sh_s_runship: db "THIS RUN'S SHIP", 0
 sh_s_takes: db 'ENTER TAKES IT', 0
 sh_s_fitrun: db 'FITTED THIS RUN', 0
 sh_s_fits:  db 'ENTER FITS IT', 0
 sh_s_fbuy:  db ' FIRST BUY', 0
-sh_s_crowns3: db ' CROWNS', 0
-sh_s_needm: db 'NEED ', 0
 sh_s_more:  db ' MORE', 0
 sh_s_leaves: db 'LEAVES ', 0
 sh_s_own:   db ' OWN', 0
@@ -2689,34 +2686,38 @@ sh_s_picked: db ' PICKED', 0
 sh_s_fitted: db ' FITTED, SLOT ', 0
 sh_s_notfit: db 'OWNED, NOT FITTED', 0
 sh_s_runpil: db " THIS RUN'S PILOT", 0
-sh_s_takepil: db 'ENTER TAKES THIS PILOT', 0
+sh_s_takepil: db 'ENTER TAKES THIS '
+sh_s_pilot: db 'PILOT', 0    ; (size pass: the tail a word of its own too)
 sh_s_meet:  db ' MEET THEM IN A RUN', 0
 sh_s_newrun: db 'NEW RUN', 0
 sh_s_nown:  db 'ALREADY OWNED', 0  ; the messages (rrnewrun.press)
 sh_s_nfb:   db 'FIRST BUY ', 0
-sh_s_need:  db 'NEED ', 0
+sh_s_need:
+sh_s_needm: db 'NEED ', 0    ; (size pass: the tail a word of its own too)
 sh_s_morec: db ' MORE CROWNS', 0
 sh_s_bought: db ' BOUGHT. ', 0
 sh_s_cleft: db ' CROWNS LEFT', 0
 sh_s_nfree: db 'NO FREE PERK SLOT', 0
-sh_s_nfu:   db 'NO SLOT FITS IT ON ', 0  ; (no free slot, or none that
+sh_s_nfu: db 'NO SLOT FITS IT '    ; (no free slot, or none that takes it: 19.4.1)
+sh_s_nfu2: db 'ON ', 0    ; (size pass: the tail a word of its own too)
 sh_s_nfu1:  db 'NO SLOT FITS IT', 0      ; takes it: a PANNIER's room,
-sh_s_nfu2:  db 'ON ', 0                  ; 19.4.1)
 sh_s_buythe: db 'BUY THE ', 0      ; START RUN's reasons (can_start)
-sh_s_orpick: db ' OR PICK AN OWNED SHIP', 0
+sh_s_orpick: db ' OR PICK AN OWNED '
+sh_s_ship: db 'SHIP', 0    ; (size pass: the tail a word of its own too)
 sh_s_nsign: db ' HAS NOT SIGNED ON', 0
 sh_s_moreps: db 'MORE PERKS THAN PERK SLOTS', 0
-sh_s_fhubx: db '|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK', 0  ; the foot bars
+sh_s_fhubx: db '|ARROWS| MOVE  |ENTER| OPEN'    ; the foot bars
+sh_s_fback: db '  |ESC| BACK', 0    ; (size pass: the tail a word of its own too)
 sh_s_fbuyq: db '|ENTER| BUY ', 0
 sh_s_ffor:  db ' FOR ', 0
-sh_s_fno:   db '  |ESC| NO', 0
-sh_s_fpil:  db '|< >| PILOT  |ENTER| TAKE  ', 0
+sh_s_fno: db '  |ESC| '
+sh_s_no: db 'NO', 0    ; (size pass: the tail a word of its own too)
+sh_s_fpil: db '|< >| PILOT  |ENTER| '
+sh_s_vtake: db 'TAKE  ', 0    ; (size pass: the tail a word of its own too)
 sh_s_fship: db '|^V| SHIP  |ENTER| ', 0
 sh_s_fitem: db '|^V| ITEM  |ENTER| ', 0
 sh_s_fperk: db '|^V| PERK  |ENTER| ', 0
 sh_s_vbuy:  db 'BUY  ', 0
-sh_s_vtake: db 'TAKE  ', 0
 sh_s_vfit:  db 'FIT  ', 0
 sh_s_fhubk: db '|TAB| HUB', 0
 sh_s_fonk:  db '|TAB| ON', 0
-sh_s_fback: db '  |ESC| BACK', 0

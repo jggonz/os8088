@@ -49,11 +49,11 @@ nv_poiname:
 
 nv_s_dg1:   db 'THIS GATE LEADS TO ', 0
 nv_s_dg2:   db ', A ', 0
-nv_s_dg3:   db ' S LANE. FLY THROUGH ITS RING TO ENTER IT.', 0
+nv_s_dg3: db ' S LANE. FLY THROUGH ITS RING TO ENTER IT'
+nv_s_df3: db '.', 0    ; (size pass: the tail a word of its own too)
 nv_s_df0:   db ' YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.', 0
 nv_s_df1:   db ' IT TAKES ', 0
 nv_s_df2:   db ' JUMP FUEL OF YOUR ', 0
-nv_s_df3:   db '.', 0
 nv_s_df4:   db ' THE LAST LANE YOUR TANK HOLDS.', 0
 
 ; nv_dfuel - a run's gate's page (F1, 27.4; rrgal.gate_fuel_text): with the
