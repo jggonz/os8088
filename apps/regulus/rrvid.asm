@@ -635,23 +635,39 @@ vid_rects:
     dec bx
     jz %%x
 %%p:
+    mov di, dx
     shr bx, 1                       ; BX = pairs, CF = one more line
     pushf
     jz %%t
+    ; THE PAIRS (the frame-rate pass, 2026-12-18): DI is never loaded again -
+    ; a row's copy leaves it 2 x words on, so the lower row is DX from there
+    ; and the next pair BX; the pairs count in AH, the words (under 256) stay
+    ; in AL for CL. Six bytes of code a pair less than a line pointer kept in
+    ; DX: 26 cycles of the 8088's fetch
+    mov ah, bl                      ; (pairs: under 256, BH 0)
+    mov bl, al
+    shl bx, 1                       ; BX = the bytes a row copies
+    mov dx, 2000h
+    sub dx, bx                      ; DX = from a row's end to the lower row
+    neg bx
+    add bx, 80 - 2000h              ; BX = from its end to the next pair
+    xor cx, cx                      ; (CH 0 from here: REP leaves CX 0)
 %%l:
-    mov di, dx
-    VCPY %1
-    mov di, dx
-    add di, 2000h
-    VCPY %1
-    add dx, 80
-    dec bx
-    jnz %%l
+    mov cl, al
+    rep movsw
+    add si, bp
+    add di, dx
+    mov cl, al
+    rep movsw
+    add si, bp
+    add di, bx
+    dec ah
+    jnz %%l                         ; (AH 0 again: AX = words)
 %%t:
     popf
     jnc %%x
-    mov di, dx
-    VCPY %1
+    mov cx, ax
+    rep movsw
 %%x:
     jmp vid_rects.back
 %endmacro
@@ -689,12 +705,20 @@ vid_rowt:   dw vid_rge, vid_rce, vid_rge
 ; (the view's VY is even), so the CGA's are all in bank 0, a line apart, and
 ; Hercules' alternate banks 0 and 2
 %ifdef VIDB_CGA
-vid_rci:                            ; CGA: bank 0, 80 a line
-    mov di, dx
-    VCPY 0
-    add dx, 80
+vid_rci:                            ; CGA: bank 0, 80 a line - DI stepped
+    mov di, dx                      ; from a row's end (VROWC's way)
+    mov dx, ax
+    shl dx, 1
+    neg dx
+    add dx, 80                      ; DX = from a row's end to the next line
+    xor cx, cx
+.l:
+    mov cl, al
+    rep movsw
+    add si, bp
+    add di, dx
     dec bx
-    jnz vid_rci
+    jnz .l
     jmp vid_rects.back
 %else
 vid_rhi:                            ; Hercules: bank 0, bank 2, the next line
