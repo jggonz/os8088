@@ -466,3 +466,55 @@ In QEMU with VGA and SB16, a trial floppy held 19.17 and 23.96 seconds
 of audio. Both recordings looped while browsing. A FAT16 disk held
 two full recordings totaling 15,368,192 bytes. In both captures the
 recordings stopped at race entry. The game used FM for the race effects.
+
+The `voltpcm` check builds a temporary disk with two generated tones.
+QEMU's SB16 output measured about 347 Hz on the title and 694 Hz
+in the garage after the first loop. Using the garage tone on the title
+made the check fail. The test also checks the stream handle during
+browsing, M and S, pause, race and demo entry, and release on exit.
+
+### Recording the seven races
+
+The [video gallery](https://github.com/jggonz/os8088/pull/500) uses
+the VGA game under QEMU with SB16 and AdLib devices. Each clip opens
+on the title. At three seconds the recorder enters the garage to browse
+the cars. At 14 seconds the race starts and the music stops. The demo
+driver steers while the recorder fires rockets. A four-second pause
+brings the song back. After the third lap it resumes over the results.
+
+The [recorder](../tests/voltreplay.py) timestamps each frame against
+QEMU's OPL sample count. Before launching a race it compares the music
+position with the elapsed audio time. The recorder rejects a take
+more than two sixteenths off tempo. All sound comes from the guest. The encoder
+sets playback level and fades the final second. The seven clips have
+640×400 H.264 video at 30 fps and 44.1 kHz stereo AAC.
+
+Build the game and system disks with `make voltdisk build/mega.img`.
+Run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
+AAC available. For one track, append its number from 0 to 6. The MP4s
+stay under `build/volt-video/`.
+
+The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
+MartyPC's 4.77 MHz 5150 with Sound Blaster. Each title used all six
+music voices at 128 BPM. A drive down the first straight checked that
+lifting cut the exhaust while the engine kept running, then braking
+keyed the tire sound. The demos held the song position and used
+only the four effects channels. These counts cover active play on color CGA.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.009 | 51 | 55 |
+| Ridge Cut | 3.008 | 52 | 55 |
+| Pine Pass | 3.009 | 50 | 54 |
+| Neon Bay | 3.007 | 51 | 55 |
+| Ferry Point GT | 3.008 | 51 | 54 |
+| Afterhours V8 | 3.008 | 51 | 54 |
+| Washout Rally | 3.007 | 51 | 55 |
+
+Deliberately expecting the next circuit's score failed on Ferry Point.
+A check for silence on the starting grid also caught a rival bumping the
+parked car at step 13. The test now samples the quiet interval after
+that contact. It checks the independent switches, pause, results,
+retry, partial FM allocation and release on exit. The three XT display
+tests cover speaker fallback. Physical Sound Blaster hardware remains
+untested.

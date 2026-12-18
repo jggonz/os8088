@@ -107,10 +107,17 @@ for replay links, timing and disk checks.
 - [x] Compare the seven songs with the Amiga menu reference. Bring the
   guitar and synth hooks into the opening bars and replace the noisy
   percussion with pitched drums.
-- [ ] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
+- [x] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
   heapcheck, audio checks, budget-check and test-full.
-- [ ] Record all seven races with sound from the guest. Check audiovisual
-  timing, channel release and active XT simulation and presentation rates.
+- [x] Record the title, garage, race, pause and results for all seven
+  courses. Check audiovisual timing, channel release and active XT
+  simulation and presentation rates.
+
+The [recordings and measurements](../HOW-VOLT-WAS-BUILT.md#recording-the-seven-races)
+cover all seven circuits. Nine scoped checks passed. The full suite flagged
+an unregistered Sound Blaster DMA ring. Recording the device lifetime
+in `tests/pins.txt` cleared the rerun of `pins`. In total 79 checks passed
+and five skipped for unavailable C and PageDesk prerequisites.
 
 ## Optional menu recordings
 

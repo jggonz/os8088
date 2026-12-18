@@ -50,6 +50,8 @@ UNREGISTERED = {
                  "Panel on its compact face (SPEC.md 135.13) - imported by "
                  "dispcp and the rows that click compact coordinates",
     "joyasm.py": "not a test: JOYSTICK.DRV assembled into a scratch directory with its NASM map (SPEC.md 137.7) - imported by the joystick row and t_joycal for the driver's symbols",
+    "voltreplay.py": "audio helper imported by tests/volt.py voltmega --pcm and --videos. "
+                     "The voltpcm and voltaudio rows check playback without an MP4 encoder",
     "wallui.py": "not a test: the wallpaper rows' shared harness (SPEC.md "
                  "136.11) - the .WAL reader, the ground compare, the "
                  "compact page's presses and the flushed floppy's state - "
